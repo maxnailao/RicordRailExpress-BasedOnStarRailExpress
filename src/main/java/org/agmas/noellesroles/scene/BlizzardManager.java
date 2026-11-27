@@ -536,18 +536,22 @@ public final class BlizzardManager {
             activeRemaining = 0;
         }
         int nextIn = getNextBlizzardIn();
-        SnowguaiBlizzardInfoS2CPacket packet = new SnowguaiBlizzardInfoS2CPacket(
-                nextIn, activeType, activeRemaining);
         var gameWorld = SREGameWorldComponent.KEY.get(level);
         if (gameWorld == null) return;
         int sentCount = 0;
+        SnowguaiBlizzardInfoS2CPacket packet = null;
         for (ServerPlayer player : level.players()) {
             if (gameWorld.isRole(player, ModRoles.SNOWGUAI_WOW)) {
+                if (packet == null) {
+                    packet = new SnowguaiBlizzardInfoS2CPacket(nextIn, activeType, activeRemaining);
+                }
                 ServerPlayNetworking.send(player, packet);
                 sentCount++;
             }
         }
-        SRE.LOGGER.info("[Blizzard-SnowguaiSync] type={}, remaining={}tick, nextIn={}tick, sentTo={}players",
+        // 每秒一条 INFO 会让日志被这条刷屏（单场 6000+ 行），降到 debug；
+        // 需要排查时把日志级别开到 debug 即可。
+        SRE.LOGGER.debug("[Blizzard-SnowguaiSync] type={}, remaining={}tick, nextIn={}tick, sentTo={}players",
                 activeType, activeRemaining, nextIn, sentCount);
     }
 

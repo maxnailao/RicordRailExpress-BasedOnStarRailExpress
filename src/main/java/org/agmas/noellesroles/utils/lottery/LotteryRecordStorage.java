@@ -66,7 +66,7 @@ public class LotteryRecordStorage {
 
             dirtyPlayers.remove(playerId);
 
-            Noellesroles.LOGGER.info("Saved player data for player {}", playerId);
+            Noellesroles.LOGGER.debug("Saved player data for player {}", playerId);
         } catch (IOException e) {
             Noellesroles.LOGGER.error("Failed to save player data for player {}\n{}", playerId, String.valueOf(e));
         }

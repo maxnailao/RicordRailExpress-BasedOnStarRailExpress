@@ -140,7 +140,9 @@ public final class MapIntroData {
             try {
                 root = JsonParser.parseString(Files.readString(path, StandardCharsets.UTF_8)).getAsJsonObject();
             } catch (Exception e) {
-                SRE.LOGGER.warn("[MapIntro] failed to read map config: {}", id, e);
+                // 单个坏文件不应把整次重建打断；不打完整堆栈，避免每次重建刷屏
+                SRE.LOGGER.warn("[MapIntro] failed to read map config, skipped: {} ({})", id,
+                        e.getClass().getSimpleName());
                 continue;
             }
             result.add(build(id, root, voteEntries.get(id), config));
