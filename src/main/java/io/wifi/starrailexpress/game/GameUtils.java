@@ -436,11 +436,6 @@ public class GameUtils {
         if (SREGameWorldComponent.KEY.get(world).isRunning()) {
             return;
         }
-        if (io.wifi.starrailexpress.settlement.SettlementManager.hasViewers()
-                && (forcedReadyPlayers == null || forcedReadyPlayers.isEmpty())) {
-            setForcedReadyPlayers(getStartingPlayers(world).stream().map(ServerPlayer::getUUID).toList());
-        }
-        io.wifi.starrailexpress.settlement.SettlementManager.stopAll(world.getServer());
         isStartingGame = true;
         // 狼人杀模式：加载地图配置但跳过区域重置
         // 玩家收集使用默认流程：准备区域内且参与游戏的玩家入局，其余玩家旁观
@@ -603,7 +598,6 @@ public class GameUtils {
     }
 
     public static void initializeGame(ServerLevel serverWorld) {
-        io.wifi.starrailexpress.settlement.SettlementManager.stopAll(serverWorld.getServer());
         OnGameInitialized.EVENT.invoker().onGameInitialized(serverWorld);
         isGameStarted = false;
         var packet = ListRolesCommand.getRoleAndModifierEnableInfoPacket(false);
@@ -1096,8 +1090,8 @@ public class GameUtils {
         ParticipationComponent participation = ParticipationComponent.KEY.get(serverWorld);
         return serverWorld.getServer().getPlayerList().getPlayers().stream()
                 .filter(participation::isParticipating)
-                .filter(player -> participation.isSettlementViewer(player.getUUID())
-                        || (player.serverLevel() == serverWorld && areas.getReadyArea().contains(player.position())))
+                .filter(player -> player.serverLevel() == serverWorld
+                        && areas.getReadyArea().contains(player.position()))
                 .toList();
     }
 
@@ -1140,16 +1134,14 @@ public class GameUtils {
         isGameStarted = false;
 
         gameComponent.getGameMode().recordWinStats(world, roundEnd, gameComponent);
-        io.wifi.starrailexpress.settlement.SettlementSnapshot settlement = null;
+        // 本局 MVP 判定与统计写入：必须在职业、击杀与本局统计清空之前完成。
         try {
-            settlement = io.wifi.starrailexpress.settlement.SettlementManager.capture(world, roundEnd, gameComponent);
+            io.wifi.starrailexpress.stats.MvpRecorder.record(world, roundEnd, gameComponent);
         } catch (RuntimeException exception) {
-            SRE.LOGGER.error("Unable to capture settlement stage", exception);
+            SRE.LOGGER.error("Unable to record round MVP", exception);
         }
         // --- 音乐盒：播放胜利方击杀最多玩家的凯旋音乐 ---
-        if (settlement == null) {
-            playVictoryMusicBox(world, roundEnd, gameComponent);
-        }
+        playVictoryMusicBox(world, roundEnd, gameComponent);
         // --- 结束新增统计数据更新逻辑 (胜利/失败) ---
         // roundEnd.sync();
         // Show replay to all players
@@ -1218,7 +1210,6 @@ public class GameUtils {
         worldModifierComponent.modifiers.clear();
         worldModifierComponent.sync();
         serverCacheKillState.clear();
-        io.wifi.starrailexpress.settlement.SettlementManager.begin(world, settlement);
     }
 
     public static boolean isPlayerWinning(ServerLevel world, ServerPlayer player,
@@ -1812,12 +1803,9 @@ public class GameUtils {
         List<? extends Player> players = world.players();
         AreasWorldComponent areas = AreasWorldComponent.KEY.get(world);
         ParticipationComponent participation = ParticipationComponent.KEY.get(world);
-        Set<UUID> ready = new HashSet<>(participation.getSettlementViewers());
-        players.stream().filter(participation::isParticipating)
+        return (int) players.stream().filter(participation::isParticipating)
                 .filter(p -> areas.getReadyArea().contains(p.position()))
-                .forEach(p -> ready.add(p.getUUID()));
-        ready.removeIf(id -> !participation.isParticipating(id));
-        return ready.size();
+                .count();
     }
 
     public static int getParticipatingPlayerCount(Level world) {
