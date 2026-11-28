@@ -56,6 +56,8 @@ public class JidongzheRoleData extends SimpleRoleData {
     private double dirZ;
     /** 滑铲结束时刻（本局时钟），用于滑铲跳的宽限期 */
     private long slideEndAt;
+    /** 本次滑铲是否解锁跃进（仅由冷却攒满的滑铲解锁，一次滑铲最多一次跃进） */
+    private boolean slideJumpArmed;
     /** 刚刚处于疾跑的记忆刻数：原版在按下蹲键的同刻关掉疾跑，不能直接判 isSprinting() */
     private int sprintMemoryTicks;
 
@@ -88,7 +90,8 @@ public class JidongzheRoleData extends SimpleRoleData {
     // ------------------------------------------------------------------
 
     /**
-     * 疾跑中按下蹲键起滑。冷却不做硬拦截：剩余冷却越长滑得越短，攒满才给满距离。
+     * 疾跑中按下蹲键起滑。冷却剩余超过 1.5 秒（第一档）时无法起滑；能起滑的冷却窗口内，
+     * 剩余冷却越长滑得越短，攒满才给满距离。
      */
     public boolean beginSlide(ServerPlayer sp) {
         if (!canAct(sp)) {
@@ -103,7 +106,14 @@ public class JidongzheRoleData extends SimpleRoleData {
         }
 
         long now = GameUtils.getTicksFromGameStart(sp.level());
-        slideDistance = JidongzheRole.slideDistanceForCooldown(Math.max(0L, slideReadyAt - now));
+        long remainingCooldown = Math.max(0L, slideReadyAt - now);
+        // 冷却剩余 2.5~1.5 秒是禁滑窗口
+        if (remainingCooldown > JidongzheRole.SLIDE_TIER1_TICKS) {
+            return false;
+        }
+        slideDistance = JidongzheRole.slideDistanceForCooldown(remainingCooldown);
+        // 能起滑就说明已在 1.5 秒窗口内，每次滑铲解锁一次跃进
+        slideJumpArmed = true;
 
         // 只取朝向的水平分量：抬头或低头都不该让滑铲变成飞天或原地
         lockDirectionToFacing(sp);
@@ -117,19 +127,19 @@ public class JidongzheRoleData extends SimpleRoleData {
         sprintMemoryTicks = 0;
 
         applySlideStepHeight(sp, true);
-        spendStamina(sp, JidongzheRole.SLIDE_STAMINA_COST_PERCENT);
         broadcastPose(sp, true, slideTicksCap);
         spawnSlideDust(sp);
         return true;
     }
 
     /**
-     * 滑铲期间按下跳键：向前跃进，跃距按本次滑铲的名义距离等值映射。
-     * 跃起方向取按跳那一刻玩家自己的朝向，而不是滑铲起始时锁定的方向，玩家可以边滑边转领带出斜向跃起。
-     * 允许滑铲结束后 {@code SLIDE_JUMP_GRACE_TICKS} 刻内按下，用来吃掉网络与判定上的先后差。
+     * 滑铲期间按下跳键：向前跃进。跃距 = 本次滑铲距离 × {@code SLIDE_JUMP_DISTANCE_SCALE}，
+     * 方向取按跳那一刻玩家自己的朝向，玩家可以边滑边转领带出斜向跃起。
+     * 只有冷却剩余不超过 1.5 秒时触发的滑铲才解锁跃进；未解锁时这里直接返回 false，按跳就是原版普通跳跃。
+     * 允许在滑铲结束后 {@code SLIDE_JUMP_GRACE_TICKS} 刻内按下，用来吃掉网络与判定上的先后差。
      */
     public boolean beginSlideJump(ServerPlayer sp) {
-        if (!canAct(sp)) {
+        if (!canAct(sp) || !slideJumpArmed) {
             return false;
         }
         if (!sliding) {
@@ -139,13 +149,14 @@ public class JidongzheRoleData extends SimpleRoleData {
                 return false;
             }
         }
-        // 吃过一次就不再重复给宽限
+        // 一次滑铲只解锁一次跃进，吃过一次就不再重复给宽限
+        slideJumpArmed = false;
         slideEndAt = 0L;
-        spendStamina(sp, JidongzheRole.SLIDE_JUMP_STAMINA_COST_PERCENT);
 
         // 按按跳这一刻的朝向重新取方向：滑行中转向后就能带出斜向跃起
         lockDirectionToFacing(sp);
-        double horizontalPerTick = slideDistance / JidongzheRole.SLIDE_JUMP_AIR_TICKS;
+        double horizontalPerTick = slideDistance * JidongzheRole.SLIDE_JUMP_DISTANCE_SCALE
+                / JidongzheRole.SLIDE_JUMP_AIR_TICKS;
         sp.setDeltaMovement(dirX * horizontalPerTick, JidongzheRole.SLIDE_JUMP_VERTICAL_MOTION,
                 dirZ * horizontalPerTick);
         sp.hurtMarked = true;
@@ -352,17 +363,7 @@ public class JidongzheRoleData extends SimpleRoleData {
         }
         sprintMemoryTicks = 0;
         slideEndAt = 0L;
-    }
-
-    /**
-     * 只扣体力、不做一票否决：体力条本身会限制持续疾跑，把「体力不足」做成静默失败只会让滑铲莫名失灵。
-     */
-    private void spendStamina(ServerPlayer sp, int percentOfBase) {
-        float base = JidongzheRole.BASE_STAMINA_TICKS;
-        PlayerStaminaGetter stamina = (PlayerStaminaGetter) sp;
-        float current = Math.max(0.0F, stamina.starrailexpress$getStamina());
-        stamina.starrailexpress$setStamina(Math.max(0.0F, current - base * percentOfBase / 100.0F));
-        syncStamina(sp);
+        slideJumpArmed = false;
     }
 
     /**

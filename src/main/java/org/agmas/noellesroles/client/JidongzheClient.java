@@ -36,6 +36,11 @@ public final class JidongzheClient {
     private static int sprintMemoryTicks;
     /** 本地镜像的滑铲冷却截止刻（客户端世界刻），用于预测距离与限制连点 */
     private static long localSlideReadyAt;
+    /**
+     * 本地跃进请求窗口截止刻。它比姿态保持更长（多出衔接宽限），
+     * 若仍用姿态窗口判定，宽限后段会出现「服务端允许衔接、客户端不再发包」的死区。
+     */
+    private static long localLungeWindowUntil;
 
     /** 一次性诊断日志：确认状态侧与渲染侧到底哪一环没通（排查完可删） */
     private static boolean loggedLocalSlide;
@@ -81,10 +86,12 @@ public final class JidongzheClient {
         boolean sneakDown = isJidongzhe && client.options.keyShift.isDown();
         boolean jumpDown = isJidongzhe && client.options.keyJump.isDown();
 
-        if (sneakDown && !wasSneakDown && sprintMemoryTicks > 0 && now >= localSlideReadyAt
-                && client.player.onGround()) {
+        // 与服务端同口径：冷却剩余超过 1.5 秒是禁滑窗口（连点另由上升沿挡住）
+        if (sneakDown && !wasSneakDown && sprintMemoryTicks > 0 && client.player.onGround()
+                && now >= localSlideReadyAt - JidongzheRole.SLIDE_TIER1_TICKS) {
             int duration = predictSlideDurationTicks(now);
             localSlideReadyAt = now + JidongzheRole.SLIDE_COOLDOWN_TICKS;
+            localLungeWindowUntil = now + duration + JidongzheRole.SLIDE_JUMP_GRACE_TICKS;
             POSE_UNTIL.put(selfId, now + duration);
             if (!loggedLocalSlide) {
                 loggedLocalSlide = true;
@@ -92,8 +99,9 @@ public final class JidongzheClient {
             }
             ClientPlayNetworking.send(new JidongzheSlideC2SPacket(false));
             sprintMemoryTicks = 0;
-        } else if (jumpDown && !wasJumpDown && POSE_UNTIL.getOrDefault(selfId, 0L) > now) {
+        } else if (jumpDown && !wasJumpDown && now <= localLungeWindowUntil) {
             // 跃起即取消姿态，不等服务端回包
+            localLungeWindowUntil = 0L;
             POSE_UNTIL.remove(selfId);
             ClientPlayNetworking.send(new JidongzheSlideC2SPacket(true));
         }

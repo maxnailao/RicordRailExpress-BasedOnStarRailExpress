@@ -26,21 +26,28 @@ public class JidongzheRole extends NormalRole {
     public static final int BASE_STAMINA_TICKS = TMMRoles.CIVILIAN.getMaxSprintTime();
 
     // ---- 被动·滑铲 ----
-    /** 内置冷却 1.5 秒 */
-    public static final int SLIDE_COOLDOWN_TICKS = 30;
-    /** 剩余冷却超过冷却总长的 2/3（即 1~1.5 秒）时，滑铲距离固定为最短档 */
-    public static final int SLIDE_SHORT_RANGE_TICKS = SLIDE_COOLDOWN_TICKS * 2 / 3;
+    /** 内置冷却 2.5 秒 */
+    public static final int SLIDE_COOLDOWN_TICKS = 50;
     /** 距离单位是「格」（方块边长），不是刻、不是米 */
     public static final double SLIDE_MIN_DISTANCE = 0.7D;
+    /** 第二段与第三段的衔接距离 */
+    public static final double SLIDE_MID_DISTANCE = 2.1D;
     public static final double SLIDE_MAX_DISTANCE = 4.5D;
     /**
-     * 每刻水平速度基准，单位「格/刻」——就是实际前进的格数，不是药水倍率。
-     * 疾跑本身约 0.28 格/刻；这里由 0.5 提升 30% 得到。
-     * 实际每刻速度按进度从 1.6 倍基准衰减到 0.4 倍，所以滑行是先冲后收的。
+     * 剩余冷却分档边界（刻）：
+     * 剩余 50~30（2.5~1.5 秒）为禁滑窗口，按蹲不触发滑铲；30~14（1.5~0.7 秒）0.7→2.1 格；14~0（0.7~0 秒）2.1→4.5 格。
      */
-    public static final double SLIDE_SPEED_PER_TICK = 0.65D;
+    public static final int SLIDE_TIER1_TICKS = 30;
+    public static final int SLIDE_TIER2_TICKS = 14;
+    /**
+     * 每刻水平速度基准，单位「格/刻」——就是实际前进的格数，不是药水倍率。
+     * 疾跑本身约 0.28 格/刻；实际每刻速度按进度从 1.6 倍基准衰减到 0.4 倍，所以滑行是先冲后收的。
+     */
+    public static final double SLIDE_SPEED_PER_TICK = 0.715D;
     public static final double SLIDE_START_SPEED_RATIO = 1.6D;
     public static final double SLIDE_END_SPEED_RATIO = 0.4D;
+    /** 跃进距离 = 本次滑铲距离 × 该系数 */
+    public static final double SLIDE_JUMP_DISTANCE_SCALE = 0.7D;
     /**
      * 滑行期间临时叠加的踏步高度加成（玩家基准 0.6 + 0.4 = 1.0）。
      * 不加的话滑过一格台阶的棱边会被原版拦下，看起来像卡进方块里；抬高后就能贴地滑过去。
@@ -60,18 +67,16 @@ public class JidongzheRole extends NormalRole {
      * 三处一致才能保证姿态覆盖整个位移阶段、又在结束包到达时立刻取消。
      */
     public static final int SLIDE_TICK_TOLERANCE = 6;
-    /** 体力消耗比例，基准都是「基础上限」（即未超载时的 200 刻） */
-    public static final int SLIDE_STAMINA_COST_PERCENT = 5;
-    public static final int SLIDE_JUMP_STAMINA_COST_PERCENT = 3;
+    // 滑铲与滑铲跳本身不耗体力，体力的唯一消耗途径仍是持续疾跑（由 PlayerEntityMixin 结算）
     /** 滑铲跳在空中的近似刻数，用于把跃距换算成水平速度 */
     public static final int SLIDE_JUMP_AIR_TICKS = 8;
     /** 与原版起跳相当的上抛初速 */
     public static final double SLIDE_JUMP_VERTICAL_MOTION = 0.42D;
     /**
-     * 滑铲跳的宽限刻数：服务端认可「滑铲结束后若干刻内」按下的跳。
+     * 滑铲跳的宽限刻数：滑铲动作结束后 8 刻（0.4 秒）内按下的跳仍算衔接跃进。
      * 客户端要跳得准，靠的既是本地预测状态也是这段宽限，否则网络抖动一次机制就整段失效。
      */
-    public static final int SLIDE_JUMP_GRACE_TICKS = 6;
+    public static final int SLIDE_JUMP_GRACE_TICKS = 8;
     /**
      * 「刚刚在疾跑」的记忆窗口（刻）。原版在按下蹲键的同刻就关掉疾跑，
      * 服务端处理滑铲包时 {@code isSprinting()} 早已是 false，直接判它会让滑铲永远触发不了。
@@ -102,13 +107,19 @@ public class JidongzheRole extends NormalRole {
      * @param remainingCooldownTicks 距冷却回满还剩下的刻数（0 表示已满）
      */
     public static double slideDistanceForCooldown(long remainingCooldownTicks) {
-        double ratio;
-        if (remainingCooldownTicks > SLIDE_SHORT_RANGE_TICKS) {
-            ratio = 0.0D;
-        } else {
-            ratio = (SLIDE_SHORT_RANGE_TICKS - remainingCooldownTicks) / (double) SLIDE_SHORT_RANGE_TICKS;
+        if (remainingCooldownTicks > SLIDE_TIER1_TICKS) {
+            // 2.5~1.5 秒：只有最短一档
+            return SLIDE_MIN_DISTANCE;
         }
-        return SLIDE_MIN_DISTANCE + (SLIDE_MAX_DISTANCE - SLIDE_MIN_DISTANCE) * ratio;
+        if (remainingCooldownTicks > SLIDE_TIER2_TICKS) {
+            // 1.5~0.7 秒：0.7 → 2.1 格
+            double t = (SLIDE_TIER1_TICKS - remainingCooldownTicks)
+                    / (double) (SLIDE_TIER1_TICKS - SLIDE_TIER2_TICKS);
+            return SLIDE_MIN_DISTANCE + (SLIDE_MID_DISTANCE - SLIDE_MIN_DISTANCE) * t;
+        }
+        // 0.7~0 秒：2.1 → 4.5 格
+        double t = (SLIDE_TIER2_TICKS - Math.max(0L, remainingCooldownTicks)) / (double) SLIDE_TIER2_TICKS;
+        return SLIDE_MID_DISTANCE + (SLIDE_MAX_DISTANCE - SLIDE_MID_DISTANCE) * t;
     }
 
     /**
