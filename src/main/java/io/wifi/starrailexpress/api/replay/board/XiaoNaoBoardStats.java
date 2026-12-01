@@ -186,6 +186,24 @@ public final class XiaoNaoBoardStats {
         return java.util.Collections.unmodifiableMap(NAMES);
     }
 
+    /**
+     * 取一份**未排序**的全量快照（给外部推送用）。
+     *
+     * <p>排序会占用调用线程，而本类的方法都在主线程调用；推送只需要"谁得了多少分"，
+     * 排序完全可以放到后台线程做。所以这里只做一次浅拷贝，不做排序。
+     */
+    public static List<Entry> snapshotEntries() {
+        List<Entry> list = new ArrayList<>(XIAONAO.size());
+        for (Map.Entry<UUID, Integer> entry : XIAONAO.entrySet()) {
+            Integer count = entry.getValue();
+            if (count == null || count <= 0) {
+                continue;
+            }
+            list.add(new Entry(entry.getKey(), NAMES.getOrDefault(entry.getKey(), "?"), count));
+        }
+        return list;
+    }
+
     /** 小脑榜（误杀最多的人在前） */
     public static List<Entry> topXiaoNao(int limit) {
         return top(XIAONAO, limit);

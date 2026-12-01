@@ -57,6 +57,8 @@ public class SRECommandRegister {
             ParticipationCommand.register(dispatcher);
             AutoShutdownWhenNotRunningCommand.register(dispatcher);
             ConfigCommand.register(dispatcher);
+            io.wifi.starrailexpress.leaderboard.LeaderboardCommand.register(dispatcher);
+            io.wifi.starrailexpress.leaderboard.VerifyCommand.register(dispatcher);
             SwitchMapCommand.register(dispatcher);
             MapManagerCommand.register(dispatcher);
             ReloadReadyAreaCommand.register(dispatcher);

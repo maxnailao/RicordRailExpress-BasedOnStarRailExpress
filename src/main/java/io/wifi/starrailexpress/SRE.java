@@ -104,6 +104,8 @@ public class SRE extends StarRailExpressID implements ModInitializer {
         ProgressionDataManager.registerEvents();
         io.wifi.starrailexpress.backpack.BackpackManager.registerEvents();
         io.wifi.starrailexpress.roster.RoleRosterManager.registerEvents();
+        // 排行榜推送：把对局数 / 小脑 / 击杀三项榜单定期推给网站（默认关闭，需在 config 里开启）
+        io.wifi.starrailexpress.leaderboard.LeaderboardPusher.register();
         SREPayloadRegister.registerPayloadTypes();
         SREReceiverRegister.registerGlobalReceivers();
         io.wifi.starrailexpress.content.command.AdminManageCommand.registerReceivers();

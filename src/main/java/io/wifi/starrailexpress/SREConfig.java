@@ -375,6 +375,33 @@ public class SREConfig implements ConfigData {
     @ConfigEntry.Category(value = "sync")
     public int mysqlSyncConnectTimeoutMs = 5000;
 
+    // ── 排行榜推送（推给网站展示，不发奖励） ──────────────────────────
+    /** 是否把对局数 / 小脑 / 击杀三项榜单定期推给网站 */
+    @ConfigEntry.Category(value = "sync")
+    public boolean leaderboardPushEnabled = false;
+    /** 网站的接收地址；默认指向当前部署 */
+    @ConfigEntry.Category(value = "sync")
+    public String leaderboardPushUrl = "https://182-92-91-152.sslip.io/sre-api/leaderboard";
+    /** 推送密钥，必须与网站 /opt/sre-web/.env 里的 INGEST_TOKEN 一致 */
+    @ConfigEntry.Category(value = "sync")
+    public String leaderboardPushToken = "";
+    /** 服务器玩家目录推送地址（绑定游戏 ID 的校验依据） */
+    @ConfigEntry.Category(value = "sync")
+    public String playerDirectoryPushUrl = "https://182-92-91-152.sslip.io/sre-api/players";
+
+    @ConfigEntry.Category("sync")
+    @ConfigEntry.Gui.Tooltip
+    @ConfigEntry.Gui.RequiresRestart
+    public String verifyPushUrl = "https://182-92-91-152.sslip.io/sre-api/verify";
+    /** 推送间隔（分钟，最小 1） */
+    @ConfigEntry.Category(value = "sync")
+    public int leaderboardPushIntervalMinutes = 10;
+
+    @ConfigEntry.Category("sync")
+    @ConfigEntry.Gui.Tooltip
+    @ConfigEntry.Gui.RequiresRestart
+    public int leaderboardPushFallbackMinutes = 0;
+
     @ConfigEntry.Category(value = "sponsor")
     @Tooltip(count = 2)
     public String sponsorListUrl = "";

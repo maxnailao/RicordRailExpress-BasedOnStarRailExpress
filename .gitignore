@@ -38,3 +38,7 @@ src/main/resources/assets/starrailexpress/sounds/musicbox/
 src/main/resources/assets/starrailexpress/sounds/item/
 src/main/resources/assets/noellesroles/models/item/ricord_*.json
 libs/ricord-skins-*.jar
+
+# Python 缓存
+__pycache__/
+*.pyc
