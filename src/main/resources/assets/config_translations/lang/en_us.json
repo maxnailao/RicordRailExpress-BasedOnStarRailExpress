@@ -405,5 +405,6 @@
   "text.autoconfig.noellesroles.option.chanceOfSilencer": "Silencer spawn chance (%)",
   "text.autoconfig.starrailexpress.option.enableDailyCardLimit": "Enable per-player daily card limits",
   "text.autoconfig.starrailexpress.option.dailyFactionCardLimit": "Daily faction card limit per type",
-  "text.autoconfig.starrailexpress.option.dailySelfSelectCardLimit": "Daily self-select card limit"
+  "text.autoconfig.starrailexpress.option.dailySelfSelectCardLimit": "Daily self-select card limit",
+  "text.autoconfig.starrailexpress.option.timeRewindPermission": "Permission level required by the rewind command"
 }

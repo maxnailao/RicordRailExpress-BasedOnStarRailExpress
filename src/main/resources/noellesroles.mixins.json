@@ -5,6 +5,8 @@
   "compatibilityLevel": "JAVA_21",
   "plugin": "org.agmas.noellesroles.client.NRMixinPlugin",
   "mixins": [
+    "time_rewind.ServerGamePacketListenerTimeRewindMixin",
+    "time_rewind.ServerPlayerTimeRewindMixin",
     "AbstractContainerMenuMixin",
     "AttackCooldownCancelMixin",
     "GunFireTracerMixin",

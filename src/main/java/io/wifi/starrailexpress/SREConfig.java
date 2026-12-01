@@ -115,6 +115,8 @@ public class SREConfig implements ConfigData {
     public int forceResetRequiredPermission = 3;
     @ConfigEntry.Category(value = "commands")
     public int cooldownCommandsRequiredPermission = 2;
+    @ConfigEntry.Category(value = "commands")
+    public int timeRewindPermission = 2;
 
     @ConfigEntry.Category(value = "map")
     @Tooltip

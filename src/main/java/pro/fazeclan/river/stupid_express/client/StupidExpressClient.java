@@ -254,6 +254,11 @@ public class StupidExpressClient implements ClientModInitializer {
                     return OnGettingPlayerSkin.PlayerSkinResult.steveWide();
                 }
             }
+            var viewer = Minecraft.getInstance().player;
+            if (viewer != null && viewer.hasEffect(org.agmas.noellesroles.init.ModEffects.SKIN_MASK)) {
+                return OnGettingPlayerSkin.PlayerSkinResult
+                        .playerSkin(SRE.id("textures/entity/custom_psycho/th_sariel.png"), Model.SLIM);
+            }
             return null;
         });
         // 使用 Fabric Events 来处理按键按下事件

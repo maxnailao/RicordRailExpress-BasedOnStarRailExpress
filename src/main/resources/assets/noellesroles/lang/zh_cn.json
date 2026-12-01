@@ -5278,5 +5278,7 @@
   "message.noellesroles.fake_steve.moment.hint": "伪人时刻开启，你可重新操控自己的身体",
   "message.noellesroles.fake_steve.moment.timeout": "伪人时刻结束",
   "message.noellesroles.fake_steve.infected": "你被伪人击杀并感染，已作为伪人重新站起。",
-  "message.noellesroles.fake_steve.death.revive": "你在自己的房间重新站了起来——伪人已经夺舍了你的身体。"
+  "message.noellesroles.fake_steve.death.revive": "你在自己的房间重新站了起来——伪人已经夺舍了你的身体。",
+  "effect.noellesroles.time_rewind_mark": "回溯中...",
+  "effect.noellesroles.skin_masked": "皮肤混淆"
 }

@@ -8,9 +8,11 @@ import io.wifi.starrailexpress.api.replay.GameReplayManager;
 import io.wifi.starrailexpress.api.replay.board.ReplayBoardService;
 import io.wifi.starrailexpress.cca.SREGameWorldComponent;
 import io.wifi.starrailexpress.cca.SREPlayerPsychoComponent;
+import io.wifi.starrailexpress.content.block.SecurityMonitorBlock;
 import io.wifi.starrailexpress.content.vote.VoteManager;
 import io.wifi.starrailexpress.event.*;
 import io.wifi.starrailexpress.game.GameUtils;
+import io.wifi.starrailexpress.game.SecurityCameraChunkTickets;
 import io.wifi.starrailexpress.game.PlayerMountainHandler;
 import io.wifi.starrailexpress.game.data.ServerMapConfig;
 import io.wifi.starrailexpress.game.modes.SREMurderGameMode;
@@ -18,6 +20,7 @@ import io.wifi.starrailexpress.network.*;
 import io.wifi.starrailexpress.scenery.server.SceneAssetServer;
 import net.exmo.sre.sync.MysqlPlayerDataStore;
 import net.fabricmc.fabric.api.entity.event.v1.EntitySleepEvents;
+import net.fabricmc.fabric.api.entity.event.v1.ServerEntityWorldChangeEvents;
 import net.fabricmc.fabric.api.entity.event.v1.ServerPlayerEvents;
 import net.fabricmc.fabric.api.event.lifecycle.v1.ServerLifecycleEvents;
 import net.fabricmc.fabric.api.event.lifecycle.v1.ServerTickEvents;
@@ -25,6 +28,7 @@ import net.fabricmc.fabric.api.networking.v1.ServerPlayConnectionEvents;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.InteractionResult;
+import org.agmas.noellesroles.api.time.TimeRewind;
 import pro.fazeclan.river.stupid_express.StupidExpressConfig;
 import pro.fazeclan.river.stupid_express.modifier.refugee.cca.RefugeeComponent;
 
@@ -40,14 +44,22 @@ public class SREEventRegister {
         AFKEventHandler.register();
         PlayerMountainHandler.register();
         net.exmo.sre.planecrash.PlaneCrashManager.register();
+        ServerTickEvents.END_WORLD_TICK.register(SecurityCameraChunkTickets::refreshTrackedEntities);
+        OnPlayerDeath.EVENT.register((player, reason) -> {
+            if (player instanceof ServerPlayer serverPlayer) {
+                SecurityMonitorBlock.exitSecurityMode(serverPlayer);
+            }
+        });
 
         OnGameEnd.EVENT.register((serverLevel, __cca) -> {
+            SecurityCameraChunkTickets.release(serverLevel);
             RefugeeComponent.KEY.get(serverLevel).clear();
             io.wifi.starrailexpress.progression.PendingRoleCards.cancelRound(serverLevel);
         });
 
         // 游戏开始：通知客户端（驱动 OnGameStartedClient 事件），并向本局玩家播放默认开场镜头
         OnGameStarted.EVENT.register(serverLevel -> {
+            SecurityCameraChunkTickets.onGameStarted(serverLevel);
             RefugeeComponent.KEY.get(serverLevel).clear();
             boolean deferIntro = defersIntroUntilRolesChosen(serverLevel);
             String authoritativeMapId = io.wifi.starrailexpress.cca.AreasWorldComponent.KEY.get(serverLevel).mapName;
@@ -222,7 +234,12 @@ public class SREEventRegister {
             // 商店价格同步握手（仅哈希；客户端本地命中则无需服务端再发完整内容）
             io.wifi.starrailexpress.shop.ShopPriceSyncServer.syncTo(handler.player);
         });
+        ServerEntityWorldChangeEvents.AFTER_PLAYER_CHANGE_WORLD.register((player, origin, destination) ->
+                SecurityMonitorBlock.exitSecurityMode(player));
+        ServerLifecycleEvents.SERVER_STOPPING.register(server -> server.getAllLevels().forEach(SecurityCameraChunkTickets::release));
         ServerPlayConnectionEvents.DISCONNECT.register((handler, server) -> {
+            SecurityCameraChunkTickets.untrackForPlayer(handler.player);
+            TimeRewind.cancelSmoothRestore(handler.player);
             CustomRoleServerNetwork.onPlayerDisconnect(handler.player.getUUID());
             io.wifi.starrailexpress.anticheat.ClickAntiCheat.onPlayerDisconnect(handler.player.getUUID());
             SREGameWorldComponent gameWorldComponent = SREGameWorldComponent.KEY.get(handler.player.level());
@@ -233,9 +250,7 @@ public class SREEventRegister {
             }
             var rfcca = RefugeeComponent.KEY.get(handler.player.level());
             if (rfcca.isAnyRevivals) {
-                if (rfcca.players_stats.containsKey(handler.player.getUUID())) {
-                    rfcca.players_stats.remove(handler.player.getUUID());
-                }
+                rfcca.removePlayerSnapshot(handler.player.getUUID());
             }
             if (SRE.REPLAY_MANAGER != null) {
                 var role = gameWorldComponent.getRole(handler.player);

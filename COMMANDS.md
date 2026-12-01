@@ -58,6 +58,10 @@
 - **权限**: 2
 - **示例**: `/sre:show_replay`
 
+### `sre:rewind`
+
+用来捕获、恢复和检查玩家或区域节点。输入 `/sre:rewind` 可查看用法。子命令与权限配置见[时间回溯指令](docs/time_rewind_api.md#测试指令--test-command)。
+
 ### `sre:custom_replay record <message>`
 自定义重播事件
 - **权限**: 2

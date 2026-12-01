@@ -44,12 +44,12 @@ public record PlayerStatsBeforeRefugee(Vec3 pos, int money, ListTag inventory, V
     }
 
     public static void LoadToPlayer(ServerPlayer player, PlayerStatsBeforeRefugee playerStats, SRERole role,
-            RefugeeComponent refugeeComponent, WorldModifierComponent worldModifierComponent) {
+            RefugeeComponent refugeeComponent, WorldModifierComponent worldModifierComponent, boolean invokeBeforeLoad) {
         if (playerStats == null)
             return;
         if (!playerStats.isAlive())
             return;
-        if (beforeLoadFunc != null) {
+        if (invokeBeforeLoad && beforeLoadFunc != null) {
             beforeLoadFunc.accept(player);
         }
         player.getInventory().clearContent();

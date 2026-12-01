@@ -584,6 +584,22 @@ public class SREPlayerTaskComponent implements RoleComponent, ServerTickingCompo
     }
 
     @Override
+    public void writeToRewindNbt(CompoundTag tag, HolderLookup.Provider registryLookup) {
+        writeToSyncNbt(tag, registryLookup);
+        if (player instanceof ServerPlayer serverPlayer) {
+            tag.put("sceneTask", SceneTaskManager.captureState(serverPlayer));
+        }
+    }
+
+    @Override
+    public void readFromRewindNbt(CompoundTag tag, HolderLookup.Provider registryLookup) {
+        readFromSyncNbt(tag, registryLookup);
+        if (player instanceof ServerPlayer serverPlayer) {
+            SceneTaskManager.restoreState(serverPlayer, tag.getCompound("sceneTask"));
+        }
+    }
+
+    @Override
     public void writeToNbt(CompoundTag tag, HolderLookup.Provider registryLookup) {
     }
 

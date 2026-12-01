@@ -18,6 +18,7 @@
 9. [区域回溯 / Area Rewind](#区域回溯--area-rewind)
 10. [测试指令 / Test Command](#测试指令--test-command)
 11. [注意事项 / Notes](#注意事项--notes)
+12. [原版状态生命周期与物品过滤](#原版状态生命周期与物品过滤)
 
 ---
 
@@ -77,10 +78,11 @@ if (result.isSuccess()) {
 ```java
 TimeRewindSnapshot snapshot = TimeRewind.capture(player,
         TimeRewindOptions.builder()
-                .excludeComponent(ResourceLocation.fromNamespaceAndPath("starrailexpress", "player_skins"))
-                .includeComponent(/* 恢复默认被跳过的组件 */)
+                .includeComponent(ResourceLocation.fromNamespaceAndPath("starrailexpress", "player_skins"))
                 .build());
 ```
+
+职业分配由世界组件管理。当前职业与快照中的职业一致时，回溯会恢复对应的 RoleData。
 
 ### 与平滑回溯的区别 / vs Smooth Rewind
 
@@ -215,7 +217,7 @@ boolean wasActive = TimeRewind.cancelSmoothRestore(player);
 ## 线程要求 / Threading
 
 - `capture` / `restore` / `smoothRewind` / `smoothRestore` / `cancelSmoothRestore` 都**必须在 Minecraft 服务端线程**调用；`smoothRestore` 与 `cancelSmoothRestore` 在线程不对时会抛出 `IllegalStateException`。
-- 播放逻辑由 `ServerTickEvents.END_SERVER_TICK` 驱动，全部在服务端线程完成。
+- 播放逻辑由 `ServerTickEvents.START_SERVER_TICK` 驱动，全部在服务端线程完成。
 - 内部使用 `ConcurrentHashMap` / `ConcurrentLinkedQueue`，只读查询（`isSmoothRewinding`、`activeSmoothRewinds`）任意线程安全；`cancelAllRewinds` 内部做了 `server.execute` 调度，可安全从其他线程调用。
 - `completion` 回调在服务端线程执行，注意不要在回调里做长时间阻塞操作。
 
@@ -234,7 +236,7 @@ TimeRewindAreaSnapshot areaSnapshot = TimeRewind.captureArea(level, area);
 TimeRewindAreaResult areaResult = TimeRewind.restoreArea(level, areaSnapshot);
 ```
 
-区域回溯是立即生效的（无动画），且要求目标维度与节点一致。
+区域回溯立即生效，目标维度须与节点一致。已恢复的 C4 掉落物会续用节点记录的剩余引信。
 
 ---
 
@@ -267,3 +269,16 @@ TimeRewindAreaResult areaResult = TimeRewind.restoreArea(level, areaSnapshot);
 - 回溯期间玩家不能手动移动（移动包被 mixin 取消），服务器每 tick 会锁定位置并归零速度。
 - 若玩家当前维度与节点维度不一致，平滑滑动会被跳过，但到达后仍会执行跨维度恢复。
 - 玩家在回溯中断线：当前及排队的请求都会收到失败的 `TimeRewindResult`，并尽力恢复游戏模式。
+
+## 原版状态生命周期与物品过滤
+
+`TimeRewindEvents` 提供初始化时注册的服务端事件；无监听器时保持原行为，不需要 Mixin 项目类。
+
+| 事件 | 时机与用途 |
+| --- | --- |
+| `CAPTURE` | 原版 NBT 捕获后、构造不可变节点前；可修改本次 NBT，排除临时无敌、领域增益或不应复制的物品。 |
+| `BEFORE_RESTORE` | 验证玩家身份后、换维度与载入原版 NBT 前；保全当前实物。 |
+| `AFTER_RESTORE` | 所有组件恢复后；原版恢复失败也触发，用于归还此前保全的实物。 |
+| `ALLOW_AREA_ITEM` | 返回 false 的掉落物不参与区域快照保存、当前实体删除和快照实体生成。应使用稳定的物品资格条件。 |
+
+前三个事件参数为 `(ServerPlayer, CompoundTag)`，处理的是本次可修改副本，不得保存引用后异步改写。监听器应自行保证对称清理、避免抛出异常。区域事件参数为 `ItemEntity`，任一监听器拒绝则排除。

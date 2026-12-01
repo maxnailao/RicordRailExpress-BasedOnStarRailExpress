@@ -79,6 +79,7 @@ import org.agmas.noellesroles.content.item.LetterItem;
 import org.agmas.noellesroles.content.item.RadioItem;
 import org.agmas.noellesroles.game.roles.innocence.hoan_meirin.HoanMeirinFistPunchHandler;
 import org.agmas.noellesroles.game.roles.neutral.mercenary.MercenaryPlayerComponent;
+import org.agmas.noellesroles.api.time.TimeRewind;
 import org.agmas.noellesroles.init.ModEffects;
 import org.agmas.noellesroles.init.ModItems;
 import org.agmas.noellesroles.packet.NameTagSyncPayload;
@@ -441,6 +442,7 @@ public class GameUtils {
         if (SREGameWorldComponent.KEY.get(world).isRunning()) {
             return;
         }
+        SecurityCameraChunkTickets.release(world);
         isStartingGame = true;
         // 狼人杀模式：加载地图配置但跳过区域重置
         // 玩家收集使用默认流程：准备区域内且参与游戏的玩家入局，其余玩家旁观
@@ -573,6 +575,8 @@ public class GameUtils {
     }
 
     public static void stopGame(ServerLevel world) {
+        SecurityCameraChunkTickets.release(world);
+        TimeRewind.cancelAllRewinds(world.getServer());
         io.wifi.starrailexpress.progression.PendingRoleCards.cancelRound(world);
         world.players().forEach(serverPlayer -> {
             serverPlayer.addEffect(new MobEffectInstance(ModEffects.INVINCIBLE, 80, 0, false, false, false));
@@ -603,6 +607,7 @@ public class GameUtils {
     }
 
     public static void initializeGame(ServerLevel serverWorld) {
+        SecurityCameraChunkTickets.release(serverWorld);
         OnGameInitialized.EVENT.invoker().onGameInitialized(serverWorld);
         isGameStarted = false;
         var packet = ListRolesCommand.getRoleAndModifierEnableInfoPacket(false);
@@ -1753,6 +1758,11 @@ public class GameUtils {
             WorldModifierComponent worldModifierComponent) {
         if (player == null)
             return SPAliveResult.DEAD;
+        if (player.hasEffect(ModEffects.TIME_REWIND_MARK)
+                || (!player.level().isClientSide && player instanceof ServerPlayer serverPlayer
+                        && TimeRewind.isSmoothRewinding(serverPlayer))) {
+            return SPAliveResult.ALIVE;
+        }
         if (worldModifierComponent.isModifier(player, SEModifiers.SPLIT_PERSONALITY)) {
             if (player.isSpectator()) {
                 if (!SplitPersonalityComponent.KEY.get(player).isDeath()) {

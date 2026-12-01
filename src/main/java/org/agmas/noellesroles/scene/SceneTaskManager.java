@@ -4,6 +4,7 @@ import io.wifi.starrailexpress.api.RoleMethodDispatcher;
 import io.wifi.starrailexpress.cca.SREPlayerTaskComponent;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.particles.ParticleTypes;
+import net.minecraft.nbt.CompoundTag;
 import net.minecraft.network.chat.Component;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
@@ -84,6 +85,37 @@ public final class SceneTaskManager {
 
     public static void clear(Player player) {
         ACTIVE.remove(player.getUUID());
+    }
+
+    public static CompoundTag captureState(ServerPlayer player) {
+        CompoundTag tag = new CompoundTag();
+        State state = ACTIVE.get(player.getUUID());
+        if (state != null) {
+            tag.putString("type", state.type.name());
+            tag.putInt("timer", state.timer);
+            tag.putInt("counter", state.counter);
+            tag.putBoolean("carrying", state.carrying);
+            if (state.anchor != null) {
+                tag.putLong("anchor", state.anchor.asLong());
+            }
+        }
+        return tag;
+    }
+
+    public static void restoreState(ServerPlayer player, CompoundTag tag) {
+        if (!tag.contains("type")) {
+            clear(player);
+            return;
+        }
+        State state = new State();
+        state.type = Type.valueOf(tag.getString("type"));
+        state.timer = tag.getInt("timer");
+        state.counter = tag.getInt("counter");
+        state.carrying = tag.getBoolean("carrying");
+        if (tag.contains("anchor")) {
+            state.anchor = BlockPos.of(tag.getLong("anchor"));
+        }
+        ACTIVE.put(player.getUUID(), state);
     }
 
     public static void clear(Player player, Type type) {

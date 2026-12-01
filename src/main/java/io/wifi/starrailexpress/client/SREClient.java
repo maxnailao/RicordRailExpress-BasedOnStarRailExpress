@@ -32,7 +32,6 @@ import io.wifi.starrailexpress.client.util.ClientSkinCache;
 import io.wifi.starrailexpress.client.util.MyBackgroundAmbience;
 import io.wifi.starrailexpress.client.util.TMMItemTooltips;
 import io.wifi.starrailexpress.compat.TrainVoicePlugin;
-import io.wifi.starrailexpress.content.block.SecurityMonitorBlock;
 import io.wifi.starrailexpress.content.entity.FirecrackerEntity;
 import io.wifi.starrailexpress.content.entity.NoteEntity;
 import io.wifi.starrailexpress.content.entity.PlayerBodyEntity;
@@ -569,7 +568,7 @@ public class SREClient implements ClientModInitializer {
         // Item tooltips
         TMMItemTooltips.addTooltips();
         AllowOtherCameraType.EVENT.register((original, localPlayer) -> {
-            if (SecurityMonitorBlock.isInSecurityMode()) {
+            if (SecurityCameraClientState.isInSecurityMode()) {
                 return AllowOtherCameraType.ReturnCameraType.THIRD_PERSON_BACK;
             }
             return AllowOtherCameraType.ReturnCameraType.NO_CHANGE;
@@ -597,8 +596,9 @@ public class SREClient implements ClientModInitializer {
             {
                 boolean keycode = Minecraft.getInstance().options.keyShift.consumeClick();
                 if (keycode) {
-                    if (SecurityMonitorBlock.isInSecurityMode()) {
-                        SecurityMonitorBlock.setSecurityMode(false);
+                    if (SecurityCameraClientState.isInSecurityMode()) {
+                        ClientPlayNetworking.send(new SecurityCameraExitRequestPayload());
+                        SecurityCameraClientState.exit();
                         Minecraft.getInstance().options.setCameraType(CameraType.FIRST_PERSON);
                     }
                 }
@@ -788,6 +788,7 @@ public class SREClient implements ClientModInitializer {
             io.wifi.starrailexpress.client.gui.OpeningPresentationCoordinator.clear();
         });
         ClientPlayConnectionEvents.DISCONNECT.register((handler, client) -> client.execute(() -> {
+            SecurityCameraClientState.exit();
             FourthRoomClientState.clear();
             FourthRoomCameraDirector.clear();
             net.exmo.sre.camera.client.AdvancedCameraDirector.clear();

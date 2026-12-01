@@ -15,7 +15,9 @@
 
 package io.wifi.starrailexpress.client;
 
+import io.wifi.starrailexpress.client.gui.SecurityMonitorFeedRenderer;
 import io.wifi.starrailexpress.content.block.CameraBlock;
+import io.wifi.starrailexpress.content.block.SecurityMonitorBlock;
 import io.wifi.starrailexpress.network.SecurityCameraExitRequestPayload;
 import net.fabricmc.fabric.api.client.networking.v1.ClientPlayNetworking;
 import net.minecraft.client.Camera;
@@ -33,50 +35,21 @@ import org.lwjgl.glfw.GLFW;
 /**
  * 客户端本地持有的监控模式状态。
  * <p>
- * 必须放在纯客户端类里，并且只能由客户端收到 SecurityCameraModePayload 时修改：
- * 在集成服务器（局域网/开放）场景下，服务端与腐竹客户端共享同一个 JVM，
- * 如果这个状态存在 SecurityMonitorBlock 的 static 字段上，其他玩家点击监视器时
- * 服务端的写入会直接污染腐竹客户端的渲染/输入逻辑。
+ * 集成服务器与房主客户端共享 JVM，客户端渲染和输入只读取本机收到的监控状态。
  */
 public final class SecurityCameraClientState {
     private static boolean isInSecurityMode = false;
     private static BlockPos currentCameraPos = null;
+    private static BlockPos currentMonitorPos;
     private static float currentYaw = 0.0f;
-    public static float lastCameraYaw;
-    public static float lastCameraPitch;
-    public static float yawIncrease;
-    public static float pitchIncrease;
-    public static int lastCameraId = -1;
+    private static int currentCameraId = -1;
 
     private static boolean preventShiftTillNextKeyUp = false;
 
     private SecurityCameraClientState() {
     }
 
-    public static boolean onPlayerRotated(double pitchAdd) {
-        if (isInSecurityMode()) {
-            LocalPlayer player = Minecraft.getInstance().player;
-            if (player == null)
-                return false;
-
-            // float scale = 0.02f;
-
-            // 累加视角偏移量
-            // currentPitch = Mth.clamp(currentPitch + (float) ((pitchAdd - currentPitch) *
-            // scale), -90, 90);
-
-            // 不更新玩家实体朝向，只更新相机视角
-            // 移除 player.turn() 调用以避免与相机视角冲突
-            // player.turn((float) (yawAdd * scale), (float) (pitchAdd * scale));
-            // player.yHeadRotO = player.yHeadRot;
-            // player.xRotO = player.getXRot();
-
-            return true;
-        }
-        return false;
-    }
-
-    public static void onInputUpdate(Input input) {
+    private static void onInputUpdate(Input input) {
         // resets input
         if (isInSecurityMode()) {
             input.down = false;
@@ -110,12 +83,11 @@ public final class SecurityCameraClientState {
             return false;
         var options = Minecraft.getInstance().options;
         // ESC 键退出监控模式 - 发送退出请求到服务端
-        if (key == 256) {
+        if (key == GLFW.GLFW_KEY_ESCAPE) {
             LocalPlayer player = Minecraft.getInstance().player;
             if (player != null) {
                 // 发送退出请求到服务端
-                net.fabricmc.fabric.api.client.networking.v1.ClientPlayNetworking.send(
-                        new SecurityCameraExitRequestPayload());
+                ClientPlayNetworking.send(new SecurityCameraExitRequestPayload());
             }
             return true;
         } else if (options.keyInventory.matches(key, scanCode)) {
@@ -135,68 +107,23 @@ public final class SecurityCameraClientState {
 
         if (!isInSecurityMode())
             return false;
-        BlockPos cameraPos = getCurrentCameraPos();
-
-        float targetXRot;
-        // currentPitch = 0f;
-
-        // 获取监控控制台的位置（用于获取监控方块朝向）
-        // BlockPos monitorPos = getCurrentMonitorPos();
-
-        if (level != null) {
-            BlockState monitorState = level.getBlockState(cameraPos);
-            if (monitorState.getBlock() instanceof CameraBlock) {
-                Direction monitorFacing = monitorState.getValue(CameraBlock.FACING);
-
-                // 根据监控控制台方向计算基础旋转角度
-                float baseYaw = getBaseYawFromDirection(monitorFacing);
-                // 计算目标视角：基础角度 + 玩家调整的偏移量
-                targetXRot = baseYaw;
-                currentYaw = baseYaw;
-
-            } else {
-                // 如果无法获取监控方块，使用默认值
-                targetXRot = currentYaw;
-            }
-        } else {
-            // 如果无法获取世界或监控方块位置，则使用默认行为
-            targetXRot = currentYaw;
+        if (SecurityMonitorFeedRenderer.isCapturing()) {
+            BlockState state = level.getBlockState(currentMonitorPos);
+            Direction facing = state.hasProperty(SecurityMonitorBlock.FACING)
+                    ? state.getValue(SecurityMonitorBlock.FACING) : Direction.NORTH;
+            camera.setRotation(facing.toYRot(), 0.0F);
+            camera.setPosition(currentMonitorPos.getCenter().add(
+                    facing.getStepX() * 0.55D, 1.0D, facing.getStepZ() * 0.55D));
+            return true;
         }
-
-        camera.setRotation(targetXRot, 0);
-        // 设置相机位置到摄像头位置
-        Vec3 targetCameraPos = cameraPos.getCenter().add(0, -1.2, 0);
-
-        camera.setPosition(targetCameraPos);
-
-        lastCameraYaw = camera.getYRot();
-        lastCameraPitch = camera.getXRot();
-
-        yawIncrease = 0;
-        pitchIncrease = 0;
-
+        BlockState state = level.getBlockState(currentCameraPos);
+        if (state.getBlock() instanceof CameraBlock) {
+            currentYaw = state.getValue(CameraBlock.FACING).getOpposite().toYRot();
+        }
+        camera.setRotation(currentYaw, 0.0F);
+        Vec3 position = currentCameraPos.getCenter().add(0.0D, -1.2D, 0.0D);
+        camera.setPosition(position);
         return true;
-    }
-
-    /**
-     * 根据方向获取基础偏航角
-     * 
-     * @param direction 摄像头方向
-     * @return 对应的基础偏航角
-     */
-    private static float getBaseYawFromDirection(Direction direction) {
-        switch (direction) {
-            case SOUTH: // -Z方向
-                return 180.0f;
-            case NORTH: // +Z方向
-                return 0.0f;
-            case EAST: // -X方向
-                return 90.0f;
-            case WEST: // +X方向
-                return -90.0f;
-            default:
-                return 0.0f;
-        }
     }
 
     public static boolean isInSecurityMode() {
@@ -207,19 +134,27 @@ public final class SecurityCameraClientState {
         return currentCameraPos;
     }
 
-    public static void setCurrentCameraPos(BlockPos pos) {
-        currentCameraPos = pos;
+    public static int getCurrentCameraId() {
+        return currentCameraId;
     }
 
-    public static void setSecurityMode(boolean mode) {
-        isInSecurityMode = mode;
-    }
-
-    public static float getCurrentYaw() {
-        return currentYaw;
-    }
-
-    public static void setCurrentYaw(float yaw) {
+    public static void enter(BlockPos cameraPos, BlockPos monitorPos, float yaw, int cameraId) {
+        if (!monitorPos.equals(currentMonitorPos)) {
+            SecurityMonitorFeedRenderer.reset();
+        }
+        currentCameraPos = cameraPos;
+        currentMonitorPos = monitorPos;
         currentYaw = yaw;
+        currentCameraId = cameraId;
+        isInSecurityMode = true;
+    }
+
+    public static void exit() {
+        isInSecurityMode = false;
+        currentCameraPos = null;
+        currentMonitorPos = null;
+        currentYaw = 0.0F;
+        currentCameraId = -1;
+        SecurityMonitorFeedRenderer.close();
     }
 }

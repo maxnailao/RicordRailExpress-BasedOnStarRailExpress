@@ -8,6 +8,7 @@ import org.agmas.noellesroles.commands.*;
 public class NRCommandRegister {
 
     public static void registerCommands() {
+        TimeRewindCommand.register();
         BroadcastCommand.register();
         NewspaperCommand.register();
         AdminFreeCamCommand.register();

@@ -20,6 +20,7 @@ import org.agmas.noellesroles.config.NoellesRolesConfig;
 import org.agmas.noellesroles.game.modifier.NRModifiers;
 import org.agmas.noellesroles.game.presets.Preset;
 import org.agmas.noellesroles.init.*;
+import org.agmas.noellesroles.api.time.TimeRewind;
 import org.agmas.noellesroles.init.ModEventsRegister;
 import org.agmas.noellesroles.register.NRCommandRegister;
 import org.agmas.noellesroles.game.moment.MomentManager;
@@ -190,6 +191,7 @@ public class Noellesroles implements ModInitializer {
         NREventRegister.registerWorldSystemsAndEvents();
 
         // 注册命令
+        TimeRewind.initialize();
         NRCommandRegister.registerCommands();
 
         // 加载预设配置

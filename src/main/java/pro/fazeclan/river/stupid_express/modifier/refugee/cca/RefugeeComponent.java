@@ -34,6 +34,9 @@ import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.level.GameType;
 import net.minecraft.world.level.Level;
 import org.agmas.harpymodloader.component.WorldModifierComponent;
+import org.agmas.noellesroles.api.time.TimeRewind;
+import org.agmas.noellesroles.api.time.TimeRewindAreaSnapshot;
+import org.agmas.noellesroles.api.time.TimeRewindSnapshot;
 import org.agmas.noellesroles.game.moment.MomentManager;
 import org.agmas.noellesroles.game.roles.neutral.monokuma.MonokumaPlayerComponent;
 import org.agmas.noellesroles.init.ModEffects;
@@ -59,7 +62,9 @@ public class RefugeeComponent implements AutoSyncedComponent, ServerTickingCompo
             StupidExpress.id("refugee"),
             RefugeeComponent.class);
 
-    public HashMap<UUID, PlayerStatsBeforeRefugee> players_stats = new HashMap<>();
+    private final HashMap<UUID, PlayerStatsBeforeRefugee> players_stats = new HashMap<>();
+    private final HashMap<UUID, TimeRewindSnapshot> playerSnapshots = new HashMap<>();
+    private TimeRewindAreaSnapshot areaSnapshot;
     private final Level level;
 
     @Override
@@ -70,7 +75,18 @@ public class RefugeeComponent implements AutoSyncedComponent, ServerTickingCompo
         this.pendingRevivals.clear();
         this.pendingWho = null;
         this.isPendingRestore = false;
-        this.players_stats.clear();
+        clearSnapshots();
+    }
+
+    public void removePlayerSnapshot(UUID playerId) {
+        players_stats.remove(playerId);
+        playerSnapshots.remove(playerId);
+    }
+
+    private void clearSnapshots() {
+        players_stats.clear();
+        playerSnapshots.clear();
+        areaSnapshot = null;
     }
 
     public List<RefugeeData> getPendingRevivals() {
@@ -88,7 +104,7 @@ public class RefugeeComponent implements AutoSyncedComponent, ServerTickingCompo
 
     @Override
     public void serverTick() {
-        if (pendingRevivals.isEmpty()) {
+        if (pendingRevivals.isEmpty() && !isPendingRestore) {
             return;
         }
 
@@ -128,7 +144,9 @@ public class RefugeeComponent implements AutoSyncedComponent, ServerTickingCompo
         }
         if (isPendingRestore) {
             isPendingRestore = false;
-            afterLooseEndTryRestore(pendingWho);
+            Player who = pendingWho;
+            pendingWho = null;
+            afterLooseEndTryRestore(who);
         }
     }
 
@@ -226,6 +244,9 @@ public class RefugeeComponent implements AutoSyncedComponent, ServerTickingCompo
         gameTimeComponent.setTime(gameTimeComponent.getTime() + 120 * 20);
         WorldModifierComponent worldModifierComponent = WorldModifierComponent.KEY.get(serverLevel);
         worldModifierComponent.removeModifier(player.getUUID(), SEModifiers.REFUGEE);
+        if (!isAnyRevivals) {
+            SavePlayersStats();
+        }
 
         // Effects and notifications
         // 变更：亡命徒发光时间由 30s 调整为 5 分钟（300s）
@@ -247,9 +268,6 @@ public class RefugeeComponent implements AutoSyncedComponent, ServerTickingCompo
             p.displayClientMessage(Component.translatable("hud.stupid_express.refugee.revived", player.getName()),
                     true);
         });
-        if (!isAnyRevivals) {
-            SavePlayersStats();
-        }
         isAnyRevivals = true;
         MomentManager.yieldToDesperado(serverLevel);
         var gameWorldComponent = SREGameWorldComponent.KEY.get(this.level);
@@ -267,8 +285,8 @@ public class RefugeeComponent implements AutoSyncedComponent, ServerTickingCompo
         if (!(level instanceof ServerLevel serverLevel)) {
             return;
         }
-        List<ServerPlayer> players = serverLevel.getServer().getPlayerList().getPlayers();
-        players_stats.clear();
+        List<ServerPlayer> players = serverLevel.players();
+        clearSnapshots();
         for (var player : players) {
             var ppc = SREPlayerPsychoComponent.KEY.get(player);
             if (ppc.psychoTicks > 0) {
@@ -280,7 +298,24 @@ public class RefugeeComponent implements AutoSyncedComponent, ServerTickingCompo
             }
             boolean isAlive = GameUtils.isPlayerAliveAndSurvival(player);
             if (isAlive) {
-                players_stats.put(player.getUUID(), PlayerStatsBeforeRefugee.SaveFromPlayer(player, true));
+                PlayerStatsBeforeRefugee stats = PlayerStatsBeforeRefugee.SaveFromPlayer(player, true);
+                players_stats.put(player.getUUID(), stats);
+                player.stopRiding();
+                player.stopSleeping();
+                try {
+                    playerSnapshots.put(player.getUUID(), TimeRewind.capture(player));
+                } catch (RuntimeException exception) {
+                    StupidExpress.LOGGER.error("Failed to capture loose-end rewind for {}",
+                            player.getScoreboardName(), exception);
+                }
+            }
+        }
+        var area = AreasWorldComponent.KEY.get(serverLevel).getPlayArea();
+        if (area != null) {
+            try {
+                areaSnapshot = TimeRewind.captureArea(serverLevel, area);
+            } catch (RuntimeException exception) {
+                StupidExpress.LOGGER.error("Failed to capture loose-end area rewind", exception);
             }
         }
         SREGameWorldComponent.KEY.get(level).sync();
@@ -290,7 +325,7 @@ public class RefugeeComponent implements AutoSyncedComponent, ServerTickingCompo
         if (!(level instanceof ServerLevel serverLevel)) {
             return;
         }
-        List<ServerPlayer> players = serverLevel.getServer().getPlayerList().getPlayers();
+        List<ServerPlayer> players = serverLevel.players();
         var gameWorldComponent = SREGameWorldComponent.KEY.get(level);
         var entities = serverLevel.getAllEntities();
         var bodies = new HashMap<UUID, PlayerBodyEntity>();
@@ -313,18 +348,56 @@ public class RefugeeComponent implements AutoSyncedComponent, ServerTickingCompo
                 }
             }
             var data = players_stats.get(player.getUUID());
+            if (data == null || player.hasDisconnected()) {
+                continue;
+            }
 
-            if (data != null) {
-                PlayerStatsBeforeRefugee.LoadToPlayer(player, data, r, this, worldModifierComponent);
-                // 删除玩家尸体
-                // List<PlayerBodyEntity> bodies
-                var body = bodies.get(player.getUUID());
-                if (body != null)
-                    body.remove(Entity.RemovalReason.DISCARDED);
+            var snapshot = playerSnapshots.get(player.getUUID());
+            boolean restored = false;
+            if (snapshot != null) {
+                boolean wasAlive = GameUtils.isPlayerAliveAndSurvival(player);
+                if (PlayerStatsBeforeRefugee.beforeLoadFunc != null) {
+                    PlayerStatsBeforeRefugee.beforeLoadFunc.accept(player);
+                }
+                var result = TimeRewind.restore(player, snapshot);
+                if (!result.isSuccess()) {
+                    StupidExpress.LOGGER.warn("Loose-end rewind for {} reported {}",
+                            player.getScoreboardName(), result.failures());
+                }
+                restored = result.failures().stream().noneMatch(failure ->
+                        failure.scope().equals("player") || failure.scope().equals("vanilla"));
+                if (restored) {
+                    if (!data.pos().equals(snapshot.position())) {
+                        // 旧快照优先使用傀儡的位置，避免把玩家送回旁观操控时的位置。
+                        player.teleportTo(data.pos().x, data.pos().y, data.pos().z);
+                    }
+                    player.setCamera(player);
+                    if (!wasAlive && SRE.REPLAY_MANAGER != null) {
+                        SRE.REPLAY_MANAGER.recordPlayerRevival(player.getUUID(), r);
+                    }
+                }
+            }
+            if (!restored) {
+                PlayerStatsBeforeRefugee.LoadToPlayer(player, data, r, this, worldModifierComponent, snapshot == null);
+            }
+            var body = bodies.remove(player.getUUID());
+            if (body != null) {
+                body.discard();
+            }
+        }
+        TimeRewindAreaSnapshot capturedArea = areaSnapshot;
+        clearSnapshots();
+        if (capturedArea != null) {
+            try {
+                var result = TimeRewind.restoreArea(serverLevel, capturedArea);
+                if (!result.isSuccess()) {
+                    StupidExpress.LOGGER.warn("Loose-end area rewind reported {}", result.failures());
+                }
+            } catch (RuntimeException exception) {
+                StupidExpress.LOGGER.error("Failed to restore loose-end area rewind", exception);
             }
         }
         SREGameWorldComponent.KEY.get(level).sync();
-        bodies.clear();
     }
 
     public void onLooseEndDeath(Player who, ResourceLocation deathReason) {
@@ -390,7 +463,6 @@ public class RefugeeComponent implements AutoSyncedComponent, ServerTickingCompo
         sp.getServer().getPlayerList().getPlayers().forEach((p) -> {
             ServerPlayNetworking.send(p, new RemoveStatusBarPayload("loose_end"));
             p.playNotifySound(SoundEvents.ENDER_DRAGON_DEATH, SoundSource.PLAYERS, 1.0f, 1.0f);
-            p.addEffect(new MobEffectInstance(ModEffects.BLACK_MONITOR, 40, 0, false, false));
             if (p.hasEffect(MobEffects.WEAVING)) {
                 p.removeEffect(MobEffects.WEAVING);
             }
@@ -399,7 +471,8 @@ public class RefugeeComponent implements AutoSyncedComponent, ServerTickingCompo
 
         LoadPlayersStats();
         MomentManager.resumeFromDesperado(sp.serverLevel());
-        players_stats.clear(); // 清空玩家位置信息，避免浪费资源
+        sp.serverLevel().players().forEach(p ->
+                p.addEffect(new MobEffectInstance(ModEffects.BLACK_MONITOR, 40, 0, false, false)));
         ModEventsRegister.reJudgeSpectatorsPenalty(level); // 重新送上1新鲜的penalty
         this.sync();
     }
@@ -507,7 +580,7 @@ public class RefugeeComponent implements AutoSyncedComponent, ServerTickingCompo
         if (isAnyRevivals && level instanceof ServerLevel serverLevel) {
             MomentManager.resumeFromDesperado(serverLevel);
         }
-        this.players_stats.clear();
+        clearSnapshots();
         this.isAnyRevivals = false;
         this.pendingRevivals.clear();
         this.isPendingRestore = false;

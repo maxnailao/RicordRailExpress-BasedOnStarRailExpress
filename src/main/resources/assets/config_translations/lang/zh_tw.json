@@ -409,5 +409,6 @@
   "text.autoconfig.noellesroles.option.chanceOfSilencer": "靜語者生成概率（%）",
   "text.autoconfig.starrailexpress.option.enableDailyCardLimit": "啟用每人每天卡片使用上限",
   "text.autoconfig.starrailexpress.option.dailyFactionCardLimit": "每人每天的陣營卡上限（每種）",
-  "text.autoconfig.starrailexpress.option.dailySelfSelectCardLimit": "每人每天的自選職業卡上限"
+  "text.autoconfig.starrailexpress.option.dailySelfSelectCardLimit": "每人每天的自選職業卡上限",
+  "text.autoconfig.starrailexpress.option.timeRewindPermission": "回溯命令需要的許可權等級"
 }

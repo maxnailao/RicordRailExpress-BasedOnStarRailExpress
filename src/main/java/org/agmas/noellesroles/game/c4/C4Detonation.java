@@ -30,6 +30,8 @@ import org.agmas.noellesroles.init.ModItems;
 import org.agmas.noellesroles.init.NRSounds;
 
 import java.util.ArrayList;
+import java.util.Collection;
+import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
@@ -654,19 +656,24 @@ public final class C4Detonation {
         thrownCharges.clear();
     }
 
-    public static TimeState snapshotForTimeRewind() {
-        Map<UUID, TimeState.Entry> entries = new ConcurrentHashMap<>();
-        for (Map.Entry<UUID, ThrownCharge> entry : thrownCharges.entrySet()) {
-            entries.put(entry.getKey(), TimeState.Entry.from(entry.getValue()));
+    public static TimeState snapshotForTimeRewind(long gameTime, Collection<UUID> itemIds) {
+        Map<UUID, TimeState.Entry> entries = new HashMap<>();
+        for (UUID itemId : itemIds) {
+            ThrownCharge charge = thrownCharges.get(itemId);
+            if (charge != null) {
+                entries.put(itemId, TimeState.Entry.from(charge));
+            }
         }
-        return new TimeState(Map.copyOf(entries));
+        return new TimeState(gameTime, Map.copyOf(entries));
     }
 
-    public static void restoreForTimeRewind(TimeState state) {
-        thrownCharges.clear();
-        if (state == null) return;
+    public static void restoreForTimeRewind(TimeState state, long gameTime, Set<UUID> removed, Set<UUID> restored) {
+        removed.forEach(thrownCharges::remove);
+        long elapsed = gameTime - state.gameTime();
         for (Map.Entry<UUID, TimeState.Entry> entry : state.thrownCharges().entrySet()) {
-            thrownCharges.put(entry.getKey(), entry.getValue().toThrownCharge());
+            if (restored.contains(entry.getKey())) {
+                thrownCharges.put(entry.getKey(), entry.getValue().toThrownCharge(elapsed));
+            }
         }
     }
 
@@ -689,7 +696,7 @@ public final class C4Detonation {
         }
     }
 
-    public record TimeState(Map<UUID, Entry> thrownCharges) {
+    public record TimeState(long gameTime, Map<UUID, Entry> thrownCharges) {
         public record Entry(UUID owner, long armedAt, long detonationAt, Vec3 previousPos,
                 boolean stuck, long placedAt, boolean canAttach) {
             private static Entry from(ThrownCharge charge) {
@@ -697,8 +704,10 @@ public final class C4Detonation {
                     charge.previousPos(), charge.stuck(), charge.placedAt(), charge.canAttach());
             }
 
-            private ThrownCharge toThrownCharge() {
-                return new ThrownCharge(owner, armedAt, detonationAt, previousPos, stuck, placedAt, canAttach);
+            private ThrownCharge toThrownCharge(long elapsed) {
+                return new ThrownCharge(owner, armedAt < 0L ? armedAt : armedAt + elapsed,
+                        detonationAt < 0L ? detonationAt : detonationAt + elapsed,
+                        previousPos, stuck, placedAt + elapsed, canAttach);
             }
         }
     }

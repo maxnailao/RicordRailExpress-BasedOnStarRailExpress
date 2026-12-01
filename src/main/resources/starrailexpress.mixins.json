@@ -48,6 +48,9 @@
     "util.EntitySelectorMixin",
     "whitelist.ServerHandshakePacketListenerImplMixin",
     "world.ChunkSerializerMixin",
+    "server.ChunkMapInvoker",
+    "server.SecurityCameraChunkMapMixin",
+    "server.SecurityCameraTrackedEntityMixin",
     "world.SceneAssetDirtyMixin"
   ],
   "injectors": {
@@ -62,6 +65,9 @@
     "client.AbstractClientPlayerEntityMixin",
     "client.AdvancedCameraMixin",
     "client.CameraPositionMixin",
+    "client.MinecraftRenderTargetAccessor",
+    "client.SecurityMonitorFeedMixin",
+    "client.SecurityCameraChunkCacheMixin",
     "client.CustomHeadLayerMixin",
     "client.DisconnectedScreenMixin",
     "client.EntityRendererDispatchMixin",

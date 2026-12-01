@@ -232,6 +232,7 @@ public class NoellesrolesClient implements ClientModInitializer {
 
     @Override
     public void onInitializeClient() {
+        TimeRewindClientEffect.initialize();
         DeathReactionClientHandle.register();
         FakeSteveClient.register();
         ClientFakeSteveHuntState.register();

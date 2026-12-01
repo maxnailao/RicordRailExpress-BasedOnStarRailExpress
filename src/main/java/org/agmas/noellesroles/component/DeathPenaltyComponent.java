@@ -15,6 +15,7 @@ import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.phys.Vec3;
+import org.agmas.noellesroles.api.time.TimeRewindPlayback;
 import org.agmas.noellesroles.init.ModEffects;
 import org.agmas.noellesroles.role.ModRoles;
 import org.ladysnake.cca.api.v3.component.ComponentKey;
@@ -200,10 +201,18 @@ public class DeathPenaltyComponent implements RoleComponent, ServerTickingCompon
     }
 
     public boolean hasStrictPenalty() {
-        return this.hasPenalty() && !chatEnabled;
+        return isRewinding() || (this.hasPenalty() && !chatEnabled);
+    }
+
+    public boolean isRewinding() {
+        return player.hasEffect(ModEffects.TIME_REWIND_DAZE) || player.hasEffect(ModEffects.TIME_REWIND_MARK)
+                || (!player.level().isClientSide && TimeRewindPlayback.isActive(player.getUUID()));
     }
 
     public boolean hasPenalty() {
+        if (isRewinding()) {
+            return true;
+        }
         if (this.penaltyExpiry == 0)
             return false;
         if (this.penaltyExpiry < 0) {
@@ -274,7 +283,33 @@ public class DeathPenaltyComponent implements RoleComponent, ServerTickingCompon
     }
 
     @Override
+    public void writeToRewindNbt(CompoundTag tag, HolderLookup.Provider registryLookup) {
+        writeToSyncNbt(tag, registryLookup);
+        tag.putBoolean("chatEnabled", chatEnabled);
+        tag.putBoolean("morePenalty", morePenalty);
+        if (limitCameraUUID != null) {
+            tag.putUUID("limitCamera", limitCameraUUID);
+        }
+        if (penaltyExpiry > 0) {
+            tag.putLong("remainingTicks", Math.max(0L, penaltyExpiry - player.level().getGameTime()));
+        }
+    }
+
+    @Override
+    public void readFromRewindNbt(CompoundTag tag, HolderLookup.Provider registryLookup) {
+        readFromSyncNbt(tag, registryLookup);
+        morePenalty = tag.getBoolean("morePenalty");
+        limitCameraUUID = tag.hasUUID("limitCamera") ? tag.getUUID("limitCamera") : null;
+        if (tag.contains("remainingTicks")) {
+            penaltyExpiry = Math.max(1L, player.level().getGameTime() + tag.getLong("remainingTicks"));
+        }
+    }
+
+    @Override
     public void serverTick() {
+        if (isRewinding()) {
+            return;
+        }
         if (!SREGameWorldComponent.KEY.get(this.player.level()).isRunning()) {
             if (this.hasPenalty()) {
                 this.clear();
@@ -342,6 +377,9 @@ public class DeathPenaltyComponent implements RoleComponent, ServerTickingCompon
 
     @Override
     public void clientTick() {
+        if (isRewinding()) {
+            return;
+        }
         if (limitPos != null && limitCameraUUID == null) {
             if (player.distanceToSqr(limitPos) >= 1) {
                 player.setPos(limitPos);

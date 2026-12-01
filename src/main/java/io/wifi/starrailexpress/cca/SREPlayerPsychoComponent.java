@@ -11,7 +11,9 @@ import io.wifi.starrailexpress.network.TriggerStatusBarPayload;
 import net.fabricmc.fabric.api.networking.v1.ServerPlayNetworking;
 import net.minecraft.core.HolderLookup;
 import net.minecraft.core.HolderLookup.Provider;
+import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.nbt.CompoundTag;
+import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.Item;
@@ -42,6 +44,7 @@ public class SREPlayerPsychoComponent implements RoleComponent, ServerTickingCom
      */
     public boolean cosmeticPsycho = false;
     private SREGameWorldComponent gameWorldComponent = null;
+    private Item grantedPsychoWeapon;
 
     public SREPlayerPsychoComponent(Player player) {
         this.player = player;
@@ -151,6 +154,8 @@ public class SREPlayerPsychoComponent implements RoleComponent, ServerTickingCom
         if (this.psychoTicks > 0)
             return false;
         SRERole role = SRERoleWorldComponent.KEY.get(this.player.level()).getRole(this.player);
+        Item weapon = role == null ? TMMItems.BAT : role.getPsychoItem();
+        int previousCount = weapon == null ? 0 : player.getInventory().countItem(weapon);
         boolean success = false;
         if (role != null) {
             success = role.onPsychoGiveItem(player, this);
@@ -158,6 +163,8 @@ public class SREPlayerPsychoComponent implements RoleComponent, ServerTickingCom
             success = RoleUtils.insertStackInFreeSlot(player, new ItemStack(TMMItems.BAT));
         }
         if (success) {
+            grantedPsychoWeapon = weapon != null && player.getInventory().countItem(weapon) > previousCount
+                    ? weapon : null;
             this.setPsychoTicks(time);
             this.setArmour(armour);
             SREGameWorldComponent gameWorldComponent = SREGameWorldComponent.KEY.get(this.player.level());
@@ -198,7 +205,12 @@ public class SREPlayerPsychoComponent implements RoleComponent, ServerTickingCom
 
     public void clearOnRevive() {
         if (getPsychoTicks() > 0 || cosmeticPsycho) {
-            stopPsychoAndSync();
+            stopPsycho(true);
+            sync();
+            var game = SREGameWorldComponent.KEY.get(player.level());
+            int active = (int) player.level().players().stream().map(KEY::get)
+                    .filter(component -> component.psychoTicks > 0 && !component.cosmeticPsycho).count();
+            game.setPsychosActive(active);
         }
     }
 
@@ -209,10 +221,16 @@ public class SREPlayerPsychoComponent implements RoleComponent, ServerTickingCom
     }
 
     public int stopPsycho() {
+        return stopPsycho(false);
+    }
+
+    private int stopPsycho(boolean grantedOnly) {
         SREGameWorldComponent gameWorldComponent = SREGameWorldComponent.KEY.get(this.player.level());
         int result = gameWorldComponent.getPsychosActive();
         boolean cosmetic = this.cosmeticPsycho;
         this.cosmeticPsycho = false;
+        Item grantedWeapon = grantedPsychoWeapon;
+        grantedPsychoWeapon = null;
         // 只借皮肤的状态从未占用过全局疯狂计数，自然也不该把它减回去
         if (!cosmetic && result >= 1) {
             gameWorldComponent.setPsychosActive(result - 1);
@@ -230,7 +248,15 @@ public class SREPlayerPsychoComponent implements RoleComponent, ServerTickingCom
         if (role != null) {
             psychoItem = role.getPsychoItem();
         }
-        MCItemsUtils.clearItem(player, psychoItem);
+        if (grantedOnly) {
+            if (grantedWeapon != null) {
+                player.getInventory().clearOrCountMatchingItems(stack -> stack.is(grantedWeapon), 1,
+                        player.inventoryMenu.getCraftSlots());
+                player.inventoryMenu.broadcastChanges();
+            }
+        } else {
+            MCItemsUtils.clearItem(player, psychoItem);
+        }
         if (checkIsGameRunning()) {
             if (GameUtils.isPlayerAliveAndSurvival(player)) {
                 if (role != null) {
@@ -355,5 +381,20 @@ public class SREPlayerPsychoComponent implements RoleComponent, ServerTickingCom
         this.armour = tag.contains("armour") ? tag.getInt("armour") : 1;
         this.type = tag.contains("type") ? tag.getInt("type") : -1;
         this.cosmeticPsycho = tag.getBoolean("cosmeticPsycho");
+    }
+
+    @Override
+    public void writeToRewindNbt(CompoundTag tag, Provider registryLookup) {
+        writeToSyncNbt(tag, registryLookup);
+        if (grantedPsychoWeapon != null) {
+            tag.putString("grantedPsychoWeapon", BuiltInRegistries.ITEM.getKey(grantedPsychoWeapon).toString());
+        }
+    }
+
+    @Override
+    public void readFromRewindNbt(CompoundTag tag, Provider registryLookup) {
+        readFromSyncNbt(tag, registryLookup);
+        ResourceLocation weaponId = ResourceLocation.tryParse(tag.getString("grantedPsychoWeapon"));
+        grantedPsychoWeapon = weaponId == null ? null : BuiltInRegistries.ITEM.getOptional(weaponId).orElse(null);
     }
 }

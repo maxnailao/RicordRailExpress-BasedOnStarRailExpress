@@ -22,6 +22,7 @@ import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.phys.Vec3;
 import org.agmas.harpymodloader.component.WorldModifierComponent;
+import org.agmas.noellesroles.api.time.TimeRewind;
 import org.agmas.noellesroles.game.roles.innocence.fool.TarotAssemblyManager;
 import org.agmas.noellesroles.utils.RoleUtils;
 import org.jetbrains.annotations.NotNull;
@@ -862,7 +863,7 @@ public class SREGameWorldComponent implements AutoSyncedComponent, ServerTicking
         {
             if (this.gameStatus == GameStatus.ACTIVE) {
                 for (ServerPlayer player : serverWorld.players()) {
-                    if (!GameUtils.isPlayerAliveAndSurvival(player) && isBound()
+                    if (!TimeRewind.isSmoothRewinding(player) && !GameUtils.isPlayerAliveAndSurvival(player) && isBound()
                             && !player.isCreative()) {
                         this.gameMode.limitSpectatorPlayer(player, this, areas);
                     }
@@ -870,7 +871,8 @@ public class SREGameWorldComponent implements AutoSyncedComponent, ServerTicking
                 var gameWorldComponent = SREGameWorldComponent.KEY.get(world);
                 var worldModifierComponent = WorldModifierComponent.KEY.get(world);
                 for (ServerPlayer player : serverWorld.players()) {
-                    if (GameUtils.isPlayerAliveAndSurvival(player, worldModifierComponent)) {
+                    if (!TimeRewind.isSmoothRewinding(player)
+                            && GameUtils.isPlayerAliveAndSurvival(player, worldModifierComponent)) {
                         if (gameMode.requiresAssignedRole() && gameWorldComponent.getRole(player) == null) {
                             player.setGameMode(net.minecraft.world.level.GameType.SPECTATOR);
                             continue;

@@ -379,9 +379,14 @@ public class ModEffects {
     public static final Holder<MobEffect> DISGUISE = register("disguise",
             new SimpleMobEffect(MobEffectCategory.NEUTRAL, 0x7B68EE));
 
-    /**
-     * 时间回溯恍惚：滞时鬼回溯时所有人短暂获得，触发客户端时空滤镜 shader。
-     */
+    /** 标记正在平滑回溯的玩家，供存活判定和死亡惩罚读取。 */
+    public static final Holder<MobEffect> TIME_REWIND_MARK = register("time_rewind_mark",
+            new SimpleMobEffect(MobEffectCategory.HARMFUL, 0x8A6BFF));
+
+    public static final Holder<MobEffect> SKIN_MASK = register("skin_masked",
+            new SimpleMobEffect(MobEffectCategory.HARMFUL, 0x8A6BFF));
+
+    /** 时间回溯恍惚，触发客户端时空滤镜。 */
     public static final Holder<MobEffect> TIME_REWIND_DAZE = register("time_rewind_daze",
             new SimpleMobEffect(MobEffectCategory.HARMFUL, 0x8A6BFF));
 
