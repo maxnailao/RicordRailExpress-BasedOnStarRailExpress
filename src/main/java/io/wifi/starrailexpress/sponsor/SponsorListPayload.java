@@ -8,21 +8,21 @@ import net.minecraft.network.protocol.common.custom.CustomPacketPayload;
 import java.util.ArrayList;
 import java.util.List;
 
-/**
- * 服务端 -> 客户端：同步当前赞助者 plush 名单（每个名字对应一个 {@code <name>_plush}）。
- * 客户端据此在游戏介绍 GUI 中列出赞助者 plush。
- */
-public record SponsorListPayload(List<String> names) implements CustomPacketPayload {
+/** Synchronizes the sponsor roster and its optional page link. */
+public record SponsorListPayload(List<String> names, String pageUrl) implements CustomPacketPayload {
     public static final Type<SponsorListPayload> ID = new Type<>(SRE.id("sponsor_list_sync"));
     public static final StreamCodec<FriendlyByteBuf, SponsorListPayload> CODEC =
             CustomPacketPayload.codec(SponsorListPayload::write, SponsorListPayload::new);
 
     private SponsorListPayload(FriendlyByteBuf buffer) {
-        this(read(buffer));
+        this(read(buffer), buffer.readUtf(2048));
     }
 
     private static List<String> read(FriendlyByteBuf buffer) {
         int size = buffer.readVarInt();
+        if (size < 0 || size > 4096) {
+            throw new IllegalArgumentException("Invalid sponsor list size: " + size);
+        }
         List<String> list = new ArrayList<>(size);
         for (int i = 0; i < size; i++) {
             list.add(buffer.readUtf(64));
@@ -35,6 +35,7 @@ public record SponsorListPayload(List<String> names) implements CustomPacketPayl
         for (String name : names) {
             buffer.writeUtf(name, 64);
         }
+        buffer.writeUtf(pageUrl, 2048);
     }
 
     @Override

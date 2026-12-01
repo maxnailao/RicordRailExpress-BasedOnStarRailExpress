@@ -58,7 +58,16 @@ public final class ProgressionDataManager {
     }
 
     public static void onRoundQuestFinished(ServerPlayer player, String questName) {
-        grantExperience(player, 20);
+        if (!SREConfig.instance().enableProgressionSystem) {
+            return;
+        }
+        int experience = 20;
+        Entry entry = getEntry(player.getUUID());
+        int lootBefore = entry.state.claimedLootRewards;
+        grantExperience(player, experience);
+        io.wifi.starrailexpress.network.PacketTracker.sendToClient(player,
+                new io.wifi.starrailexpress.network.ProgressionQuestToastPayload(questName, experience, 0,
+                        entry.state.claimedLootRewards - lootBefore));
     }
 
     public static void onRoundQuestFinished(Player player, String questName) {

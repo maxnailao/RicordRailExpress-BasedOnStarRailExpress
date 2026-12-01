@@ -13,6 +13,8 @@ import java.util.Set;
  * 供游戏介绍界面（{@code RoleIntroduceScreen}）列出赞助者 plush。
  */
 public final class ClientSponsorCache {
+    private static List<String> sponsorNames = List.of();
+    private static String sponsorPageUrl = "";
     private static volatile List<Item> plushItems = List.of();
     private static volatile Set<Item> plushItemSet = Set.of();
 
@@ -20,7 +22,12 @@ public final class ClientSponsorCache {
     }
 
     /** 用服务端同步来的名字列表刷新缓存（名字 -> plush 物品）。 */
-    public static void update(List<String> names) {
+    public static void update(List<String> names, String pageUrl) {
+        if (!sponsorNames.equals(names)) {
+            io.wifi.starrailexpress.client.util.SponsorAvatarCache.clear();
+            sponsorNames = List.copyOf(names);
+        }
+        sponsorPageUrl = pageUrl;
         List<Item> items = new ArrayList<>();
         Set<Item> set = new LinkedHashSet<>();
         if (names != null) {
@@ -46,11 +53,21 @@ public final class ClientSponsorCache {
         return plushItemSet.contains(item);
     }
 
+    public static List<String> getSponsorNames() {
+        return sponsorNames;
+    }
+
+    public static String getSponsorPageUrl() {
+        return sponsorPageUrl;
+    }
+
     public static boolean isEmpty() {
         return plushItems.isEmpty();
     }
 
     public static void clear() {
+        sponsorNames = List.of();
+        sponsorPageUrl = "";
         plushItems = List.of();
         plushItemSet = Set.of();
     }

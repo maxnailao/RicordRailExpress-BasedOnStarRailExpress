@@ -2968,5 +2968,19 @@
   "key.starrailexpress.meeting_report_and_speak": "上報屍體（召開會議）/會議發言",
   "sre.map_helper.tab_title.meeting": "緊急會議",
   "sre.map_helper.settings.category.meeting": "會議",
-  "replay.event.moment.fake_steve": "§8🎭§r 偽人時刻已開啟"
+  "replay.event.moment.fake_steve": "§8🎭§r 偽人時刻已開啟",
+  "hud.sre.interaction_hint.open_door": "開門 / 關門",
+  "hud.sre.interaction_hint.sit": "坐上",
+  "hud.sre.interaction_hint.lie": "躺下",
+  "hud.sre.interaction_hint.take": "拿取物品",
+  "hud.sre.interaction_hint.toggle": "切換",
+  "hud.sre.interaction_hint.press": "按下",
+  "hud.sre.interaction_hint.pull": "拉動",
+  "hud.sre.interaction_hint.horn": "鳴笛",
+  "hud.sre.interaction_hint.ride": "乘坐滑索",
+  "hud.sre.interaction_hint.interact": "互動",
+  "hud.sre.interaction_hint.open": "打開",
+  "hud.sre.skill_cast": "%s 使用了技能",
+  "sre.pass.toast.completed": "任務完成",
+  "sre.pass.toast.reward_none": "獎勵已發放"
 }

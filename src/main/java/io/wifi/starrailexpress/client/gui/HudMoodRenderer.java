@@ -1,6 +1,7 @@
 package io.wifi.starrailexpress.client.gui;
 
 import io.wifi.starrailexpress.SRE;
+import io.wifi.starrailexpress.api.RoleTeam;
 import io.wifi.starrailexpress.api.SRERole;
 import io.wifi.starrailexpress.cca.*;
 import io.wifi.starrailexpress.client.SREClient;
@@ -35,6 +36,16 @@ public class HudMoodRenderer {
     public static final ResourceLocation MOOD_VIG = Noellesroles.id("hud/mood_vig");
     // 小丑图标 (来自 noellesroles 资源包)
     public static final ResourceLocation MOOD_JESTER = Noellesroles.id("hud/mood_jester");
+    private static final Set<String> ROLE_MOOD_FLAG_IDS = Set.of(
+            "amon", "anatman", "arsonist", "asatya", "bee_queen",
+            "bee_wasp", "bee_worker", "candlebearer", "cuckoo", "daywalker",
+            "dirt_id", "doomed_sinner", "dummy_bird", "furandoru", "gambler",
+            "ghost_loose_end", "godfather", "houraisan_kaguya", "huziwara_no_mokou", "janitor",
+            "leader", "licensed_villain", "lin_family", "loose_end", "mafioso",
+            "nianshou", "nutritionist", "parasol", "pelican", "pumpkin_spirit",
+            "rabbit_wansui", "raven", "reasoner", "recorder", "roulette_devil",
+            "saigyouji_yuyuko", "super_loose_end", "thief", "wayfarer");
+
     public static final Map<SREPlayerTaskComponent.Task, TaskRenderer> renderers = new HashMap<>();
     // 预分配的列表，避免每帧创建新对象
     private static final List<SREPlayerTaskComponent.Task> toRemoveList = new ArrayList<>();
@@ -125,21 +136,35 @@ public class HudMoodRenderer {
         arrowProgress = Mth.lerp(delta / 8, arrowProgress, 0f);
     }
 
+    public static ResourceLocation getMoodIconByTeam(SRERole role) {
+        RoleTeam team = RoleTeam.of(role);
+        if (team == null) {
+            return RoleTeam.NEUTRAL.matches(role) ? MOOD_NEU : MOOD_HAPPY;
+        }
+        return switch (team) {
+            case SHERIFF -> MOOD_VIG;
+            case KILLER -> MOOD_KILLER;
+            case NEUTRAL_INNOCENT -> Noellesroles.id("hud/mood_good_neu");
+            case NEUTRAL_KILLER -> MOOD_JESTER;
+            case NEUTRAL_EVENT -> Noellesroles.id("hud/mood_neu_event");
+            case NEUTRAL_SPECIAL -> Noellesroles.id("hud/mood_neu_special");
+            case NEUTRAL_INDEPENDENT_WIN -> ROLE_MOOD_FLAG_IDS.contains(role.identifier().getPath())
+                    ? Noellesroles.id("hud/mood_" + role.identifier().getPath()) : MOOD_NEU;
+            case NEUTRAL -> MOOD_NEU;
+            default -> MOOD_HAPPY;
+        };
+    }
+
+    public static ResourceLocation getMoodTextureByTeam(SRERole role) {
+        return getMoodIconByTeam(role).withPath(p -> "textures/gui/sprites/" + p + ".png");
+    }
+
     private static void renderCivilian(@NotNull Font textRenderer, @NotNull FakeGuiGraphics context, float prevMood, int color, SRERole role) {
         context.pose().pushPose();
         context.pose().translate(0, 3 * moodOffset, 0);
         
-        // 根据阵营选择心情图标
-        ResourceLocation mood = MOOD_HAPPY;
-        if (role.isVigilanteTeam()) {
-            // 警长阵营
-            mood = MOOD_VIG;
-        } else if (role.isNeutrals() && !role.isNeutralForKiller()) {
-            // 中立阵营 (setNeutrals=true 但不是 setNeutralForKiller)
-            mood = MOOD_NEU;
-        }
-        // 其他情况默认使用 MOOD_HAPPY
-        
+        ResourceLocation mood = getMoodIconByTeam(role);
+
         if (moodRender < GameConstants.DEPRESSIVE_MOOD_THRESHOLD) {
             mood = MOOD_DEPRESSIVE;
         } else if (moodRender < GameConstants.MID_MOOD_THRESHOLD) {
@@ -183,17 +208,8 @@ public class HudMoodRenderer {
         if (moodRender < 0)
             moodRender = 0;
         
-        // 根据阵营选择心情图标
-        ResourceLocation moodIcon = MOOD_KILLER;
-        if (role.isNeutrals() && !role.isNeutralForKiller()) {
-            // 中立阵营 (setNeutrals=true 但不是 setNeutralForKiller)
-            moodIcon = MOOD_NEU;
-        } else if (role.isNeutrals() && role.isNeutralForKiller()) {
-            // 中立阵营 (setNeutrals=true 且 setNeutralForKiller=true)
-            moodIcon = MOOD_JESTER;
-        }
-        // 其他情况默认使用 MOOD_KILLER
-        
+        ResourceLocation moodIcon = getMoodIconByTeam(role);
+
         context.pose().pushPose();
         context.pose().translate(0, 3 * moodOffset, 0);
         context.blitSprite(moodIcon, 5, 6, 14, 17);

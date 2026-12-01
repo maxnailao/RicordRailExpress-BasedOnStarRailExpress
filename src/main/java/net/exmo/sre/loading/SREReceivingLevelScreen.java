@@ -78,7 +78,7 @@ public class SREReceivingLevelScreen extends ReceivingLevelScreen {
         float alpha = LoadingFx.smoothstep((now - createdAt) / (float) ENTER_MS);
 
         // ── 背景：黑底 + 列车视频 ─────────────────────────────
-        g.fill(0, 0, w, h, 0xFF000000);
+        SreUiStyle.renderLoadingBackdrop(g, w, h);
         if (ANIM.hasFrames()) {
             ANIM.render(g, w, h, delta, alpha);
         }
@@ -87,7 +87,7 @@ public class SREReceivingLevelScreen extends ReceivingLevelScreen {
         // ── 标题 ─────────────────────────────────────────────
         String title = Component.translatable("screen.starrailexpress.loading.title").getString();
         LoadingFx.drawCenteredScaled(g, font, title,
-                w / 2, (int) (h * 0.30F), 2.0F, LoadingFx.withAlpha(0xEAF4FF, alpha));
+                w / 2, (int) (h * 0.30F), 2.0F, LoadingFx.withAlpha(SreUiStyle.TITLE, alpha));
 
         // ── 星轨指示器：加载中彗星往复 ───────────
         int half = Math.min(w / 3, 320);
@@ -99,7 +99,7 @@ public class SREReceivingLevelScreen extends ReceivingLevelScreen {
         // ── 状态文字 ─────────────────────────────────────────
         String base = Component.translatable("loading.world.generating").getString();
         String text = base + ".".repeat(ellipsis);
-        int color = LoadingFx.withAlpha(0xC8D6EA, alpha);
+        int color = LoadingFx.withAlpha(SreUiStyle.TEXT, alpha);
         g.drawString(font, text, cx - font.width(text) / 2, railY - 16, color, true);
     }
 

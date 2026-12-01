@@ -418,6 +418,9 @@ public final class RoleSkill {
             }
             player.displayClientMessage(stateLabel.withStyle(ChatFormatting.AQUA), true);
         }
+        if (phase == Phase.PRESS && skillReady) {
+            io.wifi.starrailexpress.game.SkillCastAnnounce.tryAnnounce(player, role, definition);
+        }
         afterUse(player, role);
         return true;
     }

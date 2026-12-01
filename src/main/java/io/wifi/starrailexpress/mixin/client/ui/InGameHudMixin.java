@@ -11,6 +11,7 @@ import io.wifi.starrailexpress.client.StaminaRenderer;
 import io.wifi.starrailexpress.client.StatusBarHUD;
 import io.wifi.starrailexpress.client.gui.CrosshairRenderer;
 import io.wifi.starrailexpress.client.gui.OpeningPresentationCoordinator;
+import io.wifi.starrailexpress.client.hud.HeldItemTooltipHud;
 import io.wifi.starrailexpress.game.GameConstants;
 import net.exmo.sre.camera.client.AdvancedCameraDirector;
 import net.minecraft.client.DeltaTracker;
@@ -21,7 +22,6 @@ import net.minecraft.client.player.LocalPlayer;
 import net.minecraft.client.renderer.RenderType;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.util.Mth;
-import org.agmas.noellesroles.client.hud.MapStatusBarHudRenderer;
 import org.jetbrains.annotations.NotNull;
 import org.spongepowered.asm.mixin.Final;
 import org.spongepowered.asm.mixin.Mixin;
@@ -59,9 +59,20 @@ public class InGameHudMixin {
         // Font renderer = Minecraft.getInstance().font;
 
         StatusBarHUD.getInstance().render(trueContext, tickCounter.getRealtimeDeltaTicks());
-        MapStatusBarHudRenderer.render(trueContext);
         StaminaRenderer.renderHud(player, trueContext, tickCounter.getGameTimeDeltaPartialTick(true));
+        HeldItemTooltipHud.render(trueContext);
         SansRenderer.instance.tick(player, trueContext, tickCounter.getGameTimeDeltaPartialTick(true));
+    }
+
+    @Inject(method = "renderSelectedItemName", at = @At("HEAD"), cancellable = true)
+    private void tmm$replaceSelectedItemName(GuiGraphics context, CallbackInfo ci) {
+        if (!HeldItemTooltipHud.replacesVanillaSelectedItemName()) {
+            return;
+        }
+        if (this.minecraft.player == null || this.minecraft.player.isSpectator()) {
+            return;
+        }
+        ci.cancel();
     }
 
     @WrapMethod(method = "renderHotbarAndDecorations")

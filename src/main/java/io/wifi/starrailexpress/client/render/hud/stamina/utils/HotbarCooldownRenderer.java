@@ -1,5 +1,7 @@
 package io.wifi.starrailexpress.client.render.hud.stamina.utils;
 
+import io.wifi.starrailexpress.SREClientConfig;
+import io.wifi.starrailexpress.client.hud.TrainBottomHudLayout;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.Font;
 import net.minecraft.client.gui.GuiGraphics;
@@ -85,6 +87,13 @@ public class HotbarCooldownRenderer {
     /**
      * 渲染主手物品冷却提示
      */
+    public static boolean isMainHandCooldownTextVisible() {
+        Minecraft client = Minecraft.getInstance();
+        LocalPlayer player = client.player;
+        return player != null && SREClientConfig.instance().showMainhandCooldown
+                && player.getCooldowns().isOnCooldown(player.getMainHandItem().getItem());
+    }
+
     public static void renderMainHandCooldown(GuiGraphics context, LocalPlayer player, float delta) {
         ItemStack mainHandStack = player.getMainHandItem();
         ItemCooldowns cooldowns = player.getCooldowns();
@@ -121,11 +130,8 @@ public class HotbarCooldownRenderer {
         // 如果物品在冷却中，显示冷却百分比
         if (cooldown > 0) {
             int screenWidth = context.guiWidth();
-            int screenHeight = context.guiHeight();
-
-            // 在屏幕中心稍上方显示冷却文字
             int x = screenWidth / 2;
-            int y = screenHeight - 48; // 物品栏上方
+            int y = TrainBottomHudLayout.mainHandCooldownTextY(context);
 
             String cooldownText = String.format("%d%%", (int) (cooldown * 100));
 

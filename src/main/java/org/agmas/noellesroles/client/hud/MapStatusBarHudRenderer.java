@@ -4,6 +4,7 @@ import io.wifi.starrailexpress.cca.AreasWorldComponent;
 import io.wifi.starrailexpress.cca.SREGameWorldComponent;
 import io.wifi.starrailexpress.client.SREClient;
 import io.wifi.starrailexpress.client.StaminaRenderer;
+import io.wifi.starrailexpress.client.hud.TrainBottomHudLayout;
 import io.wifi.starrailexpress.game.data.MapStatusBarType;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphics;
@@ -16,10 +17,6 @@ public final class MapStatusBarHudRenderer {
     private static final ResourceLocation HUNGER_ICON = ResourceLocation.fromNamespaceAndPath("minecraft",
             "hud/food_full");
 
-    private static final int BAR_WIDTH = 120;
-    private static final int BAR_HEIGHT = 2;
-    private static final int ICON_SIZE = 9;
-    private static final int ICON_GAP = 4;
 
     /** 低于此比例触发屏幕边框效果 */
     private static final float LOW_THRESHOLD = 0.35f;
@@ -37,42 +34,33 @@ public final class MapStatusBarHudRenderer {
     private MapStatusBarHudRenderer() {
     }
 
+    public static boolean isVisible() {
+        return visibleType(Minecraft.getInstance()) != MapStatusBarType.NONE;
+    }
+
+    private static MapStatusBarType visibleType(Minecraft client) {
+        if (client.player == null || client.level == null || client.options.hideGui
+                || !SREClient.isPlayerAliveAndInSurvival()) {
+            return MapStatusBarType.NONE;
+        }
+        var game = SREGameWorldComponent.KEY.get(client.level);
+        if (game == null || !game.isRunning()) {
+            return MapStatusBarType.NONE;
+        }
+        MapStatusBarType synced = MapStatusBarClientState.type();
+        if (synced != null && synced != MapStatusBarType.NONE) {
+            return synced;
+        }
+        AreasWorldComponent areas = SREClient.areaComponent;
+        MapStatusBarType cached = areas == null ? null : areas.areasSettings.mapStatusBar;
+        return cached == null ? MapStatusBarType.NONE : cached;
+    }
+
     public static void render(GuiGraphics graphics) {
         Minecraft client = Minecraft.getInstance();
-        if (client.player == null || client.level == null || client.options.hideGui) {
+        MapStatusBarType type = visibleType(client);
+        if (type == MapStatusBarType.NONE) {
             return;
-        }
-        SREGameWorldComponent gameComponent = SREGameWorldComponent.KEY.get(client.player.level());
-        if (gameComponent == null || !gameComponent.isRunning()) {
-            return;
-        }
-        // 自由相机/观战状态下不渲染，和体力条一致
-        if (!SREClient.isPlayerAliveAndInSurvival()) {
-            return;
-        }
-        // ── 状态栏类型：优先用服务端同步值，DON'T 让它被客户端旧缓存覆盖 ──
-        //
-        // 服务端 MapStatusBarRuntime.currentStatusBar() 读的是 AreasWorldComponent 的
-        // 权威值，并通过 MapStatusBarSyncS2CPacket 写进 MapStatusBarClientState。
-        //
-        // ★ 旧代码这里无条件执行了 `type = SREClient.areaComponent.areasSettings.mapStatusBar;`
-        //   覆盖刚才同步来的类型，导致两个问题：
-        //     ① areaComponent 可能为 null（SREClient:517 会置空）→ NPE 风险；
-        //     ② 客户端那份 areasSettings 缓存可能还是空的/NONE，覆盖后 type=NONE
-        //        直接 return —— 表现就是"雪图看不到温度、会渴死的地图看不到饥渴"。
-        //   现在改成：同步值优先；只有在同步值还是 NONE 时才退回读客户端缓存，
-        //   并且**必须判空 + 判非 NONE**，绝不把已有的有效类型覆盖成 NONE。
-        MapStatusBarType type = MapStatusBarClientState.type();
-        if (type == null || type == MapStatusBarType.NONE) {
-            AreasWorldComponent areas = SREClient.areaComponent;
-            if (areas == null) {
-                return;
-            }
-            MapStatusBarType cached = areas.areasSettings.mapStatusBar;
-            if (cached == null || cached == MapStatusBarType.NONE) {
-                return;
-            }
-            type = cached;
         }
 
         float value = (float) MapStatusBarClientState.value() / MapStatusBarClientState.maxValue();
@@ -112,21 +100,22 @@ public final class MapStatusBarHudRenderer {
             lastWarnedTime = 0;
         }
 
-        int barX = graphics.guiWidth() / 2 - BAR_WIDTH / 2;
-        int barY = graphics.guiHeight() - 28;
-        int iconX = barX - ICON_SIZE - ICON_GAP;
-        int iconY = barY - ICON_SIZE / 2 + BAR_HEIGHT / 2;
-
-        // 绘制图标——默认常驻显示
-        graphics.blitSprite(icon(type), iconX, iconY, ICON_SIZE, ICON_SIZE);
+        int slot = TrainBottomHudLayout.statusBarSlot();
+        int barX = graphics.guiWidth() / 2 - TrainBottomHudLayout.BAR_WIDTH / 2;
+        int barY = TrainBottomHudLayout.barY(graphics, slot);
+        if (TrainBottomHudLayout.showBarIcons()) {
+            graphics.blitSprite(icon(type), TrainBottomHudLayout.barIconX(graphics),
+                    TrainBottomHudLayout.barIconY(graphics, slot),
+                    TrainBottomHudLayout.BAR_ICON_SIZE, TrainBottomHudLayout.BAR_ICON_SIZE);
+        }
 
         // 绘制背景条
-        graphics.fill(barX, barY, barX + BAR_WIDTH, barY + BAR_HEIGHT, 0x66000000);
+        graphics.fill(barX, barY, barX + TrainBottomHudLayout.BAR_WIDTH, barY + TrainBottomHudLayout.BAR_HEIGHT, 0x66000000);
 
         // 绘制填充条
-        int fillWidth = Math.round(BAR_WIDTH * value);
+        int fillWidth = Math.round(TrainBottomHudLayout.BAR_WIDTH * value);
         if (fillWidth > 0) {
-            graphics.fill(barX, barY, barX + fillWidth, barY + BAR_HEIGHT, color(type, value));
+            graphics.fill(barX, barY, barX + fillWidth, barY + TrainBottomHudLayout.BAR_HEIGHT, color(type, value));
         }
     }
 

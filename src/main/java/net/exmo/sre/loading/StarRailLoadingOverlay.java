@@ -111,7 +111,7 @@ public class StarRailLoadingOverlay extends Overlay {
         float alpha = fadeIn ? LoadingFx.smoothstep((now - startMillis) / (float) ENTER_MS) : 1.0F;
 
         // ── 背景：黑底 + 列车视频（无帧则回退静图） ──────────
-        g.fill(0, 0, w, h, 0xFF000000);
+        SreUiStyle.renderLoadingBackdrop(g, w, h);
         if (ANIM.hasFrames()) {
             ANIM.render(g, w, h, partialTick, alpha);
         } else {
@@ -131,7 +131,7 @@ public class StarRailLoadingOverlay extends Overlay {
 
         // ── 文字与进度区 ─────────────────────────────────────
 //        LoadingFx.drawCenteredScaled(g, minecraft.font, TITLE,
-//                w / 2, (int) (h * 0.30F), 2.0F, LoadingFx.withAlpha(0xEAF4FF, alpha));
+//                w / 2, (int) (h * 0.30F), 2.0F, LoadingFx.withAlpha(SreUiStyle.TITLE, alpha));
 
         drawProgress(g, w, h, alpha);
         drawTip(g, w, h, alpha, now);
@@ -146,7 +146,7 @@ public class StarRailLoadingOverlay extends Overlay {
         LoadingFx.drawRail(g, cx - half, cx + half, railY, displayProgress, alpha);
 
         String percent = (int) (displayProgress * 100) + "%";
-        int pColor = LoadingFx.withAlpha(0xEAF4FF, alpha);
+        int pColor = LoadingFx.withAlpha(SreUiStyle.TITLE, alpha);
         g.drawString(minecraft.font, percent,
                 cx - minecraft.font.width(percent) / 2, railY - 16, pColor, true);
     }
@@ -177,7 +177,7 @@ public class StarRailLoadingOverlay extends Overlay {
         if (a <= 0.01F) return;
         g.drawString(minecraft.font, text,
                 cx - minecraft.font.width(text) / 2, y,
-                LoadingFx.withAlpha(0xB8C6DA, a), true);
+                LoadingFx.withAlpha(SreUiStyle.MUTED, a), true);
     }
 
     @Override

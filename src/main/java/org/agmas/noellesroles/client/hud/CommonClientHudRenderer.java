@@ -268,6 +268,9 @@ public class CommonClientHudRenderer {
   public static void registerRenderersEvent() {
     registerFather();
     UnifiedSkillHud.register();
+    io.wifi.starrailexpress.client.hud.ProgressionQuestToastHud.register();
+    io.wifi.starrailexpress.client.hud.SkillCastAnnounceHud.register();
+    io.wifi.starrailexpress.client.hud.ItemPickupToastHud.register();
     MurderTimeHud.register();
     registerSons();
     OtherRolesRegister.registerSons();

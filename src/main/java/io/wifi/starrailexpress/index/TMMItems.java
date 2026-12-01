@@ -131,6 +131,13 @@ public interface TMMItems {
             TOOLS_GROUP, SRE_ALL_GROUP);
     Item BODY_BAG = registrar.create("body_bag", new BodyBagItem(new Item.Properties().stacksTo(1)),
             TOOLS_GROUP, SRE_ALL_GROUP);
+    /** 列车指令手册：面向游戏内用户的指令速查，置于原版「操作员物品」标签页。 */
+    Item TRAIN_COMMAND_MANUAL = sreRegistrar.create("train_command_manual",
+            new io.wifi.starrailexpress.content.item.TrainCommandManualItem(
+                    new Item.Properties().stacksTo(1)),
+            new net.minecraft.resources.ResourceKey[] {
+                    net.minecraft.world.item.CreativeModeTabs.OP_BLOCKS });
+
     Item LETTER = registrar.create("letter", new LetterItem(new Item.Properties().stacksTo(1)), TOOLS_GROUP, SRE_ALL_GROUP);
     Item NOTE = registrar.create("note", new NoteItem(new Item.Properties().stacksTo(4)), TOOLS_GROUP, SRE_ALL_GROUP);
     Item ADMISSION_TICKET = sreRegistrar.create("admission_ticket",

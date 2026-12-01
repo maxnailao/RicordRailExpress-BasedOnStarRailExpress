@@ -174,7 +174,7 @@ public class TrainLoadingScreen extends Screen {
         float alpha = enterAlpha * exitAlpha;
 
         // 背景：黑底 + 列车视频
-        g.fill(0, 0, w, h, 0xFF000000);
+        SreUiStyle.renderLoadingBackdrop(g, w, h);
         if (ANIM.hasFrames()) {
             ANIM.render(g, w, h, delta, alpha);
         }
@@ -183,7 +183,7 @@ public class TrainLoadingScreen extends Screen {
         // 标题
         String title = this.title.getString();
         LoadingFx.drawCenteredScaled(g, font, title,
-                w / 2, (int) (h * 0.30F), 2.0F, LoadingFx.withAlpha(0xEAF4FF, alpha));
+                w / 2, (int) (h * 0.30F), 2.0F, LoadingFx.withAlpha(SreUiStyle.TITLE, alpha));
 
         // 进度逼近真实值；收尾阶段走满
         float real = hasProgressListener ? LoadingFx.clamp01(progressListener.getProgress()) : 0.0F;
@@ -200,7 +200,7 @@ public class TrainLoadingScreen extends Screen {
             LoadingFx.drawRail(g, cx - half, cx + half, railY, displayProgress, alpha);
             String percent = (int) (displayProgress * 100) + "%";
             g.drawString(font, percent, cx - font.width(percent) / 2, railY - 16,
-                    LoadingFx.withAlpha(0xEAF4FF, alpha), true);
+                    LoadingFx.withAlpha(SreUiStyle.TITLE, alpha), true);
         } else {
             // 不确定进度：彗星往复 + “进入世界…”
             float phase = (now % 2600L) / 2600.0F;
@@ -208,7 +208,7 @@ public class TrainLoadingScreen extends Screen {
             String text = Component.translatable("loading.world.generating").getString()
                     + ".".repeat(ellipsis);
             g.drawString(font, text, cx - font.width(text) / 2, railY - 16,
-                    LoadingFx.withAlpha(0xC8D6EA, alpha), true);
+                    LoadingFx.withAlpha(SreUiStyle.TEXT, alpha), true);
         }
 
         // 轮换提示（交叉淡入淡出）
@@ -228,7 +228,7 @@ public class TrainLoadingScreen extends Screen {
     private void drawTipLine(GuiGraphics g, String text, int cx, int y, float a) {
         if (a <= 0.01F) return;
         g.drawString(font, text, cx - font.width(text) / 2, y,
-                LoadingFx.withAlpha(0xB8C6DA, a), true);
+                LoadingFx.withAlpha(SreUiStyle.MUTED, a), true);
     }
 
     @Override

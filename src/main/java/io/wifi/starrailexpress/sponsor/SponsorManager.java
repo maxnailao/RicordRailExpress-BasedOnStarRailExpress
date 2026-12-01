@@ -40,6 +40,7 @@ public final class SponsorManager {
 
     /** 已确认拥有对应 plush 的赞助者名（规范化为小写）。 */
     private static volatile List<String> sponsorPlushNames = List.of();
+    private static volatile List<String> sponsorNames = List.of();
 
     private SponsorManager() {
     }
@@ -83,22 +84,14 @@ public final class SponsorManager {
 
     /** 把原始名单解析为去重后的、有对应 plush 的小写名字列表，更新缓存并同步。 */
     private static void apply(MinecraftServer server, List<String> rawNames) {
-        List<String> withPlush = new ArrayList<>();
+        var namesByKey = new java.util.LinkedHashMap<String, String>();
         for (String raw : rawNames) {
-            String name = normalize(raw);
-            if (name.isEmpty() || withPlush.contains(name)) {
-                continue;
-            }
-            if (PlushApi.hasPlush(name)) {
-                withPlush.add(name);
+            if (!raw.isBlank() && raw.length() <= 64) {
+                namesByKey.putIfAbsent(normalize(raw), raw);
             }
         }
-        sponsorPlushNames = List.copyOf(withPlush);
-        if(rawNames.isEmpty()){
-            return;
-        }
-        SRE.LOGGER.info("[Sponsor] 赞助者名单已更新：{} 个原始条目，{} 个有对应 plush。",
-                rawNames.size(), withPlush.size());
+        sponsorNames = namesByKey.values().stream().limit(4096).toList();
+        sponsorPlushNames = namesByKey.keySet().stream().filter(PlushApi::hasPlush).toList();
         if (server != null) {
             syncToAll(server);
         }
@@ -181,14 +174,30 @@ public final class SponsorManager {
         return stack;
     }
 
+    private static SponsorListPayload listPayload() {
+        String url = SREConfig.instance().sponsorPageUrl;
+        if (url != null && !url.isBlank() && url.length() <= 2048) {
+            try {
+                var uri = java.net.URI.create(url.strip());
+                if (uri.getHost() != null && ("https".equalsIgnoreCase(uri.getScheme())
+                        || "http".equalsIgnoreCase(uri.getScheme()))) {
+                    return new SponsorListPayload(sponsorNames, uri.toString());
+                }
+            } catch (IllegalArgumentException exception) {
+                SRE.LOGGER.debug("Invalid sponsor page URL", exception);
+            }
+        }
+        return new SponsorListPayload(sponsorNames, "");
+    }
+
     /** 把当前名单同步给单个玩家。 */
     public static void syncTo(ServerPlayer player) {
-        ServerPlayNetworking.send(player, new SponsorListPayload(getSponsorPlushNames()));
+        ServerPlayNetworking.send(player, listPayload());
     }
 
     /** 把当前名单同步给所有在线玩家。 */
     public static void syncToAll(MinecraftServer server) {
-        SponsorListPayload payload = new SponsorListPayload(getSponsorPlushNames());
+        SponsorListPayload payload = listPayload();
         for (ServerPlayer p : server.getPlayerList().getPlayers()) {
             ServerPlayNetworking.send(p, payload);
         }

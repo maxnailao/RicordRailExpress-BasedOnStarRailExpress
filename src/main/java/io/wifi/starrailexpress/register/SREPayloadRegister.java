@@ -112,6 +112,9 @@ public class SREPayloadRegister {
         PayloadTypeRegistry.playS2C().register(PlayerDataPartSyncPayload.ID, PlayerDataPartSyncPayload.CODEC);
         PayloadTypeRegistry.playS2C().register(io.wifi.starrailexpress.network.RoleRosterSyncPayload.ID,
                 io.wifi.starrailexpress.network.RoleRosterSyncPayload.CODEC);
+        PayloadTypeRegistry.playS2C().register(ProgressionQuestToastPayload.ID, ProgressionQuestToastPayload.CODEC);
+        PayloadTypeRegistry.playS2C().register(ItemPickupToastPayload.ID, ItemPickupToastPayload.CODEC);
+        PayloadTypeRegistry.playS2C().register(SkillCastAnnouncePayload.ID, SkillCastAnnouncePayload.CODEC);
         PayloadTypeRegistry.playS2C().register(io.wifi.starrailexpress.sponsor.SponsorListPayload.ID,
                 io.wifi.starrailexpress.sponsor.SponsorListPayload.CODEC);
         PayloadTypeRegistry.playS2C().register(io.wifi.starrailexpress.network.OpenRoleRosterScreenPayload.ID,

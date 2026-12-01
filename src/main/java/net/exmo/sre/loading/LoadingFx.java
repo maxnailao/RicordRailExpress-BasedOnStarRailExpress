@@ -18,8 +18,8 @@ final class LoadingFx {
     private LoadingFx() {}
 
     // ── 主题色 ────────────────────────────────────────────────
-    static final int RAIL_DIM = 0x3A6FB5;   // 轨道暗蓝
-    static final int RAIL_BRIGHT = 0x66CCFF; // 轨道亮蓝
+    static final int RAIL_DIM = SreUiStyle.RAIL_DIM;
+    static final int RAIL_BRIGHT = SreUiStyle.RAIL_BRIGHT;
     static final int INK = 0x05070E;         // 暗角底色（近黑）
 
     // ── 缓动 ──────────────────────────────────────────────────

@@ -259,6 +259,8 @@ public class SREClient implements ClientModInitializer {
         if (playerHUDScale <= 0)
             playerHUDScale = 0.1f;
         initNetworkStatisticsClient();
+        io.wifi.starrailexpress.content.item.TrainCommandManualItem.openScreenCallback = () ->
+                Minecraft.getInstance().setScreen(new io.wifi.starrailexpress.client.gui.screen.TrainCommandManualScreen());
         new EXSREClient().onInitializeClient();
         // Load config
         ModWhitelistClient.onInitializeClient();
@@ -662,6 +664,7 @@ public class SREClient implements ClientModInitializer {
         });
         intervalTime = new Random().nextInt(0, 200);
         ClientTickEvents.END_CLIENT_TICK.register((client) -> {
+            io.wifi.starrailexpress.client.hud.HeldItemTooltipHud.tick(client);
             if (client.level == null || gameComponent == null)
                 return;
             FrameAnimationRenderer.setInWorld(client != null && client.level != null);
@@ -788,6 +791,11 @@ public class SREClient implements ClientModInitializer {
             io.wifi.starrailexpress.client.gui.OpeningPresentationCoordinator.clear();
         });
         ClientPlayConnectionEvents.DISCONNECT.register((handler, client) -> client.execute(() -> {
+            io.wifi.starrailexpress.client.hud.ProgressionQuestToastHud.reset();
+            io.wifi.starrailexpress.client.hud.ItemPickupToastHud.reset();
+            io.wifi.starrailexpress.client.hud.SkillCastAnnounceHud.reset();
+            io.wifi.starrailexpress.client.data.ClientSponsorCache.clear();
+            io.wifi.starrailexpress.client.util.SponsorAvatarCache.clear();
             SecurityCameraClientState.exit();
             FourthRoomClientState.clear();
             FourthRoomCameraDirector.clear();
@@ -932,6 +940,7 @@ public class SREClient implements ClientModInitializer {
             });
         });
         ClientPlayNetworking.registerGlobalReceiver(OnGameFinishedPayload.TYPE, (payload, context) -> {
+            context.client().execute(io.wifi.starrailexpress.client.hud.ItemPickupToastHud::reset);
             MapStatusBarClientState.set(MapStatusBarType.NONE, 20, 20);
             io.wifi.starrailexpress.client.gui.OpeningPresentationCoordinator.clear();
             OnGameFinishedClient.EVENT.invoker().gameFinished();
@@ -1003,8 +1012,18 @@ public class SREClient implements ClientModInitializer {
                         .setScreen(new io.wifi.starrailexpress.client.gui.screen.BackpackScreen((Screen) null))));
         ClientPlayNetworking.registerGlobalReceiver(io.wifi.starrailexpress.network.RoleRosterSyncPayload.ID,
                 (payload, context) -> io.wifi.starrailexpress.client.data.ClientRoleRosterCache.update(payload.json()));
+        ClientPlayNetworking.registerGlobalReceiver(io.wifi.starrailexpress.network.ProgressionQuestToastPayload.ID,
+                (payload, context) -> context.client().execute(
+                        () -> io.wifi.starrailexpress.client.hud.ProgressionQuestToastHud.push(payload)));
+        ClientPlayNetworking.registerGlobalReceiver(io.wifi.starrailexpress.network.ItemPickupToastPayload.ID,
+                (payload, context) -> context.client().execute(
+                        () -> io.wifi.starrailexpress.client.hud.ItemPickupToastHud.push(payload)));
+        ClientPlayNetworking.registerGlobalReceiver(io.wifi.starrailexpress.network.SkillCastAnnouncePayload.ID,
+                (payload, context) -> context.client().execute(
+                        () -> io.wifi.starrailexpress.client.hud.SkillCastAnnounceHud.push(payload)));
         ClientPlayNetworking.registerGlobalReceiver(io.wifi.starrailexpress.sponsor.SponsorListPayload.ID,
-                (payload, context) -> io.wifi.starrailexpress.client.data.ClientSponsorCache.update(payload.names()));
+                (payload, context) -> context.client().execute(() ->
+                        io.wifi.starrailexpress.client.data.ClientSponsorCache.update(payload.names(), payload.pageUrl())));
         ClientPlayNetworking.registerGlobalReceiver(io.wifi.starrailexpress.network.OpenRoleRosterScreenPayload.ID,
                 (payload, context) -> context.client().execute(() -> context.client().setScreen(payload.admin()
                         ? new io.wifi.starrailexpress.client.gui.screen.roster.RoleRosterEditScreen()
@@ -1286,6 +1305,7 @@ public class SREClient implements ClientModInitializer {
                                 io.wifi.starrailexpress.client.gui.OpeningPresentationCoordinator
                                         .renderScreenOverlay(renderedScreen, graphics, partialTick)));
         io.wifi.utils.client.betterrender.FakeHudRenderCallback.EVENT.register((fakeGraphics, deltaTick) -> {
+            io.wifi.starrailexpress.client.hud.BlockInteractionHintHud.render(fakeGraphics);
             io.wifi.starrailexpress.client.gui.OpeningPresentationCoordinator.render(fakeGraphics,
                     deltaTick.getGameTimeDeltaPartialTick(false));
         });

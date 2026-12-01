@@ -3241,5 +3241,19 @@
   "key.starrailexpress.meeting_report_and_speak": "Report body (call meeting)/Speak in meeting",
   "sre.map_helper.tab_title.meeting": "Emergency Meeting",
   "sre.map_helper.settings.category.meeting": "Meeting",
-  "replay.event.moment.fake_steve": "§8🎭§r The Fake Steve moment has begun"
+  "replay.event.moment.fake_steve": "§8🎭§r The Fake Steve moment has begun",
+  "hud.sre.interaction_hint.open_door": "Open / close",
+  "hud.sre.interaction_hint.sit": "Sit",
+  "hud.sre.interaction_hint.lie": "Lie down",
+  "hud.sre.interaction_hint.take": "Take item",
+  "hud.sre.interaction_hint.toggle": "Toggle",
+  "hud.sre.interaction_hint.press": "Press",
+  "hud.sre.interaction_hint.pull": "Pull",
+  "hud.sre.interaction_hint.horn": "Sound the horn",
+  "hud.sre.interaction_hint.ride": "Ride the zipline",
+  "hud.sre.interaction_hint.interact": "Interact",
+  "hud.sre.interaction_hint.open": "Open",
+  "hud.sre.skill_cast": "%s used a skill",
+  "sre.pass.toast.completed": "Task Complete",
+  "sre.pass.toast.reward_none": "Rewards granted"
 }
