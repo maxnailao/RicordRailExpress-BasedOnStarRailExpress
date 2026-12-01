@@ -175,6 +175,11 @@ public interface TMMItems {
             new io.wifi.starrailexpress.content.item.AdminDrawingBoardItem(),
             new net.minecraft.resources.ResourceKey[] { net.minecraft.world.item.CreativeModeTabs.OP_BLOCKS });
 
+    Item MAP_EDITOR_WAND = sreRegistrar.create("map_editor_wand",
+            new io.wifi.starrailexpress.mapsystem.item.MapEditorWandItem(new Item.Properties().stacksTo(1)),
+            new net.minecraft.resources.ResourceKey[] {
+                    TOOLS_GROUP, SRE_ALL_GROUP, net.minecraft.world.item.CreativeModeTabs.OP_BLOCKS });
+
     // === 杂项 (MISC) ===
     Item BLACKOUT = registrar.create("blackout", new BlackoutItem(new Item.Properties().stacksTo(1)), SRE_ALL_GROUP);
     Item MONITOR_BROKEN = registrar.create("monitor_broken", new Item(new Item.Properties().stacksTo(1)),

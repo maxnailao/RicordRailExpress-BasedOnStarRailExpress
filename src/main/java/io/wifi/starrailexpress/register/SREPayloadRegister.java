@@ -21,6 +21,7 @@ public class SREPayloadRegister {
 
     public static void registerPayloadTypes() {
         SceneAssetNetwork.registerPayloadTypes();
+        io.wifi.starrailexpress.mapsystem.editor.MapEditorNetwork.registerPayloadTypes();
         // 表情系统 / Emote system
         PayloadTypeRegistry.playC2S().register(
                 io.wifi.starrailexpress.emote.EmotePlayC2SPayload.ID,

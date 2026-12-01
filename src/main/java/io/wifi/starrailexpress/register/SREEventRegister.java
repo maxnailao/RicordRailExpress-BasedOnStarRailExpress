@@ -16,6 +16,12 @@ import io.wifi.starrailexpress.game.SecurityCameraChunkTickets;
 import io.wifi.starrailexpress.game.PlayerMountainHandler;
 import io.wifi.starrailexpress.game.data.ServerMapConfig;
 import io.wifi.starrailexpress.game.modes.SREMurderGameMode;
+import io.wifi.starrailexpress.mapsystem.FastMapPaster;
+import io.wifi.starrailexpress.mapsystem.MapAsyncExecutor;
+import io.wifi.starrailexpress.mapsystem.MapPackageLoader;
+import io.wifi.starrailexpress.mapsystem.MapPackageRepository;
+import io.wifi.starrailexpress.mapsystem.MapPlacementRegistry;
+import io.wifi.starrailexpress.mapsystem.editor.MapEditSessionManager;
 import io.wifi.starrailexpress.network.*;
 import io.wifi.starrailexpress.scenery.server.SceneAssetServer;
 import net.exmo.sre.sync.MysqlPlayerDataStore;
@@ -127,16 +133,30 @@ public class SREEventRegister {
             return InteractionResult.PASS;
         });
         GameUtils.registerEventForServerTickForDoingResetTasks();
+        ServerLifecycleEvents.SERVER_STOPPING.register(server -> {
+            FastMapPaster.clearJobs();
+            GameUtils.serverTaskQueue.clear();
+            GameUtils.isStartingGame = false;
+            MapAsyncExecutor.stop();
+            MapEditSessionManager.onServerStopping(server);
+            MapPlacementRegistry.onServerStopping(server);
+            MapPackageLoader.clearAll();
+            MapPackageRepository.clearAllCaches();
+            MapIntroData.invalidate();
+        });
         ServerLifecycleEvents.SERVER_STOPPED.register((server) -> {
             SRE.SERVER = null;
         });
         ServerLifecycleEvents.SERVER_STARTED.register(server -> {
             SRE.SERVER = server;
+            MapAsyncExecutor.start();
             VoteManager.init(server);
             VoteManager.registerEvents(); // 注册JOIN事件
             SRE.initConstants();
             SRE.GAME = new SREMurderGameMode(SRE.id("murder"));
             ServerMapConfig.getInstance(server);
+            MapPlacementRegistry.onServerStarted(server);
+            MapEditSessionManager.onServerStarted(server);
             net.exmo.sre.client.chat.ChatDialogueManager.getInstance(server);
             SRE.REPLAY_MANAGER = new GameReplayManager(server);
             // 小脑排行榜：把上次的统计读回内存（重启后榜单不空）
@@ -163,6 +183,8 @@ public class SREEventRegister {
             VoteManager.onServerTick();
             ReplayBoardService.tick(serv);
             SceneAssetServer.tick(serv);
+            FastMapPaster.tick(serv);
+            MapEditSessionManager.tick(serv);
         });
         ServerPlayConnectionEvents.JOIN.register((handler, sender, server) -> {
             SRE.isLobby = SREConfig.instance().isLobby;
@@ -229,6 +251,7 @@ public class SREEventRegister {
             // 同步自定义职业配置给新加入的玩家
             CustomRoleServerNetwork.syncToPlayer(server, handler.player);
             SceneAssetServer.sendCurrentManifest(handler.player);
+            MapEditSessionManager.onPlayerJoin(handler.player);
             // 同步当前路径点给新加入的玩家
             io.wifi.starrailexpress.util.WaypointSync.syncTo(handler.player);
             // 商店价格同步握手（仅哈希；客户端本地命中则无需服务端再发完整内容）

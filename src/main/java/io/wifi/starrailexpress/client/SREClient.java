@@ -251,6 +251,7 @@ public class SREClient implements ClientModInitializer {
         io.wifi.starrailexpress.client.gui.endfield.EndfieldMenuRenderer.registerLifecycle();
         SceneAssetClient.initialize();
         SceneAssetNetwork.registerClientReceivers();
+        io.wifi.starrailexpress.mapsystem.client.MapEditorClient.initialize();
         ClientScheduler.init();
         ClientSkinCache.init();
         io.wifi.rhythm.client.RhythmMapManager.registerEvents();

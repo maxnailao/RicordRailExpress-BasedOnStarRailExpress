@@ -46,7 +46,13 @@ public class MapScanner {
             }
             // scanAllTaskBlocks(serverLevel);
             var areas = AreasWorldComponent.KEY.get(serverLevel);
-            MapScannerManager.loadOrScanAndSaveScannerArea(serverLevel, areas);
+            var packageState = io.wifi.starrailexpress.mapsystem.MapPackageLoader.activeState(serverLevel);
+            if (packageState.isEmpty()) {
+                MapScannerManager.loadOrScanAndSaveScannerArea(serverLevel, areas);
+            } else if (!io.wifi.starrailexpress.mapsystem.MapPackageLoader.hasActivePackageTasks(serverLevel)) {
+                // 旧缓存存的是世界绝对坐标，地图包可以投放在其他位置。
+                scanAllTaskBlocks(serverLevel);
+            }
             for (var player : serverLevel.players()) {
                 ServerPlayNetworking.send(player, new ScanAllTaskPointsPayload(GameUtils.taskBlocks));
             }
@@ -67,7 +73,9 @@ public class MapScanner {
         BlockPos backupMaxPos = BlockPos.containing(areas.getResetTemplateArea().getMaxPosition());
         BoundingBox backupTrainBox = BoundingBox.fromCorners(backupMinPos, backupMaxPos);
         BlockPos trainMinPos = BlockPos.containing(areas.getResetPasteArea().getMinPosition());
-        BlockPos trainMaxPos = trainMinPos.offset(backupTrainBox.getLength());
+        BlockPos trainMaxPos = backupMinPos.equals(backupMaxPos)
+                ? BlockPos.containing(areas.getResetPasteArea().getMaxPosition())
+                : trainMinPos.offset(backupTrainBox.getLength());
         BoundingBox trainBox = BoundingBox.fromCorners(trainMinPos, trainMaxPos);
         for (int k = trainBox.minZ(); k <= trainBox.maxZ(); k++) {
             for (int l = trainBox.minY(); l <= trainBox.maxY(); l++) {

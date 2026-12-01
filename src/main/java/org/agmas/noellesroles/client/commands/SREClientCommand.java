@@ -52,6 +52,10 @@ public class SREClientCommand {
 
                             return 1;
                           }))))
+              .then(ClientCommandManager.literal("mapedit").executes(ctx -> {
+                ClientScheduler.schedule(io.wifi.starrailexpress.mapsystem.client.MapEditorClient::openWorkbench, 1);
+                return 1;
+              }))
               .then(ClientCommandManager.literal("debug")
                   .then(ClientCommandManager.literal("rhythm_game")
                       .executes((ctx) -> {

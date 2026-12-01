@@ -5,6 +5,9 @@ import io.wifi.starrailexpress.SRE;
 import io.wifi.starrailexpress.api.AreasSettings;
 import io.wifi.starrailexpress.cca.AreasWorldComponent;
 import io.wifi.starrailexpress.game.data.MapConfig;
+import io.wifi.starrailexpress.game.data.ServerMapConfig;
+import io.wifi.starrailexpress.mapsystem.MapPackageLoader;
+import io.wifi.starrailexpress.mapsystem.MapPackageRepository;
 import io.wifi.starrailexpress.scenery.SceneAsset;
 import io.wifi.starrailexpress.scenery.server.SceneLibrary;
 import net.minecraft.server.level.ServerLevel;
@@ -17,7 +20,6 @@ import java.io.FileReader;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.*;
-import java.util.ArrayList;
 import java.util.List;
 import java.util.Random;
 import java.util.concurrent.atomic.AtomicBoolean;
@@ -275,6 +277,13 @@ public class MapManager {
 
     public static String last_start_map = "";
 
+    public static MapConfig.MapEntry getVoteMapInfo(ServerLevel serverWorld, String mapId) {
+        return ServerMapConfig.getInstance(serverWorld).getMaps().stream()
+                .filter(entry -> entry != null && mapId.equals(entry.id))
+                .findFirst()
+                .orElse(null);
+    }
+
     /**
      * 加载指定的地图配置
      * 
@@ -283,6 +292,13 @@ public class MapManager {
      * @return 是否成功加载
      */
     public static boolean loadMap(ServerLevel serverWorld, String mapName) {
+        if (MapPackageLoader.tryLoadPackageConfigSync(serverWorld, mapName, null)) {
+            return true;
+        }
+        return loadLegacyJsonMap(serverWorld, mapName);
+    }
+
+    public static boolean loadLegacyJsonMap(ServerLevel serverWorld, String mapName) {
         try {
             Path mapConfigPath = resolveMapConfigPath(serverWorld, mapName);
             File mapConfigFile = mapConfigPath.toFile();
@@ -301,6 +317,7 @@ public class MapManager {
             JsonObject jsonObject = JsonParser.parseReader(reader).getAsJsonObject();
             reader.close();
             areas.mapName = normalizedMapName(mapName);
+            MapPackageLoader.clearDimension(serverWorld);
             // 先读取，避免后面被覆盖了
             if (jsonObject.has("settings")) {
                 try {
@@ -755,7 +772,7 @@ public class MapManager {
             last_start_map = mapName;
 
             // 重建地图展示缓存（每局一次的唯一权威刷新点）
-            io.wifi.starrailexpress.network.MapIntroData.rebuild(serverWorld.getServer(), mapName);
+            io.wifi.starrailexpress.network.MapIntroData.rebuildAsync(serverWorld.getServer(), mapName);
 
             SRE.LOGGER.info("Successfully loaded map: " + mapName);
             return true;
@@ -1007,59 +1024,6 @@ public class MapManager {
      * @return 可用地图名称列表
      */
     public static List<String> getAvailableMaps(ServerLevel serverWorld, boolean childFolder) {
-        List<String> maps = new ArrayList<>();
-
-        try {
-            Path mapsDirPath = Paths.get(serverWorld.getServer().getWorldPath(LevelResource.ROOT).toString(),
-                    "train_maps");
-            File mapsDir = mapsDirPath.toFile();
-
-            if (mapsDir.exists() && mapsDir.isDirectory()) {
-                if (childFolder) {
-                    // 递归收集所有 .json 文件，并转换为相对路径（不含扩展名）
-                    collectMapsRecursively(mapsDir.toPath(), mapsDir.toPath(), maps);
-                } else {
-                    // 只收集根目录下的 .json 文件
-                    File[] files = mapsDir.listFiles((dir, name) -> name.toLowerCase().endsWith(".json"));
-                    if (files != null) {
-                        for (File file : files) {
-                            String fileName = file.getName();
-                            String mapName = fileName.substring(0, fileName.length() - 5);
-                            maps.add(mapName);
-                        }
-                    }
-                }
-            }
-        } catch (Exception e) {
-            SRE.LOGGER.error("Failed to list available maps", e);
-        }
-
-        return maps;
-    }
-
-    /**
-     * 递归遍历目录，收集所有 .json 文件的相对路径（不含扩展名）
-     *
-     * @param root 根目录（train_maps 的 Path）
-     * @param dir  当前遍历的目录
-     * @param maps 结果列表
-     * @throws IOException 可能发生的 IO 异常（已在外部捕获）
-     */
-    private static void collectMapsRecursively(Path root, Path dir, List<String> maps) throws IOException {
-        try (DirectoryStream<Path> stream = Files.newDirectoryStream(dir)) {
-            for (Path entry : stream) {
-                if (Files.isDirectory(entry)) {
-                    collectMapsRecursively(root, entry, maps);
-                } else if (entry.toString().toLowerCase().endsWith(".json")) {
-                    // 计算相对于 root 的路径，并移除 .json 后缀
-                    Path relativePath = root.relativize(entry);
-                    String pathStr = relativePath.toString();
-                    // 移除最后的 .json
-                    String mapName = pathStr.substring(0, pathStr.length() - 5);
-                    // 统一使用正斜杠作为分隔符，保证跨平台一致性
-                    maps.add(mapName.replace(File.separatorChar, '/'));
-                }
-            }
-        }
+        return MapPackageRepository.listAllMapIds(serverWorld.getServer(), childFolder);
     }
 }

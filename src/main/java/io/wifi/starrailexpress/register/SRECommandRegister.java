@@ -61,6 +61,7 @@ public class SRECommandRegister {
             io.wifi.starrailexpress.leaderboard.VerifyCommand.register(dispatcher);
             SwitchMapCommand.register(dispatcher);
             MapManagerCommand.register(dispatcher);
+            io.wifi.starrailexpress.mapsystem.MapSystemCommand.register(dispatcher);
             ReloadReadyAreaCommand.register(dispatcher);
             EntityDataCommand.register(dispatcher);
             MoodChangeCommand.register(dispatcher);

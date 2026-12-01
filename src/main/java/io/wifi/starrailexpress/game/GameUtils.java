@@ -443,6 +443,9 @@ public class GameUtils {
             return;
         }
         SecurityCameraChunkTickets.release(world);
+        if (io.wifi.starrailexpress.mapsystem.editor.MapEditSessionManager.isEditing(world)) {
+            io.wifi.starrailexpress.mapsystem.editor.MapEditSessionManager.stopEdit(world, null, true);
+        }
         isStartingGame = true;
         // 狼人杀模式：加载地图配置但跳过区域重置
         // 玩家收集使用默认流程：准备区域内且参与游戏的玩家入局，其余玩家旁观
@@ -464,11 +467,16 @@ public class GameUtils {
             // 重新加载当前地图配置，确保获取最新配置
             MapManager.loadMap(world, areas.mapName);
         }
-        MapResetManager.loadArea(world);
+        if (io.wifi.starrailexpress.mapsystem.MapPackageLoader.activeState(world).isEmpty()) {
+            MapResetManager.loadArea(world);
+        }
         if (areas.areasSettings.noReset) {
             resetEntities(world);
             SRE.LOGGER.info("NO RESET MAP!");
             trueStartGame(world, gameMode, time);
+            return;
+        }
+        if (io.wifi.starrailexpress.mapsystem.MapPackageLoader.enqueueFastPackageReset(world, areas, gameMode, time)) {
             return;
         }
         if (areas.areasSettings.mustCopy || resetPoints.isEmpty()

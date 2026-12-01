@@ -23,6 +23,9 @@ import io.wifi.starrailexpress.SRE;
 import io.wifi.starrailexpress.game.MapManager;
 import io.wifi.starrailexpress.game.data.MapConfig;
 import io.wifi.starrailexpress.game.data.ServerMapConfig;
+import io.wifi.starrailexpress.mapsystem.MapAsyncExecutor;
+import io.wifi.starrailexpress.mapsystem.MapPackageManifest;
+import io.wifi.starrailexpress.mapsystem.MapPackageRepository;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.level.storage.LevelResource;
@@ -55,6 +58,7 @@ public final class MapIntroData {
 
     /** 只含投票配置里的地图；未构建过时为 null */
     private static volatile List<MapDisplayInfo> cache;
+    private static long cacheRevision;
 
     private MapIntroData() {
     }
@@ -64,9 +68,28 @@ public final class MapIntroData {
         if (server == null) {
             return;
         }
+        rebuild(server, loadedMapId, nextRevision());
+    }
+
+    public static void rebuildAsync(MinecraftServer server, String loadedMapId) {
+        long revision = nextRevision();
+        MapAsyncExecutor.runAsync(() -> rebuild(server, loadedMapId, revision));
+    }
+
+    private static synchronized long nextRevision() {
+        return ++cacheRevision;
+    }
+
+    private static synchronized void publish(List<MapDisplayInfo> collected, long revision) {
+        if (revision == cacheRevision) {
+            cache = collected;
+        }
+    }
+
+    private static void rebuild(MinecraftServer server, String loadedMapId, long revision) {
         try {
             List<MapDisplayInfo> collected = collect(server, false);
-            cache = collected;
+            publish(collected, revision);
             SRE.LOGGER.info("[MapIntro] display cache rebuilt: {} maps (current map: {})", collected.size(),
                     loadedMapId == null ? "-" : loadedMapId);
         } catch (Exception e) {
@@ -92,7 +115,8 @@ public final class MapIntroData {
     }
 
     /** 轮抽开关：就地更新缓存里这一张图的 canSelect，避免同一局内显示过期。 */
-    public static void updateCanSelect(String mapId, boolean canSelect) {
+    public static synchronized void updateCanSelect(String mapId, boolean canSelect) {
+        cacheRevision++;
         List<MapDisplayInfo> local = cache;
         if (local == null || mapId == null) {
             return;
@@ -105,7 +129,8 @@ public final class MapIntroData {
     }
 
     /** 强制失效（例如投票配置重载后想立刻刷新）。 */
-    public static void invalidate() {
+    public static synchronized void invalidate() {
+        cacheRevision++;
         cache = null;
     }
 
@@ -114,7 +139,7 @@ public final class MapIntroData {
     private static List<MapDisplayInfo> collect(MinecraftServer server, boolean includeAll) {
         ServerLevel overworld = server.overworld();
         Map<String, MapConfig.MapEntry> voteEntries = new LinkedHashMap<>();
-        for (MapConfig.MapEntry entry : ServerMapConfig.getInstance(server).getMaps()) {
+        for (MapConfig.MapEntry entry : new ArrayList<>(ServerMapConfig.getInstance(server).getMaps())) {
             if (entry != null && entry.id != null) {
                 voteEntries.put(entry.id, entry);
             }
@@ -131,6 +156,17 @@ public final class MapIntroData {
         NoellesRolesConfig config = NoellesRolesConfig.HANDLER.instance();
         List<MapDisplayInfo> result = new ArrayList<>(ids.size());
         for (String id : ids) {
+            var packageInfo = MapPackageRepository.peekManifestSync(server, id);
+            if (packageInfo.isPresent()) {
+                MapPackageManifest manifest = packageInfo.get().manifest();
+                MapConfig.MapEntry entry = voteEntries.get(id);
+                JsonObject root = new JsonObject();
+                root.add("settings", MapPackageManifest.GSON.toJsonTree(manifest.settings));
+                root.addProperty("roomCount", manifest.roomCount);
+                root.add("enableSceneTask", MapPackageManifest.GSON.toJsonTree(manifest.settings.enableSceneTask));
+                result.add(build(id, root, entry != null ? entry : manifest.toVoteEntry(), config));
+                continue;
+            }
             Path path = mapsDir.resolve(id + ".json").normalize();
             if (!Files.isRegularFile(path)) {
                 SRE.LOGGER.warn("[MapIntro] map config not found, skipped: {}", id);

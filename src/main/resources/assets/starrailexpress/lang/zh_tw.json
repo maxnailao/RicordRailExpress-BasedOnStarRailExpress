@@ -2982,5 +2982,19 @@
   "hud.sre.interaction_hint.open": "打開",
   "hud.sre.skill_cast": "%s 使用了技能",
   "sre.pass.toast.completed": "任務完成",
-  "sre.pass.toast.reward_none": "獎勵已發放"
+  "sre.pass.toast.reward_none": "獎勵已發放",
+  "sre.map_editor.open_workbench": "3D 地圖編輯工作台",
+  "sre.map_editor.pack_sremap": "打包為壓縮地圖 (.sremap)",
+  "sre.map_editor.workbench.title": "地圖編輯工作台",
+  "sre.map_editor.tool.move": "移動",
+  "sre.map_editor.tool.resize": "縮放",
+  "sre.map_editor.tool.rotate": "旋轉",
+  "sre.map_editor.tool.task": "任務點",
+  "sre.map_editor.tool.block_select": "方塊選區",
+  "sre.map_editor.tool.free_build": "自由建造",
+  "item.starrailexpress.map_editor_wand": "地圖編輯杖",
+  "item.starrailexpress.map_editor_wand.desc1": "右鍵：開啟 3D 地圖編輯工作台 / 取消抓取",
+  "item.starrailexpress.map_editor_wand.desc2": "潛行＋右鍵：切換工具模式｜左鍵：選取或拖曳 3D 控制柄",
+  "item.starrailexpress.map_editor_wand.desc3": "切換至其他物品欄欄位即可在創造模式自由建造",
+  "sre.mapsystem.reset_failed": "地圖 %s 重置失敗，本局已取消。"
 }

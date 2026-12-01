@@ -3205,5 +3205,19 @@
   "hud.sre.interaction_hint.open": "打开",
   "hud.sre.skill_cast": "%s 使用了技能",
   "sre.pass.toast.completed": "任务完成",
-  "sre.pass.toast.reward_none": "奖励已发放"
+  "sre.pass.toast.reward_none": "奖励已发放",
+  "sre.map_editor.open_workbench": "3D 地图编辑工作台",
+  "sre.map_editor.pack_sremap": "打包为压缩地图 (.sremap)",
+  "sre.map_editor.workbench.title": "地图编辑工作台",
+  "sre.map_editor.tool.move": "移动",
+  "sre.map_editor.tool.resize": "缩放",
+  "sre.map_editor.tool.rotate": "旋转",
+  "sre.map_editor.tool.task": "任务点",
+  "sre.map_editor.tool.block_select": "方块选区",
+  "sre.map_editor.tool.free_build": "自由建方块",
+  "item.starrailexpress.map_editor_wand": "地图编辑杖",
+  "item.starrailexpress.map_editor_wand.desc1": "右键：打开 3D 地图编辑工作台 / 取消抓取",
+  "item.starrailexpress.map_editor_wand.desc2": "潜行+右键：切换工具模式  |  左键：拾取/拖拽 3D 手柄",
+  "item.starrailexpress.map_editor_wand.desc3": "切换为其他物品即可直接创造建造，不干扰放方块",
+  "sre.mapsystem.reset_failed": "地图 %s 重置失败，本局已取消。"
 }
