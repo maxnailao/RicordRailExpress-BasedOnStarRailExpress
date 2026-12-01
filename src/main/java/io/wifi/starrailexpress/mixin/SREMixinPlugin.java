@@ -2,9 +2,11 @@ package io.wifi.starrailexpress.mixin;
 
 import net.fabricmc.loader.api.FabricLoader;
 import org.objectweb.asm.tree.ClassNode;
+import org.spongepowered.asm.service.MixinService;
 import org.spongepowered.asm.mixin.extensibility.IMixinConfigPlugin;
 import org.spongepowered.asm.mixin.extensibility.IMixinInfo;
 
+import java.io.IOException;
 import java.util.List;
 import java.util.Set;
 
@@ -30,12 +32,36 @@ public class SREMixinPlugin implements IMixinConfigPlugin {
                         || mixinClassName.contains("io.wifi.starrailexpress.mixin.compat.sodium."))) {
             return false;
         }
+        if (!FabricLoader.getInstance().isModLoaded("iris")
+                && mixinClassName.contains("io.wifi.starrailexpress.mixin.compat.iris.")) {
+            return false;
+        }
         
         if (!FabricLoader.getInstance().isModLoaded("carpet")
                 && mixinClassName.contains("io.wifi.starrailexpress.mixin.compat.carpet")) {
             return false;
         }
+        if (mixinClassName.contains(".compat.modernui.")) {
+            return FabricLoader.getInstance().isModLoaded("modernui") && hasClass(targetClassName);
+        }
+        if (mixinClassName.contains(".compat.lightspeed.")) {
+            return FabricLoader.getInstance().isModLoaded("lightspeed") && hasClass(targetClassName);
+        }
+        if (mixinClassName.endsWith(".CarpetPistonPlaceholderMixin")) {
+            return FabricLoader.getInstance().isModLoaded("carpet")
+                    && FabricLoader.getInstance().isModLoaded("supplementaries")
+                    && hasClass("net.mehvahdjukaar.supplementaries.mixins.PistonBaseBlockMixin");
+        }
         return true;
+    }
+
+    private static boolean hasClass(String className) {
+        try {
+            MixinService.getService().getBytecodeProvider().getClassNode(className);
+            return true;
+        } catch (ClassNotFoundException | IOException ignored) {
+            return false;
+        }
     }
 
     @Override

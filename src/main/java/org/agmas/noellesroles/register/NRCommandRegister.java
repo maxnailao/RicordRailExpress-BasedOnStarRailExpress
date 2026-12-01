@@ -17,6 +17,7 @@ public class NRCommandRegister {
         org.agmas.noellesroles.commands.HeliumCommand.register();
         ExtraItemsManagerCommand.register();
         GameUtilsCommand.register();
+        MomentCommand.register();
         RoomCommand.register();
         StuckCommand.register();
         DisplayItemCommand.register();

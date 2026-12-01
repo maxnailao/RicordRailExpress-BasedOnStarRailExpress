@@ -35,6 +35,8 @@ import net.minecraft.world.item.Items;
 import net.minecraft.world.item.PotionItem;
 import net.minecraft.world.item.component.BundleContents;
 import net.minecraft.world.phys.Vec3;
+import org.agmas.noellesroles.game.moment.MomentManager;
+import org.agmas.noellesroles.game.moment.MomentType;
 import org.agmas.noellesroles.Noellesroles;
 import org.agmas.noellesroles.init.ModEffects;
 import org.agmas.noellesroles.init.ModItems;
@@ -213,9 +215,13 @@ public final class AmonPlayerComponent implements RoleComponent, ServerTickingCo
     public void serverTick() {
         if (!(player instanceof ServerPlayer amon))
             return;
+        if (finalePhase && MomentManager.isPaused(amon.serverLevel(), MomentType.AMON)) {
+            return;
+        }
         SREGameWorldComponent game = SREGameWorldComponent.KEY.get(amon.level());
         // 角色被中途更换：清理残留状态与伪装。
         if (!game.isRole(amon, ModRoles.AMON)) {
+            endFinaleOnDeath();
             if (!seeds.isEmpty() || !maturedHosts.isEmpty() || disguiseTarget != null || possessTarget != null) {
                 clearDisguise();
                 if (possessTarget != null)
@@ -237,8 +243,11 @@ public final class AmonPlayerComponent implements RoleComponent, ServerTickingCo
 
         // 终幕阶段：驱动倒计时、发光与胜利判定（结束不再潜伏新虫）。
         if (finalePhase) {
-            if (alive)
+            if (alive) {
                 tickFinale(amon, game);
+            } else {
+                endFinaleOnDeath();
+            }
             return;
         }
         if (!alive)
@@ -246,8 +255,7 @@ public final class AmonPlayerComponent implements RoleComponent, ServerTickingCo
 
         // 安全网：若游戏本应结束（平民或杀手胜利）但 handleGameEnd 未能触发终幕，
         // 由服务端 tick 兜底启动，确保持有成熟宿主的阿蒙不会因时序问题错过终幕。
-        if (!maturedHosts.isEmpty() && isGameEnding(amon, game)) {
-            startFinale();
+        if (!maturedHosts.isEmpty() && isGameEnding(amon, game) && forceStartMoment()) {
             return;
         }
 
@@ -667,6 +675,9 @@ public final class AmonPlayerComponent implements RoleComponent, ServerTickingCo
      * 阿蒙的最终胜利由 {@link #tickFinale} 在终幕结束时通过 customWinnerWin 宣布。
      */
     public static GameUtils.WinStatus handleGameEnd(ServerLevel level, GameUtils.WinStatus pendingStatus) {
+        if (MomentManager.isPaused(level, MomentType.AMON)) {
+            return GameUtils.WinStatus.NOT_MODIFY;
+        }
         SREGameWorldComponent game = SREGameWorldComponent.KEY.get(level);
         boolean block = false;
         for (ServerPlayer p : level.players()) {
@@ -678,8 +689,7 @@ public final class AmonPlayerComponent implements RoleComponent, ServerTickingCo
             } else if (pendingStatus != GameUtils.WinStatus.NONE && comp.maturedHosts.size() >= 1) {
                 // 仅在常规游戏「本应结束」时（杀手/乘客/超时等结算）才进入终幕；
                 // 若 pendingStatus 为 NONE（场上平民与杀手都还活着），不可提前触发阿蒙时刻。
-                comp.startFinale();
-                block = true;
+                block |= comp.forceStartMoment();
             }
         }
         return block ? GameUtils.WinStatus.NONE : GameUtils.WinStatus.NOT_MODIFY;
@@ -707,9 +717,15 @@ public final class AmonPlayerComponent implements RoleComponent, ServerTickingCo
     }
 
     /** 开启终幕：寄宿体回归为备用能力、窃取全场物品、发光、全服播报。 */
-    private void startFinale() {
-        if (!(player instanceof ServerPlayer amon) || !(amon.level() instanceof ServerLevel level))
-            return;
+    public boolean forceStartMoment() {
+        if (!(player instanceof ServerPlayer amon)) {
+            return false;
+        }
+        ServerLevel level = amon.serverLevel();
+        if (finalePhase || MomentManager.isPaused(level, MomentType.AMON)
+                || !MomentManager.trigger(level, MomentType.AMON)) {
+            return false;
+        }
         finalePhase = true;
         finaleTicks = FINALE_TICKS;
         reserveLives = maturedHosts.size();
@@ -730,6 +746,7 @@ public final class AmonPlayerComponent implements RoleComponent, ServerTickingCo
         stealItems(amon, level);
         broadcastFinale(level, true);
         sync();
+        return true;
     }
 
     /**
@@ -738,6 +755,9 @@ public final class AmonPlayerComponent implements RoleComponent, ServerTickingCo
      * active=false → 关闭上述表现（客户端据此停止音乐/滤镜/状态栏）。
      */
     private void broadcastFinale(ServerLevel level, boolean active) {
+        if (!active) {
+            MomentManager.end(level, MomentType.AMON);
+        }
         AmonFinaleS2CPacket finalePacket = new AmonFinaleS2CPacket(active);
         for (ServerPlayer p : level.players()) {
             ServerPlayNetworking.send(p, finalePacket);
@@ -746,9 +766,6 @@ public final class AmonPlayerComponent implements RoleComponent, ServerTickingCo
                         Component.translatable("message.noellesroles.amon.finale_start")
                                 .withStyle(ChatFormatting.DARK_PURPLE, ChatFormatting.BOLD)));
                 ServerPlayNetworking.send(p, new TriggerStatusBarPayload("AmonFinale"));
-                // 登场音效：在每名玩家所在位置播放，确保全员可闻（音乐由客户端环境音循环播放）。
-                level.playSound(null, p.getX(), p.getY(), p.getZ(),
-                        SoundEvents.WITHER_SPAWN, SoundSource.MASTER, 1.0F, 0.8F);
             }
         }
     }

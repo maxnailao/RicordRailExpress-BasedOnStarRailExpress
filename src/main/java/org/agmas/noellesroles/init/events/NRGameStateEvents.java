@@ -102,7 +102,6 @@ public class NRGameStateEvents {
                 }
             }
             // 重置疫使时刻状态
-            org.agmas.noellesroles.game.roles.neutral.infected.InfectedWinChecker.resetAcceleratedState();
             // 复位神父「天堂制造」序列（含局内时间冻结与无碰撞/加速状态）
             org.agmas.noellesroles.game.roles.neutral.priest.PriestHeavenManager.reset(serverLevel);
 
@@ -156,7 +155,6 @@ public class NRGameStateEvents {
                     infectedComponent.cure();
                 }
             }
-            org.agmas.noellesroles.game.roles.neutral.infected.InfectedWinChecker.resetAcceleratedState();
             // 复位神父「天堂制造」序列（含局内时间冻结与无碰撞/加速状态）
             org.agmas.noellesroles.game.roles.neutral.priest.PriestHeavenManager.reset(world);
 

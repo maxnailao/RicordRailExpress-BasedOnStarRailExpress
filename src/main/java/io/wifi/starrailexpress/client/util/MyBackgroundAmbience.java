@@ -23,8 +23,8 @@ public class MyBackgroundAmbience extends BackgroundAmbience {
    }
 
    public boolean tryStarting(LocalPlayer player, SoundManager soundManager) {
-      if (this.soundInstance != null
-            && (!this.predicate.shouldPlay(player) || soundManager.isActive(this.soundInstance))) {
+      if (!this.predicate.shouldPlay(player)
+            || (this.soundInstance != null && soundManager.isActive(this.soundInstance))) {
          return false;
       } else {
          this.soundInstance = this.factory.create(player);

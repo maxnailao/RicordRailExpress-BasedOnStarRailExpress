@@ -22,7 +22,6 @@ import net.minecraft.nbt.ListTag;
 import net.minecraft.nbt.Tag;
 import net.minecraft.network.RegistryFriendlyByteBuf;
 import net.minecraft.network.chat.Component;
-import net.minecraft.network.protocol.game.ClientboundStopSoundPacket;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
@@ -35,6 +34,7 @@ import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.level.GameType;
 import net.minecraft.world.level.Level;
 import org.agmas.harpymodloader.component.WorldModifierComponent;
+import org.agmas.noellesroles.game.moment.MomentManager;
 import org.agmas.noellesroles.game.roles.neutral.monokuma.MonokumaPlayerComponent;
 import org.agmas.noellesroles.init.ModEffects;
 import org.agmas.noellesroles.init.ModEventsRegister;
@@ -251,6 +251,7 @@ public class RefugeeComponent implements AutoSyncedComponent, ServerTickingCompo
             SavePlayersStats();
         }
         isAnyRevivals = true;
+        MomentManager.yieldToDesperado(serverLevel);
         var gameWorldComponent = SREGameWorldComponent.KEY.get(this.level);
         // 给所有鹈鹕玩家施加技能禁用效果，持续时间与亡命徒时刻一致（3000 ticks = 150秒）
         for (var p : serverLevel.players()) {
@@ -394,20 +395,13 @@ public class RefugeeComponent implements AutoSyncedComponent, ServerTickingCompo
                 p.removeEffect(MobEffects.WEAVING);
             }
             p.displayClientMessage(Component.translatable("gui.stupid_express.refugee.all_death"), true);
-            StopSound(p, StupidExpress.SOUND_REGUGEE.getLocation(), SoundSource.AMBIENT);
         });
 
         LoadPlayersStats();
+        MomentManager.resumeFromDesperado(sp.serverLevel());
         players_stats.clear(); // 清空玩家位置信息，避免浪费资源
         ModEventsRegister.reJudgeSpectatorsPenalty(level); // 重新送上1新鲜的penalty
         this.sync();
-    }
-
-    public static void StopSound(ServerPlayer serverPlayer, ResourceLocation resourceLocation,
-            SoundSource soundSource) {
-        ClientboundStopSoundPacket clientboundStopSoundPacket = new ClientboundStopSoundPacket(resourceLocation,
-                soundSource);
-        serverPlayer.connection.send(clientboundStopSoundPacket);
     }
 
     public void addPendingRevival(UUID uuid, double x, double y, double z) {
@@ -510,6 +504,9 @@ public class RefugeeComponent implements AutoSyncedComponent, ServerTickingCompo
     }
 
     public void reset() {
+        if (isAnyRevivals && level instanceof ServerLevel serverLevel) {
+            MomentManager.resumeFromDesperado(serverLevel);
+        }
         this.players_stats.clear();
         this.isAnyRevivals = false;
         this.pendingRevivals.clear();

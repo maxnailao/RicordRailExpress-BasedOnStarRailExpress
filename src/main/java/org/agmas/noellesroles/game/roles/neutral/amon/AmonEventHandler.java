@@ -9,6 +9,8 @@ import io.wifi.starrailexpress.util.TrueFalseResult;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.entity.player.Player;
+import org.agmas.noellesroles.game.moment.MomentManager;
+import org.agmas.noellesroles.game.moment.MomentType;
 import org.agmas.noellesroles.role.ModRoles;
 
 /**
@@ -49,6 +51,9 @@ public final class AmonEventHandler {
         AmonPlayerComponent comp = AmonPlayerComponent.KEY.get(amon);
         // 终幕：消耗备用能力逃脱续命；否则中途夺舍续命。两者均无可用资源时真正死亡。
         if (comp.finalePhase) {
+            if (MomentManager.isPaused(amon.serverLevel(), MomentType.AMON)) {
+                return true;
+            }
             if (comp.tryFinaleEscape()) {
                 return false;
             }

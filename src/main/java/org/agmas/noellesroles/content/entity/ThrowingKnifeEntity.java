@@ -16,7 +16,7 @@ import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.phys.EntityHitResult;
 import net.minecraft.world.phys.Vec3;
-import org.agmas.noellesroles.Noellesroles;
+import io.wifi.starrailexpress.game.GameConstants;
 import org.agmas.noellesroles.init.ModItems;
 
 public class ThrowingKnifeEntity extends AbstractArrow {
@@ -68,14 +68,9 @@ public class ThrowingKnifeEntity extends AbstractArrow {
                     serverLevel.playSound(player, location.x, location.y, location.z, SoundEvents.CHAIN_HIT,
                             SoundSource.PLAYERS, 1.0f, 1.0f);
                 });
-                ResourceLocation deathReason = Noellesroles.id("throwing_knife_hit");
-                if (it != null && !it.isEmpty()) {
-                    deathReason = BuiltInRegistries.ITEM.getKey(it.getItem());
-                    if (deathReason == null) {
-                        deathReason = Noellesroles.id("throwing_knife_hit");
-                        ;
-                    }
-                }
+                ResourceLocation deathReason = it == null || it.isEmpty()
+                        ? GameConstants.DeathReasons.THROWING_KNIFE
+                        : BuiltInRegistries.ITEM.getKey(it.getItem());
                 GameUtils.killPlayer(serverPlayer, true, (ServerPlayer) getOwner(),
                         deathReason);
                 this.remove(RemovalReason.KILLED);

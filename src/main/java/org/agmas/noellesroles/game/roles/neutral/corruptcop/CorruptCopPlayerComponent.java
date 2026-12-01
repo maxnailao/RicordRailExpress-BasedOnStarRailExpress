@@ -10,6 +10,8 @@ import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.entity.player.Player;
+import org.agmas.noellesroles.game.moment.MomentManager;
+import org.agmas.noellesroles.game.moment.MomentType;
 import org.agmas.noellesroles.Noellesroles;
 import org.agmas.noellesroles.role.ModRoles;
 import org.jetbrains.annotations.NotNull;
@@ -157,63 +159,52 @@ public class CorruptCopPlayerComponent implements RoleComponent, ServerTickingCo
         return corruptCopTime.isActive();
     }
 
+    public boolean forceStartMoment() {
+        if (!corruptCopTime.activate(player.level().getGameTime())) {
+            return false;
+        }
+        sync();
+        return true;
+    }
+
     @Override
     public void clientTick() {
     }
 
     @Override
     public void serverTick() {
-        // ★ 黑警死亡 → 立刻结束黑警时刻。
-        //
-        // 这一条必须放在"死亡直接 return"**之前**：以前下面那个
-        // `if (!isPlayerAliveAndSurvival) return;` 会让 tick 永远走不到，
-        // 结果黑警一死，corruptCopTime 的 active 一直为 true ——
-        // 全局标志不清、背景音乐不停、屏幕上的倒计时也一直挂着，直到本局结束。
-        //
-        // endOnDeath() 只做收尾（清全局状态 + 收进度条），不会像 end() 那样
-        // 再走一遍"判负击杀"的逻辑（人都已经死了）。
-        if ((corruptCopTime.isActive() || corruptCopTime.isSuspendedForLooseEnd())
-                && !GameUtils.isPlayerAliveAndSurvival(player)) {
-            corruptCopTime.endOnDeath();
-            this.sync();
+        if (!(player instanceof ServerPlayer serverPlayer)) {
             return;
         }
-
-        // ★ 与亡命徒时刻的互斥（必须放在下面 isSkillAvailable 早退之前）。
-        //
-        // 亡命徒时刻开始时会把 isSkillAvailable 置 false，而下面那行会直接 return，
-        // 于是黑警的 tick 在亡命徒时刻期间完全停摆 —— 既观察不到"亡命徒时刻开始"，
-        // 也观察不到"亡命徒失败回溯结束"，clock 还会被白白吃掉。
-        //
-        // 现在的语义：
-        //   亡命徒时刻开启 → 处决时刻挂起（收音乐/读条/HUD，记下剩余时间）；
-        //   亡命徒失败回溯（isAnyRevivals 回到 false）→ 按剩余时间重新触发处决时刻。
-        SREGameWorldComponent gameWorld = SREGameWorldComponent.KEY.get(player.level());
-        if (isActiveCorruptCop()) {
-            var refugee = pro.fazeclan.river.stupid_express.modifier.refugee.cca.RefugeeComponent.KEY
-                    .get(player.level());
-            boolean looseEndActive = refugee != null && refugee.isAnyRevivals;
-            if (looseEndActive && corruptCopTime.isActive()) {
-                corruptCopTime.suspendForLooseEnd();
-                this.sync();
-            } else if (!looseEndActive && corruptCopTime.isSuspendedForLooseEnd()) {
-                if (gameWorld.isRunning()) {
-                    corruptCopTime.resumeAfterLooseEnd(player.level().getGameTime());
-                } else {
-                    // 局已经结束了（RebugeeComponent 清场也会把 isAnyRevivals 置 false），
-                    // 这时不能"重新触发"，静默丢弃挂起即可。
-                    corruptCopTime.dropSuspended();
-                }
-                this.sync();
+        var level = serverPlayer.serverLevel();
+        var gameWorld = SREGameWorldComponent.KEY.get(level);
+        boolean isCorruptCop = isActiveCorruptCop();
+        boolean paused = MomentManager.isPaused(level, MomentType.CORRUPT_COP);
+        if (paused) {
+            if (corruptCopTime.suspendForLooseEnd()) {
+                sync();
             }
+            return;
         }
 
-        // 只有活跃的黑警才需要检测
-        if (!isActiveCorruptCop())
+        boolean alive = GameUtils.isPlayerAliveAndSurvival(player);
+        if (!isCorruptCop || !gameWorld.isRunning()) {
+            if (corruptCopTime.isActive() || corruptCopTime.isSuspendedForLooseEnd()) {
+                corruptCopTime.reset();
+                sync();
+            }
             return;
-        if (!GameUtils.isPlayerAliveAndSurvival(player))
+        }
+        if (!alive) {
+            if (corruptCopTime.endOnDeath()) {
+                sync();
+            }
             return;
-        // 亡命徒时刻不触发黑警时刻
+        }
+        if (corruptCopTime.isSuspendedForLooseEnd()) {
+            corruptCopTime.resumeAfterLooseEnd(level.getGameTime());
+            sync();
+        }
         if (!gameWorld.isSkillAvailable) {
             return;
         }
@@ -235,8 +226,7 @@ public class CorruptCopPlayerComponent implements RoleComponent, ServerTickingCo
         if (checkTimer % 20 == 0) {
             if (isNoKillerAlive()) {
                 // 触发黑警时刻，记录开始时间
-                corruptCopTime.activate(currentTime);
-                this.sync();
+                forceStartMoment();
             }
         }
     }

@@ -238,6 +238,7 @@ public class NoellesrolesClient implements ClientModInitializer {
         // 机动者：滑铲输入上报 + 跪滑姿态状态
         org.agmas.noellesroles.client.JidongzheClient.register();
         NoellesrolesClientAmbientSounds.register();
+        MomentMusicClient.register();
         // Dream（Dream）：颤抖视角漂移 + 虚拟血量条（准星指向受伤玩家时显示）
         org.agmas.noellesroles.game.roles.killer.dream.client.DreamClientHandler.register();
         // 破镜重圆：药水驱动的客户端坍缩/还原与坠落方块动画
@@ -246,7 +247,7 @@ public class NoellesrolesClient implements ClientModInitializer {
         org.agmas.noellesroles.client.hud.VisualInterferenceOverlay.register();
         // 阿蒙终幕「阿蒙时刻」：全屏稍偏灰滤镜。
         org.agmas.noellesroles.client.event.CommonHudRenderCallback.EVENT.register((g, dt) -> {
-            if (org.agmas.noellesroles.client.ClientAmonState.finaleActive) {
+            if (ClientAmonState.isFinaleVisible()) {
                 g.fill(0, 0, g.guiWidth(), g.guiHeight(), 0x33707078);
             }
         });

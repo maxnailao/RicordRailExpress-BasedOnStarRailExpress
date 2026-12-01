@@ -20,10 +20,13 @@ import net.minecraft.world.effect.MobEffects;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.Items;
 
+import org.agmas.noellesroles.game.moment.MomentManager;
+import org.agmas.noellesroles.game.moment.MomentType;
 import org.agmas.noellesroles.Noellesroles;
 import org.agmas.noellesroles.commands.BroadcastCommand;
 import org.agmas.noellesroles.init.ModEffects;
 import org.agmas.noellesroles.role.ModRoles;
+import org.agmas.noellesroles.role.touhou.RedHouseRoles;
 import org.agmas.noellesroles.utils.MCItemsUtils;
 import org.jetbrains.annotations.NotNull;
 import org.ladysnake.cca.api.v3.component.ComponentKey;
@@ -41,6 +44,7 @@ public class GhostPlayerComponent implements RoleComponent, ServerTickingCompone
     public boolean abilityUnlocked = false;
     public boolean unlockNotified = false;
     public boolean lastStandNotified = false;
+    private boolean furanMoment;
     /** 解锁所需的游戏剩余时间（3分钟 = 180秒 = 3600 tick） */
     public static final int UNLOCK_REMAINING_TICKS = 180 * 20;
     /** 最后的幸存者模式时间（2分钟 = 120秒 = 2400 tick） */
@@ -54,6 +58,7 @@ public class GhostPlayerComponent implements RoleComponent, ServerTickingCompone
 
     @Override
     public void init() {
+        endFuranMoment();
         this.isActive = true;
         this.cooldown = 0;
         this.invisibilityTicks = 0;
@@ -92,6 +97,11 @@ public class GhostPlayerComponent implements RoleComponent, ServerTickingCompone
 
     public void serverTick() {
         SREGameWorldComponent gameWorld = SREGameWorldComponent.KEY.get(player.level());
+        if (furanMoment && player instanceof ServerPlayer serverPlayer
+                && !MomentManager.isPaused(serverPlayer.serverLevel(), MomentType.FURANDORU)
+                && (!gameWorld.isRole(player, RedHouseRoles.FURANDORU) || !GameUtils.isPlayerAliveAndSurvival(player))) {
+            endFuranMoment();
+        }
         if (!gameWorld.isRole(player, ModRoles.GHOST)) {
             return;
         }
@@ -306,39 +316,60 @@ public class GhostPlayerComponent implements RoleComponent, ServerTickingCompone
 
         // 场上只剩下单一阵营+fulan
         if ((aliveCivilianCount <= 0 || aliveKillerCount <= 0) && aliveCivilianCount + aliveKillerCount > 0) {
-            // 获取游戏时间
-            SREGameTimeComponent gameTime = SREGameTimeComponent.KEY.get(player.level());
-            if (gameTime != null) {
-                long currentTicks = gameTime.getTime();
-                // 如果当前时间超过2分钟，则设置为2分钟
-                if (currentTicks > FURAN_LAST_STAND_TIME) {
-                    gameTime.setTime(FURAN_LAST_STAND_TIME);
-                }
+            forceStartFuranMoment();
+        }
+    }
+
+    public boolean forceStartFuranMoment() {
+        if (!(player instanceof ServerPlayer serverPlayer)) {
+            return false;
+        }
+        var level = serverPlayer.serverLevel();
+        if (MomentManager.isPaused(level, MomentType.FURANDORU)
+                || !MomentManager.trigger(level, MomentType.FURANDORU)) {
+            return false;
+        }
+        furanMoment = true;
+        // 获取游戏时间
+        SREGameTimeComponent gameTime = SREGameTimeComponent.KEY.get(player.level());
+        if (gameTime != null) {
+            long currentTicks = gameTime.getTime();
+            // 如果当前时间超过2分钟，则设置为2分钟
+            if (currentTicks > FURAN_LAST_STAND_TIME) {
+                gameTime.setTime(FURAN_LAST_STAND_TIME);
             }
+        }
 
-            // 发送全局广播
-            var broadcastMessage = Component
-                    .translatable("message.noellesroles.furandoru.last_stand")
-                    .withStyle(ChatFormatting.GOLD, ChatFormatting.BOLD);
-            serverPlayer.server.getPlayerList().getPlayers().forEach((p) -> {
-                BroadcastCommand.BroadcastMessage(p, broadcastMessage);
-                MCItemsUtils.insertStackInFreeSlot(p, Items.WIND_CHARGE.getDefaultInstance());
-            });
+        // 发送全局广播
+        var broadcastMessage = Component
+                .translatable("message.noellesroles.furandoru.last_stand")
+                .withStyle(ChatFormatting.GOLD, ChatFormatting.BOLD);
+        serverPlayer.server.getPlayerList().getPlayers().forEach((p) -> {
+            BroadcastCommand.BroadcastMessage(p, broadcastMessage);
+            MCItemsUtils.insertStackInFreeSlot(p, Items.WIND_CHARGE.getDefaultInstance());
+        });
 
-            lastStandNotified = true;
-            this.player.addEffect(new MobEffectInstance(
-                    MobEffects.GLOWING,
-                    (int) 90 * 20, // 持续时间 60s（tick）
-                    0, // 等级（0 = 速度 I）
-                    true, // ambient（环境效果，如信标）
-                    true, // showParticles（显示粒子）
-                    false // showIcon（显示图标）
-            ));
-            sync();
-            // 回放记录：芙兰朵露背水一战，加速了游戏时间
-            SRE.REPLAY_MANAGER.recordCustomEvent(
-                    Component.translatable("replay.event.ghost.accelerate_time",
-                            GameReplayUtils.getReplayPlayerDisplayText(player, true)));
+        lastStandNotified = true;
+        this.player.addEffect(new MobEffectInstance(
+                MobEffects.GLOWING,
+                (int) 90 * 20, // 持续时间 60s（tick）
+                0, // 等级（0 = 速度 I）
+                true, // ambient（环境效果，如信标）
+                true, // showParticles（显示粒子）
+                false // showIcon（显示图标）
+        ));
+        sync();
+        // 回放记录：芙兰朵露背水一战，加速了游戏时间
+        SRE.REPLAY_MANAGER.recordCustomEvent(
+                Component.translatable("replay.event.ghost.accelerate_time",
+                        GameReplayUtils.getReplayPlayerDisplayText(player, true)));
+        return true;
+    }
+
+    private void endFuranMoment() {
+        if (furanMoment && player instanceof ServerPlayer serverPlayer) {
+            MomentManager.end(serverPlayer.serverLevel(), MomentType.FURANDORU);
+            furanMoment = false;
         }
     }
 

@@ -1382,7 +1382,6 @@ public class ModEventsRegister {
                 }
             }
             // 清除疫使时刻状态
-            org.agmas.noellesroles.game.roles.neutral.infected.InfectedWinChecker.resetAcceleratedState();
             // 清除所有建筑师的客户端墙
             for (ServerPlayer player : world.players()) {
                 org.agmas.noellesroles.game.roles.innocence.builder.BuilderPlayerComponent builderComp = org.agmas.noellesroles.component.ModComponents.BUILDER
@@ -2363,7 +2362,6 @@ public class ModEventsRegister {
                 }
             }
             // 重置疫使时刻状态
-            org.agmas.noellesroles.game.roles.neutral.infected.InfectedWinChecker.resetAcceleratedState();
 
             // 判断是否有指定职业
             SREGameWorldComponent gameWorldComponent = SREGameWorldComponent.KEY.get(serverLevel);

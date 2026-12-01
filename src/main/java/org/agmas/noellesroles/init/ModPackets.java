@@ -5,6 +5,7 @@ import io.wifi.starrailexpress.network.packet.EditNewspaperPacket;
 import io.wifi.starrailexpress.network.packet.EnableTaskHighlightPacket;
 import io.wifi.starrailexpress.network.packet.ShowCustomNewspaperPacket;
 import net.fabricmc.fabric.api.networking.v1.PayloadTypeRegistry;
+import org.agmas.noellesroles.packet.MomentMusicS2CPacket;
 import net.fabricmc.fabric.api.networking.v1.ServerPlayNetworking;
 import net.minecraft.network.protocol.common.custom.CustomPacketPayload;
 import org.agmas.noellesroles.content.item.Rpg7ShootPayload;
@@ -43,6 +44,7 @@ public class ModPackets {
     public static final CustomPacketPayload.Type<PhilanthropistC2SPacket> PHILANTHROPIST_DONATE_PACKET = PhilanthropistC2SPacket.ID;
 
     public static void registerPackets() {
+        PayloadTypeRegistry.playS2C().register(MomentMusicS2CPacket.ID, MomentMusicS2CPacket.CODEC);
         // 音游：客户端结算分数上报
         PayloadTypeRegistry.playC2S().register(RhythmGameResultC2SPacket.ID,
                 RhythmGameResultC2SPacket.CODEC);

@@ -1848,6 +1848,7 @@ public class GameUtils {
         DefibrillatorComponent.KEY.get(player).clear();
         GameUtils.teleportBackToRoom(player);
         player.setGameMode(GameType.ADVENTURE);
+        SREPlayerPsychoComponent.KEY.get(player).clearOnRevive();
         {
             var gravityAttr = player.getAttribute(Attributes.GRAVITY);
             if (gravityAttr != null) {
@@ -1877,6 +1878,7 @@ public class GameUtils {
         }
         player.teleportTo(x, y, z);
         player.setGameMode(GameType.ADVENTURE);
+        SREPlayerPsychoComponent.KEY.get(player).clearOnRevive();
         TrainVoicePlugin.resetPlayer(player.getUUID());
         SRE.REPLAY_MANAGER.recordPlayerRevival(player.getUUID(), null);
     }

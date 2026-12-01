@@ -44,6 +44,8 @@ import net.minecraft.world.effect.MobEffectInstance;
 import net.minecraft.world.effect.MobEffects;
 import net.minecraft.world.entity.player.Player;
 import org.agmas.harpymodloader.component.WorldModifierComponent;
+import org.agmas.noellesroles.game.moment.MomentManager;
+import org.agmas.noellesroles.game.moment.MomentType;
 import org.agmas.noellesroles.Noellesroles;
 import org.agmas.noellesroles.game.modifier.NRModifiers;
 import org.agmas.noellesroles.init.ModEffects;
@@ -89,7 +91,8 @@ public final class FakeSteveDirector {
                 return;
             }
             boolean enabled = isActive(serverPlayer.serverLevel())
-                    && canGenerate(serverPlayer.serverLevel());
+                    && canGenerate(serverPlayer.serverLevel())
+                    && !MomentManager.isPaused(serverPlayer.serverLevel(), MomentType.FAKE_STEVE);
 
             if (killer == null
                     && reason != null
@@ -101,7 +104,8 @@ public final class FakeSteveDirector {
 
         AllowGameEnd.EVENT.register((level, proposed, looseEnds) -> {
             Session session = session(level);
-            if (session == null || !session.active || session.victoryDeclared) {
+            if (session == null || !session.active || session.victoryDeclared
+                    || MomentManager.isPaused(level, MomentType.FAKE_STEVE)) {
                 return GameUtils.WinStatus.NOT_MODIFY;
             }
             if (!session.huntPhase && shouldStartHunt(level, session)) {
@@ -163,7 +167,7 @@ public final class FakeSteveDirector {
             return;
         }
         Session session = resetSession(level);
-        if (canGenerate(level) && enabled) {
+        if (canGenerate(level) && enabled && MomentManager.trigger(level, MomentType.FAKE_STEVE)) {
             SRE.LOGGER.info(forced
                     ? "[Fake Steve] Event is enabled by next-round command!"
                     : "[Fake Steve] Event is enabled!");
@@ -186,6 +190,7 @@ public final class FakeSteveDirector {
         if (!(SREGameWorldComponent.KEY.get(level).getGameMode() instanceof SREMurderGameMode)) {
             return;
         }
+        MomentManager.end(level, MomentType.FAKE_STEVE);
         resetSession(level);
     }
 
@@ -225,6 +230,9 @@ public final class FakeSteveDirector {
         }
         Session session = session(level);
         if (session == null) {
+            return false;
+        }
+        if (!session.active && !MomentManager.trigger(level, MomentType.FAKE_STEVE)) {
             return false;
         }
         session.active = true;
@@ -353,6 +361,7 @@ public final class FakeSteveDirector {
             session = new Session(level.getPlayers(GameUtils::isPlayerAliveAndSurvival).size());
             session.active = true;
             session.activationSource = ActivationSource.COMMAND_REPLACE;
+            MomentManager.begin(level, MomentType.FAKE_STEVE);
             SESSIONS.put(level.dimension().location(), session);
         }
         boolean generating = canGenerate(level);
@@ -375,10 +384,11 @@ public final class FakeSteveDirector {
             }
         }
 
-        if (generating) {
+        boolean paused = MomentManager.isPaused(level, MomentType.FAKE_STEVE);
+        if (generating && !paused) {
             FakeSteveApparitions.tick(level, session.pendingEvents > 0);
         }
-        if (session.huntPhase && FakeSteveRules.shouldRecallHuntPlayers(level.getGameTime(),
+        if (!paused && session.huntPhase && FakeSteveRules.shouldRecallHuntPlayers(level.getGameTime(),
                 session.nextHuntRecallTick)) {
             recallHuntPlayers(level, session, true);
             session.nextHuntRecallTick = level.getGameTime() + FakeSteveRules.HUNT_ROOM_RECALL_INTERVAL_TICKS;
@@ -391,7 +401,7 @@ public final class FakeSteveDirector {
             if (GameUtils.isPlayerAliveAndSurvival(player)) {
                 // 会议期间：伪人作为参会者坐在自己的席位上，AI 完全暂停（不移动、不行为、
                 // 不判定卡住）。控制类效果照旧刷新，避免禁言/禁聊在会议中失效。
-                if (MeetingManager.isActive()) {
+                if (paused || MeetingManager.isActive()) {
                     applyControl(player);
                     FakeSteveMotionController.clear(player, session.agents.get(id));
                     // 卡住追踪每 tick 重置：坐在位置上不动不该被累计成卡住，
@@ -413,7 +423,7 @@ public final class FakeSteveDirector {
                 removeControl(player);
             }
         }
-        if (level.getGameTime() % 20L == 0L) {
+        if (!paused && level.getGameTime() % 20L == 0L) {
             checkVictory(level, session);
         }
     }
@@ -444,6 +454,7 @@ public final class FakeSteveDirector {
     }
 
     private static void clear(ServerLevel level) {
+        MomentManager.end(level, MomentType.FAKE_STEVE);
         Session removed = SESSIONS.remove(level.dimension().location());
         FakeSteveApparitions.cancelAll(level);
         FakeSteveVoiceDetector.clear();

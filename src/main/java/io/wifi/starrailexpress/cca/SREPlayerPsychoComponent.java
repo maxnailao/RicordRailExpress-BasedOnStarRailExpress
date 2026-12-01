@@ -196,6 +196,12 @@ public class SREPlayerPsychoComponent implements RoleComponent, ServerTickingCom
         init();
     }
 
+    public void clearOnRevive() {
+        if (getPsychoTicks() > 0 || cosmeticPsycho) {
+            stopPsychoAndSync();
+        }
+    }
+
     public int stopPsychoAndSync() {
         int result = stopPsycho();
         sync();

@@ -1,7 +1,6 @@
 package pro.fazeclan.river.stupid_express.client;
 
 import dev.doctor4t.ratatouille.client.util.ambience.AmbienceUtil;
-import dev.doctor4t.ratatouille.client.util.ambience.BackgroundAmbience;
 import dev.doctor4t.ratatouille.util.TextUtils;
 import io.wifi.starrailexpress.SRE;
 import io.wifi.starrailexpress.api.TMMRoles;
@@ -77,35 +76,6 @@ public class StupidExpressClient implements ClientModInitializer {
 
     @Override
     public void onInitializeClient() {
-
-        // p.playNotifySound(StupidExpress.SOUND_REGUGEE, SoundSource.AMBIENT, 0.5f,
-        // 1.0f);
-        AmbienceUtil.registerBackgroundAmbience(
-                new BackgroundAmbience(StupidExpress.SOUND_REGUGEE,
-                        player -> {
-                            if (SREClient.gameComponent == null)
-                                return false;
-                            var refugeeC = RefugeeComponent.KEY.get(player.level());
-                            if (refugeeC.isAnyRevivals) {
-                                return true;
-                            }
-                            return false;
-                        },
-                        1));
-        // 黑警时刻音乐
-        AmbienceUtil.registerBackgroundAmbience(
-                new io.wifi.starrailexpress.client.util.MyBackgroundAmbience(NRSounds.CORRUPT_COP_TIME,
-                        net.minecraft.sounds.SoundSource.MASTER,
-                        player -> {
-                            if (SREClient.gameComponent == null)
-                                return false;
-
-                            if (!SREClient.gameComponent.isRunning())
-                                return false;
-
-                            return SREClient.gameComponent.isCorruptCopBlackoutActive();
-                        },
-                        1.0f, 10, 10));
 
         // 绑匪审判阶段音乐
         AmbienceUtil.registerBackgroundAmbience(

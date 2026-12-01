@@ -14,6 +14,8 @@ import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.entity.LightningBolt;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.ItemStack;
+import org.agmas.noellesroles.game.moment.MomentManager;
+import org.agmas.noellesroles.game.moment.MomentType;
 import org.agmas.noellesroles.ConfigWorldComponent;
 import org.agmas.noellesroles.commands.BroadcastCommand;
 import org.agmas.noellesroles.init.ModItems;
@@ -89,6 +91,9 @@ public class CorruptCopTime {
         if (active) return false;
         if (hasBeenTriggered) return false; // 每局只能触发一次
         if (!(player instanceof ServerPlayer serverPlayer)) return false;
+        ServerLevel level = serverPlayer.serverLevel();
+        if (MomentManager.isPaused(level, MomentType.CORRUPT_COP)
+                || !MomentManager.trigger(level, MomentType.CORRUPT_COP)) return false;
 
         active = true;
         startTime = currentTime;
@@ -265,6 +270,8 @@ public class CorruptCopTime {
 
         active = false;
 
+        endMoment();
+
         // 清除全局黑警时刻状态
         SREGameWorldComponent gameWorld = SREGameWorldComponent.KEY.get(player.level());
         if (gameWorld != null) {
@@ -303,6 +310,7 @@ public class CorruptCopTime {
 
         active = false;
         suspendedRemainingTicks = -1;
+        endMoment();
 
         SREGameWorldComponent gameWorld = SREGameWorldComponent.KEY.get(player.level());
         if (gameWorld != null) {
@@ -398,24 +406,6 @@ public class CorruptCopTime {
                     true);
         }
         return true;
-    }
-
-    /**
-     * 静默丢弃挂起状态（不重新触发）。
-     *
-     * <p>用于"挂起期间本局已经结束"的情况：{@code RefugeeComponent} 在清场时也会把
-     * {@code isAnyRevivals} 置回 false，此时不能把它误判成"亡命徒失败回溯"再触发一次。
-     */
-    public void dropSuspended() {
-        if (suspendedRemainingTicks < 0) return;
-        suspendedRemainingTicks = -1;
-        active = false;
-
-        SREGameWorldComponent gameWorld = SREGameWorldComponent.KEY.get(player.level());
-        if (gameWorld != null) {
-            gameWorld.setCorruptCopBlackoutActive(false);
-        }
-        broadcastProgressBar(false);
     }
 
     /**
@@ -640,10 +630,17 @@ public class CorruptCopTime {
         this.hasBeenTriggered = hasBeenTriggered;
     }
 
-    /**
-     * 重置所有状态（用于清除/初始化）
-     */
+    private void endMoment() {
+        if (player instanceof ServerPlayer serverPlayer) {
+            MomentManager.end(serverPlayer.serverLevel(), MomentType.CORRUPT_COP);
+        }
+    }
+
+    /** 重置所有状态（用于清除/初始化）。 */
     public void reset() {
+        if (active || isSuspendedForLooseEnd()) {
+            endMoment();
+        }
         boolean wasActive = active || suspendedRemainingTicks >= 0;
         if (active) {
             removeWallHackEffects();

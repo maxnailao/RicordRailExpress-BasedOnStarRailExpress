@@ -20,6 +20,14 @@
   - `startTimeInMinutes`: 开始时间(分钟) (可选，默认使用游戏模式默认时间)
 - **示例**: `/tmm:start loose_ends 5`
 
+### `moment <amon|corrupt_cop|infected|devil_sister> [player]`
+
+权限等级 2。对局中为存活目标启动阿蒙、黑警、疫使或恶魔之妹时刻，必要时先替目标转职。游戏内省略玩家时以自己为目标，控制台须指定玩家。例如 `/moment infected @p`。
+
+### `moment fake_steve`
+
+权限等级 2。在当前世界的谋杀模式对局中启动伪人事件，无需指定玩家。
+
 ### `tmm:stop [force]`
 停止游戏
 - **权限**: 2

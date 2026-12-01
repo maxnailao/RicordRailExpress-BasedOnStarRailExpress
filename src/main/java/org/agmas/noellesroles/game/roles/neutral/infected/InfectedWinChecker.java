@@ -16,8 +16,8 @@ import net.minecraft.network.chat.Component;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
-import net.minecraft.sounds.SoundEvents;
-import net.minecraft.sounds.SoundSource;
+import org.agmas.noellesroles.game.moment.MomentManager;
+import org.agmas.noellesroles.game.moment.MomentType;
 import org.agmas.noellesroles.component.InfectedPlayerComponent;
 import org.agmas.noellesroles.component.ModComponents;
 import org.agmas.noellesroles.game.roles.neutral.pelican.PelicanManager;
@@ -32,8 +32,6 @@ import org.agmas.noellesroles.utils.RoleUtils;
  */
 public class InfectedWinChecker {
     
-    private static boolean wasAccelerated = false;  // 记录上一个tick的加速状态
-    private static int tickCounter = 0;             // tick 计数器，用于节流
     private static final int TICK_INTERVAL = 20;    // 每20 tick（1秒）执行一次检查（原来每tick执行，减少95%）
     
     /**
@@ -131,6 +129,11 @@ public class InfectedWinChecker {
                 return WinStatus.NOT_MODIFY;
             }
 
+            boolean wasAccelerated = MomentManager.isActive(serverWorld, MomentType.INFECTED);
+            if (wasAccelerated && MomentManager.isPaused(serverWorld, MomentType.INFECTED)) {
+                return WinStatus.NOT_MODIFY;
+            }
+
             var gameWorldComponent = SREGameWorldComponent.KEY.get(serverWorld);
             var players = serverWorld.getPlayers(GameUtils::isPlayerAliveAndSurvival);
             
@@ -210,135 +213,89 @@ public class InfectedWinChecker {
             return WinStatus.NOT_MODIFY;
         });
 
-        // 服务器tick事件 - 检查疫使加速条件（节流：每20tick执行一次，从20次/秒降至1次/秒）
-        // 触发条件：所有杀手全部阵亡 且 平民中没有医生
-        ServerTickEvents.END_SERVER_TICK.register(server -> {
-            // 节流：每 TICK_INTERVAL 才执行一次，减少 95% 的 tick 开销
-            tickCounter++;
-            if (tickCounter < TICK_INTERVAL) {
-                return;
-            }
-            tickCounter = 0;
-
-            ServerLevel level = server.overworld();
-            var gameWorldComponent = SREGameWorldComponent.KEY.maybeGet(level).orElse(null);
-            if (gameWorldComponent == null || !gameWorldComponent.isRunning()) {
-                return;
-            }
-
-            // 单次遍历完成所有检查（原来分4次遍历，现在合并为1次）
-            boolean hasInfected = false;
-            boolean hasKiller = false;
-            boolean hasDoctor = false;
-            boolean hasLooseEnd = false;
-            boolean hasSafeTime = false;
-
-            for (ServerPlayer player : level.getPlayers(GameUtils::isPlayerAliveAndSurvival)) {
-                if (gameWorldComponent.isRole(player, ModRoles.INFECTED)) {
-                    hasInfected = true;
-                }
-                // 只检查真正的杀手阵营（isKiller），不含杀手方中立
-                var role = gameWorldComponent.getRole(player);
-                if (role != null && role.isKiller() && !hasKiller) {
-                    hasKiller = true;
-                }
-                if (!hasDoctor && (gameWorldComponent.isRole(player, ModRoles.DOCTOR)
-                        || gameWorldComponent.isRole(player, ModRoles.GLITCH_ROBOT)
-                        || (role != null && !role.canBePoisoned()))) {
-                    hasDoctor = true;
-                }
-                if (!hasLooseEnd && ModRoles.isLooseEndVariant(gameWorldComponent.getRole(player))) {
-                    hasLooseEnd = true;
-                }
-                // 检查是否处于安全时间（游戏开始安全时间、阳光自选、职业轮抽的选择阶段）
-                if (!hasSafeTime && player.hasEffect(ModEffects.SAFE_TIME)) {
-                    hasSafeTime = true;
-                }
-            }
-
-            if (!hasInfected) {
-                // 检查疫使是否在鹈鹕肚子里——如果在肚子里，则不取消加速状态，等待释放后重新判断
-                boolean infectedInPelicanBelly = false;
-                for (ServerPlayer player : level.getPlayers(p -> true)) {
-                    if (PelicanManager.isStashed(player) && gameWorldComponent.isRole(player, ModRoles.INFECTED)) {
-                        infectedInPelicanBelly = true;
-                        break;
-                    }
-                }
-                if (infectedInPelicanBelly) {
-                    return; // 疫使在鹈鹕肚子里，保持当前状态不变
-                }
-
-                // 没有疫使，取消加速
-                if (wasAccelerated) {
-                    InfectedPlayerComponent.setSpreadAcceleratedForAll(level, false);
-                    wasAccelerated = false;
-                }
-                return;
-            }
-
-            // 检查触发条件：所有杀手已阵亡 且 没有医生 且 不处于亡命时刻 且 不处于安全时间
-            boolean killersAllDead = !hasKiller;
-            boolean shouldAccelerate = killersAllDead && !hasDoctor && !hasLooseEnd && !hasSafeTime;
-
-            if (shouldAccelerate) {
-                // 设置加速传播（病毒传染时间缩短至10秒）
-                if (!wasAccelerated) {
-                    InfectedPlayerComponent.setSpreadAcceleratedForAll(level, true);
-                    wasAccelerated = true;
-                    // 同步加速状态到疫使玩家自身的组件（供客户端HUD读取）
-                    for (ServerPlayer p : level.getPlayers(GameUtils::isPlayerAliveAndSurvival)) {
-                        if (gameWorldComponent.isRole(p, ModRoles.INFECTED)) {
-                            InfectedPlayerComponent comp = ModComponents.INFECTED.get(p);
-                            comp.spreadAccelerated = true;
-                            comp.sync();
-                        }
-                    }
-                    // 全场播放疫使时刻音效
-                    for (ServerPlayer p : level.players()) {
-                        level.playSound(null, p.getX(), p.getY(), p.getZ(),
-                            SoundEvents.WITCH_CELEBRATE, SoundSource.MASTER, 1.0F, 1.0F);
-                    }
-                    // 全场广播疫使时刻提示
-                    Component broadcast = Component.translatable("message.noellesroles.infected.time.triggered")
-                            .withStyle(ChatFormatting.DARK_GREEN, ChatFormatting.BOLD);
-                    for (ServerPlayer p : level.getServer().getPlayerList().getPlayers()) {
-                        ServerPlayNetworking.send(p, new BroadcastMessageS2CPacket(broadcast));
-                    }
-                    // 回放记录：进入疫使时刻
-                    for (ServerPlayer p : level.getPlayers(GameUtils::isPlayerAliveAndSurvival)) {
-                        if (gameWorldComponent.isRole(p, ModRoles.INFECTED)) {
-                            SRE.REPLAY_MANAGER.recordCustomEvent(
-                                Component.translatable("replay.event.infected.plague_time",
-                                    GameReplayUtils.getReplayPlayerDisplayText(p, true)));
-                            break;
-                        }
-                    }
-                    // 疫使技能冷却立刻清零（同时重置统一冷却和独立技能状态冷却）
-                    for (ServerPlayer p : level.getPlayers(GameUtils::isPlayerAliveAndSurvival)) {
-                        if (gameWorldComponent.isRole(p, ModRoles.INFECTED)) {
-                            SREAbilityPlayerComponent abilityComponent = SREAbilityPlayerComponent.KEY.get(p);
-                            abilityComponent.resetAllCooldowns();
-                        }
-                    }
-                }
-                checkAndTriggerLastInfected(level);
-            } else {
-                // 取消加速传播
-                if (wasAccelerated) {
-                    InfectedPlayerComponent.setSpreadAcceleratedForAll(level, false);
-                    wasAccelerated = false;
-                    // 同步取消加速状态到疫使玩家自身的组件（供客户端HUD读取）
-                    for (ServerPlayer p : level.getPlayers(GameUtils::isPlayerAliveAndSurvival)) {
-                        if (gameWorldComponent.isRole(p, ModRoles.INFECTED)) {
-                            InfectedPlayerComponent comp = ModComponents.INFECTED.get(p);
-                            comp.spreadAccelerated = false;
-                            comp.sync();
-                        }
-                    }
-                }
+        ServerTickEvents.END_WORLD_TICK.register(level -> {
+            if (level.getGameTime() % TICK_INTERVAL == 0) {
+                checkMoment(level);
             }
         });
+    }
+
+    private static void checkMoment(ServerLevel level) {
+        var game = SREGameWorldComponent.KEY.get(level);
+        if (game.getGameStatus() != SREGameWorldComponent.GameStatus.ACTIVE
+                || MomentManager.isPaused(level, MomentType.INFECTED)) {
+            return;
+        }
+
+        var alive = level.getPlayers(GameUtils::isPlayerAliveAndSurvival);
+        ServerPlayer infected = null;
+        boolean canStart = true;
+        for (ServerPlayer player : alive) {
+            var role = game.getRole(player);
+            if (game.isRole(player, ModRoles.INFECTED)) {
+                infected = player;
+            }
+            if (game.isRole(player, ModRoles.DOCTOR) || game.isRole(player, ModRoles.GLITCH_ROBOT)
+                    || (role != null && (role.isKiller() || !role.canBePoisoned()))
+                    || ModRoles.isLooseEndVariant(role) || player.hasEffect(ModEffects.SAFE_TIME)) {
+                canStart = false;
+            }
+        }
+
+        if (infected == null) {
+            boolean stashed = level.players().stream()
+                    .anyMatch(player -> PelicanManager.isStashed(player) && game.isRole(player, ModRoles.INFECTED));
+            if (!stashed && MomentManager.isActive(level, MomentType.INFECTED)) {
+                setAccelerated(level, false);
+                MomentManager.end(level, MomentType.INFECTED);
+            }
+            return;
+        }
+
+        if (canStart && MomentManager.canTrigger(level, MomentType.INFECTED)) {
+            forceStartMoment(infected);
+        }
+        if (MomentManager.isActive(level, MomentType.INFECTED)) {
+            checkAndTriggerLastInfected(level);
+        }
+    }
+
+    public static boolean forceStartMoment(ServerPlayer infected) {
+        ServerLevel level = infected.serverLevel();
+        var game = SREGameWorldComponent.KEY.get(level);
+        if (!game.isRole(infected, ModRoles.INFECTED) || MomentManager.isPaused(level, MomentType.INFECTED)
+                || !MomentManager.trigger(level, MomentType.INFECTED)) {
+            return false;
+        }
+
+        setAccelerated(level, true);
+        Component message = Component.translatable("message.noellesroles.infected.time.triggered")
+                .withStyle(ChatFormatting.DARK_GREEN, ChatFormatting.BOLD);
+        for (ServerPlayer player : level.players()) {
+            ServerPlayNetworking.send(player, new BroadcastMessageS2CPacket(message));
+            if (game.isRole(player, ModRoles.INFECTED) && GameUtils.isPlayerAliveAndSurvival(player)) {
+                SREAbilityPlayerComponent.KEY.get(player).resetAllCooldowns();
+            }
+        }
+        SRE.REPLAY_MANAGER.recordCustomEvent(Component.translatable("replay.event.infected.plague_time",
+                GameReplayUtils.getReplayPlayerDisplayText(infected, true)));
+        return true;
+    }
+
+    private static void setAccelerated(ServerLevel level, boolean accelerated) {
+        InfectedPlayerComponent.setSpreadAcceleratedForAll(level, accelerated);
+        var game = SREGameWorldComponent.KEY.get(level);
+        for (ServerPlayer player : level.players()) {
+            if (game.isRole(player, ModRoles.INFECTED)) {
+                var component = ModComponents.INFECTED.get(player);
+                component.spreadAccelerated = accelerated;
+                component.sync();
+            }
+        }
+    }
+
+    public static void onInfectedReleasedFromPelican(ServerLevel level) {
+        checkMoment(level);
     }
 
     /**
@@ -373,117 +330,4 @@ public class InfectedWinChecker {
         }
     }
 
-    /**
-     * 获取加速状态（供HUD使用）
-     */
-    public static boolean isAccelerated() {
-        return wasAccelerated;
-    }
-
-    /**
-     * 当疫使从鹈鹕肚子里被释放时调用，重新检查并触发疫使时刻条件
-     */
-    public static void onInfectedReleasedFromPelican(ServerLevel level) {
-        var gameWorldComponent = SREGameWorldComponent.KEY.maybeGet(level).orElse(null);
-        if (gameWorldComponent == null || !gameWorldComponent.isRunning()) {
-            return;
-        }
-
-        boolean hasInfected = false;
-        boolean hasKiller = false;
-        boolean hasDoctor = false;
-        boolean hasLooseEnd = false;
-        boolean hasSafeTime = false;
-
-        for (ServerPlayer player : level.getPlayers(GameUtils::isPlayerAliveAndSurvival)) {
-            if (gameWorldComponent.isRole(player, ModRoles.INFECTED)) {
-                hasInfected = true;
-            }
-            var role = gameWorldComponent.getRole(player);
-            if (role != null && role.isKiller() && !hasKiller) {
-                hasKiller = true;
-            }
-            if (!hasDoctor && (gameWorldComponent.isRole(player, ModRoles.DOCTOR)
-                    || gameWorldComponent.isRole(player, ModRoles.GLITCH_ROBOT)
-                    || (role != null && !role.canBePoisoned()))) {
-                hasDoctor = true;
-            }
-            if (!hasLooseEnd && ModRoles.isLooseEndVariant(gameWorldComponent.getRole(player))) {
-                hasLooseEnd = true;
-            }
-            if (!hasSafeTime && player.hasEffect(ModEffects.SAFE_TIME)) {
-                hasSafeTime = true;
-            }
-        }
-
-        if (!hasInfected) {
-            if (wasAccelerated) {
-                InfectedPlayerComponent.setSpreadAcceleratedForAll(level, false);
-                wasAccelerated = false;
-            }
-            return;
-        }
-
-        boolean killersAllDead = !hasKiller;
-        boolean shouldAccelerate = killersAllDead && !hasDoctor && !hasLooseEnd && !hasSafeTime;
-
-        if (shouldAccelerate) {
-            if (!wasAccelerated) {
-                InfectedPlayerComponent.setSpreadAcceleratedForAll(level, true);
-                wasAccelerated = true;
-                // 同步加速状态到疫使玩家自身的组件（供客户端HUD读取）
-                for (ServerPlayer p : level.getPlayers(GameUtils::isPlayerAliveAndSurvival)) {
-                    if (gameWorldComponent.isRole(p, ModRoles.INFECTED)) {
-                        InfectedPlayerComponent comp = ModComponents.INFECTED.get(p);
-                        comp.spreadAccelerated = true;
-                        comp.sync();
-                    }
-                }
-                for (ServerPlayer p : level.players()) {
-                    level.playSound(null, p.getX(), p.getY(), p.getZ(),
-                        SoundEvents.WITCH_CELEBRATE, SoundSource.MASTER, 1.0F, 1.0F);
-                }
-                Component broadcast = Component.translatable("message.noellesroles.infected.time.triggered")
-                        .withStyle(ChatFormatting.DARK_GREEN, ChatFormatting.BOLD);
-                for (ServerPlayer p : level.getServer().getPlayerList().getPlayers()) {
-                    ServerPlayNetworking.send(p, new BroadcastMessageS2CPacket(broadcast));
-                }
-                for (ServerPlayer p : level.getPlayers(GameUtils::isPlayerAliveAndSurvival)) {
-                    if (gameWorldComponent.isRole(p, ModRoles.INFECTED)) {
-                        SREAbilityPlayerComponent abilityComponent = SREAbilityPlayerComponent.KEY.get(p);
-                        abilityComponent.resetAllCooldowns();
-                    }
-                }
-            }
-            checkAndTriggerLastInfected(level);
-        } else {
-            if (wasAccelerated) {
-                InfectedPlayerComponent.setSpreadAcceleratedForAll(level, false);
-                wasAccelerated = false;
-                // 同步取消加速状态到疫使玩家自身的组件（供客户端HUD读取）
-                for (ServerPlayer p : level.getPlayers(GameUtils::isPlayerAliveAndSurvival)) {
-                    if (gameWorldComponent.isRole(p, ModRoles.INFECTED)) {
-                        InfectedPlayerComponent comp = ModComponents.INFECTED.get(p);
-                        comp.spreadAccelerated = false;
-                        comp.sync();
-                    }
-                }
-            }
-        }
-    }
-
-    /**
-     * 检查是否处于疫使时刻（加速传播阶段）
-     * 只有进入疫使时刻后，疫使感染所有玩家才能获得胜利
-     */
-    public static boolean isInInfectedMoment() {
-        return wasAccelerated;
-    }
-
-    /**
-     * 重置疫使时刻状态（游戏开始/结束时调用）
-     */
-    public static void resetAcceleratedState() {
-        wasAccelerated = false;
-    }
 }

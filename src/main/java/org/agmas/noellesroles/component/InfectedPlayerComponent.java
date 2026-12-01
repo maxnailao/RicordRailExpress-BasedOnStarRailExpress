@@ -14,6 +14,8 @@ import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.sounds.SoundEvents;
 import net.minecraft.sounds.SoundSource;
 import net.minecraft.world.entity.player.Player;
+import org.agmas.noellesroles.game.moment.MomentManager;
+import org.agmas.noellesroles.game.moment.MomentType;
 import org.agmas.noellesroles.init.NRSounds;
 import org.agmas.noellesroles.role.ModRoles;
 import org.jetbrains.annotations.NotNull;
@@ -126,6 +128,8 @@ public class InfectedPlayerComponent implements RoleComponent, ServerTickingComp
             this.infector = infectorPlayer.getUUID();
             this.lastSpreadTick = 0;
             this.cachedInfectorPlayer = infectorPlayer;
+            this.spreadAccelerated = player instanceof ServerPlayer serverPlayer
+                    && MomentManager.isActive(serverPlayer.serverLevel(), MomentType.INFECTED);
             this.infectorCheckCounter = 0;
             this.sync(); // 同步给所有者+所有疫使
 
@@ -208,6 +212,11 @@ public class InfectedPlayerComponent implements RoleComponent, ServerTickingComp
             return;
         }
 
+        if (spreadAccelerated && org.agmas.noellesroles.client.MomentMusicClient.current()
+                == MomentType.DESPERADO) {
+            return;
+        }
+
         // 客户端进度预测（咳嗽音效已移至服务端）
         this.infectedTicks++;
     }
@@ -237,6 +246,11 @@ public class InfectedPlayerComponent implements RoleComponent, ServerTickingComp
         // 以下是已感染玩家的逻辑
 
         if (!gameWorldComponent.gameStatus.equals(SREGameWorldComponent.GameStatus.ACTIVE)) {
+            return;
+        }
+
+        if (spreadAccelerated && player instanceof ServerPlayer serverPlayer
+                && MomentManager.isPaused(serverPlayer.serverLevel(), MomentType.INFECTED)) {
             return;
         }
 

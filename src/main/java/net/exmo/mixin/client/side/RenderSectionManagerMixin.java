@@ -2,6 +2,7 @@ package net.exmo.mixin.client.side;
 
 import com.llamalad7.mixinextras.sugar.Local;
 import io.wifi.starrailexpress.SRE;
+import io.wifi.starrailexpress.compat.SceneSectionCollectorAccess;
 import io.wifi.starrailexpress.scenery.client.SceneAssetClient;
 import it.unimi.dsi.fastutil.longs.Long2ReferenceMap;
 import net.caffeinemc.mods.sodium.client.render.chunk.ChunkUpdateType;
@@ -56,10 +57,13 @@ public abstract class RenderSectionManagerMixin {
                     recovered++;
                 }
             }
-            if (section == null || section.getLastVisibleFrame() == frame) {
+            if (section == null) {
                 continue;
             }
             section.setLastVisibleFrame(frame);
+            if (((SceneSectionCollectorAccess) visitor).sre$hasVisited(section)) {
+                continue;
+            }
             ChunkUpdateType pending = section.getPendingUpdate();
             Map<ChunkUpdateType, ArrayDeque<RenderSection>> rebuildLists = visitor.getRebuildLists();
             ArrayDeque<RenderSection> rebuildQueue = pending == null ? null : rebuildLists.get(pending);

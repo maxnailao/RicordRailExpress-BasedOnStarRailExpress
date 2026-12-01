@@ -111,6 +111,8 @@ public class OptimizedTextRenderer {
         frameGraphics = null;
     }
 
+    private final TextBatchingBuffer textSink = new TextBatchingBuffer();
+
     private void flushCache() {
         if (frameGraphics == null || tickCache.isEmpty())
             return;
@@ -137,7 +139,7 @@ public class OptimizedTextRenderer {
 
             // Batch consecutive TextActions
             if (action instanceof TextAction) {
-                i = flushBatchedText(i, size, font, bufferSource);
+                i = flushBatchedText(i, size, font, textSink);
                 continue;
             }
 
@@ -154,6 +156,7 @@ public class OptimizedTextRenderer {
 
         RenderSystem.disableDepthTest();
         bufferSource.endBatch();
+        textSink.flush();
         RenderSystem.enableDepthTest();
     }
 
@@ -231,7 +234,7 @@ public class OptimizedTextRenderer {
     /**
      * Batch consecutive TextActions using shared buffer source.
      */
-    private int flushBatchedText(int start, int size, Font font, MultiBufferSource.BufferSource bufferSource) {
+    private int flushBatchedText(int start, int size, Font font, MultiBufferSource bufferSource) {
         int i = start;
         while (i < size && tickCache.get(i) instanceof TextAction t) {
             if (t.seq != null) {

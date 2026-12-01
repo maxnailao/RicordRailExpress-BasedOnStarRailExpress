@@ -20,16 +20,12 @@ import java.util.function.Consumer;
  * 星穹铁道风格的资源加载覆盖层（替换原版 Mojang Logo / 资源重载界面）。
  * <p>
  * 背景播放列车视频（帧序列），叠加暗角、星轨进度条、标题与轮换提示。
- * 整条时间线为：黑屏淡入 → 加载 → 进度满后停留 → 淡出回黑，
- * 各阶段全部使用 smoothstep 缓动，衔接平顺且与“进入世界”界面观感一致。
  */
 @Environment(EnvType.CLIENT)
 public class StarRailLoadingOverlay extends Overlay {
 
     // ── 时间线（毫秒） ────────────────────────────────────────
     private static final long ENTER_MS = 650;          // 黑屏淡入
-    private static final long COMPLETE_HOLD_MS = 950;   // 进度满后停留（让区块/资源收尾）
-    private static final long EXIT_MS = 700;            // 淡出回黑
     private static final long TIP_INTERVAL_MS = 4200;   // 提示轮换间隔
     private static final long TIP_FADE_MS = 320;        // 提示交叉淡入淡出
 
@@ -59,7 +55,6 @@ public class StarRailLoadingOverlay extends Overlay {
     private final boolean fadeIn;
 
     private long startMillis = -1L;
-    private long completeMillis = -1L;   // reload 完成并已通知 onFinish 的时刻
     private boolean finished;
     private float displayProgress;
 
@@ -93,20 +88,27 @@ public class StarRailLoadingOverlay extends Overlay {
         long now = Util.getMillis();
         if (startMillis < 0L) startMillis = now;
 
-        // ── 阶段透明度 ───────────────────────────────────────
-        float enterAlpha = fadeIn ? LoadingFx.smoothstep((now - startMillis) / (float) ENTER_MS) : 1.0F;
-        float exitAlpha = 1.0F;
-        if (completeMillis >= 0L) {
-            long exitElapsed = now - (completeMillis + COMPLETE_HOLD_MS);
-            if (exitElapsed >= 0L) {
-                exitAlpha = 1.0F - LoadingFx.smoothstep(exitElapsed / (float) EXIT_MS);
-                if (exitElapsed >= EXIT_MS) {
-                    this.minecraft.setOverlay(null);
-                    return;
-                }
+        if (!finished && reload.isDone()) {
+            finished = true;
+            Optional<Throwable> failure;
+            try {
+                reload.checkExceptions();
+                failure = Optional.empty();
+            } catch (Throwable error) {
+                failure = Optional.of(error);
             }
+            onFinish.accept(failure);
+            // A failure callback can install a new overlay for recovery.
+            if (minecraft.getOverlay() == this) {
+                minecraft.setOverlay(null);
+            }
+            if (minecraft.screen != null) {
+                minecraft.screen.init(minecraft, w, h);
+            }
+            return;
         }
-        float alpha = enterAlpha * exitAlpha;
+
+        float alpha = fadeIn ? LoadingFx.smoothstep((now - startMillis) / (float) ENTER_MS) : 1.0F;
 
         // ── 背景：黑底 + 列车视频（无帧则回退静图） ──────────
         g.fill(0, 0, w, h, 0xFF000000);
@@ -122,9 +124,8 @@ public class StarRailLoadingOverlay extends Overlay {
         }
         LoadingFx.drawVignette(g, w, h, alpha);
 
-        // ── 进度（平滑逼近真实进度；完成阶段强制走满） ──────
-        float target = completeMillis >= 0L ? 1.0F
-                : LoadingFx.clamp01(reload.getActualProgress());
+        // ── 进度（平滑逼近真实进度） ──────
+        float target = LoadingFx.clamp01(reload.getActualProgress());
         displayProgress += (target - displayProgress) * 0.10F;
         if (target - displayProgress < 0.002F) displayProgress = target;
 
@@ -132,28 +133,12 @@ public class StarRailLoadingOverlay extends Overlay {
 //        LoadingFx.drawCenteredScaled(g, minecraft.font, TITLE,
 //                w / 2, (int) (h * 0.30F), 2.0F, LoadingFx.withAlpha(0xEAF4FF, alpha));
 
-        boolean ready = completeMillis >= 0L && displayProgress > 0.999F;
-        drawProgress(g, w, h, alpha, ready);
-        drawTip(g, w, h, alpha, now, ready);
-
-        // ── 检测加载完成：通知 onFinish 并切换底层屏幕（仅一次） ──
-        if (!finished && reload.isDone()) {
-            finished = true;
-            completeMillis = now;
-            try {
-                reload.checkExceptions();
-                onFinish.accept(Optional.empty());
-            } catch (Throwable t) {
-                onFinish.accept(Optional.of(t));
-            }
-            if (minecraft.screen != null) {
-                minecraft.screen.init(minecraft, w, h);
-            }
-        }
+        drawProgress(g, w, h, alpha);
+        drawTip(g, w, h, alpha, now);
     }
 
     /** 星轨进度条 + 居中百分比。 */
-    private void drawProgress(GuiGraphics g, int w, int h, float alpha, boolean ready) {
+    private void drawProgress(GuiGraphics g, int w, int h, float alpha) {
         int half = Math.min(w / 3, 320);
         int cx = w / 2;
         int railY = h - 74;
@@ -161,23 +146,15 @@ public class StarRailLoadingOverlay extends Overlay {
         LoadingFx.drawRail(g, cx - half, cx + half, railY, displayProgress, alpha);
 
         String percent = (int) (displayProgress * 100) + "%";
-        int pColor = LoadingFx.withAlpha(ready ? 0xCFF3FF : 0xEAF4FF, alpha);
+        int pColor = LoadingFx.withAlpha(0xEAF4FF, alpha);
         g.drawString(minecraft.font, percent,
                 cx - minecraft.font.width(percent) / 2, railY - 16, pColor, true);
     }
 
-    /** 轮换提示（交叉淡入淡出）；完成阶段显示“准备出发”。 */
-    private void drawTip(GuiGraphics g, int w, int h, float alpha, long now, boolean ready) {
+    /** 轮换提示（交叉淡入淡出）。 */
+    private void drawTip(GuiGraphics g, int w, int h, float alpha, long now) {
         int cx = w / 2;
         int y = h - 48;
-
-        if (ready) {
-            String depart = "Ready to depart";
-            int c = LoadingFx.withAlpha(0xBFE4FF, alpha);
-            g.drawString(minecraft.font, depart,
-                    cx - minecraft.font.width(depart) / 2, y, c, true);
-            return;
-        }
 
         if (now - tipChangedAt > TIP_INTERVAL_MS) {
             prevTipIndex = tipIndex;

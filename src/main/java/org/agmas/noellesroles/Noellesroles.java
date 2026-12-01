@@ -22,6 +22,7 @@ import org.agmas.noellesroles.game.presets.Preset;
 import org.agmas.noellesroles.init.*;
 import org.agmas.noellesroles.init.ModEventsRegister;
 import org.agmas.noellesroles.register.NRCommandRegister;
+import org.agmas.noellesroles.game.moment.MomentManager;
 import org.agmas.noellesroles.register.NREventRegister;
 import org.agmas.noellesroles.role.ModRoles;
 import org.agmas.noellesroles.utils.RightClickBlockManager;
@@ -182,6 +183,7 @@ public class Noellesroles implements ModInitializer {
 
         // 初始化系统组件
         NRSounds.initialize();
+        MomentManager.register();
         registerMaxRoleCount();
 
         // 世界系统与事件处理器注册

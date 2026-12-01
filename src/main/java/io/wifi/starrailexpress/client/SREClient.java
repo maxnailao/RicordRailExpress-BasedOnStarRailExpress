@@ -781,6 +781,7 @@ public class SREClient implements ClientModInitializer {
                     client.setScreen(new io.wifi.starrailexpress.client.gui.screen.ingame.FourthRoomPeekDeckScreen(
                             client.screen));
                 }));
+        ClientPlayConnectionEvents.INIT.register((handler, client) -> ClientPlayerDataCache.clear());
         ClientPlayConnectionEvents.JOIN.register((handler, sender, client) -> {
             FourthRoomClientState.clear();
             FourthRoomCameraDirector.clear();
@@ -797,6 +798,7 @@ public class SREClient implements ClientModInitializer {
             org.agmas.noellesroles.game.modes.werewolf.client.WerewolfSeatButton.clearSkinCache();
             SceneAssetClient.clearRuntime();
             ClientPlayerStatsCache.clear();
+            ClientPlayerDataCache.clear();
             RoleRotationCache.clear();
             io.wifi.starrailexpress.client.gui.OpeningPresentationCoordinator.clear();
             // 清理自定义职业客户端缓存
