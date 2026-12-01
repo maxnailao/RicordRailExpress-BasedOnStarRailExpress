@@ -232,8 +232,7 @@ public class GameUtils {
             return;
 
         var areas = AreasWorldComponent.KEY.get(player.level());
-        Vec3 pos = GameUtils.getSpawnPos(areas,
-                GameUtils.roomToPlayer.getOrDefault(player.getUUID(), 0));
+        Vec3 pos = getSpawnPos(areas, roomToPlayer.getOrDefault(player.getUUID(), 0));
         if (pos != null) {
             player.teleportTo(pos.x(), pos.y() + 1, pos.z());
         } else {
@@ -241,6 +240,12 @@ public class GameUtils {
                 sp.setGameMode(GameType.SPECTATOR);
             }
         }
+    }
+
+    @Nullable
+    public static Vec3 getPlayerRoomSpawnPos(Player player) {
+        Integer room = roomToPlayer.get(player.getUUID());
+        return room == null ? null : getSpawnPos(AreasWorldComponent.KEY.get(player.level()), room);
     }
 
     public static PlayerBodyEntity spawnBodyEntity(Player victim, @Nullable Player killer, @Nullable SRERole victimRole,
@@ -1647,6 +1652,8 @@ public class GameUtils {
         var gameMode = SREGameWorldComponent.KEY.get(victim.level()).getGameMode();
         if (gameMode == null)
             return;
+        forceDeath = forceDeath || org.agmas.noellesroles.game.fake_steve.FakeSteveDirector
+                .isForcedHuntAttack(_killer, victim);
         try {
             gameMode.killPlayer(victim, spawnBody, _killer, deathReason,
                     forceDeath);
@@ -1844,6 +1851,13 @@ public class GameUtils {
     }
 
     public static void revivePlayerToItsRoom(ServerPlayer player) {
+        if (player.isSpectator() && net.exmo.sre.meeting.MeetingManager.isActive(player.serverLevel())) {
+            Vec3 pos = getPlayerRoomSpawnPos(player);
+            if (pos != null) {
+                DefibrillatorComponent.KEY.get(player).triggerDeath(10, null, pos.add(0, 1, 0));
+            }
+            return;
+        }
         DeathPenaltyComponent.KEY.get(player).clear();
         DefibrillatorComponent.KEY.get(player).clear();
         GameUtils.teleportBackToRoom(player);
@@ -1864,6 +1878,10 @@ public class GameUtils {
     }
 
     public static void revivePlayer(ServerPlayer player, double x, double y, double z) {
+        if (player.isSpectator() && net.exmo.sre.meeting.MeetingManager.isActive(player.serverLevel())) {
+            DefibrillatorComponent.KEY.get(player).triggerDeath(10, null, new Vec3(x, y, z));
+            return;
+        }
         DeathPenaltyComponent.KEY.get(player).clear();
         DefibrillatorComponent.KEY.get(player).clear();
         {

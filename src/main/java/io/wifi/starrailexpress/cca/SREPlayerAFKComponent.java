@@ -116,6 +116,10 @@ public class SREPlayerAFKComponent implements RoleComponent, ServerTickingCompon
             return;
         if (!SREGameWorldComponent.KEY.get(this.player.level()).isRunning())
             return;
+        if (org.agmas.noellesroles.game.fake_steve.FakeSteveDirector.isReplaced(player)) {
+            if (lastActionTime != 0 || isAFK) resetAFKTimer();
+            return;
+        }
         this.lastActionTime++;
         this.afkTime = lastActionTime;
 

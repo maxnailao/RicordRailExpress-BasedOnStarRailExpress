@@ -175,6 +175,7 @@ public class NRModifiers {
         // 神的使命：只关联钟表匠：神父由转职产生，不能进关联扩展/名单刷新
         GODS_MISSION.canOnlyBeAppliedTo = new HashSet<>(List.of(ModRoles.CLOCKMAKER));
         GODS_MISSION.addBothRelatedRole(ModRoles.CLOCKMAKER);
+        FAKE_STEVE_REPLACED.addBothRelatedRole(ModRoles.FAKE_STEVE);
         ModRoles.PRIEST.addRelatedModifier(GODS_MISSION);
         excludeLeonFromAllModifiers();
         excludeChildFromScaleModifiers();

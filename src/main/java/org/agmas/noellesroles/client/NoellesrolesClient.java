@@ -234,6 +234,7 @@ public class NoellesrolesClient implements ClientModInitializer {
     public void onInitializeClient() {
         DeathReactionClientHandle.register();
         FakeSteveClient.register();
+        ClientFakeSteveHuntState.register();
         org.agmas.noellesroles.client.RoadRollerClient.register();
         // 机动者：滑铲输入上报 + 跪滑姿态状态
         org.agmas.noellesroles.client.JidongzheClient.register();

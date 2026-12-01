@@ -18,20 +18,27 @@ package org.agmas.noellesroles.game.fake_steve;
 import io.wifi.starrailexpress.SRE;
 import io.wifi.starrailexpress.api.SRERole;
 import io.wifi.starrailexpress.cca.SREGameWorldComponent;
+import io.wifi.starrailexpress.content.entity.PlayerBodyEntity;
+import io.wifi.starrailexpress.event.OnPlayerDeathWithKiller;
 import io.wifi.starrailexpress.cca.SREPlayerPsychoComponent;
 import io.wifi.starrailexpress.cca.SREPlayerShopComponent;
 import io.wifi.starrailexpress.api.replay.GameReplayUtils;
 import io.wifi.starrailexpress.event.AllowGameEnd;
 import io.wifi.starrailexpress.event.AllowPlayerWin;
 import io.wifi.starrailexpress.event.OnGameEnd;
-import io.wifi.starrailexpress.event.OnGameStarted;
-import io.wifi.starrailexpress.event.OnKillPlayerTriggered;
+import io.wifi.starrailexpress.event.OnGameInitialized;
+import io.wifi.starrailexpress.event.OnGameTrueStarted;
+import io.wifi.starrailexpress.event.OnRoleSkillUse;
 import io.wifi.starrailexpress.game.GameConstants;
 import io.wifi.starrailexpress.game.GameUtils;
 import io.wifi.starrailexpress.game.modes.SREMurderGameMode;
 import io.wifi.starrailexpress.util.SRENetworkMessageUtils;
 import io.wifi.starrailexpress.util.TrueFalseResult;
+import net.fabricmc.fabric.api.event.lifecycle.v1.ServerLifecycleEvents;
 import net.fabricmc.fabric.api.event.lifecycle.v1.ServerTickEvents;
+import net.fabricmc.fabric.api.event.lifecycle.v1.ServerWorldEvents;
+import net.fabricmc.fabric.api.networking.v1.ServerPlayConnectionEvents;
+import net.fabricmc.fabric.api.networking.v1.ServerPlayNetworking;
 import net.exmo.sre.meeting.MeetingManager;
 import net.minecraft.ChatFormatting;
 import net.minecraft.network.chat.Component;
@@ -43,20 +50,25 @@ import net.minecraft.sounds.SoundSource;
 import net.minecraft.world.effect.MobEffectInstance;
 import net.minecraft.world.effect.MobEffects;
 import net.minecraft.world.entity.player.Player;
+import net.minecraft.world.phys.Vec3;
 import org.agmas.harpymodloader.component.WorldModifierComponent;
+import org.agmas.noellesroles.Noellesroles;
+import org.agmas.noellesroles.config.NoellesRolesConfig;
+import org.agmas.noellesroles.game.modifier.NRModifiers;
 import org.agmas.noellesroles.game.moment.MomentManager;
 import org.agmas.noellesroles.game.moment.MomentType;
-import org.agmas.noellesroles.Noellesroles;
-import org.agmas.noellesroles.game.modifier.NRModifiers;
 import org.agmas.noellesroles.init.ModEffects;
-// import org.agmas.noellesroles.packet.FakeSteveHuntS2CPacket;
+import org.agmas.noellesroles.packet.FakeSteveHuntS2CPacket;
 import org.agmas.noellesroles.role.ModRoles;
 import org.agmas.noellesroles.utils.RoleUtils;
 
+import java.util.ArrayList;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
+import java.util.concurrent.ConcurrentHashMap;
 
 /**
  * Server authority for the Fake Steve faction. The modifier is the durable
@@ -67,7 +79,7 @@ public final class FakeSteveDirector {
     private static final int CONTROL_EFFECT_TICKS = 30;
     /** Longer than any round, without synchronizing the psycho component every tick. */
     private static final int PERMANENT_PSYCHO_TICKS = Integer.MAX_VALUE;
-    private static final Map<ResourceLocation, Session> SESSIONS = new HashMap<>();
+    private static final Map<ServerLevel, Session> SESSIONS = new ConcurrentHashMap<>();
     private static boolean registered;
     private static boolean forceNextRound;
 
@@ -82,31 +94,59 @@ public final class FakeSteveDirector {
         FakeSteveAi.register();
         FakeSteveTrailRecorder.register();
 
-        OnGameEnd.EVENT.register((level, game) -> clear(level));
-        OnGameStarted.EVENT.register(FakeSteveDirector::rollEventAtGameStart);
+        OnGameEnd.EVENT.register((level, game) -> clearRound(level));
+        OnGameInitialized.EVENT.register(FakeSteveDirector::clearRound);
+        OnGameTrueStarted.EVENT.register(FakeSteveDirector::rollEventAtGameStart);
         ServerTickEvents.END_WORLD_TICK.register(FakeSteveDirector::tick);
+        ServerWorldEvents.UNLOAD.register((server, level) -> clear(level));
+        ServerLifecycleEvents.SERVER_STOPPING.register(server -> {
+            server.getAllLevels().forEach(FakeSteveDirector::clear);
+            forceNextRound = false;
+        });
+        ServerPlayConnectionEvents.JOIN.register((handler, sender, server) -> {
+            ServerPlayer player = handler.player;
+            if (isHuntPhase(player.serverLevel())) sendHuntScene(player, true);
+        });
+        ServerPlayConnectionEvents.DISCONNECT.register((handler, server) -> onDisconnect(handler.player));
+        // 手控只开放身体，不把原职业技能还给玩家（包括忽略技能禁用效果的调用路径）。
+        OnRoleSkillUse.BEFORE.register((player, role) -> !isReplaced(player)
+                || !(player instanceof ServerPlayer serverPlayer) || !isManualControl(serverPlayer));
 
-        OnKillPlayerTriggered.EVENT.register((victim, spawnBody, killer, reason, force) -> {
-            if (!(victim instanceof ServerPlayer serverPlayer)) {
+        // 只在最终真实死亡后排队；不可在死亡调用栈中复活，后续仍可能写回死亡状态。
+        OnPlayerDeathWithKiller.FINAL_EVENT.register((victim, killer, reason) -> {
+            if (!(victim instanceof ServerPlayer player) || !isReallyDead(player)) {
                 return;
             }
-            boolean enabled = isActive(serverPlayer.serverLevel())
-                    && canGenerate(serverPlayer.serverLevel())
-                    && !MomentManager.isPaused(serverPlayer.serverLevel(), MomentType.FAKE_STEVE);
-
-            if (killer == null
-                    && reason != null
-                    && GameConstants.DeathReasons.SHOT_INNOCENT.getPath().equals(reason.getPath())
-                    && enabled) {
-                replace(serverPlayer, ReplacementCause.TEAMKILL);
+            ServerLevel level = player.serverLevel();
+            Session session = session(level);
+            if (session == null) return;
+            if (isReplaced(player)) {
+                finishManualControl(player, session, true);
+                return;
+            }
+            if (!session.active || session.victoryDeclared || !canGenerate(level)
+                    || !isRoundAcceptingCommands(level)
+                    || SREGameWorldComponent.KEY.get(level).getRole(player) == null) return;
+            if (killer != null && killer != player && killer.level() == level && isReplaced(killer)) {
+                session.pendingDeathRevives.remove(player.getUUID());
+                session.deathReviveAttempted.add(player.getUUID());
+                session.pendingInfections.putIfAbsent(player.getUUID(),
+                        new PendingInfection(player, player.position(), level.getGameTime() + 1L));
+            } else if (session.deathReviveAttempted.add(player.getUUID())) {
+                session.pendingDeathRevives.put(player.getUUID(),
+                        level.getGameTime() + FakeSteveRules.DEATH_REVIVE_DELAY_TICKS);
             }
         });
 
         AllowGameEnd.EVENT.register((level, proposed, looseEnds) -> {
             Session session = session(level);
-            if (session == null || !session.active || session.victoryDeclared
-                    || MomentManager.isPaused(level, MomentType.FAKE_STEVE)) {
+            if (session == null || !session.active || session.victoryDeclared || isPaused(level)
+                    || MeetingManager.isActive(level)) {
                 return GameUtils.WinStatus.NOT_MODIFY;
+            }
+            // 给下一 tick 的感染转换留下机会；超时结算仍可正常结束本局。
+            if (!session.pendingInfections.isEmpty() && proposed != GameUtils.WinStatus.TIME) {
+                return GameUtils.WinStatus.NONE;
             }
             if (!session.huntPhase && shouldStartHunt(level, session)) {
                 startHunt(level, session);
@@ -135,70 +175,69 @@ public final class FakeSteveDirector {
         });
     }
 
-    /**
-     * 假史蒂夫事件的掷骰回调，由 {@code ModRoles.FAKE_STEVE} 通过
-     * {@link SRERole#setEventEnableChance(java.util.function.BiConsumer, java.util.function.Consumer, java.util.function.IntSupplier)}
-     * 注册（概率读配置 {@code fakeSteveEnableChance}）。
-     * <p>
-     * 每局正式开局调用一次，<b>没掷中也会调用</b>：总是先按当前存活人数重建本局的 {@link Session}，
-     * 掷中且当前模式允许时才激活本局派系事件（{@code active}、首个待触发事件、公告），并据
-     * {@code ModRoles.FAKE_STEVE.wasEventForceEnabled()} 区分命令强开与自然掷中。
-     * 局末的收尾在 {@link #onEventRoundEnd(ServerLevel)}。
-     */
-    public static void onEventRollResult(ServerLevel level, boolean enabled) {
-        onEventRollResult(level, enabled, forceNextRound);
-    }
-
     private static void rollEventAtGameStart(ServerLevel level) {
-        if (!canGenerate(level)) {
-            resetSession(level);
-            forceNextRound = false;
-            return;
-        }
-        int chance = Math.max(0, Math.min(10000,
-                org.agmas.noellesroles.config.NoellesRolesConfig.instance().fakeSteveEnableChance));
-        boolean forced = forceNextRound;
-        forceNextRound = false;
-        onEventRollResult(level, forced || level.getRandom().nextInt(10000) < chance, forced);
-    }
-
-    private static void onEventRollResult(ServerLevel level, boolean enabled, boolean forced) {
-        if (!(SREGameWorldComponent.KEY.get(level).getGameMode() instanceof SREMurderGameMode)) {
+        if (!canGenerate(level) || session(level) != null) {
             return;
         }
         Session session = resetSession(level);
-        if (canGenerate(level) && enabled && MomentManager.trigger(level, MomentType.FAKE_STEVE)) {
-            SRE.LOGGER.info(forced
-                    ? "[Fake Steve] Event is enabled by next-round command!"
-                    : "[Fake Steve] Event is enabled!");
-            session.active = true;
-            session.pendingEvents = 1;
-            session.activationSource = forced
-                    ? ActivationSource.COMMAND_NEXT
-                    : ActivationSource.NATURAL_ROLL;
-            announceNaturalEvent(level);
-        }
-    }
-
-    /**
-     * 假史蒂夫事件的局末回调：只在本局掷中过时调用，把本局 Session 复位成未激活。
-     * <p>
-     * 真正的清收（取消幻象、清理被替换者的控制器）仍由 {@code OnGameEnd} 上的
-     * {@link #clear(ServerLevel)} 负责，这里只保证状态不跨局残留。
-     */
-    public static void onEventRoundEnd(ServerLevel level) {
-        if (!(SREGameWorldComponent.KEY.get(level).getGameMode() instanceof SREMurderGameMode)) {
+        int chance = Math.clamp(NoellesRolesConfig.instance().fakeSteveEnableChance, 0, 10000);
+        boolean forced = forceNextRound;
+        forceNextRound = false;
+        if (!forced && level.getRandom().nextInt(10000) >= chance) {
             return;
         }
-        MomentManager.end(level, MomentType.FAKE_STEVE);
-        resetSession(level);
+        session.active = true;
+        session.pendingEvents = 1;
+        session.activationSource = forced ? ActivationSource.COMMAND_NEXT : ActivationSource.NATURAL_ROLL;
+        startMoment(level);
+        announceNaturalEvent(level);
+    }
+
+    public static boolean tryReplaceTeamkiller(Player victim, Player killer, ResourceLocation reason) {
+        if (!(victim instanceof ServerPlayer player) || killer != null || reason == null
+                || !GameConstants.DeathReasons.SHOT_INNOCENT.getPath().equals(reason.getPath())) {
+            return false;
+        }
+        ServerLevel level = player.serverLevel();
+        return isActive(level) && !isPaused(level) && replace(player, ReplacementCause.TEAMKILL);
+    }
+
+    private static void clearRound(ServerLevel level) {
+        level.getServer().getAllLevels().forEach(FakeSteveDirector::clear);
+    }
+
+    private static void onDisconnect(ServerPlayer player) {
+        UUID id = player.getUUID();
+        FakeSteveVoiceDetector.remove(id);
+        FakeSteveApparitions.onDisconnect(player);
+        Session session = session(player.serverLevel());
+        if (session == null) return;
+        session.pendingDeathRevives.remove(id);
+        session.pendingInfections.remove(id);
+        FakeSteveManualControl control = session.manualControls.get(id);
+        if (control != null) control.finish(player.serverLevel().getGameTime());
+        if (session.agents.containsKey(id)) removeControl(player);
+    }
+
+    private static boolean isPaused(ServerLevel level) {
+        return MomentManager.isPaused(level, MomentType.FAKE_STEVE);
+    }
+
+    static boolean isControlSuspended(ServerLevel level) {
+        return isPaused(level) || MeetingManager.isActive(level);
     }
 
     /** 按当前存活人数重建本局的 {@link Session}（未激活），返回新实例。 */
     private static Session resetSession(ServerLevel level) {
         int startingPlayers = (int) level.getPlayers((p) -> GameUtils.isPlayerAliveAndSurvival(p)).stream().count();
-        Session session = new Session(startingPlayers);
-        SESSIONS.put(level.dimension().location(), session);
+        Session session = new Session(level, startingPlayers);
+        Session previous = SESSIONS.put(level, session);
+        if (previous != null) {
+            previous.pendingDeathRevives.clear();
+            previous.deathReviveAttempted.clear();
+            previous.pendingInfections.clear();
+            clearSessionControls(level, previous);
+        }
         return session;
     }
 
@@ -221,7 +260,55 @@ public final class FakeSteveDirector {
     /** True after the 60% threshold has converted the round into the final hunt. */
     public static boolean isHuntPhase(ServerLevel level) {
         Session session = session(level);
-        return session != null && session.huntPhase;
+        return session != null && session.active && session.huntPhase;
+    }
+
+    /** 最终狩猎中伪人对人类的有效攻击统一强杀，AI 与手控共用。 */
+    public static boolean isForcedHuntAttack(Player attacker, Player victim) {
+        if (!(attacker instanceof ServerPlayer fake) || !(victim instanceof ServerPlayer human)
+                || fake == human || fake.serverLevel() != human.serverLevel()
+                || !GameUtils.isPlayerAliveAndSurvival(fake) || !GameUtils.isPlayerAliveAndSurvival(human)
+                || !isReplaced(fake) || isReplaced(human)) {
+            return false;
+        }
+        ServerLevel level = fake.serverLevel();
+        Session session = session(level);
+        return session != null && session.active && session.huntPhase && !session.victoryDeclared
+                && canGenerate(level) && isRoundAcceptingCommands(level) && !isPaused(level)
+                && !MeetingManager.isActive(level);
+    }
+
+    /**
+     * 把伪人事件登记进统一时刻系统。
+     *
+     * <p>{@link MomentManager#trigger} 保证一局只登记一次；仅本局第一次触发时写
+     * 回放，避免掷骰启用后又用管理员命令激活时重复记一条。伪人事件是全局随机事件，
+     * 没有具体触发者，所以回放文案不带玩家名。音效与全场公告仍由
+     * {@link #announceNaturalEvent} 负责，不在这里重复播放。</p>
+     */
+    private static void startMoment(ServerLevel level) {
+        if (!MomentManager.trigger(level, MomentType.FAKE_STEVE)) {
+            return;
+        }
+        SRE.REPLAY_MANAGER.recordCustomEvent(Component.translatable("replay.event.moment.fake_steve"));
+        Session session = session(level);
+        if (session == null) {
+            return;
+        }
+        // 先打本局开启标记，再由统一时刻系统入栈；结束路径只认同一标记。
+        session.momentStarted = true;
+        for (UUID id : Set.copyOf(session.agents.keySet())) {
+            ServerPlayer player = level.getServer().getPlayerList().getPlayer(id);
+            FakeSteveAgentState state = session.agents.get(id);
+            if (player != null && player.serverLevel() == level
+                    && GameUtils.isPlayerAliveAndSurvival(player)) {
+                clearMomentAiState(player, state, level.getGameTime());
+                applyManualControl(player);
+            } else if (state != null) {
+                state.path.clear();
+                state.pathGoal = null;
+            }
+        }
     }
 
     public static boolean activate(ServerLevel level, ActivationSource source) {
@@ -229,14 +316,13 @@ public final class FakeSteveDirector {
             return false;
         }
         Session session = session(level);
-        if (session == null) {
-            return false;
-        }
-        if (!session.active && !MomentManager.trigger(level, MomentType.FAKE_STEVE)) {
+        if (session == null || session.momentTimedOut || isControlSuspended(level)) {
             return false;
         }
         session.active = true;
         session.activationSource = source;
+        // 管理员命令在局内强开伪人事件时，也要进统一时刻系统并留下回放。
+        startMoment(level);
         return true;
     }
 
@@ -245,16 +331,9 @@ public final class FakeSteveDirector {
         if (!canGenerate(level)) {
             return false;
         }
-        if (forceNextRound) {
-            return false;
-        }
+        if (forceNextRound) return false;
         forceNextRound = true;
         return true;
-    }
-
-    /** 是否已经排过「强制下一局」（事件状态维度通用，因此不需要世界参数）。 */
-    public static boolean isNextRoundForced() {
-        return forceNextRound;
     }
 
     public static boolean queueApparition(ServerLevel level) {
@@ -279,7 +358,7 @@ public final class FakeSteveDirector {
             return false;
         }
         Session session = session(player.serverLevel());
-        if (session == null) {
+        if (session == null || isControlSuspended(player.serverLevel())) {
             return false;
         }
         if (cause == ReplacementCause.COMMAND) {
@@ -311,7 +390,15 @@ public final class FakeSteveDirector {
         // 不再依赖 A*（见 FakeSteveAi#driveTrail），也就不会再卡在原地转圈。
         FakeSteveTrailRecorder.capture(player, agentState);
         session.agents.put(player.getUUID(), agentState);
-        applyControl(player);
+        session.manualControls.put(player.getUUID(), new FakeSteveManualControl());
+        if (isMomentControlActive(player.serverLevel(), session)) {
+            player.sendSystemMessage(Component.translatable("message.noellesroles.fake_steve.moment.hint"));
+            clearMomentAiState(player, agentState, player.serverLevel().getGameTime());
+            applyManualControl(player);
+        } else {
+            player.sendSystemMessage(Component.translatable("message.noellesroles.fake_steve.control.hint"));
+            applyControl(player);
+        }
         checkVictory(player.serverLevel(), session);
         return true;
     }
@@ -319,6 +406,104 @@ public final class FakeSteveDirector {
     public static boolean isReplaced(Player player) {
         return player != null && WorldModifierComponent.KEY.get(player.level())
                 .isModifier(player, NRModifiers.FAKE_STEVE_REPLACED);
+    }
+
+    /** 服务端唯一的手控放行条件；网络输入不能靠客户端效果或自报状态取得控制权。 */
+    public static boolean isManualControl(ServerPlayer player) {
+        Session session = session(player.serverLevel());
+        FakeSteveManualControl control = session == null ? null : session.manualControls.get(player.getUUID());
+        long now = player.serverLevel().getGameTime();
+        boolean granted = isMomentControlActive(player.serverLevel(), session)
+                || control != null && control.isActive(now);
+        return session != null && session.active && !session.victoryDeclared
+                && canGenerate(player.serverLevel()) && isRoundAcceptingCommands(player.serverLevel())
+                && !isPaused(player.serverLevel()) && !MeetingManager.isActive(player.serverLevel())
+                && GameUtils.isPlayerAliveAndSurvival(player)
+                && isReplaced(player) && granted;
+    }
+
+    /** 返回 true 表示已消费伪人的技能输入，失败、冷却中或死亡时也不得落到原职业技能。 */
+    public static boolean handleAbilityInput(ServerPlayer player) {
+        if (!isReplaced(player)) return false;
+        ServerLevel level = player.serverLevel();
+        Session session = session(level);
+        if (session == null || !session.active || session.victoryDeclared || !canGenerate(level)
+                || !isRoundAcceptingCommands(level) || isPaused(level) || MeetingManager.isActive(level)
+                || !GameUtils.isPlayerAliveAndSurvival(player) || !session.agents.containsKey(player.getUUID())) {
+            player.displayClientMessage(Component.translatable("message.noellesroles.fake_steve.control.unavailable"), true);
+            return true;
+        }
+        long now = level.getGameTime();
+        if (isMomentControlActive(level, session)) {
+            player.displayClientMessage(Component.translatable("message.noellesroles.fake_steve.control.active",
+                    (momentTicksRemaining(level) + 19L) / 20L), true);
+            return true;
+        }
+        FakeSteveManualControl control = session.manualControls.get(player.getUUID());
+        if (control == null) return true;
+        if (control.hasControl() && !control.isActive(now)) finishManualControl(player, session, false);
+        if (control.isActive(now)) {
+            player.displayClientMessage(Component.translatable("message.noellesroles.fake_steve.control.active",
+                    (control.remainingTicks(now) + 19L) / 20L), true);
+        } else if (!control.start(now)) {
+            player.displayClientMessage(Component.translatable("message.noellesroles.fake_steve.control.cooldown",
+                    (control.cooldownTicks(now) + 19L) / 20L), true);
+        } else {
+            FakeSteveMotionController.clear(player, session.agents.get(player.getUUID()));
+            applyManualControl(player);
+            player.displayClientMessage(Component.translatable("message.noellesroles.fake_steve.control.started"), true);
+        }
+        return true;
+    }
+
+    private static void finishManualControl(ServerPlayer player, Session session, boolean cancelled) {
+        FakeSteveManualControl control = session.manualControls.get(player.getUUID());
+        long now = session.level.getGameTime();
+        if (control == null || !control.finish(now)) return;
+        FakeSteveAgentState state = session.agents.get(player.getUUID());
+        FakeSteveMotionController.clear(player, state);
+        if (state != null) {
+            state.path.clear();
+            state.pathGoal = null;
+            state.nextPathTick = now;
+            FakeSteveAi.resetStuckTracking(player, state, now);
+        }
+        if (GameUtils.isPlayerAliveAndSurvival(player) && player.serverLevel() == session.level) applyControl(player);
+        else removeControl(player);
+        player.displayClientMessage(Component.translatable(cancelled
+                ? "message.noellesroles.fake_steve.control.cancelled"
+                : "message.noellesroles.fake_steve.control.ended"), true);
+    }
+
+    /** 伪人时刻是否正处于全员本人操控的 2 分钟窗口内。 */
+    private static boolean isMomentControlActive(ServerLevel level, Session session) {
+        return session != null && session.momentStarted && !session.momentTimedOut
+                && MomentManager.isActive(level, MomentType.FAKE_STEVE) && momentTicksRemaining(level) > 0;
+    }
+
+    private static long momentTicksRemaining(ServerLevel level) {
+        return FakeSteveRules.MOMENT_DURATION_TICKS - MomentManager.progress(level, MomentType.FAKE_STEVE);
+    }
+
+    /** 冻结伪人 AI 的路线和租约，避免交还身体后继续执行旧动作。 */
+    private static void clearMomentAiState(ServerPlayer player, FakeSteveAgentState state, long now) {
+        FakeSteveMotionController.clear(player, state);
+        if (state == null) return;
+        state.path.clear();
+        state.pathGoal = null;
+        state.nextPathTick = now;
+        FakeSteveAi.resetStuckTracking(player, state, now);
+    }
+
+    /** 仅身体交还给玩家；技能禁用保留，以阻断原职业的专用发包入口。 */
+    private static void applyManualControl(ServerPlayer player) {
+        removeControlEffect(player, ModEffects.MOVE_BANED);
+        removeControlEffect(player, ModEffects.USED_BANED);
+        removeControlEffect(player, ModEffects.INVENTORY_BANED);
+        removeControlEffect(player, ModEffects.TURN_BANED);
+        removeControlEffect(player, ModEffects.VOICE_SILENCE);
+        removeControlEffect(player, ModEffects.CHAT_BAN);
+        addControl(player, ModEffects.SKILL_BANED);
     }
 
     public static int pendingEvents(ServerLevel level) {
@@ -350,80 +535,217 @@ public final class FakeSteveDirector {
         }
     }
 
+    /** 排除分裂人格、回溯等仍被游戏判定为存活的旁观状态。 */
+    private static boolean isReallyDead(ServerPlayer player) {
+        return player.isSpectator() && !GameUtils.isPlayerAliveAndSurvival(player);
+    }
+
+    /** 当前局下一 tick 在死亡位置复活并感染，AI 与手控击杀共用同一最终死亡入口。 */
+    private static void tickInfections(ServerLevel level, Session session) {
+        if (session(level) != session || !session.active || session.victoryDeclared
+                || !canGenerate(level) || !isRoundAcceptingCommands(level) || MeetingManager.isActive(level)) {
+            session.pendingInfections.clear();
+            return;
+        }
+        for (UUID id : Set.copyOf(session.pendingInfections.keySet())) {
+            PendingInfection pending = session.pendingInfections.get(id);
+            ServerPlayer player = level.getServer().getPlayerList().getPlayer(id);
+            if (player != pending.player() || player.serverLevel() != level || !isReallyDead(player)
+                    || isReplaced(player) || SREGameWorldComponent.KEY.get(level).getRole(player) == null) {
+                session.pendingInfections.remove(id);
+                continue;
+            }
+            if (level.getGameTime() < pending.dueTick()) continue;
+            session.pendingInfections.remove(id);
+            Vec3 pos = pending.position();
+            GameUtils.revivePlayer(player, pos.x, pos.y, pos.z);
+            if (session(level) != session || session.victoryDeclared || !isRoundAcceptingCommands(level)
+                    || !GameUtils.isPlayerAliveAndSurvival(player)) continue;
+            clearPlayerBodies(level, player);
+            if (replace(player, ReplacementCause.INFECTION)) {
+                player.sendSystemMessage(Component.translatable("message.noellesroles.fake_steve.infected"));
+            }
+        }
+    }
+    /** 仅推进当前局的计时；提前复活、离线或换世界即作废，结算后不重复掷骰。 */
+    private static void tickDeathRevives(ServerLevel level, Session session) {
+        if (session(level) != session || !session.active || session.victoryDeclared
+                || !canGenerate(level) || !isRoundAcceptingCommands(level)) {
+            session.pendingDeathRevives.clear();
+            return;
+        }
+        for (UUID id : Set.copyOf(session.pendingDeathRevives.keySet())) {
+            ServerPlayer player = level.getServer().getPlayerList().getPlayer(id);
+            if (player == null || player.serverLevel() != level || !isReallyDead(player) || isReplaced(player)) {
+                session.pendingDeathRevives.remove(id);
+                continue;
+            }
+            if (level.getGameTime() < session.pendingDeathRevives.get(id)) {
+                continue;
+            }
+            session.pendingDeathRevives.remove(id);
+            tryReviveDeadPlayer(level, session, player);
+        }
+    }
+
+    /** 35 秒后仍真正死亡时按 10% 概率在自己房间复活并被伪人夺舍；上下文变化均取消。 */
+    private static void tryReviveDeadPlayer(ServerLevel level, Session session, ServerPlayer player) {
+        if (session(level) != session || !session.active || session.victoryDeclared
+                || !canGenerate(level) || !isRoundAcceptingCommands(level) || MeetingManager.isActive(level)
+                || player.serverLevel() != level || !isReallyDead(player) || isReplaced(player)
+                || SREGameWorldComponent.KEY.get(level).getRole(player) == null) {
+            return;
+        }
+        if (GameUtils.getPlayerRoomSpawnPos(player) == null
+                || !FakeSteveRules.shouldReviveAfterDeath(level.random.nextInt(100))) {
+            return;
+        }
+        GameUtils.revivePlayerToItsRoom(player);
+        if (!GameUtils.isPlayerAliveAndSurvival(player)) return;
+        clearPlayerBodies(level, player);
+        // 复活只恢复玩家实体，必须走正式夺舍入口才能登记修饰符、AI 和控制状态。
+        if (session(level) != session || session.victoryDeclared || !isRoundAcceptingCommands(level)
+                || !replace(player, ReplacementCause.DEATH_REVIVE)) return;
+        SRENetworkMessageUtils.sendActionbar(player, Component
+                .translatable("message.noellesroles.fake_steve.death.revive")
+                .withStyle(ChatFormatting.RED));
+    }
+
+    /** 快照遍历后清掉该玩家在场上的全部旧尸体，不影响其他玩家尸体。 */
+    private static void clearPlayerBodies(ServerLevel level, ServerPlayer player) {
+        ArrayList<PlayerBodyEntity> bodies = new ArrayList<>();
+        for (var entity : level.getAllEntities()) {
+            if (entity instanceof PlayerBodyEntity body && player.getUUID().equals(body.getPlayerUuid())) {
+                bodies.add(body);
+            }
+        }
+        bodies.forEach(PlayerBodyEntity::discard);
+    }
+
+    /** 伪人时刻到点：结束时刻、停掉事件，并让所有仍存活的伪人死亡。 */
+    private static boolean tickMomentTimeout(ServerLevel level, Session session) {
+        // 统一时刻系统里没有本局的伪人时刻时，截止 tick 必为上一局残留，
+        // 不得据此结束并向全场广播「伪人时刻结束」。
+        if (!session.momentStarted || !MomentManager.isActive(level, MomentType.FAKE_STEVE)) {
+            return false;
+        }
+        if (session.momentTimedOut || momentTicksRemaining(level) > 0) {
+            return false;
+        }
+        session.momentTimedOut = true;
+        session.active = false;
+        if (session.huntPhase) sendHuntScene(level, false);
+        FakeSteveVoiceDetector.clear();
+        session.pendingEvents = 0;
+        session.pendingInfections.clear();
+        session.pendingDeathRevives.clear();
+        FakeSteveApparitions.cancelAll(level);
+        MomentManager.end(level, MomentType.FAKE_STEVE);
+        Component timeout = Component.translatable("message.noellesroles.fake_steve.moment.timeout")
+                .withStyle(ChatFormatting.DARK_RED);
+        for (ServerPlayer player : level.players()) {
+            SRENetworkMessageUtils.sendBroadcast(player, timeout);
+        }
+        for (UUID id : Set.copyOf(session.agents.keySet())) {
+            ServerPlayer player = level.getServer().getPlayerList().getPlayer(id);
+            FakeSteveAgentState state = session.agents.get(id);
+            if (player == null || player.serverLevel() != level) continue;
+            FakeSteveMotionController.clear(player, state);
+            removeControl(player);
+            if (GameUtils.isPlayerAliveAndSurvival(player) && isReplaced(player)) {
+                GameUtils.forceKillPlayer(player, true, null,
+                        GameConstants.DeathReasons.INSANE_KILLER_DEATH);
+            }
+        }
+        clearSessionControls(level, session);
+        return true;
+    }
+
     private static void tick(ServerLevel level) {
         Session session = session(level);
         if (session == null) {
-            // 旧存档或事件初始化顺序异常时，替代标记可能先于本局会话存在。
-            // 发现这种状态就恢复一个活动会话，让 AI 接管已有的伪人身体。
-            if (!canGenerate(level) || level.players().stream().noneMatch(FakeSteveDirector::isReplaced)) {
-                return;
-            }
-            session = new Session(level.getPlayers(GameUtils::isPlayerAliveAndSurvival).size());
-            session.active = true;
-            session.activationSource = ActivationSource.COMMAND_REPLACE;
-            MomentManager.begin(level, MomentType.FAKE_STEVE);
-            SESSIONS.put(level.dimension().location(), session);
+            return;
         }
         boolean generating = canGenerate(level);
         if (!generating) {
             session.pendingEvents = 0;
+            // 事件已不可生成：丢弃待处理的死亡复活计时，避免跨局残留。
+            session.pendingDeathRevives.clear();
+            session.pendingInfections.clear();
             FakeSteveApparitions.cancelAll(level);
         }
-        if (!session.active
+        if (!generating || !session.active || session.victoryDeclared
                 || SREGameWorldComponent.KEY.get(level).getGameStatus() != SREGameWorldComponent.GameStatus.ACTIVE) {
+            // 本局尚未开始或已经结束：计时器一律作废。
+            session.pendingDeathRevives.clear();
+            session.pendingInfections.clear();
+            clearSessionControls(level, session);
             return;
         }
-
-        // 为已有替代标记补建缺失的 AI 状态，避免客户端输入已被拦截但服务端没有代理。
-        for (ServerPlayer player : level.players()) {
-            if (isReplaced(player) && GameUtils.isPlayerAliveAndSurvival(player)
-                    && !session.agents.containsKey(player.getUUID())) {
-                FakeSteveAgentState state = new FakeSteveAgentState(player.getUUID(), ReplacementCause.COMMAND);
-                FakeSteveTrailRecorder.capture(player, state);
-                session.agents.put(player.getUUID(), state);
-            }
-        }
-
-        boolean paused = MomentManager.isPaused(level, MomentType.FAKE_STEVE);
-        if (generating && !paused) {
+        boolean suspended = isControlSuspended(level);
+        if (!suspended) {
+            if (tickMomentTimeout(level, session)) return;
+            tickInfections(level, session);
+            if (session(level) != session || session.victoryDeclared || !isRoundAcceptingCommands(level)) return;
+            tickDeathRevives(level, session);
+            if (session(level) != session || session.victoryDeclared || !isRoundAcceptingCommands(level)) return;
             FakeSteveApparitions.tick(level, session.pendingEvents > 0);
+        } else {
+            FakeSteveApparitions.cancelForPause(level);
         }
-        if (!paused && session.huntPhase && FakeSteveRules.shouldRecallHuntPlayers(level.getGameTime(),
+        if (!suspended && session.huntPhase && FakeSteveRules.shouldRecallHuntPlayers(level.getGameTime(),
                 session.nextHuntRecallTick)) {
             recallHuntPlayers(level, session, true);
             session.nextHuntRecallTick = level.getGameTime() + FakeSteveRules.HUNT_ROOM_RECALL_INTERVAL_TICKS;
         }
         for (UUID id : Set.copyOf(session.agents.keySet())) {
             ServerPlayer player = level.getServer().getPlayerList().getPlayer(id);
+            FakeSteveManualControl control = session.manualControls.get(id);
             if (player == null || player.serverLevel() != level) {
+                if (control != null && control.hasControl()) {
+                    if (player != null) finishManualControl(player, session, true);
+                    else control.finish(level.getGameTime());
+                }
                 continue;
+            }
+            if (control != null && control.hasControl()
+                    && (!control.isActive(level.getGameTime()) || suspended
+                            || !GameUtils.isPlayerAliveAndSurvival(player))) {
+                finishManualControl(player, session, control.isActive(level.getGameTime()));
             }
             if (GameUtils.isPlayerAliveAndSurvival(player)) {
                 // 会议期间：伪人作为参会者坐在自己的席位上，AI 完全暂停（不移动、不行为、
                 // 不判定卡住）。控制类效果照旧刷新，避免禁言/禁聊在会议中失效。
-                if (paused || MeetingManager.isActive()) {
+                if (suspended) {
                     applyControl(player);
                     FakeSteveMotionController.clear(player, session.agents.get(id));
-                    // 卡住追踪每 tick 重置：坐在位置上不动不该被累计成卡住，
-                    // 也不会在散会瞬间因为「一整场会议没动」触发保底传送。
+                    // 会议静止不计入 AI 卡住时长，散会后重新开始追踪。
                     FakeSteveAi.resetStuckTracking(player, session.agents.get(id), level.getGameTime());
                     continue;
                 }
                 if (session.huntPhase) {
                     enforcePermanentPsycho(player);
                 }
+                if (isManualControl(player)) {
+                    applyManualControl(player);
+                    if (level.getGameTime() % 20L == 0L) {
+                        long remaining = isMomentControlActive(level, session)
+                                ? momentTicksRemaining(level)
+                                : control == null ? 0L : control.remainingTicks(level.getGameTime());
+                        player.displayClientMessage(Component.translatable("message.noellesroles.fake_steve.control.active",
+                                (remaining + 19L) / 20L), true);
+                    }
+                    continue;
+                }
                 applyControl(player);
                 FakeSteveMotionController.applyServerMotion(player, session.agents.get(id));
                 FakeSteveAi.tick(level, player, session.agents.get(id));
-                // 最后一层保底：连续 12 秒位置都没变化超过 2 格，直接传送回可用的记录路径点。
-                // 放在 tick 之后，这样无论本 tick 走的是哪条行为分支都会被覆盖。
-                FakeSteveAi.rescueIfStuck(level, player, session.agents.get(id));
             } else {
                 FakeSteveMotionController.clear(player, session.agents.get(id));
                 removeControl(player);
             }
         }
-        if (!paused && level.getGameTime() % 20L == 0L) {
+        if (!suspended && level.getGameTime() % 20L == 0L) {
             checkVictory(level, session);
         }
     }
@@ -443,19 +765,27 @@ public final class FakeSteveDirector {
         player.addEffect(new MobEffectInstance(effect, CONTROL_EFFECT_TICKS, 0, false, false, false));
     }
 
+    private static void removeControlEffect(ServerPlayer player,
+            net.minecraft.core.Holder<net.minecraft.world.effect.MobEffect> effect) {
+        MobEffectInstance active = player.getEffect(effect);
+        if (active != null && !active.isInfiniteDuration() && active.getDuration() <= CONTROL_EFFECT_TICKS
+                && active.getAmplifier() == 0 && !active.isVisible() && !active.showIcon()) {
+            player.removeEffect(effect);
+        }
+    }
+
     private static void removeControl(ServerPlayer player) {
-        player.removeEffect(ModEffects.MOVE_BANED);
-        player.removeEffect(ModEffects.USED_BANED);
-        player.removeEffect(ModEffects.INVENTORY_BANED);
-        player.removeEffect(ModEffects.SKILL_BANED);
-        player.removeEffect(ModEffects.TURN_BANED);
-        player.removeEffect(ModEffects.VOICE_SILENCE);
-        player.removeEffect(ModEffects.CHAT_BAN);
+        removeControlEffect(player, ModEffects.MOVE_BANED);
+        removeControlEffect(player, ModEffects.USED_BANED);
+        removeControlEffect(player, ModEffects.INVENTORY_BANED);
+        removeControlEffect(player, ModEffects.SKILL_BANED);
+        removeControlEffect(player, ModEffects.TURN_BANED);
+        removeControlEffect(player, ModEffects.VOICE_SILENCE);
+        removeControlEffect(player, ModEffects.CHAT_BAN);
     }
 
     private static void clear(ServerLevel level) {
-        MomentManager.end(level, MomentType.FAKE_STEVE);
-        Session removed = SESSIONS.remove(level.dimension().location());
+        Session removed = SESSIONS.remove(level);
         FakeSteveApparitions.cancelAll(level);
         FakeSteveVoiceDetector.clear();
         FakeSteveTrailRecorder.clearAll();
@@ -463,6 +793,10 @@ public final class FakeSteveDirector {
             sendHuntScene(level, false);
         }
         if (removed != null) {
+            removed.pendingDeathRevives.clear();
+            removed.deathReviveAttempted.clear();
+            removed.pendingInfections.clear();
+            removed.manualControls.clear();
             for (UUID id : removed.agents.keySet()) {
                 ServerPlayer player = level.getServer().getPlayerList().getPlayer(id);
                 if (player != null) {
@@ -476,6 +810,19 @@ public final class FakeSteveDirector {
         }
     }
 
+    private static void clearSessionControls(ServerLevel level, Session session) {
+        if (session.manualControls.isEmpty()) return;
+        session.manualControls.clear();
+        for (UUID id : session.agents.keySet()) {
+            ServerPlayer player = level.getServer().getPlayerList().getPlayer(id);
+            if (player != null) {
+                FakeSteveMotionController.clear(player, session.agents.get(id));
+                removeControl(player);
+                if (session.huntPhase) player.removeEffect(MobEffects.MOVEMENT_SPEED);
+            }
+        }
+    }
+
     private static boolean isValidTarget(ServerPlayer target) {
         return !target.isSpectator() && GameUtils.isPlayerAliveAndSurvival(target) && !isReplaced(target)
                 && SREGameWorldComponent.KEY.get(target.serverLevel()).getRole(target) != null;
@@ -485,20 +832,8 @@ public final class FakeSteveDirector {
         return SREGameWorldComponent.KEY.get(level).getGameStatus() == SREGameWorldComponent.GameStatus.ACTIVE;
     }
 
-    private static Session snapshot(ServerLevel level) {
-        SREGameWorldComponent game = SREGameWorldComponent.KEY.get(level);
-        int count = 0;
-        for (ServerPlayer player : level.players()) {
-            SRERole role = game.getRole(player);
-            if (role != null) {
-                count++;
-            }
-        }
-        return new Session(count);
-    }
-
     private static Session session(ServerLevel level) {
-        return level == null ? null : SESSIONS.get(level.dimension().location());
+        return level == null ? null : SESSIONS.get(level);
     }
 
     private static int livingFakeCount(ServerLevel level) {
@@ -553,7 +888,7 @@ public final class FakeSteveDirector {
     }
 
     private static void checkVictory(ServerLevel level, Session session) {
-        if (session.victoryDeclared) {
+        if (session.victoryDeclared || !session.pendingInfections.isEmpty()) {
             return;
         }
         if (!session.huntPhase && shouldStartHunt(level, session)) {
@@ -628,10 +963,11 @@ public final class FakeSteveDirector {
     }
 
     private static void sendHuntScene(ServerLevel level, boolean active) {
-        // FakeSteveHuntS2CPacket packet = new FakeSteveHuntS2CPacket(active);
-        // for (ServerPlayer player : level.players()) {
-        //     ServerPlayNetworking.send(player, packet);
-        // }
+        for (ServerPlayer player : level.players()) sendHuntScene(player, active);
+    }
+
+    private static void sendHuntScene(ServerPlayer player, boolean active) {
+        ServerPlayNetworking.send(player, new FakeSteveHuntS2CPacket(active));
     }
 
     private static void enforcePermanentPsycho(ServerPlayer player) {
@@ -660,17 +996,29 @@ public final class FakeSteveDirector {
                 java.util.OptionalInt.of(ModRoles.FAKE_STEVE.color()));
     }
 
+    private record PendingInfection(ServerPlayer player, Vec3 position, long dueTick) {
+    }
     private static final class Session {
         private final int startingPlayers;
+        private final ServerLevel level;
+        private final Map<UUID, FakeSteveManualControl> manualControls = new HashMap<>();
+        private final Map<UUID, PendingInfection> pendingInfections = new HashMap<>();
         private final Map<UUID, FakeSteveAgentState> agents = new HashMap<>();
-        private boolean active;
+        /** 只属于当前 Session，局末/重开丢弃，不能跨局执行。 */
+        private final Map<UUID, Long> pendingDeathRevives = new HashMap<>();
+        private final Set<UUID> deathReviveAttempted = new HashSet<>();
+        private volatile boolean active;
         private boolean huntPhase;
         private boolean victoryDeclared;
+        /** 本局是否已真正开启伪人时刻；只有同一 Session 的结束路径才能收尾。 */
+        private boolean momentStarted;
+        private boolean momentTimedOut;
         private long nextHuntRecallTick;
         private int pendingEvents;
         private ActivationSource activationSource;
 
-        private Session(int startingPlayers) {
+        private Session(ServerLevel level, int startingPlayers) {
+            this.level = level;
             this.startingPlayers = Math.max(0, startingPlayers);
         }
     }

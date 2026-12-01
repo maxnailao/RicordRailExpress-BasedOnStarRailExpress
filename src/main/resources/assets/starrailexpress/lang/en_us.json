@@ -3230,5 +3230,16 @@
   "tooltip.starrailexpress.item.shift_more": "Hold [%s] for more information",
   "tooltip.starrailexpress.item.shop_header": "Sold in these role shops:",
   "tooltip.starrailexpress.item.start_header": "Granted at start to:",
-  "tooltip.starrailexpress.item.shop_more": "  ...and %s more roles"
+  "tooltip.starrailexpress.item.shop_more": "  ...and %s more roles",
+  "action.trigger_meeting": "Trigger meeting (%s) victim(s): %s",
+  "action_type.trigger_meeting": "Trigger meeting",
+  "gui.entity_interaction_block.meeting_normal": "Normal meeting",
+  "gui.entity_interaction_block.meeting_emergency": "Emergency meeting",
+  "gui.entity_interaction_block.meeting_type": "Meeting type: %s (click to switch)",
+  "gui.entity_interaction_block.meeting_victim_hint": "Victim/topic name (optional)",
+  "gui.entity_interaction_block.meeting_victim_desc": "Leave blank for no victim; starts as an emergency-button-style meeting",
+  "key.starrailexpress.meeting_report_and_speak": "Report body (call meeting)/Speak in meeting",
+  "sre.map_helper.tab_title.meeting": "Emergency Meeting",
+  "sre.map_helper.settings.category.meeting": "Meeting",
+  "replay.event.moment.fake_steve": "§8🎭§r The Fake Steve moment has begun"
 }

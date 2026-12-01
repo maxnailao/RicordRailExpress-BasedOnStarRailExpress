@@ -144,6 +144,12 @@ public class VoteManager {
         return true;
     }
 
+    public static void cancelVote(VoteSession session) {
+        if (session != null && currentSession == session && !session.isEnded()) {
+            clear();
+        }
+    }
+
     public static void clear() {
         if (currentSession != null) {
             currentSession.reset(server.overworld().getGameTime());

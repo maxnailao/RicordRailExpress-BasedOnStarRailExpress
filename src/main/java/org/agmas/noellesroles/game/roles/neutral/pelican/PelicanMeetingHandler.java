@@ -50,10 +50,11 @@ public final class PelicanMeetingHandler {
                         // 标记为鹈鹕吞噬死亡，Kill 但不留尸体
                         GameUtils.forceKillPlayer(target, false, pelican,
                                 GameConstants.DeathReasons.PELICAN_EATEN);
+                        if (PelicanManager.isStashed(target)) PelicanManager.onStashedPlayerDeath(target);
+                    } else {
+                        PelicanManager.markStashedDead(targetId);
+                        belly.remove(targetId);
                     }
-                    // 从肚中移除
-                    PelicanManager.markStashedDead(targetId);
-                    belly.remove(targetId);
                 }
             }
         });

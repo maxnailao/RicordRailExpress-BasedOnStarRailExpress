@@ -36,35 +36,42 @@ public final class FakeSteveVoiceDetector {
         if (!FakeSteveDirector.isActive(speaker.serverLevel()) || FakeSteveDirector.isReplaced(speaker)) {
             return;
         }
-        Meter meter = METERS.computeIfAbsent(speaker.getUUID(), ignored ->
-                new Meter(event.getVoicechat().createDecoder()));
-        try {
-            short[] samples = meter.decoder.decode(event.getPacket().getOpusEncodedData());
-            long now = System.nanoTime();
-            long elapsed = meter.lastFrameNanos == 0L ? 20_000_000L
-                    : Math.min(100_000_000L, Math.max(0L, now - meter.lastFrameNanos));
-            meter.lastFrameNanos = now;
-            if (dbfs(samples) > THRESHOLD_DBFS) {
-                meter.loudNanos += elapsed;
-                if (!meter.triggered && meter.loudNanos >= REQUIRED_NANOS) {
-                    meter.triggered = true;
-                    speaker.server.execute(() -> FakeSteveAi.onLoudVoice(speaker));
+        METERS.compute(speaker.getUUID(), (id, existing) -> {
+            if (!FakeSteveDirector.isActive(speaker.serverLevel())) return existing;
+            Meter meter = existing == null ? new Meter(event.getVoicechat().createDecoder()) : existing;
+            try {
+                short[] samples = meter.decoder.decode(event.getPacket().getOpusEncodedData());
+                long now = System.nanoTime();
+                long elapsed = meter.lastFrameNanos == 0L ? 20_000_000L
+                        : Math.min(100_000_000L, Math.max(0L, now - meter.lastFrameNanos));
+                meter.lastFrameNanos = now;
+                if (dbfs(samples) > THRESHOLD_DBFS) {
+                    meter.loudNanos += elapsed;
+                    if (!meter.triggered && meter.loudNanos >= REQUIRED_NANOS) {
+                        meter.triggered = true;
+                        speaker.server.execute(() -> FakeSteveAi.onLoudVoice(speaker));
+                    }
+                } else {
+                    meter.loudNanos = 0L;
+                    meter.triggered = false;
                 }
-            } else {
+            } catch (RuntimeException ignored) {
+                meter.decoder.resetState();
                 meter.loudNanos = 0L;
-                meter.triggered = false;
             }
-        } catch (RuntimeException ignored) {
-            meter.decoder.resetState();
-            meter.loudNanos = 0L;
-        }
+            return meter;
+        });
+    }
+
+    static void remove(UUID id) {
+        METERS.computeIfPresent(id, (uuid, meter) -> {
+            if (!meter.decoder.isClosed()) meter.decoder.close();
+            return null;
+        });
     }
 
     public static void clear() {
-        for (Meter meter : METERS.values()) {
-            if (!meter.decoder.isClosed()) meter.decoder.close();
-        }
-        METERS.clear();
+        METERS.keySet().forEach(FakeSteveVoiceDetector::remove);
     }
 
     private static double dbfs(short[] samples) {

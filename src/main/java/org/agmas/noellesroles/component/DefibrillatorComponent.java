@@ -65,7 +65,7 @@ public class DefibrillatorComponent implements RoleComponent, ServerTickingCompo
             for (var bentity : entities) {
                 if (bentity instanceof PlayerBodyEntity body
                         && !org.agmas.noellesroles.content.entity.DoomedSinnerBodyEntity.isDoomedSinnerBody(body)) {
-                    if (body.getPlayerUuid().equals(serverPlayer.getUUID())) {
+                    if (serverPlayer.getUUID().equals(body.getPlayerUuid())) {
                         return body;
                     }
                 }
@@ -137,7 +137,8 @@ public class DefibrillatorComponent implements RoleComponent, ServerTickingCompo
         if (!(player instanceof ServerPlayer serverPlayer))
             return;
         if (this.isDead && player.isSpectator()
-                && player.level().getGameTime() >= this.resurrectionTime) {
+                && player.level().getGameTime() >= this.resurrectionTime
+                && !net.exmo.sre.meeting.MeetingManager.isActive(serverPlayer.serverLevel())) {
             // 复活逻辑
             DeathPenaltyComponent.KEY.get(serverPlayer).init();
 

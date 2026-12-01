@@ -360,6 +360,10 @@ public abstract class GameMode {
             killer = _killer;
         _killer = killer;
         OnKillPlayerTriggered.EVENT.invoker().onKillPlayerTriggered(victim, spawnBody, killer, deathReason, forceDeath);
+        if (!forceDeath && org.agmas.noellesroles.game.fake_steve.FakeSteveDirector
+                .tryReplaceTeamkiller(victim, killer, deathReason)) {
+            return;
+        }
         SREPlayerPsychoComponent psychocca = SREPlayerPsychoComponent.KEY.get(victim);
         if (killer != null && killer instanceof ServerPlayer serverPlayer) {
             final var triggerScreenEdgeEffectPayload = new TriggerScreenEdgeEffectPayload(Color.RED.getRGB(),

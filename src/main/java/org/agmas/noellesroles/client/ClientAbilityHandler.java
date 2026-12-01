@@ -20,6 +20,7 @@ public class ClientAbilityHandler {
     private static int heldSlot = -1;
 
     public static void handler(Minecraft client) {
+        if (FakeSteveClient.handleAbilityKey(client, true)) return;
 
         SREGameWorldComponent gameWorldComponent = (SREGameWorldComponent) SREGameWorldComponent.KEY
                 .get(client.player.level());
@@ -116,7 +117,7 @@ public class ClientAbilityHandler {
     }
 
     public static void tickContinuousInput(Minecraft client) {
-        if (client.player == null || client.level == null) {
+        if (client.player == null || client.level == null || FakeSteveClient.handleAbilityKey(client, false)) {
             unifiedSkillHeld = false;
             heldSlot = -1;
             return;
@@ -142,7 +143,7 @@ public class ClientAbilityHandler {
     }
 
     public static void selectNextSkill(Minecraft client) {
-        if (client.player == null || client.level == null) {
+        if (client.player == null || client.level == null || FakeSteveClient.handleAbilityKey(client, false)) {
             return;
         }
         var gameWorld = SREGameWorldComponent.KEY.get(client.level);

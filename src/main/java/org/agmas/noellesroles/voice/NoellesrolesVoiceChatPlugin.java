@@ -178,6 +178,7 @@ public class NoellesrolesVoiceChatPlugin implements VoicechatPlugin {
               event.cancel();
               return;
             }
+            org.agmas.noellesroles.game.fake_steve.FakeSteveVoiceDetector.onMicrophone(event, player);
             if (gameWorldComponent.getGameStatus().equals(GameStatus.STOPPING)
                 || gameWorldComponent.getGameStatus().equals(GameStatus.STARTING)) {
               event.cancel();

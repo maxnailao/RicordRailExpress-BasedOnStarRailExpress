@@ -2957,5 +2957,16 @@
   "tooltip.starrailexpress.item.shift_more": "按住 [%s] 顯示更多資訊",
   "tooltip.starrailexpress.item.shop_header": "出現在以下職業商店：",
   "tooltip.starrailexpress.item.start_header": "以下職業開局獲得：",
-  "tooltip.starrailexpress.item.shop_more": "  …以及其他 %s 個職業"
+  "tooltip.starrailexpress.item.shop_more": "  …以及其他 %s 個職業",
+  "action.trigger_meeting": "觸發會議（%s）死者：%s",
+  "action_type.trigger_meeting": "觸發會議",
+  "gui.entity_interaction_block.meeting_normal": "普通會議",
+  "gui.entity_interaction_block.meeting_emergency": "緊急會議",
+  "gui.entity_interaction_block.meeting_type": "會議類型：%s（點擊切換）",
+  "gui.entity_interaction_block.meeting_victim_hint": "死者/主題名（可選）",
+  "gui.entity_interaction_block.meeting_victim_desc": "留空則無死者，作為緊急按鈕式會議召開",
+  "key.starrailexpress.meeting_report_and_speak": "上報屍體（召開會議）/會議發言",
+  "sre.map_helper.tab_title.meeting": "緊急會議",
+  "sre.map_helper.settings.category.meeting": "會議",
+  "replay.event.moment.fake_steve": "§8🎭§r 偽人時刻已開啟"
 }

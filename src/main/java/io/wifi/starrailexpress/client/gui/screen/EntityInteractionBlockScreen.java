@@ -7,6 +7,7 @@ import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.client.gui.components.Button;
 import net.minecraft.client.gui.components.CycleButton;
 import net.minecraft.client.gui.components.EditBox;
+import net.minecraft.client.gui.components.Tooltip;
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.core.BlockPos;
 import net.minecraft.network.chat.Component;
@@ -472,6 +473,9 @@ public class EntityInteractionBlockScreen extends Screen {
                     action.roleWinId != null && !action.roleWinId.isEmpty() ? action.roleWinId : "?",
                     action.roleWinDescription != null && !action.roleWinDescription.isEmpty() ? action.roleWinDescription : "?").getString();
             case SEND_WELCOME -> Component.translatable("action.send_welcome").getString();
+            case TRIGGER_MEETING -> Component.translatable("action.trigger_meeting",
+                    meetingType(action.meetingEmergency),
+                    action.stringValue == null || action.stringValue.isBlank() ? "*" : action.stringValue).getString();
             case TRIGGER_SABOTAGE -> Component.translatable("action.trigger_sabotage",
                     action.sabotageDuration).getString();
         };
@@ -1211,6 +1215,11 @@ public class EntityInteractionBlockScreen extends Screen {
         }
     }
 
+    private static Component meetingType(boolean emergency) {
+        return Component.translatable(emergency ? "gui.entity_interaction_block.meeting_emergency"
+                : "gui.entity_interaction_block.meeting_normal");
+    }
+
     // 添加触发内容子界面
     private class AddActionScreen extends Screen {
         private final EntityInteractionBlockScreen parent;
@@ -1227,6 +1236,7 @@ public class EntityInteractionBlockScreen extends Screen {
         private boolean narratorInterrupt = false; // 语音播报是否打断
         private boolean clearTasks = true; // ADD_CUSTOM_TASK是否清空当前任务
         private EntityInteractionBlockEntity.TeamType selectedTeam = EntityInteractionBlockEntity.TeamType.ALL; // 阵营过滤
+        private boolean meetingEmergency;
         private int teleportTarget = 0; // 传送目标：0=触发玩家，1=随机玩家，2=所有玩家
         private int scrollY = 0;
         private static final int SCROLL_STEP = 15;
@@ -1783,6 +1793,20 @@ public class EntityInteractionBlockScreen extends Screen {
                             Component.translatable("gui.entity_interaction_block.modifier_id_desc"), b -> {})
                             .bounds(centerX - 100, y, 200, 15).build());
                 }
+                case TRIGGER_MEETING -> {
+                    addRenderableWidget(CycleButton.<Boolean>builder(EntityInteractionBlockScreen::meetingType)
+                            .withValues(false, true)
+                            .withInitialValue(meetingEmergency)
+                            .create(centerX - 100, y, 200, 20,
+                                    Component.translatable("gui.entity_interaction_block.meeting_type"),
+                                    (button, emergency) -> meetingEmergency = emergency));
+                    y += 28;
+                    Component hint = Component.translatable("gui.entity_interaction_block.meeting_victim_hint");
+                    stringInput = addRenderableWidget(new EditBox(font, centerX - 100, y, 200, 20, hint));
+                    stringInput.setHint(hint);
+                    stringInput.setTooltip(Tooltip.create(
+                            Component.translatable("gui.entity_interaction_block.meeting_victim_desc")));
+                }
                 // 其他类型不需要输入
             }
 
@@ -1800,7 +1824,8 @@ public class EntityInteractionBlockScreen extends Screen {
                     EntityInteractionBlockEntity.ActionType.BLOCK_COOLDOWN,
                     EntityInteractionBlockEntity.ActionType.END_BLACKOUT,
                     EntityInteractionBlockEntity.ActionType.FIX_MONITOR,
-                    EntityInteractionBlockEntity.ActionType.OUTPUT_REDSTONE
+                    EntityInteractionBlockEntity.ActionType.OUTPUT_REDSTONE,
+                    EntityInteractionBlockEntity.ActionType.TRIGGER_MEETING
             );
 
             if (!noTeamTypes.contains(selectedType)) {
@@ -1954,6 +1979,10 @@ public class EntityInteractionBlockScreen extends Screen {
             // 保存破坏任务持续时间（秒）
             if (selectedType == EntityInteractionBlockEntity.ActionType.TRIGGER_SABOTAGE && valueInput != null) {
                 try { action.sabotageDuration = Integer.parseInt(valueInput.getValue()); } catch (NumberFormatException e) {}
+            }
+
+            if (selectedType == EntityInteractionBlockEntity.ActionType.TRIGGER_MEETING) {
+                action.meetingEmergency = meetingEmergency;
             }
 
             // 保存阵营过滤参数

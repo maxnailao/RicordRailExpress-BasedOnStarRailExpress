@@ -33,6 +33,7 @@ import io.wifi.starrailexpress.content.vote.VoteSession.VoteResultOption;
 import io.wifi.starrailexpress.event.AllowPlayerDeath;
 import io.wifi.starrailexpress.event.AllowPlayerDeathWithKiller;
 import io.wifi.starrailexpress.event.MeetingEndEvent;
+import io.wifi.starrailexpress.event.MeetingParticipantEvent;
 import io.wifi.starrailexpress.event.MeetingStartEvent;
 import io.wifi.starrailexpress.event.MeetingVoteEndEvent;
 import io.wifi.starrailexpress.event.MeetingVoteOutEvent;
@@ -47,12 +48,14 @@ import io.wifi.starrailexpress.util.TrueFalseResult;
 import net.exmo.sre.meeting.network.MeetingSkipStateS2CPayload;
 import net.exmo.sre.meeting.network.MeetingStateS2CPayload;
 import net.exmo.sre.meeting.network.MeetingVoteResultS2CPayload;
+import net.fabricmc.fabric.api.event.lifecycle.v1.ServerLifecycleEvents;
 import net.fabricmc.fabric.api.event.lifecycle.v1.ServerTickEvents;
 import net.fabricmc.fabric.api.event.player.UseBlockCallback;
 import net.fabricmc.fabric.api.networking.v1.ServerPlayConnectionEvents;
 import net.fabricmc.fabric.api.networking.v1.ServerPlayNetworking;
 import net.minecraft.ChatFormatting;
 import net.minecraft.core.BlockPos;
+import net.minecraft.core.Holder;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.ListTag;
 import net.minecraft.network.chat.Component;
@@ -63,6 +66,7 @@ import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.sounds.SoundEvents;
 import net.minecraft.sounds.SoundSource;
 import net.minecraft.world.InteractionResult;
+import net.minecraft.world.effect.MobEffect;
 import net.minecraft.world.effect.MobEffectInstance;
 import net.minecraft.world.effect.MobEffects;
 import net.minecraft.world.level.block.Blocks;
@@ -124,11 +128,15 @@ public final class MeetingManager {
     }
 
     private static ServerLevel level;
+    private static VoteSession meetingVote;
     private static int phase = PHASE_NONE;
     private static long phaseEndTick;
     private static Vec3 center = Vec3.ZERO;
     private static String reporterName = "";
     private static String victimName = "";
+    private static final List<Holder<MobEffect>> MEETING_RESTRICTIONS = List.of(
+            ModEffects.MOVE_BANED, ModEffects.USED_BANED, ModEffects.NO_INSTINCT, ModEffects.SHOP_BANNED,
+            ModEffects.SKILL_BANED, ModEffects.SKILL_FREEZED, ModEffects.CCA_FREEZED);
     private static final Map<UUID, ReturnPos> participants = new LinkedHashMap<>();
     private static final Map<UUID, ArrayList<MobEffectInstance>> participantEffects = new LinkedHashMap<>();
     private static final List<Integer> seatEntityIds = new ArrayList<>();
@@ -178,6 +186,7 @@ public final class MeetingManager {
         });
 
         ServerTickEvents.END_SERVER_TICK.register(MeetingManager::tick);
+        ServerLifecycleEvents.SERVER_STOPPING.register(server -> reset());
         OnGameInitialized.EVENT.register((serverLevel) -> {
             reset();
         });
@@ -194,17 +203,44 @@ public final class MeetingManager {
                     MeetingManager.getCooldownUntilTick(), MeetingManager.getBellCooldownUntilTick(),
                     MeetingManager.getReportedBodies());
         });
+        // 会议期间掉线：游戏内离线即死亡，玩家不会再回到会议，所以这里只做两件事 ——
+        // 把他从会议名单里摘掉，并立刻收回会议施加的限制。后者必须在此刻做：那些效果都是
+        // -1（无限）时长，会跟着玩家存档写盘，等散会时再清就已经找不到这个人了，重连后
+        // 会永久卡在「不能移动 / 不能用技能」的会议状态里。
         ServerPlayConnectionEvents.DISCONNECT.register((handler, server) -> {
             UUID uuid = handler.player.getUUID();
-            participants.remove(uuid);
-            participantEffects.remove(uuid);
+            boolean wasParticipant = participants.remove(uuid) != null;
             manualSpeakers.remove(uuid);
+            skipVoters.remove(uuid);
+            speakCooldownUntil.remove(uuid);
+            // 只摘「无限时长」的会议残留：玩家可能正被其它系统（陷阱、技能）施加同名的有限时长
+            // 效果，那些不能碰。
+            if (wasParticipant || hasStaleMeetingRestriction(handler.player)) {
+                clearMeetingRestrictions(handler.player);
+                restoreParticipantEffects(handler.player);
+            }
+            ServerLevel serverLevel = level;
+            if (wasParticipant && isActive() && serverLevel != null) {
+                MeetingVoice.leaveAll(Set.of(uuid), server);
+                // 名单变了，留在会议里的玩家需要看到最新的参会者与跳过票数
+                broadcastState(serverLevel);
+                broadcastSkipState(serverLevel);
+            }
             refreshVoiceMuted();
+        });
+        // 重连兜底：服务器崩溃 / 旧存档会让玩家带着会议的无限时长限制重新上线，
+        // 而参会名单是开会那一刻定死的、掉线时已被摘除，所以重连进来的人一定不是参会者 ——
+        // 此时他身上若还挂着会议的限制，就只能是残留，直接清掉。
+        ServerPlayConnectionEvents.JOIN.register((handler, sender, server) -> {
+            ServerPlayer player = handler.getPlayer();
+            if (!participants.containsKey(player.getUUID()) && hasStaleMeetingRestriction(player)) {
+                clearMeetingRestrictions(player);
+            }
         });
 
         // 会议期间否决一切非投票死亡（forceKill 除外）
-        AllowPlayerDeath.EVENT.register((player, deathReason) -> !isActive());
-        AllowPlayerDeathWithKiller.EVENT.register((victim, killer, deathReason) -> !isActive());
+        AllowPlayerDeath.EVENT.register((player, deathReason) -> player.level() != level || !isActive());
+        AllowPlayerDeathWithKiller.EVENT.register((victim, killer, deathReason) -> victim.level() != level || !isActive());
     }
 
     public static void reset() {
@@ -219,6 +255,10 @@ public final class MeetingManager {
 
     public static boolean isActive() {
         return phase != PHASE_NONE;
+    }
+
+    public static boolean isActive(ServerLevel serverLevel) {
+        return level == serverLevel && isActive();
     }
 
     /** 夜晚等禁止投票的阶段：若已进入投票则直接结束会议。 */
@@ -359,7 +399,6 @@ public final class MeetingManager {
                 emergency) == TrueFalseResult.FALSE) {
             return false;
         }
-        skipVoters.clear();
         AreasSettings settings = settings(serverLevel);
         if (settings == null || !settings.meetingEnabled || isActive()) {
             return false;
@@ -386,7 +425,14 @@ public final class MeetingManager {
                 }
             }
         }
+        List<ServerPlayer> alive = serverLevel.players().stream()
+                .filter(GameUtils::isPlayerAliveAndSurvival)
+                // 其它玩法可通过事件保留本场景中的玩家。
+                .filter(MeetingParticipantEvent.ALLOW_PARTICIPANT.invoker()::allowParticipant)
+                .toList();
+        if (alive.isEmpty()) return false;
         TarotAssemblyManager.endMeeting(serverLevel);
+        skipVoters.clear();
         level = serverLevel;
         phase = PHASE_INTRO;
         phaseEndTick = now + INTRO_TICKS;
@@ -416,9 +462,6 @@ public final class MeetingManager {
 
         emergencyMeeting.set(emergency);
 
-        List<ServerPlayer> alive = new ArrayList<>(serverLevel.getServer().getPlayerList().getPlayers()).stream()
-                .filter(GameUtils::isPlayerAliveAndSurvival)
-                .toList();
         List<BlockPos> chairs = scanChairs(serverLevel, settings);
 
         int index = 0;
@@ -455,15 +498,10 @@ public final class MeetingManager {
             participant.fallDistance = 0.0F;
             participant.removeEffect(MobEffects.INVISIBILITY);
             participant.removeEffect(MobEffects.GLOWING);
-            participant.addEffect(new MobEffectInstance(ModEffects.MOVE_BANED, -1, 0, false, false, false));
-            participant.addEffect(new MobEffectInstance(ModEffects.NO_INSTINCT, -1, 0, false, false, false));
+            for (Holder<MobEffect> effect : MEETING_RESTRICTIONS) {
+                participant.addEffect(new MobEffectInstance(effect, -1, 0, false, false, false));
+            }
             participant.addEffect(new MobEffectInstance(MobEffects.NIGHT_VISION, -1, 0, false, false, false));
-            participant.addEffect(new MobEffectInstance(ModEffects.USED_BANED, -1, 0, false, false, false));
-            participant.addEffect(new MobEffectInstance(ModEffects.SHOP_BANNED, -1, 0, false, false, false));
-            participant.addEffect(new MobEffectInstance(ModEffects.SKILL_BANED, -1, 0, false, false, false));
-            participant
-                    .addEffect(new MobEffectInstance(ModEffects.SKILL_FREEZED, -1, 0, false, false, false));
-            participant.addEffect(new MobEffectInstance(ModEffects.CCA_FREEZED, -1, 0, false, false, false));
 
             index++;
         }
@@ -491,6 +529,8 @@ public final class MeetingManager {
         }
         ServerLevel serverLevel = level;
         phase = PHASE_NONE;
+        VoteManager.cancelVote(meetingVote);
+        meetingVote = null;
         AreasSettings settings = settings(serverLevel);
         cooldownUntilTick = serverLevel.getGameTime()
                 + (settings != null ? settings.meetingCooldownSeconds : 60) * 20L;
@@ -500,23 +540,8 @@ public final class MeetingManager {
             if (participant == null) {
                 continue;
             }
-            participant.stopRiding();
-            participant.removeEffect(ModEffects.MOVE_BANED);
-            participant.removeEffect(ModEffects.USED_BANED);
-            participant.removeEffect(ModEffects.NO_INSTINCT);
-            participant.removeEffect(ModEffects.SHOP_BANNED);
-            participant.removeEffect(ModEffects.SKILL_BANED);
-            participant.removeEffect(ModEffects.SKILL_FREEZED);
-            participant.removeEffect(ModEffects.CCA_FREEZED);
-            participant.removeEffect(MobEffects.NIGHT_VISION);
-            if (participantEffects.containsKey(participant.getUUID())) {
-                final var effects = participantEffects.get(participant.getUUID());
-                if (effects != null && !effects.isEmpty()) {
-                    for (final MobEffectInstance instance : effects) {
-                        participant.addEffect(instance);
-                    }
-                }
-            }
+            clearMeetingRestrictions(participant);
+            restoreParticipantEffects(participant);
             if (!participant.isSpectator()) {
                 ReturnPos pos = entry.getValue();
                 participant.teleportTo(serverLevel, pos.x(), pos.y(), pos.z(), Set.of(), pos.yaw(), pos.pitch());
@@ -551,6 +576,35 @@ public final class MeetingManager {
         level = null;
     }
 
+    /**
+     * 收回会议施加在玩家身上的限制效果。
+     * <p>
+     * 这些效果都由 {@link #startMeeting} 以 {@code -1}（无限）时长施加，会随玩家存档写盘。
+     * 参会者中途离线时 {@code participants} 里已经没有他，{@link #endMeeting} 遍历不到，
+     * 必须在断开当下就地摘掉，否则重连后会永久处于「不能移动 / 不能用技能」的状态。
+     */
+    private static void clearMeetingRestrictions(ServerPlayer player) {
+        player.stopRiding();
+        for (Holder<MobEffect> effect : MEETING_RESTRICTIONS) {
+            if (isInfinite(player, effect)) player.removeEffect(effect);
+        }
+        if (isInfinite(player, MobEffects.NIGHT_VISION)) player.removeEffect(MobEffects.NIGHT_VISION);
+    }
+
+    private static void restoreParticipantEffects(ServerPlayer player) {
+        List<MobEffectInstance> effects = participantEffects.remove(player.getUUID());
+        if (effects != null) effects.forEach(player::addEffect);
+    }
+
+    private static boolean hasStaleMeetingRestriction(ServerPlayer player) {
+        return MEETING_RESTRICTIONS.stream().anyMatch(effect -> isInfinite(player, effect));
+    }
+
+    private static boolean isInfinite(ServerPlayer player, Holder<MobEffect> effect) {
+        MobEffectInstance instance = player.getEffect(effect);
+        return instance != null && instance.isInfiniteDuration();
+    }
+
     // ==================== 跳过会议 ====================
 
     /**
@@ -577,9 +631,7 @@ public final class MeetingManager {
         ServerLevel serverLevel = level;
         broadcastSkipState(serverLevel);
         // 超过二分之一的存活玩家投了跳过 → 跳过会议（有投票则直接进入投票阶段）
-        long alive = new ArrayList<>(serverLevel.getServer().getPlayerList().getPlayers()).stream()
-                .filter(GameUtils::isPlayerAliveAndSurvival)
-                .count();
+        int alive = participants.size();
         if (alive > 0 && skipVoters.size() > alive / 2) {
             skipMeeting(serverLevel);
         }
@@ -609,15 +661,12 @@ public final class MeetingManager {
 
     /** 向全体玩家同步跳过计票状态。 */
     private static void broadcastSkipState(ServerLevel serverLevel) {
-        long alive = new ArrayList<>(serverLevel.getServer().getPlayerList().getPlayers()).stream()
-                .filter(GameUtils::isPlayerAliveAndSurvival)
-                .count();
-        MeetingSkipStateS2CPayload payload = new MeetingSkipStateS2CPayload(skipVoters.size(), (int) alive);
+        int alive = participants.size();
+        MeetingSkipStateS2CPayload payload = new MeetingSkipStateS2CPayload(skipVoters.size(), alive);
         for (ServerPlayer player : serverLevel.getServer().getPlayerList().getPlayers()) {
             ServerPlayNetworking.send(player, payload);
         }
     }
-
     // ==================== 发言 ====================
 
     /** 发言键 / GUI 触发。举手（开始发言）有冷却，放下发言不受限。 */
@@ -832,8 +881,9 @@ public final class MeetingManager {
         final AreasSettings areasSettings = areaCCA.areasSettings;
         final int voteTime = Math.max(VOTE_DURATION_MIN_SECONDS * 20, areasSettings.meetingVoteTimeSeconds * 20);
         phaseEndTick = serverLevel.getGameTime() + voteTime;
-        List<ServerPlayer> alive = new ArrayList<>(serverLevel.getServer().getPlayerList().getPlayers()).stream()
+        List<ServerPlayer> alive = serverLevel.getServer().getPlayerList().getPlayers().stream()
                 .filter(GameUtils::isPlayerAliveAndSurvival)
+                .filter(p -> participants.containsKey(p.getUUID()))
                 .toList();
         if (alive.size() <= 1) {
             endMeeting(false);
@@ -852,7 +902,9 @@ public final class MeetingManager {
         for (ServerPlayer p : alive)
             targetPlayers.add(p.getUUID());
         // ==================== 投票结束时按新规则处理 ====================
+        boolean emergency = emergencyMeeting.get();
         Consumer<VoteSession> callback = session -> {
+            if (session != meetingVote || !isActive(serverLevel)) return;
             String expelledName = "";
 
             // 第一步：统计所有选项的票数（实际计票应用"被投票倍率"，如呆呆鸟每票按 1.5 计）
@@ -888,7 +940,7 @@ public final class MeetingManager {
                         if (target != null && GameUtils.isPlayerAliveAndSurvival(target)) {
                             if (MeetingVoteOutEvent.EVENT.invoker().onVoteOut(serverLevel, target)) {
                                 VoteResultProcessor processor = areasSettings.meetingVoteProcessor;
-                                if (emergencyMeeting.get()) {
+                                if (emergency) {
                                     if (areasSettings.emergencyMeetingVoteProcessor != VoteResultProcessor.DEFAULT) {
                                         processor = areasSettings.emergencyMeetingVoteProcessor;
                                     }
@@ -922,7 +974,7 @@ public final class MeetingManager {
                                         }
                                         serverLevel.getServer().getCommandStorage().set(DATA_STORAGE_ID, tag);
                                         String func = areasSettings.meetingVoteProcessorFunction;
-                                        if (emergencyMeeting.get()
+                                        if (emergency
                                                 && areasSettings.emergencyMeetingVoteProcessorFunction != null
                                                 && !areasSettings.emergencyMeetingVoteProcessorFunction.isBlank()) {
                                             func = areasSettings.emergencyMeetingVoteProcessorFunction;
@@ -936,7 +988,7 @@ public final class MeetingManager {
                                         break;
                                     case GLOWING:
                                         target.addEffect(ModEffects.of(MobEffects.GLOWING,
-                                                emergencyMeeting.get()
+                                                emergency
                                                         ? areasSettings.emergencyMeetingVoteProcessorGlowingTime * 20
                                                         : areasSettings.meetingVoteProcessorGlowingTime * 20,
                                                 1, false, true,
@@ -972,7 +1024,7 @@ public final class MeetingManager {
 
             // 广播投票结果给所有玩家
             MeetingVoteResultS2CPayload resultPayload = new MeetingVoteResultS2CPayload(expelledName,
-                    emergencyMeeting.get(), entries);
+                    emergency, entries);
             for (ServerPlayer player : serverLevel.getServer().getPlayerList().getPlayers()) {
                 ServerPlayNetworking.send(player, resultPayload);
             }
@@ -980,7 +1032,7 @@ public final class MeetingManager {
         };
 
         // ==================== 开始投票 ====================
-        VoteManager.builder(Component.translatable("meeting.vote.title"))
+        meetingVote = VoteManager.builder(Component.translatable("meeting.vote.title"))
                 .options(options)
                 .duration(voteTime)
                 .allowReVote(areasSettings.meetingVoteAllowRevote)
@@ -999,6 +1051,10 @@ public final class MeetingManager {
                 })
                 .callback(callback)
                 .start();
+        if (meetingVote == null) {
+            endMeeting(false);
+            return;
+        }
         broadcastState(serverLevel);
     }
 

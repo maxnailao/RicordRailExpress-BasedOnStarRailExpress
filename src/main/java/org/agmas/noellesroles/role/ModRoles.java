@@ -3035,6 +3035,8 @@ public class ModRoles {
             SRERole.MoodType.FAKE, Integer.MAX_VALUE, true))
             .setNeutrals(true)
             .setNeutralForKiller(false)
+            .setCanSeeTeammateKiller(false)
+            .setCanUseInstinct(false)
             .setCanPickUpRevolver(false)
             .setCanBeRandomedByOtherRoles(false)
             .setCanSetSpawnInfoInConfig(false)

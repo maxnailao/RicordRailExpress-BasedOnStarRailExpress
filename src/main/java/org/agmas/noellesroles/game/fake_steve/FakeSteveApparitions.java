@@ -55,7 +55,7 @@ public final class FakeSteveApparitions {
             return false;
         }
         UUID id = UUID.randomUUID();
-        ACTIVE.put(target.getUUID(), new Apparition(id, position, commanded,
+        ACTIVE.put(target.getUUID(), new Apparition(id, target.serverLevel(), commanded,
                 target.serverLevel().getGameTime()));
         ServerPlayNetworking.send(target,
                 new FakeSteveApparitionS2CPacket(id, position.x, position.y, position.z, false));
@@ -65,19 +65,15 @@ public final class FakeSteveApparitions {
     static void tick(ServerLevel level, boolean hasPendingEvent) {
         long now = level.getGameTime();
         for (UUID targetId : List.copyOf(ACTIVE.keySet())) {
-            ServerPlayer target = level.getServer().getPlayerList().getPlayer(targetId);
             Apparition apparition = ACTIVE.get(targetId);
-            if (apparition == null || target == null || target.serverLevel() != level
-                    || !GameUtils.isPlayerAliveAndSurvival(target)) {
+            if (apparition == null || apparition.level != level) continue;
+            ServerPlayer target = level.getServer().getPlayerList().getPlayer(targetId);
+            if (target == null || target.serverLevel() != level || !GameUtils.isPlayerAliveAndSurvival(target)) {
                 ACTIVE.remove(targetId);
                 if (target != null) {
                     sendRemove(target, apparition);
                 }
-                if (apparition != null && !apparition.commanded) {
-                    FakeSteveDirector.requeuePendingEvent(level);
-                } else if (apparition != null) {
-                    notifyAdministrators(level, "command.noellesroles.fake_steve.spawn_cancelled");
-                }
+                requeueOrNotify(apparition);
                 continue;
             }
             if (now - apparition.spawnTick >= TIMEOUT_TICKS) {
@@ -95,12 +91,36 @@ public final class FakeSteveApparitions {
     }
 
     static void cancelAll(ServerLevel level) {
-        for (UUID targetId : List.copyOf(ACTIVE.keySet())) {
-            ServerPlayer player = level.getServer().getPlayerList().getPlayer(targetId);
-            Apparition apparition = ACTIVE.remove(targetId);
-            if (player != null && player.serverLevel() == level) {
-                sendRemove(player, apparition);
-            }
+        cancel(level, false);
+    }
+
+    static void cancelForPause(ServerLevel level) {
+        cancel(level, true);
+    }
+
+    private static void cancel(ServerLevel level, boolean requeue) {
+        var entries = ACTIVE.entrySet().iterator();
+        while (entries.hasNext()) {
+            var entry = entries.next();
+            Apparition apparition = entry.getValue();
+            if (apparition.level != level) continue;
+            entries.remove();
+            ServerPlayer player = level.getServer().getPlayerList().getPlayer(entry.getKey());
+            if (player != null && player.serverLevel() == level) sendRemove(player, apparition);
+            if (requeue) requeueOrNotify(apparition);
+        }
+    }
+
+    static void onDisconnect(ServerPlayer player) {
+        Apparition apparition = ACTIVE.remove(player.getUUID());
+        if (apparition != null) requeueOrNotify(apparition);
+    }
+
+    private static void requeueOrNotify(Apparition apparition) {
+        if (apparition.commanded) {
+            notifyAdministrators(apparition.level, "command.noellesroles.fake_steve.spawn_cancelled");
+        } else {
+            FakeSteveDirector.requeuePendingEvent(apparition.level);
         }
     }
 
@@ -108,6 +128,8 @@ public final class FakeSteveApparitions {
             FakeSteveApparitionObservationC2SPacket.Stage stage) {
         Apparition apparition = ACTIVE.get(player.getUUID());
         if (apparition == null || !apparition.id.equals(apparitionId)
+                || apparition.level != player.serverLevel()
+                || FakeSteveDirector.isControlSuspended(player.serverLevel())
                 || !FakeSteveDirector.isActive(player.serverLevel())
                 || !FakeSteveDirector.canGenerate(player.serverLevel())) {
             return;
@@ -203,14 +225,14 @@ public final class FakeSteveApparitions {
 
     private static final class Apparition {
         private final UUID id;
-        private final Vec3 position;
+        private final ServerLevel level;
         private final boolean commanded;
         private final long spawnTick;
         private boolean observed;
 
-        private Apparition(UUID id, Vec3 position, boolean commanded, long spawnTick) {
+        private Apparition(UUID id, ServerLevel level, boolean commanded, long spawnTick) {
             this.id = id;
-            this.position = position;
+            this.level = level;
             this.commanded = commanded;
             this.spawnTick = spawnTick;
         }

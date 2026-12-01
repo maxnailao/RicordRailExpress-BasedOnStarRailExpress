@@ -42,13 +42,13 @@ import java.util.UUID;
 @Environment(EnvType.CLIENT)
 public final class MeetingHud {
 
-    private static final int PANEL_TOP = 0xD81A1008;
-    private static final int PANEL_BOTTOM = 0xD820140A;
-    private static final int BORDER = 0xFF8B6914;
-    private static final int DECO = 0x33FFE8C0;
-    private static final int GOLD = 0xFFD4AF37;
-    private static final int TEXT = 0xFFFFF4DC;
-    private static final int MUTED = 0xFF9E8B6E;
+    private static final int PANEL_TOP = 0xD81A1A1A;
+    private static final int PANEL_BOTTOM = 0xD8242424;
+    private static final int BORDER = 0xFF4A3B2A;
+    private static final int DECO = 0x33F0C878;
+    private static final int GOLD = 0xFFD9A441;
+    static final int TEXT = 0xFFD9A441;
+    static final int MUTED = 0xFF8A7346;
     private static final int RED = 0xFFE06B65;
     private static final int GREEN = 0xFF72C17B;
 
@@ -64,7 +64,10 @@ public final class MeetingHud {
 
     private static void render(GuiGraphics g, DeltaTracker deltaTracker) {
         Minecraft client = Minecraft.getInstance();
-        if (client.player == null || client.level == null || client.options.hideGui) {
+        // 正在进行专属场景（如轮盘赌局）却不参会的玩家看不到会议界面，避免误以为自己在会中。
+        if (client.player == null || client.level == null || client.options.hideGui
+                || (MeetingClientHandler.phase != MeetingManager.PHASE_NONE
+                        && !MeetingClientHandler.participants.contains(client.player.getUUID()))) {
             return;
         }
         int phase = MeetingClientHandler.phase;
@@ -95,8 +98,8 @@ public final class MeetingHud {
         g.fillGradient(0, 0, w, barH, 0xF0100A05, 0xC0100A05);
         g.fillGradient(0, h - barH, w, h, 0xC0100A05, 0xF0100A05);
         if (barH > 2) {
-            g.fill(0, barH - 1, w, barH, 0x66D4AF37);
-            g.fill(0, h - barH, w, h - barH + 1, 0x66D4AF37);
+            g.fill(0, barH - 1, w, barH, 0x66D9A441);
+            g.fill(0, h - barH, w, h - barH + 1, 0x66D9A441);
         }
 
         boolean bodyFound = !MeetingClientHandler.victimName.isEmpty();
@@ -136,7 +139,7 @@ public final class MeetingHud {
             int lineHalf = (int) (w * 0.18F * lineT);
             int ly = (int) (h * 0.36F) + 18;
             g.fill(w / 2 - lineHalf, ly, w / 2 + lineHalf, ly + 1, GOLD);
-            g.fill(w / 2 - lineHalf / 2, ly + 3, w / 2 + lineHalf / 2, ly + 4, 0x88D4AF37);
+            g.fill(w / 2 - lineHalf / 2, ly + 3, w / 2 + lineHalf / 2, ly + 4, 0x88D9A441);
         }
 
         // 副标题渐显

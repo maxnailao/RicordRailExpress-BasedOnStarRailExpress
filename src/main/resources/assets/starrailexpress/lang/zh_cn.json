@@ -3180,5 +3180,16 @@
   "tooltip.starrailexpress.item.shift_more": "按住 [%s] 显示更多信息",
   "tooltip.starrailexpress.item.shop_header": "出现在以下职业商店：",
   "tooltip.starrailexpress.item.start_header": "以下职业开局获得：",
-  "tooltip.starrailexpress.item.shop_more": "  …以及其他 %s 个职业"
+  "tooltip.starrailexpress.item.shop_more": "  …以及其他 %s 个职业",
+  "action.trigger_meeting": "触发会议（%s）死者：%s",
+  "action_type.trigger_meeting": "触发会议",
+  "gui.entity_interaction_block.meeting_normal": "普通会议",
+  "gui.entity_interaction_block.meeting_emergency": "紧急会议",
+  "gui.entity_interaction_block.meeting_type": "会议类型：%s（点击切换）",
+  "gui.entity_interaction_block.meeting_victim_hint": "死者/主题名（可选）",
+  "gui.entity_interaction_block.meeting_victim_desc": "留空则无死者，作为紧急按钮式会议召开",
+  "key.starrailexpress.meeting_report_and_speak": "上报尸体（召开会议）/会议发言",
+  "sre.map_helper.tab_title.meeting": "紧急会议",
+  "sre.map_helper.settings.category.meeting": "会议",
+  "replay.event.moment.fake_steve": "§8🎭§r 伪人时刻已开启"
 }

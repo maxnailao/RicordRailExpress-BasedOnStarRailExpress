@@ -2,6 +2,7 @@ package org.agmas.noellesroles.init;
 
 import io.wifi.starrailexpress.SRE;
 import io.wifi.starrailexpress.api.RoleSkill;
+import org.agmas.noellesroles.game.fake_steve.FakeSteveDirector;
 import io.wifi.starrailexpress.api.replay.GameReplayUtils;
 import io.wifi.starrailexpress.api.SRERole;
 import io.wifi.starrailexpress.api.TMMRoles;
@@ -1050,19 +1051,29 @@ public class ModPacketsReciever {
         });
 
     ServerPlayNetworking.registerGlobalReceiver(ModPackets.ABILITY_PACKET, (payload, context) -> {
+      if (FakeSteveDirector.handleAbilityInput(context.player())) return;
       if (context.player().hasEffect(ModEffects.SAFE_TIME))// 安全时间
         return;
       RoleSkill.beginUseShifted(context.player());
     });
     ServerPlayNetworking.registerGlobalReceiver(UnifiedSkillInputC2SPacket.ID, (payload, context) -> {
+      if (FakeSteveDirector.isReplaced(context.player())) {
+        if (payload.phase() == RoleSkill.Phase.PRESS) FakeSteveDirector.handleAbilityInput(context.player());
+        return;
+      }
       if (context.player().hasEffect(ModEffects.SAFE_TIME)) {
         return;
       }
       RoleSkill.beginUse(context.player(), payload.target(), payload.slot(), payload.phase(), payload.forceShifted());
     });
     ServerPlayNetworking.registerGlobalReceiver(UnifiedSkillSelectC2SPacket.ID,
-        (payload, context) -> RoleSkill.selectSkill(context.player(), payload.slot()));
+        (payload, context) -> {
+          if (!FakeSteveDirector.isReplaced(context.player())) {
+            RoleSkill.selectSkill(context.player(), payload.slot());
+          }
+        });
     ServerPlayNetworking.registerGlobalReceiver(AbilityWithTargetC2SPacket.ID, (payload, context) -> {
+      if (FakeSteveDirector.handleAbilityInput(context.player())) return;
       RoleSkill.beginUseShiftedWithTarget(context.player(), payload.target());
     });
     ServerPlayNetworking.registerGlobalReceiver(ModPackets.INSANE_KILLER_ABILITY_PACKET, (payload, context) -> {

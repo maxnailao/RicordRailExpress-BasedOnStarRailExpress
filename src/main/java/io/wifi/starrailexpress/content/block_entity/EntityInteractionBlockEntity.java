@@ -1348,6 +1348,11 @@ public class EntityInteractionBlockEntity extends BlockEntity {
     private void executeSpecialAction(TriggerAction action, ServerPlayer player, ServerLevel world, BlockPos pos,
             long currentGameTime) {
         switch (action.type) {
+            case TRIGGER_MEETING -> {
+                String victim = action.stringValue;
+                net.exmo.sre.meeting.MeetingApi.startMeeting(world, player,
+                        victim == null || victim.isBlank() ? null : victim, action.meetingEmergency);
+            }
             case EXECUTE_COMMAND -> {
                 String command = action.stringValue.replace("<player>", player.getGameProfile().getName());
                 command = replaceRelativeCoordinates(command, pos);
@@ -1908,7 +1913,8 @@ public class EntityInteractionBlockEntity extends BlockEntity {
         REMOVE_MODIFIER, // 为玩家移除修饰符
         ROLE_CUSTOM_WIN, // 带绑定职业的自定义获胜
         SEND_WELCOME, // 发送欢迎报幕
-        TRIGGER_SABOTAGE // 触发破坏任务
+        TRIGGER_SABOTAGE,
+        TRIGGER_MEETING
     }
 
     // 条件数据类
@@ -1995,6 +2001,7 @@ public class EntityInteractionBlockEntity extends BlockEntity {
         public String roleWinId = ""; // 职业ID
         public String roleWinDescription = ""; // 获胜描述（标题）
         public String roleWinSubtitle = ""; // 获胜子标题
+        public boolean meetingEmergency;
         public int sabotageDuration = 60; // 破坏任务持续时间（秒，用于TRIGGER_SABOTAGE）
 
         public CompoundTag toNbt() {
@@ -2016,6 +2023,7 @@ public class EntityInteractionBlockEntity extends BlockEntity {
             tag.putString("RoleWinDescription", roleWinDescription != null ? roleWinDescription : "");
             tag.putString("RoleWinSubtitle", roleWinSubtitle != null ? roleWinSubtitle : "");
             tag.putInt("SabotageDuration", sabotageDuration);
+            tag.putBoolean("MeetingEmergency", meetingEmergency);
             return tag;
         }
 
@@ -2054,6 +2062,7 @@ public class EntityInteractionBlockEntity extends BlockEntity {
             if (action.roleWinDescription.isEmpty()) action.roleWinDescription = "";
             action.roleWinSubtitle = tag.getString("RoleWinSubtitle");
             if (action.roleWinSubtitle.isEmpty()) action.roleWinSubtitle = "";
+            action.meetingEmergency = tag.getBoolean("MeetingEmergency");
             action.sabotageDuration = tag.contains("SabotageDuration") ? tag.getInt("SabotageDuration") : 60;
             return action;
         }

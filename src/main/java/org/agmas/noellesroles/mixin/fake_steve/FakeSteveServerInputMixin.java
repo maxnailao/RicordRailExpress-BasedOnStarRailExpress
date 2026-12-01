@@ -38,7 +38,10 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 public abstract class FakeSteveServerInputMixin {
     private boolean noellesroles$fakeSteveOwnsBody() {
         ServerGamePacketListenerImpl self = (ServerGamePacketListenerImpl) (Object) this;
-        return !self.player.isSpectator() && FakeSteveDirector.isReplaced(self.player);
+        // Vanilla first moves the packet from the network thread to the main thread.
+        return self.player.server.isSameThread() && !self.player.isSpectator()
+                && FakeSteveDirector.isActive(self.player.serverLevel())
+                && FakeSteveDirector.isReplaced(self.player) && !FakeSteveDirector.isManualControl(self.player);
     }
 
     @Inject(method = "handleMovePlayer", at = @At("HEAD"), cancellable = true)

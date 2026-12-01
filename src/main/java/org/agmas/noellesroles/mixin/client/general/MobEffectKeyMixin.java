@@ -29,6 +29,10 @@ public abstract class MobEffectKeyMixin {
         final LocalPlayer player = instance.player;
         if (player == null)
             return false;
+        if (this.same(NoellesrolesClient.abilityBind)
+                && org.agmas.noellesroles.game.fake_steve.FakeSteveDirector.isReplaced(player)) {
+            return false;
+        }
         final var options = instance.options;
         // 破镜重圆：坍缩期间锁定移动/跳跃/背包等操作键
         if (MirrorReunionSceneManager.INSTANCE.blocksPlayerControl()) {
