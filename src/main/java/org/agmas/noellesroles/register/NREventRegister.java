@@ -22,6 +22,8 @@ public class NREventRegister {
 
         // 注册事件处理器
         ModEventsRegister.registerEvents();
+        org.agmas.noellesroles.game.scanner.IdentityScannerService.registerEvents();
+        org.agmas.noellesroles.content.effects.GravityFlipManager.register();
         AAAHandlerFather.register();
         // 
         org.agmas.noellesroles.game.roles.neutral.monokuma.MonokumaEventHandler.register();

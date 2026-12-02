@@ -148,6 +148,9 @@ public interface TMMBlockEntities {
   BlockEntityType<MirrorBlockEntity> MIRROR = registrar.create("mirror",
       BlockEntityType.Builder.of(MirrorBlockEntity::new, TMMBlocks.MIRROR));
 
+  BlockEntityType<FakeSunBlockEntity> FAKE_SUN = registrar.create("fake_sun",
+      BlockEntityType.Builder.of(FakeSunBlockEntity::new, SREBlocks.FAKE_SUN));
+
   static void initialize() {
     registrar.registerEntries();
   }

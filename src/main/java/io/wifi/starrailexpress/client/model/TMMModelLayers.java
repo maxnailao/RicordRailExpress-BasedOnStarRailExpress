@@ -14,6 +14,7 @@ import net.minecraft.client.model.PlayerModel;
 import net.minecraft.client.model.geom.ModelLayerLocation;
 import net.minecraft.client.model.geom.builders.CubeDeformation;
 import net.minecraft.client.model.geom.builders.LayerDefinition;
+import org.agmas.noellesroles.init.ModSceneBlocks;
 import net.minecraft.client.renderer.RenderType;
 public interface TMMModelLayers {
     ModelLayerLocation SMALL_DOOR = layer("small_door");
@@ -25,6 +26,11 @@ public interface TMMModelLayers {
     ModelLayerLocation PLAYER_SKELETON = layer("player_skeleton");
 
     static void initialize() {
+        BlockRenderLayerMap.INSTANCE.putBlock(ModSceneBlocks.BREAKING_BRIDGE, RenderType.translucent());
+        BlockRenderLayerMap.INSTANCE.putBlock(ModSceneBlocks.FAKE_BLOCK, RenderType.translucent());
+        BlockRenderLayerMap.INSTANCE.putBlock(SREBlocks.GRAY_BLUE_PORTAL, RenderType.translucent());
+        BlockRenderLayerMap.INSTANCE.putBlock(SREBlocks.GRAY_PORTAL, RenderType.translucent());
+        BlockRenderLayerMap.INSTANCE.putBlock(SREBlocks.FAKE_SUN, RenderType.cutout());
         BlockRenderLayerMap.INSTANCE.putBlock(SREBlocks.TRAIN_TORCH, RenderType.cutout());
         BlockRenderLayerMap.INSTANCE.putBlock(SREBlocks.WALL_TRAIN_TORCH, RenderType.cutout());
         BlockRenderLayerMap.INSTANCE.putBlock(SREBlocks.TRAIN_TORCH_LEVER, RenderType.cutout());

@@ -79,6 +79,9 @@ public class MorphlingKnifeDummyEntity extends PathfinderMob {
     public void setup(Player owner, UUID skinPlayerUuid, int lifetimeTicks, float yaw) {
         this.ownerUuid = owner.getUUID();
         this.ownerCache = owner;
+        if (owner instanceof net.minecraft.server.level.ServerPlayer serverPlayer) {
+            org.agmas.noellesroles.content.effects.GravityFlipEntityHandler.bind(serverPlayer, this);
+        }
         this.entityData.set(SKIN_UUID, Optional.ofNullable(skinPlayerUuid));
         this.remainingLifetime = lifetimeTicks;
         this.forwardYaw = yaw;

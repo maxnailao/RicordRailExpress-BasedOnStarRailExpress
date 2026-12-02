@@ -933,11 +933,22 @@ public class SREPlayerTaskComponent implements RoleComponent, ServerTickingCompo
 
         @Override
         public void tick(@NotNull Player player) {
-            // 玩家必须在跑步状态下才能完成锻炼任务
-            if (player.level().getBlockState(player.blockPosition().offset(0, -1, 0))
-                    .getBlock() == Blocks.BLACK_CONCRETE && this.timer > 0) {
+            if (this.timer > 0 && isExerciseSurface(player)) {
                 this.timer--;
             }
+        }
+
+        private static boolean isExerciseSurface(Player player) {
+            var level = player.level();
+            var feetPos = player.blockPosition();
+            var belowState = level.getBlockState(feetPos.below());
+            if (belowState.is(Blocks.BLACK_CONCRETE)
+                    || belowState.is(org.agmas.noellesroles.init.ModSceneBlocks.TREADMILL_BLOCK)
+                    || belowState.is(org.agmas.noellesroles.init.ModSceneBlocks.TREADMILL)) {
+                return true;
+            }
+            var feetState = level.getBlockState(feetPos);
+            return feetState.is(org.agmas.noellesroles.init.ModSceneBlocks.TREADMILL);
         }
 
         @Override

@@ -179,6 +179,7 @@ public class SREEventRegister {
             ReplayBoardService.tick(serv);
             SceneAssetServer.tick(serv);
             FastMapPaster.tick(serv);
+            io.wifi.starrailexpress.content.block.SpaceAirGravityRuntime.flush();
             MapEditSessionManager.tick(serv);
         });
         ServerPlayConnectionEvents.JOIN.register((handler, sender, server) -> {

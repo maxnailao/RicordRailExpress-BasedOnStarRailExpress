@@ -89,6 +89,7 @@ public class SRECommandRegister {
             ShieldCommand.register(dispatcher);
             StaminaCommand.register(dispatcher);
             SceneCommand.register(dispatcher);
+            BreakingAndFakeBlockCommand.register(dispatcher, registryAccess, environment);
             SceneEventCommand.register(dispatcher);
             SceneTaskCommand.register(dispatcher);
             io.wifi.starrailexpress.content.command.MinigameTaskCommand.register(dispatcher);

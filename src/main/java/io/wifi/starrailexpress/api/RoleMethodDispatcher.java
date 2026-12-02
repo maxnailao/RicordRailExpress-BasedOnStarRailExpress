@@ -147,6 +147,10 @@ public class RoleMethodDispatcher {
     }
 
     public static InteractionResult callOnDropItem(Player player, ItemStack item) {
+        InteractionResult scannerResult = org.agmas.noellesroles.content.item.PortableIdentityScannerItem.beforeDrop(player, item);
+        if (scannerResult != InteractionResult.PASS) {
+            return scannerResult;
+        }
         SRERole role = getCurrentRole(player);
         if (role != null) {
             return role.onDropItem(player, item);

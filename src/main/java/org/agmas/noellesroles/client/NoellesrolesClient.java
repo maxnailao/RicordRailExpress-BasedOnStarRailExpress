@@ -232,6 +232,11 @@ public class NoellesrolesClient implements ClientModInitializer {
 
     @Override
     public void onInitializeClient() {
+        IdentityScannerClient.register();
+        net.fabricmc.fabric.api.client.networking.v1.ClientPlayConnectionEvents.DISCONNECT.register((handler, client) ->
+                org.agmas.noellesroles.content.effects.GravityFlipManager.clearClient());
+        org.agmas.noellesroles.client.map.AreaMapManager.register();
+        org.agmas.noellesroles.client.map.AreaMapHud.register();
         TimeRewindClientEffect.initialize();
         DeathReactionClientHandle.register();
         FakeSteveClient.register();
@@ -309,6 +314,9 @@ public class NoellesrolesClient implements ClientModInitializer {
                 ctx -> new SmallDoorBlockEntityRenderer(SRE.watheId("textures/entity/anthracite_steel_door.png"),
                         ctx));
 
+        BlockEntityRenderers.register(org.agmas.noellesroles.init.ModSceneBlocks.BREAKING_BRIDGE_ENTITY,
+                org.agmas.noellesroles.client.renderer.BreakingBridgeBlockEntityRenderer::new);
+
         BlockEntityRenderers.register(SREFumoBlocks.PLUSH_BLOCK_ENTITY, SREPlushBlockEntityRenderer::new);
 
         // 厨师「客户端」食物盘 / 饮料盘：盘内物品的渲染（BE 由 ClientChefTrayManager 在客户端挂上）
@@ -322,6 +330,8 @@ public class NoellesrolesClient implements ClientModInitializer {
                 org.agmas.noellesroles.init.ModSceneBlocks.POISON_ZONE, RenderType.translucent());
         BlockRenderLayerMap.INSTANCE.putBlock(
                 org.agmas.noellesroles.init.ModSceneBlocks.FOG_ZONE, RenderType.translucent());
+        BlockRenderLayerMap.INSTANCE.putBlock(
+                org.agmas.noellesroles.init.ModSceneBlocks.ANTI_GRAVITY_BLOCK, RenderType.translucent());
         LoopingMirrorClientRenderer.register();
         // 灌木（树叶贴图）使用 cutout 渲染层
         BlockRenderLayerMap.INSTANCE.putBlock(
@@ -670,6 +680,32 @@ public class NoellesrolesClient implements ClientModInitializer {
                 org.agmas.noellesroles.game.roles.neutral.cipher.CipherSelfXrayRenderer::render);
         // 密客：无人机驾驶时对全员按阵营染色透视（悍匪橙 / 杀手同伙红 / 其余粉）
         org.agmas.noellesroles.game.roles.neutral.cipher.CipherSelfXrayRenderer.registerFactionHighlight();
+
+        // 反重力方块状态同步（S2C）：维护客户端反重力集合，供本地物理预测 / 模型倒立 / 相机翻转读取
+        ClientPlayNetworking.registerGlobalReceiver(GravityFlipS2CPacket.ID,
+                (payload, context) -> context.client().execute(() ->
+                        org.agmas.noellesroles.content.effects.GravityFlipManager
+                                .setClientFlipped(payload.playerId(), payload.flipped())));
+        ClientPlayNetworking.registerGlobalReceiver(OpenWeightliftingMinigameS2CPacket.ID, (payload, context) -> {
+            context.client().execute(() -> context.client()
+                    .setScreen(new org.agmas.noellesroles.client.screen.WeightliftingMinigameScreen(
+                            payload.benchPos(), payload.hasExerciseTask())));
+        });
+        ClientPlayNetworking.registerGlobalReceiver(WeightliftingPoseS2CPacket.ID, (payload, context) -> {
+            context.client().execute(() -> {
+                org.agmas.noellesroles.game.minigame.weightlifting.WeightliftingMinigameSessions
+                        .setClientLying(payload.playerId(), payload.lying());
+                if (context.client().level != null) {
+                    var target = context.client().level.getPlayerByUUID(payload.playerId());
+                    if (target != null) {
+                        target.setPose(payload.lying()
+                                ? net.minecraft.world.entity.Pose.SLEEPING
+                                : net.minecraft.world.entity.Pose.STANDING);
+                        target.refreshDimensions();
+                    }
+                }
+            });
+        });
 
         ClientPlayNetworking.registerGlobalReceiver(ReasonerOpenScreenS2CPacket.ID, (payload, context) -> {
             context.client().execute(() -> context.client().setScreen(new ReasonerCompassScreen(payload)));

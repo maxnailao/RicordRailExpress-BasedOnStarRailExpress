@@ -3883,5 +3883,16 @@
   "sre.custom_content.setblock.success": "§aPlaced custom block %s at %s",
   "sre.custom_content.reload.all": "§aReloaded all custom content: %d/4 items",
   "sre.custom_content.manage.search_hint": "Search id / display name",
-  "sre.custom_content.manage.no_match": "No matching content"
+  "sre.custom_content.manage.no_match": "No matching content",
+  "block.starrailexpress.space_air": "Space Air",
+  "item_group.starrailexpress.space_air": "Space Air",
+  "tooltip.starrailexpress.space_air.state": "Block state gravity = %s",
+  "tooltip.starrailexpress.space_air.modifier": "Gravity modifier ADD_MULTIPLIED_TOTAL = %s (%s)",
+  "item.starrailexpress.breaking_bridge_tool": "Broken Bridge Generator",
+  "item.starrailexpress.fake_block_tool": "Fake Block Generator",
+  "item.starrailexpress.fake_block_tool.restore": "Restored block to original block [%s]",
+  "item.starrailexpress.fake_block_tool.clear": "Cleared display data for this block.",
+  "block.starrailexpress.gray_blue_portal": "Gray-Blue Nether Portal Decor Block",
+  "block.starrailexpress.gray_portal": "Gray Nether Portal Decor Block",
+  "block.starrailexpress.fake_sun": "Fake Sun"
 }

@@ -174,7 +174,23 @@ AFK管理
 - **权限**: 2
 - **示例**: `/tmm:reloadMapConfig`
 
+### 场景方块配置
+
+| 命令 | 用途 |
+| --- | --- |
+| `/sre:breaking_bridge <pos> info` | 查看易碎桥的显示方块、裂纹阶段和时长。 |
+| `/sre:breaking_bridge <pos> set broken_stage <0–9>` | 设置裂纹阶段。 |
+| `/sre:breaking_bridge <pos> set time <breaking_ticks> <restoring_ticks>` | 设置断裂和恢复时间，单位为游戏刻。 |
+| `/sre:breaking_bridge <pos> set block_state <block>` | 设置显示用的方块状态。 |
+| `/sre:breaking_bridge <pos> set from <source_pos>` | 复制指定位置的显示状态和方块实体数据。 |
+
+以上命令需要权限等级 2。使用 `/sre:fake_block` 可用相同操作配置伪装渲染方块。
+
 ## 统计和界面命令
+
+### `sre:client screen AreaMap`
+
+打开当前区域的完整地图。也可手持区域地图右键打开，小地图在手持时显示。
 
 ### `tmm:showStats [player]`
 显示统计

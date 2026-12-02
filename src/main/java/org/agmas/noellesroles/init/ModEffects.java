@@ -21,6 +21,7 @@ import org.agmas.noellesroles.Noellesroles;
 import org.agmas.noellesroles.component.GhostStateComponent;
 import org.agmas.noellesroles.content.effects.NightmareEffect;
 import org.agmas.noellesroles.content.effects.NoCollideEffect;
+import org.agmas.noellesroles.content.effects.GravityFlipEffect;
 import org.agmas.noellesroles.content.effects.SimpleMobEffect;
 import org.agmas.noellesroles.content.effects.TimeStopEffect;
 import org.agmas.noellesroles.content.effects.VirtualHealthRestoreEffect;
@@ -533,6 +534,8 @@ public class ModEffects {
      */
     public static final Holder<MobEffect> NIGHTMARE = register("nightmare", new NightmareEffect());
 
+    public static final Holder<MobEffect> GRAVITY_FLIP = register("gravity_flip", new GravityFlipEffect());
+
     /**
      * 领域标记（各领域共享）：
      * - 中性效果，幽紫色
@@ -541,7 +544,7 @@ public class ModEffects {
      * 由各领域在进入时授予对应等级，离场时移除。
      */
     public static final Holder<MobEffect> DOMAIN_MARK = register("domain_mark",
-            new SimpleMobEffect(MobEffectCategory.NEUTRAL, 0x9B59B6));
+            new org.agmas.noellesroles.content.effects.DomainMarkEffect());
 
     /**
      * 破镜重圆：客户端世界坍缩回溯特效。

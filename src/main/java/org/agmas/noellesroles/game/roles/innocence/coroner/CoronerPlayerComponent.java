@@ -15,6 +15,9 @@ import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec3;
 import org.agmas.noellesroles.Noellesroles;
+import io.wifi.starrailexpress.game.GameUtils;
+import org.agmas.noellesroles.game.scanner.IdentityScannerLedger;
+import org.agmas.noellesroles.game.scanner.IdentityScannerService;
 import org.agmas.noellesroles.role.ModRoles;
 import org.jetbrains.annotations.NotNull;
 
@@ -58,9 +61,18 @@ public class CoronerPlayerComponent extends SREAbilityPlayerComponent {
     /** 正在搬起的尸体实体（瞬态） */
     private transient PlayerBodyEntity carriedBody = null;
 
+    private long scannerDropReadyAt = -1;
+
     public CoronerPlayerComponent(Player player) {
         super(player);
         this.player = player;
+    }
+
+    public int scannerDropRemaining() {
+        long deadline = player instanceof ServerPlayer owner
+                ? IdentityScannerService.coronerDropReadyAt(owner) : scannerDropReadyAt;
+        return deadline < 0 ? IdentityScannerLedger.CORONER_DROP_LOCK_TICKS
+                : IdentityScannerLedger.remaining(deadline, GameUtils.getTicksFromGameStart(player.level()));
     }
 
     @Override
@@ -70,6 +82,7 @@ public class CoronerPlayerComponent extends SREAbilityPlayerComponent {
 
     @Override
     public void init() {
+        this.scannerDropReadyAt = -1;
         this.cooldown = 0;
         this.carryTicks = 0;
         this.carriedBodyUuid = null;
@@ -238,6 +251,14 @@ public class CoronerPlayerComponent extends SREAbilityPlayerComponent {
             return;
         }
 
+        if (player instanceof ServerPlayer owner) {
+            long deadline = IdentityScannerService.coronerDropReadyAt(owner);
+            if (deadline != scannerDropReadyAt) {
+                scannerDropReadyAt = deadline;
+                sync();
+            }
+        }
+
         // 旁观者模式立刻解除搬起
         if (player.isSpectator()) {
             if (this.carriedBody != null) {
@@ -318,6 +339,7 @@ public class CoronerPlayerComponent extends SREAbilityPlayerComponent {
     public void writeToSyncNbt(@NotNull CompoundTag tag, @NotNull HolderLookup.Provider registryLookup) {
         tag.putInt("Cooldown", this.cooldown);
         tag.putInt("CarryTicks", this.carryTicks);
+        if (scannerDropReadyAt >= 0) tag.putLong("ScannerDropReadyAt", scannerDropReadyAt);
         if (this.carriedBodyUuid != null) {
             tag.putUUID("CarriedBodyUuid", this.carriedBodyUuid);
         }
@@ -327,6 +349,7 @@ public class CoronerPlayerComponent extends SREAbilityPlayerComponent {
     public void readFromSyncNbt(@NotNull CompoundTag tag, @NotNull HolderLookup.Provider registryLookup) {
         this.cooldown = tag.getInt("Cooldown");
         this.carryTicks = tag.getInt("CarryTicks");
+        scannerDropReadyAt = tag.contains("ScannerDropReadyAt") ? tag.getLong("ScannerDropReadyAt") : -1;
         if (tag.contains("CarriedBodyUuid")) {
             this.carriedBodyUuid = tag.getUUID("CarriedBodyUuid");
             if (player.level() != null) {

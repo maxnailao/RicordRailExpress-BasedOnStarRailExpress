@@ -13,6 +13,7 @@ import net.fabricmc.fabric.api.client.rendering.v1.EntityRendererRegistry;
 import net.minecraft.ChatFormatting;
 import net.minecraft.client.CameraType;
 import net.minecraft.client.Minecraft;
+import org.agmas.noellesroles.content.item.AreaMapItem;
 import net.minecraft.client.gui.screens.MenuScreens;
 import net.minecraft.client.renderer.entity.NoopRenderer;
 import net.minecraft.client.renderer.entity.ThrownItemRenderer;
@@ -131,6 +132,13 @@ public class RicesRoleRhapsodyClient implements ClientModInitializer {
                 return;
             client.setScreen(new ConspiratorScreen());
         };
+        AreaMapItem.openScreenCallback = () -> {
+            Minecraft client = Minecraft.getInstance();
+            if (client.player == null)
+                return;
+            client.setScreen(new org.agmas.noellesroles.client.screen.AreaMapScreen());
+        };
+
         DeductionBookItem.openScreenCallback = () -> {
             Minecraft client = Minecraft.getInstance();
             if (client.player == null)

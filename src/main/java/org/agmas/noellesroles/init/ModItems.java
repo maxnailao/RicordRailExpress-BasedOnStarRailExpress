@@ -71,6 +71,9 @@ public class ModItems {
     public static final Item KIDNAP_ROPE = register(
             new KidnapRopeItem(new Item.Properties().stacksTo(1).durability(2)),
             "kidnap_rope", ROLE_ITEMS_GROUP);
+    public static final Item AREA_MAP = register(
+            new AreaMapItem(new Item.Properties().stacksTo(1)),
+            "area_map", TOOLS_GROUP);
     public static final Item REASONER_COMPASS = register(
             new ReasonerCompassItem(new Item.Properties().stacksTo(1)),
             "reasoner_compass", ROLE_ITEMS_GROUP);
@@ -103,6 +106,9 @@ public class ModItems {
             "bandit_revolver", WEAPONS_GROUP);
     public static final String PILL_POISONOUS_KEY = "poisonous";
 
+    public static final Item PORTABLE_IDENTITY_SCANNER = register(
+            new PortableIdentityScannerItem(new Item.Properties().stacksTo(1)),
+            "portable_identity_scanner", TOOLS_GROUP);
     public static final Item COOKED_FOOD = register(
             new ChefFoodItem(new Item.Properties().stacksTo(1)), "cooked_food",
             CONSUMABLES_GROUP);

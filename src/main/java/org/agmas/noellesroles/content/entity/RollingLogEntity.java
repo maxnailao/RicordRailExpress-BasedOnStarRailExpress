@@ -36,6 +36,7 @@ public class RollingLogEntity extends Entity {
     private double dirZ;
     private double velocityY = 0;
     private int life = MAX_LIFE;
+    private boolean safe;
 
     public RollingLogEntity(EntityType<?> type, Level level) {
         super(type, level);
@@ -43,9 +44,18 @@ public class RollingLogEntity extends Entity {
     }
 
     public static RollingLogEntity spawn(ServerLevel level, Vec3 pos, Direction dir) {
+        return spawn(level, pos, dir, false);
+    }
+
+    public static RollingLogEntity spawnSafe(ServerLevel level, Vec3 pos, Direction dir) {
+        return spawn(level, pos, dir, true);
+    }
+
+    private static RollingLogEntity spawn(ServerLevel level, Vec3 pos, Direction dir, boolean safe) {
         RollingLogEntity e = new RollingLogEntity(ModEntities.ROLLING_LOG, level);
         e.setPos(pos.x, pos.y, pos.z);
         e.setYRot(dir.toYRot());
+        e.safe = safe;
         e.dirX = dir.getStepX();
         e.dirZ = dir.getStepZ();
         e.setDeltaMovement(e.dirX * SPEED, 0, e.dirZ * SPEED);
@@ -63,6 +73,7 @@ public class RollingLogEntity extends Entity {
         this.dirX = tag.getDouble("DirX");
         this.dirZ = tag.getDouble("DirZ");
         this.life = tag.getInt("Life");
+        this.safe = tag.getBoolean("Safe");
     }
 
     @Override
@@ -70,6 +81,7 @@ public class RollingLogEntity extends Entity {
         tag.putDouble("DirX", this.dirX);
         tag.putDouble("DirZ", this.dirZ);
         tag.putInt("Life", this.life);
+        tag.putBoolean("Safe", this.safe);
     }
 
     @Override
@@ -128,7 +140,14 @@ public class RollingLogEntity extends Entity {
         List<Player> hit = level.getEntitiesOfClass(Player.class, this.getBoundingBox().inflate(0.15),
                 p -> p.isAlive() && !p.isCreative() && !p.isSpectator());
         for (Player p : hit) {
-            GameUtils.forceKillPlayer(p, true, null, GameConstants.DeathReasons.LOG_CRUSH);
+            if (safe) {
+                if (p.getHealth() > 1.0F) {
+                    p.hurt(level.damageSources().generic(), 1.0F);
+                }
+                p.knockback(2.5, -this.dirX, -this.dirZ);
+            } else {
+                GameUtils.forceKillPlayer(p, true, null, GameConstants.DeathReasons.LOG_CRUSH);
+            }
         }
 
         // ── 粒子 + 音效 ──

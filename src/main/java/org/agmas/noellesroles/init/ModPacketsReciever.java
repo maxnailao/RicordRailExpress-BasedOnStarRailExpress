@@ -85,6 +85,10 @@ import java.util.function.Predicate;
 
 public class ModPacketsReciever {
   public static void registerPackets() {
+    ServerPlayNetworking.registerGlobalReceiver(org.agmas.noellesroles.packet.IdentityScannerRequestC2SPacket.ID,
+        (payload, context) -> context.server().execute(() ->
+            org.agmas.noellesroles.game.scanner.IdentityScannerService.handleRequest(
+                context.player(), payload.pos(), payload.scan())));
 
     // 对话 NPC：客户端选择对话选项，服务端校验后执行选项配置的命令（如有）
     ServerPlayNetworking.registerGlobalReceiver(DialogSelectC2SPacket.ID, (payload, context) -> {

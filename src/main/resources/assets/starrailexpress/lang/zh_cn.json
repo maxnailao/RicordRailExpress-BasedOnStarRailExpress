@@ -3833,5 +3833,16 @@
   "sre.custom_content.setblock.success": "§a已放置自定义方块 %s 于 %s",
   "sre.custom_content.reload.all": "§a已一键重载自定义内容：%d/4 项",
   "sre.custom_content.manage.search_hint": "搜索 id / 显示名",
-  "sre.custom_content.manage.no_match": "没有匹配的内容"
+  "sre.custom_content.manage.no_match": "没有匹配的内容",
+  "block.starrailexpress.space_air": "太空空气",
+  "item_group.starrailexpress.space_air": "太空空气",
+  "tooltip.starrailexpress.space_air.state": "方块状态 gravity = %s",
+  "tooltip.starrailexpress.space_air.modifier": "重力修正 ADD_MULTIPLIED_TOTAL = %s（%s）",
+  "item.starrailexpress.breaking_bridge_tool": "断桥生成工具",
+  "item.starrailexpress.fake_block_tool": "假方块生成工具",
+  "item.starrailexpress.fake_block_tool.restore": "已将方块恢复为原始方块 [%s]",
+  "item.starrailexpress.fake_block_tool.clear": "已将该方块的显示数据清除。",
+  "block.starrailexpress.gray_blue_portal": "灰蓝色下界传送门装饰方块",
+  "block.starrailexpress.gray_portal": "灰色下界传送门装饰方块",
+  "block.starrailexpress.fake_sun": "假太阳"
 }

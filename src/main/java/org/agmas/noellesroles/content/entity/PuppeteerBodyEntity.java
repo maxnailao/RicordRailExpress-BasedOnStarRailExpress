@@ -109,6 +109,7 @@ public class PuppeteerBodyEntity extends LivingEntity {
             // 设置皮肤（获取玩家的 GameProfile）
             if (owner instanceof ServerPlayer serverPlayer) {
                 this.skinProfile = serverPlayer.getGameProfile();
+                org.agmas.noellesroles.content.effects.GravityFlipEntityHandler.bind(serverPlayer, this);
             }
 
             // 设置自定义名称

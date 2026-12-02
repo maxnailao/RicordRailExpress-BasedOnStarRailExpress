@@ -15,8 +15,10 @@ import net.minecraft.network.chat.Component;
 import net.minecraft.resources.ResourceKey;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.sounds.SoundSource;
+import net.minecraft.world.effect.MobEffectInstance;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.level.Level;
+import org.agmas.noellesroles.content.effects.SimpleMobEffect;
 import org.agmas.noellesroles.content.entity.PuppeteerBodyEntity;
 import org.agmas.noellesroles.content.entity.WheelchairEntity;
 import org.jetbrains.annotations.Nullable;
@@ -27,6 +29,13 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 
 @Mixin(ServerPlayer.class)
 public class ServerPlayerEntityMixin {
+    @Inject(method = "onEffectRemoved", at = @At("TAIL"))
+    private void sre$notifyEffectEnded(MobEffectInstance effect, CallbackInfo ci) {
+        if (effect.getEffect().value() instanceof SimpleMobEffect simpleEffect) {
+            simpleEffect.onEffectEnded((ServerPlayer) (Object) this);
+        }
+    }
+
     @WrapOperation(method = "startSleepInBed", at = @At(value = "INVOKE", target = "Lnet/minecraft/server/level/ServerPlayer;displayClientMessage(Lnet/minecraft/network/chat/Component;Z)V"))
     public void tmm$disableSleepMessage(ServerPlayer instance, Component message, boolean overlay,
             Operation<Void> original) {

@@ -29,12 +29,16 @@ public interface TMMParticles {
     SimpleParticleType XINGGUANG_KILL_ORB = Registry.register(BuiltInRegistries.PARTICLE_TYPE,
             StarRailExpressID.TMMId("xingguang_kill_orb"), FabricParticleTypes.simple(true));
 
+    SimpleParticleType SUN = Registry.register(BuiltInRegistries.PARTICLE_TYPE,
+            SRE.id("sun"), FabricParticleTypes.simple(true));
+
     static void initialize() {
         registrar.registerEntries();
         tmmRegistrar.registerEntries();
     }
 
     static void registerFactories() {
+        ParticleFactoryRegistry.getInstance().register(SUN, SunParticle.Factory::new);
         ParticleFactoryRegistry.getInstance().register(SNOWFLAKE, SnowflakeParticle.Factory::new);
         ParticleFactoryRegistry.getInstance().register(SAND, SandParticle.Factory::new);
         ParticleFactoryRegistry.getInstance().register(GUNSHOT, FlashParticle.GunshotFactory::new);

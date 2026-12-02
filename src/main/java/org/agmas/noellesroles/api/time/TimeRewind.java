@@ -63,6 +63,7 @@ import java.util.function.Consumer;
  * Both capture and restore must be called on the server thread.
  */
 public final class TimeRewind {
+    private static final String GRAVITY_FLIP_TAG = "noellesroles:rewind_block_gravity_flip";
     private static final String CCA_ROOT_TAG = "cardinal_components";
     private static final ResourceLocation VANILLA_STATE_ID = Noellesroles.id("vanilla_player_state");
     private static final Map<ResourceLocation, RegisteredAdapter<?>> COMPONENT_ADAPTERS = new ConcurrentHashMap<>();
@@ -97,6 +98,8 @@ public final class TimeRewind {
         // racing with RoleComponent's richer synchronization snapshot.
         vanillaState.remove(CCA_ROOT_TAG);
         TimeRewindPlayback.removeTemporarySnapshotState(player, vanillaState);
+        vanillaState.putBoolean(GRAVITY_FLIP_TAG,
+                org.agmas.noellesroles.utils.GravityFlipAnchor.isBlockFlipped(player));
         TimeRewindEvents.CAPTURE.invoker().apply(player, vanillaState);
 
         HolderLookup.Provider registryLookup = player.registryAccess();
@@ -237,6 +240,7 @@ public final class TimeRewind {
             }
         }
 
+        org.agmas.noellesroles.utils.GravityFlipAnchor.restoreBlockFlip(player, vanillaState.getBoolean(GRAVITY_FLIP_TAG));
         TimeRewindEvents.AFTER_RESTORE.invoker().apply(player, vanillaState);
         return new TimeRewindResult(restoredKeys.size(), failures);
     }

@@ -4,6 +4,9 @@ import net.minecraft.world.effect.MobEffect;
 import net.minecraft.world.effect.MobEffectCategory;
 
 public class SimpleMobEffect extends MobEffect {
+    public void onEffectEnded(net.minecraft.server.level.ServerPlayer player) {
+    }
+
     public SimpleMobEffect(MobEffectCategory mobEffectCategory, int i) {
         super(mobEffectCategory, i);
     }

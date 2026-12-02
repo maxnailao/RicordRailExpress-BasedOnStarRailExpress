@@ -3,6 +3,7 @@ package io.wifi.starrailexpress.index;
 
 import dev.doctor4t.ratatouille.util.registrar.ItemRegistrar;
 import io.wifi.starrailexpress.SRE;
+import io.wifi.starrailexpress.content.item.BreakingBridgeToolItem;
 import io.wifi.starrailexpress.content.item.BindingToolItem;
 import io.wifi.starrailexpress.content.item.LoopingMirrorToolItem;
 import io.wifi.starrailexpress.content.item.OpenLightToolItem;
@@ -13,6 +14,8 @@ import net.minecraft.resources.ResourceKey;
 import net.minecraft.world.item.CreativeModeTabs;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.Rarity;
+
+import org.agmas.noellesroles.init.ModSceneBlocks;
 
 // OP以及建造使用的物品
 public class DevItems {
@@ -30,6 +33,11 @@ public class DevItems {
             "vertical_looping_mirror_tool");
     public static Item MAP_TOOL = register(new MapBuildHelperItem(new Item.Properties().stacksTo(1)),
             "map_tool");
+    public static Item BREAKING_BRIDGE_TOOL = register(
+            new BreakingBridgeToolItem(new Item.Properties().stacksTo(1), ModSceneBlocks.BREAKING_BRIDGE),
+            "breaking_bridge_tool");
+    public static Item FAKE_BLOCK_TOOL = register(new BreakingBridgeToolItem(new Item.Properties().stacksTo(1),ModSceneBlocks.FAKE_BLOCK),
+            "fake_block_tool");
     public static Item CUSTOM_ROLE_TOOL = register(new CustomRoleToolItem(new Item.Properties().stacksTo(1)),
             "custom_role_tool");
     public static Item CUSTOM_MODIFIER_TOOL = register(

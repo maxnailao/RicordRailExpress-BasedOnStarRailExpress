@@ -84,6 +84,8 @@ TimeRewindSnapshot snapshot = TimeRewind.capture(player,
 
 职业分配由世界组件管理。当前职业与快照中的职业一致时，回溯会恢复对应的 RoleData。
 
+玩家快照记录反重力方块造成的翻转状态，并在玩家与组件恢复后同步重力方向。重力颠倒药水由原版 NBT 恢复。
+
 ### 与平滑回溯的区别 / vs Smooth Rewind
 
 | 维度 / Aspect | 直接回溯 `restore` | 平滑回溯 `smoothRestore` / `smoothRewind` |

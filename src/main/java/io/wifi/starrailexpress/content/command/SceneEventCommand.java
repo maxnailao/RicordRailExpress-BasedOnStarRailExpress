@@ -102,8 +102,8 @@ public final class SceneEventCommand {
     private static int breakBridge(CommandContext<CommandSourceStack> ctx, BlockPos pos) {
         ServerLevel level = ctx.getSource().getLevel();
         BlockState state = level.getBlockState(pos);
-        if (state.getBlock() instanceof BreakingBridgeBlock) {
-            level.scheduleTick(pos, state.getBlock(), 1);
+        if (state.getBlock() instanceof BreakingBridgeBlock bridge) {
+            bridge.startBreaking(state, level, pos);
             ctx.getSource().sendSuccess(() -> Component.literal("已触发 " + pos.toShortString() + " 处断桥"), true);
             return 1;
         }

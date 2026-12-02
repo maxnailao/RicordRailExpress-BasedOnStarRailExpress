@@ -44,6 +44,9 @@ public class ModPackets {
     public static final CustomPacketPayload.Type<PhilanthropistC2SPacket> PHILANTHROPIST_DONATE_PACKET = PhilanthropistC2SPacket.ID;
 
     public static void registerPackets() {
+        PayloadTypeRegistry.playC2S().register(IdentityScannerRequestC2SPacket.ID, IdentityScannerRequestC2SPacket.CODEC);
+        PayloadTypeRegistry.playS2C().register(IdentityScannerStateS2CPacket.ID, IdentityScannerStateS2CPacket.CODEC);
+        PayloadTypeRegistry.playS2C().register(GravityFlipS2CPacket.ID, GravityFlipS2CPacket.CODEC);
         PayloadTypeRegistry.playS2C().register(TimeRewindVisualS2CPacket.ID, TimeRewindVisualS2CPacket.CODEC);
         PayloadTypeRegistry.playS2C().register(MomentMusicS2CPacket.ID, MomentMusicS2CPacket.CODEC);
         // 音游：客户端结算分数上报
@@ -462,5 +465,23 @@ public class ModPackets {
                         }
                     });
                 });
+        // 举重器材小游戏：S2C 打开界面 & 躺姿同步 / C2S 完成与退出上报
+        PayloadTypeRegistry.playS2C().register(OpenWeightliftingMinigameS2CPacket.ID,
+                OpenWeightliftingMinigameS2CPacket.CODEC);
+        PayloadTypeRegistry.playS2C().register(WeightliftingPoseS2CPacket.ID,
+                WeightliftingPoseS2CPacket.CODEC);
+        PayloadTypeRegistry.playC2S().register(WeightliftingCompleteC2SPacket.ID,
+                WeightliftingCompleteC2SPacket.CODEC);
+        PayloadTypeRegistry.playC2S().register(WeightliftingExitC2SPacket.ID,
+                WeightliftingExitC2SPacket.CODEC);
+        ServerPlayNetworking.registerGlobalReceiver(WeightliftingCompleteC2SPacket.ID,
+                (payload, context) -> context.server().execute(() ->
+                        org.agmas.noellesroles.game.minigame.weightlifting.WeightliftingMinigameSessions
+                                .handleComplete(context.player(), payload.benchPos())));
+        ServerPlayNetworking.registerGlobalReceiver(WeightliftingExitC2SPacket.ID,
+                (payload, context) -> context.server().execute(() ->
+                        org.agmas.noellesroles.game.minigame.weightlifting.WeightliftingMinigameSessions
+                                .handleExit(context.player(), payload.benchPos())));
+        org.agmas.noellesroles.game.minigame.weightlifting.WeightliftingMinigameSessions.registerEvents();
     }
 }

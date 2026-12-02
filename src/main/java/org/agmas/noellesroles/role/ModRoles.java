@@ -2084,8 +2084,8 @@ public class ModRoles {
     // 验尸官
     // 技能（搬尸）：对着尸体按技能键搬起尸体，10秒后自动落下，放下后90秒冷却
     public static SRERole CORONER = TMMRoles
-            .registerRole(new NormalRole(CORONER_ID, new Color(122, 122, 122).getRGB(), true,
-                    false, SRERole.MoodType.REAL, TMMRoles.CIVILIAN.getMaxSprintTime(), false))
+            .registerRole(new CoronerRole(CORONER_ID, new Color(122, 122, 122).getRGB(),
+                    TMMRoles.CIVILIAN.getMaxSprintTime()))
             .setComponentKey(ModComponents.CORONER)
             .setCanSeeBodyDeathReason(true).setCanSeeBodyRoleInfo(true).setCanSeeBodyItems(true)
             .setDefaultMax(1).setCanSeeBodyKiller(false);

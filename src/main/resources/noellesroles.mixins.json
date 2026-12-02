@@ -5,6 +5,12 @@
   "compatibilityLevel": "JAVA_21",
   "plugin": "org.agmas.noellesroles.client.NRMixinPlugin",
   "mixins": [
+    "item.PortableScannerMenuDropMixin",
+    "GravityFlipPhysicsMixin",
+    "GravityFlipJumpMixin",
+    "GravityFlipEyeMixin",
+    "GravityFlipPoseMixin",
+    "effects.WeightliftingPoseMixin",
     "time_rewind.ServerGamePacketListenerTimeRewindMixin",
     "time_rewind.ServerPlayerTimeRewindMixin",
     "AbstractContainerMenuMixin",
@@ -103,6 +109,12 @@
     "defaultRequire": 1
   },
   "client": [
+    "client.GravityFlipPuppetRenderMixin",
+    "client.map.AreaMapSpriteContentsAccessor",
+    "client.map.AreaMapBlockUpdateMixin",
+    "client.general.GravityFlipCameraMixin",
+    "client.general.GravityFlipInputMixin",
+    "client.general.GravityFlipMouseMixin",
     "LivingEntityAccessor",
     "client.blindness.TaskPointMaskCaptureMixin",
     "client.general.AmonHideTargetMixin",

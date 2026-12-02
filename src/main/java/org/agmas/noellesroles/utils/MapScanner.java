@@ -30,6 +30,9 @@ import net.minecraft.world.level.levelgen.structure.BoundingBox;
 import org.agmas.noellesroles.Noellesroles;
 import org.agmas.noellesroles.content.block.VendingMachinesBlock;
 import org.agmas.noellesroles.game.modes.ChairWheelRaceGame;
+import org.agmas.noellesroles.init.ModSceneBlocks;
+import org.agmas.noellesroles.content.block.scene.TreadmillMachineBlock;
+import org.agmas.noellesroles.content.block.scene.WeightliftingBenchBlock;
 import org.agmas.noellesroles.init.ModBlocks;
 import org.agmas.noellesroles.init.ModSceneBlocks;
 import org.agmas.noellesroles.packet.ScanAllTaskPointsPayload;
@@ -94,7 +97,12 @@ public class MapScanner {
                         GameUtils.taskBlocks.put(blockPos6, 12);
                     } else if (blockState.is(Blocks.NOTE_BLOCK)) {
                         GameUtils.taskBlocks.put(blockPos6, 10);
-                    } else if (blockState.is(Blocks.BLACK_CONCRETE)) {
+                    } else if (blockState.is(ModSceneBlocks.TREADMILL)
+                            && blockState.getValue(TreadmillMachineBlock.PART) == BedPart.HEAD
+                            || blockState.is(ModSceneBlocks.WEIGHTLIFTING_BENCH)
+                            && blockState.getValue(WeightliftingBenchBlock.PART) == BedPart.HEAD) {
+                        GameUtils.taskBlocks.put(blockPos6, 5);
+                    } else if (blockState.is(Blocks.BLACK_CONCRETE) || blockState.is(ModSceneBlocks.TREADMILL_BLOCK)) {
                         BlockPos blockPos7 = new BlockPos(m, l + 1, k);
                         var blockState2 = localLevel.getBlockState(blockPos7);
                         if (blockState2.is(BlockTags.WOOL_CARPETS) || blockState2.is(BlockTags.AIR)) {

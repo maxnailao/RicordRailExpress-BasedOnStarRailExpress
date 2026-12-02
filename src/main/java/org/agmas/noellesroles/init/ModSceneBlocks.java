@@ -43,7 +43,9 @@ public interface ModSceneBlocks {
     Block POISON_ZONE = registerBlock("poison_zone",
             new PoisonZoneBlock(Properties.ofFullCopy(Blocks.SLIME_BLOCK).noOcclusion().strength(-1.0F, 3600000.0F)));
     Block BREAKING_BRIDGE = registerBlock("breaking_bridge",
-            new BreakingBridgeBlock(Properties.ofFullCopy(Blocks.OAK_PLANKS)));
+            new BreakingBridgeBlock(Properties.ofFullCopy(Blocks.OAK_PLANKS).noOcclusion()));
+    Block FAKE_BLOCK = registerBlock("fake_block",
+            new FakeRenderBlock(Properties.ofFullCopy(BREAKING_BRIDGE).noOcclusion()));
     Block SABOTAGE_BRIDGE = registerBlock("sabotage_bridge",
             new SabotageBridgeBlock(Properties.ofFullCopy(Blocks.OAK_PLANKS).noOcclusion()));
     Block DRIPPING_STALACTITE = registerBlock("dripping_stalactite",
@@ -51,6 +53,10 @@ public interface ModSceneBlocks {
 
     BlockEntityType<PoisonZoneBlockEntity> POISON_ZONE_ENTITY = blockEntityRegistrar.create("poison_zone",
             BlockEntityType.Builder.of(PoisonZoneBlockEntity::new, POISON_ZONE));
+    BlockEntityType<BreakingBridgeBlockEntity> BREAKING_BRIDGE_ENTITY = blockEntityRegistrar.create(
+            "breaking_bridge",
+            BlockEntityType.Builder.of(BreakingBridgeBlockEntity::new, BREAKING_BRIDGE, FAKE_BLOCK));
+
     BlockEntityType<SabotageBridgeBlockEntity> SABOTAGE_BRIDGE_ENTITY = blockEntityRegistrar.create("sabotage_bridge",
             BlockEntityType.Builder.of(SabotageBridgeBlockEntity::new, SABOTAGE_BRIDGE));
 
@@ -115,6 +121,18 @@ public interface ModSceneBlocks {
             "rolling_log_trigger",
             BlockEntityType.Builder.of(RollingLogTriggerPlateEntity::new, ROLLING_LOG_TRIGGER));
 
+    Block SAFE_ROLLING_STONE_TRIGGER = registerBlock("safe_rolling_stone_trigger",
+            new SafeRollingStoneTriggerPlate(Properties.ofFullCopy(Blocks.STONE).noOcclusion()));
+    BlockEntityType<SafeRollingStoneTriggerPlateEntity> SAFE_ROLLING_STONE_TRIGGER_ENTITY = blockEntityRegistrar.create(
+            "safe_rolling_stone_trigger",
+            BlockEntityType.Builder.of(SafeRollingStoneTriggerPlateEntity::new, SAFE_ROLLING_STONE_TRIGGER));
+    Block SAFE_ROLLING_LOG_TRIGGER = registerBlock("safe_rolling_log_trigger",
+            new SafeRollingLogTriggerPlateBlock(
+                    Properties.ofFullCopy(Blocks.OAK_LOG).noOcclusion().mapColor(MapColor.WOOD)));
+    BlockEntityType<SafeRollingLogTriggerPlateEntity> SAFE_ROLLING_LOG_TRIGGER_ENTITY = blockEntityRegistrar.create(
+            "safe_rolling_log_trigger",
+            BlockEntityType.Builder.of(SafeRollingLogTriggerPlateEntity::new, SAFE_ROLLING_LOG_TRIGGER));
+
     // ───────────────────────── 批次D：特殊机关 ─────────────────────────
 
     Block TRAIN_TARGET = registerBlock("train_target",
@@ -123,6 +141,8 @@ public interface ModSceneBlocks {
             new IncineratorBlock(Properties.ofFullCopy(Blocks.FURNACE).lightLevel(s -> 13)));
     Block MOVING_PLATFORM = registerBlock("moving_platform",
             new MovingPlatformBlock(Properties.ofFullCopy(Blocks.SMOOTH_STONE)));
+    Block BOUNCE_MUSHROOM = registerBlock("bounce_mushroom",
+            new BounceMushroomBlock(Properties.ofFullCopy(Blocks.RED_MUSHROOM_BLOCK)));
     Block HURRICANE_DEVICE = registerBlock("hurricane_device",
             new HurricaneDeviceBlock(Properties.ofFullCopy(Blocks.COPPER_BLOCK).noOcclusion()));
     Block COFFIN = registerBlock("coffin",
@@ -131,6 +151,14 @@ public interface ModSceneBlocks {
             new WaterPumpBlock(Properties.ofFullCopy(Blocks.IRON_BLOCK).noOcclusion()));
     Block TRASH_CAN = registerBlock("trash_can",
             new TrashCanBlock(Properties.ofFullCopy(Blocks.CAULDRON).noOcclusion()));
+
+    Block ANTI_GRAVITY_BLOCK = registerBlock("anti_gravity_block",
+            new AntiGravityBlock(Properties.ofFullCopy(Blocks.WHITE_STAINED_GLASS)
+                    .noOcclusion()
+                    .noCollission()
+                    .strength(-1.0F, 3600000.0F)
+                    .noLootTable()
+                    .isValidSpawn(Blocks::never)));
 
     BlockEntityType<IncineratorBlockEntity> INCINERATOR_ENTITY = blockEntityRegistrar.create("incinerator",
             BlockEntityType.Builder.of(IncineratorBlockEntity::new, INCINERATOR));
@@ -160,6 +188,13 @@ public interface ModSceneBlocks {
             new BushBlock(Properties.ofFullCopy(Blocks.OAK_LEAVES).noOcclusion()));
     Block CROP = registerQuestBlock("scene_crop",
             new CropBlock(Properties.ofFullCopy(Blocks.HAY_BLOCK)));
+
+    Block TREADMILL_BLOCK = registerQuestBlock("treadmill_block",
+            new TreadmillBlock(Properties.ofFullCopy(Blocks.BLACK_CONCRETE)));
+    Block TREADMILL = registerQuestBlock("treadmill",
+            new TreadmillMachineBlock(Properties.ofFullCopy(Blocks.IRON_BLOCK).noOcclusion()));
+    Block WEIGHTLIFTING_BENCH = registerQuestBlock("weightlifting_bench",
+            new WeightliftingBenchBlock(Properties.ofFullCopy(Blocks.IRON_BLOCK).noOcclusion()));
 
     BlockEntityType<CropBlockEntity> CROP_ENTITY = blockEntityRegistrar.create("scene_crop",
             BlockEntityType.Builder.of(CropBlockEntity::new, CROP));

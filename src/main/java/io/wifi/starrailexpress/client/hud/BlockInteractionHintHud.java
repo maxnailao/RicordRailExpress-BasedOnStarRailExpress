@@ -492,6 +492,7 @@ public final class BlockInteractionHintHud {
         // 轮盘赌桌不在此列：没坐到正确座位上时右键只会弹错误提示，写「右键 打开」是骗人的
         if (block instanceof VendingMachinesBlock || block instanceof LotteryMachineBlock
                 || block instanceof SupplyCrateBlock
+                || block instanceof org.agmas.noellesroles.content.block.IdentityScannerBlock
                 || block instanceof TicketOfficeBlock || block instanceof SecurityMonitorBlock) {
             return "open";
         }
