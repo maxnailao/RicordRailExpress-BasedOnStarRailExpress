@@ -1,0 +1,19 @@
+{
+  "sre_commands.category.content": "自定義內容與建造",
+  "sre_commands.sre.give.name": "發放自定義內容",
+  "sre_commands.sre.give.desc": "發放自定義列車物品或自定義方塊: /sre:give [玩家] item|block <id>[組件] [數量]; 物品支持原版組件語法, 不寫玩家則發給自己。",
+  "sre_commands.sre.setblock.name": "放置自定義方塊",
+  "sre_commands.sre.setblock.desc": "在指定座標放置自定義方塊: /sre:setblock <座標> <id> [朝向]。",
+  "sre_commands.sre.reload.custom_modifiers.name": "重載自定義修飾符",
+  "sre_commands.sre.reload.custom_modifiers.desc": "只重載自定義修飾符配置並同步給客戶端。",
+  "sre_commands.sre.reload.custom_items.name": "重載自定義列車物品",
+  "sre_commands.sre.reload.custom_items.desc": "重新載入列車物品、職業和修飾符設定，並同步給客戶端。",
+  "sre_commands.sre.reload.custom_blocks.name": "重載自定義方塊",
+  "sre_commands.sre.reload.custom_blocks.desc": "只重載自定義方塊配置並同步給客戶端。",
+  "sre_commands.sre.reload.name": "重載自訂內容",
+  "sre_commands.sre.reload.desc": "重新載入自訂物品、方塊、職業及修飾符。",
+  "sre_commands.sre.custom_item_cooldown.name": "自訂物品冷卻",
+  "sre_commands.sre.custom_item_cooldown.desc": "依物品編號為玩家設定冷卻，單位為遊戲刻。",
+  "sre_commands.sre.client.customblock.name": "自訂方塊管理",
+  "sre_commands.sre.client.customblock.desc": "開啟自訂方塊管理畫面。"
+}

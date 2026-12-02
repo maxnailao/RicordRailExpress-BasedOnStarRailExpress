@@ -32,6 +32,8 @@
     "item.BundleContentsMixin",
     "item.BundleItemMixin",
     "item.FoodItemMixin",
+    "item.ItemConstructorMixin",
+    "item.ServerItemCooldownsMixin",
     "item.ItemPickupProgressionMixin",
     "item.ItemPickupToastMixin",
     "item.ItemStackMixin",
@@ -58,6 +60,12 @@
     "defaultRequire": 1
   },
   "client": [
+    "client.CustomCuffBodyPoseMixin",
+    "client.CustomCuffKeyBindingMixin",
+    "client.CustomCuffPoseMixin",
+    "client.CustomItemChargeAnimMixin",
+    "client.texture.BreakingItemParticleMixin",
+    "client.texture.SpriteSourcesAccessor",
     "client.model.BlockElementRotationUnlockMixin",
     "client.ShenfaBowOverrideMixin",
     "client.effects.InvisiblePlayer",

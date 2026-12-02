@@ -180,8 +180,18 @@ public final class TrainCommandManualEntries {
                     e("nametag.clear", "/nametag:clear"),
                     e("nametag.sync", "/nametag:sync"))),
 
+            new Category("content", 0xFFE3A96D, List.of(
+                    e("sre.give", "/sre:give"),
+                    e("sre.setblock", "/sre:setblock"),
+                    e("sre.reload", "/sre:reload"),
+                    e("sre.reload.custom_items", "/sre:reload custom_items"),
+                    e("sre.reload.custom_blocks", "/sre:reload custom_blocks"),
+                    e("sre.reload.custom_modifiers", "/sre:reload custom_modifiers"),
+                    e("sre.custom_item_cooldown", "/sre:custom_item_cooldown"))),
+
             new Category("client", 0xFF77DDAA, List.of(
                     e("sre.client", "/sre:client"),
+                    e("sre.client.customblock", "/sre:client customblock"),
                     e("sreclient.scene", "/sre:client scene"))),
 
             new Category("mixin", 0xFFCC6666, List.of(

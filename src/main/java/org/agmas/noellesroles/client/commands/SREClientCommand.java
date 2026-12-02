@@ -56,6 +56,12 @@ public class SREClientCommand {
                 ClientScheduler.schedule(io.wifi.starrailexpress.mapsystem.client.MapEditorClient::openWorkbench, 1);
                 return 1;
               }))
+              .then(ClientCommandManager.literal("customblock").executes(ctx -> {
+                ClientScheduler.schedule(() -> ctx.getSource().getClient().setScreen(
+                    new io.wifi.starrailexpress.customblock.CustomBlockManageScreen(
+                        io.wifi.starrailexpress.customblock.CustomBlockScreen::new)), 1);
+                return 1;
+              }))
               .then(ClientCommandManager.literal("debug")
                   .then(ClientCommandManager.literal("rhythm_game")
                       .executes((ctx) -> {

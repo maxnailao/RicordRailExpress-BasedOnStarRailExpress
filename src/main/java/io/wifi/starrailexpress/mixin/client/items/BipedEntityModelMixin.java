@@ -77,7 +77,7 @@ public class BipedEntityModelMixin<T extends LivingEntity> {
             return true;
         if (stack.getItem() instanceof HeldLikeRevolver)
             return true;
-        return false;
+        return io.wifi.starrailexpress.customitem.CustomItemLoader.isHeldLikeRevolver(stack);
     }
 
     @Unique

@@ -436,5 +436,6 @@
   "text.autoconfig.starrailexpress.option.skillCastAnnounceBlacklist": "技能通告職業黑名單",
   "text.autoconfig.starrailexpress.option.skillCastAnnounceBlacklist.@Tooltip[0]": "填寫職業 ID。名單內職業永遠不會出現在通告 HUD。",
   "text.autoconfig.starrailexpress.option.skillCastAnnounceBlacklist.@Tooltip[1]": "黑名單優先於白名單。",
-  "text.autoconfig.starrailexpress.option.sponsorPageUrl": "贊助頁面連結（顯示在職業介紹介面的贊助者欄目，留空則不顯示入口）"
+  "text.autoconfig.starrailexpress.option.sponsorPageUrl": "贊助頁面連結（顯示在職業介紹介面的贊助者欄目，留空則不顯示入口）",
+  "text.autoconfig.starrailexpress.option.customModifierPermission": "自定義修飾符命令執行許可權等級"
 }

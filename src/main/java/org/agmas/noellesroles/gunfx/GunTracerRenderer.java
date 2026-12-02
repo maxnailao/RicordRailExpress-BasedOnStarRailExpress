@@ -69,6 +69,10 @@ public final class GunTracerRenderer {
         Vec3 side = view.cross(new Vec3(0, 1, 0)).normalize();
         Vec3 from = eye.add(view.scale(0.6D)).add(side.scale(0.12D)).add(0, -0.18D, 0);
 
+        if (packet.smoke()) {
+            io.wifi.starrailexpress.content.item.SniperRifleItem.spawnSmokeTrail(client.level, from, to);
+        }
+
         int style = STYLE_NORMAL;
         if (shooter instanceof Player p) {
             ItemStack held = p.getMainHandItem();

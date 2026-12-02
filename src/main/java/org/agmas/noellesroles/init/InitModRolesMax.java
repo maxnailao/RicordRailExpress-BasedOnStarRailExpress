@@ -472,7 +472,7 @@ public class InitModRolesMax {
                     }
                 }
 
-                for (var a : HMLModifiers.MODIFIERS) {
+                for (var a : HMLModifiers.snapshot()) {
                     if (a instanceof EggModifier) {
                         int max = a.getRoundMaxCount(serverLevel, gameWorldComponent, players, currentMap);
                         if (max >= 0) {
@@ -484,7 +484,7 @@ public class InitModRolesMax {
                 Harpymodloader.setRoleMaximum(ModRoles.DIO, 0);
                 isEggEnabled = false;
 
-                for (var a : HMLModifiers.MODIFIERS) {
+                for (var a : HMLModifiers.snapshot()) {
                     if (a instanceof EggModifier) {
                         Harpymodloader.MODIFIER_MAX.put(a.identifier(), 0);
                     }
@@ -544,7 +544,7 @@ public class InitModRolesMax {
                         }
                     }
                 }
-                for (var a : HMLModifiers.MODIFIERS) {
+                for (var a : HMLModifiers.snapshot()) {
                     if (a instanceof TouhouModifier) {
                         int max = a.getRoundMaxCount(serverLevel, gameWorldComponent, players, currentMap);
                         if (max >= 0) {
@@ -571,7 +571,7 @@ public class InitModRolesMax {
                         Harpymodloader.setRoleMaximum(a, 0);
                     }
                 }
-                for (var a : HMLModifiers.MODIFIERS) {
+                for (var a : HMLModifiers.snapshot()) {
                     if (a instanceof TouhouModifier) {
                         Harpymodloader.setModifierMaximum(a, 0);
                     }
@@ -860,7 +860,7 @@ public class InitModRolesMax {
             List<ServerPlayer> players) {
         var areacca = AreasWorldComponent.KEY.get(serverLevel);
         var mapName = areacca.mapName;
-        for (SREModifier modifier : HMLModifiers.MODIFIERS) {
+        for (SREModifier modifier : HMLModifiers.snapshot()) {
             if (modifier instanceof TouhouModifier)
                 continue;
             if (modifier instanceof EggModifier)
@@ -878,7 +878,7 @@ public class InitModRolesMax {
     private static void applyRoleChanceFromConfig() {
         NoellesRolesConfig config = NoellesRolesConfig.HANDLER.instance();
 
-        for (var entry : HMLModifiers.MODIFIERS) {
+        for (var entry : HMLModifiers.snapshot()) {
             SpawnInfo spinfo = config.modifierDetails.getSpawnInfo(entry);
             if (spinfo != null && entry.canSetSpawnInfoInConfig())
                 entry.setSpawnInfo(spinfo);

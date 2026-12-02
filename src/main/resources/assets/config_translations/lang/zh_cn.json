@@ -530,5 +530,6 @@
   "text.autoconfig.starrailexpress.option.skillCastAnnounceBlacklist": "技能通告职业黑名单",
   "text.autoconfig.starrailexpress.option.skillCastAnnounceBlacklist.@Tooltip[0]": "填写职业 ID。名单内职业永远不会出现在通告 HUD。",
   "text.autoconfig.starrailexpress.option.skillCastAnnounceBlacklist.@Tooltip[1]": "黑名单优先于白名单。",
-  "text.autoconfig.starrailexpress.option.sponsorPageUrl": "赞助页面链接（显示在职业介绍界面的赞助者栏目，留空则不显示入口）"
+  "text.autoconfig.starrailexpress.option.sponsorPageUrl": "赞助页面链接（显示在职业介绍界面的赞助者栏目，留空则不显示入口）",
+  "text.autoconfig.starrailexpress.option.customModifierPermission": "自定义修饰符命令执行权限等级"
 }

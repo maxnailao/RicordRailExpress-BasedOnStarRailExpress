@@ -70,6 +70,15 @@ public class SREReceiverRegister {
         ServerPlayNetworking.registerGlobalReceiver(
                 io.wifi.starrailexpress.network.original.TrainDummySpawnC2SPayload.ID,
                 new io.wifi.starrailexpress.network.original.TrainDummySpawnC2SPayload.Receiver());
+        // 自定义枪械「左键发射」请求
+        ServerPlayNetworking.registerGlobalReceiver(
+                io.wifi.starrailexpress.network.original.CustomItemFirePayload.TYPE,
+                new io.wifi.starrailexpress.network.original.CustomItemFirePayload.Receiver());
+        // 自定义内容同步：客户端本地缓存未命中时请求该通道的完整内容
+        ServerPlayNetworking.registerGlobalReceiver(
+                io.wifi.starrailexpress.synccontent.ContentRequestC2SPayload.TYPE,
+                (payload, context) -> context.server().execute(() -> io.wifi.starrailexpress.synccontent.ContentSyncServer
+                        .serve(context.player(), payload.channel(), payload.hash())));
         ServerPlayNetworking.registerGlobalReceiver(StoreBuyPayload.ID, new StoreBuyPayload.Receiver());
         // 商店价格同步：客户端缓存未命中时请求完整价格表 / Shop price sync: full-table request on cache miss
         ServerPlayNetworking.registerGlobalReceiver(

@@ -9,6 +9,10 @@ package io.wifi.starrailexpress.traindummy;
 
 import io.wifi.starrailexpress.cca.SREGameWorldComponent;
 import io.wifi.starrailexpress.content.item.api.SREItemProperties;
+import io.wifi.starrailexpress.customitem.CustomItem;
+import io.wifi.starrailexpress.customitem.CustomItemData;
+import io.wifi.starrailexpress.customitem.CustomItemLoader;
+import io.wifi.starrailexpress.customitem.CustomItemRuntime;
 import io.wifi.starrailexpress.game.GameConstants;
 import io.wifi.starrailexpress.index.TMMItems;
 import io.wifi.starrailexpress.index.TMMSounds;
@@ -35,8 +39,6 @@ import org.agmas.noellesroles.role_data.killer.DreamRoleData;
  * 伤害数值、耐久消耗、暴击 / 跳劈 / 横扫与音效都与 {@code DreamAxeItem} /
  * {@code DreamDiamondSwordItem} / {@code DreamMaceItem} 对玩家生效时一致。
  *
- * <p>说明：上游还接入了武士刀、长矛与自定义武器（customitem），
- * 这三者在 RKD 中并不存在，故此处不移植。
  */
 public final class TrainDummyWeapons {
 
@@ -66,6 +68,9 @@ public final class TrainDummyWeapons {
         }
         if (stack.getItem() instanceof DreamMaceItem && hitDreamMace(attacker, dummy, stack)) {
             return true;
+        }
+        if (stack.getItem() instanceof CustomItem) {
+            return hitCustomWeapon(attacker, dummy, stack);
         }
         if (stack.getItem() instanceof SREItemProperties.LeftClickKillable
                 && attacker.getAttackStrengthScale(0.75F) >= 1.0F) {
@@ -195,6 +200,29 @@ public final class TrainDummyWeapons {
      * Dream 武器共用的使用门禁：物品不在冷却、蓄力已满、且持有者职业开启了
      * {@code canUseSpVanillaWeapon}。
      */
+    private static boolean hitCustomWeapon(ServerPlayer attacker, TrainDummyEntity dummy, ItemStack stack) {
+        CustomItemData data = CustomItemLoader.getData(stack);
+        if (data == null || data.kind() != CustomItemData.Kind.VANILLA_WEAPON) {
+            return false;
+        }
+        if (!CustomItemRuntime.ensureCanUse(attacker, data) || CustomItemRuntime.isOnCooldown(attacker, stack)) {
+            return true;
+        }
+        if (!canUseSpecial(attacker, stack)) {
+            return true;
+        }
+        boolean killed = TrainDummyCombat.applyVirtualDamage(dummy, attacker, Math.max(1, data.virtualDamage),
+                CustomItemRuntime.parseDeathReason(data.killDeathReason, GameConstants.DeathReasons.GENERAL_ATTACK),
+                data.ignoreVirtualShield, false);
+        CustomItemLoader.executeCommands(data.attackerHitCommands, attacker);
+        if (killed) {
+            CustomItemRuntime.consumeDurability(attacker, stack, data, 1);
+            if (dummy.virtualHp() <= 0) {
+                CustomItemRuntime.applyCooldown(attacker, stack, data.killCooldownTicks);
+            }
+        }
+        return true;
+    }
     private static boolean canUseSpecial(ServerPlayer attacker, ItemStack stack) {
         if (attacker.getCooldowns().isOnCooldown(stack.getItem())) {
             return false;

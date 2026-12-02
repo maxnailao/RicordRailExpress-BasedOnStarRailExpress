@@ -38,6 +38,9 @@ import io.wifi.starrailexpress.content.block.ToggleableFacingLightBlock;
 import io.wifi.starrailexpress.content.block.TrimmedBedBlock;
 import io.wifi.starrailexpress.content.block.VentHatchBlock;
 import io.wifi.starrailexpress.content.block.ZiplineBlock;
+import io.wifi.starrailexpress.customblock.CustomBlock;
+import io.wifi.starrailexpress.customblock.CustomBlockData;
+import io.wifi.starrailexpress.customblock.CustomBlockLoader;
 import io.wifi.utils.client.betterrender.FakeGuiGraphics;
 import net.fabricmc.api.EnvType;
 import net.fabricmc.api.Environment;
@@ -142,6 +145,8 @@ public final class BlockInteractionHintHud {
     private static Component cachedKeyText;
     private static Block cachedNameBlock;
     private static Component cachedNameText;
+    private static String cachedCustomName;
+    private static Component cachedCustomNameText;
 
     private BlockInteractionHintHud() {
     }
@@ -160,6 +165,7 @@ public final class BlockInteractionHintHud {
             return;
         }
         Block block = null;
+        BlockPos targetPos = null;
         String action = null;
         Level level = client.level;
         if (!(client.screen != null
@@ -175,10 +181,11 @@ public final class BlockInteractionHintHud {
                 BlockPos hitPos = blockHit.getBlockPos();
                 if (level.isLoaded(hitPos)) {
                     BlockState state = level.getBlockState(hitPos);
-                    String resolved = actionKey(state.getBlock());
+                    String resolved = actionKey(state.getBlock(), level, hitPos);
                     // 命中则有目标；归类为 null 时仍要把状态机推到「没有目标」
                     if (resolved != null) {
                         block = state.getBlock();
+                        targetPos = hitPos;
                         action = resolved;
                     }
                 }
@@ -192,7 +199,7 @@ public final class BlockInteractionHintHud {
         if (block == null || action == null || vis <= 0.01F) {
             return;
         }
-        draw(graphics, client, block, action, now, vis);
+        draw(graphics, client, block, targetPos, action, now, vis);
     }
 
     // ══════════════════════════════════════════════════════════════════
@@ -266,7 +273,7 @@ public final class BlockInteractionHintHud {
     // 2. 绘制
     // ══════════════════════════════════════════════════════════════════
 
-    private static void draw(FakeGuiGraphics graphics, Minecraft client, Block block, String action,
+    private static void draw(FakeGuiGraphics graphics, Minecraft client, Block block, BlockPos pos, String action,
             long now, float vis) {
         int alpha = textAlpha(now, vis);
         if (alpha <= 0) {
@@ -279,7 +286,7 @@ public final class BlockInteractionHintHud {
 
         Component keyText = keyText(client);
         Component actionText = UiText.of("hud.sre.interaction_hint." + action);
-        Component nameText = nameText(block);
+        Component nameText = nameText(client.level, block, pos);
 
         int badgeW = font.width(keyText) + BADGE_PAD_X * 2;
         int badgeH = Math.max(BADGE_H, font.lineHeight + 4);
@@ -393,7 +400,17 @@ public final class BlockInteractionHintHud {
         return cachedKeyText;
     }
 
-    private static Component nameText(Block block) {
+    private static Component nameText(Level level, Block block, BlockPos pos) {
+        if (block instanceof CustomBlock) {
+            CustomBlockData data = pos == null || level == null ? null : CustomBlockLoader.getDataAt(level, pos);
+            if (data != null && data.displayName != null && !data.displayName.isBlank()) {
+                if (!data.displayName.equals(cachedCustomName)) {
+                    cachedCustomName = data.displayName;
+                    cachedCustomNameText = Component.literal(data.displayName);
+                }
+                return cachedCustomNameText;
+            }
+        }
         if (block != cachedNameBlock || cachedNameText == null) {
             cachedNameBlock = block;
             cachedNameText = block.getName();
@@ -401,7 +418,14 @@ public final class BlockInteractionHintHud {
         return cachedNameText;
     }
 
-    private static String actionKey(Block block) {
+    private static String actionKey(Block block, Level level, BlockPos pos) {
+        if (block instanceof CustomBlock) {
+            CustomBlockData data = CustomBlockLoader.getDataAt(level, pos);
+            if (data == null || data.eventsOf(CustomBlockData.BlockEventType.RIGHT_CLICK).isEmpty()) {
+                return null;
+            }
+            return "interact";
+        }
         if (block == cachedBlock) {
             return cachedAction;
         }

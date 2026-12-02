@@ -74,6 +74,7 @@ public abstract class ClientWorldMixin extends Level {
         MARKER_PARTICLE_ITEMS.add(TMMBlocks.BARRIER_PANEL.asItem());
         MARKER_PARTICLE_ITEMS.add(SREBlocks.TRAIN_LIGHT.asItem());
         MARKER_PARTICLE_ITEMS.add(SREBlocks.REMOTE_REDSTONE.asItem());
+        MARKER_PARTICLE_ITEMS.add(SREBlocks.CUSTOM_BLOCK.asItem());
         MARKER_PARTICLE_ITEMS.add(TMMBlocks.LIGHT_BARRIER.asItem());
         // 手持实体交互方块/镶板时显示屏障粒子
         MARKER_PARTICLE_ITEMS.add(TMMBlocks.ENTITY_INTERACTION_BLOCK.asItem());

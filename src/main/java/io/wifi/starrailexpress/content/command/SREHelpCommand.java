@@ -98,6 +98,16 @@ public class SREHelpCommand {
                 new Entry("/tmm:game kill", "tmm.game.kill"),
                 new Entry("/tmm:game timestop", "tmm.game.timestop")));
 
+        CATEGORIES.put("content", List.of(
+                new Entry("/sre:give", "sre.give"),
+                new Entry("/sre:setblock", "sre.setblock"),
+                new Entry("/sre:reload", "sre.reload"),
+                new Entry("/sre:reload custom_items", "sre.reload.custom_items"),
+                new Entry("/sre:reload custom_blocks", "sre.reload.custom_blocks"),
+                new Entry("/sre:reload custom_modifiers", "sre.reload.custom_modifiers"),
+                new Entry("/sre:custom_item_cooldown", "sre.custom_item_cooldown"),
+                new Entry("/sre:client customblock", "sre.client.customblock")));
+
         CATEGORIES.put("harpy", List.of(
                 new Entry("/changeRole", "changerole"),
                 new Entry("/changeModifier", "changemodifier"),

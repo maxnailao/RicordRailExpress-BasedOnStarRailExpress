@@ -21,6 +21,24 @@ public class SREPayloadRegister {
 
     public static void registerPayloadTypes() {
         SceneAssetNetwork.registerPayloadTypes();
+        // 自定义列车物品·投掷物的区域粒子（服务端发一次，客户端自己渲染）
+        PayloadTypeRegistry.playS2C().register(
+                io.wifi.starrailexpress.network.CustomAreaParticlePayload.ID,
+                io.wifi.starrailexpress.network.CustomAreaParticlePayload.CODEC);
+        // 自定义修饰符「死亡后倒计时」状态（只发给当事人，客户端画倒计时 HUD）
+        PayloadTypeRegistry.playS2C().register(
+                io.wifi.starrailexpress.network.packet.CustomModifierCountdownPacket.ID,
+                io.wifi.starrailexpress.network.packet.CustomModifierCountdownPacket.CODEC);
+        // 自定义内容同步（职业 / 修饰符 / 列车物品 / 方块共用一套握手 + 压缩下发协议）
+        PayloadTypeRegistry.playS2C().register(
+                io.wifi.starrailexpress.synccontent.ContentHandshakeS2CPayload.TYPE,
+                io.wifi.starrailexpress.synccontent.ContentHandshakeS2CPayload.CODEC);
+        PayloadTypeRegistry.playC2S().register(
+                io.wifi.starrailexpress.synccontent.ContentRequestC2SPayload.TYPE,
+                io.wifi.starrailexpress.synccontent.ContentRequestC2SPayload.CODEC);
+        PayloadTypeRegistry.playS2C().register(
+                io.wifi.starrailexpress.synccontent.ContentDataS2CPayload.TYPE,
+                io.wifi.starrailexpress.synccontent.ContentDataS2CPayload.CODEC);
         io.wifi.starrailexpress.mapsystem.editor.MapEditorNetwork.registerPayloadTypes();
         // 表情系统 / Emote system
         PayloadTypeRegistry.playC2S().register(
@@ -91,6 +109,8 @@ public class SREPayloadRegister {
         PayloadTypeRegistry.playC2S().register(AdminInspectRequestC2SPayload.ID, AdminInspectRequestC2SPayload.CODEC);
         PayloadTypeRegistry.playS2C().register(AdminInspectS2CPayload.ID, AdminInspectS2CPayload.CODEC);
         PayloadTypeRegistry.playS2C().register(TriggerStatusBarPayload.ID, TriggerStatusBarPayload.CODEC);
+        PayloadTypeRegistry.playS2C().register(io.wifi.starrailexpress.network.CustomItemCooldownS2CPayload.ID,
+                io.wifi.starrailexpress.network.CustomItemCooldownS2CPayload.CODEC);
         PayloadTypeRegistry.playS2C().register(BreakArmorPayload.ID, BreakArmorPayload.CODEC);
         PayloadTypeRegistry.playS2C().register(ShootMuzzleS2CPayload.ID, ShootMuzzleS2CPayload.CODEC);
         PayloadTypeRegistry.playS2C().register(SniperScopeStateS2CPayload.TYPE,
@@ -169,6 +189,9 @@ public class SREPayloadRegister {
         PayloadTypeRegistry.playC2S().register(
                 io.wifi.starrailexpress.network.original.TrainDummySpawnC2SPayload.ID,
                 io.wifi.starrailexpress.network.original.TrainDummySpawnC2SPayload.CODEC);
+        PayloadTypeRegistry.playC2S().register(
+                io.wifi.starrailexpress.network.original.CustomItemFirePayload.TYPE,
+                io.wifi.starrailexpress.network.original.CustomItemFirePayload.STREAM_CODEC);
         PayloadTypeRegistry.playC2S().register(StoreBuyPayload.ID, StoreBuyPayload.CODEC);
         PayloadTypeRegistry.playC2S().register(NoteEditPayload.ID, NoteEditPayload.CODEC);
         PayloadTypeRegistry.playC2S().register(RequestOpenClueArchivePayload.ID, RequestOpenClueArchivePayload.CODEC);

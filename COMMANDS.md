@@ -3,12 +3,27 @@
 本文档总结了 StarRailExpress 模组中的所有可用命令及其使用方法。
 
 ## 目录
+- [自定义内容](#自定义内容)
 - [游戏控制命令](#游戏控制命令)
 - [配置管理命令](#配置管理命令)
 - [玩家管理命令](#玩家管理命令)
 - [地图管理命令](#地图管理命令)
 - [统计和界面命令](#统计和界面命令)
 - [其他命令](#其他命令)
+
+## 自定义内容
+
+| 命令 | 权限 | 用途 |
+| --- | --- | --- |
+| `/sre:reload` | 3 | 依次重载存档中的物品、方块、职业和修饰符 |
+| `/sre:reload custom_items` | 3 | 重载物品，随后重新解析引用物品的职业和修饰符 |
+| `/sre:reload custom_blocks` | 3 | 重载方块并刷新已加载方块的行为和状态 |
+| `/sre:reload custom_modifiers` | 3 | 重载修饰符 |
+| `/sre:reloadRoleConfig` | 3 | 重载自定义职业及引用它们的修饰符 |
+| `/sre:give [targets] <block\|item> <id>[components] [count]` | 2 | 发放配置中的方块或物品。游戏内省略目标时发给自己 |
+| `/sre:setblock <pos> <id> [facing]` | 2 | 放置配置中的方块。省略朝向时取执行者的反方向，控制台默认朝北 |
+| `/sre:custom_item_cooldown <player> <id> <ticks>` | 按 `cooldownCommandsRequiredPermission` 配置 | 服务器通过官方验证时，按物品编号设置玩家冷却 |
+| `/sre:client customblock` | 客户端 | 打开自定义方块管理页，也可右击自定义方块工具打开 |
 
 ## 游戏控制命令
 

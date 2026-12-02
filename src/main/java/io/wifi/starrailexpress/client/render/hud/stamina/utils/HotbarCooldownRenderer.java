@@ -9,6 +9,7 @@ import net.minecraft.client.player.LocalPlayer;
 import net.minecraft.client.resources.sounds.SimpleSoundInstance;
 import net.minecraft.sounds.SoundEvents;
 import net.minecraft.world.item.Item;
+import io.wifi.starrailexpress.customitem.CustomItemCooldownKeys;
 import net.minecraft.world.item.ItemCooldowns;
 import net.minecraft.world.item.ItemStack;
 
@@ -45,7 +46,7 @@ public class HotbarCooldownRenderer {
             ItemStack stack = player.getInventory().getItem(slot);
             if (stack.isEmpty()) continue;
 
-            Item item = stack.getItem();
+            Item item = CustomItemCooldownKeys.keyOrItem(stack);
             if (!cooldowns.isOnCooldown(item)) continue;
 
             ItemCooldowns.CooldownInstance instance = cooldowns.cooldowns.get(item);
@@ -91,13 +92,13 @@ public class HotbarCooldownRenderer {
         Minecraft client = Minecraft.getInstance();
         LocalPlayer player = client.player;
         return player != null && SREClientConfig.instance().showMainhandCooldown
-                && player.getCooldowns().isOnCooldown(player.getMainHandItem().getItem());
+                && player.getCooldowns().isOnCooldown(CustomItemCooldownKeys.keyOrItem(player.getMainHandItem()));
     }
 
     public static void renderMainHandCooldown(GuiGraphics context, LocalPlayer player, float delta) {
         ItemStack mainHandStack = player.getMainHandItem();
         ItemCooldowns cooldowns = player.getCooldowns();
-        float cooldown = cooldowns.getCooldownPercent(mainHandStack.getItem(), delta);
+        float cooldown = cooldowns.getCooldownPercent(CustomItemCooldownKeys.keyOrItem(mainHandStack), delta);
 
         // 检查是否是同一个物品且冷却刚刚结束
         if (lastCooldown > 0 && cooldown == 0 && !playedCooldownSound

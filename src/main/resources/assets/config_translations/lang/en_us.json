@@ -432,5 +432,6 @@
   "text.autoconfig.starrailexpress.option.skillCastAnnounceBlacklist": "Skill announcement role blacklist",
   "text.autoconfig.starrailexpress.option.skillCastAnnounceBlacklist.@Tooltip[0]": "Enter role IDs. Listed roles never appear in the announcement HUD.",
   "text.autoconfig.starrailexpress.option.skillCastAnnounceBlacklist.@Tooltip[1]": "Blacklist takes priority over whitelist.",
-  "text.autoconfig.starrailexpress.option.sponsorPageUrl": "Sponsor page link (shown in the Sponsors tab of the role intro screen; leave empty to hide the entry)"
+  "text.autoconfig.starrailexpress.option.sponsorPageUrl": "Sponsor page link (shown in the Sponsors tab of the role intro screen; leave empty to hide the entry)",
+  "text.autoconfig.starrailexpress.option.customModifierPermission": "Permission level for custom modifier commands"
 }

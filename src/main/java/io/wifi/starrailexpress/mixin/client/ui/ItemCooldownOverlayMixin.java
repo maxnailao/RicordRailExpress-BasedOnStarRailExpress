@@ -1,5 +1,6 @@
 package io.wifi.starrailexpress.mixin.client.ui;
 
+import io.wifi.starrailexpress.customitem.CustomItemCooldownKeys;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.Font;
 import net.minecraft.client.gui.GuiGraphics;
@@ -8,12 +9,30 @@ import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemCooldowns;
 import net.minecraft.world.item.ItemStack;
 import org.spongepowered.asm.mixin.Mixin;
+import org.spongepowered.asm.mixin.Unique;
+import org.spongepowered.asm.mixin.injection.Redirect;
 import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 
 @Mixin(GuiGraphics.class)
 public class ItemCooldownOverlayMixin {
+
+    /** 原版正在给哪个物品栈画装饰（含冷却覆盖层）。 */
+    @Unique
+    private ItemStack sre$decoratingStack;
+
+    @Inject(method = "renderItemDecorations(Lnet/minecraft/client/gui/Font;Lnet/minecraft/world/item/ItemStack;IILjava/lang/String;)V", at = @At("HEAD"))
+    private void sre$captureDecoratingStack(Font font, ItemStack stack, int x, int y, String text,
+            CallbackInfo ci) {
+        this.sre$decoratingStack = stack;
+    }
+
+    @Redirect(method = "renderItemDecorations(Lnet/minecraft/client/gui/Font;Lnet/minecraft/world/item/ItemStack;IILjava/lang/String;)V", at = @At(value = "INVOKE", target = "Lnet/minecraft/world/item/ItemCooldowns;getCooldownPercent(Lnet/minecraft/world/item/Item;F)F"))
+    private float sre$customItemCooldownPercent(ItemCooldowns cooldowns, Item item, float partialTick) {
+        Item key = CustomItemCooldownKeys.keyFor(this.sre$decoratingStack);
+        return cooldowns.getCooldownPercent(key != null ? key : item, partialTick);
+    }
 
     @Inject(method = "renderItemDecorations(Lnet/minecraft/client/gui/Font;Lnet/minecraft/world/item/ItemStack;IILjava/lang/String;)V", at = @At("TAIL"))
     private void sre$renderCooldownOnItem(Font font, ItemStack stack, int x, int y, String text, CallbackInfo ci) {
@@ -26,7 +45,7 @@ public class ItemCooldownOverlayMixin {
         if (stack.isEmpty()) return;
 
         ItemCooldowns cooldowns = player.getCooldowns();
-        Item item = stack.getItem();
+        Item item = CustomItemCooldownKeys.keyOrItem(stack);
 
         if (!cooldowns.isOnCooldown(item)) return;
 

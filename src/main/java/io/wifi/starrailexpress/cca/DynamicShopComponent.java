@@ -172,8 +172,10 @@ public class DynamicShopComponent implements RoleComponent {
         return next;
     }
 
-    private static ResourceLocation itemId(@NotNull ItemStack stack) {
-        return BuiltInRegistries.ITEM.getKey(stack.getItem());
+    public static ResourceLocation itemId(@NotNull ItemStack stack) {
+        String customId = io.wifi.starrailexpress.customitem.CustomItemLoader.getCustomItemId(stack);
+        ResourceLocation custom = customId.isEmpty() ? null : ResourceLocation.tryBuild("customitem", customId);
+        return custom == null ? BuiltInRegistries.ITEM.getKey(stack.getItem()) : custom;
     }
 
     // ------------------------------------------------------------------

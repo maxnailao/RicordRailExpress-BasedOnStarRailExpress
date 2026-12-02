@@ -246,5 +246,22 @@
   "sre_commands.sreclient.scene.desc": "客户端场景资源指令(仅在客户端执行)。",
 
   "sre_commands.kill.name": "击杀(已覆写)",
-  "sre_commands.kill.desc": "原版 /kill 被 Mixin 覆写: 玩家需权限 3, 命令块需权限 2。"
+  "sre_commands.kill.desc": "原版 /kill 被 Mixin 覆写: 玩家需权限 3, 命令块需权限 2。",
+  "sre_commands.category.content": "自定义内容与建造",
+  "sre_commands.sre.give.name": "发放自定义内容",
+  "sre_commands.sre.give.desc": "发放自定义列车物品或自定义方块: /sre:give [玩家] item|block <id>[组件] [数量]; 物品支持原版组件语法, 不写玩家则发给自己。",
+  "sre_commands.sre.setblock.name": "放置自定义方块",
+  "sre_commands.sre.setblock.desc": "在指定坐标放置自定义方块: /sre:setblock <坐标> <id> [朝向]。",
+  "sre_commands.sre.reload.custom_modifiers.name": "重载自定义修饰符",
+  "sre_commands.sre.reload.custom_modifiers.desc": "只重载自定义修饰符配置并同步给客户端。",
+  "sre_commands.sre.reload.custom_items.name": "重载自定义列车物品",
+  "sre_commands.sre.reload.custom_items.desc": "重载列车物品、职业和修饰符配置，并同步给客户端。",
+  "sre_commands.sre.reload.custom_blocks.name": "重载自定义方块",
+  "sre_commands.sre.reload.custom_blocks.desc": "只重载自定义方块配置并同步给客户端。",
+  "sre_commands.sre.reload.name": "重载自定义内容",
+  "sre_commands.sre.reload.desc": "重新加载自定义物品、方块、职业和修饰符。",
+  "sre_commands.sre.custom_item_cooldown.name": "自定义物品冷却",
+  "sre_commands.sre.custom_item_cooldown.desc": "按物品编号为玩家设置冷却，单位为游戏刻。",
+  "sre_commands.sre.client.customblock.name": "自定义方块管理",
+  "sre_commands.sre.client.customblock.desc": "打开自定义方块管理界面。"
 }

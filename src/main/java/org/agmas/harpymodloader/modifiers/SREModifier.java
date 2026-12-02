@@ -2,6 +2,7 @@ package org.agmas.harpymodloader.modifiers;
 
 import io.wifi.starrailexpress.api.SREAbstractInfoClass;
 import io.wifi.starrailexpress.api.SRERole;
+import io.wifi.starrailexpress.api.RoleTeam;
 import io.wifi.starrailexpress.cca.SREGameWorldComponent;
 import net.minecraft.locale.Language;
 import net.minecraft.network.chat.Component;
@@ -35,6 +36,41 @@ public class SREModifier extends SREAbstractInfoClass {
     public int defaultMaxPlayerCount = -1;
     public boolean isOtherModeRole = false;
     public ArrayList<String> defaultSpawnMaps = new ArrayList<>();
+
+    public final Set<SRERole> boundRoles = new HashSet<>();
+    public final Set<SREModifier> opposingModifiers = new HashSet<>();
+    private Set<RoleTeam> excludedTeams = Set.of();
+    private Set<RoleTeam> allowedTeams = Set.of();
+
+    public void setCannotAppliedToTeam(RoleTeam... teams) {
+        excludedTeams = Set.copyOf(Arrays.asList(teams));
+    }
+
+    public void setCanOnlyBeAppliedToTeam(RoleTeam... teams) {
+        allowedTeams = Set.copyOf(Arrays.asList(teams));
+    }
+
+    public boolean allowsRoleTeam(SRERole role) {
+        return excludedTeams.stream().noneMatch(team -> team.matches(role))
+                && (allowedTeams.isEmpty() || allowedTeams.stream().anyMatch(team -> team.matches(role)));
+    }
+
+    public void addBoundRole(SRERole role) {
+        boundRoles.add(role);
+    }
+
+    public void addOpposingModifier(SREModifier modifier) {
+        opposingModifiers.add(modifier);
+    }
+
+    public void addTwoWayOpposingModifier(SREModifier modifier) {
+        addOpposingModifier(modifier);
+        modifier.addOpposingModifier(this);
+    }
+
+    public boolean conflictsWith(SREModifier modifier) {
+        return opposingModifiers.contains(modifier) || modifier.opposingModifiers.contains(this);
+    }
 
     /**
      * 添加与此相关的职业。互相添加。用于职业介绍。

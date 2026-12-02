@@ -12,6 +12,7 @@ import io.wifi.starrailexpress.content.block.api.LightBlockInterface;
 import io.wifi.starrailexpress.content.block_entity.*;
 import io.wifi.starrailexpress.game.GameUtils.BlockEntityInfo;
 import net.minecraft.ChatFormatting;
+import io.wifi.starrailexpress.customblock.CustomBlockLoader;
 import net.minecraft.core.BlockPos;
 import net.minecraft.network.chat.Component;
 import net.minecraft.server.MinecraftServer;
@@ -177,6 +178,9 @@ public class ServerTaskInfoClasses {
                             } else if (blockState.getBlock() instanceof VentHatchBlock) {
                                 GameUtils.resetPoints.add(blockPos7);
                             } else if (blockState.getBlock() instanceof AutoResetBlockInterface) {
+                                GameUtils.resetPoints.add(blockPos7);
+                            } else if (blockState.getBlock() instanceof io.wifi.starrailexpress.customblock.CustomBlock
+                                    && CustomBlockLoader.isBlackoutAffected(serverWorld, blockPos7)) {
                                 GameUtils.resetPoints.add(blockPos7);
                             }
                         }

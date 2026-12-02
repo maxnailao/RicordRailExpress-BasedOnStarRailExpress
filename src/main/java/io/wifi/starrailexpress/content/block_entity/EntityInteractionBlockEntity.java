@@ -1,5 +1,7 @@
 package io.wifi.starrailexpress.content.block_entity;
 
+import net.minecraft.world.item.ItemStack;
+
 import com.mojang.datafixers.util.Pair;
 import io.wifi.starrailexpress.api.SRERole;
 import io.wifi.starrailexpress.api.TMMRoles;
@@ -1157,13 +1159,18 @@ public class EntityInteractionBlockEntity extends BlockEntity {
                 int cooldownTicks = (int) (action.value * 20);
 
                 if ("*".equals(itemId)) {
-                    player.getCooldowns().addCooldown(player.getMainHandItem().getItem(), cooldownTicks);
-                    player.getCooldowns().addCooldown(player.getOffhandItem().getItem(), cooldownTicks);
+                    applyItemCooldown(player, player.getMainHandItem(), cooldownTicks);
+                    applyItemCooldown(player, player.getOffhandItem(), cooldownTicks);
                 } else {
-                    net.minecraft.world.item.Item item = net.minecraft.core.registries.BuiltInRegistries.ITEM
-                            .get(net.minecraft.resources.ResourceLocation.parse(itemId));
-                    if (item != null) {
-                        player.getCooldowns().addCooldown(item, cooldownTicks);
+                    var custom = io.wifi.starrailexpress.customitem.CustomItemLoader.get(itemId);
+                    if (custom != null) {
+                        io.wifi.starrailexpress.customitem.CustomItemRuntime.applyCooldown(player, custom.id, cooldownTicks);
+                    } else {
+                        var id = net.minecraft.resources.ResourceLocation.tryParse(itemId);
+                        if (id != null) {
+                            net.minecraft.core.registries.BuiltInRegistries.ITEM.getOptional(id)
+                                    .ifPresent(item -> player.getCooldowns().addCooldown(item, cooldownTicks));
+                        }
                     }
                 }
             }
@@ -2100,5 +2107,16 @@ public class EntityInteractionBlockEntity extends BlockEntity {
     @Override
     public @Nullable Packet<ClientGamePacketListener> getUpdatePacket() {
         return ClientboundBlockEntityDataPacket.create(this);
+    }
+
+    private static void applyItemCooldown(net.minecraft.server.level.ServerPlayer player, ItemStack stack, int ticks) {
+        if (stack.isEmpty() || ticks <= 0) {
+            return;
+        }
+        if (io.wifi.starrailexpress.customitem.CustomItemCooldownKeys.keyFor(stack) != null) {
+            io.wifi.starrailexpress.customitem.CustomItemRuntime.applyCooldown(player, stack, ticks);
+        } else {
+            player.getCooldowns().addCooldown(stack.getItem(), ticks);
+        }
     }
 }

@@ -7,6 +7,7 @@ import io.wifi.starrailexpress.SRE;
 import io.wifi.starrailexpress.cca.AreasWorldComponent;
 import io.wifi.starrailexpress.content.block.*;
 import io.wifi.starrailexpress.content.block.api.AutoResetBlockInterface;
+import io.wifi.starrailexpress.customblock.CustomBlockLoader;
 import net.minecraft.core.BlockPos;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.level.block.LecternBlock;
@@ -113,6 +114,9 @@ public class MapResetManager {
                     } else if (blockState.getBlock() instanceof VentHatchBlock) {
                         GameUtils.resetPoints.add(blockPos6);
                     } else if (blockState.getBlock() instanceof AutoResetBlockInterface) {
+                        GameUtils.resetPoints.add(blockPos6);
+                    } else if (blockState.getBlock() instanceof io.wifi.starrailexpress.customblock.CustomBlock
+                            && CustomBlockLoader.isBlackoutAffected(serverWorld, blockPos6)) {
                         GameUtils.resetPoints.add(blockPos6);
                     }
                 }

@@ -289,8 +289,16 @@ public class PlayerBodyEntity extends LivingEntity {
         return getComponent().getCorpseInventory().currentUser != null;
     }
 
+    public boolean isNonInteractable() {
+        return !level().isClientSide()
+                && io.wifi.starrailexpress.custommodifier.CustomModifierRuntime.isCorpseReserved(getPlayerUuid());
+    }
+
     @Override
     public InteractionResult interactAt(Player player, Vec3 vec3, InteractionHand hand) {
+        if (isNonInteractable()) {
+            return InteractionResult.FAIL;
+        }
         if (player instanceof ServerPlayer serverPlayer
                 && !isLocked() && hasCorpseItems()
                 && (!GameUtils.isPlayerAliveAndSurvival(serverPlayer) || canSeeDeathBodyContent(serverPlayer))) {

@@ -146,6 +146,9 @@ public class SREEventRegister {
         });
         ServerLifecycleEvents.SERVER_STOPPED.register((server) -> {
             SRE.SERVER = null;
+            io.wifi.starrailexpress.synccontent.ContentSyncServer.invalidateAll();
+            io.wifi.starrailexpress.customblock.CustomBlockRuntime.clearAll();
+            io.wifi.starrailexpress.customitem.CustomItemRuntime.clearAll();
         });
         ServerLifecycleEvents.SERVER_STARTED.register(server -> {
             SRE.SERVER = server;
@@ -164,15 +167,7 @@ public class SREEventRegister {
             // 并把已存在的榜单投屏按当前数据画一次（只做一次，不做周期刷新）
             io.wifi.starrailexpress.api.replay.board.XiaoNaoBoardService.restoreOnStartup(server);
             SyncMapConfigPayload.sendToAllPlayers();
-            // 加载自定义职业
-            try {
-                io.wifi.starrailexpress.customrole.CustomRoleLoader.reload(server);
-                // 同步自定义职业配置到所有客户端
-                CustomRoleServerNetwork.clearCache();
-                CustomRoleServerNetwork.syncToAllPlayers(server);
-            } catch (Throwable e) {
-                SRE.LOGGER.error("[CustomRole] Failed to load custom roles on server start", e);
-            }
+            io.wifi.starrailexpress.customcontent.CustomContentReload.all(server);
             // 拉取赞助者名单（异步）
             io.wifi.starrailexpress.sponsor.SponsorManager.fetchAsync(server);
         });
@@ -248,8 +243,7 @@ public class SREEventRegister {
                             handler.player.getScoreboardName());
                 }
             }
-            // 同步自定义职业配置给新加入的玩家
-            CustomRoleServerNetwork.syncToPlayer(server, handler.player);
+            io.wifi.starrailexpress.synccontent.ContentSyncServer.handshakeTo(handler.player);
             SceneAssetServer.sendCurrentManifest(handler.player);
             MapEditSessionManager.onPlayerJoin(handler.player);
             // 同步当前路径点给新加入的玩家
@@ -263,8 +257,8 @@ public class SREEventRegister {
         ServerPlayConnectionEvents.DISCONNECT.register((handler, server) -> {
             SecurityCameraChunkTickets.untrackForPlayer(handler.player);
             TimeRewind.cancelSmoothRestore(handler.player);
-            CustomRoleServerNetwork.onPlayerDisconnect(handler.player.getUUID());
             io.wifi.starrailexpress.anticheat.ClickAntiCheat.onPlayerDisconnect(handler.player.getUUID());
+            io.wifi.starrailexpress.customblock.CustomBlockRuntime.clearPlayer(handler.player.getUUID());
             SREGameWorldComponent gameWorldComponent = SREGameWorldComponent.KEY.get(handler.player.level());
             var psychocca = SREPlayerPsychoComponent.KEY.get(handler.player);
             if (psychocca.psychoTicks > 0) {

@@ -3,6 +3,7 @@ package org.agmas.noellesroles.utils;
 import org.agmas.harpymodloader.modifiers.HMLModifiers;
 
 import io.wifi.starrailexpress.api.TMMRoles;
+import io.wifi.starrailexpress.api.SREAbstractInfoClass;
 import net.minecraft.network.chat.Component;
 
 import java.text.Collator;
@@ -38,6 +39,18 @@ public class FlagUtils {
             return Component.empty();
         String path = "screen.roleintroduce.flag." + flag;
         return Component.translatableWithFallback(path, flag.toUpperCase().replaceAll("_", " "));
+    }
+
+    public static void applyCustomFlags(SREAbstractInfoClass info, List<String> tags) {
+        if (info == null || tags == null) {
+            return;
+        }
+        for (String tag : tags) {
+            String value = tag == null ? "" : tag.trim();
+            if (!value.isEmpty()) {
+                info.getFlags().add(value);
+            }
+        }
     }
 
     public static HashSet<String> getAllRoleFlags() {

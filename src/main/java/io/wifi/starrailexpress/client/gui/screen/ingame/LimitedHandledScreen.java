@@ -195,7 +195,7 @@ public abstract class LimitedHandledScreen<T extends AbstractContainerMenu> exte
         name.add(tooltips.getFirst());
         tooltips.removeFirst();
         ItemCooldowns cooldowns = minecraft.player.getCooldowns();
-        ItemCooldowns.CooldownInstance cooldownInstance = cooldowns.cooldowns.get(itemStack.getItem());
+        ItemCooldowns.CooldownInstance cooldownInstance = cooldowns.cooldowns.get(io.wifi.starrailexpress.customitem.CustomItemCooldownKeys.keyOrItem(itemStack));
         if (cooldownInstance != null) {
             tooltips.add(Component
                     .translatable("item.starrailexpress.limited_inventory.cooldown",

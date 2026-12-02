@@ -48,7 +48,9 @@ public class HandCuffsFeatureRenderer extends RenderLayer<AbstractClientPlayer, 
                        AbstractClientPlayer player, float limbSwing, float limbSwingAmount,
                        float partialTick, float ageInTicks, float netHeadYaw, float headPitch) {
         if (player.isInvisible()) return;
-        if (!HandCuffsItem.hasHandCuff(player)) return;
+        ItemStack cuffStack = HandCuffsItem.hasHandCuff(player) ? handcuffStack
+                : io.wifi.starrailexpress.customitem.CustomItemRuntime.getCuffOn(player);
+        if (cuffStack.isEmpty()) return;
 
         var model = this.getParentModel();
         Vector3f left = wristPos(model.leftArm);
@@ -102,7 +104,7 @@ public class HandCuffsFeatureRenderer extends RenderLayer<AbstractClientPlayer, 
         }
 
         ItemRenderer ir = Minecraft.getInstance().getItemRenderer();
-        ir.renderStatic(this.handcuffStack, ItemDisplayContext.FIXED, light,
+        ir.renderStatic(cuffStack, ItemDisplayContext.FIXED, light,
                 OverlayTexture.NO_OVERLAY, poseStack, buffer, player.level(), 0);
         poseStack.popPose();
     }

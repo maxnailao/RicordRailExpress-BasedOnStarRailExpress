@@ -30,6 +30,11 @@ public class SREPlayerPoisonComponent implements RoleComponent, ServerTickingCom
     public static final Tuple<Integer, Integer> clampTime = new Tuple<>(800, 1400);
     private final Player player;
     public int poisonTicks = -1;
+    private boolean fakePoison;
+
+    public boolean isFakePoisoned() {
+        return fakePoison && poisonTicks > 0;
+    }
     private int initialPoisonTicks = 0;
     private int poisonPulseCooldown = 0;
     public float pulseProgress = 0f;
@@ -37,6 +42,16 @@ public class SREPlayerPoisonComponent implements RoleComponent, ServerTickingCom
     public UUID poisoner;
     private SREGameWorldComponent gameWorldComponent = null;
     public static ArrayList<String> canSyncedRolePaths = new ArrayList<>();
+
+    public void setFakePoisonTicks(int ticks) {
+        if (ticks > 0 && (poisonTicks <= 0 || fakePoison) && currentRoleCanBePoisoned()) {
+            poisonTicks = ticks;
+            initialPoisonTicks = ticks;
+            fakePoison = true;
+            poisoner = null;
+            sync_with_all();
+        }
+    }
 
     public int getPoisonTicks() {
         return this.poisonTicks;
@@ -74,6 +89,7 @@ public class SREPlayerPoisonComponent implements RoleComponent, ServerTickingCom
 
     @Override
     public void init() {
+        this.fakePoison = false;
         this.poisonTicks = -1;
         this.poisonPulseCooldown = 0;
         this.initialPoisonTicks = 0;
@@ -184,6 +200,10 @@ public class SREPlayerPoisonComponent implements RoleComponent, ServerTickingCom
         if (this.poisonTicks > 0) {
             this.poisonTicks--;
             if (this.poisonTicks == 0) {
+                if (fakePoison) {
+                    init();
+                    return;
+                }
                 this.poisonTicks = -1;
                 GameUtils.killPlayer(this.player, true,
                         this.poisoner == null ? null : this.player.level().getPlayerByUUID(this.poisoner),
@@ -236,6 +256,7 @@ public class SREPlayerPoisonComponent implements RoleComponent, ServerTickingCom
         }
         this.poisoner = poisoner;
         this.poisonTicks = ticks;
+        this.fakePoison = false;
         if (this.initialPoisonTicks == 0)
             this.initialPoisonTicks = ticks;
         this.sync();
@@ -243,10 +264,11 @@ public class SREPlayerPoisonComponent implements RoleComponent, ServerTickingCom
 
     @Override
     public void writeToSyncNbt(@NotNull CompoundTag tag, HolderLookup.Provider registryLookup) {
-        if (this.poisoner != null) {
-            tag.putUUID("poisoner", this.poisoner);
+        if (this.poisoner != null || fakePoison) {
+            if (this.poisoner != null) tag.putUUID("poisoner", this.poisoner);
             if (this.poisonTicks >= 0)
                 tag.putInt("poisonTicks", this.poisonTicks);
+            if (fakePoison) tag.putBoolean("fakePoison", true);
             if (this.initialPoisonTicks >= 0)
                 tag.putInt("initialPoisonTicks", this.initialPoisonTicks);
         }
@@ -256,6 +278,7 @@ public class SREPlayerPoisonComponent implements RoleComponent, ServerTickingCom
     public void readFromSyncNbt(@NotNull CompoundTag tag, HolderLookup.Provider registryLookup) {
         this.poisoner = tag.contains("poisoner") ? tag.getUUID("poisoner") : null;
         this.poisonTicks = tag.contains("poisonTicks") ? tag.getInt("poisonTicks") : -1;
+        this.fakePoison = tag.getBoolean("fakePoison");
         this.initialPoisonTicks = tag.contains("initialPoisonTicks") ? tag.getInt("initialPoisonTicks") : 0;
     }
 

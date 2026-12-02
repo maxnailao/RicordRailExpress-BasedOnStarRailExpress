@@ -9,14 +9,20 @@ public class HMLModifiers {
 
     public static final ArrayList<SREModifier> MODIFIERS = new ArrayList<>();
 
-    public static SREModifier getModifier(ResourceLocation res) {
-        if (res == null)
-            return null;
-        for (var m : MODIFIERS) {
-            if (m.identifier().equals(res))
-                return m;
+    public static final Object LOCK = new Object();
+
+    public static SREModifier getModifier(ResourceLocation id) {
+        synchronized (LOCK) {
+            return MODIFIERS.stream().filter(modifier -> java.util.Objects.equals(modifier.identifier(), id))
+                    .findFirst().orElse(null);
         }
-        return null;
+    }
+
+    public static SREModifier getModifierByPath(String path) {
+        synchronized (LOCK) {
+            return MODIFIERS.stream().filter(modifier -> modifier.identifier() != null
+                    && modifier.identifier().getPath().equals(path)).findFirst().orElse(null);
+        }
     }
 
     public static void init() {
@@ -35,13 +41,36 @@ public class HMLModifiers {
     }
 
     public static SREModifier registerModifier(SREModifier modifier) {
-        MODIFIERS.add(modifier);
-        return modifier;
+        synchronized (LOCK) {
+            MODIFIERS.add(modifier);
+            return modifier;
+        }
+    }
+
+    public static SREModifier registerCustomModifier(SREModifier modifier) {
+        synchronized (LOCK) {
+            if (getModifier(modifier.identifier()) != null) {
+                return null;
+            }
+            return registerModifier(modifier);
+        }
+    }
+
+    public static boolean unregisterCustomModifier(SREModifier modifier) {
+        synchronized (LOCK) {
+            return MODIFIERS.remove(modifier);
+        }
+    }
+
+    public static java.util.List<SREModifier> snapshot() {
+        synchronized (LOCK) {
+            return java.util.List.copyOf(MODIFIERS);
+        }
     }
 
     public static HashSet<String> getAllFlags() {
         HashSet<String> filters = new HashSet<>();
-        for (var it : MODIFIERS) {
+        for (var it : snapshot()) {
             filters.addAll(it.getFlags());
         }
         return filters;

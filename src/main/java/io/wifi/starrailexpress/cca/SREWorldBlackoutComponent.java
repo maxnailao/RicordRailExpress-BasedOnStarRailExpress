@@ -88,11 +88,13 @@ public class SREWorldBlackoutComponent implements ServerTickingComponent {
      * @return
      */
     public boolean triggerBlackout(BlockPos center, int distance, boolean haveSound, int duration) {
-        for (var pos : GameUtils.resetPoints) {
+        for (var pos : blackoutPositions()) {
             if (pos.distSqr(center) > distance * distance)
                 continue;
             BlockState state = this.world.getBlockState(pos);
-            if (!state.hasProperty(BlockStateProperties.LIT) || !state.hasProperty(TMMProperties.ACTIVE))
+            if (!state.hasProperty(BlockStateProperties.LIT) || !state.hasProperty(TMMProperties.ACTIVE)
+                    || (state.getBlock() instanceof io.wifi.starrailexpress.customblock.CustomBlock
+                            && !io.wifi.starrailexpress.customblock.CustomBlockLoader.isBlackoutAffected(world, pos)))
                 continue;
             if (duration > this.blackOutRemainingTicks)
                 this.blackOutRemainingTicks = duration;
@@ -113,9 +115,11 @@ public class SREWorldBlackoutComponent implements ServerTickingComponent {
 
     public boolean triggerBlackout(boolean haveSound, int duration) {
 
-        for (var pos : GameUtils.resetPoints) {
+        for (var pos : blackoutPositions()) {
             BlockState state = this.world.getBlockState(pos);
-            if (!state.hasProperty(BlockStateProperties.LIT) || !state.hasProperty(TMMProperties.ACTIVE))
+            if (!state.hasProperty(BlockStateProperties.LIT) || !state.hasProperty(TMMProperties.ACTIVE)
+                    || (state.getBlock() instanceof io.wifi.starrailexpress.customblock.CustomBlock
+                            && !io.wifi.starrailexpress.customblock.CustomBlockLoader.isBlackoutAffected(world, pos)))
                 continue;
             if (duration > this.blackOutRemainingTicks)
                 this.blackOutRemainingTicks = duration;
@@ -132,6 +136,21 @@ public class SREWorldBlackoutComponent implements ServerTickingComponent {
         if (haveSound)
             playBlackoutSound();
         return true;
+    }
+
+    private java.util.Collection<BlockPos> blackoutPositions() {
+        if (!(world instanceof ServerLevel level)) return GameUtils.resetPoints;
+        var customPositions = io.wifi.starrailexpress.customblock.CustomBlockRuntime.loadedPositions(level);
+        if (customPositions.isEmpty()) return GameUtils.resetPoints;
+        var positions = new java.util.LinkedHashSet<>(GameUtils.resetPoints);
+        var area = AreasWorldComponent.KEY.get(level).getPlayArea();
+        for (BlockPos pos : customPositions) {
+            if (area.contains(pos.getX() + 0.5, pos.getY() + 0.5, pos.getZ() + 0.5)
+                    && io.wifi.starrailexpress.customblock.CustomBlockLoader.isBlackoutAffected(level, pos)) {
+                positions.add(pos);
+            }
+        }
+        return positions;
     }
 
     public void playBlackoutSound() {
@@ -209,7 +228,9 @@ public class SREWorldBlackoutComponent implements ServerTickingComponent {
 
         public void init(@NotNull Level world) {
             BlockState state = world.getBlockState(this.pos);
-            if (!state.hasProperty(BlockStateProperties.LIT) || !state.hasProperty(TMMProperties.ACTIVE))
+            if (!state.hasProperty(BlockStateProperties.LIT) || !state.hasProperty(TMMProperties.ACTIVE)
+                    || (state.getBlock() instanceof io.wifi.starrailexpress.customblock.CustomBlock
+                            && !io.wifi.starrailexpress.customblock.CustomBlockLoader.isBlackoutAffected(world, pos)))
                 return;
             world.setBlockAndUpdate(this.pos,
                     state.setValue(BlockStateProperties.LIT, false).setValue(TMMProperties.ACTIVE, false));
@@ -218,7 +239,9 @@ public class SREWorldBlackoutComponent implements ServerTickingComponent {
 
         public void end(@NotNull Level world) {
             BlockState state = world.getBlockState(this.pos);
-            if (!state.hasProperty(BlockStateProperties.LIT) || !state.hasProperty(TMMProperties.ACTIVE))
+            if (!state.hasProperty(BlockStateProperties.LIT) || !state.hasProperty(TMMProperties.ACTIVE)
+                    || (state.getBlock() instanceof io.wifi.starrailexpress.customblock.CustomBlock
+                            && !io.wifi.starrailexpress.customblock.CustomBlockLoader.isBlackoutAffected(world, pos)))
                 return;
             world.setBlockAndUpdate(this.pos,
                     state.setValue(BlockStateProperties.LIT, this.original).setValue(TMMProperties.ACTIVE, true));
@@ -231,7 +254,9 @@ public class SREWorldBlackoutComponent implements ServerTickingComponent {
             if (this.time > 4)
                 return;
             BlockState state = world.getBlockState(this.pos);
-            if (!state.hasProperty(BlockStateProperties.LIT) || !state.hasProperty(TMMProperties.ACTIVE))
+            if (!state.hasProperty(BlockStateProperties.LIT) || !state.hasProperty(TMMProperties.ACTIVE)
+                    || (state.getBlock() instanceof io.wifi.starrailexpress.customblock.CustomBlock
+                            && !io.wifi.starrailexpress.customblock.CustomBlockLoader.isBlackoutAffected(world, pos)))
                 return;
             switch (this.time) {
                 case 0 -> this.end(world);

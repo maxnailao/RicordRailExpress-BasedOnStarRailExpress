@@ -338,11 +338,9 @@ public class CustomRoleLoader {
                 if (entry.itemId == null || entry.itemId.isEmpty())
                     continue;
                 try {
-                    ResourceLocation itemId = ResourceLocation.parse(entry.itemId);
-                    Optional<Item> itemOpt = BuiltInRegistries.ITEM.getOptional(itemId);
-                    if (itemOpt.isPresent()) {
-                        int count = Math.max(1, entry.count);
-                        stacks.add(new ItemStack(itemOpt.get(), count));
+                    ItemStack stack = configuredItem(entry.itemId, Math.max(1, entry.count));
+                    if (!stack.isEmpty()) {
+                        stacks.add(stack);
                     }
                 } catch (Exception ignored) {
                 }
@@ -649,29 +647,55 @@ public class CustomRoleLoader {
         }
     }
 
-    /**
-     * 创建商店条目（带冷却和禁止重复购买支持）
-     */
+    private static ItemStack configuredItem(String spec, int count) {
+        String id = spec.trim();
+        boolean customOnly = id.startsWith("customitem:") || id.startsWith("[custom_item]");
+        if (customOnly) {
+            id = id.substring(id.startsWith("[") ? "[custom_item]".length() : "customitem:".length()).trim();
+        } else if (id.startsWith("[item]")) {
+            id = id.substring("[item]".length()).trim();
+        }
+        String key = id.toLowerCase(Locale.ROOT);
+        var custom = io.wifi.starrailexpress.customitem.CustomItemLoader.get(key);
+        if (custom != null) {
+            return io.wifi.starrailexpress.customitem.CustomItemLoader.buildStack(custom, count);
+        }
+        if (customOnly) {
+            return io.wifi.starrailexpress.customitem.CustomItemLoader.buildPlaceholder(key, count);
+        }
+        ResourceLocation itemId = ResourceLocation.tryParse(id);
+        return itemId == null ? ItemStack.EMPTY
+                : BuiltInRegistries.ITEM.getOptional(itemId).map(item -> new ItemStack(item, count)).orElse(ItemStack.EMPTY);
+    }
+
+    private static void applyShopCooldown(net.minecraft.server.level.ServerPlayer player, ItemStack stack, int ticks) {
+        if (io.wifi.starrailexpress.customitem.CustomItemCooldownKeys.keyFor(stack) != null) {
+            io.wifi.starrailexpress.customitem.CustomItemRuntime.applyCooldown(player, stack, ticks);
+        } else {
+            player.getCooldowns().addCooldown(stack.getItem(), ticks);
+        }
+    }
+
     public static List<ShopEntry> createShopEntries(CustomRoleData data) {
         List<ShopEntry> entries = new ArrayList<>();
         for (CustomRoleData.ShopEntryData entry : data.shopEntries) {
             final int cooldownTicks = entry.cooldownSeconds * 20;
             switch (entry.type) {
-                case "item": {
+                case "item", "custom_item": {
                     if (!entry.itemId.isEmpty()) {
                         try {
-                            ResourceLocation itemId = ResourceLocation.parse(entry.itemId);
-                            Optional<Item> item = BuiltInRegistries.ITEM.getOptional(itemId);
-                            if (item.isPresent()) {
-                                final Item theItem = item.get();
-                                entries.add(new ShopEntry(
-                                        new ItemStack(theItem), entry.price, ShopEntry.Type.TOOL) {
+                            String spec = "custom_item".equals(entry.type) && entry.itemId.indexOf(':') < 0
+                                    && !entry.itemId.startsWith("[") ? "customitem:" + entry.itemId : entry.itemId;
+                            ItemStack item = configuredItem(spec, 1);
+                            if (!item.isEmpty()) {
+                                var itemKey = io.wifi.starrailexpress.cca.DynamicShopComponent.itemId(item);
+                                entries.add(new ShopEntry(item, entry.price, ShopEntry.Type.TOOL) {
                                     @Override
                                     public boolean onBuy(net.minecraft.world.entity.player.Player player) {
                                         // 禁止重复购买：检查快捷栏是否已有该物品
                                         if (!entry.allowDuplicate) {
                                             for (var stack : player.getInventory().items) {
-                                                if (stack.is(theItem))
+                                                if (itemKey.equals(io.wifi.starrailexpress.cca.DynamicShopComponent.itemId(stack)))
                                                     return false;
                                             }
                                         }
@@ -679,7 +703,7 @@ public class CustomRoleLoader {
                                         // 冷却
                                         if (result && cooldownTicks > 0
                                                 && player instanceof net.minecraft.server.level.ServerPlayer sp) {
-                                            sp.getCooldowns().addCooldown(theItem, cooldownTicks);
+                                            applyShopCooldown(sp, item, cooldownTicks);
                                         }
                                         return result;
                                     }
@@ -725,9 +749,7 @@ public class CustomRoleLoader {
                     if (!entry.itemId.isEmpty() && !entry.commands.isEmpty()) {
                         final List<String> cmds = new ArrayList<>(entry.commands);
                         try {
-                            ResourceLocation itemId = ResourceLocation.parse(entry.itemId);
-                            Optional<Item> item = BuiltInRegistries.ITEM.getOptional(itemId);
-                            ItemStack display = item.map(ItemStack::new).orElse(ItemStack.EMPTY);
+                            ItemStack display = configuredItem(entry.itemId, 1);
                             // 设置自定义商品名称
                             if (!entry.displayName.isEmpty()) {
                                 display.set(net.minecraft.core.component.DataComponents.ITEM_NAME,
@@ -742,7 +764,7 @@ public class CustomRoleLoader {
                                     // 冷却
                                     if (cooldownTicks > 0 && !display.isEmpty()
                                             && player instanceof net.minecraft.server.level.ServerPlayer sp) {
-                                        sp.getCooldowns().addCooldown(display.getItem(), cooldownTicks);
+                                        applyShopCooldown(sp, display, cooldownTicks);
                                     }
                                     return true;
                                 }

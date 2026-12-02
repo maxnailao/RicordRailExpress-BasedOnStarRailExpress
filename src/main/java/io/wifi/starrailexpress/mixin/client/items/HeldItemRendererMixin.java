@@ -58,7 +58,8 @@ public class HeldItemRendererMixin {
 
         if (entity instanceof Player playerEntity
                 && (stack.is(TMMItemTags.HELD_LIKE_GUNS_ITEMS)
-                        || (this.mainHandItem.getItem() instanceof HeldLikeRevolver))) {
+                        || (this.mainHandItem.getItem() instanceof HeldLikeRevolver)
+                        || io.wifi.starrailexpress.customitem.CustomItemLoader.isHeldLikeRevolver(stack))) {
             if (playerEntity.getUUID() != Minecraft.getInstance().player.getUUID()) {
                 MatrixParticleManager.muzzlePosForPlayer$set(playerEntity, MatrixUtils.matrixToVec(matrices));
             } else if (!renderMode.firstPerson()) {
@@ -113,7 +114,9 @@ public class HeldItemRendererMixin {
             return original;
         if (!original) {
             if (this.mainHandItem.is(TMMItemTags.HELD_LIKE_GUNS_ITEMS) && newItemStack.is(TMMItemTags.HELD_LIKE_GUNS_ITEMS)
-                    || (this.mainHandItem.getItem() instanceof HeldLikeRevolver)) {
+                    || (this.mainHandItem.getItem() instanceof HeldLikeRevolver)
+                    || (io.wifi.starrailexpress.customitem.CustomItemLoader.isHeldLikeRevolver(this.mainHandItem)
+                            && ItemStack.isSameItemSameComponents(this.mainHandItem, newItemStack))) {
                 return true;
             }
         }

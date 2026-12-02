@@ -3,6 +3,8 @@ package io.wifi.starrailexpress.mixin.item;
 
 import io.wifi.starrailexpress.cca.SREPlayerMoodComponent;
 import io.wifi.starrailexpress.content.item.CocktailItem;
+import io.wifi.starrailexpress.customitem.CustomItem;
+import io.wifi.starrailexpress.customitem.CustomItemLoader;
 import net.minecraft.core.component.DataComponents;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.entity.LivingEntity;
@@ -27,6 +29,11 @@ public class FoodItemMixin {
         if (user instanceof ServerPlayer p) {
             MapStatusBarRuntime.onFinishUsingItem(stack, world, user);
             if (stack.getItem() instanceof CocktailItem) {
+                return;
+            }
+            // 自定义物品（含自定义饮品）的喝 / 吃由 CustomItemRuntime.onFoodConsumed 统一处理，
+            // 里面已经按 CustomItemData#isDrink 分流过了，这里再判一次会重复触发。
+            if (stack.getItem() instanceof CustomItem && CustomItemLoader.getData(stack) != null) {
                 return;
             }
             if (stack.getItem() instanceof PotionItem || stack.getItem() instanceof HoneyBottleItem) {

@@ -5,6 +5,8 @@ import net.fabricmc.fabric.api.networking.v1.PlayerLookup;
 import net.fabricmc.fabric.api.networking.v1.ServerPlayNetworking;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.entity.Entity;
+import net.minecraft.world.level.ClipContext;
+import net.minecraft.world.phys.HitResult;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.phys.Vec3;
 import org.agmas.noellesroles.config.NoellesRolesConfig;
@@ -30,7 +32,25 @@ public final class GunTracers {
         Vec3 to = hit != null
                 ? hit.getBoundingBox().getCenter()
                 : shooter.getEyePosition().add(shooter.getViewVector(1.0F).normalize().scale(rangeFor(gun)));
-        GunTracerS2CPacket packet = new GunTracerS2CPacket(shooter.getId(), to.x, to.y, to.z);
+        broadcast(shooter, to, false);
+    }
+
+    public static void broadcastCustom(ServerPlayer shooter, @Nullable Entity hit, double range, boolean smoke) {
+        Vec3 eye = shooter.getEyePosition();
+        Vec3 to = hit != null ? hit.getBoundingBox().getCenter()
+                : eye.add(shooter.getViewVector(1.0F).normalize().scale(range));
+        if (hit == null) {
+            var collision = shooter.level().clip(new ClipContext(eye, to,
+                    ClipContext.Block.COLLIDER, ClipContext.Fluid.NONE, shooter));
+            if (collision.getType() == HitResult.Type.BLOCK) {
+                to = collision.getLocation();
+            }
+        }
+        broadcast(shooter, to, smoke);
+    }
+
+    private static void broadcast(ServerPlayer shooter, Vec3 to, boolean smoke) {
+        GunTracerS2CPacket packet = new GunTracerS2CPacket(shooter.getId(), to.x, to.y, to.z, smoke);
         for (ServerPlayer tracking : PlayerLookup.tracking(shooter)) {
             ServerPlayNetworking.send(tracking, packet);
         }

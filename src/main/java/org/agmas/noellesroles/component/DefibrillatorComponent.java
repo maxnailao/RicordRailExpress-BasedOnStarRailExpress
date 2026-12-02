@@ -139,6 +139,9 @@ public class DefibrillatorComponent implements RoleComponent, ServerTickingCompo
         if (this.isDead && player.isSpectator()
                 && player.level().getGameTime() >= this.resurrectionTime
                 && !net.exmo.sre.meeting.MeetingManager.isActive(serverPlayer.serverLevel())) {
+            var bd = findPlayerBodyEntity(serverPlayer);
+            if (bd != null && bd.isNonInteractable()) return;
+
             // 复活逻辑
             DeathPenaltyComponent.KEY.get(serverPlayer).init();
 
@@ -149,7 +152,6 @@ public class DefibrillatorComponent implements RoleComponent, ServerTickingCompo
 
             player.setHealth(player.getMaxHealth());
 
-            var bd = findPlayerBodyEntity(serverPlayer);
             if (bd != null)
                 bd.discard();
 

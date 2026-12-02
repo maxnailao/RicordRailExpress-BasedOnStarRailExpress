@@ -246,5 +246,22 @@
   "sre_commands.sreclient.scene.desc": "Client-side scenery asset command (runs on the client only).",
 
   "sre_commands.kill.name": "Kill (overwritten)",
-  "sre_commands.kill.desc": "Vanilla /kill overwritten by mixin: players need permission 3, command blocks need 2."
+  "sre_commands.kill.desc": "Vanilla /kill overwritten by mixin: players need permission 3, command blocks need 2.",
+  "sre_commands.category.content": "Custom content & building",
+  "sre_commands.sre.give.name": "Give custom content",
+  "sre_commands.sre.give.desc": "Give a custom train item or custom block: /sre:give [player] item|block <id>[components] [count]; items support vanilla component syntax; omit the player to give it to yourself.",
+  "sre_commands.sre.setblock.name": "Place custom block",
+  "sre_commands.sre.setblock.desc": "Place a custom block at the given coordinates: /sre:setblock <coords> <id> [facing].",
+  "sre_commands.sre.reload.custom_modifiers.name": "Reload custom modifiers",
+  "sre_commands.sre.reload.custom_modifiers.desc": "Reload only the custom modifier configs and sync them to clients.",
+  "sre_commands.sre.reload.custom_items.name": "Reload custom items",
+  "sre_commands.sre.reload.custom_items.desc": "Reload custom items, roles, and modifiers, and sync them to clients.",
+  "sre_commands.sre.reload.custom_blocks.name": "Reload custom blocks",
+  "sre_commands.sre.reload.custom_blocks.desc": "Reload only the custom block configs and sync them to clients.",
+  "sre_commands.sre.reload.name": "Reload custom content",
+  "sre_commands.sre.reload.desc": "Reload custom items, blocks, roles, and modifiers.",
+  "sre_commands.sre.custom_item_cooldown.name": "Custom item cooldown",
+  "sre_commands.sre.custom_item_cooldown.desc": "Set a player’s cooldown in ticks for the specified custom item.",
+  "sre_commands.sre.client.customblock.name": "Custom block manager",
+  "sre_commands.sre.client.customblock.desc": "Open the custom block manager."
 }

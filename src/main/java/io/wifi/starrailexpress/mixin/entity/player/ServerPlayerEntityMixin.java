@@ -130,4 +130,22 @@ public class ServerPlayerEntityMixin {
             return;
         }
     }
+
+    @Inject(method = "drop(Z)Z", at = @At("HEAD"), cancellable = true)
+    private void sre$checkCustomItemDrop(boolean dropAll,
+            org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable<Boolean> cir) {
+        ServerPlayer player = (ServerPlayer) (Object) this;
+        if (!SRE.isLobby && !player.isCreative()
+                && io.wifi.starrailexpress.customitem.CustomItemRuntime.isCustomItem(player.getMainHandItem())) {
+            var result = io.wifi.starrailexpress.api.RoleMethodDispatcher.callOnDropItem(player, player.getMainHandItem());
+            if (result == net.minecraft.world.InteractionResult.PASS) {
+                if (!io.wifi.starrailexpress.customitem.CustomItemRuntime.canDropCustomItem(player)) {
+                    cir.setReturnValue(false);
+                }
+            } else if (!result.consumesAction() || result == net.minecraft.world.InteractionResult.CONSUME
+                    || result == net.minecraft.world.InteractionResult.CONSUME_PARTIAL) {
+                cir.setReturnValue(false);
+            }
+        }
+    }
 }

@@ -1,5 +1,7 @@
 package org.agmas.harpymodloader.component;
 
+import io.wifi.starrailexpress.custommodifier.CustomModifierData;
+import io.wifi.starrailexpress.custommodifier.CustomModifierEntry;
 import net.minecraft.core.HolderLookup;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.ListTag;
@@ -26,6 +28,7 @@ public class WorldModifierComponent implements AutoSyncedComponent, ServerTickin
                     WorldModifierComponent.class);
     private final Level world;
     public HashMap<UUID, HashSet<SREModifier>> modifiers = new HashMap<>();
+    private final Map<ResourceLocation, List<UUID>> pendingCustomModifiers = new HashMap<>();
 
     public WorldModifierComponent(Level world) {
         this.world = world;
@@ -101,6 +104,11 @@ public class WorldModifierComponent implements AutoSyncedComponent, ServerTickin
     }
 
     public void addModifier(UUID player, SREModifier modifier, boolean sync) {
+        for (var existing : new HashSet<>(getModifiers(player))) {
+            if (modifier.conflictsWith(existing)) {
+                removeModifier(player, existing, false);
+            }
+        }
         getModifiers(player).add(modifier);
         if (sync)
             this.sync();
@@ -112,17 +120,53 @@ public class WorldModifierComponent implements AutoSyncedComponent, ServerTickin
 
     @Override
     public void readFromNbt(CompoundTag nbtCompound, HolderLookup.Provider wrapperLookup) {
-
         modifiers.clear();
-        for (SREModifier modifier : HMLModifiers.MODIFIERS) {
+        pendingCustomModifiers.clear();
+        for (SREModifier modifier : HMLModifiers.snapshot()) {
             setModifiers(this.uuidListFromNbt(nbtCompound, modifier.identifier().toString()), modifier);
         }
+        for (String key : nbtCompound.getAllKeys()) {
+            if (!key.startsWith(CustomModifierData.NAMESPACE + ":")) continue;
+            ResourceLocation id = ResourceLocation.tryParse(key);
+            if (id != null && HMLModifiers.getModifier(id) == null) {
+                pendingCustomModifiers.put(id, uuidListFromNbt(nbtCompound, key));
+            }
+        }
+    }
+
+    public void refreshCustomModifiers() {
+        Map<ResourceLocation, SREModifier> current = new HashMap<>();
+        for (SREModifier modifier : HMLModifiers.snapshot()) {
+            if (CustomModifierEntry.isCustomModifier(modifier)) current.put(modifier.identifier(), modifier);
+        }
+        synchronized (modifiers) {
+            for (var assignment : modifiers.values()) {
+                List<SREModifier> replacements = new ArrayList<>();
+                assignment.removeIf(modifier -> {
+                    if (!CustomModifierEntry.isCustomModifier(modifier)) return false;
+                    SREModifier replacement = current.get(modifier.identifier());
+                    if (replacement == modifier) return false;
+                    if (replacement != null) replacements.add(replacement);
+                    return true;
+                });
+                assignment.addAll(replacements);
+            }
+            pendingCustomModifiers.forEach((id, players) -> {
+                SREModifier modifier = current.get(id);
+                if (modifier != null) {
+                    for (UUID player : players) addModifier(player, modifier, false);
+                }
+            });
+            pendingCustomModifiers.clear();
+        }
+        if (!world.isClientSide()) sync();
     }
 
     @Override
     public void writeToNbt(CompoundTag nbtCompound, HolderLookup.Provider wrapperLookup) {
+        List<SREModifier> registered = HMLModifiers.snapshot();
         synchronized (this.modifiers) {
-            for (SREModifier modifier : HMLModifiers.MODIFIERS) {
+            for (SREModifier modifier : registered) {
                 // 在同步块内直接查找，避免嵌套同步调用
                 List<UUID> uuidsWithModifier = new ArrayList<>();
                 for (Map.Entry<UUID, HashSet<SREModifier>> entry : this.modifiers.entrySet()) {

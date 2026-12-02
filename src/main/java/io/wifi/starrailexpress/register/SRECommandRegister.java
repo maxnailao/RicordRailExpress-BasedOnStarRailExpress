@@ -27,6 +27,7 @@ public class SRECommandRegister {
                 SingletonArgumentInfo.contextFree(SkinArgumentType::string));
         ArgumentTypeRegistry.registerArgumentType(SRE.id("map_load"), MapLoadArgumentType.class,
                 SingletonArgumentInfo.contextFree(MapLoadArgumentType::string));
+        io.wifi.starrailexpress.customcontent.CustomContentArgument.register();
     }
 
     public static void registerCommands() {
@@ -93,6 +94,14 @@ public class SRECommandRegister {
             io.wifi.starrailexpress.content.command.MinigameTaskCommand.register(dispatcher);
             io.wifi.starrailexpress.cca.network.SkinsNetworkSyncCommand.register(dispatcher);
             io.wifi.starrailexpress.customrole.CustomRoleReloadCommand.register(dispatcher);
+            io.wifi.starrailexpress.custommodifier.CustomModifierReloadCommand.register(dispatcher);
+            io.wifi.starrailexpress.customitem.CustomItemReloadCommand.register(dispatcher);
+            io.wifi.starrailexpress.customblock.CustomBlockReloadCommand.register(dispatcher);
+            dispatcher.register(net.minecraft.commands.Commands.literal("sre:reload")
+                    .requires(source -> source.hasPermission(3))
+                    .executes(io.wifi.starrailexpress.content.command.SREReloadCommand::reloadAll));
+            // 自定义内容统一指令：/sre:give、/sre:setblock（参数借原版物品参数解析组件，需要 buildContext）
+            io.wifi.starrailexpress.customcontent.CustomContentCommands.register(dispatcher, registryAccess);
             io.wifi.starrailexpress.content.command.GiveMusicBoxCommand.register(dispatcher);
             io.wifi.starrailexpress.content.command.GiveCS2BoxCommand.register(dispatcher);
             io.wifi.starrailexpress.content.command.GiveCoinCommand.register(dispatcher);

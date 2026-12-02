@@ -150,8 +150,32 @@ public class RicesRoleRhapsodyClient implements ClientModInitializer {
             client.setScreen(new CustomRoleScreen());
             return true;
         };
-        // 列车假人工具：此前漏了接线，openScreenCallback 一直为 null，
-        // 导致右键走 pass 分支、界面永远打不开
+        io.wifi.starrailexpress.custommodifier.CustomModifierToolItem.openScreenCallback = (p) -> {
+            Minecraft client = Minecraft.getInstance();
+            if (client.player == null)
+                return false;
+            client.setScreen(new io.wifi.starrailexpress.custommodifier.CustomModifierManageScreen(
+                    io.wifi.starrailexpress.custommodifier.CustomModifierScreen::new));
+            return true;
+        };
+        // 自定义列车物品工具：右键打开列表管理界面（可新建 / 编辑 / 删除）
+        io.wifi.starrailexpress.customitem.CustomItemToolItem.openScreenCallback = (p) -> {
+            Minecraft client = Minecraft.getInstance();
+            if (client.player == null)
+                return false;
+            client.setScreen(new io.wifi.starrailexpress.customitem.CustomItemManageScreen(
+                    () -> new io.wifi.starrailexpress.customitem.CustomItemScreen()));
+            return true;
+        };
+        // 自定义方块工具：右键打开方块管理界面（可新建 / 编辑 / 删除）
+        io.wifi.starrailexpress.customblock.CustomBlockToolItem.openScreenCallback = (p) -> {
+            Minecraft client = Minecraft.getInstance();
+            if (client.player == null)
+                return false;
+            client.setScreen(new io.wifi.starrailexpress.customblock.CustomBlockManageScreen(
+                    () -> new io.wifi.starrailexpress.customblock.CustomBlockScreen()));
+            return true;
+        };
         io.wifi.starrailexpress.traindummy.TrainDummyToolItem.openScreenCallback = (p) -> {
             Minecraft client = Minecraft.getInstance();
             if (client.player == null)

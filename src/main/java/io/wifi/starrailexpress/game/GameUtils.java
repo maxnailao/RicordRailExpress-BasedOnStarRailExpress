@@ -721,6 +721,7 @@ public class GameUtils {
     public static void addItemCooldowns(ServerLevel world, int time) {
         if (cooldownItems.isEmpty()) {
             BuiltInRegistries.ITEM.forEach(item -> {
+                if (item == io.wifi.starrailexpress.index.DevItems.CUSTOM_ITEM) return;
                 if (!(item instanceof LetterItem)) {
                     String namespace = BuiltInRegistries.ITEM.getKey(item).getNamespace();
                     if (namespace.equals(StarRailExpressID.MOD_ID)
@@ -761,6 +762,8 @@ public class GameUtils {
                         if (BuiltInRegistries.ITEM.getKey(item).getPath().equals("desert_eagle")) return;
                         cooldowns.addCooldown(item, time);
                     });
+
+            io.wifi.starrailexpress.customitem.CustomItemRuntime.applySafeTimeCooldown(player, time);
 
             // cooldowns.addCooldown(ModItems.SP_KNIFE, time);
             // cooldowns.addCooldown(ModItems.STALKER_KNIFE, time);

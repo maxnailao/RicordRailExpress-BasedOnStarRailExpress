@@ -9,7 +9,7 @@ import org.agmas.noellesroles.Noellesroles;
  * 服务端→客户端：一次枪械射击的弹道轨迹（射手实体 id + 终点坐标），
  * 客户端由 {@link GunTracerRenderer} 渲染渐隐轨迹线。
  */
-public record GunTracerS2CPacket(int shooterId, double toX, double toY, double toZ)
+public record GunTracerS2CPacket(int shooterId, double toX, double toY, double toZ, boolean smoke)
         implements CustomPacketPayload {
     public static final Type<GunTracerS2CPacket> ID = new Type<>(Noellesroles.id("gun_tracer"));
     public static final StreamCodec<RegistryFriendlyByteBuf, GunTracerS2CPacket> CODEC =
@@ -20,10 +20,11 @@ public record GunTracerS2CPacket(int shooterId, double toX, double toY, double t
         buf.writeDouble(toX);
         buf.writeDouble(toY);
         buf.writeDouble(toZ);
+        buf.writeBoolean(smoke);
     }
 
     public static GunTracerS2CPacket decode(RegistryFriendlyByteBuf buf) {
-        return new GunTracerS2CPacket(buf.readVarInt(), buf.readDouble(), buf.readDouble(), buf.readDouble());
+        return new GunTracerS2CPacket(buf.readVarInt(), buf.readDouble(), buf.readDouble(), buf.readDouble(), buf.readBoolean());
     }
 
     @Override

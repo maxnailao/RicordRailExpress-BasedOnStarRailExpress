@@ -179,4 +179,39 @@ public class SniperRifleItem extends Item implements HeldLikeRevolver {
     public int getBarColor(@NotNull ItemStack stack) {
         return 0xFF5500;
     }
+
+    public static void spawnSmokeTrail(Level world, net.minecraft.world.phys.Vec3 startPos,
+            net.minecraft.world.phys.Vec3 hitPos) {
+        // 计算从起点到终点的向量
+        net.minecraft.world.phys.Vec3 direction = hitPos.subtract(startPos);
+        double distance = direction.length();
+
+        // 归一化方向向量
+        direction = direction.normalize();
+
+        // 每隔一定距离生成一个粒子
+        double stepSize = 0.5; // 每 0.5 格生成一个粒子
+        int particleCount = (int) (distance / stepSize);
+
+        for (int i = 0; i < particleCount; i++) {
+            double ratio = (double) i / particleCount;
+            net.minecraft.world.phys.Vec3 particlePos = startPos.add(
+                    direction.x * distance * ratio,
+                    direction.y * distance * ratio,
+                    direction.z * distance * ratio);
+
+            // 添加随机偏移，使烟雾更自然
+            double offsetX = (world.random.nextDouble() - 0.5) * 0.2;
+            double offsetY = (world.random.nextDouble() - 0.5) * 0.2;
+            double offsetZ = (world.random.nextDouble() - 0.5) * 0.2;
+
+            world.addParticle(
+                    net.minecraft.core.particles.ParticleTypes.SMOKE,
+                    particlePos.x + offsetX,
+                    particlePos.y + offsetY,
+                    particlePos.z + offsetZ,
+                    0, 0.02, 0 // 缓慢上升的速度
+            );
+        }
+    }
 }

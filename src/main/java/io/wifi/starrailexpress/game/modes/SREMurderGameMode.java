@@ -237,7 +237,7 @@ public class SREMurderGameMode extends GameMode {
         // 使用临时映射存储要添加的修饰符，避免在遍历过程中修改数据结构
         Map<UUID, List<SREModifier>> tempModifierAssignments = new HashMap<>();
         int maxModifiersPerPlayer = Math.max(0, HarpyModLoaderConfig.HANDLER.instance().modifierMaximum);
-        var allModifiers = new ArrayList<>(HMLModifiers.MODIFIERS);
+        var allModifiers = new ArrayList<>(HMLModifiers.snapshot());
         int killerMods = (int) allModifiers.stream().filter(modifier -> modifier.killerOnly).count();
         Collections.shuffle(allModifiers);
 
@@ -254,10 +254,21 @@ public class SREMurderGameMode extends GameMode {
 
         ArrayList<ServerPlayer> shuffledPlayers = new ArrayList<>(players);
         for (var mod : allModifiers) {
+            if (mod.boundRoles.isEmpty() || SREDisableManager.isModifierDisabled(mod)) continue;
+            for (ServerPlayer player : players) {
+                if (mod.boundRoles.contains(gameWorldComponent.getRole(player))
+                        && canAssignModifierToPlayer(mod, player, gameWorldComponent,
+                                tempModifierAssignments, maxModifiersPerPlayer)) {
+                    addModifierAssignment(tempModifierAssignments, player.getUUID(), mod);
+                }
+            }
+        }
+        for (var mod : allModifiers) {
             Collections.shuffle(shuffledPlayers);
             Collections.shuffle(shuffledPlayers);
 
-            int playersAssigned = 0;
+            int playersAssigned = (int) tempModifierAssignments.values().stream()
+                    .filter(assigned -> assigned.contains(mod)).count();
             int specificDesiredRoleCount = desiredModifierCount;
 
             if (mod.killerOnly) {
@@ -349,7 +360,7 @@ public class SREMurderGameMode extends GameMode {
     private static boolean addModifierAssignment(Map<UUID, List<SREModifier>> modifierAssignments, UUID playerUuid,
             SREModifier modifier) {
         List<SREModifier> playerModifiers = modifierAssignments.computeIfAbsent(playerUuid, k -> new ArrayList<>());
-        if (playerModifiers.contains(modifier)) {
+        if (playerModifiers.contains(modifier) || playerModifiers.stream().anyMatch(modifier::conflictsWith)) {
             return false;
         }
         playerModifiers.add(modifier);
@@ -365,12 +376,13 @@ public class SREMurderGameMode extends GameMode {
         }
         List<SREModifier> playerModifiers = modifierAssignments.get(playerUuid);
         if (playerModifiers != null) {
-            if (playerModifiers.contains(modifier)) {
+            if (playerModifiers.contains(modifier) || playerModifiers.stream().anyMatch(modifier::conflictsWith)) {
                 return false;
             }
         }
 
         var role = gameWorldComponent.getRole(player);
+        if (!modifier.allowsRoleTeam(role)) return false;
         if (modifier.canOnlyBeAppliedTo != null && !modifier.canOnlyBeAppliedTo.isEmpty() && role != null
                 && !modifier.canOnlyBeAppliedTo.contains(role)) {
             return false;

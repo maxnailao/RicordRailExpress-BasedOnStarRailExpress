@@ -45,6 +45,10 @@ public abstract class KeyBindingMixin {
             } else if (result == InteractionResult.SUCCESS || result == InteractionResult.SUCCESS_NO_ITEM_USED) {
                 return false;
             }
+            if (io.wifi.starrailexpress.customitem.CustomItemRuntime.isCustomItem(player.getMainHandItem())) {
+                return instance.screen != null
+                        || !io.wifi.starrailexpress.customitem.CustomItemRuntime.canDropCustomItem(player);
+            }
             if (DropRules.canDropItem
                     .contains(BuiltInRegistries.ITEM.getKey(player.getMainHandItem().getItem()).toString())
                     || DropRules.canDrop.stream().anyMatch((p) -> {
