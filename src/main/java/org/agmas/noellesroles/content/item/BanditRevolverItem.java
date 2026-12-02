@@ -1,5 +1,7 @@
 package org.agmas.noellesroles.content.item;
 
+import org.agmas.noellesroles.game.roles.neutral.roulette_devil.RouletteDevilRole;
+
 import io.wifi.starrailexpress.cca.SREGameWorldComponent;
 import io.wifi.starrailexpress.client.SREClient;
 import io.wifi.starrailexpress.content.item.SkinableItem;
@@ -63,6 +65,7 @@ public class BanditRevolverItem extends SkinableItem {
 
     public static HitResult getGunTarget(Player user) {
         return ProjectileUtil.getHitResultOnViewVector(user, (entity) -> {
+            if (!RouletteDevilRole.canTarget(entity)) return false;
             if (entity instanceof Player player) {
                 if (GameUtils.isPlayerAliveAndSurvival(player)) {
                     return true;

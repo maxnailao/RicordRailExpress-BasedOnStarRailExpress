@@ -1,5 +1,7 @@
 package io.wifi.starrailexpress.api;
 
+import org.agmas.noellesroles.game.roles.neutral.roulette_devil.RouletteDevilRole;
+
 import io.wifi.starrailexpress.cca.SREAbilityPlayerComponent;
 import io.wifi.starrailexpress.cca.SRERoleWorldComponent;
 import io.wifi.starrailexpress.event.OnRoleSkillUse;
@@ -324,6 +326,10 @@ public final class RoleSkill {
             return false;
         }
 
+        if (target != null && phase != Phase.RELEASE) {
+            var candidate = player.getServer().getPlayerList().getPlayer(target);
+            if (!RouletteDevilRole.canTarget(candidate)) return false;
+        }
         List<Definition> definitions = getDefinitions(role);
         if (!definitions.isEmpty()) {
             return useUnified(player, role, definitions, target, requestedSlot, phase, shifted);

@@ -1,5 +1,7 @@
 package io.wifi.starrailexpress.util;
 
+import org.agmas.noellesroles.game.roles.neutral.roulette_devil.RouletteDevilRole;
+
 import io.wifi.starrailexpress.index.SREBlocks;
 import io.wifi.starrailexpress.index.TMMBlocks;
 import net.minecraft.core.BlockPos;
@@ -22,7 +24,7 @@ public class SniperProjectileUtil {
      */
     public static HitResult getSniperHitResult(Entity shooter, Predicate<Entity> filter, double range) {
         // 像左轮一样使用原版射线检测
-        HitResult hit = net.minecraft.world.entity.projectile.ProjectileUtil.getHitResultOnViewVector(shooter, filter, (float) range);
+        HitResult hit = net.minecraft.world.entity.projectile.ProjectileUtil.getHitResultOnViewVector(shooter, entity -> RouletteDevilRole.canTarget(entity) && filter.test(entity), (float) range);
 
         // 如果命中屏障方块，尝试穿透
         if (hit instanceof BlockHitResult blockHit) {

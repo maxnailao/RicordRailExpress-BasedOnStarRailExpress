@@ -15,6 +15,8 @@
 
 package io.wifi.starrailexpress.customitem;
 
+import org.agmas.noellesroles.game.roles.neutral.roulette_devil.RouletteDevilRole;
+
 import io.wifi.starrailexpress.SRE;
 import io.wifi.starrailexpress.api.RoleTeam;
 import io.wifi.starrailexpress.api.SRERole;
@@ -922,7 +924,7 @@ public final class CustomItemRuntime {
         CustomItemLoader.executeCommands(data.shootCommands, shooter);
 
         // 射线是否允许穿过屏障：开启后与狙击枪一致，忽略屏障类方块继续向后命中
-        java.util.function.Predicate<Entity> gunTargets = entity -> isValidTarget(shooter, entity);
+        java.util.function.Predicate<Entity> gunTargets = entity -> RouletteDevilRole.canTarget(entity) && isValidTarget(shooter, entity);
         HitResult hit = data.tracerThroughBarrier
                 ? io.wifi.starrailexpress.util.SniperProjectileUtil.getSniperHitResult(shooter, gunTargets, data.gunRange)
                 : ProjectileUtil.getHitResultOnViewVector(shooter, gunTargets, data.gunRange);

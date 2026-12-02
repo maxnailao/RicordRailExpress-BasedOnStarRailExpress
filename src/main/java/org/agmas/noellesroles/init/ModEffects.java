@@ -1,5 +1,7 @@
 package org.agmas.noellesroles.init;
 
+import org.agmas.noellesroles.content.effects.LimpEffect;
+
 import io.wifi.starrailexpress.api.TMMRoles;
 import io.wifi.starrailexpress.cca.SREGameWorldComponent;
 import io.wifi.starrailexpress.event.AllowPlayerDeathWithKiller;
@@ -110,6 +112,8 @@ public class ModEffects {
      * - 白色粒子
      */
     public static final Holder<MobEffect> TIME_STOP = register("time_stop", new TimeStopEffect());
+
+    public static final Holder<MobEffect> LIMP = register("limp", new LimpEffect());
 
     /**
      * 无碰撞效果
@@ -348,6 +352,9 @@ public class ModEffects {
      */
     public static final Holder<MobEffect> VOICE_RANGE_BOOST = register("voice_range_boost",
             new SimpleMobEffect(MobEffectCategory.BENEFICIAL, 0x8FD3FF));
+    public static final Holder<MobEffect> ROULETTE_DEVIL_VOICE = register("roulette_devil_voice",
+            new SimpleMobEffect(MobEffectCategory.NEUTRAL, 0x384B89));
+
     /**
      * 回响语音：让语音出现回音
      */

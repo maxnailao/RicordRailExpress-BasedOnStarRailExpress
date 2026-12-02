@@ -60,8 +60,12 @@ public class PlayerPaginationHelper<T> {
      * Set the player entries to be paginated
      */
     public void setPlayerEntries(List<T> playerEntries) {
+        setPlayerEntries(playerEntries, false);
+    }
+
+    public void setPlayerEntries(List<T> playerEntries, boolean keepPage) {
         this.playerEntries = List.copyOf(playerEntries);
-        this.currentPage = 0; // Reset to first page when entries change
+        currentPage = keepPage ? Math.max(0, Math.min(currentPage, getTotalPages() - 1)) : 0;
     }
     
     /**

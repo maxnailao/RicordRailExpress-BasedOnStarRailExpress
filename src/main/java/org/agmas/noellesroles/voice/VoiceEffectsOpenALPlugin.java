@@ -3,6 +3,10 @@ package org.agmas.noellesroles.voice;
 import de.maxhenkel.voicechat.api.VoicechatApi;
 import de.maxhenkel.voicechat.api.VoicechatPlugin;
 import de.maxhenkel.voicechat.api.events.EventRegistration;
+import de.maxhenkel.voicechat.api.events.ClientReceiveSoundEvent;
+import net.fabricmc.api.EnvType;
+import net.fabricmc.fabric.api.client.networking.v1.ClientPlayConnectionEvents;
+import net.fabricmc.loader.api.FabricLoader;
 import de.maxhenkel.voicechat.api.events.OpenALSoundEvent;
 import net.minecraft.client.Minecraft;
 import net.minecraft.util.Mth;
@@ -41,6 +45,22 @@ public class VoiceEffectsOpenALPlugin implements VoicechatPlugin {
 
     /** Track per-player EFX resources: UUID -> {effectSlot, effectId} */
     private static final Map<UUID, int[]> ECHO_RESOURCES = new ConcurrentHashMap<>();
+    private static final Map<UUID, DevilVoice> DEVIL_VOICES = new ConcurrentHashMap<>();
+
+    private static final class DevilVoice {
+        private static final int OSCILLATOR_PERIOD = 640;
+        private float lowPass;
+        private int phase;
+
+        void apply(short[] pcm) {
+            for (int i = 0; i < pcm.length; i++) {
+                lowPass += .045F * (pcm[i] - lowPass);
+                double carrier = Math.cos(2 * Math.PI * phase / OSCILLATOR_PERIOD);
+                pcm[i] = (short) Math.round(lowPass * (.24 + .74 * carrier));
+                phase = (phase + 1) % OSCILLATOR_PERIOD;
+            }
+        }
+    }
 
     /** Whether EFX extension is available */
     private static volatile boolean efxAvailable = true;
@@ -53,11 +73,34 @@ public class VoiceEffectsOpenALPlugin implements VoicechatPlugin {
     @Override
     public void registerEvents(EventRegistration registration) {
         registration.registerEvent(OpenALSoundEvent.Post.class, this::onOpenALSound);
+        if (FabricLoader.getInstance().getEnvironmentType() == EnvType.CLIENT) {
+            registration.registerEvent(ClientReceiveSoundEvent.EntitySound.class, this::onDevilVoice);
+            registration.registerEvent(ClientReceiveSoundEvent.LocationalSound.class, this::onDevilVoice);
+            registration.registerEvent(ClientReceiveSoundEvent.StaticSound.class, this::onDevilVoice);
+            ClientPlayConnectionEvents.DISCONNECT.register((handler, client) -> DEVIL_VOICES.clear());
+        }
     }
 
     @Override
     public void initialize(VoicechatApi api) {
         VoicechatPlugin.super.initialize(api);
+    }
+
+    private void onDevilVoice(ClientReceiveSoundEvent event) {
+        UUID speaker = event.getId();
+        if (speaker == null || event.isCancelled()) return;
+        var level = Minecraft.getInstance().level;
+        Player player = level == null ? null : level.getPlayerByUUID(speaker);
+        if (player == null || !player.hasEffect(ModEffects.ROULETTE_DEVIL_VOICE)) {
+            DEVIL_VOICES.remove(speaker);
+            return;
+        }
+        short[] audio = event.getRawAudio();
+        if (audio != null && audio.length > 0) {
+            short[] filtered = audio.clone();
+            DEVIL_VOICES.computeIfAbsent(speaker, ignored -> new DevilVoice()).apply(filtered);
+            event.setRawAudio(filtered);
+        }
     }
 
     private void onOpenALSound(OpenALSoundEvent.Post event) {
@@ -87,7 +130,8 @@ public class VoiceEffectsOpenALPlugin implements VoicechatPlugin {
         }
 
         // ---- Combined pitch (always written so it resets to 1.0 when nothing applies) ----
-        float pitch = Mth.clamp(embalmerPitch * heavyMetalRatio, 0.4F, 2.0F);
+        float devilPitch = player != null && player.hasEffect(ModEffects.ROULETTE_DEVIL_VOICE) ? .85F : 1F;
+        float pitch = Mth.clamp(embalmerPitch * heavyMetalRatio * devilPitch, 0.4F, 2.0F);
         try {
             AL10.alSourcef(source, AL10.AL_PITCH, pitch);
         } catch (Throwable ignored) {}

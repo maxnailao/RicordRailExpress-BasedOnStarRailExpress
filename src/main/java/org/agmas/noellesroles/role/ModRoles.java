@@ -29,6 +29,7 @@ import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
 import org.agmas.noellesroles.Noellesroles;
+import org.agmas.noellesroles.game.roles.neutral.roulette_devil.RouletteDevilRole;
 import org.agmas.noellesroles.component.FoodDrinkGlowComponent;
 import org.agmas.noellesroles.component.ModComponents;
 import org.agmas.noellesroles.game.roles.innocence.coward.CowardPlayerComponent;
@@ -4878,12 +4879,17 @@ public class ModRoles {
                 || path.equals(LIQUIDATOR_LOOSE_END_ID.getPath());
     }
 
+    public static final ResourceLocation ROULETTE_DEVIL_ID = Noellesroles.id("roulette_devil");
+    public static final SRERole ROULETTE_DEVIL = TMMRoles.registerRole(new RouletteDevilRole(ROULETTE_DEVIL_ID))
+            .setDefaultEnableChance(3000);
+
     /**
      * 初始化并注册所有角色
      * 在模组初始化时调用
      */
     public static void init() {
         BounsRoles.init();
+        RouletteDevilRole.register();
         SREPlayerPoisonComponent.canSyncedRolePaths.add(ModRoles.POISONER_ID.getPath());
         SREPlayerPoisonComponent.canSyncedRolePaths.add(ModRoles.BARTENDER_ID.getPath());
         SREArmorPlayerComponent.canSyncedRolePaths.add(ModRoles.BARTENDER_ID.getPath());

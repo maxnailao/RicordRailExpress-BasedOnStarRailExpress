@@ -1,5 +1,7 @@
 package org.agmas.noellesroles.content.item;
 
+import org.agmas.noellesroles.game.roles.neutral.roulette_devil.RouletteDevilRole;
+
 import io.wifi.StarRailExpressID;
 import io.wifi.starrailexpress.SREConfig;
 import io.wifi.starrailexpress.api.SRERole;
@@ -83,6 +85,7 @@ public class OnceRevolverItem extends SkinableItem {
 
     public static HitResult getGunTarget(Player user) {
         return ProjectileUtil.getHitResultOnViewVector(user, (entity) -> {
+            if (!RouletteDevilRole.canTarget(entity)) return false;
             // 允许选中玩家
             if (entity instanceof Player player) {
                 return GameUtils.isPlayerAliveAndSurvival(player);

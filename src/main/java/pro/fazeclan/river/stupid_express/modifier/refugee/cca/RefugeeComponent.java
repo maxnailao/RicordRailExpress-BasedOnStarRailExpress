@@ -42,6 +42,8 @@ import org.agmas.noellesroles.game.roles.neutral.monokuma.MonokumaPlayerComponen
 import org.agmas.noellesroles.init.ModEffects;
 import org.agmas.noellesroles.init.ModEventsRegister;
 import org.agmas.noellesroles.role.ModRoles;
+import org.agmas.noellesroles.game.roles.neutral.roulette_devil.RouletteDevilRole;
+import org.agmas.noellesroles.game.roles.neutral.roulette_devil.RouletteDevilSessions;
 import org.agmas.noellesroles.utils.RoleUtils;
 import org.ladysnake.cca.api.v3.component.ComponentKey;
 import org.ladysnake.cca.api.v3.component.ComponentRegistry;
@@ -269,6 +271,9 @@ public class RefugeeComponent implements AutoSyncedComponent, ServerTickingCompo
                     true);
         });
         isAnyRevivals = true;
+        for (ServerPlayer participant : serverLevel.players()) {
+            RouletteDevilRole.suspendForRefugee(participant);
+        }
         MomentManager.yieldToDesperado(serverLevel);
         var gameWorldComponent = SREGameWorldComponent.KEY.get(this.level);
         // 给所有鹈鹕玩家施加技能禁用效果，持续时间与亡命徒时刻一致（3000 ticks = 150秒）
@@ -285,6 +290,7 @@ public class RefugeeComponent implements AutoSyncedComponent, ServerTickingCompo
         if (!(level instanceof ServerLevel serverLevel)) {
             return;
         }
+        RouletteDevilSessions.cancelAllForRefugee(serverLevel.getServer());
         List<ServerPlayer> players = serverLevel.players();
         clearSnapshots();
         for (var player : players) {

@@ -1,5 +1,7 @@
 package io.wifi.starrailexpress.network.original;
 
+import org.agmas.noellesroles.game.roles.neutral.roulette_devil.RouletteDevilRole;
+
 import io.wifi.starrailexpress.SRE;
 import io.wifi.starrailexpress.cca.SREGameWorldComponent;
 import io.wifi.starrailexpress.cca.SREPlayerMoodComponent;
@@ -60,6 +62,9 @@ public record GunShootPayload(int target) implements CustomPacketPayload {
             if (io.wifi.starrailexpress.anticheat.ClickAntiCheat.isLocked(player)) {
                 return;
             }
+            Entity targetEntity = player.serverLevel().getEntity(payload.target());
+            if (!RouletteDevilRole.canTarget(targetEntity)) return;
+
             ItemStack mainHandStack = player.getMainHandItem();
 
             if (player.getCooldowns().isOnCooldown(mainHandStack.getItem()))
@@ -85,9 +90,6 @@ public record GunShootPayload(int target) implements CustomPacketPayload {
                         TMMSounds.ITEM_REVOLVER_CLICK, SoundSource.PLAYERS, 0.5f,
                         1f + player.getRandom().nextFloat() * .1f - .05f);
             }
-
-            // 检查是否是鬼魅幻影实体
-            Entity targetEntity = player.serverLevel().getEntity(payload.target());
 
             // 密客无人机：任意枪械命中即一击击落（本体无法打落自己的无人机）
             if (mainHandStack.is(TMMItemTags.GUNS)
@@ -217,8 +219,7 @@ public record GunShootPayload(int target) implements CustomPacketPayload {
                 }
             }
             if (mainHandStack.is(TMMItemTags.GUNS)
-                    && player.serverLevel().getEntity(
-                            payload.target()) instanceof io.wifi.starrailexpress.traindummy.TrainDummyEntity dummy
+                    && targetEntity instanceof io.wifi.starrailexpress.traindummy.TrainDummyEntity dummy
                     && dummy.canReceiveHits()
                     && dummy.distanceToSqr(player) < 30 * 30) {
                 ResourceLocation dummyReason = mainHandStack.is(TMMItems.DERRINGER)
@@ -231,7 +232,7 @@ public record GunShootPayload(int target) implements CustomPacketPayload {
                 return;
             }
             if (mainHandStack.is(TMMItemTags.GUNS)
-                    && player.serverLevel().getEntity(payload.target()) instanceof ServerPlayer target
+                    && targetEntity instanceof ServerPlayer target
                     && target.distanceToSqr(player) < 30 * 30) {
                 SREGameWorldComponent game = SREGameWorldComponent.KEY.get(player.level());
                 Item revolver = TMMItems.REVOLVER;

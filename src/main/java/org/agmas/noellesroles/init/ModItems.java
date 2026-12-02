@@ -18,6 +18,8 @@ import net.minecraft.world.item.*;
 import net.minecraft.world.item.component.CustomData;
 import net.minecraft.world.item.component.ItemLore;
 import org.agmas.noellesroles.Noellesroles;
+import org.agmas.noellesroles.game.minigame.roulette.RouletteItem;
+import org.agmas.noellesroles.game.minigame.roulette.RouletteToolItem;
 import org.agmas.noellesroles.content.item.*;
 import org.agmas.noellesroles.content.item.charge_item.*;
 
@@ -1232,6 +1234,16 @@ public class ModItems {
             new Item(new Item.Properties().stacksTo(64)));
     public static final Item ZHANWEIFU2 = registrar.create("zhanweifu2",
             new Item(new Item.Properties().stacksTo(64)));
+
+    public static final Map<RouletteItem, Item> ROULETTE_TOOLS = createRouletteTools();
+
+    private static Map<RouletteItem, Item> createRouletteTools() {
+        Map<RouletteItem, Item> tools = new java.util.EnumMap<>(RouletteItem.class);
+        for (RouletteItem kind : RouletteItem.values()) {
+            tools.put(kind, register(new RouletteToolItem(kind), "roulette_" + kind.id(), MISC_ITEMS_GROUP));
+        }
+        return Map.copyOf(tools);
+    }
 
     // 轮盘赌物品
     public static final Item MAGNIFYING_GLASS = register(

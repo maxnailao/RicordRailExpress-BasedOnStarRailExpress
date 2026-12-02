@@ -1,5 +1,7 @@
 package org.agmas.noellesroles.client;
 
+import org.agmas.noellesroles.game.roles.neutral.roulette_devil.RouletteDevilRole;
+
 import io.wifi.starrailexpress.api.RoleSkill;
 import io.wifi.starrailexpress.api.SREGameModes;
 import io.wifi.starrailexpress.cca.SREGameWorldComponent;
@@ -196,7 +198,8 @@ public class ClientAbilityHandler {
 
     private static UUID findTarget(Minecraft client) {
         if (client.hitResult instanceof net.minecraft.world.phys.EntityHitResult entityHit
-                && entityHit.getEntity() instanceof net.minecraft.world.entity.player.Player target) {
+                && entityHit.getEntity() instanceof net.minecraft.world.entity.player.Player target
+                && RouletteDevilRole.canTarget(target)) {
             return target.getUUID();
         }
         return null;

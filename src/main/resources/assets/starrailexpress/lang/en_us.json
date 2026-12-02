@@ -3894,5 +3894,7 @@
   "item.starrailexpress.fake_block_tool.clear": "Cleared display data for this block.",
   "block.starrailexpress.gray_blue_portal": "Gray-Blue Nether Portal Decor Block",
   "block.starrailexpress.gray_portal": "Gray Nether Portal Decor Block",
-  "block.starrailexpress.fake_sun": "Fake Sun"
+  "block.starrailexpress.fake_sun": "Fake Sun",
+  "replay.event.roulette_devil.duel_start": "§6🎰§r %s will duel %s in roulette",
+  "replay.event.roulette_devil.duel_win": "§6🎰§r %s won the roulette duel"
 }

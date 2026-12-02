@@ -1,5 +1,7 @@
 package io.wifi.starrailexpress.mixin.entity.item;
 
+import org.agmas.noellesroles.game.roles.neutral.roulette_devil.RouletteDevilRole;
+
 import com.llamalad7.mixinextras.injector.wrapmethod.WrapMethod;
 import com.llamalad7.mixinextras.injector.wrapoperation.Operation;
 import io.wifi.starrailexpress.SRE;
@@ -54,7 +56,8 @@ public abstract class ItemEntityMixin {
                 original.call(player);
                 return;
             }
-            if (player instanceof ServerPlayer serverPlayer && GameUtils.isGameRunning(player)) {
+            if (player instanceof ServerPlayer serverPlayer && GameUtils.isGameRunning(player)
+                    && !RouletteDevilRole.isDevil(player)) {
                 SREPlayerShopComponent.KEY.get(player).addToBalance(murderGoldAmount);
                 serverPlayer.displayClientMessage(Component.translatable("message.starrailexpress.murder_gold.pickup",
                         murderGoldAmount).withStyle(ChatFormatting.GOLD), true);

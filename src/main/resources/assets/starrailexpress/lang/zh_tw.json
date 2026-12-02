@@ -3621,5 +3621,7 @@
   "item.starrailexpress.fake_block_tool.clear": "已將該方塊的顯示數據清除。",
   "block.starrailexpress.gray_blue_portal": "灰藍色下界傳送門裝飾方塊",
   "block.starrailexpress.gray_portal": "灰色下界傳送門裝飾方塊",
-  "block.starrailexpress.fake_sun": "假太陽"
+  "block.starrailexpress.fake_sun": "假太陽",
+  "replay.event.roulette_devil.duel_start": "§6🎰§r %s 將與 %s 進行輪盤賭對決",
+  "replay.event.roulette_devil.duel_win": "§6🎰§r %s 贏得了輪盤賭對決"
 }

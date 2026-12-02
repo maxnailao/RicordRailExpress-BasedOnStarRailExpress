@@ -39,6 +39,10 @@ public class GameRendererMixin {
         float advancedFov = net.exmo.sre.camera.client.AdvancedCameraDirector.getFovOverride(partialTick);
         if (advancedFov > 0f) {
             cir.setReturnValue((double) advancedFov);
+            return;
         }
+        double fov = cir.getReturnValue();
+        double focusedFov = org.agmas.noellesroles.client.roulette.RoulettePresentation.modifyFov(fov, partialTick);
+        if (focusedFov != fov) cir.setReturnValue(focusedFov);
     }
 }

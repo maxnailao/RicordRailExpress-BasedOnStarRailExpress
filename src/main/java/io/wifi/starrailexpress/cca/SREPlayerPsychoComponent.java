@@ -46,6 +46,10 @@ public class SREPlayerPsychoComponent implements RoleComponent, ServerTickingCom
     private SREGameWorldComponent gameWorldComponent = null;
     private Item grantedPsychoWeapon;
 
+    public Item getGrantedPsychoWeapon() {
+        return grantedPsychoWeapon;
+    }
+
     public SREPlayerPsychoComponent(Player player) {
         this.player = player;
     }

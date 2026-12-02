@@ -164,5 +164,14 @@
   "item.starrailexpress.custom_item_tool.desc": "右鍵打開自定義列車物品編輯頁面",
   "item.starrailexpress.custom_modifier_tool.desc": "右鍵打開自定義修飾符編輯頁面",
   "item.starrailexpress.custom_block.desc": "具有獨立編號和外觀的可設定方塊。",
-  "item.starrailexpress.custom_item.desc": "具有獨立編號和行為的可設定物品。"
+  "item.starrailexpress.custom_item.desc": "具有獨立編號和行為的可設定物品。",
+  "item.noellesroles.roulette_magnifying_glass.desc": "輪盤賭專用，手持右鍵賭桌中間區域使用。僅自己查看下一發是實彈還是空彈，不消耗子彈，不結束回合。",
+  "item.noellesroles.roulette_beer.desc": "輪盤賭專用，手持右鍵賭桌中間區域使用。退出並公開下一發子彈，不造成傷害、不結束回合，也不消耗手鋸效果。",
+  "item.noellesroles.roulette_cigarette.desc": "輪盤賭專用，手持右鍵賭桌中間區域使用。恢復1點生命，上限5點；滿血時不消耗，不結束回合。",
+  "item.noellesroles.roulette_handsaw.desc": "輪盤賭專用，手持右鍵賭桌中間區域使用，不結束回合。下次開槍若為實彈則造成2點傷害，不可疊加；即使打出空彈也會消耗效果。",
+  "item.noellesroles.roulette_handcuffs.desc": "輪盤賭專用，手持右鍵賭桌中間區域使用，不結束回合。跳過對手下一次接棒的機會，仍由你操作；自射空彈不會觸發，直到真正輪到對手前不能再次使用。",
+  "item.noellesroles.roulette_inverter.desc": "輪盤賭專用，手持右鍵賭桌中間區域使用。反轉下一發子彈的類型，實彈變空彈、空彈變實彈，不公開結果，不結束回合。",
+  "item.noellesroles.roulette_telephone.desc": "輪盤賭專用，手持右鍵賭桌中間區域使用，不結束回合。僅自己得知隨機一發後續子彈的位置和類型，可能是實彈或空彈，不含下一發；沒有後續子彈時不消耗。",
+  "item.noellesroles.roulette_expired_medicine.desc": "輪盤賭專用，手持右鍵賭桌中間區域使用。40%%機率恢復2點生命，上限5點；60%%機率失去1點生命，可能致死。存活時繼續操作。",
+  "item.noellesroles.roulette_adrenaline.desc": "輪盤賭專用，手持右鍵賭桌中間區域使用。選擇並偷取對手一件目前可用的道具，立即使用，不結束回合；不能偷取腎上腺素，取消選擇不消耗。"
 }

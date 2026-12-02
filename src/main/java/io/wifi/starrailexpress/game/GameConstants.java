@@ -208,6 +208,7 @@ public class GameConstants {
         public static ResourceLocation EXECUTE = SRE.id("execute");
         public static ResourceLocation GENERIC = SRE.id("generic");
         public static ResourceLocation GUN_SHOT = SRE.id("gun_shot");
+        public static final ResourceLocation ROULETTE_DEVIL_DUEL = Noellesroles.id("roulette_devil_duel");
         public static ResourceLocation KNIFE = SRE.id("knife_stab");
         public static ResourceLocation REVOLVER = SRE.id("revolver_shot");
         public static ResourceLocation DERRINGER = SRE.id("derringer_shot");

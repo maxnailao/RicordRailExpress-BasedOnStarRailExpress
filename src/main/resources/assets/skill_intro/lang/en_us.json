@@ -216,5 +216,8 @@
   "skill.intro.role.youlu": "【Soul Wander】(skill key): the camera enters free mode (your body stays put, movement keys control the camera, ESC cancels); press the skill key again to condense a 12-second ball of smoke at the camera position — players inside have black fog vision; 45-second cooldown.",
   "skill.intro.role.youlu.simple": "【Soul Wander】: press the skill key for a free camera; press again to condense a 12-second smoke ball at the camera; 45-second cooldown.",
   "skill.intro.role.zhang_angel": "Skill · Call Lightning: aim at a player and press the skill key, spending 10 drains and 100 coins to strike them. They randomly get one of: Slowness II (2 min), Blindness + Blind Sight (30s), Deafness (30s), Limp (30s).",
-  "skill.intro.role.zhang_angel.simple": "After 10 drains, spend 100 coins at a target to call lightning, giving a random effect: Slowness II / Blindness + Blind Sight / Deafness / Limp."
+  "skill.intro.role.zhang_angel.simple": "After 10 drains, spend 100 coins at a target to call lightning, giving a random effect: Slowness II / Blindness + Blind Sight / Deafness / Limp.",
+  "skill.noellesroles.roulette_devil.seed.desc": "Aim at a visible player within 8 blocks to plant a seed. It matures in 30 seconds, after which you can challenge that player. Cooldown: 90 seconds.",
+  "skill.noellesroles.roulette_devil.manifest.desc": "Reveal yourself for 20 seconds. Players within 64 blocks who look directly at you lose 2.5% of their maximum sanity per second. Cooldown: 90 seconds.",
+  "skill.noellesroles.roulette_devil.duel.desc": "Open your inventory and choose a player below 30% sanity or a player with a mature seed. A match consumes that player’s seed and starts a 90-second cooldown for that target."
 }

@@ -5,6 +5,10 @@
   "compatibilityLevel": "JAVA_21",
   "plugin": "org.agmas.noellesroles.client.NRMixinPlugin",
   "mixins": [
+    "roles.roulette_devil.RouletteDevilTeleportMixin",
+    "roles.roulette_devil.RouletteDevilEntityLockMixin",
+    "roles.roulette_devil.RouletteDevilConnectionMixin",
+    "LimpTravelMixin",
     "item.PortableScannerMenuDropMixin",
     "GravityFlipPhysicsMixin",
     "GravityFlipJumpMixin",
@@ -109,6 +113,12 @@
     "defaultRequire": 1
   },
   "client": [
+    "client.RouletteCameraMixin",
+    "client.general.RouletteDevilVisibilityMixin",
+    "client.general.RouletteDevilDispatchMixin",
+    "client.general.RouletteDevilHandMixin",
+    "client.general.LimpCameraMixin",
+    "client.general.LimpPlayerModelMixin",
     "client.GravityFlipPuppetRenderMixin",
     "client.map.AreaMapSpriteContentsAccessor",
     "client.map.AreaMapBlockUpdateMixin",

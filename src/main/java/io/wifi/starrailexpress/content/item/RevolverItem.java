@@ -1,5 +1,7 @@
 package io.wifi.starrailexpress.content.item;
 
+import org.agmas.noellesroles.game.roles.neutral.roulette_devil.RouletteDevilRole;
+
 import io.wifi.StarRailExpressID;
 import io.wifi.starrailexpress.SRE;
 import io.wifi.starrailexpress.cca.SREGameWorldComponent;
@@ -91,6 +93,7 @@ public class RevolverItem extends SkinableItem implements HeldLikeRevolver {
     public static HitResult getGunTarget(Player user) {
         return ProjectileUtil.getHitResultOnViewVector(user,
                 entity -> {
+                    if (!RouletteDevilRole.canTarget(entity)) return false;
                     return entity instanceof Player player && GameUtils.isPlayerAliveAndSurvivalIgnoreShitSplit(player)
                             || entity instanceof PuppeteerBodyEntity
                             || entity instanceof org.agmas.noellesroles.content.entity.PigeonEntity

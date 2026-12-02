@@ -4,6 +4,9 @@ import java.util.ArrayList;
 import java.util.List;
 
 import org.jetbrains.annotations.NotNull;
+import org.agmas.noellesroles.client.RouletteDevilClient;
+import org.agmas.noellesroles.client.rolescreen.RouletteDevilRoleScreenExtension;
+import net.minecraft.client.gui.components.AbstractWidget;
 
 import io.wifi.starrailexpress.SRE;
 import io.wifi.starrailexpress.api.SRERole;
@@ -52,6 +55,11 @@ public class LimitedInventoryScreen extends LimitedHandledScreen<InventoryMenu> 
     private static final int SHOP_TOP_SAFE_Y = 20;
 
     public final LocalPlayer player;
+    private RouletteDevilRoleScreenExtension rouletteDevil;
+
+    public <T extends AbstractWidget> T addRoleWidget(T widget) {
+        return addRenderableWidget(widget);
+    }
 
     public LimitedInventoryScreen(@NotNull LocalPlayer player) {
         super(player.inventoryMenu, player.getInventory(), Component.empty());
@@ -270,6 +278,11 @@ public class LimitedInventoryScreen extends LimitedHandledScreen<InventoryMenu> 
                         .bounds(0, 0, PARTICIPATION_BTN_W, PARTICIPATION_BTN_H).build());
         refreshShopLayout();
         initWaitingMenu();
+        rouletteDevil = null;
+        if (RouletteDevilClient.canOpenInventory(player)) {
+            rouletteDevil = new RouletteDevilRoleScreenExtension(this);
+            rouletteDevil.init();
+        }
     }
 
     /** 创建等待面板中的便捷菜单格子按钮与翻页按钮（复用 GameMenuEntries 的同一组动作）。 */
@@ -545,7 +558,9 @@ public class LimitedInventoryScreen extends LimitedHandledScreen<InventoryMenu> 
 
     @Override
     public void render(GuiGraphics context, int mouseX, int mouseY, float delta) {
+        if (rouletteDevil != null) rouletteDevil.tick();
         super.render(context, mouseX, mouseY, delta);
+        if (rouletteDevil != null) rouletteDevil.render(context);
         renderOverlayMessageOnScreen(context, mouseX, mouseY, delta);
         boolean gameActive = isGameActive();
 

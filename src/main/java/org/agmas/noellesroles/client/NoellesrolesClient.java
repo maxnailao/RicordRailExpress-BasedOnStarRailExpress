@@ -232,6 +232,8 @@ public class NoellesrolesClient implements ClientModInitializer {
 
     @Override
     public void onInitializeClient() {
+        org.agmas.noellesroles.client.roulette.RouletteClient.register();
+        RouletteDevilClient.register();
         IdentityScannerClient.register();
         net.fabricmc.fabric.api.client.networking.v1.ClientPlayConnectionEvents.DISCONNECT.register((handler, client) ->
                 org.agmas.noellesroles.content.effects.GravityFlipManager.clearClient());

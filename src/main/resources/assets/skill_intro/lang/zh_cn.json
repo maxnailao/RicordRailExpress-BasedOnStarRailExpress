@@ -227,5 +227,8 @@
   "skill.intro.role.youlu": "【魂游】（技能键）：摄像机进入自由模式（本体原地不动，移动键控制镜头，ESC取消），再按技能键在镜头位置凝聚一颗持续12秒的球烟——球内玩家视野迷雾且雾为黑色，冷却45秒。",
   "skill.intro.role.youlu.simple": "【魂游】：按技能键释放，进入自由视角，再按技能键在镜头位置凝聚一颗持续12秒的球烟，冷却45秒。",
   "skill.intro.role.zhang_angel": "技能·召雷：对准玩家按下技能键，消耗10次吞电与100金币，召唤闪电击中目标。目标随机获得以下一种残疾：缓慢II（2分钟）、失明+盲视（30秒）、耳聋（30秒）、腿瘸（30秒）。",
-  "skill.intro.role.zhang_angel.simple": "吞电10次后花100金币对准目标释放技能召雷，使目标获得随机的效果：缓慢II / 失明+盲视 / 耳聋 / 腿瘸。"
+  "skill.intro.role.zhang_angel.simple": "吞电10次后花100金币对准目标释放技能召雷，使目标获得随机的效果：缓慢II / 失明+盲视 / 耳聋 / 腿瘸。",
+  "skill.noellesroles.roulette_devil.seed.desc": "对准 8 格内可见的玩家种下种子。30 秒后种子成熟，此时可以向目标发起对决。冷却 90 秒。",
+  "skill.noellesroles.roulette_devil.manifest.desc": "现身 20 秒。64 格内直视你的玩家每秒失去理智上限的 2.5%。冷却 90 秒。",
+  "skill.noellesroles.roulette_devil.duel.desc": "打开背包，选择理智低于 30% 或种子已经成熟的玩家进行对决。对决会消耗目标身上的种子，并为该目标触发 90 秒冷却。"
 }

@@ -107,6 +107,7 @@ public class InitModRolesMax {
     public static int TOUHOU_CHANCE = 10;
 
     public static void registerStatics() {
+        Harpymodloader.setRoleMaximum(ModRoles.ROULETTE_DEVIL_ID, 1);
         // ==================== 设置角色数量限制 ====================
         // 某些角色可能需要限制每局游戏中的数量
         // 复仇者每局只能有 1 个

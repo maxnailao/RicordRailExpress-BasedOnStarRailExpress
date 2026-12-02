@@ -175,5 +175,14 @@
   "item.starrailexpress.custom_item_tool.desc": "Right-click to open the custom train item editor",
   "item.starrailexpress.custom_modifier_tool.desc": "Right-click to open the custom modifier editor",
   "item.starrailexpress.custom_block.desc": "A configurable block with its own ID and appearance.",
-  "item.starrailexpress.custom_item.desc": "A configurable item with its own ID and behavior."
+  "item.starrailexpress.custom_item.desc": "A configurable item with its own ID and behavior.",
+  "item.noellesroles.roulette_magnifying_glass.desc": "Roulette only. Hold it and right-click the table's middle area on your turn. Privately reveals whether the next shell is live or blank without consuming it or ending your turn.",
+  "item.noellesroles.roulette_beer.desc": "Roulette only. Hold it and right-click the table's middle area on your turn. Ejects and publicly reveals the next shell without damage, ending your turn, or spending the handsaw effect.",
+  "item.noellesroles.roulette_cigarette.desc": "Roulette only. Hold it and right-click the table's middle area on your turn. Restores 1 health, up to 5, without ending your turn. Not consumed at full health.",
+  "item.noellesroles.roulette_handsaw.desc": "Roulette only. Hold it and right-click the table's middle area on your turn. Your next trigger pull deals 2 damage if live. Cannot stack; a blank also spends the effect. Using the saw does not end your turn.",
+  "item.noellesroles.roulette_handcuffs.desc": "Roulette only. Hold it and right-click the table's middle area on your turn. Skips your opponent's next actual turn handoff, keeping you in control. A self-shot blank does not trigger it. Cannot be used again until your opponent actually gets a turn. Using cuffs does not end your turn.",
+  "item.noellesroles.roulette_inverter.desc": "Roulette only. Hold it and right-click the table's middle area on your turn. Changes the next shell from live to blank or blank to live without revealing its type or ending your turn.",
+  "item.noellesroles.roulette_telephone.desc": "Roulette only. Hold it and right-click the table's middle area on your turn. Privately reveals the position and type of a random future shell, live or blank, excluding the next shell. Not consumed if none remain beyond the next shell. Does not end your turn.",
+  "item.noellesroles.roulette_expired_medicine.desc": "Roulette only. Hold it and right-click the table's middle area on your turn. 40%% chance to restore 2 health, up to 5; 60%% chance to lose 1 health, which can be fatal. Keep your turn if you survive.",
+  "item.noellesroles.roulette_adrenaline.desc": "Roulette only. Hold it and right-click the table's middle area on your turn. Choose one of your opponent's currently usable items to steal and use immediately without ending your turn. Cannot steal Adrenaline. Cancelling costs nothing."
 }

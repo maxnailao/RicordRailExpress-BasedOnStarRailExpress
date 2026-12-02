@@ -15,6 +15,9 @@ import org.agmas.noellesroles.content.item.DesertEagleShootPayload;
 import org.agmas.noellesroles.content.item.ZeroOneFiveSecondShotPayload;
 import org.agmas.noellesroles.content.item.ZeroOneFiveShootPayload;
 import org.agmas.noellesroles.packet.*;
+import org.agmas.noellesroles.game.minigame.roulette.RouletteNetworking;
+import org.agmas.noellesroles.game.minigame.roulette.RouletteSupply;
+import org.agmas.noellesroles.game.roles.neutral.roulette_devil.RouletteDevilSessions;
 import org.agmas.noellesroles.packet.Loot.*;
 
 public class ModPackets {
@@ -44,6 +47,12 @@ public class ModPackets {
     public static final CustomPacketPayload.Type<PhilanthropistC2SPacket> PHILANTHROPIST_DONATE_PACKET = PhilanthropistC2SPacket.ID;
 
     public static void registerPackets() {
+        RouletteNetworking.register();
+        RouletteSupply.register();
+        PayloadTypeRegistry.playC2S().register(RouletteDevilC2SPacket.ID, RouletteDevilC2SPacket.CODEC);
+        PayloadTypeRegistry.playS2C().register(RouletteDevilStateS2CPacket.ID, RouletteDevilStateS2CPacket.CODEC);
+        PayloadTypeRegistry.playS2C().register(OpenScreenPayload.ID, OpenScreenPayload.CODEC);
+        RouletteDevilSessions.registerNetworking();
         PayloadTypeRegistry.playC2S().register(IdentityScannerRequestC2SPacket.ID, IdentityScannerRequestC2SPacket.CODEC);
         PayloadTypeRegistry.playS2C().register(IdentityScannerStateS2CPacket.ID, IdentityScannerStateS2CPacket.CODEC);
         PayloadTypeRegistry.playS2C().register(GravityFlipS2CPacket.ID, GravityFlipS2CPacket.CODEC);
