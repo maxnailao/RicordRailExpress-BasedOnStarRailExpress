@@ -18,8 +18,13 @@ import org.agmas.noellesroles.game.modes.fourthroom.network.*;
  * 网络数据包类型注册，从 {@link SRE#onInitialize()} 中按类别剥离归一化而来。
  */
 public class SREPayloadRegister {
+    private static boolean registered = false;
 
     public static void registerPayloadTypes() {
+        if (registered) {
+            return;
+        }
+        registered = true;
         SceneAssetNetwork.registerPayloadTypes();
         // 自定义列车物品·投掷物的区域粒子（服务端发一次，客户端自己渲染）
         PayloadTypeRegistry.playS2C().register(

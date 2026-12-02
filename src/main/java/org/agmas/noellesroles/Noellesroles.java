@@ -160,6 +160,7 @@ public class Noellesroles implements ModInitializer {
 
     @Override
     public void onInitialize() {
+        io.wifi.starrailexpress.register.SREPayloadRegister.registerPayloadTypes();
         ModItems.init();
         RightClickBlockManager.init();
         org.agmas.noellesroles.content.item.ZeroOneFiveGunItem.register();

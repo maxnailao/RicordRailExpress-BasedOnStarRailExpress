@@ -235,9 +235,6 @@ public final class CustomItemRuntime {
                 CustomItemData data = CustomItemLoader.getData(stack);
                 return data != null && data.invisibleInHand ? ItemStack.EMPTY : null;
             });
-            // 投掷物区域粒子（客户端自己渲染）+ 钳子拆除进度条 HUD
-            io.wifi.starrailexpress.client.CustomAreaParticleClient.register();
-            io.wifi.starrailexpress.client.CustomThrowableDefuseHud.register();
         }
     }
 
