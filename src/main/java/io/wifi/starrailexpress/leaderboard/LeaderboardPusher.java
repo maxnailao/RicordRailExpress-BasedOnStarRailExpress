@@ -140,6 +140,9 @@ public final class LeaderboardPusher {
             } else {
                 SRE.LOGGER.info("开服 1 分钟后同步一次玩家名单");
             }
+
+            // 开服时把服务端的地图 ID 列表推给网站（地图战绩页需要）
+            MapStatsBridge.onServerStarted(server);
         });
 
         ServerLifecycleEvents.SERVER_STOPPED.register(server -> {

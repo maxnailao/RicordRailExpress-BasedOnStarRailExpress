@@ -1167,6 +1167,8 @@ public class GameUtils {
         io.wifi.starrailexpress.leaderboard.LeaderboardPusher.onGameEnded();
         // 彩票：本局在场的玩家各获得 1 次抽奖机会（每天最多 5 次）
         io.wifi.starrailexpress.leaderboard.LotteryBridge.onGameEnded(world);
+        // 地图战绩：上报本局地图 ID 与胜方（网站按此统计每张图的胜率）
+        io.wifi.starrailexpress.leaderboard.MapStatsBridge.onGameEnded(world, roundEnd.getWinStatus().name());
         // --- 音乐盒：播放胜利方击杀最多玩家的凯旋音乐 ---
         playVictoryMusicBox(world, roundEnd, gameComponent);
         // --- 结束新增统计数据更新逻辑 (胜利/失败) ---
