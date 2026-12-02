@@ -637,10 +637,22 @@ public class ModEffects {
     }
 
     /**
-     * 玩家当前是否处于任意一个领域中（即拥有领域标记效果）。
+     * 玩家当前是否处于任意一个领域中。客户端读同步的领域标记，服务端同时核对实际领域成员表，
+     * 覆盖传送瞬间标记尚未同步或效果被外部清除的阶段。
      */
     public static boolean isInAnyDomain(LivingEntity entity) {
-        return entity.hasEffect(DOMAIN_MARK);
+        if (entity == null) {
+            return false;
+        }
+        if (entity.hasEffect(DOMAIN_MARK)) {
+            return true;
+        }
+        if (!(entity instanceof ServerPlayer player)) {
+            return false;
+        }
+        var uuid = player.getUUID();
+        return org.agmas.noellesroles.game.roles.killer.warlock.WarlockDomainManager.isInDomain(uuid)
+                || org.agmas.noellesroles.game.roles.neutral.roulette_devil.RouletteDevilSessions.inDuel(uuid);
     }
 
     /**

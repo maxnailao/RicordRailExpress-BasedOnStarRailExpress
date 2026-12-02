@@ -24,6 +24,7 @@ import net.minecraft.world.phys.Vec3;
 import org.agmas.harpymodloader.component.WorldModifierComponent;
 import org.agmas.noellesroles.api.time.TimeRewind;
 import org.agmas.noellesroles.game.roles.innocence.fool.TarotAssemblyManager;
+import org.agmas.noellesroles.init.ModEffects;
 import org.agmas.noellesroles.utils.RoleUtils;
 import org.jetbrains.annotations.NotNull;
 import org.jetbrains.annotations.Nullable;
@@ -919,6 +920,10 @@ public class SREGameWorldComponent implements AutoSyncedComponent, ServerTicking
     public static void isPlayerOutGameAreas(ServerPlayer player, AreasWorldComponent areas) {
         if (player.isSpectator() || player.isCreative())
             return;
+        // 领域位于地图外（如咒术师在负 Z、轮盘恶魔黑室在 Z=240008），不能按列车越界/水域规则处死。
+        if (ModEffects.isInAnyDomain(player)) {
+            return;
+        }
         SREGameWorldComponent gameWorldComponent = SREGameWorldComponent.KEY.get(player.level());
         if (!(player.getZ() >= 19000)) {
             if (checkPlayerIsOutOfAreas(player, areas)) {
