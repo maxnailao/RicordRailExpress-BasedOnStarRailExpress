@@ -10,12 +10,8 @@ import io.wifi.starrailexpress.game.GameUtils;
 import io.wifi.starrailexpress.index.TMMDescItems;
 import io.wifi.starrailexpress.util.ShopEntry;
 import net.minecraft.ChatFormatting;
-import io.wifi.starrailexpress.client.data.ClientSponsorCache;
 import io.wifi.starrailexpress.client.gui.HudMoodRenderer;
 import io.wifi.starrailexpress.client.ui.SRETheme;
-import io.wifi.starrailexpress.client.util.SponsorAvatarCache;
-import net.minecraft.client.gui.components.PlayerFaceRenderer;
-import net.minecraft.client.gui.screens.ConfirmLinkScreen;
 import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.client.gui.components.EditBox;
 import net.minecraft.client.gui.screens.Screen;
@@ -138,9 +134,6 @@ public class RoleIntroduceScreen extends Screen {
                 item -> item instanceof SREModifier));
         CATEGORIES
                 .add(new RoleCategory("screen.roleintroduce.category.item", 0x55FF22BB, item -> item instanceof Item));
-        CATEGORIES.add(new RoleCategory("screen.roleintroduce.detail.sponsors", 0xFFFF66AA,
-                item -> item instanceof Item it
-                        && io.wifi.starrailexpress.client.data.ClientSponsorCache.isSponsorPlush(it)));
     }
 
     private static final int MAX_USABLE_WIDTH = 700;
@@ -275,7 +268,7 @@ public class RoleIntroduceScreen extends Screen {
         computeLayout();
         initSearchBox();
         refreshFilter();
-        if (selectedRole == null && !isSponsorCategory() && !filteredItems.isEmpty())
+        if (selectedRole == null && !filteredItems.isEmpty())
             selectedRole = filteredItems.get(0);
         clearPrevStatus();
         onSelectionChanged();
@@ -326,7 +319,7 @@ public class RoleIntroduceScreen extends Screen {
                 searchContent = text.isEmpty() ? null : text;
                 listScrollOffset = 0;
                 refreshFilter();
-                selectedRole = isSponsorCategory() || filteredItems.isEmpty() ? null : filteredItems.get(0);
+                selectedRole = filteredItems.isEmpty() ? null : filteredItems.get(0);
                 onSelectionChanged();
             });
         } else {
@@ -367,15 +360,6 @@ public class RoleIntroduceScreen extends Screen {
         }
         for (Item item : TMMDescItems.introItems) {
             if (!cat.filter.test(item) || !matchesItemMode(item))
-                continue;
-            String name = item.getDescription().getString();
-            if (searchContent == null || name.toLowerCase().contains(searchContent.toLowerCase())
-                    || BuiltInRegistries.ITEM.getKey(item).toString().contains(searchContent.toLowerCase())
-                    || PinYinUtils.contains(searchContent, name))
-                filteredItems.add(item);
-        }
-        for (Item item : io.wifi.starrailexpress.client.data.ClientSponsorCache.getPlushItems()) {
-            if (!cat.filter.test(item))
                 continue;
             String name = item.getDescription().getString();
             if (searchContent == null || name.toLowerCase().contains(searchContent.toLowerCase())
@@ -1261,235 +1245,9 @@ public class RoleIntroduceScreen extends Screen {
         }
     }
 
-    private class SponsorTab implements DetailTab {
-        private static final int AVATAR_SIZE = 16;
-        private static final int CELL_H = 22;
-        private static final int LINK_H = 16;
-        private static final int GAP = 4;
-
-        private int scrollOffset = 0;
-        private int maxScroll = 0;
-        private int contentHeight = 0;
-
-        private final List<String> names = new ArrayList<>();
-        private final List<FormattedCharSequence> aboutLines = new ArrayList<>();
-        private int columns = 3;
-        private int cellW = 150;
-        private int titleTop, orderTop, sepTop, gridTop, aboutTitleTop, aboutTop, linkTop;
-        private int linkW;
-        private boolean hasLink;
-
-        @Override
-        public Component getTitle() {
-            return Component.translatable("screen.roleintroduce.detail.sponsors");
-        }
-
-        @Override
-        public boolean isVisible() {
-            // 赞助与具体条目无关：即使左侧没有选中任何条目，本栏目也始终可进入
-            return true;
-        }
-
-        @Override
-        public int getColor() {
-            return 0xFFE08AB0;
-        }
-
-        @Override
-        public void onSwitchTo() {
-            scrollOffset = 0;
-            layout(rightW - PANEL_PAD * 2 - SCROLL_W - 4);
-        }
-
-        private int cachedWidth = -1;
-        private List<String> cachedNames;
-        private String cachedUrl;
-
-        /** 按当前面板宽度排一次版：所有 Y 都是「相对内容区顶部」的位置。 */
-        private void layout(int w) {
-            List<String> current = ClientSponsorCache.getSponsorNames();
-            String url = ClientSponsorCache.getSponsorPageUrl();
-            if (w == cachedWidth && current == cachedNames && java.util.Objects.equals(url, cachedUrl)) {
-                return;
-            }
-            cachedWidth = w;
-            cachedNames = current;
-            cachedUrl = url;
-
-            names.clear();
-            names.addAll(current);
-            columns = Mth.clamp(w / 150, 1, 4);
-            cellW = Math.max(1, w / columns);
-
-            int y = 0;
-            titleTop = y;
-            y += font.lineHeight;
-            orderTop = y;
-            y += font.lineHeight + 2;
-            sepTop = y;
-            y += font.lineHeight + GAP;
-            gridTop = y;
-            int rows = names.isEmpty() ? 1 : (names.size() + columns - 1) / columns;
-            y += rows * CELL_H;
-            y += GAP;
-            aboutTitleTop = y;
-            y += font.lineHeight + 2;
-            aboutTop = y;
-            aboutLines.clear();
-            aboutLines.addAll(font.split(
-                    Component.translatable("screen.roleintroduce.sponsors.about.body")
-                            .withStyle(ChatFormatting.WHITE),
-                    w));
-            y += aboutLines.size() * (font.lineHeight + 2) + GAP;
-            linkTop = y;
-            hasLink = url != null && !url.isBlank();
-            linkW = Math.min(w, font.width(Component.translatable("screen.roleintroduce.sponsors.link")) + 18);
-            y += (hasLink ? LINK_H : font.lineHeight) + GAP;
-            contentHeight = y;
-        }
-
-        @Override
-        public void render(GuiGraphics g, int x, int y, int w, int h, int mouseX, int mouseY, float partialTick) {
-            layout(w);
-            maxScroll = Math.max(0, contentHeight - h);
-            scrollOffset = Mth.clamp(scrollOffset, 0, maxScroll);
-            g.enableScissor(x, y, x + w, y + h);
-            int top = y - scrollOffset;
-
-            g.drawString(font, Component.translatable("screen.roleintroduce.sponsors.title")
-                    .withStyle(ChatFormatting.BOLD), x, top + titleTop, SRETheme.GOLD);
-            g.drawString(font, Component.translatable("screen.roleintroduce.sponsors.order")
-                    .withStyle(ChatFormatting.GRAY), x, top + orderTop, SRETheme.MUTED);
-
-            int dashCount = Math.max(1, w / Math.max(1, font.width("─")));
-            Component dashes = Component.literal("─".repeat(dashCount)).withStyle(ChatFormatting.DARK_GRAY);
-            g.drawString(font, dashes, x, top + sepTop, SRETheme.CARD_BORDER);
-
-            if (names.isEmpty()) {
-                g.drawString(font, Component.translatable("screen.roleintroduce.sponsors.empty")
-                        .withStyle(ChatFormatting.GRAY), x + 2, top + gridTop + (CELL_H - font.lineHeight) / 2,
-                        SRETheme.MUTED);
-            } else {
-                renderSponsorGrid(g, x, top, y, h, mouseX, mouseY);
-            }
-
-            g.drawString(font, dashes, x, top + aboutTitleTop - GAP, SRETheme.CARD_BORDER);
-            g.drawString(font, Component.translatable("screen.roleintroduce.sponsors.about")
-                    .withStyle(ChatFormatting.BOLD), x, top + aboutTitleTop, SRETheme.GOLD);
-            int lineY = top + aboutTop;
-            for (FormattedCharSequence line : aboutLines) {
-                if (lineY + font.lineHeight > y && lineY < y + h) {
-                    g.drawString(font, line, x, lineY, SRETheme.BODY);
-                }
-                lineY += font.lineHeight + 2;
-            }
-
-            if (hasLink) {
-                int btnY = top + linkTop;
-                if (btnY + LINK_H > y && btnY < y + h) {
-                    boolean hovered = isInRect(mouseX, mouseY, x, btnY, linkW, LINK_H);
-                    g.fillGradient(x, btnY, x + linkW, btnY + LINK_H,
-                            hovered ? SRETheme.BORDER : 0xFF3A2A16, hovered ? 0xFF6B502A : 0xFF241A0F);
-                    g.renderOutline(x, btnY, linkW, LINK_H, SRETheme.GOLD_DIM);
-                    g.fill(x, btnY + LINK_H - 2, x + linkW, btnY + LINK_H, SRETheme.GOLD_DIM);
-                    g.drawCenteredString(font, Component.translatable("screen.roleintroduce.sponsors.link"),
-                            x + linkW / 2, btnY + (LINK_H - font.lineHeight) / 2,
-                            hovered ? SRETheme.TITLE : SRETheme.TEXT);
-                }
-            } else {
-                g.drawString(font, Component.translatable("screen.roleintroduce.sponsors.link.none")
-                        .withStyle(ChatFormatting.GRAY), x, top + linkTop, SRETheme.MUTED);
-            }
-            g.disableScissor();
-        }
-
-        /** 画头像网格：头像 + 名字，悬停显示完整名字。 */
-        private void renderSponsorGrid(GuiGraphics g, int x, int contentTop, int viewportTop, int h, int mouseX, int mouseY) {
-            int hovered = -1;
-            for (int i = 0; i < names.size(); i++) {
-                int col = i % columns, row = i / columns;
-                int cellX = x + col * cellW;
-                int cellY = contentTop + gridTop + row * CELL_H;
-                if (cellY + CELL_H <= viewportTop || cellY >= viewportTop + h) {
-                    continue;
-                }
-                boolean hover = isInRect(mouseX, mouseY, cellX, cellY, cellW - 2, CELL_H);
-                if (hover) {
-                    hovered = i;
-                    g.fill(cellX, cellY, cellX + cellW - 2, cellY + CELL_H, 0x22D9A441);
-                }
-                int faceX = cellX + 2, faceY = cellY + (CELL_H - AVATAR_SIZE) / 2;
-                g.fill(faceX, faceY, faceX + AVATAR_SIZE, faceY + AVATAR_SIZE, 0xFF141414);
-                String name = names.get(i);
-                ResourceLocation texture = SponsorAvatarCache.get(name);
-                if (texture != null) {
-                    PlayerFaceRenderer.draw(g, texture, faceX, faceY, AVATAR_SIZE);
-                } else {
-                    // 还没解析出来（在线档案查询 / 皮肤下载中）：先画名字首字占位
-                    String initial = name.isEmpty() ? "?" : name.substring(0, 1).toUpperCase(Locale.ROOT);
-                    g.drawCenteredString(font, Component.literal(initial), faceX + AVATAR_SIZE / 2,
-                            faceY + (AVATAR_SIZE - font.lineHeight) / 2, SRETheme.MUTED);
-                }
-                g.renderOutline(faceX, faceY, AVATAR_SIZE, AVATAR_SIZE, SRETheme.CARD_BORDER);
-                int textX = faceX + AVATAR_SIZE + 4;
-                int textW = Math.max(4, cellX + cellW - 4 - textX);
-                g.drawString(font, font.plainSubstrByWidth(name, textW), textX,
-                        cellY + (CELL_H - font.lineHeight) / 2, hover ? SRETheme.TITLE : SRETheme.TEXT);
-            }
-            if (hovered >= 0) {
-                g.renderTooltip(font, Component.literal(names.get(hovered)), mouseX, mouseY);
-            }
-        }
-
-        @Override
-        public boolean mouseClicked(double mouseX, double mouseY, int button,
-                int contentX, int contentY, int contentW, int contentH) {
-            if (button != 0 || !hasLink) {
-                return false;
-            }
-            int btnY = contentY + linkTop - scrollOffset;
-            if (isInRect((int) mouseX, (int) mouseY, contentX, btnY, Math.min(contentW, linkW), LINK_H)) {
-                minecraft.getSoundManager().play(SimpleSoundInstance.forUI(SoundEvents.UI_BUTTON_CLICK, 1f));
-                String url = ClientSponsorCache.getSponsorPageUrl();
-                if (url != null && !url.isBlank()) {
-                    ConfirmLinkScreen.confirmLinkNow(RoleIntroduceScreen.this, url);
-                }
-                return true;
-            }
-            return false;
-        }
-
-        @Override
-        public int getScrollOffset() {
-            return scrollOffset;
-        }
-
-        @Override
-        public int getMaxScroll() {
-            return maxScroll;
-        }
-
-        @Override
-        public void setScrollOffset(int offset) {
-            this.scrollOffset = Mth.clamp(offset, 0, maxScroll);
-        }
-
-        @Override
-        public int getContentHeight() {
-            return contentHeight;
-        }
-    }
-
-    private boolean isSponsorCategory() {
-        return currentCategory().labelKey.equals("screen.roleintroduce.detail.sponsors");
-    }
-
     private void buildTabs() {
         tabs.clear();
         if (selectedRole == null) {
-            if (isSponsorCategory()) {
-                tabs.add(new SponsorTab());
-            }
             return;
         }
         int textW = rightW - PANEL_PAD * 2 - SCROLL_W - 4;
@@ -2057,7 +1815,7 @@ public class RoleIntroduceScreen extends Screen {
     }
 
     private int getRightContentTop() {
-        return selectedRole == null ? panelY + PANEL_PAD : getDetailTabBarTop() + DETAIL_TAB_H + 6; // 6px 上边距
+        return getDetailTabBarTop() + DETAIL_TAB_H + 6; // 6px 上边距
     }
 
     private int getRightContentHeight() {
@@ -2068,10 +1826,6 @@ public class RoleIntroduceScreen extends Screen {
         drawPanelBg(g, rightX, panelY, rightW, panelH);
 
         if (selectedRole == null) {
-            if (!tabs.isEmpty()) {
-                renderDetailContent(g, mouseX, mouseY, getRightContentTop(), getRightContentHeight());
-                return;
-            }
             g.drawCenteredString(font,
                     Component.translatable("screen.roleintroduce.select_hint").withStyle(ChatFormatting.GRAY),
                     rightX + rightW / 2, panelY + panelH / 2, 0x9E8B6E);
@@ -2300,7 +2054,7 @@ public class RoleIntroduceScreen extends Screen {
 
             for (int i = 0; i < CATEGORIES.size(); i++) {
                 if (tabW[i] > 0 && isInRect((int) mx, (int) my, tabX[i], topBarY, tabW[i], TOP_BAR_H)) {
-                    if (selectedCategoryIndex != i || (isSponsorCategory() && selectedRole != null)) {
+                    if (selectedCategoryIndex != i) {
                         this.minecraft.getSoundManager()
                                 .play(SimpleSoundInstance.forUI(SoundEvents.UI_BUTTON_CLICK, 1f));
                         selectCategory(i);
@@ -2425,9 +2179,9 @@ public class RoleIntroduceScreen extends Screen {
         selectedCategoryIndex = index;
         listScrollOffset = 0;
         refreshFilter();
-        if (isSponsorCategory() || !filteredItems.contains(selectedRole)) {
+        if (!filteredItems.contains(selectedRole)) {
             clearPrevStatus();
-            selectedRole = isSponsorCategory() || filteredItems.isEmpty() ? null : filteredItems.get(0);
+            selectedRole = filteredItems.isEmpty() ? null : filteredItems.get(0);
             onSelectionChanged();
         }
     }
