@@ -134,8 +134,10 @@ void main() {
         color = mix(color, dyed, clamp(gradeAmount, 0.0, 0.48));
 
         // Soft steady vignette + clean subtle rim wash that frames the HUD vanilla particle border
+        float fullFour = smoothstep(3.35, 3.98, activeCount);
+        vec3 rimTint = mix(localPri, vec3(1.0, 0.86, 0.54), 0.16 * fullFour);
         color *= 1.0 - edge * (0.16 + 0.18 * ambNorm);
-        color += localPri * rim * (0.06 + 0.08 * ambNorm);
+        color += rimTint * rim * (0.06 + 0.09 * ambNorm);
     }
 
     fragColor = vec4(clamp(color, 0.0, 1.0), base.a);

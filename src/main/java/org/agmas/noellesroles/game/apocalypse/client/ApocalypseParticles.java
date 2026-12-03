@@ -311,50 +311,79 @@ final class ApocalypseParticles {
 
         for (int k = 0; k < 4; k++) {
             if ((mask & (1 << k)) == 0) continue;
-            // Balanced per-knight spawn rate: ~2/tick at 1 seal, ~1/tick each at 3-4 seals (max ~4 particles/tick total)
+            // Balanced per-knight spawn rate: ~2/tick at 1 seal, ~1/tick each at 3-4 seals (max ~4-5 particles/tick)
             int count = seals == 1 ? 2 : (seals == 2 ? (time % 2 == (k & 1) ? 2 : 1) : 1);
             for (int i = 0; i < count; i++) {
                 double angle = rng.nextDouble() * Mth.TWO_PI;
-                double dist = 2.6 + rng.nextDouble() * 10.5;
-                double dy = -0.9 + rng.nextDouble() * 5.2;
+                double dist = 2.8 + rng.nextDouble() * 10.8;
+                // Distinct 3D altitude band per Horseman so all four layers read clearly in space
+                double dy = switch (k) {
+                    case 0 -> -0.6 + rng.nextDouble() * 2.8;  // White: low-to-mid hovering miasma spores
+                    case 1 -> -1.4 + rng.nextDouble() * 2.3;  // Red: ground-rising ash & fiery embers
+                    case 2 -> 0.2 + rng.nextDouble() * 3.2;   // Black: mid-air gently swirling void dust
+                    default -> 1.1 + rng.nextDouble() * 3.8;  // Pale: high-falling frost & distant souls
+                };
                 Vec3 offset = new Vec3(Math.cos(angle) * dist, dy, Math.sin(angle) * dist);
-                // Keep crosshair sightline clear up close
+                // Keep close-up crosshair sightline strictly clear
                 if (dist < 4.8 && offset.normalize().dot(look) > 0.72) continue;
                 Vec3 pos = eye.add(offset);
                 float roll = rng.nextFloat();
                 switch (k) {
-                    case 0 -> { // White: Pestilence spores
-                        ParticleOptions type = roll < 0.65F ? ParticleTypes.SPORE_BLOSSOM_AIR : ParticleTypes.WARPED_SPORE;
-                        level.addParticle(type, pos.x, pos.y, pos.z, 0.0, 0.008, 0.0);
-                    }
-                    case 1 -> { // Red: Strife crimson spores, ash & rising embers
-                        if (roll < 0.46F) {
-                            level.addParticle(ParticleTypes.CRIMSON_SPORE, pos.x, pos.y, pos.z, 0.0, 0.01, 0.0);
-                        } else if (roll < 0.80F) {
-                            level.addParticle(ParticleTypes.ASH, pos.x, pos.y, pos.z, 0.0, 0.01, 0.0);
+                    case 0 -> { // White: low-mid hovering plague spores
+                        if (roll < 0.62F) {
+                            level.addParticle(ParticleTypes.SPORE_BLOSSOM_AIR, pos.x, pos.y, pos.z, 0.0, 0.006, 0.0);
+                        } else if (roll < 0.86F) {
+                            level.addParticle(ParticleTypes.WARPED_SPORE, pos.x, pos.y, pos.z, 0.0, 0.008, 0.0);
                         } else {
-                            level.addParticle(ParticleTypes.SMALL_FLAME, pos.x, pos.y, pos.z,
-                                    (rng.nextDouble() - 0.5) * 0.015, 0.025 + rng.nextDouble() * 0.02, (rng.nextDouble() - 0.5) * 0.015);
+                            level.addParticle(PLAGUE_MARK_DUST, pos.x, pos.y, pos.z, 0.0, 0.006, 0.0);
                         }
                     }
-                    case 2 -> { // Black: Famine void portal dust
-                        ParticleOptions type = roll < 0.55F ? ParticleTypes.PORTAL : ParticleTypes.REVERSE_PORTAL;
-                        level.addParticle(type, pos.x, pos.y, pos.z,
-                                (rng.nextDouble() - 0.5) * 0.04, 0.015 + rng.nextDouble() * 0.02, (rng.nextDouble() - 0.5) * 0.04);
-                    }
-                    default -> { // Pale: Death ash, drifting frost & soul fire wisps
-                        if (roll < 0.42F) {
-                            level.addParticle(ParticleTypes.WHITE_ASH, pos.x, pos.y, pos.z, 0.0, -0.005, 0.0);
-                        } else if (roll < 0.78F) {
-                            level.addParticle(ParticleTypes.SNOWFLAKE, pos.x, pos.y, pos.z,
-                                    (rng.nextDouble() - 0.5) * 0.015, -0.012, (rng.nextDouble() - 0.5) * 0.015);
+                    case 1 -> { // Red: floor-rising war embers & ash
+                        if (roll < 0.38F) {
+                            level.addParticle(ParticleTypes.ASH, pos.x, pos.y, pos.z, 0.0, 0.015, 0.0);
+                        } else if (roll < 0.70F) {
+                            level.addParticle(ParticleTypes.CRIMSON_SPORE, pos.x, pos.y, pos.z, 0.0, 0.014, 0.0);
+                        } else if (roll < 0.90F || dist < 5.5) {
+                            level.addParticle(ParticleTypes.SMALL_FLAME, pos.x, pos.y, pos.z,
+                                    (rng.nextDouble() - 0.5) * 0.014, 0.032 + rng.nextDouble() * 0.02, (rng.nextDouble() - 0.5) * 0.014);
                         } else {
+                            level.addParticle(ParticleTypes.LAVA, pos.x, pos.y, pos.z, 0.0, 0.04, 0.0);
+                        }
+                    }
+                    case 2 -> { // Black: mid-air swirling void dust
+                        double swirlX = -Math.sin(angle) * 0.035;
+                        double swirlZ = Math.cos(angle) * 0.035;
+                        if (roll < 0.48F) {
+                            level.addParticle(ParticleTypes.PORTAL, pos.x, pos.y, pos.z, swirlX, 0.012, swirlZ);
+                        } else if (roll < 0.86F) {
+                            level.addParticle(ParticleTypes.REVERSE_PORTAL, pos.x, pos.y, pos.z, swirlX, 0.010, swirlZ);
+                        } else {
+                            level.addParticle(ParticleTypes.SMOKE, pos.x, pos.y, pos.z, swirlX * 0.5, 0.012, swirlZ * 0.5);
+                        }
+                    }
+                    default -> { // Pale: upper drifting frost, ash & distant phantom souls
+                        if (roll < 0.44F) {
+                            level.addParticle(ParticleTypes.SNOWFLAKE, pos.x, pos.y, pos.z,
+                                    (rng.nextDouble() - 0.5) * 0.014, -0.016, (rng.nextDouble() - 0.5) * 0.014);
+                        } else if (roll < 0.78F) {
+                            level.addParticle(ParticleTypes.WHITE_ASH, pos.x, pos.y, pos.z, 0.0, -0.010, 0.0);
+                        } else if (roll < 0.93F || dist < 5.2) {
                             level.addParticle(ParticleTypes.SOUL_FIRE_FLAME, pos.x, pos.y, pos.z,
-                                    (rng.nextDouble() - 0.5) * 0.01, 0.018 + rng.nextDouble() * 0.015, (rng.nextDouble() - 0.5) * 0.01);
+                                    (rng.nextDouble() - 0.5) * 0.01, 0.018 + rng.nextDouble() * 0.014, (rng.nextDouble() - 0.5) * 0.01);
+                        } else {
+                            level.addParticle(ParticleTypes.SOUL, pos.x, pos.y, pos.z, 0.0, 0.024, 0.0);
                         }
                     }
                 }
             }
+        }
+
+        // 4-Seal Climax: occasional distant high-air luminous mote echoing the border's golden glints
+        if (seals == 4 && time % 4 == 0) {
+            double angle = rng.nextDouble() * Mth.TWO_PI;
+            double dist = 5.0 + rng.nextDouble() * 8.0;
+            Vec3 pos = eye.add(Math.cos(angle) * dist, 1.5 + rng.nextDouble() * 3.0, Math.sin(angle) * dist);
+            level.addParticle(ParticleTypes.END_ROD, pos.x, pos.y, pos.z, 0.0, 0.012, 0.0);
         }
     }
 
