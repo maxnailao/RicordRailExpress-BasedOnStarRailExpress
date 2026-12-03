@@ -95,7 +95,9 @@ public final class ApocalypseItems {
         @Override
         public InteractionResultHolder<ItemStack> use(Level level, Player player, InteractionHand hand) {
             ItemStack bow = player.getItemInHand(hand);
-            if (RoleUtils.getPlayerRole(player) != Knight.WHITE.role() || ammunition(player).isEmpty()) {
+            if (player.getCooldowns().isOnCooldown(this)
+                    || RoleUtils.getPlayerRole(player) != Knight.WHITE.role()
+                    || ammunition(player).isEmpty()) {
                 return InteractionResultHolder.fail(bow);
             }
             player.startUsingItem(hand);
@@ -104,7 +106,8 @@ public final class ApocalypseItems {
 
         @Override
         public void releaseUsing(ItemStack bow, Level level, LivingEntity entity, int remaining) {
-            if (!(entity instanceof ServerPlayer owner) || !ApocalypseManager.usable(owner, Knight.WHITE)) return;
+            if (!(entity instanceof ServerPlayer owner) || !ApocalypseManager.usable(owner, Knight.WHITE)
+                    || owner.getCooldowns().isOnCooldown(this)) return;
             float power = getPowerForTime(getUseDuration(bow, owner) - remaining);
             ItemStack arrowStack = ammunition(owner);
             if (power < 0.1F || arrowStack.isEmpty()) return;
@@ -115,6 +118,8 @@ public final class ApocalypseItems {
             arrow.pickup = Arrow.Pickup.DISALLOWED;
             if (level.addFreshEntity(arrow)) {
                 arrowStack.shrink(1);
+                int cooldown = ApocalypseManager.config().whiteBowCooldownSeconds;
+                if (cooldown > 0) owner.getCooldowns().addCooldown(this, ApocalypseManager.ticks(cooldown));
                 level.playSound(null, owner.getX(), owner.getY(), owner.getZ(), SoundEvents.ARROW_SHOOT, SoundSource.PLAYERS, 1.1F, 0.9F);
                 level.playSound(null, owner.getX(), owner.getY(), owner.getZ(), SoundEvents.BREWING_STAND_BREW, SoundSource.PLAYERS, 0.9F, 1.3F);
             }

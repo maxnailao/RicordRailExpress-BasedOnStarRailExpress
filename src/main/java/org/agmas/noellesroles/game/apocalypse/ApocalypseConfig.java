@@ -9,7 +9,8 @@ public final class ApocalypseConfig {
     public int whiteResonanceSeconds = 5;
     public int whiteStartingArrows = 3;
     public int whiteArrowPrice = 80;
-    public int whiteArrowPack = 2;
+    public int whiteArrowPack = 1;
+    public int whiteBowCooldownSeconds = 16;
     public int whiteMarkSeconds = 45;
     public int whiteMistSeconds = 30;
     public double whiteMistRadius = 3.5;

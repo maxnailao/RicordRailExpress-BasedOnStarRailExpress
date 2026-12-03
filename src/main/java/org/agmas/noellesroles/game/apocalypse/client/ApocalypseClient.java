@@ -147,7 +147,9 @@ public final class ApocalypseClient {
     private static void appendItemTooltips(ItemStack stack, Item.TooltipContext context,
             net.minecraft.world.item.TooltipFlag flag, List<Component> list) {
         Item item = stack.getItem();
-        if (item == ApocalypseItems.STRIFE_GREATSWORD || item == ApocalypseItems.PALE_SCYTHE) {
+        if (item == ApocalypseItems.CONQUEST_BOW
+                || item == ApocalypseItems.STRIFE_GREATSWORD
+                || item == ApocalypseItems.PALE_SCYTHE) {
             addWeaponCooldownTooltip(item, list);
         }
         if (item == ApocalypseItems.CONQUEST_BOW
@@ -505,7 +507,9 @@ public final class ApocalypseClient {
                 || !SREClient.isPlayerAliveAndInSurvival() || AdvancedCameraDirector.shouldHideHudForCamera()) return;
         var held = client.player.getMainHandItem();
         Item item = held.getItem();
-        if (item != ApocalypseItems.STRIFE_GREATSWORD && item != ApocalypseItems.PALE_SCYTHE) return;
+        if (item != ApocalypseItems.CONQUEST_BOW
+                && item != ApocalypseItems.STRIFE_GREATSWORD
+                && item != ApocalypseItems.PALE_SCYTHE) return;
         var cooldowns = client.player.getCooldowns();
         if (!cooldowns.isOnCooldown(item)) return;
         var instance = cooldowns.cooldowns.get(item);
@@ -519,7 +523,8 @@ public final class ApocalypseClient {
         int height = client.font.lineHeight + 6;
         int x = graphics.guiWidth() - width - 6;
         int y = Math.max(8, bottomY - height);
-        int accent = item == ApocalypseItems.STRIFE_GREATSWORD ? 0xFFFF6E66 : 0xFFFFCD82;
+        int accent = item == ApocalypseItems.CONQUEST_BOW ? 0xFF73F57A
+                : (item == ApocalypseItems.STRIFE_GREATSWORD ? 0xFFFF6E66 : 0xFFFFCD82);
         graphics.fillGradient(x, y, x + width, y + height, 0xCC2A141A, 0xB8180C12);
         graphics.fill(x, y, x + 2, y + height, accent);
         graphics.drawString(client.font, text, x + 6, y + 3, accent, true);

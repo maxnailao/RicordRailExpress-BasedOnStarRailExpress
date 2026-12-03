@@ -178,7 +178,7 @@
   "item.noellesroles.apocalypse_seal_red.desc": "斂財者完成天啟儀式後獲得（他人不可見）。手持右鍵揭印，覺醒為紅騎士『紛爭』。",
   "item.noellesroles.apocalypse_seal_black.desc": "鵜鶘完成天啟儀式後獲得（他人不可見）。手持右鍵揭印，帶著腹中玩家覺醒為黑騎士『惡食』。",
   "item.noellesroles.apocalypse_seal_pale.desc": "死靈法師完成天啟儀式後獲得（他人不可見）。手持右鍵揭印，覺醒為蒼白騎士『死亡』。",
-  "item.noellesroles.conquest_bow.desc": "白騎士『疫病』的專屬長弓。背包持有疫箭時長按右鍵蓄力、鬆手發射，命中目標後為其刻下天啟疫印。",
+  "item.noellesroles.conquest_bow.desc": "白騎士『疫病』的專屬長弓。背包持有疫箭時長按右鍵蓄力、鬆手發射（射出箭矢後進入16秒冷卻），命中目標後為其刻下天啟疫印。",
   "item.noellesroles.pestilence_arrow.desc": "征服之弓專用箭矢。命中後刻下45秒天啟疫印，到期毒殺目標並在原地留下疫霧；對紅騎士與黑騎士無視護盾並附加3秒緩慢Ⅰ。",
   "item.noellesroles.strife_greatsword.desc": "紅騎士『紛爭』的近戰武器（冷卻25秒）。左鍵攻擊可擊碎一層護盾；若目標無剩餘護盾則直接斬殺，誤殺無辜平民將受到小腦懲罰。",
   "item.noellesroles.pale_scythe.desc": "蒼白騎士『死亡』的近戰武器（基礎冷卻40秒）。左鍵攻擊無視普通護盾直接瞬殺，魂火可縮短冷卻，冥界收魂可進一步減少剩餘冷卻。"

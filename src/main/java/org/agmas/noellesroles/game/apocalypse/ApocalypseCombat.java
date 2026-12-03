@@ -626,6 +626,7 @@ public final class ApocalypseCombat {
             armor.removeArmor(Math.min(armor.getArmor(), p.shields.size()));
         }
         var cooldowns = player.getCooldowns();
+        if (cooldowns.isOnCooldown(ApocalypseItems.CONQUEST_BOW)) cooldowns.removeCooldown(ApocalypseItems.CONQUEST_BOW);
         if (cooldowns.isOnCooldown(ApocalypseItems.STRIFE_GREATSWORD)) cooldowns.removeCooldown(ApocalypseItems.STRIFE_GREATSWORD);
         if (cooldowns.isOnCooldown(ApocalypseItems.PALE_SCYTHE)) cooldowns.removeCooldown(ApocalypseItems.PALE_SCYTHE);
         onDeath(player);
