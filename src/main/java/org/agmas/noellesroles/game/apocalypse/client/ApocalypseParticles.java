@@ -3,6 +3,7 @@ package org.agmas.noellesroles.game.apocalypse.client;
 import io.wifi.starrailexpress.client.SREClient;
 import io.wifi.starrailexpress.client.particle.CustomParticleHandlers;
 import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents;
+import net.minecraft.client.Minecraft;
 import net.minecraft.client.multiplayer.ClientLevel;
 import net.minecraft.core.particles.DustParticleOptions;
 import net.minecraft.core.particles.ParticleOptions;
@@ -11,7 +12,9 @@ import net.minecraft.util.Mth;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.phys.Vec3;
 import org.agmas.noellesroles.Noellesroles;
+import org.agmas.noellesroles.client.MomentMusicClient;
 import org.agmas.noellesroles.game.apocalypse.client.ApocalypseWorldRenderer.Kind;
+import org.agmas.noellesroles.game.moment.MomentType;
 import org.joml.Vector3f;
 
 import java.util.ArrayList;
@@ -203,6 +206,9 @@ final class ApocalypseParticles {
             }
         }
 
+        // World-space Nether-biome-style vanilla atmospheric particles for all revealed Horsemen
+        tickAmbientAtmosphere(level, time);
+
         // Knight persistent auras (every 3 ticks)
         if (time % 3 == 0) {
             for (var entry : auras.entrySet()) {
@@ -287,6 +293,66 @@ final class ApocalypseParticles {
                             : (i % 3 == 0 ? ParticleTypes.WITCH : ParticleTypes.SPORE_BLOSSOM_AIR);
                     spawn(level, p, center.add(Mth.cos(angle) * dist,
                             0.18 + level.random.nextFloat() * 1.15, Mth.sin(angle) * dist), 0, 0.025, 0);
+                }
+            }
+        }
+    }
+
+    private static void tickAmbientAtmosphere(ClientLevel level, long time) {
+        int mask = ApocalypseClient.revealedMask() & 15;
+        if (mask == 0 || MomentMusicClient.current() == MomentType.DESPERADO) return;
+        var player = Minecraft.getInstance().player;
+        if (player == null) return;
+
+        int seals = Integer.bitCount(mask);
+        Vec3 eye = player.getEyePosition();
+        Vec3 look = player.getLookAngle();
+        var rng = level.random;
+
+        for (int k = 0; k < 4; k++) {
+            if ((mask & (1 << k)) == 0) continue;
+            // Balanced per-knight spawn rate: ~2/tick at 1 seal, ~1/tick each at 3-4 seals (max ~4 particles/tick total)
+            int count = seals == 1 ? 2 : (seals == 2 ? (time % 2 == (k & 1) ? 2 : 1) : 1);
+            for (int i = 0; i < count; i++) {
+                double angle = rng.nextDouble() * Mth.TWO_PI;
+                double dist = 2.6 + rng.nextDouble() * 10.5;
+                double dy = -0.9 + rng.nextDouble() * 5.2;
+                Vec3 offset = new Vec3(Math.cos(angle) * dist, dy, Math.sin(angle) * dist);
+                // Keep crosshair sightline clear up close
+                if (dist < 4.8 && offset.normalize().dot(look) > 0.72) continue;
+                Vec3 pos = eye.add(offset);
+                float roll = rng.nextFloat();
+                switch (k) {
+                    case 0 -> { // White: Pestilence spores
+                        ParticleOptions type = roll < 0.65F ? ParticleTypes.SPORE_BLOSSOM_AIR : ParticleTypes.WARPED_SPORE;
+                        level.addParticle(type, pos.x, pos.y, pos.z, 0.0, 0.008, 0.0);
+                    }
+                    case 1 -> { // Red: Strife crimson spores, ash & rising embers
+                        if (roll < 0.46F) {
+                            level.addParticle(ParticleTypes.CRIMSON_SPORE, pos.x, pos.y, pos.z, 0.0, 0.01, 0.0);
+                        } else if (roll < 0.80F) {
+                            level.addParticle(ParticleTypes.ASH, pos.x, pos.y, pos.z, 0.0, 0.01, 0.0);
+                        } else {
+                            level.addParticle(ParticleTypes.SMALL_FLAME, pos.x, pos.y, pos.z,
+                                    (rng.nextDouble() - 0.5) * 0.015, 0.025 + rng.nextDouble() * 0.02, (rng.nextDouble() - 0.5) * 0.015);
+                        }
+                    }
+                    case 2 -> { // Black: Famine void portal dust
+                        ParticleOptions type = roll < 0.55F ? ParticleTypes.PORTAL : ParticleTypes.REVERSE_PORTAL;
+                        level.addParticle(type, pos.x, pos.y, pos.z,
+                                (rng.nextDouble() - 0.5) * 0.04, 0.015 + rng.nextDouble() * 0.02, (rng.nextDouble() - 0.5) * 0.04);
+                    }
+                    default -> { // Pale: Death ash, drifting frost & soul fire wisps
+                        if (roll < 0.42F) {
+                            level.addParticle(ParticleTypes.WHITE_ASH, pos.x, pos.y, pos.z, 0.0, -0.005, 0.0);
+                        } else if (roll < 0.78F) {
+                            level.addParticle(ParticleTypes.SNOWFLAKE, pos.x, pos.y, pos.z,
+                                    (rng.nextDouble() - 0.5) * 0.015, -0.012, (rng.nextDouble() - 0.5) * 0.015);
+                        } else {
+                            level.addParticle(ParticleTypes.SOUL_FIRE_FLAME, pos.x, pos.y, pos.z,
+                                    (rng.nextDouble() - 0.5) * 0.01, 0.018 + rng.nextDouble() * 0.015, (rng.nextDouble() - 0.5) * 0.01);
+                        }
+                    }
                 }
             }
         }

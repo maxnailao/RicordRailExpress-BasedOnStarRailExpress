@@ -194,6 +194,7 @@ public final class ApocalypseClient {
         bountyCooldown = bountyRemaining = 0;
         cinematic = null;
         lastMainHandItem = null;
+        ApocalypseBorderParticles.clear();
         ApocalypseParticles.useLevel(effectLevel);
         shakeDurationTicks = 0;
         shakePeakStrength = 0F;
@@ -238,6 +239,7 @@ public final class ApocalypseClient {
         SRERole role = knightRole(payload.knight());
         if (ordinal < 0 || role == null) return;
         postAccent = SHADER_COLORS[ordinal];
+        ApocalypseBorderParticles.onKnightAwakened(ordinal);
         cinematic = new ApocalypseCinematic(payload, role.getName(), knightFlagSprite(payload.knight()), ordinal, Util.getMillis());
         shakeStartTick = client.level.getGameTime();
         shakeDurationTicks = 28;
@@ -275,6 +277,10 @@ public final class ApocalypseClient {
 
     public static int sealCount() {
         return Mth.clamp(Integer.bitCount(revealedMask), 1, 4);
+    }
+
+    static int revealedMask() {
+        return revealedMask;
     }
 
     public static boolean hasBountyState() {
@@ -535,6 +541,13 @@ public final class ApocalypseClient {
 
     private static void render(GuiGraphics graphics) {
         Minecraft client = Minecraft.getInstance();
+        if (client.level != null && client.level == syncedLevel && !client.options.hideGui
+                && client.screen == null && !AdvancedCameraDirector.shouldHideHudForCamera()
+                && SREClient.gameComponent != null && SREClient.gameComponent.isRunning()
+                && MomentMusicClient.current() != MomentType.DESPERADO) {
+            float partial = client.getTimer().getGameTimeDeltaPartialTick(false);
+            ApocalypseBorderParticles.render(graphics, client, revealedMask, ambientStrength(partial));
+        }
         renderDistantMarks(graphics, client);
         if (cinematic != null && client.level == syncedLevel && !client.options.hideGui) {
             cinematic.render(graphics, client.font, cinematicDockY(client));
