@@ -1,0 +1,522 @@
+package org.agmas.noellesroles.game.apocalypse.client;
+
+import io.wifi.starrailexpress.client.SREClient;
+import io.wifi.starrailexpress.client.particle.CustomParticleHandlers;
+import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents;
+import net.minecraft.client.multiplayer.ClientLevel;
+import net.minecraft.core.particles.DustParticleOptions;
+import net.minecraft.core.particles.ParticleOptions;
+import net.minecraft.core.particles.ParticleTypes;
+import net.minecraft.util.Mth;
+import net.minecraft.world.entity.Entity;
+import net.minecraft.world.phys.Vec3;
+import org.agmas.noellesroles.Noellesroles;
+import org.agmas.noellesroles.game.apocalypse.client.ApocalypseWorldRenderer.Kind;
+import org.joml.Vector3f;
+
+import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.Iterator;
+import java.util.List;
+import java.util.Map;
+
+final class ApocalypseParticles {
+    private static final ParticleOptions[] KNIGHT_DUST = {
+            new DustParticleOptions(new Vector3f(0.56F, 0.96F, 0.52F), 1.35F), // White: plague emerald-white
+            new DustParticleOptions(new Vector3f(0.96F, 0.18F, 0.18F), 1.35F), // Red: war crimson
+            new DustParticleOptions(new Vector3f(0.55F, 0.20F, 0.85F), 1.40F), // Black: famine void-purple
+            new DustParticleOptions(new Vector3f(0.45F, 0.90F, 0.96F), 1.35F)  // Pale: death spectral cyan
+    };
+    private static final ParticleOptions[] KNIGHT_ACCENT = {
+            new DustParticleOptions(new Vector3f(0.92F, 1.00F, 0.94F), 1.15F), // White crown ivory
+            new DustParticleOptions(new Vector3f(1.00F, 0.76F, 0.24F), 1.20F), // Red war gold
+            new DustParticleOptions(new Vector3f(0.98F, 0.80F, 0.36F), 1.15F), // Black gluttony gold
+            new DustParticleOptions(new Vector3f(0.88F, 0.98F, 1.00F), 1.15F)  // Pale bone white
+    };
+    private static final ParticleOptions PLAGUE_MARK_DUST =
+            new DustParticleOptions(new Vector3f(0.32F, 0.92F, 0.36F), 1.15F);
+    private static final ParticleOptions BOUNTY_DUST =
+            new DustParticleOptions(new Vector3f(1.00F, 0.16F, 0.20F), 1.25F);
+
+    private static final Map<Integer, Following> auras = new HashMap<>();
+    private static final Map<Integer, Following> trials = new HashMap<>();
+    private static final Map<Integer, Long> marked = new HashMap<>();
+    private static final Map<Integer, Long> bounties = new HashMap<>();
+    private static final Map<Vec3, Mist> mists = new HashMap<>();
+    private static final List<AnimatedFx> animations = new ArrayList<>();
+    private static ClientLevel effectLevel;
+
+    private ApocalypseParticles() { }
+
+    static void register() {
+        CustomParticleHandlers.register(Noellesroles.id("apocalypse_aura"), (level, origin, duration, params) -> {
+            if (params.length >= 2) {
+                int entityId = (int) params[0];
+                int knight = knightIndex(params[1]);
+                track(level, auras, entityId, duration, knight);
+                if (knight == 2) {
+                    ApocalypseWorldRenderer.famineAura(level, entityId, duration, positive(params, 2, 3.8F));
+                }
+            }
+        });
+        CustomParticleHandlers.register(Noellesroles.id("apocalypse_trial"), (level, origin, duration, params) -> {
+            if (params.length >= 1) {
+                int knight = params.length >= 2 ? knightIndex(params[1]) : 2;
+                track(level, trials, (int) params[0], duration, knight);
+            }
+        });
+        CustomParticleHandlers.register(Noellesroles.id("apocalypse_marked"), (level, origin, duration, params) -> {
+            if (params.length >= 1) {
+                useLevel(level);
+                int id = (int) params[0];
+                if (duration > 0) marked.put(id, level.getGameTime() + duration);
+                else marked.remove(id);
+            }
+        });
+        CustomParticleHandlers.register(Noellesroles.id("apocalypse_bounty"), (level, origin, duration, params) -> {
+            if (params.length >= 1) {
+                useLevel(level);
+                int id = (int) params[0];
+                if (duration > 0) bounties.put(id, level.getGameTime() + duration);
+                else bounties.remove(id);
+            }
+        });
+        CustomParticleHandlers.register(Noellesroles.id("apocalypse_awakening"), (level, origin, duration, params) -> {
+            useLevel(level);
+            int knight = params.length >= 1 ? knightIndex(params[0]) : 0;
+            ApocalypseWorldRenderer.add(level, Kind.AWAKENING, origin, duration, knight, 0F, -1, null);
+            animations.add(AnimatedFx.awakening(origin, knight, 40));
+        });
+        CustomParticleHandlers.register(Noellesroles.id("apocalypse_mist"), (level, origin, duration, params) -> {
+            useLevel(level);
+            float radius = positive(params, 0, 3.5F);
+            ApocalypseWorldRenderer.mist(level, origin, duration, radius);
+            if (duration > 0) {
+                mists.put(origin, new Mist(level.getGameTime() + duration, radius));
+            } else {
+                mists.remove(origin);
+            }
+        });
+        CustomParticleHandlers.register(Noellesroles.id("apocalypse_pulse"), (level, origin, duration, params) -> {
+            useLevel(level);
+            float radius = positive(params, 0, 4.0F);
+            ApocalypseWorldRenderer.add(level, Kind.PULSE, origin, duration, 0, radius, -1, null);
+            animations.add(AnimatedFx.pulse(origin, radius, duration));
+            impactNear(origin, 18.0, 1.35F, 14);
+        });
+        CustomParticleHandlers.register(Noellesroles.id("apocalypse_slash"), (level, origin, duration, params) -> {
+            useLevel(level);
+            float yaw = params.length > 0 ? params[0] : 0F;
+            int knight = params.length > 1 ? knightIndex(params[1]) : 1;
+            boolean shieldBroken = params.length > 2 && params[2] > 0.5F;
+            Vec3 hit = params.length >= 6 ? origin.add(params[3], params[4], params[5]) : origin;
+            ApocalypseWorldRenderer.add(level, Kind.SLASH, origin, duration, knight, yaw, -1,
+                    shieldBroken ? hit.subtract(origin) : null);
+            animations.add(AnimatedFx.slash(hit, yaw, knight, shieldBroken));
+            impactNear(hit, 14.0, shieldBroken ? 1.85F : 1.35F, 12);
+        });
+        CustomParticleHandlers.register(Noellesroles.id("apocalypse_rage"), (level, origin, duration, params) -> {
+            useLevel(level);
+            int entityId = params.length > 0 ? (int) params[0] : -1;
+            ApocalypseWorldRenderer.add(level, Kind.RAGE, origin, duration, 1, 0F, entityId, null);
+            animations.add(AnimatedFx.rage(origin, entityId));
+            impactNear(origin, 14.0, 1.25F, 12);
+        });
+        CustomParticleHandlers.register(Noellesroles.id("apocalypse_devour"), (level, origin, duration, params) -> {
+            useLevel(level);
+            float radius = positive(params, 0, 2.6F);
+            ApocalypseWorldRenderer.add(level, Kind.DEVOUR, origin, duration, 2, radius, -1, null);
+            animations.add(AnimatedFx.devour(origin, radius));
+            impactNear(origin, 12.0, 1.15F, 10);
+        });
+        CustomParticleHandlers.register(Noellesroles.id("apocalypse_digest"), (level, origin, duration, params) -> {
+            useLevel(level);
+            ApocalypseWorldRenderer.add(level, Kind.DIGEST, origin, duration, 2, 0F, -1, null);
+            animations.add(AnimatedFx.digest(origin));
+            impactNear(origin, 24.0, 1.65F, 18);
+        });
+        CustomParticleHandlers.register(Noellesroles.id("apocalypse_reap"), (level, origin, duration, params) -> {
+            useLevel(level);
+            Vec3 target = params.length >= 3 ? origin.add(params[0], params[1], params[2]) : origin.add(0, 1.2, 0);
+            int entityId = params.length >= 4 ? (int) params[3] : -1;
+            ApocalypseWorldRenderer.add(level, Kind.REAP, origin, duration, 3, 0F, entityId, target);
+            animations.add(AnimatedFx.reap(origin, target));
+            impactNear(target, 14.0, 1.25F, 12);
+        });
+
+        ClientTickEvents.END_CLIENT_TICK.register(client -> {
+            if (SREClient.gameComponent == null || !SREClient.gameComponent.isRunning()) {
+                useLevel(null);
+                return;
+            }
+            useLevel(client.level);
+            if (client.level != null && !client.isPaused()) {
+                ApocalypseWorldRenderer.tick(client.level);
+                tick(client.level);
+            }
+        });
+    }
+
+    private static int knightIndex(float value) {
+        return Mth.clamp((int) value, 0, KNIGHT_DUST.length - 1);
+    }
+
+    private static float positive(float[] params, int index, float fallback) {
+        return params.length > index && Float.isFinite(params[index]) && params[index] > 0F ? params[index] : fallback;
+    }
+
+    private static void track(ClientLevel level, Map<Integer, Following> effects, int id, int duration, int knight) {
+        useLevel(level);
+        if (duration > 0) {
+            effects.put(id, new Following(level.getGameTime() + duration, knight));
+        } else {
+            effects.remove(id);
+        }
+    }
+
+    static void useLevel(ClientLevel level) {
+        ApocalypseWorldRenderer.useLevel(level);
+        if (effectLevel != level) {
+            auras.clear();
+            trials.clear();
+            marked.clear();
+            bounties.clear();
+            mists.clear();
+            animations.clear();
+            effectLevel = level;
+        }
+    }
+
+    private static void tick(ClientLevel level) {
+        long time = level.getGameTime();
+        auras.values().removeIf(aura -> aura.until() <= time);
+        trials.values().removeIf(trial -> trial.until() <= time);
+        marked.values().removeIf(until -> until <= time);
+        bounties.values().removeIf(until -> until <= time);
+        mists.values().removeIf(mist -> mist.until() <= time);
+
+        // Multi-frame animations tick every frame for smooth visuals
+        for (Iterator<AnimatedFx> it = animations.iterator(); it.hasNext(); ) {
+            AnimatedFx fx = it.next();
+            if (!fx.step(level)) {
+                it.remove();
+            }
+        }
+
+        // Knight persistent auras (every 3 ticks)
+        if (time % 3 == 0) {
+            for (var entry : auras.entrySet()) {
+                Entity knight = level.getEntity(entry.getKey());
+                if (knight == null || !knight.isAlive() || knight.isSpectator()) continue;
+                int k = entry.getValue().knight();
+                Vec3 base = knight.position();
+                for (int i = 0; i < 4; i++) {
+                    float angle = time * 0.20F + i * Mth.HALF_PI;
+                    double r = 0.85;
+                    double h = 0.25 + ((time * 0.06 + i * 0.45) % 1.7);
+                    spawn(level, i % 2 == 0 ? KNIGHT_DUST[k] : KNIGHT_ACCENT[k],
+                            base.add(Mth.cos(angle) * r, h, Mth.sin(angle) * r), 0, 0.02, 0);
+                }
+                // Role-signature secondary particles
+                if (time % 6 == 0) {
+                    float a = time * 0.35F;
+                    Vec3 p = base.add(Mth.cos(a) * 0.9, 0.9 + 0.4 * Mth.sin(a), Mth.sin(a) * 0.9);
+                    switch (k) {
+                        case 0 -> spawn(level, ParticleTypes.SPORE_BLOSSOM_AIR, p, 0, 0.02, 0);
+                        case 1 -> spawn(level, ParticleTypes.FLAME, p, 0, 0.03, 0);
+                        case 2 -> {
+                            spawn(level, ParticleTypes.LARGE_SMOKE, base.add(0, 0.3, 0),
+                                    (level.random.nextDouble() - 0.5) * 0.06, 0.03, (level.random.nextDouble() - 0.5) * 0.06);
+                            spawn(level, ParticleTypes.PORTAL, p, 0, 0.02, 0);
+                        }
+                        case 3 -> spawn(level, ParticleTypes.SOUL_FIRE_FLAME, p, 0, 0.03, 0);
+                    }
+                }
+            }
+
+            // Ritual trial rings
+            for (var entry : trials.entrySet()) {
+                Entity host = level.getEntity(entry.getKey());
+                if (host == null || !host.isAlive() || host.isSpectator()) continue;
+                int k = entry.getValue().knight();
+                Vec3 base = host.position();
+                for (int i = 0; i < 8; i++) {
+                    float angle = time * 0.18F + i * Mth.TWO_PI / 8;
+                    spawn(level, i % 2 == 0 ? KNIGHT_DUST[k] : ParticleTypes.SMOKE,
+                            base.add(Mth.cos(angle) * 1.15, 0.2 + (i % 2) * 0.35, Mth.sin(angle) * 1.15),
+                            0, 0.05, 0);
+                }
+            }
+
+            // White Knight plague-marked targets
+            for (int id : marked.keySet()) {
+                Entity target = level.getEntity(id);
+                if (target == null || !target.isAlive() || target.isSpectator()) continue;
+                Vec3 base = target.position();
+                for (int i = 0; i < 3; i++) {
+                    float angle = time * 0.25F + i * Mth.TWO_PI / 3;
+                    spawn(level, i == 0 ? ParticleTypes.WITCH : PLAGUE_MARK_DUST,
+                            base.add(Mth.cos(angle) * 0.65, 0.6 + 0.5 * Mth.sin(angle), Mth.sin(angle) * 0.65),
+                            0, 0.03, 0);
+                }
+            }
+
+            // Red Knight bounty halo above target head
+            for (int id : bounties.keySet()) {
+                Entity target = level.getEntity(id);
+                if (target == null || !target.isAlive() || target.isSpectator()) continue;
+                Vec3 head = target.position().add(0, target.getBbHeight() + 0.45, 0);
+                for (int i = 0; i < 6; i++) {
+                    float angle = time * 0.22F + i * Mth.TWO_PI / 6;
+                    spawn(level, i % 2 == 0 ? BOUNTY_DUST : KNIGHT_ACCENT[1],
+                            head.add(Mth.cos(angle) * 0.55, 0, Mth.sin(angle) * 0.55), 0, 0.01, 0);
+                }
+            }
+        }
+
+        // Plague mist zones (every 3 ticks, bold visible ring + rising spores)
+        if (time % 3 == 0) {
+            for (var entry : mists.entrySet()) {
+                float radius = entry.getValue().radius();
+                Vec3 center = entry.getKey();
+                for (int i = 0; i < 6; i++) {
+                    float angle = i * Mth.TWO_PI / 6 + time * 0.06F;
+                    boolean edge = i % 2 == 0;
+                    float dist = edge ? radius : radius * level.random.nextFloat();
+                    ParticleOptions p = edge ? KNIGHT_DUST[0]
+                            : (i % 3 == 0 ? ParticleTypes.WITCH : ParticleTypes.SPORE_BLOSSOM_AIR);
+                    spawn(level, p, center.add(Mth.cos(angle) * dist,
+                            0.18 + level.random.nextFloat() * 1.15, Mth.sin(angle) * dist), 0, 0.025, 0);
+                }
+            }
+        }
+    }
+
+    private static void spawn(ClientLevel level, ParticleOptions particle, Vec3 pos, double dx, double dy, double dz) {
+        level.addAlwaysVisibleParticle(particle, true, pos.x, pos.y, pos.z, dx, dy, dz);
+    }
+
+    private static void impactNear(Vec3 origin, double maxDist, float strength, int durationTicks) {
+        var mc = net.minecraft.client.Minecraft.getInstance();
+        if (mc.player == null) return;
+        double dist = mc.player.position().distanceTo(origin);
+        if (dist > maxDist) return;
+        float falloff = (float) (1.0 - dist / maxDist);
+        ApocalypseClient.triggerImpactShake(strength * (0.35F + 0.65F * falloff), durationTicks);
+    }
+
+    private record Following(long until, int knight) { }
+
+    private record Mist(long until, float radius) { }
+
+    private static final class AnimatedFx {
+        final Kind kind;
+        final Vec3 origin;
+        final Vec3 target;
+        final int knight;
+        final int entityId;
+        final float paramA;
+        final boolean flag;
+        final int maxTicks;
+        int tick = 0;
+
+        private AnimatedFx(Kind kind, Vec3 origin, Vec3 target, int knight, int entityId, float paramA, boolean flag, int maxTicks) {
+            this.kind = kind;
+            this.origin = origin;
+            this.target = target;
+            this.knight = knight;
+            this.entityId = entityId;
+            this.paramA = paramA;
+            this.flag = flag;
+            this.maxTicks = maxTicks;
+        }
+
+        static AnimatedFx awakening(Vec3 origin, int knight, int duration) {
+            return new AnimatedFx(Kind.AWAKENING, origin, origin, knight, -1, 0F, false, duration);
+        }
+
+        static AnimatedFx pulse(Vec3 origin, float radius, int duration) {
+            return new AnimatedFx(Kind.PULSE, origin, origin, 0, -1, radius, false, duration);
+        }
+
+        static AnimatedFx slash(Vec3 origin, float yawDeg, int knight, boolean shieldBroken) {
+            return new AnimatedFx(Kind.SLASH, origin, origin, knight, -1, yawDeg, shieldBroken, 8);
+        }
+
+        static AnimatedFx rage(Vec3 origin, int entityId) {
+            return new AnimatedFx(Kind.RAGE, origin, origin, 1, entityId, 0F, false, 18);
+        }
+
+        static AnimatedFx devour(Vec3 origin, float radius) {
+            return new AnimatedFx(Kind.DEVOUR, origin, origin, 2, -1, radius, false, 10);
+        }
+
+        static AnimatedFx digest(Vec3 origin) {
+            return new AnimatedFx(Kind.DIGEST, origin, origin, 2, -1, 0F, false, 14);
+        }
+
+        static AnimatedFx reap(Vec3 from, Vec3 to) {
+            return new AnimatedFx(Kind.REAP, from, to, 3, -1, 0F, false, 18);
+        }
+
+        boolean step(ClientLevel level) {
+            float progress = (float) tick / Math.max(1, maxTicks);
+            switch (kind) {
+                case AWAKENING -> stepAwakening(level, progress);
+                case PULSE -> stepPulse(level, progress);
+                case SLASH -> stepSlash(level, progress);
+                case RAGE -> stepRage(level, progress);
+                case DEVOUR -> stepDevour(level, progress);
+                case DIGEST -> stepDigest(level, progress);
+                case REAP -> stepReap(level, progress);
+            }
+            return ++tick < maxTicks;
+        }
+
+        private void stepAwakening(ClientLevel level, float progress) {
+            double height = progress * 10.5;
+            for (int arm = 0; arm < 2; arm++) {
+                float angle = tick * 0.42F + arm * Mth.PI;
+                double radius = 1.2 - progress * 0.4;
+                Vec3 pos = origin.add(Mth.cos(angle) * radius, 0.2 + height, Mth.sin(angle) * radius);
+                spawn(level, arm == 0 ? KNIGHT_ACCENT[knight] : secondaryFor(knight),
+                        pos, Mth.cos(angle) * 0.06, 0.10, Mth.sin(angle) * 0.06);
+            }
+            if (tick == 0 || tick == 10) {
+                for (int i = 0; i < 12; i++) {
+                    float angle = i * Mth.TWO_PI / 12;
+                    spawn(level, ParticleTypes.END_ROD, origin.add(0, 1.1 + tick * 0.08, 0),
+                            Mth.cos(angle) * 0.34, 0.18 + level.random.nextDouble() * 0.20, Mth.sin(angle) * 0.34);
+                }
+            }
+        }
+
+        private void stepPulse(ClientLevel level, float progress) {
+            float r = Mth.lerp(1F - (1F - progress) * (1F - progress), Math.min(0.25F, paramA), paramA);
+            int count = 8;
+            for (int i = 0; i < count; i++) {
+                float a = i * Mth.TWO_PI / count + tick * 0.12F;
+                ParticleOptions p = i % 3 == 0 ? ParticleTypes.WITCH : KNIGHT_DUST[0];
+                spawn(level, p, origin.add(Mth.cos(a) * r, 0.35 + (i % 3) * 0.28, Mth.sin(a) * r),
+                        Mth.cos(a) * 0.05, 0.04, Mth.sin(a) * 0.05);
+            }
+        }
+
+        private void stepSlash(ClientLevel level, float progress) {
+            if (tick == 0) {
+                spawn(level, ParticleTypes.SWEEP_ATTACK, origin.add(0, 1.0, 0), 0, 0, 0);
+                if (flag) {
+                    for (int i = 0; i < 16; i++) {
+                        float a = i * Mth.TWO_PI / 16;
+                        spawn(level, ParticleTypes.CRIT, origin.add(0, 1.1, 0),
+                                Mth.cos(a) * 0.24, 0.15, Mth.sin(a) * 0.24);
+                    }
+                }
+                if (knight == 3) {
+                    for (int i = 0; i < 12; i++) {
+                        double ox = (level.random.nextDouble() - 0.5) * 0.9;
+                        double oz = (level.random.nextDouble() - 0.5) * 0.9;
+                        spawn(level, ParticleTypes.SOUL, origin.add(ox, 0.6 + level.random.nextDouble(), oz), 0, 0.11, 0);
+                    }
+                }
+            }
+            // Sweeping crescent arc across 150 degrees
+            float baseRad = (float) Math.toRadians(paramA + 90.0);
+            float startArc = -1.30F;
+            float endArc = 1.30F;
+            float curStart = Mth.lerp(progress, startArc, endArc - 0.35F);
+            for (int i = 0; i < 5; i++) {
+                float t = i / 4F;
+                float a = baseRad + Mth.lerp(t, curStart, curStart + 0.55F);
+                double r = 1.45 + 0.35 * Mth.sin(t * Mth.PI);
+                double yOff = 1.05 + (t - 0.5) * (knight == 1 ? 0.65 : -0.45);
+                Vec3 p = origin.add(Mth.cos(a) * r, yOff, Mth.sin(a) * r);
+                spawn(level, i % 2 == 0 ? KNIGHT_DUST[knight] : KNIGHT_ACCENT[knight], p, 0, 0.02, 0);
+                if (i % 3 == 0) {
+                    spawn(level, knight == 1 ? ParticleTypes.FLAME : ParticleTypes.SOUL_FIRE_FLAME,
+                            p, Mth.cos(a) * 0.05, 0.04, Mth.sin(a) * 0.05);
+                }
+            }
+        }
+
+        private void stepRage(ClientLevel level, float progress) {
+            Entity holder = entityId >= 0 ? level.getEntity(entityId) : null;
+            Vec3 base = holder != null ? holder.position() : origin;
+            float r = 0.7F + progress * 1.6F;
+            for (int i = 0; i < 6; i++) {
+                float a = i * Mth.TWO_PI / 6 + tick * 0.32F;
+                spawn(level, i % 2 == 0 ? ParticleTypes.FLAME : KNIGHT_DUST[1],
+                        base.add(Mth.cos(a) * r, 0.3 + progress * 1.4, Mth.sin(a) * r), 0, 0.06, 0);
+                if (i % 4 == 0) {
+                    spawn(level, KNIGHT_ACCENT[1],
+                            base.add(Mth.cos(-a) * 0.95, 1.0, Mth.sin(-a) * 0.95), 0, 0.03, 0);
+                }
+            }
+        }
+
+        private void stepDevour(ClientLevel level, float progress) {
+            // Imploding void vortex pulling inward toward origin
+            float r = paramA * (1.0F - progress * 0.88F);
+            for (int i = 0; i < 7; i++) {
+                float a = i * Mth.TWO_PI / 7 + tick * 0.45F;
+                Vec3 pos = origin.add(Mth.cos(a) * r, 0.7 + 0.5 * Mth.sin(a * 2 + tick), Mth.sin(a) * r);
+                Vec3 pull = origin.add(0, 1.0, 0).subtract(pos).scale(0.18);
+                spawn(level, i % 3 == 0 ? ParticleTypes.LARGE_SMOKE : (i % 3 == 1 ? KNIGHT_DUST[2] : ParticleTypes.PORTAL),
+                        pos, pull.x, pull.y, pull.z);
+            }
+        }
+
+        private void stepDigest(ClientLevel level, float progress) {
+            float r = 0.5F + progress * 3.2F;
+            for (int i = 0; i < 8; i++) {
+                float a = i * Mth.TWO_PI / 8 - tick * 0.25F;
+                spawn(level, i % 3 == 0 ? KNIGHT_ACCENT[2] : (i % 2 == 0 ? KNIGHT_DUST[2] : ParticleTypes.WITCH),
+                        origin.add(Mth.cos(a) * r, 0.35 + progress * 1.4, Mth.sin(a) * r), 0, 0.05, 0);
+            }
+        }
+
+        private void stepReap(ClientLevel level, float progress) {
+            // Curved soul-fire beam streaming from corpse (origin) to pale knight (target)
+            Vec3 mid = origin.add(target).scale(0.5).add(0, 1.4, 0);
+            for (int s = 0; s < 4; s++) {
+                float t = Mth.clamp(progress - s * 0.045F, 0F, 1F);
+                Vec3 p = quadBezier(origin.add(0, 0.4, 0), mid, target.add(0, 1.0, 0), t);
+                double jitter = 0.14;
+                spawn(level, s == 0 ? ParticleTypes.SOUL_FIRE_FLAME : KNIGHT_DUST[3],
+                        p.add((level.random.nextDouble() - 0.5) * jitter,
+                                (level.random.nextDouble() - 0.5) * jitter,
+                                (level.random.nextDouble() - 0.5) * jitter),
+                        0, 0.02, 0);
+            }
+            if (tick == 0) {
+                for (int i = 0; i < 14; i++) {
+                    float a = i * Mth.TWO_PI / 14;
+                    spawn(level, ParticleTypes.SOUL, origin.add(Mth.cos(a) * 0.5, 0.4, Mth.sin(a) * 0.5),
+                            0, 0.09, 0);
+                }
+            }
+            if (tick == maxTicks - 1) {
+                for (int i = 0; i < 18; i++) {
+                    float a = i * Mth.TWO_PI / 18;
+                    spawn(level, i % 2 == 0 ? ParticleTypes.SOUL_FIRE_FLAME : KNIGHT_ACCENT[3],
+                            target.add(Mth.cos(a) * 1.05, 1.0, Mth.sin(a) * 1.05),
+                            Mth.cos(a) * 0.08, 0.04, Mth.sin(a) * 0.08);
+                }
+            }
+        }
+
+        private static Vec3 quadBezier(Vec3 a, Vec3 b, Vec3 c, float t) {
+            float u = 1F - t;
+            return a.scale(u * u).add(b.scale(2F * u * t)).add(c.scale(t * t));
+        }
+
+        private static ParticleOptions secondaryFor(int knight) {
+            return switch (knight) {
+                case 0 -> ParticleTypes.WITCH;
+                case 1 -> ParticleTypes.FLAME;
+                case 2 -> ParticleTypes.PORTAL;
+                default -> ParticleTypes.SOUL_FIRE_FLAME;
+            };
+        }
+    }
+}

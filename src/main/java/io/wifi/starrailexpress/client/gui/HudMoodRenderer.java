@@ -137,6 +137,14 @@ public class HudMoodRenderer {
     }
 
     public static ResourceLocation getMoodIconByTeam(SRERole role) {
+        if (role != null && "noellesroles".equals(role.identifier().getNamespace())) {
+            String path = role.identifier().getPath();
+            switch (path) {
+                case "white_knight_pestilence", "red_knight_strife", "black_knight_famine", "pale_knight_death":
+                    return Noellesroles.id("hud/mood_" + path);
+                default:
+            }
+        }
         RoleTeam team = RoleTeam.of(role);
         if (team == null) {
             return RoleTeam.NEUTRAL.matches(role) ? MOOD_NEU : MOOD_HAPPY;

@@ -2093,6 +2093,7 @@ public class ModRolesInitialEventRegister {
 
                     shop.addToBalance(-100);
                     moodComp.setMood(1.0f);
+                    org.agmas.noellesroles.game.apocalypse.ApocalypseManager.usedMoodRecovery(player);
                     player.displayClientMessage(
                             Component.translatable("message.noellesroles.ilikemoney.mood_restored")
                                     .withStyle(ChatFormatting.GREEN),

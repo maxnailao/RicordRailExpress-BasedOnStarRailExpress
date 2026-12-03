@@ -39,6 +39,7 @@ import org.agmas.noellesroles.api.time.TimeRewindAreaSnapshot;
 import org.agmas.noellesroles.api.time.TimeRewindSnapshot;
 import org.agmas.noellesroles.game.moment.MomentManager;
 import org.agmas.noellesroles.game.roles.neutral.monokuma.MonokumaPlayerComponent;
+import org.agmas.noellesroles.game.roles.neutral.pelican.PelicanManager;
 import org.agmas.noellesroles.init.ModEffects;
 import org.agmas.noellesroles.init.ModEventsRegister;
 import org.agmas.noellesroles.role.ModRoles;
@@ -236,8 +237,8 @@ public class RefugeeComponent implements AutoSyncedComponent, ServerTickingCompo
         SRE.REPLAY_MANAGER.recordPlayerRevival(player.getUUID(), selectedRole);
         StupidRoleUtils.sendWelcomeAnnouncement(player);
 
-        // 亡命徒复活倒计时归零时，释放鹈鹕肚子里的所有玩家
-        org.agmas.noellesroles.game.roles.neutral.pelican.PelicanManager.onLastStand(serverLevel);
+        // 回溯快照必须在释放胃袋之后采集，确保未消化者按活人保存。
+        PelicanManager.onLastStand(serverLevel);
         org.agmas.noellesroles.game.roles.neutral.raven.RavenPlayerComponent.onLastStand(serverLevel);
 
         TrainVoicePlugin.resetPlayer(player.getUUID());
@@ -276,9 +277,8 @@ public class RefugeeComponent implements AutoSyncedComponent, ServerTickingCompo
         }
         MomentManager.yieldToDesperado(serverLevel);
         var gameWorldComponent = SREGameWorldComponent.KEY.get(this.level);
-        // 给所有鹈鹕玩家施加技能禁用效果，持续时间与亡命徒时刻一致（3000 ticks = 150秒）
         for (var p : serverLevel.players()) {
-            if (GameUtils.isPlayerAliveAndSurvival(p) && gameWorldComponent.isRole(p, ModRoles.PELICAN)) {
+            if (GameUtils.isPlayerAliveAndSurvival(p) && PelicanManager.isBellyRole(p)) {
                 p.addEffect(new MobEffectInstance(ModEffects.SKILL_BANED, 3000, 0, false, false, true));
             }
         }

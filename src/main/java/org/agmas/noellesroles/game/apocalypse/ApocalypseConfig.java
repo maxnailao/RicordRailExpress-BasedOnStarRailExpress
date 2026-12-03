@@ -1,0 +1,83 @@
+package org.agmas.noellesroles.game.apocalypse;
+
+public final class ApocalypseConfig {
+    public int whiteKills = 3;
+    public int whiteRoutes = 2;
+    public int whiteResonanceKills = 1;
+    public int whiteSimultaneousPoison = 2;
+    public int whiteTrialSeconds = 10;
+    public int whiteResonanceSeconds = 5;
+    public int whiteStartingArrows = 3;
+    public int whiteArrowPrice = 80;
+    public int whiteArrowPack = 2;
+    public int whiteMarkSeconds = 45;
+    public int whiteMistSeconds = 30;
+    public double whiteMistRadius = 3.5;
+    public int whiteMistExposureSeconds = 4;
+    public int whitePulseCooldownSeconds = 60;
+    public double whitePulseRadius = 4.0;
+    public int whitePulseReductionSeconds = 10;
+    public int whiteKnightSlowSeconds = 3;
+
+    public int redHeals = 2;
+    public int redBalance = 600;
+    public int redSurvivorPercent = 40;
+    public int redSacrifice = 300;
+    public int redTrialSeconds = 5;
+    public int redResonanceHeals = 1;
+    public int redResonanceBalance = 350;
+    public int redResonanceSacrifice = 150;
+    public int redResonanceSeconds = 3;
+    public int redSwordCooldownSeconds = 25;
+    public int redBountyCost = 200;
+    public int redBountyCooldownSeconds = 45;
+    public int redBountySeconds = 45;
+    public int redBountyHighlightSeconds = 5;
+    public int redBountyReward = 150;
+    public int redKnightBountyReward = 300;
+    public int redBountyRefund = 100;
+    public int redBountyPenalty = 200;
+    public int redBountyPenaltySeconds = 6;
+    public int redRageCost = 100;
+    public int redRageCooldownSeconds = 60;
+    public int redRageSeconds = 8;
+
+    public int blackUniqueMinimum = 3;
+    public int blackUniqueMaximum = 6;
+    public int blackUniqueBelowVictory = 2;
+    public int blackHeld = 4;
+    public int blackResonanceHeld = 2;
+    public int blackTrialSeconds = 30;
+    public int blackResonanceSeconds = 15;
+    public int blackHeartbeatSeconds = 3;
+    public int blackDigestSeconds = 35;
+    public int blackDigestWarningSeconds = 10;
+    public int blackDigestReductionSeconds = 8;
+    public int blackDevourCooldownSeconds = 18;
+    public int blackMaximumTemporaryShields = 2;
+    public int blackDigestSpeedSeconds = 6;
+    public int blackVictoryTarget = 0;
+    public double blackDevourRange = 3.0;
+    public double blackScavengeRange = 3.5;
+    public double blackAuraRadius = 8.0;
+    public float blackAuraMoodLossPerSecond = 0.01F;
+    public float blackAuraStaminaRecovery = 0.2F;
+
+    public int paleRevives = 1;
+    public int paleCorpses = 6;
+    public int paleResonanceCorpses = 3;
+    public int paleTrialSeconds = 8;
+    public int paleResonanceSeconds = 5;
+    public int paleMaximumSoulfire = 6;
+    public double paleSpeedPerSoul = 0.03;
+    public double paleCooldownReductionPerSoul = 0.05;
+    public int paleScytheCooldownSeconds = 40;
+    public int paleReapCooldownSeconds = 50;
+    public int paleReapReductionSeconds = 15;
+    public int paleReapSpeedSeconds = 4;
+    public double paleReapRange = 6.0;
+
+    public double ritualCorpseRange = 3.0;
+    public int exposureSeconds = 6;
+    public int temporaryShieldSeconds = 15;
+}

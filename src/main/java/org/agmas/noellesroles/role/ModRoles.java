@@ -4887,7 +4887,17 @@ public class ModRoles {
      * 初始化并注册所有角色
      * 在模组初始化时调用
      */
+    public static final SRERole WHITE_KNIGHT = TMMRoles.registerRole(new org.agmas.noellesroles.game.apocalypse.WhiteKnightRole());
+    public static final SRERole RED_KNIGHT = TMMRoles.registerRole(new org.agmas.noellesroles.game.apocalypse.RedKnightRole());
+    public static final SRERole BLACK_KNIGHT = TMMRoles.registerRole(new org.agmas.noellesroles.game.apocalypse.BlackKnightRole());
+    public static final SRERole PALE_KNIGHT = TMMRoles.registerRole(new org.agmas.noellesroles.game.apocalypse.PaleKnightRole());
+
     public static void init() {
+        WHITE_KNIGHT.addBothRelatedRole(POISONER);
+        RED_KNIGHT.addBothRelatedRole(ILIKEMONEY);
+        BLACK_KNIGHT.addBothRelatedRole(PELICAN);
+        PALE_KNIGHT.addBothRelatedRole(pro.fazeclan.river.stupid_express.constants.SERoles.NECROMANCER);
+        SREPlayerPoisonComponent.canSyncedRolePaths.add(WHITE_KNIGHT.identifier().getPath());
         BounsRoles.init();
         RouletteDevilRole.register();
         SREPlayerPoisonComponent.canSyncedRolePaths.add(ModRoles.POISONER_ID.getPath());

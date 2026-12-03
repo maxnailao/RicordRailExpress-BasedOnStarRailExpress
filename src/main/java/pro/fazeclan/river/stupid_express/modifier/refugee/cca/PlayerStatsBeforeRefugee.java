@@ -15,6 +15,7 @@ import net.minecraft.world.phys.Vec2;
 import net.minecraft.world.phys.Vec3;
 import org.agmas.harpymodloader.component.WorldModifierComponent;
 import org.agmas.noellesroles.content.entity.PuppeteerBodyEntity;
+import org.agmas.noellesroles.game.roles.neutral.pelican.PelicanManager;
 import org.agmas.noellesroles.role.BounsRoles;
 import org.agmas.noellesroles.utils.RoleUtils;
 import pro.fazeclan.river.stupid_express.constants.SEModifiers;
@@ -28,6 +29,9 @@ public record PlayerStatsBeforeRefugee(Vec3 pos, int money, ListTag inventory, V
     // 期间死亡的其它玩家会复活，玩家物品栏、金币、位置重置到亡命徒复活的时刻
     public static void RegisterDeathEvent() {
         (OnPlayerDeath.EVENT).register((victim, deathReason) -> {
+            if (PelicanManager.isDigested(victim)) {
+                return;
+            }
             var level = victim.level();
             var worldModifierComponent = WorldModifierComponent.KEY.get(level);
             if (worldModifierComponent.isModifier(victim.getUUID(), SEModifiers.REFUGEE)) {

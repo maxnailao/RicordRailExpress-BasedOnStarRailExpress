@@ -301,6 +301,9 @@ public class ModEffects {
      * - 有益效果
      * - 增加非冲刺状态下体力回复速度
      */
+    public static final Holder<MobEffect> APOCALYPSE_HUNGER = register("apocalypse_hunger",
+            new SimpleMobEffect(MobEffectCategory.HARMFUL, 0x352443));
+
     public static final Holder<MobEffect> STAMINA_RECOVERY = register("stamina_recovery",
             new SimpleMobEffect(MobEffectCategory.BENEFICIAL, 0xFFD97D));
 
@@ -701,10 +704,8 @@ public class ModEffects {
 
     public static float getStaminaRecoveryMultiplier(LivingEntity entity) {
         int amp = getAmplifier(entity, STAMINA_RECOVERY);
-        if (amp < 0) {
-            return 1f;
-        }
-        return 1f + 0.75f * (amp + 1);
+        float recovery = amp < 0 ? 1f : 1f + 0.75f * (amp + 1);
+        return recovery * org.agmas.noellesroles.game.apocalypse.ApocalypseCombat.staminaRecovery(entity);
     }
 
     public static float getLowSanShaderResistance(LivingEntity entity) {

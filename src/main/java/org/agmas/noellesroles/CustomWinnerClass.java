@@ -62,6 +62,10 @@ public class CustomWinnerClass {
                     alivePlayerCount++;
                     SRERole role = gameComponent.getRole(player);
                     if (role != null) {
+                        if (role instanceof org.agmas.noellesroles.game.apocalypse.CustomWinnerRoleInterface cwr) {
+                            WinStatus result = cwr.checkWin(player, winStatus);
+                            if (result != WinStatus.NOT_MODIFY) return result;
+                        }
                         if (role instanceof CustomWinnerRole cwr) {
                             WinStatus resultWinStatus = cwr.checkWin(player, winStatus);
                             if (resultWinStatus != WinStatus.NOT_MODIFY) {

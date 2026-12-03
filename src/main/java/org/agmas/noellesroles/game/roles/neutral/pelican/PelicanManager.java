@@ -7,7 +7,9 @@ import io.wifi.starrailexpress.cca.SREPlayerPoisonComponent;
 import io.wifi.starrailexpress.cca.SREPlayerPsychoComponent;
 import io.wifi.starrailexpress.game.GameUtils;
 import io.wifi.starrailexpress.game.GameConstants;
+import net.fabricmc.fabric.api.event.lifecycle.v1.ServerLifecycleEvents;
 import net.fabricmc.fabric.api.event.lifecycle.v1.ServerTickEvents;
+import net.fabricmc.fabric.api.networking.v1.ServerPlayConnectionEvents;
 import net.minecraft.network.chat.Component;
 import net.minecraft.network.protocol.game.ClientboundSetCameraPacket;
 import net.minecraft.server.MinecraftServer;
@@ -24,6 +26,8 @@ import org.agmas.noellesroles.component.DeathPenaltyComponent;
 import org.agmas.noellesroles.component.DefibrillatorComponent;
 import org.agmas.noellesroles.component.InfectedPlayerComponent;
 import org.agmas.noellesroles.component.ModComponents;
+import org.agmas.noellesroles.config.NoellesRolesConfig;
+import org.agmas.noellesroles.game.apocalypse.ApocalypseManager;
 import org.agmas.noellesroles.game.roles.killer.executioner.ExecutionerPlayerComponent;
 import org.agmas.noellesroles.game.roles.neutral.infected.InfectedWinChecker;
 import org.agmas.noellesroles.init.ModEffects;
@@ -42,6 +46,7 @@ public final class PelicanManager {
     private static final Map<UUID, GameType> stashedPreviousGameMode = new ConcurrentHashMap<>();
     // 标记在鹈鹕肚内死亡的玩家，防止后续释放逻辑把他们复活
     private static final Set<UUID> stashedDead = ConcurrentHashMap.newKeySet();
+    private static final Set<UUID> digestedPlayers = ConcurrentHashMap.newKeySet();
     private static int stashedStateSyncTicker = 0;
     private static final int STASHED_STATE_SYNC_INTERVAL_TICKS = 10;
 
@@ -50,6 +55,16 @@ public final class PelicanManager {
 
     public static void register() {
         ServerTickEvents.END_WORLD_TICK.register(PelicanManager::tick);
+        ServerLifecycleEvents.SERVER_STOPPED.register(server -> clearAll());
+        ServerPlayConnectionEvents.DISCONNECT.register((handler, server) -> {
+            ServerPlayer player = handler.player;
+            if (isStashed(player)) {
+                releasePlayer(player);
+            }
+            if (stashedByPelican.containsKey(player.getUUID()) && isBlackKnight(player)) {
+                releaseAllForPelican(player.getUUID(), server);
+            }
+        });
     }
 
     private static void tick(ServerLevel world) {
@@ -72,7 +87,7 @@ public final class PelicanManager {
             ServerPlayer pelican = server.getPlayerList().getPlayer(pelicanId);
             if (target == null)
                 continue;
-            if (pelican == null || !GameUtils.isPlayerAliveAndSurvival(pelican)) {
+            if (pelican == null || !isBellyRole(pelican) || !GameUtils.isPlayerAliveAndSurvival(pelican)) {
                 releasePlayer(target);
                 continue;
             }
@@ -95,6 +110,7 @@ public final class PelicanManager {
         UUID pelicanId = pelican.getUUID();
         UUID targetId = target.getUUID();
 
+        stashedDead.remove(targetId);
         stashedPreviousGameMode.put(targetId, target.gameMode.getGameModeForPlayer());
         pelicanByStashed.put(targetId, pelicanId);
         stashedByPelican.computeIfAbsent(pelicanId, id -> new ArrayDeque<>()).addLast(targetId);
@@ -147,6 +163,7 @@ public final class PelicanManager {
         }
 
         NoellesrolesVoiceChatPlugin.onPelicanStash(targetId, pelicanId);
+        ApocalypseManager.swallowed(pelican, target);
 
         // 记录回放：鹈鹕吞噬玩家
         SRE.REPLAY_MANAGER.recordCustomEvent(Component.translatable("replay.pelican.eat",
@@ -157,7 +174,7 @@ public final class PelicanManager {
     private static void redirectExecutionerTargetsToPelican(UUID stashedTargetId, ServerPlayer pelican) {
         SREGameWorldComponent pelicanWorld = SREGameWorldComponent.KEY.get(pelican.level());
         if (pelicanWorld == null
-                || !pelicanWorld.isRole(pelican, ModRoles.PELICAN)
+                || !isBellyRole(pelican)
                 || !GameUtils.isPlayerAliveAndSurvival(pelican)
                 || PelicanManager.isStashed(pelican)) {
             return;
@@ -179,12 +196,14 @@ public final class PelicanManager {
     public static void releasePlayer(ServerPlayer target) {
         UUID targetId = target.getUUID();
         UUID pelicanId = pelicanByStashed.remove(targetId);
-        if (pelicanId != null) {
-            Deque<UUID> belly = stashedByPelican.get(pelicanId);
-            if (belly != null) {
-                belly.remove(targetId);
-                if (belly.isEmpty())
-                    stashedByPelican.remove(pelicanId);
+        if (pelicanId == null) {
+            return;
+        }
+        Deque<UUID> belly = stashedByPelican.get(pelicanId);
+        if (belly != null) {
+            belly.remove(targetId);
+            if (belly.isEmpty()) {
+                stashedByPelican.remove(pelicanId);
             }
         }
         GameType restoreMode = stashedPreviousGameMode.getOrDefault(targetId, GameType.ADVENTURE);
@@ -221,6 +240,16 @@ public final class PelicanManager {
                 target.getYRot(), target.getXRot());
         target.connection.send(new ClientboundSetCameraPacket(target));
 
+        ServerPlayer pelican = target.serverLevel().getServer().getPlayerList().getPlayer(pelicanId);
+        if (pelican != null) {
+            ApocalypseManager.released(pelican);
+            PelicanPlayerComponent component = PelicanPlayerComponent.KEY.get(pelican);
+            if (component.bellyPlayerIds.remove(targetId)) {
+                component.bellyNames.remove(target.getName().getString());
+                component.sync();
+            }
+        }
+
         // 如果被释放的是疫使，重新检查疫使时刻的触发条件
         SREGameWorldComponent gameWorld = SREGameWorldComponent.KEY.get(target.level());
         if (gameWorld != null && gameWorld.isRole(target, ModRoles.INFECTED)) {
@@ -236,10 +265,69 @@ public final class PelicanManager {
         }
     }
 
-    private static void releasePlayerFromTick(ServerPlayer target) {
-        // Deprecated: tick now calls releasePlayer directly. Keep method as shim to
-        // preserve compatibility but delegate to releasePlayer.
+    public static boolean releaseLast(ServerPlayer pelican) {
+        Deque<UUID> belly = stashedByPelican.get(pelican.getUUID());
+        UUID targetId = belly == null ? null : belly.peekLast();
+        if (targetId == null) {
+            return false;
+        }
+        ServerPlayer target = pelican.serverLevel().getServer().getPlayerList().getPlayer(targetId);
+        if (target == null) {
+            return false;
+        }
         releasePlayer(target);
+        SRE.REPLAY_MANAGER.recordCustomEvent(Component.translatable("replay.pelican.spit",
+                GameReplayUtils.getReplayPlayerDisplayText(pelican, true),
+                GameReplayUtils.getReplayPlayerDisplayText(target, true)));
+        return true;
+    }
+
+    public static boolean digestOldest(ServerPlayer knight) {
+        Deque<UUID> belly = stashedByPelican.get(knight.getUUID());
+        UUID targetId = belly == null ? null : belly.peekFirst();
+        if (targetId == null) {
+            return false;
+        }
+        ServerPlayer target = knight.serverLevel().getServer().getPlayerList().getPlayer(targetId);
+        if (target == null) {
+            return false;
+        }
+        // 死亡事件同步触发，须先标记才能阻止该玩家进入亡命徒复活队列。
+        digestedPlayers.add(targetId);
+        try {
+            GameUtils.forceKillPlayer(target, false, knight, GameConstants.DeathReasons.PELICAN_EATEN);
+        } finally {
+            if (isStashed(targetId)) {
+                digestedPlayers.remove(targetId);
+            }
+        }
+        return !isStashed(target);
+    }
+
+    public static boolean isDigested(Player player) {
+        return digestedPlayers.contains(player.getUUID());
+    }
+
+    public static boolean hasBlackKnightVictory(ServerPlayer knight, int digestedCount, int requiredCount) {
+        ServerLevel level = knight.serverLevel();
+        SREGameWorldComponent game = SREGameWorldComponent.KEY.get(level);
+        if (!game.isRunning() || !isBlackKnight(knight) || isStashed(knight)
+                || !GameUtils.isPlayerAliveAndSurvival(knight)) {
+            return false;
+        }
+        UUID knightId = knight.getUUID();
+        Deque<UUID> belly = stashedByPelican.get(knightId);
+        int heldCount = belly == null ? 0 : belly.size();
+        return (requiredCount > 0 && digestedCount + heldCount >= requiredCount)
+                || level.players().stream().noneMatch(player -> player != knight
+                        && game.getRole(player) != null && GameUtils.isPlayerAliveAndSurvival(player)
+                        && !knightId.equals(getPelicanForStashed(player.getUUID())));
+    }
+
+    public static int getRequiredCount(ServerLevel level) {
+        int totalParticipants = SREGameWorldComponent.KEY.get(level).getPlayerCount();
+        double percent = NoellesRolesConfig.HANDLER.instance().pelicanEatPercentage;
+        return Math.max(1, (int) Math.ceil(totalParticipants * (percent / 100.0D)) - 1);
     }
 
     public static void releaseAllForPelican(UUID pelicanId, MinecraftServer server) {
@@ -275,7 +363,11 @@ public final class PelicanManager {
                 }
             } else {
                 pelicanByStashed.remove(targetId);
+                stashedPreviousGameMode.remove(targetId);
                 belly.remove(targetId);
+                if (pelican != null) {
+                    ApocalypseManager.released(pelican);
+                }
             }
         }
         if (belly.isEmpty())
@@ -316,6 +408,20 @@ public final class PelicanManager {
 
     public static UUID getPelicanForStashed(UUID playerId) {
         return pelicanByStashed.get(playerId);
+    }
+
+    public static boolean isBellyRole(Player player) {
+        var role = SREGameWorldComponent.KEY.get(player.level()).getRole(player);
+        return role == ModRoles.PELICAN || role == ModRoles.BLACK_KNIGHT;
+    }
+
+    static boolean isBlackKnight(Player player) {
+        return SREGameWorldComponent.KEY.get(player.level()).isRole(player, ModRoles.BLACK_KNIGHT);
+    }
+
+    public static List<UUID> getBelly(UUID owner) {
+        Deque<UUID> belly = stashedByPelican.get(owner);
+        return belly == null ? List.of() : List.copyOf(belly);
     }
 
     /** 只读视图：每只鹈鹕 -> 肚内玩家队列（供会议联动使用）。 */
@@ -365,6 +471,8 @@ public final class PelicanManager {
         pelicanByStashed.clear();
         stashedByPelican.clear();
         stashedPreviousGameMode.clear();
+        stashedDead.clear();
+        digestedPlayers.clear();
     }
 
     /**
@@ -403,6 +511,10 @@ public final class PelicanManager {
     }
 
     public static void onPelicanDeath(ServerPlayer pelican) {
+        if (isBlackKnight(pelican)) {
+            releaseAllForPelican(pelican.getUUID(), pelican.serverLevel().getServer(), "replay.pelican.spit_death");
+            return;
+        }
         UUID pelicanId = pelican.getUUID();
         Deque<UUID> belly = stashedByPelican.get(pelicanId);
         if (belly == null || belly.isEmpty())

@@ -1,11 +1,14 @@
 package org.agmas.noellesroles.client;
 
+import io.wifi.starrailexpress.SREClientConfig;
 import io.wifi.starrailexpress.client.PostProcessor;
 import io.wifi.starrailexpress.client.SREClient;
+import net.minecraft.Util;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.player.LocalPlayer;
 import net.minecraft.util.Mth;
 import net.minecraft.world.effect.MobEffectInstance;
+import org.agmas.noellesroles.game.apocalypse.client.ApocalypseClient;
 import org.agmas.noellesroles.init.ModEffects;
 import org.agmas.noellesroles.role.ModRoles;
 
@@ -14,6 +17,7 @@ import java.util.function.BooleanSupplier;
 public class TimeStopShader {
     public static TimeStopShader instance = new TimeStopShader();
     private PostProcessor m_post;
+    private long lastApocalypseFrame = -1;
 
     // 时间停止状态
     private float timeStopProgress = 0.0f; // 时间停止动画强度 (0~1)，仅前 1.5 秒有效
@@ -381,6 +385,29 @@ public class TimeStopShader {
             }
             return true;
         }));
+        m_post.addSinglePassEntry("apocalypse", this::configureApocalypse);
+    }
+
+    private boolean configureApocalypse(net.minecraft.client.renderer.PostPass pass) {
+        long frame = ApocalypseClient.renderedWorldFrame();
+        if (frame == lastApocalypseFrame || !ApocalypseClient.wantsPostShader()) return false;
+        var effect = pass.getEffect();
+        if (effect == null) return false;
+        // Both existing GameRenderer hooks run the shared post processor in the same world frame.
+        lastApocalypseFrame = frame;
+        float partialTick = Minecraft.getInstance().getTimer().getGameTimeDeltaPartialTick(false);
+        float progress = ApocalypseClient.shockProgress();
+        float decay = 1F - progress;
+        int color = ApocalypseClient.postAccent();
+        effect.safeGetUniform("AmbientStrength").set(ApocalypseClient.ambientStrength(partialTick));
+        effect.safeGetUniform("ShockProgress").set(progress < 1F ? progress : 0F);
+        effect.safeGetUniform("ShockStrength").set(decay * decay);
+        effect.safeGetUniform("DistortionScale").set(SREClientConfig.instance().disableScreenShake ? 0.16F : 1F);
+        effect.safeGetUniform("AccentColor").set((color >> 16 & 255) / 255F, (color >> 8 & 255) / 255F,
+                (color & 255) / 255F);
+        effect.safeGetUniform("SealCount").set((float) ApocalypseClient.sealCount());
+        effect.safeGetUniform("Time").set((Util.getMillis() % 900_000L) / 1000F);
+        return true;
     }
 
     public void renderPostProcess(float partialTicks) {
@@ -389,7 +416,7 @@ public class TimeStopShader {
         Minecraft mc = Minecraft.getInstance();
         if (mc.player != null && (mc.player.hasEffect(ModEffects.BLACK_MONITOR)
                 || MirrorReunionSceneManager.INSTANCE.wantsBlackMonitor()
-                || blackScreenStrength > 0.01f)) {
+                || blackScreenStrength > 0.01f || ApocalypseClient.wantsPostShader())) {
             m_post.renderAllowCreative(partialTicks);
             return;
         }
@@ -411,6 +438,7 @@ public class TimeStopShader {
         rewindStrength = 0.0f;
         nostalgistGray = 0.0f;
         judgmentRed = 0.0f;
+        lastApocalypseFrame = -1;
     }
 
     public void forceStart() {

@@ -54,6 +54,9 @@ public class AntidoteItem extends Item {
                             // 清除中毒状态（传入施药者，回放会记「谁治好了谁」）
                             final var playerPoisonComponent = SREPlayerPoisonComponent.KEY.get(target);
                             ((SREPlayerPoisonComponent) playerPoisonComponent).cure(attacker);
+                            if (target instanceof ServerPlayer treated) {
+                                org.agmas.noellesroles.game.apocalypse.ApocalypseManager.clearMark(treated);
+                            }
                             
                             // 清除感染状态
                             InfectedPlayerComponent infectedComponent = ModComponents.INFECTED.get(target);

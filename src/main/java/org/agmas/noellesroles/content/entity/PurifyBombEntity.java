@@ -72,6 +72,7 @@ public class PurifyBombEntity extends NoHeavyWaterInfluencedThrowableItemProject
         );
 
         for (ServerPlayer player : players) {
+            org.agmas.noellesroles.game.apocalypse.ApocalypseManager.clearMark(player);
             // 清除中毒状态
             SREPlayerPoisonComponent poisonComponent = SREPlayerPoisonComponent.KEY.get(player);
             if (poisonComponent.poisonTicks > 0) {

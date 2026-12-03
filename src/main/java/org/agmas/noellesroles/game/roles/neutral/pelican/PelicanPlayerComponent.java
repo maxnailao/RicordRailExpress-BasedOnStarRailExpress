@@ -94,9 +94,7 @@ public class PelicanPlayerComponent implements RoleComponent, ServerTickingCompo
         if (!gameWorld.isRole(player, ModRoles.PELICAN)) return;
         if (!gameWorld.isRunning() || !GameUtils.isPlayerAliveAndSurvival(player)) return;
 
-        int totalParticipants = gameWorld.getPlayerCount();
-        double percent = org.agmas.noellesroles.config.NoellesRolesConfig.HANDLER.instance().pelicanEatPercentage;
-        int newRequired = Math.max(1, (int) Math.ceil(totalParticipants * (percent / 100.0D)) - 1);
+        int newRequired = PelicanManager.getRequiredCount(sp.serverLevel());
         if (requiredEaten != newRequired) {
             requiredEaten = newRequired;
             sync();
@@ -137,7 +135,7 @@ public class PelicanPlayerComponent implements RoleComponent, ServerTickingCompo
 
         // 不能吞噬鹈鹕、渡鸦、亡命徒、黑白角色和双重人格
         SREGameWorldComponent gameWorld = SREGameWorldComponent.KEY.get(player.level());
-        if (gameWorld.isRole(target, ModRoles.PELICAN)) return false;
+        if (PelicanManager.isBellyRole(target)) return false;
         if (gameWorld.isRole(target, ModRoles.RAVEN)) return false;
         if (gameWorld.isRole(target, ModRoles.MONOKUMA)) return false;
         if (ModRoles.isLooseEndVariant(gameWorld.getRole(target))) return false;

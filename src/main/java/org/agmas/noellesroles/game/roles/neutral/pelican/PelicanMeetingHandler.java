@@ -15,6 +15,7 @@
 
 package org.agmas.noellesroles.game.roles.neutral.pelican;
 
+import io.wifi.starrailexpress.event.MeetingParticipantEvent;
 import io.wifi.starrailexpress.event.MeetingStartEvent;
 import io.wifi.starrailexpress.game.GameConstants;
 import io.wifi.starrailexpress.game.GameUtils;
@@ -26,8 +27,7 @@ import java.util.List;
 import java.util.UUID;
 
 /**
- * 会议-B鹈鹕联动：会议开始时，肚子里的人自动死亡且不留下尸体。
- * 仅在启用会议系统的地图中有效（MeetingStartEvent 只由会议地图触发）。
+ * 普通鹈鹕在摇铃会议开始时无尸体处置腹中玩家，黑骑士在会议中保留胃袋。
  */
 public final class PelicanMeetingHandler {
     private static boolean registered;
@@ -36,10 +36,16 @@ public final class PelicanMeetingHandler {
         if (registered)
             return;
         registered = true;
+        MeetingParticipantEvent.ALLOW_PARTICIPANT.register(player -> {
+            UUID ownerId = PelicanManager.getPelicanForStashed(player.getUUID());
+            ServerPlayer owner = ownerId == null ? null
+                    : player.serverLevel().getServer().getPlayerList().getPlayer(ownerId);
+            return owner == null || !PelicanManager.isBlackKnight(owner);
+        });
         MeetingStartEvent.EVENT.register((serverLevel, reporter) -> {
             for (UUID pelicanId : List.copyOf(PelicanManager.getStashedByPelican().keySet())) {
                 ServerPlayer pelican = serverLevel.getServer().getPlayerList().getPlayer(pelicanId);
-                if (pelican == null)
+                if (pelican == null || pelican.serverLevel() != serverLevel || PelicanManager.isBlackKnight(pelican))
                     continue;
                 Deque<UUID> belly = PelicanManager.getStashedByPelican().get(pelicanId);
                 if (belly == null)

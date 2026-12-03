@@ -726,8 +726,7 @@ public class ModEventsRegister {
             return;
         if (!(victim instanceof ServerPlayer sp))
             return;
-        SREGameWorldComponent gameWorld = SREGameWorldComponent.KEY.get(victim.level());
-        if (!gameWorld.isRole(victim, ModRoles.PELICAN))
+        if (!org.agmas.noellesroles.game.roles.neutral.pelican.PelicanManager.isBellyRole(sp))
             return;
         org.agmas.noellesroles.game.roles.neutral.pelican.PelicanManager.onPelicanDeath(sp);
     }

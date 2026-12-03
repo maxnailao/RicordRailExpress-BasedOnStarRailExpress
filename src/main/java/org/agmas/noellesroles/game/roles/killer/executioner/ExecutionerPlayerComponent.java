@@ -91,7 +91,7 @@ public class ExecutionerPlayerComponent implements RoleComponent, ServerTickingC
             if (!gameWorldComponent.isRole(player, ModRoles.EXECUTIONER))
                 return;
             if (PelicanManager.isStashed(target)) {
-                if (redirectTargetToAlivePelicanIfStashed(gameWorldComponent))
+                if (redirectTargetToAlivePelicanIfStashed())
                     return;
                 this.target = null;
                 this.targetSelected = false;
@@ -108,7 +108,7 @@ public class ExecutionerPlayerComponent implements RoleComponent, ServerTickingC
             }
             var t_role = gameWorldComponent.getRole(targetPlayer);
             // 判断职业是否允许被绑定，否则就应该更换。
-            boolean targetIsAlivePelican = isAlivePelicanTarget(targetPlayer, gameWorldComponent);
+            boolean targetIsAlivePelican = isAlivePelicanTarget(targetPlayer);
             boolean needChange = !targetIsAlivePelican && judgeRole(player.level(), t_role);
             if (t_role == null || GameUtils.isPlayerEliminatedIgnoreShitSplit(targetPlayer)
                     || needChange) {
@@ -150,13 +150,13 @@ public class ExecutionerPlayerComponent implements RoleComponent, ServerTickingC
     /**
      * 自动分配随机目标（仅限平民阵营，优先排除肉汁）
      */
-    private boolean redirectTargetToAlivePelicanIfStashed(SREGameWorldComponent gameWorldComponent) {
+    private boolean redirectTargetToAlivePelicanIfStashed() {
         UUID pelicanId = PelicanManager.getPelicanForStashed(this.target);
         if (pelicanId == null) {
             return false;
         }
         Player pelican = player.level().getPlayerByUUID(pelicanId);
-        if (!isAlivePelicanTarget(pelican, gameWorldComponent)) {
+        if (!isAlivePelicanTarget(pelican)) {
             return false;
         }
         this.target = pelicanId;
@@ -165,21 +165,21 @@ public class ExecutionerPlayerComponent implements RoleComponent, ServerTickingC
         return true;
     }
 
-    private boolean isAlivePelicanTarget(Player targetCandidate, SREGameWorldComponent gameWorldComponent) {
+    private boolean isAlivePelicanTarget(Player targetCandidate) {
         return targetCandidate != null
                 && !targetCandidate.getUUID().equals(player.getUUID())
                 && GameUtils.isPlayerAliveAndSurvival(targetCandidate)
                 && !PelicanManager.isStashed(targetCandidate)
-                && gameWorldComponent.isRole(targetCandidate, ModRoles.PELICAN);
+                && PelicanManager.isBellyRole(targetCandidate);
     }
 
-    private Player findAlivePelicanTarget(SREGameWorldComponent gameWorldComponent) {
+    private Player findAlivePelicanTarget() {
         List<Player> pelicans = new ArrayList<>();
         for (Player candidate : player.level().players()) {
             if (target != null && target.equals(candidate.getUUID())) {
                 continue;
             }
-            if (isAlivePelicanTarget(candidate, gameWorldComponent)) {
+            if (isAlivePelicanTarget(candidate)) {
                 pelicans.add(candidate);
             }
         }
@@ -253,7 +253,7 @@ public class ExecutionerPlayerComponent implements RoleComponent, ServerTickingC
             this.sync();
             return true;
         }
-        Player pelicanTarget = findAlivePelicanTarget(gameWorldComponent);
+        Player pelicanTarget = findAlivePelicanTarget();
         if (pelicanTarget != null) {
             this.target = pelicanTarget.getUUID();
             this.targetSelected = true;
@@ -276,7 +276,7 @@ public class ExecutionerPlayerComponent implements RoleComponent, ServerTickingC
 
         this.target = target;
         if (PelicanManager.isStashed(target)
-                && !redirectTargetToAlivePelicanIfStashed(SREGameWorldComponent.KEY.get(player.level()))) {
+                && !redirectTargetToAlivePelicanIfStashed()) {
             this.target = null;
             this.targetSelected = false;
             this.sync();

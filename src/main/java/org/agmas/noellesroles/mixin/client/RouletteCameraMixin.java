@@ -5,6 +5,7 @@ import net.minecraft.client.Minecraft;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.level.BlockGetter;
 import org.agmas.noellesroles.client.roulette.RouletteEffects;
+import org.agmas.noellesroles.game.apocalypse.client.ApocalypseClient;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.Shadow;
 import org.spongepowered.asm.mixin.injection.At;
@@ -23,7 +24,7 @@ public abstract class RouletteCameraMixin {
                                  float partialTick, CallbackInfo ci) {
         var mc = Minecraft.getInstance();
         if (entity != mc.player || mc.level == null) return;
-        float strength = RouletteEffects.shake(partialTick);
+        float strength = Math.max(RouletteEffects.shake(partialTick), ApocalypseClient.cameraShake(partialTick));
         if (strength <= 0) return;
         double time = mc.level.getGameTime() + partialTick;
         setRotation(getYRot() + (float) Math.sin(time * 3.7) * strength,

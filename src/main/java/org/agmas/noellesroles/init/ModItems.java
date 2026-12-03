@@ -1500,6 +1500,7 @@ public class ModItems {
     }
 
     public static void init() {
+        org.agmas.noellesroles.game.apocalypse.ApocalypseItems.initialize();
         registrar.registerEntries();
         // 不再注册旧的 MISC_CREATIVE_GROUP 和 SAN_CREATIVE_GROUP，所有物品已分配到新分类标签页
         TMMItems.INVISIBLE_ITEMS.add(ModItems.PAN);

@@ -1,0 +1,865 @@
+package org.agmas.noellesroles.game.apocalypse;
+
+import io.wifi.starrailexpress.api.SRERole;
+import io.wifi.starrailexpress.api.RoleSkill;
+import io.wifi.starrailexpress.cca.PlayerBodyEntityComponent;
+import io.wifi.starrailexpress.cca.SREAbilityPlayerComponent;
+import io.wifi.starrailexpress.cca.SREWorldBlackoutComponent;
+import io.wifi.starrailexpress.cca.SREGameWorldComponent;
+import io.wifi.starrailexpress.cca.SREPlayerShopComponent;
+import io.wifi.starrailexpress.content.entity.PlayerBodyEntity;
+import io.wifi.starrailexpress.event.OnGameEnd;
+import io.wifi.starrailexpress.event.OnGameInitialized;
+import io.wifi.starrailexpress.event.OnGameTrueStarted;
+import io.wifi.starrailexpress.event.OnPlayerDeathWithKiller;
+import io.wifi.starrailexpress.event.OnShieldBroken;
+import io.wifi.starrailexpress.event.OnRoleSkillUse;
+import io.wifi.starrailexpress.game.GameConstants;
+import io.wifi.starrailexpress.game.GameUtils;
+import io.wifi.starrailexpress.index.TMMEntities;
+import io.wifi.starrailexpress.index.TMMSounds;
+import io.wifi.starrailexpress.util.ParticleFx;
+import net.exmo.sre.meeting.MeetingManager;
+import net.fabricmc.fabric.api.entity.event.v1.ServerEntityWorldChangeEvents;
+import net.fabricmc.fabric.api.event.lifecycle.v1.ServerTickEvents;
+import net.fabricmc.fabric.api.event.lifecycle.v1.ServerWorldEvents;
+import net.fabricmc.fabric.api.networking.v1.PlayerLookup;
+import net.fabricmc.fabric.api.networking.v1.ServerPlayConnectionEvents;
+import net.fabricmc.fabric.api.networking.v1.ServerPlayNetworking;
+import net.minecraft.ChatFormatting;
+import net.minecraft.network.chat.Component;
+import net.minecraft.network.chat.MutableComponent;
+import net.minecraft.resources.ResourceLocation;
+import net.minecraft.server.level.ServerLevel;
+import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.sounds.SoundEvent;
+import net.minecraft.sounds.SoundEvents;
+import net.minecraft.sounds.SoundSource;
+import net.minecraft.world.entity.Entity;
+import net.minecraft.world.entity.EntityType;
+import net.minecraft.world.entity.player.Player;
+import net.minecraft.world.item.ItemStack;
+import org.agmas.noellesroles.Noellesroles;
+import org.agmas.noellesroles.config.NoellesRolesConfig;
+import org.agmas.noellesroles.game.apocalypse.ApocalypseSyncPayload.Highlight;
+import org.agmas.noellesroles.game.apocalypse.ApocalypseSyncPayload.Line;
+import org.agmas.noellesroles.game.apocalypse.ApocalypseSyncPayload.LineState;
+import org.agmas.noellesroles.game.apocalypse.ApocalypseSyncPayload.Stage;
+import org.agmas.noellesroles.game.moment.MomentManager;
+import org.agmas.noellesroles.game.moment.MomentType;
+import org.agmas.noellesroles.game.roles.neutral.pelican.PelicanManager;
+import org.agmas.noellesroles.role.ModRoles;
+import org.agmas.noellesroles.utils.RoleUtils;
+import pro.fazeclan.river.stupid_express.constants.SERoles;
+
+import java.util.ArrayList;
+import java.util.EnumSet;
+import java.util.HashMap;
+import java.util.HashSet;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Locale;
+import java.util.Map;
+import java.util.Set;
+import java.util.UUID;
+
+public final class ApocalypseManager {
+    enum Knight {
+        WHITE, RED, BLACK, PALE;
+
+        String id() {
+            return name().toLowerCase(Locale.ROOT);
+        }
+
+        SRERole host() {
+            return switch (this) {
+                case WHITE -> ModRoles.POISONER;
+                case RED -> ModRoles.ILIKEMONEY;
+                case BLACK -> ModRoles.PELICAN;
+                case PALE -> SERoles.NECROMANCER;
+            };
+        }
+
+        ApocalypseKnightRole role() {
+            return (ApocalypseKnightRole) switch (this) {
+                case WHITE -> ModRoles.WHITE_KNIGHT;
+                case RED -> ModRoles.RED_KNIGHT;
+                case BLACK -> ModRoles.BLACK_KNIGHT;
+                case PALE -> ModRoles.PALE_KNIGHT;
+            };
+        }
+
+        static Knight forRole(SRERole role, boolean awakened) {
+            if (role == null) return null;
+            for (Knight knight : values()) {
+                if (role == (awakened ? knight.role() : knight.host())) return knight;
+            }
+            return null;
+        }
+    }
+
+    static final class Progress {
+        final Set<UUID> poisonKills = new HashSet<>();
+        final Set<String> poisonRoutes = new HashSet<>();
+        final Set<UUID> swallowed = new HashSet<>();
+        final List<Integer> shields = new ArrayList<>();
+        int moodUses;
+        int revives;
+        int trial;
+        int exposure;
+        int digested;
+        int digest;
+        int weaponCooldown;
+        int bountyCooldown;
+        int bountyTime;
+        int bountyExposure;
+        int soulfire;
+        UUID bounty;
+        ResourceLocation pendingSkillId;
+        int pendingSkillCooldown;
+        List<Line> sealedLines = List.of();
+        boolean sealed;
+        boolean trialStarted;
+        boolean digestWarning;
+        Knight host;
+        SRERole originalRole;
+
+        void queueSkillCooldown(Knight knight, int cooldown) {
+            pendingSkillId = Noellesroles.id("apocalypse_" + knight.id());
+            pendingSkillCooldown = cooldown;
+        }
+    }
+
+    private record PoisonSource(UUID owner, String route) {}
+
+    static final class Round {
+        final Map<UUID, Progress> progress = new HashMap<>();
+        final Map<UUID, ApocalypseSyncPayload> sent = new HashMap<>();
+        final Map<UUID, PoisonSource> poisonSources = new HashMap<>();
+        final Set<UUID> doctors = new HashSet<>();
+        final Set<UUID> sheriffs = new HashSet<>();
+        final EnumSet<Knight> revealed = EnumSet.noneOf(Knight.class);
+        final Set<UUID> crusade = new HashSet<>();
+        final ApocalypseCombat combat = new ApocalypseCombat();
+        boolean startingTeamsCaptured;
+        int startingCount;
+        long ticks;
+        List<PlayerBodyEntity> bodies = List.of();
+
+        Progress progress(ServerPlayer player) {
+            return progress.computeIfAbsent(player.getUUID(), id -> new Progress());
+        }
+    }
+
+    private static final Map<ServerLevel, Round> ROUNDS = new HashMap<>();
+
+    private ApocalypseManager() {}
+
+    public static void register() {
+        ApocalypseSyncPayload.register();
+        ApocalypseCommand.register();
+        registerSkill(Knight.WHITE, config().whitePulseCooldownSeconds, WhiteKnightRole::pulse);
+        registerSkill(Knight.RED, config().redRageCooldownSeconds, RedKnightRole::rage);
+        registerSkill(Knight.PALE, config().paleReapCooldownSeconds, PaleKnightRole::reap);
+        RoleSkill.register(Knight.BLACK.role(),
+                skill("black", BlackKnightRole::devour).cooldownTicks(ticks(config().blackDevourCooldownSeconds)).build(),
+                skill("release", BlackKnightRole::release).shifted(true).noCastCCA(true).build());
+        OnRoleSkillUse.AFTER.register(ApocalypseManager::applySkillCooldown);
+        OnGameInitialized.EVENT.register(ApocalypseManager::clear);
+        OnGameTrueStarted.EVENT.register(level -> captureTeams(level, round(level)));
+        io.wifi.starrailexpress.event.OnDeathWithBody.EVENT.register((victim, killer, reason, body) -> {
+            if (!(victim instanceof ServerPlayer player)) return;
+            clearSeals(player);
+            if (body == null) return;
+            var corpse = body.getComponent().getCorpseInventory();
+            boolean changed = false;
+            for (int slot = 0; slot < corpse.getContainerSize(); slot++) {
+                if (!ApocalypseItems.isSeal(corpse.getItem(slot))) continue;
+                corpse.setItem(slot, ItemStack.EMPTY);
+                changed = true;
+            }
+            if (changed) body.getComponent().sync();
+        });
+        OnGameEnd.EVENT.register((level, component) -> clear(level));
+        OnPlayerDeathWithKiller.EVENT.register(ApocalypseManager::beforeDeath);
+        OnPlayerDeathWithKiller.FINAL_EVENT.register(ApocalypseManager::afterDeath);
+        OnShieldBroken.EVENT.register((victim, killer) -> {
+            if (victim instanceof ServerPlayer player) {
+                Round round = ROUNDS.get(player.serverLevel());
+                Progress state = round == null ? null : round.progress.get(player.getUUID());
+                if (state != null && !state.shields.isEmpty()) state.shields.removeFirst();
+            }
+        });
+        ServerTickEvents.END_WORLD_TICK.register(ApocalypseManager::tick);
+        ServerWorldEvents.UNLOAD.register((server, level) -> ROUNDS.remove(level));
+        ServerPlayConnectionEvents.DISCONNECT.register((handler, server) ->
+                forgetSync(handler.player, handler.player.serverLevel()));
+        ServerEntityWorldChangeEvents.AFTER_PLAYER_CHANGE_WORLD.register((player, origin, destination) -> {
+            forgetSync(player, origin);
+            forgetSync(player, destination);
+        });
+        ApocalypseCombat.register();
+    }
+
+    private static void forgetSync(ServerPlayer player, ServerLevel level) {
+        Round round = ROUNDS.get(level);
+        if (round != null) round.sent.remove(player.getUUID());
+    }
+
+    private static void registerSkill(Knight knight, int seconds, java.util.function.Predicate<ServerPlayer> ability) {
+        RoleSkill.register(knight.role(), skill(knight.id(), ability).cooldownTicks(ticks(seconds)).build());
+    }
+
+    private static boolean applySkillCooldown(Player player, SRERole role) {
+        if (!(player instanceof ServerPlayer serverPlayer) || !ApocalypseKnightRole.isKnight(role)) return true;
+        Round round = ROUNDS.get(serverPlayer.serverLevel());
+        Progress progress = round == null ? null : round.progress.get(player.getUUID());
+        if (progress != null && progress.pendingSkillId != null && progress.pendingSkillCooldown > 0) {
+            var ability = SREAbilityPlayerComponent.KEY.get(player);
+            // RoleSkill writes the registered default before AFTER. Sync the legacy mirror with the actual cooldown.
+            ability.cooldown = progress.pendingSkillCooldown;
+            ability.setSkillCooldown(progress.pendingSkillId, progress.pendingSkillCooldown);
+            progress.pendingSkillId = null;
+            progress.pendingSkillCooldown = 0;
+        }
+        return true;
+    }
+
+    private static RoleSkill.Builder skill(String key, java.util.function.Predicate<ServerPlayer> ability) {
+        return RoleSkill.skill(Noellesroles.id("apocalypse_" + key), "skill.noellesroles.apocalypse." + key,
+                context -> ability.test(context.player())).announceToSelf(false).showOnHud(true);
+    }
+
+    static ApocalypseConfig config() {
+        return NoellesRolesConfig.instance().apocalypse;
+    }
+
+    static Round round(ServerLevel level) {
+        return ROUNDS.computeIfAbsent(level, ignored -> new Round());
+    }
+
+    static boolean running(ServerLevel level) {
+        return SREGameWorldComponent.KEY.get(level).isRunning();
+    }
+
+    public static boolean paused(ServerLevel level) {
+        return MomentManager.isPaused(level, MomentType.APOCALYPSE) || MeetingManager.isActive(level);
+    }
+
+    static int ticks(int seconds) {
+        return Math.max(1, seconds) * 20;
+    }
+
+    static int seconds(int ticks) {
+        return (Math.max(0, ticks) + 19) / 20;
+    }
+
+    static ServerPlayer findPlayer(ServerLevel level, UUID id) {
+        return level.getPlayerByUUID(id) instanceof ServerPlayer result ? result : null;
+    }
+
+    static boolean alive(Player player) {
+        return player != null && GameUtils.isPlayerAliveAndSurvival(player);
+    }
+
+    static boolean usable(ServerPlayer player, Knight knight) {
+        return alive(player) && running(player.serverLevel()) && !paused(player.serverLevel())
+                && SREGameWorldComponent.KEY.get(player.serverLevel()).isSkillAvailable
+                && RoleUtils.getPlayerRole(player) == knight.role();
+    }
+
+    private static void captureTeams(ServerLevel level, Round round) {
+        if (round.startingTeamsCaptured) return;
+        var roles = SREGameWorldComponent.KEY.get(level).getRoles();
+        round.startingCount = roles.size();
+        roles.forEach((id, role) -> {
+            if (role == ModRoles.DOCTOR) round.doctors.add(id);
+            if (role.isVigilanteTeam()) round.sheriffs.add(id);
+        });
+        round.startingTeamsCaptured = true;
+    }
+
+    static List<PlayerBodyEntity> bodies(ServerLevel level) {
+        return List.copyOf(level.getEntities(TMMEntities.PLAYER_BODY,
+                body -> !body.isRemoved() && body.getPlayerUuid() != null && !body.isCorrupted()
+                        && !PlayerBodyEntityComponent.KEY.get(body).isFakeBody));
+    }
+
+    private static void tick(ServerLevel level) {
+        if (!running(level)) return;
+        Round round = ROUNDS.get(level);
+        if (round == null) return;
+        boolean paused = paused(level);
+        if (!paused) round.ticks++;
+        List<ServerPlayer> alive = level.players().stream().filter(ApocalypseManager::alive).toList();
+        boolean relevant = !round.revealed.isEmpty() || alive.stream()
+                .anyMatch(p -> Knight.forRole(RoleUtils.getPlayerRole(p), false) != null);
+        if (relevant && level.getGameTime() % 10 == 0) round.bodies = bodies(level);
+        if (!paused && relevant) round.combat.tick(level, round, alive);
+        if (paused && relevant && level.getGameTime() % 40 == 0) round.combat.refreshPaused(level, round);
+        updateCrusade(level, round, alive);
+        for (ServerPlayer player : level.players()) {
+            SRERole role = RoleUtils.getPlayerRole(player);
+            Knight knight = alive(player) ? Knight.forRole(role, true) : null;
+            Knight host = alive(player) && knight == null ? Knight.forRole(role, false) : null;
+            Progress progress = host != null || knight != null ? round.progress(player) : null;
+            if (host != null && progress.host != host) {
+                resetTrial(progress);
+                progress.host = host;
+            }
+            if (knight == Knight.RED || knight == Knight.PALE) {
+                progress.weaponCooldown = ApocalypseCombat.weaponCooldown(player, knight);
+            }
+            if (progress != null && knight != null && !paused) {
+                if (progress.exposure > 0) progress.exposure--;
+                if (progress.bountyCooldown > 0) progress.bountyCooldown--;
+                round.combat.tickKnight(player, knight, progress, round);
+            }
+            List<Line> lines = List.of();
+            Stage stage = Stage.HIDDEN;
+            boolean resonance = false;
+            if (host != null) {
+                resonance = !round.revealed.isEmpty();
+                if (!progress.sealed || progress.sealedLines.isEmpty()) {
+                    lines = trial(player, host, progress, round, alive, resonance, paused || progress.sealed);
+                    if (progress.sealed) progress.sealedLines = List.copyOf(lines);
+                } else {
+                    lines = progress.sealedLines;
+                }
+                stage = progress.sealed ? Stage.SEALED : Stage.HOST;
+            } else if (knight != null) {
+                stage = Stage.KNIGHT;
+                lines = round.combat.status(player, knight, progress, round);
+            }
+            Knight display = knight == null ? host : knight;
+            List<Highlight> highlights = highlights(player, knight, round, alive);
+            int revealedMask = revealedMask(round);
+            boolean red = knight == Knight.RED;
+            var packet = new ApocalypseSyncPayload(display == null ? "" : display.id(), stage, resonance,
+                    round.crusade.contains(player.getUUID()), revealedMask, lines, highlights,
+                    red ? progress.bountyCooldown : 0, red ? progress.bounty : null,
+                    red && progress.bounty != null ? progress.bountyTime : 0, red && paused);
+            if (ServerPlayNetworking.canSend(player, ApocalypseSyncPayload.ID)
+                    && packet.shouldSend(round.sent.get(player.getUUID()), level.getGameTime() % 20 == 0)) {
+                round.sent.put(player.getUUID(), packet);
+                ServerPlayNetworking.send(player, packet);
+            }
+        }
+    }
+
+    private static List<Line> trial(ServerPlayer player, Knight knight, Progress p, Round round,
+            List<ServerPlayer> alive, boolean resonance, boolean paused) {
+        var c = config();
+        var level = player.serverLevel();
+        var lines = new ArrayList<Line>();
+        int goal;
+        boolean ready;
+        boolean advance;
+        String key = knight.id() + ".trial";
+        Object[] args = {};
+        int cost = 0;
+        switch (knight) {
+            case WHITE -> {
+                int kills = resonance ? c.whiteResonanceKills : c.whiteKills;
+                boolean killed = p.poisonKills.size() >= kills && (resonance || p.poisonRoutes.size() >= c.whiteRoutes);
+                boolean doctorsDead = round.doctors.stream().noneMatch(id -> alive(level.getPlayerByUUID(id)));
+                if (resonance) {
+                    lines.add(check("white.kills_resonance", killed, p.poisonKills.size(), kills));
+                } else {
+                    lines.add(check("white.kills", killed, p.poisonKills.size(), kills, p.poisonRoutes.size(), c.whiteRoutes));
+                    lines.add(check("white.doctor", doctorsDead));
+                }
+                ready = killed && (resonance || doctorsDead);
+                advance = alive.stream().filter(WhiteKnightRole::poisoned).limit(c.whiteSimultaneousPoison).count()
+                        >= c.whiteSimultaneousPoison;
+                goal = ticks(resonance ? c.whiteResonanceSeconds : c.whiteTrialSeconds);
+                args = new Object[]{c.whiteSimultaneousPoison};
+            }
+            case RED -> {
+                int uses = resonance ? c.redResonanceHeals : c.redHeals;
+                int balance = resonance ? c.redResonanceBalance : c.redBalance;
+                int gold = SREPlayerShopComponent.KEY.get(player).balance;
+                boolean noSheriffs = round.sheriffs.isEmpty();
+                int percent = (int) Math.ceil(100.0 * alive.size() / Math.max(1, round.startingCount));
+                boolean condition = noSheriffs ? percent <= c.redSurvivorPercent
+                        : round.sheriffs.stream().noneMatch(id -> alive(level.getPlayerByUUID(id)));
+                lines.add(check("red.heals", p.moodUses >= uses, p.moodUses, uses));
+                lines.add(check("red.gold", gold >= balance, gold, balance));
+                if (!resonance) {
+                    lines.add(noSheriffs ? check("red.survivors", condition, percent, c.redSurvivorPercent)
+                            : check("red.sheriffs", condition));
+                }
+                cost = resonance ? c.redResonanceSacrifice : c.redSacrifice;
+                ready = p.moodUses >= uses && gold >= Math.max(balance, cost) && (resonance || condition);
+                advance = nearBody(player, round, resonance || noSheriffs ? Set.of() : round.sheriffs);
+                goal = ticks(resonance ? c.redResonanceSeconds : c.redTrialSeconds);
+                if (resonance) key = "red.trial_resonance";
+                else if (noSheriffs) key = "red.trial_any";
+                args = new Object[]{cost};
+            }
+            case BLACK -> {
+                List<UUID> belly = PelicanManager.getBelly(player.getUUID());
+                var roles = SREGameWorldComponent.KEY.get(level);
+                boolean civilian = false;
+                boolean sheriff = false;
+                boolean killer = false;
+                for (UUID captive : belly) {
+                    SRERole role = roles.getRole(captive);
+                    if (role == null) continue;
+                    sheriff |= role.isVigilanteTeam();
+                    killer |= role.canUseKiller() && !role.isVigilanteTeam();
+                    civilian |= role.isInnocent() && !role.isVigilanteTeam();
+                }
+                int uniqueTarget = Math.min(c.blackUniqueMaximum,
+                        Math.max(c.blackUniqueMinimum, blackTarget(level) - c.blackUniqueBelowVictory));
+                int heldTarget = resonance ? c.blackResonanceHeld : c.blackHeld;
+                boolean held = belly.size() >= heldTarget && (resonance ? sheriff || killer : civilian && sheriff && killer);
+                if (resonance) {
+                    lines.add(check("black.held_resonance", held, belly.size(), heldTarget));
+                } else {
+                    lines.add(check("black.swallowed", p.swallowed.size() >= uniqueTarget, p.swallowed.size(), uniqueTarget));
+                    lines.add(check("black.held", held, belly.size(), heldTarget, mark(civilian), mark(sheriff), mark(killer)));
+                }
+                ready = held && (resonance || p.swallowed.size() >= uniqueTarget);
+                advance = true;
+                goal = ticks(resonance ? c.blackResonanceSeconds : c.blackTrialSeconds);
+            }
+            case PALE -> {
+                int target = resonance ? c.paleResonanceCorpses : c.paleCorpses;
+                boolean solo = alive.stream().noneMatch(other -> other != player
+                        && isKiller(RoleUtils.getPlayerRole(other)));
+                if (!resonance) {
+                    lines.add(check("pale.revived", p.revives >= c.paleRevives, p.revives, c.paleRevives));
+                    lines.add(check("pale.last_killer", solo));
+                }
+                lines.add(check("pale.corpses", round.bodies.size() >= target, round.bodies.size(), target));
+                ready = round.bodies.size() >= target && (resonance || solo && p.revives >= c.paleRevives);
+                advance = nearBody(player, round, Set.of());
+                goal = ticks(resonance ? c.paleResonanceSeconds : c.paleTrialSeconds);
+            }
+            default -> throw new IllegalStateException();
+        }
+        if (!paused) {
+            if (ready && advance) {
+                p.trial++;
+                if (knight == Knight.BLACK) {
+                    if (!p.trialStarted) {
+                        broadcast(level, message("trial", player.getDisplayName()), SoundEvents.WARDEN_HEARTBEAT, 0.65F);
+                        p.trialStarted = true;
+                    }
+                    if (p.trial == 1 || p.trial % ticks(c.blackHeartbeatSeconds) == 0) {
+                        if (p.trial != 1) sound(level, SoundEvents.WARDEN_HEARTBEAT, 0.6F);
+                        ParticleFx.sendCustom(level, Noellesroles.id("apocalypse_trial"), player.position(),
+                                ticks(c.blackHeartbeatSeconds) + 5, player.getId(), knight.ordinal());
+                    }
+                } else {
+                    if (p.trial == 1 || p.trial % 20 == 0) {
+                        ParticleFx.sendCustom(level, Noellesroles.id("apocalypse_trial"), player.position(),
+                                26, player.getId(), knight.ordinal());
+                        player.playNotifySound(SoundEvents.BEACON_AMBIENT, SoundSource.PLAYERS, 0.45F, 0.85F + 0.35F * p.trial / Math.max(1, goal));
+                    }
+                }
+                if (p.trial >= goal && issueSeal(player, knight)) {
+                    if (cost > 0) SREPlayerShopComponent.KEY.get(player).addToBalance(-cost);
+                    p.trial = goal;
+                }
+            } else {
+                resetTrial(p);
+            }
+        }
+        int progress = p.trial >= goal ? goal : p.trial / 5 * 5;
+        lines.add(line(key, p.trial >= goal ? LineState.COMPLETE : LineState.TRIAL, progress, goal, args));
+        return lines;
+    }
+
+    static boolean isKiller(SRERole role) {
+        return role != null && role.isKiller();
+    }
+
+    private static boolean nearBody(ServerPlayer player, Round round, Set<UUID> eligible) {
+        if (!player.isShiftKeyDown()) return false;
+        double range = config().ritualCorpseRange;
+        return round.bodies.stream().anyMatch(body -> !body.isRemoved() && !body.isNonInteractable()
+                && (eligible.isEmpty() || eligible.contains(body.getPlayerUuid()))
+                && player.distanceToSqr(body) <= range * range);
+    }
+
+    private static String mark(boolean present) {
+        return present ? "✓" : "○";
+    }
+
+    private static Line check(String key, boolean complete, Object... args) {
+        return line(key, complete ? LineState.COMPLETE : LineState.PENDING, 0, 0, args);
+    }
+
+    static Line line(String key, LineState state, int progress, int target, Object... args) {
+        return new Line("apocalypse.hud." + key, java.util.Arrays.stream(args).map(String::valueOf).toList(),
+                state, progress, target);
+    }
+
+    static MutableComponent message(String key, Object... args) {
+        return Component.translatable("message.noellesroles.apocalypse." + key, args);
+    }
+
+    static void broadcast(ServerLevel level, Component message, SoundEvent sound, float pitch) {
+        for (ServerPlayer player : level.players()) {
+            player.displayClientMessage(message, true);
+            player.sendSystemMessage(message);
+        }
+        if (sound != null) sound(level, sound, pitch);
+    }
+
+    static void sound(ServerLevel level, SoundEvent sound, float pitch) {
+        for (ServerPlayer player : level.players()) player.playNotifySound(sound, SoundSource.MASTER, 0.85F, pitch);
+    }
+
+    static boolean issueSeal(ServerPlayer player, Knight knight) {
+        if (!running(player.serverLevel()) || !alive(player)
+                || RoleUtils.getPlayerRole(player) != knight.host()) return false;
+        Progress progress = round(player.serverLevel()).progress(player);
+        if (progress.sealed) return false;
+        ItemStack seal = new ItemStack(ApocalypseItems.seal(knight));
+        if (!player.getInventory().add(seal)) return false;
+        progress.sealed = true;
+        player.playNotifySound(SoundEvents.BELL_RESONATE, SoundSource.MASTER, 0.9F, 0.75F);
+        player.playNotifySound(SoundEvents.ENCHANTMENT_TABLE_USE, SoundSource.PLAYERS, 0.85F, 0.9F);
+        return true;
+    }
+
+    static boolean reveal(ServerPlayer player, Knight knight, boolean forced) {
+        ServerLevel level = player.serverLevel();
+        if ((!alive(player) && !(forced && player.isCreative() && player.isAlive()))
+                || !running(level) || paused(level)) return false;
+        Round round = round(level);
+        Progress progress = round.progress(player);
+        SRERole prior = RoleUtils.getPlayerRole(player);
+        if (prior == null || ApocalypseKnightRole.isKnight(prior)
+                || !forced && (!progress.sealed || prior != knight.host())) return false;
+        progress.originalRole = prior;
+        if (PelicanManager.isBellyRole(player) && knight != Knight.BLACK) PelicanManager.onPelicanDeath(player);
+        clearSeals(player);
+        progress.exposure = ticks(config().exposureSeconds);
+        progress.digest = ticks(config().blackDigestSeconds);
+        progress.sealed = false;
+        progress.sealedLines = List.of();
+        RoleUtils.changeRole(player, knight.role(), true, true, true);
+        SREAbilityPlayerComponent.KEY.get(player).resetAllCooldowns();
+        knight.role().awaken(player);
+        ParticleFx.sendCustom(level, Noellesroles.id("apocalypse_awakening"), player.position(), 65, knight.ordinal());
+        ApocalypseCombat.aura(player, knight);
+        visualLightning(level, player.getX(), player.getY(), player.getZ());
+        visualLightning(level, player.getX() + 2.2, player.getY(), player.getZ() - 1.4);
+        var blackout = SREWorldBlackoutComponent.KEY.get(level);
+        if (!blackout.isBlackoutActive()) {
+            blackout.triggerBlackout(false, 70);
+            revealSound(level, TMMSounds.AMBIENT_BLACKOUT, 0.75F, 1.0F);
+        }
+        player.addEffect(new net.minecraft.world.effect.MobEffectInstance(
+                net.minecraft.world.effect.MobEffects.NIGHT_VISION, 100, 0, false, false, false));
+        player.addEffect(new net.minecraft.world.effect.MobEffectInstance(
+                net.minecraft.world.effect.MobEffects.MOVEMENT_SPEED, 80, 0, false, false, false));
+        revealSound(level, SoundEvents.GLASS_BREAK, 0.85F, 0.68F);
+        revealSound(level, SoundEvents.WITHER_SPAWN, 0.50F, 0.78F);
+        playKnightReveal(level, knight);
+        boolean newlyRevealed = round.revealed.add(knight);
+        int stage = Math.max(1, round.revealed.size());
+        int mask = revealedMask(round);
+        if (stage == 1 && !MomentManager.trigger(level, MomentType.APOCALYPSE)) {
+            MomentManager.begin(level, MomentType.APOCALYPSE);
+        }
+        sound(level, SoundEvents.BELL_RESONATE, 0.65F + stage * 0.07F);
+        if (newlyRevealed) {
+            Component stageMessage = message("stage." + stage, knight.role().getName()).withColor(knight.role().color());
+            for (ServerPlayer viewer : level.players()) {
+                viewer.sendSystemMessage(stageMessage);
+            }
+            sound(level, SoundEvents.LIGHTNING_BOLT_THUNDER, 0.5F + stage * 0.1F);
+        } else {
+            sound(level, SoundEvents.LIGHTNING_BOLT_THUNDER, 0.72F);
+        }
+        var cinematic = new ApocalypseCinematicPayload(knight.id(), stage, mask, player.getScoreboardName());
+        for (ServerPlayer viewer : level.players()) {
+            if (ServerPlayNetworking.canSend(viewer, ApocalypseCinematicPayload.ID)) {
+                ServerPlayNetworking.send(viewer, cinematic);
+            }
+        }
+        return true;
+    }
+
+    private static void visualLightning(ServerLevel level, double x, double y, double z) {
+        var bolt = EntityType.LIGHTNING_BOLT.create(level);
+        if (bolt == null) return;
+        bolt.moveTo(x, y, z);
+        bolt.setVisualOnly(true);
+        level.addFreshEntity(bolt);
+    }
+
+    private static void revealSound(ServerLevel level, SoundEvent sound, float volume, float pitch) {
+        for (ServerPlayer player : level.players()) player.playNotifySound(sound, SoundSource.MASTER, volume, pitch);
+    }
+
+    private static void playKnightReveal(ServerLevel level, Knight knight) {
+        switch (knight) {
+            case WHITE -> {
+                revealSound(level, SoundEvents.ELDER_GUARDIAN_CURSE, 0.62F, 0.70F);
+                revealSound(level, SoundEvents.BREWING_STAND_BREW, 0.54F, 0.68F);
+            }
+            case RED -> {
+                revealSound(level, SoundEvents.RAVAGER_ROAR, 0.68F, 0.86F);
+                revealSound(level, SoundEvents.ANVIL_LAND, 0.44F, 0.80F);
+                revealSound(level, SoundEvents.FIRECHARGE_USE, 0.60F, 1.14F);
+            }
+            case BLACK -> {
+                revealSound(level, SoundEvents.ENDER_DRAGON_GROWL, 0.65F, 0.64F);
+                revealSound(level, SoundEvents.PORTAL_TRAVEL, 0.34F, 0.62F);
+            }
+            case PALE -> {
+                revealSound(level, SoundEvents.WARDEN_SONIC_BOOM, 0.58F, 0.75F);
+                revealSound(level, SoundEvents.SOUL_ESCAPE.value(), 0.74F, 0.85F);
+                revealSound(level, SoundEvents.WITHER_DEATH, 0.44F, 1.12F);
+            }
+        }
+    }
+
+    private static int revealedMask(Round round) {
+        int mask = 0;
+        for (Knight k : round.revealed) {
+            mask |= (1 << k.ordinal());
+        }
+        return mask;
+    }
+
+    private static void updateCrusade(ServerLevel level, Round round, List<ServerPlayer> alive) {
+        if (round.revealed.isEmpty()) return;
+        boolean covered = alive.stream().anyMatch(p -> {
+            SRERole role = RoleUtils.getPlayerRole(p);
+            return role == ModRoles.RED_KNIGHT || Knight.forRole(role, false) != null;
+        });
+        Set<UUID> next = new HashSet<>();
+        if (!covered) {
+            for (ServerPlayer player : alive) {
+                Knight knight = Knight.forRole(RoleUtils.getPlayerRole(player), true);
+                if (knight == null || knight == Knight.RED) continue;
+                next.add(player.getUUID());
+                if (!round.crusade.contains(player.getUUID())) {
+                    broadcast(level, message("hunt", knight.role().getName()).withStyle(ChatFormatting.RED),
+                            SoundEvents.BELL_BLOCK, 0.9F);
+                }
+            }
+        }
+        round.crusade.retainAll(next);
+        round.crusade.addAll(next);
+    }
+
+    private static List<Highlight> highlights(ServerPlayer viewer, Knight own, Round round, List<ServerPlayer> alive) {
+        Map<Integer, Highlight> marks = new LinkedHashMap<>();
+        for (ServerPlayer target : alive) {
+            if (target == viewer) continue;
+            Progress progress = round.progress.get(target.getUUID());
+            Knight knight = Knight.forRole(RoleUtils.getPlayerRole(target), true);
+            if (knight == null || progress == null) continue;
+            int color = round.crusade.contains(target.getUUID()) ? 0xFFFF4B47 : 0xFF000000 | knight.role().color();
+            boolean global = round.crusade.contains(target.getUUID()) || progress.exposure > 0;
+            if (global || own != null) marks.put(target.getId(), highlight(viewer, target, color, !global, round));
+        }
+        for (ServerPlayer owner : alive) {
+            if (RoleUtils.getPlayerRole(owner) != ModRoles.RED_KNIGHT) continue;
+            Progress progress = round.progress.get(owner.getUUID());
+            if (progress == null || progress.bounty == null) continue;
+            ServerPlayer target = findPlayer(owner.serverLevel(), progress.bounty);
+            if (alive(target) && target != viewer && (progress.bountyExposure > 0
+                    || ApocalypseKnightRole.isKnight(RoleUtils.getPlayerRole(target)))) {
+                marks.put(target.getId(), highlight(viewer, target, 0xFFFF353E, false, round));
+            }
+        }
+        if (own == Knight.PALE) {
+            for (PlayerBodyEntity body : round.bodies) {
+                if (!body.isRemoved()) marks.put(body.getId(), highlight(viewer, body, 0xFFACE8BF, false, round));
+            }
+        }
+        return List.copyOf(marks.values());
+    }
+
+    private static Highlight highlight(ServerPlayer viewer, Entity target, int color, boolean instinctOnly, Round round) {
+        net.minecraft.core.BlockPos position = null;
+        if (!PlayerLookup.tracking(target).contains(viewer)) {
+            var previous = round.sent.get(viewer.getUUID());
+            if (previous != null && viewer.serverLevel().getGameTime() % 10 != 0) {
+                for (Highlight mark : previous.highlights()) {
+                    if (mark.entityId() == target.getId()) {
+                        position = mark.fallbackPosition();
+                        break;
+                    }
+                }
+            }
+            if (position == null || viewer.serverLevel().getGameTime() % 10 == 0) position = target.blockPosition();
+        }
+        return new Highlight(target.getId(), color, instinctOnly, position);
+    }
+
+    public static boolean crusadeTarget(Player target) {
+        if (!(target instanceof ServerPlayer player)) return false;
+        Round round = ROUNDS.get(player.serverLevel());
+        return round != null && round.crusade.contains(target.getUUID());
+    }
+
+    public static boolean tracksPoison(ServerPlayer target, UUID owner) {
+        if (owner.equals(target.getUUID()) || !ROUNDS.containsKey(target.serverLevel())) return false;
+        ServerPlayer poisoner = findPlayer(target.serverLevel(), owner);
+        return poisoner != null && RoleUtils.getPlayerRole(poisoner) == ModRoles.POISONER;
+    }
+
+    public static void recordPoison(ServerPlayer target, UUID owner, String route) {
+        if (owner == null || owner.equals(target.getUUID())) return;
+        ServerPlayer poisoner = findPlayer(target.serverLevel(), owner);
+        Round round = ROUNDS.get(target.serverLevel());
+        if (round != null && poisoner != null && RoleUtils.getPlayerRole(poisoner) == ModRoles.POISONER) {
+            round.poisonSources.put(target.getUUID(), new PoisonSource(owner, route));
+        }
+    }
+
+    public static void usedMoodRecovery(ServerPlayer player) {
+        if (running(player.serverLevel())) round(player.serverLevel()).progress(player).moodUses++;
+    }
+
+    public static void revivedKiller(ServerPlayer player, SRERole revivedRole) {
+        if (RoleUtils.getPlayerRole(player) == SERoles.NECROMANCER && isKiller(revivedRole)) {
+            round(player.serverLevel()).progress(player).revives++;
+        }
+    }
+
+    public static void swallowed(ServerPlayer owner, ServerPlayer target) {
+        Round round = round(owner.serverLevel());
+        if (RoleUtils.getPlayerRole(owner) == ModRoles.PELICAN) round.progress(owner).swallowed.add(target.getUUID());
+        if (RoleUtils.getPlayerRole(owner) == ModRoles.BLACK_KNIGHT) clearMark(target);
+    }
+
+    public static void released(ServerPlayer owner) {
+        Round round = ROUNDS.get(owner.serverLevel());
+        Progress progress = round == null ? null : round.progress.get(owner.getUUID());
+        if (progress != null) {
+            if (RoleUtils.getPlayerRole(owner) == ModRoles.BLACK_KNIGHT
+                    && PelicanManager.getBelly(owner.getUUID()).isEmpty()) {
+                progress.digest = ticks(config().blackDigestSeconds);
+                progress.digestWarning = false;
+            } else {
+                resetTrial(progress);
+            }
+        }
+    }
+
+    private static void resetTrial(Progress progress) {
+        progress.trial = 0;
+        progress.trialStarted = false;
+    }
+
+    private static void beforeDeath(Player victim, Player killer, ResourceLocation reason) {
+        if (!(victim instanceof ServerPlayer player)) return;
+        Round round = ROUNDS.get(player.serverLevel());
+        if (round == null) return;
+        clearSeals(player);
+        Progress progress = round.progress.get(player.getUUID());
+        if (progress != null) {
+            progress.sealed = false;
+            progress.sealedLines = List.of();
+            progress.shields.clear();
+            resetTrial(progress);
+        }
+        if (killer instanceof ServerPlayer attacker && attacker != player) {
+            if (crusadeTarget(player) && alive(attacker)) ApocalypseCombat.grantShield(attacker);
+            round.combat.resolveBounty(player, attacker, reason, round);
+        }
+    }
+
+    private static void afterDeath(Player victim, Player killer, ResourceLocation reason) {
+        if (!(victim instanceof ServerPlayer player) || alive(player)) return;
+        Round round = ROUNDS.get(player.serverLevel());
+        if (round == null) return;
+        var source = round.poisonSources.remove(player.getUUID());
+        if (reason.equals(GameConstants.DeathReasons.POISON) && killer instanceof ServerPlayer poisoner
+                && RoleUtils.getPlayerRole(poisoner) == ModRoles.POISONER) {
+            Progress progress = round.progress(poisoner);
+            progress.poisonKills.add(player.getUUID());
+            if (source != null && source.owner.equals(poisoner.getUUID())) progress.poisonRoutes.add(source.route);
+        }
+        round.combat.onDeath(player);
+    }
+
+    public static boolean hasMark(ServerPlayer player) {
+        Round round = ROUNDS.get(player.serverLevel());
+        return round != null && round.combat.hasMark(player);
+    }
+
+    public static void clearMark(ServerPlayer player) {
+        Round round = ROUNDS.get(player.serverLevel());
+        if (round != null) round.combat.clearMark(player);
+    }
+
+    static void clearSeals(ServerPlayer player) {
+        for (Knight knight : Knight.values()) RoleUtils.clearAllSatisfiedItems(player, ApocalypseItems.seal(knight));
+    }
+
+    static void clear(ServerLevel level) {
+        Round round = ROUNDS.remove(level);
+        if (round != null) {
+            for (ServerPlayer player : level.players()) {
+                clearSeals(player);
+                round.combat.cleanup(player, round);
+                Progress progress = round.progress.get(player.getUUID());
+                if (ApocalypseKnightRole.isKnight(RoleUtils.getPlayerRole(player))
+                        || progress != null && progress.originalRole != null) {
+                    SREAbilityPlayerComponent.KEY.get(player).resetAllCooldowns();
+                }
+                if ((!round.revealed.isEmpty() || round.sent.containsKey(player.getUUID()))
+                        && ServerPlayNetworking.canSend(player, ApocalypseSyncPayload.ID)) {
+                    ServerPlayNetworking.send(player, new ApocalypseSyncPayload("", Stage.HIDDEN, false, false, List.of()));
+                }
+            }
+        }
+        MomentManager.end(level, MomentType.APOCALYPSE);
+    }
+
+    static void reset(ServerLevel level) {
+        Round round = ROUNDS.get(level);
+        if (round != null) {
+            for (ServerPlayer player : level.players()) {
+                Progress p = round.progress.get(player.getUUID());
+                if (p == null || p.originalRole == null || !ApocalypseKnightRole.isKnight(RoleUtils.getPlayerRole(player))) continue;
+                if (RoleUtils.getPlayerRole(player) == ModRoles.BLACK_KNIGHT) PelicanManager.onPelicanDeath(player);
+                RoleUtils.clearAllSatisfiedItems(player, ApocalypseItems.CONQUEST_BOW);
+                RoleUtils.clearAllSatisfiedItems(player, ApocalypseItems.PESTILENCE_ARROW);
+                RoleUtils.clearAllSatisfiedItems(player, ApocalypseItems.STRIFE_GREATSWORD);
+                RoleUtils.clearAllSatisfiedItems(player, ApocalypseItems.PALE_SCYTHE);
+                RoleUtils.changeRole(player, p.originalRole, true, false, false, true);
+            }
+        }
+        clear(level);
+        if (running(level)) captureTeams(level, round(level));
+    }
+
+    static int revealed(ServerLevel level) {
+        var round = ROUNDS.get(level);
+        return round == null ? 0 : round.revealed.size();
+    }
+
+    static long hosts(ServerLevel level) {
+        return level.players().stream().filter(ApocalypseManager::alive)
+                .filter(p -> Knight.forRole(RoleUtils.getPlayerRole(p), false) != null).count();
+    }
+
+    static int blackTarget(ServerLevel level) {
+        return config().blackVictoryTarget > 0 ? config().blackVictoryTarget : PelicanManager.getRequiredCount(level);
+    }
+
+    static boolean blackVictory(ServerPlayer player) {
+        Round round = ROUNDS.get(player.serverLevel());
+        return round != null && !paused(player.serverLevel())
+                && PelicanManager.hasBlackKnightVictory(player, round.progress(player).digested, blackTarget(player.serverLevel()));
+    }
+
+    static boolean pulse(ServerPlayer player) { return round(player.serverLevel()).combat.pulse(player); }
+    static boolean rage(ServerPlayer player) { return round(player.serverLevel()).combat.rage(player); }
+    static boolean devour(ServerPlayer player) { return round(player.serverLevel()).combat.devour(player); }
+    static boolean reap(ServerPlayer player) { return round(player.serverLevel()).combat.reap(player); }
+    static void markBounty(ServerPlayer player, UUID target) { round(player.serverLevel()).combat.bounty(player, target); }
+}

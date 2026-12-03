@@ -84,7 +84,7 @@ public class RoleShopHandler {
         return (int) (SREConfig.instance().blackoutPrice * 1.275);
     }
 
-    private static List<ShopEntry> createPoisonerShopEntries() {
+    public static List<ShopEntry> createPoisonerShopEntries() {
         var entries = new ArrayList<ShopEntry>();
         entries.add(new ToxinShopEntry(80));
         entries.add(new ShopEntry(TMMItems.POISON_VIAL.getDefaultInstance(), 50, ShopEntry.Type.POISON));

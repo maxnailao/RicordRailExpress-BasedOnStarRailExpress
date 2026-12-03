@@ -43,6 +43,17 @@
 
 权限等级 2。在当前世界的谋杀模式对局中启动伪人事件，无需指定玩家。
 
+### `sre:apocalypse`
+
+权限等级 2。觉醒门槛、花费与冷却可在 `config/noellesroles.json` 的 `apocalypse` 中配置。
+
+| 子命令 | 用途 |
+| --- | --- |
+| `trigger <player> <white\|red\|black\|pale>` | 让局内存活目标直接觉醒为指定骑士 |
+| `seal <player> [white\|red\|black\|pale]` | 让局内存活宿主获得对应封印。省略颜色时按当前职业发放 |
+| `status` | 查看已揭封印种类数与存活宿主数 |
+| `reset` | 结束本世界的天启时刻，恢复本局已觉醒玩家的原职业并清理天启状态 |
+
 ### `sre:fake_steve <next|event|spawn|replace>`
 
 权限等级 2。伪人职业必须启用，游戏模式须支持谋杀事件。

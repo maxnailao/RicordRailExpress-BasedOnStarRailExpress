@@ -20,6 +20,8 @@ import java.util.List;
 
 @Config(name = "noellesroles")
 public class NoellesRolesConfig implements ConfigData {
+    public org.agmas.noellesroles.game.apocalypse.ApocalypseConfig apocalypse =
+            new org.agmas.noellesroles.game.apocalypse.ApocalypseConfig();
     /** Fake Steve event enable chance in ten-thousandths. */
     @ConfigEntry.Category(value = "detail")
     public int fakeSteveEnableChance = 1;

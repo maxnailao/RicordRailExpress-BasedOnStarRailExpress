@@ -2,6 +2,8 @@
   "replace": false,
   "values": [
     "trainmurdermystery:knife",
-    "noellesroles:fake_knife"
+    "noellesroles:fake_knife",
+    "noellesroles:strife_greatsword",
+    "noellesroles:pale_scythe"
   ]
 }

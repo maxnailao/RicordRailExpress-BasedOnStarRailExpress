@@ -186,6 +186,7 @@ public class Noellesroles implements ModInitializer {
         // 初始化系统组件
         NRSounds.initialize();
         MomentManager.register();
+        org.agmas.noellesroles.game.apocalypse.ApocalypseManager.register();
         registerMaxRoleCount();
 
         // 世界系统与事件处理器注册

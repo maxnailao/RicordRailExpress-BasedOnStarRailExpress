@@ -45,7 +45,12 @@ public class AntidoteReagentItem extends Item {
                         SREPlayerPoisonComponent poisonComponent = SREPlayerPoisonComponent.KEY.get(target);
                         InfectedPlayerComponent infectedComponent = ModComponents.INFECTED.get(target);
                         
-                        boolean isPoisoned = poisonComponent.poisonTicks > 0;
+                        boolean hasMark = target instanceof net.minecraft.server.level.ServerPlayer treated
+                                && org.agmas.noellesroles.game.apocalypse.ApocalypseManager.hasMark(treated);
+                        if (hasMark && target instanceof net.minecraft.server.level.ServerPlayer treated) {
+                            org.agmas.noellesroles.game.apocalypse.ApocalypseManager.clearMark(treated);
+                        }
+                        boolean isPoisoned = poisonComponent.poisonTicks > 0 || hasMark;
                         boolean isInfected = infectedComponent.infectedTicks > 0;
 
                         if (isPoisoned && isInfected) {

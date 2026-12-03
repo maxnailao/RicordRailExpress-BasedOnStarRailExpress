@@ -351,5 +351,13 @@
   "priest.ending": {
     "subtitle": "subtitles.noellesroles.priest.ending",
     "sounds": []
+  },
+  "music.apocalypse_moment": {
+    "sounds": [
+      {
+        "name": "noellesroles:apocalypse_moment",
+        "stream": true
+      }
+    ]
   }
 }
