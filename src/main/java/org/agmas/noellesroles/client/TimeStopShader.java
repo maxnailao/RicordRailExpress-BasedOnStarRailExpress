@@ -399,13 +399,19 @@ public class TimeStopShader {
         float progress = ApocalypseClient.shockProgress();
         float decay = 1F - progress;
         int color = ApocalypseClient.postAccent();
+        float wWhite = ApocalypseClient.knightWeight(0, partialTick);
+        float wRed = ApocalypseClient.knightWeight(1, partialTick);
+        float wBlack = ApocalypseClient.knightWeight(2, partialTick);
+        float wPale = ApocalypseClient.knightWeight(3, partialTick);
+        float sealPower = wWhite + wRed + wBlack + wPale;
         effect.safeGetUniform("AmbientStrength").set(ApocalypseClient.ambientStrength(partialTick));
         effect.safeGetUniform("ShockProgress").set(progress < 1F ? progress : 0F);
         effect.safeGetUniform("ShockStrength").set(decay * decay);
         effect.safeGetUniform("DistortionScale").set(SREClientConfig.instance().disableScreenShake ? 0.16F : 1F);
         effect.safeGetUniform("AccentColor").set((color >> 16 & 255) / 255F, (color >> 8 & 255) / 255F,
                 (color & 255) / 255F);
-        effect.safeGetUniform("SealCount").set((float) ApocalypseClient.sealCount());
+        effect.safeGetUniform("KnightWeights").set(wWhite, wRed, wBlack, wPale);
+        effect.safeGetUniform("SealCount").set(sealPower > 0.001F ? sealPower : (float) ApocalypseClient.sealCount());
         effect.safeGetUniform("Time").set((Util.getMillis() % 900_000L) / 1000F);
         return true;
     }

@@ -54,6 +54,7 @@ import pro.fazeclan.river.stupid_express.constants.SERoles;
 
 import java.lang.reflect.Field;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -67,10 +68,12 @@ public final class ApocalypseClient {
     private static final Field STATUS_BARS = statusBarsField();
     static final int[] SEAL_COLORS = { 0xFF73F57A, 0xFFFF3833, 0xFFA34DFF, 0xFF70F2FF };
     private static final int[] SHADER_COLORS = { 0xFF3CE05A, 0xFFF5291F, 0xFF7D24D6, 0xFF2EC8E6 };
-    private static final float[] AMBIENT_LEVELS = { 0F, 0.65F, 0.78F, 0.92F, 1.05F };
+    private static final float[] AMBIENT_LEVELS = { 0F, 0.72F, 0.84F, 0.96F, 1.08F };
 
     private static final Map<String, Long> flashes = new HashMap<>();
     private static final Map<Integer, Highlight> highlights = new HashMap<>();
+    private static final float[] previousKnightWeights = new float[4];
+    private static final float[] knightWeights = new float[4];
     private static ApocalypseSyncPayload snapshot;
     private static ClientLevel syncedLevel;
     private static long stageChangedAt;
@@ -104,9 +107,16 @@ public final class ApocalypseClient {
                 return;
             }
             previousAmbient = ambient;
+            for (int i = 0; i < 4; i++) {
+                previousKnightWeights[i] = knightWeights[i];
+                float targetWeight = (revealedMask & (1 << i)) != 0 ? 1F : 0F;
+                float rate = targetWeight > knightWeights[i] ? 0.14F : 0.22F;
+                knightWeights[i] = Mth.lerp(rate, knightWeights[i], targetWeight);
+                if (Math.abs(targetWeight - knightWeights[i]) < 0.001F) knightWeights[i] = targetWeight;
+            }
             int seals = Mth.clamp(Integer.bitCount(revealedMask), 0, 4);
             float target = MomentMusicClient.current() == MomentType.DESPERADO ? 0F : AMBIENT_LEVELS[seals];
-            ambient = Mth.lerp(0.22F, ambient, target);
+            ambient = Mth.lerp(0.18F, ambient, target);
             if (Math.abs(target - ambient) < 0.001F) ambient = target;
             if (cinematic != null && cinematic.elapsed() >= ApocalypseCinematic.DURATION_MS) cinematic = null;
             if (snapshot != null && !snapshot.bountyPaused() && !client.isPaused()) {
@@ -179,6 +189,8 @@ public final class ApocalypseClient {
         revealedMask = 0;
         postAccent = 0;
         previousAmbient = ambient = 0F;
+        Arrays.fill(previousKnightWeights, 0F);
+        Arrays.fill(knightWeights, 0F);
         bountyCooldown = bountyRemaining = 0;
         cinematic = null;
         lastMainHandItem = null;
@@ -245,6 +257,11 @@ public final class ApocalypseClient {
 
     public static float ambientStrength(float partialTick) {
         return Mth.lerp(Mth.clamp(partialTick, 0F, 1F), previousAmbient, ambient);
+    }
+
+    public static float knightWeight(int ordinal, float partialTick) {
+        if (ordinal < 0 || ordinal >= 4) return 0F;
+        return Mth.lerp(Mth.clamp(partialTick, 0F, 1F), previousKnightWeights[ordinal], knightWeights[ordinal]);
     }
 
     public static float shockProgress() {
