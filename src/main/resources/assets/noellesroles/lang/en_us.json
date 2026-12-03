@@ -5190,6 +5190,8 @@
   "apocalypse.hud.resonance_notice": "Apocalypse Resonance active — your awakening requirements are reduced!",
   "apocalypse.hud.trial_time": "%s/%s s",
   "apocalypse.hud.weapon_cooldown": "%s  CD %ss",
+  "apocalypse.hud.temp_shield": "Temp Shield  %ss",
+  "apocalypse.hud.temp_shield_multi": "Temp Shield x%s  %ss",
   "apocalypse.bounty.select": "Click a player to place a Crimson Bounty (%s coins)",
   "apocalypse.bounty.cooldown": "Crimson Bounty cooldown: %s s",
   "apocalypse.bounty.insufficient_funds": "Not enough coins (%s required)",

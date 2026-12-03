@@ -335,10 +335,16 @@ public final class ApocalypseManager {
             List<Highlight> highlights = highlights(player, knight, round, alive);
             int revealedMask = revealedMask(round);
             boolean red = knight == Knight.RED;
+            boolean hasTempShield = knight != null && progress != null && !progress.shields.isEmpty();
+            int tempShieldCount = hasTempShield ? progress.shields.size() : 0;
+            int tempShieldRemainingTicks = hasTempShield
+                    ? progress.shields.stream().mapToInt(Integer::intValue).min().orElse(0) : 0;
+            int tempShieldMaxTicks = hasTempShield ? ticks(config().temporaryShieldSeconds) : 0;
             var packet = new ApocalypseSyncPayload(display == null ? "" : display.id(), stage, resonance,
                     round.crusade.contains(player.getUUID()), revealedMask, lines, highlights,
                     red ? progress.bountyCooldown : 0, red ? progress.bounty : null,
-                    red && progress.bounty != null ? progress.bountyTime : 0, red && paused);
+                    red && progress.bounty != null ? progress.bountyTime : 0, paused,
+                    tempShieldCount, tempShieldRemainingTicks, tempShieldMaxTicks);
             if (ServerPlayNetworking.canSend(player, ApocalypseSyncPayload.ID)
                     && packet.shouldSend(round.sent.get(player.getUUID()), level.getGameTime() % 20 == 0)) {
                 round.sent.put(player.getUUID(), packet);

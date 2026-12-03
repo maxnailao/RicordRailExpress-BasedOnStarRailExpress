@@ -21,17 +21,10 @@ import java.util.Iterator;
 import java.util.List;
 import java.util.Random;
 
-/**
- * Renders a layered Minecraft-native particle flow strictly inside the outer screen border band:
- * - Pure noise-free multi-knight silk rim glow + corner convergence glow
- * - 3 parallax depth layers (edge mist/specters, crisp core vanilla sprites, micro stardust)
- * - Rounded-corner perimeter streaming so particles bank smoothly around all 4 corners
- * - Delicate pixel-art trailing embers/wisps on fast luminous sprites
- * - Awakening surge acceleration burst & 4-seal golden apocalyptic glints
- */
 final class ApocalypseBorderParticles {
     private static final int[] TARGET_COUNTS = { 0, 58, 84, 108, 122 };
     private static final int FOUR_SEAL_GLINT_TARGET = 14;
+    private static final int SURGE_PARTICLES_PER_EDGE = 7;
     private static final int TRAIL_SAMPLES = 3;
     private static final float TRAIL_INTERVAL = 0.042F;
 
@@ -67,12 +60,14 @@ final class ApocalypseBorderParticles {
 
     private static final List<BorderParticle> PARTICLES = new ArrayList<>(160);
     private static final Random RNG = new Random();
-    private static final float[] POS_OUT = new float[2];
+    private static final Edge[] EDGES = Edge.values();
 
     private static long lastFrameNanos = -1L;
     private static float spawnCarry = 0F;
     private static float surgeStrength = 0F;
     private static int surgeKnight = -1;
+    private static int pendingSurges;
+    private static boolean nextGoldOutward;
     private static float rimPhase = 0F;
     private static int lastWidth = 0;
     private static int lastHeight = 0;
@@ -85,6 +80,8 @@ final class ApocalypseBorderParticles {
         spawnCarry = 0F;
         surgeStrength = 0F;
         surgeKnight = -1;
+        pendingSurges = 0;
+        nextGoldOutward = false;
         rimPhase = 0F;
         lastWidth = 0;
         lastHeight = 0;
@@ -94,31 +91,22 @@ final class ApocalypseBorderParticles {
         if (knightOrdinal < 0 || knightOrdinal > 3) return;
         surgeStrength = 1.0F;
         surgeKnight = knightOrdinal;
-        if (lastWidth <= 0 || lastHeight <= 0) return;
-        float band = borderBand(lastWidth, lastHeight);
-        for (int i = 0; i < 24; i++) {
-            int layer = i < 4 ? 0 : (i < 16 ? 1 : 2);
-            BorderParticle p = createParticle(knightOrdinal, layer, lastWidth, lastHeight, band);
-            // Distribute evenly around all 4 edges with tiny stagger so the surge blooms smoothly as shockwave hits rim
-            p.u = ((i / 24F) + RNG.nextFloat() * 0.04F) % 1F;
-            p.age = -i * 0.012F;
-            p.speedMul *= 1.35F;
-            sampleRoundedRect(p.u, p.baseDepth, lastWidth, lastHeight, band, POS_OUT);
-            p.initPos(POS_OUT[0], POS_OUT[1]);
-            PARTICLES.add(p);
-        }
+        pendingSurges |= 1 << knightOrdinal;
     }
 
-    static void render(GuiGraphics graphics, Minecraft client, int revealedMask, float ambientOpacity) {
+    static void render(GuiGraphics graphics, Minecraft client, int revealedMask, float ambientOpacity,
+                       int statusHudBottom, int skillHudTop) {
         int mask = revealedMask & 15;
-        if (mask == 0 || ambientOpacity <= 0.01F) {
-            if (!PARTICLES.isEmpty() || surgeStrength > 0F) clear();
-            return;
-        }
+        if (mask == 0 || ambientOpacity <= 0.01F) return;
         int width = graphics.guiWidth();
         int height = graphics.guiHeight();
         if (width < 48 || height < 48) return;
 
+        if (lastWidth > 0 && (width != lastWidth || height != lastHeight)) {
+            float scaleX = width / (float) lastWidth;
+            float scaleY = height / (float) lastHeight;
+            for (BorderParticle particle : PARTICLES) particle.resize(scaleX, scaleY);
+        }
         lastWidth = width;
         lastHeight = height;
 
@@ -132,12 +120,11 @@ final class ApocalypseBorderParticles {
 
         if (!client.isPaused()) {
             rimPhase += dt * 0.14F;
-            if (surgeStrength > 0.001F) {
-                surgeStrength *= (float) Math.exp(-dt * 1.45);
-                if (surgeStrength < 0.002F) surgeStrength = 0F;
-            }
+            surgeStrength *= (float) Math.exp(-dt * 2.9F);
+            if (surgeStrength < 0.01F) surgeStrength = 0F;
             stepParticles(dt, width, height, band, mask, sealCount);
             refillParticles(dt, width, height, band, mask, sealCount, targetCount);
+            emitSurges(width, height, band);
         }
 
         float globalAlpha = Mth.clamp(ambientOpacity / 0.72F, 0F, 1F);
@@ -153,13 +140,13 @@ final class ApocalypseBorderParticles {
 
         // Pass 1: Background & core alpha-blended particles (edge mist, void smoke, potion swirls, phantom souls)
         RenderSystem.defaultBlendFunc();
-        drawPass(graphics, width, height, band, globalAlpha, false);
+        drawPass(graphics, width, height, band, globalAlpha, false, statusHudBottom, skillHudTop);
 
         // Pass 2: Luminous additive particles + curved pixel trails (flames, embers, spores, soul fire, runes, gold glints)
         RenderSystem.blendFuncSeparate(
                 GlStateManager.SourceFactor.SRC_ALPHA, GlStateManager.DestFactor.ONE,
                 GlStateManager.SourceFactor.ONE, GlStateManager.DestFactor.ZERO);
-        drawPass(graphics, width, height, band, globalAlpha, true);
+        drawPass(graphics, width, height, band, globalAlpha, true, statusHudBottom, skillHudTop);
 
         RenderSystem.defaultBlendFunc();
         graphics.setColor(1F, 1F, 1F, 1F);
@@ -171,7 +158,7 @@ final class ApocalypseBorderParticles {
     private static void drawSilkRimGlow(GuiGraphics graphics, int width, int height, float band,
                                         int mask, int sealCount, float globalAlpha) {
         int[] cornerColors = resolveCornerColors(mask, sealCount);
-        float surgeBoost = surgeStrength * surgeStrength;
+        float surgeBoost = surgeStrength;
         int surgeRgb = surgeKnight >= 0 && surgeKnight < 4 ? KNIGHT_RIM_COLORS[surgeKnight] : cornerColors[0];
 
         float rimDepth = band * (0.86F + 0.06F * (sealCount - 1) / 3F);
@@ -263,7 +250,7 @@ final class ApocalypseBorderParticles {
         addQuad(buf, mat,
                 cx, cy, rgb, alpha,
                 cx + dx, cy, rgb, 0F,
-                cx + dx, cy + dy, rgb, 0F,
+                cx + dx * 0.5F, cy + dy * 0.5F, rgb, 0F,
                 cx, cy + dy, rgb, 0F);
     }
 
@@ -287,41 +274,20 @@ final class ApocalypseBorderParticles {
     }
 
     private static void stepParticles(float dt, int width, int height, float band, int mask, int sealCount) {
-        float perimeter = Math.max(200F, 2F * (width + height));
-        float surgeSpeedMul = 1.0F + 2.1F * surgeStrength * surgeStrength;
-
         Iterator<BorderParticle> it = PARTICLES.iterator();
         while (it.hasNext()) {
             BorderParticle p = it.next();
             p.age += dt;
-            if (p.age < 0F) continue;
             boolean stillValid = p.knight == 4 ? sealCount == 4 : (mask & (1 << p.knight)) != 0;
             if (p.age >= p.lifetime || !stillValid) {
                 it.remove();
                 continue;
             }
 
-            float pxSpeed = p.tangentSpeed * p.speedMul * surgeSpeedMul;
-            p.u += (pxSpeed * dt) / perimeter;
-            p.u = p.u - (float) Math.floor(p.u);
-            p.angle += p.angularSpeed * dt;
-
-            // Gentle radial weave strictly inside the border band
-            float currentDepth = Mth.clamp(
-                    p.baseDepth + Mth.sin(p.age * p.waveFreq + p.phase) * p.waveAmp + p.depthDrift * p.age,
-                    2.5F, band * 1.05F);
-            sampleRoundedRect(p.u, currentDepth, width, height, band, POS_OUT);
-            p.x = POS_OUT[0];
-            p.y = POS_OUT[1];
-
-            // Record smooth framerate-independent trail history for curved comet tails
-            if (p.hasTrail) {
-                p.trailTimer += dt;
-                if (p.trailTimer >= TRAIL_INTERVAL) {
-                    p.trailTimer -= TRAIL_INTERVAL;
-                    p.pushTrail(p.x, p.y);
-                }
-            }
+            float travel = p.travel(p.age);
+            float sway = p.sway(p.age);
+            float depth = p.edge.depth(p.xAt(travel, sway), p.yAt(p.age, travel, sway), width, height);
+            if (p.outward ? depth < -p.size * 0.75F - 5F : depth >= band * p.innerLimit) it.remove();
         }
     }
 
@@ -329,12 +295,8 @@ final class ApocalypseBorderParticles {
         if (PARTICLES.isEmpty()) {
             int seedCount = Math.min(targetCount, 42);
             for (int i = 0; i < seedCount; i++) {
-                int knight = pickSeedKnight(mask, sealCount, i);
-                int layer = pickLayer(knight);
-                BorderParticle p = createParticle(knight, layer, width, height, band);
-                p.age = RNG.nextFloat() * p.lifetime * 0.65F;
-                sampleRoundedRect(p.u, p.baseDepth, width, height, band, POS_OUT);
-                p.initPos(POS_OUT[0], POS_OUT[1]);
+                BorderParticle p = spawnParticle(pickSeedKnight(mask, sealCount, i), width, height, band);
+                p.age = range(0.08F, 0.45F);
                 PARTICLES.add(p);
             }
             return;
@@ -342,50 +304,86 @@ final class ApocalypseBorderParticles {
         int deficit = targetCount - PARTICLES.size();
         if (deficit <= 0) return;
 
-        float rate = Math.max(16F, deficit * 2.8F);
+        float rate = Math.max(16F, deficit * 4F);
         spawnCarry += rate * dt;
-        int toSpawn = Math.min(deficit, Math.min(8, (int) spawnCarry));
+        int toSpawn = Math.min(deficit, (int) spawnCarry);
         spawnCarry -= toSpawn;
         for (int i = 0; i < toSpawn; i++) {
-            int knight = pickBalancedKnight(mask, sealCount);
-            int layer = pickLayer(knight);
-            BorderParticle p = createParticle(knight, layer, width, height, band);
-            sampleRoundedRect(p.u, p.baseDepth, width, height, band, POS_OUT);
-            p.initPos(POS_OUT[0], POS_OUT[1]);
-            PARTICLES.add(p);
+            PARTICLES.add(spawnParticle(pickBalancedKnight(mask, sealCount), width, height, band));
         }
     }
 
-    private static void drawPass(GuiGraphics graphics, int width, int height, float band, float globalAlpha, boolean additive) {
-        var pose = graphics.pose();
-        for (BorderParticle p : PARTICLES) {
-            if (p.additive != additive || p.age < 0F) continue;
-            float life = Mth.clamp(p.age / p.lifetime, 0F, 1F);
-            float fadeIn = smoothstep(0F, 0.18F, life);
-            float fadeOut = 1F - smoothstep(0.72F, 1F, life);
-
-            float distEdge = Math.min(Math.min(p.x, width - p.x), Math.min(p.y, height - p.y));
-            float innerFade = 1F - smoothstep(band * 0.68F, band * 1.16F, distEdge);
-            float alpha = p.baseAlpha * fadeIn * fadeOut * innerFade * globalAlpha;
-            if (alpha <= 0.015F) continue;
-
-            ResourceLocation texture = p.frameTexture(life);
-            float drawSize = p.size * (p.scaleStart + (p.scaleEnd - p.scaleStart) * life);
-            if (drawSize < 1.8F) continue;
-
-            // Draw trailing embers/wisps first (progressively smaller & softer along curved path)
-            if (p.hasTrail && p.trailCount > 0) {
-                for (int t = p.trailCount - 1; t >= 0; t--) {
-                    float frac = (t + 1F) / (TRAIL_SAMPLES + 1F);
-                    float tAlpha = alpha * (0.44F * (1F - frac));
-                    if (tAlpha <= 0.012F) continue;
-                    float tSize = drawSize * (0.72F - 0.16F * t);
-                    drawSprite(graphics, pose, texture, p.trailX[t], p.trailY[t], p.angle, tSize, p.r, p.g, p.b, tAlpha);
+    private static void emitSurges(int width, int height, float band) {
+        for (int knight = 0; knight < 4; knight++) {
+            if ((pendingSurges & (1 << knight)) == 0) continue;
+            for (Edge edge : EDGES) {
+                for (int i = 0; i < SURGE_PARTICLES_PER_EDGE; i++) {
+                    int layer = i == 0 ? 0 : i < 4 ? 1 : 2;
+                    float across = (i + range(0.15F, 0.85F)) / SURGE_PARTICLES_PER_EDGE;
+                    PARTICLES.add(createParticle(knight, layer, edge, across, width, height, band, 1.6F));
                 }
             }
-
-            drawSprite(graphics, pose, texture, p.x, p.y, p.angle, drawSize, p.r, p.g, p.b, alpha);
         }
+        pendingSurges = 0;
+    }
+
+    private static void drawPass(GuiGraphics graphics, int width, int height, float band, float globalAlpha,
+                                 boolean additive, int statusHudBottom, int skillHudTop) {
+        for (int layer = 0; layer < 3; layer++) {
+            for (BorderParticle p : PARTICLES) {
+                if (p.layer != layer || p.additive != additive) continue;
+                float life = Mth.clamp(p.age / p.lifetime, 0F, 1F);
+                float size = Math.min(band * 1.1F, p.size * Mth.lerp(life, p.scaleStart, p.scaleEnd));
+                float alpha = p.baseAlpha * globalAlpha * (1F - smoothstep(0.72F, 1F, life));
+                ResourceLocation texture = p.frameTexture(life);
+
+                // Evaluate the trajectory at fixed time offsets so all three samples agree at any frame rate.
+                if (p.hasTrail) {
+                    for (int t = TRAIL_SAMPLES - 1; t >= 0; t--) {
+                        float age = p.age - (t + 1) * TRAIL_INTERVAL;
+                        if (age <= 0F) continue;
+                        float trailAlpha = alpha * 0.44F * (1F - (t + 1F) / (TRAIL_SAMPLES + 1F));
+                        drawSample(graphics, p, texture, age, size * (0.72F - 0.16F * t), trailAlpha,
+                                width, height, band, statusHudBottom, skillHudTop);
+                    }
+                }
+                drawSample(graphics, p, texture, p.age, size, alpha, width, height, band, statusHudBottom, skillHudTop);
+            }
+        }
+    }
+
+    private static void drawSample(GuiGraphics graphics, BorderParticle p, ResourceLocation texture, float age,
+                                   float size, float alpha, int width, int height, float band,
+                                   int statusHudBottom, int skillHudTop) {
+        float travel = p.travel(age);
+        float sway = p.sway(age);
+        float x = p.xAt(travel, sway);
+        float y = p.yAt(age, travel, sway);
+        float radius = size * 0.71F;
+        float depth = p.edge.depth(x, y, width, height);
+        float nearestEdge = Math.min(Math.min(x, width - x), Math.min(y, height - y));
+        float inside = p.outward ? nearestEdge : Math.max(nearestEdge, depth);
+        alpha *= smoothstep(0F, p.outward ? 0.10F : 0.24F, age);
+        alpha *= 1F - smoothstep(0.55F, p.innerLimit, (inside + radius * 0.8F) / band);
+        if (inside + radius > band * 1.12F) {
+            alpha *= 1F - smoothstep(band * 1.12F, band * 1.18F, inside + radius);
+        }
+        if (p.outward) alpha *= smoothstep(-radius - 5F, radius * 0.45F, depth);
+        if (alpha <= 0.015F) return;
+
+        float center = width * 0.5F;
+        alpha *= fadeAroundHud(x, y, radius, center - 110F, 20F, center + 110F, statusHudBottom);
+        if (skillHudTop < height - 20) {
+            alpha *= fadeAroundHud(x, y, radius, width - 256F, skillHudTop, width - 6F, height - 20F);
+        }
+        if (alpha <= 0.015F) return;
+        drawSprite(graphics, graphics.pose(), texture, x, y, p.angle + p.angularSpeed * age, size, p.r, p.g, p.b, alpha);
+    }
+
+    private static float fadeAroundHud(float x, float y, float radius,
+                                       float left, float top, float right, float bottom) {
+        float distance = Math.max(Math.max(left - x, x - right), Math.max(top - y, y - bottom));
+        return smoothstep(radius, radius + 5F, distance);
     }
 
     private static void drawSprite(GuiGraphics graphics, com.mojang.blaze3d.vertex.PoseStack pose,
@@ -403,105 +401,37 @@ final class ApocalypseBorderParticles {
         pose.popPose();
     }
 
-    /**
-     * Maps normalized perimeter coordinate u in [0, 1) and inward depth d onto a C1-smooth rounded rectangle
-     * inset from the viewport edge, so particles glide smoothly around all 4 corners with zero jumps.
-     */
-    private static void sampleRoundedRect(float u, float d, int width, int height, float band, float[] out) {
-        float w = width;
-        float h = height;
-        float inset = Mth.clamp(d, 2F, Math.min(w, h) * 0.25F);
-        float iw = Math.max(8F, w - 2F * inset);
-        float ih = Math.max(8F, h - 2F * inset);
-        float cr = Math.min(band * 0.78F, Math.min(iw, ih) * 0.28F);
-
-        float topLen = Math.max(0F, iw - 2F * cr);
-        float sideLen = Math.max(0F, ih - 2F * cr);
-        float arcLen = Mth.HALF_PI * cr;
-        float total = 2F * topLen + 2F * sideLen + 4F * arcLen;
-        float s = (u - (float) Math.floor(u)) * total;
-
-        // Top straight
-        if (s < topLen) {
-            out[0] = inset + cr + s;
-            out[1] = inset;
-            return;
+    private static BorderParticle spawnParticle(int knight, int width, int height, float band) {
+        Edge edge = pickEdge(knight, width, height);
+        float across = RNG.nextFloat();
+        if (knight == 4 && RNG.nextFloat() < 0.35F) {
+            across = across < 0.5F ? across * 0.36F : 1F - (1F - across) * 0.36F;
         }
-        s -= topLen;
-        // Top-Right corner arc (-PI/2 -> 0)
-        if (s < arcLen) {
-            float a = -Mth.HALF_PI + (s / Math.max(0.001F, arcLen)) * Mth.HALF_PI;
-            out[0] = (w - inset - cr) + Mth.cos(a) * cr;
-            out[1] = (inset + cr) + Mth.sin(a) * cr;
-            return;
-        }
-        s -= arcLen;
-        // Right straight
-        if (s < sideLen) {
-            out[0] = w - inset;
-            out[1] = inset + cr + s;
-            return;
-        }
-        s -= sideLen;
-        // Bottom-Right corner arc (0 -> PI/2)
-        if (s < arcLen) {
-            float a = (s / Math.max(0.001F, arcLen)) * Mth.HALF_PI;
-            out[0] = (w - inset - cr) + Mth.cos(a) * cr;
-            out[1] = (h - inset - cr) + Mth.sin(a) * cr;
-            return;
-        }
-        s -= arcLen;
-        // Bottom straight
-        if (s < topLen) {
-            out[0] = (w - inset - cr) - s;
-            out[1] = h - inset;
-            return;
-        }
-        s -= topLen;
-        // Bottom-Left corner arc (PI/2 -> PI)
-        if (s < arcLen) {
-            float a = Mth.HALF_PI + (s / Math.max(0.001F, arcLen)) * Mth.HALF_PI;
-            out[0] = (inset + cr) + Mth.cos(a) * cr;
-            out[1] = (h - inset - cr) + Mth.sin(a) * cr;
-            return;
-        }
-        s -= arcLen;
-        // Left straight
-        if (s < sideLen) {
-            out[0] = inset;
-            out[1] = (h - inset - cr) - s;
-            return;
-        }
-        s -= sideLen;
-        // Top-Left corner arc (PI -> 3*PI/2)
-        float a = Mth.PI + (s / Math.max(0.001F, arcLen)) * Mth.HALF_PI;
-        out[0] = (inset + cr) + Mth.cos(a) * cr;
-        out[1] = (inset + cr) + Mth.sin(a) * cr;
+        return createParticle(knight, pickLayer(knight), edge, across, width, height, band, 1F);
     }
 
-    private static BorderParticle createParticle(int knight, int layer, int width, int height, float band) {
+    private static Edge pickEdge(int knight, int width, int height) {
+        float top = width * (knight == 1 ? 0.72F : 1F);
+        float bottom = width * (knight == 1 ? 1.18F : knight == 3 ? 0.82F : 1F);
+        float side = height * (knight == 1 ? 1.1F : 1F);
+        float roll = RNG.nextFloat() * (top + bottom + 2F * side);
+        if (roll < top) return Edge.TOP;
+        if (roll < top + side) return Edge.RIGHT;
+        if (roll < top + side + bottom) return Edge.BOTTOM;
+        return Edge.LEFT;
+    }
+
+    private static BorderParticle createParticle(int knight, int layer, Edge edge, float across,
+                                                 int width, int height, float band, float surgeSpeed) {
         BorderParticle p = new BorderParticle();
         p.knight = knight;
-        p.u = RNG.nextFloat();
-        p.phase = RNG.nextFloat() * Mth.TWO_PI;
-        p.scaleStart = 0.86F;
-        p.scaleEnd = 1.06F;
-        p.speedMul = 1.0F;
-
-        // Parallax depth placement by layer
-        if (layer == 0) {
-            // Far outer soft mist / large edge silhouette
-            p.baseDepth = 3F + RNG.nextFloat() * (band * 0.42F);
-            p.waveAmp = range(1.5F, 3.2F);
-        } else if (layer == 1) {
-            // Core crisp vanilla sprites across primary border zone
-            p.baseDepth = 4F + (float) Math.pow(RNG.nextFloat(), 1.25) * Math.max(8F, band * 0.78F);
-            p.waveAmp = range(2.5F, 5.5F);
-        } else {
-            // Fine luminous stardust spanning the full feathered border width
-            p.baseDepth = 3F + RNG.nextFloat() * Math.max(10F, band * 0.96F);
-            p.waveAmp = range(3.0F, 6.5F);
-        }
+        p.layer = layer;
+        p.edge = edge;
+        p.phase = range(0F, Mth.TWO_PI);
+        p.angle = range(-0.18F, 0.18F);
+        p.outward = knight == 1 || knight == 4 && nextGoldOutward;
+        if (knight == 4) nextGoldOutward = !nextGoldOutward;
+        p.innerLimit = layer == 0 ? range(0.83F, 0.97F) : range(0.96F, 1.12F);
 
         switch (knight) {
             case 0 -> configureWhite(p, layer);
@@ -510,11 +440,39 @@ final class ApocalypseBorderParticles {
             case 3 -> configurePale(p, layer);
             default -> configureApocalypseGold(p, layer);
         }
+
+        float depth = p.outward ? band * range(0.48F, 0.92F) : range(-2F, 8F);
+        edge.place(p, across, depth, width, height);
+        float spread = (knight == 1 ? range(28F, 38F) : range(24F, 36F)) * Mth.DEG_TO_RAD;
+        float direction = p.outward ? -1F : 1F;
+        float scatter = range(-spread, spread);
+        float normalSpeed = direction * p.speed * surgeSpeed * band / 32F;
+        p.velocityX = normalSpeed * (edge.inX * Mth.cos(scatter) - edge.inY * Mth.sin(scatter));
+        p.velocityY = normalSpeed * (edge.inY * Mth.cos(scatter) + edge.inX * Mth.sin(scatter));
+        p.drag = switch (knight) {
+            case 0 -> range(0.7F, 1.05F);
+            case 1 -> range(0.4F, 0.65F);
+            case 2 -> range(0.6F, 0.85F);
+            default -> range(0.52F, 0.78F);
+        };
+        float sway = switch (knight) {
+            case 0 -> range(1.3F, 3.5F);
+            case 2 -> range(1.8F, 4.8F);
+            case 3 -> range(0.6F, 1.8F);
+            default -> range(0.4F, 1.4F);
+        };
+        p.swayX = -edge.inY * sway;
+        p.swayY = edge.inX * sway;
+        p.driftY = switch (knight) {
+            case 0 -> -range(0.6F, 1.8F);
+            case 1 -> -range(4F, 8F) * band / 32F;
+            case 3 -> range(1F, 2.4F);
+            default -> 0F;
+        };
         return p;
     }
 
     private static void configureWhite(BorderParticle p, int layer) {
-        // Pestilence: layered emerald miasma, potion swirls & trailing acid spores
         if (layer == 0) {
             p.frames = WHITE_MIST;
             p.setColor(0x2EA84C);
@@ -522,7 +480,7 @@ final class ApocalypseBorderParticles {
             p.size = range(16F, 22F);
             p.additive = false;
             p.angularSpeed = range(-0.18F, 0.18F);
-            p.tangentSpeed = range(11F, 18F);
+            p.speed = range(11F, 18F);
             p.lifetime = range(4.0F, 6.0F);
         } else if (layer == 2) {
             p.frames = WHITE_GLITTER;
@@ -532,7 +490,7 @@ final class ApocalypseBorderParticles {
             p.additive = true;
             p.hasTrail = true;
             p.angularSpeed = range(-0.55F, 0.55F);
-            p.tangentSpeed = range(26F, 42F);
+            p.speed = range(26F, 42F);
             p.lifetime = range(2.4F, 4.0F);
         } else {
             float pick = RNG.nextFloat();
@@ -559,16 +517,13 @@ final class ApocalypseBorderParticles {
                 p.hasTrail = true;
                 p.angularSpeed = range(-0.5F, 0.5F);
             }
-            p.tangentSpeed = range(18F, 32F);
+            p.speed = range(18F, 32F);
             p.lifetime = range(3.0F, 4.8F);
         }
         p.waveFreq = range(0.95F, 1.55F);
     }
 
     private static void configureRed(BorderParticle p, int layer) {
-        // Strife: blazing flames, molten embers & fiery comet sparks sweeping upward on both left & right sides
-        boolean onRightHalf = p.u > 0.22F && p.u < 0.62F;
-        float dirSign = onRightHalf ? -1F : 1F; // Right side flows CCW (upward), left side flows CW (upward)!
         if (layer == 0) {
             p.frames = RED_HAZE;
             p.setColor(0xB82418);
@@ -576,7 +531,7 @@ final class ApocalypseBorderParticles {
             p.size = range(15F, 21F);
             p.additive = false;
             p.angularSpeed = range(-0.2F, 0.2F);
-            p.tangentSpeed = dirSign * range(14F, 22F);
+            p.speed = range(14F, 22F);
             p.lifetime = range(3.4F, 5.2F);
         } else if (layer == 2) {
             p.frames = RED_SPARK;
@@ -586,7 +541,7 @@ final class ApocalypseBorderParticles {
             p.additive = true;
             p.hasTrail = true;
             p.angularSpeed = range(-0.8F, 0.8F);
-            p.tangentSpeed = dirSign * range(34F, 56F);
+            p.speed = range(34F, 56F);
             p.lifetime = range(1.9F, 3.2F);
         } else {
             float pick = RNG.nextFloat();
@@ -613,17 +568,17 @@ final class ApocalypseBorderParticles {
                 p.size = range(9F, 13F);
                 p.additive = true;
                 p.angularSpeed = 0F;
+                p.hasTrail = true;
             }
             p.scaleStart = 0.96F;
             p.scaleEnd = 0.64F;
-            p.tangentSpeed = dirSign * range(24F, 44F);
+            p.speed = range(24F, 44F);
             p.lifetime = range(2.3F, 3.8F);
         }
         p.waveFreq = range(1.25F, 1.95F);
     }
 
     private static void configureBlack(BorderParticle p, int layer) {
-        // Famine: counter-clockwise void shroud, deep violet dust & trailing arcane glyphs
         if (layer == 0) {
             p.frames = BLACK_SMOKE;
             p.setColor(0x47177A);
@@ -633,7 +588,7 @@ final class ApocalypseBorderParticles {
             p.scaleStart = 0.88F;
             p.scaleEnd = 1.24F;
             p.angularSpeed = range(-0.2F, 0.2F);
-            p.tangentSpeed = -range(10F, 18F);
+            p.speed = range(10F, 18F);
             p.lifetime = range(4.2F, 6.2F);
         } else if (layer == 2) {
             p.frames = BLACK_VOID;
@@ -643,7 +598,7 @@ final class ApocalypseBorderParticles {
             p.additive = true;
             p.hasTrail = true;
             p.angularSpeed = range(-0.7F, 0.7F);
-            p.tangentSpeed = -range(26F, 42F);
+            p.speed = range(26F, 42F);
             p.lifetime = range(2.5F, 4.2F);
         } else {
             float pick = RNG.nextFloat();
@@ -664,14 +619,13 @@ final class ApocalypseBorderParticles {
                 p.hasTrail = true;
                 p.angularSpeed = 0F;
             }
-            p.tangentSpeed = -range(16F, 30F);
+            p.speed = range(16F, 30F);
             p.lifetime = range(3.2F, 5.2F);
         }
         p.waveFreq = range(0.85F, 1.4F);
     }
 
     private static void configurePale(BorderParticle p, int layer) {
-        // Death: drifting phantom soul specters, trailing cyan soul fire & icy frost stars
         if (layer == 0) {
             p.frames = PALE_SOUL;
             p.setColor(0xA6F7FF);
@@ -679,7 +633,7 @@ final class ApocalypseBorderParticles {
             p.size = range(15F, 21F);
             p.additive = false;
             p.angularSpeed = 0F;
-            p.tangentSpeed = range(10F, 17F);
+            p.speed = range(10F, 17F);
             p.lifetime = range(4.2F, 6.2F);
         } else if (layer == 2) {
             p.frames = PALE_GLOW;
@@ -689,7 +643,7 @@ final class ApocalypseBorderParticles {
             p.additive = true;
             p.hasTrail = true;
             p.angularSpeed = range(-0.35F, 0.35F);
-            p.tangentSpeed = range(24F, 40F);
+            p.speed = range(24F, 40F);
             p.lifetime = range(2.6F, 4.2F);
         } else {
             float pick = RNG.nextFloat();
@@ -717,14 +671,13 @@ final class ApocalypseBorderParticles {
                 p.hasTrail = true;
                 p.angularSpeed = 0F;
             }
-            p.tangentSpeed = range(16F, 28F);
+            p.speed = range(16F, 28F);
             p.lifetime = range(3.2F, 5.0F);
         }
         p.waveFreq = range(0.85F, 1.45F);
     }
 
     private static void configureApocalypseGold(BorderParticle p, int layer) {
-        // 4-Seal Climax: sacred apocalyptic golden glints weaving around the four-horsemen border
         boolean glint = RNG.nextFloat() < 0.58F;
         p.frames = glint ? GOLD_GLINT : GOLD_SPARK;
         p.setColor(RNG.nextFloat() < 0.55F ? 0xFFE694 : 0xFFF7D6);
@@ -733,7 +686,7 @@ final class ApocalypseBorderParticles {
         p.additive = true;
         p.hasTrail = true;
         p.angularSpeed = range(-0.6F, 0.6F);
-        p.tangentSpeed = (RNG.nextBoolean() ? 1F : -1F) * range(24F, 42F);
+        p.speed = range(24F, 42F);
         p.lifetime = range(2.4F, 4.0F);
         p.waveFreq = range(1.0F, 1.6F);
     }
@@ -789,7 +742,7 @@ final class ApocalypseBorderParticles {
     }
 
     private static float borderBand(int width, int height) {
-        return Mth.clamp(Math.min(width, height) * 0.11F, 26F, 46F);
+        return Math.min(width, height) * 0.11F;
     }
 
     private static float smoothstep(float edge0, float edge1, float x) {
@@ -821,25 +774,67 @@ final class ApocalypseBorderParticles {
         return out;
     }
 
+    private enum Edge {
+        TOP(0F, 1F),
+        RIGHT(-1F, 0F),
+        BOTTOM(0F, -1F),
+        LEFT(1F, 0F);
+
+        final float inX;
+        final float inY;
+
+        Edge(float inX, float inY) {
+            this.inX = inX;
+            this.inY = inY;
+        }
+
+        void place(BorderParticle p, float across, float depth, int width, int height) {
+            p.startX = switch (this) {
+                case TOP, BOTTOM -> across * width;
+                case RIGHT -> width - depth;
+                case LEFT -> depth;
+            };
+            p.startY = switch (this) {
+                case LEFT, RIGHT -> across * height;
+                case TOP -> depth;
+                case BOTTOM -> height - depth;
+            };
+        }
+
+        float depth(float x, float y, int width, int height) {
+            return switch (this) {
+                case TOP -> y;
+                case RIGHT -> width - x;
+                case BOTTOM -> height - y;
+                case LEFT -> x;
+            };
+        }
+    }
+
     private static final class BorderParticle {
         int knight;
-        float u;
-        float baseDepth;
-        float depthDrift;
-        float x;
-        float y;
-        float tangentSpeed;
-        float speedMul = 1F;
+        int layer;
+        Edge edge;
+        boolean outward;
+        float innerLimit;
+        float startX;
+        float startY;
+        float velocityX;
+        float velocityY;
+        float swayX;
+        float swayY;
+        float driftY;
+        float drag;
+        float speed;
         float age;
         float lifetime;
         float size;
-        float scaleStart;
-        float scaleEnd;
+        float scaleStart = 0.86F;
+        float scaleEnd = 1.06F;
         float angle;
         float angularSpeed;
         float phase;
         float waveFreq;
-        float waveAmp;
         float r = 1F;
         float g = 1F;
         float b = 1F;
@@ -849,26 +844,32 @@ final class ApocalypseBorderParticles {
         int staticFrameIndex = -1;
         ResourceLocation[] frames;
 
-        float trailTimer;
-        int trailCount;
-        final float[] trailX = new float[TRAIL_SAMPLES];
-        final float[] trailY = new float[TRAIL_SAMPLES];
-
-        void initPos(float startX, float startY) {
-            x = startX;
-            y = startY;
-            trailCount = 0;
-            trailTimer = 0F;
+        float travel(float time) {
+            // Integrate exponential drag over the particle's age to avoid frame-dependent motion.
+            return (1F - (float) Math.exp(-drag * time)) / drag;
         }
 
-        void pushTrail(float px, float py) {
-            for (int i = TRAIL_SAMPLES - 1; i > 0; i--) {
-                trailX[i] = trailX[i - 1];
-                trailY[i] = trailY[i - 1];
-            }
-            trailX[0] = px;
-            trailY[0] = py;
-            if (trailCount < TRAIL_SAMPLES) trailCount++;
+        float sway(float time) {
+            return Mth.sin(phase + time * waveFreq) - Mth.sin(phase);
+        }
+
+        float xAt(float travel, float sway) {
+            return startX + velocityX * travel + swayX * sway;
+        }
+
+        float yAt(float time, float travel, float sway) {
+            return startY + velocityY * travel + swayY * sway + driftY * time;
+        }
+
+        void resize(float scaleX, float scaleY) {
+            // Scaling the entire trajectory also scales every historical trail sample.
+            startX *= scaleX;
+            startY *= scaleY;
+            velocityX *= scaleX;
+            velocityY *= scaleY;
+            swayX *= scaleX;
+            swayY *= scaleY;
+            driftY *= scaleY;
         }
 
         void setColor(int rgb) {

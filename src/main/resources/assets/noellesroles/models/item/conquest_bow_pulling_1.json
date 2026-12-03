@@ -1,0 +1,6 @@
+{
+  "parent": "noellesroles:item/conquest_bow",
+  "textures": {
+    "layer0": "noellesroles:item/conquest_bow_pulling_1"
+  }
+}

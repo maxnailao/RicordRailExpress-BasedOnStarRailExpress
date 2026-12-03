@@ -4738,6 +4738,8 @@
   "apocalypse.hud.resonance_notice": "天啟共鳴已觸發，你的覺醒門檻已大幅降低！",
   "apocalypse.hud.trial_time": "%s/%s 秒",
   "apocalypse.hud.weapon_cooldown": "%s  冷卻 %s秒",
+  "apocalypse.hud.temp_shield": "臨時護盾  %s秒",
+  "apocalypse.hud.temp_shield_multi": "臨時護盾 ×%s  %s秒",
   "apocalypse.bounty.select": "點擊頭像發布赤紅懸賞（消耗 %s 金幣）",
   "apocalypse.bounty.cooldown": "赤紅懸賞冷卻中：%s 秒",
   "apocalypse.bounty.insufficient_funds": "金幣不足（需要 %s 金幣）",

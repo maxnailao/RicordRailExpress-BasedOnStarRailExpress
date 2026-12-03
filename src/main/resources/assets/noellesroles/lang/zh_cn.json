@@ -5609,6 +5609,8 @@
   "apocalypse.hud.resonance_notice": "天启共鸣已触发，你的觉醒门槛已大幅降低！",
   "apocalypse.hud.trial_time": "%s/%s 秒",
   "apocalypse.hud.weapon_cooldown": "%s  冷却 %s秒",
+  "apocalypse.hud.temp_shield": "临时护盾  %s秒",
+  "apocalypse.hud.temp_shield_multi": "临时护盾 ×%s  %s秒",
   "apocalypse.bounty.select": "点击头像发布赤红悬赏（消耗 %s 金币）",
   "apocalypse.bounty.cooldown": "赤红悬赏冷却中：%s 秒",
   "apocalypse.bounty.insufficient_funds": "金币不足（需要 %s 金币）",

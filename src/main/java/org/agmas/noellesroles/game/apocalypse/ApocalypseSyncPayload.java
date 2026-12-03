@@ -16,7 +16,8 @@ public record ApocalypseSyncPayload(String knight, Stage stage, boolean resonanc
                                     int revealedMask,
                                     List<Line> lines, List<Highlight> highlights,
                                     int bountyCooldownTicks, @Nullable UUID bountyTarget, int bountyRemainingTicks,
-                                    boolean bountyPaused) implements CustomPacketPayload {
+                                    boolean bountyPaused, int tempShieldCount, int tempShieldRemainingTicks,
+                                    int tempShieldMaxTicks) implements CustomPacketPayload {
     public static final Type<ApocalypseSyncPayload> ID = new Type<>(Noellesroles.id("apocalypse_sync"));
     public static final StreamCodec<FriendlyByteBuf, ApocalypseSyncPayload> CODEC =
             StreamCodec.ofMember(ApocalypseSyncPayload::write, ApocalypseSyncPayload::read);
@@ -64,7 +65,7 @@ public record ApocalypseSyncPayload(String knight, Stage stage, boolean resonanc
     }
 
     public ApocalypseSyncPayload(String knight, Stage stage, boolean resonance, boolean crusade, List<Line> lines) {
-        this(knight, stage, resonance, crusade, 0, lines, List.of(), 0, null, 0, false);
+        this(knight, stage, resonance, crusade, 0, lines, List.of(), 0, null, 0, false, 0, 0, 0);
     }
 
     boolean shouldSend(@Nullable ApocalypseSyncPayload previous, boolean refreshTimers) {
@@ -76,7 +77,10 @@ public record ApocalypseSyncPayload(String knight, Stage stage, boolean resonanc
                 || !java.util.Objects.equals(bountyTarget, previous.bountyTarget)
                 || bountyPaused != previous.bountyPaused
                 || (bountyCooldownTicks > 0) != (previous.bountyCooldownTicks > 0)
-                || (bountyRemainingTicks > 0) != (previous.bountyRemainingTicks > 0);
+                || (bountyRemainingTicks > 0) != (previous.bountyRemainingTicks > 0)
+                || tempShieldCount != previous.tempShieldCount
+                || tempShieldMaxTicks != previous.tempShieldMaxTicks
+                || (tempShieldRemainingTicks > 0) != (previous.tempShieldRemainingTicks > 0);
     }
 
     public static void register() {
@@ -97,12 +101,16 @@ public record ApocalypseSyncPayload(String knight, Stage stage, boolean resonanc
         buf.writeNullable(bountyTarget, (buffer, target) -> buffer.writeUUID(target));
         buf.writeVarInt(bountyRemainingTicks);
         buf.writeBoolean(bountyPaused);
+        buf.writeVarInt(tempShieldCount);
+        buf.writeVarInt(tempShieldRemainingTicks);
+        buf.writeVarInt(tempShieldMaxTicks);
     }
 
     private static ApocalypseSyncPayload read(FriendlyByteBuf buf) {
         return new ApocalypseSyncPayload(buf.readUtf(), buf.readEnum(Stage.class), buf.readBoolean(),
                 buf.readBoolean(), buf.readVarInt(), buf.readList(Line::read), buf.readList(Highlight::read),
-                buf.readVarInt(), buf.readNullable(buffer -> buffer.readUUID()), buf.readVarInt(), buf.readBoolean());
+                buf.readVarInt(), buf.readNullable(buffer -> buffer.readUUID()), buf.readVarInt(), buf.readBoolean(),
+                buf.readVarInt(), buf.readVarInt(), buf.readVarInt());
     }
 
     @Override
