@@ -3233,10 +3233,12 @@ public class RoleShopHandler {
                     ModRoles.FITTER_ID, FITTER_SHOP);
         }
 
-        // 鹈鹕商店
+        // 鹈鹕商店（黑骑士『恶食』共享）
         {
             ShopContent.customEntries.put(
                     ModRoles.PELICAN_ID, PELICAN_SHOP);
+            ShopContent.customEntries.put(
+                    ModRoles.BLACK_KNIGHT.getIdentifier(), PELICAN_SHOP);
         }
 
         // 教父商店
