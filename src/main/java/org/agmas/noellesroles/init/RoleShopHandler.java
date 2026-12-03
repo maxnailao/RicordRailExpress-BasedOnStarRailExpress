@@ -2074,7 +2074,7 @@ public class RoleShopHandler {
             ShopContent.customEntries.put(ModRoles.MONITOR.getIdentifier(), SHOP);
         }
 
-        // 死灵法师/纵火者/猫死灵法师 商店 (共享列表)
+        // 死灵法师/纵火者/猫死灵法师/苍白骑士 商店 (共享列表)
         {
             var NECROMANCER_SHOP = new ArrayList<ShopEntry>();
             NECROMANCER_SHOP.add(new ShopEntry(TMMItems.LOCKPICK.getDefaultInstance(), 100,
@@ -2082,6 +2082,7 @@ public class RoleShopHandler {
             ShopContent.customEntries.put(SERoles.NECROMANCER.getIdentifier(), NECROMANCER_SHOP);
             ShopContent.customEntries.put(SERoles.ARSONIST.getIdentifier(), NECROMANCER_SHOP);
             ShopContent.customEntries.put(BounsRoles.CAT_NECROMANCER.getIdentifier(), NECROMANCER_SHOP);
+            ShopContent.customEntries.put(ModRoles.PALE_KNIGHT.getIdentifier(), NECROMANCER_SHOP);
 
             {
                 var CAT_KILLER_SHOP = new ArrayList<>(NECROMANCER_SHOP);
