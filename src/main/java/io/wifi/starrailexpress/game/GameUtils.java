@@ -468,6 +468,10 @@ public class GameUtils {
         } else {
             // 重新加载当前地图配置，确保获取最新配置
             MapManager.loadMap(world, areas.mapName);
+            // 若上一局停留在狼人杀专用无房间地图（如 langrensha），非狼人杀模式自动切回常规随机地图
+            if (areas.getRoomCount() <= 0 && areas.werewolfConfig != null) {
+                MapManager.loadRandomMap(world);
+            }
         }
         if (io.wifi.starrailexpress.mapsystem.MapPackageLoader.activeState(world).isEmpty()) {
             MapResetManager.loadArea(world);
@@ -959,7 +963,7 @@ public class GameUtils {
         Collections.shuffle(players);
         int roomNumber = 0;
         int i = 0;
-        int roomCount = areas.getRoomCount(); // Get room count from config
+        int roomCount = Math.max(1, areas.getRoomCount()); // 防止无房间配置地图（如狼人杀图）触发 / by zero
         for (ServerPlayer serverPlayerEntity : players) {
             ItemStack itemStack = new ItemStack(TMMItems.KEY);
             roomNumber = i % roomCount + 1;

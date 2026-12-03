@@ -980,6 +980,9 @@ public class MapManager {
         List<String> availableMaps = getAvailableMaps(serverWorld);
         availableMaps.removeIf(
                 e -> {
+                    if (isRoomlessSpecialMap(serverWorld, e)) {
+                        return true;
+                    }
                     final var first = MapConfig.getInstance().maps.stream().filter(mapEntry -> mapEntry.id.equals(e))
                             .findFirst();
                     AtomicBoolean isNotAvailable = new AtomicBoolean(false);
@@ -1004,6 +1007,20 @@ public class MapManager {
         SRE.LOGGER.info("Randomly selected map: " + randomMap);
 
         return loadMap(serverWorld, randomMap);
+    }
+
+    /** 排除 roomCount<=0 的专用地图（如狼人杀图 langrensha），避免常规模式随机抽到。 */
+    private static boolean isRoomlessSpecialMap(ServerLevel serverWorld, String mapName) {
+        try {
+            Path path = resolveMapConfigPath(serverWorld, mapName);
+            if (!Files.isRegularFile(path)) return false;
+            try (FileReader reader = new FileReader(path.toFile())) {
+                JsonObject obj = JsonParser.parseReader(reader).getAsJsonObject();
+                return obj.has("roomCount") && obj.get("roomCount").getAsInt() <= 0;
+            }
+        } catch (Exception ignored) {
+            return false;
+        }
     }
 
     /**
