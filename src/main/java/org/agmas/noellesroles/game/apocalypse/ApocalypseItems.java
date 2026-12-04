@@ -2,6 +2,7 @@ package org.agmas.noellesroles.game.apocalypse;
 
 import io.wifi.starrailexpress.index.TMMItems;
 import net.fabricmc.fabric.api.event.player.AttackEntityCallback;
+import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.sounds.SoundEvents;
 import net.minecraft.sounds.SoundSource;
@@ -18,6 +19,7 @@ import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.phys.EntityHitResult;
 import org.agmas.noellesroles.game.apocalypse.ApocalypseManager.Knight;
+import org.agmas.noellesroles.game.apocalypse.ApocalypseManager.Round;
 import org.agmas.noellesroles.init.ModItems;
 import org.agmas.noellesroles.utils.RoleUtils;
 
@@ -111,7 +113,7 @@ public final class ApocalypseItems {
             float power = getPowerForTime(getUseDuration(bow, owner) - remaining);
             ItemStack arrowStack = ammunition(owner);
             if (power < 0.1F || arrowStack.isEmpty()) return;
-            var arrow = new PestilenceProjectile(level);
+            var arrow = new PestilenceProjectile(owner.serverLevel());
             arrow.setOwner(owner);
             arrow.setPos(owner.getX(), owner.getEyeY() - 0.1, owner.getZ());
             arrow.shootFromRotation(owner, owner.getXRot(), owner.getYRot(), 0, power * 3, 1);
@@ -133,8 +135,22 @@ public final class ApocalypseItems {
     }
 
     private static final class PestilenceProjectile extends Arrow {
-        PestilenceProjectile(Level level) {
+        private final Round round;
+
+        PestilenceProjectile(ServerLevel level) {
             super(EntityType.ARROW, level);
+            round = ApocalypseManager.round(level);
+        }
+
+        @Override
+        public boolean shouldBeSaved() {
+            // The vanilla arrow type cannot restore this projectile's round or poison behavior.
+            return false;
+        }
+
+        @Override
+        public boolean canUsePortal(boolean allowPassengers) {
+            return false;
         }
 
         @Override
@@ -145,17 +161,23 @@ public final class ApocalypseItems {
 
         @Override
         protected void onHitEntity(EntityHitResult hit) {
-            if (getOwner() instanceof ServerPlayer owner && hit.getEntity() instanceof ServerPlayer victim) {
-                ApocalypseManager.round(owner.serverLevel()).combat.arrow(owner, victim);
+            if (getOwner() instanceof ServerPlayer owner && owner.level() == level()
+                    && hit.getEntity() instanceof ServerPlayer victim) {
+                round.combat.arrow(owner, victim);
             }
             discard();
         }
 
         @Override
         public void tick() {
+            ServerLevel level = (ServerLevel) level();
+            if (ApocalypseManager.currentRound(level) != round || !ApocalypseManager.running(level)) {
+                discard();
+                return;
+            }
             super.tick();
-            if (!level().isClientSide && level() instanceof net.minecraft.server.level.ServerLevel serverLevel && tickCount % 2 == 0) {
-                io.wifi.starrailexpress.util.ParticleFx.burst(serverLevel,
+            if (!isRemoved() && tickCount % 2 == 0) {
+                io.wifi.starrailexpress.util.ParticleFx.burst(level,
                         net.minecraft.core.particles.ParticleTypes.WITCH, getX(), getY(), getZ(), 3, 0.08, 0.08, 0.08, 0.01);
             }
         }

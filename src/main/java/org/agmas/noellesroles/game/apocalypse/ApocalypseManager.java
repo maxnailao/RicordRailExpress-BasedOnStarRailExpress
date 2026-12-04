@@ -241,6 +241,10 @@ public final class ApocalypseManager {
         return ROUNDS.computeIfAbsent(level, ignored -> new Round());
     }
 
+    static Round currentRound(ServerLevel level) {
+        return ROUNDS.get(level);
+    }
+
     static boolean running(ServerLevel level) {
         return SREGameWorldComponent.KEY.get(level).isRunning();
     }
