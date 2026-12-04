@@ -67,8 +67,11 @@ public final class ApocalypseManager {
     enum Knight {
         WHITE, RED, BLACK, PALE;
 
+        private static final Knight[] ALL = values();
+        private final String id = name().toLowerCase(Locale.ROOT);
+
         String id() {
-            return name().toLowerCase(Locale.ROOT);
+            return id;
         }
 
         SRERole host() {
@@ -91,7 +94,7 @@ public final class ApocalypseManager {
 
         static Knight forRole(SRERole role, boolean awakened) {
             if (role == null) return null;
-            for (Knight knight : values()) {
+            for (Knight knight : ALL) {
                 if (role == (awakened ? knight.role() : knight.host())) return knight;
             }
             return null;
@@ -292,16 +295,25 @@ public final class ApocalypseManager {
         boolean paused = paused(level);
         if (!paused) round.ticks++;
         List<ServerPlayer> alive = level.players().stream().filter(ApocalypseManager::alive).toList();
-        boolean relevant = !round.revealed.isEmpty() || alive.stream()
+        List<ServerPlayer> knights = alive.stream()
+                .filter(player -> Knight.forRole(RoleUtils.getPlayerRole(player), true) != null).toList();
+        int revealedMask = revealedMask(round);
+        boolean combatActive = revealedMask != 0 || !knights.isEmpty();
+        boolean relevant = combatActive || alive.stream()
                 .anyMatch(p -> Knight.forRole(RoleUtils.getPlayerRole(p), false) != null);
         if (relevant && level.getGameTime() % 10 == 0) round.bodies = bodies(level);
-        if (!paused && relevant) round.combat.tick(level, round, alive);
+        if (!paused && combatActive) round.combat.tick(level, round, alive);
         if (paused && relevant && level.getGameTime() % 40 == 0) round.combat.refreshPaused(level, round);
         updateCrusade(level, round, alive);
+        if (!relevant && round.sent.isEmpty()) return;
+        boolean refreshTimers = level.getGameTime() % 20 == 0;
         for (ServerPlayer player : level.players()) {
             SRERole role = RoleUtils.getPlayerRole(player);
-            Knight knight = alive(player) ? Knight.forRole(role, true) : null;
-            Knight host = alive(player) && knight == null ? Knight.forRole(role, false) : null;
+            boolean playerAlive = alive(player);
+            Knight knight = playerAlive ? Knight.forRole(role, true) : null;
+            Knight host = playerAlive && knight == null ? Knight.forRole(role, false) : null;
+            var previous = round.sent.get(player.getUUID());
+            if (host == null && !combatActive && previous == null) continue;
             Progress progress = host != null || knight != null ? round.progress(player) : null;
             if (host != null && progress.host != host) {
                 resetTrial(progress);
@@ -332,8 +344,7 @@ public final class ApocalypseManager {
                 lines = round.combat.status(player, knight, progress, round);
             }
             Knight display = knight == null ? host : knight;
-            List<Highlight> highlights = highlights(player, knight, round, alive);
-            int revealedMask = revealedMask(round);
+            List<Highlight> highlights = highlights(player, knight, round, knights, previous);
             boolean red = knight == Knight.RED;
             boolean hasTempShield = knight != null && progress != null && !progress.shields.isEmpty();
             int tempShieldCount = hasTempShield ? progress.shields.size() : 0;
@@ -345,9 +356,13 @@ public final class ApocalypseManager {
                     red ? progress.bountyCooldown : 0, red ? progress.bounty : null,
                     red && progress.bounty != null ? progress.bountyTime : 0, paused,
                     tempShieldCount, tempShieldRemainingTicks, tempShieldMaxTicks);
-            if (ServerPlayNetworking.canSend(player, ApocalypseSyncPayload.ID)
-                    && packet.shouldSend(round.sent.get(player.getUUID()), level.getGameTime() % 20 == 0)) {
-                round.sent.put(player.getUUID(), packet);
+            if (packet.shouldSend(previous, refreshTimers)
+                    && ServerPlayNetworking.canSend(player, ApocalypseSyncPayload.ID)) {
+                if (stage == Stage.HIDDEN && revealedMask == 0 && highlights.isEmpty()) {
+                    round.sent.remove(player.getUUID());
+                } else {
+                    round.sent.put(player.getUUID(), packet);
+                }
                 ServerPlayNetworking.send(player, packet);
             }
         }
@@ -657,40 +672,47 @@ public final class ApocalypseManager {
         round.crusade.addAll(next);
     }
 
-    private static List<Highlight> highlights(ServerPlayer viewer, Knight own, Round round, List<ServerPlayer> alive) {
+    private static List<Highlight> highlights(ServerPlayer viewer, Knight own, Round round,
+            List<ServerPlayer> knights, ApocalypseSyncPayload previous) {
+        if (knights.isEmpty() && own != Knight.PALE) return List.of();
+        boolean refreshPositions = viewer.serverLevel().getGameTime() % 10 == 0;
         Map<Integer, Highlight> marks = new LinkedHashMap<>();
-        for (ServerPlayer target : alive) {
+        for (ServerPlayer target : knights) {
             if (target == viewer) continue;
             Progress progress = round.progress.get(target.getUUID());
             Knight knight = Knight.forRole(RoleUtils.getPlayerRole(target), true);
             if (knight == null || progress == null) continue;
             int color = round.crusade.contains(target.getUUID()) ? 0xFFFF4B47 : 0xFF000000 | knight.role().color();
             boolean global = round.crusade.contains(target.getUUID()) || progress.exposure > 0;
-            if (global || own != null) marks.put(target.getId(), highlight(viewer, target, color, !global, round));
+            if (global || own != null) {
+                marks.put(target.getId(), highlight(viewer, target, color, !global, previous, refreshPositions));
+            }
         }
-        for (ServerPlayer owner : alive) {
+        for (ServerPlayer owner : knights) {
             if (RoleUtils.getPlayerRole(owner) != ModRoles.RED_KNIGHT) continue;
             Progress progress = round.progress.get(owner.getUUID());
             if (progress == null || progress.bounty == null) continue;
             ServerPlayer target = findPlayer(owner.serverLevel(), progress.bounty);
             if (alive(target) && target != viewer && (progress.bountyExposure > 0
                     || ApocalypseKnightRole.isKnight(RoleUtils.getPlayerRole(target)))) {
-                marks.put(target.getId(), highlight(viewer, target, 0xFFFF353E, false, round));
+                marks.put(target.getId(), highlight(viewer, target, 0xFFFF353E, false, previous, refreshPositions));
             }
         }
         if (own == Knight.PALE) {
             for (PlayerBodyEntity body : round.bodies) {
-                if (!body.isRemoved()) marks.put(body.getId(), highlight(viewer, body, 0xFFACE8BF, false, round));
+                if (!body.isRemoved()) {
+                    marks.put(body.getId(), highlight(viewer, body, 0xFFACE8BF, false, previous, refreshPositions));
+                }
             }
         }
         return List.copyOf(marks.values());
     }
 
-    private static Highlight highlight(ServerPlayer viewer, Entity target, int color, boolean instinctOnly, Round round) {
+    private static Highlight highlight(ServerPlayer viewer, Entity target, int color, boolean instinctOnly,
+            ApocalypseSyncPayload previous, boolean refreshPositions) {
         net.minecraft.core.BlockPos position = null;
         if (!PlayerLookup.tracking(target).contains(viewer)) {
-            var previous = round.sent.get(viewer.getUUID());
-            if (previous != null && viewer.serverLevel().getGameTime() % 10 != 0) {
+            if (previous != null && !refreshPositions) {
                 for (Highlight mark : previous.highlights()) {
                     if (mark.entityId() == target.getId()) {
                         position = mark.fallbackPosition();
@@ -698,7 +720,7 @@ public final class ApocalypseManager {
                     }
                 }
             }
-            if (position == null || viewer.serverLevel().getGameTime() % 10 == 0) position = target.blockPosition();
+            if (position == null) position = target.blockPosition();
         }
         return new Highlight(target.getId(), color, instinctOnly, position);
     }
