@@ -433,6 +433,12 @@ public final class ApocalypseCombat {
         if (speed != null) speed.removeModifier(SOULFIRE);
     }
 
+    void clearHazards(ServerLevel level) {
+        marks.clear();
+        mists.clear();
+        for (ServerPlayer player : level.players()) player.removeEffect(ModEffects.APOCALYPSE_HUNGER);
+    }
+
     boolean rage(ServerPlayer player) {
         if (!usable(player, Knight.RED)) return false;
         Progress p = round(player.serverLevel()).progress(player);

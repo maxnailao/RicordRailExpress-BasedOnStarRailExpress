@@ -302,7 +302,18 @@ public final class ApocalypseManager {
         if (!paused) round.ticks++;
         List<ServerPlayer> alive = level.players().stream().filter(ApocalypseManager::alive).toList();
         List<ServerPlayer> knights = alive.stream()
-                .filter(player -> Knight.forRole(RoleUtils.getPlayerRole(player), true) != null).toList();
+                .filter(player -> player.isAlive() && Knight.forRole(RoleUtils.getPlayerRole(player), true) != null)
+                .toList();
+        boolean momentEnded = !paused && !round.revealed.isEmpty() && knights.isEmpty()
+                && level.players().stream().noneMatch(player -> player.isAlive()
+                        && (player.isCreative() || PelicanManager.isStashed(player))
+                        && round.revealed.contains(Knight.forRole(RoleUtils.getPlayerRole(player), true)));
+        if (momentEnded) {
+            round.revealed.clear();
+            round.crusade.clear();
+            round.combat.clearHazards(level);
+            MomentManager.end(level, MomentType.APOCALYPSE);
+        }
         int revealedMask = revealedMask(round);
         boolean combatActive = revealedMask != 0 || !knights.isEmpty();
         boolean relevant = combatActive || alive.stream()
@@ -311,7 +322,7 @@ public final class ApocalypseManager {
         if (!paused && combatActive) round.combat.tick(level, round, alive);
         if (paused && relevant && level.getGameTime() % 40 == 0) round.combat.refreshPaused(level, round);
         updateCrusade(level, round, alive);
-        if (!relevant && round.sent.isEmpty()) return;
+        if (!momentEnded && !relevant && round.sent.isEmpty()) return;
         boolean refreshTimers = level.getGameTime() % 20 == 0;
         for (ServerPlayer player : level.players()) {
             SRERole role = RoleUtils.getPlayerRole(player);
@@ -319,7 +330,7 @@ public final class ApocalypseManager {
             Knight knight = playerAlive ? Knight.forRole(role, true) : null;
             Knight host = playerAlive && knight == null ? Knight.forRole(role, false) : null;
             var previous = round.sent.get(player.getUUID());
-            if (host == null && !combatActive && previous == null) continue;
+            if (!momentEnded && host == null && !combatActive && previous == null) continue;
             Progress progress = host != null || knight != null ? round.progress(player) : null;
             if (host != null && progress.host != host) {
                 resetTrial(progress);
@@ -362,7 +373,7 @@ public final class ApocalypseManager {
                     red ? progress.bountyCooldown : 0, red ? progress.bounty : null,
                     red && progress.bounty != null ? progress.bountyTime : 0, paused,
                     tempShieldCount, tempShieldRemainingTicks, tempShieldMaxTicks);
-            if (packet.shouldSend(previous, refreshTimers)
+            if ((momentEnded || packet.shouldSend(previous, refreshTimers))
                     && ServerPlayNetworking.canSend(player, ApocalypseSyncPayload.ID)) {
                 if (stage == Stage.HIDDEN && revealedMask == 0 && highlights.isEmpty()) {
                     round.sent.remove(player.getUUID());
