@@ -39,6 +39,7 @@ import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.ItemStack;
+import org.agmas.harpymodloader.events.ModdedRoleRemoved;
 import org.agmas.noellesroles.Noellesroles;
 import org.agmas.noellesroles.config.NoellesRolesConfig;
 import org.agmas.noellesroles.game.apocalypse.ApocalypseSyncPayload.Highlight;
@@ -170,6 +171,7 @@ public final class ApocalypseManager {
         OnRoleSkillUse.AFTER.register(ApocalypseManager::applySkillCooldown);
         OnGameInitialized.EVENT.register(ApocalypseManager::clear);
         OnGameTrueStarted.EVENT.register(level -> captureTeams(level, round(level)));
+        ModdedRoleRemoved.EVENT.register(ApocalypseManager::onRoleRemoved);
         io.wifi.starrailexpress.event.OnDeathWithBody.EVENT.register((victim, killer, reason, body) -> {
             if (!(victim instanceof ServerPlayer player)) return;
             clearSeals(player);
@@ -783,6 +785,18 @@ public final class ApocalypseManager {
     private static void resetTrial(Progress progress) {
         progress.trial = 0;
         progress.trialStarted = false;
+    }
+
+    private static void onRoleRemoved(Player player, SRERole role) {
+        if (!(player instanceof ServerPlayer host) || Knight.forRole(role, false) == null) return;
+        Round round = currentRound(host.serverLevel());
+        Progress progress = round == null ? null : round.progress.get(host.getUUID());
+        if (progress == null) return;
+        if (progress.sealed) clearSeals(host);
+        progress.sealed = false;
+        progress.sealedLines = List.of();
+        progress.host = null;
+        resetTrial(progress);
     }
 
     private static void beforeDeath(Player victim, Player killer, ResourceLocation reason) {
