@@ -135,6 +135,7 @@ dependencies {
     modImplementation files("libs/1_wathe-extra-items-1.21.1-1.0.7.jar")
     // Other libs
     modImplementation files("libs/sre-lib-${project.sre_lib_version}.jar")
+    modRuntimeOnly files("libs/ricord-audio-lib-${project.ricord_audio_lib_version}.jar")
     modRuntimeOnly files("libs/modernfix-fabric-5.25.1+mc1.21.1.jar")
     modImplementation files("libs/fabric-carpet-1.21-1.4.147+v240613.jar")
     modRuntimeOnly files("libs/midnightlib-fabric-1.9.2+1.21.1.jar")
@@ -168,12 +169,14 @@ processResources {
     inputs.property "version", project.version
     inputs.property "minecraft_version", project.minecraft_version
     inputs.property "loader_version", project.loader_version
+    inputs.property "ricord_audio_lib_version", project.ricord_audio_lib_version
     filteringCharset "UTF-8"
 
     filesMatching("fabric.mod.json") {
         expand "version": project.version,
                 "minecraft_version": project.minecraft_version,
-                "loader_version": project.loader_version
+                "loader_version": project.loader_version,
+                "ricord_audio_lib_version": project.ricord_audio_lib_version
     }
 }
 

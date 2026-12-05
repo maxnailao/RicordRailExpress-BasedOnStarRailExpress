@@ -335,7 +335,8 @@
     "architectury": "*",
     "exposure_polaroid": "*",
     "exposure": "*",
-    "sre_resource": "*"
+    "sre_resource": "*",
+    "ricord_audio_lib": ">=${ricord_audio_lib_version}"
   },
   "recommends": {
     "sodium": "*",

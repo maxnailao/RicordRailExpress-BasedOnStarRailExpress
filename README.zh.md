@@ -49,6 +49,10 @@ wathe-1.3.2.jar
 
 sre-lib-1.0.2.jar
 
+ricord-audio-lib（必装音频前置，与列车本体一起装到客户端和服务端的 `mods` 目录）。[音频前置发布页](https://github.com/HuaJiY/RicordRailExpressAudioLib/releases)
+
+服务端使用纯白名单模式时，将 `ricord_audio_lib` 加入 `CLIENT_MOD_WHITELIST`。
+
 blindness-1.1.0.jar
 
 veil-fabric-1.21.1-4.3.0.jar
