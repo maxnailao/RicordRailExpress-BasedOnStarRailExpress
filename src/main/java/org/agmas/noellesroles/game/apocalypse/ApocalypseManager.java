@@ -54,6 +54,7 @@ import org.agmas.noellesroles.utils.RoleUtils;
 import pro.fazeclan.river.stupid_express.constants.SERoles;
 
 import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.EnumSet;
 import java.util.HashMap;
 import java.util.HashSet;
@@ -102,11 +103,21 @@ public final class ApocalypseManager {
         }
     }
 
+    static final class TemporaryShield {
+        final int durationTicks;
+        int remainingTicks;
+
+        TemporaryShield(int durationTicks) {
+            this.durationTicks = durationTicks;
+            this.remainingTicks = durationTicks;
+        }
+    }
+
     static final class Progress {
         final Set<UUID> poisonKills = new HashSet<>();
         final Set<String> poisonRoutes = new HashSet<>();
         final Set<UUID> swallowed = new HashSet<>();
-        final List<Integer> shields = new ArrayList<>();
+        final List<TemporaryShield> shields = new ArrayList<>();
         int moodUses;
         int revives;
         int trial;
@@ -327,7 +338,10 @@ public final class ApocalypseManager {
         for (ServerPlayer player : level.players()) {
             SRERole role = RoleUtils.getPlayerRole(player);
             boolean playerAlive = alive(player);
-            Knight knight = playerAlive ? Knight.forRole(role, true) : null;
+            Knight knight = Knight.forRole(role, true);
+            if (!playerAlive && (!player.isCreative() || !player.isAlive() || !round.revealed.contains(knight))) {
+                knight = null;
+            }
             Knight host = playerAlive && knight == null ? Knight.forRole(role, false) : null;
             var previous = round.sent.get(player.getUUID());
             if (!momentEnded && host == null && !combatActive && previous == null) continue;
@@ -339,10 +353,13 @@ public final class ApocalypseManager {
             if (knight == Knight.RED || knight == Knight.PALE) {
                 progress.weaponCooldown = ApocalypseCombat.weaponCooldown(player, knight);
             }
-            if (progress != null && knight != null && !paused) {
-                if (progress.exposure > 0) progress.exposure--;
-                if (progress.bountyCooldown > 0) progress.bountyCooldown--;
-                round.combat.tickKnight(player, knight, progress, round);
+            if (knight != null && !paused) {
+                ApocalypseCombat.tickShields(player, progress);
+                if (playerAlive) {
+                    if (progress.exposure > 0) progress.exposure--;
+                    if (progress.bountyCooldown > 0) progress.bountyCooldown--;
+                    round.combat.tickKnight(player, knight, progress, round);
+                }
             }
             List<Line> lines = List.of();
             Stage stage = Stage.HIDDEN;
@@ -361,13 +378,13 @@ public final class ApocalypseManager {
                 lines = round.combat.status(player, knight, progress, round);
             }
             Knight display = knight == null ? host : knight;
-            List<Highlight> highlights = highlights(player, knight, round, knights, previous);
+            List<Highlight> highlights = highlights(player, playerAlive ? knight : null, round, knights, previous);
             boolean red = knight == Knight.RED;
-            boolean hasTempShield = knight != null && progress != null && !progress.shields.isEmpty();
-            int tempShieldCount = hasTempShield ? progress.shields.size() : 0;
-            int tempShieldRemainingTicks = hasTempShield
-                    ? progress.shields.stream().mapToInt(Integer::intValue).min().orElse(0) : 0;
-            int tempShieldMaxTicks = hasTempShield ? ticks(config().temporaryShieldSeconds) : 0;
+            int tempShieldCount = knight == null ? 0 : progress.shields.size();
+            var nextShield = tempShieldCount == 0 ? null : progress.shields.stream()
+                    .min(Comparator.comparingInt(shield -> shield.remainingTicks)).orElseThrow();
+            int tempShieldRemainingTicks = nextShield == null ? 0 : nextShield.remainingTicks;
+            int tempShieldMaxTicks = nextShield == null ? 0 : nextShield.durationTicks;
             var packet = new ApocalypseSyncPayload(display == null ? "" : display.id(), stage, resonance,
                     round.crusade.contains(player.getUUID()), revealedMask, lines, highlights,
                     red ? progress.bountyCooldown : 0, red ? progress.bounty : null,
@@ -583,6 +600,7 @@ public final class ApocalypseManager {
         RoleUtils.changeRole(player, knight.role(), true, true, true);
         SREAbilityPlayerComponent.KEY.get(player).resetAllCooldowns();
         knight.role().awaken(player);
+        ApocalypseCombat.grantAwakeningShield(player, progress);
         ParticleFx.sendCustom(level, Noellesroles.id("apocalypse_awakening"), player.position(), 65, knight.ordinal());
         ApocalypseCombat.aura(player, knight);
         visualLightning(level, player.getX(), player.getY(), player.getZ());
@@ -799,11 +817,17 @@ public final class ApocalypseManager {
     }
 
     private static void onRoleRemoved(Player player, SRERole role) {
-        if (!(player instanceof ServerPlayer host) || Knight.forRole(role, false) == null) return;
-        Round round = currentRound(host.serverLevel());
-        Progress progress = round == null ? null : round.progress.get(host.getUUID());
+        if (!(player instanceof ServerPlayer serverPlayer)) return;
+        boolean knight = ApocalypseKnightRole.isKnight(role);
+        if (!knight && Knight.forRole(role, false) == null) return;
+        Round round = currentRound(serverPlayer.serverLevel());
+        Progress progress = round == null ? null : round.progress.get(serverPlayer.getUUID());
         if (progress == null) return;
-        if (progress.sealed) clearSeals(host);
+        if (knight) {
+            ApocalypseCombat.clearShields(serverPlayer, progress);
+            return;
+        }
+        if (progress.sealed) clearSeals(serverPlayer);
         progress.sealed = false;
         progress.sealedLines = List.of();
         progress.host = null;

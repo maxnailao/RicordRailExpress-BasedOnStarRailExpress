@@ -214,7 +214,6 @@ public final class ApocalypseCombat {
 
     void tickKnight(ServerPlayer player, Knight knight, Progress p, Round round) {
         if (round.ticks % 75 == 0) aura(player, knight);
-        tickShields(player, p);
         switch (knight) {
             case BLACK -> tickDigestion(player, p);
             case RED -> {
@@ -265,7 +264,9 @@ public final class ApocalypseCombat {
         }
         if (p.digest <= 0 && PelicanManager.digestOldest(player)) {
             p.digested++;
-            temporaryShield(player, p, config().blackMaximumTemporaryShields);
+            if (p.shields.size() < config().blackMaximumTemporaryShields) {
+                grantTemporaryShield(player, p, config().temporaryShieldSeconds);
+            }
             player.addEffect(effect(MobEffects.MOVEMENT_SPEED, config().blackDigestSpeedSeconds, 0));
             ParticleFx.sendCustom(player.serverLevel(), Noellesroles.id("apocalypse_digest"), player.position(), 14);
             playAt(player.serverLevel(), player.position(), SoundEvents.WITHER_BREAK_BLOCK, 1.1F, 0.7F);
@@ -444,7 +445,7 @@ public final class ApocalypseCombat {
         Progress p = round(player.serverLevel()).progress(player);
         if (!pay(player, config().redRageCost)) return false;
         player.addEffect(effect(MobEffects.MOVEMENT_SPEED, config().redRageSeconds, 0));
-        temporaryShield(player, p, Integer.MAX_VALUE);
+        grantTemporaryShield(player, p, config().temporaryShieldSeconds);
         ParticleFx.sendCustom(player.serverLevel(), Noellesroles.id("apocalypse_rage"),
                 player.position(), 20, player.getId());
         playAt(player.serverLevel(), player.position(), SoundEvents.RAVAGER_ROAR, 0.9F, 1.15F);
@@ -569,7 +570,7 @@ public final class ApocalypseCombat {
         body.discard();
         int skillCooldown = reducedCooldown(config().paleReapCooldownSeconds, p.soulfire);
         p.weaponCooldown = weaponCooldown(player, Knight.PALE);
-        temporaryShield(player, p, Integer.MAX_VALUE);
+        grantTemporaryShield(player, p, config().temporaryShieldSeconds);
         if (p.weaponCooldown == 0) {
             player.addEffect(effect(MobEffects.MOVEMENT_SPEED, config().paleReapSpeedSeconds, 0));
         } else {
@@ -606,18 +607,18 @@ public final class ApocalypseCombat {
         SREArmorPlayerComponent.KEY.get(player).addArmor();
     }
 
-    private static void temporaryShield(ServerPlayer player, Progress p, int max) {
-        if (p.shields.size() >= max) return;
-        grantShield(player);
-        p.shields.add(ticks(config().temporaryShieldSeconds));
+    static void grantAwakeningShield(ServerPlayer player, Progress p) {
+        grantTemporaryShield(player, p, 30);
     }
 
-    private static void tickShields(ServerPlayer player, Progress p) {
+    private static void grantTemporaryShield(ServerPlayer player, Progress p, int durationSeconds) {
+        grantShield(player);
+        p.shields.add(new ApocalypseManager.TemporaryShield(ticks(durationSeconds)));
+    }
+
+    static void tickShields(ServerPlayer player, Progress p) {
         for (int i = p.shields.size() - 1; i >= 0; i--) {
-            int remaining = p.shields.get(i) - 1;
-            if (remaining > 0) {
-                p.shields.set(i, remaining);
-            } else {
+            if (--p.shields.get(i).remainingTicks <= 0) {
                 p.shields.remove(i);
                 var armor = SREArmorPlayerComponent.KEY.get(player);
                 if (armor.getArmor() > 0) armor.removeArmor();
@@ -625,12 +626,15 @@ public final class ApocalypseCombat {
         }
     }
 
+    static void clearShields(ServerPlayer player, Progress p) {
+        if (p == null || p.shields.isEmpty()) return;
+        var armor = SREArmorPlayerComponent.KEY.get(player);
+        armor.removeArmor(Math.min(armor.getArmor(), p.shields.size()));
+        p.shields.clear();
+    }
+
     void cleanup(ServerPlayer player, Round round) {
-        Progress p = round.progress.get(player.getUUID());
-        if (p != null && !p.shields.isEmpty()) {
-            var armor = SREArmorPlayerComponent.KEY.get(player);
-            armor.removeArmor(Math.min(armor.getArmor(), p.shields.size()));
-        }
+        clearShields(player, round.progress.get(player.getUUID()));
         var cooldowns = player.getCooldowns();
         if (cooldowns.isOnCooldown(ApocalypseItems.CONQUEST_BOW)) cooldowns.removeCooldown(ApocalypseItems.CONQUEST_BOW);
         if (cooldowns.isOnCooldown(ApocalypseItems.STRIFE_GREATSWORD)) cooldowns.removeCooldown(ApocalypseItems.STRIFE_GREATSWORD);
