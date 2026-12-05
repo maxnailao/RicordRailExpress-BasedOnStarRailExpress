@@ -2,9 +2,11 @@ package io.wifi.starrailexpress.client.gui.endfield.render.skija;
 
 import io.github.humbleui.skija.Canvas;
 import io.github.humbleui.skija.Image;
+import io.github.humbleui.skija.ImageInfo;
 import io.github.humbleui.skija.Paint;
 import io.github.humbleui.skija.Path;
 import io.github.humbleui.skija.SamplingMode;
+import io.github.humbleui.skija.Surface;
 import io.github.humbleui.types.Rect;
 
 import java.util.function.Supplier;
@@ -20,14 +22,20 @@ public final class MapPainter {
         this.resources = resources;
     }
 
-    public void map(Canvas canvas, byte[] encoded, Supplier<byte[]> thumbnail) {
+    public void map(Canvas canvas, Image prepared, Supplier<byte[]> thumbnail) {
         try (Path circle = Path.makeOval(Rect.makeXYWH(CENTER - RADIUS, CENTER - RADIUS,
                 RADIUS * 2, RADIUS * 2))) {
             canvas.save();
             try {
                 canvas.clipPath(circle, true);
-                if (!drawBackground(canvas, encoded) && !drawBackground(canvas, thumbnail.get())) {
-                    drawFallback(canvas);
+                if (prepared != null) {
+                    canvas.drawImage(prepared, 0, 0);
+                } else {
+                    try (Image image = decode(thumbnail.get())) {
+                        if (image == null || !drawBackground(canvas, image)) {
+                            drawFallback(canvas);
+                        }
+                    }
                 }
                 drawAtmosphere(canvas);
             } finally {
@@ -36,13 +44,19 @@ public final class MapPainter {
         }
     }
 
-    private static boolean drawBackground(Canvas canvas, byte[] encoded) {
-        Image decoded = decode(encoded);
-        if (decoded == null) {
-            return false;
+    public static Image prepareBackground(byte[] encoded) {
+        try (Image image = decode(encoded)) {
+            if (image == null) {
+                return null;
+            }
+            try (Surface surface = Surface.makeRaster(ImageInfo.makeN32Premul((int) SIZE, (int) SIZE))) {
+                return drawBackground(surface.getCanvas(), image) ? surface.makeImageSnapshot() : null;
+            }
         }
-        try (Image image = decoded;
-             Paint paint = new Paint().setAntiAlias(true)) {
+    }
+
+    private static boolean drawBackground(Canvas canvas, Image image) {
+        try (Paint paint = new Paint().setAntiAlias(true)) {
             int width = image.getImageInfo().getWidth();
             int height = image.getImageInfo().getHeight();
             if (width <= 0 || height <= 0) {
@@ -65,7 +79,7 @@ public final class MapPainter {
             return null;
         }
         try {
-            return Image.makeFromEncoded(encoded);
+            return Image.makeDeferredFromEncodedBytes(encoded);
         } catch (IllegalArgumentException exception) {
             return null;
         }

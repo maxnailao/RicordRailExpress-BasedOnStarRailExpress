@@ -59,7 +59,7 @@ veil-fabric-1.21.1-4.3.0.jar
 
 molang-compiler-3.1.1.19.jar
 
-地图背景图由客户端单独安装。将地图背景 ZIP 解压到游戏实例目录即可。详见[安装和命名规则](docs/map_config_example.md#附录-e地图背景图与缩略图)。
+将地图背景 ZIP 解压到专用服务端根目录。玩家进服后自动按需下载。详见[安装和命名规则](docs/map_config_example.md#附录-e地图背景图与缩略图)。
 
 
 

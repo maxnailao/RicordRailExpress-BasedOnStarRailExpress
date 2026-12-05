@@ -18,7 +18,7 @@ package io.wifi.starrailexpress.client.gui.screen.mapui;
 import com.mojang.blaze3d.systems.RenderSystem;
 import com.mojang.blaze3d.vertex.PoseStack;
 import io.wifi.starrailexpress.SRE;
-import net.fabricmc.loader.api.FabricLoader;
+import io.wifi.starrailexpress.mapbackground.MapBackgroundNetwork;
 import net.minecraft.FileUtil;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.Font;
@@ -27,10 +27,7 @@ import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.packs.resources.Resource;
 import net.minecraft.util.Mth;
 
-import java.io.IOException;
 import java.io.InputStream;
-import java.nio.file.Files;
-import java.nio.file.Path;
 import java.util.HashMap;
 import java.util.Map;
 import java.util.Optional;
@@ -43,8 +40,6 @@ public final class MapUiGraphics {
 
     /** 地图缩略图：{@code textures/gui/maps/<id>.png}，缺图时画占位符。 */
     private static final String THUMBNAIL_PATH = "textures/gui/maps/%s.png";
-    private static final Path BACKGROUND_DIRECTORY = FabricLoader.getInstance().getConfigDir()
-            .resolve("sre").resolve("map_backgrounds");
     /** PNG IHDR 宽高缓存；资源包重载后尺寸几乎不变，错了最多裁切偏差。 */
     private static final Map<ResourceLocation, int[]> TEXTURE_SIZE = new HashMap<>();
 
@@ -153,9 +148,13 @@ public final class MapUiGraphics {
             return null;
         }
         String path = String.format(pattern, mapId);
-        ResourceLocation sanitized = ResourceLocation.tryBuild(SRE.MOD_ID, sanitizePath(path));
+        String normalized = MapBackgroundNetwork.normalizeKey(path);
+        ResourceLocation sanitized = ResourceLocation.tryBuild(SRE.MOD_ID, normalized);
         if (sanitized != null && textureExists(sanitized)) {
             return sanitized;
+        }
+        if (path.equals(normalized) || FileUtil.decomposePath(path).result().isEmpty()) {
+            return null;
         }
         ResourceLocation raw = ResourceLocation.tryBuild(SRE.MOD_ID, path);
         if (raw != null && textureExists(raw)) {
@@ -164,39 +163,8 @@ public final class MapUiGraphics {
         return null;
     }
 
-    /** 归一化路径：小写化，并把可能不被 {@link ResourceLocation} 接受的字符换成 {@code _}，保留目录分隔符。 */
-    private static String sanitizePath(String path) {
-        StringBuilder out = new StringBuilder(path.length());
-        for (int i = 0; i < path.length(); i++) {
-            char c = Character.toLowerCase(path.charAt(i));
-            boolean valid = c == '/' || c == '_' || c == '-' || c == '.'
-                    || (c >= 'a' && c <= 'z') || (c >= '0' && c <= '9');
-            out.append(valid ? c : '_');
-        }
-        return out.toString();
-    }
-
     public static ResourceLocation thumbnailTexture(String mapId) {
         return mapTexture(THUMBNAIL_PATH, mapId);
-    }
-
-    public static byte[] readConfigBackground(String mapId) {
-        try (InputStream stream = openConfigBackground(mapId)) {
-            return stream == null ? null : stream.readAllBytes();
-        } catch (IOException exception) {
-            SRE.LOGGER.warn("Could not read map background for {}", mapId, exception);
-            return null;
-        }
-    }
-
-    static InputStream openConfigBackground(String mapId) throws IOException {
-        if (mapId == null || mapId.isEmpty()) {
-            return null;
-        }
-        Path path = FileUtil.decomposePath(sanitizePath(mapId) + ".png").result()
-                .map(parts -> FileUtil.resolvePath(BACKGROUND_DIRECTORY, parts))
-                .orElse(null);
-        return path != null && Files.isRegularFile(path) ? Files.newInputStream(path) : null;
     }
 
     public static byte[] readThumbnail(String mapId) {

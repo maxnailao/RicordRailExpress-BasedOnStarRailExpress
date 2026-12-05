@@ -500,6 +500,9 @@ public final class MenuHubScreen extends Screen {
     @Override
     public void removed() {
         pointer.cancel();
+        if (renderer != null) {
+            renderer.releaseShowcase();
+        }
         renderer = null;
         super.removed();
     }

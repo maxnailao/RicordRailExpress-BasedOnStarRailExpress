@@ -42,6 +42,7 @@ public final class SREReloadCommand {
         CommandSourceStack source = context.getSource();
         MinecraftServer server = source.getServer();
         int reloaded = io.wifi.starrailexpress.customcontent.CustomContentReload.all(server);
+        io.wifi.starrailexpress.mapbackground.MapBackgroundServer.reload(server);
 
         final int count = reloaded;
         source.sendSuccess(() -> Component.translatable("sre.custom_content.reload.all", count)

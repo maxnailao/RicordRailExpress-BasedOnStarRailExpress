@@ -29,6 +29,7 @@ public class SREReceiverRegister {
 
     public static void registerGlobalReceivers() {
         SceneAssetNetwork.registerServerReceivers();
+        io.wifi.starrailexpress.mapbackground.MapBackgroundServer.register();
         io.wifi.starrailexpress.mapsystem.editor.MapEditorNetwork.registerServerReceivers();
 
         // 表情系统服务端接收器与 tick 检测

@@ -124,3 +124,7 @@
 - 工具脚本采用零第三方依赖单文件 `scripts/MoodFlagTool.java`（支持 `render` / `verify` / `preview` / `inspect`），内嵌 14×17 轮廓与 114 像素暗紫外壳校验。
 
 
+## 地图背景安装
+
+- 专用服务端读配置目录，经游戏连接按需同步。服主可在线重载，单人模式显示默认背景。安装与更新规则见[地图配置指南附录 E](docs/map_config_example.md#附录-e地图背景图与缩略图)。
+

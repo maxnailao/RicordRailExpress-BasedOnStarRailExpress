@@ -10,6 +10,7 @@ import com.mojang.blaze3d.systems.RenderSystem;
 import io.github.humbleui.skija.Canvas;
 import io.github.humbleui.skija.ColorAlphaType;
 import io.github.humbleui.skija.ColorType;
+import io.github.humbleui.skija.Image;
 import io.github.humbleui.skija.ImageInfo;
 import io.github.humbleui.skija.Pixmap;
 import io.github.humbleui.skija.Surface;
@@ -31,6 +32,8 @@ import io.wifi.starrailexpress.client.gui.endfield.render.skija.PanelPainter;
 import io.wifi.starrailexpress.client.gui.endfield.render.skija.PlayerPainter;
 import io.wifi.starrailexpress.client.gui.endfield.render.skija.SkijaResources;
 import io.wifi.starrailexpress.client.gui.screen.mapui.MapUiGraphics;
+import io.wifi.starrailexpress.client.network.MapBackgroundClient;
+import io.wifi.starrailexpress.mapbackground.MapBackgroundNetwork.Asset;
 import net.fabricmc.fabric.api.client.networking.v1.ClientPlayConnectionEvents;
 import net.fabricmc.fabric.api.resource.ResourceManagerHelper;
 import net.fabricmc.fabric.api.resource.SimpleSynchronousResourceReloadListener;
@@ -85,6 +88,9 @@ public final class EndfieldMenuRenderer implements AutoCloseable {
     private final Map<String, Layer> layers = new HashMap<>();
     private final float[] projected = new float[2];
     private String showcaseMapId;
+    private Asset showcaseAsset;
+    private boolean showcaseLoaded;
+    private Image showcaseImage;
     private PlayerCard preparedPlayer;
     private Map<String, String> preparedButtonLabels = Map.of();
     private boolean closed;
@@ -155,10 +161,7 @@ public final class EndfieldMenuRenderer implements AutoCloseable {
      */
     public void prepare(MenuLayout layout, PlayerCard player, List<MenuScene.Button> buttons,
                         String mapId) {
-        if (!Objects.equals(showcaseMapId, mapId)) {
-            showcaseMapId = mapId;
-            removeLayer("map");
-        }
+        setShowcaseMap(mapId);
         if (preparedPlayer != null && !samePaintedPlayer(preparedPlayer, player)) {
             invalidatePlayerLayers();
         }
@@ -180,6 +183,7 @@ public final class EndfieldMenuRenderer implements AutoCloseable {
             layer("wall:inside", 1024, 128, canvas -> disc.wall(canvas, true));
             layer("wall:outside", 1024, 128, canvas -> disc.wall(canvas, false));
             layer("well", 920, 920, disc::well);
+            updateShowcaseBackground();
             layer("map", 920, 920, this::paintShowcaseMap);
             layer("world", 390, 150, canvas -> playerPainter.world(canvas, player));
             layer("footer", 1820, 32, canvas -> playerPainter.footer(canvas, player, 1820));
@@ -254,6 +258,7 @@ public final class EndfieldMenuRenderer implements AutoCloseable {
             drawDisc(graphics, layer("well", 920, 920, disc::well), projection,
                     DiscGeometry.WELL, DiscGeometry.plane(frame, DiscGeometry.FLOOR_DEPTH),
                     frame.contentAlpha() * frame.discAlpha(), 12, frame);
+            updateShowcaseBackground();
             drawDisc(graphics, layer("map", 920, 920, this::paintShowcaseMap), projection,
                     DiscGeometry.WELL, DiscGeometry.plane(frame, DiscGeometry.FLOOR_DEPTH),
                     frame.contentAlpha() * frame.discAlpha(), 12, frame);
@@ -308,6 +313,7 @@ public final class EndfieldMenuRenderer implements AutoCloseable {
 
     /** Drops baked layers after the menu model or player snapshot changes. */
     public void invalidate() {
+        releaseShowcase();
         for (Layer layer : layers.values()) {
             client.getTextureManager().release(layer.id());
         }
@@ -333,16 +339,44 @@ public final class EndfieldMenuRenderer implements AutoCloseable {
     }
 
     public void setShowcaseMap(String mapId) {
-        if (java.util.Objects.equals(showcaseMapId, mapId)) {
+        if (Objects.equals(showcaseMapId, mapId)) {
             return;
         }
+        releaseShowcase();
         showcaseMapId = mapId;
+    }
+
+    public void releaseShowcase() {
+        showcaseLoaded = false;
+        if (showcaseImage != null) {
+            showcaseImage.close();
+            showcaseImage = null;
+        }
+        MapBackgroundClient.clearSelection();
         removeLayer("map");
     }
 
+    private void updateShowcaseBackground() {
+        Asset asset = MapBackgroundClient.asset(showcaseMapId);
+        if (!Objects.equals(showcaseAsset, asset)) {
+            releaseShowcase();
+            showcaseAsset = asset;
+        }
+        if (!showcaseLoaded && asset != null) {
+            showcaseImage = MapBackgroundClient.takeShowcase(showcaseMapId);
+            if (showcaseImage != null) {
+                showcaseLoaded = true;
+                removeLayer("map");
+            }
+        }
+    }
+
     private void paintShowcaseMap(Canvas canvas) {
-        mapPainter.map(canvas, MapUiGraphics.readConfigBackground(showcaseMapId),
-                () -> MapUiGraphics.readThumbnail(showcaseMapId));
+        Image prepared = showcaseImage;
+        showcaseImage = null;
+        try (prepared) {
+            mapPainter.map(canvas, prepared, () -> MapUiGraphics.readThumbnail(showcaseMapId));
+        }
     }
 
     private void removeLayer(String key) {

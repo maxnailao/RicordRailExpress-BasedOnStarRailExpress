@@ -399,8 +399,10 @@
 
 ## 附录 E：地图背景图与缩略图
 
-将地图背景 ZIP 解压到客户端游戏实例目录（和 `mods` 同级）。投票页、轮换页和 Endfield 大厅会从 `config/sre/map_backgrounds` 读取 PNG。服务端无需安装。项目构建时会把 `assets/map_backgrounds` 内的图打成独立 ZIP，放在 `build/distributions`。
+将地图背景 ZIP 解压到专用服务端根目录（和 `mods` 同级）。专用服务端从 `config/sre/map_backgrounds` 读取 PNG。投票页、轮换页和 Endfield 大厅按需下载并自动复用缓存。项目构建时将 `assets/map_backgrounds` 内的图打成独立 ZIP，放在 `build/distributions`。
 
 文件名按地图 ID 转成小写，空格和其他不支持的字符换成 `_`，保留子目录。例如 `Polus` 对应 `config/sre/map_backgrounds/polus.png`，`My Maps/Map A` 对应 `config/sre/map_backgrounds/my_maps/map_a.png`。
 
-安装、替换或移除图片后，退出并重新打开投票页或轮换页即可。大厅圆盘按 `F3+T` 重载资源后刷新。没有可用背景时，界面会尝试使用资源包里的缩略图，再回退到程序生成的占位图。轮换页的列表和详情缩略图仍由资源包的 `assets/starrailexpress/textures/gui/maps/<id>.png` 提供。
+服务端添加、替换或移除图片后，执行 `/sre:reload`。背景目录扫描完成后，在线玩家自动更新。背景 PNG 单张上限为 12 MiB、长宽各 4096 像素、总像素数 8,388,608。
+
+等待下载、缺图或单人游戏时，界面先尝试使用资源包里的缩略图，再使用程序生成的占位图。轮换页的列表和详情缩略图由资源包的 `assets/starrailexpress/textures/gui/maps/<id>.png` 提供。
