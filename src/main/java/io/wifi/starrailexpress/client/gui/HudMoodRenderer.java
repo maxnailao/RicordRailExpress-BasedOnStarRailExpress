@@ -38,7 +38,7 @@ public class HudMoodRenderer {
     public static final ResourceLocation MOOD_JESTER = Noellesroles.id("hud/mood_jester");
     private static final Set<String> ROLE_MOOD_FLAG_IDS = Set.of(
             "amon", "anatman", "arsonist", "asatya", "bee_queen",
-            "bee_wasp", "bee_worker", "candlebearer", "cuckoo", "daywalker",
+            "bee_wasp", "bee_worker", "candlebearer", "corrupt_cop", "cuckoo", "daywalker",
             "dirt_id", "doomed_sinner", "dummy_bird", "furandoru", "gambler",
             "ghost_loose_end", "godfather", "houraisan_kaguya", "huziwara_no_mokou", "janitor",
             "leader", "licensed_villain", "lin_family", "loose_end", "mafioso",
