@@ -341,8 +341,8 @@ public final class EndfieldMenuRenderer implements AutoCloseable {
     }
 
     private void paintShowcaseMap(Canvas canvas) {
-        ResourceLocation texture = MapUiGraphics.backgroundTexture(showcaseMapId);
-        mapPainter.map(canvas, MapUiGraphics.readTextureBytes(texture));
+        mapPainter.map(canvas, MapUiGraphics.readConfigBackground(showcaseMapId),
+                () -> MapUiGraphics.readThumbnail(showcaseMapId));
     }
 
     private void removeLayer(String key) {

@@ -18,6 +18,8 @@ package io.wifi.starrailexpress.client.gui.screen.mapui;
 import com.mojang.blaze3d.systems.RenderSystem;
 import com.mojang.blaze3d.vertex.PoseStack;
 import io.wifi.starrailexpress.SRE;
+import net.fabricmc.loader.api.FabricLoader;
+import net.minecraft.FileUtil;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.Font;
 import net.minecraft.client.gui.GuiGraphics;
@@ -25,7 +27,10 @@ import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.packs.resources.Resource;
 import net.minecraft.util.Mth;
 
+import java.io.IOException;
 import java.io.InputStream;
+import java.nio.file.Files;
+import java.nio.file.Path;
 import java.util.HashMap;
 import java.util.Map;
 import java.util.Optional;
@@ -38,8 +43,8 @@ public final class MapUiGraphics {
 
     /** 地图缩略图：{@code textures/gui/maps/<id>.png}，缺图时画占位符。 */
     private static final String THUMBNAIL_PATH = "textures/gui/maps/%s.png";
-    /** 地图投票整屏背景：{@code textures/gui/maps/background/<id>.png}。 */
-    private static final String BACKGROUND_PATH = "textures/gui/maps/background/%s.png";
+    private static final Path BACKGROUND_DIRECTORY = FabricLoader.getInstance().getConfigDir()
+            .resolve("sre").resolve("map_backgrounds");
     /** PNG IHDR 宽高缓存；资源包重载后尺寸几乎不变，错了最多裁切偏差。 */
     private static final Map<ResourceLocation, int[]> TEXTURE_SIZE = new HashMap<>();
 
@@ -175,13 +180,27 @@ public final class MapUiGraphics {
         return mapTexture(THUMBNAIL_PATH, mapId);
     }
 
-    public static ResourceLocation backgroundTexture(String mapId) {
-        ResourceLocation background = mapTexture(BACKGROUND_PATH, mapId);
-        return background != null ? background : thumbnailTexture(mapId);
+    public static byte[] readConfigBackground(String mapId) {
+        try (InputStream stream = openConfigBackground(mapId)) {
+            return stream == null ? null : stream.readAllBytes();
+        } catch (IOException exception) {
+            SRE.LOGGER.warn("Could not read map background for {}", mapId, exception);
+            return null;
+        }
     }
 
-    /** 读取地图背景原始 PNG，供一次性栅格化使用；每帧调用会重新读盘，不要这样用。 */
-    public static byte[] readTextureBytes(ResourceLocation texture) {
+    static InputStream openConfigBackground(String mapId) throws IOException {
+        if (mapId == null || mapId.isEmpty()) {
+            return null;
+        }
+        Path path = FileUtil.decomposePath(sanitizePath(mapId) + ".png").result()
+                .map(parts -> FileUtil.resolvePath(BACKGROUND_DIRECTORY, parts))
+                .orElse(null);
+        return path != null && Files.isRegularFile(path) ? Files.newInputStream(path) : null;
+    }
+
+    public static byte[] readThumbnail(String mapId) {
+        ResourceLocation texture = thumbnailTexture(mapId);
         if (texture == null) {
             return null;
         }
@@ -207,8 +226,10 @@ public final class MapUiGraphics {
             return;
         }
         int[] size = textureSize(texture);
-        int texW = size[0];
-        int texH = size[1];
+        drawCover(g, texture, x, y, w, h, size[0], size[1]);
+    }
+
+    static void drawCover(GuiGraphics g, ResourceLocation texture, int x, int y, int w, int h, int texW, int texH) {
         if (texW <= 0 || texH <= 0) {
             g.blit(texture, x, y, 0.0f, 0.0f, w, h, w, h);
             return;

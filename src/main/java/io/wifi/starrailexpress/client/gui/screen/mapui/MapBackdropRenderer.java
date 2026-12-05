@@ -15,6 +15,7 @@
 
 package io.wifi.starrailexpress.client.gui.screen.mapui;
 
+import com.mojang.blaze3d.platform.NativeImage;
 import com.mojang.blaze3d.systems.RenderSystem;
 import com.mojang.blaze3d.vertex.BufferBuilder;
 import com.mojang.blaze3d.vertex.BufferUploader;
@@ -22,12 +23,17 @@ import com.mojang.blaze3d.vertex.DefaultVertexFormat;
 import com.mojang.blaze3d.vertex.PoseStack;
 import com.mojang.blaze3d.vertex.Tesselator;
 import com.mojang.blaze3d.vertex.VertexFormat;
+import io.wifi.starrailexpress.SRE;
+import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.client.renderer.GameRenderer;
+import net.minecraft.client.renderer.texture.DynamicTexture;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.util.Mth;
 import org.joml.Matrix4f;
 
+import java.io.IOException;
+import java.io.InputStream;
 import java.util.HashMap;
 import java.util.Map;
 import java.util.Objects;
@@ -36,7 +42,6 @@ import static io.wifi.starrailexpress.client.gui.screen.mapui.MapUiGraphics.appr
 import static io.wifi.starrailexpress.client.gui.screen.mapui.MapUiGraphics.easeOutCubic;
 import static io.wifi.starrailexpress.client.gui.screen.mapui.MapUiGraphics.hash;
 import static io.wifi.starrailexpress.client.gui.screen.mapui.MapUiGraphics.mix;
-import static io.wifi.starrailexpress.client.gui.screen.mapui.MapUiGraphics.textureExists;
 import static io.wifi.starrailexpress.client.gui.screen.mapui.MapUiGraphics.withAlpha;
 
 /**
@@ -49,17 +54,17 @@ import static io.wifi.starrailexpress.client.gui.screen.mapui.MapUiGraphics.with
  */
 public final class MapBackdropRenderer {
 
-    /** 每张地图的全屏背景图，按 id 自动查找。 */
-    private static final String BACKGROUND_PATH = "textures/gui/maps/background/%s.png";
-    /** 没有专用全屏背景时退回到缩略图。 */
-    private static final String THUMBNAIL_PATH = "textures/gui/maps/%s.png";
-
     private static final int ACCENT = 0xFF8B6914;
     private static final int ACCENT_BRIGHT = 0xFFC9A84C;
     private static final int VEIL = 0x05070B;
 
-    // 全屏背景：按地图 id 解析并缓存（含"没有图"这个结果），切换时交叉淡入
-    private final Map<String, ResourceLocation> backgroundCache = new HashMap<>();
+    private record Background(ResourceLocation texture, int width, int height) {
+        boolean isDynamic() {
+            return width > 0;
+        }
+    }
+
+    private final Map<String, Background> backgroundCache = new HashMap<>();
     private String backgroundId;
     private String previousBackgroundId;
     /** 新背景的淡入进度：0 = 完全是旧背景，1 = 完全是新背景。 */
@@ -125,7 +130,8 @@ public final class MapBackdropRenderer {
 
         String target = targetMapId != null && backgroundTexture(targetMapId) != null ? targetMapId : null;
         hasBackgroundTexture = target != null;
-        if (!Objects.equals(target, backgroundId)) {
+        boolean changed = !Objects.equals(target, backgroundId);
+        if (changed) {
             // 折叠成单张"旧图"：它的不透明度取当前屏幕上背景图的实际覆盖率，
             // 否则在上一次淡入还没结束时换图，会丢掉底下那层、亮度骤降。
             float coverage = backgroundCoverage();
@@ -139,8 +145,12 @@ public final class MapBackdropRenderer {
         backgroundFade = crossfadeSeconds > 0
                 ? easeOutCubic(Mth.clamp(crossfadeElapsed / crossfadeSeconds, 0, 1))
                 : approach(backgroundFade, 1.0f, dt, 5.0f);
-        if (backgroundFade > 0.995f) {
+        boolean fadeFinished = backgroundFade > 0.995f && previousBackgroundId != null;
+        if (fadeFinished) {
             previousBackgroundId = null;
+        }
+        if (changed || fadeFinished) {
+            releaseUnusedBackgrounds();
         }
         return dt;
     }
@@ -224,30 +234,54 @@ public final class MapBackdropRenderer {
         return Mth.clamp(previous * (1.0f - current) + current, 0.0f, 1.0f);
     }
 
-    /**
-     * 按地图 id 自动解析全屏背景：优先 {@code maps/background/<id>.png}，
-     * 退回缩略图 {@code maps/<id>.png}；都没有则返回 null（保留低多边形背景）。
-     */
-    private ResourceLocation backgroundTexture(String id) {
-        // 注意：不能用 computeIfAbsent —— 它不缓存 null，会导致每帧重查资源包
-        if (backgroundCache.containsKey(id)) {
-            return backgroundCache.get(id);
-        }
-        ResourceLocation resolved = null;
-        for (String pattern : new String[] { BACKGROUND_PATH, THUMBNAIL_PATH }) {
-            ResourceLocation location = MapUiGraphics.mapTexture(pattern, id);
-            if (textureExists(location)) {
-                resolved = location;
-                break;
+    public void release() {
+        backgroundId = null;
+        previousBackgroundId = null;
+        releaseUnusedBackgrounds();
+        backgroundCache.clear();
+    }
+
+    private void releaseUnusedBackgrounds() {
+        var textures = Minecraft.getInstance().getTextureManager();
+        backgroundCache.entrySet().removeIf(entry -> {
+            Background background = entry.getValue();
+            if (background == null || !background.isDynamic()
+                    || entry.getKey().equals(backgroundId) || entry.getKey().equals(previousBackgroundId)) {
+                return false;
             }
+            textures.release(background.texture());
+            return true;
+        });
+    }
+
+    private Background backgroundTexture(String id) {
+        if (!backgroundCache.containsKey(id)) {
+            backgroundCache.put(id, loadBackground(id));
         }
-        backgroundCache.put(id, resolved);
-        return resolved;
+        return backgroundCache.get(id);
+    }
+
+    private Background loadBackground(String id) {
+        try (InputStream stream = MapUiGraphics.openConfigBackground(id)) {
+            if (stream != null) {
+                // NativeImage.read(byte[]) copies the entire PNG onto LWJGL's small native stack.
+                NativeImage image = NativeImage.read(stream);
+                int width = image.getWidth();
+                int height = image.getHeight();
+                ResourceLocation texture = Minecraft.getInstance().getTextureManager()
+                        .register("sre_map_background", new DynamicTexture(image));
+                return new Background(texture, width, height);
+            }
+        } catch (IOException exception) {
+            SRE.LOGGER.warn("Could not load map background for {}", id, exception);
+        }
+        ResourceLocation thumbnail = MapUiGraphics.thumbnailTexture(id);
+        return thumbnail == null ? null : new Background(thumbnail, 0, 0);
     }
 
     /** 等比 cover 铺满全屏，再以屏幕中心轻微放大。 */
-    private void drawFullscreen(GuiGraphics g, ResourceLocation texture, float alpha, float zoom) {
-        if (texture == null || alpha <= 0.01f) {
+    private void drawFullscreen(GuiGraphics g, Background background, float alpha, float zoom) {
+        if (background == null || alpha <= 0.01f || width <= 0 || height <= 0) {
             return;
         }
         PoseStack pose = g.pose();
@@ -258,7 +292,11 @@ public final class MapBackdropRenderer {
 
         RenderSystem.enableBlend();
         RenderSystem.setShaderColor(1.0f, 1.0f, 1.0f, Mth.clamp(alpha, 0.0f, 1.0f));
-        MapUiGraphics.drawCover(g, texture, 0, 0, width, height);
+        if (background.isDynamic()) {
+            MapUiGraphics.drawCover(g, background.texture(), 0, 0, width, height, background.width(), background.height());
+        } else {
+            MapUiGraphics.drawCover(g, background.texture(), 0, 0, width, height);
+        }
         RenderSystem.setShaderColor(1.0f, 1.0f, 1.0f, 1.0f);
         RenderSystem.disableBlend();
 

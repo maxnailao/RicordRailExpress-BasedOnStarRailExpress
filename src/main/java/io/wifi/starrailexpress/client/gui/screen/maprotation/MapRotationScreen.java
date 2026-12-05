@@ -706,6 +706,12 @@ public class MapRotationScreen extends Screen {
     }
 
     @Override
+    public void removed() {
+        backdrop.release();
+        super.removed();
+    }
+
+    @Override
     public void onClose() {
         if (minecraft != null && minecraft.player != null) {
             minecraft.player.playSound(SoundEvents.UI_BUTTON_CLICK.value(), 0.2f, 0.8f);

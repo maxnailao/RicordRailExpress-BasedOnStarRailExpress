@@ -7,6 +7,8 @@ import io.github.humbleui.skija.Path;
 import io.github.humbleui.skija.SamplingMode;
 import io.github.humbleui.types.Rect;
 
+import java.util.function.Supplier;
+
 public final class MapPainter {
     private static final float SIZE = 920;
     private static final float CENTER = SIZE / 2;
@@ -18,15 +20,13 @@ public final class MapPainter {
         this.resources = resources;
     }
 
-    public void map(Canvas canvas, byte[] encoded) {
+    public void map(Canvas canvas, byte[] encoded, Supplier<byte[]> thumbnail) {
         try (Path circle = Path.makeOval(Rect.makeXYWH(CENTER - RADIUS, CENTER - RADIUS,
                 RADIUS * 2, RADIUS * 2))) {
             canvas.save();
             try {
                 canvas.clipPath(circle, true);
-                if (encoded != null && encoded.length > 0) {
-                    drawBackground(canvas, encoded);
-                } else {
+                if (!drawBackground(canvas, encoded) && !drawBackground(canvas, thumbnail.get())) {
                     drawFallback(canvas);
                 }
                 drawAtmosphere(canvas);
@@ -36,13 +36,17 @@ public final class MapPainter {
         }
     }
 
-    private static void drawBackground(Canvas canvas, byte[] encoded) {
-        try (Image image = Image.makeFromEncoded(encoded);
+    private static boolean drawBackground(Canvas canvas, byte[] encoded) {
+        Image decoded = decode(encoded);
+        if (decoded == null) {
+            return false;
+        }
+        try (Image image = decoded;
              Paint paint = new Paint().setAntiAlias(true)) {
             int width = image.getImageInfo().getWidth();
             int height = image.getImageInfo().getHeight();
             if (width <= 0 || height <= 0) {
-                return;
+                return false;
             }
             float scale = Math.max(SIZE / width, SIZE / height);
             float sourceWidth = SIZE / scale;
@@ -52,6 +56,18 @@ public final class MapPainter {
             Rect source = Rect.makeXYWH(sourceX, sourceY, sourceWidth, sourceHeight);
             Rect destination = Rect.makeXYWH(0, 0, SIZE, SIZE);
             canvas.drawImageRect(image, source, destination, SamplingMode.LINEAR, paint, true);
+            return true;
+        }
+    }
+
+    private static Image decode(byte[] encoded) {
+        if (encoded == null || encoded.length == 0) {
+            return null;
+        }
+        try {
+            return Image.makeFromEncoded(encoded);
+        } catch (IllegalArgumentException exception) {
+            return null;
         }
     }
 

@@ -177,6 +177,20 @@ processResources {
     }
 }
 
+def mapBackgroundsZip = tasks.register('mapBackgroundsZip', Zip) {
+    archiveFileName = "${project.archives_base_name}-map-backgrounds-${project.version}.zip"
+    destinationDirectory = layout.buildDirectory.dir('distributions')
+    entryCompression = ZipEntryCompression.STORED
+    from('assets/map_backgrounds') {
+        include '**/*.png'
+        into 'config/sre/map_backgrounds'
+    }
+}
+
+tasks.named('assemble') {
+    dependsOn mapBackgroundsZip
+}
+
 def targetJavaVersion = 21
 tasks.withType(JavaCompile).configureEach {
     // ensure that the encoding is set to UTF-8, no matter what the system default is

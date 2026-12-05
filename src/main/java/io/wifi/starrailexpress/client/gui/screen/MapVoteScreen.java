@@ -74,6 +74,12 @@ public class MapVoteScreen extends Screen {
     }
 
     @Override
+    public void removed() {
+        backdrop.release();
+        super.removed();
+    }
+
+    @Override
     protected void init() {
         String focusedId = focused() == null ? null : focused().id();
         rebuildRows();
