@@ -91,3 +91,36 @@
 - 明确排除：思索（Ponder）教程系统及其 3 个前置 jar、自定义阵营卡改版、客户端设置强制锁、`GameUtils` 大规模架构拆分与外部可选兄弟仓库、结算舞台（保留本地移除决定）、本地 `ModWhitelistServer` 不移除。
 - 保护本地独有内容：Endfield 大厅菜单与 `LobbyUiTheme`、`PendingRoleCards` 职业卡体系、摇铃会议 `Blocks.BELL` 放行修复、所有作者署名与版权标识。
 
+## 14×17 职业旗帜设计 Skill 打包（2026-12-05）
+
+### 第一轮
+
+**Q1 · 存放位置与分享形式**
+
+1. 放进项目 `.agents/skills/role-mood-flag/`
+2. 同步安装到本机全局目录（`~/.gemini/config/skills/` 与 `~/.codex/skills/`）
+3. 额外导出独立 `.zip` 分享包（`tools/dist/role-mood-flag-skill.zip`）
+
+用户选择：1 + 2 + 3（用于本项目开发并方便分享）。
+
+**Q2 · 适用范围**
+
+1. 面向 RicordRailExpress / Wathe / NoellesRoles 系列模组（含可选 `HudMoodRenderer` 接入指引）
+2. 纯通用像素旗帜生成器
+
+用户选择：1。
+
+**Q3 · 配套脚本运行环境**
+
+1. Java 单文件脚本（零第三方依赖，原生 `ImageIO`/`Graphics2D`）
+2. Python 纯标准库脚本
+3. Node.js 纯标准库脚本
+
+用户选择：1。
+
+### 已确定方案
+
+- 规范源目录：`.agents/skills/role-mood-flag/`，同步到 `~/.gemini/config/skills/role-mood-flag/` 与 `~/.codex/skills/role-mood-flag/`，并打包独立分享包 `tools/dist/role-mood-flag-skill.zip`。
+- 工具脚本采用零第三方依赖单文件 `scripts/MoodFlagTool.java`（支持 `render` / `verify` / `preview` / `inspect`），内嵌 14×17 轮廓与 114 像素暗紫外壳校验。
+
+

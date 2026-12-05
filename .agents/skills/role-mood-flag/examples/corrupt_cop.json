@@ -1,0 +1,41 @@
+{
+  "name": "corrupt_cop",
+  "frame": {
+    "K": "#C5D2E0",
+    "G": "#74869E",
+    "E": "#3E4B5E",
+    "H": "#283140",
+    "D": "#171D26",
+    "N": "#0A0D12"
+  },
+  "palette": {
+    "r": "#7D1122",
+    "R": "#ED2640",
+    "P": "#FFBFC7",
+    "u": "#10407D",
+    "U": "#2190FF",
+    "I": "#BFE3FF",
+    "s": "#2D3645",
+    "S": "#5D6E85",
+    "W": "#A6B6C9"
+  },
+  "grid": [
+    ".ABCCAAAACCBA.",
+    "BBDAACCCCAADBB",
+    "BEECFFFFFFCEEB",
+    "AGHAAAAAAAAHGA",
+    "ADHArCCCCuAHDA",
+    "ABGCRrFFuUCGBA",
+    ".BGFPRFFUIFGB.",
+    ".JKFrPFFIuFKJ.",
+    ".JGFFrFFuFFGJ.",
+    ".JHCCFFFFCCHJ.",
+    ".BHCsSWWSsCHB.",
+    ".BECrCCCCuCEB.",
+    ".BEDBCCCCBDEB.",
+    "..BENBBBBNEB..",
+    "...ADNJJNDA...",
+    "....ADDDDA....",
+    ".....AAAA....."
+  ]
+}
