@@ -129,7 +129,9 @@ public final class TimeRewind {
                     format = ComponentFormat.PERSISTENT_NBT;
                 }
                 componentStates.put(key.getId(), new ComponentState(format, data));
-            } catch (RuntimeException exception) {
+            } catch (RuntimeException | LinkageError exception) {
+                // LinkageError：组件代码若误引用客户端类，会抛 NoClassDefFoundError。
+                // 快照必须逐组件隔离，单个组件出错不能拖垮整次回溯。
                 String message = describe(exception);
                 warnings.add(new TimeRewindSnapshot.Warning(key.getId(), message));
                 Noellesroles.LOGGER.warn("Failed to capture CCA component {} for time rewind",
@@ -170,7 +172,7 @@ public final class TimeRewind {
             TimeRewindEvents.BEFORE_RESTORE.invoker().apply(player, vanillaState);
             moveToSnapshotDimension(player, snapshot, vanillaState);
             playerAccess(player).noellesroles$restoreTimeRewindState(vanillaState);
-        } catch (RuntimeException exception) {
+        } catch (RuntimeException | LinkageError exception) {
             failures.add(new Failure("vanilla", VANILLA_STATE_ID, describe(exception)));
             Noellesroles.LOGGER.error("Failed to restore vanilla player state for {}",
                     player.getScoreboardName(), exception);
@@ -216,7 +218,12 @@ public final class TimeRewind {
                     case PERSISTENT_NBT -> component.readFromNbt(data, registryLookup);
                 }
                 restoredKeys.add(key);
-            } catch (RuntimeException exception) {
+            } catch (RuntimeException | LinkageError exception) {
+                // 回溯会在**服务端**把每个组件的快照读回 RoleComponent.readFromSyncNbt。
+                // 某些组件在同步读方法里顺手清了客户端缓存（SREClient 等纯客户端类），
+                // 专用服务端上没有这些类，触发类初始化就会抛 NoClassDefFoundError。
+                // 这里逐组件隔离：坏一个组件只丢它自己的状态，绝不能让整个 server tick 崩掉
+                // （亡命徒被击杀后的整局回溯就是这样崩服的）。
                 failures.add(new Failure("cca", componentId, describe(exception)));
                 Noellesroles.LOGGER.warn("Failed to restore CCA component {} for time rewind",
                         componentId, exception);
@@ -233,7 +240,7 @@ public final class TimeRewind {
         for (ComponentKey<?> key : restoredKeys) {
             try {
                 key.sync(player);
-            } catch (RuntimeException exception) {
+            } catch (RuntimeException | LinkageError exception) {
                 failures.add(new Failure("cca_sync", key.getId(), describe(exception)));
                 Noellesroles.LOGGER.warn("Failed to synchronize rewound CCA component {}",
                         key.getId(), exception);
@@ -450,7 +457,7 @@ public final class TimeRewind {
         typed.adapter().readSnapshot(typed.key().getComponentClass().cast(component), tag, registryLookup);
     }
 
-    private static String describe(RuntimeException exception) {
+    private static String describe(Throwable exception) {
         String message = exception.getMessage();
         return message == null || message.isBlank() ? exception.getClass().getSimpleName() : message;
     }

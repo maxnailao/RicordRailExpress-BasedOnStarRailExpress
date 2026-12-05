@@ -46,6 +46,18 @@ RoleData实例类：可以extends SimpleRoleData，或是 implements RoleData
 # 语言文件
 遵循使用翻译键，优先补全 `zh_cn.json`
 
+# 服务端 / 客户端隔离（防崩服）
+
+服务端与客户端跑同一份 jar，但专用服务端上没有 `SREClient`、`Minecraft`、`net.fabricmc.fabric.api.client.*` 等客户端类。
+
+**服务端会执行到的代码里禁止出现客户端类的符号引用。** 典型反例：CCA 组件的 `readFromSyncNbt` 平时只在客户端收同步包时执行，但 `TimeRewind` 做时间回溯（亡命徒被击杀后的整局回溯，`readFromRewindNbt` 默认转调它）时会在**服务端**调用。一旦执行到 `SREClient.cachedHighLightMap.clear()` 这类语句，JVM 会在那一行初始化 `SREClient` 并抛 `NoClassDefFoundError`，整个 server tick 一起崩溃（2026-12-02 亡命徒被击杀后崩服就是 `BloodhoundPlayerComponent.readFromSyncNbt` → `ModelLoadingPlugin` 这条栈）。
+
+规则：
+
+- 清客户端缓存等“只在客户端有意义”的副作用，用 `io.wifi.starrailexpress.util.ClientHighlightCache`（内部判断 `level.isClientSide`），或先判环境（`FabricLoader` / `level.isClientSide()`）再调用客户端类。
+- 新的客户端副作用统一放进 `client` 包，由客户端入口或环境判断后的桥接方法调用；服务端类不要直接 import 客户端类。
+- 回溯 / 遍历全服玩家的流程要逐玩家、逐组件隔离 `RuntimeException | LinkageError`（`NoClassDefFoundError` 是 `Error` 不是 `RuntimeException`，只 catch RuntimeException 拦不住），单个坏组件不能让服务器崩。
+
 # 粒子发包（服务端）
 
 `ServerLevel.sendParticles(...)` 每次调用都会构造**一个** `ClientboundLevelParticlesPacket`，发给 32 格内**每个**玩家；包里的 `count` 参数才是"这次生成几颗粒子"，不额外增加包体积。

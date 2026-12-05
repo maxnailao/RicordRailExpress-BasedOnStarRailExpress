@@ -8,6 +8,7 @@ import io.wifi.starrailexpress.cca.SREPlayerTaskComponent;
 import io.wifi.starrailexpress.event.AllowGameEnd;
 import io.wifi.starrailexpress.event.OnKillPlayerTriggered;
 import io.wifi.starrailexpress.game.GameUtils;
+import io.wifi.starrailexpress.util.ClientHighlightCache;
 import net.minecraft.ChatFormatting;
 import net.minecraft.core.HolderLookup;
 import net.minecraft.nbt.CompoundTag;
@@ -470,8 +471,9 @@ public class YanderePlayerComponent implements RoleComponent, ServerTickingCompo
         }
         this.deathAfterPsycho = tag.getBoolean("deathAfterPsycho");
         this.shieldAfterPsycho = tag.getBoolean("shieldAfterPsycho");
-        // 高亮状态变化后清除本能透视缓存，确保即时更新
-        io.wifi.starrailexpress.client.SREClient.cachedHighLightMap.clear();
+        // 高亮状态变化后清除本能透视缓存，确保即时更新。
+        // 时间回溯会在服务端调用本方法：只能清客户端缓存，绝不能直接引用客户端类。
+        ClientHighlightCache.clearOnClient(player);
     }
 
     @Override

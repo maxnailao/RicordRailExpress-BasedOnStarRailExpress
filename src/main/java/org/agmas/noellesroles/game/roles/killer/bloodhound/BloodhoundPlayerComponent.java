@@ -3,13 +3,13 @@ package org.agmas.noellesroles.game.roles.killer.bloodhound;
 import io.wifi.starrailexpress.api.RoleComponent;
 import io.wifi.starrailexpress.cca.SREArmorPlayerComponent;
 import io.wifi.starrailexpress.cca.SREGameWorldComponent;
-import io.wifi.starrailexpress.client.SREClient;
 import io.wifi.starrailexpress.event.AllowShootRevolverDrop;
 import io.wifi.starrailexpress.event.OnGiveKillerBalance;
 import io.wifi.starrailexpress.event.OnRevolverUsed;
 import io.wifi.starrailexpress.game.GameConstants;
 import io.wifi.starrailexpress.game.GameUtils;
 import io.wifi.starrailexpress.index.tag.TMMItemTags;
+import io.wifi.starrailexpress.util.ClientHighlightCache;
 import io.wifi.starrailexpress.util.SRENetworkMessageUtils;
 import io.wifi.starrailexpress.util.TrueFalseResult;
 import net.minecraft.ChatFormatting;
@@ -331,7 +331,8 @@ public class BloodhoundPlayerComponent implements RoleComponent, ServerTickingCo
             }
         }
         inFrenzy = tag.getBoolean("inFrenzy");
-        SREClient.cachedHighLightMap.clear();
+        // 时间回溯会在服务端调用本方法：只能清客户端缓存，绝不能直接引用客户端类。
+        ClientHighlightCache.clearOnClient(player);
     }
 
     @Override

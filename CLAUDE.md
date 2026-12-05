@@ -42,6 +42,16 @@ RoleData实例类：可以extends SimpleRoleData，或是 implements RoleData
 # 语言文件
 遵循使用翻译键，优先补全 `zh_cn.json`
 
+# 服务端 / 客户端隔离（防崩服）
+
+服务端与客户端跑同一份 jar，但专用服务端上没有 `SREClient`、`Minecraft`、`net.fabricmc.fabric.api.client.*` 等客户端类。
+
+**服务端会执行到的代码里禁止出现客户端类的符号引用**。典型反例：CCA 组件的 `readFromSyncNbt` 平时只在客户端收同步包时执行，但 `TimeRewind` 做时间回溯（亡命徒被击杀后的整局回溯）时会在**服务端**调用它；一旦执行到 `SREClient.cachedHighLightMap.clear()` 这类语句，JVM 会初始化 `SREClient` 并抛 `NoClassDefFoundError`，把整个 server tick 带崩。
+
+- 清客户端缓存等“只在客户端有意义”的副作用，用 `io.wifi.starrailexpress.util.ClientHighlightCache`（内部判断 `level.isClientSide`），或先判环境再调用客户端类。
+- 新的客户端副作用放进 `client` 包，由客户端入口或环境判断后的桥接方法调用。
+- 回溯 / 遍历全服玩家的流程要逐玩家、逐组件隔离 `RuntimeException | LinkageError`，单个坏组件不能让服务器崩。
+
 # 粒子与特效（服务端发包）
 
 `ServerLevel.sendParticles(...)` 每次调用都会构造**一个** `ClientboundLevelParticlesPacket`，发给 32 格内**每个**玩家；包里的 `count` 才是"这次生成几颗粒子"，不额外增加包体积。**禁止在循环里反复调用 `sendParticles` 凑粒子数**，需要 N 颗就传 `count = N`：

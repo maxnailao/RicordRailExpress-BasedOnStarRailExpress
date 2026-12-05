@@ -4,8 +4,8 @@ import io.wifi.starrailexpress.api.RoleComponent;
 import io.wifi.starrailexpress.api.SRERole;
 import io.wifi.starrailexpress.cca.SREGameWorldComponent;
 import io.wifi.starrailexpress.cca.SREPlayerMoodComponent;
-import io.wifi.starrailexpress.client.SREClient;
 import io.wifi.starrailexpress.game.GameUtils;
+import io.wifi.starrailexpress.util.ClientHighlightCache;
 import net.minecraft.core.HolderLookup;
 import net.minecraft.core.particles.ParticleTypes;
 import net.minecraft.core.particles.SimpleParticleType;
@@ -273,7 +273,8 @@ public class WitchAccomplicePlayerComponent implements RoleComponent, ServerTick
     public void readFromSyncNbt(@NotNull CompoundTag tag, HolderLookup.Provider provider) {
         boundPreWitch = tag.hasUUID("boundPreWitch") ? tag.getUUID("boundPreWitch") : null;
         domainActive = tag.getBoolean("domainActive");
-        SREClient.cachedHighLightMap.clear();
+        // 时间回溯会在服务端调用本方法：只能清客户端缓存，绝不能直接引用客户端类。
+        ClientHighlightCache.clearOnClient(player);
     }
 
     @Override
