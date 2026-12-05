@@ -29,13 +29,38 @@ import net.minecraft.network.chat.Component;
  *
  * 管理"黑警时刻"能力：
  * - 触发条件：场上没有杀手阵营存活时
- * - 持续时间：150秒
+ * - 持续时间：与背景音乐时长同步（见 {@link #MUSIC_DURATION_SECONDS}）
  * - 效果：透视能力 + 巡警手枪
  */
 public class CorruptCopTime {
 
-    /** 黑警时刻持续时间（tick）- 129s */
-    public static final int DURATION_TICKS = 129*20;
+    /**
+     * 黑警时刻背景音乐时长（秒）。
+     *
+     * <p><b>改动音乐时必须同步这里。</b>对应资源：
+     * {@code assets/noellesroles/sounds/corruptcoptime.ogg}
+     * （sound event {@code noellesroles:noellesroles.corruptcoptime}，见 {@code NRSounds.CORRUPT_COP_TIME}）。
+     *
+     * <p>当前曲目（keil.ogg）时长 113.448 秒，由 ffprobe 实测。
+     */
+    public static final double MUSIC_DURATION_SECONDS = 113.448;
+
+    /**
+     * 黑警时刻持续时间（tick）—— 与背景音乐时长同步。
+     *
+     * <p>113.448s × 20 tick/s ≈ 2269 tick，即 113.45 秒；
+     * 音乐放完的同时处决时刻也到点，读条与音乐是一条时间线。
+     */
+    public static final int DURATION_TICKS = (int) Math.round(MUSIC_DURATION_SECONDS * 20);
+
+    /**
+     * 处决时刻期间，黑警手里撬棍的冷却（tick）= 5 秒。
+     *
+     * <p>处决时刻是"追杀剩下所有人"的阶段，门必须能连续撬开；
+     * 平时的撬棍冷却（{@code SREConfig.crowbarCooldown}，默认 45 秒）在这里太长了。
+     * 判定与生效都在 {@code CrowbarItem#useOn}。
+     */
+    public static final int BLACKOUT_CROWBAR_COOLDOWN_TICKS = 5 * 20;
 
     /**
      * 黑警时刻进度条的 id（客户端 {@code StatusInit} 里注册的同名条目）。
@@ -50,7 +75,7 @@ public class CorruptCopTime {
     /**
      * 被亡命徒时刻打断、回溯后恢复时，至少保留的剩余时间（tick）。
      *
-     * <p>亡命徒时刻最长 150 秒，而处决时刻只有 129 秒 —— 如果打断时已经快到点，
+     * <p>亡命徒时刻最长 150 秒，而处决时刻只有约 113 秒 —— 如果打断时已经快到点，
      * 直接按剩余时间恢复会等于"0 秒时重新触发"，等于没触发。这里给个下限保证
      * 回溯之后处决时刻还剩一段能打的时间。
      */
