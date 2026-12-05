@@ -25,6 +25,7 @@ import org.agmas.noellesroles.init.ModEffects;
 import org.agmas.noellesroles.packet.BroadcastMessageS2CPacket;
 import org.agmas.noellesroles.role.ModRoles;
 import org.agmas.noellesroles.utils.RoleUtils;
+import pro.fazeclan.river.stupid_express.modifier.refugee.cca.RefugeeComponent;
 
 /**
  * 疫使胜利检测器
@@ -124,6 +125,10 @@ public class InfectedWinChecker {
     public static void registerEvent() {
         // 胜利检测事件
         AllowGameEnd.EVENT.register((serverWorld, winStatus, isLooseEndsMode) -> {
+            // 亡命时刻失败回溯正在排队：这一 tick 的胜负先不结算，否则会在回溯前把对局直接结束。
+            if (RefugeeComponent.KEY.get(serverWorld).isPendingRestore) {
+                return WinStatus.NONE;
+            }
             // 时间耗尽时疫使不阻止，判定乘客胜利
             if (winStatus == WinStatus.TIME) {
                 return WinStatus.NOT_MODIFY;

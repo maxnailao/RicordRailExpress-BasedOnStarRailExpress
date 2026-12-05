@@ -6,6 +6,7 @@ import io.wifi.starrailexpress.game.GameUtils;
 import io.wifi.starrailexpress.game.GameUtils.WinStatus;
 import org.agmas.noellesroles.role.ModRoles;
 import org.agmas.noellesroles.utils.RoleUtils;
+import pro.fazeclan.river.stupid_express.modifier.refugee.cca.RefugeeComponent;
 
 /**
  * 重刑犯「毁灭一切」独立胜利检测。
@@ -27,6 +28,10 @@ public class ConvictWinChecker {
         AllowGameEnd.EVENT.register((serverLevel, winStatus, isLooseEnd) -> {
             if (isLooseEnd) {
                 return WinStatus.NOT_MODIFY;
+            }
+            // 亡命时刻失败回溯正在排队：这一 tick 的胜负先不结算，否则会在回溯前把对局直接结束。
+            if (RefugeeComponent.KEY.get(serverLevel).isPendingRestore) {
+                return WinStatus.NONE;
             }
 
             var gameComponent = SREGameWorldComponent.KEY.get(serverLevel);

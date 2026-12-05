@@ -59,6 +59,10 @@ public class CrowbarItem extends Item implements AdventureUsable, DoorCustomOpen
                 } else if (gameWorldComponent.isRole(player, RedHouseRoles.FURANDORU)) {
                     player.getCooldowns().addCooldown(this,
                             GameConstants.ITEM_COOLDOWNS.getOrDefault(TMMItems.CROWBAR, 45 * 20) / 6);
+                } else if (isInCorruptCopBlackout(player)) {
+                    // 黑警处决时刻：追人阶段要能连续撬门，冷却固定 5 秒
+                    player.getCooldowns().addCooldown(this,
+                            org.agmas.noellesroles.game.roles.neutral.corruptcop.CorruptCopTime.BLACKOUT_CROWBAR_COOLDOWN_TICKS);
                 } else {
                     player.getCooldowns().addCooldown(this,
                             GameConstants.ITEM_COOLDOWNS.getOrDefault(TMMItems.CROWBAR, 45 * 20));
@@ -76,5 +80,21 @@ public class CrowbarItem extends Item implements AdventureUsable, DoorCustomOpen
             return InteractionResult.sidedSuccess(world.isClientSide);
         }
         return InteractionResult.PASS;
+    }
+
+    /**
+     * 该玩家是否正处于「黑警处决时刻」。
+     *
+     * <p>用玩家自己的 {@code CorruptCopPlayerComponent}（同步字段 {@code blackoutActive}）判定，
+     * 而不是全局标志 —— 全局标志在处决时刻全场为 true，但只有黑警本人才该享受短冷却。
+     * 客户端也有这个同步值，所以冷却预测与服务端一致。
+     */
+    private static boolean isInCorruptCopBlackout(Player player) {
+        if (player == null) {
+            return false;
+        }
+        var corruptCop = org.agmas.noellesroles.game.roles.neutral.corruptcop.CorruptCopPlayerComponent.KEY
+                .maybeGet(player).orElse(null);
+        return corruptCop != null && corruptCop.isBlackoutActive();
     }
 }

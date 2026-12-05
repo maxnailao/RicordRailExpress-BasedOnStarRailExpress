@@ -5,8 +5,8 @@ import io.wifi.starrailexpress.api.replay.GameReplayUtils;
 import io.wifi.starrailexpress.api.RoleComponent;
 import io.wifi.starrailexpress.api.TMMRoles;
 import io.wifi.starrailexpress.cca.SREGameWorldComponent;
-import io.wifi.starrailexpress.client.SREClient;
 import io.wifi.starrailexpress.game.GameUtils;
+import io.wifi.starrailexpress.util.ClientHighlightCache;
 import net.minecraft.ChatFormatting;
 import net.minecraft.core.HolderLookup;
 import net.minecraft.nbt.CompoundTag;
@@ -308,8 +308,9 @@ public class PelicanPlayerComponent implements RoleComponent, ServerTickingCompo
             }
         }
 
-        // 清除本能透视缓存，确保 bellyPlayerIds 变化后高亮颜色即时更新
-        SREClient.cachedHighLightMap.clear();
+        // 清除本能透视缓存，确保 bellyPlayerIds 变化后高亮颜色即时更新。
+        // 时间回溯会在服务端调用本方法：只能清客户端缓存，绝不能直接引用客户端类。
+        ClientHighlightCache.clearOnClient(player);
     }
 
     @Override

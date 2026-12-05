@@ -4,8 +4,8 @@ import io.wifi.starrailexpress.SRE;
 import io.wifi.starrailexpress.api.RoleComponent;
 import io.wifi.starrailexpress.cca.SREGameWorldComponent;
 import io.wifi.starrailexpress.cca.SREPlayerMoodComponent;
-import io.wifi.starrailexpress.client.SREClient;
 import io.wifi.starrailexpress.game.GameUtils;
+import io.wifi.starrailexpress.util.ClientHighlightCache;
 import net.minecraft.ChatFormatting;
 import net.minecraft.core.Holder;
 import net.minecraft.core.HolderLookup;
@@ -403,9 +403,10 @@ public class SingerPlayerComponent implements RoleComponent, ServerTickingCompon
         this.musicRemainingTicks = tag.contains("musicRemainingTicks") ? tag.getInt("musicRemainingTicks") : 0;
         UUID oldManager = this.signedManagerUuid;
         this.signedManagerUuid = tag.contains("signedManagerUuid") ? UUID.fromString(tag.getString("signedManagerUuid")) : null;
-        // 签约状态变化时清除本能透视缓存，确保经纪人高亮即时更新
+        // 签约状态变化时清除本能透视缓存，确保经纪人高亮即时更新。
+        // 时间回溯会在服务端调用本方法：只能清客户端缓存，绝不能直接引用客户端类。
         if ((oldManager == null) != (this.signedManagerUuid == null)) {
-            SREClient.cachedHighLightMap.clear();
+            ClientHighlightCache.clearOnClient(player);
         }
     }
 

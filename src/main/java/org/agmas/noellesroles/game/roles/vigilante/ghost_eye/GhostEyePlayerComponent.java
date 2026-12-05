@@ -2,9 +2,9 @@ package org.agmas.noellesroles.game.roles.vigilante.ghost_eye;
 
 import io.wifi.starrailexpress.api.RoleComponent;
 import io.wifi.starrailexpress.cca.SREGameWorldComponent;
-import io.wifi.starrailexpress.client.SREClient;
 import io.wifi.starrailexpress.game.GameConstants;
 import io.wifi.starrailexpress.game.GameUtils;
+import io.wifi.starrailexpress.util.ClientHighlightCache;
 import net.minecraft.core.HolderLookup;
 import net.minecraft.core.particles.ParticleTypes;
 import net.minecraft.nbt.CompoundTag;
@@ -220,7 +220,7 @@ public class GhostEyePlayerComponent implements RoleComponent, ServerTickingComp
         if (revealTicks > 0) {
             revealTicks--;
             if (revealTicks == 0) {
-                SREClient.cachedHighLightMap.clear();
+                ClientHighlightCache.clearOnClient(player);
             }
         }
         if (scanCountdown > 0) scanCountdown--;
@@ -236,8 +236,9 @@ public class GhostEyePlayerComponent implements RoleComponent, ServerTickingComp
     @Override public void readFromSyncNbt(@NotNull CompoundTag tag, HolderLookup.Provider p) {
         revealTicks = tag.getInt("revealTicks");
         scanCountdown = tag.getInt("scanCountdown");
-        // 立即刷新本能高亮缓存，使白色轮廓的出现/消失更跟手
-        SREClient.cachedHighLightMap.clear();
+        // 立即刷新本能高亮缓存，使白色轮廓的出现/消失更跟手。
+        // 时间回溯会在服务端调用本方法：只能清客户端缓存，绝不能直接引用客户端类。
+        ClientHighlightCache.clearOnClient(player);
     }
 
     @Override public void writeToNbt(CompoundTag tag, HolderLookup.Provider p) {}
