@@ -233,7 +233,7 @@ if (data != null) { data.usesLeft--; data.sync(); }           // 重大变化时
 | ① 中央：`init/ModRolesInitialEventRegister.java` 的 `static {}` | 普通职业（`role/ModRoles.java` 里的） | `ModRoles.NET_COP` / `DOOMED_SINNER` / `INFECTED`…都在这里注册 |
 | ② 系列 Handler：`handler/BounsHandlers.java`、`handler/TouhouHandlers.java`、`handler/AnimeHandlers.java`（由 `handler/AAAHandlerFather.register()` 统一调用），或职业自己的 `XxxRoleHandler`（`game/roles/neutral/leader/LeaderEventHandler`、`game/roles/neutral/lender/LenderRoleHandler`、`game/roles/vigilante/guard/GuardPlayerHandler`、`handler/utils/BeeFamilyManager`） | 彩蛋 / 东方 / 番剧等按系列分组的职业，或职业自带一套事件+技能时 | `BounsHandlers` 里的 `BounsRoles.HENG_XING_TI` / `LAO_DA` |
 
-启动链（了解即可）：`register/NREventRegister.register()` → `AAAHandlerFather.register()` → `TouhouHandlers/BounsHandlers/AnimeHandlers.register()` → 角色类里的 static；`NREventRegister` 里还会直接调 `LeaderEventHandler.register()` / `LenderRoleHandler.register()`，`init/events/NRCombatEvents` 调 `GuardPlayerHandler.register()`。
+角色事件从 `register/NREventRegister.registerWorldSystemsAndEvents()` 进入。系列角色由 `AAAHandlerFather.register()` 注册，战斗、交互、胜负等事件由 `ModEventsRegister.registerEvents()` 注册，包含 `GuardPlayerHandler.register()`。
 
 **推荐写法：handler 只负责「注册」，技能本体是角色类的 static 方法**（和「职业逻辑集中在职业类」一致，改数值只动角色类）：
 

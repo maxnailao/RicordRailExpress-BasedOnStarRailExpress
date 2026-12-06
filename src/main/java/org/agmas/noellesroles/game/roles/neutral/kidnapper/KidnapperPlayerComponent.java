@@ -684,7 +684,6 @@ public class KidnapperPlayerComponent implements RoleComponent, ServerTickingCom
         };
     }
 
-    /** 在 NRCombatEvents.registerCombatRoleEvents() 中调用 */
     public static void registerEvents() {
         // 死亡流程可能在下一次组件 tick 前切换到旁观；先在死亡事件里清掉禁言，
         // 避免 CHAT_BAN 残留到本局结束或下一局。

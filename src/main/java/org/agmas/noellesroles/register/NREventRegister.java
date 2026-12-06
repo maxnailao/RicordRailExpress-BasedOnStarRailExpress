@@ -29,8 +29,6 @@ public class NREventRegister {
         org.agmas.noellesroles.game.roles.neutral.monokuma.MonokumaEventHandler.register();
         org.agmas.noellesroles.game.roles.neutral.amon.AmonEventHandler.register();
 
-        // 注册疫使胜利检测
-        org.agmas.noellesroles.game.roles.neutral.infected.InfectedWinChecker.registerEvent();
         // 注册神父「天堂制造」序列事件（胜负拦截 + 咏诵/加速推进）
         org.agmas.noellesroles.game.roles.neutral.priest.PriestEventHandler.register();
         // 破镜重圆结局彩蛋：镜像世界终幕检测

@@ -343,7 +343,6 @@ public class BloodhoundPlayerComponent implements RoleComponent, ServerTickingCo
     public void readFromNbt(CompoundTag tag, HolderLookup.Provider provider) {
     }
 
-    // ===== 枪械相关事件（在 NRCombatEvents.registerCombatRoleEvents 中调用）=====
 
     public static void registerEvents() {
         // 开枪命中：按配置概率不掉落枪械（默认 80% 保留枪、20% 掉枪）
