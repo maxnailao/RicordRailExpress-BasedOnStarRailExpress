@@ -25,6 +25,7 @@ import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.phys.Vec3;
 import org.agmas.noellesroles.component.ModComponents;
 import org.agmas.noellesroles.content.block.scene.StoveBlock;
+import org.agmas.noellesroles.game.roles.neutral.roulette_devil.RouletteDevilRole;
 import org.agmas.noellesroles.init.ModItems;
 import org.agmas.noellesroles.init.ModSceneBlocks;
 import org.agmas.noellesroles.packet.MapStatusBarSyncS2CPacket;
@@ -183,6 +184,7 @@ public final class MapStatusBarRuntime {
         if (game.isRole(player, ModRoles.SNOW_HUNTER)) return true;
         if (game.isRole(player, ModRoles.SNOWGUAI_WOW)) return true;
         if (game.isRole(player, ModRoles.GLITCH_ROBOT)) return true;
+        if (RouletteDevilRole.isDevil(player)) return true;
         return false;
     }
 
@@ -326,6 +328,10 @@ public final class MapStatusBarRuntime {
                 return false;
             }
         }
+        // 轮盘恶魔仅可通过正式赌局败局死亡，不受口渴/体温/饥饿状态栏扣减与致死影响
+        if (RouletteDevilRole.isDevil(player)) {
+            return false;
+        }
         return GameUtils.isPlayerAliveAndSurvival(player)
                 && player.gameMode.getGameModeForPlayer() == GameType.ADVENTURE;
     }
@@ -395,6 +401,9 @@ public final class MapStatusBarRuntime {
     }
 
     private static void killByStatus(ServerPlayer player, MapStatusBarType type) {
+        if (RouletteDevilRole.isDevil(player) && !RouletteDevilRole.deathAllowed(player)) {
+            return;
+        }
         switch (type) {
             case WARMTH -> GameUtils.forceKillPlayer(player, true, null, GameConstants.DeathReasons.FROZEN);
             case THIRST -> GameUtils.forceKillPlayer(player, true, null, GameConstants.DeathReasons.THIRST);

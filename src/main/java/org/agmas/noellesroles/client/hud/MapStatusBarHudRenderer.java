@@ -10,6 +10,7 @@ import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.resources.ResourceLocation;
 import org.agmas.noellesroles.Noellesroles;
+import org.agmas.noellesroles.game.roles.neutral.roulette_devil.RouletteDevilRole;
 
 public final class MapStatusBarHudRenderer {
     private static final ResourceLocation WARMTH_ICON = Noellesroles.id("stamina/warmth_icon");
@@ -45,6 +46,9 @@ public final class MapStatusBarHudRenderer {
         }
         var game = SREGameWorldComponent.KEY.get(client.level);
         if (game == null || !game.isRunning()) {
+            return MapStatusBarType.NONE;
+        }
+        if (RouletteDevilRole.isDevil(client.player)) {
             return MapStatusBarType.NONE;
         }
         MapStatusBarType synced = MapStatusBarClientState.type();
