@@ -1563,6 +1563,8 @@
   "message.sre.progression.quest_completed": "Pass task completed: %s",
   "message.sre.progression.level_up": "Train level increased to Lv.%s, source: %s",
   "message.sre.progression.level_rewards_granted": "Level rewards granted: %s",
+  "message.sre.death_reward.first_death": "Congratulations... not. You were the first to die again. Here's a Killer Faction Card.",
+  "message.sre.death_reward.miskill": "Congratulations... not. You got brain-brained. Here's a Civilian Faction Card.",
   "block.trainmurdermystery.mailbox": "Mailbox",
   "gui.sre.mailbox.title": "Mailbox",
   "gui.sre.mailbox.unread": "%s unread",

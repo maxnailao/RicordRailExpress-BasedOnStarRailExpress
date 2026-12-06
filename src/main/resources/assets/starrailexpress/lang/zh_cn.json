@@ -1605,6 +1605,8 @@
   "message.sre.progression.faction_card_activated": "你的%s已生效并消耗。",
   "message.sre.progression.level_up": "列车等级提升至 Lv.%s，来源: %s",
   "message.sre.progression.level_rewards_granted": "等级奖励已发放：%s",
+  "message.sre.death_reward.first_death": "不恭喜你，你又第一个死掉了，送你一张杀手卡",
+  "message.sre.death_reward.miskill": "不恭喜你，你被脑脑的，送你一张平民卡",
   "message.sre.progression.quest_completed": "通行任务完成: %s",
   "message.sre.reseting": "重置地图中 %s%%",
   "message.sre.sabotage_cooldown": "破坏任务冷却中，稍后再来",

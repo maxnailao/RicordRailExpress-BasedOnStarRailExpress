@@ -49,6 +49,7 @@ public class SREEventRegister {
         EntityInteractionHandler.register();
         AFKEventHandler.register();
         PlayerMountainHandler.register();
+        io.wifi.starrailexpress.progression.DeathRewardService.registerEvent();
         net.exmo.sre.planecrash.PlaneCrashManager.register();
         ServerTickEvents.END_WORLD_TICK.register(SecurityCameraChunkTickets::refreshTrackedEntities);
         OnPlayerDeath.EVENT.register((player, reason) -> {

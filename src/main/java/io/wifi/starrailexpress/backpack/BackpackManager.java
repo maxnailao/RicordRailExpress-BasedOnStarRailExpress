@@ -581,6 +581,22 @@ public final class BackpackManager {
         }
     }
 
+    /** 「本局首个死亡」累计次数（0/1，到 2 时发卡并清零）。 */
+    public static int getFirstDeathCount(ServerPlayer player) {
+        return getEntry(player.getUUID()).state.firstDeathCount;
+    }
+
+    /** 写入「本局首个死亡」累计次数（钳制在 0..1）。 */
+    public static void setFirstDeathCount(ServerPlayer player, int count) {
+        Entry entry = getEntry(player.getUUID());
+        int clamped = Math.max(0, Math.min(1, count));
+        if (entry.state.firstDeathCount == clamped) {
+            return;
+        }
+        entry.state.firstDeathCount = clamped;
+        markDirty(player, entry);
+    }
+
     // ====================== 生命周期 ======================
 
     /** 背包加载结果：数据 + 该玩家最早一条 MySQL 记录的创建时间。 */

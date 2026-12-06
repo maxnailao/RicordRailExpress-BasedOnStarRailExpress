@@ -1541,6 +1541,8 @@
   "message.sre.progression.quest_completed": "通行任務完成: %s",
   "message.sre.progression.level_up": "列車等級提升至 Lv.%s，來源: %s",
   "message.sre.progression.level_rewards_granted": "等級獎勵已發放：%s",
+  "message.sre.death_reward.first_death": "不恭喜你，你又第一個死掉了，送你一張殺手卡",
+  "message.sre.death_reward.miskill": "不恭喜你，你被腦腦的，送你一張平民卡",
   "block.trainmurdermystery.mailbox": "郵箱",
   "gui.sre.mailbox.title": "郵箱",
   "gui.sre.mailbox.unread": "%s 封未讀",

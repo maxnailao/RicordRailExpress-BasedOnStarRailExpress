@@ -31,6 +31,13 @@ public final class BackpackState {
      * 已领取的等级奖励位图：第 L 级对应 {@code 1 << (L-1)}，只使用 1..10 级。
      */
     public int levelRewardMask = 0;
+    /**
+     * 「本局首个死亡」累计次数（0/1）。
+     *
+     * <p>每次成为一局中第一个有效死亡（排除掉线/后室、掉下列车）时 +1，
+     * 到 2 时发放杀手卡并清零。
+     */
+    public int firstDeathCount = 0;
     /** 各阵营卡最近一次成功激活的墙钟时间（epoch ms）。用于同种类使用间隔。 */
     public Map<FactionCardType, Long> cardLastUsedAt = new EnumMap<>(FactionCardType.class);
     /**
@@ -86,6 +93,7 @@ public final class BackpackState {
         trimOverflowCards();
         firstJoinAt = Math.max(0L, firstJoinAt);
         levelRewardMask &= LEVEL_REWARD_MASK_ALL;
+        firstDeathCount = Math.max(0, Math.min(1, firstDeathCount));
         cardLastUsedAt = normalizeLastUsedAt(cardLastUsedAt);
         if (cardCooldownRounds == null) {
             cardCooldownRounds = new EnumMap<>(FactionCardType.class);
@@ -221,6 +229,7 @@ public final class BackpackState {
         this.selfSelectCards = other.selfSelectCards;
         this.firstJoinAt = other.firstJoinAt;
         this.levelRewardMask = other.levelRewardMask;
+        this.firstDeathCount = other.firstDeathCount;
         this.version = other.version;
         this.cardLastUsedAt = other.cardLastUsedAt;
         this.cardCooldownRounds = other.cardCooldownRounds == null ? new EnumMap<>(FactionCardType.class)
