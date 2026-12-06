@@ -27,6 +27,7 @@ import net.fabricmc.fabric.api.networking.v1.PlayerLookup;
 import net.fabricmc.fabric.api.networking.v1.ServerPlayConnectionEvents;
 import net.fabricmc.fabric.api.networking.v1.ServerPlayNetworking;
 import net.minecraft.ChatFormatting;
+import net.minecraft.core.BlockPos;
 import net.minecraft.network.chat.Component;
 import net.minecraft.network.chat.MutableComponent;
 import net.minecraft.resources.ResourceLocation;
@@ -55,6 +56,7 @@ import org.agmas.noellesroles.utils.RoleUtils;
 import pro.fazeclan.river.stupid_express.constants.SERoles;
 
 import java.util.ArrayList;
+import java.util.Collection;
 import java.util.Comparator;
 import java.util.EnumSet;
 import java.util.HashMap;
@@ -148,7 +150,7 @@ public final class ApocalypseManager {
 
     static final class Round {
         final Map<UUID, Progress> progress = new HashMap<>();
-        final Map<UUID, ApocalypseSyncPayload> sent = new HashMap<>();
+        final Map<UUID, SentStatus> sent = new HashMap<>();
         final Set<UUID> doctors = new HashSet<>();
         final Set<UUID> sheriffs = new HashSet<>();
         final EnumSet<Knight> revealed = EnumSet.noneOf(Knight.class);
@@ -161,6 +163,37 @@ public final class ApocalypseManager {
 
         Progress progress(ServerPlayer player) {
             return progress.computeIfAbsent(player.getUUID(), id -> new Progress());
+        }
+    }
+
+    private record SentStatus(ApocalypseSyncPayload packet, Map<Integer, BlockPos> fallbackPositions) {
+        private static SentStatus from(ApocalypseSyncPayload packet) {
+            Map<Integer, BlockPos> positions = null;
+            for (Highlight mark : packet.highlights()) {
+                if (mark.fallbackPosition() == null) continue;
+                if (positions == null) positions = new HashMap<>();
+                positions.put(mark.entityId(), mark.fallbackPosition());
+            }
+            return new SentStatus(packet, positions == null ? Map.of() : positions);
+        }
+    }
+
+    private record StatusViewer(ServerPlayer player, boolean alive, Knight knight, Knight host,
+                                Progress progress, SentStatus previous) {}
+
+    private record HighlightTarget(Entity entity, int color, boolean instinctOnly, Collection<ServerPlayer> tracking) {
+        private HighlightTarget(Entity entity, int color, boolean instinctOnly) {
+            this(entity, color, instinctOnly, PlayerLookup.tracking(entity));
+        }
+
+        private Highlight forViewer(ServerPlayer viewer, SentStatus previous, boolean refreshPositions) {
+            int id = entity.getId();
+            BlockPos position = null;
+            if (!tracking.contains(viewer)) {
+                if (previous != null && !refreshPositions) position = previous.fallbackPositions().get(id);
+                if (position == null) position = entity.blockPosition();
+            }
+            return new Highlight(id, color, instinctOnly, position);
         }
     }
 
@@ -334,6 +367,7 @@ public final class ApocalypseManager {
         updateCrusade(level, round, alive);
         if (!momentEnded && !relevant && round.sent.isEmpty()) return;
         boolean refreshTimers = level.getGameTime() % 20 == 0;
+        List<StatusViewer> viewers = new ArrayList<>();
         for (ServerPlayer player : level.players()) {
             SRERole role = RoleUtils.getPlayerRole(player);
             boolean playerAlive = alive(player);
@@ -360,6 +394,18 @@ public final class ApocalypseManager {
                     round.combat.tickKnight(player, knight, progress, round);
                 }
             }
+            viewers.add(new StatusViewer(player, playerAlive, knight, host, progress, previous));
+        }
+        if (viewers.isEmpty()) return;
+
+        boolean refreshPositions = level.getGameTime() % 10 == 0;
+        List<HighlightTarget> targets = highlightTargets(round, knights);
+        for (StatusViewer viewer : viewers) {
+            ServerPlayer player = viewer.player();
+            Knight knight = viewer.knight();
+            Knight host = viewer.host();
+            Progress progress = viewer.progress();
+            SentStatus previous = viewer.previous();
             List<Line> lines = List.of();
             Stage stage = Stage.HIDDEN;
             boolean resonance = false;
@@ -377,7 +423,8 @@ public final class ApocalypseManager {
                 lines = round.combat.status(player, knight, progress, round);
             }
             Knight display = knight == null ? host : knight;
-            List<Highlight> highlights = highlights(player, playerAlive ? knight : null, round, knights, previous);
+            List<Highlight> highlights = highlights(player, viewer.alive() ? knight : null,
+                    round, targets, previous, refreshPositions);
             boolean red = knight == Knight.RED;
             int tempShieldCount = knight == null ? 0 : progress.shields.size();
             var nextShield = tempShieldCount == 0 ? null : progress.shields.stream()
@@ -389,12 +436,12 @@ public final class ApocalypseManager {
                     red ? progress.bountyCooldown : 0, red ? progress.bounty : null,
                     red && progress.bounty != null ? progress.bountyTime : 0, paused,
                     tempShieldCount, tempShieldRemainingTicks, tempShieldMaxTicks);
-            if ((momentEnded || packet.shouldSend(previous, refreshTimers))
+            if ((momentEnded || packet.shouldSend(previous == null ? null : previous.packet(), refreshTimers))
                     && ServerPlayNetworking.canSend(player, ApocalypseSyncPayload.ID)) {
                 if (stage == Stage.HIDDEN && revealedMask == 0 && highlights.isEmpty()) {
                     round.sent.remove(player.getUUID());
                 } else {
-                    round.sent.put(player.getUUID(), packet);
+                    round.sent.put(player.getUUID(), SentStatus.from(packet));
                 }
                 ServerPlayNetworking.send(player, packet);
             }
@@ -710,57 +757,47 @@ public final class ApocalypseManager {
         round.crusade.retainAll(next);
     }
 
-    private static List<Highlight> highlights(ServerPlayer viewer, Knight own, Round round,
-            List<ServerPlayer> knights, ApocalypseSyncPayload previous) {
-        if (knights.isEmpty() && own != Knight.PALE) return List.of();
-        boolean refreshPositions = viewer.serverLevel().getGameTime() % 10 == 0;
-        Map<Integer, Highlight> marks = new LinkedHashMap<>();
+    private static List<HighlightTarget> highlightTargets(Round round, List<ServerPlayer> knights) {
+        if (knights.isEmpty()) return List.of();
+        List<HighlightTarget> targets = new ArrayList<>(knights.size() + 1);
         for (ServerPlayer target : knights) {
-            if (target == viewer) continue;
             Progress progress = round.progress.get(target.getUUID());
             Knight knight = Knight.forRole(RoleUtils.getPlayerRole(target), true);
             if (knight == null || progress == null) continue;
             int color = round.crusade.contains(target.getUUID()) ? 0xFFFF4B47 : 0xFF000000 | knight.role().color();
             boolean global = round.crusade.contains(target.getUUID()) || progress.exposure > 0;
-            if (global || own != null) {
-                marks.put(target.getId(), highlight(viewer, target, color, !global, previous, refreshPositions));
-            }
+            targets.add(new HighlightTarget(target, color, !global));
         }
         for (ServerPlayer owner : knights) {
             if (RoleUtils.getPlayerRole(owner) != ModRoles.RED_KNIGHT) continue;
             Progress progress = round.progress.get(owner.getUUID());
             if (progress == null || progress.bounty == null) continue;
             ServerPlayer target = findPlayer(owner.serverLevel(), progress.bounty);
-            if (alive(target) && target != viewer && (progress.bountyExposure > 0
+            if (alive(target) && (progress.bountyExposure > 0
                     || ApocalypseKnightRole.isKnight(RoleUtils.getPlayerRole(target)))) {
-                marks.put(target.getId(), highlight(viewer, target, 0xFFFF353E, false, previous, refreshPositions));
+                targets.add(new HighlightTarget(target, 0xFFFF353E, false));
             }
+        }
+        return targets;
+    }
+
+    private static List<Highlight> highlights(ServerPlayer viewer, Knight own, Round round,
+            List<HighlightTarget> targets, SentStatus previous, boolean refreshPositions) {
+        if (targets.isEmpty() && own != Knight.PALE) return List.of();
+        Map<Integer, Highlight> marks = new LinkedHashMap<>();
+        for (HighlightTarget target : targets) {
+            if (target.entity() == viewer || (target.instinctOnly() && own == null)) continue;
+            marks.put(target.entity().getId(), target.forViewer(viewer, previous, refreshPositions));
         }
         if (own == Knight.PALE) {
             for (PlayerBodyEntity body : round.bodies) {
                 if (!body.isRemoved()) {
-                    marks.put(body.getId(), highlight(viewer, body, 0xFFACE8BF, false, previous, refreshPositions));
+                    var target = new HighlightTarget(body, 0xFFACE8BF, false);
+                    marks.put(body.getId(), target.forViewer(viewer, previous, refreshPositions));
                 }
             }
         }
         return List.copyOf(marks.values());
-    }
-
-    private static Highlight highlight(ServerPlayer viewer, Entity target, int color, boolean instinctOnly,
-            ApocalypseSyncPayload previous, boolean refreshPositions) {
-        net.minecraft.core.BlockPos position = null;
-        if (!PlayerLookup.tracking(target).contains(viewer)) {
-            if (previous != null && !refreshPositions) {
-                for (Highlight mark : previous.highlights()) {
-                    if (mark.entityId() == target.getId()) {
-                        position = mark.fallbackPosition();
-                        break;
-                    }
-                }
-            }
-            if (position == null) position = target.blockPosition();
-        }
-        return new Highlight(target.getId(), color, instinctOnly, position);
     }
 
     public static boolean crusadeTarget(Player target) {
