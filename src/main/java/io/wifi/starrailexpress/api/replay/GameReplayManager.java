@@ -1180,16 +1180,18 @@ public class GameReplayManager implements IGameReplayRecorder {
   }
 
   protected List<UUID> getDeadPlayers(GameReplayData replayData) {
-    List<UUID> dead = new java.util.ArrayList<>();
+    Set<UUID> dead = new LinkedHashSet<>();
     for (GameReplayData.ReplayEvent event : replayData.getTimeline()) {
       if (event.getType() == GameReplayData.EventType.PLAYER_KILL) {
         UUID target = event.getTargetPlayer();
-        if (target != null && !dead.contains(target)) {
+        if (target != null) {
           dead.add(target);
         }
+      } else if (event.getType() == GameReplayData.EventType.PLAYER_REVIVAL) {
+        dead.remove(event.getSourcePlayer());
       }
     }
-    return dead;
+    return new ArrayList<>(dead);
   }
 
   public void recordItemEatFlaggedItem(Player player, Item item, String flagName) {

@@ -373,12 +373,6 @@ public abstract class GameMode {
         }
 
         boolean canDeath = true;
-        Component deathMessageComponent = Component.translatable("message.death_reason.null");
-        if (victim instanceof ServerPlayer serverVictim) {
-            deathMessageComponent = SRE.REPLAY_MANAGER.recordPlayerKill(killer != null ? killer.getUUID() : null,
-                    serverVictim.getUUID(),
-                    deathReason);
-        }
 
         // Check if victim has a role assigned - if not, skip role-dependent logic
         SREGameWorldComponent gameWorldComponent = SREGameWorldComponent.KEY.get(victim.level());
@@ -678,6 +672,8 @@ public abstract class GameMode {
             if (victim instanceof ServerPlayer serverPlayerEntity
                     && GameUtils.isPlayerAliveAndSurvival(serverPlayerEntity)
                     && canDeath) {
+                Component deathMessageComponent = SRE.REPLAY_MANAGER.recordPlayerKill(
+                        killer != null ? killer.getUUID() : null, serverPlayerEntity.getUUID(), deathReason);
                 serverPlayerEntity.setGameMode(net.minecraft.world.level.GameType.SPECTATOR);
 
                 // 关闭任务透视发包
