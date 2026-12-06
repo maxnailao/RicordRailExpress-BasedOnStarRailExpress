@@ -5,7 +5,11 @@ import com.google.gson.GsonBuilder;
 import io.wifi.starrailexpress.SRE;
 import io.wifi.starrailexpress.SREConfig;
 import io.wifi.starrailexpress.api.SRERole;
+import io.wifi.starrailexpress.cca.SREGameWorldComponent;
+import io.wifi.starrailexpress.game.GameUtils;
 import io.wifi.starrailexpress.network.PlayerDataPartSyncPayload;
+import io.wifi.starrailexpress.progression.LevelRewardService;
+import io.wifi.starrailexpress.progression.PendingRoleCards;
 import io.wifi.starrailexpress.progression.ProgressionDataManager;
 import io.wifi.starrailexpress.progression.ProgressionState;
 import io.wifi.starrailexpress.progression.ProgressionState.FactionCardType;
@@ -21,11 +25,13 @@ import org.agmas.harpymodloader.Harpymodloader;
 import org.agmas.harpymodloader.modded_murder.ForceTeamInfo;
 import org.agmas.harpymodloader.modded_murder.ForceTeamInfo.ForceTeamType;
 import org.agmas.harpymodloader.modded_murder.PlayerRoleWeightManager;
+import org.jetbrains.annotations.Nullable;
 
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
+import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ConcurrentHashMap;
 
 /**
@@ -35,6 +41,14 @@ import java.util.concurrent.ConcurrentHashMap;
  */
 public final class BackpackManager {
     public static final String PART = "backpack";
+    /** 每种职业卡（含自选卡）的持有上限。 */
+    public static final int MAX_CARDS_PER_TYPE = BackpackState.MAX_CARDS_PER_TYPE;
+    /** 杀手卡允许使用的最低参战人数。 */
+    public static final int KILLER_CARD_MIN_PLAYERS = 18;
+    /** 杀手卡生效后的局数冷却。 */
+    public static final int KILLER_CARD_COOLDOWN_ROUNDS = 2;
+    /** 平民卡生效后的局数冷却。 */
+    public static final int CIVILIAN_CARD_COOLDOWN_ROUNDS = 1;
     private static final Gson GSON = new GsonBuilder().create();
     private static final long FLUSH_INTERVAL_MS = 5_000L;
     private static final long FLUSH_TIMEOUT_MS = 4_000L;
@@ -61,14 +75,34 @@ public final class BackpackManager {
         return getEntry(player.getUUID()).state.cards.getOrDefault(type, 0);
     }
 
-    public static void addCard(ServerPlayer player, FactionCardType type, int count) {
+    /**
+     * 增加职业卡数量（{@code count} 可为负数表示扣减）。
+     *
+     * <p>正数增加时受 {@link #MAX_CARDS_PER_TYPE} 限制：已经到达上限就不再加，
+     * 返回 {@code false} 让调用方（黑市购买/抽奖）决定怎么处理。
+     */
+    public static boolean addCard(ServerPlayer player, FactionCardType type, int count) {
         if (type == FactionCardType.NONE || count == 0) {
-            return;
+            return false;
         }
         Entry entry = getEntry(player.getUUID());
         int current = entry.state.cards.getOrDefault(type, 0);
-        entry.state.cards.put(type, Math.max(0, current + count));
+        if (count > 0) {
+            if (current >= MAX_CARDS_PER_TYPE) {
+                return false;
+            }
+            entry.state.cards.put(type, Math.min(MAX_CARDS_PER_TYPE, current + count));
+        } else {
+            entry.state.cards.put(type, Math.max(0, current + count));
+        }
         markDirty(player, entry);
+        return true;
+    }
+
+    /** 该种职业卡是否还能继续增加（未达存储上限）。 */
+    public static boolean canAddCard(ServerPlayer player, FactionCardType type) {
+        return type != FactionCardType.NONE
+                && getEntry(player.getUUID()).state.cards.getOrDefault(type, 0) < MAX_CARDS_PER_TYPE;
     }
 
     /** 扣除职业卡（黑市上架用），数量不足返回 false。 */
@@ -97,8 +131,29 @@ public final class BackpackManager {
             return;
         }
         Entry entry = getEntry(player.getUUID());
-        entry.state.selfSelectCards = Math.max(0, entry.state.selfSelectCards + count);
+        if (count > 0 && entry.state.selfSelectCards >= MAX_CARDS_PER_TYPE) {
+            if (player != null) {
+                player.displayClientMessage(
+                        Component.translatable("message.sre.pass.storage_full",
+                                Component.translatable("sre.pass.card.selfselect"),
+                                MAX_CARDS_PER_TYPE)
+                                .withStyle(net.minecraft.ChatFormatting.RED),
+                        true);
+            }
+            return;
+        }
+        if (count > 0) {
+            entry.state.selfSelectCards = Math.min(MAX_CARDS_PER_TYPE,
+                    entry.state.selfSelectCards + count);
+        } else {
+            entry.state.selfSelectCards = Math.max(0, entry.state.selfSelectCards + count);
+        }
         markDirty(player, entry);
+    }
+
+    /** 自选职业卡是否还能继续增加（未达存储上限）。 */
+    public static boolean canAddSelfSelectCard(ServerPlayer player) {
+        return getEntry(player.getUUID()).state.selfSelectCards < MAX_CARDS_PER_TYPE;
     }
 
     /** 使用一张自选职业卡并强制指定职业（写入 {@code FORCED_MODDED_ROLE_FLIP}）。 */
@@ -141,7 +196,7 @@ public final class BackpackManager {
             return;
         }
         Entry entry = getEntry(player.getUUID());
-        entry.state.selfSelectCards += 1;
+        entry.state.selfSelectCards = Math.min(MAX_CARDS_PER_TYPE, entry.state.selfSelectCards + 1);
         if (DailyCardUsage.today().equals(usageDay)) {
             DailyCardUsage.undoSelfSelect(entry.state);
         }
@@ -150,7 +205,8 @@ public final class BackpackManager {
 
     public static void refundFactionCard(ServerPlayer player, FactionCardType type, String usageDay) {
         Entry entry = getEntry(player.getUUID());
-        entry.state.cards.merge(type, 1, Integer::sum);
+        int next = Math.min(MAX_CARDS_PER_TYPE, entry.state.cards.getOrDefault(type, 0) + 1);
+        entry.state.cards.put(type, next);
         if (DailyCardUsage.today().equals(usageDay)) {
             DailyCardUsage.undoFaction(entry.state, type);
         }
@@ -205,13 +261,95 @@ public final class BackpackManager {
         return DailyCardUsage.factionLimitReached(getEntry(player.getUUID()).state, type);
     }
 
-    /** 逐字复刻 {@code ProgressionDataManager.activateFactionCard}：卡库写改为背包。 */
+    // ====================== 局数冷却（卡片生效后才开始计时） ======================
+
+    /** 该职业卡还差几局才能再次使用；{@code 0} 表示可用。 */
+    public static int cooldownRounds(ServerPlayer player, FactionCardType type) {
+        if (player == null || type == FactionCardType.NONE) {
+            return 0;
+        }
+        return getEntry(player.getUUID()).state.cooldownRounds(type);
+    }
+
+    /** 写入局数冷却（只有卡片真正生效时调用）。 */
+    public static void setCooldownRounds(ServerPlayer player, FactionCardType type, int rounds) {
+        if (player == null || type == FactionCardType.NONE) {
+            return;
+        }
+        Entry entry = getEntry(player.getUUID());
+        if (entry.state.cooldownRounds(type) == Math.max(0, rounds)) {
+            return;
+        }
+        entry.state.setCooldownRounds(type, rounds);
+        markDirty(player, entry);
+    }
+
+    /**
+     * 每局开始时消耗一局冷却。
+     *
+     * <p>只对参战玩家生效：没打的局不消耗冷却（挂机/观战不能白刷冷却）。
+     */
+    public static void tickCooldownRounds(List<ServerPlayer> participants) {
+        if (participants == null || participants.isEmpty()) {
+            return;
+        }
+        for (ServerPlayer player : participants) {
+            Entry entry = ENTRIES.get(player.getUUID());
+            if (entry != null && entry.state.tickCooldownRounds()) {
+                markDirty(player, entry);
+            }
+        }
+    }
+
+    /** 使用一张职业卡（不带具体职业；平民卡会退化为「随机平民」）。 */
     public static boolean activateCard(ServerPlayer player, FactionCardType type) {
+        return activateCard(player, type, null);
+    }
+
+    /**
+     * 使用一张职业卡。
+     *
+     * <p>与自选职业卡互斥、每种卡每日额度独立、生效后按「局」冷却。
+     *
+     * @param civilianRole 平民卡要指定的平民职业；{@code null} 表示不指定（随机平民）
+     */
+    public static boolean activateCard(ServerPlayer player, FactionCardType type, @Nullable SRERole civilianRole) {
         Entry entry = getEntry(player.getUUID());
         int current = entry.state.cards.getOrDefault(type, 0);
         if (type == FactionCardType.NONE || current < 1
                 || PlayerRoleWeightManager.ForcePlayerTeam.containsKey(player.getUUID())
-                || io.wifi.starrailexpress.progression.PendingRoleCards.hasFaction(player.getUUID())) {
+                || PendingRoleCards.hasFaction(player.getUUID())) {
+            return false;
+        }
+        // 与自选职业卡互斥：两张卡同时占位会让「谁生效」变得不可预测
+        if (PendingRoleCards.selfSelectedRole(player.getUUID()) != null
+                || Harpymodloader.FORCED_MODDED_ROLE_FLIP.containsKey(player.getUUID())) {
+            player.displayClientMessage(
+                    Component.translatable("message.sre.pass.faction.selfselect_conflict")
+                            .withStyle(net.minecraft.ChatFormatting.RED),
+                    false);
+            return false;
+        }
+        // 杀手卡：只有 18 人及以上的对局才允许使用
+        if (type == FactionCardType.KILLER) {
+            int participants = participantCount(player);
+            if (participants < KILLER_CARD_MIN_PLAYERS) {
+                player.displayClientMessage(
+                        Component.translatable("message.sre.pass.faction.killer_need_players",
+                                KILLER_CARD_MIN_PLAYERS, participants)
+                                .withStyle(net.minecraft.ChatFormatting.RED),
+                        false);
+                return false;
+            }
+        }
+        // 局数冷却：只有上一张同类卡「生效」过才会写这个计数
+        int cooldown = entry.state.cooldownRounds(type);
+        if (cooldown > 0) {
+            player.displayClientMessage(
+                    Component.translatable("message.sre.pass.faction.round_cooldown",
+                            Component.translatable(type.displayName), cooldown)
+                            .withStyle(net.minecraft.ChatFormatting.RED),
+                    false);
             return false;
         }
         // 每日上限（每种阵营卡独立计数）：用完就拦，并告诉他今天还剩几张
@@ -224,17 +362,49 @@ public final class BackpackManager {
                     false);
             return false;
         }
+        // 平民卡：只能指定平民阵营的具体职业
+        if (type == FactionCardType.CIVILIAN && civilianRole != null
+                && !PendingRoleCards.matchesFaction(civilianRole, FactionCardType.CIVILIAN)) {
+            player.displayClientMessage(
+                    Component.translatable("message.sre.pass.faction.civilian_wrong_role",
+                            Harpymodloader.getRoleName(civilianRole))
+                            .withStyle(net.minecraft.ChatFormatting.RED),
+                    false);
+            return false;
+        }
         PlayerRoleWeightManager.ForcePlayerTeam.put(player.getUUID(),
                 new ForceTeamInfo(type.getTypeId(), ForceTeamType.CARD));
         entry.state.cards.put(type, current - 1);
         DailyCardUsage.recordFaction(entry.state, type);
-        io.wifi.starrailexpress.progression.PendingRoleCards.recordFaction(player, type);
+        PendingRoleCards.recordFaction(player, type);
+        if (type == FactionCardType.CIVILIAN && civilianRole != null) {
+            PendingRoleCards.recordCivilianChoice(player, civilianRole);
+        }
         markDirty(player, entry);
         Component message = Component.translatable("message.sre.progression.faction_card_activated",
                 Component.translatable(type.displayName));
         player.sendSystemMessage(message);
         player.displayClientMessage(message, true);
         return true;
+    }
+
+    /**
+     * 本局参与人数：对局进行中用开局人数，大厅中用准备区人数。
+     */
+    private static int participantCount(ServerPlayer player) {
+        try {
+            SREGameWorldComponent game = SREGameWorldComponent.KEY.get(player.serverLevel());
+            if (game != null && game.getGameStatus() != SREGameWorldComponent.GameStatus.INACTIVE) {
+                int count = game.getStartingPlayerCount();
+                if (count > 0) {
+                    return count;
+                }
+            }
+            return GameUtils.getStartingPlayerCount(player.serverLevel());
+        } catch (Throwable throwable) {
+            MinecraftServer server = player.getServer();
+            return server == null ? 0 : server.getPlayerList().getPlayerCount();
+        }
     }
 
     /** 命令开屏前可调用以保证客户端数据新鲜。 */
@@ -306,6 +476,14 @@ public final class BackpackManager {
             }
         }
         // 2) 置 migrated 并先落背包（卡牌绝不会丢）
+        // 迁移可能把通行证里的旧卡叠到 10 张以上，这里按上限自动清除多出来的部分
+        int cleared = bp.trimOverflowCards();
+        bp.overflowCardsCleared = 0;
+        if (cleared > 0) {
+            SRE.LOGGER.info("[Backpack] 迁移时清除 {} 的 {} 张超出存储上限的职业卡", uuid, cleared);
+            player.sendSystemMessage(Component.translatable(
+                    "message.sre.pass.storage_overflow_cleared", MAX_CARDS_PER_TYPE, cleared));
+        }
         bp.migrated = true;
         markDirty(player, entry);
         flushBlocking(uuid);
@@ -320,7 +498,113 @@ public final class BackpackManager {
         SRE.LOGGER.info("Migrated faction cards from progression to backpack for {}", uuid);
     }
 
+    // ====================== 等级奖励资格 ======================
+
+    /** 玩家首次登录时间（epoch ms；{@code 0} 表示尚未记录）。 */
+    public static long getFirstJoinAt(ServerPlayer player) {
+        return getEntry(player.getUUID()).state.firstJoinAt;
+    }
+
+    /**
+     * 首次登录时间未知时写入（新玩家 / 无法回填时）。已有值不会被覆盖。
+     *
+     * @return 是否真的写入
+     */
+    public static boolean setFirstJoinAtIfUnset(ServerPlayer player, long epochMs) {
+        Entry entry = getEntry(player.getUUID());
+        if (entry.state.firstJoinAt > 0) {
+            return false;
+        }
+        entry.state.firstJoinAt = Math.max(1L, epochMs);
+        markDirty(player, entry);
+        return true;
+    }
+
+    /** 该等级奖励是否已经领取过。 */
+    public static boolean hasLevelReward(ServerPlayer player, int level) {
+        return getEntry(player.getUUID()).state.hasLevelReward(level);
+    }
+
+    /** 标记等级奖励已领取（并落库）。 */
+    public static void markLevelReward(ServerPlayer player, int level) {
+        Entry entry = getEntry(player.getUUID());
+        if (entry.state.hasLevelReward(level)) {
+            return;
+        }
+        entry.state.markLevelReward(level);
+        markDirty(player, entry);
+    }
+
+    /**
+     * 批量增加职业卡（等级奖励补发用）：只触发一次落库/同步，
+     * 避免一次补发 10 个等级时连发几十个进度包。
+     */
+    public static void addCardsBulk(ServerPlayer player, Map<FactionCardType, Integer> counts) {
+        if (player == null || counts == null || counts.isEmpty()) {
+            return;
+        }
+        Entry entry = getEntry(player.getUUID());
+        boolean changed = false;
+        for (Map.Entry<FactionCardType, Integer> e : counts.entrySet()) {
+            FactionCardType type = e.getKey();
+            int count = e.getValue() == null ? 0 : e.getValue();
+            if (type == FactionCardType.NONE || count <= 0) {
+                continue;
+            }
+            int current = entry.state.cards.getOrDefault(type, 0);
+            int next = Math.min(MAX_CARDS_PER_TYPE, current + count);
+            if (next != current) {
+                entry.state.cards.put(type, next);
+                changed = true;
+            }
+        }
+        if (changed) {
+            markDirty(player, entry);
+        }
+    }
+
+    /** 批量标记等级奖励已领取：只触发一次落库/同步。 */
+    public static void markLevelRewards(ServerPlayer player, java.util.Collection<Integer> levels) {
+        if (player == null || levels == null || levels.isEmpty()) {
+            return;
+        }
+        Entry entry = getEntry(player.getUUID());
+        boolean changed = false;
+        for (Integer level : levels) {
+            if (level != null && level >= 1 && level <= 10 && !entry.state.hasLevelReward(level)) {
+                entry.state.markLevelReward(level);
+                changed = true;
+            }
+        }
+        if (changed) {
+            markDirty(player, entry);
+        }
+    }
+
     // ====================== 生命周期 ======================
+
+    /** 背包加载结果：数据 + 该玩家最早一条 MySQL 记录的创建时间。 */
+    private record LoadResult(Map<String, MysqlPlayerDataStore.SyncRecord> records, long firstJoinAt) {
+    }
+
+    /**
+     * 处理「读取旧存档时裁掉了超出上限的卡」：落库 + 提示玩家 + 清空计数。
+     *
+     * @return 真的裁过（已经同步过客户端，调用方不必再 {@link #send}）
+     */
+    private static boolean applyOverflowTrim(ServerPlayer player, Entry entry) {
+        int cleared = entry.state.overflowCardsCleared;
+        if (cleared <= 0) {
+            return false;
+        }
+        entry.state.overflowCardsCleared = 0;
+        markDirty(player, entry);
+        SRE.LOGGER.info("[Backpack] {} 的职业卡超出存储上限（每种 {} 张），已自动清除 {} 张",
+                player.getGameProfile().getName(), MAX_CARDS_PER_TYPE, cleared);
+        player.sendSystemMessage(Component.translatable(
+                "message.sre.pass.storage_overflow_cleared", MAX_CARDS_PER_TYPE, cleared));
+        return true;
+    }
 
     private static void onJoin(ServerPlayer player) {
         Entry entry = getEntry(player.getUUID());
@@ -330,10 +614,23 @@ public final class BackpackManager {
             entry.state = BackpackState.createDefault();
             entry.state.copyFrom(BackpackPersistenceComponent.KEY.get(player).getState());
             entry.updatedAt = Math.max(entry.updatedAt, entry.state.version);
+            boolean firstJoinResolved = entry.state.firstJoinAt <= 0;
+            if (firstJoinResolved) {
+                // 本地模式没有历史记录可查，只能把本次登录当作首次登录
+                entry.state.firstJoinAt = System.currentTimeMillis();
+            }
             entry.loaded = true;
             entry.dirty = false;
-            send(player, entry);
+            boolean trimmed = applyOverflowTrim(player, entry);
+            if (!trimmed) {
+                if (firstJoinResolved) {
+                    markDirty(player, entry);
+                } else {
+                    send(player, entry);
+                }
+            }
             migrateIfNeeded(player);
+            LevelRewardService.grantPending(player);
             return;
         }
         send(player, entry);
@@ -345,8 +642,16 @@ public final class BackpackManager {
             return;
         }
         entry.loadInFlight = true;
-        MysqlPlayerDataStore.loadBatchAsync(player.getUUID(), List.of(PART))
-                .whenComplete((records, throwable) -> {
+        // 背包数据与「最早一条数据记录的创建时间」并行查询，后者用于回填首次登录时间。
+        // 本地 NBT 镜像里已经有首次登录时间时直接跳过查库（绝大多数进服都是这种情况），
+        // 避免每次进服都多占一条数据库连接/线程。
+        var recordsFuture = MysqlPlayerDataStore.loadBatchAsync(player.getUUID(), List.of(PART));
+        boolean firstJoinKnownLocally = BackpackPersistenceComponent.KEY.get(player).getState().firstJoinAt > 0;
+        var firstJoinFuture = firstJoinKnownLocally
+                ? CompletableFuture.completedFuture(-1L)
+                : MysqlPlayerDataStore.loadEarliestCreatedAtAsync(player.getUUID()).exceptionally(ignored -> -1L);
+        recordsFuture.thenCombine(firstJoinFuture, LoadResult::new)
+                .whenComplete((result, throwable) -> {
                     entry.loadInFlight = false;
                     MinecraftServer server = player.getServer();
                     if (server == null) {
@@ -360,17 +665,47 @@ public final class BackpackManager {
                             SRE.LOGGER.warn("Failed to load backpack part for {}", player.getUUID(), throwable);
                             return;
                         }
-                        MysqlPlayerDataStore.SyncRecord record = records.get(PART);
-                        if (record != null && record.payload() != null && !record.payload().isBlank()) {
+                        MysqlPlayerDataStore.SyncRecord record = result.records().get(PART);
+                        boolean hadRecord = record != null && record.payload() != null
+                                && !record.payload().isBlank();
+                        if (hadRecord) {
                             entry.state = fromJson(record.payload());
                             entry.updatedAt = Math.max(entry.updatedAt, record.updatedAt());
                             entry.dirty = false;
                         }
+                        boolean firstJoinResolved = false;
+                        if (entry.state.firstJoinAt <= 0) {
+                            long localFirstJoin = BackpackPersistenceComponent.KEY.get(player).getState().firstJoinAt;
+                            long earliest = result.firstJoinAt();
+                            if (localFirstJoin > 0L) {
+                                // 本地镜像已有记录（数据库可能还没落库成功）：直接沿用
+                                entry.state.firstJoinAt = localFirstJoin;
+                                firstJoinResolved = true;
+                            } else if (earliest > 0L) {
+                                // 有历史记录：用最早一条数据记录的创建时间作为「首次登录」
+                                entry.state.firstJoinAt = earliest;
+                                firstJoinResolved = true;
+                            } else if (earliest == 0L && !hadRecord) {
+                                // 全新玩家：一条历史记录都没有，本次登录即首次登录
+                                entry.state.firstJoinAt = System.currentTimeMillis();
+                                firstJoinResolved = true;
+                            }
+                            // earliest < 0（查询不可用）或有存档但查不到创建时间：保持未知，
+                            // 本次不判定资格，下次登录再试，避免把老玩家误判成新玩家
+                        }
                         entry.loaded = true;
                         // 本地 NBT 镜像备份：数据库故障时可作兜底
                         BackpackPersistenceComponent.KEY.get(player).setState(entry.state);
-                        send(player, entry);
+                        boolean trimmed = applyOverflowTrim(player, entry);
+                        if (!trimmed) {
+                            if (firstJoinResolved) {
+                                markDirty(player, entry);
+                            } else {
+                                send(player, entry);
+                            }
+                        }
                         migrateIfNeeded(player);
+                        LevelRewardService.grantPending(player);
                     });
                 });
     }

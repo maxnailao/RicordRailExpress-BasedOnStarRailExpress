@@ -10,13 +10,36 @@ import java.util.Map;
  * 序列化格式与 {@code progression} 分区里的 {@code factionCards} 字节兼容，迁移值可直接搬运。
  */
 public final class BackpackState {
+    /** 每种职业卡（含自选卡）的持有上限。 */
+    public static final int MAX_CARDS_PER_TYPE = 10;
+    /** 等级奖励只覆盖 1..10 级（第 L 级对应第 L-1 位）。 */
+    public static final int LEVEL_REWARD_MASK_ALL = 0x3FF;
+
     public Map<FactionCardType, Integer> cards = new EnumMap<>(FactionCardType.class);
     /** 一次性「移动」迁移守卫：通行证卡牌已搬入背包后置 true。 */
     public boolean migrated = false;
     /** 自选职业卡数量 */
     public int selfSelectCards = 0;
+    /**
+     * 首次登录服务器的时间（epoch ms；{@code 0} = 尚未记录）。
+     *
+     * <p>用于等级奖励资格判定（2026-12-01 00:00 起首次登录的玩家）。
+     * 新玩家首次进服时记录当前时间；老玩家由 MySQL 最早一条数据记录的创建时间回填。
+     */
+    public long firstJoinAt = 0;
+    /**
+     * 已领取的等级奖励位图：第 L 级对应 {@code 1 << (L-1)}，只使用 1..10 级。
+     */
+    public int levelRewardMask = 0;
     /** 各阵营卡最近一次成功激活的墙钟时间（epoch ms）。用于同种类使用间隔。 */
     public Map<FactionCardType, Long> cardLastUsedAt = new EnumMap<>(FactionCardType.class);
+    /**
+     * 各类职业卡的「还需间隔几局」计数（局数制冷却；{@code 0} 表示可用）。
+     *
+     * <p>只有卡片**真正生效**（开局分配到了对应阵营/职业）才会写入；没生效退卡不写。
+     * 每局开始时对参战玩家减 1，因此「生效于第 R 局、计数 2」= 第 R+1、R+2 局不能再买同类卡。
+     */
+    public Map<FactionCardType, Integer> cardCooldownRounds = new EnumMap<>(FactionCardType.class);
     /**
      * 每日用量所属日期（本地时区 {@code yyyy-MM-dd}）。
      *
@@ -28,6 +51,13 @@ public final class BackpackState {
     public Map<FactionCardType, Integer> dailyCardUses = new EnumMap<>(FactionCardType.class);
     /** 当天已用自选职业卡张数。 */
     public int dailySelfSelectUses = 0;
+    /**
+     * 本次读取/迁移时裁掉的、超出存储上限的卡牌数（transient：不写入存档）。
+     *
+     * <p>读取旧存档（超过 10 张）时由 {@link #trimOverflowCards()} 写入，
+     * {@code BackpackManager} 读取后负责落库、提示玩家并清零。
+     */
+    public transient int overflowCardsCleared = 0;
     public long version;
 
     public static BackpackState createDefault() {
@@ -52,7 +82,20 @@ public final class BackpackState {
         // 钳制负值
         cards.replaceAll((type, count) -> count == null ? 0 : Math.max(0, count));
         selfSelectCards = Math.max(0, selfSelectCards);
+        // 旧存档可能超过存储上限：读到就自动裁到上限（见 overflowCardsCleared）
+        trimOverflowCards();
+        firstJoinAt = Math.max(0L, firstJoinAt);
+        levelRewardMask &= LEVEL_REWARD_MASK_ALL;
         cardLastUsedAt = normalizeLastUsedAt(cardLastUsedAt);
+        if (cardCooldownRounds == null) {
+            cardCooldownRounds = new EnumMap<>(FactionCardType.class);
+        }
+        for (FactionCardType type : FactionCardType.values()) {
+            if (type != FactionCardType.NONE) {
+                cardCooldownRounds.putIfAbsent(type, 0);
+            }
+        }
+        cardCooldownRounds.replaceAll((type, rounds) -> rounds == null ? 0 : Math.max(0, rounds));
         // 每日用量：补全键并钳制负值（跨天重置不在这里做，见 DailyCardUsage）
         if (dailyCardUses == null) {
             dailyCardUses = new EnumMap<>(FactionCardType.class);
@@ -88,6 +131,87 @@ public final class BackpackState {
         cardLastUsedAt.put(type, epochMs);
     }
 
+    /** 该职业卡还差几局才能再次使用；{@code 0} 表示可用。 */
+    public int cooldownRounds(FactionCardType type) {
+        if (cardCooldownRounds == null || type == null || type == FactionCardType.NONE) {
+            return 0;
+        }
+        Integer value = cardCooldownRounds.get(type);
+        return value == null ? 0 : Math.max(0, value);
+    }
+
+    /** 写入局数冷却（{@code <=0} 视为清除）。 */
+    public void setCooldownRounds(FactionCardType type, int rounds) {
+        if (type == null || type == FactionCardType.NONE) {
+            return;
+        }
+        if (cardCooldownRounds == null) {
+            cardCooldownRounds = new EnumMap<>(FactionCardType.class);
+        }
+        cardCooldownRounds.put(type, Math.max(0, rounds));
+    }
+
+    /** 每局开始时把冷却减 1，返回是否有变化。 */
+    public boolean tickCooldownRounds() {
+        if (cardCooldownRounds == null || cardCooldownRounds.isEmpty()) {
+            return false;
+        }
+        boolean changed = false;
+        for (Map.Entry<FactionCardType, Integer> entry : cardCooldownRounds.entrySet()) {
+            int value = entry.getValue() == null ? 0 : entry.getValue();
+            if (value > 0) {
+                entry.setValue(value - 1);
+                changed = true;
+            }
+        }
+        return changed;
+    }
+
+    /**
+     * 把超出 {@link #MAX_CARDS_PER_TYPE} 的卡牌裁到上限（旧存档 / 迁移合并后可能出现）。
+     *
+     * <p>裁掉的张数累加进 {@link #overflowCardsCleared}，由管理器负责落库与提示；
+     * 幂等，可安全地在 {@link #normalized()} 里重复调用。
+     *
+     * @return 本次裁掉的张数（0 表示没有超限）
+     */
+    public int trimOverflowCards() {
+        int removed = 0;
+        if (cards != null) {
+            for (FactionCardType type : FactionCardType.values()) {
+                if (type == FactionCardType.NONE) {
+                    continue;
+                }
+                Integer raw = cards.get(type);
+                int count = raw == null ? 0 : raw;
+                if (count > MAX_CARDS_PER_TYPE) {
+                    removed += count - MAX_CARDS_PER_TYPE;
+                    cards.put(type, MAX_CARDS_PER_TYPE);
+                }
+            }
+        }
+        if (selfSelectCards > MAX_CARDS_PER_TYPE) {
+            removed += selfSelectCards - MAX_CARDS_PER_TYPE;
+            selfSelectCards = MAX_CARDS_PER_TYPE;
+        }
+        if (removed > 0) {
+            this.overflowCardsCleared += removed;
+        }
+        return removed;
+    }
+
+    /** 该等级的奖励是否已领取过（只对 1..10 级有意义）。 */
+    public boolean hasLevelReward(int level) {
+        return level >= 1 && level <= 10 && (levelRewardMask & (1 << (level - 1))) != 0;
+    }
+
+    /** 标记该等级奖励已领取。 */
+    public void markLevelReward(int level) {
+        if (level >= 1 && level <= 10) {
+            levelRewardMask |= 1 << (level - 1);
+        }
+    }
+
     public void copyFrom(BackpackState other) {
         this.cards = new EnumMap<>(FactionCardType.class);
         if (other.cards != null) {
@@ -95,11 +219,17 @@ public final class BackpackState {
         }
         this.migrated = other.migrated;
         this.selfSelectCards = other.selfSelectCards;
+        this.firstJoinAt = other.firstJoinAt;
+        this.levelRewardMask = other.levelRewardMask;
         this.version = other.version;
         this.cardLastUsedAt = other.cardLastUsedAt;
+        this.cardCooldownRounds = other.cardCooldownRounds == null ? new EnumMap<>(FactionCardType.class)
+                : new EnumMap<>(other.cardCooldownRounds);
         this.dailyUsageDay = other.dailyUsageDay;
         this.dailyCardUses = other.dailyCardUses;
         this.dailySelfSelectUses = other.dailySelfSelectUses;
+        // 保留「读取旧存档时裁掉了多少张」的统计，供管理器落库/提示
+        this.overflowCardsCleared = other.overflowCardsCleared;
         normalized();
     }
 

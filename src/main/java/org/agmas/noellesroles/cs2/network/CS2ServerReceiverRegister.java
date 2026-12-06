@@ -320,7 +320,7 @@ public class CS2ServerReceiverRegister {
                                 Component.literal("§a购买成功"), true);
                     } else {
                         player.displayClientMessage(
-                                Component.literal("§c购买失败（物品已售出或货币不足）"), true);
+                                Component.literal("§c购买失败（物品已售出、货币不足或仓库已满）"), true);
                     }
                 } catch (Exception e) {
                     Noellesroles.LOGGER.error("[CS2Market] Error in buy operation", e);
@@ -342,7 +342,7 @@ public class CS2ServerReceiverRegister {
                             Component.literal("§a已取消上架"), true);
                 } else {
                     player.displayClientMessage(
-                            Component.literal("§c取消失败"), true);
+                            Component.literal("§c取消失败（仓库已满或挂单不存在）"), true);
                 }
             });
         });

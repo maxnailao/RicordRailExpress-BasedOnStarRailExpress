@@ -186,6 +186,12 @@ public class ProgressionPassScreen extends Screen {
                 Component.translatable("sre.pass.faction." + type.questKey).getString() + " x" + count);
         var btn = ModernButton.builder(label, b -> {
             if (count > 0) {
+                if (type == FactionCardType.CIVILIAN) {
+                    // 平民卡：先选具体平民职业，选完才扣卡
+                    Minecraft.getInstance().setScreen(
+                            org.agmas.noellesroles.client.screen.SelfSelectCardScreen.forCivilianCard(this));
+                    return;
+                }
                 sendCommand("sre:pass activate " + type.questKey);
                 onClose();
             }

@@ -82,6 +82,7 @@ public class SRECommandRegister {
             BackpackCommand.register(dispatcher);
             BackpackGrantCommand.register(dispatcher);
             AdminManageCommand.register(dispatcher);
+            io.wifi.starrailexpress.content.command.OfflineCardsCommand.register(dispatcher);
             io.wifi.starrailexpress.content.command.RoleRosterCommand.register(dispatcher);
             io.wifi.starrailexpress.content.command.PlushCommand.register(dispatcher);
             PlayerInventoryCommand.register(dispatcher);

@@ -27,6 +27,8 @@ public class SelfSelectCardScreen extends Screen {
 
     private static final int[] FACTION_TYPES = { 4, 1, 2, 3, 5 };
     private static final String[] FACTION_NAMES = { "杀手", "平民", "中立", "杀手中立", "警长" };
+    /** 平民职业卡只允许选平民阵营（type=1）的具体职业 */
+    private static final int CIVILIAN_FACTION_TYPE = 1;
 
     /** 职业卡片网格尺寸 */
     private static final int CARD_W = 150;
@@ -44,6 +46,8 @@ public class SelfSelectCardScreen extends Screen {
     private static final int TEXT_CLAIMED = 0xFFE5B86B;
 
     private final Screen parent;
+    /** true = 平民职业卡（先选具体平民职业，选完才由服务端扣卡）；false = 自选职业卡 */
+    private final boolean civilianCard;
 
     private int selectedFaction = -1;
     /** 当前阵营的**全部**可选职业（不受搜索影响） */
@@ -61,12 +65,34 @@ public class SelfSelectCardScreen extends Screen {
     private boolean searchFocused = false;
 
     public SelfSelectCardScreen() {
-        this(null);
+        this((Screen) null);
     }
 
     public SelfSelectCardScreen(Screen parent) {
-        super(Component.literal("自选职业卡"));
+        this(parent, false);
+    }
+
+    private SelfSelectCardScreen(Screen parent, boolean civilianCard) {
+        super(Component.literal(civilianCard ? "平民职业卡" : "自选职业卡"));
         this.parent = parent;
+        this.civilianCard = civilianCard;
+    }
+
+    /** 平民职业卡的选职业界面：直接列出平民阵营职业，点击后用 {@code sre:pass activate civilian <role>}。 */
+    public static SelfSelectCardScreen forCivilianCard(Screen parent) {
+        return new SelfSelectCardScreen(parent, true);
+    }
+
+    @Override
+    protected void init() {
+        super.init();
+        if (civilianCard && selectedFaction < 0) {
+            selectFaction(CIVILIAN_FACTION_TYPE);
+        }
+    }
+
+    private String cardName() {
+        return civilianCard ? "平民职业卡" : "自选职业卡";
     }
 
     /** 搜索框矩形：宽度取 2 列卡片宽，水平居中 */
@@ -85,7 +111,7 @@ public class SelfSelectCardScreen extends Screen {
     @Override
     public void render(GuiGraphics g, int mouseX, int mouseY, float delta) {
         g.fill(0, 0, width, height, LobbyUiTheme.BACKGROUND);
-        g.drawCenteredString(font, "自选职业卡", width / 2, 8, LobbyUiTheme.TEXT);
+        g.drawCenteredString(font, cardName(), width / 2, 8, LobbyUiTheme.TEXT);
         if (selectedFaction < 0) {
             renderFactionSelection(g, mouseX, mouseY);
         } else {
@@ -111,7 +137,10 @@ public class SelfSelectCardScreen extends Screen {
     }
 
     private void renderRoleSelection(GuiGraphics g, int mouseX, int mouseY) {
-        g.drawCenteredString(font, "选择职业", width / 2, 40, LobbyUiTheme.TEXT_DIM);
+        g.drawCenteredString(font, civilianCard ? "选择要当的平民职业" : "选择职业", width / 2, 40, LobbyUiTheme.TEXT_DIM);
+        if (civilianCard) {
+            g.drawCenteredString(font, "多人选择同一职业时随机抽取", width / 2, 54, LobbyUiTheme.TEXT_FAINT);
+        }
 
         // ── 搜索框（职业太多时用来快速定位）──
         renderSearchBox(g, mouseX, mouseY);
@@ -156,7 +185,7 @@ public class SelfSelectCardScreen extends Screen {
                 if (disabled) {
                     tip = Component.literal("该职业已在本局禁用")
                             .append("\n")
-                            .append(Component.literal("§7无法使用自选职业卡（卡牌不会被消耗）"));
+                            .append(Component.literal("§7无法使用" + cardName() + "（卡牌不会被消耗）"));
                 } else if (tooFewPlayers) {
                     tip = Component.literal("人数不够，本局不会刷新该职业")
                             .append("\n")
@@ -226,6 +255,9 @@ public class SelfSelectCardScreen extends Screen {
         }
         searchFocused = false;
         if (selectedFaction < 0) {
+            if (civilianCard) {
+                return super.mouseClicked(mouseX, mouseY, button);
+            }
             for (int i = 0; i < FACTION_TYPES.length; i++) {
                 if (inside(mouseX, mouseY, width / 2 - 110, 70 + i * 32, 220, 26)) {
                     selectFaction(FACTION_TYPES[i]);
@@ -234,8 +266,12 @@ public class SelfSelectCardScreen extends Screen {
             }
         } else {
             if (inside(mouseX, mouseY, width / 2 - 100, height - 30, 200, 20)) {
-                selectedFaction = -1;
-                scrollOffset = 0;
+                if (civilianCard) {
+                    onClose();
+                } else {
+                    selectedFaction = -1;
+                    scrollOffset = 0;
+                }
                 return true;
             }
             int cols = gridCols();
@@ -253,7 +289,9 @@ public class SelfSelectCardScreen extends Screen {
                     if (isDisabled(role) || isClaimedByOther(role) || isPlayerCountGated(role)) {
                         return true;
                     }
-                    sendCommand("sre:pass selfselect " + role.identifier());
+                    sendCommand(civilianCard
+                            ? "sre:pass activate civilian " + role.identifier()
+                            : "sre:pass selfselect " + role.identifier());
                     onClose();
                     return true;
                 }

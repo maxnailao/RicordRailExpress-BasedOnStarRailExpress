@@ -141,6 +141,11 @@ public class RoleCardScreen extends Screen {
             actionBar("§c未拥有" + kind.name());
             return;
         }
+        if (kind.type() == FactionCardType.CIVILIAN) {
+            // 平民卡要先选具体平民职业，选完才真正扣卡
+            minecraft.setScreen(org.agmas.noellesroles.client.screen.SelfSelectCardScreen.forCivilianCard(this));
+            return;
+        }
         if (minecraft.player != null && minecraft.player.connection != null) {
             minecraft.player.connection.sendCommand("sre:pass activate " + kind.type().questKey);
             USED_KINDS.add(index);

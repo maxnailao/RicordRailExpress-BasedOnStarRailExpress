@@ -276,6 +276,14 @@ public class CS2BlackMarketManager {
         // 不能买自己的
         if (listing.sellerUuid.equals(buyer.getUUID().toString())) return false;
 
+        // 职业卡有存储上限：仓库已满就别扣钱
+        if ("card".equals(listing.itemType)) {
+            FactionCardType cardType = FactionCardType.fromString(listing.itemId);
+            if (cardType != FactionCardType.NONE && !BackpackManager.canAddCard(buyer, cardType)) {
+                return false;
+            }
+        }
+
         int buyerCoins = PlayerEconomyManager.getCoinNum(buyer);
         if (buyerCoins < listing.price) return false;
 
@@ -330,6 +338,14 @@ public class CS2BlackMarketManager {
             }
         }
         if (listing == null) return false;
+
+        // 职业卡有存储上限：仓库已满时先别下架，避免卡牌被吞掉
+        if ("card".equals(listing.itemType)) {
+            FactionCardType cardType = FactionCardType.fromString(listing.itemId);
+            if (cardType != FactionCardType.NONE && !BackpackManager.canAddCard(player, cardType)) {
+                return false;
+            }
+        }
 
         // 归还物品
         CS2InventoryComponent inv = CS2InventoryComponent.KEY.get(player);

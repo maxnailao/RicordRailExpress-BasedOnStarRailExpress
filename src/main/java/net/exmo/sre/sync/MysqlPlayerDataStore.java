@@ -131,6 +131,45 @@ public final class MysqlPlayerDataStore {
         return CompletableFuture.supplyAsync(() -> loadBatch(playerUuid, normalizedKeys), EXECUTOR);
     }
 
+    /**
+     * 查询该玩家最早一条同步数据的创建时间（epoch ms），用于判定「首次登录/注册」。
+     *
+     * <p>返回 {@code 0} 表示没有任何记录（新玩家）；返回负数表示本次查询不可用（数据库未就绪/失败），
+     * 调用方应保持「未知」而不是当成新玩家。
+     * {@code created_at} 只在首次插入时写入，后续更新不会覆盖，因此可以作为首次进服的近似依据。
+     */
+    public static CompletableFuture<Long> loadEarliestCreatedAtAsync(UUID playerUuid) {
+        if (playerUuid == null || dataSource == null) {
+            return CompletableFuture.completedFuture(0L);
+        }
+        if (shutdownFlushMode) {
+            return CompletableFuture.completedFuture(loadEarliestCreatedAt(playerUuid));
+        }
+        return CompletableFuture.supplyAsync(() -> loadEarliestCreatedAt(playerUuid), EXECUTOR);
+    }
+
+    private static long loadEarliestCreatedAt(UUID playerUuid) {
+        HikariDataSource source = dataSource;
+        if (source == null || isFastFailActive()) {
+            return -1L;
+        }
+        String sql = "SELECT MIN(created_at) AS first_at FROM " + tableName + " WHERE player_uuid = ?";
+        try (Connection connection = source.getConnection();
+                PreparedStatement statement = connection.prepareStatement(sql)) {
+            statement.setQueryTimeout(getStatementTimeoutSeconds());
+            statement.setString(1, playerUuid.toString());
+            try (ResultSet resultSet = statement.executeQuery()) {
+                if (!resultSet.next()) {
+                    return 0L;
+                }
+                return Math.max(0L, resultSet.getLong("first_at"));
+            }
+        } catch (SQLException exception) {
+            handleSqlFailure("读取首次登录时间", playerUuid, exception);
+            return -1L;
+        }
+    }
+
     public static CompletableFuture<Boolean> saveBatchAsync(UUID playerUuid, Map<String, String> payloads,
             long updatedAt) {
         return saveBatchAsync(playerUuid, payloads, updatedAt, false);

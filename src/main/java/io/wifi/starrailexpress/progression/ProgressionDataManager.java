@@ -131,6 +131,12 @@ public final class ProgressionDataManager {
         return BackpackManager.activateCard(player, type);
     }
 
+    /** 平民卡：使用并指定要当的平民职业。 */
+    public static boolean activateFactionCard(ServerPlayer player, ProgressionState.FactionCardType type,
+            io.wifi.starrailexpress.api.SRERole civilianRole) {
+        return BackpackManager.activateCard(player, type, civilianRole);
+    }
+
     /** 迁移后由 {@link BackpackManager#migrateIfNeeded} 调用，标记通行证卡牌已清零、需要同步与持久化。 */
     public static void markFactionCardsCleared(ServerPlayer player) {
         markDirty(player, getEntry(player.getUUID()));
@@ -165,6 +171,7 @@ public final class ProgressionDataManager {
         Entry entry = getEntry(player.getUUID());
         entry.state.experience += amount;
         entry.state.totalExperience += amount;
+        int levelBefore = entry.state.level;
         while (entry.state.experience >= entry.state.getExperienceForNextLevel()) {
             entry.state.experience -= entry.state.getExperienceForNextLevel();
             entry.state.level++;
@@ -175,6 +182,10 @@ public final class ProgressionDataManager {
             }
         }
         markDirty(player, entry);
+        if (entry.state.level != levelBefore) {
+            // 升级后补发该等级及之前尚未领取的等级奖励（10 级以上同样按 1..10 补）
+            LevelRewardService.grantPending(player);
+        }
     }
 
     private static void onJoin(ServerPlayer player) {
@@ -184,6 +195,7 @@ public final class ProgressionDataManager {
         if (!isDatabaseEnabled()) {
             entry.loaded = true;
             BackpackManager.migrateIfNeeded(player);
+            LevelRewardService.grantPending(player);
             return;
         }
         reloadFromDatabase(player, entry);
@@ -213,6 +225,7 @@ public final class ProgressionDataManager {
                         if (entry.dirty) {
                             SRE.LOGGER.debug("[Progression] Skip stale DB reload for {} (entry is dirty)", player.getUUID());
                             entry.loaded = true;
+                            LevelRewardService.grantPending(player);
                             return;
                         }
                         MysqlPlayerDataStore.SyncRecord record = records.get(PART);
@@ -224,6 +237,8 @@ public final class ProgressionDataManager {
                         entry.loaded = true;
                         send(player, entry);
                         BackpackManager.migrateIfNeeded(player);
+                        // 等级奖励可能已经升到 10 级以上，加载完后按当前等级补发
+                        LevelRewardService.grantPending(player);
                     });
                 });
     }
