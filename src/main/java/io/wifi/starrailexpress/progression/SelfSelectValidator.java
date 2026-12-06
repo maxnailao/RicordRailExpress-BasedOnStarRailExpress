@@ -51,7 +51,62 @@ public final class SelfSelectValidator {
             }
             accepted.put(player.getUUID(), role);
         }
+        // 平民卡指定的具体平民职业：同职业多人时随机抽取（不是先来后到）。
+        // 自选职业卡的占位先处理，因此热门职业被自选先占满时，平民卡选择者会失败退卡。
+        resolveCivilianChoices(level, players, map, accepted);
         return accepted;
+    }
+
+    /**
+     * 把平民卡选择的职业落成本局的强制职业。
+     *
+     * <p>多人选择同一职业时，名额按 {@code ROLE_MAX} 用**随机顺序**分配，输家退卡并提示。
+     */
+    private static void resolveCivilianChoices(ServerLevel level, List<ServerPlayer> players, @Nullable String map,
+            Map<UUID, SRERole> accepted) {
+        List<ServerPlayer> pickers = new ArrayList<>();
+        for (ServerPlayer player : players) {
+            if (PendingRoleCards.civilianChoice(player.getUUID()) != null
+                    && Harpymodloader.FORCED_MODDED_ROLE_FLIP.get(player.getUUID()) == null) {
+                pickers.add(player);
+            }
+        }
+        if (pickers.isEmpty()) {
+            return;
+        }
+        shuffle(pickers, level.random);
+        for (ServerPlayer player : pickers) {
+            SRERole role = PendingRoleCards.civilianChoice(player.getUUID());
+            if (role == null) {
+                continue;
+            }
+            List<SRERole> proposed = new ArrayList<>(accepted.values());
+            proposed.add(role);
+            List<SRERole> required = RoleAssignmentManager.getRequiredRoles(proposed);
+            if (SelfSelectGate.checkForRound(role, players, map) != SelfSelectGate.Deny.NONE
+                    || required.isEmpty() || required.size() > players.size()) {
+                PendingRoleCards.refundFaction(player,
+                        Component.translatable("message.sre.pass.faction.civilian_invalid",
+                                Harpymodloader.getRoleName(role)));
+                continue;
+            }
+            if (proposed.stream().filter(r -> r == role).count() > Harpymodloader.getRoleCapacity(role)) {
+                // 名额被抢先（可能来自自选卡，也可能是同职业的平民卡随机抽输了）
+                PendingRoleCards.refundFaction(player,
+                        Component.translatable("message.sre.pass.faction.civilian_lost",
+                                Harpymodloader.getRoleName(role)));
+                continue;
+            }
+            accepted.put(player.getUUID(), role);
+            // 轮抽模式后续按 FORCED_MODDED_ROLE_FLIP 找强制职业，这里同步进去
+            Harpymodloader.addToForcedRoles(role, player);
+        }
+    }
+
+    private static <T> void shuffle(List<T> list, net.minecraft.util.RandomSource random) {
+        for (int i = list.size() - 1; i > 0; i--) {
+            java.util.Collections.swap(list, i, random.nextInt(i + 1));
+        }
     }
 
     /**

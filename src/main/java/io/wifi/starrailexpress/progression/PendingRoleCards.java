@@ -8,12 +8,17 @@ import io.wifi.starrailexpress.progression.ProgressionState.FactionCardType;
 import net.minecraft.network.chat.Component;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.util.RandomSource;
 import org.agmas.harpymodloader.Harpymodloader;
+import org.agmas.harpymodloader.commands.RoleCountManager;
 import org.agmas.harpymodloader.modded_murder.ForceTeamInfo;
 import org.agmas.harpymodloader.modded_murder.ForceTeamInfo.ForceTeamType;
 import org.agmas.harpymodloader.modded_murder.PlayerRoleWeightManager;
 import org.agmas.noellesroles.commands.BroadcastCommand;
+import org.jetbrains.annotations.Nullable;
 
+import java.util.ArrayList;
+import java.util.Collections;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -29,6 +34,8 @@ public final class PendingRoleCards {
 
     private static final Map<UUID, Claim<SRERole>> SELF_SELECT = new HashMap<>();
     private static final Map<UUID, Claim<FactionCardType>> FACTION = new HashMap<>();
+    /** 平民卡指定的平民职业（与 {@link #FACTION} 里同一条 CIVILIAN 占位配套）。 */
+    private static final Map<UUID, Claim<SRERole>> CIVILIAN_CHOICE = new HashMap<>();
 
     private PendingRoleCards() {
     }
@@ -52,16 +59,51 @@ public final class PendingRoleCards {
 
     public static void recordFaction(ServerPlayer player, FactionCardType type) {
         FACTION.put(player.getUUID(), new Claim<>(type, DailyCardUsage.today(), null));
+        if (type != FactionCardType.CIVILIAN) {
+            CIVILIAN_CHOICE.remove(player.getUUID());
+        }
     }
 
     public static boolean hasFaction(UUID uuid) {
         return FACTION.containsKey(uuid);
     }
 
+    // ========================================================================
+    // 平民卡：指定平民职业
+    // ========================================================================
+
+    /** 记下平民卡想当的具体平民职业；开局时同职业多人随机抽取。 */
+    public static void recordCivilianChoice(ServerPlayer player, SRERole role) {
+        if (role == null) {
+            return;
+        }
+        CIVILIAN_CHOICE.put(player.getUUID(), new Claim<>(role, DailyCardUsage.today(), null));
+    }
+
+    @Nullable
+    public static SRERole civilianChoice(UUID uuid) {
+        Claim<SRERole> claim = CIVILIAN_CHOICE.get(uuid);
+        return claim == null ? null : claim.target();
+    }
+
+    public static void clearCivilianChoice(UUID uuid) {
+        CIVILIAN_CHOICE.remove(uuid);
+    }
+
+    /** 开局时把平民卡的选择绑定到本局。 */
+    private static void bindCivilianChoices(ServerLevel level) {
+        bindRound(CIVILIAN_CHOICE, level);
+    }
+
     public static void beginRound(ServerLevel level, List<ServerPlayer> participants) {
         // A claim bought during an active game belongs to the next round, not its end event.
         bindRound(SELF_SELECT, level);
         bindRound(FACTION, level);
+        bindCivilianChoices(level);
+        // 局数冷却：先消耗上一局留下的 1 局，再处理本局占位
+        BackpackManager.tickCooldownRounds(participants);
+        // 杀手卡名额：本局杀手人数 - 2，超出者随机淘汰并退卡（不按先来后到）
+        applyKillerCardLimit(level, participants);
         for (ServerPlayer player : level.getServer().getPlayerList().getPlayers()) {
             boolean participating = participants.stream().anyMatch(p -> p.getUUID().equals(player.getUUID()));
             if (!participating) {
@@ -75,9 +117,57 @@ public final class PendingRoleCards {
             }
             Claim<FactionCardType> faction = FACTION.get(player.getUUID());
             if (faction != null && faction.round() == level) {
-                PlayerRoleWeightManager.ForcePlayerTeam.put(player.getUUID(),
-                        new ForceTeamInfo(faction.target().getTypeId(), ForceTeamType.CARD));
+                // 平民卡已经指定了具体职业：交给 SelfSelectValidator 精确落位，
+                // 不再写「强制平民阵营」（否则可能被随机成另一个平民职业）
+                boolean hasCivilianChoice = faction.target() == FactionCardType.CIVILIAN
+                        && CIVILIAN_CHOICE.containsKey(player.getUUID());
+                if (!hasCivilianChoice) {
+                    PlayerRoleWeightManager.ForcePlayerTeam.put(player.getUUID(),
+                            new ForceTeamInfo(faction.target().getTypeId(), ForceTeamType.CARD));
+                }
             }
+        }
+    }
+
+    /**
+     * 杀手卡名额上限：{@code max(0, 本局杀手人数 - 2)}。
+     *
+     * <p>超出上限时**随机**保留上限人数，其余退卡（不是先来后到）。
+     * 被淘汰的玩家不会写强制阵营，也不会产生局数冷却。
+     */
+    private static void applyKillerCardLimit(ServerLevel level, List<ServerPlayer> participants) {
+        if (participants == null || participants.isEmpty()) {
+            return;
+        }
+        List<ServerPlayer> holders = new ArrayList<>();
+        for (ServerPlayer player : participants) {
+            Claim<FactionCardType> claim = FACTION.get(player.getUUID());
+            if (claim != null && claim.round() == level && claim.target() == FactionCardType.KILLER) {
+                holders.add(player);
+            }
+        }
+        if (holders.isEmpty()) {
+            return;
+        }
+        int killerCount = RoleCountManager.getKillerCount(participants.size());
+        int limit = Math.max(0, killerCount - 2);
+        if (holders.size() <= limit) {
+            return;
+        }
+        shuffle(holders, level.random);
+        Component reason = Component.translatable("message.sre.pass.faction.killer_cap_refund");
+        for (int i = limit; i < holders.size(); i++) {
+            ServerPlayer loser = holders.get(i);
+            refundFaction(loser, reason);
+            org.agmas.noellesroles.Noellesroles.LOGGER.info(
+                    "[FactionCard] 杀手卡名额 {} 人，{} 未中签，已退卡",
+                    limit, loser.getGameProfile().getName());
+        }
+    }
+
+    private static <T> void shuffle(List<T> list, RandomSource random) {
+        for (int i = list.size() - 1; i > 0; i--) {
+            Collections.swap(list, i, random.nextInt(i + 1));
         }
     }
 
@@ -100,12 +190,41 @@ public final class PendingRoleCards {
             }
             Claim<FactionCardType> faction = FACTION.get(uuid);
             if (faction != null && faction.round() == level) {
-                if (matchesFaction(actual, faction.target())) {
+                boolean matched = wasApplied(actual, faction.target(), uuid);
+                if (matched) {
                     FACTION.remove(uuid);
+                    CIVILIAN_CHOICE.remove(uuid);
+                    applyRoundCooldown(player, faction.target());
                 } else {
                     refundFaction(player);
                 }
+            } else {
+                clearStaleCivilianChoice(uuid, level);
             }
+        }
+    }
+
+    /** 平民卡指定了职业时必须精确命中；没指定时只要阵营对就算生效。 */
+    private static boolean wasApplied(@Nullable SRERole actual, FactionCardType type, UUID uuid) {
+        if (actual == null) {
+            return false;
+        }
+        Claim<SRERole> choice = CIVILIAN_CHOICE.get(uuid);
+        if (type == FactionCardType.CIVILIAN && choice != null && choice.target() != null) {
+            return actual == choice.target();
+        }
+        return matchesFaction(actual, type);
+    }
+
+    /** 卡片生效后才写入局数冷却（没生效退卡不冷却）。 */
+    private static void applyRoundCooldown(ServerPlayer player, FactionCardType type) {
+        int rounds = switch (type) {
+            case KILLER -> BackpackManager.KILLER_CARD_COOLDOWN_ROUNDS;
+            case CIVILIAN -> BackpackManager.CIVILIAN_CARD_COOLDOWN_ROUNDS;
+            default -> 0;
+        };
+        if (rounds > 0) {
+            BackpackManager.setCooldownRounds(player, type, rounds);
         }
     }
 
@@ -125,19 +244,53 @@ public final class PendingRoleCards {
     }
 
     public static boolean refundFaction(ServerPlayer player) {
-        Claim<FactionCardType> claim = FACTION.remove(player.getUUID());
+        return refundFaction(player, null);
+    }
+
+    /**
+     * 主动取消某张尚未结算的职业卡（撤销占位 + 退卡）。
+     *
+     * <p>已经绑定到**正在进行的这一局**的占位不允许取消：此时职业分配可能已经用它落位，
+     * 取消会变成「卡退了、职业还在」。局内为下一局预买（round 仍为 null）的卡可以取消。
+     *
+     * @return 确实取消了才返回 true
+     */
+    public static boolean cancelFaction(ServerPlayer player, FactionCardType type) {
+        Claim<FactionCardType> claim = FACTION.get(player.getUUID());
+        if (claim == null || claim.target() != type) {
+            return false;
+        }
+        SREGameWorldComponent game = SREGameWorldComponent.KEY.get(player.serverLevel());
+        if (game != null && game.getGameStatus() != SREGameWorldComponent.GameStatus.INACTIVE
+                && claim.round() != null) {
+            return false;
+        }
+        return refundFaction(player, Component.translatable("message.sre.pass.canceled",
+                Component.translatable(type.displayName)));
+    }
+
+    /**
+     * 退还阵营卡（含平民卡指定的职业），并提示原因。
+     *
+     * @param reason 自定义原因；{@code null} 用默认的「这局没玩到强制阵营」文案
+     */
+    public static boolean refundFaction(ServerPlayer player, @Nullable Component reason) {
+        UUID uuid = player.getUUID();
+        CIVILIAN_CHOICE.remove(uuid);
+        Claim<FactionCardType> claim = FACTION.remove(uuid);
         if (claim == null) {
             return false;
         }
-        ForceTeamInfo forced = PlayerRoleWeightManager.ForcePlayerTeam.get(player.getUUID());
+        ForceTeamInfo forced = PlayerRoleWeightManager.ForcePlayerTeam.get(uuid);
         if (forced != null && forced.type() == ForceTeamType.CARD
                 && forced.roleType() == claim.target().getTypeId()) {
-            PlayerRoleWeightManager.ForcePlayerTeam.remove(player.getUUID());
+            PlayerRoleWeightManager.ForcePlayerTeam.remove(uuid);
         }
         BackpackManager.refundFactionCard(player, claim.target(), claim.usageDay());
+        Component message = reason != null ? reason
+                : Component.translatable("message.sre.pass.faction.assign_failed");
         BroadcastCommand.BroadcastMessage(player,
-                Component.translatable("message.sre.pass.faction.assign_failed")
-                        .withStyle(net.minecraft.ChatFormatting.RED));
+                message.copy().withStyle(net.minecraft.ChatFormatting.RED));
         return true;
     }
 
@@ -149,6 +302,16 @@ public final class PendingRoleCards {
         Claim<FactionCardType> faction = FACTION.get(player.getUUID());
         if (faction != null && faction.round() == level) {
             refundFaction(player);
+        } else {
+            clearStaleCivilianChoice(player.getUUID(), level);
+        }
+    }
+
+    /** 清掉属于本局、但没有对应阵营卡占位的平民选择（异常兜底，避免跨局残留）。 */
+    private static void clearStaleCivilianChoice(UUID uuid, ServerLevel level) {
+        Claim<SRERole> choice = CIVILIAN_CHOICE.get(uuid);
+        if (choice != null && choice.round() == level) {
+            CIVILIAN_CHOICE.remove(uuid);
         }
     }
 
@@ -165,5 +328,6 @@ public final class PendingRoleCards {
             SelfSelectClaimService.refundAndNotify(player, self.target(), null);
         }
         refundFaction(player);
+        CIVILIAN_CHOICE.remove(player.getUUID());
     }
 }

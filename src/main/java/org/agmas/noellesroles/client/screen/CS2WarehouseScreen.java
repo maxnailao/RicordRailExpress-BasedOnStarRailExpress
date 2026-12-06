@@ -1093,8 +1093,13 @@ public class CS2WarehouseScreen extends Screen {
                     return true;
                 }
                 if ("card".equals(hoveredItem.type)) {
-                    // 左键弹出确认框，确认后才激活职业卡（沿用 sre:pass activate 路径）
+                    // 平民卡：先打开平民职业选择界面，选完才扣卡
                     String cardId = hoveredItem.id;
+                    if (FactionCardType.CIVILIAN.questKey.equals(cardId)) {
+                        minecraft.setScreen(SelfSelectCardScreen.forCivilianCard(this));
+                        return true;
+                    }
+                    // 其它职业卡：左键弹出确认框，确认后才激活（沿用 sre:pass activate 路径）
                     String cardDisplayName = hoveredItem.displayName;
                     minecraft.setScreen(new ConfirmScreen(
                             confirmed -> {

@@ -160,6 +160,12 @@ public class BackpackScreen extends Screen {
             for (int i = 0; i < DISPLAY_ORDER.length; i++) {
                 FactionCardType type = DISPLAY_ORDER[i];
                 if (count(type) > 0 && inside(mouseX, mouseY, rowX, rowY(i), rowW, ROW_H)) {
+                    if (type == FactionCardType.CIVILIAN) {
+                        // 平民卡：先选具体平民职业，选完才扣卡
+                        minecraft.setScreen(
+                                org.agmas.noellesroles.client.screen.SelfSelectCardScreen.forCivilianCard(this));
+                        return true;
+                    }
                     sendCommand("sre:pass activate " + type.questKey);
                     onClose();
                     return true;

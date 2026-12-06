@@ -49,7 +49,9 @@ public final class SelfSelectClaimService {
         /** 重复选择同一职业：不扣卡，也不用广播 */
         SAME_ROLE,
         /** 场上已有玩家自选了与目标职业互斥的角色：未扣卡，需告知 */
-        OPPOSING_ROLE
+        OPPOSING_ROLE,
+        /** 本局已经用了阵营卡（含平民卡指定职业）：未扣卡，需告知 */
+        FACTION_PENDING
     }
 
     private SelfSelectClaimService() {
@@ -120,6 +122,10 @@ public final class SelfSelectClaimService {
             return Result.NO_CARD;
         }
         UUID id = player.getUUID();
+        // 与职业卡（阵营卡）互斥：两种卡同时占位会让「谁生效」变得不可预测
+        if (PendingRoleCards.hasFaction(id)) {
+            return Result.FACTION_PENDING;
+        }
         SRERole current = PendingRoleCards.selfSelectedRole(id);
         if (current == null) {
             current = Harpymodloader.FORCED_MODDED_ROLE_FLIP.get(id);

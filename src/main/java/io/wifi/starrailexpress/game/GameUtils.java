@@ -653,6 +653,8 @@ public class GameUtils {
         serverCacheKillState.clear();
 
         io.wifi.starrailexpress.progression.PendingRoleCards.beginRound(serverWorld, readyPlayerList);
+        // 新一局开始：重置「本局首个死亡」标记
+        io.wifi.starrailexpress.progression.DeathRewardService.beginRound();
         GameInitializeEvent.EVENT.invoker().initializeGame(serverWorld, gameComponent, readyPlayerList);
         // 初始化房间等
         gameComponent.getGameMode().beforeInitializeGame(serverWorld, gameComponent, readyPlayerList);

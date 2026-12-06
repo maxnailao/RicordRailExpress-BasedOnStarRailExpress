@@ -73,8 +73,12 @@ public final class BackpackGrantCommand {
     private static int grant(Collection<ServerPlayer> targets, String rawType, int count) {
         if ("selfselect".equalsIgnoreCase(rawType)) {
             for (ServerPlayer target : targets) {
+                int before = BackpackManager.getSelfSelectCount(target);
                 BackpackManager.addSelfSelectCard(target, count);
-                target.sendSystemMessage(Component.literal("§a获得 " + count + " 张 自选职业卡"));
+                int gained = BackpackManager.getSelfSelectCount(target) - before;
+                target.sendSystemMessage(Component.literal(gained > 0
+                        ? "§a获得 " + gained + " 张 自选职业卡"
+                        : "§c仓库已满（上限 " + BackpackManager.MAX_CARDS_PER_TYPE + " 张），未获得自选职业卡"));
             }
             return targets.size();
         }
@@ -83,9 +87,13 @@ public final class BackpackGrantCommand {
             return 0;
         }
         for (ServerPlayer target : targets) {
+            int before = BackpackManager.getCardCount(target, type);
             BackpackManager.addCard(target, type, count);
-            target.sendSystemMessage(Component.literal(
-                    "§a获得 " + count + " 张 " + Component.translatable(type.displayName).getString() + " 卡"));
+            int gained = BackpackManager.getCardCount(target, type) - before;
+            String cardName = Component.translatable(type.displayName).getString();
+            target.sendSystemMessage(Component.literal(gained > 0
+                    ? "§a获得 " + gained + " 张 " + cardName + " 卡"
+                    : "§c仓库已满（上限 " + BackpackManager.MAX_CARDS_PER_TYPE + " 张），未获得" + cardName + " 卡"));
         }
         return targets.size();
     }

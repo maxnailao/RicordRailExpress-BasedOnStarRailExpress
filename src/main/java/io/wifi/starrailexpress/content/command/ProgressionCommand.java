@@ -27,17 +27,88 @@ public final class ProgressionCommand {
                         .then(Commands.argument("type", StringArgumentType.word())
                                 .executes(context -> activate(
                                         context.getSource().getPlayerOrException(),
-                                        StringArgumentType.getString(context, "type")))))
+                                        StringArgumentType.getString(context, "type"),
+                                        null))
+                                .then(Commands.argument("role", StringArgumentType.greedyString())
+                                        .executes(context -> activate(
+                                                context.getSource().getPlayerOrException(),
+                                                StringArgumentType.getString(context, "type"),
+                                                StringArgumentType.getString(context, "role"))))))
                 .then(Commands.literal("selfselect")
                         .then(Commands.argument("role", StringArgumentType.greedyString())
                                 .executes(context -> selfSelect(
                                         context.getSource().getPlayerOrException(),
-                                        StringArgumentType.getString(context, "role"))))));
+                                        StringArgumentType.getString(context, "role")))))
+                // 职业卡界面「再次点击取消使用」走这里：撤销占位并退卡
+                .then(Commands.literal("cancel")
+                        .then(Commands.argument("type", StringArgumentType.word())
+                                .executes(context -> cancel(
+                                        context.getSource().getPlayerOrException(),
+                                        StringArgumentType.getString(context, "type"))))));
     }
 
-    private static int activate(ServerPlayer player, String rawType) {
+    private static int cancel(ServerPlayer player, String rawType) {
         ProgressionState.FactionCardType type = ProgressionState.FactionCardType.fromString(rawType);
-        if (!ProgressionDataManager.activateFactionCard(player, type)) {
+        if (type != ProgressionState.FactionCardType.NONE
+                && io.wifi.starrailexpress.progression.PendingRoleCards.cancelFaction(player, type)) {
+            return 1;
+        }
+        player.displayClientMessage(Component.translatable("message.sre.pass.nothing_to_cancel"), true);
+        return 0;
+    }
+
+    /**
+     * 使用职业卡。
+     *
+     * <p>平民卡可以带第二个参数指定具体平民职业（如 {@code sre:pass activate civilian doctor}）；
+     * 其它卡忽略职业参数。
+     */
+    private static int activate(ServerPlayer player, String rawType, String rawRole) {
+        ProgressionState.FactionCardType type = ProgressionState.FactionCardType.fromString(rawType);
+        if (type == ProgressionState.FactionCardType.NONE) {
+            player.displayClientMessage(Component.translatable("message.sre.pass.faction.assign_failed"), true);
+            return 0;
+        }
+        SRERole civilianRole = null;
+        if (rawRole != null && !rawRole.isBlank()) {
+            if (type != ProgressionState.FactionCardType.CIVILIAN) {
+                player.displayClientMessage(
+                        Component.translatable("message.sre.pass.faction.role_only_civilian"), true);
+                return 0;
+            }
+            ResourceLocation roleId = ResourceLocation.tryParse(rawRole);
+            civilianRole = roleId == null ? null : TMMRoles.getRole(roleId);
+            if (civilianRole == null) {
+                player.displayClientMessage(Component.translatable("message.sre.pass.selfselect_failed"), true);
+                return 0;
+            }
+            if (!io.wifi.starrailexpress.progression.PendingRoleCards.matchesFaction(civilianRole,
+                    ProgressionState.FactionCardType.CIVILIAN)) {
+                player.displayClientMessage(
+                        Component.translatable("message.sre.pass.faction.civilian_wrong_role",
+                                Harpymodloader.getRoleName(civilianRole)),
+                        false);
+                return 0;
+            }
+            if (SREDisableManager.isRoleDisabled(civilianRole)) {
+                player.displayClientMessage(
+                        Component.translatable("message.sre.pass.faction.civilian_role_disabled",
+                                Harpymodloader.getRoleName(civilianRole)),
+                        false);
+                return 0;
+            }
+            SelfSelectGate.Deny deny = SelfSelectGate.check(civilianRole,
+                    SelfSelectClaimService.currentPlayers(player));
+            if (deny != SelfSelectGate.Deny.NONE) {
+                player.displayClientMessage(
+                        Component.translatable("message.sre.pass.faction.civilian_role_unavailable",
+                                Harpymodloader.getRoleName(civilianRole),
+                                SelfSelectGate.describeRequirement(civilianRole)),
+                        false);
+                return 0;
+            }
+        }
+        if (!ProgressionDataManager.activateFactionCard(player, type, civilianRole)) {
             player.displayClientMessage(Component.translatable("message.sre.pass.faction.assign_failed"), true);
             return 0;
         }
@@ -143,6 +214,13 @@ public final class ProgressionCommand {
                 player.displayClientMessage(
                         Component.translatable("message.sre.pass.selfselect_opposing",
                                 Harpymodloader.getRoleName(role)),
+                        false);
+                return 0;
+            }
+            case FACTION_PENDING -> {
+                // 本局已经用了职业卡（含平民卡指定职业）：不扣卡
+                player.displayClientMessage(
+                        Component.translatable("message.sre.pass.selfselect_faction_conflict"),
                         false);
                 return 0;
             }
