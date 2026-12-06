@@ -233,6 +233,7 @@ public class NoellesrolesClient implements ClientModInitializer {
     @Override
     public void onInitializeClient() {
         org.agmas.noellesroles.game.apocalypse.client.ApocalypseClient.register();
+        org.agmas.noellesroles.client.transition.RoleTransitionClient.register();
         org.agmas.noellesroles.client.roulette.RouletteClient.register();
         RouletteDevilClient.register();
         IdentityScannerClient.register();

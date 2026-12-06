@@ -19,6 +19,7 @@ public class NRCommandRegister {
         ExtraItemsManagerCommand.register();
         GameUtilsCommand.register();
         MomentCommand.register();
+        PreWitchTestCommand.register();
         FakeSteveCommand.register();
         RoomCommand.register();
         StuckCommand.register();

@@ -44,6 +44,17 @@ public class StatusBarHUD {
         return INSTANCE;
     }
 
+    public int getOccupiedLeftEdge(int screenWidth) {
+        if (!statusBars.isEmpty() && SREClient.gameComponent != null && SREClient.gameComponent.isRunning()) {
+            return barLeft(screenWidth);
+        }
+        return screenWidth / 2;
+    }
+
+    private static int barLeft(int screenWidth) {
+        return (screenWidth - (int) BAR_WIDTH) / 2;
+    }
+
     /**
      * 添加或更新状态条（使用动态进度供应商）
      * 
@@ -200,7 +211,7 @@ public class StatusBarHUD {
             float alpha) {
         int barWidth = (int) BAR_WIDTH;
         int barHeight = (int) BAR_HEIGHT;
-        int barX = (screenWidth - barWidth) / 2;
+        int barX = barLeft(screenWidth);
         int barY = y;
 
         progressRatio = Mth.clamp(progressRatio, 0.0f, 1.0f);

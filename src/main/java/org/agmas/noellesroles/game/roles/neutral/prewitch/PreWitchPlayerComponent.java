@@ -164,6 +164,10 @@ public class PreWitchPlayerComponent implements RoleComponent, ServerTickingComp
         return transformed;
     }
 
+    public void resetForTestTransform() {
+        transformed = false;
+    }
+
     public boolean isRewindUsed() {
         return rewindUsed;
     }

@@ -131,6 +131,9 @@ public class SREPayloadRegister {
         PayloadTypeRegistry.playS2C().register(io.wifi.starrailexpress.network.original.XingguangKillFxS2CPayload.ID, io.wifi.starrailexpress.network.original.XingguangKillFxS2CPayload.CODEC);
         PayloadTypeRegistry.playS2C().register(TaskCompletePayload.ID, TaskCompletePayload.CODEC);
         PayloadTypeRegistry.playS2C().register(AnnounceWelcomePayload.ID, AnnounceWelcomePayload.CODEC);
+        PayloadTypeRegistry.playS2C().register(
+                org.agmas.noellesroles.game.transition.RoleTransitionPayload.ID,
+                org.agmas.noellesroles.game.transition.RoleTransitionPayload.CODEC);
         PayloadTypeRegistry.playS2C().register(AnnounceEndingPayload.ID, AnnounceEndingPayload.CODEC);
         PayloadTypeRegistry.playS2C().register(ReplayPayload.ID, ReplayPayload.CODEC);
         PayloadTypeRegistry.playS2C().register(SecurityCameraModePayload.ID, SecurityCameraModePayload.CODEC);

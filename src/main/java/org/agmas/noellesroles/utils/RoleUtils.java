@@ -42,6 +42,7 @@ import org.agmas.harpymodloader.modded_murder.PlayerRoleWeightManager;
 import org.agmas.harpymodloader.modifiers.HMLModifiers;
 import org.agmas.harpymodloader.modifiers.SREModifier;
 import org.agmas.noellesroles.Noellesroles;
+import org.agmas.noellesroles.game.transition.RoleTransitionRules;
 import org.agmas.noellesroles.role.ModRoles;
 import org.jetbrains.annotations.NotNull;
 import org.jetbrains.annotations.Nullable;
@@ -317,6 +318,12 @@ public class RoleUtils extends MCItemsUtils {
                 // 不触发事件时也要重建职业数据（RoleData），否则「恢复原职业」这类内部改职
                 // 会留下上一个职业的数据实例。
                 io.wifi.starrailexpress.cca.SRERoleDataPlayerComponent.KEY.get(player).init();
+            }
+            if (oldRole != null && role != null && !oldRole.equals(role)) {
+                var transition = RoleTransitionRules.resolve(sp, oldRole, role, noEventCall);
+                if (transition != null) {
+                    ServerPlayNetworking.send(sp, transition);
+                }
             }
         }
     }

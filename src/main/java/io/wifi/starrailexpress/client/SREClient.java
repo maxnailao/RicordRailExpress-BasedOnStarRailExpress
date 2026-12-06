@@ -945,6 +945,8 @@ public class SREClient implements ClientModInitializer {
             if (payload.role() == null)
                 return;
             var res = ResourceLocation.tryParse(payload.role());
+            if (res == null || org.agmas.noellesroles.client.transition.RoleTransitionClient.shouldSuppressWelcome(res))
+                return;
 
             var announcementText = RoleAnnouncementTexts.getFromName(res.getPath());
             if (announcementText == null) {

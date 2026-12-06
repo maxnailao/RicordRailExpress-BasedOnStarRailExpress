@@ -1,6 +1,8 @@
 package io.wifi.starrailexpress.client.gui;
 
+import com.mojang.blaze3d.vertex.PoseStack;
 import io.wifi.starrailexpress.SRE;
+import io.wifi.starrailexpress.SREClientConfig;
 import io.wifi.starrailexpress.api.RoleTeam;
 import io.wifi.starrailexpress.api.SRERole;
 import io.wifi.starrailexpress.cca.*;
@@ -11,15 +13,18 @@ import net.fabricmc.api.EnvType;
 import net.fabricmc.api.Environment;
 import net.minecraft.client.DeltaTracker;
 import net.minecraft.client.gui.Font;
+import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.network.chat.Component;
 import net.minecraft.network.chat.MutableComponent;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.util.Mth;
 import net.minecraft.world.entity.player.Player;
 import org.agmas.noellesroles.Noellesroles;
+import org.agmas.noellesroles.client.transition.RoleTransitionClient;
 import org.jetbrains.annotations.NotNull;
 
 import java.util.*;
+import java.util.function.IntConsumer;
 
 public class HudMoodRenderer {
     public static final ResourceLocation ARROW_UP = SRE.watheId("hud/arrow_up");
@@ -108,16 +113,14 @@ public class HudMoodRenderer {
             renderers.remove(toRemoveList.get(i));
         }
         
-        // 预计算白色常量
-        int whiteColor = Mth.color(1f, 1f, 1f);
+        boolean animateTasks = RoleTransitionClient.isAnimatingMoodTasks();
         TaskRenderer maxRenderer = null;
         for (Map.Entry<SREPlayerTaskComponent.Task, TaskRenderer> entry : renderers.entrySet()) {
             TaskRenderer renderer = entry.getValue();
-            context.pose().pushPose();
-            context.pose().translate(0, 10 * renderer.offset, 0);
-            context.drawString(textRenderer, renderer.text, 22, 6,
-                    whiteColor | ((int) (renderer.alpha * 255) << 24), false);
-            context.pose().popPose();
+            if (!animateTasks) {
+                drawTask(context.pose(), renderer, 1F,
+                        color -> context.drawString(textRenderer, renderer.text, 22, 6, color, false));
+            }
             if (maxRenderer == null || renderer.offset > maxRenderer.offset)
                 maxRenderer = renderer;
         }
@@ -173,6 +176,55 @@ public class HudMoodRenderer {
         return getMoodIconByTeam(role).withPath(p -> "textures/gui/sprites/" + p + ".png");
     }
 
+    public static void renderTransitionTasks(Player player, Font font, GuiGraphics graphics) {
+        var game = SREClient.gameComponent;
+        float taskFade = RoleTransitionClient.getMoodTaskAlphaMultiplier();
+        if (taskFade <= 0.02F || game == null || !game.isRunning() || !game.getGameMode().hasMood()
+                || !SREClient.isPlayerAliveAndInSurvival() || OpeningPresentationCoordinator.shouldSuppressGameplayHud()
+                || SREPlayerPsychoComponent.KEY.get(player).getPsychoTicks() > 0) {
+            return;
+        }
+
+        var pose = graphics.pose();
+        var config = SREClientConfig.instance();
+        pose.pushPose();
+        pose.translate(config.moodLeftOffset, config.moodTopOffset, 0);
+        for (TaskRenderer renderer : renderers.values()) {
+            drawTask(pose, renderer, taskFade,
+                    color -> graphics.drawString(font, renderer.text, 22, 6, color, false));
+        }
+        SRERole role = game.getRole(player);
+        if (role != null && (role.getMoodType() == SRERole.MoodType.REAL || role.getMoodType() == SRERole.MoodType.FAKE)) {
+            int color = role.getMoodColor();
+            if (role.getMoodType() == SRERole.MoodType.FAKE && color == 0) {
+                color = KILLER_BAR_COLOR;
+            }
+            drawMoodBar(font, pose, color, taskFade, tint -> graphics.fill(0, 0, 1, 1, tint));
+        }
+        pose.popPose();
+    }
+
+    private static void drawTask(PoseStack pose, TaskRenderer renderer, float fade, IntConsumer draw) {
+        int alpha = (int) (renderer.alpha * fade * 255);
+        // 原版字体会把过低的 alpha 解释为省略了透明通道。
+        if (alpha < 4) {
+            return;
+        }
+        pose.pushPose();
+        pose.translate(0, 10 * renderer.offset, 0);
+        draw.accept(0xFFFFFF | (alpha << 24));
+        pose.popPose();
+    }
+
+    private static void drawMoodBar(Font font, PoseStack pose, int color, float fade, IntConsumer draw) {
+        pose.pushPose();
+        pose.translate(0, 10 * moodOffset, 0);
+        pose.translate(26, 8 + font.lineHeight, 0);
+        pose.scale((moodTextWidth - 8) * moodRender, 1, 1);
+        draw.accept((color & 0x00FFFFFF) | ((int) (moodAlpha * fade * 255) << 24));
+        pose.popPose();
+    }
+
     private static void renderCivilian(@NotNull Font textRenderer, @NotNull FakeGuiGraphics context, float prevMood, int color, SRERole role) {
         context.pose().pushPose();
         context.pose().translate(0, 3 * moodOffset, 0);
@@ -195,8 +247,11 @@ public class HudMoodRenderer {
         if (moodRender < 0)
             moodRender = 0;
         
-        context.blitSprite(mood, 5, 6, 14, 17);
-        if (Math.abs(arrowProgress) > 0.01f) {
+        boolean ownFlag = !RoleTransitionClient.isControllingMoodFlag();
+        if (ownFlag) {
+            context.blitSprite(mood, 5, 6, 14, 17);
+        }
+        if (ownFlag && Math.abs(arrowProgress) > 0.01f) {
             boolean up = arrowProgress > 0;
             ResourceLocation arrow = up ? ARROW_UP : ARROW_DOWN;
             context.pose().pushPose();
@@ -208,53 +263,56 @@ public class HudMoodRenderer {
             context.pose().popPose();
         }
         context.pose().popPose();
-        context.pose().pushPose();
-        context.pose().translate(0, 10 * moodOffset, 0);
-        context.pose().translate(26, 8 + textRenderer.lineHeight, 0);
-        context.pose().scale((moodTextWidth - 8) * moodRender, 1, 1);
-        // 使用传入的 color 参数，保留原有的 alpha 计算逻辑
-        int finalColor = (color & 0x00FFFFFF) | ((int) (moodAlpha * 255) << 24);
-        context.fill(0, 0, 1, 1, finalColor);
-        context.pose().popPose();
+        if (!RoleTransitionClient.isAnimatingMoodTasks()) {
+            drawMoodBar(textRenderer, context.pose(), color, 1F, tint -> context.fill(0, 0, 1, 1, tint));
+        }
     }
 
     private static void renderKiller(@NotNull Font textRenderer, @NotNull FakeGuiGraphics context, int color, SRERole role) {
         if (moodRender < 0)
             moodRender = 0;
         
-        ResourceLocation moodIcon = getMoodIconByTeam(role);
-
-        context.pose().pushPose();
-        context.pose().translate(0, 3 * moodOffset, 0);
-        context.blitSprite(moodIcon, 5, 6, 14, 17);
-        context.pose().popPose();
-        context.pose().pushPose();
-        context.pose().translate(0, 10 * moodOffset, 0);
-        context.pose().translate(26, 8 + textRenderer.lineHeight, 0);
-        context.pose().scale((moodTextWidth - 8) * moodRender, 1, 1);
-        // 使用传入的 color 参数，如果 color 为 0 或默认值则回退到 KILLER_BAR_COLOR，保留原有的 alpha 计算逻辑
-        int baseColor = color != 0 ? color : KILLER_BAR_COLOR;
-        int finalColor = (baseColor & 0x00FFFFFF) | ((int) (moodAlpha * 255) << 24);
-        context.fill(0, 0, 1, 1, finalColor);
-        context.pose().popPose();
+        if (!RoleTransitionClient.isControllingMoodFlag()) {
+            context.pose().pushPose();
+            context.pose().translate(0, 3 * moodOffset, 0);
+            context.blitSprite(getMoodIconByTeam(role), 5, 6, 14, 17);
+            context.pose().popPose();
+        }
+        if (!RoleTransitionClient.isAnimatingMoodTasks()) {
+            drawMoodBar(textRenderer, context.pose(), color != 0 ? color : KILLER_BAR_COLOR, 1F,
+                    tint -> context.fill(0, 0, 1, 1, tint));
+        }
     }
 
     private static void renderPsycho(@NotNull Player player, @NotNull Font renderer, @NotNull FakeGuiGraphics context,
             SREPlayerPsychoComponent component) {
+        random.setSeed(player.tickCount * 31L);
+        float taskFade = RoleTransitionClient.getMoodTaskAlphaMultiplier();
+        if (taskFade > 0.02F) {
+            renderPsychoTasks(player, renderer, context, component, taskFade);
+        }
+        if (RoleTransitionClient.isControllingMoodFlag()) {
+            return;
+        }
+
+        context.pose().pushPose();
+        context.pose().translate(random.nextGaussian() / 3, random.nextGaussian() / 3, 0);
+        renderPsychoFlags(player, context, component);
+        context.pose().popPose();
+    }
+
+    private static void renderPsychoTasks(Player player, Font renderer, FakeGuiGraphics context,
+            SREPlayerPsychoComponent component, float taskFade) {
         MutableComponent text = Component.translatable("game.psycho_mode.text").withColor(PSYCHO_COLOR);
         int width = renderer.width(text);
         
-        // 使用 player.tickCount 作为种子，保持随机性但避免 System.currentTimeMillis()
-        long seed = player.tickCount * 31L;
-        random.setSeed(seed);
-
         context.pose().pushPose();
         context.pose().translate(random.nextGaussian() / 3, random.nextGaussian() / 3, 0);
         context.enableScissor(22, 6, 180, 23);
         
         // 每tick执行，直接使用tickCount，不需要加delta插值
         float value = 1 - (player.tickCount / 64f) % 1;
-        int colorWithAlpha = PSYCHO_COLOR | (255 << 24);
+        int colorWithAlpha = PSYCHO_COLOR | ((int) (taskFade * 255) << 24);
         for (int i = -1; i <= 3; i++) {
             context.pose().pushPose();
             context.pose().translate(value * (width + 4), 6, 0);
@@ -271,13 +329,12 @@ public class HudMoodRenderer {
         // 每tick执行，直接使用psychoTicks，不需要减delta插值
         float duration = Math.max(1f, component.getPsychoTicks()) / GameConstants.getPsychoTimer();
         context.pose().scale(150 * duration, 1, 1);
-        context.fill(0, 0, 1, 1, PSYCHO_COLOR | ((int) (0.9f * 255) << 24));
+        context.fill(0, 0, 1, 1, PSYCHO_COLOR | ((int) (0.9f * taskFade * 255) << 24));
         context.pose().popPose();
         context.pose().popPose();
+    }
 
-        context.pose().pushPose();
-        context.pose().translate(random.nextGaussian() / 3, random.nextGaussian() / 3, 0);
-        
+    private static void renderPsychoFlags(Player player, FakeGuiGraphics context, SREPlayerPsychoComponent component) {
         // 预获取常量，减少循环内方法调用
         int psychoArmour = GameConstants.getPsychoModeArmour();
         ResourceLocation moodSprite = component.armour == psychoArmour ? MOOD_PSYCHO : MOOD_PSYCHO_HIT;
@@ -303,7 +360,6 @@ public class HudMoodRenderer {
             context.blit(5, 6, 0, 14, 17, context.getDefaultGuiGraphics().sprites.getSprite(MOOD_PSYCHO_EYES), 1f, 1f, 1f, alpha);
             context.pose().popPose();
         }
-        context.pose().popPose();
     }
 
     public static class TaskRenderer {
