@@ -203,10 +203,6 @@ public class CustomWinnerClass {
             if (hasPelicanAlive && (winStatus == WinStatus.KILLERS || winStatus == WinStatus.PASSENGERS)) {
                 return WinStatus.NONE;
             }
-            if (hasKidnapperAlive && winStatus == WinStatus.PASSENGERS) {
-                return WinStatus.NONE;
-            }
-
             // 布谷鸟胜利：在常规结局和年兽/纵火犯胜利时判定，优先级大于纵火犯和年兽
             if (winStatus.equals(WinStatus.PASSENGERS) || winStatus.equals(WinStatus.KILLERS) || winStatus.equals(WinStatus.TIME)
                     || winStatus.equals(WinStatus.NIAN_SHOU)) {
@@ -236,7 +232,10 @@ public class CustomWinnerClass {
                             return WinStatus.LOOSE_END;
                         }
                 }
-                return WinStatus.PASSENGERS;
+                return hasKidnapperAlive ? WinStatus.NONE : WinStatus.PASSENGERS;
+            }
+            if (hasKidnapperAlive && winStatus == WinStatus.PASSENGERS) {
+                return WinStatus.NONE;
             }
             return WinStatus.NOT_MODIFY;
         });
