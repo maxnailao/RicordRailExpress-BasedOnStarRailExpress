@@ -51,6 +51,7 @@ public class CustomWinnerClass {
             // 检查是否有小偷存活
             boolean hasThiefAlive = false;
             boolean hasPelicanAlive = false;
+            boolean hasKidnapperAlive = false;
             boolean hasMonokumaAlive = false;
             // int thiefCount = 0;
             boolean hasCorruptCopAlive = false;
@@ -58,6 +59,9 @@ public class CustomWinnerClass {
 
             int alivePlayerCount = 0;
             for (var player : serverLevel.players()) {
+                if (gameComponent.isRole(player, ModRoles.kidnapper) && !GameUtils.isPlayerEliminated(player)) {
+                    hasKidnapperAlive = true;
+                }
                 if (GameUtils.isPlayerAliveAndSurvival(player)) {
                     alivePlayerCount++;
                     SRERole role = gameComponent.getRole(player);
@@ -197,6 +201,9 @@ public class CustomWinnerClass {
             }
             // 鹈鹕存活时阻止乘客/杀手胜利导致游戏结束（参考纵火犯）
             if (hasPelicanAlive && (winStatus == WinStatus.KILLERS || winStatus == WinStatus.PASSENGERS)) {
+                return WinStatus.NONE;
+            }
+            if (hasKidnapperAlive && winStatus == WinStatus.PASSENGERS) {
                 return WinStatus.NONE;
             }
 
