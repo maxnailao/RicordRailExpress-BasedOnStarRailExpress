@@ -269,7 +269,10 @@ public final class ApocalypseCombat {
         if (p.digestWarning && p.digest > 0 && p.digest % ticks(config().blackHeartbeatSeconds) == 0) {
             sound(player.serverLevel(), SoundEvents.WARDEN_HEARTBEAT, 0.55F);
         }
-        if (p.digest <= 0 && PelicanManager.digestOldest(player)) {
+        if (p.digest <= 0) {
+            p.digest = ticks(config().blackDigestSeconds);
+            p.digestWarning = false;
+            if (!PelicanManager.digestOldest(player)) return;
             p.digested++;
             if (p.shields.size() < config().blackMaximumTemporaryShields) {
                 grantTemporaryShield(player, p, config().temporaryShieldSeconds);
@@ -278,8 +281,6 @@ public final class ApocalypseCombat {
             ParticleFx.sendCustom(player.serverLevel(), Noellesroles.id("apocalypse_digest"), player.position(), 14);
             playAt(player.serverLevel(), player.position(), SoundEvents.WITHER_BREAK_BLOCK, 1.1F, 0.7F);
             sound(player.serverLevel(), SoundEvents.ENDER_DRAGON_GROWL, 0.72F);
-            p.digest = ticks(config().blackDigestSeconds);
-            p.digestWarning = false;
         }
     }
 
