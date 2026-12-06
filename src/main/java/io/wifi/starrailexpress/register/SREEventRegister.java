@@ -135,6 +135,7 @@ public class SREEventRegister {
         });
         GameUtils.registerEventForServerTickForDoingResetTasks();
         ServerLifecycleEvents.SERVER_STOPPING.register(server -> {
+            SRE.REPLAY_MANAGER.flushReplaySaves();
             FastMapPaster.clearJobs();
             GameUtils.serverTaskQueue.clear();
             GameUtils.isStartingGame = false;

@@ -38,6 +38,21 @@ public class GameReplayData {
         this.playerRoles = new HashMap<>();
     }
 
+    GameReplayData snapshot() {
+        GameReplayData copy = new GameReplayData();
+        copy.playerCount = playerCount;
+        copy.civilianPlayers = new ArrayList<>(civilianPlayers);
+        copy.killerPlayers = new ArrayList<>(killerPlayers);
+        copy.vigilantePlayers = new ArrayList<>(vigilantePlayers);
+        copy.looseEndPlayers = new ArrayList<>(looseEndPlayers);
+        copy.winningPlayer = winningPlayer;
+        copy.winningTeam = winningTeam;
+        copy.timeline.addAll(timeline);
+        copy.playerRoles = new HashMap<>(playerRoles);
+        copy.setWinningTitle(winningTitle);
+        return copy;
+    }
+
     public void setPlayerCount(int playerCount) {
         this.playerCount = playerCount;
     }

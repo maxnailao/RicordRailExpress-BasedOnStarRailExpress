@@ -952,11 +952,11 @@ public class GameReplayManager implements IGameReplayRecorder {
   }
 
   public void saveReplay() {
-    try {
-      storage.save(currentReplayData, getTimelineEvents(true));
-    } catch (IOException e) {
-      SRE.LOGGER.error("Failed to save game replay", e);
-    }
+    storage.saveAsync(currentReplayData, getTimelineEvents(true));
+  }
+
+  public void flushReplaySaves() {
+    if (storage != null) storage.flush();
   }
 
   public GameReplayData loadReplay() {

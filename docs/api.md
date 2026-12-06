@@ -2048,6 +2048,8 @@ recorder.recordEvent(EventType.PLAYER_KILL, new PlayerKillDetails(killerUUID, vi
 recorder.recordCustomEvent(MY_EVENT_ID, playerUUID, "custom message");
 ```
 
+回放按对局顺序保存。`ReplayEventsSavingCallback` 在服务端线程创建快照前触发。后台将快照写入临时文件，服务端线程替换正式文件后触发 `ReplayEventsSavedCallback`。关服会等待已入队的保存完成。
+
 ### IGameReplayReader — 回放读取接口
 
 **包 / Package:** `io.wifi.starrailexpress.api.replay`
