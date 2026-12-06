@@ -188,7 +188,7 @@
   "item.noellesroles.apocalypse_seal_black.desc": "鹈鹕完成天启仪式后获得（他人不可见）。手持右键揭印，带着腹中玩家觉醒为黑骑士『恶食』。",
   "item.noellesroles.apocalypse_seal_pale.desc": "死灵法师完成天启仪式后获得（他人不可见）。手持右键揭印，觉醒为苍白骑士『死亡』。",
   "item.noellesroles.conquest_bow.desc": "白骑士『疫病』的专属长弓。背包持有疫箭时长按右键蓄力、松手发射（射出箭矢后进入16秒冷却），命中目标后为其刻下天启疫印。",
-  "item.noellesroles.pestilence_arrow.desc": "征服之弓专用箭矢。命中后刻下45秒天启疫印，到期毒杀目标并在原地留下疫雾；对红骑士与黑骑士无视护盾并附加3秒缓慢Ⅰ。",
-  "item.noellesroles.strife_greatsword.desc": "红骑士『纷争』的近战武器（冷却25秒）。左键攻击可击碎一层护盾；若目标无剩余护盾则直接斩杀，误杀无辜平民将受到小脑惩罚。",
-  "item.noellesroles.pale_scythe.desc": "苍白骑士『死亡』的近战武器（基础冷却40秒）。左键攻击无视普通护盾直接瞬杀，魂火可缩短冷却，冥界收魂可进一步减少剩余冷却。"
+  "item.noellesroles.pestilence_arrow.desc": "征服之弓专用箭矢。命中后刻下30秒天启疫印，到期毒杀目标并在原地留下疫雾。疫箭命中附加3秒缓慢Ⅰ与反胃，并无视红骑士和黑骑士的护盾。",
+  "item.noellesroles.strife_greatsword.desc": "红骑士『纷争』的近战武器（冷却14秒）。左键攻击可击碎一层护盾；若目标无剩余护盾则直接斩杀，误杀无辜平民将受到小脑惩罚。若目标仍有护盾，本次攻击冷却减半至7秒，并附加2秒缓慢Ⅰ。",
+  "item.noellesroles.pale_scythe.desc": "苍白骑士『死亡』的近战武器（基础冷却24秒）。左键攻击无视普通护盾直接瞬杀，魂火可缩短冷却，冥界收魂可进一步减少剩余冷却。"
 }

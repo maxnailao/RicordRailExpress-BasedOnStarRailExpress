@@ -18,7 +18,6 @@ package org.agmas.noellesroles.game.roles.neutral.pelican;
 import io.wifi.starrailexpress.event.MeetingParticipantEvent;
 import io.wifi.starrailexpress.event.MeetingStartEvent;
 import io.wifi.starrailexpress.game.GameConstants;
-import io.wifi.starrailexpress.game.GameUtils;
 import net.minecraft.server.level.ServerPlayer;
 
 import java.util.ArrayList;
@@ -53,13 +52,11 @@ public final class PelicanMeetingHandler {
                 for (UUID targetId : new ArrayList<>(belly)) {
                     ServerPlayer target = serverLevel.getServer().getPlayerList().getPlayer(targetId);
                     if (target != null) {
-                        // 标记为鹈鹕吞噬死亡，Kill 但不留尸体
-                        GameUtils.forceKillPlayer(target, false, pelican,
-                                GameConstants.DeathReasons.PELICAN_EATEN);
-                        if (PelicanManager.isStashed(target)) PelicanManager.onStashedPlayerDeath(target);
+                        PelicanManager.killStashedPlayer(target, pelican,
+                                GameConstants.DeathReasons.PELICAN_EATEN, false, false);
                     } else {
                         PelicanManager.markStashedDead(targetId);
-                        belly.remove(targetId);
+                        PelicanManager.removeStashedPlayer(targetId);
                     }
                 }
             }

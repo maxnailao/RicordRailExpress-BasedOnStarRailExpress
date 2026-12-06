@@ -50,6 +50,7 @@ import org.agmas.noellesroles.game.moment.MomentManager;
 import org.agmas.noellesroles.game.moment.MomentType;
 import org.agmas.noellesroles.game.roles.neutral.pelican.PelicanManager;
 import org.agmas.noellesroles.role.ModRoles;
+import org.agmas.noellesroles.utils.ReplayEventLog;
 import org.agmas.noellesroles.utils.RoleUtils;
 import pro.fazeclan.river.stupid_express.constants.SERoles;
 
@@ -115,7 +116,6 @@ public final class ApocalypseManager {
 
     static final class Progress {
         final Set<UUID> poisonKills = new HashSet<>();
-        final Set<String> poisonRoutes = new HashSet<>();
         final Set<UUID> swallowed = new HashSet<>();
         final List<TemporaryShield> shields = new ArrayList<>();
         int moodUses;
@@ -129,6 +129,7 @@ public final class ApocalypseManager {
         int bountyTime;
         int bountyExposure;
         int soulfire;
+        int harvestedSouls;
         UUID bounty;
         ResourceLocation pendingSkillId;
         int pendingSkillCooldown;
@@ -145,12 +146,9 @@ public final class ApocalypseManager {
         }
     }
 
-    private record PoisonSource(UUID owner, String route) {}
-
     static final class Round {
         final Map<UUID, Progress> progress = new HashMap<>();
         final Map<UUID, ApocalypseSyncPayload> sent = new HashMap<>();
-        final Map<UUID, PoisonSource> poisonSources = new HashMap<>();
         final Set<UUID> doctors = new HashSet<>();
         final Set<UUID> sheriffs = new HashSet<>();
         final EnumSet<Knight> revealed = EnumSet.noneOf(Knight.class);
@@ -324,6 +322,7 @@ public final class ApocalypseManager {
             round.crusade.clear();
             round.combat.clearHazards(level);
             MomentManager.end(level, MomentType.APOCALYPSE);
+            ReplayEventLog.record("replay.event.apocalypse.end");
         }
         int revealedMask = revealedMask(round);
         boolean combatActive = revealedMask != 0 || !knights.isEmpty();
@@ -416,14 +415,10 @@ public final class ApocalypseManager {
         switch (knight) {
             case WHITE -> {
                 int kills = resonance ? c.whiteResonanceKills : c.whiteKills;
-                boolean killed = p.poisonKills.size() >= kills && (resonance || p.poisonRoutes.size() >= c.whiteRoutes);
+                boolean killed = p.poisonKills.size() >= kills;
                 boolean doctorsDead = round.doctors.stream().noneMatch(id -> alive(level.getPlayerByUUID(id)));
-                if (resonance) {
-                    lines.add(check("white.kills_resonance", killed, p.poisonKills.size(), kills));
-                } else {
-                    lines.add(check("white.kills", killed, p.poisonKills.size(), kills, p.poisonRoutes.size(), c.whiteRoutes));
-                    lines.add(check("white.doctor", doctorsDead));
-                }
+                lines.add(check("white.kills", killed, p.poisonKills.size(), kills));
+                if (!resonance) lines.add(check("white.doctor", doctorsDead));
                 ready = killed && (resonance || doctorsDead);
                 advance = alive.stream().filter(WhiteKnightRole::poisoned).limit(c.whiteSimultaneousPoison).count()
                         >= c.whiteSimultaneousPoison;
@@ -601,6 +596,7 @@ public final class ApocalypseManager {
         SREAbilityPlayerComponent.KEY.get(player).resetAllCooldowns();
         knight.role().awaken(player);
         ApocalypseCombat.grantAwakeningShield(player, progress);
+        ApocalypseCombat.applyKnightSpeed(player);
         ParticleFx.sendCustom(level, Noellesroles.id("apocalypse_awakening"), player.position(), 65, knight.ordinal());
         ApocalypseCombat.aura(player, knight);
         visualLightning(level, player.getX(), player.getY(), player.getZ());
@@ -620,9 +616,16 @@ public final class ApocalypseManager {
         boolean newlyRevealed = round.revealed.add(knight);
         int stage = Math.max(1, round.revealed.size());
         int mask = revealedMask(round);
-        if (stage == 1 && !MomentManager.trigger(level, MomentType.APOCALYPSE)) {
-            MomentManager.begin(level, MomentType.APOCALYPSE);
+        if (stage == 1 && !MomentManager.isActive(level, MomentType.APOCALYPSE)) {
+            if (!MomentManager.trigger(level, MomentType.APOCALYPSE)) {
+                MomentManager.begin(level, MomentType.APOCALYPSE);
+            }
+            if (MomentManager.isActive(level, MomentType.APOCALYPSE)) {
+                ReplayEventLog.record("replay.event.moment.apocalypse");
+            }
         }
+        ReplayEventLog.record("replay.event.apocalypse.awaken", ReplayEventLog.player(player),
+                stage, knight.role().getName());
         sound(level, SoundEvents.BELL_RESONATE, 0.65F + stage * 0.07F);
         if (newlyRevealed) {
             Component stageMessage = message("stage." + stage, knight.role().getName()).withColor(knight.role().color());
@@ -697,14 +700,14 @@ public final class ApocalypseManager {
                 Knight knight = Knight.forRole(RoleUtils.getPlayerRole(player), true);
                 if (knight == null || knight == Knight.RED) continue;
                 next.add(player.getUUID());
-                if (!round.crusade.contains(player.getUUID())) {
+                if (round.crusade.add(player.getUUID())) {
+                    ReplayEventLog.recordPlayers("replay.event.apocalypse.hunt", player);
                     broadcast(level, message("hunt", knight.role().getName()).withStyle(ChatFormatting.RED),
                             SoundEvents.BELL_BLOCK, 0.9F);
                 }
             }
         }
         round.crusade.retainAll(next);
-        round.crusade.addAll(next);
     }
 
     private static List<Highlight> highlights(ServerPlayer viewer, Knight own, Round round,
@@ -766,21 +769,6 @@ public final class ApocalypseManager {
         return round != null && round.crusade.contains(target.getUUID());
     }
 
-    public static boolean tracksPoison(ServerPlayer target, UUID owner) {
-        if (owner.equals(target.getUUID()) || !ROUNDS.containsKey(target.serverLevel())) return false;
-        ServerPlayer poisoner = findPlayer(target.serverLevel(), owner);
-        return poisoner != null && RoleUtils.getPlayerRole(poisoner) == ModRoles.POISONER;
-    }
-
-    public static void recordPoison(ServerPlayer target, UUID owner, String route) {
-        if (owner == null || owner.equals(target.getUUID())) return;
-        ServerPlayer poisoner = findPlayer(target.serverLevel(), owner);
-        Round round = ROUNDS.get(target.serverLevel());
-        if (round != null && poisoner != null && RoleUtils.getPlayerRole(poisoner) == ModRoles.POISONER) {
-            round.poisonSources.put(target.getUUID(), new PoisonSource(owner, route));
-        }
-    }
-
     public static void usedMoodRecovery(ServerPlayer player) {
         if (running(player.serverLevel())) round(player.serverLevel()).progress(player).moodUses++;
     }
@@ -794,7 +782,7 @@ public final class ApocalypseManager {
     public static void swallowed(ServerPlayer owner, ServerPlayer target) {
         Round round = round(owner.serverLevel());
         if (RoleUtils.getPlayerRole(owner) == ModRoles.PELICAN) round.progress(owner).swallowed.add(target.getUUID());
-        if (RoleUtils.getPlayerRole(owner) == ModRoles.BLACK_KNIGHT) clearMark(target);
+        clearMark(target);
     }
 
     public static void released(ServerPlayer owner) {
@@ -822,11 +810,12 @@ public final class ApocalypseManager {
         if (!knight && Knight.forRole(role, false) == null) return;
         Round round = currentRound(serverPlayer.serverLevel());
         Progress progress = round == null ? null : round.progress.get(serverPlayer.getUUID());
-        if (progress == null) return;
         if (knight) {
             ApocalypseCombat.clearShields(serverPlayer, progress);
+            ApocalypseCombat.clearKnightSpeed(serverPlayer, progress);
             return;
         }
+        if (progress == null) return;
         if (progress.sealed) clearSeals(serverPlayer);
         progress.sealed = false;
         progress.sealedLines = List.of();
@@ -856,14 +845,12 @@ public final class ApocalypseManager {
         if (!(victim instanceof ServerPlayer player) || alive(player)) return;
         Round round = ROUNDS.get(player.serverLevel());
         if (round == null) return;
-        var source = round.poisonSources.remove(player.getUUID());
         if (reason.equals(GameConstants.DeathReasons.POISON) && killer instanceof ServerPlayer poisoner
                 && RoleUtils.getPlayerRole(poisoner) == ModRoles.POISONER) {
             Progress progress = round.progress(poisoner);
             progress.poisonKills.add(player.getUUID());
-            if (source != null && source.owner.equals(poisoner.getUUID())) progress.poisonRoutes.add(source.route);
         }
-        round.combat.onDeath(player);
+        round.combat.onDeath(player, round.progress.get(player.getUUID()));
     }
 
     public static boolean hasMark(ServerPlayer player) {
@@ -873,7 +860,9 @@ public final class ApocalypseManager {
 
     public static void clearMark(ServerPlayer player) {
         Round round = ROUNDS.get(player.serverLevel());
-        if (round != null) round.combat.clearMark(player);
+        if (round != null && round.combat.clearMark(player)) {
+            ReplayEventLog.recordPlayers("replay.event.apocalypse.mark_cleared", player);
+        }
     }
 
     static void clearSeals(ServerPlayer player) {

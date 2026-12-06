@@ -231,7 +231,6 @@
     "client.FishingBobberRendererMixin",
     "game.PelicanAliveCheckMixin",
     "game.PelicanDigestionMixin",
-    "game.ApocalypsePoisonMixin",
     "game.ApocalypseMoodMixin",
     "game.ApocalypseSealDropMixin",
     "client.roles.mengyan.MengyanScreenMixin",

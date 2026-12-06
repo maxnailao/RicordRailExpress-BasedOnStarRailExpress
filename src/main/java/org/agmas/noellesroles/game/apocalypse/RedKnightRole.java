@@ -1,6 +1,5 @@
 package org.agmas.noellesroles.game.apocalypse;
 
-import io.wifi.starrailexpress.api.TMMRoles;
 import io.wifi.starrailexpress.index.tag.TMMItemTags;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.item.ItemStack;
@@ -10,7 +9,7 @@ import java.util.UUID;
 
 public final class RedKnightRole extends ApocalypseKnightRole {
     public RedKnightRole() {
-        super("red_knight_strife", 0xF45656, true, false, MoodType.REAL, TMMRoles.CIVILIAN.getMaxSprintTime());
+        super("red_knight_strife", 0xF45656, true, false, MoodType.REAL, Integer.MAX_VALUE);
         setVigilanteTeam(true);
     }
 

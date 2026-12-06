@@ -11,6 +11,7 @@ import net.fabricmc.fabric.api.event.lifecycle.v1.ServerLifecycleEvents;
 import net.fabricmc.fabric.api.event.lifecycle.v1.ServerTickEvents;
 import net.fabricmc.fabric.api.networking.v1.ServerPlayConnectionEvents;
 import net.minecraft.network.chat.Component;
+import net.minecraft.resources.ResourceLocation;
 import net.minecraft.network.protocol.game.ClientboundSetCameraPacket;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerLevel;
@@ -36,6 +37,7 @@ import org.agmas.noellesroles.content.item.BombItem;
 import org.agmas.noellesroles.init.ModItems;
 import org.agmas.noellesroles.utils.MCItemsUtils;
 import org.agmas.noellesroles.voice.NoellesrolesVoiceChatPlugin;
+import org.jetbrains.annotations.Nullable;
 
 import java.util.*;
 import java.util.concurrent.ConcurrentHashMap;
@@ -283,25 +285,43 @@ public final class PelicanManager {
     }
 
     public static boolean digestOldest(ServerPlayer knight) {
-        Deque<UUID> belly = stashedByPelican.get(knight.getUUID());
-        UUID targetId = belly == null ? null : belly.peekFirst();
-        if (targetId == null) {
-            return false;
+        UUID ownerId = knight.getUUID();
+        Deque<UUID> belly = stashedByPelican.get(ownerId);
+        while (belly != null && !belly.isEmpty()) {
+            UUID targetId = belly.getFirst();
+            ServerPlayer target = knight.getServer().getPlayerList().getPlayer(targetId);
+            if (target != null) {
+                return killStashedPlayer(target, knight, GameConstants.DeathReasons.PELICAN_EATEN, false, true);
+            }
+            belly.removeFirst();
+            removeStashedPlayer(targetId);
         }
-        ServerPlayer target = knight.serverLevel().getServer().getPlayerList().getPlayer(targetId);
-        if (target == null) {
-            return false;
+        if (belly != null) stashedByPelican.remove(ownerId, belly);
+        return false;
+    }
+
+    public static boolean killStashedPlayer(ServerPlayer target, @Nullable ServerPlayer killer,
+            ResourceLocation deathReason, boolean spawnBody, boolean markDigested) {
+        if (!isStashed(target)) return false;
+        UUID targetId = target.getUUID();
+        GameType restoreMode = stashedPreviousGameMode.getOrDefault(targetId, GameType.ADVENTURE);
+        if (restoreMode == GameType.SPECTATOR || restoreMode == GameType.CREATIVE) {
+            restoreMode = GameType.ADVENTURE;
         }
-        // 死亡事件同步触发，须先标记才能阻止该玩家进入亡命徒复活队列。
-        digestedPlayers.add(targetId);
+
         try {
-            GameUtils.forceKillPlayer(target, false, knight, GameConstants.DeathReasons.PELICAN_EATEN);
+            // The digestion marker blocks non-spectator mode and must precede the synchronous death callbacks.
+            target.setGameMode(restoreMode);
+            if (markDigested) digestedPlayers.add(targetId);
+            GameUtils.forceKillPlayer(target, spawnBody, killer, deathReason);
         } finally {
-            if (isStashed(targetId)) {
-                digestedPlayers.remove(targetId);
+            try {
+                if (isStashed(targetId)) onStashedPlayerDeath(target);
+            } finally {
+                if (!target.isSpectator()) target.setGameMode(GameType.SPECTATOR);
             }
         }
-        return !isStashed(target);
+        return true;
     }
 
     public static boolean isDigested(Player player) {
@@ -475,21 +495,33 @@ public final class PelicanManager {
         digestedPlayers.clear();
     }
 
-    /**
-     * 处理被吞噬玩家死亡 - 清理鹈鹕数据并恢复玩家状态，使其正常进入死亡
-     */
-    public static void onStashedPlayerDeath(ServerPlayer target) {
-        UUID targetId = target.getUUID();
+    static UUID removeStashedPlayer(UUID targetId) {
         UUID pelicanId = pelicanByStashed.remove(targetId);
         if (pelicanId != null) {
             Deque<UUID> belly = stashedByPelican.get(pelicanId);
             if (belly != null) {
                 belly.remove(targetId);
-                if (belly.isEmpty())
-                    stashedByPelican.remove(pelicanId);
+                if (belly.isEmpty()) stashedByPelican.remove(pelicanId);
             }
         }
         stashedPreviousGameMode.remove(targetId);
+        return pelicanId;
+    }
+
+    public static void onStashedPlayerDeath(ServerPlayer target) {
+        UUID targetId = target.getUUID();
+        UUID pelicanId = removeStashedPlayer(targetId);
+        if (pelicanId != null) {
+            ServerPlayer pelican = target.getServer().getPlayerList().getPlayer(pelicanId);
+            if (pelican != null) {
+                ApocalypseManager.released(pelican);
+                PelicanPlayerComponent component = PelicanPlayerComponent.KEY.get(pelican);
+                if (component.bellyPlayerIds.remove(targetId)) {
+                    component.bellyNames.remove(target.getName().getString());
+                    component.sync();
+                }
+            }
+        }
 
         // 标记该玩家在肚内已死亡，后续任何释放流程都不应尝试复活或改变其死亡状态
         stashedDead.add(targetId);
@@ -593,7 +625,9 @@ public final class PelicanManager {
                 : holder.serverLevel().getServer().getPlayerList().getPlayer(pelicanId);
         if (pelican == null) {
             // 鹈鹕已不在场（极端情况）：只炸死持弹者本人
-            GameUtils.forceKillPlayer(holder, true, null, GameConstants.DeathReasons.PELICAN_BOMB_DEATH);
+            if (!killStashedPlayer(holder, null, GameConstants.DeathReasons.PELICAN_BOMB_DEATH, true, false)) {
+                GameUtils.forceKillPlayer(holder, true, null, GameConstants.DeathReasons.PELICAN_BOMB_DEATH);
+            }
             return;
         }
         ServerLevel level = pelican.serverLevel();
@@ -606,18 +640,13 @@ public final class PelicanManager {
         if (belly != null) {
             for (UUID id : new ArrayList<>(belly)) {
                 ServerPlayer stashed = level.getServer().getPlayerList().getPlayer(id);
-                belly.remove(id);
-                if (stashed != null) {
+                if (stashed == null || stashedDead.contains(id)) {
+                    removeStashedPlayer(id);
+                } else {
                     MCItemsUtils.clearItem(stashed, ModItems.BOMB);
-                    if (GameUtils.isPlayerAliveAndSurvival(stashed) || stashed.gameMode.getGameModeForPlayer()
-                            == GameType.SPECTATOR) {
-                        if (!stashedDead.contains(id)) {
-                            GameUtils.forceKillPlayer(stashed, true, null,
-                                    GameConstants.DeathReasons.PELICAN_BOMB_DEATH);
-                        }
-                    }
-                    markStashedDead(id);
+                    killStashedPlayer(stashed, null, GameConstants.DeathReasons.PELICAN_BOMB_DEATH, true, false);
                 }
+                markStashedDead(id);
             }
         }
         MCItemsUtils.clearItem(pelican, ModItems.BOMB);

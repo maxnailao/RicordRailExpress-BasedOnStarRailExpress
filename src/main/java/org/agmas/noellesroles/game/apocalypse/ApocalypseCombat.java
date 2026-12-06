@@ -1,5 +1,6 @@
 package org.agmas.noellesroles.game.apocalypse;
 
+import io.wifi.starrailexpress.SRE;
 import io.wifi.starrailexpress.cca.SREArmorPlayerComponent;
 import io.wifi.starrailexpress.cca.SREPlayerMoodComponent;
 import io.wifi.starrailexpress.cca.SREPlayerPoisonComponent;
@@ -49,6 +50,7 @@ import org.agmas.noellesroles.game.roles.neutral.pelican.PelicanManager;
 import org.agmas.noellesroles.init.ModEffects;
 import org.agmas.noellesroles.init.XiaoNaoHandler;
 import org.agmas.noellesroles.role.ModRoles;
+import org.agmas.noellesroles.utils.ReplayEventLog;
 import org.agmas.noellesroles.utils.RoleUtils;
 
 import java.util.ArrayList;
@@ -64,6 +66,7 @@ import static org.agmas.noellesroles.game.apocalypse.ApocalypseManager.*;
 public final class ApocalypseCombat {
     private static final ResourceLocation STRIFE = Noellesroles.id("strife_greatsword");
     private static final ResourceLocation SCYTHE = Noellesroles.id("pale_scythe");
+    private static final ResourceLocation KNIGHT_SPEED = Noellesroles.id("apocalypse_knight_speed");
     private static final ResourceLocation SOULFIRE = Noellesroles.id("pale_soulfire");
     private static final TagKey<net.minecraft.world.item.Item> KNIVES =
             TagKey.create(Registries.ITEM, ResourceLocation.fromNamespaceAndPath("c", "tools/knife"));
@@ -143,6 +146,7 @@ public final class ApocalypseCombat {
             });
         }
         double radius = config().whiteMistRadius;
+        int exposureTicks = Math.max(1, (int) Math.round(config().whiteMistExposureSeconds * 20.0));
         for (Iterator<Mist> iterator = mists.iterator(); iterator.hasNext();) {
             Mist mist = iterator.next();
             if (--mist.time <= 0) {
@@ -155,9 +159,11 @@ public final class ApocalypseCombat {
                 if (player.getUUID().equals(mist.owner) || marks.containsKey(player.getUUID())
                         || player.distanceToSqr(mist.position) > radius * radius) continue;
                 int duration = mist.exposures.merge(player.getUUID(), 1, Integer::sum);
-                if (duration >= ticks(config().whiteMistExposureSeconds)) {
+                if (duration >= exposureTicks) {
                     mist.exposures.remove(player.getUUID());
-                    mark(player, mist.owner);
+                    if (mark(player, mist.owner)) {
+                        ReplayEventLog.recordPlayers("replay.event.apocalypse.white_mist_mark", player);
+                    }
                 }
             }
         }
@@ -213,6 +219,7 @@ public final class ApocalypseCombat {
     }
 
     void tickKnight(ServerPlayer player, Knight knight, Progress p, Round round) {
+        applyKnightSpeed(player);
         if (round.ticks % 75 == 0) aura(player, knight);
         switch (knight) {
             case BLACK -> tickDigestion(player, p);
@@ -267,7 +274,7 @@ public final class ApocalypseCombat {
             if (p.shields.size() < config().blackMaximumTemporaryShields) {
                 grantTemporaryShield(player, p, config().temporaryShieldSeconds);
             }
-            player.addEffect(effect(MobEffects.MOVEMENT_SPEED, config().blackDigestSpeedSeconds, 0));
+            player.addEffect(effect(MobEffects.MOVEMENT_SPEED, config().blackDigestSpeedSeconds, 1));
             ParticleFx.sendCustom(player.serverLevel(), Noellesroles.id("apocalypse_digest"), player.position(), 14);
             playAt(player.serverLevel(), player.position(), SoundEvents.WITHER_BREAK_BLOCK, 1.1F, 0.7F);
             sound(player.serverLevel(), SoundEvents.ENDER_DRAGON_GROWL, 0.72F);
@@ -277,7 +284,7 @@ public final class ApocalypseCombat {
     }
 
     private void updateSoulfire(ServerPlayer player, Progress p, Round round) {
-        int souls = Math.min(config().paleMaximumSoulfire, round.bodies.size());
+        int souls = Math.min(config().paleMaximumSoulfire, round.bodies.size() + p.harvestedSouls);
         if (p.soulfire == souls) return;
         p.soulfire = souls;
         var speed = player.getAttribute(Attributes.MOVEMENT_SPEED);
@@ -295,7 +302,7 @@ public final class ApocalypseCombat {
             case RED -> {
                 ServerPlayer target = p.bounty == null ? null : findPlayer(player.serverLevel(), p.bounty);
                 yield target == null ? List.of(line("red.status_idle", LineState.INFO, 0, 0))
-                        : List.of(line("red.status", LineState.INFO, 0, 0, target.getScoreboardName()));
+                        : List.of(line("red.status", LineState.INFO, 0, 0, target.getScoreboardName(), seconds(p.bountyTime)));
             }
             case BLACK -> {
                 int held = PelicanManager.getBelly(player.getUUID()).size();
@@ -316,18 +323,23 @@ public final class ApocalypseCombat {
         boolean brokeShield = false;
         if (knight == Knight.RED) {
             int cd = ticks(config.redSwordCooldownSeconds);
-            p.weaponCooldown = cd;
-            attacker.getCooldowns().addCooldown(ApocalypseItems.STRIFE_GREATSWORD, cd);
             SREArmorPlayerComponent armor = SREArmorPlayerComponent.KEY.get(victim);
             if (armor.getArmor() > 0) {
                 brokeShield = true;
                 armor.removeArmor();
+                SRE.REPLAY_MANAGER.breakArmor(victim.getUUID());
                 io.wifi.starrailexpress.event.OnShieldBroken.EVENT.invoker().onShieldBroken(victim, attacker);
                 playAt(level, hitPos, SoundEvents.SHIELD_BREAK, 1.2F, 0.85F);
                 playAt(level, hitPos, SoundEvents.ANVIL_LAND, 0.8F, 1.3F);
             }
             slash(attacker, knight, hitPos, brokeShield);
-            if (armor.getArmor() > 0) return;
+            boolean survived = brokeShield && armor.getArmor() > 0;
+            p.weaponCooldown = survived ? Math.max(1, cd / 2) : cd;
+            attacker.getCooldowns().addCooldown(ApocalypseItems.STRIFE_GREATSWORD, p.weaponCooldown);
+            if (survived) {
+                victim.addEffect(effect(MobEffects.MOVEMENT_SLOWDOWN, 2, 0));
+                return;
+            }
             playAt(level, hitPos, SoundEvents.PLAYER_ATTACK_SWEEP, 1.2F, 0.75F);
             playAt(level, hitPos, SoundEvents.PLAYER_ATTACK_CRIT, 1.1F, 0.9F);
             if (!brokeShield) playAt(level, hitPos, SoundEvents.ANVIL_LAND, 0.55F, 1.55F);
@@ -363,17 +375,22 @@ public final class ApocalypseCombat {
 
     void arrow(ServerPlayer owner, ServerPlayer target) {
         if (!usable(owner, Knight.WHITE) || !alive(target) || target == owner) return;
-        mark(target, owner.getUUID());
-        slowCounterKnight(target);
+        if (mark(target, owner.getUUID())) {
+            ReplayEventLog.recordPlayers("replay.event.apocalypse.white_mark", owner, target);
+        }
+        target.addEffect(effect(MobEffects.MOVEMENT_SLOWDOWN, config().whiteKnightSlowSeconds, 0));
+        target.addEffect(effect(MobEffects.CONFUSION, 3, 0));
         playAt(owner.serverLevel(), target.position(), SoundEvents.SPLASH_POTION_BREAK, 1.1F, 0.85F);
         target.playNotifySound(SoundEvents.ELDER_GUARDIAN_CURSE, SoundSource.PLAYERS, 0.6F, 1.35F);
     }
 
-    private void mark(ServerPlayer target, UUID owner) {
-        if (!alive(target) || RoleUtils.getPlayerRole(target) == ModRoles.WHITE_KNIGHT) return;
-        marks.putIfAbsent(target.getUUID(), new Mark(owner, ticks(config().whiteMarkSeconds)));
+    private boolean mark(ServerPlayer target, UUID owner) {
+        if (!alive(target) || RoleUtils.getPlayerRole(target) == ModRoles.WHITE_KNIGHT
+                || marks.containsKey(target.getUUID())) return false;
+        marks.put(target.getUUID(), new Mark(owner, ticks(config().whiteMarkSeconds)));
         showMarked(target, 75);
         target.displayClientMessage(message("marked").withStyle(ChatFormatting.DARK_GREEN), true);
+        return true;
     }
 
     private static void slowCounterKnight(ServerPlayer target) {
@@ -414,6 +431,7 @@ public final class ApocalypseCombat {
         sound(level, SoundEvents.WARDEN_SONIC_BOOM, 0.65F);
         broadcast(level, message("pulse_count", carriers.size()).withStyle(ChatFormatting.GREEN),
                 SoundEvents.WITHER_AMBIENT, 0.7F);
+        ReplayEventLog.record("replay.event.apocalypse.white_pulse", ReplayEventLog.player(player), carriers.size());
         progress.queueSkillCooldown(Knight.WHITE, ticks(config().whitePulseCooldownSeconds));
         return true;
     }
@@ -422,16 +440,40 @@ public final class ApocalypseCombat {
         return marks.containsKey(target.getUUID());
     }
 
-    void clearMark(ServerPlayer target) {
-        if (marks.remove(target.getUUID()) != null) {
-            showMarked(target, 0);
+    boolean clearMark(ServerPlayer target) {
+        if (marks.remove(target.getUUID()) == null) return false;
+        showMarked(target, 0);
+        return true;
+    }
+
+    static void applyKnightSpeed(ServerPlayer player) {
+        var speed = player.getAttribute(Attributes.MOVEMENT_SPEED);
+        if (speed == null) return;
+        double bonus = config().knightBaseSpeedBonus;
+        var current = speed.getModifier(KNIGHT_SPEED);
+        if (current != null && current.amount() == bonus) return;
+        speed.removeModifier(KNIGHT_SPEED);
+        if (bonus != 0) {
+            speed.addTransientModifier(new AttributeModifier(KNIGHT_SPEED, bonus,
+                    AttributeModifier.Operation.ADD_MULTIPLIED_TOTAL));
         }
     }
 
-    void onDeath(ServerPlayer player) {
-        clearMark(player);
+    static void clearKnightSpeed(ServerPlayer player, Progress p) {
         var speed = player.getAttribute(Attributes.MOVEMENT_SPEED);
-        if (speed != null) speed.removeModifier(SOULFIRE);
+        if (speed != null) {
+            speed.removeModifier(KNIGHT_SPEED);
+            speed.removeModifier(SOULFIRE);
+        }
+        if (p != null) {
+            p.harvestedSouls = 0;
+            p.soulfire = 0;
+        }
+    }
+
+    void onDeath(ServerPlayer player, Progress p) {
+        clearMark(player);
+        clearKnightSpeed(player, p);
     }
 
     void clearHazards(ServerLevel level) {
@@ -444,13 +486,14 @@ public final class ApocalypseCombat {
         if (!usable(player, Knight.RED)) return false;
         Progress p = round(player.serverLevel()).progress(player);
         if (!pay(player, config().redRageCost)) return false;
-        player.addEffect(effect(MobEffects.MOVEMENT_SPEED, config().redRageSeconds, 0));
+        player.addEffect(effect(MobEffects.MOVEMENT_SPEED, config().redRageSeconds, 1));
         grantTemporaryShield(player, p, config().temporaryShieldSeconds);
         ParticleFx.sendCustom(player.serverLevel(), Noellesroles.id("apocalypse_rage"),
                 player.position(), 20, player.getId());
         playAt(player.serverLevel(), player.position(), SoundEvents.RAVAGER_ROAR, 0.9F, 1.15F);
         playAt(player.serverLevel(), player.position(), SoundEvents.FIRECHARGE_USE, 1.0F, 0.9F);
         player.playNotifySound(SoundEvents.TOTEM_USE, SoundSource.PLAYERS, 0.55F, 1.4F);
+        ReplayEventLog.recordPlayers("replay.event.apocalypse.red_rage", player);
         p.queueSkillCooldown(Knight.RED, ticks(config().redRageCooldownSeconds));
         return true;
     }
@@ -465,6 +508,7 @@ public final class ApocalypseCombat {
             ServerPlayer old = findPlayer(player.serverLevel(), p.bounty);
             if (old != null) showBounty(old, 0);
         }
+        ReplayEventLog.recordPlayers("replay.event.apocalypse.red_bounty", player, target);
         p.bounty = targetId;
         p.bountyCooldown = ticks(config().redBountyCooldownSeconds);
         p.bountyTime = ticks(config().redBountySeconds);
@@ -490,6 +534,8 @@ public final class ApocalypseCombat {
                 SREPlayerShopComponent.KEY.get(killer).addToBalance(reward);
                 grantShield(killer);
                 SREPlayerShopComponent.KEY.get(owner).addToBalance(config().redBountyRefund);
+                ReplayEventLog.record("replay.event.apocalypse.red_bounty_claim",
+                        ReplayEventLog.player(killer), ReplayEventLog.player(victim), reward);
                 ParticleFx.sendCustom(killer.serverLevel(), Noellesroles.id("apocalypse_rage"),
                         killer.position(), 14, killer.getId());
                 killer.playNotifySound(SoundEvents.UI_TOAST_CHALLENGE_COMPLETE, SoundSource.PLAYERS, 0.8F, 1.15F);
@@ -498,6 +544,7 @@ public final class ApocalypseCombat {
                     && killerRole != null && killerRole.isInnocent() && XiaoNaoHandler.isXiaoNaoReason(reason)) {
                 SREPlayerShopComponent shop = SREPlayerShopComponent.KEY.get(owner);
                 shop.addToBalance(-Math.min(config().redBountyPenalty, shop.balance));
+                ReplayEventLog.recordPlayers("replay.event.apocalypse.red_bounty_penalty", owner, victim);
                 owner.addEffect(effect(MobEffects.BLINDNESS, config().redBountyPenaltySeconds, 1));
                 owner.addEffect(effect(MobEffects.MOVEMENT_SLOWDOWN, config().redBountyPenaltySeconds, 1));
                 owner.playNotifySound(SoundEvents.ELDER_GUARDIAN_CURSE, SoundSource.PLAYERS, 0.9F, 0.85F);
@@ -516,8 +563,8 @@ public final class ApocalypseCombat {
         if (target instanceof ServerPlayer victim) {
             Vec3 pos = victim.position();
             SREPlayerPoisonComponent.KEY.get(victim).cure(player);
-            clearMark(victim);
             PelicanManager.stashPlayer(player, victim);
+            p.queueSkillCooldown(Knight.BLACK, ticks(config().blackDevourCooldownSeconds));
             ParticleFx.sendCustom(player.serverLevel(), Noellesroles.id("apocalypse_devour"), pos, 10, 2.8F);
             playAt(player.serverLevel(), pos, SoundEvents.GENERIC_EAT, 1.2F, 0.65F);
             playAt(player.serverLevel(), pos, SoundEvents.ENDER_DRAGON_GROWL, 0.75F, 0.85F);
@@ -532,6 +579,14 @@ public final class ApocalypseCombat {
                 player.playNotifySound(SoundEvents.VILLAGER_NO, SoundSource.PLAYERS, 0.7F, 0.9F);
                 return false;
             }
+            if (food instanceof PlayerBodyEntity body) {
+                ReplayEventLog.record("replay.event.apocalypse.black_eat_corpse",
+                        ReplayEventLog.player(player), corpseOwner(player.serverLevel(), body));
+            } else if (food instanceof ItemEntity item) {
+                ReplayEventLog.record("replay.event.apocalypse.black_eat_weapon",
+                        ReplayEventLog.player(player), item.getItem().getHoverName());
+            }
+            p.queueSkillCooldown(Knight.BLACK, ticks(config().blackScavengeCooldownSeconds));
             Vec3 foodPos = food.position();
             food.discard();
             p.digest = Math.max(1, p.digest - ticks(config().blackDigestReductionSeconds));
@@ -542,7 +597,6 @@ public final class ApocalypseCombat {
             playAt(player.serverLevel(), foodPos, SoundEvents.ITEM_BREAK, 0.95F, 0.75F);
             playAt(player.serverLevel(), player.position(), SoundEvents.PLAYER_BURP, 0.85F, 0.85F);
         }
-        p.queueSkillCooldown(Knight.BLACK, ticks(config().blackDevourCooldownSeconds));
         return true;
     }
 
@@ -566,13 +620,16 @@ public final class ApocalypseCombat {
             player.playNotifySound(SoundEvents.VILLAGER_NO, SoundSource.PLAYERS, 0.7F, 0.9F);
             return false;
         }
+        ReplayEventLog.record("replay.event.apocalypse.pale_reap",
+                ReplayEventLog.player(player), corpseOwner(player.serverLevel(), body));
         Vec3 corpsePos = body.position();
         body.discard();
+        p.harvestedSouls = Math.min(config().paleMaximumSoulfire, p.harvestedSouls + 1);
         int skillCooldown = reducedCooldown(config().paleReapCooldownSeconds, p.soulfire);
         p.weaponCooldown = weaponCooldown(player, Knight.PALE);
         grantTemporaryShield(player, p, config().temporaryShieldSeconds);
         if (p.weaponCooldown == 0) {
-            player.addEffect(effect(MobEffects.MOVEMENT_SPEED, config().paleReapSpeedSeconds, 0));
+            player.addEffect(effect(MobEffects.MOVEMENT_SPEED, config().paleReapSpeedSeconds, 1));
         } else {
             p.weaponCooldown = Math.max(0, p.weaponCooldown - ticks(config().paleReapReductionSeconds));
             var cooldowns = player.getCooldowns();
@@ -589,6 +646,23 @@ public final class ApocalypseCombat {
         updateSoulfire(player, p, round);
         p.queueSkillCooldown(Knight.PALE, skillCooldown);
         return true;
+    }
+
+    private static Component corpseOwner(ServerLevel level, PlayerBodyEntity body) {
+        UUID id = body.getPlayerUuid();
+        if (id != null) {
+            var server = level.getServer();
+            ServerPlayer owner = server.getPlayerList().getPlayer(id);
+            if (owner != null) return ReplayEventLog.player(owner);
+            var profiles = server.getProfileCache();
+            if (profiles != null) {
+                String name = profiles.get(id).map(profile -> profile.getName()).orElse("");
+                if (!name.isBlank()) return Component.literal(name);
+            }
+        }
+        Component displayName = body.getDisplayName();
+        return displayName != null && !displayName.getString().isBlank()
+                ? displayName : Component.translatable("entity.starrailexpress.player_body");
     }
 
     private static Entity aim(ServerPlayer player, double range, Predicate<Entity> eligible) {
@@ -608,7 +682,9 @@ public final class ApocalypseCombat {
     }
 
     static void grantAwakeningShield(ServerPlayer player, Progress p) {
-        grantTemporaryShield(player, p, 30);
+        for (int i = 0; i < config().awakeningShieldLayers; i++) {
+            grantTemporaryShield(player, p, config().awakeningShieldSeconds);
+        }
     }
 
     private static void grantTemporaryShield(ServerPlayer player, Progress p, int durationSeconds) {
@@ -639,7 +715,7 @@ public final class ApocalypseCombat {
         if (cooldowns.isOnCooldown(ApocalypseItems.CONQUEST_BOW)) cooldowns.removeCooldown(ApocalypseItems.CONQUEST_BOW);
         if (cooldowns.isOnCooldown(ApocalypseItems.STRIFE_GREATSWORD)) cooldowns.removeCooldown(ApocalypseItems.STRIFE_GREATSWORD);
         if (cooldowns.isOnCooldown(ApocalypseItems.PALE_SCYTHE)) cooldowns.removeCooldown(ApocalypseItems.PALE_SCYTHE);
-        onDeath(player);
+        onDeath(player, round.progress.get(player.getUUID()));
         player.removeEffect(ModEffects.APOCALYPSE_HUNGER);
     }
 
