@@ -197,6 +197,8 @@ public abstract class PlayerEntityMixin extends LivingEntity implements PlayerSt
         }
         if ((self.isSpectator() || self.isCreative()) || this.getMainHandItem().is(TMMItems.KNIFE)
                 || this.getMainHandItem().getItem() instanceof SREItemProperties.LeftClickHurtable
+                // 密客无人机：允许任意近战武器（含空手/警棍/法杖/铁斧等）走到原版攻击链路
+                || target instanceof org.agmas.noellesroles.game.roles.neutral.cipher.CipherDroneEntity
                 || IsPlayerPunchable.EVENT.invoker().gotPunchable(target)
                 || AllowPlayerPunching.EVENT.invoker().allowPunching(self)) {
             // 在攻击实体之前调用角色的左键点击实体方法

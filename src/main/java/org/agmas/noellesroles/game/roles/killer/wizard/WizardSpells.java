@@ -9,6 +9,7 @@ import net.minecraft.sounds.SoundEvents;
 import net.minecraft.sounds.SoundSource;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.level.block.state.BlockState;
+import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec3;
 import org.agmas.noellesroles.Noellesroles;
 import org.agmas.noellesroles.config.NoellesRolesConfig;
@@ -47,6 +48,10 @@ public final class WizardSpells {
         double step = 0.25;
 
         Set<UUID> hit = new HashSet<>();
+        // 飞行路线附近的密客无人机（只会有一两架，预先取一次避免逐步查询）
+        java.util.List<org.agmas.noellesroles.game.roles.neutral.cipher.CipherDroneEntity> drones =
+                level.getEntitiesOfClass(org.agmas.noellesroles.game.roles.neutral.cipher.CipherDroneEntity.class,
+                        new AABB(start, start.add(dir.scale(range))).inflate(hitRadius + 1.0));
         Vec3 pos = start;
         for (double traveled = 0; traveled <= range; traveled += step) {
             pos = start.add(dir.scale(traveled));
@@ -71,6 +76,21 @@ public final class WizardSpells {
                                 4, 0.2, 0.4, 0.2, 0.0);
                         comp.onFireArrowHit(sp, target);
                     }
+                }
+            }
+            // 命中无人机（同样计入贯穿上限）
+            for (org.agmas.noellesroles.game.roles.neutral.cipher.CipherDroneEntity drone : drones) {
+                if (drone.isRemoved() || hit.contains(drone.getUUID())) {
+                    continue;
+                }
+                if (drone.getBoundingBox().inflate(hitRadius - 0.5).contains(pos)
+                        || drone.position().add(0, drone.getBbHeight() / 2, 0).distanceToSqr(pos) <= hitRadius * hitRadius) {
+                    hit.add(drone.getUUID());
+                    level.sendParticles(ParticleTypes.SOUL_FIRE_FLAME, drone.getX(), drone.getY() + 0.5, drone.getZ(),
+                            6, 0.2, 0.4, 0.2, 0.01);
+                    level.sendParticles(ParticleTypes.SMOKE, drone.getX(), drone.getY() + 0.5, drone.getZ(),
+                            4, 0.2, 0.4, 0.2, 0.0);
+                    drone.destroyByPlayer(sp);
                 }
             }
             // 已达到最大贯穿人数则停止
@@ -120,6 +140,21 @@ public final class WizardSpells {
                     break;
                 }
             }
+            if (!found) {
+                // 密客无人机：火球落到无人机附近即引爆
+                for (org.agmas.noellesroles.game.roles.neutral.cipher.CipherDroneEntity drone
+                        : level.getEntitiesOfClass(org.agmas.noellesroles.game.roles.neutral.cipher.CipherDroneEntity.class,
+                                new AABB(pos, pos).inflate(1.5))) {
+                    if (drone.isRemoved()) {
+                        continue;
+                    }
+                    if (drone.position().add(0, drone.getBbHeight() / 2, 0).distanceToSqr(pos) <= 1.5 * 1.5) {
+                        detonation = pos;
+                        found = true;
+                        break;
+                    }
+                }
+            }
             if (found) {
                 break;
             }
@@ -158,6 +193,17 @@ public final class WizardSpells {
                 if (killed >= config().wizardFireballMaxKills) {
                     break;
                 }
+            }
+        }
+        // 密客无人机：爆发范围内的无人机同样被炸毁
+        for (org.agmas.noellesroles.game.roles.neutral.cipher.CipherDroneEntity drone
+                : level.getEntitiesOfClass(org.agmas.noellesroles.game.roles.neutral.cipher.CipherDroneEntity.class,
+                        new AABB(center, center).inflate(radius))) {
+            if (drone.isRemoved()) {
+                continue;
+            }
+            if (drone.position().add(0, drone.getBbHeight() / 2, 0).distanceToSqr(center) <= r2) {
+                drone.destroyByPlayer(caster);
             }
         }
         if (killed > 0) {

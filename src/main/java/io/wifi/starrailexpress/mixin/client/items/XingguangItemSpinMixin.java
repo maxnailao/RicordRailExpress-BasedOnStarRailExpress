@@ -4,6 +4,7 @@ import com.mojang.blaze3d.vertex.PoseStack;
 import com.mojang.math.Axis;
 import io.wifi.starrailexpress.SRE;
 import io.wifi.starrailexpress.client.ClawFlipManager;
+import io.wifi.starrailexpress.client.LizhuangDaoManager;
 import io.wifi.starrailexpress.client.XingguangHandRenderer;
 import io.wifi.starrailexpress.client.XingguangPoseManager;
 import net.minecraft.client.Minecraft;
@@ -44,6 +45,11 @@ public class XingguangItemSpinMixin {
             return;
         }
         if (!XingguangPoseManager.isXingguangKnife(stack)) {
+            // 礼装·碧玺：反手基础姿态 + 检视/轻击/举刀/重击，全部只作用在刀和手
+            if (LizhuangDaoManager.isLizhuangDao(stack)) {
+                LizhuangDaoManager.applyItem(poseStack);
+                return;
+            }
             // 猩红之爪：切刀窗口的侧刃俯仰与绕环翻腕，只转刀+手，手臂由相机层管；
             // 奔跑持刀偏移作为底层姿态先施加，动画窗口在其上叠加
             if (XingguangPoseManager.isXinghongClaw(stack)) {
@@ -83,6 +89,8 @@ public class XingguangItemSpinMixin {
             XingguangHandRenderer.renderInItemSpace(poseStack, buffer, light, mc.player);
         } else if (XingguangPoseManager.isXinghongClaw(stack)) {
             XingguangHandRenderer.renderClawInItemSpace(poseStack, buffer, light, mc.player);
+        } else if (LizhuangDaoManager.isLizhuangDao(stack)) {
+            XingguangHandRenderer.renderLizhuangInItemSpace(poseStack, buffer, light, mc.player);
         }
     }
 }

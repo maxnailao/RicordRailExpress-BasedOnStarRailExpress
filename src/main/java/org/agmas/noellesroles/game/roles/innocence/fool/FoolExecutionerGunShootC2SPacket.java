@@ -73,6 +73,10 @@ public record FoolExecutionerGunShootC2SPacket(int targetId) implements CustomPa
             } else if (aimed instanceof io.wifi.starrailexpress.traindummy.TrainDummyEntity dummy
                     && dummy.canReceiveHits() && dummy.distanceTo(shooter) < 70.0) {
                 dummy.showHit(shooter);
+            } else if (aimed instanceof org.agmas.noellesroles.game.roles.neutral.cipher.CipherDroneEntity drone
+                    && drone.distanceTo(shooter) < 70.0) {
+                // 密客无人机：处决枪同样可以击落
+                drone.destroyByPlayer(shooter);
             }
 
             if (target != null) {

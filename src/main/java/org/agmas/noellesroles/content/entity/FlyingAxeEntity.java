@@ -126,6 +126,10 @@ public class FlyingAxeEntity extends AbstractArrow {
         if (entity instanceof io.wifi.starrailexpress.traindummy.TrainDummyEntity dummy) {
             return dummy.canReceiveHits() && super.canHitEntity(entity);
         }
+        // 密客无人机：飞斧可以命中并击落
+        if (entity instanceof org.agmas.noellesroles.game.roles.neutral.cipher.CipherDroneEntity) {
+            return super.canHitEntity(entity);
+        }
         if (!(entity instanceof Player player)) {
             return false;
         }
@@ -159,6 +163,24 @@ public class FlyingAxeEntity extends AbstractArrow {
                 serverLevel.playSound(null, location.x, location.y, location.z, SoundEvents.PLAYER_ATTACK_SWEEP,
                         SoundSource.PLAYERS, 1.0f, 0.9f);
                 io.wifi.starrailexpress.traindummy.TrainDummyCombat.applyLethal(dummy, owner, this.deathReason());
+            }
+            return;
+        }
+        // 密客无人机：飞斧命中即击落，保持穿透继续飞行
+        if (hit instanceof org.agmas.noellesroles.game.roles.neutral.cipher.CipherDroneEntity drone) {
+            if (this.getOwner() instanceof ServerPlayer owner
+                    && (drone.getOwner() == null || !owner.getUUID().equals(drone.getOwner()))
+                    && !this.hitPlayers.contains(drone.getId())
+                    && this.killedPlayers < MAX_PIERCE) {
+                this.hitPlayers.add(drone.getId());
+                this.killedPlayers++;
+                Vec3 location = entityHitResult.getLocation();
+                ServerLevel serverLevel = (ServerLevel) this.level();
+                serverLevel.sendParticles(ParticleTypes.CRIT, location.x, location.y + 0.5f, location.z,
+                        12, 0.3, 0.3, 0.3, 0.2);
+                serverLevel.playSound(null, location.x, location.y, location.z,
+                        SoundEvents.PLAYER_ATTACK_SWEEP, SoundSource.PLAYERS, 1.0f, 0.9f);
+                drone.destroyByPlayer(owner);
             }
             return;
         }

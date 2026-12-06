@@ -66,7 +66,14 @@ public class ReusableToxinItem extends Item {
                     Entity target1 = entityHitResult.getEntity();
 
                     if (user instanceof ServerPlayer player) {
-                        if (target1 instanceof Player target) {
+                        // 密客无人机：可重复使用的毒针同样一击击落
+                        if (target1 instanceof org.agmas.noellesroles.game.roles.neutral.cipher.CipherDroneEntity drone) {
+                            if (drone.destroyByPlayer(player)) {
+                                player.playSound(NRSounds.SYRINGE_STAB, 0.15F, 1.0F);
+                                player.swing(InteractionHand.MAIN_HAND);
+                                player.getCooldowns().addCooldown(this, COOLDOWN_SECONDS * 20);
+                            }
+                        } else if (target1 instanceof Player target) {
                             // 给目标施加中毒效果
                             ((SREPlayerPoisonComponent) SREPlayerPoisonComponent.KEY.get(target))
                                     .setPoisonTicks(HSRConstants.toxinPoisonTime, player.getUUID());
@@ -107,6 +114,10 @@ public class ReusableToxinItem extends Item {
                     var10000 = true;
                     return var10000;
                 }
+            }
+            // 密客无人机：毒针可以瞄准并击落
+            if (entity instanceof org.agmas.noellesroles.game.roles.neutral.cipher.CipherDroneEntity) {
+                return true;
             }
             var10000 = false;
             return var10000;

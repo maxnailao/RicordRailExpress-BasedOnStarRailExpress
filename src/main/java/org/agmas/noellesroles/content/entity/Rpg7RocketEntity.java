@@ -13,6 +13,7 @@ import net.minecraft.world.entity.projectile.AbstractArrow;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.ClipContext;
 import net.minecraft.world.level.Level;
+import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.BlockHitResult;
 import net.minecraft.world.phys.EntityHitResult;
 import net.minecraft.world.phys.HitResult;
@@ -106,6 +107,20 @@ public class Rpg7RocketEntity extends AbstractArrow {
                 continue;
             }
             GameUtils.killPlayer(victim, true, attacker, Noellesroles.id("rpg_explosion"));
+        }
+        // 密客无人机：范围内的无人机同样被炸毁（严格不穿墙，与玩家判定一致）
+        if (attacker instanceof ServerPlayer spAttacker) {
+            for (org.agmas.noellesroles.game.roles.neutral.cipher.CipherDroneEntity drone
+                    : level.getEntitiesOfClass(org.agmas.noellesroles.game.roles.neutral.cipher.CipherDroneEntity.class,
+                            new AABB(center, center).inflate(radius))) {
+                if (drone.isRemoved()) {
+                    continue;
+                }
+                Vec3 body = drone.position().add(0.0, drone.getBbHeight() * 0.5, 0.0);
+                if (clearLine(level, center, drone.getEyePosition()) || clearLine(level, center, body)) {
+                    drone.destroyByPlayer(spAttacker);
+                }
+            }
         }
         this.discard();
     }

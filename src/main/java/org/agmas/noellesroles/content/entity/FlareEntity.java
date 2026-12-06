@@ -4,6 +4,7 @@ import io.wifi.starrailexpress.content.entity.no_water_influenced.NoHeavyWaterIn
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.particles.ParticleTypes;
 import net.minecraft.server.level.ServerLevel;
+import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.sounds.SoundEvents;
 import net.minecraft.sounds.SoundSource;
 import net.minecraft.world.entity.EntityType;
@@ -11,6 +12,7 @@ import net.minecraft.world.item.Item;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.phys.BlockHitResult;
+import net.minecraft.world.phys.EntityHitResult;
 import net.minecraft.world.phys.HitResult;
 import org.agmas.noellesroles.init.ModBlocks;
 import org.agmas.noellesroles.init.ModItems;
@@ -49,6 +51,14 @@ public class FlareEntity extends NoHeavyWaterInfluencedThrowableItemProjectile {
 
     @Override
     protected void onHit(HitResult hitResult) {
+        // 密客无人机：照明弹砸中即击落，不再放置照明方块
+        if (!this.level().isClientSide && hitResult instanceof EntityHitResult entityHit
+                && entityHit.getEntity() instanceof org.agmas.noellesroles.game.roles.neutral.cipher.CipherDroneEntity drone) {
+            if (this.getOwner() instanceof ServerPlayer owner && drone.destroyByPlayer(owner)) {
+                this.discard();
+                return;
+            }
+        }
         super.onHit(hitResult);
         if (!this.level().isClientSide && this.level() instanceof ServerLevel serverLevel) {
             BlockPos placePos;

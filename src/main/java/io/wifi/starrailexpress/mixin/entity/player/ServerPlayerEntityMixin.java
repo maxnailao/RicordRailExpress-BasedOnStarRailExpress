@@ -81,6 +81,10 @@ public class ServerPlayerEntityMixin {
             if (target instanceof ServerPlayer playerTarget) {
                 GameUtils.killPlayer(playerTarget, true, self, GameConstants.DeathReasons.BAT);
             }
+            // 密客无人机：球棒一击击落
+            if (target instanceof org.agmas.noellesroles.game.roles.neutral.cipher.CipherDroneEntity drone) {
+                drone.destroyByPlayer(self);
+            }
             if (target instanceof PuppeteerBodyEntity puppeteerBodyEntity) {
                 puppeteerBodyEntity.playerHurt(self, GameConstants.DeathReasons.BAT);
             }

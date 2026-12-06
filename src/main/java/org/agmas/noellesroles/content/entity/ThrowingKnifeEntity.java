@@ -55,6 +55,18 @@ public class ThrowingKnifeEntity extends AbstractArrow {
 
     @Override
     protected void onHitEntity(EntityHitResult entityHitResult) {
+        // 密客无人机：飞刀/手里剑命中即击落，且不再走 super 的普通弹射物伤害
+        if (entityHitResult.getEntity() instanceof org.agmas.noellesroles.game.roles.neutral.cipher.CipherDroneEntity drone) {
+            if (getOwner() instanceof ServerPlayer owner && drone.destroyByPlayer(owner)) {
+                Vec3 location = entityHitResult.getLocation();
+                owner.serverLevel().sendParticles(ParticleTypes.CRIT, location.x, location.y + 0.5, location.z,
+                        10, 0.3, 0.3, 0.3, 0.15);
+                owner.serverLevel().playSound(null, location.x, location.y, location.z,
+                        SoundEvents.CHAIN_HIT, SoundSource.PLAYERS, 1.0f, 1.0f);
+            }
+            this.remove(RemovalReason.KILLED);
+            return;
+        }
         super.onHitEntity(entityHitResult);
         if (getOwner() == null)
             return;

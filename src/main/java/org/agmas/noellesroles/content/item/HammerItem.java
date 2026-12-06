@@ -89,6 +89,13 @@ public class HammerItem extends Item {
 
                     // 使用后物品消失
                     stack.shrink(1);
+                } else if (entity instanceof org.agmas.noellesroles.game.roles.neutral.cipher.CipherDroneEntity drone) {
+                    // 密客无人机：锤子一击砸碎
+                    level.playSound(null, player.getX(), player.getY(), player.getZ(),
+                            SoundEvents.PLAYER_ATTACK_STRONG, SoundSource.PLAYERS, 1.0F, 1.0F);
+                    if (player instanceof net.minecraft.server.level.ServerPlayer sp && drone.destroyByPlayer(sp)) {
+                        stack.shrink(1);
+                    }
                 }
             }
         }

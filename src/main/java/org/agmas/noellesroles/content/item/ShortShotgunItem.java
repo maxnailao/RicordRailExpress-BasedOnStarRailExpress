@@ -212,6 +212,18 @@ public class ShortShotgunItem extends Item implements HeldLikeBat, TrainWeapon {
                             target.knockback(0.5F, -aim.x, -aim.z);
                         }
                     }
+                    // 密客无人机：致命扇形内命中即击落（击退扇形内不额外处理）
+                    for (org.agmas.noellesroles.game.roles.neutral.cipher.CipherDroneEntity drone
+                            : world.getEntitiesOfClass(org.agmas.noellesroles.game.roles.neutral.cipher.CipherDroneEntity.class,
+                                    tileBox, d -> !processed.contains(d.getId()) && !d.isRemoved())) {
+                        if (processed.contains(drone.getId()) || !canSeeTarget(world, player, drone)) {
+                            continue;
+                        }
+                        processed.add(drone.getId());
+                        if (lethal && player instanceof net.minecraft.server.level.ServerPlayer sp) {
+                            drone.destroyByPlayer(sp);
+                        }
+                    }
                     for (io.wifi.starrailexpress.traindummy.TrainDummyEntity dummy : world.getEntitiesOfClass(
                             io.wifi.starrailexpress.traindummy.TrainDummyEntity.class, tileBox,
                             io.wifi.starrailexpress.traindummy.TrainDummyEntity::canReceiveHits)) {

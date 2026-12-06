@@ -91,6 +91,18 @@ public record KnifeStabPayload(int target) implements CustomPacketPayload {
                 return;
             }
 
+            // 密客无人机：所有刀/苦无一击击落（非玩家目标，不消耗耐久、不触发海盗弯刀消耗）
+            if (targetEntity instanceof org.agmas.noellesroles.game.roles.neutral.cipher.CipherDroneEntity drone) {
+                if (drone.distanceTo(player) > 4.0)
+                    return;
+                if (drone.destroyByPlayer(player)) {
+                    drone.playSound(TMMSounds.ITEM_KNIFE_STAB, 1.0f, 1.0f);
+                    player.swing(InteractionHand.MAIN_HAND);
+                    applyKnifeCooldown(player);
+                }
+                return;
+            }
+
             // 检查是否是鬼魅幻影实体
             if (targetEntity instanceof GhostPhantomEntity phantomEntity) {
                 if (phantomEntity.distanceTo(player) > 4.0)

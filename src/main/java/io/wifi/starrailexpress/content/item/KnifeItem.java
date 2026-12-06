@@ -97,6 +97,10 @@ public class KnifeItem extends SkinableItem {
         boolean clawSkin = world.isClientSide
                 && io.wifi.starrailexpress.client.XingguangPoseManager.XINGHONG_CLAW_SKIN_ID
                         .equals(stack.get(io.wifi.starrailexpress.index.SREDataComponentTypes.SKIN));
+        // 礼装·碧玺：命中走重击（前戳→剜转→拔出），未命中用第二段轻击的收刀
+        boolean lizhuangSkin = world.isClientSide
+                && io.wifi.starrailexpress.client.LizhuangDaoManager.LIZHUANG_SKIN_ID
+                        .equals(stack.get(io.wifi.starrailexpress.index.SREDataComponentTypes.SKIN));
         // 蓄力不足也会释放：先按"空放"通知姿态机回持刀，够蓄力时下面会用真实命中结果覆盖
         if (world.isClientSide && user instanceof Player) {
             io.wifi.starrailexpress.client.XingguangPoseManager.onKnifeReleased(false);
@@ -106,6 +110,9 @@ public class KnifeItem extends SkinableItem {
             if (clawSkin) {
                 io.wifi.starrailexpress.client.ClawFlipManager.notifyChargeReleased(false);
             }
+            if (lizhuangSkin) {
+                io.wifi.starrailexpress.client.LizhuangDaoManager.notifyChargeReleased(false);
+            }
             return;
         }
         SREGameWorldComponent game = SREGameWorldComponent.KEY.get(world);
@@ -114,6 +121,9 @@ public class KnifeItem extends SkinableItem {
             if (!role.onUseKnife(attacker)) {
                 if (clawSkin) {
                     io.wifi.starrailexpress.client.ClawFlipManager.notifyChargeReleased(false);
+                }
+                if (lizhuangSkin) {
+                    io.wifi.starrailexpress.client.LizhuangDaoManager.notifyChargeReleased(false);
                 }
                 return;
             }
@@ -130,12 +140,18 @@ public class KnifeItem extends SkinableItem {
             } else {
                 io.wifi.starrailexpress.client.ClawFlipManager.notifyChargeReleased(false);
             }
+            if (lizhuangSkin) {
+                io.wifi.starrailexpress.client.LizhuangDaoManager.notifyChargeReleased(true);
+            }
             ClientPlayNetworking.send(new KnifeStabPayload(target.getId()));
             CrosshairaddonsCompat.onAttack(target);
         } else {
             io.wifi.starrailexpress.client.XingguangPoseManager.onKnifeReleased(false);
             if (clawSkin) {
                 io.wifi.starrailexpress.client.ClawFlipManager.notifyChargeReleased(false);
+            }
+            if (lizhuangSkin) {
+                io.wifi.starrailexpress.client.LizhuangDaoManager.notifyChargeReleased(false);
             }
         }
     }
@@ -159,6 +175,10 @@ public class KnifeItem extends SkinableItem {
             if (org.agmas.noellesroles.game.roles.neutral.cuckoo.CuckooEggHandler.isEggInteraction(entity)) {
                 return true;
             }
+            // 允许选中密客的无人机：所有刀/苦无均可击落
+            if (entity instanceof org.agmas.noellesroles.game.roles.neutral.cipher.CipherDroneEntity) {
+                return true;
+            }
             return false;
                 }, 4f);
     }
@@ -178,6 +198,10 @@ public class KnifeItem extends SkinableItem {
         // 刀会被顶到原版举刀位，蓄力转刀/奔跑持刀姿态全部错位。
         // 爪子蓄力演出由 ClawFlipManager 转刀通道全权接管。
         if (io.wifi.starrailexpress.client.XingguangPoseManager.XINGHONG_CLAW_SKIN_ID.equals(skin)) {
+            return UseAnim.NONE;
+        }
+        // 礼装·碧玺：举刀/重击由 LizhuangDaoManager 接管，取消原版 SPEAR 举刀
+        if (io.wifi.starrailexpress.client.LizhuangDaoManager.LIZHUANG_SKIN_ID.equals(skin)) {
             return UseAnim.NONE;
         }
         return UseAnim.SPEAR;

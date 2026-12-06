@@ -57,7 +57,22 @@ public class ToxinItem extends Item {
                         EntityHitResult entityHitResult = (EntityHitResult) collision;
                         Entity target1 = entityHitResult.getEntity();
                         if (user instanceof ServerPlayer player) {
-                            if (target1 instanceof Player target) {
+                            // 密客无人机：毒针一击击落（消耗 1 点耐久并进入冷却，与扎玩家一致）
+                            if (target1 instanceof org.agmas.noellesroles.game.roles.neutral.cipher.CipherDroneEntity drone) {
+                                if (drone.destroyByPlayer(player)) {
+                                    player.playSound(NRSounds.SYRINGE_STAB, 0.15F, 1.0F);
+                                    player.swing(InteractionHand.MAIN_HAND);
+                                    if (!player.isCreative()) {
+                                        if (ToxinDurability.consumeOne(player.getMainHandItem())) {
+                                            player.displayClientMessage(Component
+                                                    .translatable("message.noellesroles.toxin.depleted")
+                                                    .withStyle(ChatFormatting.DARK_RED), true);
+                                        }
+                                        player.getCooldowns().addCooldown(ModItems.TOXIN,
+                                                (Integer) ModItems.ITEM_COOLDOWNS.get(ModItems.TOXIN));
+                                    }
+                                }
+                            } else if (target1 instanceof Player target) {
                                 ((SREPlayerPoisonComponent) SREPlayerPoisonComponent.KEY.get(target))
                                         .setPoisonTicks(HSRConstants.toxinPoisonTime, player.getUUID());
                                 player.playSound(NRSounds.SYRINGE_STAB, 0.15F, 1.0F);
@@ -103,6 +118,10 @@ public class ToxinItem extends Item {
                     var10000 = true;
                     return var10000;
                 }
+            }
+            // 密客无人机：毒针可以瞄准并击落
+            if (entity instanceof org.agmas.noellesroles.game.roles.neutral.cipher.CipherDroneEntity) {
+                return true;
             }
 
             var10000 = false;

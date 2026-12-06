@@ -128,6 +128,10 @@ public class ExecutionerGunItem extends SkinableItem {
             if (entity instanceof org.agmas.noellesroles.content.entity.PuppeteerBodyEntity) {
                 return true;
             }
+            // 允许选中密客的无人机（枪械可击落）
+            if (entity instanceof org.agmas.noellesroles.game.roles.neutral.cipher.CipherDroneEntity) {
+                return true;
+            }
             // 允许选中鬼魅幻影实体
             if (entity instanceof org.agmas.noellesroles.content.entity.GhostPhantomEntity) {
                 return true;

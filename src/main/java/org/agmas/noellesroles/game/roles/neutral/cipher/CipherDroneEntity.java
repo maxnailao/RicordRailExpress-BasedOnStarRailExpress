@@ -30,6 +30,7 @@ import net.minecraft.world.phys.BlockHitResult;
 import net.minecraft.world.phys.EntityHitResult;
 import net.minecraft.world.phys.HitResult;
 import net.minecraft.world.phys.Vec3;
+import io.wifi.starrailexpress.cca.AreasWorldComponent;
 import org.agmas.noellesroles.packet.CipherDroneControlC2SPacket;
 
 import software.bernie.geckolib.animatable.GeoEntity;
@@ -238,6 +239,8 @@ public class CipherDroneEntity extends Mob implements GeoEntity {
         this.flightVel = this.flightVel.add(targetVel.subtract(this.flightVel).scale(accel));
         if (this.flightVel.lengthSqr() < 1.0e-5) this.flightVel = Vec3.ZERO;
         this.move(MoverType.SELF, this.flightVel);
+        // 局内地图边界：客户端预测同样限制，避免相机冲出地图后才被服务端回拉
+        applyPlayAreaBoundary();
         this.setDeltaMovement(this.flightVel);
         if (inputFreshTicks > 0) inputFreshTicks--;
     }
@@ -341,7 +344,10 @@ public class CipherDroneEntity extends Mob implements GeoEntity {
         if (this.flightVel.lengthSqr() < 1.0e-5) this.flightVel = Vec3.ZERO;
 
         Vec3 before = this.position();
+        Vec3 intendedVel = this.flightVel; // 边界钳制会清零朝外分量，冲锋判定需用钳制前的速度
         this.move(MoverType.SELF, this.flightVel);
+        // 局内地图边界：禁止飞出 playArea；撞边界等同撞墙（清零朝外速度分量）
+        applyPlayAreaBoundary();
         this.setDeltaMovement(this.flightVel);
         this.hasImpulse = true;
 
@@ -367,7 +373,7 @@ public class CipherDroneEntity extends Mob implements GeoEntity {
         // 行驶全程播放呼啸/电机声（冲锋更响更急，常态驾驶更轻更缓）
         playRushWind(serverLevel);
         if (rush) {
-            double intendedLen = this.flightVel.length();
+            double intendedLen = intendedVel.length();
             // 撞墙/天花板/地板统一判定：沿视线打探测射线（COLLIDER 形状含半砖、楼梯等
             // 不完整方块），命中任何方块即引爆——斜撞滑行不会再漏过旧的位移判据
             Vec3 origin = this.getBoundingBox().getCenter();
@@ -408,8 +414,52 @@ public class CipherDroneEntity extends Mob implements GeoEntity {
         double dist = Math.sqrt(dx * dx + dy * dy + dz * dz);
         if (dist > LEASH_DISTANCE) {
             double k = LEASH_DISTANCE / dist;
-            this.teleportTo(ownerPlayer.getX() + dx * k, ownerPlayer.getY() + dy * k, ownerPlayer.getZ() + dz * k);
+            // 回拉点同样不能落在局内地图边界外
+            Vec3 target = clampToPlayArea(new Vec3(
+                    ownerPlayer.getX() + dx * k, ownerPlayer.getY() + dy * k, ownerPlayer.getZ() + dz * k));
+            this.teleportTo(target.x, target.y, target.z);
         }
+    }
+
+    /**
+     * 局内地图边界：把坐标限制在 {@link AreasWorldComponent#getPlayArea()} 内，
+     * 并按机体碰撞箱尺寸向内收缩，保证整个判定箱都不会越界。
+     * 地图尚未加载（{@code mapName} 为空）或边界盒退化时不做限制。
+     */
+    private Vec3 clampToPlayArea(Vec3 pos) {
+        AreasWorldComponent areas = AreasWorldComponent.KEY.get(this.level());
+        if (areas == null || areas.mapName == null || areas.mapName.isBlank()) return pos;
+        AABB box = areas.getPlayArea();
+        if (box == null || box.getXsize() < 1.0D || box.getYsize() < 1.0D || box.getZsize() < 1.0D) return pos;
+        // 未配置 playArea 的地图仍是默认占位盒 (0,0,0)-(100,10,100)，此时不限制，避免被吸到原点附近
+        if (box.minX == 0.0D && box.minY == 0.0D && box.minZ == 0.0D
+                && box.maxX == 100.0D && box.maxY == 10.0D && box.maxZ == 100.0D) {
+            return pos;
+        }
+        double halfWidth = this.getBbWidth() * 0.5D;
+        double minX = box.minX + halfWidth;
+        double maxX = box.maxX - halfWidth;
+        double minZ = box.minZ + halfWidth;
+        double maxZ = box.maxZ - halfWidth;
+        double minY = box.minY;
+        double maxY = Math.max(minY, box.maxY - this.getBbHeight());
+        // 边界盒比机体还窄时退到中线，避免 min > max 导致抖到盒外
+        double x = minX <= maxX ? Mth.clamp(pos.x, minX, maxX) : (box.minX + box.maxX) * 0.5D;
+        double z = minZ <= maxZ ? Mth.clamp(pos.z, minZ, maxZ) : (box.minZ + box.maxZ) * 0.5D;
+        double y = Mth.clamp(pos.y, minY, maxY);
+        return new Vec3(x, y, z);
+    }
+
+    /** 把当前机体限制在局内地图边界内；撞到边界时清零朝外的速度分量（表现为撞上隐形墙）。 */
+    private void applyPlayAreaBoundary() {
+        Vec3 pos = this.position();
+        Vec3 clamped = clampToPlayArea(pos);
+        if (clamped.equals(pos)) return;
+        this.setPos(clamped.x, clamped.y, clamped.z);
+        this.flightVel = new Vec3(
+                clamped.x != pos.x ? 0.0D : this.flightVel.x,
+                clamped.y != pos.y ? 0.0D : this.flightVel.y,
+                clamped.z != pos.z ? 0.0D : this.flightVel.z);
     }
 
     /** 冲锋撞墙/撞人 → 交给组件引爆 */
@@ -546,12 +596,26 @@ public class CipherDroneEntity extends Mob implements GeoEntity {
     }
 
     /**
-     * 被任意枪械命中：一击必杀（绕过 10 点血量与死亡动画，参照亡灵/PuppeteerBody 的 payload 结算惯例）。
+     * 被任意枪械命中：一击必杀（走 {@link #destroyByPlayer}，不经过死亡动画，
+     * 参照亡灵/PuppeteerBody 的 payload 结算惯例）。
      * 密客本体不能击落自己的无人机：owner 命中时返回 false 且不产生任何效果。
      */
     public boolean shotByGun(ServerPlayer shooter) {
+        return destroyByPlayer(shooter);
+    }
+
+    /**
+     * 被任意玩家的武器命中后立即摧毁（枪械/近战/投掷物/爆炸等通用入口）。
+     * <p>密客本体不能击落自己的无人机：owner 命中时返回 false 且不产生任何效果。
+     * 摧毁时统一播放碎屑粒子与碎裂音，并通知本体组件进入打碎/落地 C4 结算。
+     *
+     * @return 是否真的摧毁了本机（已被移除或命中的是本体时返回 false）
+     */
+    public boolean destroyByPlayer(ServerPlayer attacker) {
         if (this.level().isClientSide) return false;
-        if (owner != null && shooter.getUUID().equals(owner)) return false; // ③ 本体不能打落
+        if (this.isRemoved()) return false;
+        // 本体不能误伤自己的无人机（例如挥刀/开枪/爆炸）
+        if (owner != null && attacker != null && attacker.getUUID().equals(owner)) return false;
         if (!(this.level() instanceof ServerLevel serverLevel)) return false;
         serverLevel.sendParticles(net.minecraft.core.particles.ParticleTypes.POOF,
                 this.getX(), this.getY(), this.getZ(), 12, 0.25, 0.25, 0.25, 0.05);
@@ -566,7 +630,7 @@ public class CipherDroneEntity extends Mob implements GeoEntity {
                 comp.onDroneBroken();
             }
         }
-        if (!this.isRemoved()) this.discard();
+        this.discard();
         return true;
     }
 
@@ -596,7 +660,9 @@ public class CipherDroneEntity extends Mob implements GeoEntity {
 
     public static net.minecraft.world.entity.ai.attributes.AttributeSupplier createAttributes() {
         return Mob.createMobAttributes()
-                .add(net.minecraft.world.entity.ai.attributes.Attributes.MAX_HEALTH, 10.0)
+                // 1 点生命：任何来自其他玩家的武器命中（弓一箭、弩一箭、三叉戟、刀、斧等）
+                // 都会直接击落；环境伤害仍由 hurt() 里的玩家来源判定挡掉。
+                .add(net.minecraft.world.entity.ai.attributes.Attributes.MAX_HEALTH, 1.0)
                 .add(net.minecraft.world.entity.ai.attributes.Attributes.MOVEMENT_SPEED, 0.30)
                 .build();
     }

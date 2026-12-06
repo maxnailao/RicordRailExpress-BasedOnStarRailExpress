@@ -7,6 +7,7 @@ import com.llamalad7.mixinextras.sugar.Local;
 import com.mojang.blaze3d.vertex.PoseStack;
 import io.wifi.starrailexpress.SRE;
 import io.wifi.starrailexpress.client.ClawFlipManager;
+import io.wifi.starrailexpress.client.LizhuangDaoManager;
 import io.wifi.starrailexpress.client.SREClient;
 import io.wifi.starrailexpress.client.XingguangHandRenderer;
 import io.wifi.starrailexpress.client.XingguangPoseManager;
@@ -87,7 +88,11 @@ public class HeldItemRendererMixin {
                 && player == this.minecraft.player
                 && XingguangPoseManager.isXinghongClaw(stack)
                 && (ClawFlipManager.camActive() || ClawFlipManager.sprintHoldActive());
-        if (!override && !clawFlip) {
+        // 礼装·碧玺：常驻反手握刀 + 检视/轻击/举刀/重击，手臂链全程接管
+        boolean lizhuang = !SRE.isLobby && hand == InteractionHand.MAIN_HAND
+                && player == this.minecraft.player
+                && LizhuangDaoManager.isLizhuangDao(stack);
+        if (!override && !clawFlip && !lizhuang) {
             original.call(player, partialTicks, pitch, hand, swingProgress, stack, equippedProgress,
                     poseStack, buffer, packedLight);
             return;
@@ -101,7 +106,10 @@ public class HeldItemRendererMixin {
             ClawFlipManager.applySprintCam(poseStack);
             ClawFlipManager.applyCam(poseStack);
         }
-        // 星光分支与爪子动画窗口照旧掐零摆臂；仅"爪子+奔跑持刀无窗口"保留原版跑步摆臂
+        if (lizhuang) {
+            LizhuangDaoManager.applyCam(poseStack);
+        }
+        // 星光分支与爪子/碧玺动画窗口照旧掐零摆臂；仅"爪子+奔跑持刀无窗口"保留原版跑步摆臂
         float swingArg = (clawFlip && !override && !ClawFlipManager.camActive())
                 ? swingProgress : 0.0F;
         original.call(player, partialTicks, pitch, hand, swingArg, stack, equippedProgress,

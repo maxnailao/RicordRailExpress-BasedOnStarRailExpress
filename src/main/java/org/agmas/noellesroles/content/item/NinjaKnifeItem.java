@@ -51,6 +51,17 @@ public class NinjaKnifeItem extends KnifeItem {
                 }
                 return InteractionResultHolder.pass(stack);
             }
+            // 密客无人机：忍者刀同样一击击落
+            if (target instanceof org.agmas.noellesroles.game.roles.neutral.cipher.CipherDroneEntity drone) {
+                if (drone.distanceTo(attacker) <= 4.0 && drone.destroyByPlayer(attacker)) {
+                    target.playSound(TMMSounds.ITEM_KNIFE_STAB, 1.0f, 1.0f);
+                    attacker.swing(InteractionHand.MAIN_HAND);
+                    stack.shrink(1);
+                    attacker.getCooldowns().addCooldown(ModItems.NINJA_KNIFE, 30 * 20);
+                    return InteractionResultHolder.consume(stack);
+                }
+                return InteractionResultHolder.pass(stack);
+            }
             if (target instanceof Player victim) {
                 GameUtils.killPlayer(victim, true, attacker, Noellesroles.id("ninja_knife_kill"));
                 stack.shrink(1);

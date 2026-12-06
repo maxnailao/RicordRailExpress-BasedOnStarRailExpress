@@ -68,6 +68,9 @@ public final class XingguangClientEffects {
     private static boolean prevHoldingClaw = false;
     private static boolean prevClawCharging = false;
     private static boolean prevClawAttack = false;
+    private static boolean prevHoldingLizhuang = false;
+    private static boolean prevLizhuangCharging = false;
+    private static boolean prevLizhuangAttack = false;
     // 黑雾时序（纯 tick 驱动，独立于渲染帧推进的拔刀窗口，确保抵达爆开后环绕必定回归）
     // stage：0=常驻环绕 1=一团飞行中 2=抵达爆开中（1、2 期间都不出现环绕）
     private static int mistStage = 0;
@@ -192,6 +195,28 @@ public final class XingguangClientEffects {
                     spawnClawSpinQi(phase + i * (360f / CLAW_QI_PER_TICK));
                 }
             }
+            // 礼装·碧玺（传承）：反手握刀 + 检视 / 四段轻击 / 举刀 / 重击。放在第一人称 return 之前，
+            // 保证状态跟踪与分阶段音效在切视角时也能正常收尾。
+            boolean holdingLizhuang = client.options.getCameraType().isFirstPerson()
+                    && LizhuangDaoManager.isLizhuangDao(client.player.getMainHandItem());
+            if (holdingLizhuang && !prevHoldingLizhuang) {
+                LizhuangDaoManager.onEquip();
+            }
+            prevHoldingLizhuang = holdingLizhuang;
+            LizhuangDaoManager.validateAgainstHand();
+            LizhuangDaoManager.tick();
+            boolean lizhuangCharging = holdingLizhuang && client.player.isUsingItem();
+            if (lizhuangCharging && !prevLizhuangCharging) {
+                LizhuangDaoManager.notifyChargeStarted();
+            } else if (!lizhuangCharging && prevLizhuangCharging) {
+                LizhuangDaoManager.notifyChargeEnded();
+            }
+            prevLizhuangCharging = lizhuangCharging;
+            boolean lizhuangAttack = holdingLizhuang && client.options.keyAttack.isDown();
+            if (lizhuangAttack && !prevLizhuangAttack) {
+                LizhuangDaoManager.tryStartSwing();
+            }
+            prevLizhuangAttack = lizhuangAttack;
             // 仅第一人称：手部粒子本来也只在自己视角渲染，这里再省一层空转
             if (!client.options.getCameraType().isFirstPerson()) {
                 return;

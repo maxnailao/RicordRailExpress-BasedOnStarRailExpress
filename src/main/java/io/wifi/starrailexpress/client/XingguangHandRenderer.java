@@ -4,6 +4,7 @@ import com.mojang.blaze3d.vertex.DefaultVertexFormat;
 import com.mojang.blaze3d.vertex.PoseStack;
 import com.mojang.blaze3d.vertex.VertexConsumer;
 import com.mojang.blaze3d.vertex.VertexFormat;
+import com.mojang.math.Axis;
 import io.wifi.starrailexpress.client.model.XingguangHandModel;
 import net.fabricmc.api.EnvType;
 import net.fabricmc.api.Environment;
@@ -59,6 +60,17 @@ public final class XingguangHandRenderer {
     private static float CLAW_Z = 0.0F;
     private static float CLAW_SCALE = 0.75F;
     private static boolean clawLoggedOnce = false;
+
+    // ===== 礼装·碧玺 物品空间落点旋钮（同星光轴语义；握把位置接近，先沿用星光锚点）=====
+    // 持刀位定稿前先关闭自定义手，避免手模挡住刀身；定稿后再打开并调锚点。
+    public static boolean LIZHUANG_HAND_ENABLED = true;
+    private static float LIZHUANG_X = 0.0F;
+    private static float LIZHUANG_Y = -0.21F;
+    private static float LIZHUANG_Z = 0.1F;
+    private static float LIZHUANG_SCALE = 0.60F;
+    // 手模前后反了：绕自身 Y 轴转 180°。若变成左右反，再改成 XP。
+    private static float LIZHUANG_HAND_ROT_Y = 180.0F;
+    private static boolean lizhuangLoggedOnce = false;
 
     private static XingguangHandModel model;
     private static float curlShown = 0.5F;
@@ -165,6 +177,22 @@ public final class XingguangHandRenderer {
         drawAt(poseStack, buffer, light, player, CLAW_X, CLAW_Y, CLAW_Z, CLAW_SCALE);
     }
 
+    /** 礼装·碧玺专用：反手握刀与检视/轻击时由 LizhuangDaoManager 驱动手指开合。 */
+    public static void renderLizhuangInItemSpace(PoseStack poseStack, MultiBufferSource buffer, int light,
+            AbstractClientPlayer player) {
+        if (!ENABLED || !LIZHUANG_HAND_ENABLED) {
+            return;
+        }
+        if (!lizhuangLoggedOnce) {
+            lizhuangLoggedOnce = true;
+            io.wifi.starrailexpress.SRE.LOGGER.info("[XGHand] renderLizhuangInItemSpace called");
+        }
+        ensureModel();
+        applyCurlCustom(player, LizhuangDaoManager.curl(), LizhuangDaoManager.thumbSpread());
+        drawAt(poseStack, buffer, light, player, LIZHUANG_X, LIZHUANG_Y, LIZHUANG_Z, LIZHUANG_SCALE,
+                LIZHUANG_HAND_ROT_Y);
+    }
+
     private static void ensureModel() {
         if (model == null) {
             model = new XingguangHandModel(
@@ -190,6 +218,11 @@ public final class XingguangHandRenderer {
 
     private static void drawAt(PoseStack poseStack, MultiBufferSource buffer, int light,
             AbstractClientPlayer player, float x, float y, float z, float scale) {
+        drawAt(poseStack, buffer, light, player, x, y, z, scale, 0.0F);
+    }
+
+    private static void drawAt(PoseStack poseStack, MultiBufferSource buffer, int light,
+            AbstractClientPlayer player, float x, float y, float z, float scale, float rotY) {
         ResourceLocation skin = player.getSkin().texture();
         // 最高显示优先级：先冲掉刀等已提交几何，再提交手并立即冲刷，手永远是本帧最后绘制者。
         if (buffer instanceof MultiBufferSource.BufferSource flushItem) {
@@ -200,6 +233,9 @@ public final class XingguangHandRenderer {
         poseStack.translate(x, y, z);
         float s = scale * (DEBUG_FIXED ? 2.0F : 1.0F);
         poseStack.scale(s, s, s);
+        if (rotY != 0.0F) {
+            poseStack.mulPose(Axis.YP.rotationDegrees(rotY));
+        }
         model.hand.render(poseStack, consumer, light, OverlayTexture.NO_OVERLAY, 0xFFFFFFFF);
         poseStack.popPose();
         if (buffer instanceof MultiBufferSource.BufferSource flushHand) {
