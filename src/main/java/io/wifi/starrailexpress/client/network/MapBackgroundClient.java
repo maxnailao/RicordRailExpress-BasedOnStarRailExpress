@@ -33,6 +33,7 @@ import static io.wifi.starrailexpress.mapbackground.MapBackgroundNetwork.CHUNK_B
 public final class MapBackgroundClient {
     private static final long CACHE_BYTES = 384 * 1024 * 1024L;
     private static final long CHUNK_TIMEOUT = TimeUnit.SECONDS.toNanos(10);
+    private static final int CHUNK_RETRIES = 2;
     private static final long PNG_SIGNATURE = 0x89504E470D0A1A0AL;
 
     private static Map<String, Asset> images = Map.of();
@@ -61,6 +62,7 @@ public final class MapBackgroundClient {
         private State state = State.START;
         private byte[] bytes;
         private int offset;
+        private int retries;
         private long deadline;
         private AutoCloseable prepared;
 
@@ -133,15 +135,20 @@ public final class MapBackgroundClient {
         if (selected.state == State.START && !decoding) {
             decodeAsync(selected, null);
         } else if (selected.state == State.DOWNLOAD && System.nanoTime() - selected.deadline >= 0) {
-            selected.bytes = null;
-            selected.state = State.FINISHED;
+            if (selected.retries < CHUNK_RETRIES) {
+                selected.retries++;
+                requestChunk(selected);
+            } else {
+                selected.bytes = null;
+                selected.state = State.FINISHED;
+            }
         }
         AutoCloseable prepared = selected.prepared;
         selected.prepared = null;
         return prepared;
     }
 
-    private static void requestNext(Selection selection) {
+    private static void requestChunk(Selection selection) {
         if (!ClientPlayNetworking.canSend(Request.ID)) {
             selection.bytes = null;
             selection.state = State.FINISHED;
@@ -168,12 +175,13 @@ public final class MapBackgroundClient {
         }
         System.arraycopy(chunk.data(), 0, selection.bytes, selection.offset, chunk.data().length);
         selection.offset += chunk.data().length;
+        selection.retries = 0;
         if (selection.offset == selection.asset.size()) {
             byte[] received = selection.bytes;
             selection.bytes = null;
             decodeAsync(selection, received);
         } else {
-            requestNext(selection);
+            requestChunk(selection);
         }
     }
 
@@ -188,7 +196,7 @@ public final class MapBackgroundClient {
                     close(result);
                 } else if (result == null && received == null) {
                     selection.state = State.DOWNLOAD;
-                    requestNext(selection);
+                    requestChunk(selection);
                 } else {
                     selection.prepared = result;
                     selection.state = State.FINISHED;
