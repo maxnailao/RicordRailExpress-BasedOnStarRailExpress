@@ -3100,9 +3100,11 @@ public class ModRoles {
             }).setComponentKey(org.agmas.noellesroles.game.roles.neutral.prewitch.PreWitchPlayerComponent.KEY)
             .setCanSeeCoin(true)
             .setCanBeRandomedByOtherRoles(false)
-            // 魔女只能由预备魔女转化产生，不允许用自选卡直接指定
+            // 魔女只能由预备魔女转化产生，不允许用自选卡直接指定，也归入魔女监牢特殊职业分类
             .setSelfSelectable(false)
+            .setCanSetSpawnInfoInConfig(false)
             .setDefaultMax(0)
+            .setSpecialMapRole(SRERole.SpecialMapRoleMap.WITCH_PRISON)
             // 与预备魔女互为「相关职业」：职业介绍的「关联内容」里可以互相跳转（仅用于展示，不参与刷新）
             .addBothRelatedRole(ModRoles.PRE_WITCH);
 

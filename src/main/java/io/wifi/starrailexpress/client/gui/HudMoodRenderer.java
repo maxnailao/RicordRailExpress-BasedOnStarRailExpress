@@ -37,14 +37,16 @@ public class HudMoodRenderer {
     // 小丑图标 (来自 noellesroles 资源包)
     public static final ResourceLocation MOOD_JESTER = Noellesroles.id("hud/mood_jester");
     private static final Set<String> ROLE_MOOD_FLAG_IDS = Set.of(
-            "amon", "anatman", "arsonist", "asatya", "bee_queen",
-            "bee_wasp", "bee_worker", "candlebearer", "corrupt_cop", "cuckoo", "daywalker",
-            "dirt_id", "doomed_sinner", "dummy_bird", "furandoru", "gambler",
-            "ghost_loose_end", "godfather", "houraisan_kaguya", "huziwara_no_mokou", "janitor",
-            "leader", "licensed_villain", "lin_family", "loose_end", "mafioso",
-            "nianshou", "nutritionist", "parasol", "pelican", "pumpkin_spirit",
-            "rabbit_wansui", "raven", "reasoner", "recorder", "roulette_devil",
-            "saigyouji_yuyuko", "super_loose_end", "thief", "wayfarer");
+            "amnesiac", "amon", "anatman", "arsonist", "asatya", "bee_queen",
+            "bee_wasp", "bee_worker", "candlebearer", "convict", "corrupt_cop", "cuckoo",
+            "daywalker", "dirt_id", "doomed_sinner", "dummy_bird", "furandoru", "gambler",
+            "ghost_loose_end", "godfather", "houraisan_kaguya", "huziwara_no_mokou", "initiate", "janitor",
+            "kawashiro_nitori", "kidnapper", "leader", "licensed_villain", "lin_family", "loose_end",
+            "mafioso", "mercenary", "monokuma", "morichika_rinnosuke", "munaiyi_desert", "nianshou",
+            "nutritionist", "parasol", "pelican", "pigegade_piggod", "pumpkin_spirit", "qingsuanzhe_morelooseend",
+            "rabbit_wansui", "raven", "reasoner", "recorder", "roulette_devil", "saigyouji_yuyuko",
+            "shuangqianghuigeichudaan_shuangqiangke", "snowguai_wow", "super_loose_end", "thief", "thousand_faces", "tufu_morelooseend",
+            "wayfarer", "yandere", "zhuimu_dream");
 
     public static final Map<SREPlayerTaskComponent.Task, TaskRenderer> renderers = new HashMap<>();
     // 预分配的列表，避免每帧创建新对象
@@ -140,7 +142,11 @@ public class HudMoodRenderer {
         if (role != null && "noellesroles".equals(role.identifier().getNamespace())) {
             String path = role.identifier().getPath();
             switch (path) {
-                case "white_knight_pestilence", "red_knight_strife", "black_knight_famine", "pale_knight_death":
+                case "white_knight_pestilence", "red_knight_strife", "black_knight_famine", "pale_knight_death",
+                     "adventurer", "diver", "guest_ghost", "jailer", "jialebihaidao",
+                     "ma_chen_xu", "majo", "pilot", "pre_witch", "sea_king",
+                     "shadow_falcon", "shouyiyuan", "snow_hunter", "swast", "theboatboat",
+                     "thenewfisher", "tianqiyubaoyuan", "water_ghost", "witch_accomplice", "xunguiren":
                     return Noellesroles.id("hud/mood_" + path);
                 default:
             }
