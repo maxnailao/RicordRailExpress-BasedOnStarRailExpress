@@ -12,6 +12,7 @@ public class StatusBarHUD {
     private static final StatusBarHUD INSTANCE = new StatusBarHUD();
     private final Map<String, StatusBar> statusBars = new ConcurrentHashMap<>();
     private final Map<String, Long> removalTimers = new ConcurrentHashMap<>();
+    private int occupiedBottomEdge;
 
     // 现代化配置参数
     private static final float BAR_HEIGHT = 12.0f;
@@ -53,6 +54,11 @@ public class StatusBarHUD {
 
     private static int barLeft(int screenWidth) {
         return (screenWidth - (int) BAR_WIDTH) / 2;
+    }
+
+    public int getOccupiedBottomEdge() {
+        return statusBars.isEmpty() || SREClient.gameComponent == null || !SREClient.gameComponent.isRunning()
+                ? 0 : occupiedBottomEdge;
     }
 
     /**
@@ -145,6 +151,7 @@ public class StatusBarHUD {
      * 渲染所有状态条
      */
     public void render(GuiGraphics guiGraphics, float partialTicks) {
+        occupiedBottomEdge = 0;
         if (statusBars.isEmpty())
             return;
 
@@ -200,6 +207,7 @@ public class StatusBarHUD {
                 continue;
 
             renderStatusBar(guiGraphics, screenWidth, currentY, bar, progressRatio, alpha);
+            occupiedBottomEdge = currentY + (int) BAR_HEIGHT;
             currentY += BAR_HEIGHT + BAR_SPACING;
         }
     }

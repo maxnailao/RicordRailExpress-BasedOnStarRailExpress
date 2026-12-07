@@ -261,7 +261,7 @@ public class SRERoleRotationGameMode extends SREMurderGameMode {
             p.removeEffect(ModEffects.CCA_FREEZED);
 
             if (role != null) {
-                RoleUtils.sendWelcomeAnnouncement(p);
+                RoleUtils.sendOpeningWelcome(p);
                 if (role.canUseKiller()) {
                     SREPlayerShopComponent shop = SREPlayerShopComponent.KEY.get(p);
                     if (shop.balance < GameConstants.getMoneyStart()) {

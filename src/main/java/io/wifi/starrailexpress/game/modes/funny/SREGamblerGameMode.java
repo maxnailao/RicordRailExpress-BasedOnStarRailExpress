@@ -80,7 +80,7 @@ public class SREGamblerGameMode extends SREMurderGameMode {
             // ModdedRoleAssigned.EVENT.invoker().assignModdedRole(player,
             // ModRoles.GAMBLER);
             GamblerPlayerComponent.KEY.get(player).initWithDrawInterval(20 * 15);
-            RoleUtils.sendWelcomeAnnouncement(player);
+            RoleUtils.sendOpeningWelcome(player);
             MCItemsUtils.insertStackInFreeSlot(player, ModItems.ONCE_REVOLVER.getDefaultInstance());
             player.addEffect(new MobEffectInstance(
                     ModEffects.SAFE_TIME,

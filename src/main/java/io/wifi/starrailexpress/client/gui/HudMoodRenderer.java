@@ -54,6 +54,7 @@ public class HudMoodRenderer {
             "wayfarer", "yandere", "zhuimu_dream");
 
     public static final Map<SREPlayerTaskComponent.Task, TaskRenderer> renderers = new HashMap<>();
+    private static final SREPlayerTaskComponent.Task[] TASK_TYPES = SREPlayerTaskComponent.Task.values();
     // 预分配的列表，避免每帧创建新对象
     private static final List<SREPlayerTaskComponent.Task> toRemoveList = new ArrayList<>();
     // 预计算的颜色常量
@@ -101,7 +102,7 @@ public class HudMoodRenderer {
         
         // 使用预分配的列表
         toRemoveList.clear();
-        for (var taskType : SREPlayerTaskComponent.Task.values()) {
+        for (var taskType : TASK_TYPES) {
             TaskRenderer task = renderers.get(taskType);
             if (task != null) {
                 task.present = false;
@@ -189,9 +190,15 @@ public class HudMoodRenderer {
         var config = SREClientConfig.instance();
         pose.pushPose();
         pose.translate(config.moodLeftOffset, config.moodTopOffset, 0);
-        for (TaskRenderer renderer : renderers.values()) {
-            drawTask(pose, renderer, taskFade,
-                    color -> graphics.drawString(font, renderer.text, 22, 6, color, false));
+        for (var type : TASK_TYPES) {
+            var renderer = renderers.get(type);
+            int alpha = renderer == null ? 0 : (int) (renderer.alpha * taskFade * 255);
+            if (alpha >= 4) {
+                pose.pushPose();
+                pose.translate(0, 10 * renderer.offset, 0);
+                graphics.drawString(font, renderer.text, 22, 6, 0xFFFFFF | (alpha << 24), false);
+                pose.popPose();
+            }
         }
         SRERole role = game.getRole(player);
         if (role != null && (role.getMoodType() == SRERole.MoodType.REAL || role.getMoodType() == SRERole.MoodType.FAKE)) {
@@ -199,7 +206,10 @@ public class HudMoodRenderer {
             if (role.getMoodType() == SRERole.MoodType.FAKE && color == 0) {
                 color = KILLER_BAR_COLOR;
             }
-            drawMoodBar(font, pose, color, taskFade, tint -> graphics.fill(0, 0, 1, 1, tint));
+            pose.pushPose();
+            positionMoodBar(font, pose);
+            graphics.fill(0, 0, 1, 1, moodBarColor(color, taskFade));
+            pose.popPose();
         }
         pose.popPose();
     }
@@ -218,11 +228,19 @@ public class HudMoodRenderer {
 
     private static void drawMoodBar(Font font, PoseStack pose, int color, float fade, IntConsumer draw) {
         pose.pushPose();
+        positionMoodBar(font, pose);
+        draw.accept(moodBarColor(color, fade));
+        pose.popPose();
+    }
+
+    private static void positionMoodBar(Font font, PoseStack pose) {
         pose.translate(0, 10 * moodOffset, 0);
         pose.translate(26, 8 + font.lineHeight, 0);
         pose.scale((moodTextWidth - 8) * moodRender, 1, 1);
-        draw.accept((color & 0x00FFFFFF) | ((int) (moodAlpha * fade * 255) << 24));
-        pose.popPose();
+    }
+
+    private static int moodBarColor(int color, float fade) {
+        return (color & 0x00FFFFFF) | ((int) (moodAlpha * fade * 255) << 24);
     }
 
     private static void renderCivilian(@NotNull Font textRenderer, @NotNull FakeGuiGraphics context, float prevMood, int color, SRERole role) {

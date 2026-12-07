@@ -279,7 +279,7 @@ public final class StreamingSpectatorCommand {
         if (role == null) {
             return;
         }
-        RoleUtils.changeRole(player, role, false, false, false);
+        RoleUtils.changeRoleSilently(player, role);
     }
 
     private static void restoreOriginalRole(ServerPlayer player, Session session) {
@@ -289,7 +289,7 @@ public final class StreamingSpectatorCommand {
             return;
         }
         if (!sameRole(SREGameWorldComponent.KEY.get(player.level()).getRole(player), session.originalRole)) {
-            RoleUtils.changeRole(player, session.originalRole, false, false, false);
+            RoleUtils.changeRoleSilently(player, session.originalRole);
         }
     }
 

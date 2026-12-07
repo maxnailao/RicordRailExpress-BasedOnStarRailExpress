@@ -11,6 +11,7 @@ import io.wifi.starrailexpress.game.modes.SREMurderGameMode;
 import io.wifi.starrailexpress.game.roles.SpecialGameModeRoles;
 import io.wifi.starrailexpress.index.TMMItems;
 import io.wifi.starrailexpress.util.SREItemUtils;
+import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.sounds.SoundEvents;
@@ -25,6 +26,7 @@ import org.agmas.harpymodloader.modded_murder.PlayerRoleWeightManager;
 import org.agmas.harpymodloader.modded_murder.RoleAssignmentPool;
 import org.agmas.harpymodloader.modifiers.SREModifier;
 import org.agmas.noellesroles.content.item.LetterItem;
+import org.agmas.noellesroles.game.transition.RoleTransitionRules;
 import org.agmas.noellesroles.role.BounsRoles;
 import org.agmas.noellesroles.role.ModRoles;
 import org.agmas.noellesroles.role.TraitorAndModifiers;
@@ -274,6 +276,7 @@ public class SREClassChangeGameMode extends SREMurderGameMode {
 
         // 存储新旧角色映射和新旧金币映射
         Map<UUID, SRERole> oldRoleMap = new HashMap<>();
+        Map<UUID, ResourceLocation> oldDisplayRoles = new HashMap<>();
         Map<UUID, SRERole> newRoleMap = new HashMap<>();
         Map<UUID, Integer> goldMap = new HashMap<>();
 
@@ -281,6 +284,9 @@ public class SREClassChangeGameMode extends SREMurderGameMode {
         for (ServerPlayer player : transformablePlayers) {
             SRERole oldRole = roleWorldComponent.getRole(player);
             oldRoleMap.put(player.getUUID(), oldRole);
+            if (oldRole != null) {
+                oldDisplayRoles.put(player.getUUID(), RoleTransitionRules.captureOldDisplayRole(player, oldRole));
+            }
             SREPlayerShopComponent shop = SREPlayerShopComponent.KEY.get(player);
             goldMap.put(player.getUUID(), shop.balance);
         }
@@ -407,6 +413,9 @@ public class SREClassChangeGameMode extends SREMurderGameMode {
 
         // --- 发送欢迎报幕 ---
         for (ServerPlayer player : transformablePlayers) {
+            UUID uuid = player.getUUID();
+            RoleTransitionRules.send(player, oldRoleMap.get(uuid), roleWorldComponent.getRole(player),
+                    oldDisplayRoles.get(uuid), false, RoleTransitionRules.Cause.REASSIGNMENT);
             RoleUtils.sendWelcomeAnnouncement(player);
         }
     }
@@ -546,6 +555,7 @@ public class SREClassChangeGameMode extends SREMurderGameMode {
         List<SRERole> availableRoles = buildAvailableRoles();
         SRERoleWorldComponent roleWorld = SRERoleWorldComponent.KEY.get(serverWorld);
         SRERole oldRole = roleWorld.getRole(player);
+        var oldDisplayRole = oldRole == null ? null : RoleTransitionRules.captureOldDisplayRole(player, oldRole);
         int oldRoleType = oldRole != null ? getFactionType(oldRole) : 2; // 傀儡师是中立方
 
         // 根据旧阵营类型选择对应的角色池
@@ -610,6 +620,8 @@ public class SREClassChangeGameMode extends SREMurderGameMode {
         // 同步并发送欢迎播报
         roleWorld.sync();
         worldModifierComponent.sync();
+        RoleTransitionRules.send(player, oldRole, roleWorld.getRole(player), oldDisplayRole, false,
+                RoleTransitionRules.Cause.REASSIGNMENT);
         RoleUtils.sendWelcomeAnnouncement(player);
     }
 }

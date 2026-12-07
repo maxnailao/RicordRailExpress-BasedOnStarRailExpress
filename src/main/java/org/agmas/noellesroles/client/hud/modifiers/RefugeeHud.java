@@ -5,6 +5,7 @@ import net.minecraft.client.Minecraft;
 import net.minecraft.network.chat.Component;
 import org.agmas.harpymodloader.component.WorldModifierComponent;
 import org.agmas.noellesroles.client.event.CommonHudRenderCallback;
+import org.agmas.noellesroles.client.transition.LooseEndCinematicClient;
 import pro.fazeclan.river.stupid_express.constants.SEModifiers;
 import pro.fazeclan.river.stupid_express.modifier.refugee.cca.RefugeeComponent;
 
@@ -12,6 +13,9 @@ public abstract class RefugeeHud {
 
     public static void register() {
         CommonHudRenderCallback.EVENT.register((context, deltaTracker) -> {
+            if (LooseEndCinematicClient.isHandlingRefugeeCountdown()) {
+                return;
+            }
             final var client = Minecraft.getInstance();
             if (client.player == null || client.level == null)
                 return;

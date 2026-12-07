@@ -20,6 +20,8 @@ public class NRCommandRegister {
         GameUtilsCommand.register();
         MomentCommand.register();
         PreWitchTestCommand.register();
+        RoleTransitionPreviewCommand.register();
+        LooseEndTestCommand.register();
         FakeSteveCommand.register();
         RoomCommand.register();
         StuckCommand.register();

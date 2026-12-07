@@ -33,6 +33,7 @@ import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.level.GameType;
 import net.minecraft.world.level.Level;
+import net.minecraft.world.phys.Vec3;
 import org.agmas.harpymodloader.component.WorldModifierComponent;
 import org.agmas.noellesroles.api.time.TimeRewind;
 import org.agmas.noellesroles.api.time.TimeRewindAreaSnapshot;
@@ -41,6 +42,9 @@ import org.agmas.noellesroles.component.DefibrillatorComponent;
 import org.agmas.noellesroles.game.moment.MomentManager;
 import org.agmas.noellesroles.game.roles.neutral.monokuma.MonokumaPlayerComponent;
 import org.agmas.noellesroles.game.roles.neutral.pelican.PelicanManager;
+import org.agmas.noellesroles.game.transition.LooseEndAwakenPayload;
+import org.agmas.noellesroles.game.transition.LooseEndOmenPayload;
+import org.agmas.noellesroles.game.transition.RoleTransitionRules;
 import org.agmas.noellesroles.init.ModEffects;
 import org.agmas.noellesroles.init.ModEventsRegister;
 import org.agmas.noellesroles.role.ModRoles;
@@ -80,6 +84,7 @@ public class RefugeeComponent implements AutoSyncedComponent, ServerTickingCompo
         this.pendingRevivals.clear();
         this.pendingWho = null;
         this.isPendingRestore = false;
+        this.wasTimeFrozen = false;
         this.lastTime = -1;
         clearSnapshots();
     }
@@ -103,6 +108,7 @@ public class RefugeeComponent implements AutoSyncedComponent, ServerTickingCompo
     public boolean isAnyRevivals = false;
     public boolean isPendingRestore = false;
     private Player pendingWho = null;
+    private boolean wasTimeFrozen;
 
     public RefugeeComponent(Level level) {
         this.level = level;
@@ -120,6 +126,8 @@ public class RefugeeComponent implements AutoSyncedComponent, ServerTickingCompo
         long currentTime = level.getGameTime();
         // 时停期间倒计时也冻结，否则解冻瞬间会同时触发复活与强制结束。
         boolean timeFrozen = SREGameTimeComponent.KEY.get(level).timeFrozen;
+        boolean freezeChanged = wasTimeFrozen != timeFrozen;
+        wasTimeFrozen = timeFrozen;
         // 亡命时刻因为「亡命徒已经不在场上」而需要收尾时置位：
         // 例如最后一名亡命徒掉线，或在时限内被别的机制带走却没有走到死亡事件。
         boolean lostTrackedLooseEnd = false;
@@ -130,14 +138,15 @@ public class RefugeeComponent implements AutoSyncedComponent, ServerTickingCompo
             }
             ServerPlayer player = serverLevel.getServer().getPlayerList().getPlayer(data.uuid);
             // 玩家已离线：取消这次转化，避免亡命时刻被一个不在场的人永久拖住。
-            if (player == null || player.hasDisconnected()) {
+            if (player == null || player.hasDisconnected() || player.serverLevel() != serverLevel) {
                 data.isDead = true;
-                lostTrackedLooseEnd = data.isRevive;
+                lostTrackedLooseEnd |= data.isRevive;
                 continue;
             }
             // 还没到复活点的难民已经被别的手段（除颤器/死灵法师/骷髅等）救活：
             // 取消转化，绝不能把一名活着的玩家强行改成亡命徒并清空其背包。
-            if (!data.isRevive && GameUtils.isPlayerAliveAndSurvival(player)) {
+            if (!data.isRevive && (GameUtils.isPlayerAliveAndSurvival(player)
+                    || !WorldModifierComponent.KEY.get(level).isModifier(data.uuid, SEModifiers.REFUGEE))) {
                 data.isDead = true;
                 continue;
             }
@@ -150,9 +159,16 @@ public class RefugeeComponent implements AutoSyncedComponent, ServerTickingCompo
                 data.revivalTime++;
                 continue;
             }
+            if (!data.isRevive && !data.omenSent && currentTime >= data.revivalTime - 60) {
+                data.omenSent = true;
+                var omen = new LooseEndOmenPayload(3000);
+                for (ServerPlayer viewer : serverLevel.players()) {
+                    ServerPlayNetworking.send(viewer, omen);
+                }
+            }
             if (!data.isRevive && currentTime >= data.revivalTime) {
-                reviveLooseEnd(data);
                 data.isRevive = true;
+                reviveLooseEnd(data);
             }
             // 亡命时刻最长 150 秒：到点强制结算。
             if (data.isRevive && !data.isDead && currentTime >= data.revivalTime + LOOSE_END_MOMENT_TICKS) {
@@ -178,9 +194,8 @@ public class RefugeeComponent implements AutoSyncedComponent, ServerTickingCompo
         // 每200 tick（10秒）发送一次倒计时提示
         if (currentTime % 200 == 0) {
             sendCountdownMessages();
-            removed = true;
         }
-        if (removed) {
+        if (removed || freezeChanged) {
             this.sync();
         }
         if (isPendingRestore) {
@@ -262,6 +277,9 @@ public class RefugeeComponent implements AutoSyncedComponent, ServerTickingCompo
         if (player == null) {
             return; // Player is offline
         }
+        var oldRole = gameWorldComponent(serverLevel).getRole(player);
+        var oldRoleId = oldRole == null ? TMMRoles.CIVILIAN.identifier()
+                : RoleTransitionRules.captureOldDisplayRole(player, oldRole);
 
         var i = GameUtils.roomToPlayer.get(data.uuid);
         if (i == null) {
@@ -271,8 +289,9 @@ public class RefugeeComponent implements AutoSyncedComponent, ServerTickingCompo
         WorldModifierComponent.KEY.get(player.serverLevel()).removeModifier(data.uuid, SEModifiers.REFUGEE);
 
         final var areasWorldComponent = AreasWorldComponent.KEY.get(serverLevel);
-        final var roomPosition = areasWorldComponent.getRoomPosition(i);
-        // Teleport to death location
+        var room = areasWorldComponent.getRoomPosition(i);
+        final var roomPosition = room != null ? room
+                : data.revivalFallback != null ? data.revivalFallback : player.position();
         player.teleportTo(serverLevel, roomPosition.x, roomPosition.y, roomPosition.z, player.getYRot(),
                 player.getXRot());
         SREArmorPlayerComponent bartenderPlayerComponent = SREArmorPlayerComponent.KEY.get(player);
@@ -296,8 +315,7 @@ public class RefugeeComponent implements AutoSyncedComponent, ServerTickingCompo
         player.getInventory().clearContent();
 
         // 随机选择亡命徒阵营角色：亡命徒/屠夫/清算者
-        SRERole[] looseEndVariants = { TMMRoles.LOOSE_END, ModRoles.BUTCHER_LOOSE_END, ModRoles.LIQUIDATOR_LOOSE_END };
-        SRERole selectedRole = looseEndVariants[player.getRandom().nextInt(looseEndVariants.length)];
+        SRERole selectedRole = pickLooseEndVariant(player);
 
         // Change role to selected loose end variant and remove REFUGEE modifier
         StupidRoleUtils.changeRole(player, selectedRole, false, false);
@@ -306,7 +324,6 @@ public class RefugeeComponent implements AutoSyncedComponent, ServerTickingCompo
             bartenderPlayerComponent.removeArmor(-1);
         }
         SRE.REPLAY_MANAGER.recordPlayerRevival(player.getUUID(), selectedRole);
-        StupidRoleUtils.sendWelcomeAnnouncement(player);
 
         // 回溯快照必须在释放胃袋之后采集，确保未消化者按活人保存。
         PelicanManager.onLastStand(serverLevel);
@@ -331,19 +348,13 @@ public class RefugeeComponent implements AutoSyncedComponent, ServerTickingCompo
         // Effects and notifications
         // 变更：亡命徒发光时间由 30s 调整为 5 分钟（300s）
         player.addEffect(new MobEffectInstance(MobEffects.GLOWING, 5 * 60 * 20, 0, false, false));
-        for (final ServerPlayer p : player.getServer().getPlayerList().getPlayers()) {
-            SRENetworkMessageUtils.sendSubtitle(p,
-                    Component.translatable("title.stupid_express.refugee.subtlte.active")
-                            .withStyle(ChatFormatting.LIGHT_PURPLE));
-            SRENetworkMessageUtils.sendTitle(p,
-                    Component.translatable("title.stupid_express.refugee.active").withStyle(ChatFormatting.DARK_RED));
-        }
+        var awaken = new LooseEndAwakenPayload(player.getUUID(), oldRoleId, selectedRole.identifier(),
+                roomPosition.x, roomPosition.y, roomPosition.z, false);
         serverLevel.players().forEach(p -> {
             ServerPlayNetworking.send(p, new TriggerStatusBarPayload("loose_end"));
-            p.playNotifySound(SoundEvents.WITHER_DEATH, SoundSource.PLAYERS, 1.0f, 1.0f);
+            ServerPlayNetworking.send(p, awaken);
             p.addEffect(new MobEffectInstance(MobEffects.WEAVING, 150 * 20, 0, false, false));
             p.addEffect(new MobEffectInstance(MobEffects.DARKNESS, 40, 0, false, false));
-            p.playNotifySound(SoundEvents.WITHER_SPAWN, SoundSource.PLAYERS, 1.0f, 1.0f);
 
             p.displayClientMessage(Component.translatable("hud.stupid_express.refugee.revived", player.getName()),
                     true);
@@ -619,19 +630,45 @@ public class RefugeeComponent implements AutoSyncedComponent, ServerTickingCompo
     }
 
     public void addPendingRevival(UUID uuid, double x, double y, double z) {
-        // 2 minutes = 120 seconds = 2400 ticks
-        long revivalTime = level.getGameTime() + 2400;
-        pendingRevivals.add(new RefugeeData(uuid, revivalTime, false));
+        addPendingRevival(uuid, x, y, z, DEFAULT_REVIVAL_TICKS);
+    }
+
+    public void addPendingRevival(UUID uuid, double x, double y, double z, int durationTicks) {
+        int totalTicks = Math.max(0, durationTicks);
+        pendingRevivals.removeIf(data -> uuid.equals(data.uuid) && !data.isRevive);
+        pendingRevivals.add(new RefugeeData(uuid, level.getGameTime() + totalTicks, false, totalTicks,
+                new Vec3(x, y, z)));
         this.sync();
     }
 
+    public static SRERole pickLooseEndVariant(Player player) {
+        return switch (player.getRandom().nextInt(3)) {
+            case 1 -> ModRoles.BUTCHER_LOOSE_END;
+            case 2 -> ModRoles.LIQUIDATOR_LOOSE_END;
+            default -> TMMRoles.LOOSE_END;
+        };
+    }
+
+    private static final int DEFAULT_REVIVAL_TICKS = 2400;
+
     public long getRevivalTime(UUID uuid) {
-        for (RefugeeData data : pendingRevivals) {
-            if (data.uuid.equals(uuid)) {
+        for (int i = 0; i < pendingRevivals.size(); i++) {
+            var data = pendingRevivals.get(i);
+            if (data.uuid.equals(uuid) && !data.isRevive && !data.isDead) {
                 return data.revivalTime;
             }
         }
         return -1;
+    }
+
+    public int getTotalTicks(UUID uuid) {
+        for (int i = 0; i < pendingRevivals.size(); i++) {
+            var data = pendingRevivals.get(i);
+            if (data.uuid.equals(uuid) && !data.isRevive && !data.isDead) {
+                return data.totalTicks;
+            }
+        }
+        return DEFAULT_REVIVAL_TICKS;
     }
 
     @Override
@@ -666,7 +703,9 @@ public class RefugeeComponent implements AutoSyncedComponent, ServerTickingCompo
                 pendingRevivals.add(new RefugeeData(
                         item.getUUID("uuid"),
                         item.getLong("revival_time"),
-                        item.getBoolean("is_revive")));
+                        item.getBoolean("is_revive"),
+                        item.contains("total_ticks") ? item.getInt("total_ticks") : DEFAULT_REVIVAL_TICKS,
+                        null));
             }
         }
         isAnyRevivals = tag.getBoolean("isAnyRevivals");
@@ -679,6 +718,7 @@ public class RefugeeComponent implements AutoSyncedComponent, ServerTickingCompo
             item.putUUID("uuid", data.uuid);
             item.putLong("revival_time", data.revivalTime);
             item.putBoolean("is_revive", data.isRevive);
+            item.putInt("total_ticks", data.totalTicks);
 
             list.add(item);
         }
@@ -688,6 +728,9 @@ public class RefugeeComponent implements AutoSyncedComponent, ServerTickingCompo
 
     public static class RefugeeData {
         final UUID uuid;
+        final int totalTicks;
+        final Vec3 revivalFallback;
+        boolean omenSent;
         /** 计划复活/强制结算的世界时间；时停期间会同步顺延。 */
         long revivalTime;
 
@@ -710,10 +753,12 @@ public class RefugeeComponent implements AutoSyncedComponent, ServerTickingCompo
 
         boolean isRevive, isDead = false;
 
-        RefugeeData(UUID uuid, long revivalTime, boolean isRevive) {
+        RefugeeData(UUID uuid, long revivalTime, boolean isRevive, int totalTicks, Vec3 revivalFallback) {
             this.uuid = uuid;
             this.revivalTime = revivalTime;
             this.isRevive = isRevive;
+            this.totalTicks = totalTicks;
+            this.revivalFallback = revivalFallback;
 
         }
     }
@@ -727,6 +772,7 @@ public class RefugeeComponent implements AutoSyncedComponent, ServerTickingCompo
         this.pendingRevivals.clear();
         this.isPendingRestore = false;
         this.pendingWho = null;
+        this.wasTimeFrozen = false;
         // 回溯时间点必须随对局一起清空，否则会以「-1 / 上一局的时间」参与下一局判定。
         this.lastTime = -1;
         this.sync();

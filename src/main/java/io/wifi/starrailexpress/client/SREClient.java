@@ -945,7 +945,8 @@ public class SREClient implements ClientModInitializer {
             if (payload.role() == null)
                 return;
             var res = ResourceLocation.tryParse(payload.role());
-            if (res == null || org.agmas.noellesroles.client.transition.RoleTransitionClient.shouldSuppressWelcome(res))
+            if (res == null || !payload.opening()
+                    && org.agmas.noellesroles.client.transition.RoleTransitionClient.shouldSuppressWelcome(res))
                 return;
 
             var announcementText = RoleAnnouncementTexts.getFromName(res.getPath());
@@ -955,7 +956,7 @@ public class SREClient implements ClientModInitializer {
                                 + "). Available: ");
                 return;
             }
-            RoundTextRenderer.startWelcome(announcementText, payload.killers(), payload.targets());
+            RoundTextRenderer.startWelcome(announcementText, payload.killers(), payload.targets(), payload.opening());
         });
         ClientPlayNetworking.registerGlobalReceiver(AnnounceEndingPayload.ID, (payload, context) -> {
             RoundTextRenderer.startEnd();

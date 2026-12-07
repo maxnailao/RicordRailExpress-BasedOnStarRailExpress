@@ -43,6 +43,7 @@ import org.agmas.harpymodloader.modifiers.HMLModifiers;
 import org.agmas.harpymodloader.modifiers.SREModifier;
 import org.agmas.noellesroles.Noellesroles;
 import org.agmas.noellesroles.game.transition.RoleTransitionRules;
+import org.agmas.noellesroles.game.transition.RoleTransitionRules.Cause;
 import org.agmas.noellesroles.role.ModRoles;
 import org.jetbrains.annotations.NotNull;
 import org.jetbrains.annotations.Nullable;
@@ -211,13 +212,33 @@ public class RoleUtils extends MCItemsUtils {
     }
 
     public static void sendWelcomeAnnouncement(ServerPlayer player, ResourceLocation identifier, final int size) {
-        if (identifier == null)
+        sendWelcome(player, identifier, size, false);
+    }
+
+    public static void sendOpeningWelcome(ServerPlayer player, ResourceLocation identifier, int killers) {
+        sendWelcome(player, identifier, killers, true);
+    }
+
+    public static void sendOpeningWelcome(ServerPlayer player) {
+        var role = SREGameWorldComponent.KEY.get(player.level()).getRole(player);
+        if (role != null) {
+            sendWelcome(player, role.identifier(), countWelcomeKillers(player), true);
+        }
+    }
+
+    private static void sendWelcome(ServerPlayer player, ResourceLocation identifier, int killers, boolean opening) {
+        if (identifier == null || !opening && RoleTransitionRules.isQuickChange(player, identifier))
             return;
-        ServerPlayNetworking.send(player, new AnnounceWelcomePayload(
-                identifier.toString(), size, 0));
+        ServerPlayNetworking.send(player, new AnnounceWelcomePayload(identifier.toString(), killers, 0, opening));
     }
 
     public static void sendWelcomeAnnouncement(ServerPlayer player, ResourceLocation identifier) {
+        if (identifier != null) {
+            sendWelcomeAnnouncement(player, identifier, countWelcomeKillers(player));
+        }
+    }
+
+    private static int countWelcomeKillers(ServerPlayer player) {
         SREGameWorldComponent gameWorldComponent = (SREGameWorldComponent) SREGameWorldComponent.KEY
                 .get(player.level());
         final var size = gameWorldComponent.getAllKillerPlayers().size();
@@ -225,10 +246,7 @@ public class RoleUtils extends MCItemsUtils {
         long magicianCount = ((ServerLevel) player.level()).players().stream()
                 .filter(p -> gameWorldComponent.isRole(p, ModRoles.MAGICIAN))
                 .count();
-        final int totalKillers = size + (int) magicianCount;
-        if (identifier == null)
-            return;
-        sendWelcomeAnnouncement(player, identifier, totalKillers);
+        return size + (int) magicianCount;
     }
 
     public static void sendWelcomeAnnouncement(ServerPlayer player, SRERole role) {
@@ -270,9 +288,29 @@ public class RoleUtils extends MCItemsUtils {
      */
     public static void changeRole(Player player, SRERole role, boolean record, boolean addStats,
             boolean clearOldItems, boolean noEventCall) {
+        changeRole(player, role, record, addStats, clearOldItems, noEventCall, Cause.GAMEPLAY);
+    }
+
+    public static void changeRoleSilently(Player player, SRERole role) {
+        changeRole(player, role, false, false, false, false, Cause.SILENT);
+    }
+
+    public static void changeRoleAfterRevival(ServerPlayer player, SRERole role) {
+        changeRole(player, role, true, true, false, false, Cause.REVIVAL);
+    }
+
+    public static void reassignRole(ServerPlayer player, SRERole role, boolean record, boolean addStats,
+            boolean clearOldItems) {
+        changeRole(player, role, record, addStats, clearOldItems, false, Cause.REASSIGNMENT);
+    }
+
+    private static void changeRole(Player player, SRERole role, boolean record, boolean addStats,
+            boolean clearOldItems, boolean noEventCall, Cause cause) {
         SREGameWorldComponent gameWorldComponent = SREGameWorldComponent.KEY.get(player.level());
         // 删除旧职业
         var oldRole = gameWorldComponent.getRole(player);
+        var oldDisplayRole = cause != Cause.SILENT && oldRole != null && player instanceof ServerPlayer
+                ? RoleTransitionRules.captureOldDisplayRole(player, oldRole) : null;
         if (oldRole != null) {
             if (record) {
                 SRE.REPLAY_MANAGER.recordPlayerRoleChange(player.getUUID(), oldRole, role);
@@ -319,11 +357,8 @@ public class RoleUtils extends MCItemsUtils {
                 // 会留下上一个职业的数据实例。
                 io.wifi.starrailexpress.cca.SRERoleDataPlayerComponent.KEY.get(player).init();
             }
-            if (oldRole != null && role != null && !oldRole.equals(role)) {
-                var transition = RoleTransitionRules.resolve(sp, oldRole, role, noEventCall);
-                if (transition != null) {
-                    ServerPlayNetworking.send(sp, transition);
-                }
+            if (oldDisplayRole != null && role != null && gameWorldComponent.isRole(sp, role)) {
+                RoleTransitionRules.send(sp, oldRole, role, oldDisplayRole, noEventCall, cause);
             }
         }
     }

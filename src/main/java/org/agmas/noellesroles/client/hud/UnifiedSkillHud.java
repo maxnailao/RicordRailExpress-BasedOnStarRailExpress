@@ -3,16 +3,20 @@ package org.agmas.noellesroles.client.hud;
 import com.mojang.blaze3d.vertex.PoseStack;
 import io.wifi.starrailexpress.api.RolePassive;
 import io.wifi.starrailexpress.api.RoleSkill;
+import io.wifi.starrailexpress.api.SRERole;
 import io.wifi.starrailexpress.cca.SREAbilityPlayerComponent;
 import io.wifi.starrailexpress.client.SREClient;
 import io.wifi.starrailexpress.client.gui.OpeningPresentationCoordinator;
 import net.fabricmc.fabric.api.client.rendering.v1.HudRenderCallback;
+import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents;
 import net.minecraft.ChatFormatting;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.Font;
+import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.network.chat.Component;
 import org.agmas.noellesroles.client.event.CommonHudRenderCallback;
 import org.agmas.noellesroles.client.transition.RoleTransitionClient;
+import org.agmas.noellesroles.init.RoleInitialItems;
 
 import java.util.List;
 
@@ -48,57 +52,68 @@ public final class UnifiedSkillHud {
     private static final int CARD_H = 14;
     private static final int GAP = 2;
     private static final int DOT_R = 2;
+    private static CardLayout transitionCards;
 
     public static void register() {
         CommonHudRenderCallback.EVENT.register((graphics, deltaTracker) -> {
             if (RoleTransitionClient.getSkillRole() == null) {
-                render(graphics.guiWidth(), graphics.guiHeight(), graphics.pose(),
-                        graphics::fill, graphics::drawString, false);
+                var client = Minecraft.getInstance();
+                var cards = prepare(client, SREClient.getCachedPlayerRole(), false);
+                if (cards != null) {
+                    draw(cards, client.font, graphics.guiWidth(), graphics.guiHeight(), graphics.pose(),
+                            null, graphics::fill, graphics::drawString);
+                }
             }
         });
-        // 转职期间避开游戏刻缓存，位移和透明度按每帧更新。
+        ClientTickEvents.END_CLIENT_TICK.register(client -> {
+            SRERole role = RoleTransitionClient.getSkillRole();
+            if (role == null) {
+                transitionCards = null;
+            } else if (transitionCards == null || transitionCards.role() != role || !transitionCards.loadout()) {
+                transitionCards = prepare(client, role, true);
+            }
+        });
         HudRenderCallback.EVENT.register((graphics, deltaTracker) -> {
-            if (RoleTransitionClient.getSkillRole() != null
+            CardLayout cards = transitionCards;
+            if (cards == null) {
+                return;
+            }
+            var client = Minecraft.getInstance();
+            if (cards.role() == RoleTransitionClient.getSkillRole()
                     && RoleTransitionClient.getSkillCardAlphaMultiplier(0) >= 0.02F
+                    && client.screen == null && !client.options.hideGui
                     && !OpeningPresentationCoordinator.shouldSuppressGameplayHud()) {
-                render(graphics.guiWidth(), graphics.guiHeight(), graphics.pose(),
-                        graphics::fill, graphics::drawString, true);
+                draw(cards, client.font, graphics.guiWidth(), graphics.guiHeight(), graphics.pose(),
+                        graphics, null, null);
             }
         });
     }
 
-    private static void render(int screenWidth, int screenHeight, PoseStack pose, Fill fill, Text text,
-            boolean transitioning) {
-        Minecraft client = Minecraft.getInstance();
+    private static CardLayout prepare(Minecraft client, SRERole role, boolean transitioning) {
         if (client.player == null || client.screen != null || client.options.hideGui || SREClient.gameComponent == null) {
-            return;
+            return null;
         }
-        var currentRole = SREClient.getCachedPlayerRole();
-        var role = transitioning ? RoleTransitionClient.getSkillRole() : currentRole;
         // 布袋鬼有自绘的鬼术 HUD，跳过
         if (role != null && role.identifier().equals(org.agmas.noellesroles.role.ModRoles.MA_CHEN_XU_ID)) {
-            return;
+            return null;
         }
         // 小镇做题家有自绘的 HUD，跳过
         if (role != null && role.identifier().equals(org.agmas.noellesroles.role.ModRoles.EXAMPLER_ID)) {
-            return;
+            return null;
         }
         List<RoleSkill.Definition> skills = RoleSkill.getDefinitions(role);
         List<RolePassive.Definition> passives = RolePassive.getDefinitions(role);
-        if (skills.isEmpty() && passives.isEmpty()) {
-            return;
-        }
-
         // Filter visible skills
         List<RoleSkill.Definition> visible = skills.stream()
                 .filter(RoleSkill.Definition::showOnHud)
                 .toList();
         if (visible.isEmpty() && passives.isEmpty()) {
-            return;
+            return transitioning && role != null ? prepareLoadout(client, role) : null;
         }
 
         // 大厅预览或预览其他职业时，只读技能定义，避免写入玩家的实际技能状态。
-        var ability = transitioning && (!SREClient.gameComponent.isRunning() || !role.equals(currentRole))
+        var ability = transitioning && (!SREClient.gameComponent.isRunning()
+                || !role.equals(SREClient.getCachedPlayerRole()) || RoleTransitionClient.isSkillPreview())
                 ? null : SREAbilityPlayerComponent.KEY.get(client.player);
         if (ability != null) {
             ability.ensureSkills(skills);
@@ -184,8 +199,37 @@ public final class UnifiedSkillHud {
             maxTextW = Math.max(maxTextW, client.font.width(passiveLine));
         }
 
-        // Rendering — anchored to bottom-right
-        int cardW = maxTextW + PAD * 2 + DOT_R * 2 + 4;
+        return new CardLayout(role, lines, colors, bgColors, selectedIdx, maxTextW + PAD * 2 + DOT_R * 2 + 4, false);
+    }
+
+    private static CardLayout prepareLoadout(Minecraft client, SRERole role) {
+        var items = RoleInitialItems.getInitialItemsForRole(role, client.player);
+        if (items.isEmpty()) {
+            items = role.getDefaultItems();
+        }
+        var line = Component.empty();
+        int count = 0;
+        for (var item : items) {
+            if (!item.isEmpty()) {
+                if (count++ != 0) {
+                    line.append(" · ");
+                }
+                line.append(item.getHoverName());
+                if (count == 3) {
+                    break;
+                }
+            }
+        }
+        return count == 0 ? null : new CardLayout(role, new Component[] { line },
+                new int[] { PASSIVE_FG }, new int[] {0x30181838}, -1,
+                client.font.width(line) + PAD * 2 + DOT_R * 2 + 4, true);
+    }
+
+    private static void draw(CardLayout cards, Font font, int screenWidth, int screenHeight, PoseStack pose,
+            GuiGraphics graphics, Fill fill, Text text) {
+        int cardCount = cards.lines().length;
+        boolean transitioning = graphics != null;
+        int cardW = cards.width();
         int totalH = cardCount * CARD_H + (cardCount - 1) * GAP;
         int baseX = screenWidth - cardW - 6;
         int baseY = screenHeight - totalH - 20;
@@ -204,25 +248,30 @@ public final class UnifiedSkillHud {
             }
 
             // Card background
-            fill.draw(cx, cy, cx + cardW, cy + CARD_H, multiplyAlpha(bgColors[c], alpha));
+            fill(graphics, fill, cx, cy, cx + cardW, cy + CARD_H, multiplyAlpha(cards.backgrounds()[c], alpha));
             if (transitioning) {
                 float accentAlpha = RoleTransitionClient.getSkillCardAccentAlpha(c);
                 int accent = RoleTransitionClient.getSkillCardAccentColor() | 0xFF000000;
                 if (accentAlpha > 0F) {
-                    fill.draw(cx, cy, cx + 2, cy + CARD_H, multiplyAlpha(accent, accentAlpha));
+                    graphics.fill(cx, cy, cx + 2, cy + CARD_H, multiplyAlpha(accent, accentAlpha));
                 }
             }
 
             // Selection indicator dot
             int dotX = cx + PAD + DOT_R;
             int dotY = cy + CARD_H / 2;
-            int dotColor = (c == selectedIdx) ? INDICATOR_ON : INDICATOR_OFF;
-            fillCircle(fill, dotX, dotY, DOT_R, multiplyAlpha(dotColor, alpha));
+            int dotColor = c == cards.selected() ? INDICATOR_ON : INDICATOR_OFF;
+            fillCircle(graphics, fill, dotX, dotY, DOT_R, multiplyAlpha(dotColor, alpha));
 
             // Text
             int textX = cx + PAD + DOT_R * 2 + 4;
-            int textY = cy + (CARD_H - client.font.lineHeight) / 2 + 1;
-            text.draw(client.font, lines[c], textX, textY, multiplyAlpha(colors[c], alpha), false);
+            int textY = cy + (CARD_H - font.lineHeight) / 2 + 1;
+            int color = multiplyAlpha(cards.colors()[c], alpha);
+            if (transitioning) {
+                graphics.drawString(font, cards.lines()[c], textX, textY, color, false);
+            } else {
+                text.draw(font, cards.lines()[c], textX, textY, color, false);
+            }
             if (offset != 0F) {
                 pose.popPose();
             }
@@ -234,11 +283,23 @@ public final class UnifiedSkillHud {
     }
 
     /** Draw a small filled circle. */
-    private static void fillCircle(Fill fill, int cx, int cy, int r, int color) {
+    private static void fillCircle(GuiGraphics graphics, Fill fill, int cx, int cy, int r, int color) {
         for (int dy = -r; dy <= r; dy++) {
             int dxMax = (int) Math.sqrt(r * r - dy * dy);
-            fill.draw(cx - dxMax, cy + dy, cx + dxMax + 1, cy + dy + 1, color);
+            fill(graphics, fill, cx - dxMax, cy + dy, cx + dxMax + 1, cy + dy + 1, color);
         }
+    }
+
+    private static void fill(GuiGraphics graphics, Fill fill, int x1, int y1, int x2, int y2, int color) {
+        if (graphics == null) {
+            fill.draw(x1, y1, x2, y2, color);
+        } else {
+            graphics.fill(x1, y1, x2, y2, color);
+        }
+    }
+
+    private record CardLayout(SRERole role, Component[] lines, int[] colors, int[] backgrounds,
+            int selected, int width, boolean loadout) {
     }
 
     @FunctionalInterface

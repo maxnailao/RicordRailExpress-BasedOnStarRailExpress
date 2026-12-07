@@ -87,6 +87,7 @@ public class RoundTextRenderer {
     public static int welcomeTime = 0;
     /** 收尾钢琴音播完后文字淡出的剩余时间 (tick)，>0 表示处于淡出阶段。 */
     private static int welcomeExitTicks = 0;
+    private static boolean openingWelcome;
     /** 杀手数量 (用于欢迎界面的文本替换) */
     public static int killers = 0;
     /** 目标数量 (用于欢迎界面的文本替换) */
@@ -780,6 +781,9 @@ public class RoundTextRenderer {
                     // 最后一声钢琴收尾已在 welcomeTime==1 时播放，从此刻起文字才开始淡出。
                     if (welcomeTime == 0) {
                         welcomeExitTicks = WELCOME_EXIT_TICKS;
+                        if (openingWelcome) {
+                            org.agmas.noellesroles.client.transition.RoleTransitionClient.triggerOpeningTicket(player);
+                        }
                     }
                 } else if (welcomeExitTicks > 0) {
                     welcomeExitTicks--;
@@ -811,10 +815,12 @@ public class RoundTextRenderer {
      * @param killers 杀手数量
      * @param targets 目标数量
      */
-    public static void startWelcome(RoleAnnouncementTexts.RoleAnnouncementText role, int killers, int targets) {
+    public static void startWelcome(RoleAnnouncementTexts.RoleAnnouncementText role, int killers, int targets,
+            boolean opening) {
         RoundTextRenderer.roleTexts = role;
         welcomeTime = WELCOME_DURATION;
         welcomeExitTicks = 0;
+        openingWelcome = opening;
         RoundTextRenderer.killers = killers;
         RoundTextRenderer.targets = targets;
         // 清除缓存以强制重新计算文本
@@ -828,9 +834,14 @@ public class RoundTextRenderer {
         return welcomeTime > 0 || welcomeExitTicks > 0;
     }
 
+    public static boolean isOpeningWelcomeActive() {
+        return openingWelcome && isWelcomeActive();
+    }
+
     public static void clearWelcome() {
         welcomeTime = 0;
         welcomeExitTicks = 0;
+        openingWelcome = false;
         cachedWelcomeText = cachedPremiseText = cachedGoalText = null;
     }
 

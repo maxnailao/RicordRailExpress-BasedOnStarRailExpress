@@ -325,7 +325,7 @@ public class SREEvilWarGameMode extends WTLooseEndsGameMode {
             var role = gameWorldComponent.getRole(player);
             if (role == null)
                 continue;
-            RoleUtils.sendWelcomeAnnouncement(player, role.identifier(), killerCount);
+            RoleUtils.sendOpeningWelcome(player, role.identifier(), killerCount);
         }
     }
 

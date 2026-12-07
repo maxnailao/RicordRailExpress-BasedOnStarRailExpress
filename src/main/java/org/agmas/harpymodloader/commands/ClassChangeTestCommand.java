@@ -71,7 +71,7 @@ public class ClassChangeTestCommand {
       }
       // 自定义职业的初始物品已通过 INITIAL_ITEMS_MAP 在 changeRole → ModdedRoleAssigned
       // 事件中发放，此处跳过避免重复
-      RoleUtils.changeRole(targetPlayer, newRole, record, addStats);
+      RoleUtils.reassignRole(targetPlayer, newRole, record, addStats, false);
 
       // 发送欢迎报幕
       RoleUtils.sendWelcomeAnnouncement(targetPlayer);

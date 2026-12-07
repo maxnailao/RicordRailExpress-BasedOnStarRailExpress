@@ -55,7 +55,8 @@ public class MagicianKillerCountMixin {
                 AnnounceWelcomePayload modifiedPayload = new AnnounceWelcomePayload(
                     announcePayload.role(),
                     modifiedKillers,
-                    announcePayload.targets()
+                    announcePayload.targets(),
+                    announcePayload.opening()
                 );
                 
                 // 替换原来的 payload

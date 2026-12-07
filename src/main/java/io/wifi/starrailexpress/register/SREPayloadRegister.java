@@ -134,6 +134,15 @@ public class SREPayloadRegister {
         PayloadTypeRegistry.playS2C().register(
                 org.agmas.noellesroles.game.transition.RoleTransitionPayload.ID,
                 org.agmas.noellesroles.game.transition.RoleTransitionPayload.CODEC);
+        PayloadTypeRegistry.playS2C().register(
+                org.agmas.noellesroles.game.transition.LooseEndOmenPayload.ID,
+                org.agmas.noellesroles.game.transition.LooseEndOmenPayload.CODEC);
+        PayloadTypeRegistry.playS2C().register(
+                org.agmas.noellesroles.game.transition.LooseEndAwakenPayload.ID,
+                org.agmas.noellesroles.game.transition.LooseEndAwakenPayload.CODEC);
+        PayloadTypeRegistry.playS2C().register(
+                org.agmas.noellesroles.game.transition.LooseEndPreviewPayload.ID,
+                org.agmas.noellesroles.game.transition.LooseEndPreviewPayload.CODEC);
         PayloadTypeRegistry.playS2C().register(AnnounceEndingPayload.ID, AnnounceEndingPayload.CODEC);
         PayloadTypeRegistry.playS2C().register(ReplayPayload.ID, ReplayPayload.CODEC);
         PayloadTypeRegistry.playS2C().register(SecurityCameraModePayload.ID, SecurityCameraModePayload.CODEC);

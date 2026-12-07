@@ -124,7 +124,7 @@ public class RevivalSelectionHandler {
             removeVoice(revived.getUUID());
             body.remove(Entity.RemovalReason.DISCARDED); // like it never existed
 
-            StupidRoleUtils.changeRole(revived, selectedRole);
+            RoleUtils.changeRoleAfterRevival(revived, selectedRole);
             org.agmas.noellesroles.game.apocalypse.ApocalypseManager.revivedKiller(interacting, selectedRole);
             SRE.REPLAY_MANAGER.recordPlayerRevival(revived.getUUID(), selectedRole);
             SREPlayerShopComponent playerShopComponent = SREPlayerShopComponent.KEY.get(revived);
@@ -225,7 +225,7 @@ public class RevivalSelectionHandler {
             removeVoice(revived.getUUID());
             body.remove(Entity.RemovalReason.DISCARDED); // like it never existed
 
-            StupidRoleUtils.changeRole(revived, selectedRole);
+            RoleUtils.changeRoleAfterRevival(revived, selectedRole);
             org.agmas.noellesroles.game.apocalypse.ApocalypseManager.revivedKiller(interacting, selectedRole);
             SRE.REPLAY_MANAGER.recordPlayerRevival(revived.getUUID(), selectedRole);
             SREPlayerShopComponent playerShopComponent = SREPlayerShopComponent.KEY.get(revived);

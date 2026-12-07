@@ -76,7 +76,7 @@ public final class PreWitchTestCommand {
 
     private static void preparePreWitch(ServerPlayer player, SREGameWorldComponent game) {
         if (!game.isRole(player, ModRoles.PRE_WITCH)) {
-            RoleUtils.changeRole(player, ModRoles.PRE_WITCH, false, false, false, false);
+            RoleUtils.changeRoleSilently(player, ModRoles.PRE_WITCH);
         }
         PreWitchPlayerComponent.KEY.get(player).resetForTestTransform();
     }

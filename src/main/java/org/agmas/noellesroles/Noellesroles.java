@@ -187,6 +187,7 @@ public class Noellesroles implements ModInitializer {
         NRSounds.initialize();
         MomentManager.register();
         org.agmas.noellesroles.game.apocalypse.ApocalypseManager.register();
+        org.agmas.noellesroles.game.transition.RoleTransitionRules.register();
         registerMaxRoleCount();
 
         // 世界系统与事件处理器注册

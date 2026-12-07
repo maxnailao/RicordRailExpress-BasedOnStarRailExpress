@@ -92,7 +92,7 @@ public class SREBaseCustomizationGameMode extends GameMode {
             var role = gameWorldComponent.getRole(player);
             if (role == null)
                 continue;
-            RoleUtils.sendWelcomeAnnouncement(player, role.identifier(), 0);
+            RoleUtils.sendOpeningWelcome(player, role.identifier(), 0);
         }
     }
 

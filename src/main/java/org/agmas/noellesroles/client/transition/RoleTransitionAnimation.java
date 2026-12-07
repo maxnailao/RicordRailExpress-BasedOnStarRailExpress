@@ -1,6 +1,5 @@
 package org.agmas.noellesroles.client.transition;
 
-import com.mojang.math.Axis;
 import io.wifi.starrailexpress.api.SRERole;
 import io.wifi.starrailexpress.client.StatusBarHUD;
 import io.wifi.starrailexpress.client.gui.HudMoodRenderer;
@@ -12,24 +11,29 @@ import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.util.Mth;
 import org.agmas.noellesroles.game.transition.RoleTransitionPayload;
+import org.agmas.noellesroles.game.transition.RoleTransitionTheme;
+import org.agmas.noellesroles.game.transition.RoleTransitionTier;
+import org.agmas.noellesroles.role.ModRoles;
 import org.agmas.noellesroles.utils.RoleUtils;
+import org.joml.Quaternionf;
 
 import java.util.Random;
 
 final class RoleTransitionAnimation {
     static final int STRIKE_MS = 460;
     private static final int GRAND_MS = 2800;
+    private static final int NORMAL_MS = 2000;
     private static final int QUICK_MS = 900;
     private static final int OPEN_MS = 280;
-    private static final int FOLD_MS = 2220;
     private static final int LABEL_FADE_MS = 200;
-    private static final int FOLDED_MS = 2620;
     private static final int FLAG_W = 14;
     private static final int FLAG_H = 17;
     private static final int TICKET_H = 30;
     private static final int COLLAPSED_W = 24;
     private static final int TEXT_INSET = 29;
     private static final int TAIL_INSET = 8;
+    private static final Quaternionf OVERWRITE_ANGLE = new Quaternionf().rotationZ(0.85F);
+    private static final Quaternionf SLASH_ANGLE = new Quaternionf().rotationZ(0.52F);
 
     private final SRERole newRole;
     private final RoleTransitionPalette palette;
@@ -39,24 +43,41 @@ final class RoleTransitionAnimation {
     private final String goal;
     private final long startedAt;
     private final boolean quick;
+    private final boolean opening;
+    private final RoleTransitionTheme theme;
+    private final int duration;
+    private final int foldAt;
+    private final int foldedAt;
+    private final int nameWidth;
+    private final int goalWidth;
+    private final Quaternionf flip = new Quaternionf();
     private final RoleTransitionSoundPlayer sound;
     private final Ember[] embers = new Ember[12];
 
     RoleTransitionAnimation(RoleTransitionPayload payload, SRERole displayRole, SRERole newRole,
-            RoleTransitionPalette palette, long startedAt) {
+            RoleTransitionTheme theme, RoleTransitionPalette palette, Font font, long startedAt,
+            boolean playSound) {
         this.newRole = newRole;
         this.palette = palette;
         this.startedAt = startedAt;
         quick = payload.quick();
-        oldFlag = HudMoodRenderer.getMoodIconByTeam(displayRole);
-        newFlag = HudMoodRenderer.getMoodIconByTeam(newRole);
+        opening = payload.openingTicket();
+        this.theme = theme;
+        duration = quick ? QUICK_MS : !opening && RoleTransitionTier.GRAND.id().equals(payload.tierId())
+                ? GRAND_MS : NORMAL_MS;
+        foldAt = duration - 580;
+        foldedAt = duration - 180;
+        oldFlag = ticketFlag(displayRole);
+        newFlag = ticketFlag(newRole);
         name = singleLine(RoleUtils.getRoleName(newRole).getString());
         var roleGoal = newRole.getGoal();
         String goalLine = roleGoal == null ? "" : singleLine(roleGoal.getString());
         goal = goalLine.isBlank() ? name : goalLine;
-        sound = new RoleTransitionSoundPlayer(payload);
+        nameWidth = font.width(name);
+        goalWidth = font.width(goal);
+        sound = playSound ? new RoleTransitionSoundPlayer(payload, theme) : null;
 
-        if (!quick) {
+        if (!quick && theme == RoleTransitionTheme.CORRUPTION) {
             Random random = new Random(31L * payload.oldRoleId().hashCode() + payload.newRoleId().hashCode());
             for (int i = 0; i < embers.length; i++) {
                 float speed = 16F + random.nextFloat() * 23F;
@@ -69,6 +90,10 @@ final class RoleTransitionAnimation {
 
     private static String singleLine(String text) {
         return text.replace('\n', ' ').replace('\r', ' ').strip();
+    }
+
+    private static ResourceLocation ticketFlag(SRERole role) {
+        return ModRoles.isLooseEndVariant(role) ? HudMoodRenderer.MOOD_KILLER : HudMoodRenderer.getMoodIconByTeam(role);
     }
 
     SRERole newRole() {
@@ -88,19 +113,21 @@ final class RoleTransitionAnimation {
     }
 
     int duration() {
-        return quick ? QUICK_MS : GRAND_MS;
+        return duration;
     }
 
     int skillStart() {
-        return quick ? 100 : 2280;
+        return quick ? 100 : foldAt + 60;
     }
 
     int skillEnd() {
-        return quick ? 560 : GRAND_MS;
+        return quick ? 560 : duration;
     }
 
     void updateSound(Minecraft client) {
-        sound.update(client, elapsed());
+        if (sound != null) {
+            sound.update(client, elapsed());
+        }
     }
 
     float moodTaskAlpha() {
@@ -108,8 +135,8 @@ final class RoleTransitionAnimation {
             return 1F;
         }
         long time = elapsed();
-        float restoreAt = FOLD_MS + LABEL_FADE_MS * 0.85F;
-        return 1F - smooth(time / (float) OPEN_MS) + smooth((time - restoreAt) / (FOLDED_MS - restoreAt));
+        float restoreAt = foldAt + LABEL_FADE_MS * 0.85F;
+        return 1F - smooth(time / (float) OPEN_MS) + smooth((time - restoreAt) / (foldedAt - restoreAt));
     }
 
     void render(GuiGraphics graphics, Font font, int x, int y) {
@@ -117,13 +144,18 @@ final class RoleTransitionAnimation {
         if (quick) {
             renderQuick(graphics, x, y, time);
         } else {
-            renderGrand(graphics, font, x, y, time);
+            renderTicket(graphics, font, x, y, time);
         }
     }
 
     private void renderQuick(GuiGraphics graphics, int x, int y, long time) {
-        float width = Math.abs(Mth.cos(Mth.PI * unit(time / 360F)));
-        drawFlag(graphics, time < 180 ? oldFlag : newFlag, x, y, width, 1F, 1F);
+        float progress = smooth(time / 360F);
+        var pose = graphics.pose();
+        pose.pushPose();
+        pose.translate(x + FLAG_W / 2F, y + FLAG_H / 2F, 0);
+        pose.mulPose(flip.rotationY(Mth.PI * (time < 180 ? progress : progress - 1F)));
+        graphics.blitSprite(time < 180 ? oldFlag : newFlag, -FLAG_W / 2, -FLAG_H / 2, FLAG_W, FLAG_H);
+        pose.popPose();
         float flash = 1F - unit(Math.abs(time - 180) / 70F);
         if (flash > 0F) {
             graphics.fill(x + 6, y - 1, x + 9, y + FLAG_H + 1, color(palette.accent(), flash * 0.45F));
@@ -132,32 +164,35 @@ final class RoleTransitionAnimation {
         drawRing(graphics, x, y, time, 180, 620);
     }
 
-    private void renderGrand(GuiGraphics graphics, Font font, int x, int y, long time) {
+    private void renderTicket(GuiGraphics graphics, Font font, int x, int y, long time) {
         int ticketX = x - 2;
         int ticketY = y - 4;
         int rightLimit = StatusBarHUD.getInstance().getOccupiedLeftEdge(graphics.guiWidth()) - 5;
         int room = rightLimit - ticketX;
-        float close = smooth((time - FOLD_MS) / (float) (FOLDED_MS - FOLD_MS));
+        float close = smooth((time - foldAt) / (float) (foldedAt - foldAt));
         float open = easeOut(time / (float) OPEN_MS) * (1F - close);
-        if (time < FOLDED_MS && room >= COLLAPSED_W) {
+        if (time < foldedAt && room >= COLLAPSED_W) {
             int desiredWidth = TEXT_INSET + TAIL_INSET
-                    + Math.max(Mth.ceil(font.width(name) * 1.15F), Mth.ceil(font.width(goal) * 0.9F));
+                    + Math.max(Mth.ceil(nameWidth * 1.15F), Mth.ceil(goalWidth * 0.9F));
             int fullWidth = Math.min(Mth.clamp(desiredWidth, 126, 228), room);
             int ticketWidth = Math.round(Mth.lerp(open, COLLAPSED_W, fullWidth));
             float opacity = smooth(time / 100F) * (1F - close);
             int end = ticketX + ticketWidth;
             drawTicket(graphics, ticketX, ticketY, end, opacity, time);
             graphics.enableScissor(ticketX + 1, ticketY + 1, end - 4, ticketY + TICKET_H - 1);
-            drawOverwrite(graphics, ticketX, ticketY, ticketWidth, time);
-            drawAmbientEmbers(graphics, ticketX, ticketY, ticketWidth, time, opacity);
+            drawTicketEffect(graphics, ticketX, ticketY, ticketWidth, time, opacity);
             if (fullWidth > TEXT_INSET + TAIL_INSET + 8) {
-                float labelOpacity = 1F - smooth((time - FOLD_MS) / (float) LABEL_FADE_MS);
+                float labelOpacity = 1F - smooth((time - foldAt) / (float) LABEL_FADE_MS);
                 drawLabels(graphics, font, ticketX + TEXT_INSET, ticketY,
                         fullWidth - TEXT_INSET - TAIL_INSET, time, labelOpacity);
             }
             graphics.disableScissor();
         }
 
+        if (theme != RoleTransitionTheme.CORRUPTION) {
+            drawThemeFlag(graphics, x, y, time);
+            return;
+        }
         if (time < STRIKE_MS) {
             float charge = smooth((time - 160F) / 300F);
             graphics.fillGradient(x - 1, y - 1, x + FLAG_W + 1, y + FLAG_H + 1,
@@ -168,6 +203,128 @@ final class RoleTransitionAnimation {
         }
         drawSlash(graphics, x, y, Math.max(COLLAPSED_W, room), time);
         drawBurst(graphics, x, y, time);
+    }
+
+    private void drawTicketEffect(GuiGraphics graphics, int x, int y, int width, long time, float alpha) {
+        float strike = smooth(1F - Math.abs(time - STRIKE_MS) / 220F) * alpha;
+        switch (theme) {
+            case AWAKENING -> {
+                float sweep = unit(time / 540F);
+                int head = x + Math.round((width + 18) * sweep);
+                for (int row = 4; row < TICKET_H - 3; row++) {
+                    int px = head - row / 2;
+                    int relief = (row & 3) == 0 ? palette.light() : palette.accent();
+                    graphics.fill(px - 14, y + row, px, y + row + 1, color(relief, 0.26F * alpha * (1F - sweep)));
+                    graphics.fill(px, y + row, px + 1, y + row + 1,
+                            color(palette.light(), 0.72F * alpha * (1F - sweep)));
+                }
+            }
+            case CORRUPTION -> {
+                drawOverwrite(graphics, x, y, width, time);
+                drawAmbientEmbers(graphics, x, y, width, time, alpha);
+            }
+            case DISGUISE -> {
+                int seam = y + TICKET_H / 2;
+                graphics.fill(x + 2, seam, x + width - 3, seam + 1, color(palette.bottom(), 0.9F * alpha));
+                for (int px = x + 4; px < x + width - 4; px += 12) {
+                    graphics.fill(px, seam - 2, px + 1, seam + 3, color(palette.accent(), strike * 0.5F));
+                }
+                graphics.fill(x + 2, seam, x + width - 3, seam + 1, color(palette.light(), strike));
+            }
+            case FATE -> {
+                float travel = easeOut(time / (float) STRIKE_MS);
+                int cursor = x + 3 + Math.round((width - 9) * travel);
+                for (int px = x + 5; px < x + width - 5; px += 5) {
+                    graphics.fill(px, y + 24, px + 1, y + 26,
+                            color(px < cursor ? palette.light() : palette.trim(), 0.65F * alpha));
+                }
+                graphics.fill(cursor - 1, y + 23, cursor + 1, y + 27, color(palette.accent(), alpha));
+                if (time >= STRIKE_MS) {
+                    graphics.fill(x + width - 10, y + 13, x + width - 5, y + 17, color(palette.bottom(), alpha));
+                    graphics.fill(x + width - 9, y + 12, x + width - 6, y + 18, color(palette.bottom(), alpha));
+                    graphics.fill(x + width - 9, y + 17, x + width - 6, y + 18, color(palette.light(), strike));
+                }
+            }
+            case FACTION -> {
+                float sweep = unit(time / 500F);
+                int cursor = x + Math.round((width - 4) * sweep);
+                graphics.fill(cursor, y + 3, cursor + 1, y + 27, color(palette.light(), alpha * (1F - sweep) * 0.32F));
+            }
+        }
+    }
+
+    private void drawThemeFlag(GuiGraphics graphics, int x, int y, long time) {
+        ResourceLocation flag = opening || time >= STRIKE_MS ? newFlag : oldFlag;
+        float impact = unit((time - STRIKE_MS) / 450F);
+        int cx = x + FLAG_W / 2;
+        int cy = y + FLAG_H / 2;
+        switch (theme) {
+            case AWAKENING -> {
+                drawFlag(graphics, flag, x, y, 1F, 1F, 1F);
+                if (time >= STRIKE_MS && impact < 1F) {
+                    float spread = easeOut(impact);
+                    tickRing(graphics, cx, cy, 8 + spread * 8, impact * 0.28F, palette.accent(), 1F - impact);
+                    tickRing(graphics, cx, cy, 6 + spread * 5, -impact * 0.2F, palette.light(), 1F - impact);
+                    int reach = 2 + Math.round(spread * 9);
+                    graphics.fill(cx - reach, cy, cx + reach + 1, cy + 1, color(palette.light(), 1F - impact));
+                    graphics.fill(cx, cy - reach, cx + 1, cy + reach + 1, color(palette.light(), 1F - impact));
+                }
+            }
+            case DISGUISE -> drawFlapFlag(graphics, x, y, time);
+            case FATE -> {
+                drawFlag(graphics, flag, x, y, 1F, 1F, 1F);
+                float lock = easeOut(time / (float) STRIKE_MS);
+                if (time < STRIKE_MS || impact < 1F) {
+                    float radius = 14F - lock * 6F + 10F * easeOut(impact);
+                    tickRing(graphics, cx, cy, radius, -4F * (1F - lock), palette.accent(), (1F - impact) * 0.9F);
+                    tickRing(graphics, cx, cy, radius - 3, 3.5F * (1F - lock), palette.light(), (1F - impact) * 0.8F);
+                }
+            }
+            case FACTION -> {
+                float reveal = opening ? smooth(time / 310F) : 1F;
+                float turn = opening ? Math.max(0.12F, reveal) : Math.max(0.04F,
+                        smooth(Math.abs(time - STRIKE_MS) / 175F));
+                drawFlag(graphics, flag, x, y, turn, 1F, opening ? reveal : 1F);
+            }
+            default -> { }
+        }
+        drawRing(graphics, x, y, time, foldedAt, duration);
+    }
+
+    private void drawFlapFlag(GuiGraphics graphics, int x, int y, long time) {
+        int seam = y + FLAG_H / 2;
+        float turn = Mth.cos(Mth.HALF_PI * smooth((time - 270F) / 190F));
+        float unfold = Mth.sin(Mth.HALF_PI * smooth((time - STRIKE_MS) / 175F));
+        graphics.enableScissor(x, y - 1, x + FLAG_W, seam);
+        if (time < STRIKE_MS) {
+            drawFlag(graphics, oldFlag, x, y + FLAG_H / 2F * (1F - turn), 1F, turn, 1F);
+        } else {
+            drawFlag(graphics, newFlag, x, y, 1F, 1F, 1F);
+        }
+        graphics.disableScissor();
+        graphics.enableScissor(x, seam, x + FLAG_W, y + FLAG_H + 1);
+        if (time < STRIKE_MS) {
+            drawFlag(graphics, oldFlag, x, y, 1F, 1F, 1F);
+        } else {
+            drawFlag(graphics, newFlag, x, y, 1F, unfold, 1F);
+        }
+        graphics.disableScissor();
+        graphics.fill(x - 2, seam, x + FLAG_W + 2, seam + 1,
+                color(palette.light(), smooth(1F - Math.abs(time - STRIKE_MS) / 125F)));
+    }
+
+    private static void tickRing(GuiGraphics graphics, int x, int y, float radius, float angle, int rgb, float alpha) {
+        for (int i = 0; i < 20; i++) {
+            float theta = angle + i * (Mth.TWO_PI / 20F);
+            float sin = Mth.sin(theta);
+            float cos = Mth.cos(theta);
+            int px = Math.round(x + radius * cos);
+            int py = Math.round(y + radius * sin);
+            int tx = Math.round(x + (radius + 1.4F) * cos);
+            int ty = Math.round(y + (radius + 1.4F) * sin);
+            graphics.fill(Math.min(px, tx), Math.min(py, ty), Math.max(px, tx) + 1,
+                    Math.max(py, ty) + 1, color(rgb, alpha));
+        }
     }
 
     private void drawTicket(GuiGraphics graphics, int x, int y, int end, float alpha, long time) {
@@ -204,15 +361,20 @@ final class RoleTransitionAnimation {
     }
 
     private void drawLabels(GuiGraphics graphics, Font font, int x, int y, int width, long time, float opacity) {
-        float rise = easeOut((time - 560F) / 280F);
+        if (theme == RoleTransitionTheme.DISGUISE && time < 650) {
+            drawFlapLabels(graphics, font, x, y, width, time, opacity);
+            return;
+        }
+        int revealAt = opening ? 90 : theme == RoleTransitionTheme.DISGUISE ? 375 : 485;
+        float rise = easeOut((time - revealAt) / 250F);
         float nameX = x + 8F * (1F - rise);
-        float nameScale = fittedScale(font, name, width - (nameX - x), 1.15F);
+        float nameScale = fittedScale(nameWidth, width - (nameX - x), 1.15F);
         int nameColor = SRETheme.blendColors(palette.accent(), palette.light(), 0.63F);
         drawLabel(graphics, font, name, nameX, y + 5, nameScale, color(nameColor, rise * opacity));
 
-        float sweep = (time - 760F) / 660F;
+        float sweep = (time - revealAt - 170F) / 560F;
         if (sweep > 0F && sweep < 1F) {
-            int glintX = Math.round(nameX + Mth.lerp(sweep, -8F, font.width(name) * nameScale + 8F));
+            int glintX = Math.round(nameX + Mth.lerp(sweep, -8F, nameWidth * nameScale + 8F));
             graphics.enableScissor(glintX - 5, y + 4, glintX + 6, y + 16);
             float strength = Mth.sin(Mth.PI * sweep) * rise * opacity;
             drawLabel(graphics, font, name, nameX, y + 5, nameScale, color(palette.light(), 0.66F * strength));
@@ -222,14 +384,38 @@ final class RoleTransitionAnimation {
             graphics.disableScissor();
         }
 
-        float revealGoal = smooth((time - 660F) / 380F);
+        float revealGoal = smooth((time - revealAt - 100F) / 340F);
         int goalColor = SRETheme.blendColors(palette.light(), palette.trim(), 0.25F);
-        drawLabel(graphics, font, goal, x, y + 18, fittedScale(font, goal, width, 0.9F),
+        drawLabel(graphics, font, goal, x, y + 18, fittedScale(goalWidth, width, 0.9F),
                 color(goalColor, revealGoal * opacity));
     }
 
-    private static float fittedScale(Font font, String text, float width, float maximum) {
-        return Math.min(maximum, width / Math.max(1, font.width(text)));
+    private void drawFlapLabels(GuiGraphics graphics, Font font, int x, int y, int width, long time, float opacity) {
+        int seam = y + TICKET_H / 2;
+        if (time < STRIKE_MS) {
+            float fold = Mth.cos(Mth.HALF_PI * smooth((time - 270F) / 190F));
+            int ink = color(palette.trim(), opacity * smooth(time / 120F));
+            for (int i = 0; i < width - 6; i += 9) {
+                int row = seam - Math.round((5 + i % 4) * fold);
+                graphics.fill(x + i, row, x + i + 5, row + 1, ink);
+                graphics.fill(x + i, seam + 6, x + i + 3, seam + 7, ink);
+            }
+            return;
+        }
+        float unfold = smooth((time - STRIKE_MS) / 190F);
+        var pose = graphics.pose();
+        pose.pushPose();
+        pose.translate(0, seam, 0);
+        pose.scale(1F, Math.max(0.01F, unfold), 1F);
+        drawLabel(graphics, font, name, x, -10, fittedScale(nameWidth, width, 1.15F),
+                color(palette.light(), opacity * unfold));
+        drawLabel(graphics, font, goal, x, 3, fittedScale(goalWidth, width, 0.9F),
+                color(palette.light(), opacity * smooth((time - STRIKE_MS - 45F) / 195F)));
+        pose.popPose();
+    }
+
+    private static float fittedScale(int textWidth, float width, float maximum) {
+        return Math.min(maximum, width / Math.max(1, textWidth));
     }
 
     private static void drawLabel(GuiGraphics graphics, Font font, String text, float x, int y, float scale, int color) {
@@ -246,9 +432,9 @@ final class RoleTransitionAnimation {
 
     private void drawNewFlag(GuiGraphics graphics, int x, int y, long time) {
         float swap = unit((time - STRIKE_MS) / 220F);
-        float dock = unit((time - 2300F) / 500F);
+        float dock = unit((time - foldedAt) / (float) (duration - foldedAt));
         float scale = 1F + 0.30F * recoil(swap);
-        if (time >= 2300) {
+        if (time >= foldedAt) {
             scale += 0.32F * recoil(dock);
         }
         drawFlag(graphics, newFlag, x, y, scale, scale, 1F);
@@ -256,15 +442,18 @@ final class RoleTransitionAnimation {
         if (swap < 1F) {
             float distance = easeOut(swap) * 4F;
             float alpha = (1F - swap) * 0.86F;
-            int seam = y + FLAG_H / 2;
-            graphics.enableScissor(x - 6, y - 6, x + FLAG_W + 6, seam - Math.round(distance * 0.5F));
-            drawFlag(graphics, oldFlag, x - distance, y - distance * 0.5F, 1F, 1F, alpha);
-            graphics.disableScissor();
-            graphics.enableScissor(x - 6, seam + Math.round(distance * 0.5F), x + FLAG_W + 6, y + FLAG_H + 6);
-            drawFlag(graphics, oldFlag, x + distance, y + distance * 0.5F, 1F, 1F, alpha);
-            graphics.disableScissor();
+            int gap = Math.round(distance * 0.5F);
+            for (int dx = -4; dx < FLAG_W + 4; dx += 3) {
+                int seam = y + 4 + Math.round(dx * 0.52F);
+                graphics.enableScissor(x + dx, y - 5, x + dx + 3, seam - gap);
+                drawFlag(graphics, oldFlag, x - distance, y - distance * 0.5F, 1F, 1F, alpha);
+                graphics.disableScissor();
+                graphics.enableScissor(x + dx, seam + gap, x + dx + 3, y + FLAG_H + 5);
+                drawFlag(graphics, oldFlag, x + distance, y + distance * 0.5F, 1F, 1F, alpha);
+                graphics.disableScissor();
+            }
         }
-        drawRing(graphics, x, y, time, 2300, GRAND_MS);
+        drawRing(graphics, x, y, time, foldedAt, duration);
     }
 
     private static void drawFlag(GuiGraphics graphics, ResourceLocation sprite, float x, float y,
@@ -301,8 +490,8 @@ final class RoleTransitionAnimation {
         }
         float wave = easeOut(age) * (width + 22);
         float alpha = (1F - age) * 0.65F;
-        drawStreak(graphics, x + wave - 17, y - 5, 0.85F, 50, 13, color(palette.trim(), alpha));
-        drawStreak(graphics, x + wave - 4, y - 5, 0.85F, 50, 2, color(palette.accent(), alpha * 0.5F));
+        drawStreak(graphics, x + wave - 17, y - 5, OVERWRITE_ANGLE, 50, 13, color(palette.trim(), alpha));
+        drawStreak(graphics, x + wave - 4, y - 5, OVERWRITE_ANGLE, 50, 2, color(palette.accent(), alpha * 0.5F));
     }
 
     private void drawSlash(GuiGraphics graphics, int x, int y, int room, long time) {
@@ -322,18 +511,19 @@ final class RoleTransitionAnimation {
         float startX = tipX - length * 0.87F;
         float startY = tipY - length * 0.49F;
         graphics.enableScissor(Math.max(0, x - 8), Math.max(0, y - 9), x + Math.round(reach) + 2, y + 29);
-        drawStreak(graphics, startX, startY, 0.52F, length, 7, color(palette.trim(), opacity * 0.65F));
-        drawStreak(graphics, startX, startY, 0.52F, length, 3, color(palette.accent(), opacity));
-        drawStreak(graphics, startX + 3F, startY + 1.5F, 0.52F, length - 3, 1,
+        drawStreak(graphics, startX, startY, SLASH_ANGLE, length, 7, color(palette.trim(), opacity * 0.65F));
+        drawStreak(graphics, startX, startY, SLASH_ANGLE, length, 3, color(palette.accent(), opacity));
+        drawStreak(graphics, startX + 3F, startY + 1.5F, SLASH_ANGLE, length - 3, 1,
                 color(palette.light(), opacity));
         graphics.disableScissor();
     }
 
-    private static void drawStreak(GuiGraphics graphics, float x, float y, float angle, int length, int width, int color) {
+    private static void drawStreak(GuiGraphics graphics, float x, float y, Quaternionf angle,
+            int length, int width, int color) {
         var pose = graphics.pose();
         pose.pushPose();
         pose.translate(x, y, 0F);
-        pose.mulPose(Axis.ZP.rotation(angle));
+        pose.mulPose(angle);
         graphics.fill(0, -width / 2, length, (width + 1) / 2, color);
         pose.popPose();
     }
@@ -387,7 +577,7 @@ final class RoleTransitionAnimation {
         return Mth.clamp(value, 0F, 1F);
     }
 
-    private static int color(int rgb, float alpha) {
+    static int color(int rgb, float alpha) {
         return (Math.round(unit(alpha) * 255F) << 24) | (rgb & 0xFFFFFF);
     }
 

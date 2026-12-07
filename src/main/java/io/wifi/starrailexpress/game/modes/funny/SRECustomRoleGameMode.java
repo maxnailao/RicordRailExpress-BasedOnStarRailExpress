@@ -160,7 +160,7 @@ public class SRECustomRoleGameMode extends SREMurderGameMode {
             p.removeEffect(ModEffects.SKILL_BANED);
             p.removeEffect(ModEffects.SAFE_TIME);
             if (role != null) {
-                RoleUtils.sendWelcomeAnnouncement(p);
+                RoleUtils.sendOpeningWelcome(p);
                 if (role.canUseKiller()) {
                     SREPlayerShopComponent playerShopComponent = SREPlayerShopComponent.KEY.get(p);
                     if (playerShopComponent.balance < GameConstants.getMoneyStart())

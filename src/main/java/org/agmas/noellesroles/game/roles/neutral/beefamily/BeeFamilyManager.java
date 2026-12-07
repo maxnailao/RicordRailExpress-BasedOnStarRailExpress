@@ -249,7 +249,7 @@ public class BeeFamilyManager {
             });
             revivedPlayer.getInventory().clearContent();
             final SRERole beforeRole = gameWorldComponent.getRole(revivedPlayer);
-            RoleUtils.changeRole(revivedPlayer, selectedRole);
+            RoleUtils.changeRoleAfterRevival(revivedPlayer, selectedRole);
             GameUtils.revivePlayer(revivedPlayer, body.getX(), body.getY(), body.getZ());
             body.discard(); // like it never existed
 

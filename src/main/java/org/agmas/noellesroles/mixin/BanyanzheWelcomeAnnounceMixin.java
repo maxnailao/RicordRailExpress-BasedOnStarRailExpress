@@ -47,6 +47,6 @@ public class BanyanzheWelcomeAnnounceMixin {
         if (comp.disguiseRoleId == null)
             return;
         args.set(1, new AnnounceWelcomePayload(comp.disguiseRoleId.toString(), announce.killers(),
-                announce.targets()));
+                announce.targets(), announce.opening()));
     }
 }

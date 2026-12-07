@@ -6,11 +6,17 @@ import net.minecraft.network.codec.ByteBufCodecs;
 import net.minecraft.network.codec.StreamCodec;
 import net.minecraft.network.protocol.common.custom.CustomPacketPayload;
 
-public record AnnounceWelcomePayload(String role, int killers, int targets) implements CustomPacketPayload {
+public record AnnounceWelcomePayload(String role, int killers, int targets, boolean opening)
+        implements CustomPacketPayload {
     public static final Type<AnnounceWelcomePayload> ID = new Type<>(SRE.id("announcewelcome"));
     public static final StreamCodec<FriendlyByteBuf, AnnounceWelcomePayload> CODEC = StreamCodec.composite(
             ByteBufCodecs.STRING_UTF8, AnnounceWelcomePayload::role, ByteBufCodecs.INT, AnnounceWelcomePayload::killers,
-            ByteBufCodecs.INT, AnnounceWelcomePayload::targets, AnnounceWelcomePayload::new);
+            ByteBufCodecs.INT, AnnounceWelcomePayload::targets,
+            ByteBufCodecs.BOOL, AnnounceWelcomePayload::opening, AnnounceWelcomePayload::new);
+
+    public AnnounceWelcomePayload(String role, int killers, int targets) {
+        this(role, killers, targets, true);
+    }
 
     @Override
     public Type<? extends CustomPacketPayload> type() {
