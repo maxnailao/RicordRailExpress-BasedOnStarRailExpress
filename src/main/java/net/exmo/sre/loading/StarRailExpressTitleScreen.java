@@ -1,6 +1,5 @@
 package net.exmo.sre.loading;
 
-import com.mojang.blaze3d.systems.RenderSystem;
 import com.mojang.blaze3d.vertex.BufferUploader;
 import com.mojang.logging.LogUtils;
 import com.mojang.realmsclient.gui.screens.RealmsNotificationsScreen;
@@ -20,8 +19,8 @@ import net.minecraft.client.InputType;
 import net.minecraft.client.KeyMapping;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphics;
-import net.minecraft.client.gui.components.LogoRenderer;
 import net.minecraft.client.gui.components.AbstractButton;
+import net.minecraft.client.gui.components.LogoRenderer;
 import net.minecraft.client.gui.narration.NarrationElementOutput;
 import net.minecraft.client.gui.screens.DeathScreen;
 import net.minecraft.client.gui.screens.Screen;
@@ -40,15 +39,13 @@ import net.minecraft.network.chat.Component;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.packs.resources.Resource;
 import net.minecraft.sounds.SoundSource;
-import net.minecraft.util.RandomSource;
+import net.minecraft.util.FormattedCharSequence;
 import net.minecraft.util.Mth;
+import net.minecraft.util.RandomSource;
 import org.agmas.noellesroles.client.screen.RoleIntroduceScreen;
 import org.jetbrains.annotations.Nullable;
 import org.lwjgl.glfw.GLFW;
 import org.slf4j.Logger;
-import net.minecraft.util.FormattedCharSequence;
-
-import static net.exmo.sre.loading.LoadingFx.*;
 
 import java.io.BufferedReader;
 import java.io.InputStream;
@@ -59,8 +56,21 @@ import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
 
+import static net.exmo.sre.loading.LoadingFx.*;
+
+/**
+ * Reworked Title Screen: "Midnight Blizzard Train Cabin Window x Vintage Walnut Detective Desk".
+ * <p>
+ * Combines full-framerate native OpenGL exterior blizzard rendering, 3-layer mouse parallax,
+ * dramatic dynamic desk-lamp spotlight tracking, and HiDPI Skija-baked anti-aliased vector layers
+ * (arched brass cabin window, walnut blotter desk, First-Class Boarding Ticket, Folded Route Pass,
+ * 3-layer Confidential Dossier with sliding silhouette card, Folded Railway Telegraph, and 7
+ * desk-edge brass nameplate pills).
+ */
 @Environment(EnvType.CLIENT)
 public class StarRailExpressTitleScreen extends TitleScreen {
+
+    // ── Preserved public API referenced by Mixins & pause screens ────────────
     public static final CubeMap CUBE_MAP = new CubeMap(
             SRE.id("textures/gui/title/background/panorama"));
     protected static final PanoramaRenderer PANORAMA = new PanoramaRenderer(CUBE_MAP);
@@ -69,13 +79,11 @@ public class StarRailExpressTitleScreen extends TitleScreen {
     public static final String QQ_GROUP_URL = "https://qm.qq.com/cgi-bin/qm/qr?k=XTS4b57_ZKsagtHaRLFeVovpAu3BxNlK&jump_from=webapi&authKey=C9DjUSbdvKK+Sy0Hf50DRTDczR6pfpFowquQ1Rwk7aJhpGlE7cd+KGkCtnyo3cYy";
     public static final String FEEDBACK_URL = "https://github.com/maxnailao/RicordRailExpress-BasedOnStarRailExpress/issues";
 
-    private static final float INTRO_SECONDS = 0.85F;
+    private static final float INTRO_SECONDS = 1.15F;
     private static final float AMBIENT_VOLUME = 0.20F;
-    private static final int DRAWER_HEADER_HEIGHT = 23;
-    private static final int CAPSULE_GAP = 5;
-    private static final float HOVER_SWEEP_SECONDS = 0.58F;
-    private static final int CORE_COUNT = 3;
-    private static final int SETTINGS_END = 6;
+    private static final String[] PILL_KEYS = {
+            "options", "train_options", "mod_config", "join_qq", "feedback", "original", "quit"
+    };
 
     private static boolean waitingForContinue = true;
     public static int voiceFadeInDuration = 0;
@@ -83,41 +91,42 @@ public class StarRailExpressTitleScreen extends TitleScreen {
 
     public final LogoRenderer logoRenderer;
 
+    // ── Animation physics & clocks ───────────────────────────────────────────
     private final FrameAnimationRenderer frameAnimRenderer = new FrameAnimationRenderer(20.0F);
     private final FrameClock clock = new FrameClock();
-    private final Spring cameraX = new Spring(0.0F, 55.0F, 13.0F);
-    private final Spring cameraY = new Spring(0.0F, 55.0F, 13.0F);
-    private final Spring drawerOpen = new Spring(1.0F, 120.0F, 21.0F);
-    private final Spring drawerScroll = new Spring(0.0F, 155.0F, 25.0F);
-    private final List<TicketButton> tickets = new ArrayList<>();
+    private final Spring camX = new Spring(0.0F, 52.0F, 13.0F);
+    private final Spring camY = new Spring(0.0F, 52.0F, 13.0F);
+    private final Spring spotX = new Spring(0.5F, 68.0F, 14.0F);
+    private final Spring spotY = new Spring(0.72F, 68.0F, 14.0F);
+    private final Spring spotFocus = new Spring(0.0F, 72.0F, 15.0F);
+    private final Spring bulletinOpen = new Spring(0.0F, 150.0F, 22.0F);
+    private final Spring bulletinScroll = new Spring(0.0F, 165.0F, 26.0F);
 
-    private RealmsNotificationsScreen realmsNotificationsScreen;
-    private DrawerButton drawerButton;
-    private List<ChangelogLine> changelog = List.of();
-    private boolean changelogExpanded = true;
-    private float targetScroll;
-    private float thumbGrabOffset = -1.0F;
-    private int changelogHeight;
+    private final List<DeskPropWidget> props = new ArrayList<>();
+    private final List<BrassPillWidget> pills = new ArrayList<>();
+
+    private @Nullable CabinDeskAssets assets;
+    private @Nullable RealmsNotificationsScreen realmsNotificationsScreen;
+
     private boolean triedVideo;
     private boolean ambientStarted;
     private float introElapsed = INTRO_SECONDS;
     private float dt;
-    private float panoramaAngle;
-    private float cameraPush;
 
-    private String badge;
-    private String brand;
-    private String subtitle;
-    private String version;
-    private int menuX;
-    private int menuY;
-    private int menuWidth;
-    private int footerY;
-    private int drawerX;
-    private int drawerWidth;
-    private int drawerY;
-    private int drawerBodyHeight;
-    private float layoutScale;
+    // ── Bulletin modal state ─────────────────────────────────────────────────
+    private boolean bulletinExpanded = false;
+    private List<ChangelogLine> changelog = List.of();
+    private int changelogHeight;
+    private float targetScroll;
+    private float thumbGrabOffset = -1.0F;
+    private int modalX, modalY, modalW, modalH;
+
+    // ── Layout metrics ───────────────────────────────────────────────────────
+    private float deskTopY;
+    private float trayTopY;
+    private String version = "";
+    private String copyright = "";
+    private String bulletinTitle = "";
 
     public StarRailExpressTitleScreen() {
         this(false);
@@ -137,41 +146,35 @@ public class StarRailExpressTitleScreen extends TitleScreen {
         if (!client.isSameThread()) {
             LOGGER.error("setScreen called from non-game thread");
         }
-
         if (client.screen != null) {
             client.screen.removed();
         } else {
             client.setLastInputType(InputType.NONE);
         }
-        {
-            if (screen == null && client.level == null) {
-                screen = new TitleScreen();
-            } else if (screen == null && client.player.isDeadOrDying()) {
-                if (client.player.shouldShowDeathScreen()) {
-                    screen = new DeathScreen((Component) null, client.level.getLevelData().isHardcore());
-                } else {
-                    client.player.respawn();
-                }
-            }
-
-            client.screen = screen;
-            if (client.screen != null) {
-                client.screen.added();
-            }
-
-            BufferUploader.reset();
-            if (screen != null) {
-                client.mouseHandler.releaseMouse();
-                KeyMapping.releaseAll();
-                screen.init(client, client.getWindow().getGuiScaledWidth(), client.getWindow().getGuiScaledHeight());
-                client.noRender = false;
+        if (screen == null && client.level == null) {
+            screen = new TitleScreen();
+        } else if (screen == null && client.player.isDeadOrDying()) {
+            if (client.player.shouldShowDeathScreen()) {
+                screen = new DeathScreen(null, client.level.getLevelData().isHardcore());
             } else {
-                client.getSoundManager().resume();
-                client.mouseHandler.grabMouse();
+                client.player.respawn();
             }
-
-            client.updateTitle();
         }
+        client.screen = screen;
+        if (client.screen != null) {
+            client.screen.added();
+        }
+        BufferUploader.reset();
+        if (screen != null) {
+            client.mouseHandler.releaseMouse();
+            KeyMapping.releaseAll();
+            screen.init(client, client.getWindow().getGuiScaledWidth(), client.getWindow().getGuiScaledHeight());
+            client.noRender = false;
+        } else {
+            client.getSoundManager().resume();
+            client.mouseHandler.grabMouse();
+        }
+        client.updateTitle();
     }
 
     private List<String> loadChangelogLines() {
@@ -180,8 +183,8 @@ public class StarRailExpressTitleScreen extends TitleScreen {
             Optional<Resource> res = this.minecraft.getResourceManager().getResource(loc);
             if (res.isPresent()) {
                 try (InputStream is = res.get().open();
-                        BufferedReader reader = new BufferedReader(
-                                new InputStreamReader(is, StandardCharsets.UTF_8))) {
+                     BufferedReader reader = new BufferedReader(
+                             new InputStreamReader(is, StandardCharsets.UTF_8))) {
                     return reader.lines().toList();
                 }
             }
@@ -193,18 +196,25 @@ public class StarRailExpressTitleScreen extends TitleScreen {
                 "Make sure assets/starrailexpress/texts/update_logs.md is existed!");
     }
 
-
     @Override
     protected void init() {
         FrameAnimationRenderer.setInWorld(false);
+        this.clock.reset();
         if (!triedVideo && !SREClientConfig.instance().disableTitleScreenVideoBackground) {
             frameAnimRenderer.loadFrames();
             triedVideo = true;
         }
 
-        badge = I18n.get("screen.starrailexpress.loading.badge");
-        brand = ChatFormatting.stripFormatting(I18n.get("changelog.main_menu.title"));
-        subtitle = I18n.get("changelog.main_menu.subtitle");
+        String badge = I18n.exists("screen.starrailexpress.loading.badge")
+                ? I18n.get("screen.starrailexpress.loading.badge")
+                : "NO. 001  ·  MIDNIGHT EXPRESS";
+        String brand = ChatFormatting.stripFormatting(I18n.get("changelog.main_menu.title"));
+        String subtitle = I18n.get("changelog.main_menu.subtitle");
+        String continueTitle = I18n.get("changelog.continue.title");
+        String continueSub = I18n.get("changelog.continue.subtitle");
+        bulletinTitle = I18n.get("changelog.title");
+        copyright = I18n.get("changelog.copyright");
+
         version = FabricLoader.getInstance().getModContainer("starrailexpress")
                 .map(c -> c.getMetadata().getName() + " " + c.getMetadata().getVersion().getFriendlyString())
                 .orElse("RicordRailExpress 1.0.0");
@@ -212,25 +222,69 @@ public class StarRailExpressTitleScreen extends TitleScreen {
             version += I18n.get("menu.modded");
         }
 
-        tickets.clear();
-        addTicket("multiplayer", () -> minecraft.setScreen(minecraft.options.skipMultiplayerWarning
-                ? new JoinMultiplayerScreen(this) : new SafetyScreen(this)));
-        addTicket("singleplayer", () -> minecraft.setScreen(new SelectWorldScreen(this)));
-        addTicket("role_introduction", () -> minecraft.setScreen(new RoleIntroduceScreen(this)));
-        addTicket("options", () -> minecraft.setScreen(new OptionsScreen(this, minecraft.options)));
-        addTicket("train_options", () -> minecraft.setScreen(new SettingMenuScreen(this)));
-        addTicket("mod_config", () -> minecraft.setScreen(ModMenuApi.createModsScreen(this))).active =
-                FabricLoader.getInstance().isModLoaded("modmenu");
-        addTicket("join_qq", () -> Util.getPlatform().openUri(QQ_GROUP_URL));
-        addTicket("feedback", () -> Util.getPlatform().openUri(FEEDBACK_URL));
-        addTicket("original", () -> setScreenIgnoreMixins(new TitleScreen(false)));
-        addTicket("quit", minecraft::stop);
+        String mpLabel = I18n.get("menu.sre.multiplayer");
+        String spLabel = I18n.get("menu.sre.singleplayer");
+        String roleLabel = I18n.get("menu.sre.role_introduction");
 
-        layoutMenu();
-        drawerButton = null;
-        if (drawerWidth > 0) {
-            drawerButton = addWidget(new DrawerButton());
+        boolean modMenuLoaded = FabricLoader.getInstance().isModLoaded("modmenu");
+        String[] pillLabels = new String[PILL_KEYS.length];
+        boolean[] pillActive = new boolean[PILL_KEYS.length];
+        for (int i = 0; i < PILL_KEYS.length; i++) {
+            pillLabels[i] = I18n.get("menu.sre." + PILL_KEYS[i]);
+            pillActive[i] = !"mod_config".equals(PILL_KEYS[i]) || modMenuLoaded;
         }
+
+        // Bake HiDPI Skija textures once per language/label signature
+        try {
+            assets = CabinDeskAssets.acquire(minecraft);
+            String sig = String.join("|",
+                    badge, brand, subtitle, continueTitle, continueSub,
+                    mpLabel, spLabel, roleLabel, bulletinTitle,
+                    String.join(",", pillLabels), Boolean.toString(modMenuLoaded));
+            assets.ensureBaked(sig, badge, brand, subtitle, continueTitle, continueSub,
+                    mpLabel, spLabel, roleLabel, bulletinTitle, PILL_KEYS, pillLabels, pillActive);
+        } catch (Throwable t) {
+            LOGGER.error("[SRE] Failed to initialize Skija cabin title assets", t);
+            assets = null;
+        }
+
+        // Register 4 interactive desktop props (keyboard-navigable & accessible)
+        props.clear();
+        addProp("ticket", Component.translatable("menu.sre.multiplayer"), -4.2F, 0,
+                () -> minecraft.setScreen(minecraft.options.skipMultiplayerWarning
+                        ? new JoinMultiplayerScreen(this) : new SafetyScreen(this)));
+        addProp("mappass", Component.translatable("menu.sre.singleplayer"), 3.0F, 1,
+                () -> minecraft.setScreen(new SelectWorldScreen(this)));
+        addProp("dossier", Component.translatable("menu.sre.role_introduction"), -2.4F, 2,
+                () -> minecraft.setScreen(new RoleIntroduceScreen(this)));
+        addProp("telegram", Component.translatable("changelog.title"), 4.6F, 3,
+                this::toggleBulletin);
+
+        // Register 7 desk-edge brass nameplate pills (one-click utility bar)
+        pills.clear();
+        Runnable[] pillActions = {
+                () -> minecraft.setScreen(new OptionsScreen(this, minecraft.options)),
+                () -> minecraft.setScreen(new SettingMenuScreen(this)),
+                () -> {
+                    if (FabricLoader.getInstance().isModLoaded("modmenu")) {
+                        minecraft.setScreen(ModMenuApi.createModsScreen(this));
+                    }
+                },
+                () -> Util.getPlatform().openUri(QQ_GROUP_URL),
+                () -> Util.getPlatform().openUri(FEEDBACK_URL),
+                () -> setScreenIgnoreMixins(new TitleScreen(false)),
+                minecraft::stop
+        };
+        for (int i = 0; i < PILL_KEYS.length; i++) {
+            BrassPillWidget pill = addWidget(new BrassPillWidget(
+                    PILL_KEYS[i], Component.translatable("menu.sre." + PILL_KEYS[i]), pillActions[i], i));
+            pill.active = pillActive[i];
+            pills.add(pill);
+        }
+
+        computeLayout();
+
+        // Load changelog + mandatory CustomSkinLoader conflict warning
         var lines = new ArrayList<String>(loadChangelogLines());
         if (SREClient.hasCustomSkinLoaderAndNeedToWarn) {
             /**
@@ -250,64 +304,60 @@ public class StarRailExpressTitleScreen extends TitleScreen {
         realmsNotificationsScreen.init(minecraft, width, height);
     }
 
-    private TicketButton addTicket(String key, Runnable action) {
-        TicketButton ticket = addWidget(new TicketButton(Component.translatable("menu.sre." + key),
-                action, tickets.size()));
-        tickets.add(ticket);
-        return ticket;
+    private void addProp(String kind, Component title, float restAngle, int order, Runnable action) {
+        DeskPropWidget prop = addWidget(new DeskPropWidget(kind, title, restAngle, order, action));
+        props.add(prop);
     }
 
-    private void layoutMenu() {
-        menuX = Mth.clamp(width / 24, 6, 36);
-        footerY = Math.max(0, height - 27);
-        drawerWidth = width >= 480 && height >= 135 ? Mth.clamp(width / 3, 174, 310) : 0;
-        drawerX = width - menuX - drawerWidth;
-        int rightEdge = drawerWidth > 0 ? drawerX - 20 : width - menuX;
-        menuWidth = Math.max(1, Math.min(470, rightEdge - menuX - 12));
+    private void computeLayout() {
+        // Seated perspective proportions: upper 44% cabin window, lower 56% walnut detective desk
+        deskTopY = height * 0.435F;
+        float footerReserve = 16.0F;
+        float pillH = Mth.clamp(height * 0.082F, 18.0F, 26.0F);
+        trayTopY = height - footerReserve - pillH - 8.0F;
 
-        int capsuleWidth = menuWidth;
-        int[] columns = new int[tickets.size()];
-        int[] rows = new int[tickets.size()];
-        int[] sizes = new int[tickets.size()];
-        int fullRowWidth = -CAPSULE_GAP;
-        for (int i = CORE_COUNT; i < tickets.size(); i++) {
-            sizes[i] = Math.min(capsuleWidth, Math.max(34, font.width(tickets.get(i).getMessage()) + 16));
-            fullRowWidth += sizes[i] + CAPSULE_GAP;
-        }
-        int row = 0;
-        int offset = 0;
-        for (int i = CORE_COUNT; i < tickets.size(); i++) {
-            boolean groupBreak = i == SETTINGS_END && fullRowWidth > capsuleWidth;
-            if (offset > 0 && (groupBreak || offset + sizes[i] > capsuleWidth)) {
-                row++;
-                offset = 0;
-            }
-            columns[i] = offset;
-            rows[i] = row;
-            offset += sizes[i] + CAPSULE_GAP;
-        }
+        // 4 desk props arranged naturally across the emerald leather blotter
+        float stageTop = deskTopY + (trayTopY - deskTopY) * 0.14F;
+        float stageBot = trayTopY - 8.0F;
+        float stageH = Math.max(56.0F, stageBot - stageTop);
+        float stageMidY = (stageTop + stageBot) * 0.50F;
+        float sidePad = Mth.clamp(width * 0.055F, 14.0F, 52.0F);
+        float usableW = Math.max(240.0F, width - sidePad * 2.0F);
 
-        int idealHeight = 62 + CORE_COUNT * 39 + 15 + (row + 1) * 25;
-        layoutScale = Mth.clamp((footerY - 10.0F) / idealHeight, 0.15F, 1.0F);
-        menuY = Math.max(3, Math.min((int) (height * 0.12F),
-                footerY - Math.round(idealHeight * layoutScale) - 3));
-        int coreWidth = Math.min(menuWidth, Mth.clamp(Math.round(menuWidth * 0.80F), 170, 325));
-        for (int i = 0; i < CORE_COUNT; i++) {
-            tickets.get(i).setBounds(menuX, menuY + scaled(62 + 39 * i), coreWidth, scaled(33));
+        // Proportional horizontal slots (Ticket slightly hero-sized on left, Telegram compact on right)
+        float[] slotCenters = {0.165F, 0.425F, 0.665F, 0.875F};
+        float[] slotYBias = {0.04F, -0.05F, 0.03F, -0.04F};
+        float[] aspectRatios = {540.0F / 276.0F, 480.0F / 286.0F, 440.0F / 320.0F, 420.0F / 294.0F};
+        float[] maxWidthFracs = {0.295F, 0.235F, 0.215F, 0.195F};
+
+        for (int i = 0; i < props.size(); i++) {
+            float maxW = usableW * maxWidthFracs[i];
+            float maxH = stageH * (i == 0 ? 0.86F : (i == 2 ? 0.94F : 0.84F));
+            float aspect = aspectRatios[i];
+            float w = Math.min(maxW, maxH * aspect);
+            float h = w / aspect;
+            float cx = sidePad + usableW * slotCenters[i];
+            float cy = stageMidY + stageH * slotYBias[i];
+            props.get(i).setLayout(cx, cy, w, h);
         }
 
-        int capsuleY = Math.max(menuY + scaled(62 + CORE_COUNT * 39 + 9),
-                footerY - scaled(10 + (row + 1) * 25));
-        for (int i = CORE_COUNT; i < tickets.size(); i++) {
-            tickets.get(i).setBounds(menuX + columns[i], capsuleY + scaled(rows[i] * 25),
-                    sizes[i], scaled(20));
+        // 7 brass nameplate pills neatly aligned along the desk-front tray
+        float trayPad = Mth.clamp(width * 0.04F, 10.0F, 40.0F);
+        float gap = Mth.clamp(width * 0.008F, 3.0F, 8.0F);
+        float totalTrayW = Math.max(200.0F, width - trayPad * 2.0F);
+        float pillW = Math.min(96.0F, (totalTrayW - gap * (pills.size() - 1)) / pills.size());
+        float rowW = pillW * pills.size() + gap * (pills.size() - 1);
+        float startX = (width - rowW) * 0.5F;
+        float pillY = trayTopY + 4.0F;
+        for (int i = 0; i < pills.size(); i++) {
+            pills.get(i).setLayout(startX + i * (pillW + gap), pillY, pillW, pillH);
         }
-        drawerY = menuY + scaled(13);
-        drawerBodyHeight = Math.max(0, footerY - drawerY - DRAWER_HEADER_HEIGHT - 8);
-    }
 
-    private int scaled(int px) {
-        return Math.max(1, Math.round(px * layoutScale));
+        // Centered pop-out Railway Telegraph bulletin modal dimensions
+        modalW = Mth.clamp(Math.round(width * 0.62F), 240, 480);
+        modalH = Mth.clamp(Math.round(height * 0.72F), 160, 340);
+        modalX = (width - modalW) / 2;
+        modalY = (height - modalH) / 2;
     }
 
     @Override
@@ -344,215 +394,343 @@ public class StarRailExpressTitleScreen extends TitleScreen {
         return waitingForContinue ? Component.translatable("changelog.continue.title") : super.getNarrationMessage();
     }
 
+    // =========================================================================
+    // Main Render Pipeline
+    // =========================================================================
+
     @Override
     public void render(GuiGraphics g, int mouseX, int mouseY, float delta) {
         dt = clock.tick();
         if (!waitingForContinue) {
             introElapsed = Math.min(INTRO_SECONDS, introElapsed + dt);
         }
-        float transition = introElapsed / INTRO_SECONDS;
-        cameraPush = Mth.sin(transition * (float) Math.PI);
-        cameraX.step(Mth.clamp(2.0F * mouseX / width - 1.0F, -1.0F, 1.0F), dt);
-        cameraY.step(Mth.clamp(2.0F * mouseY / height - 1.0F, -1.0F, 1.0F), dt);
-        panoramaAngle = (panoramaAngle + dt * 2.0F * minecraft.options.panoramaSpeed().get().floatValue()) % 360.0F;
-        renderPanorama(g, delta);
 
+        // Camera tilt: 0 = raised window close-up cover, 1 = seated looking over detective desk
+        float rawIntro = waitingForContinue ? 0.0F : clamp01(introElapsed / INTRO_SECONDS);
+        float tilt = easeInOutCubic(clamp01(rawIntro / 0.82F));
+        float lampPower = waitingForContinue ? 0.28F : (0.28F + 0.72F * easeOutCubic(clamp01((rawIntro - 0.08F) / 0.45F)));
+
+        // Smooth mouse parallax in [-1, 1]
+        float normX = Mth.clamp(2.0F * mouseX / Math.max(1, width) - 1.0F, -1.0F, 1.0F);
+        float normY = Mth.clamp(2.0F * mouseY / Math.max(1, height) - 1.0F, -1.0F, 1.0F);
+        float px = camX.step(normX, dt);
+        float py = camY.step(normY, dt);
+
+        // Update shared exterior blizzard scene (continues seamlessly from StarRailLoadingOverlay!)
         MidnightTrainScene scene = MidnightTrainScene.shared();
         if (!(minecraft.getOverlay() instanceof StarRailLoadingOverlay)) {
-            scene.update(dt, 0.65F + 0.9F * cameraPush);
+            scene.update(dt, 0.92F + 0.35F * (1.0F - tilt));
         }
-        scene.renderTitleAtmosphere(g, width, height, 1.0F, clock.densityScale(),
-                cameraX.value(), cameraY.value());
+        float bob = scene.cabinBobOffset();
 
-        if (waitingForContinue || transition < 1.0F) {
-            renderCover(g, waitingForContinue ? 0.0F : transition);
+        // 1. Exterior storm window view (or optional user video frames inside the window)
+        renderWindowExterior(g, scene, delta, px, py, tilt);
+
+        // 2. Arched brass cabin window frame & wall sconces (mid-layer parallax + camera tilt)
+        renderCabinFrameLayer(g, px, py, tilt, bob, lampPower);
+
+        // 3. Cover brand & ticket prompt (fades up smoothly as camera tilts down to the desk)
+        if (waitingForContinue || rawIntro < 0.72F) {
+            renderWindowCover(g, rawIntro, px, py, bob);
         }
-        if (!waitingForContinue) {
-            renderMenu(g, mouseX, mouseY, delta, transition);
+
+        // 4. Seated upper-left brand nameplate floating subtly in the cabin window
+        if (!waitingForContinue && rawIntro > 0.25F) {
+            renderSeatedBrand(g, rawIntro, px, py, bob);
         }
-        renderFooter(g);
-        if (menuReady()) {
+
+        // 5. Foreground walnut detective desk + interactive props + dynamic spotlight
+        if (tilt > 0.01F) {
+            renderDetectiveDeskStage(g, mouseX, mouseY, delta, rawIntro, tilt, px, py, bob, lampPower);
+        }
+
+        // 6. Subtle floating cabin dust motes & cinema edge vignette
+        scene.renderCabinDust(g, width, height, 0.45F + 0.55F * lampPower, clock.densityScale(), px, py);
+
+        // 7. Footer version & copyright
+        renderFooter(g, tilt);
+
+        // 8. Pop-out Railway Telegraph Bulletin modal (if expanded or animating closed)
+        renderBulletinModal(g, mouseX, mouseY);
+
+        // 9. Realms notification icon (preserved compatibility)
+        if (menuReady() && !bulletinExpanded && realmsNotificationsScreen != null) {
             realmsNotificationsScreen.render(g, mouseX, mouseY, delta);
         }
     }
 
-    @Override
-    protected void renderPanorama(GuiGraphics g, float delta) {
-        float zoom = 1.05F + cameraPush * 0.12F;
+    private void renderWindowExterior(GuiGraphics g, MidnightTrainScene scene, float delta,
+                                      float px, float py, float tilt) {
         if (!SREClientConfig.instance().disableTitleScreenVideoBackground && frameAnimRenderer.hasFrames()) {
-            int drawWidth = Math.round(width * zoom);
-            int drawHeight = Math.round(height * zoom);
-            int x = Math.round((width - drawWidth) * (0.5F + 0.25F * cameraX.value()));
-            int y = Math.round((height - drawHeight) * (0.5F + 0.25F * cameraY.value()));
-            frameAnimRenderer.render(g, x, y, drawWidth, drawHeight, 1.0F);
+            float zoom = 1.06F + (1.0F - tilt) * 0.08F;
+            int dw = Math.round(width * zoom);
+            int dh = Math.round(height * zoom);
+            int x = Math.round((width - dw) * (0.5F + 0.20F * px));
+            int y = Math.round((height - dh) * (0.5F + 0.16F * py) - tilt * height * 0.12F);
+            frameAnimRenderer.render(g, x, y, dw, dh, 1.0F);
+            scene.renderTitleAtmosphere(g, width, height, 0.55F, clock.densityScale(), px, py);
             return;
         }
+        // Horizon shifts upward as the camera tilts down from the window toward the desk
+        float horizonRatio = Mth.lerp(tilt, 0.62F, 0.34F);
+        scene.renderCabinWindowView(g, width, height, 1.0F, clock.densityScale(), px, py, horizonRatio);
+    }
 
-        // CubeMap sets its own projection. An oversized viewport zooms it while preserving the aspect ratio.
-        var target = minecraft.getMainRenderTarget();
-        int viewWidth = target.viewWidth;
-        int viewHeight = target.viewHeight;
-        int drawWidth = Math.round(viewWidth * zoom);
-        int drawHeight = Math.round(viewHeight * zoom);
-        g.flush();
-        RenderSystem.viewport((viewWidth - drawWidth) / 2, (viewHeight - drawHeight) / 2,
-                drawWidth, drawHeight);
-        try {
-            CUBE_MAP.render(minecraft, 10.0F - 2.7F * cameraY.value(),
-                    -panoramaAngle + 4.0F * cameraX.value(), 1.0F);
-        } finally {
-            RenderSystem.viewport(0, 0, viewWidth, viewHeight);
+    private void renderCabinFrameLayer(GuiGraphics g, float px, float py, float tilt, float bob, float lampPower) {
+        // Cabin frame scales slightly larger on cover (close-up window) and pulls up as desk rises
+        float frameScale = Mth.lerp(tilt, 1.09F, 1.04F);
+        float fw = width * frameScale;
+        float fh = height * frameScale;
+        // Center Y shifts upward so the window sill rests right above deskTopY once seated
+        float baseCy = Mth.lerp(tilt, height * 0.52F, deskTopY - fh * 0.36F);
+        float cx = width * 0.5F - px * 9.0F;
+        float cy = baseCy - py * 5.0F + bob * 0.45F;
+
+        CabinDeskAssets.BakedLayer frame = assets != null ? assets.get("cabin_frame") : null;
+        if (frame != null) {
+            drawTransformedTexture(g, frame.id(), cx, cy, fw, fh, 0.0F, 0.0F, 0.0F, 0xFFFFFFFF);
+        }
+
+        // Warm flickering wall sconce halos on left and right mahogany pillars
+        float flicker = 0.93F + 0.07F * Mth.sin(clock.elapsed() * 4.7F) * Mth.cos(clock.elapsed() * 2.9F);
+        float lampAlpha = lampPower * flicker;
+        float sconceOffsetX = fw * (0.5F - 66.0F / 1280.0F);
+        float sconceY = cy - fh * (0.5F - 230.0F / 720.0F);
+        float glowR = Math.max(46.0F, width * 0.14F);
+        fillRadialGlow(g, cx - sconceOffsetX, sconceY, glowR, glowR * 1.15F,
+                withAlpha(WINDOW_AMBER, 0.38F * lampAlpha), withAlpha(WINDOW_AMBER, 0.0F), true);
+        fillRadialGlow(g, cx + sconceOffsetX, sconceY, glowR, glowR * 1.15F,
+                withAlpha(WINDOW_AMBER, 0.38F * lampAlpha), withAlpha(WINDOW_AMBER, 0.0F), true);
+
+        // Warm flash when switching on cabin lights during transition
+        if (!waitingForContinue && introElapsed < 0.65F) {
+            float flash = Mth.sin(clamp01(introElapsed / 0.65F) * (float) Math.PI);
+            fillRadialGlow(g, width * 0.5F, height * 0.46F, width * 0.68F, height * 0.48F,
+                    withAlpha(WINDOW_AMBER, 0.16F * flash), withAlpha(WINDOW_AMBER, 0.0F), true);
         }
     }
 
-    private void renderCover(GuiGraphics g, float transition) {
-        float leave = easeInOutCubic(transition);
-        float alpha = 1.0F - remapSmooth(transition, 0.10F, 0.68F);
-        float cx = width * 0.5F;
-        float y = height * (0.36F - leave * 0.11F);
-        float titleScale = fitText(brand, width * 0.84F, Math.min(3.0F, height / 68.0F)) * (1.0F - 0.14F * leave);
-        float verticalScale = Mth.clamp(height / 220.0F, 0.45F, 1.0F);
-        float badgeScale = fitText(badge, width * 0.72F, 0.93F * verticalScale);
-        float halfBadge = font.width(badge) * badgeScale * 0.5F + 11.0F;
-
-        if (alpha > 0.01F) {
-            fillRadialGlow(g, cx, y + 3.0F, width * 0.47F, height * 0.25F,
-                    withAlpha(INK, 0.70F * alpha), withAlpha(INK, 0.0F), false);
-            drawTicketPanel(g, cx - halfBadge, y - 21.0F * verticalScale, halfBadge * 2.0F, 15.0F * verticalScale, 4.0F,
-                    withAlpha(PANEL_BG, 0.88F * alpha), withAlpha(PANEL_BG_DEEP, 0.88F * alpha),
-                    withAlpha(BRASS_WARM, 0.65F * alpha), 0.18F * alpha);
-            drawCenteredScaled(g, font, badge, cx, y - 17.0F * verticalScale, badgeScale, withAlpha(BRASS_BRIGHT, alpha));
-
-            float titleWidth = font.width(brand) * titleScale;
-            float titleX = cx - titleWidth * 0.5F;
-            drawDiagonalSweep(g, titleX - 6.0F, y - 2.0F, titleWidth + 12.0F,
-                    titleScale * font.lineHeight + 5.0F, brandShinePhase(), 30.0F, BRASS_BRIGHT, alpha * 0.14F);
-            renderBrand(g, titleX, y, titleScale, alpha);
-            drawBrassDivider(g, cx, y + titleScale * font.lineHeight + 9.0F * verticalScale,
-                    Math.min(width * 0.32F, 170.0F) * (1.0F - leave * 0.25F), alpha);
-
-            float promptY = Math.min(height * (0.71F - 0.09F * leave), footerY - 38.0F * verticalScale);
-            renderTicketPrompt(g, cx, promptY, alpha, verticalScale);
-        }
-
-        if (cameraPush > 0.01F) {
-            drawDiagonalSweep(g, 0, 0, width, height, transition,
-                    width * 0.48F, WINDOW_AMBER, 0.25F * cameraPush);
-            fillRadialGlow(g, cx, height * 0.54F, width * 0.66F, height * 0.45F,
-                    withAlpha(WINDOW_AMBER, 0.13F * cameraPush), withAlpha(WINDOW_AMBER, 0.0F), true);
-        }
-    }
-
-    private void renderTicketPrompt(GuiGraphics g, float cx, float y, float alpha, float verticalScale) {
-        String prompt = I18n.get("changelog.continue.title");
-        String detail = I18n.get("changelog.continue.subtitle");
-        float pulse = 0.83F + 0.17F * Mth.sin(clock.elapsed() * 2.4F);
-        float halfWidth = Math.min(width * 0.37F, Math.max(font.width(prompt), font.width(detail)) * 0.5F + 24);
-        float textWidth = halfWidth * 2.0F - 18.0F;
-        drawTicketPanel(g, cx - halfWidth, y, halfWidth * 2, 33 * verticalScale, 7,
-                withAlpha(PANEL_BG, 0.87F * alpha), withAlpha(PANEL_BG_DEEP, 0.73F * alpha),
-                withAlpha(BRASS_DEEP, 0.7F * alpha), 0.15F * alpha);
-        drawCenteredScaled(g, font, prompt, cx, y + 6 * verticalScale, fitText(prompt, textWidth, 1.08F * verticalScale),
-                withAlpha(BRASS_BRIGHT, alpha * pulse));
-        drawCenteredScaled(g, font, detail, cx, y + 20 * verticalScale, fitText(detail, textWidth, 0.82F * verticalScale),
-                withAlpha(0xE0CDB2, alpha * 0.92F));
-        drawBrassDivider(g, cx, y + 33 * verticalScale, halfWidth * 0.87F, alpha * 0.72F);
-        float phase = clock.elapsed() % 3.2F / 3.2F;
-        float dot = cx + Mth.lerp(phase, -halfWidth * 0.8F, halfWidth * 0.8F);
-        fillRadialGlow(g, dot, y + 33 * verticalScale, 8, 3,
-                withAlpha(WINDOW_AMBER, alpha * 0.72F * Mth.sin(phase * (float) Math.PI)),
-                withAlpha(WINDOW_AMBER, 0.0F), true);
-    }
-
-    private void renderBrand(GuiGraphics g, float x, float y, float scale, float alpha) {
+    private void renderWindowCover(GuiGraphics g, float rawIntro, float px, float py, float bob) {
+        float leave = easeInOutCubic(clamp01(rawIntro / 0.58F));
+        float alpha = 1.0F - remapSmooth(rawIntro, 0.05F, 0.56F);
         if (alpha <= 0.01F) {
             return;
         }
-        float textWidth = font.width(brand);
-        float shine = Mth.lerp(brandShinePhase(), -13.0F, textWidth + 13.0F);
-        g.pose().pushPose();
-        g.pose().translate(x, y, 0.0F);
-        g.pose().scale(scale, scale, 1.0F);
-        int cursor = 0;
-        for (int i = 0; i < brand.length();) {
-            int next = brand.offsetByCodePoints(i, 1);
-            String glyph = brand.substring(i, next);
-            int glyphWidth = font.width(glyph);
-            float light = clamp01(1.0F - Math.abs(cursor + glyphWidth * 0.5F - shine) / 13.0F);
-            int color = lerpArgb(light, withAlpha(BRASS_BRIGHT, alpha), withAlpha(0xFFF3D4, alpha));
-            g.drawString(font, glyph, cursor, 0, color, true);
-            cursor += glyphWidth;
-            i = next;
-        }
-        g.pose().popPose();
-    }
+        float cx = width * 0.5F - px * 5.0F;
+        float titleCy = height * (0.37F - leave * 0.16F) - py * 3.0F + bob * 0.3F;
 
-    private float brandShinePhase() {
-        return ((clock.elapsed() + 1.1F) % 6.0F) / 1.35F;
-    }
-
-    private void renderMenu(GuiGraphics g, int mouseX, int mouseY, float delta, float transition) {
-        float plate = remapSmooth(transition, 0.20F, 0.57F);
-        float y = menuY + 10.0F * (1.0F - plate);
-        float titleScale = fitText(brand, menuWidth, Math.max(0.75F, 2.1F * layoutScale));
-
-        drawScaled(g, font, badge, menuX, y, fitText(badge, menuWidth, Math.max(0.66F, 0.9F * layoutScale)),
-                withAlpha(BRASS_WARM, plate), true);
-        renderBrand(g, menuX, y + scaled(14), titleScale, plate);
-        drawScaled(g, font, subtitle, menuX, y + scaled(38), fitText(subtitle, menuWidth, layoutScale),
-                withAlpha(0xE2CCAC, plate), true);
-        float ruleWidth = Math.min(menuWidth, 290);
-        float ruleY = y + scaled(53);
-        hGradient(g, menuX, ruleY, menuX + ruleWidth, ruleY + 1.0F,
-                withAlpha(BRASS_BRIGHT, plate), withAlpha(BRASS_WARM, 0.0F));
-        drawDiagonalSweep(g, menuX, ruleY - 1.0F, ruleWidth, 3.0F,
-                clock.elapsed() % 5.0F / 1.35F, 22, BRASS_BRIGHT, plate * 0.46F);
-
-        for (TicketButton ticket : tickets) {
-            ticket.animate(mouseX, mouseY, transition);
-            ticket.render(g, mouseX, mouseY, delta);
+        CabinDeskAssets.BakedLayer brandLayer = assets != null ? assets.get("cover_brand") : null;
+        if (brandLayer != null) {
+            float bw = Math.min(width * 0.72F, 430.0F) * (1.0F - leave * 0.12F);
+            float bh = bw * (brandLayer.height() / (float) brandLayer.width());
+            drawTransformedTexture(g, brandLayer.id(), cx, titleCy, bw, bh, 0.0F, 0.0F, 0.0F,
+                    withAlpha(0xFFFFFF, alpha));
+            // Periodic golden diagonal shimmer across cover title
+            float sweep = ((clock.elapsed() + 0.8F) % 5.2F) / 1.15F;
+            if (sweep < 1.0F) {
+                drawDiagonalSweep(g, cx - bw * 0.46F, titleCy - bh * 0.32F, bw * 0.92F, bh * 0.58F,
+                        sweep, 34.0F, BRASS_BRIGHT, 0.18F * alpha);
+            }
+        } else {
+            drawCenteredScaled(g, font, ChatFormatting.stripFormatting(I18n.get("changelog.main_menu.title")),
+                    cx, titleCy, 2.0F, withAlpha(BRASS_BRIGHT, alpha));
         }
 
-        if (drawerButton != null) {
-            renderDrawer(g, mouseX, mouseY, delta, remapSmooth(transition, 0.46F, 0.91F));
+        // Ticket-notched "Press any key to board" prompt below center
+        float promptCy = height * (0.74F - leave * 0.08F) - py * 4.0F;
+        float pulse = 0.84F + 0.16F * Mth.sin(clock.elapsed() * 2.5F);
+        CabinDeskAssets.BakedLayer promptLayer = assets != null ? assets.get("cover_prompt") : null;
+        if (promptLayer != null) {
+            float pw = Math.min(width * 0.54F, 286.0F);
+            float ph = pw * (promptLayer.height() / (float) promptLayer.width());
+            drawTransformedTexture(g, promptLayer.id(), cx, promptCy, pw, ph, 0.0F, 0.0F, 0.0F,
+                    withAlpha(0xFFFFFF, alpha * pulse));
+            // Travelling warm lantern spark gliding along the bottom border of the prompt ticket
+            float phase = (clock.elapsed() % 3.0F) / 3.0F;
+            float dotX = cx + Mth.lerp(phase, -pw * 0.38F, pw * 0.38F);
+            float dotEnv = Mth.sin(phase * (float) Math.PI);
+            fillRadialGlow(g, dotX, promptCy + ph * 0.40F, 14.0F, 4.5F,
+                    withAlpha(WINDOW_AMBER, 0.80F * dotEnv * alpha), withAlpha(WINDOW_AMBER, 0.0F), true);
+        } else {
+            drawCenteredScaled(g, font, I18n.get("changelog.continue.title"),
+                    cx, promptCy, 1.1F, withAlpha(BRASS_BRIGHT, alpha * pulse));
         }
     }
 
-    private void renderFooter(GuiGraphics g) {
-        String copyright = I18n.get("changelog.copyright");
-        int y = height - 22;
-        float available = width - menuX * 2.0F;
-        drawScaled(g, font, version, menuX, y, fitText(version, available, 0.87F),
-                0xFFCFBEA5, true);
-        drawScaled(g, font, copyright, menuX, y + 11, fitText(copyright, available, 0.81F),
-                0xFFC0AB90, true);
+    private void renderSeatedBrand(GuiGraphics g, float rawIntro, float px, float py, float bob) {
+        float appear = remapSmooth(rawIntro, 0.30F, 0.78F);
+        if (appear <= 0.01F) {
+            return;
+        }
+        CabinDeskAssets.BakedLayer hud = assets != null ? assets.get("hud_brand") : null;
+        float x = Mth.clamp(width * 0.125F, 26.0F, 86.0F) - px * 6.0F;
+        float y = Mth.clamp(height * 0.085F, 14.0F, 34.0F) - py * 3.0F + bob * 0.35F + (1.0F - appear) * 10.0F;
+        if (hud != null) {
+            float hw = Math.min(width * 0.36F, 215.0F);
+            float hh = hw * (hud.height() / (float) hud.width());
+            drawTransformedTexture(g, hud.id(), x + hw * 0.5F, y + hh * 0.5F, hw, hh,
+                    0.0F, 0.0F, 0.0F, withAlpha(0xFFFFFF, appear));
+            float sweep = (clock.elapsed() % 5.6F) / 1.2F;
+            if (sweep < 1.0F) {
+                drawDiagonalSweep(g, x, y, hw, hh * 0.85F, sweep, 22.0F, BRASS_BRIGHT, 0.14F * appear);
+            }
+        }
     }
 
-    private float fitText(String text, float available, float maxScale) {
-        return Math.min(maxScale, Math.max(1.0F, available) / Math.max(1, font.width(text)));
+    private void renderDetectiveDeskStage(GuiGraphics g, int mouseX, int mouseY, float delta,
+                                          float rawIntro, float tilt, float px, float py, float bob, float lampPower) {
+        // Desk rises from below bottom edge into the lower 56% of viewport
+        float slideY = (1.0F - tilt) * (height - deskTopY + 34.0F);
+        float deskOffsetX = -px * 13.0F;
+        float deskOffsetY = slideY - py * 6.0F + bob * 0.25F;
+        float deskH = height - deskTopY + 26.0F;
+
+        // 1. Walnut desk & emerald leather blotter surface
+        CabinDeskAssets.BakedLayer deskLayer = assets != null ? assets.get("desk_surface") : null;
+        if (deskLayer != null) {
+            float dw = width + 40.0F;
+            drawTransformedTexture(g, deskLayer.id(),
+                    width * 0.5F + deskOffsetX * 0.7F, deskTopY + deskH * 0.5F - 12.0F + deskOffsetY,
+                    dw, deskH + 18.0F, 0.0F, 0.0F, 0.0F, 0xFFFFFFFF);
+        } else {
+            g.fill(0, Math.round(deskTopY + deskOffsetY), width, height, 0xFF1A110C);
+        }
+
+        // 2. Determine hovered prop/pill to drive the dramatic desk-lamp spotlight target
+        DeskPropWidget hoveredProp = null;
+        BrassPillWidget hoveredPill = null;
+        if (menuReady() && !bulletinExpanded) {
+            for (DeskPropWidget prop : props) {
+                if (prop.isPointerOver(mouseX, mouseY, deskOffsetX, deskOffsetY) || prop.isFocused()) {
+                    hoveredProp = prop;
+                    break;
+                }
+            }
+            if (hoveredProp == null) {
+                for (BrassPillWidget pill : pills) {
+                    if (pill.active && (pill.isPointerOver(mouseX, mouseY, deskOffsetX * 0.5F, deskOffsetY) || pill.isFocused())) {
+                        hoveredPill = pill;
+                        break;
+                    }
+                }
+            }
+        }
+
+        float targetSpotX;
+        float targetSpotY;
+        float targetFocus;
+        if (hoveredProp != null) {
+            targetSpotX = (hoveredProp.cx + deskOffsetX) / Math.max(1.0F, width);
+            targetSpotY = (hoveredProp.cy + deskOffsetY) / Math.max(1.0F, height);
+            targetFocus = 1.0F;
+        } else if (hoveredPill != null) {
+            targetSpotX = (hoveredPill.baseX + hoveredPill.w * 0.5F + deskOffsetX * 0.5F) / Math.max(1.0F, width);
+            targetSpotY = (hoveredPill.baseY + hoveredPill.h * 0.5F + deskOffsetY) / Math.max(1.0F, height);
+            targetFocus = 0.72F;
+        } else {
+            targetSpotX = 0.42F + px * 0.16F;
+            targetSpotY = (deskTopY + (trayTopY - deskTopY) * 0.48F) / Math.max(1.0F, height) + py * 0.06F;
+            targetFocus = 0.0F;
+        }
+        float sx = spotX.step(targetSpotX, dt) * width;
+        float sy = spotY.step(targetSpotY, dt) * height;
+        float focusAmt = clamp01(spotFocus.step(targetFocus, dt));
+
+        // 3. Dramatic theater shadow over desk (darkens peripheral area slightly when focusing a prop)
+        float theaterShade = (0.14F + focusAmt * 0.22F) * tilt;
+        if (theaterShade > 0.01F) {
+            vGradient(g, 0, deskTopY + deskOffsetY, width, height,
+                    withAlpha(0x050406, theaterShade * 0.75F),
+                    withAlpha(0x050406, theaterShade * 1.15F));
+        }
+
+        // 4. Desk-lamp spotlight pool beneath props (illuminates leather & walnut around focused object)
+        float lampFlicker = 0.95F + 0.05F * Mth.sin(clock.elapsed() * 3.8F);
+        float spotRadiusX = Mth.lerp(focusAmt, width * 0.34F, width * 0.22F);
+        float spotRadiusY = Mth.lerp(focusAmt, height * 0.28F, height * 0.19F);
+        fillRadialGlow(g, sx, sy, spotRadiusX * 1.45F, spotRadiusY * 1.45F,
+                withAlpha(WINDOW_AMBER, (0.20F + focusAmt * 0.12F) * lampPower * lampFlicker),
+                withAlpha(WINDOW_AMBER, 0.0F), true);
+        fillRadialGlow(g, sx, sy, spotRadiusX * 0.62F, spotRadiusY * 0.62F,
+                withAlpha(0xFFE9B5, (0.14F + focusAmt * 0.14F) * lampPower * lampFlicker),
+                withAlpha(WINDOW_AMBER, 0.0F), true);
+
+        // 5. Render the 4 interactive desk props (non-hovered first, hovered prop on top!)
+        for (DeskPropWidget prop : props) {
+            prop.updateAnim(mouseX, mouseY, rawIntro, deskOffsetX, deskOffsetY, prop == hoveredProp);
+        }
+        for (DeskPropWidget prop : props) {
+            if (prop != hoveredProp) {
+                prop.renderProp(g, deskOffsetX, deskOffsetY, focusAmt, false);
+            }
+        }
+        if (hoveredProp != null) {
+            hoveredProp.renderProp(g, deskOffsetX, deskOffsetY, focusAmt, true);
+        }
+
+        // 6. Subtle volumetric warm lamp beam slanting from upper-left desk lamp toward spotlight focus
+        if (lampPower > 0.05F) {
+            float lampOriginX = width * 0.08F;
+            float lampOriginY = deskTopY - 22.0F + deskOffsetY;
+            float coneAlpha = (0.045F + focusAmt * 0.045F) * lampPower * tilt;
+            fillQuad(g,
+                    lampOriginX - 18.0F, lampOriginY, withAlpha(WINDOW_AMBER, coneAlpha),
+                    sx - spotRadiusX * 0.55F, sy + spotRadiusY * 0.25F, withAlpha(WINDOW_AMBER, 0.0F),
+                    sx + spotRadiusX * 0.55F, sy + spotRadiusY * 0.15F, withAlpha(WINDOW_AMBER, 0.0F),
+                    lampOriginX + 26.0F, lampOriginY, withAlpha(WINDOW_AMBER, coneAlpha),
+                    true);
+        }
+
+        // 7. Render the 7 brass nameplate pills neatly along the desk-front tray
+        for (BrassPillWidget pill : pills) {
+            pill.updateAnim(mouseX, mouseY, rawIntro, deskOffsetX * 0.5F, deskOffsetY, pill == hoveredPill);
+            pill.renderPill(g, deskOffsetX * 0.5F, deskOffsetY);
+        }
+    }
+
+    private void renderFooter(GuiGraphics g, float tilt) {
+        float alpha = 0.58F + 0.36F * tilt;
+        float pad = Mth.clamp(width * 0.025F, 8.0F, 22.0F);
+        float y = height - 11.5F;
+        drawScaled(g, font, version, pad, y, 0.78F, withAlpha(0xD5C2A4, alpha), true);
+        float cw = font.width(copyright) * 0.78F;
+        drawScaled(g, font, copyright, width - pad - cw, y, 0.78F, withAlpha(0xB8A386, alpha), true);
+    }
+
+    // =========================================================================
+    // Pop-Out Railway Telegraph Bulletin (Changelog Modal)
+    // =========================================================================
+
+    private void toggleBulletin() {
+        bulletinExpanded = !bulletinExpanded;
+        thumbGrabOffset = -1.0F;
+        if (ambientEnabled()) {
+            minecraft.getSoundManager().play(SimpleSoundInstance.forUI(TMMSounds.ITEM_REVOLVER_CLICK,
+                    bulletinExpanded ? 1.15F : 0.92F, 0.12F));
+        }
     }
 
     private void parseChangelog(List<String> rawLines) {
         List<ChangelogLine> wrapped = new ArrayList<>();
-        int textWidth = Math.max(130, drawerWidth - 28);
+        int textWidth = Math.max(150, modalW - 44);
         int y = 0;
         for (String line : rawLines) {
             if (line.isEmpty()) {
-                y += 8;
+                y += 7;
                 continue;
             }
             int heading = line.startsWith("###") ? 3 : line.startsWith("##") ? 2 : line.startsWith("#") ? 1 : 0;
             int lineHeight = switch (heading) {
                 case 1 -> 16;
-                case 2 -> 13;
-                case 3 -> 14;
+                case 2 -> 14;
+                case 3 -> 13;
                 default -> 12;
             };
             int color = switch (heading) {
-                case 1 -> 0xFFFFF4DC;
-                case 2 -> 0xFFF5E8C8;
-                case 3 -> 0xFFE8D8B0;
-                default -> 0xFFD5C7B6;
+                case 1 -> 0xFFFFF2CF;
+                case 2 -> 0xFFF2CF84;
+                case 3 -> 0xFFE5CFA4;
+                default -> 0xFFD9CCBC;
             };
             Component text = heading == 0 ? Component.literal(line)
                     : Component.literal(line.substring(heading).trim()).withStyle(ChatFormatting.BOLD);
@@ -563,100 +741,113 @@ public class StarRailExpressTitleScreen extends TitleScreen {
         }
         changelog = wrapped;
         changelogHeight = y;
-        targetScroll = Mth.clamp(targetScroll, 0, maxDrawerScroll(drawerBodyHeight));
-        drawerScroll.snap(Mth.clamp(drawerScroll.value(), 0, maxDrawerScroll(drawerBodyHeight)));
-        thumbGrabOffset = -1.0F;
+        targetScroll = Mth.clamp(targetScroll, 0.0F, maxModalScroll());
+        bulletinScroll.snap(targetScroll);
     }
 
-    private void renderDrawer(GuiGraphics g, int mouseX, int mouseY, float delta, float alpha) {
-        drawerButton.setAlpha(alpha);
-        drawerButton.render(g, mouseX, mouseY, delta);
-        int bodyHeight = Math.round(drawerBodyHeight * clamp01(drawerOpen.step(changelogExpanded ? 1.0F : 0.0F, dt)));
-        int bodyTop = drawerBodyTop();
-        drawerScroll.step(targetScroll, dt);
-        if (alpha <= 0.01F || bodyHeight < 3) {
+    private int maxModalScroll() {
+        int visible = Math.max(20, modalH - 54);
+        return Math.max(0, changelogHeight - visible);
+    }
+
+    private void renderBulletinModal(GuiGraphics g, int mouseX, int mouseY) {
+        float open = clamp01(bulletinOpen.step(bulletinExpanded ? 1.0F : 0.0F, dt));
+        bulletinScroll.step(targetScroll, dt);
+        if (open <= 0.01F) {
             return;
         }
 
-        drawTicketPanel(g, drawerX, bodyTop, drawerWidth, bodyHeight, 6.0F,
-                withAlpha(SRETheme.SURFACE_TOP, 0.94F * alpha), withAlpha(PANEL_BG_DEEP, 0.91F * alpha),
-                withAlpha(BRASS_DEEP, 0.71F * alpha), 0.10F * alpha);
-        if (bodyHeight < 18) {
-            return;
-        }
+        // Dimmed backdrop behind the telegraph dispatch
+        g.fill(0, 0, width, height, withAlpha(0x050406, 0.66F * open));
 
-        int top = bodyTop + 5;
-        int bottom = bodyTop + bodyHeight - 5;
-        int x = drawerX + 12;
-        float scroll = Mth.clamp(drawerScroll.value(), 0, maxDrawerScroll(drawerBodyHeight));
-        g.enableScissor(drawerX + 3, top, drawerX + drawerWidth - 9, bottom);
-        try {
-            int baseline = top + 3 - Math.round(scroll);
-            for (ChangelogLine line : changelog) {
-                int y = baseline + line.y();
-                if (y >= bottom) {
-                    break;
+        float scale = Mth.lerp(easeOutCubic(open), 0.90F, 1.0F);
+        float cx = modalX + modalW * 0.5F;
+        float cy = modalY + modalH * 0.5F + (1.0F - open) * 14.0F;
+        float drawW = modalW * scale;
+        float drawH = modalH * scale;
+        float x = cx - drawW * 0.5F;
+        float y = cy - drawH * 0.5F;
+
+        // Soft warm shadow + chamfered brass dispatch frame
+        fillRadialGlow(g, cx, cy, drawW * 0.65F, drawH * 0.65F,
+                withAlpha(0x020203, 0.65F * open), withAlpha(0x020203, 0.0F), false);
+        drawTicketPanel(g, x, y, drawW, drawH, 10.0F,
+                withAlpha(0x1C1510, 0.97F * open), withAlpha(0x110D0A, 0.97F * open),
+                withAlpha(BRASS_WARM, 0.92F * open), 0.42F * open);
+
+        // Telegraph header strip
+        float headerH = 30.0F;
+        vGradient(g, x + 2, y + 2, x + drawW - 2, y + headerH,
+                withAlpha(0x2D2014, 0.95F * open), withAlpha(0x1B140E, 0.95F * open));
+        hGradient(g, x + 12, y + headerH, x + drawW - 12, y + headerH + 1.0F,
+                withAlpha(BRASS_BRIGHT, 0.85F * open), withAlpha(BRASS_WARM, 0.15F * open));
+
+        drawScaled(g, font, "RAILWAY TELEGRAPH  ·  " + bulletinTitle,
+                x + 14.0F, y + 11.0F, 1.0F, withAlpha(BRASS_BRIGHT, open), true);
+
+        // Close [×] button at top-right of modal
+        int closeX = Math.round(x + drawW - 26);
+        int closeY = Math.round(y + 6);
+        boolean closeHover = contains(mouseX, mouseY, closeX, closeY, 18, 18);
+        drawTicketPanel(g, closeX, closeY, 18, 18, 3.0F,
+                withAlpha(closeHover ? 0x5A2422 : 0x2B2017, 0.95F * open),
+                withAlpha(closeHover ? 0x3D1716 : 0x1A130E, 0.95F * open),
+                withAlpha(closeHover ? 0xE67B73 : BRASS_DEEP, 0.90F * open), 0.18F * open);
+        drawCenteredScaled(g, font, "×", closeX + 9.0F, closeY + 5.0F, 1.05F,
+                withAlpha(closeHover ? 0xFFFFDFDC : BRASS_BRIGHT, open));
+
+        // Scissored scrollable dispatch body
+        int bodyTop = Math.round(y + headerH + 8);
+        int bodyBot = Math.round(y + drawH - 12);
+        int textX = Math.round(x + 16);
+        int bodyRight = Math.round(x + drawW - 18);
+        if (bodyBot > bodyTop + 12 && open > 0.25F) {
+            float scroll = Mth.clamp(bulletinScroll.value(), 0.0F, maxModalScroll());
+            g.enableScissor(Math.round(x + 4), bodyTop, bodyRight, bodyBot);
+            try {
+                int baseY = bodyTop + 4 - Math.round(scroll);
+                for (ChangelogLine line : changelog) {
+                    int ly = baseY + line.y();
+                    if (ly >= bodyBot) {
+                        break;
+                    }
+                    if (ly + font.lineHeight > bodyTop) {
+                        g.drawString(font, line.text(), textX, ly, multiplyAlpha(line.color(), open), false);
+                    }
                 }
-                if (y + font.lineHeight > top) {
-                    g.drawString(font, line.text(), x, y, multiplyAlpha(line.color(), alpha), false);
-                }
+                int shade = Math.min(18, (bodyBot - bodyTop) / 3);
+                vGradient(g, x + 4, bodyTop, bodyRight, bodyTop + shade,
+                        withAlpha(0x18120E, 0.95F * open * clamp01(scroll / 12.0F)), withAlpha(0x18120E, 0.0F));
+                vGradient(g, x + 4, bodyBot - shade, bodyRight, bodyBot,
+                        withAlpha(0x120E0B, 0.0F),
+                        withAlpha(0x120E0B, 0.95F * open * clamp01((maxModalScroll() - scroll) / 14.0F)));
+            } finally {
+                g.disableScissor();
             }
-            int shadeHeight = Math.min(15, (bottom - top) / 2);
-            vGradient(g, drawerX + 3, top, drawerX + drawerWidth - 9, top + shadeHeight,
-                    withAlpha(PANEL_BG, alpha * 0.95F * clamp01(scroll / 10.0F)), withAlpha(PANEL_BG, 0));
-            vGradient(g, drawerX + 3, bottom - shadeHeight, drawerX + drawerWidth - 9, bottom,
-                    withAlpha(PANEL_BG_DEEP, 0),
-                    withAlpha(PANEL_BG_DEEP, alpha * 0.95F * clamp01((maxDrawerScroll(bodyHeight) - scroll) / 12.0F)));
-        } finally {
-            g.disableScissor();
-        }
 
-        Scrollbar bar = scrollbar(bodyHeight);
-        if (bar != null) {
-            int barX = drawerX + drawerWidth - 8;
-            g.fill(barX, bar.top(), barX + 3, bar.top() + bar.height(), withAlpha(BRASS_DEEP, 0.27F * alpha));
-            int y = Math.round(bar.thumbY());
-            int color = thumbGrabOffset >= 0 || contains(mouseX, mouseY, barX - 3, bar.top(), 7, bar.height())
-                    ? BRASS_BRIGHT : BRASS_WARM;
-            g.fill(barX, y, barX + 3, y + bar.thumbHeight(), withAlpha(color, 0.85F * alpha));
+            // Scrollbar
+            int maxScroll = maxModalScroll();
+            if (maxScroll > 0) {
+                int trackTop = bodyTop + 4;
+                int trackH = bodyBot - bodyTop - 8;
+                int thumbH = Mth.clamp(Math.round(trackH * (float) trackH / Math.max(1, changelogHeight)), 18, trackH - 1);
+                float frac = clamp01(scroll / maxScroll);
+                int thumbY = trackTop + Math.round(frac * (trackH - thumbH));
+                int barX = Math.round(x + drawW - 11);
+                g.fill(barX, trackTop, barX + 4, trackTop + trackH, withAlpha(BRASS_DEEP, 0.30F * open));
+                boolean barHot = thumbGrabOffset >= 0 || contains(mouseX, mouseY, barX - 3, trackTop, 10, trackH);
+                g.fill(barX, thumbY, barX + 4, thumbY + thumbH,
+                        withAlpha(barHot ? BRASS_BRIGHT : BRASS_WARM, 0.88F * open));
+            }
         }
     }
 
-    private int drawerBodyTop() {
-        return drawerY + DRAWER_HEADER_HEIGHT + 3;
-    }
-
-    private int maxDrawerScroll(int bodyHeight) {
-        return Math.max(0, changelogHeight - Math.max(0, bodyHeight - 16));
-    }
-
-    private int visibleDrawerHeight() {
-        return Math.round(drawerBodyHeight * clamp01(drawerOpen.value()));
-    }
-
-    private @Nullable Scrollbar scrollbar(int bodyHeight) {
-        int track = bodyHeight - 16;
-        int maxScroll = maxDrawerScroll(drawerBodyHeight);
-        if (track < 20 || maxScroll == 0) {
-            return null;
-        }
-        int thumbHeight = Mth.clamp(Math.round(track * (float) track / changelogHeight), 12, track - 1);
-        int top = drawerBodyTop() + 8;
-        float fraction = clamp01(drawerScroll.value() / maxScroll);
-        return new Scrollbar(top, track, thumbHeight, top + fraction * (track - thumbHeight));
-    }
-
-    private void scrollTo(float scroll) {
-        targetScroll = Mth.clamp(scroll, 0, maxDrawerScroll(drawerBodyHeight));
-    }
-
-    private void dragScrollbar(Scrollbar bar, double mouseY) {
-        float fraction = ((float) mouseY - bar.top() - thumbGrabOffset) / (bar.height() - bar.thumbHeight());
-        scrollTo(clamp01(fraction) * maxDrawerScroll(drawerBodyHeight));
-    }
+    // =========================================================================
+    // Input Handling
+    // =========================================================================
 
     private boolean menuReady() {
-        return !waitingForContinue && introElapsed >= INTRO_SECONDS;
+        return !waitingForContinue && introElapsed >= INTRO_SECONDS * 0.72F;
     }
 
     @Override
@@ -665,15 +856,23 @@ public class StarRailExpressTitleScreen extends TitleScreen {
             startTransition();
             return true;
         }
-        if (!menuReady() || keyCode == GLFW.GLFW_KEY_ESCAPE) {
-            return true;
-        }
-        if (drawerButton != null && drawerButton.isFocused() && changelogExpanded) {
-            if (keyCode == GLFW.GLFW_KEY_PAGE_UP || keyCode == GLFW.GLFW_KEY_PAGE_DOWN) {
-                float page = Math.max(1, drawerBodyHeight - 28);
-                scrollTo(targetScroll + (keyCode == GLFW.GLFW_KEY_PAGE_UP ? -page : page));
+        if (bulletinExpanded) {
+            if (keyCode == GLFW.GLFW_KEY_ESCAPE) {
+                toggleBulletin();
                 return true;
             }
+            if (keyCode == GLFW.GLFW_KEY_PAGE_UP || keyCode == GLFW.GLFW_KEY_UP) {
+                targetScroll = Mth.clamp(targetScroll - 48.0F, 0.0F, maxModalScroll());
+                return true;
+            }
+            if (keyCode == GLFW.GLFW_KEY_PAGE_DOWN || keyCode == GLFW.GLFW_KEY_DOWN) {
+                targetScroll = Mth.clamp(targetScroll + 48.0F, 0.0F, maxModalScroll());
+                return true;
+            }
+            return true;
+        }
+        if (!menuReady() || keyCode == GLFW.GLFW_KEY_ESCAPE) {
+            return true;
         }
         return super.keyPressed(keyCode, scanCode, modifiers);
     }
@@ -682,6 +881,9 @@ public class StarRailExpressTitleScreen extends TitleScreen {
     public boolean charTyped(char codePoint, int modifiers) {
         if (waitingForContinue) {
             startTransition();
+            return true;
+        }
+        if (bulletinExpanded) {
             return true;
         }
         return super.charTyped(codePoint, modifiers);
@@ -696,24 +898,40 @@ public class StarRailExpressTitleScreen extends TitleScreen {
         if (!menuReady()) {
             return true;
         }
-        if (button == 0 && drawerButton != null && changelogExpanded) {
-            Scrollbar bar = scrollbar(visibleDrawerHeight());
-            if (bar != null && contains(mouseX, mouseY, drawerX + drawerWidth - 12, bar.top(), 12, bar.height())) {
-                float offset = (float) mouseY - bar.thumbY();
-                thumbGrabOffset = offset >= 0 && offset < bar.thumbHeight() ? offset : bar.thumbHeight() * 0.5F;
-                dragScrollbar(bar, mouseY);
-                return true;
+        if (bulletinExpanded) {
+            if (button == 0) {
+                // Close button or clicking outside modal closes the telegraph
+                if (contains(mouseX, mouseY, modalX + modalW - 28, modalY + 4, 22, 22)
+                        || !contains(mouseX, mouseY, modalX, modalY, modalW, modalH)) {
+                    toggleBulletin();
+                    return true;
+                }
+                int maxScroll = maxModalScroll();
+                if (maxScroll > 0) {
+                    int trackTop = modalY + 42;
+                    int trackH = modalH - 58;
+                    int barX = modalX + modalW - 14;
+                    if (contains(mouseX, mouseY, barX, trackTop, 14, trackH)) {
+                        int thumbH = Mth.clamp(Math.round(trackH * (float) trackH / Math.max(1, changelogHeight)), 18, trackH - 1);
+                        float frac = clamp01(bulletinScroll.value() / maxScroll);
+                        float thumbY = trackTop + frac * (trackH - thumbH);
+                        float offset = (float) mouseY - thumbY;
+                        thumbGrabOffset = (offset >= 0 && offset <= thumbH) ? offset : thumbH * 0.5F;
+                        dragModalScrollbar(mouseY, trackTop, trackH, thumbH, maxScroll);
+                        return true;
+                    }
+                }
             }
+            return true;
         }
         return super.mouseClicked(mouseX, mouseY, button)
-                || realmsNotificationsScreen.mouseClicked(mouseX, mouseY, button);
+                || (realmsNotificationsScreen != null && realmsNotificationsScreen.mouseClicked(mouseX, mouseY, button));
     }
 
     @Override
     public boolean mouseScrolled(double mouseX, double mouseY, double horizontal, double vertical) {
-        if (menuReady() && drawerButton != null && changelogExpanded
-                && contains(mouseX, mouseY, drawerX, drawerBodyTop(), drawerWidth, visibleDrawerHeight())) {
-            scrollTo(targetScroll - (float) vertical * 26.0F);
+        if (bulletinExpanded) {
+            targetScroll = Mth.clamp(targetScroll - (float) vertical * 28.0F, 0.0F, maxModalScroll());
             return true;
         }
         return super.mouseScrolled(mouseX, mouseY, horizontal, vertical);
@@ -721,10 +939,13 @@ public class StarRailExpressTitleScreen extends TitleScreen {
 
     @Override
     public boolean mouseDragged(double mouseX, double mouseY, int button, double dragX, double dragY) {
-        if (button == 0 && thumbGrabOffset >= 0) {
-            Scrollbar bar = scrollbar(visibleDrawerHeight());
-            if (bar != null) {
-                dragScrollbar(bar, mouseY);
+        if (bulletinExpanded && button == 0 && thumbGrabOffset >= 0.0F) {
+            int maxScroll = maxModalScroll();
+            if (maxScroll > 0) {
+                int trackTop = modalY + 42;
+                int trackH = modalH - 58;
+                int thumbH = Mth.clamp(Math.round(trackH * (float) trackH / Math.max(1, changelogHeight)), 18, trackH - 1);
+                dragModalScrollbar(mouseY, trackTop, trackH, thumbH, maxScroll);
             }
             return true;
         }
@@ -733,11 +954,17 @@ public class StarRailExpressTitleScreen extends TitleScreen {
 
     @Override
     public boolean mouseReleased(double mouseX, double mouseY, int button) {
-        if (button == 0 && thumbGrabOffset >= 0) {
+        if (button == 0 && thumbGrabOffset >= 0.0F) {
             thumbGrabOffset = -1.0F;
             return true;
         }
         return super.mouseReleased(mouseX, mouseY, button);
+    }
+
+    private void dragModalScrollbar(double mouseY, int trackTop, int trackH, int thumbH, int maxScroll) {
+        float denom = Math.max(1.0F, trackH - thumbH);
+        float frac = clamp01(((float) mouseY - trackTop - thumbGrabOffset) / denom);
+        targetScroll = frac * maxScroll;
     }
 
     @Override
@@ -760,7 +987,8 @@ public class StarRailExpressTitleScreen extends TitleScreen {
         waitingForContinue = false;
         introElapsed = 0.0F;
         if (ambientEnabled()) {
-            minecraft.getSoundManager().play(SimpleSoundInstance.forUI(TMMSounds.AMBIENT_TRAIN_HORN, 1.0F, 0.20F));
+            minecraft.getSoundManager().play(SimpleSoundInstance.forUI(TMMSounds.AMBIENT_TRAIN_HORN, 1.0F, 0.22F));
+            minecraft.getSoundManager().play(SimpleSoundInstance.forUI(TMMSounds.BLOCK_LIGHT_TOGGLE, 0.95F, 0.16F));
         }
     }
 
@@ -775,25 +1003,204 @@ public class StarRailExpressTitleScreen extends TitleScreen {
         }
     }
 
-    private static boolean contains(double mouseX, double mouseY, int x, int y, int w, int h) {
-        return mouseX >= x && mouseX < x + w && mouseY >= y && mouseY < y + h;
+    private static boolean contains(double mx, double my, float x, float y, float w, float h) {
+        return mx >= x && mx < x + w && my >= y && my < y + h;
     }
 
     private record ChangelogLine(FormattedCharSequence text, int y, int color) {
     }
 
-    private record Scrollbar(int top, int height, int thumbHeight, float thumbY) {
-    }
+    // =========================================================================
+    // Interactive Desk Prop Widget (First-Class Ticket / Route Pass / Dossier / Telegraph)
+    // =========================================================================
 
-    private final class DrawerButton extends AbstractButton {
-        DrawerButton() {
-            super(drawerX, drawerY, drawerWidth, DRAWER_HEADER_HEIGHT, Component.translatable("changelog.title"));
+    private final class DeskPropWidget extends AbstractButton {
+        private final String kind;
+        private final float restAngle;
+        private final int order;
+        private final Runnable action;
+        private final Spring hoverSpring = new Spring(0.0F, 195.0F, 19.0F);
+        private final Spring cardSlideSpring = new Spring(0.0F, 160.0F, 17.0F);
+
+        float cx, cy, baseW, baseH;
+        private float appearAlpha = 1.0F;
+        private float dropOffset = 0.0F;
+        private float dropScale = 1.0F;
+        private float sweep = 1.0F;
+        private boolean wasHovered;
+
+        DeskPropWidget(String kind, Component title, float restAngle, int order, Runnable action) {
+            super(0, 0, 10, 10, title);
+            this.kind = kind;
+            this.restAngle = restAngle;
+            this.order = order;
+            this.action = action;
+        }
+
+        void setLayout(float cx, float cy, float w, float h) {
+            this.cx = cx;
+            this.cy = cy;
+            this.baseW = w;
+            this.baseH = h;
+            setRectangle(Math.round(w), Math.round(h), Math.round(cx - w * 0.5F), Math.round(cy - h * 0.5F));
+        }
+
+        boolean isPointerOver(double mx, double my, float offsetX, float offsetY) {
+            return contains(mx, my, cx + offsetX - baseW * 0.48F, cy + offsetY - baseH * 0.48F,
+                    baseW * 0.96F, baseH * 0.96F);
+        }
+
+        void updateAnim(int mouseX, int mouseY, float rawIntro, float offsetX, float offsetY, boolean highlighted) {
+            float start = 0.28F + order * 0.095F;
+            float phase = clamp01((rawIntro - start) / 0.36F);
+            appearAlpha = smoothstep(phase);
+            float back = easeOutBack(phase);
+            dropOffset = (1.0F - back) * 24.0F;
+            dropScale = Mth.lerp(easeOutCubic(phase), 1.12F, 1.0F);
+
+            boolean pointer = menuReady() && !bulletinExpanded && isPointerOver(mouseX, mouseY, offsetX, offsetY);
+            if (pointer && !wasHovered) {
+                sweep = 0.0F;
+                hoverSpring.impulse(1.8F);
+                if (ambientEnabled()) {
+                    minecraft.getSoundManager().play(SimpleSoundInstance.forUI(
+                            TMMSounds.ITEM_REVOLVER_CLICK, 1.38F + order * 0.07F, 0.09F));
+                }
+            }
+            wasHovered = pointer;
+            sweep = Math.min(1.0F, sweep + dt / 0.56F);
+            hoverSpring.step(highlighted ? 1.0F : 0.0F, dt);
+            cardSlideSpring.step(highlighted && "dossier".equals(kind) ? 1.0F : 0.0F, dt);
+
+            setRectangle(Math.round(baseW), Math.round(baseH),
+                    Math.round(cx + offsetX - baseW * 0.5F),
+                    Math.round(cy + offsetY - baseH * 0.5F));
+        }
+
+        void renderProp(GuiGraphics g, float offsetX, float offsetY, float sceneFocus, boolean isFocusedProp) {
+            if (appearAlpha <= 0.01F) {
+                return;
+            }
+            float hv = clamp01(hoverSpring.value());
+            float drawCx = cx + offsetX;
+            float drawCy = cy + offsetY + dropOffset - hv * 12.0F;
+            float scale = dropScale * (1.0F + hv * 0.072F);
+            float w = baseW * scale;
+            float h = baseH * scale;
+            float angle = Mth.lerp(hv, restAngle, restAngle * 0.18F);
+
+            // Subtle theater dimming on non-focused props when spotlight locks onto another item
+            float dimFactor = isFocusedProp ? 1.0F : (1.0F - sceneFocus * 0.22F);
+            int tint = tintWhite(dimFactor, appearAlpha);
+
+            // Dynamic soft contact shadow (expands & softens as prop lifts off desk)
+            drawPropShadow(g, drawCx + 3.0F + hv * 4.0F, drawCy + 8.0F + hv * 12.0F,
+                    w * (0.50F + hv * 0.06F), h * (0.48F + hv * 0.06F), angle, appearAlpha * (0.85F - hv * 0.20F));
+
+            // Warm edge aura beneath lifted prop
+            if (hv > 0.02F) {
+                fillRadialGlow(g, drawCx, drawCy, w * 0.62F, h * 0.62F,
+                        withAlpha(WINDOW_AMBER, 0.26F * hv * appearAlpha),
+                        withAlpha(WINDOW_AMBER, 0.0F), true);
+            }
+
+            // Slight 3D perspective pitch when lifted toward the viewer
+            float pitch = 0.22F - hv * 0.16F;
+            float yaw = (order - 1.5F) * 0.05F * (1.0F - hv * 0.6F);
+
+            if ("dossier".equals(kind)) {
+                renderDossierSandwich(g, drawCx, drawCy, w, h, angle, pitch, yaw, tint, hv);
+            } else {
+                CabinDeskAssets.BakedLayer tex = assets != null ? assets.get("prop_" + kind) : null;
+                if (tex != null) {
+                    drawTransformedTexture(g, tex.id(), drawCx, drawCy, w, h, angle, pitch, yaw, tint);
+                } else {
+                    drawTicketPanel(g, drawCx - w * 0.5F, drawCy - h * 0.5F, w, h, 6.0F,
+                            withAlpha(0x282018, appearAlpha), withAlpha(0x16120E, appearAlpha),
+                            withAlpha(BRASS_WARM, appearAlpha), 0.2F);
+                    drawCenteredScaled(g, font, getMessage().getString(), drawCx, drawCy - 4, 1.0F,
+                            withAlpha(BRASS_BRIGHT, appearAlpha));
+                }
+            }
+
+            // Prop-specific micro-effects:
+            if ("ticket".equals(kind)) {
+                // First-class boarding ticket: periodic gentle sheen + hover punch-sparkle & diagonal glint
+                float idleSweep = (clock.elapsed() % 6.2F) / 1.1F;
+                float activeSweep = sweep < 1.0F ? sweep : (idleSweep < 1.0F ? idleSweep : -1.0F);
+                if (activeSweep >= 0.0F && activeSweep < 1.0F) {
+                    drawDiagonalSweep(g, drawCx - w * 0.44F, drawCy - h * 0.42F, w * 0.88F, h * 0.84F,
+                            activeSweep, 28.0F, 0xFFF2C2, (sweep < 1.0F ? 0.34F : 0.14F) * appearAlpha);
+                }
+                if (hv > 0.15F) {
+                    // Punch notch golden star sparkle on right notch
+                    float sparkPulse = 0.65F + 0.35F * Mth.sin(clock.elapsed() * 7.5F);
+                    fillRadialGlow(g, drawCx + w * 0.44F, drawCy, 11.0F * hv, 11.0F * hv,
+                            withAlpha(0xFFF6D4, 0.72F * hv * sparkPulse * appearAlpha),
+                            withAlpha(WINDOW_AMBER, 0.0F), true);
+                }
+            } else if ("mappass".equals(kind) && sweep < 1.0F) {
+                drawDiagonalSweep(g, drawCx - w * 0.44F, drawCy - h * 0.42F, w * 0.88F, h * 0.84F,
+                        sweep, 24.0F, BRASS_BRIGHT, 0.28F * appearAlpha);
+            } else if ("telegram".equals(kind)) {
+                // Pulsing brass indicator dot — turns crimson alert beacon if CustomSkinLoader warning is active
+                boolean warn = SREClient.hasCustomSkinLoaderAndNeedToWarn;
+                float pulse = 0.55F + 0.45F * Mth.sin(clock.elapsed() * (warn ? 5.0F : 2.8F));
+                int dotRgb = warn ? 0xE84B44 : BRASS_BRIGHT;
+                float bx = drawCx + w * 0.36F;
+                float by = drawCy - h * 0.36F;
+                fillRadialGlow(g, bx, by, 10.0F + pulse * 5.0F, 10.0F + pulse * 5.0F,
+                        withAlpha(dotRgb, 0.55F * pulse * appearAlpha), withAlpha(dotRgb, 0.0F), true);
+                drawRing(g, bx, by, 2.2F, 3.6F, withAlpha(dotRgb, 0.95F * appearAlpha), true);
+            }
+        }
+
+        /**
+         * 3-layer dossier sandwich: back folder -> sliding secret passenger silhouette card -> front folder & wax seal.
+         */
+        private void renderDossierSandwich(GuiGraphics g, float drawCx, float drawCy, float w, float h,
+                                           float angle, float pitch, float yaw, int tint, float hv) {
+            CabinDeskAssets.BakedLayer back = assets != null ? assets.get("prop_dossier_back") : null;
+            CabinDeskAssets.BakedLayer card = assets != null ? assets.get("prop_dossier_card") : null;
+            CabinDeskAssets.BakedLayer front = assets != null ? assets.get("prop_dossier_front") : null;
+            if (back == null || card == null || front == null) {
+                return;
+            }
+            // 1. Folder back
+            drawTransformedTexture(g, back.id(), drawCx, drawCy, w, h, angle, pitch, yaw, tint);
+
+            // 2. Secret silhouette card sliding smoothly upward out of the pocket on hover!
+            float slide = cardSlideSpring.value();
+            float cardW = w * 0.74F;
+            float cardH = cardW * (card.height() / (float) card.width());
+            float slideDist = h * (0.04F + slide * 0.25F);
+            float rad = angle * ((float) Math.PI / 180.0F);
+            // Slide along folder's local "up" axis
+            float cardCx = drawCx + Mth.sin(rad) * slideDist + slide * 4.0F;
+            float cardCy = drawCy - Mth.cos(rad) * slideDist;
+            drawTransformedTexture(g, card.id(), cardCx, cardCy, cardW, cardH,
+                    angle + slide * 5.5F, pitch * 0.7F, yaw, tint);
+
+            // 3. Folder front with crimson wax seal
+            drawTransformedTexture(g, front.id(), drawCx, drawCy, w, h, angle, pitch, yaw, tint);
+
+            // Crimson wax seal subtle shimmer on hover
+            if (hv > 0.08F) {
+                fillRadialGlow(g, drawCx + w * 0.26F, drawCy + h * 0.24F, 16.0F * hv, 16.0F * hv,
+                        withAlpha(0xFF5A4E, 0.45F * hv * appearAlpha), withAlpha(0xFF5A4E, 0.0F), true);
+            }
         }
 
         @Override
         public void onPress() {
-            changelogExpanded = !changelogExpanded;
-            thumbGrabOffset = -1.0F;
+            if (menuReady() && !bulletinExpanded) {
+                action.run();
+            }
+        }
+
+        @Override
+        protected void renderWidget(GuiGraphics g, int mouseX, int mouseY, float delta) {
+            // Rendered in sorted depth order by renderDetectiveDeskStage
         }
 
         @Override
@@ -807,80 +1214,104 @@ public class StarRailExpressTitleScreen extends TitleScreen {
         protected void updateWidgetNarration(NarrationElementOutput output) {
             defaultButtonNarrationText(output);
         }
-
-        @Override
-        protected void renderWidget(GuiGraphics g, int mouseX, int mouseY, float delta) {
-            if (alpha <= 0.01F) {
-                return;
-            }
-            boolean highlighted = menuReady() && isHoveredOrFocused();
-            int y = getY() + Math.round(8.0F * (1.0F - alpha));
-            drawTicketPanel(g, getX(), y, width, height, 6.0F,
-                    withAlpha(highlighted ? 0x46311D : 0x322517, 0.96F * alpha),
-                    withAlpha(PANEL_BG_DEEP, 0.96F * alpha),
-                    withAlpha(highlighted ? BRASS_BRIGHT : BRASS_WARM, 0.83F * alpha), 0.46F * alpha);
-            String label = getMessage().getString();
-            drawScaled(g, font, label, getX() + 12, y + 7, fitText(label, width - 42.0F, 1.0F),
-                    withAlpha(0xFFF0D3, alpha), true);
-            g.drawString(font, changelogExpanded ? "−" : "+", getRight() - 16, y + 7,
-                    withAlpha(BRASS_BRIGHT, alpha), false);
-        }
     }
 
-    private final class TicketButton extends AbstractButton {
+    // =========================================================================
+    // Desk-Edge Brass Nameplate Pill Widget (7 one-click utility buttons)
+    // =========================================================================
+
+    private final class BrassPillWidget extends AbstractButton {
+        private final String key;
         private final Runnable action;
         private final int index;
-        private final Spring hover = new Spring(0.0F, 226.0F, 22.0F);
-        private int baseX;
-        private int baseY;
-        private boolean wasHovered;
-        private float sweep = 1.0F;
+        private final Spring hoverSpring = new Spring(0.0F, 220.0F, 21.0F);
 
-        TicketButton(Component label, Runnable action, int index) {
-            super(0, 0, 0, 0, label);
+        float baseX, baseY, w, h;
+        private float appearAlpha = 1.0F;
+        private boolean wasHovered;
+
+        BrassPillWidget(String key, Component label, Runnable action, int index) {
+            super(0, 0, 10, 10, label);
+            this.key = key;
             this.action = action;
             this.index = index;
         }
 
-        void setBounds(int x, int y, int w, int h) {
-            baseX = x;
-            baseY = y;
-            setRectangle(w, h, x, y);
+        void setLayout(float x, float y, float w, float h) {
+            this.baseX = x;
+            this.baseY = y;
+            this.w = w;
+            this.h = h;
+            setRectangle(Math.round(w), Math.round(h), Math.round(x), Math.round(y));
         }
 
-        private boolean overTicket(double mouseX, double mouseY) {
-            return contains(mouseX, mouseY, baseX, baseY, width + Math.max(0, getX() - baseX), height);
+        boolean isPointerOver(double mx, double my, float offsetX, float offsetY) {
+            return contains(mx, my, baseX + offsetX, baseY + offsetY, w, h);
         }
 
-        void animate(int mouseX, int mouseY, float transition) {
-            boolean core = index < CORE_COUNT;
-            float start = core ? 0.29F + index * 0.08F : (index < SETTINGS_END ? 0.52F : 0.62F);
-            float phase = clamp01((transition - start) / 0.32F);
-            setAlpha(smoothstep(phase));
-            boolean pointer = active && menuReady() && overTicket(mouseX, mouseY);
-            boolean highlighted = pointer || isFocused();
-            if (core && pointer && !wasHovered && sweep >= 1.0F) {
-                sweep = 0.0F;
-                if (ambientEnabled()) {
-                    minecraft.getSoundManager().play(SimpleSoundInstance.forUI(TMMSounds.ITEM_REVOLVER_CLICK, 1.45F, 0.10F));
-                }
+        void updateAnim(int mouseX, int mouseY, float rawIntro, float offsetX, float offsetY, boolean highlighted) {
+            float start = 0.54F + index * 0.045F;
+            appearAlpha = smoothstep(clamp01((rawIntro - start) / 0.28F));
+            boolean pointer = active && menuReady() && !bulletinExpanded && isPointerOver(mouseX, mouseY, offsetX, offsetY);
+            if (pointer && !wasHovered && ambientEnabled()) {
+                minecraft.getSoundManager().play(SimpleSoundInstance.forUI(
+                        TMMSounds.ITEM_REVOLVER_CLICK, 1.55F, 0.065F));
             }
             wasHovered = pointer;
-            sweep = Math.min(1.0F, sweep + dt / HOVER_SWEEP_SECONDS);
-            float amount = hover.step(highlighted ? 1.0F : 0.0F, dt);
-            int enterY = Math.round((1.0F - easeOutBack(phase)) * 15.0F);
-            setX(baseX + Math.round(core ? amount * 9 : 0));
-            setY(baseY + enterY - Math.round(core ? 0 : amount * 2));
+            hoverSpring.step(highlighted ? 1.0F : 0.0F, dt);
+            setRectangle(Math.round(w), Math.round(h), Math.round(baseX + offsetX), Math.round(baseY + offsetY));
         }
 
-        @Override
-        protected boolean clicked(double mouseX, double mouseY) {
-            return active && visible && (super.clicked(mouseX, mouseY) || overTicket(mouseX, mouseY));
+        void renderPill(GuiGraphics g, float offsetX, float offsetY) {
+            if (appearAlpha <= 0.01F) {
+                return;
+            }
+            float hv = clamp01(hoverSpring.value());
+            float lift = (1.0F - appearAlpha) * 8.0F - hv * 3.0F;
+            float scale = 1.0F + hv * 0.055F;
+            float cx = baseX + offsetX + w * 0.5F;
+            float cy = baseY + offsetY + h * 0.5F + lift;
+            float dw = w * scale;
+            float dh = h * scale;
+
+            if (hv > 0.02F) {
+                int glowRgb = "quit".equals(key) ? 0xE06B65 : WINDOW_AMBER;
+                fillRadialGlow(g, cx, cy, dw * 0.62F, dh * 0.90F,
+                        withAlpha(glowRgb, 0.28F * hv * appearAlpha), withAlpha(glowRgb, 0.0F), true);
+            }
+
+            CabinDeskAssets.BakedLayer tex = assets != null ? assets.get("pill_" + key) : null;
+            if (tex != null) {
+                float bright = active ? (0.88F + hv * 0.12F) : 0.58F;
+                drawTransformedTexture(g, tex.id(), cx, cy, dw, dh, 0.0F, 0.0F, 0.0F,
+                        tintWhite(bright, appearAlpha));
+            } else {
+                drawTicketPanel(g, cx - dw * 0.5F, cy - dh * 0.5F, dw, dh, 4.0F,
+                        withAlpha(0x221A14, appearAlpha), withAlpha(0x14100D, appearAlpha),
+                        withAlpha(BRASS_WARM, appearAlpha), 0.15F);
+                drawCenteredScaled(g, font, getMessage().getString(), cx, cy - 4, 0.85F,
+                        withAlpha(BRASS_BRIGHT, appearAlpha));
+            }
+
+            // Crisp glowing underline bar on hover
+            if (hv > 0.05F) {
+                int barRgb = "quit".equals(key) ? 0xE67B73 : BRASS_BRIGHT;
+                float bw = dw * 0.68F * hv;
+                hGradient(g, cx - bw * 0.5F, cy + dh * 0.44F, cx + bw * 0.5F, cy + dh * 0.44F + 1.5F,
+                        withAlpha(barRgb, 0.20F * hv), withAlpha(barRgb, 0.95F * hv));
+            }
         }
 
         @Override
         public void onPress() {
-            action.run();
+            if (active && menuReady() && !bulletinExpanded) {
+                action.run();
+            }
+        }
+
+        @Override
+        protected void renderWidget(GuiGraphics g, int mouseX, int mouseY, float delta) {
+            // Rendered inside renderDetectiveDeskStage
         }
 
         @Override
@@ -894,91 +1325,47 @@ public class StarRailExpressTitleScreen extends TitleScreen {
         protected void updateWidgetNarration(NarrationElementOutput output) {
             defaultButtonNarrationText(output);
         }
-
-        @Override
-        protected void renderWidget(GuiGraphics g, int mouseX, int mouseY, float delta) {
-            if (alpha <= 0.01F) {
-                return;
-            }
-            boolean primary = index == 0;
-            boolean core = index < CORE_COUNT;
-            int x = getX();
-            int y = getY();
-            float amount = clamp01(hover.value());
-            int accent = index == tickets.size() - 1 ? SRETheme.RED : BRASS_BRIGHT;
-            float pulse = primary ? 0.08F * (1.0F + Mth.sin(clock.elapsed() * 2.5F)) : 0.0F;
-
-            if (core && amount > 0.01F) {
-                fillRadialGlow(g, x + width * 0.40F, y + height * 0.46F, width * 0.58F, height * 1.02F,
-                        withAlpha(accent, alpha * amount * 0.16F), withAlpha(accent, 0.0F), true);
-            }
-
-            int top = primary ? 0x312619 : SRETheme.SURFACE_TOP;
-            int border = withAlpha(BRASS_WARM, active ? 0.39F + pulse : 0.20F);
-            drawTicketPanel(g, x, y, width, height, core ? 7.0F : 4.0F,
-                    lerpArgb(amount, withAlpha(top, alpha * (active ? 0.94F : 0.64F)), withAlpha(0x48331E, alpha)),
-                    lerpArgb(amount, withAlpha(INK, alpha * (active ? 0.94F : 0.64F)), withAlpha(0x241C17, alpha)),
-                    multiplyAlpha(lerpArgb(amount, border, withAlpha(accent, 0.94F)), alpha),
-                    alpha * (pulse + amount * 0.22F));
-
-            if (core) {
-                float barSize = (height - 8.0F) * Math.max(0.0F, amount);
-                float mid = y + height * 0.5F;
-                if (barSize > 0.1F) {
-                    vGradient(g, x + 4, mid - barSize * 0.5F, x + 6, mid + barSize * 0.5F,
-                            withAlpha(BRASS_BRIGHT, alpha * amount), withAlpha(BRASS_WARM, alpha * amount));
-                }
-                if (width > 15 && height > 9) {
-                    drawDiagonalSweep(g, x + 7, y + 3, width - 14, height - 6,
-                            sweep, 42, BRASS_BRIGHT, alpha * amount * 0.29F);
-                }
-            } else if (amount > 0.01F && width > 12) {
-                hGradient(g, x + 5, y + height - 2, x + width - 5, y + height - 1,
-                        withAlpha(accent, alpha * amount * 0.94F), withAlpha(accent, 0.0F));
-            }
-
-            String label = getMessage().getString();
-            int color = active ? lerpArgb(amount, 0xFFEBDCC1, 0xFFFFF4DA) : 0xFF998E80;
-            float inset = core ? Math.min(15.0F, width * 0.10F) : 5.0F;
-            float available = width - inset * 2.0F - (primary ? 17 : 0);
-            float labelScale = fitText(label, available, Math.min(core ? 1.12F : 0.93F,
-                    Math.max(0.35F, (height - 4.0F) / font.lineHeight)));
-            float textY = y + (height - font.lineHeight * labelScale) * 0.5F + 0.5F;
-            if (core) {
-                drawScaled(g, font, label, x + inset, textY, labelScale, multiplyAlpha(color, alpha), true);
-            } else {
-                drawCenteredScaled(g, font, label, x + width * 0.5F, textY, labelScale, multiplyAlpha(color, alpha));
-            }
-            if (primary && width > 35) {
-                drawScaled(g, font, "▶", x + width - 19.0F, textY, labelScale,
-                        withAlpha(BRASS_BRIGHT, alpha * (0.85F + pulse)), true);
-            }
-        }
     }
+
+    private static int tintWhite(float brightness, float alpha) {
+        int c = Mth.clamp(Math.round(brightness * 255.0F), 0, 255);
+        int a = Mth.clamp(Math.round(alpha * 255.0F), 0, 255);
+        return (a << 24) | (c << 16) | (c << 8) | c;
+    }
+
+    // ── Gentle fading train ambient sound (never touches global Options volume) ──
 
     private static final class TitleAmbience extends SimpleSoundInstance implements TickableSoundInstance {
         private int fadeTicks;
 
         TitleAmbience() {
-            super(TMMSounds.AMBIENT_TRAIN_OUTSIDE.getLocation(), SoundSource.MASTER, AMBIENT_VOLUME, 0.20F,
-                    RandomSource.create(), true, 0, Attenuation.NONE, 0, 0, 0, true);
+            super(TMMSounds.AMBIENT_TRAIN_OUTSIDE.getLocation(), SoundSource.AMBIENT,
+                    AMBIENT_VOLUME, 0.95F, RandomSource.create(), true, 0,
+                    Attenuation.NONE, 0.0D, 0.0D, 0.0D, true);
         }
 
         void beginFade() {
-            fadeTicks = 0;
-            volume = 0.001F;
-        }
-
-        @Override
-        public void tick() {
-            if (fadeTicks < 24) {
-                volume = AMBIENT_VOLUME * smoothstep(++fadeTicks / 24.0F);
-            }
+            fadeTicks = 1;
+            volume = AMBIENT_VOLUME / 36.0F;
         }
 
         @Override
         public boolean isStopped() {
             return false;
+        }
+
+        @Override
+        public void tick() {
+            if (fadeTicks <= 0) {
+                return;
+            }
+            if (fadeTicks >= 36) {
+                fadeTicks = 0;
+                volume = AMBIENT_VOLUME;
+                return;
+            }
+            fadeTicks++;
+            volume = AMBIENT_VOLUME * (fadeTicks / 36.0F);
         }
     }
 }

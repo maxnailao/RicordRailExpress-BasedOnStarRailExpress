@@ -213,6 +213,102 @@ final class MidnightTrainScene {
     }
 
     /**
+     * First-person midnight train cabin window exterior view for the reworked title screen.
+     * Renders storm sky, moon halo, twinkling stars, parallax snowy mountain ranges,
+     * occasional distant passing station lamp flashes, whizzing catenary poles, and heavy
+     * diagonal blizzard snow — all responding smoothly to mouse parallax and rail-joint bob.
+     */
+    void renderCabinWindowView(GuiGraphics g, int w, int h, float alpha, float densityScale,
+                               float parallaxNormX, float parallaxNormY, float horizonRatio) {
+        if (alpha <= 0.005F) {
+            return;
+        }
+        Matrix4f m = g.pose().last().pose();
+        float bob = Mth.sin(simTime * 11.5F) * 0.9F + Mth.sin(simTime * 23.0F) * 0.35F;
+        float horizonY = h * horizonRatio - parallaxNormY * 10.0F + bob;
+
+        // 1. Deep stormy alpine night sky + cold blue blizzard mist near horizon
+        BufferBuilder sky = LoadingFx.beginQuads(g, false);
+        LoadingFx.putVGradient(sky, m, 0, 0, w, horizonY,
+                LoadingFx.withAlpha(0x050914, alpha),
+                LoadingFx.withAlpha(0x0F1A2E, alpha));
+        LoadingFx.putVGradient(sky, m, 0, horizonY, w, h,
+                LoadingFx.withAlpha(0x18253A, alpha),
+                LoadingFx.withAlpha(0x070B12, alpha));
+        LoadingFx.putVGradient(sky, m, 0, horizonY - h * 0.18F, w, horizonY + 8.0F,
+                LoadingFx.withAlpha(0x3D5578, 0.0F),
+                LoadingFx.withAlpha(0x466085, 0.24F * alpha));
+        LoadingFx.finishBatch(sky);
+
+        // 2. Moon halo + occasional distant passing station amber lamp glow
+        float moonX = w * 0.72F - parallaxNormX * 8.0F;
+        float moonY = Math.max(h * 0.10F, horizonY - h * 0.25F) - parallaxNormY * 4.0F;
+        BufferBuilder glow = LoadingFx.beginTriangles(g, true);
+        LoadingFx.putRadialGlow(glow, m, moonX, moonY, h * 0.30F, h * 0.30F,
+                LoadingFx.withAlpha(0x9BC0EC, 0.16F * alpha),
+                LoadingFx.withAlpha(0x9BC0EC, 0.0F), 28);
+        LoadingFx.putRadialGlow(glow, m, moonX, moonY, h * 0.085F, h * 0.085F,
+                LoadingFx.withAlpha(0xE8F3FF, 0.36F * alpha),
+                LoadingFx.withAlpha(0x9BC0EC, 0.0F), 24);
+        LoadingFx.putRadialGlow(glow, m, moonX, moonY, Math.max(8.5F, h * 0.024F), Math.max(8.5F, h * 0.024F),
+                LoadingFx.withAlpha(0xFFFBE8, 0.88F * alpha),
+                LoadingFx.withAlpha(0xE8F3FF, 0.0F), 20);
+
+        // Distant passing amber station lantern flashing past every ~7.5 seconds
+        float lampCycle = (simTime % 7.5F) / 1.4F;
+        if (lampCycle < 1.0F) {
+            float lampX = Mth.lerp(lampCycle, w * 1.12F, -w * 0.12F);
+            float lampEnv = Mth.sin(lampCycle * (float) Math.PI);
+            LoadingFx.putRadialGlow(glow, m, lampX, horizonY - 4.0F, w * 0.14F, h * 0.14F,
+                    LoadingFx.withAlpha(LoadingFx.WINDOW_AMBER, 0.28F * lampEnv * alpha),
+                    LoadingFx.withAlpha(LoadingFx.WINDOW_AMBER, 0.0F), 20);
+        }
+        LoadingFx.finishBatch(glow);
+
+        // 3. Stars with subtle far-layer parallax
+        renderStars(g, m, w, h, alpha * 0.92F);
+
+        // 4. Three-tier alpine mountain & snow-pine parallax ridges rushing past the cabin window
+        renderMountainRidge(g, m, w, h, horizonY + 4.0F, h * 0.17F,
+                travelDistance * 14.0F + parallaxNormX * 14.0F,
+                0.0040F, 1.3F, LoadingFx.withAlpha(0x111B2E, 0.94F * alpha),
+                LoadingFx.withAlpha(0x364D70, 0.36F * alpha));
+        renderMountainRidge(g, m, w, h, horizonY + 14.0F, h * 0.11F,
+                travelDistance * 36.0F + parallaxNormX * 26.0F,
+                0.0068F, 4.1F, LoadingFx.withAlpha(0x0A101D, 0.96F * alpha),
+                LoadingFx.withAlpha(0x22324B, 0.26F * alpha));
+        renderMountainRidge(g, m, w, h, horizonY + 28.0F, h * 0.065F,
+                travelDistance * 76.0F + parallaxNormX * 42.0F,
+                0.0115F, 2.7F, LoadingFx.withAlpha(0x060A12, 0.98F * alpha),
+                LoadingFx.withAlpha(0x152033, 0.20F * alpha));
+
+        // 5. High-speed trackside catenary poles & wires whipping past right outside the glass
+        renderCatenaryPoles(g, m, w, h, horizonY + 12.0F, alpha * 0.88F);
+
+        // 6. Heavy blizzard snow streaks & stray locomotive embers drifting past the glass
+        renderSnow(g, m, w, h, alpha * 0.96F, densityScale, parallaxNormX, parallaxNormY, 1.12F);
+        renderEmbers(g, m, w, h, alpha * 0.72F, densityScale, parallaxNormX, parallaxNormY, 0.85F);
+
+        // 7. Periodic warm carriage-window reflection sweeping across the exterior glass
+        renderWindowSweep(g, w, h, alpha * 0.62F);
+    }
+
+    /** Subtle warm floating dust motes inside the train cabin (drawn above desk & props). */
+    void renderCabinDust(GuiGraphics g, int w, int h, float alpha, float densityScale,
+                         float parallaxNormX, float parallaxNormY) {
+        if (alpha <= 0.01F) {
+            return;
+        }
+        Matrix4f m = g.pose().last().pose();
+        renderEmbers(g, m, w, h, alpha * 0.58F, densityScale * 0.75F,
+                parallaxNormX * 1.4F, parallaxNormY * 1.4F, 0.78F);
+    }
+
+    float cabinBobOffset() {
+        return Mth.sin(simTime * 11.5F) * 0.65F + Mth.sin(simTime * 23.0F) * 0.25F;
+    }
+
+    /**
      * Cinematic atmosphere overlay for the title screen (layered over real panorama / video).
      */
     void renderTitleAtmosphere(GuiGraphics g, int w, int h, float alpha, float densityScale,

@@ -580,4 +580,89 @@ final class LoadingFx {
         g.drawString(font, text, 0, 0, argb, shadow);
         g.pose().popPose();
     }
+
+    // ── Textured 2D/3D-perspective quad primitives (for Skija baked layers) ──
+
+    /**
+     * Draws a texture onto an arbitrary 4-corner quad (supports rotation, perspective tilt,
+     * and sub-pixel smooth motion without jitter).
+     */
+    static void drawTexturedQuad(GuiGraphics g, net.minecraft.resources.ResourceLocation texture,
+                                 float x0, float y0, float x1, float y1,
+                                 float x2, float y2, float x3, float y3,
+                                 int color) {
+        if (((color >>> 24) & 0xFF) <= 1) {
+            return;
+        }
+        g.flush();
+        RenderSystem.enableBlend();
+        RenderSystem.defaultBlendFunc();
+        RenderSystem.disableCull();
+        RenderSystem.setShader(GameRenderer::getPositionTexColorShader);
+        RenderSystem.setShaderTexture(0, texture);
+        Matrix4f m = g.pose().last().pose();
+        BufferBuilder buf = Tesselator.getInstance().begin(
+                VertexFormat.Mode.QUADS, DefaultVertexFormat.POSITION_TEX_COLOR);
+        buf.addVertex(m, x0, y0, 0.0F).setUv(0.0F, 0.0F).setColor(color);
+        buf.addVertex(m, x1, y1, 0.0F).setUv(0.0F, 1.0F).setColor(color);
+        buf.addVertex(m, x2, y2, 0.0F).setUv(1.0F, 1.0F).setColor(color);
+        buf.addVertex(m, x3, y3, 0.0F).setUv(1.0F, 0.0F).setColor(color);
+        MeshData mesh = buf.build();
+        if (mesh != null) {
+            BufferUploader.drawWithShader(mesh);
+        }
+        RenderSystem.enableCull();
+        RenderSystem.disableBlend();
+    }
+
+    /**
+     * Draws a texture centered at (cx, cy) with size (w, h), rotation in degrees,
+     * subtle 3D keystone perspective (tiltX / tiltY), and tint/alpha color.
+     */
+    static void drawTransformedTexture(GuiGraphics g, net.minecraft.resources.ResourceLocation texture,
+                                       float cx, float cy, float w, float h,
+                                       float rotDeg, float perspectivePitch, float perspectiveYaw,
+                                       int color) {
+        if (((color >>> 24) & 0xFF) <= 1 || w <= 0.5F || h <= 0.5F) {
+            return;
+        }
+        float hw = w * 0.5F;
+        float hh = h * 0.5F;
+        float rad = rotDeg * ((float) Math.PI / 180.0F);
+        float cos = Mth.cos(rad);
+        float sin = Mth.sin(rad);
+
+        // Local 4 corners with subtle 3D trapezoid keystone (top narrower when pitched back)
+        float topScale = 1.0F - perspectivePitch * 0.085F;
+        float botScale = 1.0F + perspectivePitch * 0.055F;
+        float leftScale = 1.0F - perspectiveYaw * 0.06F;
+        float rightScale = 1.0F + perspectiveYaw * 0.06F;
+
+        float lx0 = -hw * topScale;  float ly0 = -hh * leftScale;
+        float lx1 = -hw * botScale;  float ly1 =  hh * leftScale;
+        float lx2 =  hw * botScale;  float ly2 =  hh * rightScale;
+        float lx3 =  hw * topScale;  float ly3 = -hh * rightScale;
+
+        float x0 = cx + lx0 * cos - ly0 * sin;  float y0 = cy + lx0 * sin + ly0 * cos;
+        float x1 = cx + lx1 * cos - ly1 * sin;  float y1 = cy + lx1 * sin + ly1 * cos;
+        float x2 = cx + lx2 * cos - ly2 * sin;  float y2 = cy + lx2 * sin + ly2 * cos;
+        float x3 = cx + lx3 * cos - ly3 * sin;  float y3 = cy + lx3 * sin + ly3 * cos;
+
+        drawTexturedQuad(g, texture, x0, y0, x1, y1, x2, y2, x3, y3, color);
+    }
+
+    /** Draws a soft elliptical contact shadow under an elevated desk prop. */
+    static void drawPropShadow(GuiGraphics g, float cx, float cy, float rx, float ry,
+                               float rotDeg, float alpha) {
+        if (alpha <= 0.005F) {
+            return;
+        }
+        g.pose().pushPose();
+        g.pose().translate(cx, cy, 0.0F);
+        g.pose().mulPose(com.mojang.math.Axis.ZP.rotationDegrees(rotDeg));
+        fillRadialGlow(g, 0.0F, 0.0F, rx, ry,
+                withAlpha(0x040305, 0.68F * alpha),
+                withAlpha(0x040305, 0.0F), false);
+        g.pose().popPose();
+    }
 }
