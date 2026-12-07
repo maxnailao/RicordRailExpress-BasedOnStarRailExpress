@@ -25,7 +25,7 @@ public class LoadingScreenMixin {
             }
         }
         if (!SREClientConfig.instance().disableCustomTitleScreen) {
-            if (screen instanceof TitleScreen) {
+            if (screen instanceof TitleScreen && !(screen instanceof StarRailExpressTitleScreen)) {
                 return new StarRailExpressTitleScreen();
             } else if (screen instanceof PauseScreen ps && !(screen instanceof WithParentScreenPauseScreen)) {
                 return new WithParentScreenPauseScreen(ps.showPauseMenu);
