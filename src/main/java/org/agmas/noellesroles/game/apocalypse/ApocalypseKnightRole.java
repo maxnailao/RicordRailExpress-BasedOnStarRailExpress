@@ -11,6 +11,7 @@ abstract class ApocalypseKnightRole extends NormalRole {
         setDefaultMax(0);
         setCanSetSpawnInfoInConfig(false);
         setCanBeRandomedByOtherRoles(false);
+        setSelfSelectable(false);
         setCanUseInstinct(true);
         setCanPickUpRevolver(false);
     }
