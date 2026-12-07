@@ -64,11 +64,13 @@ public class DivinerRoleData extends SimpleRoleData {
     private static final int CHANNEL_TICKS = CHANNEL_SECONDS * SECOND;
 
     /** 传送后可回传原位置的时间窗口（秒）。 */
-    private static final int RETURN_WINDOW_SECONDS = 10;
+    private static final int RETURN_WINDOW_SECONDS = 4;
     private static final int RETURN_WINDOW_TICKS = RETURN_WINDOW_SECONDS * SECOND;
 
     /** 晶球破坏概率（保留原有行为）。 */
-    private static final float BREAK_CHANCE = 0.5f;
+    private static final double MAX_TELEPORT_DISTANCE = 40.0D;
+    private static final double MAX_TELEPORT_DISTANCE_SQR = MAX_TELEPORT_DISTANCE * MAX_TELEPORT_DISTANCE;
+    private static final float BREAK_CHANCE = 0.8f;
 
     /** 晶球商店售价（金币，写死）。 */
     public static final int CRYSTAL_BALL_PRICE = 150;
@@ -294,6 +296,14 @@ public class DivinerRoleData extends SimpleRoleData {
         if (destLevel == null || destPos == null) {
             sp.displayClientMessage(Component.translatable("message.noellesroles.diviner.target_no_body")
                     .withStyle(ChatFormatting.GRAY), true);
+            return;
+        }
+
+        // 跨维度或直线距离超过 40 格时无法传送，视为占卜失败。
+        if (destLevel != sp.serverLevel()
+                || sp.position().distanceToSqr(destPos) > MAX_TELEPORT_DISTANCE_SQR) {
+            sp.displayClientMessage(Component.translatable("message.noellesroles.diviner.out_of_range")
+                    .withStyle(ChatFormatting.RED), true);
             return;
         }
 

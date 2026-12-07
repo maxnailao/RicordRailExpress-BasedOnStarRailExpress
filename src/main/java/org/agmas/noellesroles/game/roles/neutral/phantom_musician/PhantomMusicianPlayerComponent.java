@@ -59,7 +59,8 @@ public class PhantomMusicianPlayerComponent implements RoleComponent, ServerTick
     public int teleportCooldown = 0;
     public static final int TELEPORT_COOLDOWN = 120 * 20; // 120秒
     public static final int TELEPORT_COST = 100; // 100金币
-    public static final double TELEPORT_RANGE = 30.0; // 30格范围
+    public static final double TELEPORT_RANGE = 30.0;
+    public static final double TELEPORT_MAX_RANGE = 100.0; // 30格范围
 
     // ==================== 商店音效冷却 ====================
     public int knifeSoundCooldown = 0;
@@ -184,7 +185,8 @@ public class PhantomMusicianPlayerComponent implements RoleComponent, ServerTick
         for (ServerPlayer p : serverLevel.players()) {
             if (p == player) continue;
             if (!GameUtils.isPlayerAliveAndSurvival(p)) continue;
-            if (player.distanceToSqr(p) <= TELEPORT_RANGE * TELEPORT_RANGE) continue;
+            double distSq = player.distanceToSqr(p);
+            if (distSq <= TELEPORT_RANGE * TELEPORT_RANGE || distSq > TELEPORT_MAX_RANGE * TELEPORT_MAX_RANGE) continue;
             targets.add(p);
         }
 

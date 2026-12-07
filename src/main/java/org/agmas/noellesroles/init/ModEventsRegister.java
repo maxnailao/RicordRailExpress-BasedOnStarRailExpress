@@ -1662,6 +1662,14 @@ public class ModEventsRegister {
         // 通用物证：血迹路径。凶手击杀后开始"滴血跟随"，边走边沿途留下会衰减的血迹（仅他杀触发）。
         /*
         OnPlayerDeathWithKiller.EVENT.register((victim, killer, deathReason) -> {
+            if (victim instanceof ServerPlayer creeper && GameConstants.DeathReasons.REVOLVER.equals(deathReason)) {
+                SREGameWorldComponent gw = SREGameWorldComponent.KEY.get(creeper.level());
+                if (gw != null && gw.isRole(creeper, org.agmas.noellesroles.role.bouns.BounsRoles.CREEPER)) {
+                    org.agmas.noellesroles.game.roles.killer.creeper.CreeperPlayerComponent.onRevolverDeath(creeper);
+                }
+            }
+        });
+        OnPlayerDeathWithKiller.EVENT.register((victim, killer, deathReason) -> {
             io.wifi.starrailexpress.SREConfig cfg = io.wifi.starrailexpress.SREConfig.instance();
             if (cfg == null || !cfg.enableForensicEvidence || !cfg.forensicBloodTrail)
                 return;

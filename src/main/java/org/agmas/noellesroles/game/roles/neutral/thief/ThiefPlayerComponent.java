@@ -768,6 +768,18 @@ public class ThiefPlayerComponent implements RoleComponent, ServerTickingCompone
             }
         }
 
+        // 记者 / 承太郎 / 设陷者 / 消防员 / 诡客 / 验尸官 / 亡命徒 / 占卜家 / 亡灵之主 / 潜行者 / 心理学家 / 厨师 / 锁匠 / 蛋糕师 / 阴谋家
+        if (stack.is(ModItems.CAMERA_HELMET) || stack.is(ModItems.REPORTER_TERMINAL)
+                || stack.is(ModItems.HAMOON) || stack.is(ModItems.TRAPPER_NET_GUN)
+                || stack.is(ModItems.FIRE_AXE) || stack.is(ModItems.EXTINGUISHER)
+                || stack.is(ModItems.GHOST_WARD_RELIC) || stack.is(ModItems.PORTABLE_IDENTITY_SCANNER)
+                || stack.is(ModItems.DESPERADO_KNIFE) || stack.is(ModItems.DESPERADO_GUN)
+                || stack.is(ModItems.CRYSTAL_BALL) || stack.is(ModItems.BONE_STAFF)
+                || stack.is(ModItems.STALKER_KNIFE_OFFHAND) || stack.is(ModItems.MINT_CANDIES)
+                || stack.is(ModItems.PAN) || stack.is(ModItems.NOELL_KEY_BLANK)
+                || stack.is(ModItems.CAKE_INGREDIENTS) || stack.is(ModItems.CONSPIRACY_PAGE))
+            return true;
+
         // 其他物品不可偷取
         return false;
     }

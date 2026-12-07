@@ -21,7 +21,7 @@ import org.ladysnake.cca.api.v3.component.tick.ServerTickingComponent;
 public class WatcherPlayerComponent implements RoleComponent, ServerTickingComponent, ClientTickingComponent {
     public static final ComponentKey<WatcherPlayerComponent> KEY = ModComponents.WATCHER;
     /** 姿态切换冷却（60秒） */
-    public static final int STANCE_SWITCH_COOLDOWN_TICKS = 60 * 20;
+    public static final int STANCE_SWITCH_COOLDOWN_TICKS = 30 * 20;
     /** 速度效果持续时间（tick） */
     private static final int SPEED_EFFECT_DURATION = 60;
     /** 速度效果刷新阈值（tick） */
@@ -62,7 +62,14 @@ public class WatcherPlayerComponent implements RoleComponent, ServerTickingCompo
 
     @Override
     public void clear() {
-        this.init();
+        var armorComponent = SREArmorPlayerComponent.KEY.get(player);
+        if (isCalm && !shieldConsumed && armorComponent.getArmor() > 0) {
+            armorComponent.removeArmor();
+        }
+        var speed = player.getEffect(MobEffects.MOVEMENT_SPEED);
+        if (speed != null && speed.getAmplifier() == 0 && speed.isAmbient()) {
+            player.removeEffect(MobEffects.MOVEMENT_SPEED);
+        }
     }
 
     public void setCooldown(int ticks) {

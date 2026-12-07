@@ -111,7 +111,20 @@ public class VeteranKnifeHandler {
                 || stack.is(ModItems.SP_KNIFE)
                 || stack.is(ModItems.STALKER_KNIFE)
                 || stack.is(ModItems.STALKER_KNIFE_OFFHAND)
-                || stack.is(ModItems.NINJA_KNIFE);
+                || stack.is(ModItems.NINJA_KNIFE)
+                || stack.is(ModItems.DESPERADO_KNIFE)
+                || stack.is(ModItems.THROWING_KNIFE)
+                || stack.is(ModItems.THROWING_AXE)
+                || stack.is(ModItems.FIRE_AXE)
+                || stack.is(ModItems.DREAM_AXE)
+                || stack.is(ModItems.DREAM_DIAMOND_SWORD)
+                || stack.is(ModItems.DREAM_MACE)
+                || stack.is(ModItems.BONE_STAFF);
+    }
+
+    /** 仅认退伍军人自己的刀，避免把亡命徒刀/潜行者刀与冲刺技能串在一起。 */
+    public static boolean isVeteranKnife(ItemStack stack) {
+        return stack.is(TMMItems.KNIFE) || stack.is(ModItems.SP_KNIFE);
     }
 
     private static void removeSPKnifeFromPlayer(Player player) {
