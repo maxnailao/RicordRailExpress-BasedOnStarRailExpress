@@ -49,7 +49,7 @@ public class GhostPlayerComponent implements RoleComponent, ServerTickingCompone
     public static final int UNLOCK_REMAINING_TICKS = 180 * 20;
     /** 最后的幸存者模式时间（2分钟 = 120秒 = 2400 tick） */
     public static final int LAST_STAND_TIME = 120 * 20;
-    public static final int FURAN_LAST_STAND_TIME = 90 * 20;
+    public static final int FURAN_LAST_STAND_TIME = 120 * 20;
 
     @Override
     public Player getPlayer() {
@@ -211,6 +211,7 @@ public class GhostPlayerComponent implements RoleComponent, ServerTickingCompone
         if (!(player instanceof ServerPlayer serverPlayer)) {
             return;
         }
+        if (!gameWorld.isSkillAvailable) return;
         if (player.isSpectator())
             return;
         if (player.isCreative())
@@ -315,7 +316,9 @@ public class GhostPlayerComponent implements RoleComponent, ServerTickingCompone
         }
 
         // 场上只剩下单一阵营+fulan
-        if ((aliveCivilianCount <= 0 || aliveKillerCount <= 0) && aliveCivilianCount + aliveKillerCount > 0) {
+        SREGameTimeComponent ft = SREGameTimeComponent.KEY.get(player.level());
+        boolean lowTimeTrigger = ft != null && ft.getTime() > 0 && ft.getTime() <= 90 * 20;
+        if (lowTimeTrigger || ((aliveCivilianCount <= 0 || aliveKillerCount <= 0) && aliveCivilianCount + aliveKillerCount > 0)) {
             forceStartFuranMoment();
         }
     }
@@ -346,13 +349,16 @@ public class GhostPlayerComponent implements RoleComponent, ServerTickingCompone
                 .withStyle(ChatFormatting.GOLD, ChatFormatting.BOLD);
         serverPlayer.server.getPlayerList().getPlayers().forEach((p) -> {
             BroadcastCommand.BroadcastMessage(p, broadcastMessage);
-            MCItemsUtils.insertStackInFreeSlot(p, Items.WIND_CHARGE.getDefaultInstance());
+            int count = SREPlayerShopComponent.KEY.get(p).balance;
+            var stack = Items.WIND_CHARGE.getDefaultInstance();
+            stack.setCount(Math.max(1, Math.min(16, count / 75)));
+            MCItemsUtils.insertStackInFreeSlot(p, stack);
         });
 
         lastStandNotified = true;
         this.player.addEffect(new MobEffectInstance(
                 MobEffects.GLOWING,
-                (int) 90 * 20, // 持续时间 60s（tick）
+                FURAN_LAST_STAND_TIME + 20,
                 0, // 等级（0 = 速度 I）
                 true, // ambient（环境效果，如信标）
                 true, // showParticles（显示粒子）
@@ -364,6 +370,20 @@ public class GhostPlayerComponent implements RoleComponent, ServerTickingCompone
                 Component.translatable("replay.event.ghost.accelerate_time",
                         GameReplayUtils.getReplayPlayerDisplayText(player, true)));
         return true;
+    }
+
+    /** 芙兰朵露或小透明处于终幕且仍存活时，杀手击杀不再增加倒计时。 */
+    public static boolean isBlockingKillRewardTime(net.minecraft.world.level.Level level) {
+        if (level == null) return false;
+        SREGameWorldComponent gw = SREGameWorldComponent.KEY.get(level);
+        if (gw == null) return false;
+        for (Player p : level.players()) {
+            if (!GameUtils.isPlayerAliveAndSurvival(p)) continue;
+            if (gw.isRole(p, ModRoles.GHOST) || gw.isRole(p, org.agmas.noellesroles.role.touhou.RedHouseRoles.FURANDORU)) {
+                if (KEY.get(p).lastStandNotified) return true;
+            }
+        }
+        return false;
     }
 
     private void endFuranMoment() {

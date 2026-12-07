@@ -157,7 +157,8 @@ public class JadeGeneralPlayerComponent implements RoleComponent, ServerTickingC
 
         // 击退
         double strength = config.jadeGeneralKnockbackBlocks * KNOCKBACK_PER_BLOCK;
-        target.push(dir.x * strength, 0.42D, dir.z * strength);
+        target.push(dir.x * strength, 0.168D, dir.z * strength);
+        target.setLastHurtByMob(sp);
         if (target instanceof ServerPlayer stp) {
             stp.hurtMarked = true;
             stp.connection.send(new ClientboundSetEntityMotionPacket(stp.getId(), stp.getDeltaMovement()));

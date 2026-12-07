@@ -34,6 +34,7 @@ public class CommanderHandler {
                 if (napc.status == 1) { // 给杀手广播
                     event.cancel();
                     player.level().players().forEach((p) -> {
+                        if (org.agmas.noellesroles.game.roles.neutral.pelican.PelicanManager.isExcludedFromOtherRoleChannels(p, gameWorldComponent)) return;
                         if (p.getUUID() != player.getUUID()) {
                             var role = gameWorldComponent.getRole(p.getUUID());
                             if (role == null)

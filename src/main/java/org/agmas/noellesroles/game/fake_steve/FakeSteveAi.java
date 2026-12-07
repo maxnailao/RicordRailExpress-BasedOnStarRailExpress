@@ -756,7 +756,7 @@ public class FakeSteveAi {
                 isKillerNeutral(attacker.serverLevel(), target))) {
             return false;
         }
-        boolean derringer = gun && attacker.getMainHandItem().is(TMMItems.DERRINGER);
+        boolean derringer = gun && org.agmas.noellesroles.content.item.DesperadoGunItem.isDerringerWeapon(attacker.getMainHandItem());
         if (requireOriginalRolePermission && role != null
                 && !(gun ? (derringer ? role.onUseDerringer(attacker) : role.onUseGun(attacker))
                         && role.onGunHit(attacker, target)

@@ -1202,7 +1202,7 @@
   "replay.event.thief.steal_item": "%s stole an item from %s",
   "replay.event.shapeshifter.change_skin": "%s took on the appearance of %s",
   "replay.event.skincrawler.change_skin": "%s took on the appearance of %s",
-  "replay.event.doomed_sinner.change_skin": "%s took on the appearance of %s",
+  "replay.event.doomed_sinner.change_skin": "§d🎭§r %s took on %s's appearance",
   "replay.event.player.use_skill": "%s used a skill",
   "replay.event.player.use_skill_with_target": "%1$s used a skill on %2$s",
   "replay.event.utils.body.name": "%s's body",
@@ -3919,5 +3919,6 @@
   "replay.event.extinguisher.clean_gasoline": "§b🧯§r %s used a fire extinguisher to clean the gasoline off %s",
   "replay.event.extinguisher.extinguish_flames": "§b🧯§r %s used a fire extinguisher to put out the flames on %s",
   "replay.event.arsonist.moment": "§c🔥§r %s entered Arson Moment",
-  "screen.starrailexpress.reporter_terminal.exit": "Press ESC or Shift to exit the reporter view"
+  "screen.starrailexpress.reporter_terminal.exit": "Press ESC or Shift to exit the reporter view",
+  "death_reason.starrailexpress.cannot_win": "Cannot win"
 }

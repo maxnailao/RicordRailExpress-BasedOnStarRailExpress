@@ -85,7 +85,10 @@ public class LeonPlayerComponent implements RoleComponent, ServerTickingComponen
             return;
         }
 
-        long alive = GameUtils.getAlivePlayerCount(player.level());
+        long alive = player.level().players().stream()
+                .filter(GameUtils::isPlayerAliveAndSurvival)
+                .filter(p -> gwc.isInnocent(p))
+                .count();
 
         if (!blueHerbGiven && alive <= NoellesRolesConfig.HANDLER.instance().leonBlueHerbAtPlayers) {
             blueHerbGiven = true;

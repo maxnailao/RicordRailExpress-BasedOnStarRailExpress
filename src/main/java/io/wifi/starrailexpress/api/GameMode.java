@@ -751,7 +751,8 @@ public abstract class GameMode {
                 }
             }
 
-            if (gameWorldComponent.isInnocent(victim)) {
+            if (gameWorldComponent.isInnocent(victim)
+                    && !org.agmas.noellesroles.game.roles.innocence.ghost.GhostPlayerComponent.isBlockingKillRewardTime(victim.level())) {
                 final var gameTimeComponent = SREGameTimeComponent.KEY.get(victim.level());
                 this.addKillRewardTime(gameTimeComponent);
             }

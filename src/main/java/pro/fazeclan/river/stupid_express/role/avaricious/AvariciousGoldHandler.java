@@ -68,6 +68,7 @@ public class AvariciousGoldHandler {
     }
 
     public static void playerServerTick(ServerPlayer player, SREGameWorldComponent gameWorldComponent) {
+        if (!GameUtils.isPlayerAliveAndSurvival(player)) return;
         var serverWorld = player.serverLevel();
         long time = serverWorld.getGameTime();
 

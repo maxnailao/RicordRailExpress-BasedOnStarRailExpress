@@ -176,6 +176,9 @@ public class AbilityHandler {
                     && ehr.getEntity() instanceof ServerPlayer victim) {
                 victim.knockback(cfg.leonKickKnockback,
                         player.getX() - victim.getX(), player.getZ() - victim.getZ());
+                net.minecraft.world.phys.Vec3 kickVel = victim.getDeltaMovement();
+                victim.setDeltaMovement(kickVel.x, kickVel.y * 0.4D, kickVel.z);
+                victim.setLastHurtByMob(player);
                 victim.hurtMarked = true;
                 // 玩家受服务端击退需主动同步速度
                 victim.connection

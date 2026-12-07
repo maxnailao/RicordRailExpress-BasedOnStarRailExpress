@@ -1411,9 +1411,10 @@ public class ModRoles {
             .setDefaultMax(1);
     public static SRERole BETTER_VIGILANTE = TMMRoles
             .registerRole(new NormalRole(BETTER_VIGILANTE_ID, new Color(0, 255, 255).getRGB(), true, false,
-                    SRERole.MoodType.REAL, TMMRoles.CIVILIAN.getMaxSprintTime(), false)
+                    SRERole.MoodType.FAKE, TMMRoles.CIVILIAN.getMaxSprintTime(), false)
                     .setComponentKey(BetterVigilantePlayerComponent.KEY))
             .setCanBeRandomedByOtherRoles(false).setDefaultMax(0)
+            .setCanUseSpVanillaWeapon(true)
             // 巡警的强化形态，由巡警派生而来，不允许用自选卡直接指定
             .setSelfSelectable(false);
     public static SRERole BROADCASTER = TMMRoles

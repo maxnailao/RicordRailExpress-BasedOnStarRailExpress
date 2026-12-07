@@ -284,6 +284,8 @@ public class GameConstants {
         public static ResourceLocation GROSELL_TRAVELOG = Noellesroles.id("grosell_travelog");
         public static ResourceLocation WIZARD_FIREBALL = Noellesroles.id("wizard_fireball");
         public static ResourceLocation WIZARD_FIRE_ARROW = Noellesroles.id("wizard_fire_arrow");
+        public static ResourceLocation INFECTED_DEATH = Noellesroles.id("infected_death");
+        public static ResourceLocation CANNOT_WIN = SRE.id("cannot_win");
         public static ResourceLocation DRY_DEATH = Noellesroles.id("dry_death");
         public static ResourceLocation MACHENXU = Noellesroles.id("machenxu");
         public static ResourceLocation HOAN_MEIRIN_LONELY = Noellesroles.id("hoan_meirin_lonely");

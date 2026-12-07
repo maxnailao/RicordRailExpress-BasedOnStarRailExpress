@@ -336,6 +336,7 @@ public class RoleShopHandler {
         ArrayList<ShopEntry> PHANTOM_MUSICIAN_SHOP = new ArrayList<>();
         ArrayList<ShopEntry> WRAITH_ASSASSIN_SHOP = new ArrayList<>();
         ArrayList<ShopEntry> REASONER_SHOP = new ArrayList<>();
+        ArrayList<ShopEntry> DOOMED_SINNER_SHOP = new ArrayList<>();
         ArrayList<ShopEntry> WORKER_SHOP = new ArrayList<>();
         ArrayList<ShopEntry> DREAM_SHOP = new ArrayList<>();
 
@@ -1560,6 +1561,11 @@ public class RoleShopHandler {
                     }
                 });
             }
+        }
+
+        // ==================== 宿命的罪人商店 ====================
+        {
+            DOOMED_SINNER_SHOP.add(new ShopEntry(ModItems.INFERIOR_LOCKPICK.getDefaultInstance(), 250, ShopEntry.Type.TOOL));
         }
 
         // ==================== 推理师商店 ====================
@@ -3314,6 +3320,8 @@ public class RoleShopHandler {
         {
             ShopContent.customEntries.put(
                     ModRoles.REASONER_ID, REASONER_SHOP);
+            ShopContent.customEntries.put(
+                    ModRoles.DOOMED_SINNER_ID, DOOMED_SINNER_SHOP);
         }
 
         // 钟表匠商店

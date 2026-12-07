@@ -433,6 +433,13 @@ public final class PelicanManager {
         return player != null && pelicanByStashed.containsKey(player.getUUID());
     }
 
+    /** 鹈鹕本人及腹中被吞玩家不接入其他职业专属频道，避免信息串线。 */
+    public static boolean isExcludedFromOtherRoleChannels(Player player, SREGameWorldComponent gameWorld) {
+        if (player == null) return false;
+        if (isStashed(player.getUUID())) return true;
+        return gameWorld != null && isBellyRole(player);
+    }
+
     public static boolean isStashed(UUID playerId) {
         return playerId != null && pelicanByStashed.containsKey(playerId);
     }

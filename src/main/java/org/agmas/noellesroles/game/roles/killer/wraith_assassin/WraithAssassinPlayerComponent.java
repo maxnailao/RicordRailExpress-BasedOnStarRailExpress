@@ -57,6 +57,7 @@ public class WraithAssassinPlayerComponent implements RoleComponent, ServerTicki
     public static final int WAIL_SAN_DAMAGE = 25;
     public static final int WAIL_SELF_STUN_TICKS = 10; // 0.5秒
     public static final int DRAIN_RADIUS = 7;
+    public static final int PASSIVE_DRAIN_RADIUS = 5;
     public static final int DRAIN_SAN_AMOUNT = 20;
     /** 单次吸收（被动或主动）最多获得的能量上限。 */
     public static final int MAX_DRAIN_ENERGY_PER_EVENT = 25;
@@ -302,7 +303,7 @@ public class WraithAssassinPlayerComponent implements RoleComponent, ServerTicki
             if (target == self || !GameUtils.isPlayerAliveAndSurvival(target) || gw.isKillerTeam(target)) {
                 continue;
             }
-            if (target.distanceToSqr(self) > DRAIN_RADIUS * DRAIN_RADIUS) {
+            if (target.distanceToSqr(self) > PASSIVE_DRAIN_RADIUS * PASSIVE_DRAIN_RADIUS) {
                 continue;
             }
             int san = getSan(target);
