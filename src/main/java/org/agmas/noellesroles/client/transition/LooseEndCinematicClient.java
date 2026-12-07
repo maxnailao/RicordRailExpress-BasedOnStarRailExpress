@@ -38,7 +38,7 @@ public final class LooseEndCinematicClient {
     private static final ResourceLocation LIQUIDATOR_FLAG = Noellesroles.id("hud/mood_qingsuanzhe_morelooseend");
     static final int BURST_MS = 3600;
     static final int LOCAL_LOCK_MS = 1320;
-    static final int CLIMB_MS = 10_000;
+    private static final int CLIMB_MS = 10_000;
     static final int HEARTBEAT_MS = 570;
 
     private static ClientLevel world;
@@ -295,12 +295,15 @@ public final class LooseEndCinematicClient {
 
     private static void countdownCues(Minecraft client, long left, long now) {
         int second = (int) ((left + 999) / 1000);
-        if (second >= 1 && second <= 5 && (heartbeatSecond == 0 || second < heartbeatSecond)) {
+        if (second >= 1 && left <= countdownClimbMs(totalMs) && (heartbeatSecond == 0 || second < heartbeatSecond)) {
             heartbeatSecond = second;
             heartbeatAt = now;
-            float tension = (5 - second) / 4F;
-            play(client, SoundEvents.WARDEN_HEARTBEAT, 0.70F + tension * 0.32F, 0.51F);
-            play(client, SoundEvents.RESPAWN_ANCHOR_CHARGE, 0.71F + tension * 0.24F, 0.16F + tension * 0.12F);
+            float tension = Math.max(0F, (5 - second) / 4F);
+            float volume = second <= 5 ? 0.51F : 0.22F + (10 - second) * 0.04F;
+            play(client, SoundEvents.WARDEN_HEARTBEAT, 0.70F + tension * 0.32F, volume);
+            if (second <= 5) {
+                play(client, SoundEvents.RESPAWN_ANCHOR_CHARGE, 0.71F + tension * 0.24F, 0.16F + tension * 0.12F);
+            }
         }
         if (!leftBroken && left <= 4000 && left > 0) {
             leftBroken = true;
@@ -315,6 +318,10 @@ public final class LooseEndCinematicClient {
         if (previewCountdown && left <= 3000 && left > 0 && omenAt == 0) {
             beginOmen(now, (int) left, true);
         }
+    }
+
+    static int countdownClimbMs(int total) {
+        return Math.min(CLIMB_MS, Math.max(1, total * 4 / 5));
     }
 
     private static void breakChain(Minecraft client, float pitch) {
@@ -392,7 +399,8 @@ public final class LooseEndCinematicClient {
             return 0;
         }
         long now = Util.getMillis();
-        float pulse = heartbeatAt == 0 ? 0F : 1.5F * (1F - smooth((now - heartbeatAt) / 240F));
+        float pulse = heartbeatAt == 0 || heartbeatSecond > 5 ? 0F
+                : 1.5F * (1F - smooth((now - heartbeatAt) / 240F));
         float scene = burstAt == 0 ? 0F : 2.1F * (1F - smooth((now - burstAt) / 510F));
         float personal = localBurstAt == 0 ? 0F : 4.2F * (1F - smooth((now - localBurstAt) / 640F));
         return Math.max(personal, Math.max(scene, pulse));

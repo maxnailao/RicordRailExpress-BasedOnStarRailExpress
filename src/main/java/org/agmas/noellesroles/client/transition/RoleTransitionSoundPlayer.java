@@ -19,7 +19,8 @@ final class RoleTransitionSoundPlayer {
         volumeScale = theme == RoleTransitionTheme.AWAKENING && ModRoles.PRIEST_ID.equals(payload.newRoleId())
                 ? 0.35F : 1F;
         boolean grand = RoleTransitionTier.GRAND.id().equals(payload.tierId());
-        cues = payload.muteSound() ? Cue.NONE : payload.quick() ? Cue.QUICK : switch (theme) {
+        cues = payload.muteSound() ? Cue.NONE : payload.quick() ? Cue.QUICK
+                : payload.openingTicket() ? Cue.OPENING : switch (theme) {
             case AWAKENING -> grand ? Cue.AWAKENING_GRAND : Cue.AWAKENING;
             case CORRUPTION -> grand ? Cue.CORRUPTION_GRAND : Cue.CORRUPTION;
             case DISGUISE -> grand ? Cue.DISGUISE_GRAND : Cue.DISGUISE;
@@ -83,6 +84,11 @@ final class RoleTransitionSoundPlayer {
         private static final Cue[] FACTION = {
                 new Cue(0, SoundEvents.UI_BUTTON_CLICK.value(), 1.32F, 0.20F),
                 new Cue(350, SoundEvents.AMETHYST_BLOCK_CHIME, 1.15F, 0.30F)
+        };
+        private static final Cue[] OPENING = {
+                FACTION[0],
+                new Cue(RoleTransitionAnimation.OPENING_STAMP_MS, SoundEvents.DISPENSER_DISPENSE, 1.55F, 0.24F),
+                FACTION[1]
         };
     }
 }

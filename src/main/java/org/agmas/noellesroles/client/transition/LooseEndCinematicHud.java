@@ -12,6 +12,11 @@ import static org.agmas.noellesroles.client.transition.RoleTransitionAnimation.s
 
 final class LooseEndCinematicHud {
     static final int BANNER_HEIGHT = 39;
+    private static final int BANNER_START_MS = 160;
+    private static final int IMPACT_MS = 75;
+    private static final int FINAL_CLIMB_MS = 3000;
+    private static final int VARIANT_REVEAL_MS = 210;
+    private static final int LOCK_RELEASE_MS = 1050;
     private static final int BLOOD = 0xFF3040;
     private static final int HOT = 0xFF9A4A;
     private static final int WHITE = 0xFFF0DE;
@@ -51,8 +56,9 @@ final class LooseEndCinematicHud {
             long now, long heartbeat, boolean leftBroken, boolean rightBroken, long leftBreak, long rightBreak) {
         int cx = g.guiWidth() / 2;
         int base = g.guiHeight() - 68;
-        int climb = Math.min(CLIMB_MS, Math.max(1, total * 4 / 5));
-        float late = smooth(1F - left / (float) climb);
+        int climb = countdownClimbMs(total);
+        float climbProgress = 1F - left / (float) climb;
+        float late = smooth(climbProgress);
         float erosion = left > climb ? 0.92F * (total - left) / (total - climb)
                 : Mth.lerp(1F - left / (float) climb, 0.92F, 1F);
         float beat = heartbeat == 0 ? 0F : smooth(1F - (now - heartbeat) / (float) HEARTBEAT_MS);
@@ -63,11 +69,22 @@ final class LooseEndCinematicHud {
         int y = flagBottom - h;
         int x = cx - w / 2;
 
+        if (climbProgress > 0.01F) {
+            float fire = 0.22F * late;
+            int height = g.guiHeight();
+            g.fillGradient(0, height * 2 / 3, g.guiWidth(), height, color(SHADOW, 0F),
+                    color(0x550813, fire * (0.86F + 0.14F * breath)));
+            rising(g, now, 0, 28, 1850, 0.52F * late, 49 + late * 36F);
+        }
         if (beat > 0F) {
-            vignette(g, (0.20F + late * 0.27F) * beat);
-            rising(g, now - heartbeat, 48, 565F, 0.72F * beat, 70 + late * 38F);
+            vignette(g, (0.09F + late * 0.25F) * beat);
+            rising(g, now - heartbeat, 28, PARTICLE_X.length, 465, 0.75F * late * beat, 78 + late * 48F);
         }
         halo(g, cx, y + h / 2, w + 17, h / 2 + 13, 0.33F + 0.12F * breath + 0.17F * late);
+        float breach = left <= FINAL_CLIMB_MS ? smooth(1F - left / (float) FINAL_CLIMB_MS) : 0F;
+        if (left <= FINAL_CLIMB_MS) {
+            portalShadow(g, cx, y + h / 2, h, now, breach);
+        }
         long leftAge = leftBroken ? leftBreak == 0 ? 340 : now - leftBreak : -1;
         long rightAge = rightBroken ? rightBreak == 0 ? 340 : now - rightBreak : -1;
         if (leftAge < 340) {
@@ -77,6 +94,40 @@ final class LooseEndCinematicHud {
             chain(g, cx, y + h / 2, 1, w, h, false, 0.9F, rightAge);
         }
 
+        float shakeX = 1.1F * breach * (float) Math.sin(now * 0.055);
+        float shakeY = 1.0F * breach * (float) Math.cos(now * 0.071);
+        var pose = g.pose();
+        int clipX = Math.round(shakeX);
+        int clipY = Math.round(shakeY);
+        pose.translate(shakeX, shakeY, 0F);
+        try {
+            countdownFlag(g, oldFlag, x, y, w, h, now, erosion, late, clipX, clipY);
+        } finally {
+            pose.translate(-shakeX, -shakeY, 0F);
+        }
+
+        if (leftAge < 340) {
+            chain(g, cx, y + h / 2, -1, w, h, true, 0.63F, leftAge);
+        }
+        if (rightAge < 340) {
+            chain(g, cx, y + h / 2, 1, w, h, true, 0.63F, rightAge);
+        }
+        if (leftBreak != 0) {
+            sparks(g, cx - w / 3, y + h * 2 / 3, now - leftBreak, 690, 16, -1, 1F);
+        }
+        if (rightBreak != 0) {
+            sparks(g, cx + w / 3, y + h * 2 / 3, now - rightBreak, 690, 16, 1, 1F);
+        }
+        if (late > 0.05F) {
+            rimCracks(g, x + clipX, y + clipY, w, h, now, late);
+        }
+        int seconds = Math.min(TIMES.length - 1, (int) ((left + 999) / 1000));
+        ribbon(g, font, cx, flagBottom + 10, TIMES[seconds], timerWidth, left / (float) total, beat);
+    }
+
+    private static void countdownFlag(GuiGraphics g, ResourceLocation oldFlag, int x, int y, int w, int h,
+            long now, float erosion, float late, int clipX, int clipY) {
+        int flagBottom = y + h;
         float cold = 0.40F * erosion;
         if (erosion < 1F) {
             g.setColor(1F - cold, 1F - cold * 0.55F, 1F - cold * 0.12F, 1F);
@@ -95,7 +146,7 @@ final class LooseEndCinematicHud {
                 if (seam >= flagBottom) {
                     continue;
                 }
-                g.enableScissor(x1, seam, x2, flagBottom);
+                g.enableScissor(x1 + clipX, seam + clipY, x2 + clipX, flagBottom + clipY);
                 g.blitSprite(BLOOD_FLAG, x, y, w, h);
                 g.disableScissor();
                 if (column > 0 && column < VEINS.length - 1 && seam > y + 1 && seam < flagBottom - 2) {
@@ -110,24 +161,29 @@ final class LooseEndCinematicHud {
                 }
             }
         }
+    }
 
-        if (leftAge < 340) {
-            chain(g, cx, y + h / 2, -1, w, h, true, 0.63F, leftAge);
+    private static void portalShadow(GuiGraphics g, int x, int y, int height, long now, float opening) {
+        int reach = height / 2 + 7 + Math.round(15F * opening);
+        float pulse = 0.76F + 0.24F * (float) Math.sin(now * 0.017);
+        for (int row = -reach; row < reach; row += 3) {
+            int index = (row + reach) / 3;
+            int center = x + VEINS[index % VEINS.length];
+            int py = y + row;
+            float taper = 1F - Math.abs(row) / (float) reach;
+            int span = 1 + Math.round((4F + 16F * taper) * opening);
+            int rim = 2 + index % 3;
+            g.fill(center - span - rim, py, center + span + rim + 1, py + 3,
+                    color(0x110409, (0.38F + 0.54F * opening) * (0.7F + 0.3F * taper)));
+            int core = Math.round(span * 0.49F * opening);
+            if (core > 0) {
+                g.fill(center - span, py, center + span + 1, py + 3, color(0x690B19, pulse * opening * 0.82F));
+                g.fill(center - core, py, center + core + 1, py + 3, color(BLOOD, pulse * opening * 0.79F));
+                if ((index & 3) != 1) {
+                    g.fill(center, py, center + 1 + index % 2, py + 2, color(WHITE, pulse * opening * 0.85F));
+                }
+            }
         }
-        if (rightAge < 340) {
-            chain(g, cx, y + h / 2, 1, w, h, true, 0.63F, rightAge);
-        }
-        if (leftBreak != 0) {
-            sparks(g, cx - w / 3, y + h * 2 / 3, now - leftBreak, 690, 16, -1, 1F);
-        }
-        if (rightBreak != 0) {
-            sparks(g, cx + w / 3, y + h * 2 / 3, now - rightBreak, 690, 16, 1, 1F);
-        }
-        if (late > 0.05F) {
-            rimCracks(g, x, y, w, h, now, late);
-        }
-        int seconds = Math.min(TIMES.length - 1, (int) ((left + 999) / 1000));
-        ribbon(g, font, cx, flagBottom + 10, TIMES[seconds], timerWidth, left / (float) total, beat);
     }
 
     private static void halo(GuiGraphics g, int x, int y, int radiusX, int radiusY, float alpha) {
@@ -203,37 +259,45 @@ final class LooseEndCinematicHud {
         }
         float pressure = Mth.sin(Mth.PI * age / 750F);
         vignette(g, 0.23F * pressure * (0.82F + 0.18F * Mth.sin(age * 0.047F)));
-        rising(g, age, 10, 750F, pressure * 0.34F, 23F);
+        rising(g, age, 0, 10, 750, pressure * 0.34F, 23F);
     }
 
     static void burst(GuiGraphics g, Font font, long age, String title, int titleWidth,
             String subtitle, int subtitleWidth, int top) {
         int cx = g.guiWidth() / 2;
-        int middle = g.guiHeight() / 2;
+        int y = g.guiHeight() / 2 + g.guiHeight() / 9;
+        if (age < IMPACT_MS) {
+            float t = age / (float) IMPACT_MS;
+            float dark = (0.88F + 0.12F * smooth(t * 8F)) * (1F - smooth((t - 0.27F) / 0.73F));
+            g.fill(0, 0, g.guiWidth(), g.guiHeight(), color(0x0A0205, 0.78F * dark));
+            int span = Math.round(cx * (0.61F + 0.34F * easeOut(t)));
+            pixelBlade(g, cx, y, span, -0.0625F * (1F - t), 8 - Math.round(3F * t), 1F - 0.24F * t);
+            return;
+        }
         if (age < 420) {
             float t = age / 420F;
             float edge = 1F - smooth(t);
             int span = Math.round(cx * easeOut(t * 3.5F));
             int core = Math.max(1, Math.round(10F * edge));
-            int y = middle + g.guiHeight() / 9;
             g.fillGradient(cx - span, y - core * 3, cx + span, y,
                     color(BLOOD, 0F), color(BLOOD, edge * 0.67F));
             g.fillGradient(cx - span, y, cx + span, y + core * 3,
                     color(BLOOD, edge * 0.67F), color(BLOOD, 0F));
             g.fill(cx - span, y - core / 2, cx + span, y + 1 + core / 2, color(WHITE, edge));
             vignette(g, 0.54F * edge);
-            sparks(g, cx, y, age, 420, 36, 0, 1F);
+            sparks(g, cx, y, age - IMPACT_MS, 420 - IMPACT_MS, 36, 0, 1F);
         }
-        if (age < 180) {
+        if (age < BANNER_START_MS) {
             return;
         }
-        float alpha = smooth((age - 180) / 320F) * (1F - smooth((age - 2880) / 720F));
+        long bannerAge = age - BANNER_START_MS;
+        float alpha = smooth(bannerAge / 320F) * (1F - smooth((age - 2880) / 720F));
         int half = Math.min(g.guiWidth() / 2 - 8, Math.max(83, Math.max(titleWidth, subtitleWidth) + 18));
         if (half <= 8) {
             return;
         }
-        int span = Math.max(1, Math.round(half * easeOut((age - 180F) / 320F)));
-        int wave = cx - span + Math.round(span * 2F * ((age - 180) % 1320) / 1320F);
+        int span = Math.max(1, Math.round(half * easeOut(bannerAge / 320F)));
+        int wave = cx - span + Math.round(span * 2F * (bannerAge % 1320) / 1320F);
         int barBottom = top + BANNER_HEIGHT;
         for (int dx = -span; dx < span; dx += 3) {
             int px = cx + dx;
@@ -262,7 +326,7 @@ final class LooseEndCinematicHud {
         RoleTransitionBanner.centered(g, font, subtitle, subtitleWidth, cx, top + 25, subtitleScale,
                 color(0xE3BB9C, alpha * smooth((age - 330) / 330F)));
         g.disableScissor();
-        rising(g, age, 25, 990F, alpha * 0.60F, 62F);
+        rising(g, age, 0, 25, 990, alpha * 0.60F, 62F);
     }
 
     private static void drawChainEnd(GuiGraphics g, int x, int y, int direction, float alpha) {
@@ -276,22 +340,52 @@ final class LooseEndCinematicHud {
 
     static void lock(GuiGraphics g, ResourceLocation flag, long age) {
         int cx = g.guiWidth() / 2;
-        int y = g.guiHeight() - 68 - 18 - 68;
+        int center = g.guiHeight() - 68 - 18 - 34;
         float fuse = smooth(age / 420F);
-        float vanish = 1F - smooth((age - 1100) / 220F);
+        float release = smooth((age - LOCK_RELEASE_MS) / (float) (LOCAL_LOCK_MS - LOCK_RELEASE_MS));
+        float vanish = 1F - release;
+        int w = 56 - Math.round(8F * release);
+        int h = 68 - Math.round(10F * release);
+        int y = center - h / 2 - Math.round(9F * release);
+        int x = cx - w / 2;
         float shine = (1F - smooth(Math.abs(age - 420F) / 415F)) * vanish;
+        if (age >= VARIANT_REVEAL_MS && age < VARIANT_REVEAL_MS + 430) {
+            float cut = (age - VARIANT_REVEAL_MS) / 430F;
+            int span = 29 + Math.round(25F * easeOut(cut));
+            float alpha = (1F - smooth(cut)) * 0.83F;
+            pixelBlade(g, cx, center, span, 0.94F, 5, alpha);
+            pixelBlade(g, cx, center, span, -1.05F, 5, alpha);
+        }
         if (age < 420) {
             g.setColor(1F, 0.56F + 0.44F * fuse, 0.58F + 0.42F * fuse, 1F - fuse * 0.6F);
-            g.blitSprite(BLOOD_FLAG, cx - 28, y, 56, 68);
+            g.blitSprite(BLOOD_FLAG, x, y, w, h);
             g.setColor(1F, 1F, 1F, 1F);
         }
-        if (age >= 210) {
-            g.setColor(1F, 1F, 1F, smooth((age - 210) / 210F) * vanish);
-            g.blitSprite(flag, cx - 28, y, 56, 68);
+        if (age >= VARIANT_REVEAL_MS) {
+            g.setColor(1F, 1F, 1F, (0.32F + 0.68F * smooth((age - VARIANT_REVEAL_MS) / 140F)) * vanish);
+            g.blitSprite(flag, x, y, w, h);
             g.setColor(1F, 1F, 1F, 1F);
         }
-        rimCracks(g, cx - 28, y, 56, 68, age, shine);
-        sparks(g, cx, y + 34, age - 210, 1010, 26, 0, vanish);
+        rimCracks(g, x, y, w, h, age, shine);
+        sparks(g, cx, center, age - VARIANT_REVEAL_MS, 840, 26, 0, vanish);
+        sparks(g, cx, center, age - LOCK_RELEASE_MS, LOCAL_LOCK_MS - LOCK_RELEASE_MS, 10, 0, 0.79F, 34F);
+    }
+
+    private static void pixelBlade(GuiGraphics g, int x, int y, int span, float slope, int width, float alpha) {
+        for (int dx = -span; dx < span; dx += 3) {
+            int end = x + Math.min(dx + 3, span);
+            int px = x + dx;
+            int py = y + Math.round(dx * slope);
+            float taper = 1F - Math.abs(dx) / (float) span;
+            int edge = 1 + Math.round(width * taper);
+            int center = 1 + Math.round(edge * 0.47F);
+            g.fill(px, py - edge, end, py + edge + 1, color(0x810B22, alpha * 0.83F));
+            g.fill(px, py - center, end, py + center + 1, color(BLOOD, alpha));
+            if (edge > 1) {
+                int core = Math.round(edge * 0.19F);
+                g.fill(px, py - core, end, py + core + 1, color(WHITE, alpha));
+            }
+        }
     }
 
     private static void vignette(GuiGraphics g, float alpha) {
@@ -308,11 +402,12 @@ final class LooseEndCinematicHud {
         }
     }
 
-    private static void rising(GuiGraphics g, long age, int count, float duration, float alpha, float travel) {
+    private static void rising(GuiGraphics g, long age, int first, int end, int duration, float alpha, float travel) {
         int w = g.guiWidth();
         int h = g.guiHeight();
-        for (int i = 0; i < count; i++) {
-            float cycle = age / duration + PARTICLE_PHASE[i];
+        float phase = age % duration / (float) duration;
+        for (int i = first; i < end; i++) {
+            float cycle = phase + PARTICLE_PHASE[i];
             float t = cycle - Mth.floor(cycle);
             int x = Math.round(w * PARTICLE_X[i] + 7F * Mth.sin(t * 5.1F + i));
             int y = h - Math.round(t * travel * (0.65F + PARTICLE_Y[i] * 0.55F));
@@ -324,11 +419,16 @@ final class LooseEndCinematicHud {
 
     private static void sparks(GuiGraphics g, int x, int y, long age, int duration, int count,
             int direction, float alpha) {
+        sparks(g, x, y, age, duration, count, direction, alpha, direction == 0 ? 100F : 45F);
+    }
+
+    private static void sparks(GuiGraphics g, int x, int y, long age, int duration, int count,
+            int direction, float alpha, float reach) {
         if (age < 0 || age >= duration) {
             return;
         }
         float t = age / (float) duration;
-        float flight = easeOut(t) * (direction == 0 ? 100F : 45F);
+        float flight = easeOut(t) * reach;
         for (int i = 0; i < count; i++) {
             float dx = PARTICLE_X[i] * 2F - 1F;
             float dy = PARTICLE_Y[i] * 2F - 1F;
