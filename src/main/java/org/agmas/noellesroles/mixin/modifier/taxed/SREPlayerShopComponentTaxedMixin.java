@@ -14,7 +14,10 @@ import org.spongepowered.asm.mixin.injection.ModifyVariable;
 @Mixin(SREPlayerShopComponent.class)
 public class SREPlayerShopComponentTaxedMixin {
 
-    @ModifyVariable(method = "addToBalance(I)V", at = @At("HEAD"), argsOnly = true)
+    @ModifyVariable(method = {
+            "addToBalance(I)V",
+            "addToBalance(ILorg/agmas/noellesroles/game/economy/MoneyFlow$IncomeType;)V"
+    }, at = @At("HEAD"), argsOnly = true, ordinal = 0, require = 2)
     private int noellesroles$applyTax(int amount) {
         try {
             // 不处理负数(扣款)
