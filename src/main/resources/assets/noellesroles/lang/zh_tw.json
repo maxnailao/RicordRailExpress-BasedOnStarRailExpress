@@ -5159,5 +5159,7 @@
   "=============== Diviner ===============": "",
   "==================== Guard Role ====================": "",
   "skill.noellesroles.creeper.ignite": "引爆",
-  "skill.noellesroles.leon.kick": "格鬥體術"
+  "skill.noellesroles.leon.kick": "格鬥體術",
+  "item.noellesroles.ghost_art.bound": "詭物與你的身份綁定，無法轉交或存放，丟棄即銷毀。手持時不可見，背包圖示正常顯示。",
+  "hud.noellesroles.ma_chen_xu.skill.shroud": "隱身"
 }

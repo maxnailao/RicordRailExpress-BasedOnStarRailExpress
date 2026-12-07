@@ -5490,5 +5490,16 @@
   "=============== Diviner ===============": "",
   "==================== Guard Role ====================": "",
   "skill.noellesroles.creeper.ignite": "Ignite",
-  "skill.noellesroles.leon.kick": "Martial Kick"
+  "skill.noellesroles.leon.kick": "Martial Kick",
+  "item.noellesroles.ghost_art.bound": "Bound to your role; cannot be transferred or stored. Destroyed on drop. Invisible while held; inventory icons remain visible.",
+  "hud.noellesroles.ma_chen_xu.skill.shroud": "Shroud",
+  "hud.embalmer.first_player_selection": "Select the first player for voice swap",
+  "hud.embalmer.second_player_selection": "Select the second player to swap voices with",
+  "item.noellesroles.hamoon": "Ripple Power",
+  "message.noellesroles.embalmer.palette.no_target": "No valid target in range for Palette tinting.",
+  "message.noellesroles.embalmer.voice_swap.cooldown": "Voice Swap is on cooldown (%ss remaining).",
+  "message.noellesroles.embalmer.voice_swap.done": "Swapped voice positions of %s and %s.",
+  "message.noellesroles.hamoon.already_owned": "You already carry Ripple Power.",
+  "skill.noellesroles.embalmer.masquerade": "Masquerade",
+  "skill.noellesroles.embalmer.palette": "Palette"
 }

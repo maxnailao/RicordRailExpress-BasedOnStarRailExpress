@@ -3647,5 +3647,8 @@
   "replay.event.extinguisher.extinguish_flames": "§b🧯§r %s 使用滅火器澆滅了 %s 身上的火焰",
   "replay.event.arsonist.moment": "§c🔥§r %s 進入了縱火犯時刻",
   "screen.starrailexpress.reporter_terminal.exit": "按下 ESC 或 Shift 退出記者視角",
-  "death_reason.starrailexpress.cannot_win": "無法獲勝"
+  "death_reason.starrailexpress.cannot_win": "無法獲勝",
+  "gui.starrailexpress.role_screen.search": "搜索玩家名…",
+  "message.tip.purchase_failed.cooldown": "冷卻中",
+  "message.tip.purchase_failed.not_enough_money": "金幣數量不夠"
 }

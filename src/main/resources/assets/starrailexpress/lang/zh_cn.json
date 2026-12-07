@@ -3870,5 +3870,6 @@
   "replay.event.extinguisher.extinguish_flames": "§b🧯§r %s 使用灭火器浇灭了 %s 身上的火焰",
   "replay.event.arsonist.moment": "§c🔥§r %s 进入了纵火犯时刻",
   "screen.starrailexpress.reporter_terminal.exit": "按下 ESC 或 Shift 退出记者视角",
-  "death_reason.starrailexpress.cannot_win": "无法获胜"
+  "death_reason.starrailexpress.cannot_win": "无法获胜",
+  "gui.starrailexpress.role_screen.search": "搜索玩家名…"
 }
