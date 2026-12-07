@@ -51,7 +51,7 @@ public final class SecurityCameraClientState {
 
     private static void onInputUpdate(Input input) {
         // resets input
-        if (isInSecurityMode()) {
+        if (isInSecurityMode() || ReporterTerminalClient.isActive()) {
             input.down = false;
             input.up = false;
             input.left = false;

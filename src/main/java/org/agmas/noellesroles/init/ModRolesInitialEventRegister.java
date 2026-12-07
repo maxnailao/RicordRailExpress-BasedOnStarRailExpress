@@ -71,7 +71,7 @@ import org.agmas.noellesroles.game.roles.neutral.recorder.RecorderPlayerComponen
 import org.agmas.noellesroles.game.roles.neutral.thief.ThiefPlayerComponent;
 import org.agmas.noellesroles.game.roles.neutral.thousand_faces.ThousandFacesPlayerComponent;
 import org.agmas.noellesroles.game.roles.neutral.vulture.VulturePlayerComponent;
-import org.agmas.noellesroles.game.roles.special.super_loose_end.SuperLooseEndPlayerComponent;
+import org.agmas.noellesroles.role_data.special.SuperLooseEndRoleData;
 import org.agmas.noellesroles.role.ModRoles;
 import org.agmas.noellesroles.role.touhou.RedHouseRoles;
 import org.agmas.noellesroles.role_data.innocence.ClockmakerRoleData;
@@ -1667,13 +1667,13 @@ public class ModRolesInitialEventRegister {
                 RoleSkill.skill(SRE.id("super_loose_end_ability"),
                         "skill.noellesroles.super_loose_end.ability",
                         context -> {
-                            SuperLooseEndPlayerComponent.KEY.get(context.player()).useAbility(false);
+                            RoleData.getOptional(SuperLooseEndRoleData.class, context.player()).ifPresent(d -> d.useAbility(false));
                             return true;
                         }).build(),
                 RoleSkill.skill(SRE.id("super_loose_end_shift"),
                         "skill.noellesroles.super_loose_end.shift",
                         context -> {
-                            SuperLooseEndPlayerComponent.KEY.get(context.player()).useAbility(true);
+                            RoleData.getOptional(SuperLooseEndRoleData.class, context.player()).ifPresent(d -> d.useAbility(true));
                             return true;
                         }).shifted(true).build());
 

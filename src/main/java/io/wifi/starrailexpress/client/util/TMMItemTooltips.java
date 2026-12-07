@@ -39,6 +39,8 @@ public class TMMItemTooltips {
             addCooldownText(TMMItems.BLACKOUT, tooltipList, itemStack);
 
             addTooltipForItem(TMMItems.KNIFE, itemStack, tooltipList);
+            addTooltipForItem(org.agmas.noellesroles.init.ModItems.DESPERADO_KNIFE, itemStack, tooltipList);
+            addTooltipForItem(org.agmas.noellesroles.init.ModItems.DESPERADO_GUN, itemStack, tooltipList);
             addKnifeDurabilityHint(itemStack, tooltipList);
             addTooltipForItem(TMMItems.REVOLVER, itemStack, tooltipList);
             addTooltipForItem(TMMItems.DERRINGER, itemStack, tooltipList);

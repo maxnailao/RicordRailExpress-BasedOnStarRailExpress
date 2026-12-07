@@ -70,6 +70,15 @@ public class MouseHandlerMixin {
     // 捕获鼠标点击事件用于狙击枪操作
     @Inject(method = "onPress", at = @At("HEAD"), cancellable = true)
     public void TMM$onPress(long window, int button, int action, int mods, CallbackInfo ci) {
+        Minecraft rClient = Minecraft.getInstance();
+        if (rClient != null && rClient.screen == null && action == GLFW.GLFW_PRESS
+                && io.wifi.starrailexpress.client.ReporterTerminalClient.isActive()
+                && (button == GLFW.GLFW_MOUSE_BUTTON_LEFT || button == GLFW.GLFW_MOUSE_BUTTON_RIGHT)) {
+            io.wifi.starrailexpress.client.ReporterTerminalClient
+                    .switchTarget(button == GLFW.GLFW_MOUSE_BUTTON_LEFT ? 1 : -1);
+            ci.cancel();
+            return;
+        }
         if (action == GLFW.GLFW_PRESS && ClickAntiCheatClient.isLocked()) {
             Minecraft client = Minecraft.getInstance();
             if (client != null && client.screen == null

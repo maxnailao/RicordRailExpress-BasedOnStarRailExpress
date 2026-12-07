@@ -27,6 +27,7 @@ import com.mojang.blaze3d.vertex.VertexFormat;
 import com.mojang.blaze3d.vertex.VertexSorting;
 import io.wifi.starrailexpress.SRE;
 import io.wifi.starrailexpress.SREClientConfig;
+import io.wifi.starrailexpress.client.ReporterTerminalClient;
 import io.wifi.starrailexpress.client.SecurityCameraClientState;
 import io.wifi.starrailexpress.mixin.client.MinecraftRenderTargetAccessor;
 import net.minecraft.client.DeltaTracker;
@@ -79,9 +80,12 @@ public final class SecurityMonitorFeedRenderer {
      */
     public static void capture(DeltaTracker deltaTracker) {
         Minecraft minecraft = Minecraft.getInstance();
-        if (!SecurityCameraClientState.isInSecurityMode()
+        boolean securityMode = SecurityCameraClientState.isInSecurityMode();
+        boolean reporterMode = ReporterTerminalClient.isActive();
+        if ((!securityMode && !reporterMode)
                 || !SREClientConfig.instance().enableSecurityCameraHUD
-                || minecraft.level == null || minecraft.player == null) {
+                || minecraft.level == null || minecraft.player == null
+                || (reporterMode && ReporterTerminalClient.targetCount() == 0)) {
             return;
         }
         if (frameCounter++ % CAPTURE_INTERVAL != 0) {

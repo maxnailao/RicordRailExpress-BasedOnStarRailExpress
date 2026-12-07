@@ -927,6 +927,11 @@ public class SREGameWorldComponent implements AutoSyncedComponent, ServerTicking
         SREGameWorldComponent gameWorldComponent = SREGameWorldComponent.KEY.get(player.level());
         if (!(player.getZ() >= 19000)) {
             if (checkPlayerIsOutOfAreas(player, areas)) {
+                if (player.getY() < areas.playArea.minY
+                        && gameWorldComponent.getGameMode() instanceof io.wifi.starrailexpress.game.modes.funny.SREEvilWarGameMode evilWar
+                        && evilWar.tryRescueSuperLooseEndFromVoid(player, gameWorldComponent)) {
+                    return;
+                }
                 GameUtils.killPlayer(player, false,
                         player.getLastAttacker() instanceof Player killerPlayer ? killerPlayer : null,
                         GameConstants.DeathReasons.FELL_OUT_OF_TRAIN);

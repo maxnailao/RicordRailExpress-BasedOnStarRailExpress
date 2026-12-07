@@ -1,6 +1,22 @@
-package org.agmas.noellesroles.game.roles.special.super_loose_end;
+/*
+ * This program is free software: you can redistribute it and/or modify
+ * it under the terms of the GNU General Public License as published by
+ * the Free Software Foundation, either version 3 of the License, or
+ * (at your option) any later version.
+ *
+ * This program is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+ * GNU General Public License for more details.
+ *
+ * You should have received a copy of the GNU General Public License
+ * along with this program.  If not, see <https://www.gnu.org/licenses/>.
+ */
 
-import io.wifi.starrailexpress.api.RoleComponent;
+package org.agmas.noellesroles.role_data.special;
+
+import io.wifi.starrailexpress.api.data.RoleDataContext;
+import io.wifi.starrailexpress.api.impl.SimpleRoleData;
 import io.wifi.starrailexpress.cca.SREArmorPlayerComponent;
 import io.wifi.starrailexpress.game.GameUtils;
 import io.wifi.starrailexpress.game.roles.SpecialGameModeRoles;
@@ -19,19 +35,15 @@ import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.phys.Vec3;
 import org.agmas.noellesroles.ConfigWorldComponent;
-import org.agmas.noellesroles.component.ModComponents;
+import org.agmas.noellesroles.utils.GravityFlipAnchor;
 import org.agmas.noellesroles.utils.Pair;
 import org.agmas.noellesroles.utils.RoleUtils;
-import org.ladysnake.cca.api.v3.component.ComponentKey;
-import org.ladysnake.cca.api.v3.component.tick.ClientTickingComponent;
-import org.ladysnake.cca.api.v3.component.tick.ServerTickingComponent;
-
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
 import java.util.function.BooleanSupplier;
 
-public class SuperLooseEndPlayerComponent implements RoleComponent, ServerTickingComponent, ClientTickingComponent {
+public class SuperLooseEndRoleData extends SimpleRoleData {
     public static class Cooldown {
         public int cooldown;
         public Cooldown(int cooldown) {
@@ -42,10 +54,9 @@ public class SuperLooseEndPlayerComponent implements RoleComponent, ServerTickin
         void useAbility(Cooldown cooldown);
     }
 
-    public static final ComponentKey<SuperLooseEndPlayerComponent> KEY = ModComponents.SUPER_LOOSE_END;
+
     /** 技能列表:冷却-技能 */
     public final List<Pair<Cooldown, SuperLooseEndAbility>> superLooseEndAbilities = new ArrayList<>();
-    public Player player;
 
     /** 技能默认cd */
     public static final int DEFAULT_COOLDOWN = 20 * 10;
@@ -56,6 +67,8 @@ public class SuperLooseEndPlayerComponent implements RoleComponent, ServerTickin
     public double x = 0;
     public double y = 0;
     public double z = 0;
+    /** 标点时是否处于反重力方块带来的反重力；y 为相对重力方向的脚下接触点。 */
+    public boolean anchorFlipped = false;
     /* =========爆炸技能========= */
     /* =========交换技能========= */
     /** 使用技能后的速度持续时间 */
@@ -65,8 +78,8 @@ public class SuperLooseEndPlayerComponent implements RoleComponent, ServerTickin
 
     public int curAbilityIdx = -1;
 
-    public SuperLooseEndPlayerComponent(Player player) {
-        this.player = player;
+    public SuperLooseEndRoleData(RoleDataContext context) {
+        super(context);
         // 添加技能，只需要添加一次（初始化清空cd即可）
         // 添加爆炸技能，独立cd
         superLooseEndAbilities.add(new Pair<>(new Cooldown(0), defaultUseWithCooldown(() -> {
@@ -123,8 +136,9 @@ public class SuperLooseEndPlayerComponent implements RoleComponent, ServerTickin
             }
             // 放置传送点后有1/10的cd
             else {
-                setPosition();
-                cooldown.cooldown = RECALL_COOLDOWN / 10;
+                if (setPosition()) {
+                    cooldown.cooldown = RECALL_COOLDOWN / 10;
+                }
             }
         }));
         // 添加随机互换技能：消耗速度buff等级和时间使所有玩家互换位置
@@ -184,10 +198,6 @@ public class SuperLooseEndPlayerComponent implements RoleComponent, ServerTickin
         };
     }
 
-    @Override
-    public Player getPlayer() {
-        return player;
-    }
 
     @Override
     public void init() {
@@ -218,12 +228,19 @@ public class SuperLooseEndPlayerComponent implements RoleComponent, ServerTickin
         return superLooseEndAbilities.get(curAbilityIdx);
     }
 
-    public void setPosition() {
-        x = player.getX();
-        y = player.getY();
-        z = player.getZ();
+    /** @return 是否成功标点（药水反重力时拒绝并返回 false） */
+    public boolean setPosition() {
+        GravityFlipAnchor.SkillAnchor anchor = GravityFlipAnchor.capture((ServerPlayer) player);
+        if (anchor == null) {
+            return false;
+        }
+        x = anchor.x();
+        y = anchor.y();
+        z = anchor.z();
+        anchorFlipped = anchor.flipped();
         placed = true;
         this.sync();
+        return true;
     }
 
     public void teleport() {
@@ -236,7 +253,7 @@ public class SuperLooseEndPlayerComponent implements RoleComponent, ServerTickin
             playTeleportEffects(serverLevel, fromX, fromY, fromZ);
         }
 
-        player.teleportTo(x, y, z);
+        player.teleportTo(x, GravityFlipAnchor.entityY(player, y, anchorFlipped), z);
 
         if (player.level() instanceof ServerLevel serverLevel) {
             playTeleportEffects(serverLevel, x, y, z);
@@ -325,9 +342,6 @@ public class SuperLooseEndPlayerComponent implements RoleComponent, ServerTickin
         }
     }
 
-    public void sync() {
-        KEY.sync(this.player);
-    }
 
     @Override
     public void writeToSyncNbt(CompoundTag tag, HolderLookup.Provider registryLookup) {
@@ -340,6 +354,7 @@ public class SuperLooseEndPlayerComponent implements RoleComponent, ServerTickin
         tag.putDouble("y", this.y);
         tag.putDouble("z", this.z);
         tag.putBoolean("placed", this.placed);
+        tag.putBoolean("anchorFlipped", this.anchorFlipped);
     }
 
     @Override
@@ -354,15 +369,8 @@ public class SuperLooseEndPlayerComponent implements RoleComponent, ServerTickin
         this.y = tag.contains("y") ? tag.getDouble("y") : 0;
         this.z = tag.contains("z") ? tag.getDouble("z") : 0;
         this.placed = tag.contains("placed") && tag.getBoolean("placed");
+        this.anchorFlipped = tag.contains("anchorFlipped") && tag.getBoolean("anchorFlipped");
     }
 
-    @Override
-    public void readFromNbt(CompoundTag tag, HolderLookup.Provider registryLookup) {
 
-    }
-
-    @Override
-    public void writeToNbt(CompoundTag tag, HolderLookup.Provider registryLookup) {
-
-    }
 }

@@ -209,7 +209,7 @@ public record GunShootPayload(int target) implements CustomPacketPayload {
 
             // cancel if derringer has been shot
             Boolean isUsed = mainHandStack.getOrDefault(SREDataComponentTypes.USED, false);
-            if (mainHandStack.is(TMMItems.DERRINGER)) {
+            if (org.agmas.noellesroles.content.item.DesperadoGunItem.isDerringerWeapon(mainHandStack)) {
                 if (isUsed == null) {
                     isUsed = false;
                 }
@@ -231,7 +231,7 @@ public record GunShootPayload(int target) implements CustomPacketPayload {
                     && targetEntity instanceof io.wifi.starrailexpress.traindummy.TrainDummyEntity dummy
                     && dummy.canReceiveHits()
                     && dummy.distanceToSqr(player) < 30 * 30) {
-                ResourceLocation dummyReason = mainHandStack.is(TMMItems.DERRINGER)
+                ResourceLocation dummyReason = org.agmas.noellesroles.content.item.DesperadoGunItem.isDerringerWeapon(mainHandStack)
                         ? GameConstants.DeathReasons.DERRINGER
                         : GameConstants.DeathReasons.REVOLVER;
                 if (mainHandStack.is(ModItems.EXECUTIONER_GUN)) {
@@ -245,7 +245,7 @@ public record GunShootPayload(int target) implements CustomPacketPayload {
                     && target.distanceToSqr(player) < 30 * 30) {
                 SREGameWorldComponent game = SREGameWorldComponent.KEY.get(player.level());
                 Item revolver = TMMItems.REVOLVER;
-                boolean isDerringer = mainHandStack.is(TMMItems.DERRINGER);
+                boolean isDerringer = org.agmas.noellesroles.content.item.DesperadoGunItem.isDerringerWeapon(mainHandStack);
                 ResourceLocation deathReason = isDerringer ? GameConstants.DeathReasons.DERRINGER
                         : GameConstants.DeathReasons.REVOLVER;
                 if (mainHandStack.is(ModItems.EXECUTIONER_GUN)) {
@@ -261,7 +261,7 @@ public record GunShootPayload(int target) implements CustomPacketPayload {
                 }
                 backfire = IsShootBackFire.EVENT.invoker().isShootBackFire(player, target);
                 boolean shouldDropRevolver = game.isInnocent(target) && !player.isCreative()
-                        && mainHandStack.is(TMMItemTags.GUNS) && !mainHandStack.is(TMMItems.DERRINGER);
+                        && mainHandStack.is(TMMItemTags.GUNS) && !org.agmas.noellesroles.content.item.DesperadoGunItem.isDerringerWeapon(mainHandStack);
                 var dropresult = AllowShootRevolverDrop.EVENT.invoker().allowDrop(player, target);
                 if (dropresult.equals(TrueFalseResult.FALSE)) {
                     shouldDropRevolver = false;

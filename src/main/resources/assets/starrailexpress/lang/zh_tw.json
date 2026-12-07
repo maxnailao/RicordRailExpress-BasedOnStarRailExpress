@@ -3645,5 +3645,6 @@
   "replay.event.roulette_devil.duel_win": "§6🎰§r %s 贏得了輪盤賭對決",
   "replay.event.extinguisher.clean_gasoline": "§b🧯§r %s 使用滅火器清除了 %s 身上的汽油",
   "replay.event.extinguisher.extinguish_flames": "§b🧯§r %s 使用滅火器澆滅了 %s 身上的火焰",
-  "replay.event.arsonist.moment": "§c🔥§r %s 進入了縱火犯時刻"
+  "replay.event.arsonist.moment": "§c🔥§r %s 進入了縱火犯時刻",
+  "screen.starrailexpress.reporter_terminal.exit": "按下 ESC 或 Shift 退出記者視角"
 }

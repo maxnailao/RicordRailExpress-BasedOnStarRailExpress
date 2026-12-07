@@ -1215,6 +1215,9 @@ public class ModEventsRegister {
         });
         // 所有枪械公用冷却
         OnRevolverUsed.EVENT.register((player, target) -> {
+            if (player instanceof ServerPlayer sp) org.agmas.noellesroles.content.item.DesperadoGunItem.onFired(sp);
+        });
+        OnRevolverUsed.EVENT.register((player, target) -> {
             if (!player.isCreative()) {
                 var cooldowns = player.getCooldowns();
                 ItemStack mainHandStack = player.getMainHandItem();
@@ -2817,6 +2820,7 @@ public class ModEventsRegister {
         CollisionRules.cantPushableBy.add(entity -> {
             return (entity instanceof NoteEntity);
         });
+        DropRules.canDropItem.add(BuiltInRegistries.ITEM.getKey(ModItems.CAMERA_HELMET).toString());
         DropRules.canDropItem.addAll(List.of(
                 Noellesroles.id("ghost_ward_relic").toString(),
                 "exposure:stacked_photographs",

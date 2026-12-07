@@ -1,8 +1,21 @@
+/*
+ * This program is free software: you can redistribute it and/or modify
+ * it under the terms of the GNU General Public License as published by
+ * the Free Software Foundation, either version 3 of the License, or
+ * (at your option) any later version.
+ *
+ * This program is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+ * GNU General Public License for more details.
+ *
+ * You should have received a copy of the GNU General Public License
+ * along with this program.  If not, see <https://www.gnu.org/licenses/>.
+ */
+
 package org.agmas.noellesroles.game.roles.special.super_loose_end;
 
 import io.wifi.starrailexpress.SREConfig;
-import io.wifi.starrailexpress.api.NormalRole;
-import io.wifi.starrailexpress.cca.SREPlayerShopComponent;
 import io.wifi.starrailexpress.index.TMMItems;
 import io.wifi.starrailexpress.util.ItemComponentUtils;
 import net.minecraft.resources.ResourceLocation;
@@ -15,6 +28,7 @@ import net.minecraft.world.entity.player.Inventory;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.ItemStack;
 import org.agmas.noellesroles.content.item.TimeStopClock;
+import org.agmas.noellesroles.game.roles.special.variant_loose_end.VariantLooseEndRole;
 import org.agmas.noellesroles.init.ModItems;
 import org.jetbrains.annotations.Nullable;
 
@@ -22,7 +36,7 @@ import org.jetbrains.annotations.Nullable;
  * 超级亡命徒
  *  - 击杀获得增益
  */
-public class SuperLooseEnd extends NormalRole {
+public class SuperLooseEnd extends VariantLooseEndRole {
     public static final RandomSource RANDOM = RandomSource.create();
     public static final int MAX_SPEED_LVL = 10;
     /**
@@ -92,8 +106,6 @@ public class SuperLooseEnd extends NormalRole {
             }
             else
                 killer.addItem(TMMItems.DEFENSE_VIAL.getDefaultInstance());
-            // 击杀获得50
-            SREPlayerShopComponent.KEY.get(killer).addToBalance(50);
         }
     }
 }

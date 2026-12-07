@@ -5,6 +5,7 @@ import com.llamalad7.mixinextras.injector.wrapoperation.Operation;
 import com.llamalad7.mixinextras.injector.wrapoperation.WrapOperation;
 import dev.doctor4t.ratatouille.client.lib.render.helpers.Easing;
 import io.wifi.starrailexpress.SRE;
+import io.wifi.starrailexpress.client.ReporterTerminalClient;
 import io.wifi.starrailexpress.client.SREClient;
 import io.wifi.starrailexpress.client.SansRenderer;
 import io.wifi.starrailexpress.client.StaminaRenderer;
@@ -81,7 +82,7 @@ public class InGameHudMixin {
             Operation<Void> original) {
         // 高级运镜动画期间整体跳过物品栏与装饰（含血量 / 经验 / 选中物品名 / 自定义火车 HUD），
         // 呈现与原版 F1 一致的纯净运镜画面。
-        if (AdvancedCameraDirector.shouldHideHudForCamera()) {
+        if (AdvancedCameraDirector.shouldHideHudForCamera() || ReporterTerminalClient.isActive()) {
             return;
         }
         original.call(context, tickCounter);

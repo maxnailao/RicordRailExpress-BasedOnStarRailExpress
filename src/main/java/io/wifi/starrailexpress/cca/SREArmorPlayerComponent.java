@@ -37,6 +37,11 @@ public class SREArmorPlayerComponent implements RoleComponent, ServerTickingComp
         return Math.max(0, armor) + timed;
     }
 
+    public void setArmor(int layers, boolean bartenderVisible) {
+        this.armor = Math.max(0, layers);
+        this.sync();
+    }
+
     public void addArmor() {
         ++this.armor;
         this.sync();

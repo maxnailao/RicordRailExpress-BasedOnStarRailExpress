@@ -42,7 +42,7 @@ public class SpecialGameModeRoles {
       SRERole.MoodType.NONE,
       -1,
       true))
-      .setComponentKey(ModComponents.SUPER_LOOSE_END)
+      .setRoleData(org.agmas.noellesroles.role_data.special.SuperLooseEndRoleData::new)
       .setCanSeeCoin(true)
       .setCanUseInstinct(true)
       .setCanAutoAddMoney(true).setDefaultMax(0).setCanBeRandomedByOtherRoles(false).setOtherModeRole(true);

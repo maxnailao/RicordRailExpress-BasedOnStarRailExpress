@@ -36,6 +36,21 @@ public class KnifeItem extends SkinableItem {
     // public static BiConsumer<ServerPlayer, ServerPlayer> PlayerKilledPlayer;
     public static final ResourceLocation ITEM_ID = SRE.TMMId("knife");
 
+    public boolean canStartKnifeCharge(Level world, Player user, InteractionHand hand, ItemStack stack) {
+        return true;
+    }
+
+    public void onKnifeChargeStarted(Level world, Player user, InteractionHand hand, ItemStack stack) {
+    }
+
+    public boolean onKnifeChargeReleased(ItemStack stack, Level world, Player attacker, int usedTicks) {
+        return false;
+    }
+
+    public int getMinKnifeChargeTicks(ItemStack stack, LivingEntity user) {
+        return 8;
+    }
+
     @Override
     public InteractionResultHolder<ItemStack> use(Level world, @NotNull Player user, InteractionHand hand) {
         ItemStack itemStack = user.getItemInHand(hand);
@@ -83,7 +98,11 @@ public class KnifeItem extends SkinableItem {
         } else {
             user.playSound(TMMSounds.ITEM_KNIFE_PREPARE, 1.0f, 1.0f);
         }
+        if (!canStartKnifeCharge(world, user, hand, itemStack)) {
+            return InteractionResultHolder.fail(itemStack);
+        }
         user.startUsingItem(hand);
+        onKnifeChargeStarted(world, user, hand, itemStack);
         return InteractionResultHolder.consume(itemStack);
     }
 
@@ -105,7 +124,14 @@ public class KnifeItem extends SkinableItem {
         if (world.isClientSide && user instanceof Player) {
             io.wifi.starrailexpress.client.XingguangPoseManager.onKnifeReleased(false);
         }
-        if (remainingUseTicks >= this.getUseDuration(stack, user) - 8 || !(user instanceof Player attacker)
+        if (user instanceof Player attackerCheck) {
+            int usedTicks = this.getUseDuration(stack, user) - remainingUseTicks;
+            if (onKnifeChargeReleased(stack, world, attackerCheck, usedTicks)) {
+                return;
+            }
+        }
+        int chargeTicks = getMinKnifeChargeTicks(stack, user);
+        if (remainingUseTicks >= this.getUseDuration(stack, user) - chargeTicks || !(user instanceof Player attacker)
                 || !world.isClientSide) {
             if (clawSkin) {
                 io.wifi.starrailexpress.client.ClawFlipManager.notifyChargeReleased(false);

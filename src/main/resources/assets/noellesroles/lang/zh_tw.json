@@ -5021,5 +5021,15 @@
   "skill.noellesroles.delayer.anchor": "時間錨點",
   "=============== JOJO HUD Translation Keys ===============": "",
   "=============== DIO HUD Translation Keys ===============": "",
-  "=============== Wizard ===============": ""
+  "=============== Wizard ===============": "",
+  "item.noellesroles.camera_helmet": "攝像頭盔",
+  "item.noellesroles.camera_helmet.tooltip": "玩家可以按Q鍵丟出攝像頭盔，需要搭配記者終端使用",
+  "item.noellesroles.reporter_terminal": "記者終端",
+  "item.noellesroles.reporter_terminal.tooltip": "右鍵可以查看穿戴著攝像頭盔玩家的視角",
+  "message.noellesroles.reporter_terminal.no_wearer": "當前無人穿戴攝像頭盔",
+  "message.noellesroles.reporter_terminal.already_owned": "你已持有記者終端",
+  "item.noellesroles.desperado_knife": "亡命徒之刀",
+  "item.noellesroles.desperado_knife.tooltip": "長按右鍵蓄滿後短距衝刺，衝刺不造成傷害\n傷害與普通刀相同：蓄力結束對準玩家即可刺殺",
+  "item.noellesroles.desperado_gun": "亡命徒之槍",
+  "item.noellesroles.desperado_gun.tooltip": "與德林加手槍相同，只能射擊一次\n彈道繪製紅色粒子光束\n光束附近的玩家獲得緩慢V，持續3秒"
 }

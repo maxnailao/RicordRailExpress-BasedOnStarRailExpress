@@ -106,7 +106,6 @@ import org.agmas.noellesroles.game.roles.neutral.thousand_faces.ThousandFacesPla
 import org.agmas.noellesroles.game.roles.neutral.vulture.VulturePlayerComponent;
 import org.agmas.noellesroles.game.roles.neutral.wayfarer.WayfarerPlayerComponent;
 import org.agmas.noellesroles.game.roles.special.better_vigilante.BetterVigilantePlayerComponent;
-import org.agmas.noellesroles.game.roles.special.super_loose_end.SuperLooseEndPlayerComponent;
 import org.agmas.noellesroles.game.roles.vigilante.cowboy.CowboyPlayerComponent;
 import org.agmas.noellesroles.game.roles.vigilante.ghost_eye.GhostEyePlayerComponent;
 import org.agmas.noellesroles.game.roles.vigilante.patroller.PatrollerPlayerComponent;
@@ -521,9 +520,6 @@ public class ModComponents implements EntityComponentInitializer, WorldComponent
       PhotographerPlayerComponent.class);
 
   // 超级亡命徒组件
-  public static final ComponentKey<SuperLooseEndPlayerComponent> SUPER_LOOSE_END = ComponentRegistry.getOrCreate(
-      ResourceLocation.fromNamespaceAndPath(Noellesroles.MOD_ID, "super_loose_end"),
-      SuperLooseEndPlayerComponent.class);
 
   // 疫使组件 - 杀手方中立阵营，病毒感染
   public static final ComponentKey<InfectedPlayerComponent> INFECTED = ComponentRegistry.getOrCreate(
@@ -1259,9 +1255,6 @@ public class ModComponents implements EntityComponentInitializer, WorldComponent
         .end(PhotographerPlayerComponent::new);
 
     // 注册超级亡命徒组件
-    registry.beginRegistration(Player.class, SUPER_LOOSE_END)
-        .respawnStrategy(RespawnCopyStrategy.NEVER_COPY)
-        .end(SuperLooseEndPlayerComponent::new);
 
     // 注册疫使组件 - 杀手方中立阵营，病毒感染
     registry.beginRegistration(Player.class, INFECTED)

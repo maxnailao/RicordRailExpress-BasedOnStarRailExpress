@@ -193,6 +193,20 @@ public class ModItems {
     public static final Item HAMOON = register(
             new HamoonItem(new Item.Properties().stacksTo(1)),
             "hamoon", ROLE_ITEMS_GROUP);
+    public static final Item CAMERA_HELMET = register(
+            new org.agmas.noellesroles.content.item.CameraHelmetItem(net.minecraft.world.item.ArmorMaterials.NETHERITE,
+                    net.minecraft.world.item.ArmorItem.Type.HELMET,
+                    (new Item.Properties()).stacksTo(1)),
+            "camera_helmet", EQUIPMENT_GROUP);
+    public static final Item REPORTER_TERMINAL = register(
+            new org.agmas.noellesroles.content.item.ReporterTerminalItem(new Item.Properties().stacksTo(1)),
+            "reporter_terminal", ROLE_ITEMS_GROUP);
+    public static final Item DESPERADO_KNIFE = register(
+            new org.agmas.noellesroles.content.item.DesperadoKnifeItem(new Item.Properties().stacksTo(1)),
+            "desperado_knife", WEAPONS_GROUP);
+    public static final Item DESPERADO_GUN = register(
+            new org.agmas.noellesroles.content.item.DesperadoGunItem(new Item.Properties().stacksTo(1)),
+            "desperado_gun", WEAPONS_GROUP);
     public static final Item ROAD_ROLLER = register(
             new RoadRollerItem(new Item.Properties().stacksTo(1)), "road_roller", ROLE_ITEMS_GROUP);
     public static final Item SHERIFF_REVOLVER = register(
@@ -1524,6 +1538,7 @@ public class ModItems {
         registrar.registerEntries();
         ((ExtinguisherItem) EXTINGUISHER).registerUseTracking();
         // 不再注册旧的 MISC_CREATIVE_GROUP 和 SAN_CREATIVE_GROUP，所有物品已分配到新分类标签页
+        TMMItems.INVISIBLE_ITEMS.add(ModItems.REPORTER_TERMINAL);
         TMMItems.INVISIBLE_ITEMS.add(ModItems.PAN);
         TMMItems.INVISIBLE_ITEMS.add(ModItems.GROSELL_TRAVELOG);
         TMMItems.INVISIBLE_ITEMS.add(ModItems.SMOKE_GRENADE);

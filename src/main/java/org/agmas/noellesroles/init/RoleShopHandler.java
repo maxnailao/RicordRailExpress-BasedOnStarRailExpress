@@ -1151,16 +1151,12 @@ public class RoleShopHandler {
 
         // 超级亡命徒商店
         {
-            // 飞刀
-            SUPER_LOOSE_END_SHOP.add(new ShopEntry(
-                    ModItems.THROWING_KNIFE.getDefaultInstance(),
-                    100,
-                    ShopEntry.Type.TOOL));
-            // 绳索（拉人）
-            SUPER_LOOSE_END_SHOP.add(new ShopEntry(
-                    ModItems.ROPE.getDefaultInstance(),
-                    150,
-                    ShopEntry.Type.TOOL));
+            SUPER_LOOSE_END_SHOP.add(new ShopEntry(ModItems.THROWING_KNIFE.getDefaultInstance(), 100, ShopEntry.Type.TOOL));
+            SUPER_LOOSE_END_SHOP.add(new ShopEntry(ModItems.ROPE.getDefaultInstance(), 125, ShopEntry.Type.TOOL));
+            SUPER_LOOSE_END_SHOP.add(new ShopEntry(Items.ELYTRA.getDefaultInstance(), 100, ShopEntry.Type.TOOL));
+            SUPER_LOOSE_END_SHOP.add(new ShopEntry(new ItemStack(Items.FIREWORK_ROCKET, 1), 80, ShopEntry.Type.TOOL));
+            SUPER_LOOSE_END_SHOP.add(new ShopEntry(ModItems.DIVING_HELMET.getDefaultInstance(), 50, ShopEntry.Type.TOOL));
+            SUPER_LOOSE_END_SHOP.add(new ShopEntry(ModItems.DIVING_BOOTS.getDefaultInstance(), 125, ShopEntry.Type.TOOL));
         }
 
         // 飞行员商店
@@ -2913,7 +2909,20 @@ public class RoleShopHandler {
                     ModRoles.AWESOME_BINGLUS_ID,
                     List.of(
                             new ShopEntry(TMMItems.NOTE.getDefaultInstance(), 10, ShopEntry.Type.TOOL),
-                            new ShopEntry(ModItems.GIANT_NOTE.getDefaultInstance(), 75, ShopEntry.Type.TOOL)));
+                            new ShopEntry(ModItems.GIANT_NOTE.getDefaultInstance(), 50, ShopEntry.Type.TOOL),
+                            new ShopEntry(ModItems.CAMERA_HELMET.getDefaultInstance(), 100, ShopEntry.Type.TOOL),
+                            new ShopEntry(ModItems.REPORTER_TERMINAL.getDefaultInstance(), 150,
+                                    ShopEntry.Type.TOOL) {
+                                @Override
+                                public boolean canBuy(@NotNull Player player) {
+                                    if (io.wifi.starrailexpress.util.SREItemUtils.hasItem(player, ModItems.REPORTER_TERMINAL)) {
+                                        setFailedMessage(Component.translatable(
+                                                "message.noellesroles.reporter_terminal.already_owned"));
+                                        return false;
+                                    }
+                                    return super.canBuy(player);
+                                }
+                            }));
         }
 
         // 阴谋家商店

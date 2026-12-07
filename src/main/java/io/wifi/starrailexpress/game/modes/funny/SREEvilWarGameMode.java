@@ -91,6 +91,9 @@ public class SREEvilWarGameMode extends WTLooseEndsGameMode {
     public static final int REVIVE_TIME = 200;
     public static final int ONE_SECOND_TICK = 20;
     public static final int EXECUTIONER_GUN_NUMBER = 6;
+    private static final int WATCHER_STANCE_COOLDOWN_TICKS = 5 * 20;
+    private static final int CAT_NECROMANCER_COOLDOWN_TICKS = 10 * 20;
+    private static final int NECROMANCER_COOLDOWN_TICKS = 10 * 20;
     protected static AttributeModifier tinyModifier = new AttributeModifier(
             StupidExpress.id("tiny_modifier"), -0.15, AttributeModifier.Operation.ADD_VALUE);
     public final List<SRERole> BANED_ROLES = new ArrayList<>();
@@ -173,6 +176,7 @@ public class SREEvilWarGameMode extends WTLooseEndsGameMode {
             // 给所有人的武器添加冷却
             ItemCooldowns itemCooldownManager = player.getCooldowns();
             itemCooldownManager.addCooldown(ModItems.PATROLLER_REVOLVER, cooldown);
+            itemCooldownManager.addCooldown(ModItems.DESPERADO_KNIFE, cooldown);
         }
     }
 
@@ -297,6 +301,10 @@ public class SREEvilWarGameMode extends WTLooseEndsGameMode {
             SRERole role = gameWorldComponent.getRole(player);
             // 为特定角色添加特定物品
             if (role == SpecialGameModeRoles.SUPER_LOOSE_END) {
+                // 直接给玩家添加亡命徒小刀（避免污染静态 looseEndsItems 列表）
+                player.addItem(ModItems.DESPERADO_KNIFE.getDefaultInstance());
+                player.addEffect(new MobEffectInstance(MobEffects.WATER_BREATHING,
+                        GameConstants.getInTicks(2, 0), 0, false, true, true));
                 // 添加亡命徒模式专属物品
                 for (Supplier<ItemStack> itemSupplier : looseEndsItems) {
                     ItemStack itemStack = itemSupplier.get();
@@ -430,7 +438,21 @@ public class SREEvilWarGameMode extends WTLooseEndsGameMode {
                         ));
             }
             // 邪恶战争设陷者开局冷却削弱：拌线 35s、泥沼 45s、捕网枪 90s
-            else if (role == ModRoles.TRAPPER) {
+            else if (role == ModRoles.WIZARD) {
+            var wiz = io.wifi.starrailexpress.api.data.RoleData.getNullable(org.agmas.noellesroles.role_data.killer.WizardRoleData.class, player);
+            if (wiz != null) {
+                wiz.mana = wiz.maxMana();
+                wiz.sync();
+            }
+        } else if (role == ModRoles.UNDEAD_LORD) {
+            var und = io.wifi.starrailexpress.api.data.RoleData.getNullable(org.agmas.noellesroles.role_data.killer.UndeadLordRoleData.class, player);
+            if (und != null) {
+                und.ignoreUndeadCap = true;
+                und.boostUndeadSpeed = true;
+                und.syncedMaxUndead = Integer.MAX_VALUE;
+                und.sync();
+            }
+        } else if (role == ModRoles.TRAPPER) {
                 TrapperRoleData trapperPlayerComponent = io.wifi.starrailexpress.api.data.RoleData
                         .getNullable(TrapperRoleData.class, player);
                 if (trapperPlayerComponent != null) {
@@ -501,6 +523,23 @@ public class SREEvilWarGameMode extends WTLooseEndsGameMode {
                     } else
                         GameUtils.killPlayer(player, true, null, GameConstants.DeathReasons.FELL_OUT_OF_TRAIN);
                 }
+                SREAbilityPlayerComponent ab = SREAbilityPlayerComponent.KEY.get(player);
+                if (role == BounsRoles.CAT_NECROMANCER) {
+                    clampEvilWarSkillCooldown(ab, CAT_NECROMANCER_COOLDOWN_TICKS);
+                } else if (role == SERoles.NECROMANCER) {
+                    clampEvilWarSkillCooldown(ab, NECROMANCER_COOLDOWN_TICKS);
+                } else if (role == ModRoles.WATCHER) {
+                    ResourceLocation stanceSkillId = io.wifi.starrailexpress.SRE.id("watcher_stance");
+                    var stanceState = ab.getSkillState(stanceSkillId);
+                    if (stanceState.cooldown > WATCHER_STANCE_COOLDOWN_TICKS) {
+                        var watcher = org.agmas.noellesroles.game.roles.killer.watcher.WatcherPlayerComponent.KEY.get(player);
+                        if (watcher != null && watcher.isInCalmStance()) {
+                            SREArmorPlayerComponent.KEY.get(player).setArmor(1, true);
+                        }
+                        stanceState.cooldown = WATCHER_STANCE_COOLDOWN_TICKS;
+                        ab.sync();
+                    }
+                }
             }
             curOneSecondTick = 0;
         }
@@ -512,13 +551,8 @@ public class SREEvilWarGameMode extends WTLooseEndsGameMode {
                     continue;
 
                 SRERole role = gameWorldComponent.getRole(player);
-                // 猫娘可以复活cd降至10s
-                if (role == BounsRoles.CAT_NECROMANCER) {
-                    SREAbilityPlayerComponent abilityPlayerComponent = SREAbilityPlayerComponent.KEY.get(player);
-                    abilityPlayerComponent.setCooldown(0);
-                }
                 // 仇杀客每10s涨一个误杀数
-                else if (role == ModRoles.BLOOD_FEUDIST) {
+                if (role == ModRoles.BLOOD_FEUDIST) {
                     BloodFeudistPlayerComponent bloodFeudistPlayerComponent = BloodFeudistPlayerComponent.KEY
                             .get(player);
                     bloodFeudistPlayerComponent.onAccidentalKill();
@@ -643,11 +677,6 @@ public class SREEvilWarGameMode extends WTLooseEndsGameMode {
                         player.addItem(gun);
                     }
                 }
-                // 死灵复活cd为30s - 防止刷新过快
-                else if (role == SERoles.NECROMANCER) {
-                    SREAbilityPlayerComponent abilityPlayerComponent = SREAbilityPlayerComponent.KEY.get(player);
-                    abilityPlayerComponent.setCooldown(0);
-                }
             }
             curBalanceTick = 0;
         }
@@ -714,6 +743,32 @@ public class SREEvilWarGameMode extends WTLooseEndsGameMode {
                 && gameWorldComponent.getGameStatus() == SREGameWorldComponent.GameStatus.ACTIVE) {
             SREGameRoundEndComponent.KEY.get(serverWorld).setRoundEndData(serverWorld.players(), winStatus);
             GameUtils.stopGame(serverWorld);
+        }
+    }
+
+    /** 超级亡命徒在邪恶战争中消耗 1 层护盾抵挡虚空伤害并传回自己房间。 */
+    public boolean tryRescueSuperLooseEndFromVoid(ServerPlayer player, SREGameWorldComponent gameWorldComponent) {
+        if (!gameWorldComponent.isRole(player, SpecialGameModeRoles.SUPER_LOOSE_END))
+            return false;
+        net.minecraft.world.phys.Vec3 spawnPos = GameUtils.getPlayerRoomSpawnPos(player);
+        if (spawnPos == null)
+            return false;
+        SREArmorPlayerComponent armor = SREArmorPlayerComponent.KEY.get(player);
+        if (armor.getArmor() <= 0)
+            return false;
+        armor.removeArmor(1);
+        player.fallDistance = 0.0F;
+        player.setDeltaMovement(net.minecraft.world.phys.Vec3.ZERO);
+        player.teleportTo(player.serverLevel(), spawnPos.x, spawnPos.y, spawnPos.z, player.getYRot(), player.getXRot());
+        player.hurtMarked = true;
+        player.level().playSound(null, player.getX(), player.getY(), player.getZ(),
+                io.wifi.starrailexpress.index.TMMSounds.ITEM_PSYCHO_ARMOUR, net.minecraft.sounds.SoundSource.PLAYERS, 1.0F, 1.0F);
+        return true;
+    }
+
+    private static void clampEvilWarSkillCooldown(SREAbilityPlayerComponent ability, int maxTicks) {
+        if (ability.cooldown > maxTicks) {
+            ability.setCooldown(maxTicks);
         }
     }
 

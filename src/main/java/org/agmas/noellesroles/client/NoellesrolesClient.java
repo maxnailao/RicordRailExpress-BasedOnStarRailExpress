@@ -632,6 +632,7 @@ public class NoellesrolesClient implements ClientModInitializer {
         ModRoles.AMON.setInventoryScreenExtensionFactory(
                 org.agmas.noellesroles.client.rolescreen.AmonRoleScreenExtension::new);
         org.agmas.noellesroles.client.HamoonClientFx.register();
+        org.agmas.noellesroles.client.RefugeeDesperadoClientFx.register();
         ClientSkincrawlerState.register();
         SaltedFishClientHandle.register();
         KalabiqiumiaoClientHandle.register();

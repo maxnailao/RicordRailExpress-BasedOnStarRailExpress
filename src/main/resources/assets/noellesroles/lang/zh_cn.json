@@ -5876,5 +5876,15 @@
   "=============== Wizard ===============": "",
   "=============== JOJO HUD 相關翻譯鍵 ===============": "",
   "=============== DIO HUD 相關翻譯鍵 ===============": "",
-  "=============== 巫師 Wizard ===============": ""
+  "=============== 巫師 Wizard ===============": "",
+  "item.noellesroles.camera_helmet": "摄像头盔",
+  "item.noellesroles.camera_helmet.tooltip": "玩家可以按Q键丢出摄像头盔，需要搭配记者终端使用",
+  "item.noellesroles.reporter_terminal": "记者终端",
+  "item.noellesroles.reporter_terminal.tooltip": "右键可以查看穿戴着摄像头盔玩家的视角",
+  "message.noellesroles.reporter_terminal.no_wearer": "当前无人穿戴摄像头盔",
+  "message.noellesroles.reporter_terminal.already_owned": "你已持有记者终端",
+  "item.noellesroles.desperado_knife": "亡命徒之刀",
+  "item.noellesroles.desperado_knife.tooltip": "长按右键蓄满后短距冲刺，冲刺不造成伤害\n伤害与普通刀相同：蓄力结束对准玩家即可刺杀",
+  "item.noellesroles.desperado_gun": "亡命徒之枪",
+  "item.noellesroles.desperado_gun.tooltip": "与德林加手枪相同，只能射击一次\n弹道绘制红色粒子光束\n光束附近的玩家获得缓慢V，持续3秒"
 }

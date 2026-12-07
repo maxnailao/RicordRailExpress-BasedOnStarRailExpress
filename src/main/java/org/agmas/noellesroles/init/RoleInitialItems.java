@@ -354,6 +354,7 @@ public class RoleInitialItems {
             t.setCount(4);
             awesomeBinglusItems.add(() -> t);
         }
+        awesomeBinglusItems.add(() -> ModItems.REPORTER_TERMINAL.getDefaultInstance());
         INITIAL_ITEMS_MAP.put(ModRoles.AWESOME_BINGLUS, awesomeBinglusItems);
 
         // 强盗初始物品

@@ -2,6 +2,7 @@ package io.wifi.starrailexpress.client.gui;
 
 import io.wifi.starrailexpress.SREClientConfig;
 import io.wifi.starrailexpress.cca.SREMonitorWorldComponent;
+import io.wifi.starrailexpress.client.ReporterTerminalClient;
 import io.wifi.starrailexpress.client.SecurityCameraClientState;
 import io.wifi.starrailexpress.content.block_entity.CameraBlockEntity;
 import net.minecraft.ChatFormatting;
@@ -22,7 +23,8 @@ public class SecurityCameraHUD {
     private static boolean shouldBlink = false;
 
     public static void render(GuiGraphics guiGraphics, int screenWidth, int screenHeight) {
-        if (!SecurityCameraClientState.isInSecurityMode() || !SREClientConfig.instance().enableSecurityCameraHUD) {
+        boolean reporterMode = ReporterTerminalClient.isActive();
+        if (!(SecurityCameraClientState.isInSecurityMode() || reporterMode) || !SREClientConfig.instance().enableSecurityCameraHUD) {
             return;
         }
 
@@ -34,11 +36,13 @@ public class SecurityCameraHUD {
         BlockPos cameraPos = SecurityCameraClientState.getCurrentCameraPos();
         boolean isBroken = false;
 
-        if (SREMonitorWorldComponent.KEY.get(minecraft.level).isBroken()) {
+        if (!reporterMode && SREMonitorWorldComponent.KEY.get(minecraft.level).isBroken()) {
             renderRawColorBackground(guiGraphics, screenWidth, screenHeight, java.awt.Color.BLACK.getRGB());
             isBroken = true;
         } else {
-            if (cameraPos == null)
+            if (reporterMode) {
+                isBroken = false;
+            } else if (cameraPos == null)
                 isBroken = true;
             if (!isBroken) {
                 if (minecraft.level.getBlockEntity(cameraPos) instanceof CameraBlockEntity cbe) {
@@ -72,14 +76,23 @@ public class SecurityCameraHUD {
 
     private static void renderCameraInfo(GuiGraphics guiGraphics, int screenWidth, int screenHeight) {
         BlockPos cameraPos = SecurityCameraClientState.getCurrentCameraPos();
-        if (cameraPos == null) {
+        if (!ReporterTerminalClient.isActive() && cameraPos == null) {
             return;
         }
 
         Minecraft minecraft = Minecraft.getInstance();
         Font font = minecraft.font;
 
-        String cameraInfo = "CAM: X=" + cameraPos.getX() + " Y=" + cameraPos.getY() + " Z=" + cameraPos.getZ();
+        String cameraInfo;
+        if (ReporterTerminalClient.isActive()) {
+            String targetName = ReporterTerminalClient.currentTargetName();
+            int count = ReporterTerminalClient.targetCount();
+            cameraInfo = count > 0
+                    ? ("LIVE: " + targetName + " (" + ReporterTerminalClient.targetNumber() + "/" + count + ")")
+                    : "LIVE: NO SIGNAL";
+        } else {
+            cameraInfo = "CAM: X=" + cameraPos.getX() + " Y=" + cameraPos.getY() + " Z=" + cameraPos.getZ();
+        }
         int textWidth = font.width(cameraInfo);
         int x = (screenWidth - textWidth) / 2;
         int y = 18; // 在HUD下方显示信息

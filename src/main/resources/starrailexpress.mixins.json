@@ -74,6 +74,8 @@
     "client.AbstractClientPlayerEntityMixin",
     "client.AdvancedCameraMixin",
     "client.CameraPositionMixin",
+    "client.ReporterTerminalEntityMixin",
+    "client.ReporterTerminalGameRendererMixin",
     "client.MinecraftRenderTargetAccessor",
     "client.SecurityMonitorFeedMixin",
     "client.SecurityCameraChunkCacheMixin",

@@ -32,14 +32,13 @@ public class TMMRoles {
             new OriginalRole(SRE.id("killer"), 0xC13838, false, true, SRERole.MoodType.FAKE, -1, true));
     public static final SRERole LOOSE_END = registerRole(
             new LooseEndRole(SRE.id("loose_end"), 0x9F0000, false, false, SRERole.MoodType.NONE, -1, false,
-                    new MobEffectInstance(
-                            MobEffects.MOVEMENT_SPEED,
-                            30 * 20, // 持续时间 60s（tick）
-                            2, // 等级（0 = 速度 I）
-                            true, // ambient（环境效果，如信标）
-                            false, // showParticles（显示粒子）
-                            true // showIcon（显示图标）
-                    )))
+                    List.of(new MobEffectInstance(
+                            MobEffects.MOVEMENT_SPEED, 30 * 20, 1, true, false, true
+                    ), new MobEffectInstance(
+                            MobEffects.WATER_BREATHING, 30 * 20, 2, true, false, true
+                    ), new MobEffectInstance(
+                            MobEffects.DOLPHINS_GRACE, 30 * 20, 1, true, false, true
+                    ))))
             .setCanSeeTime(true).setCanUseInstinct(true).setCanBeRandomedByOtherRoles(false);
 
     public static SRERole registerRole(SRERole role, String... flags) {
