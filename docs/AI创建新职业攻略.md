@@ -41,7 +41,8 @@
 | ⑦ 网络包 | `packet/XxxC2SPacket.java` + 注册 `init/ModPackets.java` + 接收 `init/ModPacketsReciever.java` | 按需 |
 | ⑧ 客户端界面 | `client/screen/XxxScreen.java`；打开方式二选一：**纯客户端回调**（阴谋之书页那种，零网络包）或 `utils/OpenScreenManager.java`（统一的打开简单UI payload，避免注册新的包）+ `client/ClientOpenScreenManager.java`（**见 §7**） | 按需 |
 | ⑨ 翻译键 | 三处语言文件（见 §8） | ✅ |
-| ⑩ 编译 | `./gradlew compileJava --offline` 或 `./gradlew build --offline` | ✅ |
+| ⑩ 转职/切换演出（若职业有局内换职） | `game/transition/RoleTransitionRules.java` 配置主题/档位/伪装旧旗帜（规范与防雷要点见 `docs/角色开发指南.md` §15，未配置自动走通用阵营兜底） | 按需 |
+| ⑪ 编译 | `./gradlew compileJava --offline` 或 `./gradlew build --offline` | ✅ |
 
 > 特殊刷新池 / 自定义胜利：继承 `EggRole` / `TouhouRole` / `CustomWinnerRole`，或直接 `implements EggRoleInterface` / `TouhouRoleInterface` / `CustomWinnerRoleInterface`（**接口说明见 §12**）。
 
