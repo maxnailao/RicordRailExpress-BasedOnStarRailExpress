@@ -193,5 +193,14 @@
   "item.noellesroles.pale_scythe.desc": "苍白骑士『死亡』的近战武器（基础冷却24秒）。左键攻击无视普通护盾直接瞬杀，魂火可缩短冷却，冥界收魂可进一步减少剩余冷却。",
   "item.stupid_express.large_oil_can.desc": "纵火犯可在商店购买的一次性道具，右键投掷后可用WASD和视角操控，空格上升、潜行下降，落地或碰撞后给周围4.5格内的其他存活玩家浇上汽油，投掷后需等待60秒冷却",
   "item.stupid_express.fire_gun.desc": "纵火犯可在商店购买的道具，右键开枪，射程20格；命中玩家会给对方浇上汽油，不会造成伤害，也不会掉落手里的枪\n每开一枪都需要额外花费金币，金币不够时无法开枪；不论是否命中都会进入30秒冷却，纵火犯时刻期间无法使用",
-  "item.stupid_express.flamethrower.desc": "纵火犯时刻期间获得的武器，可以自由切换手持物品，但无法丢弃物品\n长按右键可向前方5格锥形范围内喷火，火焰会被墙体遮挡；被火焰持续命中的玩家会迅速累积燃烧值，连续喷中约1秒就会烧满，烧满后就会被烧死\n喷火会持续消耗火力，火力耗尽后自动换弹10秒并回满，也可以按R键手动换弹，同样需要10秒"
+  "item.stupid_express.flamethrower.desc": "纵火犯时刻期间获得的武器，可以自由切换手持物品，但无法丢弃物品\n长按右键可向前方5格锥形范围内喷火，火焰会被墙体遮挡；被火焰持续命中的玩家会迅速累积燃烧值，连续喷中约1秒就会烧满，烧满后就会被烧死\n喷火会持续消耗火力，火力耗尽后自动换弹10秒并回满，也可以按R键手动换弹，同样需要10秒",
+  "item.noellesroles.ghost_art_veil.desc": "右键指向落点，削减范围内敌人的SAN，使其短暂失明并无法攻击或使用物品。",
+  "item.noellesroles.ghost_art_push.desc": "右键削减身边敌人的SAN并将其击退，撞墙即停。",
+  "item.noellesroles.ghost_art_shroud.desc": "右键隐身，再次右键解除；移动和施法不现身，主动攻击会现身。",
+  "item.noellesroles.ghost_art_effigy.desc": "右键放出草人，自动追击附近敌人，扑中后削减其SAN并使其短暂无法移动。",
+  "item.noellesroles.ghost_art_echo.desc": "右键向前位移并留下残影，再次右键可返回原点，削减残影周围敌人的SAN。",
+  "item.noellesroles.ghost_art_wail.desc": "右键持续哀嚎，使周围敌人逐渐变慢并流失SAN。",
+  "item.noellesroles.ghost_art_parasite.desc": "右键寄生视线内的敌人，持续削减其SAN，归零时将其击杀。",
+  "item.noellesroles.ghost_art_seize.desc": "右键将视线内的敌人拉到身前，削减其SAN并使其短暂无法移动。",
+  "item.noellesroles.ghost_ward_relic.desc": "右键净雨：恢复附近队友SAN，清除寄生和死亡标记，短时间内抵抗SAN削减。\n潜行右键镇魂印：关闭附近布袋鬼的领域并取消死亡标记，消耗175金币。\n携带时只有你能看到正在开启领域的布袋鬼。"
 }

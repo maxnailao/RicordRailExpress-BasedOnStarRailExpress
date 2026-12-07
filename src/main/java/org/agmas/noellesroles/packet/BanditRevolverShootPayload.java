@@ -21,6 +21,7 @@ import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.item.ItemEntity;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.ItemStack;
+import org.agmas.noellesroles.game.roles.killer.ma_chen_xu.SackGhostActions;
 import org.agmas.noellesroles.Noellesroles;
 import org.agmas.noellesroles.game.roles.killer.executioner.ShootingFrenzyPlayerComponent;
 import org.agmas.noellesroles.game.roles.neutral.cuckoo.CuckooEggHandler;
@@ -47,6 +48,7 @@ public record BanditRevolverShootPayload(int target) implements CustomPacketPayl
         public void receive(@NotNull BanditRevolverShootPayload payload,
                 ServerPlayNetworking.@NotNull Context context) {
             final var player = context.player();
+            if (!SackGhostActions.allowAttack(player)) return;
             extracted(player, player.serverLevel().getEntity(payload.target()));
         }
     }

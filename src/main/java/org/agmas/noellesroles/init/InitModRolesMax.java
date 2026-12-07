@@ -292,7 +292,6 @@ public class InitModRolesMax {
         Harpymodloader.addOccupationRole(RedHouseRoles.PACHURI, RedHouseRoles.FURANDORU);
 
         Harpymodloader.addOccupationRole(ModRoles.MA_CHEN_XU, ModRoles.GUEST_GHOST);
-        Harpymodloader.addOccupationRole(ModRoles.GUEST_GHOST, ModRoles.MA_CHEN_XU);
 
         Harpymodloader.addOccupationRole(ModRoles.GANGSTERS, ModRoles.FITTER);
         Harpymodloader.addOccupationRole(ModRoles.FITTER, ModRoles.GANGSTERS);

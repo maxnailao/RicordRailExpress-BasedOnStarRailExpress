@@ -223,6 +223,13 @@ public class ModEntities {
      * 傀儡本体实体 - 傀儡师使用假人技能时生成的本体
      */
     @SuppressWarnings("deprecation")
+    /** 布袋鬼活化草人，使用独立地面寻路实体与本人皮肤渲染。 */
+    public static final EntityType<SackGhostEffigyEntity> SACK_GHOST_EFFIGY = Registry.register(
+            BuiltInRegistries.ENTITY_TYPE, Noellesroles.id("sack_ghost_effigy"),
+            EntityType.Builder.of(SackGhostEffigyEntity::new, MobCategory.CREATURE)
+                    .sized(0.6F, 1.8F).clientTrackingRange(16).updateInterval(1)
+                    .noSave().build("sack_ghost_effigy"));
+
     public static final EntityType<PuppeteerBodyEntity> PUPPETEER_BODY = Registry.register(
             BuiltInRegistries.ENTITY_TYPE,
             ResourceLocation.fromNamespaceAndPath(Noellesroles.MOD_ID, "puppeteer_body"),
@@ -564,6 +571,7 @@ public class ModEntities {
         FabricDefaultAttributeRegistry.register(WHEELCHAIR, WheelchairEntity.createAttributes());
         // 注册傀儡本体实体属性（LivingEntity 必须注册属性才能生成）
         FabricDefaultAttributeRegistry.register(PUPPETEER_BODY, LivingEntity.createLivingAttributes());
+        FabricDefaultAttributeRegistry.register(SACK_GHOST_EFFIGY, SackGhostEffigyEntity.createAttributes());
         FabricDefaultAttributeRegistry.register(SALTED_FISH_BODY,
                 io.wifi.starrailexpress.content.entity.PlayerBodyEntity.createAttributes());
         FabricDefaultAttributeRegistry.register(DOOMED_SINNER_BODY,

@@ -75,7 +75,6 @@ import org.agmas.noellesroles.game.roles.killer.stalker.StalkerFrenzyPlayerCompo
 import org.agmas.noellesroles.game.roles.killer.banyanzhe.BanyanzhePlayerComponent;
 import org.agmas.noellesroles.game.roles.killer.imitator.ImitatorPlayerComponent;
 import org.agmas.noellesroles.game.roles.killer.insane_killer.InsaneKillerPlayerComponent;
-import org.agmas.noellesroles.game.roles.killer.ma_chen_xu.MaChenXuPlayerComponent;
 import org.agmas.noellesroles.game.roles.killer.manipulator.InControlCCA;
 import org.agmas.noellesroles.game.roles.killer.manipulator.ManipulatorPlayerComponent;
 import org.agmas.noellesroles.game.roles.killer.morphling.MorphlingPlayerComponent;
@@ -149,9 +148,6 @@ public class ModComponents implements EntityComponentInitializer, WorldComponent
   public static final ComponentKey<AwesomePlayerComponent> AWESOME = ComponentRegistry.getOrCreate(
       ResourceLocation.fromNamespaceAndPath(Noellesroles.MOD_ID, "awesome"),
       AwesomePlayerComponent.class);
-  public static final ComponentKey<MaChenXuPlayerComponent> MA_CHEN_XU = ComponentRegistry.getOrCreate(
-      ResourceLocation.fromNamespaceAndPath(Noellesroles.MOD_ID, "ma_chen_xu"),
-      MaChenXuPlayerComponent.class);
   public static final ComponentKey<SREAbilityPlayerComponent> ABILITY = ComponentRegistry.getOrCreate(
       ResourceLocation.fromNamespaceAndPath(Noellesroles.MOD_ID, "ability"),
       SREAbilityPlayerComponent.class);
@@ -1165,9 +1161,6 @@ public class ModComponents implements EntityComponentInitializer, WorldComponent
     registry.beginRegistration(Player.class, EXPEDITION)
         .respawnStrategy(RespawnCopyStrategy.NEVER_COPY)
         .end(org.agmas.noellesroles.game.modifier.expedition.ExpeditionComponent::new);
-    registry.beginRegistration(Player.class, MA_CHEN_XU)
-        .respawnStrategy(RespawnCopyStrategy.NEVER_COPY)
-        .end(MaChenXuPlayerComponent::new);
     // 注册临时效果组件 - 存储肾上腺素体力提升和狗皮膏药保护
     registry.beginRegistration(Player.class, TEMPORARY_EFFECT)
         .respawnStrategy(RespawnCopyStrategy.NEVER_COPY)

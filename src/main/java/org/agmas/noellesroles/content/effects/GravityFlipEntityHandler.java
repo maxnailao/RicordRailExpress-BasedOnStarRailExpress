@@ -21,6 +21,7 @@ import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.player.Player;
+import org.agmas.noellesroles.init.ModEffects;
 import org.agmas.noellesroles.packet.GravityFlipS2CPacket;
 
 import java.util.Map;
@@ -80,6 +81,18 @@ public final class GravityFlipEntityHandler {
         }
         Entry entry = PUPPETS.get(entity.getUUID());
         return entry != null && entry.flipped();
+    }
+
+    /** 布袋鬼回到本体时清除药水与方块两种反重力。 */
+    public static void clearOwnerFlip(ServerPlayer owner) {
+        if (owner == null || owner.level().isClientSide()) {
+            return;
+        }
+        owner.removeEffect(ModEffects.GRAVITY_FLIP);
+        if (GravityFlipManager.isFlipped(owner)) {
+            GravityFlipManager.setBlockFlipped(owner, false);
+        }
+        GravityFlipManager.syncFlipState(owner);
     }
 
     private static void tick(ServerLevel world) {

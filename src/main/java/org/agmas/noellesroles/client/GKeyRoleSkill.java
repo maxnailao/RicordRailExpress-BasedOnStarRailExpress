@@ -65,6 +65,10 @@ public final class GKeyRoleSkill {
     }
 
     private static void registerDefaults() {
+        register(ModRoles.MA_CHEN_XU, true, (client, gameWorld) -> {
+            ClientPlayNetworking.send(new AbilityC2SPacket());
+            return true;
+        });
         register(ModRoles.BOMBER, true, (client, gameWorld) -> {
             ClientPlayNetworking.send(new AbilityC2SPacket());
             return true;

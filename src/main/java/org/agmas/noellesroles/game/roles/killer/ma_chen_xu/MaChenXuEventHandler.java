@@ -1,92 +1,80 @@
+/*
+ * This program is free software: you can redistribute it and/or modify
+ * it under the terms of the GNU General Public License as published by
+ * the Free Software Foundation, either version 3 of the License, or
+ * (at your option) any later version.
+ *
+ * This program is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+ * GNU General Public License for more details.
+ *
+ * You should have received a copy of the GNU General Public License
+ * along with this program.  If not, see <https://www.gnu.org/licenses/>.
+ */
+
 package org.agmas.noellesroles.game.roles.killer.ma_chen_xu;
 
-import io.wifi.starrailexpress.SRE;
 import io.wifi.starrailexpress.api.TMMRoles;
 import io.wifi.starrailexpress.cca.SREGameWorldComponent;
-import io.wifi.starrailexpress.event.AfterShieldAllowPlayerDeath;
-import net.minecraft.ChatFormatting;
-import net.minecraft.network.chat.Component;
+import io.wifi.starrailexpress.event.AfterShieldAllowPlayerDeathWithKiller;
+import io.wifi.starrailexpress.event.AllowPlayerDeath;
+import io.wifi.starrailexpress.event.OnPlayerDeath;
+import io.wifi.starrailexpress.game.GameUtils;
+import net.fabricmc.fabric.api.entity.event.v1.ServerLivingEntityEvents;
+import net.fabricmc.fabric.api.event.Event;
+import net.fabricmc.fabric.api.networking.v1.ServerPlayConnectionEvents;
+import net.minecraft.resources.ResourceLocation;
+import net.minecraft.world.entity.player.Player;
+import org.agmas.noellesroles.Noellesroles;
 import org.agmas.noellesroles.role.ModRoles;
 import org.agmas.noellesroles.utils.RoleUtils;
 
-/**
- * 布袋鬼（诡舍·缚灵）事件处理器
- */
-public class MaChenXuEventHandler {
+/** 布袋鬼统一生命周期与护盾后替死；不按玩家动态注册事件。 */
+public final class MaChenXuEventHandler {
+    private static final ResourceLocation ESCAPE_PHASE = Noellesroles.id("sack_ghost_escape_after_shields");
+    private static boolean registered;
+    private MaChenXuEventHandler() {}
 
-    /** 命中后前摇硬直（tick） */
-    public static final int HIT_SELF_LOCK_TICKS = 30;
-
-    /** 鬼缚效果持续时间（tick） */
-    public static final int GHOST_CURSE_DURATION = 45 * 20;
-
-    /**
-     * 注册事件监听器
-     */
     public static void register() {
-        // 护盾/无敌事件
-        AfterShieldAllowPlayerDeath.EVENT.register((victim, deathReason) -> {
-            SREGameWorldComponent sreGameWorldComponent = SREGameWorldComponent.KEY.get(victim.level());
-            if (sreGameWorldComponent.isRole(victim, ModRoles.MA_CHEN_XU)) {
-                var compc = MaChenXuPlayerComponent.KEY.get(victim);
-                // 永久护盾（阶段4获得，一次性抵挡致命伤害）
-                if (compc.permanentShield) {
-                    compc.permanentShield = false;
-                    compc.sync();
-                    SRE.REPLAY_MANAGER.breakArmor(victim.getUUID());
-                    victim.displayClientMessage(Component.translatable("message.noellesroles.ma_chen_xu.trigger_shield")
-                            .withStyle(ChatFormatting.GOLD), true);
-                    return false;
-                }
-                // 里世界中布袋鬼无敌
-                if (compc.otherworldActive) {
-                    return false;
-                }
-                if (SREGameWorldComponent.KEY.get(victim.level()).isSkillAvailable) {
-                    RoleUtils.changeRole(victim, TMMRoles.DISCOVERY_CIVILIAN);
-                }
-            }
+        if (registered) return;
+        registered = true;
+        SackGhostActions.register();
+        SackGhostItems.register();
+        // 临时无敌在普通护盾之前拦截，避免无敌期间平白消耗护盾；本体致死检查会显式放行。
+        AllowPlayerDeath.EVENT.register((victim, reason) -> {
+            var data = SackGhostItems.data(victim);
+            return data == null || GameUtils.isForcedDeathInProgress(victim) || !data.protectsFromDeath();
+        });
+        ServerLivingEntityEvents.ALLOW_DAMAGE.register((victim, source, amount) -> {
+            if (!(victim instanceof Player player)) return true;
+            var data = SackGhostItems.data(player);
+            return data == null || !data.protectsFromDeath();
+        });
+        // 普通、角色及既有克隆替身均先结算，再消费布袋鬼本人的替死次数。
+        AfterShieldAllowPlayerDeathWithKiller.EVENT.addPhaseOrdering(Event.DEFAULT_PHASE, ESCAPE_PHASE);
+        AfterShieldAllowPlayerDeathWithKiller.EVENT.register(ESCAPE_PHASE, (victim, killer, reason) -> {
+            var game = SREGameWorldComponent.KEY.get(victim.level());
+            if (!game.isRole(victim, ModRoles.MA_CHEN_XU) || GameUtils.isForcedDeathInProgress(victim)) return true;
+            var data = SackGhostItems.data(victim);
+            if (data != null && !data.afterShieldsAllowDeath()) return false;
             return true;
         });
-
-        // // 布袋鬼攻击事件：命中特效 + 命中后自身3tick硬直（禁移动/禁攻击）
-        // AttackEntityCallback.EVENT.register(MaChenXuEventHandler::onEntityAttacked);
+        OnPlayerDeath.EVENT.register((victim, reason) -> {
+            var game = SREGameWorldComponent.KEY.get(victim.level());
+            if (game.isRole(victim, ModRoles.MA_CHEN_XU)) {
+                RoleUtils.changeRole(victim, TMMRoles.DISCOVERY_CIVILIAN);
+            }
+        });
+        ServerPlayConnectionEvents.DISCONNECT.register((handler, server) -> {
+            var data = SackGhostItems.data(handler.player);
+            if (data != null) data.clear();
+            for (var owner : handler.player.serverLevel().players()) {
+                var other = SackGhostItems.data(owner);
+                if (other != null) other.cleanse(handler.player);
+            }
+            handler.player.removeEffect(org.agmas.noellesroles.init.ModEffects.GHOST_CONDEMNED);
+            SackGhostItems.clearWard(handler.player);
+        });
     }
-
-    // private static InteractionResult onEntityAttacked(Player attacker, Level
-    // world, InteractionHand hand,
-    // Entity entity, EntityHitResult hitResult) {
-    // if (world.isClientSide()) {
-    // return InteractionResult.PASS;
-    // }
-    // if (!(attacker instanceof ServerPlayer sp)) {
-    // return InteractionResult.PASS;
-    // }
-    // if (!(entity instanceof Player victim)) {
-    // return InteractionResult.PASS;
-    // }
-    // if (!GameUtils.isPlayerAliveAndSurvival(attacker) ||
-    // !GameUtils.isPlayerAliveAndSurvival(victim)) {
-    // return InteractionResult.PASS;
-    // }
-    //
-    // SREGameWorldComponent gameWorld = SREGameWorldComponent.KEY.get(world);
-    // if (!gameWorld.isRole(attacker, ModRoles.MA_CHEN_XU)) {
-    // return InteractionResult.PASS;
-    // }
-    //
-    // MaChenXuPlayerComponent comp = MaChenXuPlayerComponent.KEY.get(attacker);
-    // if (comp.stage <= 0) {
-    // return InteractionResult.PASS;
-    // }
-    //
-    //
-    //
-    //
-    //// // 里世界中附带鬼缚（用于加强打击感） / if (comp.otherworldActive) { / victim.addEffect(new
-    /// MobEffectInstance( / ModEffects.GHOST_CURSE, GHOST_CURSE_DURATION, 0, false,
-    /// false, true)); / }
-    //
-    // return InteractionResult.PASS;
-    // }
 }

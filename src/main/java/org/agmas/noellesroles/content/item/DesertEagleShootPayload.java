@@ -20,6 +20,7 @@ import net.minecraft.world.InteractionHand;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.item.ItemEntity;
 import net.minecraft.world.item.ItemStack;
+import org.agmas.noellesroles.game.roles.killer.ma_chen_xu.SackGhostActions;
 import org.agmas.noellesroles.config.NoellesRolesConfig;
 import org.agmas.noellesroles.content.entity.IllusionDecoyEntity;
 import org.agmas.noellesroles.game.roles.neutral.cuckoo.CuckooEggHandler;
@@ -56,6 +57,7 @@ public record DesertEagleShootPayload(Action action, int targetId, boolean isHea
         public void receive(@NotNull DesertEagleShootPayload payload,
                 ServerPlayNetworking.@NotNull Context context) {
             ServerPlayer player = context.player();
+            if (SackGhostActions.itemsBlocked(player)) return;
             ItemStack mainHandStack = player.getMainHandItem();
 
             if (!mainHandStack.is(ModItems.DESERT_EAGLE))
@@ -72,6 +74,7 @@ public record DesertEagleShootPayload(Action action, int targetId, boolean isHea
         }
 
         private void handleShoot(ServerPlayer player, ItemStack mainHandStack, int targetId, boolean isHeadshot) {
+            if (!SackGhostActions.allowAttack(player)) return;
             // 冷却检查
             if (player.getCooldowns().isOnCooldown(mainHandStack.getItem()))
                 return;

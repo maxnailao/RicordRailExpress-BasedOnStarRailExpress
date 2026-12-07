@@ -2818,6 +2818,7 @@ public class ModEventsRegister {
             return (entity instanceof NoteEntity);
         });
         DropRules.canDropItem.addAll(List.of(
+                Noellesroles.id("ghost_ward_relic").toString(),
                 "exposure:stacked_photographs",
                 "exposure:album",
                 "exposure:photograph",

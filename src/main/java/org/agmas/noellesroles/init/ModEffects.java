@@ -168,11 +168,15 @@ public class ModEffects {
                 }
             });
 
-    /**
-     * 里世界侵蚀效果
-     * - 有害效果，暗紫色
-     * - 用于标记处于里世界影响下的好人玩家，驱动客户端shader和场景变化
-     */
+    /** 里世界归零判死标记：只驱动警告，不锁移动、操作或施加无敌。 */
+    public static final Holder<MobEffect> GHOST_CONDEMNED = register("ghost_condemned",
+            new SimpleMobEffect(MobEffectCategory.NEUTRAL, 0xB42432));
+
+    /** 净雨护心：只阻止布袋鬼削SAN，不影响其他伤害。 */
+    public static final Holder<MobEffect> GHOST_WARD = register("ghost_ward",
+            new SimpleMobEffect(MobEffectCategory.BENEFICIAL, 0x9AD8BC));
+
+    /** 里世界全图氛围标记，用于客户端着色器与倒计时。 */
     public static final Holder<MobEffect> OTHERWORLD_AURA = register("otherworld_aura",
             new SimpleMobEffect(MobEffectCategory.HARMFUL, 0x4B0082));
 

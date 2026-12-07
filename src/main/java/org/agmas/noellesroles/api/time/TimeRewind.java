@@ -28,6 +28,7 @@ import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.phys.AABB;
+import org.agmas.noellesroles.game.roles.killer.ma_chen_xu.SackGhostItems;
 import org.agmas.noellesroles.Noellesroles;
 import org.agmas.noellesroles.api.time.TimeRewindResult.Failure;
 import org.agmas.noellesroles.api.time.TimeRewindSnapshot.ComponentFormat;
@@ -161,6 +162,11 @@ public final class TimeRewind {
         if (!player.getUUID().equals(snapshot.playerId())) {
             failures.add(new Failure("player", VANILLA_STATE_ID,
                     "snapshot belongs to a different player"));
+            return new TimeRewindResult(0, failures);
+        }
+
+        if (SackGhostItems.isFinalDeath(player)) {
+            failures.add(new Failure("player", VANILLA_STATE_ID, "death is final for this round"));
             return new TimeRewindResult(0, failures);
         }
 

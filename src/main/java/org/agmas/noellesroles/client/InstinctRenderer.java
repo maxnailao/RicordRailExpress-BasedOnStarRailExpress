@@ -38,7 +38,6 @@ import org.agmas.noellesroles.game.roles.innocence.salted_fish.SaltedFishPlayerC
 import org.agmas.noellesroles.game.roles.killer.dream.DreamHealthComponent;
 import org.agmas.noellesroles.game.roles.killer.executioner.ExecutionerPlayerComponent;
 import org.agmas.noellesroles.game.roles.killer.insane_killer.InsaneKillerPlayerComponent;
-import org.agmas.noellesroles.game.roles.killer.ma_chen_xu.MaChenXuPlayerComponent;
 import org.agmas.noellesroles.game.roles.killer.manipulator.ManipulatorPlayerComponent;
 import org.agmas.noellesroles.game.roles.neutral.admirer.AdmirerPlayerComponent;
 import org.agmas.noellesroles.game.roles.neutral.amon.AmonPlayerComponent;
@@ -1435,12 +1434,9 @@ public class InstinctRenderer {
 
                 // 杀手直觉
                 if (isKillerTeam(self_role) && SREClient.isPlayerAliveAndInSurvival()) {
-                    // 布袋鬼：里世界期间无杀手直觉
-                    if (SREClient.gameComponent.isRole(self, ModRoles.MA_CHEN_XU)) {
-                        MaChenXuPlayerComponent macComp = MaChenXuPlayerComponent.KEY.get(self);
-                        if (macComp != null && macComp.otherworldActive) {
-                            return -2;
-                        }
+                    if (SackGhostClient.isRealmForm(self)) {
+                        if (!SREClient.gameComponent.isKillerTeamRole(target_role)) return -2;
+                        return target_role.canUseKiller() ? Color.RED.getRGB() : Color.ORANGE.getRGB();
                     }
                     // 强盗直觉：只能透视半径10格内的玩家，透视杀手队友无距离限制
                     if (SREClient.gameComponent.isRole(self, ModRoles.BANDIT)) {
@@ -1552,11 +1548,6 @@ public class InstinctRenderer {
                     } else if (target_role.isNeutralForKiller()) {
                         return Color.ORANGE.getRGB();
                     } else {
-                        if (SREClient.gameComponent.isRole(self, ModRoles.MA_CHEN_XU)) {
-                            if (SREPlayerMoodComponent.KEY.get(target_player).getMood() <= 0.1) {
-                                return java.awt.Color.CYAN.getRGB();// 青色
-                            }
-                        }
                         if (SREClient.gameComponent.isRole(self, ModRoles.DIO)) {
                             if (RoleUtils.compareRole(target_role, ModRoles.JOJO)) {
                                 return Color.CYAN.getRGB();

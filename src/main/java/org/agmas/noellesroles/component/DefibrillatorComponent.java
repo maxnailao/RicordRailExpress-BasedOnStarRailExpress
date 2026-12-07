@@ -12,6 +12,7 @@ import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.phys.Vec3;
+import org.agmas.noellesroles.game.roles.killer.ma_chen_xu.SackGhostItems;
 import org.agmas.noellesroles.init.ModEffects;
 import org.ladysnake.cca.api.v3.component.ComponentKey;
 import org.ladysnake.cca.api.v3.component.tick.ClientTickingComponent;
@@ -139,6 +140,10 @@ public class DefibrillatorComponent implements RoleComponent, ServerTickingCompo
         if (this.isDead && player.isSpectator()
                 && player.level().getGameTime() >= this.resurrectionTime
                 && !net.exmo.sre.meeting.MeetingManager.isActive(serverPlayer.serverLevel())) {
+            if (SackGhostItems.isFinalDeath(serverPlayer)) {
+                clear();
+                return;
+            }
             var bd = findPlayerBodyEntity(serverPlayer);
             if (bd != null && bd.isNonInteractable()) return;
 

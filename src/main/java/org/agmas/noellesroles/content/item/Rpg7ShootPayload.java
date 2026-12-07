@@ -5,6 +5,7 @@ import net.minecraft.network.codec.StreamCodec;
 import net.minecraft.network.protocol.common.custom.CustomPacketPayload;
 import net.minecraft.server.level.ServerPlayer;
 import net.fabricmc.fabric.api.networking.v1.ServerPlayNetworking;
+import org.agmas.noellesroles.game.roles.killer.ma_chen_xu.SackGhostActions;
 import org.agmas.noellesroles.Noellesroles;
 
 /**
@@ -31,6 +32,8 @@ public record Rpg7ShootPayload(Action action) implements CustomPacketPayload {
     public static void handle(Rpg7ShootPayload payload, ServerPlayNetworking.Context context) {
         context.server().execute(() -> {
             ServerPlayer player = context.player();
+            if (SackGhostActions.itemsBlocked(player) || payload.action() == Action.SHOOT
+                    && !SackGhostActions.allowAttack(player)) return;
             org.agmas.noellesroles.content.entity.Rpg7RocketEntity.handleAction(player, payload.action());
         });
     }

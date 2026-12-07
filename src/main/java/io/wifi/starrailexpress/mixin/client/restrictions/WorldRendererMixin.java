@@ -6,6 +6,7 @@ import io.wifi.starrailexpress.SRE;
 import io.wifi.starrailexpress.client.SREClient;
 import net.minecraft.client.renderer.LevelRenderer;
 import net.minecraft.world.entity.Entity;
+import org.agmas.noellesroles.client.SackGhostClient;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.injection.At;
 
@@ -13,7 +14,7 @@ import org.spongepowered.asm.mixin.injection.At;
 public class WorldRendererMixin {
     @ModifyExpressionValue(method = "renderLevel", at = @At(value = "INVOKE", target = "Lnet/minecraft/world/entity/Entity;getTeamColor()I"))
     public int render(int original, @Local Entity entity) {
-        if (SRE.isLobby)
+        if (SRE.isLobby || SackGhostClient.shouldReveal(entity))
             return original;
         int highlight = SREClient.getCachedInstinctHighlight(entity);
         return highlight == -1 ? original : highlight;

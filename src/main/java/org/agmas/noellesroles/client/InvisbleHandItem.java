@@ -7,6 +7,7 @@ import io.wifi.starrailexpress.client.SREClient;
 import io.wifi.starrailexpress.event.AllowItemShowInHand;
 import io.wifi.starrailexpress.index.TMMItems;
 import net.minecraft.world.item.ItemStack;
+import org.agmas.noellesroles.content.item.GhostArtItem;
 import org.agmas.noellesroles.content.item.HandCuffsItem;
 import org.agmas.noellesroles.content.item.StalkerKnifeItem;
 import org.agmas.noellesroles.init.ModEffects;
@@ -16,6 +17,8 @@ import org.agmas.noellesroles.role.ModRoles;
 public class InvisbleHandItem {
 
     public static void register() {
+        AllowItemShowInHand.EVENT.register((player, stack, mainHand) ->
+                stack.getItem() instanceof GhostArtItem ? ItemStack.EMPTY : null);
         // 怀旧者里世界：隐藏手持物品（主手 + 副手）
         AllowItemShowInHand.EVENT.register((player, itemStack, mainHand) -> {
             if (SREClient.gameComponent!=null&&SREClient.gameComponent.getRole(player) != null){

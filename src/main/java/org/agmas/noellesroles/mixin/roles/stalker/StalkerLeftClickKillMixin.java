@@ -15,7 +15,6 @@ import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.ItemStack;
 import org.agmas.noellesroles.component.ModComponents;
 import org.agmas.noellesroles.content.item.StalkerKnifeItem;
-import org.agmas.noellesroles.game.roles.killer.ma_chen_xu.MaChenXuPlayerComponent;
 import org.agmas.noellesroles.game.roles.killer.stalker.StalkerPlayerComponent;
 import org.agmas.noellesroles.game.roles.killer.stalker.StalkerFrenzyPlayerComponent;
 import org.agmas.noellesroles.role.ModRoles;
@@ -102,39 +101,4 @@ public abstract class StalkerLeftClickKillMixin {
         ci.cancel();
     }
 
-    /**
-     * 在MaChenXu攻击实体时触发
-     * 里世界中：左键标记玩家（无SAN要求），里世界结束后标记者死亡
-     * 里世界外：对SAN≤10的玩家执行魂噬
-     */
-    @Inject(method = "attack", at = @At("HEAD"), cancellable = true)
-    private void onMaChenXuKnifeAttack(Entity target, CallbackInfo ci) {
-        ServerPlayer attacker = (ServerPlayer) (Object) this;
-
-        // 检查目标是否是玩家
-        if (!(target instanceof Player targetPlayer))
-            return;
-        // 是否为 machenxu
-        if (!SREGameWorldComponent.KEY.get(attacker.level()).isRole(attacker, ModRoles.MA_CHEN_XU))
-            return;
-        // 检查攻击者是否存活
-        if (!GameUtils.isPlayerAliveAndSurvivalIgnoreShitSplit(attacker))
-            return;
-        // 检查目标是否存活
-        if (!GameUtils.isPlayerAliveAndSurvivalIgnoreShitSplit(targetPlayer))
-            return;
-        var mcxpc = MaChenXuPlayerComponent.KEY.get(attacker);
-
-        if (mcxpc.otherworldActive) {
-            // 里世界中：标记玩家
-            if (mcxpc.markPlayer(targetPlayer)) {
-                ci.cancel();
-            }
-        } else {
-            // 里世界外：魂噬（SAN≤10）
-            if (mcxpc.soulDevour(targetPlayer)) {
-                ci.cancel();
-            }
-        }
-    }
 }

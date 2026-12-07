@@ -2,6 +2,12 @@ package org.agmas.noellesroles.content.entity;
 
 import com.mojang.authlib.GameProfile;
 import io.wifi.starrailexpress.cca.SREGameWorldComponent;
+import io.wifi.starrailexpress.game.GameUtils;
+import net.minecraft.core.Direction;
+import net.minecraft.world.entity.Entity;
+import net.minecraft.world.entity.Pose;
+import net.minecraft.world.phys.AABB;
+import net.minecraft.world.phys.Vec3;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.network.chat.Component;
 import net.minecraft.network.syncher.EntityDataAccessor;
@@ -15,6 +21,7 @@ import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.level.Level;
+import org.agmas.noellesroles.game.roles.killer.ma_chen_xu.SackGhostItems;
 import org.agmas.noellesroles.Noellesroles;
 import org.agmas.noellesroles.component.ModComponents;
 import org.agmas.noellesroles.game.roles.neutral.puppeteer.PuppeteerPlayerComponent;
@@ -35,12 +42,18 @@ public class PuppeteerBodyEntity extends LivingEntity {
 
     @Override
     public void kill() {
+        if (isSackGhostBody()) {
+            forwardSackGhostHit(damageSources().genericKill());
+            return;
+        }
         this.discard();
     }
 
     /** 所有者 UUID */
     private static final EntityDataAccessor<Optional<UUID>> OWNER_UUID = SynchedEntityData.defineId(
             PuppeteerBodyEntity.class, EntityDataSerializers.OPTIONAL_UUID);
+    private static final EntityDataAccessor<Integer> SACK_GHOST_DIRECTION = SynchedEntityData.defineId(
+            PuppeteerBodyEntity.class, EntityDataSerializers.INT);
     // 不会被自然刷新
     private boolean persistenceRequired = false;
 
@@ -58,6 +71,10 @@ public class PuppeteerBodyEntity extends LivingEntity {
 
     /** 所有者玩家引用（缓存） */
     private Player ownerCache = null;
+    private Vec3 sackGhostPosition;
+    private boolean forwardingSackGhostHit;
+    private long lastSackGhostHitTick = Long.MIN_VALUE;
+    private Entity lastSackGhostAttacker;
 
     public boolean isPersistenceRequired() {
         return this.persistenceRequired;
@@ -95,6 +112,7 @@ public class PuppeteerBodyEntity extends LivingEntity {
     protected void defineSynchedData(SynchedEntityData.Builder builder) {
         super.defineSynchedData(builder);
         builder.define(OWNER_UUID, Optional.empty());
+        builder.define(SACK_GHOST_DIRECTION, -1);
     }
 
     /**
@@ -117,6 +135,52 @@ public class PuppeteerBodyEntity extends LivingEntity {
             this.setCustomNameVisible(false);
             this.setPose(owner.getPose());
         }
+    }
+
+    public void configureSackGhostBody(Direction direction) {
+        this.entityData.set(SACK_GHOST_DIRECTION, direction.get3DDataValue());
+        setNoGravity(true);
+        moveSackGhostBody(position());
+    }
+
+    public boolean isSackGhostBody() {
+        return this.entityData != null && this.entityData.get(SACK_GHOST_DIRECTION) >= 0;
+    }
+
+    public void moveSackGhostBody(Vec3 position) {
+        sackGhostPosition = position;
+        setPos(position);
+        setDeltaMovement(Vec3.ZERO);
+        setPose(Pose.SLEEPING);
+        setBoundingBox(makeBoundingBox());
+    }
+
+    @Override
+    public Direction getBedOrientation() {
+        return isSackGhostBody() ? Direction.from3DDataValue(this.entityData.get(SACK_GHOST_DIRECTION))
+                : super.getBedOrientation();
+    }
+
+    @Override
+    public void onSyncedDataUpdated(EntityDataAccessor<?> accessor) {
+        super.onSyncedDataUpdated(accessor);
+        if (SACK_GHOST_DIRECTION.equals(accessor)) setBoundingBox(makeBoundingBox());
+    }
+
+    @Override
+    protected AABB makeBoundingBox() {
+        if (!isSackGhostBody()) return super.makeBoundingBox();
+        Direction direction = getBedOrientation();
+        double x = getX() - direction.getStepX() * 0.8D;
+        double z = getZ() - direction.getStepZ() * 0.8D;
+        double halfX = direction.getAxis() == Direction.Axis.X ? 1.0D : 0.3D;
+        double halfZ = direction.getAxis() == Direction.Axis.Z ? 1.0D : 0.3D;
+        return new AABB(x - halfX, getY(), z - halfZ, x + halfX, getY() + 0.4D, z + halfZ);
+    }
+
+    @Override
+    public boolean shouldBeSaved() {
+        return !isSackGhostBody() && super.shouldBeSaved();
     }
 
     /**
@@ -164,6 +228,17 @@ public class PuppeteerBodyEntity extends LivingEntity {
         super.tick();
         if (level().isClientSide())
             return;
+        if (isSackGhostBody()) {
+            Player owner = getOwner();
+            var data = owner == null ? null : SackGhostItems.data(owner);
+            if (data == null || owner.level() != level() || !GameUtils.isPlayerAliveAndSurvival(owner)
+                    || !data.otherworldActive) {
+                discard();
+            } else {
+                moveSackGhostBody(sackGhostPosition);
+            }
+            return;
+        }
         if (this.persistenceRequired) {
             return;
         }
@@ -191,6 +266,7 @@ public class PuppeteerBodyEntity extends LivingEntity {
     public boolean playerHurt(Player player, ResourceLocation deathReason) {
         if (level().isClientSide())
             return false;
+        if (isSackGhostBody()) return forwardSackGhostHit(damageSources().playerAttack(player));
         Player owner = getOwner();
         if (owner != null) {
             // 通知傀儡师组件本体死亡
@@ -212,7 +288,41 @@ public class PuppeteerBodyEntity extends LivingEntity {
     }
 
     @Override
+    public boolean skipAttackInteraction(Entity attacker) {
+        if (isSackGhostBody() && attacker instanceof Player player) {
+            forwardSackGhostHit(damageSources().playerAttack(player));
+            // 消费这次普通攻击，避免同一挥击再走 hurt 重复消耗护盾。
+            return true;
+        }
+        return super.skipAttackInteraction(attacker);
+    }
+
+    /** 只转发有效受击；正常护盾、替死及最终死亡全部由职业数据决定。 */
+    private boolean forwardSackGhostHit(DamageSource source) {
+        if (level().isClientSide() || isRemoved() || forwardingSackGhostHit
+                || isInvulnerableTo(source) || source.is(DamageTypes.IN_WALL)
+                || source.is(DamageTypes.FREEZE) || source.is(DamageTypes.CACTUS)) return false;
+        Player owner = getOwner();
+        if (!(owner instanceof ServerPlayer serverOwner) || serverOwner.hasDisconnected()
+                || owner.level() != level() || !owner.isAlive() || !GameUtils.isPlayerAliveAndSurvival(owner)) return false;
+        var data = SackGhostItems.data(owner);
+        if (data == null || !data.isActiveMaChenXu() || !data.combatClockRunning()) return false;
+        long tick = level().getGameTime();
+        if (lastSackGhostHitTick == tick && lastSackGhostAttacker == source.getEntity()) return false;
+        lastSackGhostHitTick = tick;
+        lastSackGhostAttacker = source.getEntity();
+        forwardingSackGhostHit = true;
+        try {
+            data.onBodyHit(this, source);
+            return true;
+        } finally {
+            forwardingSackGhostHit = false;
+        }
+    }
+
+    @Override
     public boolean hurt(DamageSource source, float amount) {
+        if (isSackGhostBody()) return amount > 0 && Float.isFinite(amount) && forwardSackGhostHit(source);
         if (level().isClientSide())
             return false;
 
@@ -254,6 +364,11 @@ public class PuppeteerBodyEntity extends LivingEntity {
 
     @Override
     public void die(DamageSource damageSource) {
+        if (isSackGhostBody()) {
+            if (getHealth() <= 0) setHealth(getMaxHealth());
+            forwardSackGhostHit(damageSource);
+            return;
+        }
         super.die(damageSource);
 
         // 确保通知傀儡师

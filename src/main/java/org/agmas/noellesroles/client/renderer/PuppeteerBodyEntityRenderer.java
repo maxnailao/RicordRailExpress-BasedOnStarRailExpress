@@ -12,6 +12,8 @@ import net.minecraft.client.model.PlayerModel;
 import net.minecraft.client.multiplayer.PlayerInfo;
 import net.minecraft.client.player.AbstractClientPlayer;
 import net.minecraft.client.renderer.MultiBufferSource;
+import net.minecraft.core.Direction;
+import net.minecraft.world.entity.Pose;
 import net.minecraft.client.renderer.RenderType;
 import net.minecraft.client.renderer.culling.Frustum;
 import net.minecraft.client.renderer.entity.EntityRendererProvider;
@@ -118,6 +120,14 @@ public class PuppeteerBodyEntityRenderer<T extends LivingEntity, M extends Entit
             if (isEntityUpsideDown(livingEntity)) {
                 m *= -1.0F;
                 k *= -1.0F;
+            }
+
+            if (livingEntity.isSackGhostBody() && livingEntity.hasPose(Pose.SLEEPING)) {
+                Direction direction = livingEntity.getBedOrientation();
+                float offset = livingEntity.getEyeHeight(Pose.STANDING) - 0.1F;
+                matrixStack.translate(-direction.getStepX() * offset, 0.0F, -direction.getStepZ() * offset);
+                k = 0.0F;
+                m = 0.0F;
             }
 
             float lx = livingEntity.getScale();

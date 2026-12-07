@@ -19,6 +19,7 @@ import net.minecraft.sounds.SoundSource;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.ItemStack;
+import org.agmas.noellesroles.game.roles.killer.ma_chen_xu.SackGhostActions;
 import org.agmas.noellesroles.content.block.scene.TrainTargetBlock;
 import org.agmas.noellesroles.game.roles.neutral.cuckoo.CuckooEggHandler;
 import org.agmas.noellesroles.role.ModRoles;
@@ -70,6 +71,7 @@ public record SniperShootPayload(Action action, int targetOrShooterId, @Nullable
         @Override
         public void receive(@NotNull SniperShootPayload payload, ServerPlayNetworking.@NotNull Context context) {
             ServerPlayer player = context.player();
+            if (SackGhostActions.itemsBlocked(player)) return;
             if (io.wifi.starrailexpress.anticheat.ClickAntiCheat.isLocked(player)) {
                 return;
             }
@@ -81,6 +83,7 @@ public record SniperShootPayload(Action action, int targetOrShooterId, @Nullable
                 return;
             switch (payload.action()) {
                 case SHOOT -> {
+                    if (!SackGhostActions.allowAttack(player)) return;
                     if (player.getCooldowns().isOnCooldown(mainHandStack.getItem()))
                         return;
                     if (SniperRifleItem.getAmmoCount(mainHandStack) <= 0)

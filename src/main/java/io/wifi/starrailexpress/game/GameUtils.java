@@ -2,6 +2,7 @@ package io.wifi.starrailexpress.game;
 
 import pro.fazeclan.river.stupid_express.role.arsonist.ArsonistIntroManager;
 
+import org.agmas.noellesroles.game.roles.killer.ma_chen_xu.SackGhostItems;
 import org.agmas.noellesroles.game.roles.neutral.roulette_devil.RouletteDevilRole;
 
 import io.wifi.StarRailExpressID;
@@ -1666,6 +1667,12 @@ public class GameUtils {
         killPlayer(victim, spawnBody, killer, deathReason, false);
     }
 
+    private static final ThreadLocal<Player> FORCED_DEATH_VICTIM = new ThreadLocal<>();
+
+    public static boolean isForcedDeathInProgress(Player victim) {
+        return FORCED_DEATH_VICTIM.get() == victim;
+    }
+
     public static void forceKillPlayer(Player victim, boolean spawnBody, @Nullable Player killer,
             ResourceLocation deathReason) {
         killPlayer(victim, spawnBody, killer, deathReason, true);
@@ -1687,6 +1694,8 @@ public class GameUtils {
                 && !RouletteDevilRole.deathAllowed(victim)) {
             return;
         }
+        Player previousForcedVictim = FORCED_DEATH_VICTIM.get();
+        if (forceDeath) FORCED_DEATH_VICTIM.set(victim);
         try {
             gameMode.killPlayer(victim, spawnBody, _killer, deathReason,
                     forceDeath);
@@ -1724,6 +1733,11 @@ public class GameUtils {
                     deathReason,
                     forceDeath);
             throw e;
+        } finally {
+            if (forceDeath) {
+                if (previousForcedVictim == null) FORCED_DEATH_VICTIM.remove();
+                else FORCED_DEATH_VICTIM.set(previousForcedVictim);
+            }
         }
     }
 
@@ -1889,6 +1903,7 @@ public class GameUtils {
     }
 
     public static void revivePlayerToItsRoom(ServerPlayer player) {
+        if (SackGhostItems.isFinalDeath(player)) return;
         if (player.isSpectator() && net.exmo.sre.meeting.MeetingManager.isActive(player.serverLevel())) {
             Vec3 pos = getPlayerRoomSpawnPos(player);
             if (pos != null) {
@@ -1916,6 +1931,7 @@ public class GameUtils {
     }
 
     public static void revivePlayer(ServerPlayer player, double x, double y, double z) {
+        if (SackGhostItems.isFinalDeath(player)) return;
         if (player.isSpectator() && net.exmo.sre.meeting.MeetingManager.isActive(player.serverLevel())) {
             DefibrillatorComponent.KEY.get(player).triggerDeath(10, null, new Vec3(x, y, z));
             return;

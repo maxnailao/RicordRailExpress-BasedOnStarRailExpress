@@ -27,6 +27,8 @@ import net.minecraft.world.entity.item.ItemEntity;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.Items;
 import org.agmas.harpymodloader.events.ModdedRoleAssigned;
+import org.agmas.noellesroles.role_data.killer.MaChenXuRoleData;
+import org.agmas.noellesroles.game.roles.killer.ma_chen_xu.SackGhostItems;
 import org.agmas.noellesroles.ConfigWorldComponent;
 import org.agmas.noellesroles.RicesRoleRhapsody;
 import org.agmas.noellesroles.component.FoodDrinkGlowComponent;
@@ -51,7 +53,6 @@ import org.agmas.noellesroles.game.roles.killer.blood_feudist.BloodFeudistPlayer
 import org.agmas.noellesroles.game.roles.killer.dio.DIOPlayerComponent;
 import org.agmas.noellesroles.game.roles.killer.executioner.ExecutionerPlayerComponent;
 import org.agmas.noellesroles.game.roles.killer.insane_killer.InsaneKillerPlayerComponent;
-import org.agmas.noellesroles.game.roles.killer.ma_chen_xu.MaChenXuPlayerComponent;
 import org.agmas.noellesroles.game.roles.killer.manipulator.ManipulatorPlayerComponent;
 import org.agmas.noellesroles.game.roles.killer.spellbreaker.SpellbreakerPlayerComponent;
 import org.agmas.noellesroles.game.roles.killer.stalker.StalkerPlayerComponent;
@@ -299,8 +300,9 @@ public class ModRolesInitialEventRegister {
                     SRE.SendRoomInfoToPlayer(sp);
                 return;
             }
-            if (role.identifier().equals(ModRoles.GUEST_GHOST.identifier())) {
+            if (role == ModRoles.GUEST_GHOST && player instanceof ServerPlayer serverPlayer) {
                 SREPlayerShopComponent.KEY.get(player).setBalance(100);
+                SackGhostItems.giveRelic(serverPlayer);
             }
             SREAbilityPlayerComponent abilityPlayerComponent = (SREAbilityPlayerComponent) SREAbilityPlayerComponent.KEY
                     .get(player);
@@ -1610,26 +1612,16 @@ public class ModRolesInitialEventRegister {
                             return true;
                         }).shifted(true).build());
 
-        // 布袋鬼鬼术注册：4 个鬼术作为可选槽位（V 切换、G 释放、Sneak+G 开里世界大招）。
-        // 冷却/门控由 MaChenXuPlayerComponent 自有逻辑负责（cooldownTicks=0 让引擎不拦截），
-        // announceToSelf(false) 由组件自定义提示。槽位顺序须与 MaChenXuPlayerComponent.ART_ORDER 一致。
+        // 两个固定技能：普通技能键抽取诡物，潜行技能键展开里世界，物品右键自行施法。
         RoleSkill.register(ModRoles.MA_CHEN_XU,
-                RoleSkill.skill(SRE.id("ma_chen_xu_veil"), "hud.noellesroles.ma_chen_xu.skill.veil",
-                                context -> MaChenXuPlayerComponent.KEY.get(context.player()).onGhostArt("veil"))
-                        .announceToSelf(false).build(),
-                RoleSkill.skill(SRE.id("ma_chen_xu_effigy"), "hud.noellesroles.ma_chen_xu.skill.effigy",
-                                context -> MaChenXuPlayerComponent.KEY.get(context.player()).onGhostArt("effigy"))
-                        .announceToSelf(false).build(),
-                RoleSkill.skill(SRE.id("ma_chen_xu_wail"), "hud.noellesroles.ma_chen_xu.skill.wail",
-                                context -> MaChenXuPlayerComponent.KEY.get(context.player()).onGhostArt("wail"))
-                        .announceToSelf(false).build(),
-                RoleSkill.skill(SRE.id("ma_chen_xu_seize"), "hud.noellesroles.ma_chen_xu.skill.seize",
-                                context -> MaChenXuPlayerComponent.KEY.get(context.player()).onGhostArt("seize"))
-                        .announceToSelf(false).build(),
-                RoleSkill.skill(SRE.id("ma_chen_xu_ultimate"), "hud.noellesroles.ma_chen_xu.skill.ultimate",
-                                context -> MaChenXuPlayerComponent.KEY.get(context.player()).usePrayerRain())
-                        .shifted(true).announceToSelf(false).build());
-
+                RoleSkill.skill(SRE.id("sack_ghost_draw"), "skill.noellesroles.sack.draw", context -> {
+                    var data = RoleData.getNullable(MaChenXuRoleData.class, context.player());
+                    return data != null && data.drawArt();
+                }).announceToSelf(false).build(),
+                RoleSkill.skill(SRE.id("sack_ghost_realm"), "skill.noellesroles.sack.realm", context -> {
+                    var data = RoleData.getNullable(MaChenXuRoleData.class, context.player());
+                    return data != null && (data.otherworldActive ? data.drawArt() : data.usePrayerRain());
+                }).shifted(true).announceToSelf(false).build());
 
         RoleSkill.register(ModRoles.WRAITH_ASSASSIN,
                 RoleSkill.skill(SRE.id("wraith_assault"), "skill.noellesroles.wraith_assassin.assault",

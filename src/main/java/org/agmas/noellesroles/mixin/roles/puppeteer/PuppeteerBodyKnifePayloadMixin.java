@@ -7,6 +7,7 @@ import io.wifi.starrailexpress.network.original.KnifeStabPayload;
 import net.fabricmc.fabric.api.networking.v1.ServerPlayNetworking;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.InteractionHand;
+import org.agmas.noellesroles.game.roles.killer.ma_chen_xu.SackGhostActions;
 import org.agmas.noellesroles.content.entity.PuppeteerBodyEntity;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.injection.At;
@@ -25,7 +26,12 @@ public class PuppeteerBodyKnifePayloadMixin {
         
         // 检查目标是否是傀儡本体实体
         if (player.serverLevel().getEntity(payload.target()) instanceof PuppeteerBodyEntity bodyEntity) {
+            if (SackGhostActions.attacksBlocked(player)) {
+                ci.cancel();
+                return;
+            }
             if (bodyEntity.distanceTo(player) > 4.0) return;
+            SackGhostActions.allowAttack(player);
             
             // 对傀儡本体造成致命伤害（20点以上确保击杀）
             bodyEntity.playerHurt(player, GameConstants.DeathReasons.PUPPETEER_KNIFE);

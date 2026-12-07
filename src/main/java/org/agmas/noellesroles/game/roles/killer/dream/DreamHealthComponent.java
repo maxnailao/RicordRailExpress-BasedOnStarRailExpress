@@ -240,6 +240,16 @@ public class DreamHealthComponent implements RoleComponent {
      */
     public boolean hurt(@Nullable ServerPlayer attacker, int damage, ResourceLocation deathReason,
             boolean ignoreVirtualShield, boolean pierceOtherShields) {
+        return hurtInternal(attacker, deathReason, damage, ignoreVirtualShield, pierceOtherShields, null);
+    }
+
+    /** 虚拟护盾照常抵挡，生命归零交给施法者延后结算。 */
+    public boolean hurtDeferred(int damage, Runnable onZeroHealth) {
+        return hurtInternal(null, null, damage, false, false, java.util.Objects.requireNonNull(onZeroHealth));
+    }
+
+    private boolean hurtInternal(@Nullable ServerPlayer attacker, @Nullable ResourceLocation deathReason,
+            int damage, boolean ignoreVirtualShield, boolean pierceOtherShields, @Nullable Runnable onZeroHealth) {
         if (!(player instanceof ServerPlayer sp) || damage <= 0) {
             return false;
         }
@@ -260,6 +270,10 @@ public class DreamHealthComponent implements RoleComponent {
         if (baseHealth <= 0) {
             baseHealth = 0;
             sync();
+            if (onZeroHealth != null) {
+                onZeroHealth.run();
+                return true;
+            }
             // 打标：本条命是「虚拟血量归零」判死的（不依赖具体死因）
             VIRTUAL_HEALTH_DEATH_MARKS.put(sp.getUUID(), gameTime);
             if (pierceOtherShields) {

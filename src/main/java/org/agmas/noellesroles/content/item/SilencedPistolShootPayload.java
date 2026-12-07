@@ -24,6 +24,7 @@ import net.minecraft.world.InteractionHand;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.item.ItemEntity;
 import net.minecraft.world.item.ItemStack;
+import org.agmas.noellesroles.game.roles.killer.ma_chen_xu.SackGhostActions;
 import org.agmas.noellesroles.game.roles.neutral.cuckoo.CuckooEggHandler;
 import org.agmas.noellesroles.init.ModItems;
 import org.agmas.noellesroles.init.NRSounds;
@@ -56,6 +57,7 @@ public record SilencedPistolShootPayload(Action action, int targetId) implements
         public void receive(@NotNull SilencedPistolShootPayload payload,
                 ServerPlayNetworking.@NotNull Context context) {
             ServerPlayer player = context.player();
+            if (SackGhostActions.itemsBlocked(player)) return;
             ItemStack mainHandStack = player.getMainHandItem();
 
             if (!mainHandStack.is(ModItems.SILENCED_PISTOL))
@@ -68,6 +70,7 @@ public record SilencedPistolShootPayload(Action action, int targetId) implements
         }
 
         private void handleShoot(ServerPlayer player, ItemStack mainHandStack, int targetId) {
+            if (!SackGhostActions.allowAttack(player)) return;
             // 冷却检查
             if (player.getCooldowns().isOnCooldown(mainHandStack.getItem()))
                 return;

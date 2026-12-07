@@ -35,6 +35,7 @@ import net.minecraft.world.level.GameType;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.phys.Vec3;
 import org.agmas.harpymodloader.component.WorldModifierComponent;
+import org.agmas.noellesroles.game.roles.killer.ma_chen_xu.SackGhostItems;
 import org.agmas.noellesroles.api.time.TimeRewind;
 import org.agmas.noellesroles.api.time.TimeRewindAreaSnapshot;
 import org.agmas.noellesroles.api.time.TimeRewindSnapshot;
@@ -281,6 +282,11 @@ public class RefugeeComponent implements AutoSyncedComponent, ServerTickingCompo
         var oldRoleId = oldRole == null ? TMMRoles.CIVILIAN.identifier()
                 : RoleTransitionRules.captureOldDisplayRole(player, oldRole);
 
+        if (SackGhostItems.isFinalDeath(player)) {
+            data.isDead = true;
+            return;
+        }
+
         var i = GameUtils.roomToPlayer.get(data.uuid);
         if (i == null) {
             i = 1;
@@ -470,6 +476,7 @@ public class RefugeeComponent implements AutoSyncedComponent, ServerTickingCompo
      */
     private void restorePlayerAfterLooseEnd(ServerPlayer player, SREGameWorldComponent gameWorldComponent,
             WorldModifierComponent worldModifierComponent, HashMap<UUID, PlayerBodyEntity> bodies) {
+        if (SackGhostItems.isFinalDeath(player)) return;
         var ppc = SREPlayerPsychoComponent.KEY.get(player);
         if (ppc.psychoTicks > 0) {
             ppc.stopPsychoAndRefreshPsychoCount(false);

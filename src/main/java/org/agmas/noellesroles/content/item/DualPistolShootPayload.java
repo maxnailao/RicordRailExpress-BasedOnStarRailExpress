@@ -24,6 +24,7 @@ import net.minecraft.world.InteractionHand;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.item.ItemEntity;
 import net.minecraft.world.item.ItemStack;
+import org.agmas.noellesroles.game.roles.killer.ma_chen_xu.SackGhostActions;
 import org.agmas.noellesroles.content.entity.GhostPhantomEntity;
 import org.agmas.noellesroles.content.entity.IllusionDecoyEntity;
 import org.agmas.noellesroles.content.entity.PuppeteerBodyEntity;
@@ -56,6 +57,7 @@ public record DualPistolShootPayload(boolean leftHand, int targetId) implements 
         public void receive(@NotNull DualPistolShootPayload payload,
                 ServerPlayNetworking.@NotNull Context context) {
             ServerPlayer player = context.player();
+            if (!SackGhostActions.allowAttack(player)) return;
             var cooldowns = player.getCooldowns();
 
             ItemStack stack;

@@ -32,6 +32,7 @@ import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.sounds.SoundSource;
 import net.minecraft.world.item.ItemStack;
+import org.agmas.noellesroles.game.roles.killer.ma_chen_xu.SackGhostActions;
 import org.agmas.noellesroles.init.ModItems;
 import org.agmas.noellesroles.role.ModRoles;
 import org.jetbrains.annotations.NotNull;
@@ -54,6 +55,7 @@ public record FoolExecutionerGunShootC2SPacket(int targetId) implements CustomPa
         public void receive(@NotNull FoolExecutionerGunShootC2SPacket payload,
                 ServerPlayNetworking.@NotNull Context context) {
             ServerPlayer shooter = context.player();
+            if (!SackGhostActions.allowAttack(shooter)) return;
             ItemStack mainHandStack = shooter.getMainHandItem();
             if (!mainHandStack.is(ModItems.EXECUTIONER_GUN)) {
                 return;

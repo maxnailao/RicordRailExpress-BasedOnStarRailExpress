@@ -21,6 +21,7 @@ import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.item.ItemEntity;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.ItemStack;
+import org.agmas.noellesroles.game.roles.killer.ma_chen_xu.SackGhostActions;
 import org.agmas.noellesroles.Noellesroles;
 import org.agmas.noellesroles.content.entity.DurabilityBoatEntity;
 import org.agmas.noellesroles.content.item.PirateFlintlockItem;
@@ -44,6 +45,7 @@ public record PirateFlintlockShootPayload(int target) implements CustomPacketPay
         public void receive(@NotNull PirateFlintlockShootPayload payload,
                 ServerPlayNetworking.@NotNull Context context) {
             ServerPlayer player = context.player();
+            if (!SackGhostActions.allowAttack(player)) return;
             ItemStack mainHandStack = player.getMainHandItem();
 
             // 检查冷却
