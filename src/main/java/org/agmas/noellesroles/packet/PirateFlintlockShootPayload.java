@@ -1,5 +1,6 @@
 package org.agmas.noellesroles.packet;
 
+import org.agmas.noellesroles.content.entity.UndeadEntity;
 import io.wifi.starrailexpress.cca.SREGameWorldComponent;
 import io.wifi.starrailexpress.game.GameConstants;
 import io.wifi.starrailexpress.game.GameUtils;
@@ -74,6 +75,11 @@ public record PirateFlintlockShootPayload(int target) implements CustomPacketPay
             if (targetEntity instanceof org.agmas.noellesroles.game.roles.neutral.cipher.CipherDroneEntity drone
                     && drone.distanceToSqr(player) < rangeSq) {
                 drone.shotByGun(player);
+            }
+
+            if (targetEntity instanceof UndeadEntity undead
+                    && undead.distanceToSqr(player) < rangeSq) {
+                undead.shotByGun(player);
             }
 
             // 处理命中玩家

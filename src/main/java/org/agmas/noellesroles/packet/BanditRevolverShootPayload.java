@@ -1,5 +1,6 @@
 package org.agmas.noellesroles.packet;
 
+import org.agmas.noellesroles.content.entity.UndeadEntity;
 import io.wifi.starrailexpress.cca.SREGameWorldComponent;
 import io.wifi.starrailexpress.game.GameConstants;
 import io.wifi.starrailexpress.game.GameUtils;
@@ -71,6 +72,11 @@ public record BanditRevolverShootPayload(int target) implements CustomPacketPayl
                         && drone.distanceTo(player) < 30.0F) {
                     // 密客的无人机：匪徒左轮一击击落（后续枪声/冷却/枪口火焰走原有统一流程）
                     drone.shotByGun(player);
+                }
+
+                if (var6 instanceof UndeadEntity undead
+                        && undead.distanceToSqr(player) < 30 * 30) {
+                    undead.shotByGun(player);
                 }
 
                 if (var6 instanceof Player) {

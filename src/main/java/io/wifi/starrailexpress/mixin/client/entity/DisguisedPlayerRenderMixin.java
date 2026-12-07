@@ -15,6 +15,7 @@
 
 package io.wifi.starrailexpress.mixin.client.entity;
 
+import org.agmas.noellesroles.client.PandaDisguiseRenderer;
 import com.mojang.blaze3d.vertex.PoseStack;
 
 import io.wifi.starrailexpress.client.disguise.EntityDisguiseRenderer;
@@ -41,7 +42,8 @@ public abstract class DisguisedPlayerRenderMixin {
     @Inject(method = "render(Lnet/minecraft/client/player/AbstractClientPlayer;FFLcom/mojang/blaze3d/vertex/PoseStack;Lnet/minecraft/client/renderer/MultiBufferSource;I)V", at = @At("HEAD"), cancellable = true)
     private void sre$renderEntityDisguise(AbstractClientPlayer player, float yaw, float tickDelta,
             PoseStack poseStack, MultiBufferSource bufferSource, int packedLight, CallbackInfo ci) {
-        if (EntityDisguiseRenderer.render(player, yaw, tickDelta, poseStack, bufferSource, packedLight)) {
+        if (PandaDisguiseRenderer.render(player, yaw, tickDelta, poseStack, bufferSource, packedLight)
+                || EntityDisguiseRenderer.render(player, yaw, tickDelta, poseStack, bufferSource, packedLight)) {
             ci.cancel();
         }
     }

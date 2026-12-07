@@ -1,5 +1,6 @@
 package org.agmas.noellesroles.content.item;
 
+import org.agmas.noellesroles.content.entity.UndeadEntity;
 import org.agmas.noellesroles.game.roles.neutral.roulette_devil.RouletteDevilRole;
 
 import io.wifi.StarRailExpressID;
@@ -196,7 +197,7 @@ public class ZeroOneFiveGunItem extends SkinableItem {
     /**
      * 自动开第二枪
      */
-    private static void shootSecondShot(ServerPlayer shooter, ServerPlayer target) {
+    private static void shootSecondShot(ServerPlayer shooter, Entity target) {
         // 播放射击音效
         shooter.level().playSound(null, shooter.getX(), shooter.getY(), shooter.getZ(),
                 TMMSounds.ITEM_REVOLVER_SHOOT, SoundSource.PLAYERS, 1.0F, 1.0F);
@@ -220,10 +221,12 @@ public class ZeroOneFiveGunItem extends SkinableItem {
         spawnBulletTrail(shooter, hitPos);
         
         // 如果目标仍然存活且在范围内，造成击杀
-        if (GameUtils.isPlayerAliveAndSurvival(target)) {
-            double distSq = shooter.distanceToSqr(target);
+        if (target instanceof UndeadEntity undead) {
+            undead.shotByGun(shooter);
+        } else if (target instanceof ServerPlayer victim && GameUtils.isPlayerAliveAndSurvival(victim)) {
+            double distSq = shooter.distanceToSqr(victim);
             if (distSq <= RANGE * RANGE) {
-                GameUtils.killPlayer(target, true, shooter, GameConstants.DeathReasons.ZERO_ONE_FIVE);
+                GameUtils.killPlayer(victim, true, shooter, GameConstants.DeathReasons.ZERO_ONE_FIVE);
                 
                 // 移除标记
                 UUID shooterUUID = shooter.getUUID();
@@ -308,7 +311,7 @@ public class ZeroOneFiveGunItem extends SkinableItem {
                     }
                     
                     // 射线检测当前瞄准的目标
-                    ServerPlayer currentTarget = findCurrentTarget(shooter);
+                    Entity currentTarget = findCurrentTarget(shooter);
                     if (currentTarget != null) {
                         // 自动射击（不受冷却影响）
                         shootSecondShot(shooter, currentTarget);
@@ -322,10 +325,11 @@ public class ZeroOneFiveGunItem extends SkinableItem {
      * 查找当前瞄准的目标
      * 直接射线检测当前瞄准的目标
      */
-    private static ServerPlayer findCurrentTarget(ServerPlayer shooter) {
+    private static Entity findCurrentTarget(ServerPlayer shooter) {
         HitResult hitResult = getGunTarget(shooter);
         if (hitResult instanceof EntityHitResult entityHitResult) {
             Entity entity = entityHitResult.getEntity();
+            if (UndeadEntity.isGunTarget(entity)) return entity;
             if (entity instanceof ServerPlayer target && GameUtils.isPlayerAliveAndSurvival(target)) {
                 return target;
             }
@@ -347,6 +351,7 @@ public class ZeroOneFiveGunItem extends SkinableItem {
         return ProjectileUtil.getHitResultOnViewVector(user, entity -> {
             if (!RouletteDevilRole.canTarget(entity)) return false;
             // 允许选中玩家
+            if (UndeadEntity.isGunTarget(entity)) return true;
             if (entity instanceof Player player) {
                 return GameUtils.isPlayerAliveAndSurvival(player);
             }

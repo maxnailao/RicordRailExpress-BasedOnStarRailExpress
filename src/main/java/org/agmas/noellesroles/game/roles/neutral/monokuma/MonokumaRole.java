@@ -2,6 +2,9 @@ package org.agmas.noellesroles.game.roles.neutral.monokuma;
 
 import io.wifi.starrailexpress.api.CustomWinnerRole;
 import io.wifi.starrailexpress.api.SRERole;
+import io.wifi.starrailexpress.api.RoleSkill;
+import io.wifi.starrailexpress.api.data.RoleData;
+import org.agmas.noellesroles.role_data.neutral.MonokumaRoleData;
 import io.wifi.starrailexpress.cca.SREGameWorldComponent;
 import io.wifi.starrailexpress.cca.SREPlayerPsychoComponent;
 import io.wifi.starrailexpress.game.GameUtils;
@@ -23,6 +26,12 @@ public class MonokumaRole extends CustomWinnerRole {
   public MonokumaRole() {
     super(ModRoles.MONOKUMA_ID, new Color(128, 128, 128).getRGB(), false, false, MoodType.FAKE, Integer.MAX_VALUE,
         true);
+    RoleSkill.register(this, RoleSkill.skill(Noellesroles.id("monokuma_eat_bamboo"),
+        "skill.noellesroles.monokuma.eat_bamboo", context -> {
+          var data = RoleData.getNullable(MonokumaRoleData.class, context.player());
+          return context.phase() == RoleSkill.Phase.PRESS && data != null && data.startEatBamboo(context.player());
+        }).cooldownSeconds(MonokumaRoleData.EAT_BAMBOO_COOLDOWN_SECONDS)
+        .noCastCCA(true).showOnHud(true).build());
   }
 
   @Override
@@ -33,14 +42,6 @@ public class MonokumaRole extends CustomWinnerRole {
     } else {
       return Noellesroles.id("textures/entity/custom_psycho/white_psycho.png");
     }
-  }
-
-  @Override
-  public void onKill(Player victim, boolean spawnBody, Player killer, ResourceLocation deathReason) {
-    if (killer == null)
-      return;
-    MonokumaPlayerComponent.KEY.maybeGet(killer).ifPresent(MonokumaPlayerComponent::onKillPlayer);
-    return;
   }
 
   @Override
@@ -57,8 +58,7 @@ public class MonokumaRole extends CustomWinnerRole {
   @Override
   public InteractionResult onPickUpItem(Player player, ItemStack item) {
     // 黑白熊形态无法捡起任何物品
-    var comp = org.agmas.noellesroles.game.roles.neutral.monokuma.MonokumaPlayerComponent.KEY.maybeGet(player)
-        .orElse(null);
+    var comp = RoleData.getNullable(MonokumaRoleData.class, player);
     if (comp != null && comp.phase == 3) {
       return InteractionResult.FAIL; // 禁止捡起所有物品
     }
@@ -77,23 +77,23 @@ public class MonokumaRole extends CustomWinnerRole {
     ServerLevel serverLevel = player.serverLevel();
     SREGameWorldComponent gameComponent = SREGameWorldComponent.KEY.get(serverLevel);
     if (!winStatus.equals(WinStatus.NONE)) {
-      MonokumaPlayerComponent comp = MonokumaPlayerComponent.KEY.get(player);
-      if (comp.phase != 3) {
+      var comp = RoleData.getNullable(MonokumaRoleData.class, player);
+      if (comp == null || comp.phase != 3 || !GameUtils.isPlayerAliveAndSurvivalIgnoreShitSplit(player)) {
         // 未变身 → 失败
         return false;
       }
 
       // 寻找6格内最近的存活玩家
       ServerPlayer nearestPlayer = null;
-      double nearestDist = Double.MAX_VALUE;
+      double nearestDist = 6 * 6;
 
       for (ServerPlayer p : serverLevel.players()) {
-        if (p.getUUID().equals(player.getUUID()))
+        if (p == player || gameComponent.isRole(p, ModRoles.MONOKUMA))
           continue;
         if (!GameUtils.isPlayerAliveAndSurvivalIgnoreShitSplit(p))
           continue;
         double q = p.distanceToSqr(player);
-        if (q < nearestDist) {
+        if (q <= nearestDist) {
           nearestDist = q;
           nearestPlayer = p;
         }
@@ -122,21 +122,4 @@ public class MonokumaRole extends CustomWinnerRole {
     return original;
   }
 
-  // @Override
-  // public java.util.List<net.minecraft.world.item.ItemStack> getDefaultItems() {
-  // return java.util.List.of(
-  // new net.minecraft.world.item.ItemStack(TMMItems.REVOLVER)
-  // );
-  // }
-
-  // @Override
-  // public ResourceLocation getDisplayRole(Player player) {
-  // // 对所有人（包括自己）显示为义警
-  // var comp =
-  // org.agmas.noellesroles.game.roles.neutral.monokuma.MonokumaPlayerComponent.KEY.maybeGet(player).orElse(null);
-  // if (comp != null && comp.phase <= 2) {
-  // return TMMRoles.VIGILANTE.identifier();
-  // }
-  // return super.getDisplayRole(player);
-  // }
 }

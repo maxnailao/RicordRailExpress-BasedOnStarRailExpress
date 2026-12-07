@@ -1,5 +1,6 @@
 package org.agmas.noellesroles.content.item;
 
+import org.agmas.noellesroles.content.entity.UndeadEntity;
 import io.wifi.starrailexpress.SRE;
 import io.wifi.starrailexpress.cca.SREGameWorldComponent;
 import io.wifi.starrailexpress.event.AllowShootRevolverDrop;
@@ -120,6 +121,11 @@ public record DualPistolShootPayload(boolean leftHand, int targetId) implements 
                     && puppeteerBody.distanceToSqr(player) < 30 * 30) {
                 puppeteerBody.playerHurt(player, Noellesroles.id("gun_puppeteer_body"));
                 return;
+            }
+
+            if (targetEntity instanceof UndeadEntity undead
+                    && undead.distanceToSqr(player) < 30 * 30) {
+                undead.shotByGun(player);
             }
 
             if (targetEntity instanceof ServerPlayer target

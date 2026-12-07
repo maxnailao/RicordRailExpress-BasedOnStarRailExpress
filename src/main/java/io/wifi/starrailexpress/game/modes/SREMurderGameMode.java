@@ -935,6 +935,7 @@ public class SREMurderGameMode extends GameMode {
                     if (!ModRoles.isLooseEndVariant(gameWorldComponent.getRole(player))
                             && !gameWorldComponent.isRole(player, ModRoles.ZHUIMU)
                             && !gameWorldComponent.isRole(player, ModRoles.PIGE)
+                            && !gameWorldComponent.isRole(player, ModRoles.MONOKUMA)
                             && !GameUtils.isPlayerEliminated(player)) {
                         hasOtherAlive = true;
                         break;

@@ -1,5 +1,7 @@
 package org.agmas.noellesroles.client;
 
+import io.wifi.starrailexpress.api.data.RoleData;
+import org.agmas.noellesroles.role_data.neutral.MonokumaRoleData;
 import com.google.common.collect.Maps;
 import com.mojang.blaze3d.platform.InputConstants;
 import dev.doctor4t.ratatouille.util.TextUtils;
@@ -1849,14 +1851,13 @@ public class NoellesrolesClient implements ClientModInitializer {
                     // 非炸弹客始终不可见
                     return 0.0F;
                 });
+        org.agmas.noellesroles.game.roles.neutral.panda.PandaClientHandle.register();
         net.minecraft.client.renderer.item.ItemProperties.register(ModItems.YINYANG_SWORD, Noellesroles.id("charging"),
                 (stack, world, entity, seed) -> {
                     if (!(entity instanceof Player player)) {
                         return 0.0F;
                     }
-                    var component = org.agmas.noellesroles.game.roles.neutral.monokuma.MonokumaPlayerComponent.KEY
-                            .maybeGet(player)
-                            .orElse(null);
+                    var component = RoleData.getNullable(MonokumaRoleData.class, player);
                     if (component == null) {
                         return 0.0F;
                     }
@@ -1867,9 +1868,7 @@ public class NoellesrolesClient implements ClientModInitializer {
                     if (!(entity instanceof Player player)) {
                         return 0.0F;
                     }
-                    var component = org.agmas.noellesroles.game.roles.neutral.monokuma.MonokumaPlayerComponent.KEY
-                            .maybeGet(player)
-                            .orElse(null);
+                    var component = RoleData.getNullable(MonokumaRoleData.class, player);
                     if (component == null || component.aoeChargeTimer <= 0) {
                         return 0.0F;
                     }
@@ -1881,9 +1880,7 @@ public class NoellesrolesClient implements ClientModInitializer {
                     if (!(entity instanceof Player player)) {
                         return 0.0F;
                     }
-                    var component = org.agmas.noellesroles.game.roles.neutral.monokuma.MonokumaPlayerComponent.KEY
-                            .maybeGet(player)
-                            .orElse(null);
+                    var component = RoleData.getNullable(MonokumaRoleData.class, player);
                     if (component == null || component.dashAnimTimer <= 0) {
                         return 0.0F;
                     }

@@ -1,5 +1,6 @@
 package io.wifi.starrailexpress.network.original;
 
+import org.agmas.noellesroles.content.entity.UndeadEntity;
 import org.agmas.noellesroles.game.roles.killer.ma_chen_xu.SackGhostActions;
 import org.agmas.noellesroles.game.roles.neutral.roulette_devil.RouletteDevilRole;
 
@@ -220,6 +221,12 @@ public record GunShootPayload(int target) implements CustomPacketPayload {
                     mainHandStack.set(SREDataComponentTypes.USED, true);
                 }
             }
+            if (mainHandStack.is(TMMItemTags.GUNS) && GameUtils.isPlayerAliveAndSurvival(player)
+                    && targetEntity instanceof UndeadEntity undead
+                    && undead.distanceToSqr(player) < 30 * 30) {
+                undead.shotByGun(player);
+            }
+
             if (mainHandStack.is(TMMItemTags.GUNS)
                     && targetEntity instanceof io.wifi.starrailexpress.traindummy.TrainDummyEntity dummy
                     && dummy.canReceiveHits()

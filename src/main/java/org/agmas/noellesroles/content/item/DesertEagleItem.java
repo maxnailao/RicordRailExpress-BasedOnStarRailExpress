@@ -1,5 +1,6 @@
 package org.agmas.noellesroles.content.item;
 
+import org.agmas.noellesroles.content.entity.UndeadEntity;
 import org.agmas.noellesroles.game.roles.neutral.roulette_devil.RouletteDevilRole;
 
 import io.wifi.starrailexpress.cca.SREGameWorldComponent;
@@ -79,6 +80,7 @@ public class DesertEagleItem extends SkinableItem implements HeldLikeRevolver {
     public static HitResult getGunTarget(Player user) {
         return ProjectileUtil.getHitResultOnViewVector(user, (entity) -> {
             if (!RouletteDevilRole.canTarget(entity)) return false;
+            if (UndeadEntity.isGunTarget(entity)) return true;
             if (entity instanceof Player player) {
                 return GameUtils.isPlayerAliveAndSurvival(player);
             }
@@ -326,6 +328,7 @@ public class DesertEagleItem extends SkinableItem implements HeldLikeRevolver {
         double closestDist = Double.MAX_VALUE;
 
         for (Entity entity : shooter.level().getEntities(shooter, searchArea, e -> {
+            if (UndeadEntity.isGunTarget(e)) return true;
             if (e instanceof Player player) return GameUtils.isPlayerAliveAndSurvival(player);
             if (e instanceof org.agmas.noellesroles.content.entity.PuppeteerBodyEntity) return true;
             if (e instanceof org.agmas.noellesroles.content.entity.GhostPhantomEntity) return true;

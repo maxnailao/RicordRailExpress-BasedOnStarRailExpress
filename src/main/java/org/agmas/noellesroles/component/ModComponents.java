@@ -473,7 +473,6 @@ public class ModComponents implements EntityComponentInitializer, WorldComponent
 
   public static final ComponentKey<org.agmas.noellesroles.game.roles.innocence.fool.FoolPlayerComponent> FOOL = org.agmas.noellesroles.game.roles.innocence.fool.FoolPlayerComponent.KEY;
 
-  public static final ComponentKey<org.agmas.noellesroles.game.roles.neutral.monokuma.MonokumaPlayerComponent> MONOKUMA = org.agmas.noellesroles.game.roles.neutral.monokuma.MonokumaPlayerComponent.KEY;
 
   // 影隼组件 - 杀手阵营，掠食技能
   public static final ComponentKey<ShadowFalconPlayerComponent> SHADOW_FALCON = ComponentRegistry.getOrCreate(
@@ -576,9 +575,6 @@ public class ModComponents implements EntityComponentInitializer, WorldComponent
       PhantomMusicianPlayerComponent.class);
 
   // 亡灵之主组件 - 杀手阵营，亡灵召唤 + 感染滚雪球
-  public static final ComponentKey<org.agmas.noellesroles.game.roles.killer.undead_lord.UndeadLordPlayerComponent> UNDEAD_LORD = ComponentRegistry.getOrCreate(
-      ResourceLocation.fromNamespaceAndPath(Noellesroles.MOD_ID, "undead_lord"),
-      org.agmas.noellesroles.game.roles.killer.undead_lord.UndeadLordPlayerComponent.class);
 
   public static final ComponentKey<CupidPlayerComponent> CUPID = ComponentRegistry.getOrCreate(
       ResourceLocation.fromNamespaceAndPath(Noellesroles.MOD_ID, "cupid"),
@@ -1253,11 +1249,6 @@ public class ModComponents implements EntityComponentInitializer, WorldComponent
         .respawnStrategy(RespawnCopyStrategy.NEVER_COPY)
         .end(org.agmas.noellesroles.game.roles.innocence.fool.FoolPlayerComponent::new);
 
-    // 注册黑白组件 - 存储阶段、狂暴前奏计时器、光环状态
-    registry.beginRegistration(Player.class, MONOKUMA)
-        .respawnStrategy(RespawnCopyStrategy.NEVER_COPY)
-        .end(org.agmas.noellesroles.game.roles.neutral.monokuma.MonokumaPlayerComponent::new);
-
     // 注册影隼组件 - 存储掠食技能冷却、临时护盾
     registry.beginRegistration(Player.class, SHADOW_FALCON)
         .respawnStrategy(RespawnCopyStrategy.NEVER_COPY)
@@ -1346,11 +1337,6 @@ public class ModComponents implements EntityComponentInitializer, WorldComponent
     registry.beginRegistration(Player.class, PHANTOM_MUSICIAN)
         .respawnStrategy(RespawnCopyStrategy.NEVER_COPY)
         .end(PhantomMusicianPlayerComponent::new);
-
-    // 注册亡灵之主组件 - 杀手阵营，亡灵召唤 + 感染滚雪球
-    registry.beginRegistration(Player.class, UNDEAD_LORD)
-        .respawnStrategy(RespawnCopyStrategy.NEVER_COPY)
-        .end(org.agmas.noellesroles.game.roles.killer.undead_lord.UndeadLordPlayerComponent::new);
 
     // 注册丘比特组件
     registry.beginRegistration(Player.class, CUPID)

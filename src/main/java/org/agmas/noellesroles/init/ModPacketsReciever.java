@@ -1,5 +1,7 @@
 package org.agmas.noellesroles.init;
 
+import io.wifi.starrailexpress.api.data.RoleData;
+import org.agmas.noellesroles.role_data.neutral.MonokumaRoleData;
 import io.wifi.starrailexpress.SRE;
 import io.wifi.starrailexpress.api.RoleSkill;
 import org.agmas.noellesroles.game.fake_steve.FakeSteveDirector;
@@ -807,8 +809,7 @@ public class ModPacketsReciever {
       if (player.getMainHandItem()
           .getItem() instanceof org.agmas.noellesroles.game.roles.neutral.monokuma.YinYangSwordItem) {
         if (SREGameWorldComponent.KEY.get(player.level()).isRole(player.getUUID(), ModRoles.MONOKUMA)) {
-          var comp = org.agmas.noellesroles.game.roles.neutral.monokuma.MonokumaPlayerComponent.KEY.maybeGet(player)
-              .orElse(null);
+          var comp = RoleData.getNullable(MonokumaRoleData.class, player);
           if (comp != null && comp.phase == 2) {
             org.agmas.noellesroles.game.roles.neutral.monokuma.YinYangSwordItem.performDashAttack(player);
           }

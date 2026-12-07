@@ -1,94 +1,67 @@
 package org.agmas.noellesroles.game.roles.neutral.panda;
 
 import io.wifi.starrailexpress.api.RoleComponent;
-import io.wifi.starrailexpress.client.SREClient;
-import net.minecraft.client.Minecraft;
 import net.minecraft.core.HolderLookup;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.entity.player.Player;
 import org.agmas.noellesroles.component.ModComponents;
 import org.ladysnake.cca.api.v3.component.ComponentKey;
-import org.ladysnake.cca.api.v3.component.tick.ClientTickingComponent;
 
-public class PandaComponent implements RoleComponent, ClientTickingComponent {
+public class PandaComponent implements RoleComponent {
     public static final ComponentKey<PandaComponent> KEY = ModComponents.panda;
-    public Player player;
-    public boolean isPanda;
-
-    @Override
-    public Player getPlayer() {
-        return player;
-    }
+    private final Player player;
+    private boolean panda;
+    private boolean eating;
 
     public PandaComponent(Player player) {
         this.player = player;
     }
 
     @Override
-    public void init() {
-        isPanda = false;
+    public Player getPlayer() {
+        return player;
+    }
 
+    public boolean isPanda() {
+        return panda;
+    }
+
+    public boolean isEating() {
+        return eating;
+    }
+
+    public void setForm(boolean panda, boolean eating) {
+        if (this.panda == panda && this.eating == eating) return;
+        this.panda = panda;
+        this.eating = eating;
+        if (!player.level().isClientSide) KEY.sync(player);
+    }
+
+    @Override
+    public void init() {
+        clear();
     }
 
     @Override
     public void clear() {
-        if (this.player.level().isClientSide) {
-            if (isPanda) {
-                PandaClientHandle.pandaMap.remove(this.getPlayer().getUUID());
-            }
-        }
-        if (isPanda) {
-            isPanda = false;
-            sync();
-        }
+        setForm(false, false);
     }
 
     @Override
-    public boolean shouldSyncWith(ServerPlayer player) {
+    public boolean shouldSyncWith(ServerPlayer recipient) {
         return true;
     }
 
     @Override
     public void writeToSyncNbt(CompoundTag tag, HolderLookup.Provider registryLookup) {
-        tag.putBoolean("isPanda", isPanda);
+        tag.putBoolean("isPanda", panda);
+        tag.putBoolean("eating", eating);
     }
 
     @Override
     public void readFromSyncNbt(CompoundTag tag, HolderLookup.Provider registryLookup) {
-        isPanda = tag.contains("isPanda") && tag.getBoolean("isPanda");
-    }
-
-    @Override
-    public void readFromNbt(CompoundTag tag, HolderLookup.Provider registryLookup) {
-        isPanda = tag.contains("isPanda") && tag.getBoolean("isPanda");
-    }
-
-    @Override
-    public void writeToNbt(CompoundTag tag, HolderLookup.Provider registryLookup) {
-        tag.putBoolean("isPanda", isPanda);
-    }
-
-    @Override
-    public void clientTick() {
-        if (!SREClient.gameComponent.isRunning()) {
-            if (!PandaClientHandle.pandaMap.isEmpty())
-                PandaClientHandle.pandaMap.clear();
-            this.clear();
-            return;
-        }
-        if (isPanda) {
-            if (player.isSpectator()) {
-                this.clear();
-                return;
-            }
-            PandaClientHandle.getOrCreatePanda(this.getPlayer(), Minecraft.getInstance().level);
-        } else {
-            PandaClientHandle.pandaMap.remove(this.getPlayer().getUUID());
-        }
-    }
-
-    public void sync() {
-        KEY.sync(player);
+        panda = tag.getBoolean("isPanda");
+        eating = tag.getBoolean("eating");
     }
 }

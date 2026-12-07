@@ -12,6 +12,9 @@ import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.sounds.SoundEvents;
 import net.minecraft.sounds.SoundSource;
 import net.minecraft.world.damagesource.DamageSource;
+import net.minecraft.world.effect.MobEffectInstance;
+import net.minecraft.world.effect.MobEffects;
+import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.entity.MoverType;
 import net.minecraft.world.entity.PathfinderMob;
@@ -76,6 +79,13 @@ public class UndeadEntity extends PathfinderMob {
     /** 当前追踪目标 UUID；周期性重新评估（优先可抵达目标）。 */
     private UUID currentTargetUuid = null;
     private int retargetCooldown = 0;
+    private UUID commandedTarget;
+    private int commandTicks;
+
+    public void focusOn(UUID target, int durationTicks) {
+        commandedTarget = target;
+        commandTicks = durationTicks;
+    }
 
     public UndeadEntity(EntityType<? extends PathfinderMob> entityType, Level level) {
         super(entityType, level);
@@ -150,6 +160,7 @@ public class UndeadEntity extends PathfinderMob {
 
     @Override
     public void tick() {
+        if (io.wifi.starrailexpress.cca.SREGameTimeComponent.KEY.get(level()).isTimeFrozen()) return;
         super.tick();
         if (!(level() instanceof ServerLevel serverLevel)) {
             return;
@@ -167,7 +178,8 @@ public class UndeadEntity extends PathfinderMob {
 
         // 召唤者掉线/死亡则消散
         Player owner = getOwner();
-        if (owner == null || !owner.isAlive() || owner.isSpectator()) {
+        if (owner == null || !owner.isAlive() || owner.isSpectator()
+                || RoleData.getNullable(UndeadLordRoleData.class, owner) == null) {
             disappear(serverLevel, false);
             return;
         }
@@ -207,15 +219,23 @@ public class UndeadEntity extends PathfinderMob {
         }
 
         // 当前目标若仍有效（存活、在感知范围内）则保持，否则重新选择。穿墙后无需可抵达性判定。
-        ServerPlayer victim = resolveCurrentTarget(serverLevel, gameWorldComponent);
-        if (victim == null || retargetCooldown <= 0) {
-            retargetCooldown = RETARGET_INTERVAL;
-            ServerPlayer reselected = selectBestTarget(serverLevel, gameWorldComponent);
-            if (reselected != null) {
-                victim = reselected;
-                currentTargetUuid = reselected.getUUID();
-            } else if (victim == null) {
-                currentTargetUuid = null;
+        ServerPlayer victim = null;
+        if (commandTicks > 0 && commandedTarget != null) {
+            if (serverLevel.getPlayerByUUID(commandedTarget) instanceof ServerPlayer forced
+                    && isValidVictim(forced, gameWorldComponent) && !owner.isAlliedTo(forced)) {
+                victim = forced;
+                commandTicks--;
+            } else {
+                focusOn(null, 0);
+            }
+        }
+        if (victim == null) {
+            victim = resolveCurrentTarget(serverLevel, gameWorldComponent);
+            if (victim == null || retargetCooldown <= 0) {
+                retargetCooldown = RETARGET_INTERVAL;
+                ServerPlayer nearest = selectBestTarget(serverLevel, gameWorldComponent);
+                if (nearest != null) victim = nearest;
+                currentTargetUuid = victim == null ? null : victim.getUUID();
             }
         }
 
@@ -281,7 +301,8 @@ public class UndeadEntity extends PathfinderMob {
         return p.gameMode.getGameModeForPlayer() == GameType.ADVENTURE
                 && GameUtils.isPlayerAliveAndSurvival(p)
                 && !p.getUUID().equals(ownerUuid)
-                && !gameWorldComponent.isKillerTeam(p);
+                && !gameWorldComponent.isKillerTeam(p)
+                && !p.hasEffect(org.agmas.noellesroles.init.ModEffects.SAFE_TIME);
     }
 
     /** 执行一次攻击：挥手、注入感染并造成真实伤害（归属于亡灵之主）。 */
@@ -293,6 +314,7 @@ public class UndeadEntity extends PathfinderMob {
         UndeadLordRoleData lordData = RoleData.getNullable(UndeadLordRoleData.class, owner);
         if (lordData != null) {
             lordData.addInfection(victim, INFECTION_PER_HIT);
+            victim.addEffect(new MobEffectInstance(MobEffects.MOVEMENT_SLOWDOWN, 40, 0));
         }
 
         float damage = (float) NoellesRolesConfig.HANDLER.instance().undeadLordUndeadAttackDamage;
@@ -333,20 +355,25 @@ public class UndeadEntity extends PathfinderMob {
 
     /**
      * 被左轮等枪械命中：直接摧毁该亡灵（任意持枪玩家均可击杀）。
-     * 由 {@code UndeadGunPayloadMixin} 在收到开枪数据包时调用，绕过常规伤害免疫。
+     * 各枪械在正常命中结算中调用。
      */
-    public void shotByGun(ServerPlayer shooter) {
-        if (level() instanceof ServerLevel serverLevel) {
+    public static boolean isGunTarget(Entity entity) {
+        return entity instanceof UndeadEntity undead && undead.isAlive();
+    }
+
+    public boolean shotByGun(ServerPlayer shooter) {
+        if (isAlive() && level() instanceof ServerLevel serverLevel && shooter.level() == serverLevel) {
             serverLevel.playSound(null, blockPosition(), SoundEvents.ZOMBIE_DEATH,
                     SoundSource.HOSTILE, 1.0f, 0.7f);
             disappear(serverLevel, false);
+            return true;
         }
+        return false;
     }
 
     @Override
     public boolean hurt(DamageSource damageSource, float amount) {
-        // 亡灵可被任意攻击方式摧毁（此前仅手枪可击杀），与开枪一致：受到任何伤害即消散。虚空伤害同样致死。
-        if (level() instanceof ServerLevel serverLevel) {
+        if (isAlive() && level() instanceof ServerLevel serverLevel) {
             boolean voidDamage = damageSource.is(net.minecraft.world.damagesource.DamageTypes.FELL_OUT_OF_WORLD);
             serverLevel.playSound(null, blockPosition(), SoundEvents.ZOMBIE_DEATH,
                     SoundSource.HOSTILE, 1.0f, voidDamage ? 0.6f : 0.7f);

@@ -1,5 +1,6 @@
 package org.agmas.noellesroles.content.item;
 
+import org.agmas.noellesroles.content.entity.UndeadEntity;
 import io.wifi.starrailexpress.SRE;
 import io.wifi.starrailexpress.index.TMMSounds;
 import io.wifi.starrailexpress.network.PacketTracker;
@@ -83,6 +84,12 @@ public record ZeroOneFiveShootPayload(int target, boolean isAutoSecondShot) impl
                 // 处理命中假人
                 ZeroOneFiveGunItem.onHitDummy(player, dummy);
                 hit = true;
+            }
+
+            if (!payload.isAutoSecondShot()
+                    && player.serverLevel().getEntity(payload.target()) instanceof UndeadEntity undead
+                    && undead.distanceToSqr(player) < 30 * 30) {
+                undead.shotByGun(player);
             }
 
             // 第一枪（不是自动第二枪）触发冷却

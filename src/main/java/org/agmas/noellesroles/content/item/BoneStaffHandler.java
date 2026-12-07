@@ -40,16 +40,13 @@ import org.agmas.noellesroles.role_data.killer.UndeadLordRoleData;
  * 骨杖攻击：亡灵之主左键命中玩家时注入感染值，并消耗 1 点耐久。
  * <p>
  * 主路径为 {@link BoneStaffItem#onServerAttack}（{@code LeftClickHurtable} 服务端钩子）。
- * {@link AttackEntityCallback} 作为兜底，避免个别调用链漏触发；两者共用冷却，不会重复注入。
+ * {@link AttackEntityCallback} 作为兜底，避免个别调用链漏触发；两者共用同 tick 去重，不会重复注入。
  * 不造成普通击杀，仅注入感染（感染满值后由 {@link UndeadLordRoleData} 结算转化为亡灵）。
  * 耐久耗尽后骨杖不会消失，而是进入充能冷却，结束后由
  * {@link BoneStaffItem#inventoryTick} 自动恢复满耐久。
  * </p>
  */
 public class BoneStaffHandler {
-
-    /** 两次注入之间的最短间隔，防止同一击在多条钩子里重复结算。 */
-    private static final int HIT_COOLDOWN_TICKS = 5;
 
     public static void register() {
         AttackEntityCallback.EVENT.register(BoneStaffHandler::onEntityDamaged);
@@ -109,6 +106,7 @@ public class BoneStaffHandler {
             return false;
         }
 
+        if (!comp.markBoneStaffHit(target.getUUID())) return false;
         comp.addInfection(target, BoneStaffItem.BONE_STAFF_INFECTION_PER_HIT);
 
         if (!attacker.isCreative()) {
@@ -123,10 +121,7 @@ public class BoneStaffHandler {
                         config.undeadLordBoneStaffRechargeSeconds * 20);
             } else {
                 stack.setDamageValue(next);
-                attacker.getCooldowns().addCooldown(ModItems.BONE_STAFF, HIT_COOLDOWN_TICKS);
             }
-        } else {
-            attacker.getCooldowns().addCooldown(ModItems.BONE_STAFF, HIT_COOLDOWN_TICKS);
         }
 
         attacker.serverLevel().playSound(null, attacker.blockPosition(), SoundEvents.SOUL_ESCAPE.value(),

@@ -565,9 +565,9 @@ public class NoellesRolesConfig implements ConfigData {
 
     // ==================== Undead Lord (亡灵之主) ====================
     /** Undead Lord - Raise-from-corpse skill cooldown in seconds */
-    public int undeadLordReviveCooldownSeconds = 45;
+    public int undeadLordReviveCooldownSeconds = 20;
     /** Undead Lord - Max undead raised from corpses that can coexist (skill cap) */
-    public int undeadLordMaxActive = 3;
+    public int undeadLordMaxActive = 4;
     /** Undead Lord - Absolute hard cap of simultaneous undead (incl. conversions/charm) */
     public int undeadLordHardCap = 8;
     /** Undead Lord - Infection decay per second (percent) */
@@ -575,19 +575,19 @@ public class NoellesRolesConfig implements ConfigData {
     /** Undead Lord - Delay (seconds) between reaching 100% infection and death */
     public int undeadLordInfectionDeathDelaySeconds = 3;
     /** Undead Lord - Plague Fog duration in seconds */
-    public int undeadLordFogSeconds = 10;
+    public int undeadLordFogSeconds = 15;
     /** Undead Lord - Plague Fog radius in blocks */
-    public double undeadLordFogRadius = 4.0;
+    public double undeadLordFogRadius = 5.0;
     /** Undead Lord - Plague Fog infection added per second to players inside */
-    public double undeadLordFogInfectPerSecond = 5.0;
+    public double undeadLordFogInfectPerSecond = 8.0;
     /** Undead Lord - Soul Summon Charm temporary undead lifetime in seconds */
     public int undeadLordCharmLifetimeSeconds = 45;
     /** Undead Lord - Soul Summon Charm cooldown in seconds */
-    public int undeadLordCharmCooldownSeconds = 60;
+    public int undeadLordCharmCooldownSeconds = 90;
     /** Undead Lord - Infection Amplifier duration in seconds (undead infection doubled) */
     public int undeadLordAmpSeconds = 60;
     /** Undead Lord - Coins awarded each time infection is successfully injected (bone staff / undead attack); 0 disables */
-    public int undeadLordInfectionCoinReward = 100;
+    public int undeadLordInfectionCoinReward = 25;
     /** Undead Lord - Bone Staff durability (number of hits) */
     public int undeadLordBoneStaffDurability = 5;
     /** Undead Lord - Bone Staff recharge time in seconds after durability is depleted (refills to full, never breaks) */
@@ -606,6 +606,15 @@ public class NoellesRolesConfig implements ConfigData {
     public int undeadLordBoneStaffPrice = 130;
     /** Undead Lord - Real damage each undead deals to a player per attack (HP, 0=disabled) */
     public double undeadLordUndeadAttackDamage = 1.0;
+
+    public int undeadLordCharmPrice = 200;
+    public int undeadLordInitialSouls = 2;
+    public int undeadLordMaxSouls = 6;
+    public int undeadLordCommandCooldownSeconds = 20;
+    public int undeadLordCommandDurationSeconds = 8;
+    public double undeadLordCommandRange = 24;
+    public int undeadLordSummonCooldownSeconds = 30;
+    public int undeadLordSummonLifetimeSeconds = 60;
 
     // ==================== Huanling (幻灵) ====================
     /** Huanling - 开局寻找附身目标的时间（秒），超时未附身则死亡 */

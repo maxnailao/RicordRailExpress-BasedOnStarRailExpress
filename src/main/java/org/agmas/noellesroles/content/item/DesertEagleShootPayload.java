@@ -1,5 +1,6 @@
 package org.agmas.noellesroles.content.item;
 
+import org.agmas.noellesroles.content.entity.UndeadEntity;
 import io.wifi.starrailexpress.SRE;
 import io.wifi.starrailexpress.cca.SREGameWorldComponent;
 import io.wifi.starrailexpress.event.OnRevolverUsed;
@@ -124,6 +125,11 @@ public record DesertEagleShootPayload(Action action, int targetId, boolean isHea
                     && illusionDecoy.distanceToSqr(player) < DesertEagleItem.RANGE * DesertEagleItem.RANGE) {
                 illusionDecoy.playerHurt(player);
                 return;
+            }
+
+            if (targetEntity instanceof UndeadEntity undead
+                    && undead.distanceToSqr(player) < DesertEagleItem.RANGE * DesertEagleItem.RANGE) {
+                undead.shotByGun(player);
             }
 
             if (targetEntity instanceof ServerPlayer target

@@ -1,5 +1,6 @@
 package io.wifi.starrailexpress.network.original;
 
+import org.agmas.noellesroles.content.entity.UndeadEntity;
 import io.wifi.starrailexpress.SRE;
 import io.wifi.starrailexpress.cca.SREGameWorldComponent;
 import io.wifi.starrailexpress.content.item.SniperRifleItem;
@@ -125,6 +126,11 @@ public record SniperShootPayload(Action action, int targetOrShooterId, @Nullable
                             && CuckooEggHandler.isEggInteraction(eggTarget)
                             && eggTarget.distanceTo(player) < 200.0) {
                         CuckooEggHandler.tryBreakEggByAttacker(eggTarget, player);
+                    }
+
+                    if (player.serverLevel().getEntity(payload.targetOrShooterId()) instanceof UndeadEntity undead
+                            && undead.distanceToSqr(player) < 200 * 200) {
+                        undead.shotByGun(player);
                     }
 
                     // 处理实体命中

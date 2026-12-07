@@ -1,7 +1,25 @@
-package org.agmas.noellesroles.game.roles.neutral.monokuma;
+/*
+ * This program is free software: you can redistribute it and/or modify
+ * it under the terms of the GNU General Public License as published by
+ * the Free Software Foundation, either version 3 of the License, or
+ * (at your option) any later version.
+ *
+ * This program is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+ * GNU General Public License for more details.
+ *
+ * You should have received a copy of the GNU General Public License
+ * along with this program.  If not, see <https://www.gnu.org/licenses/>.
+ */
 
-import io.wifi.starrailexpress.api.RoleComponent;
+package org.agmas.noellesroles.role_data.neutral;
+
+import io.wifi.starrailexpress.api.data.RoleDataContext;
+import io.wifi.starrailexpress.api.impl.SimpleRoleData;
 import io.wifi.starrailexpress.cca.SREArmorPlayerComponent;
+import io.wifi.starrailexpress.cca.PlayerBodyEntityComponent;
+import io.wifi.starrailexpress.content.entity.PlayerBodyEntity;
 import io.wifi.starrailexpress.cca.SREGameWorldComponent;
 import io.wifi.starrailexpress.cca.SREPlayerPsychoComponent;
 import io.wifi.starrailexpress.cca.SREPlayerShopComponent;
@@ -19,59 +37,65 @@ import net.minecraft.sounds.SoundEvents;
 import net.minecraft.sounds.SoundSource;
 import net.minecraft.world.effect.MobEffectInstance;
 import net.minecraft.world.effect.MobEffects;
-import net.minecraft.world.entity.player.Player;
+import net.minecraft.world.entity.ai.attributes.AttributeInstance;
+import net.minecraft.world.entity.ai.attributes.AttributeModifier;
+import net.minecraft.world.entity.ai.attributes.Attributes;
+import net.minecraft.world.phys.Vec3;
 
+import java.util.LinkedHashMap;
+import java.util.Map;
+import java.util.UUID;
+import org.agmas.noellesroles.game.roles.neutral.monokuma.YinYangSwordItem;
 import org.agmas.noellesroles.Noellesroles;
 import org.agmas.noellesroles.game.roles.neutral.panda.PandaComponent;
 import org.agmas.noellesroles.init.ModEffects;
 import org.agmas.noellesroles.init.ModItems;
+import org.agmas.noellesroles.role.ModRoles;
 import org.agmas.noellesroles.utils.RoleUtils;
-import org.jetbrains.annotations.NotNull;
-import org.ladysnake.cca.api.v3.component.ComponentKey;
-import org.ladysnake.cca.api.v3.component.ComponentRegistry;
-import org.ladysnake.cca.api.v3.component.tick.ClientTickingComponent;
-import org.ladysnake.cca.api.v3.component.tick.ServerTickingComponent;
 
-/**
- * 黑白角色组件
- *
- * 管理黑白的三阶段机制：
- * - 伪装义警形态：对外显示为义警，持有特制左轮
- * - 狂暴前奏（60秒）：被攻击后触发，获得护盾+阴阳剑
- * - 黑白熊形态：最终形态，无敌+光环效果+依附获胜
- */
-public class MonokumaPlayerComponent implements RoleComponent, ServerTickingComponent, ClientTickingComponent {
-
-    public static final ComponentKey<MonokumaPlayerComponent> KEY = ComponentRegistry.getOrCreate(
-            Noellesroles.id("monokuma"),
-            MonokumaPlayerComponent.class);
+public class MonokumaRoleData extends SimpleRoleData {
 
     // ==================== 常量 ====================
 
-    /** 狂暴前奏持续时间 35秒 = 1200 tick */
+    /** 狂暴前奏持续时间 35秒 = 700 tick */
     public static final int FRENZY_DURATION = 35 * 20;
 
     /** 光环范围（格） */
-    public static final double AURA_RANGE = 6.0;
+    public static final double AURA_RANGE = 4.0;
 
     /** 光环金币：每5秒8金币 → 每100 tick */
     public static final int AURA_COIN_INTERVAL = 5 * 20;
     public static final int AURA_COIN_AMOUNT = 8;
 
+    /** 吃竹子技能：持续时间 5 秒 = 100 tick */
+    public static final int EAT_BAMBOO_DURATION = 5 * 20;
+
+    /** 吃竹子技能：冷却 60 秒 */
+    public static final int EAT_BAMBOO_COOLDOWN_SECONDS = 60;
+
+    /** 吃竹子时体型扩大 100%（1.0 → 2.0） */
+    public static final AttributeModifier EAT_BAMBOO_SCALE = new AttributeModifier(
+            Noellesroles.id("monokuma_eat_bamboo_scale"), 1.0D, AttributeModifier.Operation.ADD_VALUE);
+
+    /** 小黑白熊（被击杀转化来的）体型缩小 60%（1.0 → 0.4） */
+    public static final AttributeModifier SMALL_BEAR_SCALE = new AttributeModifier(
+            Noellesroles.id("monokuma_small_bear_scale"), -0.6D, AttributeModifier.Operation.ADD_VALUE);
+
+    /** 吃竹子时给周围存活玩家缓慢的范围（格） */
+    public static final double EAT_BAMBOO_SLOW_RANGE = 6.0;
+
+
+    private final Map<UUID, Vec3> frenzyVictims = new LinkedHashMap<>();
     /** 仅服务端：杀人计数 */
     public int kill_count = 0;
     // ==================== 状态 ====================
 
-    private final Player player;
-
     /**
      * 当前阶段
-     * 0 = 未初始化
-     * 1 = 伪装义警
      * 2 = 狂暴前奏
      * 3 = 黑白熊
      */
-    public int phase = 0;
+    public int phase = 1;
 
     /** 狂暴前奏剩余时间（tick） */
     public int frenzyTimer = 0;
@@ -79,45 +103,23 @@ public class MonokumaPlayerComponent implements RoleComponent, ServerTickingComp
     /** 光环金币计时器 */
     public int auraCoinTimer = 0;
 
-    /** 是否已标记为黑白角色 */
-    public boolean isMonokumaMarked = false;
-
     /** 右键AOE蓄力计时器（>0 表示正在蓄力） */
     public int aoeChargeTimer = 0;
 
     /** 冲刺动画计时器（客户端模型使用） */
     public int dashAnimTimer = 0;
 
-    public MonokumaPlayerComponent(Player player) {
-        this.player = player;
-    }
+    /**
+     * 是否「真」黑白熊（完成试炼的本体）。
+     * false = 由试炼中被杀玩家转化来的小黑白熊：没有无敌、没有金币/体力光环、不能使用吃竹子技能。
+     */
+    public boolean isPrime = false;
 
-    @Override
-    public Player getPlayer() {
-        return player;
-    }
+    /** 吃竹子剩余时间（tick，>0 表示正在吃；同步给客户端播放熊猫吃竹子动画） */
+    public int eatBambooTicks = 0;
 
-    @Override
-    public boolean shouldSyncWith(ServerPlayer player) {
-        return this.player == player;
-    }
-
-    public void sync() {
-        KEY.sync(this.player);
-    }
-
-    // ==================== 生命周期 ====================
-
-    @Override
-    public void init() {
-        this.phase = 1;
-        this.frenzyTimer = 0;
-        this.auraCoinTimer = 0;
-        this.aoeChargeTimer = 0;
-        this.dashAnimTimer = 0;
-        this.isMonokumaMarked = true;
-        this.kill_count = 0;
-        this.sync();
+    public MonokumaRoleData(RoleDataContext context) {
+        super(context);
     }
 
     @Override
@@ -127,13 +129,28 @@ public class MonokumaPlayerComponent implements RoleComponent, ServerTickingComp
         if (this.phase == 2) {
             stopFrenzy();
         }
+        // 变身黑白熊(3)时给予了永久隐形与无敌，clear 必须收回，
+        // 否则转职 / 死亡 / 游戏重置后玩家仍处于隐形+无敌状态。
+        if (this.phase == 3 && player instanceof ServerPlayer sp) {
+            sp.removeEffect(MobEffects.INVISIBILITY);
+            if (isPrime) sp.removeEffect(ModEffects.INVINCIBLE);
+            PandaComponent.KEY.get(sp).clear();
+        }
+        // 吃竹子/小黑白熊的体型缩放与定身效果必须收回，否则转职、复活或重置后体型残留。
+        if (player instanceof ServerPlayer sp) {
+            removeScaleModifier(sp, EAT_BAMBOO_SCALE);
+            removeScaleModifier(sp, SMALL_BEAR_SCALE);
+            if (eatBambooTicks > 0) sp.removeEffect(ModEffects.MOVE_BANED);
+        }
         this.phase = 0;
         this.frenzyTimer = 0;
         this.auraCoinTimer = 0;
         this.aoeChargeTimer = 0;
         this.dashAnimTimer = 0;
-        this.isMonokumaMarked = false;
+        this.eatBambooTicks = 0;
+        this.isPrime = false;
         this.kill_count = 0;
+        this.frenzyVictims.clear();
         this.sync();
     }
 
@@ -151,7 +168,10 @@ public class MonokumaPlayerComponent implements RoleComponent, ServerTickingComp
         } catch (Exception e) {
             Noellesroles.LOGGER.error("停止黑白疯狂 BGM 失败", e);
         }
-        for (ServerPlayer p : sp.serverLevel().players()) {
+        var level = sp.serverLevel();
+        if (level.players().stream().anyMatch(other -> other != sp
+                && org.agmas.noellesroles.game.roles.neutral.monokuma.MonokumaEventHandler.isInFrenzy(other))) return;
+        for (ServerPlayer p : level.players()) {
             if (p.hasEffect(ModEffects.MONOKUMA_FRENZY)) {
                 p.removeEffect(ModEffects.MONOKUMA_FRENZY);
             }
@@ -223,15 +243,79 @@ public class MonokumaPlayerComponent implements RoleComponent, ServerTickingComp
 
     // ==================== 变身黑白熊 ====================
 
-    public void onKillPlayer() {
-        if (phase == 2) {
-            kill_count++;
-            if (kill_count >= Math.max(GameUtils.getAlivePlayerCount(player.level()) / 6, 3)) {
-                transformToMonokuma();
+    public void onTrialKill(ServerPlayer victim) {
+        if (phase != 2 || victim == player || !victim.isSpectator()) return;
+        frenzyVictims.put(victim.getUUID(), victim.position());
+        if (++kill_count >= Math.max((GameUtils.getAlivePlayerCount(player.level()) + 1) / 6, 3)) {
+            transformToMonokuma();
+        }
+    }
+
+    // ==================== 吃竹子技能 ====================
+
+    /**
+     * 真黑白熊按下技能键：开始吃竹子。
+     * 仅真黑白熊（本体）可用；小黑白熊与狂暴前奏阶段不可用。冷却由统一技能系统（RoleSkill）管理。
+     *
+     * @return 是否成功开始（true = 进入冷却）
+     */
+    public boolean startEatBamboo(ServerPlayer sp) {
+        if (phase != 3 || !isPrime)
+            return false; // 只有真黑白熊在黑白熊形态才能吃
+        if (eatBambooTicks > 0)
+            return false; // 正在吃
+        if (sp.isSpectator() || !GameUtils.isPlayerAliveAndSurvival(sp))
+            return false;
+        eatBambooTicks = EAT_BAMBOO_DURATION;
+        // 体型扩大 100%
+        setScaleModifier(sp, EAT_BAMBOO_SCALE);
+        PandaComponent.KEY.get(sp).setForm(true, true);
+        slowNearbyPlayers(sp);
+        // 吃竹子期间无法移动（键盘拦截；结束后主动移除）
+        sp.addEffect(new MobEffectInstance(ModEffects.MOVE_BANED, EAT_BAMBOO_DURATION + 10, 0, true, false, true));
+        this.sync();
+        return true;
+    }
+
+    /** 吃竹子每 tick：给周围存活玩家缓慢 I；计时结束时收回体型与定身。 */
+    private void tickEatBamboo(ServerPlayer sp) {
+        eatBambooTicks--;
+        if (eatBambooTicks > 0 && eatBambooTicks % 20 == 0) slowNearbyPlayers(sp);
+        if (eatBambooTicks <= 0) {
+            eatBambooTicks = 0;
+            removeScaleModifier(sp, EAT_BAMBOO_SCALE);
+            PandaComponent.KEY.get(sp).setForm(true, false);
+            sp.removeEffect(ModEffects.MOVE_BANED);
+            this.sync();
+        }
+    }
+
+    private static void slowNearbyPlayers(ServerPlayer sp) {
+        double rangeSquared = EAT_BAMBOO_SLOW_RANGE * EAT_BAMBOO_SLOW_RANGE;
+        for (ServerPlayer target : sp.serverLevel().players()) {
+            if (target != sp && GameUtils.isPlayerAliveAndSurvivalIgnoreShitSplit(target)
+                    && sp.distanceToSqr(target) <= rangeSquared) {
+                target.addEffect(new MobEffectInstance(MobEffects.MOVEMENT_SLOWDOWN, 20, 0, false, true, true));
             }
         }
     }
 
+    /** 给玩家套用体型 modifier（同 id 先去重，避免重复叠加）。 */
+    private static void setScaleModifier(ServerPlayer sp, AttributeModifier modifier) {
+        AttributeInstance scale = sp.getAttribute(Attributes.SCALE);
+        if (scale == null)
+            return;
+        scale.removeModifier(modifier.id());
+        scale.addTransientModifier(modifier);
+    }
+
+    /** 移除体型 modifier。 */
+    private static void removeScaleModifier(ServerPlayer sp, AttributeModifier modifier) {
+        AttributeInstance scale = sp.getAttribute(Attributes.SCALE);
+        if (scale == null)
+            return;
+        scale.removeModifier(modifier.id());
+    }
     /**
      * 狂暴前奏结束，变身黑白熊
      */
@@ -239,19 +323,23 @@ public class MonokumaPlayerComponent implements RoleComponent, ServerTickingComp
         if (!(player instanceof ServerPlayer sp))
             return;
         kill_count = 0;
-        var psychocca = SREPlayerPsychoComponent.KEY.get(this.player);
-        psychocca.stopPsychoAndRefreshPsychoCount(true);
-        psychocca.sync();
+        stopFrenzy();
+        sp.removeEffect(ModEffects.NO_COLLIDE);
+        sp.removeEffect(MobEffects.MOVEMENT_SLOWDOWN);
         phase = 3;
         frenzyTimer = 0;
         auraCoinTimer = 0;
+        // 本体是真黑白熊：无敌（下方给）、金币/体力光环、吃竹子技能都只属于本体。
+        isPrime = true;
+        eatBambooTicks = 0;
+        // 确保本体是标准体型（若曾是其它形态留下的缩放，一并清掉）
+        removeScaleModifier(sp, SMALL_BEAR_SCALE);
+        removeScaleModifier(sp, EAT_BAMBOO_SCALE);
 
         // 移除阴阳剑
         org.agmas.noellesroles.utils.MCItemsUtils.clearItem(player, ModItems.YINYANG_SWORD);
 
-        PandaComponent pandaComponent = PandaComponent.KEY.get(player);
-        pandaComponent.isPanda = true;
-        pandaComponent.sync();
+        PandaComponent.KEY.get(sp).setForm(true, false);
         // 给予无敌效果（永久）
         player.addEffect(new MobEffectInstance(
                 ModEffects.INVINCIBLE,
@@ -280,15 +368,45 @@ public class MonokumaPlayerComponent implements RoleComponent, ServerTickingComp
             org.agmas.noellesroles.packet.BroadcastMessageS2CPacket packet = new org.agmas.noellesroles.packet.BroadcastMessageS2CPacket(
                     append);
             net.fabricmc.fabric.api.networking.v1.ServerPlayNetworking.send(p, packet);
-            if (p.hasEffect(ModEffects.MONOKUMA_FRENZY))
-                p.removeEffect(ModEffects.MONOKUMA_FRENZY);
         }
 
         // 播放音效
         serverLevel.playSound(null, sp.getX(), sp.getY(), sp.getZ(),
                 SoundEvents.END_PORTAL_SPAWN, SoundSource.PLAYERS, 1.0f, 0.5f);
 
-        this.sync();
+        convertTrialVictims(serverLevel);
+        sync();
+    }
+
+    private void convertTrialVictims(ServerLevel level) {
+        if (frenzyVictims.isEmpty() || net.exmo.sre.meeting.MeetingManager.isActive(level)) return;
+        for (var entry : frenzyVictims.entrySet()) {
+            if (!(level.getPlayerByUUID(entry.getKey()) instanceof ServerPlayer target)
+                    || !target.isSpectator() || org.agmas.noellesroles.game.roles.killer.ma_chen_xu.SackGhostItems.isFinalDeath(target)) {
+                continue;
+            }
+            Vec3 pos = entry.getValue();
+            GameUtils.revivePlayer(target, pos.x, pos.y, pos.z);
+            if (target.isSpectator()) continue;
+            target.getInventory().clearContent();
+            RoleUtils.changeRoleAfterRevival(target, ModRoles.MONOKUMA);
+            var data = io.wifi.starrailexpress.api.data.RoleData.getNullable(MonokumaRoleData.class, target);
+            if (data == null) continue;
+            data.phase = 3;
+            setScaleModifier(target, SMALL_BEAR_SCALE);
+            PandaComponent.KEY.get(target).setForm(true, false);
+            target.addEffect(new MobEffectInstance(MobEffects.INVISIBILITY, -1, 0, true, false, false));
+            target.removeEffect(ModEffects.MONOKUMA_FRENZY);
+            for (PlayerBodyEntity body : level.getEntitiesOfClass(PlayerBodyEntity.class,
+                    new net.minecraft.world.phys.AABB(pos, pos).inflate(2),
+                    body -> target.getUUID().equals(body.getPlayerUuid())
+                            && !PlayerBodyEntityComponent.KEY.get(body).isFakeBody
+                            && !org.agmas.noellesroles.content.entity.DoomedSinnerBodyEntity.isDoomedSinnerBody(body))) {
+                body.discard();
+            }
+            data.sync();
+        }
+        frenzyVictims.clear();
     }
 
     // ==================== 光环效果 ====================
@@ -329,7 +447,7 @@ public class MonokumaPlayerComponent implements RoleComponent, ServerTickingComp
                 if (sp.distanceTo(target) <= AURA_RANGE) {
                     target.addEffect(new MobEffectInstance(
                             ModEffects.INFINITE_STAMINA,
-                            110, // 2秒，持续刷新
+                            110, // 覆盖下次刷新
                             0,
                             true, false, false));
                 }
@@ -345,12 +463,21 @@ public class MonokumaPlayerComponent implements RoleComponent, ServerTickingComp
             return;
         if (!(player instanceof ServerPlayer sp))
             return;
-        if (!GameUtils.isPlayerAliveAndSurvivalIgnoreShitSplit(player))
+        if (!GameUtils.isPlayerAliveAndSurvivalIgnoreShitSplit(player)) {
+            clear();
             return;
+        }
 
         var gameComponent = SREGameWorldComponent.KEY.get(player.level());
         if (!gameComponent.isRunning())
             return;
+
+        // 职业已变更（不再是黑白熊）：立即退出黑白熊形态，恢复人形。
+        // 直接 addRole 的换职业（管理员指令 / 变身模式）不走转职链路，旧数据会继续 tick。
+        if (!gameComponent.isRole(player, ModRoles.MONOKUMA)) {
+            clear();
+            return;
+        }
 
         // 狂暴前奏阶段
         if (phase == 2) {
@@ -387,7 +514,16 @@ public class MonokumaPlayerComponent implements RoleComponent, ServerTickingComp
 
         // 黑白熊阶段
         if (phase == 3) {
-            applyAuraEffects(sp);
+            // 金币/体力光环只属于真黑白熊本体，小黑白熊没有
+            if (isPrime) {
+                convertTrialVictims(sp.serverLevel());
+                applyAuraEffects(sp);
+            }
+
+            // 吃竹子：体型×2、周围人缓慢 I、黑白熊无法移动（仅真黑白熊会进入这个状态）
+            if (eatBambooTicks > 0) {
+                tickEatBamboo(sp);
+            }
 
             // 黑白熊无法使用任何道具 - 强制空手
             if (!player.getMainHandItem().isEmpty()) {
@@ -405,22 +541,7 @@ public class MonokumaPlayerComponent implements RoleComponent, ServerTickingComp
         }
     }
 
-    @Override
-    public void clientTick() {
-        // 客户端用于UI显示
-    }
-
     // ==================== 序列化 ====================
-
-    @Override
-    public void writeToNbt(@NotNull CompoundTag tag, HolderLookup.Provider registryLookup) {
-        // 不持久化
-    }
-
-    @Override
-    public void readFromNbt(@NotNull CompoundTag tag, HolderLookup.Provider registryLookup) {
-        // 不持久化
-    }
 
     @Override
     public void writeToSyncNbt(CompoundTag tag, HolderLookup.Provider registryLookup) {
@@ -428,7 +549,8 @@ public class MonokumaPlayerComponent implements RoleComponent, ServerTickingComp
         tag.putInt("f", frenzyTimer);
         tag.putInt("a", aoeChargeTimer);
         tag.putInt("d", dashAnimTimer);
-        tag.putBoolean("i", isMonokumaMarked);
+        tag.putBoolean("prime", isPrime);
+        tag.putInt("eat", eatBambooTicks);
     }
 
     @Override
@@ -437,6 +559,7 @@ public class MonokumaPlayerComponent implements RoleComponent, ServerTickingComp
         this.frenzyTimer = tag.contains("f") ? tag.getInt("f") : 0;
         this.aoeChargeTimer = tag.contains("a") ? tag.getInt("a") : 0;
         this.dashAnimTimer = tag.contains("d") ? tag.getInt("d") : 0;
-        this.isMonokumaMarked = tag.contains("i") && tag.getBoolean("i");
+        this.isPrime = tag.contains("prime") && tag.getBoolean("prime");
+        this.eatBambooTicks = tag.contains("eat") ? tag.getInt("eat") : 0;
     }
 }

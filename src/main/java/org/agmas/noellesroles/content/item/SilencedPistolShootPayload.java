@@ -1,5 +1,6 @@
 package org.agmas.noellesroles.content.item;
 
+import org.agmas.noellesroles.content.entity.UndeadEntity;
 import io.wifi.starrailexpress.SRE;
 import io.wifi.starrailexpress.cca.SREGameWorldComponent;
 import io.wifi.starrailexpress.event.AllowShootRevolverDrop;
@@ -113,6 +114,11 @@ public record SilencedPistolShootPayload(Action action, int targetId) implements
                     && targetEntity.distanceToSqr(player) < SilencedPistolItem.RANGE * SilencedPistolItem.RANGE) {
                 CuckooEggHandler.tryBreakEggByAttacker(targetEntity, player);
                 return;
+            }
+
+            if (targetEntity instanceof UndeadEntity undead
+                    && undead.distanceToSqr(player) < SilencedPistolItem.RANGE * SilencedPistolItem.RANGE) {
+                undead.shotByGun(player);
             }
 
             if (targetEntity instanceof ServerPlayer target

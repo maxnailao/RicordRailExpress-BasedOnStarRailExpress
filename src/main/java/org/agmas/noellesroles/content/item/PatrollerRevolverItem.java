@@ -1,5 +1,6 @@
 package org.agmas.noellesroles.content.item;
 
+import org.agmas.noellesroles.content.entity.UndeadEntity;
 import org.agmas.noellesroles.game.roles.neutral.roulette_devil.RouletteDevilRole;
 
 import io.wifi.StarRailExpressID;
@@ -81,6 +82,7 @@ public class PatrollerRevolverItem extends SkinableItem {
         return ProjectileUtil.getHitResultOnViewVector(user, (entity) -> {
             if (!RouletteDevilRole.canTarget(entity)) return false;
             // 允许选中玩家
+            if (UndeadEntity.isGunTarget(entity)) return true;
             if (entity instanceof Player player) {
                 return GameUtils.isPlayerAliveAndSurvival(player);
             }

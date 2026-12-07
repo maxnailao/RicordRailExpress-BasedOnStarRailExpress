@@ -15,6 +15,7 @@
 
 package io.wifi.starrailexpress.customitem;
 
+import org.agmas.noellesroles.content.entity.UndeadEntity;
 import org.agmas.noellesroles.game.roles.neutral.roulette_devil.RouletteDevilRole;
 
 import io.wifi.starrailexpress.SRE;
@@ -939,6 +940,8 @@ public final class CustomItemRuntime {
             victim = target;
             handleGunHit(shooter, victim, stack, data, autoMode);
             applyDistanceRules(shooter, victim, data);
+        } else if (hit instanceof EntityHitResult targetHit && targetHit.getEntity() instanceof UndeadEntity undead) {
+            undead.shotByGun(shooter);
         } else if (hit instanceof EntityHitResult dummyHit
                 && dummyHit.getEntity() instanceof io.wifi.starrailexpress.traindummy.TrainDummyEntity dummy
                 && dummy.canReceiveHits()) {
@@ -1684,6 +1687,7 @@ public final class CustomItemRuntime {
      * 创造模式的真实玩家仍然可被命中（保持上面的口径）。
      */
     private static boolean isValidTarget(ServerPlayer shooter, Entity entity) {
+        if (UndeadEntity.isGunTarget(entity)) return true;
         if (entity instanceof io.wifi.starrailexpress.traindummy.TrainDummyEntity dummy) {
             return dummy.canReceiveHits();
         }

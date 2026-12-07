@@ -3506,6 +3506,7 @@ public class ModRoles {
      * - 获胜条件：游戏结束时6格内最近玩家的阵营
      */
     public static final SRERole MONOKUMA = TMMRoles.registerRole(new MonokumaRole())
+            .setRoleData(org.agmas.noellesroles.role_data.neutral.MonokumaRoleData::new)
             .setNeutralForKiller(false) // 杀手视角为好人
             .setCanSeeTeammateKiller(false)
             .setCanPickUpRevolver(false) // 伪装义警可以捡枪

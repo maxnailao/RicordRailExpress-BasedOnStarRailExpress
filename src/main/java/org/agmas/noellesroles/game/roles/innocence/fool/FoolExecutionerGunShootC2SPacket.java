@@ -15,6 +15,7 @@
 
 package org.agmas.noellesroles.game.roles.innocence.fool;
 
+import org.agmas.noellesroles.content.entity.UndeadEntity;
 import io.wifi.starrailexpress.SRE;
 import io.wifi.starrailexpress.cca.SREGameWorldComponent;
 import io.wifi.starrailexpress.game.GameConstants;
@@ -69,6 +70,9 @@ public record FoolExecutionerGunShootC2SPacket(int targetId) implements CustomPa
                     1f + shooter.getRandom().nextFloat() * .1f - .05f);
 
             var aimed = shooter.serverLevel().getEntity(payload.targetId());
+            if (aimed instanceof UndeadEntity undead && undead.distanceToSqr(shooter) < 70 * 70) {
+                undead.shotByGun(shooter);
+            }
             ServerPlayer target = null;
             if (aimed instanceof ServerPlayer foundTarget && foundTarget.distanceTo(shooter) < 70.0) {
                 target = foundTarget;

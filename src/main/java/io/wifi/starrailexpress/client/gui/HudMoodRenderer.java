@@ -148,7 +148,7 @@ public class HudMoodRenderer {
             switch (path) {
                 case "white_knight_pestilence", "red_knight_strife", "black_knight_famine", "pale_knight_death",
                      "adventurer", "diver", "guest_ghost", "jailer", "jialebihaidao",
-                     "ma_chen_xu", "majo", "pilot", "pre_witch", "sea_king",
+                     "ma_chen_xu", "majo", "monokuma", "pilot", "pre_witch", "sea_king",
                      "shadow_falcon", "shouyiyuan", "snow_hunter", "swast", "theboatboat",
                      "thenewfisher", "tianqiyubaoyuan", "water_ghost", "witch_accomplice", "xunguiren":
                     return Noellesroles.id("hud/mood_" + path);

@@ -1,5 +1,6 @@
 package io.wifi.starrailexpress.content.item;
 
+import org.agmas.noellesroles.content.entity.UndeadEntity;
 import io.wifi.StarRailExpressID;
 import io.wifi.starrailexpress.client.SREClient;
 import io.wifi.starrailexpress.client.gui.ScopeOverlayRenderer;
@@ -122,7 +123,8 @@ public class SniperRifleItem extends Item implements HeldLikeRevolver {
 
     public static HitResult getGunTarget(Player user) {
         return SniperProjectileUtil.getSniperHitResult(user,
-                entity -> (entity instanceof Player player && GameUtils.isPlayerAliveAndSurvival(player))
+                entity -> UndeadEntity.isGunTarget(entity)
+                        || (entity instanceof Player player && GameUtils.isPlayerAliveAndSurvival(player))
                         || entity instanceof org.agmas.noellesroles.content.entity.IllusionDecoyEntity
                         || entity instanceof org.agmas.noellesroles.game.roles.neutral.cipher.CipherDroneEntity
                         || org.agmas.noellesroles.game.roles.neutral.cuckoo.CuckooEggHandler

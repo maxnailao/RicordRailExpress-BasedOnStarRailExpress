@@ -1,5 +1,6 @@
 package pro.fazeclan.river.stupid_express.modifier.refugee.cca;
 
+import org.agmas.noellesroles.role_data.neutral.MonokumaRoleData;
 import io.wifi.starrailexpress.SRE;
 import io.wifi.starrailexpress.SREConfig;
 import io.wifi.starrailexpress.api.SRERole;
@@ -41,7 +42,6 @@ import org.agmas.noellesroles.api.time.TimeRewindAreaSnapshot;
 import org.agmas.noellesroles.api.time.TimeRewindSnapshot;
 import org.agmas.noellesroles.component.DefibrillatorComponent;
 import org.agmas.noellesroles.game.moment.MomentManager;
-import org.agmas.noellesroles.game.roles.neutral.monokuma.MonokumaPlayerComponent;
 import org.agmas.noellesroles.game.roles.neutral.pelican.PelicanManager;
 import org.agmas.noellesroles.game.transition.LooseEndAwakenPayload;
 import org.agmas.noellesroles.game.transition.LooseEndOmenPayload;
@@ -291,7 +291,7 @@ public class RefugeeComponent implements AutoSyncedComponent, ServerTickingCompo
         if (i == null) {
             i = 1;
         }
-        MonokumaPlayerComponent.KEY.get(player).clear();
+        io.wifi.starrailexpress.api.data.RoleData.ifPresent(MonokumaRoleData.class, player, MonokumaRoleData::clear);
         WorldModifierComponent.KEY.get(player.serverLevel()).removeModifier(data.uuid, SEModifiers.REFUGEE);
 
         final var areasWorldComponent = AreasWorldComponent.KEY.get(serverLevel);

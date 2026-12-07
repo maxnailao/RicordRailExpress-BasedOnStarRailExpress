@@ -1,5 +1,6 @@
 package io.wifi.starrailexpress.content.item;
 
+import org.agmas.noellesroles.content.entity.UndeadEntity;
 import org.agmas.noellesroles.game.roles.neutral.roulette_devil.RouletteDevilRole;
 
 import io.wifi.StarRailExpressID;
@@ -102,7 +103,8 @@ public class StandardRevolverItem extends SkinableItem {
         return ProjectileUtil.getHitResultOnViewVector(user,
                 entity -> {
                     if (!RouletteDevilRole.canTarget(entity)) return false;
-                    return entity instanceof Player player && GameUtils.isPlayerAliveAndSurvivalIgnoreShitSplit(player)
+                    return UndeadEntity.isGunTarget(entity)
+                            || entity instanceof Player player && GameUtils.isPlayerAliveAndSurvivalIgnoreShitSplit(player)
                             || entity instanceof PuppeteerBodyEntity
                             || entity instanceof org.agmas.noellesroles.content.entity.PigeonEntity
                             || entity instanceof org.agmas.noellesroles.content.entity.IllusionDecoyEntity

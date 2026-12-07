@@ -790,7 +790,8 @@ public class ModEffects {
             if (deathReason.equals(GameConstants.DeathReasons.FELL_OUT_OF_TRAIN)) {
                 return true;
             }
-            if (player.hasEffect(ModEffects.INVINCIBLE)) {
+            if (player.hasEffect(ModEffects.INVINCIBLE)
+                    && !org.agmas.noellesroles.game.roles.neutral.monokuma.MonokumaEventHandler.isPrimeBear(player)) {
                 var gameComponent = SREGameWorldComponent.KEY.get(player.level());
                 if (ModRoles.isLooseEndVariant(gameComponent.getRole(killer))) {
                     return true;
