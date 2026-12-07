@@ -77,9 +77,12 @@ public final class SackGhostItems {
 
     /** 只读查询，未开局的世界不会因此创建对局账本。 */
     public static boolean isFinalDeath(Player player) {
-        if (!(player.level() instanceof ServerLevel level)) return false;
+        return player.level() instanceof ServerLevel level && isFinalDeath(level, player.getUUID());
+    }
+
+    public static boolean isFinalDeath(ServerLevel level, UUID playerId) {
         Round round = ROUNDS.get(level);
-        return round != null && round.finalDeaths.contains(player.getUUID());
+        return round != null && round.finalDeaths.contains(playerId);
     }
 
     public static void grantWard(ServerPlayer target) {

@@ -1,16 +1,19 @@
 package pro.fazeclan.river.stupid_express.role.arsonist;
 
 import io.wifi.starrailexpress.cca.SREGameWorldComponent;
+import io.wifi.starrailexpress.event.MeetingEndEvent;
 import io.wifi.starrailexpress.event.OnGameEnd;
 import io.wifi.starrailexpress.event.OnPlayerDeathWithKiller;
 import io.wifi.starrailexpress.game.GameUtils;
 import org.agmas.noellesroles.game.moment.MomentManager;
 import org.agmas.noellesroles.game.moment.MomentType;
+import org.agmas.noellesroles.game.roles.killer.ma_chen_xu.SackGhostItems;
 import org.agmas.noellesroles.component.DeathPenaltyComponent;
 import org.agmas.noellesroles.init.ModEffects;
 import net.fabricmc.fabric.api.entity.event.v1.ServerEntityWorldChangeEvents;
 import net.fabricmc.fabric.api.event.lifecycle.v1.ServerLifecycleEvents;
 import net.fabricmc.fabric.api.event.lifecycle.v1.ServerTickEvents;
+import net.exmo.sre.meeting.MeetingManager;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.network.chat.Component;
 import java.util.HashMap;
@@ -24,6 +27,7 @@ import net.fabricmc.fabric.api.networking.v1.ServerPlayNetworking;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.InteractionResult;
+import net.minecraft.world.level.GameType;
 import pro.fazeclan.river.stupid_express.constants.SEItems;
 
 /** 统一注册死亡、附身、复活及退出清理；仅本次纵火时刻的新死者可以接力恢复。 */
@@ -103,12 +107,16 @@ public final class ArsonistEvents {
             syncPlayer(player);
         });
         ServerPlayConnectionEvents.JOIN.register((handler, sender, server) -> {
-            ServerLevel pending = PENDING_REVIVALS.remove(handler.player.getUUID());
-            if (pending != null && SREGameWorldComponent.KEY.get(pending).getGameStatus() == SREGameWorldComponent.GameStatus.ACTIVE
-                    && !GameUtils.isPlayerAliveAndSurvival(handler.player)) {
-                reviveMomentVictim(handler.player, pending);
-            }
+            revivePendingVictim(handler.player);
             syncPlayer(handler.player);
+        });
+        MeetingEndEvent.EVENT.register(level -> {
+            if (PENDING_REVIVALS.isEmpty()) return;
+            for (ServerPlayer player : level.getServer().getPlayerList().getPlayers()) {
+                if (PENDING_REVIVALS.get(player.getUUID()) == level && !player.hasDisconnected()) {
+                    revivePendingVictim(player);
+                }
+            }
         });
         UseBlockCallback.EVENT.register((player, level, hand, hit) -> {
             // 喷火枪不再限制职业：任何人在纵火时刻之外、或者其他职业拿着它时也能喷火。
@@ -138,7 +146,7 @@ public final class ArsonistEvents {
         ServerPlayNetworking.send(viewer, new ArsonistPackets.HeatS2C(heat));
     }
 
-    /** 先消耗名单再调用本方法；离线死者只在当前对局重连时补恢复。 */
+    /** 先消耗名单再调用本方法；离线或遇到会议的死者等待本局允许复活。 */
     static void releaseMomentVictims(ServerPlayer owner, ServerLevel roundLevel, Set<UUID> victims, boolean revive) {
         for (UUID id : victims) {
             ServerPlayer target = owner.server.getPlayerList().getPlayer(id);
@@ -154,23 +162,36 @@ public final class ArsonistEvents {
                     if (current != null && current.getAmplifier() == 0 && current.getDuration() <= 40) target.removeEffect(effect);
                 }
             }
-            if (revive && !GameUtils.isPlayerAliveAndSurvival(target)) reviveMomentVictim(target, roundLevel);
+            if (revive) reviveMomentVictim(target, roundLevel);
             ServerPlayNetworking.send(target, new ArsonistPackets.SpectatorS2C(owner.getUUID(), false));
         }
         if (!victims.isEmpty()) org.agmas.noellesroles.init.ModEventsRegister.reJudgeSpectatorsPenalty(roundLevel);
     }
 
+    private static void revivePendingVictim(ServerPlayer target) {
+        ServerLevel pending = PENDING_REVIVALS.remove(target.getUUID());
+        if (pending != null) reviveMomentVictim(target, pending);
+    }
+
     private static void reviveMomentVictim(ServerPlayer target, ServerLevel roundLevel) {
+        if (SREGameWorldComponent.KEY.get(roundLevel).getGameStatus() != SREGameWorldComponent.GameStatus.ACTIVE
+                || GameUtils.isPlayerAliveAndSurvival(target) || SackGhostItems.isFinalDeath(target)
+                || SackGhostItems.isFinalDeath(roundLevel, target.getUUID())) return;
+        if (MeetingManager.isActive(roundLevel)) {
+            PENDING_REVIVALS.put(target.getUUID(), roundLevel);
+            return;
+        }
         if (target.serverLevel() != roundLevel) {
             var spawn = roundLevel.getSharedSpawnPos();
-            target.teleportTo(roundLevel, spawn.getX() + 0.5, spawn.getY(), spawn.getZ() + 0.5,
-                    target.getYRot(), target.getXRot());
+            if (!target.teleportTo(roundLevel, spawn.getX() + 0.5, spawn.getY(), spawn.getZ() + 0.5,
+                    Set.of(), target.getYRot(), target.getXRot())) return;
         }
         var body = GameUtils.findPlayerBodyEntity(target);
+        GameUtils.revivePlayerToItsRoom(target);
+        if (target.gameMode.getGameModeForPlayer() != GameType.ADVENTURE) return;
         if (body != null) body.discard();
         target.removeEffect(pro.fazeclan.river.stupid_express.constants.SEEffects.BURNING);
         target.clearFire();
-        GameUtils.revivePlayerToItsRoom(target);
         target.sendSystemMessage(Component.translatable("message.stupid_express.arsonist.revived"));
     }
 }
