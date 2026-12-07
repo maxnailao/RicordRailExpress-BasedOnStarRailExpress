@@ -236,8 +236,7 @@ public class ArrowMixin {
         // ① 通用护盾层
         SREArmorPlayerComponent armor = SREArmorPlayerComponent.KEY.get(target);
         if (armor != null && armor.getArmor() > 0) {
-            armor.armor = 0;
-            armor.sync();
+            armor.breakPermanentArmor();
             OnShieldBroken.EVENT.invoker().onShieldBroken(target, shooter);
             pierced = true;
         }

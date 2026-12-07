@@ -19,6 +19,7 @@ import io.wifi.starrailexpress.api.data.RoleDataContext;
 import io.wifi.starrailexpress.api.impl.SimpleRoleData;
 import org.agmas.noellesroles.ConfigWorldComponent;
 import io.wifi.starrailexpress.api.SRERole;
+import io.wifi.starrailexpress.cca.SREArmorPlayerComponent;
 import io.wifi.starrailexpress.cca.SREGameWorldComponent;
 import io.wifi.starrailexpress.cca.SREPlayerShopComponent;
 import io.wifi.starrailexpress.cca.SREWorldBlackoutComponent;
@@ -88,26 +89,19 @@ public class WizardRoleData extends SimpleRoleData {
 
     @Override
     public void init() {
-        this.mana = 0f;
         this.selectedSpell = Spell.ARMOR;
-        this.explosionArmed = false;
-        this.potionShieldTicks = 0;
-        this.armorUsed = false;
-        this.frostCooldownTicks = 0;
-        this.shadowCooldownTicks = 0;
-        this.explosionCooldownTicks = 0;
-        this.blinkCooldownTicks = 0;
-        this.fireballKills = 0;
-        this.initializedStartingState = false;
-        this.fireArrowMarks.clear();
-        sync();
+        clear();
     }
 
     @Override
     public void clear() {
+        if (potionShieldTicks > 0 && player instanceof ServerPlayer) {
+            SREArmorPlayerComponent.KEY.get(player).setPotionShield(false);
+        }
         this.mana = 0f;
         this.explosionArmed = false;
         this.potionShieldTicks = 0;
+        this.potionKilledPlayer = false;
         this.armorUsed = false;
         this.frostCooldownTicks = 0;
         this.shadowCooldownTicks = 0;
@@ -146,8 +140,9 @@ public class WizardRoleData extends SimpleRoleData {
         }
 
         if (potionShieldTicks > 0) {
-            potionShieldTicks--;
-            if (potionShieldTicks == 0) {
+            if (!SREArmorPlayerComponent.KEY.get(sp).hasPotionShield()) {
+                onPotionShieldBroken();
+            } else if (--potionShieldTicks == 0) {
                 expirePotionShield(sp);
             }
         }
@@ -271,7 +266,7 @@ public class WizardRoleData extends SimpleRoleData {
         }
         spendMana(mana);
         armorUsed = true;
-        io.wifi.starrailexpress.cca.SREArmorPlayerComponent.KEY.get(target).addTimedArmor(
+        SREArmorPlayerComponent.KEY.get(target).addTimedArmor(
                 1, GameConstants.getInTicks(0, config().wizardShieldDurationSeconds), false);
         spawnAura(target, ParticleTypes.ENCHANT);
         target.level().playSound(null, target.blockPosition(), SoundEvents.ANVIL_USE, SoundSource.PLAYERS, 0.6f, 1.6f);
@@ -544,8 +539,8 @@ public class WizardRoleData extends SimpleRoleData {
         }
         sp.getCooldowns().addCooldown(ModItems.WIZARD_POTION, GameConstants.getInTicks(0, 160));
         addMana(config().wizardPotionManaGain);
-        io.wifi.starrailexpress.cca.SREArmorPlayerComponent.KEY.get(sp).addArmor();
         potionShieldTicks = GameConstants.getInTicks(0, config().wizardPotionImmuneSeconds);
+        SREArmorPlayerComponent.KEY.get(sp).setPotionShield(potionShieldTicks > 0);
         potionKilledPlayer = false;
         sync();
         castFx(sp, SoundEvents.BREWING_STAND_BREW, ParticleTypes.WITCH);
@@ -555,7 +550,7 @@ public class WizardRoleData extends SimpleRoleData {
     }
 
     public void onPotionShieldBroken() {
-        if (potionShieldTicks <= 0) {
+        if (potionShieldTicks <= 0 || SREArmorPlayerComponent.KEY.get(player).hasPotionShield()) {
             return;
         }
         potionShieldTicks = 0;
@@ -565,11 +560,7 @@ public class WizardRoleData extends SimpleRoleData {
     }
 
     private void expirePotionShield(ServerPlayer sp) {
-        io.wifi.starrailexpress.cca.SREArmorPlayerComponent armor = io.wifi.starrailexpress.cca.SREArmorPlayerComponent.KEY
-                .get(sp);
-        if (armor.getArmor() > 0) {
-            armor.removeArmor();
-        }
+        SREArmorPlayerComponent.KEY.get(sp).setPotionShield(false);
         applyPotionKillPenalty();
         sync();
     }
@@ -621,6 +612,7 @@ public class WizardRoleData extends SimpleRoleData {
         tag.putInt("selectedSpell", this.selectedSpell.ordinal());
         tag.putBoolean("explosionArmed", this.explosionArmed);
         tag.putInt("potionShieldTicks", this.potionShieldTicks);
+        tag.putBoolean("potionKilledPlayer", this.potionKilledPlayer);
         tag.putBoolean("armorUsed", this.armorUsed);
         tag.putInt("frostCooldownTicks", this.frostCooldownTicks);
         tag.putInt("shadowCooldownTicks", this.shadowCooldownTicks);
@@ -635,6 +627,7 @@ public class WizardRoleData extends SimpleRoleData {
         this.selectedSpell = Spell.values()[Math.floorMod(tag.getInt("selectedSpell"), Spell.values().length)];
         this.explosionArmed = tag.getBoolean("explosionArmed");
         this.potionShieldTicks = tag.getInt("potionShieldTicks");
+        this.potionKilledPlayer = tag.getBoolean("potionKilledPlayer");
         this.armorUsed = tag.getBoolean("armorUsed");
         this.frostCooldownTicks = tag.getInt("frostCooldownTicks");
         this.shadowCooldownTicks = tag.getInt("shadowCooldownTicks");

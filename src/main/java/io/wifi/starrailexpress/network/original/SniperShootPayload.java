@@ -171,8 +171,7 @@ public record SniperShootPayload(Action action, int targetOrShooterId, @Nullable
                         if (longRangeKill) {
                             var bartenderComponent = io.wifi.starrailexpress.cca.SREArmorPlayerComponent.KEY.get(target);
                             if (bartenderComponent != null && bartenderComponent.getArmor() > 0) {
-                                bartenderComponent.armor = 0;
-                                bartenderComponent.sync();
+                                bartenderComponent.breakPermanentArmor();
                                 io.wifi.starrailexpress.event.OnShieldBroken.EVENT.invoker().onShieldBroken(target, player);
                             }
                         }

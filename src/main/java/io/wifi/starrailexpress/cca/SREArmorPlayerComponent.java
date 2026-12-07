@@ -28,13 +28,31 @@ public class SREArmorPlayerComponent implements RoleComponent, ServerTickingComp
     public static ArrayList<String> canSyncedRolePaths = new ArrayList<>();
     public int armor = 0;
     public final TreeMap<Long, Integer> timedArmor = new TreeMap<>();
+    private boolean potionShield;
 
     public int getArmor() {
         int timed = 0;
         for (int v : timedArmor.values()) {
             timed += v;
         }
-        return Math.max(0, armor) + timed;
+        return Math.max(0, armor) + timed + (potionShield ? 1 : 0);
+    }
+
+    public boolean hasPotionShield() {
+        return potionShield;
+    }
+
+    public void setPotionShield(boolean active) {
+        if (potionShield != active) {
+            potionShield = active;
+            sync();
+        }
+    }
+
+    public void breakPermanentArmor() {
+        this.armor = 0;
+        this.potionShield = false;
+        this.sync();
     }
 
     public void setArmor(int layers, boolean bartenderVisible) {
@@ -87,6 +105,10 @@ public class SREArmorPlayerComponent implements RoleComponent, ServerTickingComp
                 remaining = 0;
             }
         }
+        if (remaining > 0 && this.potionShield) {
+            this.potionShield = false;
+            remaining--;
+        }
         if (remaining > 0) {
             this.armor = Math.max(0, this.armor - remaining);
         }
@@ -94,9 +116,7 @@ public class SREArmorPlayerComponent implements RoleComponent, ServerTickingComp
     }
 
     public void init() {
-        this.armor = 0;
-        this.timedArmor.clear();
-        this.sync();
+        clear();
     }
 
     @Override
@@ -141,8 +161,7 @@ public class SREArmorPlayerComponent implements RoleComponent, ServerTickingComp
     @Override
     public void clientTick() {
         if (!checkIsGameRunning()) {
-            this.armor = 0;
-            this.timedArmor.clear();
+            resetArmor();
             return;
         }
         if (!timedArmor.isEmpty()) {
@@ -155,10 +174,8 @@ public class SREArmorPlayerComponent implements RoleComponent, ServerTickingComp
     @Override
     public void serverTick() {
         if (!checkIsGameRunning()) {
-            if (this.armor != 0 || !this.timedArmor.isEmpty()) {
-                this.armor = 0;
-                this.timedArmor.clear();
-                this.sync();
+            if (this.armor != 0 || !this.timedArmor.isEmpty() || this.potionShield) {
+                clear();
             }
             return;
         }
@@ -183,6 +200,8 @@ public class SREArmorPlayerComponent implements RoleComponent, ServerTickingComp
     public void writeToSyncNbt(@NotNull CompoundTag tag, HolderLookup.Provider registryLookup) {
         if (this.armor > 0)
             tag.putInt("armor", this.armor);
+        if (this.potionShield)
+            tag.putBoolean("potionShield", true);
         if (!this.timedArmor.isEmpty()) {
             ListTag list = new ListTag();
             for (Map.Entry<Long, Integer> entry : this.timedArmor.entrySet()) {
@@ -198,6 +217,7 @@ public class SREArmorPlayerComponent implements RoleComponent, ServerTickingComp
     @Override
     public void readFromSyncNbt(@NotNull CompoundTag tag, HolderLookup.Provider registryLookup) {
         this.armor = tag.contains("armor") ? tag.getInt("armor") : 0;
+        this.potionShield = tag.getBoolean("potionShield");
         this.timedArmor.clear();
         if (tag.contains("timedArmor", Tag.TAG_LIST)) {
             ListTag list = tag.getList("timedArmor", Tag.TAG_COMPOUND);
@@ -214,9 +234,14 @@ public class SREArmorPlayerComponent implements RoleComponent, ServerTickingComp
 
     @Override
     public void clear() {
+        resetArmor();
+        this.sync();
+    }
+
+    private void resetArmor() {
         this.armor = 0;
         this.timedArmor.clear();
-        this.sync();
+        this.potionShield = false;
     }
 
     @Override
