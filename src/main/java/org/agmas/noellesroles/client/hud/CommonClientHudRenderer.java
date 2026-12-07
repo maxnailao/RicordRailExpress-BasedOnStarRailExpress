@@ -36,7 +36,6 @@ import org.agmas.noellesroles.content.entity.WheelchairEntity;
 import org.agmas.noellesroles.content.item.RiotShieldHandler;
 import org.agmas.noellesroles.content.item.ora.OraPunchManager;
 import org.agmas.noellesroles.content.item.ora.OraRushState;
-import org.agmas.noellesroles.game.roles.innocence.accountant.AccountantPlayerComponent;
 import org.agmas.noellesroles.game.roles.innocence.alchemist.AlchemistPlayerComponent;
 import org.agmas.noellesroles.game.roles.innocence.athlete.AthletePlayerComponent;
 import org.agmas.noellesroles.game.roles.innocence.attendant.AttendantHandler;
@@ -1552,8 +1551,8 @@ public class CommonClientHudRenderer {
       int yOffset = screenHeight - 10 - font.lineHeight; // 右下角
       int xOffset = screenWidth - 10; // 距离右边缘
 
-      var accountantComponent = AccountantPlayerComponent.KEY
-          .maybeGet(client.player).orElse(null);
+      var accountantComponent = io.wifi.starrailexpress.api.data.RoleData.getNullable(
+          org.agmas.noellesroles.role_data.innocence.AccountantRoleData.class, client.player);
       if (accountantComponent == null)
         return;
       int dy = yOffset;
@@ -1561,7 +1560,7 @@ public class CommonClientHudRenderer {
       // 显示当前模式
       Component modeText;
       if (accountantComponent
-          .getCurrentMode() == AccountantPlayerComponent.MODE_INCOME) {
+          .getCurrentMode() == org.agmas.noellesroles.role_data.innocence.AccountantRoleData.MODE_INCOME) {
         modeText = Component.translatable("hud.accountant.mode.income").withStyle(ChatFormatting.GOLD);
       } else {
         modeText = Component.translatable("hud.accountant.mode.expense").withStyle(ChatFormatting.AQUA);

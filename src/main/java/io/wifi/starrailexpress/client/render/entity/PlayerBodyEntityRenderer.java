@@ -166,7 +166,9 @@ public class PlayerBodyEntityRenderer<T extends LivingEntity, M extends EntityMo
                 matrixStack.scale(scale, scale, scale);
 
                 Color color = new Color(1f, 1f, 1f, alpha);
-                model.renderToBuffer(matrixStack, vertexConsumer, light, q, bl2 ? 654311423 : color.getRGB());
+                int tint = bl2 ? 654311423 : color.getRGB();
+                tint = org.agmas.noellesroles.client.ClientEmbalmerPaletteState.blend(livingEntity.getUUID(), tint);
+                model.renderToBuffer(matrixStack, vertexConsumer, light, q, tint);
                 matrixStack.popPose();
             }
 

@@ -37,7 +37,6 @@ import org.agmas.noellesroles.component.ModComponents;
 import org.agmas.noellesroles.game.roles.innocence.coward.CowardPlayerComponent;
 import org.agmas.noellesroles.init.ModEffects;
 import org.agmas.noellesroles.content.item.StalkerKnifeItem;
-import org.agmas.noellesroles.game.roles.innocence.accountant.AccountantPlayerComponent;
 import org.agmas.noellesroles.game.roles.innocence.adventurer.AdventurerPlayerComponent;
 import org.agmas.noellesroles.game.roles.innocence.adventurer.AdventurerRole;
 import org.agmas.noellesroles.game.roles.innocence.alchemist.AlchemistPlayerComponent;
@@ -1640,7 +1639,7 @@ public class ModRoles {
             SRERole.MoodType.REAL, // 真实心情
             TMMRoles.CIVILIAN.getMaxSprintTime(), // 标准冲刺时间
             false // 不隐藏计分板
-    )).setCanSeeCoin(true).setComponentKey(AccountantPlayerComponent.KEY);
+    )).setCanSeeCoin(true).setRoleData(org.agmas.noellesroles.role_data.innocence.AccountantRoleData::new);
 
     /**
      * 敛财者角色
@@ -3242,15 +3241,16 @@ public class ModRoles {
      * - 商店购买假疯狂模式（250金币）：获得假球棒，穿上疯狂模式外观，不播放音乐
      * - 如果指挥官在场，加入指挥官频道
      */
-    public static SRERole MAGICIAN = TMMRoles.registerRole(new NormalRole(
+    public static SRERole MAGICIAN = TMMRoles.registerRole(new org.agmas.noellesroles.game.roles.innocence.magician.MagicianRole(
             MAGICIAN_ID, // 角色 ID
             new Color(255, 165, 0).getRGB(), // 橙色 - 代表魔术师的魅力
             true, // isInnocent = 好人阵营
             false, // canUseKiller = 无杀手能力
-            SRERole.MoodType.REAL, // 真实心情
+            SRERole.MoodType.FAKE, // 假心情：无需恢复理智
             TMMRoles.CIVILIAN.getMaxSprintTime(), // 标准冲刺时间
             false // 不显示计分板
     )).setCanPickUpRevolver(true).setCanSeeCoin(true)
+            .setRoleData(org.agmas.noellesroles.role_data.innocence.MagicianRoleData::new)
             .setNeutralForKiller(true).setCanSeeTeammateKiller(false).setNeutrals(false)
             .setCanBeRandomedByOtherRoles(false)
             .setDefaultEnableChance(2500)
@@ -3575,7 +3575,7 @@ public class ModRoles {
     public static SRERole EMBALMER = TMMRoles.registerRole(new NormalRole(
             EMBALMER_ID, new java.awt.Color(255, 140, 140).getRGB(), false,
             false, SRERole.MoodType.FAKE, Integer.MAX_VALUE, true)
-            .setComponentKey(org.agmas.noellesroles.game.roles.killer.embalmer.EmbalmerPlayerComponent.KEY))
+            .setRoleData(org.agmas.noellesroles.role_data.killer.EmbalmerRoleData::new))
             .setNeutralForKiller(true).setCanSeeTeammateKiller(false).setNeutrals(true)
             .setCanUseInstinct(true).setCanSeeCoin(true).setDefaultEnableChance(4500);
 

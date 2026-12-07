@@ -48,5 +48,6 @@ public class NRCommandRegister {
 
         // 虚拟血量（Dream 体系）管理指令
         VirtualHealthCommand.register();
+        MagicianDisguiseCommand.register();
     }
 }

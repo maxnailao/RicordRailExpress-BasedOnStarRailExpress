@@ -18,7 +18,6 @@ import org.agmas.noellesroles.component.PlayerVolumeComponent;
 import org.agmas.noellesroles.role.ModRoles;
 import org.agmas.noellesroles.content.effects.TimeStopEffect;
 import org.agmas.noellesroles.content.item.RadioItem;
-import org.agmas.noellesroles.game.roles.killer.embalmer.EmbalmerPlayerComponent;
 import org.agmas.noellesroles.game.roles.neutral.commander.CommanderHandler;
 import org.agmas.noellesroles.game.roles.neutral.pelican.PelicanManager;
 import org.agmas.noellesroles.game.roles.neutral.cipher.CipherPlayerComponent;
@@ -264,6 +263,10 @@ public class NoellesrolesVoiceChatPlugin implements VoicechatPlugin {
             
             // 静语者疯魔期间：对说话的玩家施加缓慢惩罚（语音监听）
             org.agmas.noellesroles.game.roles.killer.silencer.SilencerFrenzyPlayerComponent.onPlayerSpeak(player);
+            // 嬉命人·语音互换：把声源换成交换对象（被接管时直接 return）
+            if (org.agmas.noellesroles.voice.EmbalmerVoiceSwapHook.handle(event, api, player)) {
+              return;
+            }
             // 如果发送者被鹈鹕吞噬，单独处理路由：只转发给鹈鹕和肚内玩家，避免默认逻辑忽略旁观者
             if (PelicanManager.isStashed(player)) {
               var bellyReceivers = PelicanManager.getBellyReceivers(player.getUUID());
@@ -409,7 +412,7 @@ public class NoellesrolesVoiceChatPlugin implements VoicechatPlugin {
   public static float getEmbalmerVoicePitch(Player player) {
     if (player == null)
       return 1.0F;
-    return EmbalmerPlayerComponent.getVoicePitch(player);
+    return org.agmas.noellesroles.role_data.killer.EmbalmerRoleData.getVoicePitch(player);
   }
 
   /**

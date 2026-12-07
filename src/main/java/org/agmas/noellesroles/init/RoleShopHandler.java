@@ -729,8 +729,7 @@ public class RoleShopHandler {
                 @Override
                 public boolean onBuy(@NotNull Player player) {
                     // 获得假球棒并启动假疯狂模式
-                    var magicianComponent = org.agmas.noellesroles.component.ModComponents.MAGICIAN
-                            .get(player);
+                    var magicianComponent = io.wifi.starrailexpress.api.data.RoleData.getNullable(org.agmas.noellesroles.role_data.innocence.MagicianRoleData.class, player);
                     if (magicianComponent != null) {
                         if (!magicianComponent.startFakePsycho()) {
                             return false;
@@ -996,23 +995,32 @@ public class RoleShopHandler {
             });
         }
 
-        // 会计商店
+        // 会计商店：用职业数据记录本局购买状态
         {
-            // 存折 - 100金币（只能购买1次）
+            // 存折 - 100金币（一局仅能购买一次）
             ACCOUNTANT_SHOP.add(new ShopEntry(
                     ModItems.PASSBOOK.getDefaultInstance(),
                     100,
                     ShopEntry.Type.TOOL) {
                 @Override
+                public boolean canBuy(Player player) {
+                    var data = io.wifi.starrailexpress.api.data.RoleData.getNullable(
+                            org.agmas.noellesroles.role_data.innocence.AccountantRoleData.class, player);
+                    return data != null && !data.passbookPurchased && super.canBuy(player);
+                }
+
+                @Override
                 public boolean onBuy(Player player) {
-                    if (SREItemUtils.countItem(player, Items.COMMAND_BLOCK) > 0) {
+                    var data = io.wifi.starrailexpress.api.data.RoleData.getNullable(
+                            org.agmas.noellesroles.role_data.innocence.AccountantRoleData.class, player);
+                    if (data == null || data.passbookPurchased) {
                         return false;
                     }
-                    if (RoleUtils.insertStackInFreeSlot(player, this.stack().copy())) {
-                        player.getInventory().setItem(16, Items.COMMAND_BLOCK.getDefaultInstance());
-                        return true;
+                    if (!super.onBuy(player)) {
+                        return false;
                     }
-                    return false;
+                    data.passbookPurchased = true;
+                    return true;
                 }
             });
         }
@@ -3180,8 +3188,6 @@ public class RoleShopHandler {
 
         // 魔术师商店
         {
-            ShopContent.customEntries.put(
-                    ModRoles.MAGICIAN_ID, MAGICIAN_SHOP);
         }
 
         // 强盗商店

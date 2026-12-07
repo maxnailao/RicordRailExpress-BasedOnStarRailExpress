@@ -37,7 +37,6 @@ import org.agmas.noellesroles.component.ModComponents;
 import org.agmas.noellesroles.component.PlayerVolumeComponent;
 import org.agmas.noellesroles.config.NoellesRolesConfig;
 import org.agmas.noellesroles.content.effects.TimeStopEffect;
-import org.agmas.noellesroles.game.roles.innocence.accountant.AccountantPlayerComponent;
 import org.agmas.noellesroles.game.roles.innocence.alchemist.AlchemistPlayerComponent;
 import org.agmas.noellesroles.game.roles.innocence.attendant.AttendantHandler;
 import org.agmas.noellesroles.game.roles.innocence.coroner.CoronerPlayerComponent;
@@ -131,15 +130,20 @@ public class ModRolesInitialEventRegister {
                 FoodDrinkGlowComponent.KEY.get(player).init();
             }
             if (role.identifier().equals(ModRoles.MAGICIAN.identifier())) {
-                var magicianComponent = ModComponents.MAGICIAN.maybeGet(player).orElse(null);
-                if (magicianComponent != null) {
+                var magicianData = io.wifi.starrailexpress.api.data.RoleData.getNullable(
+                        org.agmas.noellesroles.role_data.innocence.MagicianRoleData.class, player);
+                if (magicianData != null) {
                     // 停止疯狂模式（如果之前存在）
                     var psychoComponent = SREPlayerPsychoComponent.KEY.get(player);
                     if (psychoComponent != null) {
                         psychoComponent.init();
                     }
-                    // 随机分配一个杀手身份给魔术师（原版杀手、毒师和清道夫除外）
-                    magicianComponent.startDisguiseRandomRole();
+                    // 随机分配一个杀手身份给魔术师并发放伪装职业初始物品与初始药水效果（无敌除外）
+                    magicianData.startDisguiseRandomRole();
+                    org.agmas.noellesroles.game.roles.innocence.magician.MagicianDisguiseHelper.grantDisguiseKit(
+                            player,
+                            org.agmas.noellesroles.game.roles.innocence.magician.MagicianDisguiseHelper
+                                    .resolveDisguisedRole(player));
                 }
                 // 检查是否有指挥官，如果有则加入指挥官频道
                 boolean hasCommander = player.getServer().getPlayerList().getPlayers().stream()
@@ -244,9 +248,12 @@ public class ModRolesInitialEventRegister {
                 return;
             }
             if (role.identifier().equals(ModRoles.ACCOUNTANT.identifier())) {
-                // 会计角色初始化
-                var accountantComponent = AccountantPlayerComponent.KEY.get(player);
-                accountantComponent.init();
+                // 会计角色初始化（由 RoleData 管理）
+                var accountantData = io.wifi.starrailexpress.api.data.RoleData.getNullable(
+                        org.agmas.noellesroles.role_data.innocence.AccountantRoleData.class, player);
+                if (accountantData != null) {
+                    accountantData.init();
+                }
                 return;
             }
             if (role.identifier().equals(ModRoles.ALCHEMIST.identifier())) {
@@ -620,6 +627,50 @@ public class ModRolesInitialEventRegister {
                         }));
         // 重刑犯被动收入不在此注册 RolePassive：那会把它显示到 HUD 右下角被动栏。
         // 改由 ConvictPlayerComponent.tickActiveConvict 按配置的间隔/金额周期发放。
+        // 魔术师：非强制死亡只能通过左轮/枪击死因致死（其余道具/刀/能力等照常命中但不致死）
+        io.wifi.starrailexpress.event.AllowPlayerDeathWithKiller.EVENT.register((victim, killer, deathReason) -> {
+            if (victim == null || killer == null || victim == killer || victim.level() == null) {
+                return true;
+            }
+            var game = SREGameWorldComponent.KEY.get(victim.level());
+            if (game == null || !game.isRole(killer, ModRoles.MAGICIAN)) {
+                return true;
+            }
+            if (io.wifi.starrailexpress.game.GameConstants.DeathReasons.REVOLVER.equals(deathReason)
+                    || io.wifi.starrailexpress.game.GameConstants.DeathReasons.GUN_SHOT.equals(deathReason)
+                    || io.wifi.starrailexpress.game.GameConstants.DeathReasons.ZERO_ONE_FIVE.equals(deathReason)) {
+                return true;
+            }
+            killer.displayClientMessage(Component.translatable("message.magician.revolver_only")
+                    .withStyle(ChatFormatting.DARK_RED), true);
+            return false;
+        });
+
+        // 嬉命人：两个技能（变身派对 / 调色盘）+ 语音互换 / 调色盘管理器
+        RoleSkill.register(ModRoles.EMBALMER,
+                RoleSkill.skill(SRE.id("embalmer_masquerade"),
+                        "skill.noellesroles.embalmer.masquerade",
+                        context -> {
+                            ServerPlayer player = context.player();
+                            if (player.isSpectator() || !GameUtils.isPlayerAliveAndSurvival(player)) {
+                                return false;
+                            }
+                            return org.agmas.noellesroles.role_data.killer.EmbalmerRoleData
+                                    .triggerMasquerade(player);
+                        }).cooldownTicks(0).showOnHud(true).announceToSelf(false).build(),
+                RoleSkill.skill(SRE.id("embalmer_palette"),
+                        "skill.noellesroles.embalmer.palette",
+                        context -> {
+                            ServerPlayer player = context.player();
+                            if (player.isSpectator() || !GameUtils.isPlayerAliveAndSurvival(player)) {
+                                return false;
+                            }
+                            return org.agmas.noellesroles.game.roles.killer.embalmer.EmbalmerPaletteManager
+                                    .activate(player);
+                        }).cooldownSeconds(60).showOnHud(true).announceToSelf(false).build());
+        org.agmas.noellesroles.game.roles.killer.embalmer.EmbalmerVoiceSwapManager.register();
+        org.agmas.noellesroles.game.roles.killer.embalmer.EmbalmerPaletteManager.register();
+
         // 宿命的罪人技能注册：
         // 技能 1「命运的启示」(G)：近距离查看准星目标最近 3 次杀人方式
         // 技能 2「重启」(Shift+G)：随机死因死亡脱离，回房间 + 短暂无敌
@@ -1243,12 +1294,20 @@ public class ModRolesInitialEventRegister {
                 RoleSkill.skill(SRE.id("accountant_ability"),
                         "skill.noellesroles.accountant.ability",
                         context -> {
-                            return AccountantPlayerComponent.KEY.get(context.player()).useAbility();
+                            var data = io.wifi.starrailexpress.api.data.RoleData.getNullable(
+                                    org.agmas.noellesroles.role_data.innocence.AccountantRoleData.class,
+                                    context.player());
+                            return data != null && data.useAbility();
                         }).announceToSelf(false).showOnHud(false).build(),
                 RoleSkill.skill(SRE.id("accountant_toggle_mode"),
                         "skill.noellesroles.accountant.toggle_mode",
                         context -> {
-                            AccountantPlayerComponent.KEY.get(context.player()).toggleMode();
+                            var data = io.wifi.starrailexpress.api.data.RoleData.getNullable(
+                                    org.agmas.noellesroles.role_data.innocence.AccountantRoleData.class,
+                                    context.player());
+                            if (data != null) {
+                                data.toggleMode();
+                            }
                             return true;
                         }).shifted(true).announceToSelf(false).build());
 

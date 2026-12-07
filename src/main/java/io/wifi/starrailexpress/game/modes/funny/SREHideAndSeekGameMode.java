@@ -288,7 +288,7 @@ public class SREHideAndSeekGameMode extends SREMurderGameMode {
             }
             {
                 // 分配forceTeam
-                for (var entry : PlayerRoleWeightManager.ForcePlayerTeam.entrySet()) {
+                for (var entry : new java.util.ArrayList<>(PlayerRoleWeightManager.ForcePlayerTeam.entrySet())) {
                     UUID playerUid = entry.getKey();
                     var selectedPlayer = unassignedPlayers.stream().filter((p) -> p.getUUID().equals(playerUid))
                             .findFirst().orElse(null);

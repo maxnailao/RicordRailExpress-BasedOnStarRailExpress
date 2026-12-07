@@ -19,7 +19,6 @@ import org.agmas.noellesroles.component.ModComponents;
 import org.agmas.noellesroles.config.NoellesRolesConfig;
 import org.agmas.noellesroles.content.effects.TimeStopEffect;
 import org.agmas.noellesroles.content.entity.WheelchairEntity;
-import org.agmas.noellesroles.game.roles.innocence.accountant.AccountantPlayerComponent;
 import org.agmas.noellesroles.game.roles.innocence.alchemist.AlchemistPlayerComponent;
 import org.agmas.noellesroles.game.roles.innocence.jade_general.JadeGeneralPlayerComponent;
 import org.agmas.noellesroles.game.roles.innocence.recaller.RecallerPlayerComponent;
@@ -542,9 +541,11 @@ public class AbilityHandler {
             return;
         }
         if (gameWorldComponent.isRole(player, ModRoles.ACCOUNTANT)) {
-            AccountantPlayerComponent accountantComponent = AccountantPlayerComponent.KEY
-                    .get(player);
-
+            var accountantComponent = io.wifi.starrailexpress.api.data.RoleData.getNullable(
+                    org.agmas.noellesroles.role_data.innocence.AccountantRoleData.class, player);
+            if (accountantComponent == null) {
+                return;
+            }
             // 检查玩家是否在蹲下
             if (player.isShiftKeyDown()) {
                 // 蹲下按技能键：切换模式

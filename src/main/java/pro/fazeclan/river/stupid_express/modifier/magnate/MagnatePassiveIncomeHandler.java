@@ -42,6 +42,8 @@ public class MagnatePassiveIncomeHandler {
             }
 
             SREPlayerShopComponent shop = SREPlayerShopComponent.KEY.get(player);
+            org.agmas.noellesroles.game.economy.MoneyFlow.recordIncome(player,
+                    org.agmas.noellesroles.game.economy.MoneyFlow.IncomeType.PASSIVE, PASSIVE_INCOME_AMOUNT);
             shop.addToBalance(PASSIVE_INCOME_AMOUNT);
             shop.sync();
         }

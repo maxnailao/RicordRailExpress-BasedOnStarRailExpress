@@ -676,7 +676,7 @@ public class SREMurderGameMode extends GameMode {
             }
             {
                 // 分配forceTeam
-                for (var entry : PlayerRoleWeightManager.ForcePlayerTeam.entrySet()) {
+                for (var entry : new java.util.ArrayList<>(PlayerRoleWeightManager.ForcePlayerTeam.entrySet())) {
                     UUID playerUid = entry.getKey();
                     var selectedPlayer = unassignedPlayers.stream().filter((p) -> p.getUUID().equals(playerUid))
                             .findFirst().orElse(null);
@@ -870,12 +870,18 @@ public class SREMurderGameMode extends GameMode {
                 // passive money
                 if (gameWorldComponent.canAutoAddMoney(player)) {
                     Integer balanceToAdd = GameConstants.getPassiveMoneyTicker().apply(serverWorld.getGameTime());
-                    if (balanceToAdd > 0)
+                    if (balanceToAdd > 0) {
+                        org.agmas.noellesroles.game.economy.MoneyFlow.recordIncome(player,
+                                org.agmas.noellesroles.game.economy.MoneyFlow.IncomeType.PASSIVE, balanceToAdd);
                         SREPlayerShopComponent.KEY.get(player).addToBalance(balanceToAdd);
+                    }
                 }
                 if (gameWorldComponent.isRole(player, TMMRoles.VIGILANTE)
                         && !GameUtils.isPlayerEliminated(player)
                         && serverWorld.getGameTime() % VIGILANTE_PASSIVE_MONEY_INTERVAL_TICKS == 0) {
+                    org.agmas.noellesroles.game.economy.MoneyFlow.recordIncome(player,
+                            org.agmas.noellesroles.game.economy.MoneyFlow.IncomeType.PASSIVE,
+                            VIGILANTE_PASSIVE_MONEY_AMOUNT);
                     SREPlayerShopComponent.KEY.get(player).addToBalance(VIGILANTE_PASSIVE_MONEY_AMOUNT);
                 }
             }

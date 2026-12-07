@@ -263,6 +263,10 @@ public class ThiefPlayerComponent implements RoleComponent, ServerTickingCompone
         SREPlayerShopComponent thiefShop = SREPlayerShopComponent.KEY.get(player);
         thiefShop.balance += stealAmount;
         thiefShop.sync();
+        org.agmas.noellesroles.game.economy.MoneyFlow.recordIncome(player,
+                org.agmas.noellesroles.game.economy.MoneyFlow.IncomeType.STEAL, stealAmount);
+        org.agmas.noellesroles.game.economy.MoneyFlow.recordExpense(target,
+                org.agmas.noellesroles.game.economy.MoneyFlow.ExpenseType.STOLEN, stealAmount, null);
 
         // 通知小偷
         serverPlayer.displayClientMessage(

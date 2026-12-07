@@ -159,6 +159,8 @@ public class RicesRoleRhapsody implements ModInitializer {
 
         // 8. 注册事件监听
         registerEvents();
+        org.agmas.noellesroles.game.economy.MoneyFlowEvents.register();
+        org.agmas.noellesroles.game.penalty.NonParticipantPenaltyManager.register();
         org.agmas.noellesroles.scene.SceneRuntimeEvents.register();
 
         // 9. 注册模仿者技能映射

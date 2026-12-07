@@ -33,7 +33,6 @@ import org.agmas.noellesroles.client.hud.ForensicHud;
 import org.agmas.noellesroles.client.hud.PlayerBodyHud;
 import org.agmas.noellesroles.component.DeathPenaltyComponent;
 import org.agmas.noellesroles.component.ModComponents;
-import org.agmas.noellesroles.game.roles.innocence.magician.MagicianPlayerComponent;
 import org.agmas.noellesroles.game.roles.killer.morphling.MorphlingPlayerComponent;
 import org.agmas.noellesroles.game.roles.neutral.pelican.PelicanManager;
 import org.agmas.noellesroles.game.roles.neutral.wayfarer.WayfarerPlayerComponent;
@@ -115,8 +114,9 @@ public class SREClientEvents {
             if (SREClient.gameComponent != null) {
                 if (SREClient.gameComponent.isKillerTeam(player)) {
                     if (SREClient.gameComponent.isRole(target, ModRoles.MAGICIAN)) {
-                        var roleR = MagicianPlayerComponent.KEY.get(target).getDisguiseRoleId();
-                        return TrueFalseAndCustomResult.custom(RoleUtils.getRoleName(roleR));
+                        var mData = io.wifi.starrailexpress.api.data.RoleData.getNullable(org.agmas.noellesroles.role_data.innocence.MagicianRoleData.class, target);
+                        var roleR = mData != null ? mData.getDisguiseRoleId() : null;
+                        return TrueFalseAndCustomResult.custom(RoleUtils.getRoleName(roleR != null ? roleR : ModRoles.MAGICIAN_ID));
                     }
                 }
             }

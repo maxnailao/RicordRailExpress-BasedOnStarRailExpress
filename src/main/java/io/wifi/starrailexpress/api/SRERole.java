@@ -1059,9 +1059,44 @@ public abstract class SRERole extends SREAbstractInfoClass {
         return InteractionResult.PASS;
     }
 
+    /** 客户端背包界面扩展工厂（避免服务端类加载客户端接口，存为 Object Supplier）。 */
+    @Nullable
+    private java.util.function.Supplier<?> inventoryScreenExtensionFactory = null;
+
+    public SRERole setInventoryScreenExtensionFactory(@Nullable java.util.function.Supplier<?> factory) {
+        this.inventoryScreenExtensionFactory = factory;
+        return this;
+    }
+
+    @Nullable
+    public java.util.function.Supplier<?> getInventoryScreenExtensionFactory() {
+        return this.inventoryScreenExtensionFactory;
+    }
+
+    public boolean hasMapSpawnRestriction() {
+        return this.specialMapRole != null && this.specialMapRole != SpecialMapRoleMap.ALL;
+    }
+
+    public boolean hasOccupationRoleRelation() {
+        if (!this.occupationRoles.isEmpty()) {
+            return true;
+        }
+        for (SRERole other : TMMRoles.ROLES.values()) {
+            if (other != null && other != this && other.occupationRoles.contains(this)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
     @Nullable
     public List<ShopEntry> getShopEntries() {
         return null;
+    }
+
+    @Nullable
+    public List<ShopEntry> getShopEntries(@Nullable Player player) {
+        return getShopEntries();
     }
 
     /**

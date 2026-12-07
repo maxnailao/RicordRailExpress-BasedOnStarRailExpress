@@ -18,7 +18,6 @@ import org.agmas.noellesroles.game.roles.innocence.coward.CowardPlayerComponent;
 import org.agmas.noellesroles.game.roles.innocence.dumb_woman.DumbWomanPlayerComponent;
 import org.agmas.noellesroles.game.roles.innocence.intelligence.IntelligencePlayerComponent;
 import org.agmas.noellesroles.content.entity.DoomedSinnerBodyEntity;
-import org.agmas.noellesroles.game.roles.innocence.accountant.AccountantPlayerComponent;
 import org.agmas.noellesroles.game.roles.innocence.adventurer.AdventurerPlayerComponent;
 import org.agmas.noellesroles.game.roles.innocence.alchemist.AlchemistPlayerComponent;
 import org.agmas.noellesroles.game.roles.innocence.philanthropist.PhilanthropistPlayerComponent;
@@ -45,7 +44,6 @@ import org.agmas.noellesroles.game.roles.killer.ghostofanying.GhostofanyingPlaye
 import org.agmas.noellesroles.game.roles.innocence.housekeeper.HousekeeperPlayerComponent;
 import org.agmas.noellesroles.game.roles.innocence.jade_general.JadeGeneralPlayerComponent;
 import org.agmas.noellesroles.game.roles.innocence.locksmith_inspiration.LocksmithInspirationComponent;
-import org.agmas.noellesroles.game.roles.innocence.magician.MagicianPlayerComponent;
 import org.agmas.noellesroles.game.roles.innocence.meatball.MeatballPlayerComponent;
 import org.agmas.noellesroles.game.roles.innocence.monitor.MonitorPlayerComponent;
 import org.agmas.noellesroles.game.roles.innocence.mortician.MorticianPlayerComponent;
@@ -238,10 +236,6 @@ public class ModComponents implements EntityComponentInitializer, WorldComponent
       ResourceLocation.fromNamespaceAndPath(Noellesroles.MOD_ID, "warlock"),
       org.agmas.noellesroles.game.roles.killer.warlock.WarlockPlayerComponent.class);
 
-  public static final ComponentKey<org.agmas.noellesroles.game.roles.killer.embalmer.EmbalmerPlayerComponent> EMBALMER = ComponentRegistry.getOrCreate(
-      ResourceLocation.fromNamespaceAndPath(Noellesroles.MOD_ID, "embalmer"),
-      org.agmas.noellesroles.game.roles.killer.embalmer.EmbalmerPlayerComponent.class);
-
   public static final ComponentKey<org.agmas.noellesroles.game.roles.killer.skincrawler.SkincrawlerPlayerComponent> SKINCRAWLER = ComponentRegistry.getOrCreate(
       ResourceLocation.fromNamespaceAndPath(Noellesroles.MOD_ID, "skincrawler"),
       org.agmas.noellesroles.game.roles.killer.skincrawler.SkincrawlerPlayerComponent.class);
@@ -337,9 +331,6 @@ public class ModComponents implements EntityComponentInitializer, WorldComponent
   public static final ComponentKey<NianShouPlayerComponent> NIAN_SHOU = ComponentRegistry.getOrCreate(
       ResourceLocation.fromNamespaceAndPath(Noellesroles.MOD_ID, "nianshou"),
       NianShouPlayerComponent.class);
-  public static final ComponentKey<MagicianPlayerComponent> MAGICIAN = ComponentRegistry.getOrCreate(
-      ResourceLocation.fromNamespaceAndPath(Noellesroles.MOD_ID, "magician"),
-      MagicianPlayerComponent.class);
   public static final ComponentKey<MercenaryPlayerComponent> MERCENARY = ComponentRegistry.getOrCreate(
       ResourceLocation.fromNamespaceAndPath(Noellesroles.MOD_ID, "mercenary"),
       MercenaryPlayerComponent.class);
@@ -402,7 +393,6 @@ public class ModComponents implements EntityComponentInitializer, WorldComponent
       ResourceLocation.fromNamespaceAndPath(Noellesroles.MOD_ID, "creeper"),
       CreeperPlayerComponent.class);
 
-  public static final ComponentKey<AccountantPlayerComponent> ACCOUNTANT = AccountantPlayerComponent.KEY;
 
   public static final ComponentKey<WaterGhostPlayerComponent> WATER_GHOST = ComponentRegistry.getOrCreate(
       ResourceLocation.fromNamespaceAndPath(Noellesroles.MOD_ID, "water_ghost"),
@@ -1031,10 +1021,6 @@ public class ModComponents implements EntityComponentInitializer, WorldComponent
         .respawnStrategy(RespawnCopyStrategy.NEVER_COPY).end(ExecutionerPlayerComponent::new);
     registry.beginRegistration(Player.class, RecallerPlayerComponent.KEY)
         .respawnStrategy(RespawnCopyStrategy.NEVER_COPY).end(RecallerPlayerComponent::new);
-    // 注册魔术师组件
-    registry.beginRegistration(Player.class, MAGICIAN)
-        .respawnStrategy(RespawnCopyStrategy.NEVER_COPY)
-        .end(MagicianPlayerComponent::new);
 
     // 注册雇佣兵组件
     registry.beginRegistration(Player.class, MERCENARY)
@@ -1185,11 +1171,6 @@ public class ModComponents implements EntityComponentInitializer, WorldComponent
     registry.beginRegistration(Player.class, PARTY)
         .respawnStrategy(RespawnCopyStrategy.NEVER_COPY)
         .end(org.agmas.noellesroles.game.roles.killer.party.PartyPlayerComponent::new);
-
-    // 注册会计组件 - 存储模式、被动收入计时器
-    registry.beginRegistration(Player.class, ACCOUNTANT)
-        .respawnStrategy(RespawnCopyStrategy.NEVER_COPY)
-        .end(AccountantPlayerComponent::new);
 
     // 注册药剂师组件 - 存蹲下素材获取、药剂选择、调制次数
     registry.beginRegistration(Player.class, ALCHEMIST)
@@ -1359,11 +1340,6 @@ public class ModComponents implements EntityComponentInitializer, WorldComponent
     registry.beginRegistration(Player.class, WARLOCK)
         .respawnStrategy(RespawnCopyStrategy.NEVER_COPY)
         .end(org.agmas.noellesroles.game.roles.killer.warlock.WarlockPlayerComponent::new);
-
-    // 注册嬉命人组件
-    registry.beginRegistration(Player.class, EMBALMER)
-        .respawnStrategy(RespawnCopyStrategy.NEVER_COPY)
-        .end(org.agmas.noellesroles.game.roles.killer.embalmer.EmbalmerPlayerComponent::new);
 
     // 注册窃皮者组件
     registry.beginRegistration(Player.class, SKINCRAWLER)

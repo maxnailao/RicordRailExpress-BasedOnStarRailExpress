@@ -99,12 +99,23 @@ public class ShopContent {
     public static Map<ResourceLocation, List<ShopEntry>> customEntries = new HashMap<>();
 
     public static List<ShopEntry> getShopEntries(ResourceLocation role) {
+        return getShopEntries(role, null);
+    }
+
+    public static List<ShopEntry> getShopEntries(SRERole sreRole, @org.jetbrains.annotations.Nullable Player player) {
+        if (sreRole == null) {
+            return List.of();
+        }
+        return getShopEntries(sreRole.identifier(), player);
+    }
+
+    public static List<ShopEntry> getShopEntries(ResourceLocation role, @org.jetbrains.annotations.Nullable Player player) {
         SRERole sreRole = TMMRoles.ROLES.get(role);
         if (sreRole == null) {
             return List.of();
         }
 
-        final var shopEntries = sreRole.getShopEntries();
+        final var shopEntries = sreRole.getShopEntries(player);
         List<ShopEntry> result = List.of();
         if (shopEntries != null) {
             result = shopEntries;

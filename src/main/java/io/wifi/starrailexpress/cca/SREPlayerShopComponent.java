@@ -90,6 +90,7 @@ public class SREPlayerShopComponent implements RoleComponent, ServerTickingCompo
         if (tryConvertWizardBalance(amount)) {
             return;
         }
+        org.agmas.noellesroles.game.economy.MoneyFlow.onBalanceChange(this.player, amount);
         this.setBalance(this.balance + amount);
     }
 
@@ -201,6 +202,9 @@ public class SREPlayerShopComponent implements RoleComponent, ServerTickingCompo
                 && entry.canDisplay(this.player) && entry.canBuy(this.player) && !entry.isSafeTime(this.player)
                 && entry.onBuy(this.player)) {
             this.total_cost += price;
+            org.agmas.noellesroles.game.economy.MoneyFlow.recordExpense(this.player,
+                    org.agmas.noellesroles.game.economy.MoneyFlow.ExpenseType.SHOP, price,
+                    entry.stack().getDisplayName());
             this.balance -= price;
             // 手榴弹购买后记录购买时间
             if (entry.stack().is(TMMItems.GRENADE)) {
@@ -248,7 +252,7 @@ public class SREPlayerShopComponent implements RoleComponent, ServerTickingCompo
         final var role = gameWorldComponent.getRole(player);
         if (gameWorldComponent != null && role != null && GameUtils.isPlayerAliveAndSurvival(player)) {
             final var shopEntries = ShopContent.getShopEntries(
-                    role.getIdentifier());
+                    role, player);
             if (shopEntries != null && !shopEntries.isEmpty()) {
                 return shopEntries;
             }

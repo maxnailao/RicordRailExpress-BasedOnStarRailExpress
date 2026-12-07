@@ -56,9 +56,17 @@ public class LimitedInventoryScreen extends LimitedHandledScreen<InventoryMenu> 
 
     public final LocalPlayer player;
     private RouletteDevilRoleScreenExtension rouletteDevil;
+    @org.jetbrains.annotations.Nullable
+    private RoleInventoryScreenExtension roleScreenExtension;
 
     public <T extends AbstractWidget> T addRoleWidget(T widget) {
         return addRenderableWidget(widget);
+    }
+
+    public void removeRoleWidget(net.minecraft.client.gui.components.events.GuiEventListener widget) {
+        if (widget != null) {
+            removeWidget(widget);
+        }
     }
 
     public LimitedInventoryScreen(@NotNull LocalPlayer player) {
@@ -186,7 +194,7 @@ public class LimitedInventoryScreen extends LimitedHandledScreen<InventoryMenu> 
     public static List<ShopEntry> getRoleShopEntries(SRERole role) {
         if (role == null)
             return List.of();
-        final var shopEntries = ShopContent.getShopEntries(role.getIdentifier());
+        final var shopEntries = ShopContent.getShopEntries(role, Minecraft.getInstance().player);
         if (shopEntries != null)
             return shopEntries;
         return List.of();
@@ -282,6 +290,18 @@ public class LimitedInventoryScreen extends LimitedHandledScreen<InventoryMenu> 
         if (RouletteDevilClient.canOpenInventory(player)) {
             rouletteDevil = new RouletteDevilRoleScreenExtension(this);
             rouletteDevil.init();
+        }
+        roleScreenExtension = null;
+        if (SREClient.gameComponent != null && SREClient.isPlayerAliveAndInSurvival()) {
+            var currentRole = SREClient.gameComponent.getRole(player);
+            if (currentRole != null && currentRole.getInventoryScreenExtensionFactory() != null) {
+                Object ext = currentRole.getInventoryScreenExtensionFactory().get();
+                if (ext instanceof RoleInventoryScreenExtension rse) {
+                    roleScreenExtension = rse;
+                    roleScreenExtension.onInventoryScreenInit(this);
+                    roleScreenExtension.onInventoryScreenInitTail(this);
+                }
+            }
         }
     }
 
@@ -558,6 +578,9 @@ public class LimitedInventoryScreen extends LimitedHandledScreen<InventoryMenu> 
 
     @Override
     public void render(GuiGraphics context, int mouseX, int mouseY, float delta) {
+        if (roleScreenExtension != null) {
+            roleScreenExtension.onInventoryScreenRender(this, context, mouseX, mouseY, delta);
+        }
         if (rouletteDevil != null) rouletteDevil.tick();
         super.render(context, mouseX, mouseY, delta);
         if (rouletteDevil != null) rouletteDevil.render(context);

@@ -31,7 +31,6 @@ import org.agmas.noellesroles.content.item.SignedPaperItem;
 import org.agmas.noellesroles.game.roles.innocence.awesome_binglus.AwesomePlayerComponent;
 import org.agmas.noellesroles.game.roles.innocence.detective.AgentPlayerComponent;
 import org.agmas.noellesroles.game.roles.innocence.fool.FoolPlayerComponent;
-import org.agmas.noellesroles.game.roles.innocence.magician.MagicianPlayerComponent;
 import org.agmas.noellesroles.game.roles.innocence.monitor.MonitorPlayerComponent;
 import org.agmas.noellesroles.game.roles.innocence.zhizhang.ZhizhangPlayerComponent;
 import org.agmas.noellesroles.game.roles.innocence.salted_fish.SaltedFishPlayerComponent;
@@ -1466,8 +1465,9 @@ public class InstinctRenderer {
 
                     // 魔术师：杀手看魔术师时显示红色边框（像看其他杀手一样）
                     if (SREClient.gameComponent.isRole(target_player, ModRoles.MAGICIAN)) {
-                        target_role = RoleUtils
-                                .getRole(MagicianPlayerComponent.KEY.get(target_player).getDisguiseRoleId());
+                        var mData = io.wifi.starrailexpress.api.data.RoleData.getNullable(
+                                org.agmas.noellesroles.role_data.innocence.MagicianRoleData.class, target_player);
+                        target_role = mData != null ? RoleUtils.getRole(mData.getDisguiseRoleId()) : null;
                     }
 
                     if (RoleUtils.compareRole(target_role, ModRoles.PUPPETEER)) {

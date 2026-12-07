@@ -52,13 +52,9 @@ public class XiaoNaoHandler {
                             && gameWorldComponent.getRole(victim).isMafiaTeam()) {
                         return;
                     }
-                    // 检查是否是疯狂模式下的魔术师，如果是则不算误杀
+                    // 魔术师：好人误杀魔术师不会受到小脑惩罚
                     if (gameWorldComponent.isRole(victim, ModRoles.MAGICIAN)) {
-                        var psychoComponent = SREPlayerPsychoComponent.KEY.get(victim);
-                        if (psychoComponent != null && psychoComponent.getPsychoTicks() > 0) {
-                            // 魔术师处于疯狂模式，不算误杀
-                            return;
-                        }
+                        return;
                     }
                     // 检查是否是复仇者击杀复仇目标的凶手，如果是则不算误杀
                     if (gameWorldComponent.isRole(killer, ModRoles.AVENGER)) {

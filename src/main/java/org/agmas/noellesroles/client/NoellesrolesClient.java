@@ -624,6 +624,9 @@ public class NoellesrolesClient implements ClientModInitializer {
             return true;
         });
         ClientEmbalmerState.register();
+        org.agmas.noellesroles.client.ClientEmbalmerPaletteState.register();
+        ModRoles.EMBALMER.setInventoryScreenExtensionFactory(
+                org.agmas.noellesroles.client.rolescreen.EmbalmerRoleScreenExtension::new);
         ClientSkincrawlerState.register();
         SaltedFishClientHandle.register();
         KalabiqiumiaoClientHandle.register();
