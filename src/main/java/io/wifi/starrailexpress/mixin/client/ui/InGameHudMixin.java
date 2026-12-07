@@ -91,7 +91,7 @@ public class InGameHudMixin {
     @WrapMethod(method = "renderCrosshair")
     private void tmm$renderHud(GuiGraphics context, DeltaTracker tickCounter, Operation<Void> original) {
         // 运镜动画期间不绘制任何准星。
-        if (AdvancedCameraDirector.shouldHideHudForCamera()) {
+        if (AdvancedCameraDirector.shouldHideHudForCamera() || ReporterTerminalClient.isActive()) {
             return;
         }
         if (SREClient.shouldRenderVanillaHud()) {

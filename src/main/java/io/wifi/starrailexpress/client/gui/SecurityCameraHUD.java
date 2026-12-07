@@ -30,30 +30,32 @@ public class SecurityCameraHUD {
 
         Minecraft minecraft = Minecraft.getInstance();
         Player player = minecraft.player;
-        if (player == null) {
+        if (player == null || minecraft.level == null) {
             return;
         }
         BlockPos cameraPos = SecurityCameraClientState.getCurrentCameraPos();
         boolean isBroken = false;
 
-        if (!reporterMode && SREMonitorWorldComponent.KEY.get(minecraft.level).isBroken()) {
-            renderRawColorBackground(guiGraphics, screenWidth, screenHeight, java.awt.Color.BLACK.getRGB());
-            isBroken = true;
-        } else {
-            if (reporterMode) {
-                isBroken = false;
-            } else if (cameraPos == null)
+        // 记者终端看的是玩家视角，与监控器的损坏状态无关
+        if (!reporterMode) {
+            if (SREMonitorWorldComponent.KEY.get(minecraft.level).isBroken()) {
+                renderRawColorBackground(guiGraphics, screenWidth, screenHeight, java.awt.Color.BLACK.getRGB());
                 isBroken = true;
-            if (!isBroken) {
-                if (minecraft.level.getBlockEntity(cameraPos) instanceof CameraBlockEntity cbe) {
-                    // SRE.LOGGER.info("brokenTime: "+cbe.getBrokenTime());
-                    if (cbe.isBroken()) {
-                        isBroken = true;
+            } else {
+                if (cameraPos == null) {
+                    isBroken = true;
+                }
+                if (!isBroken) {
+                    if (minecraft.level.getBlockEntity(cameraPos) instanceof CameraBlockEntity cbe) {
+                        // SRE.LOGGER.info("brokenTime: "+cbe.getBrokenTime());
+                        if (cbe.isBroken()) {
+                            isBroken = true;
+                        }
                     }
                 }
-            }
-            if (isBroken) {
-                renderRawColorBackground(guiGraphics, screenWidth, screenHeight, java.awt.Color.BLACK.getRGB());
+                if (isBroken) {
+                    renderRawColorBackground(guiGraphics, screenWidth, screenHeight, java.awt.Color.BLACK.getRGB());
+                }
             }
         }
         // 更新闪烁效果
@@ -116,8 +118,10 @@ public class SecurityCameraHUD {
         Minecraft minecraft = Minecraft.getInstance();
         Font font = minecraft.font;
 
-        MutableComponent exitHint = Component.translatable("screen.starrailexpress.security_monitor.exit",
-                Component.keybind("key.sneak"));
+        MutableComponent exitHint = ReporterTerminalClient.isActive()
+                ? Component.translatable("screen.starrailexpress.reporter_terminal.exit")
+                : Component.translatable("screen.starrailexpress.security_monitor.exit",
+                        Component.keybind("key.sneak"));
         int textWidth = font.width(exitHint);
         int x = (screenWidth - textWidth) / 2;
         int y = screenHeight - 36; // 屏幕底部
@@ -127,7 +131,9 @@ public class SecurityCameraHUD {
     }
 
     public static void renderCameraFeed(GuiGraphics guiGraphics, int screenWidth, int screenHeight) {
-        if (!SecurityCameraClientState.isInSecurityMode() || !SREClientConfig.instance().enableSecurityCameraHUD) {
+        boolean reporterMode = ReporterTerminalClient.isActive();
+        if (!(SecurityCameraClientState.isInSecurityMode() || reporterMode)
+                || !SREClientConfig.instance().enableSecurityCameraHUD) {
             return;
         }
         int feedWidth = screenWidth / 4;
@@ -146,10 +152,10 @@ public class SecurityCameraHUD {
             guiGraphics.fill(x + 2, y + 2, x + feedWidth - 2, y + feedHeight - 2, 0xFF111111);
         }
 
-        // 绘制"SECURITY FEED"文字
+        // 绘制画面标题
         Minecraft minecraft = Minecraft.getInstance();
         Font font = minecraft.font;
-        String feedTitle = "SECURITY MONITOR";
+        String feedTitle = reporterMode ? "REPORTER FEED" : "SECURITY MONITOR";
         int titleWidth = font.width(feedTitle);
         int titleX = x + (feedWidth - titleWidth) / 2;
         int titleY = y + 8;
@@ -157,10 +163,16 @@ public class SecurityCameraHUD {
         guiGraphics.drawString(font, Component.literal(feedTitle).withStyle(ChatFormatting.GREEN), titleX, titleY,
                 0xFFFFFFFF, false);
 
-        // 绘制摄像头编号
-        String camId = "UNKNOWN";
-        if (SecurityCameraClientState.getCurrentCameraId() >= 0) {
-            camId = String.valueOf(SecurityCameraClientState.getCurrentCameraId() + 1);
+        // 绘制摄像头编号 / 目标序号
+        String camId;
+        if (reporterMode) {
+            int count = ReporterTerminalClient.targetCount();
+            camId = count > 0 ? (ReporterTerminalClient.targetNumber() + "/" + count) : "-";
+        } else {
+            camId = "UNKNOWN";
+            if (SecurityCameraClientState.getCurrentCameraId() >= 0) {
+                camId = String.valueOf(SecurityCameraClientState.getCurrentCameraId() + 1);
+            }
         }
         String camNumber = "CAM " + camId;
         int numberWidth = font.width(camNumber);

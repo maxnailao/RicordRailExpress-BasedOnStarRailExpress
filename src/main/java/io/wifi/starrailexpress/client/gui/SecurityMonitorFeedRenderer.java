@@ -85,6 +85,7 @@ public final class SecurityMonitorFeedRenderer {
         if ((!securityMode && !reporterMode)
                 || !SREClientConfig.instance().enableSecurityCameraHUD
                 || minecraft.level == null || minecraft.player == null
+                || (securityMode && SecurityCameraClientState.getCurrentCameraPos() == null)
                 || (reporterMode && ReporterTerminalClient.targetCount() == 0)) {
             return;
         }

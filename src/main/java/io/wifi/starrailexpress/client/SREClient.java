@@ -821,6 +821,7 @@ public class SREClient implements ClientModInitializer {
             io.wifi.starrailexpress.client.data.ClientSponsorCache.clear();
             io.wifi.starrailexpress.client.util.SponsorAvatarCache.clear();
             SecurityCameraClientState.exit();
+            ReporterTerminalClient.stop();
             FourthRoomClientState.clear();
             FourthRoomCameraDirector.clear();
             net.exmo.sre.camera.client.AdvancedCameraDirector.clear();
