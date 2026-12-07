@@ -25,7 +25,6 @@
   "text.autoconfig.starrailexpress-client.option.broadcasterMessageDuration": "Broadcast Message Duration (including /broadcast etc.) (s)",
   "text.autoconfig.starrailexpress-client.option.disableTitleScreenSound": "Disable Annoying Train Sound on Title Screen",
   "text.autoconfig.starrailexpress-client.option.welcome_voice": "Enable Train Welcome Voice",
-  "text.autoconfig.starrailexpress-client.option.disableTitleScreenVideoBackground": "Disable Train Background on Title Screen",
   "=== SRE ===": "",
   "text.autoconfig.starrailexpress.title": "Star Rail Express General Settings",
   "text.autoconfig.starrailexpress.option.logGameEvent": "Log Game Events to Console",

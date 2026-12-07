@@ -29,7 +29,6 @@
   "text.autoconfig.starrailexpress-client.option.broadcasterMessageDuration": "廣播顯示時長（包括/broadcast等）（s）",
   "text.autoconfig.starrailexpress-client.option.disableTitleScreenSound": "禁音主頁煩人的列車聲音",
   "text.autoconfig.starrailexpress-client.option.welcome_voice": "是否播放列車歡迎語音",
-  "text.autoconfig.starrailexpress-client.option.disableTitleScreenVideoBackground": "禁音主頁的列車背景",
   "=== SRE ===": "",
   "text.autoconfig.starrailexpress.title": "Star Rail Express 通用設置",
   "text.autoconfig.starrailexpress.option.logGameEvent": "在控制臺輸出遊戲事件",

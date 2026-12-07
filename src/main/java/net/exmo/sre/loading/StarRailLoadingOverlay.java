@@ -1,101 +1,51 @@
 package net.exmo.sre.loading;
 
-import io.wifi.starrailexpress.SRE;
-import net.exmo.sre.loading.texture.ConfigTexture;
-import net.fabricmc.api.EnvType;
-import net.fabricmc.api.Environment;
-import net.minecraft.Util;
+import com.mojang.blaze3d.platform.GlStateManager;
+import com.mojang.blaze3d.systems.RenderSystem;
+import com.mojang.blaze3d.vertex.BufferUploader;
+import com.mojang.blaze3d.vertex.DefaultVertexFormat;
+import com.mojang.blaze3d.vertex.Tesselator;
+import com.mojang.blaze3d.vertex.VertexFormat;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.client.gui.screens.Overlay;
-import net.minecraft.resources.ResourceLocation;
+import net.minecraft.client.renderer.GameRenderer;
 import net.minecraft.server.packs.resources.ReloadInstance;
 import net.minecraft.util.Mth;
 
-import java.util.List;
 import java.util.Optional;
 import java.util.function.Consumer;
 
-/**
- * Midnight-train & vintage-brass resource loading overlay (replaces vanilla Mojang splash).
- * <p>
- * Renders the zero-asset procedural midnight blizzard express scene, an illuminated brass
- * railway with a miniature locomotive and station milestones, and a seamless surge-and-fade
- * handoff directly into the live title screen cover once resource reload finishes.
- */
-@Environment(EnvType.CLIENT)
+import static org.lwjgl.opengl.GL32C.*;
+
 public class StarRailLoadingOverlay extends Overlay {
-
-    private static final float ENTER_SEC = 0.55F;
-    private static final float SURGE_SEC = 0.32F;
-    private static final float EXIT_FADE_SEC = 0.58F;
-    private static final long TIP_INTERVAL_MS = 4000L;
-    private static final long TIP_FADE_MS = 360L;
-
-    /** Preserved for external callers (LoadingScreenMixin). */
-    private static final ResourceLocation BG_TEXTURE =
-            ResourceLocation.fromNamespaceAndPath(SRE.MOD_ID, "background.png");
-
-    // ASCII-safe strings for earliest startup before font/language packs finish loading.
-    private static final String BADGE = "NO. 001  ·  MIDNIGHT EXPRESS";
-    private static final String TITLE = "RICORD RAIL EXPRESS";
-    private static final String[] MILESTONES = {
-            "BOARDING", "DEPARTURE", "BLIZZARD", "ARRIVAL"
-    };
-    private static final List<String> TIPS = List.of(
-            "Calibrating brass compass & rail signal",
-            "Stoking the locomotive boiler for departure",
-            "Inspecting passenger tickets across all carriages",
-            "Snowstorm ahead — keeping all carriage lamps lit",
-            "Approaching the midnight terminal"
-    );
-
+    private static final float OPEN_SECONDS = 0.52F;
+    private static final float SURGE_SECONDS = 0.20F;
     private final Minecraft minecraft;
     private final ReloadInstance reload;
     private final Consumer<Optional<Throwable>> onFinish;
     private final boolean fadeIn;
-
     private final LoadingFx.FrameClock clock = new LoadingFx.FrameClock();
-    private final BrassRailProgressRenderer rail = new BrassRailProgressRenderer();
-    private final LoadingFx.Spring progressSpring = new LoadingFx.Spring(0.0F, 95.0F, 18.0F);
+    private float progress;
+    private float finishedAt = -1;
+    private float surgeStart;
+    private int exteriorTexture, exteriorWidth, exteriorHeight;
 
-    private boolean finishHandled = false;
-    private float exitElapsed = 0.0F;
-    private float enterElapsed = 0.0F;
-
-    private int tipIndex = 0;
-    private int prevTipIndex = 0;
-    private long tipChangedAt;
-
-    public StarRailLoadingOverlay(Minecraft mc, ReloadInstance reloader,
-                                  Consumer<Optional<Throwable>> errorConsumer, boolean fadeIn) {
-        this.minecraft = mc;
-        this.reload = reloader;
-        this.onFinish = errorConsumer;
+    public StarRailLoadingOverlay(Minecraft minecraft, ReloadInstance reload,
+                                  Consumer<Optional<Throwable>> onFinish, boolean fadeIn) {
+        this.minecraft = minecraft;
+        this.reload = reload;
+        this.onFinish = onFinish;
         this.fadeIn = fadeIn;
-        this.tipChangedAt = Util.getMillis();
-
-        FrameAnimationRenderer.setInWorld(false);
-        this.clock.reset();
-        this.rail.reset();
-    }
-
-    public static void registerTextures(Minecraft minecraft) {
-        minecraft.getTextureManager().register(BG_TEXTURE, new ConfigTexture(BG_TEXTURE));
     }
 
     @Override
-    public void render(GuiGraphics g, int mouseX, int mouseY, float partialTick) {
-        int w = g.guiWidth();
-        int h = g.guiHeight();
-        long now = Util.getMillis();
-        float dt = clock.tick();
-        enterElapsed += dt;
-
-        // Trigger reload completion callback once, then play a smooth surge + fade handoff
-        // so the newly initialized title screen cover emerges seamlessly underneath.
-        if (!finishHandled && reload.isDone()) {
-            finishHandled = true;
+    public void render(GuiGraphics graphics, int mouseX, int mouseY, float delta) {
+        float dt = clock.tick(), time = clock.elapsed();
+        int width = graphics.guiWidth(), height = graphics.guiHeight();
+        if (finishedAt < 0 && reload.isDone()) {
+            finishedAt = time;
+            surgeStart = progress;
             Optional<Throwable> failure;
             try {
                 reload.checkExceptions();
@@ -104,143 +54,106 @@ public class StarRailLoadingOverlay extends Overlay {
                 failure = Optional.of(error);
             }
             onFinish.accept(failure);
-            if (minecraft.getOverlay() != this) {
-                return;
+            if (minecraft.getOverlay() != this) return;
+            if (minecraft.screen != null) minecraft.screen.init(minecraft, width, height);
+        }
+        float finishTime = finishedAt < 0 ? 0 : time - finishedAt;
+        if (finishedAt < 0) {
+            progress = Mth.lerp(Math.min(1, dt * 12), progress, Mth.clamp(reload.getActualProgress(), 0, 0.99F));
+        } else {
+            progress = Mth.lerp(LoadingFx.easeOutCubic(LoadingFx.clamp01(finishTime / SURGE_SECONDS)), surgeStart, 1);
+        }
+        float opening = LoadingFx.smoothstep(LoadingFx.clamp01((finishTime - SURGE_SECONDS) / OPEN_SECONDS));
+        if (opening <= 0) {
+            renderExterior(graphics, time, fadeIn ? LoadingFx.smoothstep(time / 0.27F) : 1, 0);
+        } else if (minecraft.screen != null) {
+            if (opening < 1) {
+                renderExterior(graphics, time, 1 - opening, opening);
+                captureExterior(graphics);
             }
-            if (minecraft.screen != null) {
-                minecraft.screen.init(minecraft, w, h);
+            minecraft.screen.renderWithTooltip(graphics, mouseX, mouseY, delta);
+            if (opening < 1 && exteriorTexture != 0) drawExteriorCapture(graphics, 1 - opening);
+            TrainLoadingPresentation.letterbox(graphics, opening);
+        } else if (opening < 1) {
+            int inset = Math.round(height * opening / 2);
+            graphics.enableScissor(0, inset, width, height - inset);
+            try {
+                renderExterior(graphics, time, 1 - opening, opening);
+            } finally {
+                graphics.disableScissor();
             }
         }
+        if (opening >= 1) minecraft.setOverlay(null);
+    }
 
-        float finishFlash = 0.0F;
-        float exitAlpha = 1.0F;
-        float speedMult = 1.0F;
-        if (finishHandled) {
-            exitElapsed += dt;
-            float surgeT = LoadingFx.clamp01(exitElapsed / SURGE_SEC);
-            finishFlash = Mth.sin(surgeT * (float) Math.PI * 0.5F);
-            speedMult = 1.0F + surgeT * 1.4F;
-            if (exitElapsed > SURGE_SEC) {
-                float fadeT = LoadingFx.clamp01((exitElapsed - SURGE_SEC) / EXIT_FADE_SEC);
-                exitAlpha = 1.0F - LoadingFx.smoothstep(fadeT);
-                finishFlash *= exitAlpha;
+    private void renderExterior(GuiGraphics graphics, float time, float alpha, float opening) {
+        TrainVoxelScene.shared().renderExterior(graphics);
+        if (opening <= 0) TrainLoadingPresentation.letterbox(graphics, 0);
+        TrainLoadingPresentation.foreground(graphics, time, progress, alpha, "");
+    }
+
+    private void captureExterior(GuiGraphics graphics) {
+        graphics.flush();
+        int width = minecraft.getMainRenderTarget().viewWidth, height = minecraft.getMainRenderTarget().viewHeight;
+        if (width <= 0 || height <= 0) return;
+        int previousTexture = glGetInteger(GL_TEXTURE_BINDING_2D);
+        int readBuffer = glGetInteger(GL_READ_FRAMEBUFFER_BINDING);
+        if (exteriorTexture == 0) exteriorTexture = glGenTextures();
+        try {
+            glBindFramebuffer(GL_READ_FRAMEBUFFER, glGetInteger(GL_DRAW_FRAMEBUFFER_BINDING));
+            glBindTexture(GL_TEXTURE_2D, exteriorTexture);
+            if (exteriorWidth != width || exteriorHeight != height) {
+                exteriorWidth = width;
+                exteriorHeight = height;
+                glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_NEAREST);
+                glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_NEAREST);
+                glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA8, width, height, 0, GL_RGBA, GL_UNSIGNED_BYTE, 0L);
             }
-        }
-
-        float enterAlpha = fadeIn ? LoadingFx.smoothstep(enterElapsed / ENTER_SEC) : 1.0F;
-        float alpha = enterAlpha * exitAlpha;
-
-        // 1. Procedural midnight blizzard train scene
-        MidnightTrainScene scene = MidnightTrainScene.shared();
-        scene.update(dt, speedMult);
-        if (alpha < 1.0F && minecraft.screen != null) {
-            minecraft.screen.render(g, mouseX, mouseY, partialTick);
-        }
-        if (exitAlpha <= 0.0F) {
-            if (minecraft.getOverlay() == this) {
-                minecraft.setOverlay(null);
-            }
-            return;
-        }
-        scene.renderFullLoadingScene(g, w, h, alpha, clock.densityScale());
-
-        // 2. Smooth spring-driven progress
-        float rawTarget = finishHandled ? 1.0F : LoadingFx.clamp01(reload.getActualProgress());
-        float displayProgress = LoadingFx.clamp01(progressSpring.step(rawTarget, dt));
-        if (finishHandled) {
-            displayProgress = Math.max(displayProgress, LoadingFx.easeOutCubic(exitElapsed / SURGE_SEC));
-        }
-
-        // 3. Header emblem & brass title with subtle periodic metallic sweep
-        int cx = w / 2;
-        float titleY = h * 0.25F;
-        float titleAppear = LoadingFx.easeOutCubic(LoadingFx.clamp01((enterElapsed - 0.08F) / 0.55F));
-        float titleOffsetY = (1.0F - titleAppear) * 10.0F;
-        float titleAlpha = alpha * titleAppear;
-
-        LoadingFx.drawCenteredScaled(g, minecraft.font, BADGE, cx, titleY - 18.0F + titleOffsetY, 0.85F,
-                LoadingFx.withAlpha(LoadingFx.BRASS_WARM, 0.85F * titleAlpha));
-
-        float titleScale = w < 380 ? 1.55F : 2.10F;
-        LoadingFx.drawCenteredScaled(g, minecraft.font, TITLE, cx, titleY + titleOffsetY, titleScale,
-                LoadingFx.withAlpha(LoadingFx.BRASS_BRIGHT, titleAlpha));
-
-        // Metallic glint sweeping gently over the title band
-        float titleBandW = minecraft.font.width(TITLE) * titleScale + 24.0F;
-        float sweepPhase = (clock.elapsed() % 4.4F) / 1.1F;
-        if (sweepPhase < 1.0F) {
-            LoadingFx.drawDiagonalSweep(g,
-                    cx - titleBandW * 0.5F, titleY - 4.0F + titleOffsetY,
-                    titleBandW, 24.0F,
-                    sweepPhase, 36.0F, LoadingFx.BRASS_BRIGHT, 0.22F * titleAlpha);
-        }
-
-        float ruleHalfW = Math.min(w * 0.28F, 155.0F) * titleAppear;
-        LoadingFx.drawBrassDivider(g, cx, titleY + 25.0F + titleOffsetY, ruleHalfW, titleAlpha);
-
-        // 4. Brass railway + illuminated miniature train + milestone stations
-        float halfRail = Math.min(w * 0.34F, 310.0F);
-        float railX0 = cx - halfRail;
-        float railX1 = cx + halfRail;
-        float railY = h - Mth.clamp(h * 0.24F, 37.0F, 76.0F);
-
-        rail.update(dt, true, displayProgress, railX0, railX1, railY);
-        rail.render(g, minecraft.font, railX0, railX1, railY,
-                true, displayProgress, alpha, finishFlash, MILESTONES);
-
-        // Percent readout nestled above the right end of the rail
-        String percent = String.format("%02d%%", Mth.clamp((int) (displayProgress * 100.0F + 0.5F), 0, 100));
-        LoadingFx.drawScaled(g, minecraft.font, percent,
-                railX1 - minecraft.font.width(percent) * 0.95F, railY - 20.0F, 0.95F,
-                LoadingFx.withAlpha(LoadingFx.BRASS_BRIGHT, 0.92F * alpha), true);
-
-        // Current stage short label above the left end of the rail
-        int stageIdx = Mth.clamp((int) (displayProgress * (MILESTONES.length - 0.001F)), 0, MILESTONES.length - 1);
-        LoadingFx.drawScaled(g, minecraft.font, MILESTONES[stageIdx],
-                railX0, railY - 19.0F, 0.85F,
-                LoadingFx.withAlpha(SreUiStyle.MUTED, 0.90F * alpha), true);
-
-        // 5. Cross-fading flavor tips below milestones
-        drawTip(g, cx, (int) (railY + 24.0F), alpha, now);
-
-        // 6. Subtle warm golden curtain wash during the finish handoff
-        if (finishFlash > 0.01F) {
-            LoadingFx.fillRadialGlow(g, cx, h * 0.50F, w * 0.72F, h * 0.52F,
-                    LoadingFx.withAlpha(LoadingFx.WINDOW_AMBER, 0.16F * finishFlash),
-                    LoadingFx.withAlpha(LoadingFx.WINDOW_AMBER, 0.0F), true);
+            glCopyTexSubImage2D(GL_TEXTURE_2D, 0, 0, 0, 0, 0, width, height);
+        } finally {
+            glBindTexture(GL_TEXTURE_2D, previousTexture);
+            glBindFramebuffer(GL_READ_FRAMEBUFFER, readBuffer);
         }
     }
 
-    private void drawTip(GuiGraphics g, int cx, int y, float alpha, long now) {
-        if (now - tipChangedAt > TIP_INTERVAL_MS) {
-            prevTipIndex = tipIndex;
-            tipIndex = (tipIndex + 1) % TIPS.size();
-            tipChangedAt = now;
+    private void drawExteriorCapture(GuiGraphics graphics, float alpha) {
+        graphics.flush();
+        var shader = RenderSystem.getShader();
+        int texture = RenderSystem.getShaderTexture(0);
+        boolean depth = glIsEnabled(GL_DEPTH_TEST), blend = glIsEnabled(GL_BLEND);
+        int source = glGetInteger(GL_BLEND_SRC_RGB), destination = glGetInteger(GL_BLEND_DST_RGB);
+        int sourceAlpha = glGetInteger(GL_BLEND_SRC_ALPHA), destinationAlpha = glGetInteger(GL_BLEND_DST_ALPHA);
+        try {
+            RenderSystem.disableDepthTest();
+            RenderSystem.enableBlend();
+            RenderSystem.defaultBlendFunc();
+            RenderSystem.setShader(GameRenderer::getPositionTexColorShader);
+            RenderSystem.setShaderTexture(0, exteriorTexture);
+            var position = graphics.pose().last().pose();
+            int w = graphics.guiWidth(), h = graphics.guiHeight(), opacity = Math.round(alpha * 255);
+            var quad = Tesselator.getInstance().begin(VertexFormat.Mode.QUADS, DefaultVertexFormat.POSITION_TEX_COLOR);
+            quad.addVertex(position, 0, h, 0).setUv(0, 0).setColor(255, 255, 255, opacity);
+            quad.addVertex(position, w, h, 0).setUv(1, 0).setColor(255, 255, 255, opacity);
+            quad.addVertex(position, w, 0, 0).setUv(1, 1).setColor(255, 255, 255, opacity);
+            quad.addVertex(position, 0, 0, 0).setUv(0, 1).setColor(255, 255, 255, opacity);
+            BufferUploader.drawWithShader(quad.buildOrThrow());
+        } finally {
+            RenderSystem.setShaderTexture(0, texture);
+            RenderSystem.setShader(() -> shader);
+            GlStateManager._blendFuncSeparate(source, destination, sourceAlpha, destinationAlpha);
+            if (depth) RenderSystem.enableDepthTest();
+            if (!blend) RenderSystem.disableBlend();
         }
-
-        float fade = LoadingFx.smoothstep((now - tipChangedAt) / (float) TIP_FADE_MS);
-        if (fade < 1.0F && prevTipIndex != tipIndex) {
-            drawTipLine(g, TIPS.get(prevTipIndex), cx, y - fade * 6.0F, alpha * (1.0F - fade) * 0.82F);
-        }
-        drawTipLine(g, TIPS.get(tipIndex), cx, y + (1.0F - fade) * 6.0F, alpha * fade * 0.82F);
     }
 
-    private void drawTipLine(GuiGraphics g, String text, int cx, float y, float a) {
-        if (a <= 0.01F) {
-            return;
-        }
-        LoadingFx.drawCenteredScaled(g, minecraft.font, text, cx, y, 0.92F,
-                LoadingFx.withAlpha(SreUiStyle.MUTED, a));
+    public void releaseCapture() {
+        if (exteriorTexture == 0) return;
+        int texture = exteriorTexture;
+        exteriorTexture = 0;
+        if (RenderSystem.isOnRenderThread()) GlStateManager._deleteTexture(texture);
+        else RenderSystem.recordRenderCall(() -> GlStateManager._deleteTexture(texture));
     }
 
     @Override
-    public boolean isPauseScreen() {
-        return !finishHandled;
-    }
-
-    /** Factory preserved for Mod loaders / Mixins. */
-    public static StarRailLoadingOverlay newInstance(Minecraft mc, ReloadInstance ri,
-                                                     Consumer<Optional<Throwable>> handler, boolean fadeIn) {
-        return new StarRailLoadingOverlay(mc, ri, handler, fadeIn);
-    }
+    public boolean isPauseScreen() { return true; }
 }

@@ -134,7 +134,7 @@ g.fill(x + 1, y + 1, x + w - 1, y + 2, 0x33FFE8C0);
 | 元素入场 | `easeOutCubic(t)`，每项延迟 0.08s，水平滑入 22px | Title 菜单项 |
 | hover 过渡 | 每帧插值 `hoverAnim += (target - hoverAnim) * 0.22F` | Title 菜单项 |
 | 面板展开/折叠 | 插值因子 0.18 | Title 日志面板 |
-| 呼吸/脉冲提示 | 正弦波，周期 ~360ms，alpha 0.65~1.0 | Title 继续提示 |
+| 呼吸/脉冲提示 | 正弦波缓慢调节透明度 | 主标题继续提示 |
 | 倒计时紧张感 | ≤10 秒红色闪烁（`tick % 20 < 10`），≤30 秒橙黄 `0xFFFFAA33`，其余 BLUE | 轮选倒计时 |
 | 色彩过渡 | `blendColors(c1, c2, t)`（ARGB 线性插值） | 各屏通用 |
 
@@ -166,12 +166,9 @@ static int blendColors(int c1, int c2, float t) {
 ## 8. 四个样板界面速览
 
 ### 8.1 Title 主标题屏（`StarRailExpressTitleScreen`）
-- 背景：CubeMap 全景（`textures/gui/title/background/panorama_[0-5].png`）或 `video/frame_*.png` 帧动画（20 FPS，`FrameAnimationRenderer`，帧间 alpha 混合）。
-  注意：这两类资源**不在本仓库**里 —— 全景图由外部依赖 `sre_resource` 提供（代码里是 `SRE.id("textures/gui/title/background/panorama")`），帧动画从游戏目录 `<gameDir>/video` 读文件系统，不是 jar 内资源。
-- 全屏渐变遮罩 `0x33000000 → 0x88000010`。
-- 左侧菜单面板（宽 30% / [140,230]px）：菜单项逐个滑入（easeOutCubic + 0.08s 间隔），hover 右移 6px、颜色 `0xE8D5A8 → 0xFFF4DC`。
-- 右侧更新日志面板（宽 32%）：标题栏 24px + 可滚动 Markdown 内容，背景 `0x7A1A1008 → 0xCC8B6914`。
-- 黑屏淡出进入游戏：fadeOut 0.025/tick。
+- `TrainVoxelScene` 统一驱动加载外景和标题/子页走廊；启动加载早于方块图集，从原版类路径读取像素贴图并构建独立的最近邻图集。`TitleTypographyAssets` 只烘焙文字和线条图标，资源重载后失效，失效时不依赖旧纹理。
+- 按键封面只出现一次。左侧索引柱用深色渐变托底，主入口单列、次入口双列；右侧保留实景，公报从右上角打开有惯性和拖拽滚动条的 Markdown 抽屉。
+- `PreWorldUiTheme` 统一判定子页背景和控件范围。子页使用普通 `Screen` 背景入口，或保留可透出走廊的自绘面板，避免满屏不透明底。原版标题屏使用 Minecraft 自带全景；世界内界面不走这套主题。
 
 ### 8.2 游戏介绍屏（`RoleIntroduceScreen`）
 - 左列表右详情双栏；顶部模式标签页（ALL 绿 / MURDER 红 / REPAIR 蓝等模式色）。

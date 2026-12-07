@@ -6,7 +6,6 @@ import net.minecraft.client.renderer.texture.SimpleTexture;
 import net.minecraft.client.resources.metadata.texture.TextureMetadataSection;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.packs.resources.ResourceManager;
-import net.minecraft.util.RandomSource;
 
 import javax.imageio.ImageIO;
 import java.awt.image.BufferedImage;
@@ -14,12 +13,8 @@ import java.io.File;
 import java.io.FileInputStream;
 import java.io.IOException;
 import java.io.InputStream;
-import java.util.Arrays;
-import java.util.Objects;
 
 public class ConfigTexture extends SimpleTexture {
-    public static int randomBackgroundId;
-    public static int prevBackgroundLength;
     // Load textures from the config directory //
     public boolean shouldBlur = false;
 
@@ -36,17 +31,6 @@ public class ConfigTexture extends SimpleTexture {
             } else {
                 sourceFile = new File(EXSREClient.CONFIG_PATH + "/" + this.location.getPath());
             }
-            if (this.location.getPath().equals("background.png") && EXSREClient.CONFIG_PATH.toPath().resolve("backgrounds").toFile().isDirectory()) {
-                if (EXSREClient.CONFIG_PATH.toPath().resolve("backgrounds").toFile().listFiles() != null) {
-                    File[] backgrounds = Arrays.stream(Objects.requireNonNull(EXSREClient.CONFIG_PATH.toPath().resolve("backgrounds").toFile().listFiles())).filter(file -> file.toString().endsWith(".png") || file.toString().endsWith(".jpg") || file.toString().endsWith(".jpeg")).toList().toArray(new File[0]);
-                    if (backgrounds.length > 0) {
-                        if (ConfigTexture.randomBackgroundId == -1 || ConfigTexture.prevBackgroundLength != backgrounds.length) ConfigTexture.randomBackgroundId = RandomSource.create().nextInt(backgrounds.length);
-                        sourceFile = backgrounds[ConfigTexture.randomBackgroundId];
-                        ConfigTexture.prevBackgroundLength = backgrounds.length;
-                    }
-                }
-            }
-
             return new TextureImage(new TextureMetadataSection(shouldBlur, true), readImage(sourceFile));
         } catch (IOException var18) {
             return new TextureImage(var18);
