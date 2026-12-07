@@ -69,7 +69,7 @@ public class InfectedWinChecker {
         // 胜利检测事件
         AllowGameEnd.EVENT.register((serverWorld, winStatus, isLooseEndsMode) -> {
             // 时间耗尽时疫使不阻止，判定乘客胜利
-            if (winStatus == WinStatus.TIME) {
+            if (winStatus == WinStatus.TIME || MomentManager.isPaused(serverWorld, MomentType.INFECTED)) {
                 return WinStatus.NOT_MODIFY;
             }
 
@@ -156,13 +156,14 @@ public class InfectedWinChecker {
      *
      * <p>
      * 时刻由 {@link MomentManager#trigger} 保证一局只触发一次。触发之后，无论场上环境
-     * 是否又达不到触发要求（杀手复活、医生出现、安全时间、亡命徒等），都只保持触发后的
-     * 加速状态与效果并继续推进结算，既不关闭效果、也不再触发一遍开场。
+     * 是否又达不到触发要求（杀手复活、医生出现、安全时间等），都保持触发后的加速状态。
+     * 亡命徒时刻暂停推进与结算，回溯结束后继续原来的时刻。
      * </p>
      */
     private static void updateMoment(ServerLevel level) {
         var gameWorldComponent = SREGameWorldComponent.KEY.maybeGet(level).orElse(null);
-        if (gameWorldComponent == null || !gameWorldComponent.isRunning()) {
+        if (gameWorldComponent == null || !gameWorldComponent.isRunning()
+                || MomentManager.isPaused(level, MomentType.INFECTED)) {
             return;
         }
 
@@ -246,6 +247,7 @@ public class InfectedWinChecker {
         ServerLevel level = target.serverLevel();
         var game = SREGameWorldComponent.KEY.get(level);
         if (game.getGameStatus() != SREGameWorldComponent.GameStatus.ACTIVE
+                || MomentManager.isPaused(level, MomentType.INFECTED)
                 || !game.isRole(target, ModRoles.INFECTED) || !target.isAlive()
                 || !GameUtils.isPlayerAliveAndSurvival(target))
             return false;
@@ -329,7 +331,7 @@ public class InfectedWinChecker {
     /**
      * 检查场上所有非疫使玩家是否都被感染，如果是则触发全部致死并刷新疫使冷却至3秒。
      */
-    static void checkAndTriggerLastInfected(ServerLevel serverWorld, List<ServerPlayer> infectedRolePlayers) {
+    private static void checkAndTriggerLastInfected(ServerLevel serverWorld, List<ServerPlayer> infectedRolePlayers) {
         var gameWorldComponent = SREGameWorldComponent.KEY.get(serverWorld);
         var players = serverWorld.getPlayers(GameUtils::isPlayerAliveAndSurvival);
         int totalNonInfected = 0;
