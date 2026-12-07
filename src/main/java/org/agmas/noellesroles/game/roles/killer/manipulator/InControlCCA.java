@@ -85,6 +85,26 @@ public class InControlCCA implements RoleComponent, ServerTickingComponent {
         KEY.sync(player);
     }
 
+    /**
+     * 若该玩家当前正处于操纵师附身控制中，将其弹回最近安全落点并返回 {@code true}。
+     */
+    public static boolean bounceBackIfControlled(Player player) {
+        if (player == null) {
+            return false;
+        }
+        InControlCCA cca = KEY.maybeGet(player).orElse(null);
+        if (cca == null || !cca.isControlling) {
+            return false;
+        }
+        if (cca.hasSafePos && player instanceof ServerPlayer sp) {
+            cca.verticalVelocity = 0;
+            sp.setDeltaMovement(0, 0, 0);
+            sp.teleportTo(cca.safeX, cca.safeY, cca.safeZ);
+            sp.connection.teleport(cca.safeX, cca.safeY, cca.safeZ, sp.getYRot(), sp.getXRot());
+        }
+        return true;
+    }
+
     @Override
     public void init() {
         this.controller = null;

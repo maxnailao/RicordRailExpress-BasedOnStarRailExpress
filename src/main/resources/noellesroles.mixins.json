@@ -102,6 +102,7 @@
     "roles.werewolfkiller.WolfKnifeStabMixin",
     "roles.thief.DelayedCoinDisplayMixin",
     "roles.thief.ThiefsHonorMixin",
+    "roles.trapper.TrapperTrapGunPayloadMixin",
     "roles.veteran.VeteranKnifeLeftClickMixin",
     "roles.writter.WrittenBookMixin",
     "roles.wushujia.WushujiaHurtMixin",

@@ -37,7 +37,7 @@ import org.agmas.noellesroles.game.roles.killer.imitator.ImitatorPlayerComponent
 import org.agmas.noellesroles.game.roles.killer.imitator.ImitatorSkillRegistry;
 import org.agmas.noellesroles.game.roles.killer.insane_killer.InsaneKillerPlayerComponent;
 import org.agmas.noellesroles.game.roles.killer.stalker.StalkerPlayerComponent;
-import org.agmas.noellesroles.game.roles.killer.trapper.TrapperPlayerComponent;
+import org.agmas.noellesroles.role_data.killer.TrapperRoleData;
 import org.agmas.noellesroles.init.ModItems;
 import org.agmas.noellesroles.role.BounsRoles;
 import org.agmas.noellesroles.role.ModRoles;
@@ -429,11 +429,16 @@ public class SREEvilWarGameMode extends WTLooseEndsGameMode {
                                 false // 是否显示图标
                         ));
             }
-            // 削弱设陷者的开局陷阱数量
+            // 邪恶战争设陷者开局冷却削弱：拌线 35s、泥沼 45s、捕网枪 90s
             else if (role == ModRoles.TRAPPER) {
-                TrapperPlayerComponent trapperPlayerComponent = TrapperPlayerComponent.KEY.get(player);
-                trapperPlayerComponent.trapCharges = 0;
-                trapperPlayerComponent.sync();
+                TrapperRoleData trapperPlayerComponent = io.wifi.starrailexpress.api.data.RoleData
+                        .getNullable(TrapperRoleData.class, player);
+                if (trapperPlayerComponent != null) {
+                    trapperPlayerComponent.tripwireCooldownTicks = TrapperRoleData.PLACE_COOLDOWN_TICKS;
+                    trapperPlayerComponent.mudCooldownTicks = 45 * 20;
+                    trapperPlayerComponent.netGunCooldownTicks = 90 * 20;
+                    trapperPlayerComponent.sync();
+                }
             }
             // 强盗开局自带1层护盾
             else if (role == ModRoles.BANDIT) {

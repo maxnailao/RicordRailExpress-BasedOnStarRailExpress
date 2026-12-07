@@ -59,7 +59,8 @@ public class EntityClearUtils {
                         entity instanceof PurifyBombEntity ||
                         entity instanceof PoisonGasTankEntity ||
                         entity instanceof PoisonGasCloudEntity ||
-                        entity instanceof CalamityMarkEntity ||
+                        entity instanceof org.agmas.noellesroles.content.entity.MudTrapEntity ||
+                        entity instanceof org.agmas.noellesroles.content.entity.TrapperNetEntity ||
                         entity instanceof TripwireTrapEntity ||
                         entity instanceof PuppeteerBodyEntity ||
                         entity instanceof FlashGrenadeEntity ||

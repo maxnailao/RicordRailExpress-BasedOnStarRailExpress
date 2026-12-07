@@ -101,6 +101,12 @@ public class ModEffects {
      */
     public static final Holder<MobEffect> TURN_WEAK = register("turn_weak",
             new SimpleMobEffect(MobEffectCategory.HARMFUL, 0xCC8800));
+    /**
+     * 绊线减速：本游戏 {@code Player#getSpeed} 把原版缓慢按每级 -20% 计算，
+     * 缓慢 VI 会被乘到 0（完全无法移动）。此效果在 {@code PlayerEntityMixin} 中将移速乘以 0.1（-90%）。
+     */
+    public static final Holder<MobEffect> TRIPWIRE_SLOW = register("tripwire_slow",
+            new SimpleMobEffect(MobEffectCategory.HARMFUL, 0xB41E14));
     public static final Holder<MobEffect> USED_BANED = register("used_baned",
             new SimpleMobEffect(MobEffectCategory.HARMFUL, 0xFFFFFF));
     public static final Holder<MobEffect> ONLY_NO_COLLIDE = register("only_no_collide",

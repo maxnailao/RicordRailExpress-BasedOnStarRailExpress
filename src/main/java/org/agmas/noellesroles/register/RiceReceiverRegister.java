@@ -46,7 +46,6 @@ import org.agmas.noellesroles.game.roles.innocence.telegrapher.TelegrapherPlayer
 import org.agmas.noellesroles.game.roles.innocence.veteran.VeteranKnifeHandler;
 import org.agmas.noellesroles.game.roles.killer.conspirator.ConspiratorPlayerComponent;
 import org.agmas.noellesroles.game.roles.killer.stalker.StalkerPlayerComponent;
-import org.agmas.noellesroles.game.roles.killer.trapper.TrapperPlayerComponent;
 import org.agmas.noellesroles.game.roles.neutral.admirer.AdmirerPlayerComponent;
 import org.agmas.noellesroles.game.roles.neutral.puppeteer.PuppeteerPlayerComponent;
 import org.agmas.noellesroles.init.ModItems;
@@ -725,9 +724,11 @@ public class RiceReceiverRegister {
             if (!GameUtils.isPlayerAliveAndSurvival(context.player()))
                 return;
 
-            // 获取设陷者组件并尝试放置陷阱
-            TrapperPlayerComponent trapperComp = ModComponents.TRAPPER.get(context.player());
-            trapperComp.tryPlaceTrap();
+            var trapperComp = io.wifi.starrailexpress.api.data.RoleData.getNullable(
+                    org.agmas.noellesroles.role_data.killer.TrapperRoleData.class, context.player());
+            if (trapperComp != null) {
+                trapperComp.tryPlaceTrap();
+            }
             ConfigWorldComponent.onPlayerUsedSkill(context.player());
         });
 
@@ -745,9 +746,11 @@ public class RiceReceiverRegister {
             if (!GameUtils.isPlayerAliveAndSurvival(context.player()))
                 return;
 
-            // 获取设陷者组件并切换陷阱类型
-            TrapperPlayerComponent trapperComp = ModComponents.TRAPPER.get(context.player());
-            trapperComp.switchTrapType();
+            var trapperComp = io.wifi.starrailexpress.api.data.RoleData.getNullable(
+                    org.agmas.noellesroles.role_data.killer.TrapperRoleData.class, context.player());
+            if (trapperComp != null) {
+                trapperComp.switchTrapType();
+            }
             ConfigWorldComponent.onPlayerUsedSkill(context.player());
         });
 

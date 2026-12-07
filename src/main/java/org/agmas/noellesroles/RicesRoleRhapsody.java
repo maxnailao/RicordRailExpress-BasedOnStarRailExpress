@@ -21,7 +21,7 @@ import org.agmas.noellesroles.game.roles.innocence.super_star.SuperStarPlayerCom
 import org.agmas.noellesroles.game.roles.innocence.telegrapher.TelegrapherPlayerComponent;
 import org.agmas.noellesroles.game.roles.killer.conspirator.ConspiratorPlayerComponent;
 import org.agmas.noellesroles.game.roles.killer.stalker.StalkerPlayerComponent;
-import org.agmas.noellesroles.game.roles.killer.trapper.TrapperPlayerComponent;
+import org.agmas.noellesroles.role_data.killer.TrapperRoleData;
 import org.agmas.noellesroles.game.roles.neutral.admirer.AdmirerPlayerComponent;
 import org.agmas.noellesroles.game.roles.neutral.puppeteer.PuppeteerPlayerComponent;
 import org.agmas.noellesroles.game.roles.neutral.slippery_ghost.SlipperyGhostPlayerComponent;
@@ -372,9 +372,11 @@ public class RicesRoleRhapsody implements ModInitializer {
 
         // ==================== 设陷者角色处理 ====================
         if (role.equals(ModRoles.TRAPPER)) {
-            // 重置设陷者组件
-            TrapperPlayerComponent trapperComponent = ModComponents.TRAPPER.get(player);
-            trapperComponent.init();
+            TrapperRoleData trapperComponent = io.wifi.starrailexpress.api.data.RoleData
+                    .getNullable(TrapperRoleData.class, player);
+            if (trapperComponent != null) {
+                trapperComponent.init();
+            }
         }
 
         // ==================== 明星角色处理 ====================

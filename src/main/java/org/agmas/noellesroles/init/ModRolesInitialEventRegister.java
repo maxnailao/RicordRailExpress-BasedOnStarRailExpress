@@ -55,7 +55,6 @@ import org.agmas.noellesroles.game.roles.killer.insane_killer.InsaneKillerPlayer
 import org.agmas.noellesroles.game.roles.killer.manipulator.ManipulatorPlayerComponent;
 import org.agmas.noellesroles.game.roles.killer.spellbreaker.SpellbreakerPlayerComponent;
 import org.agmas.noellesroles.game.roles.killer.stalker.StalkerPlayerComponent;
-import org.agmas.noellesroles.game.roles.killer.trapper.TrapperPlayerComponent;
 import org.agmas.noellesroles.game.roles.killer.watcher.WatcherPlayerComponent;
 import org.agmas.noellesroles.game.roles.killer.wraith_assassin.WraithAssassinPlayerComponent;
 import org.agmas.noellesroles.game.roles.killer.eling_apex.ElingApexPlayerComponent;
@@ -1529,12 +1528,18 @@ public class ModRolesInitialEventRegister {
                 RoleSkill.skill(SRE.id("trapper_ability"),
                         "skill.noellesroles.trapper.ability",
                         context -> {
-                            return TrapperPlayerComponent.KEY.get(context.player()).tryPlaceTrap();
+                            var data = io.wifi.starrailexpress.api.data.RoleData.getNullable(
+                                    org.agmas.noellesroles.role_data.killer.TrapperRoleData.class, context.player());
+                            return data != null && data.tryPlaceTrap();
                         }).build(),
                 RoleSkill.skill(SRE.id("trapper_toggle_mode"),
                         "skill.noellesroles.trapper.toggle_mode",
                         context -> {
-                            TrapperPlayerComponent.KEY.get(context.player()).switchTrapType();
+                            var data = io.wifi.starrailexpress.api.data.RoleData.getNullable(
+                                    org.agmas.noellesroles.role_data.killer.TrapperRoleData.class, context.player());
+                            if (data != null) {
+                                data.switchTrapType();
+                            }
                             return true;
                         }).shifted(true).announceToSelf(false).showOnHud(false).build());
 

@@ -126,6 +126,10 @@ public abstract class PlayerEntityMixin extends LivingEntity implements PlayerSt
                     speedModifier = 0;
             }
 
+            if (player.hasEffect(ModEffects.TRIPWIRE_SLOW)) {
+                speedModifier *= 0.1f;
+            }
+
             // The game replaces the vanilla movement-speed calculation here, so the priest's
             // acceleration must be applied to this final modifier instead of the attribute.
             if (SREGameWorldComponent.KEY.get(player.level()).isRole(player, ModRoles.PRIEST)) {

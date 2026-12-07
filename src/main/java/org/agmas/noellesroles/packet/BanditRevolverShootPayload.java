@@ -86,20 +86,10 @@ public record BanditRevolverShootPayload(int target) implements CustomPacketPayl
                                 .get(player.level());
                         boolean backfire = false;
                         if (game.isInnocent(target) && !player.isCreative()) {
-                            // \
-                            boolean shouldDrop = false;
+                            // 统一强盗手枪与刽子手掉枪概率为 20%，狂暴期间免疫掉枪
+                            boolean shouldDrop = !ShootingFrenzyPlayerComponent.isInFrenzy(player)
+                                    && player.getRandom().nextFloat() <= 0.2F;
                             boolean shouldDisappear = false;
-                            if (game.isRole(player, ModRoles.BANDIT)) {
-                                shouldDrop = player.getRandom().nextInt(0, 100) <= 70;// 强盗掉枪概率
-                            } else if (game.isRole(player, ModRoles.EXECUTIONER)) {
-                                shouldDisappear = player.getRandom().nextFloat() <= 0.2F;// 刽子手有几率枪消失
-                            } else {
-                                if (ShootingFrenzyPlayerComponent.isInFrenzy(player)) {
-                                    shouldDrop = false;
-                                } else {
-                                    shouldDrop = player.getRandom().nextFloat() <= 0.2F;
-                                }
-                            }
                             if (shouldDisappear) {
                                 if (player.getMainHandItem().is(TMMItemTags.GUNS)) {
                                     player.setItemInHand(InteractionHand.MAIN_HAND, ItemStack.EMPTY);

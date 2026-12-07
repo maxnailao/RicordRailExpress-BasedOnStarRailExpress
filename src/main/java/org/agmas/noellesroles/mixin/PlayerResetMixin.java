@@ -12,7 +12,6 @@ import org.agmas.noellesroles.component.DeathPenaltyComponent;
 import org.agmas.noellesroles.component.ModComponents;
 import org.agmas.noellesroles.component.PlayerVolumeComponent;
 import org.agmas.noellesroles.component.TemporaryEffectPlayerComponent;
-import org.agmas.noellesroles.content.entity.CalamityMarkEntity;
 import org.agmas.noellesroles.content.entity.TripwireTrapEntity;
 import org.agmas.noellesroles.game.roles.innocence.athlete.AthletePlayerComponent;
 import org.agmas.noellesroles.game.roles.innocence.avenger.AvengerPlayerComponent;
@@ -35,7 +34,6 @@ import org.agmas.noellesroles.game.roles.killer.manipulator.ManipulatorPlayerCom
 import org.agmas.noellesroles.game.roles.killer.morphling.MorphlingPlayerComponent;
 import org.agmas.noellesroles.game.roles.killer.skincrawler.SkincrawlerPlayerComponent;
 import org.agmas.noellesroles.game.roles.killer.stalker.StalkerPlayerComponent;
-import org.agmas.noellesroles.game.roles.killer.trapper.TrapperPlayerComponent;
 import org.agmas.noellesroles.game.roles.neutral.admirer.AdmirerPlayerComponent;
 import org.agmas.noellesroles.game.roles.neutral.puppeteer.PuppeteerPlayerComponent;
 import org.agmas.noellesroles.game.roles.neutral.recorder.RecorderPlayerComponent;
@@ -168,9 +166,12 @@ public abstract class PlayerResetMixin {
         AthletePlayerComponent athleteComp = ModComponents.ATHLETE.get(player);
         athleteComp.clear();
 
-        // 清除设陷者组件状态
-        TrapperPlayerComponent trapperComp = ModComponents.TRAPPER.get(player);
-        trapperComp.clearAll();
+        // 清除设陷者状态
+        var trapperData = io.wifi.starrailexpress.api.data.RoleData.getNullable(
+                org.agmas.noellesroles.role_data.killer.TrapperRoleData.class, player);
+        if (trapperData != null) {
+            trapperData.clearAll();
+        }
 
         // 清除窃皮者组件状态（重置抵挡次数等）并通知客户端还原皮肤
         SkincrawlerPlayerComponent skincrawlerComp = ModComponents.SKINCRAWLER.get(player);
@@ -217,8 +218,7 @@ public abstract class PlayerResetMixin {
         List<Entity> toRemove = new ArrayList<>();
 
         for (Entity entity : world.getAllEntities()) {
-            if (entity instanceof CalamityMarkEntity mark) {
-                // 检查是否是该玩家放置的
+            if (entity instanceof org.agmas.noellesroles.content.entity.MudTrapEntity mark) {
                 if (mark.getOwnerUuid().isPresent() &&
                         mark.getOwnerUuid().get().equals(player.getUUID())) {
                     toRemove.add(mark);

@@ -812,6 +812,11 @@ public class ModItems {
             new PassbookItem(new Item.Properties().stacksTo(1)),
             "passbook", TOOLS_GROUP);
 
+    /** 捕网枪：设陷者大招，发射蜘蛛网实体禁锢半径 5 格内玩家 8 秒（150 秒冷却）。 */
+    public static final Item TRAPPER_NET_GUN = register(
+            new org.agmas.noellesroles.content.item.TrapperNetGunItem(new Item.Properties().stacksTo(1)),
+            "trapper_net_gun", TOOLS_GROUP);
+
     /**
      * 药剂素材
      * - 用于药剂相关合成

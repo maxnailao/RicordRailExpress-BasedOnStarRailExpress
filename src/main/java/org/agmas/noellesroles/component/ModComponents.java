@@ -82,7 +82,6 @@ import org.agmas.noellesroles.game.roles.killer.shadow_falcon.ShadowFalconPlayer
 import org.agmas.noellesroles.game.roles.killer.spellbreaker.SpellbreakerPlayerComponent;
 import org.agmas.noellesroles.game.roles.killer.stalker.StalkerPlayerComponent;
 import org.agmas.noellesroles.game.roles.killer.swapper.SwapperPlayerComponent;
-import org.agmas.noellesroles.game.roles.killer.trapper.TrapperPlayerComponent;
 import org.agmas.noellesroles.game.roles.killer.watcher.WatcherPlayerComponent;
 import org.agmas.noellesroles.game.roles.killer.water_ghost.WaterGhostPlayerComponent;
 import org.agmas.noellesroles.game.roles.killer.wizard.WizardPlayerComponent;
@@ -215,10 +214,6 @@ public class ModComponents implements EntityComponentInitializer, WorldComponent
   public static final ComponentKey<AdmirerPlayerComponent> ADMIRER = ComponentRegistry.getOrCreate(
       ResourceLocation.fromNamespaceAndPath(Noellesroles.MOD_ID, "admirer"),
       AdmirerPlayerComponent.class);
-
-  public static final ComponentKey<TrapperPlayerComponent> TRAPPER = ComponentRegistry.getOrCreate(
-      ResourceLocation.fromNamespaceAndPath(Noellesroles.MOD_ID, "trapper"),
-      TrapperPlayerComponent.class);
 
   public static final ComponentKey<SuperStarPlayerComponent> STAR = ComponentRegistry.getOrCreate(
       ResourceLocation.fromNamespaceAndPath(Noellesroles.MOD_ID, "star"),
@@ -961,11 +956,6 @@ public class ModComponents implements EntityComponentInitializer, WorldComponent
     registry.beginRegistration(Player.class, ADMIRER)
         .respawnStrategy(RespawnCopyStrategy.NEVER_COPY)
         .end(AdmirerPlayerComponent::new);
-
-    // 注册设陷者组件 - 存储陷阱和标记状态
-    registry.beginRegistration(Player.class, TRAPPER)
-        .respawnStrategy(RespawnCopyStrategy.NEVER_COPY)
-        .end(TrapperPlayerComponent::new);
 
     // 注册明星组件 - 存储发光状态和技能冷却
     registry.beginRegistration(Player.class, STAR)
