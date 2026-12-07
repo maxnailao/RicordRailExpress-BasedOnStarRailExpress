@@ -871,18 +871,15 @@ public class SREMurderGameMode extends GameMode {
                 if (gameWorldComponent.canAutoAddMoney(player)) {
                     Integer balanceToAdd = GameConstants.getPassiveMoneyTicker().apply(serverWorld.getGameTime());
                     if (balanceToAdd > 0) {
-                        org.agmas.noellesroles.game.economy.MoneyFlow.recordIncome(player,
-                                org.agmas.noellesroles.game.economy.MoneyFlow.IncomeType.PASSIVE, balanceToAdd);
-                        SREPlayerShopComponent.KEY.get(player).addToBalance(balanceToAdd);
+                        SREPlayerShopComponent.KEY.get(player).addToBalance(balanceToAdd,
+                                org.agmas.noellesroles.game.economy.MoneyFlow.IncomeType.PASSIVE);
                     }
                 }
                 if (gameWorldComponent.isRole(player, TMMRoles.VIGILANTE)
                         && !GameUtils.isPlayerEliminated(player)
                         && serverWorld.getGameTime() % VIGILANTE_PASSIVE_MONEY_INTERVAL_TICKS == 0) {
-                    org.agmas.noellesroles.game.economy.MoneyFlow.recordIncome(player,
-                            org.agmas.noellesroles.game.economy.MoneyFlow.IncomeType.PASSIVE,
-                            VIGILANTE_PASSIVE_MONEY_AMOUNT);
-                    SREPlayerShopComponent.KEY.get(player).addToBalance(VIGILANTE_PASSIVE_MONEY_AMOUNT);
+                    SREPlayerShopComponent.KEY.get(player).addToBalance(VIGILANTE_PASSIVE_MONEY_AMOUNT,
+                            org.agmas.noellesroles.game.economy.MoneyFlow.IncomeType.PASSIVE);
                 }
             }
             anyAlive |= GameUtils.isPlayerAliveAndSurvival(player);

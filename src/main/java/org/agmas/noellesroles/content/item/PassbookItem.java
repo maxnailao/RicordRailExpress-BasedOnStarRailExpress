@@ -80,10 +80,10 @@ public class PassbookItem extends Item {
 
         int depositAmount = Math.min(balance, MAX_STORED_BALANCE);
 
-        org.agmas.noellesroles.game.economy.MoneyFlow.recordExpense(player,
-                org.agmas.noellesroles.game.economy.MoneyFlow.ExpenseType.PASSBOOK, depositAmount, null);
         // 仅扣除实际存入的金币
         shopComponent.balance -= depositAmount;
+        org.agmas.noellesroles.game.economy.MoneyFlow.recordExpense(player,
+                org.agmas.noellesroles.game.economy.MoneyFlow.ExpenseType.PASSBOOK, depositAmount, null);
         shopComponent.sync();
 
         // 存入存折

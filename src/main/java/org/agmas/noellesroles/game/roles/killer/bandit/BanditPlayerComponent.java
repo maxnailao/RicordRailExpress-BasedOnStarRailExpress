@@ -87,9 +87,9 @@ public class BanditPlayerComponent implements RoleComponent, ServerTickingCompon
             
             // 增加强盗的金钱
             SREPlayerShopComponent killerShop = SREPlayerShopComponent.KEY.get(player);
+            killerShop.balance += stolenAmount;
             org.agmas.noellesroles.game.economy.MoneyFlow.recordIncome(player,
                     org.agmas.noellesroles.game.economy.MoneyFlow.IncomeType.PLUNDER, stolenAmount);
-            killerShop.balance += stolenAmount;
             killerShop.sync();
 
             // 通知强盗

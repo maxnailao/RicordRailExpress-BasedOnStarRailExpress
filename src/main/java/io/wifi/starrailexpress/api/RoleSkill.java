@@ -1,5 +1,6 @@
 package io.wifi.starrailexpress.api;
 
+import org.agmas.noellesroles.game.economy.MoneyFlow;
 import org.agmas.noellesroles.game.roles.neutral.roulette_devil.RouletteDevilRole;
 
 import io.wifi.starrailexpress.cca.SREAbilityPlayerComponent;
@@ -341,14 +342,17 @@ public final class RoleSkill {
         if (!beforeUse(player, role)) {
             return false;
         }
-        Consumer<RoleSkillContext> consumer = LEGACY_SKILLS.get(role.identifier());
-        if (consumer != null) {
-            consumer.accept(new RoleSkillContext(player, target));
-        } else if (target != null) {
-            AbilityHandler.handlerWithTarget(player, target, possessed);
-        } else if (!RoleMethodDispatcher.callOnAbilityUse(player)) {
-            AbilityHandler.handler(player, possessed);
-        }
+        MoneyFlow.withSkillUse(player, () -> {
+            Consumer<RoleSkillContext> consumer = LEGACY_SKILLS.get(role.identifier());
+            if (consumer != null) {
+                consumer.accept(new RoleSkillContext(player, target));
+            } else if (target != null) {
+                AbilityHandler.handlerWithTarget(player, target, possessed);
+            } else if (!RoleMethodDispatcher.callOnAbilityUse(player)) {
+                AbilityHandler.handler(player, possessed);
+            }
+            return true;
+        });
         afterUse(player, role);
         return true;
     }
@@ -398,8 +402,8 @@ public final class RoleSkill {
             return false;
         }
 
-        boolean used = definition.handler().use(
-                new RoleSkillContext(player, target, definition.id(), phase, skillReady));
+        boolean used = MoneyFlow.withSkillUse(player, () -> definition.handler().use(
+                new RoleSkillContext(player, target, definition.id(), phase, skillReady)));
 
         if (!used) {
             return false;

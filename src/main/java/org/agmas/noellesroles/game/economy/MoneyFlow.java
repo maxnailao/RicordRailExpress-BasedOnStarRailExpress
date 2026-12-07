@@ -1,5 +1,6 @@
 package org.agmas.noellesroles.game.economy;
 
+import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.network.chat.Component;
 import net.minecraft.world.entity.player.Player;
 
@@ -9,6 +10,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
+import java.util.function.BooleanSupplier;
 
 /**
  * 金币收支账本（仅服务端）。
@@ -16,19 +18,8 @@ import java.util.UUID;
  * 会计的「收入」/「支出」技能需要知道目标玩家最近一次的金币从哪来、花到哪去，
  * 而主模组本身不记录金币流水，因此这里维护一份轻量账本。
  * <p>
- * 记录方式两条腿：
- * <ul>
- * <li><b>分类埋点</b>：在已知的金币出入口（击杀、任务、被动、扒窃、偷窃、掠夺、存折、
- * 售货机、商店、技能）就地调用 {@link #recordIncome} / {@link #recordExpense}，
- * 给出准确的分类；这些调用必须紧挨在真正改余额的那一行之前。</li>
- * <li><b>通用兜底</b>：{@code SREPlayerShopComponent#addToBalance(int)} 会调用
- * {@link #onBalanceChange}，凡是没被上面的分类埋点「认领」的变动一律记成「其它收入 / 其它支出」。
- * 认领靠 {@link #PENDING_SKIP}：分类埋点写入游戏刻，只有同刻的余额变动才会被认领，
- * 跨刻自动失效，不会误吞后续无关的收支。</li>
- * </ul>
- * <p>
- * 性能：埋点只在真正发生金币变动时执行；{@link #onBalanceChange} 每次两次 HashMap 访问，
- * 没有逐 tick 遍历、没有额外对象分配（仅在实际写流水时创建 record）。
+ * 每次实际变动记一笔。调用方可指定收支类别，普通变动在施法者的技能处理期间归入技能，
+ * 其他普通变动归入其它收支。
  */
 public final class MoneyFlow {
 
@@ -88,19 +79,7 @@ public final class MoneyFlow {
     private static final Map<UUID, List<IncomeEntry>> INCOME_LOG = new HashMap<>();
     private static final Map<UUID, List<ExpenseEntry>> EXPENSE_LOG = new HashMap<>();
 
-    /**
-     * 分类埋点登记的「待认领」记录：{@code 游戏刻 + 金额 + 方向}。
-     * <p>
-     * 价值在于精确匹配：只有同刻、同金额、同方向的余额变动才会被认领跳过，
-     * 因此同刻内的其它无关收支不会被误吞。
-     */
-    private record Pending(long gameTime, int amount, boolean income) {
-    }
-
-    private static final Map<UUID, List<Pending>> PENDING_SKIP = new HashMap<>();
-
-    /** 单次认领排队上限，防御异常路径堆积 */
-    private static final int MAX_PENDING = 8;
+    private static final ThreadLocal<ServerPlayer> SKILL_ACTOR = new ThreadLocal<>();
 
     private MoneyFlow() {
     }
@@ -108,41 +87,34 @@ public final class MoneyFlow {
     // ==================== 记录（分类埋点） ====================
 
     /**
-     * 记录一条收入流水。仅在服务端生效。
-     * <p>
-     * 必须在真正增加余额之前调用，同一游戏刻内紧随其后的余额变动会被它认领，
-     * 从而不会被通用兜底重复记成「其它收入」。
+     * 记录一笔已发生的金币收入。仅在服务端生效。
      *
      * @param player 收入获得者
      * @param type   收入来源分类
-     * @param amount 金币数量（仅作展示用，可为 0）
+     * @param amount 正数表示实际增加的金币
      */
     public static void recordIncome(Player player, IncomeType type, int amount) {
-        if (player == null || type == null || type == IncomeType.NONE || player.level().isClientSide())
+        if (player == null || type == null || type == IncomeType.NONE || amount <= 0 || player.level().isClientSide())
             return;
         List<IncomeEntry> log = INCOME_LOG.computeIfAbsent(player.getUUID(), k -> new ArrayList<>());
         log.add(new IncomeEntry(type, amount, player.level().getGameTime()));
         trim(log, MAX_ENTRIES);
-        registerPending(player, amount, true);
     }
 
     /**
-     * 记录一条支出流水。仅在服务端生效。
-     * <p>
-     * 必须在真正扣除余额之前调用，行为与 {@link #recordIncome} 一致。
+     * 记录一笔已发生的金币支出。仅在服务端生效。
      *
      * @param player 支出者
      * @param type   支出渠道分类
-     * @param amount 金币数量（仅作展示用，可为 0）
+     * @param amount 正数表示实际扣除的金币
      * @param detail 补充信息，可为 null
      */
     public static void recordExpense(Player player, ExpenseType type, int amount, Component detail) {
-        if (player == null || type == null || type == ExpenseType.NONE || player.level().isClientSide())
+        if (player == null || type == null || type == ExpenseType.NONE || amount <= 0 || player.level().isClientSide())
             return;
         List<ExpenseEntry> log = EXPENSE_LOG.computeIfAbsent(player.getUUID(), k -> new ArrayList<>());
         log.add(new ExpenseEntry(type, amount, detail, player.level().getGameTime()));
         trim(log, MAX_ENTRIES);
-        registerPending(player, -amount, false);
     }
 
     private static void trim(List<?> log, int max) {
@@ -151,75 +123,27 @@ public final class MoneyFlow {
         }
     }
 
-    // ==================== 通用兜底 ====================
+    public static boolean withSkillUse(ServerPlayer actor, BooleanSupplier action) {
+        ServerPlayer previous = SKILL_ACTOR.get();
+        SKILL_ACTOR.set(actor);
+        try {
+            return action.getAsBoolean();
+        } finally {
+            if (previous == null) {
+                SKILL_ACTOR.remove();
+            } else {
+                SKILL_ACTOR.set(previous);
+            }
+        }
+    }
 
-    /**
-     * 余额变动兜底记录。
-     * <p>
-     * 由 {@code SREPlayerShopComponent#addToBalance(int)} 调用：正数记收入、负数记支出。
-     * 若同刻同金额同方向的分类埋点已登记，则认领跳过，不重复记账。
-     */
     public static void onBalanceChange(Player player, int amount) {
-        if (player == null || amount == 0 || player.level().isClientSide())
-            return;
-        if (claimPending(player, amount)) {
-            return; // 本笔已被分类埋点认领
-        }
+        boolean isSkill = player == SKILL_ACTOR.get();
         if (amount > 0) {
-            addIncomeEntry(player, IncomeType.OTHER, amount);
-        } else {
-            addExpenseEntry(player, ExpenseType.OTHER, -amount, null);
+            recordIncome(player, isSkill ? IncomeType.SKILL : IncomeType.OTHER, amount);
+        } else if (amount < 0) {
+            recordExpense(player, isSkill ? ExpenseType.SKILL : ExpenseType.OTHER, -amount, null);
         }
-    }
-
-    /** 登记一笔待认领的分类变动（{@code signedAmount} 带符号：正收入、负支出） */
-    private static void registerPending(Player player, int signedAmount, boolean income) {
-        List<Pending> queue = PENDING_SKIP.computeIfAbsent(player.getUUID(), k -> new ArrayList<>());
-        queue.add(new Pending(player.level().getGameTime(), signedAmount, income));
-        trim(queue, MAX_PENDING);
-    }
-
-    /**
-     * 尝试认领一笔余额变动。
-     * <p>
-     * 必须同刻、同金额、同方向；命中即移除并返回 true。过期（跨刻）登记会被顺手清理，
-     * 因此不会误吞之后的无关收支。
-     */
-    private static boolean claimPending(Player player, int amount) {
-        List<Pending> queue = PENDING_SKIP.get(player.getUUID());
-        if (queue == null || queue.isEmpty())
-            return false;
-        long now = player.level().getGameTime();
-        boolean claimed = false;
-        for (int i = queue.size() - 1; i >= 0; i--) {
-            Pending pending = queue.get(i);
-            if (pending.gameTime() != now) {
-                // 跨刻的登记已经失效，直接丢弃
-                queue.remove(i);
-                continue;
-            }
-            if (!claimed && pending.amount() == amount && pending.income() == (amount > 0)) {
-                queue.remove(i);
-                claimed = true;
-            }
-        }
-        if (queue.isEmpty()) {
-            PENDING_SKIP.remove(player.getUUID());
-        }
-        return claimed;
-    }
-
-    /** 内部使用：只写流水，不登记认领标记（避免自己吞掉自己） */
-    private static void addIncomeEntry(Player player, IncomeType type, int amount) {
-        List<IncomeEntry> log = INCOME_LOG.computeIfAbsent(player.getUUID(), k -> new ArrayList<>());
-        log.add(new IncomeEntry(type, amount, player.level().getGameTime()));
-        trim(log, MAX_ENTRIES);
-    }
-
-    private static void addExpenseEntry(Player player, ExpenseType type, int amount, Component detail) {
-        List<ExpenseEntry> log = EXPENSE_LOG.computeIfAbsent(player.getUUID(), k -> new ArrayList<>());
-        log.add(new ExpenseEntry(type, amount, detail, player.level().getGameTime()));
-        trim(log, MAX_ENTRIES);
     }
 
     // ==================== 查询 ====================
@@ -323,13 +247,11 @@ public final class MoneyFlow {
             return;
         INCOME_LOG.remove(playerId);
         EXPENSE_LOG.remove(playerId);
-        PENDING_SKIP.remove(playerId);
     }
 
     /** 清空全部流水（开局 / 结束时调用） */
     public static void resetAll() {
         INCOME_LOG.clear();
         EXPENSE_LOG.clear();
-        PENDING_SKIP.clear();
     }
 }

@@ -724,9 +724,8 @@ public abstract class GameMode {
                             org.agmas.noellesroles.content.item.Rpg7Item.MAX_MONEY_PER_KILL);
                     gift = org.agmas.noellesroles.content.item.Rpg7Item.MAX_MONEY_PER_KILL;
                 }
-                org.agmas.noellesroles.game.economy.MoneyFlow.recordIncome(killer,
-                        org.agmas.noellesroles.game.economy.MoneyFlow.IncomeType.KILL, gift);
-                SREPlayerShopComponent.KEY.get(killer).addToBalance(gift);
+                SREPlayerShopComponent.KEY.get(killer).addToBalance(gift,
+                        org.agmas.noellesroles.game.economy.MoneyFlow.IncomeType.KILL);
             }
             if (killer != null) {
                 if (shouldReloadDerringer(victim, killer, deathReason)) {

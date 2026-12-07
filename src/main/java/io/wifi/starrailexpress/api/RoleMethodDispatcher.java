@@ -78,9 +78,7 @@ public class RoleMethodDispatcher {
                 SREPlayerShopComponent shopComponent = SREPlayerShopComponent.KEY.get(player);
                 int reward = role instanceof ArsonistRole ? ArsonistRole.TASK_REWARD
                         : (int) ((SREConfig.instance().civilianTaskReward + streakBonus) * rewardMultiplier);
-                org.agmas.noellesroles.game.economy.MoneyFlow.recordIncome(player,
-                        org.agmas.noellesroles.game.economy.MoneyFlow.IncomeType.TASK, reward);
-                shopComponent.addToBalance(reward);
+                shopComponent.addToBalance(reward, org.agmas.noellesroles.game.economy.MoneyFlow.IncomeType.TASK);
             } else if (role.isKiller() && !role.isNeutrals() && !role.isInnocent()) {
                 // 任意平民/中立完成一个任务 -> 每个杀手获得 killerTaskIncome
                 int killerGain = (int) (SREConfig.instance().killerTaskIncome * rewardMultiplier);
@@ -88,9 +86,8 @@ public class RoleMethodDispatcher {
                     player.level().players().forEach(a -> {
                         SRERole aRole = getCurrentRole(a);
                         if (aRole != null && aRole.canUseKiller() && !aRole.isNeutrals() && !aRole.isInnocent()) {
-                            org.agmas.noellesroles.game.economy.MoneyFlow.recordIncome(a,
-                                    org.agmas.noellesroles.game.economy.MoneyFlow.IncomeType.TASK, killerGain);
-                            SREPlayerShopComponent.KEY.get(a).addToBalance(killerGain);
+                            SREPlayerShopComponent.KEY.get(a).addToBalance(killerGain,
+                                    org.agmas.noellesroles.game.economy.MoneyFlow.IncomeType.TASK);
                         }
                     });
                 }

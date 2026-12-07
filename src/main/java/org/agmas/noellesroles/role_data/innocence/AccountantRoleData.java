@@ -173,8 +173,7 @@ public class AccountantRoleData extends SimpleRoleData {
         if (!(player instanceof ServerPlayer serverPlayer))
             return;
 
-        MoneyFlow.recordIncome(player, MoneyFlow.IncomeType.PASSIVE, PASSIVE_INCOME_AMOUNT);
-        SREPlayerShopComponent.KEY.get(player).addToBalance(PASSIVE_INCOME_AMOUNT);
+        SREPlayerShopComponent.KEY.get(player).addToBalance(PASSIVE_INCOME_AMOUNT, MoneyFlow.IncomeType.PASSIVE);
 
         serverPlayer.displayClientMessage(
                 Component.translatable("message.noellesroles.accountant.passive_income", PASSIVE_INCOME_AMOUNT)
@@ -258,8 +257,7 @@ public class AccountantRoleData extends SimpleRoleData {
                     true);
             return false;
         }
-        shopComponent.balance -= SKILL_COST;
-        shopComponent.sync();
+        shopComponent.spendCoins(SKILL_COST, MoneyFlow.ExpenseType.SKILL);
         return true;
     }
 

@@ -6,6 +6,7 @@ import net.minecraft.network.chat.Component;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
+import org.agmas.noellesroles.game.economy.MoneyFlow;
 import org.agmas.noellesroles.init.ModEffects;
 import org.agmas.noellesroles.utils.RoleUtils;
 import org.jetbrains.annotations.NotNull;
@@ -54,7 +55,11 @@ public class ShopEntry extends dev.doctor4t.wathe.util.ShopEntry {
     }
 
     public void spendCurrency(@NotNull Player player) {
-        this.currency.add(player, -this.price());
+        if (this.currency == Currency.MONEY) {
+            SREPlayerShopComponent.KEY.get(player).spendCoins(this.price(), MoneyFlow.ExpenseType.VENDING);
+        } else {
+            this.currency.add(player, -this.price());
+        }
     }
 
     public boolean isSafeTime(@NotNull Player player) {

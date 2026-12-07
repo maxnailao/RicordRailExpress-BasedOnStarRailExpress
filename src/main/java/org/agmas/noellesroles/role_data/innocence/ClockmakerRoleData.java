@@ -121,8 +121,7 @@ public class ClockmakerRoleData extends SimpleRoleData {
         }
 
         // 扣除金币
-        shopComponent.balance -= SKILL_COST;
-        shopComponent.sync();
+        shopComponent.spendCoins(SKILL_COST, org.agmas.noellesroles.game.economy.MoneyFlow.ExpenseType.SKILL);
         // 只有在所有校验通过并扣款后才计入"使用过技能"
         ConfigWorldComponent.onPlayerUsedSkill( (ServerPlayer) player);
 

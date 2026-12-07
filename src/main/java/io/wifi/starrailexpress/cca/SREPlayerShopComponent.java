@@ -20,6 +20,7 @@ import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.sounds.SoundSource;
 import net.minecraft.world.entity.player.Player;
 
+import org.agmas.noellesroles.game.economy.MoneyFlow;
 import org.agmas.noellesroles.init.ModEffects;
 import org.agmas.noellesroles.init.NRSounds;
 import org.jetbrains.annotations.NotNull;
@@ -90,21 +91,38 @@ public class SREPlayerShopComponent implements RoleComponent, ServerTickingCompo
         if (tryConvertWizardBalance(amount)) {
             return;
         }
-        org.agmas.noellesroles.game.economy.MoneyFlow.onBalanceChange(this.player, amount);
-        this.setBalance(this.balance + amount);
+        updateBalance(this.balance + amount);
+        MoneyFlow.onBalanceChange(this.player, amount);
+    }
+
+    public void addToBalance(int amount, MoneyFlow.IncomeType incomeType) {
+        if (amount < 0) {
+            addToBalance(amount);
+        } else if (amount > 0 && !tryConvertWizardBalance(amount)) {
+            updateBalance(this.balance + amount);
+            MoneyFlow.recordIncome(this.player, incomeType, amount);
+        }
+    }
+
+    public void spendCoins(int amount, MoneyFlow.ExpenseType expenseType) {
+        if (amount < 0) {
+            addToBalance(-amount);
+        } else if (amount > 0 && !tryConvertWizardBalance(-amount)) {
+            updateBalance(this.balance - amount);
+            MoneyFlow.recordExpense(this.player, expenseType, amount, null);
+        }
     }
 
     public void setBalance(int amount) {
         if (tryConvertWizardBalance(amount)) {
             return;
         }
+        updateBalance(amount);
+    }
+
+    private void updateBalance(int amount) {
         if (this.balance != amount) {
             this.balance = amount;
-            // try{
-            // throw new RuntimeException("Hello!");
-            // }catch(Exception e){
-            // SRE.LOGGER.info("Balance {}",amount,e);
-            // }
             this.sync();
         }
     }
@@ -202,10 +220,8 @@ public class SREPlayerShopComponent implements RoleComponent, ServerTickingCompo
                 && entry.canDisplay(this.player) && entry.canBuy(this.player) && !entry.isSafeTime(this.player)
                 && entry.onBuy(this.player)) {
             this.total_cost += price;
-            org.agmas.noellesroles.game.economy.MoneyFlow.recordExpense(this.player,
-                    org.agmas.noellesroles.game.economy.MoneyFlow.ExpenseType.SHOP, price,
-                    entry.stack().getDisplayName());
             this.balance -= price;
+            MoneyFlow.recordExpense(this.player, MoneyFlow.ExpenseType.SHOP, price, entry.stack().getDisplayName());
             // 手榴弹购买后记录购买时间
             if (entry.stack().is(TMMItems.GRENADE)) {
                 this.grenadeLastPurchaseTime = player.level().getGameTime();

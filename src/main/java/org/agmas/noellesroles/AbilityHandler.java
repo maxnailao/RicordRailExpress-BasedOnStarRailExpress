@@ -255,8 +255,7 @@ public class AbilityHandler {
                         NoellesRolesConfig.HANDLER.instance().recallerMarkCooldown);
                 recallerPlayerComponent.setPosition();
             } else if (playerShopComponent.balance >= 100) {
-                playerShopComponent.balance -= 100;
-                playerShopComponent.sync();
+                playerShopComponent.spendCoins(100, org.agmas.noellesroles.game.economy.MoneyFlow.ExpenseType.SKILL);
                 abilityPlayerComponent.cooldown = GameConstants.getInTicks(0,
                         NoellesRolesConfig.HANDLER.instance().recallerTeleportCooldown);
                 recallerPlayerComponent.teleport();

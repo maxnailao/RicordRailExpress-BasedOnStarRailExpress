@@ -171,9 +171,6 @@ public class ModPacketsReciever {
               } else {
                 if (OnVendingMachinesBuyItems.EVENT.invoker().allowBuy(player, entry)) {
                   if (entry.onBuy(player)) {
-                    org.agmas.noellesroles.game.economy.MoneyFlow.recordExpense(player,
-                        org.agmas.noellesroles.game.economy.MoneyFlow.ExpenseType.VENDING,
-                        entry.price(), null);
                     entry.spendCurrency(player);
                     player.displayClientMessage(Component.translatable("noellesroles.bought_item")
                         .withStyle(ChatFormatting.GREEN), true);
