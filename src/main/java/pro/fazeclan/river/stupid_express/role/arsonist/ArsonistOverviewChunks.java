@@ -1,6 +1,8 @@
 package pro.fazeclan.river.stupid_express.role.arsonist;
 
+import net.fabricmc.fabric.api.entity.event.v1.ServerEntityWorldChangeEvents;
 import net.fabricmc.fabric.api.event.lifecycle.v1.ServerLifecycleEvents;
+import net.fabricmc.fabric.api.event.lifecycle.v1.ServerTickEvents;
 import net.fabricmc.fabric.api.networking.v1.PayloadTypeRegistry;
 import net.fabricmc.fabric.api.networking.v1.ServerPlayConnectionEvents;
 import net.fabricmc.fabric.api.networking.v1.ServerPlayNetworking;
@@ -24,19 +26,22 @@ import java.util.Comparator;
 import java.util.HashMap;
 import java.util.IdentityHashMap;
 import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 
 /**
  * 纵火犯短过场的只读区块预览，不添加票据、不改变服务端视距或玩家追踪。
- * 初始化时注册一次；服务端主线程先 prepare，再发轨道/Intro；结束、取消及传送前 restore。
+ * 服务端主线程先发缓存准备包，再发镜头轨道；已加载的预览区块随后分批发送。
  * 过场期间应固定玩家本体，避免原版移动/其它相机系统重新设置客户端缓存中心。
  */
 public final class ArsonistOverviewChunks {
     public static final int MAX_RADIUS = 32;
     public static final int MAX_SNAPSHOTS = 512;
+    private static final int SEND_BUDGET_PER_TICK = 96;
     private static final Logger LOGGER = LoggerFactory.getLogger(ArsonistOverviewChunks.class);
     private static final Map<ServerPlayer, Preview> ACTIVE = new IdentityHashMap<>();
+    private static final LinkedHashSet<ServerPlayer> PENDING = new LinkedHashSet<>();
     private static boolean registered;
 
     private ArsonistOverviewChunks() {}
@@ -89,8 +94,16 @@ public final class ArsonistOverviewChunks {
         PayloadTypeRegistry.playC2S().register(FinishC2S.ID, FinishC2S.CODEC);
         ServerPlayNetworking.registerGlobalReceiver(FinishC2S.ID,
                 (packet, context) -> restore(context.player()));
-        ServerPlayConnectionEvents.DISCONNECT.register((handler, server) -> ACTIVE.remove(handler.player));
-        ServerLifecycleEvents.SERVER_STOPPED.register(server -> ACTIVE.clear());
+        ServerTickEvents.END_SERVER_TICK.register(server -> sendPending());
+        ServerEntityWorldChangeEvents.AFTER_PLAYER_CHANGE_WORLD.register((player, from, to) -> restore(player));
+        ServerPlayConnectionEvents.DISCONNECT.register((handler, server) -> {
+            PENDING.remove(handler.player);
+            ACTIVE.remove(handler.player);
+        });
+        ServerLifecycleEvents.SERVER_STOPPED.register(server -> {
+            PENDING.clear();
+            ACTIVE.clear();
+        });
     }
 
     /** 只扫描实际 XZ 矩形内、距地图中心不超过 32 区块的已加载 FULL 区块。 */
@@ -113,15 +126,14 @@ public final class ArsonistOverviewChunks {
         }
         candidates.sort(Comparator.comparingLong(pos ->
                 (long) (pos.x - centerX) * (pos.x - centerX) + (long) (pos.z - centerZ) * (pos.z - centerZ)));
-        List<ClientboundLevelChunkWithLightPacket> packets = new ArrayList<>();
+        List<ChunkPos> previewPositions = new ArrayList<>();
         int unavailable = 0;
         int omitted = 0;
         for (ChunkPos pos : candidates) {
-            LevelChunk chunk = level.getChunkSource().getChunkNow(pos.x, pos.z);
-            if (chunk == null) {
+            if (level.getChunkSource().getChunkNow(pos.x, pos.z) == null) {
                 unavailable++;
-            } else if (packets.size() < MAX_SNAPSHOTS) {
-                packets.add(snapshot(level, chunk));
+            } else if (previewPositions.size() < MAX_SNAPSHOTS) {
+                previewPositions.add(pos);
             } else {
                 omitted++;
             }
@@ -131,72 +143,91 @@ public final class ArsonistOverviewChunks {
                 || area.minZ < (centerZ - MAX_RADIUS) * 16.0
                 || area.maxZ > (centerZ + MAX_RADIUS + 1) * 16.0;
         if (unavailable > 0 || omitted > 0 || clipped) {
-            LOGGER.warn("纵火犯俯瞰预览不完整：发送 {}，未加载 FULL {}，超过快照上限 {}，范围裁剪 {}；不额外加载区块",
-                    packets.size(), unavailable, omitted, clipped);
+            LOGGER.warn("纵火犯俯瞰预览不完整：已排队 {}，未加载 FULL {}，超过快照上限 {}，范围裁剪 {}；不额外加载区块",
+                    previewPositions.size(), unavailable, omitted, clipped);
         }
-        Map<Long, ClientboundLevelChunkWithLightPacket> sharedBackups = new HashMap<>();
-        List<ChunkPos> previewPositions = packets.stream().map(packet -> new ChunkPos(packet.getX(), packet.getZ())).toList();
         for (ServerPlayer viewer : viewers) {
             if (viewer == null || viewer.serverLevel() != level || viewer.hasDisconnected()
                     || !ServerPlayNetworking.canSend(viewer, PrepS2C.ID)
                     || !ServerPlayNetworking.canSend(viewer, RestoreS2C.ID)) continue;
             restore(viewer);
-            if (packets.isEmpty()) continue;
+            if (previewPositions.isEmpty()) continue;
             int normalRadius = viewer.getChunkTrackingView() instanceof ChunkTrackingView.Positioned view
                     ? view.viewDistance() : level.getServer().getPlayerList().getViewDistance();
             // 原版通常为 2..32；不缩小其它模组设置的更大缓存，以免丢弃无法有界恢复的原区块。
             if (normalRadius < 2 || normalRadius > MAX_RADIUS) continue;
             ChunkPos origin = viewer.getChunkTrackingView() instanceof ChunkTrackingView.Positioned view
                     ? view.center() : viewer.chunkPosition();
-            int temporaryStorageRadius = Math.max(normalRadius, renderRadius) + 3;
-            int originalStorageRadius = normalRadius + 3;
-            Map<Long, ClientboundLevelChunkWithLightPacket> displaced = new LinkedHashMap<>();
-            for (ChunkPos pos : previewPositions) {
-                int oldX = displacedCoordinate(pos.x, origin.x, temporaryStorageRadius);
-                int oldZ = displacedCoordinate(pos.z, origin.z, temporaryStorageRadius);
-                if ((oldX == pos.x && oldZ == pos.z)
-                        || Math.abs(oldX - origin.x) > originalStorageRadius
-                        || Math.abs(oldZ - origin.z) > originalStorageRadius) continue;
-                long key = ChunkPos.asLong(oldX, oldZ);
-                ClientboundLevelChunkWithLightPacket backup = sharedBackups.get(key);
-                if (backup == null) {
-                    LevelChunk original = level.getChunkSource().getChunkNow(oldX, oldZ);
-                    if (original == null) continue;
-                    backup = snapshot(level, original);
-                    sharedBackups.put(key, backup);
-                }
-                displaced.put(key, backup);
-            }
-            ACTIVE.put(viewer, new Preview(level, origin, normalRadius, previewPositions, displaced));
             // 同一连接有序发包；Fabric 接收器在客户端主线程直接完成准备，不再二次异步排队。
             ServerPlayNetworking.send(viewer, new PrepS2C(level.dimension().location(), centerX, centerZ,
                     renderRadius, normalRadius, origin.x, origin.z));
-            for (ClientboundLevelChunkWithLightPacket packet : packets) viewer.connection.send(packet);
+            ACTIVE.put(viewer, new Preview(level, origin, normalRadius, renderRadius, previewPositions));
+            PENDING.add(viewer);
         }
+    }
+
+    private static void sendPending() {
+        if (PENDING.isEmpty()) return;
+        Map<ServerLevel, Map<Long, ClientboundLevelChunkWithLightPacket>> snapshots = new IdentityHashMap<>();
+        // 每次轮到一名观众就处理一格，预算在所有观众与维度间共享。
+        for (int remaining = SEND_BUDGET_PER_TICK; remaining > 0 && !PENDING.isEmpty(); remaining--) {
+            ServerPlayer viewer = PENDING.removeFirst();
+            Preview preview = ACTIVE.get(viewer);
+            if (viewer.hasDisconnected() || viewer.serverLevel() != preview.level) {
+                restore(viewer);
+                continue;
+            }
+            ChunkPos pos = preview.candidates.get(preview.next++);
+            Map<Long, ClientboundLevelChunkWithLightPacket> shared = snapshots.computeIfAbsent(preview.level,
+                    level -> new HashMap<>());
+            var packet = snapshotIfLoaded(preview.level, pos.toLong(), shared);
+            if (packet != null) {
+                backupDisplaced(preview, pos, shared);
+                viewer.connection.send(packet);
+                preview.sent.add(pos);
+            }
+            if (preview.next < preview.candidates.size()) PENDING.add(viewer);
+        }
+    }
+
+    private static void backupDisplaced(Preview preview, ChunkPos pos,
+            Map<Long, ClientboundLevelChunkWithLightPacket> snapshots) {
+        int oldX = displacedCoordinate(pos.x, preview.origin.x, preview.storageRadius);
+        int oldZ = displacedCoordinate(pos.z, preview.origin.z, preview.storageRadius);
+        if ((oldX == pos.x && oldZ == pos.z) || !withinOriginalStorage(preview, oldX, oldZ)) return;
+        long key = ChunkPos.asLong(oldX, oldZ);
+        if (preview.displaced.containsKey(key)) return;
+        var backup = snapshotIfLoaded(preview.level, key, snapshots);
+        if (backup != null) preview.displaced.put(key, backup);
+    }
+
+    private static boolean withinOriginalStorage(Preview preview, int x, int z) {
+        return Math.abs(x - preview.origin.x) <= preview.normalRadius + 3
+                && Math.abs(z - preview.origin.z) <= preview.normalRadius + 3;
     }
 
     /** 幂等；先恢复客户端中心/半径，再补回循环缓存中被预览覆盖的原区块（最多 512 个）。 */
     public static void restore(ServerPlayer viewer) {
         if (viewer == null) return;
         requireServerThread(viewer.serverLevel());
+        PENDING.remove(viewer);
         Preview preview = ACTIVE.remove(viewer);
         if (preview == null || viewer.hasDisconnected()) return;
-        boolean sameLevel = viewer.serverLevel() == preview.level();
+        boolean sameLevel = viewer.serverLevel() == preview.level;
         if (sameLevel) {
-            for (ChunkPos pos : preview.positions()) {
-                if (Math.abs(pos.x - preview.origin().x) > preview.normalRadius() + 3
-                        || Math.abs(pos.z - preview.origin().z) > preview.normalRadius() + 3) {
+            for (ChunkPos pos : preview.sent) {
+                if (!withinOriginalStorage(preview, pos.x, pos.z)) {
                     viewer.connection.send(new ClientboundForgetLevelChunkPacket(pos));
                 }
             }
         }
-        ServerPlayNetworking.send(viewer, new RestoreS2C(preview.level().dimension().location(),
-                preview.origin().x, preview.origin().z, preview.normalRadius()));
+        ServerPlayNetworking.send(viewer, new RestoreS2C(preview.level.dimension().location(),
+                preview.origin.x, preview.origin.z, preview.normalRadius));
         if (!sameLevel) return; // 绝不把旧维度快照塞进重生后的新世界。
-        for (Map.Entry<Long, ClientboundLevelChunkWithLightPacket> entry : preview.displaced().entrySet()) {
+        for (Map.Entry<Long, ClientboundLevelChunkWithLightPacket> entry : preview.displaced.entrySet()) {
             ChunkPos pos = new ChunkPos(entry.getKey());
-            LevelChunk current = preview.level().getChunkSource().getChunkNow(pos.x, pos.z);
-            viewer.connection.send(current == null ? entry.getValue() : snapshot(preview.level(), current));
+            LevelChunk current = preview.level.getChunkSource().getChunkNow(pos.x, pos.z);
+            viewer.connection.send(current == null ? entry.getValue() : snapshot(preview.level, current));
         }
     }
 
@@ -207,6 +238,14 @@ public final class ArsonistOverviewChunks {
 
     private static ClientboundLevelChunkWithLightPacket snapshot(ServerLevel level, LevelChunk chunk) {
         return new ClientboundLevelChunkWithLightPacket(chunk, level.getChunkSource().getLightEngine(), null, null);
+    }
+
+    private static ClientboundLevelChunkWithLightPacket snapshotIfLoaded(ServerLevel level, long key,
+            Map<Long, ClientboundLevelChunkWithLightPacket> snapshots) {
+        return snapshots.computeIfAbsent(key, packed -> {
+            LevelChunk chunk = level.getChunkSource().getChunkNow(ChunkPos.getX(packed), ChunkPos.getZ(packed));
+            return chunk == null ? null : snapshot(level, chunk);
+        });
     }
 
     private static boolean validBounds(AABB area) {
@@ -225,6 +264,22 @@ public final class ArsonistOverviewChunks {
         return ResourceLocation.fromNamespaceAndPath("stupid_express", path);
     }
 
-    private record Preview(ServerLevel level, ChunkPos origin, int normalRadius, List<ChunkPos> positions,
-                           Map<Long, ClientboundLevelChunkWithLightPacket> displaced) {}
+    private static final class Preview {
+        final ServerLevel level;
+        final ChunkPos origin;
+        final int normalRadius;
+        final int storageRadius;
+        final List<ChunkPos> candidates;
+        final List<ChunkPos> sent = new ArrayList<>();
+        final Map<Long, ClientboundLevelChunkWithLightPacket> displaced = new LinkedHashMap<>();
+        int next;
+
+        Preview(ServerLevel level, ChunkPos origin, int normalRadius, int renderRadius, List<ChunkPos> candidates) {
+            this.level = level;
+            this.origin = origin;
+            this.normalRadius = normalRadius;
+            this.storageRadius = Math.max(normalRadius, renderRadius) + 3;
+            this.candidates = candidates;
+        }
+    }
 }
