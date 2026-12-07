@@ -151,6 +151,12 @@ public class RoleInitialItems {
             items.add(() -> FunnyItems.BOWEN_BADGE.getDefaultInstance());
             INITIAL_ITEMS_MAP.put(ModRoles.JOJO, items);
         }
+        {
+            // 滞时鬼 - 开局携带无限耐久监控剪刀
+            List<Supplier<ItemStack>> delayerItems = new ArrayList<>();
+            delayerItems.add(() -> ModItems.CAMERA_SHEARS.getDefaultInstance());
+            INITIAL_ITEMS_MAP.put(ModRoles.DELAYER, delayerItems);
+        }
 
         {
             // 里昂 - 左轮手枪（死亡时掉落；草药为自定义物品，不随手枪一起掉落）

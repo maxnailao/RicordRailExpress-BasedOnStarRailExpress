@@ -118,8 +118,8 @@ public class SREPlayerShopComponent implements RoleComponent, ServerTickingCompo
             return false;
         }
         if (amount > 0) {
-            org.agmas.noellesroles.component.ModComponents.WIZARD.get(this.player).addMana(
-                    amount * org.agmas.noellesroles.config.NoellesRolesConfig.HANDLER.instance().wizardManaPerCoin);
+            var wiz = io.wifi.starrailexpress.api.data.RoleData.getNullable(org.agmas.noellesroles.role_data.killer.WizardRoleData.class, this.player);
+            if (wiz != null) wiz.addMana(amount * org.agmas.noellesroles.config.NoellesRolesConfig.HANDLER.instance().wizardManaPerCoin);
         }
         if (this.balance != 0) {
             this.balance = 0;

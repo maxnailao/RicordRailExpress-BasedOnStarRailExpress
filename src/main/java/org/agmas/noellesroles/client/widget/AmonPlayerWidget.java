@@ -1,5 +1,21 @@
+/*
+ * This program is free software: you can redistribute it and/or modify
+ * it under the terms of the GNU General Public License as published by
+ * the Free Software Foundation, either version 3 of the License, or
+ * (at your option) any later version.
+ *
+ * This program is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+ * GNU General Public License for more details.
+ *
+ * You should have received a copy of the GNU General Public License
+ * along with this program.  If not, see <https://www.gnu.org/licenses/>.
+ */
+
 package org.agmas.noellesroles.client.widget;
 
+import io.wifi.starrailexpress.api.data.RoleData;
 import io.wifi.starrailexpress.client.gui.screen.ingame.LimitedInventoryScreen;
 import io.wifi.starrailexpress.util.ShopEntry;
 import net.fabricmc.fabric.api.client.networking.v1.ClientPlayNetworking;
@@ -11,7 +27,7 @@ import net.minecraft.client.gui.components.PlayerFaceRenderer;
 import net.minecraft.client.multiplayer.PlayerInfo;
 import net.minecraft.client.player.AbstractClientPlayer;
 import net.minecraft.network.chat.Component;
-import org.agmas.noellesroles.game.roles.neutral.amon.AmonPlayerComponent;
+import org.agmas.noellesroles.role_data.neutral.AmonRoleData;
 import org.agmas.noellesroles.init.ModEffects;
 import org.agmas.noellesroles.packet.AmonSelectTargetC2SPacket;
 import org.jetbrains.annotations.NotNull;
@@ -42,8 +58,8 @@ public class AmonPlayerWidget extends Button {
         AbstractClientPlayer player = Minecraft.getInstance().player;
         if (player == null) return;
 
-        AmonPlayerComponent comp = AmonPlayerComponent.KEY.get(player);
-        boolean possessed = comp.clientPossessTarget != null
+        AmonRoleData comp = RoleData.getNullable(AmonRoleData.class, player);
+        boolean possessed = comp != null && comp.clientPossessTarget != null
                 && comp.clientPossessTarget.equals(targetPlayer.getProfile().getId());
 
         super.renderWidget(context, mouseX, mouseY, delta);

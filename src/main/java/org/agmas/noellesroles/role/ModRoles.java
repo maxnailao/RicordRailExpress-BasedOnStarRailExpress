@@ -837,7 +837,7 @@ public class ModRoles {
             SRERole.MoodType.FAKE, // 假心情
             Integer.MAX_VALUE, // 无限冲刺
             true // 隐藏计分板
-    )).setCanSeeCoin(false).setComponentKey(ModComponents.WIZARD).setCanBeRandomedByOtherRoles(false)
+    )).setCanSeeCoin(false).setRoleData(org.agmas.noellesroles.role_data.killer.WizardRoleData::new).setCanBeRandomedByOtherRoles(false)
             .setDefaultMax(1).setDefaultEnableChance(2500);
 
     /**
@@ -904,7 +904,7 @@ public class ModRoles {
             SRERole.MoodType.FAKE, // 真实心情
             Integer.MAX_VALUE, // 无限冲刺时间
             true // 不隐藏计分板
-    )).setCanSeeCoin(true).setComponentKey(ModComponents.DIO)
+    )).setCanSeeCoin(true)
             .setRoleData(org.agmas.noellesroles.role_data.killer.DIORoleData::new)
             .setOccupiedRoleCount(2).setCanSeeBodyDeathReason(true)
             .setCanBeRandomedByOtherRoles(false).setDefaultMax(0);
@@ -1090,7 +1090,7 @@ public class ModRoles {
             SRERole.MoodType.FAKE,
             Integer.MAX_VALUE, // 无限冲刺 / 疲劳
             true // 隐藏计分板
-    )).setComponentKey(ModComponents.DELAYER).setCanSeeCoin(true).setDefaultMax(1).setDefaultEnableChance(8000);
+    )).setRoleData(org.agmas.noellesroles.role_data.killer.DelayerRoleData::new).setCanSeeCoin(true).setDefaultMax(1).setDefaultEnableChance(8000);
     public static SRERole ELF = TMMRoles.registerRole(
             new NormalRole(ELF_ID, new Color(106, 255, 179).getRGB(),
                     true, false, SRERole.MoodType.REAL,
@@ -1592,7 +1592,7 @@ public class ModRoles {
             SRERole.MoodType.REAL, // 真实心情
             TMMRoles.CIVILIAN.getMaxSprintTime(), // 标准冲刺时间
             false // 不隐藏计分板
-    )).setCanSeeCoin(true);
+    )).setRoleData(org.agmas.noellesroles.role_data.killer.DelayerRoleData::new).setCanSeeCoin(true);
 
     /**
      * 消防员角色
@@ -3164,7 +3164,7 @@ public class ModRoles {
             return itemStacks;
         }
     }, "lord_of_mysteries")
-            .setComponentKey(org.agmas.noellesroles.game.roles.neutral.amon.AmonPlayerComponent.KEY)
+            .setRoleData(org.agmas.noellesroles.role_data.neutral.AmonRoleData::new)
             .setNeutrals(true).setNeutralForKiller(false)
             .setCanSeeTeammateKiller(false).setCanPickUpRevolver(false)
             // 阿蒙透视：允许使用直觉开关（高亮范围由 InstinctRenderer 限定为被标记的宿主）

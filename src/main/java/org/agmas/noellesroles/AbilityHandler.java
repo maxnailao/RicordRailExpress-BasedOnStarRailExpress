@@ -22,13 +22,12 @@ import org.agmas.noellesroles.content.entity.WheelchairEntity;
 import org.agmas.noellesroles.game.roles.innocence.alchemist.AlchemistPlayerComponent;
 import org.agmas.noellesroles.game.roles.innocence.jade_general.JadeGeneralPlayerComponent;
 import org.agmas.noellesroles.game.roles.innocence.recaller.RecallerPlayerComponent;
-import org.agmas.noellesroles.game.roles.killer.delayer.DelayerPlayerComponent;
-import org.agmas.noellesroles.game.roles.killer.wizard.WizardPlayerComponent;
+import io.wifi.starrailexpress.api.data.RoleData;
+import org.agmas.noellesroles.role_data.killer.WizardRoleData;
 import org.agmas.noellesroles.game.roles.innocence.shushi.ShuShiPlayerComponent;
 import org.agmas.noellesroles.game.roles.killer.imitator.ImitatorPlayerComponent;
 import org.agmas.noellesroles.game.roles.killer.recall_killer.RecallKillerPlayerComponent;
 import org.agmas.noellesroles.game.roles.killer.spellbreaker.SpellbreakerPlayerComponent;
-import org.agmas.noellesroles.game.roles.killer.wizard.WizardPlayerComponent;
 import org.agmas.noellesroles.game.roles.neutral.raven.RavenPlayerComponent;
 import org.agmas.noellesroles.game.roles.vigilante.ghost_eye.GhostEyePlayerComponent;
 import org.agmas.noellesroles.game.roles.neutral.nian_shou.NianShouPlayerComponent;
@@ -284,31 +283,8 @@ public class AbilityHandler {
             }
             return;
         }
-        if (gameWorldComponent.isRole(player, ModRoles.DELAYER)
-                && abilityPlayerComponent.cooldown <= 0) {
-            DelayerPlayerComponent delayer = ModComponents.DELAYER.get(player);
-            if (delayer.isAnchored()) {
-                return; // 已锚定，等待回溯
-            }
-            SREPlayerShopComponent shop = SREPlayerShopComponent.KEY.get(player);
-            int cost = NoellesRolesConfig.HANDLER.instance().delayerRewindCost;
-            if (shop.balance < cost) {
-                player.displayClientMessage(
-                        Component.translatable("message.noellesroles.delayer.no_money", cost)
-                                .withStyle(ChatFormatting.RED),
-                        true);
-                return;
-            }
-            shop.balance -= cost;
-            shop.sync();
-            abilityPlayerComponent.cooldown = GameConstants.getInTicks(0,
-                    NoellesRolesConfig.HANDLER.instance().delayerRewindCooldown);
-            delayer.anchor();
-            return;
-        }
         if (gameWorldComponent.isRole(player, ModRoles.WIZARD)) {
-            WizardPlayerComponent wizard = ModComponents.WIZARD.get(player);
-            wizard.castSelectedSpell();
+            RoleData.getOptional(WizardRoleData.class, player).ifPresent(WizardRoleData::castSelectedSpell);
             return;
         }
         if (gameWorldComponent.isRole(player, ModRoles.RAVEN)) {

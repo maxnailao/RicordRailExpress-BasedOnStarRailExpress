@@ -1,26 +1,30 @@
+/*
+ * This program is free software: you can redistribute it and/or modify
+ * it under the terms of the GNU General Public License as published by
+ * the Free Software Foundation, either version 3 of the License, or
+ * (at your option) any later version.
+ *
+ * This program is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+ * GNU General Public License for more details.
+ *
+ * You should have received a copy of the GNU General Public License
+ * along with this program.  If not, see <https://www.gnu.org/licenses/>.
+ */
+
 package org.agmas.noellesroles.content.item;
 
-import io.wifi.starrailexpress.SRE;
-import io.wifi.starrailexpress.content.block.SmallDoorBlock;
-import io.wifi.starrailexpress.content.block_entity.SmallDoorBlockEntity;
-import io.wifi.starrailexpress.index.TMMSounds;
 import io.wifi.starrailexpress.util.AdventureUsable;
-import net.minecraft.core.BlockPos;
-import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.server.level.ServerLevel;
-import net.minecraft.sounds.SoundSource;
 import net.minecraft.util.Mth;
 import net.minecraft.world.InteractionHand;
-import net.minecraft.world.InteractionResult;
 import net.minecraft.world.InteractionResultHolder;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
-import net.minecraft.world.item.context.UseOnContext;
 import net.minecraft.world.level.Level;
-import net.minecraft.world.level.block.state.BlockState;
-import net.minecraft.world.level.block.state.properties.DoubleBlockHalf;
 import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec3;
 import org.agmas.noellesroles.content.item.ora.OraPunchManager;
@@ -31,9 +35,6 @@ import org.agmas.noellesroles.init.FunnyItems;
  * 被绑定目标无法移动，并始终固定在使用者前方。开门等其他特性仍由方块侧检测本物品。
  * <p>
  * <b>不限职业</b>：连打状态由 {@link OraPunchManager} 按玩家 UUID 维护，拿到物品的人都能用。
- * <p>
- * 原本的「波纹勋章」蓄力冲刺（蓄力 3 秒挥拳 + 旋转冲刺）已整体移除，改为欧拉连打；
- * 潜行右键小门卡门（{@link #useOn}）保持不变。
  */
 public class BowenBadgeItem extends Item implements AdventureUsable {
 
@@ -106,53 +107,4 @@ public class BowenBadgeItem extends Item implements AdventureUsable {
         player.push(kNorm * force, 0.0, mNorm * force);
         player.hurtMarked = true;
     }
-
-    @Override
-    public InteractionResult useOn(UseOnContext context) {
-        Player player = context.getPlayer();
-        Level world = context.getLevel();
-        BlockPos pos = context.getClickedPos();
-        BlockState state = world.getBlockState(pos);
-        if (player.getCooldowns().isOnCooldown(FunnyItems.BOWEN_BADGE))
-            return InteractionResult.PASS;
-        player.getCooldowns().addCooldown(FunnyItems.BOWEN_BADGE, 20);
-        if (state.getBlock() instanceof SmallDoorBlock) {
-            BlockPos lowerPos = state.getValue(SmallDoorBlock.HALF) == DoubleBlockHalf.LOWER ? pos : pos.below();
-            if (world.getBlockEntity(lowerPos) instanceof SmallDoorBlockEntity entity) {
-                if (player.isShiftKeyDown()) {
-                    entity.jam();
-
-                    if (!player.isCreative()) {
-                        if (SRE.REPLAY_MANAGER != null) {
-                            SRE.REPLAY_MANAGER.recordItemUse(player.getUUID(), BuiltInRegistries.ITEM.getKey(this));
-                        }
-
-                    }
-
-                    if (!world.isClientSide)
-                        world.playSound(null, lowerPos.getX() + .5f, lowerPos.getY() + 1, lowerPos.getZ() + .5f,
-                                TMMSounds.ITEM_LOCKPICK_DOOR, SoundSource.BLOCKS, 1f, 1f);
-                    return InteractionResult.SUCCESS;
-                }
-            }
-
-            return InteractionResult.PASS;
-        }
-
-        return super.useOn(context);
-    }
-    // public InteractionResult useOn(UseOnContext context) {
-    // Player player = context.getPlayer();
-    // Level world = context.getLevel();
-    // BlockPos pos = context.getClickedPos();
-    // BlockState state = world.getBlockState(pos);
-    // if (state.getBlock() instanceof SmallDoorBlock) {
-    // return InteractionResult.PASS;
-    // } else {
-    // if (player != null) {
-    // context.getItemInHand().hurtAndBreak(1, player, EquipmentSlot.MAINHAND);
-    // }
-    // return super.useOn(context);
-    // }
-    // }
 }

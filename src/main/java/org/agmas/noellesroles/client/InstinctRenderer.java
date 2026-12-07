@@ -39,7 +39,8 @@ import org.agmas.noellesroles.game.roles.killer.executioner.ExecutionerPlayerCom
 import org.agmas.noellesroles.game.roles.killer.insane_killer.InsaneKillerPlayerComponent;
 import org.agmas.noellesroles.game.roles.killer.manipulator.ManipulatorPlayerComponent;
 import org.agmas.noellesroles.game.roles.neutral.admirer.AdmirerPlayerComponent;
-import org.agmas.noellesroles.game.roles.neutral.amon.AmonPlayerComponent;
+import io.wifi.starrailexpress.api.data.RoleData;
+import org.agmas.noellesroles.role_data.neutral.AmonRoleData;
 import org.agmas.noellesroles.game.roles.neutral.candlebearer.CandleBearerPlayerComponent;
 import org.agmas.noellesroles.game.roles.neutral.cuckoo.CuckooEggData;
 import org.agmas.noellesroles.game.roles.neutral.kidnapper.KidnappedCCA;
@@ -218,7 +219,7 @@ public class InstinctRenderer {
             if (!(target instanceof Player targetPlayer) || !GameUtils.isPlayerAliveAndSurvival(targetPlayer))
                 return -1;
             // 时之虫名单只同步给阿蒙本人，客户端镜像即权威判据。
-            AmonPlayerComponent amon = ModComponents.AMON.maybeGet(self).orElse(null);
+            AmonRoleData amon = RoleData.getNullable(AmonRoleData.class, self);
             if (amon == null)
                 return -2;
             return amon.isClientMarked(targetPlayer.getUUID()) ? ModRoles.AMON.color() : -2;
@@ -1126,18 +1127,11 @@ public class InstinctRenderer {
                         }
                     }
                 }
-                // JOJO
-                if (SREClient.gameComponent.isRole(self, ModRoles.JOJO)) {
-                    if (GameUtils.isPlayerAliveAndSurvival(target_player)) {
-                        if (target_player.distanceTo(self) <= 3) {
-                            if (SREClient.gameComponent.isRole(target_player, ModRoles.DIO)) {
-                                if (self.hasEffect(ModEffects.SKILL_BANED)) {
-                                    return -1;
-                                }
-                                return ModRoles.DIO.color();
-                            }
-                        }
-                    }
+                // JOJO / DIO 双方不再互相透视
+                if (SREClient.gameComponent.isRole(self, ModRoles.JOJO)
+                        && GameUtils.isPlayerAliveAndSurvival(target_player)
+                        && SREClient.gameComponent.isRole(target_player, ModRoles.DIO)) {
+                    return -2;
                 }
 
                 // 智力障碍患者：技能探查到的有刀玩家红色高亮
@@ -1548,10 +1542,9 @@ public class InstinctRenderer {
                     } else if (target_role.isNeutralForKiller()) {
                         return Color.ORANGE.getRGB();
                     } else {
-                        if (SREClient.gameComponent.isRole(self, ModRoles.DIO)) {
-                            if (RoleUtils.compareRole(target_role, ModRoles.JOJO)) {
-                                return Color.CYAN.getRGB();
-                            }
+                        if (SREClient.gameComponent.isRole(self, ModRoles.DIO)
+                                && RoleUtils.compareRole(target_role, ModRoles.JOJO)) {
+                            return -2;
                         }
                         if (SREGameTimeComponent.KEY.get(client.level).getTime() >= GameConstants
                                 .getFurandoruSafeLine()) {

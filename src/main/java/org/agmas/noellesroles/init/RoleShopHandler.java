@@ -60,6 +60,7 @@ import org.agmas.noellesroles.game.roles.neutral.mercenary.MercenaryPlayerCompon
 import org.agmas.noellesroles.game.roles.neutral.phantom_musician.PhantomMusicianPlayerComponent;
 import org.agmas.noellesroles.role.BounsRoles;
 import org.agmas.noellesroles.role.ModRoles;
+import org.agmas.noellesroles.role_data.killer.WizardRoleData;
 import org.agmas.noellesroles.role.TraitorAndModifiers;
 import org.agmas.noellesroles.role.touhou.RedHouseRoles;
 import org.agmas.noellesroles.role_data.innocence.FirefighterRoleData;
@@ -1875,7 +1876,6 @@ public class RoleShopHandler {
                     return SREPlayerShopComponent.useBlackout(player);
                 }
             });
-            SHOP.add(new ShopEntry(ModItems.CAMERA_SHEARS.getDefaultInstance(), 25, ShopEntry.Type.TOOL));
             SHOP.add(new ShopEntry(TMMItems.FIRECRACKER.getDefaultInstance(), 15, ShopEntry.Type.TOOL));
             SHOP.add(new ShopEntry(TMMItems.CROWBAR.getDefaultInstance(), 35, ShopEntry.Type.TOOL));
             SHOP.add(new ShopEntry(TMMItems.LOCKPICK.getDefaultInstance(), 80, ShopEntry.Type.TOOL));
@@ -2795,6 +2795,37 @@ public class RoleShopHandler {
                     ModRoles.DIO_ID, entries);
         }
 
+        // 承太郎商店：波纹之力 50 金币，背包已有不可买，购买冷却 90 秒
+        {
+            List<ShopEntry> entries = new ArrayList<>();
+            entries.add(new ShopEntry(ModItems.HAMOON.getDefaultInstance(), 50, ShopEntry.Type.TOOL) {
+                static final int BUY_COOLDOWN = 90 * 20;
+
+                @Override
+                public boolean canBuy(@NotNull Player player) {
+                    if (io.wifi.starrailexpress.util.SREItemUtils.hasItem(player, ModItems.HAMOON)) {
+                        setFailedMessage(Component.translatable("message.noellesroles.hamoon.already_owned"));
+                        return false;
+                    }
+                    if (player.getCooldowns().isOnCooldown(ModItems.HAMOON)) {
+                        setFailedMessage(Component.translatable("message.tip.purchase_failed.cooldown"));
+                        return false;
+                    }
+                    return super.canBuy(player);
+                }
+
+                @Override
+                public boolean onBuy(@NotNull Player player) {
+                    if (!RoleUtils.insertStackInFreeSlot(player, this.stack().copy())) {
+                        return false;
+                    }
+                    player.getCooldowns().addCooldown(ModItems.HAMOON, BUY_COOLDOWN);
+                    return true;
+                }
+            });
+            ShopContent.customEntries.put(ModRoles.JOJO_ID, entries);
+        }
+
         // 女仆咲夜商店
         {
             List<ShopEntry> entries = new ArrayList<>();
@@ -3519,20 +3550,13 @@ public class RoleShopHandler {
             ShopContent.customEntries.put(TraitorAndModifiers.TRAITOR.identifier(), TRAITOR_SHOP);
         }
 
-        // 巫师商店
+        // 巫师商店：法术快捷施法（金币恒为 0，实际消耗法力）
         {
             var WIZARD_SHOP = new ArrayList<ShopEntry>();
-            WIZARD_SHOP.add(new ShopEntry(Items.BARRIER.getDefaultInstance(), Integer.MAX_VALUE, ShopEntry.Type.TOOL) {
-                @Override
-                public boolean canDisplay(@NotNull Player player) {
-                    return false;
-                }
-
-                @Override
-                public boolean canBuy(@NotNull Player player) {
-                    return false;
-                }
-            });
+            WIZARD_SHOP.add(wizardSpellEntry(Items.SNOWBALL, "frost", WizardRoleData.Spell.FROST));
+            WIZARD_SHOP.add(wizardSpellEntry(Items.COAL, "shadow", WizardRoleData.Spell.SHADOW));
+            WIZARD_SHOP.add(wizardSpellEntry(Items.FIRE_CHARGE, "explosion", WizardRoleData.Spell.EXPLOSION));
+            WIZARD_SHOP.add(wizardSpellEntry(Items.ENDER_PEARL, "blink", WizardRoleData.Spell.BLINK));
             ShopContent.customEntries.put(ModRoles.WIZARD_ID, WIZARD_SHOP);
         }
 
@@ -3992,5 +4016,32 @@ public class RoleShopHandler {
                 java.util.Optional.empty(),
                 java.util.List.of(new net.minecraft.world.effect.MobEffectInstance(effect, duration, amplifier))));
         return stack;
+        }
+
+    private static ShopEntry wizardSpellEntry(net.minecraft.world.item.Item icon, String nameKey,
+            WizardRoleData.Spell spell) {
+        ItemStack stack = new ItemStack(icon);
+        stack.set(DataComponents.CUSTOM_NAME,
+                Component.translatable("shop.noellesroles.wizard." + nameKey));
+        stack.set(DataComponents.LORE, new ItemLore(
+                java.util.List.of(Component.translatable("shop.noellesroles.wizard." + nameKey + ".desc")
+                        .withStyle(ChatFormatting.GRAY))));
+        return new ShopEntry(stack, 0, ShopEntry.Type.TOOL) {
+            @Override
+            public boolean onBuy(@NotNull Player player) {
+                if (!(player instanceof ServerPlayer serverPlayer)) {
+                    return false;
+                }
+                SREGameWorldComponent gameWorldComponent = SREGameWorldComponent.KEY.get(player.level());
+                if (!gameWorldComponent.isRole(player, ModRoles.WIZARD)) {
+                    return false;
+                }
+                var comp = io.wifi.starrailexpress.api.data.RoleData.getNullable(WizardRoleData.class, serverPlayer);
+                if (comp == null) {
+                    return false;
+                }
+                return comp.quickCast(spell);
+            }
+        };
     }
 }

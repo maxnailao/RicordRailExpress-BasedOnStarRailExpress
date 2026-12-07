@@ -613,8 +613,8 @@ public class ModPacketsReciever {
             return;
           if (!gameWorldComponent.isRole(context.player(), ModRoles.WIZARD))
             return;
-          var wizard = org.agmas.noellesroles.component.ModComponents.WIZARD.get(context.player());
-          if (wizard.selectedSpell != org.agmas.noellesroles.game.roles.killer.wizard.WizardPlayerComponent.Spell.ARMOR)
+          var wizard = io.wifi.starrailexpress.api.data.RoleData.getNullable(org.agmas.noellesroles.role_data.killer.WizardRoleData.class, context.player());
+          if (wizard == null || wizard.selectedSpell != org.agmas.noellesroles.role_data.killer.WizardRoleData.Spell.ARMOR)
             return;
           var target = context.player().level().getPlayerByUUID(payload.player());
           if (target instanceof ServerPlayer stp) {
@@ -634,7 +634,7 @@ public class ModPacketsReciever {
         return;
       if (!gameWorldComponent.isRole(player, ModRoles.WIZARD))
         return;
-      ModComponents.WIZARD.get(player).cycleSpell();
+      io.wifi.starrailexpress.api.data.RoleData.getOptional(org.agmas.noellesroles.role_data.killer.WizardRoleData.class, player).ifPresent(org.agmas.noellesroles.role_data.killer.WizardRoleData::cycleSpell);
     });
 
     ServerPlayNetworking.registerGlobalReceiver(ModPackets.MANIPULATOR_PACKET, (payload, context) -> {
@@ -669,8 +669,8 @@ public class ModPacketsReciever {
       SREGameWorldComponent gameWorldComponent = (SREGameWorldComponent) SREGameWorldComponent.KEY
           .get(context.player().level());
       if (gameWorldComponent.isRole(context.player(), ModRoles.AMON)) {
-        org.agmas.noellesroles.game.roles.neutral.amon.AmonPlayerComponent.KEY
-            .get(context.player()).setPossessTarget(payload.player());
+        var amonData = io.wifi.starrailexpress.api.data.RoleData.getNullable(org.agmas.noellesroles.role_data.neutral.AmonRoleData.class, context.player());
+        if (amonData != null) amonData.setPossessTarget(payload.player());
       }
     });
 

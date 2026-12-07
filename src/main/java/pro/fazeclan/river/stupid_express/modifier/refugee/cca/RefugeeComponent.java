@@ -41,7 +41,9 @@ import org.agmas.noellesroles.api.time.TimeRewind;
 import org.agmas.noellesroles.api.time.TimeRewindAreaSnapshot;
 import org.agmas.noellesroles.api.time.TimeRewindSnapshot;
 import org.agmas.noellesroles.component.DefibrillatorComponent;
+import io.wifi.starrailexpress.api.data.RoleData;
 import org.agmas.noellesroles.game.moment.MomentManager;
+import org.agmas.noellesroles.role_data.neutral.AmonRoleData;
 import org.agmas.noellesroles.game.roles.neutral.pelican.PelicanManager;
 import org.agmas.noellesroles.game.transition.LooseEndAwakenPayload;
 import org.agmas.noellesroles.game.transition.LooseEndOmenPayload;
@@ -74,6 +76,7 @@ public class RefugeeComponent implements AutoSyncedComponent, ServerTickingCompo
 
     private final HashMap<UUID, PlayerStatsBeforeRefugee> players_stats = new HashMap<>();
     private final HashMap<UUID, TimeRewindSnapshot> playerSnapshots = new HashMap<>();
+    private final HashMap<UUID, CompoundTag> suspendedAmons = new HashMap<>();
     private TimeRewindAreaSnapshot areaSnapshot;
     private final Level level;
 
@@ -87,6 +90,7 @@ public class RefugeeComponent implements AutoSyncedComponent, ServerTickingCompo
         this.isPendingRestore = false;
         this.wasTimeFrozen = false;
         this.lastTime = -1;
+        this.suspendedAmons.clear();
         clearSnapshots();
     }
 
@@ -400,6 +404,13 @@ public class RefugeeComponent implements AutoSyncedComponent, ServerTickingCompo
             if (isAlive) {
                 PlayerStatsBeforeRefugee stats = PlayerStatsBeforeRefugee.SaveFromPlayer(player, true);
                 players_stats.put(player.getUUID(), stats);
+                AmonRoleData amon = RoleData.getNullable(AmonRoleData.class, player);
+                if (amon != null) {
+                    CompoundTag amonState = new CompoundTag();
+                    amon.writeToRewindNbt(amonState, player.registryAccess());
+                    suspendedAmons.put(player.getUUID(), amonState);
+                    amon.suspendForRefugee();
+                }
                 player.stopRiding();
                 player.stopSleeping();
                 try {
@@ -450,6 +461,13 @@ public class RefugeeComponent implements AutoSyncedComponent, ServerTickingCompo
                 }
             }
         }
+        for (var entry : suspendedAmons.entrySet()) {
+            ServerPlayer sp = serverLevel.getServer().getPlayerList().getPlayer(entry.getKey());
+            if (sp == null || !gameWorldComponent.isRole(sp, ModRoles.AMON)) continue;
+            AmonRoleData amon = RoleData.getNullable(AmonRoleData.class, sp);
+            if (amon != null) amon.resumeAfterRefugee(entry.getValue());
+        }
+        suspendedAmons.clear();
         TimeRewindAreaSnapshot capturedArea = areaSnapshot;
         clearSnapshots();
         if (capturedArea != null) {

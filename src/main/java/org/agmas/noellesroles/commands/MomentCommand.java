@@ -20,7 +20,8 @@ import org.agmas.noellesroles.game.roles.neutral.infected.InfectedWinChecker;
 import org.agmas.noellesroles.role.ModRoles;
 import org.agmas.noellesroles.role.touhou.RedHouseRoles;
 import org.agmas.noellesroles.game.roles.innocence.ghost.GhostPlayerComponent;
-import org.agmas.noellesroles.game.roles.neutral.amon.AmonPlayerComponent;
+import io.wifi.starrailexpress.api.data.RoleData;
+import org.agmas.noellesroles.role_data.neutral.AmonRoleData;
 import org.agmas.noellesroles.game.roles.neutral.corruptcop.CorruptCopPlayerComponent;
 import org.agmas.noellesroles.utils.RoleUtils;
 
@@ -124,7 +125,7 @@ public class MomentCommand {
 
         private boolean start(ServerPlayer target) {
             return switch (this) {
-                case AMON -> AmonPlayerComponent.KEY.get(target).forceStartMoment();
+                case AMON -> RoleData.getOptional(AmonRoleData.class, target).map(AmonRoleData::forceStartMoment).orElse(false);
                 case DEVIL_SISTER -> GhostPlayerComponent.KEY.get(target).forceStartFuranMoment();
                 case CORRUPT_COP -> CorruptCopPlayerComponent.KEY.get(target).forceStartMoment();
                 case ARSONIST -> {

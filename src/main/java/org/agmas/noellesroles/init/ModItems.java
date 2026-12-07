@@ -189,6 +189,10 @@ public class ModItems {
     public static final Item PATROLLER_REVOLVER = register(
             new PatrollerRevolverItem((new Item.Properties()).stacksTo(1)), "patroller_revolver",
             WEAPONS_GROUP);
+    /** 波纹之力（承太郎商店道具，50 金币，购买冷却 90s，使用冷却 60s）。 */
+    public static final Item HAMOON = register(
+            new HamoonItem(new Item.Properties().stacksTo(1)),
+            "hamoon", ROLE_ITEMS_GROUP);
     public static final Item ROAD_ROLLER = register(
             new RoadRollerItem(new Item.Properties().stacksTo(1)), "road_roller", ROLE_ITEMS_GROUP);
     public static final Item SHERIFF_REVOLVER = register(

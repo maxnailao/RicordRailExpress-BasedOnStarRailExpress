@@ -547,21 +547,27 @@ public class NoellesRolesConfig implements ConfigData {
     /** Wizard - Shadow spell cooldown in seconds */
     public int wizardShadowCooldownSeconds = 90;
     /** Wizard - Explosion! spell minimum mana to cast */
-    public int wizardExplosionMinMana = 350;
+    public int wizardExplosionMinMana = 400;
     /** Percent of current mana spent by Explosion! */
-    public int wizardExplosionManaPercentCost = 80;
+    public int wizardExplosionManaPercentCost = 85;
     /** Wizard - Explosion! spell cooldown in seconds */
-    public int wizardExplosionCooldownSeconds = 150;
+    public int wizardExplosionCooldownSeconds = 180;
     /** Wizard - Nine-ring fireball max travel range in blocks */
     public double wizardFireballRange = 25.0;
     /** Wizard - Nine-ring fireball explosion radius in blocks */
-    public double wizardFireballRadius = 4.0;
+    public double wizardFireballRadius = 3.5;
     /** Wizard - Max players killed by one nine-ring fireball */
-    public int wizardFireballMaxKills = 8;
+    public int wizardFireballMaxKills = 3;
     /** Wizard - Mana gained from drinking a potion */
     public int wizardPotionManaGain = 150;
     /** Wizard - Potion attack-immunity window in seconds */
     public int wizardPotionImmuneSeconds = 60;
+    /** Wizard - Blink spell flat mana cost */
+    public int wizardBlinkCost = 80;
+    /** Wizard - Blink spell cooldown in seconds */
+    public int wizardBlinkCooldownSeconds = 15;
+    /** Wizard - Blink spell max distance in blocks */
+    public double wizardBlinkDistance = 8.0;
 
     // ==================== Undead Lord (亡灵之主) ====================
     /** Undead Lord - Raise-from-corpse skill cooldown in seconds */

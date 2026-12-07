@@ -49,7 +49,9 @@ import org.agmas.noellesroles.game.roles.innocence.salted_fish.SaltedFishPlayerC
 import org.agmas.noellesroles.game.roles.innocence.kalabiqiumiao.KalabiqiumiaoPlayerComponent;
 import org.agmas.noellesroles.game.roles.innocence.shushi.ShuShiPlayerComponent;
 import org.agmas.noellesroles.game.roles.killer.blood_feudist.BloodFeudistPlayerComponent;
-import org.agmas.noellesroles.game.roles.killer.dio.DIOPlayerComponent;
+import org.agmas.noellesroles.role_data.killer.DIORoleData;
+import org.agmas.noellesroles.role_data.killer.DelayerRoleData;
+import org.agmas.noellesroles.role_data.neutral.AmonRoleData;
 import org.agmas.noellesroles.game.roles.killer.executioner.ExecutionerPlayerComponent;
 import org.agmas.noellesroles.game.roles.killer.insane_killer.InsaneKillerPlayerComponent;
 import org.agmas.noellesroles.game.roles.killer.manipulator.ManipulatorPlayerComponent;
@@ -171,8 +173,7 @@ public class ModRolesInitialEventRegister {
             }
 
             if (role.identifier().equals(ModRoles.DIO.identifier())) {
-                var tpc = DIOPlayerComponent.KEY.get(player);
-                tpc.init();
+                RoleData.getOptional(DIORoleData.class, player).ifPresent(DIORoleData::init);
             }
             if (role.identifier().equals(RedHouseRoles.HOAN_MEIRIN.identifier())) {
                 var tpc = HoanMeirinPlayerComponent.KEY.get(player);
@@ -404,7 +405,7 @@ public class ModRolesInitialEventRegister {
                 ModComponents.RAVEN.get(player).init();
             }
             if (role.equals(ModRoles.AMON)) {
-                ModComponents.AMON.get(player).init();
+                RoleData.getOptional(AmonRoleData.class, player).ifPresent(AmonRoleData::init);
             }
             if (role.equals(ModRoles.WRAITH_ASSASSIN)) {
                 ModComponents.WRAITH_ASSASSIN.get(player).init();
@@ -862,7 +863,7 @@ public class ModRolesInitialEventRegister {
                     ServerPlayer player = context.player();
                     if (player.isSpectator())
                         return false;
-                    var comp = org.agmas.noellesroles.game.roles.neutral.amon.AmonPlayerComponent.KEY.get(player);
+                    var comp = RoleData.getNullable(AmonRoleData.class, player);
                     if (comp == null)
                         return false;
                     // G 键始终执行种时之虫（附身期间不夺舍，夺舍改用 Shift+G）
@@ -878,7 +879,7 @@ public class ModRolesInitialEventRegister {
                     ServerPlayer player = context.player();
                     if (player.isSpectator())
                         return false;
-                    var comp = org.agmas.noellesroles.game.roles.neutral.amon.AmonPlayerComponent.KEY.get(player);
+                    var comp = RoleData.getNullable(AmonRoleData.class, player);
                     if (comp == null)
                         return false;
                     if (!comp.isPossessing())
@@ -1854,7 +1855,7 @@ public class ModRolesInitialEventRegister {
                     ServerPlayer player = context.player();
                     if (player.getCooldowns().isOnCooldown(Items.CLOCK))
                         return false;
-                    return TimeStopEffect.tryTriggerStart(player, 20 * 3,
+                    return TimeStopEffect.tryTriggerStart(player, 20 * 5,
                             Component.translatable("hud.noellesroles.jojo.the_world")
                                     .withStyle(ChatFormatting.GOLD, ChatFormatting.BOLD));
                 }).cooldownSeconds(240).build());
@@ -1864,9 +1865,33 @@ public class ModRolesInitialEventRegister {
                 SRE.id("dio_timestop"),
                 "skill.noellesroles.dio.timestop",
                 context -> {
-                    DIOPlayerComponent.KEY.get(context.player()).tryActivateTimeStop();
+                    RoleData.getOptional(DIORoleData.class, context.player()).ifPresent(DIORoleData::tryActivateTimeStop);
                     return true;
                 }).build());
+
+        // 滞时鬼技能注册：锚定当前状态，延迟后沿原路平滑回溯（详见 DelayerRoleData）
+        RoleSkill.register(ModRoles.DELAYER,
+                RoleSkill.skill(SRE.id("delayer_anchor"), "skill.noellesroles.delayer.anchor", context -> {
+                    ServerPlayer player = context.player();
+                    if (player.isSpectator() || !GameUtils.isPlayerAliveAndSurvival(player))
+                        return false;
+                    var delayer = RoleData.getNullable(DelayerRoleData.class, player);
+                    if (delayer == null || delayer.isAnchored())
+                        return false;
+                    SREPlayerShopComponent shop = SREPlayerShopComponent.KEY.get(player);
+                    int cost = 75;
+                    if (shop.balance < cost) {
+                        player.displayClientMessage(
+                                Component.translatable("message.noellesroles.delayer.no_money", cost)
+                                        .withStyle(ChatFormatting.RED),
+                                true);
+                        return false;
+                    }
+                    shop.balance -= cost;
+                    shop.sync();
+                    delayer.anchor();
+                    return true;
+                }).cooldownSeconds(120).showOnHud(true).build());
 
         // 武术家技能注册：心流状态，10s持续，冷却60s
         RoleSkill.register(ModRoles.WUSHUJIA, RoleSkill.skill(

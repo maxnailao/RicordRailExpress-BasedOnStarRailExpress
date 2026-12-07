@@ -627,6 +627,11 @@ public class NoellesrolesClient implements ClientModInitializer {
         org.agmas.noellesroles.client.ClientEmbalmerPaletteState.register();
         ModRoles.EMBALMER.setInventoryScreenExtensionFactory(
                 org.agmas.noellesroles.client.rolescreen.EmbalmerRoleScreenExtension::new);
+        ModRoles.WIZARD.setInventoryScreenExtensionFactory(
+                org.agmas.noellesroles.client.rolescreen.WizardRoleScreenExtension::new);
+        ModRoles.AMON.setInventoryScreenExtensionFactory(
+                org.agmas.noellesroles.client.rolescreen.AmonRoleScreenExtension::new);
+        org.agmas.noellesroles.client.HamoonClientFx.register();
         ClientSkincrawlerState.register();
         SaltedFishClientHandle.register();
         KalabiqiumiaoClientHandle.register();
@@ -1379,8 +1384,8 @@ public class NoellesrolesClient implements ClientModInitializer {
             player.stopUsingItem();
             TimeStopEffect.effectStatedTime = payload.times();
 
-            TimeStopEffect.canMovePlayers.clear();
-            TimeStopEffect.canMovePlayers.addAll(payload.uuids());
+            TimeStopEffect.clientCanMovePlayers.clear();
+            TimeStopEffect.clientCanMovePlayers.addAll(payload.uuids());
         });
 
         // 注册打开物品展示 ui网络包处理
@@ -1585,7 +1590,7 @@ public class NoellesrolesClient implements ClientModInitializer {
                         player -> {
                             if (client.player.hasEffect((ModEffects.TIME_STOP))) {
                                 if (clientPositions.containsKey(player.getUUID())
-                                        && !TimeStopEffect.canMovePlayers.contains(player.getUUID())) {
+                                        && !TimeStopEffect.clientCanMovePlayers.contains(player.getUUID())) {
                                     player.setPos(clientPositions.get(player.getUUID()));
                                 }
                             }
@@ -2150,7 +2155,7 @@ public class NoellesrolesClient implements ClientModInitializer {
     public static void clearTimeStopCache() {
         Minecraft.getInstance().execute(() -> {
             clientPositions.clear();
-            TimeStopEffect.canMovePlayers.clear();
+            TimeStopEffect.clientCanMovePlayers.clear();
             TimeStopEffect.freezeStatedTime = 0;
             TimeStopEffect.freezeMaxTime = 0;
             lastTimeStopRenderPlayer.clear();

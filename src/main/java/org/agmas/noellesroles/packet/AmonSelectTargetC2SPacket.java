@@ -1,3 +1,18 @@
+/*
+ * This program is free software: you can redistribute it and/or modify
+ * it under the terms of the GNU General Public License as published by
+ * the Free Software Foundation, either version 3 of the License, or
+ * (at your option) any later version.
+ *
+ * This program is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+ * GNU General Public License for more details.
+ *
+ * You should have received a copy of the GNU General Public License
+ * along with this program.  If not, see <https://www.gnu.org/licenses/>.
+ */
+
 package org.agmas.noellesroles.packet;
 
 import net.minecraft.network.FriendlyByteBuf;
@@ -11,8 +26,7 @@ import java.util.UUID;
 
 /**
  * 阿蒙背包点选玩家包：客户端在背包界面点选一名成熟宿主，请求寄宿到其体内。
- * 寄宿后，阿蒙跟随宿主但不操控其移动；停留足够时间后按 潜行+技能键 完成夺舍
- * （见 AmonPlayerComponent#finalizePossession）。
+ * 寄宿后，阿蒙跟随宿主但不操控其移动；停留足够时间后按 潜行+技能键 完成夺舍（见 AmonRoleData#finalizePossession）。
  */
 public record AmonSelectTargetC2SPacket(UUID player) implements CustomPacketPayload {
     public static final ResourceLocation AMON_SELECT_TARGET_PAYLOAD_ID =

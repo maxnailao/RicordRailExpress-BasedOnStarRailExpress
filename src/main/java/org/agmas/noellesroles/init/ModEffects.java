@@ -118,6 +118,9 @@ public class ModEffects {
      * - 白色粒子
      */
     public static final Holder<MobEffect> TIME_STOP = register("time_stop", new TimeStopEffect());
+    /** 时停滤镜（纯视觉）：与 TIME_STOP 共用客户端灰白滤镜 shader，不附带冻结/封控/静音。 */
+    public static final Holder<MobEffect> TIME_STOP_FILTER = register("time_stop_filter",
+            new SimpleMobEffect(MobEffectCategory.NEUTRAL, 0xFFFFFF));
 
     public static final Holder<MobEffect> LIMP = register("limp", new LimpEffect());
 

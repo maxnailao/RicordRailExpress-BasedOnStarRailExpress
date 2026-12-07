@@ -1,5 +1,21 @@
+/*
+ * This program is free software: you can redistribute it and/or modify
+ * it under the terms of the GNU General Public License as published by
+ * the Free Software Foundation, either version 3 of the License, or
+ * (at your option) any later version.
+ *
+ * This program is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+ * GNU General Public License for more details.
+ *
+ * You should have received a copy of the GNU General Public License
+ * along with this program.  If not, see <https://www.gnu.org/licenses/>.
+ */
+
 package org.agmas.noellesroles.game.roles.neutral.amon;
 
+import io.wifi.starrailexpress.api.data.RoleData;
 import io.wifi.starrailexpress.cca.SREGameWorldComponent;
 import io.wifi.starrailexpress.event.AfterShieldAllowPlayerDeath;
 import io.wifi.starrailexpress.event.AfterShieldAllowPlayerDeathWithKiller;
@@ -9,9 +25,8 @@ import io.wifi.starrailexpress.util.TrueFalseResult;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.entity.player.Player;
-import org.agmas.noellesroles.game.moment.MomentManager;
-import org.agmas.noellesroles.game.moment.MomentType;
 import org.agmas.noellesroles.role.ModRoles;
+import org.agmas.noellesroles.role_data.neutral.AmonRoleData;
 
 /**
  * 阿蒙死亡转移事件：受致命伤（护盾后）时，若存在成熟宿主则夺舍续命并取消死亡。
@@ -48,12 +63,12 @@ public final class AmonEventHandler {
         SREGameWorldComponent game = SREGameWorldComponent.KEY.get(amon.level());
         if (!game.isRunning() || !game.isRole(amon, ModRoles.AMON)) return true;
 
-        AmonPlayerComponent comp = AmonPlayerComponent.KEY.get(amon);
+        AmonRoleData comp = RoleData.getNullable(AmonRoleData.class, amon);
+        if (comp == null) {
+            return true;
+        }
         // 终幕：消耗备用能力逃脱续命；否则中途夺舍续命。两者均无可用资源时真正死亡。
         if (comp.finalePhase) {
-            if (MomentManager.isPaused(amon.serverLevel(), MomentType.AMON)) {
-                return true;
-            }
             if (comp.tryFinaleEscape()) {
                 return false;
             }

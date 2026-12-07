@@ -1167,7 +1167,7 @@ public class ModEventsRegister {
         VeteranKnifeHandler.register();
         GamblerHandler.register();
         StalkerPlayerComponent.registerEvents();
-        org.agmas.noellesroles.game.roles.killer.delayer.DelayerPlayerComponent.registerEvents();
+        org.agmas.noellesroles.role_data.killer.DelayerRoleData.registerEvents();
         //CupidPlayerComponent.registerEvents();
         ChatHudRules.cantUseChatHud.add((p) -> {
             /**
@@ -1354,7 +1354,7 @@ public class ModEventsRegister {
             HoanMeirinFistPunchHandler.PUNCH_RECORDS.clear();
             WushujiaPunchHandler.PUNCH_RECORDS.clear();
             RoleShopHandler.resetOldmanEasterEggState();
-            org.agmas.noellesroles.game.roles.killer.delayer.DelayerPlayerComponent.timeBoostTriggered = false;
+            org.agmas.noellesroles.role_data.killer.DelayerRoleData.timeBoostTriggered = false;
             // 绑匪：解除所有残留的捆绑状态（此时绑匪组件已被 onEndGame 清空，直接硬重置即可，
             // 不发「你获救了」提示），并立刻摘掉禁言/沉默效果，杜绝「对局后无法说话」
             for (ServerPlayer player : world.players()) {
@@ -1939,7 +1939,7 @@ public class ModEventsRegister {
         OnShieldBroken.EVENT.register((victim, killer) -> {
             var gameWorldComponent = SREGameWorldComponent.KEY.get(victim.level());
             if (gameWorldComponent.isRole(victim, ModRoles.WIZARD)) {
-                ModComponents.WIZARD.get(victim).onPotionShieldBroken();
+                io.wifi.starrailexpress.api.data.RoleData.getOptional(org.agmas.noellesroles.role_data.killer.WizardRoleData.class, victim).ifPresent(org.agmas.noellesroles.role_data.killer.WizardRoleData::onPotionShieldBroken);
             }
             if (gameWorldComponent.isRole(victim, ModRoles.WATCHER)) {
                 WatcherPlayerComponent.KEY.get(victim).markShieldConsumed();

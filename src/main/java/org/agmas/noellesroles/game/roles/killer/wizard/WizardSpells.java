@@ -1,3 +1,18 @@
+/*
+ * This program is free software: you can redistribute it and/or modify
+ * it under the terms of the GNU General Public License as published by
+ * the Free Software Foundation, either version 3 of the License, or
+ * (at your option) any later version.
+ *
+ * This program is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+ * GNU General Public License for more details.
+ *
+ * You should have received a copy of the GNU General Public License
+ * along with this program.  If not, see <https://www.gnu.org/licenses/>.
+ */
+
 package org.agmas.noellesroles.game.roles.killer.wizard;
 
 import io.wifi.starrailexpress.game.GameUtils;
@@ -9,13 +24,16 @@ import net.minecraft.sounds.SoundEvents;
 import net.minecraft.sounds.SoundSource;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.level.block.state.BlockState;
-import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec3;
 import org.agmas.noellesroles.Noellesroles;
 import org.agmas.noellesroles.config.NoellesRolesConfig;
 import org.agmas.noellesroles.init.ModItems;
+import org.agmas.noellesroles.role_data.killer.WizardRoleData;
 
+import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.HashSet;
+import java.util.List;
 import java.util.Set;
 import java.util.UUID;
 
@@ -36,7 +54,7 @@ public final class WizardSpells {
      * 魔法火焰箭：从视线方向射出一道火焰，遇墙停止，最多贯穿
      * {@link NoellesRolesConfig#wizardFireArrowMaxPierce} 名玩家；命中即直接造成死亡。
      */
-    public static void castFireArrow(WizardPlayerComponent comp, ServerPlayer sp) {
+    public static void castFireArrow(WizardRoleData comp, ServerPlayer sp) {
         if (!(sp.level() instanceof ServerLevel level)) {
             return;
         }
@@ -48,10 +66,6 @@ public final class WizardSpells {
         double step = 0.25;
 
         Set<UUID> hit = new HashSet<>();
-        // 飞行路线附近的密客无人机（只会有一两架，预先取一次避免逐步查询）
-        java.util.List<org.agmas.noellesroles.game.roles.neutral.cipher.CipherDroneEntity> drones =
-                level.getEntitiesOfClass(org.agmas.noellesroles.game.roles.neutral.cipher.CipherDroneEntity.class,
-                        new AABB(start, start.add(dir.scale(range))).inflate(hitRadius + 1.0));
         Vec3 pos = start;
         for (double traveled = 0; traveled <= range; traveled += step) {
             pos = start.add(dir.scale(traveled));
@@ -78,21 +92,6 @@ public final class WizardSpells {
                     }
                 }
             }
-            // 命中无人机（同样计入贯穿上限）
-            for (org.agmas.noellesroles.game.roles.neutral.cipher.CipherDroneEntity drone : drones) {
-                if (drone.isRemoved() || hit.contains(drone.getUUID())) {
-                    continue;
-                }
-                if (drone.getBoundingBox().inflate(hitRadius - 0.5).contains(pos)
-                        || drone.position().add(0, drone.getBbHeight() / 2, 0).distanceToSqr(pos) <= hitRadius * hitRadius) {
-                    hit.add(drone.getUUID());
-                    level.sendParticles(ParticleTypes.SOUL_FIRE_FLAME, drone.getX(), drone.getY() + 0.5, drone.getZ(),
-                            6, 0.2, 0.4, 0.2, 0.01);
-                    level.sendParticles(ParticleTypes.SMOKE, drone.getX(), drone.getY() + 0.5, drone.getZ(),
-                            4, 0.2, 0.4, 0.2, 0.0);
-                    drone.destroyByPlayer(sp);
-                }
-            }
             // 已达到最大贯穿人数则停止
             if (hit.size() >= maxPierce) {
                 break;
@@ -114,7 +113,7 @@ public final class WizardSpells {
      * 九环火球术（Explosion!）：沿视线方向飞出（无视墙体），到达首个玩家或最大射程处引爆；
      * 引爆点半径内的玩家（无视墙体阻挡）全部被秒杀。引爆呈“九环”火焰粒子。
      */
-    public static void castNineRingFireball(WizardPlayerComponent comp, ServerPlayer sp) {
+    public static void castNineRingFireball(WizardRoleData comp, ServerPlayer sp) {
         if (!(sp.level() instanceof ServerLevel level)) {
             return;
         }
@@ -140,21 +139,6 @@ public final class WizardSpells {
                     break;
                 }
             }
-            if (!found) {
-                // 密客无人机：火球落到无人机附近即引爆
-                for (org.agmas.noellesroles.game.roles.neutral.cipher.CipherDroneEntity drone
-                        : level.getEntitiesOfClass(org.agmas.noellesroles.game.roles.neutral.cipher.CipherDroneEntity.class,
-                                new AABB(pos, pos).inflate(1.5))) {
-                    if (drone.isRemoved()) {
-                        continue;
-                    }
-                    if (drone.position().add(0, drone.getBbHeight() / 2, 0).distanceToSqr(pos) <= 1.5 * 1.5) {
-                        detonation = pos;
-                        found = true;
-                        break;
-                    }
-                }
-            }
             if (found) {
                 break;
             }
@@ -164,7 +148,7 @@ public final class WizardSpells {
     }
 
     private static void explode(ServerLevel level, Vec3 center, double radius, ServerPlayer caster,
-                                WizardPlayerComponent comp) {
+                                WizardRoleData comp) {
         // “九环”火焰环 + 大爆炸粒子
         for (int ring = 1; ring <= 9; ring++) {
             double r = radius * ring / 9.0;
@@ -180,38 +164,61 @@ public final class WizardSpells {
         level.playSound(null, BlockPos.containing(center), SoundEvents.GENERIC_EXPLODE.value(),
                 SoundSource.PLAYERS, 4.0f, 0.9f);
 
-        // 无视墙体的 AoE 击杀
+        // 无视墙体的 AoE 击杀。
+        //
+        // 上限必须「先算清目标集合、再动手」，不能靠在遍历中累加计数来 break：
+        //  GameUtils.killPlayer 走 server.execute()，死亡结算并非永远在本次调用内完成，
+        //  一旦某次击杀被安全时间/护盾/事件否决、或死亡结算延迟，计数就会与实际脱节，
+        //  出现单次爆炸把人杀超上限的情况。这里先按上限截断目标列表，
+        //  单次击杀数硬性 <= wizardFireballMaxKills。
+        //
+        //  wizardFireballMaxKills 的语义是「一次九环火球最多杀几人」，
+        //  因此这里只做单次上限，不再扣减本局累计击杀数（comp.fireballKills 仅作统计）。
+        //  之前的写法用累计额度，巫师杀够 3 人后再次施放会因为额度为 0 而完全不生效。
+        int maxKills = Math.max(0, config().wizardFireballMaxKills);
+        if (maxKills <= 0) {
+            return;
+        }
+
         double r2 = radius * radius;
-        int killed = 0;
+        // ① 收集爆炸半径内的目标（无视墙体），按距离由近到远排序
+        List<Player> candidates = new ArrayList<>();
         for (Player p : level.players()) {
             if (p == caster || !GameUtils.isPlayerAliveAndSurvival(p)) {
                 continue;
             }
-            if (p.position().add(0, p.getBbHeight() / 2, 0).distanceToSqr(center) <= r2) {
-                GameUtils.killPlayer(p, true, caster, Noellesroles.id("wizard_fireball"));
-                killed++;
-                if (killed >= config().wizardFireballMaxKills) {
-                    break;
-                }
+            if (centerDistanceSqr(p, center) <= r2) {
+                candidates.add(p);
             }
         }
-        // 密客无人机：爆发范围内的无人机同样被炸毁
-        for (org.agmas.noellesroles.game.roles.neutral.cipher.CipherDroneEntity drone
-                : level.getEntitiesOfClass(org.agmas.noellesroles.game.roles.neutral.cipher.CipherDroneEntity.class,
-                        new AABB(center, center).inflate(radius))) {
-            if (drone.isRemoved()) {
+        candidates.sort(Comparator.comparingDouble(p -> centerDistanceSqr(p, center)));
+        // ② 按单次上限截断，超出的目标只吃爆炸表现、不掉命
+        if (candidates.size() > maxKills) {
+            candidates = new ArrayList<>(candidates.subList(0, maxKills));
+        }
+
+        // ③ 统一结算（数量已受限）
+        int killed = 0;
+        for (Player p : candidates) {
+            // 二次确认：防止同一 tick 内已被其他来源击杀 / 变成不可击杀状态
+            if (!GameUtils.isPlayerAliveAndSurvival(p)) {
                 continue;
             }
-            if (drone.position().add(0, drone.getBbHeight() / 2, 0).distanceToSqr(center) <= r2) {
-                drone.destroyByPlayer(caster);
-            }
+            GameUtils.killPlayer(p, true, caster, Noellesroles.id("wizard_fireball"));
+            comp.fireballKills++;
+            killed++;
         }
         if (killed > 0) {
-            // var comp = WizardPlayerComponent.KEY.get(caster);
+            comp.sync();
             comp.onKillWhileShielded();
             caster.getCooldowns().addCooldown(ModItems.WIZARD_STAFF,
                     io.wifi.starrailexpress.game.GameConstants.ITEM_COOLDOWNS.get(
                             io.wifi.starrailexpress.index.TMMItems.KNIFE));
         }
+    }
+
+    /** 玩家身体中心到爆炸中心的距离平方（沿用原判定写法，保证爆炸范围不变）。 */
+    private static double centerDistanceSqr(Player p, Vec3 center) {
+        return p.position().add(0, p.getBbHeight() / 2, 0).distanceToSqr(center);
     }
 }

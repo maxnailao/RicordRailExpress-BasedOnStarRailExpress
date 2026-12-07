@@ -1,3 +1,18 @@
+/*
+ * This program is free software: you can redistribute it and/or modify
+ * it under the terms of the GNU General Public License as published by
+ * the Free Software Foundation, either version 3 of the License, or
+ * (at your option) any later version.
+ *
+ * This program is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+ * GNU General Public License for more details.
+ *
+ * You should have received a copy of the GNU General Public License
+ * along with this program.  If not, see <https://www.gnu.org/licenses/>.
+ */
+
 package org.agmas.noellesroles.client.hud.roles;
 
 import io.wifi.starrailexpress.cca.SREGameWorldComponent;
@@ -13,7 +28,8 @@ import net.minecraft.util.Mth;
 import org.agmas.noellesroles.Noellesroles;
 import org.agmas.noellesroles.client.event.RoleHudRenderCallback;
 import org.agmas.noellesroles.config.NoellesRolesConfig;
-import org.agmas.noellesroles.game.roles.killer.wizard.WizardPlayerComponent;
+import io.wifi.starrailexpress.api.data.RoleData;
+import org.agmas.noellesroles.role_data.killer.WizardRoleData;
 import org.agmas.noellesroles.role.ModRoles;
 
 public class WizardHud {
@@ -41,7 +57,10 @@ public class WizardHud {
                 return;
             }
 
-            WizardPlayerComponent comp = WizardPlayerComponent.KEY.get(client.player);
+            WizardRoleData comp = RoleData.getOptional(WizardRoleData.class, client.player).orElse(null);
+            if (comp == null) {
+                return;
+            }
             Font font = client.font;
             int screenWidth = context.guiWidth();
             int barX = screenWidth / 2 - BAR_WIDTH / 2;
@@ -81,7 +100,7 @@ public class WizardHud {
         });
     }
 
-    private static Component getSpellStatus(WizardPlayerComponent comp, Minecraft client, NoellesRolesConfig config) {
+    private static Component getSpellStatus(WizardRoleData comp, Minecraft client, NoellesRolesConfig config) {
         int mana = Math.round(comp.mana);
         Component cdText;
 
@@ -133,6 +152,17 @@ public class WizardHud {
                 }
                 if (mana < config.wizardExplosionMinMana) {
                     return Component.translatable("hud.wizard.no_mana", config.wizardExplosionMinMana)
+                            .withStyle(ChatFormatting.RED);
+                }
+                return Component.translatable("hud.wizard.ready").withStyle(ChatFormatting.GREEN);
+            }
+            case BLINK -> {
+                cdText = cooldownText(comp.blinkCooldownTicks);
+                if (cdText != null) {
+                    return Component.translatable("hud.wizard.cooldown", cdText).withStyle(ChatFormatting.RED);
+                }
+                if (mana < config.wizardBlinkCost) {
+                    return Component.translatable("hud.wizard.no_mana", config.wizardBlinkCost)
                             .withStyle(ChatFormatting.RED);
                 }
                 return Component.translatable("hud.wizard.ready").withStyle(ChatFormatting.GREEN);

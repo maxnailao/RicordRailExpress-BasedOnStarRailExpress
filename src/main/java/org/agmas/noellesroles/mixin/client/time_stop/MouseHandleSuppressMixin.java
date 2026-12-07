@@ -1,3 +1,18 @@
+/*
+ * This program is free software: you can redistribute it and/or modify
+ * it under the terms of the GNU General Public License as published by
+ * the Free Software Foundation, either version 3 of the License, or
+ * (at your option) any later version.
+ *
+ * This program is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+ * GNU General Public License for more details.
+ *
+ * You should have received a copy of the GNU General Public License
+ * along with this program.  If not, see <https://www.gnu.org/licenses/>.
+ */
+
 package org.agmas.noellesroles.mixin.client.time_stop;
 
 import io.wifi.starrailexpress.client.SREClient;
@@ -23,14 +38,14 @@ public class MouseHandleSuppressMixin {
             return;
         if (SREClient.gameComponent != null && SREClient.gameComponent.isRunning()
                 && SREClient.isPlayerAliveAndInSurvival()
-                && player.hasEffect((ModEffects.TIME_STOP))
-        ){
-            if (TimeStopEffect.canMovePlayers.contains(player.getUUID())){
+                && player.hasEffect((ModEffects.TIME_STOP))) {
+            if (TimeStopEffect.clientCanMovePlayers.contains(player.getUUID())) {
                 return;
             }
             ci.cancel();
         }
     }
+
     @Inject(method = "onScroll", at = @At("HEAD"), cancellable = true)
     private void noe$restrainScroll(long l, double d, double e, CallbackInfo ci) {
 
@@ -41,9 +56,8 @@ public class MouseHandleSuppressMixin {
             return;
         if (SREClient.gameComponent != null && SREClient.gameComponent.isRunning()
                 && SREClient.isPlayerAliveAndInSurvival()
-                && player.hasEffect((ModEffects.TIME_STOP))
-        ){
-            if (TimeStopEffect.canMovePlayers.contains(player.getUUID())){
+                && player.hasEffect((ModEffects.TIME_STOP))) {
+            if (TimeStopEffect.clientCanMovePlayers.contains(player.getUUID())) {
                 return;
             }
             ci.cancel();

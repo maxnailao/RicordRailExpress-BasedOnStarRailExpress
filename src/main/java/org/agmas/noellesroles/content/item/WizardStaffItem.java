@@ -1,3 +1,18 @@
+/*
+ * This program is free software: you can redistribute it and/or modify
+ * it under the terms of the GNU General Public License as published by
+ * the Free Software Foundation, either version 3 of the License, or
+ * (at your option) any later version.
+ *
+ * This program is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+ * GNU General Public License for more details.
+ *
+ * You should have received a copy of the GNU General Public License
+ * along with this program.  If not, see <https://www.gnu.org/licenses/>.
+ */
+
 package org.agmas.noellesroles.content.item;
 
 import io.wifi.starrailexpress.api.ChargeableItem;
@@ -16,7 +31,8 @@ import net.minecraft.world.item.UseAnim;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.phys.Vec3;
 import org.agmas.noellesroles.config.NoellesRolesConfig;
-import org.agmas.noellesroles.game.roles.killer.wizard.WizardPlayerComponent;
+import io.wifi.starrailexpress.api.data.RoleData;
+import org.agmas.noellesroles.role_data.killer.WizardRoleData;
 
 /**
  * 巫师法杖：右键蓄力释放魔法火焰箭（或就绪时的九环火球术），左键击退目标。
@@ -45,7 +61,7 @@ public class WizardStaffItem extends Item implements ChargeableItem, SREItemProp
         if (chargeTime < MAX_CHARGE_TICKS / 2) {
             return; // 蓄力不足
         }
-        WizardPlayerComponent.KEY.get(sp).castStaff(sp);
+        RoleData.getOptional(WizardRoleData.class, sp).ifPresent(d -> d.castStaff(sp));
     }
 
     @Override
@@ -97,6 +113,14 @@ public class WizardStaffItem extends Item implements ChargeableItem, SREItemProp
 
     @Override
     public boolean onServerAttack(ServerPlayer attacker, ServerPlayer target, ItemStack mainhandItem) {
+        // 1 点原版伤害作为「记录攻击来源」的载体：
+        // LivingEntityDamageMixin 会在 hurt 时把攻击者写入 SREPlayerDamageTrackerComponent，
+        // 目标随后被击落下列车 / 因伤死亡时才能追溯到巫师。此前只做击退、不造成伤害，
+        // 攻击来源从未被记录，击落列车的凶手无法归属。
+        // 与 Dream 斧头 / 武士刀同样做法：先补 1 点原版 hurt 再做击退。
+        target.invulnerableTime = 0;
+        target.hurt(target.damageSources().playerAttack(attacker), 1.0F);
+
         double strength = NoellesRolesConfig.HANDLER.instance().wizardStaffKnockback;
         double dx = attacker.getX() - target.getX();
         double dz = attacker.getZ() - target.getZ();

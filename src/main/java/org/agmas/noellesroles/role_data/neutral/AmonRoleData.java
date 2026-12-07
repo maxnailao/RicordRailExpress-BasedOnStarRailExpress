@@ -1,6 +1,24 @@
-package org.agmas.noellesroles.game.roles.neutral.amon;
+/*
+ * This program is free software: you can redistribute it and/or modify
+ * it under the terms of the GNU General Public License as published by
+ * the Free Software Foundation, either version 3 of the License, or
+ * (at your option) any later version.
+ *
+ * This program is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+ * GNU General Public License for more details.
+ *
+ * You should have received a copy of the GNU General Public License
+ * along with this program.  If not, see <https://www.gnu.org/licenses/>.
+ */
 
-import io.wifi.starrailexpress.api.RoleComponent;
+package org.agmas.noellesroles.role_data.neutral;
+
+import io.wifi.starrailexpress.api.data.RoleData;
+import io.wifi.starrailexpress.api.data.RoleDataContext;
+import io.wifi.starrailexpress.api.impl.SimpleRoleData;
+import io.wifi.starrailexpress.api.TMMRoles;
 import io.wifi.starrailexpress.cca.PlayerBodyEntityComponent;
 import io.wifi.starrailexpress.cca.SREGameWorldComponent;
 import io.wifi.starrailexpress.content.entity.PlayerBodyEntity;
@@ -18,6 +36,7 @@ import net.minecraft.core.component.DataComponents;
 import net.minecraft.core.registries.Registries;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.network.chat.Component;
+import org.agmas.noellesroles.utils.ReplayEventLog;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
@@ -35,49 +54,25 @@ import net.minecraft.world.item.Items;
 import net.minecraft.world.item.PotionItem;
 import net.minecraft.world.item.component.BundleContents;
 import net.minecraft.world.phys.Vec3;
-import org.agmas.noellesroles.game.moment.MomentManager;
-import org.agmas.noellesroles.game.moment.MomentType;
 import org.agmas.noellesroles.Noellesroles;
 import org.agmas.noellesroles.init.ModEffects;
 import org.agmas.noellesroles.init.ModItems;
+import org.agmas.noellesroles.game.moment.MomentManager;
+import org.agmas.noellesroles.game.moment.MomentType;
 import org.agmas.noellesroles.packet.AmonFinaleS2CPacket;
 import org.agmas.noellesroles.packet.AmonSkinS2CPacket;
 import org.agmas.noellesroles.packet.BroadcastMessageS2CPacket;
 import org.agmas.noellesroles.role.ModRoles;
 import org.agmas.noellesroles.utils.RoleUtils;
 import org.jetbrains.annotations.NotNull;
-import org.ladysnake.cca.api.v3.component.ComponentKey;
-import org.ladysnake.cca.api.v3.component.ComponentRegistry;
-import org.ladysnake.cca.api.v3.component.tick.ServerTickingComponent;
 import pro.fazeclan.river.stupid_express.constants.SEItems;
-
+import pro.fazeclan.river.stupid_express.modifier.refugee.cca.RefugeeComponent;
 import java.util.*;
 
-/**
- * 阿蒙（诡秘之主）—— 中立独立胜利角色，核心机制为「寄生」。
- *
- * <p>
- * 阿蒙隐秘地给附近活人种下「时之虫」（受害者无感），时之虫潜伏成熟后该宿主成为可「夺舍」的载体。
- * 阿蒙可主动夺舍，也会在受到致命伤时自动夺舍续命（{@link AmonEventHandler}）；只有在没有成熟宿主时才会真正死亡。
- * 胜利条件「夺舍并幸存」：游戏结算时若阿蒙存活且至少夺舍过一次，则独立获胜
- * （在 {@code CustomWinnerClass} 中判定）。
- *
- * <p>
- * 隐私要点：时之虫状态仅同步给阿蒙本人，且绝不给受害者任何可见效果。
- *
- * <p>
- * 寄宿（夺舍准备）期间阿蒙贴附跟随宿主，<b>不操控宿主</b>：宿主仍可自由移动与转向，
- * 也不会被致盲；按 潜行+技能键 停留足够时间后才完成夺舍。
- *
- * <p>
- * 阿蒙透视：开启直觉后阿蒙只能看到已种下时之虫的宿主（潜伏中或已成熟），其余玩家一律不可见。
- * 该判定依赖只同步给阿蒙本人的客户端镜像 {@link #clientSeedHosts} / {@link #clientMaturedHosts}。
- */
-public final class AmonPlayerComponent implements RoleComponent, ServerTickingComponent {
-    public static final ComponentKey<AmonPlayerComponent> KEY = ComponentRegistry.getOrCreate(
-            Noellesroles.id("amon"), AmonPlayerComponent.class);
+public class AmonRoleData extends SimpleRoleData {
 
-    /** 时之虫潜伏成熟时间：90 秒。 */
+
+    /** 时之虫潜伏成熟时间：75 秒。 */
     public static final int INCUBATION_TICKS = 75 * 20;
     private static final int POSSESSION_REQUIRED_TICKS = 60 * 20;
     /** 终幕「寻找阿蒙」持续时间：80 秒。 */
@@ -90,7 +85,6 @@ public final class AmonPlayerComponent implements RoleComponent, ServerTickingCo
     private static final TagKey<net.minecraft.world.item.Item> FOOD_DRINK_TAG = TagKey.create(
             Registries.ITEM, ResourceLocation.fromNamespaceAndPath("noellesroles", "food_drink"));
 
-    private final Player player;
 
     // ===== 服务端权威状态 =====
     /** 宿主 UUID -> 已潜伏 tick。 */
@@ -99,7 +93,7 @@ public final class AmonPlayerComponent implements RoleComponent, ServerTickingCo
     private final Set<UUID> maturedHosts = new HashSet<>();
     /** 当前伪装目标（夺舍后顶替其皮肤+名字）。 */
     private UUID disguiseTarget;
-    /** 正在寄宿的目标（须为成熟宿主）；非空即处于寄宿中，按 潜行+技能键 完成夺舍。 */
+    /** 正在附身的目标（须为成熟宿主）；非空即处于附身中，按 G 完成夺舍。 */
     public UUID possessTarget;
     private int possessTicks;
     /** 附身开始时记录的「本体」位置（完成夺舍时在此生成阿蒙自己的尸体）。 */
@@ -110,9 +104,18 @@ public final class AmonPlayerComponent implements RoleComponent, ServerTickingCo
     public int usurpCount;
     public boolean hasUsurped;
     public int seedCap = 2;
-    /** 已控制玩家数（上限 3）；达到上限后不再走附身流程，成熟宿主直接寄生杀死。 */
+    /**
+     * 已夺舍（控制）过的宿主总数。
+     *
+     * <p>
+     * 与 {@link #seedCap} 比较得出「宿主名额是否已用完」：<b>名额 = 种子上限</b>（同屏能存在的
+     * 宿主数），例如上限 6 时阿蒙最多夺舍 6 名宿主；名额用完后<b>再成熟</b>的宿主不再进入夺舍
+     * 流程，直接被寄生杀死（死因 {@code AMON_USURP}，阿蒙不会寄生过去）。
+     *
+     * <p>
+     * 名前用完前就已经成熟的宿主仍然可以正常夺舍——它们早已在册，不受名额影响。
+     */
     public int controlCount;
-    public static final int MAX_CONTROL_COUNT = 3;
 
     // ===== 终幕状态 =====
     /** 是否处于「终幕·寻找阿蒙」阶段。 */
@@ -121,6 +124,8 @@ public final class AmonPlayerComponent implements RoleComponent, ServerTickingCo
     public int finaleTicks;
     /** 备用能力（续命/逃脱）剩余次数 = 回归的寄宿体数。 */
     public int reserveLives;
+    /** 难民亡命徒时刻临时离场；不写入回溯节点。 */
+    private boolean refugeeSuspended;
 
     // ===== 客户端镜像（仅用于 HUD 显示）=====
     public int clientSeeds;
@@ -132,14 +137,10 @@ public final class AmonPlayerComponent implements RoleComponent, ServerTickingCo
     /** 客户端镜像：当前附身的目标。 */
     public UUID clientPossessTarget;
 
-    public AmonPlayerComponent(Player player) {
-        this.player = player;
+    public AmonRoleData(RoleDataContext context) {
+        super(context);
     }
 
-    @Override
-    public Player getPlayer() {
-        return player;
-    }
 
     /** 隐私：时之虫状态只对阿蒙本人可见。 */
     @Override
@@ -147,12 +148,10 @@ public final class AmonPlayerComponent implements RoleComponent, ServerTickingCo
         return this.player == target;
     }
 
-    public void sync() {
-        KEY.sync(player);
-    }
 
     @Override
     public void init() {
+        refugeeSuspended = false;
         seeds.clear();
         maturedHosts.clear();
         disguiseTarget = null;
@@ -177,6 +176,7 @@ public final class AmonPlayerComponent implements RoleComponent, ServerTickingCo
 
     @Override
     public void clear() {
+        refugeeSuspended = false;
         clearDisguise();
         // 若附身进行中被重置，清掉隐身/无敌表现。
         if (possessTarget != null && player instanceof ServerPlayer amon) {
@@ -188,6 +188,7 @@ public final class AmonPlayerComponent implements RoleComponent, ServerTickingCo
                 amon.getAttribute(Attributes.SCALE).setBaseValue(1.0D);
             }
             broadcastFinale(level, false);
+            MomentManager.end(level, MomentType.AMON);
         }
         seeds.clear();
         maturedHosts.clear();
@@ -215,13 +216,9 @@ public final class AmonPlayerComponent implements RoleComponent, ServerTickingCo
     public void serverTick() {
         if (!(player instanceof ServerPlayer amon))
             return;
-        if (finalePhase && MomentManager.isPaused(amon.serverLevel(), MomentType.AMON)) {
-            return;
-        }
         SREGameWorldComponent game = SREGameWorldComponent.KEY.get(amon.level());
         // 角色被中途更换：清理残留状态与伪装。
         if (!game.isRole(amon, ModRoles.AMON)) {
-            endFinaleOnDeath();
             if (!seeds.isEmpty() || !maturedHosts.isEmpty() || disguiseTarget != null || possessTarget != null) {
                 clearDisguise();
                 if (possessTarget != null)
@@ -239,15 +236,14 @@ public final class AmonPlayerComponent implements RoleComponent, ServerTickingCo
         }
         if (!game.isRunning())
             return;
+        if (refugeeSuspended)
+            return;
         boolean alive = GameUtils.isPlayerAliveAndSurvival(amon);
 
         // 终幕阶段：驱动倒计时、发光与胜利判定（结束不再潜伏新虫）。
         if (finalePhase) {
-            if (alive) {
+            if (alive)
                 tickFinale(amon, game);
-            } else {
-                endFinaleOnDeath();
-            }
             return;
         }
         if (!alive)
@@ -255,11 +251,12 @@ public final class AmonPlayerComponent implements RoleComponent, ServerTickingCo
 
         // 安全网：若游戏本应结束（平民或杀手胜利）但 handleGameEnd 未能触发终幕，
         // 由服务端 tick 兜底启动，确保持有成熟宿主的阿蒙不会因时序问题错过终幕。
-        if (!maturedHosts.isEmpty() && isGameEnding(amon, game) && forceStartMoment()) {
+        // 亡命徒时刻期间 startFinale() 会拒绝启动；临时离场由 refugeeSuspended 暂停。
+        if (!maturedHosts.isEmpty() && isGameEnding(amon, game) && startFinale()) {
             return;
         }
 
-        // 附身中：跟随目标、维持隐身/无敌；目标失效则解除附身。
+        // 寄宿中：潜入宿主体内跟随，不操控宿主；目标失效则解除寄宿。
         if (possessTarget != null) {
             handlePossessionTick(amon);
         }
@@ -280,8 +277,8 @@ public final class AmonPlayerComponent implements RoleComponent, ServerTickingCo
             int ticks = entry.getValue() + 1;
             if (ticks >= INCUBATION_TICKS) {
                 seeds.remove(entry.getKey(), entry.getValue());
-                // 控制名额已满（≥3）：不再走附身流程，直接寄生杀死宿主
-                if (controlCount >= MAX_CONTROL_COUNT) {
+                // 宿主名额已用完（已夺舍数 >= 种子上限）：不再走附身流程，直接寄生杀死宿主
+                if (isOutOfHostSlots()) {
                     Player hostPlayer = amon.level().getPlayerByUUID(entry.getKey());
                     if (hostPlayer instanceof ServerPlayer sh && GameUtils.isPlayerAliveAndSurvival(sh)) {
                         directParasiteKill(sh);
@@ -310,6 +307,17 @@ public final class AmonPlayerComponent implements RoleComponent, ServerTickingCo
             sync();
     }
 
+    /**
+     * 宿主名额是否已用完（已夺舍数 >= 种子上限）。
+     *
+     * <p>
+     * 用完后新成熟的宿主直接被寄生杀死，不再进入夺舍流程；名额用完<b>前</b>就已成熟的宿主
+     * 仍在册，可以照常夺舍。
+     */
+    public boolean isOutOfHostSlots() {
+        return controlCount >= seedCap;
+    }
+
     /** 种下时之虫（静默）。target 为准星指向的玩家。 */
     public boolean plantSeed(ServerPlayer target) {
         if (!(player instanceof ServerPlayer amon))
@@ -319,8 +327,15 @@ public final class AmonPlayerComponent implements RoleComponent, ServerTickingCo
             return false;
         }
         if (seeds.size() + maturedHosts.size() >= seedCap) {
+            // 上限提示：动作条 + 顶部字幕双发。
+            // 阿蒙的角色 HUD 会覆盖动作条（seed_planted 就是因此改用顶部字幕），只靠动作条会「不提示」。
             amon.displayClientMessage(Component.translatable("message.noellesroles.amon.cap_reached", seedCap)
                     .withStyle(ChatFormatting.RED), true);
+            io.wifi.starrailexpress.util.SRENetworkMessageUtils.sendCODSubtitleToPlayerTop(amon,
+                    Component.translatable("message.noellesroles.amon.cap_reached", seedCap)
+                            .withStyle(ChatFormatting.RED),
+                    Component.empty(), 60);
+            // 只提示、不消耗冷却与充能（返回 false = 本次技能未释放成功），更不会因此杀死任何玩家
             return false;
         }
         if (target == null || target == amon || !GameUtils.isPlayerAliveAndSurvival(target)
@@ -341,7 +356,7 @@ public final class AmonPlayerComponent implements RoleComponent, ServerTickingCo
     }
 
     /**
-     * 背包点选玩家：附身到该成熟宿主身上（阿蒙隐身+无敌并贴附跟随目标），记录本体位置。
+     * 背包点选玩家：寄宿到该成熟宿主体内（阿蒙隐身+无敌并贴附跟随，不操控宿主），记录本体位置。
      * 由 {@code AmonSelectTargetC2SPacket} 服务端接收后调用。
      */
     public boolean setPossessTarget(UUID targetUuid) {
@@ -353,10 +368,11 @@ public final class AmonPlayerComponent implements RoleComponent, ServerTickingCo
         }
         if (finalePhase || possessTarget != null)
             return false;
-        // 控制名额用完：不再允许附身，成熟宿主已在 serverTick 中自动直接寄生
-        if (controlCount >= MAX_CONTROL_COUNT) {
-            amon.displayClientMessage(Component.translatable("message.noellesroles.amon.control_limit_reached")
-                    .withStyle(ChatFormatting.RED), true);
+        // 宿主名额用完：不再允许附身，成熟宿主已在 serverTick 中自动直接寄生
+        if (isOutOfHostSlots()) {
+            amon.displayClientMessage(
+                    Component.translatable("message.noellesroles.amon.control_limit_reached", seedCap)
+                            .withStyle(ChatFormatting.RED), true);
             return false;
         }
         // 只能附身已成熟、仍存活的宿主。
@@ -388,7 +404,7 @@ public final class AmonPlayerComponent implements RoleComponent, ServerTickingCo
                 .withStyle(ChatFormatting.DARK_PURPLE), true);
         // 被夺舍宿主获得音效与提示。
         host.playNotifySound(SoundEvents.SCULK_SHRIEKER_SHRIEK, SoundSource.PLAYERS, 0.9f, 0.7f);
-        // 聊天栏与 actionbar 各发一次：actionbar 会被角色 HUD 覆盖，聊天栏留档。
+
         host.displayClientMessage(Component.translatable("message.noellesroles.amon.possessed_victim")
                 .withStyle(ChatFormatting.DARK_PURPLE), false);
         host.displayClientMessage(Component.translatable("message.noellesroles.amon.possessed_victim")
@@ -402,17 +418,12 @@ public final class AmonPlayerComponent implements RoleComponent, ServerTickingCo
         return possessTarget != null;
     }
 
-    /** 客户端：该玩家是否被时之虫标记（潜伏中或已成熟）。供阿蒙透视判定使用。 */
+    /** 客户端：该玩家是否被时之虫标记（潜伏中或已成熟）。 */
     public boolean isClientMarked(UUID uuid) {
         return uuid != null && (clientSeedHosts.contains(uuid) || clientMaturedHosts.contains(uuid));
     }
 
-    /**
-     * 寄宿每 tick：阿蒙潜入目标体内贴附跟随，<b>不操控宿主</b>；目标失效则解除寄宿。
-     *
-     * <p>
-     * 宿主全程自主行动：不再被施加移动/转向禁止、失明与黑暗，也不会被牵引到阿蒙的位置。
-     */
+    /** 寄宿每 tick：阿蒙潜入目标体内跟随，不操控宿主；目标失效则解除寄宿。 */
     private void handlePossessionTick(ServerPlayer amon) {
         if (!(amon.level() instanceof ServerLevel level))
             return;
@@ -551,12 +562,10 @@ public final class AmonPlayerComponent implements RoleComponent, ServerTickingCo
     private UUID pickAliveMaturedHost(ServerPlayer amon) {
         UUID best = null;
         double bestDist = Double.MAX_VALUE;
-        Iterator<UUID> it = maturedHosts.iterator();
-        while (it.hasNext()) {
-            UUID uuid = it.next();
+        for (UUID uuid : new ArrayList<>(maturedHosts)) {
             Player host = amon.level().getPlayerByUUID(uuid);
             if (host == null || !GameUtils.isPlayerAliveAndSurvival(host)) {
-                it.remove();
+                maturedHosts.remove(uuid);
                 continue;
             }
             double d = amon.distanceToSqr(host);
@@ -675,21 +684,23 @@ public final class AmonPlayerComponent implements RoleComponent, ServerTickingCo
      * 阿蒙的最终胜利由 {@link #tickFinale} 在终幕结束时通过 customWinnerWin 宣布。
      */
     public static GameUtils.WinStatus handleGameEnd(ServerLevel level, GameUtils.WinStatus pendingStatus) {
-        if (MomentManager.isPaused(level, MomentType.AMON)) {
-            return GameUtils.WinStatus.NOT_MODIFY;
-        }
         SREGameWorldComponent game = SREGameWorldComponent.KEY.get(level);
         boolean block = false;
         for (ServerPlayer p : level.players()) {
             if (!GameUtils.isPlayerAliveAndSurvival(p) || !game.isRole(p, ModRoles.AMON))
                 continue;
-            AmonPlayerComponent comp = KEY.get(p);
+            AmonRoleData comp = RoleData.getNullable(AmonRoleData.class, p);
+            if (!RoleData.isAttached(comp))
+                continue;
             if (comp.finalePhase) {
                 block = true;
             } else if (pendingStatus != GameUtils.WinStatus.NONE && comp.maturedHosts.size() >= 1) {
                 // 仅在常规游戏「本应结束」时（杀手/乘客/超时等结算）才进入终幕；
                 // 若 pendingStatus 为 NONE（场上平民与杀手都还活着），不可提前触发阿蒙时刻。
-                block |= comp.forceStartMoment();
+                // 亡命徒（难民修饰符变来的）期间 startFinale() 会拒绝启动，此时不阻断结算。
+                if (comp.startFinale()) {
+                    block = true;
+                }
             }
         }
         return block ? GameUtils.WinStatus.NONE : GameUtils.WinStatus.NOT_MODIFY;
@@ -716,16 +727,39 @@ public final class AmonPlayerComponent implements RoleComponent, ServerTickingCo
         return !innocentAlive || !killerAlive;
     }
 
-    /** 开启终幕：寄宿体回归为备用能力、窃取全场物品、发光、全服播报。 */
+    /**
+     * 开启终幕（阿蒙时刻）：寄宿体回归为备用能力、窃取全场物品、发光、全服播报。
+     *
+     * <p>
+     * <b>亡命徒时刻期间不允许触发</b>：难民修饰符复活成亡命徒后，{@code RefugeeComponent.isAnyRevivals}
+     * 为 true 的整段时间里，全服处于亡命徒专属流程（技能禁用、时间冻结/回拨、结算由亡命徒接管）。
+     * 此时若启动阿蒙时刻，会和亡命徒的「最后的挣扎」表现与胜负判定互相打架，故直接跳过本次触发；
+     * 亡命徒流程结束后（{@code isAnyRevivals} 归位 false）下一个 tick / 下一次结算会重新尝试。
+     * 另外由 {@link MomentManager#trigger} 保证一局只触发一次：终幕结束后即便条件再次满足，
+     * 也不会重新开场。
+     *
+     * @return true 表示已进入终幕；false 表示未开启（条件不满足、处于亡命徒时刻或本局已触发过）。
+     */
     public boolean forceStartMoment() {
-        if (!(player instanceof ServerPlayer amon)) {
+        if (!(player instanceof ServerPlayer amon))
             return false;
-        }
-        ServerLevel level = amon.serverLevel();
-        if (finalePhase || MomentManager.isPaused(level, MomentType.AMON)
-                || !MomentManager.trigger(level, MomentType.AMON)) {
+        SREGameWorldComponent game = SREGameWorldComponent.KEY.get(amon.level());
+        if (game.getGameStatus() != SREGameWorldComponent.GameStatus.ACTIVE
+                || !game.isRole(amon, ModRoles.AMON) || !amon.isAlive()
+                || !GameUtils.isPlayerAliveAndSurvival(amon) || refugeeSuspended || finalePhase)
             return false;
-        }
+        return startFinale();
+    }
+
+    private boolean startFinale() {
+        if (!(player instanceof ServerPlayer amon) || !(amon.level() instanceof ServerLevel level) || finalePhase)
+            return false;
+        // 亡命徒（难民修饰符变来的）期间禁止触发阿蒙时刻。
+        if (isDesperadoMoment(level))
+            return false;
+        // 统一时刻入口：一局仅触发一次；已触发过则保持终幕结束后的状态，不重新开场。
+        if (!MomentManager.trigger(level, MomentType.AMON))
+            return false;
         finalePhase = true;
         finaleTicks = FINALE_TICKS;
         reserveLives = maturedHosts.size();
@@ -745,8 +779,29 @@ public final class AmonPlayerComponent implements RoleComponent, ServerTickingCo
         applyGlow(amon);
         stealItems(amon, level);
         broadcastFinale(level, true);
+        // 回放记录：阿蒙时刻触发
+        ReplayEventLog.record("replay.event.moment.amon", ReplayEventLog.player(amon));
         sync();
         return true;
+    }
+
+    /**
+     * 当前是否处于「亡命徒时刻」（难民修饰符复活成亡命徒后的整段时间）。
+     *
+     * <p>
+     * 除了 {@link RefugeeComponent#isAnyRevivals}，还兜底检查场上是否存在存活的亡命徒
+     * （{@code TMMRoles.LOOSE_END}）——若 {@code isAnyRevivals} 因时序问题已被复位但亡命徒仍在场上，
+     * 同样不应让阿蒙时刻插进来。
+     */
+    private static boolean isDesperadoMoment(ServerLevel level) {
+        if (RefugeeComponent.KEY.get(level).isAnyRevivals)
+            return true;
+        SREGameWorldComponent game = SREGameWorldComponent.KEY.get(level);
+        for (ServerPlayer p : level.players()) {
+            if (game.isRole(p, TMMRoles.LOOSE_END) && GameUtils.isPlayerAliveAndSurvival(p))
+                return true;
+        }
+        return false;
     }
 
     /**
@@ -755,9 +810,6 @@ public final class AmonPlayerComponent implements RoleComponent, ServerTickingCo
      * active=false → 关闭上述表现（客户端据此停止音乐/滤镜/状态栏）。
      */
     private void broadcastFinale(ServerLevel level, boolean active) {
-        if (!active) {
-            MomentManager.end(level, MomentType.AMON);
-        }
         AmonFinaleS2CPacket finalePacket = new AmonFinaleS2CPacket(active);
         for (ServerPlayer p : level.players()) {
             ServerPlayNetworking.send(p, finalePacket);
@@ -766,6 +818,9 @@ public final class AmonPlayerComponent implements RoleComponent, ServerTickingCo
                         Component.translatable("message.noellesroles.amon.finale_start")
                                 .withStyle(ChatFormatting.DARK_PURPLE, ChatFormatting.BOLD)));
                 ServerPlayNetworking.send(p, new TriggerStatusBarPayload("AmonFinale"));
+                // 登场音效：在每名玩家所在位置播放，确保全员可闻（音乐由客户端环境音循环播放）。
+                level.playSound(null, p.getX(), p.getY(), p.getZ(),
+                        SoundEvents.WITHER_SPAWN, SoundSource.MASTER, 1.0F, 0.8F);
             }
         }
     }
@@ -806,6 +861,7 @@ public final class AmonPlayerComponent implements RoleComponent, ServerTickingCo
             return;
         finalePhase = false;
         broadcastFinale(level, false);
+        MomentManager.end(level, MomentType.AMON);
         RoleUtils.customWinnerWin(level, GameUtils.WinStatus.CUSTOM,
                 ModRoles.AMON_ID.getPath(), OptionalInt.of(ModRoles.AMON.color()));
     }
@@ -824,6 +880,7 @@ public final class AmonPlayerComponent implements RoleComponent, ServerTickingCo
                 amon.getAttribute(Attributes.SCALE).setBaseValue(1.0D);
             }
             broadcastFinale(level, false);
+            MomentManager.end(level, MomentType.AMON);
         }
         sync();
     }
@@ -913,10 +970,83 @@ public final class AmonPlayerComponent implements RoleComponent, ServerTickingCo
                 || s.is(SEItems.DRINKS);
     }
 
+    /** 保存节点后临时旁观，不走死亡链，也不消耗宿主或备用生命。 */
+    public void suspendForRefugee() {
+        if (!(player instanceof ServerPlayer amon) || refugeeSuspended)
+            return;
+        refugeeSuspended = true;
+        if (possessTarget != null)
+            clearPossessionEffects(amon);
+        clearDisguise();
+        if (finalePhase)
+            broadcastFinale(amon.serverLevel(), false);
+        amon.setCamera(amon);
+        amon.setGameMode(net.minecraft.world.level.GameType.SPECTATOR);
+        io.wifi.starrailexpress.compat.TrainVoicePlugin.resetPlayer(amon.getUUID());
+        sync();
+    }
+
+    /** 全体玩家恢复后再恢复外观，避免先于宿主复活而误取消附身。 */
+    public void resumeAfterRefugee(CompoundTag state) {
+        readFromRewindNbt(state, player.registryAccess());
+        refugeeSuspended = false;
+        if (player instanceof ServerPlayer amon) {
+            if (possessTarget != null) {
+                refreshPossessionEffects(amon);
+                // 完整节点已包含缩形属性；兼容旧版局部恢复时也恢复缩形。
+                if (!Double.isNaN(prePossessionScale) && amon.getAttribute(Attributes.SCALE) != null)
+                    amon.getAttribute(Attributes.SCALE).setBaseValue(prePossessionScale * 0.45D);
+            }
+            setDisguise(disguiseTarget);
+            if (finalePhase)
+                broadcastFinale(amon.serverLevel(), true);
+        }
+        sync();
+    }
+
+    /** 回溯必须保存服务端权威数据，不能仅保存供 HUD 使用的虫子计数。 */
+    @Override
+    public void writeToRewindNbt(CompoundTag tag, HolderLookup.Provider provider) {
+        writeToSyncNbt(tag, provider);
+        CompoundTag incubation = new CompoundTag();
+        seeds.forEach((uuid, ticks) -> incubation.putInt(uuid.toString(), ticks));
+        tag.put("Incubation", incubation);
+        if (disguiseTarget != null)
+            tag.putUUID("Disguise", disguiseTarget);
+        tag.putInt("PossessTicks", possessTicks);
+        if (homePos != null) {
+            tag.putDouble("HomeX", homePos.x);
+            tag.putDouble("HomeY", homePos.y);
+            tag.putDouble("HomeZ", homePos.z);
+        }
+        tag.putFloat("HomeYRot", homeYRot);
+        tag.putDouble("PrePossessionScale", prePossessionScale);
+    }
+
+    /** 恢复虫子进度、宿主、附身、伪装及终幕资源，不触发夺舍或重新窃取物品。 */
+    @Override
+    public void readFromRewindNbt(CompoundTag tag, HolderLookup.Provider provider) {
+        readFromSyncNbt(tag, provider);
+        seeds.clear();
+        CompoundTag incubation = tag.getCompound("Incubation");
+        for (String uuid : incubation.getAllKeys())
+            seeds.put(UUID.fromString(uuid), incubation.getInt(uuid));
+        maturedHosts.clear();
+        maturedHosts.addAll(clientMaturedHosts);
+        disguiseTarget = tag.hasUUID("Disguise") ? tag.getUUID("Disguise") : null;
+        possessTarget = clientPossessTarget;
+        possessTicks = tag.getInt("PossessTicks");
+        homePos = tag.contains("HomeX")
+                ? new Vec3(tag.getDouble("HomeX"), tag.getDouble("HomeY"), tag.getDouble("HomeZ")) : null;
+        homeYRot = tag.getFloat("HomeYRot");
+        prePossessionScale = tag.contains("PrePossessionScale")
+                ? tag.getDouble("PrePossessionScale") : Double.NaN;
+    }
+
     @Override
     public void writeToSyncNbt(@NotNull CompoundTag tag, HolderLookup.Provider provider) {
         // 仅同步给阿蒙本人（见 shouldSyncWith）：写计数避免对其他人泄露；
-        // 潜伏中/成熟宿主 UUID 与锁定目标也仅发往阿蒙本人，供其背包选目标界面与直觉透视使用。
+        // 成熟宿主 UUID 与锁定目标也仅发往阿蒙本人，供其背包选目标界面使用。
         tag.putInt("Seeds", seeds.size());
         tag.putInt("Matured", maturedHosts.size());
         net.minecraft.nbt.ListTag seedList = new net.minecraft.nbt.ListTag();
@@ -970,11 +1100,5 @@ public final class AmonPlayerComponent implements RoleComponent, ServerTickingCo
         reserveLives = tag.getInt("Reserve");
     }
 
-    @Override
-    public void writeToNbt(CompoundTag tag, HolderLookup.Provider provider) {
-    }
 
-    @Override
-    public void readFromNbt(CompoundTag tag, HolderLookup.Provider provider) {
-    }
 }

@@ -9,7 +9,8 @@ import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
 import org.agmas.noellesroles.component.ModComponents;
-import org.agmas.noellesroles.game.roles.killer.dio.DIOPlayerComponent;
+import io.wifi.starrailexpress.api.data.RoleData;
+import org.agmas.noellesroles.role_data.killer.DIORoleData;
 import org.agmas.noellesroles.game.roles.neutral.puppeteer.PuppeteerPlayerComponent;
 import org.agmas.noellesroles.role.ModRoles;
 
@@ -60,7 +61,8 @@ public class RiceEventRegister {
                 return net.minecraft.world.InteractionResult.PASS;
 
             if (gameWorld.isRole(player, ModRoles.DIO)) {
-                DIOPlayerComponent dioPlayerComponent = DIOPlayerComponent.KEY.get(player);
+                DIORoleData dioPlayerComponent = RoleData.getNullable(DIORoleData.class, player);
+                if (dioPlayerComponent == null) return net.minecraft.world.InteractionResult.PASS;
                 boolean success = dioPlayerComponent.feedOnCorpse(body);
                 if (success) {
                     dioPlayerComponent.sync();

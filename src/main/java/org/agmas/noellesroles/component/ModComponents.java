@@ -64,7 +64,6 @@ import org.agmas.noellesroles.game.roles.killer.blood_feudist.BloodFeudistPlayer
 import org.agmas.noellesroles.game.roles.killer.bomber.BomberPlayerComponent;
 import org.agmas.noellesroles.game.roles.killer.conspirator.ConspiratorPlayerComponent;
 import org.agmas.noellesroles.game.roles.killer.creeper.CreeperPlayerComponent;
-import org.agmas.noellesroles.game.roles.killer.dio.DIOPlayerComponent;
 import org.agmas.noellesroles.game.roles.killer.executioner.ExecutionerPlayerComponent;
 import org.agmas.noellesroles.game.roles.killer.executioner.ShootingFrenzyPlayerComponent;
 import org.agmas.noellesroles.game.roles.killer.phantom.PhantomFrenzyPlayerComponent;
@@ -84,7 +83,6 @@ import org.agmas.noellesroles.game.roles.killer.stalker.StalkerPlayerComponent;
 import org.agmas.noellesroles.game.roles.killer.swapper.SwapperPlayerComponent;
 import org.agmas.noellesroles.game.roles.killer.watcher.WatcherPlayerComponent;
 import org.agmas.noellesroles.game.roles.killer.water_ghost.WaterGhostPlayerComponent;
-import org.agmas.noellesroles.game.roles.killer.wizard.WizardPlayerComponent;
 import org.agmas.noellesroles.game.roles.killer.wraith_assassin.WraithAssassinPlayerComponent;
 import org.agmas.noellesroles.game.roles.killer.blood_feudist.BloodFeudistPlayerComponent;
 import org.agmas.noellesroles.game.roles.killer.snow_hunter.SnowHunterPlayerComponent;
@@ -399,10 +397,6 @@ public class ModComponents implements EntityComponentInitializer, WorldComponent
 
   public static final ComponentKey<AlchemistPlayerComponent> ALCHEMIST = AlchemistPlayerComponent.KEY;
 
-  public static final ComponentKey<DIOPlayerComponent> DIO = ComponentRegistry.getOrCreate(
-      ResourceLocation.fromNamespaceAndPath(Noellesroles.MOD_ID, "dio"),
-      DIOPlayerComponent.class);
-
   public static final ComponentKey<ShootingFrenzyPlayerComponent> SHOOTING_FRENZY = ComponentRegistry.getOrCreate(
       ResourceLocation.fromNamespaceAndPath(Noellesroles.MOD_ID, "shooting_frenzy"),
       ShootingFrenzyPlayerComponent.class);
@@ -422,11 +416,6 @@ public class ModComponents implements EntityComponentInitializer, WorldComponent
   public static final ComponentKey<WatcherPlayerComponent> WATCHER = ComponentRegistry.getOrCreate(
       ResourceLocation.fromNamespaceAndPath(Noellesroles.MOD_ID, "watcher"),
       WatcherPlayerComponent.class);
-
-  public static final ComponentKey<org.agmas.noellesroles.game.roles.killer.delayer.DelayerPlayerComponent> DELAYER = ComponentRegistry
-      .getOrCreate(
-          ResourceLocation.fromNamespaceAndPath(Noellesroles.MOD_ID, "delayer"),
-          org.agmas.noellesroles.game.roles.killer.delayer.DelayerPlayerComponent.class);
 
   public static final ComponentKey<org.agmas.noellesroles.game.modifier.expedition.ExpeditionComponent> EXPEDITION = org.agmas.noellesroles.game.modifier.expedition.ExpeditionComponent.KEY;
 
@@ -500,9 +489,6 @@ public class ModComponents implements EntityComponentInitializer, WorldComponent
       JadeGeneralPlayerComponent.class);
 
   // 巫师组件 - 杀手阵营，魔素/法杖/魔药/法术池
-  public static final ComponentKey<WizardPlayerComponent> WIZARD = ComponentRegistry.getOrCreate(
-      ResourceLocation.fromNamespaceAndPath(Noellesroles.MOD_ID, "wizard"),
-      WizardPlayerComponent.class);
 
   // 鬼眼·杨间组件 - 警长阵营，鬼眼扫描 + 诡域
   public static final ComponentKey<GhostEyePlayerComponent> GHOST_EYE = ComponentRegistry.getOrCreate(
@@ -567,8 +553,6 @@ public class ModComponents implements EntityComponentInitializer, WorldComponent
 
   public static final ComponentKey<RavenPlayerComponent> RAVEN = ComponentRegistry.getOrCreate(
       ResourceLocation.fromNamespaceAndPath(Noellesroles.MOD_ID, "raven"), RavenPlayerComponent.class);
-  public static final ComponentKey<org.agmas.noellesroles.game.roles.neutral.amon.AmonPlayerComponent> AMON =
-      org.agmas.noellesroles.game.roles.neutral.amon.AmonPlayerComponent.KEY;
   public static final ComponentKey<CakeMakerComponent> CAKE_MAKER = CakeMakerComponent.KEY;
   public static final ComponentKey<AdventurerPlayerComponent> ADVENTURER = AdventurerPlayerComponent.KEY;
 
@@ -994,10 +978,6 @@ public class ModComponents implements EntityComponentInitializer, WorldComponent
         .respawnStrategy(RespawnCopyStrategy.NEVER_COPY)
         .end(InsaneKillerPlayerComponent::new);
 
-    registry.beginRegistration(Player.class, DELAYER)
-        .respawnStrategy(RespawnCopyStrategy.NEVER_COPY)
-        .end(org.agmas.noellesroles.game.roles.killer.delayer.DelayerPlayerComponent::new);
-
     registry.beginRegistration(Player.class, GamblerPlayerComponent.KEY)
         .respawnStrategy(RespawnCopyStrategy.NEVER_COPY).end(GamblerPlayerComponent::new);
     registry.beginRegistration(Player.class, MorphlingPlayerComponent.KEY)
@@ -1178,9 +1158,6 @@ public class ModComponents implements EntityComponentInitializer, WorldComponent
         .end(WaterGhostPlayerComponent::new);
 
     // 注册迪奥组件 - 存储时间停止、吸食尸体、最后的狂欢状态
-    registry.beginRegistration(Player.class, DIO)
-        .respawnStrategy(RespawnCopyStrategy.NEVER_COPY)
-        .end(DIOPlayerComponent::new);
 
     // 注册FOOD & DRINK组件 - 存储到并非所有人身上
     registry.beginRegistration(Player.class, FoodDrinkGlowComponent.KEY)
@@ -1270,9 +1247,6 @@ public class ModComponents implements EntityComponentInitializer, WorldComponent
         .end(JadeGeneralPlayerComponent::new);
 
     // 注册巫师组件 - 魔素/法术状态
-    registry.beginRegistration(Player.class, WIZARD)
-        .respawnStrategy(RespawnCopyStrategy.NEVER_COPY)
-        .end(WizardPlayerComponent::new);
 
     // 注册鬼眼·杨间组件 - 鬼眼扫描计时 / 诡域状态
     registry.beginRegistration(Player.class, GHOST_EYE)
@@ -1317,9 +1291,6 @@ public class ModComponents implements EntityComponentInitializer, WorldComponent
     registry.beginRegistration(Player.class, RAVEN)
         .respawnStrategy(RespawnCopyStrategy.NEVER_COPY)
         .end(RavenPlayerComponent::new);
-    registry.beginRegistration(Player.class, AMON)
-        .respawnStrategy(RespawnCopyStrategy.NEVER_COPY)
-        .end(org.agmas.noellesroles.game.roles.neutral.amon.AmonPlayerComponent::new);
     registry.beginRegistration(Player.class, CAKE_MAKER)
         .respawnStrategy(RespawnCopyStrategy.NEVER_COPY)
         .end(CakeMakerComponent::new);
