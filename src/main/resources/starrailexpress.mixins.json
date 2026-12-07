@@ -60,6 +60,8 @@
     "defaultRequire": 1
   },
   "client": [
+    "client.serverlist.ServerSelectionListMixin",
+    "client.serverlist.JoinMultiplayerScreenMixin",
     "client.CustomCuffBodyPoseMixin",
     "client.CustomCuffKeyBindingMixin",
     "client.CustomCuffPoseMixin",

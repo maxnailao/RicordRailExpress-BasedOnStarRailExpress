@@ -1,4 +1,7 @@
 {
+  "sre.server_directory.official": "官方",
+  "sre.server_directory.main": "主服",
+  "sre.server_directory.maintenance": "維護中",
   "gui.sre.role_roster.view.title": "職業輪換名單",
   "gui.sre.role_roster.edit.title": "職業輪換名單（管理員）",
   "gui.sre.role_roster.status.on": "正在接管分配",

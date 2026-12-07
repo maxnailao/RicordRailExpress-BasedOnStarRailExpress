@@ -1,4 +1,7 @@
 {
+  "sre.server_directory.official": "Official",
+  "sre.server_directory.main": "Main",
+  "sre.server_directory.maintenance": "Maintenance",
   "commands.sre.schedule.add_failed": "Failed to add schedule: duplicate id or invalid parameters.",
   "commands.sre.schedule.added": "Added schedule [%s].",
   "commands.sre.schedule.cleared": "Cleared all schedules.",

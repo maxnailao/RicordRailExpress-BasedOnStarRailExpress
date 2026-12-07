@@ -43,6 +43,23 @@ public class SREClientConfig implements ConfigData {
     public boolean enhancedChatHud = true;
     public boolean bgsoundForSpectator = false;
 
+    /**
+     * 实时服务器列表（官网 /sre-api/servers）。
+     * 关闭后多人游戏界面只显示本地 servers.dat。
+     */
+    @ConfigEntry.Gui.Tooltip
+    public boolean serverDirectoryEnabled = true;
+
+    /**
+     * 高级设置：清单地址。默认指向当前官网；换域名时改这里即可，不开放到 GUI。
+     */
+    @ConfigEntry.Gui.Excluded
+    public String serverDirectoryUrl = "https://182-92-91-152.sslip.io/sre-api/servers";
+
+    @ConfigEntry.Gui.Tooltip
+    @ConfigEntry.BoundedDiscrete(min = 15, max = 300)
+    public int serverDirectoryPollSeconds = 30;
+
     @ConfigEntry.Gui.Excluded
     public HashMap<Integer, Boolean> taskStatus = new LinkedHashMap<>();
 
