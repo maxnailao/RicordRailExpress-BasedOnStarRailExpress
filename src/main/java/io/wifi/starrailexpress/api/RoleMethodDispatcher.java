@@ -1,5 +1,7 @@
 package io.wifi.starrailexpress.api;
 
+import pro.fazeclan.river.stupid_express.role.arsonist.ArsonistRole;
+
 import io.wifi.starrailexpress.SREConfig;
 import io.wifi.starrailexpress.cca.SREGameWorldComponent;
 import io.wifi.starrailexpress.cca.SREPlayerPsychoComponent;
@@ -74,8 +76,9 @@ public class RoleMethodDispatcher {
             // 平民/中立完成任务：本人获得金币，并以此喂养场上所有杀手（任务驱动收入）
             if (role.isInnocent() || role.isNeutrals()) {
                 SREPlayerShopComponent shopComponent = SREPlayerShopComponent.KEY.get(player);
-                shopComponent.addToBalance(
-                        (int) ((SREConfig.instance().civilianTaskReward + streakBonus) * rewardMultiplier));
+                int reward = role instanceof ArsonistRole ? ArsonistRole.TASK_REWARD
+                        : (int) ((SREConfig.instance().civilianTaskReward + streakBonus) * rewardMultiplier);
+                shopComponent.addToBalance(reward);
             } else if (role.isKiller() && !role.isNeutrals() && !role.isInnocent()) {
                 // 任意平民/中立完成一个任务 -> 每个杀手获得 killerTaskIncome
                 int killerGain = (int) (SREConfig.instance().killerTaskIncome * rewardMultiplier);

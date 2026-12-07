@@ -51,6 +51,7 @@ import org.agmas.noellesroles.content.block_entity.LotteryMachineBlockEntity;
 import org.agmas.noellesroles.content.block_entity.VendingMachinesBlockEntity;
 import org.agmas.noellesroles.content.entity.ThrowingKnifeEntity;
 import org.agmas.noellesroles.content.item.ChefFoodItem;
+import org.agmas.noellesroles.content.item.FireAxeItem;
 import org.agmas.noellesroles.content.item.StalkerKnifeItem;
 import org.agmas.noellesroles.content.item.ThrowingKnife;
 import org.agmas.noellesroles.content.item.ZeroOneFiveShootPayload;
@@ -1137,8 +1138,7 @@ public class ModPacketsReciever {
         return;
       }
 
-      // 检查耐久是否满
-      if (stack.getDamageValue() > 0) {
+      if (!FireAxeItem.canKill(stack)) {
         player.displayClientMessage(
             Component.translatable("item.noellesroles.fire_axe.not_full_durability")
                 .withStyle(ChatFormatting.RED),
@@ -1155,23 +1155,18 @@ public class ModPacketsReciever {
         return;
       }
 
-      // 消耗耐久
       if (!player.isCreative()) {
-        stack.hurtAndBreak(3, player, net.minecraft.world.entity.EquipmentSlot.MAINHAND);
-      }
-
-      // 添加冷却
-      if (!player.isCreative()) {
+        stack.hurtAndBreak(FireAxeItem.KILL_DURABILITY_COST, player, net.minecraft.world.entity.EquipmentSlot.MAINHAND);
         player.getCooldowns().addCooldown(ModItems.FIRE_AXE, 60 * 20); // 60秒冷却
       }
 
       // 执行击杀
       if (dummyTarget != null) {
         io.wifi.starrailexpress.traindummy.TrainDummyCombat.applyLethal(dummyTarget, player,
-            org.agmas.noellesroles.content.item.FireAxeItem.DEATH_REASON_FIRE_AXE);
+            FireAxeItem.DEATH_REASON_FIRE_AXE);
         dummyTarget.playSound(TMMSounds.ITEM_KNIFE_STAB, 1.0f, 1.0f);
       } else {
-        GameUtils.killPlayer(target, true, player, org.agmas.noellesroles.content.item.FireAxeItem.DEATH_REASON_FIRE_AXE);
+        GameUtils.killPlayer(target, true, player, FireAxeItem.DEATH_REASON_FIRE_AXE);
         target.playSound(TMMSounds.ITEM_KNIFE_STAB, 1.0f, 1.0f);
       }
       player.swing(InteractionHand.MAIN_HAND);

@@ -5,6 +5,7 @@ import io.wifi.starrailexpress.content.block_entity.DoorBlockEntity;
 import io.wifi.starrailexpress.game.GameConstants;
 import io.wifi.starrailexpress.game.GameUtils;
 import io.wifi.starrailexpress.index.TMMSounds;
+import io.wifi.starrailexpress.traindummy.TrainDummyCombat;
 import io.wifi.starrailexpress.util.AdventureUsable;
 import net.fabricmc.fabric.api.client.networking.v1.ClientPlayNetworking;
 import net.minecraft.ChatFormatting;
@@ -36,24 +37,31 @@ import java.util.List;
 /**
  * 消防斧
  * <p>
- * - 3点耐久
+ * - 5点耐久
  * - Shift+右键：直接撬开门，消耗1点耐久，30秒冷却
- * - 直接右键：像刀一样举起，蓄力2秒，可击杀一名玩家，消耗3点耐久（需满耐久）
+ * - 直接右键：像刀一样举起，蓄力2秒，可击杀一名玩家，消耗3点耐久（至少剩余3点耐久）
  * - 击杀玩家会触发误杀惩罚
  * </p>
  */
 public class FireAxeItem extends Item implements AdventureUsable {
-    private static final int MAX_DURABILITY = 3;
+    public static final int MAX_DURABILITY = 5;
+    public static final int KILL_DURABILITY_COST = 3;
     private static final int PRY_COOLDOWN = 30 * 20; // 30秒
     private static final int CHARGE_TIME = 2 * 20; // 2秒
-    @SuppressWarnings("unused")
-    private static final int KILL_COOLDOWN = 60 * 20; // 60秒冷却，防止连续使用
 
     // 消防斧死因
     public static final ResourceLocation DEATH_REASON_FIRE_AXE = GameConstants.DeathReasons.FIRE_AXE;
 
     public FireAxeItem(Properties settings) {
         super(settings);
+    }
+
+    private static int remainingDurability(ItemStack stack) {
+        return Math.max(0, stack.getMaxDamage() - stack.getDamageValue());
+    }
+
+    public static boolean canKill(ItemStack stack) {
+        return remainingDurability(stack) >= KILL_DURABILITY_COST;
     }
 
     @Override
@@ -71,8 +79,7 @@ public class FireAxeItem extends Item implements AdventureUsable {
             if (entity instanceof DoorBlockEntity door && !door.isBlasted()) {
                 ItemStack stack = context.getItemInHand();
 
-                // 检查耐久（耐久值为3时已损坏，不能使用）
-                if (stack.getDamageValue() >= MAX_DURABILITY) {
+                if (remainingDurability(stack) == 0) {
                     if (!world.isClientSide) {
                         player.displayClientMessage(
                                 Component.translatable("item.noellesroles.fire_axe.no_durability")
@@ -84,14 +91,16 @@ public class FireAxeItem extends Item implements AdventureUsable {
 
                 // 检查冷却
                 if (!player.getCooldowns().isOnCooldown(this)) {
-                    if (!player.isCreative()) {
+                    if (!world.isClientSide && !player.isCreative()) {
                         player.getCooldowns().addCooldown(this, PRY_COOLDOWN);
-                        stack.hurtAndBreak(1, player, EquipmentSlot.MAINHAND);
+                        EquipmentSlot slot = context.getHand() == InteractionHand.MAIN_HAND
+                                ? EquipmentSlot.MAINHAND : EquipmentSlot.OFFHAND;
+                        stack.hurtAndBreak(1, player, slot);
                     }
 
                     world.playSound(null, context.getClickedPos(), TMMSounds.ITEM_CROWBAR_PRY,
                             SoundSource.BLOCKS, 2.5f, 1f);
-                    player.swing(InteractionHand.MAIN_HAND, true);
+                    player.swing(context.getHand(), true);
 
                     if (!world.isClientSide) {
                         if (SRE.REPLAY_MANAGER != null) {
@@ -125,8 +134,7 @@ public class FireAxeItem extends Item implements AdventureUsable {
             return InteractionResultHolder.pass(stack);
         }
 
-        // 检查耐久是否满
-        if (stack.getDamageValue() > 0) {
+        if (!canKill(stack)) {
             if (!world.isClientSide) {
                 player.displayClientMessage(
                         Component.translatable("item.noellesroles.fire_axe.not_full_durability")
@@ -165,8 +173,7 @@ public class FireAxeItem extends Item implements AdventureUsable {
 
     @Override
     public void onUseTick(Level world, LivingEntity user, ItemStack stack, int remainingUseDuration) {
-        // 蓄力过程中检查耐久
-        if (stack.getDamageValue() > 0 && !world.isClientSide) {
+        if (!world.isClientSide && !canKill(stack)) {
             user.stopUsingItem();
         }
     }
@@ -182,15 +189,15 @@ public class FireAxeItem extends Item implements AdventureUsable {
         HitResult collision = getFireAxeTarget(attacker);
         if (collision instanceof EntityHitResult entityHitResult) {
             Entity target = entityHitResult.getEntity();
-            if (SRE.REPLAY_MANAGER != null) {
-                SRE.REPLAY_MANAGER.recordItemUse(user.getUUID(), BuiltInRegistries.ITEM.getKey(this));
-            }
             ClientPlayNetworking.send(new FireAxeStabPayload(target.getId()));
         }
     }
 
     public static HitResult getFireAxeTarget(Player user) {
-        return ProjectileUtil.getHitResultOnViewVector(user, entity -> entity instanceof Player player && GameUtils.isPlayerAliveAndSurvival(player), 3f);
+        return ProjectileUtil.getHitResultOnViewVector(user,
+                entity -> TrainDummyCombat.isDummy(entity)
+                        || entity instanceof Player player && GameUtils.isPlayerAliveAndSurvival(player),
+                3.0);
     }
 
     @Override
@@ -201,7 +208,7 @@ public class FireAxeItem extends Item implements AdventureUsable {
     @Override
     public void appendHoverText(ItemStack stack, TooltipContext context, List<Component> tooltip, TooltipFlag type) {
         tooltip.add(Component.translatable("item.noellesroles.fire_axe.tooltip.durability",
-                MAX_DURABILITY - stack.getDamageValue(), MAX_DURABILITY)
+                remainingDurability(stack), stack.getMaxDamage())
                 .withStyle(ChatFormatting.GRAY));
         tooltip.add(Component.translatable("item.noellesroles.fire_axe.tooltip.pry")
                 .withStyle(ChatFormatting.AQUA));

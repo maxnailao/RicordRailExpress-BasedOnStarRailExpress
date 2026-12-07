@@ -1215,8 +1215,8 @@
   "replay.event.infected.plague_time": "%s entered the Plague Time",
   "replay.event.candlebearer.candle_player": "%s lit a candle for %s",
   "replay.event.candlebearer.candle_corpse": "%s completed a candle ritual",
-  "replay.event.arsonist.douse_gasoline": "%s poured gasoline on %s",
-  "replay.event.arsonist.ignite": "%s ignited all doused players",
+  "replay.event.arsonist.douse_gasoline": "§c🔥§r %s doused %s with gasoline",
+  "replay.event.arsonist.ignite": "§c🔥§r %s ignited all doused players",
   "replay.event.reasoner.deduce_clue": "%s successfully deduced a clue",
   "replay.event.ghost.accelerate_time": "%s accelerated time",
   "replay.event.fool_meeting.heresy": "The Fool's Meeting declared %s a heretic",
@@ -3915,5 +3915,8 @@
   "block.starrailexpress.gray_portal": "Gray Nether Portal Decor Block",
   "block.starrailexpress.fake_sun": "Fake Sun",
   "replay.event.roulette_devil.duel_start": "§6🎰§r %s will duel %s in roulette",
-  "replay.event.roulette_devil.duel_win": "§6🎰§r %s won the roulette duel"
+  "replay.event.roulette_devil.duel_win": "§6🎰§r %s won the roulette duel",
+  "replay.event.extinguisher.clean_gasoline": "§b🧯§r %s used a fire extinguisher to clean the gasoline off %s",
+  "replay.event.extinguisher.extinguish_flames": "§b🧯§r %s used a fire extinguisher to put out the flames on %s",
+  "replay.event.arsonist.moment": "§c🔥§r %s entered Arson Moment"
 }

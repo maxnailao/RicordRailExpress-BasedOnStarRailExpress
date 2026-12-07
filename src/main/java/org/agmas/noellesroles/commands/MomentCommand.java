@@ -1,5 +1,9 @@
 package org.agmas.noellesroles.commands;
 
+import pro.fazeclan.river.stupid_express.constants.SERoles;
+
+import pro.fazeclan.river.stupid_express.role.arsonist.ArsonistRoleData;
+
 import io.wifi.starrailexpress.api.SRERole;
 import io.wifi.starrailexpress.cca.SREGameWorldComponent;
 import io.wifi.starrailexpress.game.GameUtils;
@@ -105,6 +109,7 @@ public class MomentCommand {
         AMON("amon", ModRoles.AMON, MomentType.AMON),
         DEVIL_SISTER("devil_sister", RedHouseRoles.FURANDORU, MomentType.FURANDORU),
         CORRUPT_COP("corrupt_cop", ModRoles.CORRUPT_COP, MomentType.CORRUPT_COP),
+        ARSONIST("arsonist", SERoles.ARSONIST, MomentType.ARSONIST),
         INFECTED("infected", ModRoles.INFECTED, MomentType.INFECTED);
 
         private final String argument;
@@ -122,6 +127,10 @@ public class MomentCommand {
                 case AMON -> AmonPlayerComponent.KEY.get(target).forceStartMoment();
                 case DEVIL_SISTER -> GhostPlayerComponent.KEY.get(target).forceStartFuranMoment();
                 case CORRUPT_COP -> CorruptCopPlayerComponent.KEY.get(target).forceStartMoment();
+                case ARSONIST -> {
+                    var data = ArsonistRoleData.of(target);
+                    yield data != null && data.forceStartMoment();
+                }
                 case INFECTED -> InfectedWinChecker.forceStartMoment(target);
             };
         }

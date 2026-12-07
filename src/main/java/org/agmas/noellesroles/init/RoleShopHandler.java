@@ -4,6 +4,7 @@ import io.github.mortuusars.exposure_polaroid.ExposurePolaroid;
 import io.wifi.starrailexpress.SRE;
 import io.wifi.starrailexpress.SREConfig;
 import io.wifi.starrailexpress.api.SRERole;
+import io.wifi.starrailexpress.api.data.RoleData;
 import io.wifi.starrailexpress.api.replay.GameReplayUtils;
 import io.wifi.starrailexpress.cca.*;
 import io.wifi.starrailexpress.content.item.KnifeItem;
@@ -62,10 +63,13 @@ import org.agmas.noellesroles.role.BounsRoles;
 import org.agmas.noellesroles.role.ModRoles;
 import org.agmas.noellesroles.role.TraitorAndModifiers;
 import org.agmas.noellesroles.role.touhou.RedHouseRoles;
+import org.agmas.noellesroles.role_data.innocence.FirefighterRoleData;
 import org.agmas.noellesroles.utils.MCItemsUtils;
 import org.agmas.noellesroles.utils.RoleUtils;
 import org.jetbrains.annotations.NotNull;
+import pro.fazeclan.river.stupid_express.constants.SEItems;
 import pro.fazeclan.river.stupid_express.constants.SERoles;
+import pro.fazeclan.river.stupid_express.role.arsonist.ArsonistRules;
 
 import java.util.ArrayList;
 import java.util.Collections;
@@ -940,39 +944,55 @@ public class RoleShopHandler {
 
         // 消防员商店
         {
-            // 消防斧 - 150金币
+            // 消防斧 - 150金币（一局仅能购买一次）
             FIREFIGHTER_SHOP.add(new ShopEntry(
                     ModItems.FIRE_AXE.getDefaultInstance(),
                     150,
                     ShopEntry.Type.TOOL) {
                 @Override
+                public boolean canBuy(Player player) {
+                    FirefighterRoleData data = RoleData.getNullable(FirefighterRoleData.class, player);
+                    return data != null && !data.axePurchased && super.canBuy(player);
+                }
+
+                @Override
                 public boolean onBuy(Player player) {
-                    if (SREItemUtils.countItem(player, Items.CHAIN_COMMAND_BLOCK) > 0) {
+                    FirefighterRoleData data = RoleData.getNullable(FirefighterRoleData.class, player);
+                    if (data == null || data.axePurchased) {
                         return false;
                     }
-                    if (RoleUtils.insertStackInFreeSlot(player, this.stack().copy())) {
-                        player.getInventory().setItem(14, Items.CHAIN_COMMAND_BLOCK.getDefaultInstance());
-                        return true;
+                    if (!super.onBuy(player)) {
+                        return false;
                     }
-                    return false;
+                    data.axePurchased = true;
+                    data.sync();
+                    return true;
                 }
             });
 
-            // 灭火器 - 150金币
+            // 灭火器 - 150金币（一局仅能购买一次）
             FIREFIGHTER_SHOP.add(new ShopEntry(
                     ModItems.EXTINGUISHER.getDefaultInstance(),
                     150,
                     ShopEntry.Type.TOOL) {
                 @Override
+                public boolean canBuy(Player player) {
+                    FirefighterRoleData data = RoleData.getNullable(FirefighterRoleData.class, player);
+                    return data != null && !data.extinguisherPurchased && super.canBuy(player);
+                }
+
+                @Override
                 public boolean onBuy(Player player) {
-                    if (SREItemUtils.countItem(player, Items.REPEATING_COMMAND_BLOCK) > 0) {
+                    FirefighterRoleData data = RoleData.getNullable(FirefighterRoleData.class, player);
+                    if (data == null || data.extinguisherPurchased) {
                         return false;
                     }
-                    if (RoleUtils.insertStackInFreeSlot(player, this.stack().copy())) {
-                        player.getInventory().setItem(15, Items.REPEATING_COMMAND_BLOCK.getDefaultInstance());
-                        return true;
+                    if (!super.onBuy(player)) {
+                        return false;
                     }
-                    return false;
+                    data.extinguisherPurchased = true;
+                    data.sync();
+                    return true;
                 }
             });
         }
@@ -2080,7 +2100,14 @@ public class RoleShopHandler {
             NECROMANCER_SHOP.add(new ShopEntry(TMMItems.LOCKPICK.getDefaultInstance(), 100,
                     ShopEntry.Type.TOOL));
             ShopContent.customEntries.put(SERoles.NECROMANCER.getIdentifier(), NECROMANCER_SHOP);
-            ShopContent.customEntries.put(SERoles.ARSONIST.getIdentifier(), NECROMANCER_SHOP);
+            var ARSONIST_SHOP = new ArrayList<>(NECROMANCER_SHOP);
+            ARSONIST_SHOP.add(new ShopEntry(SEItems.LARGE_OIL_CAN.getDefaultInstance(), ArsonistRules.OIL_CAN_PRICE,
+                    ShopEntry.Type.TOOL));
+            ARSONIST_SHOP.add(new ShopEntry(SEItems.FIRE_GUN.getDefaultInstance(), ArsonistRules.FIRE_GUN_PRICE,
+                    ShopEntry.Type.WEAPON));
+            ARSONIST_SHOP.add(new ShopEntry(TMMItems.CROWBAR.getDefaultInstance(), SREConfig.instance().crowbarPrice,
+                    ShopEntry.Type.TOOL));
+            ShopContent.customEntries.put(SERoles.ARSONIST.getIdentifier(), ARSONIST_SHOP);
             ShopContent.customEntries.put(BounsRoles.CAT_NECROMANCER.getIdentifier(), NECROMANCER_SHOP);
             ShopContent.customEntries.put(ModRoles.PALE_KNIGHT.getIdentifier(), NECROMANCER_SHOP);
 

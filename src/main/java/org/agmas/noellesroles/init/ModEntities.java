@@ -589,4 +589,14 @@ public class ModEntities {
         FabricDefaultAttributeRegistry.register(CIPHER_DRONE,
                 org.agmas.noellesroles.game.roles.neutral.cipher.CipherDroneEntity.createAttributes());
     }
+    @SuppressWarnings("deprecation")
+    public static final EntityType<pro.fazeclan.river.stupid_express.role.arsonist.LargeOilCanEntity> LARGE_OIL_CAN = Registry.register(
+            BuiltInRegistries.ENTITY_TYPE,
+            pro.fazeclan.river.stupid_express.StupidExpress.id("large_oil_can"),
+            FabricEntityTypeBuilder.<pro.fazeclan.river.stupid_express.role.arsonist.LargeOilCanEntity>create(MobCategory.MISC,
+                    pro.fazeclan.river.stupid_express.role.arsonist.LargeOilCanEntity::new)
+                    .dimensions(EntityDimensions.fixed(0.45F, 0.45F))
+                    .trackRangeBlocks(128)
+                    .trackedUpdateRate(1)
+                    .build());
 }

@@ -1807,7 +1807,7 @@ public class SREClient implements ClientModInitializer {
     }
 
     public static boolean getLooseEndPenalty() {
-        return cachedLooseEndPenalty;
+        return cachedLooseEndPenalty || pro.fazeclan.river.stupid_express.client.ArsonistClient.hasMomentDeathPenalty();
     }
 
     public static int getCachedInstinctHighlight(Entity target) {

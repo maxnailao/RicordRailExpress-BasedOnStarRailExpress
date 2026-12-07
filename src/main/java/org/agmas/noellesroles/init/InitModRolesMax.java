@@ -381,7 +381,7 @@ public class InitModRolesMax {
         Harpymodloader.setRoleMaximum(ModRoles.FORTUNETELLER_ID, 1);
         Harpymodloader.setRoleMaximum(ModRoles.WIND_YAOSE_ID, 1);
         Harpymodloader.setRoleMaximum(ModRoles.RESCUER_ID, 1);
-        Harpymodloader.setRoleMaximum(ModRoles.FIREFIGHTER_ID, 1);
+        Harpymodloader.setRoleMaximum(ModRoles.FIREFIGHTER_ID, 0);
 
         // 哑女每局只能有 1 个
         Harpymodloader.setRoleMaximum(ModRoles.DUMB_WOMAN_ID, 1);
@@ -438,6 +438,7 @@ public class InitModRolesMax {
             // 从配置应用角色概率
             applyRoleChanceFromConfig();
             autoRoleMaxCount(serverLevel, gameWorldComponent, players);
+            Harpymodloader.setRoleMaximum(ModRoles.FIREFIGHTER_ID, 0);
             autoModifierMaxCount(serverLevel, gameWorldComponent, players);
 
             autoChangePresent();

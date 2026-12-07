@@ -1,5 +1,7 @@
 package io.wifi.starrailexpress.game;
 
+import pro.fazeclan.river.stupid_express.role.arsonist.ArsonistIntroManager;
+
 import org.agmas.noellesroles.game.roles.neutral.roulette_devil.RouletteDevilRole;
 
 import io.wifi.StarRailExpressID;
@@ -1680,6 +1682,7 @@ public class GameUtils {
             return;
         forceDeath = forceDeath || org.agmas.noellesroles.game.fake_steve.FakeSteveDirector
                 .isForcedHuntAttack(_killer, victim);
+        if (ArsonistIntroManager.blocksDeath(victim, _killer, deathReason, forceDeath)) return;
         if (!forceDeath && RouletteDevilRole.isDevil(victim)
                 && !RouletteDevilRole.deathAllowed(victim)) {
             return;

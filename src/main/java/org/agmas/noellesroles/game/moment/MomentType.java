@@ -70,7 +70,10 @@ public enum MomentType {
      */
     FAKE_STEVE("fake_steve", null, null, 1.0F, SoundSource.MASTER, 10, 20),
     APOCALYPSE("apocalypse", NRSounds.APOCALYPSE_MOMENT,
-            new Cue(SoundEvents.WITHER_SPAWN, SoundSource.MASTER, 0.9F, 0.7F), 0.85F, SoundSource.MASTER, 15, 25);
+            new Cue(SoundEvents.WITHER_SPAWN, SoundSource.MASTER, 0.9F, 0.7F), 0.85F, SoundSource.MASTER, 15, 25),
+    ARSONIST("arsonist", NRSounds.ARSONIST,
+            new Cue(SoundEvents.WITHER_SPAWN, SoundSource.PLAYERS, 0.5F, 1.15F),
+            0.85F, SoundSource.MASTER, 10, 20);
 
     /**
      * 触发瞬间的一次性音效及其播放参数（不是音乐、不循环、不参与音乐裁决）。

@@ -1,5 +1,9 @@
 package org.agmas.noellesroles.init;
 
+import pro.fazeclan.river.stupid_express.constants.SERoles;
+
+import pro.fazeclan.river.stupid_express.constants.SEItems;
+
 import io.wifi.starrailexpress.api.SRERole;
 import io.wifi.starrailexpress.api.TMMRoles;
 import io.wifi.starrailexpress.content.item.SniperRifleItem;
@@ -105,6 +109,8 @@ public class RoleInitialItems {
      */
     public static void initializeInitialItems() {
         INITIAL_ITEMS_MAP.clear();
+        INITIAL_ITEMS_MAP.put(SERoles.ARSONIST, List.of(
+                () -> SEItems.JERRY_CAN.getDefaultInstance(), () -> SEItems.LIGHTER.getDefaultInstance()));
 
         // 雪原猎手初始物品 - 狙击枪 + 1发子弹
         {

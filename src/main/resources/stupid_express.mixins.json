@@ -5,6 +5,7 @@
   "compatibilityLevel": "JAVA_21",
   "mixins": [
     "modifier.allergist.AllergistEatMixin",
+    "arsonist.ArsonistWeaponLockMixin",
     "modifier.loose_end.LooseEndBarClearMixin",
     "modifier.secretive.SecretiveDeathMixin",
     "modifier.split_personality.SplitPersonalityServerInputBlockMixin",
@@ -17,6 +18,9 @@
     "requireAnnotations": true
   },
   "client": [
+    "client.OilCanCameraMixin",
+    "client.ArsonistIntroCameraMixin",
+    "client.ArsonistIntroPlayerRenderMixin",
     "client.modifier.split_personality.BanSpectatorGuiMove",
     "client.modifier.split_personality.InventoryScreenSplitPersonalityMixin",
     "client.modifier.split_personality.KeyBindingMixin",

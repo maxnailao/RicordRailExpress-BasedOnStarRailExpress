@@ -1,5 +1,15 @@
 package org.agmas.noellesroles.game.roles.killer.manipulator;
 
+import pro.fazeclan.river.stupid_express.role.arsonist.SimpleFlamethrowerState;
+
+import pro.fazeclan.river.stupid_express.role.arsonist.FlamethrowerGun;
+
+import pro.fazeclan.river.stupid_express.role.arsonist.ArsonistRules;
+
+import pro.fazeclan.river.stupid_express.role.arsonist.ArsonistPackets;
+
+import pro.fazeclan.river.stupid_express.constants.SEItems;
+
 import io.wifi.starrailexpress.api.RoleComponent;
 import io.wifi.starrailexpress.game.GameUtils;
 import net.minecraft.ChatFormatting;
@@ -119,6 +129,14 @@ public class InControlCCA implements RoleComponent, ServerTickingComponent {
     }
 
     public void stopControl() {
+        if (player instanceof ServerPlayer host && host.getMainHandItem().is(SEItems.FLAMETHROWER)) {
+            if (host.isUsingItem()) host.releaseUsingItem();
+            if (controller != null && host.serverLevel().getPlayerByUUID(controller) instanceof ServerPlayer viewer) {
+                net.fabricmc.fabric.api.networking.v1.ServerPlayNetworking.send(viewer,
+                        new ArsonistPackets.FlamethrowerStateS2C(host.getUUID(), ArsonistRules.FULL_FUEL, 0, 0, false));
+                SimpleFlamethrowerState.removeListener(viewer);
+            }
+        }
         this.isControlling = false;
         this.controlTimer = 0;
         this.controller = null;

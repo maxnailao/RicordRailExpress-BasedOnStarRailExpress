@@ -64,7 +64,7 @@ import pro.fazeclan.river.stupid_express.constants.SEModifiers;
 import pro.fazeclan.river.stupid_express.constants.SERoles;
 import pro.fazeclan.river.stupid_express.modifier.lovers.cca.LoversComponent;
 import pro.fazeclan.river.stupid_express.modifier.split_personality.cca.SplitPersonalityComponent;
-import pro.fazeclan.river.stupid_express.role.arsonist.cca.DousedPlayerComponent;
+import pro.fazeclan.river.stupid_express.role.arsonist.ArsonistRoleData;
 
 import java.awt.*;
 import java.util.HashMap;
@@ -944,8 +944,8 @@ public class InstinctRenderer {
 
             if (targettedPlayer.distanceToSqr(player) > 40 * 40)
                 return -2;
-            var douse = DousedPlayerComponent.KEY.get(targettedPlayer);
-            if (douse.getDoused()) {
+            var douse = ArsonistRoleData.of(player);
+            if (douse != null && douse.isDoused(targettedPlayer.getUUID())) {
                 return (SERoles.ARSONIST.color());
             } else {
                 return (Color.GRAY.getRGB());

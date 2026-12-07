@@ -13,7 +13,9 @@ import org.agmas.harpymodloader.modded_murder.RoleAssignmentManager;
 import pro.fazeclan.river.stupid_express.StupidExpress;
 import pro.fazeclan.river.stupid_express.role.amnesiac.RoleSelectionHandler;
 import pro.fazeclan.river.stupid_express.role.arsonist.OilDousingHandler;
-import pro.fazeclan.river.stupid_express.role.arsonist.cca.DousedPlayerComponent;
+import pro.fazeclan.river.stupid_express.role.arsonist.ArsonistRole;
+import pro.fazeclan.river.stupid_express.role.arsonist.ArsonistRoleData;
+import pro.fazeclan.river.stupid_express.role.arsonist.ArsonistEvents;
 import pro.fazeclan.river.stupid_express.role.avaricious.AvariciousGoldHandler;
 import pro.fazeclan.river.stupid_express.role.initiate.InitiateRole;
 import pro.fazeclan.river.stupid_express.role.necromancer.RevivalSelectionHandler;
@@ -34,14 +36,9 @@ public class SERoles {
             TMMRoles.CIVILIAN.getMaxSprintTime(),
             false)).setPassiveIncome(false).setDefaultEnableChance(5000).setDefaultEnableNeededPlayerCount(12);
 
-    public static SRERole ARSONIST = registerRole(new NormalRole(
-            StupidExpress.id("arsonist"),
-            0xfc9526,
-            false,
-            false,
-            SRERole.MoodType.FAKE,
-            -1,
-            true)).setCanUseInstinct(true).setDefaultEnableNeededPlayerCount(12);
+    public static SRERole ARSONIST = registerRole(new ArsonistRole())
+            .setCanUseInstinct(true).setCanSeeCoin(true).setDefaultEnableNeededPlayerCount(12)
+            .setRoleData(ArsonistRoleData::new);
 
     public static SRERole AVARICIOUS = registerRole(new NormalRole(
             StupidExpress.id("avaricious"),
@@ -99,11 +96,9 @@ public class SERoles {
         /// ARSONIST
         Harpymodloader.setRoleMaximum(ARSONIST.getIdentifier(), 1);
         OilDousingHandler.init();
+        ArsonistEvents.init();
 
         ResetPlayerEvent.EVENT.register(player -> {
-            var dousedComponent = DousedPlayerComponent.KEY.get(player);
-            dousedComponent.reset();
-            dousedComponent.sync();
             player.removeTag("nearDoor");
         });
         /// NECROMANCER

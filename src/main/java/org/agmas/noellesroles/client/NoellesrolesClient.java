@@ -448,6 +448,8 @@ public class NoellesrolesClient implements ClientModInitializer {
                     return isCasting ? 1.0F : 0.0F;
                 });
 
+        EntityRendererRegistry.register(ModEntities.LARGE_OIL_CAN,
+                context -> new net.minecraft.client.renderer.entity.ThrownItemRenderer<>(context, 1.5F, false));
         EntityRendererRegistry.register(ModEntities.WHEELCHAIR, WheelchairEntityRenderer::new);
         EntityRendererRegistry.register(ModEntities.RPG7_ROCKET,
                 org.agmas.noellesroles.content.entity.Rpg7RocketRenderer::new);

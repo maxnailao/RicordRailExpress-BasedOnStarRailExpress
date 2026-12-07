@@ -1620,7 +1620,8 @@ public class ModRoles {
             SRERole.MoodType.REAL, // 真实心情
             TMMRoles.CIVILIAN.getMaxSprintTime(), // 标准冲刺时间
             false // 不隐藏计分板
-    )).setCanSeeCoin(true);
+    )).setCanSeeCoin(true).setDefaultMax(0)
+            .setRoleData(org.agmas.noellesroles.role_data.innocence.FirefighterRoleData::new);
 
     /**
      * 会计角色
@@ -4917,6 +4918,8 @@ public class ModRoles {
 
         // 设置鹈鹕与纵火犯互斥
         ModRoles.PELICAN.addTwoWayOpposingRole(SERoles.ARSONIST);
+        org.agmas.harpymodloader.modded_murder.RoleAssignmentManager.addOccupationRole(SERoles.ARSONIST, FIREFIGHTER);
+        SERoles.ARSONIST.addBothRelatedRole(FIREFIGHTER);
         // 设置鹈鹕与秉烛人互斥
         ModRoles.PELICAN.addTwoWayOpposingRole(ModRoles.CANDLE_BEARER);
         ModRoles.PELICAN.addTwoWayOpposingRole(SERoles.INITIATE);

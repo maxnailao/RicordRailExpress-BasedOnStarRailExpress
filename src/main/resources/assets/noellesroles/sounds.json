@@ -1,0 +1,10 @@
+{
+  "noellesroles.arsonist": {
+    "sounds": [
+      {
+        "name": "noellesroles:arsonist",
+        "stream": false
+      }
+    ]
+  }
+}

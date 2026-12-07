@@ -2320,9 +2320,9 @@
   "item.noellesroles.fire_axe": "消防斧",
   "item.noellesroles.fire_axe.tooltip.durability": "耐久度: %s/%s",
   "item.noellesroles.fire_axe.tooltip.pry": "潜行+右键：直接撬开门，消耗1点耐久",
-  "item.noellesroles.fire_axe.tooltip.kill": "右键：举起斧头蓄力2秒，击杀前方玩家（需满耐久）",
+  "item.noellesroles.fire_axe.tooltip.kill": "右键：举起斧头蓄力2秒，击杀前方玩家（需至少3点耐久，消耗3点耐久）",
   "item.noellesroles.fire_axe.no_durability": "耐久度不足！",
-  "item.noellesroles.fire_axe.not_full_durability": "耐久度不足，无法击杀！",
+  "item.noellesroles.fire_axe.not_full_durability": "耐久度不足3点，无法击杀！",
   "item.noellesroles.fire_axe.on_cooldown": "消防斧正在冷却中！",
   "item.noellesroles.fire_axe.target_dead": "目标已经死亡！",
   "death_reason.noellesroles.fire_axe": "消防斧劈砍",
@@ -2356,10 +2356,10 @@
   "item.noellesroles.camera_shears.on_cooldown": "剪刀正在冷却中！",
   "item.noellesroles.extinguisher": "灭火器",
   "item.noellesroles.extinguisher.tooltip.durability": "耐久度: %s/%s",
-  "item.noellesroles.extinguisher.tooltip.use": "右键：对前方玩家喷射（缓慢+失明1.5秒，可清除被纵火犯浇上的汽油）",
-  "item.noellesroles.extinguisher.tooltip.hold": "长按：持续喷射最多5秒",
+  "item.noellesroles.extinguisher.tooltip.use": "右键：消耗1点耐久，向前方5格锥形范围内持续喷射；被喷到的玩家获得缓慢和失明效果（1.5秒）",
+  "item.noellesroles.extinguisher.tooltip.hold": "长按：持续喷射，每秒再消耗1点耐久，并使被喷到的玩家每秒降低20点燃烧值",
   "item.noellesroles.extinguisher.empty": "灭火器已用尽！",
-  "item.noellesroles.extinguisher.cleaned_fuel": "你成功清除了目标身上的汽油！",
+  "item.noellesroles.extinguisher.cleaned_fuel": "你成功扑灭了目标身上的火焰！",
   "=========== 会计角色 ===========": "",
   "announcement.star.role.accountant": "会计",
   "announcement.star.role.noellesroles.accountant": "会计",
@@ -5684,5 +5684,6 @@
   "death_reason.noellesroles.pale_scythe": "苍白镰刀收割",
   "effect.noellesroles.apocalypse_hunger": "饥荒光环",
   "apocalypse.hud.distant": "◆ %s 米",
-  "message.noellesroles.apocalypse.cooldown": "冷却中，还需 %s 秒。"
+  "message.noellesroles.apocalypse.cooldown": "冷却中，还需 %s 秒。",
+  "item.noellesroles.extinguisher.tooltip.clean": "喷雾可清除纵火犯浇的汽油与点燃效果，并使目标在5秒内免疫点燃"
 }

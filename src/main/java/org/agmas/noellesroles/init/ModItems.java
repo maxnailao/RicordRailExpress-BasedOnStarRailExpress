@@ -751,7 +751,7 @@ public class ModItems {
      * - 击杀玩家会触发误杀惩罚
      */
     public static final Item FIRE_AXE = register(
-            new FireAxeItem(new Item.Properties().stacksTo(1).durability(3)),
+            new FireAxeItem(new Item.Properties().stacksTo(1).durability(FireAxeItem.MAX_DURABILITY)),
             "fire_axe", WEAPONS_GROUP);
     public static final Item THROWING_KNIFE = register(
             new ThrowingKnife((new Item.Properties()).stacksTo(1)), "throwing_knife",
@@ -789,7 +789,7 @@ public class ModItems {
      * - 如果被喷射的人被纵火犯浇湿，则清除浇湿状态
      */
     public static final Item EXTINGUISHER = register(
-            new ExtinguisherItem(new Item.Properties().stacksTo(1).durability(5)),
+            new ExtinguisherItem(new Item.Properties().stacksTo(1).durability(ExtinguisherItem.MAX_DURABILITY)),
             "extinguisher");
 
     /**
@@ -1502,6 +1502,7 @@ public class ModItems {
     public static void init() {
         org.agmas.noellesroles.game.apocalypse.ApocalypseItems.initialize();
         registrar.registerEntries();
+        ((ExtinguisherItem) EXTINGUISHER).registerUseTracking();
         // 不再注册旧的 MISC_CREATIVE_GROUP 和 SAN_CREATIVE_GROUP，所有物品已分配到新分类标签页
         TMMItems.INVISIBLE_ITEMS.add(ModItems.PAN);
         TMMItems.INVISIBLE_ITEMS.add(ModItems.GROSELL_TRAVELOG);
