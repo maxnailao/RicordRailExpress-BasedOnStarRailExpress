@@ -65,14 +65,18 @@ public class EmbalmerRoleData extends SimpleRoleData {
     }
 
 
-    @Override
-    public void init() {
+    private void resetState() {
         masqueradeActive = false;
         masqueradeTicksLeft = 0;
         voiceSwapCooldown = 0;
         skinSwaps.clear();
         voicePitches.clear();
         prevMasqueradeActive = false;
+    }
+
+    @Override
+    public void init() {
+        resetState();
         // 变身派对冷却改由统一技能系统管理：开局自带150秒冷却，
         // 由技能自带 HUD 展示（此时 SREAbilityPlayerComponent 已初始化过，顺序见 SRERole#onInit）。
         if (!player.level().isClientSide()) {
@@ -86,7 +90,14 @@ public class EmbalmerRoleData extends SimpleRoleData {
 
     @Override
     public void clear() {
-        init();
+        resetState();
+        if (!player.level().isClientSide()) {
+            SREAbilityPlayerComponent ability = SREAbilityPlayerComponent.KEY.get(player);
+            if (ability != null) {
+                ability.setSkillCooldown(MASQUERADE_SKILL_ID, 0);
+            }
+        }
+        sync();
     }
 
 

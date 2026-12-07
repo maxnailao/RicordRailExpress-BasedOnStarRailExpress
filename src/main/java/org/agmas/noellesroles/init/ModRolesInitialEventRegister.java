@@ -648,7 +648,7 @@ public class ModRolesInitialEventRegister {
 
         // 嬉命人：两个技能（变身派对 / 调色盘）+ 语音互换 / 调色盘管理器
         RoleSkill.register(ModRoles.EMBALMER,
-                RoleSkill.skill(SRE.id("embalmer_masquerade"),
+                RoleSkill.skill(org.agmas.noellesroles.role_data.killer.EmbalmerRoleData.MASQUERADE_SKILL_ID,
                         "skill.noellesroles.embalmer.masquerade",
                         context -> {
                             ServerPlayer player = context.player();
@@ -657,7 +657,8 @@ public class ModRolesInitialEventRegister {
                             }
                             return org.agmas.noellesroles.role_data.killer.EmbalmerRoleData
                                     .triggerMasquerade(player);
-                        }).cooldownTicks(0).showOnHud(true).announceToSelf(false).build(),
+                        }).cooldownTicks(org.agmas.noellesroles.role_data.killer.EmbalmerRoleData.MASQUERADE_COOLDOWN)
+                        .showOnHud(true).announceToSelf(false).build(),
                 RoleSkill.skill(SRE.id("embalmer_palette"),
                         "skill.noellesroles.embalmer.palette",
                         context -> {

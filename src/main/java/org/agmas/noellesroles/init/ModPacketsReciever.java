@@ -1677,11 +1677,18 @@ public class ModPacketsReciever {
             return;
           if (!GameUtils.isPlayerAliveAndSurvival(player))
             return;
-          var comp = io.wifi.starrailexpress.api.data.RoleData.getNullable(
-              org.agmas.noellesroles.role_data.killer.EmbalmerRoleData.class, player);
-          if (comp == null)
+          var defs = io.wifi.starrailexpress.api.RoleSkill.getSelectableDefinitions(ModRoles.EMBALMER);
+          int masqueradeSlot = -1;
+          for (int i = 0; i < defs.size(); i++) {
+            if (org.agmas.noellesroles.role_data.killer.EmbalmerRoleData.MASQUERADE_SKILL_ID.equals(defs.get(i).id())) {
+              masqueradeSlot = i;
+              break;
+            }
+          }
+          if (masqueradeSlot < 0)
             return;
-          org.agmas.noellesroles.role_data.killer.EmbalmerRoleData.triggerMasquerade(player);
+          io.wifi.starrailexpress.api.RoleSkill.beginUse(
+              player, null, masqueradeSlot, io.wifi.starrailexpress.api.RoleSkill.Phase.PRESS, false);
         });
 
     // 嬉命人·语音互换：背包 Screen 中选中两名玩家后交换两人的语音发声位置
