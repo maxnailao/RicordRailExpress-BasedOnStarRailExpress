@@ -168,8 +168,9 @@ static int blendColors(int c1, int c2, float t) {
 ### 8.1 启动加载与主标题屏
 
 - `StarRailLoadingOverlay` 用 `MidnightTrainScene` 绘制月光、雪峰、远景列车与风雪，`BrassRailProgressRenderer` 用弹簧缓动后的资源进度驱动黄铜轨道上的机车、三节车厢和四站涟漪。开场文案通过 `TrainLoadingPresentation.text` 从所选语言读取，资源加载早期使用内置文案。完成时的金色光晕直接淡入主标题画面。
-- `StarRailExpressTitleScreen` 每次启动显示一次登车封面。登车后，五节车厢与各自的铭牌分别打开多人游戏、单人游戏、职业介绍、列车公报和列车设置。车体与铭牌共享 `AbstractButton` 的焦点、激活与旁白。鼠标横移、滚轮和键盘焦点驱动镜头沿编组移动。性能模式或关闭菜单动画时，编组居中且五节车厢仍可操作。
-- 底部道岔控制台集中放置次级入口，紧急制动拉手联动车尾灯。公报从右侧滑出，支持滚轮、键盘和拖动滚动条。检测到 CustomSkinLoader 时，乘务长厢的信号灯亮红，公报顶部展示警告。
+- `StarRailExpressTitleScreen` 每次启动显示一次登车封面。列车向右行驶，编组从左到右为 01 车尾守车（列车设置）、02 乘务长厢（列车公报）、03 餐车（职业介绍）、04 头等包厢（单人游戏）、05 机车车头（多人游戏）。镜头默认偏向车头，鼠标横移、滚轮及键盘焦点可移动视线。
+- 车厢入口用黄铜轨道上的菱形灯与桥拱内无框铭牌，悬停或聚焦时点亮轨道与车厢。车体、轨道灯和铭牌共用 `AbstractButton` 的激活与旁白。桥下的电报线承载无框工具入口，左端红色退出信号联动车尾灯和制动火星。
+- 公报从右侧滑出，支持滚轮、键盘和拖动滚动条。检测到 CustomSkinLoader 时，乘务长厢的信号灯亮红，公报顶部展示警告。
 - `CinemaVectorAssets` 与 `TitleTypographyAssets` 按需烘焙并缓存 Skija 纹理，资源重载后由渲染线程释放旧纹理。世界与服务器加载沿用 `MidnightWindowRenderer` 的雪幕以及 `TrainLoadingPresentation.renderDeparture` 的星盘与十四孔车票。
 - `PreWorldUiTheme` 统一限定进世界前子页的背景、快门和控件范围。原版标题和世界内界面各自使用原有主题。
 

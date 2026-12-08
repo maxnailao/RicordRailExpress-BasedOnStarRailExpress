@@ -26,7 +26,6 @@ final class CinemaVectorAssets {
     static final int EMBER = 0xFFEB5A5E;
 
     enum Sprite {
-        BRAKE(132, 72),
         OUTER_DIAL(140, 140), INNER_DIAL(140, 140), ARC(140, 140),
         HALO(96, 96), SHEEN(44, 100), SEAL(54, 54), DIAMOND(20, 20),
         PUNCH(20, 20), CORNER(38, 38), GEAR(24, 24), TRAIN(24, 24), PUZZLE(24, 24),
@@ -91,7 +90,6 @@ final class CinemaVectorAssets {
 
     private static void paint(Canvas c, Sprite sprite) {
         switch (sprite) {
-            case BRAKE -> brake(c);
             case OUTER_DIAL -> dial(c, true);
             case INNER_DIAL -> dial(c, false);
             case ARC -> {
@@ -112,27 +110,6 @@ final class CinemaVectorAssets {
             case CORNER -> corner(c);
             default -> icon(c, sprite);
         }
-    }
-
-    private static void brake(Canvas c) {
-        try (var plate = polygon(9, 3, 123, 3, 131, 11, 131, 61, 123, 69, 9, 69, 1, 61, 1, 11)) {
-            gradientPath(c, plate, 0, 3, 40, 70, 0, 0xFF483332, 0xFF19161B, 0xFF281B20, 0xFF161219);
-            stroke(c, plate, 0xFF77513B, 1.4F);
-            line(c, 10, 52, 121, 52, 0xFF643334, 1);
-            for (int x = 13; x < 38; x += 6) {
-                line(c, x, 51, x + 7, 44, 0x997D5335, 1.35F);
-                line(c, 132 - x, 51, 125 - x, 44, 0x997D5335, 1.35F);
-            }
-        }
-        gradientRect(c, 57, 8, 75, 50, 57, 8, 74, 44, METAL);
-        try (var handle = polygon(28, 23, 38, 16, 94, 16, 104, 23, 98, 40, 34, 40)) {
-            gradientPath(c, handle, 22, 14, 32, 43, 0, 0xFF5E1A25, EMBER, SIGNAL, 0xFF591825, 0xFF341421);
-            stroke(c, handle, 0xFF250E17, 1.4F);
-        }
-        line(c, 38, 22, 94, 22, 0xFFF58874, 1);
-        line(c, 40, 34, 92, 34, 0xFF651724, 1);
-        circle(c, 12, 11, 2.5F, BRASS);
-        circle(c, 120, 11, 2.5F, BRASS);
     }
 
     private static void dial(Canvas c, boolean outer) {

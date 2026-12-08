@@ -54,9 +54,10 @@ public class StarRailExpressTitleScreen extends TitleScreen {
     private static final float AMBIENT_VOLUME = 0.20F;
     private static final float INTRO_SECONDS = 0.93F;
     private static final float COVER_SECONDS = 0.55F;
-    private static final String[] CAR_KEYS = {"menu.sre.multiplayer", "menu.sre.singleplayer", "menu.sre.role_introduction",
-            "changelog.title", "menu.sre.train_options"};
-    private static final String[] CAR_TAGS = {"MULTIPLAYER", "SINGLEPLAYER", "ROLES", "GAZETTE", "CABOOSE"};
+    private static final float DEFAULT_PAN = 0.40F;
+    private static final String[] CAR_KEYS = {"menu.sre.train_options", "changelog.title", "menu.sre.role_introduction",
+            "menu.sre.singleplayer", "menu.sre.multiplayer"};
+    private static final String[] CAR_TAGS = {"CABOOSE", "GAZETTE", "ROLES", "SINGLEPLAYER", "MULTIPLAYER"};
     private static final Sprite[] TOOL_ICONS = {Sprite.GEAR, Sprite.PUZZLE, Sprite.CHAT, Sprite.BUG, Sprite.HOME};
     private static final Pattern INLINE_MARKDOWN = Pattern.compile("(\\*\\*[^*]+\\*\\*|\\x60[^\\x60]+\\x60)");
     private static boolean waitingForContinue = true;
@@ -68,7 +69,7 @@ public class StarRailExpressTitleScreen extends TitleScreen {
     private final LoadingFx.FrameClock clock = new LoadingFx.FrameClock();
     private final LoadingFx.Spring drawer = new LoadingFx.Spring(0, 128, 22);
     private final LoadingFx.Spring scroll = new LoadingFx.Spring(0, 140, 23);
-    private final LoadingFx.Spring cameraPan = new LoadingFx.Spring(0, 89, 18);
+    private final LoadingFx.Spring cameraPan = new LoadingFx.Spring(DEFAULT_PAN, 89, 18);
     private final TrainMenuScene scene = new TrainMenuScene();
     private final TrainMenuScene.Car[] train = new TrainMenuScene.Car[CAR_KEYS.length];
     private final List<TrainButton> entries = new ArrayList<>();
@@ -80,7 +81,7 @@ public class StarRailExpressTitleScreen extends TitleScreen {
     private float bulletinTextScale, pan, wheelPan, pointerPan;
     private int previousMouseX = Integer.MIN_VALUE, previousMouseY = Integer.MIN_VALUE;
     private double thumbOffset = -1;
-    private int railY, plateY, plateHeight, switchY, switchHeight, footerY, brakeDivider;
+    private int railY, wireY, legendBottom;
     private int drawerWidth, drawerX, bulletinHeight, bulletinHeader, warningHeight;
     private String version;
 
@@ -97,24 +98,26 @@ public class StarRailExpressTitleScreen extends TitleScreen {
     @Override
     protected void init() {
         entries.clear();
-        footerY = height - Mth.clamp(height / 26, 11, 37);
-        switchHeight = Mth.clamp(height / 10, 23, 80);
-        switchY = footerY - switchHeight;
-        railY = Math.min(Math.round(height * 0.709F), switchY - 28);
-        plateY = railY + Mth.clamp(height / 57, 3, 10);
-        plateHeight = Math.min(switchY - plateY - 2, Mth.clamp(height / 11, 18, 61));
+        resetCamera();
+        wireY = Math.round(height * 0.90F);
+        int toolTop = wireY - Mth.clamp(height / 26, 8, 29);
+        int toolBottom = Math.max(wireY + 8, Math.round(height * 0.954F));
+        railY = Math.min(Math.round(height * 0.695F), toolTop - 24);
+        legendBottom = toolTop - 1;
 
         Runnable[] actions = {
-                () -> minecraft.setScreen(minecraft.options.skipMultiplayerWarning ? new JoinMultiplayerScreen(this) : new SafetyScreen(this)),
-                () -> minecraft.setScreen(new SelectWorldScreen(this)),
-                () -> minecraft.setScreen(new RoleIntroduceScreen(this)),
+                () -> minecraft.setScreen(new SettingMenuScreen(this)),
                 () -> toggleBulletin(true),
-                () -> minecraft.setScreen(new SettingMenuScreen(this))
+                () -> minecraft.setScreen(new RoleIntroduceScreen(this)),
+                () -> minecraft.setScreen(new SelectWorldScreen(this)),
+                () -> minecraft.setScreen(minecraft.options.skipMultiplayerWarning ? new JoinMultiplayerScreen(this) : new SafetyScreen(this))
         };
         for (int i = 0; i < CAR_KEYS.length; i++) {
-            addEntry(CAR_KEYS[i], Kind.CAR, i, 0, plateY, 1, plateHeight, actions[i]);
+            addEntry(CAR_KEYS[i], Kind.CAR, i, 0, railY - 4, 1, legendBottom - railY + 4, actions[i]);
         }
-        bulletin = entries.get(3);
+        bulletin = entries.get(1);
+        int toolStart = Math.round(width * 0.20F);
+        brake = addEntry("menu.sre.quit", Kind.BRAKE, 0, 0, toolTop, toolStart, toolBottom - toolTop, minecraft::stop);
 
         boolean hasModMenu = FabricLoader.getInstance().isModLoaded("modmenu");
         Runnable[] tools = {
@@ -124,19 +127,14 @@ public class StarRailExpressTitleScreen extends TitleScreen {
                 () -> Util.getPlatform().openUri(FEEDBACK_URL),
                 () -> setScreenIgnoreMixins(new TitleScreen(false))
         };
-        int margin = Mth.clamp(width / 45, 3, 30);
-        int gap = Mth.clamp(width / 160, 2, 10);
-        brakeDivider = width - margin - Math.max(width / 6, 45) - gap;
-        int toolWidth = (brakeDivider - margin - gap * TOOL_KEYS.length) / TOOL_KEYS.length;
+        int toolSpan = width - toolStart - Math.max(4, width / 24);
         for (int i = 0; i < TOOL_KEYS.length; i++) {
-            TrainButton plate = addEntry("menu.sre." + TOOL_KEYS[i], Kind.TOOL, i, margin + i * (toolWidth + gap),
-                    switchY + 3, toolWidth, switchHeight - 6, tools[i]);
+            int x = toolStart + i * toolSpan / TOOL_KEYS.length;
+            int right = toolStart + (i + 1) * toolSpan / TOOL_KEYS.length;
+            TrainButton plate = addEntry("menu.sre." + TOOL_KEYS[i], Kind.TOOL, i, x, toolTop,
+                    right - x, toolBottom - toolTop, tools[i]);
             plate.active = i != 1 || hasModMenu;
         }
-        int brakeX = brakeDivider + gap;
-        brake = addEntry("menu.sre.quit", Kind.BRAKE, 0, brakeX, switchY + 3, width - margin - brakeX,
-                switchHeight - 6, minecraft::stop);
-
         drawerWidth = Math.min(Math.max(150, Math.round(width * 0.46F)), Math.min(width - 7, Mth.clamp(height * 4 / 5, 510, 1450)));
         bulletinHeader = Mth.clamp(height / 7, 31, 112);
         bulletinTextScale = Mth.clamp(height / 620F, 1, 2.7F);
@@ -260,19 +258,19 @@ public class StarRailExpressTitleScreen extends TitleScreen {
         if (!waitingForContinue) elapsed = motion ? Math.min(INTRO_SECONDS, elapsed + dt) : INTRO_SECONDS;
         float intro = waitingForContinue ? 0 : LoadingFx.smoothstep(elapsed / COVER_SECONDS);
         float time = motion ? clock.elapsed() : 0;
-        if (mouseX != previousMouseX || mouseY != previousMouseY) {
+        if (previousMouseX != Integer.MIN_VALUE && (mouseX != previousMouseX || mouseY != previousMouseY)) {
             keyboardTracking = false;
             wheelPan = 0;
             pointerPan = Mth.clamp(mouseX * 2F / Math.max(1, width) - 1, -1, 1);
-            previousMouseX = mouseX;
-            previousMouseY = mouseY;
         }
-        float target = Mth.clamp(pointerPan * 0.62F + wheelPan, -1, 1);
+        previousMouseX = mouseX;
+        previousMouseY = mouseY;
+        float target = Mth.clamp(pointerPan + wheelPan, -1, 1);
         if (keyboardTracking && getFocused() instanceof TrainButton button && button.kind == Kind.CAR) {
             target = (button.index - 2) / 2F;
         }
-        if (!motion || waitingForContinue) cameraPan.snap(0);
-        pan = cameraPan.step(bulletinOpen || !motion ? 0 : target * intro, dt);
+        if (!motion || waitingForContinue) cameraPan.snap(DEFAULT_PAN);
+        pan = cameraPan.step(bulletinOpen || !motion || waitingForContinue ? DEFAULT_PAN : target, dt);
         layoutTrain(motion, time, intro);
 
         for (TrainButton entry : entries) entry.updateHover(mouseX, mouseY);
@@ -280,7 +278,7 @@ public class StarRailExpressTitleScreen extends TitleScreen {
             TrainMenuScene.Car car = train[i];
             float lift = entries.get(i).lift;
             float ignition = waitingForContinue ? 0.67F
-                    : Mth.lerp(LoadingFx.smoothstep((elapsed - i * 0.098F) / 0.31F), 0.17F, 1);
+                    : Mth.lerp(LoadingFx.smoothstep((elapsed - (train.length - 1 - i) * 0.098F) / 0.31F), 0.17F, 1);
             train[i] = new TrainMenuScene.Car(car.x(), car.width(), car.height() * (1 + lift * 0.03F),
                     car.y() - car.height() * lift * 0.03F, lift, ignition);
         }
@@ -301,21 +299,29 @@ public class StarRailExpressTitleScreen extends TitleScreen {
         if (intro < 1) TrainLoadingPresentation.letterbox(graphics, intro);
     }
 
+    private void resetCamera() {
+        cameraPan.snap(DEFAULT_PAN);
+        pan = DEFAULT_PAN;
+        pointerPan = DEFAULT_PAN;
+        wheelPan = 0;
+        keyboardTracking = false;
+        previousMouseX = Integer.MIN_VALUE;
+        previousMouseY = Integer.MIN_VALUE;
+    }
+
     private void layoutTrain(boolean moving, float time, float intro) {
-        float span = width * (moving ? Mth.lerp(intro, 0.94F, 1.10F) : 0.968F);
+        float span = width * (moving ? Mth.lerp(intro, 0.84F, 0.89F) : 0.89F);
         float pitch = span / train.length;
-        float left = (width - span) / 2 - (moving ? pan * width * 0.095F : 0);
-        float carHeight = Math.min(height * 0.355F, pitch * 0.67F);
-        int plateWidth = Math.max(14, Math.round(width * 0.143F));
+        float left = (width - span) / 2 - pan * width * 0.039F;
+        float carHeight = Math.min(height * 0.38F, pitch * 0.73F);
         for (int i = 0; i < train.length; i++) {
             float x = left + i * pitch;
             float bob = moving ? Mth.sin(time * 12 + i * 0.72F) * carHeight * 0.008F : 0;
-            train[i] = new TrainMenuScene.Car(x, pitch - 1, carHeight, railY - carHeight + bob, 0, 0);
+            float carWidth = pitch - 1;
+            train[i] = new TrainMenuScene.Car(x, carWidth, carHeight, railY - carHeight + bob, 0, 0);
             TrainButton button = entries.get(i);
-            int lane = Math.round((i + 0.5F) * width / train.length);
-            int center = Math.round(Mth.lerp(0.31F, lane, x + pitch / 2));
-            button.setX(center - plateWidth / 2);
-            button.setWidth(plateWidth);
+            button.setX(Math.round(x));
+            button.setWidth(Math.max(1, Math.round(carWidth)));
         }
     }
 
@@ -331,8 +337,12 @@ public class StarRailExpressTitleScreen extends TitleScreen {
         int top = Math.round(Mth.lerp(intro, height * 0.27F, height * 0.108F));
         tracked(graphics, "screen.starrailexpress.loading.badge", center, top - badge - 5,
                 badge, width * 4 / 5, GILT, 1, true);
-        TitleTypographyAssets.tracked(graphics, "RICORD RAIL EXPRESS", center, top,
-                headline, width * 4 / 5, IVORY, true);
+        String title = "RICORD RAIL EXPRESS";
+        TitleTypographyAssets.tracked(graphics, title, center, top, headline, width * 4 / 5, IVORY, true);
+        float sweep = (time % 4.4F) / 1.15F;
+        if (motion && sweep < 1) {
+            TitleTypographyAssets.glint(graphics, title, center, top, headline, width * 4 / 5, sweep, 1);
+        }
         TrainLoadingPresentation.divider(graphics, center, top + headline + 6, Math.min(width / 6, 175), 1);
         if (intro >= 1) return;
         float breath = (1 - intro) * (motion ? 0.87F + 0.13F * Mth.sin(time * 2.6F) : 1);
@@ -346,25 +356,38 @@ public class StarRailExpressTitleScreen extends TitleScreen {
 
     private void renderControls(GuiGraphics graphics, int mouseX, int mouseY, float partialTick) {
         float alpha = motion ? LoadingFx.smoothstep((elapsed - 0.16F) / 0.44F) : 1;
-        graphics.fillGradient(0, switchY, width, footerY, tint(0xFF1C2633, alpha), tint(INK, alpha));
-        graphics.fill(0, switchY, width, switchY + 1, tint(COPPER, alpha));
-        graphics.fill(brakeDivider, switchY + 4, brakeDivider + 1, footerY - 4, tint(BRASS, alpha * 0.8F));
+        renderTelegraphWire(graphics, alpha);
         for (TrainButton entry : entries) {
-            float delay = entry.kind == Kind.CAR ? entry.index * 0.085F : 0.23F;
+            float delay = entry.kind == Kind.CAR ? (train.length - 1 - entry.index) * 0.085F : 0.23F;
             entry.reveal = motion ? LoadingFx.smoothstep((elapsed - delay) / 0.31F) : 1;
             entry.renderWidget(graphics, mouseX, mouseY, partialTick);
         }
 
-        graphics.fill(0, footerY, width, height, tint(0xFF070A0F, alpha));
-        graphics.fill(0, footerY, width, footerY + 1, tint(0xFF42342E, alpha));
-        int size = Mth.clamp((height - footerY) * 3 / 5, 6, 23);
-        int tx = Math.max(5, width / 48), ty = footerY + (height - footerY - size) / 2;
-        TitleTypographyAssets.draw(graphics, version, tx, ty, size, width / 2 - 2 * tx, tint(MUTED, alpha), false, false);
+        int size = Mth.clamp(height / 53, 6, 16);
+        int tx = Math.max(5, width / 48), ty = Math.round(height * 0.974F) - size / 2;
+        int footerColor = tint(0xFF9E805E, alpha * 0.72F);
+        TitleTypographyAssets.draw(graphics, version, tx, ty, size, width / 2 - 2 * tx, footerColor, false, false);
         TitleTypographyAssets.right(graphics, I18n.get("changelog.copyright"), width - tx, ty,
-                size, width / 2 - 2 * tx, tint(MUTED, alpha));
+                size, width / 2 - 2 * tx, footerColor);
         if (!bulletinOpen && realmsNotificationsScreen != null) {
             realmsNotificationsScreen.render(graphics, mouseX, mouseY, partialTick);
         }
+    }
+
+    private void renderTelegraphWire(GuiGraphics graphics, float alpha) {
+        var matrix = graphics.pose().last().pose();
+        var wire = LoadingFx.beginQuads(graphics);
+        int edge = Math.max(2, width / 19);
+        int copper = tint(0xFF7A5C2E, alpha * 0.40F);
+        LoadingFx.putHGradient(wire, matrix, 0, wireY, edge, wireY + 1, 0, copper);
+        LoadingFx.putRect(wire, matrix, edge, wireY, width - edge, wireY + 1, copper);
+        LoadingFx.putHGradient(wire, matrix, width - edge, wireY, width, wireY + 1, copper, 0);
+        for (TrainButton entry : entries) {
+            if (entry.kind == Kind.TOOL && entry.index > 0) {
+                LoadingFx.putDiamond(wire, matrix, entry.getX(), wireY + 0.5F, 1.25F, tint(BRASS, alpha * 0.38F));
+            }
+        }
+        LoadingFx.finishBatch(wire, false);
     }
 
     private static void tracked(GuiGraphics graphics, String key, int x, int y, int size, int width,
@@ -453,6 +476,7 @@ public class StarRailExpressTitleScreen extends TitleScreen {
     private void continueToMenu() {
         waitingForContinue = false;
         elapsed = MidnightWindowRenderer.motionEnabled() ? 0 : INTRO_SECONDS;
+        resetCamera();
         updateVisibility();
         if (soundEnabled()) {
             minecraft.getSoundManager().play(SimpleSoundInstance.forUI(TMMSounds.AMBIENT_TRAIN_HORN, 1.0F, 0.22F));
@@ -480,15 +504,46 @@ public class StarRailExpressTitleScreen extends TitleScreen {
                 || keyCode == GLFW.GLFW_KEY_UP || keyCode == GLFW.GLFW_KEY_DOWN) {
             keyboardTracking = true;
         }
-        if (getFocused() instanceof TrainButton button && button.kind == Kind.CAR) {
-            int offset = keyCode == GLFW.GLFW_KEY_LEFT ? -1 : keyCode == GLFW.GLFW_KEY_RIGHT ? 1 : 0;
-            if (offset != 0) {
-                int index = Mth.clamp(button.index + offset, 0, train.length - 1);
-                setFocused(entries.get(index));
-                return true;
+        if (getFocused() instanceof TrainButton focused) {
+            switch (keyCode) {
+                case GLFW.GLFW_KEY_LEFT -> { return focusAlongRow(focused, -1); }
+                case GLFW.GLFW_KEY_RIGHT -> { return focusAlongRow(focused, 1); }
+                case GLFW.GLFW_KEY_UP -> { return focusOtherRow(focused, true); }
+                case GLFW.GLFW_KEY_DOWN -> { return focusOtherRow(focused, false); }
+                default -> { }
             }
         }
         return super.keyPressed(keyCode, scanCode, modifiers);
+    }
+
+    private boolean focusAlongRow(TrainButton focused, int direction) {
+        boolean onRail = focused.kind == Kind.CAR;
+        for (int i = entries.indexOf(focused) + direction; i >= 0 && i < entries.size(); i += direction) {
+            TrainButton candidate = entries.get(i);
+            if ((candidate.kind == Kind.CAR) != onRail) break;
+            if (candidate.active && candidate.visible) {
+                setFocused(candidate);
+                break;
+            }
+        }
+        return true;
+    }
+
+    private boolean focusOtherRow(TrainButton focused, boolean rail) {
+        if ((focused.kind == Kind.CAR) == rail) return true;
+        int x = focused.centerX();
+        TrainButton nearest = null;
+        int distance = Integer.MAX_VALUE;
+        for (TrainButton entry : entries) {
+            if ((entry.kind == Kind.CAR) != rail || !entry.active || !entry.visible) continue;
+            int dx = Math.abs(entry.centerX() - x);
+            if (dx < distance) {
+                distance = dx;
+                nearest = entry;
+            }
+        }
+        if (nearest != null) setFocused(nearest);
+        return true;
     }
 
     @Override
@@ -571,8 +626,8 @@ public class StarRailExpressTitleScreen extends TitleScreen {
         private final int index;
         private final Runnable action;
         private final LoadingFx.Spring hover = new LoadingFx.Spring(0, 172, 20);
-        private float reveal = 1, lift;
-        private boolean hoveredBefore;
+        private float reveal = 1, lift, rippleAge = 1;
+        private boolean hoveredBefore, highlightedBefore;
 
         TrainButton(Kind kind, int index, int x, int y, int width, int height, Component label, Runnable action) {
             super(x, y, width, height, label);
@@ -596,7 +651,7 @@ public class StarRailExpressTitleScreen extends TitleScreen {
         private boolean overCar(double x, double y) {
             if (kind != Kind.CAR || train[index] == null) return false;
             TrainMenuScene.Car car = train[index];
-            return x >= car.x() && x < car.x() + car.width() && y >= car.y() + car.height() * 0.16F && y < railY;
+            return x >= car.x() && x < car.x() + car.width() && y >= car.y() + car.height() * 0.16F && y < railY + 4;
         }
 
         @Override
@@ -614,66 +669,121 @@ public class StarRailExpressTitleScreen extends TitleScreen {
             if (kind == Kind.CAR && pointer && !hoveredBefore) clickSound(1.27F, 0.10F);
             hoveredBefore = pointer;
             isHovered = pointer;
-            lift = animate(hover, pointer || visible && active && isFocused() ? 1 : 0);
+            boolean highlighted = pointer || visible && active && isFocused();
+            if (kind == Kind.CAR && highlighted && !highlightedBefore) rippleAge = 0;
+            highlightedBefore = highlighted;
+            if (motion) rippleAge = Math.min(1, rippleAge + dt / 0.9F);
+            lift = animate(hover, highlighted ? 1 : 0);
         }
 
         @Override
         protected void renderWidget(GuiGraphics graphics, int mouseX, int mouseY, float delta) {
-            boolean focus = visible && active && isFocused();
-            if (kind == Kind.CLOSE) updateHover(mouseX, mouseY);
-            if (kind == Kind.CAR) renderNameplate(graphics, focus);
-            else renderPlate(graphics, getX(), getY(), getWidth(), getHeight(), lift, focus);
+            if (reveal <= 0.005F) return;
+            switch (kind) {
+                case CAR -> renderRailLegend(graphics);
+                case TOOL, BRAKE -> renderWireSignal(graphics);
+                case CLOSE -> {
+                    updateHover(mouseX, mouseY);
+                    int size = Math.max(8, getHeight() * 2 / 3);
+                    int center = getX() + getWidth() / 2;
+                    if (lift > 0.01F) {
+                        LoadingFx.fillRadialGlow(graphics, center, getY() + getHeight() / 2F, getWidth() / 2F,
+                                getHeight() / 2F, tint(BRASS, lift * 0.24F), 0, true);
+                    }
+                    TitleTypographyAssets.draw(graphics, "×", center, getY() + (getHeight() - size) / 2,
+                            size, getWidth(), LoadingFx.lerpArgb(lift, IVORY, GILT), true, false);
+                }
+            }
         }
 
-        private void renderNameplate(GuiGraphics graphics, boolean focus) {
-            int x = getX(), y = getY(), w = getWidth(), h = getHeight(), center = x + w / 2;
-            boolean alert = index == 3 && SREClient.hasCustomSkinLoaderAndNeedToWarn;
-            int color = alert || index == 4 && lift > 0.2F ? SIGNAL : GILT;
-            graphics.fillGradient(x, y, x + w, y + h, tint(0xFF202630, reveal * 0.96F), tint(INK, reveal * 0.96F));
-            graphics.fill(x, y, x + w, y + 1, tint(focus ? GILT : COPPER, reveal));
-            graphics.fill(x, y + h - 1, x + w, y + h, tint(COPPER, reveal * 0.64F));
-            int underline = Math.round((w - 4) * lift);
-            if (underline > 0) graphics.fill(center - underline / 2, y + h - 1,
-                    center + (underline + 1) / 2, y + h, tint(color, reveal));
-            int size = Mth.clamp((int) (h * 0.46F), 7, 26);
-            int indexSize = Mth.clamp(size * 2 / 3, 6, 15);
-            int inset = Mth.clamp(w / 7, 5, 24);
-            TitleTypographyAssets.tracked(graphics, "0" + (index + 1), x + inset, y + 2, indexSize,
-                    inset * 2 - 3, tint(color, reveal), true);
-            TitleTypographyAssets.draw(graphics, getMessage().getString(), center + inset / 2, y + 2,
-                    size, w - inset * 2 - 2, tint(lift > 0.30F ? GILT : IVORY, reveal), true, false);
-            TitleTypographyAssets.tracked(graphics, CAR_TAGS[index], center, y + h - indexSize - 2,
-                    indexSize, Math.round((w - 4) * (0.69F + lift * 0.31F)), tint(color, reveal * (0.39F + lift * 0.61F)), true);
+        private void renderRailLegend(GuiGraphics graphics) {
+            int w = getWidth(), center = centerX();
+            int size = Mth.clamp(height / 19, 7, 36);
+            int minor = Mth.clamp(height / 34, 5, 18);
+            int indexY = railY + Mth.clamp(height / 58, 5, 16);
+            int titleY = indexY + minor + 1;
+            int tagY = titleY + size + 2;
+            boolean alert = index == 1 && SREClient.hasCustomSkinLoaderAndNeedToWarn;
+            int accent = alert || index == 0 ? EMBER : GILT;
+
+            if (lift > 0.01F) {
+                LoadingFx.fillRadialGlow(graphics, center, (indexY + tagY + minor) / 2F, w * 0.61F,
+                        (tagY + minor - indexY) * 0.92F, tint(accent, reveal * lift * 0.16F), 0, true);
+            }
+            LoadingFx.fillRadialGlow(graphics, center, railY + 0.5F, 10 + 10 * lift, 6 + 5 * lift,
+                    tint(accent, reveal * (0.19F + lift * 0.26F)), 0, true);
+            var matrix = graphics.pose().last().pose();
+            var rail = LoadingFx.beginQuads(graphics);
+            float end = w * 0.48F * lift;
+            int lit = tint(GILT, reveal * lift * 0.96F);
+            LoadingFx.putHGradient(rail, matrix, center - end, railY - 0.5F, center, railY + 1, 0, lit);
+            LoadingFx.putHGradient(rail, matrix, center, railY - 0.5F, center + end, railY + 1, lit, 0);
+            if (motion && rippleAge < 1) {
+                float outer = 3.5F + LoadingFx.easeOutCubic(rippleAge) * 19;
+                float thick = Mth.lerp(rippleAge, 2, 0.6F);
+                LoadingFx.putRing(rail, matrix, center, railY + 0.5F, Math.max(1, outer - thick), outer,
+                        tint(accent, (1 - rippleAge) * 0.72F * reveal), 24);
+            }
+            LoadingFx.putDiamond(rail, matrix, center, railY + 0.5F, 4.4F, tint(0xFF0B0A10, reveal));
+            LoadingFx.putDiamond(rail, matrix, center, railY + 0.5F, 3.2F,
+                    tint(LoadingFx.lerpArgb(lift, alert ? SIGNAL : 0xFFF0C878, accent), reveal * 0.98F));
+            LoadingFx.finishBatch(rail, false);
+
+            TitleTypographyAssets.tracked(graphics, "0" + (index + 1), center, indexY, minor, w - 4,
+                    tint(alert ? EMBER : GILT, reveal * 0.88F), true);
+            TitleTypographyAssets.draw(graphics, getMessage().getString(), center, titleY, size, w - 4,
+                    tint(LoadingFx.lerpArgb(lift, IVORY, GILT), reveal), true, false);
+            var pose = graphics.pose();
+            pose.pushPose();
+            pose.translate(center, 0, 0);
+            pose.scale(0.91F + lift * 0.16F, 1, 1);
+            TitleTypographyAssets.tracked(graphics, CAR_TAGS[index], 0, tagY, minor, w - 8,
+                    tint(LoadingFx.lerpArgb(lift, MUTED, accent), reveal * (0.67F + lift * 0.33F)), true);
+            pose.popPose();
         }
 
-        private void renderPlate(GuiGraphics graphics, int x, int y, int w, int h, float lift, boolean focus) {
-            boolean brake = kind == Kind.BRAKE;
-            int edge = lift > 0.1F || focus ? brake ? SIGNAL : BRASS : COPPER;
-            int labelColor = !active ? MUTED : lift > 0.1F ? GILT : IVORY;
-            if (brake) {
-                int press = Math.round(lift * 2);
-                CinemaVectorAssets.draw(graphics, Sprite.BRAKE, x + press, y + press, w - press * 2, h - Math.max(3, h / 7) - press, tint(-1, reveal));
-                if (lift > 0) CinemaVectorAssets.draw(graphics, Sprite.HALO, x + w / 5, y, w * 3 / 5, h, tint(EMBER, reveal * lift * 0.52F));
-                graphics.renderOutline(x, y, w, h, tint(edge, reveal));
+        private void renderWireSignal(GuiGraphics graphics) {
+            boolean isBrake = kind == Kind.BRAKE;
+            int w = getWidth(), h = getHeight();
+            int center = centerX();
+            int accent = isBrake ? EMBER : GILT;
+            float signal = reveal * lift;
+            if (isBrake || signal > 0.01F) {
+                LoadingFx.fillRadialGlow(graphics, center, wireY + 0.5F, Math.min(84, w * 0.63F),
+                        h * 0.74F, tint(accent, (isBrake ? reveal * 0.10F : 0) + signal * 0.24F), 0, true);
+                var matrix = graphics.pose().last().pose();
+                var wire = LoadingFx.beginQuads(graphics);
+                float half = w * 0.43F * lift;
+                float crest = center + (isBrake && motion ? Mth.sin(clock.elapsed() * 4.8F) * half * 0.5F : 0);
+                int lit = tint(accent, signal);
+                LoadingFx.putHGradient(wire, matrix, center - half, wireY, crest, wireY + 1, 0, lit);
+                LoadingFx.putHGradient(wire, matrix, crest, wireY, center + half, wireY + 1, lit, 0);
+                if (isBrake) {
+                    LoadingFx.putDiamond(wire, matrix, center, wireY + 0.5F, 4.8F, tint(WAX, reveal));
+                    LoadingFx.putDiamond(wire, matrix, center, wireY + 0.5F, 3.1F,
+                            tint(LoadingFx.lerpArgb(lift, SIGNAL, 0xFFFF9B84), reveal));
+                }
+                LoadingFx.finishBatch(wire, false);
+            }
+            int top = wireY + 3;
+            int size = Mth.clamp(height / 25, 6, 25);
+            int labelWidth = isBrake ? Math.min(w - 4, Math.max(6, 2 * center - 4)) : w - 5;
+            if (isBrake) {
+                int micro = Mth.clamp(height / 46, 5, 14);
+                TitleTypographyAssets.tracked(graphics, "BRAKE", center, wireY - micro - 5, micro, labelWidth,
+                        tint(EMBER, signal * 0.76F), true);
             } else {
-                graphics.fillGradient(x, y, x + w, y + h, tint(active ? 0xFF293340 : 0xFF1E222B, reveal),
-                        tint(lift > 0.12F ? 0xFF302022 : INK, reveal));
-                graphics.renderOutline(x, y, w, h, tint(edge, reveal));
+                int icon = Mth.clamp(wireY - getY() - 1, 6, 24);
+                CinemaVectorAssets.draw(graphics, TOOL_ICONS[index], center - icon / 2, wireY - icon - 1, icon, icon,
+                        tint(active ? LoadingFx.lerpArgb(lift, BRASS, GILT) : MUTED, reveal));
             }
-            int icon = Math.max(5, Math.min(28, (h - 4) / 2));
-            if (kind == Kind.TOOL) {
-                CinemaVectorAssets.draw(graphics, TOOL_ICONS[index], x + (w - icon) / 2, y + 2, icon, icon,
-                        tint(active ? GILT : MUTED, reveal));
-            }
-            int size = Math.max(6, Math.min(24, (h - 5) / 2));
-            int top = kind == Kind.CLOSE ? y + (h - size) / 2 : y + h - size - 2;
-            if (brake && h >= 21) {
-                TitleTypographyAssets.tracked(graphics, "EMERGENCY BRAKE", x + w / 2, top - 7, 6, w - 5,
-                        tint(GILT, reveal), true);
-            }
-            TitleTypographyAssets.draw(graphics, kind == Kind.CLOSE ? "×" : getMessage().getString(),
-                    x + w / 2, top, size, w - 5, tint(labelColor, reveal), true, false);
-            if (focus) TrainLoadingPresentation.diamond(graphics, x + 3, y + 3, 5, tint(EMBER, reveal));
+            int labelColor = active ? LoadingFx.lerpArgb(lift, IVORY, isBrake ? 0xFFFFC1AA : GILT) : MUTED;
+            TitleTypographyAssets.draw(graphics, getMessage().getString(), center, top, size, labelWidth,
+                    tint(labelColor, reveal), true, false);
+        }
+
+        private int centerX() {
+            return kind == Kind.BRAKE ? Math.round(train[0].tailLampX()) : getX() + getWidth() / 2;
         }
     }
 
