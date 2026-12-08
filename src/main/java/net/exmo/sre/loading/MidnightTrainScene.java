@@ -30,8 +30,15 @@ final class MidnightTrainScene {
     private final float[] emberPhase = new float[EMBER_COUNT];
     private final float[] emberSize = new float[EMBER_COUNT];
 
+    private static final MidnightTrainScene SHARED = new MidnightTrainScene();
+
+    static MidnightTrainScene shared() {
+        return SHARED;
+    }
+
     private float simTime = 0.0F;
     private float travelDistance = 0.0F;
+    private long lastUpdateNanos = -1L;
 
     MidnightTrainScene() {
         int seed = 0x51A9E7;
@@ -69,11 +76,16 @@ final class MidnightTrainScene {
         }
     }
 
-    /** Advances particles and parallax scroll. Call once per rendered frame. */
+    /** Advances particles and parallax scroll. Deduplicated per frame when shared across handoff layers. */
     void update(float dt, float speedMultiplier) {
         if (dt <= 0.0F) {
             return;
         }
+        long now = System.nanoTime();
+        if (lastUpdateNanos >= 0L && now - lastUpdateNanos < 2_000_000L) {
+            return;
+        }
+        lastUpdateNanos = now;
         simTime += dt;
         travelDistance += dt * speedMultiplier;
 

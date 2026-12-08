@@ -13,13 +13,22 @@ import java.util.function.BooleanSupplier;
 
 public class TrainLoadingScreen extends Screen {
     private static final long SAFETY_TIMEOUT_MS = 30_000;
+    private static final long MIN_SWEEP_MS = 680L;
+    private static final float MAX_LOAD_RATE = 1.35F;
+    private static final float MAX_FINISH_RATE = 1.75F;
+    private static final float ENTRY_SECONDS = 0.28F;
+
     private final StoringChunkProgressListener progressListener;
     private final BooleanSupplier levelReceived;
     private final long createdAt = Util.getMillis();
+    private final boolean continuingChain = TrainLoadingPresentation.isContinuingDeparture();
     private final LoadingFx.FrameClock clock = new LoadingFx.FrameClock();
+    private final LoadingFx.Spring progressSpring = new LoadingFx.Spring(0, 76, 18);
+
     private long lastNarration = -1;
     private long finishAt = -1;
     private boolean done;
+    private float displayProgress;
     private int lastPunch;
     private float punchFlash;
 
@@ -52,9 +61,13 @@ public class TrainLoadingScreen extends Screen {
             return;
         }
         if (finishAt < 0 && levelReceived.getAsBoolean()) finishAt = now;
-        if (finishAt >= 0 && now - finishAt > 350) {
-            onClose();
-            return;
+        boolean motion = MidnightWindowRenderer.motionEnabled();
+        if (finishAt >= 0) {
+            boolean swept = !motion || (displayProgress >= 0.99F && now - createdAt >= MIN_SWEEP_MS);
+            if (swept && now - finishAt > 240) {
+                onClose();
+                return;
+            }
         }
         if (now - lastNarration > 2000) {
             lastNarration = now;
@@ -73,16 +86,39 @@ public class TrainLoadingScreen extends Screen {
 
     @Override
     public void render(GuiGraphics graphics, int mouseX, int mouseY, float delta) {
-        float dt = clock.tick(), time = clock.elapsed();
+        float dt = clock.tick(), localTime = clock.elapsed();
+        float time = TrainLoadingPresentation.continuousSeconds();
+        boolean motion = MidnightWindowRenderer.motionEnabled();
+
         MidnightWindowRenderer.render(graphics, MidnightWindowRenderer.STORM, time, time * 0.36F, 0.36F);
-        TrainLoadingPresentation.letterbox(graphics, 0);
-        float progress = finishAt >= 0 ? 1 : progressListener == null ? -1 : progress() / 100F;
-        int punch = Mth.floor(Math.max(0, progress) * TrainLoadingPresentation.PUNCH_COUNT);
+
+        float entry = continuingChain || !motion ? 1.0F : LoadingFx.smoothstep(localTime / ENTRY_SECONDS);
+        TrainLoadingPresentation.letterbox(graphics, 1.0F - entry);
+
+        float renderedProgress;
+        if (progressListener == null && finishAt < 0) {
+            renderedProgress = -1;
+        } else {
+            float rawTarget = finishAt >= 0 ? 1.0F : progress() / 100F;
+            if (!motion) {
+                displayProgress = rawTarget;
+            } else {
+                float sprung = progressSpring.step(Math.max(displayProgress, rawTarget), dt);
+                float maxStep = dt * (finishAt >= 0 || rawTarget >= 0.99F ? MAX_FINISH_RATE : MAX_LOAD_RATE);
+                displayProgress = Mth.clamp(Math.min(sprung, displayProgress + maxStep), displayProgress, rawTarget);
+            }
+            renderedProgress = displayProgress;
+        }
+
+        int punch = Mth.floor(Math.max(0, renderedProgress) * TrainLoadingPresentation.PUNCH_COUNT);
         if (punch > lastPunch) punchFlash = 1;
         lastPunch = punch;
-        TrainLoadingPresentation.renderDeparture(graphics, time, progress,
-                MidnightWindowRenderer.motionEnabled() ? punchFlash : 0,
+
+        float uiScale = 0.97F + 0.03F * entry;
+        TrainLoadingPresentation.renderDeparture(graphics, time, renderedProgress,
+                motion ? punchFlash : 0, 0, entry, uiScale,
                 TrainLoadingPresentation.text("loading.world.generating", "Generating world"));
+        TrainLoadingPresentation.markDepartureFrame(renderedProgress);
         punchFlash = Math.max(0, punchFlash - dt * 3.8F);
     }
 }

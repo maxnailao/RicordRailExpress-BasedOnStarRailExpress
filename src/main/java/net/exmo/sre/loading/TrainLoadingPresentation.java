@@ -1,6 +1,7 @@
 package net.exmo.sre.loading;
 
 import com.mojang.logging.LogUtils;
+import net.minecraft.Util;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.client.resources.language.I18n;
@@ -17,6 +18,7 @@ import static net.exmo.sre.loading.CinemaVectorAssets.*;
 final class TrainLoadingPresentation {
     static final int PUNCH_COUNT = 14;
     private static final int LETTERBOX = 0xFF100D13;
+    private static final long CONTINUOUS_EPOCH = Util.getMillis();
     private static final String[] STAGES = {"Check-in", "Boarding", "Inspection", "Departure"};
     private static final String[] TIPS = {
             "The last call for boarding echoes through the snow.",
@@ -28,8 +30,33 @@ final class TrainLoadingPresentation {
 
     private static Map<String, String> startupTexts = Map.of();
     private static String startupLanguage;
+    private static long lastDepartureFrameMs;
+    private static float lastDepartureProgress = -1;
 
     private TrainLoadingPresentation() { }
+
+    /** Monotonic seconds shared across pre-world subscreens, world loading, receiving terrain, and world exit reveal. */
+    static float continuousSeconds() {
+        return (Util.getMillis() - CONTINUOUS_EPOCH) * 0.001F;
+    }
+
+    static boolean isContinuingDeparture() {
+        return Util.getMillis() - lastDepartureFrameMs < 900L;
+    }
+
+    static float lastDepartureProgress() {
+        return isContinuingDeparture() ? lastDepartureProgress : -1;
+    }
+
+    static void markDepartureFrame(float progress) {
+        lastDepartureFrameMs = Util.getMillis();
+        if (progress >= 0) lastDepartureProgress = progress;
+    }
+
+    static void clearDepartureChain() {
+        lastDepartureFrameMs = 0L;
+        lastDepartureProgress = -1;
+    }
 
     static String text(String key, String fallback) {
         return text(key, fallback, false);
@@ -114,6 +141,12 @@ final class TrainLoadingPresentation {
     }
 
     static void renderDeparture(GuiGraphics graphics, float time, float progress, float punchFlash, String status) {
+        renderDeparture(graphics, time, progress, punchFlash, 0, 1, 1, status);
+    }
+
+    static void renderDeparture(GuiGraphics graphics, float time, float progress, float punchFlash,
+                                float carryLit, float alpha, float scale, String status) {
+        if (alpha <= 0.005F) return;
         int w = graphics.guiWidth(), h = graphics.guiHeight(), center = w / 2;
         int bar = barHeight(h), end = h - bar;
         boolean motion = MidnightWindowRenderer.motionEnabled();
@@ -121,24 +154,37 @@ final class TrainLoadingPresentation {
         int y = Math.max(bar + 4, (int) (h * 0.15F));
         int pivot = y + dial / 2;
         int size = Mth.clamp(h / 33, 7, 29);
-        graphics.fillGradient(0, h / 3, w, end, 0, 0xE60B0A10);
-        draw(graphics, Sprite.HALO, center - dial * 3 / 4, pivot - dial * 3 / 4, dial * 3 / 2, dial * 3 / 2, 0xA20A090E);
-        spin(graphics, Sprite.OUTER_DIAL, center, pivot, dial, motion ? time * 4.8F : 0);
-        spin(graphics, Sprite.INNER_DIAL, center, pivot, dial, motion ? time * -8.3F : 0);
+
+        graphics.fillGradient(0, h / 3, w, end, 0, tint(0x0B0A10, alpha * 0.90F));
+
+        var pose = graphics.pose();
+        pose.pushPose();
+        if (Math.abs(scale - 1.0F) > 0.001F) {
+            pose.translate(center, h * 0.5F, 0);
+            pose.scale(scale, scale, 1);
+            pose.translate(-center, -h * 0.5F, 0);
+        }
+
+        draw(graphics, Sprite.HALO, center - dial * 3 / 4, pivot - dial * 3 / 4, dial * 3 / 2, dial * 3 / 2,
+                tint(0x0A090E, alpha * 0.64F));
+        spin(graphics, Sprite.OUTER_DIAL, center, pivot, dial, motion ? time * 4.8F : 0, alpha);
+        spin(graphics, Sprite.INNER_DIAL, center, pivot, dial, motion ? time * -8.3F : 0, alpha);
         if (progress < 0) {
-            spin(graphics, Sprite.ARC, center, pivot, dial, motion ? time * 93 : 16);
+            spin(graphics, Sprite.ARC, center, pivot, dial, motion ? time * 93 : 16, alpha);
         } else {
             TitleTypographyAssets.percentage(graphics, Math.round(progress * 100),
-                    center, pivot - dial / 12, Math.max(9, dial / 6), IVORY);
+                    center, pivot - dial / 12, Math.max(9, dial / 6), tint(IVORY, alpha));
         }
 
         int ticketWidth = Math.min(w * 3 / 4, Math.max(dial * 2, 160));
         int ticketHeight = Math.max(13, Math.min(64, h / 11));
         int ticketY = y + dial + Math.max(2, h / 38);
         int ticketX = center - ticketWidth / 2;
-        graphics.fillGradient(ticketX, ticketY, ticketX + ticketWidth, ticketY + ticketHeight, 0xE9725239, 0xF32B1D20);
-        graphics.renderOutline(ticketX, ticketY, ticketWidth, ticketHeight, 0xFFA8784E);
-        graphics.fill(ticketX + 4, ticketY + 2, ticketX + ticketWidth - 4, ticketY + 3, 0x9478563B);
+        graphics.fillGradient(ticketX, ticketY, ticketX + ticketWidth, ticketY + ticketHeight,
+                tint(0x725239, alpha * 0.91F), tint(0x2B1D20, alpha * 0.95F));
+        graphics.renderOutline(ticketX, ticketY, ticketWidth, ticketHeight, tint(0xA8784E, alpha));
+        graphics.fill(ticketX + 4, ticketY + 2, ticketX + ticketWidth - 4, ticketY + 3, tint(0x78563B, alpha * 0.58F));
+
         int count = PUNCH_COUNT, punch = Math.max(5, Math.min(35, ticketHeight - 5));
         float sweep = motion ? (time * 0.59F) % 1.24F - 0.12F : 0.50F;
         int punched = Mth.floor(Math.max(0, progress) * count);
@@ -146,47 +192,55 @@ final class TrainLoadingPresentation {
             float fraction = (i + 0.5F) / count;
             int x = ticketX + Math.round(ticketWidth * fraction);
             float pulse = progress < 0 ? Math.max(0, 1 - Math.abs(fraction - sweep) * 8) : i == punched - 1 ? punchFlash : 0;
-            int color = progress < 0 ? Mth.color(0.43F + pulse * 0.52F, 0.31F + pulse * 0.48F, 0.23F + pulse * 0.23F) | 0xFF000000
-                    : i < punched ? GILT : 0xFF89694A;
+            int baseColor;
+            if (progress < 0) {
+                int scanColor = Mth.color(0.43F + pulse * 0.52F, 0.31F + pulse * 0.48F, 0.23F + pulse * 0.23F) | 0xFF000000;
+                baseColor = carryLit > 0.01F ? LoadingFx.lerpArgb(carryLit, scanColor, GILT) : scanColor;
+            } else {
+                baseColor = i < punched ? GILT : 0xFF89694A;
+            }
             int cy = ticketY + ticketHeight / 2;
             if (pulse > 0) {
                 draw(graphics, Sprite.HALO, x - punch, cy - punch, punch * 2, punch * 2,
-                        tint(progress < 0 ? BRASS : EMBER, pulse * 0.94F));
-                if (progress >= 0 && pulse > 0.42F) color = IVORY;
+                        tint(progress < 0 ? BRASS : EMBER, pulse * 0.94F * alpha));
+                if (progress >= 0 && pulse > 0.42F) baseColor = IVORY;
             }
-            if (!draw(graphics, Sprite.PUNCH, x - punch / 2, cy - punch / 2, punch, punch, color)) {
-                diamond(graphics, x, cy, punch, color);
+            int tinted = tint(baseColor, alpha);
+            if (!draw(graphics, Sprite.PUNCH, x - punch / 2, cy - punch / 2, punch, punch, tinted)) {
+                diamond(graphics, x, cy, punch, tinted);
             }
         }
         TitleTypographyAssets.tracked(graphics, status, center, Math.min(end - size - 2, ticketY + ticketHeight + 6),
-                size, w * 4 / 5, IVORY, true);
-        tips(graphics, time);
+                size, w * 4 / 5, tint(IVORY, alpha), true);
+        pose.popPose();
+        tips(graphics, time, alpha);
     }
 
-    private static void spin(GuiGraphics graphics, Sprite sprite, int x, int y, int size, float degrees) {
+    private static void spin(GuiGraphics graphics, Sprite sprite, int x, int y, int size, float degrees, float alpha) {
         var pose = graphics.pose();
         pose.pushPose();
         pose.translate(x, y, 0);
         pose.mulPose(new Quaternionf().rotationZ(degrees * Mth.DEG_TO_RAD));
-        if (!draw(graphics, sprite, -size / 2, -size / 2, size, size, -1) && sprite == Sprite.OUTER_DIAL) {
-            graphics.renderOutline(-size / 2, -size / 2, size, size, BRASS);
+        if (!draw(graphics, sprite, -size / 2, -size / 2, size, size, tint(0xFFFFFF, alpha)) && sprite == Sprite.OUTER_DIAL) {
+            graphics.renderOutline(-size / 2, -size / 2, size, size, tint(BRASS, alpha));
         }
         pose.popPose();
     }
 
-    private static void tips(GuiGraphics graphics, float time) {
+    private static void tips(GuiGraphics graphics, float time, float alpha) {
         int w = graphics.guiWidth(), h = graphics.guiHeight(), bar = barHeight(h);
         int size = Mth.clamp(h / 37, 7, 26);
         float cycle = time / 4.7F;
         int tip = Mth.floor(cycle);
         float blend = tip == 0 || !MidnightWindowRenderer.motionEnabled() ? 1 : LoadingFx.smoothstep((cycle - tip) * 9);
         int y = h - bar + Math.max(1, (bar - size) / 2);
-        if (blend < 1) drawTip(graphics, tip - 1, y, size, 1 - blend, false);
-        drawTip(graphics, tip, y, size, blend, false);
+        if (blend < 1) drawTip(graphics, tip - 1, y, size, (1 - blend) * alpha, false);
+        drawTip(graphics, tip, y, size, blend * alpha, false);
     }
 
     private static void drawTip(GuiGraphics graphics, int tip, int top, int size, float alpha, boolean early) {
-        int index = tip % TIPS.length, width = graphics.guiWidth();
+        if (alpha <= 0.005F) return;
+        int index = Math.floorMod(tip, TIPS.length), width = graphics.guiWidth();
         TitleTypographyAssets.draw(graphics, text("loading.tip.starrailexpress." + (index + 1), TIPS[index], early),
                 width / 2, top, size, width * 4 / 5, tint(IVORY, alpha * 0.88F), true, false);
     }

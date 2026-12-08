@@ -18,8 +18,7 @@ import static net.exmo.sre.loading.TrainLoadingPresentation.tint;
 public final class PreWorldUiTheme {
     public static final int BUTTON_HOVER = 0xFF3C2A24;
     public static final int PANEL = 0xC7111014;
-    private static final long TRANSITION_MS = 240;
-    private static final long BACKDROP_EPOCH = Util.getMillis();
+    private static final long TRANSITION_MS = 220;
     public static final int EDGE = COPPER;
     public static final int GOLD = BRASS;
     public static final int HIGHLIGHT = GILT;
@@ -69,7 +68,7 @@ public final class PreWorldUiTheme {
     }
 
     public static void renderBackdrop(GuiGraphics graphics) {
-        float seconds = (Util.getMillis() - BACKDROP_EPOCH) * 0.001F;
+        float seconds = TrainLoadingPresentation.continuousSeconds();
         MidnightWindowRenderer.render(graphics, MidnightWindowRenderer.SUBSCREEN, seconds, seconds * 0.23F, 0.23F);
         int w = graphics.guiWidth(), h = graphics.guiHeight();
         int edge = Math.max(3, Math.min(7, h / 45));
@@ -102,16 +101,15 @@ public final class PreWorldUiTheme {
         long elapsed = Util.getMillis() - changedAt;
         if (elapsed >= TRANSITION_MS) return;
         int w = graphics.guiWidth(), h = graphics.guiHeight();
-        float shutter = LoadingFx.easeOutCubic(elapsed / (float) TRANSITION_MS);
-        int panel = Math.round((h + 1) * 0.5F * (1 - shutter));
-        if (panel <= 0) return;
-        graphics.fillGradient(0, 0, w, panel, INK, 0xFF32241F);
-        graphics.fillGradient(0, h - panel, w, h, 0xFF32241F, INK);
-        graphics.fill(0, panel - 1, w, panel, BRASS);
-        graphics.fill(0, h - panel, w, h - panel + 1, BRASS);
-        int sheen = Math.round(w * shutter);
-        int length = Math.max(6, w / 11);
-        graphics.fill(Math.max(0, sheen - length), panel - 1, sheen, panel, GILT);
-        graphics.fill(w - sheen, h - panel, Math.min(w, w - sheen + length), h - panel + 1, GILT);
+        float progress = LoadingFx.easeOutCubic(elapsed / (float) TRANSITION_MS);
+        float veil = 1.0F - progress;
+        // Soft obsidian dissolve with a gliding top/bottom brass glint instead of an opaque black shutter flash.
+        graphics.fill(0, 0, w, h, tint(INK, veil * 0.56F));
+        int edge = Math.max(3, Math.min(7, h / 45));
+        int sheenX = Math.round(w * progress);
+        int span = Math.max(18, w / 6);
+        int glint = tint(GILT, veil * 0.92F);
+        graphics.fill(Math.max(0, sheenX - span), edge - 1, Math.min(w, sheenX), edge, glint);
+        graphics.fill(Math.max(0, w - sheenX), h - edge, Math.min(w, w - sheenX + span), h - edge + 1, glint);
     }
 }

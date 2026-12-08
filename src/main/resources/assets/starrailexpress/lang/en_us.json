@@ -1301,7 +1301,7 @@
   "loading.stage.starrailexpress.2": "Boarding",
   "loading.stage.starrailexpress.3": "Inspection",
   "loading.stage.starrailexpress.4": "Departure",
-  "screen.starrailexpress.loading.title": "All Aboard the Midnight Express",
+  "screen.starrailexpress.loading.title": "All Aboard the Train",
   "loading.progress": "%s%%",
   "screen.starrailexpress.player_stats.win_rate_short": "Win Rate: %s",
   "screen.starrailexpress.player_stats.role_stats": "Role-Specific Statistics",

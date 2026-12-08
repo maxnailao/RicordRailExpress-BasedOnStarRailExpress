@@ -77,7 +77,7 @@ public class StarRailExpressTitleScreen extends TitleScreen {
     private RealmsNotificationsScreen realmsNotificationsScreen;
     private TrainButton bulletin, close, brake;
     private boolean ambientStarted, bulletinOpen, motion, keyboardTracking;
-    private float elapsed = INTRO_SECONDS, dt, scrollTarget, scrollPosition;
+    private float elapsed = INTRO_SECONDS, dt, scrollTarget, scrollPosition, returnFade = 1;
     private float bulletinTextScale, pan, wheelPan, pointerPan;
     private int previousMouseX = Integer.MIN_VALUE, previousMouseY = Integer.MIN_VALUE;
     private double thumbOffset = -1;
@@ -99,6 +99,7 @@ public class StarRailExpressTitleScreen extends TitleScreen {
     protected void init() {
         entries.clear();
         resetCamera();
+        returnFade = !waitingForContinue && MidnightWindowRenderer.motionEnabled() ? 0 : 1;
         wireY = Math.round(height * 0.90F);
         int toolTop = wireY - Mth.clamp(height / 26, 8, 29);
         int toolBottom = Math.max(wireY + 8, Math.round(height * 0.954F));
@@ -298,6 +299,11 @@ public class StarRailExpressTitleScreen extends TitleScreen {
             renderControls(graphics, mouseX, mouseY, partialTick);
             float openness = animate(drawer, bulletinOpen ? 1 : 0);
             if (openness > 0.002F) renderDrawer(graphics, openness, mouseX, mouseY, partialTick);
+            if (returnFade < 1) {
+                returnFade = Math.min(1, returnFade + dt / 0.24F);
+                float veil = 1 - LoadingFx.easeOutCubic(returnFade);
+                graphics.fill(0, 0, width, height, tint(INK, veil * 0.54F));
+            }
         }
         if (intro < 1) TrainLoadingPresentation.letterbox(graphics, intro);
     }
@@ -340,9 +346,7 @@ public class StarRailExpressTitleScreen extends TitleScreen {
         int center = width / 2;
         int headline = Mth.clamp(Math.round(Mth.lerp(intro, height * 0.112F, height * 0.070F)), 12, 104);
         int badge = Mth.clamp(height / 36, 7, 25);
-        int top = Math.round(Mth.lerp(intro, height * 0.27F, height * 0.108F));
-        tracked(graphics, "screen.starrailexpress.loading.badge", center, top - badge - 5,
-                badge, width * 4 / 5, GILT, 1, true);
+        int top = Math.round(Mth.lerp(intro, height * 0.27F, height * 0.102F));
         String title = "RICORD RAIL EXPRESS";
         TitleTypographyAssets.tracked(graphics, title, center, top, headline, width * 4 / 5, IVORY, true);
         float sweep = (time % 4.4F) / 1.15F;

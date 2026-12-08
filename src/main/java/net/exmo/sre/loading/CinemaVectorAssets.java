@@ -50,9 +50,25 @@ final class CinemaVectorAssets {
     private static final EnumSet<Sprite> FAILED = EnumSet.noneOf(Sprite.class);
     private static volatile boolean dirty;
 
+    private static final Sprite[] PREWARM_ORDER = {
+            Sprite.CAR_LOCOMOTIVE, Sprite.CAR_SLEEPER, Sprite.CAR_DINING,
+            Sprite.CAR_DISPATCH, Sprite.CAR_CABOOSE,
+            Sprite.OUTER_DIAL, Sprite.INNER_DIAL, Sprite.ARC, Sprite.PUNCH
+    };
+
     private CinemaVectorAssets() { }
 
     static void invalidateOnRender() { dirty = true; }
+
+    /** Bakes at most one uncached vector sprite per frame during loading to prevent handoff hitches. */
+    static void warmNextSprite() {
+        for (Sprite sprite : PREWARM_ORDER) {
+            if (!CACHE.containsKey(sprite) && !FAILED.contains(sprite)) {
+                texture(sprite);
+                return;
+            }
+        }
+    }
 
     static boolean draw(GuiGraphics graphics, Sprite sprite, int x, int y, int width, int height, int color) {
         return draw(graphics, sprite, x, y, width, height, color, false);

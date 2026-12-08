@@ -35,7 +35,7 @@ final class TrainMenuScene {
             Sprite.CAR_LOCOMOTIVE
     };
 
-    private final MidnightTrainScene weather = new MidnightTrainScene();
+    private final MidnightTrainScene weather = MidnightTrainScene.shared();
     private float time, distance;
 
     record Car(float x, float width, float height, float y, float lift, float ignition) {

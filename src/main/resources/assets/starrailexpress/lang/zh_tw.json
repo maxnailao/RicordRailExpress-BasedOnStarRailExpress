@@ -1271,7 +1271,7 @@
   "loading.stage.starrailexpress.2": "登車",
   "loading.stage.starrailexpress.3": "驗票",
   "loading.stage.starrailexpress.4": "發車",
-  "screen.starrailexpress.loading.title": "午夜快車即將發車",
+  "screen.starrailexpress.loading.title": "列車即將發車",
   "loading.progress": "%s%%",
   "screen.starrailexpress.player_stats.win_rate_short": "總勝率: %s",
   "screen.starrailexpress.player_stats.role_stats": "角色特定統計",
