@@ -60,27 +60,24 @@ repositories {
             includeGroup "maven.modrinth"
         }
     }
-     maven { url = "https://maven.bawnorton.com/releases" }
-
-    // Mirror
+    // Mirrors (serves MixinSquared while maven.bawnorton.com returns HTTP 530)
     maven { url = "https://maven.enjarai.dev/mirrors" }
     maven {
         name = "Gegy"
         url = uri("https://maven.gegy.dev")
     }
-    maven { url "https://api.modrinth.com/maven" }
-
-    // Mod Menu
-    maven { url "https://maven.terraformersmc.com/releases/" }
-
-    // Datasync
-    maven { url = "https://maven.uuid.gg/releases" }
 
     // GeckoLib（无人机动画模型引擎）
-    maven {
-        name = 'GeckoLib'
-        url = 'https://dl.cloudsmith.io/public/geckolib3/geckolib/maven/'
-        content { includeGroupByRegex("software\\.bernie.*") }
+    exclusiveContent {
+        forRepository {
+            maven {
+                name = 'GeckoLib'
+                url = 'https://dl.cloudsmith.io/public/geckolib3/geckolib/maven/'
+            }
+        }
+        filter {
+            includeGroupByRegex("software\\.bernie.*")
+        }
     }
 
 }
