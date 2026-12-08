@@ -112,12 +112,34 @@ public class SelfSelectCardScreen extends Screen {
     public void render(GuiGraphics g, int mouseX, int mouseY, float delta) {
         g.fill(0, 0, width, height, LobbyUiTheme.BACKGROUND);
         g.drawCenteredString(font, cardName(), width / 2, 8, LobbyUiTheme.TEXT);
+        renderDailyQuotaBadge(g);
         if (selectedFaction < 0) {
             renderFactionSelection(g, mouseX, mouseY);
         } else {
             renderRoleSelection(g, mouseX, mouseY);
         }
         super.render(g, mouseX, mouseY, delta);
+    }
+
+    private void renderDailyQuotaBadge(GuiGraphics g) {
+        if (minecraft == null || minecraft.player == null) {
+            return;
+        }
+        var bp = io.wifi.starrailexpress.client.data.ClientPlayerDataCache.backpack(minecraft.player.getUUID());
+        var cfg = io.wifi.starrailexpress.SREConfig.HANDLER.instance();
+        boolean limitOn = cfg != null && cfg.enableDailyCardLimit;
+        boolean sameDay = java.time.LocalDate.now().toString().equals(bp.dailyUsageDay);
+        int used = !sameDay ? 0
+                : (civilianCard
+                        ? Math.max(0, bp.dailyCardUses.getOrDefault(
+                                io.wifi.starrailexpress.progression.ProgressionState.FactionCardType.CIVILIAN, 0))
+                        : Math.max(0, bp.dailySelfSelectUses));
+        int cap = cfg == null ? 2 : (civilianCard ? cfg.dailyFactionCardLimit : cfg.dailySelfSelectCardLimit);
+        String badge = (limitOn && cap > 0)
+                ? ("今日已用: " + used + "/" + cap + "（未生效退回不计次）")
+                : "今日不限次数";
+        int color = (limitOn && cap > 0 && used >= cap) ? 0xFFFF6666 : LobbyUiTheme.TEXT_DIM;
+        g.drawString(font, badge, 10, 8, color, false);
     }
 
     // 自绘界面已铺满整屏底色；屏蔽原版 renderBackground，避免背景模糊与泥土遮罩盖在上面发糊。
@@ -134,6 +156,7 @@ public class SelfSelectCardScreen extends Screen {
             g.fill(x, y, x + 220, y + 26, hovered ? LobbyUiTheme.CARD_HOVER : LobbyUiTheme.CARD);
             g.drawCenteredString(font, FACTION_NAMES[i], width / 2, y + 9, LobbyUiTheme.TEXT);
         }
+        renderBottomButtons(g, mouseX, mouseY);
     }
 
     private void renderRoleSelection(GuiGraphics g, int mouseX, int mouseY) {
@@ -203,16 +226,32 @@ public class SelfSelectCardScreen extends Screen {
             }
         }
 
-        // 返回按钮
-        int by = height - 30;
-        boolean backHovered = inside(mouseX, mouseY, width / 2 - 100, by, 200, 20);
-        g.fill(width / 2 - 100, by, width / 2 + 100, by + 20,
-                backHovered ? LobbyUiTheme.CARD_HOVER : LobbyUiTheme.CARD);
-        g.drawCenteredString(font, "返回", width / 2, by + 6, LobbyUiTheme.TEXT);
+        renderBottomButtons(g, mouseX, mouseY);
 
         // 右侧滚轮提示
         String hint = "滚轮滚动";
-        g.drawString(font, hint, width - font.width(hint) - 10, by + 6, LobbyUiTheme.TEXT_DIM, false);
+        g.drawString(font, hint, width - font.width(hint) - 10, height - 24, LobbyUiTheme.TEXT_DIM, false);
+    }
+
+    private void renderBottomButtons(GuiGraphics g, int mouseX, int mouseY) {
+        int by = height - 30;
+        if (!civilianCard) {
+            // 自选卡模式：左侧「返回」，右侧「取消本局自选（退卡）」
+            boolean backHovered = inside(mouseX, mouseY, width / 2 - 145, by, 138, 20);
+            g.fill(width / 2 - 145, by, width / 2 - 7, by + 20,
+                    backHovered ? LobbyUiTheme.CARD_HOVER : LobbyUiTheme.CARD);
+            g.drawCenteredString(font, "返回", width / 2 - 76, by + 6, LobbyUiTheme.TEXT);
+
+            boolean cancelHovered = inside(mouseX, mouseY, width / 2 + 7, by, 138, 20);
+            g.fill(width / 2 + 7, by, width / 2 + 145, by + 20,
+                    cancelHovered ? 0xAA773333 : 0x66442222);
+            g.drawCenteredString(font, "取消本局自选（退卡）", width / 2 + 76, by + 6, 0xFFFF9999);
+        } else {
+            boolean backHovered = inside(mouseX, mouseY, width / 2 - 100, by, 200, 20);
+            g.fill(width / 2 - 100, by, width / 2 + 100, by + 20,
+                    backHovered ? LobbyUiTheme.CARD_HOVER : LobbyUiTheme.CARD);
+            g.drawCenteredString(font, "返回", width / 2, by + 6, LobbyUiTheme.TEXT);
+        }
     }
 
     /** 搜索框：点击聚焦后可直接输入，支持中文名 / 职业 id / 拼音 */
@@ -254,7 +293,18 @@ public class SelfSelectCardScreen extends Screen {
             return true;
         }
         searchFocused = false;
+        int by = height - 30;
+        if (!civilianCard && inside(mouseX, mouseY, width / 2 + 7, by, 138, 20)) {
+            sendCommand("sre:pass cancel selfselect");
+            io.wifi.starrailexpress.client.gui.screen.ingame.RoleCardScreen.clearSelfSelectRequested();
+            onClose();
+            return true;
+        }
         if (selectedFaction < 0) {
+            if (!civilianCard && inside(mouseX, mouseY, width / 2 - 145, by, 138, 20)) {
+                onClose();
+                return true;
+            }
             if (civilianCard) {
                 return super.mouseClicked(mouseX, mouseY, button);
             }
@@ -265,7 +315,10 @@ public class SelfSelectCardScreen extends Screen {
                 }
             }
         } else {
-            if (inside(mouseX, mouseY, width / 2 - 100, height - 30, 200, 20)) {
+            boolean clickedBack = civilianCard
+                    ? inside(mouseX, mouseY, width / 2 - 100, by, 200, 20)
+                    : inside(mouseX, mouseY, width / 2 - 145, by, 138, 20);
+            if (clickedBack) {
                 if (civilianCard) {
                     onClose();
                 } else {
@@ -288,6 +341,20 @@ public class SelfSelectCardScreen extends Screen {
                     // 地图不在这里判 —— 选卡时地图还没投票，由服务端开局复查
                     if (isDisabled(role) || isClaimedByOther(role) || isPlayerCountGated(role)) {
                         return true;
+                    }
+                    if (minecraft != null && minecraft.player != null) {
+                        var bp = io.wifi.starrailexpress.client.data.ClientPlayerDataCache
+                                .backpack(minecraft.player.getUUID());
+                        if (civilianCard) {
+                            int before = bp.cards.getOrDefault(
+                                    io.wifi.starrailexpress.progression.ProgressionState.FactionCardType.CIVILIAN, 0);
+                            io.wifi.starrailexpress.client.gui.screen.ingame.RoleCardScreen
+                                    .markCivilianCardRequested(before);
+                        } else if (!io.wifi.starrailexpress.client.gui.screen.ingame.RoleCardScreen
+                                .isSelfSelectMarkedUsed()) {
+                            io.wifi.starrailexpress.client.gui.screen.ingame.RoleCardScreen
+                                    .markSelfSelectRequested(bp.selfSelectCards);
+                        }
                     }
                     sendCommand(civilianCard
                             ? "sre:pass activate civilian " + role.identifier()

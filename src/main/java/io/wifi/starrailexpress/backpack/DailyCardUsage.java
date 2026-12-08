@@ -8,27 +8,14 @@ import java.time.LocalDate;
 /**
  * 每人每天的「卡片使用次数」上限。
  *
- * <p>与 {@code FactionCardCooldown}（同种阵营卡的使用间隔）是**两套独立限制**：
- * <ul>
- *   <li>间隔：管"多快能再用一次"（分钟级）；</li>
- *   <li>每日上限：管"一天总共能用几张"（天级）。</li>
- * </ul>
- * 两者都满足才能用。默认每人每天每种阵营卡 2 张、自选卡 2 张，可在
- * {@link SREConfig} 里动态调整（游戏管理界面 / {@code tmm:config}）。
- *
  * <h2>计数口径</h2>
  * <ul>
- *   <li>阵营卡：**每种类型各自计数**（杀手卡、平民卡互不影响）；</li>
- *   <li>自选卡：只有一种，统一计数；</li>
- *   <li>只统计**成功用掉**的卡。自选卡占了位又因地图/人数无效退款时，
- *       {@link #undoSelfSelect} 会把这一天的一次用掉撤销 —— 玩家不该为
- *      "系统判定无效"买单。</li>
+ *   <li>阵营卡：<b>每种类型各自独立计数</b>（杀手卡、平民卡、中立卡、狼中卡互不影响）；</li>
+ *   <li>自选卡：统一计数；</li>
+ *   <li><b>用了没生效不算</b>：选卡占位时先预占 1 次额度，只要最终未生效（主动取消、模式不支持、地图/人数不满足、
+ *       名额/阵营预算已满、中途离线或对局终止等任何退卡路径），都会同步调用 {@link #undoSelfSelect} /
+ *       {@link #undoFaction} 把当天的已用次数退回。</li>
  * </ul>
- *
- * <h2>跨天重置</h2>
- * {@link BackpackState#dailyUsageDay} 记录计数所属日期；任何读写前都会先调
- * {@link #rolloverIfNeeded}，日期不是今天就清零。存的是本地日期，
- * 因为玩家体感的"每天"是本地今天。
  */
 public final class DailyCardUsage {
 
@@ -40,6 +27,24 @@ public final class DailyCardUsage {
         return LocalDate.now().toString();
     }
 
+    /** 当前是否启用了每日卡片使用上限。 */
+    public static boolean isLimitEnabled() {
+        SREConfig config = SREConfig.HANDLER.instance();
+        return config != null && config.enableDailyCardLimit;
+    }
+
+    /** 每人每天每种阵营卡的上限（{@code <= 0} 表示不限）。 */
+    public static int getFactionLimit() {
+        SREConfig config = SREConfig.HANDLER.instance();
+        return config == null ? 2 : config.dailyFactionCardLimit;
+    }
+
+    /** 每人每天自选职业卡的上限（{@code <= 0} 表示不限）。 */
+    public static int getSelfSelectLimit() {
+        SREConfig config = SREConfig.HANDLER.instance();
+        return config == null ? 2 : config.dailySelfSelectCardLimit;
+    }
+
     /** 若计数属于旧日期则清零。返回是否发生了重置。 */
     public static boolean rolloverIfNeeded(BackpackState state) {
         if (state == null) {
@@ -49,7 +54,16 @@ public final class DailyCardUsage {
         if (today.equals(state.dailyUsageDay)) {
             return false;
         }
-        state.dailyUsageDay = today;
+        resetToday(state);
+        return true;
+    }
+
+    /** 强制将指定背包状态的今日卡片已用次数全部清零（跨天或管理员手动重置调用）。 */
+    public static void resetToday(BackpackState state) {
+        if (state == null) {
+            return;
+        }
+        state.dailyUsageDay = today();
         if (state.dailyCardUses == null) {
             state.dailyCardUses = new java.util.EnumMap<>(FactionCardType.class);
         }
@@ -60,7 +74,6 @@ public final class DailyCardUsage {
             }
         }
         state.dailySelfSelectUses = 0;
-        return true;
     }
 
     // ==================== 阵营卡 ====================
@@ -75,22 +88,24 @@ public final class DailyCardUsage {
         return v == null ? 0 : Math.max(0, v);
     }
 
-    /** 今天该种阵营卡还能用几张。 */
+    /** 今天该种阵营卡还能用几张（未启用上限或上限 <= 0 时返回 {@link Integer#MAX_VALUE}）。 */
     public static int remainingFaction(BackpackState state, FactionCardType type) {
-        int limit = factionLimit();
+        if (!isLimitEnabled()) {
+            return Integer.MAX_VALUE;
+        }
+        int limit = getFactionLimit();
         if (limit <= 0) {
-            return Integer.MAX_VALUE; // 0 / 负数视为不限
+            return Integer.MAX_VALUE;
         }
         return Math.max(0, limit - usedFaction(state, type));
     }
 
-    /** 今天该种阵营卡是否已用完。 */
+    /** 今天该种阵营卡是否已达上限。 */
     public static boolean factionLimitReached(BackpackState state, FactionCardType type) {
-        SREConfig config = SREConfig.HANDLER.instance();
-        if (config == null || !config.enableDailyCardLimit) {
+        if (!isLimitEnabled()) {
             return false;
         }
-        int limit = factionLimit();
+        int limit = getFactionLimit();
         return limit > 0 && usedFaction(state, type) >= limit;
     }
 
@@ -106,9 +121,15 @@ public final class DailyCardUsage {
         state.dailyCardUses.merge(type, 1, Integer::sum);
     }
 
+    /** 撤销一次阵营卡今日使用（卡片未生效退回或主动取消时调用）。 */
     public static void undoFaction(BackpackState state, FactionCardType type) {
+        if (state == null || type == null || type == FactionCardType.NONE) {
+            return;
+        }
         rolloverIfNeeded(state);
-        state.dailyCardUses.computeIfPresent(type, (key, count) -> Math.max(0, count - 1));
+        if (state.dailyCardUses != null) {
+            state.dailyCardUses.computeIfPresent(type, (key, count) -> Math.max(0, count - 1));
+        }
     }
 
     // ==================== 自选卡 ====================
@@ -122,22 +143,24 @@ public final class DailyCardUsage {
         return Math.max(0, state.dailySelfSelectUses);
     }
 
-    /** 今天还能用几张自选卡。 */
+    /** 今天还能用几张自选卡（未启用上限或上限 <= 0 时返回 {@link Integer#MAX_VALUE}）。 */
     public static int remainingSelfSelect(BackpackState state) {
-        int limit = selfSelectLimit();
+        if (!isLimitEnabled()) {
+            return Integer.MAX_VALUE;
+        }
+        int limit = getSelfSelectLimit();
         if (limit <= 0) {
             return Integer.MAX_VALUE;
         }
         return Math.max(0, limit - usedSelfSelect(state));
     }
 
-    /** 今天自选卡是否已用完。 */
+    /** 今天自选卡是否已达上限。 */
     public static boolean selfSelectLimitReached(BackpackState state) {
-        SREConfig config = SREConfig.HANDLER.instance();
-        if (config == null || !config.enableDailyCardLimit) {
+        if (!isLimitEnabled()) {
             return false;
         }
-        int limit = selfSelectLimit();
+        int limit = getSelfSelectLimit();
         return limit > 0 && usedSelfSelect(state) >= limit;
     }
 
@@ -151,9 +174,7 @@ public final class DailyCardUsage {
     }
 
     /**
-     * 撤销一次自选卡使用（退还卡时调用）。
-     *
-     * <p>只撤销**今天**的那一次：跨天后旧记录已经清零，不能减成负数。
+     * 撤销一次自选卡使用（退还卡时调用：没生效不算次数）。
      */
     public static void undoSelfSelect(BackpackState state) {
         if (state == null) {
@@ -163,17 +184,5 @@ public final class DailyCardUsage {
         if (state.dailySelfSelectUses > 0) {
             state.dailySelfSelectUses--;
         }
-    }
-
-    // ==================== 配置读取 ====================
-
-    private static int factionLimit() {
-        SREConfig config = SREConfig.HANDLER.instance();
-        return config == null ? 2 : config.dailyFactionCardLimit;
-    }
-
-    private static int selfSelectLimit() {
-        SREConfig config = SREConfig.HANDLER.instance();
-        return config == null ? 2 : config.dailySelfSelectCardLimit;
     }
 }

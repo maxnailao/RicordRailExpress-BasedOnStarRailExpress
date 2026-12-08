@@ -53,7 +53,9 @@ public final class SelfSelectClaimService {
         /** 本局已经用了阵营卡（含平民卡指定职业）：未扣卡，需告知 */
         FACTION_PENDING,
         /** 该职业（或其必需的绑定职业）在本局已被禁用：未扣卡，需告知 */
-        ROLE_DISABLED
+        ROLE_DISABLED,
+        /** 本局已绑定的自选卡正在对局选角/结算中，暂不可改选：未扣卡 */
+        ROUND_LOCKED
     }
 
     private SelfSelectClaimService() {
@@ -128,7 +130,11 @@ public final class SelfSelectClaimService {
         if (PendingRoleCards.hasFaction(id)) {
             return Result.FACTION_PENDING;
         }
-        SRERole current = PendingRoleCards.selfSelectedRole(id);
+        // 已绑定到正在进行的本局（如轮选阶段尚未最终落位）的自选卡不允许中途篡改目标职业，防止错配骗退卡
+        if (PendingRoleCards.hasLockedRoundSelfSelect(player)) {
+            return Result.ROUND_LOCKED;
+        }
+        SRERole current = PendingRoleCards.unboundSelfSelectedRole(id);
         if (current == null) {
             current = Harpymodloader.FORCED_MODDED_ROLE_FLIP.get(id);
         }
@@ -164,7 +170,7 @@ public final class SelfSelectClaimService {
         }
         // 每日用量上限：用完就拦（不扣卡）。放在扣卡前判断，
         // 否则会被 consumeSelfSelectCard 静默拒绝并误报成"没有卡"。
-        boolean replacing = PendingRoleCards.isPending(id, current);
+        boolean replacing = current != null && PendingRoleCards.isUnboundPending(id, current);
         if (!replacing && BackpackManager.isDailySelfSelectLimitReached(player)) {
             return Result.DAILY_LIMIT;
         }

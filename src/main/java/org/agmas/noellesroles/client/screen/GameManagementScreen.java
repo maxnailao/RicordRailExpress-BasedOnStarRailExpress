@@ -119,6 +119,10 @@ public class GameManagementScreen extends Screen {
             return new Entry(EntryType.BUTTON, Component.translatable(key), null, color, factory);
         }
 
+        public static Entry openScreen(Component text, int color, Function<Screen, Screen> factory) {
+            return new Entry(EntryType.BUTTON, text, null, color, factory);
+        }
+
         /**
          * 分隔线
          */
@@ -256,29 +260,30 @@ public class GameManagementScreen extends Screen {
         // ── 分类：地图配置 ──────────────────────────────────────────
         Category maps = new Category("screen.game_manage.category.maps", 0xFFAA44CC);
 
-        // 每日卡片上限：改的是 SREConfig 里的三个字段，走通用配置命令即时生效并落盘。
-        // 命令格式见 ConfigCommand：tmm:config config <配置名> <字段名> set <值>
+        // 每日卡片上限：支持打开专用动态配置 GUI（权限 2 即可）或一键快捷调整，即时保存并热同步全服。
         maps.section("screen.game_manage.section.daily_cards", 0xFFDDAA33)
+                .add(Entry.openScreen(Component.literal("⚙ 打开每日卡片上限配置面板 (GUI)"), 0xFF44BB88,
+                        parent -> openCardLimitGui(parent)))
                 .add(Entry.button("screen.game_manage.btn.daily_limit_on",
-                        "tmm:config config starrailexpress enableDailyCardLimit set true", 0xFF44BB66))
+                        "sre:cardlimit toggle true", 0xFF44BB66))
                 .add(Entry.button("screen.game_manage.btn.daily_limit_off",
-                        "tmm:config config starrailexpress enableDailyCardLimit set false", 0xFF884444))
+                        "sre:cardlimit toggle false", 0xFF884444))
                 .add(Entry.button("screen.game_manage.btn.faction_limit_1",
-                        "tmm:config config starrailexpress dailyFactionCardLimit set 1", 0xFFDDAA33))
+                        "sre:cardlimit faction 1", 0xFFDDAA33))
                 .add(Entry.button("screen.game_manage.btn.faction_limit_2",
-                        "tmm:config config starrailexpress dailyFactionCardLimit set 2", 0xFFDDAA33))
+                        "sre:cardlimit faction 2", 0xFFDDAA33))
                 .add(Entry.button("screen.game_manage.btn.faction_limit_3",
-                        "tmm:config config starrailexpress dailyFactionCardLimit set 3", 0xFFDDAA33))
+                        "sre:cardlimit faction 3", 0xFFDDAA33))
                 .add(Entry.button("screen.game_manage.btn.faction_limit_5",
-                        "tmm:config config starrailexpress dailyFactionCardLimit set 5", 0xFFDDAA33))
+                        "sre:cardlimit faction 5", 0xFFDDAA33))
                 .add(Entry.button("screen.game_manage.btn.selfselect_limit_1",
-                        "tmm:config config starrailexpress dailySelfSelectCardLimit set 1", 0xFF55AADD))
+                        "sre:cardlimit selfselect 1", 0xFF55AADD))
                 .add(Entry.button("screen.game_manage.btn.selfselect_limit_2",
-                        "tmm:config config starrailexpress dailySelfSelectCardLimit set 2", 0xFF55AADD))
+                        "sre:cardlimit selfselect 2", 0xFF55AADD))
                 .add(Entry.button("screen.game_manage.btn.selfselect_limit_3",
-                        "tmm:config config starrailexpress dailySelfSelectCardLimit set 3", 0xFF55AADD))
+                        "sre:cardlimit selfselect 3", 0xFF55AADD))
                 .add(Entry.button("screen.game_manage.btn.selfselect_limit_5",
-                        "tmm:config config starrailexpress dailySelfSelectCardLimit set 5", 0xFF55AADD));
+                        "sre:cardlimit selfselect 5", 0xFF55AADD));
 
         maps.section("screen.game_manage.section.switchmap", 0xFFAA44CC)
                 .add(Entry.button("screen.game_manage.btn.switchmap_info",
@@ -339,10 +344,25 @@ public class GameManagementScreen extends Screen {
                                 return parent;
                             }
                             return new AdminBackendScreen(parent);
-                        }));
+                        }))
+                .add(Entry.openScreen(Component.literal("⚙ 每日卡片使用上限配置 (GUI)"), 0xFF44BB88,
+                        parent -> openCardLimitGui(parent)));
         categories.add(admin);
 
         return categories;
+    }
+
+    private static Screen openCardLimitGui(Screen parent) {
+        var mc = net.minecraft.client.Minecraft.getInstance();
+        if (mc.player == null || !mc.player.hasPermissions(2)) {
+            if (mc.player != null) {
+                mc.player.displayClientMessage(
+                        Component.literal("需要管理权限才能配置每日卡片使用上限")
+                                .withStyle(ChatFormatting.RED), false);
+            }
+            return parent;
+        }
+        return new io.wifi.starrailexpress.client.gui.screen.ingame.CardLimitConfigScreen(parent);
     }
 
 

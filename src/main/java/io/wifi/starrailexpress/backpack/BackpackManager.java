@@ -242,7 +242,11 @@ public final class BackpackManager {
         if (player == null) {
             return false;
         }
-        return DailyCardUsage.selfSelectLimitReached(getEntry(player.getUUID()).state);
+        Entry entry = getEntry(player.getUUID());
+        if (DailyCardUsage.rolloverIfNeeded(entry.state)) {
+            markDirty(player, entry);
+        }
+        return DailyCardUsage.selfSelectLimitReached(entry.state);
     }
 
     /** 今天该种阵营卡还能用几张。 */
@@ -250,7 +254,11 @@ public final class BackpackManager {
         if (player == null) {
             return 0;
         }
-        return DailyCardUsage.remainingFaction(getEntry(player.getUUID()).state, type);
+        Entry entry = getEntry(player.getUUID());
+        if (DailyCardUsage.rolloverIfNeeded(entry.state)) {
+            markDirty(player, entry);
+        }
+        return DailyCardUsage.remainingFaction(entry.state, type);
     }
 
     /** 今天该种阵营卡额度是否已用完。 */
@@ -258,7 +266,34 @@ public final class BackpackManager {
         if (player == null) {
             return false;
         }
-        return DailyCardUsage.factionLimitReached(getEntry(player.getUUID()).state, type);
+        Entry entry = getEntry(player.getUUID());
+        if (DailyCardUsage.rolloverIfNeeded(entry.state)) {
+            markDirty(player, entry);
+        }
+        return DailyCardUsage.factionLimitReached(entry.state, type);
+    }
+
+    /** 管理员重置单个玩家的今日职业卡与自选卡已用次数。 */
+    public static void resetDailyUsage(ServerPlayer player) {
+        if (player == null) {
+            return;
+        }
+        Entry entry = getEntry(player.getUUID());
+        DailyCardUsage.resetToday(entry.state);
+        markDirty(player, entry);
+    }
+
+    /** 管理员重置当前所有在线玩家的今日职业卡与自选卡已用次数。 */
+    public static int resetAllOnlineDailyUsage(MinecraftServer server) {
+        if (server == null) {
+            return 0;
+        }
+        int count = 0;
+        for (ServerPlayer player : server.getPlayerList().getPlayers()) {
+            resetDailyUsage(player);
+            count++;
+        }
+        return count;
     }
 
     // ====================== 局数冷却（卡片生效后才开始计时） ======================
@@ -794,6 +829,9 @@ public final class BackpackManager {
     }
 
     private static void send(ServerPlayer player, Entry entry) {
+        if (player == null || player.connection == null) {
+            return;
+        }
         ServerPlayNetworking.send(player,
                 new PlayerDataPartSyncPayload(player.getUUID(), PART, toJson(entry.state, entry.updatedAt),
                         entry.updatedAt));

@@ -243,6 +243,7 @@ public class ConfigCommand {
                             getConfigDescription(configName, entryName)),
                     true);
             handler.save();
+            syncConfigToClients(configClazz, context.getSource().getServer());
         } catch (Exception e) {
             throw createSimpleSyntaxException("Cannot change config entry! " + e.getClass().getSimpleName()
                     + ": " + e.getMessage());
@@ -307,6 +308,7 @@ public class ConfigCommand {
 
         try {
             SREConfig.instance().reset();
+            SREConfig.HANDLER.syncToClient(source.getServer());
             source.sendSuccess(
                     () -> Component.translatable("commands.sre.config.reset")
                             .withStyle(style -> style.withColor(0x00FF00)),
@@ -436,5 +438,18 @@ public class ConfigCommand {
         source.sendSuccess(() -> Component.translatable("commands.sre.config.show.hint"), false);
 
         return 1;
+    }
+
+    private static void syncConfigToClients(Class<?> configClazz, net.minecraft.server.MinecraftServer server) {
+        if (server == null || configClazz == null) {
+            return;
+        }
+        if (configClazz == SREConfig.class) {
+            SREConfig.HANDLER.syncToClient(server);
+        } else if (configClazz == NoellesRolesConfig.class) {
+            NoellesRolesConfig.HANDLER.syncToClient(server);
+        } else if (configClazz == StupidExpressConfig.class) {
+            StupidExpressConfig.HANDLER.syncToClient(server);
+        }
     }
 }

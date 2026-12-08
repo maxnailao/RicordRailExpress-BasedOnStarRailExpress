@@ -231,11 +231,13 @@ public final class BackpackState {
         this.levelRewardMask = other.levelRewardMask;
         this.firstDeathCount = other.firstDeathCount;
         this.version = other.version;
-        this.cardLastUsedAt = other.cardLastUsedAt;
+        this.cardLastUsedAt = other.cardLastUsedAt == null ? new EnumMap<>(FactionCardType.class)
+                : new EnumMap<>(other.cardLastUsedAt);
         this.cardCooldownRounds = other.cardCooldownRounds == null ? new EnumMap<>(FactionCardType.class)
                 : new EnumMap<>(other.cardCooldownRounds);
         this.dailyUsageDay = other.dailyUsageDay;
-        this.dailyCardUses = other.dailyCardUses;
+        this.dailyCardUses = other.dailyCardUses == null ? new EnumMap<>(FactionCardType.class)
+                : new EnumMap<>(other.dailyCardUses);
         this.dailySelfSelectUses = other.dailySelfSelectUses;
         // 保留「读取旧存档时裁掉了多少张」的统计，供管理器落库/提示
         this.overflowCardsCleared = other.overflowCardsCleared;

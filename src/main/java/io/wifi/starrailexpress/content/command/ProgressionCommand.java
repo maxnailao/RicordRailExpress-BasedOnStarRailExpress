@@ -48,6 +48,13 @@ public final class ProgressionCommand {
     }
 
     private static int cancel(ServerPlayer player, String rawType) {
+        if ("selfselect".equalsIgnoreCase(rawType) || "self_select".equalsIgnoreCase(rawType)) {
+            if (io.wifi.starrailexpress.progression.PendingRoleCards.cancelSelfSelect(player)) {
+                return 1;
+            }
+            player.displayClientMessage(Component.translatable("message.sre.pass.nothing_to_cancel"), true);
+            return 0;
+        }
         ProgressionState.FactionCardType type = ProgressionState.FactionCardType.fromString(rawType);
         if (type != ProgressionState.FactionCardType.NONE
                 && io.wifi.starrailexpress.progression.PendingRoleCards.cancelFaction(player, type)) {
@@ -201,10 +208,19 @@ public final class ProgressionCommand {
                 return 0;
             }
             case DAILY_LIMIT -> {
-                // 今天的自选卡额度用完了：卡没扣，额度不会恢复（到明天重置）
+                // 今天的自选卡额度用完了：卡没扣，未生效的对局不会计入次数
+                int limit = io.wifi.starrailexpress.backpack.DailyCardUsage.getSelfSelectLimit();
                 player.displayClientMessage(
-                        Component.translatable("message.sre.pass.selfselect_daily_limit",
-                                Harpymodloader.getRoleName(role)),
+                        Component.literal("§c今日自选职业卡使用次数已达上限（" + limit + "/" + limit
+                                + " 次，未生效对局不计次），尝试选择「")
+                                .append(Harpymodloader.getRoleName(role))
+                                .append(Component.literal("§c」未消耗卡片。")),
+                        false);
+                return 0;
+            }
+            case ROUND_LOCKED -> {
+                player.displayClientMessage(
+                        Component.literal("§c当前对局正在结算已选职业卡，请稍候再操作（卡片未消耗）。"),
                         false);
                 return 0;
             }

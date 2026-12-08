@@ -571,7 +571,8 @@ public class CS2WarehouseScreen extends Screen {
         if (cur.length() > 0) {
             lines.add(cur.toString());
         }
-        lines.add(showFactionLimit && selfLimit > 0
+        boolean showSelfLimit = limitOn && selfLimit > 0;
+        lines.add(showSelfLimit
                 ? String.format("自选卡:%d/%d", clamp.applyAsInt(usedSelf), selfLimit)
                 : String.format("自选卡:%d", clamp.applyAsInt(usedSelf)));
 

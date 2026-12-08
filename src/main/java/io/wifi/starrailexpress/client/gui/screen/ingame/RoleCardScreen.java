@@ -54,6 +54,27 @@ public class RoleCardScreen extends Screen {
         EXPECTED_COUNT_AFTER_USE.clear();
     }
 
+    /** 供平民卡选职子界面回写"已请求使用平民卡"状态，使主界面同步显示取消入口。 */
+    public static void markCivilianCardRequested(int beforeCount) {
+        USED_KINDS.add(1);
+        EXPECTED_COUNT_AFTER_USE.put(1, Math.max(0, beforeCount - 1));
+    }
+
+    /** 供自选卡选职子界面回写"已选定自选卡"状态，使主界面同步显示已使用状态。 */
+    public static void markSelfSelectRequested(int beforeCount) {
+        USED_KINDS.add(4);
+        EXPECTED_COUNT_AFTER_USE.put(4, Math.max(0, beforeCount - 1));
+    }
+
+    public static void clearSelfSelectRequested() {
+        USED_KINDS.remove(4);
+        EXPECTED_COUNT_AFTER_USE.remove(4);
+    }
+
+    public static boolean isSelfSelectMarkedUsed() {
+        return USED_KINDS.contains(4);
+    }
+
     public static void onBackpackSynced() {
         net.minecraft.client.Minecraft mc = net.minecraft.client.Minecraft.getInstance();
         if (mc == null || mc.player == null) {
@@ -61,10 +82,12 @@ public class RoleCardScreen extends Screen {
         }
         var backpack = ClientPlayerDataCache.backpack(mc.player.getUUID());
         for (int index : new java.util.ArrayList<>(USED_KINDS)) {
-            if (index < 0 || index >= KINDS.length || KINDS[index].type() == null) {
+            if (index < 0 || index >= KINDS.length) {
                 continue;
             }
-            int current = backpack.cards.getOrDefault(KINDS[index].type(), 0);
+            int current = KINDS[index].type() == null
+                    ? backpack.selfSelectCards
+                    : backpack.cards.getOrDefault(KINDS[index].type(), 0);
             Integer expected = EXPECTED_COUNT_AFTER_USE.get(index);
             // 服务端拒绝扣卡（人数不足/冷却/上限）或开局自动退卡后，背包实际数量高于扣卡预期值，立即清除"已使用"标记
             if (expected != null && current > expected) {
@@ -110,8 +133,8 @@ public class RoleCardScreen extends Screen {
 
         int rowW = KINDS.length * tile + (KINDS.length - 1) * tileGap;
         tileRowX = panelX + (panelW - rowW) / 2;
-        // 整体居中：内容块 = 卡面 + 间距 + 两行文字（状态行 + 卡名行），在面板内垂直居中
-        int blockH = tile + 8 + 11 + font.lineHeight;
+        // 整体居中：内容块 = 卡面 + 间距 + 三行文字（状态行 + 卡名行 + 今日额度行），在面板内垂直居中
+        int blockH = tile + 8 + 22 + font.lineHeight;
         tileRowY = panelY + (panelH - blockH) / 2;
 
         for (int i = 0; i < KINDS.length; i++) {
@@ -123,6 +146,12 @@ public class RoleCardScreen extends Screen {
         addRenderableWidget(Button.builder(Component.literal("返回"), b -> transition.startReturn(
                 () -> minecraft.execute(() -> minecraft.setScreen(parent != null ? parent : new MenuHubScreen()))))
                 .pos(panelX + 6, panelY + panelH - 26).size(50, 20).build());
+
+        if (minecraft.player != null && minecraft.player.hasPermissions(2)) {
+            addRenderableWidget(Button.builder(Component.literal("§e上限设置"),
+                    b -> minecraft.setScreen(new CardLimitConfigScreen(this)))
+                    .pos(panelX + panelW - 76, panelY + panelH - 26).size(70, 20).build());
+        }
 
         if (!isReducedMotion()) {
             transition.beginCrtOnce(minecraft);
@@ -147,14 +176,17 @@ public class RoleCardScreen extends Screen {
     private void useCard(int index) {
         CardKind kind = KINDS[index];
         if (USED_KINDS.contains(index)) {
-            // 取消使用：服务端撤销锁定并退回卡片
-            if (kind.type() != null && minecraft.player != null && minecraft.player.connection != null) {
+            if (kind.type() == null) {
+                // 自选卡已选定：再次点击进入自选页，可直接改选其它职业或在底部一键取消退卡
+                minecraft.setScreen(new org.agmas.noellesroles.client.screen.SelfSelectCardScreen(this));
+                return;
+            }
+            // 阵营卡取消使用：服务端撤销锁定并退回卡片与今日次数
+            if (minecraft.player != null && minecraft.player.connection != null) {
                 minecraft.player.connection.sendCommand("sre:pass cancel " + kind.type().questKey);
                 USED_KINDS.remove(index);
                 EXPECTED_COUNT_AFTER_USE.remove(index);
-                actionBar("§e已取消使用：" + kind.name() + "（已退回）");
-            } else {
-                actionBar("§a本局已使用" + kind.name());
+                actionBar("§e已取消使用：" + kind.name() + "（卡片与今日次数已退回）");
             }
             return;
         }
@@ -220,8 +252,13 @@ public class RoleCardScreen extends Screen {
 
         super.render(graphics, mouseX, mouseY, partialTick);
 
-        // 严格对齐在每张卡面正下方：上一行"已拥有N张/已使用/未拥有"，下一行卡名
+        // 严格对齐在每张卡面正下方：上一行"已拥有N张/已使用/未拥有"，中行卡名，下行今日已用/上限
         int rowY = tileRowY + tile + 8;
+        io.wifi.starrailexpress.SREConfig cfg = io.wifi.starrailexpress.SREConfig.HANDLER.instance();
+        boolean limitOn = cfg != null && cfg.enableDailyCardLimit;
+        var bp = minecraft.player == null ? null : ClientPlayerDataCache.backpack(minecraft.player.getUUID());
+        boolean sameDay = bp != null && java.time.LocalDate.now().toString().equals(bp.dailyUsageDay);
+
         for (int i = 0; i < KINDS.length; i++) {
             CardKind kind = KINDS[i];
             // 列中心 = 对应顶部卡面的水平中心
@@ -231,7 +268,7 @@ public class RoleCardScreen extends Screen {
             String status;
             int statusColor;
             if (USED_KINDS.contains(i)) {
-                status = "已使用";
+                status = kind.type() == null ? "已选定" : "已使用";
                 statusColor = STATUS_USED_COLOR;
             } else if (count > 0) {
                 status = "已拥有" + count + "张";
@@ -243,9 +280,19 @@ public class RoleCardScreen extends Screen {
             graphics.drawCenteredString(font, status, cx, rowY, statusColor);
             // 数量下面一行：卡名
             graphics.drawCenteredString(font, kind.name(), cx, rowY + 11, TEXT_DIM);
+            // 第三行：今日可用额度
+            if (bp != null) {
+                int used = !sameDay ? 0
+                        : (kind.type() == null ? Math.max(0, bp.dailySelfSelectUses)
+                                : Math.max(0, bp.dailyCardUses.getOrDefault(kind.type(), 0)));
+                int cap = cfg == null ? 2 : (kind.type() == null ? cfg.dailySelfSelectCardLimit : cfg.dailyFactionCardLimit);
+                String quotaText = (limitOn && cap > 0) ? ("今日 " + used + "/" + cap) : "今日不限";
+                int quotaColor = (limitOn && cap > 0 && used >= cap) ? 0xFFFF6666 : LobbyUiTheme.TEXT_FAINT;
+                graphics.drawCenteredString(font, quotaText, cx, rowY + 22, quotaColor);
+            }
         }
         LobbySubscreenRenderer.footer(graphics, font, panelX + 8, panelY + panelH - 34, panelW - 16,
-                "点击卡片使用；自选卡会打开职业选择页");
+                "点击卡片使用（再次点击可取消退卡）；未生效对局自动退回且不计入今日次数");
         transition.render(graphics, width, height);
     }
 
@@ -293,9 +340,10 @@ public class RoleCardScreen extends Screen {
                     used ? STATUS_USED_COLOR : (isHoveredOrFocused() ? 0xFFFFFFFF : 0xFFB8C4DC));
             int cx = getX() + getWidth() / 2;
             if (used) {
-                // 已使用：字上移，下方显示"取消"
+                // 已使用：字上移，下方显示"取消"或"改选/退"
                 graphics.drawCenteredString(font, kind.glyph(), cx, getY() + 7, kind.textColor());
-                graphics.drawCenteredString(font, "取消", cx, getY() + getHeight() - 13, STATUS_USED_COLOR);
+                graphics.drawCenteredString(font, kind.type() == null ? "改/退" : "取消",
+                        cx, getY() + getHeight() - 13, STATUS_USED_COLOR);
             } else {
                 graphics.drawCenteredString(font, kind.glyph(), cx,
                         getY() + (getHeight() - font.lineHeight) / 2, kind.textColor());

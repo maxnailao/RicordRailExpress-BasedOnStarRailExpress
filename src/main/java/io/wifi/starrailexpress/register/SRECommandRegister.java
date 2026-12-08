@@ -81,6 +81,7 @@ public class SRECommandRegister {
             io.wifi.starrailexpress.content.command.XiaoNaoBoardCommand.register(dispatcher);
             BackpackCommand.register(dispatcher);
             BackpackGrantCommand.register(dispatcher);
+            CardLimitCommand.register(dispatcher);
             AdminManageCommand.register(dispatcher);
             io.wifi.starrailexpress.content.command.OfflineCardsCommand.register(dispatcher);
             io.wifi.starrailexpress.content.command.RoleRosterCommand.register(dispatcher);

@@ -71,9 +71,34 @@ public final class PendingRoleCards {
         return claim != null && claim.target() == role;
     }
 
+    /** 是否存在尚未绑定到正在进行对局（可自由改选/取消）的自选卡占位。 */
+    public static boolean isUnboundPending(UUID uuid, @Nullable SRERole role) {
+        Claim<SRERole> claim = SELF_SELECT.get(uuid);
+        return claim != null && claim.round() == null && claim.target() == role;
+    }
+
+    /** 当前玩家的自选卡是否已锁定到正在进行的这一局（例如轮选阶段尚未最终结算），此时不可改选或取消。 */
+    public static boolean hasLockedRoundSelfSelect(ServerPlayer player) {
+        if (player == null) {
+            return false;
+        }
+        Claim<SRERole> claim = SELF_SELECT.get(player.getUUID());
+        if (claim == null || claim.round() == null) {
+            return false;
+        }
+        SREGameWorldComponent game = SREGameWorldComponent.KEY.get(player.serverLevel());
+        return game != null && game.getGameStatus() != SREGameWorldComponent.GameStatus.INACTIVE;
+    }
+
     public static SRERole selfSelectedRole(UUID uuid) {
         Claim<SRERole> claim = SELF_SELECT.get(uuid);
         return claim == null ? null : claim.target();
+    }
+
+    @Nullable
+    public static SRERole unboundSelfSelectedRole(UUID uuid) {
+        Claim<SRERole> claim = SELF_SELECT.get(uuid);
+        return (claim != null && claim.round() == null) ? claim.target() : null;
     }
 
     public static void recordFaction(ServerPlayer player, FactionCardType type) {
@@ -325,6 +350,25 @@ public final class PendingRoleCards {
         }
         return refundFaction(player, Component.translatable("message.sre.pass.canceled",
                 Component.translatable(type.displayName)));
+    }
+
+    /**
+     * 主动取消尚未进入开局结算的自选职业卡（释放占位 + 退还自选卡 + 返还今日已用次数）。
+     */
+    public static boolean cancelSelfSelect(ServerPlayer player) {
+        if (player == null || hasLockedRoundSelfSelect(player)) {
+            return false;
+        }
+        Claim<SRERole> claim = SELF_SELECT.get(player.getUUID());
+        if (claim == null) {
+            return false;
+        }
+        SRERole role = claim.target();
+        Component targetLabel = role == null
+                ? Component.translatable("sre.pass.card.selfselect")
+                : Component.literal("自选职业卡（").append(Harpymodloader.getRoleName(role)).append("）");
+        return SelfSelectClaimService.refundAndNotify(player, role,
+                Component.translatable("message.sre.pass.canceled", targetLabel));
     }
 
     /**
