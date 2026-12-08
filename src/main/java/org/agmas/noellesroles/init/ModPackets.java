@@ -169,6 +169,15 @@ public class ModPackets {
         ServerPlayNetworking.registerGlobalReceiver(ConvictChoiceSelectC2SPacket.ID,
                 ConvictChoiceSelectC2SPacket::handle);
 
+        // JiaLe 杀手：选择界面开启（S2C）、选择提交（C2S）与切换技能（C2S）
+        PayloadTypeRegistry.playS2C().register(JiaLeOpenSelectS2CPacket.ID, JiaLeOpenSelectS2CPacket.CODEC);
+        PayloadTypeRegistry.playC2S().register(JiaLeSelectAbilityC2SPacket.ID, JiaLeSelectAbilityC2SPacket.CODEC);
+        PayloadTypeRegistry.playC2S().register(JiaLeCycleAbilityC2SPacket.ID, JiaLeCycleAbilityC2SPacket.CODEC);
+        ServerPlayNetworking.registerGlobalReceiver(JiaLeSelectAbilityC2SPacket.ID,
+                JiaLeSelectAbilityC2SPacket::handle);
+        ServerPlayNetworking.registerGlobalReceiver(JiaLeCycleAbilityC2SPacket.ID,
+                JiaLeCycleAbilityC2SPacket::handle);
+
         // 点穴大师：穴位同步（S2C）与点击上报（C2S）
         PayloadTypeRegistry.playS2C().register(DianxueMasterSyncS2CPacket.ID, DianxueMasterSyncS2CPacket.CODEC);
         PayloadTypeRegistry.playC2S().register(DianxueMasterClickC2SPacket.ID, DianxueMasterClickC2SPacket.CODEC);
@@ -188,6 +197,9 @@ public class ModPackets {
         // 注册消防斧攻击网络包
         PayloadTypeRegistry.playC2S().register(FireAxeStabPayload.ID,
                 FireAxeStabPayload.CODEC);
+
+        // 毒针命中网络包（与刀同构：客户端选目标，服务端复检后结算）
+        PayloadTypeRegistry.playC2S().register(ToxinStabPayload.ID, ToxinStabPayload.CODEC);
 
         PayloadTypeRegistry.playC2S().register(InsaneKillerAbilityC2SPacket.ID,
                 InsaneKillerAbilityC2SPacket.CODEC);

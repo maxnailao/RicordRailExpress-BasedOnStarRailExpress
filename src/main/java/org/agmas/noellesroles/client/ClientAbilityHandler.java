@@ -151,6 +151,13 @@ public class ClientAbilityHandler {
         var gameWorld = SREGameWorldComponent.KEY.get(client.level);
         var role = gameWorld.getRole(client.player);
 
+        // JiaLe 杀手：切换技能键（Y）在自己的已解锁主动能力之间循环，
+        // 选择界面由 Shift+G 的 shifted 技能打开。
+        if (gameWorld.isRole(client.player, ModRoles.JIALE_KILLER)) {
+            ClientPlayNetworking.send(new JiaLeCycleAbilityC2SPacket());
+            return;
+        }
+
         // 处理统一技能体系中的模式切换角色（会计、小偷、药剂师、建筑师、葬仪、设陷者、模仿者等）
         if (gameWorld.isRole(client.player, ModRoles.WIZARD)) {
             ClientPlayNetworking.send(new WizardSwitchSpellC2SPacket());

@@ -14,7 +14,6 @@ import org.agmas.noellesroles.game.roles.killer.ghoul.GhoulPlayerComponent;
 import org.agmas.noellesroles.game.roles.killer.eling_apex.ElingApexPlayerComponent;
 import org.agmas.noellesroles.game.roles.killer.killman.KillmanPlayerComponent;
 import org.agmas.noellesroles.game.roles.killer.raider.RaiderPlayerComponent;
-import org.agmas.noellesroles.game.roles.innocence.coward.CowardPlayerComponent;
 import org.agmas.noellesroles.game.roles.innocence.dumb_woman.DumbWomanPlayerComponent;
 import org.agmas.noellesroles.game.roles.innocence.intelligence.IntelligencePlayerComponent;
 import org.agmas.noellesroles.content.entity.DoomedSinnerBodyEntity;
@@ -290,10 +289,6 @@ public class ModComponents implements EntityComponentInitializer, WorldComponent
   public static final ComponentKey<MonitorPlayerComponent> MONITOR = ComponentRegistry.getOrCreate(
       ResourceLocation.fromNamespaceAndPath(Noellesroles.MOD_ID, "monitor"),
       MonitorPlayerComponent.class);
-  // 胆小鬼组件 - 平民阵营，独处时获得速度I但额外消耗理智值
-  public static final ComponentKey<CowardPlayerComponent> COWARD = ComponentRegistry.getOrCreate(
-      ResourceLocation.fromNamespaceAndPath(Noellesroles.MOD_ID, "coward"),
-      CowardPlayerComponent.class);
   public static final ComponentKey<TelegrapherPlayerComponent> TELEGRAPHER = ComponentRegistry.getOrCreate(
       ResourceLocation.fromNamespaceAndPath(Noellesroles.MOD_ID, "telegrapher"),
       TelegrapherPlayerComponent.class);
@@ -1060,11 +1055,6 @@ public class ModComponents implements EntityComponentInitializer, WorldComponent
     registry.beginRegistration(Player.class, MONITOR)
         .respawnStrategy(RespawnCopyStrategy.NEVER_COPY)
         .end(MonitorPlayerComponent::new);
-
-    // 注册胆小鬼组件 - 平民阵营，独处时获得速度I但额外消耗理智值
-    registry.beginRegistration(Player.class, COWARD)
-        .respawnStrategy(RespawnCopyStrategy.NEVER_COPY)
-        .end(CowardPlayerComponent::new);
 
     // 注册电报员组件 - 存储匿名消息发送次数
     registry.beginRegistration(Player.class, TELEGRAPHER)

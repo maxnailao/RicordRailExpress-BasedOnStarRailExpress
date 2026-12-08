@@ -121,6 +121,9 @@ public record PirateFlintlockShootPayload(int target) implements CustomPacketPay
                     TMMSounds.ITEM_REVOLVER_SHOOT, SoundSource.PLAYERS, 5.0F,
                     1.0F + player.getRandom().nextFloat() * 0.1F - 0.05F);
 
+            // 燧发枪有独立网络包，不经过 OnRevolverUsed：这里补一次胆小鬼枪声恐惧判定。
+            org.agmas.noellesroles.game.roles.innocence.coward.CowardScareHandler.onGunFired(player);
+
             // 发送枪口闪光
             for (ServerPlayer tracking : PlayerLookup.tracking(player)) {
                 ServerPlayNetworking.send(tracking, new ShootMuzzleS2CPayload(player.getId()));

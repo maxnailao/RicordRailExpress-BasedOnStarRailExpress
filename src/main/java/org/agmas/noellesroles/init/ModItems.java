@@ -501,6 +501,16 @@ public class ModItems {
             "alarm_trap", ROLE_ITEMS_GROUP);
 
     /**
+     * 捕兽夹
+     * - 盗猎者专属物品
+     * - 在商店以75金币购买
+     * - 右键地面放置，其他玩家踩中后会被夹住
+     */
+    public static final Item BEAR_TRAP = register(
+            new org.agmas.noellesroles.content.item.BearTrapItem(new Item.Properties().stacksTo(4)),
+            "bear_trap", ROLE_ITEMS_GROUP);
+
+    /**
      * 快递包裹盒子
      * - 射命丸文专属物品
      * - 在商店以150金币购买
@@ -535,6 +545,16 @@ public class ModItems {
     public static final Item HALLUCINATION_BOTTLE = register(
             new HallucinationBottleItem(new Item.Properties().stacksTo(1).durability(2)),
             "hallucination_bottle", ROLE_ITEMS_GROUP);
+
+    // ==================== JiaLe 杀手效仿道具 ====================
+    /** 迷幻瓶[削弱]：12 格 / 2 秒 / 无失明。 */
+    public static final Item JIALE_HALLUCINATION_BOTTLE = register(
+            new JiaLeHallucinationBottleItem(new Item.Properties().stacksTo(1).durability(2)),
+            "jiale_hallucination_bottle", ROLE_ITEMS_GROUP);
+    /** 运动员-加速药水[削弱]：速度 II / 15 秒。 */
+    public static final Item JIALE_SPEED_POTION = register(
+            new JiaLeSpeedPotionItem(new Item.Properties().stacksTo(16)),
+            "jiale_speed_potion", CONSUMABLES_GROUP);
 
     /**
      * 薄荷糖

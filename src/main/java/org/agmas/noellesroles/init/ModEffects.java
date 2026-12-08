@@ -102,6 +102,13 @@ public class ModEffects {
     public static final Holder<MobEffect> TURN_WEAK = register("turn_weak",
             new SimpleMobEffect(MobEffectCategory.HARMFUL, 0xCC8800));
     /**
+     * 被捕兽夹夹住
+     * - 仅作为状态标记：客户端 Mixin 见到此效果时放行潜行键，让被困者能按住潜行挣脱
+     * - 实际的禁止移动由 {@link #MOVE_BANED} 提供
+     */
+    public static final Holder<MobEffect> BEAR_TRAPPED = register("bear_trapped",
+            new SimpleMobEffect(MobEffectCategory.HARMFUL, 0x8B4513));
+    /**
      * 绊线减速：本游戏 {@code Player#getSpeed} 把原版缓慢按每级 -20% 计算，
      * 缓慢 VI 会被乘到 0（完全无法移动）。此效果在 {@code PlayerEntityMixin} 中将移速乘以 0.1（-90%）。
      */

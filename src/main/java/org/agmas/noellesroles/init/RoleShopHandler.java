@@ -2581,43 +2581,23 @@ public class RoleShopHandler {
       // 撬棍 - 35金币
       shopEntries.add(new ShopEntry(TMMItems.CROWBAR.getDefaultInstance(), 35, ShopEntry.Type.TOOL));
 
-      // 毒箭 - 120金币 (最多持有2个)
-      shopEntries.add(new ShopEntry(Items.TIPPED_ARROW.getDefaultInstance(), 120, ShopEntry.Type.WEAPON) {
+      // 捕兽夹 - 75金币
+      shopEntries.add(new ShopEntry(ModItems.BEAR_TRAP.getDefaultInstance(), 75, ShopEntry.Type.TOOL));
+
+      // 毒箭 - 40金币 (最多持有2个)
+      shopEntries.add(new ShopEntry(Items.TIPPED_ARROW.getDefaultInstance(), 40, ShopEntry.Type.WEAPON) {
         @Override
         public boolean onBuy(@NotNull Player player) {
-          if (!(player instanceof ServerPlayer sp)) return false;
+          if (!(player instanceof ServerPlayer sp))
+            return false;
 
           // 检查是否是盗猎者
           SREGameWorldComponent gameWorld = SREGameWorldComponent.KEY.get(player.level());
-          if (!gameWorld.isRole(player, ModRoles.POACHER)) return false;
-
-          // 检查背包内毒箭数量（最多2个，只统计带POISON药水的TIPPED_ARROW）
-          int itemCount = 0;
-          for (ItemStack stack : player.getInventory().items) {
-            if (stack.is(Items.TIPPED_ARROW)) {
-              var potionContents = stack.get(DataComponents.POTION_CONTENTS);
-              if (potionContents != null && potionContents.potion().isPresent()) {
-                var potion = potionContents.potion().get();
-                if (potion.value().getEffects().stream()
-                        .anyMatch(effect -> effect.getEffect().value() == MobEffects.POISON)) {
-                  itemCount++;
-                }
-              }
-            }
-          }
-          if (itemCount >= 2) {
-            sp.displayClientMessage(Component.translatable("message.noellesroles.poacher.poison_arrow_limit")
-                .withStyle(ChatFormatting.RED), true);
+          if (!gameWorld.isRole(player, ModRoles.POACHER))
             return false;
-          }
 
-          // 每次购买时创建新的毒箭物品
-          ItemStack poisonArrow = Items.TIPPED_ARROW.getDefaultInstance();
-          poisonArrow.set(DataComponents.ITEM_NAME, Component.translatable("item.poacher_poison_arrow.name"));
-          poisonArrow.set(DataComponents.POTION_CONTENTS, new PotionContents(Potions.POISON));
-          poisonArrow.set(DataComponents.MAX_STACK_SIZE, 1);
-
-          return RoleUtils.insertStackInFreeSlot(player, poisonArrow);
+          // 数量上限与物品生成统一由 PoacherPlayerHandler 处理（技能同样复用）
+          return org.agmas.noellesroles.game.roles.killer.poacher.PoacherPlayerHandler.givePoisonArrow(sp);
         }
       });
 

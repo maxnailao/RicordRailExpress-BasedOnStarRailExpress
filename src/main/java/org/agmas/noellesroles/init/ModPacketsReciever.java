@@ -1109,6 +1109,9 @@ public class ModPacketsReciever {
     ServerPlayNetworking.registerGlobalReceiver(MercenaryContractSignC2SPacket.TYPE,
         MercenaryContractSignC2SPacket::handle);
 
+    // 毒针命中包处理：与刀同构，客户端只报实体 id，服务端复检后结算（逻辑见 ToxinStabPayload#handle）
+    ServerPlayNetworking.registerGlobalReceiver(ToxinStabPayload.ID, ToxinStabPayload::handle);
+
     // 消防斧攻击包处理
     ServerPlayNetworking.registerGlobalReceiver(FireAxeStabPayload.ID, (payload, context) -> {
       ServerPlayer player = context.player();

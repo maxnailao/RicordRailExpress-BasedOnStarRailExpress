@@ -226,8 +226,12 @@ public class InsaneKillerPlayerComponent
 
     @Override
     public boolean shouldSyncWith(ServerPlayer p) {
-        if (SREGameWorldComponent.KEY.get(player.level()).isRole(this.player,
-                ModRoles.INSANE_KILLER))
+        var gameWorld = SREGameWorldComponent.KEY.get(player.level());
+        if (gameWorld.isRole(this.player, ModRoles.INSANE_KILLER))
+            return true;
+        // JiaLe 杀手的「假死」技能复用本组件的 isActive 做尸体形态渲染，
+        // 因此同样需要把状态同步给所有客户端，而不是只同步给本人。
+        if (gameWorld.isRole(this.player, ModRoles.JIALE_KILLER))
             return true;
         return p == this.player;
     }

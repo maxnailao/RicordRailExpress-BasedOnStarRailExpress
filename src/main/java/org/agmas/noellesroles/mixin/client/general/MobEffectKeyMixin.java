@@ -49,8 +49,13 @@ public abstract class MobEffectKeyMixin {
             }
         }
         if (player.hasEffect(ModEffects.MOVE_BANED) || player.hasEffect(ModEffects.GHOST_CURSE)) {
-            if (this.same(options.keyJump) || this.same(options.keyLeft) || this.same(options.keyRight)
-                    || this.same(options.keyUp) || this.same(options.keyShift) || this.same(options.keyDown))
+            // 捕兽夹：允许被困者按住潜行键挣脱（其余移动键仍然锁死）
+            boolean allowSneakForBearTrap = this.same(options.keyShift)
+                    && player.hasEffect(ModEffects.BEAR_TRAPPED);
+            if (!allowSneakForBearTrap
+                    && (this.same(options.keyJump) || this.same(options.keyLeft) || this.same(options.keyRight)
+                            || this.same(options.keyUp) || this.same(options.keyShift)
+                            || this.same(options.keyDown)))
                 return true;
         }
 

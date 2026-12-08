@@ -41,6 +41,7 @@ import net.minecraft.world.item.PotionItem;
 import net.minecraft.world.level.Level;
 
 import org.agmas.noellesroles.content.entity.WheelchairEntity;
+import org.agmas.noellesroles.game.roles.innocence.coward.CowardRoleData;
 import org.agmas.noellesroles.game.roles.neutral.priest.PriestHeavenManager;
 import org.agmas.noellesroles.init.ModEffects;
 import org.agmas.noellesroles.role.ModRoles;
@@ -86,6 +87,17 @@ public abstract class PlayerEntityMixin extends LivingEntity implements PlayerSt
                 && gameWorld.isRole(player, org.agmas.noellesroles.role.ModRoles.YANDERE);
     }
 
+    /**
+     * 胆小鬼角色：独处时基础移速 +0.01，且 SAN 值过低不减速。
+     */
+    @Unique
+    private boolean tmm$isCoward(Player player) {
+        SREGameWorldComponent gameWorld = SREGameWorldComponent.KEY.get(player.level());
+        return gameWorld != null
+                && gameWorld.isRunning()
+                && gameWorld.isRole(player, ModRoles.COWARD);
+    }
+
     protected PlayerEntityMixin(EntityType<? extends LivingEntity> entityType, Level world) {
         super(entityType, world);
     }
@@ -108,8 +120,8 @@ public abstract class PlayerEntityMixin extends LivingEntity implements PlayerSt
             float speedModifier = 1.0f;
 
             SREPlayerMoodComponent srePlayerMoodComponent = SREPlayerMoodComponent.KEY.get(player);
-            if (srePlayerMoodComponent.isLowerThanDepressed() && !tmm$isYandere(player)) {
-                // 病娇 SAN 值过低不会造成减速
+            if (srePlayerMoodComponent.isLowerThanDepressed() && !tmm$isYandere(player) && !tmm$isCoward(player)) {
+                // 病娇 / 胆小鬼 SAN 值过低不会造成减速
                 speedModifier *= 0.8f;
             } else if (srePlayerMoodComponent.isHigherThanAngry()) {
                 speedModifier *= 1.2f;
@@ -136,7 +148,13 @@ public abstract class PlayerEntityMixin extends LivingEntity implements PlayerSt
                 speedModifier *= PriestHeavenManager.movementSpeedMultiplier(player);
             }
 
-            return this.isSprinting() ? 0.1f * speedModifier : 0.07f * speedModifier;
+            // 胆小鬼独处：基础移速绝对值 +0.01（不是 +1%），再乘其它速度修正。
+            float baseSpeed = this.isSprinting() ? 0.1f : 0.07f;
+            if (tmm$isCoward(player) && CowardRoleData.isAlone(player)) {
+                baseSpeed += CowardRoleData.ALONE_SPEED_BONUS;
+            }
+
+            return baseSpeed * speedModifier;
         } else {
             return original;
         }

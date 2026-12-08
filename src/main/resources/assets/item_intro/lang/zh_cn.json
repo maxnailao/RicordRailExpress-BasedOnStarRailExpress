@@ -209,5 +209,7 @@
   "item.noellesroles.desperado_knife.desc": "仅难民词条转化的亡命徒获得。继承普通刀的左键击退与右键蓄力刺杀；蓄满力后额外短距冲刺，冲刺本身不造成伤害。",
   "item.noellesroles.desperado_gun.desc": "仅难民词条转化的亡命徒获得。特性与德林加手枪一致，弹道路径绘制红色粒子光束，光束附近的玩家获得缓慢V，持续3秒。",
   "item.noellesroles.spellbreaker_potion.desc": "破法者专用。瞄准存活玩家使用后，目标在 80 秒内下一次技能会被封印。",
-  "item.noellesroles.dream_diamond_sword.desc": "与原版钻石剑一致，对玩家造成虚拟血量伤害，虚拟血量归零时击杀。耐久 12，每次有效命中消耗 1 点。"
+  "item.noellesroles.dream_diamond_sword.desc": "与原版钻石剑一致，对玩家造成虚拟血量伤害，虚拟血量归零时击杀。耐久 12，每次有效命中消耗 1 点。",
+  "item.noellesroles.jiale_hallucination_bottle.desc": "迷幻瓶（削弱版）：右键释放一片迷幻烟雾，12 格内玩家视角随机偏移 2 秒，不再造成失明。",
+  "item.noellesroles.jiale_speed_potion.desc": "加速药水（削弱版）：右键饮用，获得速度 II 15 秒，使用后消耗。"
 }
