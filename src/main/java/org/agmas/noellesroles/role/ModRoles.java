@@ -2871,7 +2871,7 @@ public class ModRoles {
             .setCanSeeTeammateKiller(false).setCanUseInstinct(true)
             .setDefaultEnableNeededPlayerCount(12);
 
-    public static SRERole RAVEN = TMMRoles.registerRole(new NormalRole(
+    public static SRERole RAVEN = TMMRoles.registerRole(new org.agmas.noellesroles.game.roles.neutral.raven.RavenRole(
             RAVEN_ID,
             new Color(130, 100, 160).getRGB(),
             false,
@@ -2879,7 +2879,8 @@ public class ModRoles {
             SRERole.MoodType.FAKE,
             Integer.MAX_VALUE,
             true)).setComponentKey(RavenPlayerComponent.KEY).setCanSeeCoin(true).setNeutrals(true)
-            .setCanSeeTeammateKiller(false).setCanUseInstinct(true)
+            .setCanBeRandomedByOtherRoles(false)
+            .setCanSeeTeammateKiller(false).setCanUseInstinct(true).setInstinctNightVision(true)
             .setDefaultEnableNeededPlayerCount(10);
 
     /**

@@ -3933,6 +3933,7 @@
   "skill.noellesroles.dream.brew": "制酒",
   "message.noellesroles.dream.mask_cooldown_simple": "巨幕面具冷却中！",
   "message.noellesroles.dream.berserk_start": "你戴上了巨幕面具，狂暴开始了！",
+  "message.noellesroles.dream.leather_pig_reward": "你杀死了皮革噶的，十万美金到账！（金币 +%s）",
   "message.noellesroles.dream.brew_no_space": "背包已满，酿不出酒",
   "message.noellesroles.dream.brew_done": "一瓶好酒酿成了",
   "message.noellesroles.dream.brew_already_has": "你已经有一瓶酒了，喝完再酿吧！",

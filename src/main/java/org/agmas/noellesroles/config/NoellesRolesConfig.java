@@ -1025,6 +1025,10 @@ public class NoellesRolesConfig implements ConfigData {
     public int dreamBoatDurationSeconds = 10;
     /** Dream - 船使用冷却秒数 */
     public int dreamBoatCooldownSeconds = 60;
+    /** Dream - 范围关灯半径（格） */
+    public int dreamBlackoutRadius = 30;
+    /** Dream - 杀死皮革噶的获得的金币（“十万美金”） */
+    public int dreamLeatherPigReward = 200;
     /** Dream - 铁斧价格 */
     public int dreamAxePrice = 135;
     /** Dream - 巨幕面具价格 */

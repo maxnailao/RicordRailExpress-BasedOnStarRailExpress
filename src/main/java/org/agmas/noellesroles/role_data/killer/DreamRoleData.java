@@ -171,7 +171,13 @@ public class DreamRoleData extends SimpleRoleData {
         }
         sp.getCooldowns().addCooldown(ModItems.DREAM_MASK,
                 NoellesRolesConfig.instance().dreamMaskCooldownSeconds * 20);
-        RoleData.ifPresent(DreamRoleData.class, sp, DreamRoleData::applyBerserkReach);
+        if (RoleData.getNullable(DreamRoleData.class, sp) == null) {
+            io.wifi.starrailexpress.cca.SRERoleDataPlayerComponent.KEY.get(sp).init();
+        }
+        RoleData.ifPresent(DreamRoleData.class, sp, data -> {
+            data.applyBerserkReach();
+            data.tickFearAura(sp);
+        });
 
         ServerLevel level = sp.serverLevel();
         // Dream 专属疯狂开始音效（替代原先共用的原版 WARDEN_ROAR 吼声）。
@@ -308,8 +314,8 @@ public class DreamRoleData extends SimpleRoleData {
     /** 狂暴恐惧光环："看到" Dream（30 格内、无遮挡、视线容错半径 4 格）的玩家获得视野受限 2 级 + 缓慢 + 颤抖。 */
     private void tickFearAura(ServerPlayer sp) {
         var config = NoellesRolesConfig.instance();
-        double maxDistance = config.dreamFearSightDistance;
-        double tolerance = config.dreamFearSightRadius;
+        double maxDistance = config.dreamFearSightDistance > 0.0d ? config.dreamFearSightDistance : 30.0d;
+        double tolerance = config.dreamFearSightRadius > 0.0d ? config.dreamFearSightRadius : 4.0d;
         for (ServerPlayer target : sp.serverLevel().players()) {
             if (target == sp || !GameUtils.isPlayerAliveAndSurvival(target)) {
                 continue;
@@ -422,6 +428,16 @@ public class DreamRoleData extends SimpleRoleData {
         level.sendParticles(BLOOD_DUST, sv.getX(), sv.getY() + 1.0d, sv.getZ(), 40, 0.4d, 0.6d, 0.4d, 0.05d);
         level.playSound(null, sv.blockPosition(), SoundEvents.PLAYER_HURT_SWEET_BERRY_BUSH,
                 SoundSource.PLAYERS, 2.0f, 0.8f);
+        // 彩蛋：杀死皮革噶的（ModRoles.PIGE）额外获得“十万美金”（默认 200 金币）
+        if (gameWorld.isRole(sv, ModRoles.PIGE)) {
+            int reward = NoellesRolesConfig.instance().dreamLeatherPigReward;
+            if (reward > 0) {
+                io.wifi.starrailexpress.cca.SREPlayerShopComponent.KEY.get(sk).addToBalance(reward);
+                sk.displayClientMessage(Component
+                        .translatable("message.noellesroles.dream.leather_pig_reward", reward)
+                        .withStyle(ChatFormatting.GOLD), true);
+            }
+        }
     }
 
     // ── 眩晕 ────────────────────────────────────────────────────

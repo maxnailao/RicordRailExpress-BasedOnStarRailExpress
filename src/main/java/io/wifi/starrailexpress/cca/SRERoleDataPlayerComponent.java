@@ -90,7 +90,13 @@ public class SRERoleDataPlayerComponent
 
     @Override
     public void serverTick() {
-        if (SREGameWorldComponent.getInstance(player).isRunning()) {
+        SREGameWorldComponent game = SREGameWorldComponent.getInstance(player);
+        if (game.isRunning()) {
+            SRERole currentRole = game.getRole(player);
+            if (currentRole != null && currentRole.getRoleDataFunc() != null
+                    && (roleData == null || playerRole != currentRole)) {
+                serverInit();
+            }
             if (roleData != null)
                 roleData.serverTick();
         }

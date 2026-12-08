@@ -86,6 +86,11 @@ public class NoellesrolesVoiceChatPlugin implements VoicechatPlugin {
     if (receiverPlayer.hasEffect(ModEffects.PLAYER_ISOLATION) || senderPlayer.hasEffect(ModEffects.PLAYER_ISOLATION)) {
       return true;
     }
+    // 渡鸦狩猎期间无法听见他人语音（避免狩猎态窃听附近玩家语音）
+    if (SREGameWorldComponent.KEY.get(receiverPlayer.level()).isRole(receiverPlayer, ModRoles.RAVEN)
+        && ModComponents.RAVEN.get(receiverPlayer).isHunting()) {
+      return true;
+    }
     if (SREGameWorldComponent.KEY.get(senderPlayer.level()).isRole(senderPlayer, ModRoles.WRAITH_ASSASSIN)) {
       var wraith = ModComponents.WRAITH_ASSASSIN.get(senderPlayer);
       if (!wraith.isManifested()
