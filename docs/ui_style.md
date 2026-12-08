@@ -111,7 +111,7 @@ g.fill(x + 1, y + 1, x + w - 1, y + 2, 0x33FFE8C0);
 
 ## 5. 文字排版
 
-- 字体一律 `Minecraft.getInstance().font`，游戏内面板文字**通常不带阴影**（Title 屏正文无阴影）。
+- 游戏内面板用 `Minecraft.getInstance().font`，正文通常不带阴影。主标题屏和加载页的标题、铭牌和仪表使用 Skija 字体缓存。
 - 层级：
   - 大标题：金色/米色 + **粗体**（`Component.withStyle(ChatFormatting.BOLD)`），可 `pose().scale()` 放大（约 20px 视觉高）。
   - 小节标题：`ChatFormatting.GOLD` + 粗体。
@@ -123,7 +123,7 @@ g.fill(x + 1, y + 1, x + w - 1, y + 2, 0x33FFE8C0);
 - **输入框的占位提示必须套 `SREPanelStyle.hint(...)`**（HINT 色 = MUTED）：原版 `EditBox` 画 hint 用的
   是输入框自己的文字色，不套样式的话占位提示和用户真正输入的内容一模一样，很容易被误认为框里已经有内容。
   同理，自己写搜索框时也要给 hint 带颜色样式（别只写 `setHint(Component.translatable(key))`）。
-- Markdown 简易解析（`#`/`##`/`###` → 不同颜色粗体标题）参考 `StarRailExpressTitleScreen.parseChangelogLines`。
+- Markdown 简易解析（`#`/`##`/`###` → 不同颜色粗体标题）参考 `StarRailExpressTitleScreen.parseBulletin`。
 
 ---
 
@@ -131,9 +131,9 @@ g.fill(x + 1, y + 1, x + w - 1, y + 2, 0x33FFE8C0);
 
 | 效果 | 参数 | 参考 |
 |---|---|---|
-| 元素入场 | `easeOutCubic(t)`，每项延迟 0.08s，水平滑入 22px | Title 菜单项 |
-| hover 过渡 | 每帧插值 `hoverAnim += (target - hoverAnim) * 0.22F` | Title 菜单项 |
-| 面板展开/折叠 | 插值因子 0.18 | Title 日志面板 |
+| 元素入场 | 分批延迟，弹簧驱动位移 | Title 菜单项 |
+| hover 过渡 | 按帧间隔推进弹簧，联动抬升、倾斜与焦点光 | Title 菜单项 |
+| 面板展开/折叠 | 阻尼弹簧 | Title 公报抽屉 |
 | 呼吸/脉冲提示 | 正弦波缓慢调节透明度 | 主标题继续提示 |
 | 倒计时紧张感 | ≤10 秒红色闪烁（`tick % 20 < 10`），≤30 秒橙黄 `0xFFFFAA33`，其余 BLUE | 轮选倒计时 |
 | 色彩过渡 | `blendColors(c1, c2, t)`（ARGB 线性插值） | 各屏通用 |
@@ -166,9 +166,10 @@ static int blendColors(int c1, int c2, float t) {
 ## 8. 四个样板界面速览
 
 ### 8.1 Title 主标题屏（`StarRailExpressTitleScreen`）
-- `TrainVoxelScene` 统一驱动加载外景和标题/子页走廊；启动加载早于方块图集，从原版类路径读取像素贴图并构建独立的最近邻图集。`TitleTypographyAssets` 只烘焙文字和线条图标，资源重载后失效，失效时不依赖旧纹理。
-- 按键封面只出现一次。左侧索引柱用深色渐变托底，主入口单列、次入口双列；右侧保留实景，公报从右上角打开有惯性和拖拽滚动条的 Markdown 抽屉。
-- `PreWorldUiTheme` 统一判定子页背景和控件范围。子页使用普通 `Screen` 背景入口，或保留可透出走廊的自绘面板，避免满屏不透明底。原版标题屏使用 Minecraft 自带全景；世界内界面不走这套主题。
+- `MidnightWindowRenderer` 用独立 GLSL 绘制雪夜外景、车厢窗景和子页暗景。启动阶段从类路径读取着色器，并在语言包载入前使用所选语言的内置文案。着色器初始化失败时显示午夜渐变。
+- `CinemaVectorAssets` 与 `TitleTypographyAssets` 按需烘焙并缓存 Skija 纹理。资源重载后在渲染线程释放旧纹理。窗口比例由 GUI 布局和 GPU 变换处理，窗框开口保留透明度。
+- 登车封面每次启动显示一次。书桌入口通过 `AbstractButton` 接入键盘焦点和旁白。公报从右侧展开，支持滚轮和拖动滚动条。启动加载用幕布衔接标题，世界加载用怀表和打孔票显示进度。
+- `PreWorldUiTheme` 统一限定子页背景、快门和控件范围。子页使用原版 `Screen` 背景入口，或保留可透出雪窗的自绘面板。原版标题与世界内界面使用各自主题。
 
 ### 8.2 游戏介绍屏（`RoleIntroduceScreen`）
 - 左列表右详情双栏；顶部模式标签页（ALL 绿 / MURDER 红 / REPAIR 蓝等模式色）。

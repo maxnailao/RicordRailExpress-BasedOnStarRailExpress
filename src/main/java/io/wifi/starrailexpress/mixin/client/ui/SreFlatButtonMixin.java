@@ -64,14 +64,9 @@ public abstract class SreFlatButtonMixin extends AbstractWidget {
         if (minecraft != null && PreWorldUiTheme.shouldThemeWidgets(minecraft.screen)
                 && (self instanceof Button || self instanceof CycleButton<?>)
                 && !(self instanceof ImageButton || self instanceof SpriteIconButton || self instanceof LockIconButton)) {
-            boolean focused = active && isHoveredOrFocused();
-            int fill = active ? focused ? PreWorldUiTheme.BUTTON_HOVER : SRETheme.CARD_BG : SRETheme.SURFACE_TOP;
-            int edge = focused ? SRETheme.BRASS : SRETheme.BORDER;
-            int x = getX(), y = getY(), w = getWidth(), h = getHeight();
-            guiGraphics.fill(x, y, x + w, y + h, fill);
-            guiGraphics.renderOutline(x, y, w, h, edge);
-            if (focused) guiGraphics.fill(x + 1, y + 2, x + 2, y + h - 2, SRETheme.BRASS);
-            int text = !active ? SRETheme.MUTED : focused ? SRETheme.BRASS_BRIGHT : SRETheme.PAPER;
+            PreWorldUiTheme.controlFrame(guiGraphics, getX(), getY(), getWidth(), getHeight(),
+                    active, isHovered(), isFocused(), alpha);
+            int text = !active ? PreWorldUiTheme.DIM : isHoveredOrFocused() ? PreWorldUiTheme.HIGHLIGHT : PreWorldUiTheme.TEXT;
             renderString(guiGraphics, minecraft.font, SRETheme.withAlpha(text, Math.round(alpha * 255)));
             ci.cancel();
             return;

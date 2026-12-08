@@ -52,8 +52,6 @@ public class LoadingScreenMixin {
 
     @ModifyVariable(method = "setOverlay(Lnet/minecraft/client/gui/screens/Overlay;)V", at = @At("HEAD"), ordinal = 0, argsOnly = true)
     private Overlay setOverlay(Overlay overlay) {
-        Minecraft minecraft = (Minecraft) (Object) this;
-        if (minecraft.getOverlay() instanceof StarRailLoadingOverlay previous && previous != overlay) previous.releaseCapture();
         if (SREClientConfig.instance().disableCustomLoadingScreen) {
             return overlay;
         }

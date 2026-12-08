@@ -51,6 +51,12 @@ final class LoadingFx {
         return progress * progress * (3 - 2 * progress);
     }
 
+    static float easeOutQuart(float value) {
+        float remaining = 1 - clamp01(value);
+        float squared = remaining * remaining;
+        return 1 - squared * squared;
+    }
+
     static float easeOutCubic(float value) {
         float remaining = 1 - clamp01(value);
         return 1 - remaining * remaining * remaining;

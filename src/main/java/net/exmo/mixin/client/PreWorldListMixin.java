@@ -1,6 +1,5 @@
 package net.exmo.mixin.client;
 
-import io.wifi.starrailexpress.client.ui.SRETheme;
 import net.exmo.sre.loading.PreWorldUiTheme;
 import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.client.gui.components.AbstractSelectionList;
@@ -27,8 +26,8 @@ abstract class PreWorldListMixin {
         AbstractSelectionList<?> list = (AbstractSelectionList<?>) (Object) this;
         int left = list.getX(), right = list.getRight(), top = list.getY(), bottom = list.getBottom();
         graphics.fill(left, top - 2, right, top - 1, PreWorldUiTheme.PANEL);
-        graphics.fill(left, top - 1, right, top, SRETheme.BORDER);
-        graphics.fill(left, bottom, right, bottom + 1, SRETheme.BORDER);
+        graphics.fill(left, top - 1, right, top, PreWorldUiTheme.EDGE);
+        graphics.fill(left, bottom, right, bottom + 1, PreWorldUiTheme.EDGE);
         graphics.fill(left, bottom + 1, right, bottom + 2, PreWorldUiTheme.PANEL);
         ci.cancel();
     }
@@ -41,8 +40,14 @@ abstract class PreWorldListMixin {
             return;
         }
         boolean track = sprite.getPath().endsWith("scroller_background");
-        graphics.fill(x, y, x + w, y + h, track ? SRETheme.SURFACE_TOP : SRETheme.GOLD_DIM);
-        graphics.renderOutline(x, y, w, h, track ? SRETheme.BORDER : SRETheme.BRASS);
+        if (track) {
+            graphics.fill(x, y, x + w, y + h, PreWorldUiTheme.PANEL);
+            graphics.renderOutline(x, y, w, h, PreWorldUiTheme.EDGE);
+        } else {
+            graphics.fillGradient(x, y, x + w, y + h, PreWorldUiTheme.HIGHLIGHT, 0xFF795439);
+            graphics.renderOutline(x, y, w, h, PreWorldUiTheme.GOLD);
+            graphics.fill(x + 1, y + h / 2, x + w - 1, y + h / 2 + 1, PreWorldUiTheme.FOCUS);
+        }
     }
 
     @Inject(method = "renderSelection(Lnet/minecraft/client/gui/GuiGraphics;IIIII)V", at = @At("HEAD"), cancellable = true)
@@ -50,8 +55,7 @@ abstract class PreWorldListMixin {
         if (!PreWorldUiTheme.shouldThemeCurrentWidgets()) return;
         AbstractSelectionList<?> list = (AbstractSelectionList<?>) (Object) this;
         int left = list.getX() + (list.getWidth() - width) / 2;
-        graphics.fill(left, top - 2, left + width, top + height + 2, SRETheme.CARD_BG);
-        graphics.renderOutline(left, top - 2, width, height + 4, list.isFocused() ? SRETheme.BRASS : SRETheme.BORDER);
+        PreWorldUiTheme.controlFrame(graphics, left, top - 2, width, height + 4, true, false, list.isFocused(), 1);
         ci.cancel();
     }
 }

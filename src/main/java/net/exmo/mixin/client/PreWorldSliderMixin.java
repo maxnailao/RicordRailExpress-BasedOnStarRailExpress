@@ -1,6 +1,5 @@
 package net.exmo.mixin.client;
 
-import io.wifi.starrailexpress.client.ui.SRETheme;
 import net.exmo.sre.loading.PreWorldUiTheme;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphics;
@@ -25,14 +24,14 @@ abstract class PreWorldSliderMixin extends AbstractWidget {
     private void sre$renderSlider(GuiGraphics graphics, int mouseX, int mouseY, float delta, CallbackInfo ci) {
         if (!PreWorldUiTheme.shouldThemeCurrentWidgets()) return;
         int x = getX(), y = getY(), w = getWidth(), h = getHeight();
-        boolean highlighted = active && isHoveredOrFocused();
         int knob = x + 4 + (int) ((w - 8) * value);
-        graphics.fill(x, y, x + w, y + h, active ? SRETheme.CARD_BG : SRETheme.SURFACE_TOP);
-        graphics.renderOutline(x, y, w, h, highlighted ? SRETheme.BRASS : SRETheme.BORDER);
-        graphics.fill(x + 2, y + h - 4, knob, y + h - 2, SRETheme.GOLD_DIM);
-        graphics.fill(knob - 2, y + h - 7, knob + 2, y + h - 2, active ? SRETheme.BRASS_BRIGHT : SRETheme.MUTED);
+        PreWorldUiTheme.controlFrame(graphics, x, y, w, h, active, isHovered(), isFocused(), alpha);
+        graphics.fill(x + 3, y + h - 4, x + w - 3, y + h - 2, PreWorldUiTheme.EDGE);
+        graphics.fill(x + 3, y + h - 4, knob, y + h - 2, PreWorldUiTheme.GOLD);
+        graphics.fill(knob - 2, y + h - 6, knob + 2, y + h - 2, active ? PreWorldUiTheme.HIGHLIGHT : PreWorldUiTheme.DIM);
+        if (active && isFocused()) graphics.fill(knob, y + h - 6, knob + 1, y + h - 2, PreWorldUiTheme.FOCUS);
         renderScrollingString(graphics, Minecraft.getInstance().font, getMessage(), x + 4, y - 1,
-                x + w - 4, y + h - 3, active ? SRETheme.BODY : SRETheme.MUTED);
+                x + w - 4, y + h - 3, active ? PreWorldUiTheme.TEXT : PreWorldUiTheme.DIM);
         ci.cancel();
     }
 }

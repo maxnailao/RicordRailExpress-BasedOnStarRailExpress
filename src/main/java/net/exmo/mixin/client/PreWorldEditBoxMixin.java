@@ -1,6 +1,5 @@
 package net.exmo.mixin.client;
 
-import io.wifi.starrailexpress.client.ui.SRETheme;
 import net.exmo.sre.loading.PreWorldUiTheme;
 import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.client.gui.components.EditBox;
@@ -19,7 +18,6 @@ abstract class PreWorldEditBoxMixin {
             return;
         }
         EditBox box = (EditBox) (Object) this;
-        graphics.fill(x, y, x + w, y + h, SRETheme.SURFACE_TOP);
-        graphics.renderOutline(x, y, w, h, box.isFocused() ? SRETheme.BRASS : SRETheme.BORDER);
+        PreWorldUiTheme.controlFrame(graphics, x, y, w, h, box.isActive(), box.isHovered(), box.isFocused(), 1);
     }
 }

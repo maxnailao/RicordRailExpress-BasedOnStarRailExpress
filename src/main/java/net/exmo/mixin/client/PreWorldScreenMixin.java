@@ -1,7 +1,6 @@
 package net.exmo.mixin.client;
 
 import net.exmo.sre.loading.PreWorldUiTheme;
-import net.exmo.sre.loading.TrainVoxelScene;
 import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.client.gui.screens.Screen;
 import org.spongepowered.asm.mixin.Mixin;
@@ -18,14 +17,14 @@ abstract class PreWorldScreenMixin {
     private void sre$renderPreWorldFrame(GuiGraphics graphics, int mouseX, int mouseY, float delta, CallbackInfo ci) {
         if (PreWorldUiTheme.shouldRenderTrainBackdrop((Screen) (Object) this)) {
             sre$preWorldFrame = graphics;
-            TrainVoxelScene.shared().renderSubScreenBackdrop(graphics);
+            PreWorldUiTheme.renderBackdrop(graphics);
         }
     }
 
     @Inject(method = "renderPanorama(Lnet/minecraft/client/gui/GuiGraphics;F)V", at = @At("HEAD"), cancellable = true)
     private void sre$replacePanorama(GuiGraphics graphics, float delta, CallbackInfo ci) {
         if (!PreWorldUiTheme.shouldRenderTrainBackdrop((Screen) (Object) this)) return;
-        if (sre$preWorldFrame != graphics) TrainVoxelScene.shared().renderSubScreenBackdrop(graphics);
+        if (sre$preWorldFrame != graphics) PreWorldUiTheme.renderBackdrop(graphics);
         ci.cancel();
     }
 

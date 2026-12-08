@@ -15,9 +15,10 @@ public class SREReceivingLevelScreen extends ReceivingLevelScreen {
     @Override
     public void render(GuiGraphics graphics, int mouseX, int mouseY, float delta) {
         clock.tick();
-        TrainVoxelScene.shared().renderExterior(graphics);
+        float time = clock.elapsed();
+        MidnightWindowRenderer.render(graphics, MidnightWindowRenderer.STORM, time, time * 0.41F, 0.41F);
         TrainLoadingPresentation.letterbox(graphics, 0);
-        TrainLoadingPresentation.foreground(graphics, clock.elapsed(), -1, 1,
+        TrainLoadingPresentation.renderDeparture(graphics, time, -1, 0,
                 TrainLoadingPresentation.text("multiplayer.downloadingTerrain", "Loading terrain"));
     }
 }
