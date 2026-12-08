@@ -32,7 +32,11 @@ final class TrainLoadingPresentation {
     private TrainLoadingPresentation() { }
 
     static String text(String key, String fallback) {
-        if (I18n.exists(key)) return I18n.get(key);
+        return text(key, fallback, false);
+    }
+
+    static String text(String key, String fallback, boolean early) {
+        if (!early && I18n.exists(key)) return I18n.get(key);
         String language = Minecraft.getInstance().options.languageCode;
         if (!language.equals(startupLanguage)) loadStartupTexts(language);
         return startupTexts.getOrDefault(key, fallback);
@@ -94,39 +98,19 @@ final class TrainLoadingPresentation {
         }
     }
 
-    static void renderBoarding(GuiGraphics graphics, float time, float progress) {
-        int w = graphics.guiWidth(), h = graphics.guiHeight(), center = w / 2;
-        int bar = barHeight(h), top = bar + Math.max(4, h / 19), end = h - bar;
-        int badge = Mth.clamp(h / 36, 7, 29), title = Mth.clamp(h / 11, 13, 102);
-        int track = end - Math.max(25, h / 10);
-        int rails = Math.max(28, Math.min(Math.round(w * 0.33F), 365));
-        int left = center - rails, right = center + rails;
-        graphics.fillGradient(0, bar, w, top + badge + title + 28, 0xB0080C14, 0);
-        graphics.fillGradient(0, h / 2, w, end, 0, 0xE90A0A10);
-        TitleTypographyAssets.tracked(graphics, text("screen.starrailexpress.loading.badge", "NO. 001 · MIDNIGHT EXPRESS"),
-                center, top, badge, w * 4 / 5, GILT, true);
-        TitleTypographyAssets.tracked(graphics, text("screen.starrailexpress.loading.title", "BOARD THE MIDNIGHT EXPRESS"),
-                center, top + badge + 5, title, w * 4 / 5, IVORY, true);
-        divider(graphics, center, top + badge + title + 12, Math.min(w / 7, 135), 1);
+    static String stage(int index) {
+        return text("loading.stage.starrailexpress." + (index + 1), STAGES[index], true);
+    }
 
-        int head = Math.round(Mth.lerp(progress, left, right));
-        graphics.fill(left, track + 2, right + 1, track + 3, 0xFF2E2422);
-        graphics.fill(left, track, right + 1, track + 1, COPPER);
-        graphics.fill(left, track, head + 1, track + 1, BRASS);
-        draw(graphics, Sprite.HALO, head - 13, track - 13, 26, 26, 0x8BFFC66C);
-        diamond(graphics, head, track, 7, IVORY);
-        for (int station = 0; station < STAGES.length; station++) {
-            float stop = station / 3F;
-            int x = Math.round(Mth.lerp(stop, left, right));
-            boolean lit = progress >= stop;
-            diamond(graphics, x, track, 11, lit ? GILT : COPPER);
-            diamond(graphics, x, track, 5, lit ? IVORY : INK);
-            TitleTypographyAssets.draw(graphics, text("loading.stage.starrailexpress." + (station + 1), STAGES[station]),
-                    x, track + 8, badge, Math.max(18, rails * 2 / 3 - 7), lit ? IVORY : MUTED, true, false);
-        }
-        TitleTypographyAssets.percentage(graphics, Math.round(progress * 100), center,
-                track - badge - 10, badge + 2, GILT);
-        tips(graphics, time);
+    static void startupTips(GuiGraphics graphics, float time, float alpha) {
+        int width = graphics.guiWidth(), height = graphics.guiHeight();
+        int size = Mth.clamp(height / 37, 7, 26);
+        float cycle = time / 4.7F;
+        int tip = Mth.floor(cycle);
+        float blend = tip == 0 || !MidnightWindowRenderer.motionEnabled() ? 1 : LoadingFx.smoothstep((cycle - tip) * 9);
+        int top = (int) (height * 0.92F) - size / 2;
+        if (blend < 1) drawTip(graphics, tip - 1, top, size, alpha * (1 - blend), true);
+        drawTip(graphics, tip, top, size, alpha * blend, true);
     }
 
     static void renderDeparture(GuiGraphics graphics, float time, float progress, float punchFlash, String status) {
@@ -197,13 +181,13 @@ final class TrainLoadingPresentation {
         int tip = Mth.floor(cycle);
         float blend = tip == 0 || !MidnightWindowRenderer.motionEnabled() ? 1 : LoadingFx.smoothstep((cycle - tip) * 9);
         int y = h - bar + Math.max(1, (bar - size) / 2);
-        if (blend < 1) drawTip(graphics, tip - 1, y, size, 1 - blend);
-        drawTip(graphics, tip, y, size, blend);
+        if (blend < 1) drawTip(graphics, tip - 1, y, size, 1 - blend, false);
+        drawTip(graphics, tip, y, size, blend, false);
     }
 
-    private static void drawTip(GuiGraphics graphics, int tip, int top, int size, float alpha) {
+    private static void drawTip(GuiGraphics graphics, int tip, int top, int size, float alpha, boolean early) {
         int index = tip % TIPS.length, width = graphics.guiWidth();
-        TitleTypographyAssets.draw(graphics, text("loading.tip.starrailexpress." + (index + 1), TIPS[index]),
+        TitleTypographyAssets.draw(graphics, text("loading.tip.starrailexpress." + (index + 1), TIPS[index], early),
                 width / 2, top, size, width * 4 / 5, tint(IVORY, alpha * 0.88F), true, false);
     }
 }

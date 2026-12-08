@@ -165,11 +165,13 @@ static int blendColors(int c1, int c2, float t) {
 
 ## 8. 四个样板界面速览
 
-### 8.1 Title 主标题屏（`StarRailExpressTitleScreen`）
-- `MidnightWindowRenderer` 用独立 GLSL 绘制雪夜外景、车厢窗景和子页暗景。启动阶段从类路径读取着色器，并在语言包载入前使用所选语言的内置文案。着色器初始化失败时显示午夜渐变。
-- `CinemaVectorAssets` 与 `TitleTypographyAssets` 按需烘焙并缓存 Skija 纹理。资源重载后在渲染线程释放旧纹理。窗口比例由 GUI 布局和 GPU 变换处理，窗框开口保留透明度。
-- 登车封面每次启动显示一次。书桌入口通过 `AbstractButton` 接入键盘焦点和旁白。公报从右侧展开，支持滚轮和拖动滚动条。启动加载用幕布衔接标题，世界加载用怀表和打孔票显示进度。
-- `PreWorldUiTheme` 统一限定子页背景、快门和控件范围。子页使用原版 `Screen` 背景入口，或保留可透出雪窗的自绘面板。原版标题与世界内界面使用各自主题。
+### 8.1 启动加载与主标题屏
+
+- `StarRailLoadingOverlay` 用 `MidnightTrainScene` 绘制月光、雪峰、远景列车与风雪，`BrassRailProgressRenderer` 用弹簧缓动后的资源进度驱动黄铜轨道上的机车、三节车厢和四站涟漪。开场文案通过 `TrainLoadingPresentation.text` 从所选语言读取，资源加载早期使用内置文案。完成时的金色光晕直接淡入主标题画面。
+- `StarRailExpressTitleScreen` 每次启动显示一次登车封面。登车后，五节车厢与各自的铭牌分别打开多人游戏、单人游戏、职业介绍、列车公报和列车设置。车体与铭牌共享 `AbstractButton` 的焦点、激活与旁白。鼠标横移、滚轮和键盘焦点驱动镜头沿编组移动。性能模式或关闭菜单动画时，编组居中且五节车厢仍可操作。
+- 底部道岔控制台集中放置次级入口，紧急制动拉手联动车尾灯。公报从右侧滑出，支持滚轮、键盘和拖动滚动条。检测到 CustomSkinLoader 时，乘务长厢的信号灯亮红，公报顶部展示警告。
+- `CinemaVectorAssets` 与 `TitleTypographyAssets` 按需烘焙并缓存 Skija 纹理，资源重载后由渲染线程释放旧纹理。世界与服务器加载沿用 `MidnightWindowRenderer` 的雪幕以及 `TrainLoadingPresentation.renderDeparture` 的星盘与十四孔车票。
+- `PreWorldUiTheme` 统一限定进世界前子页的背景、快门和控件范围。原版标题和世界内界面各自使用原有主题。
 
 ### 8.2 游戏介绍屏（`RoleIntroduceScreen`）
 - 左列表右详情双栏；顶部模式标签页（ALL 绿 / MURDER 红 / REPAIR 蓝等模式色）。

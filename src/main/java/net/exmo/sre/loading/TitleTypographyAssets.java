@@ -58,6 +58,22 @@ public final class TitleTypographyAssets {
         draw(graphics, input, anchor, top, size, maxWidth, color, centered ? 0.5F : 0, true, true);
     }
 
+    static void glint(GuiGraphics graphics, String text, int center, int top, int size,
+                      int width, float sweep, float alpha) {
+        int band = Math.max(5, size * 2 / 3);
+        int position = Math.round(center + (sweep - 0.5F) * (width + size * 2));
+        int step = Math.max(1, size / 12);
+        for (int y = 0; y < size; y += step) {
+            int x = position + (size / 2 - y) / 2;
+            graphics.enableScissor(x - band, top + y, x + band, top + Math.min(size, y + step));
+            try {
+                tracked(graphics, text, center, top, size, width, TrainLoadingPresentation.tint(0xFFFFC46B, alpha * 0.5F), true);
+            } finally {
+                graphics.disableScissor();
+            }
+        }
+    }
+
     static void right(GuiGraphics graphics, String input, int anchor, int top, int size, int maxWidth, int color) {
         draw(graphics, input, anchor, top, size, maxWidth, color, 1, false, false);
     }
@@ -112,12 +128,6 @@ public final class TitleTypographyAssets {
         graphics.pose().scale(scale, scale, 1);
         graphics.drawString(client.font, text, 0, 0, color, false);
         graphics.pose().popPose();
-    }
-
-    static Font artFont(float size) {
-        refresh(Minecraft.getInstance());
-        Typeface face = display != null ? display : regular;
-        return face == null ? null : new Font(face, size).setEdging(FontEdging.ANTI_ALIAS).setSubpixel(true);
     }
 
     private static void refresh(Minecraft client) {
