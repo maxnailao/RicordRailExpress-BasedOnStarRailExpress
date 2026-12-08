@@ -134,7 +134,6 @@ public class SREClientConfig implements ConfigData {
     // 通用
     public int broadcasterMessageDuration = 10;
     public boolean disableTitleScreenSound = false;
-    public boolean disableTitleScreenVideoBackground = false;
     public boolean disableCustomTitleScreen = false;
     public boolean disableCustomLoadingScreen = false;
     public boolean disableScreenShake = false;

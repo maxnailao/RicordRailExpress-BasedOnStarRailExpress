@@ -1,193 +1,164 @@
 package net.exmo.sre.loading;
 
-import com.mojang.blaze3d.systems.RenderSystem;
-import io.wifi.starrailexpress.SRE;
-import net.exmo.sre.loading.texture.ConfigTexture;
-import net.fabricmc.api.EnvType;
-import net.fabricmc.api.Environment;
-import net.minecraft.Util;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.client.gui.screens.Overlay;
-import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.packs.resources.ReloadInstance;
+import net.minecraft.util.Mth;
 
-import java.util.List;
 import java.util.Optional;
 import java.util.function.Consumer;
 
-/**
- * 星穹铁道风格的资源加载覆盖层（替换原版 Mojang Logo / 资源重载界面）。
- * <p>
- * 背景播放列车视频（帧序列），叠加暗角、星轨进度条、标题与轮换提示。
- */
-@Environment(EnvType.CLIENT)
+import static net.exmo.sre.loading.CinemaVectorAssets.*;
+import static net.exmo.sre.loading.TrainLoadingPresentation.tint;
+
 public class StarRailLoadingOverlay extends Overlay {
-
-    // ── 时间线（毫秒） ────────────────────────────────────────
-    private static final long ENTER_MS = 650;          // 黑屏淡入
-    private static final long TIP_INTERVAL_MS = 4200;   // 提示轮换间隔
-    private static final long TIP_FADE_MS = 320;        // 提示交叉淡入淡出
-
-    private static final float VIDEO_FPS = 20.0F;
-
-    /** 列车视频背景；静态共享，跨重载复用已注册的帧。 */
-    private static final FrameAnimationRenderer ANIM = new FrameAnimationRenderer(VIDEO_FPS);
-
-    /** 无视频帧时回退使用的静态背景图。 */
-    private static final ResourceLocation BG_TEXTURE =
-            ResourceLocation.fromNamespaceAndPath(SRE.MOD_ID, "background.png");
-
-    private static final String TITLE = "STAR RAIL EXPRESS";
-
-    // 资源加载阶段语言文件未必就绪，提示固定用拉丁文以保证可渲染。
-    private static final List<String> TIPS = List.of(
-            "Calibrating star rail navigation",
-            "Warming up the warp drive",
-            "Synchronizing galactic coordinates",
-            "All carriages standing by",
-            "Plotting course across the Star Ocean"
-    );
+    private static final float MIN_SHOW_SECONDS = 0.85F;
+    private static final float MAX_LOADING_RATE = 1.12F;
+    private static final float MAX_FINISH_RATE = 1.42F;
+    private static final float OUTRO_SECONDS = 0.34F;
+    private static final float HANDOFF_SECONDS = 0.52F;
 
     private final Minecraft minecraft;
     private final ReloadInstance reload;
     private final Consumer<Optional<Throwable>> onFinish;
     private final boolean fadeIn;
+    private final LoadingFx.FrameClock clock = new LoadingFx.FrameClock();
+    private final LoadingFx.Spring progressSpring = new LoadingFx.Spring(0, 72, 17);
+    private final BrassRailProgressRenderer rail = new BrassRailProgressRenderer();
+    private final MidnightTrainScene scene = MidnightTrainScene.shared();
 
-    private long startMillis = -1L;
-    private boolean finished;
-    private float displayProgress;
+    private float progress;
+    private float finishedAt = -1;
+    private boolean reloadFinalized;
+    private int framesRendered;
+    private int previousWidth, previousHeight;
 
-    private int tipIndex;
-    private int prevTipIndex;
-    private long tipChangedAt;
-
-    public StarRailLoadingOverlay(Minecraft mc, ReloadInstance reloader,
-                                  Consumer<Optional<Throwable>> errorConsumer, boolean fadeIn) {
-        this.minecraft = mc;
-        this.reload = reloader;
-        this.onFinish = errorConsumer;
+    public StarRailLoadingOverlay(Minecraft minecraft, ReloadInstance reload,
+                                  Consumer<Optional<Throwable>> onFinish, boolean fadeIn) {
+        this.minecraft = minecraft;
+        this.reload = reload;
+        this.onFinish = onFinish;
         this.fadeIn = fadeIn;
-        this.tipChangedAt = Util.getMillis();
-
-        FrameAnimationRenderer.setInWorld(false);
-//        if (!ANIM.hasFrames()) {
-//            ANIM.loadFrames();
-//        }
-        ANIM.reset();
-    }
-
-    public static void registerTextures(Minecraft minecraft) {
-        minecraft.getTextureManager().register(BG_TEXTURE, new ConfigTexture(BG_TEXTURE));
     }
 
     @Override
-    public void render(GuiGraphics g, int mouseX, int mouseY, float partialTick) {
-        int w = g.guiWidth();
-        int h = g.guiHeight();
-        long now = Util.getMillis();
-        if (startMillis < 0L) startMillis = now;
+    public void render(GuiGraphics graphics, int mouseX, int mouseY, float delta) {
+        float dt = clock.tick(), time = clock.elapsed();
+        framesRendered++;
+        int width = graphics.guiWidth(), height = graphics.guiHeight();
+        boolean motion = MidnightWindowRenderer.motionEnabled();
 
-        if (!finished && reload.isDone()) {
-            finished = true;
-            Optional<Throwable> failure;
-            try {
-                reload.checkExceptions();
-                failure = Optional.empty();
-            } catch (Throwable error) {
-                failure = Optional.of(error);
+        // Pre-warm one Skija carriage/dial texture per frame after the splash is visible so handoff never hitches.
+        if (framesRendered > 2 && finishedAt < 0) {
+            CinemaVectorAssets.warmNextSprite();
+        }
+
+        boolean reloadDone = reload.isDone();
+        if (finishedAt < 0) {
+            float rawTarget = reloadDone ? 1.0F : Mth.clamp(reload.getActualProgress(), 0, 0.95F);
+            if (!motion) {
+                progress = rawTarget;
+            } else {
+                float sprung = progressSpring.step(Math.max(progress, rawTarget), dt);
+                float maxStep = dt * (reloadDone ? MAX_FINISH_RATE : MAX_LOADING_RATE);
+                progress = Mth.clamp(Math.min(sprung, progress + maxStep), progress, rawTarget);
             }
-            onFinish.accept(failure);
-            // A failure callback can install a new overlay for recovery.
-            if (minecraft.getOverlay() == this) {
-                minecraft.setOverlay(null);
+            if (reloadDone && (!motion || (progress >= 0.992F && time >= MIN_SHOW_SECONDS))) {
+                progress = 1.0F;
+                finishedAt = time;
+                finalizeReload(width, height);
+                if (minecraft.getOverlay() != this) return;
             }
-            if (minecraft.screen != null) {
-                minecraft.screen.init(minecraft, w, h);
-            }
+        }
+
+        float finishTime = finishedAt < 0 ? 0 : time - finishedAt;
+        float surge = finishedAt < 0 ? 0 : LoadingFx.easeOutCubic(finishTime / OUTRO_SECONDS);
+        float uiFade = finishedAt < 0 ? 1
+                : motion ? 1 - LoadingFx.smoothstep(finishTime / (OUTRO_SECONDS * 0.85F)) : 0;
+        float reveal = finishedAt < 0 ? 0
+                : motion ? LoadingFx.smoothstep((finishTime - OUTRO_SECONDS) / HANDOFF_SECONDS) : 1;
+
+        if (reveal > 0 && minecraft.screen != null) {
+            minecraft.screen.renderWithTooltip(graphics, mouseX, mouseY, delta);
+        }
+        if (reveal >= 1) {
+            minecraft.setOverlay(null);
             return;
         }
 
-        float alpha = fadeIn ? LoadingFx.smoothstep((now - startMillis) / (float) ENTER_MS) : 1.0F;
+        float backdropAlpha = 1 - reveal;
+        float density = motion ? clock.densityScale() : 0.28F;
+        if (motion) scene.update(dt, 1 + surge * 1.15F);
+        scene.renderStartup(graphics, width, height, backdropAlpha, density);
 
-        // ── 背景：黑底 + 列车视频（无帧则回退静图） ──────────
-        SreUiStyle.renderLoadingBackdrop(g, w, h);
-        if (ANIM.hasFrames()) {
-            ANIM.render(g, w, h, partialTick, alpha);
-        } else {
-            RenderSystem.enableBlend();
-            RenderSystem.defaultBlendFunc();
-            g.setColor(1.0F, 1.0F, 1.0F, alpha);
-            g.blit(BG_TEXTURE, 0, 0, 0, 0, w, h, w, h);
-            g.setColor(1.0F, 1.0F, 1.0F, 1.0F);
-            RenderSystem.disableBlend();
-        }
-        LoadingFx.drawVignette(g, w, h, alpha);
-
-        // ── 进度（平滑逼近真实进度） ──────
-        float target = LoadingFx.clamp01(reload.getActualProgress());
-        displayProgress += (target - displayProgress) * 0.10F;
-        if (target - displayProgress < 0.002F) displayProgress = target;
-
-        // ── 文字与进度区 ─────────────────────────────────────
-//        LoadingFx.drawCenteredScaled(g, minecraft.font, TITLE,
-//                w / 2, (int) (h * 0.30F), 2.0F, LoadingFx.withAlpha(SreUiStyle.TITLE, alpha));
-
-        drawProgress(g, w, h, alpha);
-        drawTip(g, w, h, alpha, now);
-    }
-
-    /** 星轨进度条 + 居中百分比。 */
-    private void drawProgress(GuiGraphics g, int w, int h, float alpha) {
-        int half = Math.min(w / 3, 320);
-        int cx = w / 2;
-        int railY = h - 74;
-
-        LoadingFx.drawRail(g, cx - half, cx + half, railY, displayProgress, alpha);
-
-        String percent = (int) (displayProgress * 100) + "%";
-        int pColor = LoadingFx.withAlpha(SreUiStyle.TITLE, alpha);
-        g.drawString(minecraft.font, percent,
-                cx - minecraft.font.width(percent) / 2, railY - 16, pColor, true);
-    }
-
-    /** 轮换提示（交叉淡入淡出）。 */
-    private void drawTip(GuiGraphics g, int w, int h, float alpha, long now) {
-        int cx = w / 2;
-        int y = h - 48;
-
-        if (now - tipChangedAt > TIP_INTERVAL_MS) {
-            prevTipIndex = tipIndex;
-            tipIndex = (tipIndex + 1) % TIPS.size();
-            tipChangedAt = now;
+        if (uiFade > 0.005F) {
+            float drift = (1 - uiFade) * -6.0F;
+            renderBoarding(graphics, width, height, time, motion, uiFade * backdropAlpha, surge, dt, drift);
         }
 
-        float fade = LoadingFx.smoothstep((now - tipChangedAt) / (float) TIP_FADE_MS);
-        // 旧提示上浮淡出
-        if (fade < 1.0F && prevTipIndex != tipIndex) {
-            drawTipLine(g, TIPS.get(prevTipIndex), cx, y - (int) (fade * 6.0F),
-                    alpha * (1.0F - fade) * 0.85F);
+        if (surge > 0) {
+            float wash = surge * (1 - reveal * reveal);
+            LoadingFx.fillRadialGlow(graphics, width * 0.5F, height * 0.62F, width * 0.82F, height * 0.72F,
+                    tint(0xFFF1BC, wash * 0.24F), tint(BRASS, 0), true);
         }
-        // 新提示下沉淡入
-        drawTipLine(g, TIPS.get(tipIndex), cx, y + (int) ((1.0F - fade) * 6.0F),
-                alpha * fade * 0.85F);
+        if (fadeIn && motion && time < 0.28F) {
+            graphics.fill(0, 0, width, height, tint(INK, 0.78F * (1 - LoadingFx.smoothstep(time / 0.28F))));
+        }
     }
 
-    private void drawTipLine(GuiGraphics g, String text, int cx, int y, float a) {
-        if (a <= 0.01F) return;
-        g.drawString(minecraft.font, text,
-                cx - minecraft.font.width(text) / 2, y,
-                LoadingFx.withAlpha(SreUiStyle.MUTED, a), true);
+    private void finalizeReload(int width, int height) {
+        if (reloadFinalized) return;
+        reloadFinalized = true;
+        Optional<Throwable> failure;
+        try {
+            reload.checkExceptions();
+            failure = Optional.empty();
+        } catch (Throwable error) {
+            failure = Optional.of(error);
+        }
+        onFinish.accept(failure);
+        if (minecraft.getOverlay() == this && minecraft.screen != null) {
+            minecraft.screen.init(minecraft, width, height);
+        }
+    }
+
+    private void renderBoarding(GuiGraphics graphics, int width, int height, float time, boolean motion,
+                                float alpha, float surge, float dt, float driftY) {
+        int center = width / 2;
+        int titleSize = Mth.clamp(height / 12, 14, 94);
+        int badgeSize = Mth.clamp(height / 36, 7, 27);
+        int titleY = Math.round(height * 0.225F + driftY);
+        String title = TrainLoadingPresentation.text("screen.starrailexpress.loading.title", "ALL ABOARD THE TRAIN", true);
+        TitleTypographyAssets.tracked(graphics, title, center, titleY, titleSize, width * 4 / 5, tint(IVORY, alpha), true);
+        float sweep = (time % 4.4F) / 1.15F;
+        if (motion && sweep < 1) {
+            TitleTypographyAssets.glint(graphics, title, center, titleY, titleSize, width * 4 / 5, sweep, alpha);
+        }
+        TrainLoadingPresentation.divider(graphics, center, titleY + titleSize + 9, Math.min(width / 6, 155), alpha);
+
+        float halfRail = width * 0.33F;
+        float railY = height * 0.77F - driftY * 0.6F;
+        float scale = Mth.clamp(height / 275F, 1.02F, 2.8F);
+        float x0 = -halfRail / scale, x1 = halfRail / scale;
+        if (width != previousWidth || height != previousHeight) {
+            rail.clearPuffs();
+            previousWidth = width;
+            previousHeight = height;
+        }
+        rail.update(dt, progress, Mth.lerp(progress, x0, x1), 0, motion);
+        var pose = graphics.pose();
+        pose.pushPose();
+        pose.translate(center, railY, 0);
+        pose.scale(scale, scale, 1);
+        rail.render(graphics, x0, x1, 0, progress, alpha, surge);
+        pose.popPose();
+        rail.renderLabels(graphics, center - halfRail, center + halfRail, railY + 8 * scale, alpha, badgeSize);
+        TitleTypographyAssets.percentage(graphics, Math.round(progress * 100), center,
+                Math.round(railY - 38 * scale), badgeSize + 2, tint(GILT, alpha));
+        TrainLoadingPresentation.startupTips(graphics, time, alpha);
     }
 
     @Override
-    public boolean isPauseScreen() {
-        return true;
-    }
-
-    /** 工厂方法，供 Mod 加载器 / Mixin 调用。 */
-    public static StarRailLoadingOverlay newInstance(Minecraft mc, ReloadInstance ri,
-                                                     Consumer<Optional<Throwable>> handler, boolean fadeIn) {
-        return new StarRailLoadingOverlay(mc, ri, handler, fadeIn);
-    }
+    public boolean isPauseScreen() { return finishedAt < 0; }
 }

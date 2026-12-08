@@ -17,6 +17,7 @@ package io.wifi.starrailexpress.mixin.client.ui;
 
 import io.wifi.starrailexpress.client.ui.SRETheme;
 import io.wifi.starrailexpress.client.ui.UiSurface;
+import net.exmo.sre.loading.PreWorldUiTheme;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.Font;
 import net.minecraft.client.gui.GuiGraphics;
@@ -24,6 +25,9 @@ import net.minecraft.client.gui.components.AbstractButton;
 import net.minecraft.client.gui.components.AbstractWidget;
 import net.minecraft.client.gui.components.Button;
 import net.minecraft.client.gui.components.CycleButton;
+import net.minecraft.client.gui.components.ImageButton;
+import net.minecraft.client.gui.components.LockIconButton;
+import net.minecraft.client.gui.components.SpriteIconButton;
 import net.minecraft.client.gui.screens.PauseScreen;
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.client.gui.screens.TitleScreen;
@@ -40,9 +44,7 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
  * （深炭灰底 {@code #242424} + 1px 暗铜色描边 + 明亮黄铜文字）。
  *
  * <p>
- * 主菜单、暂停菜单以及所有原版 {@code net.minecraft.*} 界面保持原版按钮贴图不变；
- * 仅对 SRE 自身 GUI 屏幕内的标准 {@link Button} / {@link CycleButton} 生效，
- * 不干预带自定义渲染的按钮子类（如头像、图标、商店卡片等）。
+ * 未进世界的子页单独使用直角主题；其他页面维持原有的本模组按钮范围。
  */
 @Mixin(AbstractButton.class)
 public abstract class SreFlatButtonMixin extends AbstractWidget {
@@ -54,14 +56,25 @@ public abstract class SreFlatButtonMixin extends AbstractWidget {
     @Shadow
     public abstract void renderString(GuiGraphics guiGraphics, Font font, int color);
 
-    @Inject(method = "renderWidget", at = @At("HEAD"), cancellable = true)
+    @Inject(method = "renderWidget(Lnet/minecraft/client/gui/GuiGraphics;IIF)V", at = @At("HEAD"), cancellable = true)
     private void sre$renderFlatHudButton(GuiGraphics guiGraphics, int mouseX, int mouseY, float partialTick,
             CallbackInfo ci) {
-        Class<?> selfClass = ((Object) this).getClass();
+        Object self = this;
+        Minecraft minecraft = Minecraft.getInstance();
+        if (minecraft != null && PreWorldUiTheme.shouldThemeWidgets(minecraft.screen)
+                && (self instanceof Button || self instanceof CycleButton<?>)
+                && !(self instanceof ImageButton || self instanceof SpriteIconButton || self instanceof LockIconButton)) {
+            PreWorldUiTheme.controlFrame(guiGraphics, getX(), getY(), getWidth(), getHeight(),
+                    active, isHovered(), isFocused(), alpha);
+            int text = !active ? PreWorldUiTheme.DIM : isHoveredOrFocused() ? PreWorldUiTheme.HIGHLIGHT : PreWorldUiTheme.TEXT;
+            renderString(guiGraphics, minecraft.font, SRETheme.withAlpha(text, Math.round(alpha * 255)));
+            ci.cancel();
+            return;
+        }
+        Class<?> selfClass = self.getClass();
         if (selfClass != Button.class && selfClass != CycleButton.class) {
             return;
         }
-        Minecraft minecraft = Minecraft.getInstance();
         if (minecraft == null || !sre$isCustomSreGuiScreen(minecraft.screen)) {
             return;
         }

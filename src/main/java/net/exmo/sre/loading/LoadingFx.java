@@ -1,66 +1,100 @@
 package net.exmo.sre.loading;
 
-import net.fabricmc.api.EnvType;
-import net.fabricmc.api.Environment;
+import com.mojang.blaze3d.systems.RenderSystem;
+import com.mojang.blaze3d.vertex.BufferBuilder;
+import com.mojang.blaze3d.vertex.BufferUploader;
+import com.mojang.blaze3d.vertex.DefaultVertexFormat;
+import com.mojang.blaze3d.vertex.Tesselator;
+import com.mojang.blaze3d.vertex.VertexFormat;
 import net.minecraft.client.gui.GuiGraphics;
+import net.minecraft.client.renderer.GameRenderer;
 import net.minecraft.util.Mth;
+import org.joml.Matrix4f;
 
-/**
- * 加载界面通用动画 / 绘制工具。
- * <p>
- * 把缓动函数、ARGB 颜色插值、横向渐变、暗角与“星轨光带”等
- * 视觉元素集中到一处，保证 {@link StarRailLoadingOverlay}（资源加载）
- * 与 {@link SREReceivingLevelScreen}（进入世界）拥有一致、衔接的观感。
- */
-@Environment(EnvType.CLIENT)
+import static org.lwjgl.opengl.GL32C.*;
+
 final class LoadingFx {
+    private LoadingFx() { }
 
-    private LoadingFx() {}
+    static final int BRASS_BRIGHT = 0xF0C878;
+    static final int BRASS_WARM = 0xD9A441;
+    static final int BRASS_DEEP = 0x7A5C2E;
+    static final int WINDOW_AMBER = 0xFFCE6B;
+    static final int EMBER_ORANGE = 0xFF8A3C;
+    static final int NIGHT_TOP = 0x060A13;
+    static final int NIGHT_MID = 0x0E1626;
+    static final int NIGHT_HORIZON = 0x1A2538;
+    static final int INK = 0x05070E;
+    static final int PANEL_BG_DEEP = 0x100E0D;
+    static final int COPPER_BORDER = 0x4E3D28;
 
-    // ── 主题色 ────────────────────────────────────────────────
-    static final int RAIL_DIM = SreUiStyle.RAIL_DIM;
-    static final int RAIL_BRIGHT = SreUiStyle.RAIL_BRIGHT;
-    static final int INK = 0x05070E;         // 暗角底色（近黑）
+    static final class FrameClock {
+        private long lastNanos;
+        private float elapsed;
+        private float smoothedFps = 60;
 
-    // ── 缓动 ──────────────────────────────────────────────────
+        float tick() {
+            long now = System.nanoTime();
+            float rawDelta = lastNanos == 0 ? 1F / 60F : (now - lastNanos) * 1.0e-9F;
+            if (rawDelta > 0.0005F) smoothedFps = Mth.lerp(0.08F, smoothedFps, 1 / rawDelta);
+            float delta = Mth.clamp(rawDelta, 0, 0.05F);
+            lastNanos = now;
+            elapsed += delta;
+            return delta;
+        }
 
-    static float clamp01(float t) {
-        return Mth.clamp(t, 0.0F, 1.0F);
+        float elapsed() { return elapsed; }
+
+        float densityScale() { return Mth.clamp(smoothedFps / 45, 0.45F, 1); }
     }
 
-    /** smoothstep：首尾速度为 0，最适合淡入淡出。 */
-    static float smoothstep(float t) {
-        t = clamp01(t);
-        return t * t * (3.0F - 2.0F * t);
+    static final class Spring {
+        private float value, velocity;
+        private final float stiffness, damping;
+
+        Spring(float initial, float stiffness, float damping) {
+            value = initial;
+            this.stiffness = stiffness;
+            this.damping = damping;
+        }
+
+        float step(float target, float delta) {
+            int steps = Math.max(1, (int) Math.ceil(delta * 120));
+            float interval = delta / steps;
+            for (int index = 0; index < steps; index++) {
+                velocity += ((target - value) * stiffness - velocity * damping) * interval;
+                value += velocity * interval;
+            }
+            if (Math.abs(target - value) < 0.0004F && Math.abs(velocity) < 0.0004F) snap(target);
+            return value;
+        }
+
+        void snap(float target) { value = target; velocity = 0; }
     }
 
-    static float easeOutCubic(float t) {
-        float f = 1.0F - clamp01(t);
-        return 1.0F - f * f * f;
+    static float clamp01(float value) { return Mth.clamp(value, 0, 1); }
+
+    static float smoothstep(float value) {
+        float progress = clamp01(value);
+        return progress * progress * (3 - 2 * progress);
     }
 
-    static float easeInOutCubic(float t) {
-        t = clamp01(t);
-        return t < 0.5F
-                ? 4.0F * t * t * t
-                : 1.0F - (float) Math.pow(-2.0F * t + 2.0F, 3.0) / 2.0F;
+    static float easeOutQuart(float value) {
+        float remaining = 1 - clamp01(value);
+        float squared = remaining * remaining;
+        return 1 - squared * squared;
     }
 
-    /** 把 x 从 [edge0, edge1] 区间映射到 [0,1] 并做 smoothstep。 */
-    static float remapSmooth(float x, float edge0, float edge1) {
-        if (edge1 == edge0) return x < edge0 ? 0.0F : 1.0F;
-        return smoothstep((x - edge0) / (edge1 - edge0));
+    static float easeOutCubic(float value) {
+        float remaining = 1 - clamp01(value);
+        return 1 - remaining * remaining * remaining;
     }
 
-    // ── 颜色 ──────────────────────────────────────────────────
-
-    /** 取 RGB（低 24 位）并叠加 [0,1] 透明度，返回 ARGB。 */
     static int withAlpha(int rgb, float alpha) {
         int a = Mth.clamp((int) (alpha * 255.0F), 0, 255);
         return (a << 24) | (rgb & 0xFFFFFF);
     }
 
-    /** 在两个完整 ARGB 颜色之间插值（含 alpha 通道）。 */
     static int lerpArgb(float t, int a, int b) {
         t = clamp01(t);
         int aa = (a >>> 24) & 0xFF, ar = (a >> 16) & 0xFF, ag = (a >> 8) & 0xFF, ab = a & 0xFF;
@@ -71,93 +105,189 @@ final class LoadingFx {
                 | (int) Mth.lerp(t, ab, bb);
     }
 
-    // ── 绘制 ──────────────────────────────────────────────────
+    // ── Low-level OpenGL batch helpers ───────────────────────────────────────
 
-    /** 横向渐变填充（原版 fillGradient 只能纵向）。区间较小时开销可忽略。 */
-    static void hGradient(GuiGraphics g, int x0, int y0, int x1, int y1, int left, int right) {
-        if (x1 <= x0) return;
-        int n = x1 - x0;
-        for (int i = 0; i < n; i++) {
-            float t = (i + 0.5F) / n;
-            int c = lerpArgb(t, left, right);
-            g.fill(x0 + i, y0, x0 + i + 1, y1, c);
+    static BufferBuilder beginQuads(GuiGraphics graphics) {
+        return begin(graphics, VertexFormat.Mode.QUADS);
+    }
+
+    static BufferBuilder beginTriangles(GuiGraphics graphics) {
+        return begin(graphics, VertexFormat.Mode.TRIANGLES);
+    }
+
+    private static BufferBuilder begin(GuiGraphics graphics, VertexFormat.Mode mode) {
+        graphics.flush();
+        return Tesselator.getInstance().begin(mode, DefaultVertexFormat.POSITION_COLOR);
+    }
+
+    static void finishBatch(BufferBuilder buffer, boolean additive) {
+        var mesh = buffer.build();
+        if (mesh == null) return;
+        var shader = RenderSystem.getShader();
+        int program = glGetInteger(GL_CURRENT_PROGRAM);
+        int vao = glGetInteger(GL_VERTEX_ARRAY_BINDING);
+        int arrayBuffer = glGetInteger(GL_ARRAY_BUFFER_BINDING);
+        int srcRgb = glGetInteger(GL_BLEND_SRC_RGB), dstRgb = glGetInteger(GL_BLEND_DST_RGB);
+        int srcAlpha = glGetInteger(GL_BLEND_SRC_ALPHA), dstAlpha = glGetInteger(GL_BLEND_DST_ALPHA);
+        boolean blend = glIsEnabled(GL_BLEND), depth = glIsEnabled(GL_DEPTH_TEST), cull = glIsEnabled(GL_CULL_FACE);
+        // Raw state changes leave Minecraft's cached enable flags and blend factors intact.
+        try {
+            glEnable(GL_BLEND);
+            glDisable(GL_DEPTH_TEST);
+            glDisable(GL_CULL_FACE);
+            glBlendFuncSeparate(GL_SRC_ALPHA, additive ? GL_ONE : GL_ONE_MINUS_SRC_ALPHA, GL_ONE, GL_ONE_MINUS_SRC_ALPHA);
+            RenderSystem.setShader(GameRenderer::getPositionColorShader);
+            BufferUploader.drawWithShader(mesh);
+        } finally {
+            BufferUploader.reset();
+            glBindVertexArray(vao);
+            glBindBuffer(GL_ARRAY_BUFFER, arrayBuffer);
+            RenderSystem.setShader(() -> shader);
+            glUseProgram(program);
+            glBlendFuncSeparate(srcRgb, dstRgb, srcAlpha, dstAlpha);
+            if (!blend) glDisable(GL_BLEND);
+            if (depth) glEnable(GL_DEPTH_TEST);
+            if (cull) glEnable(GL_CULL_FACE);
         }
     }
 
-    /**
-     * 顶部 + 底部暗角渐变。压暗上下边缘以托住文字，
-     * 但中央留空，列车视频背景依旧清晰可见。
-     */
+    static void putQuad(BufferBuilder buf, Matrix4f m,
+                        float x0, float y0, int c0,
+                        float x1, float y1, int c1,
+                        float x2, float y2, int c2,
+                        float x3, float y3, int c3) {
+        buf.addVertex(m, x0, y0, 0.0F).setColor(c0);
+        buf.addVertex(m, x1, y1, 0.0F).setColor(c1);
+        buf.addVertex(m, x2, y2, 0.0F).setColor(c2);
+        buf.addVertex(m, x3, y3, 0.0F).setColor(c3);
+    }
+
+    static void putRect(BufferBuilder buf, Matrix4f m,
+                        float x0, float y0, float x1, float y1, int color) {
+        putQuad(buf, m, x0, y0, color, x0, y1, color, x1, y1, color, x1, y0, color);
+    }
+
+    static void putHGradient(BufferBuilder buf, Matrix4f m,
+                             float x0, float y0, float x1, float y1, int left, int right) {
+        if (x1 <= x0 || y1 <= y0) {
+            return;
+        }
+        putQuad(buf, m, x0, y0, left, x0, y1, left, x1, y1, right, x1, y0, right);
+    }
+
+    static void putVGradient(BufferBuilder buf, Matrix4f m,
+                             float x0, float y0, float x1, float y1, int top, int bottom) {
+        if (x1 <= x0 || y1 <= y0) {
+            return;
+        }
+        putQuad(buf, m, x0, y0, top, x0, y1, bottom, x1, y1, bottom, x1, y0, top);
+    }
+
+    static void putTriangle(BufferBuilder buf, Matrix4f m,
+                            float x0, float y0, int c0,
+                            float x1, float y1, int c1,
+                            float x2, float y2, int c2) {
+        buf.addVertex(m, x0, y0, 0.0F).setColor(c0);
+        buf.addVertex(m, x1, y1, 0.0F).setColor(c1);
+        buf.addVertex(m, x2, y2, 0.0F).setColor(c2);
+    }
+
+    static void putRadialGlow(BufferBuilder triBuf, Matrix4f m,
+                              float cx, float cy, float rx, float ry,
+                              int centerColor, int edgeColor, int segments) {
+        if (rx <= 0.5F || ry <= 0.5F) {
+            return;
+        }
+        float step = (float) (Math.PI * 2.0 / segments);
+        for (int i = 0; i < segments; i++) {
+            float a0 = i * step;
+            float a1 = (i + 1) * step;
+            putTriangle(triBuf, m,
+                    cx, cy, centerColor,
+                    cx + Mth.cos(a0) * rx, cy + Mth.sin(a0) * ry, edgeColor,
+                    cx + Mth.cos(a1) * rx, cy + Mth.sin(a1) * ry, edgeColor);
+        }
+    }
+
+    static void putRing(BufferBuilder quadBuf, Matrix4f m,
+                        float cx, float cy, float innerR, float outerR,
+                        int color, int segments) {
+        if (outerR <= innerR || ((color >>> 24) & 0xFF) == 0) {
+            return;
+        }
+        float step = (float) (Math.PI * 2.0 / segments);
+        for (int i = 0; i < segments; i++) {
+            float a0 = i * step;
+            float a1 = (i + 1) * step;
+            float c0 = Mth.cos(a0), s0 = Mth.sin(a0);
+            float c1 = Mth.cos(a1), s1 = Mth.sin(a1);
+            putQuad(quadBuf, m,
+                    cx + c0 * innerR, cy + s0 * innerR, color,
+                    cx + c0 * outerR, cy + s0 * outerR, color,
+                    cx + c1 * outerR, cy + s1 * outerR, color,
+                    cx + c1 * innerR, cy + s1 * innerR, color);
+        }
+    }
+
+    static void putDiamond(BufferBuilder quadBuf, Matrix4f m,
+                           float cx, float cy, float radius, int color) {
+        putQuad(quadBuf, m,
+                cx, cy - radius, color,
+                cx - radius, cy, color,
+                cx, cy + radius, color,
+                cx + radius, cy, color);
+    }
+
+    // ── Single-call high-level vector primitives ─────────────────────────────
+
+    static void fillRadialGlow(GuiGraphics g, float cx, float cy, float rx, float ry,
+                               int centerColor, int edgeColor, boolean additive) {
+        Matrix4f m = g.pose().last().pose();
+        BufferBuilder buf = beginTriangles(g);
+        putRadialGlow(buf, m, cx, cy, rx, ry, centerColor, edgeColor, 24);
+        finishBatch(buf, additive);
+    }
+
+    static void putStrokeSegment(BufferBuilder buf, Matrix4f m,
+                                 float x0, float y0, float x1, float y1,
+                                 float thickness, int color) {
+        float dx = x1 - x0;
+        float dy = y1 - y0;
+        float len = (float) Math.hypot(dx, dy);
+        if (len < 0.001F) {
+            return;
+        }
+        float nx = -dy / len * (thickness * 0.5F);
+        float ny = dx / len * (thickness * 0.5F);
+        putQuad(buf, m,
+                x0 + nx, y0 + ny, color,
+                x0 - nx, y0 - ny, color,
+                x1 - nx, y1 - ny, color,
+                x1 + nx, y1 + ny, color);
+    }
+
     static void drawVignette(GuiGraphics g, int w, int h, float alpha) {
-        int topH = (int) (h * 0.26F);
-        int botH = (int) (h * 0.40F);
-        g.fillGradient(0, 0, w, topH,
-                withAlpha(INK, 0.50F * alpha), withAlpha(INK, 0.0F));
-        g.fillGradient(0, h - botH, w, h,
-                withAlpha(INK, 0.0F), withAlpha(INK, 0.80F * alpha));
-    }
-
-    /**
-     * 星轨光带（确定进度）：暗轨 + 随 headT 点亮的亮段 + 光头辉光。
-     *
-     * @param headT 0~1，光头沿轨道位置（通常即加载进度）
-     */
-    static void drawRail(GuiGraphics g, int x0, int x1, int y, float headT, float alpha) {
-        g.fill(x0, y, x1, y + 1, withAlpha(RAIL_DIM, 0.22F * alpha));
-        int headX = (int) Mth.lerp(clamp01(headT), x0, x1);
-        if (headX > x0) {
-            hGradient(g, x0, y, headX, y + 1,
-                    withAlpha(RAIL_BRIGHT, 0.30F * alpha),
-                    withAlpha(RAIL_BRIGHT, 0.75F * alpha));
+        if (alpha <= 0.005F) {
+            return;
         }
-        drawGlowHead(g, headX, y, alpha);
+        Matrix4f m = g.pose().last().pose();
+        BufferBuilder buf = beginQuads(g);
+        float topH = h * 0.28F;
+        float botH = h * 0.42F;
+        float sideW = w * 0.14F;
+
+        putVGradient(buf, m, 0, 0, w, topH,
+                withAlpha(INK, 0.68F * alpha), withAlpha(INK, 0.0F));
+        putVGradient(buf, m, 0, h - botH, w, h,
+                withAlpha(INK, 0.0F), withAlpha(INK, 0.84F * alpha));
+        putHGradient(buf, m, 0, 0, sideW, h,
+                withAlpha(INK, 0.42F * alpha), withAlpha(INK, 0.0F));
+        putHGradient(buf, m, w - sideW, 0, w, h,
+                withAlpha(INK, 0.0F), withAlpha(INK, 0.42F * alpha));
+        // Subtle warm brass horizon glow at bottom
+        putVGradient(buf, m, 0, h * 0.70F, w, h,
+                withAlpha(BRASS_WARM, 0.0F), withAlpha(BRASS_WARM, 0.09F * alpha));
+        finishBatch(buf, false);
     }
 
-    /**
-     * 彗星指示器（不确定进度）：光头沿轨道往复扫动，带拖尾。
-     *
-     * @param phase 0~1 循环相位
-     */
-    static void drawComet(GuiGraphics g, int x0, int x1, int y, float phase, float alpha) {
-        g.fill(x0, y, x1, y + 1, withAlpha(RAIL_DIM, 0.22F * alpha));
-
-        // 三角波 + 缓动，让光头在两端平滑折返
-        float tri = phase < 0.5F ? phase * 2.0F : (1.0F - phase) * 2.0F;
-        float eased = easeInOutCubic(tri);
-        int headX = (int) Mth.lerp(eased, x0, x1);
-        boolean goingRight = phase < 0.5F;
-
-        int tail = 64;
-        if (goingRight) {
-            hGradient(g, Math.max(x0, headX - tail), y, headX, y + 1,
-                    withAlpha(RAIL_BRIGHT, 0.0F), withAlpha(RAIL_BRIGHT, 0.70F * alpha));
-        } else {
-            hGradient(g, headX, y, Math.min(x1, headX + tail), y + 1,
-                    withAlpha(RAIL_BRIGHT, 0.70F * alpha), withAlpha(RAIL_BRIGHT, 0.0F));
-        }
-        drawGlowHead(g, headX, y, alpha);
-    }
-
-    /** 轨道上的白色光头 + 左右渐隐辉光。 */
-    private static void drawGlowHead(GuiGraphics g, int x, int y, float alpha) {
-        int half = 26;
-        hGradient(g, x - half, y, x, y + 1,
-                withAlpha(0xFFFFFF, 0.0F), withAlpha(0xFFFFFF, 0.85F * alpha));
-        hGradient(g, x, y, x + half, y + 1,
-                withAlpha(0xFFFFFF, 0.85F * alpha), withAlpha(0xFFFFFF, 0.0F));
-        // 中心亮点（略高于轨道，凸显光头）
-        g.fill(x - 1, y - 2, x + 1, y + 3, withAlpha(0xFFFFFF, 0.95F * alpha));
-    }
-
-    /**
-     * 居中绘制放大文字（带阴影），用 pose 缩放实现更大的标题字号。
-     */
-    static void drawCenteredScaled(GuiGraphics g, net.minecraft.client.gui.Font font,
-                                   String text, int cx, int y, float scale, int argb) {
-        g.pose().pushPose();
-        g.pose().translate(cx, y, 0.0F);
-        g.pose().scale(scale, scale, 1.0F);
-        g.drawString(font, text, -font.width(text) / 2, 0, argb, true);
-        g.pose().popPose();
-    }
 }

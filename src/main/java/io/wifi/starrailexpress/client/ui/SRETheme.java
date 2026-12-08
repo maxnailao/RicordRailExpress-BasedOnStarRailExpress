@@ -26,15 +26,6 @@ import net.fabricmc.api.Environment;
  * + 1px 暗铜色描边（{@code #4A3B2A}）+ 明亮黄铜文字（{@code #D9A441}）。
  * 扁平、无外阴影、无冗余纹理，只靠「黄铜 × 深灰」的强反差建立复古又现代的仪表感。
  *
- * <h2>为什么要有这个类</h2>
- * 以前同一套色值在三个地方各声明了一遍 —— {@code SREPanelStyle}（游戏内面板）、
- * {@code SreUiStyle}（主菜单 / 加载 / 连接中）、{@code VoteFlowFrame}（投票旅程）。
- * 三份数值本来一致，于是「改一次主色要改三处」；但只要有任何一处被单独调整，
- * 界面就会悄悄分裂成两种观感。现在三处都改成转发到这里：
- * {@code public static final int X = SRETheme.X;}，
- * 因为目标仍是编译期常量（{@code static final int} + 常量初始化），
- * <b>消息里内联、运行时零开销</b>，与直接写数字完全等价。
- *
  * <h2>加色值的规矩</h2>
  * <ol>
  * <li>新界面优先复用现有名字；确实需要新色，加到本类并在此处写清用途。</li>
@@ -86,7 +77,7 @@ public final class SRETheme {
 
     /** 纯黑：遮罩、压暗、黑场。 */
     public static final int BLACK = 0xFF000000;
-    /** 全透明：淡入淡出的起点（配合 {@link #withAlpha} 或 {@code LoadingFx.lerpArgb}）。 */
+    /** 全透明：淡入淡出的起点。 */
     public static final int TRANSPARENT = 0x00000000;
     /** 只取 RGB 的掩码：{@code alpha << 24 | (color & RGB)}。 */
     public static final int RGB = 0x00FFFFFF;
@@ -143,6 +134,7 @@ public final class SRETheme {
     public static final int HINT = MUTED;
     /** 介绍/正文：纯白，保证大段介绍与说明清晰易读。 */
     public static final int BODY = 0xFFFFFFFF;
+    public static final int PAPER = 0xFFEAE2D4;
     /**
      * 文字硬阴影色。
      *

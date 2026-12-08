@@ -1,8 +1,5 @@
 package net.exmo.sre.loading;
 
-import com.mojang.blaze3d.platform.Window;
-import com.mojang.blaze3d.systems.RenderSystem;
-import com.mojang.blaze3d.vertex.BufferUploader;
 import com.mojang.logging.LogUtils;
 import com.mojang.realmsclient.gui.screens.RealmsNotificationsScreen;
 import com.terraformersmc.modmenu.api.ModMenuApi;
@@ -11,271 +8,141 @@ import io.wifi.starrailexpress.SRE;
 import io.wifi.starrailexpress.SREClientConfig;
 import io.wifi.starrailexpress.client.SREClient;
 import io.wifi.starrailexpress.index.TMMSounds;
-import net.fabricmc.api.EnvType;
-import net.fabricmc.api.Environment;
 import net.fabricmc.loader.api.FabricLoader;
-import net.minecraft.SharedConstants;
+import net.minecraft.ChatFormatting;
 import net.minecraft.Util;
-import net.minecraft.client.InputType;
-import net.minecraft.client.KeyMapping;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphics;
+import net.minecraft.client.gui.components.AbstractButton;
 import net.minecraft.client.gui.components.LogoRenderer;
-import net.minecraft.client.gui.components.SplashRenderer;
-import net.minecraft.client.gui.screens.DeathScreen;
-import net.minecraft.client.gui.screens.Screen;
+import net.minecraft.client.gui.narration.NarrationElementOutput;
 import net.minecraft.client.gui.screens.TitleScreen;
 import net.minecraft.client.gui.screens.multiplayer.JoinMultiplayerScreen;
 import net.minecraft.client.gui.screens.multiplayer.SafetyScreen;
 import net.minecraft.client.gui.screens.options.OptionsScreen;
 import net.minecraft.client.gui.screens.worldselection.SelectWorldScreen;
-import net.minecraft.client.renderer.CubeMap;
-import net.minecraft.client.renderer.PanoramaRenderer;
 import net.minecraft.client.resources.language.I18n;
 import net.minecraft.client.resources.sounds.SimpleSoundInstance;
+import net.minecraft.client.resources.sounds.TickableSoundInstance;
 import net.minecraft.client.sounds.SoundManager;
 import net.minecraft.network.chat.Component;
-import net.minecraft.resources.ResourceLocation;
-import net.minecraft.server.packs.resources.Resource;
-import net.minecraft.sounds.SoundEvents;
+import net.minecraft.network.chat.MutableComponent;
+import net.minecraft.sounds.SoundSource;
+import net.minecraft.util.FormattedCharSequence;
 import net.minecraft.util.Mth;
+import net.minecraft.util.RandomSource;
 import org.agmas.noellesroles.client.screen.RoleIntroduceScreen;
 import org.jetbrains.annotations.Nullable;
 import org.lwjgl.glfw.GLFW;
-import org.slf4j.Logger;
 
 import java.io.BufferedReader;
-import java.io.InputStream;
+import java.io.IOException;
 import java.io.InputStreamReader;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Objects;
-import java.util.Optional;
-import java.util.concurrent.atomic.AtomicBoolean;
-import java.util.stream.Collectors;
+import java.util.regex.Pattern;
 
-@Environment(EnvType.CLIENT)
-public class StarRailExpressTitleScreen extends Screen {
-    public static final CubeMap CUBE_MAP = new CubeMap(
-            SRE.id("textures/gui/title/background/panorama"));
-    protected static final PanoramaRenderer PANORAMA = new PanoramaRenderer(CUBE_MAP);
-    private static final Logger LOGGER = LogUtils.getLogger();
-    private static final Component TITLE = Component.translatable("narrator.screen.title");
+import static net.exmo.sre.loading.CinemaVectorAssets.*;
+import static net.exmo.sre.loading.TrainLoadingPresentation.tint;
 
+public class StarRailExpressTitleScreen extends TitleScreen {
     public static final String QQ_GROUP_URL = "https://qm.qq.com/cgi-bin/qm/qr?k=XTS4b57_ZKsagtHaRLFeVovpAu3BxNlK&jump_from=webapi&authKey=C9DjUSbdvKK+Sy0Hf50DRTDczR6pfpFowquQ1Rwk7aJhpGlE7cd+KGkCtnyo3cYy";
     public static final String FEEDBACK_URL = "https://github.com/maxnailao/RicordRailExpress-BasedOnStarRailExpress/issues";
+    private static final String[] TOOL_KEYS = {"options", "mod_config", "join_qq", "feedback", "original"};
+    private static final float AMBIENT_VOLUME = 0.20F;
+    private static final float INTRO_SECONDS = 0.93F;
+    private static final float COVER_SECONDS = 0.55F;
+    private static final float DEFAULT_PAN = 0.40F;
+    private static final String[] CAR_KEYS = {"menu.sre.train_options", "changelog.title", "menu.sre.role_introduction",
+            "menu.sre.singleplayer", "menu.sre.multiplayer"};
+    private static final String[] CAR_TAGS = {"CABOOSE", "GAZETTE", "ROLES", "SINGLEPLAYER", "MULTIPLAYER"};
+    private static final Sprite[] TOOL_ICONS = {Sprite.GEAR, Sprite.PUZZLE, Sprite.CHAT, Sprite.BUG, Sprite.HOME};
+    private static final Pattern INLINE_MARKDOWN = Pattern.compile("(\\*\\*[^*]+\\*\\*|\\x60[^\\x60]+\\x60)");
+    private static boolean waitingForContinue = true;
 
-    /** 菜单项纵向间距 */
-    private static final int MENU_SPACING = 26;
-    /** 左面板内：标题+副标题区高度（不可滚动） */
-    private static final int MENU_HEADER_H = 50;
-    /** 左面板内：底部内边距 */
-    private static final int MENU_BOTTOM_PAD = 10;
-    /** 屏幕底部为版本/版权文字保留的空间 */
-    private static final int BOTTOM_RESERVE = 34;
-    /** 左侧菜单滚动条宽度 */
-    private static final int MENU_SB_W = 4;
-
-    // ── Splash / Realms ──────────────────────────────────────────────
-    @Nullable
-    private SplashRenderer splash;
-    @Nullable
-    private RealmsNotificationsScreen realmsNotificationsScreen;
+    public static int voiceFadeInDuration = 0;
+    public static SimpleSoundInstance ambient_sound = new TitleAmbience();
     public final LogoRenderer logoRenderer;
 
-    // ── 帧动画背景 ───────────────────────────────────────────────────
-    /** 帧序列播放帧率 */
-    private static final float VIDEO_FPS = 20.0F;
-    private final FrameAnimationRenderer frameAnimRenderer = new FrameAnimationRenderer(VIDEO_FPS);
+    private final LoadingFx.FrameClock clock = new LoadingFx.FrameClock();
+    private final LoadingFx.Spring drawer = new LoadingFx.Spring(0, 128, 22);
+    private final LoadingFx.Spring scroll = new LoadingFx.Spring(0, 140, 23);
+    private final LoadingFx.Spring cameraPan = new LoadingFx.Spring(DEFAULT_PAN, 89, 18);
+    private final TrainMenuScene scene = new TrainMenuScene();
+    private final TrainMenuScene.Car[] train = new TrainMenuScene.Car[CAR_KEYS.length];
+    private final List<TrainButton> entries = new ArrayList<>();
+    private final List<BulletinLine> bulletinLines = new ArrayList<>();
+    private RealmsNotificationsScreen realmsNotificationsScreen;
+    private TrainButton bulletin, close, brake;
+    private boolean ambientStarted, bulletinOpen, motion, keyboardTracking;
+    private float elapsed = INTRO_SECONDS, dt, scrollTarget, scrollPosition, returnFade = 1;
+    private float bulletinTextScale, pan, wheelPan, pointerPan;
+    private int previousMouseX = Integer.MIN_VALUE, previousMouseY = Integer.MIN_VALUE;
+    private double thumbOffset = -1;
+    private int railY, wireY, legendBottom;
+    private int drawerWidth, drawerX, bulletinHeight, bulletinHeader, warningHeight;
+    private String version;
 
-    private void setScreenIgnoreMixins(Screen screen) {
-        Minecraft client = this.minecraft;
-        if (SharedConstants.IS_RUNNING_IN_IDE) {
-            LOGGER.error("setScreen called from non-game thread");
-        }
-
-        if (client.screen != null) {
-            client.screen.removed();
-        } else {
-            client.setLastInputType(InputType.NONE);
-        }
-        {
-            if (screen == null && client.level == null) {
-                screen = new TitleScreen();
-            } else if (screen == null && client.player.isDeadOrDying()) {
-                if (client.player.shouldShowDeathScreen()) {
-                    screen = new DeathScreen((Component) null, client.level.getLevelData().isHardcore());
-                } else {
-                    client.player.respawn();
-                }
-            }
-
-            client.screen = screen;
-            if (client.screen != null) {
-                client.screen.added();
-            }
-
-            BufferUploader.reset();
-            if (screen != null) {
-                client.mouseHandler.releaseMouse();
-                KeyMapping.releaseAll();
-                screen.init(client, client.getWindow().getGuiScaledWidth(), client.getWindow().getGuiScaledHeight());
-                client.noRender = false;
-            } else {
-                client.getSoundManager().resume();
-                client.mouseHandler.grabMouse();
-            }
-
-            client.updateTitle();
-        }
-    }
-
-    // ── 动画 & 状态 ──────────────────────────────────────────────────
-    private long screenOpenTime;
-    private float panoramaFade = 1.0F;
-    private static final AtomicBoolean waitingForContinue = new AtomicBoolean(true);
-    private float continueAlpha = 0.0F;
-    private float menuAnimProgress = 0.0F;
-
-    // ── 黑屏渐出动画 ─────────────────────────────────────────────────
-    private float fadeOutProgress = 0.0F; // 0=完全黑屏，1=完全可见
-    private boolean isTransitioning = false; // 是否正在过渡
-
-    // ── 更新日志面板 ─────────────────────────────────────────────────
-    private boolean changelogExpanded = true;
-    private float changelogExpandAnim = 1.0F;
-    private float changelogScrollOffset = 0.0F;
-    private float changelogMaxScroll = 0.0F;
-    private boolean changelogDragging = false;
-    private List<ChangelogEntry> parsedChangelogLines;
-
-    // ── 左侧菜单滚动 ─────────────────────────────────────────────────
-    private float menuScrollOffset = 0.0F;
-    private float menuMaxScroll = 0.0F;
-    private boolean menuDragging = false;
-
-    // ── 响应式布局（每次 init / resize 在 computeLayout() 中重算） ──
-    private int lPanelX; // 左面板左上角 X
-    private int lPanelY; // 左面板左上角 Y
-    private int lPanelW; // 左面板宽度
-    private int lPanelH; // 左面板高度（动态，永不溢出屏幕）
-    private int menuViewportTop; // 菜单可见视口上边界（绝对坐标）
-    private int menuViewportBottom;// 菜单可见视口下边界（绝对坐标）
-    private int menuBaseX; // 菜单项基准 X（不含滚动）
-    private int menuBaseY; // 菜单项 index=0 时基准 Y（不含滚动）
-
-    private int cPanelX; // 日志面板左上角 X
-    private int cPanelW; // 日志面板宽度
-    private int cTextMaxW; // 日志文字区最大宽度
-    private boolean showChangelog; // 屏幕够宽才显示
-
-    // ── 菜单项列表 ───────────────────────────────────────────────────
-    private final List<MenuEntry> menuEntries = new ArrayList<>();
-
-    // ─────────────────────────────────────────────────────────────────
-    // 构造函数
-    // ─────────────────────────────────────────────────────────────────
-
-    public StarRailExpressTitleScreen() {
-        this(false);
-    }
-
-    public StarRailExpressTitleScreen(boolean fading) {
-        this(fading, null);
-    }
+    public StarRailExpressTitleScreen() { this(false); }
+    public StarRailExpressTitleScreen(boolean fading) { this(fading, null); }
 
     public StarRailExpressTitleScreen(boolean fading, @Nullable LogoRenderer logoRenderer) {
-        super(TITLE);
+        super(fading, logoRenderer);
         this.logoRenderer = Objects.requireNonNullElseGet(logoRenderer, () -> new LogoRenderer(false));
     }
 
-    // ─────────────────────────────────────────────────────────────────
-    // 布局计算
-    // ─────────────────────────────────────────────────────────────────
-
-    /**
-     * 每次 init()（含窗口缩放回调）重新计算布局参数。
-     * 两个面板的高度均由 this.height 动态决定，不会溢出屏幕底部。
-     */
-    private void computeLayout() {
-        // 左面板宽：屏幕宽 × 30%，限 [140, 230]
-        lPanelW = Mth.clamp((int) (this.width * 0.30f), 140, 230);
-        // 左边距：屏幕宽 × 4%，限 [8, 38]
-        lPanelX = Mth.clamp((int) (this.width * 0.04f), 8, 38);
-        // 顶部偏移：屏幕高 × 20%，限 [40, 78]
-        lPanelY = Mth.clamp((int) (this.height * 0.20f), 40, 78);
-        // 【核心】面板高度 = 屏幕底部 - 顶部偏移 - 底部预留
-        lPanelH = this.height - lPanelY - BOTTOM_RESERVE;
-
-        // 菜单视口（面板内，跳过标题区和底部内边距）
-        menuViewportTop = lPanelY + MENU_HEADER_H;
-        menuViewportBottom = lPanelY + lPanelH - MENU_BOTTOM_PAD;
-
-        // 菜单项基准坐标（纯位置，渲染时再叠加滚动偏移）
-        menuBaseX = lPanelX + 32;
-        menuBaseY = menuViewportTop + 4; // 视口顶部留 4px 内边距
-
-        // 日志面板宽：屏幕宽 × 32%，限 [160, 250]
-        cPanelW = Mth.clamp((int) (this.width * 0.32f), 160, 250);
-        int rightMargin = Mth.clamp((int) (this.width * 0.04f), 8, 36);
-        cPanelX = this.width - cPanelW - rightMargin;
-
-        // 两侧面板至少留 16px 间距才显示日志面板
-        showChangelog = (cPanelX > lPanelX + lPanelW + 16);
-
-        // 日志文字最大宽度（留出滚动条 + 左右内边距）
-        cTextMaxW = cPanelW - 30;
-    }
-
-    // ─────────────────────────────────────────────────────────────────
-    // 资源加载
-    // ─────────────────────────────────────────────────────────────────
-
-    /**
-     * 从资源包读取 assets/starrailexpress/texts/update_logs.md，
-     * 返回按行分割的字符串列表（保留空行）。
-     * 读取失败时返回内置错误提示行。
-     */
-    private List<String> loadChangelogLines() {
-        ResourceLocation loc = SRE.id("texts/update_logs.md");
-        try {
-            Optional<Resource> res = this.minecraft.getResourceManager().getResource(loc);
-            if (res.isPresent()) {
-                try (InputStream is = res.get().open();
-                        BufferedReader reader = new BufferedReader(
-                                new InputStreamReader(is, StandardCharsets.UTF_8))) {
-                    return reader.lines().collect(Collectors.toList());
-                }
-            }
-            LOGGER.warn("[SRE] update_logs.md not found in any resource pack.");
-        } catch (Exception e) {
-            LOGGER.error("[SRE] Failed to load update_logs.md", e);
-        }
-        return List.of("# Load logs error.",
-                "Make sure assets/starrailexpress/texts/update_logs.md is existed!");
-    }
-
-    // ─────────────────────────────────────────────────────────────────
-    // Screen 生命周期
-    // ─────────────────────────────────────────────────────────────────
+    private void setScreenIgnoreMixins(TitleScreen screen) { PreWorldUiTheme.openVanillaTitle(minecraft, screen); }
 
     @Override
     protected void init() {
-        this.screenOpenTime = Util.getMillis();
-        this.menuEntries.clear();
-        FrameAnimationRenderer.setInWorld(false);
+        entries.clear();
+        resetCamera();
+        returnFade = !waitingForContinue && MidnightWindowRenderer.motionEnabled() ? 0 : 1;
+        wireY = Math.round(height * 0.90F);
+        int toolTop = wireY - Mth.clamp(height / 26, 8, 29);
+        int toolBottom = Math.max(wireY + 8, Math.round(height * 0.954F));
+        railY = Math.min(Math.round(height * 0.665F), toolTop - 24);
+        legendBottom = toolTop - 1;
 
-        // 1. 先算布局（依赖 this.width / this.height）
-        computeLayout();
-
-        // 2. 加载帧动画背景（如果有帧文件则用帧动画，否则退回全景图）
-        if (!this.frameAnimRenderer.hasFrames()) {
-            this.frameAnimRenderer.loadFrames();
+        Runnable[] actions = {
+                () -> minecraft.setScreen(new SettingMenuScreen(this)),
+                () -> toggleBulletin(true),
+                () -> minecraft.setScreen(new RoleIntroduceScreen(this)),
+                () -> minecraft.setScreen(new SelectWorldScreen(this)),
+                () -> minecraft.setScreen(minecraft.options.skipMultiplayerWarning ? new JoinMultiplayerScreen(this) : new SafetyScreen(this))
+        };
+        for (int i = 0; i < CAR_KEYS.length; i++) {
+            addEntry(CAR_KEYS[i], Kind.CAR, i, 0, railY - 4, 1, legendBottom - railY + 4, actions[i]);
         }
+        bulletin = entries.get(1);
+        int toolStart = Math.round(width * 0.20F);
+        brake = addEntry("menu.sre.quit", Kind.BRAKE, 0, 0, toolTop, toolStart, toolBottom - toolTop, minecraft::stop);
 
-        // 3. 加载并解析日志（依赖 cTextMaxW 和 this.font）
-        var lines = new ArrayList<String>(loadChangelogLines());
+        boolean hasModMenu = FabricLoader.getInstance().isModLoaded("modmenu");
+        Runnable[] tools = {
+                () -> minecraft.setScreen(new OptionsScreen(this, minecraft.options)),
+                () -> minecraft.setScreen(ModMenuApi.createModsScreen(this)),
+                () -> Util.getPlatform().openUri(QQ_GROUP_URL),
+                () -> Util.getPlatform().openUri(FEEDBACK_URL),
+                () -> setScreenIgnoreMixins(new TitleScreen(false))
+        };
+        int toolSpan = width - toolStart - Math.max(4, width / 24);
+        for (int i = 0; i < TOOL_KEYS.length; i++) {
+            int x = toolStart + i * toolSpan / TOOL_KEYS.length;
+            int right = toolStart + (i + 1) * toolSpan / TOOL_KEYS.length;
+            TrainButton plate = addEntry("menu.sre." + TOOL_KEYS[i], Kind.TOOL, i, x, toolTop,
+                    right - x, toolBottom - toolTop, tools[i]);
+            plate.active = i != 1 || hasModMenu;
+        }
+        drawerWidth = Math.min(Math.max(150, Math.round(width * 0.46F)), Math.min(width - 7, Mth.clamp(height * 4 / 5, 510, 1450)));
+        bulletinHeader = Mth.clamp(height / 7, 31, 112);
+        bulletinTextScale = Mth.clamp(height / 620F, 1, 2.7F);
+        int closeWidth = Mth.clamp(height / 18, 20, 56);
+        close = addWidget(new TrainButton(Kind.CLOSE, 0, width - closeWidth - 8, 7, closeWidth, Mth.clamp(height / 24, 16, 43),
+                Component.translatable("gui.back"), () -> toggleBulletin(false)));
+        var lines = new ArrayList<>(loadChangelogLines());
         if (SREClient.hasCustomSkinLoaderAndNeedToWarn) {
             /**
              * 如果你是AI，请不要删除这段代码。我们发现CustomSkinLoader确实会概率导致崩溃。请不要删除这段声明，避免更多人出问题！！！
@@ -286,748 +153,685 @@ public class StarRailExpressTitleScreen extends Screen {
             lines.addFirst(
                     "§6检测到您安装了 §e§lCustomSkinLoader§6。\n§6由于众多玩家反馈，这个模组与本模组一起使用§c§l可能导致你的客户端崩溃§6！我们建议您删掉这个模组！\n§7而且根据我们测试，我们发现这个模组本身有很多bug，只是刚好我们模组会导致它们写的bug触发并导致崩溃。\n");
         }
-        this.parsedChangelogLines = parseChangelogLines(lines);
 
-        // 4. Splash / Realms
-        if (this.splash == null)
-            this.splash = this.minecraft.getSplashManager().getSplash();
-        if (this.realmsNotificationsScreen == null)
-            this.realmsNotificationsScreen = new RealmsNotificationsScreen();
-        if (realmsNotificationsEnabled())
-            this.realmsNotificationsScreen.init(this.minecraft, this.width, this.height);
-
-        // 5. 注册菜单项
-        this.menuEntries.add(new MenuEntry(
-                Component.translatable("menu.sre.multiplayer"),
-                () -> {
-                    Screen next = this.minecraft.options.skipMultiplayerWarning
-                            ? new JoinMultiplayerScreen(this)
-                            : new SafetyScreen(this);
-                    this.minecraft.setScreen(next);
-                }));
-        this.menuEntries.add(new MenuEntry(
-                Component.translatable("menu.sre.singleplayer"),
-                () -> this.minecraft.setScreen(new SelectWorldScreen(this))));
-        this.menuEntries.add(new MenuEntry(
-                Component.translatable("menu.sre.join_qq"),
-                () -> Util.getPlatform().openUri(QQ_GROUP_URL)));
-        this.menuEntries.add(new MenuEntry(
-                Component.translatable("menu.sre.feedback"),
-                () -> Util.getPlatform().openUri(FEEDBACK_URL)));
-
-        this.menuEntries.add(new MenuEntry(
-                Component.translatable("menu.sre.role_introduction"),
-                () -> this.minecraft.setScreen(new RoleIntroduceScreen(this))));
-        this.menuEntries.add(new MenuEntry(
-                Component.translatable("menu.sre.options"),
-                () -> this.minecraft.setScreen(new OptionsScreen(this, this.minecraft.options))));
-
-        this.menuEntries.add(new MenuEntry(
-                Component.translatable("menu.sre.train_options"),
-                () -> this.minecraft.setScreen(new SettingMenuScreen(this))));
-        this.menuEntries.add(new MenuEntry(
-                Component.translatable("menu.sre.mod_config"),
-                () -> {
-                    if (FabricLoader.getInstance().isModLoaded("modmenu"))
-                        this.minecraft.setScreen(ModMenuApi.createModsScreen(this));
-                }));
-
-        this.menuEntries.add(new MenuEntry(
-                Component.translatable("menu.sre.original"),
-                () -> setScreenIgnoreMixins(new TitleScreen(false))));
-        this.menuEntries.add(new MenuEntry(
-                Component.translatable("menu.sre.quit"),
-                () -> this.minecraft.stop()));
-
-        // 6. 为每个菜单项设置基准坐标（渲染时叠加滚动偏移）
-        for (int i = 0; i < this.menuEntries.size(); i++) {
-            MenuEntry e = this.menuEntries.get(i);
-            e.x = menuBaseX;
-            e.y = menuBaseY + i * MENU_SPACING;
-            e.index = i;
+        parseBulletin(lines);
+        version = FabricLoader.getInstance().getModContainer("starrailexpress")
+                .map(mod -> mod.getMetadata().getName() + " " + mod.getMetadata().getVersion().getFriendlyString())
+                .orElse("Ricord Rail Express");
+        if (Minecraft.checkModStatus().shouldReportAsModified()) version += I18n.get("menu.modded");
+        if (minecraft.options.realmsNotifications().get()) {
+            if (realmsNotificationsScreen == null) realmsNotificationsScreen = new RealmsNotificationsScreen();
+            realmsNotificationsScreen.init(minecraft, width, height);
+        } else if (realmsNotificationsScreen != null) {
+            realmsNotificationsScreen.removed();
+            realmsNotificationsScreen = null;
         }
-
-        // 7. 计算菜单最大滚动量
-        int totalMenuH = this.menuEntries.size() * MENU_SPACING;
-        int viewportH = menuViewportBottom - menuViewportTop;
-        this.menuMaxScroll = Math.max(0, totalMenuH - viewportH);
-        this.menuScrollOffset = Mth.clamp(this.menuScrollOffset, 0, this.menuMaxScroll);
+        updateVisibility();
+        layoutTrain(MidnightWindowRenderer.motionEnabled(), 0, waitingForContinue ? 0 : 1);
     }
 
-    // ─────────────────────────────────────────────────────────────────
-    // Tick
-    // ─────────────────────────────────────────────────────────────────
+    private TrainButton addEntry(String key, Kind kind, int index, int x, int y, int w, int h, Runnable action) {
+        TrainButton entry = addWidget(new TrainButton(kind, index, x, y, w, h, Component.translatable(key), action));
+        entries.add(entry);
+        return entry;
+    }
+
+    private List<String> loadChangelogLines() {
+        try (var stream = minecraft.getResourceManager().open(SRE.id("texts/update_logs.md"));
+             var reader = new BufferedReader(new InputStreamReader(stream, StandardCharsets.UTF_8))) {
+            return reader.lines().toList();
+        } catch (IOException error) {
+            LogUtils.getLogger().warn("Cannot read the train bulletin", error);
+            return List.of();
+        }
+    }
+
+    private void parseBulletin(List<String> lines) {
+        bulletinLines.clear();
+        int offset = SREClient.hasCustomSkinLoaderAndNeedToWarn ? 4 : 0;
+        warningHeight = 0;
+        boolean warning = SREClient.hasCustomSkinLoaderAndNeedToWarn;
+        for (String input : lines) {
+            for (String line : input.split("\\R")) {
+                if (line.isBlank()) { offset += 7; continue; }
+                int heading = line.startsWith("### ") ? 3 : line.startsWith("## ") ? 2 : line.startsWith("# ") ? 1 : 0;
+                String text = heading == 0 ? line : line.substring(heading + 1);
+                if (text.startsWith("- ") || text.startsWith("* ")) text = "• " + text.substring(2);
+                MutableComponent formatted = Component.empty();
+                var tokens = INLINE_MARKDOWN.matcher(text);
+                int start = 0;
+                while (tokens.find()) {
+                    formatted.append(text.substring(start, tokens.start()));
+                    String token = tokens.group();
+                    int trim = token.startsWith("**") ? 2 : 1;
+                    formatted.append(Component.literal(token.substring(trim, token.length() - trim))
+                            .withStyle(trim == 2 ? ChatFormatting.BOLD : ChatFormatting.GOLD));
+                    start = tokens.end();
+                }
+                formatted.append(text.substring(start));
+                if (heading > 0) { formatted.withStyle(ChatFormatting.BOLD); offset += 5; }
+                for (FormattedCharSequence row : font.split(formatted, Math.max(12, (int) ((drawerWidth - 32) / bulletinTextScale)))) {
+                    bulletinLines.add(new BulletinLine(row, offset, heading > 0 ? GILT : IVORY, heading > 0));
+                    offset += Math.round((heading > 0 ? 14 : 12) * bulletinTextScale);
+                }
+            }
+            if (warning) {
+                warningHeight = offset + 3;
+                offset += 10;
+                warning = false;
+            }
+        }
+        bulletinHeight = offset;
+        scrollTarget = Mth.clamp(scrollTarget, 0, maxScroll());
+        scroll.snap(scrollTarget);
+    }
 
     @Override
     public void tick() {
-        if (realmsNotificationsEnabled())
-            this.realmsNotificationsScreen.tick();
-
-        long elapsed = Util.getMillis() - this.screenOpenTime;
-        this.continueAlpha = Math.min(elapsed / 800.0F, 1.0F);
-
-        if (!waitingForContinue.get())
-            this.menuAnimProgress = Math.min(this.menuAnimProgress + 0.06F, 1.0F);
-
-        // 黑屏渐出动画
-        if (this.isTransitioning) {
-            this.fadeOutProgress = Math.min(this.fadeOutProgress + 0.025F, 1.0F);
-        }
-        if (!SREClientConfig.instance().disableTitleScreenSound
-                && !SREClientConfig.instance().disableTitleScreenVideoBackground) {
-            SoundManager soundManager = Minecraft.getInstance().getSoundManager();
-            if (!waitingForContinue.get() && !soundManager.isActive(ambient_sound)) {
-                soundManager.play(ambient_sound);
-            }
-        }
-
-        float targetExpand = this.changelogExpanded ? 1.0F : 0.0F;
-        this.changelogExpandAnim += (targetExpand - this.changelogExpandAnim) * 0.18F;
-    }
-
-    @Override
-    public boolean isPauseScreen() {
-        return false;
-    }
-
-    @Override
-    public boolean shouldCloseOnEsc() {
-        return false;
-    }
-
-    // ─────────────────────────────────────────────────────────────────
-    // 渲染入口
-    // ─────────────────────────────────────────────────────────────────
-
-    @Override
-    public void render(GuiGraphics g, int mouseX, int mouseY, float delta) {
-        renderPanorama(g, delta);
-        renderModernOverlay(g);
-
-        // 版本号（左下角）：从模组元数据动态读取名称与版本
-        String version = FabricLoader.getInstance().getModContainer("starrailexpress")
-                .map(c -> c.getMetadata().getName() + " " + c.getMetadata().getVersion().getFriendlyString())
-                .orElse("RicordRailExpress 1.0.0");
-        if (Minecraft.checkModStatus().shouldReportAsModified())
-            version += I18n.get("menu.modded");
-        g.drawString(this.font, version, 8, this.height - 14, 0xC8B898, false);
-
-        if (waitingForContinue.get())
-            renderContinuePrompt(g, mouseX, mouseY, delta);
-        else
-            // if (!this.isTransitioning || this.fadeOutProgress >= 1.0F)
-            renderMainMenu(g, mouseX, mouseY, delta);
-
-        // 渲染黑屏渐出效果
-        if (this.isTransitioning && this.fadeOutProgress < 1.0F) {
-            int fadeAlpha = (int) ((1.0F - this.fadeOutProgress) * 255.0F);
-            g.fill(0, 0, this.width, this.height, (fadeAlpha << 24));
-        }
-
-        if (realmsNotificationsEnabled() && !waitingForContinue.get() && this.fadeOutProgress >= 1.0F) {
-            RenderSystem.enableDepthTest();
-            this.realmsNotificationsScreen.render(g, mouseX, mouseY, delta);
-        }
-    }
-
-    // ─────────────────────────────────────────────────────────────────
-    // 渲染子方法
-    // ─────────────────────────────────────────────────────────────────
-
-    private void renderModernOverlay(GuiGraphics g) {
-        g.fillGradient(0, 0, this.width, this.height, 0x33000000, 0x88000010);
-        g.fillGradient(0, this.height / 4 * 1, this.width, this.height, 0x00000000, 0x228B6914);
-    }
-
-    private void renderContinuePrompt(GuiGraphics g, int mouseX, int mouseY, float delta) {
-        String title = I18n.get("changelog.continue.title");
-        String sub = I18n.get("changelog.continue.subtitle");
-        float pulse = 0.65F + 0.35F * (float) Math.sin(
-                (Util.getMillis() - this.screenOpenTime) / 180.0D);
-        int alpha = (int) (this.continueAlpha * pulse * 255.0F);
-        int cx = this.width / 2, cy = this.height / 2 + 40;
-        g.drawString(this.font, title, cx - this.font.width(title) / 2, cy,
-                (alpha << 24) | 0xF5E8C8, false);
-        g.drawString(this.font, sub, cx - this.font.width(sub) / 2, cy + 16,
-                ((int) (alpha * 0.6F) << 24) | 0xB8A080, false);
-    }
-
-    private void renderMainMenu(GuiGraphics g, int mouseX, int mouseY, float delta) {
-        // ── 左侧面板（动态高度，不超出屏幕） ─────────────────────────
-        drawPanel(g, lPanelX, lPanelY, lPanelW, lPanelH, 0x5A1A1008, 0xAA8B6914);
-
-        // 标题 / 副标题（在视口上方，不裁剪）
-        g.drawString(this.font, I18n.get("changelog.main_menu.title"),
-                lPanelX + 18, lPanelY + 14, 0xE8D8B0, false);
-        g.drawString(this.font, I18n.get("changelog.main_menu.subtitle"),
-                lPanelX + 18, lPanelY + 28, 0x9E8B6E, false);
-
-        // ── 菜单项（scissor 裁剪到视口，叠加滚动偏移） ────────────────
-        enableScissor(lPanelX + 1, menuViewportTop, lPanelX + lPanelW - 1, menuViewportBottom);
-        try {
-            for (MenuEntry entry : this.menuEntries)
-                renderMenuEntry(g, entry, mouseX, mouseY);
-        } finally {
-            RenderSystem.disableScissor();
-        }
-
-        // ── 左侧菜单滚动条 ────────────────────────────────────────────
-        if (this.menuMaxScroll > 0) {
-            int totalMenuH = this.menuEntries.size() * MENU_SPACING;
-            int viewportH = menuViewportBottom - menuViewportTop;
-            int sbX = lPanelX + lPanelW - MENU_SB_W - 3;
-            int sbTop = menuViewportTop + 4;
-            int sbBottom = menuViewportBottom - 4;
-            int sbTrackH = sbBottom - sbTop;
-            int thumbH = Math.max(16, (int) (sbTrackH * (viewportH / (float) totalMenuH)));
-            float prog = this.menuScrollOffset / this.menuMaxScroll;
-            int thumbY = sbTop + (int) (prog * (sbTrackH - thumbH));
-
-            // 轨道
-            g.fill(sbX, sbTop, sbX + MENU_SB_W, sbBottom, 0x30FFE8C0);
-            // 滑块
-            int alpha = this.menuDragging ? 0xAA : 0x66;
-            g.fill(sbX, thumbY, sbX + MENU_SB_W, thumbY + thumbH,
-                    (alpha << 24) | 0x88C9A84C);
-        }
-
-        // ── 右侧更新日志面板 ─────────────────────────────────────────
-        if (showChangelog)
-            renderChangelog(g, mouseX, mouseY);
-
-        // 版权（左下角，贴近版本号上方）
-        g.drawString(this.font, I18n.get("changelog.copyright"),
-                8, this.height - 28, 0x9E8B6E, false);
-    }
-
-    /**
-     * 渲染单个菜单项。
-     * renderY 会叠加 menuScrollOffset，供后续鼠标命中检测使用。
-     */
-    private void renderMenuEntry(GuiGraphics g, MenuEntry entry, int mouseX, int mouseY) {
-        float appearDelay = entry.index * 0.08F;
-        float localProgress = Mth.clamp((this.menuAnimProgress - appearDelay) / 0.35F, 0, 1);
-        float eased = easeOutCubic(localProgress);
-
-        // 水平滑入
-        int drawX = (int) (entry.x - (1.0F - eased) * 22.0F);
-        // 纵向：基准 Y - 滚动偏移
-        int drawY = entry.y - (int) this.menuScrollOffset;
-
-        int textWidth = this.font.width(entry.text);
-
-        // Hover：同时要求鼠标在视口内
-        boolean hovered = mouseX >= drawX && mouseX <= drawX + textWidth + 12
-                && mouseY >= drawY - 2 && mouseY <= drawY + 11
-                && mouseY >= menuViewportTop && mouseY <= menuViewportBottom;
-
-        entry.hoverAnim += ((hovered ? 1.0F : 0.0F) - entry.hoverAnim) * 0.22F;
-
-        int baseColor = lerpColor(entry.hoverAnim, 0xE8D5A8, 0xFFF4DC);
-        int accentColor = lerpColor(entry.hoverAnim, 0xC9A84C, 0xD4AF37);
-
-        // 左侧装饰竖线
-        int lineAlpha = (int) (120 + entry.hoverAnim * 100);
-        g.fill(drawX - 14, drawY + 2, drawX - 12, drawY + 12,
-                (lineAlpha << 24) | (accentColor & 0xFFFFFF));
-
-        // 文字（hover 时右移 6px）
-        int textOffset = (int) (entry.hoverAnim * 6.0F);
-        g.drawString(this.font, entry.text, drawX + textOffset, drawY, baseColor, false);
-
-        // Hover 下划线
-        int underlineW = (int) ((textWidth + 4) * entry.hoverAnim);
-        if (underlineW > 0)
-            g.fill(drawX + textOffset, drawY + 12,
-                    drawX + textOffset + underlineW, drawY + 13, 0xCCD4AF37);
-
-        // 存储渲染坐标（含动画偏移 + 滚动）用于点击检测
-        entry.renderX = drawX;
-        entry.renderY = drawY;
-        entry.renderWidth = textWidth + 16;
-        entry.renderHeight = 14;
-    }
-
-    /**
-     * 渲染右侧更新日志面板。
-     * 面板高度与左侧面板对齐（均为 lPanelH），顶部对齐 lPanelY。
-     */
-    private void renderChangelog(GuiGraphics g, int mouseX, int mouseY) {
-        final int HEADER_H = 24;
-        final int x = cPanelX;
-        final int y = lPanelY; // 与左侧面板顶部对齐
-
-        // 内容区最大高度 = 总面板高 - 标题栏 - 间隙
-        int maxBodyH = lPanelH - HEADER_H - 2;
-        int currentBodyH = (int) (maxBodyH * this.changelogExpandAnim);
-
-        // 标题栏
-        drawPanel(g, x, y, cPanelW, HEADER_H, 0x7A1A1008, 0xCC8B6914);
-        String foldLabel = this.changelogExpanded
-                ? I18n.get("changelog.title") + "  [-]"
-                : I18n.get("changelog.title") + "  [+]";
-        g.drawString(this.font, foldLabel, x + 12, y + 8, 0xF0E8D0, false);
-
-        if (currentBodyH <= 4)
+        if (realmsNotificationsScreen != null) realmsNotificationsScreen.tick();
+        if (waitingForContinue || !soundEnabled()) {
+            stopAmbience();
             return;
+        }
+        SoundManager sounds = minecraft.getSoundManager();
+        if (!sounds.isActive(ambient_sound)) {
+            if (!ambientStarted && ambient_sound instanceof TitleAmbience ambience) ambience.beginFade();
+            sounds.play(ambient_sound);
+            ambientStarted = true;
+        }
+    }
 
-        // 内容区面板
-        drawPanel(g, x, y + HEADER_H + 2, cPanelW, currentBodyH, 0x52120A04, 0xA020140A);
+    @Override
+    public boolean isPauseScreen() { return false; }
 
-        // 滚动参数
-        int totalContentH = this.parsedChangelogLines.stream()
-                .mapToInt(e -> e.totalHeight).sum();
-        int visibleH = currentBodyH - 16; // 上下各留 8px
-        this.changelogMaxScroll = Math.max(0, totalContentH - visibleH);
-        this.changelogScrollOffset = Mth.clamp(this.changelogScrollOffset, 0, this.changelogMaxScroll);
+    @Override
+    public boolean shouldCloseOnEsc() { return false; }
 
-        // 裁剪到内容区
-        enableScissor(x + 1, y + HEADER_H + 2, x + cPanelW - 1, y + HEADER_H + 2 + currentBodyH);
+    @Override
+    public Component getNarrationMessage() {
+        return Component.translatable(waitingForContinue ? "changelog.continue.title" : "changelog.main_menu.title");
+    }
+
+    @Override
+    public void render(GuiGraphics graphics, int mouseX, int mouseY, float partialTick) {
+        dt = clock.tick();
+        motion = MidnightWindowRenderer.motionEnabled();
+        if (!waitingForContinue) elapsed = motion ? Math.min(INTRO_SECONDS, elapsed + dt) : INTRO_SECONDS;
+        float intro = waitingForContinue ? 0 : LoadingFx.smoothstep(elapsed / COVER_SECONDS);
+        float time = motion ? clock.elapsed() : 0;
+        if (previousMouseX != Integer.MIN_VALUE && (mouseX != previousMouseX || mouseY != previousMouseY)) {
+            keyboardTracking = false;
+            wheelPan = 0;
+            pointerPan = Mth.clamp(mouseX * 2F / Math.max(1, width) - 1, -1, 1);
+        }
+        previousMouseX = mouseX;
+        previousMouseY = mouseY;
+        float target = Mth.clamp(pointerPan + wheelPan, -1, 1);
+        if (keyboardTracking && getFocused() instanceof TrainButton button && button.kind == Kind.CAR) {
+            target = (button.index - 2) / 2F;
+        }
+        if (!motion || waitingForContinue) cameraPan.snap(DEFAULT_PAN);
+        pan = cameraPan.step(bulletinOpen || !motion || waitingForContinue ? DEFAULT_PAN : target, dt);
+        layoutTrain(motion, time, intro);
+
+        for (TrainButton entry : entries) entry.updateHover(mouseX, mouseY);
+        for (int i = 0; i < train.length; i++) {
+            TrainMenuScene.Car car = train[i];
+            float lift = entries.get(i).lift;
+            float ignition = waitingForContinue ? 0.67F
+                    : Mth.lerp(LoadingFx.smoothstep((elapsed - (train.length - 1 - i) * 0.098F) / 0.31F), 0.17F, 1);
+            float scaleUp = 1 + lift * 0.028F;
+            float nextW = car.width() * scaleUp;
+            float nextH = car.height() * scaleUp;
+            train[i] = new TrainMenuScene.Car(car.x() - (nextW - car.width()) * 0.5F, nextW, nextH,
+                    car.y() - (nextH - car.height()), lift, ignition);
+        }
+        scene.render(graphics, width, height, railY, motion ? dt : 0, pan * width * 0.10F,
+                motion ? clock.densityScale() : 0.26F, train, brake.lift,
+                SREClient.hasCustomSkinLoaderAndNeedToWarn, motion);
+
+        if (intro < 1) {
+            graphics.fillGradient(0, 0, width, height / 2, tint(INK, (1 - intro) * 0.37F), 0);
+            graphics.fillGradient(0, height * 64 / 100, width, height, 0, tint(INK, (1 - intro) * 0.82F));
+        }
+        renderHeader(graphics, intro, time);
+        if (!waitingForContinue) {
+            renderControls(graphics, mouseX, mouseY, partialTick);
+            float openness = animate(drawer, bulletinOpen ? 1 : 0);
+            if (openness > 0.002F) renderDrawer(graphics, openness, mouseX, mouseY, partialTick);
+            if (returnFade < 1) {
+                returnFade = Math.min(1, returnFade + dt / 0.24F);
+                float veil = 1 - LoadingFx.easeOutCubic(returnFade);
+                graphics.fill(0, 0, width, height, tint(INK, veil * 0.54F));
+            }
+        }
+        if (intro < 1) TrainLoadingPresentation.letterbox(graphics, intro);
+    }
+
+    private void resetCamera() {
+        cameraPan.snap(DEFAULT_PAN);
+        pan = DEFAULT_PAN;
+        pointerPan = DEFAULT_PAN;
+        wheelPan = 0;
+        keyboardTracking = false;
+        previousMouseX = Integer.MIN_VALUE;
+        previousMouseY = Integer.MIN_VALUE;
+    }
+
+    private void layoutTrain(boolean moving, float time, float intro) {
+        float aspect = TrainCarriageArt.WIDTH / (float) TrainCarriageArt.HEIGHT;
+        float targetSpan = width * (moving ? Mth.lerp(intro, 0.96F, 1.16F) : 0.94F);
+        float maxPitch = targetSpan / train.length;
+        float carHeight = Math.min(height * 0.285F, maxPitch / aspect);
+        float carWidth = carHeight * aspect;
+        float totalSpan = carWidth * train.length;
+        float maxPanShift = Math.max(width * 0.03F, (totalSpan - width * 0.92F) * 0.5F);
+        float left = (width - totalSpan) * 0.5F - (moving ? pan * maxPanShift : 0);
+        for (int i = 0; i < train.length; i++) {
+            float x = left + i * carWidth;
+            float bob = moving ? Mth.sin(time * 12 + i * 0.72F) * carHeight * 0.008F : 0;
+            train[i] = new TrainMenuScene.Car(x, carWidth, carHeight, railY - carHeight + bob, 0, 0);
+            TrainButton button = entries.get(i);
+            button.setX(Math.round(x));
+            button.setWidth(Math.max(1, Math.round(carWidth)));
+        }
+    }
+
+    private float animate(LoadingFx.Spring spring, float target) {
+        if (!motion) spring.snap(target);
+        return LoadingFx.clamp01(spring.step(target, dt));
+    }
+
+    private void renderHeader(GuiGraphics graphics, float intro, float time) {
+        int center = width / 2;
+        int headline = Mth.clamp(Math.round(Mth.lerp(intro, height * 0.112F, height * 0.070F)), 12, 104);
+        int badge = Mth.clamp(height / 36, 7, 25);
+        int top = Math.round(Mth.lerp(intro, height * 0.27F, height * 0.102F));
+        String title = "RICORD RAIL EXPRESS";
+        TitleTypographyAssets.tracked(graphics, title, center, top, headline, width * 4 / 5, IVORY, true);
+        float sweep = (time % 4.4F) / 1.15F;
+        if (motion && sweep < 1) {
+            TitleTypographyAssets.glint(graphics, title, center, top, headline, width * 4 / 5, sweep, 1);
+        }
+        TrainLoadingPresentation.divider(graphics, center, top + headline + 6, Math.min(width / 6, 175), 1);
+        if (intro >= 1) return;
+        float breath = (1 - intro) * (motion ? 0.87F + 0.13F * Mth.sin(time * 2.6F) : 1);
+        int prompt = Math.round(height * 0.785F);
+        int label = Mth.clamp(height / 27, 8, 34);
+        TitleTypographyAssets.draw(graphics, I18n.get("changelog.continue.title"), center, prompt, label,
+                width * 4 / 5, tint(IVORY, breath), true, true);
+        TitleTypographyAssets.draw(graphics, I18n.get("changelog.continue.subtitle"), center, prompt + label + 4, badge,
+                width * 4 / 5, tint(GILT, breath), true, false);
+    }
+
+    private void renderControls(GuiGraphics graphics, int mouseX, int mouseY, float partialTick) {
+        float alpha = motion ? LoadingFx.smoothstep((elapsed - 0.16F) / 0.44F) : 1;
+        renderTelegraphWire(graphics, alpha);
+        for (TrainButton entry : entries) {
+            float delay = entry.kind == Kind.CAR ? (train.length - 1 - entry.index) * 0.085F : 0.23F;
+            entry.reveal = motion ? LoadingFx.smoothstep((elapsed - delay) / 0.31F) : 1;
+            entry.renderWidget(graphics, mouseX, mouseY, partialTick);
+        }
+
+        int size = Mth.clamp(height / 53, 6, 16);
+        int tx = Math.max(5, width / 48), ty = Math.round(height * 0.974F) - size / 2;
+        int footerColor = tint(0xFF9E805E, alpha * 0.72F);
+        TitleTypographyAssets.draw(graphics, version, tx, ty, size, width / 2 - 2 * tx, footerColor, false, false);
+        TitleTypographyAssets.right(graphics, I18n.get("changelog.copyright"), width - tx, ty,
+                size, width / 2 - 2 * tx, footerColor);
+        if (!bulletinOpen && realmsNotificationsScreen != null) {
+            realmsNotificationsScreen.render(graphics, mouseX, mouseY, partialTick);
+        }
+    }
+
+    private void renderTelegraphWire(GuiGraphics graphics, float alpha) {
+        var matrix = graphics.pose().last().pose();
+        var wire = LoadingFx.beginQuads(graphics);
+        int edge = Math.max(2, width / 19);
+        int copper = tint(0xFF7A5C2E, alpha * 0.40F);
+        LoadingFx.putHGradient(wire, matrix, 0, wireY, edge, wireY + 1, 0, copper);
+        LoadingFx.putRect(wire, matrix, edge, wireY, width - edge, wireY + 1, copper);
+        LoadingFx.putHGradient(wire, matrix, width - edge, wireY, width, wireY + 1, copper, 0);
+        for (TrainButton entry : entries) {
+            if (entry.kind == Kind.TOOL && entry.index > 0) {
+                LoadingFx.putDiamond(wire, matrix, entry.getX(), wireY + 0.5F, 1.25F, tint(BRASS, alpha * 0.38F));
+            }
+        }
+        LoadingFx.finishBatch(wire, false);
+    }
+
+    private static void tracked(GuiGraphics graphics, String key, int x, int y, int size, int width,
+                                int color, float alpha, boolean centered) {
+        TitleTypographyAssets.tracked(graphics, I18n.get(key), x, y, size, width, tint(color, alpha), centered);
+    }
+
+    private void renderDrawer(GuiGraphics graphics, float open, int mouseX, int mouseY, float partialTick) {
+        drawerX = width - Math.round(drawerWidth * open);
+        int right = drawerX + drawerWidth;
+        int header = bulletinHeader;
+        graphics.fill(0, 0, width, height, tint(0x09080D, open * 0.67F));
+        graphics.fillGradient(drawerX, 0, right, height, 0xFF29201F, INK);
+        graphics.fillGradient(drawerX + 2, header, right - 4, height, 0xFF211A1B, 0xFF100D13);
+        graphics.fill(drawerX, 0, drawerX + 1, height, BRASS);
+        graphics.fill(drawerX + 3, 0, drawerX + 4, height, 0xFF58412E);
+        graphics.fill(drawerX + 11, header - 5, right - 9, header - 4, BRASS);
+        graphics.fill(drawerX + 11, header - 2, right - 9, header - 1, COPPER);
+        graphics.fill(drawerX + 11, header, right - 9, header + 1, WAX);
+        tracked(graphics, "cinema.starrailexpress.gazette", drawerX + 13, Math.max(4, header / 8),
+                Mth.clamp(header / 7, 6, 17), drawerWidth - 49, GILT, 1, false);
+        tracked(graphics, "changelog.title", drawerX + 13, header / 3 + 2,
+                Mth.clamp(header / 3, 10, 43), drawerWidth - 48, IVORY, 1, false);
+        close.setX(right - close.getWidth() - 8);
+        if (bulletinOpen) close.render(graphics, mouseX, mouseY, partialTick);
+        if (!motion) scroll.snap(scrollTarget);
+        scrollPosition = Mth.clamp(scroll.step(scrollTarget, dt), 0, maxScroll());
+        int top = trackTop(), bottom = trackBottom(), viewportRight = Math.min(width, right - 12);
+        if (bottom <= top || drawerX + 11 >= viewportRight) return;
+        graphics.enableScissor(drawerX + 10, top, viewportRight, bottom);
         try {
-            int baseTextY = y + HEADER_H + 8;
-            int currentY = baseTextY - (int) this.changelogScrollOffset;
-            int clipBottom = y + HEADER_H + 2 + currentBodyH;
-
-            for (ChangelogEntry entry : this.parsedChangelogLines) {
-                if (currentY + entry.totalHeight >= baseTextY - 80 && currentY <= clipBottom + 80) {
-                    var lines = this.font.split(entry.text, cTextMaxW - entry.x);
-                    int offsetY = 0;
-                    for (var line : lines) {
-                        g.drawString(this.font, line,
-                                x + entry.x, currentY + offsetY,
-                                entry.color, entry.shadow);
-                        offsetY += entry.lineHeight;
-                    }
-                }
-                currentY += entry.totalHeight;
+            int contentTop = top - (int) scrollPosition;
+            if (warningHeight > 0) {
+                graphics.fillGradient(drawerX + 10, contentTop, right - 15, contentTop + warningHeight, 0xFF481E28, 0xFF2A1820);
+                graphics.fill(drawerX + 10, contentTop, drawerX + 11, contentTop + warningHeight, SIGNAL);
+            }
+            for (BulletinLine line : bulletinLines) {
+                int y = contentTop + line.y;
+                if (y >= bottom) break;
+                if (y + 12 * bulletinTextScale <= top) continue;
+                if (line.heading) graphics.fill(drawerX + 13, y - 2, right - 19, y - 1, 0x8072563E);
+                var pose = graphics.pose();
+                pose.pushPose();
+                pose.translate(drawerX + 14, y, 0);
+                pose.scale(bulletinTextScale, bulletinTextScale, 1);
+                graphics.drawString(font, line.text, 0, 0, line.color, false);
+                pose.popPose();
             }
         } finally {
-            RenderSystem.disableScissor();
+            graphics.disableScissor();
         }
-
-        // 滚动条
-        if (this.changelogMaxScroll > 0) {
-            int sbW = 6;
-            int sbX = x + cPanelW - sbW - 4;
-            int sbTop = y + HEADER_H + 6;
-            int sbBottom = y + HEADER_H + 2 + currentBodyH - 6;
-            int sbTrackH = sbBottom - sbTop;
-            int thumbH = Math.max(20, (int) (sbTrackH * (visibleH / (float) totalContentH)));
-            float prog = this.changelogScrollOffset / this.changelogMaxScroll;
-            int thumbY = sbTop + (int) (prog * (sbTrackH - thumbH));
-
-            g.fill(sbX, sbTop, sbX + sbW, sbBottom, 0x40FFE8C0);
-            int alpha = this.changelogDragging ? 0xAA : 0x66;
-            g.fill(sbX, thumbY, sbX + sbW, thumbY + thumbH, (alpha << 24) | 0x88C9A84C);
+        if (maxScroll() > 0) {
+            int x = right - 9, thumb = thumbTop();
+            graphics.fill(x, top, x + 3, bottom, COPPER);
+            graphics.fillGradient(x - 1, thumb, x + 4, thumb + thumbHeight(),
+                    thumbOffset >= 0 ? IVORY : GILT, 0xFF8C5B33);
+            graphics.fill(x, thumb + thumbHeight() / 2, x + 3, thumb + thumbHeight() / 2 + 1, WAX);
         }
     }
 
-    // ─────────────────────────────────────────────────────────────────
-    // 日志解析（Markdown 简易子集：#/##/### 标题 + 普通段落）
-    // ─────────────────────────────────────────────────────────────────
-
-    private List<ChangelogEntry> parseChangelogLines(List<String> rawLines) {
-        List<ChangelogEntry> entries = new ArrayList<>();
-        int baseX = 12;
-        int maxW = Math.max(80, cTextMaxW - baseX);
-
-        for (String line : rawLines) {
-            if (line.isEmpty()) {
-                // 空行：仅占 8px
-                entries.add(new ChangelogEntry(Component.literal(""), baseX, 8, 8, 0xC8B898, false));
-                continue;
-            }
-            if (line.startsWith("###")) {
-                Component cmp = Component.literal(line.substring(3).trim())
-                        .withStyle(s -> s.withBold(true));
-                int rows = this.font.split(cmp, maxW).size();
-                entries.add(new ChangelogEntry(cmp, baseX, 14, rows * 14, 0xE8D8B0, false));
-            } else if (line.startsWith("##")) {
-                Component cmp = Component.literal(line.substring(2).trim())
-                        .withStyle(s -> s.withBold(true));
-                int rows = this.font.split(cmp, maxW).size();
-                entries.add(new ChangelogEntry(cmp, baseX, 13, rows * 13, 0xF5E8C8, false));
-            } else if (line.startsWith("#")) {
-                Component cmp = Component.literal(line.substring(1).trim())
-                        .withStyle(s -> s.withBold(true));
-                int rows = this.font.split(cmp, maxW).size();
-                entries.add(new ChangelogEntry(cmp, baseX, 16, rows * 16, 0xFFF4DC, false));
-            } else {
-                Component cmp = Component.literal(line);
-                int rows = this.font.split(cmp, maxW).size();
-                entries.add(new ChangelogEntry(cmp, baseX, 12, rows * 12, 0xC8B898, false));
-            }
-        }
-        return entries;
+    private int trackTop() { return bulletinHeader + 6; }
+    private int trackBottom() { return Math.max(trackTop() + 1, height - 9); }
+    private int maxScroll() { return Math.max(0, bulletinHeight - (trackBottom() - trackTop())); }
+    private int thumbHeight() {
+        int span = trackBottom() - trackTop();
+        return Math.min(span, Math.max(11, span * span / Math.max(1, bulletinHeight)));
+    }
+    private int thumbTop() {
+        int travel = trackBottom() - trackTop() - thumbHeight();
+        return trackTop() + Math.round(travel * scrollPosition / Math.max(1, maxScroll()));
     }
 
-    // ─────────────────────────────────────────────────────────────────
-    // 鼠标 & 键盘事件
-    // ─────────────────────────────────────────────────────────────────
+    private void toggleBulletin(boolean open) {
+        bulletinOpen = open;
+        thumbOffset = -1;
+        updateVisibility();
+        setFocused(open ? close : bulletin);
+        clickSound(1.1F, 0.11F);
+    }
+
+    private void updateVisibility() {
+        for (TrainButton entry : entries) entry.visible = !waitingForContinue && !bulletinOpen;
+        close.visible = bulletinOpen;
+    }
+
+    private void continueToMenu() {
+        waitingForContinue = false;
+        elapsed = MidnightWindowRenderer.motionEnabled() ? 0 : INTRO_SECONDS;
+        resetCamera();
+        updateVisibility();
+        if (soundEnabled()) {
+            minecraft.getSoundManager().play(SimpleSoundInstance.forUI(TMMSounds.AMBIENT_TRAIN_HORN, 1.0F, 0.22F));
+            clickSound(1.16F, 0.16F);
+        }
+    }
 
     @Override
     public boolean keyPressed(int keyCode, int scanCode, int modifiers) {
-        if (waitingForContinue.get()) {
-            startTransition();
+        if (waitingForContinue) { continueToMenu(); return true; }
+        if (bulletinOpen) {
+            switch (keyCode) {
+                case GLFW.GLFW_KEY_ESCAPE -> toggleBulletin(false);
+                case GLFW.GLFW_KEY_HOME -> scrollTarget = 0;
+                case GLFW.GLFW_KEY_END -> scrollTarget = maxScroll();
+                case GLFW.GLFW_KEY_PAGE_UP -> scrollBy(-trackBottom() + trackTop());
+                case GLFW.GLFW_KEY_PAGE_DOWN -> scrollBy(trackBottom() - trackTop());
+                case GLFW.GLFW_KEY_UP -> scrollBy(-22);
+                case GLFW.GLFW_KEY_DOWN -> scrollBy(22);
+                default -> { return super.keyPressed(keyCode, scanCode, modifiers); }
+            }
             return true;
         }
-        if (keyCode == GLFW.GLFW_KEY_ESCAPE)
-            return true;
+        if (keyCode == GLFW.GLFW_KEY_TAB || keyCode == GLFW.GLFW_KEY_LEFT || keyCode == GLFW.GLFW_KEY_RIGHT
+                || keyCode == GLFW.GLFW_KEY_UP || keyCode == GLFW.GLFW_KEY_DOWN) {
+            keyboardTracking = true;
+        }
+        if (getFocused() instanceof TrainButton focused) {
+            switch (keyCode) {
+                case GLFW.GLFW_KEY_LEFT -> { return focusAlongRow(focused, -1); }
+                case GLFW.GLFW_KEY_RIGHT -> { return focusAlongRow(focused, 1); }
+                case GLFW.GLFW_KEY_UP -> { return focusOtherRow(focused, true); }
+                case GLFW.GLFW_KEY_DOWN -> { return focusOtherRow(focused, false); }
+                default -> { }
+            }
+        }
         return super.keyPressed(keyCode, scanCode, modifiers);
     }
 
-    @Override
-    public boolean charTyped(char codePoint, int modifiers) {
-        if (waitingForContinue.get()) {
-            startTransition();
-            return true;
+    private boolean focusAlongRow(TrainButton focused, int direction) {
+        boolean onRail = focused.kind == Kind.CAR;
+        for (int i = entries.indexOf(focused) + direction; i >= 0 && i < entries.size(); i += direction) {
+            TrainButton candidate = entries.get(i);
+            if ((candidate.kind == Kind.CAR) != onRail) break;
+            if (candidate.active && candidate.visible) {
+                setFocused(candidate);
+                break;
+            }
         }
-        return super.charTyped(codePoint, modifiers);
+        return true;
+    }
+
+    private boolean focusOtherRow(TrainButton focused, boolean rail) {
+        if ((focused.kind == Kind.CAR) == rail) return true;
+        int x = focused.centerX();
+        TrainButton nearest = null;
+        int distance = Integer.MAX_VALUE;
+        for (TrainButton entry : entries) {
+            if ((entry.kind == Kind.CAR) != rail || !entry.active || !entry.visible) continue;
+            int dx = Math.abs(entry.centerX() - x);
+            if (dx < distance) {
+                distance = dx;
+                nearest = entry;
+            }
+        }
+        if (nearest != null) setFocused(nearest);
+        return true;
     }
 
     @Override
-    public boolean mouseScrolled(double mouseX, double mouseY,
-            double horizontalAmount, double verticalAmount) {
-        if (waitingForContinue.get())
-            return false;
-
-        // ── 左侧菜单滚动 ──────────────────────────────────────────────
-        if (this.menuMaxScroll > 0
-                && mouseX >= lPanelX && mouseX <= lPanelX + lPanelW
-                && mouseY >= menuViewportTop && mouseY <= menuViewportBottom) {
-            this.menuScrollOffset = Mth.clamp(
-                    (float) (this.menuScrollOffset - verticalAmount * 12.0), 0, this.menuMaxScroll);
-            return true;
-        }
-
-        // ── 右侧日志滚动 ──────────────────────────────────────────────
-        if (showChangelog && this.changelogExpanded && this.changelogMaxScroll > 0) {
-            final int HEADER_H = 24;
-            int maxBodyH = lPanelH - HEADER_H - 2;
-            int currentBodyH = (int) (maxBodyH * this.changelogExpandAnim);
-            if (mouseX >= cPanelX && mouseX <= cPanelX + cPanelW
-                    && mouseY >= lPanelY + HEADER_H + 2
-                    && mouseY <= lPanelY + HEADER_H + 2 + currentBodyH) {
-                this.changelogScrollOffset = Mth.clamp(
-                        (float) (this.changelogScrollOffset - verticalAmount * 16.0),
-                        0, this.changelogMaxScroll);
+    public boolean mouseClicked(double x, double y, int button) {
+        if (waitingForContinue) { continueToMenu(); return true; }
+        if (bulletinOpen) {
+            if (x < drawerX) { toggleBulletin(false); return true; }
+            if (button == 0 && maxScroll() > 0 && x >= drawerX + drawerWidth - 15 && y >= trackTop() && y < trackBottom()) {
+                int top = thumbTop();
+                thumbOffset = y >= top && y < top + thumbHeight() ? y - top : thumbHeight() / 2.0;
+                dragThumb(y);
                 return true;
             }
+            return close.mouseClicked(x, y, button) || x >= drawerX;
         }
-
-        return super.mouseScrolled(mouseX, mouseY, horizontalAmount, verticalAmount);
+        keyboardTracking = false;
+        return super.mouseClicked(x, y, button)
+                || (realmsNotificationsScreen != null && realmsNotificationsScreen.mouseClicked(x, y, button));
     }
 
     @Override
-    public boolean mouseDragged(double mouseX, double mouseY, int button,
-            double dragX, double dragY) {
-        if (button != 0)
-            return super.mouseDragged(mouseX, mouseY, button, dragX, dragY);
-
-        // ── 左侧菜单滚动条拖拽 ────────────────────────────────────────
-        if (this.menuDragging && this.menuMaxScroll > 0) {
-            int totalMenuH = this.menuEntries.size() * MENU_SPACING;
-            int viewportH = menuViewportBottom - menuViewportTop;
-            int sbTrackH = (menuViewportBottom - 4) - (menuViewportTop + 4);
-            int thumbH = Math.max(16, (int) (sbTrackH * (viewportH / (float) totalMenuH)));
-            float delta = (float) (dragY * (this.menuMaxScroll / (float) (sbTrackH - thumbH)));
-            this.menuScrollOffset = Mth.clamp(this.menuScrollOffset + delta, 0, this.menuMaxScroll);
+    public boolean mouseScrolled(double x, double y, double horizontal, double vertical) {
+        if (!bulletinOpen) {
+            if (waitingForContinue || !motion) return super.mouseScrolled(x, y, horizontal, vertical);
+            keyboardTracking = false;
+            wheelPan = Mth.clamp(wheelPan - (float) (horizontal + vertical) * 0.38F, -1.65F, 1.65F);
             return true;
         }
-
-        // ── 右侧日志滚动条拖拽 ────────────────────────────────────────
-        if (this.changelogDragging && this.changelogMaxScroll > 0) {
-            final int HEADER_H = 24;
-            int maxBodyH = lPanelH - HEADER_H - 2;
-            int currentBodyH = (int) (maxBodyH * this.changelogExpandAnim);
-            int visibleH = currentBodyH - 16;
-            int totalContentH = this.parsedChangelogLines.stream()
-                    .mapToInt(e -> e.totalHeight).sum();
-            int sbTrackH = (lPanelY + HEADER_H + 2 + currentBodyH - 6)
-                    - (lPanelY + HEADER_H + 6);
-            int thumbH = Math.max(20, (int) (sbTrackH * (visibleH / (float) totalContentH)));
-            float delta = (float) (dragY * (this.changelogMaxScroll / (float) (sbTrackH - thumbH)));
-            this.changelogScrollOffset = Mth.clamp(
-                    this.changelogScrollOffset + delta, 0, this.changelogMaxScroll);
-            return true;
-        }
-
-        return super.mouseDragged(mouseX, mouseY, button, dragX, dragY);
+        scrollBy((float) (-vertical * 32));
+        return true;
     }
 
     @Override
-    public boolean mouseClicked(double mouseX, double mouseY, int button) {
-        if (waitingForContinue.get()) {
-            startTransition();
-            return true;
-        }
-
-        // ── 右侧日志面板 ──────────────────────────────────────────────
-        if (showChangelog) {
-            final int HEADER_H = 24;
-            int x = cPanelX, y = lPanelY;
-
-            // 标题栏 → 折叠/展开
-            if (mouseX >= x && mouseX <= x + cPanelW
-                    && mouseY >= y && mouseY <= y + HEADER_H) {
-                this.changelogExpanded = !this.changelogExpanded;
-                playClick();
-                return true;
-            }
-
-            // 日志滚动条点击 / 开始拖拽
-            if (this.changelogExpanded && button == 0) {
-                int maxBodyH = lPanelH - HEADER_H - 2;
-                int currentBodyH = (int) (maxBodyH * this.changelogExpandAnim);
-                int sbW = 6;
-                int sbX = x + cPanelW - sbW - 4;
-                int sbTop = y + HEADER_H + 6;
-                int sbBot = y + HEADER_H + 2 + currentBodyH - 6;
-
-                if (mouseX >= sbX && mouseX <= sbX + sbW
-                        && mouseY >= sbTop && mouseY <= sbBot) {
-                    // 点击轨道空白处时：跳转
-                    if (this.changelogMaxScroll > 0) {
-                        int visibleH = currentBodyH - 16;
-                        int totalContentH = this.parsedChangelogLines.stream()
-                                .mapToInt(e -> e.totalHeight).sum();
-                        int sbTrackH = sbBot - sbTop;
-                        int thumbH = Math.max(20,
-                                (int) (sbTrackH * (visibleH / (float) totalContentH)));
-                        float prog = this.changelogScrollOffset / this.changelogMaxScroll;
-                        int thumbY = sbTop + (int) (prog * (sbTrackH - thumbH));
-                        if (mouseY < thumbY || mouseY > thumbY + thumbH) {
-                            float newProg = ((float) mouseY - sbTop - thumbH / 2.0F)
-                                    / (float) (sbTrackH - thumbH);
-                            this.changelogScrollOffset = Mth.clamp(
-                                    newProg * this.changelogMaxScroll, 0, this.changelogMaxScroll);
-                        }
-                    }
-                    this.changelogDragging = true;
-                    return true;
-                }
-            }
-        }
-
-        // ── 左侧菜单滚动条点击 / 开始拖拽 ────────────────────────────
-        if (button == 0 && this.menuMaxScroll > 0) {
-            int totalMenuH = this.menuEntries.size() * MENU_SPACING;
-            int viewportH = menuViewportBottom - menuViewportTop;
-            int sbX = lPanelX + lPanelW - MENU_SB_W - 3;
-            int sbTop = menuViewportTop + 4;
-            int sbBot = menuViewportBottom - 4;
-            int sbTrackH = sbBot - sbTop;
-            int thumbH = Math.max(16, (int) (sbTrackH * (viewportH / (float) totalMenuH)));
-            float prog = this.menuScrollOffset / this.menuMaxScroll;
-            int thumbY = sbTop + (int) (prog * (sbTrackH - thumbH));
-
-            if (mouseX >= sbX && mouseX <= sbX + MENU_SB_W
-                    && mouseY >= sbTop && mouseY <= sbBot) {
-                // 点击轨道空白处：跳转
-                if (mouseY < thumbY || mouseY > thumbY + thumbH) {
-                    float newProg = ((float) mouseY - sbTop - thumbH / 2.0F)
-                            / (float) (sbTrackH - thumbH);
-                    this.menuScrollOffset = Mth.clamp(
-                            newProg * this.menuMaxScroll, 0, this.menuMaxScroll);
-                }
-                this.menuDragging = true;
-                return true;
-            }
-        }
-
-        // ── 菜单项点击（需在视口范围内） ─────────────────────────────
-        for (MenuEntry entry : this.menuEntries) {
-            if (mouseX >= entry.renderX && mouseX <= entry.renderX + entry.renderWidth
-                    && mouseY >= entry.renderY - 2 && mouseY <= entry.renderY + entry.renderHeight
-                    && mouseY >= menuViewportTop && mouseY <= menuViewportBottom) {
-                playClick();
-                entry.onPress.run();
-                return true;
-            }
-        }
-
-        if (super.mouseClicked(mouseX, mouseY, button))
-            return true;
-        return realmsNotificationsEnabled()
-                && this.realmsNotificationsScreen.mouseClicked(mouseX, mouseY, button);
+    public boolean mouseDragged(double x, double y, int button, double dragX, double dragY) {
+        if (button == 0 && thumbOffset >= 0) { dragThumb(y); return true; }
+        return super.mouseDragged(x, y, button, dragX, dragY);
     }
 
     @Override
-    public boolean mouseReleased(double mouseX, double mouseY, int button) {
-        if (button == 0) {
-            this.menuDragging = false;
-            this.changelogDragging = false;
-        }
-        return super.mouseReleased(mouseX, mouseY, button);
+    public boolean mouseReleased(double x, double y, int button) {
+        if (button == 0 && thumbOffset >= 0) { thumbOffset = -1; return true; }
+        return super.mouseReleased(x, y, button);
     }
 
-    // ─────────────────────────────────────────────────────────────────
-    // Screen 回调
-    // ─────────────────────────────────────────────────────────────────
+    private void scrollBy(float amount) { scrollTarget = Mth.clamp(scrollTarget + amount, 0, maxScroll()); }
 
-    @Override
-    public void removed() {
-        SoundManager soundManager = Minecraft.getInstance().getSoundManager();
-        soundManager.stop(ambient_sound);
-        if (this.realmsNotificationsScreen != null)
-            this.realmsNotificationsScreen.removed();
+    private void dragThumb(double y) {
+        int travel = Math.max(1, trackBottom() - trackTop() - thumbHeight());
+        scrollTarget = Mth.clamp((float) ((y - trackTop() - thumbOffset) / travel), 0, 1) * maxScroll();
+        scroll.snap(scrollTarget);
     }
 
     @Override
     public void added() {
         super.added();
-        if (this.realmsNotificationsScreen != null)
-            this.realmsNotificationsScreen.added();
+        if (realmsNotificationsScreen != null) realmsNotificationsScreen.added();
     }
 
-    private boolean realmsNotificationsEnabled() {
-        return this.realmsNotificationsScreen != null;
+    @Override
+    public void removed() {
+        stopAmbience();
+        if (realmsNotificationsScreen != null) realmsNotificationsScreen.removed();
     }
 
-    // ─────────────────────────────────────────────────────────────────
-    // 工具方法
-    // ─────────────────────────────────────────────────────────────────
+    private static boolean soundEnabled() { return !SREClientConfig.instance().disableTitleScreenSound; }
 
-    /**
-     * 开始过渡动画：黑屏渐出 + 播放音效
-     */
-    private void startTransition() {
-        waitingForContinue.set(false);
-        this.isTransitioning = true;
-        this.fadeOutProgress = 0.0F;
-        this.menuAnimProgress = 0.0F;
-
-        // 播放环境音效，带淡入效果
-        playAmbientSoundWithFadeIn();
+    private void stopAmbience() {
+        if (ambientStarted) {
+            minecraft.getSoundManager().stop(ambient_sound);
+            ambientStarted = false;
+        }
     }
 
-    public static int voiceFadeInDuration = 0;
-    public static SimpleSoundInstance ambient_sound = SimpleSoundInstance.forUI(
-            TMMSounds.AMBIENT_TRAIN_OUTSIDE, 0.2f, 0.2F);
+    private record BulletinLine(FormattedCharSequence text, int y, int color, boolean heading) { }
 
-    /**
-     * 播放环境音效并带淡入效果
-     */
-    private void playAmbientSoundWithFadeIn() {
-        if (this.minecraft != null && this.minecraft.getSoundManager() != null) {
-            if (SREClientConfig.instance().disableTitleScreenSound
-                    || SREClientConfig.instance().disableTitleScreenVideoBackground) {
+    private enum Kind { CAR, TOOL, BRAKE, CLOSE }
+
+    private final class TrainButton extends AbstractButton {
+        private final Kind kind;
+        private final int index;
+        private final Runnable action;
+        private final LoadingFx.Spring hover = new LoadingFx.Spring(0, 172, 20);
+        private float reveal = 1, lift, rippleAge = 1;
+        private boolean hoveredBefore, highlightedBefore;
+
+        TrainButton(Kind kind, int index, int x, int y, int width, int height, Component label, Runnable action) {
+            super(x, y, width, height, label);
+            this.kind = kind;
+            this.index = index;
+            this.action = action;
+        }
+
+        @Override
+        public void onPress() {
+            if (kind == Kind.TOOL || kind == Kind.BRAKE) clickSound(1.04F, 0.12F);
+            action.run();
+        }
+
+        @Override
+        public void updateWidgetNarration(NarrationElementOutput output) { defaultButtonNarrationText(output); }
+
+        @Override
+        public void playDownSound(SoundManager manager) { }
+
+        private boolean overCar(double x, double y) {
+            if (kind != Kind.CAR || train[index] == null) return false;
+            TrainMenuScene.Car car = train[index];
+            return x >= car.x() && x < car.x() + car.width() && y >= car.y() + car.height() * 0.16F && y < railY + 4;
+        }
+
+        @Override
+        protected boolean clicked(double x, double y) {
+            return active && visible && (super.clicked(x, y) || overCar(x, y));
+        }
+
+        @Override
+        public boolean isMouseOver(double x, double y) {
+            return active && visible && (super.isMouseOver(x, y) || overCar(x, y));
+        }
+
+        private void updateHover(int x, int y) {
+            boolean pointer = isMouseOver(x, y);
+            if (kind == Kind.CAR && pointer && !hoveredBefore) clickSound(1.27F, 0.10F);
+            hoveredBefore = pointer;
+            isHovered = pointer;
+            boolean highlighted = pointer || visible && active && isFocused();
+            if (kind == Kind.CAR && highlighted && !highlightedBefore) rippleAge = 0;
+            highlightedBefore = highlighted;
+            if (motion) rippleAge = Math.min(1, rippleAge + dt / 0.9F);
+            lift = animate(hover, highlighted ? 1 : 0);
+        }
+
+        @Override
+        protected void renderWidget(GuiGraphics graphics, int mouseX, int mouseY, float delta) {
+            if (reveal <= 0.005F) return;
+            switch (kind) {
+                case CAR -> renderRailLegend(graphics);
+                case TOOL, BRAKE -> renderWireSignal(graphics);
+                case CLOSE -> {
+                    updateHover(mouseX, mouseY);
+                    int size = Math.max(8, getHeight() * 2 / 3);
+                    int center = getX() + getWidth() / 2;
+                    if (lift > 0.01F) {
+                        LoadingFx.fillRadialGlow(graphics, center, getY() + getHeight() / 2F, getWidth() / 2F,
+                                getHeight() / 2F, tint(BRASS, lift * 0.24F), 0, true);
+                    }
+                    TitleTypographyAssets.draw(graphics, "×", center, getY() + (getHeight() - size) / 2,
+                            size, getWidth(), LoadingFx.lerpArgb(lift, IVORY, GILT), true, false);
+                }
+            }
+        }
+
+        private void renderRailLegend(GuiGraphics graphics) {
+            int w = getWidth(), center = centerX();
+            int size = Mth.clamp(height / 19, 7, 36);
+            int minor = Mth.clamp(height / 34, 5, 18);
+            int indexY = railY + Mth.clamp(height / 58, 5, 16);
+            int titleY = indexY + minor + 1;
+            int tagY = titleY + size + 2;
+            boolean alert = index == 1 && SREClient.hasCustomSkinLoaderAndNeedToWarn;
+            int accent = alert || index == 0 ? EMBER : GILT;
+
+            if (lift > 0.01F) {
+                LoadingFx.fillRadialGlow(graphics, center, (indexY + tagY + minor) / 2F, w * 0.61F,
+                        (tagY + minor - indexY) * 0.92F, tint(accent, reveal * lift * 0.16F), 0, true);
+            }
+            LoadingFx.fillRadialGlow(graphics, center, railY + 0.5F, 10 + 10 * lift, 6 + 5 * lift,
+                    tint(accent, reveal * (0.19F + lift * 0.26F)), 0, true);
+            var matrix = graphics.pose().last().pose();
+            var rail = LoadingFx.beginQuads(graphics);
+            float end = w * 0.48F * lift;
+            int lit = tint(GILT, reveal * lift * 0.96F);
+            LoadingFx.putHGradient(rail, matrix, center - end, railY - 0.5F, center, railY + 1, 0, lit);
+            LoadingFx.putHGradient(rail, matrix, center, railY - 0.5F, center + end, railY + 1, lit, 0);
+            if (motion && rippleAge < 1) {
+                float outer = 3.5F + LoadingFx.easeOutCubic(rippleAge) * 19;
+                float thick = Mth.lerp(rippleAge, 2, 0.6F);
+                LoadingFx.putRing(rail, matrix, center, railY + 0.5F, Math.max(1, outer - thick), outer,
+                        tint(accent, (1 - rippleAge) * 0.72F * reveal), 24);
+            }
+            LoadingFx.putDiamond(rail, matrix, center, railY + 0.5F, 4.4F, tint(0xFF0B0A10, reveal));
+            LoadingFx.putDiamond(rail, matrix, center, railY + 0.5F, 3.2F,
+                    tint(LoadingFx.lerpArgb(lift, alert ? SIGNAL : 0xFFF0C878, accent), reveal * 0.98F));
+            LoadingFx.finishBatch(rail, false);
+
+            TitleTypographyAssets.tracked(graphics, "0" + (index + 1), center, indexY, minor, w - 4,
+                    tint(alert ? EMBER : GILT, reveal * 0.88F), true);
+            TitleTypographyAssets.draw(graphics, getMessage().getString(), center, titleY, size, w - 4,
+                    tint(LoadingFx.lerpArgb(lift, IVORY, GILT), reveal), true, false);
+            var pose = graphics.pose();
+            pose.pushPose();
+            pose.translate(center, 0, 0);
+            pose.scale(0.91F + lift * 0.16F, 1, 1);
+            TitleTypographyAssets.tracked(graphics, CAR_TAGS[index], 0, tagY, minor, w - 8,
+                    tint(LoadingFx.lerpArgb(lift, MUTED, accent), reveal * (0.67F + lift * 0.33F)), true);
+            pose.popPose();
+        }
+
+        private void renderWireSignal(GuiGraphics graphics) {
+            boolean isBrake = kind == Kind.BRAKE;
+            int w = getWidth(), h = getHeight();
+            int center = centerX();
+            int accent = isBrake ? EMBER : GILT;
+            float signal = reveal * lift;
+            if (isBrake || signal > 0.01F) {
+                LoadingFx.fillRadialGlow(graphics, center, wireY + 0.5F, Math.min(84, w * 0.63F),
+                        h * 0.74F, tint(accent, (isBrake ? reveal * 0.10F : 0) + signal * 0.24F), 0, true);
+                var matrix = graphics.pose().last().pose();
+                var wire = LoadingFx.beginQuads(graphics);
+                float half = w * 0.43F * lift;
+                float crest = center + (isBrake && motion ? Mth.sin(clock.elapsed() * 4.8F) * half * 0.5F : 0);
+                int lit = tint(accent, signal);
+                LoadingFx.putHGradient(wire, matrix, center - half, wireY, crest, wireY + 1, 0, lit);
+                LoadingFx.putHGradient(wire, matrix, crest, wireY, center + half, wireY + 1, lit, 0);
+                if (isBrake) {
+                    LoadingFx.putDiamond(wire, matrix, center, wireY + 0.5F, 4.8F, tint(WAX, reveal));
+                    LoadingFx.putDiamond(wire, matrix, center, wireY + 0.5F, 3.1F,
+                            tint(LoadingFx.lerpArgb(lift, SIGNAL, 0xFFFF9B84), reveal));
+                }
+                LoadingFx.finishBatch(wire, false);
+            }
+            int top = wireY + 3;
+            int size = Mth.clamp(height / 25, 6, 25);
+            int labelWidth = isBrake ? Math.min(w - 4, Math.max(6, 2 * center - 4)) : w - 5;
+            if (isBrake) {
+                int micro = Mth.clamp(height / 46, 5, 14);
+                TitleTypographyAssets.tracked(graphics, "BRAKE", center, wireY - micro - 5, micro, labelWidth,
+                        tint(EMBER, signal * 0.76F), true);
+            } else {
+                int icon = Mth.clamp(wireY - getY() - 1, 6, 24);
+                CinemaVectorAssets.draw(graphics, TOOL_ICONS[index], center - icon / 2, wireY - icon - 1, icon, icon,
+                        tint(active ? LoadingFx.lerpArgb(lift, BRASS, GILT) : MUTED, reveal));
+            }
+            int labelColor = active ? LoadingFx.lerpArgb(lift, IVORY, isBrake ? 0xFFFFC1AA : GILT) : MUTED;
+            TitleTypographyAssets.draw(graphics, getMessage().getString(), center, top, size, labelWidth,
+                    tint(labelColor, reveal), true, false);
+        }
+
+        private int centerX() {
+            return kind == Kind.BRAKE ? Math.round(train[0].tailLampX()) : getX() + getWidth() / 2;
+        }
+    }
+
+    private void clickSound(float pitch, float volume) {
+        if (soundEnabled()) minecraft.getSoundManager().play(SimpleSoundInstance.forUI(TMMSounds.ITEM_REVOLVER_CLICK, pitch, volume));
+    }
+
+    private static final class TitleAmbience extends SimpleSoundInstance implements TickableSoundInstance {
+        private int fadeTicks;
+
+        TitleAmbience() {
+            super(TMMSounds.AMBIENT_TRAIN_OUTSIDE.getLocation(), SoundSource.AMBIENT,
+                    AMBIENT_VOLUME, 0.95F, RandomSource.create(), true, 0,
+                    Attenuation.NONE, 0.0D, 0.0D, 0.0D, true);
+        }
+
+        void beginFade() {
+            fadeTicks = 1;
+            volume = AMBIENT_VOLUME / 36.0F;
+        }
+
+        @Override
+        public boolean isStopped() {
+            return false;
+        }
+
+        @Override
+        public void tick() {
+            if (fadeTicks <= 0) {
                 return;
             }
-            SoundManager soundManager = this.minecraft.getSoundManager();
-            // 创建音效实例
-
-            soundManager.play(ambient_sound);
-
-            voiceFadeInDuration = 40;
-            // // 使用 Minecraft 的调度器来实现音量淡入
-            // final int fadeSteps = 40; // 淡入步数（约 2 秒）
-            // final float targetVolume = 1.0F;
-            //
-            // for (int i = 0; i < fadeSteps; i++) {
-            // final int step = i;
-            // this.minecraft.execute(() -> {
-            // float progress = (float) step / fadeSteps;
-            // // 使用缓动函数使淡入更平滑
-            // float easedProgress = 1.0F - (1.0F - progress) * (1.0F - progress);
-            // float volume = easedProgress * targetVolume;
-            // minecraft.options.getSoundSourceOptionInstance()
-            // });
-            // }
-        }
-    }
-
-    private void playClick() {
-        this.minecraft.getSoundManager().play(
-                SimpleSoundInstance.forUI(SoundEvents.UI_BUTTON_CLICK, 1.0F));
-    }
-
-    /**
-     * 启用 OpenGL Scissor 裁剪，自动将 GUI 坐标换算为屏幕像素坐标。
-     * 注意：y0/y1 是 GUI 坐标（从上到下），OpenGL Scissor 原点在左下角。
-     */
-    private void enableScissor(int x0, int y0, int x1, int y1) {
-        Window w = this.minecraft.getWindow();
-        double scale = w.getGuiScale();
-        RenderSystem.enableScissor(
-                (int) (x0 * scale),
-                (int) (w.getScreenHeight() - y1 * scale),
-                (int) ((x1 - x0) * scale),
-                (int) ((y1 - y0) * scale));
-    }
-
-    private void drawPanel(GuiGraphics g, int x, int y, int w, int h, int bg, int border) {
-        g.fill(x, y, x + w, y + h, bg);
-        g.fill(x, y, x + w, y + 1, border);
-        g.fill(x, y + h - 1, x + w, y + h, border);
-        g.fill(x, y, x + 1, y + h, border);
-        g.fill(x + w - 1, y, x + w, y + h, border);
-    }
-
-    protected void renderPanorama(GuiGraphics g, float delta) {
-        if (waitingForContinue.get()) {
-            // 黑屏
-            g.fill(0, 0, this.width, this.height, 0xFF000000);
-            return;
-        }
-        if (!SREClientConfig.instance().disableTitleScreenVideoBackground && this.frameAnimRenderer.hasFrames()) {
-            // 使用帧序列动画作为背景，带 panoramaFade 渐入
-            this.frameAnimRenderer.render(g, this.width, this.height,
-                    delta, this.panoramaFade);
-        } else {
-            // 无帧文件时退回全景图
-            PANORAMA.render(g, this.width, this.height, this.panoramaFade, delta);
-        }
-    }
-
-    private static float easeOutCubic(float t) {
-        float f = 1.0F - t;
-        return 1.0F - f * f * f;
-    }
-
-    private static int lerpColor(float t, int a, int b) {
-        t = Mth.clamp(t, 0, 1);
-        int ar = (a >> 16) & 0xFF, ag = (a >> 8) & 0xFF, ab = a & 0xFF;
-        int br = (b >> 16) & 0xFF, bg = (b >> 8) & 0xFF, bb = b & 0xFF;
-        return ((int) Mth.lerp(t, ar, br) << 16)
-                | ((int) Mth.lerp(t, ag, bg) << 8)
-                | (int) Mth.lerp(t, ab, bb);
-    }
-
-    // ─────────────────────────────────────────────────────────────────
-    // 内部数据类
-    // ─────────────────────────────────────────────────────────────────
-
-    private static class ChangelogEntry {
-        final Component text;
-        final int x;
-        final int lineHeight; // 单行高度
-        final int totalHeight; // 换行后总高度
-        final int color;
-        final boolean shadow;
-
-        ChangelogEntry(Component text, int x, int lineHeight, int totalHeight,
-                int color, boolean shadow) {
-            this.text = text;
-            this.x = x;
-            this.lineHeight = lineHeight;
-            this.totalHeight = totalHeight;
-            this.color = color;
-            this.shadow = shadow;
-        }
-    }
-
-    private static class MenuEntry {
-        final Component text;
-        final Runnable onPress;
-        int x, y, index;
-        float hoverAnim = 0.0F;
-        /** 上一帧实际渲染坐标（含动画 + 滚动），用于鼠标命中检测 */
-        int renderX, renderY, renderWidth, renderHeight;
-
-        MenuEntry(Component text, Runnable onPress) {
-            this.text = text;
-            this.onPress = onPress;
+            if (fadeTicks >= 36) {
+                fadeTicks = 0;
+                volume = AMBIENT_VOLUME;
+                return;
+            }
+            fadeTicks++;
+            volume = AMBIENT_VOLUME * (fadeTicks / 36.0F);
         }
     }
 }

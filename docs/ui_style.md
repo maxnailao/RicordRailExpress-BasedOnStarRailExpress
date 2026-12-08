@@ -111,7 +111,7 @@ g.fill(x + 1, y + 1, x + w - 1, y + 2, 0x33FFE8C0);
 
 ## 5. 文字排版
 
-- 字体一律 `Minecraft.getInstance().font`，游戏内面板文字**通常不带阴影**（Title 屏正文无阴影）。
+- 游戏内面板用 `Minecraft.getInstance().font`，正文通常不带阴影。主标题屏和加载页的标题、铭牌和仪表使用 Skija 字体缓存。
 - 层级：
   - 大标题：金色/米色 + **粗体**（`Component.withStyle(ChatFormatting.BOLD)`），可 `pose().scale()` 放大（约 20px 视觉高）。
   - 小节标题：`ChatFormatting.GOLD` + 粗体。
@@ -123,7 +123,7 @@ g.fill(x + 1, y + 1, x + w - 1, y + 2, 0x33FFE8C0);
 - **输入框的占位提示必须套 `SREPanelStyle.hint(...)`**（HINT 色 = MUTED）：原版 `EditBox` 画 hint 用的
   是输入框自己的文字色，不套样式的话占位提示和用户真正输入的内容一模一样，很容易被误认为框里已经有内容。
   同理，自己写搜索框时也要给 hint 带颜色样式（别只写 `setHint(Component.translatable(key))`）。
-- Markdown 简易解析（`#`/`##`/`###` → 不同颜色粗体标题）参考 `StarRailExpressTitleScreen.parseChangelogLines`。
+- Markdown 简易解析（`#`/`##`/`###` → 不同颜色粗体标题）参考 `StarRailExpressTitleScreen.parseBulletin`。
 
 ---
 
@@ -131,10 +131,10 @@ g.fill(x + 1, y + 1, x + w - 1, y + 2, 0x33FFE8C0);
 
 | 效果 | 参数 | 参考 |
 |---|---|---|
-| 元素入场 | `easeOutCubic(t)`，每项延迟 0.08s，水平滑入 22px | Title 菜单项 |
-| hover 过渡 | 每帧插值 `hoverAnim += (target - hoverAnim) * 0.22F` | Title 菜单项 |
-| 面板展开/折叠 | 插值因子 0.18 | Title 日志面板 |
-| 呼吸/脉冲提示 | 正弦波，周期 ~360ms，alpha 0.65~1.0 | Title 继续提示 |
+| 元素入场 | 分批延迟，弹簧驱动位移 | Title 菜单项 |
+| hover 过渡 | 按帧间隔推进弹簧，联动抬升、倾斜与焦点光 | Title 菜单项 |
+| 面板展开/折叠 | 阻尼弹簧 | Title 公报抽屉 |
+| 呼吸/脉冲提示 | 正弦波缓慢调节透明度 | 主标题继续提示 |
 | 倒计时紧张感 | ≤10 秒红色闪烁（`tick % 20 < 10`），≤30 秒橙黄 `0xFFFFAA33`，其余 BLUE | 轮选倒计时 |
 | 色彩过渡 | `blendColors(c1, c2, t)`（ARGB 线性插值） | 各屏通用 |
 
@@ -165,13 +165,14 @@ static int blendColors(int c1, int c2, float t) {
 
 ## 8. 四个样板界面速览
 
-### 8.1 Title 主标题屏（`StarRailExpressTitleScreen`）
-- 背景：CubeMap 全景（`textures/gui/title/background/panorama_[0-5].png`）或 `video/frame_*.png` 帧动画（20 FPS，`FrameAnimationRenderer`，帧间 alpha 混合）。
-  注意：这两类资源**不在本仓库**里 —— 全景图由外部依赖 `sre_resource` 提供（代码里是 `SRE.id("textures/gui/title/background/panorama")`），帧动画从游戏目录 `<gameDir>/video` 读文件系统，不是 jar 内资源。
-- 全屏渐变遮罩 `0x33000000 → 0x88000010`。
-- 左侧菜单面板（宽 30% / [140,230]px）：菜单项逐个滑入（easeOutCubic + 0.08s 间隔），hover 右移 6px、颜色 `0xE8D5A8 → 0xFFF4DC`。
-- 右侧更新日志面板（宽 32%）：标题栏 24px + 可滚动 Markdown 内容，背景 `0x7A1A1008 → 0xCC8B6914`。
-- 黑屏淡出进入游戏：fadeOut 0.025/tick。
+### 8.1 启动加载与主标题屏
+
+- `StarRailLoadingOverlay` 用共享的 `MidnightTrainScene.shared()` 绘制月光、雪峰、远景列车与风雪，`BrassRailProgressRenderer` 用限速弹簧平滑推进的进度驱动黄铜轨道上的机车、三节车厢和四站涟漪（加载期间每帧分批预热 `CinemaVectorAssets` 车体纹理以消除交棒卡顿）；完成时先收起启动标题与轨道，再无缝淡入主标题画面。
+- `StarRailExpressTitleScreen` 每次启动显示一次登车封面，从子页返回时带轻柔暗幕淡入。列车向右行驶，编组从左到右为 01 车尾守车（列车设置）、02 乘务长厢（列车公报）、03 餐车（职业介绍）、04 头等包厢（单人游戏）、05 机车车头（多人游戏）。镜头默认偏向车头，鼠标横移、滚轮及键盘焦点可移动视线。
+- 车厢入口用黄铜轨道上的菱形灯与桥拱内无框铭牌，悬停或聚焦时点亮轨道与车厢。车体、轨道灯和铭牌共用 `AbstractButton` 的激活与旁白。桥下的电报线承载无框工具入口，左端红色退出信号联动车尾灯和制动火星。
+- 公报从右侧滑出，支持滚轮、键盘和拖动滚动条。检测到 CustomSkinLoader 时，乘务长厢的信号灯亮红，公报顶部展示警告。
+- `CinemaVectorAssets`、`TrainCarriageArt` 与 `TitleTypographyAssets` 按需烘焙并缓存 Skija 纹理（五节车体按 2.4:1 等比烘焙并镂空窗格以承接实时内景暖光与正圆动态轮组），资源重载后由渲染线程释放旧纹理。世界生成、地形接收与 `PreWorldUiTheme` 子页共用 `TrainLoadingPresentation.continuousSeconds()` 连续雪幕时钟，区块进度经限速弹簧平滑打孔，进入 3D 世界时通过非暂停 `DepartureExitOverlay` 平滑退去黑边与星盘。
+- `PreWorldUiTheme` 统一限定进世界前子页的背景、柔化淡入流光和控件范围。原版标题和世界内界面各自使用原有主题。
 
 ### 8.2 游戏介绍屏（`RoleIntroduceScreen`）
 - 左列表右详情双栏；顶部模式标签页（ALL 绿 / MURDER 红 / REPAIR 蓝等模式色）。

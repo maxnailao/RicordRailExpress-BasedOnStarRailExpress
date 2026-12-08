@@ -2,7 +2,7 @@ package net.exmo.sre;
 
 import io.wifi.starrailexpress.SRE;
 import net.fabricmc.loader.api.FabricLoader;
-import net.minecraft.resources.ResourceLocation;
+import net.exmo.sre.loading.TitleTypographyAssets;
 import net.minecraft.world.effect.MobEffectInstance;
 import net.minecraft.world.effect.MobEffects;
 
@@ -15,7 +15,6 @@ import java.util.zip.ZipInputStream;
 
 public class EXSREClient {
     public static File CONFIG_PATH = new File(FabricLoader.getInstance().getConfigDir() + "/sre");
-    public static final Path BackgroundTexture = Paths.get(CONFIG_PATH + "/background.png");
     public static final Path GAME_VIDEO_DIR = FabricLoader.getInstance().getGameDir().resolve("video");
     public static final Path MENU_VIDEO_DIR = GAME_VIDEO_DIR.resolve("menu_flow");
     public static final Path LOTTERY_VIDEO_DIR = GAME_VIDEO_DIR.resolve("lottery_starry");
@@ -23,27 +22,12 @@ public class EXSREClient {
     private static final String MENU_VIDEO_ZIP_RESOURCE = "assets/" + SRE.MOD_ID + "/textures/gui/menu/menu_video.zip";
 
     public static MobEffectInstance night_vision_cache_ = new MobEffectInstance(MobEffects.NIGHT_VISION,100,0,false,false,false);
-    public InputStream getBackgroundImage() {
-        String path = "textures/gui/background.png";
-        ResourceLocation loc = SRE.id(path);
-        return Thread.currentThread().getContextClassLoader()
-                .getResourceAsStream("assets/" + loc.getNamespace() + "/" + loc.getPath());
-    }
-
     public void onInitializeClient() {
         if (!CONFIG_PATH.exists()) { // Run when config directory is nonexistant //
             CONFIG_PATH.mkdir(); // Create our custom config directory //
         }
 
-        InputStream background = getBackgroundImage();
-        try {
-            if (background != null) {
-                // 每次启动都用模组内置图强制覆盖，保证加载界面随版本自动更新 //
-                Files.copy(background, BackgroundTexture, StandardCopyOption.REPLACE_EXISTING);
-            }
-        } catch (Exception e) {
-            e.printStackTrace();
-        }
+        TitleTypographyAssets.registerReloadHook();
 
         ensureVideoFramesExtracted();
         ensureMenuVideoFramesExtracted();

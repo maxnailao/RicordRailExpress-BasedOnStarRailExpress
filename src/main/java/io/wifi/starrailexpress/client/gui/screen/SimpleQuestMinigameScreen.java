@@ -1,11 +1,10 @@
 package io.wifi.starrailexpress.client.gui.screen;
 
-import com.mojang.blaze3d.systems.RenderSystem;
 import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.core.BlockPos;
 import net.minecraft.network.chat.Component;
-import net.minecraft.resources.ResourceLocation;
+import io.wifi.starrailexpress.client.ui.SRETheme;
 import net.minecraft.util.Mth;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
@@ -99,7 +98,6 @@ public class SimpleQuestMinigameScreen extends Screen {
     private static final int INTRO_TICKS = 7;
 
     // 原版材质 ResourceLocation
-    private static final ResourceLocation BG_TEXTURE = ResourceLocation.fromNamespaceAndPath("starrailexpress", "textures/gui/background.png");
 
     // 原版物品栈缓存
     private static final ItemStack SPONGE = new ItemStack(Items.SPONGE);
@@ -1029,12 +1027,13 @@ public class SimpleQuestMinigameScreen extends Screen {
         int tvTop = top + 135;
         // 电视机壳
         MinigameUI.roundRect(g, left + 120, tvTop, left + 310, tvTop + 90, 6, 0xFF04070C);
-        // 电视画面：background.png，清晰度控制透明度
-        RenderSystem.enableBlend();
-        RenderSystem.setShaderColor(1f, 1f, 1f, clarity);
-        g.blit(BG_TEXTURE, left + 130, tvTop + 8, 0, 0, 170, 74, 170, 74);
-        RenderSystem.setShaderColor(1f, 1f, 1f, 1f);
-        RenderSystem.disableBlend();
+        int displayX = left + 130, displayY = tvTop + 8;
+        g.fillGradient(displayX, displayY, displayX + 170, displayY + 74, SRETheme.SURFACE_BOTTOM, SRETheme.SURFACE_TOP);
+        int signal = SRETheme.withAlpha(SRETheme.BRASS, Math.round(210 * clarity));
+        for (int line = 0; line < 6; line++) {
+            g.fill(displayX + 12, displayY + 12 + line * 10, displayX + 158, displayY + 13 + line * 10, SRETheme.BORDER);
+        }
+        g.fill(displayX + 12, displayY + 36, displayX + 12 + Math.round(146 * clarity), displayY + 38, signal);
         g.drawCenteredString(font, modeText("hint"), width / 2, top + 55, MUTED);
         // 两个电线枢轴点（电视机上边）
         int[] pivotX = {left + 180, left + 250};
@@ -1289,16 +1288,14 @@ public class SimpleQuestMinigameScreen extends Screen {
         for (int i = 0; i < 9; i++) {
             int bx = boardX + (i % 3) * 42;
             int by = boardY + (i / 3) * 42;
-            MinigameUI.roundRect(g, bx, by, bx + 38, by + 38, 4, 0x553F5574);
+            drawPuzzleTile(g, bx, by, 38, i, true);
         }
         // 渲染已放置的拼图（在正确位置）
         for (Piece piece : pieces) {
             if (piece.placed) {
                 int bx = boardX + (piece.target % 3) * 42;
                 int by = boardY + (piece.target / 3) * 42;
-                int srcU = (piece.target % 3) * 40;
-                int srcV = (piece.target / 3) * 40;
-                g.blit(BG_TEXTURE, bx + 1, by + 1, pieceSize, pieceSize, srcU, srcV, 40, 40, 120, 120);
+                drawPuzzleTile(g, bx + 1, by + 1, pieceSize, piece.target, false);
             }
         }
         // 渲染散落拼图（在左侧）
@@ -1306,9 +1303,19 @@ public class SimpleQuestMinigameScreen extends Screen {
             if (piece.placed) continue;
             int px = Math.round(piece.x);
             int py = Math.round(piece.y);
-            int srcU = (piece.target % 3) * 40;
-            int srcV = (piece.target / 3) * 40;
-            g.blit(BG_TEXTURE, px, py, pieceSize, pieceSize, srcU, srcV, 40, 40, 120, 120);
+            drawPuzzleTile(g, px, py, pieceSize, piece.target, false);
+        }
+    }
+
+    private void drawPuzzleTile(GuiGraphics g, int x, int y, int size, int target, boolean guide) {
+        g.fill(x, y, x + size, y + size, guide ? SRETheme.SURFACE_TOP : SRETheme.SURFACE_BOTTOM);
+        g.renderOutline(x, y, size, size, SRETheme.BORDER);
+        int bar = guide ? SRETheme.GOLD_DIM : SRETheme.BRASS;
+        for (int index = 0; index <= target / 3; index++) {
+            g.fill(x + 6, y + 7 + index * 5, x + 14, y + 9 + index * 5, bar);
+        }
+        for (int index = 0; index <= target % 3; index++) {
+            g.fill(x + 19 + index * 4, y + size - 13, x + 21 + index * 4, y + size - 6, bar);
         }
     }
 
