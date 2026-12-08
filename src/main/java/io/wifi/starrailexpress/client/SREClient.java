@@ -808,6 +808,7 @@ public class SREClient implements ClientModInitializer {
                 }));
         ClientPlayConnectionEvents.INIT.register((handler, client) -> {
             ClientPlayerDataCache.clear();
+            io.wifi.starrailexpress.client.gui.screen.ingame.RoleCardScreen.clearUsedKinds();
             clearCustomContentCaches();
         });
         ClientPlayConnectionEvents.JOIN.register((handler, sender, client) -> {
@@ -834,6 +835,7 @@ public class SREClient implements ClientModInitializer {
             SceneAssetClient.clearRuntime();
             ClientPlayerStatsCache.clear();
             ClientPlayerDataCache.clear();
+            io.wifi.starrailexpress.client.gui.screen.ingame.RoleCardScreen.clearUsedKinds();
             RoleRotationCache.clear();
             io.wifi.starrailexpress.client.gui.OpeningPresentationCoordinator.clear();
             clearCustomContentCaches();
@@ -971,8 +973,13 @@ public class SREClient implements ClientModInitializer {
         ClientPlayNetworking.registerGlobalReceiver(PlayerStatsSyncPayload.ID, (payload, context) -> context.client()
                 .execute(() -> ClientPlayerStatsCache.update(payload.playerUuid(), payload.json())));
         ClientPlayNetworking.registerGlobalReceiver(PlayerDataPartSyncPayload.ID,
-                (payload, context) -> context.client().execute(() -> ClientPlayerDataCache.update(payload.playerUuid(),
-                        payload.part(), payload.json(), payload.updatedAt())));
+                (payload, context) -> context.client().execute(() -> {
+                    ClientPlayerDataCache.update(payload.playerUuid(),
+                            payload.part(), payload.json(), payload.updatedAt());
+                    if ("backpack".equals(payload.part())) {
+                        io.wifi.starrailexpress.client.gui.screen.ingame.RoleCardScreen.onBackpackSynced();
+                    }
+                }));
         ClientPlayNetworking.registerGlobalReceiver(ShowStatsPayload.ID, (payload, context) -> {
             UUID targetPlayerUuid = payload.targetPlayerUuid();
             context.client().execute(() -> {

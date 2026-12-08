@@ -72,51 +72,32 @@ public class TMMRoles {
     /**
      * 自选职业卡黑名单：按职业 {@link ResourceLocation} 的 path 精确禁用（跨命名空间通用）。
      * <p>
-     * 名单里的职业要么是靠转化 / 绑定 / 体系 / 玩法生成的派生职业，要么是被明确禁止自选的职业。
-     * 命中即 {@link #isSelfSelectableRole(SRERole)} 返回 {@code false}，客户端界面与服务端命令同时生效。
-     * 其中 majo / guardian / parasol / nutritionist / mafioso / janitor / qingsuanzhe_morelooseend
-     * 也已带 {@code setSelfSelectable(false)} 标记，这里再列入以保证单一可审计来源。
+     * 仅保留<b>开局不会自然刷新</b>的局内转化 / 召唤 / 修饰符衍生 / 事件专属 / 未开放职业。
+     * 所有可在谋杀模式开局自然刷新（含彩蛋、东方、特殊地图、特殊警长、双向绑定成对）的职业均允许进入自选池，
+     * 并由 {@link io.wifi.starrailexpress.progression.SelfSelectGate} 与
+     * {@link io.wifi.starrailexpress.progression.SelfSelectValidator} 按对局模式、地图、人数、阵营预算及绑定规则严格校验。
      * </p>
      */
     public static final Set<String> SELF_SELECT_DENY_PATHS = Set.of(
-            "jojo", "guest_ghost", "ma_chen_xu", "banyanzhe", "dio", "poisoner",
-            "majo", "shadow_falcon", "witch_accomplice", "convict", "zhuimu_dream", "loose_end",
-            "initiate", "morichika_rinnosuke", "kawashiro_nitori", "furandoru", "super_loose_end",
-            "pilot", "guardian", "jingjiren_wow", "star", "singer", "water_ghost",
-            "diver", "monokuma", "parasol", "nutritionist", "mafioso", "janitor",
-            "pigegade_piggod", "qingsuanzhe_morelooseend",
-            // ── 「必须由别的职业产生」的职业 ──
-            // 权威名单是 SelfSelectGate.GENERATED_ONLY_PATHS（它先于彩蛋例外生效，
-            // 能挡住"彩蛋可直选"的绕过）。这里**再列一遍做双保险**，
-            // 但两边都不允许出现重复元素（Set.of 会抛 IllegalArgumentException）。
-            //   工蜂 / 马蜂       —— 蜂后召唤
-            //   医生 / 锁匠 / 钳工 —— 绑定副职业（毒师→医生、工程师→锁匠、悍匪→钳工）
-            //   猫娘杀手 / 操纵师 / 傀儡师 —— 由别的职业产生
-            //   黑手党 / 清洁工 / 营养师 / 阳伞 —— 教父家族（上面已列，勿重复）
-            //
-            // 注意：gangsters（悍匪）与 fitter（钳工）**已从本名单移除** ——
-            // 按需求这两件要能在自选卡里直接选；它们没有 setSelfSelectable(false)，
-            // 所以移除后即可自选。
-            "bee_worker", "bee_wasp", "doctor", "locksmith",
-            "cat_killer", "manipulator", "puppeteer");
+            // 教父招募转化的家族成员（开局只刷教父）
+            "mafioso", "janitor", "nutritionist", "parasol",
+            // 蜂后复活尸体召唤的蜜蜂成员（开局只刷蜂后）
+            "bee_worker", "bee_wasp",
+            // 局内技能 / 理智 / 击杀 / 修饰符转化衍生的职业
+            "majo", "priest", "remilia_blood_servant", "better_vigilante",
+            "traitor", "monokuma", "cat_killer",
+            // 事件专属与未开放自然刷新的职业
+            "fake_steve", "manipulator",
+            // 亡命徒及其他模式变体
+            "loose_end", "super_loose_end", "tufu_morelooseend", "qingsuanzhe_morelooseend");
 
     /**
-     * 是否可由「自选职业卡」选择。
+     * 是否可由「自选职业卡」（以及平民卡指定职业）选择。
      * <p>
-     * 只允许谋杀模式的职业：排除原版基础职业（{@code VANNILA_ROLES}）、其他模式职业
-     * 与特殊地图限定职业。此外排除不会自然刷新的职业
-     * （{@code defaultMaxCount <= 0}，如操纵师）；彩蛋职业（{@link EggRole}，如迪奥）
-     * 与警长阵营虽默认不刷新，但作为特殊职业/阵营仍允许自选。
-     * </p>
-     * <p>
-     * 注意「特殊地图限定职业」靠 {@link SRERole#isSpecialMapRole()} 判定，
-     * 因此只在特定地图刷新的职业必须注册 {@code setSpecialMapRole(...)}
-     * （监狱图的重刑犯 / 狱警用 {@code PRISON}）。若某个职业的地图门禁只写在
-     * {@code getRoundMaxCount} 里、没打 specialMapRole 标记，就会被这里漏放而可自选。
-     * </p>
-     * <p>
-     * 转化 / 派生生成的职业（如魔女、强化巡警、亡命徒变体、黑手党链）不是地图职业，
-     * 必须显式注册 {@code setSelfSelectable(false)}，见 {@link SRERole#isSelfSelectable()}。
+     * 允许所有可在谋杀模式开局自然刷新的职业（包括普通职业、彩蛋职业、东方职业、特殊地图职业、警长阵营以及开局成对绑定职业），
+     * 排除原版基础职业（{@code VANNILA_ROLES}）、其他模式专属职业（{@code isOtherModeRole()}）、
+     * 显式禁止自选的转化/事件职业（{@code !isSelfSelectable()} 或 {@link #SELF_SELECT_DENY_PATHS}），
+     * 以及既非动态池也无绑定关系且 {@code defaultMaxCount <= 0} 的未启用职业。
      * </p>
      */
     public static boolean isSelfSelectableRole(SRERole role) {
@@ -127,18 +108,23 @@ public class TMMRoles {
         if (SELF_SELECT_DENY_PATHS.contains(role.identifier().getPath())) {
             return false;
         }
-        // 显式声明不可自选（转化 / 派生生成的职业走这里）
+        // 显式声明不可自选（转化 / 派生 / 事件生成的职业走这里）
         if (!role.isSelfSelectable()) {
             return false;
         }
-        // 只允许谋杀模式的职业（对齐 SREMurderGameMode.getAllRoles 的池构建）
-        if (Harpymodloader.VANNILA_ROLES.contains(role)
-                || role.isOtherModeRole()
-                || role.isSpecialMapRole()) {
+        // 只允许谋杀模式体系的职业（排除原版基础职业与其他模式专属职业）
+        if (Harpymodloader.VANNILA_ROLES.contains(role) || role.isOtherModeRole()) {
             return false;
         }
-        // 不会自然刷新的职业不可自选；彩蛋职业（如迪奥）与警长阵营例外。
-        if (role.defaultMaxCount <= 0 && !(role instanceof EggRole) && !role.isVigilanteTeam()) {
+        // 动态刷新池（彩蛋、东方、特殊地图、警长阵营）或开局双向绑定成对职业虽可能 defaultMaxCount <= 0，
+        // 但在满足对应刷新规则时均可自然刷新，因此允许自选并在开局按规则复查。
+        boolean dynamicOrLinkedSpawn = (role instanceof EggRole)
+                || (role instanceof TouhouRole)
+                || role.isSpecialMapRole()
+                || role.isVigilanteTeam()
+                || !role.occupationRoles.isEmpty()
+                || !role.occupationedRoles.isEmpty();
+        if (role.defaultMaxCount <= 0 && !dynamicOrLinkedSpawn) {
             return false;
         }
         return true;

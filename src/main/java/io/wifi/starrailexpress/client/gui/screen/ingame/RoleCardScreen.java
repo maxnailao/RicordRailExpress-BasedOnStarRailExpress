@@ -43,9 +43,36 @@ public class RoleCardScreen extends Screen {
     private int panelX, panelY, panelW, panelH;
     private int tileRowX, tileRowY;
 
-    /** 已使用状态：客户端记录（本客户端会话内有效，重开界面仍显示"已使用"） */
+    /** 已使用状态：客户端记录（结合背包卡片实际扣减/退还同步校正，避免跨局或被服务端拒绝/自动退卡后残留"已使用"） */
     private static final Set<Integer> USED_KINDS = new HashSet<>();
+    private static final java.util.Map<Integer, Integer> EXPECTED_COUNT_AFTER_USE = new java.util.HashMap<>();
+    private static boolean wasGameActive = false;
     private static final int STATUS_USED_COLOR = 0xFF55FF55;
+
+    public static void clearUsedKinds() {
+        USED_KINDS.clear();
+        EXPECTED_COUNT_AFTER_USE.clear();
+    }
+
+    public static void onBackpackSynced() {
+        net.minecraft.client.Minecraft mc = net.minecraft.client.Minecraft.getInstance();
+        if (mc == null || mc.player == null) {
+            return;
+        }
+        var backpack = ClientPlayerDataCache.backpack(mc.player.getUUID());
+        for (int index : new java.util.ArrayList<>(USED_KINDS)) {
+            if (index < 0 || index >= KINDS.length || KINDS[index].type() == null) {
+                continue;
+            }
+            int current = backpack.cards.getOrDefault(KINDS[index].type(), 0);
+            Integer expected = EXPECTED_COUNT_AFTER_USE.get(index);
+            // 服务端拒绝扣卡（人数不足/冷却/上限）或开局自动退卡后，背包实际数量高于扣卡预期值，立即清除"已使用"标记
+            if (expected != null && current > expected) {
+                USED_KINDS.remove(index);
+                EXPECTED_COUNT_AFTER_USE.remove(index);
+            }
+        }
+    }
 
     /** 一张卡面的定义：字、底色、是否彩色、对应阵营、名称、字色 */
     private record CardKind(String glyph, int color, boolean rainbow, FactionCardType type,
@@ -71,6 +98,8 @@ public class RoleCardScreen extends Screen {
     @Override
     protected void init() {
         super.init();
+        syncRoundTransition();
+        onBackpackSynced();
         panelW = width - 16;
         panelH = height - 48;
         panelX = (width - panelW) / 2;
@@ -122,6 +151,7 @@ public class RoleCardScreen extends Screen {
             if (kind.type() != null && minecraft.player != null && minecraft.player.connection != null) {
                 minecraft.player.connection.sendCommand("sre:pass cancel " + kind.type().questKey);
                 USED_KINDS.remove(index);
+                EXPECTED_COUNT_AFTER_USE.remove(index);
                 actionBar("§e已取消使用：" + kind.name() + "（已退回）");
             } else {
                 actionBar("§a本局已使用" + kind.name());
@@ -147,9 +177,27 @@ public class RoleCardScreen extends Screen {
             return;
         }
         if (minecraft.player != null && minecraft.player.connection != null) {
+            int before = countOf(kind);
             minecraft.player.connection.sendCommand("sre:pass activate " + kind.type().questKey);
             USED_KINDS.add(index);
-            actionBar("§a已使用：" + kind.name());
+            EXPECTED_COUNT_AFTER_USE.put(index, Math.max(0, before - 1));
+            actionBar("§a已请求使用：" + kind.name());
+        }
+    }
+
+    private void syncRoundTransition() {
+        try {
+            if (minecraft != null && minecraft.level != null) {
+                var game = io.wifi.starrailexpress.cca.SREGameWorldComponent.KEY.get(minecraft.level);
+                boolean active = game != null
+                        && game.getGameStatus() == io.wifi.starrailexpress.cca.SREGameWorldComponent.GameStatus.ACTIVE;
+                if (active && !wasGameActive) {
+                    // 新一局正式开局，上一局大厅使用的占位已结算或退回，重置界面标记
+                    clearUsedKinds();
+                }
+                wasGameActive = active;
+            }
+        } catch (Throwable ignored) {
         }
     }
 

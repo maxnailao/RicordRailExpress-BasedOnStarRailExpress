@@ -19,7 +19,7 @@ import org.jetbrains.annotations.Nullable;
 
 import java.util.ArrayList;
 import java.util.Collections;
-import java.util.HashMap;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
@@ -32,19 +32,38 @@ public final class PendingRoleCards {
         }
     }
 
-    private static final Map<UUID, Claim<SRERole>> SELF_SELECT = new HashMap<>();
-    private static final Map<UUID, Claim<FactionCardType>> FACTION = new HashMap<>();
+    /** 使用 LinkedHashMap 严格保留玩家先来后到的选卡顺序。 */
+    private static final Map<UUID, Claim<SRERole>> SELF_SELECT = new LinkedHashMap<>();
+    private static final Map<UUID, Claim<FactionCardType>> FACTION = new LinkedHashMap<>();
     /** 平民卡指定的平民职业（与 {@link #FACTION} 里同一条 CIVILIAN 占位配套）。 */
-    private static final Map<UUID, Claim<SRERole>> CIVILIAN_CHOICE = new HashMap<>();
+    private static final Map<UUID, Claim<SRERole>> CIVILIAN_CHOICE = new LinkedHashMap<>();
 
     private PendingRoleCards() {
     }
 
     public static void record(ServerPlayer player, SRERole role) {
-        Claim<SRERole> previous = SELF_SELECT.get(player.getUUID());
+        Claim<SRERole> previous = SELF_SELECT.remove(player.getUUID());
         SELF_SELECT.put(player.getUUID(), new Claim<>(role,
                 previous == null ? DailyCardUsage.today() : previous.usageDay(),
                 previous == null ? null : previous.round()));
+    }
+
+    /** 按先来后到顺序返回当前所有待生效自选卡的玩家 UUID 快照。 */
+    public static List<UUID> claimOrder() {
+        return new ArrayList<>(SELF_SELECT.keySet());
+    }
+
+    /** 是否有任意玩家通过平民卡预选了指定职业。 */
+    public static boolean hasPendingCivilianChoice(@Nullable SRERole role) {
+        if (role == null) {
+            return false;
+        }
+        for (Claim<SRERole> claim : CIVILIAN_CHOICE.values()) {
+            if (claim != null && claim.target() == role) {
+                return true;
+            }
+        }
+        return false;
     }
 
     public static boolean isPending(UUID uuid, SRERole role) {
@@ -96,12 +115,47 @@ public final class PendingRoleCards {
     }
 
     public static void beginRound(ServerLevel level, List<ServerPlayer> participants) {
+        SREGameWorldComponent gameComp = SREGameWorldComponent.KEY.get(level);
+        io.wifi.starrailexpress.api.GameMode mode = gameComp == null ? null : gameComp.getGameMode();
+        boolean supportsRoleCards = mode == null || mode.supportsRoleCards();
+
         // A claim bought during an active game belongs to the next round, not its end event.
         bindRound(SELF_SELECT, level);
         bindRound(FACTION, level);
         bindCivilianChoices(level);
+
+        if (!supportsRoleCards) {
+            Component modeName = mode.getName();
+            Component factionReason = Component.translatable("message.sre.pass.faction.wrong_mode", modeName);
+            for (ServerPlayer player : level.getServer().getPlayerList().getPlayers()) {
+                Claim<SRERole> self = SELF_SELECT.get(player.getUUID());
+                if (self != null && self.round() == level) {
+                    Component selfReason = Component.translatable("message.sre.pass.selfselect_wrong_mode",
+                            Harpymodloader.getRoleName(self.target()), modeName);
+                    SelfSelectClaimService.refundAndNotify(player, self.target(), selfReason);
+                }
+                Claim<FactionCardType> faction = FACTION.get(player.getUUID());
+                if (faction != null && faction.round() == level) {
+                    refundFaction(player, factionReason);
+                } else {
+                    clearStaleCivilianChoice(player.getUUID(), level);
+                }
+            }
+            SELF_SELECT.entrySet().removeIf(e -> e.getValue().round() == level);
+            FACTION.entrySet().removeIf(e -> e.getValue().round() == level);
+            CIVILIAN_CHOICE.entrySet().removeIf(e -> e.getValue().round() == level);
+            // 非支持模式彻底清理强制占位状态，防止跨局残留或误判消耗
+            Harpymodloader.FORCED_MODDED_ROLE.clear();
+            Harpymodloader.FORCED_MODDED_ROLE_FLIP.clear();
+            PlayerRoleWeightManager.ForcePlayerTeam.entrySet()
+                    .removeIf(e -> e.getValue() != null && e.getValue().type() == ForceTeamType.CARD);
+            restoreNextRoundClaims(level.getServer());
+            return;
+        }
+
         // 局数冷却：先消耗上一局留下的 1 局，再处理本局占位
         BackpackManager.tickCooldownRounds(participants);
+
         // 杀手卡名额：本局杀手人数 - 2，超出者随机淘汰并退卡（不按先来后到）
         applyKillerCardLimit(level, participants);
         for (ServerPlayer player : level.getServer().getPlayerList().getPlayers()) {
@@ -117,6 +171,10 @@ public final class PendingRoleCards {
             }
             Claim<FactionCardType> faction = FACTION.get(player.getUUID());
             if (faction != null && faction.round() == level) {
+                if (mode != null && !mode.isFactionCardAllowed(faction.target())) {
+                    refundFaction(player, Component.translatable("message.sre.pass.faction.wrong_mode", mode.getName()));
+                    continue;
+                }
                 // 平民卡已经指定了具体职业：交给 SelfSelectValidator 精确落位，
                 // 不再写「强制平民阵营」（否则可能被随机成另一个平民职业）
                 boolean hasCivilianChoice = faction.target() == FactionCardType.CIVILIAN
@@ -318,6 +376,22 @@ public final class PendingRoleCards {
     public static void cancelRound(ServerLevel level) {
         for (ServerPlayer player : level.getServer().getPlayerList().getPlayers()) {
             refundRound(player, level);
+        }
+    }
+
+    /** 在本局角色分配完毕并清空强制表后，把局内为「下一局」新购买（round == null）的自选占位重新写回，防止被他人重复抢占。 */
+    public static void restoreNextRoundClaims(@Nullable net.minecraft.server.MinecraftServer server) {
+        if (server == null) {
+            return;
+        }
+        for (Map.Entry<UUID, Claim<SRERole>> entry : SELF_SELECT.entrySet()) {
+            Claim<SRERole> claim = entry.getValue();
+            if (claim != null && claim.round() == null && claim.target() != null) {
+                ServerPlayer player = server.getPlayerList().getPlayer(entry.getKey());
+                if (player != null) {
+                    Harpymodloader.addToForcedRoles(claim.target(), player);
+                }
+            }
         }
     }
 

@@ -1893,7 +1893,7 @@ public class ModRoles {
             .registerRole(new ManipulatorRole(MANIPULATOR_ID, new Color(90, 20, 61).getRGB(), false,
                     true, SRERole.MoodType.FAKE, Integer.MAX_VALUE, true)
                     .setComponentKey(ManipulatorPlayerComponent.KEY))
-            .setComponentKey(ModComponents.MANIPULATOR).setDefaultMax(0);
+            .setComponentKey(ModComponents.MANIPULATOR).setDefaultMax(0).setSelfSelectable(false);
     public static SRERole PHANTOM = TMMRoles
             .registerRole(new NormalRole(PHANTOM_ID, new Color(80, 5, 5, 192).getRGB(), false,
                     true, SRERole.MoodType.FAKE, Integer.MAX_VALUE, true) {
@@ -3037,7 +3037,8 @@ public class ModRoles {
             .setCanBeRandomedByOtherRoles(false)
             .setCanSetSpawnInfoInConfig(false)
             .setDefaultMax(0)
-            .setEventNeutral(true);
+            .setEventNeutral(true)
+            .setSelfSelectable(false);
 
     /**
      * 预备魔女（pre_witch）—— 特殊中立阵营，仅在魔女监牢地图刷新。
@@ -3303,7 +3304,8 @@ public class ModRoles {
             .setDefaultMax(0)
             .setCanBeRandomedByOtherRoles(false)
             .setCanSetSpawnInfoInConfig(false)
-            .setHiddenForRoleRotation(true);
+            .setHiddenForRoleRotation(true)
+            .setSelfSelectable(false);
 
     /**
      * 强盗角色 - 杀手阵营
@@ -3371,7 +3373,7 @@ public class ModRoles {
             false,
             SRERole.MoodType.REAL,
             TMMRoles.CIVILIAN.getMaxSprintTime(),
-            false)).setCanSeeCoin(true).setDefaultMax(0);
+            false)).setCanSeeCoin(true).setDefaultMax(1);
 
     public static SRERole BLOOD_FEUDIST = TMMRoles.registerRole(new NormalRole(
             BLOOD_FEUDIST_ID, // 角色 ID
@@ -3514,6 +3516,7 @@ public class ModRoles {
             .setCanUseInstinct(false) // 不能使用杀手直觉
             .setCanSeeCoin(true)
             .setDefaultMax(0)
+            .setSelfSelectable(false)
             .setCanBeRandomedByOtherRoles(false).addBothRelatedModifier(SEModifiers.BLACK_WHITE);
 
     // ─────────────────────── 信使 Courier ───────────────────────
@@ -3729,8 +3732,7 @@ public class ModRoles {
             .setCanBeRandomedByOtherRoles(false)
             // 默认不参与刷新：每局由 InitModRolesMax 按概率决定，刷新时监护人由关联职业展开补齐
             .setDefaultMax(0)
-            // 由概率刷新 / 关联职业成对产生，不允许用自选卡直接指定
-            .setSelfSelectable(false);
+            .setDefaultEnableNeededPlayerCount(8);
 
     /**
      * 监护人角色 - 平民阵营
@@ -3754,10 +3756,9 @@ public class ModRoles {
             .setComponentKey(ModComponents.GUARDIAN)
             .setOccupiedRoleCount(2)
             .setCanBeRandomedByOtherRoles(false)
-            // 默认不参与刷新：只能作为智力障碍患者的关联职业成对出现
+            // 默认不参与刷新：只能作为智力障碍患者的关联职业成对出现；自选时会通过双向关联一并带出患者
             .setDefaultMax(0)
-            // 只作为关联职业与智力障碍患者成对出现，不允许用自选卡直接指定
-            .setSelfSelectable(false);
+            .setDefaultEnableNeededPlayerCount(8);
 
     /**
      * 钓鱼佬角色 - 平民阵营
@@ -4616,6 +4617,7 @@ public class ModRoles {
             .setCanSeeTime(true)
             .setCanSeeCoin(true)
             .setOccupiedRoleCount(0)
+            .setDefaultEnableNeededPlayerCount(8)
             .setCanAutoAddMoney(false);
 
     /**
@@ -4649,6 +4651,7 @@ public class ModRoles {
             .setCanSeeTime(true)
             .setCanSeeCoin(true)
             .setOccupiedRoleCount(0)
+            .setDefaultEnableNeededPlayerCount(8)
             .setCanAutoAddMoney(false);
 
     /**
@@ -4852,6 +4855,7 @@ public class ModRoles {
                             return items;
                         }
                     }.setComponentKey(org.agmas.noellesroles.game.roles.neutral.kidnapper.KidnapperPlayerComponent.KEY))
+            .setNeutrals(true)
             .setCanSeeCoin(true)
             .setCanUseInstinct(true) // 绑匪本能：透视所有玩家（粉色），被绑架人质为红色
             .setCanIgnoreBlackout(true); // 黑灯免疫：熄灯不再给绑匪施加失明/黑暗（减速）
@@ -4915,6 +4919,7 @@ public class ModRoles {
         // 设置鹈鹕与纵火犯互斥
         ModRoles.PELICAN.addTwoWayOpposingRole(SERoles.ARSONIST);
         org.agmas.harpymodloader.modded_murder.RoleAssignmentManager.addOccupationRole(SERoles.ARSONIST, FIREFIGHTER);
+        org.agmas.harpymodloader.modded_murder.RoleAssignmentManager.addOccupationRole(FIREFIGHTER, SERoles.ARSONIST);
         SERoles.ARSONIST.addBothRelatedRole(FIREFIGHTER);
         // 设置鹈鹕与秉烛人互斥
         ModRoles.PELICAN.addTwoWayOpposingRole(ModRoles.CANDLE_BEARER);

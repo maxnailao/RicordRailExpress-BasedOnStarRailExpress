@@ -224,6 +224,13 @@ public final class ProgressionCommand {
                         false);
                 return 0;
             }
+            case ROLE_DISABLED -> {
+                player.displayClientMessage(
+                        Component.translatable("message.sre.pass.selfselect_role_disabled",
+                                Harpymodloader.getRoleName(role)),
+                        false);
+                return 0;
+            }
             default -> {
                 return 0;
             }

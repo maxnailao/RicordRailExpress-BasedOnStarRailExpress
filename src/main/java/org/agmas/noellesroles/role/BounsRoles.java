@@ -153,7 +153,8 @@ public class BounsRoles {
         public ResourceLocation getPsychoSkin(Player player, boolean isSlim) {
             return SRE.id("textures/entity/custom_psycho/cat_killer.png");
         }
-    }).setCanSeeTime(true).setCanSeeCoin(true).setDefaultMax(0).setCanBeRandomedByOtherRoles(false);
+    }).setCanSeeTime(true).setCanSeeCoin(true).setDefaultMax(0).setCanBeRandomedByOtherRoles(false)
+            .setSelfSelectable(false);
     public static SRERole CAT_NECROMANCER = TMMRoles.registerRole(new EggRole(
             SRE.wifiId("cat_necromancer"), // 角色 ID
             new Color(255, 174, 201).getRGB(), // 粉色 - 猫娘~
@@ -279,6 +280,7 @@ public class BounsRoles {
             .setNeutrals(true)
             .setCanSetSpawnInfoInConfig(false)
             .setDefaultMax(0)
+            .setSelfSelectable(false)
             .addBothRelatedRole(BEE_QUEEN)
             .setCanUseInstinct(true);
 
@@ -297,6 +299,7 @@ public class BounsRoles {
             .setNeutrals(true)
             .setCanSetSpawnInfoInConfig(false)
             .setDefaultMax(0)
+            .setSelfSelectable(false)
             .addBothRelatedRole(BEE_QUEEN)
             .setCanUseInstinct(true);
 

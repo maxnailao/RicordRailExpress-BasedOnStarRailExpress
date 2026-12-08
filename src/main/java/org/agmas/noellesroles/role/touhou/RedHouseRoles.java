@@ -79,6 +79,7 @@ public class RedHouseRoles {
       .setCanBeRandomedByOtherRoles(false)
       .setNeutralForKiller(true)
       .setDefaultMax(0)
+      .setSelfSelectable(false)
       .setCanSetSpawnInfoInConfig(false)
       .setCanUseInstinct(true)
       .setCanIgnoreBlackout(true)

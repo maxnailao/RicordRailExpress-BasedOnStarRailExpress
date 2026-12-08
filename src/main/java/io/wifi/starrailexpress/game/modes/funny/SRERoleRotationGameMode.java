@@ -54,6 +54,21 @@ public class SRERoleRotationGameMode extends SREMurderGameMode {
         return true;
     }
 
+    @Override
+    public int getSelfSelectKillerBudget(int playerCount) {
+        return Math.max(1, org.agmas.harpymodloader.commands.RoleCountManager.getKillerCount(playerCount));
+    }
+
+    @Override
+    public int getSelfSelectVigilanteBudget(int playerCount) {
+        return Math.max(0, org.agmas.harpymodloader.commands.RoleCountManager.getVigilanteCount(playerCount));
+    }
+
+    @Override
+    public int getSelfSelectNeutralBudget(int playerCount) {
+        return Math.max(0, org.agmas.harpymodloader.commands.RoleCountManager.getNeutralCount(playerCount));
+    }
+
     // 静态注册网络接收器。同时处理 SRERoleRotationGameMode 和 SRERoleRotationSingleSelectGameMode。
     public static void registerServerPacketRecievers() {
         ServerPlayNetworking.registerGlobalReceiver(RoleRotationSelectC2SPacket.TYPE, (packet, context) -> {
@@ -226,6 +241,7 @@ public class SRERoleRotationGameMode extends SREMurderGameMode {
         Harpymodloader.FORCED_MODDED_ROLE_FLIP.clear();
         Harpymodloader.FORCED_MODDED_MODIFIER.clear();
         PlayerRoleWeightManager.ForcePlayerTeam.clear();
+        io.wifi.starrailexpress.progression.PendingRoleCards.restoreNextRoundClaims(world.getServer());
     }
 
     private void completeRoleSelection(ServerLevel world, SREGameWorldComponent gameComp,

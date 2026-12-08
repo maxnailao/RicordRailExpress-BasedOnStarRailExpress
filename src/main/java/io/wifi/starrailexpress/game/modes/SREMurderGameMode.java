@@ -185,6 +185,7 @@ public class SREMurderGameMode extends GameMode {
         Harpymodloader.FORCED_MODDED_ROLE_FLIP.clear();
         Harpymodloader.FORCED_MODDED_MODIFIER.clear();
         PlayerRoleWeightManager.ForcePlayerTeam.clear();
+        io.wifi.starrailexpress.progression.PendingRoleCards.restoreNextRoundClaims(serverWorld.getServer());
     }
 
     // 执行指定函数的辅助方法
@@ -477,17 +478,27 @@ public class SREMurderGameMode extends GameMode {
             RoleAssignmentPool vigilantePool, RoleAssignmentPool civilianPool, boolean haveOccupationRoles,
             List<SRERole> forcedRoles,
             int maxDepth) {
-        // 第一步，减少强制职业
-        if (forcedRoles != null) {
-            for (var role : forcedRoles) {
-                if (role.isKiller()) {
-                    killerPool.removeRoleCount(role, 1);
-                } else if (role.isNeutrals()) {
-                    neutralsPool.removeRoleCount(role, 1);
-                } else if (role.isVigilanteTeam()) {
-                    vigilantePool.removeRoleCount(role, 1);
-                } else {
-                    civilianPool.removeRoleCount(role, 1);
+        // 第一步，从各池中扣除强制职业及其双向绑定同伴与互斥职业，防止随机池抽到重复同伴或与强制组互斥的职业
+        List<SRERole> reservedForPools = List.of();
+        if (forcedRoles != null && !forcedRoles.isEmpty()) {
+            reservedForPools = haveOccupationRoles
+                    ? RoleAssignmentManager.getRequiredRoles(forcedRoles)
+                    : forcedRoles;
+            if (reservedForPools.isEmpty()) {
+                reservedForPools = forcedRoles;
+            }
+            for (var role : reservedForPools) {
+                killerPool.removeRoleCount(role, 1);
+                neutralsPool.removeRoleCount(role, 1);
+                vigilantePool.removeRoleCount(role, 1);
+                civilianPool.removeRoleCount(role, 1);
+                for (var opposing : role.opposingRoles) {
+                    if (opposing != null) {
+                        killerPool.removeRoleCount(opposing, 1000);
+                        neutralsPool.removeRoleCount(opposing, 1000);
+                        vigilantePool.removeRoleCount(opposing, 1000);
+                        civilianPool.removeRoleCount(opposing, 1000);
+                    }
                 }
             }
         }
@@ -530,7 +541,10 @@ public class SREMurderGameMode extends GameMode {
         if (leaderDrawn > 0) {
             boolean hasOtherNonKillerNeutral = assignedNatures.stream()
                     .anyMatch(r -> r != null && !ModRoles.LEADER_ID.equals(r.identifier())
-                            && PlayerRoleWeightManager.getRoleType(r) == 2);
+                            && PlayerRoleWeightManager.getRoleType(r) == 2)
+                    || reservedForPools.stream()
+                            .anyMatch(r -> r != null && !ModRoles.LEADER_ID.equals(r.identifier())
+                                    && PlayerRoleWeightManager.getRoleType(r) == 2);
             if (!hasOtherNonKillerNeutral) {
                 assignedNatures.removeIf(r -> r != null && ModRoles.LEADER_ID.equals(r.identifier()));
                 assignedNatures.addAll(neutralsPool.selectRoles((int) leaderDrawn,
@@ -538,9 +552,10 @@ public class SREMurderGameMode extends GameMode {
             }
         }
 
-        // 第三步：计算平民数量（只分配基础非平民角色，不包含补充的平民角色）
+        // 第三步：计算平民数量（扣除所有特殊阵营抽选数，以及强制职业和它们已预留的绑定同伴人头数）
         int assignedSpecialCount = assignedKillers.size() + assignedVigilantes.size() + assignedNatures.size();
-        int civilianCount = playerSize - assignedSpecialCount - forcedRoleSize;
+        int reservedHeadCount = Math.max(forcedRoleSize, reservedForPools.size());
+        int civilianCount = Math.max(0, playerSize - assignedSpecialCount - reservedHeadCount);
 
         civilianPool.setIgnoreRoleOccupiedCount(true);
         List<SRERole> assignedCivilians = civilianPool.selectRoles(civilianCount);
@@ -602,12 +617,12 @@ public class SREMurderGameMode extends GameMode {
         }
         // Required roles include shared companions once and both heads of self-bound roles.
         for (SRERole role : reservedRoles) {
-            int occupied = Math.max(1, role.getOccupiedRoleCount());
-            if (role.canUseKiller()) {
+            int occupied = io.wifi.starrailexpress.progression.SelfSelectGate.getExpandedSlotCost(role);
+            if (io.wifi.starrailexpress.progression.SelfSelectGate.isKillerPoolRole(role)) {
                 killerCount -= occupied;
-            } else if (role.isVigilanteTeam()) {
+            } else if (io.wifi.starrailexpress.progression.SelfSelectGate.isVigilantePoolRole(role)) {
                 vigilanteCount -= occupied;
-            } else if (!role.isInnocent()) {
+            } else if (io.wifi.starrailexpress.progression.SelfSelectGate.isNeutralPoolRole(role)) {
                 neutralsCount -= occupied;
             }
         }

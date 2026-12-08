@@ -68,7 +68,7 @@ public class TraitorAndModifiers {
         public List<io.wifi.starrailexpress.util.ShopEntry> getShopEntries() {
             return new ArrayList<>();
         }
-    }).setDefaultMax(0).setCanBeRandomedByOtherRoles(false);
+    }).setDefaultMax(0).setCanBeRandomedByOtherRoles(false).setSelfSelectable(false);
 
     // ==================== 修饰符定义 ====================
 

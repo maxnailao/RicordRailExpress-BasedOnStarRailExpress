@@ -223,7 +223,11 @@ public class SREEvilWarGameMode extends WTLooseEndsGameMode {
             }
             gameWorldComponent.addRole(player, role);
         }
+        Harpymodloader.FORCED_MODDED_ROLE.clear();
         Harpymodloader.FORCED_MODDED_ROLE_FLIP.clear();
+        Harpymodloader.FORCED_MODDED_MODIFIER.clear();
+        org.agmas.harpymodloader.modded_murder.PlayerRoleWeightManager.ForcePlayerTeam.clear();
+        io.wifi.starrailexpress.progression.PendingRoleCards.restoreNextRoundClaims(players.getFirst().getServer());
     }
 
     /** 为邪恶战争特定职业添加特有物品 */

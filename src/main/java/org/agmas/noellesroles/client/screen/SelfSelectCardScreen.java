@@ -435,12 +435,7 @@ public class SelfSelectCardScreen extends Screen {
     }
 
     private static int roleFactionType(SRERole role) {
-        if (role.isVigilanteTeam()) return 5;
-        if (role.isInnocent()) return 1;
-        if (role.isNeutrals() && !role.isNeutralForKiller()) return 2;
-        if (role.isNeutrals() && role.isNeutralForKiller()) return 3;
-        if (role.canUseKiller()) return 4;
-        return -1;
+        return org.agmas.harpymodloader.modded_murder.PlayerRoleWeightManager.getRoleType(role);
     }
 
     /** 该职业本局名额是否已满（按 ROLE_MAX；自己已占的不算冲突） */
@@ -473,21 +468,21 @@ public class SelfSelectCardScreen extends Screen {
      * <p>人数门槛同样只在"已知人数"时生效，拿不到就不拦，交给服务端裁决。
      */
     private io.wifi.starrailexpress.progression.SelfSelectGate.Deny denyReason(SRERole role) {
-        // 「必须由别的职业产生」的职业（蜂后召唤的工蜂/马蜂、教父的家族成员、
-        // 猫娘杀手、操纵师…）先拦下 —— 与彩蛋例外无关
-        if (io.wifi.starrailexpress.progression.SelfSelectGate.isGeneratedOnly(role)) {
+        if (!io.wifi.starrailexpress.progression.SelfSelectGate.isBaseSelectable(role)) {
             return io.wifi.starrailexpress.progression.SelfSelectGate.Deny.NOT_SELECTABLE;
         }
-        boolean special = role instanceof io.wifi.starrailexpress.api.EggRole || role.isSpecialMapRole();
-        if (!special && !TMMRoles.isSelfSelectableRole(role)) {
-            return io.wifi.starrailexpress.progression.SelfSelectGate.Deny.NOT_SELECTABLE;
-        }
-        int min = io.wifi.starrailexpress.progression.SelfSelectGate.minPlayers(role);
         int online = knownPlayerCount();
-        if (min > 0 && online > 0 && online < min) {
-            return io.wifi.starrailexpress.progression.SelfSelectGate.Deny.PLAYER_COUNT;
+        if (online > 0) {
+            int min = io.wifi.starrailexpress.progression.SelfSelectGate.minPlayers(role);
+            if (min > 0 && online < min) {
+                return io.wifi.starrailexpress.progression.SelfSelectGate.Deny.PLAYER_COUNT;
+            }
+            int max = io.wifi.starrailexpress.progression.SelfSelectGate.maxPlayers(role);
+            if (max >= 0 && online > max) {
+                return io.wifi.starrailexpress.progression.SelfSelectGate.Deny.PLAYER_COUNT;
+            }
         }
-        // 地图：选卡阶段还不知道（要等投票），故意不判
+        // 地图与游戏模式在选卡后投票决定，留到服务端开局复查，不满足自动退卡
         return io.wifi.starrailexpress.progression.SelfSelectGate.Deny.NONE;
     }
 

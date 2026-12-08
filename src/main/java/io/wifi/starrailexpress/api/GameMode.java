@@ -812,4 +812,53 @@ public abstract class GameMode {
     public boolean canHaveMeetingVote() {
         return true;
     }
+
+    /**
+     * 本游戏模式是否支持使用职业卡（含自选职业卡与阵营卡）。
+     * 仅限谋杀模式、职业轮选模式、不可见职业轮选模式，其余模式在开局时自动原路退回所有职业卡与自选卡。
+     */
+    public boolean supportsRoleCards() {
+        return SREGameModes.MURDER_ID.equals(this.identifier)
+                || SREGameModes.ROLE_ROTATION_MODE_ID.equals(this.identifier)
+                || SREGameModes.ROLE_ROTATION_INVISIBLE_MODE_ID.equals(this.identifier);
+    }
+
+    /**
+     * 本游戏模式是否允许使用指定的阵营卡。
+     */
+    public boolean isFactionCardAllowed(io.wifi.starrailexpress.progression.ProgressionState.FactionCardType type) {
+        return supportsRoleCards()
+                && type != null
+                && type != io.wifi.starrailexpress.progression.ProgressionState.FactionCardType.NONE;
+    }
+
+    /**
+     * 本游戏模式是否允许自选（或通过平民卡指定）该职业。
+     */
+    public boolean isSelfSelectRoleAllowed(SRERole role) {
+        return supportsRoleCards() && role != null;
+    }
+
+    /**
+     * 自选职业在本游戏模式下是否展开双向绑定同伴（如邪恶战争仅允许杀手自身生效，不展开好人同伴）。
+     */
+    public boolean shouldExpandSelfSelectCompanions() {
+        return true;
+    }
+
+    public int getSelfSelectKillerBudget(int playerCount) {
+        return org.agmas.harpymodloader.commands.RoleCountManager.getKillerCount(playerCount);
+    }
+
+    public int getSelfSelectVigilanteBudget(int playerCount) {
+        return org.agmas.harpymodloader.commands.RoleCountManager.getVigilanteCount(playerCount);
+    }
+
+    public int getSelfSelectNeutralBudget(int playerCount) {
+        return org.agmas.harpymodloader.commands.RoleCountManager.getNeutralCount(playerCount);
+    }
+
+    public int getSelfSelectMaxTotalRoles(int playerCount) {
+        return Math.max(0, playerCount);
+    }
 }

@@ -149,12 +149,12 @@ public class LightningDraftState {
             rolePool.add(instance);
         }
         for (SRERole role : org.agmas.harpymodloader.modded_murder.RoleAssignmentManager.getRequiredRoles(forcedRoles)) {
-            int occupied = Math.max(1, role.getOccupiedRoleCount());
-            if (role.canUseKiller()) {
+            int occupied = io.wifi.starrailexpress.progression.SelfSelectGate.getExpandedSlotCost(role);
+            if (io.wifi.starrailexpress.progression.SelfSelectGate.isKillerPoolRole(role)) {
                 killerCount -= occupied;
-            } else if (role.isVigilanteTeam()) {
+            } else if (io.wifi.starrailexpress.progression.SelfSelectGate.isVigilantePoolRole(role)) {
                 vigilanteCount -= occupied;
-            } else if (!role.isInnocent()) {
+            } else if (io.wifi.starrailexpress.progression.SelfSelectGate.isNeutralPoolRole(role)) {
                 neutralsCount -= occupied;
             }
         }
@@ -183,9 +183,11 @@ public class LightningDraftState {
                         .forEach(member -> protect.add(member.identifier()));
             }
         }
-        trimFaction(protect, SRERole::canUseKiller, Math.max(1, RoleCountManager.getKillerCount(totalPlayers)), "杀手");
-        trimFaction(protect, SRERole::isVigilanteTeam, Math.max(0, RoleCountManager.getVigilanteCount(totalPlayers)), "警长");
-        trimFaction(protect, role -> !role.isInnocent() && !role.canUseKiller() && !role.isVigilanteTeam(),
+        trimFaction(protect, io.wifi.starrailexpress.progression.SelfSelectGate::isKillerPoolRole,
+                Math.max(1, RoleCountManager.getKillerCount(totalPlayers)), "杀手");
+        trimFaction(protect, io.wifi.starrailexpress.progression.SelfSelectGate::isVigilantePoolRole,
+                Math.max(0, RoleCountManager.getVigilanteCount(totalPlayers)), "警长");
+        trimFaction(protect, io.wifi.starrailexpress.progression.SelfSelectGate::isNeutralPoolRole,
                 Math.max(0, RoleCountManager.getNeutralCount(totalPlayers)), "中立");
         while (rolePool.size() < totalPlayers) {
             rolePool.add(new RoleInstance(UUID.randomUUID(), TMMRoles.CIVILIAN));
@@ -197,41 +199,41 @@ public class LightningDraftState {
     // Linked groups keep their heads; their extra occupied slots reduce the remaining budget.
     private void trimFaction(java.util.Set<net.minecraft.resources.ResourceLocation> protect,
             java.util.function.Predicate<SRERole> belongs, int budget, String label) {
-        // 统计"人头数"与"保护角色吃掉的额外名额"
-        int heads = 0;
-        int protectedHeads = 0;
-        int protectedExtra = 0;
+        int normalSlots = 0;
+        int protectedSlots = 0;
         for (var ri : rolePool) {
             SRERole r = ri.role();
             if (r == null || !belongs.test(r)) {
                 continue;
             }
-            heads++;
+            int cost = io.wifi.starrailexpress.progression.SelfSelectGate.getExpandedSlotCost(r);
             if (protect.contains(r.identifier())) {
-                protectedHeads++;
-                // 超出 1 的部分算额外占用
-                protectedExtra += Math.max(0, r.getOccupiedRoleCount() - 1);
+                protectedSlots += cost;
+            } else {
+                normalSlots += cost;
             }
         }
-        // Ordinary slots exclude protected heads and their extra occupied slots.
-        int allowNormalHeads = Math.max(0, budget - protectedHeads - protectedExtra);
-        int over = (heads - protectedHeads) - allowNormalHeads;
+        int allowNormalSlots = Math.max(0, budget - protectedSlots);
+        int over = normalSlots - allowNormalSlots;
         if (over <= 0) {
             return;
         }
         SRE.LOGGER.warn(
-                "[RolePool] {} 阵营 {} 人（其中保护 {} 人，额外占额 {}）> 可用预算 {}，需摘掉 {} 个普通角色",
-                label, heads, protectedHeads, protectedExtra, allowNormalHeads, over);
+                "[RolePool] {} 阵营普通占额 {} + 保护占额 {} > 预算 {}，需摘掉 {} 个普通名额",
+                label, normalSlots, protectedSlots, budget, over);
 
-        // 只摘"非保护"角色；保护角色（绑定职业 / 自选主职业）一律保留
         for (int i = rolePool.size() - 1; i >= 0 && over > 0; i--) {
             SRERole r = rolePool.get(i).role();
             if (r == null || !belongs.test(r) || protect.contains(r.identifier())) {
                 continue;
             }
+            int cost = io.wifi.starrailexpress.progression.SelfSelectGate.getExpandedSlotCost(r);
+            if (cost <= 0) {
+                continue;
+            }
             SRE.LOGGER.warn("[RolePool]   摘掉 {}", r.identifier());
             rolePool.remove(i);
-            over--;
+            over -= cost;
         }
         if (over > 0) {
             SRE.LOGGER.warn("[RolePool]   {} 阵营仍有 {} 个超出（全是被保护的），不再强摘", label, over);
@@ -293,11 +295,8 @@ public class LightningDraftState {
                 ServerPlayer sp = allPlayers.stream().filter(p -> p.getUUID().equals(uid)).findFirst().orElse(null);
                 if (sp != null) {
                     if (info.type() == ForceTeamType.CARD) {
-
-                        if (io.wifi.starrailexpress.progression.PendingRoleCards.refundFaction(sp)) {
-                            sp.displayClientMessage(Component.translatable("message.sre.role_rotation.card_limit")
-                                    .withStyle(ChatFormatting.RED), true);
-                        }
+                        io.wifi.starrailexpress.progression.PendingRoleCards.refundFaction(sp,
+                                Component.translatable("message.sre.role_rotation.card_limit"));
                     } else {
                         sp.displayClientMessage(Component.translatable("message.sre.role_rotation.no_force_team")
                                 .withStyle(ChatFormatting.RED), true);
@@ -467,10 +466,8 @@ public class LightningDraftState {
                 ServerPlayer sp = world.getServer().getPlayerList().getPlayer(playerId);
                 if (sp != null) {
                     if (t.type() == ForceTeamType.CARD) {
-                        if (io.wifi.starrailexpress.progression.PendingRoleCards.refundFaction(sp)) {
-                            sp.displayClientMessage(Component.translatable("message.sre.role_rotation.card_limit")
-                                    .withStyle(ChatFormatting.RED), false);
-                        }
+                        io.wifi.starrailexpress.progression.PendingRoleCards.refundFaction(sp,
+                                Component.translatable("message.sre.role_rotation.card_limit"));
                     } else {
                         sp.displayClientMessage(Component.translatable("message.sre.role_rotation.no_force_team")
                                 .withStyle(ChatFormatting.RED), true);
@@ -480,10 +477,14 @@ public class LightningDraftState {
         }
 
         // 3. 剩余实例依次分配给玩家，每人最多 PLAYER_SELECT_COUNT 个；
+        //    已锁定具体职业（自选卡 / 平民卡指定职业）的玩家只展示其锁定职业，不能再抽额外候选改选白嫖顺位；
         //    硬性强制阵营（职业卡/命令）的玩家只补发本阵营职业，确保卡牌真正生效
         for (UUID playerId : roundPlayers) {
-            Iterator<RoleInstance> iter = remainingDrawn.iterator();
             List<RoleInstance> candidates = candidateMap.get(playerId);
+            if (forcedInstances.containsKey(playerId) && !candidates.isEmpty()) {
+                continue;
+            }
+            Iterator<RoleInstance> iter = remainingDrawn.iterator();
             ForceTeamInfo force = PlayerRoleWeightManager.ForcePlayerTeam.get(playerId);
             int hardForcedType = -1;
             if (force != null && force.type() != ForceTeamType.ROLE_WEIGHTS
@@ -533,12 +534,17 @@ public class LightningDraftState {
         candidates.forEach(ri -> lockedInstanceIds.remove(ri.uuid()));
 
         RoleInstance chosen = null;
-        if (choiceIndex >= 0 && choiceIndex < candidates.size()) {
-            chosen = candidates.get(choiceIndex);
-        }
-        if (chosen == null || choiceIndex == PLAYER_SELECT_COUNT) { // 随机
-            chosen = selectRandomRole(world, playerUuid);
-            randomChoosers.add(playerUuid);
+        RoleInstance lockedForced = forcedInstances.get(playerUuid);
+        if (lockedForced != null && candidates.contains(lockedForced)) {
+            chosen = lockedForced;
+        } else {
+            if (choiceIndex >= 0 && choiceIndex < candidates.size()) {
+                chosen = candidates.get(choiceIndex);
+            }
+            if (chosen == null || choiceIndex == PLAYER_SELECT_COUNT) { // 随机
+                chosen = selectRandomRole(world, playerUuid);
+                randomChoosers.add(playerUuid);
+            }
         }
 
         if (chosen == null)

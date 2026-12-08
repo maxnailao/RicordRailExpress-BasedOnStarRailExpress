@@ -54,13 +54,28 @@ public class RoleAssignmentManager {
         for (int i = 0; i < pending.size(); i++) {
             List<SRERole> companions = new ArrayList<>(getCompanionRoles(pending.get(i)));
             companions.removeIf(Objects::isNull);
-            // 已自选或已进入组合的分支优先，避免医生反向绑定改变已确定的主职业。
-            companions.sort(Comparator.comparingInt(role -> group.containsKey(role.identifier())
-                    || preferredRoles.stream().anyMatch(preferred -> preferred.identifier().equals(role.identifier()))
-                            ? 0 : 1));
+            // 已自选或已进入组合的分支优先，其次优先选择未被禁用的分支，避免反向绑定改变已确定的主职业或误选已禁用备选职业。
+            companions.sort(Comparator.comparingInt(role -> {
+                if (group.containsKey(role.identifier())
+                        || preferredRoles.stream().anyMatch(preferred -> preferred.identifier().equals(role.identifier()))) {
+                    return 0;
+                }
+                return org.agmas.harpymodloader.SREDisableManager.isRoleDisabled(role) ? 2 : 1;
+            }));
             for (SRERole companion : companions) {
                 if (group.containsKey(companion.identifier())) {
                     continue;
+                }
+                boolean explicitlyPreferred = preferredRoles.stream()
+                        .anyMatch(preferred -> preferred.identifier().equals(companion.identifier()));
+                if (!explicitlyPreferred && org.agmas.harpymodloader.SREDisableManager.isRoleDisabled(companion)) {
+                    boolean hasEnabledAlternative = companions.stream()
+                            .anyMatch(other -> !other.identifier().equals(companion.identifier())
+                                    && areOpposing(companion, other)
+                                    && !org.agmas.harpymodloader.SREDisableManager.isRoleDisabled(other));
+                    if (hasEnabledAlternative) {
+                        continue;
+                    }
                 }
                 List<SRERole> conflicts = new ArrayList<>();
                 for (SRERole accepted : group.values()) {

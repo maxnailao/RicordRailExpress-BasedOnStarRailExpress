@@ -292,6 +292,7 @@ public class InitModRolesMax {
         Harpymodloader.addOccupationRole(RedHouseRoles.PACHURI, RedHouseRoles.FURANDORU);
 
         Harpymodloader.addOccupationRole(ModRoles.MA_CHEN_XU, ModRoles.GUEST_GHOST);
+        Harpymodloader.addOccupationRole(ModRoles.GUEST_GHOST, ModRoles.MA_CHEN_XU);
 
         Harpymodloader.addOccupationRole(ModRoles.GANGSTERS, ModRoles.FITTER);
         Harpymodloader.addOccupationRole(ModRoles.FITTER, ModRoles.GANGSTERS);
@@ -618,11 +619,14 @@ public class InitModRolesMax {
         Harpymodloader.setRoleMaximum(ModRoles.SINGER_ID, 0);
         Harpymodloader.setRoleMaximum(ModRoles.SUPERSTAR_ID, 0);
 
-        boolean managerEnabled = Harpymodloader.ROLE_MAX.getOrDefault(ModRoles.JINGJIREN_WOW_ID, 0) > 0;
-        boolean withSinger = managerEnabled && random.nextBoolean();
-        boolean withStar = managerEnabled && random.nextBoolean();
-        if (managerEnabled && !withSinger && !withStar) {
-            // 掷骰同时落空时保底一名，避免经纪人独自刷新
+        boolean forcedSinger = Harpymodloader.FORCED_MODDED_ROLE_FLIP.containsValue(ModRoles.SINGER)
+                || io.wifi.starrailexpress.progression.PendingRoleCards.hasPendingCivilianChoice(ModRoles.SINGER);
+        boolean forcedStar = Harpymodloader.FORCED_MODDED_ROLE_FLIP.containsValue(ModRoles.SUPERSTAR)
+                || io.wifi.starrailexpress.progression.PendingRoleCards.hasPendingCivilianChoice(ModRoles.SUPERSTAR);
+        boolean withSinger = forcedSinger || random.nextBoolean();
+        boolean withStar = forcedStar || random.nextBoolean();
+        if (!withSinger && !withStar) {
+            // 掷骰同时落空时保底一名，避免经纪人独自刷新，同时保证大厅自选/平民卡在跨局时始终保有有效双向绑定
             withStar = true;
         }
 
@@ -728,6 +732,19 @@ public class InitModRolesMax {
         if (limit <= 0) {
             return;
         }
+        // 扣除已通过自选卡（及其绑定同伴）占用的特殊警长名额，防止自选 + 随机突破本局特殊警长总数上限
+        List<SRERole> forcedRequired = RoleAssignmentManager
+                .getRequiredRoles(new ArrayList<>(Harpymodloader.FORCED_MODDED_ROLE_FLIP.values()));
+        int forcedSpecialCount = 0;
+        for (SRERole forced : forcedRequired) {
+            if (forced != null && forced.isSpecialVigilante()) {
+                forcedSpecialCount++;
+            }
+        }
+        limit = Math.max(0, limit - forcedSpecialCount);
+        if (limit <= 0) {
+            return;
+        }
 
         ArrayList<SRERole> selected = new ArrayList<>();
         for (var role : specialVigilantes) {
@@ -754,7 +771,7 @@ public class InitModRolesMax {
         }
     }
 
-    private static int getSpecialVigilanteLimit(int playersCount, NoellesRolesConfig config) {
+    public static int getSpecialVigilanteLimit(int playersCount, NoellesRolesConfig config) {
         if (playersCount >= config.minPlayerForSpecialPolice5) {
             return 5;
         }

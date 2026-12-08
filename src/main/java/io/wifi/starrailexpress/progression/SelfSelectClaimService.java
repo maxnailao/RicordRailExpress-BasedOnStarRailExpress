@@ -51,7 +51,9 @@ public final class SelfSelectClaimService {
         /** 场上已有玩家自选了与目标职业互斥的角色：未扣卡，需告知 */
         OPPOSING_ROLE,
         /** 本局已经用了阵营卡（含平民卡指定职业）：未扣卡，需告知 */
-        FACTION_PENDING
+        FACTION_PENDING,
+        /** 该职业（或其必需的绑定职业）在本局已被禁用：未扣卡，需告知 */
+        ROLE_DISABLED
     }
 
     private SelfSelectClaimService() {
@@ -142,6 +144,7 @@ public final class SelfSelectClaimService {
             return switch (deny) {
                 case PLAYER_COUNT -> Result.PLAYER_COUNT;
                 case WRONG_MAP -> Result.WRONG_MAP;
+                case DISABLED -> Result.ROLE_DISABLED;
                 default -> Result.NOT_SELECTABLE;
             };
         }

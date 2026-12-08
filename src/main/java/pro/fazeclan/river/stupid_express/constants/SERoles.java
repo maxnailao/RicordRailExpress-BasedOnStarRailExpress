@@ -34,10 +34,11 @@ public class SERoles {
             false,
             SRERole.MoodType.REAL,
             TMMRoles.CIVILIAN.getMaxSprintTime(),
-            false)).setPassiveIncome(false).setDefaultEnableChance(5000).setDefaultEnableNeededPlayerCount(12);
+            false)).setNeutrals(true).setPassiveIncome(false).setDefaultEnableChance(5000)
+            .setDefaultEnableNeededPlayerCount(12);
 
     public static SRERole ARSONIST = registerRole(new ArsonistRole())
-            .setCanUseInstinct(true).setCanSeeCoin(true).setDefaultEnableNeededPlayerCount(12)
+            .setNeutrals(true).setCanUseInstinct(true).setCanSeeCoin(true).setDefaultEnableNeededPlayerCount(12)
             .setRoleData(ArsonistRoleData::new);
 
     public static SRERole AVARICIOUS = registerRole(new NormalRole(

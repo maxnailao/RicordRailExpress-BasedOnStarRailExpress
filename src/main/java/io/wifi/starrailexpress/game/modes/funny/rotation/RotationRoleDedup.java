@@ -67,10 +67,12 @@ public final class RotationRoleDedup {
                 protectedRoles.addAll(RoleAssignmentManager.getCompatibleCompanionGroup(role, result.values()));
             }
         }
-        enforceBudget(result, protectedRoles, Math.max(1, RoleCountManager.getKillerCount(playerCount)), SRERole::canUseKiller);
-        enforceBudget(result, protectedRoles, Math.max(0, RoleCountManager.getVigilanteCount(playerCount)), SRERole::isVigilanteTeam);
+        enforceBudget(result, protectedRoles, Math.max(1, RoleCountManager.getKillerCount(playerCount)),
+                io.wifi.starrailexpress.progression.SelfSelectGate::isKillerPoolRole);
+        enforceBudget(result, protectedRoles, Math.max(0, RoleCountManager.getVigilanteCount(playerCount)),
+                io.wifi.starrailexpress.progression.SelfSelectGate::isVigilantePoolRole);
         enforceBudget(result, protectedRoles, Math.max(0, RoleCountManager.getNeutralCount(playerCount)),
-                role -> !role.isInnocent() && !role.canUseKiller() && !role.isVigilanteTeam());
+                io.wifi.starrailexpress.progression.SelfSelectGate::isNeutralPoolRole);
         selectedRoles.clear();
         selectedRoles.putAll(result);
         int changed = (int) result.entrySet().stream().filter(e -> original.get(e.getKey()) != e.getValue()).count();
@@ -83,14 +85,18 @@ public final class RotationRoleDedup {
     private static void enforceBudget(Map<UUID, SRERole> roles, Set<SRERole> protectedRoles,
             int budget, Predicate<SRERole> belongs) {
         int occupied = roles.values().stream().filter(belongs)
-                .mapToInt(role -> Math.max(1, role.getOccupiedRoleCount())).sum();
+                .mapToInt(io.wifi.starrailexpress.progression.SelfSelectGate::getExpandedSlotCost).sum();
         int over = occupied - budget;
         for (var entry : roles.entrySet()) {
             if (over <= 0) {
                 break;
             }
             if (belongs.test(entry.getValue()) && !protectedRoles.contains(entry.getValue())) {
-                over -= Math.max(1, entry.getValue().getOccupiedRoleCount());
+                int cost = io.wifi.starrailexpress.progression.SelfSelectGate.getExpandedSlotCost(entry.getValue());
+                if (cost <= 0) {
+                    continue;
+                }
+                over -= cost;
                 entry.setValue(TMMRoles.CIVILIAN);
             }
         }

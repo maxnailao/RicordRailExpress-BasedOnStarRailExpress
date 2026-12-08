@@ -1,26 +1,28 @@
 package io.wifi.starrailexpress.progression;
 
+import io.wifi.starrailexpress.api.EggRole;
+import io.wifi.starrailexpress.api.GameMode;
 import io.wifi.starrailexpress.api.SRERole;
+import io.wifi.starrailexpress.api.TMMRoles;
+import io.wifi.starrailexpress.api.TouhouRole;
+import io.wifi.starrailexpress.cca.AreasWorldComponent;
+import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import org.agmas.harpymodloader.Harpymodloader;
+import org.agmas.harpymodloader.SREDisableManager;
+import org.agmas.harpymodloader.modded_murder.RoleAssignmentManager;
+import org.agmas.noellesroles.config.NoellesRolesConfig;
+import org.agmas.noellesroles.init.InitModRolesMax;
+import org.agmas.noellesroles.role.ModRoles;
+import org.agmas.noellesroles.role.touhou.RedHouseRoles;
 import org.jetbrains.annotations.Nullable;
 
+import java.util.Collection;
 import java.util.List;
 import java.util.Set;
 
 /**
- * 自选职业卡的「这一局到底能不能选它」判定。
- *
- * <p>自选以前只看 {@code ROLE_MAX}，漏掉了两件事：
- * <ol>
- * <li><b>人数门槛</b>：像鹈鹕这种要 16/18 人才刷的职业，人数不够时本来就不该出现，
- * 自选同样不该放行；</li>
- * <li><b>彩蛋职业</b>：芙兰朵露 / 迪奥这类 {@code EggRole} 只有在"本局彩蛋启用"时才进池，
- * 平时 {@code ROLE_MAX} 是 0，于是自选也被一起挡掉了。</li>
- * </ol>
- *
- * <p>这里统一裁决，服务端和客户端界面共用同一套判断，避免两边不一致。
- * 注意：本类只管「能不能选」，不管「名额满没满」（那个是 {@code isRoleOverflow} 的事）。
+ * 自选职业卡（及平民卡指定职业）的「能不能选、当前对局是否符合自然刷新规则」统一裁决入口。
  */
 public final class SelfSelectGate {
 
@@ -28,165 +30,331 @@ public final class SelfSelectGate {
     public enum Deny {
         /** 可以选 */
         NONE,
-        /** 人数不够：该职业要 {@code min} 人才刷新 */
+        /** 人数不满足该职业（或其绑定职业）的自然刷新门槛 */
         PLAYER_COUNT,
-        /** 地图不对：该职业只在特定地图刷新（雪原猎手 / 重刑犯…） */
+        /** 地图不匹配（特殊地图职业、spawnInfo 地图限制、红美铃跳跃图限制等） */
         WRONG_MAP,
-        /** 该职业本来就不允许自选（转化 / 派生 / 特殊地图职业等） */
-        NOT_SELECTABLE
+        /** 该职业本身不允许自选（局内转化 / 召唤 / 事件专属 / 其他模式职业等） */
+        NOT_SELECTABLE,
+        /** 该职业（或其必需的绑定职业）在本局已被禁用 */
+        DISABLED,
+        /** 当前游戏模式不支持职业卡或禁止该职业 */
+        WRONG_MODE,
+        /** 所在阵营名额或特殊警长名额已满 */
+        FACTION_FULL
     }
 
     private SelfSelectGate() {
     }
 
-    /** 该职业的人数门槛；{@code <=0} 表示无门槛 */
-    public static int minPlayers(SRERole role) {
-        return role == null ? 0 : role.spawnInfo.minEnabledPlayer;
-    }
+    /** 与 {@link TMMRoles#SELF_SELECT_DENY_PATHS} 共用同一份权威派生/禁选名单。 */
+    private static final Set<String> GENERATED_ONLY_PATHS = TMMRoles.SELF_SELECT_DENY_PATHS;
 
-    /** 该职业的人数上限；{@code <0} 表示无上限 */
-    public static int maxPlayers(SRERole role) {
-        return role == null ? -1 : role.spawnInfo.maxEnabledPlayer;
-    }
-
-    /** 是否为"彩蛋职业"（芙兰朵露 / 迪奥 这类） */
+    /** 是否为彩蛋职业 */
     public static boolean isEggRole(SRERole role) {
-        return role instanceof io.wifi.starrailexpress.api.EggRole;
+        return role instanceof EggRole;
+    }
+
+    /** 该职业是否属于「只能由别的职业/事件在局内产生」而不能开局自选。 */
+    public static boolean isGeneratedOnly(@Nullable SRERole role) {
+        if (role == null) {
+            return false;
+        }
+        if (!role.isSelfSelectable()) {
+            return true;
+        }
+        return GENERATED_ONLY_PATHS.contains(role.identifier().getPath());
+    }
+
+    /** 职业本身（不考虑本局禁用、地图、人数、模式）是否允许进入自选卡列表。 */
+    public static boolean isBaseSelectable(@Nullable SRERole role) {
+        if (role == null || isGeneratedOnly(role)) {
+            return false;
+        }
+        return TMMRoles.isSelfSelectableRole(role);
+    }
+
+    /** 是否属于谋杀模式杀手池角色 */
+    public static boolean isKillerPoolRole(@Nullable SRERole role) {
+        return role != null
+                && !role.isVigilanteTeam()
+                && role.canUseKiller()
+                && !role.isNeutrals()
+                && !role.isNeutralForKiller()
+                && !role.isInnocent()
+                && role != TMMRoles.CIVILIAN;
+    }
+
+    /** 是否属于谋杀模式警长池角色 */
+    public static boolean isVigilantePoolRole(@Nullable SRERole role) {
+        return role != null && role.isVigilanteTeam();
+    }
+
+    /** 是否属于谋杀模式中立池角色（含预备魔女这类 isInnocent && isNeutrals 的特殊中立） */
+    public static boolean isNeutralPoolRole(@Nullable SRERole role) {
+        return role != null
+                && !role.isVigilanteTeam()
+                && (role.isNeutrals() || (!role.canUseKiller() && !role.isInnocent()))
+                && role != TMMRoles.CIVILIAN;
     }
 
     /**
-     * 该职业的地图门禁是否满足。
-     *
-     * <p>特殊地图职业（雪原猎手 / 重刑犯 / 预备魔女…）只在配置的地图里刷新，
-     * 判断复用 {@code InitModRolesMax.isSpecialMapRoleEnabled}，保证和自然刷新同一套口径。
-     *
-     * @param mapName 本局地图名；{@code null}/空 表示"地图未知"，
-     *                此时**不拦**（避免在拿不到地图时误判成不可选）
+     * 展开后的单个角色实例占用的阵营槽位数：
+     * <ul>
+     * <li>{@code occupiedRoleCount <= 0}（迷失杀手 / 坠木 / 皮革嘎的）：不占杀手/中立预算，返回 0（仅占普通玩家位）；</li>
+     * <li>自我成对职业（初学者 {@code occupiedRoleCount=2}，展开后有 2 个实例）：按实例均摊，每名占 1，合起来占 2；</li>
+     * <li>其余职业（如迪奥/布袋鬼/诡客=2、教父=3、普通职业=1）：按 {@code occupiedRoleCount} 计。</li>
+     * </ul>
      */
-    public static boolean mapMatches(SRERole role, @Nullable String mapName) {
-        if (role == null || !role.isSpecialMapRole()) {
-            return true; // 非地图限定职业，任何地图都行
+    public static int getExpandedSlotCost(@Nullable SRERole role) {
+        if (role == null) {
+            return 0;
         }
-        if (mapName == null || mapName.isBlank() || "unknown".equals(mapName)) {
-            return true; // 地图未知，交给开局复查去裁决
+        int raw = role.getOccupiedRoleCount();
+        if (raw <= 0) {
+            return 0;
+        }
+        if (Harpymodloader.isSelfPaired(role)) {
+            return Math.max(1, (raw + 1) / 2);
+        }
+        return raw;
+    }
+
+    /** 单个职业自身的自然刷新最低人数门槛（不含绑定同伴传导）。 */
+    public static int singleRoleMinPlayers(@Nullable SRERole role) {
+        if (role == null) {
+            return 0;
+        }
+        int min = Math.max(0, role.spawnInfo.minEnabledPlayer);
+        try {
+            NoellesRolesConfig cfg = NoellesRolesConfig.instance();
+            if (cfg != null) {
+                if (role instanceof EggRole) {
+                    min = Math.max(min, cfg.minPlayerForEggRoles);
+                }
+                if (role instanceof TouhouRole) {
+                    min = Math.max(min, cfg.minPlayerForTouhouRoles);
+                }
+                if (role.isSpecialVigilante()) {
+                    min = Math.max(min, cfg.minPlayerForSpecialPolice1);
+                }
+                if (role == ModRoles.ZHIZHANG || role == ModRoles.GUARDIAN) {
+                    min = Math.max(min, cfg.minPlayerForZhizhang);
+                }
+            }
+        } catch (Throwable ignored) {
+        }
+        if (role == ModRoles.ZHUIMU || role == ModRoles.PIGE) {
+            min = Math.max(min, 8);
+        }
+        if (Harpymodloader.isSelfPaired(role)) {
+            min = Math.max(min, 2);
+        }
+        return min;
+    }
+
+    /** 单个职业自身的人数上限；{@code <0} 表示无上限 */
+    public static int singleRoleMaxPlayers(@Nullable SRERole role) {
+        return role == null ? -1 : role.spawnInfo.maxEnabledPlayer;
+    }
+
+    /** 该职业（含开局必需的双向绑定同伴）的人数门槛；{@code <=0} 表示无门槛 */
+    public static int minPlayers(@Nullable SRERole role) {
+        return minPlayers(role, true);
+    }
+
+    public static int minPlayers(@Nullable SRERole role, boolean expandCompanions) {
+        if (role == null) {
+            return 0;
+        }
+        int min = singleRoleMinPlayers(role);
+        if (expandCompanions && RoleAssignmentManager.hasCompanionRole(role)) {
+            List<SRERole> group = RoleAssignmentManager.getCompatibleCompanionGroup(role, List.of());
+            if (!group.isEmpty()) {
+                int headCount = 0;
+                for (SRERole member : group) {
+                    min = Math.max(min, singleRoleMinPlayers(member));
+                    headCount += Harpymodloader.isSelfPaired(member) ? 2 : 1;
+                }
+                min = Math.max(min, headCount);
+            }
+        }
+        return min;
+    }
+
+    /** 该职业（含开局必需的双向绑定同伴）的人数上限；{@code <0} 表示无上限 */
+    public static int maxPlayers(@Nullable SRERole role) {
+        return maxPlayers(role, true);
+    }
+
+    public static int maxPlayers(@Nullable SRERole role, boolean expandCompanions) {
+        if (role == null) {
+            return -1;
+        }
+        int max = singleRoleMaxPlayers(role);
+        if (expandCompanions && RoleAssignmentManager.hasCompanionRole(role)) {
+            List<SRERole> group = RoleAssignmentManager.getCompatibleCompanionGroup(role, List.of());
+            for (SRERole member : group) {
+                int m = singleRoleMaxPlayers(member);
+                if (m >= 0) {
+                    max = (max < 0) ? m : Math.min(max, m);
+                }
+            }
+        }
+        return max;
+    }
+
+    /**
+     * 该职业的地图名称门禁是否满足（地图未知时放行，交给开局复查）。
+     */
+    public static boolean mapMatches(@Nullable SRERole role, @Nullable String mapName) {
+        if (role == null) {
+            return true;
+        }
+        if (mapName == null || mapName.isBlank() || "unknown".equalsIgnoreCase(mapName)) {
+            return true;
         }
         try {
-            return org.agmas.noellesroles.init.InitModRolesMax.isSpecialMapRoleEnabled(
-                    role, mapName, org.agmas.noellesroles.config.NoellesRolesConfig.instance());
+            NoellesRolesConfig cfg = NoellesRolesConfig.instance();
+            if (role.isSpecialMapRole() && !InitModRolesMax.isSpecialMapRoleEnabled(role, mapName, cfg)) {
+                return false;
+            }
+            if (role.spawnInfo.map != null && !role.spawnInfo.map.isEmpty()
+                    && !NoellesRolesConfig.matchesMapList(role.spawnInfo.map, mapName)) {
+                return false;
+            }
+            return true;
         } catch (Throwable t) {
             return true;
         }
     }
 
-    /**
-     * 「必须由别的职业产生、不会自然刷新」的职业，一律不可自选。
-     *
-     * <p>这些职业的 {@code ROLE_MAX} 平时是 0，靠体系 / 召唤 / 绑定产生。
-     * 其中**有些是 {@code EggRole}**，会被"彩蛋职业可直选"的例外放行 ——
-     * 教父的家族成员（黑手党 / 清洁工 / 营养师 / 阳伞）就是这么被误放进自选卡的。
-     * 所以这里再兜一层，与彩蛋例外无关。
-     */
-    private static final Set<String> GENERATED_ONLY_PATHS = Set.of(
-            // 蜜蜂家族：蜂后召唤出来
-            "bee_worker", "bee_wasp",
-            // 教父的家族成员：由黑手党体系产生
-            "mafioso", "janitor", "nutritionist", "parasol",
-            // 绑定副职业：由主职业带出来，自己不该被单独选
-            // 医生 ← 毒师 / 疫使；锁匠 ← 工程师；钳工 ← 悍匪
-            "doctor", "locksmith",
-            // 由别的职业产生（彩蛋通道曾把它们放进来，这里先于彩蛋例外拦下）
-            "cat_killer", "manipulator", "puppeteer");
-
-    /**
-     * 该职业是否属于「只能由别的职业产生」而不能自选。
-     *
-     * @param role 目标职业
-     */
-    public static boolean isGeneratedOnly(@Nullable SRERole role) {
-        if (role == null) {
+    private static boolean checkSingleMapForRound(@Nullable ServerLevel level, SRERole role, @Nullable String mapName) {
+        boolean hasMapNameLimit = role.isSpecialMapRole()
+                || (role.spawnInfo.map != null && !role.spawnInfo.map.isEmpty());
+        boolean mapUnknown = mapName == null || mapName.isBlank() || "unknown".equalsIgnoreCase(mapName);
+        if (hasMapNameLimit && mapUnknown) {
             return false;
         }
-        // 1) 显式声明不可自选（转化 / 派生职业通常这么标）
-        if (!role.isSelfSelectable()) {
-            return true;
+        if (!mapMatches(role, mapName)) {
+            return false;
         }
-        // 2) 我们额外维护的"只能被生成"名单
-        return GENERATED_ONLY_PATHS.contains(role.identifier().getPath());
+        // 红美铃仅在允许跳跃的地图自然刷新（对齐 InitModRolesMax）
+        if (role == RedHouseRoles.HOAN_MEIRIN && level != null) {
+            try {
+                AreasWorldComponent areas = AreasWorldComponent.KEY.get(level);
+                if (areas == null || !areas.areasSettings.canJump) {
+                    return false;
+                }
+            } catch (Throwable ignored) {
+            }
+        }
+        return true;
     }
 
     /**
-     * 判断该职业此刻能否被自选 —— <b>选卡阶段</b>用的判定。
-     *
-     * <h2>为什么不在这里判地图</h2>
-     * 实际流程是「**先选职业卡，再投票选地图**」：选卡那一刻根本还不知道下一局是什么地图。
-     * 所以这一层**只看人数**，特殊地图职业（雪原猎手、重刑犯…）一律放行；
-     * 地图是否匹配留到**开局时**用实际地图复查（{@code SelfSelectValidator}），
-     * 不匹配就撤销占位并把自选卡退回去。
-     *
-     * @param role    目标职业
-     * @param players 当前对局的玩家（用于人数门槛）
+     * 选卡阶段（大厅）的可选性判定：不判地图与尚未投票确定的游戏模式，但严格检查职业可选性、禁用列表、绑定同伴与人数门槛。
      */
     public static Deny check(@Nullable SRERole role, List<ServerPlayer> players) {
-        if (role == null) {
+        if (!isBaseSelectable(role)) {
             return Deny.NOT_SELECTABLE;
         }
-        // 「必须由别的职业产生」的职业优先拦下 —— 这一层**先于**彩蛋例外，
-        // 否则教父的家族成员会被彩蛋通道放进来。
-        if (isGeneratedOnly(role)) {
-            return Deny.NOT_SELECTABLE;
+        if (SREDisableManager.isRoleDisabled(role)) {
+            return Deny.DISABLED;
         }
-        // 彩蛋职业与特殊地图职业允许自选：
-        //   - 彩蛋职业此前被"本局彩蛋未启用"（ROLE_MAX=0）挡掉；
-        //   - 特殊地图职业此前被 isSpecialMapRole() 直接排除，
-        //     且地图还没投票，此刻无法判断，必须放行由开局复查裁决。
-        boolean special = isEggRole(role) || role.isSpecialMapRole();
-        if (!special && !io.wifi.starrailexpress.api.TMMRoles.isSelfSelectableRole(role)) {
-            return Deny.NOT_SELECTABLE;
+        if (RoleAssignmentManager.hasCompanionRole(role)) {
+            List<SRERole> group = RoleAssignmentManager.getCompatibleCompanionGroup(role, List.of());
+            if (group.isEmpty()) {
+                return Deny.NOT_SELECTABLE;
+            }
+            for (SRERole member : group) {
+                if (!isBaseSelectable(member)) {
+                    return Deny.NOT_SELECTABLE;
+                }
+                if (SREDisableManager.isRoleDisabled(member)) {
+                    return Deny.DISABLED;
+                }
+            }
         }
         int count = players == null ? 0 : players.size();
-        int min = minPlayers(role);
+        int min = minPlayers(role, true);
         if (min > 0 && count < min) {
             return Deny.PLAYER_COUNT;
         }
-        int max = maxPlayers(role);
+        int max = maxPlayers(role, true);
         if (max >= 0 && count > max) {
             return Deny.PLAYER_COUNT;
         }
-        // 注意：这里**故意不判地图**
         return Deny.NONE;
     }
 
-    /**
-     * 开局前的复查：人数用最终值、地图用实际值。
-     *
-     * <p>与 {@link #check} 的区别只在地图未知时不放行 —— 这里地图**一定**是已知的。
-     */
+    /** 开局前的单角色复查（无 ServerLevel/GameMode 上下文时回退）。 */
     public static Deny checkForRound(@Nullable SRERole role, List<ServerPlayer> players,
             @Nullable String mapName) {
-        if (role == null) {
+        return checkForRound(null, null, role, players, mapName, List.of());
+    }
+
+    /**
+     * 开局前的权威复查：结合实际世界（跳跃属性）、实际游戏模式、实际地图、最新禁用表与参战人数，
+     * 同时校验该角色及其开局必需的双向绑定同伴。
+     */
+    public static Deny checkForRound(@Nullable ServerLevel level, @Nullable GameMode mode,
+            @Nullable SRERole role, List<ServerPlayer> players,
+            @Nullable String mapName, @Nullable Collection<SRERole> preferredContext) {
+        if (!isBaseSelectable(role)) {
             return Deny.NOT_SELECTABLE;
         }
-        if (isGeneratedOnly(role)) {
-            return Deny.NOT_SELECTABLE;
+        if (mode != null && (!mode.supportsRoleCards() || !mode.isSelfSelectRoleAllowed(role))) {
+            return Deny.WRONG_MODE;
         }
-        boolean special = isEggRole(role) || role.isSpecialMapRole();
-        if (!special && !io.wifi.starrailexpress.api.TMMRoles.isSelfSelectableRole(role)) {
+        if (SREDisableManager.isRoleDisabled(role)) {
+            return Deny.DISABLED;
+        }
+        boolean expandCompanions = mode == null || mode.shouldExpandSelfSelectCompanions();
+        List<SRERole> group = List.of(role);
+        if (expandCompanions && RoleAssignmentManager.hasCompanionRole(role)) {
+            Collection<SRERole> preferred = (preferredContext == null || preferredContext.isEmpty())
+                    ? List.of(role)
+                    : preferredContext;
+            group = RoleAssignmentManager.getCompatibleCompanionGroup(role, List.of(role), preferred);
+            if (group.isEmpty()) {
+                return Deny.NOT_SELECTABLE;
+            }
+        }
+        return checkGroupMembersForRound(level, mode, group, players, mapName);
+    }
+
+    /** 对已展开的完整必需角色列表逐一执行模式、禁用、人数与地图校验。 */
+    public static Deny checkGroupMembersForRound(@Nullable ServerLevel level, @Nullable GameMode mode,
+            Collection<SRERole> members, List<ServerPlayer> players, @Nullable String mapName) {
+        if (members == null || members.isEmpty()) {
             return Deny.NOT_SELECTABLE;
         }
         int count = players == null ? 0 : players.size();
-        int min = minPlayers(role);
-        if (min > 0 && count < min) {
+        if (count < members.size()) {
             return Deny.PLAYER_COUNT;
         }
-        int max = maxPlayers(role);
-        if (max >= 0 && count > max) {
-            return Deny.PLAYER_COUNT;
-        }
-        if (role.isSpecialMapRole() && (mapName == null || mapName.isBlank())) {
-            return Deny.WRONG_MAP; // 地图拿不到就不让特殊地图职业白占位
-        }
-        if (!mapMatches(role, mapName)) {
-            return Deny.WRONG_MAP;
+        for (SRERole member : members) {
+            if (!isBaseSelectable(member)) {
+                return Deny.NOT_SELECTABLE;
+            }
+            if (mode != null && (!mode.supportsRoleCards() || !mode.isSelfSelectRoleAllowed(member))) {
+                return Deny.WRONG_MODE;
+            }
+            if (SREDisableManager.isRoleDisabled(member)) {
+                return Deny.DISABLED;
+            }
+            int min = singleRoleMinPlayers(member);
+            if (min > 0 && count < min) {
+                return Deny.PLAYER_COUNT;
+            }
+            int max = singleRoleMaxPlayers(member);
+            if (max >= 0 && count > max) {
+                return Deny.PLAYER_COUNT;
+            }
+            if (!checkSingleMapForRound(level, member, mapName)) {
+                return Deny.WRONG_MAP;
+            }
         }
         return Deny.NONE;
     }
@@ -212,12 +380,7 @@ public final class SelfSelectGate {
         return "任意人数";
     }
 
-    /**
-     * 绑定职业：选了主职业时要一起生成的关联职业。
-     *
-     * <p>关系由 {@code Harpymodloader.addOccupationRole} 注册
-     * （毒师→医生、悍匪→钳工、迪奥→承太郎 等）。
-     */
+    /** 绑定职业：选了该职业时要一起生成的关联职业。 */
     public static List<SRERole> companionsOf(@Nullable SRERole role) {
         if (role == null) {
             return List.of();
