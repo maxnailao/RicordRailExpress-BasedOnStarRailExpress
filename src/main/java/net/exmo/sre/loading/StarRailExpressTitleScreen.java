@@ -102,7 +102,7 @@ public class StarRailExpressTitleScreen extends TitleScreen {
         wireY = Math.round(height * 0.90F);
         int toolTop = wireY - Mth.clamp(height / 26, 8, 29);
         int toolBottom = Math.max(wireY + 8, Math.round(height * 0.954F));
-        railY = Math.min(Math.round(height * 0.695F), toolTop - 24);
+        railY = Math.min(Math.round(height * 0.665F), toolTop - 24);
         legendBottom = toolTop - 1;
 
         Runnable[] actions = {
@@ -279,8 +279,11 @@ public class StarRailExpressTitleScreen extends TitleScreen {
             float lift = entries.get(i).lift;
             float ignition = waitingForContinue ? 0.67F
                     : Mth.lerp(LoadingFx.smoothstep((elapsed - (train.length - 1 - i) * 0.098F) / 0.31F), 0.17F, 1);
-            train[i] = new TrainMenuScene.Car(car.x(), car.width(), car.height() * (1 + lift * 0.03F),
-                    car.y() - car.height() * lift * 0.03F, lift, ignition);
+            float scaleUp = 1 + lift * 0.028F;
+            float nextW = car.width() * scaleUp;
+            float nextH = car.height() * scaleUp;
+            train[i] = new TrainMenuScene.Car(car.x() - (nextW - car.width()) * 0.5F, nextW, nextH,
+                    car.y() - (nextH - car.height()), lift, ignition);
         }
         scene.render(graphics, width, height, railY, motion ? dt : 0, pan * width * 0.10F,
                 motion ? clock.densityScale() : 0.26F, train, brake.lift,
@@ -310,14 +313,17 @@ public class StarRailExpressTitleScreen extends TitleScreen {
     }
 
     private void layoutTrain(boolean moving, float time, float intro) {
-        float span = width * (moving ? Mth.lerp(intro, 0.84F, 0.89F) : 0.89F);
-        float pitch = span / train.length;
-        float left = (width - span) / 2 - pan * width * 0.039F;
-        float carHeight = Math.min(height * 0.38F, pitch * 0.73F);
+        float aspect = TrainCarriageArt.WIDTH / (float) TrainCarriageArt.HEIGHT;
+        float targetSpan = width * (moving ? Mth.lerp(intro, 0.96F, 1.16F) : 0.94F);
+        float maxPitch = targetSpan / train.length;
+        float carHeight = Math.min(height * 0.285F, maxPitch / aspect);
+        float carWidth = carHeight * aspect;
+        float totalSpan = carWidth * train.length;
+        float maxPanShift = Math.max(width * 0.03F, (totalSpan - width * 0.92F) * 0.5F);
+        float left = (width - totalSpan) * 0.5F - (moving ? pan * maxPanShift : 0);
         for (int i = 0; i < train.length; i++) {
-            float x = left + i * pitch;
+            float x = left + i * carWidth;
             float bob = moving ? Mth.sin(time * 12 + i * 0.72F) * carHeight * 0.008F : 0;
-            float carWidth = pitch - 1;
             train[i] = new TrainMenuScene.Car(x, carWidth, carHeight, railY - carHeight + bob, 0, 0);
             TrainButton button = entries.get(i);
             button.setX(Math.round(x));

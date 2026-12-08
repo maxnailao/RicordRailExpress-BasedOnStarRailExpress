@@ -171,7 +171,7 @@ static int blendColors(int c1, int c2, float t) {
 - `StarRailExpressTitleScreen` 每次启动显示一次登车封面。列车向右行驶，编组从左到右为 01 车尾守车（列车设置）、02 乘务长厢（列车公报）、03 餐车（职业介绍）、04 头等包厢（单人游戏）、05 机车车头（多人游戏）。镜头默认偏向车头，鼠标横移、滚轮及键盘焦点可移动视线。
 - 车厢入口用黄铜轨道上的菱形灯与桥拱内无框铭牌，悬停或聚焦时点亮轨道与车厢。车体、轨道灯和铭牌共用 `AbstractButton` 的激活与旁白。桥下的电报线承载无框工具入口，左端红色退出信号联动车尾灯和制动火星。
 - 公报从右侧滑出，支持滚轮、键盘和拖动滚动条。检测到 CustomSkinLoader 时，乘务长厢的信号灯亮红，公报顶部展示警告。
-- `CinemaVectorAssets` 与 `TitleTypographyAssets` 按需烘焙并缓存 Skija 纹理，资源重载后由渲染线程释放旧纹理。世界与服务器加载沿用 `MidnightWindowRenderer` 的雪幕以及 `TrainLoadingPresentation.renderDeparture` 的星盘与十四孔车票。
+- `CinemaVectorAssets`、`TrainCarriageArt` 与 `TitleTypographyAssets` 按需烘焙并缓存 Skija 纹理（五节车体按 2.4:1 等比烘焙并镂空窗格以承接实时内景暖光与正圆动态轮组），资源重载后由渲染线程释放旧纹理。世界与服务器加载沿用 `MidnightWindowRenderer` 的雪幕以及 `TrainLoadingPresentation.renderDeparture` 的星盘与十四孔车票。
 - `PreWorldUiTheme` 统一限定进世界前子页的背景、快门和控件范围。原版标题和世界内界面各自使用原有主题。
 
 ### 8.2 游戏介绍屏（`RoleIntroduceScreen`）

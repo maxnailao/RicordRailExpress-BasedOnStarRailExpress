@@ -29,7 +29,12 @@ final class CinemaVectorAssets {
         OUTER_DIAL(140, 140), INNER_DIAL(140, 140), ARC(140, 140),
         HALO(96, 96), SHEEN(44, 100), SEAL(54, 54), DIAMOND(20, 20),
         PUNCH(20, 20), CORNER(38, 38), GEAR(24, 24), TRAIN(24, 24), PUZZLE(24, 24),
-        CHAT(24, 24), BUG(24, 24), HOME(24, 24);
+        CHAT(24, 24), BUG(24, 24), HOME(24, 24),
+        CAR_CABOOSE(TrainCarriageArt.WIDTH, TrainCarriageArt.HEIGHT),
+        CAR_DISPATCH(TrainCarriageArt.WIDTH, TrainCarriageArt.HEIGHT),
+        CAR_DINING(TrainCarriageArt.WIDTH, TrainCarriageArt.HEIGHT),
+        CAR_SLEEPER(TrainCarriageArt.WIDTH, TrainCarriageArt.HEIGHT),
+        CAR_LOCOMOTIVE(TrainCarriageArt.WIDTH, TrainCarriageArt.HEIGHT);
 
         final int width, height, scale;
 
@@ -108,6 +113,11 @@ final class CinemaVectorAssets {
                 circle(c, 10, 9, 5.3F, 0xBB160E11);
             }
             case CORNER -> corner(c);
+            case CAR_CABOOSE -> TrainCarriageArt.paintCaboose(c);
+            case CAR_DISPATCH -> TrainCarriageArt.paintDispatch(c);
+            case CAR_DINING -> TrainCarriageArt.paintDining(c);
+            case CAR_SLEEPER -> TrainCarriageArt.paintSleeper(c);
+            case CAR_LOCOMOTIVE -> TrainCarriageArt.paintLocomotive(c);
             default -> icon(c, sprite);
         }
     }
