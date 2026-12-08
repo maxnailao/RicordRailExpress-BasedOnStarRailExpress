@@ -37,6 +37,7 @@ public final class DynamicServerEntry extends ServerSelectionList.Entry {
     private volatile int online = -1;
     private volatile int max = -1;
     private boolean pingStarted;
+    private long lastPingAt;
     private long lastClickTime;
 
     public DynamicServerEntry(ServerSelectionList list, JoinMultiplayerScreen screen, ServerDirectoryEntry server) {
@@ -63,10 +64,12 @@ public final class DynamicServerEntry extends ServerSelectionList.Entry {
     }
 
     private void startPingIfNeeded() {
-        if (pingStarted) {
+        long now = Util.getMillis();
+        if (pingStarted && now - lastPingAt < 30_000L) {
             return;
         }
         pingStarted = true;
+        lastPingAt = now;
         PING_EXECUTOR.execute(() -> {
             try {
                 screen.getPinger().pingServer(serverData, this::readPing, this::readPing);
