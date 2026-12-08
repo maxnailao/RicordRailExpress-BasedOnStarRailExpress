@@ -10,6 +10,7 @@ import com.mojang.brigadier.arguments.IntegerArgumentType;
 import com.mojang.brigadier.context.CommandContext;
 
 import io.wifi.starrailexpress.SRE;
+import io.wifi.starrailexpress.server.ServerSoftCap;
 import io.wifi.starrailexpress.util.CustomMotdManager;
 import io.wifi.starrailexpress.util.MutableMaxPlayer;
 import net.minecraft.ChatFormatting;
@@ -89,7 +90,21 @@ public class ServerUtilsCommands {
             .then(Commands.literal("set")
                 .requires(p -> p.hasPermission(3))
                 .then(Commands.argument("count", IntegerArgumentType.integer(0))
-                    .executes(ServerUtilsCommands::setMaxPlayers)))));
+                    .executes(ServerUtilsCommands::setMaxPlayers))))
+        .then(Commands.literal("cap")
+            .executes(ServerUtilsCommands::getSoftCap)
+            .then(Commands.literal("get")
+                .executes(ServerUtilsCommands::getSoftCap))
+            .then(Commands.literal("reset")
+                .requires(p -> p.hasPermission(3))
+                .executes(ServerUtilsCommands::resetSoftCap))
+            .then(Commands.literal("set")
+                .requires(p -> p.hasPermission(3))
+                .then(Commands.argument("count", IntegerArgumentType.integer(0))
+                    .executes(ServerUtilsCommands::setSoftCap)))
+            .then(Commands.argument("count", IntegerArgumentType.integer(0))
+                .requires(p -> p.hasPermission(3))
+                .executes(ServerUtilsCommands::setSoftCap))));
   }
 
   private static int getPermissionLevel(MinecraftServer server, GameProfile profile) {
@@ -300,5 +315,83 @@ public class ServerUtilsCommands {
       SRE.LOGGER.error("Error setting max players", e);
       return 0;
     }
+  }
+
+  /**
+   * /sre:server cap —— 查看当前软上限。
+   * 软上限只拦截新登录，不修改 PlayerList 的真实 maxPlayers。
+   */
+  public static int getSoftCap(CommandContext<CommandSourceStack> context) {
+    CommandSourceStack source = context.getSource();
+    MinecraftServer server = source.getServer();
+    if (server == null) {
+      source.sendFailure(Component.translatable("message.serverutils.server_not_available"));
+      return 0;
+    }
+
+    int online = server.getPlayerList().getPlayers().size();
+    int actual = server.getMaxPlayers();
+    int effective = ServerSoftCap.effectiveCap(server);
+
+    final Component result = (ServerSoftCap.isActive()
+        ? Component.translatable("message.serverutils.soft_cap.now", online, effective, actual)
+        : Component.translatable("message.serverutils.soft_cap.unlimited", online, actual))
+        .withStyle(ChatFormatting.GOLD);
+    source.sendSuccess(() -> result, false);
+    return 1;
+  }
+
+  /**
+   * /sre:server cap set <count> —— 设置软上限。
+   * 不能高于服务器当前真实上限；不会改动真实上限本身。
+   */
+  public static int setSoftCap(CommandContext<CommandSourceStack> context) {
+    CommandSourceStack source = context.getSource();
+    MinecraftServer server = source.getServer();
+    if (server == null) {
+      source.sendFailure(Component.translatable("message.serverutils.server_not_available"));
+      return 0;
+    }
+
+    int count = IntegerArgumentType.getInteger(context, "count");
+    int actual = server.getMaxPlayers();
+    int online = server.getPlayerList().getPlayers().size();
+
+    if (count > actual) {
+      source.sendFailure(Component.translatable("message.serverutils.soft_cap.set.too_high", actual));
+      return 0;
+    }
+    if (!ServerSoftCap.set(server, count)) {
+      source.sendFailure(Component.translatable("message.serverutils.soft_cap.set.too_high", actual));
+      return 0;
+    }
+
+    final Component result = Component.translatable(
+            "message.serverutils.soft_cap.set.success", count, actual, online)
+        .withStyle(ChatFormatting.GREEN);
+    source.sendSuccess(() -> result, true);
+    SRE.LOGGER.info("Server soft cap set to {} (actual max {}, online {}) by {}",
+        count, actual, online, source.getDisplayName().getString());
+    return 1;
+  }
+
+  /**
+   * /sre:server cap reset —— 清除软上限，恢复使用服务器真实上限。
+   */
+  public static int resetSoftCap(CommandContext<CommandSourceStack> context) {
+    CommandSourceStack source = context.getSource();
+    MinecraftServer server = source.getServer();
+    if (server == null) {
+      source.sendFailure(Component.translatable("message.serverutils.server_not_available"));
+      return 0;
+    }
+
+    ServerSoftCap.reset(server);
+    int actual = server.getMaxPlayers();
+    final Component result = Component.translatable("message.serverutils.soft_cap.reset", actual)
+        .withStyle(ChatFormatting.GREEN);
+    source.sendSuccess(() -> result, true);
+    SRE.LOGGER.info("Server soft cap cleared by {}", source.getDisplayName().getString());
+    return 1;
   }
 }

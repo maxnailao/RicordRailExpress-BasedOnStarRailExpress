@@ -1,4 +1,9 @@
 {
+  "message.serverutils.soft_cap.now": "Online %s / soft cap %s (server max %s)",
+  "message.serverutils.soft_cap.unlimited": "Online %s / server max %s (no soft cap)",
+  "message.serverutils.soft_cap.set.success": "Server soft cap set to %s (server max %s, online %s)",
+  "message.serverutils.soft_cap.set.too_high": "Soft cap cannot exceed the server max %s",
+  "message.serverutils.soft_cap.reset": "Soft cap cleared; using server max %s",
   "sre.server_directory.official": "Official",
   "sre.server_directory.main": "Main",
   "sre.server_directory.maintenance": "Maintenance",

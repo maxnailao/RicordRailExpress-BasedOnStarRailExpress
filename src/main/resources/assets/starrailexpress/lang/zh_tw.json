@@ -1,4 +1,9 @@
 {
+  "message.serverutils.soft_cap.now": "目前線上 %s / 軟上限 %s（伺服器上限 %s）",
+  "message.serverutils.soft_cap.unlimited": "目前線上 %s / 伺服器上限 %s（未設定軟上限）",
+  "message.serverutils.soft_cap.set.success": "已將伺服器軟上限設為 %s（伺服器上限 %s，目前線上 %s）",
+  "message.serverutils.soft_cap.set.too_high": "軟上限不能高於伺服器上限 %s",
+  "message.serverutils.soft_cap.reset": "已清除軟上限，恢復使用伺服器上限 %s",
   "sre.server_directory.official": "官方",
   "sre.server_directory.main": "主服",
   "sre.server_directory.maintenance": "維護中",

@@ -43,6 +43,8 @@
     "network.ServerListFixMixin",
     "network.ServerPlayNetworkHandlerMixin",
     "network.ClickAntiCheatMixin",
+    "server.PlayerListSoftCapMixin",
+    "server.MinecraftServerSoftCapMixin",
     "server.DecServerJoinPlayer",
     "server.DedicatedPlayerManagerMixin",
     "server.MaxPlayerAccessor",
