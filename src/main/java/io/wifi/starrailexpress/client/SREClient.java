@@ -257,6 +257,7 @@ public class SREClient implements ClientModInitializer {
         io.wifi.starrailexpress.client.CustomThrowableDefuseHud.register();
         ClientScheduler.init();
         ClientSkinCache.init();
+        io.wifi.starrailexpress.client.serverlist.ServerDirectoryService.init();
         io.wifi.rhythm.client.RhythmMapManager.registerEvents();
         ClientConfigEvents.register();
         playerHUDScale = SREClientConfig.instance().playerHudScale;

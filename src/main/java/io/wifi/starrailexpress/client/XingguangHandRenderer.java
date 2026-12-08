@@ -70,6 +70,9 @@ public final class XingguangHandRenderer {
     private static float LIZHUANG_SCALE = 0.60F;
     // 手模前后反了：绕自身 Y 轴转 180°。若变成左右反，再改成 XP。
     private static float LIZHUANG_HAND_ROT_Y = 180.0F;
+    // “刀刃朝镜头”的枢轴补偿：LizhuangDaoManager.applyItem 在链尾绕握把轴自转了 EDGE_RX，
+    // 手模在同一变换链上，这里先用相反的枢轴旋转抵消，保证掌心仍朝镜头、手仍贴在握把上。
+    private static float LIZHUANG_EDGE_RX = LizhuangDaoManager.EDGE_RX;
     private static boolean lizhuangLoggedOnce = false;
 
     private static XingguangHandModel model;
@@ -189,8 +192,14 @@ public final class XingguangHandRenderer {
         }
         ensureModel();
         applyCurlCustom(player, LizhuangDaoManager.curl(), LizhuangDaoManager.thumbSpread());
+        // 抵消 applyItem 链尾“刀刃朝镜头”的枢轴自转（枢轴=握把），手模姿态与位置保持原标定。
+        poseStack.pushPose();
+        poseStack.translate(LizhuangDaoManager.HAND_X, LizhuangDaoManager.HAND_Y, LizhuangDaoManager.HAND_Z);
+        poseStack.mulPose(Axis.XP.rotationDegrees(-LIZHUANG_EDGE_RX));
+        poseStack.translate(-LizhuangDaoManager.HAND_X, -LizhuangDaoManager.HAND_Y, -LizhuangDaoManager.HAND_Z);
         drawAt(poseStack, buffer, light, player, LIZHUANG_X, LIZHUANG_Y, LIZHUANG_Z, LIZHUANG_SCALE,
                 LIZHUANG_HAND_ROT_Y);
+        poseStack.popPose();
     }
 
     private static void ensureModel() {

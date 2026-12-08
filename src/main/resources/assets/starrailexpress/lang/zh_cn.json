@@ -1,4 +1,7 @@
 {
+  "sre.server_directory.official": "官方",
+  "sre.server_directory.main": "主服",
+  "sre.server_directory.maintenance": "维护中",
   "commands.sre.schedule.add_failed": "添加计划失败：id 重复或参数无效。",
   "commands.sre.schedule.added": "已添加计划 [%s]。",
   "commands.sre.schedule.cleared": "已清空全部计划。",
