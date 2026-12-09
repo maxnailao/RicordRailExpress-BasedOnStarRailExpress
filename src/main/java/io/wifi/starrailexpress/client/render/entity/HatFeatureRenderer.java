@@ -1,6 +1,8 @@
 package io.wifi.starrailexpress.client.render.entity;
 
 import io.wifi.starrailexpress.cca.SREPlayerSkinsComponent;
+import io.wifi.starrailexpress.client.data.ClientEquippedCosmeticsCache;
+import io.wifi.starrailexpress.client.disguise.ClientDisguiseSkinResolver;
 import io.wifi.starrailexpress.util.ItemSkinManager;
 import io.wifi.starrailexpress.util.PlayerHatSync;
 import net.minecraft.client.Minecraft;
@@ -10,16 +12,8 @@ import net.minecraft.client.renderer.MultiBufferSource;
 import net.minecraft.client.renderer.entity.RenderLayerParent;
 import net.minecraft.client.renderer.entity.layers.RenderLayer;
 import net.minecraft.resources.ResourceLocation;
-import net.minecraft.world.entity.player.Player;
 import com.mojang.blaze3d.vertex.PoseStack;
-import org.agmas.harpymodloader.component.WorldModifierComponent;
-import org.agmas.noellesroles.client.ClientSkincrawlerState;
-import org.agmas.noellesroles.client.NoellesrolesClient;
-import org.agmas.noellesroles.game.roles.killer.morphling.MorphlingPlayerComponent;
-import pro.fazeclan.river.stupid_express.constants.SEModifiers;
 import org.jetbrains.annotations.Nullable;
-
-import java.util.UUID;
 
 /**
  * 帽子皮肤渲染层
@@ -54,17 +48,26 @@ public class HatFeatureRenderer extends RenderLayer<AbstractClientPlayer, Player
         if (player.isInvisible()) {
             return;
         }
-        Player hatOwner = resolveHatOwner(player);
         String hat;
         if (previewHatOverride != null && player == Minecraft.getInstance().player) {
             // 饰品预览：强制覆盖本地玩家头顶帽子（空串=不戴帽，去除玩偶自带帽）
             hat = previewHatOverride;
         } else {
-            hat = PlayerHatSync.getHat(hatOwner);
-            if (PlayerHatSync.DEFAULT.equals(hat) && player == Minecraft.getInstance().player) {
-                // 回退：实体数据未到位时，本地玩家改读 CCA 组件（仅自身客户端有数据）
-                hat = SREPlayerSkinsComponent.KEY.get(player)
-                        .getEquippedSkin(ItemSkinManager.SkinTypes.HAT);
+            // 优先统一解析全部伪装/变形职业的外观归属（目标不戴帽时返回 "default"，不会回退到本人帽子）
+            String disguiseHat = ClientDisguiseSkinResolver.resolveDisguiseHat(player);
+            if (disguiseHat != null) {
+                hat = disguiseHat;
+            } else {
+                hat = PlayerHatSync.getHat(player);
+                if (PlayerHatSync.DEFAULT.equals(hat)) {
+                    hat = ClientEquippedCosmeticsCache.getEquippedSkin(
+                            player.getUUID(), ItemSkinManager.SkinTypes.HAT);
+                }
+                if (PlayerHatSync.DEFAULT.equals(hat) && player == Minecraft.getInstance().player) {
+                    // 回退：实体数据与公开缓存均未到位时，本地玩家改读 CCA 组件
+                    hat = SREPlayerSkinsComponent.KEY.get(player)
+                            .getEquippedSkin(ItemSkinManager.SkinTypes.HAT);
+                }
             }
         }
         if (hat == null || hat.isEmpty() || PlayerHatSync.DEFAULT.equals(hat)) {
@@ -82,29 +85,6 @@ public class HatFeatureRenderer extends RenderLayer<AbstractClientPlayer, Player
         this.getParentModel().getHead().translateAndRotate(poseStack);
         HatSkinRenderer.renderOnHead(hat, poseStack, bufferSource, light);
         poseStack.popPose();
-    }
-
-    /** Resolve the player whose skin is currently shown by the target's appearance modifiers. */
-    private static Player resolveHatOwner(AbstractClientPlayer player) {
-        UUID ownerId = null;
-        var worldModifiers = WorldModifierComponent.KEY.get(player.level());
-        if (worldModifiers != null && worldModifiers.isModifier(player, SEModifiers.JEB_)) {
-            ownerId = NoellesrolesClient.JEB_SHUFFLED_PLAYER_ENTRIES_CACHE.get(player.getUUID());
-        }
-        if (ownerId == null) {
-            ownerId = ClientSkincrawlerState.stolenSkinFor(player.getUUID());
-        }
-        if (ownerId == null) {
-            MorphlingPlayerComponent morphling = MorphlingPlayerComponent.KEY.get(player);
-            if (morphling != null && morphling.getMorphTicks() > 0) {
-                ownerId = morphling.disguise;
-            }
-        }
-        if (ownerId == null || ownerId.equals(player.getUUID())) {
-            return player;
-        }
-        Player owner = player.level().getPlayerByUUID(ownerId);
-        return owner == null ? player : owner;
     }
 
     @Nullable

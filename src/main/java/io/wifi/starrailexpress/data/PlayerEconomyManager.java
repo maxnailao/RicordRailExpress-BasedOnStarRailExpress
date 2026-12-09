@@ -122,11 +122,26 @@ public final class PlayerEconomyManager {
         return get(player.getUUID()).state.equipped.getOrDefault(normalizeItemName(itemType), "default");
     }
 
+    /** 服务端按 UUID 查询指定玩家当前装备的外观皮肤（用于变形/伪装目标皮肤同步）。 */
+    public static String getEquippedSkinForUuid(UUID playerUuid, String itemType) {
+        if (playerUuid == null || itemType == null || itemType.isBlank()) {
+            return "default";
+        }
+        Entry entry = ENTRIES.get(playerUuid);
+        if (entry == null) {
+            return "default";
+        }
+        return entry.state.equipped.getOrDefault(normalizeItemName(itemType), "default");
+    }
+
     public static void setEquippedSkinForItemType(Player player, String itemType, String skinName) {
         String normalizedType = normalizeItemName(itemType);
         Entry entry = get(player.getUUID());
         entry.state.equipped.put(normalizedType, skinName == null || skinName.isBlank() ? "default" : skinName);
         markDirty(player, entry);
+        if (player instanceof ServerPlayer serverPlayer) {
+            broadcastEquippedCosmetics(serverPlayer, entry);
+        }
     }
 
     /**
@@ -138,6 +153,9 @@ public final class PlayerEconomyManager {
         entry.state.unlocked.clear();
         entry.state.lootChance = 0;
         markDirty(player, entry);
+        if (player instanceof ServerPlayer serverPlayer) {
+            broadcastEquippedCosmetics(serverPlayer, entry);
+        }
     }
 
     /**
@@ -257,6 +275,9 @@ public final class PlayerEconomyManager {
         // 登录时恢复帽子实体数据（帽子无物品载体，依赖实体数据跨客户端同步）
         io.wifi.starrailexpress.util.PlayerHatSync.setHat(player,
                 entry.state.equipped.getOrDefault("hat", io.wifi.starrailexpress.util.PlayerHatSync.DEFAULT));
+        // 向新入服玩家同步全员公开外观，并向全员广播该玩家的已装备外观
+        sendAllEquippedCosmeticsSnapshot(player);
+        broadcastEquippedCosmetics(player, entry);
         if (!isDatabaseEnabled()) {
             return;
         }
@@ -296,6 +317,9 @@ public final class PlayerEconomyManager {
                             entry.dirty = false;
                         }
                         send(player, entry);
+                        io.wifi.starrailexpress.util.PlayerHatSync.setHat(player,
+                                entry.state.equipped.getOrDefault("hat", io.wifi.starrailexpress.util.PlayerHatSync.DEFAULT));
+                        broadcastEquippedCosmetics(player, entry);
                     });
                 });
     }
@@ -366,6 +390,43 @@ public final class PlayerEconomyManager {
     private static void send(ServerPlayer player, Entry entry) {
         ServerPlayNetworking.send(player,
                 new PlayerDataPartSyncPayload(player.getUUID(), PART, toJson(entry.state, entry.updatedAt), entry.updatedAt));
+    }
+
+    /** 向指定客户端发送当前所有在线玩家（含已有缓存）的公开已装备外观快照。 */
+    private static void sendAllEquippedCosmeticsSnapshot(ServerPlayer recipient) {
+        if (recipient == null || !ServerPlayNetworking.canSend(recipient,
+                io.wifi.starrailexpress.network.EquippedCosmeticsSyncPayload.ID)) {
+            return;
+        }
+        Map<UUID, Map<String, String>> snapshot = new HashMap<>();
+        MinecraftServer server = recipient.getServer();
+        if (server != null) {
+            for (ServerPlayer online : server.getPlayerList().getPlayers()) {
+                Entry e = ENTRIES.get(online.getUUID());
+                snapshot.put(online.getUUID(), e == null ? Map.of() : new HashMap<>(e.state.equipped));
+            }
+        }
+        ServerPlayNetworking.send(recipient,
+                io.wifi.starrailexpress.network.EquippedCosmeticsSyncPayload.full(snapshot));
+    }
+
+    /** 向全服在线客户端广播单名玩家的最新公开已装备外观。 */
+    private static void broadcastEquippedCosmetics(ServerPlayer player, Entry entry) {
+        if (player == null || entry == null) {
+            return;
+        }
+        MinecraftServer server = player.getServer();
+        if (server == null) {
+            return;
+        }
+        var payload = io.wifi.starrailexpress.network.EquippedCosmeticsSyncPayload.single(
+                player.getUUID(), entry.state.equipped);
+        for (ServerPlayer viewer : server.getPlayerList().getPlayers()) {
+            if (ServerPlayNetworking.canSend(viewer,
+                    io.wifi.starrailexpress.network.EquippedCosmeticsSyncPayload.ID)) {
+                ServerPlayNetworking.send(viewer, payload);
+            }
+        }
     }
 
     private static boolean isDatabaseEnabled() {

@@ -93,6 +93,10 @@ public class AmonRoleData extends SimpleRoleData {
     private final Set<UUID> maturedHosts = new HashSet<>();
     /** 当前伪装目标（夺舍后顶替其皮肤+名字）。 */
     private UUID disguiseTarget;
+
+    public UUID getDisguiseTarget() {
+        return disguiseTarget;
+    }
     /** 正在附身的目标（须为成熟宿主）；非空即处于附身中，按 G 完成夺舍。 */
     public UUID possessTarget;
     private int possessTicks;

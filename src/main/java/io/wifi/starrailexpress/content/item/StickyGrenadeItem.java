@@ -61,6 +61,8 @@ public class StickyGrenadeItem extends SkinableItem {
 
             StickyGrenadeEntity grenade = new StickyGrenadeEntity(TMMEntities.STICKY_GRENADE, world);
             grenade.setOwner(user);
+            grenade.setItem(io.wifi.starrailexpress.disguise.ServerDisguiseSkinResolver
+                    .createThrownGrenadeDisplayStack(user, stack));
             grenade.setPosRaw(user.getX(), user.getEyeY() - 0.1, user.getZ());
 
             float velocity = 0.35F + (0.65F * (float) chargeTime / MAX_CHARGE_TIME);

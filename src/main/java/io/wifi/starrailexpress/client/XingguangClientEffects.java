@@ -419,11 +419,16 @@ public final class XingguangClientEffects {
         RenderSystem.disableBlend();
     }
 
-    /** 判定与恶魔之刃/暗星统一模式一致：先看物品栈 SKIN 组件，过期组件不否决，回退装备系统实时查询 */
+    /** 判定与恶魔之刃/暗星统一模式一致：伪装时优先看目标刀皮，否则看物品栈 SKIN 组件并回退装备系统实时查询 */
     public static boolean hasXingguangEquipped(Player player) {
         ItemStack main = player.getMainHandItem();
         if (!main.is(TMMItems.KNIFE)) {
             return false;
+        }
+        String disguiseKnife = io.wifi.starrailexpress.client.disguise.ClientDisguiseSkinResolver
+                .resolveDisguiseWeaponSkin(player, ItemSkinManager.SkinTypes.KNIFE);
+        if (disguiseKnife != null) {
+            return SKIN_ID.equals(disguiseKnife);
         }
         if (SKIN_ID.equals(main.get(SREDataComponentTypes.SKIN))) {
             return true;

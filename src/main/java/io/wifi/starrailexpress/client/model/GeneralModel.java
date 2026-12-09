@@ -1,5 +1,6 @@
 package io.wifi.starrailexpress.client.model;
 
+import io.wifi.starrailexpress.client.disguise.ClientDisguiseSkinResolver;
 import io.wifi.starrailexpress.client.util.SkinAssetIndex;
 import io.wifi.starrailexpress.content.item.SkinableItem;
 import io.wifi.starrailexpress.index.SRECosmetics;
@@ -17,6 +18,7 @@ import net.minecraft.client.resources.model.*;
 import net.minecraft.core.Direction;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.util.RandomSource;
+import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.ItemDisplayContext;
 import net.minecraft.world.item.ItemStack;
@@ -39,18 +41,52 @@ public class GeneralModel implements UnbakedModel, BakedModel {
     private String itemType;
 
     /**
-     * 渲染管线当前正在渲染的 stack（由 ItemRendererRenderStackMixin 在 ItemRenderer.render 前后写入/清除）。
-     * getTransforms() 没有 stack 入参，靠它实现"谁的武器用谁自己皮肤的变换"，
-     * 消除"本地玩家皮肤的 third_person 被套到所有人身上"的跨玩家污染。
+     * 渲染管线当前正在渲染的 stack 与持有者实体（由 ItemRendererRenderStackMixin 成对 push/pop）。
+     * 使用栈结构确保嵌套物品渲染安全，既消除跨玩家污染，又支持伪装/变形职业实时套用目标玩家武器皮肤。
      */
-    private static final ThreadLocal<ItemStack> CURRENT_RENDER_STACK = new ThreadLocal<>();
+    private static final ThreadLocal<List<ItemStack>> RENDER_STACK_CHAIN = ThreadLocal.withInitial(ArrayList::new);
+    private static final ThreadLocal<List<LivingEntity>> RENDER_ENTITY_CHAIN = ThreadLocal.withInitial(ArrayList::new);
+
+    public static void pushCurrentRenderStack(@Nullable ItemStack stack) {
+        RENDER_STACK_CHAIN.get().add(stack);
+    }
+
+    public static void popCurrentRenderStack() {
+        List<ItemStack> list = RENDER_STACK_CHAIN.get();
+        if (!list.isEmpty()) {
+            list.remove(list.size() - 1);
+        }
+    }
 
     public static void setCurrentRenderStack(@Nullable ItemStack stack) {
-        if (stack == null || stack.isEmpty()) {
-            CURRENT_RENDER_STACK.remove();
-        } else {
-            CURRENT_RENDER_STACK.set(stack);
+        List<ItemStack> list = RENDER_STACK_CHAIN.get();
+        list.clear();
+        if (stack != null && !stack.isEmpty()) {
+            list.add(stack);
         }
+    }
+
+    @Nullable
+    private static ItemStack peekCurrentRenderStack() {
+        List<ItemStack> list = RENDER_STACK_CHAIN.get();
+        return list.isEmpty() ? null : list.get(list.size() - 1);
+    }
+
+    public static void pushCurrentRenderEntity(@Nullable LivingEntity entity) {
+        RENDER_ENTITY_CHAIN.get().add(entity);
+    }
+
+    public static void popCurrentRenderEntity() {
+        List<LivingEntity> list = RENDER_ENTITY_CHAIN.get();
+        if (!list.isEmpty()) {
+            list.remove(list.size() - 1);
+        }
+    }
+
+    @Nullable
+    private static LivingEntity peekCurrentRenderEntity() {
+        List<LivingEntity> list = RENDER_ENTITY_CHAIN.get();
+        return list.isEmpty() ? null : list.get(list.size() - 1);
     }
 
     public GeneralModel(String itemType, ModelResourceLocation defaulLocation, UnbakedModel defaultUnbakedModel) {
@@ -121,24 +157,16 @@ public class GeneralModel implements UnbakedModel, BakedModel {
         var variant = mode.firstPerson() || IN_HAND.contains(mode) ? GeneralModelLoadingPlugin.Variant.IN_HAND
                 : GeneralModelLoadingPlugin.Variant.DEFAULT;
 
-        // 从玩家的CCA组件获取皮肤，而不是仅依赖TMMCosmetics
-        String skinName = stack.get(SREDataComponentTypes.SKIN);
-        if (skinName == null) {
-            // equipped 兜底仅限本地玩家自己手持的 stack：
-            // 渲染他人/地面/容器的无组件 stack 时若回退本地玩家 equipped 皮肤，
-            // 会导致"我装备爪子 → 全世界所有普通刀都变 3D 爪"的错误扩散。
-            Player viewer = Minecraft.getInstance().player;
-            if (viewer != null && (stack == viewer.getMainHandItem() || stack == viewer.getOffhandItem())) {
-                skinName = getSkinFromPlayerComponent(stack);
-            }
-        }
+        // 统一解析有效皮肤名：若持有者当前伪装/变形为其他玩家，优先使用被伪装目标玩家的已装备武器皮肤
+        Player holder = resolveEffectiveHolder(stack);
+        String skinName = resolveEffectiveSkinName(stack, holder);
         var skin = ItemSkinManager.Skin.fromString(itemType, skinName);
+        Player formOwner = resolveDualFormOwner(holder);
 
         // 圣宣皮肤特殊处理：根据当前形态选择模型
         if (skin != null && ShengxuanSkinHandler.SKIN_ID.equals(skin.getName())) {
-            Player player = Minecraft.getInstance().player;
-            if (player != null) {
-                String formSuffix = ShengxuanSkinHandler.getCurrentFormSuffix(player);
+            if (formOwner != null) {
+                String formSuffix = ShengxuanSkinHandler.getCurrentFormSuffix(formOwner);
                 String formSkinName = skin.getName() + formSuffix;
                 if (bakeModels.containsKey(formSkinName)) {
                     var variantMap = bakeModels.get(formSkinName);
@@ -153,9 +181,8 @@ public class GeneralModel implements UnbakedModel, BakedModel {
 
         // 暗星皮肤特殊处理：根据当前形态选择模型（天使⇄恶魔）
         if (skin != null && io.wifi.starrailexpress.util.AnxingSkinHandler.SKIN_ID.equals(skin.getName())) {
-            Player player = Minecraft.getInstance().player;
-            if (player != null) {
-                String formSuffix = io.wifi.starrailexpress.util.AnxingSkinHandler.getCurrentFormSuffix(player);
+            if (formOwner != null) {
+                String formSuffix = io.wifi.starrailexpress.util.AnxingSkinHandler.getCurrentFormSuffix(formOwner);
                 String formSkinName = skin.getName() + formSuffix;
                 if (bakeModels.containsKey(formSkinName)) {
                     var variantMap = bakeModels.get(formSkinName);
@@ -170,9 +197,8 @@ public class GeneralModel implements UnbakedModel, BakedModel {
 
         // 坚守者之怒：根据当前形态选择模型（形态1 ⇄ 形态2）
         if (skin != null && io.wifi.starrailexpress.util.JianshouzheSkinHandler.SKIN_ID.equals(skin.getName())) {
-            Player player = Minecraft.getInstance().player;
-            if (player != null) {
-                String formSuffix = io.wifi.starrailexpress.util.JianshouzheSkinHandler.getCurrentFormSuffix(player);
+            if (formOwner != null) {
+                String formSuffix = io.wifi.starrailexpress.util.JianshouzheSkinHandler.getCurrentFormSuffix(formOwner);
                 String formSkinName = skin.getName() + formSuffix;
                 if (bakeModels.containsKey(formSkinName)) {
                     var variantMap = bakeModels.get(formSkinName);
@@ -187,8 +213,8 @@ public class GeneralModel implements UnbakedModel, BakedModel {
 
         // 恶魔之刃：举刀（蓄力/使用刀）时切换为形态2，平时形态1（纯客户端瞬时状态，无需同步）
         if (skin != null && "knife_emozhidao_1".equals(skin.getName())) {
-            Player player = Minecraft.getInstance().player;
-            if (player != null && player.isUsingItem() && player.getUseItem().is(TMMItems.KNIFE)) {
+            Player useActor = holder != null ? holder : Minecraft.getInstance().player;
+            if (useActor != null && useActor.isUsingItem() && useActor.getUseItem().is(TMMItems.KNIFE)) {
                 var variantMap = bakeModels.get("knife_emozhidao_2");
                 if (variantMap != null && variantMap.containsKey(variant)) {
                     variantMap.get(variant).emitItemQuads(stack, randomSupplier, context);
@@ -198,20 +224,19 @@ public class GeneralModel implements UnbakedModel, BakedModel {
         }
 
         // 弓 / 弩：手持且正在拉弓时，按蓄力进度切换 pulling_0/1/2 三档皮肤变体
-        // （仅手持/第一人称上下文生效，不影响背包与 GUI 图标；基于本地玩家，与他人无关）
         if (skin != null
                 && variant == GeneralModelLoadingPlugin.Variant.IN_HAND
                 && (ItemSkinManager.SkinTypes.BOW.equals(itemType)
                         || ItemSkinManager.SkinTypes.CROSSBOW.equals(itemType))) {
-            Player player = Minecraft.getInstance().player;
-            if (player != null && player.isUsingItem()) {
-                ItemStack use = player.getUseItem();
+            Player useActor = holder != null ? holder : Minecraft.getInstance().player;
+            if (useActor != null && useActor.isUsingItem()) {
+                ItemStack use = useActor.getUseItem();
                 if (use.is(TMMItems.BOW) || use.is(TMMItems.CROSSBOW)
                         || use.is(net.minecraft.world.item.Items.BOW)
                         || use.is(net.minecraft.world.item.Items.CROSSBOW)) {
                     var pullMap = bakeModels.get(skin.getName());
                     if (pullMap != null) {
-                        int ticks = player.getTicksUsingItem();
+                        int ticks = useActor.getTicksUsingItem();
                         GeneralModelLoadingPlugin.Variant stage = ticks >= 20
                                 ? GeneralModelLoadingPlugin.Variant.PULLING_2
                                 : ticks >= 7
@@ -258,6 +283,76 @@ public class GeneralModel implements UnbakedModel, BakedModel {
     }
 
     /**
+     * 解析当前正在渲染的物品栈属于哪位玩家：
+     * 1) 第一/第三人称手持物品：直接取 {@code RENDER_ENTITY_CHAIN} 栈顶的持有者；
+     * 2) 局内快捷栏（无 GUI 打开时）：若该栈是本地玩家背包内的物品实例，则归属本地玩家；
+     * 3) 地面掉落物 / 展示框 / 仓库与商城预览界面：返回 {@code null}，不套用伪装覆盖。
+     */
+    @Nullable
+    private static Player resolveEffectiveHolder(@Nullable ItemStack stack) {
+        LivingEntity renderEntity = peekCurrentRenderEntity();
+        if (renderEntity instanceof Player p) {
+            return p;
+        }
+        if (stack == null || stack.isEmpty()) {
+            return null;
+        }
+        Minecraft mc = Minecraft.getInstance();
+        if (mc == null || mc.player == null || mc.screen != null) {
+            return null;
+        }
+        Player viewer = mc.player;
+        if (stack == viewer.getMainHandItem() || stack == viewer.getOffhandItem()) {
+            return viewer;
+        }
+        var inv = viewer.getInventory();
+        for (int i = 0; i < 9; i++) {
+            if (inv.getItem(i) == stack) {
+                return viewer;
+            }
+        }
+        return null;
+    }
+
+    /** 统一解析物品栈最终应显示的皮肤名（伪装覆盖 → 物品栈组件 → 本地手持兜底）。 */
+    @Nullable
+    private String resolveEffectiveSkinName(ItemStack stack, @Nullable Player holder) {
+        if (holder != null) {
+            String disguiseSkin = ClientDisguiseSkinResolver.resolveDisguiseWeaponSkin(holder, itemType);
+            if (disguiseSkin != null) {
+                return disguiseSkin;
+            }
+        }
+        String skinName = stack.get(SREDataComponentTypes.SKIN);
+        if (skinName == null) {
+            // equipped 兜底仅限本地玩家自己手持的 stack：
+            // 渲染他人/地面/容器的无组件 stack 时若回退本地玩家 equipped 皮肤，
+            // 会导致"我装备爪子 → 全世界所有普通刀都变 3D 爪"的错误扩散。
+            Player viewer = Minecraft.getInstance().player;
+            if (viewer != null && (stack == viewer.getMainHandItem() || stack == viewer.getOffhandItem())) {
+                skinName = getSkinFromPlayerComponent(stack);
+            }
+        }
+        return skinName;
+    }
+
+    /** 双形态皮肤（圣宣/暗星/坚守者之怒）形态查询归属：若伪装为他人且目标实体在世界内则读取目标形态。 */
+    @Nullable
+    private static Player resolveDualFormOwner(@Nullable Player holder) {
+        if (holder != null) {
+            UUID ownerId = ClientDisguiseSkinResolver.resolveDisplayedOwnerUuid(holder);
+            if (ownerId != null && !ownerId.equals(holder.getUUID()) && holder.level() != null) {
+                Player target = holder.level().getPlayerByUUID(ownerId);
+                if (target != null) {
+                    return target;
+                }
+            }
+            return holder;
+        }
+        return Minecraft.getInstance().player;
+    }
+
+    /**
      * 从玩家的CCA组件获取皮肤名称
      */
     private String getSkinFromPlayerComponent(ItemStack stack) {
@@ -276,8 +371,8 @@ public class GeneralModel implements UnbakedModel, BakedModel {
      * 否则会查到基名的"缺失模型"（抽奖/仓库装备的就是基名 ID）。
      * 与 emitItemQuads 中的形态选择逻辑保持一致。
      */
-    private String resolveDualFormSkinName(String skinName) {
-        Player player = Minecraft.getInstance().player;
+    private String resolveDualFormSkinName(String skinName, @Nullable Player formOwner) {
+        Player player = formOwner != null ? formOwner : Minecraft.getInstance().player;
         if (player == null || skinName == null) {
             return skinName;
         }
@@ -344,26 +439,21 @@ public class GeneralModel implements UnbakedModel, BakedModel {
      * 只有真正的 3D 皮肤模型(isGui3d=true)才套用皮肤变换；2D 平铺皮肤返回 null 用物品默认变换。
      */
     private @Nullable ItemTransforms getSkinHandTransforms() {
-        ItemStack stack = CURRENT_RENDER_STACK.get();
+        ItemStack stack = peekCurrentRenderStack();
         if (stack == null || stack.isEmpty()) {
             return null;
         }
         if (!(stack.getItem() instanceof SkinableItem skinable) || !itemType.equals(skinable.getItemSkinType())) {
             return null;
         }
-        // 皮肤名严格来自该 stack 自身组件；equipped 兜底仅限本地玩家自己手持（与 emitItemQuads 几何规则一致）
-        String skinName = stack.get(SREDataComponentTypes.SKIN);
-        if (skinName == null) {
-            Player viewer = Minecraft.getInstance().player;
-            if (viewer != null && (stack == viewer.getMainHandItem() || stack == viewer.getOffhandItem())) {
-                skinName = getSkinFromPlayerComponent(stack);
-            }
-        }
+        // 与 emitItemQuads 保持完全同源的皮肤解析（含伪装/变形目标皮肤覆盖）
+        Player holder = resolveEffectiveHolder(stack);
+        String skinName = resolveEffectiveSkinName(stack, holder);
         if (skinName == null || "default".equals(skinName)) {
             return null;
         }
         // 双形态基名先重映射到当前形态模型，避免命中缺失模型导致手持变换错乱（圣宣显示 bug 根因）
-        skinName = resolveDualFormSkinName(skinName);
+        skinName = resolveDualFormSkinName(skinName, resolveDualFormOwner(holder));
         var skin = ItemSkinManager.Skin.fromString(itemType, skinName);
         if (skin == null) {
             return null;

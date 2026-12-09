@@ -61,9 +61,11 @@ public class GrenadeItem extends SkinableItem {
 			world.playSound(null, user.getX(), user.getY(), user.getZ(), TMMSounds.ITEM_GRENADE_THROW,
 					SoundSource.NEUTRAL, 0.5F, 1F + (world.random.nextFloat() - .5f) / 10f);
 
-			// 创建手榴弹实体
+			// 创建手榴弹实体（同步投掷者或被伪装目标的手雷皮肤）
 			GrenadeEntity grenade = new GrenadeEntity(TMMEntities.GRENADE, world);
 			grenade.setOwner(user);
+			grenade.setItem(io.wifi.starrailexpress.disguise.ServerDisguiseSkinResolver
+					.createThrownGrenadeDisplayStack(user, stack));
 			grenade.setPosRaw(user.getX(), user.getEyeY() - 0.1, user.getZ());
 
 			// 根据蓄力时间计算投掷速度（最小速度0.3，最大速度1.2）

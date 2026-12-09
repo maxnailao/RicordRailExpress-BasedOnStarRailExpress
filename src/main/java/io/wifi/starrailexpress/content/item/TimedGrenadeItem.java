@@ -137,6 +137,8 @@ public class TimedGrenadeItem extends SkinableItem {
 
             TimedGrenadeEntity grenade = new TimedGrenadeEntity(TMMEntities.TIMED_GRENADE, world);
             grenade.setOwner(user);
+            grenade.setItem(io.wifi.starrailexpress.disguise.ServerDisguiseSkinResolver
+                    .createThrownGrenadeDisplayStack(user, stack));
             grenade.setPosRaw(user.getX(), user.getEyeY() - 0.1, user.getZ());
             grenade.setFuseTicks(remainingFuse);
 

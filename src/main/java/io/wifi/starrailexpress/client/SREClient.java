@@ -1676,6 +1676,12 @@ public class SREClient implements ClientModInitializer {
         ClientPlayNetworking.registerGlobalReceiver(io.wifi.starrailexpress.network.MorphSyncPayload.ID,
                 (payload, context) -> context.client().execute(
                         () -> io.wifi.starrailexpress.client.morph.ClientMorphCache.applySync(payload)));
+        // 全员公开已装备外观皮肤同步（供变形/伪装职业同步目标刀/枪/球棒/手雷/帽子皮肤）
+        ClientPlayNetworking.registerGlobalReceiver(io.wifi.starrailexpress.network.EquippedCosmeticsSyncPayload.ID,
+                (payload, context) -> context.client().execute(
+                        () -> io.wifi.starrailexpress.client.data.ClientEquippedCosmeticsCache.applySync(payload)));
+        ClientPlayConnectionEvents.DISCONNECT.register(
+                (handler, client) -> io.wifi.starrailexpress.client.data.ClientEquippedCosmeticsCache.clear());
         // 实体伪装：HUD / 同步接收 / 尺寸刷新
         io.wifi.starrailexpress.client.disguise.EntityDisguiseClient.registerClient();
         ClientPlayNetworking.registerGlobalReceiver(org.agmas.noellesroles.packet.RefreshDimensionsS2CPacket.ID,

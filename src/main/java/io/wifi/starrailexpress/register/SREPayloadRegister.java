@@ -433,6 +433,11 @@ public class SREPayloadRegister {
                 io.wifi.starrailexpress.network.MorphSyncPayload.ID,
                 io.wifi.starrailexpress.network.MorphSyncPayload.CODEC);
 
+        // 全员公开已装备外观皮肤同步（刀/枪/球棒/手雷/帽子等，供变形/伪装职业同步目标装备皮肤）
+        PayloadTypeRegistry.playS2C().register(
+                io.wifi.starrailexpress.network.EquippedCosmeticsSyncPayload.ID,
+                io.wifi.starrailexpress.network.EquippedCosmeticsSyncPayload.CODEC);
+
         // 实体伪装状态同步（服务端 → 客户端）
         PayloadTypeRegistry.playS2C().register(
                 io.wifi.starrailexpress.network.EntityDisguiseSyncPayload.ID,
