@@ -200,5 +200,7 @@
   "item.noellesroles.spellbreaker_potion.desc": "破法者專用。瞄準存活玩家使用後，目標在 80 秒內下一次技能會被封印。",
   "item.noellesroles.dream_diamond_sword.desc": "與原版鑽石劍一致，對玩家造成虛擬血量傷害，虛擬血量歸零時擊殺。耐久 12，每次有效命中消耗 1 點。",
   "item.noellesroles.camera_helmet.desc": "攝影頭盔。玩家可以按 Q 鍵丟出攝影頭盔，需要搭配記者終端使用。",
-  "item.noellesroles.reporter_terminal.desc": "記者終端。右鍵可以查看穿戴著攝影頭盔玩家的視角，左右鍵切換目標。"
+  "item.noellesroles.reporter_terminal.desc": "記者終端。右鍵可以查看穿戴著攝影頭盔玩家的視角，左右鍵切換目標。",
+  "item.noellesroles.jiale_hallucination_bottle.desc": "迷幻瓶（削弱版）：右鍵釋放一片迷幻煙霧，12 格內玩家視角隨機偏移 2 秒，不再造成失明。",
+  "item.noellesroles.jiale_speed_potion.desc": "加速藥水（削弱版）：右鍵飲用，獲得速度 II 15 秒，使用後消耗。"
 }

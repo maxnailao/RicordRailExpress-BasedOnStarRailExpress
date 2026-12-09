@@ -28,7 +28,10 @@ public class PresenceFootstepsSoundBlockMixin {
     private void noe$blockPFFootsteps(LivingEntity entity, String name,
                                         float volume, float pitch, Options options,
                                         CallbackInfo ci) {
-        if (entity instanceof Player player && player.hasEffect(ModEffects.JINGBU)) {
+        if (entity instanceof Player player
+                && (player.hasEffect(ModEffects.FOOTSTEP_VANISH)
+                    || player.hasEffect(ModEffects.JINGMOQIANXING)
+                    || player.hasEffect(ModEffects.JINGBU))) {
             ci.cancel();
         }
     }

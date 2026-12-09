@@ -206,8 +206,9 @@ public class RiceReceiverRegister {
         ServerPlayNetworking.registerGlobalReceiver(CONSPIRATOR_PACKET, (payload, context) -> {
             SREGameWorldComponent gameWorld = SREGameWorldComponent.KEY.get(context.player().level());
 
-            // 验证玩家是阴谋家
-            if (!gameWorld.isRole(context.player(), ModRoles.CONSPIRATOR))
+            // 验证玩家是阴谋家；JiaLe 杀手选中「阴谋书页」后也可以使用
+            boolean isJiaLe = gameWorld.isRole(context.player(), ModRoles.JIALE_KILLER);
+            if (!gameWorld.isRole(context.player(), ModRoles.CONSPIRATOR) && !isJiaLe)
                 return;
 
             // 验证玩家存活
@@ -237,10 +238,20 @@ public class RiceReceiverRegister {
                 return;
 
             // 执行猜测
-            ConspiratorPlayerComponent component = ModComponents.CONSPIRATOR.get(context.player());
-            boolean correct = component.makeGuess(payload.targetPlayer(), roleId);
-            if (correct) {
-                // 防止警告罢了
+            if (isJiaLe) {
+                var data = org.agmas.noellesroles.game.roles.killer.jialekiller.JiaLeKillerRoleData
+                        .of(context.player());
+                if (data == null || !data.hasAbility(
+                        org.agmas.noellesroles.game.roles.killer.jialekiller.JiaLeAbility.CONSPIRACY_PAGE)) {
+                    return;
+                }
+                data.makeConspiracyGuess(context.player(), payload.targetPlayer(), roleId);
+            } else {
+                ConspiratorPlayerComponent component = ModComponents.CONSPIRATOR.get(context.player());
+                boolean correct = component.makeGuess(payload.targetPlayer(), roleId);
+                if (correct) {
+                    // 防止警告罢了
+                }
             }
             // 消耗书页物品
             if (mainHand.is(ModItems.CONSPIRACY_PAGE)) {

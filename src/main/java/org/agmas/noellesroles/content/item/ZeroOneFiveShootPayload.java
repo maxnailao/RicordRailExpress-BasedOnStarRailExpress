@@ -113,6 +113,9 @@ public record ZeroOneFiveShootPayload(int target, boolean isAutoSecondShot) impl
                     TMMSounds.ITEM_REVOLVER_SHOOT, SoundSource.PLAYERS, 5f,
                     1f + player.getRandom().nextFloat() * .1f - .05f);
 
+            // 零一五有独立网络包，不经过 OnRevolverUsed：这里补一次胆小鬼枪声恐惧判定。
+            org.agmas.noellesroles.game.roles.innocence.coward.CowardScareHandler.onGunFired(player);
+
             // 发送枪口闪光给所有追踪者
             for (ServerPlayer tracking : PlayerLookup.tracking(player)) {
                 PacketTracker.sendToClient(tracking, new ShootMuzzleS2CPayload(player.getId()));

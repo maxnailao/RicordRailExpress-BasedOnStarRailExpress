@@ -20,6 +20,7 @@ import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
+import org.agmas.noellesroles.game.roles.innocence.coward.CowardRoleData;
 import org.agmas.noellesroles.init.ModEffects;
 import org.jetbrains.annotations.NotNull;
 import org.ladysnake.cca.api.v3.component.ComponentKey;
@@ -125,6 +126,12 @@ public class SREPlayerMoodComponent implements RoleComponent, ServerTickingCompo
                     && SREClient.gameComponent.isRole(this.player, org.agmas.noellesroles.role.ModRoles.YANDERE)) {
                 drainMultiplier *= 2f;
             }
+            // 胆小鬼：独处时 SAN 值消耗速度为正常的 2.5 倍
+            if (SREClient.gameComponent != null
+                    && SREClient.gameComponent.isRole(this.player, org.agmas.noellesroles.role.ModRoles.COWARD)
+                    && CowardRoleData.isAlone(this.player)) {
+                drainMultiplier *= CowardRoleData.ALONE_MOOD_DRAIN_MULTIPLIER;
+            }
             if (this.mood > 0) {
                 this.mood = this.mood
                         - this.playerTaskComponent.tasks.size() * GameConstants.MOOD_DRAIN * drainMultiplier;
@@ -186,6 +193,11 @@ public class SREPlayerMoodComponent implements RoleComponent, ServerTickingCompo
                 // 病娇：SAN 值消耗速度为正常的 2 倍
                 if (gameWorldComponent.isRole(this.player, org.agmas.noellesroles.role.ModRoles.YANDERE)) {
                     drainMultiplier *= 2f;
+                }
+                // 胆小鬼：独处时 SAN 值消耗速度为正常的 2.5 倍
+                if (gameWorldComponent.isRole(this.player, org.agmas.noellesroles.role.ModRoles.COWARD)
+                        && CowardRoleData.isAlone(this.player)) {
+                    drainMultiplier *= CowardRoleData.ALONE_MOOD_DRAIN_MULTIPLIER;
                 }
                 if (this.mood > 0) {
                     this.mood = this.mood

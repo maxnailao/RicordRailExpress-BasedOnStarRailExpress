@@ -121,6 +121,9 @@ public record BanditRevolverShootPayload(int target) implements CustomPacketPayl
                         TMMSounds.ITEM_REVOLVER_SHOOT, SoundSource.PLAYERS, 5.0F,
                         1.0F + player.getRandom().nextFloat() * 0.1F - 0.05F);
 
+                // 匪徒左轮有独立网络包，不经过 OnRevolverUsed：这里补一次胆小鬼枪声恐惧判定。
+                org.agmas.noellesroles.game.roles.innocence.coward.CowardScareHandler.onGunFired(player);
+
                 if (!player.isCreative()) {
                     if (ShootingFrenzyPlayerComponent.isInFrenzy(player)) {
                         player.getCooldowns().addCooldown(ModItems.BANDIT_REVOLVER, 20 * 5);

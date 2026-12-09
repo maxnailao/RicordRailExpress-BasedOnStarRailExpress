@@ -150,7 +150,8 @@ public class HudMoodRenderer {
                      "adventurer", "diver", "guest_ghost", "jailer", "jialebihaidao",
                      "ma_chen_xu", "majo", "monokuma", "pilot", "pre_witch", "sea_king",
                      "shadow_falcon", "shouyiyuan", "snow_hunter", "swast", "theboatboat",
-                     "thenewfisher", "tianqiyubaoyuan", "water_ghost", "witch_accomplice", "xunguiren":
+                     "thenewfisher", "tianqiyubaoyuan", "water_ghost", "witch_accomplice", "xunguiren",
+                     "jiale_killer":
                     return Noellesroles.id("hud/mood_" + path);
                 default:
             }

@@ -24,7 +24,7 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 
 @Mixin(BowItem.class)
 public class BowItemCooldownMixin {
-    
+
     @Inject(method = "use", at = @At("HEAD"), cancellable = true)
     private void noellesroles$onBowUse(Level world, Player user, InteractionHand hand, CallbackInfoReturnable<InteractionResultHolder<ItemStack>> cir) {
         if (world.isClientSide || SRE.isLobby) {
@@ -81,8 +81,8 @@ public class BowItemCooldownMixin {
             return;
         }
 
-        comp.bowShootCooldown = 400;
+        comp.bowShootCooldown = PoacherPlayerComponent.BOW_SHOOT_COOLDOWN_TICKS;
         comp.sync();
-        sp.getCooldowns().addCooldown(Items.BOW, 400);
+        sp.getCooldowns().addCooldown(Items.BOW, PoacherPlayerComponent.BOW_SHOOT_COOLDOWN_TICKS);
     }
 }

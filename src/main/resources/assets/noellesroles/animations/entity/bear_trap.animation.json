@@ -1,0 +1,83 @@
+{
+  "format_version": "1.8.0",
+  "animations": {
+    "animation.bear_trap.open_hold": {
+      "loop": true,
+      "animation_length": 2.0,
+      "bones": {
+        "jaw_l": {
+          "rotation": {
+            "0.0": [
+              50.0,
+              0,
+              0
+            ],
+            "2.00": [
+              50.0,
+              0,
+              0
+            ]
+          }
+        },
+        "jaw_r": {
+          "rotation": {
+            "0.0": [
+              -50.0,
+              0,
+              0
+            ],
+            "2.00": [
+              -50.0,
+              0,
+              0
+            ]
+          }
+        }
+      }
+    },
+    "animation.bear_trap.close": {
+      "loop": false,
+      "animation_length": 0.5,
+      "bones": {
+        "jaw_l": {
+          "rotation": {
+            "0.0": [
+              50.0,
+              0,
+              0
+            ],
+            "0.06": [
+              0,
+              0,
+              0
+            ],
+            "0.50": [
+              0,
+              0,
+              0
+            ]
+          }
+        },
+        "jaw_r": {
+          "rotation": {
+            "0.0": [
+              -50.0,
+              0,
+              0
+            ],
+            "0.06": [
+              0,
+              0,
+              0
+            ],
+            "0.50": [
+              0,
+              0,
+              0
+            ]
+          }
+        }
+      }
+    }
+  }
+}

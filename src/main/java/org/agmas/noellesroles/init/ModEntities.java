@@ -223,6 +223,19 @@ public class ModEntities {
                     .trackedUpdateRate(20)
                     .build());
 
+    /**
+     * 捕兽夹实体 - 盗猎者购买后放置在地面的捕兽夹，对所有玩家可见
+     */
+    @SuppressWarnings("deprecation")
+    public static final EntityType<BearTrapEntity> BEAR_TRAP = Registry.register(
+            BuiltInRegistries.ENTITY_TYPE,
+            ResourceLocation.fromNamespaceAndPath(Noellesroles.MOD_ID, "bear_trap"),
+            FabricEntityTypeBuilder.<BearTrapEntity>create(MobCategory.MISC, BearTrapEntity::new)
+                    .dimensions(EntityDimensions.fixed(1.3F, 0.5F))
+                    .trackRangeBlocks(32)
+                    .trackedUpdateRate(10)
+                    .build());
+
     /** 信鸽实体 - 信使快递邮件 */
     @SuppressWarnings("deprecation")
     public static final EntityType<PigeonEntity> PIGEON = Registry.register(

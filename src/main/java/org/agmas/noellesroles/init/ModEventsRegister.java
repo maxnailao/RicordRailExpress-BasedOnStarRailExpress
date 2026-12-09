@@ -823,6 +823,7 @@ public class ModEventsRegister {
         });
         DoomedSinnerPlayerComponent.registerEvents();
         GodfatherComponent.registerEvents();
+        org.agmas.noellesroles.game.roles.killer.jialekiller.JiaLeKillerEvents.register();
         // 吝啬 - 商店购买返还20%金币
         StandardRevolverItem.registerEvents();
         AllowPlayerPunching.EVENT.register(player -> {
@@ -1342,6 +1343,9 @@ public class ModEventsRegister {
         org.agmas.noellesroles.game.roles.killer.stalker.StalkerFrenzyPlayerComponent.registerKillEffectEvent();
         // 掠夺者击杀冷却
         org.agmas.noellesroles.game.roles.killer.raider.RaiderPlayerComponent.registerKillCooldownEvent();
+
+        // 盗猎者：击杀收入 50 + 毒箭补给技能
+        org.agmas.noellesroles.game.roles.killer.poacher.PoacherPlayerHandler.register();
 
         // 绑匪：审判阶段枪不掉落 + 枪冷却缩减 + 潜行右键救人
         org.agmas.noellesroles.game.roles.neutral.kidnapper.KidnapperPlayerComponent.registerEvents();

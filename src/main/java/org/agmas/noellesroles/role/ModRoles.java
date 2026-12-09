@@ -34,7 +34,7 @@ import org.agmas.noellesroles.Noellesroles;
 import org.agmas.noellesroles.game.roles.neutral.roulette_devil.RouletteDevilRole;
 import org.agmas.noellesroles.component.FoodDrinkGlowComponent;
 import org.agmas.noellesroles.component.ModComponents;
-import org.agmas.noellesroles.game.roles.innocence.coward.CowardPlayerComponent;
+import org.agmas.noellesroles.game.roles.innocence.coward.CowardRoleData;
 import org.agmas.noellesroles.init.ModEffects;
 import org.agmas.noellesroles.content.item.StalkerKnifeItem;
 import org.agmas.noellesroles.game.roles.innocence.adventurer.AdventurerPlayerComponent;
@@ -319,6 +319,8 @@ public class ModRoles {
     public static final ResourceLocation SILENCER_ID = Noellesroles.id("silencer");
     public static final ResourceLocation WATCHER_ID = Noellesroles.id("watcher");
     public static final ResourceLocation IMITATOR_ID = Noellesroles.id("imitator");
+    /** JiaLe 杀手 - 杀手阵营，靠击杀解锁其他职业的道具/技能。 */
+    public static final ResourceLocation JIALE_KILLER_ID = Noellesroles.id("jiale_killer");
     // 扮演者角色 ID - 杀手阵营（未回忆阶段伪装为平民职业，回忆后转变为模仿者）
     public static final ResourceLocation BANYANZHE_ID = Noellesroles.id("banyanzhe");
     public static final ResourceLocation NOSTALGIST_ID = Noellesroles.id("nostalgist");
@@ -501,9 +503,10 @@ public class ModRoles {
      * - 假心情系统
      * - 无限冲刺时间
      * - 隐藏计分板
-     * - 无技能
      * - 初始道具：弓
-     * - 商店：刀(130g)、开锁器(80g)、撬棍(35g)、毒箭(120g)、缓慢箭(75g)、毒弩
+     * - 击杀收入：50 金币
+     * - 主动技能：毒箭补给（获得 1 支毒箭，冷却 40 秒）
+     * - 商店：刀(130g)、开锁器(80g)、撬棍(35g)、毒箭(40g)、缓慢箭(75g)、弩(100g)、捕兽夹(75g)
      */
     public static SRERole POACHER = TMMRoles.registerRole(new NormalRole(
             POACHER_ID, // 角色 ID
@@ -2721,13 +2724,15 @@ public class ModRoles {
             .setDefaultEnableChance(7500);
 
     /**
-     * 胆小鬼角色
+     * 胆小鬼角色（无主动技能，纯被动）
      * - 属于平民阵营 (isInnocent = true)
      * - 不能使用杀手能力 (canUseKiller = false)
      * - 真实心情系统
      * - 标准冲刺时间
-     * - 在计分板上显示
-     * - 被动：当自身半徎5格内没有其他玩家时，获得速度I效果（无粒子显示），但理智值每秒额外消耗1点
+     * - 看不到本局计时 (canSeeTime = false)
+     * - 被动：5 格内没有其他存活玩家时，基础移动速度 +0.01（绝对值，不是 +1%），理智消耗速度 ×2.5
+     * - 理智值过低时不减速
+     * - 20 格内有人用手枪开火 / 5 格内有人举刀时，0.5% 概率被吓死（各自 5 秒判定冷却，彩蛋）
      * - 不会获得内向修饰符
      */
     public static SRERole COWARD = TMMRoles.registerRole(new NormalRole(
@@ -2737,8 +2742,8 @@ public class ModRoles {
             false, // canUseKiller = 无杀手能力
             SRERole.MoodType.REAL, // 真实心情
             TMMRoles.CIVILIAN.getMaxSprintTime(), // 标准冲刺时间
-            false // 不显示计分板
-    ).setComponentKey(CowardPlayerComponent.KEY).setCanSeeCoin(true));
+            false // 看不到本局计时
+    ).setRoleData(CowardRoleData::new).setCanSeeCoin(true));
 
     /**
      * 记录员角色
@@ -3421,6 +3426,28 @@ public class ModRoles {
             return InteractionResult.PASS;
         }
     }).setComponentKey(ModComponents.IMITATOR).setCanSeeCoin(true);
+
+    /**
+     * JiaLe 杀手 - 杀手阵营（疯子......）
+     * - 击杀 1/3/5/7 名玩家时各解锁一次选择，可从 22 个其他职业的道具/技能中任选一个；
+     * - 道具型能力直接发放道具，主动型能力按 G 释放，Shift+G 切换；
+     * - 商店：刀 130 / 撬锁器 80 / 疯魔 500；
+     * - 500 金币疯魔对特定 ID 玩家有额外效果（见 {@link JiaLeKillerRole}）。
+     */
+    public static SRERole JIALE_KILLER = TMMRoles.registerRole(new org.agmas.noellesroles.game.roles.killer.jialekiller.JiaLeKillerRole(
+            JIALE_KILLER_ID,
+            new java.awt.Color(138, 17, 40).getRGB(),
+            false,
+            true,
+            SRERole.MoodType.FAKE,
+            Integer.MAX_VALUE,
+            true), "creator_team")
+            .setRoleData(org.agmas.noellesroles.game.roles.killer.jialekiller.JiaLeKillerRoleData::new)
+            .setCanBeRandomedByOtherRoles(false)
+            .setDefaultMax(1)
+            .setDefaultEnableChance(400)
+            .setDefaultEnableNeededPlayerCount(8)
+            .setCanSeeCoin(true);
 
     /**
      * 扮演者角色 - 杀手阵营（一个不知道自己是杀手的杀手）

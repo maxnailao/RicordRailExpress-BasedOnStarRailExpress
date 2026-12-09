@@ -28,6 +28,21 @@ public class SREPlayerPoisonComponent implements RoleComponent, ServerTickingCom
     public static final ComponentKey<SREPlayerPoisonComponent> KEY = ComponentRegistry.getOrCreate(SRE.id("poison"),
             SREPlayerPoisonComponent.class);
     public static final Tuple<Integer, Integer> clampTime = new Tuple<>(800, 1400);
+
+    /**
+     * 中毒后多久开始播放「心跳 + 视野脉冲」预警（刻）：8 秒。
+     *
+     * <p>预热结束后，预警会按本次中毒剩余时间从轻到重推进：心跳间隔 60 → 10 刻、音量 0.5 → 1.0，
+     * 越接近毒发越急。归一化用的是这次中毒的实际总时长（{@code initialPoisonTicks}），
+     * 所以 20 秒的毒针和 40~70 秒的床/马桶毒都能得到完整的渐强曲线。
+     */
+    public static final int WARNING_DELAY_TICKS = 160;
+    /** 心跳最快/最慢间隔（刻）。 */
+    private static final int MIN_HEARTBEAT_INTERVAL = 10;
+    private static final int MAX_HEARTBEAT_INTERVAL = 60;
+    /** 心跳最轻/最响音量。 */
+    private static final float MIN_HEARTBEAT_VOLUME = 0.5F;
+    private static final float MAX_HEARTBEAT_VOLUME = 1.0F;
     private final Player player;
     public int poisonTicks = -1;
     private boolean fakePoison;
@@ -155,25 +170,31 @@ public class SREPlayerPoisonComponent implements RoleComponent, ServerTickingCom
         if (this.poisonTicks > 0)
             this.poisonTicks--;
         if (this.poisonTicks > 0) {
-            int ticksSinceStart = this.initialPoisonTicks - this.poisonTicks;
-
-            if (ticksSinceStart < 100)
+            // 用「本次中毒的实际总时长」归一化，而不是固定的 clampTime 上限：
+            // 毒针只有 20 秒，按 1400 刻算会让心跳一上来就很响、很急。
+            int total = this.initialPoisonTicks > 0
+                    ? Math.max(this.initialPoisonTicks, this.poisonTicks)
+                    : clampTime.getB();
+            int elapsed = Math.max(0, total - this.poisonTicks);
+            // 预警延迟不超过总时长的一半，避免短毒完全听不到预警。
+            int delay = Math.min(WARNING_DELAY_TICKS, total / 2);
+            if (elapsed < delay) {
                 return;
+            }
 
-            int minCooldown = 10;
-            int maxCooldown = 60;
-            int dynamicCooldown = minCooldown
-                    + (int) ((maxCooldown - minCooldown) * ((float) this.poisonTicks / clampTime.getB()));
+            int warnWindow = Math.max(1, total - delay);
+            float urgency = Math.min(1F, (elapsed - delay) / (float) warnWindow);
+
+            int dynamicCooldown = Math.round(MAX_HEARTBEAT_INTERVAL
+                    - (MAX_HEARTBEAT_INTERVAL - MIN_HEARTBEAT_INTERVAL) * urgency);
 
             if (this.poisonPulseCooldown <= 0) {
                 this.poisonPulseCooldown = dynamicCooldown;
 
                 this.pulsing = true;
 
-                float minVolume = 0.5f;
-                float maxVolume = 1f;
-                float volume = minVolume
-                        + (maxVolume - minVolume) * (1f - ((float) this.poisonTicks / clampTime.getB()));
+                float volume = MIN_HEARTBEAT_VOLUME
+                        + (MAX_HEARTBEAT_VOLUME - MIN_HEARTBEAT_VOLUME) * urgency;
 
                 this.player.playNotifySound(
                         SoundEvents.WARDEN_HEARTBEAT,

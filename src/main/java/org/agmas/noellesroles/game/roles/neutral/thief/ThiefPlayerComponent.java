@@ -445,7 +445,7 @@ public class ThiefPlayerComponent implements RoleComponent, ServerTickingCompone
      * 判断物品是否可以被偷取
      * 只允许偷取指定的武器和道具
      */
-    private boolean canStealItem(ItemStack stack, Player target, SREGameWorldComponent gameWorldComponent) {
+    public static boolean canStealItem(ItemStack stack, Player target, SREGameWorldComponent gameWorldComponent) {
         if (stack.isEmpty())
             return false;
 

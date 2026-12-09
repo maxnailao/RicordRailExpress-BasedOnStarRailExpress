@@ -252,6 +252,8 @@ public class GameConstants {
         public static ResourceLocation INSANE_KILLER_DEATH = Noellesroles.id("insane_killer_death");
         public static ResourceLocation NOELLES_ARROW = Noellesroles.id("arrow");
         public static ResourceLocation HEART_ATTACK = Noellesroles.id("heart_attack");
+        /** 胆小鬼被枪声/举刀吓死（彩蛋）。 */
+        public static ResourceLocation SCARED_TO_DEATH = Noellesroles.id("scared_to_death");
         public static ResourceLocation CONSPIRACY_BACKFIRE = Noellesroles.id("conspiracy_backfire");
         public static ResourceLocation STALKER_EXECUTION = Noellesroles.id("stalker_execution");
         public static ResourceLocation BOMB_DEATH = Noellesroles.id("bomb_death");

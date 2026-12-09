@@ -84,6 +84,7 @@ public class OtherRolesRegister {
         BlackkeHud.register();
         GhostofanyingHud.register();
         TegongHud.register();
+        JiaLeKillerHud.register();
         JinghuazheHud.register();
         RuikeHud.register();
         MengyanHud.register();

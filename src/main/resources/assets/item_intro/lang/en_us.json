@@ -208,5 +208,7 @@
   "item.noellesroles.reporter_terminal.desc": "A reporter terminal. Right-click to view the perspective of a player wearing a camera helmet; left/right-click to switch targets.",
   "item.noellesroles.desperado_knife.desc": "Only gained by a Loose End converted from the Refugee modifier. Inherits the normal knife's left-click knockback and right-click charged stab; after full charge it additionally dashes a short distance, and the dash itself deals no damage.",
   "item.noellesroles.desperado_gun.desc": "Only gained by a Loose End converted from the Refugee modifier. Properties are the same as the Derringer; the bullet path draws a red particle beam, and players near the beam gain Slowness V for 3 seconds.",
-  "item.noellesroles.spellbreaker_potion.desc": "Spellbreaker exclusive. Aim at a living player and use to seal the target's next skill for 80 seconds."
+  "item.noellesroles.spellbreaker_potion.desc": "Spellbreaker exclusive. Aim at a living player and use to seal the target's next skill for 80 seconds.",
+  "item.noellesroles.jiale_hallucination_bottle.desc": "Hallucination Bottle (Weakened): right-click to release hallucination smoke that skews the view of players within 12 blocks for 2s, without blindness.",
+  "item.noellesroles.jiale_speed_potion.desc": "Speed Potion (Weakened): right-click to gain Speed II for 15s. Consumed on use."
 }

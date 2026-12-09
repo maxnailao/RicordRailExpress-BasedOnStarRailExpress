@@ -126,7 +126,9 @@ public class MudTrapEntity extends Entity {
             return;
         }
         SREGameWorldComponent gameWorld = SREGameWorldComponent.KEY.get(level());
-        if (!gameWorld.isRole(owner, ModRoles.TRAPPER)) {
+        if (!gameWorld.isRole(owner, ModRoles.TRAPPER)
+                && !org.agmas.noellesroles.game.roles.killer.jialekiller.JiaLeKillerRoleData.isUsingAbility(owner,
+                        org.agmas.noellesroles.game.roles.killer.jialekiller.JiaLeAbility.TRAP)) {
             this.discard();
             return;
         }

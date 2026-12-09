@@ -99,6 +99,9 @@ public record FoolExecutionerGunShootC2SPacket(int targetId) implements CustomPa
                     TMMSounds.ITEM_REVOLVER_SHOOT, SoundSource.PLAYERS, 5f,
                     0.7f + shooter.getRandom().nextFloat() * .1f - .05f);
 
+            // 处刑枪有独立网络包，不经过 OnRevolverUsed：这里补一次胆小鬼枪声恐惧判定。
+            org.agmas.noellesroles.game.roles.innocence.coward.CowardScareHandler.onGunFired(shooter);
+
             for (ServerPlayer tracking : PlayerLookup.tracking(shooter)) {
                 PacketTracker.sendToClient(tracking, new ShootMuzzleS2CPayload(shooter.getId()));
             }

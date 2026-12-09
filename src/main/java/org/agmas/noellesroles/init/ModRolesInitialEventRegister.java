@@ -1565,6 +1565,26 @@ public class ModRolesInitialEventRegister {
                             return true;
                         }).shifted(true).announceToSelf(false).showOnHud(false).build());
 
+        // ==================== JiaLe 杀手：G 释放当前效仿能力，Shift+G 选择/切换 ====================
+        RoleSkill.register(ModRoles.JIALE_KILLER,
+                RoleSkill.skill(SRE.id("jiale_ability"),
+                        "skill.noellesroles.jiale_killer.ability",
+                        context -> {
+                            var data = org.agmas.noellesroles.game.roles.killer.jialekiller.JiaLeKillerRoleData
+                                    .of(context.player());
+                            return data != null && data.useActive(context.player());
+                        }).noCastCCA(true).showOnHud(false).build(),
+                RoleSkill.skill(SRE.id("jiale_manage"),
+                        "skill.noellesroles.jiale_killer.manage",
+                        context -> {
+                            var data = org.agmas.noellesroles.game.roles.killer.jialekiller.JiaLeKillerRoleData
+                                    .of(context.player());
+                            if (data != null) {
+                                data.manage(context.player());
+                            }
+                            return true;
+                        }).shifted(true).noCastCCA(true).announceToSelf(false).showOnHud(false).build());
+
         // 幽灵技能注册：可切换隐身效果
         RoleSkill.register(ModRoles.PHANTOM, RoleSkill.skill(
                 SRE.id("phantom_invisibility"),

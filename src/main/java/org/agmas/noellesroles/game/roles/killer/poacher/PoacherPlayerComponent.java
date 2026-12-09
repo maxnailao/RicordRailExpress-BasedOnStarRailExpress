@@ -13,7 +13,10 @@ import org.ladysnake.cca.api.v3.component.tick.ServerTickingComponent;
  */
 public class PoacherPlayerComponent implements RoleComponent, ServerTickingComponent {
     public static final ComponentKey<PoacherPlayerComponent> KEY = ModComponents.POACHER;
-    
+
+    /** 拉弓射箭后的冷却时长（tick）。10 秒 = 200 tick */
+    public static final int BOW_SHOOT_COOLDOWN_TICKS = 200;
+
     private final Player player;
     
     /** 弓射击冷却时间(tick) */

@@ -759,6 +759,9 @@ public class RicesRoleRhapsodyClient implements ClientModInitializer {
         // 绊线陷阱实体渲染器
         EntityRendererRegistry.register(ModEntities.TRIPWIRE_TRAP, TripwireTrapEntityRenderer::new);
 
+        // 捕兽夹实体渲染器（GeckoLib）
+        EntityRendererRegistry.register(ModEntities.BEAR_TRAP, BearTrapEntityRenderer::new);
+
         // 傀儡本体实体渲染器 - 使用玩家皮肤渲染
         // 使用PlayerBodyEntity相同逻辑
 
