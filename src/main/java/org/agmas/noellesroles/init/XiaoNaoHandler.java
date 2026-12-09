@@ -21,6 +21,7 @@ import org.agmas.noellesroles.role.ModRoles;
 import net.fabricmc.fabric.api.networking.v1.ServerPlayNetworking;
 import org.agmas.harpymodloader.component.WorldModifierComponent;
 import org.agmas.noellesroles.packet.BroadcastMessageS2CPacket;
+import org.agmas.noellesroles.packet.CorruptCopSpawnS2CPacket;
 import org.agmas.noellesroles.role.TraitorAndModifiers;
 import org.agmas.noellesroles.utils.RoleUtils;
 
@@ -85,17 +86,19 @@ public class XiaoNaoHandler {
                     }
                     // 小脑(误杀)惩罚写这里
                     TeamKillViolationHandler.handle(victim, killer, isInnocent, deathReason);
+                    boolean punished = false;
                     if (NoellesRolesConfig.HANDLER.instance().accidentalKillPunishment) {
                         if (isXiaoNaoReason(deathReason)) {
+                            punished = true;
                             // 排行榜统计：与真正执行惩罚的位置同步，所以
                             // 逃票者/家族/疯狂魔术师/复仇者等“不算误杀”的分支不会计入
                             io.wifi.starrailexpress.api.replay.board.XiaoNaoBoardStats.record(victim, killer);
                             // 被误杀的一方：补偿一张平民卡
                             io.wifi.starrailexpress.progression.DeathRewardService.grantMisKilledCivilian(victim);
-                            // 腐败修饰符：小脑触发转变为黑警
-                            handleCorruptionModifier(killer, gameWorldComponent);
 
+                            // 先结算误杀者死亡（含恋人连带死亡），再检查是否仍有存活的腐败修饰符警察可转变为黑警
                             GameUtils.killPlayer(killer, true, null, Noellesroles.id("shot_innocent"));
+                            handleCorruptionModifier(victim, killer, gameWorldComponent);
                             // 仇杀客事件：误杀发生时强化仇杀客
                             for (ServerPlayer player : victim.serverLevel().players()) {
                                 if (gameWorldComponent.isRole(player, ModRoles.BLOOD_FEUDIST)) {
@@ -114,7 +117,7 @@ public class XiaoNaoHandler {
                     // ★ 决斗例外：决斗是牛仔主动发起的合法对决，被拉进来的人本来就可能是平民，
                     //   打中他是**规则内的胜负判定**，不算"误杀"。所以只要任一方处于决斗领域
                     //   （或死亡原因就是决斗处决），一律不触发惩罚 —— 否则赢一场就理智掉光。
-                    if (gameWorldComponent.isRole(killer, ModRoles.NIUZAI_JUEDOUBA)
+                    if (!punished && gameWorldComponent.isRole(killer, ModRoles.NIUZAI_JUEDOUBA)
                             && (deathReason.getPath().equals("revolver_shot")
                                     || deathReason.getPath().equals("derringer_shot"))
                             && !org.agmas.noellesroles.game.roles.vigilante.cowboy.CowboyDuelManager
@@ -122,8 +125,8 @@ public class XiaoNaoHandler {
                         if (NoellesRolesConfig.HANDLER.instance().accidentalKillPunishment) {
                             io.wifi.starrailexpress.api.replay.board.XiaoNaoBoardStats.record(victim, killer);
                             io.wifi.starrailexpress.progression.DeathRewardService.grantMisKilledCivilian(victim);
-                            handleCorruptionModifier(killer, gameWorldComponent);
                             GameUtils.killPlayer(killer, true, null, Noellesroles.id("shot_innocent"));
+                            handleCorruptionModifier(victim, killer, gameWorldComponent);
                             for (ServerPlayer player : victim.serverLevel().players()) {
                                 if (gameWorldComponent.isRole(player, ModRoles.BLOOD_FEUDIST)) {
                                     BloodFeudistPlayerComponent bfComp = ModComponents.BLOOD_FEUDIST.get(player);
@@ -182,13 +185,32 @@ public class XiaoNaoHandler {
                 || deathReason.getPath().equals("silenced_pistol_shot");
     }
 
-    private static void handleCorruptionModifier(ServerPlayer xiaoNaoKiller, SREGameWorldComponent gameWorldComponent) {
+    private static void handleCorruptionModifier(ServerPlayer xiaoNaoVictim, ServerPlayer xiaoNaoKiller,
+            SREGameWorldComponent gameWorldComponent) {
         WorldModifierComponent modifiers = WorldModifierComponent.KEY.get(xiaoNaoKiller.level());
+        // 如果受害者有恋人，受害者即将完成死亡，恋人也将随之殉情，同样不应转变黑警
+        java.util.UUID victimLoverUuid = null;
+        if (xiaoNaoVictim != null) {
+            try {
+                var lovers = pro.fazeclan.river.stupid_express.modifier.lovers.cca.LoversComponent.KEY
+                        .maybeGet(xiaoNaoVictim).orElse(null);
+                if (lovers != null && lovers.getLover() != null) {
+                    victimLoverUuid = lovers.getLover();
+                }
+            } catch (Throwable ignored) {
+            }
+        }
+
         for (ServerPlayer p : xiaoNaoKiller.serverLevel().getServer().getPlayerList().getPlayers()) {
+            // 自己小脑了别人：自己会因小脑死亡，不应转变也不应全体通报
             if (p.getUUID().equals(xiaoNaoKiller.getUUID())) continue;
+            // 别人给自己小脑了：OnTeammateKilledTeammate 触发时受害者尚未执行最终死亡结算，必须显式排除
+            if (xiaoNaoVictim != null && p.getUUID().equals(xiaoNaoVictim.getUUID())) continue;
+            // 受害者的恋人即将连带死亡，也不应转变
+            if (victimLoverUuid != null && p.getUUID().equals(victimLoverUuid)) continue;
             if (TraitorAndModifiers.CORRUPTION_TRIGGERED.contains(p.getUUID())) continue;
-            // 已死亡的玩家即使拥有腐败修饰符也不应被转变为黑警
-            if (!GameUtils.isPlayerAliveAndSurvival(p)) continue;
+            // 已死亡/濒死/旁观的玩家即使拥有腐败修饰符也不应转变为黑警或全图通报
+            if (!GameUtils.isPlayerAliveAndSurvival(p) || !p.isAlive() || p.isDeadOrDying() || p.isSpectator()) continue;
             if (!modifiers.isModifier(p.getUUID(), TraitorAndModifiers.CORRUPTION)) continue;
 
             TraitorAndModifiers.CORRUPTION_TRIGGERED.add(p.getUUID());
@@ -201,9 +223,11 @@ public class XiaoNaoHandler {
             modifiers.removeModifier(p.getUUID(), TraitorAndModifiers.CORRUPTION);
 
             for (ServerPlayer target : xiaoNaoKiller.serverLevel().getServer().getPlayerList().getPlayers()) {
+                boolean isSelf = target.getUUID().equals(p.getUUID());
                 ServerPlayNetworking.send(target, new BroadcastMessageS2CPacket(
                         Component.translatable("modifier.noellesroles.corruption.trigger")
                                 .withStyle(ChatFormatting.YELLOW)));
+                ServerPlayNetworking.send(target, new CorruptCopSpawnS2CPacket(isSelf));
             }
             break;
         }

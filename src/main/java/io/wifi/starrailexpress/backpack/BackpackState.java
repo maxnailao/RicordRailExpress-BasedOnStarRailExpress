@@ -10,8 +10,23 @@ import java.util.Map;
  * 序列化格式与 {@code progression} 分区里的 {@code factionCards} 字节兼容，迁移值可直接搬运。
  */
 public final class BackpackState {
-    /** 每种职业卡（含自选卡）的持有上限。 */
+    /** 每种职业卡（含自选卡）的默认持有上限（实际生效值以 {@link #getMaxCardsPerType()} 为准）。 */
     public static final int MAX_CARDS_PER_TYPE = 10;
+
+    /**
+     * 当前生效的每种职业卡（含自选卡）最大持有上限。
+     * {@code <= 0} 表示不限制持有数量。
+     */
+    public static int getMaxCardsPerType() {
+        try {
+            io.wifi.starrailexpress.SREConfig cfg = io.wifi.starrailexpress.SREConfig.HANDLER.instance();
+            if (cfg != null) {
+                return Math.max(0, cfg.maxCardsPerType);
+            }
+        } catch (Throwable ignored) {
+        }
+        return MAX_CARDS_PER_TYPE;
+    }
     /** 等级奖励只覆盖 1..10 级（第 L 级对应第 L-1 位）。 */
     public static final int LEVEL_REWARD_MASK_ALL = 0x3FF;
 
@@ -184,6 +199,10 @@ public final class BackpackState {
      * @return 本次裁掉的张数（0 表示没有超限）
      */
     public int trimOverflowCards() {
+        int cap = getMaxCardsPerType();
+        if (cap <= 0) {
+            return 0;
+        }
         int removed = 0;
         if (cards != null) {
             for (FactionCardType type : FactionCardType.values()) {
@@ -192,15 +211,15 @@ public final class BackpackState {
                 }
                 Integer raw = cards.get(type);
                 int count = raw == null ? 0 : raw;
-                if (count > MAX_CARDS_PER_TYPE) {
-                    removed += count - MAX_CARDS_PER_TYPE;
-                    cards.put(type, MAX_CARDS_PER_TYPE);
+                if (count > cap) {
+                    removed += count - cap;
+                    cards.put(type, cap);
                 }
             }
         }
-        if (selfSelectCards > MAX_CARDS_PER_TYPE) {
-            removed += selfSelectCards - MAX_CARDS_PER_TYPE;
-            selfSelectCards = MAX_CARDS_PER_TYPE;
+        if (selfSelectCards > cap) {
+            removed += selfSelectCards - cap;
+            selfSelectCards = cap;
         }
         if (removed > 0) {
             this.overflowCardsCleared += removed;

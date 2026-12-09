@@ -458,6 +458,12 @@ public class SREConfig implements ConfigData {
     @Tooltip
     public int dailySelfSelectCardLimit = 2;
 
+    /** 每种职业卡（含自选职业卡）的最大拥有数量上限（0 = 不限）。默认 10。 */
+    @ConfigEntry.Category(value = "progression")
+    @ConfigSync(shouldSync = true)
+    @Tooltip
+    public int maxCardsPerType = 10;
+
     // 皮肤设置
     @ConfigEntry.Category(value = "skin")
     public boolean isItemSkinEnabled = true;

@@ -129,9 +129,13 @@ public final class LevelRewardService {
     }
 
     private static boolean hasRoomFor(ServerPlayer player, Map<FactionCardType, Integer> need) {
+        int cap = BackpackManager.getMaxCardsPerType();
+        if (cap <= 0) {
+            return true;
+        }
         for (Map.Entry<FactionCardType, Integer> entry : need.entrySet()) {
             int have = BackpackManager.getCardCount(player, entry.getKey());
-            if (have + entry.getValue() > BackpackManager.MAX_CARDS_PER_TYPE) {
+            if (have + entry.getValue() > cap) {
                 return false;
             }
         }

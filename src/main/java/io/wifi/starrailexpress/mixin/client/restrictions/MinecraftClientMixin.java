@@ -23,6 +23,11 @@ public abstract class MinecraftClientMixin {
     @WrapOperation(method = "handleKeybinds", at = @At(value = "INVOKE", target = "Lnet/minecraft/client/Minecraft;setScreen(Lnet/minecraft/client/gui/screens/Screen;)V", ordinal = 1))
     private void tmm$replaceInventoryScreenWithLimitedInventoryScreen(Minecraft instance, Screen screen,
             Operation<Void> original) {
+        // 大厅 / 游戏内 / 死亡观战时拦截 E 键按下：短按松开照常打开背包/主菜单，长按 1s 出现箱子、再按 1s 打开仓库
+        if (org.agmas.noellesroles.client.hud.WarehouseHoldKeyHud.beginHoldFromKeybind(instance, screen)) {
+            return;
+        }
+
         if (SREClient.isInLobby) {
             original.call(instance, screen);
             return;

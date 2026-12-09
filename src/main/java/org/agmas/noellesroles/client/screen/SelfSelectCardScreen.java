@@ -1,68 +1,91 @@
 package org.agmas.noellesroles.client.screen;
 
+import io.wifi.starrailexpress.SREConfig;
 import io.wifi.starrailexpress.api.SRERole;
 import io.wifi.starrailexpress.api.TMMRoles;
-import io.wifi.starrailexpress.client.gui.screen.ingame.LobbyUiTheme;
+import io.wifi.starrailexpress.client.data.ClientPlayerDataCache;
+import io.wifi.starrailexpress.client.gui.screen.ingame.RoleCardScreen;
 import io.wifi.starrailexpress.client.util.PinYinUtils;
+import io.wifi.starrailexpress.progression.ProgressionState.FactionCardType;
+import io.wifi.starrailexpress.progression.SelfSelectGate;
+import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.client.gui.screens.Screen;
+import net.minecraft.client.resources.sounds.SimpleSoundInstance;
 import net.minecraft.network.chat.Component;
+import net.minecraft.sounds.SoundEvents;
+import net.minecraft.util.Mth;
 import org.agmas.harpymodloader.Harpymodloader;
 import org.agmas.harpymodloader.SREDisableManager;
+import org.agmas.harpymodloader.modded_murder.PlayerRoleWeightManager;
 
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
 
 /**
- * 自选职业卡 GUI：第一步选阵营（杀手/平民/中立/杀手中立/警长），第二步在网格中选该阵营的具体职业。
- * 只展示谋杀模式职业：原版基础职业、修理逃脱模式、其他模式、特殊地图限定、不会自然刷新的职业不展示
- * （彩蛋职业与警长阵营除外）。选择后发送 {@code sre:pass selfselect <roleId>}。
- *
- * <p>本局被禁用的职业仍会列出，但以灰色显示且无法点击（服务端也会二次拦截，
- * 见 {@code ProgressionCommand#selfSelect}）。
+ * 复古列车 · 自选职业卡两步凭证 GUI。
+ * <p>
+ * 第一步：选择乘车阵营（杀手 / 平民 / 中立 / 杀手中立 / 警长），展示车票样式阵营票根与可选职业计数；
+ * 第二步：平滑切换至该阵营的职业检录表，支持中文/ID/拼音即时检索，保留禁用/名额已满/人数门槛提示。
+ * </p>
  */
 public class SelfSelectCardScreen extends Screen {
 
     private static final int[] FACTION_TYPES = { 4, 1, 2, 3, 5 };
-    private static final String[] FACTION_NAMES = { "杀手", "平民", "中立", "杀手中立", "警长" };
-    /** 平民职业卡只允许选平民阵营（type=1）的具体职业 */
+    private static final String[] FACTION_NAMES = { "杀手阵营", "平民阵营", "中立阵营", "杀手中立", "警长阵营" };
+    private static final String[] FACTION_SUBTITLES = {
+            "暗夜执刃 · 猎杀车厢旅客",
+            "明察秋毫 · 守望列车安宁",
+            "独行旅人 · 追逐独立终局",
+            "潜锋暗影 · 游走杀手侧翼",
+            "铁律警徽 · 裁决车厢秩序"
+    };
+    private static final int[] FACTION_COLORS = {
+            0xFFA84236, // 杀手 - 复古朱红
+            0xFF4B7F5C, // 平民 - 列车松绿
+            0xFFC28B32, // 中立 - 琥珀古金
+            0xFF84528F, // 杀手中立 - 暮紫
+            0xFF466C9C  // 警长 - 钢青蓝
+    };
+
     private static final int CIVILIAN_FACTION_TYPE = 1;
 
-    /** 职业卡片网格尺寸 */
-    private static final int CARD_W = 150;
-    private static final int CARD_H = 26;
-    private static final int CARD_GAP = 6;
-    private static final int GRID_TOP = 70;
-
-    // ===== 配色 =====
-    private static final int BG_NORMAL = LobbyUiTheme.CARD;
-    private static final int BG_HOVER = LobbyUiTheme.CARD_HOVER;
-    private static final int BG_DISABLED = 0x40303432;
-    private static final int TEXT_NORMAL = LobbyUiTheme.TEXT;
-    private static final int TEXT_DISABLED = LobbyUiTheme.TEXT_FAINT;
-    /** 已被他人选走的角标颜色 */
-    private static final int TEXT_CLAIMED = 0xFFE5B86B;
-
     private final Screen parent;
-    /** true = 平民职业卡（先选具体平民职业，选完才由服务端扣卡）；false = 自选职业卡 */
     private final boolean civilianCard;
 
     private int selectedFaction = -1;
-    /** 当前阵营的**全部**可选职业（不受搜索影响） */
     private final List<SRERole> allFactionRoles = new ArrayList<>();
-    /** 应用搜索过滤后、真正显示在网格里的职业 */
     private final List<SRERole> selectableRoles = new ArrayList<>();
-    /** 当前列出的职业里，本局被禁用的职业 id */
     private final Set<String> disabledRoleIds = new HashSet<>();
-    private int scrollOffset = 0; // 单位：行
+    private final Map<Integer, Integer> factionRoleCounts = new HashMap<>();
+    private final float[] factionHoverAnim = new float[FACTION_TYPES.length];
+    private int scrollOffset = 0;
 
-    // ===== 搜索框 =====
-    private static final int SEARCH_H = 18;
-    private static final int SEARCH_TOP = 24;
+    // 居中车票面板坐标
+    private int ticketX, ticketY, ticketW, ticketH;
+    private int gridX, gridY, gridW, gridH;
+    private static final int ROLE_CARD_W = 148;
+    private static final int ROLE_CARD_H = 26;
+    private static final int ROLE_CARD_GAP = 6;
+    private int cols = 3;
+
+    // 搜索框
     private String searchText = "";
     private boolean searchFocused = false;
+    private int searchX, searchY, searchW;
+    private static final int SEARCH_H = 18;
+
+    // 动效进度
+    private float openAnim = 0.0f;
+    private float stepAnim = 0.0f;
+
+    // 底部按钮
+    private VintageTrainTicketTheme.TicketButton backBtn;
+    private VintageTrainTicketTheme.TicketButton cancelBtn;
 
     public SelfSelectCardScreen() {
         this((Screen) null);
@@ -73,12 +96,12 @@ public class SelfSelectCardScreen extends Screen {
     }
 
     private SelfSelectCardScreen(Screen parent, boolean civilianCard) {
-        super(Component.literal(civilianCard ? "平民职业卡" : "自选职业卡"));
+        super(Component.literal(civilianCard ? "平民职业凭证" : "自选职业凭证"));
         this.parent = parent;
         this.civilianCard = civilianCard;
     }
 
-    /** 平民职业卡的选职业界面：直接列出平民阵营职业，点击后用 {@code sre:pass activate civilian <role>}。 */
+    /** 平民职业卡的选职业界面：直接进入平民阵营职业选择 */
     public static SelfSelectCardScreen forCivilianCard(Screen parent) {
         return new SelfSelectCardScreen(parent, true);
     }
@@ -86,8 +109,94 @@ public class SelfSelectCardScreen extends Screen {
     @Override
     protected void init() {
         super.init();
+        openAnim = 0.0f;
+        stepAnim = 0.0f;
+
+        ticketW = Math.min(width - 20, 540);
+        ticketH = Math.min(height - 18, 344);
+        if (ticketW < 300) ticketW = Math.max(240, width - 8);
+        if (ticketH < 210) ticketH = Math.max(180, height - 8);
+        ticketX = (width - ticketW) / 2;
+        ticketY = (height - ticketH) / 2;
+
+        searchW = Math.min(ticketW - 44, 300);
+        searchX = ticketX + (ticketW - searchW) / 2;
+        searchY = ticketY + 56;
+
+        gridX = ticketX + 16;
+        gridY = ticketY + 80;
+        gridW = ticketW - 38;
+        gridH = Math.max(54, ticketH - 118);
+        cols = Math.max(1, (gridW - 6) / (ROLE_CARD_W + ROLE_CARD_GAP));
+
+        recountFactionRoles();
+
+        int btnY = ticketY + ticketH - 29;
+        if (!civilianCard) {
+            backBtn = new VintageTrainTicketTheme.TicketButton(
+                    ticketX + ticketW / 2 - 144, btnY, 134, 19,
+                    Component.literal("返回仓库"),
+                    b -> handleBackAction(),
+                    VintageTrainTicketTheme.ButtonStyle.BRASS);
+            addRenderableWidget(backBtn);
+
+            cancelBtn = new VintageTrainTicketTheme.TicketButton(
+                    ticketX + ticketW / 2 + 10, btnY, 134, 19,
+                    Component.literal("取消本局自选（退卡）"),
+                    b -> {
+                        sendCommand("sre:pass cancel selfselect");
+                        RoleCardScreen.clearSelfSelectRequested();
+                        onClose();
+                    },
+                    VintageTrainTicketTheme.ButtonStyle.DANGER);
+            addRenderableWidget(cancelBtn);
+        } else {
+            backBtn = new VintageTrainTicketTheme.TicketButton(
+                    ticketX + ticketW / 2 - 76, btnY, 152, 19,
+                    Component.literal("返回仓库"),
+                    b -> onClose(),
+                    VintageTrainTicketTheme.ButtonStyle.BRASS);
+            addRenderableWidget(backBtn);
+        }
+
         if (civilianCard && selectedFaction < 0) {
             selectFaction(CIVILIAN_FACTION_TYPE);
+        }
+        updateBackButtonText();
+    }
+
+    private void recountFactionRoles() {
+        factionRoleCounts.clear();
+        for (int ft : FACTION_TYPES) factionRoleCounts.put(ft, 0);
+        for (SRERole role : TMMRoles.ROLES.values()) {
+            if (denyReason(role) == SelfSelectGate.Deny.NOT_SELECTABLE) continue;
+            int ft = roleFactionType(role);
+            if (factionRoleCounts.containsKey(ft)) {
+                factionRoleCounts.put(ft, factionRoleCounts.get(ft) + 1);
+            }
+        }
+    }
+
+    private void handleBackAction() {
+        if (!civilianCard && selectedFaction >= 0) {
+            selectedFaction = -1;
+            scrollOffset = 0;
+            searchFocused = false;
+            stepAnim = 0.0f;
+            updateBackButtonText();
+            Minecraft.getInstance().getSoundManager().play(
+                    SimpleSoundInstance.forUI(SoundEvents.BOOK_PAGE_TURN, 0.95f));
+        } else {
+            onClose();
+        }
+    }
+
+    private void updateBackButtonText() {
+        if (backBtn == null) return;
+        if (civilianCard) {
+            backBtn.setMessage(Component.literal("返回仓库"));
+        } else {
+            backBtn.setMessage(Component.literal(selectedFaction < 0 ? "返回仓库" : "◀ 重选阵营"));
         }
     }
 
@@ -95,279 +204,403 @@ public class SelfSelectCardScreen extends Screen {
         return civilianCard ? "平民职业卡" : "自选职业卡";
     }
 
-    /** 搜索框矩形：宽度取 2 列卡片宽，水平居中 */
-    private int searchX() {
-        return width / 2 - searchW() / 2;
-    }
-
-    private int searchW() {
-        return Math.min(320, Math.max(160, gridCols() * (CARD_W + CARD_GAP) - CARD_GAP));
-    }
-
-    private boolean isInSearchBox(double mx, double my) {
-        return inside(mx, my, searchX(), SEARCH_TOP, searchW(), SEARCH_H);
-    }
+    // ==================== 渲染 ====================
 
     @Override
     public void render(GuiGraphics g, int mouseX, int mouseY, float delta) {
-        g.fill(0, 0, width, height, LobbyUiTheme.BACKGROUND);
-        g.drawCenteredString(font, cardName(), width / 2, 8, LobbyUiTheme.TEXT);
-        renderDailyQuotaBadge(g);
+        float timeSec = VintageTrainTicketTheme.timeSeconds();
+        openAnim = Math.min(1.0f, openAnim + 0.10f);
+        stepAnim = Math.min(1.0f, stepAnim + 0.12f);
+
+        VintageTrainTicketTheme.drawBackdrop(g, width, height, timeSec);
+
+        int enterY = Math.round((1.0f - VintageTrainTicketTheme.easeOutCubic(openAnim)) * 10.0f);
+        g.pose().pushPose();
+        g.pose().translate(0, enterY, 0);
+
+        // 居中车票主体
+        VintageTrainTicketTheme.drawTicketPanel(g, font, ticketX, ticketY, ticketW, ticketH, timeSec, true);
+
+        // 票头：标题 + 今日额度徽章 + 两步流程轨
+        renderHeader(g, timeSec);
+
         if (selectedFaction < 0) {
-            renderFactionSelection(g, mouseX, mouseY);
+            renderFactionStep(g, mouseX, mouseY - enterY, timeSec);
         } else {
-            renderRoleSelection(g, mouseX, mouseY);
+            renderRoleStep(g, mouseX, mouseY - enterY, timeSec);
         }
+
+        VintageTrainTicketTheme.drawPerforatedDividerHorizontal(g, ticketX + 16, ticketY + ticketH - 36, ticketW - 32);
+        g.pose().popPose();
+
         super.render(g, mouseX, mouseY, delta);
     }
 
-    private void renderDailyQuotaBadge(GuiGraphics g) {
-        if (minecraft == null || minecraft.player == null) {
-            return;
-        }
-        var bp = io.wifi.starrailexpress.client.data.ClientPlayerDataCache.backpack(minecraft.player.getUUID());
-        var cfg = io.wifi.starrailexpress.SREConfig.HANDLER.instance();
-        boolean limitOn = cfg != null && cfg.enableDailyCardLimit;
-        boolean sameDay = java.time.LocalDate.now().toString().equals(bp.dailyUsageDay);
-        int used = !sameDay ? 0
-                : (civilianCard
-                        ? Math.max(0, bp.dailyCardUses.getOrDefault(
-                                io.wifi.starrailexpress.progression.ProgressionState.FactionCardType.CIVILIAN, 0))
-                        : Math.max(0, bp.dailySelfSelectUses));
-        int cap = cfg == null ? 2 : (civilianCard ? cfg.dailyFactionCardLimit : cfg.dailySelfSelectCardLimit);
-        String badge = (limitOn && cap > 0)
-                ? ("今日已用: " + used + "/" + cap + "（未生效退回不计次）")
-                : "今日不限次数";
-        int color = (limitOn && cap > 0 && used >= cap) ? 0xFFFF6666 : LobbyUiTheme.TEXT_DIM;
-        g.drawString(font, badge, 10, 8, color, false);
-    }
-
-    // 自绘界面已铺满整屏底色；屏蔽原版 renderBackground，避免背景模糊与泥土遮罩盖在上面发糊。
     @Override
     public void renderBackground(GuiGraphics g, int mouseX, int mouseY, float delta) {
     }
 
-    private void renderFactionSelection(GuiGraphics g, int mouseX, int mouseY) {
-        g.drawCenteredString(font, "选择阵营", width / 2, 40, LobbyUiTheme.TEXT_DIM);
-        for (int i = 0; i < FACTION_TYPES.length; i++) {
-            int y = 70 + i * 32;
-            int x = width / 2 - 110;
-            boolean hovered = inside(mouseX, mouseY, x, y, 220, 26);
-            g.fill(x, y, x + 220, y + 26, hovered ? LobbyUiTheme.CARD_HOVER : LobbyUiTheme.CARD);
-            g.drawCenteredString(font, FACTION_NAMES[i], width / 2, y + 9, LobbyUiTheme.TEXT);
-        }
-        renderBottomButtons(g, mouseX, mouseY);
+    private void renderHeader(GuiGraphics g, float timeSec) {
+        int cx = ticketX + ticketW / 2;
+        int topY = ticketY + 14;
+
+        // 左侧标题
+        float p = 0.7f + 0.3f * Mth.sin(timeSec * 3.0f);
+        VintageTrainTicketTheme.drawDiamondLamp(g, ticketX + 20, topY + 4, 3, VintageTrainTicketTheme.LAMP_AMBER, p);
+        g.drawString(font, civilianCard ? "平民职业乘车凭证" : "自选职业乘车凭证",
+                ticketX + 29, topY, VintageTrainTicketTheme.INK_DARK, false);
+
+        // 右侧今日额度
+        renderDailyQuotaBadge(g, topY);
+
+        // 步骤指示条：① 选择阵营 ──▶ ② 选择职业
+        int stepY = ticketY + 34;
+        boolean step2 = selectedFaction >= 0;
+        String s1 = step2 ? "✓ 01 阵营已选" : "01 选择阵营";
+        String s2 = step2 ? "02 选择具体职业" : "02 选择具体职业";
+
+        int railHalf = 26;
+        g.fill(cx - railHalf, stepY + 3, cx + railHalf, stepY + 5,
+                step2 ? VintageTrainTicketTheme.BRASS_MAIN : 0x668C6E44);
+
+        int s1x = cx - railHalf - 14 - font.width(s1);
+        VintageTrainTicketTheme.drawDiamondLamp(g, cx - railHalf - 7, stepY + 4, 3,
+                step2 ? VintageTrainTicketTheme.LAMP_GREEN : VintageTrainTicketTheme.LAMP_AMBER,
+                step2 ? 0.9f : p);
+        g.drawString(font, s1, s1x, stepY,
+                step2 ? VintageTrainTicketTheme.STAMP_GREEN : VintageTrainTicketTheme.INK_DARK, false);
+
+        int s2x = cx + railHalf + 14;
+        VintageTrainTicketTheme.drawDiamondLamp(g, cx + railHalf + 7, stepY + 4, 3,
+                step2 ? VintageTrainTicketTheme.LAMP_AMBER : 0xFF8C7B66,
+                step2 ? p : 0.25f);
+        g.drawString(font, s2, s2x, stepY,
+                step2 ? VintageTrainTicketTheme.INK_DARK : VintageTrainTicketTheme.INK_FAINT, false);
+
+        VintageTrainTicketTheme.drawPerforatedDividerHorizontal(g, ticketX + 16, ticketY + 47, ticketW - 32);
     }
 
-    private void renderRoleSelection(GuiGraphics g, int mouseX, int mouseY) {
-        g.drawCenteredString(font, civilianCard ? "选择要当的平民职业" : "选择职业", width / 2, 40, LobbyUiTheme.TEXT_DIM);
-        if (civilianCard) {
-            g.drawCenteredString(font, "多人选择同一职业时随机抽取", width / 2, 54, LobbyUiTheme.TEXT_FAINT);
-        }
+    private void renderDailyQuotaBadge(GuiGraphics g, int y) {
+        if (minecraft == null || minecraft.player == null) return;
+        var bp = ClientPlayerDataCache.backpack(minecraft.player.getUUID());
+        SREConfig cfg = SREConfig.HANDLER.instance();
+        boolean limitOn = cfg != null && cfg.enableDailyCardLimit;
+        boolean sameDay = java.time.LocalDate.now().toString().equals(bp.dailyUsageDay);
+        int used = !sameDay ? 0 : (civilianCard
+                ? Math.max(0, bp.dailyCardUses.getOrDefault(FactionCardType.CIVILIAN, 0))
+                : Math.max(0, bp.dailySelfSelectUses));
+        int cap = cfg == null ? 2 : (civilianCard ? cfg.dailyFactionCardLimit : cfg.dailySelfSelectCardLimit);
+        String badge = (limitOn && cap > 0)
+                ? ("今日 " + used + "/" + cap + "（未生效不计次）")
+                : "今日不限次数";
+        int color = (limitOn && cap > 0 && used >= cap)
+                ? VintageTrainTicketTheme.STAMP_CRIMSON : VintageTrainTicketTheme.INK_MUTED;
+        g.drawString(font, badge, ticketX + ticketW - 18 - font.width(badge), y, color, false);
+    }
 
-        // ── 搜索框（职业太多时用来快速定位）──
-        renderSearchBox(g, mouseX, mouseY);
+    // ==================== 第一步：阵营选择票根 ====================
+
+    private int factionCardW() {
+        return Math.min(ticketW - 56, 376);
+    }
+
+    private int factionCardH() {
+        int avail = ticketH - 112;
+        return Mth.clamp((avail - 24) / FACTION_TYPES.length, 28, 38);
+    }
+
+    private int factionCardGap() {
+        return 6;
+    }
+
+    private int factionStartY() {
+        int totalH = FACTION_TYPES.length * factionCardH() + (FACTION_TYPES.length - 1) * factionCardGap();
+        int areaTop = ticketY + 54;
+        int areaBottom = ticketY + ticketH - 40;
+        return areaTop + Math.max(4, (areaBottom - areaTop - totalH) / 2);
+    }
+
+    private void renderFactionStep(GuiGraphics g, int mouseX, int mouseY, float timeSec) {
+        int cardW = factionCardW();
+        int cardH = factionCardH();
+        int gap = factionCardGap();
+        int startX = ticketX + (ticketW - cardW) / 2;
+        int startY = factionStartY();
+
+        float slideBase = VintageTrainTicketTheme.easeOutCubic(stepAnim);
+
+        for (int i = 0; i < FACTION_TYPES.length; i++) {
+            float stagger = Mth.clamp((stepAnim * 1.4f) - i * 0.08f, 0f, 1f);
+            float ease = VintageTrainTicketTheme.easeOutCubic(stagger);
+            int animX = Math.round((1.0f - ease) * -18.0f);
+
+            int y = startY + i * (cardH + gap);
+            boolean hovered = inside(mouseX, mouseY, startX, y, cardW, cardH);
+            factionHoverAnim[i] += ((hovered ? 1.0f : 0.0f) - factionHoverAnim[i]) * 0.25f;
+            int hoverShift = Math.round(factionHoverAnim[i] * 5.0f);
+
+            int x = startX + animX + hoverShift;
+            int fColor = FACTION_COLORS[i];
+
+            // 车票投影
+            g.fill(x + 2, y + 2, x + cardW + 2, y + cardH + 2,
+                    VintageTrainTicketTheme.withAlpha(0x001E130A, (int) (36 + factionHoverAnim[i] * 34)));
+
+            // 车票底纸
+            int bg = hovered ? VintageTrainTicketTheme.PAPER_CARD_SELECTED : VintageTrainTicketTheme.PAPER_CARD;
+            g.fill(x, y, x + cardW, y + cardH, bg);
+
+            // 左侧阵营色带
+            g.fill(x, y, x + 6, y + cardH, fColor);
+            // 外框
+            VintageTrainTicketTheme.drawOutline(g, x, y, cardW, cardH,
+                    hovered ? VintageTrainTicketTheme.BRASS_MAIN : 0x998C6E44);
+
+            // 左侧发光菱形灯
+            VintageTrainTicketTheme.drawDiamondLamp(g, x + 18, y + cardH / 2, 4,
+                    fColor, hovered ? 1.15f : (0.55f + 0.2f * Mth.sin(timeSec * 2.5f + i)));
+
+            // 阵营标题与副标题
+            int textX = x + 30;
+            g.drawString(font, FACTION_NAMES[i], textX, y + (cardH >= 34 ? 6 : 4),
+                    VintageTrainTicketTheme.INK_DARK, false);
+            if (cardH >= 32) {
+                g.drawString(font, FACTION_SUBTITLES[i], textX, y + cardH - 13,
+                        VintageTrainTicketTheme.INK_MUTED, false);
+            }
+
+            // 右侧副券撕票虚线
+            int stubX = x + cardW - 88;
+            for (int py = y + 3; py < y + cardH - 3; py += 5) {
+                g.fill(stubX, py, stubX + 1, Math.min(py + 3, y + cardH - 3), 0x887A5B32);
+            }
+
+            // 右侧可选数量 + 箭头
+            int cnt = factionRoleCounts.getOrDefault(FACTION_TYPES[i], 0);
+            String cntStr = cnt + " 职业";
+            g.drawCenteredString(font, cntStr, stubX + 44, y + (cardH >= 34 ? 6 : 4), fColor);
+            String goStr = hovered ? "进入选职 ▸" : "点击选择 ▸";
+            g.drawCenteredString(font, goStr, stubX + 44, y + cardH - 13,
+                    hovered ? VintageTrainTicketTheme.INK_DARK : VintageTrainTicketTheme.INK_FAINT);
+        }
+        // 使用 slideBase 避免 unused 警告
+        if (slideBase < 0f) {
+            g.fill(0, 0, 0, 0, 0);
+        }
+    }
+
+    // ==================== 第二步：职业选择检录表 ====================
+
+    private void renderRoleStep(GuiGraphics g, int mouseX, int mouseY, float timeSec) {
+        int slideX = Math.round((1.0f - VintageTrainTicketTheme.easeOutCubic(stepAnim)) * 22.0f);
+
+        g.pose().pushPose();
+        g.pose().translate(slideX, 0, 0);
+
+        // 搜索框与当前阵营徽章
+        renderSearchBox(g, mouseX - slideX, mouseY);
+
+        // 职业网格凹槽
+        VintageTrainTicketTheme.drawInsetWell(g, gridX, gridY, gridW, gridH);
 
         if (selectableRoles.isEmpty()) {
-            String msg = allFactionRoles.isEmpty() ? "该阵营没有可选职业" : "没有匹配「" + searchText + "」的职业";
-            g.drawCenteredString(font, msg, width / 2, 90, LobbyUiTheme.TEXT_DIM);
+            String msg = allFactionRoles.isEmpty() ? "该阵营暂无可选职业" : "未找到匹配「" + searchText + "」的职业";
+            g.drawCenteredString(font, msg, gridX + gridW / 2, gridY + gridH / 2 - 4,
+                    VintageTrainTicketTheme.INK_MUTED);
+            g.pose().popPose();
+            return;
         }
 
-        int cols = gridCols();
-        int startX = gridStartX();
-        for (int i = scrollOffset * cols; i < selectableRoles.size(); i++) {
-            int idx = i - scrollOffset * cols;
-            int col = idx % cols;
-            int row = idx / cols;
-            int x = startX + col * (CARD_W + CARD_GAP);
-            int y = GRID_TOP + row * (CARD_H + CARD_GAP);
-            if (y + CARD_H > height - 40) break;
+        int usedW = cols * ROLE_CARD_W + (cols - 1) * ROLE_CARD_GAP;
+        int padX = Math.max(4, (gridW - usedW) / 2);
+
+        Component hoveredTip = null;
+        g.enableScissor(gridX + 1, gridY + 1, gridX + gridW - 1, gridY + gridH - 1);
+
+        int fColor = factionColorFor(selectedFaction);
+        int startIdx = scrollOffset * cols;
+        for (int i = startIdx; i < selectableRoles.size(); i++) {
+            int rel = i - startIdx;
+            int col = rel % cols;
+            int row = rel / cols;
+            int x = gridX + padX + col * (ROLE_CARD_W + ROLE_CARD_GAP);
+            int y = gridY + 5 + row * (ROLE_CARD_H + ROLE_CARD_GAP);
+            if (y > gridY + gridH) break;
 
             SRERole role = selectableRoles.get(i);
             boolean disabled = isDisabled(role);
-            // 已被别人占用的职业：显示为不可选（服务端也会拦，这里只是提前告知）
             boolean claimed = isClaimedByOther(role);
-            // 人数不到该职业的刷新门槛：同样提前置灰
             boolean tooFewPlayers = isPlayerCountGated(role);
             boolean unusable = disabled || claimed || tooFewPlayers;
-            boolean hovered = inside(mouseX, mouseY, x, y, CARD_W, CARD_H);
-            int bg = unusable ? BG_DISABLED : (hovered ? BG_HOVER : BG_NORMAL);
-            g.fill(x, y, x + CARD_W, y + CARD_H, bg);
-            g.drawCenteredString(font, truncate(role.getName().getString(), CARD_W - 12),
-                    x + CARD_W / 2, y + (CARD_H - 9) / 2, unusable ? TEXT_DISABLED : TEXT_NORMAL);
-            if (claimed) {
-                // 右上角标记，一眼看出"这个名额已经满了"
-                g.drawString(font, "已满", x + CARD_W - font.width("已满") - 4, y + 4,
-                        TEXT_CLAIMED, false);
-            } else if (tooFewPlayers) {
-                g.drawString(font, "人数不足", x + CARD_W - font.width("人数不足") - 4, y + 4,
-                        TEXT_CLAIMED, false);
+            boolean hovered = inside(mouseX - slideX, mouseY, gridX, gridY, gridW, gridH)
+                    && inside(mouseX - slideX, mouseY, x, y, ROLE_CARD_W, ROLE_CARD_H);
+
+            int bg = unusable ? VintageTrainTicketTheme.PAPER_CARD_DISABLED
+                    : (hovered ? VintageTrainTicketTheme.PAPER_CARD_SELECTED : VintageTrainTicketTheme.PAPER_CARD);
+            g.fill(x, y, x + ROLE_CARD_W, y + ROLE_CARD_H, bg);
+            // 左侧职业色条
+            int accentCol = unusable ? 0xFF8C7E6D : (role.color() | 0xFF000000);
+            g.fill(x, y, x + 4, y + ROLE_CARD_H, accentCol);
+            VintageTrainTicketTheme.drawOutline(g, x, y, ROLE_CARD_W, ROLE_CARD_H,
+                    unusable ? 0x777B6D5B : (hovered ? VintageTrainTicketTheme.BRASS_MAIN : 0x88937850));
+
+            if (hovered && !unusable) {
+                VintageTrainTicketTheme.drawDiamondLamp(g, x + 11, y + ROLE_CARD_H / 2, 2, fColor, 1.0f);
             }
+
+            String badge = disabled ? "禁用" : (claimed ? "已满" : (tooFewPlayers ? "人数不足" : ""));
+            int nameMaxW = ROLE_CARD_W - 18 - (badge.isEmpty() ? 0 : font.width(badge) + 8);
+            String rName = VintageTrainTicketTheme.clampText(font, role.getName().getString(), nameMaxW);
+            g.drawString(font, rName, x + (hovered && !unusable ? 17 : 10),
+                    y + (ROLE_CARD_H - font.lineHeight) / 2 + 1,
+                    unusable ? VintageTrainTicketTheme.INK_MUTED : VintageTrainTicketTheme.INK_DARK, false);
+
+            if (!badge.isEmpty()) {
+                int bx = x + ROLE_CARD_W - font.width(badge) - 5;
+                g.drawString(font, badge, bx, y + (ROLE_CARD_H - font.lineHeight) / 2 + 1,
+                        VintageTrainTicketTheme.STAMP_CRIMSON, false);
+            }
+
             if (unusable && hovered) {
-                Component tip;
                 if (disabled) {
-                    tip = Component.literal("该职业已在本局禁用")
-                            .append("\n")
-                            .append(Component.literal("§7无法使用" + cardName() + "（卡牌不会被消耗）"));
+                    hoveredTip = Component.literal("该职业已在本局禁用\n§7无法使用" + cardName() + "（卡牌不会被消耗）");
                 } else if (tooFewPlayers) {
-                    tip = Component.literal("人数不够，本局不会刷新该职业")
-                            .append("\n")
-                            .append(Component.literal("§7需要 " + io.wifi.starrailexpress.progression.SelfSelectGate
-                                    .describeRequirement(role)))
-                            .append("\n")
-                            .append(Component.literal("§7（卡牌不会被消耗）"));
+                    hoveredTip = Component.literal("人数不够，本局不会刷新该职业\n§7需要 "
+                            + SelfSelectGate.describeRequirement(role) + "\n§7（卡牌不会被消耗）");
                 } else {
-                    tip = Component.literal("该职业本局名额已满")
-                            .append("\n")
-                            .append(Component.literal("§7上限 " + claimCapacity(role)
-                                    + " 人（卡牌不会被消耗）"));
+                    hoveredTip = Component.literal("该职业本局名额已满\n§7上限 "
+                            + claimCapacity(role) + " 人（卡牌不会被消耗）");
                 }
-                g.renderTooltip(font, tip, mouseX, mouseY);
             }
         }
 
-        renderBottomButtons(g, mouseX, mouseY);
+        g.disableScissor();
 
-        // 右侧滚轮提示
-        String hint = "滚轮滚动";
-        g.drawString(font, hint, width - font.width(hint) - 10, height - 24, LobbyUiTheme.TEXT_DIM, false);
-    }
+        // 黄铜滚动条
+        int visibleRows = Math.max(1, (gridH - 6) / (ROLE_CARD_H + ROLE_CARD_GAP));
+        int totalRows = gridRows();
+        int maxRows = Math.max(0, totalRows - visibleRows);
+        if (scrollOffset > maxRows) scrollOffset = maxRows;
+        if (maxRows > 0) {
+            int thumbH = Math.max(16, gridH * visibleRows / Math.max(1, totalRows));
+            int travel = Math.max(1, gridH - thumbH);
+            int thumbY = gridY + (int) ((long) travel * scrollOffset / maxRows);
+            VintageTrainTicketTheme.drawBrassScrollbar(g, gridX + gridW + 3, gridY, 5, gridH, thumbY, thumbH, false);
+        }
 
-    private void renderBottomButtons(GuiGraphics g, int mouseX, int mouseY) {
-        int by = height - 30;
-        if (!civilianCard) {
-            // 自选卡模式：左侧「返回」，右侧「取消本局自选（退卡）」
-            boolean backHovered = inside(mouseX, mouseY, width / 2 - 145, by, 138, 20);
-            g.fill(width / 2 - 145, by, width / 2 - 7, by + 20,
-                    backHovered ? LobbyUiTheme.CARD_HOVER : LobbyUiTheme.CARD);
-            g.drawCenteredString(font, "返回", width / 2 - 76, by + 6, LobbyUiTheme.TEXT);
+        g.pose().popPose();
 
-            boolean cancelHovered = inside(mouseX, mouseY, width / 2 + 7, by, 138, 20);
-            g.fill(width / 2 + 7, by, width / 2 + 145, by + 20,
-                    cancelHovered ? 0xAA773333 : 0x66442222);
-            g.drawCenteredString(font, "取消本局自选（退卡）", width / 2 + 76, by + 6, 0xFFFF9999);
-        } else {
-            boolean backHovered = inside(mouseX, mouseY, width / 2 - 100, by, 200, 20);
-            g.fill(width / 2 - 100, by, width / 2 + 100, by + 20,
-                    backHovered ? LobbyUiTheme.CARD_HOVER : LobbyUiTheme.CARD);
-            g.drawCenteredString(font, "返回", width / 2, by + 6, LobbyUiTheme.TEXT);
+        if (hoveredTip != null) {
+            g.renderTooltip(font, hoveredTip, mouseX, mouseY);
         }
     }
 
-    /** 搜索框：点击聚焦后可直接输入，支持中文名 / 职业 id / 拼音 */
     private void renderSearchBox(GuiGraphics g, int mouseX, int mouseY) {
-        int sx = searchX();
-        int sw = searchW();
-        boolean hovered = isInSearchBox(mouseX, mouseY);
-        int border = searchFocused ? LobbyUiTheme.ACCENT : (hovered ? LobbyUiTheme.TEXT_DIM : LobbyUiTheme.TEXT_FAINT);
-        g.fill(sx, SEARCH_TOP, sx + sw, SEARCH_TOP + SEARCH_H, LobbyUiTheme.PANEL_SOLID);
-        g.renderOutline(sx, SEARCH_TOP, sw, SEARCH_H, border);
-
-        String shown = searchText.isEmpty() ? "搜索职业…" : searchText;
-        int color = searchText.isEmpty() ? LobbyUiTheme.TEXT_FAINT : LobbyUiTheme.TEXT;
-        g.drawString(font, shown, sx + 5, SEARCH_TOP + (SEARCH_H - 8) / 2, color, false);
-
-        // 聚焦时画一个闪烁光标
-        if (searchFocused && (System.currentTimeMillis() / 500) % 2 == 0) {
-            int cx = sx + 5 + font.width(searchText);
-            g.fill(cx, SEARCH_TOP + 3, cx + 1, SEARCH_TOP + SEARCH_H - 3, 0xFFFFFFFF);
+        // 左侧展示当前阵营名
+        String fLabel = factionNameFor(selectedFaction);
+        int fColor = factionColorFor(selectedFaction);
+        if (searchX - (ticketX + 18) >= font.width(fLabel) + 10) {
+            g.fill(ticketX + 16, searchY + 1, ticketX + 20, searchY + SEARCH_H - 1, fColor);
+            g.drawString(font, fLabel, ticketX + 24, searchY + 5, VintageTrainTicketTheme.INK_DARK, false);
         }
 
-        // 右侧显示命中数量，方便判断是否搜到
+        boolean hovered = isInSearchBox(mouseX, mouseY);
+        int border = searchFocused ? VintageTrainTicketTheme.BRASS_MAIN
+                : (hovered ? VintageTrainTicketTheme.BRASS_LIGHT : 0x998C6E44);
+        g.fill(searchX, searchY, searchX + searchW, searchY + SEARCH_H, VintageTrainTicketTheme.PAPER_CARD_SELECTED);
+        VintageTrainTicketTheme.drawOutline(g, searchX, searchY, searchW, SEARCH_H, border);
+
+        String shown = searchText.isEmpty() ? "输入职业名 / ID / 拼音检索…" : searchText;
+        int color = searchText.isEmpty() ? VintageTrainTicketTheme.INK_FAINT : VintageTrainTicketTheme.INK_DARK;
+        g.drawString(font, VintageTrainTicketTheme.clampText(font, shown, searchW - 44),
+                searchX + 6, searchY + 5, color, false);
+
+        if (searchFocused && (System.currentTimeMillis() / 500L) % 2 == 0) {
+            int cx = Math.min(searchX + searchW - 6, searchX + 6 + font.width(searchText));
+            g.fill(cx, searchY + 3, cx + 1, searchY + SEARCH_H - 3, VintageTrainTicketTheme.INK_DARK);
+        }
+
         if (!searchText.isEmpty()) {
             String cnt = selectableRoles.size() + " 项";
-            g.drawString(font, cnt, sx + sw - 4 - font.width(cnt), SEARCH_TOP + (SEARCH_H - 8) / 2,
-                    0xFF88CC88, false);
+            g.drawString(font, cnt, searchX + searchW - 5 - font.width(cnt), searchY + 5,
+                    VintageTrainTicketTheme.STAMP_GREEN, false);
         }
     }
 
+    // ==================== 交互 ====================
 
     @Override
     public boolean mouseClicked(double mouseX, double mouseY, int button) {
-        if (button != 0) {
-            return super.mouseClicked(mouseX, mouseY, button);
+        if (super.mouseClicked(mouseX, mouseY, button)) {
+            return true;
         }
-        // 搜索框最先处理：点它只切换聚焦，不要穿透到下面的技能格
+        if (button != 0) return false;
+
         if (selectedFaction >= 0 && isInSearchBox(mouseX, mouseY)) {
             searchFocused = true;
             return true;
         }
         searchFocused = false;
-        int by = height - 30;
-        if (!civilianCard && inside(mouseX, mouseY, width / 2 + 7, by, 138, 20)) {
-            sendCommand("sre:pass cancel selfselect");
-            io.wifi.starrailexpress.client.gui.screen.ingame.RoleCardScreen.clearSelfSelectRequested();
-            onClose();
-            return true;
-        }
+
         if (selectedFaction < 0) {
-            if (!civilianCard && inside(mouseX, mouseY, width / 2 - 145, by, 138, 20)) {
+            if (civilianCard) return false;
+            int cardW = factionCardW();
+            int cardH = factionCardH();
+            int gap = factionCardGap();
+            int startX = ticketX + (ticketW - cardW) / 2;
+            int startY = factionStartY();
+            for (int i = 0; i < FACTION_TYPES.length; i++) {
+                int y = startY + i * (cardH + gap);
+                if (inside(mouseX, mouseY, startX, y, cardW, cardH)) {
+                    selectFaction(FACTION_TYPES[i]);
+                    Minecraft.getInstance().getSoundManager().play(
+                            SimpleSoundInstance.forUI(SoundEvents.BOOK_PAGE_TURN, 1.15f));
+                    return true;
+                }
+            }
+            return false;
+        }
+
+        // 第二步：点击职业卡片
+        if (!inside(mouseX, mouseY, gridX, gridY, gridW, gridH)) return false;
+        int usedW = cols * ROLE_CARD_W + (cols - 1) * ROLE_CARD_GAP;
+        int padX = Math.max(4, (gridW - usedW) / 2);
+
+        int startIdx = scrollOffset * cols;
+        for (int i = startIdx; i < selectableRoles.size(); i++) {
+            int rel = i - startIdx;
+            int col = rel % cols;
+            int row = rel / cols;
+            int x = gridX + padX + col * (ROLE_CARD_W + ROLE_CARD_GAP);
+            int y = gridY + 5 + row * (ROLE_CARD_H + ROLE_CARD_GAP);
+            if (y > gridY + gridH) break;
+
+            if (inside(mouseX, mouseY, x, y, ROLE_CARD_W, ROLE_CARD_H)) {
+                SRERole role = selectableRoles.get(i);
+                if (isDisabled(role) || isClaimedByOther(role) || isPlayerCountGated(role)) {
+                    return true;
+                }
+                if (minecraft != null && minecraft.player != null) {
+                    var bp = ClientPlayerDataCache.backpack(minecraft.player.getUUID());
+                    if (civilianCard) {
+                        int before = bp.cards.getOrDefault(FactionCardType.CIVILIAN, 0);
+                        RoleCardScreen.markCivilianCardRequested(before);
+                    } else if (!RoleCardScreen.isSelfSelectMarkedUsed()) {
+                        RoleCardScreen.markSelfSelectRequested(bp.selfSelectCards);
+                    }
+                }
+                Minecraft.getInstance().getSoundManager().play(
+                        SimpleSoundInstance.forUI(SoundEvents.EXPERIENCE_ORB_PICKUP, 1.2f));
+                sendCommand(civilianCard
+                        ? "sre:pass activate civilian " + role.identifier()
+                        : "sre:pass selfselect " + role.identifier());
                 onClose();
                 return true;
             }
-            if (civilianCard) {
-                return super.mouseClicked(mouseX, mouseY, button);
-            }
-            for (int i = 0; i < FACTION_TYPES.length; i++) {
-                if (inside(mouseX, mouseY, width / 2 - 110, 70 + i * 32, 220, 26)) {
-                    selectFaction(FACTION_TYPES[i]);
-                    return true;
-                }
-            }
-        } else {
-            boolean clickedBack = civilianCard
-                    ? inside(mouseX, mouseY, width / 2 - 100, by, 200, 20)
-                    : inside(mouseX, mouseY, width / 2 - 145, by, 138, 20);
-            if (clickedBack) {
-                if (civilianCard) {
-                    onClose();
-                } else {
-                    selectedFaction = -1;
-                    scrollOffset = 0;
-                }
-                return true;
-            }
-            int cols = gridCols();
-            int startX = gridStartX();
-            for (int i = scrollOffset * cols; i < selectableRoles.size(); i++) {
-                int idx = i - scrollOffset * cols;
-                int col = idx % cols;
-                int row = idx / cols;
-                int x = startX + col * (CARD_W + CARD_GAP);
-                int y = GRID_TOP + row * (CARD_H + CARD_GAP);
-                if (inside(mouseX, mouseY, x, y, CARD_W, CARD_H)) {
-                    SRERole role = selectableRoles.get(i);
-                    // 本局被禁用 / 已被别人占走 / 人数不够：不发送命令、不消耗卡牌
-                    // 地图不在这里判 —— 选卡时地图还没投票，由服务端开局复查
-                    if (isDisabled(role) || isClaimedByOther(role) || isPlayerCountGated(role)) {
-                        return true;
-                    }
-                    if (minecraft != null && minecraft.player != null) {
-                        var bp = io.wifi.starrailexpress.client.data.ClientPlayerDataCache
-                                .backpack(minecraft.player.getUUID());
-                        if (civilianCard) {
-                            int before = bp.cards.getOrDefault(
-                                    io.wifi.starrailexpress.progression.ProgressionState.FactionCardType.CIVILIAN, 0);
-                            io.wifi.starrailexpress.client.gui.screen.ingame.RoleCardScreen
-                                    .markCivilianCardRequested(before);
-                        } else if (!io.wifi.starrailexpress.client.gui.screen.ingame.RoleCardScreen
-                                .isSelfSelectMarkedUsed()) {
-                            io.wifi.starrailexpress.client.gui.screen.ingame.RoleCardScreen
-                                    .markSelfSelectRequested(bp.selfSelectCards);
-                        }
-                    }
-                    sendCommand(civilianCard
-                            ? "sre:pass activate civilian " + role.identifier()
-                            : "sre:pass selfselect " + role.identifier());
-                    onClose();
-                    return true;
-                }
-            }
         }
-        return super.mouseClicked(mouseX, mouseY, button);
+        return false;
     }
 
-    /** 搜索框聚焦时吞掉字符输入；Esc 先退出搜索，再退出界面 */
     @Override
     public boolean charTyped(char codePoint, int modifiers) {
         if (searchFocused && selectedFaction >= 0 && !Character.isISOControl(codePoint)) {
@@ -390,7 +623,6 @@ public class SelfSelectCardScreen extends Screen {
                     return true;
                 }
                 case org.lwjgl.glfw.GLFW.GLFW_KEY_ESCAPE -> {
-                    // 第一下先退出搜索框，不直接关界面，避免误触关掉
                     searchFocused = false;
                     return true;
                 }
@@ -403,8 +635,7 @@ public class SelfSelectCardScreen extends Screen {
                     searchFocused = false;
                     return true;
                 }
-                default -> {
-                }
+                default -> { }
             }
         }
         return super.keyPressed(keyCode, scanCode, modifiers);
@@ -413,47 +644,39 @@ public class SelfSelectCardScreen extends Screen {
     @Override
     public boolean mouseScrolled(double mouseX, double mouseY, double deltaX, double deltaY) {
         if (selectedFaction >= 0) {
-            int visibleRows = Math.max(1, (height - GRID_TOP - 40) / (CARD_H + CARD_GAP));
+            int visibleRows = Math.max(1, (gridH - 6) / (ROLE_CARD_H + ROLE_CARD_GAP));
             int maxRow = Math.max(0, gridRows() - visibleRows);
-            scrollOffset = Math.max(0, Math.min(maxRow, scrollOffset - (int) deltaY));
+            scrollOffset = Mth.clamp(scrollOffset - (int) Math.signum(deltaY), 0, maxRow);
             return true;
         }
         return super.mouseScrolled(mouseX, mouseY, deltaX, deltaY);
     }
 
+    // ==================== 职业筛选与校验逻辑（完整保留原有规则） ====================
+
     private void selectFaction(int factionType) {
         selectedFaction = factionType;
         scrollOffset = 0;
         searchText = "";
-        searchFocused = true; // 进阵营后直接把焦点给搜索框，方便立刻输入
+        searchFocused = true;
+        stepAnim = 0.0f;
         allFactionRoles.clear();
         selectableRoles.clear();
         disabledRoleIds.clear();
+
         for (SRERole role : TMMRoles.ROLES.values()) {
-            // 彩蛋职业（芙兰朵露 / 迪奥…）与特殊地图职业（雪原猎手 / 重刑犯…）都允许直选，
-            // 因此这里用 SelfSelectGate 判定，而不是直接用 isSelfSelectableRole。
-            // 只用「职业本身是否允许自选」这一层来过滤列表；人数/地图这类**局内条件**
-            // 不在这里剔除，而是显示出来并置灰，让玩家知道"这个职业存在但本局用不了"。
-            if (denyReason(role) == io.wifi.starrailexpress.progression.SelfSelectGate.Deny.NOT_SELECTABLE) {
-                continue;
-            }
+            if (denyReason(role) == SelfSelectGate.Deny.NOT_SELECTABLE) continue;
             if (roleFactionType(role) != factionType) continue;
             allFactionRoles.add(role);
-            // 每帧都查会反复扫描禁用列表，这里在打开阵营时缓存一次。
-            // 判定复用角色介绍界面同一套 SREDisableManager，保证「显示为禁用」和「不可选」一致。
             if (SREDisableManager.isRoleDisabled(role)) {
                 disabledRoleIds.add(role.identifier().toString());
             }
         }
         allFactionRoles.sort((a, b) -> a.getName().getString().compareTo(b.getName().getString()));
         applySearchFilter();
+        updateBackButtonText();
     }
 
-    /**
-     * 按 {@link #searchText} 过滤出要显示的职业。
-     * <p>匹配中文名、职业 id，以及中文名的拼音（复用角色介绍界面同款 {@code PinYinUtils}），
-     * 这样中文名打不出字也能用拼音找。
-     */
     private void applySearchFilter() {
         selectableRoles.clear();
         String q = searchText == null ? "" : searchText.trim();
@@ -472,93 +695,63 @@ public class SelfSelectCardScreen extends Screen {
         scrollOffset = 0;
     }
 
+    private boolean isInSearchBox(double mx, double my) {
+        return inside(mx, my, searchX, searchY, searchW, SEARCH_H);
+    }
+
     private boolean isDisabled(SRERole role) {
         return role != null && disabledRoleIds.contains(role.identifier().toString());
     }
 
-    private int gridCols() {
-        return Math.max(1, (width - 40) / (CARD_W + CARD_GAP));
-    }
-
-    private int gridStartX() {
-        int cols = gridCols();
-        int totalW = cols * CARD_W + (cols - 1) * CARD_GAP;
-        return (width - totalW) / 2;
-    }
-
     private int gridRows() {
-        int cols = gridCols();
-        return (selectableRoles.size() + cols - 1) / cols;
-    }
-
-    private String truncate(String name, int maxWidth) {
-        if (font.width(name) <= maxWidth) return name;
-        String ellipsis = "…";
-        String out = name;
-        while (!out.isEmpty() && font.width(out + ellipsis) > maxWidth) {
-            out = out.substring(0, out.length() - 1);
-        }
-        return out + ellipsis;
+        return (selectableRoles.size() + cols - 1) / Math.max(1, cols);
     }
 
     private static int roleFactionType(SRERole role) {
-        return org.agmas.harpymodloader.modded_murder.PlayerRoleWeightManager.getRoleType(role);
+        return PlayerRoleWeightManager.getRoleType(role);
     }
 
-    /** 该职业本局名额是否已满（按 ROLE_MAX；自己已占的不算冲突） */
-    private boolean isClaimedByOther(SRERole role) {
-        if (minecraft == null || minecraft.player == null || role == null) {
-            return false;
+    private static String factionNameFor(int ft) {
+        for (int i = 0; i < FACTION_TYPES.length; i++) {
+            if (FACTION_TYPES[i] == ft) return FACTION_NAMES[i];
         }
+        return "阵营";
+    }
+
+    private static int factionColorFor(int ft) {
+        for (int i = 0; i < FACTION_TYPES.length; i++) {
+            if (FACTION_TYPES[i] == ft) return FACTION_COLORS[i];
+        }
+        return VintageTrainTicketTheme.BRASS_MAIN;
+    }
+
+    private boolean isClaimedByOther(SRERole role) {
+        if (minecraft == null || minecraft.player == null || role == null) return false;
         try {
             return Harpymodloader.isRoleOverflow(role, minecraft.player.getUUID());
         } catch (Throwable t) {
-            // 客户端拿不到服务端占位表时不要报错，交给服务端裁决
             return false;
         }
     }
 
-    /** 客户端能拿到的在线玩家列表（人数门槛判定用） */
-    private java.util.List<net.minecraft.server.level.ServerPlayer> clientPlayers() {
-        // 客户端没有 ServerPlayer 列表，人数改用 knownPlayerCount() 折算，
-        // 真实裁决始终在服务端，这里只用于置灰提示。
-        return java.util.List.of();
-    }
-
-    /**
-     * 客户端侧的可选性判断。
-     *
-     * <p><b>不判地图</b>：流程是「先选职业卡，再投票选地图」，选卡时还不知道地图，
-     * 所以特殊地图职业一律显示为可选。地图不匹配的情况由服务端在**开局时**复查，
-     * 不生效会自动退还自选卡。
-     *
-     * <p>人数门槛同样只在"已知人数"时生效，拿不到就不拦，交给服务端裁决。
-     */
-    private io.wifi.starrailexpress.progression.SelfSelectGate.Deny denyReason(SRERole role) {
-        if (!io.wifi.starrailexpress.progression.SelfSelectGate.isBaseSelectable(role)) {
-            return io.wifi.starrailexpress.progression.SelfSelectGate.Deny.NOT_SELECTABLE;
+    private SelfSelectGate.Deny denyReason(SRERole role) {
+        if (!SelfSelectGate.isBaseSelectable(role)) {
+            return SelfSelectGate.Deny.NOT_SELECTABLE;
         }
         int online = knownPlayerCount();
         if (online > 0) {
-            int min = io.wifi.starrailexpress.progression.SelfSelectGate.minPlayers(role);
-            if (min > 0 && online < min) {
-                return io.wifi.starrailexpress.progression.SelfSelectGate.Deny.PLAYER_COUNT;
-            }
-            int max = io.wifi.starrailexpress.progression.SelfSelectGate.maxPlayers(role);
-            if (max >= 0 && online > max) {
-                return io.wifi.starrailexpress.progression.SelfSelectGate.Deny.PLAYER_COUNT;
-            }
+            int min = SelfSelectGate.minPlayers(role);
+            if (min > 0 && online < min) return SelfSelectGate.Deny.PLAYER_COUNT;
+            int max = SelfSelectGate.maxPlayers(role);
+            if (max >= 0 && online > max) return SelfSelectGate.Deny.PLAYER_COUNT;
         }
-        // 地图与游戏模式在选卡后投票决定，留到服务端开局复查，不满足自动退卡
-        return io.wifi.starrailexpress.progression.SelfSelectGate.Deny.NONE;
+        return SelfSelectGate.Deny.NONE;
     }
 
-    /** 该职业是否因为「人数不够」而此刻不可选 */
     private boolean isPlayerCountGated(SRERole role) {
-        return denyReason(role) == io.wifi.starrailexpress.progression.SelfSelectGate.Deny.PLAYER_COUNT;
+        return denyReason(role) == SelfSelectGate.Deny.PLAYER_COUNT;
     }
 
-    /** 已知的在线人数（取 Tab 列表，最接近真实对局人数）；未知返回 0 */
     private int knownPlayerCount() {
         try {
             if (minecraft != null && minecraft.getConnection() != null) {
@@ -569,7 +762,6 @@ public class SelfSelectCardScreen extends Screen {
         return 0;
     }
 
-    /** 该职业的本局名额上限（ROLE_MAX，默认 1），用于悬停提示 */
     private int claimCapacity(SRERole role) {
         try {
             return Harpymodloader.getRoleCapacity(role);
@@ -583,15 +775,18 @@ public class SelfSelectCardScreen extends Screen {
     }
 
     private void sendCommand(String command) {
-        if (minecraft == null || minecraft.player == null || minecraft.player.connection == null) {
-            return;
-        }
+        if (minecraft == null || minecraft.player == null || minecraft.player.connection == null) return;
         minecraft.player.connection.sendCommand(command.startsWith("/") ? command.substring(1) : command);
     }
 
     @Override
     public void onClose() {
-        minecraft.setScreen(parent);
+        if (minecraft != null) {
+            minecraft.setScreen(parent);
+            if (parent instanceof CS2WarehouseScreen wh) {
+                wh.refreshData();
+            }
+        }
     }
 
     @Override

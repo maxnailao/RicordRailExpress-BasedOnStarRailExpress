@@ -1494,6 +1494,12 @@ public class ModItems {
     public static final Item DREAM_WINE = register(
             new org.agmas.noellesroles.content.item.DreamWineItem(new Item.Properties().stacksTo(1)),
             "dream_wine", ROLE_ITEMS_GROUP, CONSUMABLES_GROUP);
+    /**
+     * 范围关灯（Dream 商店专属区域关灯图标与冷却载体）
+     */
+    public static final Item AREA_BLACKOUT = register(
+            new org.agmas.noellesroles.content.item.AreaBlackoutItem(new Item.Properties().stacksTo(1)),
+            "area_blackout", ROLE_ITEMS_GROUP);
 
     public static final ItemStack ExamplerPsychoItemStack = TMMItems.PSYCHO_MODE.getDefaultInstance();
     public static Map<Item, Integer> ITEM_COOLDOWNS = new HashMap<>();

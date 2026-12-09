@@ -130,8 +130,8 @@ public final class MenuHubScreen extends Screen {
         actions.clear();
         List<MenuEntry> result = new ArrayList<>();
         add(result, RESUME, "返回游戏", MenuAction.RESUME, true, this::onClose);
-        add(result, "accessories", "饰品", MenuAction.ADVANCEMENTS, true,
-                () -> minecraft.setScreen(new AccessoryScreen(this)));
+        add(result, "accessories", "皮肤图鉴", MenuAction.ADVANCEMENTS, true,
+                () -> minecraft.setScreen(new org.agmas.noellesroles.client.screen.SkinPreviewScreen(this)));
         add(result, "shop", "商城", MenuAction.STATISTICS, true,
                 () -> minecraft.setScreen(new ShopScreen(this)));
         add(result, "announcements", "公告", MenuAction.FEEDBACK, true,
@@ -369,10 +369,12 @@ public final class MenuHubScreen extends Screen {
             toggleParticipation();
             return;
         }
-        timeline.transitionToDetail(System.nanoTime());
         playClick();
-        // Keep the action until the original scene has completed its close animation.
-        pendingAction = actions.get(id);
+        // 取消切换子页面前的黑场闪屏过渡，点击后直接打开目标界面
+        Runnable action = actions.get(id);
+        if (action != null) {
+            action.run();
+        }
     }
 
     private void playClick() {

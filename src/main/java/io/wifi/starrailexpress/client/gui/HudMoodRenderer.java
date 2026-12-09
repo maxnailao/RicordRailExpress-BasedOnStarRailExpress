@@ -265,7 +265,8 @@ public class HudMoodRenderer {
         if (moodRender < 0)
             moodRender = 0;
         
-        boolean ownFlag = !RoleTransitionClient.isControllingMoodFlag();
+        boolean ownFlag = !RoleTransitionClient.isControllingMoodFlag()
+                && !org.agmas.noellesroles.client.hud.CorruptCopSpawnHud.isControllingMoodFlag();
         if (ownFlag) {
             context.blitSprite(mood, 5, 6, 14, 17);
         }
@@ -290,7 +291,8 @@ public class HudMoodRenderer {
         if (moodRender < 0)
             moodRender = 0;
         
-        if (!RoleTransitionClient.isControllingMoodFlag()) {
+        if (!RoleTransitionClient.isControllingMoodFlag()
+                && !org.agmas.noellesroles.client.hud.CorruptCopSpawnHud.isControllingMoodFlag()) {
             context.pose().pushPose();
             context.pose().translate(0, 3 * moodOffset, 0);
             context.blitSprite(getMoodIconByTeam(role), 5, 6, 14, 17);

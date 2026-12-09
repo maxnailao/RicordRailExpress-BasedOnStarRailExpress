@@ -23,7 +23,8 @@ import java.util.Collection;
  *   <li>{@code /sre:cardlimit toggle <true|false>} — 开启/关闭每日卡片使用上限</li>
  *   <li>{@code /sre:cardlimit selfselect <0..99>} — 设置每人每天自选卡可用次数（0 = 不限）</li>
  *   <li>{@code /sre:cardlimit faction <0..99>} — 设置每人每天每种阵营卡可用次数（0 = 不限）</li>
- *   <li>{@code /sre:cardlimit apply <enabled> <selfLimit> <factionLimit>} — GUI 一键保存并全服热同步</li>
+ *   <li>{@code /sre:cardlimit maxhold <0..999>} — 设置每人每种职业卡（含自选卡）最大拥有数量上限（0 = 不限）</li>
+ *   <li>{@code /sre:cardlimit apply <enabled> <selfLimit> <factionLimit> [maxHold]} — GUI 一键保存并全服热同步</li>
  *   <li>{@code /sre:cardlimit reset [targets]} — 重置在线玩家或指定玩家的今日已用次数</li>
  * </ul>
  */
@@ -53,6 +54,11 @@ public final class CardLimitCommand {
                                 .executes(ctx -> setFactionLimit(
                                         ctx.getSource(),
                                         IntegerArgumentType.getInteger(ctx, "limit")))))
+                .then(Commands.literal("maxhold")
+                        .then(Commands.argument("limit", IntegerArgumentType.integer(0, 999))
+                                .executes(ctx -> setMaxHoldLimit(
+                                        ctx.getSource(),
+                                        IntegerArgumentType.getInteger(ctx, "limit")))))
                 .then(Commands.literal("apply")
                         .then(Commands.argument("enabled", BoolArgumentType.bool())
                                 .then(Commands.argument("selfLimit", IntegerArgumentType.integer(0, 99))
@@ -61,7 +67,15 @@ public final class CardLimitCommand {
                                                         ctx.getSource(),
                                                         BoolArgumentType.getBool(ctx, "enabled"),
                                                         IntegerArgumentType.getInteger(ctx, "selfLimit"),
-                                                        IntegerArgumentType.getInteger(ctx, "factionLimit")))))))
+                                                        IntegerArgumentType.getInteger(ctx, "factionLimit"),
+                                                        SREConfig.instance().maxCardsPerType))
+                                                .then(Commands.argument("maxHold", IntegerArgumentType.integer(0, 999))
+                                                        .executes(ctx -> applyAll(
+                                                                ctx.getSource(),
+                                                                BoolArgumentType.getBool(ctx, "enabled"),
+                                                                IntegerArgumentType.getInteger(ctx, "selfLimit"),
+                                                                IntegerArgumentType.getInteger(ctx, "factionLimit"),
+                                                                IntegerArgumentType.getInteger(ctx, "maxHold"))))))))
                 .then(Commands.literal("reset")
                         .executes(ctx -> resetAllOnline(ctx.getSource()))
                         .then(Commands.argument("targets", EntityArgument.players())
@@ -75,10 +89,12 @@ public final class CardLimitCommand {
         String statusText = cfg.enableDailyCardLimit ? "§a已启用" : "§7已关闭（不限次数）";
         String selfText = cfg.dailySelfSelectCardLimit <= 0 ? "不限" : (cfg.dailySelfSelectCardLimit + " 次/天");
         String factionText = cfg.dailyFactionCardLimit <= 0 ? "不限" : (cfg.dailyFactionCardLimit + " 次/天（每种独立）");
+        String maxHoldText = cfg.maxCardsPerType <= 0 ? "不限" : (cfg.maxCardsPerType + " 张/种");
         source.sendSuccess(() -> Component.literal(
-                "§6[卡片每日上限] §f总开关: " + statusText
+                "§6[职业卡上限] §f每日总开关: " + statusText
                         + " §7| §f自选卡: §b" + selfText
                         + " §7| §f阵营卡: §e" + factionText
+                        + " §7| §f拥有上限: §d" + maxHoldText
                         + " §8（未生效对局自动退回且不计次）"),
                 false);
         return 1;
@@ -113,18 +129,31 @@ public final class CardLimitCommand {
         return 1;
     }
 
-    private static int applyAll(CommandSourceStack source, boolean enabled, int selfLimit, int factionLimit) {
+    private static int setMaxHoldLimit(CommandSourceStack source, int limit) {
+        SREConfig cfg = SREConfig.instance();
+        cfg.maxCardsPerType = limit;
+        saveAndSync(source.getServer());
+        String desc = limit <= 0 ? "不限张数" : ("每种最多拥有 " + limit + " 张");
+        source.sendSuccess(() -> Component.literal(
+                "§a已将【职业卡拥有数量上限】设为：" + desc + "（已保存并同步全服）"), true);
+        return 1;
+    }
+
+    private static int applyAll(CommandSourceStack source, boolean enabled, int selfLimit, int factionLimit, int maxHold) {
         SREConfig cfg = SREConfig.instance();
         cfg.enableDailyCardLimit = enabled;
         cfg.dailySelfSelectCardLimit = selfLimit;
         cfg.dailyFactionCardLimit = factionLimit;
+        cfg.maxCardsPerType = Math.max(0, maxHold);
         saveAndSync(source.getServer());
         String selfDesc = selfLimit <= 0 ? "不限" : (selfLimit + " 次/天");
         String factionDesc = factionLimit <= 0 ? "不限" : (factionLimit + " 次/天");
+        String maxHoldDesc = maxHold <= 0 ? "不限" : (maxHold + " 张/种");
         source.sendSuccess(() -> Component.literal(
-                "§a已更新卡片每日上限配置：总开关=" + (enabled ? "开启" : "关闭")
+                "§a已更新职业卡上限配置：每日总开关=" + (enabled ? "开启" : "关闭")
                         + "，自选卡=" + selfDesc
                         + "，阵营卡=" + factionDesc
+                        + "，拥有上限=" + maxHoldDesc
                         + "（已保存并同步全服）"),
                 true);
         return 1;

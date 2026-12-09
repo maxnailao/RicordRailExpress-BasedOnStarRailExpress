@@ -109,7 +109,7 @@ public class SREWorldBlackoutComponent implements ServerTickingComponent {
             this.blackouts.add(detail);
         }
         if (haveSound)
-            playBlackoutSound();
+            playBlackoutSound(center, distance);
         return true;
     }
 
@@ -154,9 +154,22 @@ public class SREWorldBlackoutComponent implements ServerTickingComponent {
     }
 
     public void playBlackoutSound() {
+        playBlackoutSound(null, -1);
+    }
+
+    /**
+     * 播放关灯音效并施加黑暗/失明。
+     * 当 {@code center != null && distance > 0} 时为区域关灯，仅影响距离 {@code center} 不超过 {@code distance} 格的玩家；
+     * 否则为全局关灯，影响全图存活玩家。
+     */
+    public void playBlackoutSound(BlockPos center, int distance) {
         if (this.world instanceof ServerLevel serverWorld) {
+            double maxDistSqr = (center != null && distance > 0) ? (double) distance * (double) distance : -1.0;
             for (ServerPlayer player : serverWorld.players()) {
                 if (GameUtils.isPlayerAliveAndSurvival(player)) {
+                    if (maxDistSqr > 0 && player.blockPosition().distSqr(center) > maxDistSqr) {
+                        continue;
+                    }
                     final var role = SREGameWorldComponent.KEY.get(world).getRole(player);
                     if (role != null) {
                         if ((!role.canUseKiller() && !role.isNeutralForKiller()

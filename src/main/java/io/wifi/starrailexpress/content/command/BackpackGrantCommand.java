@@ -40,7 +40,7 @@ public final class BackpackGrantCommand {
                                         List.of(context.getSource().getPlayerOrException()),
                                         StringArgumentType.getString(context, "type"),
                                         1))
-                                .then(Commands.argument("count", IntegerArgumentType.integer(1, 99))
+                                .then(Commands.argument("count", IntegerArgumentType.integer(1, 999))
                                         .executes(context -> grant(
                                                 List.of(context.getSource().getPlayerOrException()),
                                                 StringArgumentType.getString(context, "type"),
@@ -58,7 +58,7 @@ public final class BackpackGrantCommand {
                                         List.of(context.getSource().getPlayerOrException()),
                                         StringArgumentType.getString(context, "type"),
                                         1))
-                                .then(Commands.argument("count", IntegerArgumentType.integer(1, 99))
+                                .then(Commands.argument("count", IntegerArgumentType.integer(1, 999))
                                         .executes(context -> take(
                                                 List.of(context.getSource().getPlayerOrException()),
                                                 StringArgumentType.getString(context, "type"),
@@ -78,7 +78,7 @@ public final class BackpackGrantCommand {
                 int gained = BackpackManager.getSelfSelectCount(target) - before;
                 target.sendSystemMessage(Component.literal(gained > 0
                         ? "§a获得 " + gained + " 张 自选职业卡"
-                        : "§c仓库已满（上限 " + BackpackManager.MAX_CARDS_PER_TYPE + " 张），未获得自选职业卡"));
+                        : "§c仓库已满（上限 " + BackpackManager.getMaxCardsPerType() + " 张），未获得自选职业卡"));
             }
             return targets.size();
         }
@@ -93,7 +93,7 @@ public final class BackpackGrantCommand {
             String cardName = Component.translatable(type.displayName).getString();
             target.sendSystemMessage(Component.literal(gained > 0
                     ? "§a获得 " + gained + " 张 " + cardName + " 卡"
-                    : "§c仓库已满（上限 " + BackpackManager.MAX_CARDS_PER_TYPE + " 张），未获得" + cardName + " 卡"));
+                    : "§c仓库已满（上限 " + BackpackManager.getMaxCardsPerType() + " 张），未获得" + cardName + " 卡"));
         }
         return targets.size();
     }

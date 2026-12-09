@@ -1,48 +1,53 @@
 package org.agmas.noellesroles.client.screen;
 
+import io.wifi.starrailexpress.SREConfig;
 import io.wifi.starrailexpress.cca.CS2InventoryComponent;
 import io.wifi.starrailexpress.cca.SREPlayerSkinsComponent;
 import io.wifi.starrailexpress.client.data.ClientPlayerDataCache;
+import io.wifi.starrailexpress.client.gui.screen.ingame.MenuHubScreen;
+import io.wifi.starrailexpress.client.render.entity.HatFeatureRenderer;
+import io.wifi.starrailexpress.client.util.SkinAssetIndex;
 import io.wifi.starrailexpress.content.musicbox.MusicBox;
 import io.wifi.starrailexpress.content.musicbox.MusicBoxPlayerComponent;
 import io.wifi.starrailexpress.content.musicbox.MusicBoxRegistry;
-import io.wifi.starrailexpress.SREConfig;
 import io.wifi.starrailexpress.data.PlayerEconomyManager;
 import io.wifi.starrailexpress.index.SREDataComponentTypes;
 import io.wifi.starrailexpress.index.TMMItems;
+import io.wifi.starrailexpress.progression.ProgressionState.FactionCardType;
 import io.wifi.starrailexpress.util.ItemSkinManager;
 import net.fabricmc.fabric.api.client.networking.v1.ClientPlayNetworking;
+import net.minecraft.ChatFormatting;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphics;
-import net.minecraft.client.gui.components.Button;
 import net.minecraft.client.gui.components.Tooltip;
 import net.minecraft.client.gui.screens.ConfirmScreen;
 import net.minecraft.client.gui.screens.Screen;
+import net.minecraft.client.resources.sounds.SimpleSoundInstance;
+import net.minecraft.client.resources.sounds.SoundInstance;
 import net.minecraft.network.chat.Component;
+import net.minecraft.sounds.SoundEvents;
+import net.minecraft.util.Mth;
 import net.minecraft.world.item.ItemStack;
-import io.wifi.starrailexpress.client.gui.screen.ingame.LobbySubscreenRenderer;
-import io.wifi.starrailexpress.client.gui.screen.ingame.LobbyUiTheme;
-import io.wifi.starrailexpress.client.gui.screen.ingame.MenuHubScreen;
-import io.wifi.starrailexpress.client.gui.endfield.menu.animation.PageTransition;
 import net.minecraft.world.item.Items;
-import io.wifi.starrailexpress.progression.ProgressionState.FactionCardType;
-import org.agmas.noellesroles.cs2.CS2BoxConfig;
-import org.agmas.noellesroles.cs2.CS2BoxManager;
 import org.agmas.noellesroles.cs2.CS2SkinInfo;
-import org.agmas.noellesroles.cs2.network.ToggleFavoriteC2SPayload;
 import org.agmas.noellesroles.cs2.network.DestroyWarehouseItemC2SPayload;
 import org.agmas.noellesroles.cs2.network.EquipMusicBoxC2SPayload;
 import org.agmas.noellesroles.cs2.network.EquipSkinC2SPayload;
-import org.agmas.noellesroles.cs2.network.OpenBoxC2SPayload;
+import org.agmas.noellesroles.cs2.network.ToggleFavoriteC2SPayload;
 
 import java.util.*;
 import java.util.concurrent.ConcurrentHashMap;
 
 /**
- * CS2 风格仓库界面
+ * 复古列车 · 老式火车票质感仓库界面。
  * <p>
- * 左侧分类标签栏（全部/箱子/皮肤/音乐盒），右侧物品网格。
- * 左键检视，右键装备，双击箱子开箱。
+ * 整体居中展示：
+ * <ul>
+ *     <li>左侧：物品分类存根栏 + 今日职业卡使用次数凭证；</li>
+ *     <li>中间：对应分类的仓库物品车票网格（左键选中/使用，右键快捷装备，F 键收藏，双击箱子看奖池）；</li>
+ *     <li>右侧：仅在点击【刀 / 左轮手枪 / 帽子】分类或选中刀皮/枪皮/帽子时平滑滑出的 3D 小人实时预览舱，
+ *         支持拖拽旋转视角与一键装备/卸下，装备瞬间带邮戳盖章反馈。</li>
+ * </ul>
  * </p>
  */
 public class CS2WarehouseScreen extends Screen {
@@ -61,224 +66,648 @@ public class CS2WarehouseScreen extends Screen {
         pendingPreviewBoxId = null;
     }
 
-    // 品质颜色 ARGB
-    private static final int[] QUALITY_COLORS = {
+    // 原始品质色匹配表（用于从 ItemSkinManager.Skin.getColor() 反查品质等级 0~6）
+    private static final int[] RAW_QUALITY_COLORS = {
             0xFFEEEEEE, // 0: common
             0xFF33FF55, // 1: uncommon
             0xFFAAAAFF, // 2: rare
             0xFFAA55FF, // 3: epic
             0xFFFFAA55, // 4: legendary
             0xFFFF3F3F, // 5: unbelievable
-            0xFF8B7A2E, // 6: legacy 传承（暗金色）
+            0xFF8B7A2E, // 6: legacy 传承
     };
 
-    private static final int BG_COLOR = LobbyUiTheme.BACKGROUND;
-    private static final int SIDEBAR_COLOR = LobbyUiTheme.PANEL;
-    private static final int CARD_BG_COLOR = LobbyUiTheme.CARD;
-    private static final int CARD_HOVER_COLOR = LobbyUiTheme.CARD_HOVER;
-    private static final int TEXT_COLOR = LobbyUiTheme.TEXT;
-    private static final int TEXT_DIM = LobbyUiTheme.TEXT_DIM;
-    private static final int ACCENT = LobbyUiTheme.ACCENT;
-
     private enum Category { ALL, BOXES, KNIFE, REVOLVER, BAT, GRENADE, HAT, MUSIC, CARDS, TITLE }
+
     private Category selectedCategory = Category.ALL;
 
-    /** 侧栏分类的显示顺序与文案（顺序即显示顺序） */
     private static final Category[] CATEGORY_ORDER = {
             Category.ALL, Category.BOXES, Category.KNIFE, Category.REVOLVER,
             Category.BAT, Category.GRENADE, Category.HAT, Category.MUSIC,
-            Category.CARDS, Category.TITLE };
+            Category.CARDS, Category.TITLE
+    };
     private static final String[] CATEGORY_LABELS = {
-            "全部", "箱子/钥匙", "刀", "左轮手枪", "棒球棍", "手雷",
-            "帽子", "音乐盒", "职业卡", "称号" };
+            "全部藏品", "箱子 / 钥匙", "刀皮", "左轮枪皮", "棒球棍", "手雷",
+            "帽子", "音乐盒", "职业卡", "称号"
+    };
 
-    /** 侧栏布局 */
-    private static final int SIDEBAR_TOP = 40;
-    private static final int SIDEBAR_ROW_H = 32;
-    private static final int SIDEBAR_ROW_VISIBLE = 28;
-    /** 侧栏滚动偏移（行） */
-    private int sidebarScroll = 0;
-    /** 侧栏滚动条是否正在拖拽 */
-    private boolean draggingSidebar = false;
-
-    /** 职业卡显示顺序与阵营名 */
     private static final FactionCardType[] CARD_DISPLAY_ORDER = {
             FactionCardType.KILLER, FactionCardType.CIVILIAN,
-            FactionCardType.NEUTRAL, FactionCardType.NEUTRAL_FOR_KILLER };
+            FactionCardType.NEUTRAL, FactionCardType.NEUTRAL_FOR_KILLER
+    };
 
-    // 物品网格数据
+    // ==================== 数据状态 ====================
+
     private final List<WarehouseItem> items = new ArrayList<>();
     private WarehouseItem hoveredItem = null;
     private WarehouseItem selectedItem = null;
-    private int selectedIndex = -1;  // 用索引追踪选中项，避免相同ID全部高亮
-    private long lastClickTime = 0;
+    private int selectedIndex = -1;
+    private long lastClickTime = 0L;
     private String lastClickItemId = null;
-    /** 右下角"销毁"按钮（选中物品时出现） */
-    private Button destroyButton = null;
-    /** 右下角"装备/卸下称号"按钮（选中称号时出现） */
-    private Button equipTitleButton = null;
-    /**
-     * 本地未确认的收藏覆盖：key 为 {@code type/id}，value 为本地期望的收藏状态。
-     * <p>按 F 收藏时服务端要一个往返才同步回来，这期间用它让界面先动起来；
-     * 一旦服务端数据与本地期望一致，条目就被清掉，服务端始终是权威。
-     */
-    private final Map<String, Boolean> pendingFavorites = new ConcurrentHashMap<>();
 
-    // 布局
-    private int sidebarWidth;
-    private int gridStartX;
-    private int gridStartY;
-    private int cardSize = 52;
-    private int cardGap = 6;
-    private int cols;
-    private int scrollOffset = 0;
-    /** 是否正在拖拽右侧滚动条滑块 */
+    /** 本地未确认的收藏状态覆盖 */
+    private final Map<String, Boolean> pendingFavorites = new ConcurrentHashMap<>();
+    /** 卡片平滑悬停进度（key = index） */
+    private final Map<Integer, Float> cardHoverAnim = new HashMap<>();
+
+    // ==================== 居中车票布局 ====================
+
+    private int ticketX, ticketY, ticketW, ticketH;
+    private int headerH = 32;
+    private int footerH = 30;
+    private int contentTop, contentBottom;
+
+    private int sidebarX, sidebarW;
+    private static final int SIDEBAR_ROW_H = 19;
+    private int sidebarScroll = 0;
+    private boolean draggingSidebar = false;
+
+    private int gridX, gridY, gridW, gridH;
+    private final int cardW = 46;
+    private final int cardH = 52;
+    private final int cardGap = 4;
+    private int cols = 4;
+    private int scrollOffset = 0; // 行偏移
     private boolean draggingScrollbar = false;
 
+    // ==================== 右侧全品类详情 & 360° 3D 小人预览舱 ====================
+
+    private float previewSlide = 0.0f; // 0 = 隐藏, 1 = 完全滑出
+    private int previewX, previewY, previewW, previewH;
+    private boolean draggingPreview = false;
+    private boolean userDraggedPreview = false;
+    private float previewYawOffset = -24.0f;   // 360° 自由偏航角（无限制）
+    private float previewPitchOffset = 4.0f;   // 俯仰角（-35° ~ +35°）
+    private double lastDragX, lastDragY;
+
+    /** 音乐盒试听播放实例（仅点击试听按钮时播放，选中不自动播） */
+    private SoundInstance activeMusicPreview = null;
+    private String playingMusicId = null;
+
+    /** 装备邮戳盖章动画 */
+    private float stampAnim = 0.0f;
+    private String stampText = "";
+    private int stampColor = VintageTrainTicketTheme.STAMP_GREEN;
+    private long lastEquipSentMs = 0L;
+
+    /** 开屏入场动画 & 侧栏滑块动画 */
+    private float openAnim = 0.0f;
+    private float sidebarIndicatorY = -1.0f;
+
+    // ==================== 底部 & 预览区按钮 ====================
+
+    private VintageTrainTicketTheme.TicketButton catalogBtn;
+    private VintageTrainTicketTheme.TicketButton shopBtn;
+    private VintageTrainTicketTheme.TicketButton openBoxBtn;
+    private VintageTrainTicketTheme.TicketButton actionBtn;
+    private VintageTrainTicketTheme.TicketButton destroyBtn;
+    private VintageTrainTicketTheme.TicketButton backBtn;
+    private VintageTrainTicketTheme.TicketButton previewEquipBtn;
+    private VintageTrainTicketTheme.TicketButton previewSecondaryBtn;
+
     public CS2WarehouseScreen() {
-        super(Component.literal("CS2 仓库"));
+        super(Component.literal("复古列车 · 藏品仓库"));
     }
-    private final PageTransition transition = new PageTransition();
+
     @Override
     protected void init() {
         super.init();
-        transition.beginCrtOnce(minecraft);
-        isBoxOpening = false; // 安全重置：仓库界面重新打开时始终解锁
-        sidebarWidth = width / 6;
-        gridStartX = sidebarWidth + 16;
-        gridStartY = 40;
-        cols = (width - gridStartX - 16) / (cardSize + cardGap);
-        if (cols < 1) cols = 1;
+        isBoxOpening = false;
+        openAnim = 0.0f;
 
-        // 左上角：皮肤预览入口
-        addRenderableWidget(Button.builder(Component.literal("皮肤预览"), b -> {
-            minecraft.setScreen(new SkinPreviewScreen());
-        }).pos(4, 8).size(sidebarWidth - 8, 20).build());
+        // 居中老式火车票主面板尺寸（精巧留白，清晰透出后方游戏世界）
+        int desiredW = Math.min(Math.round(width * 0.78f), 468);
+        int desiredH = Math.min(Math.round(height * 0.78f), 268);
+        ticketW = Math.min(width - 36, Math.max(310, desiredW));
+        ticketH = Math.min(height - 28, Math.max(196, desiredH));
+        if (ticketW > width - 16) ticketW = Math.max(240, width - 16);
+        if (ticketH > height - 16) ticketH = Math.max(170, height - 16);
+        ticketX = (width - ticketW) / 2;
+        ticketY = (height - ticketH) / 2;
 
-        // 底部按钮
-        int btnY = height - 30;
-        addRenderableWidget(Button.builder(Component.literal("商店"), b -> {
-            minecraft.setScreen(new io.wifi.starrailexpress.client.gui.screen.ingame.ShopScreen(this));
-        }).pos(width / 2 - 100, btnY).size(60, 20).build());
+        contentTop = ticketY + headerH;
+        contentBottom = ticketY + ticketH - footerH;
 
-        addRenderableWidget(Button.builder(Component.literal("开箱"), b -> {
-            if (isBoxOpening) {
-                var p = Minecraft.getInstance().player;
-                if (p != null) p.displayClientMessage(Component.literal("§c正在开箱，请稍候..."), true);
-                return;
-            }
-            if (selectedItem != null && "box".equals(selectedItem.type)) {
-                var p = Minecraft.getInstance().player;
-                if (p != null) {
-                    CS2InventoryComponent inv = CS2InventoryComponent.KEY.get(p);
-                    if (inv.getBoxCount(selectedItem.id) <= 0) {
-                        p.displayClientMessage(Component.literal("§c你没有该箱子"), true);
-                        return;
-                    }
-                }
-                // 弹出连抽数量选择窗口：-10/-1/输入框/+1/+10，确认后按数量发送请求
-                minecraft.setScreen(new CS2OpenCountScreen(
-                        selectedItem.id, selectedItem.displayName, this));
-            } else {
-                var p = Minecraft.getInstance().player;
-                if (p != null) p.displayClientMessage(Component.literal("§e请先选中一个箱子"), true);
-            }
-        }).pos(width / 2 - 30, btnY).size(60, 20).build());
+        sidebarW = Mth.clamp(ticketW / 5, 76, 94);
+        sidebarX = ticketX + 9;
 
-        addRenderableWidget(Button.builder(Component.literal("返回"), b -> transition.startReturn(
-                        () -> minecraft.execute(() -> minecraft.setScreen(new MenuHubScreen()))))
-                .pos(width / 2 + 40, btnY).size(60, 20).build());
+        // 右上角全图鉴入口按钮（小巧复古风）
+        catalogBtn = new VintageTrainTicketTheme.TicketButton(
+                ticketX + ticketW - 68, ticketY + 12, 54, 16,
+                Component.literal("皮肤图鉴"),
+                b -> minecraft.setScreen(new SkinPreviewScreen()),
+                VintageTrainTicketTheme.ButtonStyle.BRASS);
+        catalogBtn.setTooltip(Tooltip.create(Component.literal("查看全部皮肤与音乐盒图鉴（含未拥有项）")));
+        addRenderableWidget(catalogBtn);
 
-        // 右下角：销毁选中物品（用于清理幽灵物品），选中物品后才出现
-        destroyButton = Button.builder(Component.literal("销毁"), b -> askDestroy(selectedItem))
-                .pos(width - 66, height - 26).size(60, 20).build();
-        destroyButton.setTooltip(Tooltip.create(Component.literal(
-                "永久删除选中的仓库物品\n用于清理抽不出来、也用不掉的幽灵物品")));
-        addRenderableWidget(destroyButton);
+        // 底部操作按钮
+        int btnY = ticketY + ticketH - 24;
+        int btnH = 16;
 
-        // 右下角：装备/卸下称号（选中称号时才出现）
-        equipTitleButton = Button.builder(Component.literal("装备"), b -> toggleSelectedTitle())
-                .pos(width - 132, height - 26).size(60, 20).build();
-        equipTitleButton.setTooltip(Tooltip.create(Component.literal(
-                "装备 / 卸下选中的称号\n装备后会显示在你的名字旁边")));
-        addRenderableWidget(equipTitleButton);
+        shopBtn = new VintageTrainTicketTheme.TicketButton(
+                0, btnY, 50, btnH, Component.literal("补给商店"),
+                b -> minecraft.setScreen(new io.wifi.starrailexpress.client.gui.screen.ingame.ShopScreen(this)),
+                VintageTrainTicketTheme.ButtonStyle.BRASS);
+        addRenderableWidget(shopBtn);
 
+        openBoxBtn = new VintageTrainTicketTheme.TicketButton(
+                0, btnY, 52, btnH, Component.literal("开启箱子"),
+                b -> triggerOpenSelectedBox(),
+                VintageTrainTicketTheme.ButtonStyle.PRIMARY);
+        addRenderableWidget(openBoxBtn);
+
+        actionBtn = new VintageTrainTicketTheme.TicketButton(
+                0, btnY, 64, btnH, Component.literal("使用 / 装备"),
+                b -> triggerContextualAction(),
+                VintageTrainTicketTheme.ButtonStyle.PRIMARY);
+        addRenderableWidget(actionBtn);
+
+        destroyBtn = new VintageTrainTicketTheme.TicketButton(
+                0, btnY, 44, btnH, Component.literal("销毁"),
+                b -> askDestroy(selectedItem),
+                VintageTrainTicketTheme.ButtonStyle.DANGER);
+        addRenderableWidget(destroyBtn);
+
+        backBtn = new VintageTrainTicketTheme.TicketButton(
+                0, btnY, 50, btnH, Component.literal("返回大厅"),
+                b -> minecraft.setScreen(new MenuHubScreen()),
+                VintageTrainTicketTheme.ButtonStyle.BRASS);
+        addRenderableWidget(backBtn);
+
+        // 右侧预览舱主操作按钮（装备/使用/开启箱子）与副按钮（音乐盒试听/查看奖池）
+        previewEquipBtn = new VintageTrainTicketTheme.TicketButton(
+                0, 0, 92, 16, Component.literal("立即装备"),
+                b -> triggerPreviewPrimaryAction(),
+                VintageTrainTicketTheme.ButtonStyle.PRIMARY);
+        addRenderableWidget(previewEquipBtn);
+
+        previewSecondaryBtn = new VintageTrainTicketTheme.TicketButton(
+                0, 0, 52, 16, Component.literal("♪ 试听"),
+                b -> triggerPreviewSecondaryAction(),
+                VintageTrainTicketTheme.ButtonStyle.BRASS);
+        addRenderableWidget(previewSecondaryBtn);
+
+        recomputeDynamicLayout();
         refreshItems();
+        layoutBottomButtons();
     }
 
-    /** 装备 / 卸下当前选中的称号 */
-    private void toggleSelectedTitle() {
-        var p = Minecraft.getInstance().player;
-        if (p == null || selectedItem == null || !"title".equals(selectedItem.type)) {
-            return;
+    /** 选中任意物品（职业卡/箱子/音乐盒/称号/皮肤）或进入武器/帽子分类时均展示右侧预览舱 */
+    private boolean shouldShowPreview() {
+        if (selectedItem != null) {
+            return true;
         }
-        var tc = io.wifi.starrailexpress.content.title.TitlePlayerComponent.KEY.get(p);
-        ClientPlayNetworking.send(
-                new io.wifi.starrailexpress.content.title.network.EquipTitleC2SPayload(
-                        tc.isEquipped(selectedItem.id) ? "" : selectedItem.id));
+        return selectedCategory == Category.KNIFE
+                || selectedCategory == Category.REVOLVER
+                || selectedCategory == Category.BAT
+                || selectedCategory == Category.GRENADE
+                || selectedCategory == Category.HAT;
     }
 
-    /** 称号装备按钮：只在选中称号时出现 */
-    private void updateEquipTitleButton() {
-        if (equipTitleButton == null) {
+    private static boolean isPreviewableSkinId(String skinId) {
+        if (skinId == null) return false;
+        return skinId.startsWith("knife/")
+                || skinId.startsWith("revolver/")
+                || skinId.startsWith("gun/")
+                || skinId.startsWith("bat/")
+                || skinId.startsWith("grenade/")
+                || skinId.startsWith("bow/")
+                || skinId.startsWith("crossbow/")
+                || skinId.startsWith("hat/");
+    }
+
+    /** 根据 previewSlide 实时计算中间网格区与右侧预览区坐标 */
+    private void recomputeDynamicLayout() {
+        int innerLeft = sidebarX + sidebarW + 10; // 中间区域起点（留出撕票虚线）
+        int innerRight = ticketX + ticketW - 10;
+        int availW = Math.max(100, innerRight - innerLeft);
+
+        int maxPreviewW = Mth.clamp(ticketW / 3 - 14, 114, 142);
+        float eased = VintageTrainTicketTheme.easeOutCubic(previewSlide);
+        previewW = Math.round(maxPreviewW * eased);
+
+        gridX = innerLeft;
+        gridY = contentTop + 16;
+        gridH = Math.max(40, contentBottom - gridY - 3);
+
+        if (previewW > 8) {
+            previewX = innerRight - previewW;
+            previewY = contentTop + 3;
+            previewH = Math.max(60, contentBottom - previewY - 3);
+            gridW = Math.max(64, previewX - gridX - 14);
+        } else {
+            previewX = innerRight;
+            previewY = contentTop + 3;
+            previewH = Math.max(60, contentBottom - previewY - 3);
+            gridW = availW - 8;
+        }
+
+        cols = Math.max(1, (gridW - 6) / (cardW + cardGap));
+        int maxRows = maxScrollRows();
+        if (scrollOffset > maxRows) scrollOffset = maxRows;
+
+        updatePreviewButtons();
+    }
+
+    private void updatePreviewButtons() {
+        if (previewEquipBtn == null || previewSecondaryBtn == null) return;
+        boolean ready = previewSlide > 0.72f && previewW >= 96;
+        if (!ready) {
+            previewEquipBtn.visible = false;
+            previewSecondaryBtn.visible = false;
             return;
         }
-        boolean isTitle = selectedItem != null && "title".equals(selectedItem.type);
-        equipTitleButton.visible = isTitle;
-        equipTitleButton.active = isTitle;
-        if (isTitle) {
-            var p = Minecraft.getInstance().player;
-            boolean equipped = false;
-            if (p != null) {
-                equipped = io.wifi.starrailexpress.content.title.TitlePlayerComponent.KEY.get(p)
-                        .isEquipped(selectedItem.id);
+
+        int btnY = previewY + previewH - 21;
+        int innerW = previewW - 12;
+
+        // 1) 选中了非皮肤物品：按品类展示对应的右侧大图专属按钮
+        if (selectedItem != null && !"skin".equals(selectedItem.type)) {
+            switch (selectedItem.type) {
+                case "card", "selfselect" -> {
+                    previewSecondaryBtn.visible = false;
+                    previewEquipBtn.visible = true;
+                    previewEquipBtn.active = true;
+                    previewEquipBtn.setX(previewX + 6);
+                    previewEquipBtn.setY(btnY);
+                    previewEquipBtn.setWidth(innerW);
+                    previewEquipBtn.setMessage(Component.literal(
+                            "selfselect".equals(selectedItem.type) ? "使用自选卡" : "使用职业卡"));
+                    previewEquipBtn.setStyle(VintageTrainTicketTheme.ButtonStyle.PRIMARY);
+                }
+                case "box" -> {
+                    int gap = 4;
+                    int openW = (innerW - gap) * 55 / 100;
+                    int poolW = innerW - gap - openW;
+                    previewEquipBtn.visible = true;
+                    previewEquipBtn.active = !isBoxOpening;
+                    previewEquipBtn.setX(previewX + 6);
+                    previewEquipBtn.setY(btnY);
+                    previewEquipBtn.setWidth(openW);
+                    previewEquipBtn.setMessage(Component.literal("开启箱子"));
+                    previewEquipBtn.setStyle(VintageTrainTicketTheme.ButtonStyle.PRIMARY);
+
+                    previewSecondaryBtn.visible = true;
+                    previewSecondaryBtn.active = true;
+                    previewSecondaryBtn.setX(previewX + 6 + openW + gap);
+                    previewSecondaryBtn.setY(btnY);
+                    previewSecondaryBtn.setWidth(poolW);
+                    previewSecondaryBtn.setMessage(Component.literal("奖池"));
+                    previewSecondaryBtn.setStyle(VintageTrainTicketTheme.ButtonStyle.BRASS);
+                }
+                case "music" -> {
+                    int gap = 4;
+                    int half = (innerW - gap) / 2;
+                    boolean playing = isPreviewMusicPlaying(selectedItem.id);
+                    boolean eq = isItemCurrentlyEquipped(selectedItem);
+
+                    previewSecondaryBtn.visible = true;
+                    previewSecondaryBtn.active = true;
+                    previewSecondaryBtn.setX(previewX + 6);
+                    previewSecondaryBtn.setY(btnY);
+                    previewSecondaryBtn.setWidth(half);
+                    previewSecondaryBtn.setMessage(Component.literal(playing ? "■ 停止" : "♪ 试听"));
+                    previewSecondaryBtn.setStyle(playing
+                            ? VintageTrainTicketTheme.ButtonStyle.DANGER
+                            : VintageTrainTicketTheme.ButtonStyle.BRASS);
+
+                    previewEquipBtn.visible = true;
+                    previewEquipBtn.active = true;
+                    previewEquipBtn.setX(previewX + 6 + half + gap);
+                    previewEquipBtn.setY(btnY);
+                    previewEquipBtn.setWidth(innerW - half - gap);
+                    previewEquipBtn.setMessage(Component.literal(eq ? "卸下" : "装备"));
+                    previewEquipBtn.setStyle(eq
+                            ? VintageTrainTicketTheme.ButtonStyle.DANGER
+                            : VintageTrainTicketTheme.ButtonStyle.PRIMARY);
+                }
+                case "title" -> {
+                    boolean eq = isItemCurrentlyEquipped(selectedItem);
+                    previewSecondaryBtn.visible = false;
+                    previewEquipBtn.visible = true;
+                    previewEquipBtn.active = true;
+                    previewEquipBtn.setX(previewX + 6);
+                    previewEquipBtn.setY(btnY);
+                    previewEquipBtn.setWidth(innerW);
+                    previewEquipBtn.setMessage(Component.literal(eq ? "卸下称号" : "装备称号"));
+                    previewEquipBtn.setStyle(eq
+                            ? VintageTrainTicketTheme.ButtonStyle.DANGER
+                            : VintageTrainTicketTheme.ButtonStyle.PRIMARY);
+                }
+                default -> {
+                    // 钥匙等物品仅展示详情大图
+                    previewEquipBtn.visible = false;
+                    previewSecondaryBtn.visible = false;
+                }
             }
-            equipTitleButton.setMessage(Component.literal(equipped ? "卸下" : "装备"));
+            return;
+        }
+
+        // 2) 皮肤 3D 实时预览
+        PreviewTarget pt = resolvePreviewTarget();
+        previewSecondaryBtn.visible = false;
+        previewEquipBtn.visible = pt != null;
+        if (pt != null) {
+            previewEquipBtn.setX(previewX + 6);
+            previewEquipBtn.setY(btnY);
+            previewEquipBtn.setWidth(innerW);
+            boolean equipped = isSkinEquipped(pt.itemType, pt.skinName);
+            previewEquipBtn.setMessage(Component.literal(equipped ? "卸下该皮肤" : "立即装备"));
+            previewEquipBtn.setStyle(equipped
+                    ? VintageTrainTicketTheme.ButtonStyle.DANGER
+                    : VintageTrainTicketTheme.ButtonStyle.PRIMARY);
+            previewEquipBtn.active = pt.owned;
         }
     }
 
-    /** 右下角销毁按钮；未选中物品时隐藏，选中已收藏物品时禁用并说明原因 */
-    private void updateDestroyButton() {
-        if (destroyButton == null) {
+    private void layoutBottomButtons() {
+        int btnY = ticketY + ticketH - 24;
+        int gap = 5;
+        List<VintageTrainTicketTheme.TicketButton> visibleBtns = new ArrayList<>();
+        visibleBtns.add(shopBtn);
+
+        // 右侧预览舱已接管选中物品的使用/开启/装备按钮，底栏仅保留快捷开启(未选中箱子且在箱子栏时)与销毁/返回
+        openBoxBtn.visible = false;
+        actionBtn.visible = false;
+
+        updateDestroyButton();
+        if (destroyBtn.visible) visibleBtns.add(destroyBtn);
+
+        visibleBtns.add(backBtn);
+
+        int totalW = 0;
+        for (var b : visibleBtns) totalW += b.getWidth();
+        totalW += Math.max(0, visibleBtns.size() - 1) * gap;
+
+        int startX = ticketX + (ticketW - totalW) / 2;
+        int cx = startX;
+        for (var b : visibleBtns) {
+            b.setX(cx);
+            b.setY(btnY);
+            cx += b.getWidth() + gap;
+        }
+    }
+
+    private void updateContextualActionButton() {
+        if (actionBtn == null) return;
+        if (selectedItem == null) {
+            actionBtn.visible = false;
             return;
         }
+        switch (selectedItem.type) {
+            case "selfselect" -> {
+                actionBtn.visible = true;
+                actionBtn.active = true;
+                actionBtn.setMessage(Component.literal("使用自选卡"));
+                actionBtn.setStyle(VintageTrainTicketTheme.ButtonStyle.PRIMARY);
+                actionBtn.setTooltip(Tooltip.create(Component.literal("打开自选职业卡界面：先选阵营，再选职业")));
+            }
+            case "card" -> {
+                actionBtn.visible = true;
+                actionBtn.active = true;
+                actionBtn.setMessage(Component.literal("使用职业卡"));
+                actionBtn.setStyle(VintageTrainTicketTheme.ButtonStyle.PRIMARY);
+                actionBtn.setTooltip(Tooltip.create(Component.literal("激活选中的阵营职业卡")));
+            }
+            case "skin" -> {
+                // 刀/枪/帽在右侧预览舱已有专属按钮；其他皮肤（球棒/手雷）在底部给按钮
+                if (isPreviewableSkinId(selectedItem.id)) {
+                    actionBtn.visible = false;
+                } else {
+                    boolean eq = isItemCurrentlyEquipped(selectedItem);
+                    actionBtn.visible = true;
+                    actionBtn.active = true;
+                    actionBtn.setMessage(Component.literal(eq ? "卸下皮肤" : "装备皮肤"));
+                    actionBtn.setStyle(eq
+                            ? VintageTrainTicketTheme.ButtonStyle.DANGER
+                            : VintageTrainTicketTheme.ButtonStyle.PRIMARY);
+                    actionBtn.setTooltip(Tooltip.create(Component.literal("装备或卸下当前选中的皮肤")));
+                }
+            }
+            case "music" -> {
+                boolean eq = isItemCurrentlyEquipped(selectedItem);
+                actionBtn.visible = true;
+                actionBtn.active = true;
+                actionBtn.setMessage(Component.literal(eq ? "卸下音乐盒" : "装备音乐盒"));
+                actionBtn.setStyle(eq
+                        ? VintageTrainTicketTheme.ButtonStyle.DANGER
+                        : VintageTrainTicketTheme.ButtonStyle.PRIMARY);
+                actionBtn.setTooltip(Tooltip.create(Component.literal("装备或卸下当前选中的 MVP 音乐盒")));
+            }
+            case "title" -> {
+                boolean eq = isItemCurrentlyEquipped(selectedItem);
+                actionBtn.visible = true;
+                actionBtn.active = true;
+                actionBtn.setMessage(Component.literal(eq ? "卸下称号" : "装备称号"));
+                actionBtn.setStyle(eq
+                        ? VintageTrainTicketTheme.ButtonStyle.DANGER
+                        : VintageTrainTicketTheme.ButtonStyle.PRIMARY);
+                actionBtn.setTooltip(Tooltip.create(Component.literal("装备或卸下选中的称号")));
+            }
+            default -> actionBtn.visible = false;
+        }
+    }
+
+    private void updateDestroyButton() {
+        if (destroyBtn == null) return;
         boolean hasSelection = selectedItem != null;
         boolean locked = hasSelection && selectedItem.favorite;
-        destroyButton.visible = hasSelection;
-        destroyButton.active = hasSelection && !locked;
-        destroyButton.setMessage(locked
-                ? Component.literal("已收藏")
-                : Component.literal("销毁"));
-        destroyButton.setTooltip(Tooltip.create(locked
-                ? Component.literal("该物品已收藏，无法销毁\n先在物品上按 F 取消收藏")
-                : Component.literal("永久删除选中的仓库物品\n用于清理抽不出来、也用不掉的幽灵物品")));
+        destroyBtn.visible = hasSelection;
+        destroyBtn.active = hasSelection && !locked;
+        destroyBtn.setMessage(Component.literal(locked ? "已收藏" : "销毁"));
+        destroyBtn.setStyle(locked
+                ? VintageTrainTicketTheme.ButtonStyle.BRASS
+                : VintageTrainTicketTheme.ButtonStyle.DANGER);
+        destroyBtn.setTooltip(Tooltip.create(locked
+                ? Component.literal("该物品已收藏，无法销毁\n按 F 键可取消收藏")
+                : Component.literal("永久销毁选中的仓库物品（不可撤销）")));
     }
 
-    /**
-     * 弹出确认框，确认后请求服务端销毁。
-     *
-     * <p>走服务端而不是本地删：仓库数据是同步组件，客户端直接改会被服务端覆盖，
-     * 而且"能销毁什么东西"必须由服务端说了算。
-     */
-    private void askDestroy(WarehouseItem item) {
-        if (item == null || minecraft == null) {
+    // ==================== 操作逻辑 ====================
+
+    private void triggerOpenSelectedBox() {
+        var p = Minecraft.getInstance().player;
+        if (isBoxOpening) {
+            if (p != null) p.displayClientMessage(Component.literal("§c正在开箱，请稍候..."), true);
             return;
         }
-        String name = item.displayName == null || item.displayName.isEmpty()
-                ? item.id : item.displayName;
+        if (selectedItem != null && "box".equals(selectedItem.type)) {
+            if (p != null) {
+                CS2InventoryComponent inv = CS2InventoryComponent.KEY.get(p);
+                if (inv.getBoxCount(selectedItem.id) <= 0) {
+                    p.displayClientMessage(Component.literal("§c你没有该箱子"), true);
+                    return;
+                }
+            }
+            minecraft.setScreen(new CS2OpenCountScreen(selectedItem.id, selectedItem.displayName, this));
+        } else {
+            if (p != null) p.displayClientMessage(Component.literal("§e请先在仓库中选中一个箱子"), true);
+        }
+    }
+
+    private void triggerContextualAction() {
+        if (selectedItem == null) return;
+        switch (selectedItem.type) {
+            case "selfselect" -> minecraft.setScreen(new SelfSelectCardScreen(this));
+            case "card" -> activateFactionCard(selectedItem);
+            case "skin" -> equipOrUnequipSkinId(selectedItem.id);
+            case "music" -> toggleMusicBox(selectedItem.id);
+            case "title" -> toggleTitle(selectedItem.id);
+            default -> { }
+        }
+    }
+
+    private void activateFactionCard(WarehouseItem item) {
+        String cardId = item.id;
+        if (FactionCardType.CIVILIAN.questKey.equals(cardId)) {
+            minecraft.setScreen(SelfSelectCardScreen.forCivilianCard(this));
+            return;
+        }
+        String cardDisplayName = item.displayName;
+        minecraft.setScreen(new ConfirmScreen(
+                confirmed -> {
+                    if (confirmed) {
+                        sendCommand("sre:pass activate " + cardId);
+                    }
+                    minecraft.setScreen(this);
+                },
+                Component.literal("确认使用职业卡"),
+                Component.literal("确认使用「" + cardDisplayName + "」吗？"),
+                Component.literal("使用"),
+                Component.literal("取消")));
+    }
+
+    private void equipOrUnequipSkinId(String skinId) {
+        if (skinId == null || !skinId.contains("/")) return;
+        String[] parts = skinId.split("/", 2);
+        String itemType = parts[0];
+        String skinName = parts[1];
+        var p = Minecraft.getInstance().player;
+        if (p == null) return;
+
+        boolean currentlyEquipped = isSkinEquipped(itemType, skinName);
+        ClientPlayNetworking.send(new EquipSkinC2SPayload(itemType, skinName));
+
+        long now = System.currentTimeMillis();
+        if (now - lastEquipSentMs >= 3000L) {
+            lastEquipSentMs = now;
+            // 本地立即同步预览状态，让右侧 3D 小人与卡片邮戳零延迟更新（服务端仍为最终权威）
+            SREPlayerSkinsComponent.KEY.get(p)
+                    .setEquippedSkinForItemType(itemType, currentlyEquipped ? "default" : skinName);
+            triggerStamp(currentlyEquipped ? "已卸下" : "已装备",
+                    currentlyEquipped ? VintageTrainTicketTheme.STAMP_CRIMSON : VintageTrainTicketTheme.STAMP_GREEN);
+            Minecraft.getInstance().getSoundManager().play(
+                    SimpleSoundInstance.forUI(SoundEvents.BOOK_PAGE_TURN, currentlyEquipped ? 0.9f : 1.15f));
+        }
+        layoutBottomButtons();
+    }
+
+    private void triggerPreviewPrimaryAction() {
+        if (selectedItem != null && !"skin".equals(selectedItem.type)) {
+            switch (selectedItem.type) {
+                case "selfselect" -> minecraft.setScreen(new SelfSelectCardScreen(this));
+                case "card" -> activateFactionCard(selectedItem);
+                case "box" -> triggerOpenSelectedBox();
+                case "music" -> toggleMusicBox(selectedItem.id);
+                case "title" -> toggleTitle(selectedItem.id);
+                default -> { }
+            }
+            return;
+        }
+        togglePreviewSkinEquip();
+    }
+
+    private void triggerPreviewSecondaryAction() {
+        if (selectedItem == null) return;
+        if ("music".equals(selectedItem.type)) {
+            toggleMusicPreview(selectedItem.id);
+        } else if ("box".equals(selectedItem.type)) {
+            pendingPreviewBoxId = selectedItem.id;
+            ClientPlayNetworking.send(
+                    new org.agmas.noellesroles.cs2.network.BoxPreviewRequestC2SPayload(selectedItem.id));
+        }
+    }
+
+    private boolean isPreviewMusicPlaying(String musicId) {
+        if (activeMusicPreview == null || playingMusicId == null || !playingMusicId.equals(musicId)) {
+            return false;
+        }
+        var mc = Minecraft.getInstance();
+        return mc.getSoundManager() != null && mc.getSoundManager().isActive(activeMusicPreview);
+    }
+
+    private void toggleMusicPreview(String musicId) {
+        if (isPreviewMusicPlaying(musicId)) {
+            stopMusicPreview();
+            return;
+        }
+        MusicBox box = MusicBoxRegistry.get(musicId);
+        if (box == null) return;
+        var mc = Minecraft.getInstance();
+        if (mc.getSoundManager() == null) return;
+        stopMusicPreview();
+        activeMusicPreview = SimpleSoundInstance.forUI(box.soundEvent(), 1.0f, box.volume());
+        playingMusicId = musicId;
+        mc.getSoundManager().play(activeMusicPreview);
+    }
+
+    private void stopMusicPreview() {
+        if (activeMusicPreview != null) {
+            var mc = Minecraft.getInstance();
+            if (mc.getSoundManager() != null) {
+                mc.getSoundManager().stop(activeMusicPreview);
+            }
+            activeMusicPreview = null;
+        }
+        playingMusicId = null;
+    }
+
+    private void togglePreviewSkinEquip() {
+        PreviewTarget pt = resolvePreviewTarget();
+        if (pt == null || !pt.owned) return;
+        equipOrUnequipSkinId(pt.itemType + "/" + pt.skinName);
+    }
+
+    private void toggleMusicBox(String musicId) {
+        var p = Minecraft.getInstance().player;
+        if (p == null) return;
+        MusicBoxPlayerComponent mc = MusicBoxPlayerComponent.KEY.get(p);
+        boolean unequip = musicId.equals(mc.getEquippedBox());
+        ClientPlayNetworking.send(new EquipMusicBoxC2SPayload(unequip ? "" : musicId));
+        triggerStamp(unequip ? "已卸下" : "已装备",
+                unequip ? VintageTrainTicketTheme.STAMP_CRIMSON : VintageTrainTicketTheme.STAMP_GREEN);
+    }
+
+    private void toggleTitle(String titleId) {
+        var p = Minecraft.getInstance().player;
+        if (p == null) return;
+        var tc = io.wifi.starrailexpress.content.title.TitlePlayerComponent.KEY.get(p);
+        boolean unequip = tc.isEquipped(titleId);
+        ClientPlayNetworking.send(
+                new io.wifi.starrailexpress.content.title.network.EquipTitleC2SPayload(unequip ? "" : titleId));
+        triggerStamp(unequip ? "已卸下" : "已装备",
+                unequip ? VintageTrainTicketTheme.STAMP_CRIMSON : VintageTrainTicketTheme.STAMP_GREEN);
+    }
+
+    private void triggerStamp(String text, int color) {
+        this.stampText = text;
+        this.stampColor = color;
+        this.stampAnim = 1.0f;
+    }
+
+    private void askDestroy(WarehouseItem item) {
+        if (item == null || minecraft == null) return;
+        String name = (item.displayName == null || item.displayName.isEmpty()) ? item.id : item.displayName;
         minecraft.setScreen(new ConfirmScreen(
                 confirmed -> {
                     minecraft.setScreen(this);
                     if (confirmed) {
                         ClientPlayNetworking.send(new DestroyWarehouseItemC2SPayload(
                                 item.type == null ? "" : item.type, item.id));
-                        // 物品没了，本地那条未确认的收藏覆盖也就没意义了，顺手清掉
                         pendingFavorites.remove(CS2InventoryComponent.favoriteKey(item.type, item.id));
-                        // 服务端会同步回最新仓库；本地先把选中清掉，避免按钮指向已删物品
                         selectedItem = null;
                         selectedIndex = -1;
-                        updateDestroyButton();
-        updateEquipTitleButton();
+                        layoutBottomButtons();
                     }
                 },
                 Component.literal("销毁物品"),
@@ -287,60 +716,60 @@ public class CS2WarehouseScreen extends Screen {
                 Component.literal("取消")));
     }
 
+    // ==================== 数据加载 ====================
+
     private void refreshItems() {
         items.clear();
+        cardHoverAnim.clear();
         selectedItem = null;
         selectedIndex = -1;
-        updateDestroyButton();
-        updateEquipTitleButton();
         var player = Minecraft.getInstance().player;
-        if (player == null) return;
+        if (player == null) {
+            layoutBottomButtons();
+            return;
+        }
 
         CS2InventoryComponent inv = CS2InventoryComponent.KEY.get(player);
         final Set<String> favs = inv.getFavorites();
-        // 收藏键 = type/id；皮肤本身就是 itemType/skinName，直接用 id
         java.util.function.BiFunction<String, String, Boolean> isFav = (type, id) -> {
             String key = CS2InventoryComponent.favoriteKey(type, id);
             boolean server = favs.contains(key);
             Boolean local = pendingFavorites.get(key);
-            if (local == null) {
-                return server;
-            }
+            if (local == null) return server;
             if (local == server) {
-                // 服务端已经跟上本地那次操作，覆盖可以撤掉了
                 pendingFavorites.remove(key);
                 return server;
             }
             return local;
         };
 
-        // 箱子 — 同类堆叠，右下角显示 xN
+        // 箱子
         if (selectedCategory == Category.ALL || selectedCategory == Category.BOXES) {
             for (Map.Entry<String, Integer> entry : inv.getBoxes().entrySet()) {
+                if (entry.getValue() == null || entry.getValue() <= 0) continue;
                 String boxId = entry.getKey();
-                // 从客户端缓存获取中文名称（服务端登录时同步）
                 String cachedName = org.agmas.noellesroles.client.data.CS2ClientBoxCache.getBoxName(boxId);
                 String name = !cachedName.isEmpty() ? cachedName : formatBoxId(boxId);
                 items.add(new WarehouseItem("box", boxId, name, "", entry.getValue(), 0, isFav.apply("box", boxId)));
             }
         }
 
-        // 钥匙 — 同类堆叠，右下角显示 xN
+        // 钥匙
         if (selectedCategory == Category.ALL || selectedCategory == Category.BOXES) {
             for (Map.Entry<String, Integer> entry : inv.getKeys().entrySet()) {
+                if (entry.getValue() == null || entry.getValue() <= 0) continue;
                 items.add(new WarehouseItem("key", entry.getKey(),
                         resolveKeyDisplayName(entry.getKey()), "", entry.getValue(), 0,
                         isFav.apply("key", entry.getKey())));
             }
         }
 
-        // 皮肤 — 按刀/左轮手枪/棒球棍/帽子分类显示
+        // 皮肤
         if (isSkinCategory(selectedCategory)) {
             for (Map.Entry<String, Integer> entry : inv.getSkins().entrySet()) {
-                String skinId = entry.getKey(); // 格式: "itemType/skinName"
-                int count = entry.getValue();
+                String skinId = entry.getKey();
+                int count = entry.getValue() == null ? 0 : entry.getValue();
                 if (count <= 0) continue;
-
                 String[] parts = skinId.split("/");
                 if (parts.length < 2) continue;
                 String itemType = parts[0];
@@ -348,7 +777,6 @@ public class CS2WarehouseScreen extends Screen {
                 if (!skinCategoryMatches(selectedCategory, itemType)) continue;
 
                 int quality = getSkinQuality(itemType, skinName);
-                // 相同皮肤合并为一格，右下角显示 xN
                 items.add(new WarehouseItem("skin", skinId,
                         CS2SkinInfo.getName(skinId),
                         CS2SkinInfo.getDescription(skinId),
@@ -356,66 +784,1075 @@ public class CS2WarehouseScreen extends Screen {
             }
         }
 
-        // 称号 — 来自 TitlePlayerComponent（拥有的称号），定义在服务端存档里
+        // 称号
         if (selectedCategory == Category.ALL || selectedCategory == Category.TITLE) {
             var titleComp = io.wifi.starrailexpress.content.title.TitlePlayerComponent.KEY.get(player);
             for (String titleId : titleComp.getOwned()) {
                 var title = io.wifi.starrailexpress.content.title.TitleClientCache.get(titleId);
                 if (title == null) {
-                    // 定义还没同步到客户端：先用 id 占位，避免"拥有却看不到"
                     items.add(new WarehouseItem("title", titleId, titleId, "", 1, 0, false));
                     continue;
                 }
-                boolean equipped = titleComp.isEquipped(titleId);
                 items.add(new WarehouseItem("title", titleId,
-                        title.displayText(), "", 1, 0, isFav.apply("title", titleId), equipped));
+                        title.displayText(), "", 1, 0, isFav.apply("title", titleId)));
             }
         }
 
-        // 音乐盒 — 从 CS2InventoryComponent 仓库读取
+        // 音乐盒
         if (selectedCategory == Category.ALL || selectedCategory == Category.MUSIC) {
             for (Map.Entry<String, Integer> entry : inv.getMusicBoxes().entrySet()) {
                 String boxId = entry.getKey();
-                int count = entry.getValue();
+                int count = entry.getValue() == null ? 0 : entry.getValue();
                 if (count <= 0) continue;
-
                 MusicBox box = MusicBoxRegistry.get(boxId);
-                String displayName = box != null
-                        ? box.displayName().getString()
-                        : boxId.replace('_', ' ');
-                for (int i = 0; i < count; i++) {
-                    items.add(new WarehouseItem("music", boxId, displayName, "", 1, 0, isFav.apply("music", boxId)));
+                String displayName = box != null ? box.displayName().getString() : boxId.replace('_', ' ');
+                items.add(new WarehouseItem("music", boxId, displayName, "", count, 0, isFav.apply("music", boxId)));
+            }
+        }
+
+        // 职业卡 + 自选卡
+        if (selectedCategory == Category.ALL || selectedCategory == Category.CARDS) {
+            var backpack = ClientPlayerDataCache.backpack(player.getUUID());
+            if (backpack.selfSelectCards > 0) {
+                items.add(new WarehouseItem("selfselect", "selfselect", "自选职业卡",
+                        "点击打开阵营与职业选择凭证", backpack.selfSelectCards, 4,
+                        isFav.apply("selfselect", "selfselect")));
+            }
+            for (FactionCardType type : CARD_DISPLAY_ORDER) {
+                int count = backpack.cards.getOrDefault(type, 0);
+                if (count <= 0) continue;
+                items.add(new WarehouseItem("card", type.questKey, cardName(type), "", count, 2,
+                        isFav.apply("card", type.questKey)));
+            }
+        }
+
+        // 收藏优先，其次按品质降序
+        items.sort((a, b) -> {
+            if (a.favorite != b.favorite) return a.favorite ? -1 : 1;
+            return Integer.compare(b.quality, a.quality);
+        });
+
+        layoutBottomButtons();
+    }
+
+    /** 供弹窗关闭返回时刷新仓库展示 */
+    public void refreshData() {
+        String prevType = selectedItem != null ? selectedItem.type : null;
+        String prevId = selectedItem != null ? selectedItem.id : null;
+        refreshItems();
+        if (prevType != null && prevId != null) {
+            reselect(prevType, prevId);
+        }
+    }
+
+    private boolean isItemCurrentlyEquipped(WarehouseItem item) {
+        var p = Minecraft.getInstance().player;
+        if (p == null || item == null) return false;
+        return switch (item.type) {
+            case "skin" -> {
+                String[] parts = item.id.split("/", 2);
+                yield parts.length >= 2 && isSkinEquipped(parts[0], parts[1]);
+            }
+            case "music" -> item.id.equals(MusicBoxPlayerComponent.KEY.get(p).getEquippedBox());
+            case "title" -> io.wifi.starrailexpress.content.title.TitlePlayerComponent.KEY.get(p).isEquipped(item.id);
+            default -> false;
+        };
+    }
+
+    private boolean isSkinEquipped(String itemType, String skinName) {
+        var p = Minecraft.getInstance().player;
+        if (p == null || itemType == null || skinName == null) return false;
+        String equipped = SREPlayerSkinsComponent.KEY.get(p).getEquippedSkin(itemType);
+        return skinName.equalsIgnoreCase(equipped);
+    }
+
+    // ==================== 渲染管线 ====================
+
+    @Override
+    public void render(GuiGraphics g, int mouseX, int mouseY, float delta) {
+        float timeSec = VintageTrainTicketTheme.timeSeconds();
+        openAnim = Math.min(1.0f, openAnim + 0.09f);
+        float targetSlide = shouldShowPreview() ? 1.0f : 0.0f;
+        previewSlide += (targetSlide - previewSlide) * 0.18f;
+        if (Math.abs(targetSlide - previewSlide) < 0.005f) previewSlide = targetSlide;
+        if (stampAnim > 0.0f) {
+            stampAnim = Math.max(0.0f, stampAnim - 0.018f);
+        }
+
+        recomputeDynamicLayout();
+
+        // 1. 暮色车厢背景与飘浮光尘
+        VintageTrainTicketTheme.drawBackdrop(g, width, height, timeSec);
+
+        // 入场轻缓上浮
+        float openEased = VintageTrainTicketTheme.easeOutCubic(openAnim);
+        int enterOffsetY = Math.round((1.0f - openEased) * 10.0f);
+
+        g.pose().pushPose();
+        g.pose().translate(0, enterOffsetY, 0);
+
+        // 2. 居中老式火车票大面板（齿孔、黄铜轨道、菱形灯、水印邮戳）
+        VintageTrainTicketTheme.drawTicketPanel(g, font, ticketX, ticketY, ticketW, ticketH,
+                timeSec, previewSlide < 0.25f);
+
+        // 3. 顶部车票票头（车次、余额、神话碎片）
+        renderTicketHeader(g, timeSec);
+
+        // 4. 左侧分类存根栏 + 今日职业卡使用次数
+        renderSidebar(g, mouseX, mouseY - enterOffsetY, timeSec);
+
+        // 左侧与中间的撕票虚线分隔
+        VintageTrainTicketTheme.drawPerforatedDividerVertical(
+                g, sidebarX + sidebarW + 5, contentTop - 2, contentBottom - contentTop + 4);
+
+        // 5. 中间仓库物品网格 + 黄铜滚动条
+        renderCenterSectionHeader(g);
+        renderGrid(g, mouseX, mouseY - enterOffsetY, timeSec);
+        renderScrollbar(g, mouseX, mouseY - enterOffsetY);
+
+        // 6. 右侧 3D 小人实时预览舱（仅在刀/枪/帽分类或选中刀/枪/帽皮肤时滑出）
+        if (previewW > 18) {
+            VintageTrainTicketTheme.drawPerforatedDividerVertical(
+                    g, previewX - 7, contentTop - 2, contentBottom - contentTop + 4);
+            renderSkinPreviewBooth(g, mouseX, mouseY - enterOffsetY, timeSec);
+        }
+
+        // 7. 底部保底进度与操作提示
+        renderTicketFooter(g);
+
+        g.pose().popPose();
+
+        // 8. 按钮组件
+        super.render(g, mouseX, mouseY, delta);
+
+        // 9. 悬停提示框（最后绘制防遮挡）
+        renderTooltip(g, mouseX, mouseY);
+    }
+
+    @Override
+    public void renderBackground(GuiGraphics g, int mouseX, int mouseY, float delta) {
+        // 屏蔽原版泥土/模糊背景
+    }
+
+    private void renderTicketHeader(GuiGraphics g, float timeSec) {
+        int hx = ticketX + 16;
+        int hy = ticketY + 13;
+
+        // 标题左侧小菱形灯 + 复古标题
+        float pulse = 0.7f + 0.3f * Mth.sin(timeSec * 3.0f);
+        VintageTrainTicketTheme.drawDiamondLamp(g, hx + 4, hy + 5, 3, VintageTrainTicketTheme.LAMP_AMBER, pulse);
+        g.drawString(font, "列车藏品仓库", hx + 12, hy + 1, VintageTrainTicketTheme.INK_DARK, false);
+        int titleEndX = hx + 12 + font.width("列车藏品仓库");
+
+        // 右侧经济货币徽标（避开右上角图鉴按钮）
+        int leftLimitForSub = ticketX + ticketW - 76;
+        var player = Minecraft.getInstance().player;
+        if (player != null) {
+            int coins = PlayerEconomyManager.getCoinNum(player);
+            CS2InventoryComponent inv = CS2InventoryComponent.KEY.get(player);
+            String coinStr = "币 " + coins;
+            String shardStr = "碎片 " + inv.getMythicShards();
+
+            int rightEdge = ticketX + ticketW - 74;
+            int shardW = font.width(shardStr) + 8;
+            int coinW = font.width(coinStr) + 8;
+
+            int sx = rightEdge - shardW;
+            g.fill(sx, hy - 1, sx + shardW, hy + 11, VintageTrainTicketTheme.PAPER_INNER);
+            VintageTrainTicketTheme.drawOutline(g, sx, hy - 1, shardW, 12, 0x99825396);
+            g.drawString(font, shardStr, sx + 4, hy + 1, 0xFF6B3E80, false);
+
+            int cx = sx - coinW - 4;
+            g.fill(cx, hy - 1, cx + coinW, hy + 11, VintageTrainTicketTheme.PAPER_INNER);
+            VintageTrainTicketTheme.drawOutline(g, cx, hy - 1, coinW, 12, VintageTrainTicketTheme.BRASS_MAIN);
+            g.drawString(font, coinStr, cx + 4, hy + 1, 0xFF8A5E14, false);
+            leftLimitForSub = cx - 6;
+        }
+
+        String subTitle = SkinAssetIndex.isInstalled() ? "RICORD ARCHIVE" : "未装皮肤包";
+        int subColor = SkinAssetIndex.isInstalled()
+                ? VintageTrainTicketTheme.INK_FAINT
+                : VintageTrainTicketTheme.STAMP_CRIMSON;
+        if (titleEndX + 8 + font.width(subTitle) < leftLimitForSub) {
+            g.drawString(font, subTitle, titleEndX + 8, hy + 1, subColor, false);
+        }
+
+        // 标题下方细虚线
+        VintageTrainTicketTheme.drawPerforatedDividerHorizontal(g, ticketX + 12, contentTop - 3, ticketW - 24);
+    }
+
+    // ==================== 左侧分类存根栏 ====================
+
+    private int sidebarListTop() {
+        return contentTop + 4;
+    }
+
+    private int sidebarListHeight() {
+        // 留出底部给今日职业卡凭证（空间够时显示）
+        int reserve = (contentBottom - contentTop >= 215) ? 50 : 6;
+        return Math.max(40, contentBottom - sidebarListTop() - reserve);
+    }
+
+    private int sidebarVisibleRows() {
+        return Math.max(1, sidebarListHeight() / SIDEBAR_ROW_H);
+    }
+
+    private int sidebarMaxScroll() {
+        return Math.max(0, CATEGORY_ORDER.length - sidebarVisibleRows());
+    }
+
+    private void renderSidebar(GuiGraphics g, int mouseX, int mouseY, float timeSec) {
+        int listTop = sidebarListTop();
+        int listH = sidebarListHeight();
+        VintageTrainTicketTheme.drawInsetWell(g, sidebarX, listTop, sidebarW, listH);
+
+        // 计算目标指示条 Y
+        int selIdx = 0;
+        for (int i = 0; i < CATEGORY_ORDER.length; i++) {
+            if (CATEGORY_ORDER[i] == selectedCategory) {
+                selIdx = i;
+                break;
+            }
+        }
+        int targetRow = selIdx - sidebarScroll;
+        float targetIndY = listTop + 3 + targetRow * SIDEBAR_ROW_H;
+        if (sidebarIndicatorY < 0) sidebarIndicatorY = targetIndY;
+        else sidebarIndicatorY += (targetIndY - sidebarIndicatorY) * 0.28f;
+
+        g.enableScissor(sidebarX + 1, listTop + 1, sidebarX + sidebarW - 1, listTop + listH - 1);
+
+        int barReserve = sidebarMaxScroll() > 0 ? 8 : 2;
+        for (int i = 0; i < CATEGORY_ORDER.length; i++) {
+            int row = i - sidebarScroll;
+            int ry = listTop + 2 + row * SIDEBAR_ROW_H;
+            if (ry + SIDEBAR_ROW_H < listTop || ry > listTop + listH) continue;
+
+            boolean selected = CATEGORY_ORDER[i] == selectedCategory;
+            boolean hovered = mouseX >= sidebarX + 2 && mouseX < sidebarX + sidebarW - barReserve
+                    && mouseY >= ry && mouseY < ry + SIDEBAR_ROW_H - 2;
+
+            int rx = sidebarX + 3;
+            int rw = sidebarW - barReserve - 4;
+            int rh = SIDEBAR_ROW_H - 2;
+
+            if (selected) {
+                g.fill(rx, ry, rx + rw, ry + rh, VintageTrainTicketTheme.PAPER_CARD_SELECTED);
+                VintageTrainTicketTheme.drawOutline(g, rx, ry, rw, rh, VintageTrainTicketTheme.BRASS_MAIN);
+            } else if (hovered) {
+                g.fill(rx, ry, rx + rw, ry + rh, VintageTrainTicketTheme.PAPER_CARD_HOVER);
+            }
+
+            // 刀/枪/帽分类在右侧标注微小“预览”菱形点
+            boolean isPreviewCat = CATEGORY_ORDER[i] == Category.KNIFE
+                    || CATEGORY_ORDER[i] == Category.REVOLVER
+                    || CATEGORY_ORDER[i] == Category.HAT;
+
+            if (selected) {
+                float p = 0.75f + 0.25f * Mth.sin(timeSec * 4.0f);
+                VintageTrainTicketTheme.drawDiamondLamp(g, rx + 7, ry + rh / 2, 2,
+                        isPreviewCat ? VintageTrainTicketTheme.LAMP_GREEN : VintageTrainTicketTheme.LAMP_AMBER, p);
+            } else {
+                g.fill(rx + 6, ry + rh / 2, rx + 8, ry + rh / 2 + 2, 0x888C7557);
+            }
+
+            String label = VintageTrainTicketTheme.clampText(font, CATEGORY_LABELS[i], rw - 16);
+            g.drawString(font, label, rx + 14, ry + (rh - font.lineHeight) / 2 + 1,
+                    selected ? VintageTrainTicketTheme.INK_DARK : VintageTrainTicketTheme.INK_BODY, false);
+        }
+
+        // 平滑滑动的左侧黄铜竖条
+        if (targetRow >= 0 && targetRow < sidebarVisibleRows() + 1) {
+            int iy = Math.round(sidebarIndicatorY);
+            g.fill(sidebarX + 2, iy, sidebarX + 4, iy + SIDEBAR_ROW_H - 4, VintageTrainTicketTheme.BRASS_MAIN);
+        }
+
+        g.disableScissor();
+
+        // 侧栏滚动条
+        if (sidebarMaxScroll() > 0) {
+            int sx = sidebarX + sidebarW - 6;
+            int thumbH = Math.max(14, listH * sidebarVisibleRows() / CATEGORY_ORDER.length);
+            int travel = Math.max(1, listH - thumbH);
+            int thumbY = listTop + (int) ((long) travel * sidebarScroll / sidebarMaxScroll());
+            VintageTrainTicketTheme.drawBrassScrollbar(g, sx, listTop + 1, 5, listH - 2, thumbY, thumbH, draggingSidebar);
+        }
+
+        // 底部今日职业卡小票签
+        if (contentBottom - (listTop + listH) >= 52) {
+            renderDailyCardSlip(g, sidebarX, listTop + listH + 4, sidebarW, contentBottom - (listTop + listH) - 8);
+        }
+    }
+
+    private void renderDailyCardSlip(GuiGraphics g, int x, int y, int w, int h) {
+        var mc = Minecraft.getInstance();
+        if (mc.player == null || h < 42) return;
+
+        var backpack = ClientPlayerDataCache.backpack(mc.player.getUUID());
+        SREConfig cfg = SREConfig.HANDLER.instance();
+        boolean limitOn = cfg != null && cfg.enableDailyCardLimit;
+        int factionLimit = cfg == null ? 2 : cfg.dailyFactionCardLimit;
+        int selfLimit = cfg == null ? 2 : cfg.dailySelfSelectCardLimit;
+
+        boolean sameDay = java.time.LocalDate.now().toString().equals(backpack.dailyUsageDay);
+        int uCiv = sameDay ? Math.max(0, backpack.dailyCardUses.getOrDefault(FactionCardType.CIVILIAN, 0)) : 0;
+        int uKil = sameDay ? Math.max(0, backpack.dailyCardUses.getOrDefault(FactionCardType.KILLER, 0)) : 0;
+        int uNeu = sameDay ? Math.max(0, backpack.dailyCardUses.getOrDefault(FactionCardType.NEUTRAL, 0)) : 0;
+        int uNfk = sameDay ? Math.max(0, backpack.dailyCardUses.getOrDefault(FactionCardType.NEUTRAL_FOR_KILLER, 0)) : 0;
+        int uSelf = sameDay ? Math.max(0, backpack.dailySelfSelectUses) : 0;
+
+        g.fill(x, y, x + w, y + h, VintageTrainTicketTheme.PAPER_CARD);
+        VintageTrainTicketTheme.drawOutline(g, x, y, w, h, 0x998C6E44);
+        g.fill(x + 1, y + 1, x + w - 1, y + 3, VintageTrainTicketTheme.BRASS_LIGHT);
+
+        g.drawString(font, "今日验票记录", x + 5, y + 5, VintageTrainTicketTheme.INK_DARK, false);
+        String capF = (limitOn && factionLimit > 0) ? "/" + factionLimit : "";
+        String capS = (limitOn && selfLimit > 0) ? "/" + selfLimit : "";
+
+        g.pose().pushPose();
+        g.pose().scale(0.85f, 0.85f, 1.0f);
+        int sx = (int) ((x + 5) / 0.85f);
+        int sy = (int) ((y + 17) / 0.85f);
+        g.drawString(font, "平" + uCiv + capF + " 杀" + uKil + capF, sx, sy, VintageTrainTicketTheme.INK_MUTED, false);
+        g.drawString(font, "中" + uNeu + capF + " 杀中" + uNfk + capF, sx, sy + 11, VintageTrainTicketTheme.INK_MUTED, false);
+        g.drawString(font, "自选卡: " + uSelf + capS, sx, sy + 22, VintageTrainTicketTheme.STAMP_CRIMSON, false);
+        g.pose().popPose();
+    }
+
+    // ==================== 中间物品网格 ====================
+
+    private void renderCenterSectionHeader(GuiGraphics g) {
+        String catName = CATEGORY_LABELS[0];
+        for (int i = 0; i < CATEGORY_ORDER.length; i++) {
+            if (CATEGORY_ORDER[i] == selectedCategory) {
+                catName = CATEGORY_LABELS[i];
+                break;
+            }
+        }
+        int y = contentTop + 4;
+        g.drawString(font, catName + " (" + items.size() + ")", gridX + 2, y, VintageTrainTicketTheme.INK_DARK, false);
+        String hint = (selectedCategory == Category.BOXES)
+                ? "双击奖池 · 选中开箱"
+                : (shouldShowPreview() ? "左键预览 · 右键装备 · F收藏" : "左键选中 · 右键装备 · F收藏");
+        int hintW = font.width(hint);
+        if (gridW - font.width(catName + " (" + items.size() + ")") > hintW + 8) {
+            g.drawString(font, hint, gridX + gridW - hintW, y, VintageTrainTicketTheme.INK_MUTED, false);
+        }
+    }
+
+    private void renderGrid(GuiGraphics g, int mouseX, int mouseY, float timeSec) {
+        VintageTrainTicketTheme.drawInsetWell(g, gridX, gridY, gridW, gridH);
+        hoveredItem = null;
+
+        if (items.isEmpty()) {
+            g.drawCenteredString(font, "此车厢隔间暂无藏品",
+                    gridX + gridW / 2, gridY + gridH / 2 - 5, VintageTrainTicketTheme.INK_MUTED);
+            return;
+        }
+
+        int totalCardW = cols * cardW + (cols - 1) * cardGap;
+        int padX = Math.max(4, (gridW - totalCardW) / 2);
+        int padY = 6;
+
+        g.enableScissor(gridX + 1, gridY + 1, gridX + gridW - 1, gridY + gridH - 1);
+
+        int startIdx = scrollOffset * cols;
+        for (int i = startIdx; i < items.size(); i++) {
+            int rel = i - startIdx;
+            int row = rel / cols;
+            int col = rel % cols;
+            int x = gridX + padX + col * (cardW + cardGap);
+            int y = gridY + padY + row * (cardH + cardGap);
+            if (y > gridY + gridH) break;
+
+            WarehouseItem item = items.get(i);
+            boolean hovered = mouseX >= gridX && mouseX < gridX + gridW
+                    && mouseY >= gridY && mouseY < gridY + gridH
+                    && mouseX >= x && mouseX < x + cardW && mouseY >= y && mouseY < y + cardH;
+            boolean isSelected = (selectedIndex == i);
+            if (hovered) hoveredItem = item;
+
+            float hp = cardHoverAnim.getOrDefault(i, 0.0f);
+            float targetHp = (hovered || isSelected) ? 1.0f : 0.0f;
+            hp += (targetHp - hp) * 0.25f;
+            cardHoverAnim.put(i, hp);
+
+            int qColor = VintageTrainTicketTheme.qualityColor(item.quality);
+            VintageTrainTicketTheme.drawTicketCard(g, x, y, cardW, cardH, qColor,
+                    item.quality > 0 || "selfselect".equals(item.type) || "box".equals(item.type),
+                    isSelected, hovered, hp);
+
+            int lift = Math.round(hp * 1.5f);
+            renderItemIcon(g, item, x, y - lift);
+
+            // 收藏金星 ★
+            if (item.favorite) {
+                g.drawString(font, "★", x + 3, y - lift + 3, 0xFFD4921E, false);
+            }
+
+            // 已装备小绿印章
+            if (isItemCurrentlyEquipped(item)) {
+                int bx = x + cardW - 14;
+                int by = y - lift + 3;
+                g.fill(bx, by, bx + 11, by + 9, VintageTrainTicketTheme.STAMP_GREEN);
+                g.drawString(font, "装", bx + 1, by + 1, VintageTrainTicketTheme.INK_CREAM, false);
+            }
+
+            // 数量角标
+            if (item.count > 1) {
+                String cnt = "x" + item.count;
+                g.drawString(font, cnt, x + cardW - font.width(cnt) - 2,
+                        y - lift + cardH - 11, VintageTrainTicketTheme.INK_BODY, false);
+            }
+
+            // 底部名称（微缩防溢出）
+            String shortName = VintageTrainTicketTheme.clampText(font, item.displayName, cardW - 4);
+            g.drawString(font, shortName, x + (cardW - font.width(shortName)) / 2,
+                    y - lift + cardH - 19, VintageTrainTicketTheme.INK_DARK, false);
+        }
+
+        g.disableScissor();
+    }
+
+    private void renderItemIcon(GuiGraphics g, WarehouseItem item, int x, int y) {
+        int iconX = x + (cardW - 16) / 2;
+        int iconY = y + 8;
+
+        switch (item.type) {
+            case "box" -> g.renderFakeItem(new ItemStack(Items.CHEST), iconX, iconY);
+            case "key" -> g.renderFakeItem(new ItemStack(Items.TRIPWIRE_HOOK), iconX, iconY);
+            case "skin" -> {
+                ItemStack skinStack = VintageTrainTicketTheme.resolveSafeSkinStack(item.id);
+                if (skinStack != null) {
+                    g.renderFakeItem(skinStack, iconX, iconY);
+                } else {
+                    String abbr = getAbbreviation(item.displayName);
+                    g.drawCenteredString(font, abbr, x + cardW / 2, iconY + 4, VintageTrainTicketTheme.INK_BODY);
+                }
+            }
+            case "music" -> g.renderFakeItem(new ItemStack(Items.MUSIC_DISC_13), iconX, iconY);
+            case "card" -> VintageTrainTicketTheme.drawCardTexture(
+                    g, VintageTrainTicketTheme.getFactionCardTexture(item.id), iconX - 3, iconY - 3, 22);
+            case "selfselect" -> VintageTrainTicketTheme.drawCardTexture(
+                    g, VintageTrainTicketTheme.CARD_TEX_SELFSELECT, iconX - 3, iconY - 3, 22);
+            case "title" -> {
+                var title = io.wifi.starrailexpress.content.title.TitleClientCache.get(item.id);
+                if (title != null) {
+                    String t = VintageTrainTicketTheme.clampText(font, title.displayText(), cardW - 8);
+                    g.drawCenteredString(font, t, x + cardW / 2, iconY + 4, title.rgb() | 0xFF000000);
+                } else {
+                    g.renderFakeItem(new ItemStack(Items.NAME_TAG), iconX, iconY);
+                }
+            }
+        }
+    }
+
+    // ==================== 右侧 3D 小人实时预览舱 ====================
+
+    private record PreviewTarget(String itemType, String skinName, String displayName, int quality, boolean owned, boolean fromEquipped) {
+    }
+
+    /**
+     * 解析右侧预览舱当前应当展示的皮肤：
+     * 1. 若当前选中了刀皮 / 枪皮 / 帽子，优先展示该皮肤；
+     * 2. 否则若当前分类为 刀 / 左轮手枪 / 帽子，展示玩家当前已装备的该类皮肤（或原版默认样式）。
+     */
+    private PreviewTarget resolvePreviewTarget() {
+        var p = Minecraft.getInstance().player;
+        if (p == null) return null;
+
+        if (selectedItem != null && "skin".equals(selectedItem.type) && isPreviewableSkinId(selectedItem.id)) {
+            String[] parts = selectedItem.id.split("/", 2);
+            if (parts.length >= 2) {
+                return new PreviewTarget(parts[0], parts[1], selectedItem.displayName,
+                        selectedItem.quality, true, isSkinEquipped(parts[0], parts[1]));
+            }
+        }
+
+        String catType = switch (selectedCategory) {
+            case KNIFE -> "knife";
+            case REVOLVER -> "revolver";
+            case BAT -> "bat";
+            case GRENADE -> "grenade";
+            case HAT -> "hat";
+            default -> null;
+        };
+        if (catType == null) return null;
+
+        SREPlayerSkinsComponent sc = SREPlayerSkinsComponent.KEY.get(p);
+        String equipped = sc.getEquippedSkin(catType);
+        if ((equipped == null || equipped.isEmpty() || "default".equalsIgnoreCase(equipped))
+                && "revolver".equals(catType)) {
+            String gunEq = sc.getEquippedSkin("gun");
+            if (gunEq != null && !gunEq.isEmpty() && !"default".equalsIgnoreCase(gunEq)) {
+                catType = "gun";
+                equipped = gunEq;
+            }
+        }
+
+        if (equipped == null || equipped.isEmpty() || "default".equalsIgnoreCase(equipped)) {
+            String defaultName = switch (catType) {
+                case "knife" -> "默认小刀";
+                case "bat" -> "默认棒球棍";
+                case "grenade" -> "默认手雷";
+                case "hat" -> "未佩戴帽子";
+                default -> "默认左轮手枪";
+            };
+            return new PreviewTarget(catType, "default", defaultName, 0, false, true);
+        }
+        String skinId = catType + "/" + equipped;
+        return new PreviewTarget(catType, equipped, CS2SkinInfo.getName(skinId),
+                getSkinQuality(catType, equipped), true, true);
+    }
+
+    private boolean isShowing3DPlayerPreview() {
+        return selectedItem == null || "skin".equals(selectedItem.type);
+    }
+
+    private void renderSkinPreviewBooth(GuiGraphics g, int mouseX, int mouseY, float timeSec) {
+        g.enableScissor(previewX - 2, previewY - 2, previewX + previewW + 2, previewY + previewH + 2);
+
+        // 预览舱复古纸底
+        g.fill(previewX, previewY, previewX + previewW, previewY + previewH, VintageTrainTicketTheme.PAPER_CARD);
+        VintageTrainTicketTheme.drawOutline(g, previewX, previewY, previewW, previewH, VintageTrainTicketTheme.BRASS_MAIN);
+
+        int cx = previewX + previewW / 2;
+        boolean show3D = isShowing3DPlayerPreview();
+        PreviewTarget pt = show3D ? resolvePreviewTarget() : null;
+
+        // 顶部标题条
+        g.fill(previewX + 1, previewY + 1, previewX + previewW - 1, previewY + 18, VintageTrainTicketTheme.PAPER_INNER);
+        VintageTrainTicketTheme.drawDiamondLamp(g, previewX + 9, previewY + 9, 2,
+                show3D ? VintageTrainTicketTheme.LAMP_GREEN : VintageTrainTicketTheme.LAMP_AMBER,
+                0.7f + 0.3f * Mth.sin(timeSec * 3.5f));
+        String title = "藏品详情检视";
+        if (!show3D && selectedItem != null) {
+            title = switch (selectedItem.type) {
+                case "card" -> "职业卡 · 大图预览";
+                case "selfselect" -> "自选卡 · 特快通行证";
+                case "box" -> "补给箱 · 详情检视";
+                case "key" -> "列车钥匙 · 详情";
+                case "music" -> "音乐盒 · 唱片试听";
+                case "title" -> "列车称号 · 铭牌预览";
+                default -> "藏品详情";
+            };
+        } else if (pt != null) {
+            title = switch (pt.itemType) {
+                case "knife" -> "刀皮 · 3D 实时预览";
+                case "bat" -> "球棒 · 3D 实时预览";
+                case "grenade" -> "手雷 · 3D 实时预览";
+                case "hat" -> "帽子 · 3D 实时预览";
+                default -> "枪皮 · 3D 实时预览";
+            };
+        }
+        g.drawString(font, VintageTrainTicketTheme.clampText(font, title, previewW - 22),
+                previewX + 16, previewY + 6, VintageTrainTicketTheme.INK_DARK, false);
+
+        // 暖光展示舞台框
+        int stageX = previewX + 5;
+        int stageY = previewY + 20;
+        int stageW = previewW - 10;
+        int stageH = Math.max(66, previewH - 72);
+        VintageTrainTicketTheme.drawStageFrame(g, stageX, stageY, stageW, stageH, timeSec);
+
+        int stageCx = stageX + stageW / 2;
+        int stageCy = stageY + stageH / 2;
+        int floatY = Math.round(Mth.sin(timeSec * 2.2f) * 2.0f);
+
+        if (show3D) {
+            // 360° 鼠标可自由拖拽旋转的 3D 玩家实时预览
+            if (minecraft != null && minecraft.player != null && stageW >= 40 && stageH >= 50) {
+                float idleSway = (draggingPreview || userDraggedPreview) ? 0.0f : Mth.sin(timeSec * 1.1f) * 14.0f;
+                int modelScale = Mth.clamp(Math.min(stageW, stageH) / 3 + 5, 22, 46);
+                ItemStack handOverride = resolvePreviewHandStack(pt);
+                String hatOverride = resolvePreviewHatName(pt);
+                VintageTrainTicketTheme.renderDraggablePlayer3D(
+                        g, stageX + 2, stageY + 2, stageX + stageW - 2, stageY + stageH - 2,
+                        modelScale, previewYawOffset + idleSway, previewPitchOffset,
+                        minecraft.player, handOverride, hatOverride);
+            }
+
+            // 360° 拖拽提示
+            g.pose().pushPose();
+            g.pose().scale(0.75f, 0.75f, 1.0f);
+            String dragHint = "左键360°拖拽 · 右键复位";
+            g.drawString(font, dragHint,
+                    (int) ((cx - font.width(dragHint) * 0.375f) / 0.75f),
+                    (int) ((stageY + stageH - 9) / 0.75f),
+                    0xCCDFC89D, false);
+            g.pose().popPose();
+        } else if (selectedItem != null) {
+            // 非皮肤类物品：大图展示（职业卡/箱子/钥匙/音乐盒黑胶唱盘/称号黄铜铭牌）
+            switch (selectedItem.type) {
+                case "card", "selfselect" -> {
+                    int bigSize = Math.min(Math.min(stageW, stageH) - 18, 56);
+                    var tex = "selfselect".equals(selectedItem.type)
+                            ? VintageTrainTicketTheme.CARD_TEX_SELFSELECT
+                            : VintageTrainTicketTheme.getFactionCardTexture(selectedItem.id);
+                    VintageTrainTicketTheme.drawCardTexture(g, tex,
+                            stageCx - bigSize / 2, stageCy - bigSize / 2 - 2 + floatY, bigSize);
+                }
+                case "box", "key" -> {
+                    ItemStack bigStack = "box".equals(selectedItem.type)
+                            ? new ItemStack(Items.CHEST)
+                            : new ItemStack(Items.TRIPWIRE_HOOK);
+                    float sc = Math.min(3.2f, Math.max(2.0f, (Math.min(stageW, stageH) - 24) / 16.0f));
+                    int sz = Math.round(16 * sc);
+                    g.pose().pushPose();
+                    g.pose().translate(stageCx - sz / 2.0f, stageCy - sz / 2.0f - 2 + floatY, 120);
+                    g.pose().scale(sc, sc, 1.0f);
+                    g.renderFakeItem(bigStack, 0, 0);
+                    g.pose().popPose();
+                }
+                case "music" -> {
+                    boolean playing = isPreviewMusicPlaying(selectedItem.id);
+                    int discR = Math.min(Math.min(stageW, stageH) / 2 - 14, 24);
+                    VintageTrainTicketTheme.drawVintageMusicDisc(
+                            g, stageCx, stageCy - (playing ? 4 : 0), discR, timeSec, playing);
+                }
+                case "title" -> {
+                    var titleObj = io.wifi.starrailexpress.content.title.TitleClientCache.get(selectedItem.id);
+                    String tText = titleObj != null ? titleObj.displayText() : selectedItem.displayName;
+                    int tRgb = titleObj != null ? titleObj.rgb() : 0xE8CA89;
+                    int pw = Math.max(48, stageW - 14);
+                    int ph = 24;
+                    VintageTrainTicketTheme.drawVintageTitlePlaque(
+                            g, font, stageCx - pw / 2, stageCy - ph / 2 + floatY / 2, pw, ph, tText, tRgb, timeSec);
+                }
+                default -> { }
+            }
+        }
+
+        // 装备/卸下瞬间盖章特效
+        if (stampAnim > 0.01f && !stampText.isEmpty()) {
+            float pop = 1.0f + stampAnim * 0.55f;
+            int alpha = (int) (Math.min(1.0f, stampAnim * 2.4f) * 215);
+            VintageTrainTicketTheme.drawPostmark(g, font, cx, stageCy, 22,
+                    stampText, "RICORD", VintageTrainTicketTheme.withAlpha(stampColor, alpha), pop);
+        }
+
+        // 下方名称、品质与状态
+        int infoY = stageY + stageH + 4;
+        if (show3D && pt != null) {
+            String name = VintageTrainTicketTheme.clampText(font, pt.displayName, previewW - 8);
+            g.drawCenteredString(font, name, cx, infoY, VintageTrainTicketTheme.INK_DARK);
+
+            boolean equipped = pt.owned && isSkinEquipped(pt.itemType, pt.skinName);
+            String sub;
+            int subColor;
+            if (!pt.owned) {
+                sub = "未装备特殊皮肤";
+                subColor = VintageTrainTicketTheme.INK_MUTED;
+            } else if (equipped) {
+                sub = "● 已装备 · " + VintageTrainTicketTheme.qualityName(pt.quality);
+                subColor = VintageTrainTicketTheme.STAMP_GREEN;
+            } else {
+                sub = "○ 试穿 · " + VintageTrainTicketTheme.qualityName(pt.quality);
+                subColor = VintageTrainTicketTheme.qualityColor(pt.quality);
+            }
+            g.drawCenteredString(font, VintageTrainTicketTheme.clampText(font, sub, previewW - 8),
+                    cx, infoY + 10, subColor);
+        } else if (selectedItem != null) {
+            String name = VintageTrainTicketTheme.clampText(font, selectedItem.displayName, previewW - 8);
+            g.drawCenteredString(font, name, cx, infoY, VintageTrainTicketTheme.INK_DARK);
+
+            String sub = switch (selectedItem.type) {
+                case "card", "selfselect" -> "持有 " + selectedItem.count + " 张 · 点击下方使用";
+                case "box" -> {
+                    String k = org.agmas.noellesroles.client.data.CS2ClientBoxCache.getKeyName(selectedItem.id);
+                    yield (k != null && !k.isEmpty())
+                            ? ("数量 x" + selectedItem.count + " · 需" + resolveKeyDisplayName(k))
+                            : ("数量 x" + selectedItem.count + " · 可直接开启");
+                }
+                case "key" -> "数量 x" + selectedItem.count + " · 开启对应补给箱";
+                case "music" -> isPreviewMusicPlaying(selectedItem.id)
+                        ? "♪ 正在试听 MVP 片段..."
+                        : (isItemCurrentlyEquipped(selectedItem) ? "● 当前已装备 · 可试听" : "○ 未装备 · 点击试听");
+                case "title" -> isItemCurrentlyEquipped(selectedItem) ? "● 当前已佩戴称号" : "○ 未佩戴称号";
+                default -> "持有 x" + selectedItem.count;
+            };
+            int subColor = switch (selectedItem.type) {
+                case "music", "title" -> isItemCurrentlyEquipped(selectedItem)
+                        ? VintageTrainTicketTheme.STAMP_GREEN
+                        : VintageTrainTicketTheme.INK_MUTED;
+                case "selfselect" -> VintageTrainTicketTheme.STAMP_CRIMSON;
+                default -> VintageTrainTicketTheme.INK_MUTED;
+            };
+            g.drawCenteredString(font, VintageTrainTicketTheme.clampText(font, sub, previewW - 8),
+                    cx, infoY + 10, subColor);
+        }
+
+        g.disableScissor();
+    }
+
+    private ItemStack resolvePreviewHandStack(PreviewTarget pt) {
+        if (pt == null || "hat".equals(pt.itemType)) {
+            return null;
+        }
+        ItemStack stack = switch (pt.itemType) {
+            case "knife" -> TMMItems.KNIFE.getDefaultInstance();
+            case "bat" -> TMMItems.BAT.getDefaultInstance();
+            case "grenade" -> TMMItems.GRENADE.getDefaultInstance();
+            case "bow" -> TMMItems.BOW.getDefaultInstance();
+            case "crossbow" -> TMMItems.CROSSBOW.getDefaultInstance();
+            default -> TMMItems.REVOLVER.getDefaultInstance();
+        };
+        if (!"default".equals(pt.skinName)) {
+            stack.set(SREDataComponentTypes.SKIN, pt.skinName);
+        }
+        return stack;
+    }
+
+    private String resolvePreviewHatName(PreviewTarget pt) {
+        if (pt == null || !"hat".equals(pt.itemType)) {
+            return null;
+        }
+        return "default".equals(pt.skinName) ? "" : pt.skinName;
+    }
+
+    private void renderTicketFooter(GuiGraphics g) {
+        VintageTrainTicketTheme.drawPerforatedDividerHorizontal(g, ticketX + 12, contentBottom - 1, ticketW - 24);
+        var player = Minecraft.getInstance().player;
+        if (player != null) {
+            CS2InventoryComponent inv = CS2InventoryComponent.KEY.get(player);
+            String pity = "保底 " + inv.getBoxPityCounter() + "/" + CS2InventoryComponent.PITY_THRESHOLD;
+            g.drawString(font, pity, ticketX + 14, ticketY + ticketH - 20, VintageTrainTicketTheme.INK_MUTED, false);
+        }
+    }
+
+    // ==================== 滚动条 ====================
+
+    private int visibleRows() {
+        return Math.max(1, (gridH - 8) / (cardH + cardGap));
+    }
+
+    private int totalRows() {
+        return (items.size() + cols - 1) / Math.max(1, cols);
+    }
+
+    private int maxScrollRows() {
+        return Math.max(0, totalRows() - visibleRows());
+    }
+
+    private int scrollbarX() {
+        return gridX + gridW + 2;
+    }
+
+    private int scrollbarTop() {
+        return gridY;
+    }
+
+    private int scrollbarHeight() {
+        return gridH;
+    }
+
+    private int thumbHeight() {
+        int track = scrollbarHeight();
+        int total = Math.max(1, totalRows());
+        return Math.max(16, (int) ((long) track * visibleRows() / total));
+    }
+
+    private int thumbY() {
+        int maxRows = maxScrollRows();
+        if (maxRows <= 0) return scrollbarTop();
+        int travel = scrollbarHeight() - thumbHeight();
+        return scrollbarTop() + (int) ((long) travel * scrollOffset / maxRows);
+    }
+
+    private void scrollRows(int deltaRows) {
+        scrollOffset = Mth.clamp(scrollOffset + deltaRows, 0, maxScrollRows());
+    }
+
+    private void dragScrollbarTo(double mouseY) {
+        int travel = scrollbarHeight() - thumbHeight();
+        if (travel <= 0) {
+            scrollOffset = 0;
+            return;
+        }
+        double ratio = Mth.clamp((mouseY - scrollbarTop()) / (double) travel, 0.0, 1.0);
+        scrollOffset = (int) Math.round(ratio * maxScrollRows());
+    }
+
+    private boolean overScrollbar(double mouseX, double mouseY) {
+        return maxScrollRows() > 0
+                && mouseX >= scrollbarX() && mouseX < scrollbarX() + 6
+                && mouseY >= scrollbarTop() && mouseY < scrollbarTop() + scrollbarHeight();
+    }
+
+    private void renderScrollbar(GuiGraphics g, int mouseX, int mouseY) {
+        if (maxScrollRows() <= 0) return;
+        boolean active = draggingScrollbar || overScrollbar(mouseX, mouseY);
+        VintageTrainTicketTheme.drawBrassScrollbar(g, scrollbarX(), scrollbarTop(), 6, scrollbarHeight(),
+                thumbY(), thumbHeight(), active);
+    }
+
+    // ==================== 悬停提示 ====================
+
+    private void renderTooltip(GuiGraphics g, int mouseX, int mouseY) {
+        if (hoveredItem == null) return;
+        List<Component> tooltip = new ArrayList<>();
+        tooltip.add(Component.literal(hoveredItem.displayName));
+
+        String typeLabel = getTypeLabel(hoveredItem.type);
+        if ("skin".equals(hoveredItem.type) && hoveredItem.id.contains("/")) {
+            typeLabel = CS2SkinInfo.getItemTypeName(hoveredItem.id.split("/")[0]);
+        }
+        tooltip.add(Component.literal("类型: " + typeLabel).withStyle(ChatFormatting.GRAY));
+
+        if (hoveredItem.quality > 0) {
+            tooltip.add(Component.literal("品质: " + VintageTrainTicketTheme.qualityName(hoveredItem.quality))
+                    .withStyle(ChatFormatting.GOLD));
+        }
+        if (hoveredItem.description != null && !hoveredItem.description.isEmpty()) {
+            tooltip.add(Component.literal(hoveredItem.description).withStyle(ChatFormatting.DARK_GRAY));
+        }
+
+        if ("box".equals(hoveredItem.type)) {
+            String keyName = org.agmas.noellesroles.client.data.CS2ClientBoxCache.getKeyName(hoveredItem.id);
+            if (keyName != null && !keyName.isEmpty()) {
+                tooltip.add(Component.literal("需要钥匙: " + resolveKeyDisplayName(keyName))
+                        .withStyle(ChatFormatting.AQUA));
+            }
+            tooltip.add(Component.literal("双击查看奖池 | 选中后点击「开启箱子」").withStyle(ChatFormatting.YELLOW));
+        } else if ("skin".equals(hoveredItem.type)) {
+            if (isPreviewableSkinId(hoveredItem.id)) {
+                tooltip.add(Component.literal("左键右侧小人预览 | 右键立即装备/卸下").withStyle(ChatFormatting.YELLOW));
+            } else {
+                tooltip.add(Component.literal("右键装备 / 卸下皮肤").withStyle(ChatFormatting.YELLOW));
+            }
+            if (isItemCurrentlyEquipped(hoveredItem)) {
+                tooltip.add(Component.literal("✔ 当前已装备").withStyle(ChatFormatting.GREEN));
+            }
+        } else if ("selfselect".equals(hoveredItem.type)) {
+            tooltip.add(Component.literal("左键打开阵营与职业选择界面").withStyle(ChatFormatting.YELLOW));
+        } else if ("card".equals(hoveredItem.type)) {
+            tooltip.add(Component.literal("左键使用职业卡").withStyle(ChatFormatting.YELLOW));
+        } else if ("music".equals(hoveredItem.type) || "title".equals(hoveredItem.type)) {
+            tooltip.add(Component.literal("右键装备 / 卸下").withStyle(ChatFormatting.YELLOW));
+            if (isItemCurrentlyEquipped(hoveredItem)) {
+                tooltip.add(Component.literal("✔ 当前已装备").withStyle(ChatFormatting.GREEN));
+            }
+        }
+        if (hoveredItem.favorite) {
+            tooltip.add(Component.literal("★ 已收藏（按 F 取消）").withStyle(ChatFormatting.GOLD));
+        }
+
+        g.renderComponentTooltip(font, tooltip, mouseX, mouseY);
+    }
+
+    // ==================== 鼠标与键盘交互 ====================
+
+    @Override
+    public boolean mouseClicked(double mouseX, double mouseY, int button) {
+        if (super.mouseClicked(mouseX, mouseY, button)) {
+            return true;
+        }
+
+        // 网格滚动条
+        if (button == 0 && overScrollbar(mouseX, mouseY)) {
+            draggingScrollbar = true;
+            dragScrollbarTo(mouseY);
+            return true;
+        }
+
+        // 侧栏滚动条
+        int listTop = sidebarListTop();
+        int listH = sidebarListHeight();
+        if (button == 0 && sidebarMaxScroll() > 0
+                && mouseX >= sidebarX + sidebarW - 8 && mouseX < sidebarX + sidebarW
+                && mouseY >= listTop && mouseY < listTop + listH) {
+            draggingSidebar = true;
+            dragSidebarTo(mouseY);
+            return true;
+        }
+
+        // 左侧分类点击
+        if (button == 0 && mouseX >= sidebarX && mouseX < sidebarX + sidebarW - (sidebarMaxScroll() > 0 ? 8 : 0)
+                && mouseY >= listTop && mouseY < listTop + listH) {
+            for (int i = 0; i < CATEGORY_ORDER.length; i++) {
+                int row = i - sidebarScroll;
+                int ry = listTop + 2 + row * SIDEBAR_ROW_H;
+                if (mouseY >= ry && mouseY < ry + SIDEBAR_ROW_H - 2) {
+                    if (selectedCategory != CATEGORY_ORDER[i]) {
+                        selectedCategory = CATEGORY_ORDER[i];
+                        scrollOffset = 0;
+                        stopMusicPreview();
+                        refreshItems();
+                        Minecraft.getInstance().getSoundManager().play(
+                                SimpleSoundInstance.forUI(SoundEvents.UI_BUTTON_CLICK, 1.05f));
+                    }
+                    return true;
                 }
             }
         }
 
-        // 职业卡 — 从场外背包读取
-        if (selectedCategory == Category.ALL || selectedCategory == Category.CARDS) {
-            var backpack = ClientPlayerDataCache.backpack(player.getUUID());
-            for (FactionCardType type : CARD_DISPLAY_ORDER) {
-                int count = backpack.cards.getOrDefault(type, 0);
-                if (count <= 0) continue;
-                items.add(new WarehouseItem("card", type.questKey, cardName(type), "", count, 0, isFav.apply("card", type.questKey)));
-            }
-            // 自选职业卡
-            if (backpack.selfSelectCards > 0) {
-                items.add(new WarehouseItem("selfselect", "selfselect", "自选职业卡", "", backpack.selfSelectCards, 0, isFav.apply("selfselect", "selfselect")));
+        // 右侧 3D 小人展示舞台拖拽旋转（左键 360° 自由拖拽，右键复位角度）
+        if (isShowing3DPlayerPreview() && previewW > 40
+                && mouseX >= previewX + 5 && mouseX < previewX + previewW - 5
+                && mouseY >= previewY + 20 && mouseY < previewY + previewH - 52) {
+            if (button == 0) {
+                draggingPreview = true;
+                userDraggedPreview = true;
+                lastDragX = mouseX;
+                lastDragY = mouseY;
+                return true;
+            } else if (button == 1) {
+                previewYawOffset = -24.0f;
+                previewPitchOffset = 4.0f;
+                userDraggedPreview = false;
+                return true;
             }
         }
 
-        // 收藏的排最前，其次按品质降序（高品质靠前）
-        items.sort((a, b) -> {
-            if (a.favorite != b.favorite) {
-                return a.favorite ? -1 : 1;
+        // 中间网格点击
+        if (hoveredItem != null) {
+            long now = System.currentTimeMillis();
+            boolean isDoubleClick = hoveredItem.id.equals(lastClickItemId) && (now - lastClickTime) < 400L;
+            lastClickTime = now;
+            lastClickItemId = hoveredItem.id;
+
+            if (button == 0) {
+                if (selectedItem != hoveredItem) {
+                    stopMusicPreview();
+                }
+                selectedItem = hoveredItem;
+                selectedIndex = items.indexOf(hoveredItem);
+                layoutBottomButtons();
+
+                if (isDoubleClick && "box".equals(hoveredItem.type)) {
+                    pendingPreviewBoxId = hoveredItem.id;
+                    ClientPlayNetworking.send(
+                            new org.agmas.noellesroles.cs2.network.BoxPreviewRequestC2SPayload(hoveredItem.id));
+                    return true;
+                }
+                if (isDoubleClick && "selfselect".equals(hoveredItem.type)) {
+                    minecraft.setScreen(new SelfSelectCardScreen(this));
+                    return true;
+                }
+                if (isDoubleClick && "card".equals(hoveredItem.type)) {
+                    activateFactionCard(hoveredItem);
+                    return true;
+                }
+                Minecraft.getInstance().getSoundManager().play(
+                        SimpleSoundInstance.forUI(SoundEvents.UI_BUTTON_CLICK, 1.15f));
+                return true;
+            } else if (button == 1) {
+                if (selectedItem != hoveredItem) {
+                    stopMusicPreview();
+                }
+                selectedItem = hoveredItem;
+                selectedIndex = items.indexOf(hoveredItem);
+                if ("skin".equals(hoveredItem.type)) {
+                    equipOrUnequipSkinId(hoveredItem.id);
+                } else if ("music".equals(hoveredItem.type)) {
+                    toggleMusicBox(hoveredItem.id);
+                } else if ("title".equals(hoveredItem.type)) {
+                    toggleTitle(hoveredItem.id);
+                }
+                layoutBottomButtons();
+                return true;
             }
-            return Integer.compare(b.quality, a.quality);
-        });
+        }
+        return false;
     }
 
-    /** 供弹窗关闭返回时刷新仓库展示（箱子/钥匙数量变化等） */
-    public void refreshData() {
-        refreshItems();
+    @Override
+    public boolean mouseDragged(double mouseX, double mouseY, int button, double dragX, double dragY) {
+        if (button == 0 && draggingPreview) {
+            previewYawOffset = (previewYawOffset + (float) (mouseX - lastDragX) * 1.35f) % 360.0f;
+            previewPitchOffset = Mth.clamp(previewPitchOffset + (float) (mouseY - lastDragY) * 0.65f, -35f, 35f);
+            lastDragX = mouseX;
+            lastDragY = mouseY;
+            return true;
+        }
+        if (button == 0 && draggingSidebar) {
+            dragSidebarTo(mouseY);
+            return true;
+        }
+        if (button == 0 && draggingScrollbar) {
+            dragScrollbarTo(mouseY);
+            return true;
+        }
+        return super.mouseDragged(mouseX, mouseY, button, dragX, dragY);
     }
+
+    @Override
+    public boolean mouseReleased(double mouseX, double mouseY, int button) {
+        if (button == 0 && (draggingPreview || draggingScrollbar || draggingSidebar)) {
+            draggingPreview = false;
+            draggingScrollbar = false;
+            draggingSidebar = false;
+            return true;
+        }
+        return super.mouseReleased(mouseX, mouseY, button);
+    }
+
+    @Override
+    public boolean mouseScrolled(double mouseX, double mouseY, double deltaX, double deltaY) {
+        if (mouseX >= sidebarX && mouseX < sidebarX + sidebarW && sidebarMaxScroll() > 0) {
+            sidebarScroll = Mth.clamp(sidebarScroll - (int) Math.signum(deltaY), 0, sidebarMaxScroll());
+            return true;
+        }
+        scrollRows(-(int) Math.signum(deltaY));
+        return true;
+    }
+
+    private void dragSidebarTo(double mouseY) {
+        int listTop = sidebarListTop();
+        int listH = sidebarListHeight();
+        int max = sidebarMaxScroll();
+        if (max <= 0) {
+            sidebarScroll = 0;
+            return;
+        }
+        double ratio = Mth.clamp((mouseY - listTop) / (double) Math.max(1, listH), 0.0, 1.0);
+        sidebarScroll = (int) Math.round(ratio * max);
+    }
+
+    @Override
+    public boolean keyPressed(int keyCode, int scanCode, int modifiers) {
+        if (keyCode == org.lwjgl.glfw.GLFW.GLFW_KEY_F && selectedItem != null) {
+            toggleFavorite(selectedItem);
+            return true;
+        }
+        return super.keyPressed(keyCode, scanCode, modifiers);
+    }
+
+    private void toggleFavorite(WarehouseItem item) {
+        if (item == null) return;
+        ClientPlayNetworking.send(new ToggleFavoriteC2SPayload(item.type, item.id));
+        String key = CS2InventoryComponent.favoriteKey(item.type, item.id);
+        pendingFavorites.put(key, !item.favorite);
+        String selType = item.type;
+        String selId = item.id;
+        refreshItems();
+        reselect(selType, selId);
+    }
+
+    private void reselect(String type, String id) {
+        for (int i = 0; i < items.size(); i++) {
+            WarehouseItem it = items.get(i);
+            if (it.type.equals(type) && it.id.equals(id)) {
+                selectedItem = it;
+                selectedIndex = i;
+                break;
+            }
+        }
+        layoutBottomButtons();
+    }
+
+    @Override
+    public void removed() {
+        stopMusicPreview();
+        HatFeatureRenderer.setPreviewHat(null);
+        super.removed();
+    }
+
+    @Override
+    public boolean isPauseScreen() {
+        return false;
+    }
+
+    // ==================== 辅助方法 ====================
 
     private static String cardName(FactionCardType type) {
         return switch (type) {
@@ -427,13 +1864,11 @@ public class CS2WarehouseScreen extends Screen {
         };
     }
 
-    /** 是否为皮肤相关的分类（全部或各皮肤子类） */
     private static boolean isSkinCategory(Category c) {
         return c == Category.ALL || c == Category.KNIFE || c == Category.REVOLVER
                 || c == Category.BAT || c == Category.GRENADE || c == Category.HAT;
     }
 
-    /** 皮肤类型是否属于指定分类 */
     private static boolean skinCategoryMatches(Category c, String itemType) {
         if (c == Category.ALL) return true;
         return switch (c) {
@@ -447,491 +1882,29 @@ public class CS2WarehouseScreen extends Screen {
     }
 
     private void sendCommand(String command) {
-        if (minecraft == null || minecraft.player == null || minecraft.player.connection == null) {
-            return;
-        }
+        if (minecraft == null || minecraft.player == null || minecraft.player.connection == null) return;
         minecraft.player.connection.sendCommand(command.startsWith("/") ? command.substring(1) : command);
     }
 
     private static String formatBoxId(String boxId) {
-        if (boxId == null) return "";
-        return boxId.replace('_', ' ');
+        return boxId == null ? "" : boxId.replace('_', ' ');
     }
 
     private int getSkinQuality(String itemType, String skinName) {
         ItemSkinManager.Skin skin = ItemSkinManager.getSkinFromName(itemType, skinName);
         if (skin == null) return 0;
-        int color = skin.getColor();
-        for (int i = 0; i < QUALITY_COLORS.length; i++) {
-            if (QUALITY_COLORS[i] == (color | 0xFF000000)) return i;
+        int color = skin.getColor() | 0xFF000000;
+        for (int i = 0; i < RAW_QUALITY_COLORS.length; i++) {
+            if (RAW_QUALITY_COLORS[i] == color) return i;
         }
         return 0;
     }
 
-
-    @Override
-    public void render(GuiGraphics guiGraphics, int mouseX, int mouseY, float delta) {
-        renderWithTransition(guiGraphics, mouseX, mouseY, delta);
-        transition.render(guiGraphics, width, height);
+    private static ItemStack getSkinItemStack(String skinId) {
+        return VintageTrainTicketTheme.resolveSafeSkinStack(skinId);
     }
 
-    private void renderWithTransition(GuiGraphics guiGraphics, int mouseX, int mouseY, float delta) {
-        LobbySubscreenRenderer.background(guiGraphics, width, height);
-        LobbySubscreenRenderer.panel(guiGraphics, 4, 4, width - 8, height - 8);
-        LobbySubscreenRenderer.header(guiGraphics, font, 4, 4, width - 8, "仓库档案", null);
-        guiGraphics.drawString(font, "收藏 / 装备 / 开箱", 16, 32, LobbyUiTheme.TEXT_FAINT, false);
-        renderSidebar(guiGraphics, mouseX, mouseY);
-        renderDailyCardUsage(guiGraphics);
-        renderGrid(guiGraphics, mouseX, mouseY, delta);
-        renderScrollbar(guiGraphics, mouseX, mouseY);
-        renderHeader(guiGraphics);
-        LobbySubscreenRenderer.footer(guiGraphics, font, 8, height - 38, width - 16,
-                "左侧选择分类 · 点击物品查看操作");
-        // 开箱保底进度：置于底部“开箱”按钮正上方（网格截止线已上移避让，不与 footer/按钮重叠）
-        var pityPlayer = Minecraft.getInstance().player;
-        if (pityPlayer != null) {
-            CS2InventoryComponent pityInv = CS2InventoryComponent.KEY.get(pityPlayer);
-            guiGraphics.drawCenteredString(font,
-                    "开箱保底: " + pityInv.getBoxPityCounter() + "/" + CS2InventoryComponent.PITY_THRESHOLD,
-                    width / 2, height - 50, 0xFFAA88FF);
-        }
-        renderTooltip(guiGraphics, mouseX, mouseY);
-        super.render(guiGraphics, mouseX, mouseY, delta);
-    }
-
-    /**
-     * 左侧「今日卡片使用次数」面板。
-     *
-     * <p>数据来源：
-     * <ul>
-     *   <li>已用次数 —— 服务端把整个 {@code BackpackState} 以 JSON 同步下来
-     *       （{@code PlayerDataPartSyncPayload} 的 {@code backpack} 分区），
-     *       客户端从 {@link ClientPlayerDataCache} 解出来；</li>
-     *   <li>上限 —— {@link SREConfig} 上带 {@code @ConfigSync} 的字段，
-     *       服务端改完会同步给客户端。</li>
-     * </ul>
-     *
-     * <p>每帧重算（纯内存读取，开销可忽略），所以用掉一张卡后立刻就能看到数字变化，
-     * 不必关掉界面再开。
-     *
-     * <p>画在分类侧栏列表下方的空白处（"仓库左边"）；窗口太矮时不下移，
-     * 直接贴到列表末尾，避免压到底部按钮。
-     */
-    private void renderDailyCardUsage(GuiGraphics guiGraphics) {
-        var mc = Minecraft.getInstance();
-        if (mc.player == null) {
-            return;
-        }
-        var backpack = ClientPlayerDataCache.backpack(mc.player.getUUID());
-        SREConfig cfg = SREConfig.HANDLER.instance();
-        boolean limitOn = cfg != null && cfg.enableDailyCardLimit;
-        int factionLimit = cfg == null ? 2 : cfg.dailyFactionCardLimit;
-        int selfLimit = cfg == null ? 2 : cfg.dailySelfSelectCardLimit;
-
-        // 跨天：客户端也做一次同样的判断，避免服务端还没推新数据时显示昨天的数字
-        String today = java.time.LocalDate.now().toString();
-        boolean sameDay = today.equals(backpack.dailyUsageDay);
-
-        int usedCivilian = sameDay ? backpack.dailyCardUses.getOrDefault(FactionCardType.CIVILIAN, 0) : 0;
-        int usedKiller = sameDay ? backpack.dailyCardUses.getOrDefault(FactionCardType.KILLER, 0) : 0;
-        int usedNeutral = sameDay ? backpack.dailyCardUses.getOrDefault(FactionCardType.NEUTRAL, 0) : 0;
-        int usedNeutralKiller = sameDay
-                ? backpack.dailyCardUses.getOrDefault(FactionCardType.NEUTRAL_FOR_KILLER, 0) : 0;
-        int usedSelf = sameDay ? backpack.dailySelfSelectUses : 0;
-
-        java.util.function.IntUnaryOperator clamp = used -> Math.max(0, used);
-
-        // 四个阵营卡 + 自选卡，按"能塞几塞几"排版：
-        // 宽屏一行放得下 4 个就一行（和需求一致），窄屏自动折成 2+2。
-        boolean showFactionLimit = limitOn && factionLimit > 0;
-        String[][] factionItems = {
-                { "平民", String.valueOf(clamp.applyAsInt(usedCivilian)) },
-                { "杀手", String.valueOf(clamp.applyAsInt(usedKiller)) },
-                { "中立", String.valueOf(clamp.applyAsInt(usedNeutral)) },
-                { "杀手中立", String.valueOf(clamp.applyAsInt(usedNeutralKiller)) },
-        };
-        java.util.List<String> factionTexts = new java.util.ArrayList<>();
-        for (String[] item : factionItems) {
-            factionTexts.add(showFactionLimit
-                    ? String.format("%s:%s/%d", item[0], item[1], factionLimit)
-                    : String.format("%s:%s", item[0], item[1]));
-        }
-        int maxW = Math.max(40, sidebarWidth - 12);
-        java.util.List<String> lines = new java.util.ArrayList<>();
-        StringBuilder cur = new StringBuilder();
-        for (String text : factionTexts) {
-            String candidate = cur.length() == 0 ? text : cur + "  " + text;
-            if (cur.length() > 0 && font.width(candidate) > maxW) {
-                lines.add(cur.toString());
-                cur = new StringBuilder(text);
-            } else {
-                cur = new StringBuilder(candidate);
-            }
-        }
-        if (cur.length() > 0) {
-            lines.add(cur.toString());
-        }
-        boolean showSelfLimit = limitOn && selfLimit > 0;
-        lines.add(showSelfLimit
-                ? String.format("自选卡:%d/%d", clamp.applyAsInt(usedSelf), selfLimit)
-                : String.format("自选卡:%d", clamp.applyAsInt(usedSelf)));
-
-        // 侧栏分类列表最后一行之下作为起点
-        int rows = Math.max(1, CATEGORY_ORDER.length);
-        int y = SIDEBAR_TOP + rows * SIDEBAR_ROW_H + 10;
-        int x = 8;
-        int lineH = font.lineHeight + 3;
-
-        // 标题 + N 行
-        int blockH = lineH * (lines.size() + 1) + 4;
-        int maxY = height - 34 - blockH; // 别压到底部按钮
-        if (y > maxY) {
-            y = Math.max(SIDEBAR_TOP, maxY);
-        }
-        guiGraphics.fill(4, y - 3, sidebarWidth - 4, y + blockH, 0x40000000);
-        guiGraphics.drawString(font, "今日职业卡使用次数：", x, y, TEXT_COLOR, false);
-        y += lineH;
-        for (int i = 0; i < lines.size(); i++) {
-            boolean selfSelectLine = i == lines.size() - 1;
-            guiGraphics.drawString(font, lines.get(i), x, y,
-                    selfSelectLine ? ACCENT : TEXT_DIM, false);
-            y += lineH;
-        }
-    }
-
-    // 自绘界面已铺满整屏底色；屏蔽原版 renderBackground，避免背景模糊与泥土遮罩盖在上面发糊。
-    @Override
-    public void renderBackground(GuiGraphics guiGraphics, int mouseX, int mouseY, float delta) {
-    }
-
-    private void renderHeader(GuiGraphics guiGraphics) {
-        guiGraphics.drawCenteredString(font, "CS2 仓库", width / 2, 8, TEXT_COLOR);
-        var player = Minecraft.getInstance().player;
-        if (player != null) {
-            int coins = PlayerEconomyManager.getCoinNum(player);
-            guiGraphics.drawString(font, "货币: " + coins, width - 120, 8, 0xFFFFD700, false);
-            io.wifi.starrailexpress.cca.CS2InventoryComponent inv =
-                    io.wifi.starrailexpress.cca.CS2InventoryComponent.KEY.get(player);
-            guiGraphics.drawString(font, "神话碎片: " + inv.getMythicShards(),
-                    width - 120, 20, 0xFFCC66FF, false);
-
-        }
-    }
-
-    // ── 侧栏（分类列表）滚动 ──
-
-    /** 侧栏一屏能显示多少行分类 */
-    private int sidebarVisibleRows() {
-        return Math.max(1, (height - SIDEBAR_TOP - 8) / SIDEBAR_ROW_H);
-    }
-
-    private int sidebarMaxScroll() {
-        return Math.max(0, CATEGORY_ORDER.length - sidebarVisibleRows());
-    }
-
-    private void scrollSidebar(int deltaRows) {
-        sidebarScroll = Math.max(0, Math.min(sidebarMaxScroll(), sidebarScroll + deltaRows));
-    }
-
-    /** 侧栏滚动条轨道区域（只有分类多到放不下时才画） */
-    private int sidebarBarX() {
-        return Math.max(0, sidebarWidth - 6);
-    }
-
-    private int sidebarBarTop() {
-        return SIDEBAR_TOP;
-    }
-
-    private int sidebarBarHeight() {
-        return Math.max(20, (height - SIDEBAR_TOP - 8));
-    }
-
-    private int sidebarThumbHeight() {
-        int track = sidebarBarHeight();
-        int total = Math.max(1, CATEGORY_ORDER.length);
-        return Math.max(16, (int) ((long) track * sidebarVisibleRows() / total));
-    }
-
-    private int sidebarThumbY() {
-        int max = sidebarMaxScroll();
-        if (max <= 0) {
-            return sidebarBarTop();
-        }
-        int travel = sidebarBarHeight() - sidebarThumbHeight();
-        return sidebarBarTop() + (int) ((long) travel * sidebarScroll / max);
-    }
-
-    private void dragSidebarTo(double mouseY) {
-        int travel = sidebarBarHeight() - sidebarThumbHeight();
-        if (travel <= 0) {
-            sidebarScroll = 0;
-            return;
-        }
-        double ratio = (mouseY - sidebarBarTop()) / (double) travel;
-        ratio = Math.max(0.0, Math.min(1.0, ratio));
-        sidebarScroll = (int) Math.round(ratio * sidebarMaxScroll());
-    }
-
-    private boolean overSidebarBar(double mouseX, double mouseY) {
-        return sidebarMaxScroll() > 0
-                && mouseX >= sidebarBarX() && mouseX < sidebarBarX() + 6
-                && mouseY >= sidebarBarTop() && mouseY < sidebarBarTop() + sidebarBarHeight();
-    }
-
-    /** 某个分类行的 y 坐标（含滚动偏移）；不在可见范围内返回 -1 */
-    private int sidebarRowY(int index) {
-        int row = index - sidebarScroll;
-        if (row < 0) {
-            return -1;
-        }
-        int y = SIDEBAR_TOP + row * SIDEBAR_ROW_H;
-        if (y + SIDEBAR_ROW_VISIBLE > height - 4) {
-            return -1;
-        }
-        return y;
-    }
-
-    private void renderSidebar(GuiGraphics guiGraphics, int mouseX, int mouseY) {
-        guiGraphics.fill(0, 0, sidebarWidth, height, SIDEBAR_COLOR);
-        for (int i = 0; i < CATEGORY_ORDER.length; i++) {
-            int y = sidebarRowY(i);
-            if (y < 0) {
-                continue;
-            }
-            boolean selected = CATEGORY_ORDER[i] == selectedCategory;
-            boolean hovered = mouseX < sidebarBarX() && mouseY >= y && mouseY < y + SIDEBAR_ROW_VISIBLE;
-            int bgColor = selected ? ACCENT : (hovered ? 0x30FFFFFF : 0x10FFFFFF);
-            guiGraphics.fill(4, y, sidebarWidth - 4, y + SIDEBAR_ROW_VISIBLE, bgColor);
-            // 标签过长时截断，避免压到滚动条上
-            String label = CATEGORY_LABELS[i];
-            int maxW = sidebarWidth - 12 - 8;
-            if (font.width(label) > maxW) {
-                while (label.length() > 1 && font.width(label + "..") > maxW) {
-                    label = label.substring(0, label.length() - 1);
-                }
-                label = label + "..";
-            }
-            guiGraphics.drawString(font, label, 12, y + 9,
-                    selected ? 0xFFFFFFFF : TEXT_DIM, false);
-        }
-        renderSidebarBar(guiGraphics, mouseX, mouseY);
-    }
-
-    private void renderSidebarBar(GuiGraphics guiGraphics, int mouseX, int mouseY) {
-        if (sidebarMaxScroll() <= 0) {
-            return; // 分类放得下就不显示
-        }
-        int x = sidebarBarX();
-        int top = sidebarBarTop();
-        int h = sidebarBarHeight();
-        guiGraphics.fill(x, top, x + 6, top + h, 0x30FFFFFF);
-        boolean active = draggingSidebar || overSidebarBar(mouseX, mouseY);
-        int thumb = sidebarThumbY();
-        guiGraphics.fill(x, thumb, x + 6, thumb + sidebarThumbHeight(),
-                active ? 0xCCFFFFFF : 0x88FFFFFF);
-    }
-
-    /**
-     * 把一个钥匙 id 解析成**显示名**，按可靠性依次尝试：
-     * <ol>
-     * <li>商店配置（{@code shopprice.json} 里 {@code type=key} 的 {@code name}）—— 权威中文名；</li>
-     * <li>反查"哪个箱子需要这把钥匙"，用该箱子的显示名拼出「XXX箱钥匙」；</li>
-     * <li>都没有时退回把 id 里的下划线换成空格（{@code key_music} → {@code key music}），
-     *     保证至少能看出是什么，不至于显示空。</li>
-     * </ol>
-     *
-     * <p>存在的理由：商店用配置名、仓库原来用原始 id，同一个钥匙在两处叫法不一样，
-     * 看起来像两种东西（例如 {@code music_key} 在商店叫「音乐盒箱钥匙」、
-     * 在仓库却显示成 {@code music key}）。
-     */
-    private static String resolveKeyDisplayName(String keyId) {
-        if (keyId == null || keyId.isEmpty()) {
-            return "";
-        }
-        // 1) 商店配置名（最权威）
-        try {
-            for (org.agmas.noellesroles.cs2.ShopConfig.ShopItem item
-                    : org.agmas.noellesroles.cs2.ShopConfig.getInstance().getShopItems()) {
-                if ("key".equals(item.type) && keyId.equals(item.id)) {
-                    return item.name;
-                }
-            }
-        } catch (Throwable ignored) {
-            // 商店配置还没同步好：继续往下试
-        }
-        // 2) 反查箱子：哪只箱子的 key_name 是它
-        try {
-            for (String boxId : org.agmas.noellesroles.cs2.CS2BoxManager.getInstance().getBoxIds()) {
-                var cfg = org.agmas.noellesroles.cs2.CS2BoxManager.getInstance().getBox(boxId);
-                if (cfg == null || !keyId.equals(cfg.getKeyName())) {
-                    continue;
-                }
-                // 箱子名优先用客户端缓存（登录时同步），否则用配置里的
-                String boxName = org.agmas.noellesroles.client.data.CS2ClientBoxCache.getBoxName(boxId);
-                if (boxName == null || boxName.isEmpty()) {
-                    boxName = cfg.getBoxName();
-                }
-                if (boxName != null && !boxName.isEmpty()) {
-                    return boxName + "钥匙";
-                }
-            }
-        } catch (Throwable ignored) {
-            // 箱子管理器在客户端可能不可用：继续往下试
-        }
-        // 3) 兜底：下划线换空格
-        return keyId.replace('_', ' ');
-    }
-
-    private void renderGrid(GuiGraphics guiGraphics, int mouseX, int mouseY, float delta) {
-        hoveredItem = null;
-        for (int i = 0; i < items.size(); i++) {
-            int idx = i - scrollOffset;
-            if (idx < 0) continue;
-
-            int row = idx / cols;
-            int col = idx % cols;
-            int x = gridStartX + col * (cardSize + cardGap);
-            int y = gridStartY + row * (cardSize + cardGap);
-
-            if (y + cardSize > height - 56) continue;
-
-            WarehouseItem item = items.get(i);
-            boolean hovered = mouseX >= x && mouseX < x + cardSize && mouseY >= y && mouseY < y + cardSize;
-            boolean isSelected = selectedIndex == i;
-
-            if (hovered) hoveredItem = item;
-
-            // 统一大厅卡片外壳，保留品质色条和仓库原有图标/交互。
-            LobbySubscreenRenderer.card(guiGraphics, x, y, cardSize, cardSize, isSelected, hovered);
-
-            // 品质边框
-            if (item.quality > 0) {
-                int borderColor = QUALITY_COLORS[item.quality];
-                guiGraphics.fill(x - 1, y - 1, x + cardSize + 1, y, borderColor);
-                guiGraphics.fill(x - 1, y + cardSize, x + cardSize + 1, y + cardSize + 1, borderColor);
-                guiGraphics.fill(x - 1, y, x, y + cardSize, borderColor);
-                guiGraphics.fill(x + cardSize, y, x + cardSize + 1, y + cardSize, borderColor);
-            }
-
-            // 选中高亮
-            if (isSelected) guiGraphics.fill(x, y, x + cardSize, y + 2, LobbyUiTheme.ACCENT_BRIGHT);
-
-            renderItemIcon(guiGraphics, item, x, y);
-
-            // 收藏标记（左上角 ★）
-            if (item.favorite) {
-                guiGraphics.drawString(font, "★", x + 3, y + 3, 0xFFFFD24A, true);
-            }
-            // 已装备标记（右上角）
-            if (item.equipped) {
-                guiGraphics.drawString(font, "E", x + cardSize - 9, y + 3, 0xFF7CFF7C, true);
-            }
-
-            // 数量
-            if (item.count > 1) {
-                guiGraphics.drawString(font, "x" + item.count,
-                        x + cardSize - font.width("x" + item.count) - 2,
-                        y + cardSize - 10, 0xFFCCCCCC, false);
-            }
-
-            // 名称（底部截断）
-            String name = item.displayName;
-            int nameWidth = font.width(name);
-            if (nameWidth > cardSize - 4) {
-                int maxChars = (cardSize - 8) / 6;
-                if (maxChars > 3 && name.length() > maxChars) {
-                    name = name.substring(0, maxChars - 2) + "..";
-                }
-            }
-            guiGraphics.drawCenteredString(font, name, x + cardSize / 2, y + cardSize - 22, TEXT_DIM);
-        }
-    }
-
-    private void renderItemIcon(GuiGraphics guiGraphics, WarehouseItem item, int x, int y) {
-        int iconX = x + (cardSize - 16) / 2;
-        int iconY = y + 6;
-
-        switch (item.type) {
-            case "box" -> {
-                // 使用箱子物品渲染
-                guiGraphics.renderFakeItem(new ItemStack(Items.CHEST), iconX, iconY);
-            }
-            case "key" -> {
-                guiGraphics.renderFakeItem(new ItemStack(Items.TRIPWIRE_HOOK), iconX, iconY);
-            }
-            case "skin" -> {
-                ItemStack skinStack = getSkinItemStack(item.id);
-                if (skinStack != null) {
-                    String[] parts = item.id.split("/");
-                    if (parts.length >= 2) {
-                        skinStack.set(SREDataComponentTypes.SKIN, parts[1]);
-                    }
-                    guiGraphics.renderFakeItem(skinStack, iconX, iconY);
-                } else {
-                    // 无法获取物品时显示文字缩写
-                    String abbr = getAbbreviation(item.displayName);
-                    int tw = font.width(abbr);
-                    guiGraphics.drawString(font, abbr, iconX + (16 - tw) / 2,
-                            iconY + 4, 0xFFCCCCCC, false);
-                }
-            }
-            case "music" -> {
-                guiGraphics.renderFakeItem(new ItemStack(Items.MUSIC_DISC_13), iconX, iconY);
-            }
-            case "card" -> {
-                guiGraphics.renderFakeItem(new ItemStack(Items.PAPER), iconX, iconY);
-            }
-            case "selfselect" -> {
-                guiGraphics.renderFakeItem(new ItemStack(Items.NAME_TAG), iconX, iconY);
-            }
-            case "title" -> {
-                // 称号：直接渲染成带颜色的文字，比图标更直观
-                var title = io.wifi.starrailexpress.content.title.TitleClientCache.get(item.id);
-                if (title != null) {
-                    var comp = title.component();
-                    int tw = font.width(comp);
-                    int maxW = cardSize - 6;
-                    if (tw <= maxW) {
-                        guiGraphics.drawCenteredString(font, comp, x + cardSize / 2, y + 14, 0xFFFFFFFF);
-                    } else {
-                        // 太长就截断显示，避免压出卡片
-                        String t = title.displayText();
-                        while (t.length() > 1 && font.width(t + "..") > maxW) {
-                            t = t.substring(0, t.length() - 1);
-                        }
-                        guiGraphics.drawCenteredString(font, t + "..",
-                                x + cardSize / 2, y + 14, title.rgb() | 0xFF000000);
-                    }
-                } else {
-                    guiGraphics.renderFakeItem(new ItemStack(Items.NAME_TAG), iconX, iconY);
-                }
-            }
-        }
-    }
-
-    /**
-     * 根据 skinId 获取对应的基础物品 ItemStack
-     * skinId 格式: "itemType/skinName"
-     */
-    private ItemStack getSkinItemStack(String skinId) {
-        if (skinId == null) return null;
-        if (skinId.startsWith("knife/")) return TMMItems.KNIFE.getDefaultInstance();
-        if (skinId.startsWith("gun/")) return TMMItems.REVOLVER.getDefaultInstance();
-        if (skinId.startsWith("revolver/")) return TMMItems.REVOLVER.getDefaultInstance();
-        if (skinId.startsWith("bat/")) return TMMItems.BAT.getDefaultInstance();
-        if (skinId.startsWith("grenade/")) return TMMItems.GRENADE.getDefaultInstance();
-        if (skinId.startsWith("hat/")) {
-            // 帽子皮肤优先使用 CS2SkinInfo 提供的专属图标（如玩偶物品），否则回退为皮革头盔
-            ItemStack icon = CS2SkinInfo.getIconStack(skinId);
-            return icon != null ? icon : new ItemStack(Items.LEATHER_HELMET);
-        }
-        return null;
-    }
-
-    /**
-     * 获取名称缩写（取前两个词的首字母）
-     */
-    private String getAbbreviation(String name) {
+    private static String getAbbreviation(String name) {
         if (name == null || name.isEmpty()) return "?";
         String[] words = name.trim().split("\\s+");
         if (words.length >= 2) {
@@ -940,408 +1913,43 @@ public class CS2WarehouseScreen extends Screen {
         return name.substring(0, Math.min(2, name.length())).toUpperCase();
     }
 
-    private void renderTooltip(GuiGraphics guiGraphics, int mouseX, int mouseY) {
-        if (hoveredItem == null) return;
-
-        List<Component> tooltip = new ArrayList<>();
-
-        // 中文名称
-        tooltip.add(Component.literal(hoveredItem.displayName));
-
-        // 类型 + 品质
-        String typeLabel = getTypeLabel(hoveredItem.type);
-        if ("skin".equals(hoveredItem.type) && hoveredItem.id.contains("/")) {
-            String itemType = hoveredItem.id.split("/")[0];
-            typeLabel = CS2SkinInfo.getItemTypeName(itemType);
-        }
-        tooltip.add(Component.literal("类型: " + typeLabel).withStyle(
-                net.minecraft.ChatFormatting.GRAY));
-
-        if (hoveredItem.quality > 0) {
-            String[] qualityNames = {"普通", "罕见", "稀有", "史诗", "传说", "神话", "传承"};
-            int qIdx = Math.min(hoveredItem.quality, qualityNames.length - 1);
-            tooltip.add(Component.literal("品质: " + qualityNames[qIdx]));
-        }
-
-        // 皮肤介绍
-        if (!hoveredItem.description.isEmpty()) {
-            tooltip.add(Component.literal(hoveredItem.description).withStyle(
-                    net.minecraft.ChatFormatting.DARK_GRAY));
-        }
-
-        if ("box".equals(hoveredItem.type)) {
-            // 显示所需钥匙（从客户端缓存读取）
-            String keyName = org.agmas.noellesroles.client.data.CS2ClientBoxCache.getKeyName(hoveredItem.id);
-            if (keyName != null && !keyName.isEmpty()) {
-                // 用和商店**同一个**名字来源（shopprice.json 里的 name），
-                // 避免商店显示"音乐盒箱钥匙"、这里却显示原始 id "music key"。
-                String keyDisplayName = resolveKeyDisplayName(keyName);
-                tooltip.add(Component.literal("需要钥匙: " + keyDisplayName).withStyle(
-                        net.minecraft.ChatFormatting.AQUA));
-            }
-            tooltip.add(Component.literal("双击查看奖池 | 选中后点击\"开箱\"").withStyle(
-                    net.minecraft.ChatFormatting.YELLOW));
-        }
-
-        if ("skin".equals(hoveredItem.type)) {
-            tooltip.add(Component.literal("右键装备/卸下皮肤").withStyle(
-                    net.minecraft.ChatFormatting.YELLOW));
-            // 显示装备状态（从同步的 SREPlayerSkinsComponent 查询）
-            var p = Minecraft.getInstance().player;
-            if (p != null) {
-                SREPlayerSkinsComponent sc = SREPlayerSkinsComponent.KEY.get(p);
-                String[] parts = hoveredItem.id.split("/");
-                if (parts.length >= 2) {
-                    String itemType = parts[0];
-                    String skinName = parts[1];
-                    String equipped = sc.getEquippedSkin(itemType);
-                    if (skinName.equals(equipped)) {
-                        tooltip.add(Component.literal("[已装备]").withStyle(
-                                net.minecraft.ChatFormatting.GREEN));
-                    }
-                }
-            }
-        }
-
-        if ("music".equals(hoveredItem.type)) {
-            tooltip.add(Component.literal("右键装备/卸下音乐盒").withStyle(
-                    net.minecraft.ChatFormatting.YELLOW));
-            var p = Minecraft.getInstance().player;
-            if (p != null) {
-                MusicBoxPlayerComponent mc = MusicBoxPlayerComponent.KEY.get(p);
-                if (hoveredItem.id.equals(mc.getEquippedBox())) {
-                    tooltip.add(Component.literal("[已装备]").withStyle(
-                            net.minecraft.ChatFormatting.GREEN));
-                }
-            }
-        }
-
-        if ("title".equals(hoveredItem.type)) {
-            var title = io.wifi.starrailexpress.content.title.TitleClientCache.get(hoveredItem.id);
-            if (title != null) {
-                tooltip.add(Component.literal("颜色 #" + title.colorHex()
-                        + "　位置 " + (title.suffix() ? "名字后" : "名字前"))
-                        .withStyle(net.minecraft.ChatFormatting.GRAY));
-            }
-            tooltip.add(Component.literal("右键装备/卸下称号").withStyle(
-                    net.minecraft.ChatFormatting.YELLOW));
-            tooltip.add(Component.literal("同时只能装备一个称号").withStyle(
-                    net.minecraft.ChatFormatting.DARK_GRAY));
-            var p = Minecraft.getInstance().player;
-            if (p != null) {
-                var tc = io.wifi.starrailexpress.content.title.TitlePlayerComponent.KEY.get(p);
-                if (tc.isEquipped(hoveredItem.id)) {
-                    tooltip.add(Component.literal("[已装备]").withStyle(
-                            net.minecraft.ChatFormatting.GREEN));
-                }
-            }
-        }
-
-        guiGraphics.renderComponentTooltip(font, tooltip, mouseX, mouseY);
-    }
-
-    private String getTypeLabel(String type) {
+    private static String getTypeLabel(String type) {
         return switch (type) {
             case "box" -> "箱子";
             case "key" -> "钥匙";
             case "skin" -> "皮肤";
             case "music" -> "音乐盒";
             case "card" -> "职业卡";
+            case "selfselect" -> "自选职业卡";
             case "title" -> "称号";
             default -> type;
         };
     }
 
-    @Override
-    public boolean mouseClicked(double mouseX, double mouseY, int button) {
-        // 滚动条优先：点到轨道就跳过去，点住滑块开始拖拽
-        if (button == 0 && overScrollbar(mouseX, mouseY)) {
-            draggingScrollbar = true;
-            dragScrollbarTo(mouseY);
-            return true;
-        }
-        // 侧栏滚动条优先（它压在分类行右边）
-        if (button == 0 && overSidebarBar(mouseX, mouseY)) {
-            draggingSidebar = true;
-            dragSidebarTo(mouseY);
-            return true;
-        }
-        // 侧边栏分类点击
-        if (mouseX < sidebarBarX()) {
-            for (int i = 0; i < CATEGORY_ORDER.length; i++) {
-                int y = sidebarRowY(i);
-                if (y >= 0 && mouseY >= y && mouseY < y + SIDEBAR_ROW_VISIBLE) {
-                    selectedCategory = CATEGORY_ORDER[i];
-                    scrollOffset = 0;
-                    refreshItems();
-                    return true;
+    private static String resolveKeyDisplayName(String keyId) {
+        if (keyId == null || keyId.isEmpty()) return "";
+        try {
+            for (org.agmas.noellesroles.cs2.ShopConfig.ShopItem item
+                    : org.agmas.noellesroles.cs2.ShopConfig.getInstance().getShopItems()) {
+                if ("key".equals(item.type) && keyId.equals(item.id)) {
+                    return item.name;
                 }
             }
+        } catch (Throwable ignored) {
         }
-
-        // 物品网格点击
-        if (hoveredItem != null) {
-            long now = System.currentTimeMillis();
-            boolean isDoubleClick = hoveredItem.id.equals(lastClickItemId)
-                    && (now - lastClickTime) < 400;
-            lastClickTime = now;
-            lastClickItemId = hoveredItem.id;
-
-            if (button == 0) { // 左键
-                if ("selfselect".equals(hoveredItem.type)) {
-                    // 打开自选职业卡 GUI（先选阵营，再选具体职业）
-                    minecraft.setScreen(new SelfSelectCardScreen());
-                    return true;
-                }
-                if ("card".equals(hoveredItem.type)) {
-                    // 平民卡：先打开平民职业选择界面，选完才扣卡
-                    String cardId = hoveredItem.id;
-                    if (FactionCardType.CIVILIAN.questKey.equals(cardId)) {
-                        minecraft.setScreen(SelfSelectCardScreen.forCivilianCard(this));
-                        return true;
-                    }
-                    // 其它职业卡：左键弹出确认框，确认后才激活（沿用 sre:pass activate 路径）
-                    String cardDisplayName = hoveredItem.displayName;
-                    minecraft.setScreen(new ConfirmScreen(
-                            confirmed -> {
-                                if (confirmed) {
-                                    sendCommand("sre:pass activate " + cardId);
-                                }
-                                minecraft.setScreen(this);
-                            },
-                            Component.literal("确认使用职业卡"),
-                            Component.literal("确认使用「" + cardDisplayName + "」吗？"),
-                            Component.literal("使用"),
-                            Component.literal("取消")));
-                    return true;
-                }
-                if (isDoubleClick && "box".equals(hoveredItem.type)) {
-                    // 双击箱子 → 向服务端请求奖池数据，收到后打开预览UI
-                    pendingPreviewBoxId = hoveredItem.id;
-                    ClientPlayNetworking.send(
-                            new org.agmas.noellesroles.cs2.network.BoxPreviewRequestC2SPayload(hoveredItem.id));
-                    return true;
-                }
-                selectedItem = hoveredItem;
-                selectedIndex = items.indexOf(hoveredItem);
-                updateDestroyButton();
-        updateEquipTitleButton();
-            } else if (button == 1) { // 右键装备/卸下 → 发送 C2S 网络包
-                if ("skin".equals(hoveredItem.type)) {
-                    String[] parts = hoveredItem.id.split("/");
-                    if (parts.length >= 2) {
-                        ClientPlayNetworking.send(new EquipSkinC2SPayload(parts[0], parts[1]));
-                    }
-                } else if ("music".equals(hoveredItem.type)) {
-                    // 切换逻辑：如果已装备则卸下，否则装备
-                    var p = Minecraft.getInstance().player;
-                    if (p != null) {
-                        MusicBoxPlayerComponent mc = MusicBoxPlayerComponent.KEY.get(p);
-                        if (hoveredItem.id.equals(mc.getEquippedBox())) {
-                            ClientPlayNetworking.send(new EquipMusicBoxC2SPayload(""));
-                        } else {
-                            ClientPlayNetworking.send(new EquipMusicBoxC2SPayload(hoveredItem.id));
-                        }
-                    }
-                } else if ("title".equals(hoveredItem.type)) {
-                    // 称号：已装备则卸下（发空串），否则装备
-                    var p = Minecraft.getInstance().player;
-                    if (p != null) {
-                        var tc = io.wifi.starrailexpress.content.title.TitlePlayerComponent.KEY.get(p);
-                        ClientPlayNetworking.send(
-                                new io.wifi.starrailexpress.content.title.network.EquipTitleC2SPayload(
-                                        tc.isEquipped(hoveredItem.id) ? "" : hoveredItem.id));
-                    }
-                }
+        try {
+            for (String boxId : org.agmas.noellesroles.cs2.CS2BoxManager.getInstance().getBoxIds()) {
+                var cfg = org.agmas.noellesroles.cs2.CS2BoxManager.getInstance().getBox(boxId);
+                if (cfg == null || !keyId.equals(cfg.getKeyName())) continue;
+                String boxName = org.agmas.noellesroles.client.data.CS2ClientBoxCache.getBoxName(boxId);
+                if (boxName == null || boxName.isEmpty()) boxName = cfg.getBoxName();
+                if (boxName != null && !boxName.isEmpty()) return boxName + "钥匙";
             }
-            return true;
+        } catch (Throwable ignored) {
         }
-
-        return super.mouseClicked(mouseX, mouseY, button);
+        return keyId.replace('_', ' ');
     }
 
-    @Override
-    public boolean mouseScrolled(double mouseX, double mouseY, double deltaX, double deltaY) {
-        // 鼠标在侧栏上就滚分类列表，否则滚物品网格
-        if (mouseX < sidebarWidth && sidebarMaxScroll() > 0) {
-            scrollSidebar(-(int) deltaY);
-            return true;
-        }
-        scrollRows(-(int) deltaY * 2);
-        return true;
-    }
-
-    // =========================================================================
-    // 收藏
-    // =========================================================================
-
-    /**
-     * 切换选中物品的收藏状态。
-     *
-     * <p>发到服务端改（仓库数据是同步组件），服务端改完会同步回来。
-     * 同时写一条 {@link #pendingFavorites} 本地覆盖并立刻重排，
-     * 免得等服务端往返时界面看着没反应。
-     */
-    private void toggleFavorite(WarehouseItem item) {
-        if (item == null) {
-            return;
-        }
-        ClientPlayNetworking.send(new ToggleFavoriteC2SPayload(item.type, item.id));
-        // 本地先翻转：服务端同步回来之前界面先动起来。
-        // 服务端仍会以权威数据覆盖（并强制"收藏中不可销毁"）。
-        String key = CS2InventoryComponent.favoriteKey(item.type, item.id);
-        pendingFavorites.put(key, !item.favorite);
-
-        String selType = item.type;
-        String selId = item.id;
-        refreshItems();
-        reselect(selType, selId);
-    }
-
-    /** 重排后按 type/id 把选中项找回来（收藏会让顺序变化） */
-    private void reselect(String type, String id) {
-        for (int i = 0; i < items.size(); i++) {
-            WarehouseItem it = items.get(i);
-            if (it.type.equals(type) && it.id.equals(id)) {
-                selectedItem = it;
-                selectedIndex = i;
-                break;
-            }
-        }
-        updateDestroyButton();
-        updateEquipTitleButton();
-    }
-
-    /** F 键收藏/取消收藏选中项（右键已被"装备"占用，避免语义冲突） */
-    @Override
-    public boolean keyPressed(int keyCode, int scanCode, int modifiers) {
-        if (keyCode == org.lwjgl.glfw.GLFW.GLFW_KEY_F && selectedItem != null) {
-            toggleFavorite(selectedItem);
-            return true;
-        }
-        return super.keyPressed(keyCode, scanCode, modifiers);
-    }
-
-    @Override
-    public boolean mouseDragged(double mouseX, double mouseY, int button, double dragX, double dragY) {
-        if (draggingSidebar && button == 0) {
-            dragSidebarTo(mouseY);
-            return true;
-        }
-        if (draggingScrollbar && button == 0) {
-            dragScrollbarTo(mouseY);
-            return true;
-        }
-        return super.mouseDragged(mouseX, mouseY, button, dragX, dragY);
-    }
-
-    @Override
-    public boolean mouseReleased(double mouseX, double mouseY, int button) {
-        if (button == 0 && (draggingScrollbar || draggingSidebar)) {
-            draggingScrollbar = false;
-            draggingSidebar = false;
-            return true;
-        }
-        return super.mouseReleased(mouseX, mouseY, button);
-    }
-
-    // =========================================================================
-    // 滚动条（右侧，样式同网页滚动条）
-    // =========================================================================
-
-    private static final int SCROLLBAR_W = 6;
-    private static final int SCROLLBAR_MARGIN = 4;
-    /** 一屏可见的行数（与 renderGrid 的裁剪条件一致：y + cardSize 不得越过 height-40） */
-    private int visibleRows() {
-        int usable = (height - 56) - gridStartY;
-        return Math.max(1, usable / (cardSize + cardGap));
-    }
-
-    /** 内容总行数 */
-    private int totalRows() {
-        return (items.size() + cols - 1) / Math.max(1, cols);
-    }
-
-    /** 最大可滚动行数 */
-    private int maxScrollRows() {
-        return Math.max(0, totalRows() - visibleRows());
-    }
-
-    private int scrollbarX() {
-        return width - SCROLLBAR_MARGIN - SCROLLBAR_W;
-    }
-
-    private int scrollbarTop() {
-        return gridStartY;
-    }
-
-    private int scrollbarHeight() {
-        return Math.max(20, (height - 56) - gridStartY);
-    }
-
-    /** 滑块高度按"可见比例"算，最少 16px（拖得动） */
-    private int thumbHeight() {
-        int track = scrollbarHeight();
-        int total = Math.max(1, totalRows());
-        return Math.max(16, (int) ((long) track * visibleRows() / total));
-    }
-
-    private int thumbY() {
-        int maxRows = maxScrollRows();
-        if (maxRows <= 0) {
-            return scrollbarTop();
-        }
-        int travel = scrollbarHeight() - thumbHeight();
-        return scrollbarTop() + (int) ((long) travel * scrollOffset / maxRows);
-    }
-
-    /** 按行滚动，并夹到合法范围 */
-    private void scrollRows(int deltaRows) {
-        scrollOffset = Math.max(0, Math.min(maxScrollRows(), scrollOffset + deltaRows));
-    }
-
-    /** 把滑块拖到鼠标处：按比例换算成 scrollOffset */
-    private void dragScrollbarTo(double mouseY) {
-        int travel = scrollbarHeight() - thumbHeight();
-        if (travel <= 0) {
-            scrollOffset = 0;
-            return;
-        }
-        double ratio = (mouseY - scrollbarTop()) / (double) travel;
-        ratio = Math.max(0.0, Math.min(1.0, ratio));
-        scrollOffset = (int) Math.round(ratio * maxScrollRows());
-    }
-
-    /** 鼠标是否在滚动条轨道上（含滑块） */
-    private boolean overScrollbar(double mouseX, double mouseY) {
-        return maxScrollRows() > 0
-                && mouseX >= scrollbarX() && mouseX < scrollbarX() + SCROLLBAR_W
-                && mouseY >= scrollbarTop() && mouseY < scrollbarTop() + scrollbarHeight();
-    }
-
-    private void renderScrollbar(GuiGraphics guiGraphics, int mouseX, int mouseY) {
-        if (maxScrollRows() <= 0) {
-            return; // 内容不足一屏，不需要滚动条
-        }
-        int x = scrollbarX();
-        int top = scrollbarTop();
-        int h = scrollbarHeight();
-        // 轨道
-        guiGraphics.fill(x, top, x + SCROLLBAR_W, top + h, 0x30FFFFFF);
-        // 滑块：hover 或拖拽中更亮
-        boolean active = draggingScrollbar || overScrollbar(mouseX, mouseY);
-        int thumb = thumbY();
-        int th = thumbHeight();
-        guiGraphics.fill(x, thumb, x + SCROLLBAR_W, thumb + th,
-                active ? 0xCCFFFFFF : 0x88FFFFFF);
-    }
-
-    @Override
-    public boolean isPauseScreen() {
-        return false;
-    }
-
-    /** 仓库物品条目 */
     private static class WarehouseItem {
         final String type;
         final String id;
@@ -1349,22 +1957,10 @@ public class CS2WarehouseScreen extends Screen {
         final String description;
         final int count;
         final int quality;
-        /** 是否已收藏（收藏排最前、且不可销毁） */
         boolean favorite;
-        /** 是否处于"已装备"状态（称号 / 音乐盒用） */
-        final boolean equipped;
 
-        WarehouseItem(String type, String id, String displayName, String description, int count, int quality) {
-            this(type, id, displayName, description, count, quality, false, false);
-        }
-
-        WarehouseItem(String type, String id, String displayName, String description, int count, int quality,
-                boolean favorite) {
-            this(type, id, displayName, description, count, quality, favorite, false);
-        }
-
-        WarehouseItem(String type, String id, String displayName, String description, int count, int quality,
-                boolean favorite, boolean equipped) {
+        WarehouseItem(String type, String id, String displayName, String description,
+                      int count, int quality, boolean favorite) {
             this.type = type;
             this.id = id;
             this.displayName = displayName;
@@ -1372,12 +1968,6 @@ public class CS2WarehouseScreen extends Screen {
             this.count = count;
             this.quality = quality;
             this.favorite = favorite;
-            this.equipped = equipped;
-        }
-
-        /** 服务端收藏表用的键：type/id（皮肤本身就是 itemType/skinName） */
-        String favoriteKey() {
-            return CS2InventoryComponent.favoriteKey(type, id);
         }
     }
 }

@@ -21,64 +21,37 @@ public final class PageTransition {
     private boolean crtShown;
 
     public void beginCrt() {
-        crtStart = System.nanoTime();
+        // 已取消切换界面时的 CRT 闪屏效果
+        crtStart = -1;
     }
 
-    /** 仅界面"第一次打开"播放 CRT：从子弹窗回到原界面时跳过；动画开关关闭时跳过。 */
+    /** 已取消 CRT 闪屏，保持空实现以兼容现有调用方。 */
     public void beginCrtOnce(net.minecraft.client.Minecraft client) {
-        if (crtShown || crtStart >= 0) {
-            return;
-        }
-        if (client != null && client.options.screenEffectScale().get() == 0
-                && !io.wifi.starrailexpress.SREClientConfig.menuAnimationsEnabled()) {
-            return;
-        }
         crtShown = true;
-        beginCrt();
+        crtStart = -1;
     }
 
     public void startReturn(Runnable action) {
-        if (returnStart < 0) {
-            returnStart = System.nanoTime();
-            returnAction = action;
+        // 取消黑屏淡出过渡，直接切换目标界面
+        returnStart = -1;
+        returnAction = null;
+        crtStart = -1;
+        if (action != null) {
+            action.run();
         }
     }
 
     public boolean returning() {
-        return returnStart >= 0;
+        return false;
     }
 
-    /** CRT 播放期间为 true，页面可据此屏蔽点击输入。 */
+    /** CRT 播放期间为 true，已禁用故恒为 false。 */
     public boolean crtActive() {
-        return crtStart >= 0 && elapsed(crtStart) < CRT_TOTAL_MS;
+        return false;
     }
 
-    /** 在界面 render() 的最末尾调用：绘制覆盖层并在淡出结束时执行返回。 */
+    /** 已取消闪屏与黑屏覆盖层，保持空实现。 */
     public void render(GuiGraphics graphics, int width, int height) {
-        if (returnStart >= 0) {
-            float t = elapsed(returnStart);
-            if (t >= RETURN_MS) {
-                Runnable action = returnAction;
-                returnStart = -1;
-                returnAction = null;
-                crtStart = -1;
-                if (action != null) {
-                    action.run();
-                }
-                return;
-            }
-            graphics.fill(0, 0, width, height, Math.round(t / RETURN_MS * 255f) << 24);
-            return;
-        }
-        if (crtStart < 0) {
-            return;
-        }
-        float t = elapsed(crtStart);
-        if (t >= CRT_TOTAL_MS) {
-            crtStart = -1;
-            return;
-        }
-        renderCrt(graphics, width, height, t);
     }
 
     private void renderCrt(GuiGraphics graphics, int width, int height, float t) {

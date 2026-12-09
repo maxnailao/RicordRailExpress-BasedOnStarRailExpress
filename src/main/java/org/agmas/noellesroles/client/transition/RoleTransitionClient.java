@@ -95,6 +95,11 @@ public final class RoleTransitionClient {
         if (role == null || theme == null || RoleTransitionTier.byId(payload.tierId()) == null) {
             return;
         }
+        // 黑警诞生由 CorruptCopSpawnHud 专属旗帜中弹焚毁动画接管，跳过通用转职票动画
+        if (!payload.preview() && ModRoles.CORRUPT_COP_ID.equals(payload.newRoleId())) {
+            clear();
+            return;
+        }
 
         long now = Util.getMillis();
         var palette = RoleTransitionPalette.of(theme, role, payload.accentColorOverride());
@@ -186,6 +191,10 @@ public final class RoleTransitionClient {
         if (looseEndIdentity) {
             clear();
         }
+    }
+
+    public static void clearExternal() {
+        clear();
     }
 
     static boolean hasLooseEndIdentity() {

@@ -2,10 +2,13 @@ package org.agmas.noellesroles.client.screen;
 
 import io.wifi.starrailexpress.index.SREDataComponentTypes;
 import io.wifi.starrailexpress.index.TMMItems;
+import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphics;
-import net.minecraft.client.gui.components.Button;
 import net.minecraft.client.gui.screens.Screen;
+import net.minecraft.client.resources.sounds.SimpleSoundInstance;
 import net.minecraft.network.chat.Component;
+import net.minecraft.sounds.SoundEvents;
+import net.minecraft.util.Mth;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
 import org.agmas.noellesroles.cs2.CS2SkinInfo;
@@ -13,31 +16,27 @@ import org.agmas.noellesroles.cs2.CS2SkinInfo;
 import java.util.List;
 
 /**
- * CS2 批量开箱结果展示界面（数量>1 时使用）。
- * 以品质边框网格展示本次开出的全部物品，可滚动，关闭后释放开箱锁。
+ * 复古列车 · 批量开箱联票签收清单（支持逐张弹出动效）。
  */
 public class CS2BatchOpeningScreen extends Screen {
-
-    private static final int[] QUALITY_TEXT_COLORS = {
-            0xFFEEEEEE, 0xFF33FF55, 0xFFAAAAFF, 0xFFAA55FF, 0xFFFFAA55, 0xFFFF3F3F,
-    };
-    private static final String[] QUALITY_NAMES = {"普通", "罕见", "稀有", "史诗", "传说", "神话"};
-    private static final int BG_COLOR = 0xE60C1020;
-    private static final int TEXT_COLOR = 0xFFFFFFFF;
 
     private final List<Integer> qualities;
     private final List<String> skinIds;
     private final List<Boolean> duplicates;
 
-    private int cols;
-    private final int cardW = 72;
+    private int panelX, panelY, panelW, panelH;
+    private int gridX, gridY, gridW, gridH;
+    private final int cardW = 74;
     private final int cardH = 84;
-    private final int gap = 8;
-    private final int gridTop = 40;
+    private final int gap = 7;
+    private int cols = 4;
     private int scroll = 0;
 
+    private long openedAtMs = 0L;
+    private boolean soundPlayed = false;
+
     public CS2BatchOpeningScreen(List<Integer> qualities, List<String> skinIds, List<Boolean> duplicates) {
-        super(Component.literal("批量开箱结果"));
+        super(Component.literal("批量开箱签收单"));
         this.qualities = qualities;
         this.skinIds = skinIds;
         this.duplicates = duplicates;
@@ -46,81 +45,129 @@ public class CS2BatchOpeningScreen extends Screen {
     @Override
     protected void init() {
         super.init();
-        int usableWidth = width - 32;
-        cols = Math.max(1, usableWidth / (cardW + gap));
-        addRenderableWidget(Button.builder(Component.literal("关闭"), b -> minecraft.setScreen(null))
-                .pos(width / 2 - 50, height - 30).size(100, 20).build());
+        if (openedAtMs == 0L) {
+            openedAtMs = System.currentTimeMillis();
+        }
+        if (!soundPlayed) {
+            soundPlayed = true;
+            boolean hasHigh = qualities.stream().anyMatch(q -> q >= 4);
+            Minecraft.getInstance().getSoundManager().play(SimpleSoundInstance.forUI(
+                    hasHigh ? SoundEvents.UI_TOAST_CHALLENGE_COMPLETE : SoundEvents.EXPERIENCE_ORB_PICKUP,
+                    1.0f, 1.0f));
+        }
+
+        panelW = Math.min(width - 24, 580);
+        panelH = Math.min(height - 20, 340);
+        if (panelW < 280) panelW = Math.max(240, width - 8);
+        if (panelH < 190) panelH = Math.max(170, height - 8);
+        panelX = (width - panelW) / 2;
+        panelY = (height - panelH) / 2;
+
+        gridX = panelX + 16;
+        gridY = panelY + 38;
+        gridW = panelW - 38;
+        gridH = panelH - 76;
+        cols = Math.max(1, (gridW - 8) / (cardW + gap));
+
+        addRenderableWidget(new VintageTrainTicketTheme.TicketButton(
+                panelX + panelW / 2 - 64, panelY + panelH - 30, 128, 19,
+                Component.literal("签收完毕 · 返回仓库"),
+                b -> closeToWarehouse(),
+                VintageTrainTicketTheme.ButtonStyle.PRIMARY));
+    }
+
+    private void closeToWarehouse() {
+        CS2WarehouseScreen.isBoxOpening = false;
+        if (minecraft != null) {
+            minecraft.setScreen(new CS2WarehouseScreen());
+        }
     }
 
     @Override
     public void render(GuiGraphics g, int mouseX, int mouseY, float delta) {
-        g.fill(0, 0, width, height, BG_COLOR);
-        g.drawCenteredString(font, "批量开箱结果 (" + qualities.size() + " 件)", width / 2, 12, TEXT_COLOR);
+        float timeSec = VintageTrainTicketTheme.timeSeconds();
+        float elapsed = (System.currentTimeMillis() - openedAtMs) / 1000.0f;
 
-        int maxRow = (qualities.size() + cols - 1) / cols;
-        int visibleRows = Math.max(1, (height - gridTop - 40) / (cardH + gap));
-        int maxScroll = Math.max(0, (maxRow - visibleRows)) * (cardH + gap);
+        VintageTrainTicketTheme.drawBackdrop(g, width, height, timeSec);
+        VintageTrainTicketTheme.drawTicketPanel(g, font, panelX, panelY, panelW, panelH, timeSec, true);
+
+        int cx = panelX + panelW / 2;
+        g.drawCenteredString(font, "批量补给箱签收单 · 共 " + qualities.size() + " 件",
+                cx, panelY + 15, VintageTrainTicketTheme.INK_DARK);
+        VintageTrainTicketTheme.drawPerforatedDividerHorizontal(g, panelX + 16, panelY + 30, panelW - 32);
+
+        VintageTrainTicketTheme.drawInsetWell(g, gridX, gridY, gridW, gridH);
+
+        int totalRows = (qualities.size() + cols - 1) / cols;
+        int contentH = totalRows * (cardH + gap) + 8;
+        int maxScroll = Math.max(0, contentH - gridH);
         if (scroll > maxScroll) scroll = maxScroll;
+
+        int usedW = cols * cardW + (cols - 1) * gap;
+        int padX = Math.max(4, (gridW - usedW) / 2);
+
+        g.enableScissor(gridX + 1, gridY + 1, gridX + gridW - 1, gridY + gridH - 1);
 
         for (int i = 0; i < qualities.size(); i++) {
             int row = i / cols;
             int col = i % cols;
-            int x = 16 + col * (cardW + gap);
-            int y = gridTop + row * (cardH + gap) - scroll;
-            if (y + cardH < gridTop || y > height - 34) continue;
+            int x = gridX + padX + col * (cardW + gap);
+            int y = gridY + 6 + row * (cardH + gap) - scroll;
+            if (y + cardH < gridY || y > gridY + gridH) continue;
 
-            int q = clampQuality(qualities.get(i));
+            // 逐张交错入场动画
+            float delay = Math.min(i, 24) * 0.045f;
+            float t = Mth.clamp((elapsed - delay) / 0.28f, 0f, 1f);
+            if (t <= 0f) continue;
+
+            float pop = VintageTrainTicketTheme.easeOutBack(t);
+            int dropY = Math.round((1.0f - pop) * 14.0f);
+            int dy = y + dropY;
+
+            int q = Mth.clamp(qualities.get(i), 0, VintageTrainTicketTheme.QUALITY_NAMES.length - 1);
             String skinId = skinIds.get(i);
             boolean dup = duplicates.get(i);
-            int borderColor = QUALITY_TEXT_COLORS[q];
+            int qColor = VintageTrainTicketTheme.qualityColor(q);
+            boolean hovered = mouseX >= x && mouseX < x + cardW && mouseY >= dy && mouseY < dy + cardH;
 
-            g.fill(x, y, x + cardW, y + cardH, 0x30FFFFFF);
-            g.fill(x - 1, y - 1, x + cardW + 1, y, borderColor);
-            g.fill(x - 1, y + cardH, x + cardW + 1, y + cardH + 1, borderColor);
-            g.fill(x - 1, y, x, y + cardH, borderColor);
-            g.fill(x + cardW, y, x + cardW + 1, y + cardH, borderColor);
+            if (q >= 4) {
+                int ga = (int) (45 + 25 * Mth.sin(timeSec * 4f + i));
+                g.fill(x - 2, dy - 2, x + cardW + 2, dy + cardH + 2,
+                        VintageTrainTicketTheme.withAlpha(qColor, ga));
+            }
 
-            renderSkinCard(g, skinId, x + (cardW - 40) / 2, y + 8, 40);
+            VintageTrainTicketTheme.drawTicketCard(g, x, dy, cardW, cardH, qColor, true, q >= 4, hovered, hovered ? 1f : 0f);
+            renderSkinCard(g, skinId, x + (cardW - 36) / 2, dy + 8, 36);
 
-            drawStringClamped(g, CS2SkinInfo.getName(skinId), x, y + cardH - 28, cardW, 0xFFDDDDDD);
-            g.drawString(font, QUALITY_NAMES[q] + (dup ? " (重复)" : ""), x + 3, y + cardH - 14, borderColor, false);
+            String name = VintageTrainTicketTheme.clampText(font, CS2SkinInfo.getName(skinId), cardW - 6);
+            g.drawString(font, name, x + (cardW - font.width(name)) / 2, dy + cardH - 27,
+                    VintageTrainTicketTheme.INK_DARK, false);
+
+            String qText = VintageTrainTicketTheme.qualityName(q) + (dup ? "·重" : "");
+            g.drawString(font, qText, x + (cardW - font.width(qText)) / 2, dy + cardH - 14, qColor, false);
         }
 
+        g.disableScissor();
+
+        if (maxScroll > 0) {
+            int barX = gridX + gridW + 3;
+            int thumbH = Math.max(16, gridH * gridH / Math.max(1, contentH));
+            int travel = Math.max(1, gridH - thumbH);
+            int thumbY = gridY + (int) ((long) travel * scroll / maxScroll);
+            VintageTrainTicketTheme.drawBrassScrollbar(g, barX, gridY, 5, gridH, thumbY, thumbH, false);
+        }
+
+        VintageTrainTicketTheme.drawPerforatedDividerHorizontal(g, panelX + 16, panelY + panelH - 36, panelW - 32);
         super.render(g, mouseX, mouseY, delta);
     }
 
-    // 自绘界面已铺满整屏底色；屏蔽原版 renderBackground，避免背景模糊与泥土遮罩盖在上面发糊。
     @Override
     public void renderBackground(GuiGraphics g, int mouseX, int mouseY, float delta) {
     }
 
-    private static int clampQuality(int q) {
-        return Math.min(Math.max(q, 0), QUALITY_NAMES.length - 1);
-    }
-
-    private void drawStringClamped(GuiGraphics g, String text, int x, int y, int maxW, int color) {
-        if (text == null || text.isEmpty()) return;
-        if (font.width(text) <= maxW - 6) {
-            g.drawString(font, text, x + 3, y, color, false);
-            return;
-        }
-        StringBuilder sb = new StringBuilder();
-        for (int i = 0; i < text.length(); i++) {
-            sb.append(text.charAt(i));
-            if (font.width(sb + "..") > maxW - 6) {
-                sb.deleteCharAt(sb.length() - 1);
-                break;
-            }
-        }
-        sb.append("..");
-        g.drawString(font, sb.toString(), x + 3, y, color, false);
-    }
-
     private void renderSkinCard(GuiGraphics g, String skinId, int x, int y, int size) {
-        ItemStack stack = getSkinItemStack(skinId);
+        ItemStack stack = VintageTrainTicketTheme.resolveSafeSkinStack(skinId);
         if (stack != null && !stack.isEmpty()) {
-            String[] parts = skinId.split("/");
-            if (parts.length >= 2) stack.set(SREDataComponentTypes.SKIN, parts[1]);
             float scale = size / 16f;
             g.pose().pushPose();
             g.pose().translate(x, y, 0);
@@ -130,34 +177,26 @@ public class CS2BatchOpeningScreen extends Screen {
         } else {
             String name = CS2SkinInfo.getName(skinId);
             String abbr = (name == null || name.isEmpty()) ? "?" : name.substring(0, Math.min(2, name.length()));
-            g.drawCenteredString(font, abbr, x + size / 2, y + size / 2 - 4, 0xFFCCCCCC);
+            g.drawCenteredString(font, abbr, x + size / 2, y + size / 2 - 4, VintageTrainTicketTheme.INK_BODY);
         }
-    }
-
-    private static ItemStack getSkinItemStack(String skinId) {
-        if (skinId == null) return null;
-        if (skinId.startsWith("knife/")) return TMMItems.KNIFE.getDefaultInstance();
-        if (skinId.startsWith("revolver/") || skinId.startsWith("gun/")) return TMMItems.REVOLVER.getDefaultInstance();
-        if (skinId.startsWith("bat/")) return TMMItems.BAT.getDefaultInstance();
-        if (skinId.startsWith("grenade/")) return TMMItems.GRENADE.getDefaultInstance();
-        if (skinId.startsWith("hat/")) {
-            ItemStack icon = CS2SkinInfo.getIconStack(skinId);
-            return icon != null ? icon : new ItemStack(Items.LEATHER_HELMET);
-        }
-        return null;
     }
 
     @Override
     public boolean mouseScrolled(double mouseX, double mouseY, double deltaX, double deltaY) {
-        scroll -= (int) (deltaY * (cardH + gap));
+        scroll -= (int) (deltaY * 32);
         if (scroll < 0) scroll = 0;
         return true;
     }
 
     @Override
+    public void onClose() {
+        closeToWarehouse();
+    }
+
+    @Override
     public void removed() {
-        // 无论以何种方式关闭，都释放开箱锁
         CS2WarehouseScreen.isBoxOpening = false;
+        super.removed();
     }
 
     @Override

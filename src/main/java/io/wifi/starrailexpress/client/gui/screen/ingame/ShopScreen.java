@@ -1,23 +1,26 @@
 package io.wifi.starrailexpress.client.gui.screen.ingame;
 
-import net.minecraft.client.gui.GuiGraphics;
-import net.minecraft.client.gui.components.Button;
-import net.minecraft.client.gui.components.EditBox;
-import net.minecraft.client.gui.screens.Screen;
-import net.minecraft.network.chat.Component;
-import net.minecraft.world.item.ItemStack;
-import net.minecraft.world.item.Items;
-import io.wifi.starrailexpress.index.SREDataComponentTypes;
-import io.wifi.starrailexpress.index.TMMItems;
+import com.google.gson.Gson;
+import com.google.gson.reflect.TypeToken;
 import io.wifi.starrailexpress.cca.CS2InventoryComponent;
 import io.wifi.starrailexpress.client.data.ClientPlayerDataCache;
 import io.wifi.starrailexpress.data.PlayerEconomyManager;
-import io.wifi.starrailexpress.util.ItemSkinManager;
 import io.wifi.starrailexpress.progression.ProgressionState.FactionCardType;
-import io.wifi.starrailexpress.client.gui.endfield.menu.animation.PageTransition;
-import io.wifi.starrailexpress.SREClientConfig;
+import io.wifi.starrailexpress.util.ItemSkinManager;
+import net.fabricmc.fabric.api.client.networking.v1.ClientPlayNetworking;
+import net.minecraft.client.Minecraft;
+import net.minecraft.client.gui.GuiGraphics;
+import net.minecraft.client.gui.components.EditBox;
+import net.minecraft.client.gui.screens.Screen;
+import net.minecraft.client.resources.sounds.SimpleSoundInstance;
+import net.minecraft.network.chat.Component;
+import net.minecraft.sounds.SoundEvents;
+import net.minecraft.util.Mth;
+import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.Items;
 import org.agmas.noellesroles.client.data.CS2ClientBoxCache;
 import org.agmas.noellesroles.client.screen.CS2ShopScreen;
+import org.agmas.noellesroles.client.screen.VintageTrainTicketTheme;
 import org.agmas.noellesroles.cs2.CS2BlackMarketManager;
 import org.agmas.noellesroles.cs2.CS2SkinInfo;
 import org.agmas.noellesroles.cs2.ShopConfig;
@@ -26,84 +29,59 @@ import org.agmas.noellesroles.cs2.network.BlackMarketCancelC2SPayload;
 import org.agmas.noellesroles.cs2.network.BlackMarketClaimC2SPayload;
 import org.agmas.noellesroles.cs2.network.BlackMarketListC2SPayload;
 import org.agmas.noellesroles.cs2.network.BlackMarketSyncRequestC2SPayload;
+import org.agmas.noellesroles.cs2.network.DailyShopBuyC2SPayload;
+import org.agmas.noellesroles.cs2.network.DailyShopSyncRequestC2SPayload;
+import org.agmas.noellesroles.cs2.network.MythicShopBuyC2SPayload;
 import org.agmas.noellesroles.cs2.network.ShopBuyC2SPayload;
 import org.agmas.noellesroles.cs2.network.ShopSellC2SPayload;
-import org.agmas.noellesroles.cs2.network.MythicShopBuyC2SPayload;
-import org.agmas.noellesroles.cs2.network.DailyShopSyncRequestC2SPayload;
-import org.agmas.noellesroles.cs2.network.DailyShopBuyC2SPayload;
-import net.fabricmc.fabric.api.client.networking.v1.ClientPlayNetworking;
-
-import com.google.gson.Gson;
-import com.google.gson.reflect.TypeToken;
 
 import java.lang.reflect.Type;
-import java.util.ArrayList;
-import java.util.HashSet;
-import java.util.List;
-import java.util.Set;
 import java.time.LocalTime;
 import java.time.format.DateTimeFormatter;
+import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.HashSet;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
 
 /**
- * 商店界面（从主菜单"商城"按钮进入）——重构版。
+ * 复古列车 · 补给商城界面（透明老式火车票风格）。
  * <p>
- * 顶部四个分页：商店 / 自由市场 / 每日商店 / 神话商城。
- * "商店"分页：类型（钥匙/箱子/皮肤）分类，商品每行四个，点击直接购买。
- * "自由市场"分页：复用黑市后端（每人上限 {@code MAX_LISTINGS_PER_PLAYER} 件、卖家承担 1% 手续费），
- * 每页 8 件、可翻页，支持上架/购买/下架/领取收入。
- * 每日商店、神话商城均已接入（每日 00:00 刷新，神话商城用神话碎片兑换）。
+ * 顶部四个黄铜车票分页：补给商店 / 自由市场 / 每日特惠 / 神话商城。
+ * 完整保留原有购买数量、自由市场上架/下架/快速出售/领取收入、每日 00:00 刷新及神话碎片兑换后端协议。
  * </p>
  */
 public class ShopScreen extends Screen {
 
-    private static final int BG_COLOR = LobbyUiTheme.BACKGROUND;
-    private static final int PANEL_COLOR = LobbyUiTheme.PANEL;
-    private static final int TEXT_COLOR = LobbyUiTheme.TEXT;
-    private static final int TEXT_DIM = LobbyUiTheme.TEXT_DIM;
-    private static final int GOLD = LobbyUiTheme.ACCENT_BRIGHT;
-    private static final int ACCENT = LobbyUiTheme.ACCENT;
-
-    // 白色标题栏/描边 + 深色标题文字（与主菜单统一）
-    private static final int BORDER_COLOR = LobbyUiTheme.BORDER;
-    private static final int HEADER_TEXT = LobbyUiTheme.TEXT;
-    private static final int TAB_ACTIVE = LobbyUiTheme.ACCENT;
-    private static final int TAB_IDLE = LobbyUiTheme.CARD;
-    private static final int TAB_HOVER = LobbyUiTheme.CARD_HOVER;
-    private static final int CELL_BG = LobbyUiTheme.CARD;
-    private static final int CELL_HOVER = LobbyUiTheme.CARD_HOVER;
-    private static final int CELL_DISABLE = 0x30888888;
-    private static final int OUTLINE = 0xFFB8C4DC;
     private static final DateTimeFormatter TIME_FMT = DateTimeFormatter.ofPattern("HH:mm:ss");
+    private static final int COIN_GOLD = 0xFF8A5E14;
+    private static final int SHARD_PLUM = 0xFF6B3E80;
 
     private enum Tab { SHOP, MARKET, DAILY, MYTH }
     private Tab tab = Tab.SHOP;
-    private static final String[] TAB_LABELS = {"商店", "自由市场", "每日商店", "神话商城"};
+    private static final String[] TAB_LABELS = {"补给商店", "自由市场", "每日特惠", "神话商城"};
 
     // 商店分页：类型分类（钥匙 / 箱子 / 皮肤）
     private static final String[] CATEGORY_LABELS = {"钥匙", "箱子", "皮肤"};
     private static final String[] CATEGORY_IDS = {"key", "box", "skin"};
     private int category = 0;
 
-    // 商店分页：每个商品格子独立的购买数量（默认 1，格内 −/+ 调整；点"购买"按钮按该数量下单）
-    private final java.util.Map<String, Integer> cellBuyCount = new java.util.HashMap<>();
-    // 购买按钮按压动画：记录每个商品最后一次点击"购买"的时刻（毫秒），渲染时据此计算下陷/回弹
-    private final java.util.Map<String, Long> buyPressTime = new java.util.HashMap<>();
+    private final Map<String, Integer> cellBuyCount = new HashMap<>();
+    private final Map<String, Long> buyPressTime = new HashMap<>();
 
-
-    // 商品格子点击热区（每帧重建）
     private static final class CellHit {
         final int x, y, w, h, price;
         final String type, id, name;
         int minusX, minusY, minusW, minusH;
         int plusX, plusY, plusW, plusH;
         int buyX, buyY, buyW, buyH;
+
         CellHit(int x, int y, int w, int h, String type, String id, String name, int price) {
             this.x = x; this.y = y; this.w = w; this.h = h;
             this.type = type; this.id = id; this.name = name; this.price = price;
         }
-        boolean contains(int mx, int my) {
-            return mx >= x && mx < x + w && my >= y && my < y + h;
-        }
+        boolean contains(int mx, int my) { return mx >= x && mx < x + w && my >= y && my < y + h; }
         boolean inMinus(int mx, int my) { return mx >= minusX && mx < minusX + minusW && my >= minusY && my < minusY + minusH; }
         boolean inPlus(int mx, int my) { return mx >= plusX && mx < plusX + plusW && my >= plusY && my < plusY + plusH; }
         boolean inBuy(int mx, int my) { return mx >= buyX && mx < buyX + buyW && my >= buyY && my < buyY + buyH; }
@@ -113,17 +91,15 @@ public class ShopScreen extends Screen {
     // ── 自由市场状态 ──
     private static final Gson GSON = new Gson();
     private static final int MAX_LISTINGS = CS2BlackMarketManager.MAX_LISTINGS_PER_PLAYER;
-    private static final int MARKET_PER_PAGE = 8; // 2 行 x 4 列
+    private static final int MARKET_PER_PAGE = 8;
     private static final int MARKET_COLS = 4;
 
-    private boolean listingMode = false; // true=选择要上架的物品
+    private boolean listingMode = false;
     private int marketPage = 0;
     private int listPage = 0;
     private int myPendingCoins = 0;
     private int myPendingShards = 0;
-    private String listingCurrency = "coin"; // "coin" | "shard"
-    private static final int[] QUALITY_COLORS = {0xFFEEEEEE, 0xFF33FF55, 0xFFAAAAFF, 0xFFAA55FF, 0xFFFFAA55, 0xFFFF3F3F, 0xFF8B7A2E};
-    private static final String[] QUALITY_NAMES = {"普通", "罕见", "稀有", "史诗", "传说", "神话", "传承"};
+    private String listingCurrency = "coin";
     private EditBox priceInputBox;
     private String selListType = "", selListId = "", selListName = "";
     private int pBoxX, pBoxY;
@@ -132,21 +108,20 @@ public class ShopScreen extends Screen {
     private final Set<String> ownListingIds = new HashSet<>();
     private final List<MarketHit> marketHits = new ArrayList<>();
 
-    // ── 快速出售（复用旧 CS2 商店出售机制，走 ShopSellC2SPayload，服务端按配置定价） ──
+    // ── 快速出售 ──
     private boolean sellMode = false;
     private int sellPage = 0;
     private final List<ListableItem> sellableItems = new ArrayList<>();
 
-    // ── 神话商城状态 ──
-    private static final int MYTH_PER_PAGE = 5; // 一次显示 5 个
+    // ── 神话商城 ──
+    private static final int MYTH_PER_PAGE = 5;
     private static final int MYTH_COLS = 5;
-    private static final int MYTH_PRICE = CS2InventoryComponent.MYTHIC_SKIN_SHARD_PRICE; // 150
-    private static final int MYTH_PURPLE = 0xFFCC88FF;
+    private static final int MYTH_PRICE = CS2InventoryComponent.MYTHIC_SKIN_SHARD_PRICE;
     private int mythPage = 0;
     private final List<String> mythSkins = new ArrayList<>();
 
-    // ── 每日商店状态（复用服务端 dailyShopCache，机制与旧 CS2 每日商店一致） ──
-    private static final int DAILY_PER_PAGE = 8; // 2 行 x 4 列
+    // ── 每日商店 ──
+    private static final int DAILY_PER_PAGE = 8;
     private static final int DAILY_COLS = 4;
     private int dailyPage = 0;
     private final List<DailyRow> dailyRows = new ArrayList<>();
@@ -159,6 +134,7 @@ public class ShopScreen extends Screen {
         final int slot, price, quality;
         final String itemType, name, desc, skinId;
         final boolean purchased;
+
         DailyRow(int slot, String itemType, int quality, int price, boolean purchased, String name, String desc, String skinId) {
             this.slot = slot; this.itemType = itemType; this.quality = quality;
             this.price = price; this.purchased = purchased; this.name = name;
@@ -170,6 +146,7 @@ public class ShopScreen extends Screen {
         final String listingId, sellerName, itemType, itemId, displayName, currency;
         final int price;
         boolean own;
+
         MarketRow(String listingId, String sellerName, String itemType, String itemId, String displayName, int price, String currency) {
             this.listingId = listingId; this.sellerName = sellerName; this.itemType = itemType;
             this.itemId = itemId; this.displayName = displayName; this.price = price;
@@ -180,6 +157,7 @@ public class ShopScreen extends Screen {
     private static final class ListableItem {
         final String type, id, name;
         final int count, quality;
+
         ListableItem(String type, String id, String name, int count, int quality) {
             this.type = type; this.id = id; this.name = name; this.count = count; this.quality = quality;
         }
@@ -187,9 +165,10 @@ public class ShopScreen extends Screen {
 
     private static final class MarketHit {
         final int x, y, w, h;
-        final String action; // listBtn/claimBtn/row/listable/confirm/cancelList/prev:m/next:m/prev:l/next:l
+        final String action;
         final MarketRow row;
         final ListableItem listable;
+
         MarketHit(int x, int y, int w, int h, String action, MarketRow row, ListableItem listable) {
             this.x = x; this.y = y; this.w = w; this.h = h; this.action = action;
             this.row = row; this.listable = listable;
@@ -197,207 +176,251 @@ public class ShopScreen extends Screen {
         boolean contains(int mx, int my) { return mx >= x && mx < x + w && my >= y && my < y + h; }
     }
 
-    /** 服务端挂单 JSON 反序列化用 */
     private static final class MarketListingData {
         String listingId, sellerUuid, sellerName, itemType, itemId, currency;
         int price;
     }
 
     private final Screen parent;
-    private final PageTransition transition = new PageTransition();
-    private int panelX, panelY, panelW, panelH;
-    private int tabH = 22;
+    private int ticketX, ticketY, ticketW, ticketH;
+    private int tabY, tabH = 19;
+    private int contentX, contentY, contentW, contentBottom;
+    private float openAnim = 0.0f;
 
     public ShopScreen(Screen parent) {
-        super(Component.literal("商店"));
+        super(Component.literal("复古列车 · 补给商城"));
         this.parent = parent;
     }
 
     @Override
     protected void init() {
         super.init();
-        // 全屏布局：保留 8px 边距与原有标题栏风格，格子宽度由面板推导自动适配
-        panelW = width - 16;
-        panelH = height - 44;
-        panelX = (width - panelW) / 2;
-        panelY = (height - panelH) / 2 + 12;
+        openAnim = 0.0f;
 
-        // 价格输入框：放在"返回"按钮（panelX+6, 宽48）右侧同一行
-        pBoxX = panelX + 60;
-        pBoxY = panelY + panelH - 25;
-        priceInputBox = new EditBox(font, pBoxX, pBoxY, 80, 18, Component.literal("价格"));
+        int desiredW = Math.min(Math.round(width * 0.80f), 492);
+        int desiredH = Math.min(Math.round(height * 0.80f), 278);
+        ticketW = Math.min(width - 34, Math.max(320, desiredW));
+        ticketH = Math.min(height - 26, Math.max(204, desiredH));
+        if (ticketW > width - 16) ticketW = Math.max(240, width - 16);
+        if (ticketH > height - 16) ticketH = Math.max(176, height - 16);
+        ticketX = (width - ticketW) / 2;
+        ticketY = (height - ticketH) / 2;
+
+        tabY = ticketY + 32;
+        contentX = ticketX + 12;
+        contentY = tabY + tabH + 4;
+        contentW = ticketW - 24;
+        contentBottom = ticketY + ticketH - 30;
+
+        // 价格输入框（紧邻底部返回按钮）
+        pBoxX = ticketX + 74;
+        pBoxY = ticketY + ticketH - 24;
+        priceInputBox = new EditBox(font, pBoxX, pBoxY, 72, 16, Component.literal("价格"));
         priceInputBox.setMaxLength(10);
         priceInputBox.setFilter(s -> s.matches("\\d*"));
         priceInputBox.setVisible(false);
         addRenderableWidget(priceInputBox);
 
-        addRenderableWidget(Button.builder(Component.literal("返回"), b -> transition.startReturn(
-                        () -> minecraft.execute(() -> minecraft.setScreen(parent != null ? parent : new MenuHubScreen()))))
-                .pos(panelX + 6, panelY + panelH - 24).size(48, 18).build());
+        addRenderableWidget(new VintageTrainTicketTheme.TicketButton(
+                ticketX + 12, ticketY + ticketH - 24, 56, 16, Component.literal("◀ 返回"),
+                b -> minecraft.setScreen(parent != null ? parent : new MenuHubScreen()),
+                VintageTrainTicketTheme.ButtonStyle.BRASS));
 
-        // 打开即请求黑市数据
         ClientPlayNetworking.send(new BlackMarketSyncRequestC2SPayload());
         refreshMarketData();
         refreshMythData();
-        // 请求每日商店数据
         ClientPlayNetworking.send(new DailyShopSyncRequestC2SPayload());
         refreshDailyData();
-        if (minecraft.options.screenEffectScale().get() > 0 || SREClientConfig.menuAnimationsEnabled()) {
-            transition.beginCrt();
-        }
     }
 
-    /** 服务端推送黑市数据后回调刷新 */
     public void onMarketSync() {
         refreshMarketData();
     }
 
-    /** 服务端推送每日商店数据后回调刷新 */
     public void onDailySync() {
         refreshDailyData();
     }
 
     @Override
-    public void render(GuiGraphics graphics, int mouseX, int mouseY, float partialTick) {
-        LobbySubscreenRenderer.background(graphics, width, height);
+    public void render(GuiGraphics g, int mouseX, int mouseY, float partialTick) {
+        float timeSec = VintageTrainTicketTheme.timeSeconds();
+        openAnim = Math.min(1.0f, openAnim + 0.1f);
         if (priceInputBox != null) priceInputBox.setVisible(false);
 
-        int headerH = 24;
-        LobbySubscreenRenderer.panel(graphics, panelX, panelY - headerH, panelW, panelH + headerH);
-        LobbySubscreenRenderer.header(graphics, font, panelX, panelY - headerH, panelW, "商城", null);
-        String timeStr = LocalTime.now().format(TIME_FMT);
-        graphics.drawString(font, timeStr, panelX + panelW - font.width(timeStr) - 12, panelY - headerH + 10, TEXT_DIM);
+        // 1. 轻透世界背景
+        VintageTrainTicketTheme.drawBackdrop(g, width, height, timeSec);
 
-        graphics.fill(panelX + 1, panelY + 30, panelX + panelW - 1, panelY + panelH - 1, 0x66131D1D);
+        int enterY = Math.round((1.0f - VintageTrainTicketTheme.easeOutCubic(openAnim)) * 8.0f);
+        g.pose().pushPose();
+        g.pose().translate(0, enterY, 0);
 
-        renderTabBar(graphics, mouseX, mouseY);
+        // 2. 复古列车主票面
+        VintageTrainTicketTheme.drawTicketPanel(g, font, ticketX, ticketY, ticketW, ticketH, timeSec, false);
 
-        int contentX = panelX + 8;
-        int contentY = panelY + tabH + 4;
-        int contentW = panelW - 16;
+        // 3. 顶部票头（标题 + 币/碎片黄铜铭牌 + 时钟）
+        renderTicketHeader(g, timeSec);
 
-        // 顶栏下方显示货币与神话碎片
-        if (minecraft.player != null) {
-            int coins = PlayerEconomyManager.getCoinNum(minecraft.player);
-            int shards = CS2InventoryComponent.KEY.get(minecraft.player).getMythicShards();
-            String info = "货币: " + coins + "　|　神话碎片: " + shards;
-            graphics.drawCenteredString(font, info, panelX + panelW / 2, panelY - headerH + 10, TEXT_DIM);
-        }
+        // 4. 四大复古分栏标签
+        renderTabBar(g, mouseX, mouseY - enterY, timeSec);
 
+        // 5. 内嵌陈旧纸内容凹槽
+        VintageTrainTicketTheme.drawInsetWell(g, contentX, contentY, contentW, Math.max(40, contentBottom - contentY));
+
+        // 6. 分页内容
+        int my = mouseY - enterY;
         switch (tab) {
-            case SHOP -> renderShopTab(graphics, mouseX, mouseY, contentX, contentY + 22, contentW);
-            case MARKET -> renderMarketTab(graphics, mouseX, mouseY);
-            case DAILY -> renderDailyTab(graphics, mouseX, mouseY);
-            case MYTH -> renderMythTab(graphics, mouseX, mouseY);
+            case SHOP -> renderShopTab(g, mouseX, my, timeSec);
+            case MARKET -> renderMarketTab(g, mouseX, my, timeSec);
+            case DAILY -> renderDailyTab(g, mouseX, my, timeSec);
+            case MYTH -> renderMythTab(g, mouseX, my, timeSec);
         }
 
-        super.render(graphics, mouseX, mouseY, partialTick);
-        transition.render(graphics, width, height);
+        // 7. 底部撕票虚线
+        VintageTrainTicketTheme.drawPerforatedDividerHorizontal(g, ticketX + 12, contentBottom + 2, ticketW - 24);
+        g.pose().popPose();
+
+        super.render(g, mouseX, mouseY, partialTick);
     }
 
-    // 自绘界面已铺满整屏底色；屏蔽原版 renderBackground，避免背景模糊与泥土遮罩盖在上面发糊。
     @Override
     public void renderBackground(GuiGraphics graphics, int mouseX, int mouseY, float partialTick) {
     }
 
-    private void renderTabBar(GuiGraphics graphics, int mouseX, int mouseY) {
-        int each = panelW / TAB_LABELS.length;
-        for (int i = 0; i < TAB_LABELS.length; i++) {
-            int x = panelX + i * each;
-            Tab t = Tab.values()[i];
-            boolean selected = t == tab;
-            boolean hovered = mouseX >= x && mouseX < x + each && mouseY >= panelY && mouseY < panelY + tabH;
-            int bg = selected ? TAB_ACTIVE : (hovered ? TAB_HOVER : TAB_IDLE);
-            graphics.fill(x, panelY, x + each, panelY + tabH, bg);
-            graphics.drawCenteredString(font, TAB_LABELS[i], x + each / 2, panelY + (tabH - font.lineHeight) / 2,
-                    selected ? TEXT_COLOR : TEXT_DIM);
+    private void renderTicketHeader(GuiGraphics g, float timeSec) {
+        int hx = ticketX + 16;
+        int hy = ticketY + 13;
+        float pulse = 0.7f + 0.3f * Mth.sin(timeSec * 3.0f);
+        VintageTrainTicketTheme.drawDiamondLamp(g, hx + 4, hy + 5, 3, VintageTrainTicketTheme.LAMP_AMBER, pulse);
+        g.drawString(font, "列车补给商城", hx + 12, hy + 1, VintageTrainTicketTheme.INK_DARK, false);
+
+        String timeStr = LocalTime.now().format(TIME_FMT);
+        int clockW = font.width(timeStr) + 8;
+        int rightEdge = ticketX + ticketW - 14;
+        int clockX = rightEdge - clockW;
+        g.fill(clockX, hy - 1, clockX + clockW, hy + 11, VintageTrainTicketTheme.PAPER_INNER);
+        VintageTrainTicketTheme.drawOutline(g, clockX, hy - 1, clockW, 12, VintageTrainTicketTheme.BRASS_DARK);
+        g.drawString(font, timeStr, clockX + 4, hy + 1, VintageTrainTicketTheme.INK_MUTED, false);
+
+        if (minecraft.player != null) {
+            int coins = PlayerEconomyManager.getCoinNum(minecraft.player);
+            int shards = CS2InventoryComponent.KEY.get(minecraft.player).getMythicShards();
+            String shardStr = "碎片 " + shards;
+            String coinStr = "币 " + coins;
+            int shardW = font.width(shardStr) + 8;
+            int coinW = font.width(coinStr) + 8;
+
+            int sx = clockX - shardW - 5;
+            g.fill(sx, hy - 1, sx + shardW, hy + 11, VintageTrainTicketTheme.PAPER_INNER);
+            VintageTrainTicketTheme.drawOutline(g, sx, hy - 1, shardW, 12, 0x99825396);
+            g.drawString(font, shardStr, sx + 4, hy + 1, SHARD_PLUM, false);
+
+            int cx = sx - coinW - 4;
+            g.fill(cx, hy - 1, cx + coinW, hy + 11, VintageTrainTicketTheme.PAPER_INNER);
+            VintageTrainTicketTheme.drawOutline(g, cx, hy - 1, coinW, 12, VintageTrainTicketTheme.BRASS_MAIN);
+            g.drawString(font, coinStr, cx + 4, hy + 1, COIN_GOLD, false);
         }
-        graphics.fill(panelX, panelY + tabH, panelX + panelW, panelY + tabH + 1, BORDER_COLOR);
+
+        VintageTrainTicketTheme.drawPerforatedDividerHorizontal(g, ticketX + 12, tabY - 3, ticketW - 24);
     }
 
-    private void renderShopTab(GuiGraphics graphics, int mouseX, int mouseY, int x, int y, int w) {
-        shopCells.clear();
+    private void renderTabBar(GuiGraphics g, int mouseX, int mouseY, float timeSec) {
+        int gap = 4;
+        int each = (contentW - gap * (TAB_LABELS.length - 1)) / TAB_LABELS.length;
+        for (int i = 0; i < TAB_LABELS.length; i++) {
+            int x = contentX + i * (each + gap);
+            int w = (i == TAB_LABELS.length - 1) ? (contentX + contentW - x) : each;
+            Tab t = Tab.values()[i];
+            boolean sel = t == tab;
+            boolean hov = mouseX >= x && mouseX < x + w && mouseY >= tabY && mouseY < tabY + tabH;
+            VintageTrainTicketTheme.drawBrassTab(g, font, x, tabY, w, tabH, TAB_LABELS[i], sel, hov, timeSec);
+        }
+    }
 
-        // 类型选择按钮（钥匙 / 箱子 / 皮肤）
-        int catW = 56;
-        int catGap = 6;
+    // ───────────────────────── 补给商店 ─────────────────────────
+
+    private void renderShopTab(GuiGraphics g, int mouseX, int mouseY, float timeSec) {
+        shopCells.clear();
+        int x = contentX + 6;
+        int y = contentY + 5;
+        int w = contentW - 12;
+
+        // 类型选择签（钥匙 / 箱子 / 皮肤）
+        int catW = 50;
+        int catGap = 5;
         int cx = x;
         for (int i = 0; i < CATEGORY_LABELS.length; i++) {
-            boolean selected = i == category;
-            boolean hovered = mouseX >= cx && mouseX < cx + catW && mouseY >= y - 20 && mouseY < y - 20 + 18;
-            LobbySubscreenRenderer.card(graphics, cx, y - 20, catW, 18, selected, hovered);
-            graphics.drawCenteredString(font, CATEGORY_LABELS[i], cx + catW / 2, y - 20 + (18 - font.lineHeight) / 2, TEXT_COLOR);
+            boolean sel = i == category;
+            boolean hov = mouseX >= cx && mouseX < cx + catW && mouseY >= y && mouseY < y + 16;
+            VintageTrainTicketTheme.drawBrassTab(g, font, cx, y, catW, 16, CATEGORY_LABELS[i], sel, hov, timeSec);
             cx += catW + catGap;
         }
 
-        // 按类型过滤商品
         String wantType = CATEGORY_IDS[category];
         List<ShopConfig.ShopItem> items = new ArrayList<>();
         for (ShopConfig.ShopItem it : ShopConfig.getInstance().getShopItems()) {
             if (wantType.equals(it.type)) items.add(it);
         }
+        int gy = y + 21;
         if (items.isEmpty()) {
-            graphics.drawString(font, "该分类暂无商品", x, y + 30, TEXT_DIM, false);
+            g.drawCenteredString(font, "该分类暂无在售补给", contentX + contentW / 2, gy + 36, VintageTrainTicketTheme.INK_MUTED);
             return;
         }
 
-        // 每行 4 个
         int cols = 4;
-        int gap = 8;
+        int gap = 6;
         int cellW = (w - gap * (cols - 1)) / cols;
-        int cellH = 56;
+        int availH = Math.max(54, contentBottom - 6 - gy);
+        int cellH = Math.min(62, Math.max(52, (availH - gap) / 2));
+
         for (int i = 0; i < items.size(); i++) {
             ShopConfig.ShopItem it = items.get(i);
             int col = i % cols;
             int row = i / cols;
             int ix = x + col * (cellW + gap);
-            int iy = y + row * (cellH + gap);
-            if (iy + cellH > panelY + panelH - 30) break;
+            int iy = gy + row * (cellH + gap);
+            if (iy + cellH > contentBottom - 2) break;
 
-            boolean hovered = mouseX >= ix && mouseX < ix + cellW && mouseY >= iy && mouseY < iy + cellH;
-            LobbySubscreenRenderer.card(graphics, ix, iy, cellW, cellH, false, hovered);
+            boolean hov = mouseX >= ix && mouseX < ix + cellW && mouseY >= iy && mouseY < iy + cellH;
+            VintageTrainTicketTheme.drawTicketCard(g, ix, iy, cellW, cellH,
+                    VintageTrainTicketTheme.BRASS_MAIN, true, false, hov, hov ? 0.6f : 0f);
 
-            String label = truncate(it.name, cellW - 8);
-            graphics.drawString(font, label, ix + 4, iy + 4, TEXT_COLOR, false);
-            graphics.drawString(font, it.price + " 货币", ix + 4, iy + 15, GOLD, false);
+            // 左侧小物品图标
+            drawTypedIcon(g, it.type, it.id, ix + 4, iy + 5, 16);
 
-            // 底部控制行： −  数量  +          [购买]
-            int ctrlH = 13;
-            int ctrlY = iy + cellH - ctrlH - 3;
+            String label = truncate(it.name, cellW - 26);
+            g.drawString(font, label, ix + 23, iy + 5, VintageTrainTicketTheme.INK_DARK, false);
+            g.drawString(font, it.price + " 币", ix + 23, iy + 16, COIN_GOLD, false);
+
+            // 底部控制行：- 数量 + [购买]
+            int ctrlH = 14;
+            int ctrlY = iy + cellH - ctrlH - 4;
             int count = cellBuyCount.getOrDefault(it.id, 1);
             String cs = String.valueOf(count);
-            int minusX = ix + 3;
-            int numX = minusX + ctrlH + 3;
+            int minusX = ix + 4;
+            int numX = minusX + ctrlH + 2;
             int numW = Math.max(font.width(cs), 10);
-            int plusX = numX + numW + 3;
-            int buyW = 30;
-            int buyX = ix + cellW - 3 - buyW;
+            int plusX = numX + numW + 2;
+            int buyW = Math.max(28, Math.min(34, cellW - (plusX - ix) - ctrlH - 8));
+            int buyX = ix + cellW - 4 - buyW;
 
-            drawButton(graphics, minusX, ctrlY, ctrlH, ctrlH, "-", CELL_BG, mouseX, mouseY);
-            graphics.drawString(font, cs, numX + (numW - font.width(cs)) / 2, ctrlY + 3, TEXT_COLOR, false);
-            drawButton(graphics, plusX, ctrlY, ctrlH, ctrlH, "+", CELL_BG, mouseX, mouseY);
+            drawSmallBrassBtn(g, minusX, ctrlY, ctrlH, ctrlH, "-", false, mouseX, mouseY);
+            g.drawString(font, cs, numX + (numW - font.width(cs)) / 2, ctrlY + 3, VintageTrainTicketTheme.INK_DARK, false);
+            drawSmallBrassBtn(g, plusX, ctrlY, ctrlH, ctrlH, "+", false, mouseX, mouseY);
 
-            // 购买按钮：点击后"往里陷一下再弹回"（sin 曲线，约 220ms）
             int inset = 0, drop = 0;
             Long pt0 = buyPressTime.get(it.id);
             if (pt0 != null) {
                 long el = System.currentTimeMillis() - pt0;
-                final int DUR = 220;
-                if (el >= 0 && el < DUR) {
-                    float wave = (float) Math.sin((el / (float) DUR) * Math.PI); // 0→1→0
-                    inset = Math.round(3f * wave);
-                    drop = Math.round(2f * wave);
+                if (el >= 0 && el < 220) {
+                    float wave = (float) Math.sin((el / 220f) * Math.PI);
+                    inset = Math.round(2f * wave);
+                    drop = Math.round(1.5f * wave);
                 } else {
                     buyPressTime.remove(it.id);
                 }
             }
-            int bx = buyX + inset, by = ctrlY + drop;
-            int bw = Math.max(2, buyW - inset * 2), bh = Math.max(2, ctrlH - drop * 2);
-            boolean buyHov = mouseX >= buyX && mouseX < buyX + buyW && mouseY >= ctrlY && mouseY < ctrlY + ctrlH;
-            int buyCol = inset > 0 ? (ACCENT | 0x30000000) : (buyHov ? (ACCENT | 0x20000000) : ACCENT);
-            graphics.fill(bx, by, bx + bw, by + bh, buyCol);
-            graphics.renderOutline(bx, by, bw, bh, OUTLINE);
-            graphics.drawCenteredString(font, "购买", bx + bw / 2, by + (bh - font.lineHeight) / 2, TEXT_COLOR);
+            drawActionPill(g, buyX + inset, ctrlY + drop, Math.max(6, buyW - inset * 2), Math.max(6, ctrlH - drop * 2),
+                    "购买", VintageTrainTicketTheme.STAMP_GREEN, true, mouseX, mouseY);
 
             CellHit ch = new CellHit(ix, iy, cellW, cellH, it.type, it.id, it.name, it.price);
             ch.minusX = minusX; ch.minusY = ctrlY; ch.minusW = ctrlH; ch.minusH = ctrlH;
@@ -429,9 +452,9 @@ public class ShopScreen extends Screen {
                     marketRows.add(r);
                 }
             }
-        } catch (Exception ignored) {}
+        } catch (Exception ignored) {
+        }
 
-        // 可上架物品（仓库中的箱子/皮肤/音乐盒/职业卡）
         listableItems.clear();
         if (minecraft.player != null) {
             CS2InventoryComponent inv = CS2InventoryComponent.KEY.get(minecraft.player);
@@ -450,7 +473,6 @@ public class ShopScreen extends Screen {
         clampPages();
     }
 
-    /** 品质判定：与商店/神话一致，用 ItemSkinManager 的颜色→品质 */
     private static int skinQuality(String skinId) {
         String[] p = skinId.split("/", 2);
         if (p.length < 2) return -1;
@@ -461,48 +483,50 @@ public class ShopScreen extends Screen {
         return ItemSkinManager.qualityFromColor(skin.getColor());
     }
 
-    private void renderMarketTab(GuiGraphics g, int mouseX, int mouseY) {
+    private void renderMarketTab(GuiGraphics g, int mouseX, int mouseY, float timeSec) {
         marketHits.clear();
-        int cx = panelX + 8;
-        int cw = panelW - 16;
-        int cy = panelY + tabH + 6;
-        int py = panelY + panelH - 42;
+        int cx = contentX + 6;
+        int cw = contentW - 12;
+        int cy = contentY + 5;
+        int py = contentBottom - 20;
 
         if (listingMode) {
             renderListing(g, mouseX, mouseY, cx, cy, cw, py);
             return;
         }
-
         if (sellMode) {
             renderSell(g, mouseX, mouseY, cx, cy, cw, py);
             return;
         }
 
-        // 操作按钮行
         int own = ownListingIds.size();
         boolean atLimit = own >= MAX_LISTINGS;
-        drawButton(g, cx, cy, 100, 18, "+ 上架 (" + own + "/" + MAX_LISTINGS + ")", atLimit ? CELL_DISABLE : ACCENT, mouseX, mouseY);
-        marketHits.add(new MarketHit(cx, cy, 100, 18, "listBtn", null, null));
-        drawButton(g, cx + 108, cy, 100, 18, "快速出售", ACCENT, mouseX, mouseY);
-        marketHits.add(new MarketHit(cx + 108, cy, 100, 18, "sellBtn", null, null));
+        drawActionPill(g, cx, cy, 88, 16, "+ 上架 (" + own + "/" + MAX_LISTINGS + ")",
+                VintageTrainTicketTheme.STAMP_GREEN, !atLimit, mouseX, mouseY);
+        marketHits.add(new MarketHit(cx, cy, 88, 16, "listBtn", null, null));
+
+        drawActionPill(g, cx + 93, cy, 66, 16, "快速出售",
+                VintageTrainTicketTheme.BRASS_MAIN, true, mouseX, mouseY);
+        marketHits.add(new MarketHit(cx + 93, cy, 66, 16, "sellBtn", null, null));
+
         if (myPendingCoins > 0 || myPendingShards > 0) {
             StringBuilder sb = new StringBuilder("领取");
             boolean has = false;
-            if (myPendingCoins > 0) { sb.append(" ").append(myPendingCoins).append(" 货币"); has = true; }
-            if (myPendingShards > 0) { if (has) sb.append("/"); sb.append(" ").append(myPendingShards).append(" 碎片"); }
+            if (myPendingCoins > 0) { sb.append(" ").append(myPendingCoins).append("币"); has = true; }
+            if (myPendingShards > 0) { if (has) sb.append("/"); sb.append(myPendingShards).append("碎"); }
             String lbl = sb.toString();
-            int w = Math.max(120, font.width(lbl) + 12);
-            drawButton(g, cx + 216, cy, w, 18, lbl, 0x60FFAA00, mouseX, mouseY);
-            marketHits.add(new MarketHit(cx + 216, cy, w, 18, "claimBtn", null, null));
+            int w = Math.max(76, font.width(lbl) + 12);
+            drawActionPill(g, cx + 164, cy, w, 16, lbl, 0xFFB87A24, true, mouseX, mouseY);
+            marketHits.add(new MarketHit(cx + 164, cy, w, 16, "claimBtn", null, null));
         }
 
-        int gy = cy + 24;
-        int gap = 6;
+        int gy = cy + 21;
+        int gap = 5;
         int cellW = (cw - gap * (MARKET_COLS - 1)) / MARKET_COLS;
-        int cellH = (py - 6 - gy - gap) / 2;
+        int cellH = Math.max(44, (py - 4 - gy - gap) / 2);
 
         if (marketRows.isEmpty()) {
-            g.drawString(font, "自由市场暂无商品", cx, gy + 10, TEXT_DIM, false);
+            g.drawCenteredString(font, "自由市场暂无挂单商品", contentX + contentW / 2, gy + 32, VintageTrainTicketTheme.INK_MUTED);
         } else {
             int start = marketPage * MARKET_PER_PAGE;
             for (int i = 0; i < MARKET_PER_PAGE; i++) {
@@ -512,15 +536,18 @@ public class ShopScreen extends Screen {
                 int ix = cx + col * (cellW + gap), iy = gy + row * (cellH + gap);
                 MarketRow r = marketRows.get(idx);
                 boolean hov = mouseX >= ix && mouseX < ix + cellW && mouseY >= iy && mouseY < iy + cellH;
-                g.fill(ix, iy, ix + cellW, iy + cellH, hov ? CELL_HOVER : CELL_BG);
-                g.renderOutline(ix, iy, cellW, cellH, OUTLINE);
-                g.drawString(font, truncate(r.displayName, cellW - 8), ix + 4, iy + 6, TEXT_COLOR, false);
-                g.drawString(font, "卖家:" + truncate(r.sellerName, cellW - 8), ix + 4, iy + 20, TEXT_DIM, false);
                 boolean shardRow = "shard".equals(r.currency);
-                g.drawString(font, r.price + (shardRow ? " 碎片" : " 货币"), ix + 4, iy + 34, shardRow ? MYTH_PURPLE : GOLD, false);
+                VintageTrainTicketTheme.drawTicketCard(g, ix, iy, cellW, cellH,
+                        shardRow ? 0xFF825396 : VintageTrainTicketTheme.BRASS_MAIN, true, r.own, hov, hov ? 0.6f : 0f);
+
+                drawTypedIcon(g, r.itemType, r.itemId, ix + 4, iy + 5, 16);
+                g.drawString(font, truncate(r.displayName, cellW - 25), ix + 23, iy + 5, VintageTrainTicketTheme.INK_DARK, false);
+                g.drawString(font, truncate(r.sellerName, cellW - 25), ix + 23, iy + 16, VintageTrainTicketTheme.INK_MUTED, false);
+                g.drawString(font, r.price + (shardRow ? " 碎片" : " 币"), ix + 5, iy + cellH - 13,
+                        shardRow ? SHARD_PLUM : COIN_GOLD, false);
                 String act = r.own ? "下架" : "购买";
-                g.drawString(font, act, ix + cellW - 4 - font.width(act), iy + cellH - 12,
-                        r.own ? 0xFFFF4444 : 0xFF44FF44, false);
+                g.drawString(font, act, ix + cellW - 5 - font.width(act), iy + cellH - 13,
+                        r.own ? VintageTrainTicketTheme.STAMP_CRIMSON : VintageTrainTicketTheme.STAMP_GREEN, false);
                 marketHits.add(new MarketHit(ix, iy, cellW, cellH, "row", r, null));
             }
         }
@@ -528,14 +555,18 @@ public class ShopScreen extends Screen {
     }
 
     private void renderListing(GuiGraphics g, int mouseX, int mouseY, int cx, int cy, int cw, int py) {
-        g.drawString(font, "选择要上架的物品 (" + ownListingIds.size() + "/" + MAX_LISTINGS + ")", cx, cy, TEXT_COLOR, false);
-        int gy = cy + 16;
-        int gap = 6;
+        g.drawString(font, "选择要上架的藏品 (" + ownListingIds.size() + "/" + MAX_LISTINGS + ")",
+                cx, cy + 2, VintageTrainTicketTheme.INK_DARK, false);
+        drawActionPill(g, cx + cw - 44, cy, 44, 15, "返回", VintageTrainTicketTheme.STAMP_CRIMSON, true, mouseX, mouseY);
+        marketHits.add(new MarketHit(cx + cw - 44, cy, 44, 15, "cancelList", null, null));
+
+        int gy = cy + 19;
+        int gap = 5;
         int cellW = (cw - gap * (MARKET_COLS - 1)) / MARKET_COLS;
-        int cellH = (py - gy - gap) / 2;
+        int cellH = Math.max(44, (py - 4 - gy - gap) / 2);
 
         if (listableItems.isEmpty()) {
-            g.drawString(font, "仓库中没有可上架的物品", cx, gy + 10, TEXT_DIM, false);
+            g.drawCenteredString(font, "仓库中没有可上架的藏品", contentX + contentW / 2, gy + 32, VintageTrainTicketTheme.INK_MUTED);
         } else {
             int start = listPage * MARKET_PER_PAGE;
             for (int i = 0; i < MARKET_PER_PAGE; i++) {
@@ -546,47 +577,41 @@ public class ShopScreen extends Screen {
                 ListableItem it = listableItems.get(idx);
                 boolean sel = it.type.equals(selListType) && it.id.equals(selListId);
                 boolean hov = mouseX >= ix && mouseX < ix + cellW && mouseY >= iy && mouseY < iy + cellH;
-                int qCol = (it.quality >= 0 && it.quality < QUALITY_COLORS.length) ? QUALITY_COLORS[it.quality] : OUTLINE;
-                g.fill(ix, iy, ix + cellW, iy + cellH, sel ? 0x504488FF : (hov ? CELL_HOVER : CELL_BG));
-                g.renderOutline(ix, iy, cellW, cellH, sel ? ACCENT : qCol);
-                if ("skin".equals(it.type)) {
-                    int iconSize = Math.min(cellW - 10, 30);
-                    drawSkinIcon(g, it.id, ix + (cellW - iconSize) / 2, iy + 5, iconSize);
-                    g.drawCenteredString(font, truncate(it.name, cellW - 6), ix + cellW / 2, iy + 7 + iconSize, TEXT_COLOR);
-                    if (it.quality >= 0 && it.quality < QUALITY_NAMES.length)
-                        g.drawCenteredString(font, QUALITY_NAMES[it.quality], ix + cellW / 2, iy + 7 + iconSize + 11, qCol);
-                } else {
-                    g.drawString(font, truncate(it.name, cellW - 8), ix + 4, iy + 6, TEXT_COLOR, false);
-                    g.drawString(font, "x" + it.count, ix + 4, iy + 20, TEXT_DIM, false);
-                }
+                int qCol = it.quality >= 0 ? VintageTrainTicketTheme.qualityColor(it.quality) : VintageTrainTicketTheme.BRASS_MAIN;
+                VintageTrainTicketTheme.drawTicketCard(g, ix, iy, cellW, cellH, qCol, it.quality > 0, sel, hov, (sel || hov) ? 0.8f : 0f);
+
+                drawTypedIcon(g, it.type, it.id, ix + 4, iy + 6, 16);
+                g.drawString(font, truncate(it.name, cellW - 25), ix + 23, iy + 6, VintageTrainTicketTheme.INK_DARK, false);
+                String sub = it.quality >= 0 ? VintageTrainTicketTheme.qualityName(it.quality) : ("x" + it.count);
+                g.drawString(font, sub, ix + 23, iy + 18, it.quality >= 0 ? qCol : VintageTrainTicketTheme.INK_MUTED, false);
                 marketHits.add(new MarketHit(ix, iy, cellW, cellH, "listable", null, it));
             }
         }
         renderPagination(g, mouseX, mouseY, cx, py, cw, listPage, pageCount(listableItems.size()), "l");
 
-        // 底部控制行：紧邻"返回"按钮（返回在 panelX+6, 宽48）。价格框为真实 Widget 位于 pBoxX/pBoxY
         if (!selListType.isEmpty()) {
             if (priceInputBox != null) priceInputBox.setVisible(true);
             int rowY = pBoxY;
-            g.drawString(font, "已选: " + truncate(selListName, 150), cx, rowY - 12, ACCENT, false);
-            int toggleX = pBoxX + 84;
-            int confirmX = toggleX + 60;
-            int cancelX = confirmX + 68;
+            int toggleX = pBoxX + 76;
+            int confirmX = toggleX + 48;
+            int cancelX = confirmX + 58;
             boolean shard = "shard".equals(listingCurrency);
-            drawButton(g, toggleX, rowY, 56, 18, shard ? "碎片" : "货币", shard ? 0x60CC88FF : ACCENT, mouseX, mouseY);
-            marketHits.add(new MarketHit(toggleX, rowY, 56, 18, "curToggle", null, null));
-            drawButton(g, confirmX, rowY, 64, 18, "确认上架", 0x6044FF44, mouseX, mouseY);
-            marketHits.add(new MarketHit(confirmX, rowY, 64, 18, "confirm", null, null));
-            drawButton(g, cancelX, rowY, 50, 18, "取消", 0x60FF4444, mouseX, mouseY);
-            marketHits.add(new MarketHit(cancelX, rowY, 50, 18, "cancelList", null, null));
+            drawActionPill(g, toggleX, rowY, 44, 16, shard ? "碎片" : "货币",
+                    shard ? 0xFF825396 : VintageTrainTicketTheme.BRASS_MAIN, true, mouseX, mouseY);
+            marketHits.add(new MarketHit(toggleX, rowY, 44, 16, "curToggle", null, null));
+            drawActionPill(g, confirmX, rowY, 54, 16, "确认上架",
+                    VintageTrainTicketTheme.STAMP_GREEN, true, mouseX, mouseY);
+            marketHits.add(new MarketHit(confirmX, rowY, 54, 16, "confirm", null, null));
+            drawActionPill(g, cancelX, rowY, 40, 16, "取消",
+                    VintageTrainTicketTheme.STAMP_CRIMSON, true, mouseX, mouseY);
+            marketHits.add(new MarketHit(cancelX, rowY, 40, 16, "cancelList", null, null));
         } else if (priceInputBox != null) {
             priceInputBox.setVisible(false);
         }
     }
 
-// ───────────────────────── 快速出售 ─────────────────────────
+    // ───────────────────────── 快速出售 ─────────────────────────
 
-    /** 每帧实时读取仓库，出售数量随组件同步更新（与旧 CS2 商店一致） */
     private void rebuildSellItems() {
         sellableItems.clear();
         if (minecraft.player == null) return;
@@ -599,7 +624,6 @@ public class ShopScreen extends Screen {
             if (e.getValue() > 0) sellableItems.add(new ListableItem("musicbox", e.getKey(), musicBoxName(e.getKey()), e.getValue(), -1));
     }
 
-    /** 客户端展示用的回收价（真正结算以服务端为准） */
     private static int sellPrice(ListableItem it) {
         var sp = ShopConfig.getInstance().getSellPriceConfig();
         return switch (it.type) {
@@ -614,18 +638,17 @@ public class ShopScreen extends Screen {
 
     private void renderSell(GuiGraphics g, int mouseX, int mouseY, int cx, int cy, int cw, int py) {
         rebuildSellItems();
-        g.drawString(font, "快速出售 · 点击物品立即回收", cx, cy, TEXT_COLOR, false);
-        int backW = font.width("返回") + 12;
-        drawButton(g, cx + cw - backW, cy - 2, backW, 18, "返回", 0x60FF4444, mouseX, mouseY);
-        marketHits.add(new MarketHit(cx + cw - backW, cy - 2, backW, 18, "sellBack", null, null));
+        g.drawString(font, "快速出售 · 点击藏品立即回收", cx, cy + 2, VintageTrainTicketTheme.INK_DARK, false);
+        drawActionPill(g, cx + cw - 44, cy, 44, 15, "返回", VintageTrainTicketTheme.STAMP_CRIMSON, true, mouseX, mouseY);
+        marketHits.add(new MarketHit(cx + cw - 44, cy, 44, 15, "sellBack", null, null));
 
-        int gy = cy + 16;
-        int gap = 6;
+        int gy = cy + 19;
+        int gap = 5;
         int cellW = (cw - gap * (MARKET_COLS - 1)) / MARKET_COLS;
-        int cellH = (py - gy - gap) / 2;
+        int cellH = Math.max(44, (py - 4 - gy - gap) / 2);
 
         if (sellableItems.isEmpty()) {
-            g.drawString(font, "仓库中没有可出售的物品", cx, gy + 10, TEXT_DIM, false);
+            g.drawCenteredString(font, "仓库中没有可回收的藏品", contentX + contentW / 2, gy + 32, VintageTrainTicketTheme.INK_MUTED);
         } else {
             int start = sellPage * MARKET_PER_PAGE;
             for (int i = 0; i < MARKET_PER_PAGE; i++) {
@@ -635,43 +658,271 @@ public class ShopScreen extends Screen {
                 int ix = cx + col * (cellW + gap), iy = gy + row * (cellH + gap);
                 ListableItem it = sellableItems.get(idx);
                 boolean hov = mouseX >= ix && mouseX < ix + cellW && mouseY >= iy && mouseY < iy + cellH;
-                int qCol = (it.quality >= 0 && it.quality < QUALITY_COLORS.length) ? QUALITY_COLORS[it.quality] : OUTLINE;
-                g.fill(ix, iy, ix + cellW, iy + cellH, hov ? CELL_HOVER : CELL_BG);
-                g.renderOutline(ix, iy, cellW, cellH, qCol);
-                if ("skin".equals(it.type)) {
-                    int iconSize = Math.min(cellW - 10, 30);
-                    drawSkinIcon(g, it.id, ix + (cellW - iconSize) / 2, iy + 5, iconSize);
-                    g.drawCenteredString(font, truncate(it.name, cellW - 6), ix + cellW / 2, iy + 7 + iconSize, TEXT_COLOR);
-                    if (it.quality >= 0 && it.quality < QUALITY_NAMES.length)
-                        g.drawCenteredString(font, QUALITY_NAMES[it.quality], ix + cellW / 2, iy + 7 + iconSize + 11, qCol);
-                } else {
-                    g.drawString(font, truncate(it.name, cellW - 8), ix + 4, iy + 6, TEXT_COLOR, false);
-                    g.drawString(font, "x" + it.count, ix + 4, iy + 20, TEXT_DIM, false);
-                }
+                int qCol = it.quality >= 0 ? VintageTrainTicketTheme.qualityColor(it.quality) : VintageTrainTicketTheme.BRASS_MAIN;
+                VintageTrainTicketTheme.drawTicketCard(g, ix, iy, cellW, cellH, qCol, it.quality > 0, false, hov, hov ? 0.6f : 0f);
+
+                drawTypedIcon(g, it.type, it.id, ix + 4, iy + 5, 16);
+                g.drawString(font, truncate(it.name, cellW - 25), ix + 23, iy + 5, VintageTrainTicketTheme.INK_DARK, false);
+                g.drawString(font, "x" + it.count, ix + 23, iy + 16, VintageTrainTicketTheme.INK_MUTED, false);
+
                 boolean shard = "skin".equals(it.type) && it.quality == 5;
-                g.drawString(font, "卖 " + sellPrice(it) + (shard ? " 碎片" : ""), ix + 4, iy + cellH - 24,
-                        shard ? MYTH_PURPLE : GOLD, false);
-                String act = "出售 x" + it.count;
-                g.drawString(font, act, ix + cellW - 4 - font.width(act), iy + cellH - 12, 0xFF44FF44, false);
+                g.drawString(font, "卖 " + sellPrice(it) + (shard ? "碎" : "币"), ix + 5, iy + cellH - 13,
+                        shard ? SHARD_PLUM : COIN_GOLD, false);
+                String act = "回收";
+                g.drawString(font, act, ix + cellW - 5 - font.width(act), iy + cellH - 13, VintageTrainTicketTheme.STAMP_GREEN, false);
                 marketHits.add(new MarketHit(ix, iy, cellW, cellH, "sellItem", null, it));
             }
         }
         renderPagination(g, mouseX, mouseY, cx, py, cw, sellPage, pageCount(sellableItems.size()), "s");
     }
-    private void renderPagination(GuiGraphics g, int mouseX, int mouseY, int cx, int py, int cw, int page, int pages, String tag) {
-        drawButton(g, cx, py, 20, 16, "◀", page > 0 ? CELL_BG : CELL_DISABLE, mouseX, mouseY);
-        if (page > 0) marketHits.add(new MarketHit(cx, py, 20, 16, "prev:" + tag, null, null));
-        g.drawCenteredString(font, (page + 1) + "/" + pages, cx + cw / 2, py + 4, TEXT_COLOR);
-        drawButton(g, cx + cw - 20, py, 20, 16, "▶", page < pages - 1 ? CELL_BG : CELL_DISABLE, mouseX, mouseY);
-        if (page < pages - 1) marketHits.add(new MarketHit(cx + cw - 20, py, 20, 16, "next:" + tag, null, null));
+
+    // ───────────────────────── 神话商城 ─────────────────────────
+
+    private void refreshMythData() {
+        mythSkins.clear();
+        try {
+            mythSkins.addAll(CS2ShopScreen.buildMythSkinIds());
+        } catch (Exception ignored) {
+        }
+        clampPages();
     }
 
-    private void drawButton(GuiGraphics g, int x, int y, int w, int h, String label, int color, int mouseX, int mouseY) {
-        boolean hov = mouseX >= x && mouseX < x + w && mouseY >= y && mouseY < y + h;
-        g.fill(x, y, x + w, y + h, hov ? (color | 0x20000000) : color);
-        g.renderOutline(x, y, w, h, OUTLINE);
-        g.drawCenteredString(font, label, x + w / 2, y + (h - font.lineHeight) / 2, TEXT_COLOR);
+    private void renderMythTab(GuiGraphics g, int mouseX, int mouseY, float timeSec) {
+        marketHits.clear();
+        int cx = contentX + 6;
+        int cw = contentW - 12;
+        int cy = contentY + 5;
+        int py = contentBottom - 20;
+
+        int shards = minecraft.player != null
+                ? CS2InventoryComponent.KEY.get(minecraft.player).getMythicShards() : 0;
+        g.drawString(font, "✦ 持有神话碎片: " + shards + "  ·  每件神话藏品 " + MYTH_PRICE + " 碎片",
+                cx, cy + 2, SHARD_PLUM, false);
+
+        int gy = cy + 16;
+        int gap = 5;
+        int cellW = (cw - gap * (MYTH_COLS - 1)) / MYTH_COLS;
+        int cellH = Math.max(76, py - 4 - gy);
+
+        if (mythSkins.isEmpty()) {
+            g.drawCenteredString(font, "暂无可兑换的神话皮肤", contentX + contentW / 2, gy + 32, VintageTrainTicketTheme.INK_MUTED);
+        } else {
+            int start = mythPage * MYTH_PER_PAGE;
+            for (int i = 0; i < MYTH_PER_PAGE; i++) {
+                int idx = start + i;
+                if (idx >= mythSkins.size()) break;
+                String skinId = mythSkins.get(idx);
+                int ix = cx + i * (cellW + gap), iy = gy;
+                boolean hov = mouseX >= ix && mouseX < ix + cellW && mouseY >= iy && mouseY < iy + cellH;
+                VintageTrainTicketTheme.drawTicketCard(g, ix, iy, cellW, cellH, 0xFFB83E35, true, false, hov, hov ? 0.7f : 0f);
+
+                g.drawCenteredString(font, truncate(CS2SkinInfo.getName(skinId), cellW - 6),
+                        ix + cellW / 2, iy + 5, VintageTrainTicketTheme.INK_DARK);
+
+                int boxS = Math.min(cellW - 14, Math.max(28, cellH - 68));
+                int bx = ix + (cellW - boxS) / 2;
+                int by = iy + 17;
+                VintageTrainTicketTheme.drawStageFrame(g, bx, by, boxS, boxS, timeSec);
+                int iconSize = Math.max(16, boxS - 8);
+                drawSafeSkinIcon(g, skinId, bx + (boxS - iconSize) / 2, by + (boxS - iconSize) / 2, iconSize);
+
+                g.drawCenteredString(font, MYTH_PRICE + " 碎片", ix + cellW / 2, iy + cellH - 31, SHARD_PLUM);
+                boolean canBuy = shards >= MYTH_PRICE;
+                drawActionPill(g, ix + 5, iy + cellH - 19, cellW - 10, 15, "兑换",
+                        0xFF825396, canBuy, mouseX, mouseY);
+                if (canBuy) {
+                    marketHits.add(new MarketHit(ix + 5, iy + cellH - 19, cellW - 10, 15, "buy:" + skinId, null, null));
+                }
+            }
+        }
+        renderPagination(g, mouseX, mouseY, cx, py, cw, mythPage,
+                pageCount(mythSkins.size(), MYTH_PER_PAGE), "my");
     }
+
+    private void buyMyth(String skinId) {
+        if (minecraft.player == null) return;
+        int shards = CS2InventoryComponent.KEY.get(minecraft.player).getMythicShards();
+        if (shards < MYTH_PRICE) {
+            tell("§c神话碎片不足，需要 " + MYTH_PRICE + " 枚");
+            return;
+        }
+        ClientPlayNetworking.send(new MythicShopBuyC2SPayload(skinId));
+    }
+
+    // ───────────────────────── 每日商店 ─────────────────────────
+
+    private void refreshDailyData() {
+        dailyRows.clear();
+        try {
+            com.google.gson.JsonObject root = com.google.gson.JsonParser
+                    .parseString(CS2ShopScreen.getDailyShopCache()).getAsJsonObject();
+            if (root.has("items")) {
+                for (var el : root.getAsJsonArray("items")) {
+                    com.google.gson.JsonObject o = el.getAsJsonObject();
+                    int slot = o.get("slot").getAsInt();
+                    String itemId = o.get("itemId").getAsString();
+                    String itemType = o.get("itemType").getAsString();
+                    int quality = o.get("quality").getAsInt();
+                    int price = o.get("price").getAsInt();
+                    boolean purchased = o.has("purchased") && o.get("purchased").getAsBoolean();
+                    String name = "musicbox".equals(itemType)
+                            ? musicBoxName(itemId.substring("musicbox/".length()))
+                            : CS2SkinInfo.getName(itemId);
+                    String desc = "musicbox".equals(itemType) ? "" : CS2SkinInfo.getDescription(itemId);
+                    dailyRows.add(new DailyRow(slot, itemType, quality, price, purchased, name, desc,
+                            "musicbox".equals(itemType) ? null : itemId));
+                }
+            }
+        } catch (Exception ignored) {
+        }
+        clampPages();
+    }
+
+    private void renderDailyTab(GuiGraphics g, int mouseX, int mouseY, float timeSec) {
+        marketHits.clear();
+        int cx = contentX + 6;
+        int cw = contentW - 12;
+        int cy = contentY + 5;
+        int py = contentBottom - 20;
+
+        g.drawString(font, "✦ 列车每日特惠 · 00:00 刷新  |  倒计时 " + nextRefreshCountdown(),
+                cx, cy + 2, VintageTrainTicketTheme.INK_BODY, false);
+
+        int gy = cy + 16;
+        int gap = 5;
+        int cellW = (cw - gap * (DAILY_COLS - 1)) / DAILY_COLS;
+        int cellH = Math.max(48, (py - 4 - gy - gap) / 2);
+
+        if (dailyRows.isEmpty()) {
+            g.drawCenteredString(font, "今日暂无特惠商品", contentX + contentW / 2, gy + 32, VintageTrainTicketTheme.INK_MUTED);
+        } else {
+            int start = dailyPage * DAILY_PER_PAGE;
+            for (int i = 0; i < DAILY_PER_PAGE; i++) {
+                int idx = start + i;
+                if (idx >= dailyRows.size()) break;
+                int col = i % DAILY_COLS, row = i / DAILY_COLS;
+                int ix = cx + col * (cellW + gap), iy = gy + row * (cellH + gap);
+                DailyRow d = dailyRows.get(idx);
+                boolean hov = mouseX >= ix && mouseX < ix + cellW && mouseY >= iy && mouseY < iy + cellH;
+                int qCol = VintageTrainTicketTheme.qualityColor(Math.max(0, d.quality));
+                VintageTrainTicketTheme.drawTicketCard(g, ix, iy, cellW, cellH, qCol, true, d.purchased, hov, hov ? 0.6f : 0f);
+
+                if (d.skinId != null) {
+                    drawSafeSkinIcon(g, d.skinId, ix + 5, iy + 6, 18);
+                } else {
+                    g.renderFakeItem(new ItemStack(Items.MUSIC_DISC_13), ix + 5, iy + 6);
+                }
+
+                g.drawString(font, truncate(d.name, cellW - 28), ix + 26, iy + 6, VintageTrainTicketTheme.INK_DARK, false);
+                String qTag = VintageTrainTicketTheme.qualityName(Math.max(0, d.quality))
+                        + ("musicbox".equals(d.itemType) ? "·唱片" : "·皮肤");
+                g.drawString(font, truncate(qTag, cellW - 28), ix + 26, iy + 17, qCol, false);
+
+                g.drawString(font, d.price + " 币", ix + 5, iy + cellH - 13, COIN_GOLD, false);
+                if (d.purchased) {
+                    String lbl = "已购";
+                    g.drawString(font, lbl, ix + cellW - 5 - font.width(lbl), iy + cellH - 13, VintageTrainTicketTheme.INK_FAINT, false);
+                } else {
+                    String lbl = "购买";
+                    g.drawString(font, lbl, ix + cellW - 5 - font.width(lbl), iy + cellH - 13, VintageTrainTicketTheme.STAMP_GREEN, false);
+                    marketHits.add(new MarketHit(ix, iy, cellW, cellH, "dbuy:" + d.slot, null, null));
+                }
+            }
+        }
+        renderPagination(g, mouseX, mouseY, cx, py, cw, dailyPage, pageCount(dailyRows.size()), "d");
+    }
+
+    private void buyDaily(int slot) {
+        if (minecraft.player == null) return;
+        for (DailyRow d : dailyRows) {
+            if (d.slot == slot) {
+                if (d.purchased) { tell("§c今日已购买过该商品"); return; }
+                int coins = PlayerEconomyManager.getCoinNum(minecraft.player);
+                if (coins < d.price) { tell("§c货币不足，需要 " + d.price + " 货币"); return; }
+                break;
+            }
+        }
+        ClientPlayNetworking.send(new DailyShopBuyC2SPayload(slot));
+    }
+
+    // ───────────────────────── 公共复古绘制工具 ─────────────────────────
+
+    private void renderPagination(GuiGraphics g, int mouseX, int mouseY, int cx, int py, int cw, int page, int pages, String tag) {
+        drawSmallBrassBtn(g, cx, py, 20, 15, "◀", page <= 0, mouseX, mouseY);
+        if (page > 0) marketHits.add(new MarketHit(cx, py, 20, 15, "prev:" + tag, null, null));
+        g.drawCenteredString(font, "第 " + (page + 1) + " / " + pages + " 页", cx + cw / 2, py + 4, VintageTrainTicketTheme.INK_BODY);
+        drawSmallBrassBtn(g, cx + cw - 20, py, 20, 15, "▶", page >= pages - 1, mouseX, mouseY);
+        if (page < pages - 1) marketHits.add(new MarketHit(cx + cw - 20, py, 20, 15, "next:" + tag, null, null));
+    }
+
+    private void drawSmallBrassBtn(GuiGraphics g, int x, int y, int w, int h, String label, boolean disabled, int mouseX, int mouseY) {
+        boolean hov = !disabled && mouseX >= x && mouseX < x + w && mouseY >= y && mouseY < y + h;
+        int bg = disabled ? VintageTrainTicketTheme.PAPER_CARD_DISABLED
+                : (hov ? VintageTrainTicketTheme.PAPER_CARD_SELECTED : VintageTrainTicketTheme.PAPER_INNER);
+        int border = disabled ? 0x66776655 : (hov ? VintageTrainTicketTheme.BRASS_MAIN : VintageTrainTicketTheme.BRASS_DARK);
+        g.fill(x, y, x + w, y + h, bg);
+        VintageTrainTicketTheme.drawOutline(g, x, y, w, h, border);
+        g.drawCenteredString(font, label, x + w / 2, y + (h - font.lineHeight) / 2 + 1,
+                disabled ? VintageTrainTicketTheme.INK_FAINT : VintageTrainTicketTheme.INK_DARK);
+    }
+
+    private void drawActionPill(GuiGraphics g, int x, int y, int w, int h, String label, int baseColor, boolean enabled, int mouseX, int mouseY) {
+        boolean hov = enabled && mouseX >= x && mouseX < x + w && mouseY >= y && mouseY < y + h;
+        int bg = !enabled ? VintageTrainTicketTheme.PAPER_CARD_DISABLED
+                : (hov ? VintageTrainTicketTheme.withAlpha(baseColor, 255) : VintageTrainTicketTheme.withAlpha(baseColor, 225));
+        int border = !enabled ? 0x66776655 : (hov ? VintageTrainTicketTheme.BRASS_BRIGHT : VintageTrainTicketTheme.BRASS_LIGHT);
+        g.fill(x, y, x + w, y + h, bg);
+        if (enabled) {
+            g.fill(x + 1, y + 1, x + w - 1, y + 2, 0x33FFFFFF);
+        }
+        VintageTrainTicketTheme.drawOutline(g, x, y, w, h, border);
+        g.drawCenteredString(font, truncate(label, w - 4), x + w / 2, y + (h - font.lineHeight) / 2 + 1,
+                enabled ? VintageTrainTicketTheme.INK_CREAM : VintageTrainTicketTheme.INK_FAINT);
+    }
+
+    private void drawTypedIcon(GuiGraphics g, String type, String id, int x, int y, int size) {
+        if ("skin".equals(type)) {
+            drawSafeSkinIcon(g, id, x, y, size);
+            return;
+        }
+        if ("card".equals(type)) {
+            VintageTrainTicketTheme.drawCardTexture(g, VintageTrainTicketTheme.getFactionCardTexture(id), x, y, size);
+            return;
+        }
+        ItemStack stack = switch (type) {
+            case "box" -> new ItemStack(Items.CHEST);
+            case "key" -> new ItemStack(Items.TRIPWIRE_HOOK);
+            case "musicbox", "music" -> new ItemStack(Items.MUSIC_DISC_13);
+            default -> new ItemStack(Items.NAME_TAG);
+        };
+        if (size == 16) {
+            g.renderFakeItem(stack, x, y);
+        } else {
+            float sc = size / 16f;
+            g.pose().pushPose();
+            g.pose().translate(x, y, 0);
+            g.pose().scale(sc, sc, 1f);
+            g.renderFakeItem(stack, 0, 0);
+            g.pose().popPose();
+        }
+    }
+
+    private void drawSafeSkinIcon(GuiGraphics g, String skinId, int x, int y, int size) {
+        ItemStack stack = VintageTrainTicketTheme.resolveSafeSkinStack(skinId);
+        if (stack == null) return;
+        if (size == 16) {
+            g.renderFakeItem(stack, x, y);
+        } else {
+            float scale = size / 16f;
+            g.pose().pushPose();
+            g.pose().translate(x, y, 0);
+            g.pose().scale(scale, scale, 1f);
+            g.renderFakeItem(stack, 0, 0);
+            g.pose().popPose();
+        }
+    }
+
+    // ───────────────────────── 分页/交互/数据辅助 ─────────────────────────
 
     private int pageCount(int total) {
         return Math.max(1, (int) Math.ceil(total / (double) MARKET_PER_PAGE));
@@ -682,21 +933,11 @@ public class ShopScreen extends Screen {
     }
 
     private void clampPages() {
-        int mp = pageCount(marketRows.size());
-        if (marketPage > mp - 1) marketPage = mp - 1;
-        if (marketPage < 0) marketPage = 0;
-        int lp = pageCount(listableItems.size());
-        if (listPage > lp - 1) listPage = lp - 1;
-        if (listPage < 0) listPage = 0;
-        int yp = pageCount(mythSkins.size(), MYTH_PER_PAGE);
-        if (mythPage > yp - 1) mythPage = yp - 1;
-        if (mythPage < 0) mythPage = 0;
-        int dap = pageCount(dailyRows.size());
-        if (dailyPage > dap - 1) dailyPage = dap - 1;
-        if (dailyPage < 0) dailyPage = 0;
-        int sp = pageCount(sellableItems.size());
-        if (sellPage > sp - 1) sellPage = sp - 1;
-        if (sellPage < 0) sellPage = 0;
+        marketPage = Mth.clamp(marketPage, 0, pageCount(marketRows.size()) - 1);
+        listPage = Mth.clamp(listPage, 0, pageCount(listableItems.size()) - 1);
+        mythPage = Mth.clamp(mythPage, 0, pageCount(mythSkins.size(), MYTH_PER_PAGE) - 1);
+        dailyPage = Mth.clamp(dailyPage, 0, pageCount(dailyRows.size()) - 1);
+        sellPage = Mth.clamp(sellPage, 0, pageCount(sellableItems.size()) - 1);
     }
 
     private boolean doMarketAction(MarketHit h) {
@@ -776,269 +1017,12 @@ public class ShopScreen extends Screen {
         return true;
     }
 
-    // ───────────────────────── 神话商城 ─────────────────────────
-
-    private void refreshMythData() {
-        mythSkins.clear();
-        try {
-            mythSkins.addAll(CS2ShopScreen.buildMythSkinIds());
-        } catch (Exception ignored) {}
-        clampPages();
-    }
-
-    private void renderMythTab(GuiGraphics g, int mouseX, int mouseY) {
-        marketHits.clear();
-        int cx = panelX + 8;
-        int cw = panelW - 16;
-        int cy = panelY + tabH + 6;
-        int py = panelY + panelH - 42;
-
-        int shards = minecraft.player != null
-                ? CS2InventoryComponent.KEY.get(minecraft.player).getMythicShards() : 0;
-        g.drawString(font, "持有神话碎片: " + shards + "　每件神话皮肤 " + MYTH_PRICE + " 碎片",
-                cx, cy, MYTH_PURPLE, false);
-
-        int gy = cy + 18;
-        int gap = 6;
-        int cellW = (cw - gap * (MYTH_COLS - 1)) / MYTH_COLS;
-        int cellH = py - gy;
-
-        if (mythSkins.isEmpty()) {
-            g.drawString(font, "暂无可兑换的神话皮肤", cx, gy + 10, TEXT_DIM, false);
-        } else {
-            int start = mythPage * MYTH_PER_PAGE;
-            for (int i = 0; i < MYTH_PER_PAGE; i++) {
-                int idx = start + i;
-                if (idx >= mythSkins.size()) break;
-                String skinId = mythSkins.get(idx);
-                int ix = cx + i * (cellW + gap), iy = gy;
-                boolean hov = mouseX >= ix && mouseX < ix + cellW && mouseY >= iy && mouseY < iy + cellH;
-                g.fill(ix, iy, ix + cellW, iy + cellH, hov ? CELL_HOVER : CELL_BG);
-                g.renderOutline(ix, iy, cellW, cellH, MYTH_PURPLE);
-
-                // 皮肤名（顶部居中）
-                g.drawCenteredString(font, truncate(CS2SkinInfo.getName(skinId), cellW - 6),
-                        ix + cellW / 2, iy + 6, TEXT_COLOR);
-
-                // 皮肤贴图（卡片中间）
-                int iconSize = Math.min(cellW - 10, 48);
-                drawSkinIcon(g, skinId, ix + (cellW - iconSize) / 2, iy + 20, iconSize);
-
-                // 品质
-                int qy = iy + 24 + iconSize;
-                g.drawCenteredString(font, "神话品质", ix + cellW / 2, qy, MYTH_PURPLE);
-
-                // 灰字简介（自动换行，最多 3 行）
-                String desc = CS2SkinInfo.getDescription(skinId);
-                if (desc != null && !desc.isEmpty()) {
-                    int dy = qy + 12;
-                    List<String> lines = wrapText(desc, cellW - 8);
-                    int shown = Math.min(lines.size(), 3);
-                    for (int L = 0; L < shown; L++) {
-                        g.drawCenteredString(font, lines.get(L), ix + cellW / 2,
-                                dy + L * (font.lineHeight + 1), 0xFF888888);
-                    }
-                    if (lines.size() > shown) {
-                        g.drawCenteredString(font, "…", ix + cellW / 2,
-                                dy + shown * (font.lineHeight + 1), 0xFF888888);
-                    }
-                }
-
-                // 价格 + 兑换按钮（底部）
-                g.drawCenteredString(font, MYTH_PRICE + " 碎片", ix + cellW / 2, iy + cellH - 40, MYTH_PURPLE);
-                boolean canBuy = shards >= MYTH_PRICE;
-                drawButton(g, ix + 4, iy + cellH - 22, cellW - 8, 18, "兑换",
-                        canBuy ? 0x60CC88FF : CELL_DISABLE, mouseX, mouseY);
-                if (canBuy)
-                    marketHits.add(new MarketHit(ix + 4, iy + cellH - 22, cellW - 8, 18, "buy:" + skinId, null, null));
-            }
-        }
-        renderPagination(g, mouseX, mouseY, cx, py, cw, mythPage,
-                pageCount(mythSkins.size(), MYTH_PER_PAGE), "my");
-    }
-
-    /** 渲染皮肤贴图：基础物品 + SKIN 组件 → 缩放渲染（与仓库/开箱同款链路） */
-    private void drawSkinIcon(GuiGraphics g, String skinId, int x, int y, int size) {
-        ItemStack stack = mythIconStack(skinId);
-        if (stack == null) return;
-        String[] parts = skinId.split("/");
-        if (parts.length >= 2) stack.set(SREDataComponentTypes.SKIN, parts[1]);
-        float scale = size / 16f;
-        g.pose().pushPose();
-        g.pose().translate(x, y, 0);
-        g.pose().scale(scale, scale, 1f);
-        g.renderFakeItem(stack, 0, 0);
-        g.pose().popPose();
-    }
-
-    private static ItemStack mythIconStack(String skinId) {
-        if (skinId == null) return null;
-        if (skinId.startsWith("knife/")) return TMMItems.KNIFE.getDefaultInstance();
-        if (skinId.startsWith("revolver/") || skinId.startsWith("gun/")) return TMMItems.REVOLVER.getDefaultInstance();
-        if (skinId.startsWith("bat/")) return TMMItems.BAT.getDefaultInstance();
-        if (skinId.startsWith("grenade/")) return TMMItems.GRENADE.getDefaultInstance();
-        if (skinId.startsWith("hat/")) {
-            ItemStack icon = CS2SkinInfo.getIconStack(skinId);
-            return icon != null ? icon : new ItemStack(Items.LEATHER_HELMET);
-        }
-        return null;
-    }
-
-    /** 按像素宽度逐字换行（适配中文简介） */
-    private List<String> wrapText(String s, int maxW) {
-        List<String> lines = new ArrayList<>();
-        StringBuilder cur = new StringBuilder();
-        for (int i = 0; i < s.length(); i++) {
-            char c = s.charAt(i);
-            if (cur.length() > 0 && font.width(cur.toString() + c) > maxW) {
-                lines.add(cur.toString());
-                cur.setLength(0);
-            }
-            cur.append(c);
-        }
-        if (cur.length() > 0) lines.add(cur.toString());
-        return lines;
-    }
-
-    private void buyMyth(String skinId) {
-        if (minecraft.player == null) return;
-        int shards = CS2InventoryComponent.KEY.get(minecraft.player).getMythicShards();
-        if (shards < MYTH_PRICE) {
-            tell("§c神话碎片不足，需要 " + MYTH_PRICE + " 枚");
-            return;
-        }
-        ClientPlayNetworking.send(new MythicShopBuyC2SPayload(skinId));
-    }
-
-    // ───────────────────────── 每日商店 ─────────────────────────
-
-    private void refreshDailyData() {
-        dailyRows.clear();
-        try {
-            com.google.gson.JsonObject root = com.google.gson.JsonParser
-                    .parseString(CS2ShopScreen.getDailyShopCache()).getAsJsonObject();
-            if (root.has("items")) {
-                for (var el : root.getAsJsonArray("items")) {
-                    com.google.gson.JsonObject o = el.getAsJsonObject();
-                    int slot = o.get("slot").getAsInt();
-                    String itemId = o.get("itemId").getAsString();
-                    String itemType = o.get("itemType").getAsString();
-                    int quality = o.get("quality").getAsInt();
-                    int price = o.get("price").getAsInt();
-                    boolean purchased = o.has("purchased") && o.get("purchased").getAsBoolean();
-                    String name = "musicbox".equals(itemType)
-                            ? musicBoxName(itemId.substring("musicbox/".length()))
-                            : CS2SkinInfo.getName(itemId);
-                    String desc = "musicbox".equals(itemType)
-                            ? ""
-                            : CS2SkinInfo.getDescription(itemId);
-                    dailyRows.add(new DailyRow(slot, itemType, quality, price, purchased, name, desc,
-                            "musicbox".equals(itemType) ? null : itemId));
-                }
-            }
-        } catch (Exception ignored) {}
-        clampPages();
-    }
-
-    private void renderDailyTab(GuiGraphics g, int mouseX, int mouseY) {
-        marketHits.clear();
-        int cx = panelX + 8;
-        int cw = panelW - 16;
-        int cy = panelY + tabH + 6;
-        int py = panelY + panelH - 42;
-
-        g.drawString(font, "每日 00:00 刷新  |  下次刷新: " + nextRefreshCountdown(),
-                cx, cy, 0xFF88AACC, false);
-
-        int gy = cy + 16;
-        int gap = 6;
-        int cellW = (cw - gap * (DAILY_COLS - 1)) / DAILY_COLS;
-        int cellH = (py - 6 - gy - gap) / 2;
-
-        if (dailyRows.isEmpty()) {
-            g.drawString(font, "暂无每日商品", cx, gy + 10, TEXT_DIM, false);
-        } else {
-            int start = dailyPage * DAILY_PER_PAGE;
-            for (int i = 0; i < DAILY_PER_PAGE; i++) {
-                int idx = start + i;
-                if (idx >= dailyRows.size()) break;
-                int col = i % DAILY_COLS, row = i / DAILY_COLS;
-                int ix = cx + col * (cellW + gap), iy = gy + row * (cellH + gap);
-                DailyRow d = dailyRows.get(idx);
-                boolean hov = mouseX >= ix && mouseX < ix + cellW && mouseY >= iy && mouseY < iy + cellH;
-                int qCol = (d.quality >= 0 && d.quality < QUALITY_COLORS.length) ? QUALITY_COLORS[d.quality] : OUTLINE;
-                g.fill(ix, iy, ix + cellW, iy + cellH, hov ? CELL_HOVER : CELL_BG);
-                g.renderOutline(ix, iy, cellW, cellH, qCol);
-
-                // 名称
-                g.drawCenteredString(font, truncate(d.name, cellW - 6), ix + cellW / 2, iy + 5, TEXT_COLOR);
-
-                // 皮肤贴图（音乐盒无贴图，跳过）
-                int iconSize = Math.min(cellW - 10, 36);
-                int curY = iy + 15;
-                if (d.skinId != null) {
-                    drawSkinIcon(g, d.skinId, ix + (cellW - iconSize) / 2, curY, iconSize);
-                    curY += iconSize + 2;
-                }
-
-                // 品质标签
-                if (d.quality >= 0 && d.quality < QUALITY_NAMES.length) {
-                    String typeTag = "musicbox".equals(d.itemType) ? "音乐盒" : "皮肤";
-                    g.drawCenteredString(font, "[" + QUALITY_NAMES[d.quality] + "·" + typeTag + "]",
-                            ix + cellW / 2, curY, qCol);
-                    curY += font.lineHeight + 2;
-                }
-
-                // 灰字介绍（自动换行，最多 2 行）
-                if (d.desc != null && !d.desc.isEmpty()) {
-                    List<String> lines = wrapText(d.desc, cellW - 8);
-                    int shown = Math.min(lines.size(), 2);
-                    for (int L = 0; L < shown; L++) {
-                        g.drawCenteredString(font, lines.get(L), ix + cellW / 2, curY, 0xFF888888);
-                        curY += font.lineHeight + 1;
-                    }
-                    if (lines.size() > shown) {
-                        g.drawCenteredString(font, "…", ix + cellW / 2, curY, 0xFF888888);
-                        curY += font.lineHeight + 1;
-                    }
-                }
-
-                // 价格 + 购买/已购买（底部）
-                g.drawString(font, d.price + " 货币", ix + 4, iy + cellH - 12, GOLD, false);
-                if (d.purchased) {
-                    String lbl = "已购买";
-                    g.drawString(font, lbl, ix + cellW - 4 - font.width(lbl), iy + cellH - 12, TEXT_DIM, false);
-                } else {
-                    String lbl = "购买";
-                    g.drawString(font, lbl, ix + cellW - 4 - font.width(lbl), iy + cellH - 12, 0xFF44FF44, false);
-                    marketHits.add(new MarketHit(ix, iy, cellW, cellH, "dbuy:" + d.slot, null, null));
-                }
-            }
-        }
-        renderPagination(g, mouseX, mouseY, cx, py, cw, dailyPage, pageCount(dailyRows.size()), "d");
-    }
-
-    private void buyDaily(int slot) {
-        if (minecraft.player == null) return;
-        for (DailyRow d : dailyRows) {
-            if (d.slot == slot) {
-                if (d.purchased) { tell("§c今日已购买过该商品"); return; }
-                int coins = PlayerEconomyManager.getCoinNum(minecraft.player);
-                if (coins < d.price) { tell("§c货币不足，需要 " + d.price + " 货币"); return; }
-                break;
-            }
-        }
-        ClientPlayNetworking.send(new DailyShopBuyC2SPayload(slot));
-    }
-
     private static String nextRefreshCountdown() {
         java.time.LocalDateTime now = java.time.LocalDateTime.now();
         java.time.LocalDateTime next = now.toLocalDate().plusDays(1).atStartOfDay();
         long secs = java.time.Duration.between(now, next).getSeconds();
         return String.format("%02d:%02d:%02d", secs / 3600, (secs % 3600) / 60, secs % 60);
     }
-
-    // ───────────────────────── 名称解析 ─────────────────────────
 
     private static String boxName(String id) {
         String n = CS2ClientBoxCache.getBoxName(id);
@@ -1073,61 +1057,57 @@ public class ShopScreen extends Screen {
         if (minecraft.player != null) minecraft.player.displayClientMessage(Component.literal(msg), true);
     }
 
-    private void renderPlaceholder(GuiGraphics graphics, int x, int y, int w, String title, String desc) {
-        graphics.drawCenteredString(font, title + " · 建设中", x + w / 2, y + 40, TEXT_COLOR);
-        graphics.drawCenteredString(font, desc, x + w / 2, y + 60, TEXT_DIM);
-    }
-
     private String truncate(String s, int maxW) {
-        if (font.width(s) <= maxW) return s;
-        String t = s;
-        while (!t.isEmpty() && font.width(t + "…") > maxW) {
-            t = t.substring(0, t.length() - 1);
-        }
-        return t.isEmpty() ? "…" : t + "…";
+        return VintageTrainTicketTheme.clampText(font, s, maxW);
     }
 
     @Override
     public boolean mouseClicked(double mouseX, double mouseY, int button) {
-        // 自由市场上架时，价格输入框优先
         if (tab == Tab.MARKET && listingMode && priceInputBox != null && priceInputBox.isVisible()
                 && priceInputBox.mouseClicked(mouseX, mouseY, button)) {
             return true;
         }
 
-        // 分页切换
-        int each = panelW / TAB_LABELS.length;
-        if (mouseY >= panelY && mouseY < panelY + tabH) {
-            int idx = (int) ((mouseX - panelX) / each);
-            if (idx >= 0 && idx < Tab.values().length) {
-                tab = Tab.values()[idx];
-                shopCells.clear();
-                listingMode = false;
-                sellMode = false;
-                if (priceInputBox != null) priceInputBox.setVisible(false);
-                if (tab == Tab.MARKET) {
-                    ClientPlayNetworking.send(new BlackMarketSyncRequestC2SPayload());
-                    refreshMarketData();
-                } else if (tab == Tab.MYTH) {
-                    refreshMythData();
-                } else if (tab == Tab.DAILY) {
-                    ClientPlayNetworking.send(new DailyShopSyncRequestC2SPayload());
-                    refreshDailyData();
+        // 顶部 4 分页切换
+        int gap = 4;
+        int each = (contentW - gap * (TAB_LABELS.length - 1)) / TAB_LABELS.length;
+        if (mouseY >= tabY && mouseY < tabY + tabH && mouseX >= contentX && mouseX < contentX + contentW) {
+            for (int i = 0; i < TAB_LABELS.length; i++) {
+                int tx = contentX + i * (each + gap);
+                int tw = (i == TAB_LABELS.length - 1) ? (contentX + contentW - tx) : each;
+                if (mouseX >= tx && mouseX < tx + tw) {
+                    tab = Tab.values()[i];
+                    shopCells.clear();
+                    listingMode = false;
+                    sellMode = false;
+                    if (priceInputBox != null) priceInputBox.setVisible(false);
+                    if (tab == Tab.MARKET) {
+                        ClientPlayNetworking.send(new BlackMarketSyncRequestC2SPayload());
+                        refreshMarketData();
+                    } else if (tab == Tab.MYTH) {
+                        refreshMythData();
+                    } else if (tab == Tab.DAILY) {
+                        ClientPlayNetworking.send(new DailyShopSyncRequestC2SPayload());
+                        refreshDailyData();
+                    }
+                    Minecraft.getInstance().getSoundManager().play(
+                            SimpleSoundInstance.forUI(SoundEvents.UI_BUTTON_CLICK, 1.05f));
+                    return true;
                 }
-                return true;
             }
         }
 
         if (tab == Tab.SHOP) {
-            int x = panelX + 8;
-            int catW = 56, catGap = 6;
-            // 与 renderShopTab 中分类按钮绘制位置对齐：顶部 = contentY + 22 - 20 = panelY + tabH + 6
-            int cy = panelY + tabH + 4 + 22 - 20;
+            int x = contentX + 6;
+            int cy = contentY + 5;
+            int catW = 50, catGap = 5;
             for (int i = 0; i < CATEGORY_LABELS.length; i++) {
                 int cx = x + i * (catW + catGap);
-                if (mouseX >= cx && mouseX < cx + catW && mouseY >= cy && mouseY < cy + 18) {
+                if (mouseX >= cx && mouseX < cx + catW && mouseY >= cy && mouseY < cy + 16) {
                     category = i;
                     shopCells.clear();
+                    Minecraft.getInstance().getSoundManager().play(
+                            SimpleSoundInstance.forUI(SoundEvents.UI_BUTTON_CLICK, 1.08f));
                     return true;
                 }
             }

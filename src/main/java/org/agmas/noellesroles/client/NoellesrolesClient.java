@@ -236,6 +236,9 @@ public class NoellesrolesClient implements ClientModInitializer {
     public void onInitializeClient() {
         org.agmas.noellesroles.game.apocalypse.client.ApocalypseClient.register();
         org.agmas.noellesroles.client.transition.RoleTransitionClient.register();
+        org.agmas.noellesroles.client.hud.CorruptCopSpawnHud.register();
+        org.agmas.noellesroles.client.hud.SnowHunterRadarHud.register();
+        org.agmas.noellesroles.client.hud.WarehouseHoldKeyHud.register();
         org.agmas.noellesroles.client.transition.LooseEndCinematicClient.register();
         org.agmas.noellesroles.client.roulette.RouletteClient.register();
         RouletteDevilClient.register();

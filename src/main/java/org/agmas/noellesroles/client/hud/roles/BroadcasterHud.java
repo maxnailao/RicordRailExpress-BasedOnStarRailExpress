@@ -15,11 +15,20 @@ import java.util.List;
 
 public class BroadcasterHud {
 
+    private static int occupiedBottomY = 0;
+
+    /** 返回当前顶部中央广播栏占用的最底端 Y 坐标（无广播时为 0），供下方播报动画定位防重叠。 */
+    public static int getOccupiedBottomY() {
+        return occupiedBottomY;
+    }
+
     public static void renderBroadcast(FakeGuiGraphics context, DeltaTracker tickCounter) {
         // 广播消息渲染（所有玩家可见）
         Minecraft client = Minecraft.getInstance();
-        if (client.player == null || client.level == null)
+        if (client.player == null || client.level == null) {
+            occupiedBottomY = 0;
             return;
+        }
         long nowTime = client.level.getGameTime();
         if (NoellesrolesClient.currentBroadcastMessage != null) {
             if (NoellesrolesClient.currentBroadcastMessage.size() > 0) {
@@ -31,6 +40,9 @@ public class BroadcasterHud {
             int screenWidth = context.guiWidth();
             int screenHeight = context.guiHeight();
             int count = NoellesrolesClient.currentBroadcastMessage.size();
+            if (count == 0) {
+                occupiedBottomY = 0;
+            }
             Font font = client.font;
             for (int i = 0; i < count; i++) {
                 if (i >= 1 && (y >= (screenHeight / 2 - 40) || i >= 4) && i < count - 1) {
@@ -85,6 +97,11 @@ public class BroadcasterHud {
                 }
                 y += totalHeight + padding * 2 + 4;
             }
+            if (count > 0) {
+                occupiedBottomY = y;
+            }
+        } else {
+            occupiedBottomY = 0;
         }
     }
 

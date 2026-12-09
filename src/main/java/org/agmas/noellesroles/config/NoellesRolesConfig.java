@@ -1037,6 +1037,8 @@ public class NoellesRolesConfig implements ConfigData {
     public int dreamPickaxePrice = 90;
     /** Dream - 船价格 */
     public int dreamBoatPrice = 100;
+    /** Dream - 范围关灯价格 */
+    public int dreamBlackoutPrice = 100;
 
     /**
      * 地图列表匹配规则，与 {@link SpawnInfo#map} 的语义保持一致：

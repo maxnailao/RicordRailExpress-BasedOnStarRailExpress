@@ -12,6 +12,7 @@ import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.entity.player.Player;
 import org.agmas.noellesroles.component.ModComponents;
 import org.agmas.noellesroles.packet.BroadcastMessageS2CPacket;
+import org.agmas.noellesroles.packet.SnowHunterRadarS2CPacket;
 import org.jetbrains.annotations.NotNull;
 import org.ladysnake.cca.api.v3.component.ComponentKey;
 import org.ladysnake.cca.api.v3.component.tick.ClientTickingComponent;
@@ -41,9 +42,13 @@ public class SnowHunterPlayerComponent implements RoleComponent, ServerTickingCo
 
     @Override
     public void init() {
+        boolean wasActive = skillActiveTicks > 0;
         skillActiveTicks = 0;
         skillCooldownTicks = 0;
         sync();
+        if (wasActive && player instanceof ServerPlayer sp) {
+            broadcastRadarStopIfNoneActive(sp);
+        }
     }
 
     @Override
@@ -58,13 +63,32 @@ public class SnowHunterPlayerComponent implements RoleComponent, ServerTickingCo
     public void activateSkill() {
         skillActiveTicks = SKILL_DURATION;
         sync();
-        // 全场通报技能
+        // 全场通报技能 + 向全员下发顶部雷达扫描动画
         if (player instanceof ServerPlayer sp) {
             Component broadcastMsg = Component.translatable("message.noellesroles.snow_hunter.skill_broadcast")
                     .withStyle(ChatFormatting.RED);
+            SnowHunterRadarS2CPacket radarPacket = new SnowHunterRadarS2CPacket(SKILL_DURATION);
             for (ServerPlayer target : sp.serverLevel().getServer().getPlayerList().getPlayers()) {
                 ServerPlayNetworking.send(target, new BroadcastMessageS2CPacket(broadcastMsg));
+                ServerPlayNetworking.send(target, radarPacket);
             }
+        }
+    }
+
+    private void broadcastRadarStopIfNoneActive(ServerPlayer sp) {
+        var server = sp.serverLevel().getServer();
+        if (server == null) return;
+        for (ServerPlayer other : server.getPlayerList().getPlayers()) {
+            if (other != sp && GameUtils.isPlayerAliveAndSurvival(other)) {
+                SnowHunterPlayerComponent otherComp = ModComponents.SNOW_HUNTER.getNullable(other);
+                if (otherComp != null && otherComp.isSkillActive()) {
+                    return;
+                }
+            }
+        }
+        SnowHunterRadarS2CPacket stopPacket = new SnowHunterRadarS2CPacket(0);
+        for (ServerPlayer target : server.getPlayerList().getPlayers()) {
+            ServerPlayNetworking.send(target, stopPacket);
         }
     }
 
@@ -76,8 +100,22 @@ public class SnowHunterPlayerComponent implements RoleComponent, ServerTickingCo
     public void serverTick() {
         if (!(player instanceof ServerPlayer sp)) return;
         SREGameWorldComponent gameWorld = SREGameWorldComponent.KEY.get(sp.level());
-        if (!gameWorld.isRunning()) return;
-        if (!GameUtils.isPlayerAliveAndSurvival(sp)) return;
+        if (!gameWorld.isRunning()) {
+            if (skillActiveTicks > 0) {
+                skillActiveTicks = 0;
+                sync();
+                broadcastRadarStopIfNoneActive(sp);
+            }
+            return;
+        }
+        if (!GameUtils.isPlayerAliveAndSurvival(sp)) {
+            if (skillActiveTicks > 0) {
+                skillActiveTicks = 0;
+                sync();
+                broadcastRadarStopIfNoneActive(sp);
+            }
+            return;
+        }
 
         if (skillActiveTicks > 0) {
             skillActiveTicks--;

@@ -93,6 +93,8 @@ public class ModPackets {
                 LotteryMachineResultS2CPacket.CODEC);
         PayloadTypeRegistry.playC2S().register(WheelchairMoveC2SPacket.ID, WheelchairMoveC2SPacket.CODEC);
         PayloadTypeRegistry.playS2C().register(BroadcastMessageS2CPacket.ID, BroadcastMessageS2CPacket.CODEC);
+        PayloadTypeRegistry.playS2C().register(CorruptCopSpawnS2CPacket.ID, CorruptCopSpawnS2CPacket.CODEC);
+        PayloadTypeRegistry.playS2C().register(SnowHunterRadarS2CPacket.ID, SnowHunterRadarS2CPacket.CODEC);
         // 枪械射击弹道轨迹（S2C）
         PayloadTypeRegistry.playS2C().register(org.agmas.noellesroles.gunfx.GunTracerS2CPacket.ID,
                 org.agmas.noellesroles.gunfx.GunTracerS2CPacket.CODEC);

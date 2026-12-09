@@ -4003,13 +4003,13 @@ public class RoleShopHandler {
             boatDisplay.set(DataComponents.LORE, new ItemLore(boatLore));
             DREAM_SHOP.add(new ShopEntry(boatDisplay,
                     dreamConfig.dreamBoatPrice, ShopEntry.Type.TOOL));
-            // 范围关灯 - 关灯配置价格 * 150/120：购买即以自己为中心熄灭半径 30 格的灯，冷却与普通关灯一致
-            ItemStack blackoutDisplay = TMMItems.BLACKOUT.getDefaultInstance();
+            // 范围关灯 - 100金币：购买即以自己为中心熄灭半径 30 格内的灯，并仅影响范围内玩家，冷却与普通关灯一致
+            ItemStack blackoutDisplay = ModItems.AREA_BLACKOUT.getDefaultInstance();
             DREAM_SHOP.add(new ShopEntry(blackoutDisplay,
-                    SREConfig.instance().blackoutPrice * 150 / 120, ShopEntry.Type.TOOL) {
+                    dreamConfig.dreamBlackoutPrice, ShopEntry.Type.TOOL) {
                 @Override
                 public boolean onBuy(@NotNull Player player) {
-                    if (player.getCooldowns().isOnCooldown(TMMItems.BLACKOUT)) {
+                    if (player.getCooldowns().isOnCooldown(ModItems.AREA_BLACKOUT)) {
                         return false;
                     }
                     SREWorldBlackoutComponent blackout = SREWorldBlackoutComponent.KEY.get(player.level());
@@ -4018,8 +4018,8 @@ public class RoleShopHandler {
                     }
                     int radius = Math.max(1, org.agmas.noellesroles.config.NoellesRolesConfig.instance().dreamBlackoutRadius);
                     blackout.triggerBlackout(player.blockPosition(), radius, true,
-                            GameConstants.getBlackoutMaxDuration());
-                    player.getCooldowns().addCooldown(TMMItems.BLACKOUT,
+                            SREWorldBlackoutComponent.getMaxDuration(player.level()));
+                    player.getCooldowns().addCooldown(ModItems.AREA_BLACKOUT,
                             Math.max(60 * 20, GameConstants.getBlackoutCooldownGlobal()));
                     return true;
                 }

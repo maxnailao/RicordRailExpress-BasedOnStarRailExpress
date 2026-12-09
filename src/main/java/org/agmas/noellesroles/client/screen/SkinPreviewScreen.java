@@ -1,127 +1,237 @@
 package org.agmas.noellesroles.client.screen;
 
 import io.wifi.starrailexpress.cca.CS2InventoryComponent;
+import io.wifi.starrailexpress.cca.SREPlayerSkinsComponent;
+import io.wifi.starrailexpress.client.render.entity.HatFeatureRenderer;
+import io.wifi.starrailexpress.client.util.SkinAssetIndex;
 import io.wifi.starrailexpress.content.musicbox.MusicBox;
-import io.wifi.starrailexpress.content.musicbox.MusicBoxPlayerComponent;
 import io.wifi.starrailexpress.content.musicbox.MusicBoxRegistry;
 import io.wifi.starrailexpress.index.SREDataComponentTypes;
 import io.wifi.starrailexpress.index.TMMItems;
 import io.wifi.starrailexpress.util.ItemSkinManager;
+import net.fabricmc.fabric.api.client.networking.v1.ClientPlayNetworking;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphics;
-import net.minecraft.client.gui.components.Button;
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.client.resources.sounds.SimpleSoundInstance;
 import net.minecraft.client.resources.sounds.SoundInstance;
 import net.minecraft.network.chat.Component;
+import net.minecraft.sounds.SoundEvents;
+import net.minecraft.util.Mth;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
 import org.agmas.noellesroles.cs2.CS2SkinInfo;
+import org.agmas.noellesroles.cs2.network.EquipSkinC2SPayload;
+import org.jetbrains.annotations.Nullable;
 
 import java.util.ArrayList;
 import java.util.Comparator;
+import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
 
 /**
- * 皮肤预览界面
+ * 复古列车 · 皮肤与音乐盒全图鉴界面（替代原饰品工坊）。
  * <p>
- * 展示全部武器皮肤 / 刀皮 / 帽子 / 音乐盒（无论是否已拥有均可预览），按品质降序排列。
- * 已拥有的项目左上角标有绿点；点击音乐盒可试听 MVP 片段；右侧详情面板放大预览选中项。
+ * 透明复古火车票风格：
+ * <ul>
+ *     <li>左侧分类存根栏：全部 / 刀 / 枪 / 手雷 / 棒球棍 / 帽子 / 音乐盒；</li>
+ *     <li>中间藏品网格：按品质与拥有状态排布，含已拥有绿印标记；</li>
+ *     <li>右侧预览舱：选中武器/帽子时展示 360° 鼠标可自由拖拽的 3D 人物实时预览（已拥有可一键装备）；
+ *         选中音乐盒时展示复古黑胶唱盘，必须点击「试听预览」按钮才会播放，绝不选中即自动播放。</li>
+ * </ul>
  * </p>
  */
 public class SkinPreviewScreen extends Screen {
 
-    private static final int BG_COLOR = 0xE60C1020;
-    private static final int PANEL_COLOR = 0xC0161B30;
-    private static final int CARD_BG = 0x30FFFFFF;
-    private static final int CARD_HOVER = 0x50FFFFFF;
-    private static final int TEXT_COLOR = 0xFFFFFFFF;
-    private static final int TEXT_DIM = 0xFF999999;
-
-    private static final int[] QUALITY_COLORS = {
-            0xFFEEEEEE, 0xFF33FF55, 0xFFAAAAFF, 0xFFAA55FF, 0xFFFFAA55, 0xFFFF3F3F,
+    private static final int[] RAW_QUALITY_COLORS = {
+            0xFFEEEEEE, 0xFF33FF55, 0xFFAAAAFF, 0xFFAA55FF, 0xFFFFAA55, 0xFFFF3F3F, 0xFF8B7A2E
     };
-    private static final String[] QUALITY_NAMES = {"普通", "罕见", "稀有", "史诗", "传说", "不可思议"};
 
-    /** 预览排除：双形态特别皮肤的内部切换变体（暗星 / 恶魔之刃举刀 / 圣宣，非独立皮肤） */
     private static final Set<String> PREVIEW_EXCLUDED_SKINS = Set.of(
             "knife/knife_anxing_1", "knife/knife_anxing_2",
             "knife/knife_emozhidao_2",
             "revolver/revolver_shengxuan_1", "revolver/revolver_shengxuan_2",
             "revolver/revolver_jianshouzhe_1", "revolver/revolver_jianshouzhe_2");
 
+    private enum Category {
+        ALL("全部图鉴"),
+        KNIFE("刀皮"),
+        REVOLVER("枪皮"),
+        GRENADE("手雷"),
+        BAT("棒球棍"),
+        HAT("帽子"),
+        MUSIC("音乐盒");
+
+        final String label;
+
+        Category(String label) {
+            this.label = label;
+        }
+    }
+
+    private static final Category[] CATEGORIES = Category.values();
+
     private static class Entry {
         String type;    // "skin" | "music"
-        String id;      // skinId 或 musicbox id
+        String id;
         String name;
         String desc;
         int quality;    // 音乐盒为 -1
-        boolean owned;  // 是否已拥有（仅用于角标标记，不影响预览）
+        boolean owned;
     }
 
+    @Nullable
+    private final Screen parent;
+    @Nullable
+    private final String initialSkinId;
+
+    private final List<Entry> allEntries = new ArrayList<>();
     private final List<Entry> entries = new ArrayList<>();
+    private final Map<Integer, Float> cardHoverAnim = new HashMap<>();
+
+    private Category selectedCategory = Category.ALL;
     private int selectedIndex = -1;
     private int scrollOffset = 0;
-    private SoundInstance currentPreviewSound = null;   // 当前试听音，用于切换/退出时停止，避免重叠
 
-    private int cardSize = 56;
-    private int cardGap = 6;
-    private int cols;
-    private int gridStartX = 16;
-    private int gridStartY = 40;
-    private int panelX;
+    // 音乐盒试听状态（仅点击试听按钮触发，选中时不自动播放）
+    private SoundInstance currentPreviewSound = null;
+    private String playingMusicId = null;
+
+    // 360° 3D 人物自由拖拽状态
+    private boolean draggingPreview = false;
+    private boolean userDraggedPreview = false;
+    private float previewYaw = -24.0f;
+    private float previewPitch = 4.0f;
+    private double lastDragX, lastDragY;
+
+    // 布局参数
+    private int ticketX, ticketY, ticketW, ticketH;
+    private int headerH = 32;
+    private int footerH = 30;
+    private int contentTop, contentBottom;
+
+    private int sidebarX, sidebarW;
+    private static final int SIDEBAR_ROW_H = 20;
+    private float sidebarIndicatorY = -1.0f;
+
+    private int gridX, gridY, gridW, gridH;
+    private int detailX, detailY, detailW, detailH;
+    private final int cardW = 46;
+    private final int cardH = 52;
+    private final int cardGap = 4;
+    private int cols = 4;
+    private boolean draggingScrollbar = false;
+
+    private float openAnim = 0.0f;
+    private float stampAnim = 0.0f;
+    private String stampText = "";
+    private int stampColor = VintageTrainTicketTheme.STAMP_GREEN;
+
+    private VintageTrainTicketTheme.TicketButton detailActionBtn;
 
     public SkinPreviewScreen() {
-        super(Component.literal("皮肤预览"));
+        this(null, null);
+    }
+
+    public SkinPreviewScreen(@Nullable Screen parent) {
+        this(parent, null);
+    }
+
+    public SkinPreviewScreen(@Nullable Screen parent, @Nullable String initialSkinId) {
+        super(Component.literal("复古列车 · 皮肤图鉴"));
+        this.parent = parent;
+        this.initialSkinId = initialSkinId;
     }
 
     @Override
     protected void init() {
         super.init();
-        panelX = width * 2 / 3;
-        cols = (panelX - gridStartX - 16) / (cardSize + cardGap);
-        if (cols < 1) cols = 1;
+        openAnim = 0.0f;
 
-        addRenderableWidget(Button.builder(Component.literal("< 返回仓库"), b ->
-                minecraft.setScreen(new CS2WarehouseScreen()))
-                .pos(8, height - 28).size(80, 20).build());
-        addRenderableWidget(Button.builder(Component.literal("关闭"), b ->
-                minecraft.setScreen(null))
-                .pos(width - 68, height - 28).size(60, 20).build());
+        int desiredW = Math.min(Math.round(width * 0.78f), 478);
+        int desiredH = Math.min(Math.round(height * 0.78f), 272);
+        ticketW = Math.min(width - 36, Math.max(310, desiredW));
+        ticketH = Math.min(height - 28, Math.max(198, desiredH));
+        if (ticketW > width - 16) ticketW = Math.max(240, width - 16);
+        if (ticketH > height - 16) ticketH = Math.max(170, height - 16);
+        ticketX = (width - ticketW) / 2;
+        ticketY = (height - ticketH) / 2;
 
-        rebuildEntries();
+        contentTop = ticketY + headerH;
+        contentBottom = ticketY + ticketH - footerH;
+
+        sidebarW = Mth.clamp(ticketW / 6 + 6, 72, 88);
+        sidebarX = ticketX + 9;
+
+        detailW = Mth.clamp(ticketW / 3 - 14, 114, 142);
+        detailX = ticketX + ticketW - detailW - 10;
+        detailY = contentTop + 3;
+        detailH = Math.max(60, contentBottom - detailY - 3);
+
+        gridX = sidebarX + sidebarW + 10;
+        gridY = contentTop + 16;
+        gridW = Math.max(64, detailX - gridX - 14);
+        gridH = Math.max(40, contentBottom - gridY - 3);
+        cols = Math.max(1, (gridW - 6) / (cardW + cardGap));
+
+        int btnY = ticketY + ticketH - 24;
+        String backLabel = parent != null ? "◀ 返回" : "◀ 返回仓库";
+        addRenderableWidget(new VintageTrainTicketTheme.TicketButton(
+                ticketX + 12, btnY, 64, 16, Component.literal(backLabel),
+                b -> {
+                    stopPreview();
+                    minecraft.setScreen(parent != null ? parent : new CS2WarehouseScreen());
+                },
+                VintageTrainTicketTheme.ButtonStyle.BRASS));
+
+        addRenderableWidget(new VintageTrainTicketTheme.TicketButton(
+                ticketX + ticketW - 62, btnY, 50, 16, Component.literal("关闭"),
+                b -> {
+                    stopPreview();
+                    minecraft.setScreen(null);
+                },
+                VintageTrainTicketTheme.ButtonStyle.BRASS));
+
+        detailActionBtn = new VintageTrainTicketTheme.TicketButton(
+                detailX + 6, detailY + detailH - 21, detailW - 12, 16,
+                Component.literal("♪ 试听预览"),
+                b -> onDetailActionClicked(),
+                VintageTrainTicketTheme.ButtonStyle.PRIMARY);
+        addRenderableWidget(detailActionBtn);
+
+        rebuildAllEntries();
+        if (initialSkinId != null && !initialSkinId.isEmpty()) {
+            selectInitialSkin(initialSkinId);
+        } else {
+            applyFilter();
+        }
+        updateDetailButton();
     }
 
-    private void rebuildEntries() {
-        entries.clear();
-        selectedIndex = -1;
+    private void rebuildAllEntries() {
+        allEntries.clear();
         var player = Minecraft.getInstance().player;
-        if (player == null) return;
-        CS2InventoryComponent inv = CS2InventoryComponent.KEY.get(player);
-
-        // 已拥有集合（仅用于角标标记，未拥有同样可预览）
         Set<String> ownedSkins = new HashSet<>();
-        for (Map.Entry<String, Integer> e : inv.getSkins().entrySet()) {
-            if (e.getValue() != null && e.getValue() > 0) ownedSkins.add(e.getKey());
-        }
         Set<String> ownedMusic = new HashSet<>();
-        for (Map.Entry<String, Integer> e : inv.getMusicBoxes().entrySet()) {
-            if (e.getValue() != null && e.getValue() > 0) ownedMusic.add(e.getKey());
+        if (player != null) {
+            CS2InventoryComponent inv = CS2InventoryComponent.KEY.get(player);
+            for (Map.Entry<String, Integer> e : inv.getSkins().entrySet()) {
+                if (e.getValue() != null && e.getValue() > 0) ownedSkins.add(e.getKey());
+            }
+            for (Map.Entry<String, Integer> e : inv.getMusicBoxes().entrySet()) {
+                if (e.getValue() != null && e.getValue() > 0) ownedMusic.add(e.getKey());
+            }
         }
 
-        // 全量皮肤：遍历注册表，无论是否拥有都列出（玩偶帽、暗星切换形态不预览）
         for (var typeEntry : ItemSkinManager.getSkins().entrySet()) {
             String itemType = typeEntry.getKey();
-            // 玩家玩偶帽整个类别不参与预览
-            if ("hat".equalsIgnoreCase(itemType)) continue;
             for (var skinEntry : typeEntry.getValue().entrySet()) {
                 String skinName = skinEntry.getKey();
                 if ("default".equalsIgnoreCase(skinName)) continue;
                 String skinId = itemType + "/" + skinName;
-                // 双形态切换变体（暗星/圣宣，非独立皮肤）不预览
                 if (PREVIEW_EXCLUDED_SKINS.contains(skinId)) continue;
                 Entry entry = new Entry();
                 entry.type = "skin";
@@ -130,176 +240,463 @@ public class SkinPreviewScreen extends Screen {
                 entry.desc = CS2SkinInfo.getDescription(skinId);
                 entry.quality = colorToQuality(skinEntry.getValue().getColor());
                 entry.owned = ownedSkins.contains(skinId);
-                entries.add(entry);
+                allEntries.add(entry);
             }
         }
 
-        // 全量音乐盒：遍历注册表，无论是否拥有都列出
         for (MusicBox box : MusicBoxRegistry.getAll()) {
             Entry entry = new Entry();
             entry.type = "music";
             entry.id = box.id();
             entry.name = box.displayName().getString();
-            entry.desc = "点击试听 MVP 片段";
+            entry.desc = "点击下方「试听预览」播放 MVP 片段";
             entry.quality = -1;
             entry.owned = ownedMusic.contains(box.id());
-            entries.add(entry);
+            allEntries.add(entry);
         }
 
-        // 按品质降序（音乐盒排在最后），同品质按类型、名称稳定排序
-        entries.sort(Comparator.comparingInt((Entry en) -> en.quality).reversed()
+        allEntries.sort(Comparator
+                .comparingInt((Entry en) -> en.owned ? 0 : 1)
+                .thenComparing(Comparator.comparingInt((Entry en) -> en.quality).reversed())
                 .thenComparing(en -> en.type)
                 .thenComparing(en -> en.name));
     }
 
+    private void selectInitialSkin(String skinId) {
+        if (skinId.startsWith("knife/")) selectedCategory = Category.KNIFE;
+        else if (skinId.startsWith("revolver/") || skinId.startsWith("gun/")) selectedCategory = Category.REVOLVER;
+        else if (skinId.startsWith("grenade/")) selectedCategory = Category.GRENADE;
+        else if (skinId.startsWith("bat/")) selectedCategory = Category.BAT;
+        else if (skinId.startsWith("hat/")) selectedCategory = Category.HAT;
+        else selectedCategory = Category.ALL;
+
+        applyFilter();
+        for (int i = 0; i < entries.size(); i++) {
+            if (skinId.equals(entries.get(i).id)) {
+                selectedIndex = i;
+                int row = i / Math.max(1, cols);
+                scrollOffset = Math.max(0, Math.min(row, maxScrollRows()));
+                return;
+            }
+        }
+    }
+
+    private void applyFilter() {
+        entries.clear();
+        cardHoverAnim.clear();
+        for (Entry en : allEntries) {
+            if (matchesCategory(en, selectedCategory)) {
+                entries.add(en);
+            }
+        }
+        selectedIndex = entries.isEmpty() ? -1 : 0;
+        scrollOffset = 0;
+        stopPreview();
+        updateDetailButton();
+    }
+
+    private static boolean matchesCategory(Entry en, Category cat) {
+        if (cat == Category.ALL) return true;
+        if (cat == Category.MUSIC) return "music".equals(en.type);
+        if (!"skin".equals(en.type) || en.id == null) return false;
+        return switch (cat) {
+            case KNIFE -> en.id.startsWith("knife/");
+            case REVOLVER -> en.id.startsWith("revolver/") || en.id.startsWith("gun/");
+            case GRENADE -> en.id.startsWith("grenade/");
+            case BAT -> en.id.startsWith("bat/");
+            case HAT -> en.id.startsWith("hat/");
+            default -> true;
+        };
+    }
+
     private int colorToQuality(int rawColor) {
         int color = rawColor | 0xFF000000;
-        for (int i = 0; i < QUALITY_COLORS.length; i++) {
-            if (QUALITY_COLORS[i] == color) return i;
+        for (int i = 0; i < RAW_QUALITY_COLORS.length; i++) {
+            if (RAW_QUALITY_COLORS[i] == color) return i;
         }
         return 0;
     }
 
+    private Entry currentSelected() {
+        if (selectedIndex < 0 || selectedIndex >= entries.size()) return null;
+        return entries.get(selectedIndex);
+    }
+
+    private boolean isMusicPlaying(String musicId) {
+        if (currentPreviewSound == null || playingMusicId == null || !playingMusicId.equals(musicId)) {
+            return false;
+        }
+        var mc = Minecraft.getInstance();
+        return mc.getSoundManager() != null && mc.getSoundManager().isActive(currentPreviewSound);
+    }
+
+    private boolean isSkinEquipped(String skinId) {
+        var player = Minecraft.getInstance().player;
+        if (player == null || skinId == null || !skinId.contains("/")) return false;
+        String[] parts = skinId.split("/", 2);
+        String eq = SREPlayerSkinsComponent.KEY.get(player).getEquippedSkin(parts[0]);
+        return parts[1].equalsIgnoreCase(eq);
+    }
+
+    private void updateDetailButton() {
+        if (detailActionBtn == null) return;
+        Entry en = currentSelected();
+        if (en == null) {
+            detailActionBtn.visible = false;
+            return;
+        }
+        detailActionBtn.setX(detailX + 6);
+        detailActionBtn.setY(detailY + detailH - 21);
+        detailActionBtn.setWidth(detailW - 12);
+
+        if ("music".equals(en.type)) {
+            boolean playing = isMusicPlaying(en.id);
+            detailActionBtn.visible = true;
+            detailActionBtn.active = true;
+            detailActionBtn.setMessage(Component.literal(playing ? "■ 停止试听" : "♪ 试听预览"));
+            detailActionBtn.setStyle(playing
+                    ? VintageTrainTicketTheme.ButtonStyle.DANGER
+                    : VintageTrainTicketTheme.ButtonStyle.PRIMARY);
+        } else if (en.owned) {
+            boolean eq = isSkinEquipped(en.id);
+            detailActionBtn.visible = true;
+            detailActionBtn.active = true;
+            detailActionBtn.setMessage(Component.literal(eq ? "卸下该皮肤" : "立即装备"));
+            detailActionBtn.setStyle(eq
+                    ? VintageTrainTicketTheme.ButtonStyle.DANGER
+                    : VintageTrainTicketTheme.ButtonStyle.PRIMARY);
+        } else {
+            detailActionBtn.visible = true;
+            detailActionBtn.active = false;
+            detailActionBtn.setMessage(Component.literal("尚未拥有"));
+            detailActionBtn.setStyle(VintageTrainTicketTheme.ButtonStyle.BRASS);
+        }
+    }
+
+    private void onDetailActionClicked() {
+        Entry en = currentSelected();
+        if (en == null) return;
+        if ("music".equals(en.type)) {
+            if (isMusicPlaying(en.id)) {
+                stopPreview();
+            } else {
+                playClip(en);
+            }
+            updateDetailButton();
+            return;
+        }
+        if ("skin".equals(en.type) && en.owned && en.id.contains("/")) {
+            var p = Minecraft.getInstance().player;
+            if (p == null) return;
+            String[] parts = en.id.split("/", 2);
+            boolean eq = isSkinEquipped(en.id);
+            ClientPlayNetworking.send(new EquipSkinC2SPayload(parts[0], parts[1]));
+            SREPlayerSkinsComponent.KEY.get(p)
+                    .setEquippedSkinForItemType(parts[0], eq ? "default" : parts[1]);
+            stampText = eq ? "已卸下" : "已装备";
+            stampColor = eq ? VintageTrainTicketTheme.STAMP_CRIMSON : VintageTrainTicketTheme.STAMP_GREEN;
+            stampAnim = 1.0f;
+            Minecraft.getInstance().getSoundManager().play(
+                    SimpleSoundInstance.forUI(SoundEvents.BOOK_PAGE_TURN, eq ? 0.9f : 1.15f));
+            updateDetailButton();
+        }
+    }
+
+    // ==================== 渲染管线 ====================
+
     @Override
     public void render(GuiGraphics g, int mouseX, int mouseY, float delta) {
-        g.fill(0, 0, width, height, BG_COLOR);
-        g.drawCenteredString(font, "皮肤预览（按品质排序）", width / 2, 10, TEXT_COLOR);
+        float timeSec = VintageTrainTicketTheme.timeSeconds();
+        openAnim = Math.min(1.0f, openAnim + 0.1f);
+        if (stampAnim > 0.0f) stampAnim = Math.max(0.0f, stampAnim - 0.018f);
+        updateDetailButton();
 
-        renderGrid(g, mouseX, mouseY);
-        renderDetailPanel(g, mouseX, mouseY);
+        VintageTrainTicketTheme.drawBackdrop(g, width, height, timeSec);
+
+        int enterY = Math.round((1.0f - VintageTrainTicketTheme.easeOutCubic(openAnim)) * 8.0f);
+        g.pose().pushPose();
+        g.pose().translate(0, enterY, 0);
+
+        VintageTrainTicketTheme.drawTicketPanel(g, font, ticketX, ticketY, ticketW, ticketH, timeSec, false);
+
+        renderHeader(g, timeSec);
+        renderSidebar(g, mouseX, mouseY - enterY, timeSec);
+        VintageTrainTicketTheme.drawPerforatedDividerVertical(
+                g, sidebarX + sidebarW + 4, contentTop - 2, contentBottom - contentTop + 4);
+
+        renderCenterHeader(g);
+        renderGrid(g, mouseX, mouseY - enterY);
+
+        VintageTrainTicketTheme.drawPerforatedDividerVertical(
+                g, detailX - 6, contentTop - 2, contentBottom - contentTop + 4);
+        renderDetailPanel(g, timeSec);
+
+        VintageTrainTicketTheme.drawPerforatedDividerHorizontal(g, ticketX + 12, contentBottom - 1, ticketW - 24);
+        g.pose().popPose();
+
         super.render(g, mouseX, mouseY, delta);
     }
 
-    // 自绘界面已铺满整屏底色；屏蔽原版 renderBackground，避免背景模糊与泥土遮罩盖在上面发糊。
     @Override
     public void renderBackground(GuiGraphics g, int mouseX, int mouseY, float delta) {
     }
 
+    private void renderHeader(GuiGraphics g, float timeSec) {
+        int hx = ticketX + 16;
+        int hy = ticketY + 13;
+        float pulse = 0.7f + 0.3f * Mth.sin(timeSec * 3.0f);
+        VintageTrainTicketTheme.drawDiamondLamp(g, hx + 4, hy + 5, 3, VintageTrainTicketTheme.LAMP_AMBER, pulse);
+        g.drawString(font, "列车皮肤图鉴", hx + 12, hy + 1, VintageTrainTicketTheme.INK_DARK, false);
+
+        String sub = SkinAssetIndex.isInstalled() ? "CATALOG · 360° 预览" : "未加载皮肤素材包";
+        int subCol = SkinAssetIndex.isInstalled()
+                ? VintageTrainTicketTheme.INK_FAINT
+                : VintageTrainTicketTheme.STAMP_CRIMSON;
+        int subX = hx + 12 + font.width("列车皮肤图鉴") + 8;
+        int ownedCount = 0;
+        for (Entry e : allEntries) if (e.owned) ownedCount++;
+        String stat = "已收录 " + ownedCount + "/" + allEntries.size();
+        int statX = ticketX + ticketW - 18 - font.width(stat);
+        if (subX + font.width(sub) + 8 < statX) {
+            g.drawString(font, sub, subX, hy + 1, subCol, false);
+        }
+        g.drawString(font, stat, statX, hy + 1, VintageTrainTicketTheme.STAMP_GREEN, false);
+        VintageTrainTicketTheme.drawPerforatedDividerHorizontal(g, ticketX + 12, contentTop - 3, ticketW - 24);
+    }
+
+    private void renderSidebar(GuiGraphics g, int mouseX, int mouseY, float timeSec) {
+        int listTop = contentTop + 3;
+        int listH = Math.max(40, contentBottom - listTop - 3);
+        VintageTrainTicketTheme.drawInsetWell(g, sidebarX, listTop, sidebarW, listH);
+
+        int selIdx = selectedCategory.ordinal();
+        float targetY = listTop + 3 + selIdx * SIDEBAR_ROW_H;
+        if (sidebarIndicatorY < 0) sidebarIndicatorY = targetY;
+        else sidebarIndicatorY += (targetY - sidebarIndicatorY) * 0.28f;
+
+        g.enableScissor(sidebarX + 1, listTop + 1, sidebarX + sidebarW - 1, listTop + listH - 1);
+        for (int i = 0; i < CATEGORIES.length; i++) {
+            int ry = listTop + 2 + i * SIDEBAR_ROW_H;
+            boolean sel = CATEGORIES[i] == selectedCategory;
+            boolean hov = mouseX >= sidebarX + 2 && mouseX < sidebarX + sidebarW - 2
+                    && mouseY >= ry && mouseY < ry + SIDEBAR_ROW_H - 2;
+            int rx = sidebarX + 3;
+            int rw = sidebarW - 6;
+            int rh = SIDEBAR_ROW_H - 2;
+            if (sel) {
+                g.fill(rx, ry, rx + rw, ry + rh, VintageTrainTicketTheme.PAPER_CARD_SELECTED);
+                VintageTrainTicketTheme.drawOutline(g, rx, ry, rw, rh, VintageTrainTicketTheme.BRASS_MAIN);
+                float p = 0.75f + 0.25f * Mth.sin(timeSec * 3.8f);
+                VintageTrainTicketTheme.drawDiamondLamp(g, rx + 6, ry + rh / 2, 2,
+                        CATEGORIES[i] == Category.MUSIC
+                                ? VintageTrainTicketTheme.LAMP_AMBER
+                                : VintageTrainTicketTheme.LAMP_GREEN, p);
+            } else if (hov) {
+                g.fill(rx, ry, rx + rw, ry + rh, VintageTrainTicketTheme.PAPER_CARD_HOVER);
+                g.fill(rx + 5, ry + rh / 2, rx + 7, ry + rh / 2 + 2, 0x998C7557);
+            } else {
+                g.fill(rx + 5, ry + rh / 2, rx + 7, ry + rh / 2 + 2, 0x778C7557);
+            }
+            String lbl = VintageTrainTicketTheme.clampText(font, CATEGORIES[i].label, rw - 14);
+            g.drawString(font, lbl, rx + 12, ry + (rh - font.lineHeight) / 2 + 1,
+                    sel ? VintageTrainTicketTheme.INK_DARK : VintageTrainTicketTheme.INK_BODY, false);
+        }
+
+        int iy = Math.round(sidebarIndicatorY);
+        g.fill(sidebarX + 2, iy, sidebarX + 4, iy + SIDEBAR_ROW_H - 4, VintageTrainTicketTheme.BRASS_MAIN);
+        g.disableScissor();
+    }
+
+    private void renderCenterHeader(GuiGraphics g) {
+        int y = contentTop + 4;
+        String head = selectedCategory.label + " (" + entries.size() + ")";
+        g.drawString(font, head, gridX + 2, y, VintageTrainTicketTheme.INK_DARK, false);
+        String hint = selectedCategory == Category.MUSIC ? "选中后点击右侧试听" : "点击预览 · 右侧可360°拖拽";
+        if (gridW - font.width(head) > font.width(hint) + 8) {
+            g.drawString(font, hint, gridX + gridW - font.width(hint), y, VintageTrainTicketTheme.INK_MUTED, false);
+        }
+    }
+
     private void renderGrid(GuiGraphics g, int mouseX, int mouseY) {
+        VintageTrainTicketTheme.drawInsetWell(g, gridX, gridY, gridW, gridH);
         if (entries.isEmpty()) {
-            g.drawCenteredString(font, "暂无可预览内容", gridStartX + (panelX - gridStartX) / 2,
-                    height / 2, TEXT_DIM);
+            g.drawCenteredString(font, "此分类暂无图鉴条目",
+                    gridX + gridW / 2, gridY + gridH / 2 - 4, VintageTrainTicketTheme.INK_MUTED);
             return;
         }
-        int hoveredIdx = -1;
-        for (int i = 0; i < entries.size(); i++) {
-            int idx = i - scrollOffset;
-            if (idx < 0) continue;
-            int row = idx / cols;
-            int col = idx % cols;
-            int x = gridStartX + col * (cardSize + cardGap);
-            int y = gridStartY + row * (cardSize + cardGap);
-            if (y + cardSize > height - 36) continue;
 
-            boolean hovered = mouseX >= x && mouseX < x + cardSize && mouseY >= y && mouseY < y + cardSize;
-            if (hovered) hoveredIdx = i;
+        int usedW = cols * cardW + (cols - 1) * cardGap;
+        int padX = Math.max(3, (gridW - usedW) / 2);
 
-            g.fill(x, y, x + cardSize, y + cardSize, hovered ? CARD_HOVER : CARD_BG);
+        g.enableScissor(gridX + 1, gridY + 1, gridX + gridW - 1, gridY + gridH - 1);
+        int startIdx = scrollOffset * cols;
+        for (int i = startIdx; i < entries.size(); i++) {
+            int rel = i - startIdx;
+            int row = rel / cols;
+            int col = rel % cols;
+            int x = gridX + padX + col * (cardW + cardGap);
+            int y = gridY + 5 + row * (cardH + cardGap);
+            if (y > gridY + gridH) break;
 
             Entry en = entries.get(i);
-            if (en.quality > 0 && en.quality < QUALITY_COLORS.length) {
-                int c = QUALITY_COLORS[en.quality];
-                g.fill(x - 1, y - 1, x + cardSize + 1, y, c);
-                g.fill(x - 1, y + cardSize, x + cardSize + 1, y + cardSize + 1, c);
-                g.fill(x - 1, y, x, y + cardSize, c);
-                g.fill(x + cardSize, y, x + cardSize + 1, y + cardSize, c);
-            }
-            if (selectedIndex == i) {
-                g.fill(x - 2, y - 2, x + cardSize + 2, y + cardSize + 2, 0x80FFFFFF);
-            }
+            boolean hovered = mouseX >= gridX && mouseX < gridX + gridW
+                    && mouseY >= gridY && mouseY < gridY + gridH
+                    && mouseX >= x && mouseX < x + cardW && mouseY >= y && mouseY < y + cardH;
+            boolean sel = (selectedIndex == i);
 
-            renderIcon(g, en, x + (cardSize - 16) / 2, y + 8, 1.0f);
+            float hp = cardHoverAnim.getOrDefault(i, 0f);
+            hp += (((hovered || sel) ? 1f : 0f) - hp) * 0.25f;
+            cardHoverAnim.put(i, hp);
 
-            String name = en.name;
-            int maxChars = (cardSize - 8) / 6;
-            if (maxChars > 3 && name.length() > maxChars) name = name.substring(0, maxChars - 2) + "..";
-            g.drawCenteredString(font, name, x + cardSize / 2, y + cardSize - 12,
-                    en.owned ? 0xFFDDDDDD : TEXT_DIM);
+            int qc = en.quality >= 0 ? VintageTrainTicketTheme.qualityColor(en.quality) : VintageTrainTicketTheme.BRASS_MAIN;
+            VintageTrainTicketTheme.drawTicketCard(g, x, y, cardW, cardH, qc, en.quality > 0, sel, hovered, hp);
+
+            int lift = Math.round(hp * 1.5f);
+            renderCardIcon(g, en, x + (cardW - 16) / 2, y + 8 - lift);
+
+            String name = VintageTrainTicketTheme.clampText(font, en.name, cardW - 4);
+            g.drawString(font, name, x + (cardW - font.width(name)) / 2, y + cardH - 17 - lift,
+                    en.owned ? VintageTrainTicketTheme.INK_DARK : VintageTrainTicketTheme.INK_MUTED, false);
+
             if ("music".equals(en.type)) {
-                g.drawCenteredString(font, "♪", x + cardSize - 8, y + 2, 0xFF66CCFF);
+                g.drawString(font, "♪", x + cardW - 9, y + 2 - lift, 0xFF4C6F9E, false);
             }
             if (en.owned) {
-                g.fill(x + 2, y + 2, x + 6, y + 6, 0xFF33FF55);
+                g.fill(x + 3, y + 3 - lift, x + 7, y + 7 - lift, VintageTrainTicketTheme.STAMP_GREEN);
             }
+        }
+        g.disableScissor();
+
+        int maxRows = maxScrollRows();
+        if (scrollOffset > maxRows) scrollOffset = maxRows;
+        if (maxRows > 0) {
+            int visibleRows = visibleRows();
+            int totalRows = totalRows();
+            int thumbH = Math.max(14, gridH * visibleRows / Math.max(1, totalRows));
+            int travel = Math.max(1, gridH - thumbH);
+            int thumbY = gridY + (int) ((long) travel * scrollOffset / maxRows);
+            VintageTrainTicketTheme.drawBrassScrollbar(g, gridX + gridW + 2, gridY, 5, gridH, thumbY, thumbH, draggingScrollbar);
         }
     }
 
-    private void renderDetailPanel(GuiGraphics g, int mouseX, int mouseY) {
-        g.fill(panelX, 40, width - 8, height - 36, PANEL_COLOR);
-        if (selectedIndex < 0 || selectedIndex >= entries.size()) {
-            g.drawCenteredString(font, "选择左侧物品预览", panelX + (width - 8 - panelX) / 2, 60, TEXT_DIM);
+    private void renderDetailPanel(GuiGraphics g, float timeSec) {
+        g.fill(detailX, detailY, detailX + detailW, detailY + detailH, VintageTrainTicketTheme.PAPER_CARD);
+        VintageTrainTicketTheme.drawOutline(g, detailX, detailY, detailW, detailH, VintageTrainTicketTheme.BRASS_MAIN);
+
+        int cx = detailX + detailW / 2;
+        Entry en = currentSelected();
+
+        // 顶部标题条
+        g.fill(detailX + 1, detailY + 1, detailX + detailW - 1, detailY + 18, VintageTrainTicketTheme.PAPER_INNER);
+        VintageTrainTicketTheme.drawDiamondLamp(g, detailX + 9, detailY + 9, 2,
+                (en != null && "music".equals(en.type))
+                        ? VintageTrainTicketTheme.LAMP_AMBER
+                        : VintageTrainTicketTheme.LAMP_GREEN,
+                0.7f + 0.3f * Mth.sin(timeSec * 3.5f));
+        String headTitle = (en == null) ? "图鉴检视"
+                : ("music".equals(en.type) ? "音乐盒 · 试听台" : "3D 人物实时预览");
+        g.drawString(font, VintageTrainTicketTheme.clampText(font, headTitle, detailW - 22),
+                detailX + 16, detailY + 6, VintageTrainTicketTheme.INK_DARK, false);
+
+        if (en == null) {
+            g.drawCenteredString(font, "选择左侧条目检视", cx, detailY + detailH / 2 - 4,
+                    VintageTrainTicketTheme.INK_MUTED);
             return;
         }
-        Entry en = entries.get(selectedIndex);
-        int cx = panelX + (width - 8 - panelX) / 2;
 
-        // 放大图标
-        renderIcon(g, en, cx - 24, 70, 3.0f);
+        int stageX = detailX + 5;
+        int stageY = detailY + 20;
+        int stageW = detailW - 10;
+        int stageH = Math.max(66, detailH - 72);
+        VintageTrainTicketTheme.drawStageFrame(g, stageX, stageY, stageW, stageH, timeSec);
 
-        g.drawCenteredString(font, en.name, cx, 130, TEXT_COLOR);
-        String typeLabel = "music".equals(en.type) ? "音乐盒"
-                : CS2SkinInfo.getItemTypeName(en.id.split("/")[0]);
-        g.drawCenteredString(font, "类型: " + typeLabel, cx, 145, TEXT_DIM);
-        if (en.quality >= 0 && en.quality < QUALITY_NAMES.length) {
-            g.drawCenteredString(font, "品质: " + QUALITY_NAMES[en.quality], cx, 160,
-                    QUALITY_COLORS[en.quality]);
-        }
-        g.drawCenteredString(font, en.owned ? "已拥有" : "未拥有（仅预览）", cx, 175,
-                en.owned ? 0xFF33FF55 : 0xFFFF8855);
-        if (en.desc != null && !en.desc.isEmpty()) {
-            g.drawCenteredString(font, en.desc, cx, 190, 0xFF777777);
-        }
+        int stageCx = stageX + stageW / 2;
+        int stageCy = stageY + stageH / 2;
 
         if ("music".equals(en.type)) {
-            int btnX = cx - 50, btnY = 205;
-            boolean hovered = mouseX >= btnX && mouseX < btnX + 100 && mouseY >= btnY && mouseY < btnY + 20;
-            g.fill(btnX, btnY, btnX + 100, btnY + 20, hovered ? 0x804488FF : 0x604488FF);
-            g.drawCenteredString(font, "♪ 试听 MVP 片段", cx, btnY + 6, TEXT_COLOR);
-            previewButtonBounds = new int[]{btnX, btnY, btnX + 100, btnY + 20};
+            boolean playing = isMusicPlaying(en.id);
+            int discR = Math.min(Math.min(stageW, stageH) / 2 - 14, 24);
+            VintageTrainTicketTheme.drawVintageMusicDisc(
+                    g, stageCx, stageCy - (playing ? 4 : 0), discR, timeSec, playing);
         } else {
-            previewButtonBounds = null;
-        }
-    }
-
-    private int[] previewButtonBounds = null;
-
-    private void renderIcon(GuiGraphics g, Entry en, int x, int y, float scale) {
-        ItemStack stack;
-        if ("music".equals(en.type)) {
-            stack = new ItemStack(Items.MUSIC_DISC_13);
-        } else {
-            stack = getSkinItemStack(en.id);
-            if (stack != null && en.id.contains("/")) {
-                stack.set(SREDataComponentTypes.SKIN, en.id.split("/")[1]);
+            // 360° 鼠标可自由拖拽旋转的 3D 玩家人物预览
+            if (minecraft != null && minecraft.player != null && stageW >= 40 && stageH >= 50) {
+                float idleSway = (draggingPreview || userDraggedPreview) ? 0.0f : Mth.sin(timeSec * 1.1f) * 14.0f;
+                int modelScale = Mth.clamp(Math.min(stageW, stageH) / 3 + 5, 22, 46);
+                ItemStack handOverride = resolvePreviewHandStack(en.id);
+                String hatOverride = resolvePreviewHat(en.id);
+                VintageTrainTicketTheme.renderDraggablePlayer3D(
+                        g, stageX + 2, stageY + 2, stageX + stageW - 2, stageY + stageH - 2,
+                        modelScale, previewYaw + idleSway, previewPitch,
+                        minecraft.player, handOverride, hatOverride);
             }
-        }
-        if (stack == null) {
-            g.drawString(font, "?", x, y, TEXT_DIM, false);
-            return;
-        }
-        if (scale == 1.0f) {
-            g.renderFakeItem(stack, x, y);
-        } else {
             g.pose().pushPose();
-            g.pose().translate(x, y, 100);
-            g.pose().scale(scale, scale, scale);
-            g.renderFakeItem(stack, 0, 0);
+            g.pose().scale(0.75f, 0.75f, 1.0f);
+            String dragHint = "左键360°拖拽 · 右键复位";
+            g.drawString(font, dragHint,
+                    (int) ((cx - font.width(dragHint) * 0.375f) / 0.75f),
+                    (int) ((stageY + stageH - 9) / 0.75f),
+                    0xCCDFC89D, false);
             g.pose().popPose();
         }
+
+        if (stampAnim > 0.01f && !stampText.isEmpty()) {
+            float pop = 1.0f + stampAnim * 0.55f;
+            int alpha = (int) (Math.min(1.0f, stampAnim * 2.4f) * 215);
+            VintageTrainTicketTheme.drawPostmark(g, font, cx, stageCy, 22,
+                    stampText, "RICORD", VintageTrainTicketTheme.withAlpha(stampColor, alpha), pop);
+        }
+
+        int infoY = stageY + stageH + 4;
+        g.drawCenteredString(font, VintageTrainTicketTheme.clampText(font, en.name, detailW - 8),
+                cx, infoY, VintageTrainTicketTheme.INK_DARK);
+
+        String sub;
+        int subCol;
+        if ("music".equals(en.type)) {
+            sub = isMusicPlaying(en.id) ? "♪ 正在试听 MVP..." : (en.owned ? "● 已收录 · 点击试听" : "○ 未拥有 · 可试听");
+            subCol = en.owned ? VintageTrainTicketTheme.STAMP_GREEN : VintageTrainTicketTheme.INK_MUTED;
+        } else {
+            String qName = VintageTrainTicketTheme.qualityName(en.quality);
+            sub = (en.owned ? "● 已拥有 · " : "○ 图鉴 · ") + qName;
+            subCol = en.owned ? VintageTrainTicketTheme.STAMP_GREEN : VintageTrainTicketTheme.qualityColor(en.quality);
+        }
+        g.drawCenteredString(font, VintageTrainTicketTheme.clampText(font, sub, detailW - 8),
+                cx, infoY + 10, subCol);
     }
 
-    private ItemStack getSkinItemStack(String skinId) {
-        if (skinId == null) return null;
-        if (skinId.startsWith("knife/")) return TMMItems.KNIFE.getDefaultInstance();
-        if (skinId.startsWith("gun/")) return TMMItems.REVOLVER.getDefaultInstance();
-        if (skinId.startsWith("revolver/")) return TMMItems.REVOLVER.getDefaultInstance();
-        if (skinId.startsWith("bat/")) return TMMItems.BAT.getDefaultInstance();
-        if (skinId.startsWith("grenade/")) return TMMItems.GRENADE.getDefaultInstance();
-        if (skinId.startsWith("hat/")) {
-            ItemStack icon = CS2SkinInfo.getIconStack(skinId);
-            return icon != null ? icon : new ItemStack(Items.LEATHER_HELMET);
+    private void renderCardIcon(GuiGraphics g, Entry en, int x, int y) {
+        ItemStack stack = "music".equals(en.type)
+                ? new ItemStack(Items.MUSIC_DISC_13)
+                : VintageTrainTicketTheme.resolveSafeSkinStack(en.id);
+        if (stack != null) {
+            g.renderFakeItem(stack, x, y);
+        } else {
+            g.drawString(font, "?", x + 5, y + 4, VintageTrainTicketTheme.INK_MUTED, false);
         }
-        return null;
+    }
+
+    private static ItemStack resolvePreviewHandStack(String skinId) {
+        if (skinId == null || skinId.startsWith("hat/")) return null;
+        String[] parts = skinId.split("/", 2);
+        ItemStack stack = switch (parts[0]) {
+            case "knife" -> TMMItems.KNIFE.getDefaultInstance();
+            case "bat" -> TMMItems.BAT.getDefaultInstance();
+            case "grenade" -> TMMItems.GRENADE.getDefaultInstance();
+            case "bow" -> TMMItems.BOW.getDefaultInstance();
+            case "crossbow" -> TMMItems.CROSSBOW.getDefaultInstance();
+            default -> TMMItems.REVOLVER.getDefaultInstance();
+        };
+        if (parts.length >= 2 && !parts[1].isEmpty()) {
+            stack.set(SREDataComponentTypes.SKIN, parts[1]);
+        }
+        return stack;
+    }
+
+    private static String resolvePreviewHat(String skinId) {
+        if (skinId == null || !skinId.startsWith("hat/")) return null;
+        String[] parts = skinId.split("/", 2);
+        return parts.length >= 2 ? parts[1] : null;
     }
 
     private void playClip(Entry en) {
@@ -308,65 +705,162 @@ public class SkinPreviewScreen extends Screen {
         if (box == null) return;
         var mc = Minecraft.getInstance();
         if (mc.getSoundManager() == null) return;
-        // 先停掉上一段试听，避免切换音乐盒时声音重叠
         stopPreview();
         currentPreviewSound = SimpleSoundInstance.forUI(box.soundEvent(), 1.0f, box.volume());
+        playingMusicId = en.id;
         mc.getSoundManager().play(currentPreviewSound);
     }
 
-    /** 停止当前正在播放的试听音乐（若有）。 */
     private void stopPreview() {
-        if (currentPreviewSound == null) return;
-        var mc = Minecraft.getInstance();
-        if (mc.getSoundManager() != null) {
-            mc.getSoundManager().stop(currentPreviewSound);
+        if (currentPreviewSound != null) {
+            var mc = Minecraft.getInstance();
+            if (mc.getSoundManager() != null) {
+                mc.getSoundManager().stop(currentPreviewSound);
+            }
+            currentPreviewSound = null;
         }
-        currentPreviewSound = null;
+        playingMusicId = null;
     }
 
     @Override
     public void removed() {
-        // 退出预览界面（返回仓库 / 关闭 / ESC / 打开其它界面）时停止仍在播放的试听音乐
         stopPreview();
+        HatFeatureRenderer.setPreviewHat(null);
         super.removed();
+    }
+
+    // ==================== 交互与滚动 ====================
+
+    private int visibleRows() {
+        return Math.max(1, (gridH - 6) / (cardH + cardGap));
+    }
+
+    private int totalRows() {
+        return (entries.size() + cols - 1) / Math.max(1, cols);
+    }
+
+    private int maxScrollRows() {
+        return Math.max(0, totalRows() - visibleRows());
     }
 
     @Override
     public boolean mouseClicked(double mouseX, double mouseY, int button) {
-        // 详情面板试听按钮
-        if (previewButtonBounds != null && selectedIndex >= 0 && selectedIndex < entries.size()) {
-            int[] b = previewButtonBounds;
-            if (mouseX >= b[0] && mouseX < b[2] && mouseY >= b[1] && mouseY < b[3]) {
-                playClip(entries.get(selectedIndex));
-                return true;
-            }
-        }
+        if (super.mouseClicked(mouseX, mouseY, button)) return true;
 
-        // 网格选择
-        if (mouseX < panelX) {
-            for (int i = 0; i < entries.size(); i++) {
-                int idx = i - scrollOffset;
-                if (idx < 0) continue;
-                int row = idx / cols;
-                int col = idx % cols;
-                int x = gridStartX + col * (cardSize + cardGap);
-                int y = gridStartY + row * (cardSize + cardGap);
-                if (y + cardSize > height - 36) continue;
-                if (mouseX >= x && mouseX < x + cardSize && mouseY >= y && mouseY < y + cardSize) {
-                    selectedIndex = i;
-                    Entry en = entries.get(i);
-                    if ("music".equals(en.type)) playClip(en);
+        // 左侧分类点击
+        int listTop = contentTop + 3;
+        int listH = Math.max(40, contentBottom - listTop - 3);
+        if (button == 0 && mouseX >= sidebarX && mouseX < sidebarX + sidebarW
+                && mouseY >= listTop && mouseY < listTop + listH) {
+            for (int i = 0; i < CATEGORIES.length; i++) {
+                int ry = listTop + 2 + i * SIDEBAR_ROW_H;
+                if (mouseY >= ry && mouseY < ry + SIDEBAR_ROW_H - 2) {
+                    if (selectedCategory != CATEGORIES[i]) {
+                        selectedCategory = CATEGORIES[i];
+                        applyFilter();
+                        Minecraft.getInstance().getSoundManager().play(
+                                SimpleSoundInstance.forUI(SoundEvents.UI_BUTTON_CLICK, 1.05f));
+                    }
                     return true;
                 }
             }
         }
-        return super.mouseClicked(mouseX, mouseY, button);
+
+        // 滚动条拖拽
+        if (button == 0 && maxScrollRows() > 0
+                && mouseX >= gridX + gridW && mouseX <= gridX + gridW + 9
+                && mouseY >= gridY && mouseY < gridY + gridH) {
+            draggingScrollbar = true;
+            dragScrollbarTo(mouseY);
+            return true;
+        }
+
+        // 右侧 3D 人物展台拖拽（左键 360° 旋转，右键复位）
+        Entry cur = currentSelected();
+        if (cur != null && !"music".equals(cur.type)
+                && mouseX >= detailX + 5 && mouseX < detailX + detailW - 5
+                && mouseY >= detailY + 20 && mouseY < detailY + detailH - 52) {
+            if (button == 0) {
+                draggingPreview = true;
+                userDraggedPreview = true;
+                lastDragX = mouseX;
+                lastDragY = mouseY;
+                return true;
+            } else if (button == 1) {
+                previewYaw = -24.0f;
+                previewPitch = 4.0f;
+                userDraggedPreview = false;
+                return true;
+            }
+        }
+
+        // 中间图鉴网格点击（音乐盒仅选中，不自动播放）
+        if (button == 0 && mouseX >= gridX && mouseX < gridX + gridW
+                && mouseY >= gridY && mouseY < gridY + gridH) {
+            int usedW = cols * cardW + (cols - 1) * cardGap;
+            int padX = Math.max(3, (gridW - usedW) / 2);
+            int startIdx = scrollOffset * cols;
+            for (int i = startIdx; i < entries.size(); i++) {
+                int rel = i - startIdx;
+                int row = rel / cols;
+                int col = rel % cols;
+                int x = gridX + padX + col * (cardW + cardGap);
+                int y = gridY + 5 + row * (cardH + cardGap);
+                if (y > gridY + gridH) break;
+                if (mouseX >= x && mouseX < x + cardW && mouseY >= y && mouseY < y + cardH) {
+                    if (selectedIndex != i) {
+                        stopPreview();
+                    }
+                    selectedIndex = i;
+                    updateDetailButton();
+                    Minecraft.getInstance().getSoundManager().play(
+                            SimpleSoundInstance.forUI(SoundEvents.UI_BUTTON_CLICK, 1.15f));
+                    return true;
+                }
+            }
+        }
+        return false;
+    }
+
+    @Override
+    public boolean mouseDragged(double mouseX, double mouseY, int button, double dragX, double dragY) {
+        if (button == 0 && draggingPreview) {
+            previewYaw = (previewYaw + (float) (mouseX - lastDragX) * 1.35f) % 360.0f;
+            previewPitch = Mth.clamp(previewPitch + (float) (mouseY - lastDragY) * 0.65f, -35f, 35f);
+            lastDragX = mouseX;
+            lastDragY = mouseY;
+            return true;
+        }
+        if (button == 0 && draggingScrollbar) {
+            dragScrollbarTo(mouseY);
+            return true;
+        }
+        return super.mouseDragged(mouseX, mouseY, button, dragX, dragY);
+    }
+
+    @Override
+    public boolean mouseReleased(double mouseX, double mouseY, int button) {
+        if (button == 0 && (draggingPreview || draggingScrollbar)) {
+            draggingPreview = false;
+            draggingScrollbar = false;
+            return true;
+        }
+        return super.mouseReleased(mouseX, mouseY, button);
+    }
+
+    private void dragScrollbarTo(double mouseY) {
+        int max = maxScrollRows();
+        if (max <= 0) {
+            scrollOffset = 0;
+            return;
+        }
+        double ratio = Mth.clamp((mouseY - gridY) / (double) Math.max(1, gridH), 0.0, 1.0);
+        scrollOffset = (int) Math.round(ratio * max);
     }
 
     @Override
     public boolean mouseScrolled(double mouseX, double mouseY, double deltaX, double deltaY) {
-        scrollOffset -= (int) deltaY * 2;
-        scrollOffset = Math.max(0, Math.min(scrollOffset, Math.max(0, entries.size())));
+        scrollOffset = Mth.clamp(scrollOffset - (int) Math.signum(deltaY), 0, maxScrollRows());
         return true;
     }
 

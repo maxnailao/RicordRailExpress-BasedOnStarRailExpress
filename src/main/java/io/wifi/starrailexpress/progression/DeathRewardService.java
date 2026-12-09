@@ -83,7 +83,7 @@ public final class DeathRewardService {
             serverPlayer.sendSystemMessage(Component.translatable(
                     "message.sre.pass.storage_full",
                     Component.translatable(FactionCardType.CIVILIAN.displayName),
-                    BackpackManager.MAX_CARDS_PER_TYPE));
+                    BackpackManager.getMaxCardsPerType()));
             return;
         }
         serverPlayer.sendSystemMessage(Component.translatable("message.sre.death_reward.miskill"));

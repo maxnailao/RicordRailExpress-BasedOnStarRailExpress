@@ -6,6 +6,7 @@ import com.mojang.blaze3d.systems.RenderSystem;
 
 import io.wifi.starrailexpress.util.EmozhidaoSkinHandler;
 import net.minecraft.client.gui.GuiGraphics;
+import net.minecraft.client.renderer.RenderType;
 import net.minecraft.world.entity.player.Player;
 
 public class RedScreenRenderer {
@@ -76,32 +77,31 @@ public class RedScreenRenderer {
         int b = color & 0xFF;
         int edgeAlpha = (int) (intensity * 255);
         int opaqueColor = (edgeAlpha << 24) | (r << 16) | (g << 8) | b;
-        int transparent = 0x00000000;
+        // 保持同色透明端点，避免线性插值向纯黑偏移产生暗边
+        int transparent = (r << 16) | (g << 8) | b;
 
         int edgeW = Math.max(1, (int) (screenWidth * 0.12f));
         int edgeH = Math.max(1, (int) (screenHeight * 0.15f));
 
-        RenderSystem.enableBlend();
-        RenderSystem.defaultBlendFunc();
-
+        // 必须使用 RenderType.guiOverlay()（关闭深度写入与深度测试），
+        // 否则在 LayeredDraw 高 Z 处写入深度缓冲会把后续 HudRenderCallback / OptimizedTextRenderer
+        // 的边缘暗角和文字按 (edgeW, edgeH) 深度裁切成一个“透明黑色方框”。
         // 顶部（fillGradient 竖向渐变，1次 draw call）
-        context.fillGradient(0, 0, screenWidth, edgeH, opaqueColor, transparent);
+        context.fillGradient(RenderType.guiOverlay(), 0, 0, screenWidth, edgeH, opaqueColor, transparent, 0);
         // 底部（fillGradient 竖向渐变，1次 draw call）
-        context.fillGradient(0, screenHeight - edgeH, screenWidth, screenHeight, transparent, opaqueColor);
+        context.fillGradient(RenderType.guiOverlay(), 0, screenHeight - edgeH, screenWidth, screenHeight, transparent, opaqueColor, 0);
         // 左侧（逐列，延伸全高，角落与上下边缘自然叠加不产生接缝）
         for (int i = 0; i < edgeW; i++) {
             float alpha = (1f - (float) i / edgeW) * intensity;
             int col = (int) (alpha * 255) << 24 | (r << 16) | (g << 8) | b;
-            context.fill(i, 0, i + 1, screenHeight, col);
+            context.fill(RenderType.guiOverlay(), i, 0, i + 1, screenHeight, col);
         }
         // 右侧（逐列，延伸全高）
         for (int i = 0; i < edgeW; i++) {
             float alpha = (1f - (float) i / edgeW) * intensity;
             int col = (int) (alpha * 255) << 24 | (r << 16) | (g << 8) | b;
-            context.fill(screenWidth - i - 1, 0, screenWidth - i, screenHeight, col);
+            context.fill(RenderType.guiOverlay(), screenWidth - i - 1, 0, screenWidth - i, screenHeight, col);
         }
-
-        RenderSystem.disableBlend();
     }
 
     /**

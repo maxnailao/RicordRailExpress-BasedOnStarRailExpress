@@ -142,8 +142,9 @@ public class GeneralModel implements UnbakedModel, BakedModel {
                 String formSkinName = skin.getName() + formSuffix;
                 if (bakeModels.containsKey(formSkinName)) {
                     var variantMap = bakeModels.get(formSkinName);
-                    if (variantMap != null && variantMap.containsKey(variant)) {
-                        variantMap.get(variant).emitItemQuads(stack, randomSupplier, context);
+                    BakedModel resolved = resolveVariantModel(variantMap, variant);
+                    if (resolved != null) {
+                        resolved.emitItemQuads(stack, randomSupplier, context);
                         return;
                     }
                 }
@@ -158,8 +159,9 @@ public class GeneralModel implements UnbakedModel, BakedModel {
                 String formSkinName = skin.getName() + formSuffix;
                 if (bakeModels.containsKey(formSkinName)) {
                     var variantMap = bakeModels.get(formSkinName);
-                    if (variantMap != null && variantMap.containsKey(variant)) {
-                        variantMap.get(variant).emitItemQuads(stack, randomSupplier, context);
+                    BakedModel resolved = resolveVariantModel(variantMap, variant);
+                    if (resolved != null) {
+                        resolved.emitItemQuads(stack, randomSupplier, context);
                         return;
                     }
                 }
@@ -174,8 +176,9 @@ public class GeneralModel implements UnbakedModel, BakedModel {
                 String formSkinName = skin.getName() + formSuffix;
                 if (bakeModels.containsKey(formSkinName)) {
                     var variantMap = bakeModels.get(formSkinName);
-                    if (variantMap != null && variantMap.containsKey(variant)) {
-                        variantMap.get(variant).emitItemQuads(stack, randomSupplier, context);
+                    BakedModel resolved = resolveVariantModel(variantMap, variant);
+                    if (resolved != null) {
+                        resolved.emitItemQuads(stack, randomSupplier, context);
                         return;
                     }
                 }
@@ -231,12 +234,27 @@ public class GeneralModel implements UnbakedModel, BakedModel {
 
         if (skin != null && bakeModels.containsKey(skin.getName())) {
             var variantMap = bakeModels.get(skin.getName());
-            if (variantMap != null && variantMap.containsKey(variant)) {
-                variantMap.get(variant).emitItemQuads(stack, randomSupplier, context);
+            BakedModel resolved = resolveVariantModel(variantMap, variant);
+            if (resolved != null) {
+                resolved.emitItemQuads(stack, randomSupplier, context);
                 return;
             }
         }
         getDefaultModel().emitItemQuads(stack, randomSupplier, context);
+    }
+
+    /** 优先取请求变体（如 IN_HAND），缺失时回退到 DEFAULT 皮肤模型而非原版默认模型 */
+    private static @Nullable BakedModel resolveVariantModel(
+            @Nullable Map<GeneralModelLoadingPlugin.Variant, BakedModel> variantMap,
+            GeneralModelLoadingPlugin.Variant variant) {
+        if (variantMap == null || variantMap.isEmpty()) {
+            return null;
+        }
+        BakedModel exact = variantMap.get(variant);
+        if (exact != null) {
+            return exact;
+        }
+        return variantMap.get(GeneralModelLoadingPlugin.Variant.DEFAULT);
     }
 
     /**

@@ -12,7 +12,6 @@ import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.item.ItemStack;
 import org.agmas.noellesroles.client.widget.TextureWidget;
 import org.agmas.noellesroles.utils.lottery.LotteryManager;
-import io.wifi.starrailexpress.client.gui.screen.ingame.AccessoryScreen;
 
 import java.awt.*;
 import java.util.ArrayList;
@@ -183,10 +182,10 @@ public class ViewLotteryPoolScreen extends AbstractPixelScreen{
                         i,
                         itemName,
                         button -> {
-                            // 皮肤条目（type/skinName）：进入与主菜单饰品页一致的角色预览（人物持握/佩戴 + 特写取景）
+                            // 皮肤条目（type/skinName）：进入复古列车皮肤图鉴（360° 3D 人物预览）
                             if (itemName.contains("/")) {
                                 Minecraft minecraft = Minecraft.getInstance();
-                                minecraft.setScreen(new AccessoryScreen(this, itemName));
+                                minecraft.setScreen(new SkinPreviewScreen(this, itemName));
                                 return;
                             }
                             ItemStack itemStack = LotteryManager.LotteryPool.getSkinItemStack(itemName);

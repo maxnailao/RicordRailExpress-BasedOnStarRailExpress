@@ -31,7 +31,6 @@ import net.minecraft.world.level.block.state.BlockState;
 import org.agmas.noellesroles.role.ModRoles;
 import org.agmas.noellesroles.utils.RoleUtils;
 
-import org.agmas.noellesroles.game.roles.neutral.corruptcop.CorruptCopPlayerComponent;
 import org.agmas.noellesroles.init.NRSounds;
 import pro.fazeclan.river.stupid_express.StupidExpress;
 import pro.fazeclan.river.stupid_express.client.keybinds.SplitPersonalityKeybinds;
@@ -50,8 +49,6 @@ public class StupidExpressClient implements ClientModInitializer {
     private static final Random WEAVING_RANDOM = new Random();
     private static final Map<BlockPos, BlockState> WEAVING_ORIGINAL_BLOCKS = new LinkedHashMap<>();
     private static final List<Map.Entry<BlockPos, BlockState>> WEAVING_RESTORE_QUEUE = new ArrayList<>();
-
-    private static final ArrayList<StatusBar> CORRUPT_COP_BARS = new ArrayList<>();
 
     private static final int WEAVING_NORMAL_XZ_RADIUS = 10;
     private static final int WEAVING_START_XZ_RADIUS = 22;
@@ -268,31 +265,8 @@ public class StupidExpressClient implements ClientModInitializer {
                                 })));
             }
 
-            // 检查是否是黑警且黑警时刻激活中
-            var corruptCopComp = CorruptCopPlayerComponent.KEY.get(player);
-            if (corruptCopComp != null && corruptCopComp.isBlackoutActive()) {
-                if (CORRUPT_COP_BARS.size() == 0) {
-                    String barName = Component.translatable("gui.noellesroles.corrupt_cop.blackout_time").getString();
-                    CORRUPT_COP_BARS.add(StatusInit.statusBars.put(
-                            "corrupt_cop_blackout",
-                            new StatusInit.StatusBar(
-                                    "corrupt_cop_blackout",
-                                    barName,
-                                    () -> {
-                                        var c = CorruptCopPlayerComponent.KEY.get(Minecraft.getInstance().player);
-                                        if (c != null) {
-                                            return c.getProgress();
-                                        }
-                                        return 0f;
-                                    }
-                            )));
-                }
-            } else {
-                if (CORRUPT_COP_BARS.size() > 0) {
-                    StatusInit.statusBars.remove("corrupt_cop_blackout");
-                    CORRUPT_COP_BARS.clear();
-                }
-            }
+            // 黑警时刻进度条已由 StatusInit 全局注册（全员 + 观战者可见）并由服务端/CorruptCopSpawnHud 统一同步，
+            // 不再在此处覆盖或移除 StatusInit.statusBars 中的 "corrupt_cop_blackout" 条目。
             // 处理人格切换按键
             if (SplitPersonalityKeybinds.SWITCH_PERSONALITY_KEY.consumeClick()) {
                 SplitPersonalityKeybinds.handleSwitchPersonalityKey(player);

@@ -41,8 +41,13 @@ import java.util.concurrent.ConcurrentHashMap;
  */
 public final class BackpackManager {
     public static final String PART = "backpack";
-    /** 每种职业卡（含自选卡）的持有上限。 */
+    /** 每种职业卡（含自选卡）的默认持有上限（动态生效值见 {@link #getMaxCardsPerType()}）。 */
     public static final int MAX_CARDS_PER_TYPE = BackpackState.MAX_CARDS_PER_TYPE;
+
+    /** 当前生效的每种职业卡（含自选卡）拥有数量上限；{@code <= 0} 表示不限。 */
+    public static int getMaxCardsPerType() {
+        return BackpackState.getMaxCardsPerType();
+    }
     /** 杀手卡允许使用的最低参战人数。 */
     public static final int KILLER_CARD_MIN_PLAYERS = 18;
     /** 杀手卡生效后的局数冷却。 */
@@ -87,11 +92,13 @@ public final class BackpackManager {
         }
         Entry entry = getEntry(player.getUUID());
         int current = entry.state.cards.getOrDefault(type, 0);
+        int cap = getMaxCardsPerType();
         if (count > 0) {
-            if (current >= MAX_CARDS_PER_TYPE) {
+            if (cap > 0 && current >= cap) {
                 return false;
             }
-            entry.state.cards.put(type, Math.min(MAX_CARDS_PER_TYPE, current + count));
+            int next = cap > 0 ? Math.min(cap, current + count) : (current + count);
+            entry.state.cards.put(type, next);
         } else {
             entry.state.cards.put(type, Math.max(0, current + count));
         }
@@ -101,8 +108,11 @@ public final class BackpackManager {
 
     /** 该种职业卡是否还能继续增加（未达存储上限）。 */
     public static boolean canAddCard(ServerPlayer player, FactionCardType type) {
-        return type != FactionCardType.NONE
-                && getEntry(player.getUUID()).state.cards.getOrDefault(type, 0) < MAX_CARDS_PER_TYPE;
+        if (type == FactionCardType.NONE) {
+            return false;
+        }
+        int cap = getMaxCardsPerType();
+        return cap <= 0 || getEntry(player.getUUID()).state.cards.getOrDefault(type, 0) < cap;
     }
 
     /** 扣除职业卡（黑市上架用），数量不足返回 false。 */
@@ -131,20 +141,22 @@ public final class BackpackManager {
             return;
         }
         Entry entry = getEntry(player.getUUID());
-        if (count > 0 && entry.state.selfSelectCards >= MAX_CARDS_PER_TYPE) {
+        int cap = getMaxCardsPerType();
+        if (count > 0 && cap > 0 && entry.state.selfSelectCards >= cap) {
             if (player != null) {
                 player.displayClientMessage(
                         Component.translatable("message.sre.pass.storage_full",
                                 Component.translatable("sre.pass.card.selfselect"),
-                                MAX_CARDS_PER_TYPE)
+                                cap)
                                 .withStyle(net.minecraft.ChatFormatting.RED),
                         true);
             }
             return;
         }
         if (count > 0) {
-            entry.state.selfSelectCards = Math.min(MAX_CARDS_PER_TYPE,
-                    entry.state.selfSelectCards + count);
+            entry.state.selfSelectCards = cap > 0
+                    ? Math.min(cap, entry.state.selfSelectCards + count)
+                    : (entry.state.selfSelectCards + count);
         } else {
             entry.state.selfSelectCards = Math.max(0, entry.state.selfSelectCards + count);
         }
@@ -153,7 +165,8 @@ public final class BackpackManager {
 
     /** 自选职业卡是否还能继续增加（未达存储上限）。 */
     public static boolean canAddSelfSelectCard(ServerPlayer player) {
-        return getEntry(player.getUUID()).state.selfSelectCards < MAX_CARDS_PER_TYPE;
+        int cap = getMaxCardsPerType();
+        return cap <= 0 || getEntry(player.getUUID()).state.selfSelectCards < cap;
     }
 
     /** 使用一张自选职业卡并强制指定职业（写入 {@code FORCED_MODDED_ROLE_FLIP}）。 */
@@ -196,7 +209,10 @@ public final class BackpackManager {
             return;
         }
         Entry entry = getEntry(player.getUUID());
-        entry.state.selfSelectCards = Math.min(MAX_CARDS_PER_TYPE, entry.state.selfSelectCards + 1);
+        int cap = getMaxCardsPerType();
+        entry.state.selfSelectCards = cap > 0
+                ? Math.min(cap, entry.state.selfSelectCards + 1)
+                : (entry.state.selfSelectCards + 1);
         if (DailyCardUsage.today().equals(usageDay)) {
             DailyCardUsage.undoSelfSelect(entry.state);
         }
@@ -205,7 +221,9 @@ public final class BackpackManager {
 
     public static void refundFactionCard(ServerPlayer player, FactionCardType type, String usageDay) {
         Entry entry = getEntry(player.getUUID());
-        int next = Math.min(MAX_CARDS_PER_TYPE, entry.state.cards.getOrDefault(type, 0) + 1);
+        int cap = getMaxCardsPerType();
+        int rawNext = entry.state.cards.getOrDefault(type, 0) + 1;
+        int next = cap > 0 ? Math.min(cap, rawNext) : rawNext;
         entry.state.cards.put(type, next);
         if (DailyCardUsage.today().equals(usageDay)) {
             DailyCardUsage.undoFaction(entry.state, type);
@@ -515,9 +533,10 @@ public final class BackpackManager {
         int cleared = bp.trimOverflowCards();
         bp.overflowCardsCleared = 0;
         if (cleared > 0) {
+            int cap = getMaxCardsPerType();
             SRE.LOGGER.info("[Backpack] 迁移时清除 {} 的 {} 张超出存储上限的职业卡", uuid, cleared);
             player.sendSystemMessage(Component.translatable(
-                    "message.sre.pass.storage_overflow_cleared", MAX_CARDS_PER_TYPE, cleared));
+                    "message.sre.pass.storage_overflow_cleared", cap, cleared));
         }
         bp.migrated = true;
         markDirty(player, entry);
@@ -580,6 +599,7 @@ public final class BackpackManager {
         }
         Entry entry = getEntry(player.getUUID());
         boolean changed = false;
+        int cap = getMaxCardsPerType();
         for (Map.Entry<FactionCardType, Integer> e : counts.entrySet()) {
             FactionCardType type = e.getKey();
             int count = e.getValue() == null ? 0 : e.getValue();
@@ -587,7 +607,7 @@ public final class BackpackManager {
                 continue;
             }
             int current = entry.state.cards.getOrDefault(type, 0);
-            int next = Math.min(MAX_CARDS_PER_TYPE, current + count);
+            int next = cap > 0 ? Math.min(cap, current + count) : (current + count);
             if (next != current) {
                 entry.state.cards.put(type, next);
                 changed = true;
@@ -650,10 +670,11 @@ public final class BackpackManager {
         }
         entry.state.overflowCardsCleared = 0;
         markDirty(player, entry);
+        int cap = getMaxCardsPerType();
         SRE.LOGGER.info("[Backpack] {} 的职业卡超出存储上限（每种 {} 张），已自动清除 {} 张",
-                player.getGameProfile().getName(), MAX_CARDS_PER_TYPE, cleared);
+                player.getGameProfile().getName(), cap, cleared);
         player.sendSystemMessage(Component.translatable(
-                "message.sre.pass.storage_overflow_cleared", MAX_CARDS_PER_TYPE, cleared));
+                "message.sre.pass.storage_overflow_cleared", cap, cleared));
         return true;
     }
 

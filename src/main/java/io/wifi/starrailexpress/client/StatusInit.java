@@ -33,12 +33,12 @@ public class StatusInit {
        }));
 
        // 黑警时刻：和亡命徒一样用读条，替代原来屏幕正中 + 左下角的两行倒计时文字。
-       // 进度由服务端每秒刷新的剩余秒数算出来（服务端 20 tick 同步一次）。
+       // 进度由服务端每秒刷新的剩余秒数算出来（服务端 20 tick 同步一次），所有玩家及观战者均可见。
        statusBars.put(
                org.agmas.noellesroles.game.roles.neutral.corruptcop.CorruptCopTime.PROGRESS_BAR_ID,
                new StatusBar(
                        org.agmas.noellesroles.game.roles.neutral.corruptcop.CorruptCopTime.PROGRESS_BAR_ID,
-                       "\u00a78黑警时刻",
+                       "黑警处决时刻",
                        () -> {
                            var gameComponent = SREClient.gameComponent;
                            if (gameComponent == null || !gameComponent.isCorruptCopBlackoutActive()) {

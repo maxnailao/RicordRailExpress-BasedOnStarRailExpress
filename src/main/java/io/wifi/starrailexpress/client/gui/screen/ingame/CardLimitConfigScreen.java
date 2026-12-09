@@ -11,19 +11,21 @@ import net.minecraft.network.chat.Component;
 import net.minecraft.util.Mth;
 
 /**
- * 管理员专用「每日卡片使用上限」动态配置 GUI。
+ * 管理员专用「职业卡上限（每日使用上限 + 拥有数量上限）」动态配置 GUI。
  *
  * <p>通过服务端命令 {@code /sre:cardlimit ...} 实时写入服务端 {@link SREConfig} 并向全服客户端热同步：
  * <ul>
  *   <li>总开关：启用 / 关闭每日卡片使用次数上限；</li>
  *   <li>自选职业卡上限：每人每天最多可用几张（{@code 0} = 不限；未在开局生效自动退回且不计次）；</li>
  *   <li>阵营职业卡上限：每人每天每种阵营卡最多可用几张（{@code 0} = 不限；未生效不计次）；</li>
+ *   <li>职业卡拥有数量上限：每人每种职业卡（含自选卡）最多可拥有几张（{@code 0} = 不限）；</li>
  *   <li>今日次数重置：一键重置管理员本人或全服在线玩家今日的已用次数。</li>
  * </ul>
  */
 public class CardLimitConfigScreen extends Screen {
 
     private static final int[] QUICK_PRESETS = { 0, 1, 2, 3, 5 };
+    private static final int[] HOLD_PRESETS = { 0, 5, 10, 20, 50 };
 
     private final Screen parent;
     private final PageTransition transition = new PageTransition();
@@ -32,16 +34,18 @@ public class CardLimitConfigScreen extends Screen {
     private boolean limitEnabled = true;
     private int selfSelectLimit = 2;
     private int factionLimit = 2;
+    private int maxHoldLimit = 10;
 
     private Button toggleBtn;
     private EditBox selfLimitBox;
     private EditBox factionLimitBox;
+    private EditBox maxHoldBox;
 
     private String statusToast = "";
     private long statusToastUntil = 0L;
 
     public CardLimitConfigScreen(Screen parent) {
-        super(Component.literal("每日卡片上限配置"));
+        super(Component.literal("职业卡上限配置"));
         this.parent = parent;
         loadFromSyncedConfig();
     }
@@ -52,22 +56,24 @@ public class CardLimitConfigScreen extends Screen {
             this.limitEnabled = cfg.enableDailyCardLimit;
             this.selfSelectLimit = Mth.clamp(cfg.dailySelfSelectCardLimit, 0, 99);
             this.factionLimit = Mth.clamp(cfg.dailyFactionCardLimit, 0, 99);
+            this.maxHoldLimit = Mth.clamp(cfg.maxCardsPerType, 0, 999);
         }
     }
 
     @Override
     protected void init() {
         super.init();
-        panelW = Math.min(430, width - 16);
-        panelH = Math.min(220, height - 16);
+        panelW = Math.min(444, width - 16);
+        panelH = Math.min(252, height - 16);
         panelX = (width - panelW) / 2;
         panelY = (height - panelH) / 2;
 
-        int rightAreaX = panelX + 158;
-        int row1Y = panelY + 38;
-        int row2Y = panelY + 70;
-        int row3Y = panelY + 102;
-        int rowResetY = panelY + 150;
+        int rightAreaX = panelX + 162;
+        int row1Y = panelY + 36;
+        int row2Y = panelY + 64;
+        int row3Y = panelY + 92;
+        int row4Y = panelY + 124;
+        int rowResetY = panelY + 178;
 
         // 1. 总开关按钮
         toggleBtn = addRenderableWidget(Button.builder(toggleLabel(), b -> {
@@ -75,7 +81,7 @@ public class CardLimitConfigScreen extends Screen {
             b.setMessage(toggleLabel());
         }).pos(rightAreaX, row1Y).size(150, 20).build());
 
-        // 2. 自选职业卡上限：[-] [输入框] [+] + 快捷预设
+        // 2. 自选职业卡每日上限：[-] [输入框] [+] + 快捷预设
         addRenderableWidget(Button.builder(Component.literal("-"), b -> adjustSelfLimit(-1))
                 .pos(rightAreaX, row2Y).size(20, 20).build());
 
@@ -105,7 +111,7 @@ public class CardLimitConfigScreen extends Screen {
             }
         }
 
-        // 3. 阵营职业卡上限：[-] [输入框] [+] + 快捷预设
+        // 3. 阵营职业卡每日上限：[-] [输入框] [+] + 快捷预设
         addRenderableWidget(Button.builder(Component.literal("-"), b -> adjustFactionLimit(-1))
                 .pos(rightAreaX, row3Y).size(20, 20).build());
 
@@ -134,7 +140,37 @@ public class CardLimitConfigScreen extends Screen {
             }
         }
 
-        // 4. 今日已用次数重置按钮
+        // 4. 职业卡拥有数量上限（每种卡含自选卡）：[-] [输入框] [+] + 快捷预设
+        addRenderableWidget(Button.builder(Component.literal("-"), b -> adjustMaxHoldLimit(-1))
+                .pos(rightAreaX, row4Y).size(20, 20).build());
+
+        maxHoldBox = new EditBox(font, rightAreaX + 23, row4Y + 1, 36, 18, Component.literal("拥有上限"));
+        maxHoldBox.setMaxLength(3);
+        maxHoldBox.setFilter(s -> s.isEmpty() || s.chars().allMatch(Character::isDigit));
+        maxHoldBox.setValue(String.valueOf(maxHoldLimit));
+        maxHoldBox.setResponder(val -> {
+            if (!val.isEmpty()) {
+                maxHoldLimit = Mth.clamp(parseSafe(val, maxHoldLimit), 0, 999);
+            }
+        });
+        addRenderableWidget(maxHoldBox);
+
+        addRenderableWidget(Button.builder(Component.literal("+"), b -> adjustMaxHoldLimit(1))
+                .pos(rightAreaX + 62, row4Y).size(20, 20).build());
+
+        int holdPresetX = presetStartX;
+        for (int preset : HOLD_PRESETS) {
+            final int value = preset;
+            String label = value == 0 ? "不限" : String.valueOf(value);
+            int btnW = value == 0 ? 32 : 24;
+            if (holdPresetX + btnW <= panelX + panelW - 8) {
+                addRenderableWidget(Button.builder(Component.literal(label), b -> setMaxHoldLimitValue(value))
+                        .pos(holdPresetX, row4Y).size(btnW, 20).build());
+                holdPresetX += btnW + 3;
+            }
+        }
+
+        // 5. 今日已用次数重置按钮
         addRenderableWidget(Button.builder(Component.literal("重置本人今日次数"), b -> {
             sendCommand("sre:cardlimit reset @s");
             showToast("§a已重置你今日的用卡次数");
@@ -145,7 +181,7 @@ public class CardLimitConfigScreen extends Screen {
             showToast("§a已重置全服在线玩家今日的用卡次数");
         }).pos(rightAreaX + 118, rowResetY).size(132, 20).build());
 
-        // 5. 底部按钮：返回 / 刷新读取 / 保存并生效
+        // 6. 底部按钮：返回 / 刷新读取 / 保存并生效
         int bottomY = panelY + panelH - 26;
         addRenderableWidget(Button.builder(Component.literal("返回"), b -> onClose())
                 .pos(panelX + 10, bottomY).size(56, 20).build());
@@ -155,6 +191,7 @@ public class CardLimitConfigScreen extends Screen {
             toggleBtn.setMessage(toggleLabel());
             selfLimitBox.setValue(String.valueOf(selfSelectLimit));
             factionLimitBox.setValue(String.valueOf(factionLimit));
+            maxHoldBox.setValue(String.valueOf(maxHoldLimit));
             showToast("§e已从服务端同步配置刷新");
         }).pos(panelX + 72, bottomY).size(74, 20).build());
 
@@ -192,6 +229,17 @@ public class CardLimitConfigScreen extends Screen {
         }
     }
 
+    private void adjustMaxHoldLimit(int delta) {
+        setMaxHoldLimitValue(Mth.clamp(maxHoldLimit + delta, 0, 999));
+    }
+
+    private void setMaxHoldLimitValue(int value) {
+        maxHoldLimit = Mth.clamp(value, 0, 999);
+        if (maxHoldBox != null) {
+            maxHoldBox.setValue(String.valueOf(maxHoldLimit));
+        }
+    }
+
     private void applyToServer() {
         if (selfLimitBox != null && !selfLimitBox.getValue().isEmpty()) {
             selfSelectLimit = Mth.clamp(parseSafe(selfLimitBox.getValue(), selfSelectLimit), 0, 99);
@@ -199,7 +247,10 @@ public class CardLimitConfigScreen extends Screen {
         if (factionLimitBox != null && !factionLimitBox.getValue().isEmpty()) {
             factionLimit = Mth.clamp(parseSafe(factionLimitBox.getValue(), factionLimit), 0, 99);
         }
-        sendCommand("sre:cardlimit apply " + limitEnabled + " " + selfSelectLimit + " " + factionLimit);
+        if (maxHoldBox != null && !maxHoldBox.getValue().isEmpty()) {
+            maxHoldLimit = Mth.clamp(parseSafe(maxHoldBox.getValue(), maxHoldLimit), 0, 999);
+        }
+        sendCommand("sre:cardlimit apply " + limitEnabled + " " + selfSelectLimit + " " + factionLimit + " " + maxHoldLimit);
         showToast("§a配置已保存并同步全服！");
     }
 
@@ -235,22 +286,24 @@ public class CardLimitConfigScreen extends Screen {
 
         SREConfig live = SREConfig.HANDLER.instance();
         String liveSummary = live == null ? ""
-                : ("当前服务端: " + (live.enableDailyCardLimit
+                : ("服务端: " + (live.enableDailyCardLimit
                         ? ("自选 " + formatCap(live.dailySelfSelectCardLimit)
                                 + " | 阵营 " + formatCap(live.dailyFactionCardLimit))
-                        : "不限次数"));
-        LobbySubscreenRenderer.header(g, font, panelX, panelY, panelW, "每日卡片使用上限配置（管理员）", liveSummary);
+                        : "每日不限")
+                        + " | 拥有 " + formatHold(live.maxCardsPerType));
+        LobbySubscreenRenderer.header(g, font, panelX, panelY, panelW, "职业卡上限配置（管理员）", liveSummary);
 
         int labelX = panelX + 14;
-        g.drawString(font, "每日上限总开关：", labelX, panelY + 44, LobbyUiTheme.TEXT, false);
-        g.drawString(font, "自选职业卡（每人每天）：", labelX, panelY + 76, LobbyUiTheme.TEXT, false);
-        g.drawString(font, "阵营职业卡（每种每天）：", labelX, panelY + 108, LobbyUiTheme.TEXT, false);
+        g.drawString(font, "每日上限总开关：", labelX, panelY + 42, LobbyUiTheme.TEXT, false);
+        g.drawString(font, "自选职业卡（每人每天）：", labelX, panelY + 70, LobbyUiTheme.TEXT, false);
+        g.drawString(font, "阵营职业卡（每种每天）：", labelX, panelY + 98, LobbyUiTheme.TEXT, false);
+        g.drawString(font, "拥有数量上限（每种卡）：", labelX, panelY + 130, LobbyUiTheme.TEXT, false);
 
-        g.drawString(font, "§7注：填 0 表示不限次数；选卡后未在开局生效（取消 / 模式或条件不符退回）自动退还且不扣次数。",
-                labelX, panelY + 130, LobbyUiTheme.TEXT_FAINT, false);
+        g.drawString(font, "§7注：填 0 表示不限；选卡后未在开局生效自动退还且不扣次数，拥有上限对阵营卡与自选卡生效。",
+                labelX, panelY + 154, LobbyUiTheme.TEXT_FAINT, false);
 
-        LobbySubscreenRenderer.divider(g, panelX + 10, panelY + 144, panelW - 20);
-        g.drawString(font, "今日额度重置：", labelX, panelY + 156, LobbyUiTheme.TEXT_DIM, false);
+        LobbySubscreenRenderer.divider(g, panelX + 10, panelY + 170, panelW - 20);
+        g.drawString(font, "今日额度重置：", labelX, panelY + 184, LobbyUiTheme.TEXT_DIM, false);
 
         LobbySubscreenRenderer.divider(g, panelX + 10, panelY + panelH - 32, panelW - 20);
         if (System.currentTimeMillis() < statusToastUntil && !statusToast.isEmpty()) {
@@ -263,6 +316,10 @@ public class CardLimitConfigScreen extends Screen {
 
     private static String formatCap(int cap) {
         return cap <= 0 ? "不限" : (cap + "次/天");
+    }
+
+    private static String formatHold(int cap) {
+        return cap <= 0 ? "不限" : (cap + "张/种");
     }
 
     @Override

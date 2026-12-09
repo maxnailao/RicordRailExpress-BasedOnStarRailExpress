@@ -140,6 +140,13 @@ public class StatusBarHUD {
     }
 
     /**
+     * 检查指定 ID 的状态条当前是否正在显示
+     */
+    public boolean hasStatusBar(String id) {
+        return statusBars.containsKey(id);
+    }
+
+    /**
      * 清除所有状态条
      */
     public void clearAllStatusBars() {
