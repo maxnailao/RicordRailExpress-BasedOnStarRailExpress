@@ -52,12 +52,12 @@ public final class CorruptCopSpawnHud {
     private static final long SELF_BURN_START_MS = 320L;
     private static final long SELF_BURN_END_MS = 1520L;
 
-    // 全员可见（含黑警本人）上方中央 [蓝旗 >>> 黑警旗] 动画时长：6 秒
-    // 0-160ms 切入，160-5620ms 七轮 780ms >>> 循环（每轮 1→2→3 递进），5620-6000ms 平滑淡出
-    private static final long BANNER_TOTAL_MS = 6000L;
+    // 全员可见（含黑警本人）上方中央 [蓝旗 >>> 黑警旗] 动画时长：
+    // 与上方「传来了警徽落地的声音!」广播条（SREClientConfig.broadcasterMessageDuration，默认 10 秒）完全一致
+    private static final long DEFAULT_BANNER_TOTAL_MS = 10_000L;
+    private static final long BANNER_FADE_OUT_MS = 380L;
     private static final long CYCLE_START_MS = 160L;
     private static final long CYCLE_DURATION_MS = 780L;
-    private static final int CYCLE_COUNT = 7;
 
     // 诞生瞬间全员屏幕边缘暗黑压迫持续时长（约 2 秒）
     private static final long SPAWN_VIGNETTE_MS = 2000L;
@@ -65,6 +65,7 @@ public final class CorruptCopSpawnHud {
     private static boolean active = false;
     private static boolean selfMode = false;
     private static long startMs = 0L;
+    private static long bannerTotalMs = DEFAULT_BANNER_TOTAL_MS;
     private static boolean impactSoundPlayed = false;
     private static boolean echoSoundPlayed = false;
 
@@ -85,10 +86,17 @@ public final class CorruptCopSpawnHud {
         HudRenderCallback.EVENT.register((graphics, delta) -> render(graphics));
     }
 
+    private static long resolveBroadcastDurationMs() {
+        SREClientConfig cfg = SREClientConfig.HANDLER.instance();
+        int sec = (cfg != null && cfg.broadcasterMessageDuration > 0) ? cfg.broadcasterMessageDuration : 10;
+        return Math.max(2000L, sec * 1000L);
+    }
+
     public static void trigger(boolean isSelf) {
         active = true;
         selfMode = isSelf;
         startMs = Util.getMillis();
+        bannerTotalMs = resolveBroadcastDurationMs();
         impactSoundPlayed = false;
         echoSoundPlayed = false;
 
@@ -196,7 +204,7 @@ public final class CorruptCopSpawnHud {
         long elapsed = 0L;
         if (active) {
             elapsed = now - startMs;
-            if (elapsed < 0 || elapsed >= BANNER_TOTAL_MS) {
+            if (elapsed < 0 || elapsed >= bannerTotalMs) {
                 active = false;
                 selfMode = false;
                 impactSoundPlayed = false;
@@ -537,7 +545,7 @@ public final class CorruptCopSpawnHud {
         }
 
         float fadeIn = Mth.clamp(elapsed / 160.0f, 0.0f, 1.0f);
-        float fadeOut = Mth.clamp((BANNER_TOTAL_MS - elapsed) / 380.0f, 0.0f, 1.0f);
+        float fadeOut = Mth.clamp((bannerTotalMs - elapsed) / (float) BANNER_FADE_OUT_MS, 0.0f, 1.0f);
         float alpha = Math.min(fadeIn, fadeOut);
         if (alpha <= 0.02f) return;
 
@@ -611,13 +619,13 @@ public final class CorruptCopSpawnHud {
         RenderSystem.enableDepthTest();
         RenderSystem.disableBlend();
 
-        // 中间 ">>>" 动画：先显示 1 个，再显示 2 个，再显示 3 个，循环七次（共 6 秒）
+        // 中间 ">>>" 动画：先显示 1 个，再显示 2 个，再显示 3 个，随上方广播存在期间持续循环直至淡出
         int litCount = 3;
         float surgePulse = 0.0f;
-        long totalCycleSpan = CYCLE_DURATION_MS * CYCLE_COUNT;
+        long cycleEndMs = Math.max(CYCLE_START_MS, bannerTotalMs - BANNER_FADE_OUT_MS);
         if (elapsed < CYCLE_START_MS) {
             litCount = 1;
-        } else if (elapsed < CYCLE_START_MS + totalCycleSpan) {
+        } else if (elapsed < cycleEndMs) {
             long local = (elapsed - CYCLE_START_MS) % CYCLE_DURATION_MS;
             if (local < 240L) {
                 litCount = 1;
