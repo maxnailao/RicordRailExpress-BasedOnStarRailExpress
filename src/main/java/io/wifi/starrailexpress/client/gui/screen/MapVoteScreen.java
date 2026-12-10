@@ -538,7 +538,16 @@ public class MapVoteScreen extends Screen {
             minecraft.player.playSound(SoundEvents.UI_BUTTON_CLICK.value(), 0.35F, pitch);
     }
     private MapRow focused() { return rows.isEmpty() ? null : rows.get(Mth.clamp(focusIndex, 0, rows.size() - 1)); }
-    private String targetMapId() { return resultMapId != null ? resultMapId : focused() == null ? null : focused().id(); }
+    private String targetMapId() {
+        if (resultMapId != null) {
+            return resultMapId;
+        }
+        if (focused() != null) {
+            return focused().id();
+        }
+        var candidates = MapIntroClientCache.getCandidateIds();
+        return candidates.isEmpty() ? null : candidates.getFirst();
+    }
     private int indexOf(String id) {
         for (int i = 0; i < rows.size(); i++) if (rows.get(i).id().equals(id)) return i;
         return -1;
