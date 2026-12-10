@@ -1547,7 +1547,8 @@ public class NoellesrolesClient implements ClientModInitializer {
             ClientVoteCache.clear();
         });
 
-        ClientPlayConnectionEvents.DISCONNECT.register((a, b) -> {
+        // DISCONNECT 可能在 Netty IO 线程触发，切回主线程清理渲染/界面共用状态
+        ClientPlayConnectionEvents.DISCONNECT.register((handler, client) -> client.execute(() -> {
             // 加入游戏清空信息
             currentBroadcastMessage.clear();
             ClientVoteCache.clear();
@@ -1556,11 +1557,8 @@ public class NoellesrolesClient implements ClientModInitializer {
             ClientRoleRosterCache.clear();
             // 厨师：断线时清掉客户端残留的盘子
             ClientChefTrayManager.clearAll();
-        });
-        // 监听客户端断开连接：清空卡池配置信息
-        ClientPlayConnectionEvents.DISCONNECT.register((handler, client) -> {
-            LotteryManager.getInstance().clearPools();
-        });
+            LotteryManager.clearPoolsIfInitialized();
+        }));
         //
         ClientTickEvents.END_WORLD_TICK.register((client) -> {
             ClientVoteCache.clientTick();

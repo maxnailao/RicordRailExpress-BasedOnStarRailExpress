@@ -65,7 +65,10 @@ public class ConfigTexture extends SimpleTexture {
         if (buffered == null) {
             throw new IOException("Unsupported or unreadable image: " + file);
         }
+        return toNativeImage(buffered);
+    }
 
+    public static NativeImage toNativeImage(BufferedImage buffered) {
         int width = buffered.getWidth();
         int height = buffered.getHeight();
         int[] argb = buffered.getRGB(0, 0, width, height, null, 0, width);

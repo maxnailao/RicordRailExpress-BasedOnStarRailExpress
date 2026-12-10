@@ -10,8 +10,9 @@ import java.util.HashMap;
 import java.util.Map;
 
 public final class MapBackgroundNetwork {
-    public static final int CHUNK_BYTES = 128 * 1024;
+    public static final int CHUNK_BYTES = 24 * 1024;
     public static final int MAX_FILE_BYTES = 12 * 1024 * 1024;
+    static final int MAX_TRANSFER_BYTES = 1024 * 1024;
     public static final int MAX_IMAGES = 512;
     public static final int MAX_KEY_LENGTH = 160;
     public static final int MAX_PIXELS = 8_388_608;
@@ -40,12 +41,12 @@ public final class MapBackgroundNetwork {
 
     public record Asset(String hash, int size) {
         public boolean valid() {
-            return size > 0 && size <= MAX_FILE_BYTES && hash.matches("[0-9a-f]{64}");
+            return size > 0 && size <= MAX_TRANSFER_BYTES && hash.matches("[0-9a-f]{64}");
         }
     }
 
     public record Manifest(Map<String, Asset> images) implements CustomPacketPayload {
-        public static final Type<Manifest> ID = new Type<>(SRE.id("map_background_manifest"));
+        public static final Type<Manifest> ID = new Type<>(SRE.id("map_background_manifest_v2"));
         public static final StreamCodec<FriendlyByteBuf, Manifest> CODEC = CustomPacketPayload.codec(
                 Manifest::write, Manifest::read);
 
@@ -81,7 +82,7 @@ public final class MapBackgroundNetwork {
     }
 
     public record Request(String hash, int offset, int serial) implements CustomPacketPayload {
-        public static final Type<Request> ID = new Type<>(SRE.id("map_background_request"));
+        public static final Type<Request> ID = new Type<>(SRE.id("map_background_request_v2"));
         public static final StreamCodec<FriendlyByteBuf, Request> CODEC = CustomPacketPayload.codec(
                 Request::write, buffer -> new Request(buffer.readUtf(HASH_LENGTH), buffer.readVarInt(), buffer.readVarInt()));
 
@@ -98,7 +99,7 @@ public final class MapBackgroundNetwork {
     }
 
     public record Chunk(int offset, int serial, byte[] data) implements CustomPacketPayload {
-        public static final Type<Chunk> ID = new Type<>(SRE.id("map_background_chunk"));
+        public static final Type<Chunk> ID = new Type<>(SRE.id("map_background_chunk_v2"));
         public static final StreamCodec<FriendlyByteBuf, Chunk> CODEC = CustomPacketPayload.codec(
                 Chunk::write, buffer -> new Chunk(buffer.readVarInt(), buffer.readVarInt(), buffer.readByteArray(CHUNK_BYTES)));
 

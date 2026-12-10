@@ -76,6 +76,13 @@ public class MagicianRoleData extends SimpleRoleData {
     }
 
     @Override
+    public void init() {
+        if (disguiseRoleId == null && player instanceof ServerPlayer && RoleUtils.isPlayerTheJob(player, ModRoles.MAGICIAN)) {
+            startDisguiseRandomRole();
+        }
+    }
+
+    @Override
     public boolean shouldSyncWith(ServerPlayer sp) {
         return true;
     }
@@ -252,7 +259,6 @@ public class MagicianRoleData extends SimpleRoleData {
                 .append(RoleUtils.getRoleName(disguiseRole))
                 .withStyle(ChatFormatting.GOLD), true);
         SRE.LOGGER.info("Player {} is disguising role {}", player.getScoreboardName(), disguiseRole);
-        sync();
     }
 
     /** 历史上固定的伪装白名单（仅供共用本 RoleData 的其它职业使用）。 */
@@ -323,14 +329,6 @@ public class MagicianRoleData extends SimpleRoleData {
         if (this.disguiseRoleId != null) {
             tag.putString("DisguiseRoleId", this.disguiseRoleId.toString());
         }
-    }
-
-    @Override
-    public void init() {
-        disguiseRoleId = null;
-        inFrenzy = false;
-        savedMainhandItem = ItemStack.EMPTY;
-        sync();
     }
 
     @Override

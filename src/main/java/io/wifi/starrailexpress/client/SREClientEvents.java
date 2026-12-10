@@ -33,6 +33,7 @@ import org.agmas.noellesroles.client.hud.ForensicHud;
 import org.agmas.noellesroles.client.hud.PlayerBodyHud;
 import org.agmas.noellesroles.component.DeathPenaltyComponent;
 import org.agmas.noellesroles.component.ModComponents;
+import org.agmas.noellesroles.game.roles.innocence.magician.MagicianDisguiseHelper;
 import org.agmas.noellesroles.game.roles.killer.morphling.MorphlingPlayerComponent;
 import org.agmas.noellesroles.game.roles.neutral.pelican.PelicanManager;
 import org.agmas.noellesroles.game.roles.neutral.wayfarer.WayfarerPlayerComponent;
@@ -103,38 +104,26 @@ public class SREClientEvents {
         });
     }
 
+    private static boolean canSeeMagicianAsTeammate(Player viewer, Player target) {
+        var game = SREClient.gameComponent;
+        return game != null && target != null && game.isRole(target, ModRoles.MAGICIAN)
+                && game.isKillerTeam(viewer) && game.canSeeKillerTeammate(viewer)
+                && SREClient.isPlayerAliveAndInSurvival();
+    }
+
     public static void registerRoleNameRendererEvents() {
         PlayerBodyHud.registerEvents();
         ForensicHud.registerEvents();
-        // 魔术师
-        // 显示职业
         OnRenderRoleName.RENDER_PLAYER_ROLE.register((player, target, context, tickCounter, renderer) -> {
-            if (target == null)
-                return null;
-            if (SREClient.gameComponent != null) {
-                if (SREClient.gameComponent.isKillerTeam(player)) {
-                    if (SREClient.gameComponent.isRole(target, ModRoles.MAGICIAN)) {
-                        var mData = io.wifi.starrailexpress.api.data.RoleData.getNullable(org.agmas.noellesroles.role_data.innocence.MagicianRoleData.class, target);
-                        var roleR = mData != null ? mData.getDisguiseRoleId() : null;
-                        return TrueFalseAndCustomResult.custom(RoleUtils.getRoleName(roleR != null ? roleR : ModRoles.MAGICIAN_ID));
-                    }
-                }
+            if (!canSeeMagicianAsTeammate(player, target)) {
+                return TrueFalseAndCustomResult.pass();
             }
-            return TrueFalseAndCustomResult.pass();
+            var disguise = MagicianDisguiseHelper.resolveDisguisedRole(target);
+            return TrueFalseAndCustomResult.custom(RoleUtils.getRoleName(disguise != null ? disguise : TMMRoles.KILLER));
         });
-        // 显示同伙
-        OnRenderRoleName.RENDER_PLAYER_COHORT.register((player, target, context, tickCounter, renderer) -> {
-            if (target == null)
-                return null;
-            if (SREClient.gameComponent != null) {
-                if (SREClient.gameComponent.isKillerTeam(player)) {
-                    if (SREClient.gameComponent.isRole(target, ModRoles.MAGICIAN)) {
-                        return TrueFalseAndCustomResult.allow();
-                    }
-                }
-            }
-            return TrueFalseAndCustomResult.pass();
-        });
+        OnRenderRoleName.RENDER_PLAYER_COHORT.register((player, target, context, tickCounter, renderer) ->
+                canSeeMagicianAsTeammate(player, target)
+                        ? TrueFalseAndCustomResult.allow() : TrueFalseAndCustomResult.pass());
 
         // 杂项
         OnRenderRoleName.RENDER_ALL.register((player, context, d, font) -> {

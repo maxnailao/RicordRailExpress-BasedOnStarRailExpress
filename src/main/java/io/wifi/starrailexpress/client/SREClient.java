@@ -536,7 +536,8 @@ public class SREClient implements ClientModInitializer {
                 }
             }
         });
-        ClientPlayConnectionEvents.DISCONNECT.register((a, b) -> {
+        // DISCONNECT 可能由 Netty IO 线程直接触发，需切回渲染主线程清理以免与渲染帧竞态
+        ClientPlayConnectionEvents.DISCONNECT.register((handler, client) -> client.execute(() -> {
             gameComponent = null;
             modifierComponent = null;
             areaComponent = null;
@@ -546,7 +547,7 @@ public class SREClient implements ClientModInitializer {
             isBlizzardActive = false;
             blizzardPhase = 0;
             blizzardRemainingTicks = 0;
-        });
+        }));
         // Lock options
         OptionLocker.overrideOption("gamma", 0d);
         if (getLockedRenderDistance(SREConfig.isUltraPerfMode()) != null) {

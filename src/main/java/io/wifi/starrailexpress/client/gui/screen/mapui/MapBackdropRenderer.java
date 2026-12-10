@@ -178,8 +178,7 @@ public final class MapBackdropRenderer {
     public void renderBackdrop(GuiGraphics g) {
         // The mesh is the stable fallback and also prevents image cross-fades from revealing a black void.
         g.fill(0, 0, width, height, 0xFF080A0E);
-        // 有地图底图时跳过每帧重建的低多边形网格，避免开屏渐出卡顿。
-        if (!hasBackgroundTexture && previousBackgroundId == null) {
+        if (backgroundCoverage() < 0.995f) {
             drawLowPoly(g);
         }
 
@@ -278,18 +277,11 @@ public final class MapBackdropRenderer {
         if (image == null) {
             return displayed != null;
         }
-        if (backgroundId != null && previousBackgroundId != null) {
-            previousBackgroundId = null;
-            releaseUnusedBackgrounds();
-        }
         int width = image.getWidth();
         int height = image.getHeight();
         ResourceLocation texture = Minecraft.getInstance().getTextureManager()
                 .register("sre_map_background", new DynamicTexture(image));
         backgroundCache.put(id, new Background(texture, width, height, MapBackgroundClient.asset(id)));
-        if (id.equals(backgroundId)) {
-            backgroundId = null;
-        }
         return true;
     }
 
@@ -388,7 +380,7 @@ public final class MapBackdropRenderer {
                     int tri = (j * meshCols + i) * 2 + t;
                     // 垂直冷灰渐变 + 每片随机明暗，少量三角带暗金色调
                     float depth = (j + t * 0.5f) / meshRows;
-                    int base = mix(0xFF272C35, 0xFF10131A, depth);
+                    int base = mix(0xFF374655, 0xFF19212C, depth);
                     float shade = (hash(i, j, 10 + t) - 0.5f) * 0.26f;
                     int color = shade >= 0
                             ? mix(base, 0xFF3C424D, shade * 2.0f)

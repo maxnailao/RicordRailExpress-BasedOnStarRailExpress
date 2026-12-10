@@ -5,20 +5,19 @@ import com.mojang.blaze3d.platform.NativeImage;
 import io.github.humbleui.skija.Image;
 import io.wifi.starrailexpress.SRE;
 import io.wifi.starrailexpress.client.gui.endfield.render.skija.MapPainter;
+import io.wifi.starrailexpress.mapbackground.MapBackgroundImage;
 import io.wifi.starrailexpress.mapbackground.MapBackgroundNetwork;
 import io.wifi.starrailexpress.mapbackground.MapBackgroundNetwork.Asset;
 import io.wifi.starrailexpress.mapbackground.MapBackgroundNetwork.Chunk;
 import io.wifi.starrailexpress.mapbackground.MapBackgroundNetwork.Manifest;
 import io.wifi.starrailexpress.mapbackground.MapBackgroundNetwork.Request;
+import net.exmo.sre.loading.texture.ConfigTexture;
+import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents;
 import net.fabricmc.fabric.api.client.networking.v1.ClientPlayConnectionEvents;
 import net.fabricmc.fabric.api.client.networking.v1.ClientPlayNetworking;
 import net.fabricmc.loader.api.FabricLoader;
 import net.minecraft.Util;
-import net.minecraft.client.Minecraft;
-
-import java.io.ByteArrayInputStream;
 import java.io.IOException;
-import java.nio.ByteBuffer;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.StandardCopyOption;
@@ -26,6 +25,7 @@ import java.nio.file.attribute.FileTime;
 import java.util.Comparator;
 import java.util.Map;
 import java.util.Objects;
+import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.TimeUnit;
 
 import static io.wifi.starrailexpress.mapbackground.MapBackgroundNetwork.CHUNK_BYTES;
@@ -34,7 +34,6 @@ public final class MapBackgroundClient {
     private static final long CACHE_BYTES = 384 * 1024 * 1024L;
     private static final long CHUNK_TIMEOUT = TimeUnit.SECONDS.toNanos(10);
     private static final int CHUNK_RETRIES = 2;
-    private static final long PNG_SIGNATURE = 0x89504E470D0A1A0AL;
 
     private static Map<String, Asset> images = Map.of();
     private static long manifestVersion;
@@ -42,7 +41,7 @@ public final class MapBackgroundClient {
     private static Asset lastAsset;
     private static int serial;
     private static Selection selected;
-    private static boolean decoding;
+    private static Download download;
 
     private MapBackgroundClient() {
     }
@@ -52,24 +51,38 @@ public final class MapBackgroundClient {
     }
 
     private enum State {
-        START, DECODING, DOWNLOAD, FINISHED
+        START, CACHE, DOWNLOAD, DECODE, FINISHED
     }
 
     private static final class Selection {
         private final Asset asset;
         private final Kind kind;
-        private final int serial;
         private State state = State.START;
-        private byte[] bytes;
-        private int offset;
-        private int retries;
-        private long deadline;
-        private AutoCloseable prepared;
+        private CompletableFuture<AutoCloseable> prepared;
 
         private Selection(Asset asset, Kind kind) {
             this.asset = asset;
             this.kind = kind;
-            serial = ++MapBackgroundClient.serial;
+        }
+
+        private void prepare(byte[] received) {
+            state = received == null ? State.CACHE : State.DECODE;
+            prepared = CompletableFuture.supplyAsync(() -> MapBackgroundClient.prepare(this, received), Util.ioPool());
+        }
+    }
+
+    private static final class Download {
+        private final Asset asset;
+        private final int serial = ++MapBackgroundClient.serial;
+        private final byte[] bytes;
+        private int offset;
+        private int retries;
+        private long deadline;
+        private CompletableFuture<Boolean> saved;
+
+        private Download(Asset asset) {
+            this.asset = asset;
+            bytes = new byte[asset.size()];
         }
     }
 
@@ -77,10 +90,12 @@ public final class MapBackgroundClient {
         ClientPlayNetworking.registerGlobalReceiver(Manifest.ID, (manifest, context) ->
                 receiveManifest(manifest.images()));
         ClientPlayNetworking.registerGlobalReceiver(Chunk.ID, (chunk, context) -> receiveChunk(chunk));
-        ClientPlayConnectionEvents.DISCONNECT.register((handler, client) -> {
+        ClientTickEvents.END_CLIENT_TICK.register(client -> tickDownload());
+        ClientPlayConnectionEvents.DISCONNECT.register((handler, client) -> client.execute(() -> {
             clearSelection();
+            download = null;
             receiveManifest(Map.of());
-        });
+        }));
     }
 
     private static void receiveManifest(Map<String, Asset> next) {
@@ -91,6 +106,9 @@ public final class MapBackgroundClient {
             manifestVersion++;
             if (selected != null && !images.containsValue(selected.asset)) {
                 clearSelection();
+            }
+            if (download != null && !images.containsValue(download.asset)) {
+                download = null;
             }
         }
     }
@@ -116,10 +134,10 @@ public final class MapBackgroundClient {
     }
 
     public static void clearSelection() {
-        if (selected != null) {
-            close(selected.prepared);
-            selected = null;
+        if (selected != null && selected.prepared != null) {
+            selected.prepared.thenAccept(MapBackgroundClient::close);
         }
+        selected = null;
     }
 
     private static AutoCloseable take(String mapId, Kind kind) {
@@ -132,82 +150,108 @@ public final class MapBackgroundClient {
             clearSelection();
             selected = new Selection(asset, kind);
         }
-        if (selected.state == State.START && !decoding) {
-            decodeAsync(selected, null);
-        } else if (selected.state == State.DOWNLOAD && System.nanoTime() - selected.deadline >= 0) {
-            if (selected.retries < CHUNK_RETRIES) {
-                selected.retries++;
-                requestChunk(selected);
+        if (selected.state == State.START) {
+            if (download != null && download.asset.equals(asset)) {
+                selected.state = State.DOWNLOAD;
             } else {
-                selected.bytes = null;
+                selected.prepare(null);
+            }
+        }
+        if (selected.prepared != null && selected.prepared.isDone()) {
+            AutoCloseable image = selected.prepared.getNow(null);
+            selected.prepared = null;
+            selected.state = selected.state == State.CACHE && image == null ? State.DOWNLOAD : State.FINISHED;
+            if (image != null) {
+                return image;
+            }
+        }
+        if (selected.state == State.DOWNLOAD && download == null) {
+            if (ClientPlayNetworking.canSend(Request.ID)) {
+                download = new Download(asset);
+                request(download);
+            } else {
                 selected.state = State.FINISHED;
             }
         }
-        AutoCloseable prepared = selected.prepared;
-        selected.prepared = null;
-        return prepared;
+        return null;
     }
 
-    private static void requestChunk(Selection selection) {
-        if (!ClientPlayNetworking.canSend(Request.ID)) {
-            selection.bytes = null;
-            selection.state = State.FINISHED;
+    private static void request(Download transfer) {
+        transfer.deadline = System.nanoTime() + CHUNK_TIMEOUT;
+        ClientPlayNetworking.send(new Request(transfer.asset.hash(), transfer.offset, transfer.serial));
+    }
+
+    private static void tickDownload() {
+        Download transfer = download;
+        if (transfer == null) {
             return;
         }
-        selection.deadline = System.nanoTime() + CHUNK_TIMEOUT;
-        ClientPlayNetworking.send(new Request(selection.asset.hash(), selection.offset, selection.serial));
+        if (transfer.saved != null) {
+            if (transfer.saved.isDone()) {
+                finishDownload(transfer, transfer.saved.getNow(false));
+            }
+        } else if (System.nanoTime() - transfer.deadline >= 0) {
+            if (transfer.retries < CHUNK_RETRIES && ClientPlayNetworking.canSend(Request.ID)) {
+                transfer.retries++;
+                request(transfer);
+            } else {
+                finishDownload(transfer, false);
+            }
+        }
+    }
+
+    private static void finishDownload(Download transfer, boolean valid) {
+        download = null;
+        if (selected != null && selected.state == State.DOWNLOAD && selected.asset.equals(transfer.asset)) {
+            if (valid) {
+                selected.prepare(transfer.bytes);
+            } else {
+                selected.state = State.FINISHED;
+            }
+        }
     }
 
     private static void receiveChunk(Chunk chunk) {
-        Selection selection = selected;
-        if (selection == null || selection.state != State.DOWNLOAD || chunk.serial() != selection.serial
-                || chunk.offset() != selection.offset) {
+        Download transfer = download;
+        if (transfer == null || transfer.saved != null || chunk.serial() != transfer.serial
+                || chunk.offset() != transfer.offset) {
             return;
         }
-        int remaining = selection.asset.size() - selection.offset;
+        int remaining = transfer.bytes.length - transfer.offset;
         if (chunk.data().length != Math.min(CHUNK_BYTES, remaining)) {
-            selection.bytes = null;
-            selection.state = State.FINISHED;
+            finishDownload(transfer, false);
             return;
         }
-        if (selection.bytes == null) {
-            selection.bytes = new byte[selection.asset.size()];
-        }
-        System.arraycopy(chunk.data(), 0, selection.bytes, selection.offset, chunk.data().length);
-        selection.offset += chunk.data().length;
-        selection.retries = 0;
-        if (selection.offset == selection.asset.size()) {
-            byte[] received = selection.bytes;
-            selection.bytes = null;
-            decodeAsync(selection, received);
-        } else {
-            requestChunk(selection);
+        System.arraycopy(chunk.data(), 0, transfer.bytes, transfer.offset, chunk.data().length);
+        transfer.offset += chunk.data().length;
+        transfer.retries = 0;
+        transfer.deadline = System.nanoTime() + CHUNK_TIMEOUT;
+        if (transfer.offset == transfer.bytes.length) {
+            transfer.saved = CompletableFuture.supplyAsync(() -> saveDownload(transfer), Util.ioPool());
         }
     }
 
-    private static void decodeAsync(Selection selection, byte[] received) {
-        decoding = true;
-        selection.state = State.DECODING;
-        Util.ioPool().execute(() -> {
-            AutoCloseable result = prepare(selection, received);
-            Minecraft.getInstance().execute(() -> {
-                decoding = false;
-                if (selection != selected) {
-                    close(result);
-                } else if (result == null && received == null) {
-                    selection.state = State.DOWNLOAD;
-                    requestChunk(selection);
-                } else {
-                    selection.prepared = result;
-                    selection.state = State.FINISHED;
-                }
-            });
-        });
+    private static Path cacheFile(Asset asset) {
+        return FabricLoader.getInstance().getGameDir().resolve("sre_map_background_cache")
+                .resolve(asset.hash() + ".jpg");
+    }
+
+    private static boolean saveDownload(Download transfer) {
+        try {
+            if (!Hashing.sha256().hashBytes(transfer.bytes).toString().equals(transfer.asset.hash())) {
+                return false;
+            }
+            MapBackgroundImage.validate(transfer.bytes);
+            updateCache(cacheFile(transfer.asset), transfer.bytes);
+            return true;
+        } catch (IOException | RuntimeException exception) {
+            SRE.LOGGER.debug("Could not cache server map background {}", transfer.asset.hash(), exception);
+            return false;
+        }
     }
 
     private static AutoCloseable prepare(Selection selection, byte[] received) {
-        Path directory = FabricLoader.getInstance().getGameDir().resolve("sre_map_background_cache");
-        Path file = directory.resolve(selection.asset.hash() + ".png");
+        Path file = cacheFile(selection.asset);
         try {
             byte[] bytes = received;
             if (bytes == null) {
@@ -217,40 +261,24 @@ public final class MapBackgroundClient {
                 try (var input = Files.newInputStream(file)) {
                     bytes = input.readNBytes(selection.asset.size() + 1);
                 }
-                if (bytes.length != selection.asset.size()) {
+                if (bytes.length != selection.asset.size()
+                        || !Hashing.sha256().hashBytes(bytes).toString().equals(selection.asset.hash())) {
                     return null;
                 }
-            }
-            if (!validPngDimensions(bytes) || !Hashing.sha256().hashBytes(bytes).toString().equals(selection.asset.hash())) {
-                return null;
+                MapBackgroundImage.validate(bytes);
             }
             AutoCloseable result = switch (selection.kind) {
-                case TEXTURE -> NativeImage.read(new ByteArrayInputStream(bytes));
+                case TEXTURE -> ConfigTexture.toNativeImage(MapBackgroundImage.decode(bytes));
                 case SHOWCASE -> MapPainter.prepareBackground(bytes);
             };
-            if (result != null) {
-                updateCache(file, received);
+            if (result != null && received == null) {
+                updateCache(file, null);
             }
             return result;
         } catch (IOException | RuntimeException exception) {
             SRE.LOGGER.debug("Could not prepare server map background {}", selection.asset.hash(), exception);
             return null;
         }
-    }
-
-    static boolean validPngDimensions(byte[] bytes) {
-        if (bytes.length < 24) {
-            return false;
-        }
-        ByteBuffer header = ByteBuffer.wrap(bytes);
-        if (header.getLong() != PNG_SIGNATURE || header.getInt() != 13 || header.getInt() != 0x49484452) {
-            return false;
-        }
-        int width = header.getInt();
-        int height = header.getInt();
-        return width > 0 && height > 0 && width <= MapBackgroundNetwork.MAX_DIMENSION
-                && height <= MapBackgroundNetwork.MAX_DIMENSION
-                && width * height <= MapBackgroundNetwork.MAX_PIXELS;
     }
 
     private static void updateCache(Path file, byte[] received) {
@@ -280,7 +308,7 @@ public final class MapBackgroundClient {
     private static void pruneCache(Path directory) throws IOException {
         try (var paths = Files.list(directory)) {
             var cached = new java.util.ArrayList<CachedFile>();
-            for (Path path : (Iterable<Path>) paths.filter(p -> p.getFileName().toString().matches("[0-9a-f]{64}\\.png"))::iterator) {
+            for (Path path : (Iterable<Path>) paths.filter(p -> p.getFileName().toString().matches("[0-9a-f]{64}\\.(?:jpg|png)"))::iterator) {
                 var attributes = Files.readAttributes(path, java.nio.file.attribute.BasicFileAttributes.class);
                 if (attributes.isRegularFile()) {
                     cached.add(new CachedFile(path, attributes.size(), attributes.lastModifiedTime()));

@@ -399,7 +399,7 @@
 
 ## 附录 E：地图背景图与缩略图
 
-将地图背景 ZIP 解压到专用服务端根目录（和 `mods` 同级）。专用服务端从 `config/sre/map_backgrounds` 读取 PNG。投票页、轮换页和 Endfield 大厅按需下载并自动复用缓存。项目构建时将 `assets/map_backgrounds` 内的图打成独立 ZIP，放在 `build/distributions`。
+将地图背景 ZIP 解压到专用服务端根目录（和 `mods` 同级）。专用服务端从 `config/sre/map_backgrounds` 读取 PNG，并生成最长边不超过 1600 像素的 JPEG 用于传输。投票页、轮换页和 Endfield 大厅按需下载并复用本地缓存。客户端和服务端需使用相同的背景传输协议版本。项目构建时将 `assets/map_backgrounds` 内的图打成独立 ZIP，放在 `build/distributions`。
 
 文件名按地图 ID 转成小写，空格和其他不支持的字符换成 `_`，保留子目录。例如 `Polus` 对应 `config/sre/map_backgrounds/polus.png`，`My Maps/Map A` 对应 `config/sre/map_backgrounds/my_maps/map_a.png`。
 

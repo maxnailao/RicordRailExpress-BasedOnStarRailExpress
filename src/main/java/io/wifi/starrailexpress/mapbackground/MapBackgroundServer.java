@@ -16,23 +16,18 @@ import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerPlayer;
 
 import java.io.IOException;
-import java.nio.ByteBuffer;
-import java.nio.channels.FileChannel;
 import java.nio.file.Files;
 import java.nio.file.LinkOption;
 import java.nio.file.Path;
-import java.nio.file.StandardOpenOption;
-import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.HashMap;
 import java.util.LinkedHashMap;
-import java.util.List;
 import java.util.Map;
 
 import static io.wifi.starrailexpress.mapbackground.MapBackgroundNetwork.CHUNK_BYTES;
 
 public final class MapBackgroundServer {
-    // One read batch at a time, with at most two 128 KiB chunks per server tick.
-    static final int CHUNKS_PER_TICK = 2;
+    private static final int CHUNKS_PER_TICK = 8;
     private static State current;
 
     private MapBackgroundServer() {
@@ -90,9 +85,8 @@ public final class MapBackgroundServer {
     private static final class State {
         private final MinecraftServer server;
         private final Path root;
-        private final Map<ServerPlayer, Request> pending = new LinkedHashMap<>();
+        private final LinkedHashMap<ServerPlayer, Request> pending = new LinkedHashMap<>();
         private Index index = new Index(new Manifest(Map.of()), Map.of());
-        private boolean reading;
         private boolean scanning;
         private boolean scanAgain;
 
@@ -127,6 +121,7 @@ public final class MapBackgroundServer {
                     }
                     if (next != null) {
                         index = next;
+                        SRE.LOGGER.info("Loaded {} map backgrounds from {}", index.manifest().images().size(), root);
                         server.getPlayerList().getPlayers().forEach(this::sendManifest);
                     }
                 });
@@ -134,66 +129,39 @@ public final class MapBackgroundServer {
         }
 
         private void enqueue(ServerPlayer player, Request request) {
-            Entry entry = index.files().get(request.hash());
+            byte[] image = index.files().get(request.hash());
             int offset = request.offset();
-            if (entry != null && offset >= 0 && offset < entry.asset().size() && offset % CHUNK_BYTES == 0
+            if (image != null && offset >= 0 && offset < image.length && offset % CHUNK_BYTES == 0
                     && ServerPlayNetworking.canSend(player, Chunk.ID)) {
                 pending.put(player, request);
             }
         }
 
         private void sendBatch() {
-            if (reading || pending.isEmpty()) {
-                return;
-            }
-            List<Job> jobs = new ArrayList<>(CHUNKS_PER_TICK);
-            var iterator = pending.entrySet().iterator();
-            for (int slot = 0; slot < CHUNKS_PER_TICK && iterator.hasNext(); slot++) {
-                var next = iterator.next();
+            for (int slot = 0; slot < CHUNKS_PER_TICK && !pending.isEmpty(); slot++) {
+                var next = pending.pollFirstEntry();
+                ServerPlayer player = next.getKey();
                 Request request = next.getValue();
-                Entry entry = index.files().get(request.hash());
-                if (entry != null) {
-                    jobs.add(new Job(next.getKey(), request, entry));
+                byte[] image = index.files().get(request.hash());
+                if (image == null || server.getPlayerList().getPlayer(player.getUUID()) != player) {
+                    continue;
                 }
-                iterator.remove();
-            }
-            if (jobs.isEmpty()) {
-                return;
-            }
-            reading = true;
-            Util.ioPool().execute(() -> {
-                List<Chunk> chunks = jobs.stream().map(MapBackgroundServer::readChunk).toList();
-                server.execute(() -> deliver(jobs, chunks));
-            });
-        }
-
-        private void deliver(List<Job> jobs, List<Chunk> chunks) {
-            reading = false;
-            if (current != this) {
-                return;
-            }
-            for (int i = 0; i < jobs.size(); i++) {
-                Job job = jobs.get(i);
-                if (server.getPlayerList().getPlayer(job.player().getUUID()) == job.player()
-                        && index.files().containsKey(job.request().hash())) {
-                    ServerPlayNetworking.send(job.player(), chunks.get(i));
+                int end = Math.min(request.offset() + CHUNK_BYTES, image.length);
+                ServerPlayNetworking.send(player, new Chunk(request.offset(), request.serial(),
+                        Arrays.copyOfRange(image, request.offset(), end)));
+                if (end < image.length) {
+                    pending.put(player, new Request(request.hash(), end, request.serial()));
                 }
             }
         }
     }
 
-    record Entry(Path path, Asset asset) {
-    }
-
-    record Index(Manifest manifest, Map<String, Entry> files) {
-    }
-
-    private record Job(ServerPlayer player, Request request, Entry entry) {
+    record Index(Manifest manifest, Map<String, byte[]> files) {
     }
 
     static Index scan(Path root) {
         Map<String, Asset> images = new HashMap<>();
-        Map<String, Entry> files = new HashMap<>();
+        Map<String, byte[]> files = new HashMap<>();
         try {
             Files.createDirectories(root);
             try (var paths = Files.walk(root)) {
@@ -213,11 +181,12 @@ public final class MapBackgroundServer {
                             SRE.LOGGER.warn("Skipping map background with unsupported file size: {}", path);
                             continue;
                         }
-                        String hash = com.google.common.io.Files.asByteSource(path.toFile()).hash(Hashing.sha256()).toString();
-                        Asset asset = new Asset(hash, (int) size);
+                        byte[] encoded = MapBackgroundImage.compress(path);
+                        String hash = Hashing.sha256().hashBytes(encoded).toString();
+                        Asset asset = new Asset(hash, encoded.length);
                         images.put(key, asset);
-                        files.putIfAbsent(hash, new Entry(path, asset));
-                    } catch (IOException exception) {
+                        files.putIfAbsent(hash, encoded);
+                    } catch (IOException | RuntimeException exception) {
                         SRE.LOGGER.warn("Could not index map background {}", path, exception);
                     }
                 }
@@ -229,33 +198,4 @@ public final class MapBackgroundServer {
         }
     }
 
-    private static Chunk readChunk(Job job) {
-        Request request = job.request();
-        Entry entry = job.entry();
-        byte[] data;
-        try {
-            data = readFileChunk(entry, request.offset());
-        } catch (IOException exception) {
-            data = new byte[0];
-            SRE.LOGGER.debug("Map background became unavailable: {}", entry.path(), exception);
-        }
-        return new Chunk(request.offset(), request.serial(), data);
-    }
-
-    static byte[] readFileChunk(Entry entry, int offset) throws IOException {
-        int length = Math.min(CHUNK_BYTES, entry.asset().size() - offset);
-        ByteBuffer buffer = ByteBuffer.allocate(length);
-        try (FileChannel channel = FileChannel.open(entry.path(), StandardOpenOption.READ, LinkOption.NOFOLLOW_LINKS)) {
-            if (channel.size() != entry.asset().size()) {
-                throw new IOException("Map background size changed");
-            }
-            channel.position(offset);
-            while (buffer.hasRemaining()) {
-                if (channel.read(buffer) < 0) {
-                    throw new IOException("Incomplete map background");
-                }
-            }
-        }
-        return buffer.array();
-    }
 }
