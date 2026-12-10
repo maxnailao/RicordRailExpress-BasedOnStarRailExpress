@@ -21,7 +21,9 @@ import io.wifi.starrailexpress.api.impl.SimpleRoleData;
 import io.wifi.starrailexpress.cca.SREGameWorldComponent;
 import io.wifi.starrailexpress.cca.SREPlayerPsychoComponent;
 import io.wifi.starrailexpress.event.OnPlayerDeathWithKiller;
+import io.wifi.starrailexpress.game.GameConstants;
 import io.wifi.starrailexpress.game.GameUtils;
+import io.wifi.starrailexpress.index.TMMItems;
 import io.wifi.starrailexpress.index.TMMSounds;
 import net.minecraft.ChatFormatting;
 import net.minecraft.core.HolderLookup;
@@ -79,6 +81,7 @@ public class DreamRoleData extends SimpleRoleData {
 
     static {
         OnPlayerDeathWithKiller.EVENT.register(DreamRoleData::onKillFeedback);
+        OnPlayerDeathWithKiller.FINAL_EVENT.register(DreamRoleData::applyAxeKillCooldown);
     }
 
     /** 当前存活的船（强制乘坐陷阱）。 */
@@ -414,6 +417,20 @@ public class DreamRoleData extends SimpleRoleData {
     }
 
     // ── 击杀反馈 ────────────────────────────────────────────────
+
+    private static void applyAxeKillCooldown(Player victim, @Nullable Player killer, ResourceLocation deathReason) {
+        if (!(killer instanceof ServerPlayer attacker) || killer == victim || !DEATH_REASON_DREAM_AXE.equals(deathReason)) {
+            return;
+        }
+
+        int killCooldown = GameConstants.ITEM_COOLDOWNS.get(TMMItems.KNIFE);
+        var cooldowns = attacker.getCooldowns();
+        var current = cooldowns.cooldowns.get(ModItems.DREAM_AXE);
+        int remaining = current == null ? 0 : current.endTime - cooldowns.tickCount;
+        if (killCooldown > Math.max(0, remaining)) {
+            cooldowns.addCooldown(ModItems.DREAM_AXE, killCooldown);
+        }
+    }
 
     private static void onKillFeedback(Player victim, @Nullable Player killer, ResourceLocation deathReason) {
         if (!(victim instanceof ServerPlayer sv) || !(killer instanceof ServerPlayer sk) || sv == sk) {
