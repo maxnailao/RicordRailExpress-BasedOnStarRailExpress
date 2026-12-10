@@ -22,7 +22,6 @@ import net.minecraft.client.renderer.culling.Frustum;
 import net.minecraft.client.renderer.entity.EntityRendererProvider;
 import net.minecraft.client.renderer.entity.LivingEntityRenderer;
 import net.minecraft.client.resources.DefaultPlayerSkin;
-import net.minecraft.client.resources.PlayerSkin;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.util.Mth;
@@ -65,33 +64,34 @@ public class PlayerBodyEntityRenderer<T extends LivingEntity, M extends EntityMo
     @Override
     public void render(PlayerBodyEntity playerBodyEntity, float f, float g, PoseStack matrixStack,
             MultiBufferSource vertexConsumerProvider, int light) {
-        this.setModelPose();
-        matrixStack.pushPose();
-        float clamp = Mth.clamp(
-                (float) (playerBodyEntity.tickCount - GameConstants.TIME_TO_DECOMPOSITION)
-                        / GameConstants.DECOMPOSING_TIME,
-                0, GameConstants.TIME_TO_DECOMPOSITION + GameConstants.DECOMPOSING_TIME);
-        float ease = Easing.CUBIC_IN.ease(clamp, 0, -1, 1);
         final var moodComponent = SREClient.moodComponent;
-        if (moodComponent == null)
+        if (moodComponent == null) {
             return;
-
-        // 腐化尸体直接只显示骷髅模型，不渲染原玩家身体
+        }
+        this.setModelPose();
         if (playerBodyEntity.isCorrupted()) {
-            // 腐化尸体只渲染骷髅，不下沉
             renderSkeleton(playerBodyEntity, f, g, matrixStack, vertexConsumerProvider, light, 1f);
-            matrixStack.popPose();
             return;
         }
 
-        if (ease > -1) {
-            matrixStack.translate(0, ease, 0);
-            float alpha = moodComponent.isLowerThanDepressed() ? Mth.lerp(Mth
-                    .clamp(Easing.SINE_IN.ease(Math.min(1f, (float) playerBodyEntity.tickCount / 100f), 0, 1, 1), 0, 1),
-                    1f, 0f) : 1f;
-            this.renderBody(playerBodyEntity, f, g, matrixStack, vertexConsumerProvider, light, alpha);
+        matrixStack.pushPose();
+        try {
+            float clamp = Mth.clamp(
+                    (float) (playerBodyEntity.tickCount - GameConstants.TIME_TO_DECOMPOSITION)
+                            / GameConstants.DECOMPOSING_TIME,
+                    0, GameConstants.TIME_TO_DECOMPOSITION + GameConstants.DECOMPOSING_TIME);
+            float ease = Easing.CUBIC_IN.ease(clamp, 0, -1, 1);
+
+            if (ease > -1) {
+                matrixStack.translate(0, ease, 0);
+                float alpha = moodComponent.isLowerThanDepressed() ? Mth.lerp(Mth
+                        .clamp(Easing.SINE_IN.ease(Math.min(1f, (float) playerBodyEntity.tickCount / 100f), 0, 1, 1), 0, 1),
+                        1f, 0f) : 1f;
+                this.renderBody(playerBodyEntity, f, g, matrixStack, vertexConsumerProvider, light, alpha);
+            }
+        } finally {
+            matrixStack.popPose();
         }
-        matrixStack.popPose();
 
         renderSkeleton(playerBodyEntity, f, g, matrixStack, vertexConsumerProvider, light,
                 moodComponent.isLowerThanDepressed() ? 0f : 1f);
@@ -117,8 +117,12 @@ public class PlayerBodyEntityRenderer<T extends LivingEntity, M extends EntityMo
     public void render(PlayerBodyEntity livingEntity, float f, float g, PoseStack matrixStack,
             MultiBufferSource vertexConsumerProvider, int light, HumanoidModel<PlayerBodyEntity> model,
             RenderType renderLayer, float scale, float alpha) {
-        if (alpha > 0) {
-            matrixStack.pushPose();
+        if (!(alpha > 0.0F)) {
+            return;
+        }
+
+        matrixStack.pushPose();
+        try {
             this.model.attackTime = this.getAttackAnim(livingEntity, g);
             this.model.riding = livingEntity.isPassenger();
             this.model.young = livingEntity.isBaby();
@@ -162,16 +166,14 @@ public class PlayerBodyEntityRenderer<T extends LivingEntity, M extends EntityMo
             if (renderLayer != null) {
                 VertexConsumer vertexConsumer = vertexConsumerProvider.getBuffer(renderLayer);
                 int q = getOverlayCoords(livingEntity, this.getWhiteOverlayProgress(livingEntity, g));
-                matrixStack.pushPose();
                 matrixStack.scale(scale, scale, scale);
 
                 Color color = new Color(1f, 1f, 1f, alpha);
                 int tint = bl2 ? 654311423 : color.getRGB();
                 tint = org.agmas.noellesroles.client.ClientEmbalmerPaletteState.blend(livingEntity.getUUID(), tint);
                 model.renderToBuffer(matrixStack, vertexConsumer, light, q, tint);
-                matrixStack.popPose();
             }
-
+        } finally {
             matrixStack.popPose();
         }
     }
@@ -196,21 +198,11 @@ public class PlayerBodyEntityRenderer<T extends LivingEntity, M extends EntityMo
 
     @Override
     public ResourceLocation getTextureLocation(PlayerBodyEntity playerBodyEntity) {
-        PlayerInfo playerListEntry = ClientSkinCache.getCachedPlayerInfo(playerBodyEntity.getPlayerUuid());
         if (SREClient.getLooseEndPenalty()) {
-            PlayerSkin.Model model = playerListEntry.getSkin().model();
-            boolean isSLIM = (model == PlayerSkin.Model.SLIM);
-            if (isSLIM) {
-                return DEFAULT_TEXTURE;
-            } else {
-                return DEFAULT_TEXTURE;
-            }
-        }
-        if (playerListEntry != null) {
-            return playerListEntry.getSkin().texture();
-        } else {
             return DEFAULT_TEXTURE;
         }
+        PlayerInfo playerListEntry = ClientSkinCache.getCachedPlayerInfo(playerBodyEntity.getPlayerUuid());
+        return playerListEntry != null ? playerListEntry.getSkin().texture() : DEFAULT_TEXTURE;
     }
 
     @Override

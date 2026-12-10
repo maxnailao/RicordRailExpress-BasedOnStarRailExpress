@@ -503,6 +503,13 @@ public class LotteryManager {
         return instance;
     }
 
+    /** 仅在单例已初始化时清空卡池，避免客户端断线回调误触发本地配置加载。 */
+    public static void clearPoolsIfInitialized() {
+        if (instance != null) {
+            instance.clearPools();
+        }
+    }
+
     private static LotteryManager instance = null;
 
     private static final ResourceLocation[] qualityBgList = {
