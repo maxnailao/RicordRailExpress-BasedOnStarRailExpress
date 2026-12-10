@@ -1505,6 +1505,8 @@ public class SREClient implements ClientModInitializer {
                         // 如果当前打开的是商店界面，刷新数据
                         if (context.client().screen instanceof org.agmas.noellesroles.client.screen.CS2ShopScreen shopScreen) {
                             shopScreen.refreshData();
+                        } else if (context.client().screen instanceof io.wifi.starrailexpress.client.gui.screen.ingame.ShopScreen newShop) {
+                            newShop.onMarketSync();
                         }
                     });
                 });
@@ -1517,6 +1519,8 @@ public class SREClient implements ClientModInitializer {
                         org.agmas.noellesroles.client.screen.CS2ShopScreen.setDailyShopCache(payload.shopJson());
                         if (context.client().screen instanceof org.agmas.noellesroles.client.screen.CS2ShopScreen shopScreen) {
                             shopScreen.refreshData();
+                        } else if (context.client().screen instanceof io.wifi.starrailexpress.client.gui.screen.ingame.ShopScreen newShop) {
+                            newShop.onDailySync();
                         }
                     });
                 });

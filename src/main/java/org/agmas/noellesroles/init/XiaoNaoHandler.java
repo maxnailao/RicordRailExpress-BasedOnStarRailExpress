@@ -20,7 +20,6 @@ import org.agmas.noellesroles.game.roles.neutral.thousand_faces.ThousandFacesPla
 import org.agmas.noellesroles.role.ModRoles;
 import net.fabricmc.fabric.api.networking.v1.ServerPlayNetworking;
 import org.agmas.harpymodloader.component.WorldModifierComponent;
-import org.agmas.noellesroles.packet.BroadcastMessageS2CPacket;
 import org.agmas.noellesroles.packet.CorruptCopSpawnS2CPacket;
 import org.agmas.noellesroles.role.TraitorAndModifiers;
 import org.agmas.noellesroles.utils.RoleUtils;
@@ -224,9 +223,6 @@ public class XiaoNaoHandler {
 
             for (ServerPlayer target : xiaoNaoKiller.serverLevel().getServer().getPlayerList().getPlayers()) {
                 boolean isSelf = target.getUUID().equals(p.getUUID());
-                ServerPlayNetworking.send(target, new BroadcastMessageS2CPacket(
-                        Component.translatable("modifier.noellesroles.corruption.trigger")
-                                .withStyle(ChatFormatting.YELLOW)));
                 ServerPlayNetworking.send(target, new CorruptCopSpawnS2CPacket(isSelf));
             }
             break;

@@ -767,8 +767,14 @@ public final class VintageTrainTicketTheme {
      *         未安装素材包或模型缺失时安全回退为皮革帽，杜绝紫黑格。</li>
      * </ul>
      */
+    private static final java.util.Map<String, ItemStack> SAFE_SKIN_STACK_CACHE = new java.util.concurrent.ConcurrentHashMap<>();
+
     public static ItemStack resolveSafeSkinStack(String skinId) {
         if (skinId == null || skinId.isEmpty()) return null;
+        ItemStack cached = SAFE_SKIN_STACK_CACHE.get(skinId);
+        if (cached != null) {
+            return cached.isEmpty() ? null : cached;
+        }
         String[] parts = skinId.split("/", 2);
         String type = parts[0];
         String skinName = parts.length >= 2 ? parts[1] : "";
@@ -791,6 +797,9 @@ public final class VintageTrainTicketTheme {
 
         if (stack != null && !"hat".equals(type) && !skinName.isEmpty()) {
             stack.set(SREDataComponentTypes.SKIN, skinName);
+        }
+        if (SAFE_SKIN_STACK_CACHE.size() < 512) {
+            SAFE_SKIN_STACK_CACHE.put(skinId, stack == null ? ItemStack.EMPTY : stack);
         }
         return stack;
     }

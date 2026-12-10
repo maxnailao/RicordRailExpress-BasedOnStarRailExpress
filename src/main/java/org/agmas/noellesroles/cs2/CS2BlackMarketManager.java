@@ -85,6 +85,14 @@ public class CS2BlackMarketManager {
         public Map<String, Integer> pendingCoins = new HashMap<>();
     }
 
+    /** 后台单线程异步保存黑市数据，避免在服务端主线程同步落盘造成卡顿 */
+    private static final java.util.concurrent.ExecutorService SAVE_EXECUTOR =
+            java.util.concurrent.Executors.newSingleThreadExecutor(r -> {
+                Thread t = new Thread(r, "CS2BlackMarket-IO");
+                t.setDaemon(true);
+                return t;
+            });
+
     private CS2BlackMarketManager() {}
 
     public static CS2BlackMarketManager getInstance() {
@@ -224,7 +232,9 @@ public class CS2BlackMarketManager {
                 String currentEquipped = SREPlayerSkinsComponent.KEY.get(seller).getEquippedSkin(equipItemType);
                 if (skinName.equals(currentEquipped)) {
                     ItemSkinManager.setEquippedSkinForItemType(seller, equipItemType, "default");
-                    ItemSkinManager.sync(seller);
+                    // setEquippedSkinForItemType 已触发客户端实时同步与异步落库；
+                    // 仅同步 CCA 组件，避免调用 flushBlocking 阻塞服务端主线程长达 4 秒
+                    SREPlayerSkinsComponent.KEY.sync(seller);
                 }
             }
         } else if ("musicbox".equals(itemType)) {
@@ -431,16 +441,21 @@ public class CS2BlackMarketManager {
             Noellesroles.LOGGER.warn("[CS2Market] save() called but dataFile is null!");
             return;
         }
-        try {
-            Files.createDirectories(dataFile.getParent());
-            BlackMarketData data = new BlackMarketData();
-            data.listings = new ArrayList<>(listings);
-            data.pendingCoins = new HashMap<>(pendingCoins);
-            Files.writeString(dataFile, GSON.toJson(data));
-            Noellesroles.LOGGER.debug("[CS2Market] Saved {} listings, {} pending to {}",
-                    listings.size(), pendingCoins.size(), dataFile.toAbsolutePath());
-        } catch (IOException e) {
-            Noellesroles.LOGGER.error("[CS2Market] Failed to save black market data to {}", dataFile.toAbsolutePath(), e);
-        }
+        // 在主线程快速生成不可变 JSON 快照，磁盘 I/O 交由后台单线程顺序落盘，杜绝主线程卡顿
+        BlackMarketData data = new BlackMarketData();
+        data.listings = new ArrayList<>(listings);
+        data.pendingCoins = new HashMap<>(pendingCoins);
+        final String json = GSON.toJson(data);
+        final Path targetFile = this.dataFile;
+        SAVE_EXECUTOR.execute(() -> {
+            try {
+                Files.createDirectories(targetFile.getParent());
+                Files.writeString(targetFile, json);
+                Noellesroles.LOGGER.debug("[CS2Market] Saved {} listings, {} pending to {}",
+                        data.listings.size(), data.pendingCoins.size(), targetFile.toAbsolutePath());
+            } catch (IOException e) {
+                Noellesroles.LOGGER.error("[CS2Market] Failed to save black market data to {}", targetFile.toAbsolutePath(), e);
+            }
+        });
     }
 }

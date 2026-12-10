@@ -156,7 +156,8 @@ public class ShopScreen extends Screen {
 
     private static final class ListableItem {
         final String type, id, name;
-        final int count, quality;
+        int count;
+        final int quality;
 
         ListableItem(String type, String id, String name, int count, int quality) {
             this.type = type; this.id = id; this.name = name; this.count = count; this.quality = quality;
@@ -217,7 +218,8 @@ public class ShopScreen extends Screen {
         pBoxY = ticketY + ticketH - 24;
         priceInputBox = new EditBox(font, pBoxX, pBoxY, 72, 16, Component.literal("价格"));
         priceInputBox.setMaxLength(10);
-        priceInputBox.setFilter(s -> s.matches("\\d*"));
+        priceInputBox.setFilter(ShopScreen::isDigitsOnly);
+        priceInputBox.setHint(Component.literal("输入价格").withStyle(net.minecraft.ChatFormatting.GRAY));
         priceInputBox.setVisible(false);
         addRenderableWidget(priceInputBox);
 
@@ -233,8 +235,35 @@ public class ShopScreen extends Screen {
         refreshDailyData();
     }
 
+    private static boolean isDigitsOnly(String s) {
+        if (s == null || s.isEmpty()) return true;
+        for (int i = 0; i < s.length(); i++) {
+            char c = s.charAt(i);
+            if (c < '0' || c > '9') return false;
+        }
+        return true;
+    }
+
+    private void syncPriceBoxState(boolean focus) {
+        if (priceInputBox == null) return;
+        boolean shouldShow = tab == Tab.MARKET && listingMode && !selListType.isEmpty();
+        priceInputBox.setVisible(shouldShow);
+        if (shouldShow && focus) {
+            this.setFocused(priceInputBox);
+            priceInputBox.setFocused(true);
+        } else if (!shouldShow) {
+            priceInputBox.setFocused(false);
+            if (this.getFocused() == priceInputBox) {
+                this.setFocused(null);
+            }
+        }
+    }
+
     public void onMarketSync() {
         refreshMarketData();
+        if (sellMode) {
+            rebuildSellItems();
+        }
     }
 
     public void onDailySync() {
@@ -245,7 +274,6 @@ public class ShopScreen extends Screen {
     public void render(GuiGraphics g, int mouseX, int mouseY, float partialTick) {
         float timeSec = VintageTrainTicketTheme.timeSeconds();
         openAnim = Math.min(1.0f, openAnim + 0.1f);
-        if (priceInputBox != null) priceInputBox.setVisible(false);
 
         // 1. 轻透世界背景
         VintageTrainTicketTheme.drawBackdrop(g, width, height, timeSec);
@@ -590,7 +618,6 @@ public class ShopScreen extends Screen {
         renderPagination(g, mouseX, mouseY, cx, py, cw, listPage, pageCount(listableItems.size()), "l");
 
         if (!selListType.isEmpty()) {
-            if (priceInputBox != null) priceInputBox.setVisible(true);
             int rowY = pBoxY;
             int toggleX = pBoxX + 76;
             int confirmX = toggleX + 48;
@@ -605,8 +632,6 @@ public class ShopScreen extends Screen {
             drawActionPill(g, cancelX, rowY, 40, 16, "取消",
                     VintageTrainTicketTheme.STAMP_CRIMSON, true, mouseX, mouseY);
             marketHits.add(new MarketHit(cancelX, rowY, 40, 16, "cancelList", null, null));
-        } else if (priceInputBox != null) {
-            priceInputBox.setVisible(false);
         }
     }
 
@@ -637,7 +662,6 @@ public class ShopScreen extends Screen {
     }
 
     private void renderSell(GuiGraphics g, int mouseX, int mouseY, int cx, int cy, int cw, int py) {
-        rebuildSellItems();
         g.drawString(font, "快速出售 · 点击藏品立即回收", cx, cy + 2, VintageTrainTicketTheme.INK_DARK, false);
         drawActionPill(g, cx + cw - 44, cy, 44, 15, "返回", VintageTrainTicketTheme.STAMP_CRIMSON, true, mouseX, mouseY);
         marketHits.add(new MarketHit(cx + cw - 44, cy, 44, 15, "sellBack", null, null));
@@ -951,19 +975,31 @@ public class ShopScreen extends Screen {
                 listPage = 0;
                 listingCurrency = "coin";
                 selListType = ""; selListId = ""; selListName = "";
+                syncPriceBoxState(false);
             }
             case "claimBtn" -> ClientPlayNetworking.send(new BlackMarketClaimC2SPayload());
-            case "curToggle" -> listingCurrency = "coin".equals(listingCurrency) ? "shard" : "coin";
+            case "curToggle" -> {
+                listingCurrency = "coin".equals(listingCurrency) ? "shard" : "coin";
+                syncPriceBoxState(true);
+            }
             case "sellBtn" -> {
                 sellMode = true;
                 listingMode = false;
                 sellPage = 0;
-                if (priceInputBox != null) priceInputBox.setVisible(false);
+                rebuildSellItems();
+                syncPriceBoxState(false);
             }
             case "sellBack" -> sellMode = false;
             case "prev:s" -> sellPage--;
             case "next:s" -> sellPage++;
-            case "sellItem" -> ClientPlayNetworking.send(new ShopSellC2SPayload(h.listable.type, h.listable.id));
+            case "sellItem" -> {
+                ClientPlayNetworking.send(new ShopSellC2SPayload(h.listable.type, h.listable.id));
+                if (h.listable.count > 1) {
+                    h.listable.count--;
+                } else {
+                    sellableItems.remove(h.listable);
+                }
+            }
             case "prev:m" -> marketPage--;
             case "next:m" -> marketPage++;
             case "prev:l" -> listPage--;
@@ -989,32 +1025,38 @@ public class ShopScreen extends Screen {
                 selListType = h.listable.type;
                 selListId = h.listable.id;
                 selListName = h.listable.name;
-                if (priceInputBox != null) { priceInputBox.setValue(""); priceInputBox.setFocused(true); }
-            }
-            case "confirm" -> {
-                String s = priceInputBox != null ? priceInputBox.getValue() : "";
-                try {
-                    int price = Integer.parseInt(s);
-                    if (price > 0) {
-                        ClientPlayNetworking.send(new BlackMarketListC2SPayload(selListType, selListId, price, listingCurrency));
-                        listingMode = false;
-                        selListType = ""; selListId = ""; selListName = "";
-                        if (priceInputBox != null) priceInputBox.setVisible(false);
-                    } else {
-                        tell("§c请输入有效的价格");
-                    }
-                } catch (NumberFormatException e) {
-                    tell("§c请输入有效的价格");
+                if (priceInputBox != null) {
+                    priceInputBox.setValue("");
                 }
+                syncPriceBoxState(true);
             }
+            case "confirm" -> submitListing();
             case "cancelList" -> {
                 listingMode = false;
                 selListType = ""; selListId = ""; selListName = "";
-                if (priceInputBox != null) priceInputBox.setVisible(false);
+                syncPriceBoxState(false);
             }
         }
         clampPages();
         return true;
+    }
+
+    private void submitListing() {
+        if (selListType.isEmpty()) return;
+        String s = priceInputBox != null ? priceInputBox.getValue().trim() : "";
+        try {
+            int price = Integer.parseInt(s);
+            if (price > 0) {
+                ClientPlayNetworking.send(new BlackMarketListC2SPayload(selListType, selListId, price, listingCurrency));
+                listingMode = false;
+                selListType = ""; selListId = ""; selListName = "";
+                syncPriceBoxState(false);
+            } else {
+                tell("§c请输入有效的价格");
+            }
+        } catch (NumberFormatException e) {
+            tell("§c请输入有效的价格");
+        }
     }
 
     private static String nextRefreshCountdown() {
@@ -1065,6 +1107,8 @@ public class ShopScreen extends Screen {
     public boolean mouseClicked(double mouseX, double mouseY, int button) {
         if (tab == Tab.MARKET && listingMode && priceInputBox != null && priceInputBox.isVisible()
                 && priceInputBox.mouseClicked(mouseX, mouseY, button)) {
+            this.setFocused(priceInputBox);
+            priceInputBox.setFocused(true);
             return true;
         }
 
@@ -1080,7 +1124,8 @@ public class ShopScreen extends Screen {
                     shopCells.clear();
                     listingMode = false;
                     sellMode = false;
-                    if (priceInputBox != null) priceInputBox.setVisible(false);
+                    selListType = ""; selListId = ""; selListName = "";
+                    syncPriceBoxState(false);
                     if (tab == Tab.MARKET) {
                         ClientPlayNetworking.send(new BlackMarketSyncRequestC2SPayload());
                         refreshMarketData();
@@ -1168,7 +1213,15 @@ public class ShopScreen extends Screen {
     @Override
     public boolean keyPressed(int keyCode, int scanCode, int modifiers) {
         if (tab == Tab.MARKET && listingMode && priceInputBox != null && priceInputBox.isVisible()
-                && priceInputBox.isFocused() && priceInputBox.keyPressed(keyCode, scanCode, modifiers)) {
+                && priceInputBox.isFocused()) {
+            if (keyCode == org.lwjgl.glfw.GLFW.GLFW_KEY_ESCAPE) {
+                return super.keyPressed(keyCode, scanCode, modifiers);
+            }
+            if (keyCode == org.lwjgl.glfw.GLFW.GLFW_KEY_ENTER || keyCode == org.lwjgl.glfw.GLFW.GLFW_KEY_KP_ENTER) {
+                submitListing();
+                return true;
+            }
+            priceInputBox.keyPressed(keyCode, scanCode, modifiers);
             return true;
         }
         return super.keyPressed(keyCode, scanCode, modifiers);
@@ -1177,7 +1230,8 @@ public class ShopScreen extends Screen {
     @Override
     public boolean charTyped(char codePoint, int modifiers) {
         if (tab == Tab.MARKET && listingMode && priceInputBox != null && priceInputBox.isVisible()
-                && priceInputBox.isFocused() && priceInputBox.charTyped(codePoint, modifiers)) {
+                && priceInputBox.isFocused()) {
+            priceInputBox.charTyped(codePoint, modifiers);
             return true;
         }
         return super.charTyped(codePoint, modifiers);

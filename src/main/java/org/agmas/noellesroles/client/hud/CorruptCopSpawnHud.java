@@ -1,6 +1,12 @@
 package org.agmas.noellesroles.client.hud;
 
 import com.mojang.blaze3d.systems.RenderSystem;
+import com.mojang.blaze3d.vertex.BufferBuilder;
+import com.mojang.blaze3d.vertex.BufferUploader;
+import com.mojang.blaze3d.vertex.DefaultVertexFormat;
+import com.mojang.blaze3d.vertex.MeshData;
+import com.mojang.blaze3d.vertex.Tesselator;
+import com.mojang.blaze3d.vertex.VertexFormat;
 import io.wifi.starrailexpress.SREClientConfig;
 import io.wifi.starrailexpress.cca.SREPlayerPsychoComponent;
 import io.wifi.starrailexpress.client.SREClient;
@@ -16,6 +22,7 @@ import net.fabricmc.fabric.api.client.rendering.v1.HudRenderCallback;
 import net.minecraft.Util;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphics;
+import net.minecraft.client.renderer.GameRenderer;
 import net.minecraft.client.renderer.RenderType;
 import net.minecraft.client.resources.sounds.SimpleSoundInstance;
 import net.minecraft.resources.ResourceLocation;
@@ -27,6 +34,7 @@ import org.agmas.noellesroles.client.transition.RoleTransitionClient;
 import org.agmas.noellesroles.game.roles.neutral.corruptcop.CorruptCopTime;
 import org.agmas.noellesroles.packet.CorruptCopSpawnS2CPacket;
 import org.agmas.noellesroles.role.ModRoles;
+import org.joml.Matrix4f;
 
 /**
  * 黑警诞生专属演出 HUD：
@@ -52,12 +60,12 @@ public final class CorruptCopSpawnHud {
     private static final long SELF_BURN_START_MS = 320L;
     private static final long SELF_BURN_END_MS = 1520L;
 
-    // 全员可见（含黑警本人）上方中央 [蓝旗 >>> 黑警旗] 动画时长：
-    // 与上方「传来了警徽落地的声音!」广播条（SREClientConfig.broadcasterMessageDuration，默认 10 秒）完全一致
+    // 全员可见（含黑警本人）上方中央黑警诞生一体化演出横幅时长：
+    // 与广播配置时长（SREClientConfig.broadcasterMessageDuration，默认 10 秒）一致
     private static final long DEFAULT_BANNER_TOTAL_MS = 10_000L;
-    private static final long BANNER_FADE_OUT_MS = 380L;
-    private static final long CYCLE_START_MS = 160L;
-    private static final long CYCLE_DURATION_MS = 780L;
+    private static final long BANNER_EXIT_MS = 780L;
+    private static final long CYCLE_START_MS = 520L;
+    private static final long CYCLE_DURATION_MS = 840L;
 
     // 诞生瞬间全员屏幕边缘暗黑压迫持续时长（约 2 秒）
     private static final long SPAWN_VIGNETTE_MS = 2000L;
@@ -67,7 +75,8 @@ public final class CorruptCopSpawnHud {
     private static long startMs = 0L;
     private static long bannerTotalMs = DEFAULT_BANNER_TOTAL_MS;
     private static boolean impactSoundPlayed = false;
-    private static boolean echoSoundPlayed = false;
+    /** 分段转场音效进度：0=已播起手警徽落地与钢琴重音，1=已播弹跳碎裂，2=已播黑化低频冲击，3=已播左轮上膛与深沉钟鸣 */
+    private static int bannerSoundStage = 0;
 
     /** 黑警时刻持续压迫暗角平滑透明度（0~1），随黑警时刻激活淡入并持续至结束淡出 */
     private static float momentVignetteAlpha = 0.0f;
@@ -98,20 +107,21 @@ public final class CorruptCopSpawnHud {
         startMs = Util.getMillis();
         bannerTotalMs = resolveBroadcastDurationMs();
         impactSoundPlayed = false;
-        echoSoundPlayed = false;
+        bannerSoundStage = 0;
 
         Minecraft mc = Minecraft.getInstance();
         if (isSelf) {
             // 接管左上角旗帜演出，避免与通用转职票动画冲突
             RoleTransitionClient.clearExternal();
-            if (mc.getSoundManager() != null) {
-                // 射出子弹的破空/枪击起手音
-                mc.getSoundManager().play(SimpleSoundInstance.forUI(TMMSounds.ITEM_REVOLVER_SHOOT, 1.15f, 0.85f));
-            }
-        } else {
-            // 除黑警外所有人：立刻响起沉重的铁砧砸地音
-            if (mc.getSoundManager() != null) {
-                mc.getSoundManager().play(SimpleSoundInstance.forUI(SoundEvents.ANVIL_LAND, 0.60f, 1.0f));
+        }
+        if (mc.getSoundManager() != null) {
+            // Stage 0 (0ms)：金属警徽落地清脆撞击 + 悬疑黑色电影钢琴重音（全员一致，彻底告别单调铁砧声）
+            mc.getSoundManager().play(SimpleSoundInstance.forUI(SoundEvents.CHAIN_PLACE, 1.65f, 0.72f));
+            mc.getSoundManager().play(SimpleSoundInstance.forUI(SoundEvents.AMETHYST_BLOCK_BREAK, 0.58f, 0.42f));
+            mc.getSoundManager().play(SimpleSoundInstance.forUI(TMMSounds.UI_PIANO_STINGER, 0.88f, 0.76f));
+            if (isSelf) {
+                // 黑警本人额外叠加左轮枪击起手音，对应左上角飞向警旗的子弹
+                mc.getSoundManager().play(SimpleSoundInstance.forUI(TMMSounds.ITEM_REVOLVER_SHOOT, 1.12f, 0.75f));
             }
         }
     }
@@ -121,7 +131,7 @@ public final class CorruptCopSpawnHud {
         selfMode = false;
         startMs = 0L;
         impactSoundPlayed = false;
-        echoSoundPlayed = false;
+        bannerSoundStage = 0;
         momentVignetteAlpha = 0.0f;
         lastFrameMs = 0L;
         if (syncedMomentBar) {
@@ -208,7 +218,7 @@ public final class CorruptCopSpawnHud {
                 active = false;
                 selfMode = false;
                 impactSoundPlayed = false;
-                echoSoundPlayed = false;
+                bannerSoundStage = 0;
             } else {
                 spawnRunning = true;
             }
@@ -350,12 +360,12 @@ public final class CorruptCopSpawnHud {
         int baseX = 5 + cfg.moodLeftOffset;
         int baseY = 6 + cfg.moodTopOffset + Math.round(3.0f * HudMoodRenderer.moodOffset);
 
-        // 命中瞬间播放铁砧/击穿与点火音效
+        // 命中瞬间播放警徽击穿碎裂与燃火音效（替代原先铁砧声）
         if (elapsed >= SELF_IMPACT_MS && !impactSoundPlayed) {
             impactSoundPlayed = true;
             if (mc.getSoundManager() != null) {
-                mc.getSoundManager().play(SimpleSoundInstance.forUI(SoundEvents.ANVIL_LAND, 0.72f, 0.85f));
-                mc.getSoundManager().play(SimpleSoundInstance.forUI(SoundEvents.FIRECHARGE_USE, 0.95f, 0.90f));
+                mc.getSoundManager().play(SimpleSoundInstance.forUI(SoundEvents.SHIELD_BREAK, 0.78f, 0.62f));
+                mc.getSoundManager().play(SimpleSoundInstance.forUI(SoundEvents.FIRECHARGE_USE, 0.92f, 0.82f));
             }
         }
 
@@ -533,147 +543,527 @@ public final class CorruptCopSpawnHud {
         }
     }
 
-    // ==================== 3. 全员可见（含黑警）：广播栏下方【蓝旗 >>> 黑警旗】6秒循环 ====================
+    // ==================== 3. 全员可见（含黑警）：黑警诞生一体化电影级横幅演出 ====================
 
     private static void renderBannerAnimation(GuiGraphics g, Minecraft mc, int screenW, long elapsed, boolean isSelf) {
-        // 非黑警玩家在 130ms 时补一声低频回响铁砧砸地音（黑警本人已在 280ms 命中时播放铁砧+起火音）
-        if (!isSelf && elapsed >= 130L && !echoSoundPlayed) {
-            echoSoundPlayed = true;
-            if (mc.getSoundManager() != null) {
-                mc.getSoundManager().play(SimpleSoundInstance.forUI(SoundEvents.ANVIL_LAND, 0.44f, 0.55f));
+        // 多阶段黑警诞生电影级音效序列（严格卡点横幅渐入：落地弹跳 → 黑化冲击 → 左轮上膛与深沉钟鸣）
+        if (mc.getSoundManager() != null) {
+            if (bannerSoundStage < 1 && elapsed >= 135L) {
+                bannerSoundStage = 1;
+                // Stage 1 (135ms)：警徽落地后的细碎二次弹跳 + 信任碎裂感
+                mc.getSoundManager().play(SimpleSoundInstance.forUI(SoundEvents.CHAIN_STEP, 1.85f, 0.56f));
+                mc.getSoundManager().play(SimpleSoundInstance.forUI(SoundEvents.GLASS_BREAK, 0.72f, 0.26f));
+            }
+            if (bannerSoundStage < 2 && elapsed >= 280L) {
+                bannerSoundStage = 2;
+                // Stage 2 (280ms)：右侧黑警旗沉重落定 → 低频重压心跳 + 暗黑堕落涌流
+                mc.getSoundManager().play(SimpleSoundInstance.forUI(SoundEvents.WARDEN_HEARTBEAT, 0.74f, 0.86f));
+                mc.getSoundManager().play(SimpleSoundInstance.forUI(SoundEvents.RESPAWN_ANCHOR_DEPLETE.value(), 0.62f, 0.52f));
+            }
+            if (bannerSoundStage < 3 && elapsed >= 520L) {
+                bannerSoundStage = 3;
+                // Stage 3 (520ms)：「黑警产生，源自不公」浮现 → 冰冷左轮击锤上膛咔哒声 + 幽暗回荡钟鸣
+                mc.getSoundManager().play(SimpleSoundInstance.forUI(TMMSounds.ITEM_REVOLVER_CLICK, 0.86f, 0.80f));
+                mc.getSoundManager().play(SimpleSoundInstance.forUI(SoundEvents.BELL_RESONATE, 0.52f, 0.42f));
             }
         }
 
-        float fadeIn = Mth.clamp(elapsed / 160.0f, 0.0f, 1.0f);
-        float fadeOut = Mth.clamp((bannerTotalMs - elapsed) / (float) BANNER_FADE_OUT_MS, 0.0f, 1.0f);
-        float alpha = Math.min(fadeIn, fadeOut);
-        if (alpha <= 0.02f) return;
+        // ---- 阶段时间曲线：渐入（0~760ms） / 存续 / 烬灭收束消失（最后 780ms） ----
+        long exitStartMs = Math.max(800L, bannerTotalMs - BANNER_EXIT_MS);
+        float exitT = elapsed > exitStartMs
+                ? Mth.clamp((elapsed - exitStartMs) / (float) BANNER_EXIT_MS, 0.0f, 1.0f)
+                : 0.0f;
 
-        // 铁砧落地前 180ms 轻微冲击抖动
-        int shakeX = 0;
-        int shakeY = 0;
-        if (elapsed < 180L) {
-            float decay = 1.0f - elapsed / 180.0f;
-            shakeX = Math.round(Mth.sin(elapsed * 0.16f) * 2.5f * decay);
-            shakeY = Math.round(Mth.cos(elapsed * 0.21f) * 2.0f * decay);
+        // 1) 背景丝带展开与收拢（先从中心横向斩裂展开，结束时向中心合拢熄灭）
+        float bgOpenT = easeOutExpo(Mth.clamp(elapsed / 380.0f, 0.0f, 1.0f));
+        float bgCloseT = exitT <= 0.20f ? 1.0f
+                : 1.0f - easeInCubic(Mth.clamp((exitT - 0.20f) / 0.80f, 0.0f, 1.0f));
+        float ribbonScaleX = Math.min(bgOpenT, bgCloseT);
+        float ribbonAlpha = Mth.clamp(elapsed / 220.0f, 0.0f, 1.0f) * bgCloseT;
+        if (ribbonAlpha <= 0.01f || ribbonScaleX <= 0.01f) {
+            return;
         }
 
-        // 位于屏幕上方中央广播栏下面一点
+        // 2) 文字与旗帜各自错峰渐入，退出时先于背景柔和飘散
+        float contentExitFade = exitT <= 0.0f ? 1.0f : (1.0f - easeInQuad(Mth.clamp(exitT / 0.68f, 0.0f, 1.0f)));
+        float titleIn = easeOutCubic(Mth.clamp((elapsed - 110L) / 340.0f, 0.0f, 1.0f));
+        float titleAlpha = titleIn * contentExitFade;
+        float flagIn = easeOutBack(Mth.clamp((elapsed - 190L) / 400.0f, 0.0f, 1.0f));
+        float flagAlpha = Mth.clamp((elapsed - 170L) / 260.0f, 0.0f, 1.0f) * contentExitFade;
+        float subIn = easeOutCubic(Mth.clamp((elapsed - 360L) / 360.0f, 0.0f, 1.0f));
+        float subAlpha = subIn * contentExitFade;
+
+        // 铁砧落地前 160ms 轻微震颤
+        float shakeX = 0.0f;
+        float shakeY = 0.0f;
+        if (elapsed < 160L) {
+            float decay = 1.0f - elapsed / 160.0f;
+            shakeX = Mth.sin(elapsed * 0.17f) * 2.2f * decay;
+            shakeY = Mth.cos(elapsed * 0.22f) * 1.5f * decay;
+        }
+
+        // 位置：因上方旧广播已并入本横幅，可紧贴顶部计时器下方优雅居中（仍自动避让其他并存广播/状态条）
         int broadcastBottom = BroadcasterHud.getOccupiedBottomY();
         int statusBottom = StatusBarHUD.getInstance().getOccupiedBottomEdge();
-        int topY = Math.max(42, Math.max(broadcastBottom + 6, statusBottom + 6)) + shakeY;
+        int topY = Math.max(22, Math.max(broadcastBottom + 4, statusBottom + 4)) + Math.round(shakeY);
 
-        int bannerW = 122;
-        int bannerH = 34;
-        int bx = screenW / 2 - bannerW / 2 + shakeX;
-        int by = topY;
+        float cx = screenW / 2.0f + shakeX;
+        float ribbonHalfW = 132.0f * ribbonScaleX;
+        float ribbonH = 68.0f;
+        float topYf = (float) topY;
 
-        // 暗铁底条 + 暗红压迫边线（使用 guiOverlay 避免受高 Z 深度影响）
-        int bgA = Math.round(178 * alpha);
-        int borderA = Math.round(195 * alpha);
-        g.fillGradient(RenderType.guiOverlay(), bx, by, bx + bannerW, by + bannerH,
-                (bgA << 24) | 0x120B10, (bgA << 24) | 0x090609, 0);
-        g.fill(RenderType.guiOverlay(), bx, by, bx + bannerW, by + 1, (borderA << 24) | 0x9E2630);
-        g.fill(RenderType.guiOverlay(), bx, by + bannerH - 1, bx + bannerW, by + bannerH, (borderA << 24) | 0x9E2630);
-        g.fill(RenderType.guiOverlay(), bx, by, bx + 1, by + bannerH, (Math.round(130 * alpha) << 24) | 0x5A3A3E);
-        g.fill(RenderType.guiOverlay(), bx + bannerW - 1, by, bx + bannerW, by + bannerH, (Math.round(130 * alpha) << 24) | 0x5A3A3E);
+        Matrix4f matrix = g.pose().last().pose();
 
-        // 左侧：普通蓝色警察阵营旗帜 (1.5x = 21x25)
-        float flagScale = 1.5f;
-        int drawW = Math.round(FLAG_W * flagScale);
-        int drawH = Math.round(FLAG_H * flagScale);
-        int leftFlagX = bx + 12;
-        int rightFlagX = bx + bannerW - 12 - drawW;
-        int flagY = by + (bannerH - drawH) / 2;
+        // ---- 1. 两侧平滑羽化的黑曜石暗色电影级丝带（左带极淡警蓝余韵 → 右侵蚀为深罪猩红，彻底告别死板方框） ----
+        drawFeatheredRibbon(matrix, cx, topYf, ribbonHalfW, ribbonH, ribbonAlpha);
 
-        // 蓝旗微弱冷蓝底晕
-        g.fill(RenderType.guiOverlay(), leftFlagX - 2, flagY - 2, leftFlagX + drawW + 2, flagY + drawH + 2,
-                (Math.round(52 * alpha) << 24) | 0x2B72C8);
+        // ---- 2. 顶部与底部红蓝双色警灯羽化细饰线（左冷警蓝 / 中央暗金徽光 / 右堕落猩红） ----
+        float sirenShift = 0.5f + 0.5f * Mth.sin(elapsed * 0.008f);
+        drawDualToneFeatheredLine(matrix, cx, topYf, ribbonHalfW, 1.2f, ribbonAlpha, sirenShift);
+        drawDualToneFeatheredLine(matrix, cx, topYf + ribbonH - 1.2f, ribbonHalfW * 0.94f, 1.0f, ribbonAlpha * 0.82f, 1.0f - sirenShift);
 
-        // 右侧黑警旗帜压迫红蓝双色呼吸底晕
-        float sirenPulse = 0.65f + 0.35f * Mth.sin(elapsed * 0.015f);
-        int sirenA = Math.round(96 * alpha * sirenPulse);
-        g.fill(RenderType.guiOverlay(), rightFlagX - 2, flagY - 2, rightFlagX + drawW / 2, flagY + drawH + 2, (sirenA << 24) | 0xC92032);
-        g.fill(RenderType.guiOverlay(), rightFlagX + drawW / 2, flagY - 2, rightFlagX + drawW + 2, flagY + drawH + 2, (sirenA << 24) | 0x2258C4);
+        // 底部极细剩余时间暗红收缩微线（仅在存续期间隐约提示剩余存在时间）
+        if (exitT <= 0.0f && elapsed > 380L) {
+            float lifeRemain = Mth.clamp(1.0f - ((elapsed - 380L) / (float) Math.max(1L, exitStartMs - 380L)), 0.0f, 1.0f);
+            float lifeHalfW = ribbonHalfW * 0.52f * lifeRemain;
+            if (lifeHalfW > 1.0f) {
+                drawFeatheredLine(matrix, cx, topYf + ribbonH - 2.2f, lifeHalfW, 0.9f,
+                        0.88f, 0.22f, 0.28f, 0.55f * ribbonAlpha);
+            }
+        }
+
+        // 展开瞬间中央警徽落地的冷金斩裂闪光（0 ~ 280ms）
+        if (elapsed < 280L) {
+            float flash = 1.0f - (elapsed / 280.0f);
+            float flashSq = flash * flash;
+            drawFeatheredLine(matrix, cx, topYf + ribbonH * 0.5f, 118.0f * (1.0f - flash * 0.35f), 2.4f,
+                    1.00f, 0.90f, 0.68f, 0.68f * flashSq);
+            drawRadialGlow(matrix, cx, topYf + ribbonH * 0.5f, 22.0f + (1.0f - flash) * 28.0f,
+                    1.00f, 0.85f, 0.55f, 0.36f * flashSq);
+        }
+
+        // ---- 3. 顶部主标题：居中「——传来了警徽落地的声音！——」（警徽暗金高光 + 淡入轻滑落） ----
+        if (titleAlpha > 0.02f) {
+            float titleOffsetY = (1.0f - titleIn) * -5.0f - exitT * 4.0f;
+            int ty = Math.round(topYf + 6.0f + titleOffsetY);
+            String coreTitle = "传来了警徽落地的声音！";
+            String dash = "——";
+            int coreW = mc.font.width(coreTitle);
+            int dashW = mc.font.width(dash);
+            int gap = 3;
+            int totalW = dashW + gap + coreW + gap + dashW;
+            int startX = Math.round(cx - totalW / 2.0f);
+
+            int titleA = Math.round(250 * titleAlpha);
+            int dashA = Math.round(195 * titleAlpha);
+            int dashDrift = Math.round((1.0f - titleIn) * 8.0f + exitT * 10.0f);
+
+            // 左右破折号略带古铜警徽暗金并随渐入/淡出轻微分合
+            g.drawString(mc.font, dash, startX - dashDrift, ty, (dashA << 24) | 0xC69348, true);
+            g.drawString(mc.font, coreTitle, startX + dashW + gap, ty, (titleA << 24) | 0xF7DC8C, true);
+            g.drawString(mc.font, dash, startX + dashW + gap + coreW + gap + dashDrift, ty, (dashA << 24) | 0xC69348, true);
+
+            // 标题正下方极轻暗金星点分割
+            float sepHalfW = (coreW * 0.46f) * titleIn * contentExitFade;
+            if (sepHalfW > 2.0f) {
+                drawFeatheredLine(matrix, cx, ty + 10.5f, sepHalfW, 0.7f, 0.86f, 0.64f, 0.34f, 0.36f * titleAlpha);
+            }
+        }
+
+        // ---- 4. 中央对峙主视觉：【蓝警旗  >>>  黑警旗】（柔和径向光晕取代丑陋实心方块） ----
+        float stageCenterY = topYf + 33.5f - exitT * 2.0f;
+        float flagScale = 1.45f;
+        float drawW = FLAG_W * flagScale;
+        float drawH = FLAG_H * flagScale;
+        float slideOffset = (1.0f - flagIn) * 14.0f + exitT * 9.0f;
+        float leftCenterX = cx - 48.0f + slideOffset;
+        float rightCenterX = cx + 48.0f - slideOffset;
+
+        // 4.1 柔和圆形径向光晕（无任何生硬方框边！）
+        if (flagAlpha > 0.02f) {
+            // 左侧：冷峻警蓝柔光晕（随侵蚀略显黯淡）
+            float blueDim = 0.78f + 0.22f * Mth.sin(elapsed * 0.006f);
+            drawRadialGlow(matrix, leftCenterX, stageCenterY, 21.0f,
+                    0.18f, 0.50f, 0.94f, 0.34f * flagAlpha * blueDim);
+
+            // 右侧：黑警专属红蓝双侧警灯呼吸柔光晕（左猩红、右深警蓝交错脉动）
+            float redBeat = 0.65f + 0.35f * Mth.sin(elapsed * 0.014f);
+            float blueBeat = 0.65f + 0.35f * Mth.sin(elapsed * 0.014f + Mth.PI);
+            drawRadialGlow(matrix, rightCenterX - 5.5f, stageCenterY, 22.0f,
+                    0.86f, 0.14f, 0.22f, 0.44f * flagAlpha * redBeat);
+            drawRadialGlow(matrix, rightCenterX + 5.5f, stageCenterY, 20.0f,
+                    0.15f, 0.38f, 0.88f, 0.34f * flagAlpha * blueBeat);
+
+            // 右侧黑警旗落位瞬间暗红冲击波纹（190 ~ 620ms）
+            if (elapsed >= 190L && elapsed < 620L) {
+                float ringT = (elapsed - 190L) / 430.0f;
+                float ringR = 8.0f + easeOutCubic(ringT) * 20.0f;
+                float ringA = (1.0f - ringT) * (1.0f - ringT) * 0.62f * flagAlpha;
+                drawThinRing(matrix, rightCenterX, stageCenterY, ringR - 1.2f, ringR,
+                        0.92f, 0.20f, 0.26f, ringA);
+            }
+
+            // 4.2 绘制双旗本体（右侧黑警旗入场带轻微沉重落位缩放）
+            float rightEntryScale = flagScale * (1.0f + Math.max(0.0f, 1.0f - Mth.clamp((elapsed - 190L) / 300.0f, 0.0f, 1.0f)) * 0.18f);
+
+            RenderSystem.enableBlend();
+            RenderSystem.defaultBlendFunc();
+            RenderSystem.disableDepthTest();
+            RenderSystem.setShaderColor(1.0f, 1.0f, 1.0f, flagAlpha);
+
+            g.pose().pushPose();
+            g.pose().translate(leftCenterX - drawW * 0.5f, stageCenterY - drawH * 0.5f, 0.0f);
+            g.pose().scale(flagScale, flagScale, 1.0f);
+            g.blitSprite(BLUE_POLICE_FLAG, 0, 0, FLAG_W, FLAG_H);
+            g.pose().popPose();
+
+            float rw = FLAG_W * rightEntryScale;
+            float rh = FLAG_H * rightEntryScale;
+            g.pose().pushPose();
+            g.pose().translate(rightCenterX - rw * 0.5f, stageCenterY - rh * 0.5f, 0.0f);
+            g.pose().scale(rightEntryScale, rightEntryScale, 1.0f);
+            g.blitSprite(BLACK_POLICE_FLAG, 0, 0, FLAG_W, FLAG_H);
+            g.pose().popPose();
+
+            RenderSystem.setShaderColor(1.0f, 1.0f, 1.0f, 1.0f);
+            RenderSystem.enableDepthTest();
+            RenderSystem.disableBlend();
+
+            // 4.3 中央「>>>」流光转化箭头（平滑矢量尖括弧 + 1→2→3 递进流光 + 侵蚀微粒线）
+            drawFeatheredLine(matrix, cx, stageCenterY, 27.0f * ribbonScaleX, 0.8f,
+                    0.78f, 0.18f, 0.26f, 0.30f * flagAlpha);
+
+            int litCount = 3;
+            float surgePulse = 0.0f;
+            float stepBlend = 1.0f;
+            if (elapsed < CYCLE_START_MS) {
+                litCount = 1;
+                stepBlend = Mth.clamp((elapsed - 260L) / 260.0f, 0.0f, 1.0f);
+            } else if (elapsed < exitStartMs) {
+                long local = (elapsed - CYCLE_START_MS) % CYCLE_DURATION_MS;
+                if (local < 250L) {
+                    litCount = 1;
+                    stepBlend = easeOutCubic(Mth.clamp(local / 120.0f, 0.0f, 1.0f));
+                } else if (local < 500L) {
+                    litCount = 2;
+                    stepBlend = easeOutCubic(Mth.clamp((local - 250L) / 120.0f, 0.0f, 1.0f));
+                } else {
+                    litCount = 3;
+                    stepBlend = easeOutCubic(Mth.clamp((local - 500L) / 110.0f, 0.0f, 1.0f));
+                    surgePulse = 1.0f - Mth.clamp((local - 500L) / 340.0f, 0.0f, 1.0f);
+                }
+            } else {
+                litCount = 3;
+            }
+
+            float spacing = 12.0f;
+            float startArrowX = cx - spacing;
+            for (int i = 0; i < 3; i++) {
+                boolean lit = i < litCount;
+                boolean isLead = (i == litCount - 1);
+                float arrowAlpha = lit ? (isLead ? stepBlend : 1.0f) * flagAlpha : 0.18f * flagAlpha;
+                float pushX = (lit && litCount == 3) ? surgePulse * 2.2f : 0.0f;
+                float ax = startArrowX + i * spacing + pushX;
+
+                if (lit && arrowAlpha > 0.02f) {
+                    // 暗红流光底晕 + 锐利矢量箭头主体（领头箭头呈炽金白，后继呈猩红）
+                    drawRadialGlow(matrix, ax, stageCenterY, 7.5f + surgePulse * 2.0f,
+                            0.92f, 0.16f, 0.24f, (0.32f + 0.22f * surgePulse) * arrowAlpha);
+                    drawSmoothChevron(matrix, ax - 0.8f, stageCenterY, 5.2f, 5.8f, 2.3f,
+                            0.85f, 0.14f, 0.22f, 0.65f * arrowAlpha);
+                    if (isLead) {
+                        drawSmoothChevron(matrix, ax, stageCenterY, 4.8f, 5.4f, 1.85f,
+                                1.00f, 0.93f, 0.76f, arrowAlpha);
+                    } else {
+                        drawSmoothChevron(matrix, ax, stageCenterY, 4.8f, 5.4f, 1.85f,
+                                0.98f, 0.30f, 0.36f, arrowAlpha);
+                    }
+                } else {
+                    drawSmoothChevron(matrix, ax, stageCenterY, 4.6f, 5.1f, 1.5f,
+                            0.46f, 0.32f, 0.38f, arrowAlpha);
+                }
+            }
+
+            // 4.4 持续漂浮的暗红余烬与侵蚀微粒（从蓝旗流向黑警旗 + 黑警旗周围缓缓升腾）
+            renderBannerEmbers(g, cx, leftCenterX, rightCenterX, stageCenterY, elapsed, flagAlpha, exitT);
+        }
+
+        // ---- 5. 底部副标题：居中「黑警产生，源自不公」 ----
+        if (subAlpha > 0.02f) {
+            float subOffsetY = (1.0f - subIn) * 4.0f + exitT * 3.0f;
+            int sy = Math.round(topYf + 53.0f + subOffsetY);
+            String subtitle = "黑警产生，源自不公";
+            int subW = mc.font.width(subtitle);
+            int subA = Math.round(235 * subAlpha);
+
+            // 左右极细暗红装饰短线
+            float wingLen = 14.0f * subIn * contentExitFade;
+            if (wingLen > 1.5f) {
+                drawFeatheredLine(matrix, cx - subW * 0.5f - 10.0f, sy + 4.0f, wingLen * 0.5f, 0.8f,
+                        0.76f, 0.20f, 0.28f, 0.58f * subAlpha);
+                drawFeatheredLine(matrix, cx + subW * 0.5f + 10.0f, sy + 4.0f, wingLen * 0.5f, 0.8f,
+                        0.76f, 0.20f, 0.28f, 0.58f * subAlpha);
+            }
+            g.drawCenteredString(mc.font, subtitle, Math.round(cx), sy, (subA << 24) | 0xE6CFD2);
+        }
+    }
+
+    /** 绘制横幅内的流动侵蚀粒子与退场烬灭火星 */
+    private static void renderBannerEmbers(GuiGraphics g, float cx, float leftX, float rightX,
+            float centerY, long elapsed, float alpha, float exitT) {
+        // 1) 从左蓝旗流向右黑警旗的 6 颗微小侵蚀火星
+        for (int i = 0; i < 6; i++) {
+            float phase = ((elapsed * (0.00085f + (i % 3) * 0.00018f)) + i * 0.31f) % 1.0f;
+            float px = Mth.lerp(phase, leftX + 12.0f, rightX - 10.0f);
+            float py = centerY + Mth.sin(phase * Mth.TWO_PI + i * 1.7f) * (3.5f + (i % 3) * 1.6f);
+            float env = Mth.sin(phase * Mth.PI);
+            int a = Math.round(185 * env * alpha);
+            if (a <= 8) continue;
+            int rgb = phase < 0.38f ? 0x4E94FF : (i % 2 == 0 ? 0xFF4754 : 0xF5D480);
+            g.fill(RenderType.guiOverlay(), Math.round(px), Math.round(py),
+                    Math.round(px) + 1, Math.round(py) + 1, (a << 24) | rgb);
+        }
+        // 2) 右侧黑警旗周围缓慢升腾的暗红余烬（退场时数量与飘散幅度加剧，营造烬灭消失感）
+        int count = exitT > 0.01f ? 14 : 7;
+        for (int i = 0; i < count; i++) {
+            float phase = ((elapsed * (0.00095f + (i % 4) * 0.00022f)) + i * 0.27f) % 1.0f;
+            float baseX = (exitT > 0.01f && i >= 7)
+                    ? (cx + ((i - 10) * 18.0f))
+                    : (rightX + ((i % 5) - 2) * 5.0f);
+            float driftX = Mth.sin(phase * 5.5f + i * 2.1f) * (3.0f + exitT * 6.0f);
+            float riseY = -phase * (15.0f + exitT * 14.0f) + 8.0f;
+            int px = Math.round(baseX + driftX);
+            int py = Math.round(centerY + riseY);
+            float baseAlpha = exitT > 0.01f ? (1.0f - exitT * 0.85f) : alpha;
+            int a = Math.round(190 * (1.0f - phase) * baseAlpha);
+            if (a <= 8) continue;
+            int rgb = (i % 3 == 0) ? 0xF2B866 : (i % 2 == 0 ? 0xD92B38 : 0x2A1A20);
+            int sz = (i % 4 == 0) ? 2 : 1;
+            g.fill(RenderType.guiOverlay(), px, py, px + sz, py + sz, (a << 24) | rgb);
+        }
+    }
+
+    /** 绘制两侧羽化透明、左冷警蓝→中黑曜石→右深暗红渐变过渡的电影级丝带底板 */
+    private static void drawFeatheredRibbon(Matrix4f matrix, float cx, float topY, float halfW, float h, float alpha) {
+        if (alpha <= 0.005f || halfW <= 1.0f) return;
+        float feather = Math.min(44.0f, halfW * 0.36f);
+        float x0 = cx - halfW;
+        float x1 = cx - halfW + feather;
+        float x2 = cx;
+        float x3 = cx + halfW - feather;
+        float x4 = cx + halfW;
+        float y0 = topY;
+        float y1 = topY + h;
+
+        float coreA = 0.80f * alpha;
+        RenderSystem.enableBlend();
+        RenderSystem.defaultBlendFunc();
+        RenderSystem.disableDepthTest();
+        RenderSystem.disableCull();
+        RenderSystem.setShader(GameRenderer::getPositionColorShader);
+
+        BufferBuilder bb = Tesselator.getInstance().begin(VertexFormat.Mode.QUADS, DefaultVertexFormat.POSITION_COLOR);
+        // 左羽化段：透明 -> 极深蓝黑
+        quadHGrad(bb, matrix, x0, x1, y0, y1, 0.03f, 0.05f, 0.10f, 0.0f, 0.03f, 0.05f, 0.10f, coreA);
+        // 左内段：极深蓝黑 -> 中央黑曜石
+        quadHGrad(bb, matrix, x1, x2, y0, y1, 0.03f, 0.05f, 0.10f, coreA, 0.04f, 0.03f, 0.05f, coreA * 1.04f);
+        // 右内段：中央黑曜石 -> 极深罪血黑
+        quadHGrad(bb, matrix, x2, x3, y0, y1, 0.04f, 0.03f, 0.05f, coreA * 1.04f, 0.10f, 0.03f, 0.05f, coreA);
+        // 右羽化段：极深罪血黑 -> 透明
+        quadHGrad(bb, matrix, x3, x4, y0, y1, 0.10f, 0.03f, 0.05f, coreA, 0.10f, 0.03f, 0.05f, 0.0f);
+
+        MeshData mesh = bb.build();
+        if (mesh != null) {
+            BufferUploader.drawWithShader(mesh);
+        }
+        RenderSystem.enableCull();
+        RenderSystem.enableDepthTest();
+        RenderSystem.disableBlend();
+    }
+
+    /** 绘制左冷警蓝、中央暖暗金、右罪血猩红的羽化水平细线 */
+    private static void drawDualToneFeatheredLine(Matrix4f matrix, float cx, float y, float halfW,
+            float thickness, float alpha, float glintPhase) {
+        if (alpha <= 0.005f || halfW <= 1.0f) return;
+        float x0 = cx - halfW;
+        float x1 = cx - halfW * 0.45f;
+        float x2 = cx;
+        float x3 = cx + halfW * 0.45f;
+        float x4 = cx + halfW;
+        float y0 = y;
+        float y1 = y + thickness;
+
+        float aMid = 0.85f * alpha;
+        float aCenter = (0.85f + 0.15f * glintPhase) * alpha;
+        RenderSystem.enableBlend();
+        RenderSystem.defaultBlendFunc();
+        RenderSystem.disableDepthTest();
+        RenderSystem.disableCull();
+        RenderSystem.setShader(GameRenderer::getPositionColorShader);
+
+        BufferBuilder bb = Tesselator.getInstance().begin(VertexFormat.Mode.QUADS, DefaultVertexFormat.POSITION_COLOR);
+        quadHGrad(bb, matrix, x0, x1, y0, y1, 0.22f, 0.56f, 0.96f, 0.0f, 0.24f, 0.56f, 0.94f, aMid);
+        quadHGrad(bb, matrix, x1, x2, y0, y1, 0.24f, 0.56f, 0.94f, aMid, 0.94f, 0.78f, 0.44f, aCenter);
+        quadHGrad(bb, matrix, x2, x3, y0, y1, 0.94f, 0.78f, 0.44f, aCenter, 0.86f, 0.18f, 0.26f, aMid);
+        quadHGrad(bb, matrix, x3, x4, y0, y1, 0.86f, 0.18f, 0.26f, aMid, 0.86f, 0.18f, 0.26f, 0.0f);
+
+        MeshData mesh = bb.build();
+        if (mesh != null) {
+            BufferUploader.drawWithShader(mesh);
+        }
+        RenderSystem.enableCull();
+        RenderSystem.enableDepthTest();
+        RenderSystem.disableBlend();
+    }
+
+    /** 绘制两端羽化渐隐的单色水平细线 */
+    private static void drawFeatheredLine(Matrix4f matrix, float cx, float cy, float halfW, float thickness,
+            float r, float gr, float b, float a) {
+        if (a <= 0.005f || halfW <= 0.5f) return;
+        float y0 = cy - thickness * 0.5f;
+        float y1 = cy + thickness * 0.5f;
+        RenderSystem.enableBlend();
+        RenderSystem.defaultBlendFunc();
+        RenderSystem.disableDepthTest();
+        RenderSystem.disableCull();
+        RenderSystem.setShader(GameRenderer::getPositionColorShader);
+
+        BufferBuilder bb = Tesselator.getInstance().begin(VertexFormat.Mode.QUADS, DefaultVertexFormat.POSITION_COLOR);
+        quadHGrad(bb, matrix, cx - halfW, cx, y0, y1, r, gr, b, 0.0f, r, gr, b, a);
+        quadHGrad(bb, matrix, cx, cx + halfW, y0, y1, r, gr, b, a, r, gr, b, 0.0f);
+        MeshData mesh = bb.build();
+        if (mesh != null) {
+            BufferUploader.drawWithShader(mesh);
+        }
+        RenderSystem.enableCull();
+        RenderSystem.enableDepthTest();
+        RenderSystem.disableBlend();
+    }
+
+    private static void quadHGrad(BufferBuilder bb, Matrix4f matrix, float x0, float x1, float y0, float y1,
+            float r0, float g0, float b0, float a0, float r1, float g1, float b1, float a1) {
+        bb.addVertex(matrix, x0, y0, 0.0f).setColor(r0, g0, b0, a0);
+        bb.addVertex(matrix, x0, y1, 0.0f).setColor(r0, g0, b0, a0);
+        bb.addVertex(matrix, x1, y1, 0.0f).setColor(r1, g1, b1, a1);
+        bb.addVertex(matrix, x1, y0, 0.0f).setColor(r1, g1, b1, a1);
+    }
+
+    /** 绘制平滑径向柔光圆晕（中心亮、边缘完全羽化至透明，无任何生硬方框感） */
+    private static void drawRadialGlow(Matrix4f matrix, float ox, float oy, float radius,
+            float r, float gr, float b, float centerAlpha) {
+        if (centerAlpha <= 0.005f || radius <= 0.2f) return;
+        RenderSystem.enableBlend();
+        RenderSystem.defaultBlendFunc();
+        RenderSystem.disableDepthTest();
+        RenderSystem.disableCull();
+        RenderSystem.setShader(GameRenderer::getPositionColorShader);
+
+        BufferBuilder bb = Tesselator.getInstance().begin(VertexFormat.Mode.TRIANGLE_FAN, DefaultVertexFormat.POSITION_COLOR);
+        bb.addVertex(matrix, ox, oy, 0.0f).setColor(r, gr, b, centerAlpha);
+        int segs = 32;
+        for (int i = 0; i <= segs; i++) {
+            float angle = (i / (float) segs) * Mth.TWO_PI;
+            bb.addVertex(matrix, ox + Mth.cos(angle) * radius, oy + Mth.sin(angle) * radius, 0.0f)
+                    .setColor(r, gr, b, 0.0f);
+        }
+        MeshData mesh = bb.build();
+        if (mesh != null) {
+            BufferUploader.drawWithShader(mesh);
+        }
+        RenderSystem.enableCull();
+        RenderSystem.enableDepthTest();
+        RenderSystem.disableBlend();
+    }
+
+    /** 绘制平滑冲击波细圆环 */
+    private static void drawThinRing(Matrix4f matrix, float ox, float oy, float innerR, float outerR,
+            float r, float gr, float b, float a) {
+        if (a <= 0.005f || outerR <= 0.2f) return;
+        float inR = Math.max(0.0f, innerR);
+        int segs = 36;
+        RenderSystem.enableBlend();
+        RenderSystem.defaultBlendFunc();
+        RenderSystem.disableDepthTest();
+        RenderSystem.disableCull();
+        RenderSystem.setShader(GameRenderer::getPositionColorShader);
+
+        BufferBuilder bb = Tesselator.getInstance().begin(VertexFormat.Mode.TRIANGLE_STRIP, DefaultVertexFormat.POSITION_COLOR);
+        for (int i = 0; i <= segs; i++) {
+            float angle = (i / (float) segs) * Mth.TWO_PI;
+            float cos = Mth.cos(angle);
+            float sin = Mth.sin(angle);
+            bb.addVertex(matrix, ox + cos * outerR, oy + sin * outerR, 0.0f).setColor(r, gr, b, a);
+            bb.addVertex(matrix, ox + cos * inR, oy + sin * inR, 0.0f).setColor(r, gr, b, a);
+        }
+        MeshData mesh = bb.build();
+        if (mesh != null) {
+            BufferUploader.drawWithShader(mesh);
+        }
+        RenderSystem.enableCull();
+        RenderSystem.enableDepthTest();
+        RenderSystem.disableBlend();
+    }
+
+    /** 绘制锐利的矢量右指尖括号 '>'（双臂斜切，无锯齿台阶感） */
+    private static void drawSmoothChevron(Matrix4f matrix, float cx, float cy, float halfW, float halfH,
+            float stroke, float r, float gr, float b, float a) {
+        if (a <= 0.005f) return;
+        float xLeft = cx - halfW * 0.55f;
+        float xTip = cx + halfW * 0.65f;
+        float yTop = cy - halfH;
+        float yBot = cy + halfH;
 
         RenderSystem.enableBlend();
         RenderSystem.defaultBlendFunc();
         RenderSystem.disableDepthTest();
-        RenderSystem.setShaderColor(1.0f, 1.0f, 1.0f, alpha);
+        RenderSystem.disableCull();
+        RenderSystem.setShader(GameRenderer::getPositionColorShader);
 
-        // 绘制左蓝旗
-        g.pose().pushPose();
-        g.pose().translate(leftFlagX, flagY, 0);
-        g.pose().scale(flagScale, flagScale, 1.0f);
-        g.blitSprite(BLUE_POLICE_FLAG, 0, 0, FLAG_W, FLAG_H);
-        g.pose().popPose();
+        BufferBuilder bb = Tesselator.getInstance().begin(VertexFormat.Mode.QUADS, DefaultVertexFormat.POSITION_COLOR);
+        // 上臂
+        bb.addVertex(matrix, xLeft, yTop, 0.0f).setColor(r, gr, b, a);
+        bb.addVertex(matrix, xLeft + stroke, yTop, 0.0f).setColor(r, gr, b, a);
+        bb.addVertex(matrix, xTip + stroke * 0.55f, cy, 0.0f).setColor(r, gr, b, a);
+        bb.addVertex(matrix, xTip - stroke * 0.55f, cy, 0.0f).setColor(r, gr, b, a);
+        // 下臂
+        bb.addVertex(matrix, xTip - stroke * 0.55f, cy, 0.0f).setColor(r, gr, b, a);
+        bb.addVertex(matrix, xTip + stroke * 0.55f, cy, 0.0f).setColor(r, gr, b, a);
+        bb.addVertex(matrix, xLeft + stroke, yBot, 0.0f).setColor(r, gr, b, a);
+        bb.addVertex(matrix, xLeft, yBot, 0.0f).setColor(r, gr, b, a);
 
-        // 绘制右黑警旗
-        g.pose().pushPose();
-        g.pose().translate(rightFlagX, flagY, 0);
-        g.pose().scale(flagScale, flagScale, 1.0f);
-        g.blitSprite(BLACK_POLICE_FLAG, 0, 0, FLAG_W, FLAG_H);
-        g.pose().popPose();
-
-        RenderSystem.setShaderColor(1.0f, 1.0f, 1.0f, 1.0f);
+        MeshData mesh = bb.build();
+        if (mesh != null) {
+            BufferUploader.drawWithShader(mesh);
+        }
+        RenderSystem.enableCull();
         RenderSystem.enableDepthTest();
         RenderSystem.disableBlend();
-
-        // 中间 ">>>" 动画：先显示 1 个，再显示 2 个，再显示 3 个，随上方广播存在期间持续循环直至淡出
-        int litCount = 3;
-        float surgePulse = 0.0f;
-        long cycleEndMs = Math.max(CYCLE_START_MS, bannerTotalMs - BANNER_FADE_OUT_MS);
-        if (elapsed < CYCLE_START_MS) {
-            litCount = 1;
-        } else if (elapsed < cycleEndMs) {
-            long local = (elapsed - CYCLE_START_MS) % CYCLE_DURATION_MS;
-            if (local < 240L) {
-                litCount = 1;
-            } else if (local < 480L) {
-                litCount = 2;
-            } else {
-                litCount = 3;
-                surgePulse = 1.0f - Mth.clamp((local - 480L) / 300.0f, 0.0f, 1.0f);
-            }
-        } else {
-            litCount = 3;
-        }
-
-        int centerX = bx + bannerW / 2;
-        int centerY = by + bannerH / 2;
-        int spacing = 11;
-        int startArrowX = centerX - spacing; // 3 个箭头分别位于 centerX - 11, centerX, centerX + 11
-
-        for (int i = 0; i < 3; i++) {
-            boolean lit = i < litCount;
-            int ax = startArrowX + i * spacing + (lit && litCount == 3 ? Math.round(surgePulse * 2.0f) : 0);
-            if (lit) {
-                // 亮起的箭头：暗红阴影 + 炽烈绯红/白金核心
-                int glowA = Math.round((155 + 75 * surgePulse) * alpha);
-                drawChevron(g, ax + 1, centerY + 1, (Math.round(180 * alpha) << 24) | 0x1A0608);
-                drawChevron(g, ax - 1, centerY, (glowA << 24) | 0xD92B38);
-                int coreRgb = (i == litCount - 1) ? 0xFFF2D0 : 0xFF4D58;
-                drawChevron(g, ax, centerY, (Math.round(255 * alpha) << 24) | coreRgb);
-            } else {
-                // 未亮起槽位保留微弱暗影，增强逐个点亮的节奏感
-                drawChevron(g, ax, centerY, (Math.round(52 * alpha) << 24) | 0x6E484E);
-            }
-        }
-    }
-
-    /** 绘制锐利的像素风右指尖括号 '>'（居中于 cx, cy，高 11px，宽 6px） */
-    private static void drawChevron(GuiGraphics g, int cx, int cy, int argb) {
-        for (int step = 0; step <= 4; step++) {
-            int x = cx - 2 + step;
-            int yTop = cy - 4 + step;
-            int yBot = cy + 4 - step;
-            g.fill(RenderType.guiOverlay(), x, yTop, x + 2, yTop + 2, argb);
-            g.fill(RenderType.guiOverlay(), x, yBot - 1, x + 2, yBot + 1, argb);
-        }
     }
 
     private static float easeOutCubic(float t) {
         float inv = 1.0f - Mth.clamp(t, 0.0f, 1.0f);
         return 1.0f - inv * inv * inv;
+    }
+
+    private static float easeOutExpo(float t) {
+        float clamped = Mth.clamp(t, 0.0f, 1.0f);
+        return clamped >= 1.0f ? 1.0f : 1.0f - (float) Math.pow(2.0, -10.0 * clamped);
+    }
+
+    private static float easeOutBack(float t) {
+        float c1 = 1.45f;
+        float c3 = c1 + 1.0f;
+        float x = Mth.clamp(t, 0.0f, 1.0f) - 1.0f;
+        return 1.0f + c3 * x * x * x + c1 * x * x;
+    }
+
+    private static float easeInQuad(float t) {
+        float x = Mth.clamp(t, 0.0f, 1.0f);
+        return x * x;
+    }
+
+    private static float easeInCubic(float t) {
+        float x = Mth.clamp(t, 0.0f, 1.0f);
+        return x * x * x;
     }
 }

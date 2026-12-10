@@ -199,7 +199,13 @@ public class CS2ShopScreen extends Screen {
         // 价格输入框（黑市上架用）
         priceInputBox = new EditBox(font, width / 2 - 60, height / 2 + 10, 120, 20, Component.literal("价格"));
         priceInputBox.setMaxLength(10);
-        priceInputBox.setFilter(s -> s.matches("\\d*")); // 只允许数字
+        priceInputBox.setFilter(s -> {
+            for (int i = 0; i < s.length(); i++) {
+                char c = s.charAt(i);
+                if (c < '0' || c > '9') return false;
+            }
+            return true;
+        });
         priceInputBox.setVisible(false);
         addRenderableWidget(priceInputBox);
 
@@ -868,6 +874,8 @@ public class CS2ShopScreen extends Screen {
                 selectedListingId = hoveredListItem.id;
                 selectedListingName = hoveredListItem.name;
                 priceInputBox.setValue("");
+                priceInputBox.setVisible(true);
+                this.setFocused(priceInputBox);
                 priceInputBox.setFocused(true);
                 return true;
             }
