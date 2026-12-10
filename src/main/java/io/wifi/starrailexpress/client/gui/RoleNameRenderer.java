@@ -251,7 +251,7 @@ public class RoleNameRenderer {
                                 allowRenderCohort = false;
                             } else if (result.isCustom()) {
                                 cohortText = result.getContent().orElse(cohortText);
-                            } else {
+                            } else if (result.isPass()) {
                                 allowRenderCohort = selfRoleType == TrainRole.KILLER
                                         && targetRoleType == TrainRole.KILLER && component.canSeeKillerTeammate(self)
                                         && SREClient.isPlayerAliveAndInSurvival();

@@ -17,12 +17,18 @@ package org.agmas.noellesroles.game.roles.innocence.magician;
 
 import io.wifi.starrailexpress.api.NormalRole;
 import io.wifi.starrailexpress.api.SRERole;
+import io.wifi.starrailexpress.cca.SREGameWorldComponent;
 import io.wifi.starrailexpress.cca.SREPlayerPsychoComponent;
 import io.wifi.starrailexpress.util.ShopEntry;
+import net.minecraft.ChatFormatting;
+import net.minecraft.network.chat.Component;
 import net.minecraft.resources.ResourceLocation;
+import net.minecraft.server.MinecraftServer;
+import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
+import org.agmas.noellesroles.role.ModRoles;
 import org.jetbrains.annotations.Nullable;
 
 import java.util.List;
@@ -43,6 +49,19 @@ public class MagicianRole extends NormalRole {
     public MagicianRole(ResourceLocation identifier, int color, boolean isInnocent, boolean canUseKiller,
             MoodType moodType, int maxSprintTime, boolean canSeeTime) {
         super(identifier, color, isInnocent, canUseKiller, moodType, maxSprintTime, canSeeTime);
+    }
+
+    @Override
+    public void onInit(MinecraftServer server, ServerPlayer player) {
+        SREPlayerPsychoComponent.KEY.maybeGet(player).ifPresent(SREPlayerPsychoComponent::init);
+        MagicianDisguiseHelper.grantDisguiseKit(player, disguiseOf(player));
+
+        boolean hasCommander = server.getPlayerList().getPlayers().stream()
+                .anyMatch(other -> SREGameWorldComponent.getInstance(other).isRole(other, ModRoles.COMMANDER));
+        if (hasCommander) {
+            player.sendSystemMessage(Component.translatable("message.magician.commander_present_joined_channel")
+                    .withStyle(ChatFormatting.GOLD));
+        }
     }
 
     /** 被动——伪装大师：拥有伪装职业的商店（价格 +20%）。 */

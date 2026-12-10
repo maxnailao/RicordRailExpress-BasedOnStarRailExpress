@@ -1427,6 +1427,12 @@ public class InstinctRenderer {
 
                 // 杀手直觉
                 if (isKillerTeam(self_role) && SREClient.isPlayerAliveAndInSurvival()) {
+                    if (SREClient.gameComponent.isRole(target_player, ModRoles.MAGICIAN)
+                            && SREClient.gameComponent.canSeeKillerTeammate(self)) {
+                        SRERole disguise = org.agmas.noellesroles.game.roles.innocence.magician.MagicianDisguiseHelper
+                                .resolveDisguisedRole(target_player);
+                        target_role = disguise != null ? disguise : TMMRoles.KILLER;
+                    }
                     if (SackGhostClient.isRealmForm(self)) {
                         if (!SREClient.gameComponent.isKillerTeamRole(target_role)) return -2;
                         return target_role.canUseKiller() ? Color.RED.getRGB() : Color.ORANGE.getRGB();
@@ -1456,13 +1462,6 @@ public class InstinctRenderer {
                     }
 
 
-
-                    // 魔术师：杀手看魔术师时显示红色边框（像看其他杀手一样）
-                    if (SREClient.gameComponent.isRole(target_player, ModRoles.MAGICIAN)) {
-                        var mData = io.wifi.starrailexpress.api.data.RoleData.getNullable(
-                                org.agmas.noellesroles.role_data.innocence.MagicianRoleData.class, target_player);
-                        target_role = mData != null ? RoleUtils.getRole(mData.getDisguiseRoleId()) : null;
-                    }
 
                     if (RoleUtils.compareRole(target_role, ModRoles.PUPPETEER)) {
                         // int entityOffset = target_player.getId() * 7;
