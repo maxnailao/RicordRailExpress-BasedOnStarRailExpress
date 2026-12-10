@@ -15,18 +15,15 @@
 
 package org.agmas.noellesroles.content.item;
 
-import io.wifi.starrailexpress.SRE;
 import io.wifi.starrailexpress.content.item.api.SREItemProperties;
 import io.wifi.starrailexpress.content.item.api.SREItemProperties.TrainWeapon;
 import io.wifi.starrailexpress.game.GameUtils;
-import net.fabricmc.fabric.api.event.player.AttackEntityCallback;
 import net.minecraft.ChatFormatting;
 import net.minecraft.network.chat.Component;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.sounds.SoundEvents;
 import net.minecraft.sounds.SoundSource;
 import net.minecraft.world.InteractionHand;
-import net.minecraft.world.InteractionResult;
 import net.minecraft.world.InteractionResultHolder;
 import net.minecraft.world.entity.EquipmentSlot;
 import net.minecraft.world.entity.player.Player;
@@ -69,20 +66,6 @@ public class DreamAxeItem extends Item implements SREItemProperties.LeftClickHur
 
     // ── 左键攻击 ────────────────────────────────────────────────
 
-    public boolean isAttackReady(Player player) {
-        return !player.getCooldowns().isOnCooldown(this) && player.getAttackStrengthScale(0.5F) >= 1.0F;
-    }
-
-    public static void registerAttackGate() {
-        AttackEntityCallback.EVENT.register((player, level, hand, target, hit) -> {
-            if (!SRE.isLobby && hand == InteractionHand.MAIN_HAND && !player.isSpectator()
-                    && player.getMainHandItem().getItem() instanceof DreamAxeItem axe && !axe.isAttackReady(player)) {
-                return InteractionResult.FAIL;
-            }
-            return InteractionResult.PASS;
-        });
-    }
-
     @Override
     public boolean onServerAttack(ServerPlayer attacker, ServerPlayer target, ItemStack mainhandItem) {
         if (!GameUtils.isPlayerAliveAndSurvival(attacker) || !GameUtils.isPlayerAliveAndSurvival(target)) {
@@ -92,7 +75,12 @@ public class DreamAxeItem extends Item implements SREItemProperties.LeftClickHur
         if (!DreamWeapons.canUse(attacker)) {
             return false;
         }
-        if (!isAttackReady(attacker)) {
+        // 物品冷却中（如击杀后的武器冷却）无法左键攻击
+        if (attacker.getCooldowns().isOnCooldown(mainhandItem.getItem())) {
+            return false;
+        }
+        // 蓄力条必须满才能攻击
+        if (attacker.getAttackStrengthScale(0.5F) < 1f) {
             return false;
         }
         // 耐久耗尽保护（正常情况下 hurtAndBreak 会直接打碎）
@@ -102,7 +90,7 @@ public class DreamAxeItem extends Item implements SREItemProperties.LeftClickHur
                     .withStyle(ChatFormatting.RED), true);
             return false;
         }
-        attacker.resetAttackStrengthTicker();
+        // 格挡判定：防暴盾牌
         if (RiotShieldHandler.tryBlockAttack(target, attacker)) {
             return false;
         }
@@ -124,6 +112,7 @@ public class DreamAxeItem extends Item implements SREItemProperties.LeftClickHur
             return false;
         }
 
+        attacker.resetAttackStrengthTicker();
         mainhandItem.hurtAndBreak(1, attacker, EquipmentSlot.MAINHAND);
 
         // 存活则受伤反馈 + 击退 + 眩晕：1s / 狂暴 2s（视野受限：普通 0 级，狂暴 1 级）
