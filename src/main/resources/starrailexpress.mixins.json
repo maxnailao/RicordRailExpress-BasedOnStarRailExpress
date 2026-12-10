@@ -103,6 +103,7 @@
     "client.MinecraftProfileAccessor",
     "client.ServerPackDownloadCacheMixin",
     "client.PlayerSkinManagerMixin",
+    "client.SkinManagerTextureCacheMixin",
     "client.ResourceTextureMixin",
     "client.TrueDarknessLightmapTextureManagerMixin",
     "client.items.BipedEntityModelMixin",
