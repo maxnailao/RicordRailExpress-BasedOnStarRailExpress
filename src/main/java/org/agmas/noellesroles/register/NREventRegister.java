@@ -1,5 +1,6 @@
 package org.agmas.noellesroles.register;
 
+import org.agmas.noellesroles.content.item.DreamAxeItem;
 import org.agmas.noellesroles.handler.AAAHandlerFather;
 import org.agmas.noellesroles.init.ModEventsRegister;
 
@@ -22,6 +23,7 @@ public class NREventRegister {
 
         // 注册事件处理器
         ModEventsRegister.registerEvents();
+        DreamAxeItem.registerAttackGate();
         org.agmas.noellesroles.game.scanner.IdentityScannerService.registerEvents();
         org.agmas.noellesroles.content.effects.GravityFlipManager.register();
         AAAHandlerFather.register();

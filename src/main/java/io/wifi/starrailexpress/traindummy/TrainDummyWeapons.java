@@ -30,6 +30,7 @@ import org.agmas.noellesroles.config.NoellesRolesConfig;
 import org.agmas.noellesroles.content.item.DreamAxeItem;
 import org.agmas.noellesroles.content.item.DreamDiamondSwordItem;
 import org.agmas.noellesroles.content.item.DreamMaceItem;
+import org.agmas.noellesroles.game.roles.killer.dream.DreamWeapons;
 import org.agmas.noellesroles.role_data.killer.DreamRoleData;
 
 /**
@@ -60,7 +61,8 @@ public final class TrainDummyWeapons {
             return true;
         }
         // Dream 三件套：伤害走虚拟血量，与对玩家生效时数值一致
-        if (stack.getItem() instanceof DreamAxeItem && hitDreamAxe(attacker, dummy, stack)) {
+        if (stack.getItem() instanceof DreamAxeItem axe) {
+            hitDreamAxe(attacker, dummy, stack, axe);
             return true;
         }
         if (stack.getItem() instanceof DreamDiamondSwordItem && hitDreamSword(attacker, dummy, stack)) {
@@ -82,12 +84,10 @@ public final class TrainDummyWeapons {
 
     /**
      * Dream 铁斧：平A / 跳劈（狂暴时数值更高），与 {@code DreamAxeItem#onServerAttack} 一致。
-     *
-     * @return 是否已经处理，调用方应取消原版攻击
      */
-    private static boolean hitDreamAxe(ServerPlayer attacker, TrainDummyEntity dummy, ItemStack stack) {
-        if (!canUseSpecial(attacker, stack) || broken(stack)) {
-            return false;
+    private static void hitDreamAxe(ServerPlayer attacker, TrainDummyEntity dummy, ItemStack stack, DreamAxeItem axe) {
+        if (!axe.isAttackReady(attacker) || !DreamWeapons.canUse(attacker) || broken(stack)) {
+            return;
         }
         var config = NoellesRolesConfig.instance();
         boolean berserk = DreamRoleData.isBerserk(attacker);
@@ -96,16 +96,15 @@ public final class TrainDummyWeapons {
         int damage = berserk
                 ? (crit ? config.dreamAxeBerserkCritDamage : config.dreamAxeBerserkDamage)
                 : (crit ? config.dreamAxeCritDamage : config.dreamAxeDamage);
+        attacker.resetAttackStrengthTicker();
         if (!TrainDummyCombat.applyVirtualDamage(dummy, attacker, damage, DreamRoleData.DEATH_REASON_DREAM_AXE, false,
                 false)) {
-            return true;
+            return;
         }
-        attacker.resetAttackStrengthTicker();
         stack.hurtAndBreak(1, attacker, EquipmentSlot.MAINHAND);
         attacker.level().playSound(null, dummy.blockPosition(),
                 crit ? SoundEvents.PLAYER_ATTACK_CRIT : SoundEvents.PLAYER_ATTACK_STRONG, SoundSource.PLAYERS, 1.0F,
                 crit ? 0.9F : 1.0F);
-        return true;
     }
 
     /**
