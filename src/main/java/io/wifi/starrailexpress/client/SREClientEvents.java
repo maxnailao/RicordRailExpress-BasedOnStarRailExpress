@@ -177,7 +177,9 @@ public class SREClientEvents {
             RenderPlayerNameInterface lostKillerGeneral = (player, target, c, d, f) -> {
                 // 此处可以直接用 SREClient.gameComponent，如果是null不会执行此event。
                 if (SREClient.gameComponent.isRole(target, ModRoles.LOST_KILLER)) {
-                    TrueFalseAndCustomResult.disallow();
+                    // 必须 return：漏掉 return 会让 disallow 被丢弃，杀手仍能看到迷失杀手的
+                    // 职业名与“同伙”文本，等于把「隐藏身份」直接暴露（嬉命人等可看队友的角色也会中招）。
+                    return TrueFalseAndCustomResult.disallow();
                 }
                 return TrueFalseAndCustomResult.pass();
             };

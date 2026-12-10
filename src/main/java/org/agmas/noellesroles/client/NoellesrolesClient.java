@@ -633,6 +633,8 @@ public class NoellesrolesClient implements ClientModInitializer {
                 org.agmas.noellesroles.client.rolescreen.EmbalmerRoleScreenExtension::new);
         ModRoles.WIZARD.setInventoryScreenExtensionFactory(
                 org.agmas.noellesroles.client.rolescreen.WizardRoleScreenExtension::new);
+        ModRoles.MAGE.setInventoryScreenExtensionFactory(
+                org.agmas.noellesroles.client.rolescreen.MageRoleScreenExtension::new);
         ModRoles.AMON.setInventoryScreenExtensionFactory(
                 org.agmas.noellesroles.client.rolescreen.AmonRoleScreenExtension::new);
         org.agmas.noellesroles.client.HamoonClientFx.register();

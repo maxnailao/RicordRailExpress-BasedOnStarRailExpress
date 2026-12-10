@@ -619,6 +619,14 @@ public class ModPacketsReciever {
           }
         });
 
+    // 魔法师「变形术」：在背包选择玩家后把目标随机变成动物（花费 / 冷却 / 校验都在 MageRole 里）
+    ServerPlayNetworking.registerGlobalReceiver(org.agmas.noellesroles.packet.MagePolymorphC2SPacket.ID,
+        (payload, context) -> {
+          var caster = context.player();
+          context.server().execute(
+              () -> org.agmas.noellesroles.game.roles.innocence.mage.MageRole.castPolymorph(caster, payload.target()));
+        });
+
     // 操纵师数据包处理
     ServerPlayNetworking.registerGlobalReceiver(WizardSwitchSpellC2SPacket.ID, (payload, context) -> {
       ServerPlayer player = context.player();

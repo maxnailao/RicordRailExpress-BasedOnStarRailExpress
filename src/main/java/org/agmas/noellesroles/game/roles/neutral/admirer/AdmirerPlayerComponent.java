@@ -18,6 +18,7 @@ import net.minecraft.world.phys.BlockHitResult;
 import net.minecraft.world.phys.HitResult;
 import net.minecraft.world.phys.Vec3;
 import org.agmas.noellesroles.component.ModComponents;
+import org.agmas.noellesroles.game.roles.neutral.yandere.TwistedLoveModifier;
 import org.agmas.noellesroles.role.ModRoles;
 import org.agmas.noellesroles.utils.RoleUtils;
 import org.jetbrains.annotations.NotNull;
@@ -129,7 +130,11 @@ public class AdmirerPlayerComponent implements RoleComponent, ServerTickingCompo
     }
 
     /**
-     * 转化为操纵师角色
+     * 二阶段转化。
+     * <p>
+     * 默认变成操纵师；若持有修饰符「扭曲的爱」（{@link TwistedLoveModifier}），则改为变成病娇：
+     * 保留原有爱慕对象、金币只保留 1/4，并且在其他杀手眼中仍显示为爱慕者。
+     * </p>
      */
     private void transform() {
         if (hasTransformed)
@@ -139,20 +144,38 @@ public class AdmirerPlayerComponent implements RoleComponent, ServerTickingCompo
         if (!(player instanceof ServerPlayer serverPlayer))
             return;
 
-        // 获取操纵师角色
-        SRERole selectedRole = ModRoles.MANIPULATOR;
+        boolean twistedLove = TwistedLoveModifier.has(player);
+
+        // 获取目标角色
+        SRERole selectedRole = twistedLove ? ModRoles.YANDERE : ModRoles.MANIPULATOR;
 
         // 清除慕恋者标记
         this.isAdmirerMarked = true;
 
+        // 记录转化前的爱慕对象：病娇必须「保留原有爱慕对象」
+        UUID inheritedCrush = this.boundTargetUUID;
+
         // 转换角色
         RoleUtils.changeRole(player, selectedRole);
 
-        // 触发角色分配事件 - 这会调用 assignModdedRole 来初始化角色
-        // 包括给予初始金币、初始物品、重置组件等
+        if (twistedLove) {
+            // 金钱保留原有的 1/4（转化前余额，不含任何额外补贴）
+            io.wifi.starrailexpress.cca.SREPlayerShopComponent shopComponent = io.wifi.starrailexpress.cca.SREPlayerShopComponent.KEY
+                    .get(player);
+            shopComponent.setBalance(shopComponent.balance / 4);
+            shopComponent.sync();
 
-        // 为所有杀手阵营角色（canUseKiller = true）给予初始金币
-        if (selectedRole.canUseKiller()) {
+            // 重置病娇组件并沿用原爱慕对象
+            org.agmas.noellesroles.game.roles.neutral.yandere.YanderePlayerComponent yandereComp = org.agmas.noellesroles.component.ModComponents.YANDERE
+                    .get(serverPlayer);
+            yandereComp.beginFromAdmirer(serverPlayer, inheritedCrush);
+
+            serverPlayer.displayClientMessage(
+                    Component.translatable("message.noellesroles.yandere.transformed_from_admirer")
+                            .withStyle(ChatFormatting.DARK_RED, ChatFormatting.BOLD),
+                    false);
+        } else if (selectedRole.canUseKiller()) {
+            // 为所有杀手阵营角色（canUseKiller = true）给予初始金币
             io.wifi.starrailexpress.cca.SREPlayerShopComponent shopComponent = io.wifi.starrailexpress.cca.SREPlayerShopComponent.KEY
                     .get(player);
             shopComponent.addToBalance(200);

@@ -138,6 +138,9 @@ public class ModPackets {
         PayloadTypeRegistry.playC2S().register(TryThrowItemPacket.ID, TryThrowItemPacket.CODEC);
         PayloadTypeRegistry.playC2S().register(org.agmas.noellesroles.packet.WizardShieldC2SPacket.ID,
                 org.agmas.noellesroles.packet.WizardShieldC2SPacket.CODEC);
+        // 魔法师「变形术」：背包里点玩家头像 → 把目标变成随机动物
+        PayloadTypeRegistry.playC2S().register(org.agmas.noellesroles.packet.MagePolymorphC2SPacket.ID,
+                org.agmas.noellesroles.packet.MagePolymorphC2SPacket.CODEC);
         PayloadTypeRegistry.playC2S().register(WizardSwitchSpellC2SPacket.ID, WizardSwitchSpellC2SPacket.CODEC);
         PayloadTypeRegistry.playC2S().register(ManipulatorC2SPacket.ID, ManipulatorC2SPacket.CODEC);
         // 木乃伊：诅咒选人（C2S）与打开背包选人（S2C）

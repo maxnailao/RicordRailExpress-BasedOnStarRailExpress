@@ -45,6 +45,12 @@ public abstract class LivingEntityRendererMixin<T extends LivingEntity, M extend
         }
     }
 
+    @Inject(method = "render(Lnet/minecraft/world/entity/LivingEntity;FFLcom/mojang/blaze3d/vertex/PoseStack;Lnet/minecraft/client/renderer/MultiBufferSource;I)V", at = @At("HEAD"))
+    private void sre$applyPatSquash(LivingEntity entity, float entityYaw, float partialTick, PoseStack poseStack,
+            MultiBufferSource buffer, int packedLight, CallbackInfo ci) {
+        io.wifi.starrailexpress.client.pat.PatAnimClient.applySquash(entity, poseStack, partialTick);
+    }
+
     @Inject(method = "isEntityUpsideDown", at = @At("HEAD"), cancellable = true)
     private static void sre$flipPlayerRendering(LivingEntity entity, CallbackInfoReturnable<Boolean> cir) {
         if (entity instanceof Player && GravityFlipEffect.isFlipped(entity)) {

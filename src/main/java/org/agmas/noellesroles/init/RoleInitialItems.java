@@ -499,6 +499,15 @@ public class RoleInitialItems {
             return pearls;
         });
         INITIAL_ITEMS_MAP.put(ModRoles.MOYINGREN_ENDERMAN, endermanItems);
+
+        // 巫师初始物品 - 法杖 + 魔药
+        // 由 WizardPlayerComponent 迁移到 WizardRoleData 时，旧的 grantStartingItems() 被移除，
+        // 但此处漏了注册，导致巫师开局完全拿不到法杖（魔药同样丢失）。WizardRoleData 只负责
+        // 初始化魔素与金币，物品统一走这里，保证角色分配 / 转职等所有入口都能拿到。
+        List<Supplier<ItemStack>> wizardItems = new ArrayList<>();
+        wizardItems.add(() -> ModItems.WIZARD_STAFF.getDefaultInstance());
+        wizardItems.add(() -> ModItems.WIZARD_POTION.getDefaultInstance());
+        INITIAL_ITEMS_MAP.put(ModRoles.WIZARD, wizardItems);
     }
 
 }

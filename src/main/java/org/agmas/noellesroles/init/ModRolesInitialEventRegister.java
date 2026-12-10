@@ -1694,6 +1694,31 @@ public class ModRolesInitialEventRegister {
                         .cooldownTicks(SaltedFishPlayerComponent.COOLDOWN_TICKS)
                         .toggleable(true).showOnHud(true).announceToSelf(false).build());
 
+        // 摸头爱好者：技能键开关「摸头模式」。
+        RoleSkill.register(ModRoles.HEADPAT_LOVER,
+                RoleSkill.skill(SRE.id("headpat_lover_toggle"),
+                                "skill.noellesroles.headpat_lover.toggle",
+                                context -> {
+                                    var player = context.player();
+                                    var data = io.wifi.starrailexpress.api.data.RoleData
+                                            .getNullable(org.agmas.noellesroles.role_data.innocence.HeadpatLoverRoleData.class,
+                                                    player);
+                                    if (data == null) {
+                                        return false;
+                                    }
+                                    data.patMode = !data.patMode;
+                                    data.syncToggle();
+                                    player.displayClientMessage(
+                                            net.minecraft.network.chat.Component
+                                                    .translatable(data.patMode
+                                                            ? "message.noellesroles.headpat_lover.on"
+                                                            : "message.noellesroles.headpat_lover.off")
+                                                    .withStyle(net.minecraft.ChatFormatting.LIGHT_PURPLE),
+                                            true);
+                                    return true;
+                                })
+                        .toggleable(true).showOnHud(true).announceToSelf(false).build());
+
         // 纸片人技能注册：弦化 —— 变为纸片人（模型与判定箱压扁）30秒，
         // 获得缓降与跳跃提升 II，可自由切换视角，冷却 120 秒
         RoleSkill.register(ModRoles.KALABIQIUMIAO,
@@ -2489,6 +2514,40 @@ public class ModRolesInitialEventRegister {
                     return true;
                 }).cooldownSeconds(NoellesRolesConfig.instance().dreamBrewCooldownSeconds)
                         .showOnHud(true).announceToSelf(true).build());
+
+        // 骷髅技能注册：骷髅音效（嘟嘟哒嘟嘟哒）—— 一串骨节响 + 骨粒，冷却 30 秒（可配置）
+        RoleSkill.register(ModRoles.SKELETON,
+                RoleSkill.skill(SRE.id("skeleton_rattle"),
+                        "skill.noellesroles.skeleton.rattle",
+                        context -> org.agmas.noellesroles.game.roles.innocence.skeleton.SkeletonRole
+                                .playSkeletonSound(context.player()))
+                        .cooldownSeconds(NoellesRolesConfig.instance().skeletonSkillCooldownSeconds)
+                        .showOnHud(true).announceToSelf(false).build());
+
+        // 魔法师技能注册：变形术 —— 真正的释放入口在背包选人（C2S），
+        // 技能键只负责提示 + 让 HUD 卡片显示冷却（冷却由 MageRole 手动写进同名技能状态）。
+        RoleSkill.register(ModRoles.MAGE,
+                RoleSkill.skill(org.agmas.noellesroles.game.roles.innocence.mage.MageRole.SKILL_ID,
+                        "skill.noellesroles.mage.polymorph",
+                        context -> {
+                            context.player().displayClientMessage(Component.translatable(
+                                    "message.noellesroles.mage.open_inventory",
+                                    String.valueOf(NoellesRolesConfig.instance().mageSkillCost))
+                                    .withStyle(ChatFormatting.LIGHT_PURPLE), true);
+                            // 返回 false：不在技能键上消耗冷却，冷却只在背包真正施法成功时写入。
+                            return false;
+                        })
+                        .cooldownSeconds(NoellesRolesConfig.instance().mageCooldownSeconds)
+                        .showOnHud(true).announceToSelf(false).build());
+
+        // 病娇技能注册：回忆 —— 引导数秒回复理智，期间无法移动（二阶段无理智，不可用）
+        RoleSkill.register(ModRoles.YANDERE,
+                RoleSkill.skill(SRE.id("yandere_recover"),
+                        "skill.noellesroles.yandere.recover",
+                        context -> org.agmas.noellesroles.game.roles.neutral.yandere.YanderePlayerComponent
+                                .tryStartRecover(context.player()))
+                        .cooldownSeconds(NoellesRolesConfig.instance().yandereRecoverCooldownSeconds)
+                        .showOnHud(true).announceToSelf(false).build());
 
     }
 

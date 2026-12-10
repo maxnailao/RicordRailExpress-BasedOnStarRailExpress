@@ -79,6 +79,16 @@ import java.util.Optional;
 public class RoleShopHandler {
     /** Incremented whenever role shops are rebuilt so client tooltip indexes can refresh. */
     public static long shopVersion = 0;
+
+    /**
+     * 通知客户端刷新商店价格/提示索引。
+     * <p>
+     * 用于「同一局内商店会随状态变化」的职业（例如病娇进入二阶段后追加疯魔模式）。
+     * </p>
+     */
+    public static void notifyShopChanged() {
+        shopVersion++;
+    }
     private static final String OLDMAN_EASTER_EGG_TAG = "sre_oldman_easter_egg";
     private static final String OLDMAN_EASTER_EGG_USED_TAG = "sre_oldman_easter_egg_used";
     public static final String OLDMAN_EASTER_EGG_PIG_NO_STEP_TAG = "sre_oldman_easter_egg_pig_no_step";
@@ -265,21 +275,38 @@ public class RoleShopHandler {
     }
 
     /**
+     * 默认杀手商店副本，剔除疯狂模式。
+     * <p>部分杀手职业（幻术师、扒手）不允许购买疯狂模式，其余条目与默认杀手商店保持一致。
+     */
+    private static ArrayList<ShopEntry> createDefaultShopWithoutPsycho() {
+        ArrayList<ShopEntry> shop = new ArrayList<>();
+        for (ShopEntry entry : ShopContent.getDefaultKnifeEntries()) {
+            // 剔除疯狂模式
+            if (entry.stack().is(TMMItems.PSYCHO_MODE)) {
+                continue;
+            }
+            shop.add(entry);
+        }
+        return shop;
+    }
+
+    /**
      * 初始化幻术师商店。
      * <p>幻术师原本没有专属商店，走的是默认杀手商店；这里给它一份**副本**并剔除疯狂模式，
      * 其余条目与默认杀手商店完全一致。改动只影响幻术师一个职业，
      * 其它使用默认杀手商店的杀手职业不受影响。
      */
     public static void initializeHuanshushiShop() {
-        ArrayList<ShopEntry> HUANSHUSHI_SHOP = new ArrayList<>();
-        for (ShopEntry entry : ShopContent.getDefaultKnifeEntries()) {
-            // 剔除疯狂模式
-            if (entry.stack().is(TMMItems.PSYCHO_MODE)) {
-                continue;
-            }
-            HUANSHUSHI_SHOP.add(entry);
-        }
-        ShopContent.customEntries.put(ModRoles.HUANSHUSHI.getIdentifier(), HUANSHUSHI_SHOP);
+        ShopContent.customEntries.put(ModRoles.HUANSHUSHI.getIdentifier(), createDefaultShopWithoutPsycho());
+    }
+
+    /**
+     * 初始化扒手（Avaricious）商店。
+     * <p>扒手原本走默认杀手商店；这里给它一份**副本**并剔除疯狂模式，
+     * 即扒手不再拥有在商店购买 / 进入疯狂模式的权限，其余条目与默认杀手商店完全一致。
+     */
+    public static void initializeAvariciousShop() {
+        ShopContent.customEntries.put(SERoles.AVARICIOUS.getIdentifier(), createDefaultShopWithoutPsycho());
     }
 
     public static void shopRegister() {
@@ -295,6 +322,9 @@ public class RoleShopHandler {
 
         // 初始化幻术师商店（默认杀手商店副本，剔除疯狂模式）
         initializeHuanshushiShop();
+
+        // 初始化扒手商店（默认杀手商店副本，剔除疯狂模式）
+        initializeAvariciousShop();
 
         ArrayList<ShopEntry> PELICAN_SHOP = new ArrayList<>();
         ArrayList<ShopEntry> CONSPIRATOR_SHOP = new ArrayList<>();
@@ -1885,18 +1915,9 @@ public class RoleShopHandler {
             ShopContent.customEntries.put(ModRoles.DELAYER.getIdentifier(), SHOP);
         }
 
-        // 病娇商店：刀、左轮手枪、撬棍、前辈的照片（恢复 SAN）
-        {
-            var YANDERE_SHOP = new ArrayList<ShopEntry>();
-            YANDERE_SHOP.add(new ShopEntry(TMMItems.KNIFE.getDefaultInstance(),
-                    SREConfig.instance().knifePrice, ShopEntry.Type.WEAPON));
-            YANDERE_SHOP.add(new ShopEntry(TMMItems.REVOLVER.getDefaultInstance(),
-                    SREConfig.instance().revolverPrice, ShopEntry.Type.WEAPON));
-            YANDERE_SHOP.add(new ShopEntry(TMMItems.CROWBAR.getDefaultInstance(),
-                    SREConfig.instance().crowbarPrice, ShopEntry.Type.TOOL));
-            YANDERE_SHOP.add(new ShopEntry(ModItems.SENPAI_PHOTO.getDefaultInstance(), 75, ShopEntry.Type.TOOL));
-            ShopContent.customEntries.put(ModRoles.YANDERE.getIdentifier(), YANDERE_SHOP);
-        }
+        // 病娇商店：由 YanderePlayerComponent#buildShopEntries 动态生成
+        //（普通杀手商店 + 无限耐久刀 - 手榴弹/开锁器/疯魔模式 + 前辈的照片；二阶段追加疯魔模式）。
+        // 注意 SRERole#getShopEntries 优先于 customEntries，这里不要再 put。
 
         // BAKA的商店 (Superstar)
         {

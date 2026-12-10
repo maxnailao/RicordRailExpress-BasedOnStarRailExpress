@@ -1317,6 +1317,12 @@ public class ModEventsRegister {
         ExecutionerPlayerComponent.registerBackfireEvent();
         ShootingFrenzyPlayerComponent.registerFrenzyCooldownEvent();
         HoanMeirinFistPunchHandler.register();
+        // 骷髅：左键持刀即死 / 空手连击散架（注册一次，内部按职业数据判定）
+        org.agmas.noellesroles.game.roles.innocence.skeleton.SkeletonRole.registerEvents();
+        // 魔法师：变形期间无敌（死亡否决）+ 局末清理变形状态
+        org.agmas.noellesroles.game.roles.innocence.mage.MageRole.registerEvents();
+        // 病娇：击杀结算 / 爱慕对象死亡反应 / 哭泣无敌 / 胜利拦截
+        org.agmas.noellesroles.game.roles.neutral.yandere.YanderePlayerComponent.registerEvents();
         org.agmas.noellesroles.game.roles.killer.spellbreaker.SpellbreakerPlayerComponent.registerEvents();
         // 注册警棍与防暴盾处理器
         BatonHandler.register();

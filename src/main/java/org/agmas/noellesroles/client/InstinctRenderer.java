@@ -246,6 +246,9 @@ public class InstinctRenderer {
             var yandere = ModComponents.YANDERE.maybeGet(self).orElse(null);
             if (yandere == null)
                 return -1;
+            // 二阶段：本能变为「特殊透视」——所有存活玩家金色高亮
+            if (yandere.isStageTwo())
+                return new Color(255, 215, 0).getRGB();
             if (yandere.isCrush(targetPlayer.getUUID()))
                 return new Color(255, 105, 180).getRGB(); // 爱慕对象：粉色
             if (yandere.isTarget(targetPlayer.getUUID()))
@@ -1432,6 +1435,10 @@ public class InstinctRenderer {
                         SRERole disguise = org.agmas.noellesroles.game.roles.innocence.magician.MagicianDisguiseHelper
                                 .resolveDisguisedRole(target_player);
                         target_role = disguise != null ? disguise : TMMRoles.KILLER;
+                    }
+                    // 病娇（由爱慕者携带「扭曲的爱」转化而来）：在杀手眼中仍按「爱慕者」显示
+                    if (SREClient.gameComponent.isRole(target_player, ModRoles.YANDERE)) {
+                        target_role = ModRoles.ADMIRER;
                     }
                     if (SackGhostClient.isRealmForm(self)) {
                         if (!SREClient.gameComponent.isKillerTeamRole(target_role)) return -2;

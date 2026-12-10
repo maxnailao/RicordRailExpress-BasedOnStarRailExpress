@@ -246,7 +246,8 @@
     "compat.sodium.RoadRollerSodiumMixin",
     "network.RoadRollerMovementMixin",
     "time_stop.RoadRollerPhysicsMixin",
-    "client.roles.jidongzhe.JidongzheSlidePoseMixin"
+    "client.roles.jidongzhe.JidongzheSlidePoseMixin",
+    "client.roles.skeleton.SkeletonDisguiseStatusMixin"
   ],
   "overwrites": {
     "requireAnnotations": true

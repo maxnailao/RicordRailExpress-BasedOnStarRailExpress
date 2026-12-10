@@ -1040,6 +1040,46 @@ public class NoellesRolesConfig implements ConfigData {
     /** Dream - 范围关灯价格 */
     public int dreamBlackoutPrice = 100;
 
+    // ==================== 骷髅 (skeleton) ====================
+    /** 骷髅 - 白天头顶无方块持续多少秒后自燃 */
+    public int skeletonSunburnSeconds = 5;
+    /** 骷髅 - 空手连击致死需要打中的次数（仅「能空手打人」的职业能累计） */
+    public int skeletonPunchKillHits = 3;
+    /** 骷髅 - 空手连击计数的时间窗口（秒） */
+    public int skeletonPunchWindowSeconds = 10;
+    /** 骷髅 - 向周围持刀玩家发红字提示的半径（格） */
+    public double skeletonKnifeHintRadius = 8.0D;
+    /** 骷髅 - 持刀提示的刷新间隔（秒） */
+    public int skeletonKnifeHintIntervalSeconds = 2;
+    /** 骷髅 - 骷髅音效技能冷却（秒） */
+    public int skeletonSkillCooldownSeconds = 30;
+
+    // ==================== 魔法师 (mage) ====================
+    /** 魔法师 - 释放「变形术」花费的金币 */
+    public int mageSkillCost = 175;
+    /** 魔法师 - 目标变成动物的持续秒数 */
+    public int mageDurationSeconds = 8;
+    /** 魔法师 - 变形术冷却（秒） */
+    public int mageCooldownSeconds = 100;
+
+    // ==================== 病娇 (yandere) ====================
+    /** 病娇 - 其他玩家在爱慕对象身边累计停留多少秒后成为目标 */
+    public int yandereTargetSeconds = 30;
+    /** 病娇 - 一阶段击杀玩家获得的金币 */
+    public int yandereKillIncomeStage1 = 25;
+    /** 病娇 - 注视爱慕对象时每秒获得的金币 */
+    public int yandereObserveCoinsPerSecond = 2;
+    /** 病娇 - 爱慕对象被他人杀死后原地哭泣的秒数（期间无敌、不能移动） */
+    public int yandereCrySeconds = 10;
+    /** 病娇 - 「回忆」技能引导秒数（期间无法移动） */
+    public int yandereRecoverSeconds = 4;
+    /** 病娇 - 「回忆」技能每秒恢复的理智（0~1） */
+    public float yandereRecoverSanityPerSecond = 0.05f;
+    /** 病娇 - 「回忆」技能冷却（秒） */
+    public int yandereRecoverCooldownSeconds = 60;
+    /** 病娇 - 二阶段商店中「疯魔模式」的价格 */
+    public int yanderePsychoPriceStage2 = 500;
+
     /**
      * 地图列表匹配规则，与 {@link SpawnInfo#map} 的语义保持一致：
      * 列表为空表示不限制地图；否则忽略首尾空白与大小写，与当前地图名逐一比对。

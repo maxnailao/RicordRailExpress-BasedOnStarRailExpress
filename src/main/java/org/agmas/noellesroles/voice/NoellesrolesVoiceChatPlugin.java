@@ -175,13 +175,22 @@ public class NoellesrolesVoiceChatPlugin implements VoicechatPlugin {
       if (vcplayer != null) {
         var vctplayer = vcplayer.getPlayer();
         if (vctplayer instanceof ServerPlayer player) {
-          SREGameWorldComponent gameWorldComponent = SREGameWorldComponent.KEY.get(player.level());
-            if (gameWorldComponent != null) {
-              // 检查沉默语音效果
-              if (player.hasEffect(ModEffects.VOICE_SILENCE)) {
+            // 沉默语音只依赖玩家本身，必须排在一刀切转发之前，否则会出现“先转发再静音”的绕过。
+            if (player.hasEffect(ModEffects.VOICE_SILENCE)) {
               event.cancel();
               return;
             }
+            // 嬉命人·语音互换：把声源换成交换对象（被接管时直接 return）。
+            //
+            // 刻意排在 CCA 判空 / 世界状态读取之前：本回调跑在 SVC 语音线程，若先取
+            // SREGameWorldComponent 又恰好取不到（或抛出被外层 catch 吞掉的异常），
+            // 整段逻辑会被静默跳过 —— 技能提示成功、冷却开始走，但语音完全没变化。
+            // 语音互换只读主线程发布的不可变路由快照，不需要游戏状态就能工作。
+            if (org.agmas.noellesroles.voice.EmbalmerVoiceSwapHook.handle(event, api, player)) {
+              return;
+            }
+            SREGameWorldComponent gameWorldComponent = SREGameWorldComponent.KEY.get(player.level());
+            if (gameWorldComponent != null) {
             org.agmas.noellesroles.game.fake_steve.FakeSteveVoiceDetector.onMicrophone(event, player);
             if (gameWorldComponent.getGameStatus().equals(GameStatus.STOPPING)
                 || gameWorldComponent.getGameStatus().equals(GameStatus.STARTING)) {
@@ -268,10 +277,6 @@ public class NoellesrolesVoiceChatPlugin implements VoicechatPlugin {
             
             // 静语者疯魔期间：对说话的玩家施加缓慢惩罚（语音监听）
             org.agmas.noellesroles.game.roles.killer.silencer.SilencerFrenzyPlayerComponent.onPlayerSpeak(player);
-            // 嬉命人·语音互换：把声源换成交换对象（被接管时直接 return）
-            if (org.agmas.noellesroles.voice.EmbalmerVoiceSwapHook.handle(event, api, player)) {
-              return;
-            }
             // 如果发送者被鹈鹕吞噬，单独处理路由：只转发给鹈鹕和肚内玩家，避免默认逻辑忽略旁观者
             if (PelicanManager.isStashed(player)) {
               var bellyReceivers = PelicanManager.getBellyReceivers(player.getUUID());

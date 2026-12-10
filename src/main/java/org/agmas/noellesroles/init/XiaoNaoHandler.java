@@ -181,7 +181,9 @@ public class XiaoNaoHandler {
                 || deathReason.getPath().equals("wizard_fire_arrow")
                 || deathReason.getPath().equals("wizard_fireball")
                 || deathReason.getPath().equals("undead_infection")
-                || deathReason.getPath().equals("silenced_pistol_shot");
+                || deathReason.getPath().equals("silenced_pistol_shot")
+                // 骷髅：被「能空手打人」的职业空手连击打散架 —— 打骨头也算误杀平民
+                || deathReason.getPath().equals("skeleton_collapse");
     }
 
     private static void handleCorruptionModifier(ServerPlayer xiaoNaoVictim, ServerPlayer xiaoNaoKiller,

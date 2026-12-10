@@ -28,6 +28,7 @@ import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
+import org.agmas.noellesroles.role_data.innocence.HeadpatLoverRoleData;
 import org.agmas.noellesroles.role_data.killer.MaChenXuRoleData;
 import org.agmas.noellesroles.game.roles.killer.ma_chen_xu.SackGhostRole;
 import org.agmas.noellesroles.Noellesroles;
@@ -59,6 +60,8 @@ import org.agmas.noellesroles.game.roles.innocence.photographer.PhotographerPlay
 import org.agmas.noellesroles.game.roles.innocence.psychologist.PsychologistPlayerComponent;
 import org.agmas.noellesroles.game.roles.innocence.recaller.RecallerPlayerComponent;
 import org.agmas.noellesroles.game.roles.innocence.salted_fish.SaltedFishPlayerComponent;
+import org.agmas.noellesroles.game.roles.innocence.skeleton.SkeletonRole;
+import org.agmas.noellesroles.game.roles.innocence.mage.MageRole;
 import org.agmas.noellesroles.game.roles.innocence.jingjiren_wow.JingjirenWowPlayerComponent;
 import org.agmas.noellesroles.game.roles.innocence.kalabiqiumiao.KalabiqiumiaoPlayerComponent;
 import org.agmas.noellesroles.game.roles.innocence.duomaomao_meimeihide.DuomaomaoMeimeiHidePlayerComponent;
@@ -253,6 +256,7 @@ public class ModRoles {
     public static final ResourceLocation CAKE_MAKER_ID = Noellesroles.id("cake_maker");
     public static final ResourceLocation ADVENTURER_ID = Noellesroles.id("adventurer");
     public static final ResourceLocation SALTED_FISH_ID = Noellesroles.id("salted_fish");
+    public static final ResourceLocation HEADPAT_LOVER_ID = Noellesroles.id("headpat_lover");
     // 纸片人角色 ID - 平民阵营
     public static final ResourceLocation KALABIQIUMIAO_ID = Noellesroles.id("kalabiqiumiao");
     // 躲藏专家角色 ID - 平民阵营
@@ -352,6 +356,10 @@ public class ModRoles {
     public static final ResourceLocation PHILANTHROPIST_ID = Noellesroles.id("philanthropist");
     // 天气预报员角色 ID - 平民阵营
     public static final ResourceLocation TIANQIYUBAOYUAN_ID = Noellesroles.id("tianqiyubaoyuan");
+    // 骷髅角色 ID - 平民阵营（无限体力 / 理智不掉 / 模型是骷髅，但一碰就散架）
+    public static final ResourceLocation SKELETON_ID = Noellesroles.id("skeleton");
+    // 魔法师角色 ID - 平民阵营（注意：与已有的「魔术师 magician」「巫师 wizard」「女巫 witch」区分）
+    public static final ResourceLocation MAGE_ID = Noellesroles.id("mage");
     // 盲人角色 ID - 平民阵营
     public static final ResourceLocation NIYAJINGSHIBUSHIXIALE_ID = Noellesroles.id("niyanjingshibushixiale");
     // 探路者角色 ID - 平民阵营
@@ -976,6 +984,20 @@ public class ModRoles {
             .setComponentKey(SaltedFishPlayerComponent.KEY)
             .setDefaultMax(1)
             .setDefaultEnableChance(5000);
+
+    /**
+     * 摸头爱好者 - 平民阵营
+     * - 技能键开关摸头模式，普通右键摸附近玩家
+     * - 两次摸头间隔 0.2 秒
+     * - 被摸者连续三次被摸回复 10% 理智；该判定有“90 秒没被摸过”的冷却
+     * - 摸头者自己每次回复 2% 理智
+     */
+    public static SRERole HEADPAT_LOVER = TMMRoles.registerRole(
+            new HeadpatLoverRole(HEADPAT_LOVER_ID)
+                    .setCanSeeCoin(true)
+                    .setRoleData(HeadpatLoverRoleData::new)
+                    .setDefaultMax(1)
+                    .setDefaultEnableChance(5000));
 
     /**
      * 纸片人 - 平民阵营
@@ -3603,11 +3625,19 @@ public class ModRoles {
             .setCanUseInstinct(true).setCanSeeCoin(true);
 
     // ==================== 嬉命人（Embalmer）====================
+    /**
+     * 嬉命人 - 杀手方中立，与杀手一同获胜，拥有杀手本能。
+     *
+     * <p>与杀手同队，因此必须能看见杀手队友的职业（准星角色名 / “同伙”文本 / 本能颜色）。
+     * 之前误写成 {@code setCanSeeTeammateKiller(false)}，表现为“看不见队友职业”；
+     * 同时魔术师这类“伪装成杀手”的职业也不会走【SREClientEvents / InstinctRenderer】里的
+     * 伪装替换分支，导致嬉命人一眼就能认出魔术师（本能里显示成中立橙框而不是伪装杀手框）。
+     */
     public static SRERole EMBALMER = TMMRoles.registerRole(new NormalRole(
             EMBALMER_ID, new java.awt.Color(255, 140, 140).getRGB(), false,
             false, SRERole.MoodType.FAKE, Integer.MAX_VALUE, true)
             .setRoleData(org.agmas.noellesroles.role_data.killer.EmbalmerRoleData::new))
-            .setNeutralForKiller(true).setCanSeeTeammateKiller(false).setNeutrals(true)
+            .setNeutralForKiller(true).setCanSeeTeammateKiller(true).setNeutrals(true)
             .setCanUseInstinct(true).setCanSeeCoin(true).setDefaultEnableChance(4500);
 
     // ==================== 窃皮者 ====================
@@ -4189,58 +4219,46 @@ public class ModRoles {
             .setSpecialMapRole(SRERole.SpecialMapRoleMap.DESERT); // 仅在 desertRolesMaps 配置的沙漠地图刷新
 
     /**
-     * 病娇 - 独立中立阵营
-     * - 深粉色
-     * - 真实心情（拥有 SAN 值，消耗速度为正常的 2 倍，SAN 过低不减速）
-     * - 开局随机绑定一名爱慕对象，唯一任务：观察爱慕对象
-     * - 本能仅可透视爱慕对象与目标；在杀手本能下显示为平民阵营
-     * - 其他玩家靠近爱慕对象超过 15 秒即成为目标（病娇视角下发光）
-     * - 击杀其他玩家 SAN 下降；击杀目标 SAN 略微恢复
-     * - 爱慕对象被他人杀死 → 进入疯魔，疯魔结束时死亡
-     * - 亲手杀死爱慕对象 → 进入疯魔，疯魔结束后获得一层护盾
-     * - 病娇存活时游戏不会结束；仅剩病娇自己或病娇与爱慕对象时，病娇获胜
-     * - 商店：刀、左轮手枪、撬棍、前辈的照片（恢复 SAN）
-     * - 登车标语：谁也别想把他从我身边夺走......
+     * 病娇 - 特殊中立（<b>不再自然刷新</b>，只由携带「扭曲的爱」的爱慕者二阶段转化而来）
+     * - 深粉色；真实心情（SAN 消耗 2 倍，SAN 过低不减速）
+     * - 一阶段：绑定爱慕对象；注视他回 SAN + 每秒 2 金币；其他玩家累计靠近 30 秒成为目标；
+     * 击杀非目标掉 SAN、击杀只给 25 金币；爱慕对象被别人杀死 → 原地哭泣 10 秒（无敌）→ 疯魔
+     * - 二阶段：目标数达存活人数 2/3 后可亲手杀死爱慕对象；全场播报、无 SAN、正常击杀金币、
+     * 商店追加疯魔模式（500）、本能变特殊透视
+     * - 本能只透视爱慕对象（粉）与目标（红）；其他杀手看她仍是「爱慕者」
+     * - 胜利：与爱慕对象共同存活、或仅自己存活
+     * - 商店：普通杀手商店，刀无限耐久；无手榴弹 / 开锁器 / 疯魔模式；新增前辈的照片
      */
     public static SRERole YANDERE = TMMRoles.registerRole(new NormalRole(
                     YANDERE_ID,
                     new Color(255, 20, 147).getRGB(), // 深粉色
                     false,  // isInnocent = false（非乘客阵营）
-                    false,  // canUseKiller = false（无杀手能力）
+                    false,  // canUseKiller = false（无杀手能力，击杀金币由组件自行结算）
                     SRERole.MoodType.REAL, // 真实心情（SAN 值）
                     TMMRoles.CIVILIAN.getMaxSprintTime(), // 有限体力（同平民）
                     true    // canSeeTime = true（可见时间）
             ) {
                 @Override
-                public void onPsychoOver(Player player, SREPlayerPsychoComponent psychoComponent) {
-                    YanderePlayerComponent comp = YanderePlayerComponent.KEY.maybeGet(player).orElse(null);
-                    if (comp == null)
-                        return;
-                    if (comp.deathAfterPsycho) {
-                        // 爱慕对象被他人杀死 → 疯魔结束后病娇随其而去
-                        comp.deathAfterPsycho = false;
-                        comp.sync();
-                        GameUtils.killPlayer(player, true, null, Noellesroles.id("yandere"));
-                    } else if (comp.shieldAfterPsycho) {
-                        // 亲手杀死爱慕对象 → 疯魔结束后获得一层护盾
-                        comp.shieldAfterPsycho = false;
-                        SREArmorPlayerComponent.KEY.get(player).addArmor();
-                        player.displayClientMessage(
-                                Component.translatable("message.noellesroles.yandere.shield_gained")
-                                        .withStyle(net.minecraft.ChatFormatting.LIGHT_PURPLE), false);
-                        comp.sync();
-                    }
+                public java.util.List<io.wifi.starrailexpress.util.ShopEntry> getShopEntries() {
+                    return YanderePlayerComponent.buildShopEntries(null);
+                }
+
+                @Override
+                public java.util.List<io.wifi.starrailexpress.util.ShopEntry> getShopEntries(Player player) {
+                    // 二阶段会追加「疯魔模式」，因此必须按玩家状态动态生成
+                    return YanderePlayerComponent.buildShopEntries(player);
                 }
             }).setComponentKey(ModComponents.YANDERE)
-            .setNeutrals(true)      // 独立中立阵营（杀手本能下不显示为偏狼，即平民阵营）
+            .setNeutrals(true)      // 独立中立阵营
             .setCanSeeCoin(true)    // 可见金币
             .setCanSeeTime(true)    // 可见时间
-            .setCanUseInstinct(true)      // 拥有本能（仅透视爱慕对象与目标）
-            .setCanPickUpRevolver(false)  // 病娇不能拾取地上的枪械
-            .setCanAutoAddMoney(true)     // 每个被动收入周期获得5金币
-            .setDefaultMax(1)
-            .setDefaultEnableNeededPlayerCount(10)
-            .setDefaultEnableChance(10000);
+            .setCanUseInstinct(true)      // 本能：爱慕对象 + 目标
+            .setCanPickUpRevolver(false)  // 不能拾取地上的枪械
+            .setDefaultMax(0)             // 不再自然刷新
+            .setCanSetSpawnInfoInConfig(false)
+            .setCanBeRandomedByOtherRoles(false)
+            .setHiddenForRoleRotation(true)
+            .setSelfSelectable(false);
 
 
     /**
@@ -4913,6 +4931,53 @@ public class ModRoles {
     public static final ResourceLocation ROULETTE_DEVIL_ID = Noellesroles.id("roulette_devil");
     public static final SRERole ROULETTE_DEVIL = TMMRoles.registerRole(new RouletteDevilRole(ROULETTE_DEVIL_ID))
             .setDefaultEnableChance(3000);
+
+    /**
+     * 骷髅 - 平民阵营
+     * - 「嘟嘟哒嘟嘟哒」：一具会走路的骷髅
+     * - 无限体力（maxSprintTime = Integer.MAX_VALUE）、理智不掉（职业数据每 tick 维持）
+     * - 模型是原版骷髅（EntityDisguise 伪装，全客户端可见）
+     * - 弱点 1：被刀左键一下直接散架（即死）
+     * - 弱点 2：被「能空手打人」的职业（熊孩子 / 武术家 / 红美铃等）在 10 秒内打 3 下也会散架，
+     * 且误杀者会吃到小脑惩罚
+     * - 弱点 3：白天头顶持续 5 秒无方块遮挡 → 白天自燃（有倒计时预警）
+     * - 被动提示：半径 8 格内持刀玩家会收到红字「骷髅可以直接左键打一下散架（即死亡）」
+     * - 技能（G）：骷髅音效（嘟嘟哒嘟嘟哒），冷却 30 秒
+     * - 登车标语：一具脆得一碰就散的骨头。
+     */
+    public static SRERole SKELETON = TMMRoles.registerRole(new SkeletonRole(
+            SKELETON_ID,
+            new Color(229, 228, 221).getRGB(), // 骨白色
+            true, // isInnocent = 平民阵营
+            false, // canUseKiller = 无杀手能力
+            SRERole.MoodType.REAL, // 真实心情（靠职业数据维持满值 → 理智不掉）
+            Integer.MAX_VALUE, // 无限体力
+            false // 不显示对局计时（与普通平民一致）
+    )).setRoleData(org.agmas.noellesroles.role_data.innocence.SkeletonRoleData::new)
+            .setCanSeeCoin(true)
+            .setCanSeeTime(false)
+            .setDefaultMax(1);
+
+    /**
+     * 魔法师 - 平民阵营
+     * - 注意 ID 是 {@code noellesroles:mage}，与已有的「魔术师 magician」「巫师 wizard」「女巫 witch」不冲突
+     * - 技能「变形术」：打开背包点击一名玩家头像 → 花费 175 金币，把对方随机变成
+     * 鸡 / 牛 / 羊 / 猪之一，持续 8 秒
+     * - 变形期间：目标无法使用任何道具与技能（USED_BANED + SKILL_BANED），但无敌
+     * - 冷却 100 秒（统一技能组件独立状态，HUD 自动显示）；背包里的头像在冷却/缺钱时会灰显
+     * - 登车标语：把麻烦变成一只鸡。
+     */
+    public static SRERole MAGE = TMMRoles.registerRole(new MageRole(
+            MAGE_ID,
+            new Color(120, 90, 200).getRGB(), // 魔法紫
+            true, // isInnocent = 平民阵营
+            false, // canUseKiller = 无杀手能力
+            SRERole.MoodType.REAL, // 真实心情
+            TMMRoles.CIVILIAN.getMaxSprintTime(), // 标准体力
+            false // 不显示对局计时（与普通平民一致）
+    )).setCanSeeCoin(true)
+            .setCanSeeTime(false)
+            .setDefaultMax(1);
 
     /**
      * 初始化并注册所有角色

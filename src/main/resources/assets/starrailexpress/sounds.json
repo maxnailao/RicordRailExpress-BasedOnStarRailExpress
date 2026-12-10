@@ -1,0 +1,10 @@
+{
+  "pat": {
+    "subtitle": "subtitles.starrailexpress.pat",
+    "sounds": [
+      "starrailexpress:pat",
+      "starrailexpress:pat1",
+      "starrailexpress:pat2"
+    ]
+  }
+}
