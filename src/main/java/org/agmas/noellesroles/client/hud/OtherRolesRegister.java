@@ -15,6 +15,7 @@ public class OtherRolesRegister {
         GreatDetectiveHud.register();
         CustomPendingHud.register();
         AdmirerHud.register();
+        PhilanthropistHud.register();
         AvengerHud.register();
         BomberHud.register();
         BoxerHud.register();

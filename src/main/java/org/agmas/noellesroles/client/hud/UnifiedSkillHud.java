@@ -16,7 +16,9 @@ import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.network.chat.Component;
 import org.agmas.noellesroles.client.event.CommonHudRenderCallback;
 import org.agmas.noellesroles.client.transition.RoleTransitionClient;
+import org.agmas.noellesroles.game.roles.innocence.child.ChildPlayerComponent;
 import org.agmas.noellesroles.init.RoleInitialItems;
+import org.agmas.noellesroles.role.ModRoles;
 
 import java.util.List;
 
@@ -120,7 +122,8 @@ public final class UnifiedSkillHud {
         }
 
         // Build text lines first to measure width
-        int cardCount = visible.size() + (passives.isEmpty() ? 0 : 1);
+        boolean showSound = role == ModRoles.CHILD && !transitioning;
+        int cardCount = visible.size() + (passives.isEmpty() ? 0 : 1) + (showSound ? 1 : 0);
         int maxTextW = 0;
         Component[] lines = new Component[cardCount];
         int[] colors = new int[cardCount];
@@ -184,6 +187,18 @@ public final class UnifiedSkillHud {
             idx++;
         }
 
+        if (showSound) {
+            int sound = ChildPlayerComponent.KEY.get(client.player).childSoundIdx;
+            Component hint = Component.translatable("hud.noellesroles.child.sound",
+                    Component.translatable("hud.noellesroles.child.sound." + sound),
+                    client.options.keyShift.getTranslatedKeyMessage(), Component.keybind("key.noellesroles.ability"));
+            lines[idx] = hint;
+            colors[idx] = 0xFF8BE3EC;
+            bgColors[idx] = 0x60102B34;
+            maxTextW = Math.max(maxTextW, client.font.width(hint));
+            idx++;
+        }
+
         // Passive line
         if (!passives.isEmpty()) {
             Component passiveLine = Component.translatable("hud.sre.passive_label");
@@ -233,6 +248,9 @@ public final class UnifiedSkillHud {
         int totalH = cardCount * CARD_H + (cardCount - 1) * GAP;
         int baseX = screenWidth - cardW - 6;
         int baseY = screenHeight - totalH - 20;
+        if (cards.role() == ModRoles.CHILD && baseX < screenWidth / 2 + 96) {
+            baseY = screenHeight - totalH - 62;
+        }
 
         for (int c = 0; c < cardCount; c++) {
             float alpha = transitioning ? RoleTransitionClient.getSkillCardAlphaMultiplier(c) : 1F;

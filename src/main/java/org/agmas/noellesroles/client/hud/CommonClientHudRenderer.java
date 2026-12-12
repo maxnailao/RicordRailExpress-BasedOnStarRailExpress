@@ -60,7 +60,6 @@ import org.agmas.noellesroles.game.roles.neutral.commander.CommanderHudRender;
 import org.agmas.noellesroles.game.roles.neutral.mercenary.MercenaryPlayerComponent;
 import org.agmas.noellesroles.game.roles.neutral.recorder.RecorderPlayerComponent;
 import org.agmas.noellesroles.game.roles.neutral.thief.ThiefPlayerComponent;
-import org.agmas.noellesroles.game.roles.innocence.child.ChildPlayerComponent;
 import org.agmas.noellesroles.init.ModEffects;
 import org.agmas.noellesroles.init.ModItems;
 import org.agmas.noellesroles.role.BounsRoles;
@@ -701,61 +700,6 @@ public class CommonClientHudRenderer {
       // 不再画左下角那行文字，避免同一信息出现两次。
     });
 
-    RoleHudRenderCallback.EVENT.register(ModRoles.CHILD_ID, (guiGraphics, deltaTracker) -> {
-      // 渲染熊孩子技能提示
-      var client = Minecraft.getInstance();
-
-      if (client.player == null) return;
-
-      if (!GameUtils.isPlayerAliveAndSurvival(client.player)) return;
-
-      var ability = ChildPlayerComponent.KEY.get(client.player);
-      if (ability == null) return;
-
-      int screenWidth = guiGraphics.guiWidth();
-      int screenHeight = guiGraphics.guiHeight();
-      var font = client.font;
-      int xOffset = screenWidth - 10;
-      int yOffset = screenHeight - 10 - font.lineHeight;
-
-      // 当前选择的音效
-      Component soundName = switch (ability.childSoundIdx) {
-        case 0 -> Component.literal("笑声");
-        case 1 -> Component.literal("屁声");
-        case 2 -> Component.literal("炸弹传递声");
-        case 3 -> Component.literal("炸弹爆炸声");
-        case 4 -> Component.literal("咳嗽声");
-        case 5 -> Component.literal("飞起来");
-        case 6 -> Component.literal("怪声");
-        case 7 -> Component.literal("饿啊");
-        default -> Component.literal("未知音效");
-      };
-
-      Component soundText = Component.translatable("message.child.sound.current", soundName)
-              .withStyle(ChatFormatting.AQUA);
-
-      // 冷却或就绪
-      Component cooldownText;
-      if (ability.cooldown > 0) {
-        int secondsLeft = (ability.cooldown + 19) / 20;
-        cooldownText = Component.translatable("message.child.ability.cooldown", secondsLeft)
-                .withStyle(ChatFormatting.BLUE);
-      } else {
-        cooldownText = Component.translatable("message.child.ability.ready")
-                .withStyle(ChatFormatting.GREEN);
-      }
-
-      // 第一行：当前音效
-      guiGraphics.drawString(font, soundText,
-              xOffset - font.width(soundText), yOffset - font.lineHeight - 4,
-              0xA52A2A);
-
-      // 第二行：冷却/就绪
-      int cooldownColor = ability.cooldown > 0 ? 0xDC143C : 0x7FFF00;
-      guiGraphics.drawString(font, cooldownText,
-              xOffset - font.width(cooldownText), yOffset,
-              cooldownColor);
-    });
 
     RoleHudRenderCallback.EVENT.register(ModRoles.CLEANER_ID, (guiGraphics, deltaTracker) -> {
       // 渲染清道夫的提示
