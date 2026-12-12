@@ -1182,6 +1182,8 @@
   "gui.starrailexpress.hint16": "為什麼他們還不消失？！",
   "gui.starrailexpress.hint17": "太吵了太吵了太吵了",
   "gui.starrailexpress.hint18": "那些聲音……我無法……",
+  "gui.starrailexpress.shop.discount": "-%s%%",
+  "gui.starrailexpress.shop.increase": "+%s%%",
   "death_reason.starrailexpress.death_afk": "睡死了",
   "death_reason.starrailexpress.disconnected": "掉入了後室 - 斷開連接",
   "death_reason.starrailexpress.bat_hit": "鈍器重擊",

@@ -1185,6 +1185,8 @@
   "gui.starrailexpress.hint16": "Why won't they disappear?!",
   "gui.starrailexpress.hint17": "Too loud too loud too loud",
   "gui.starrailexpress.hint18": "Those voices... I can't...",
+  "gui.starrailexpress.shop.discount": "-%s%%",
+  "gui.starrailexpress.shop.increase": "+%s%%",
   "death_reason.starrailexpress.death_afk": "Slept to death",
   "death_reason.starrailexpress.disconnected": "Fell into the backrooms - Disconnected",
   "death_reason.starrailexpress.bat_hit": "Blunt force trauma",

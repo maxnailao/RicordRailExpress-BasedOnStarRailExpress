@@ -833,7 +833,7 @@ public class LimitedInventoryScreen extends LimitedHandledScreen<InventoryMenu> 
             final var clientPlayer = Minecraft.getInstance().player;
             if (clientPlayer != null) {
                 effectivePrice = DynamicShopComponent.KEY.get(clientPlayer).effectivePrice(
-                        net.minecraft.core.registries.BuiltInRegistries.ITEM.getKey(liveEntry.stack().getItem()),
+                        DynamicShopComponent.itemId(liveEntry.stack()),
                         basePrice);
             }
             MutableComponent price = Component.literal(effectivePrice + "\uE781");
@@ -847,6 +847,11 @@ public class LimitedInventoryScreen extends LimitedHandledScreen<InventoryMenu> 
                         100 - (int) ((double) effectivePrice / (double) basePrice * 100.0))
                         .withStyle(net.minecraft.ChatFormatting.GREEN));
                 // price.withStyle(net.minecraft.ChatFormatting.GREEN);
+            } else if (effectivePrice > basePrice) {
+                displayY -= 12;
+                renders.add(Component.translatable("gui.starrailexpress.shop.increase",
+                        (int) ((double) effectivePrice / (double) basePrice * 100.0) - 100)
+                        .withStyle(net.minecraft.ChatFormatting.RED));
             }
             renders.add(price);
             context.renderComponentTooltip(this.screen.font, renders, displayX, displayY);

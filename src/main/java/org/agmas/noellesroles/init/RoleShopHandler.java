@@ -94,10 +94,6 @@ public class RoleShopHandler {
     public static final String OLDMAN_EASTER_EGG_PIG_NO_STEP_TAG = "sre_oldman_easter_egg_pig_no_step";
     private static boolean oldmanEasterEggTriggeredInRound = false;
 
-    private static int banditBlackoutPrice() {
-        return (int) (SREConfig.instance().blackoutPrice * 1.275);
-    }
-
     public static List<ShopEntry> createPoisonerShopEntries() {
         var entries = new ArrayList<ShopEntry>();
         entries.add(new ToxinShopEntry(80));
@@ -772,29 +768,20 @@ public class RoleShopHandler {
             });
         }
 
-        // 强盗商店（已调整价格与条目）
+        // 强盗商店（已同步上游 StarRailExpress）
         {
+            // 刀 - 配置价格 + 70金币
             BANDIT_SHOP.add(new KillerKnifeShopEntry(
+                    SREConfig.instance().knifePrice + 70));
 
-                    200));
-
-            // 匪徒短管霰弹枪 - 450金币
+            // 匪徒短管霰弹枪 - 配置价格 + 200金币
             BANDIT_SHOP.add(new ShopEntry(
                     ModItems.SHORT_SHOTGUN.getDefaultInstance(),
-                    450,
+                    SREConfig.instance().shortShotgunPrice + 200,
                     ShopEntry.Type.WEAPON));
 
-            // 匪徒手枪 - 175金币
-            BANDIT_SHOP.add(new ShopEntry(
-                    ModItems.BANDIT_REVOLVER.getDefaultInstance(),
-                    180,
-                    ShopEntry.Type.WEAPON));
-
-            // 飞斧 - 165金币：一次性消耗品（投出即消失），可蓄力穿透击杀 2 人，故定价略低于手枪
-            BANDIT_SHOP.add(new ShopEntry(
-                    ModItems.THROWING_AXE.getDefaultInstance(),
-                    165,
-                    ShopEntry.Type.WEAPON));
+            // 飞斧 - 首购同刀价格金币，二次起 30% 折扣（可穿透击杀 2 人、撞墙钉住 5 秒后消失）
+            BANDIT_SHOP.add(new org.agmas.noellesroles.content.item.ThrowingAxeShopEntry());
 
             // 手榴弹 - 600金币
             BANDIT_SHOP.add(new ShopEntry(
@@ -802,16 +789,12 @@ public class RoleShopHandler {
                     600,
                     ShopEntry.Type.WEAPON));
 
-            // 关灯 - 配置价格 * 1.275 后取整
-            BANDIT_SHOP.add(new ShopEntry(TMMItems.BLACKOUT.getDefaultInstance(), banditBlackoutPrice(),
-                    ShopEntry.Type.TOOL) {
-                public boolean onBuy(@NotNull Player player) {
-                    return SREPlayerShopComponent.useBlackout(player);
-                }
-            });
+            // 关灯 - 配置价格 + 60金币；保留每次购买加价 20%（最多 3 次），加价基数为当前价格
+            BANDIT_SHOP.add(ShopContent.getBlackoutShopEntry(SREConfig.instance().blackoutPrice + 60));
 
-            // 监控失灵 - 75金币（强盗专属）
-            BANDIT_SHOP.add(new ShopEntry(TMMItems.MONITOR_BROKEN.getDefaultInstance(), 75, ShopEntry.Type.TOOL) {
+            // 监控失灵 - 配置价格 + 15金币（强盗专属）
+            BANDIT_SHOP.add(new ShopEntry(TMMItems.MONITOR_BROKEN.getDefaultInstance(),
+                    SREConfig.instance().monitorBrokenPrice + 15, ShopEntry.Type.TOOL) {
                 @Override
                 public boolean onBuy(@NotNull Player player) {
                     return SREPlayerShopComponent.useMonitorBroken(player,
@@ -820,7 +803,7 @@ public class RoleShopHandler {
             });
 
             // 闪光弹
-            BANDIT_SHOP.add(new ShopEntry(ModItems.FLASH_GRENADE.getDefaultInstance(), 30, ShopEntry.Type.TOOL) {
+            BANDIT_SHOP.add(new ShopEntry(ModItems.FLASH_GRENADE.getDefaultInstance(), 50, ShopEntry.Type.TOOL) {
                 @Override
                 public boolean canBuy(@NotNull Player player) {
                     return !(MCItemsUtils.countItem(player, ModItems.FLASH_GRENADE) > 0);
