@@ -4740,7 +4740,6 @@ public class ModRoles {
     /**
      * 屠夫 - 亡命徒阵营变体
      * - 速度 VI + 急迫 III
-     * - 复活时在基础护盾上额外 +1 层护盾
      * - 初始道具：球棒 + 撬棍
      */
     public static SRERole BUTCHER_LOOSE_END = TMMRoles.registerRole(
