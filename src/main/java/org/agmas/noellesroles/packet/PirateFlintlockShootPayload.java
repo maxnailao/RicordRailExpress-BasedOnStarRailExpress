@@ -28,6 +28,7 @@ import org.agmas.noellesroles.content.entity.DurabilityBoatEntity;
 import org.agmas.noellesroles.content.item.PirateFlintlockItem;
 import org.agmas.noellesroles.game.roles.neutral.cuckoo.CuckooEggHandler;
 import org.agmas.noellesroles.init.ModItems;
+import org.agmas.noellesroles.role.ModRoles;
 import org.jetbrains.annotations.NotNull;
 
 public record PirateFlintlockShootPayload(int target) implements CustomPacketPayload {
@@ -100,7 +101,7 @@ public record PirateFlintlockShootPayload(int target) implements CustomPacketPay
                 GameUtils.killPlayer(target, true, player, GameConstants.DeathReasons.PIRATE_FLINTLOCK);
 
                 // 80%概率掉落左轮手枪（参考强盗手枪的掉落逻辑）
-                if (!player.isCreative()) {
+                if (!player.isCreative() && !game.isRole(player, ModRoles.EXECUTIONER)) {
                     boolean shouldDrop = player.getRandom().nextFloat() <= 0.8F;
                     if (shouldDrop) {
                         if (player.getMainHandItem().is(TMMItemTags.GUNS)) {

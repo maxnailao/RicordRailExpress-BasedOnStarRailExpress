@@ -5,8 +5,11 @@ import io.wifi.starrailexpress.api.SRERole;
 import io.wifi.starrailexpress.cca.SREGameWorldComponent;
 import io.wifi.starrailexpress.cca.SREGameWorldComponent.AlivePlayerRoleTeamInfo;
 import io.wifi.starrailexpress.event.AllowShootRevolverDrop;
+import io.wifi.starrailexpress.event.OnPlayerDeathWithKiller;
+import io.wifi.starrailexpress.game.GameConstants;
 import io.wifi.starrailexpress.game.GameUtils;
 import io.wifi.starrailexpress.game.roles.SpecialGameModeRoles;
+import io.wifi.starrailexpress.index.TMMItems;
 import io.wifi.starrailexpress.index.tag.TMMItemTags;
 import io.wifi.starrailexpress.util.TrueFalseResult;
 import net.minecraft.core.HolderLookup;
@@ -313,35 +316,36 @@ public class ExecutionerPlayerComponent implements RoleComponent, ServerTickingC
 
     }
 
-    public static void registerBackfireEvent() {
-        AllowShootRevolverDrop.EVENT.register((player, target) -> {
-            if (ShootingFrenzyPlayerComponent.isInFrenzy(player)) {
-                return TrueFalseResult.FALSE;
-            }
-            SREGameWorldComponent gameWorldComponent = (SREGameWorldComponent) SREGameWorldComponent.KEY
-                    .get(player.level());
-            if (gameWorldComponent.isRole(player, ModRoles.EXECUTIONER)) {
-                ExecutionerPlayerComponent executionerPlayerComponent = ExecutionerPlayerComponent.KEY.get(player);
-                if (executionerPlayerComponent.target != null
-                        && executionerPlayerComponent.target.equals(target.getUUID())) {
-                    int disappearChance = Math.max(0,
-                            Math.min(100, NoellesRolesConfig.HANDLER.instance().executionerGunDisappearChance));
-                    if (disappearChance > 0
-                            && player.getRandom().nextInt(100) < disappearChance
-                            && player.getMainHandItem().is(TMMItemTags.GUNS)) {
-                        // The rare failure consumes the gun; it must never be converted into a dropped revolver.
-                        player.getMainHandItem().shrink(1);
-                    }
-                    return TrueFalseResult.FALSE;
-                }
-            }
-            if (gameWorldComponent.isRole(target, ModRoles.VOODOO)
-                    && NoellesRolesConfig.HANDLER.instance().voodooShotLikeEvil) {
-                return TrueFalseResult.FALSE;
-            }
-            return TrueFalseResult.PASS;
-        });
+    public static void registerGunEvents() {
+        AllowShootRevolverDrop.EVENT.register((player, target) ->
+                SREGameWorldComponent.KEY.get(player.level()).isRole(player, ModRoles.EXECUTIONER)
+                        ? TrueFalseResult.FALSE : TrueFalseResult.PASS);
 
+        // 掉落判定早于护盾和免死判定，只有确认击杀后才能消耗枪。
+        OnPlayerDeathWithKiller.FINAL_EVENT.register((victim, killer, reason) -> {
+            if (killer == null || killer.isCreative()
+                    || !SREGameWorldComponent.KEY.get(killer.level()).isRole(killer, ModRoles.EXECUTIONER)
+                    || !victim.getUUID().equals(KEY.get(killer).target)
+                    || ShootingFrenzyPlayerComponent.isInFrenzy(killer)) {
+                return;
+            }
+            var gun = killer.getMainHandItem();
+            if (!gun.is(TMMItemTags.GUNS) || gun.is(TMMItems.STANDARD_REVOLVER) || !isGunKill(reason)) {
+                return;
+            }
+            int chance = NoellesRolesConfig.HANDLER.instance().executionerGunDisappearChance;
+            if (chance > 0 && killer.getRandom().nextInt(100) < chance) {
+                gun.shrink(1);
+            }
+        });
+    }
+
+    private static boolean isGunKill(ResourceLocation reason) {
+        return GameConstants.DeathReasons.REVOLVER.equals(reason)
+                || GameConstants.DeathReasons.DERRINGER.equals(reason)
+                || GameConstants.DeathReasons.PIRATE_FLINTLOCK.equals(reason)
+                || GameConstants.DeathReasons.DESERT_EAGLE.equals(reason)
+                || (reason != null && reason.getPath().equals("silenced_pistol_shot"));
     }
 
     @Override

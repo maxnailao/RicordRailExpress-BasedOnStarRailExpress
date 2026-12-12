@@ -79,42 +79,19 @@ public record BanditRevolverShootPayload(int target) implements CustomPacketPayl
                     undead.shotByGun(player);
                 }
 
-                if (var6 instanceof Player) {
-                    Player target = (Player) var6;
-                    if ((double) target.distanceTo(player) < (double) 30) {
-                        SREGameWorldComponent game = (SREGameWorldComponent) SREGameWorldComponent.KEY
-                                .get(player.level());
-                        boolean backfire = false;
-                        if (game.isInnocent(target) && !player.isCreative()) {
-                            // 统一强盗手枪与刽子手掉枪概率为 20%，狂暴期间免疫掉枪
-                            boolean shouldDrop = !ShootingFrenzyPlayerComponent.isInFrenzy(player)
-                                    && player.getRandom().nextFloat() <= 0.2F;
-                            boolean shouldDisappear = false;
-                            if (shouldDisappear) {
-                                if (player.getMainHandItem().is(TMMItemTags.GUNS)) {
-                                    player.setItemInHand(InteractionHand.MAIN_HAND, ItemStack.EMPTY);
-                                    ServerPlayNetworking.send(player, new GunDropPayload());
-                                }
-                            } else if (shouldDrop) {
-                                {
-                                    if (player.getMainHandItem().is(TMMItemTags.GUNS)) {
-                                        player.setItemInHand(InteractionHand.MAIN_HAND, ItemStack.EMPTY);
-                                        ItemEntity item = player.drop(TMMItems.REVOLVER.getDefaultInstance(), false,
-                                                false);
-                                        if (item != null) {
-                                            item.setPickUpDelay(10);
-                                        }
-                                        item.setThrower(player);
-                                    }
-
-                                    ServerPlayNetworking.send(player, new GunDropPayload());
-                                }
-                            }
+                if (var6 instanceof Player target && target.distanceTo(player) < 30.0F) {
+                    SREGameWorldComponent game = SREGameWorldComponent.KEY.get(player.level());
+                    if (!game.isRole(player, ModRoles.EXECUTIONER) && game.isInnocent(target)
+                            && !player.isCreative() && player.getRandom().nextFloat() <= 0.2F) {
+                        player.setItemInHand(InteractionHand.MAIN_HAND, ItemStack.EMPTY);
+                        ItemEntity item = player.drop(TMMItems.REVOLVER.getDefaultInstance(), false, false);
+                        if (item != null) {
+                            item.setPickUpDelay(10);
+                            item.setThrower(player);
                         }
-                        if (!backfire) {
-                            GameUtils.killPlayer(target, true, player, GameConstants.DeathReasons.REVOLVER);
-                        }
+                        ServerPlayNetworking.send(player, new GunDropPayload());
                     }
+                    GameUtils.killPlayer(target, true, player, GameConstants.DeathReasons.REVOLVER);
                 }
 
                 player.level().playSound((Player) null, player.getX(), player.getEyeY(), player.getZ(),

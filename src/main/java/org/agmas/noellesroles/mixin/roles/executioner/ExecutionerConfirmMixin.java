@@ -18,42 +18,12 @@ public class ExecutionerConfirmMixin {
     private static void executionerConfirm(Player victim, boolean spawnBody, Player killer, ResourceLocation identifier,
             boolean force,
             CallbackInfo ci) {
-        final var world = victim.level();
-        if (world == null)
+        if (force || killer == null || !SREGameWorldComponent.KEY.get(victim.level()).isRole(killer, ModRoles.EXECUTIONER)
+                || ShootingFrenzyPlayerComponent.isInFrenzy(killer)) {
             return;
-
-        if (killer == null)
-            return;
-        SREGameWorldComponent gameWorldComponent = SREGameWorldComponent.KEY.get(world);
-        if (gameWorldComponent == null)
-            return;
-
-        if (gameWorldComponent.isRole(killer, ModRoles.EXECUTIONER)) {
-            Player executioner = killer;
-            ExecutionerPlayerComponent executionerPlayerComponent = ExecutionerPlayerComponent.KEY.get(executioner);
-            if (executionerPlayerComponent.target != null
-                    && executionerPlayerComponent.target.equals(victim.getUUID())) {
-                executionerPlayerComponent.assignRandomTarget();
-                executionerPlayerComponent.sync();
-            }
         }
-        if (force)
-            return;
-        final var role = gameWorldComponent.getRole(killer);
-        if (role == null)
-            return;
-        if (killer != null) {
-            if (victim != null) {
-                if (role.getIdentifier().equals(ModRoles.EXECUTIONER_ID)) {
-                    // 射击狂热期间不受锁定目标影响，可以击杀任何玩家
-                    if (ShootingFrenzyPlayerComponent.isInFrenzy(killer)) {
-                        return; // 不取消击杀
-                    }
-                    if (!ExecutionerPlayerComponent.KEY.get(killer).target.equals(victim.getUUID())) {
-                        ci.cancel();
-                    }
-                }
-            }
+        if (!victim.getUUID().equals(ExecutionerPlayerComponent.KEY.get(killer).target)) {
+            ci.cancel();
         }
     }
 }

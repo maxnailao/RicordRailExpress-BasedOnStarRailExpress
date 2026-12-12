@@ -1181,6 +1181,8 @@ public class ModEventsRegister {
             }
             return false;
         });
+        // 掉枪事件以首个非 PASS 为准，刽子手的保枪规则优先于观者的强制掉枪。
+        ExecutionerPlayerComponent.registerGunEvents();
         // 观者掉枪
         AllowShootRevolverDrop.EVENT.register((player, target) -> {
             var gameWorldComponent = SREGameWorldComponent.KEY.get(player.level());
@@ -1200,16 +1202,6 @@ public class ModEventsRegister {
         AllowShootRevolverDrop.EVENT.register((player, target) -> {
             var gameWorldComponent = SREGameWorldComponent.KEY.get(player.level());
             if (gameWorldComponent != null && gameWorldComponent.isRole(player, ModRoles.CORRUPT_COP)) {
-                return TrueFalseResult.FALSE;
-            }
-            return TrueFalseResult.PASS;
-        });
-        // 刽子手：使用狙击枪命中目标时，100% 不掉落
-        AllowShootRevolverDrop.EVENT.register((player, target) -> {
-            var gameWorldComponent = SREGameWorldComponent.KEY.get(player.level());
-            if (gameWorldComponent != null
-                    && gameWorldComponent.isRole(player, ModRoles.EXECUTIONER)
-                    && player.getMainHandItem().is(TMMItems.SNIPER_RIFLE)) {
                 return TrueFalseResult.FALSE;
             }
             return TrueFalseResult.PASS;
@@ -1313,8 +1305,10 @@ public class ModEventsRegister {
             }
             return true;
         });
-        ShootingFrenzyPlayerComponent.registerGunNoDropEvent();
-        ExecutionerPlayerComponent.registerBackfireEvent();
+        AllowShootRevolverDrop.EVENT.register((player, target) ->
+                NoellesRolesConfig.HANDLER.instance().voodooShotLikeEvil
+                        && SREGameWorldComponent.KEY.get(player.level()).isRole(target, ModRoles.VOODOO)
+                        ? TrueFalseResult.FALSE : TrueFalseResult.PASS);
         ShootingFrenzyPlayerComponent.registerFrenzyCooldownEvent();
         HoanMeirinFistPunchHandler.register();
         org.agmas.noellesroles.game.roles.killer.spellbreaker.SpellbreakerPlayerComponent.registerEvents();

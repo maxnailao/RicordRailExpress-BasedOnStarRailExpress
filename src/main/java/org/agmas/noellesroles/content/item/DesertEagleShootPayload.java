@@ -146,6 +146,7 @@ public record DesertEagleShootPayload(Action action, int targetId, boolean isHea
                 // 掉落逻辑 - 参考狙击枪：好人打好人时掉落沙鹰、给予左轮
                 // 巫毒师在 voodooShotLikeEvil 配置下视为邪恶目标，不触发掉落
                 if (game.isInnocent(target) && !player.isCreative()
+                        && !game.isRole(player, ModRoles.EXECUTIONER)
                         && !(NoellesRolesConfig.HANDLER.instance().voodooShotLikeEvil
                                 && game.isRole(target, ModRoles.VOODOO))) {
                     if (game.isInnocent(player) && player.getRandom().nextFloat() <= game.getBackfireChance()) {
