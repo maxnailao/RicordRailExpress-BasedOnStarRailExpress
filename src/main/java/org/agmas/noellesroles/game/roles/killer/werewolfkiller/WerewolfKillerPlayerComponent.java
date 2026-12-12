@@ -6,6 +6,7 @@ import io.wifi.starrailexpress.cca.SREWorldBlackoutComponent;
 import io.wifi.starrailexpress.event.OnPlayerDeathWithKiller;
 import io.wifi.starrailexpress.game.GameConstants;
 import io.wifi.starrailexpress.game.GameUtils;
+import org.agmas.noellesroles.game.roles.vigilante.cowboy.CowboyDuelManager;
 import io.wifi.starrailexpress.index.TMMItems;
 import net.minecraft.ChatFormatting;
 import net.minecraft.core.HolderLookup;
@@ -143,7 +144,7 @@ public class WerewolfKillerPlayerComponent implements RoleComponent, ServerTicki
      * @return 是否成功开启
      */
     public boolean startMidnightHowl() {
-        if (midnightHowlTicks > 0)
+        if (midnightHowlTicks > 0 || CowboyDuelManager.isDueling(player))
             return false;
         if (!(player instanceof ServerPlayer serverPlayer))
             return false;
@@ -215,6 +216,9 @@ public class WerewolfKillerPlayerComponent implements RoleComponent, ServerTicki
                 this.sync();
             }
         }
+
+        // 领域的夜视独立于黑灯，结束狼嚎也不能将其移除。
+        if (CowboyDuelManager.isDueling(player)) return;
 
         // ── 黑灯增益：夜视 + 速度2 ──
         if (player instanceof ServerPlayer serverPlayer

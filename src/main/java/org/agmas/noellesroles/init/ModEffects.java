@@ -675,6 +675,7 @@ public class ModEffects {
         }
         var uuid = player.getUUID();
         return org.agmas.noellesroles.game.roles.killer.warlock.WarlockDomainManager.isInDomain(uuid)
+                || org.agmas.noellesroles.game.roles.vigilante.cowboy.CowboyDuelManager.isInDuel(uuid)
                 || org.agmas.noellesroles.game.roles.neutral.roulette_devil.RouletteDevilSessions.inDuel(uuid);
     }
 

@@ -6,6 +6,7 @@ import io.wifi.starrailexpress.cca.SREPlayerMoodComponent;
 import io.wifi.starrailexpress.event.AllowPlayerDeathWithKiller;
 import io.wifi.starrailexpress.event.AllowPlayerOpenLockedDoor;
 import io.wifi.starrailexpress.game.GameUtils;
+import org.agmas.noellesroles.game.roles.vigilante.cowboy.CowboyDuelManager;
 import net.fabricmc.fabric.api.event.player.AttackEntityCallback;
 import net.fabricmc.fabric.api.message.v1.ServerMessageEvents;
 import net.minecraft.ChatFormatting;
@@ -146,6 +147,11 @@ public class WraithAssassinPlayerComponent implements RoleComponent, ServerTicki
             }
         }
 
+        if (CowboyDuelManager.isInDuel(sp.getUUID())) {
+            if (manifestTicks > 0 && --manifestTicks == 0) sync();
+            tickFloatingTargets(sp);
+            return;
+        }
         if (manifestTicks > 0) {
             manifestTicks--;
             applyManifestEffects();

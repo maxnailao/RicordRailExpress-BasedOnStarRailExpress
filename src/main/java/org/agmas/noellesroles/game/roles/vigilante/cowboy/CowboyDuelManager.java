@@ -5,15 +5,23 @@ import io.wifi.starrailexpress.cca.SREArmorPlayerComponent;
 import io.wifi.starrailexpress.cca.SREGameWorldComponent;
 import io.wifi.starrailexpress.cca.SREPlayerPsychoComponent;
 import io.wifi.starrailexpress.cca.SREPlayerShopComponent;
-import io.wifi.starrailexpress.event.AllowPlayerDeathWithKiller;
+import io.wifi.starrailexpress.event.MeetingParticipantEvent;
+import io.wifi.starrailexpress.event.OnRoleSkillUse;
 import io.wifi.starrailexpress.game.GameConstants;
 import io.wifi.starrailexpress.game.GameUtils;
-import io.wifi.starrailexpress.game.ServerTaskInfoClasses;
+import io.wifi.starrailexpress.index.TMMSounds;
+import io.wifi.starrailexpress.network.original.ShootMuzzleS2CPayload;
 import io.wifi.starrailexpress.index.TMMItems;
+import net.exmo.sre.meeting.MeetingApi;
+import net.fabricmc.fabric.api.event.lifecycle.v1.ServerLifecycleEvents;
 import net.fabricmc.fabric.api.event.lifecycle.v1.ServerTickEvents;
+import net.fabricmc.fabric.api.networking.v1.PlayerLookup;
+import net.fabricmc.fabric.api.networking.v1.ServerPlayConnectionEvents;
+import net.fabricmc.fabric.api.networking.v1.ServerPlayNetworking;
 import net.minecraft.ChatFormatting;
 import net.minecraft.core.BlockPos;
 import net.minecraft.network.chat.Component;
+import net.minecraft.network.protocol.game.ClientboundSetCarriedItemPacket;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerLevel;
@@ -28,36 +36,18 @@ import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec3;
 import org.agmas.noellesroles.component.ModComponents;
+import org.agmas.noellesroles.game.economy.MoneyFlow;
+import org.agmas.noellesroles.game.roles.neutral.roulette_devil.RouletteDevilRole;
+import org.agmas.noellesroles.gunfx.GunTracers;
 import org.agmas.noellesroles.init.ModEffects;
+import pro.fazeclan.river.stupid_express.modifier.refugee.cca.RefugeeComponent;
 import org.agmas.noellesroles.role.ModRoles;
 
-import java.util.ArrayList;
-import java.util.HashMap;
-import java.util.LinkedHashMap;
 import java.util.List;
-import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
 
-/**
- * 西部牛仔的「决斗领域」。
- *
- * <h2>流程</h2>
- * <ol>
- *   <li>牛仔在背包界面（按 E）点选一名玩家，花 {@link #COST} 金币发起决斗；</li>
- *   <li>双方被传送到领域建筑的两个预设点位（{@link #COWBOY_SPAWN} / {@link #TARGET_SPAWN}），
- *       背靠背、互相看不见；</li>
- *   <li>背包被替换为单一左轮手枪，体力无限、获得夜视，视角被锁定
- *       （{@link ModEffects#TURN_BANED}）；</li>
- *   <li>{@link #LOCK_TICKS} 后解除锁定，进入 1v1；</li>
- *   <li>先被击中者判负 → 双方退出领域，败者 1 秒后被"巫毒强制杀死"，胜者获得一层护盾（不可叠加）。</li>
- * </ol>
- *
- * <h2>场地坐标</h2>
- * 领域建筑请自行搭建在远处虚空（与咒术师领域 {@code WarlockDomainManager} 同思路），
- * 然后把两组坐标填到下面的常量里。<b>位置完全由这里决定，代码不生成任何方块。</b>
- * 默认值是一个 200 格的虚空平台，仅用于跑通流程，正式场地请替换。
- */
+/** 决斗共用一个场地，双方入场前保存状态，退出后再执行延迟结算。 */
 public final class CowboyDuelManager {
 
     private CowboyDuelManager() {
@@ -295,13 +285,14 @@ public final class CowboyDuelManager {
      * 可发起决斗的最大距离（格）。超出这个距离的玩家不会出现在背包选人界面里，
      * 服务端也会拒绝 —— 客户端只做显示过滤，真正的判定在这里。
      */
-    public static final double RANGE = 25.0D;
+    public static final double RANGE = 12.0D;
+    public static final int DOMAIN_LEVEL = 6;
     /** 锁视角时长（tick）：5 秒后放开。 */
     public static final int LOCK_TICKS = 20 * 5;
     /** 败者被判负后，延迟多久被强制杀死（tick）：1 秒。 */
     public static final int DEATH_DELAY_TICKS = 20;
-    /** 决斗最长时长（tick），超时判平局（双方都安全退出）：60 秒。 */
-    public static final int MAX_DUEL_TICKS = 20 * 60;
+    /** 解锁后开始计算，准备阶段单独计时。 */
+    public static final int MAX_DUEL_TICKS = 20 * 40;
     /** 发起决斗后的冷却（tick）：60 秒。 */
     public static final int COOLDOWN_TICKS = 20 * 60;
 
@@ -309,32 +300,30 @@ public final class CowboyDuelManager {
     // 三、运行时状态
     // ════════════════════════════════════════════════════════════════════════
 
-    /** 进行中的决斗：按参与者索引，方便 O(1) 查询"这人是否在决斗中"。 */
-    private static final Map<UUID, Duel> BY_PARTICIPANT = new HashMap<>();
+    // 所有决斗共用同一份场地坐标，同一时刻只能容纳一组玩家。
+    private static Duel active;
+    private static ServerPlayer pendingLoser;
+    private static int executionTicks;
+    private static boolean registered;
 
-    private static boolean registered = false;
-
-    /** 一次决斗的运行时状态。 */
     private static final class Duel {
-        final UUID cowboyId;
-        final UUID targetId;
-        /** 每个参与者的完整入场前快照，退出时原样还原。 */
-        final Map<UUID, Snapshot> snapshots = new LinkedHashMap<>();
+        final ServerPlayer cowboy;
+        final ServerPlayer target;
+        final Snapshot cowboyState;
+        final Snapshot targetState;
+        final ServerLevel arena;
         int ticksLeft = LOCK_TICKS;
-        boolean resolved = false;
 
-        Duel(UUID cowboyId, UUID targetId) {
-            this.cowboyId = cowboyId;
-            this.targetId = targetId;
+        Duel(ServerPlayer cowboy, ServerPlayer target, ServerLevel arena) {
+            this.cowboy = cowboy;
+            this.target = target;
+            this.arena = arena;
+            this.cowboyState = new Snapshot(cowboy);
+            this.targetState = new Snapshot(target);
         }
     }
 
-    /**
-     * 参与者进入领域前的完整状态快照。
-     *
-     * <p>退出时按这份快照**整体还原**，而不是"只把决斗临时加的东西撤掉" —— 后者会把玩家
-     * 原本就有的同类状态（比如入场前就挂着的夜视、速度）一起清掉。
-     */
+    /** 退出时还原入场状态，限时效果和原有冷却按实际经过的时间扣减。 */
     private static final class Snapshot {
         final ServerLevel level;
         final double x;
@@ -343,6 +332,10 @@ public final class CowboyDuelManager {
         final float yaw;
         final float pitch;
         final ItemStack[] inventory;
+        final int selectedSlot;
+        final int revolverReadyAt;
+        final long enteredAt;
+        final boolean invisible;
         final List<MobEffectInstance> effects;
         final float health;
         final int foodLevel;
@@ -356,7 +349,12 @@ public final class CowboyDuelManager {
             this.yaw = p.getYRot();
             this.pitch = p.getXRot();
             this.inventory = snapshotInventory(p);
-            this.effects = new ArrayList<>(p.getActiveEffects());
+            this.selectedSlot = p.getInventory().selected;
+            this.enteredAt = level.getGameTime();
+            var cooldown = p.getCooldowns().cooldowns.get(TMMItems.REVOLVER);
+            this.revolverReadyAt = cooldown == null ? 0 : cooldown.endTime;
+            this.invisible = p.isInvisible() && !p.hasEffect(MobEffects.INVISIBILITY);
+            this.effects = p.getActiveEffects().stream().map(MobEffectInstance::new).toList();
             this.health = p.getHealth();
             this.foodLevel = p.getFoodData().getFoodLevel();
             this.saturation = p.getFoodData().getSaturationLevel();
@@ -367,27 +365,27 @@ public final class CowboyDuelManager {
     // 四、注册
     // ════════════════════════════════════════════════════════════════════════
 
-    /** 在职业初始化阶段调用一次：挂全局 tick、死亡否决、掉落否决、以及游戏结束兜底清理。 */
     public static void register() {
         if (registered) {
             return;
         }
         registered = true;
         ServerTickEvents.END_SERVER_TICK.register(CowboyDuelManager::tickAll);
-        AllowPlayerDeathWithKiller.EVENT.register(CowboyDuelManager::allowDeath);
-        // 「用枪击杀平民」的通用惩罚（掉枪 + 理智清零，见 GunShootPayload）必须对决斗豁免，
-        // 否则牛仔打赢一场决斗就会掉枪并 san 归零。用既有的掉落决策事件拦掉即可。
-        io.wifi.starrailexpress.event.AllowShootRevolverDrop.EVENT.register(
-                (shooter, target) -> {
-                    if (shooter != null && target != null
-                            && isInDuel(shooter.getUUID()) && isInDuel(target.getUUID())) {
-                        return io.wifi.starrailexpress.util.TrueFalseResult.FALSE;
-                    }
-                    return io.wifi.starrailexpress.util.TrueFalseResult.PASS;
-                });
-        // 一局结束时把还留在领域里的双方送回原位（否则下一局会出生在虚空）。
-        io.wifi.starrailexpress.event.OnGameEnd.EVENT.register(
-                (serverLevel, gameWorldComponent) -> forceEndAll());
+        OnRoleSkillUse.BEFORE.register((player, role) -> !isInDuel(player.getUUID()) && player != pendingLoser);
+        MeetingParticipantEvent.ALLOW_PARTICIPANT.register(player -> {
+            // 会议会记录参会者的返回位置，必须先把双方送回主地图。
+            if (isInDuel(player.getUUID())) endArena();
+            return player != pendingLoser;
+        });
+        ServerPlayConnectionEvents.DISCONNECT.register((handler, server) -> {
+            if (isInDuel(handler.player.getUUID())) endArena();
+            if (handler.player == pendingLoser) executeLoser();
+        });
+        ServerLifecycleEvents.SERVER_STOPPING.register(server -> {
+            forceEndAll();
+            PLATFORM_BUILT.clear();
+        });
+        io.wifi.starrailexpress.event.OnGameEnd.EVENT.register((level, game) -> forceEndAll());
         // 雪茄 30 秒冷却：cigar 是别的模组的物品（watheextraitems:cigar），
         // 无法改它的 use()，所以在使用前用 UseItemCallback 拦一道。
         net.fabricmc.fabric.api.event.player.UseItemCallback.EVENT.register(
@@ -492,51 +490,26 @@ public final class CowboyDuelManager {
     // 五、对外查询
     // ════════════════════════════════════════════════════════════════════════
 
-    public static boolean isInDuel(UUID playerId) {
-        return playerId != null && BY_PARTICIPANT.containsKey(playerId);
+    public static boolean isInDuel(UUID id) {
+        return active != null && (active.cowboy.getUUID().equals(id) || active.target.getUUID().equals(id));
     }
 
-    /**
-     * 该玩家此刻是否应享有「决斗领域内的环境致死免疫」。
-     *
-     * <p>用途见 {@code CowboyDuelDeathImmunityMixin}：领域位于远处高空/地下，
-     * {@code SREGameWorldComponent.isPlayerOutGameAreas} 每 tick 检查
-     * {@code player.getY() < areas.playArea.minY}，一旦成立就用
-     * {@code FELL_OUT_OF_TRAIN} 强杀（还会 follow-up 一次 forceKill）。
-     * 领域里只有"被列车碾压"这一个死法显然不对，所以要在这个入口兜住。
-     *
-     * <p>三种情形都算"在决斗场里"，任一命中即免疫：
-     * <ol>
-     *   <li>正在决斗（{@link #BY_PARTICIPANT} 里有记录）；</li>
-     *   <li>位置落在领域活动范围内（覆盖"刚被拉进去、记录还没写入"的一瞬间）；</li>
-     *   <li>刚被判负、正在被钉住等待处决（见 {@link #PENDING_EXECUTION}）。</li>
-     * </ol>
-     */
-    public static boolean hasDuelEnvironmentImmunity(Player player) {
-        if (player == null) {
-            return false;
-        }
-        UUID id = player.getUUID();
-        if (isInDuel(id) || PENDING_EXECUTION.containsKey(id)) {
-            return true;
-        }
-        // 位置兜底：覆盖"刚被拉进去、记录还没写入"的缝隙。
-        // arenaBounds 的 level 参数其实没被用到（只算坐标），所以这里用 player.level() 即可。
-        return arenaBounds().inflate(2.0D).contains(player.position());
+    public static boolean isDueling(Player player) {
+        return player.level().isClientSide() ? CowboyPlayerComponent.KEY.get(player).hasOpponent()
+                : isInDuel(player.getUUID());
     }
 
-    /**
-     * 判负后正在等待处决的玩家 → 剩余 tick。
-     *
-     * <p>这 1 秒里玩家已经被送回原位、也早已从 {@link #BY_PARTICIPANT} 移除，
-     * 但被 MOVE_BANED 钉在原地，不该再被环境判定插一脚（否则会以
-     * {@code fell_out_of_train} 而不是 {@code cowboy_duel} 的名义死掉，死因就错了）。
-     */
-    private static final Map<UUID, Integer> PENDING_EXECUTION = new HashMap<>();
+    public static boolean isProtected(Player player) {
+        return player != null && (isInDuel(player.getUUID()) || player == pendingLoser);
+    }
 
-    public static boolean isDuelOpponent(ServerPlayer cowboy, ServerPlayer target) {
-        Duel duel = BY_PARTICIPANT.get(cowboy.getUUID());
-        return duel != null && duel.targetId.equals(target.getUUID());
+    public static boolean canChallenge(Player target) {
+        return RouletteDevilRole.canTarget(target) && !ModEffects.isInAnyDomain(target) && !isFrenzied(target);
+    }
+
+    public static boolean isDuelOpponent(ServerPlayer shooter, ServerPlayer target) {
+        return active != null && ((active.cowboy == shooter && active.target == target)
+                || (active.target == shooter && active.cowboy == target));
     }
 
     /**
@@ -577,21 +550,7 @@ public final class CowboyDuelManager {
         return bloodhound != null && bloodhound.inFrenzy;
     }
 
-    /**
-     * 这次击杀是否属于决斗范畴 —— 供小脑惩罚等"误杀"判定排除决斗。
-     *
-     * <p>决斗是牛仔主动发起的合法对决，被拉进来的人本来就可能是平民，
-     * 打中他是**规则内的胜负判定**，不该按"误杀平民"处理。
-     *
-     * <p>覆盖三种情形，任一命中即返回 true：
-     * <ol>
-     *   <li>死亡原因就是决斗处决（{@code cowboy_duel}）；</li>
-     *   <li>开火方正在决斗中；</li>
-     *   <li>被击杀方正在决斗中。</li>
-     * </ol>
-     * 后两条是必要的：决斗中的命中会被拦截、延迟 1 秒后才用决斗原因处决，
-     * 所以处决那一刻双方**已经退出领域**，只靠死亡原因判断会漏掉第一枪。
-     */
+    /** 延迟结算发生在双方离开领域后，误杀判定还需要检查决斗死因。 */
     public static boolean isDuelRelated(Player shooter, Player victim, ResourceLocation deathReason) {
         if (deathReason != null
                 && GameConstants.DeathReasons.COWBOY_DUEL.getPath().equals(deathReason.getPath())) {
@@ -623,10 +582,9 @@ public final class CowboyDuelManager {
         if (ARENA_MODE != 0) {
             return true;
         }
-        if (!PLATFORM_BUILT.add(level.dimension())) {
-            return true; // 本维度已铺过
-        }
+        if (PLATFORM_BUILT.contains(level.dimension())) return true;
         buildTempPlatform(level);
+        PLATFORM_BUILT.add(level.dimension());
         return true;
     }
 
@@ -697,7 +655,7 @@ public final class CowboyDuelManager {
      * 生成本模组自带的结构模板（{@link #ARENA_STRUCTURE}），并把入场点从相对偏移换算成世界坐标。
      *
      * <p>与自动平台一样，每个维度只生成一次（{@link #PLATFORM_BUILT} 复用同一份记录）。
-     * 结构找不到时**不崩**：只打一条错误日志，并回退到自动平台，保证决斗仍能进行。
+     * 仅缓存准备成功的维度，缺失的结构修复后可再次尝试。
      */
     public static boolean prepareStructureArena(ServerLevel level) {
         if (ARENA_MODE == 3) {
@@ -708,19 +666,16 @@ public final class CowboyDuelManager {
         BlockPos targetPos = ARENA_ORIGIN.offset(STRUCT_TARGET_OFFSET);
         applySpawns(cowboyPos, targetPos);
 
-        if (!PLATFORM_BUILT.add(level.dimension())) {
-            return true; // 本维度已经放过了
-        }
+        if (PLATFORM_BUILT.contains(level.dimension())) return true;
 
         var manager = level.getStructureManager();
         var templateOpt = manager.get(ARENA_STRUCTURE);
         if (templateOpt.isEmpty()) {
             // 结构模式：找不到模板就直接取消这局，不铺平台占位（见 failArena 注释）
-            failArena(null, "找不到结构模板 " + ARENA_STRUCTURE
+            return failArena("找不到结构模板 " + ARENA_STRUCTURE
                     + "（应放在 src/main/resources/data/"
                     + ARENA_STRUCTURE.getNamespace() + "/structure/"
                     + ARENA_STRUCTURE.getPath() + ".nbt）");
-            return false;
         }
 
         var template = templateOpt.get();
@@ -736,6 +691,7 @@ public final class CowboyDuelManager {
                 "[CowboyDuel] 已在 {} 生成结构 {}（原点 {}，尺寸 {}）｜牛仔入场点 {}｜对手入场点 {}",
                 level.dimension().location(), ARENA_STRUCTURE, ARENA_ORIGIN, template.getSize(),
                 COWBOY_SPAWN, TARGET_SPAWN);
+        PLATFORM_BUILT.add(level.dimension());
         return true;
     }
 
@@ -747,10 +703,11 @@ public final class CowboyDuelManager {
      * （灰化土）的前两个位置作为站位。
      */
     public static boolean preparePartedArena(ServerLevel level) {
-        if (!PLATFORM_BUILT.add(level.dimension())) {
-            return true; // 本维度已经放过了（重复调用时不要再铺一遍）
-        }
+        if (PLATFORM_BUILT.contains(level.dimension())) return true;
         var manager = level.getStructureManager();
+        for (Part part : ARENA_PARTS) {
+            if (manager.get(part.id).isEmpty()) return failArena("找不到结构分块 " + part.id);
+        }
         var settings = new net.minecraft.world.level.levelgen.structure.templatesystem.StructurePlaceSettings();
         settings.setIgnoreEntities(false);
 
@@ -760,16 +717,9 @@ public final class CowboyDuelManager {
         // 所以先把结构占位以外的方块清空，再重新放置，让 nbt 原样落回去。
         clearNonStructureBlocksInArena(level);
 
-        int placed = 0;
         int changedBlocks = 0;
         for (Part part : ARENA_PARTS) {
-            var opt = manager.get(part.id);
-            if (opt.isEmpty()) {
-                SRE.LOGGER.error("[CowboyDuel] 找不到结构分块 {}（偏移 {}）—— 跳过这一块",
-                        part.id, part.offset);
-                continue;
-            }
-            var template = opt.get();
+            var template = manager.get(part.id).orElseThrow();
             BlockPos origin = ARENA_ORIGIN.offset(part.offset);
             forceLoadArea(level, origin, template.getSize());
 
@@ -799,13 +749,8 @@ public final class CowboyDuelManager {
                 }
             }
             changedBlocks += diff;
-            placed++;
             SRE.LOGGER.info("[CowboyDuel]   分块 {} 已生成于 {}（尺寸 {}），实际改动 {} 个方块",
                     part.id, origin, size, diff);
-        }
-        if (placed == 0) {
-            failArena(null, "没有生成任何结构分块（见上方逐块日志）");
-            return false;
         }
         SRE.LOGGER.info("[CowboyDuel] 分块放置完成（累计改动 {} 个方块；0 表示结构本就在世界，属正常）",
                 changedBlocks);
@@ -827,9 +772,8 @@ public final class CowboyDuelManager {
                 SRE.LOGGER.info("[CowboyDuel] 自动扫描到 {} 个 {}, 取前两个作站位: {} / {}",
                         found.size(), SPAWN_MARKER_BLOCK, cowboyBlock, targetBlock);
             } else {
-                failArena(null, "只找到 " + found.size() + " 个站位标记方块 " + SPAWN_MARKER_BLOCK
+                return failArena("只找到 " + found.size() + " 个站位标记方块 " + SPAWN_MARKER_BLOCK
                         + "，不足以定位双方");
-                return false;
             }
         }
 
@@ -839,10 +783,9 @@ public final class CowboyDuelManager {
         boolean cowboyOk = level.getBlockState(cowboyBlock).is(markerBlock);
         boolean targetOk = level.getBlockState(targetBlock).is(markerBlock);
         if (!cowboyOk || !targetOk) {
-            failArena(null, "站位标记缺失（牛仔位 " + cowboyBlock + "="
+            return failArena("站位标记缺失（牛仔位 " + cowboyBlock + "="
                     + level.getBlockState(cowboyBlock) + ", 对手位 " + targetBlock + "="
                     + level.getBlockState(targetBlock) + "，期望 " + SPAWN_MARKER_BLOCK + "）");
-            return false;
         }
         SRE.LOGGER.info("[CowboyDuel] 站位标记校验通过（{} / {} 均为 {}）",
                 cowboyBlock, targetBlock, SPAWN_MARKER_BLOCK);
@@ -870,7 +813,7 @@ public final class CowboyDuelManager {
                 TARGET_SPAWN, level.getBlockState(tgtFeet),
                 level.getBlockState(tgtFeet.below()));
         SRE.LOGGER.info("[CowboyDuel] 分块场地就绪（{} 块）｜牛仔入场点 {}｜对手入场点 {}｜朝向 {} / {}",
-                placed, COWBOY_SPAWN, TARGET_SPAWN, COWBOY_YAW, TARGET_YAW);
+                ARENA_PARTS.length, COWBOY_SPAWN, TARGET_SPAWN, COWBOY_YAW, TARGET_YAW);
 
         // 把世界坐标直接算成"可直接用的整数"，方便玩家在冒险模式（看不到 F3）下核对/传送。
         // 格式刻意写成 /tp 能直接粘的样子。
@@ -883,6 +826,7 @@ public final class CowboyDuelManager {
         SRE.LOGGER.info("[CowboyDuel] 世界坐标｜牛仔 ({}, {}, {})｜对手 ({}, {}, {})｜"
                 + "可直接 /tp {} {} {} 与 /tp {} {} {} 过去查看",
                 cx, cy, cz, tx, ty, tz, cx, cy, cz, tx, ty, tz);
+        PLATFORM_BUILT.add(level.dimension());
         return true;
     }
 
@@ -1020,24 +964,8 @@ public final class CowboyDuelManager {
         }
     }
 
-    /**
-     * 决斗领域准备失败时的兜底：**不再铺草方块平台**。
-     *
-     * <p>理由：结构模式（1 / 3）下如果验证没过，直接铺平台会紧挨着真实建筑多出一块
-     * 草方块场地，比"这局不打"难看得多。这里只拒绝开局并打错误日志，让管理员去修。
-     * 自动平台（{@link #ARENA_MODE} = 0）本来就不走这条路，不受影响。
-     *
-     * @return false，调用方据此中止本次决斗
-     */
-    private static boolean failArena(ServerPlayer cowboy, String reason) {
-        SRE.LOGGER.error("[CowboyDuel] {} —— 本次决斗取消（结构模式下不再生成草方块平台占位）",
-                reason);
-        if (cowboy != null) {
-            cowboy.displayClientMessage(
-                    Component.translatable("message.noellesroles.niuzai_juedouba.duel_arena_broken")
-                            .withStyle(ChatFormatting.RED),
-                    true);
-        }
+    private static boolean failArena(String reason) {
+        SRE.LOGGER.error("[CowboyDuel] {}", reason);
         return false;
     }
 
@@ -1118,15 +1046,15 @@ public final class CowboyDuelManager {
      * @return true 表示决斗已开始（金币已扣、双方已传送）
      */
     public static boolean start(ServerPlayer cowboy, ServerPlayer target) {
-        if (cowboy == null || target == null || cowboy == target) {
+        if (cowboy == null || target == null || cowboy == target || cowboy.level() != target.level()) {
             return false;
         }
         SREGameWorldComponent game = SREGameWorldComponent.KEY.get(cowboy.level());
-        if (game == null || !game.isRunning() || !game.isRole(cowboy, ModRoles.NIUZAI_JUEDOUBA)) {
+        if (game.getGameStatus() != SREGameWorldComponent.GameStatus.ACTIVE || !game.isRole(cowboy, ModRoles.NIUZAI_JUEDOUBA)) {
             return false;
         }
         // 只要求「活着 + 不是旁观」，不要求生存模式 —— 否则创造模式没法测试决斗。
-        if (!isStillInDuel(cowboy) || !isStillInDuel(target)) {
+        if (!isStillInDuel(cowboy) || !isStillInDuel(target) || !RouletteDevilRole.canTarget(target)) {
             return false;
         }
         // 距离校验：只能拉取 RANGE 格内的人。
@@ -1138,15 +1066,11 @@ public final class CowboyDuelManager {
                     true);
             return false;
         }
-        // 领域互斥：已在任何领域（咒术师 / 愚者塔罗会）中时禁止再开
-        if (ModEffects.isInAnyDomain(cowboy) || ModEffects.isInAnyDomain(target)) {
-            cowboy.displayClientMessage(
-                    Component.translatable("message.noellesroles.niuzai_juedouba.duel_domain_busy")
-                            .withStyle(ChatFormatting.RED),
-                    true);
-            return false;
-        }
-        if (isInDuel(cowboy.getUUID()) || isInDuel(target.getUUID())) {
+        if (active != null || pendingLoser != null || MeetingApi.isMeetingActive()
+                || RefugeeComponent.KEY.get(cowboy.level()).isAnyRevivals
+                || ModEffects.isInAnyDomain(cowboy) || ModEffects.isInAnyDomain(target)) {
+            cowboy.displayClientMessage(Component.translatable("message.noellesroles.niuzai_juedouba.duel_domain_busy")
+                    .withStyle(ChatFormatting.RED), true);
             return false;
         }
         // 疯狂模式 / 职业疯魔：双方都不能被拉进决斗（见 isFrenzied 的说明）。
@@ -1163,14 +1087,13 @@ public final class CowboyDuelManager {
         if (!comp.isDuelReady()) {
             cowboy.displayClientMessage(
                     Component.translatable("message.noellesroles.niuzai_juedouba.duel_cooldown",
-                            comp.duelCooldownTicks / 20)
+                            (comp.duelCooldownTicks + 19) / 20)
                             .withStyle(ChatFormatting.RED),
                     true);
             return false;
         }
 
-        // 金币校验与扣除（与其他付费技能同源，用商店账户余额）。
-        // 放在所有校验之后、真正动手之前，避免"扣了钱没开成"。
+        // 两人都进入场地后才扣费。
         SREPlayerShopComponent shop = SREPlayerShopComponent.KEY.get(cowboy);
         if (shop.balance < COST) {
             cowboy.displayClientMessage(
@@ -1179,33 +1102,30 @@ public final class CowboyDuelManager {
                     true);
             return false;
         }
-        shop.balance -= COST;
-        shop.sync();
-
-        // 场地维度：CUSTOM_LEVEL 优先（ARENA_MODE=2 时用），否则跟随发起者所在维度。
         ServerLevel level = CUSTOM_LEVEL != null ? CUSTOM_LEVEL : cowboy.serverLevel();
-        // 准备场地。这一步必须在下面取 COWBOY_SPAWN / TARGET_SPAWN **之前**完成 ——
-        // ARENA_MODE=1 时会把入场点从"相对结构偏移"换算成世界坐标并写回这两个字段。
         if (!ensureArena(level)) {
-            // 场地没准备好：把刚扣的金币退回去，本次决斗不开始。
-            // （结构模式不再铺平台占位，所以必须在这里中止并且不扣钱。）
-            shop.balance += COST;
-            shop.sync();
-            cowboy.displayClientMessage(
-                    Component.literal("§c决斗场地不可用，已退回 " + COST + " 金币（详见服务端日志）"),
-                    true);
+            cowboy.displayClientMessage(Component.translatable("message.noellesroles.niuzai_juedouba.duel_arena_broken")
+                    .withStyle(ChatFormatting.RED), true);
             return false;
         }
 
-        Duel duel = new Duel(cowboy.getUUID(), target.getUUID());
-
-        // 先登记参与者，再传送 —— 否则传送那一刻 isPlayerOutGameAreas 的每 tick 判定
-        // 可能在"已进领域但还没登记"的缝隙里把两人按出界强杀。
-        BY_PARTICIPANT.put(cowboy.getUUID(), duel);
-        BY_PARTICIPANT.put(target.getUUID(), duel);
-
-        pullIn(duel, cowboy, level, COWBOY_SPAWN, COWBOY_YAW);
-        pullIn(duel, target, level, TARGET_SPAWN, TARGET_YAW);
+        cowboy.closeContainer();
+        target.closeContainer();
+        active = new Duel(cowboy, target, level);
+        boolean entered = false;
+        try {
+            entered = pullIn(cowboy, target, level, COWBOY_SPAWN, COWBOY_YAW)
+                    && pullIn(target, cowboy, level, TARGET_SPAWN, TARGET_YAW);
+        } catch (RuntimeException e) {
+            SRE.LOGGER.error("[CowboyDuel] Failed to enter arena", e);
+        }
+        if (!entered) {
+            endArena();
+            cowboy.displayClientMessage(Component.translatable("message.noellesroles.niuzai_juedouba.duel_arena_broken")
+                    .withStyle(ChatFormatting.RED), true);
+            return false;
+        }
+        shop.spendCoins(COST, MoneyFlow.ExpenseType.SKILL);
 
         comp.setDuelCooldown(COOLDOWN_TICKS);
 
@@ -1222,27 +1142,24 @@ public final class CowboyDuelManager {
         return true;
     }
 
-    /** 传送一名参与者进领域：先整体留底，再换装备、上效果。 */
-    private static void pullIn(Duel duel, ServerPlayer player, ServerLevel level, Vec3 spawn, float yaw) {
+    private static boolean pullIn(ServerPlayer player, ServerPlayer opponent, ServerLevel level, Vec3 spawn, float yaw) {
         player.stopSleeping();
         player.stopRiding();
-
-        // ── 先整份留底（位置/朝向/背包/效果/血量/饱食度），退出时原样还原 ──
-        duel.snapshots.put(player.getUUID(), new Snapshot(player));
-
-        // ── 背包替换为单一左轮手枪 ──
-        player.getInventory().clearContent();
-        player.getInventory().setItem(0, TMMItems.REVOLVER.getDefaultInstance());
-
-        // ── 传送 ──
-        player.teleportTo(level, spawn.x, spawn.y, spawn.z, Set.of(), yaw, 0.0F);
+        if (!player.teleportTo(level, spawn.x, spawn.y, spawn.z, Set.of(), yaw, 0.0F)
+                || player.level() != level || player.distanceToSqr(spawn) > 1.0D) {
+            return false;
+        }
         player.setDeltaMovement(Vec3.ZERO);
         player.fallDistance = 0.0F;
-
-        // ── 清掉身上所有效果，再上决斗专用的那几层 ──
-        // 必须先清：否则玩家原本的速度/抗性等会带进决斗，而且退出时无法区分
-        // "本来就有"和"决斗给的"。退出时按快照整体还原原有效果。
+        player.getInventory().clearContent();
+        player.getInventory().setItem(0, TMMItems.REVOLVER.getDefaultInstance());
+        selectSlot(player, 0);
+        player.getCooldowns().addCooldown(TMMItems.REVOLVER, LOCK_TICKS);
+        CowboyPlayerComponent.KEY.get(player).setOpponent(opponent.getUUID());
         player.removeAllEffects();
+        player.setInvisible(false);
+        player.addEffect(new MobEffectInstance(ModEffects.DOMAIN_MARK, -1, DOMAIN_LEVEL, false, false, false));
+        player.addEffect(new MobEffectInstance(ModEffects.SKILL_BANED, -1, 0, false, false, false));
         player.addEffect(new MobEffectInstance(MobEffects.NIGHT_VISION,
                 MobEffectInstance.INFINITE_DURATION, 0, false, false, false));
         player.addEffect(new MobEffectInstance(ModEffects.INFINITE_STAMINA,
@@ -1254,8 +1171,14 @@ public final class CowboyDuelManager {
         player.addEffect(new MobEffectInstance(ModEffects.MOVE_BANED,
                 LOCK_TICKS, 0, false, false, false));
 
-        // 转场黑屏（复用现有转场效果）
         player.addEffect(new MobEffectInstance(ModEffects.BLACK_MONITOR, 20, 0, false, false, false));
+        return true;
+    }
+
+    private static void selectSlot(ServerPlayer player, int slot) {
+        player.getInventory().selected = slot;
+        player.connection.send(new ClientboundSetCarriedItemPacket(slot));
+        player.inventoryMenu.broadcastChanges();
     }
 
     private static ItemStack[] snapshotInventory(ServerPlayer player) {
@@ -1282,28 +1205,41 @@ public final class CowboyDuelManager {
     // 七、判负
     // ════════════════════════════════════════════════════════════════════════
 
-    /**
-     * 决斗中有人被击中时调用（由 {@code GameUtils.killPlayer} 的监听方触发）。
-     *
-     * <p>先被击中者判负：双方立刻退出领域，败者 {@link #DEATH_DELAY_TICKS} 后被巫毒强制杀死，
-     * 胜者获得一层护盾（不可叠加）。
-     *
-     * @return true 表示本次命中已被决斗消费（调用方不应再走常规击杀流程）
-     */
-    public static boolean handleHit(ServerPlayer shooter, ServerPlayer victim) {
-        Duel duel = BY_PARTICIPANT.get(victim.getUUID());
-        if (duel == null || duel.resolved) {
-            return false;
+    /** 决斗射击先于职业命中、误杀反噬和普通掉落结算。 */
+    public static boolean handleShot(ServerPlayer shooter, int targetId) {
+        if (shooter == pendingLoser) return true;
+        if (!isInDuel(shooter.getUUID())) {
+            return (active != null || pendingLoser != null)
+                    && shooter.serverLevel().getEntity(targetId) instanceof ServerPlayer victim && isProtected(victim);
         }
-        // 只有决斗的另一方打中才算数（双方都用左轮，所以 shooter 必然是参与者）
-        if (!duel.cowboyId.equals(shooter.getUUID()) && !duel.targetId.equals(shooter.getUUID())) {
-            return false;
+        if (active.ticksLeft > 0 || MeetingApi.isMeetingActive() || !isStillInDuel(shooter)
+                || shooter.level() != active.arena
+                || SREGameWorldComponent.KEY.get(active.cowboyState.level).getGameStatus() != SREGameWorldComponent.GameStatus.ACTIVE
+                || !shooter.getMainHandItem().is(TMMItems.REVOLVER)
+                || shooter.getCooldowns().isOnCooldown(TMMItems.REVOLVER)) {
+            return true;
         }
-        duel.resolved = true;
+        var hit = shooter.serverLevel().getEntity(targetId);
+        var level = shooter.serverLevel();
+        level.playSound(null, shooter.getX(), shooter.getEyeY(), shooter.getZ(),
+                TMMSounds.ITEM_REVOLVER_SHOOT, SoundSource.PLAYERS, 5F, 1F);
+        var muzzle = new ShootMuzzleS2CPayload(shooter.getId());
+        for (ServerPlayer viewer : PlayerLookup.tracking(shooter)) {
+            ServerPlayNetworking.send(viewer, muzzle);
+        }
+        ServerPlayNetworking.send(shooter, muzzle);
+        GunTracers.broadcast(shooter, hit, shooter.getMainHandItem());
+        if (hit instanceof ServerPlayer opponent && isDuelOpponent(shooter, opponent)
+                && shooter.distanceToSqr(opponent) < 30 * 30 && isStillInDuel(opponent)) {
+            finishHit(shooter, opponent);
+        } else {
+            shooter.getCooldowns().addCooldown(TMMItems.REVOLVER, GameConstants.getRevolverDefaultTicks());
+        }
+        return true;
+    }
 
-        ServerPlayer winner = shooter;
-        ServerPlayer loser = victim;
-        endArena(duel);
+    private static void finishHit(ServerPlayer winner, ServerPlayer loser) {
+        endArena();
 
         // 胜者获得一层护盾（不可叠加）
         // 用 giveArmor() 而不是直接写 armor 字段：giveArmor 内部会判 armor<1，天然不可叠加。
@@ -1316,7 +1252,7 @@ public final class CowboyDuelManager {
                         .withStyle(ChatFormatting.GOLD),
                 true);
 
-        // 败者：先钉在原地 1 秒（否则退场后这一秒能跑），再被"巫毒强制杀死"。
+        // 退场到延迟结算之间仍要限制败者行动。
         loser.addEffect(new MobEffectInstance(ModEffects.MOVE_BANED,
                 DEATH_DELAY_TICKS + 5, 0, false, false, false));
         loser.addEffect(new MobEffectInstance(ModEffects.TURN_BANED,
@@ -1326,204 +1262,125 @@ public final class CowboyDuelManager {
                         winner.getName().getString()).withStyle(ChatFormatting.RED),
                 true);
 
-        final UUID loserId = loser.getUUID();
-        // 标记"等待处决"：这 1 秒里环境判定不该插一脚
-        // （否则败者会以 fell_out_of_train 而不是 cowboy_duel 的名义死掉，死因显示就错了）。
-        PENDING_EXECUTION.put(loserId, DEATH_DELAY_TICKS);
-        GameUtils.serverTaskQueue.add(new ServerTaskInfoClasses.SchedulerTask(
-                DEATH_DELAY_TICKS, () -> {
-                    PENDING_EXECUTION.remove(loserId);
-                    MinecraftServer server = SRE.SERVER;
-                    if (server == null) {
-                        return;
-                    }
-                    ServerPlayer still = server.getPlayerList().getPlayer(loserId);
-                    if (still != null && GameUtils.isPlayerAliveAndSurvival(still)) {
-                        GameUtils.forceKillPlayer(still, true, null, GameConstants.DeathReasons.COWBOY_DUEL);
-                    }
-                }));
-        return true;
+        pendingLoser = loser;
+        executionTicks = DEATH_DELAY_TICKS;
     }
 
-    /**
-     * 决斗死亡否决钩子：决斗期间谁被击中谁就判负，不真正走常规死亡流程
-     * （败者的死由 {@link #handleHit} 延迟 1 秒用巫毒强制杀死执行）。
-     *
-     * <p>注册在 {@code AllowPlayerDeathWithKiller} 上 —— 它在 {@code GameMode.killPlayer}
-     * 里先于"护盾吃伤害"的分支执行，所以拦下不会误消耗护盾。
-     *
-     * @return true = 允许正常死亡；false = 拦下本次死亡
-     */
-    public static boolean allowDeath(Player victim, Player killer, ResourceLocation deathReason) {
-        if (!(victim instanceof ServerPlayer victimSp) || !isInDuel(victimSp.getUUID())) {
-            return true;
+    private static void executeLoser() {
+        ServerPlayer loser = pendingLoser;
+        pendingLoser = null;
+        if (loser != null && GameUtils.isPlayerAliveAndSurvival(loser)
+                && SREGameWorldComponent.KEY.get(loser.level()).getGameStatus() == SREGameWorldComponent.GameStatus.ACTIVE) {
+            GameUtils.forceKillPlayer(loser, true, null, GameConstants.DeathReasons.COWBOY_DUEL);
         }
-        // 自己延迟执行的巫毒处决必须放行。
-        if (deathReason != null
-                && GameConstants.DeathReasons.COWBOY_DUEL.getPath().equals(deathReason.getPath())) {
-            return true;
-        }
-        if (!(killer instanceof ServerPlayer killerSp)) {
-            return true;
-        }
-        return !handleHit(killerSp, victimSp);
     }
 
-    // ════════════════════════════════════════════════════════════════════════
-    // 八、退出 / tick
-    // ════════════════════════════════════════════════════════════════════════
+    public static void endArena() {
+        Duel duel = active;
+        if (duel == null) return;
+        active = null;
+        try {
+            restore(duel.cowboy, duel.cowboyState);
+        } finally {
+            restore(duel.target, duel.targetState);
+        }
+    }
 
-    /**
-     * 把双方**按入场前的快照整体还原**并清理。
-     *
-     * <p>还原内容：位置、朝向、整份背包、全部药水效果、血量、饱食度。
-     * 这样无论决斗期间发生了什么，退出后玩家都回到"进决斗前"的状态 ——
-     * 胜者的护盾由调用方在还原之后另外补上。
-     */
-    private static void endArena(Duel duel) {
-        MinecraftServer server = resolveServer(duel);
-        for (Map.Entry<UUID, Snapshot> e : duel.snapshots.entrySet()) {
-            BY_PARTICIPANT.remove(e.getKey());
-            ServerPlayer p = server == null ? null : server.getPlayerList().getPlayer(e.getKey());
-            if (p == null) {
-                continue;
+    private static void restore(ServerPlayer player, Snapshot state) {
+        CowboyPlayerComponent.KEY.get(player).setOpponent(null);
+        player.closeContainer();
+        restoreInventory(player, state.inventory);
+        selectSlot(player, state.selectedSlot);
+        var cooldowns = player.getCooldowns();
+        int remaining = state.revolverReadyAt - cooldowns.tickCount;
+        if (remaining > 0) {
+            cooldowns.addCooldown(TMMItems.REVOLVER, remaining);
+        } else {
+            cooldowns.removeCooldown(TMMItems.REVOLVER);
+        }
+        player.teleportTo(state.level, state.x, state.y, state.z, Set.of(), state.yaw, state.pitch);
+        player.setDeltaMovement(Vec3.ZERO);
+        player.fallDistance = 0;
+        player.removeAllEffects();
+        int elapsed = (int) (state.level.getGameTime() - state.enteredAt);
+        for (MobEffectInstance effect : state.effects) {
+            if (effect.getDuration() != MobEffectInstance.INFINITE_DURATION && elapsed > 0) {
+                if (effect.getDuration() <= elapsed) continue;
+                effect = new MobEffectInstance(effect.getEffect(), effect.getDuration() - elapsed,
+                        effect.getAmplifier(), effect.isAmbient(), effect.isVisible(), effect.showIcon());
             }
-            Snapshot snap = e.getValue();
-
-            // ── 按快照整体还原到"进入决斗前的状态" ──
-            // 背包
-            restoreInventory(p, snap.inventory);
-            // 位置与朝向
-            p.teleportTo(snap.level, snap.x, snap.y, snap.z, Set.of(), snap.yaw, snap.pitch);
-            p.setDeltaMovement(Vec3.ZERO);
-            p.fallDistance = 0.0F;
-
-            // 效果：先清空决斗期间加的所有效果，再还原入场前本来就有的那些。
-            // 用"清空 + 还原"而不是逐个 removeEffect，是为了不改动玩家原有的同类效果
-            //（例如入场前就挂着的夜视/速度，逐个 remove 会被误删）。
-            p.removeAllEffects();
-            for (MobEffectInstance eff : snap.effects) {
-                p.addEffect(new MobEffectInstance(eff));
-            }
-
-            // 血量与饱食度
-            p.setHealth(Math.min(snap.health, p.getMaxHealth()));
-            p.getFoodData().setFoodLevel(snap.foodLevel);
-            p.getFoodData().setSaturation(snap.saturation);
-
-            // 同步给客户端（背包 / 效果 / 血量都要刷，否则界面与实际不一致）
-            p.containerMenu.broadcastChanges();
-            p.getInventory().setChanged();
-            p.onUpdateAbilities();
+            player.addEffect(effect);
         }
+        player.setInvisible(state.invisible || player.hasEffect(MobEffects.INVISIBILITY));
+        player.setHealth(Math.min(state.health, player.getMaxHealth()));
+        player.getFoodData().setFoodLevel(state.foodLevel);
+        player.getFoodData().setSaturation(state.saturation);
+        player.onUpdateAbilities();
     }
 
-    /** 从任一参与者反查服务器实例（参与者可能已掉线，所以逐个试）。 */
-    private static MinecraftServer resolveServer(Duel duel) {
-        MinecraftServer server = io.wifi.starrailexpress.SRE.SERVER;
-        if (server == null) {
-            return null;
-        }
-        return server;
-    }
-
-    /**
-     * 该玩家是否还「留在决斗里」（用于判断要不要收场）。
-     *
-     * <p>刻意<b>不</b>用 {@code GameUtils.isPlayerAliveAndSurvival}：那个方法把创造模式
-     * 也算作"非生存"，会让玩家一切换创造就被踢出领域。这里只要求
-     * 「在线 + 活着 + 不是旁观」。
-     */
-    private static boolean isStillInDuel(ServerPlayer p) {
-        return p != null && !p.isRemoved() && p.isAlive() && !p.isSpectator();
+    private static boolean isStillInDuel(ServerPlayer player) {
+        return !player.isRemoved() && player.isAlive() && !player.isSpectator() && !player.hasDisconnected();
     }
 
     private static void tickAll(MinecraftServer server) {
-        // 冷却递减：与是否有进行中的决斗无关，所以放在最前面、不受下面的提前 return 影响。
-        //
-        // ★ 条件必须是「任一条冷却在跑」，不能只判 duelCooldownTicks：
-        //   抽雪茄时 duelCooldownTicks 通常是 0，只判决斗冷却的话
-        //   tickDuelCooldown() 永远不会被调用 →
-        //   cigarCooldownTicks 卡在 600 不动，界面一直显示"30 秒"。
-        for (ServerPlayer p : server.getPlayerList().getPlayers()) {
-            CowboyPlayerComponent comp = CowboyPlayerComponent.KEY.maybeGet(p).orElse(null);
+        for (ServerPlayer player : server.getPlayerList().getPlayers()) {
+            CowboyPlayerComponent comp = CowboyPlayerComponent.KEY.maybeGet(player).orElse(null);
             if (comp != null && (comp.duelCooldownTicks > 0 || comp.cigarCooldownTicks > 0)) {
                 comp.tickDuelCooldown();
             }
         }
-
-        if (BY_PARTICIPANT.isEmpty()) {
+        if (pendingLoser != null && --executionTicks <= 0) executeLoser();
+        Duel duel = active;
+        if (duel == null) return;
+        ServerPlayer cowboy = duel.cowboy;
+        ServerPlayer target = duel.target;
+        var game = SREGameWorldComponent.KEY.get(duel.cowboyState.level);
+        if (!isStillInDuel(cowboy) || !isStillInDuel(target)
+                || cowboy.level() != duel.arena || target.level() != duel.arena
+                || game.getGameStatus() != SREGameWorldComponent.GameStatus.ACTIVE
+                || !game.isRole(cowboy, ModRoles.NIUZAI_JUEDOUBA)) {
+            endArena();
             return;
         }
-        // 去重：一次决斗有两个参与者，只处理一次。
-        //
-        // ★ 必须先拍一份快照再遍历，不能直接 for-each BY_PARTICIPANT.values()：
-        //   下面超时 / 有人掉线时会调用 endArena()，而它会 BY_PARTICIPANT.remove(...)，
-        //   在活着的 value 视图上边遍历边删 → ConcurrentModificationException（崩服）。
-        //   （2026-10-16 12:51 的 server 崩溃就是这个。）
-        java.util.Set<Duel> seen = java.util.Collections.newSetFromMap(new java.util.IdentityHashMap<>());
-        java.util.List<Duel> snapshot = new ArrayList<>();
-        for (Duel d : BY_PARTICIPANT.values()) {
-            if (seen.add(d)) {
-                snapshot.add(d);
-            }
+        if (MeetingApi.isMeetingActive()) {
+            endArena();
+            return;
         }
-        for (Duel duel : snapshot) {
-            if (duel.resolved) {
-                continue;
+
+        clearVisionEffects(cowboy);
+        clearVisionEffects(target);
+        duel.ticksLeft--;
+        if (duel.ticksLeft == 0) {
+            for (ServerPlayer player : List.of(cowboy, target)) {
+                player.removeEffect(ModEffects.TURN_BANED);
+                player.removeEffect(ModEffects.MOVE_BANED);
+                player.getCooldowns().removeCooldown(TMMItems.REVOLVER);
+                player.displayClientMessage(Component.translatable("message.noellesroles.niuzai_juedouba.duel_fight")
+                        .withStyle(ChatFormatting.GOLD), true);
             }
-            duel.ticksLeft--;
-
-            ServerPlayer cowboy = server.getPlayerList().getPlayer(duel.cowboyId);
-            ServerPlayer target = server.getPlayerList().getPlayer(duel.targetId);
-
-            // 任一方掉线/死亡 → 直接结束，避免把对方困在领域里。
-            //
-            // ★ 这里不能只认 isPlayerAliveAndSurvival：创造模式会被它判成"不在生存"，
-            //   于是玩家一切换创造就被立刻踢出领域（表现为"跳出来"）。
-            //   所以放宽成"在线 + 活着 + 不是旁观"。
-            if (cowboy == null || target == null
-                    || !isStillInDuel(cowboy) || !isStillInDuel(target)) {
-                duel.resolved = true;
-                endArena(duel);
-                continue;
-            }
-
-            // 锁定解除的瞬间给个提示
-            if (duel.ticksLeft == 0) {
-                cowboy.removeEffect(ModEffects.TURN_BANED);
-                cowboy.removeEffect(ModEffects.MOVE_BANED);
-                target.removeEffect(ModEffects.TURN_BANED);
-                target.removeEffect(ModEffects.MOVE_BANED);
-                cowboy.displayClientMessage(
-                        Component.translatable("message.noellesroles.niuzai_juedouba.duel_fight")
-                                .withStyle(ChatFormatting.GOLD),
-                        true);
-                target.displayClientMessage(
-                        Component.translatable("message.noellesroles.niuzai_juedouba.duel_fight")
-                                .withStyle(ChatFormatting.RED),
-                        true);
-                cowboy.level().playSound(null, cowboy.getX(), cowboy.getY(), cowboy.getZ(),
-                        SoundEvents.BELL_RESONATE, SoundSource.PLAYERS, 1.0f, 1.2f);
-            }
-
-            // 超时判平局：双方都按快照还原到决斗前的状态，谁都不死、谁都没有护盾。
-            if (duel.ticksLeft < -MAX_DUEL_TICKS) {
-                duel.resolved = true;
-                Component timeout = Component.translatable(
-                        "message.noellesroles.niuzai_juedouba.duel_timeout",
-                        MAX_DUEL_TICKS / 20).withStyle(ChatFormatting.YELLOW);
-                cowboy.displayClientMessage(timeout, true);
-                target.displayClientMessage(timeout, true);
-                endArena(duel);
-                continue;
-            }
-
-            // 边界约束
-            AABB bounds = arenaBounds();
-            GameUtils.limitPlayerToBox(cowboy, bounds);
-            GameUtils.limitPlayerToBox(target, bounds);
+            duel.arena.playSound(null, cowboy.getX(), cowboy.getY(), cowboy.getZ(),
+                    SoundEvents.BELL_RESONATE, SoundSource.PLAYERS, 1F, 1.2F);
         }
+        if (duel.ticksLeft <= -MAX_DUEL_TICKS) {
+            Component timeout = Component.translatable("message.noellesroles.niuzai_juedouba.duel_timeout",
+                    MAX_DUEL_TICKS / 20).withStyle(ChatFormatting.YELLOW);
+            cowboy.displayClientMessage(timeout, true);
+            target.displayClientMessage(timeout, true);
+            endArena();
+            return;
+        }
+
+        AABB bounds = arenaBounds();
+        GameUtils.limitPlayerToBox(cowboy, bounds);
+        GameUtils.limitPlayerToBox(target, bounds);
+    }
+
+    private static void clearVisionEffects(ServerPlayer player) {
+        player.removeEffect(MobEffects.BLINDNESS);
+        player.removeEffect(MobEffects.DARKNESS);
+        player.removeEffect(MobEffects.INVISIBILITY);
+        player.removeEffect(ModEffects.WRAITH_DIMENSION);
+        player.removeEffect(ModEffects.PLAYER_ISOLATION);
     }
 
     /** 领域活动范围。中心取两入场点中点；只依赖坐标，和维度无关。 */
@@ -1536,15 +1393,12 @@ public final class CowboyDuelManager {
                 cx + BOUND_RADIUS, cy + BOUND_HEIGHT, cz + BOUND_RADIUS);
     }
 
-    /** 游戏结束时兜底清理（由统一次局结束钩子调用）。 */
     public static void forceEndAll() {
-        java.util.Set<Duel> seen = java.util.Collections.newSetFromMap(new java.util.IdentityHashMap<>());
-        for (Duel duel : new java.util.ArrayList<>(BY_PARTICIPANT.values())) {
-            if (seen.add(duel)) {
-                duel.resolved = true;
-                endArena(duel);
-            }
+        endArena();
+        if (pendingLoser != null) {
+            pendingLoser.removeEffect(ModEffects.MOVE_BANED);
+            pendingLoser.removeEffect(ModEffects.TURN_BANED);
+            pendingLoser = null;
         }
-        BY_PARTICIPANT.clear();
     }
 }

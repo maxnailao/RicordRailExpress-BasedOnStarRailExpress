@@ -6,6 +6,7 @@ import io.wifi.starrailexpress.api.SRERole;
 import io.wifi.starrailexpress.cca.SREWorldBlackoutComponent;
 import io.wifi.starrailexpress.client.SREClient;
 import io.wifi.starrailexpress.game.GameUtils;
+import org.agmas.noellesroles.game.roles.vigilante.cowboy.CowboyDuelManager;
 import net.fabricmc.fabric.api.client.rendering.v1.WorldRenderContext;
 import net.minecraft.client.Minecraft;
 import net.minecraft.world.entity.player.Player;
@@ -34,7 +35,8 @@ public class WerewolfBlackoutLineRenderer {
         Minecraft client = Minecraft.getInstance();
         if (client == null || client.player == null || client.level == null || context.consumers() == null)
             return;
-        if (SREClient.gameComponent == null || !SREClient.gameComponent.isRunning())
+        if (SREClient.gameComponent == null || !SREClient.gameComponent.isRunning()
+                || CowboyDuelManager.isDueling(client.player))
             return;
         // 仅真正的杀手可见（排除杀手方中立）
         SRERole selfRole = SREClient.gameComponent.getRole(client.player);

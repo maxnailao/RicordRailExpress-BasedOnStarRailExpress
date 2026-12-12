@@ -9,12 +9,8 @@ import org.agmas.noellesroles.component.ModComponents;
 import org.jetbrains.annotations.NotNull;
 import org.ladysnake.cca.api.v3.component.ComponentKey;
 
-/**
- * 西部牛仔的每玩家状态。
- *
- * <p>只保留决斗相关字段（{@link #duelCooldownTicks}）。
- * 原先的「德林加弹药重置」已随手枪一起移除 —— 牛仔现在起手是左轮手枪，没有弹药重置机制。
- */
+import java.util.UUID;
+
 public class CowboyPlayerComponent implements RoleComponent {
 
     public static final ComponentKey<CowboyPlayerComponent> KEY = ModComponents.COWBOY;
@@ -26,6 +22,20 @@ public class CowboyPlayerComponent implements RoleComponent {
     public int cigarCooldownTicks = 0;
 
     private final Player player;
+    private UUID opponent;
+
+    public void setOpponent(UUID opponent) {
+        this.opponent = opponent;
+        sync();
+    }
+
+    public boolean isOpponent(UUID id) {
+        return id.equals(opponent);
+    }
+
+    public boolean hasOpponent() {
+        return opponent != null;
+    }
 
     public CowboyPlayerComponent(Player player) {
         this.player = player;
@@ -105,6 +115,7 @@ public class CowboyPlayerComponent implements RoleComponent {
 
     @Override
     public void init() {
+        opponent = null;
         duelCooldownTicks = 0;
         cigarCooldownTicks = 0;
         sync();
@@ -119,12 +130,14 @@ public class CowboyPlayerComponent implements RoleComponent {
 
     @Override
     public void writeToSyncNbt(@NotNull CompoundTag tag, HolderLookup.Provider lookup) {
+        if (opponent != null) tag.putUUID("DuelOpponent", opponent);
         tag.putInt("duelCooldownTicks", duelCooldownTicks);
         tag.putInt("cigarCooldownTicks", cigarCooldownTicks);
     }
 
     @Override
     public void readFromSyncNbt(@NotNull CompoundTag tag, HolderLookup.Provider lookup) {
+        opponent = tag.hasUUID("DuelOpponent") ? tag.getUUID("DuelOpponent") : null;
         this.duelCooldownTicks = tag.getInt("duelCooldownTicks");
         this.cigarCooldownTicks = tag.getInt("cigarCooldownTicks");
     }

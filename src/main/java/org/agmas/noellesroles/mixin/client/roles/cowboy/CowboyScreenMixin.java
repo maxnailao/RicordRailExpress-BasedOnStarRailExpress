@@ -93,14 +93,14 @@ public abstract class CowboyScreenMixin extends LimitedHandledScreen<InventoryMe
     private void drawCowboySelectionHint(GuiGraphics context, java.awt.Point point) {
         Minecraft client = Minecraft.getInstance();
         Component text = Component.translatable("hud.noellesroles.cowboy.duel_selection",
-                CowboyDuelManager.COST);
+                CowboyDuelManager.COST, (int) CowboyDuelManager.RANGE);
         int textWidth = client.font.width(text);
         context.drawString(client.font, text,
                 point.x - textWidth / 2, point.y + 40, Color.ORANGE.getRGB());
     }
 
     /**
-     * 决斗候选目标：25 格内的其他存活玩家。
+     * 决斗候选目标为范围内的其他存活玩家。
      *
      * <p>{@code PlayerInfo} 只有档案信息、没有坐标，所以要先按 UUID 从客户端世界解析出实体，
      * 再用距离过滤掉范围外的人 —— 否则头像会照常显示，但点下去必然被服务端拒绝。
@@ -125,7 +125,7 @@ public abstract class CowboyScreenMixin extends LimitedHandledScreen<InventoryMe
                     net.minecraft.world.entity.player.Player target = client.level
                             .getPlayerByUUID(info.getProfile().getId());
                     return target != null && target.distanceToSqr(player) <= rangeSqr
-                            && !CowboyDuelManager.isFrenzied(target);
+                            && CowboyDuelManager.canChallenge(target);
                 })
                 .collect(Collectors.toList());
     }

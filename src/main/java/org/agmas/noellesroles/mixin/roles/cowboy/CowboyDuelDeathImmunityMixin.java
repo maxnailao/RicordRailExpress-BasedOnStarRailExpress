@@ -12,24 +12,7 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 
 import java.util.Set;
 
-/**
- * 西部牛仔「决斗领域」内的环境致死免疫。
- *
- * <p>决斗场地是手工搭建在远处（{@link CowboyDuelManager#ARENA_ORIGIN}，远离主地图活动区），
- * 而 {@code SREGameWorldComponent.isPlayerOutGameAreas} <b>每 tick</b> 检查
- * {@code player.getY() < areas.playArea.minY}，一旦成立就用
- * {@code FELL_OUT_OF_TRAIN} 先 {@code killPlayer}、若还活着再补一次
- * {@code forceKillPlayer} —— 所以两人一被拉进领域就双双"被列车碾压"。
- *
- * <p>领域本应只死于战斗（决斗的胜负判定）。这里在所有死亡的唯一入口
- * {@link GameUtils#killPlayer} HEAD 兜底：若受害者享有决斗领域的环境免疫
- * （见 {@link CowboyDuelManager#hasDuelEnvironmentImmunity}）且死因属于
- * 「出界 / 落水 / 岩浆」这类环境判定，则取消这次死亡。
- * 战斗死因（左轮 / 决斗处决等）不在名单内，照常结算。
- *
- * <p>强制死亡会绕过 {@code AllowPlayerDeath*} 等否决事件，所以必须走 mixin
- * —— 与 {@code WarlockDomainDeathImmunityMixin} 完全同一套做法。
- */
+/** 场地在列车外，越界检查会强制判死。其它强制结算必须先还原背包和位置。 */
 @Mixin(GameUtils.class)
 public abstract class CowboyDuelDeathImmunityMixin {
 
@@ -49,11 +32,12 @@ public abstract class CowboyDuelDeathImmunityMixin {
         if (deathReason == null || victim == null) {
             return;
         }
-        if (!DUEL_IMMUNE.contains(deathReason)) {
-            return; // 战斗死因照常结算（含 cowboy_duel 处决）
-        }
-        if (CowboyDuelManager.hasDuelEnvironmentImmunity(victim)) {
+        if (!forceDeath && (CowboyDuelManager.isProtected(victim) || CowboyDuelManager.isProtected(killer))) {
             ci.cancel();
+        } else if (CowboyDuelManager.isProtected(victim) && DUEL_IMMUNE.contains(deathReason)) {
+            ci.cancel();
+        } else if (CowboyDuelManager.isInDuel(victim.getUUID())) {
+            CowboyDuelManager.endArena();
         }
     }
 }

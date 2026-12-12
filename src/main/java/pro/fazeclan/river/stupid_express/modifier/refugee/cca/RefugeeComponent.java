@@ -48,6 +48,7 @@ import org.agmas.noellesroles.game.roles.neutral.pelican.PelicanManager;
 import org.agmas.noellesroles.game.transition.LooseEndAwakenPayload;
 import org.agmas.noellesroles.game.transition.LooseEndOmenPayload;
 import org.agmas.noellesroles.game.transition.RoleTransitionRules;
+import org.agmas.noellesroles.game.roles.vigilante.cowboy.CowboyDuelManager;
 import org.agmas.noellesroles.init.ModEffects;
 import org.agmas.noellesroles.init.ModEventsRegister;
 import org.agmas.noellesroles.role.ModRoles;
@@ -294,6 +295,7 @@ public class RefugeeComponent implements AutoSyncedComponent, ServerTickingCompo
             return;
         }
 
+        CowboyDuelManager.endArena();
         var i = GameUtils.roomToPlayer.get(data.uuid);
         if (i == null) {
             i = 1;

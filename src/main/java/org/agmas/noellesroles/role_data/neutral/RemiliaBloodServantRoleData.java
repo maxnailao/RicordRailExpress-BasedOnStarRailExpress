@@ -22,6 +22,7 @@ import io.wifi.starrailexpress.api.impl.SimpleRoleData;
 import io.wifi.starrailexpress.cca.SREWorldBlackoutComponent;
 import io.wifi.starrailexpress.game.GameConstants;
 import io.wifi.starrailexpress.game.GameUtils;
+import org.agmas.noellesroles.game.roles.vigilante.cowboy.CowboyDuelManager;
 import net.minecraft.core.BlockPos;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.world.effect.MobEffects;
@@ -57,7 +58,7 @@ public class RemiliaBloodServantRoleData extends SimpleRoleData {
     @Override
     public void serverTick() {
         if (GameUtils.isPlayerAliveAndSurvival(player)) {
-            if (player.level().getGameTime() % 40 == 0) {
+            if (player.level().getGameTime() % 40 == 0 && !CowboyDuelManager.isDueling(player)) {
                 envCheck();
             }
             if (ticks > 0) {
