@@ -3,6 +3,8 @@ package io.wifi.starrailexpress.content.command;
 import com.mojang.brigadier.CommandDispatcher;
 import com.mojang.brigadier.arguments.StringArgumentType;
 import com.mojang.brigadier.suggestion.SuggestionProvider;
+import io.wifi.starrailexpress.content.title.SpecialTitle;
+import io.wifi.starrailexpress.content.title.SpecialTitles;
 import io.wifi.starrailexpress.content.title.Title;
 import io.wifi.starrailexpress.content.title.TitleManager;
 import io.wifi.starrailexpress.content.title.TitlePlayerComponent;
@@ -22,6 +24,7 @@ import java.util.List;
  *
  * <pre>
  * /sre:title grant &lt;玩家&gt; &lt;颜色&gt; &lt;pre|suf&gt; &lt;称号文本…&gt;
+ * /sre:title special &lt;玩家&gt; &lt;特殊称号id&gt;
  * /sre:title revoke &lt;玩家&gt; &lt;称号id&gt;
  * /sre:title list [玩家]
  * /sre:title catalog
@@ -30,6 +33,9 @@ import java.util.List;
  *
  * <p>颜色支持 MC 的 16 个颜色名（{@code gold}/{@code red}/…）或 {@code #RRGGBB}。
  * 称号文本放最后，用 greedyString 所以**可以带空格**。
+ *
+ * <p>{@code special} 发放的是**代码里注册的图片徽章称号**（{@link SpecialTitles}），
+ * 不能现创建，只能用内置 id。
  */
 public final class TitleCommand {
 
@@ -44,12 +50,18 @@ public final class TitleCommand {
                             "black", "dark_aqua", "dark_blue"),
                     builder);
 
-    /** 已存在称号 id 的补全 */
+    /** 已存在称号 id 的补全（管理员创建的 + 内置特殊称号） */
     private static SuggestionProvider<CommandSourceStack> TITLE_ID_SUGGESTIONS =
             (context, builder) -> SharedSuggestionProvider.suggest(
-                    TitleSavedData.get(context.getSource().getServer()).all().stream()
-                            .map(Title::id),
+                    java.util.stream.Stream.concat(
+                            TitleSavedData.get(context.getSource().getServer()).all().stream()
+                                    .map(Title::id),
+                            SpecialTitles.ids().stream()),
                     builder);
+
+    /** 内置特殊称号 id 的补全 */
+    private static final SuggestionProvider<CommandSourceStack> SPECIAL_ID_SUGGESTIONS =
+            (context, builder) -> SharedSuggestionProvider.suggest(SpecialTitles.ids(), builder);
 
     public static void register(CommandDispatcher<CommandSourceStack> dispatcher) {
         dispatcher.register(Commands.literal("sre:title")
@@ -71,6 +83,16 @@ public final class TitleCommand {
                                                                 StringArgumentType.getString(ctx, "pos"),
                                                                 StringArgumentType.getString(ctx, "text"))))))))
 
+                // ── 发放内置特殊称号（图片徽章）──
+                .then(Commands.literal("special")
+                        .then(Commands.argument("player", EntityArgument.players())
+                                .then(Commands.argument("titleId", StringArgumentType.word())
+                                        .suggests(SPECIAL_ID_SUGGESTIONS)
+                                        .executes(ctx -> special(
+                                                ctx.getSource(),
+                                                EntityArgument.getPlayers(ctx, "player"),
+                                                StringArgumentType.getString(ctx, "titleId"))))))
+
                 // ── 收回 ──
                 .then(Commands.literal("revoke")
                         .then(Commands.argument("player", EntityArgument.players())
@@ -91,6 +113,13 @@ public final class TitleCommand {
                 // ── 全部称号定义 ──
                 .then(Commands.literal("catalog")
                         .executes(ctx -> catalog(ctx.getSource())))
+
+                // ── 诊断：打印队伍 / 组件 / 最终显示名（排查"列表有、公屏没有"）──
+                .then(Commands.literal("debug")
+                        .executes(ctx -> debug(ctx.getSource(), ctx.getSource().getPlayerOrException()))
+                        .then(Commands.argument("player", EntityArgument.player())
+                                .executes(ctx -> debug(ctx.getSource(),
+                                        EntityArgument.getPlayer(ctx, "player")))))
 
                 // ── 删除称号定义（所有人都会失去它）──
                 .then(Commands.literal("delete")
@@ -155,9 +184,41 @@ public final class TitleCommand {
         return targets.size();
     }
 
+    /**
+     * 发放**内置特殊称号**（图片徽章，定义在 {@link SpecialTitles}）。
+     *
+     * <p>和 {@code grant} 的区别：这里不创建定义、不校验颜色/文本，只校验 id 是内置的；
+     * 徽章怎么画由代码 + 位图字体决定。
+     */
+    private static int special(CommandSourceStack source, Collection<ServerPlayer> targets,
+            String specialId) {
+        SpecialTitle special = SpecialTitles.get(specialId);
+        if (special == null) {
+            source.sendFailure(Component.literal("§c没有这个特殊称号: " + specialId
+                    + "。可用: " + String.join(", ", SpecialTitles.ids())));
+            return 0;
+        }
+        TitleSavedData data = TitleSavedData.get(source.getServer());
+        for (ServerPlayer target : targets) {
+            TitlePlayerComponent comp = TitlePlayerComponent.KEY.get(target);
+            boolean isNew = comp.grant(special.id());
+            TitleManager.apply(source.getServer(), target, data);
+            target.displayClientMessage(
+                    Component.literal(isNew ? "§b你获得了特殊称号：" : "§e你已经拥有这个特殊称号了：")
+                            .append(special.asTitle().component()),
+                    false);
+        }
+        source.sendSuccess(() -> Component.literal("§b已发放特殊称号 ")
+                .append(special.asTitle().component())
+                .append(Component.literal(" §7(id=" + special.id() + ") 给 "
+                        + targets.size() + " 名玩家（到仓库-称号里装备后显示）")), true);
+        return targets.size();
+    }
+
     private static int revoke(CommandSourceStack source, Collection<ServerPlayer> targets, String titleId) {
         TitleSavedData data = TitleSavedData.get(source.getServer());
-        Title title = data.get(titleId);
+        // 特殊称号不在 data 里，必须走 resolve
+        Title title = TitleManager.resolve(source.getServer(), titleId);
         String label = title == null ? titleId : title.displayText();
         int n = 0;
         for (ServerPlayer target : targets) {
@@ -190,15 +251,18 @@ public final class TitleCommand {
                 continue;
             }
             for (String id : comp.getOwned()) {
-                Title t = data.get(id);
+                Title t = TitleManager.resolve(source.getServer(), id);
                 boolean equipped = comp.isEquipped(id);
                 if (t == null) {
                     source.sendSuccess(() -> Component.literal("  §7[已失效] " + id), false);
                     continue;
                 }
+                boolean special = SpecialTitles.get(id) != null;
                 source.sendSuccess(() -> Component.literal("  " + (equipped ? "§a✔ " : "§7- "))
                         .append(t.component())
-                        .append(Component.literal(" §8(id=" + id + ", " + (t.suffix() ? "名字后" : "名字前") + ")")),
+                        .append(Component.literal(" §8(id=" + id + ", "
+                                + (special ? "§b[特殊] §8" : "")
+                                + (t.suffix() ? "名字后" : "名字前") + ")")),
                         false);
             }
         }
@@ -207,21 +271,66 @@ public final class TitleCommand {
 
     private static int catalog(CommandSourceStack source) {
         TitleSavedData data = TitleSavedData.get(source.getServer());
+        List<SpecialTitle> specials = new java.util.ArrayList<>(SpecialTitles.all());
         List<Title> all = data.all();
-        source.sendSuccess(() -> Component.literal("§6=== 全部称号（" + all.size() + " 个）==="), false);
-        if (all.isEmpty()) {
+        int total = specials.size() + all.size();
+        source.sendSuccess(() -> Component.literal("§6=== 全部称号（" + total + " 个，其中特殊 "
+                + specials.size() + " 个）==="), false);
+        if (total == 0) {
             source.sendSuccess(() -> Component.literal("  §7（还没有任何称号，用 /sre:title grant 创建）"), false);
             return 0;
+        }
+        // 内置特殊称号（代码定义，delete 删不掉，用 revoke 收回）
+        for (SpecialTitle s : specials) {
+            Title t = s.asTitle();
+            source.sendSuccess(() -> Component.literal("  ").append(t.component())
+                    .append(Component.literal(" §b[特殊] §8" + (t.suffix() ? "名字后" : "名字前")
+                            + " id=" + s.id())), false);
         }
         for (Title t : all) {
             source.sendSuccess(() -> Component.literal("  ").append(t.component())
                     .append(Component.literal(" §8#" + t.colorHex() + " "
                             + (t.suffix() ? "名字后" : "名字前") + " id=" + t.id())), false);
         }
-        return all.size();
+        return total;
+    }
+
+    /**
+     * 诊断命令：打印玩家当前的队伍、组件装备状态，以及**服务端**最终的
+     * {@code getDisplayName()} 是否带上了徽章。
+     *
+     * <p>排查「玩家列表有、公屏没有」时很有用：公屏名字是服务端用
+     * {@code getDisplayName()} 拼进 {@code ChatType.Bound} 的。
+     */
+    private static int debug(CommandSourceStack source, ServerPlayer target) {
+        TitlePlayerComponent comp = TitlePlayerComponent.KEY.get(target);
+        net.minecraft.world.scores.PlayerTeam team = target.getTeam();
+        Component display = target.getDisplayName();
+        boolean isTitleTeam = team != null && team.getName().startsWith("sre_title_");
+        boolean hasBadge = SpecialTitles.containsGlyph(display.getString());
+        source.sendSuccess(() -> Component.literal("§6[称号调试] " + target.getName().getString()
+                + " §7team=" + (team == null ? "null" : team.getName())
+                + (isTitleTeam ? " §a(称号队伍)" : " §c(非称号队伍)")
+                + " §7equipped=" + comp.getEquipped()
+                + " §7owned=[" + String.join(",", comp.getOwned()) + "]"), false);
+        source.sendSuccess(() -> Component.literal("§7服务端显示名含徽章: "
+                + (hasBadge ? "§a是" : "§c否") + " §7| 队伍前缀长度: "
+                + (team == null ? 0 : team.getPlayerPrefix().getString().length())), false);
+        // 把服务端拼出来的显示名直接回显到聊天框：用来区分「服务端没拼上」和「客户端没画出来」
+        Component sample = Component.literal("§7[称号自检] §r<")
+                .append(display.copy())
+                .append(Component.literal("> 这是一条自检消息"));
+        target.sendSystemMessage(sample);
+        return 1;
     }
 
     private static int delete(CommandSourceStack source, String titleId) {
+        // 内置特殊称号是代码定义的，删不掉 —— 只能 revoke 收回
+        if (SpecialTitles.get(titleId) != null) {
+            source.sendFailure(Component.literal("§c" + titleId
+                    + " 是内置特殊称号，不能删除；要收回请用 /sre:title revoke"));
+            return 0;
+        }
         TitleSavedData data = TitleSavedData.get(source.getServer());
         Title title = data.get(titleId);
         if (title == null) {

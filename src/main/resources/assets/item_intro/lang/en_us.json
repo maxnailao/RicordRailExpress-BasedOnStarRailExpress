@@ -210,5 +210,7 @@
   "item.noellesroles.desperado_gun.desc": "Only gained by a Loose End converted from the Refugee modifier. Properties are the same as the Derringer; the bullet path draws a red particle beam, and players near the beam gain Slowness V for 3 seconds.",
   "item.noellesroles.spellbreaker_potion.desc": "Spellbreaker exclusive. Aim at a living player and use to seal the target's next skill for 80 seconds.",
   "item.noellesroles.jiale_hallucination_bottle.desc": "Hallucination Bottle (Weakened): right-click to release hallucination smoke that skews the view of players within 12 blocks for 2s, without blindness.",
-  "item.noellesroles.jiale_speed_potion.desc": "Speed Potion (Weakened): right-click to gain Speed II for 15s. Consumed on use."
+  "item.noellesroles.jiale_speed_potion.desc": "Speed Potion (Weakened): right-click to gain Speed II for 15s. Consumed on use.",
+  "item.noellesroles.sculptor_tool.desc": "Sculptor only. Starts with 3 durability; each carve costs 1. Right-click a stone to open the appearance picker and carve one of your recorded players.",
+  "item.noellesroles.sculptor_stone.desc": "Sculptor only. Right-click the ground to place a two-block-tall stone, then right-click it with the Carving Tool. Costs 100 coins in the shop."
 }

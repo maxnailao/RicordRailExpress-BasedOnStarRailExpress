@@ -33,7 +33,8 @@ public final class TitleNetwork {
                     player.displayClientMessage(Component.literal("§c你没有这个称号"), true);
                     return;
                 }
-                Title title = data.get(id);
+                // 先查内置特殊称号，再查管理员创建的定义表
+                Title title = TitleManager.resolve(context.server(), id);
                 if (title == null) {
                     player.displayClientMessage(Component.literal("§c这个称号已被删除"), true);
                     return;
@@ -55,8 +56,10 @@ public final class TitleNetwork {
         }
         try {
             TitleSavedData data = TitleSavedData.get(player.getServer());
-            ServerPlayNetworking.send(player,
-                    new TitleCatalogS2CPayload(new java.util.ArrayList<>(data.all())));
+            // 内置特殊称号不在存档里，但客户端仓库/列表也需要它的文本，所以一起推过去
+            java.util.List<Title> all = new java.util.ArrayList<>(data.all());
+            all.addAll(SpecialTitles.catalogTitles());
+            ServerPlayNetworking.send(player, new TitleCatalogS2CPayload(all));
         } catch (Exception e) {
             SRE.LOGGER.warn("[Title] 推送称号表失败: {}", player.getName().getString(), e);
         }

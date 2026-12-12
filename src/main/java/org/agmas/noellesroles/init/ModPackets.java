@@ -80,6 +80,10 @@ public class ModPackets {
 
         PayloadTypeRegistry.playC2S().register(AbilityWithTargetC2SPacket.ID, AbilityWithTargetC2SPacket.CODEC);
 
+        // 雕刻家：打开雕刻选人界面（S2C） + 选择要雕刻的长相（C2S）
+        PayloadTypeRegistry.playS2C().register(SculptorCarveOpenS2CPacket.ID, SculptorCarveOpenS2CPacket.CODEC);
+        PayloadTypeRegistry.playC2S().register(SculptorCarveC2SPacket.ID, SculptorCarveC2SPacket.CODEC);
+
         PayloadTypeRegistry.playC2S().register(VendingMachinesBuyC2SPacket.TYPE,
                 VendingMachinesBuyC2SPacket.CODEC);
         PayloadTypeRegistry.playC2S().register(LotteryMachineDrawC2SPacket.TYPE,
@@ -138,6 +142,9 @@ public class ModPackets {
         PayloadTypeRegistry.playC2S().register(TryThrowItemPacket.ID, TryThrowItemPacket.CODEC);
         PayloadTypeRegistry.playC2S().register(org.agmas.noellesroles.packet.WizardShieldC2SPacket.ID,
                 org.agmas.noellesroles.packet.WizardShieldC2SPacket.CODEC);
+        // 魔法师「变形术」：背包里点玩家头像 → 把目标变成随机动物
+        PayloadTypeRegistry.playC2S().register(org.agmas.noellesroles.packet.MagePolymorphC2SPacket.ID,
+                org.agmas.noellesroles.packet.MagePolymorphC2SPacket.CODEC);
         PayloadTypeRegistry.playC2S().register(WizardSwitchSpellC2SPacket.ID, WizardSwitchSpellC2SPacket.CODEC);
         PayloadTypeRegistry.playC2S().register(ManipulatorC2SPacket.ID, ManipulatorC2SPacket.CODEC);
         // 木乃伊：诅咒选人（C2S）与打开背包选人（S2C）

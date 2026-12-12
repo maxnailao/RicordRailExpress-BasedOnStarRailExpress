@@ -96,6 +96,50 @@ public class ShopContent {
         }
     }
 
+    public static ShopEntry getBlackoutShopEntry() {
+        return getBlackoutShopEntry(1f);
+    }
+
+    /** 杀手关灯，按指定基础价计，每次加价 20%，最多加价 3 次。 */
+    public static ShopEntry getBlackoutShopEntry(int basePrice) {
+        return getBlackoutShopEntry(basePrice, -20);
+    }
+
+    /** 杀手关灯，指定基础价与每次加价幅度（discount 为负表示加价），最多加价 3 次。 */
+    public static ShopEntry getBlackoutShopEntry(int basePrice, int discount) {
+        return getBlackoutShopEntry(basePrice, discount, 3);
+    }
+
+    /** 杀手关灯，每次加价 20%，最多加价 3 次。 */
+    public static ShopEntry getBlackoutShopEntry(int basePrice, int discount, int maxDiscountCount) {
+        return new DiscountShopEntry(TMMItems.BLACKOUT.getDefaultInstance(),
+                basePrice, discount, maxDiscountCount, false,
+                ShopEntry.Type.TOOL) {
+            @Override
+            public boolean onBuy(@NotNull Player player) {
+                if (SREPlayerShopComponent.useBlackout(player)) {
+                    super.applyPurchaseDiscount(player);
+                    return true;
+                }
+                return false;
+            }
+        };
+    }
+
+    public static ShopEntry getBlackoutShopEntry(float priceModifier) {
+        return getBlackoutShopEntry(priceModifier, -20);
+    }
+
+    public static ShopEntry getBlackoutShopEntry(float priceModifier, int discount) {
+        return getBlackoutShopEntry(priceModifier, discount, 3);
+    }
+
+    /** 杀手关灯，按配置价格的倍率计，每次加价 20%，最多加价 3 次。 */
+    public static ShopEntry getBlackoutShopEntry(float priceModifier, int discount, int maxDiscountCount) {
+        return getBlackoutShopEntry((int) (SREConfig.instance().blackoutPrice * priceModifier), discount,
+                maxDiscountCount);
+    }
+
     public static Map<ResourceLocation, List<ShopEntry>> customEntries = new HashMap<>();
 
     public static List<ShopEntry> getShopEntries(ResourceLocation role) {

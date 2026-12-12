@@ -64,6 +64,8 @@ public class EntityClearUtils {
                         entity instanceof TripwireTrapEntity ||
                         entity instanceof BearTrapEntity ||
                         entity instanceof PuppeteerBodyEntity ||
+                        entity instanceof SculptorStoneEntity ||
+                        entity instanceof SculptorStatueEntity ||
                         entity instanceof FlashGrenadeEntity ||
                         entity instanceof FlareEntity ||
                         entity instanceof DecoyGrenadeEntity ||

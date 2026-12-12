@@ -136,6 +136,8 @@ import org.agmas.noellesroles.packet.EmbalmerSkinSwapS2CPacket;
 import org.agmas.noellesroles.role.ModRoles;
 import org.agmas.noellesroles.role.TraitorAndModifiers;
 import org.agmas.noellesroles.role.ModifierEffects;
+import org.agmas.noellesroles.role.NightwatchmanRole;
+import org.agmas.noellesroles.role.SculptorRole;
 import org.agmas.noellesroles.role.touhou.RedHouseRoles;
 import org.agmas.noellesroles.utils.EntityClearUtils;
 import org.agmas.noellesroles.utils.MCItemsUtils;
@@ -1311,6 +1313,12 @@ public class ModEventsRegister {
                         ? TrueFalseResult.FALSE : TrueFalseResult.PASS);
         ShootingFrenzyPlayerComponent.registerFrenzyCooldownEvent();
         HoanMeirinFistPunchHandler.register();
+        // 骷髅：左键持刀即死 / 空手连击散架（注册一次，内部按职业数据判定）
+        org.agmas.noellesroles.game.roles.innocence.skeleton.SkeletonRole.registerEvents();
+        // 魔法师：变形期间无敌（死亡否决）+ 局末清理变形状态
+        org.agmas.noellesroles.game.roles.innocence.mage.MageRole.registerEvents();
+        // 病娇：击杀结算 / 爱慕对象死亡反应 / 哭泣无敌 / 胜利拦截
+        org.agmas.noellesroles.game.roles.neutral.yandere.YanderePlayerComponent.registerEvents();
         org.agmas.noellesroles.game.roles.killer.spellbreaker.SpellbreakerPlayerComponent.registerEvents();
         // 注册警棍与防暴盾处理器
         BatonHandler.register();
@@ -1625,6 +1633,10 @@ public class ModEventsRegister {
         // 注册疫使胜利检测和加速检测
         InfectedWinChecker.registerEvent();
         EntityClearUtils.registerResetEvent();
+        // 雕刻家：开局 / 局末清理残留的石料与雕像假人
+        SculptorRole.registerEvents();
+        // 守夜人：黑灯监听 / 受庇护玩家的静止与免死
+        NightwatchmanRole.registerEvents();
         org.agmas.noellesroles.game.roles.innocence.photographer.PhotographerFrameEvents.register();
         ReplayRules.cantSendReplay.add(player -> {
             DeathPenaltyComponent component = ModComponents.DEATH_PENALTY.get(player);

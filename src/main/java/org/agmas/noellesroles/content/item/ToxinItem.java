@@ -37,18 +37,18 @@ import org.jetbrains.annotations.NotNull;
  * <li>服务端不再自己跑射线，也不依赖服务端的用物状态（旧实现正是在这里静默丢命中）。</li>
  * </ul>
  *
- * <p>中毒仍然是「延迟结算」：命中只挂 {@link #POISON_TICKS}（20 秒）中毒计时，到点由
+ * <p>中毒仍然是「延迟结算」：命中只挂 {@link #POISON_TICKS}（35 秒）中毒计时，到点由
  * {@link SREPlayerPoisonComponent#serverTick()} 走正常死亡流程。心跳/视野预警从中毒后第 8 秒开始，
  * 见 {@link SREPlayerPoisonComponent#WARNING_DELAY_TICKS}。
  */
 public class ToxinItem extends Item {
     /**
-     * 毒针命中的中毒时长（刻）：20 秒后毒发身亡。
+     * 毒针命中的中毒时长（刻）：35 秒后毒发身亡。
      *
      * <p>刻意不复用 {@code HSRConstants.toxinPoisonTime}（30 秒）：那个常量同时被鹤顶红、
      * 有毒药丸等道具共享，改动它会连带改变它们的数值。
      */
-    public static final int POISON_TICKS = 20 * 20;
+    public static final int POISON_TICKS = 35 * 20;
 
     /** 客户端瞄准射线长度（格）。 */
     public static final double RANGE = 15.0D;

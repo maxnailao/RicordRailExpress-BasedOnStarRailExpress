@@ -181,6 +181,8 @@ public class NRModifiers {
         excludeChildFromScaleModifiers();
         assignModifierComponents();
         TaxedModifier.init();
+        // 扭曲的爱：仅爱慕者，30% 刷新；爱慕者二阶段转化时改为变成病娇。
+        org.agmas.noellesroles.game.roles.neutral.yandere.TwistedLoveModifier.init();
     }
 
     /**

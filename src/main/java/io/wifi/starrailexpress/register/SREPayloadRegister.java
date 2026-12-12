@@ -27,6 +27,9 @@ public class SREPayloadRegister {
         registered = true;
         SceneAssetNetwork.registerPayloadTypes();
         io.wifi.starrailexpress.mapbackground.MapBackgroundNetwork.register();
+        PayloadTypeRegistry.playS2C().register(
+                io.wifi.starrailexpress.network.PatS2CPayload.ID,
+                io.wifi.starrailexpress.network.PatS2CPayload.CODEC);
         // 自定义列车物品·投掷物的区域粒子（服务端发一次，客户端自己渲染）
         PayloadTypeRegistry.playS2C().register(
                 io.wifi.starrailexpress.network.CustomAreaParticlePayload.ID,
@@ -110,6 +113,10 @@ public class SREPayloadRegister {
         PayloadTypeRegistry.playS2C().register(SyncMapConfigPayload.ID, SyncMapConfigPayload.CODEC);
         PayloadTypeRegistry.playS2C().register(TriggerScreenEdgeEffectPayload.ID, TriggerScreenEdgeEffectPayload.CODEC);
         PayloadTypeRegistry.playC2S().register(UpdateSkinSelectedPayload.ID, UpdateSkinSelectedPayload.CODEC);
+        // 贴纸系统：客户端保存某只手上道具的贴纸（服务端校验后写物品组件）
+        PayloadTypeRegistry.playC2S().register(
+                io.wifi.starrailexpress.network.StickerSaveC2SPayload.ID,
+                io.wifi.starrailexpress.network.StickerSaveC2SPayload.CODEC);
         PayloadTypeRegistry.playC2S().register(UpdateNameTagSelectedPayload.ID, UpdateNameTagSelectedPayload.CODEC);
         PayloadTypeRegistry.playS2C().register(RemoveStatusBarPayload.ID, RemoveStatusBarPayload.CODEC);
         PayloadTypeRegistry.playC2S().register(AdminInspectRequestC2SPayload.ID, AdminInspectRequestC2SPayload.CODEC);

@@ -34,7 +34,7 @@ public class SREPlayerPoisonComponent implements RoleComponent, ServerTickingCom
      *
      * <p>预热结束后，预警会按本次中毒剩余时间从轻到重推进：心跳间隔 60 → 10 刻、音量 0.5 → 1.0，
      * 越接近毒发越急。归一化用的是这次中毒的实际总时长（{@code initialPoisonTicks}），
-     * 所以 20 秒的毒针和 40~70 秒的床/马桶毒都能得到完整的渐强曲线。
+     * 所以 35 秒的毒针和 40~70 秒的床/马桶毒都能得到完整的渐强曲线。
      */
     public static final int WARNING_DELAY_TICKS = 160;
     /** 心跳最快/最慢间隔（刻）。 */
@@ -171,7 +171,7 @@ public class SREPlayerPoisonComponent implements RoleComponent, ServerTickingCom
             this.poisonTicks--;
         if (this.poisonTicks > 0) {
             // 用「本次中毒的实际总时长」归一化，而不是固定的 clampTime 上限：
-            // 毒针只有 20 秒，按 1400 刻算会让心跳一上来就很响、很急。
+            // 毒针只有 35 秒，按 1400 刻算会让心跳一上来就很响、很急。
             int total = this.initialPoisonTicks > 0
                     ? Math.max(this.initialPoisonTicks, this.poisonTicks)
                     : clampTime.getB();

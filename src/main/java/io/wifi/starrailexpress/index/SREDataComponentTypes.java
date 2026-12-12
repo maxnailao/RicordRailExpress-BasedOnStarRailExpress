@@ -4,6 +4,7 @@ import com.mojang.serialization.Codec;
 import io.wifi.starrailexpress.SRE;
 import io.wifi.starrailexpress.content.item.component.SREWritableBookContent;
 import io.wifi.starrailexpress.content.item.component.SREWrittenBookContent;
+import io.wifi.starrailexpress.content.sticker.StickerPlacement;
 import net.minecraft.core.Registry;
 import net.minecraft.core.component.DataComponentType;
 import net.minecraft.core.registries.BuiltInRegistries;
@@ -66,6 +67,18 @@ public interface SREDataComponentTypes {
 
     DataComponentType<String> CUFF_APPLIER = register("cuff_applier",
             builder -> builder.persistent(Codec.STRING).networkSynchronized(ByteBufCodecs.STRING_UTF8));
+
+    /**
+     * 贴在刀 / 手枪 / 球棒上的贴纸（最多 3 张）。
+     *
+     * <p>
+     * 数据只记录「贴纸 ID + 在道具平面上的位置 / 大小 / 旋转」，效果由客户端
+     * {@code StickerItemRenderer} 在物品渲染时叠加；切换皮肤时由
+     * {@code StickerHelper.clearStickersForSkinType} 自动清空。
+     */
+    DataComponentType<java.util.List<StickerPlacement>> STICKERS = register("stickers",
+            builder -> builder.persistent(StickerPlacement.LIST_CODEC)
+                    .networkSynchronized(StickerPlacement.LIST_STREAM_CODEC).cacheEncoding());
 
     private static <T> DataComponentType<T> register(String name,
             @NotNull UnaryOperator<DataComponentType.Builder<T>> builderOperator) {

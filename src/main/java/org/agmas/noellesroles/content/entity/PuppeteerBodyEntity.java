@@ -223,6 +223,16 @@ public class PuppeteerBodyEntity extends LivingEntity {
         this.persistenceRequired = true;
     }
 
+    /**
+     * 只更新渲染用的主人 UUID / 名字快照，不建立真正的傀儡主从关系。
+     * 供雕刻家的雕像假人（{@link SculptorStatueEntity}）使用。
+     */
+    public void setOwnerUuidSnapshot(@Nullable UUID ownerUuid, @Nullable String ownerName) {
+        this.entityData.set(OWNER_UUID, Optional.ofNullable(ownerUuid));
+        this.ownerName = ownerName == null ? "" : ownerName;
+        this.ownerCache = null;
+    }
+
     @Override
     public void tick() {
         super.tick();

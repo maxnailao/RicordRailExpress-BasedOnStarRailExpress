@@ -82,13 +82,13 @@ public class DynamicShopComponent implements RoleComponent {
     // ------------------------------------------------------------------
 
     /**
-     * 设置百分比折扣。 / Set a percentage discount.
+     * 设置百分比折扣（支持负数表示涨价）。 / Set a percentage discount (negative values represent surge pricing).
      *
      * @param item    物品 ID / item id
-     * @param percent 折扣百分比（0~100），如 50 表示降价 50% / discount percent (0~100); 50 means -50%
+     * @param percent 折扣百分比（<=100），如 50 表示降价 50%，-20 表示涨价 20% / discount percent (<=100); 50 means -50%, -20 means +20%
      */
     public void setPercentDiscount(ResourceLocation item, int percent) {
-        int clamped = Math.max(0, Math.min(100, percent));
+        int clamped = Math.min(100, percent);
         setModifier(item, (100 - clamped) / 100.0, 0);
     }
 

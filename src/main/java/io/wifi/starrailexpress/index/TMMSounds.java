@@ -21,6 +21,9 @@ public interface TMMSounds {
     SoundEvent BLOCK_SPRINKLER_RUN = registrar.create("block.sprinkler.run");
     SoundEvent BLOCK_DOOR_LOCKED = registrar.create("block.door.locked");
 
+    // 摸头爱好者：PatPat 风格摸头音效
+    SoundEvent PAT = registrar.create("pat");
+
     // Items
     SoundEvent ITEM_KEY_DOOR = registrar.create("item.key.door");
     SoundEvent ITEM_LOCKPICK_DOOR = registrar.create("item.lockpick.door");

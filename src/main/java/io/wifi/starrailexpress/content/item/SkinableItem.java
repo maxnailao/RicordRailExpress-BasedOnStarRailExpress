@@ -25,6 +25,14 @@ public abstract class SkinableItem extends Item {
     @Override
     public void appendHoverText(ItemStack itemStack, TooltipContext tooltipContext, List<Component> list,
             TooltipFlag tooltipFlag) {
+        // 贴纸信息对所有可换皮物品通用（不依赖是否取到玩家），因此放在最前面
+        int stickerCount = io.wifi.starrailexpress.content.sticker.StickerHelper.count(itemStack);
+        if (stickerCount > 0) {
+            list.add(Component
+                    .translatable("tip.sre.stickers", stickerCount,
+                            io.wifi.starrailexpress.content.sticker.StickerPlacement.MAX_PER_ITEM)
+                    .withStyle(style -> style.withColor(Colors.LIGHT_GRAY)));
+        }
         String itemName = this.getItemSkinType();
         if (itemName == null)
             return;

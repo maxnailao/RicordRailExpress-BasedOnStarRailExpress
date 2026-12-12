@@ -202,5 +202,7 @@
   "item.noellesroles.camera_helmet.desc": "攝影頭盔。玩家可以按 Q 鍵丟出攝影頭盔，需要搭配記者終端使用。",
   "item.noellesroles.reporter_terminal.desc": "記者終端。右鍵可以查看穿戴著攝影頭盔玩家的視角，左右鍵切換目標。",
   "item.noellesroles.jiale_hallucination_bottle.desc": "迷幻瓶（削弱版）：右鍵釋放一片迷幻煙霧，12 格內玩家視角隨機偏移 2 秒，不再造成失明。",
-  "item.noellesroles.jiale_speed_potion.desc": "加速藥水（削弱版）：右鍵飲用，獲得速度 II 15 秒，使用後消耗。"
+  "item.noellesroles.jiale_speed_potion.desc": "加速藥水（削弱版）：右鍵飲用，獲得速度 II 15 秒，使用後消耗。",
+  "item.noellesroles.sculptor_tool.desc": "雕刻家專屬。自帶 3 點耐久，每次雕刻消耗 1 點。右鍵石料打開選擇介面，從記錄過的長相中挑一個雕成雕像假人。",
+  "item.noellesroles.sculptor_stone.desc": "雕刻家專屬。右鍵地面放置一塊兩格高的石頭，再用雕刻工具右鍵它雕刻。商店售價 100 金幣。"
 }

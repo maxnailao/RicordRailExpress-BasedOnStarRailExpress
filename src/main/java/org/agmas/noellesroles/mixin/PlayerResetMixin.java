@@ -134,6 +134,12 @@ public abstract class PlayerResetMixin {
         AdmirerPlayerComponent admirerComp = ModComponents.ADMIRER.get(player);
         admirerComp.clear();
 
+        // 清除病娇组件状态（爱慕对象 / 目标 / 阶段 / 哭泣与回忆计时）
+        // 用 maybeGet：不主动给所有玩家挂上该组件（病娇只由爱慕者转化产生）
+        org.agmas.noellesroles.component.ModComponents.YANDERE
+                .maybeGet(player)
+                .ifPresent(org.agmas.noellesroles.game.roles.neutral.yandere.YanderePlayerComponent::clear);
+
         // 清除其他自定义组件状态
         SREAbilityPlayerComponent abilityComp = ModComponents.ABILITY.get(player);
         abilityComp.clear();

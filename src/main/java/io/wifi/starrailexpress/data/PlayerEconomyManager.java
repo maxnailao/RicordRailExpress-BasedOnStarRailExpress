@@ -136,8 +136,16 @@ public final class PlayerEconomyManager {
 
     public static void setEquippedSkinForItemType(Player player, String itemType, String skinName) {
         String normalizedType = normalizeItemName(itemType);
+        String nextSkin = skinName == null || skinName.isBlank() ? "default" : skinName;
         Entry entry = get(player.getUUID());
-        entry.state.equipped.put(normalizedType, skinName == null || skinName.isBlank() ? "default" : skinName);
+        String previousSkin = entry.state.equipped.get(normalizedType);
+        entry.state.equipped.put(normalizedType, nextSkin);
+        // 贴纸绑定在「当前皮肤」上：皮肤真的换了就把该类型武器上已贴的贴纸清空，
+        // 避免换皮后还挂着一张属于旧皮肤的贴纸。同皮肤重复设置（刷新/重发）不清。
+        if (!java.util.Objects.equals(previousSkin, nextSkin)) {
+            io.wifi.starrailexpress.content.sticker.StickerHelper
+                    .clearStickersForSkinType(player, normalizedType);
+        }
         markDirty(player, entry);
         if (player instanceof ServerPlayer serverPlayer) {
             broadcastEquippedCosmetics(serverPlayer, entry);

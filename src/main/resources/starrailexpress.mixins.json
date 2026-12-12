@@ -111,6 +111,7 @@
     "client.items.HeldItemFeatureRendererMixin",
     "client.items.HeldItemRendererMixin",
     "client.items.ItemRendererRenderStackMixin",
+    "client.items.StickerItemRendererMixin",
     "client.items.XingguangArmPoseMixin",
     "client.items.XingguangHandRenderMixin",
     "client.items.XingguangItemSpinMixin",
