@@ -136,6 +136,8 @@ import org.agmas.noellesroles.packet.EmbalmerSkinSwapS2CPacket;
 import org.agmas.noellesroles.role.ModRoles;
 import org.agmas.noellesroles.role.TraitorAndModifiers;
 import org.agmas.noellesroles.role.ModifierEffects;
+import org.agmas.noellesroles.role.NightwatchmanRole;
+import org.agmas.noellesroles.role.SculptorRole;
 import org.agmas.noellesroles.role.touhou.RedHouseRoles;
 import org.agmas.noellesroles.utils.EntityClearUtils;
 import org.agmas.noellesroles.utils.MCItemsUtils;
@@ -1637,6 +1639,10 @@ public class ModEventsRegister {
         // 注册疫使胜利检测和加速检测
         InfectedWinChecker.registerEvent();
         EntityClearUtils.registerResetEvent();
+        // 雕刻家：开局 / 局末清理残留的石料与雕像假人
+        SculptorRole.registerEvents();
+        // 守夜人：黑灯监听 / 受庇护玩家的静止与免死
+        NightwatchmanRole.registerEvents();
         org.agmas.noellesroles.game.roles.innocence.photographer.PhotographerFrameEvents.register();
         ReplayRules.cantSendReplay.add(player -> {
             DeathPenaltyComponent component = ModComponents.DEATH_PENALTY.get(player);

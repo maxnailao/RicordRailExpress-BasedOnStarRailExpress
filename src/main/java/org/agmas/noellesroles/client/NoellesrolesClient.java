@@ -488,6 +488,11 @@ public class NoellesrolesClient implements ClientModInitializer {
         // 注册幻术师假人实体渲染器
         EntityRendererRegistry.register(ModEntities.ILLUSION_DECOY,
                 org.agmas.noellesroles.client.renderer.IllusionDecoyRenderer::new);
+        // 雕刻家：两格高的未雕刻石料 + 玩家皮肤的雕像假人（雕像复用傀儡本体渲染器）
+        EntityRendererRegistry.register(ModEntities.SCULPTOR_STONE,
+                org.agmas.noellesroles.client.renderer.SculptorStoneRenderer::new);
+        EntityRendererRegistry.register(ModEntities.SCULPTOR_STATUE,
+                context -> new org.agmas.noellesroles.client.renderer.PuppeteerBodyEntityRenderer<>(context, false));
         EntityRendererRegistry.register(ModEntities.DOOMED_SINNER_BODY,
                 context -> new io.wifi.starrailexpress.client.render.entity.PlayerBodyEntityRenderer<>(context, false));
         EntityRendererRegistry.register(ModEntities.SALTED_FISH_BODY,
@@ -693,6 +698,9 @@ public class NoellesrolesClient implements ClientModInitializer {
         org.agmas.noellesroles.client.blindness.TaskPointMaskBridge.init();
         // 杀手透视：红色轮廓显示地雷
         WorldRenderEvents.AFTER_TRANSLUCENT.register(LandmineOutlineRenderer::render);
+        // 雕刻家直觉：穿墙轮廓标出场上石料与雕像假人的位置
+        WorldRenderEvents.AFTER_TRANSLUCENT.register(
+                org.agmas.noellesroles.client.renderer.SculptorIntuitionRenderer::render);
         // 关灯期间：狼人↔好人红色连线（仅杀手阵营可见）
         WorldRenderEvents.AFTER_TRANSLUCENT.register(WerewolfBlackoutLineRenderer::render);
         // 点穴大师：在目标身上绘制穴位红框（仅大师客户端）
@@ -736,6 +744,18 @@ public class NoellesrolesClient implements ClientModInitializer {
         ClientPlayNetworking.registerGlobalReceiver(ReasonerOpenScreenS2CPacket.ID, (payload, context) -> {
             context.client().execute(() -> context.client().setScreen(new ReasonerCompassScreen(payload)));
         });
+
+        // 雕刻家：服务端下发打开雕刻选人界面
+        ClientPlayNetworking.registerGlobalReceiver(
+                org.agmas.noellesroles.packet.SculptorCarveOpenS2CPacket.ID, (payload, context) -> {
+                    context.client().execute(() -> {
+                        if (context.client().player != null) {
+                            context.client().setScreen(
+                                    new org.agmas.noellesroles.client.screen.SculptorCarveScreen(
+                                            payload.stoneEntityId()));
+                        }
+                    });
+                });
 
         // 重刑犯「做出你的抉择」：服务端通知开启抉择 GUI
         ClientPlayNetworking.registerGlobalReceiver(

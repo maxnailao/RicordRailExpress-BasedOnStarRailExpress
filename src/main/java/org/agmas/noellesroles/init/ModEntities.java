@@ -574,6 +574,32 @@ public class ModEntities {
                     .build("coffin"));
 
     /**
+     * 雕刻家的未雕刻石料：两格高、无重力、不可摧毁的石头实体。
+     * 手持雕刻工具右键后变成雕像假人。
+     */
+    public static final EntityType<SculptorStoneEntity> SCULPTOR_STONE = Registry.register(
+            BuiltInRegistries.ENTITY_TYPE,
+            Noellesroles.id("sculptor_stone"),
+            EntityType.Builder.of(SculptorStoneEntity::new, MobCategory.MISC)
+                    .sized(1.0F, 2.0F)
+                    .clientTrackingRange(64)
+                    .updateInterval(20)
+                    .build("sculptor_stone"));
+
+    /**
+     * 雕刻家雕出的雕像假人：玩家外观、不可摧毁，但可以被刀命中（不结算击杀奖励）。
+     */
+    public static final EntityType<SculptorStatueEntity> SCULPTOR_STATUE = Registry.register(
+            BuiltInRegistries.ENTITY_TYPE,
+            Noellesroles.id("sculptor_statue"),
+            EntityType.Builder.of(SculptorStatueEntity::new, MobCategory.MISC)
+                    .sized(0.6F, 1.8F)
+                    .eyeHeight(1.62F)
+                    .clientTrackingRange(64)
+                    .updateInterval(2)
+                    .build("sculptor_statue"));
+
+    /**
      * 密客侦察无人机 - 无重力飞行，本体留原地、画面靠 setCameraEntity 切到本机。
      * clientTrackingRange(32) 保证控制端在最多 32 区块内始终追踪到该实体（远程相机不丢失）。
      */
@@ -624,6 +650,8 @@ public class ModEntities {
         // 密客无人机属性
         FabricDefaultAttributeRegistry.register(CIPHER_DRONE,
                 org.agmas.noellesroles.game.roles.neutral.cipher.CipherDroneEntity.createAttributes());
+        // 雕刻家雕像假人：复用傀儡本体需要的玩家属性（20 点生命）
+        FabricDefaultAttributeRegistry.register(SCULPTOR_STATUE, LivingEntity.createLivingAttributes());
     }
     @SuppressWarnings("deprecation")
     public static final EntityType<pro.fazeclan.river.stupid_express.role.arsonist.LargeOilCanEntity> LARGE_OIL_CAN = Registry.register(

@@ -3,6 +3,10 @@
     {
       "type": "reference",
       "id": "starrailexpress:currency_icons"
+    },
+    {
+      "type": "reference",
+      "id": "starrailexpress:special_titles"
     }
   ]
 }

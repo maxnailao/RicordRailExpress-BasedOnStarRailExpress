@@ -1823,6 +1823,12 @@ public class ModPacketsReciever {
         }
       });
     });
+
+    // 雕刻家：在雕刻界面里选定要雕刻的长相（服务端重新校验身份 / 石料 / 工具）
+    ServerPlayNetworking.registerGlobalReceiver(
+        org.agmas.noellesroles.packet.SculptorCarveC2SPacket.ID, (payload, context) ->
+          context.server().execute(() -> org.agmas.noellesroles.role.SculptorRole.tryCarve(
+              context.player(), payload.stoneEntityId(), payload.appearanceIndex())));
   }
 
   private static boolean isChefCookableFood(ItemStack food) {

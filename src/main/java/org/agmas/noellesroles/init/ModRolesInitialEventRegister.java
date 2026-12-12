@@ -666,6 +666,15 @@ public class ModRolesInitialEventRegister {
                                     .reboot(player);
                         }).cooldownSeconds(75).shifted(true).showOnHud(true).announceToSelf(true).build());
 
+        // 守夜人：庇护（G）——黑灯开始前选定一名玩家；黑灯时静止/禁道具/免死，
+        // 目标自己关灯则消耗庇护取消本次黑灯并揭示其身份。
+        RoleSkill.register(ModRoles.NIGHTWATCHMAN,
+                RoleSkill.skill(SRE.id("nightwatchman_shelter"),
+                        "skill.noellesroles.nightwatchman.shelter",
+                        org.agmas.noellesroles.role.NightwatchmanRole::useShelter)
+                        .cooldownSeconds(org.agmas.noellesroles.role.NightwatchmanRole.SKILL_COOLDOWN_SECONDS)
+                        .showOnHud(true).announceToSelf(false).build());
+
         // 千面人技能「千面伪装」：对准 4 格内的尸体使用，消耗 1 次可用次数并变成其职业与皮肤。
         // 次数与死亡/复活逻辑集中在 ThousandFacesPlayerComponent。
         RoleSkill.register(ModRoles.THOUSAND_FACES,

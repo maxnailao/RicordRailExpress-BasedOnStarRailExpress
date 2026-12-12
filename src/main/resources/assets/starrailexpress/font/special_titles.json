@@ -1,0 +1,11 @@
+{
+  "providers": [
+    {
+      "type": "bitmap",
+      "file": "starrailexpress:title/qi_zui.png",
+      "ascent": 9,
+      "height": 9,
+      "chars": ["\uE790"]
+    }
+  ]
+}

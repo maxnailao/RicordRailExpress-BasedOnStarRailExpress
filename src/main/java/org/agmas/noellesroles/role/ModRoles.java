@@ -216,6 +216,10 @@ public class ModRoles {
     public static final ResourceLocation PSYCHOLOGIST_ID = Noellesroles.id("psychologist");
     public static final ResourceLocation PHOTOGRAPHER_ID = Noellesroles.id("photographer");
     public static final ResourceLocation PAINTER_ID = Noellesroles.id("painter");
+    // 雕刻家角色 ID - 乘客阵营
+    public static final ResourceLocation SCULPTOR_ID = Noellesroles.id("sculptor");
+    // 守夜人角色 ID - 乘客阵营
+    public static final ResourceLocation NIGHTWATCHMAN_ID = Noellesroles.id("nightwatchman");
     public static ResourceLocation ELF_ID = Noellesroles.id("elf");
     public static ResourceLocation WIND_YAOSE_ID = Noellesroles.id("wind_yaose");
     public static ResourceLocation CHEF_ID = Noellesroles.id("chef");
@@ -2517,6 +2521,46 @@ public class ModRoles {
             false // 不隐藏计分板
     )).setComponentKey(PainterPlayerComponent.KEY).setCanSeeCoin(true).setDefaultMax(1)
             .setDefaultEnableNeededPlayerCount(12)
+            .setDefaultEnableChance(5000);
+
+    /**
+     * 雕刻家角色
+     * - 属于乘客阵营 (isInnocent = true)
+     * - 不能使用杀手能力 (canUseKiller = false)
+     * - 真实心情系统、标准冲刺时间、显示计分板
+     * - 雕刻家直觉：能看到场上所有石料与雕像假人的位置（穿墙轮廓）
+     * - 自带 3 点耐久的雕刻工具；商店可购买石料（100）和雕刻工具（150）
+     * - 盯着一名玩家看 10 秒即可记录他的长相
+     * - 把石料放在地上（两格高的石头），手持雕刻工具右键石料，
+     *   从已记录长相中选择一个，石料变成该玩家外观的雕像假人
+     * - 雕像假人不可摧毁；被刀命中时刀正常掉耐久、不结算击杀奖励，
+     *   并全服播报「玩家 xxx 用刀击中了 雕像假人」
+     * - 每局开始 / 结束会清理场上残留的石料与雕像
+     */
+    public static SRERole SCULPTOR = TMMRoles.registerRole(new SculptorRole(
+            SCULPTOR_ID,
+            new Color(148, 143, 132).getRGB() // 石灰色 - 代表雕刻与石材
+    )).setCanSeeCoin(true)
+            .setRoleData(org.agmas.noellesroles.role_data.innocence.SculptorRoleData::new)
+            .setDefaultMax(1)
+            .setDefaultEnableChance(5000);
+
+    /**
+     * 守夜人角色
+     * - 属于乘客阵营 (isInnocent = true)
+     * - 不能使用杀手能力 (canUseKiller = false)
+     * - 真实心情系统、标准冲刺时间、显示计分板
+     * - 技能「庇护」（G）：花费 150 金币、冷却 90 秒，在下一轮黑灯开始前对准一名存活玩家使用
+     * - 黑灯开始时，被庇护者进入静止状态：无法移动、无法使用道具、无法被击杀
+     * - 若被庇护者自己使用关灯：消耗庇护使本次黑灯立刻无效，并得知其职业身份
+     * - 每名玩家只能被庇护一次
+     */
+    public static SRERole NIGHTWATCHMAN = TMMRoles.registerRole(new NightwatchmanRole(
+            NIGHTWATCHMAN_ID,
+            new Color(52, 73, 120).getRGB() // 深夜蓝 - 守夜与黑灯
+    )).setCanSeeCoin(true)
+            .setRoleData(org.agmas.noellesroles.role_data.innocence.NightwatchmanRoleData::new)
+            .setDefaultMax(1)
             .setDefaultEnableChance(5000);
 
     // 杀手阵营角色

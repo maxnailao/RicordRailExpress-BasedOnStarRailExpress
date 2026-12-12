@@ -1395,6 +1395,25 @@ public class ModItems {
             "pliers", TOOLS_GROUP);
 
     /**
+     * 雕刻工具（雕刻家专属）
+     * - 3 点耐久；右键找地上的石料，选择已记录的长相进行雕刻
+     * - 每次雕刻消耗 1 点耐久
+     */
+    public static final Item SCULPTOR_TOOL = register(
+            new org.agmas.noellesroles.content.item.SculptorToolItem(
+                    new Item.Properties().stacksTo(1).durability(3)),
+            "sculptor_tool", TOOLS_GROUP);
+
+    /**
+     * 雕刻石料（雕刻家专属）
+     * - 右键地面放置一块两格高的未雕刻石头
+     */
+    public static final Item SCULPTOR_STONE = register(
+            new org.agmas.noellesroles.content.item.SculptorStoneItem(
+                    new Item.Properties().stacksTo(16)),
+            "sculptor_stone", ROLE_ITEMS_GROUP);
+
+    /**
      * 开灯
      * - 立即结束关灯时间并清除全场黑暗与失明药水效果
      * - 未处于关灯时间无法购买

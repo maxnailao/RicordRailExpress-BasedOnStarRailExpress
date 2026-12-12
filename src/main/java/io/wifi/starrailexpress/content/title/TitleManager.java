@@ -42,7 +42,66 @@ public final class TitleManager {
 
     /** 称号对应的队伍名 */
     public static String teamNameFor(Title title) {
-        return TEAM_NAMES.computeIfAbsent(title.id(), id -> TEAM_PREFIX + id);
+        return teamNameFor(title.id());
+    }
+
+    /** 称号 id 对应的队伍名 */
+    public static String teamNameFor(String titleId) {
+        return TEAM_NAMES.computeIfAbsent(titleId, id -> TEAM_PREFIX + id);
+    }
+
+    /**
+     * 按 id 找称号定义：**先查内置特殊称号**（{@link SpecialTitles}），再查管理员创建的定义表。
+     *
+     * <p>特殊称号不在 {@link TitleSavedData} 里（它是代码定义的），所以所有"这个 id 是什么称号"
+     * 的地方都必须走这里，否则会把特殊称号当成已删除。
+     */
+    @Nullable
+    public static Title resolve(MinecraftServer server, @Nullable String titleId) {
+        if (titleId == null) {
+            return null;
+        }
+        SpecialTitle special = SpecialTitles.get(titleId);
+        if (special != null) {
+            return special.asTitle();
+        }
+        return TitleSavedData.get(server).get(titleId);
+    }
+
+    /**
+     * 取玩家**装备中**的称号组件（不经过记分板队伍）。
+     *
+     * <p>为什么需要它：MC 里一个玩家同时只能在一个队伍里，而
+     * {@link SREMurderGameMode} 开局会把所有人拉进 {@code harpymodloader_game}，
+     * 称号队伍就被顶掉了 —— 此时队伍前缀读不到称号，但玩家组件里仍记着装备的 id。
+     * {@code PlayerPrefixMixin} 用它兜底，保证**聊天（公屏）**里的名字始终带称号。
+     *
+     * <p>服务端数据最准；客户端因为 CCA 会把玩家组件同步给跟踪者，
+     * 对**其他玩家**通常也能读到（还没同步时返回 {@code null}，安全退化）。
+     */
+    @Nullable
+    public static MutableComponent equippedComponent(Player player) {
+        if (player == null) {
+            return null;
+        }
+        try {
+            String id = TitlePlayerComponent.KEY.get(player).getEquipped();
+            if (id == null) {
+                return null;
+            }
+            SpecialTitle special = SpecialTitles.get(id);
+            if (special != null) {
+                return special.spacedBadge();
+            }
+            // 普通称号：服务端查存档定义表，客户端查服务端推下来的定义缓存
+            Title title = player instanceof ServerPlayer serverPlayer
+                    ? TitleSavedData.get(serverPlayer.getServer()).get(id)
+                    : TitleClientCache.get(id);
+            return title == null ? null : title.spacedComponent();
+        } catch (Throwable ignored) {
+            // 组件还没挂上（登录早期 / 未同步）时不要影响名字显示
+            return null;
+        }
     }
 
     /**
@@ -62,7 +121,10 @@ public final class TitleManager {
         String playerName = player.getScoreboardName();
         TitlePlayerComponent comp = TitlePlayerComponent.KEY.get(player);
         String equippedId = comp.getEquipped();
-        Title title = equippedId == null ? null : data.get(equippedId);
+        // 特殊称号是代码里注册的，不在 data 里；先查它，再查管理员创建的定义表。
+        SpecialTitle special = SpecialTitles.get(equippedId);
+        Title title = special != null ? special.asTitle()
+                : (equippedId == null ? null : data.get(equippedId));
 
         // 称号不存在（被管理员删了）→ 当作没装备
         if (title == null) {
@@ -80,7 +142,16 @@ public final class TitleManager {
         }
         // 文本 + 颜色写在队伍上
         // prefix 显示在名字前，suffix 显示在名字后；方向由创建称号时决定。
-        if (title.suffix()) {
+        // 特殊称号：前缀换成图片徽章（位图字体字形），文本只用于列表/回执。
+        if (special != null) {
+            if (special.suffix()) {
+                team.setPlayerPrefix(Component.empty());
+                team.setPlayerSuffix(special.spacedBadge());
+            } else {
+                team.setPlayerPrefix(special.spacedBadge());
+                team.setPlayerSuffix(Component.empty());
+            }
+        } else if (title.suffix()) {
             team.setPlayerPrefix(Component.empty());
             team.setPlayerSuffix(title.spacedComponent());
         } else {
@@ -163,10 +234,11 @@ public final class TitleManager {
     /** 供命令/界面把称号文本渲染成带颜色的组件 */
     @Nullable
     public static Component describe(TitleSavedData data, @Nullable String titleId) {
-        if (data == null || titleId == null) {
+        if (titleId == null) {
             return null;
         }
-        Title t = data.get(titleId);
+        SpecialTitle special = SpecialTitles.get(titleId);
+        Title t = special != null ? special.asTitle() : (data == null ? null : data.get(titleId));
         return t == null ? null : t.component();
     }
 
