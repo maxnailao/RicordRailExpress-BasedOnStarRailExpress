@@ -376,11 +376,13 @@ public class SkinManagementScreen extends Screen {
         int buttonHeight = isCompact ? 16  : 20;
         int buttonY      = screenHeight - (isCompact ? 22 : 36);
         int buttonSpacing = 16;
+        // 三个按钮：刷新 / 贴纸 / 返回
+        int startX = (screenWidth - buttonWidth * 3 - buttonSpacing * 2) / 2;
 
         refreshButton = ModernButton.builder(
                 Component.translatable("screen.sre.skins.refresh"),
                 button -> refreshSkinPanels())
-                .pos((screenWidth - buttonWidth * 2 - buttonSpacing) / 2, buttonY)
+                .pos(startX, buttonY)
                 .size(buttonWidth, buttonHeight)
                 .accentBar()
                 .build();
@@ -388,10 +390,39 @@ public class SkinManagementScreen extends Screen {
                 Component.translatable("screen.sre.skins.refresh_tooltip")));
         addRenderableWidget(refreshButton);
 
+        // 贴纸工作台入口：只在手持刀 / 手枪 / 球棒时可用，打开后仍回到本界面
+        net.minecraft.world.item.ItemStack stickerTarget = ItemStack.EMPTY;
+        boolean stickerOffhand = false;
+        if (player != null) {
+            stickerTarget = player.getMainHandItem();
+            if (!io.wifi.starrailexpress.content.sticker.StickerHelper.isStickerable(stickerTarget)) {
+                stickerTarget = player.getOffhandItem();
+                stickerOffhand = true;
+            }
+        }
+        final net.minecraft.world.item.ItemStack editStack = stickerTarget;
+        final boolean editOffhand = stickerOffhand;
+        Button stickerButton = ModernButton.builder(
+                Component.translatable("screen.sre.stickers.open"),
+                button -> {
+                    if (io.wifi.starrailexpress.content.sticker.StickerHelper.isStickerable(editStack)) {
+                        this.minecraft.setScreen(new StickerEditorScreen(editStack, editOffhand, this));
+                    }
+                })
+                .pos(refreshButton.getX() + buttonWidth + buttonSpacing, buttonY)
+                .size(buttonWidth, buttonHeight)
+                .accentBar()
+                .build();
+        stickerButton.active = io.wifi.starrailexpress.content.sticker.StickerHelper
+                .isStickerable(stickerTarget);
+        stickerButton.setTooltip(Tooltip.create(
+                Component.translatable("screen.sre.stickers.open.tooltip")));
+        addRenderableWidget(stickerButton);
+
         backButton = ModernButton.builder(
                 Component.translatable("screen.sre.skins.back"),
                 button -> this.onClose())
-                .pos(refreshButton.getX() + buttonWidth + buttonSpacing, buttonY)
+                .pos(stickerButton.getX() + buttonWidth + buttonSpacing, buttonY)
                 .size(buttonWidth, buttonHeight)
                 .accentBar()
                 .build();

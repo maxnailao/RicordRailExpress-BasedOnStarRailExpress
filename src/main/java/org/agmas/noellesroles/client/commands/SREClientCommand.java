@@ -56,6 +56,31 @@ public class SREClientCommand {
                 ClientScheduler.schedule(io.wifi.starrailexpress.mapsystem.client.MapEditorClient::openWorkbench, 1);
                 return 1;
               }))
+              // 贴纸工作台：对当前手持的刀 / 手枪 / 球棒编辑贴纸（主手优先，主手不可贴则看副手）
+              .then(ClientCommandManager.literal("stickers").executes(ctx -> {
+                var player = ctx.getSource().getPlayer();
+                if (player == null) {
+                  return 0;
+                }
+                boolean offhand = false;
+                net.minecraft.world.item.ItemStack target = player.getMainHandItem();
+                if (!io.wifi.starrailexpress.content.sticker.StickerHelper.isStickerable(target)) {
+                  target = player.getOffhandItem();
+                  offhand = true;
+                  if (!io.wifi.starrailexpress.content.sticker.StickerHelper.isStickerable(target)) {
+                    ctx.getSource().sendError(
+                        Component.translatable("sre.command.stickers.need_item")
+                            .withStyle(ChatFormatting.RED));
+                    return 0;
+                  }
+                }
+                final net.minecraft.world.item.ItemStack editTarget = target;
+                final boolean editOffhand = offhand;
+                ClientScheduler.schedule(() -> ctx.getSource().getClient()
+                    .setScreen(new io.wifi.starrailexpress.client.gui.screen.StickerEditorScreen(
+                        editTarget, editOffhand, null)), 1);
+                return 1;
+              }))
               .then(ClientCommandManager.literal("customblock").executes(ctx -> {
                 ClientScheduler.schedule(() -> ctx.getSource().getClient().setScreen(
                     new io.wifi.starrailexpress.customblock.CustomBlockManageScreen(

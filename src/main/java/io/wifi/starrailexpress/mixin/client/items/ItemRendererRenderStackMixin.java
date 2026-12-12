@@ -52,6 +52,7 @@ public class ItemRendererRenderStackMixin {
     private void sre$captureStack(@Nullable ItemStack stack, ItemDisplayContext context, boolean leftHand,
             PoseStack poseStack, MultiBufferSource buffer, int packedLight, int packedOverlay, BakedModel model,
             CallbackInfo ci) {
+        GeneralModel.resetStickerFrontZ();
         GeneralModel.pushCurrentRenderStack(stack);
     }
 
