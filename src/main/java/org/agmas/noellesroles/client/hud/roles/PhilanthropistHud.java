@@ -27,7 +27,7 @@ public final class PhilanthropistHud {
             int width = Math.max(102, font.width(value) + font.width(protection) + 16);
             int right = gui.guiWidth() - 10;
             int left = right - width;
-            int y = gui.guiHeight() - 54;
+            int y = gui.guiHeight() - (left - 5 < gui.guiWidth() / 2 + 96 ? 82 : 54);
             int accent = charges > 0 ? GOLD : 0xFFB8A98B;
             gui.fill(left - 5, y - 4, right + 5, y + 20, 0xA0191712);
             gui.fill(left - 5, y - 4, left - 3, y + 20, accent);
