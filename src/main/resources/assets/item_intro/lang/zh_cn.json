@@ -128,6 +128,7 @@
   "item.noellesroles.toxin.desc": "一次性用品，远程武器，右键对玩家使用，可以使瞄准的玩家中毒。",
   "item.noellesroles.catalyst.desc": "毒师职业专属道具，右键使所有进入中毒状态的玩家死亡。",
   "item.noellesroles.bandit_revolver.desc": "强盗和刽子手使用的手枪，射程更近。",
+  "item.noellesroles.throwing_axe.desc": "强盗的蓄力投掷武器。按住右键蓄力0.8秒后松手投掷，飞斧直线飞行，最多穿透并击杀2名玩家，随后撞墙钉住5秒后消失。蓄力不足0.8秒松手则不发射；非创造模式下投掷即消耗，并进入3秒冷却。",
   "item.noellesroles.stalker_knife.desc": "潜行者职业二阶段专属武器。右键蓄力刺击击杀目标，击杀后增加二阶段进度。蹲下右键可快速蓄力。具有10秒攻击冷却。",
   "item.noellesroles.stalker_knife_offhand.desc": "潜行者职业二阶段专属武器。右键蓄力刺击击杀目标，击杀后增加二阶段进度。蹲下右键可快速蓄力。具有10秒攻击冷却。",
   "item.stupid_express.jerry_can.desc": "纵火犯开局持有的道具，右键玩家可给对方浇上汽油，每次使用后需要等待一段时间冷却；给新的玩家浇油会获得金币，重复浇同一个人不会再获得金币",
