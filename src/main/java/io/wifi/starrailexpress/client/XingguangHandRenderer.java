@@ -79,11 +79,11 @@ public final class XingguangHandRenderer {
     // ===== 血狱棘骸（传承枪皮）物品空间落点旋钮 =====
     // 枪模在 renderItem TAIL 时 display 已被 pop，物品空间原点≈握枪的拳心；
     // 手模先放在原点，进游戏按「手是否咬住握把」微调 X/Y/Z 与 rotY。
-    // 实测手部轴：X=垂直（正=上/负=下）、Y=水平（正=右/负=左）、Z=深度。
-    // 由当前 firstperson display[-3.60,-3.20,-7.532]/0.65 反推握把相对拳心：
-    // 上 +0.07、右 +0.007、深度 +0.086。
-    private static float XUEYU_HAND_X = 0.07F;
-    private static float XUEYU_HAND_Y = -0.097F;
+    // 实测手部轴：X=水平（正=右/负=左）、Y=垂直（正=上/负=下）、Z=深度。
+    // 由 firstperson display[-3.60,-3.20,-7.532]/0.65 反推握把相对拳心：
+    // 右 +0.07、上 +0.007、深度 +0.086；当前在握把基础上左移 0.037。
+    private static float XUEYU_HAND_X = 0.033F;
+    private static float XUEYU_HAND_Y = 0.007F;
     private static float XUEYU_HAND_Z = 0.086F;
     private static float XUEYU_HAND_SCALE = 0.60F;
     private static float XUEYU_HAND_ROT_Y = 0.0F;
