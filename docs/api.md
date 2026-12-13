@@ -77,6 +77,7 @@
 9. [皮肤系统 / Skin System](#皮肤系统--skin-system)
    - [ItemSkinManager — 皮肤工具类](#itemskinmanager--皮肤工具类)
    - [注册自定义皮肤](#注册自定义皮肤)
+   - [贴纸系统 / Sticker System](#贴纸系统--sticker-system)
    - [变形 API / Morph API](#变形-api--morph-api)
    - [实体伪装 API / Entity Disguise API](#实体伪装-api--entity-disguise-api)
 10. [事件系统 / Event System](#事件系统--event-system)
@@ -1127,6 +1128,71 @@ ItemSkinManager.QualityColor.EPIC         // 0xFFAA55FF 紫色
 ItemSkinManager.QualityColor.LEGENDARY    // 0xFFFFAA55 金色
 ItemSkinManager.QualityColor.UNBELIEVABLE // 0xFFFF3F3F 红色
 ```
+
+---
+
+## 贴纸系统 / Sticker System
+
+**包 / Package:** `io.wifi.starrailexpress.content.sticker`（数据层）、
+`io.wifi.starrailexpress.client.sticker`（渲染层）、
+`io.wifi.starrailexpress.client.gui.screen.StickerEditorScreen`（编辑界面）。
+
+贴纸是「贴在刀 / 手枪 / 球棒正面」的 PNG 贴花：一件道具最多 **3 张**，可调位置、大小、旋转，
+和皮肤互相独立（有皮肤也能贴），**切换皮肤时该类型武器上的贴纸会被自动清空**。
+
+### 数据 / Data
+
+| 类型 | 说明 |
+|---|---|
+| `SREDataComponentTypes.STICKERS` | `DataComponentType<List<StickerPlacement>>`，持久化 + 网络同步 |
+| `StickerPlacement(id, x, y, size, rotation)` | `x/y` 是道具平面坐标 `0..1`（`y` 向上），`size` 是边长（道具宽度 = 1），`rotation` 是逆时针角度 |
+| `StickerPlacement.MAX_PER_ITEM` | 3 |
+| `StickerCatalog.all()` | 贴纸目录（ID + 强调色）；贴图 = `starrailexpress:sticker/<id>`，名字 = `sre.sticker.<id>.name` |
+| `StickerHelper` | 读写 / 校验组件、判断能否贴、换肤清空 |
+
+```java
+// 读
+List<StickerPlacement> stickers = StickerHelper.get(stack);
+
+// 写（自动过滤未知 ID、夹紧数值、截断到 3 张；空列表会移除组件）
+StickerHelper.set(stack, List.of(
+        new StickerPlacement("star", 0.35F, 0.62F, 0.28F, 0F)));
+
+// 能不能贴（刀 / 手枪 / 球棒这一族武器；手雷、帽子、弓弩、投掷物不算）
+boolean ok = StickerHelper.isStickerable(stack);
+```
+
+> 坐标是**模型坐标**，不是屏幕坐标：`(0.5, 0.5)` 是道具正中心，`(0, 0)` 是左下角。
+> 渲染时贴纸平面落在模型最前面的 Z（2D 物品约 `0.53125`，3D 皮肤由 `GeneralModel` 烘焙时量出），
+> 因而在 GUI / 物品栏 / 手持时都朝向玩家、不会被模型盖住。
+
+### 渲染 / Rendering
+
+`StickerItemRendererMixin` 在 `ItemRenderer.render` 的 `popPose()` 之前叠加贴纸：
+此时 pose 已经处在「顶点 `[0,1]³`、已 `translate(-0.5)`」的物品本地空间，直接按模型坐标画即可。
+渲染层用 `StickerRenderTypes.sticker(texture)`（`entityCutoutNoCullZOffset`：镂空 + 双面 + 深度偏移）。
+
+编辑界面用 `StickerItemRenderer.beginPreview(stack, stickers)` / `endPreview()`
+在不写物品组件的前提下预览「还没保存」的贴纸；预览只影响渲染，不发包。
+
+### 网络 / Network
+
+`StickerSaveC2SPayload(boolean offhand, String itemId, List<StickerPlacement>)`（C2S）：
+客户端只发位置数据（附带打开界面时的物品注册 ID，防止界面开着时换了手持物），
+服务端在 `StickerHelper` 里重新校验后再写组件，
+组件本身由原版容器同步回客户端（不需要额外 S2C 包）。
+
+### 打开编辑界面 / Opening the editor
+
+- 客户端命令：`/sre:client stickers`（主手优先，主手不能贴则看副手）；
+- 皮肤管理界面（`SkinManagementScreen`）底部新增「贴纸」按钮，手持可贴武器时可用。
+
+### 加一张新贴纸 / Adding a sticker
+
+1. 放 PNG：`assets/starrailexpress/textures/sticker/<id>.png`（建议 64×64、透明底；
+   可用 `tools/gen_stickers.py` 生成同风格的模切贴纸）；
+2. 在 `StickerCatalog.STICKERS` **末尾**追加 `new Sticker("<id>", 0xFFRRGGBB)`（ID 已发布就不要改）；
+3. 三份语言文件补 `sre.sticker.<id>.name`。
 
 ---
 

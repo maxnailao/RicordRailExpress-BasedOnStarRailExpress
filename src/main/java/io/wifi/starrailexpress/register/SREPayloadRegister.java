@@ -113,6 +113,10 @@ public class SREPayloadRegister {
         PayloadTypeRegistry.playS2C().register(SyncMapConfigPayload.ID, SyncMapConfigPayload.CODEC);
         PayloadTypeRegistry.playS2C().register(TriggerScreenEdgeEffectPayload.ID, TriggerScreenEdgeEffectPayload.CODEC);
         PayloadTypeRegistry.playC2S().register(UpdateSkinSelectedPayload.ID, UpdateSkinSelectedPayload.CODEC);
+        // 贴纸系统：客户端保存某只手上道具的贴纸（服务端校验后写物品组件）
+        PayloadTypeRegistry.playC2S().register(
+                io.wifi.starrailexpress.network.StickerSaveC2SPayload.ID,
+                io.wifi.starrailexpress.network.StickerSaveC2SPayload.CODEC);
         PayloadTypeRegistry.playC2S().register(UpdateNameTagSelectedPayload.ID, UpdateNameTagSelectedPayload.CODEC);
         PayloadTypeRegistry.playS2C().register(RemoveStatusBarPayload.ID, RemoveStatusBarPayload.CODEC);
         PayloadTypeRegistry.playC2S().register(AdminInspectRequestC2SPayload.ID, AdminInspectRequestC2SPayload.CODEC);

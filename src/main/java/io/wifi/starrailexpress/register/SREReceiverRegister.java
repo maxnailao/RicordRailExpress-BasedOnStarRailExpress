@@ -50,6 +50,8 @@ public class SREReceiverRegister {
 
         UpdateSkinSelectedPayload.registerReceiver();
         UpdateNameTagSelectedPayload.registerReceiver();
+        // 贴纸系统：保存手持武器的贴纸
+        io.wifi.starrailexpress.network.StickerSaveC2SPayload.registerReceiver();
         // 服务端处理客户端投票包
         ServerPlayNetworking.registerGlobalReceiver(VoteCastC2SPacket.TYPE, (packet, context) -> {
             VoteManager.handleVoteCast(context.player(), packet.optionIndices());
