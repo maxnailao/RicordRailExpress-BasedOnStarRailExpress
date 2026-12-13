@@ -1,0 +1,227 @@
+{
+  "id": "f1c887c4-0064-44d6-acd7-e8eab2521d83",
+  "title": "试验品-以功能导向的建筑结构设计与内饰",
+  "version": "1.0.0.1",
+  "author": "byebye2",
+  "license": "MIT",
+  "source": "",
+  "sha256": "10745c5ee7f21e7097efad0228dafdd4c3c02522bfc517bc82d43be7d89b7802",
+  "files": [
+    {
+      "path": "_selftest/selftest.js",
+      "sha256": "b9ba0348c5832c7c836e4f2f35127f9d832177bd2eaff7a891fbf2e30e047e04"
+    },
+    {
+      "path": "audit-kit.md",
+      "sha256": "772d0f96accb90eba699379960faa474b411f7bb415b2468cef44d3ee13e39d4"
+    },
+    {
+      "path": "building-system.md",
+      "sha256": "444aaca6732a2c085b72145957f8dad37b5d01e7d7935cf94e7d1722f668d62e"
+    },
+    {
+      "path": "LICENSE",
+      "sha256": "927ac37aef71bbdabff0036eadf89694c750f271e38133737fd140c699bb5b65"
+    },
+    {
+      "path": "NOTICE",
+      "sha256": "3b34fb24dc0a28ced697affb1ef0f2c8d032d2b0ec0271586ef7fe588c21a682"
+    },
+    {
+      "path": "README-CHANGES.md",
+      "sha256": "87e84307ddaeae92aae73d85b64609ea0194dea5c100b050013c772e1fc4646b"
+    },
+    {
+      "path": "reference/architecture-basics.md",
+      "sha256": "57225342e93a555f141e871c3685e51940a8503dfb2b87615436c644e6fae5f5"
+    },
+    {
+      "path": "reference/decor-by-room.md",
+      "sha256": "2278babba74b5d1d2c83158890708293382c43bd1e9fab5ba468bbf57bdcce12"
+    },
+    {
+      "path": "reference/decoration.md",
+      "sha256": "4cc2cb76a2b8d2440f31e7cfe874a42718fd8ea5fa50b5faf1eda129d4425f40"
+    },
+    {
+      "path": "reference/detail-criteria.md",
+      "sha256": "282b6a12fff172542ac148add10997553d928e1ef90e922729b414c84a0edef8"
+    },
+    {
+      "path": "reference/material-map.md",
+      "sha256": "3b85363415d2c495f03424be6122e89c098b23c34af73707e74876711077dedf"
+    },
+    {
+      "path": "reference/program.md",
+      "sha256": "b3ed2463e751d03482e512e752a10d3ec742f3aec25a7d314510f84c347d55c8"
+    },
+    {
+      "path": "reference/text-to-building.md",
+      "sha256": "00e422c9477f53bdccdf733855c45dd09d661ad070e3344aeefd7cc28dc83348"
+    },
+    {
+      "path": "SKILL.md",
+      "sha256": "cfc070370279922e44ffb55cb47b340189a87349749005c1798a552760791b61"
+    },
+    {
+      "path": "toolkit/_blocks1201.part1.json",
+      "sha256": "f5310201abdd956a4f73ec13488d03467bf8674b8b56a4f0c62b51a91a501883"
+    },
+    {
+      "path": "toolkit/_blocks1201.part2.json",
+      "sha256": "97c2011debff76f682bbc52efdb21a6e2a381d3e31c52d058080e8cff2a03212"
+    },
+    {
+      "path": "toolkit/_blocks1201.part3.json",
+      "sha256": "68dff608ad373634eb4ae0909f25d110bf32861c009c386281e7edc67caa7f77"
+    },
+    {
+      "path": "toolkit/_blocks1201.part4.json",
+      "sha256": "6afbb3597ffcc75232c50d6a00353b151304bc0ba64e5dca15c860f2a3ef016c"
+    },
+    {
+      "path": "toolkit/build-golden.form-target.json",
+      "sha256": "cae61fb546f4f2a294f3d07555a8042063e2461774ae93d543fde4160158674f"
+    },
+    {
+      "path": "toolkit/check_access.js",
+      "sha256": "8c81335af111dbb76b83eb707541a478b220e3faaa6743d2ca80071f2ae0a9e1"
+    },
+    {
+      "path": "toolkit/check_density.js",
+      "sha256": "1e16c1187b06b86b2cee3a6414fce15a323000960a19608429aa6b22ddde00ad"
+    },
+    {
+      "path": "toolkit/check_detail.js",
+      "sha256": "925147b5bcfb3f0c68a191b227a74dd395917ac11a69764bf76f82beeacc28c3"
+    },
+    {
+      "path": "toolkit/check_float.js",
+      "sha256": "6f518bdd2a37b79385b8fec44301383b627286d663695e9aa11f0e98f9c37517"
+    },
+    {
+      "path": "toolkit/check_form.js",
+      "sha256": "1810b1e3925d52850e346759113b2decb4bb74ed2b39f44bdcba26f51865848e"
+    },
+    {
+      "path": "toolkit/check_program.js",
+      "sha256": "c9e50602aafde8e487641712c1168dcf84969396d4e46f9585b35c9f35c2c8cc"
+    },
+    {
+      "path": "toolkit/check_redundant.js",
+      "sha256": "9a71d08561df8f3af99f50485d8b0503d04a898ffa834e9713e74507c9c0ded6"
+    },
+    {
+      "path": "toolkit/check_shaft.js",
+      "sha256": "c111ab56006c479aa3b7cbc15fddd9fea20dcd6c3daa59f1587335819ff6f2db"
+    },
+    {
+      "path": "toolkit/check_voxel.js",
+      "sha256": "2eb5fa568449866132a8b4e5fe6a267f48ff5ff1e73fd31e4dae12f132baea42"
+    },
+    {
+      "path": "toolkit/cut.js",
+      "sha256": "abbb56220415ea403ed272a326107dd6d63cf7f14ac8c2aef5b29701cbf1827c"
+    },
+    {
+      "path": "toolkit/example-city.js",
+      "sha256": "8d6c48c05db10aa0172b750441028d0f076d42bf57e6a9cc35c11a0c97581a46"
+    },
+    {
+      "path": "toolkit/form-target.json",
+      "sha256": "a6f302b9a6ed6b2b1a3d3c02c1d957bae835d04ff2e2ac5179ef01cc8baeff12"
+    },
+    {
+      "path": "toolkit/form-target.template.json",
+      "sha256": "f7affc9efbdba4b7ddaefc57b8e89a5e66ab1373fb30b79314d6a01ff28a2395"
+    },
+    {
+      "path": "toolkit/golden-demo.js",
+      "sha256": "4d2b16fd16bc65fed81400b834dafabdd94a33225f436794b4fb16007c421088"
+    },
+    {
+      "path": "toolkit/harness.js",
+      "sha256": "525fe87a0cb527b45879c0ffe7ef5130496f92dba034ce663fb4fc07374f5977"
+    },
+    {
+      "path": "toolkit/lib/core.js",
+      "sha256": "85ad9f5a52c0722b91ae302409cc95f05080b825f9c0aad6c9a6de738fa59158"
+    },
+    {
+      "path": "toolkit/lib/decor.js",
+      "sha256": "7a34f16e076889cafe8a4e5b688bd470a649bcbad4f557137e60b54d3cebefaf"
+    },
+    {
+      "path": "toolkit/lib/furniture-meta.js",
+      "sha256": "4fc038b2e2cc84920e883607588aeca32a83f1d4d3005b2b40d9bcbdb607683f"
+    },
+    {
+      "path": "toolkit/lib/furniture.js",
+      "sha256": "214854a32ad02b174c9ed80ccb07959b99ef47b0345230dc4a64f02d09bd4a3c"
+    },
+    {
+      "path": "toolkit/lib/hall.js",
+      "sha256": "f0ca7ad150ef2a6cd0d7ad4bd4d2ee07091a0abc15b2a4d99325cf42ad54eeb9"
+    },
+    {
+      "path": "toolkit/lib/program.js",
+      "sha256": "6b65b7a125b20d4d7c5a1fa3b1a8511ae1fd2781cfe44da08434862cdb1d2cf3"
+    },
+    {
+      "path": "toolkit/lib/ring.js",
+      "sha256": "215cea4e8357fcbea373c405e3acff64ac15cb53dd21cd229501a721bb24703c"
+    },
+    {
+      "path": "toolkit/lib/rooms.js",
+      "sha256": "b70d8fe7ee221616abe3bf0162cb4866ee99e8b7e054dd3553d4a5253a8fc99d"
+    },
+    {
+      "path": "toolkit/lib/windowfix.js",
+      "sha256": "dd9f331bab6dfd89e5568b54f486bd862c091893862879f600ea64088afd65e0"
+    },
+    {
+      "path": "toolkit/make.js",
+      "sha256": "792bd7aa55a6a18244a94bb04dc946777eb1d1f9f8d11897c124ca2242d495f1"
+    },
+    {
+      "path": "toolkit/README.md",
+      "sha256": "41ec0b01d4f15ae814027a1ddcc1933a17b2a3e0454ca464573a3126f160f358"
+    },
+    {
+      "path": "toolkit/rooms-demo.js",
+      "sha256": "e5087a5cc7e07baaf35c91e79a8dae80336fd483a423f24cade177af57a9bddd"
+    },
+    {
+      "path": "toolkit/section.js",
+      "sha256": "261d11bb325ea48fd54bea3b30d5d3b82d43d9e46aa79ff77cc3f9686c8587c7"
+    },
+    {
+      "path": "toolkit/split-blocks.js",
+      "sha256": "89a0863f0dd30157c9fac89cbedb83431574d07b2c52c0ac00c8a5b363629ee1"
+    },
+    {
+      "path": "toolkit/verify.js",
+      "sha256": "c4d72b95424fbbd7f54991771914c301e4509ec225b5cd20f3d7a43059c9b231"
+    },
+    {
+      "path": "toolkit/view.js",
+      "sha256": "e729c9e6786b04da6fdf7a3d2f179d3ac9493ab8973da1030f8c62c9ae8405e0"
+    },
+    {
+      "path": "toolkit/walk-check.js",
+      "sha256": "4cbbd282e4a99fd0eaa9c33852c9e9364a3f776e6b790c9026fe4cd610ee072b"
+    },
+    {
+      "path": "v2-reference-workflow/SKILL.md",
+      "sha256": "bde8b6ac8c1aac6440a97f53e4404be2b35759140106357c08fa24037f69084b"
+    },
+    {
+      "path": "v3-text-to-building/SKILL.md",
+      "sha256": "ed57239ee93dceb389865811af0a64f536b201613267fef884d68fc3cbab527e"
+    },
+    {
+      "path": "visual-review.md",
+      "sha256": "03f69d1f7959218e83e3a3f991649bb3e2f919ed48e9073bf2f897e3bd8587ce"
+    }
+  ]
+}

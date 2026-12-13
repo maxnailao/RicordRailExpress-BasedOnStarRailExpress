@@ -5186,7 +5186,7 @@
   "hud.noellesroles.kidnapped.escape_need_lockpick": "挣脱就绪：主手持撬锁器保持 5 秒即可挣脱",
   "hud.noellesroles.kidnapped.escape_ready": "正在撬锁：%ss 后挣脱",
   "hud.noellesroles.kidnapped.rescue_cd": "队友救援解锁：%ss",
-  "hud.noellesroles.kidnapped.rescue_ready": "等待队友潜行右键救援",
+  "hud.noellesroles.kidnapped.rescue_ready": "等待队友潜行靠近救援（或潜行右键）",
   "hud.noellesroles.kidnapped.rescue_progress": "正在被解救：%ss",
   "message.noellesroles.kidnapped.rescue_started_rescuer": "正在为队友解开绳索，保持潜行并留在人质身边 %s 秒",
   "message.noellesroles.kidnapped.rescue_started_victim": "队友正在为你解开绳索，还需 %s 秒",

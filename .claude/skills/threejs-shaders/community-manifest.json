@@ -1,0 +1,23 @@
+{
+  "id": "ed42bacb-877b-4302-baa6-969d9a628d1d",
+  "title": "光影数学 · GLSL 着色器参考",
+  "version": "2026.11.11",
+  "author": "工坊管理员",
+  "license": "MIT",
+  "source": "https://github.com/CloudAI-X/threejs-skills/tree/0e181866f095b5f06d005133876e926515390d95/skills/threejs-shaders",
+  "sha256": "c301a211b4f91f435653ac99ba70a940793fe2d588f856143b33e08bcb18da79",
+  "files": [
+    {
+      "path": "LICENSE",
+      "sha256": "1d626e80eebd5a1779cc97af3951d8002a0ecd6a6fe01ccd5262dc53fb389cf8"
+    },
+    {
+      "path": "NOTICE",
+      "sha256": "c14de1fba7aa15c9ab969533b8f5f76ffd6a6e7d9bc91559d555a0d8b7582ea0"
+    },
+    {
+      "path": "SKILL.md",
+      "sha256": "8dc55ed6cc348abaad60851ae9f3f5ebcc6e3027dd7f7a55acc1832c73f11bca"
+    }
+  ]
+}

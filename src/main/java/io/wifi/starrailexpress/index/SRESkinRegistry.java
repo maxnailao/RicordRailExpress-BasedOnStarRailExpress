@@ -95,6 +95,7 @@ public final class SRESkinRegistry {
         registerSkin(SkinTypes.REVOLVER, "revolver_jianshouzhe", QualityColor.UNBELIEVABLE); // 坚守者之怒（神话，双形态）
         registerSkin(SkinTypes.REVOLVER, "revolver_jianshouzhe_1", QualityColor.UNBELIEVABLE); // 形态1（内部）
         registerSkin(SkinTypes.REVOLVER, "revolver_jianshouzhe_2", QualityColor.UNBELIEVABLE); // 形态2（内部）
+        registerSkin(SkinTypes.REVOLVER, "revolver_xueyujihai", QualityColor.LEGACY); // 血狱棘骸（传承，首把 3D 枪皮）
 
         // ═══════════════════════════════════════════════════════════════════
         // BAT（球棒）皮肤 — 仅保留有贴图+模型资源的皮肤

@@ -1,0 +1,27 @@
+{
+  "id": "d9d04038-8b37-4a0e-b9fb-3c9874e7035d",
+  "title": "Blockbench · 纹理与 UV",
+  "version": "2026.11.11",
+  "author": "工坊管理员",
+  "license": "Apache-2.0",
+  "source": "https://github.com/jasonjgardner/blockbench-mcp-project/tree/e9c29a93e54bdd9aaa8a308196dfd4147e47d88c/skills/blockbench-texturing",
+  "sha256": "8745470d4baba6f6153fbc904e273f1132867fd5d1f442da3995ab2a1ac204cb",
+  "files": [
+    {
+      "path": "LICENSE",
+      "sha256": "50e6751797c50dedd75ef1b8a0d9e42f5f8472e9fbce91f34718e9f97b0c780a"
+    },
+    {
+      "path": "NOTICE",
+      "sha256": "1279aa7e7748bc1f4d86ebaa303bca7adb0cf83e0cee6170b637a5d1a8091f0a"
+    },
+    {
+      "path": "references/uv-scale-and-distortion.md",
+      "sha256": "f07bace9061d708c0414cdba97c6d0c14ea32ce462e71c42d59ec485ad44211e"
+    },
+    {
+      "path": "SKILL.md",
+      "sha256": "304d5e7500ef1f44fc2d9d1ce23e16b3869fc9aa60fe11e955694cdca2a9ee23"
+    }
+  ]
+}

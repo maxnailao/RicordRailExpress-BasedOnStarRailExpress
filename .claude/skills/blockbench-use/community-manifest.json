@@ -1,0 +1,39 @@
+{
+  "id": "16705d93-69ac-4b51-b769-fd31a1a7ea7a",
+  "title": "Blockbench · 工具使用与交付",
+  "version": "2026.11.11",
+  "author": "工坊管理员",
+  "license": "Apache-2.0",
+  "source": "https://github.com/jasonjgardner/blockbench-mcp-project/tree/e9c29a93e54bdd9aaa8a308196dfd4147e47d88c/skills/blockbench-use",
+  "sha256": "ab0e32adf5c5f8e3939c3ecfc44f33907df8b4590ada4859dfc5c6b30618fb0a",
+  "files": [
+    {
+      "path": "LICENSE",
+      "sha256": "50e6751797c50dedd75ef1b8a0d9e42f5f8472e9fbce91f34718e9f97b0c780a"
+    },
+    {
+      "path": "NOTICE",
+      "sha256": "1279aa7e7748bc1f4d86ebaa303bca7adb0cf83e0cee6170b637a5d1a8091f0a"
+    },
+    {
+      "path": "references/appearance-and-performance.md",
+      "sha256": "0f789e51c445b0f520378e5da0fa9300c547b85fe83711714fe783a54e066116"
+    },
+    {
+      "path": "references/bedrock-material-instances.md",
+      "sha256": "8c40aed4988c278adb120a9158fffeff08a891f2da2311f3b57ed2b553974460"
+    },
+    {
+      "path": "references/formats-and-delivery.md",
+      "sha256": "b29c85ab43c47d52f15f422ae4d8b99034cc6c3f85119fe72def69c3ccd094cd"
+    },
+    {
+      "path": "references/real-time-asset-planning.md",
+      "sha256": "0a2ef74440cb51b9ac5dbcc8849ecc75bc8e9d5728d128d1db7e53bcfed47fde"
+    },
+    {
+      "path": "SKILL.md",
+      "sha256": "733e6158074533d9f8fabf0ed62bf10bf0758160f507a664d34d63b29787208a"
+    }
+  ]
+}

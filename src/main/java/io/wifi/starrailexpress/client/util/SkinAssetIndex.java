@@ -107,6 +107,19 @@ public final class SkinAssetIndex {
         return modelPaths.contains(modelId.getPath());
     }
 
+    /**
+     * 指定模型 JSON 是否存在于当前资源包。
+     * 不受皮肤注册表限制，用于覆盖层等内部模型（不会出现在 {@link #modelPaths} 里）。
+     */
+    public static boolean hasRawModel(ResourceLocation modelId) {
+        if (modelId == null) {
+            return false;
+        }
+        ResourceLocation file = ResourceLocation.fromNamespaceAndPath(modelId.getNamespace(),
+                "models/" + modelId.getPath() + ".json");
+        return Minecraft.getInstance().getResourceManager().getResource(file).isPresent();
+    }
+
     /** 模型 RL → {@code assets/<命名空间>/models/<路径>.json} */
     private static ResourceLocation modelJsonLocation(String modelPath) {
         return SRE.id("models/" + modelPath + ".json");

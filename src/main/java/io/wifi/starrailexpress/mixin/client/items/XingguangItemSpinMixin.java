@@ -34,7 +34,7 @@ public class XingguangItemSpinMixin {
 
     @Inject(method = "renderItem(Lnet/minecraft/world/entity/LivingEntity;Lnet/minecraft/world/item/ItemStack;"
             + "Lnet/minecraft/world/item/ItemDisplayContext;ZLcom/mojang/blaze3d/vertex/PoseStack;"
-            + "Lnet/minecraft/client/renderer/MultiBufferSource;I)V", at = @At("HEAD"))
+            + "Lnet/minecraft/client/renderer/MultiBufferSource;I)V", at = @At("HEAD"), cancellable = true)
     private void xingguang$spinKnifeAboutGrip(LivingEntity entity, ItemStack stack, ItemDisplayContext displayContext,
             boolean leftHanded, PoseStack poseStack, MultiBufferSource buffer, int light, CallbackInfo ci) {
         if (SRE.isLobby || leftHanded || !displayContext.firstPerson()) {
@@ -45,6 +45,14 @@ public class XingguangItemSpinMixin {
             return;
         }
         if (!XingguangPoseManager.isXingguangKnife(stack)) {
+            // 血狱棘骸（传承枪皮）：取消原版第一遍，三层全部自己画，确保完整枪模与覆盖层
+            // 使用同一份 firstperson display，不再出现“一大一小两把枪”。
+            if (io.wifi.starrailexpress.client.XueyujihaiGunManager.isXueyuGun(stack)) {
+                io.wifi.starrailexpress.client.XueyujihaiGunOverlayRenderer.renderFirstPerson(
+                        poseStack, buffer, light, mc.player);
+                ci.cancel();
+                return;
+            }
             // 礼装·碧玺：反手基础姿态 + 检视/轻击/举刀/重击，全部只作用在刀和手
             if (LizhuangDaoManager.isLizhuangDao(stack)) {
                 LizhuangDaoManager.applyItem(poseStack);

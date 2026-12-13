@@ -54,7 +54,15 @@ public class HeldItemRendererMixin {
         if (SRE.isLobby)
             return;
         if (renderMode.firstPerson()) {
-            SREClient.handParticleManager.render(matrices, vertexConsumers, light);
+            // 血狱棘骸：枪口粒子要画在覆盖层之后，由 XingguangItemSpinMixin TAIL 接管。
+            Minecraft client = Minecraft.getInstance();
+            boolean xueyuMainHand = !leftHanded
+                    && client.player != null
+                    && entity == client.player
+                    && io.wifi.starrailexpress.client.XueyujihaiGunManager.isXueyuGun(stack);
+            if (!xueyuMainHand) {
+                SREClient.handParticleManager.render(matrices, vertexConsumers, light);
+            }
         }
 
         if (entity instanceof Player playerEntity
@@ -92,7 +100,11 @@ public class HeldItemRendererMixin {
         boolean lizhuang = !SRE.isLobby && hand == InteractionHand.MAIN_HAND
                 && player == this.minecraft.player
                 && LizhuangDaoManager.isLizhuangDao(stack);
-        if (!override && !clawFlip && !lizhuang) {
+        // 血狱棘骸（传承枪皮）：只在切枪窗口接管手臂；常驻持枪走原版姿态
+        boolean xueyu = !SRE.isLobby && hand == InteractionHand.MAIN_HAND
+                && player == this.minecraft.player
+                && io.wifi.starrailexpress.client.XueyujihaiGunManager.isXueyuGun(stack);
+        if (!override && !clawFlip && !lizhuang && !xueyu) {
             original.call(player, partialTicks, pitch, hand, swingProgress, stack, equippedProgress,
                     poseStack, buffer, packedLight);
             return;
@@ -109,10 +121,22 @@ public class HeldItemRendererMixin {
         if (lizhuang) {
             LizhuangDaoManager.applyCam(poseStack);
         }
-        // 星光分支与爪子/碧玺动画窗口照旧掐零摆臂；仅"爪子+奔跑持刀无窗口"保留原版跑步摆臂
-        float swingArg = (clawFlip && !override && !ClawFlipManager.camActive())
-                ? swingProgress : 0.0F;
-        original.call(player, partialTicks, pitch, hand, swingArg, stack, equippedProgress,
+        if (xueyu) {
+            io.wifi.starrailexpress.client.XueyujihaiGunManager.applyCam(poseStack);
+        }
+        // 星光分支与爪子/碧玺动画窗口照旧掐零摆臂；仅"爪子+奔跑持刀无窗口"保留原版跑步摆臂。
+        // 血狱棘骸只在切枪窗口掐摆臂，常驻持枪保留原版动作（开火/近战不丢 swing）。
+        float swingArg;
+        if (xueyu && !io.wifi.starrailexpress.client.XueyujihaiGunManager.drawActive()) {
+            swingArg = swingProgress;
+        } else {
+            swingArg = (clawFlip && !override && !ClawFlipManager.camActive())
+                    ? swingProgress : 0.0F;
+        }
+        // 血狱棘骸切枪期间掐掉原版抬枪（equipProgress），避免与自定义起手叠加成两段动作
+        float equipArg = (xueyu && io.wifi.starrailexpress.client.XueyujihaiGunManager.drawActive())
+                ? 0.0F : equippedProgress;
+        original.call(player, partialTicks, pitch, hand, swingArg, stack, equipArg,
                 poseStack, buffer, packedLight);
     }
 

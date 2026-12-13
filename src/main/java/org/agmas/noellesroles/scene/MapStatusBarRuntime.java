@@ -25,6 +25,7 @@ import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.phys.Vec3;
 import org.agmas.noellesroles.component.ModComponents;
 import org.agmas.noellesroles.content.block.scene.StoveBlock;
+import org.agmas.noellesroles.game.roles.neutral.kidnapper.KidnappedCCA;
 import org.agmas.noellesroles.game.roles.neutral.roulette_devil.RouletteDevilRole;
 import org.agmas.noellesroles.init.ModItems;
 import org.agmas.noellesroles.init.ModSceneBlocks;
@@ -255,6 +256,10 @@ public final class MapStatusBarRuntime {
     }
 
     private static void tickThirst(ServerPlayer player, State state) {
+        // 被绑匪绑住的人质无法喝水，被绑期间冻结口渴值，不再按时间/暴晒/奔跑扣减，避免被绑着渴死。
+        if (KidnappedCCA.KEY.get(player).isKidnapped) {
+            return;
+        }
         if (player.level().canSeeSky(player.blockPosition())) {
             if (++state.skyTicks >= 15 * 20) {
                 state.skyTicks = 0;

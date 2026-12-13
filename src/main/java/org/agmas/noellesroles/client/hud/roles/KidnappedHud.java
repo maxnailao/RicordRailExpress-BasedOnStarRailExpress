@@ -59,7 +59,11 @@ public class KidnappedHud {
                             .withStyle(ChatFormatting.GOLD);
                     context.drawString(textRenderer, cd, x, y, 0xFFFFFF);
                 }
-            } else if (comp.canBeRescued()) {
+                // 杀手同样可以在 60 秒后被队友解救：自行挣脱信息之外再单独显示救援状态，
+                // 否则狼人玩家只会看到「自行挣脱」，误以为队友无法救援。
+                y += 10;
+            }
+            if (comp.canBeRescued()) {
                 if (comp.rescuer != null) {
                     // 有人正在解绳：显示剩余秒数
                     int remain = (KidnappedCCA.RESCUE_DURATION_TICKS - comp.rescueTicks + 19) / 20;

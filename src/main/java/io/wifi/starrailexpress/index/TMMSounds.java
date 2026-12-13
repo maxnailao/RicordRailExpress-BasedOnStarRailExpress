@@ -40,6 +40,8 @@ public interface TMMSounds {
     SoundEvent ITEM_REVOLVER_CLICK = registrar.create("item.revolver.click");
     SoundEvent ITEM_REVOLVER_SHOOT = registrar.create("item.revolver.shoot");
     SoundEvent ITEM_REVOLVER_SHENGXUAN = registrar.create("item.revolver.shengxuan");
+    SoundEvent ITEM_REVOLVER_XUEYU_SHOOT = registrar.create("item.revolver.xueyu_shoot"); // 血狱棘骸·枪声
+    SoundEvent ITEM_REVOLVER_XUEYU_KILL = registrar.create("item.revolver.xueyu_kill"); // 血狱棘骸·三荆棘刺入
     SoundEvent ITEM_DERRINGER_RELOAD = registrar.create("item.derringer.reload");
     SoundEvent ITEM_SNIPER_RIFLE_SHOOT = registrar.create("item.sniper_rifle.shoot");
     SoundEvent ITEM_SNIPER_RIFLE_RELOAD = registrar.create("item.sniper_rifle.reload");

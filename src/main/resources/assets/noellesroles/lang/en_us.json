@@ -4751,7 +4751,7 @@
   "message.noellesroles.kidnapped.rescue_too_early": "You cannot be rescued yet, wait for %s seconds",
   "hud.noellesroles.kidnapped.title": "You have been kidnapped",
   "hud.noellesroles.kidnapped.rescue_cd": "Teammate rescue unlock:% ss",
-  "hud.noellesroles.kidnapped.rescue_ready": "Waiting for teammates to sneak in and right-click for rescue",
+  "hud.noellesroles.kidnapped.rescue_ready": "Waiting for a sneaking teammate to approach (or sneak-right-click) for rescue",
   "hud.noellesroles.kidnapped.escape_cd": "Escaping in:%ss",
   "message.noellesroles.kidnapped.escape_need_lockpick": "Escaping needs a lockpick!",
   "hud.noellesroles.kidnapped.escape_need_lockpick": "Escaping ready: Missing lockpick",

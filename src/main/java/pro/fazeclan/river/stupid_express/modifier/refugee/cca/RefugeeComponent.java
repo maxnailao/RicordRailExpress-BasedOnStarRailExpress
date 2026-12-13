@@ -48,7 +48,6 @@ import org.agmas.noellesroles.game.roles.neutral.pelican.PelicanManager;
 import org.agmas.noellesroles.game.transition.LooseEndAwakenPayload;
 import org.agmas.noellesroles.game.transition.LooseEndOmenPayload;
 import org.agmas.noellesroles.game.transition.RoleTransitionRules;
-import org.agmas.noellesroles.game.roles.vigilante.cowboy.CowboyDuelManager;
 import org.agmas.noellesroles.init.ModEffects;
 import org.agmas.noellesroles.init.ModEventsRegister;
 import org.agmas.noellesroles.role.ModRoles;
@@ -80,9 +79,6 @@ public class RefugeeComponent implements AutoSyncedComponent, ServerTickingCompo
     private final HashMap<UUID, CompoundTag> suspendedAmons = new HashMap<>();
     private TimeRewindAreaSnapshot areaSnapshot;
     private final Level level;
-    // 同一世界跨局轮换，避免每局只有一名难民时重复抽到同一职业。
-    private final List<SRERole> remainingVariants = new ArrayList<>(3);
-    private SRERole lastVariant;
 
     @Override
     public boolean shouldSyncWith(ServerPlayer sp) {
@@ -295,7 +291,6 @@ public class RefugeeComponent implements AutoSyncedComponent, ServerTickingCompo
             return;
         }
 
-        CowboyDuelManager.endArena();
         var i = GameUtils.roomToPlayer.get(data.uuid);
         if (i == null) {
             i = 1;
@@ -309,7 +304,9 @@ public class RefugeeComponent implements AutoSyncedComponent, ServerTickingCompo
                 : data.revivalFallback != null ? data.revivalFallback : player.position();
         player.teleportTo(serverLevel, roomPosition.x, roomPosition.y, roomPosition.z, player.getYRot(),
                 player.getXRot());
-        int survivors = serverLevel.getPlayers(GameUtils::isPlayerAliveAndSurvival).size();
+        SREArmorPlayerComponent bartenderPlayerComponent = SREArmorPlayerComponent.KEY.get(player);
+        int size = serverLevel.getPlayers(GameUtils::isPlayerAliveAndSurvival).size();
+        bartenderPlayerComponent.removeArmor(-1 * (Math.clamp(size / 6, 1, 3)));
         player.setGameMode(GameType.ADVENTURE);
         SREWorldBlackoutComponent.KEY.get(player.level()).triggerBlackout();
         // Remove body entity
@@ -327,14 +324,18 @@ public class RefugeeComponent implements AutoSyncedComponent, ServerTickingCompo
         bodiesToRemove.forEach(Entity::discard);
         player.getInventory().clearContent();
 
-        SRERole selectedRole = nextLooseEndVariant(player);
+        // 随机选择亡命徒阵营角色：亡命徒/屠夫/清算者
+        SRERole selectedRole = pickLooseEndVariant(player);
 
         // Change role to selected loose end variant and remove REFUGEE modifier
         StupidRoleUtils.changeRole(player, selectedRole, false, false);
         if (selectedRole == TMMRoles.LOOSE_END) {
             org.agmas.noellesroles.game.modifier.refugee.RefugeeDesperadoFx.replaceStarterWeapons(player);
         }
-        SREArmorPlayerComponent.KEY.get(player).setArmor(Math.clamp(survivors / 6, 1, 3), true);
+        // 屠夫额外 +1 层护盾（在上方按存活人数给予的基础护盾之上叠加）
+        if (selectedRole == ModRoles.BUTCHER_LOOSE_END) {
+            bartenderPlayerComponent.removeArmor(-1);
+        }
         SRE.REPLAY_MANAGER.recordPlayerRevival(player.getUUID(), selectedRole);
 
         // 回溯快照必须在释放胃袋之后采集，确保未消化者按活人保存。
@@ -668,27 +669,12 @@ public class RefugeeComponent implements AutoSyncedComponent, ServerTickingCompo
         this.sync();
     }
 
-    private static List<SRERole> looseEndVariants() {
-        return List.of(TMMRoles.LOOSE_END, ModRoles.BUTCHER_LOOSE_END, ModRoles.LIQUIDATOR_LOOSE_END);
-    }
-
-    /** 演出预览独立抽取，不消耗实际复活的轮次。 */
     public static SRERole pickLooseEndVariant(Player player) {
-        var variants = looseEndVariants();
-        return variants.get(player.getRandom().nextInt(variants.size()));
-    }
-
-    private SRERole nextLooseEndVariant(Player player) {
-        if (remainingVariants.isEmpty()) {
-            remainingVariants.addAll(looseEndVariants());
-            java.util.Collections.shuffle(remainingVariants);
-            if (remainingVariants.getLast() == lastVariant) {
-                java.util.Collections.swap(remainingVariants, remainingVariants.size() - 1,
-                        player.getRandom().nextInt(remainingVariants.size() - 1));
-            }
-        }
-        lastVariant = remainingVariants.removeLast();
-        return lastVariant;
+        return switch (player.getRandom().nextInt(3)) {
+            case 1 -> ModRoles.BUTCHER_LOOSE_END;
+            case 2 -> ModRoles.LIQUIDATOR_LOOSE_END;
+            default -> TMMRoles.LOOSE_END;
+        };
     }
 
     private static final int DEFAULT_REVIVAL_TICKS = 2400;

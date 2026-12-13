@@ -77,6 +77,35 @@ public class GeneralModelLoadingPlugin implements ModelLoadingPlugin {
             }
         }
 
+        // 血狱棘骸 荆棘弹道段模型：世界渲染器沿弹道重复摆放。
+        pluginContext.addModels(SRE.id("item/xueyu_tracer_thorn"));
+
+        // 血狱棘骸第一人称覆盖层：枪体/翅膀要在手模上方，握把留在下方。
+        // 它是独立模型，不被 GeneralModel 包装，客户端在画完手后手动渲染。
+        ResourceLocation xueyuOverlay = SRE.id("item/skins/revolver/revolver_xueyujihai_in_hand_overlay");
+        if (SkinAssetIndex.hasRawModel(xueyuOverlay)) {
+            pluginContext.addModels(xueyuOverlay);
+        }
+        // 第一人称骨骼动画拆分模型：静态完整/覆盖层 + 8 根骨骼。
+        String[] xueyuSplit = {
+                "item/skins/revolver/revolver_xueyujihai_full_static",
+                "item/skins/revolver/revolver_xueyujihai_overlay_static",
+                "item/skins/revolver/revolver_xueyujihai_anim_0",
+                "item/skins/revolver/revolver_xueyujihai_anim_1",
+                "item/skins/revolver/revolver_xueyujihai_anim_2",
+                "item/skins/revolver/revolver_xueyujihai_anim_3",
+                "item/skins/revolver/revolver_xueyujihai_anim_4",
+                "item/skins/revolver/revolver_xueyujihai_anim_5",
+                "item/skins/revolver/revolver_xueyujihai_anim_6",
+                "item/skins/revolver/revolver_xueyujihai_anim_7",
+        };
+        for (String path : xueyuSplit) {
+            ResourceLocation id = SRE.id(path);
+            if (SkinAssetIndex.hasRawModel(id)) {
+                pluginContext.addModels(id);
+            }
+        }
+
         pluginContext.modifyModelOnLoad().register((unbakedModel, context) -> {
             if (context.topLevelId() != null) {
                 var item = BuiltInRegistries.ITEM.get(context.topLevelId().id());

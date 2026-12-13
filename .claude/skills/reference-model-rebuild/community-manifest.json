@@ -1,0 +1,55 @@
+{
+  "id": "324edff6-9cef-42d8-b4d9-d7b217e705be",
+  "title": "参考图还原 · 建模与多视角核对",
+  "version": "2026.12.03",
+  "author": "工坊管理员",
+  "license": "禁止商用、禁止二次修改",
+  "source": "",
+  "sha256": "f59744190c2b6ef6bb5a7f8e319146c6a5b34e7882d94b47fcb884a37485d46e",
+  "files": [
+    {
+      "path": "LICENSE",
+      "sha256": "ffccb595f6e019189666b7d86e4b1ecd628e6adface1594f876f31015ea1485b"
+    },
+    {
+      "path": "NOTICE",
+      "sha256": "459156cedee043dce13182391dfc7d6202f06ca075a68979c3b08dda1ef5289f"
+    },
+    {
+      "path": "references/blockbench-editing-and-validation.md",
+      "sha256": "3729ce41edad5bb306ab7236b87194767b2f8972e63e9ed21666a27e75bdf1a1"
+    },
+    {
+      "path": "references/calibration-and-review.md",
+      "sha256": "512def6963b681dc0a9a5ebd3f20a8fd893e757a86694a755838b09093e8b5c8"
+    },
+    {
+      "path": "references/continuous-parts-and-layers.md",
+      "sha256": "b5854695b31fd28a13e518531ecf609a8e3b9036132d2621617f675a8aedda3c"
+    },
+    {
+      "path": "references/cube-placement-and-curves.md",
+      "sha256": "683998306901ebddea8a994f80b7556882409969e7c48c4d1a561c42abcd2f3c"
+    },
+    {
+      "path": "references/observation-and-audit.md",
+      "sha256": "20d08b16782d4581260f2bad7338116cdb1def329f4cc4502dda5c13366da810"
+    },
+    {
+      "path": "references/uv-and-surface-patterns.md",
+      "sha256": "76d54125ad715f8ea3290d90714a1f6affd3334e14ea40d57d6e5828f2f12120"
+    },
+    {
+      "path": "scripts/audit_bbmodel.py",
+      "sha256": "0b977644267571a3266af440b50dec6e494f3c7506cef10b636339565698dfc5"
+    },
+    {
+      "path": "scripts/cube_segment.py",
+      "sha256": "1ce550765aedc3987470f9dd2d3cc1a4ab6d317e129a6e9d1fb099432e76d0f7"
+    },
+    {
+      "path": "SKILL.md",
+      "sha256": "8bb2c99969fac3108b129847ec5ab209167ecd3f587b04b589b7240ca48db12f"
+    }
+  ]
+}

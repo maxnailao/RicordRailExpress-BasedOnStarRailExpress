@@ -1,0 +1,43 @@
+{
+  "id": "e0795b17-a818-48c7-9d38-74a72e066f4f",
+  "title": "YSM · 方块角色造型与精修",
+  "version": "2026.12.03",
+  "author": "工坊管理员",
+  "license": "禁止商用、禁止二次修改",
+  "source": "",
+  "sha256": "2fad777a8f8224e42187f63c31442c3c2c2c64cdca32574798839706f92ae1e8",
+  "files": [
+    {
+      "path": "LICENSE",
+      "sha256": "ffccb595f6e019189666b7d86e4b1ecd628e6adface1594f876f31015ea1485b"
+    },
+    {
+      "path": "NOTICE",
+      "sha256": "b4fecb4bafd8d09155eb8e640a34618a69db956b7315e0b7fce62465588c4642"
+    },
+    {
+      "path": "references/hair-self-check-v1.md",
+      "sha256": "89ea56e6a3a198744a429247c3e0b265c443f36cb3c8ac370fadd027a4596333"
+    },
+    {
+      "path": "references/pixel-relief-face-20261004.md",
+      "sha256": "40ea883cc2864e3bd706c368f5654834d410e126ca14c9248054d45bb0dbbd1d"
+    },
+    {
+      "path": "references/provenance.json",
+      "sha256": "c3be8cf11d233754a546059f062d0620ff7eda517263be02fe9276c52ac2e103"
+    },
+    {
+      "path": "references/ysm-cuboid-craft-v1.md",
+      "sha256": "3882c67208c804b8b81cf42e4854e2822b2957a2a292da6c73096bbf5b7b6b14"
+    },
+    {
+      "path": "SKILL.md",
+      "sha256": "790180f526e8c8876a2911aa34af23730266ac993523863a8aa82e47b790e68c"
+    },
+    {
+      "path": "THIRD-PARTY-LICENSE.txt",
+      "sha256": "50e6751797c50dedd75ef1b8a0d9e42f5f8472e9fbce91f34718e9f97b0c780a"
+    }
+  ]
+}

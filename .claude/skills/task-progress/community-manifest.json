@@ -1,0 +1,23 @@
+{
+  "id": "5995af62-0115-44f2-bccb-e3db532a118e",
+  "title": "创作推进 · 目标收敛与交付核对",
+  "version": "2026.12.03",
+  "author": "工坊管理员",
+  "license": "禁止商用、禁止二次修改",
+  "source": "",
+  "sha256": "a104a4cab05ccb7d53d23ab279b227159cc66dbbaf1ada228c82c19097c3bc3d",
+  "files": [
+    {
+      "path": "LICENSE",
+      "sha256": "ffccb595f6e019189666b7d86e4b1ecd628e6adface1594f876f31015ea1485b"
+    },
+    {
+      "path": "NOTICE",
+      "sha256": "459156cedee043dce13182391dfc7d6202f06ca075a68979c3b08dda1ef5289f"
+    },
+    {
+      "path": "SKILL.md",
+      "sha256": "f54c570b9b2a2dfab621026921c0a561011cc37c2f565c71106e8748dd4302a4"
+    }
+  ]
+}

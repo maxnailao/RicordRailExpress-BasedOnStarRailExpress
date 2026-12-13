@@ -49,16 +49,21 @@ public final class LizhuangDaoManager {
     // 手持模型本身用 _in_hand.json 的 [0,0,180] 完成“刀尖朝下”的反手翻转；
     // 这里负责把手臂/刀带到镜头右下方并留出展示角度（参考第一人称刀皮的下右持位）。
     // 若进游戏后刀太靠中/太横，优先微调 BASE_CAM 的 tx/ty/rz。
-    private static final Pose BASE_CAM = new Pose(0f, 0f, -90f, 0.40f, 0.15f, -0.15f);
+    // tx 从 0.40 收回到 0.15：把刀和手从屏幕右缘拉回视野内，保证能看到手握住刀柄。
+    // 手臂保持在上一版位置，不再跟着左移。
+    private static final Pose BASE_CAM = new Pose(0f, 0f, -90f, -0.10f, -0.10f, -0.15f);
     // rz=-110：刀尖朝下（屏幕 θ≈195°），与逐帧报告实测待机角 192–202.5° 相符。
     private static final Pose BASE_ITEM = new Pose(0f, 0f, -110f, 0f, 0f, 0f);
 
     // ===== 举刀（右键长按）=====
     // 参考蓄力：手贴右缘 (0.93,0.42)、横持后拉（像端矛）。按 1:1 屏幕映射换算：
     // tx = 0.40 + (0.93-0.72) = 0.61，ty = 0.15 + (0.72-0.42) = 0.45 —— 手臂大幅抬到屏幕右侧中部。
-    private static final Pose CHARGE_CAM = new Pose(0f, 0f, -78f, 0.61f, 0.45f, -0.18f);
-    // rz=-215 ↔ θ300：刀尖朝左上 30°，刀身近水平；rx=-15 让刀面略侧向镜头。
-    private static final Pose CHARGE_ITEM = new Pose(-15f, 0f, -215f, 0f, 0.05f, 0.02f);
+    // 奔跑持刀姿势（切刀“奔跑→走路”用）。
+    private static final Pose RUN_CAM = new Pose(0f, 0f, -90f, 0.25f, -0.05f, -0.10f);
+    private static final Pose RUN_ITEM = new Pose(-55f, 0f, 0f, 0f, 0.03f, -0.10f);
+    // 蓄力动作先删掉，用原版/基础持刀位占位，等之后再设计。
+    private static final Pose CHARGE_CAM = BASE_CAM;
+    private static final Pose CHARGE_ITEM = BASE_ITEM;
 
     private static final float BASE_CURL = 0.80f;
     private static final float CHARGE_CURL = 0.92f;
@@ -70,11 +75,24 @@ public final class LizhuangDaoManager {
     //（三棱军刺的细线刀身观感）。旋转枢轴钉在握把/手心上（HAND_*），所以刀原地翻刃、不会飞出手。
     // 手模在 XingguangHandRenderer.renderLizhuangInItemSpace 里用相反的枢轴旋转精确抵消，掌心仍朝镜头。
     // 若进游戏发现刀刃朝向反了/想看刀面：90 → -90 或 0（全局生效）。
-    static final float EDGE_RX = 90f;
+    // 新礼装·碧玺模型是“刀面+宝石”造型，先设为 0 让刀面/宝石正对镜头。
+    static final float EDGE_RX = 0f;
+    // 新模型的初始朝向与旧模型相反；在物品通道统一补 +110°，使基础 -110° 落到 0°（刀尖朝下），
+    // 同时保持原有检视/轻击/重击关键帧的相对关系不变。
+    // 刀尖朝下（与旧版刀一致），手在刀柄处握住。
+    static final float ITEM_RZ_OFFSET = 110f;
+    // 先撤销上一次旋转改动，回到无额外偏转。
+    static final float ITEM_RY_OFFSET = 0f;
+    static final float ITEM_RX_OFFSET = 0f;
+    // 只移动刀，不移动手臂/相机；负值=左。
+    static final float ITEM_TX_OFFSET = -0.20f;
+    // 旧相机关键帧是按 rz=-90° 的横持位写的；新模型竖直后统一补 +90°，
+    // 让基础位回到“竖直反手握”，同时保留原有动作的相对幅度。
+    static final float CAM_RZ_OFFSET = 90f;
     // 握把/手心在物品空间的落点（与 XingguangHandRenderer 的 LIZHUANG_X/Y/Z 保持一致）。
-    static final float HAND_X = 0.0f;
-    static final float HAND_Y = -0.21f;
-    static final float HAND_Z = 0.1f;
+    static final float HAND_X = 0.05f;
+    static final float HAND_Y = 0.25f;
+    static final float HAND_Z = 0.0f;
     // ITEM_SCALE：整刀放大倍数（作用于物品通道，手模在同一变换链上同步放大）。
     // 当前 1.28 ≈ 比原大 28%；再大容易出屏，按需微调。
     private static final float ITEM_SCALE = 1.28f;
@@ -86,7 +104,7 @@ public final class LizhuangDaoManager {
 
     // ===== 时间轴 =====
     private enum Kind {
-        NONE, DRAW, INSPECT, ATTACK, HEAVY_HIT, HEAVY_MISS
+        NONE, DRAW, INSPECT, ATTACK, HEAVY_HIT
     }
 
     private static final class Track {
@@ -291,77 +309,45 @@ public final class LizhuangDaoManager {
 
     private static final Track[] LIGHTS = { LIGHT_1, LIGHT_2, LIGHT_3, LIGHT_4 };
 
-    // ===== 重击命中：前刺 → 命中顿 → 扭腕剜转 → 旋转拔出 → 收手（0.9s） =====
+    // ===== 重击命中：前刺 → 命中顿 → 转刀回持刀（0.65s） =====
     private static final Track HEAVY_HIT = new Track(
-            new long[] { 0L, ms(100), ms(200), ms(300), ms(500), ms(800), ms(900) },
+            new long[] { 0L, ms(100), ms(200), ms(300), ms(500), ms(650) },
             new Pose[] {
                     CHARGE_CAM,
-                    p(0f, 0f, -76f, 0.48f, 0.45f, -0.10f),   // 前推起手（手 0.80,0.42）
-                    p(0f, 0f, -78f, 0.39f, 0.43f, -0.30f),   // 前刺命中（手 0.71,0.44）
-                    p(0f, 0f, -78f, 0.39f, 0.43f, -0.30f),   // 命中顿（hitstop 2 tick）
-                    p(0f, 0f, -76f, 0.23f, 0.22f, -0.30f),   // 剜转（手 0.55,0.65）
-                    p(0f, 0f, -80f, 0.26f, 0.19f, -0.15f),   // 旋转拔出（手 0.58,0.68）
+                    p(0f, 0f, -90f, -0.05f, 0.10f, -0.30f),  // 前刺
+                    p(0f, 0f, -90f, -0.05f, 0.10f, -0.30f),  // 命中顿
+                    p(0f, 0f, -90f, 0.00f, 0.12f, -0.20f),   // 开始回转
+                    p(0f, 0f, -90f, 0.10f, 0.12f, -0.10f),   // 转回
                     BASE_CAM
             },
             new Pose[] {
                     CHARGE_ITEM,
-                    p(-15f, 0f, -215f, 0f, 0.03f, -0.06f),   // 前推（刀仍平持 θ300）
-                    p(-10f, 0f, -185f, 0f, 0.02f, -0.24f),   // 前刺刺入：θ300→270
-                    p(-10f, 0f, -185f, 0f, 0.02f, -0.24f),   // 命中顿：刀留在体内
-                    p(-20f, 0f, -235f, 0f, 0.01f, -0.18f),   // 扭腕剜转：θ270→320（+50°）
-                    p(-8f, 0f, -260f, 0f, -0.06f, -0.08f),   // 旋转拔出：θ320→345（+25°）
+                    p(-90f, 0f, 0f, 0f, 0f, -0.20f),   // 刺入：刀尖朝前
+                    p(-90f, 0f, 0f, 0f, 0f, -0.20f),   // 命中顿
+                    p(-90f, 0f, 180f, 0f, 0f, -0.15f), // 回转半圈
+                    p(0f, 0f, 360f, 0f, 0f, 0f),       // 转回持刀（360≡0）
                     BASE_ITEM
             },
-            new float[] { CHARGE_CURL, 0.92f, 1.00f, 1.00f, 1.00f, 0.90f, BASE_CURL },
-            new float[] { 0f, 0.20f, 0.30f, 0.30f, 0.20f, 0.10f, 0f });
-
-    // ===== 重击未命中：前刺 → 立起 → 收右下 → 回位（0.6s） =====
-    private static final Track HEAVY_MISS = new Track(
-            new long[] { 0L, ms(100), ms(200), ms(300), ms(450), ms(600) },
-            new Pose[] {
-                    CHARGE_CAM,
-                    p(0f, 0f, -76f, 0.53f, 0.44f, -0.10f),  // 平持微后拉（手 0.85,0.43）
-                    p(0f, 0f, -78f, 0.28f, 0.43f, -0.30f),  // 前刺（手 0.60,0.44）
-                    p(0f, 0f, -80f, 0.23f, 0.32f, -0.20f),  // 立起刀身（手 0.55,0.55）
-                    p(0f, 0f, -85f, 0.30f, 0.12f, -0.06f),  // 收右下（手 0.62,0.75）
-                    BASE_CAM
-            },
-            new Pose[] {
-                    CHARGE_ITEM,
-                    p(-15f, 0f, -185f, 0f, 0.02f, -0.06f),  // 平持：θ270
-                    p(-10f, 0f, -185f, 0f, 0f, -0.20f),     // 前刺
-                    p(-5f, 0f, -260f, 0f, -0.02f, -0.14f),  // 立起：θ270→345
-                    p(0f, 0f, -230f, 0f, -0.05f, -0.06f),   // 收右下：θ345→315
-                    BASE_ITEM
-            },
-            new float[] { CHARGE_CURL, 0.95f, 1.00f, 0.90f, 0.85f, BASE_CURL },
+            new float[] { CHARGE_CURL, 1.00f, 1.00f, 1.00f, 0.90f, BASE_CURL },
             new float[] { 0f, 0.20f, 0.30f, 0.20f, 0.10f, 0f });
 
-    // ===== 切刀：抽刀 → 右上顶点 → 逆时针甩 265° → 过冲顿 0.2s → 脆回弹（0.7s） =====
-    // cam 按参考手位换算（1:1 屏幕）：右缘(0.96,0.50)→顶点(0.80,0.39)→(0.79,0.64)→(0.72,0.47)
-    // →过冲(0.63,0.72)→顿(0.65,0.86)→回基础。手臂全程大幅移动，不再是“手不动、刀自己转”。
+    // ===== 切刀：奔跑持刀 → 走路持刀（0.45s） =====
     private static final Track DRAW = new Track(
-            new long[] { 0L, ms(100), ms(200), ms(300), ms(400), ms(600), ms(700) },
+            new long[] { 0L, ms(150), ms(300), ms(450) },
             new Pose[] {
-                    BASE_CAM,                                      // 0ms 起手（自基础姿态抽出）
-                    p(0f, 0f, -100f, 0.48f, 0.48f, -0.12f), // 100ms 右上顶点（手 0.80,0.39）
-                    p(0f, 0f, -96f, 0.47f, 0.23f, -0.14f),  // 200ms 甩下（手 0.79,0.64）
-                    p(0f, 0f, -100f, 0.40f, 0.40f, -0.14f), // 300ms 刀身竖直（手 0.72,0.47）
-                    p(0f, 0f, -92f, 0.31f, 0.15f, -0.15f),  // 400ms 过冲（手 0.63,0.72）
-                    p(0f, 0f, -90f, 0.33f, 0.01f, -0.15f),  // 600ms 顿 0.2s：手沉到底边（0.65,0.86）
-                    BASE_CAM                                       // 700ms 脆回弹：0.1s 回基础
+                    RUN_CAM,
+                    p(0f, 0f, -90f, 0.20f, 0.02f, -0.12f),
+                    BASE_CAM,
+                    BASE_CAM
             },
             new Pose[] {
-                    p(0f, 0f, 40f, 0f, 0f, 0f),        // 起手：刀尖朝上右（θ45），刀在画面内
-                    p(0f, 0f, 40f, 0f, 0f, 0f),        // 顶点保持（手指半张）
-                    p(0f, 0f, 185f, 0f, 0f, 0f),      // 最快一拍：θ45→260（-147°/0.1s）
-                    p(0f, 0f, 262.5f, 0f, 0f, 0f),    // 甩到底：θ260→182.5（-77.5°，减速）
-                    p(0f, 0f, 305f, 0f, 0f, 0f),      // 过冲：θ182.5→140（-42.5°，越基础 62.5°）
-                    p(0f, 0f, 305f, 0f, 0f, 0f),      // 顿 0.2s 保持
-                    p(0f, 0f, 250f, 0f, 0f, 0f)       // 脆回弹：θ140→195；250 ≡ 基础 -110
+                    RUN_ITEM,
+                    p(-25f, 0f, 0f, 0f, 0f, 0f),
+                    BASE_ITEM,
+                    BASE_ITEM
             },
-            new float[] { 0.60f, 0.55f, 0.70f, 0.85f, 1.00f, 1.00f, BASE_CURL },
-            new float[] { 0.30f, 0.30f, 0.20f, 0.10f, 0f, 0f, 0f });
+            new float[] { 0.90f, 0.85f, BASE_CURL, BASE_CURL },
+            new float[] { 0f, 0.10f, 0f, 0f });
 
     // ===== 运行状态 =====
     private static Kind activeKind = Kind.NONE;
@@ -434,9 +420,15 @@ public final class LizhuangDaoManager {
         return activeKind == Kind.INSPECT;
     }
 
-    /** 右键按住：举刀（横持后拉，像端矛）。优先级最高，打断检视/轻击。 */
+    /** 自定义手部只在完全静止的持刀状态下叠加；切刀/蓄力/检视/轻击/重击期间交给原版手臂，避免手和刀脱节。 */
+    public static boolean handOverlayVisible() {
+        return activeKind == Kind.NONE && !charging && chargeBlend < 0.01f;
+    }
+
+    /** 右键按住：蓄力动作先空着，只平滑过渡到奔跑持刀姿势。优先级最高，打断检视/轻击。 */
     public static void notifyChargeStarted() {
         charging = true;
+        chargeBlend = 0f;
         cancelAnimation();
         playSound(TMMSounds.ITEM_KNIFE_XINGGUANG_RAISE, 0.9f, 1.0f);
     }
@@ -469,12 +461,18 @@ public final class LizhuangDaoManager {
         charging = false;
         chargeBlend = 0f;
         cancelAnimation();
-        activeKind = hit ? Kind.HEAVY_HIT : Kind.HEAVY_MISS;
-        activeTrack = hit ? HEAVY_HIT : HEAVY_MISS;
-        activeStartNanos = System.nanoTime();
-        gougeSoundPlayed = false;
-        pullSoundPlayed = false;
-        playSound(TMMSounds.ITEM_KNIFE_STAB, hit ? 1.0f : 0.75f, hit ? 0.78f : 0.95f);
+        if (hit) {
+            activeKind = Kind.HEAVY_HIT;
+            activeTrack = HEAVY_HIT;
+            activeStartNanos = System.nanoTime();
+            gougeSoundPlayed = false;
+            pullSoundPlayed = false;
+            // 命中才有刀人/刺入音效
+            playSound(TMMSounds.ITEM_KNIFE_STAB, 1.0f, 0.78f);
+        } else {
+            // 取消蓄力：收刀动作已删除，直接回持刀位，只留一点转刀声。
+            playSound(TMMSounds.ITEM_KNIFE_PREPARE, 0.70f, 0.90f);
+        }
     }
 
     /** 左键轻击：按 1→2→3→4→1 循环，连点会排队衔接下一段。 */
@@ -486,7 +484,7 @@ public final class LizhuangDaoManager {
             queuedAttack = true;
             return;
         }
-        if (activeKind == Kind.INSPECT || activeKind == Kind.HEAVY_HIT || activeKind == Kind.HEAVY_MISS) {
+        if (activeKind == Kind.INSPECT || activeKind == Kind.HEAVY_HIT) {
             cancelAnimation();
         }
         startAttack(attackIndex);
@@ -588,7 +586,7 @@ public final class LizhuangDaoManager {
         g.translate(CAM_PIVOT_X, CAM_PIVOT_Y, 0f);
         g.mulPose(Axis.XP.rotationDegrees(pose.rx));
         g.mulPose(Axis.YP.rotationDegrees(pose.ry));
-        g.mulPose(Axis.ZP.rotationDegrees(pose.rz));
+        g.mulPose(Axis.ZP.rotationDegrees(pose.rz + CAM_RZ_OFFSET));
         g.translate(-CAM_PIVOT_X, -CAM_PIVOT_Y, 0f);
     }
 
@@ -596,11 +594,17 @@ public final class LizhuangDaoManager {
     public static void applyItem(PoseStack g) {
         update(0f);
         Pose pose = currentItem();
-        g.translate(pose.tx, pose.ty, pose.tz);
+        g.translate(pose.tx + ITEM_TX_OFFSET, pose.ty, pose.tz);
         g.scale(ITEM_SCALE, ITEM_SCALE, ITEM_SCALE);
         g.mulPose(Axis.XP.rotationDegrees(pose.rx));
         g.mulPose(Axis.YP.rotationDegrees(pose.ry));
         g.mulPose(Axis.ZP.rotationDegrees(pose.rz));
+        // 刀模绕横轴（X）向左偏转。
+        g.mulPose(Axis.XP.rotationDegrees(ITEM_RX_OFFSET));
+        // 刀模沿竖轴偏转（当前为 0，保留开关）。
+        g.mulPose(Axis.YP.rotationDegrees(ITEM_RY_OFFSET));
+        // 新模型的朝向修正：统一加 +110°，让原有关键帧继续成立。
+        g.mulPose(Axis.ZP.rotationDegrees(ITEM_RZ_OFFSET));
         // 刀刃朝镜头：绕刀长轴（竖直轴 X）自转，枢轴钉在握把/手心上 → 刀原地翻刃。
         // 手模在 renderLizhuangInItemSpace 用相反的枢轴旋转抵消（RY/RX 均为同轴常量，精确可逆）。
         g.translate(HAND_X, HAND_Y, HAND_Z);

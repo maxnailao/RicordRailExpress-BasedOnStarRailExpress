@@ -82,6 +82,14 @@ public class SettingMenuScreen extends Screen {
         return height <= 300;
     }
 
+    private static Component devTestModeLabel() {
+        SREClientConfig config = SREClientConfig.instance();
+        boolean on = config != null && config.devTestMode;
+        return Component.translatable(on
+                ? "screen.starrailexpress.settings.test_mode.on"
+                : "screen.starrailexpress.settings.test_mode.off");
+    }
+
     @Override
     protected void init() {
         super.init();
@@ -106,6 +114,23 @@ public class SettingMenuScreen extends Screen {
         rowHelper.addChild(
                 this.openScreenButton(Component.translatable("screen.starrailexpress.settings.client"),
                         () -> (SREClientConfig.HANDLER.generateGui().generateScreen(this))));
+
+        // 开发端测试模式：只在开发环境（IDEA 启动）显示，正式导出的客户端没有这个按钮。
+        if (net.fabricmc.loader.api.FabricLoader.getInstance().isDevelopmentEnvironment()) {
+            rowHelper.addChild(
+                    Button.builder(devTestModeLabel(), button -> {
+                        SREClientConfig config = SREClientConfig.instance();
+                        if (config == null) {
+                            return;
+                        }
+                        config.devTestMode = !config.devTestMode;
+                        SREClientConfig.HANDLER.save();
+                        button.setMessage(devTestModeLabel());
+                    }).width(WIDTH_BUTTON_WIDTH)
+                            .tooltip(Tooltip.create(
+                                    Component.translatable("screen.starrailexpress.settings.test_mode.tooltip")))
+                            .build());
+        }
 
         // 列车设置
         {
