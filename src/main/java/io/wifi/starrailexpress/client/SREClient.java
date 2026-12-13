@@ -944,6 +944,12 @@ public class SREClient implements ClientModInitializer {
                 }
             });
         });
+        ClientPlayNetworking.registerGlobalReceiver(
+                io.wifi.starrailexpress.network.original.SniperLaserSyncS2CPayload.TYPE,
+                (payload, context) -> context.client().execute(() ->
+                        io.wifi.starrailexpress.client.render.SniperLaserDotRenderer
+                                .setPlayerAiming(payload.shooterId(), payload.aiming())));
+        io.wifi.starrailexpress.client.render.SniperLaserDotRenderer.register();
         ClientPlayNetworking.registerGlobalReceiver(PoisonComponentUtils.PoisonOverlayPayload.ID,
                 new PoisonComponentUtils.PoisonOverlayPayload.Receiver());
         ClientPlayNetworking.registerGlobalReceiver(GunDropPayload.ID, new GunDropPayload.Receiver());

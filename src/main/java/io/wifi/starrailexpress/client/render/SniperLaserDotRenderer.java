@@ -1,0 +1,390 @@
+package io.wifi.starrailexpress.client.render;
+
+import com.mojang.blaze3d.platform.GlStateManager;
+import com.mojang.blaze3d.systems.RenderSystem;
+import com.mojang.blaze3d.vertex.BufferBuilder;
+import com.mojang.blaze3d.vertex.BufferUploader;
+import com.mojang.blaze3d.vertex.DefaultVertexFormat;
+import com.mojang.blaze3d.vertex.PoseStack;
+import com.mojang.blaze3d.vertex.Tesselator;
+import com.mojang.blaze3d.vertex.VertexFormat;
+import io.wifi.starrailexpress.client.gui.ScopeOverlayRenderer;
+import io.wifi.starrailexpress.content.item.SniperRifleItem;
+import io.wifi.starrailexpress.index.SREBlocks;
+import io.wifi.starrailexpress.index.TMMBlocks;
+import io.wifi.starrailexpress.index.TMMItems;
+import net.fabricmc.api.EnvType;
+import net.fabricmc.api.Environment;
+import net.fabricmc.fabric.api.client.networking.v1.ClientPlayConnectionEvents;
+import net.fabricmc.fabric.api.client.rendering.v1.WorldRenderContext;
+import net.fabricmc.fabric.api.client.rendering.v1.WorldRenderEvents;
+import net.minecraft.client.Minecraft;
+import net.minecraft.client.multiplayer.ClientLevel;
+import net.minecraft.client.renderer.GameRenderer;
+import net.minecraft.core.BlockPos;
+import net.minecraft.util.Mth;
+import net.minecraft.world.entity.Entity;
+import net.minecraft.world.entity.player.Player;
+import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.level.ClipContext;
+import net.minecraft.world.level.Level;
+import net.minecraft.world.level.block.Blocks;
+import net.minecraft.world.phys.AABB;
+import net.minecraft.world.phys.BlockHitResult;
+import net.minecraft.world.phys.HitResult;
+import net.minecraft.world.phys.Vec3;
+import org.joml.Matrix4f;
+import org.joml.Vector3f;
+
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Optional;
+import java.util.Set;
+import java.util.UUID;
+import java.util.concurrent.ConcurrentHashMap;
+
+/**
+ * 狙击枪右键开镜时的全员可见红色激光点 + 正面隐约可见红外线束渲染器。
+ * <ul>
+ *   <li>服务端仅同步开镜布尔状态，客户端每帧沿持枪者视线做精确方块与实体包围盒求交（落点精准贴合头/胸/四肢而非脚底）。</li>
+ *   <li>红点所有人可见；当观察者正对狙击枪方向时，额外隐约浮现整条红外激光束与枪口微弱红光反光。</li>
+ * </ul>
+ */
+@Environment(EnvType.CLIENT)
+public class SniperLaserDotRenderer {
+    private static final double MAX_LASER_RANGE = 200.0;
+    private static final int MAX_BARRIER_SKIPS = 8;
+    private static final int CIRCLE_SEGMENTS = 14;
+
+    private static final Set<UUID> REMOTE_AIMING_PLAYERS = ConcurrentHashMap.newKeySet();
+    private static boolean registered = false;
+
+    private record LaserTrace(Vec3 muzzlePos, Vec3 hitPos, Vec3 rayDir, boolean isLocalShooter, boolean hitEntity) {}
+
+    public static void register() {
+        if (registered) {
+            return;
+        }
+        registered = true;
+
+        WorldRenderEvents.AFTER_TRANSLUCENT.register(SniperLaserDotRenderer::render);
+        ClientPlayConnectionEvents.DISCONNECT.register((handler, client) -> REMOTE_AIMING_PLAYERS.clear());
+    }
+
+    public static void setPlayerAiming(UUID playerId, boolean aiming) {
+        if (aiming) {
+            REMOTE_AIMING_PLAYERS.add(playerId);
+        } else {
+            REMOTE_AIMING_PLAYERS.remove(playerId);
+        }
+    }
+
+    public static void clear() {
+        REMOTE_AIMING_PLAYERS.clear();
+    }
+
+    private static void render(WorldRenderContext context) {
+        Minecraft client = Minecraft.getInstance();
+        ClientLevel level = client.level;
+        if (level == null || context.matrixStack() == null) {
+            return;
+        }
+
+        boolean localAiming = ScopeOverlayRenderer.isWantScoped();
+        if (!localAiming && REMOTE_AIMING_PLAYERS.isEmpty()) {
+            return;
+        }
+
+        float partialTick = client.getTimer().getGameTimeDeltaPartialTick(true);
+        List<LaserTrace> traces = new ArrayList<>();
+
+        for (Player shooter : level.players()) {
+            boolean isLocal = shooter == client.player;
+            boolean aiming = isLocal ? localAiming : REMOTE_AIMING_PLAYERS.contains(shooter.getUUID());
+            if (!aiming) {
+                continue;
+            }
+            if (!shooter.isAlive() || shooter.isSpectator()) {
+                continue;
+            }
+            ItemStack mainHand = shooter.getMainHandItem();
+            if (!mainHand.is(TMMItems.SNIPER_RIFLE) || !SniperRifleItem.hasScopeAttached(mainHand)) {
+                continue;
+            }
+
+            LaserTrace trace = traceLaser(level, shooter, partialTick, isLocal);
+            if (trace != null) {
+                traces.add(trace);
+            }
+        }
+
+        if (traces.isEmpty()) {
+            return;
+        }
+
+        PoseStack poseStack = context.matrixStack();
+        Vec3 camPos = context.camera().getPosition();
+        Vector3f camLookF = context.camera().getLookVector();
+        Vec3 camLook = new Vec3(camLookF.x(), camLookF.y(), camLookF.z()).normalize();
+        float pulse = 0.94f + 0.06f * Mth.sin((System.currentTimeMillis() % 6283L) * 0.012f);
+
+        RenderSystem.enableBlend();
+        RenderSystem.blendFuncSeparate(
+                GlStateManager.SourceFactor.SRC_ALPHA, GlStateManager.DestFactor.ONE,
+                GlStateManager.SourceFactor.ONE, GlStateManager.DestFactor.ZERO
+        );
+        RenderSystem.enableDepthTest();
+        RenderSystem.depthMask(false);
+        RenderSystem.disableCull();
+        RenderSystem.setShader(GameRenderer::getPositionColorShader);
+
+        BufferBuilder builder = Tesselator.getInstance()
+                .begin(VertexFormat.Mode.TRIANGLES, DefaultVertexFormat.POSITION_COLOR);
+        boolean hasGeometry = false;
+
+        for (LaserTrace trace : traces) {
+            // 1. 落点红色激光点（所有人可见；命中实体时略微收紧半径更贴合人体）
+            if (trace.hitPos != null) {
+                double dist = camPos.distanceTo(trace.hitPos);
+                float baseRadius = trace.hitEntity
+                        ? (float) Mth.clamp(0.044 + dist * 0.0018, 0.044, 0.17)
+                        : (float) Mth.clamp(0.052 + dist * 0.0021, 0.052, 0.21);
+
+                // 向观察者方向微偏，避免贴墙或贴玩家皮肤时发生 Z-fighting
+                Vec3 toCam = camPos.subtract(trace.hitPos);
+                double surfaceOffset = trace.hitEntity ? 0.042 : 0.028;
+                Vec3 renderPos = toCam.lengthSqr() > 1.0E-6
+                        ? trace.hitPos.add(toCam.normalize().scale(surfaceOffset))
+                        : trace.hitPos;
+
+                poseStack.pushPose();
+                poseStack.translate(renderPos.x - camPos.x, renderPos.y - camPos.y, renderPos.z - camPos.z);
+                poseStack.mulPose(context.camera().rotation());
+                Matrix4f dotMatrix = poseStack.last().pose();
+
+                addGlowDisc(builder, dotMatrix, baseRadius * 2.2f * pulse, 1.0f, 0.06f, 0.06f, 0.44f, 0.0f);
+                addGlowDisc(builder, dotMatrix, baseRadius * 1.0f, 1.0f, 0.12f, 0.12f, 0.96f, 0.16f);
+                addGlowDisc(builder, dotMatrix, baseRadius * 0.40f, 1.0f, 0.85f, 0.85f, 1.0f, 0.35f);
+
+                poseStack.popPose();
+                hasGeometry = true;
+            }
+
+            // 2. 正对着狙击枪时，隐约可见整条红外线束 + 枪口微弱红点眩光（类似现实前向散射效果）
+            if (!trace.isLocalShooter) {
+                Vec3 beamStart = trace.muzzlePos;
+                Vec3 beamEnd = trace.hitPos != null ? trace.hitPos : beamStart.add(trace.rayDir.scale(MAX_LASER_RANGE));
+                if (beamEnd.distanceToSqr(beamStart) > 0.25) {
+                    Vec3 camToMuzzle = beamStart.subtract(camPos);
+                    double distToMuzzle = camToMuzzle.length();
+                    if (distToMuzzle > 0.4) {
+                        Vec3 camToMuzzleDir = camToMuzzle.scale(1.0 / distToMuzzle);
+                        // 观察者面向狙击枪的程度（正看狙击枪时接近 1.0）
+                        double viewerFacingGun = camLook.dot(camToMuzzleDir);
+                        // 狙击枪指向观察者的程度（枪口正对观察者时接近 1.0）
+                        double gunAimingAtViewer = trace.rayDir.dot(camToMuzzleDir.scale(-1.0));
+
+                        // 当观察者大致面向狙击枪且处于枪口前方扇区内，隐约显现整条红外线
+                        float facingFactor = smoothstep(0.28f, 0.88f, (float) viewerFacingGun);
+                        float aimFactor = smoothstep(0.20f, 0.94f, (float) gunAimingAtViewer);
+                        // 越贴近正面直视狙击枪，可见度越高；侧看或背对几乎不可见
+                        float beamVisibility = facingFactor * aimFactor;
+
+                        if (beamVisibility > 0.015f) {
+                            poseStack.pushPose();
+                            Matrix4f worldMatrix = poseStack.last().pose();
+
+                            Vec3 p0 = beamStart.subtract(camPos);
+                            Vec3 p1 = beamEnd.subtract(camPos);
+
+                            // 外层极淡空气散射红晕
+                            addBeamRibbon(builder, worldMatrix, p0, p1,
+                                    0.022f,
+                                    1.0f, 0.08f, 0.08f,
+                                    0.12f * beamVisibility * pulse,
+                                    0.05f * beamVisibility * pulse);
+                            // 内层细锐红外线芯
+                            addBeamRibbon(builder, worldMatrix, p0, p1,
+                                    0.0055f,
+                                    1.0f, 0.25f, 0.25f,
+                                    0.30f * beamVisibility * pulse,
+                                    0.14f * beamVisibility * pulse);
+
+                            poseStack.popPose();
+                            hasGeometry = true;
+
+                            // 当狙击枪几乎正对观察者时，枪口处产生微弱的红激光emitter/镜片眩光
+                            float glintFactor = smoothstep(0.72f, 0.985f, (float) gunAimingAtViewer)
+                                    * smoothstep(0.45f, 0.92f, (float) viewerFacingGun);
+                            if (glintFactor > 0.02f) {
+                                float glintRadius = (float) Mth.clamp(0.09 + distToMuzzle * 0.003, 0.09, 0.28)
+                                        * (0.6f + 0.4f * glintFactor) * pulse;
+                                poseStack.pushPose();
+                                poseStack.translate(p0.x, p0.y, p0.z);
+                                poseStack.mulPose(context.camera().rotation());
+                                Matrix4f glintMatrix = poseStack.last().pose();
+
+                                addGlowDisc(builder, glintMatrix, glintRadius * 1.9f,
+                                        1.0f, 0.08f, 0.08f, 0.30f * glintFactor, 0.0f);
+                                addGlowDisc(builder, glintMatrix, glintRadius * 0.55f,
+                                        1.0f, 0.72f, 0.72f, 0.55f * glintFactor, 0.0f);
+
+                                poseStack.popPose();
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        if (hasGeometry) {
+            BufferUploader.drawWithShader(builder.buildOrThrow());
+        } else {
+            // 释放未使用的 BufferBuilder
+            var mesh = builder.build();
+            if (mesh != null) {
+                mesh.close();
+            }
+        }
+
+        RenderSystem.depthMask(true);
+        RenderSystem.enableCull();
+        RenderSystem.defaultBlendFunc();
+        RenderSystem.disableBlend();
+    }
+
+    /**
+     * 渲染面向相机的光束丝带（由两个三角形组成，中心亮、沿途微弱衰减）。
+     */
+    private static void addBeamRibbon(BufferBuilder builder, Matrix4f matrix,
+            Vec3 p0, Vec3 p1, float halfWidth,
+            float r, float g, float b, float startAlpha, float endAlpha) {
+        Vec3 seg = p1.subtract(p0);
+        if (seg.lengthSqr() < 1.0E-6) {
+            return;
+        }
+        Vec3 mid = p0.add(p1).scale(0.5);
+        // 相机在原点 (0,0,0)，故 mid 即相机到光束中点的向量
+        Vec3 side = seg.cross(mid);
+        if (side.lengthSqr() < 1.0E-8) {
+            side = seg.cross(new Vec3(0.0, 1.0, 0.0));
+            if (side.lengthSqr() < 1.0E-8) {
+                side = seg.cross(new Vec3(1.0, 0.0, 0.0));
+            }
+        }
+        side = side.normalize().scale(halfWidth);
+
+        float x0a = (float) (p0.x - side.x), y0a = (float) (p0.y - side.y), z0a = (float) (p0.z - side.z);
+        float x0b = (float) (p0.x + side.x), y0b = (float) (p0.y + side.y), z0b = (float) (p0.z + side.z);
+        float x1a = (float) (p1.x - side.x), y1a = (float) (p1.y - side.y), z1a = (float) (p1.z - side.z);
+        float x1b = (float) (p1.x + side.x), y1b = (float) (p1.y + side.y), z1b = (float) (p1.z + side.z);
+
+        // 三角形 1
+        builder.addVertex(matrix, x0a, y0a, z0a).setColor(r, g, b, startAlpha);
+        builder.addVertex(matrix, x0b, y0b, z0b).setColor(r, g, b, startAlpha);
+        builder.addVertex(matrix, x1b, y1b, z1b).setColor(r, g, b, endAlpha);
+        // 三角形 2
+        builder.addVertex(matrix, x0a, y0a, z0a).setColor(r, g, b, startAlpha);
+        builder.addVertex(matrix, x1b, y1b, z1b).setColor(r, g, b, endAlpha);
+        builder.addVertex(matrix, x1a, y1a, z1a).setColor(r, g, b, endAlpha);
+    }
+
+    private static void addGlowDisc(BufferBuilder builder, Matrix4f matrix, float radius,
+            float r, float g, float b, float centerAlpha, float edgeAlpha) {
+        float step = (float) (Math.PI * 2.0 / CIRCLE_SEGMENTS);
+        for (int i = 0; i < CIRCLE_SEGMENTS; i++) {
+            float a0 = i * step;
+            float a1 = (i + 1) * step;
+            float x0 = Mth.cos(a0) * radius;
+            float y0 = Mth.sin(a0) * radius;
+            float x1 = Mth.cos(a1) * radius;
+            float y1 = Mth.sin(a1) * radius;
+
+            builder.addVertex(matrix, 0.0f, 0.0f, 0.0f).setColor(r, g, b, centerAlpha);
+            builder.addVertex(matrix, x0, y0, 0.0f).setColor(r, g, b, edgeAlpha);
+            builder.addVertex(matrix, x1, y1, 0.0f).setColor(r, g, b, edgeAlpha);
+        }
+    }
+
+    private static float smoothstep(float edge0, float edge1, float x) {
+        float t = Mth.clamp((x - edge0) / (edge1 - edge0), 0.0f, 1.0f);
+        return t * t * (3.0f - 2.0f * t);
+    }
+
+    private static LaserTrace traceLaser(Level level, Player shooter, float partialTick, boolean isLocal) {
+        Vec3 eye = shooter.getEyePosition(partialTick);
+        Vec3 dir = shooter.getViewVector(partialTick).normalize();
+        Vec3 end = eye.add(dir.scale(MAX_LASER_RANGE));
+
+        // 估算持枪枪口位置（用于他人视角的红外线束起点）
+        Vec3 up = new Vec3(0.0, 1.0, 0.0);
+        Vec3 right = dir.cross(up);
+        right = right.lengthSqr() > 1.0E-6 ? right.normalize() : new Vec3(1.0, 0.0, 0.0);
+        Vec3 muzzlePos = eye.add(dir.scale(0.68)).add(right.scale(0.16)).add(0.0, -0.14, 0.0);
+
+        // 1. 方块射线检测（穿透空气屏障/灯光方块，与 SniperProjectileUtil 一致）
+        Vec3 clipStart = eye;
+        Vec3 blockHitPos = null;
+        double closestDistSqr = MAX_LASER_RANGE * MAX_LASER_RANGE;
+
+        for (int skip = 0; skip < MAX_BARRIER_SKIPS; skip++) {
+            BlockHitResult blockHit = level.clip(new ClipContext(
+                    clipStart, end, ClipContext.Block.COLLIDER, ClipContext.Fluid.NONE, shooter));
+            if (blockHit.getType() == HitResult.Type.MISS) {
+                break;
+            }
+            if (isBarrierBlock(level, blockHit.getBlockPos())) {
+                clipStart = blockHit.getLocation().add(dir.scale(0.2));
+                if (clipStart.distanceToSqr(eye) >= closestDistSqr) {
+                    break;
+                }
+                continue;
+            }
+            blockHitPos = blockHit.getLocation();
+            closestDistSqr = eye.distanceToSqr(blockHitPos);
+            break;
+        }
+
+        // 2. 精确实体包围盒求交（直接使用 AABB.clip 获取实际命中的身体部位坐标，而非 entity.position() 脚底！）
+        Vec3 traceEnd = blockHitPos != null ? blockHitPos : end;
+        AABB searchBox = shooter.getBoundingBox().expandTowards(traceEnd.subtract(eye)).inflate(1.0);
+        Vec3 entityHitPos = null;
+
+        for (Entity candidate : level.getEntities(shooter, searchBox,
+                e -> e != shooter && e.isAlive() && !e.isSpectator() && e.isPickable())) {
+            // 按当前渲染帧插值平移实体包围盒，消除移动目标的滞后
+            Vec3 lerpedPos = candidate.getPosition(partialTick);
+            Vec3 delta = lerpedPos.subtract(candidate.position());
+            AABB box = candidate.getBoundingBox().move(delta).inflate(0.03);
+
+            Optional<Vec3> clip = box.clip(eye, traceEnd);
+            if (clip.isPresent()) {
+                double d2 = eye.distanceToSqr(clip.get());
+                if (d2 < closestDistSqr) {
+                    closestDistSqr = d2;
+                    entityHitPos = clip.get();
+                }
+            } else if (box.contains(eye)) {
+                closestDistSqr = 0.0;
+                entityHitPos = eye.add(dir.scale(0.25));
+            }
+        }
+
+        if (entityHitPos != null) {
+            return new LaserTrace(muzzlePos, entityHitPos.subtract(dir.scale(0.015)), dir, isLocal, true);
+        }
+        if (blockHitPos != null) {
+            return new LaserTrace(muzzlePos, blockHitPos.subtract(dir.scale(0.02)), dir, isLocal, false);
+        }
+        return new LaserTrace(muzzlePos, null, dir, isLocal, false);
+    }
+
+    private static boolean isBarrierBlock(Level level, BlockPos pos) {
+        return level.getBlockState(pos).is(Blocks.BARRIER)
+                || level.getBlockState(pos).is(Blocks.LIGHT)
+                || level.getBlockState(pos).is(SREBlocks.TRAIN_LIGHT)
+                || level.getBlockState(pos).is(SREBlocks.REMOTE_REDSTONE)
+                || level.getBlockState(pos).is(TMMBlocks.BARRIER_PANEL)
+                || level.getBlockState(pos).is(TMMBlocks.LIGHT_BARRIER);
+    }
+}
