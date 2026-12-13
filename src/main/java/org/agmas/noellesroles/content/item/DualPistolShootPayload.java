@@ -75,9 +75,13 @@ public record DualPistolShootPayload(boolean leftHand, int targetId) implements 
             if (cooldowns.isOnCooldown(stack.getItem()))
                 return;
 
-            // 设置与左轮手枪相同的冷却（创造模式也进入冷却：
-            // 冷却需同步到客户端，防止连点，不能跳过）
-            cooldowns.addCooldown(stack.getItem(), DualPistolItem.getRevolverCooldown());
+            Entity targetEntity = player.serverLevel().getEntity(payload.targetId());
+            boolean killedUndead = UndeadEntity.destroyByGun(targetEntity, player, 30);
+            if (killedUndead) {
+                cooldowns.removeCooldown(stack.getItem());
+            } else {
+                cooldowns.addCooldown(stack.getItem(), DualPistolItem.getRevolverCooldown());
+            }
 
             // 扳机声与枪声（与左轮手枪一致）
             player.level().playSound(null, player.getX(), player.getEyeY(), player.getZ(),
@@ -92,7 +96,6 @@ public record DualPistolShootPayload(boolean leftHand, int targetId) implements 
                 PacketTracker.sendToClient(tracking, new ShootMuzzleS2CPayload(player.getId()));
             PacketTracker.sendToClient(player, new ShootMuzzleS2CPayload(player.getId()));
 
-            Entity targetEntity = player.serverLevel().getEntity(payload.targetId());
             if (targetEntity instanceof org.agmas.noellesroles.game.roles.neutral.cipher.CipherDroneEntity drone
                     && drone.distanceToSqr(player) < 22 * 22
                     && drone.shotByGun(player)) {
@@ -121,11 +124,6 @@ public record DualPistolShootPayload(boolean leftHand, int targetId) implements 
                     && puppeteerBody.distanceToSqr(player) < 30 * 30) {
                 puppeteerBody.playerHurt(player, Noellesroles.id("gun_puppeteer_body"));
                 return;
-            }
-
-            if (targetEntity instanceof UndeadEntity undead
-                    && undead.distanceToSqr(player) < 30 * 30) {
-                undead.shotByGun(player);
             }
 
             if (targetEntity instanceof ServerPlayer target
@@ -165,9 +163,9 @@ public record DualPistolShootPayload(boolean leftHand, int targetId) implements 
                 if (!backfire) {
                     GameUtils.killPlayer(target, true, player, GameConstants.DeathReasons.REVOLVER);
                 }
-                OnRevolverUsed.EVENT.invoker().onPlayerShoot(player, target);
+                OnRevolverUsed.fire(player, target, false);
             } else {
-                OnRevolverUsed.EVENT.invoker().onPlayerShoot(player, null);
+                OnRevolverUsed.fire(player, null, killedUndead);
             }
         }
     }

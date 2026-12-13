@@ -78,10 +78,7 @@ public record PirateFlintlockShootPayload(int target) implements CustomPacketPay
                 drone.shotByGun(player);
             }
 
-            if (targetEntity instanceof UndeadEntity undead
-                    && undead.distanceToSqr(player) < rangeSq) {
-                undead.shotByGun(player);
-            }
+            boolean killedUndead = UndeadEntity.destroyByGun(targetEntity, player, range);
 
             // 处理命中玩家
             if (targetEntity instanceof ServerPlayer target
@@ -132,7 +129,7 @@ public record PirateFlintlockShootPayload(int target) implements CustomPacketPay
             ServerPlayNetworking.send(player, new ShootMuzzleS2CPayload(player.getId()));
 
             // 添加30秒冷却
-            if (!player.isCreative()) {
+            if (!killedUndead && !player.isCreative()) {
                 player.getCooldowns().addCooldown(ModItems.PIRATE_FLINTLOCK, 30 * 20);
             }
         }

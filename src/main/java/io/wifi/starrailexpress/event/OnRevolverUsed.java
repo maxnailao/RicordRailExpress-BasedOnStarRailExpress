@@ -22,12 +22,23 @@ public interface OnRevolverUsed {
      * <p>Event fired when a player uses a revolver.
      * Parameters: the shooting player, the hit target (may be null).
      */
-    Event<OnRevolverUsed> EVENT = createArrayBacked(OnRevolverUsed.class, listeners -> (player, target) -> {
-        for (OnRevolverUsed listener : listeners) {
-            listener.onPlayerShoot(player, target);
-        }
-        return;
-    });
+    Event<OnRevolverUsed> EVENT = createEvent();
+
+    /** 仅用于写入共享冷却或职业冷却。打掉亡灵仍需触发枪声、弹药和陷阱等开火效果。 */
+    Event<OnRevolverUsed> COOLDOWN = createEvent();
+
+    private static Event<OnRevolverUsed> createEvent() {
+        return createArrayBacked(OnRevolverUsed.class, listeners -> (player, target) -> {
+            for (OnRevolverUsed listener : listeners) {
+                listener.onPlayerShoot(player, target);
+            }
+        });
+    }
+
+    static void fire(ServerPlayer player, @Nullable ServerPlayer target, boolean killedUndead) {
+        EVENT.invoker().onPlayerShoot(player, target);
+        if (!killedUndead) COOLDOWN.invoker().onPlayerShoot(player, target);
+    }
 
     /**
      * 玩家射击时的回调方法。

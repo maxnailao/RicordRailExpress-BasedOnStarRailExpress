@@ -715,7 +715,7 @@ public class KidnapperPlayerComponent implements RoleComponent, ServerTickingCom
         });
 
         // 审判阶段枪冷却按「进入审判时的绑架人数快照」缩减（审判期击杀不计入）
-        OnRevolverUsed.EVENT.register((player, target) -> {
+        OnRevolverUsed.COOLDOWN.register((player, target) -> {
             if (!isJudgmentPhase(player))
                 return;
             ItemStack mainHand = player.getMainHandItem();

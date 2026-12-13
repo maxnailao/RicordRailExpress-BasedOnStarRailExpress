@@ -88,8 +88,11 @@ public record DesertEagleShootPayload(Action action, int targetId, boolean isHea
                 DesertEagleItem.consumeAmmo(mainHandStack);
             }
 
-            // 设置0.3秒冷却（6 ticks）
-            if (!player.isCreative()) {
+            Entity targetEntity = player.serverLevel().getEntity(targetId);
+            boolean killedUndead = UndeadEntity.destroyByGun(targetEntity, player, DesertEagleItem.RANGE);
+            if (killedUndead) {
+                player.getCooldowns().removeCooldown(mainHandStack.getItem());
+            } else if (!player.isCreative()) {
                 player.getCooldowns().addCooldown(mainHandStack.getItem(), DesertEagleItem.SHOOT_COOLDOWN);
             }
 
@@ -102,9 +105,6 @@ public record DesertEagleShootPayload(Action action, int targetId, boolean isHea
             for (ServerPlayer tracking : PlayerLookup.tracking(player))
                 PacketTracker.sendToClient(tracking, new ShootMuzzleS2CPayload(player.getId()));
             PacketTracker.sendToClient(player, new ShootMuzzleS2CPayload(player.getId()));
-
-            // 处理命中逻辑
-            Entity targetEntity = player.serverLevel().getEntity(targetId);
 
             // 密客的无人机：一击击落（弹药/冷却/枪声/枪口火焰已在前段统一处理）
             if (targetEntity instanceof org.agmas.noellesroles.game.roles.neutral.cipher.CipherDroneEntity drone
@@ -125,11 +125,6 @@ public record DesertEagleShootPayload(Action action, int targetId, boolean isHea
                     && illusionDecoy.distanceToSqr(player) < DesertEagleItem.RANGE * DesertEagleItem.RANGE) {
                 illusionDecoy.playerHurt(player);
                 return;
-            }
-
-            if (targetEntity instanceof UndeadEntity undead
-                    && undead.distanceToSqr(player) < DesertEagleItem.RANGE * DesertEagleItem.RANGE) {
-                undead.shotByGun(player);
             }
 
             if (targetEntity instanceof ServerPlayer target
@@ -167,9 +162,9 @@ public record DesertEagleShootPayload(Action action, int targetId, boolean isHea
                 // 调用击杀系统处理命中（爆头/致残/累计）
                 DesertEagleKillSystem.processHit(player, target, isHeadshot);
 
-                OnRevolverUsed.EVENT.invoker().onPlayerShoot(player, target);
+                OnRevolverUsed.fire(player, target, false);
             } else {
-                OnRevolverUsed.EVENT.invoker().onPlayerShoot(player, null);
+                OnRevolverUsed.fire(player, null, killedUndead);
             }
         }
 

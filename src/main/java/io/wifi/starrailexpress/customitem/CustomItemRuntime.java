@@ -934,6 +934,7 @@ public final class CustomItemRuntime {
                     data.tracerStyle() == CustomItemData.TracerStyle.SNIPER);
         }
 
+        boolean killedUndead = false;
         ServerPlayer victim = null;
         if (hit instanceof EntityHitResult entityHit && entityHit.getEntity() instanceof ServerPlayer target
                 && isValidTarget(shooter, target)) {
@@ -941,7 +942,7 @@ public final class CustomItemRuntime {
             handleGunHit(shooter, victim, stack, data, autoMode);
             applyDistanceRules(shooter, victim, data);
         } else if (hit instanceof EntityHitResult targetHit && targetHit.getEntity() instanceof UndeadEntity undead) {
-            undead.shotByGun(shooter);
+            killedUndead = undead.shotByGun(shooter);
         } else if (hit instanceof EntityHitResult dummyHit
                 && dummyHit.getEntity() instanceof io.wifi.starrailexpress.traindummy.TrainDummyEntity dummy
                 && dummy.canReceiveHits()) {
@@ -957,7 +958,7 @@ public final class CustomItemRuntime {
             }
         }
 
-        if (!autoMode) {
+        if (!autoMode && !killedUndead) {
             applyCooldown(shooter, stack, data.shotCooldownTicks);
         }
         return victim;

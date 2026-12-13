@@ -1213,7 +1213,7 @@ public class ModEventsRegister {
         OnRevolverUsed.EVENT.register((player, target) -> {
             if (player instanceof ServerPlayer sp) org.agmas.noellesroles.content.item.DesperadoGunItem.onFired(sp);
         });
-        OnRevolverUsed.EVENT.register((player, target) -> {
+        OnRevolverUsed.COOLDOWN.register((player, target) -> {
             if (!player.isCreative()) {
                 var cooldowns = player.getCooldowns();
                 ItemStack mainHandStack = player.getMainHandItem();
@@ -1246,7 +1246,7 @@ public class ModEventsRegister {
             }
         });
         // JOJO 两倍冷却
-        OnRevolverUsed.EVENT.register((player, target) -> {
+        OnRevolverUsed.COOLDOWN.register((player, target) -> {
             var gameWorldComponent = SREGameWorldComponent.KEY.get(player.level());
             ItemStack mainHandStack = player.getMainHandItem();
             if (mainHandStack.is(TMMItemTags.GUNS)) {
@@ -1257,7 +1257,7 @@ public class ModEventsRegister {
             }
         });
         // 黄油手 - 手枪冷却随机变化（双枪左右手为独立冷却设计，不受黄油手改写）
-        OnRevolverUsed.EVENT.register((player, target) -> {
+        OnRevolverUsed.COOLDOWN.register((player, target) -> {
             if (!(player instanceof ServerPlayer))
                 return;
             WorldModifierComponent modifiers = WorldModifierComponent.KEY.get(player.level());

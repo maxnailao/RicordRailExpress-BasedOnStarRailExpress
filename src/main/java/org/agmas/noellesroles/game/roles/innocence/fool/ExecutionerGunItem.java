@@ -76,7 +76,6 @@ public class ExecutionerGunItem extends SkinableItem {
             if (role != null && !role.onUseGun(user)) {
                 return InteractionResultHolder.fail(stack);
             }
-            user.getCooldowns().addCooldown(this, 5 * 20);
         }
 
         return InteractionResultHolder.consume(stack);

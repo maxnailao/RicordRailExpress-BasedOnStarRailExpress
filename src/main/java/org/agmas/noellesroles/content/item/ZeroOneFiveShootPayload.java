@@ -51,59 +51,25 @@ public record ZeroOneFiveShootPayload(int target, boolean isAutoSecondShot) impl
                 return;
             }
 
-            // 检查目标并处理命中
-            boolean hit = false;
-            // 布谷鸟的蛋：命中即打爆（自动第二枪也可补刀碎蛋）
-            if (player.serverLevel().getEntity(payload.target()) instanceof Entity eggTarget
-                    && CuckooEggHandler.isEggInteraction(eggTarget)
-                    && eggTarget.distanceToSqr(player) < 30 * 30) {
-                CuckooEggHandler.tryBreakEggByAttacker(eggTarget, player);
-                hit = true;
-            }
-            // 密客的无人机：零一五四一击击落
-            else if (player.serverLevel().getEntity(payload.target())
-                    instanceof org.agmas.noellesroles.game.roles.neutral.cipher.CipherDroneEntity drone
+            Entity hitEntity = player.serverLevel().getEntity(payload.target());
+            if (CuckooEggHandler.isEggInteraction(hitEntity) && hitEntity.distanceToSqr(player) < 30 * 30) {
+                CuckooEggHandler.tryBreakEggByAttacker(hitEntity, player);
+            } else if (hitEntity instanceof org.agmas.noellesroles.game.roles.neutral.cipher.CipherDroneEntity drone
                     && drone.distanceToSqr(player) < 30 * 30) {
                 drone.shotByGun(player);
-                hit = true;
-            }
-            // 检查是否是幻术师假人
-            else if (player.serverLevel().getEntity(payload.target()) instanceof IllusionDecoyEntity illusionDecoy
+            } else if (hitEntity instanceof IllusionDecoyEntity illusionDecoy
                     && illusionDecoy.distanceToSqr(player) < 30 * 30) {
                 illusionDecoy.playerHurt(player);
-                hit = true;
-            } else if (player.serverLevel().getEntity(payload.target()) instanceof ServerPlayer target
-                    && target.distanceToSqr(player) < 30 * 30) {
-                // 处理命中
+            } else if (hitEntity instanceof ServerPlayer target && target.distanceToSqr(player) < 30 * 30) {
                 ZeroOneFiveGunItem.onHit(player, target);
-                hit = true;
-            } else if (player.serverLevel().getEntity(payload.target()) instanceof
-                    io.wifi.starrailexpress.traindummy.TrainDummyEntity dummy
-                    && dummy.canReceiveHits()
-                    && dummy.distanceToSqr(player) < 30 * 30) {
-                // 处理命中假人
+            } else if (hitEntity instanceof io.wifi.starrailexpress.traindummy.TrainDummyEntity dummy
+                    && dummy.canReceiveHits() && dummy.distanceToSqr(player) < 30 * 30) {
                 ZeroOneFiveGunItem.onHitDummy(player, dummy);
-                hit = true;
             }
 
-            if (!payload.isAutoSecondShot()
-                    && player.serverLevel().getEntity(payload.target()) instanceof UndeadEntity undead
-                    && undead.distanceToSqr(player) < 30 * 30) {
-                undead.shotByGun(player);
-            }
-
-            // 第一枪（不是自动第二枪）触发冷却
-            if (!payload.isAutoSecondShot()) {
+            if (!payload.isAutoSecondShot() && !UndeadEntity.destroyByGun(hitEntity, player, 30)) {
                 player.getCooldowns().addCooldown(ModItems.ZERO_ONE_FIVE_GUN, ZeroOneFiveGunItem.getCooldown());
             }
-
-//            // 第一枪时发送第二枪计时器数据包给客户端
-//            if (!payload.isAutoSecondShot()) {
-//                for (ServerPlayer tracking : PlayerLookup.tracking(player)) {
-//                    PacketTracker.sendToClient(tracking, new ZeroOneFiveSecondShotPayload(player.getId()));
-//                }
-//                PacketTracker.sendToClient(player, new ZeroOneFiveSecondShotPayload(player.getId()));
-//            }
 
             // 播放音效
             player.level().playSound(null, player.getX(), player.getEyeY(), player.getZ(),

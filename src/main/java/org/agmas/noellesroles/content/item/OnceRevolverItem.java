@@ -4,7 +4,6 @@ import org.agmas.noellesroles.content.entity.UndeadEntity;
 import org.agmas.noellesroles.game.roles.neutral.roulette_devil.RouletteDevilRole;
 
 import io.wifi.StarRailExpressID;
-import io.wifi.starrailexpress.SREConfig;
 import io.wifi.starrailexpress.api.SRERole;
 import io.wifi.starrailexpress.cca.SREGameWorldComponent;
 import io.wifi.starrailexpress.client.SREClient;
@@ -13,13 +12,11 @@ import io.wifi.starrailexpress.client.render.TMMRenderLayers;
 import io.wifi.starrailexpress.compat.CrosshairaddonsCompat;
 import io.wifi.starrailexpress.content.item.SkinableItem;
 import io.wifi.starrailexpress.game.GameUtils;
-import io.wifi.starrailexpress.index.TMMItems;
 import io.wifi.starrailexpress.network.original.GunShootPayload;
 import net.fabricmc.fabric.api.client.networking.v1.ClientPlayNetworking;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.InteractionResultHolder;
 import net.minecraft.world.entity.Entity;
-import net.minecraft.world.entity.EquipmentSlot;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.entity.projectile.ProjectileUtil;
 import net.minecraft.world.item.Item;
@@ -27,7 +24,6 @@ import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.phys.EntityHitResult;
 import net.minecraft.world.phys.HitResult;
-import org.agmas.noellesroles.init.ModItems;
 import org.jetbrains.annotations.NotNull;
 
 public class OnceRevolverItem extends SkinableItem {
@@ -47,7 +43,6 @@ public class OnceRevolverItem extends SkinableItem {
                 if (role != null && !role.onUseGun(user)) {
                     return InteractionResultHolder.fail(stack);
                 }
-                stack.hurtAndBreak(1, user, EquipmentSlot.MAINHAND);
             }
 
             HitResult collision = getGunTarget(user);
@@ -62,16 +57,12 @@ public class OnceRevolverItem extends SkinableItem {
 
             user.setXRot(user.getXRot() - 4.0F);
             spawnHandParticle();
-            user.getCooldowns().addCooldown(TMMItems.REVOLVER, 5 * 20);
         } else {
             gameComponent = (SREGameWorldComponent) SREGameWorldComponent.KEY.get(world);
             role = gameComponent.getRole(user);
             if (role != null && !role.onUseGun(user)) {
                 return InteractionResultHolder.fail(stack);
             }
-            stack.hurtAndBreak(1, user, EquipmentSlot.MAINHAND);
-
-            user.getCooldowns().addCooldown(ModItems.ONCE_REVOLVER, SREConfig.instance().revolverCooldown * 20);
         }
         return InteractionResultHolder.consume(stack);
     }

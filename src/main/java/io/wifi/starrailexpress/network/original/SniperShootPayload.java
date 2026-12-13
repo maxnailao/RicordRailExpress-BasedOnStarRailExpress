@@ -90,12 +90,22 @@ public record SniperShootPayload(Action action, int targetOrShooterId, @Nullable
                     if (SniperRifleItem.getAmmoCount(mainHandStack) <= 0)
                         return;
 
-                    if (!player.isCreative()){
+                    SniperRifleItem.consumeAmmo(mainHandStack);
+
+                    player.level().playSound(null, player.getX(), player.getY(), player.getZ(),
+                            TMMSounds.ITEM_SNIPER_RIFLE_SHOOT, SoundSource.MASTER, 10f,
+                            1f + player.getRandom().nextFloat() * .1f - .05f);
+
+                    for (ServerPlayer tracking : PlayerLookup.tracking(player))
+                        PacketTracker.sendToClient(tracking, new ShootMuzzleS2CPayload(player.getId()));
+
+                    Entity hitEntity = player.serverLevel().getEntity(payload.targetOrShooterId());
+                    if (UndeadEntity.destroyByGun(hitEntity, player, 200)) {
+                        // 客户端开枪时预先显示了冷却。
+                        player.getCooldowns().removeCooldown(mainHandStack.getItem());
+                    } else if (!player.isCreative()) {
                         player.getCooldowns().addCooldown(mainHandStack.getItem(),
                                 GameConstants.ITEM_COOLDOWNS.getOrDefault(mainHandStack.getItem(), 0));
-                    }
-                    // 雪原猎手射击冷却
-                    if (!player.isCreative()) {
                         var game = SREGameWorldComponent.KEY.get(player.level());
                         if (game.isRole(player, ModRoles.SNOW_HUNTER)) {
                             player.getCooldowns().addCooldown(mainHandStack.getItem(),  20 * 30);// 30s冷却
@@ -106,15 +116,6 @@ public record SniperShootPayload(Action action, int targetOrShooterId, @Nullable
                         }
                     }
 
-                    SniperRifleItem.consumeAmmo(mainHandStack);
-
-                    player.level().playSound(null, player.getX(), player.getY(), player.getZ(),
-                            TMMSounds.ITEM_SNIPER_RIFLE_SHOOT, SoundSource.MASTER, 10f,
-                            1f + player.getRandom().nextFloat() * .1f - .05f);
-
-                    for (ServerPlayer tracking : PlayerLookup.tracking(player))
-                        PacketTracker.sendToClient(tracking, new ShootMuzzleS2CPayload(player.getId()));
-
                     // 处理方块命中（列车标靶）
                     if (payload.hitBlockPos() != null && player.serverLevel() != null
                             && player.serverLevel().getBlockState(payload.hitBlockPos()).getBlock() instanceof TrainTargetBlock) {
@@ -122,20 +123,12 @@ public record SniperShootPayload(Action action, int targetOrShooterId, @Nullable
                     }
 
                     // 布谷鸟的蛋：狙击可打爆（弹药/冷却/音效已在前面统一处理）
-                    if (player.serverLevel().getEntity(payload.targetOrShooterId()) instanceof Entity eggTarget
-                            && CuckooEggHandler.isEggInteraction(eggTarget)
-                            && eggTarget.distanceTo(player) < 200.0) {
-                        CuckooEggHandler.tryBreakEggByAttacker(eggTarget, player);
-                    }
-
-                    if (player.serverLevel().getEntity(payload.targetOrShooterId()) instanceof UndeadEntity undead
-                            && undead.distanceToSqr(player) < 200 * 200) {
-                        undead.shotByGun(player);
+                    if (CuckooEggHandler.isEggInteraction(hitEntity) && hitEntity.distanceTo(player) < 200.0) {
+                        CuckooEggHandler.tryBreakEggByAttacker(hitEntity, player);
                     }
 
                     // 处理实体命中
-                    if (player.serverLevel().getEntity(
-                            payload.targetOrShooterId()) instanceof io.wifi.starrailexpress.traindummy.TrainDummyEntity dummy
+                    if (hitEntity instanceof io.wifi.starrailexpress.traindummy.TrainDummyEntity dummy
                             && dummy.canReceiveHits() && dummy.distanceTo(player) < 200.0) {
                         if (player.distanceTo(dummy) >= 50.0) {
                             dummy.clearShields();
@@ -144,17 +137,16 @@ public record SniperShootPayload(Action action, int targetOrShooterId, @Nullable
                                 GameConstants.DeathReasons.SNIPER_RIFLE);
                     }
                     // 密客的无人机：狙击可一击击落（弹药/冷却/枪声/枪口火焰已在前面统一处理）
-                    if (player.serverLevel().getEntity(payload.targetOrShooterId())
-                            instanceof org.agmas.noellesroles.game.roles.neutral.cipher.CipherDroneEntity drone
+                    if (hitEntity instanceof org.agmas.noellesroles.game.roles.neutral.cipher.CipherDroneEntity drone
                             && drone.distanceTo(player) < 200.0
                             && drone.shotByGun(player)) {
                         return;
                     }
                     // 检查是否是幻术师假人
-                    if (player.serverLevel().getEntity(payload.targetOrShooterId()) instanceof org.agmas.noellesroles.content.entity.IllusionDecoyEntity illusionDecoy
+                    if (hitEntity instanceof org.agmas.noellesroles.content.entity.IllusionDecoyEntity illusionDecoy
                             && illusionDecoy.distanceTo(player) < 200.0) {
                         illusionDecoy.playerHurt(player);
-                    } else if (player.serverLevel().getEntity(payload.targetOrShooterId()) instanceof Player target
+                    } else if (hitEntity instanceof Player target
                             && target.distanceTo(player) < 200.0) {
                         var game = SREGameWorldComponent.KEY.get(player.level());
 

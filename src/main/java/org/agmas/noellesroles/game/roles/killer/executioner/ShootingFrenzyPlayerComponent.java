@@ -216,7 +216,7 @@ public class ShootingFrenzyPlayerComponent implements RoleComponent, ServerTicki
      * 狂暴期间射击冷却-50%
      */
     public static void registerFrenzyCooldownEvent() {
-        OnRevolverUsed.EVENT.register((player, target) -> {
+        OnRevolverUsed.COOLDOWN.register((player, target) -> {
             if (isInFrenzy(player)) {
                 ItemStack mainHandStack = player.getMainHandItem();
                 if (mainHandStack.is(TMMItemTags.GUNS)) {

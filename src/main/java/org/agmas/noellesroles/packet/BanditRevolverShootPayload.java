@@ -74,10 +74,7 @@ public record BanditRevolverShootPayload(int target) implements CustomPacketPayl
                     drone.shotByGun(player);
                 }
 
-                if (var6 instanceof UndeadEntity undead
-                        && undead.distanceToSqr(player) < 30 * 30) {
-                    undead.shotByGun(player);
-                }
+                boolean killedUndead = UndeadEntity.destroyByGun(var6, player, 30);
 
                 if (var6 instanceof Player target && target.distanceTo(player) < 30.0F) {
                     SREGameWorldComponent game = SREGameWorldComponent.KEY.get(player.level());
@@ -101,7 +98,7 @@ public record BanditRevolverShootPayload(int target) implements CustomPacketPayl
                 // 匪徒左轮有独立网络包，不经过 OnRevolverUsed：这里补一次胆小鬼枪声恐惧判定。
                 org.agmas.noellesroles.game.roles.innocence.coward.CowardScareHandler.onGunFired(player);
 
-                if (!player.isCreative()) {
+                if (!killedUndead && !player.isCreative()) {
                     if (ShootingFrenzyPlayerComponent.isInFrenzy(player)) {
                         player.getCooldowns().addCooldown(ModItems.BANDIT_REVOLVER, 20 * 5);
                     }else{
