@@ -113,7 +113,7 @@ public final class ChefTrayManager {
             return false;
         }
         ServerLevel level = chef.serverLevel();
-        if (!isRunningGame(level) || !GameUtils.isPlayerAliveAndSurvival(chef)) {
+        if (!isActiveGame(level) || !GameUtils.isPlayerAliveAndSurvival(chef)) {
             return false;
         }
         pos = pos.immutable();
@@ -161,7 +161,7 @@ public final class ChefTrayManager {
             return;
         }
         ServerLevel level = player.serverLevel();
-        if (!GameUtils.isPlayerAliveAndSurvival(player) || player.isSpectator()) {
+        if (!isActiveGame(level) || !GameUtils.isPlayerAliveAndSurvival(player) || player.isSpectator()) {
             return;
         }
         if (player.distanceToSqr(pos.getCenter()) > 36.0D) {
@@ -263,13 +263,9 @@ public final class ChefTrayManager {
 
     // ==================== 清理 ====================
 
-    /** 游戏结束时清除所有「客户端」盘子。 */
+    /** 盘子只在客户端生成，服务端该坐标可能已有真实方块实体。 */
     public static void clearAll(ServerLevel level) {
-        if (level == null) {
-            return;
-        }
         for (Tray tray : TRAYS.values()) {
-            level.removeBlockEntity(tray.pos);
             broadcast(level, ChefTrayS2CPacket.remove(tray.id, tray.pos));
         }
         TRAYS.clear();
@@ -279,9 +275,8 @@ public final class ChefTrayManager {
 
     // ==================== 内部工具 ====================
 
-    private static boolean isRunningGame(ServerLevel level) {
-        SREGameWorldComponent gameWorld = SREGameWorldComponent.KEY.get(level);
-        return gameWorld != null && gameWorld.isRunning();
+    private static boolean isActiveGame(ServerLevel level) {
+        return SREGameWorldComponent.KEY.get(level).getGameStatus() == SREGameWorldComponent.GameStatus.ACTIVE;
     }
 
     private static boolean isChef(ServerPlayer player) {

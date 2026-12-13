@@ -116,6 +116,7 @@ import org.agmas.noellesroles.game.roles.killer.ninja.NinjaPlayerComponent;
 import org.agmas.noellesroles.game.roles.killer.stalker.StalkerPlayerComponent;
 import org.agmas.noellesroles.game.roles.killer.watcher.WatcherPlayerComponent;
 import org.agmas.noellesroles.game.roles.killer.shadow_falcon.ShadowFalconPlayerComponent;
+import org.agmas.noellesroles.game.roles.neutral.chef.ChefTrayManager;
 import org.agmas.noellesroles.game.roles.neutral.commander.CommanderHandler;
 import org.agmas.noellesroles.game.roles.neutral.cupid.CupidPlayerComponent;
 import org.agmas.noellesroles.game.roles.neutral.doomedsinner.DoomedSinnerPlayerComponent;
@@ -1359,6 +1360,7 @@ public class ModEventsRegister {
             ModComponents.DEATH_PENALTY.get(player).init();
         };
         OnGameEnd.EVENT.register((world, gameWorldComponent) -> {
+            ChefTrayManager.clearAll(world);
             nianShouFirecrackersDistributedThisGame = false;
             HoanMeirinFistPunchHandler.PUNCH_RECORDS.clear();
             WushujiaPunchHandler.PUNCH_RECORDS.clear();
@@ -2358,6 +2360,8 @@ public class ModEventsRegister {
 
         // 游戏开始，安全时间刚开始计时
         OnGameStarted.EVENT.register((serverLevel) -> {
+            // 中途退出存档不会触发正常结算，不能沿用上一局的静态盘子记录。
+            ChefTrayManager.clearAll(serverLevel);
             TarotAssemblyManager.havingMeeting = false;
             HoanMeirinFistPunchHandler.PUNCH_RECORDS.clear();
             WushujiaPunchHandler.PUNCH_RECORDS.clear();
