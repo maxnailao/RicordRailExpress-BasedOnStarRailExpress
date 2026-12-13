@@ -18,9 +18,12 @@ package org.agmas.noellesroles.game.roles.killer.undead_lord;
 import io.wifi.starrailexpress.api.data.RoleData;
 import io.wifi.starrailexpress.cca.PlayerBodyEntityComponent;
 import io.wifi.starrailexpress.cca.SREAbilityPlayerComponent;
-import io.wifi.starrailexpress.event.OnRoleSkillUse;
+import io.wifi.starrailexpress.cca.SREGameWorldComponent;
 import io.wifi.starrailexpress.content.entity.PlayerBodyEntity;
 import io.wifi.starrailexpress.event.OnGameEnd;
+import io.wifi.starrailexpress.event.OnGiveKillerBalance;
+import io.wifi.starrailexpress.event.OnRoleSkillUse;
+import io.wifi.starrailexpress.game.GameConstants;
 import io.wifi.starrailexpress.game.GameUtils;
 import net.fabricmc.fabric.api.event.player.UseEntityCallback;
 import net.minecraft.ChatFormatting;
@@ -33,6 +36,7 @@ import org.agmas.noellesroles.component.DefibrillatorComponent;
 import org.agmas.noellesroles.config.NoellesRolesConfig;
 import org.agmas.noellesroles.content.entity.DoomedSinnerBodyEntity;
 import org.agmas.noellesroles.content.entity.UndeadEntity;
+import org.agmas.noellesroles.role.ModRoles;
 import org.agmas.noellesroles.role_data.killer.UndeadLordRoleData;
 
 /** 统一注册尸体复苏与局末清理；职业赋予/撤销由 RoleData 生命周期负责，避免重复初始化。 */
@@ -42,6 +46,11 @@ public class UndeadLordHandler {
     public static void init() {
         if (registered) return;
         registered = true;
+        OnGiveKillerBalance.EVENT.register((victim, killer, reason) -> {
+            if (!SREGameWorldComponent.KEY.get(killer.level()).isRole(killer, ModRoles.UNDEAD_LORD)) return 0;
+            // GameMode 会再加通用击杀奖励，这里只补差额，感染与直接击杀共用一次结算。
+            return NoellesRolesConfig.HANDLER.instance().undeadLordKillCoinReward - GameConstants.getMoneyPerKill();
+        });
         OnGameEnd.EVENT.register((level, world) -> {
             for (ServerPlayer player : level.players()) {
                 var data = RoleData.getNullable(UndeadLordRoleData.class, player);
