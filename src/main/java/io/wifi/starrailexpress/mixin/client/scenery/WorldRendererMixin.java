@@ -55,7 +55,7 @@ public abstract class WorldRendererMixin {
             return;
 
         if (StormClient.blocksSight()) {
-            tmm$doFog(0, 5 + 2 * StormClient.sand());
+            tmm$doFog(1.5f, 9.0f + 3.0f * StormClient.sand());
             return;
         }
         tmm$baseFog(camera, fogType, viewDistance, thickFog, tickDelta, original, player);
@@ -65,8 +65,9 @@ public abstract class WorldRendererMixin {
         float start = RenderSystem.getShaderFogStart();
         float end = RenderSystem.getShaderFogEnd();
         float density = Math.max(sand, snow);
-        float target = Math.min(end, sand > snow ? 7 : StormClient.snowDistance());
-        tmm$doFog(start * (1 - density), end + (target - end) * density);
+        float targetStart = sand > snow ? Math.min(start, 1.5f) : 0.0f;
+        float target = Math.min(end, sand > snow ? 12.0f : StormClient.snowDistance());
+        tmm$doFog(start + (targetStart - start) * density, end + (target - end) * density);
     }
 
     @Unique

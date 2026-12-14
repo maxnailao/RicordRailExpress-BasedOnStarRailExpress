@@ -28,7 +28,7 @@ final class StormVisuals {
         };
         var random = world.random;
         boolean sand = kind == Kind.SANDSTORM;
-        double radius = sand ? 6 : 11;
+        double radius = sand ? 10 : 12;
         for (int i = 0; i < Math.round(count * strength); i++) {
             double x = player.getX() + (random.nextDouble() * 2 - 1.4) * radius;
             double y = player.getY() + random.nextDouble() * (sand ? 4 : 7);

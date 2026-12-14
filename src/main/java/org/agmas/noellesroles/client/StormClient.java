@@ -147,7 +147,7 @@ public final class StormClient {
 
     public static float sand() { return SAND.intensity(); }
     public static float snow() { return SNOW.intensity(); }
-    public static float snowDistance() { return 20 - 8 * SNOW.finalSnow; }
+    public static float snowDistance() { return 24 - 9 * SNOW.finalSnow; }
     public static float wind() { return Math.max(SAND.strength, SNOW.strength) * outside; }
 
     private void updateBar() {
