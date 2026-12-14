@@ -15,7 +15,7 @@ import java.util.*;
 public final class ProbabilityScreen extends Screen {
     private static final String[] TABS={"职业概率","修饰符概率","地图投票池"};
     private static final String[] GROUPS={"全部","平民","杀手","中立","警长","其他"};
-    private static final int TOP=92, ROW=32, GREEN=0xff67e6c4, GOLD=0xffffc572;
+    private static final int TOP=88, ROW=46, GREEN=0xff67e6c4, GOLD=0xffffc572;
     private final Screen parent;
     private final Map<String,Value> original=new HashMap<>(), edits=new HashMap<>();
     private final Map<String,String> names=new HashMap<>();
@@ -145,30 +145,71 @@ public final class ProbabilityScreen extends Screen {
 
     private double mass(Row r) {
         Value v=value(r.key());
+        if (r.tab()==0 && v.enabled() && v.max()!=0 && !value("0").enabled()) return 1;
         return !v.enabled() || r.tab()==0 && v.max()==0 ? 0:v.weight();
     }
 
+
+    private static final int[] COLORS={GREEN,GREEN,0xffff7987,GOLD,0xff75caff,0xffc5a9ed};
+    private static final int WHITE=0xffeef6ff, MUTED=0xffa5b8ce;
+    private static final String[][] LEVELS={{"关闭","极少","少见","正常","常见","热门"},
+            {"关闭","稀有","少见","一半","常出"},{"不出现","正常","偏高","常见","热门"}};
+    private static final double[][] VALUES={{0,.25,.5,1,2,5},{0,10,25,50,100},{0,1,2,5,10}};
+    private boolean advanced;
+    private float scale;
+    private int left,right,bottom,top;
+    private enum Popup { HELP, EDIT, CLOSE, REFRESH }
+    private Popup popup;
+
     @Override protected void init() {
+        scale=Math.min(1f,Math.min(width/560f,height/256f));
+        int w=(int)(width/scale), h=(int)(height/scale);
+        left=Math.max(16,(w-920)/2);
+        right=w-left;
+        top=Math.max(10,(h-620)/2);
+        bottom=h-top-32;
         String query=search==null?"":search.getValue();
-        search=addWidget(new EditBox(font,9,29,width-98,15,Component.literal("搜索")));
+        search=new EditBox(font,left+2,top+64,right-left-392,16,Component.literal("搜索"));
         search.setHint(Component.literal("搜索名称或 ID"));
         search.setValue(query);
         search.setResponder(s->scroll=0);
-        editing=null;
         dragging=false;
+        if (popup==Popup.EDIT) {
+            input.setX(center()-82);
+            input.setY(mid()-13);
+        }
     }
 
+    private int center() { return (left+right)/2; }
+    private int mid() { return (top+bottom+32)/2; }
     @Override public boolean isPauseScreen() { return false; }
     @Override public void renderBackground(GuiGraphics g,int x,int y,float tick) {}
-    @Override public void onClose() { minecraft.setScreen(parent); }
+    @Override public void onClose() {
+        if (popup!=null) popup=null;
+        else if (!edits.isEmpty()) popup=Popup.CLOSE;
+        else minecraft.setScreen(parent);
+    }
+
+    private boolean inside(int x,int y,int w,int h) {
+        return mx>=x && mx<x+w && my>=y && my<y+h;
+    }
+
+    private void label(GuiGraphics g,int x,int y,int w,String text,int color) {
+        String shown=font.plainSubstrByWidth(text,w);
+        g.drawString(font,shown,x,y,color,false);
+        if (!shown.equals(text) && inside(x,y,w,11)) tip=text;
+    }
 
     private void button(GuiGraphics g,int x,int y,int w,String text,boolean active,Runnable action) {
-        boolean over=mx>=x && mx<x+w-2 && my>=y && my<y+17;
+        boolean over=inside(x,y,w-2,18);
         if (over) hover=action;
-        g.fill(x,y,x+w-2,y+17,over?0xff375068:active?0xff175749:0xff243144);
-        String label=font.plainSubstrByWidth(text,w-5);
-        g.drawCenteredString(font,label,x+w/2-1,y+5,action==null?0xff8693a7:active?GREEN:0xffecf2fa);
-        if (over && !label.equals(text)) tip=text;
+        int bg=action==null?0xff222d3c:over?0xff405b71:active?0xff146453:0xff29394e;
+        g.fill(x+3,y,x+w-5,y+18,bg);
+        g.fill(x+1,y+1,x+w-3,y+17,bg);
+        g.fill(x,y+3,x+w-2,y+15,bg);
+        int size=Math.min(font.width(text),w-6);
+        label(g,x+(w-2-size)/2,y+5,w-6,text,action==null?0xff8594a7:active?GREEN:WHITE);
+        if (over && font.width(text)>w-6) tip=text;
     }
 
     private String weight(Value v) {
@@ -181,227 +222,370 @@ public final class ProbabilityScreen extends Screen {
 
     private static String percent(double d) { return String.format(Locale.ROOT,"%.1f%%",100*d); }
 
-    private void edit(String key,int type) {
-        editing=key;
-        field=type;
-        error="";
-        search.setFocused(false);
-        var v=value(key);
-        input=new EditBox(font,width/2-103,height/2-23,206,17,Component.literal("数值"));
-        input.setMaxLength(64);
-        input.setValue(type==0?weight(v):type==1 && v.chance()>=0?number(v.chance()/100d):""+(type==1?-1:v.max()));
-        input.setHighlightPos(0);
-        input.setFocused(true);
-    }
 
-    private void accept(String text) {
-        try {
-            var d=new java.math.BigDecimal(text);
-            Value v=value(editing);
-            if (field==0) {
-                double w=tab==2?d.intValueExact():tab==0?d.floatValue():d.doubleValue();
-                if (w<0 || !(w<=Float.MAX_VALUE)) throw new ArithmeticException();
-                change(editing,new Value(v.enabled(),w,v.chance(),v.max()));
-            } else if (field==1) {
-                int c=d.compareTo(java.math.BigDecimal.ONE.negate())==0?-1:d.movePointRight(2).intValueExact();
-                if (c>10000 || c<0 && d.doubleValue()!=-1) throw new ArithmeticException();
-                change(editing,new Value(v.enabled(),v.weight(),c,v.max()));
-            } else {
-                int m=d.intValueExact();
-                if (tab==2?m< -1 || m==0:editing.equals("1")?m<0:m>99 || m<(tab==1?-2:-1))
-                    throw new ArithmeticException();
-                change(editing,new Value(v.enabled(),v.weight(),v.chance(),m));
-            }
-            editing=null;
-            if (tab==2) estimate();
-        } catch (NumberFormatException | ArithmeticException ex) { error="数值无效"; }
-    }
-
-    private void dialog(GuiGraphics g,float tick) {
-        hover=null;
-        tip=null;
-        int x=width/2-105,y=height/2;
-        g.fill(0,0,width,height,0xb0000000);
-        g.fill(x-9,y-52,x+219,y+53,0xff192635);
-        String title=field==0?(tab==1?"修饰符数量倍率":"权重 ≥ 0"):field==1?"每局启用概率 0~100%":
-                tab==2?"候选数":editing.equals("1")?"单人上限":"单局上限 ≤ 99";
-        g.drawString(font,title,x,y-43,GREEN);
-        g.drawString(font,error,x+163,y-43,GOLD);
-        input.render(g,mx,my,tick);
-        String presets=field==0?(tab==2?"0 1 2 5 10":"0 0.5 1 2 5"):field==1?"-1 10 25 50 100":
-                tab==2?"-1 3 5 8 10":editing.equals("1")?"0 1 2 3 4":tab==1?"-2 -1 0 1 2":"-1 0 1 2 3";
-        int i=0;
-        for (String p:presets.split(" ")) {
-            String label=p.equals("-2")?"不限":p.equals("-1")?(field==1 || tab==0?"默认":tab==2?"全部":"不刷"):p+(field==1?"%":"");
-            button(g,x+42*i++,y,42,label,false,()->accept(p));
+    private void apply(String key,int type,double n) {
+        Value v=value(key);
+        if (type==0 && tab==0 && !advanced && !value("0").enabled()) {
+            toggle("0");
+            toast("已自动启用自定义职业权重");
         }
-        button(g,x,y+25,105,"取消",false,()->editing=null);
-        button(g,x+105,y+25,105,"确定",true,()->accept(input.getValue()));
+        change(key,switch(type) {
+            case 0 -> new Value(true,n,v.chance(),v.max());
+            case 1 -> new Value(tab==1 || v.enabled(),v.weight(),n<0?-1:(int)Math.round(n*100),v.max());
+            default -> new Value(v.enabled(),v.weight(),v.chance(),(int)n);
+        });
+        if (tab==2) estimate();
     }
 
-    @Override public void render(GuiGraphics g,int x,int y,float tick) {
-        mx=x;
-        my=y;
-        hover=null;
-        tip=null;
-        g.fill(0,0,width,height,0xf5101722);
-        if (busy || state==null) {
-            g.drawCenteredString(font,"正在同步概率配置…",width/2,height/2,GREEN);
-            return;
-        }
-        int w=(width-16)/3;
+    private void header(GuiGraphics g,float tick,int count,int enabled) {
+        label(g,left,top+3,110,"概率与池管理",WHITE);
+        label(g,left,top+16,110,TABS[tab],MUTED);
         for (int i=0;i<3;i++) {
-            int page=i;
-            button(g,8+w*i,6,w,TABS[i],tab==i,()->{
+            int page=i, x=center()-108+i*66;
+            button(g,x,top+4,66,TABS[i],tab==i,()->{
                 tab=page;
                 filter=scroll=0;
                 search.setValue("");
             });
+            if (tab==i) g.fill(x+6,top+23,x+58,top+25,GREEN);
+            if (edits.keySet().stream().anyMatch(k->k.startsWith(""+page)))
+                g.fill(x+59,top+4,x+63,top+8,GOLD);
         }
-        search.render(g,x,y,tick);
-        String[] filters=tab==2?new String[]{"全部","已入池","未入池","已修改","未登记"}:
-                new String[]{"全部","已启用","已禁用","已修改"};
-        button(g,width-83,28,77,"状态 · "+filters[filter],filter!=0,()->{
-            filter=(filter+1)%filters.length;
-            scroll=0;
-        });
-        Value global=value(""+tab);
+        button(g,right-143,top+4,84,"高级设置: "+(advanced?"开":"关"),advanced,()->advanced=!advanced);
+        button(g,right-59,top+4,60,"? 怎么调",false,()->popup=Popup.HELP);
+        int y=top+34;
+        Value v=value(""+tab);
+        String summary;
+        int controls=right;
         if (tab==0) {
-            int span=(width-132)/6;
-            for (int i=0;i<6;i++) {
-                int index=i;
-                button(g,8+i*span,50,span,GROUPS[i],group==i,()->{group=index;scroll=0;});
-            }
-            button(g,width-124,50,118,global.enabled()?"自定义权重 开":"权重已关闭！",global.enabled(),()->toggle("0"));
+            summary="已开启 "+enabled+" / "+count+" 个职业 · "+(v.enabled()?"档位越高，在同阵营里越容易抽到":"当前同阵营等权，调整档位可启用权重");
+            if (advanced) button(g,controls-=130,y,130,"自定义权重总开关: "+(v.enabled()?"开":"关"),v.enabled(),()->toggle("0"));
         } else if (tab==1) {
-            int half=(width-16)/2;
-            button(g,8,50,half,"修饰符数量倍率 × "+number(global.weight()),edits.containsKey("1"),()->edit("1",0));
-            button(g,8+half,50,half,"单人上限 "+global.max(),edits.containsKey("1"),()->edit("1",2));
-        } else button(g,8,50,width-14,"每次投票随机候选数  "+(global.max()<0?"全部 (-1)":global.max()),edits.containsKey("2"),()->edit("2",2));
+            summary="按 10 人开局估算：全员约发 "+(int)Math.floor(10*v.weight())+" 个修饰符，每人最多 "+v.max()+" 个";
+            button(g,controls-=88,y,88,"单人上限 "+v.max(),false,()->edit("1",2));
+            if (advanced) button(g,controls-=106,y,106,"数量倍率 "+weight(v),false,()->edit("1",0));
+            else {
+                controls-=144;
+                double[] rates={.25,.5,.8,1.2};
+                String[] labels={"少发","标准","多发","狂欢"};
+                for (int i=0;i<4;i++) {
+                    double rate=rates[i];
+                    button(g,controls+i*36,y,36,labels[i],v.weight()==rate,()->apply("1",0,rate));
+                }
+            }
+        } else {
+            summary=enabled+" 张地图参与投票池，每次投票"+(v.max()<0?"全部作为候选":"随机抽 "+v.max()+" 张作为候选");
+            controls-=204;
+            int[] sizes={3,5,8,-1};
+            for (int i=0;i<4;i++) {
+                int k=sizes[i];
+                button(g,controls+i*37,y,37,k<0?"全部":k+"张",v.max()==k,()->apply("2",2,k));
+            }
+            button(g,right-56,y,56,"自定义",false,()->edit("2",2));
+        }
+        label(g,left,y+5,controls-left-5,summary,GREEN);
+        y=top+63;
+        search.setWidth(right-left-(tab==0?392:tab==1?194:242));
+        search.render(g,mx,my,tick);
+        if (tab==0) for (int i=0;i<6;i++) {
+            int id=i,x=right-382+i*32;
+            button(g,x,y,32,GROUPS[i],group==i,()->{group=id;scroll=0;});
+            g.fill(x+6,y+17,x+24,y+18,COLORS[i]);
+        }
+        String[] states=tab==2?new String[]{"全部","已入池","未入池","新发现","已修改"}:
+                new String[]{"全部","已开启","已关闭","已修改"};
+        for (int i=0;i<states.length;i++) {
+            int id=i;
+            button(g,right-(states.length-i)*46,y,46,states[i],filter==i,()->{filter=id;scroll=0;});
+        }
+    }
 
-        int right=width-14, start=right-(tab==0?205:tab==1?141:100);
-        g.drawString(font,tab==2?"地图 / 人数":"名称 / 限制",10,76,0xffadbcd1);
-        g.drawString(font,tab==2?"入池     权重":tab==1?"启用     每局概率    上限":"启用    权重占比      每局概率   上限",start,76,0xffadbcd1);
-        double[] sums=new double[6];
+    private String frequency(double p) {
+        if (p>=.995) return "每次投票必进候选 (100%)";
+        if (p==0) return "极少出现 · 估算低于采样精度";
+        long n=p>=.4?2:Math.max(2,Math.round(1/p));
+        return (p>=.75?"几乎每局都会出现":(n>50?"极少出现 · ":"")+"约每 "+n+" 局进 1 次")+" ("+percent(p)+")";
+    }
+
+    private void row(GuiGraphics g,Row r,int y,double sum,double max) {
+        String key=r.key(), name=names.getOrDefault(key,r.id());
+        Value v=value(key);
+        int color=r.color()!=0?0xff000000|r.color():COLORS[r.group()];
+        boolean changed=edits.containsKey(key), over=inside(left,y,right-left-8,ROW);
+        int end=right-10, start=end-(tab==0?240:222), bar=left+(start-left)*43/100;
+        g.fill(left,y,end+3,y+44,over?0xff24374c:0xff192739);
+        g.fill(left,y,left+3,y+44,color);
+        if (changed) {
+            g.fill(left+3,y,left+6,y+44,GOLD);
+            label(g,bar-26,y+8,24,"已改",GOLD);
+        }
+        String tags=(tab==0?GROUPS[r.group()]+"  ":"")+r.tags();
+        if (r.fresh()) tags="新发现地图 · 点档位即可加入投票池  "+tags;
+        label(g,left+10,y+8,bar-left-(changed?40:16),name,v.enabled()?WHITE:MUTED);
+        label(g,left+10,y+26,bar-left-16,tags,r.fresh()?GOLD:color);
+        double share=sum==0?0:mass(r)/sum;
+        double chance=v.chance()<0?100:v.chance()/100d;
+        double ratio=switch(tab) {
+            case 0 -> max==0?0:mass(r)/max;
+            case 1 -> v.enabled()?chance/100:0;
+            default -> odds.getOrDefault(key,0d);
+        };
+        String caption=switch(tab) {
+            case 0 -> share==0?"本阵营不会抽到":"同阵营占比 "+percent(share);
+            case 1 -> !v.enabled()?"已关闭":v.chance()<0?"默认常出 (100%)":number(chance)+"%";
+            default -> mass(r)==0?"不会出现在投票池":frequency(ratio);
+        };
+        String detail=advanced && tab==2?"单抽 "+percent(share)+" · 权重 "+weight(v):"";
+        int length=start-bar-10;
+        label(g,bar,y+6,length,caption,WHITE);
+        g.fill(bar,y+21,bar+length,y+26,0xff405066);
+        if (ratio>0) g.fill(bar,y+21,bar+Math.max(1,(int)Math.round(length*ratio)),y+26,color);
+        label(g,bar,y+30,length,detail,MUTED);
+        if (over) tip=name+"  "+r.id()+"\n"+tags+"\n"+caption+" "+detail
+                +(r.locked()?"\n职业自身规则固定，不能修改本局几率和单局上限":"");
+        int line=y+(advanced && tab!=2?3:13);
+        double current=tab==1?chance:v.weight();
+        boolean custom=v.enabled();
+        int x=start;
+        for (int i=0;i<LEVELS[tab].length;i++) {
+            double preset=VALUES[tab][i];
+            boolean selected=i==0?!v.enabled():v.enabled() && current==preset;
+            if (selected) custom=false;
+            int w=tab==0?31:tab==2 && i==0?42:32;
+            button(g,x,line,w,LEVELS[tab][i],selected,i==0?()->{
+                if (v.enabled()) toggle(key);
+            }:()->apply(key,tab==1?1:0,preset));
+            x+=w;
+        }
+        button(g,x,line,end-x,tab==1?number(chance)+"%":"×"+weight(v),custom,()->edit(key,tab==1?1:0));
+        if (!advanced || tab==2) return;
+        if (tab==0) button(g,start,y+23,120,"本局几率: "+(v.chance()<0?"不限":number(chance)+"%"),false,
+                r.locked()?null:()->edit(key,1));
+        String cap=v.max()==-2?"不限":v.max()==-1?(tab==0?"默认":"不刷"):v.max()+(tab==0?"人":"个");
+        button(g,end-120,y+23,120,"单局上限: "+cap,false,r.locked()?null:()->edit(key,2));
+    }
+
+    private void page(GuiGraphics g,float tick) {
+        double[] sums=new double[6], maxima=new double[6];
         List<Row> visible=new ArrayList<>();
         String q=search.getValue().strip().toLowerCase(Locale.ROOT);
+        int count=0, enabled=0;
         for (Row r:state.rows()) {
-            if (r.tab()!=tab) continue;
+            if (r.tab()!=tab || tab==0 && group!=0 && group!=r.group()) continue;
+            count++;
+            boolean on=tab==2?mass(r)>0:value(r.key()).enabled();
+            if (on) enabled++;
             sums[r.group()]+=mass(r);
-            if (tab==0 && group!=0 && r.group()!=group) continue;
-            if (!q.isEmpty() && !(names.getOrDefault(r.key(),"")+" "+r.id()).toLowerCase(Locale.ROOT).contains(q)) continue;
-            if (switch(filter) {
-                case 1 -> value(r.key()).enabled();
-                case 2 -> !value(r.key()).enabled();
-                case 3 -> edits.containsKey(r.key());
-                case 4 -> r.fresh();
-                default -> true;
-            }) visible.add(r);
+            maxima[r.group()]=Math.max(maxima[r.group()],mass(r));
+            if (!(names.getOrDefault(r.key(),"")+" "+r.id()).toLowerCase(Locale.ROOT).contains(q)) continue;
+            if (filter==0 || filter==1 && on || filter==2 && !on ||
+                    filter==3 && tab==2 && r.fresh() || filter==(tab==2?4:3) && edits.containsKey(r.key())) visible.add(r);
         }
-        int bottom=height-40, view=bottom-TOP;
-        limit=Math.max(0,visible.size()*ROW-view);
+        header(g,tick,count,enabled);
+        int first=top+TOP,view=bottom-first;
+        limit=Math.max(0,ROW*visible.size()-view);
         scroll=Math.clamp(scroll,0,limit);
-        if (visible.isEmpty()) g.drawCenteredString(font,"没有匹配的条目",width/2,TOP+12,0xffadbcd1);
-        g.enableScissor(6,TOP,right,bottom);
         int pointer=my;
-        if (y<TOP || y>=bottom) my=-100;
+        if (my<first || my>=bottom) my=-100;
+        g.enableScissor(left,first,right,bottom);
+        if (visible.isEmpty()) g.drawCenteredString(font,"没有匹配的条目",center(),first+16,MUTED);
         for (int i=scroll/ROW;i<visible.size();i++) {
-            int line=TOP+ROW*i-scroll;
-            if (line>=bottom) break;
+            int y=first+i*ROW-scroll;
+            if (y>=bottom) break;
             Row r=visible.get(i);
-            String key=r.key();
-            Value v=value(key);
-            boolean over=my>=line && my<line+ROW;
-            g.fill(7,line,right,line+ROW-1,over?0xff233449:i%2==0?0xff192434:0xff152030);
-            if (r.color()!=0) g.fill(7,line,10,line+ROW-1,0xff000000|r.color());
-            if (edits.containsKey(key)) g.fill(7,line,12,line+ROW-1,GOLD);
-            String name=names.getOrDefault(key,r.id());
-            String tags=(tab==0?GROUPS[r.group()]+" ":"")+r.tags()+(r.locked()?" 只读":"");
-            double share=sums[r.group()]>0?mass(r)/sums[r.group()]:0;
-            if (tab==2) {
-                name+="  "+tags;
-                double chance=odds.getOrDefault(key,0d);
-                tags=v.weight()==0?"权重为零，不参与抽取":"单抽 "+percent(share)+" | 进池 "+(chance==1?"100%":chance==0?"0%":"~"+percent(chance));
-            }
-            g.drawString(font,font.plainSubstrByWidth(name,start-16),13,line+5,v.enabled()?0xffedf4fc:0xff8895a6);
-            g.drawString(font,font.plainSubstrByWidth(tags,start-16),13,line+18,r.fresh() || r.locked()?GOLD:0xff97bacc);
-            if (over) tip=name+"  "+r.id()+"\n"+tags
-                    +(tags.contains("地图限定")?"\n实际刷新受地图规则影响":"")
-                    +(tags.contains("绑定")?"\n与其他职业联动，可能无法独立刷新":"")
-                    +(r.locked()?"\n职业不允许配置概率与上限":"");
-            button(g,start,line+7,36,v.enabled()?"开":"关",v.enabled(),()->toggle(key));
-            if (tab!=1) {
-                button(g,start+36,line+(tab==0?1:7),64,weight(v),false,()->edit(key,0));
-                if (tab==0) g.drawCenteredString(font,percent(share),start+67,line+20,GREEN);
-            }
-            if (tab!=2) {
-                button(g,right-105,line+7,60,v.chance()<0?"默认":number(v.chance()/100d)+"%",false,r.locked()?null:()->edit(key,1));
-                button(g,right-45,line+7,45,v.max()==-2?"不限":v.max()==-1?(tab==1?"不刷":"默认"):""+v.max(),false,r.locked()?null:()->edit(key,2));
-            }
+            row(g,r,y,sums[r.group()],maxima[r.group()]);
         }
-        my=pointer;
         g.disableScissor();
+        my=pointer;
         if (limit>0) {
-            int thumb=Math.max(10,view*view/(limit+view));
-            travel=view-thumb;
-            int pos=TOP+(int)((double)scroll/limit*travel);
-            g.fill(right+2,TOP,width-4,bottom,0xff233043);
-            g.fill(right+2,pos,width-4,pos+thumb,GREEN);
+            travel=view-Math.max(12,view*view/(view+limit));
+            int pos=first+(int)((double)scroll*travel/limit);
+            g.fill(right-4,first,right,bottom,0xff29394e);
+            g.fill(right-4,pos,right,pos+view-travel,GREEN);
         }
-        g.drawString(font,"概率与池管理  /  "+visible.size()+" 项",9,bottom+4,0xffadbcd1);
-        g.drawString(font,"已修改 "+edits.size()+" 项",width-86,bottom+4,edits.isEmpty()?GREEN:GOLD);
-        int b=height-21;
-        button(g,8,b,70,"保存并应用",!edits.isEmpty(),this::save);
-        button(g,78,b,56,"撤销修改",false,()->{edits.clear();estimate();});
-        button(g,134,b,90,"重置当前页默认",false,this::resetPage);
-        button(g,width-88,b,41,"刷新",false,this::request);
-        button(g,width-47,b,41,"关闭",false,this::onClose);
-        if (editing!=null) dialog(g,tick);
-        if (tip!=null) g.renderTooltip(font,font.split(Component.literal(tip),Math.min(220,width/2)),x,y);
+        boolean dirty=!edits.isEmpty();
+        int b=bottom+8;
+        label(g,left,b+5,right-left-298,dirty?"有 "+edits.size()+" 处改动未保存（下局或下次投票生效）":"当前配置与服务器一致",dirty?GOLD:GREEN);
+        button(g,right-292,b,74,"保存并应用",dirty,dirty?this::save:null);
+        button(g,right-218,b,60,"撤销改动",false,dirty?()->{edits.clear();estimate();}:null);
+        button(g,right-158,b,80,"恢复本页默认",false,this::resetPage);
+        button(g,right-78,b,39,"刷新",false,()->{if (dirty) popup=Popup.REFRESH; else request();});
+        button(g,right-39,b,40,"关闭",false,this::onClose);
+    }
+
+    @Override public void render(GuiGraphics g,int x,int y,float tick) {
+        hover=null;
+        tip=null;
+        mx=(int)(x/scale);
+        my=popup==null?(int)(y/scale):-100;
+        g.fill(0,0,width,height,0x99050912);
+        g.pose().pushPose();
+        g.pose().scale(scale,scale,1);
+        g.fill(left-9,top-5,right+9,bottom+37,0xff40566d);
+        g.fill(left-8,top-4,right+8,bottom+36,0xff101b2b);
+        if (busy || state==null) g.drawCenteredString(font,"正在同步服务器配置…",center(),mid(),GREEN);
+        else page(g,tick);
+        if (popup!=null) {
+            hover=null;
+            tip=null;
+            my=(int)(y/scale);
+            dialog(g,tick);
+        }
+        g.pose().popPose();
+        if (tip!=null) g.renderTooltip(font,font.split(Component.literal(tip),Math.min(240,width/2)),x,y);
+    }
+
+    private String[] presets() {
+        if (field==0) return tab==2?new String[]{"1","2","5","10"}:
+                tab==1?new String[]{"0.25","0.5","0.8","1.2"}:new String[]{"0.5","1","2","5"};
+        if (field==1) return new String[]{"默认","0","25","50","100"};
+        if (editing.equals("1")) return new String[]{"1","2","3","4"};
+        if (tab==2) return new String[]{"全部","3","5","8"};
+        return tab==0?new String[]{"默认","0","1","2","3"}:new String[]{"不限","不刷","1","2","3"};
+    }
+
+    private void edit(String key,int type) {
+        popup=Popup.EDIT;
+        editing=key;
+        field=type;
+        error="";
+        Value v=value(key);
+        input=new EditBox(font,center()-82,mid()-13,164,18,Component.literal("数值"));
+        input.setMaxLength(64);
+        input.setFocused(true);
+        input.setValue(type==0?weight(v):type==1?v.chance()<0?"默认":number(v.chance()/100d):
+                v.max()==-2?"不限":v.max()<0?tab==2?"全部":tab==0?"默认":"不刷":""+v.max());
+        input.setHighlightPos(0);
+    }
+
+    private double parse(String text) {
+        if (Arrays.asList(presets()).contains(text) && !Character.isDigit(text.charAt(0)))
+            return text.equals("不限")?-2:-1;
+        if (!text.matches("[0-9]+([.][0-9]*)?")) throw new NumberFormatException();
+        var d=new java.math.BigDecimal(text);
+        if (field==1 && d.movePointRight(2).intValueExact()>10000) throw new ArithmeticException();
+        if (field==2 || field==0 && tab==2) {
+            int n=d.intValueExact();
+            if (field==2 && (tab==2?n==0:!editing.equals("1") && n>99)) throw new ArithmeticException();
+            return n;
+        }
+        double n=field==0 && tab==0?d.floatValue():d.doubleValue();
+        if (n>Float.MAX_VALUE) throw new ArithmeticException();
+        return n;
+    }
+
+    private void adjust(int direction) {
+        try {
+            double n=parse(input.getValue());
+            if (direction==0) {
+                apply(editing,field,n);
+                popup=null;
+                return;
+            }
+            double step=field==1?5:field==0 && tab!=2?.25:1;
+            double max=field==1?100:field==2 && tab!=2 && !editing.equals("1")?99:
+                    field==2 || tab==2?Integer.MAX_VALUE:Float.MAX_VALUE;
+            if (n<0) n=field==1?100:0;
+            input.setValue(number(Math.clamp(n+step*direction,field==2 && tab==2?1d:0d,max)));
+            error="";
+        } catch (ArithmeticException | NumberFormatException ex) {
+            error=field==1?"请输入 0 到 100，最多两位小数":"请输入范围内的有效数值";
+        }
+    }
+
+    private void dialog(GuiGraphics g,float tick) {
+        int c=center(), m=mid(), x=c-185;
+        g.fill(0,0,(int)(width/scale)+1,(int)(height/scale)+1,0xb009101d);
+        g.fill(x-12,m-68,c+197,m+68,0xff486078);
+        g.fill(x-11,m-67,c+196,m+67,0xff192739);
+        if (popup==Popup.HELP) {
+            String[] help={"直接点档位就能调出现频率。想少见某张地图，就把其他地图调成常见或热门。",
+                    "进度条实时预览。职业条越长越容易抽到，地图会估算多久出现一次。",
+                    "金色标记表示还没保存。点底部「保存并应用」，下局或下次投票生效。",
+                    "打开「高级设置」可以限制单局人数、调整数量倍率或每局开放几率。"};
+            label(g,x,m-56,370,"怎么调",GREEN);
+            for (int i=0;i<help.length;i++) label(g,x,m-34+i*18,370,help[i],WHITE);
+            button(g,c-45,m+36,90,"我知道了",true,()->popup=null);
+        } else if (popup!=Popup.EDIT) {
+            boolean refresh=popup==Popup.REFRESH;
+            g.drawCenteredString(font,"有 "+edits.size()+" 处未保存改动，确认丢弃吗？",c,m-24,GOLD);
+            button(g,c-96,m+10,92,"继续编辑",true,()->popup=null);
+            button(g,c+4,m+10,92,refresh?"丢弃并刷新":"丢弃关闭",false,()->{
+                popup=null;
+                if (refresh) request(); else minecraft.setScreen(parent);
+            });
+        } else {
+            String title=field==1?"本局几率 (%)":field==0?tab==1?"数量倍率":"抽中权重":
+                    tab==2?"候选地图数量":editing.equals("1")?"单人上限":"单局上限";
+            String hint=field==1?"输入 0 到 100 的百分数，默认表示不限。":field==0?
+                    tab==1?"开局人数乘以倍率，向下取整就是发放数量。":"数值越大越容易抽到，1 为正常基准。":
+                    tab==2?"输入正整数，或选全部让所有入池地图参加投票。":
+                    editing.equals("1")?"每名玩家最多获得几个修饰符。":"输入 0 到 99，限制本局最多出现的数量。";
+            label(g,x,m-55,370,"调整【"+names.getOrDefault(editing,TABS[tab])+"】"+title,WHITE);
+            label(g,x,m-36,370,error.isEmpty()?hint:error,error.isEmpty()?MUTED:GOLD);
+            input.render(g,mx,my,tick);
+            button(g,c-124,m-13,36,"-",false,()->adjust(-1));
+            button(g,c+88,m-13,36,"+",false,()->adjust(1));
+            String[] choices=presets();
+            for (int i=0;i<choices.length;i++) {
+                String s=choices[i];
+                button(g,c-choices.length*26+i*52,m+12,52,s,input.getValue().equals(s),()->{
+                    input.setValue(s);
+                    input.setHighlightPos(0);
+                    error="";
+                });
+            }
+            button(g,c-88,m+39,84,"取消",false,()->popup=null);
+            button(g,c+4,m+39,84,"确定",true,()->adjust(0));
+        }
     }
 
     @Override public boolean mouseClicked(double x,double y,int button) {
-        if (busy || button!=0) return false;
-        if (editing!=null) {
-            if (hover!=null) hover.run();
-            else input.mouseClicked(x,y,button);
-            return true;
-        }
-        if (search.isMouseOver(x,y)) return super.mouseClicked(x,y,button);
-        setFocused(null);
-        if (x>=width-14 && y>=TOP && y<height-40 && limit>0) {
-            dragging=true;
-            return mouseDragged(x,y,button,0,0);
-        }
-        if (hover!=null) hover.run();
+        if (busy || button!=0) return true;
+        x/=scale;
+        y/=scale;
+        Runnable action=hover;
+        hover=null;
+        if (popup==null) {
+            search.setFocused(search.isMouseOver(x,y));
+            if (search.isFocused()) return search.mouseClicked(x,y,button);
+            if (x>=right-7 && x<=right && y>=top+TOP && y<bottom && limit>0) {
+                dragging=true;
+                return mouseDragged(x*scale,y*scale,button,0,0);
+            }
+        } else if (popup==Popup.EDIT && input.isMouseOver(x,y)) return input.mouseClicked(x,y,button);
+        else if (popup==Popup.HELP && (Math.abs(x-center())>197 || Math.abs(y-mid())>68)) popup=null;
+        if (action!=null) action.run();
         return true;
     }
 
     @Override public boolean mouseDragged(double x,double y,int button,double dx,double dy) {
-        if (!dragging) return super.mouseDragged(x,y,button,dx,dy);
-        scroll=Math.clamp((int)((y-TOP-(height-40-TOP-travel)/2d)*limit/travel),0,limit);
+        if (popup==null && dragging && travel>0)
+            scroll=Math.clamp((int)((y/scale-top-TOP-(bottom-top-TOP-travel)/2d)*limit/travel),0,limit);
         return true;
     }
 
     @Override public boolean mouseReleased(double x,double y,int button) {
         dragging=false;
-        return super.mouseReleased(x,y,button);
+        return true;
     }
 
     @Override public boolean mouseScrolled(double x,double y,double dx,double dy) {
-        if (editing==null) scroll=Math.clamp(scroll-(int)(dy*ROW),0,limit);
+        if (popup==null) scroll=Math.clamp(scroll-(int)(dy*ROW),0,limit);
         return true;
     }
 
     @Override public boolean keyPressed(int key,int scan,int mods) {
-        if (editing==null) return super.keyPressed(key,scan,mods);
-        if (key==256) editing=null;
-        else if (key==257 || key==335) accept(input.getValue());
-        else input.keyPressed(key,scan,mods);
+        hover=null;
+        if (key==256) onClose();
+        else if (popup==Popup.EDIT) {
+            if (key==257 || key==335) adjust(0);
+            else input.keyPressed(key,scan,mods);
+        } else if (popup==null) search.keyPressed(key,scan,mods);
         return true;
     }
 
     @Override public boolean charTyped(char ch,int mods) {
-        return editing==null?super.charTyped(ch,mods):input.charTyped(ch,mods);
+        return popup==Popup.EDIT?input.charTyped(ch,mods):popup==null && search.charTyped(ch,mods);
     }
 }
