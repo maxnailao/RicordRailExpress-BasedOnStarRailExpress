@@ -344,19 +344,6 @@ public class AdminBackendScreen extends Screen {
             ClientPlayNetworking.send(new AdminInspectRequestC2SPayload(initTarget));
         }
 
-        // ── 快捷语音群聊（隐藏群组，可多选玩家 + 字符段搜索） ──
-        labels.add(new StaticLabel(cx, y,
-                Component.translatable("gui.sre.voice_group.section").withStyle(ChatFormatting.BOLD), GOLD));
-        buttons.add(new UiButton(cx, y + 12, 170, 16,
-                () -> Component.translatable("gui.sre.voice_group.open"),
-                () -> {
-                    if (this.minecraft != null) {
-                        this.minecraft.setScreen(new AdminVoiceGroupScreen(this));
-                    }
-                },
-                () -> true, BLUE));
-        y += 34;
-
         labels.add(new StaticLabel(cx, y,
                 Component.literal("命令由服务端做权限与参数校验；目标支持选择器（@a 全员）")
                         .withStyle(ChatFormatting.DARK_GRAY), 0xFF778899));

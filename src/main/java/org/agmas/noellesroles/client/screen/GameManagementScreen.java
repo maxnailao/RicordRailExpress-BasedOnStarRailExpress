@@ -350,7 +350,9 @@ public class GameManagementScreen extends Screen {
                             return new AdminBackendScreen(parent);
                         }))
                 .add(Entry.openScreen(Component.literal("⚙ 每日卡片使用上限配置 (GUI)"), 0xFF44BB88,
-                        parent -> openCardLimitGui(parent)));
+                        parent -> openCardLimitGui(parent)))
+                .add(Entry.openScreen("gui.sre.voice_group.menu_entry", 0xFFAA44CC,
+                        parent -> openVoiceGroupGui(parent)));
         categories.add(admin);
 
         return categories;
@@ -367,6 +369,19 @@ public class GameManagementScreen extends Screen {
             return parent;
         }
         return new io.wifi.starrailexpress.client.gui.screen.ingame.CardLimitConfigScreen(parent);
+    }
+
+    private static Screen openVoiceGroupGui(Screen parent) {
+        var mc = net.minecraft.client.Minecraft.getInstance();
+        if (mc.player == null || !mc.player.hasPermissions(2)) {
+            if (mc.player != null) {
+                mc.player.displayClientMessage(
+                        Component.translatable("gui.sre.voice_group.no_permission")
+                                .withStyle(ChatFormatting.RED), false);
+            }
+            return parent;
+        }
+        return new AdminVoiceGroupScreen(parent);
     }
 
 

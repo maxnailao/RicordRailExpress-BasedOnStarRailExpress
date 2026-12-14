@@ -8,6 +8,7 @@ import io.wifi.starrailexpress.index.TMMSounds;
 import io.wifi.starrailexpress.network.PacketTracker;
 import io.wifi.starrailexpress.network.packet.CustomParticleS2CPayload;
 import net.minecraft.core.registries.BuiltInRegistries;
+import net.minecraft.network.protocol.game.ClientboundSoundPacket;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.sounds.SoundSource;
@@ -77,15 +78,18 @@ public final class XueyujihaiSkinHandler {
     }
 
     /**
-     * 血狱棘骸专属枪声：命中玩家与空枪（未命中）使用完全同一个声音。
+     * 血狱棘骸专属枪声：命中玩家与空枪（未命中）使用完全同一个声音，且仅射击者本人能听到。
      *
-     * <p>当前占位为低音高、高音量的左轮枪声（无需新增 ogg）。后续拿到专属音效时，
-     * 只需把这里换成对应的 {@code SoundEvent}，命中/空枪共用这一处即可保持一致。
+     * <p>用 {@link ClientboundSoundPacket} 直接发给射击者，避免 {@code level.playSound}
+     * 把专属枪声广播给周围所有人（其它玩家应听到普通枪声，由调用方另行广播）。
+     * 做法与圣宣皮肤一致。
      */
     public static void playShootSound(ServerPlayer shooter) {
-        shooter.level().playSound(null, shooter.getX(), shooter.getEyeY(), shooter.getZ(),
-                TMMSounds.ITEM_REVOLVER_XUEYU_SHOOT, SoundSource.PLAYERS,
-                4.0F, 1.0F + shooter.getRandom().nextFloat() * 0.04F - 0.02F);
+        float pitch = 1.0F + shooter.getRandom().nextFloat() * 0.04F - 0.02F;
+        shooter.connection.send(new ClientboundSoundPacket(
+                BuiltInRegistries.SOUND_EVENT.wrapAsHolder(TMMSounds.ITEM_REVOLVER_XUEYU_SHOOT),
+                SoundSource.PLAYERS, shooter.getX(), shooter.getEyeY(), shooter.getZ(),
+                4.0F, pitch, shooter.getRandom().nextLong()));
     }
 
     /**
