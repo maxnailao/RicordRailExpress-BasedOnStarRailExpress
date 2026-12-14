@@ -27,6 +27,9 @@ import net.fabricmc.fabric.api.networking.v1.ServerPlayNetworking;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.world.level.Level;
 
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.LinkedHashSet;
 import java.util.Map;
 import java.util.UUID;
 
@@ -64,12 +67,17 @@ public class MapVotingManager {
             votingMapconfigs = new MapConfig();
             votingMapconfigs.maps = ServerMapConfig.getInstance(server).getRandomMaps();
             MapVotingComponent votingComponent = MapVotingComponent.KEY.get(level);
-            server.getPlayerList().getPlayers().forEach(
-                    serverPlayer -> {
-                        ServerPlayNetworking.send(serverPlayer,
-                                ShowSelectedMapUIPayload.ofCandidates(votingMapconfigs.maps));
-                    });
+            var candidateIds = new LinkedHashSet<>(ShowSelectedMapUIPayload.ofCandidates(votingMapconfigs.maps).candidateIds());
+            candidateIds.remove("random");
+            candidateIds.add("random");
             votingComponent.startVoting(votingTimeSeconds);
+            votingComponent.setCandidates(new ArrayList<>(candidateIds));
+            votingComponent.sync();
+            for (var serverPlayer : server.getPlayerList().getPlayers()) {
+                var personalIds = new ArrayList<>(candidateIds);
+                Collections.shuffle(personalIds);
+                ServerPlayNetworking.send(serverPlayer, new ShowSelectedMapUIPayload(personalIds));
+            }
         }
     }
 

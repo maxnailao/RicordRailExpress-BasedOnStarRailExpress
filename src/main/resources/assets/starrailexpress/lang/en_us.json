@@ -4026,5 +4026,10 @@
   "command.sre.voice_group.no_online_targets": "Selected players are offline or do not have voice chat installed",
   "command.sre.voice_group.create_failed": "Failed to create voice group (invalid name or voice chat not ready)",
   "command.sre.voice_group.success": "Pulled %s player(s) into hidden voice group \"%s\"",
-  "command.sre.voice_group.pulled": "You were pulled into voice group \"%s\""
+  "command.sre.voice_group.pulled": "You were pulled into voice group \"%s\"",
+  "gui.sre.map_vote.random_percent": "%s shares · %s%%",
+  "gui.sre.map_vote.random_breakdown": "%s random votes + %s uncast · %s%% chance",
+  "gui.sre.map_vote.random_desc": "Random includes explicit random votes and uncast votes.",
+  "gui.sre.map_vote.random_rules": "Draw by votes and random shares. A random share selects uniformly from this round’s candidate maps.",
+  "gui.sre.map_vote.lottery_spinning": "Drawing weighted lottery…"
 }

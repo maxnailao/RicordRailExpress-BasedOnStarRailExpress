@@ -7,6 +7,9 @@ import io.wifi.starrailexpress.cca.MapVotingComponent;
 import io.wifi.starrailexpress.client.InputHandler;
 import io.wifi.starrailexpress.client.SREClient;
 import io.wifi.starrailexpress.game.data.MapConfig;
+import io.wifi.starrailexpress.client.gui.screen.mapui.MapIntroClientCache;
+import io.wifi.starrailexpress.network.MapIntroRequestPayload;
+import io.wifi.starrailexpress.network.MapIntroSyncPayload;
 import net.fabricmc.fabric.api.client.networking.v1.ClientPlayNetworking;
 import net.minecraft.ChatFormatting;
 import net.minecraft.client.Minecraft;
@@ -87,6 +90,18 @@ public class MapSelectorScreen extends Screen {
     private void initMapOptions() {
         mapOptions.clear();
 
+        var candidates = MapIntroClientCache.candidates();
+        if (!candidates.isEmpty()) {
+            for (var info : candidates) {
+                String name = info.displayName();
+                String description = info.description();
+                mapOptions.add(new MapOption(info.id(),
+                        name == null || name.isBlank() ? info.id() : Component.translatableWithFallback(name, name).getString(),
+                        description == null ? "" : Component.translatableWithFallback(description, description).getString(),
+                        info.color(), Math.min(mapOptions.size() * 0.07f, 0.35f)));
+            }
+            return;
+        }
         List<MapConfig.MapEntry> configMaps = MapConfig.getInstance().getMaps();
         if (configMaps != null && !configMaps.isEmpty()) {
             for (int i = 0; i < configMaps.size(); i++) {
@@ -113,6 +128,17 @@ public class MapSelectorScreen extends Screen {
                 Component.translatable("gui.sre.map_selector.zeppelin.desc").getString(),
                 0xFF9D0208,
                 0.07f));
+    }
+
+    public void updateIntroFromPacket(MapIntroSyncPayload view) {
+        if (view == null || view.isIgnored()) return;
+        String selectedId = selectedMap == null ? null : selectedMap.id;
+        initMapOptions();
+        hoveredMap = null;
+        selectedMap = mapOptions.stream().filter(option -> option.id.equals(selectedId)).findFirst().orElse(null);
+        recalculateLayout();
+        scrollTarget = Mth.clamp(scrollTarget, 0.0f, getMaxScroll());
+        ensureMapVisible(selectedMap);
     }
 
     private void initParticles() {
@@ -204,6 +230,12 @@ public class MapSelectorScreen extends Screen {
 
         initParticles();
         ensureMapVisible(selectedMap);
+        if ((MapIntroClientCache.isEmpty() || MapIntroClientCache.getCandidateIds().stream()
+                .anyMatch(id -> !"random".equals(id) && MapIntroClientCache.get(id) == null))
+                && !MapIntroClientCache.isRefreshPending()) {
+            MapIntroClientCache.beginRefresh(false);
+            ClientPlayNetworking.send(new MapIntroRequestPayload(false));
+        }
     }
 
     @Override

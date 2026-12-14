@@ -1078,6 +1078,8 @@ public class NoellesrolesClient implements ClientModInitializer {
                             .client().screen instanceof io.wifi.starrailexpress.client.gui.screen.MapVoteScreen voteScreen) {
                         // 地图投票界面同样复用这份数据：候选 id 先到、DTO 后到，靠这里补出选项
                         voteScreen.updateIntroFromPacket(view);
+                    } else if (context.client().screen instanceof io.wifi.starrailexpress.client.gui.screen.MapSelectorScreen selectorScreen) {
+                        selectorScreen.updateIntroFromPacket(view);
                     }
                 }));
         ClientPlayNetworking.registerGlobalReceiver(io.wifi.starrailexpress.network.MapRotationSyncPayload.ID,

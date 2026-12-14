@@ -3970,5 +3970,10 @@
   "command.sre.voice_group.no_online_targets": "所选玩家不在线或未安装语音聊天",
   "command.sre.voice_group.create_failed": "创建语音群组失败（名称不合法或语音聊天未就绪）",
   "command.sre.voice_group.success": "已将 %s 名玩家拉入隐藏语音群组「%s」",
-  "command.sre.voice_group.pulled": "你已被管理员拉入语音群组「%s」"
+  "command.sre.voice_group.pulled": "你已被管理员拉入语音群组「%s」",
+  "gui.sre.map_vote.random_percent": "%s 份 · %s%%",
+  "gui.sre.map_vote.random_breakdown": "主动 %s 票 + 未投 %s 人 · 中签率 %s%%",
+  "gui.sre.map_vote.random_desc": "随机份额包括主动随机票和未投票人数。",
+  "gui.sre.map_vote.random_rules": "先按票数与随机份额抽签；抽中随机份额时，仅在本轮候选地图中等概率选一张。",
+  "gui.sre.map_vote.lottery_spinning": "正在加权抽签…"
 }

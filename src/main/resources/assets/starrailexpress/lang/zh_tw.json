@@ -3728,5 +3728,10 @@
   "screen.sre.stickers.open": "貼紙",
   "screen.sre.stickers.open.tooltip": "編輯手持武器上的貼紙（需要手持刀 / 手槍 / 球棒）",
   "screen.sre.stickers.server_unsupported": "伺服器沒有貼紙系統（版本不一致），無法儲存",
-  "screen.sre.stickers.hint.save": "改動需要點「套用」儲存"
+  "screen.sre.stickers.hint.save": "改動需要點「套用」儲存",
+  "gui.sre.map_vote.random_percent": "%s 份 · %s%%",
+  "gui.sre.map_vote.random_breakdown": "主動 %s 票 + 未投 %s 人 · 中籤率 %s%%",
+  "gui.sre.map_vote.random_desc": "隨機份額包括主動隨機票和未投票人數。",
+  "gui.sre.map_vote.random_rules": "先按票數與隨機份額抽籤；抽中隨機份額時，僅在本輪候選地圖中等機率選一張。",
+  "gui.sre.map_vote.lottery_spinning": "正在加權抽籤…"
 }
