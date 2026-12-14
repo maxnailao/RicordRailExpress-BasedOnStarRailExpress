@@ -28,6 +28,7 @@ import java.util.ArrayList;
 public class SREReceiverRegister {
 
     public static void registerGlobalReceivers() {
+        io.wifi.starrailexpress.network.prob.Probability.receivers();
         SceneAssetNetwork.registerServerReceivers();
         io.wifi.starrailexpress.mapbackground.MapBackgroundServer.register();
         io.wifi.starrailexpress.mapsystem.editor.MapEditorNetwork.registerServerReceivers();
@@ -267,7 +268,7 @@ public class SREReceiverRegister {
     }
 
     /** 把全部地图的启用状态广播给所有在线玩家（比重发 MapIntroSyncPayload 便宜得多）。 */
-    private static void broadcastMapRotation(net.minecraft.server.MinecraftServer server) {
+    public static void broadcastMapRotation(net.minecraft.server.MinecraftServer server) {
         io.wifi.starrailexpress.game.data.ServerMapConfig mapConfig =
                 io.wifi.starrailexpress.game.data.ServerMapConfig.getInstance(server);
         if (mapConfig.getMaps() == null) {

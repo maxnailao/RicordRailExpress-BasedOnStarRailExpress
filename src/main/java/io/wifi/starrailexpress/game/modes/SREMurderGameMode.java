@@ -661,7 +661,8 @@ public class SREMurderGameMode extends GameMode {
 
         for (var role : expandedRoles) {
             roleWeights.add(new AbstractMap.SimpleEntry<>(role,
-                    HarpyModLoaderConfig.HANDLER.instance().roleWeights.getOrDefault(role.role().identifier(), 1f)));
+                    HarpyModLoaderConfig.HANDLER.instance().useCustomRoleWeights
+                            ? org.agmas.harpymodloader.modded_murder.ModdedWeights.getRoleWeight(role.role()) : 1f));
         }
         Collections.shuffle(roleWeights);
         final var collect = roleWeights

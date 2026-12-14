@@ -262,6 +262,8 @@ public class GameManagementScreen extends Screen {
 
         // 每日卡片上限：支持打开专用动态配置 GUI（权限 2 即可）或一键快捷调整，即时保存并热同步全服。
         maps.section("screen.game_manage.section.daily_cards", 0xFFDDAA33)
+                .add(Entry.openScreen(Component.literal("概率与池管理 (职业/修饰符/地图)"), 0xFF42D9BA,
+                        parent -> io.wifi.starrailexpress.network.prob.ProbabilityScreen.create(parent, 2)))
                 .add(Entry.openScreen(Component.literal("⚙ 打开每日卡片上限配置面板 (GUI)"), 0xFF44BB88,
                         parent -> openCardLimitGui(parent)))
                 .add(Entry.button("screen.game_manage.btn.daily_limit_on",
@@ -332,6 +334,8 @@ public class GameManagementScreen extends Screen {
         // ── 分类：管理员后台（发放货币/称号/角色卡，打开交互界面而非发送命令）──
         Category admin = new Category("screen.game_manage.category.admin", 0xFFCC8833);
         admin.section("screen.game_manage.section.admin_panel", 0xFFCC8833)
+                .add(Entry.openScreen(Component.literal("概率与池管理 (职业/修饰符/地图)"), 0xFF42D9BA,
+                        parent -> io.wifi.starrailexpress.network.prob.ProbabilityScreen.create(parent, 0)))
                 .add(Entry.openScreen("screen.game_manage.btn.admin_panel", 0xFFCC8833,
                         parent -> {
                             var mc = net.minecraft.client.Minecraft.getInstance();

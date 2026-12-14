@@ -25,6 +25,7 @@ public class SREPayloadRegister {
             return;
         }
         registered = true;
+        io.wifi.starrailexpress.network.prob.Probability.types();
         SceneAssetNetwork.registerPayloadTypes();
         io.wifi.starrailexpress.mapbackground.MapBackgroundNetwork.register();
         PayloadTypeRegistry.playS2C().register(
