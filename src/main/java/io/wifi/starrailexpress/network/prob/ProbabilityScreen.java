@@ -387,7 +387,8 @@ public final class ProbabilityScreen extends Screen {
         scroll=Math.clamp(scroll,0,limit);
         int pointer=my;
         if (my<first || my>=bottom) my=-100;
-        g.enableScissor(left,first,right,bottom);
+        g.enableScissor((int)Math.floor(left*scale),(int)Math.floor(first*scale),
+                (int)Math.ceil(right*scale),(int)Math.ceil(bottom*scale));
         if (visible.isEmpty()) g.drawCenteredString(font,"没有匹配的条目",center(),first+16,MUTED);
         for (int i=scroll/ROW;i<visible.size();i++) {
             int y=first+i*ROW-scroll;
