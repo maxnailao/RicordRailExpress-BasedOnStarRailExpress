@@ -190,6 +190,12 @@ public class SREPayloadRegister {
                 net.exmo.sre.planecrash.PlaneCrashTremorPayload.CODEC);
         PayloadTypeRegistry.playC2S().register(io.wifi.starrailexpress.network.RoleRosterUpdatePayload.ID,
                 io.wifi.starrailexpress.network.RoleRosterUpdatePayload.CODEC);
+        PayloadTypeRegistry.playC2S().register(io.wifi.starrailexpress.network.RoleRateUpUpdatePayload.ID,
+                io.wifi.starrailexpress.network.RoleRateUpUpdatePayload.CODEC);
+        PayloadTypeRegistry.playS2C().register(io.wifi.starrailexpress.network.RoleRateUpSyncPayload.ID,
+                io.wifi.starrailexpress.network.RoleRateUpSyncPayload.CODEC);
+        PayloadTypeRegistry.playS2C().register(io.wifi.starrailexpress.network.OpenRoleRateUpScreenPayload.ID,
+                io.wifi.starrailexpress.network.OpenRoleRateUpScreenPayload.CODEC);
         PayloadTypeRegistry.playS2C().register(ShowSelectedMapUIPayload.ID, ShowSelectedMapUIPayload.CODEC);
         PayloadTypeRegistry.playS2C().register(MapVotingResultsPayload.TYPE, MapVotingResultsPayload.CODEC);
         PayloadTypeRegistry.playS2C().register(CloseUiPayload.ID, CloseUiPayload.CODEC);

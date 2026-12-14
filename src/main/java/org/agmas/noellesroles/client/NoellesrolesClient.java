@@ -1569,6 +1569,7 @@ public class NoellesrolesClient implements ClientModInitializer {
             RoleManageConfigUI.RoleEnableStatus.clear();
             RoleManageConfigUI.ModifierEnableStatus.clear();
             ClientRoleRosterCache.clear();
+            io.wifi.starrailexpress.client.data.ClientRoleRateUpCache.clear();
             // 厨师：断线时清掉客户端残留的盘子
             ClientChefTrayManager.clearAll();
             LotteryManager.clearPoolsIfInitialized();

@@ -1060,6 +1060,12 @@ public class SREClient implements ClientModInitializer {
                 (payload, context) -> context.client().execute(() -> context.client().setScreen(payload.admin()
                         ? new io.wifi.starrailexpress.client.gui.screen.roster.RoleRosterEditScreen()
                         : new io.wifi.starrailexpress.client.gui.screen.roster.RoleRosterViewScreen())));
+        ClientPlayNetworking.registerGlobalReceiver(io.wifi.starrailexpress.network.RoleRateUpSyncPayload.ID,
+                (payload, context) -> io.wifi.starrailexpress.client.data.ClientRoleRateUpCache.update(payload.json()));
+        ClientPlayNetworking.registerGlobalReceiver(io.wifi.starrailexpress.network.OpenRoleRateUpScreenPayload.ID,
+                (payload, context) -> context.client().execute(() -> context.client().setScreen(payload.admin()
+                        ? new io.wifi.starrailexpress.client.gui.screen.rateup.RoleRateUpEditScreen()
+                        : new io.wifi.starrailexpress.client.gui.screen.rateup.RoleRateUpViewScreen())));
         ClientPlayNetworking.registerGlobalReceiver(
                 io.wifi.starrailexpress.content.mail.OpenMailboxScreenPayload.ID, (payload, context) -> {
                     context.client().execute(() -> context.client().setScreen(

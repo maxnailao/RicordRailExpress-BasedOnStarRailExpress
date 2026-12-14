@@ -145,6 +145,18 @@ public class SREReceiverRegister {
         io.wifi.starrailexpress.content.title.TitleNetwork.registerReceivers();
 
         // 职业轮换系统：管理员编辑名单
+        ServerPlayNetworking.registerGlobalReceiver(io.wifi.starrailexpress.network.RoleRateUpUpdatePayload.ID,
+                (payload, context) -> {
+                    ServerPlayer player = context.player();
+                    if (!player.hasPermissions(2)) {
+                        player.displayClientMessage(Component.translatable("sre.command.permission_denied")
+                                .withStyle(ChatFormatting.RED), false);
+                        return;
+                    }
+                    boolean saved = io.wifi.starrailexpress.rateup.RoleRateUpManager.setFromJson(payload.json());
+                    player.displayClientMessage(Component.translatable(saved
+                            ? "commands.sre.rateup.updated" : "commands.sre.rateup.failed"), false);
+                });
         ServerPlayNetworking.registerGlobalReceiver(io.wifi.starrailexpress.network.RoleRosterUpdatePayload.ID,
                 (payload, context) -> {
                     ServerPlayer player = context.player();

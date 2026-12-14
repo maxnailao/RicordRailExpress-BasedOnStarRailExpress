@@ -1,5 +1,6 @@
 package io.wifi.starrailexpress.game.modes;
 
+import io.wifi.starrailexpress.rateup.RoundRateUpPlan;
 import io.wifi.starrailexpress.SREConfig;
 import io.wifi.starrailexpress.api.GameMode;
 import io.wifi.starrailexpress.api.SRERole;
@@ -264,8 +265,18 @@ public class SREMurderGameMode extends GameMode {
                 }
             }
         }
+        List<SREModifier> priorityModifiers = new ArrayList<>();
+        allModifiers.removeIf(modifier -> {
+            if (!RoundRateUpPlan.isModifierTriggered(modifier)) {
+                return false;
+            }
+            priorityModifiers.add(modifier);
+            return true;
+        });
+        Collections.shuffle(priorityModifiers);
+        priorityModifiers.sort(Comparator.comparingInt(RoundRateUpPlan::getTriggeredModifierRate).reversed());
+        allModifiers.addAll(0, priorityModifiers);
         for (var mod : allModifiers) {
-            Collections.shuffle(shuffledPlayers);
             Collections.shuffle(shuffledPlayers);
 
             int playersAssigned = (int) tempModifierAssignments.values().stream()
@@ -518,9 +529,9 @@ public class SREMurderGameMode extends GameMode {
         // 处理 setOccupiedRoleCount(0) 的职业：这些职业不占用原有杀手/中立/警长名额，
         // 而是替换一个平民位。统计各阵营中 occupied=0 的数量，额外补充同阵营职业并减少平民数。
         // 注意：平民（非警长阵营）不应该设置 occupiedRoleCount(0)，此处做安全兜底改为1，避免平民自己"替换"平民。
-        long zeroKillers = assignedKillers.stream().filter(r -> r.getOccupiedRoleCount() <= 0).count();
-        long zeroVigilantes = assignedVigilantes.stream().filter(r -> r.getOccupiedRoleCount() <= 0).count();
-        long zeroNeutrals = assignedNatures.stream().filter(r -> r.getOccupiedRoleCount() <= 0).count();
+        long zeroKillers = assignedKillers.stream().filter(r -> r.getOccupiedRoleCount() <= 0 && !killerPool.usedPriority(r)).count();
+        long zeroVigilantes = assignedVigilantes.stream().filter(r -> r.getOccupiedRoleCount() <= 0 && !vigilantePool.usedPriority(r)).count();
+        long zeroNeutrals = assignedNatures.stream().filter(r -> r.getOccupiedRoleCount() <= 0 && !neutralsPool.usedPriority(r)).count();
 
         if (zeroKillers > 0) {
             assignedKillers.addAll(killerPool.selectRoles((int) zeroKillers));
@@ -573,6 +584,19 @@ public class SREMurderGameMode extends GameMode {
         allRoles.addAll(assignedVigilantes);
         allRoles.addAll(assignedNatures);
         allRoles.addAll(assignedCivilians);
+
+        // 同档 UP 职业在所有阵营的组合竞争中使用随机顺序。
+        List<SRERole> priorityRoles = new ArrayList<>();
+        allRoles.removeIf(role -> {
+            if (!RoundRateUpPlan.isRoleTriggered(role)) {
+                return false;
+            }
+            priorityRoles.add(role);
+            return true;
+        });
+        Collections.shuffle(priorityRoles);
+        priorityRoles.sort(Comparator.comparingInt(RoundRateUpPlan::getTriggeredRoleRate).reversed());
+        allRoles.addAll(0, priorityRoles);
 
         // 展开关联角色
         List<RoleInstance> roleInstantList = new ArrayList<>();
@@ -831,7 +855,9 @@ public class SREMurderGameMode extends GameMode {
                         }
                     }
                 }
-                for (var e : new ArrayList<>(roleAssignments.entrySet())) {
+                var trimOrder = new ArrayList<>(roleAssignments.entrySet());
+                trimOrder.sort(Comparator.comparingInt(entry -> RoundRateUpPlan.getTriggeredRoleRate(entry.getValue())));
+                for (var e : trimOrder) {
                     SRERole r = e.getValue();
                     if (r == null || r == TMMRoles.CIVILIAN) {
                         continue;

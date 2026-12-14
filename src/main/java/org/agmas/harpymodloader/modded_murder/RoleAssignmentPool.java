@@ -1,5 +1,6 @@
 package org.agmas.harpymodloader.modded_murder;
 
+import io.wifi.starrailexpress.rateup.RoundRateUpPlan;
 import io.wifi.starrailexpress.api.SRERole;
 import io.wifi.starrailexpress.api.TMMRoles;
 import net.minecraft.resources.ResourceLocation;
@@ -9,9 +10,13 @@ import org.agmas.harpymodloader.WeightedUtil;
 import org.agmas.harpymodloader.config.HarpyModLoaderConfig;
 
 import java.util.ArrayList;
+import java.util.Collections;
+import java.util.Comparator;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.function.Predicate;
 
 /**
@@ -21,16 +26,19 @@ import java.util.function.Predicate;
 public class RoleAssignmentPool {
     private final WeightedUtil<SRERole> roleWeights;
     private final Map<ResourceLocation, Integer> roleCountMap;
+    private final List<SRERole> priorityRoles;
+    private final Set<SRERole> usedPriorityRoles = new HashSet<>();
     private final String poolName;
     private final boolean allowUnlimitedRepeats;
     public boolean ignoreeRoleOccupiedCount = false;
 
     private RoleAssignmentPool(String poolName, WeightedUtil<SRERole> roleWeights,
-            Map<ResourceLocation, Integer> roleCountMap,
+            Map<ResourceLocation, Integer> roleCountMap, List<SRERole> priorityRoles,
             boolean allowUnlimitedRepeats) {
         this.poolName = poolName;
         this.roleWeights = roleWeights;
         this.roleCountMap = roleCountMap;
+        this.priorityRoles = priorityRoles;
         this.allowUnlimitedRepeats = allowUnlimitedRepeats;
     }
 
@@ -101,7 +109,13 @@ public class RoleAssignmentPool {
             }
         }
 
-        return new RoleAssignmentPool(poolName, new WeightedUtil<>(roleWeights), countMap, allowUnlimitedRepeats);
+        List<SRERole> priorityRoles = new ArrayList<>(availableRoles);
+        priorityRoles.removeIf(role -> !RoundRateUpPlan.isRoleTriggered(role)
+                || !roleWeights.containsKey(role) || !role.canBeRandomed() || Harpymodloader.ROLE_MAX.getOrDefault(role.identifier(), 1) <= 0);
+        Collections.shuffle(priorityRoles);
+        priorityRoles.sort(Comparator.comparingInt(RoundRateUpPlan::getTriggeredRoleRate).reversed());
+        return new RoleAssignmentPool(poolName, new WeightedUtil<>(roleWeights), countMap, priorityRoles,
+                allowUnlimitedRepeats);
     }
 
     /**
@@ -119,7 +133,8 @@ public class RoleAssignmentPool {
      * @return 选中的角色，如果池为空则返回null
      */
     public SRERole selectRole(Predicate<SRERole> condition) {
-        return selectRoleWithCountCheck(condition);
+        SRERole priorityRole = selectPriorityRole(condition, 1);
+        return priorityRole != null ? priorityRole : selectRoleWithCountCheck(condition);
     }
 
     /**
@@ -136,9 +151,21 @@ public class RoleAssignmentPool {
         final int maxTrial = 3;
         int needCount = count;
         List<SRERole> selected = new ArrayList<>();
+        while (needCount > 0) {
+            SRERole priorityRole = selectPriorityRole(role -> condition.test(role)
+                    && selected.stream().noneMatch(other -> RoleAssignmentManager.areOpposing(role, other)), needCount);
+            if (priorityRole == null) {
+                break;
+            }
+            selected.add(priorityRole);
+            needCount -= getOccupiedSlots(priorityRole);
+        }
+        int priorityCount = selected.size();
         for (int i = 0; i < needCount; i++) {
             for (int j = 0; j < maxTrial; j++) {
-                SRERole role = selectRole(condition);
+                SRERole role = selectRoleWithCountCheck(candidate -> condition.test(candidate)
+                        && selected.subList(0, priorityCount).stream()
+                                .noneMatch(other -> RoleAssignmentManager.areOpposing(candidate, other)));
                 if (role != null) {
                     int roleOccupiedCount = role.getOccupiedRoleCount();
                     // 额外逻辑：occupiedRoleCount <= 0 表示不占用角色槽位（如迷失杀手）
@@ -154,9 +181,9 @@ public class RoleAssignmentPool {
                         needCount = needCount - (roleOccupiedCount - 1);
                         break;
                     } else {
-                        if (selected.size() > roleOccupiedCount - 1) {
+                        if (selected.size() - priorityCount > roleOccupiedCount - 1) {
                             for (int k = 0; k < roleOccupiedCount - 1; k++) {
-                                selected.remove(0);
+                                selected.remove(priorityCount);
                             }
                             selected.add(role);
                             break;
@@ -166,6 +193,29 @@ public class RoleAssignmentPool {
             }
         }
         return selected;
+    }
+
+    public boolean usedPriority(SRERole role) {
+        return usedPriorityRoles.contains(role);
+    }
+
+    private int getOccupiedSlots(SRERole role) {
+        int occupied = Math.max(0, role.getOccupiedRoleCount());
+        return ignoreeRoleOccupiedCount && occupied > 0 ? 1 : occupied;
+    }
+
+    private SRERole selectPriorityRole(Predicate<SRERole> condition, int remainingSlots) {
+        for (SRERole role : priorityRoles) {
+            if (usedPriorityRoles.contains(role) || roleCountMap.getOrDefault(role.identifier(), 0) <= 0
+                    || getOccupiedSlots(role) > remainingSlots
+                    || !condition.test(role)) {
+                continue;
+            }
+            usedPriorityRoles.add(role);
+            removeRoleCount(role, 1);
+            return role;
+        }
+        return null;
     }
 
     /**

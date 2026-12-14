@@ -27,6 +27,21 @@
 
 ## 游戏控制命令
 
+### 职业与修饰符概率提升
+
+| 命令 | 权限 | 用途 |
+| --- | --- | --- |
+| `/sre:rateup [view]` | 玩家 | 查看当前概率提升设置 |
+| `/sre:rateup list` | 所有人 | 在聊天栏或控制台列出设置 |
+| `/sre:rateup edit` | 2 | 在游戏中打开编辑界面 |
+| `/sre:rateup enable`、`/sre:rateup disable` | 2 | 开启或关闭概率提升 |
+| `/sre:rateup announce on`、`/sre:rateup announce off` | 2 | 控制开局公告 |
+| `/sre:rateup set role <职业> <百分比>` | 2 | 设置职业的额外抽选概率，范围 0–100 |
+| `/sre:rateup set modifier <修饰符> <百分比>` | 2 | 设置修饰符的额外抽选概率，范围 0–100 |
+| `/sre:rateup clear [roles\|modifiers\|all]` | 2 | 清空指定类别，省略类别时清空全部 |
+| `/sre:rateup reload` | 2 | 从磁盘重新读取设置 |
+
+
 ### 天气命令（权限 2）
 
 | 命令 | 效果 |
