@@ -84,8 +84,9 @@ public record SilencedPistolShootPayload(Action action, int targetId) implements
                 SilencedPistolItem.consumeAmmo(mainHandStack);
             }
 
-            // 设置8秒冷却
-            if (!player.isCreative()) {
+            Entity targetEntity = player.serverLevel().getEntity(targetId);
+            boolean killedUndead = UndeadEntity.destroyByGun(targetEntity, player, SilencedPistolItem.RANGE);
+            if (!killedUndead && !player.isCreative()) {
                 player.getCooldowns().addCooldown(mainHandStack.getItem(), 8 * 20);
             }
 
@@ -99,9 +100,6 @@ public record SilencedPistolShootPayload(Action action, int targetId) implements
                 PacketTracker.sendToClient(tracking, new ShootMuzzleS2CPayload(player.getId()));
             PacketTracker.sendToClient(player, new ShootMuzzleS2CPayload(player.getId()));
 
-            // 处理命中逻辑
-            Entity targetEntity = player.serverLevel().getEntity(targetId);
-
             // 密客的无人机：一击击落（弹药/冷却/枪声/枪口火焰已在前段统一处理）
             if (targetEntity instanceof org.agmas.noellesroles.game.roles.neutral.cipher.CipherDroneEntity drone
                     && drone.distanceToSqr(player) < SilencedPistolItem.RANGE * SilencedPistolItem.RANGE
@@ -114,11 +112,6 @@ public record SilencedPistolShootPayload(Action action, int targetId) implements
                     && targetEntity.distanceToSqr(player) < SilencedPistolItem.RANGE * SilencedPistolItem.RANGE) {
                 CuckooEggHandler.tryBreakEggByAttacker(targetEntity, player);
                 return;
-            }
-
-            if (targetEntity instanceof UndeadEntity undead
-                    && undead.distanceToSqr(player) < SilencedPistolItem.RANGE * SilencedPistolItem.RANGE) {
-                undead.shotByGun(player);
             }
 
             if (targetEntity instanceof ServerPlayer target
@@ -160,9 +153,9 @@ public record SilencedPistolShootPayload(Action action, int targetId) implements
                 if (!backfire) {
                     GameUtils.killPlayer(target, true, player, deathReason);
                 }
-                OnRevolverUsed.EVENT.invoker().onPlayerShoot(player, target);
+                OnRevolverUsed.fire(player, target, false);
             } else {
-                OnRevolverUsed.EVENT.invoker().onPlayerShoot(player, null);
+                OnRevolverUsed.fire(player, null, killedUndead);
             }
         }
 

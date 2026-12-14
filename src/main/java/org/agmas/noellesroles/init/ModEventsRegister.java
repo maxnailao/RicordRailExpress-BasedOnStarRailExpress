@@ -116,6 +116,7 @@ import org.agmas.noellesroles.game.roles.killer.ninja.NinjaPlayerComponent;
 import org.agmas.noellesroles.game.roles.killer.stalker.StalkerPlayerComponent;
 import org.agmas.noellesroles.game.roles.killer.watcher.WatcherPlayerComponent;
 import org.agmas.noellesroles.game.roles.killer.shadow_falcon.ShadowFalconPlayerComponent;
+import org.agmas.noellesroles.game.roles.neutral.chef.ChefTrayManager;
 import org.agmas.noellesroles.game.roles.neutral.commander.CommanderHandler;
 import org.agmas.noellesroles.game.roles.neutral.cupid.CupidPlayerComponent;
 import org.agmas.noellesroles.game.roles.neutral.doomedsinner.DoomedSinnerPlayerComponent;
@@ -1183,6 +1184,8 @@ public class ModEventsRegister {
             }
             return false;
         });
+        // 掉枪事件以首个非 PASS 为准，刽子手的保枪规则优先于观者的强制掉枪。
+        ExecutionerPlayerComponent.registerGunEvents();
         // 观者掉枪
         AllowShootRevolverDrop.EVENT.register((player, target) -> {
             var gameWorldComponent = SREGameWorldComponent.KEY.get(player.level());
@@ -1206,21 +1209,11 @@ public class ModEventsRegister {
             }
             return TrueFalseResult.PASS;
         });
-        // 刽子手：使用狙击枪命中目标时，100% 不掉落
-        AllowShootRevolverDrop.EVENT.register((player, target) -> {
-            var gameWorldComponent = SREGameWorldComponent.KEY.get(player.level());
-            if (gameWorldComponent != null
-                    && gameWorldComponent.isRole(player, ModRoles.EXECUTIONER)
-                    && player.getMainHandItem().is(TMMItems.SNIPER_RIFLE)) {
-                return TrueFalseResult.FALSE;
-            }
-            return TrueFalseResult.PASS;
-        });
         // 所有枪械公用冷却
         OnRevolverUsed.EVENT.register((player, target) -> {
             if (player instanceof ServerPlayer sp) org.agmas.noellesroles.content.item.DesperadoGunItem.onFired(sp);
         });
-        OnRevolverUsed.EVENT.register((player, target) -> {
+        OnRevolverUsed.COOLDOWN.register((player, target) -> {
             if (!player.isCreative()) {
                 var cooldowns = player.getCooldowns();
                 ItemStack mainHandStack = player.getMainHandItem();
@@ -1253,7 +1246,7 @@ public class ModEventsRegister {
             }
         });
         // JOJO 两倍冷却
-        OnRevolverUsed.EVENT.register((player, target) -> {
+        OnRevolverUsed.COOLDOWN.register((player, target) -> {
             var gameWorldComponent = SREGameWorldComponent.KEY.get(player.level());
             ItemStack mainHandStack = player.getMainHandItem();
             if (mainHandStack.is(TMMItemTags.GUNS)) {
@@ -1264,7 +1257,7 @@ public class ModEventsRegister {
             }
         });
         // 黄油手 - 手枪冷却随机变化（双枪左右手为独立冷却设计，不受黄油手改写）
-        OnRevolverUsed.EVENT.register((player, target) -> {
+        OnRevolverUsed.COOLDOWN.register((player, target) -> {
             if (!(player instanceof ServerPlayer))
                 return;
             WorldModifierComponent modifiers = WorldModifierComponent.KEY.get(player.level());
@@ -1315,8 +1308,10 @@ public class ModEventsRegister {
             }
             return true;
         });
-        ShootingFrenzyPlayerComponent.registerGunNoDropEvent();
-        ExecutionerPlayerComponent.registerBackfireEvent();
+        AllowShootRevolverDrop.EVENT.register((player, target) ->
+                NoellesRolesConfig.HANDLER.instance().voodooShotLikeEvil
+                        && SREGameWorldComponent.KEY.get(player.level()).isRole(target, ModRoles.VOODOO)
+                        ? TrueFalseResult.FALSE : TrueFalseResult.PASS);
         ShootingFrenzyPlayerComponent.registerFrenzyCooldownEvent();
         HoanMeirinFistPunchHandler.register();
         // 骷髅：左键持刀即死 / 空手连击散架（注册一次，内部按职业数据判定）
@@ -1365,6 +1360,7 @@ public class ModEventsRegister {
             ModComponents.DEATH_PENALTY.get(player).init();
         };
         OnGameEnd.EVENT.register((world, gameWorldComponent) -> {
+            ChefTrayManager.clearAll(world);
             nianShouFirecrackersDistributedThisGame = false;
             HoanMeirinFistPunchHandler.PUNCH_RECORDS.clear();
             WushujiaPunchHandler.PUNCH_RECORDS.clear();
@@ -2364,6 +2360,8 @@ public class ModEventsRegister {
 
         // 游戏开始，安全时间刚开始计时
         OnGameStarted.EVENT.register((serverLevel) -> {
+            // 中途退出存档不会触发正常结算，不能沿用上一局的静态盘子记录。
+            ChefTrayManager.clearAll(serverLevel);
             TarotAssemblyManager.havingMeeting = false;
             HoanMeirinFistPunchHandler.PUNCH_RECORDS.clear();
             WushujiaPunchHandler.PUNCH_RECORDS.clear();

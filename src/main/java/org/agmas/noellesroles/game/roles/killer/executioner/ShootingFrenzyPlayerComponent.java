@@ -3,13 +3,11 @@ package org.agmas.noellesroles.game.roles.killer.executioner;
 import io.wifi.starrailexpress.api.RoleComponent;
 import io.wifi.starrailexpress.cca.SREGameWorldComponent;
 import io.wifi.starrailexpress.cca.SREPlayerPsychoComponent;
-import io.wifi.starrailexpress.event.AllowShootRevolverDrop;
 import io.wifi.starrailexpress.event.OnRevolverUsed;
 import io.wifi.starrailexpress.game.GameConstants;
 import io.wifi.starrailexpress.index.TMMItems;
 import io.wifi.starrailexpress.index.tag.TMMItemTags;
 import io.wifi.starrailexpress.network.TriggerStatusBarPayload;
-import io.wifi.starrailexpress.util.TrueFalseResult;
 import net.fabricmc.fabric.api.networking.v1.ServerPlayNetworking;
 import net.minecraft.core.HolderLookup;
 import net.minecraft.core.particles.ParticleTypes;
@@ -214,24 +212,11 @@ public class ShootingFrenzyPlayerComponent implements RoleComponent, ServerTicki
     }
 
     /**
-     * 注册枪不掉落事件
-     * 狂暴期间枪永远不掉落
-     */
-    public static void registerGunNoDropEvent() {
-        AllowShootRevolverDrop.EVENT.register((player, target) -> {
-            if (isInFrenzy(player)) {
-                return TrueFalseResult.FALSE;
-            }
-            return TrueFalseResult.PASS;
-        });
-    }
-
-    /**
      * 注册狂暴冷却减半事件
      * 狂暴期间射击冷却-50%
      */
     public static void registerFrenzyCooldownEvent() {
-        OnRevolverUsed.EVENT.register((player, target) -> {
+        OnRevolverUsed.COOLDOWN.register((player, target) -> {
             if (isInFrenzy(player)) {
                 ItemStack mainHandStack = player.getMainHandItem();
                 if (mainHandStack.is(TMMItemTags.GUNS)) {

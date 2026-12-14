@@ -88,8 +88,11 @@ public record DesertEagleShootPayload(Action action, int targetId, boolean isHea
                 DesertEagleItem.consumeAmmo(mainHandStack);
             }
 
-            // 设置0.3秒冷却（6 ticks）
-            if (!player.isCreative()) {
+            Entity targetEntity = player.serverLevel().getEntity(targetId);
+            boolean killedUndead = UndeadEntity.destroyByGun(targetEntity, player, DesertEagleItem.RANGE);
+            if (killedUndead) {
+                player.getCooldowns().removeCooldown(mainHandStack.getItem());
+            } else if (!player.isCreative()) {
                 player.getCooldowns().addCooldown(mainHandStack.getItem(), DesertEagleItem.SHOOT_COOLDOWN);
             }
 
@@ -102,9 +105,6 @@ public record DesertEagleShootPayload(Action action, int targetId, boolean isHea
             for (ServerPlayer tracking : PlayerLookup.tracking(player))
                 PacketTracker.sendToClient(tracking, new ShootMuzzleS2CPayload(player.getId()));
             PacketTracker.sendToClient(player, new ShootMuzzleS2CPayload(player.getId()));
-
-            // 处理命中逻辑
-            Entity targetEntity = player.serverLevel().getEntity(targetId);
 
             // 密客的无人机：一击击落（弹药/冷却/枪声/枪口火焰已在前段统一处理）
             if (targetEntity instanceof org.agmas.noellesroles.game.roles.neutral.cipher.CipherDroneEntity drone
@@ -127,11 +127,6 @@ public record DesertEagleShootPayload(Action action, int targetId, boolean isHea
                 return;
             }
 
-            if (targetEntity instanceof UndeadEntity undead
-                    && undead.distanceToSqr(player) < DesertEagleItem.RANGE * DesertEagleItem.RANGE) {
-                undead.shotByGun(player);
-            }
-
             if (targetEntity instanceof ServerPlayer target
                     && target.distanceToSqr(player) < DesertEagleItem.RANGE * DesertEagleItem.RANGE) {
 
@@ -146,6 +141,7 @@ public record DesertEagleShootPayload(Action action, int targetId, boolean isHea
                 // 掉落逻辑 - 参考狙击枪：好人打好人时掉落沙鹰、给予左轮
                 // 巫毒师在 voodooShotLikeEvil 配置下视为邪恶目标，不触发掉落
                 if (game.isInnocent(target) && !player.isCreative()
+                        && !game.isRole(player, ModRoles.EXECUTIONER)
                         && !(NoellesRolesConfig.HANDLER.instance().voodooShotLikeEvil
                                 && game.isRole(target, ModRoles.VOODOO))) {
                     if (game.isInnocent(player) && player.getRandom().nextFloat() <= game.getBackfireChance()) {
@@ -166,9 +162,9 @@ public record DesertEagleShootPayload(Action action, int targetId, boolean isHea
                 // 调用击杀系统处理命中（爆头/致残/累计）
                 DesertEagleKillSystem.processHit(player, target, isHeadshot);
 
-                OnRevolverUsed.EVENT.invoker().onPlayerShoot(player, target);
+                OnRevolverUsed.fire(player, target, false);
             } else {
-                OnRevolverUsed.EVENT.invoker().onPlayerShoot(player, null);
+                OnRevolverUsed.fire(player, null, killedUndead);
             }
         }
 

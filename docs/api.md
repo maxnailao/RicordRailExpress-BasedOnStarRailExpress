@@ -1667,7 +1667,8 @@ OnVendingMachinesBuyItems.EVENT.register((player, shopEntry) -> {
 **类型:** 通知型。
 
 ```java
-OnRevolverUsed.EVENT.register((player, target) -> { /* ... */ });   // target 可能为 null
+OnRevolverUsed.EVENT.register((player, target) -> { /* ... */ });   // 开火效果，target 可能为 null
+OnRevolverUsed.COOLDOWN.register((player, target) -> { /* ... */ }); // 共享或职业冷却，打掉亡灵时跳过
 ```
 
 #### `IsShootBackFire` — 是否触发后坐力

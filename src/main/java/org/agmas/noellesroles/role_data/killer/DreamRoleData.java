@@ -44,6 +44,7 @@ import net.minecraft.world.entity.ai.attributes.AttributeModifier;
 import net.minecraft.world.entity.ai.attributes.Attributes;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.entity.vehicle.Boat;
+import net.minecraft.world.item.ItemCooldowns;
 import net.minecraft.world.level.ClipContext;
 import net.minecraft.world.phys.HitResult;
 import net.minecraft.world.phys.Vec3;
@@ -97,6 +98,8 @@ public class DreamRoleData extends SimpleRoleData {
      * 顺便在 {@link #init()} 里复位。
      */
     private boolean wasBerserk;
+    @Nullable
+    private ItemCooldowns.CooldownInstance axeKillCooldown;
 
     public DreamRoleData(RoleDataContext context) {
         super(context);
@@ -108,6 +111,7 @@ public class DreamRoleData extends SimpleRoleData {
         boatEndTick = 0;
         boatRideCount = 0;
         wasBerserk = false;
+        axeKillCooldown = null;
         removeBerserkReach();
         sync();
     }
@@ -178,7 +182,7 @@ public class DreamRoleData extends SimpleRoleData {
             io.wifi.starrailexpress.cca.SRERoleDataPlayerComponent.KEY.get(sp).init();
         }
         RoleData.ifPresent(DreamRoleData.class, sp, data -> {
-            data.applyBerserkReach();
+            data.applyBerserkBonuses();
             data.tickFearAura(sp);
         });
 
@@ -195,9 +199,17 @@ public class DreamRoleData extends SimpleRoleData {
         return true;
     }
 
-    private void applyBerserkReach() {
+    private void applyBerserkBonuses() {
         if (player == null) {
             return;
+        }
+        // 跳跃、开局保护和击杀共用铁斧的冷却槽，只撤销本职业写入的那一次。
+        if (axeKillCooldown != null) {
+            var cooldowns = player.getCooldowns();
+            if (cooldowns.cooldowns.get(ModItems.DREAM_AXE) == axeKillCooldown) {
+                cooldowns.removeCooldown(ModItems.DREAM_AXE);
+            }
+            axeKillCooldown = null;
         }
         AttributeInstance attribute = player.getAttribute(Attributes.ENTITY_INTERACTION_RANGE);
         if (attribute != null && !attribute.hasModifier(BERSERK_REACH_ID)) {
@@ -279,7 +291,7 @@ public class DreamRoleData extends SimpleRoleData {
 
         boolean berserkNow = isActiveDream() && isBerserk();
         if (berserkNow) {
-            applyBerserkReach();
+            applyBerserkBonuses();
             // 每 10 tick 判定一次即可（效果时长 4s，滚动续期），避免每 tick 刷效果包
             if (gameTime % 10 == 0) {
                 tickFearAura(sp);
@@ -423,12 +435,18 @@ public class DreamRoleData extends SimpleRoleData {
             return;
         }
 
+        if (isDream(attacker) && isBerserk(attacker)) {
+            return;
+        }
+
         int killCooldown = GameConstants.ITEM_COOLDOWNS.get(TMMItems.KNIFE);
         var cooldowns = attacker.getCooldowns();
         var current = cooldowns.cooldowns.get(ModItems.DREAM_AXE);
         int remaining = current == null ? 0 : current.endTime - cooldowns.tickCount;
         if (killCooldown > Math.max(0, remaining)) {
             cooldowns.addCooldown(ModItems.DREAM_AXE, killCooldown);
+            RoleData.ifPresent(DreamRoleData.class, attacker,
+                    data -> data.axeKillCooldown = cooldowns.cooldowns.get(ModItems.DREAM_AXE));
         }
     }
 

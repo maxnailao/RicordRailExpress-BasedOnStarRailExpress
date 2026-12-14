@@ -4,16 +4,29 @@ import com.mojang.blaze3d.vertex.DefaultVertexFormat;
 import com.mojang.blaze3d.vertex.PoseStack;
 import com.mojang.blaze3d.vertex.VertexConsumer;
 import com.mojang.blaze3d.vertex.VertexFormat;
+import net.fabricmc.fabric.api.client.model.loading.v1.FabricBakedModelManager;
 import net.fabricmc.fabric.api.client.rendering.v1.WorldRenderContext;
 import net.minecraft.client.Minecraft;
+import net.minecraft.client.renderer.LightTexture;
+import net.minecraft.client.renderer.MultiBufferSource;
 import net.minecraft.client.renderer.RenderStateShard;
 import net.minecraft.client.renderer.RenderType;
+import net.minecraft.client.renderer.Sheets;
+import net.minecraft.client.renderer.block.model.BakedQuad;
+import net.minecraft.client.renderer.texture.OverlayTexture;
+import net.minecraft.client.resources.model.BakedModel;
+import net.minecraft.resources.ResourceLocation;
+import net.minecraft.util.RandomSource;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.phys.Vec3;
+import io.wifi.starrailexpress.SRE;
 import io.wifi.starrailexpress.util.ShengxuanSkinHandler;
 import io.wifi.starrailexpress.util.JianshouzheSkinHandler;
+import io.wifi.starrailexpress.util.XueyujihaiSkinHandler;
+import org.joml.Quaternionf;
+import org.joml.Vector3f;
 
 import java.util.ArrayList;
 import java.util.Iterator;
@@ -31,6 +44,14 @@ public final class GunTracerRenderer {
     private static final int STYLE_NORMAL = 0;
     private static final int STYLE_BLACK_WHITE = 1;
     private static final int STYLE_ROAR = 2;
+    /** 血狱棘骸（传承枪皮）：三段荆棘模型沿弹道排列，全红。 */
+    private static final int STYLE_THORN = 3;
+
+    private static final ResourceLocation THORN_MODEL_ID = SRE.id("item/xueyu_tracer_thorn");
+    private static final RandomSource THORN_RANDOM = RandomSource.create(42L);
+    private static BakedModel thornModel;
+    private static List<BakedQuad> thornQuads = List.of();
+    private static boolean thornModelResolved;
 
     private static final RenderType THICK_LINES = RenderType.create("noellesroles_gun_tracer",
             DefaultVertexFormat.POSITION_COLOR_NORMAL,
@@ -80,6 +101,8 @@ public final class GunTracerRenderer {
                 style = STYLE_BLACK_WHITE;
             } else if (JianshouzheSkinHandler.hasJianshouzheSkinEquipped(p, held)) {
                 style = STYLE_ROAR;
+            } else if (XueyujihaiSkinHandler.hasSkinEquipped(p, held)) {
+                style = STYLE_THORN;
             }
         }
         TRACERS.add(new Tracer(from, to, client.level.getGameTime() + LIFE_TICKS, style));
@@ -114,10 +137,69 @@ public final class GunTracerRenderer {
             switch (tracer.style()) {
                 case STYLE_BLACK_WHITE -> segmentedLine(pose, vertexConsumer, delta, alpha, false);
                 case STYLE_ROAR -> segmentedLine(pose, vertexConsumer, delta, alpha, true);
+                case STYLE_THORN -> {
+                    // 模型化荆棘沿弹道铺开；同时始终画一条红色荆棘主线，
+                    // 即使模型/贴图未加载，弹道也不会消失。
+                    thornModelTracer(matrices, context.consumers(), delta, alpha);
+                    thornLine(pose, vertexConsumer, delta, alpha);
+                }
                 default -> line(pose, vertexConsumer, delta, 1.0F, 0.85F, 0.4F, alpha);
             }
             matrices.popPose();
         }
+    }
+
+    /**
+     * 用荆棘段模型沿弹道铺一条 3D 荆棘轨迹。
+     *
+     * @return 模型不可用时返回 false，调用方退回红线。
+     */
+    private static boolean thornModelTracer(PoseStack matrices, MultiBufferSource consumers, Vec3 delta, float alpha) {
+        resolveThornModel();
+        if (thornModel == null || thornQuads.isEmpty()) {
+            return false;
+        }
+        double length = delta.length();
+        if (length < 0.05D) {
+            return false;
+        }
+        Vec3 dir = delta.scale(1.0D / length);
+        Quaternionf rotation = new Quaternionf().rotationTo(
+                new Vector3f(0.0F, 1.0F, 0.0F),
+                new Vector3f((float) dir.x, (float) dir.y, (float) dir.z));
+        VertexConsumer consumer = consumers.getBuffer(Sheets.translucentCullBlockSheet());
+
+        // 每 0.42 格摆一段 0.5 格长的荆棘段，重叠形成连续荆棘藤。
+        for (double d = 0.0D; d < length; d += 0.42D) {
+            Vec3 p = dir.scale(d);
+            matrices.pushPose();
+            matrices.translate(p.x, p.y, p.z);
+            matrices.mulPose(rotation);
+            matrices.scale(1.0F / 16.0F, 1.0F / 16.0F, 1.0F / 16.0F);
+            matrices.translate(-8.0F, 0.0F, -8.0F);
+            PoseStack.Pose pose = matrices.last();
+            for (BakedQuad quad : thornQuads) {
+                consumer.putBulkData(pose, quad, 1.0F, 1.0F, 1.0F, alpha * 0.92F,
+                        LightTexture.FULL_BRIGHT, OverlayTexture.NO_OVERLAY);
+            }
+            matrices.popPose();
+        }
+        return true;
+    }
+
+    private static void resolveThornModel() {
+        if (thornModelResolved) {
+            return;
+        }
+        thornModelResolved = true;
+        var modelManager = Minecraft.getInstance().getModelManager();
+        BakedModel model = ((FabricBakedModelManager) (Object) modelManager).getModel(THORN_MODEL_ID);
+        if (model != null && model != modelManager.getMissingModel()) {
+            thornModel = model;
+            thornQuads = model.getQuads(null, null, THORN_RANDOM);
+        }
+        SRE.LOGGER.info("[XueyuTracer] thorn model resolved={} quads={}",
+                thornModel != null, thornQuads.size());
     }
 
     /**
@@ -143,6 +225,54 @@ public final class GunTracerRenderer {
                     .setColor(c[0], c[1], c[2], alpha)
                     .setNormal(pose, nx, ny, nz);
         }
+    }
+
+    /**
+     * 血狱棘骸弹道：一条由暗红渐变到骨白的细主轨，两侧周期性横向生出血刺。
+     * 形状在主线程按线段摆出，不额外发包。
+     */
+    private static void thornLine(PoseStack.Pose pose, VertexConsumer vertexConsumer, Vec3 delta, float alpha) {
+        Vec3 dir = delta.normalize();
+        Vec3 up = Math.abs(dir.y) > 0.99D ? new Vec3(1.0D, 0.0D, 0.0D) : new Vec3(0.0D, 1.0D, 0.0D);
+        Vec3 side = dir.cross(up).normalize();
+        Vec3 up2 = side.cross(dir).normalize();
+
+        final int segments = 16;
+        // 主轨：全红（血狱棘骸专属）
+        for (int i = 0; i < segments; i++) {
+            float t0 = i / (float) segments;
+            float t1 = (i + 1) / (float) segments;
+            float k = (t0 + t1) * 0.5F;
+            float r = 0.92F + 0.08F * k;
+            float g = 0.02F;
+            float b = 0.04F;
+            tracerSegment(pose, vertexConsumer, delta.scale(t0), delta.scale(t1),
+                    r, g, b, alpha * 0.95F, dir);
+        }
+        // 血刺：全红，沿主轨交替向侧/上方向斜后方伸出
+        for (int i = 2; i < segments - 1; i += 2) {
+            float t = i / (float) segments;
+            Vec3 base = delta.scale(t);
+            boolean useSide = (i & 2) == 0;
+            Vec3 axis = useSide ? side : up2;
+            float sign = (i & 4) == 0 ? 1.0F : -1.0F;
+            float len = (0.11F + 0.07F * ((i * 7) % 5) / 4.0F) * (1.0F - t * 0.55F);
+            Vec3 tip = base.add(axis.scale(sign * len)).add(dir.scale(-len * 0.65D));
+            tracerSegment(pose, vertexConsumer, base, tip, 0.98F, 0.05F, 0.08F, alpha, dir);
+        }
+    }
+
+    private static void tracerSegment(PoseStack.Pose pose, VertexConsumer vertexConsumer,
+            Vec3 from, Vec3 to, float r, float g, float b, float alpha, Vec3 normal) {
+        float nx = (float) normal.x;
+        float ny = (float) normal.y;
+        float nz = (float) normal.z;
+        vertexConsumer.addVertex(pose, (float) from.x, (float) from.y, (float) from.z)
+                .setColor(r, g, b, alpha)
+                .setNormal(pose, nx, ny, nz);
+        vertexConsumer.addVertex(pose, (float) to.x, (float) to.y, (float) to.z)
+                .setColor(r, g, b, alpha)
+                .setNormal(pose, nx, ny, nz);
     }
 
     private static void line(PoseStack.Pose pose, VertexConsumer vertexConsumer, Vec3 delta,

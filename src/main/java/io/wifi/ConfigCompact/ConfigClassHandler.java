@@ -30,6 +30,9 @@ public class ConfigClassHandler<T extends ConfigData> {
 
     @Environment(EnvType.CLIENT)
     public static class GuiGenerator<T extends ConfigData> {
+        /** 已经注册过开发开关过滤器的配置类型，避免重复调用 generateScreen 时重复注册。 */
+        private static final java.util.HashSet<Class<?>> DEV_FILTER_REGISTERED = new java.util.HashSet<>();
+
         private final Class<T> type;
 
         public GuiGenerator(Class<T> type) {
@@ -41,7 +44,25 @@ public class ConfigClassHandler<T extends ConfigData> {
             // SpawnInfoGuiProvider.register(AutoConfig.getGuiRegistry(type));
             GenericMapGuiProvider.register(AutoConfig.getGuiRegistry(type));
             GenericEnumGuiProvider.register(AutoConfig.getGuiRegistry(type));
+            registerDevOnlyFilter();
             return AutoConfig.getConfigScreen(type, parent).get();
+        }
+
+        /**
+         * 把 {@code devTestMode} 这类开发专用字段从正式导出的客户端设置界面里隐藏。
+         * 开发环境返回 null，让 Cloth Config 的默认 boolean provider 正常生成开关；
+         * 非开发环境返回空列表，字段就不会出现在设置界面（但配置文件里的值仍然保留）。
+         */
+        private void registerDevOnlyFilter() {
+            if (!DEV_FILTER_REGISTERED.add(type)) {
+                return;
+            }
+            AutoConfig.getGuiRegistry(type).registerPredicateProvider((i18n, field, config, defaults, registry) -> {
+                if (!net.fabricmc.loader.api.FabricLoader.getInstance().isDevelopmentEnvironment()) {
+                    return java.util.Collections.emptyList();
+                }
+                return null;
+            }, field -> field.getName().equals("devTestMode"));
         }
     }
 

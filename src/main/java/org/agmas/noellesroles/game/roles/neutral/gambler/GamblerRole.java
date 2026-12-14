@@ -18,6 +18,7 @@ import net.minecraft.world.phys.Vec3;
 import org.agmas.noellesroles.ConfigWorldComponent;
 import org.agmas.noellesroles.Noellesroles;
 import org.agmas.noellesroles.init.ModEffects;
+import org.agmas.noellesroles.game.roles.vigilante.cowboy.CowboyDuelManager;
 import org.agmas.noellesroles.init.ModItems;
 import org.agmas.noellesroles.init.NRSounds;
 import org.agmas.noellesroles.utils.RoleUtils;
@@ -57,6 +58,7 @@ public class GamblerRole extends SRERole {
 
     @Override
     public boolean onUseGun(Player player) {
+        if (CowboyDuelManager.isDueling(player)) return true;
         if (player.level().isClientSide())
             return false;
 

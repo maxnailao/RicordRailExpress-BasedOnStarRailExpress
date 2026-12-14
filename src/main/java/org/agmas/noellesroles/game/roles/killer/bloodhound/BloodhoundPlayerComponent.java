@@ -362,7 +362,7 @@ public class BloodhoundPlayerComponent implements RoleComponent, ServerTickingCo
         });
 
         // 开枪后：枪械冷却固定为 20 秒（覆盖通用枪械冷却）
-        OnRevolverUsed.EVENT.register((shooter, target) -> {
+        OnRevolverUsed.COOLDOWN.register((shooter, target) -> {
             if (!isBloodhound(shooter))
                 return;
             ItemStack main = shooter.getMainHandItem();

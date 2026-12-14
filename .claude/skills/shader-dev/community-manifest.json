@@ -1,0 +1,319 @@
+{
+  "id": "9bbaee29-3e26-45e9-907c-864a17707bfd",
+  "title": "GLSL · 完整光影技法库",
+  "version": "2026.11.11",
+  "author": "工坊管理员",
+  "license": "MIT",
+  "source": "https://github.com/MiniMax-AI/skills/tree/60aaae52bb2af8162732751a4332f62a5fef518b/skills/shader-dev",
+  "sha256": "0384e934980747fc3e6cf3c747df97c6bd65396a1c811a3dba37117b5e6f49ab",
+  "files": [
+    {
+      "path": "LICENSE",
+      "sha256": "eed4ccce37c2d24822da3bd9d5bee7bc12d494741de56ada513d0b97f537fcd0"
+    },
+    {
+      "path": "NOTICE",
+      "sha256": "fc277dea6d5b63975f9bf97fdd46de1930ed89de47718791ac274d7fb4d7abfd"
+    },
+    {
+      "path": "reference/ambient-occlusion.md",
+      "sha256": "026d1a8cf85799e525964101b523378f3d10dfeaa78c4554c0bcf39f80346d2e"
+    },
+    {
+      "path": "reference/analytic-ray-tracing.md",
+      "sha256": "7b5be6a7949055cbe8a627b246d26176fa0645db2e732b31740489936c4e6fd3"
+    },
+    {
+      "path": "reference/anti-aliasing.md",
+      "sha256": "7ae0fd4969f036bc52f713ee23af325f9a1f6eaa4ebc1ffc1b301ce528748876"
+    },
+    {
+      "path": "reference/atmospheric-scattering.md",
+      "sha256": "699c461a18c3426aeb4137a408378257b3429a49143dabcc4351e6859102d212"
+    },
+    {
+      "path": "reference/camera-effects.md",
+      "sha256": "b9a066ce73f8f08e29f39c6863d22eff75644fd44db1db979b094ec26d32d659"
+    },
+    {
+      "path": "reference/cellular-automata.md",
+      "sha256": "a5741e109dd489af193bfb44560eb1973270495a09ba2e927127766c4a037de9"
+    },
+    {
+      "path": "reference/color-palette.md",
+      "sha256": "19529d6b10f1ad09e29f5453e69377da1f5152e5bd31f1f02f2c55c5c7b570c7"
+    },
+    {
+      "path": "reference/csg-boolean-operations.md",
+      "sha256": "5465eb980c80d8f4869e883cdb7b75f603c44cbd578f926a105eb77e83194ca4"
+    },
+    {
+      "path": "reference/domain-repetition.md",
+      "sha256": "5ca346f470492a1168d0128f1b9f966eee5177218eaba9cfe8136cefacc8acda"
+    },
+    {
+      "path": "reference/domain-warping.md",
+      "sha256": "2cb44b9d46883f2fa26928f878be19fb7fa31cf345212e621454ec462f287dc1"
+    },
+    {
+      "path": "reference/fluid-simulation.md",
+      "sha256": "601da19ad79b438ed09e510cd906b770b1564571482872b4f9eabac4be913048"
+    },
+    {
+      "path": "reference/fractal-rendering.md",
+      "sha256": "381b0379f018ab428a9ed5a7330511da91bf9091b257d6c1c5d6c10b3b2173bd"
+    },
+    {
+      "path": "reference/lighting-model.md",
+      "sha256": "071e8f42c4b79f468b17685c536f72a892f25867492368e37365c4b84eb9c8b1"
+    },
+    {
+      "path": "reference/matrix-transform.md",
+      "sha256": "d69d0ac03abfc2f94cd467d78ffef57f072ee7bf571106ad3745b77409bdc824"
+    },
+    {
+      "path": "reference/multipass-buffer.md",
+      "sha256": "4ec6f91059e6289aa68e1c8bbebd7f323a9ef4d6423e10609922a8b0ed2cca8c"
+    },
+    {
+      "path": "reference/normal-estimation.md",
+      "sha256": "c3ff7482db60f67cf31faa260848722ea44752d07919826b8c8a0e28b0c40aa2"
+    },
+    {
+      "path": "reference/particle-system.md",
+      "sha256": "fc10bbe781ccfcf6df8dffa5e87955b6d10afc7735d86d9c1b0a8269132a7c2b"
+    },
+    {
+      "path": "reference/path-tracing-gi.md",
+      "sha256": "639e9da7586b2c374fcbb5db8aaa6e561feb6ee50db70b8fc733ba36fed2f8d6"
+    },
+    {
+      "path": "reference/polar-uv-manipulation.md",
+      "sha256": "f88ed9571429ecad18e611a5ae891a59301f07e5a03603ae1827833667788a04"
+    },
+    {
+      "path": "reference/post-processing.md",
+      "sha256": "c91a3c254aaf4a2c6b9a4eeace8f7ce7736d63f47ebbaad973056f235abe59ec"
+    },
+    {
+      "path": "reference/procedural-2d-pattern.md",
+      "sha256": "c3b59cc31d98251ae2154e3ef3bfc8f6f9661576f46d4fd8bf63910873016287"
+    },
+    {
+      "path": "reference/procedural-noise.md",
+      "sha256": "b3c1a23cf0c68d7c9341958a87a0fc24ed6886ec7ca54283ea67547ac7cf8523"
+    },
+    {
+      "path": "reference/ray-marching.md",
+      "sha256": "d904a84f3c4acdcc6a9674fe77dc9db0f5139176bb500ac9b0a88a4cb695279e"
+    },
+    {
+      "path": "reference/sdf-2d.md",
+      "sha256": "6609e4b6a58ac085ce316336feb462510a04ae97cc3485fa3264e6edfb04ab06"
+    },
+    {
+      "path": "reference/sdf-3d.md",
+      "sha256": "76fe2536f068b10aa911f5b8f36da53978622595ffdd6077770cb6ae33d4c7c8"
+    },
+    {
+      "path": "reference/sdf-tricks.md",
+      "sha256": "d318fe207f076a70bc3fc6dfef752139ae75e6140dcca74fdc063b1ae500103f"
+    },
+    {
+      "path": "reference/shadow-techniques.md",
+      "sha256": "0a11fa7a1716044b7fb9d450001b6c67299aa1d56b4e9b2ffdf8838621cdfde1"
+    },
+    {
+      "path": "reference/simulation-physics.md",
+      "sha256": "05bd388f759a90d28467c5db6bf298a4ccef208d11fdecedace874dcb1e5ba6e"
+    },
+    {
+      "path": "reference/sound-synthesis.md",
+      "sha256": "994245b4232568b0567cac03fc0154a8a62abf545fee7ea3246e8edfb2957a44"
+    },
+    {
+      "path": "reference/terrain-rendering.md",
+      "sha256": "7a017d1fd230c23682840ec41cd5fb44aeecca905840c06afd76fc75e7b22c43"
+    },
+    {
+      "path": "reference/texture-mapping-advanced.md",
+      "sha256": "6e95500d391ac4df2e55c1dc9792e0ff4857730800b1d72835eace5f1f851050"
+    },
+    {
+      "path": "reference/texture-sampling.md",
+      "sha256": "13eae848d63271419b738611bb0fc63f1f8c4d09153e6bbc16109584c4fb4783"
+    },
+    {
+      "path": "reference/volumetric-rendering.md",
+      "sha256": "b34181665c3e356aac2168eea0a096bc4d6b93341f95eb7ac7edb3cf7cb48243"
+    },
+    {
+      "path": "reference/voronoi-cellular-noise.md",
+      "sha256": "e0ff61e059d56b9d0219ca001ff02e560f34533df3749f0ebc9cba8aea549b7c"
+    },
+    {
+      "path": "reference/voxel-rendering.md",
+      "sha256": "41137bb01b5fa8635dd64b910680f0f818a198a2fff567e0b01854211e2e1c55"
+    },
+    {
+      "path": "reference/water-ocean.md",
+      "sha256": "11a43fa7b9d81dbd1242a9c684dbacfd8c45fd2077e2e13a65b44f881781aaff"
+    },
+    {
+      "path": "reference/webgl-pitfalls.md",
+      "sha256": "a5be3d362ec43d63cc1db2dfc4858b963e2ba2d4d0f118f90b94fb06de6e3184"
+    },
+    {
+      "path": "SKILL.md",
+      "sha256": "7d3cc9d69da2b598e423da5ec927ff61371edab669e2b9a2f4bcf3ec0f29db4d"
+    },
+    {
+      "path": "techniques/ambient-occlusion.md",
+      "sha256": "ece48ac8bf9d3705ec75b221f6137e383194c6dee542d1ca5391bbb918406f1d"
+    },
+    {
+      "path": "techniques/analytic-ray-tracing.md",
+      "sha256": "d8abf6653cdd0a49dc7d3fbaf4c4c0c1fa098d060bdd452c3a4a0f9ebc773b46"
+    },
+    {
+      "path": "techniques/anti-aliasing.md",
+      "sha256": "a86b6645cae7d0e41d6d13d4332cfbb0d0bf198cae37bd1831dce58469c285e7"
+    },
+    {
+      "path": "techniques/atmospheric-scattering.md",
+      "sha256": "535dcecb25de1ef3bd3087588b82cba09edf20346f6806b812b56abc4df534a8"
+    },
+    {
+      "path": "techniques/camera-effects.md",
+      "sha256": "9c9c2aeee72e11ce8df0bd5bd7940277051d2d58527ad4ae04741b2d604131d6"
+    },
+    {
+      "path": "techniques/cellular-automata.md",
+      "sha256": "7ac24ef6da0e1801ef70dc9400602e3019937ea8942329b2e0c7544c7b23f886"
+    },
+    {
+      "path": "techniques/color-palette.md",
+      "sha256": "96b0b417da68ca96f1aa8a84cb5c2af850c48d0870bf652d6a5cfde40c1f14b4"
+    },
+    {
+      "path": "techniques/csg-boolean-operations.md",
+      "sha256": "2fc7f36823ff5fa75bd60e72a33962b91639416479e4f82a84c11211a42cc549"
+    },
+    {
+      "path": "techniques/domain-repetition.md",
+      "sha256": "8f40caa37e71b6bcd75603cb54fe4883f8d8551d47a39e255008ffffcd82b676"
+    },
+    {
+      "path": "techniques/domain-warping.md",
+      "sha256": "cd0838d6fc8d770f087ae33e56588db0e8ece205a16ee0f6170498ca0666ab17"
+    },
+    {
+      "path": "techniques/fluid-simulation.md",
+      "sha256": "85c6314b4b71ce13d01a713de6f2ff5c8a3870f9eacc4c45b7465a82424426b1"
+    },
+    {
+      "path": "techniques/fractal-rendering.md",
+      "sha256": "694a3e87cd47670e21ef1af294fb18cdf23b9b76a4e6946ff011bfe75428e694"
+    },
+    {
+      "path": "techniques/lighting-model.md",
+      "sha256": "1c85240cf8650d320bbc8996e36333623e4d916b05f4baa2a54a06b1c22f1bcd"
+    },
+    {
+      "path": "techniques/matrix-transform.md",
+      "sha256": "46b5ef46f93c143537627e1d29799657e32bc9f8ca973dc6501b75431d2fc9d3"
+    },
+    {
+      "path": "techniques/multipass-buffer.md",
+      "sha256": "50d54c06a55ae5b75b36eedcd074ad40c6c2b233b675da6cba7738d5f9f50147"
+    },
+    {
+      "path": "techniques/normal-estimation.md",
+      "sha256": "1f07cadacc05ed9cd9acc150796549519efd1419df714714314e40222f5a0891"
+    },
+    {
+      "path": "techniques/particle-system.md",
+      "sha256": "a5d49ac5d828d37fcc8e053e63f00c93c87ca43ff01707af83c140016dcc6b92"
+    },
+    {
+      "path": "techniques/path-tracing-gi.md",
+      "sha256": "8dc0d709e1b6c51aaab79c08d034881764a54873c2a19bc5f4c1ebc2cacaf03f"
+    },
+    {
+      "path": "techniques/polar-uv-manipulation.md",
+      "sha256": "a2f3e7838271d021f7072353f2542c9e41c6b4779823ff03bd9efa3393c6252f"
+    },
+    {
+      "path": "techniques/post-processing.md",
+      "sha256": "617e8608e76af3491d2e79fd7a9f56b9bccc821608d3c61ef1bc05c62e2cbf99"
+    },
+    {
+      "path": "techniques/procedural-2d-pattern.md",
+      "sha256": "3ad1d15fed160066d9b78f46a284a4e444a9965fbf2e7ec8fa4d8d7dbbbeb8e2"
+    },
+    {
+      "path": "techniques/procedural-noise.md",
+      "sha256": "3f3ace3f7f346fb4eb6a7d77e7cb8d8339c3db089f1eeacfaf9a101ff6b3dc25"
+    },
+    {
+      "path": "techniques/ray-marching.md",
+      "sha256": "bc9519c1f8d36d611f48d80decb0155da5d2aa6de25eac2d22713510f05e7819"
+    },
+    {
+      "path": "techniques/sdf-2d.md",
+      "sha256": "e65e1fc945d16531a7f505b68db920cfab9d518226fb0a327b267475743ffd43"
+    },
+    {
+      "path": "techniques/sdf-3d.md",
+      "sha256": "61255ef5f36afec009ee041eab88904730fb57b9d13db0d5435795a7f6fc34e5"
+    },
+    {
+      "path": "techniques/sdf-tricks.md",
+      "sha256": "d6b40ee14035b0da219c68a563da85114a4243b2d32ed8a7dfe2bae8f4247af9"
+    },
+    {
+      "path": "techniques/shadow-techniques.md",
+      "sha256": "d9aa1eb66df922760380fc22079f6b373be854f699702862f7abf079242f4c3f"
+    },
+    {
+      "path": "techniques/simulation-physics.md",
+      "sha256": "29fa7d8535ec39684d30d29b8f7bc561119aec8a576bc75a51acbbc1aea1eab7"
+    },
+    {
+      "path": "techniques/sound-synthesis.md",
+      "sha256": "098b075a08cb816885ddab78da6a39b5dd5ce3839c2ab49edac9204d30c897ed"
+    },
+    {
+      "path": "techniques/terrain-rendering.md",
+      "sha256": "d7525e73245c5f3ed8e0326bcd4024b510fd3197578898a34159041467cd6c78"
+    },
+    {
+      "path": "techniques/texture-mapping-advanced.md",
+      "sha256": "d54da86c06a4fba5843bc100d61e464d0ce5d4e7b42babe4783a349ee9794e0a"
+    },
+    {
+      "path": "techniques/texture-sampling.md",
+      "sha256": "17f890578f622f3417e3a9d3060a6ae28a1147181a8f72bdc48be662a7b165ef"
+    },
+    {
+      "path": "techniques/volumetric-rendering.md",
+      "sha256": "5b35c76ed78930227c38017d34e6af03a91994be125b3fb0b300c3813b711567"
+    },
+    {
+      "path": "techniques/voronoi-cellular-noise.md",
+      "sha256": "3751fe0cd87ad7dc049fe59a247971bed73861eb951acae71a24c89195871a14"
+    },
+    {
+      "path": "techniques/voxel-rendering.md",
+      "sha256": "4ebebd4380c4243c4e704349d5696ea42a17e69ffb98b2a29bb77a7d02313350"
+    },
+    {
+      "path": "techniques/water-ocean.md",
+      "sha256": "52d0a5638561e4a935dbce6d8ac5612aef07ba7e03602f7080a1e39c9c08eda8"
+    },
+    {
+      "path": "techniques/webgl-pitfalls.md",
+      "sha256": "a4639b1286662ee0be49e1acd324591d8a65da97c26f11160ed53744e3da76d7"
+    }
+  ]
+}

@@ -1,0 +1,23 @@
+{
+  "id": "5f964192-0f71-43b8-9b1f-8aef331d1ec5",
+  "title": "光影数学 · 后期处理参考",
+  "version": "2026.11.11",
+  "author": "工坊管理员",
+  "license": "MIT",
+  "source": "https://github.com/CloudAI-X/threejs-skills/tree/0e181866f095b5f06d005133876e926515390d95/skills/threejs-postprocessing",
+  "sha256": "b80b5486c70fe767d3552efabf2d8227394906e107585788f424dcf0354b11b7",
+  "files": [
+    {
+      "path": "LICENSE",
+      "sha256": "1d626e80eebd5a1779cc97af3951d8002a0ecd6a6fe01ccd5262dc53fb389cf8"
+    },
+    {
+      "path": "NOTICE",
+      "sha256": "c14de1fba7aa15c9ab969533b8f5f76ffd6a6e7d9bc91559d555a0d8b7582ea0"
+    },
+    {
+      "path": "SKILL.md",
+      "sha256": "0063f5f544215748ed666d878f1d69112094e662792228445a3ab9a56d209fb1"
+    }
+  ]
+}

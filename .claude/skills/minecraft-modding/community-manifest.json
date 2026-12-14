@@ -1,0 +1,39 @@
+{
+  "id": "f57c73a9-ea24-49a5-bcff-0436eda61627",
+  "title": "Minecraft 模组 · 开发与构建规范",
+  "version": "2026.11.11",
+  "author": "工坊管理员",
+  "license": "MIT",
+  "source": "https://github.com/Jahrome907/minecraft-agent-skills/tree/dd57c5a97741cdc0eb5bb3a8f876581a4f09eeb0/plugins/minecraft-codex-skills/skills/minecraft-modding/",
+  "sha256": "99330dfb577cd03ab692a0ef4693e2d0a9e113d63f38242887c3710226055f6a",
+  "files": [
+    {
+      "path": "LICENSE",
+      "sha256": "a3d882344aa13bbf86a808766fd4d015c09aaa8949f1bf1cec1d0f3595d3cee6"
+    },
+    {
+      "path": "NOTICE",
+      "sha256": "42e833ba9bb1fb7a66cc6ba2a4cac6c39c2bebae1f39451938db4bc768db0b44"
+    },
+    {
+      "path": "references/common-patterns.md",
+      "sha256": "09e96ae2641fff3525f939efdf045dfd6888ac2941888ef68964b29629c8898d"
+    },
+    {
+      "path": "references/fabric-api.md",
+      "sha256": "c503ddd2bf44c9a5f0003544c56d8cff5af503fc447774e53effd9332673b5ca"
+    },
+    {
+      "path": "references/forge-1.20.1-api.md",
+      "sha256": "746374cb2df5c4f3d8666b7bac16f6b3b0d07ba66c1078785f6c0306c425641e"
+    },
+    {
+      "path": "references/neoforge-api.md",
+      "sha256": "16a6a5f21f119bc5a851db512b0aa62943a3b1bedbb00283e6a2ea467ced5226"
+    },
+    {
+      "path": "SKILL.md",
+      "sha256": "ee5ba4fff3cbce8cb5c2b9be56fbad23da24811d8e5fd07e7d1b4ec26027a801"
+    }
+  ]
+}

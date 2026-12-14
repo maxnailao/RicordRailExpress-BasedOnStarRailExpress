@@ -1,0 +1,23 @@
+{
+  "id": "107c9f58-4d69-4aa3-989a-a690e27121eb",
+  "title": "Blockbench · 骨骼与动画",
+  "version": "2026.11.11",
+  "author": "工坊管理员",
+  "license": "Apache-2.0",
+  "source": "https://github.com/jasonjgardner/blockbench-mcp-project/tree/e9c29a93e54bdd9aaa8a308196dfd4147e47d88c/skills/blockbench-animation",
+  "sha256": "59278c26c3cd73d810a6c37c3a69489743423e2d78b099ac8fee6dd1772859e4",
+  "files": [
+    {
+      "path": "LICENSE",
+      "sha256": "50e6751797c50dedd75ef1b8a0d9e42f5f8472e9fbce91f34718e9f97b0c780a"
+    },
+    {
+      "path": "NOTICE",
+      "sha256": "1279aa7e7748bc1f4d86ebaa303bca7adb0cf83e0cee6170b637a5d1a8091f0a"
+    },
+    {
+      "path": "SKILL.md",
+      "sha256": "9e7bc54c3b79dc48cbe7ca389da28cd29d5c315d38d3cd5a0108ef5ee45860a8"
+    }
+  ]
+}

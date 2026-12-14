@@ -35,13 +35,57 @@ if (!inPath || !outBase || !outHand) {
     process.exit(1);
 }
 
-const bb = JSON.parse(fs.readFileSync(inPath, 'utf8'));
-const tex = bb.textures && bb.textures[0];
-if (!tex) {
-    throw new Error('bbmodel 没有 textures[0]');
+const raw = JSON.parse(fs.readFileSync(inPath, 'utf8'));
+const FACE_KEYS = ['north', 'east', 'south', 'west', 'up', 'down'];
+// free 格式（如新的礼装·碧玺.bbmodel）已经是竖直刀，不再做 Z -90 烘焙。
+const vertical = !!(raw.meta && raw.meta.model_format === 'free');
+
+// 支持两种输入：
+//  - .bbmodel：elements[].from/to + faces[].uv（Blockbench 内部空间，四角 UV）
+//  - Bedrock main.json：minecraft:geometry[0].bones[].cubes[]（origin/size + uv/uv_size）
+let rawElements;
+let uvW;
+let uvH;
+if (raw['minecraft:geometry']) {
+    const geo = raw['minecraft:geometry'][0];
+    uvW = geo.description.texture_width || 64;
+    uvH = geo.description.texture_height || 64;
+    rawElements = [];
+    for (const bone of geo.bones || []) {
+        for (const c of bone.cubes || []) {
+            if (Array.isArray(c.uv)) {
+                throw new Error('暂不支持 box UV 立方体: ' + (c.name || ''));
+            }
+            const from = [-(c.origin[0] + c.size[0]), c.origin[1], c.origin[2]];
+            const to = [from[0] + c.size[0], from[1] + c.size[1], from[2] + c.size[2]];
+            const faces = {};
+            for (const key of FACE_KEYS) {
+                const f = c.uv && c.uv[key];
+                if (!f) continue;
+                const u = f.uv[0];
+                const v = f.uv[1];
+                const sw = f.uv_size[0];
+                const sh = f.uv_size[1];
+                let uv = [u, v, u + sw, v + sh];
+                // Bedrock 的 up/down 面 UV 方向与 Java 相反，Blockbench 导入时会交换首尾。
+                if (key === 'up' || key === 'down') {
+                    uv = [uv[2], uv[3], uv[0], uv[1]];
+                }
+                faces[key] = { uv, texture: 0 };
+            }
+            if (Object.keys(faces).length === 0) continue;
+            rawElements.push({ name: c.name, from, to, faces });
+        }
+    }
+} else {
+    const tex = raw.textures && raw.textures[0];
+    if (!tex) {
+        throw new Error('.bbmodel 没有 textures[0]');
+    }
+    uvW = tex.uv_width || tex.width || 16;
+    uvH = tex.uv_height || tex.height || 16;
+    rawElements = raw.elements || [];
 }
-const uvW = tex.uv_width || tex.width || 16;
-const uvH = tex.uv_height || tex.height || 16;
 const uvScaleX = 16 / uvW;
 const uvScaleY = 16 / uvH;
 
@@ -54,11 +98,11 @@ const r5 = (v) => +v.toFixed(5);
 const scaleUv = (uv) => [r5(uv[0] * uvScaleX), r5(uv[1] * uvScaleY), r5(uv[2] * uvScaleX), r5(uv[3] * uvScaleY)];
 
 const elements = [];
-for (const e of bb.elements || []) {
+for (const e of rawElements) {
     if (e.export === false) continue;
 
     const faces = {};
-    for (const key of ['north', 'east', 'south', 'west', 'up', 'down']) {
+    for (const key of FACE_KEYS) {
         const f = e.faces && e.faces[key];
         if (!f || f.texture === null || f.enabled === false) continue;
         const face = { uv: scaleUv(f.uv), texture: '#0' };
@@ -67,14 +111,33 @@ for (const e of bb.elements || []) {
     }
     if (Object.keys(faces).length === 0) continue;
 
-    elements.push({
+    const out = {
         name: e.name,
-        from: [r5(e.from[0]), r5(e.from[1]), r5(e.from[2] + Z_SHIFT)],
-        to: [r5(e.to[0]), r5(e.to[1]), r5(e.to[2] + Z_SHIFT)],
-        // 原模型长度沿 X；绕 Z 转 -90° 后长度沿 Y，刀尖落到 y=0，手柄在 y≈16。
-        rotation: { angle: -90, axis: 'z', origin: [PIVOT_X, PIVOT_Y, 0] },
+        from: vertical
+            ? [r5(e.from[0]), r5(e.from[1]), r5(e.from[2])]
+            : [r5(e.from[0]), r5(e.from[1]), r5(e.from[2] + Z_SHIFT)],
+        to: vertical
+            ? [r5(e.to[0]), r5(e.to[1]), r5(e.to[2])]
+            : [r5(e.to[0]), r5(e.to[1]), r5(e.to[2] + Z_SHIFT)],
         faces,
-    });
+    };
+    if (vertical) {
+        // free 模型每个 element 已经带单轴旋转（166 个 Y、10 个 Z），直接映射到 Java 单轴 rotation。
+        const rot = e.rotation || [0, 0, 0];
+        const axis = Math.abs(rot[0]) > 1e-6 ? 'x' : Math.abs(rot[1]) > 1e-6 ? 'y' : Math.abs(rot[2]) > 1e-6 ? 'z' : null;
+        if (axis) {
+            const idx = axis === 'x' ? 0 : axis === 'y' ? 1 : 2;
+            out.rotation = {
+                angle: r5(rot[idx]),
+                axis,
+                origin: (e.origin || [0, 0, 0]).map(r5),
+            };
+        }
+    } else {
+        // 原模型长度沿 X；绕 Z 转 -90° 后长度沿 Y，刀尖落到 y=0，手柄在 y≈16。
+        out.rotation = { angle: -90, axis: 'z', origin: [PIVOT_X, PIVOT_Y, 0] };
+    }
+    elements.push(out);
 }
 
 if (elements.length === 0) {
@@ -100,43 +163,63 @@ const ryComp = Ry(90);
 const guiRotation = eulerXyz(mulAll(Rx(90), Ry(45), Rz(90), ryComp)); // 星光 gui [90,45,90]
 // 手持用最简的 [0,0,180]：绕 Z 翻 180° 让刀尖朝下（反手握），
 // 同时让刃面朝向镜头。先用它保证模型能出现在第一人称视野里，再按视频微调。
-const inHandRotation = [0, 0, 180];
-
-const inHandDisplay = {
-    thirdperson_righthand: {
-        rotation: inHandRotation,
-        translation: [0, 2, 0],
-        scale: [0.55, 0.55, 0.55],
-    },
-    thirdperson_lefthand: {
-        rotation: inHandRotation,
-        translation: [0, 2, 0],
-        scale: [0.55, 0.55, 0.55],
-    },
-    firstperson_righthand: {
-        rotation: inHandRotation,
-        translation: [0, 2, 0],
-        scale: [0.5, 0.5, 0.5],
-    },
-    firstperson_lefthand: {
-        rotation: inHandRotation,
-        translation: [0, 2, 0],
-        scale: [0.5, 0.5, 0.5],
-    },
-    gui: {
-        rotation: guiRotation,
-        // 星光模型长 38 格、GUI 缩放 0.42；本模型长 16 格，用 0.9 才能填满 16x16 图标格。
-        scale: [0.9, 0.9, 0.9],
-    },
-};
-
-// 基础模型只负责 GUI/GROUND；手持变换由 _in_hand 模型合并（见 GeneralModel.getSkinHandTransforms）。
-const baseDisplay = {
-    gui: {
-        rotation: guiRotation,
-        scale: [0.9, 0.9, 0.9],
-    },
-};
+let inHandDisplay;
+let baseDisplay;
+if (vertical) {
+    // 新模型已经是竖直刀（刀尖 y≈16、握把 y≈0），直接用星光的竖直模型 display 基线。
+    inHandDisplay = {
+        // 第三人称单独调：Y 180 翻正前后，Z 180 保持刀尖朝下；原点在握把，所以平移归零。
+        thirdperson_righthand: { rotation: [0, 180, 180], translation: [0, 0, 0], scale: [0.55, 0.55, 0.55] },
+        thirdperson_lefthand: { rotation: [0, 180, 180], translation: [0, 0, 0], scale: [0.55, 0.55, 0.55] },
+        // 第一人称保持原样，不要动。
+        firstperson_righthand: { rotation: [0, 0, 180], translation: [0, 2, 0], scale: [0.7, 0.7, 0.7] },
+        firstperson_lefthand: { rotation: [0, 0, 180], translation: [0, 2, 0], scale: [0.7, 0.7, 0.7] },
+        gui: { rotation: [90, 45, 90], scale: [0.9, 0.9, 0.9] },
+    };
+    baseDisplay = {
+        thirdperson_righthand: { rotation: [-180, 0, 0], translation: [0, 2.25, 1.25], scale: [0.5, 0.5, 0.5] },
+        thirdperson_lefthand: { rotation: [-180, 0, 0], translation: [0, 2.25, 1.25], scale: [0.5, 0.5, 0.5] },
+        firstperson_righthand: { rotation: [165, 0, 0], translation: [0, 0.25, 3.5] },
+        firstperson_lefthand: { rotation: [165, 0, 0], translation: [0, 0.25, 3.5] },
+        gui: { rotation: [90, 45, 90], scale: [0.9, 0.9, 0.9] },
+    };
+} else {
+    const inHandRotation = [0, 0, 180];
+    inHandDisplay = {
+        thirdperson_righthand: {
+            rotation: inHandRotation,
+            translation: [0, 2, 0],
+            scale: [0.55, 0.55, 0.55],
+        },
+        thirdperson_lefthand: {
+            rotation: inHandRotation,
+            translation: [0, 2, 0],
+            scale: [0.55, 0.55, 0.55],
+        },
+        firstperson_righthand: {
+            rotation: inHandRotation,
+            translation: [0, 2, 0],
+            scale: [0.5, 0.5, 0.5],
+        },
+        firstperson_lefthand: {
+            rotation: inHandRotation,
+            translation: [0, 2, 0],
+            scale: [0.5, 0.5, 0.5],
+        },
+        gui: {
+            rotation: guiRotation,
+            // 星光模型长 38 格、GUI 缩放 0.42；本模型长 16 格，用 0.9 才能填满 16x16 图标格。
+            scale: [0.9, 0.9, 0.9],
+        },
+    };
+    // 基础模型只负责 GUI/GROUND；手持变换由 _in_hand 模型合并（见 GeneralModel.getSkinHandTransforms）。
+    baseDisplay = {
+        gui: {
+            rotation: guiRotation,
+            scale: [0.9, 0.9, 0.9],
+        },
+    };
+}
 
 function makeModel(display, creditSuffix) {
     return {
@@ -154,7 +237,6 @@ fs.writeFileSync(outHand, JSON.stringify(makeModel(inHandDisplay, '礼装·碧�
 
 console.log('[convert] elements:', elements.length,
     'uv:', uvW + 'x' + uvH,
-    'guiRot:', guiRotation,
-    'inHandRot:', inHandRotation);
+    'vertical:', vertical);
 console.log('[convert] wrote', outBase);
 console.log('[convert] wrote', outHand);

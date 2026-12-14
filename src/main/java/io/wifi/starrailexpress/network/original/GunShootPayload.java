@@ -5,6 +5,7 @@ import org.agmas.noellesroles.game.roles.killer.ma_chen_xu.SackGhostActions;
 import org.agmas.noellesroles.game.roles.neutral.roulette_devil.RouletteDevilRole;
 
 import io.wifi.starrailexpress.SRE;
+import io.wifi.starrailexpress.SREConfig;
 import io.wifi.starrailexpress.cca.SREGameWorldComponent;
 import io.wifi.starrailexpress.cca.SREPlayerMoodComponent;
 import io.wifi.starrailexpress.event.AllowShootRevolverDrop;
@@ -33,6 +34,7 @@ import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.sounds.SoundSource;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.entity.Entity;
+import net.minecraft.world.entity.EquipmentSlot;
 import net.minecraft.world.entity.item.ItemEntity;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
@@ -81,14 +83,26 @@ public record GunShootPayload(int target) implements CustomPacketPayload {
                 }
             }
             
+            boolean killedUndead = shoot(player, mainHandStack, targetEntity);
+            if (mainHandStack.is(ModItems.ONCE_REVOLVER)) {
+                mainHandStack.hurtAndBreak(1, player, EquipmentSlot.MAINHAND);
+                if (!killedUndead) {
+                    player.getCooldowns().addCooldown(ModItems.ONCE_REVOLVER, SREConfig.instance().revolverCooldown * 20);
+                }
+            }
+        }
+
+        /** 返回本次是否打掉亡灵，供一次性左轮结算耐久与冷却。 */
+        private boolean shoot(ServerPlayer player, ItemStack mainHandStack, Entity targetEntity) {
             // 圣宣皮肤特殊处理：不播放扳机声，避免与专属枪声叠加产生延迟感
             boolean hasShengxuanSkin = ShengxuanSkinHandler.hasShengxuanSkinEquipped(player, mainHandStack);
             boolean hasJianshouzheSkin = io.wifi.starrailexpress.util.JianshouzheSkinHandler.hasJianshouzheSkinEquipped(player, mainHandStack);
+            boolean hasXueyuSkin = io.wifi.starrailexpress.util.XueyujihaiSkinHandler.hasSkinEquipped(player, mainHandStack);
             io.wifi.starrailexpress.SRE.LOGGER.info("[圣宣] 玩家 {} 射击，持有物品: {}, 圣宣皮肤判定: {}",
                     player.getName().getString(),
                     net.minecraft.core.registries.BuiltInRegistries.ITEM.getKey(mainHandStack.getItem()),
                     hasShengxuanSkin);
-            if (!hasShengxuanSkin && !hasJianshouzheSkin) {
+            if (!hasShengxuanSkin && !hasJianshouzheSkin && !hasXueyuSkin) {
                 player.level().playSound(null, player.getX(), player.getEyeY(), player.getZ(),
                         TMMSounds.ITEM_REVOLVER_CLICK, SoundSource.PLAYERS, 0.5f,
                         1f + player.getRandom().nextFloat() * .1f - .05f);
@@ -98,9 +112,7 @@ public record GunShootPayload(int target) implements CustomPacketPayload {
             if (mainHandStack.is(TMMItemTags.GUNS)
                     && targetEntity instanceof org.agmas.noellesroles.game.roles.neutral.cipher.CipherDroneEntity drone
                     && drone.shotByGun(player)) {
-                player.level().playSound(null, player.getX(), player.getEyeY(), player.getZ(),
-                        TMMSounds.ITEM_REVOLVER_SHOOT, SoundSource.PLAYERS, 5f,
-                        1f + player.getRandom().nextFloat() * .1f - .05f);
+                playGunshotSound(player, hasXueyuSkin);
                 for (ServerPlayer tracking : PlayerLookup.tracking(player))
                     PacketTracker.sendToClient(tracking, new ShootMuzzleS2CPayload(player.getId()));
                 PacketTracker.sendToClient(player, new ShootMuzzleS2CPayload(player.getId()));
@@ -109,7 +121,7 @@ public record GunShootPayload(int target) implements CustomPacketPayload {
                             GameConstants.ITEM_COOLDOWNS.getOrDefault(mainHandStack.getItem(),
                                     GameConstants.ITEM_COOLDOWNS.getOrDefault(TMMItems.REVOLVER, 0)));
                 }
-                return;
+                return false;
             }
 
             // 布谷鸟的蛋：任意枪械命中蛋的交互实体即打爆（蛋非玩家：无误伤惩罚、不掉落枪）
@@ -117,9 +129,7 @@ public record GunShootPayload(int target) implements CustomPacketPayload {
                     && targetEntity.distanceToSqr(player) < 30 * 30) {
                 CuckooEggHandler.tryBreakEggByAttacker(targetEntity, player);
 
-                player.level().playSound(null, player.getX(), player.getEyeY(), player.getZ(),
-                        TMMSounds.ITEM_REVOLVER_SHOOT, SoundSource.PLAYERS, 5f,
-                        1f + player.getRandom().nextFloat() * .1f - .05f);
+                playGunshotSound(player, hasXueyuSkin);
 
                 for (ServerPlayer tracking : PlayerLookup.tracking(player))
                     PacketTracker.sendToClient(tracking, new ShootMuzzleS2CPayload(player.getId()));
@@ -133,16 +143,14 @@ public record GunShootPayload(int target) implements CustomPacketPayload {
                                         GameConstants.ITEM_COOLDOWNS.getOrDefault(TMMItems.REVOLVER, 0)));
                     }
                 }
-                return;
+                return false;
             }
 
             if (mainHandStack.is(TMMItemTags.GUNS) && targetEntity instanceof GhostPhantomEntity phantomEntity
                     && phantomEntity.distanceToSqr(player) < 65 * 65) {
                 phantomEntity.playerHurt(player, GameConstants.DeathReasons.PHANTOM_DESTROYED);
 
-                player.level().playSound(null, player.getX(), player.getEyeY(), player.getZ(),
-                        TMMSounds.ITEM_REVOLVER_SHOOT, SoundSource.PLAYERS, 5f,
-                        1f + player.getRandom().nextFloat() * .1f - .05f);
+                playGunshotSound(player, hasXueyuSkin);
 
                 for (ServerPlayer tracking : PlayerLookup.tracking(player))
                     PacketTracker.sendToClient(tracking, new ShootMuzzleS2CPayload(player.getId()));
@@ -156,7 +164,7 @@ public record GunShootPayload(int target) implements CustomPacketPayload {
                                         GameConstants.ITEM_COOLDOWNS.getOrDefault(TMMItems.REVOLVER, 0)));
                     }
                 }
-                return;
+                return false;
             }
 
             // 检查是否是幻术师假人
@@ -164,9 +172,7 @@ public record GunShootPayload(int target) implements CustomPacketPayload {
                     && illusionDecoy.distanceToSqr(player) < 65 * 65) {
                 illusionDecoy.playerHurt(player);
 
-                player.level().playSound(null, player.getX(), player.getEyeY(), player.getZ(),
-                        TMMSounds.ITEM_REVOLVER_SHOOT, SoundSource.PLAYERS, 5f,
-                        1f + player.getRandom().nextFloat() * .1f - .05f);
+                playGunshotSound(player, hasXueyuSkin);
 
                 for (ServerPlayer tracking : PlayerLookup.tracking(player))
                     PacketTracker.sendToClient(tracking, new ShootMuzzleS2CPayload(player.getId()));
@@ -180,7 +186,7 @@ public record GunShootPayload(int target) implements CustomPacketPayload {
                                         GameConstants.ITEM_COOLDOWNS.getOrDefault(TMMItems.REVOLVER, 0)));
                     }
                 }
-                return;
+                return false;
             }
 
             // 检查是否是傀儡师假人
@@ -188,9 +194,7 @@ public record GunShootPayload(int target) implements CustomPacketPayload {
                     && puppeteerBodyEntity.distanceToSqr(player) < 30 * 30) {
                 puppeteerBodyEntity.playerHurt(player, Noellesroles.id("gun_puppeteer_body"));
 
-                player.level().playSound(null, player.getX(), player.getEyeY(), player.getZ(),
-                        TMMSounds.ITEM_REVOLVER_SHOOT, SoundSource.PLAYERS, 5f,
-                        1f + player.getRandom().nextFloat() * .1f - .05f);
+                playGunshotSound(player, hasXueyuSkin);
 
                 for (ServerPlayer tracking : PlayerLookup.tracking(player))
                     PacketTracker.sendToClient(tracking, new ShootMuzzleS2CPayload(player.getId()));
@@ -204,7 +208,7 @@ public record GunShootPayload(int target) implements CustomPacketPayload {
                                         GameConstants.ITEM_COOLDOWNS.getOrDefault(TMMItems.REVOLVER, 0)));
                     }
                 }
-                return;
+                return false;
             }
 
             // cancel if derringer has been shot
@@ -214,18 +218,15 @@ public record GunShootPayload(int target) implements CustomPacketPayload {
                     isUsed = false;
                 }
                 if (isUsed) {
-                    return;
+                    return false;
                 }
 
                 if (!player.isCreative()) {
                     mainHandStack.set(SREDataComponentTypes.USED, true);
                 }
             }
-            if (mainHandStack.is(TMMItemTags.GUNS) && GameUtils.isPlayerAliveAndSurvival(player)
-                    && targetEntity instanceof UndeadEntity undead
-                    && undead.distanceToSqr(player) < 30 * 30) {
-                undead.shotByGun(player);
-            }
+            boolean killedUndead = mainHandStack.is(TMMItemTags.GUNS) && GameUtils.isPlayerAliveAndSurvival(player)
+                    && UndeadEntity.destroyByGun(targetEntity, player, 30);
 
             if (mainHandStack.is(TMMItemTags.GUNS)
                     && targetEntity instanceof io.wifi.starrailexpress.traindummy.TrainDummyEntity dummy
@@ -237,8 +238,9 @@ public record GunShootPayload(int target) implements CustomPacketPayload {
                 if (mainHandStack.is(ModItems.EXECUTIONER_GUN)) {
                     dummyReason = GameConstants.DeathReasons.EXECUTE;
                 }
+                playGunshotSound(player, hasXueyuSkin);
                 io.wifi.starrailexpress.traindummy.TrainDummyCombat.applyLethal(dummy, player, dummyReason);
-                return;
+                return false;
             }
             if (mainHandStack.is(TMMItemTags.GUNS)
                     && targetEntity instanceof ServerPlayer target
@@ -256,7 +258,7 @@ public record GunShootPayload(int target) implements CustomPacketPayload {
                 final var role = game.getRole(player);
                 if (role != null) {
                     if (!role.onGunHit(player, target)) {
-                        return;
+                        return false;
                     }
                 }
                 backfire = IsShootBackFire.EVENT.invoker().isShootBackFire(player, target);
@@ -309,7 +311,12 @@ public record GunShootPayload(int target) implements CustomPacketPayload {
                         mainHandStack.set(SREDataComponentTypes.USED, false);
                     }
                     GameUtils.killPlayer(target, true, player, deathReason);
-                    
+
+                    // 血狱棘骸（传承枪皮）：击杀玩家后仅向击杀者发送棘笼特效
+                    if (io.wifi.starrailexpress.util.XueyujihaiSkinHandler.hasSkinEquipped(player, mainHandStack)) {
+                        io.wifi.starrailexpress.util.XueyujihaiSkinHandler.sendKillFx(player, target);
+                    }
+
                     // 圣宣皮肤特殊逻辑：击杀后切换形态（复用开头的判定结果，确保与其他特殊逻辑一致）
                     if (hasShengxuanSkin) {
                         ShengxuanSkinHandler.switchForm(player);
@@ -317,14 +324,16 @@ public record GunShootPayload(int target) implements CustomPacketPayload {
                         io.wifi.starrailexpress.util.JianshouzheSkinHandler.switchForm(player);
                     }
                 }
-                OnRevolverUsed.EVENT.invoker().onPlayerShoot(player, target);
+                OnRevolverUsed.fire(player, target, false);
 
             } else {
-                OnRevolverUsed.EVENT.invoker().onPlayerShoot(player, null);
+                OnRevolverUsed.fire(player, null, killedUndead);
             }
 
-            // 圣宣皮肤特殊音效：仅对射击者本人播放专属枪声，其他玩家听到普通枪声
-            if (hasShengxuanSkin) {
+            // 血狱棘骸专属枪声：命中/空枪完全一致，且不叠加普通枪声
+            if (hasXueyuSkin) {
+                io.wifi.starrailexpress.util.XueyujihaiSkinHandler.playShootSound(player);
+            } else if (hasShengxuanSkin) {
                 // 对射击者本人播放专属枪声（ClientboundSoundPacket 仅发送给射击者）
                 ShengxuanSkinHandler.playShootSound(player, player.getX(), player.getEyeY(), player.getZ());
                 // 对其他玩家播放普通枪声：传入 player 作为排除对象，确保射击者不会听到原版枪声
@@ -339,15 +348,13 @@ public record GunShootPayload(int target) implements CustomPacketPayload {
                         1f + player.getRandom().nextFloat() * .1f - .05f);
             } else {
                 // 普通皮肤：所有人听到相同枪声
-                player.level().playSound(null, player.getX(), player.getEyeY(), player.getZ(),
-                        TMMSounds.ITEM_REVOLVER_SHOOT, SoundSource.PLAYERS, 5f,
-                        1f + player.getRandom().nextFloat() * .1f - .05f);
+                playGunshotSound(player, hasXueyuSkin);
             }
 
             for (ServerPlayer tracking : PlayerLookup.tracking(player))
                 PacketTracker.sendToClient(tracking, new ShootMuzzleS2CPayload(player.getId()));
             PacketTracker.sendToClient(player, new ShootMuzzleS2CPayload(player.getId()));
-            if (!player.isCreative() && mainHandStack.is(TMMItemTags.COOLDOWN_GUNS)) {
+            if (!killedUndead && !player.isCreative() && mainHandStack.is(TMMItemTags.COOLDOWN_GUNS)) {
                 var cooldowns = player.getCooldowns();
                 if (!cooldowns.isOnCooldown(mainHandStack.getItem())) {
                     cooldowns.addCooldown(mainHandStack.getItem(),
@@ -355,6 +362,18 @@ public record GunShootPayload(int target) implements CustomPacketPayload {
                                     GameConstants.ITEM_COOLDOWNS.getOrDefault(TMMItems.REVOLVER, 0)));
                 }
             }
+            return killedUndead;
+        }
+    }
+
+    /** 统一枪声：血狱棘骸用专属枪声，其它皮肤用普通左轮枪声。 */
+    private static void playGunshotSound(ServerPlayer player, boolean hasXueyuSkin) {
+        if (hasXueyuSkin) {
+            io.wifi.starrailexpress.util.XueyujihaiSkinHandler.playShootSound(player);
+        } else {
+            player.level().playSound(null, player.getX(), player.getEyeY(), player.getZ(),
+                    TMMSounds.ITEM_REVOLVER_SHOOT, SoundSource.PLAYERS, 5f,
+                    1f + player.getRandom().nextFloat() * .1f - .05f);
         }
     }
 

@@ -254,6 +254,7 @@ public class SREClient implements ClientModInitializer {
         io.wifi.starrailexpress.client.network.MapBackgroundClient.register();
         io.wifi.starrailexpress.mapsystem.client.MapEditorClient.initialize();
         io.wifi.starrailexpress.client.CustomAreaParticleClient.register();
+        DevTestAutoJoin.register();
         io.wifi.starrailexpress.client.pat.PatAnimClient.register();
         io.wifi.starrailexpress.client.CustomThrowableDefuseHud.register();
         ClientScheduler.init();
@@ -840,6 +841,7 @@ public class SREClient implements ClientModInitializer {
             io.wifi.starrailexpress.client.gui.screen.ingame.RoleCardScreen.clearUsedKinds();
             RoleRotationCache.clear();
             io.wifi.starrailexpress.client.gui.OpeningPresentationCoordinator.clear();
+            io.wifi.starrailexpress.client.XueyujihaiKillFx.clear();
             clearCustomContentCaches();
             // 清理 OpenAL 语音特效资源
             org.agmas.noellesroles.voice.VoiceEffectsOpenALPlugin.cleanupAll();
@@ -935,6 +937,9 @@ public class SREClient implements ClientModInitializer {
         XingguangClientEffects.register();
         // 猩红之爪击杀特效：暗红巨拳砸向尸体（仅击杀者可见）
         io.wifi.starrailexpress.client.ClawGiantFistKillFx.register();
+        // 血狱棘骸（传承枪皮）：切枪动作状态机 + 击杀棘笼特效
+        io.wifi.starrailexpress.client.XueyujihaiGunManager.register();
+        io.wifi.starrailexpress.client.XueyujihaiKillFx.register();
 
         ClientPlayNetworking.registerGlobalReceiver(SniperScopeStateS2CPayload.TYPE, (payload, context) -> {
             context.client().execute(() -> {
@@ -1327,6 +1332,8 @@ public class SREClient implements ClientModInitializer {
                 io.wifi.starrailexpress.client.XingguangClientEffects.renderKillTint(guiGraphics);
                 // 猩红之爪击杀全屏暗红滤镜
                 io.wifi.starrailexpress.client.XingguangClientEffects.renderClawKillTint(guiGraphics);
+                // 血狱棘骸击杀后的屏幕边缘红光
+                io.wifi.starrailexpress.client.XueyujihaiKillGlow.render(guiGraphics);
                 // 鹈鹕肚内炸弹倒计时（全场可见，屏幕中央，客户端按时间戳自衰减）
                 int pbcRaw = org.agmas.noellesroles.client.NoellesrolesClient.PELICAN_BOMB_COUNTDOWN;
                 if (pbcRaw >= 0) {

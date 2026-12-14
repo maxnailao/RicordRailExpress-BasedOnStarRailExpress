@@ -2,14 +2,14 @@ package org.agmas.noellesroles.mixin;
 
 import io.wifi.starrailexpress.index.tag.TMMItemTags;
 import io.wifi.starrailexpress.network.original.GunShootPayload;
-import net.fabricmc.fabric.api.networking.v1.ServerPlayNetworking;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.entity.Entity;
+import net.minecraft.world.item.ItemStack;
 import org.agmas.noellesroles.gunfx.GunTracers;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
-import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
+import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 
 /**
  * 枪械开火（左轮/德林加/处刑枪等 {@code GunShootPayload}）成功后（方法尾部）广播弹道轨迹
@@ -18,16 +18,11 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 @Mixin(GunShootPayload.Receiver.class)
 public abstract class GunFireTracerMixin {
 
-    @Inject(method = "receive(Lio/wifi/starrailexpress/network/original/GunShootPayload;"
-            + "Lnet/fabricmc/fabric/api/networking/v1/ServerPlayNetworking$Context;)V",
-            at = @At("TAIL"))
-    private void noellesroles$gunTracer(GunShootPayload payload, ServerPlayNetworking.Context context,
-            CallbackInfo ci) {
-        ServerPlayer player = context.player();
-        if (!player.getMainHandItem().is(TMMItemTags.GUNS)) {
-            return;
+    @Inject(method = "shoot", at = @At("TAIL"))
+    private void noellesroles$gunTracer(ServerPlayer player, ItemStack stack, Entity hit,
+            CallbackInfoReturnable<Boolean> cir) {
+        if (stack.is(TMMItemTags.GUNS)) {
+            GunTracers.broadcast(player, hit, stack);
         }
-        Entity hit = payload.target() >= 0 ? player.serverLevel().getEntity(payload.target()) : null;
-        GunTracers.broadcast(player, hit, player.getMainHandItem());
     }
 }

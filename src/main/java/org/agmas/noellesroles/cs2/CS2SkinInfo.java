@@ -81,6 +81,7 @@ public final class CS2SkinInfo {
         register("revolver/revolver_qidingqiang", "气钉枪", "以气钉推进的趣味手枪，滑射出膛");
         register("revolver/revolver_tugaibandai", "涂改板带", "涂改带改造而成的创意枪械");
         register("revolver/revolver_tangguofasheqi", "糖果发射器", "把糖果当子弹射出的甜蜜武器");
+        register("revolver/revolver_xueyujihai", "血狱棘骸", "由血狱荆棘与古代骸骨缠绕而成的传承之枪，枪响之处棘笼合拢");
 
         // ═══════════════════════════════════════════════════════════════════
         // BAT（球棒）

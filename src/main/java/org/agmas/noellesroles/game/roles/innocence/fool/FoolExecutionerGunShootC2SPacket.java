@@ -70,8 +70,10 @@ public record FoolExecutionerGunShootC2SPacket(int targetId) implements CustomPa
                     1f + shooter.getRandom().nextFloat() * .1f - .05f);
 
             var aimed = shooter.serverLevel().getEntity(payload.targetId());
-            if (aimed instanceof UndeadEntity undead && undead.distanceToSqr(shooter) < 70 * 70) {
-                undead.shotByGun(shooter);
+            if (UndeadEntity.destroyByGun(aimed, shooter, 70)) {
+                shooter.getCooldowns().removeCooldown(mainHandStack.getItem());
+            } else {
+                shooter.getCooldowns().addCooldown(mainHandStack.getItem(), 5 * 20);
             }
             ServerPlayer target = null;
             if (aimed instanceof ServerPlayer foundTarget && foundTarget.distanceTo(shooter) < 70.0) {

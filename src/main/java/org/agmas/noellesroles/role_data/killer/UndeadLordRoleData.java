@@ -39,6 +39,7 @@ import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec3;
 import org.agmas.noellesroles.config.NoellesRolesConfig;
 import org.agmas.noellesroles.content.entity.UndeadEntity;
+import org.agmas.noellesroles.game.economy.MoneyFlow;
 import org.agmas.noellesroles.init.ModEntities;
 import org.jetbrains.annotations.NotNull;
 import java.util.ArrayList;
@@ -339,7 +340,7 @@ public class UndeadLordRoleData extends SimpleRoleData {
 
         int reward = config().undeadLordInfectionCoinReward;
         if (reward != 0 && player instanceof ServerPlayer lord) {
-            SREPlayerShopComponent.KEY.get(lord).addToBalance(reward);
+            SREPlayerShopComponent.KEY.get(lord).addToBalance(reward, MoneyFlow.IncomeType.SKILL);
         }
     }
 

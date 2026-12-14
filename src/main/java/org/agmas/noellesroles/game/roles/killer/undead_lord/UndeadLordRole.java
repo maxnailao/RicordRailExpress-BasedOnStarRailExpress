@@ -75,8 +75,7 @@ public class UndeadLordRole extends EggRole {
     @Override
     public void onKill(Player victim, boolean spawnBody, Player killer, ResourceLocation deathReason) {
         if (!(killer instanceof ServerPlayer lord) || !(victim instanceof ServerPlayer killed)
-                || killer == victim || UndeadLordRoleData.INFECTION_DEATH_REASON.equals(deathReason)
-                || !canAct(lord) || !GameUtils.isPlayerAliveAndSurvival(killed)) return;
+                || killer == victim || !canAct(lord) || !GameUtils.isPlayerAliveAndSurvival(killed)) return;
         UndeadLordRoleData data = RoleData.getNullable(UndeadLordRoleData.class, lord);
         if (data != null) data.onSuccessfulKill(killed);
     }

@@ -5,6 +5,7 @@ import com.mojang.blaze3d.vertex.PoseStack;
 import com.mojang.blaze3d.vertex.VertexConsumer;
 import com.mojang.blaze3d.vertex.VertexFormat;
 import com.mojang.math.Axis;
+import org.joml.Quaternionf;
 import io.wifi.starrailexpress.client.model.XingguangHandModel;
 import net.fabricmc.api.EnvType;
 import net.fabricmc.api.Environment;
@@ -64,16 +65,29 @@ public final class XingguangHandRenderer {
     // ===== 礼装·碧玺 物品空间落点旋钮（同星光轴语义；握把位置接近，先沿用星光锚点）=====
     // 持刀位定稿前先关闭自定义手，避免手模挡住刀身；定稿后再打开并调锚点。
     public static boolean LIZHUANG_HAND_ENABLED = true;
-    private static float LIZHUANG_X = 0.0F;
-    private static float LIZHUANG_Y = -0.21F;
-    private static float LIZHUANG_Z = 0.1F;
-    private static float LIZHUANG_SCALE = 0.60F;
+    private static float LIZHUANG_X = 0.05F;
+    private static float LIZHUANG_Y = 0.25F;
+    private static float LIZHUANG_Z = 0.0F;
+    private static float LIZHUANG_SCALE = 0.35F;
     // 手模前后反了：绕自身 Y 轴转 180°。若变成左右反，再改成 XP。
     private static float LIZHUANG_HAND_ROT_Y = 180.0F;
     // “刀刃朝镜头”的枢轴补偿：LizhuangDaoManager.applyItem 在链尾绕握把轴自转了 EDGE_RX，
     // 手模在同一变换链上，这里先用相反的枢轴旋转抵消，保证掌心仍朝镜头、手仍贴在握把上。
     private static float LIZHUANG_EDGE_RX = LizhuangDaoManager.EDGE_RX;
     private static boolean lizhuangLoggedOnce = false;
+
+    // ===== 血狱棘骸（传承枪皮）物品空间落点旋钮 =====
+    // 枪模在 renderItem TAIL 时 display 已被 pop，物品空间原点≈握枪的拳心；
+    // 手模先放在原点，进游戏按「手是否咬住握把」微调 X/Y/Z 与 rotY。
+    // 实测手部轴：X=水平（正=右/负=左）、Y=垂直（正=上/负=下）、Z=深度。
+    // 由 firstperson display[-3.60,-3.20,-7.532]/0.65 反推握把相对拳心：
+    // 右 +0.07、上 +0.007、深度 +0.086；当前在握把基础上左移 0.037。
+    private static float XUEYU_HAND_X = 0.033F;
+    private static float XUEYU_HAND_Y = 0.007F;
+    private static float XUEYU_HAND_Z = 0.086F;
+    private static float XUEYU_HAND_SCALE = 0.60F;
+    private static float XUEYU_HAND_ROT_Y = 0.0F;
+    private static boolean xueyuLoggedOnce = false;
 
     private static XingguangHandModel model;
     private static float curlShown = 0.5F;
@@ -192,14 +206,38 @@ public final class XingguangHandRenderer {
         }
         ensureModel();
         applyCurlCustom(player, LizhuangDaoManager.curl(), LizhuangDaoManager.thumbSpread());
-        // 抵消 applyItem 链尾“刀刃朝镜头”的枢轴自转（枢轴=握把），手模姿态与位置保持原标定。
+
+        // 关键：把手画进和刀完全相同的 display 变换链。
+        // renderItem TAIL 时，刀的 ItemTransform 已经被 pop；这里按 _in_hand 的第一人称
+        // display（translation [0,2,0]·1/16、rotation z 180°、scale 0.7）重新施加一遍，
+        // 再把手的锚点放到握把（模型 y≈2.8 → 2.8/16 格）。
         poseStack.pushPose();
-        poseStack.translate(LizhuangDaoManager.HAND_X, LizhuangDaoManager.HAND_Y, LizhuangDaoManager.HAND_Z);
-        poseStack.mulPose(Axis.XP.rotationDegrees(-LIZHUANG_EDGE_RX));
-        poseStack.translate(-LizhuangDaoManager.HAND_X, -LizhuangDaoManager.HAND_Y, -LizhuangDaoManager.HAND_Z);
-        drawAt(poseStack, buffer, light, player, LIZHUANG_X, LIZHUANG_Y, LIZHUANG_Z, LIZHUANG_SCALE,
+        poseStack.translate(0.0F, 2.0F * 0.0625F, 0.0F);
+        poseStack.mulPose(new Quaternionf().rotationXYZ(0.0F, 0.0F, (float) Math.toRadians(180.0)));
+        poseStack.scale(0.7F, 0.7F, 0.7F);
+        drawAt(poseStack, buffer, light, player, -0.08F, -0.42F, 0.0F, 0.6F,
                 LIZHUANG_HAND_ROT_Y);
         poseStack.popPose();
+    }
+
+    /**
+     * 血狱棘骸（传承枪皮）专用：同一套手部网格，握把锚点独立。
+     * 切枪窗口内由 {@link XueyujihaiGunManager#handCurl()} 驱动手指逐根攥紧。
+     */
+    public static void renderXueyuGunInItemSpace(PoseStack poseStack, MultiBufferSource buffer, int light,
+            AbstractClientPlayer player) {
+        if (!ENABLED) {
+            return;
+        }
+        if (!xueyuLoggedOnce) {
+            xueyuLoggedOnce = true;
+            io.wifi.starrailexpress.SRE.LOGGER.info("[XGHand] renderXueyuGunInItemSpace called");
+        }
+        ensureModel();
+        applyCurlCustom(player, XueyujihaiGunManager.handCurl(), 0.0F);
+        drawAt(poseStack, buffer, light, player,
+                XUEYU_HAND_X, XUEYU_HAND_Y, XUEYU_HAND_Z,
+                XUEYU_HAND_SCALE, XUEYU_HAND_ROT_Y);
     }
 
     private static void ensureModel() {

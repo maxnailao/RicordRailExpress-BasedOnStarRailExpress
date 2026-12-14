@@ -353,12 +353,13 @@ public class UndeadEntity extends PathfinderMob {
         discard();
     }
 
-    /**
-     * 被左轮等枪械命中：直接摧毁该亡灵（任意持枪玩家均可击杀）。
-     * 各枪械在正常命中结算中调用。
-     */
     public static boolean isGunTarget(Entity entity) {
         return entity instanceof UndeadEntity undead && undead.isAlive();
+    }
+
+    public static boolean destroyByGun(Entity target, ServerPlayer shooter, double maxRange) {
+        return target instanceof UndeadEntity undead && undead.distanceToSqr(shooter) <= maxRange * maxRange
+                && undead.shotByGun(shooter);
     }
 
     public boolean shotByGun(ServerPlayer shooter) {

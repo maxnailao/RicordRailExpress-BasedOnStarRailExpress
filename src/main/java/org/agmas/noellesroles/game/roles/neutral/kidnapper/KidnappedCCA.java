@@ -17,6 +17,7 @@ import net.minecraft.world.item.ItemStack;
 import org.agmas.noellesroles.Noellesroles;
 import org.agmas.noellesroles.init.ModEffects;
 import org.agmas.noellesroles.role.ModRoles;
+import org.jetbrains.annotations.Nullable;
 import org.ladysnake.cca.api.v3.component.ComponentKey;
 import org.ladysnake.cca.api.v3.component.ComponentRegistry;
 import org.ladysnake.cca.api.v3.component.tick.ServerTickingComponent;
@@ -154,6 +155,30 @@ public class KidnappedCCA implements RoleComponent, ServerTickingComponent {
     /** 是否已可被解绳救援：达到本人质的解锁时长后，任何玩家（绑匪除外）都能潜行右键解绳 */
     public boolean canBeRescued() {
         return isKidnapped && kidnappedTicks >= rescueUnlockTicks();
+    }
+
+    /**
+     * 寻找可以兜底开始解绳的队友：解锁后潜行、存活、非绑匪且在人质 4 格内的玩家。
+     * <p>
+     * 仅作为 {@link #serverTick()} 里右键交互未送达时的兜底；真正解绳仍需保持潜行并贴近 5 秒。
+     */
+    private @Nullable ServerPlayer findNearbyRescuer(ServerPlayer victim) {
+        ServerPlayer best = null;
+        double bestDist = RESCUE_MAX_DISTANCE_SQR;
+        for (ServerPlayer candidate : victim.serverLevel().players()) {
+            if (candidate == victim || candidate.getUUID().equals(kidnapper))
+                continue;
+            if (!GameUtils.isPlayerAliveAndSurvival(candidate) || !candidate.isShiftKeyDown())
+                continue;
+            double dist = candidate.distanceToSqr(victim);
+            if (dist > RESCUE_MAX_DISTANCE_SQR)
+                continue;
+            if (best == null || dist < bestDist) {
+                best = candidate;
+                bestDist = dist;
+            }
+        }
+        return best;
     }
 
     /** 队友潜行右键触发解绳：救援者需保持潜行并留在人质附近，持续 5 秒后解救成功 */
@@ -297,6 +322,17 @@ public class KidnappedCCA implements RoleComponent, ServerTickingComponent {
         } else if (kidnappedTicks % 20 == 0) {
             // 每秒同步一次，供本人 HUD 倒计时显示
             sync();
+        }
+
+        // 兜底触发：解锁后，队友潜行靠近人质同样视为开始解绳。
+        // 右键实体依赖 UseEntityCallback + ServerboundInteractPacket，在「正在使用物品 / 按键被效果屏蔽 /
+        // 右键被其它交互吞掉」等客户端状态下不会送达服务端，玩家看到的就是「右键完全没反应」。
+        // 这里用邻近检测补上触发条件，后续 5 秒解绳进度仍复用同一套校验。
+        if (rescuer == null && canBeRescued()) {
+            ServerPlayer helper = findNearbyRescuer(sp);
+            if (helper != null) {
+                startRescue(helper);
+            }
         }
 
         // 队友解绳救援：潜行右键触发后需持续 5 秒，期间救援者须保持潜行并留在人质 4 格内

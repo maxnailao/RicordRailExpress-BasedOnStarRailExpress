@@ -61,7 +61,20 @@ public class SREArmorPlayerComponent implements RoleComponent, ServerTickingComp
     }
 
     public void addArmor() {
-        ++this.armor;
+        addArmor(1);
+    }
+
+    /**
+     * 增加若干层永久护盾（基础护盾，不带过期时间）。
+     * <p>
+     * 与 {@link #removeArmor(int)} 对称；亡命徒复活时按存活人数发放的基础护盾走这里，
+     * 不要再用 {@code removeArmor(负数)} 的旧写法——它已经被参数校验挡掉，不会加盾。
+     */
+    public void addArmor(int layers) {
+        if (layers <= 0) {
+            return;
+        }
+        this.armor += layers;
         this.sync();
     }
 

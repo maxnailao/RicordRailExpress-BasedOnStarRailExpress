@@ -1205,13 +1205,13 @@ public class InstinctRenderer {
                 }
 
                 if (SREClient.gameComponent.isRole(self, ModRoles.EXECUTIONER)) {
-                    ExecutionerPlayerComponent executionerPlayerComponent = (ExecutionerPlayerComponent) ExecutionerPlayerComponent.KEY
-                            .get(self);
-                    if (executionerPlayerComponent != null && executionerPlayerComponent.target != null) {
-                        if (executionerPlayerComponent.target.equals(target.getUUID())
-                                && !SREClient.gameComponent.isRole(target.getUUID(), ModRoles.GHOST)) {
-                            return new java.awt.Color(0, 254, 254).getRGB();
+                    var executioner = ExecutionerPlayerComponent.KEY.get(self);
+                    if (target_player.getUUID().equals(executioner.target)) {
+                        if (SREClient.gameComponent.isRole(target_player, ModRoles.GHOST)
+                                || SREClient.gameComponent.isRole(target_player, ModRoles.CANDLE_BEARER)) {
+                            return -2;
                         }
+                        return new Color(0, 254, 254).getRGB();
                     }
                 }
                 if (SREClient.gameComponent.isRole(self, ModRoles.MANIPULATOR)) {

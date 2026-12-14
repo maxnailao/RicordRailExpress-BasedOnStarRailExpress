@@ -44,6 +44,18 @@ public class SREClientConfig implements ConfigData {
     public boolean bgsoundForSpectator = false;
 
     /**
+     * 开发端测试模式开关。
+     * 只在开发环境（IDEA 启动）下显示并生效；正式导出的客户端不会注册自动进档逻辑。
+     * 开启后启动游戏会自动进入单机存档 {@code aaaabakacanyuecat}。
+     * 非开发环境的“客户端设置”界面会通过 ConfigClassHandler 里的 GUI provider 隐藏这一项。
+     */
+    @ConfigEntry.Gui.Tooltip
+    public boolean devTestMode = false;
+    /** 测试模式自动进入的存档 ID（对应 run/saves 下的文件夹名，也可以填世界显示名）。 */
+    @ConfigEntry.Gui.Excluded
+    public String devTestWorldId = "aaaabakacanyuecat";
+
+    /**
      * 实时服务器列表（官网 /sre-api/servers）。
      * 关闭后多人游戏界面只显示本地 servers.dat。
      */

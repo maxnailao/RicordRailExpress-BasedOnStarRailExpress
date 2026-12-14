@@ -28,6 +28,7 @@ import org.agmas.noellesroles.content.entity.DurabilityBoatEntity;
 import org.agmas.noellesroles.content.item.PirateFlintlockItem;
 import org.agmas.noellesroles.game.roles.neutral.cuckoo.CuckooEggHandler;
 import org.agmas.noellesroles.init.ModItems;
+import org.agmas.noellesroles.role.ModRoles;
 import org.jetbrains.annotations.NotNull;
 
 public record PirateFlintlockShootPayload(int target) implements CustomPacketPayload {
@@ -77,10 +78,7 @@ public record PirateFlintlockShootPayload(int target) implements CustomPacketPay
                 drone.shotByGun(player);
             }
 
-            if (targetEntity instanceof UndeadEntity undead
-                    && undead.distanceToSqr(player) < rangeSq) {
-                undead.shotByGun(player);
-            }
+            boolean killedUndead = UndeadEntity.destroyByGun(targetEntity, player, range);
 
             // 处理命中玩家
             if (targetEntity instanceof ServerPlayer target
@@ -100,7 +98,7 @@ public record PirateFlintlockShootPayload(int target) implements CustomPacketPay
                 GameUtils.killPlayer(target, true, player, GameConstants.DeathReasons.PIRATE_FLINTLOCK);
 
                 // 80%概率掉落左轮手枪（参考强盗手枪的掉落逻辑）
-                if (!player.isCreative()) {
+                if (!player.isCreative() && !game.isRole(player, ModRoles.EXECUTIONER)) {
                     boolean shouldDrop = player.getRandom().nextFloat() <= 0.8F;
                     if (shouldDrop) {
                         if (player.getMainHandItem().is(TMMItemTags.GUNS)) {
@@ -131,7 +129,7 @@ public record PirateFlintlockShootPayload(int target) implements CustomPacketPay
             ServerPlayNetworking.send(player, new ShootMuzzleS2CPayload(player.getId()));
 
             // 添加30秒冷却
-            if (!player.isCreative()) {
+            if (!killedUndead && !player.isCreative()) {
                 player.getCooldowns().addCooldown(ModItems.PIRATE_FLINTLOCK, 30 * 20);
             }
         }

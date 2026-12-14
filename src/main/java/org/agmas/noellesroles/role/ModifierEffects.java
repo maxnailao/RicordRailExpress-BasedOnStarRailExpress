@@ -3,6 +3,7 @@ package org.agmas.noellesroles.role;
 import io.wifi.starrailexpress.cca.*;
 import io.wifi.starrailexpress.event.OnPlayerDeathWithKiller;
 import io.wifi.starrailexpress.game.GameUtils;
+import org.agmas.noellesroles.game.roles.vigilante.cowboy.CowboyDuelManager;
 import net.fabricmc.fabric.api.event.lifecycle.v1.ServerTickEvents;
 import net.minecraft.core.particles.ParticleTypes;
 import net.minecraft.server.MinecraftServer;
@@ -115,7 +116,7 @@ public class ModifierEffects {
             }
 
             // === 勇敢 - 关灯时恢复0.5心情值 ===
-            if (modifiers.isModifier(uuid, TraitorAndModifiers.BRAVE)) {
+            if (modifiers.isModifier(uuid, TraitorAndModifiers.BRAVE) && !CowboyDuelManager.isInDuel(uuid)) {
                 SREWorldBlackoutComponent blackout = SREWorldBlackoutComponent.KEY.get(player.serverLevel());
                 if (blackout != null && blackout.isBlackoutActive() && gameTime % 20 == 0) { // 每秒检查一次
                     SREPlayerMoodComponent mood = SREPlayerMoodComponent.KEY.get(player);

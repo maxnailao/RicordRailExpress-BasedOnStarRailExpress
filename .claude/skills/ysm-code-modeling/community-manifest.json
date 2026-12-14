@@ -1,0 +1,23 @@
+{
+  "id": "0690df83-faca-4a27-bedb-3c4ed056a04c",
+  "title": "YSM · 代码建模与导出验收",
+  "version": "2026.12.03",
+  "author": "工坊管理员",
+  "license": "禁止商用、禁止二次修改",
+  "source": "",
+  "sha256": "b4fb29e5688169b970157709a120d15b4c2f08da37d41124af78eab6d230eb68",
+  "files": [
+    {
+      "path": "LICENSE",
+      "sha256": "ffccb595f6e019189666b7d86e4b1ecd628e6adface1594f876f31015ea1485b"
+    },
+    {
+      "path": "NOTICE",
+      "sha256": "459156cedee043dce13182391dfc7d6202f06ca075a68979c3b08dda1ef5289f"
+    },
+    {
+      "path": "SKILL.md",
+      "sha256": "6315426d156830b849f599897adfccf663620004cc0efad02df30235dfc96928"
+    }
+  ]
+}
