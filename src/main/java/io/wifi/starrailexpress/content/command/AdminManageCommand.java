@@ -10,6 +10,7 @@ import io.wifi.starrailexpress.cca.SREPlayerShopComponent;
 import io.wifi.starrailexpress.content.title.TitlePlayerComponent;
 import io.wifi.starrailexpress.network.AdminInspectRequestC2SPayload;
 import io.wifi.starrailexpress.network.AdminInspectS2CPayload;
+import io.wifi.starrailexpress.network.AdminVoiceGroupC2SPayload;
 import io.wifi.starrailexpress.progression.ProgressionState.FactionCardType;
 import net.fabricmc.fabric.api.networking.v1.ServerPlayNetworking;
 import net.minecraft.commands.CommandSourceStack;
@@ -144,6 +145,17 @@ public final class AdminManageCommand {
                 String wantName = payload.target() == null ? "" : payload.target().trim();
                 AdminInspectS2CPayload resp = buildSnapshot(viewer.getServer(), wantName);
                 ServerPlayNetworking.send(viewer, resp);
+            });
+        });
+        // 快捷语音群聊：把选中的在线玩家强制拉入隐藏语音群组
+        ServerPlayNetworking.registerGlobalReceiver(AdminVoiceGroupC2SPayload.ID, (payload, context) -> {
+            ServerPlayer viewer = context.player();
+            context.server().execute(() -> {
+                if (viewer == null || !viewer.hasPermissions(2)) {
+                    return;
+                }
+                io.wifi.starrailexpress.compat.AdminVoiceGroupManager.pull(
+                        viewer.getServer(), viewer, payload.groupName(), payload.players());
             });
         });
     }
