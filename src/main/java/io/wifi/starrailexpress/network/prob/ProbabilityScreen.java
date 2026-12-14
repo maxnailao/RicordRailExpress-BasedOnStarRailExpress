@@ -23,7 +23,7 @@ public final class ProbabilityScreen extends Screen {
     private State state;
     private int tab, group, filter, scroll, limit, travel, mx, my;
     private boolean dragging, busy;
-    private EditBox search, input;
+    private EditBox search, input, minInput, maxInput;
     private String editing, tip, error="";
     private int field;
     private Runnable hover;
@@ -158,7 +158,7 @@ public final class ProbabilityScreen extends Screen {
     private boolean advanced;
     private float scale;
     private int left,right,bottom,top;
-    private enum Popup { HELP, EDIT, CLOSE, REFRESH }
+    private enum Popup { HELP, EDIT, PLAYERS, CLOSE, REFRESH }
     private Popup popup;
 
     @Override protected void init() {
@@ -177,6 +177,8 @@ public final class ProbabilityScreen extends Screen {
         if (popup==Popup.EDIT) {
             input.setX(center()-82);
             input.setY(mid()-13);
+        } else if (popup==Popup.PLAYERS) {
+            positionPlayerInputs();
         }
     }
 
@@ -319,8 +321,8 @@ public final class ProbabilityScreen extends Screen {
             g.fill(left+3,y,left+6,y+44,GOLD);
             label(g,bar-26,y+8,24,"已改",GOLD);
         }
-        String tags=(tab==0?GROUPS[r.group()]+"  ":"")+r.tags();
-        if (r.fresh()) tags="新发现地图 · 点档位即可加入投票池  "+tags;
+        String tags=tab==2?playerRange(v):(tab==0?GROUPS[r.group()]+"  ":"")+r.tags();
+        if (r.fresh()) tags="新发现地图 · "+tags;
         label(g,left+10,y+8,bar-left-(changed?40:16),name,v.enabled()?WHITE:MUTED);
         label(g,left+10,y+26,bar-left-16,tags,r.fresh()?GOLD:color);
         double share=sum==0?0:mass(r)/sum;
@@ -343,7 +345,7 @@ public final class ProbabilityScreen extends Screen {
         label(g,bar,y+30,length,detail,MUTED);
         if (over) tip=name+"  "+r.id()+"\n"+tags+"\n"+caption+" "+detail
                 +(r.locked()?"\n职业自身规则固定，不能修改本局几率和单局上限":"");
-        int line=y+(advanced && tab!=2?3:13);
+        int line=y+(advanced || tab==2?3:13);
         double current=tab==1?chance:v.weight();
         boolean custom=v.enabled();
         int x=start;
@@ -358,7 +360,13 @@ public final class ProbabilityScreen extends Screen {
             x+=w;
         }
         button(g,x,line,end-x,tab==1?number(chance)+"%":"×"+weight(v),custom,()->edit(key,tab==1?1:0));
-        if (!advanced || tab==2) return;
+        if (tab==2) {
+            boolean hasLimit=v.chance()>=0 || v.max()>=0;
+            button(g,start,y+23,end-start-44,"人数: "+playerRange(v),hasLimit,()->editPlayers(key));
+            button(g,end-44,y+23,44,"不限",false,hasLimit?()->setMapPlayers(key,-1,-1):null);
+            return;
+        }
+        if (!advanced) return;
         if (tab==0) button(g,start,y+23,120,"本局几率: "+(v.chance()<0?"不限":number(chance)+"%"),false,
                 r.locked()?null:()->edit(key,1));
         String cap=v.max()==-2?"不限":v.max()==-1?(tab==0?"默认":"不刷"):v.max()+(tab==0?"人":"个");
@@ -494,19 +502,131 @@ public final class ProbabilityScreen extends Screen {
         }
     }
 
+    private static String playerRange(Value v) {
+        if (v.chance()<0 && v.max()<0) return "不限人数";
+        if (v.chance()>=0 && v.max()>=0) return v.chance()+"~"+v.max()+" 人";
+        return v.chance()>=0?"至少 "+v.chance()+" 人":"最多 "+v.max()+" 人";
+    }
+
+    private static String formatLimit(int n) { return n<0?"不限":""+n; }
+
+    private void positionPlayerInputs() {
+        int x=center()-185, m=mid();
+        minInput.setX(x+86);
+        minInput.setY(m-8);
+        maxInput.setX(x+86);
+        maxInput.setY(m+20);
+    }
+
+    private void setMapPlayers(String key,int min,int max) {
+        Value v=value(key);
+        change(key,new Value(v.enabled(),v.weight(),min,max));
+    }
+
+    private void editPlayers(String key) {
+        popup=Popup.PLAYERS;
+        editing=key;
+        error="";
+        Value v=value(key);
+        minInput=new EditBox(font,0,0,58,18,Component.literal("最少人数"));
+        maxInput=new EditBox(font,0,0,58,18,Component.literal("最多人数"));
+        minInput.setMaxLength(16);
+        maxInput.setMaxLength(16);
+        minInput.setValue(formatLimit(v.chance()));
+        maxInput.setValue(formatLimit(v.max()));
+        minInput.setHighlightPos(0);
+        maxInput.setHighlightPos(0);
+        minInput.setFocused(true);
+        maxInput.setFocused(false);
+        positionPlayerInputs();
+    }
+
+    private int parsePlayerLimit(String raw) {
+        String s=raw.strip();
+        if (s.isEmpty() || s.equals("不限") || s.equals("-1")) return -1;
+        if (!s.matches("[0-9]+")) throw new NumberFormatException();
+        int n=Integer.parseInt(s);
+        if (n<0 || n>999) throw new ArithmeticException();
+        return n;
+    }
+
+    private void stepPlayerLimit(EditBox box,int delta) {
+        try {
+            int cur=parsePlayerLimit(box.getValue());
+            int next=cur<0?(delta>0?1:-1):cur+delta;
+            if (next<=0) next=-1;
+            else if (next>99) next=99;
+            box.setValue(formatLimit(next));
+            box.setHighlightPos(0);
+            error="";
+        } catch (RuntimeException ex) {
+            error="请输入「不限」或 1~99 的整数";
+        }
+    }
+
+    private void savePlayerLimits() {
+        try {
+            int min=parsePlayerLimit(minInput.getValue());
+            int max=parsePlayerLimit(maxInput.getValue());
+            if (min>=0 && max>=0 && min>max) {
+                error="最少人数不能大于最多人数";
+                return;
+            }
+            setMapPlayers(editing,min,max);
+            popup=null;
+        } catch (RuntimeException ex) {
+            error="请输入「不限」或 1~99 的整数";
+        }
+    }
+
     private void dialog(GuiGraphics g,float tick) {
         int c=center(), m=mid(), x=c-185;
+        int halfH=popup==Popup.PLAYERS?94:68;
         g.fill(0,0,(int)(width/scale)+1,(int)(height/scale)+1,0xb009101d);
-        g.fill(x-12,m-68,c+197,m+68,0xff486078);
-        g.fill(x-11,m-67,c+196,m+67,0xff192739);
+        g.fill(x-12,m-halfH,c+197,m+halfH,0xff486078);
+        g.fill(x-11,m-halfH+1,c+196,m+halfH-1,0xff192739);
         if (popup==Popup.HELP) {
             String[] help={"直接点档位就能调出现频率。想少见某张地图，就把其他地图调成常见或热门。",
-                    "进度条实时预览。职业条越长越容易抽到，地图会估算多久出现一次。",
+                    "进度条实时预览。地图行点「人数」可设置最少/最多人数，不符时不会进入投票。",
                     "金色标记表示还没保存。点底部「保存并应用」，下局或下次投票生效。",
                     "打开「高级设置」可以限制单局人数、调整数量倍率或每局开放几率。"};
             label(g,x,m-56,370,"怎么调",GREEN);
             for (int i=0;i<help.length;i++) label(g,x,m-34+i*18,370,help[i],WHITE);
             button(g,c-45,m+36,90,"我知道了",true,()->popup=null);
+        } else if (popup==Popup.PLAYERS) {
+            label(g,x,m-82,370,"调整【"+names.getOrDefault(editing,editing)+"】人数限制",WHITE);
+            label(g,x,m-65,370,error.isEmpty()?"仅当服务器在线人数在范围内时，该地图才会进入投票池":error,error.isEmpty()?MUTED:GOLD);
+            String[] sceneLabels={"不限人数","小图 ≤8人","中图 6~14人","大图 ≥10人"};
+            int[][] sceneVals={{-1,-1},{-1,8},{6,14},{10,-1}};
+            for (int i=0;i<4;i++) {
+                int lo=sceneVals[i][0], hi=sceneVals[i][1];
+                boolean on=minInput.getValue().equals(formatLimit(lo)) && maxInput.getValue().equals(formatLimit(hi));
+                button(g,x+i*93,m-44,91,sceneLabels[i],on,()->{
+                    minInput.setValue(formatLimit(lo));
+                    maxInput.setValue(formatLimit(hi));
+                    error="";
+                });
+            }
+            label(g,x,m-3,54,"最少人数",WHITE);
+            button(g,x+56,m-8,28,"-",false,()->stepPlayerLimit(minInput,-1));
+            minInput.render(g,mx,my,tick);
+            button(g,x+146,m-8,28,"+",false,()->stepPlayerLimit(minInput,1));
+            String[] minPresets={"不限","4","6","8","10"};
+            for (int i=0;i<minPresets.length;i++) {
+                String p=minPresets[i];
+                button(g,x+178+i*38,m-8,38,p,minInput.getValue().equals(p),()->{minInput.setValue(p);error="";});
+            }
+            label(g,x,m+25,54,"最多人数",WHITE);
+            button(g,x+56,m+20,28,"-",false,()->stepPlayerLimit(maxInput,-1));
+            maxInput.render(g,mx,my,tick);
+            button(g,x+146,m+20,28,"+",false,()->stepPlayerLimit(maxInput,1));
+            String[] maxPresets={"不限","8","12","16","24"};
+            for (int i=0;i<maxPresets.length;i++) {
+                String p=maxPresets[i];
+                button(g,x+178+i*38,m+20,38,p,maxInput.getValue().equals(p),()->{maxInput.setValue(p);error="";});
+            }
+            button(g,c-88,m+58,84,"取消",false,()->popup=null);
+            button(g,c+4,m+58,84,"确定",true,this::savePlayerLimits);
         } else if (popup!=Popup.EDIT) {
             boolean refresh=popup==Popup.REFRESH;
             g.drawCenteredString(font,"有 "+edits.size()+" 处未保存改动，确认丢弃吗？",c,m-24,GOLD);
@@ -555,7 +675,13 @@ public final class ProbabilityScreen extends Screen {
                 return mouseDragged(x*scale,y*scale,button,0,0);
             }
         } else if (popup==Popup.EDIT && input.isMouseOver(x,y)) return input.mouseClicked(x,y,button);
-        else if (popup==Popup.HELP && (Math.abs(x-center())>197 || Math.abs(y-mid())>68)) popup=null;
+        else if (popup==Popup.PLAYERS) {
+            boolean inMin=minInput.isMouseOver(x,y), inMax=maxInput.isMouseOver(x,y);
+            minInput.setFocused(inMin);
+            maxInput.setFocused(inMax);
+            if (inMin) return minInput.mouseClicked(x,y,button);
+            if (inMax) return maxInput.mouseClicked(x,y,button);
+        } else if (popup==Popup.HELP && (Math.abs(x-center())>197 || Math.abs(y-mid())>68)) popup=null;
         if (action!=null) action.run();
         return true;
     }
@@ -582,11 +708,21 @@ public final class ProbabilityScreen extends Screen {
         else if (popup==Popup.EDIT) {
             if (key==257 || key==335) adjust(0);
             else input.keyPressed(key,scan,mods);
+        } else if (popup==Popup.PLAYERS) {
+            if (key==257 || key==335) savePlayerLimits();
+            else if (key==258) {
+                boolean toMax=minInput.isFocused();
+                minInput.setFocused(!toMax);
+                maxInput.setFocused(toMax);
+            } else if (minInput.isFocused()) minInput.keyPressed(key,scan,mods);
+            else if (maxInput.isFocused()) maxInput.keyPressed(key,scan,mods);
         } else if (popup==null) search.keyPressed(key,scan,mods);
         return true;
     }
 
     @Override public boolean charTyped(char ch,int mods) {
-        return popup==Popup.EDIT?input.charTyped(ch,mods):popup==null && search.charTyped(ch,mods);
+        if (popup==Popup.EDIT) return input.charTyped(ch,mods);
+        if (popup==Popup.PLAYERS) return minInput.isFocused()?minInput.charTyped(ch,mods):maxInput.isFocused() && maxInput.charTyped(ch,mods);
+        return popup==null && search.charTyped(ch,mods);
     }
 }

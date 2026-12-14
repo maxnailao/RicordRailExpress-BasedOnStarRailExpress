@@ -161,8 +161,10 @@ public final class Probability {
             });
         }
         entries.forEach((id,e) -> rows.add(new Row(2,id,Objects.toString(e.displayName,id),0,
-                (known.contains(id)?"":"未登记 ")+(e.minCount>0?e.minCount:"*")+"~"+(e.maxCount>0?e.maxCount:"*")+"人",
-                false,!known.contains(id),e.color==null?0:e.getColor(),new Value(e.canSelect,e.weight,0,1),new Value(known.contains(id),1,0,1))));
+                known.contains(id)?"":"未登记",
+                false,!known.contains(id),e.color==null?0:e.getColor(),
+                new Value(e.canSelect,e.weight,e.minCount,e.maxCount),
+                new Value(known.contains(id),1,-1,-1))));
         rows.sort(Comparator.comparingInt(Row::tab).thenComparingInt(Row::group).thenComparing(Row::id));
         return new State(rows,Map.of("0",new Value(h.useCustomRoleWeights,1,0,1),
                 "1",new Value(true,h.modifierMultiplier,0,h.modifierMaximum),
@@ -182,7 +184,10 @@ public final class Probability {
             if (r == null) {
                 if (!state.globals.containsKey(key) || key.equals("1") && v.max<0
                         || key.equals("2") && (v.max==0 || v.max< -1)) throw new IllegalArgumentException();
-            } else if (r.tab==2 ? v.weight>Integer.MAX_VALUE || (int)v.weight!=v.weight :
+            } else if (r.tab==2 ? (v.weight>Integer.MAX_VALUE || (int)v.weight!=v.weight
+                    || (v.chance!=r.value.chance && (v.chance<-1 || v.chance>999))
+                    || (v.max!=r.value.max && (v.max<-1 || v.max>999))
+                    || (v.chance>=0 && v.max>=0 && v.chance>v.max)) :
                     (v.chance!=r.value.chance && (r.locked || v.chance< -1 || v.chance>10000))
                     || (v.max!=r.value.max && (r.locked || v.max< (r.tab==0?-1:-2) || v.max>99)))
                 throw new IllegalArgumentException(key);
@@ -203,6 +208,8 @@ public final class Probability {
                 var e = entries.get(r.id);
                 e.canSelect=v.enabled;
                 e.weight=(int)v.weight;
+                e.minCount=v.chance;
+                e.maxCount=v.max;
                 if (r.fresh) maps.getMaps().add(e);
                 continue;
             }
