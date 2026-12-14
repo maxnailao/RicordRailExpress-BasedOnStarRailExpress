@@ -69,6 +69,37 @@ public final class TitleManager {
     }
 
     /**
+     * 取玩家**装备中**的称号定义对象（不经过记分板队伍）。
+     */
+    @Nullable
+    public static Title equippedTitle(@Nullable Player player) {
+        if (player == null) {
+            return null;
+        }
+        try {
+            String id = TitlePlayerComponent.KEY.get(player).getEquipped();
+            if (id == null) {
+                return null;
+            }
+            SpecialTitle special = SpecialTitles.get(id);
+            if (special != null) {
+                return special.asTitle();
+            }
+            return player instanceof ServerPlayer serverPlayer
+                    ? TitleSavedData.get(serverPlayer.getServer()).get(id)
+                    : TitleClientCache.get(id);
+        } catch (Throwable ignored) {
+            return null;
+        }
+    }
+
+    /** 玩家当前装备的称号是否为后缀（显示在名字后）。 */
+    public static boolean isEquippedSuffix(@Nullable Player player) {
+        Title title = equippedTitle(player);
+        return title != null && title.suffix();
+    }
+
+    /**
      * 取玩家**装备中**的称号组件（不经过记分板队伍）。
      *
      * <p>为什么需要它：MC 里一个玩家同时只能在一个队伍里，而
@@ -263,6 +294,17 @@ public final class TitleManager {
             if (team == null || !team.getName().startsWith(TEAM_PREFIX)) {
                 return null;
             }
+            String titleId = team.getName().substring(TEAM_PREFIX.length());
+            SpecialTitle special = SpecialTitles.get(titleId);
+            if (special != null) {
+                return special.spacedBadge();
+            }
+            Title cached = player instanceof ServerPlayer serverPlayer
+                    ? TitleSavedData.get(serverPlayer.getServer()).get(titleId)
+                    : TitleClientCache.get(titleId);
+            if (cached != null) {
+                return cached.spacedComponent();
+            }
             // 我们只往其中一边写称号，另一边是空组件
             Component prefix = team.getPlayerPrefix();
             Component suffix = team.getPlayerSuffix();
@@ -276,5 +318,167 @@ public final class TitleManager {
             // 记分板还没同步好时不要影响名字显示
         }
         return null;
+    }
+
+    /**
+     * 从记分板队伍名（{@code sre_title_<id>}）提取称号 id。
+     */
+    @Nullable
+    public static String titleIdFromTeam(@Nullable PlayerTeam team) {
+        if (team == null || !team.getName().startsWith(TEAM_PREFIX)) {
+            return null;
+        }
+        String id = team.getName().substring(TEAM_PREFIX.length());
+        return id.isEmpty() ? null : id;
+    }
+
+    /**
+     * 按客户端缓存解析一个称号 id 对应的带色展示组件（不含前后空格，供列表/标记书显示）。
+     */
+    @Nullable
+    public static MutableComponent clientBadgeOrTitleComponent(@Nullable String titleId) {
+        if (titleId == null || titleId.isEmpty()) {
+            return null;
+        }
+        SpecialTitle special = SpecialTitles.get(titleId);
+        if (special != null) {
+            return special.asTitle().component();
+        }
+        Title title = TitleClientCache.get(titleId);
+        return title == null ? null : title.component();
+    }
+
+    /**
+     * 按客户端缓存解析一个称号 id 对应的带空格展示组件（供拼在玩家名前后）。
+     */
+    @Nullable
+    public static MutableComponent clientSpacedComponent(@Nullable String titleId) {
+        if (titleId == null || titleId.isEmpty()) {
+            return null;
+        }
+        SpecialTitle special = SpecialTitles.get(titleId);
+        if (special != null) {
+            return special.spacedBadge();
+        }
+        Title title = TitleClientCache.get(titleId);
+        return title == null ? null : title.spacedComponent();
+    }
+
+    /**
+     * 判断客户端缓存中的某个称号 id 是否为后缀位置。
+     */
+    public static boolean clientIsSuffix(@Nullable String titleId) {
+        if (titleId == null || titleId.isEmpty()) {
+            return false;
+        }
+        SpecialTitle special = SpecialTitles.get(titleId);
+        if (special != null) {
+            return special.suffix();
+        }
+        Title title = TitleClientCache.get(titleId);
+        return title != null && title.suffix();
+    }
+
+    /**
+     * 解析某玩家在客户端侧已知的称号 id：优先读实体组件，其次读客户端记忆缓存，最后读记分板队伍名。
+     */
+    @Nullable
+    public static String resolveClientTitleId(@Nullable Player loadedPlayer, @Nullable java.util.UUID uuid,
+            @Nullable PlayerTeam team) {
+        if (loadedPlayer != null) {
+            try {
+                String eq = TitlePlayerComponent.KEY.get(loadedPlayer).getEquipped();
+                if (eq != null && !eq.isEmpty()) {
+                    TitleClientCache.rememberEquipped(loadedPlayer.getUUID(), eq);
+                    return eq;
+                }
+            } catch (Throwable ignored) {
+            }
+        }
+        String fromTeam = titleIdFromTeam(team);
+        if (fromTeam != null) {
+            TitleClientCache.rememberEquipped(uuid, fromTeam);
+            return fromTeam;
+        }
+        return TitleClientCache.getRememberedEquipped(uuid);
+    }
+
+    /**
+     * 解析某玩家在客户端侧用于搜索的称号纯文本（同时包含原始文本与带括号文本，方便玩家搜索）。
+     */
+    public static String resolveClientSearchText(@Nullable Player loadedPlayer, @Nullable java.util.UUID uuid,
+            @Nullable PlayerTeam team) {
+        String id = resolveClientTitleId(loadedPlayer, uuid, team);
+        if (id != null) {
+            SpecialTitle special = SpecialTitles.get(id);
+            if (special != null) {
+                Title asTitle = special.asTitle();
+                return asTitle.plain() + " " + asTitle.displayText();
+            }
+            Title title = TitleClientCache.get(id);
+            if (title != null) {
+                return title.plain() + " " + title.displayText();
+            }
+        }
+        if (team != null && team.getName().startsWith(TEAM_PREFIX)) {
+            StringBuilder sb = new StringBuilder();
+            Component prefix = team.getPlayerPrefix();
+            if (prefix != null && !prefix.getString().isBlank()) {
+                sb.append(prefix.getString().trim());
+            }
+            Component suffix = team.getPlayerSuffix();
+            if (suffix != null && !suffix.getString().isBlank()) {
+                if (sb.length() > 0) sb.append(' ');
+                sb.append(suffix.getString().trim());
+            }
+            return sb.toString();
+        }
+        return "";
+    }
+
+    /**
+     * 解析某玩家在客户端侧用于显示在名字旁的带色称号组件（不含前后空格，供标记书等卡片渲染）。
+     */
+    @Nullable
+    public static MutableComponent resolveClientCardTitle(@Nullable Player loadedPlayer, @Nullable java.util.UUID uuid,
+            @Nullable PlayerTeam team) {
+        String id = resolveClientTitleId(loadedPlayer, uuid, team);
+        MutableComponent byId = clientBadgeOrTitleComponent(id);
+        if (byId != null) {
+            return byId;
+        }
+        if (team != null && team.getName().startsWith(TEAM_PREFIX)) {
+            Component prefix = team.getPlayerPrefix();
+            if (prefix != null && !prefix.getString().isBlank()) {
+                return Component.literal(prefix.getString().trim()).withStyle(prefix.getStyle());
+            }
+            Component suffix = team.getPlayerSuffix();
+            if (suffix != null && !suffix.getString().isBlank()) {
+                return Component.literal(suffix.getString().trim()).withStyle(suffix.getStyle());
+            }
+        }
+        return null;
+    }
+
+    /**
+     * 拼出某玩家完整的「带颜色称号 + 玩家名」（供伪装/变形玩家名牌、Tooltip 等使用）。
+     */
+    public static MutableComponent formatClientDisplayName(@Nullable Player loadedPlayer, @Nullable java.util.UUID uuid,
+            @Nullable PlayerTeam team, String playerName) {
+        MutableComponent nameComp = Component.literal(playerName);
+        String id = resolveClientTitleId(loadedPlayer, uuid, team);
+        MutableComponent spaced = clientSpacedComponent(id);
+        if (spaced != null) {
+            MutableComponent out = Component.empty();
+            if (clientIsSuffix(id)) {
+                out.append(nameComp);
+                out.append(spaced);
+            } else {
+                out.append(spaced);
+                out.append(nameComp);
+            }
+            return out;
+        }
+        return PlayerTeam.formatNameForTeam(team, nameComp);
     }
 }

@@ -54,9 +54,14 @@ import java.util.UUID;
 public class SREClientEvents {
 
     private static Component getDisplayName(PlayerInfo playerInfo) {
-        MutableComponent mutableComponent = PlayerTeam.formatNameForTeam(playerInfo.getTeam(),
-                Component.literal(playerInfo.getProfile().getName()));
-        return mutableComponent;
+        if (playerInfo == null || playerInfo.getProfile() == null) {
+            return Component.empty();
+        }
+        UUID uuid = playerInfo.getProfile().getId();
+        Minecraft client = Minecraft.getInstance();
+        Player loaded = (client.level != null && uuid != null) ? client.level.getPlayerByUUID(uuid) : null;
+        return io.wifi.starrailexpress.content.title.TitleManager.formatClientDisplayName(
+                loaded, uuid, playerInfo.getTeam(), playerInfo.getProfile().getName());
     }
 
     private static UUID getShuffledTarget(Player player) {

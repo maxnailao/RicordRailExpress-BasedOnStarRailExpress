@@ -148,5 +148,9 @@ public class TitlePlayerComponent implements AutoSyncedComponent {
         if (equipped != null && !owned.contains(equipped)) {
             equipped = null;
         }
+        // 客户端收到同步时缓存玩家当前装备的称号 id，方便 I 键标记书等界面跨距离查询与搜索
+        if (this.player != null && this.player.level() != null && this.player.level().isClientSide) {
+            TitleClientCache.rememberEquipped(this.player.getUUID(), equipped);
+        }
     }
 }

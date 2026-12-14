@@ -1585,6 +1585,8 @@ public class SREClient implements ClientModInitializer {
                 io.wifi.starrailexpress.content.title.network.TitleCatalogS2CPayload.ID,
                 (payload, context) -> context.client().execute(() ->
                         io.wifi.starrailexpress.content.title.TitleClientCache.setAll(payload.titles())));
+        ClientPlayConnectionEvents.DISCONNECT.register((handler, client) ->
+                io.wifi.starrailexpress.content.title.TitleClientCache.clear());
 
         // CS2 商店配置同步接收器（登录时服务端推送）
         ClientPlayNetworking.registerGlobalReceiver(
