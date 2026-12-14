@@ -1,5 +1,6 @@
 package io.wifi.starrailexpress.client;
 
+import com.mojang.blaze3d.systems.RenderSystem;
 import com.mojang.blaze3d.pipeline.RenderTarget;
 import com.mojang.blaze3d.pipeline.TextureTarget;
 import net.minecraft.client.Minecraft;
@@ -78,8 +79,12 @@ public class PostProcessor {
                     entry.getOutProcessor() != null && !entry.getOutProcessor().apply(entry.getOutPass()))
                 continue;
 
+            RenderSystem.disableBlend();
+            RenderSystem.disableDepthTest();
+            RenderSystem.resetTextureMatrix();
             entry.getInPass().process(partialTicks);
             entry.getOutPass().process(partialTicks);
+            RenderSystem.disableBlend();
         }
     }
 
