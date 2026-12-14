@@ -1,5 +1,6 @@
 package io.wifi.starrailexpress.client;
 
+import org.agmas.noellesroles.client.StormClient;
 import com.mojang.blaze3d.platform.InputConstants;
 import com.mojang.text2speech.Narrator;
 import dev.doctor4t.ratatouille.client.util.OptionLocker;
@@ -139,12 +140,6 @@ public class SREClient implements ClientModInitializer {
     public static AreasWorldComponent areaComponent;
     public static SRETrainWorldComponent trainComponent;
     public static SREPlayerMoodComponent moodComponent;
-    /** 暴风雪是否处于活跃状态（由服务端同步，便捷字段） */
-    public static boolean isBlizzardActive = false;
-    /** 暴风雪当前阶段（0=空闲, 1=预警, 2=活跃） */
-    public static byte blizzardPhase = 0;
-    /** 暴风雪当前阶段剩余 tick（客户端本地倒计时） */
-    public static int blizzardRemainingTicks = 0;
     public static int intervalTime = 0;
     public static boolean isInLobby = false;
     /** 玩家名牌/HUD 缩放，取自客户端配置 playerHudScale */
@@ -467,25 +462,7 @@ public class SREClient implements ClientModInitializer {
                 (player) -> gameComponent != null && GameUtils.isPlayerAliveAndSurvivalIgnoreShitSplit(player)
                         && gameComponent.isOutsideSoundsAvailable() && isTrainMoving()
                         && SRE.isSkyVisible(player)
-                        && gameComponent.getSceneOutsideSoundType().equals("wind"),
-                0.6f, 20, 10));
-        // 沙尘暴（仅室外，列车移动时）
-        AmbienceUtil.registerBackgroundAmbience(new MyBackgroundAmbience(
-                org.agmas.noellesroles.init.NRSounds.SAND_STORM,
-                SoundSource.AMBIENT,
-                (player) -> gameComponent != null && GameUtils.isPlayerAliveAndSurvivalIgnoreShitSplit(player)
-                        && gameComponent.isOutsideSoundsAvailable() && isTrainMoving()
-                        && SRE.isSkyVisible(player)
-                        && gameComponent.getSceneOutsideSoundType().equals("sand_storm"),
-                0.6f, 20, 10));
-        // 暴风雪（仅室外，列车移动时）
-        AmbienceUtil.registerBackgroundAmbience(new MyBackgroundAmbience(
-                org.agmas.noellesroles.init.NRSounds.SNOW_STORM,
-                SoundSource.AMBIENT,
-                (player) -> gameComponent != null && GameUtils.isPlayerAliveAndSurvivalIgnoreShitSplit(player)
-                        && gameComponent.isOutsideSoundsAvailable() && isTrainMoving()
-                        && SRE.isSkyVisible(player)
-                        && gameComponent.getSceneOutsideSoundType().equals("snow_storm"),
+                        && !StormClient.inStorm() && gameComponent.getSceneOutsideSoundType().equals("wind"),
                 0.6f, 20, 10));
         // 马戏团内部（看不到天空时，仅 circus 类型生效）
         AmbienceUtil.registerBackgroundAmbience(new MyBackgroundAmbience(
@@ -527,17 +504,9 @@ public class SREClient implements ClientModInitializer {
                         hat, localPlayer.isInvisible(), Minecraft.getInstance().options.getCameraType());
             }
         });
-        // 暴风雪客户端本地倒计时
-        ClientTickEvents.START_WORLD_TICK.register(clientWorld -> {
-            if (blizzardRemainingTicks > 0) {
-                blizzardRemainingTicks--;
-                if (blizzardRemainingTicks <= 0) {
-                    // 本地倒计时耗尽，重置阶段（服务端会发新包校正）
-                    blizzardPhase = 0;
-                    isBlizzardActive = false;
-                }
-            }
-        });
+        ClientTickEvents.START_WORLD_TICK.register(StormClient::tick);
+        net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientWorldEvents.AFTER_CLIENT_WORLD_CHANGE
+                .register((client, world) -> StormClient.clear());
         // DISCONNECT 可能由 Netty IO 线程直接触发，需切回渲染主线程清理以免与渲染帧竞态
         ClientPlayConnectionEvents.DISCONNECT.register((handler, client) -> client.execute(() -> {
             gameComponent = null;
@@ -546,9 +515,7 @@ public class SREClient implements ClientModInitializer {
             trainComponent = null;
             moodComponent = null;
             io.wifi.starrailexpress.anticheat.ClickAntiCheatClient.clear();
-            isBlizzardActive = false;
-            blizzardPhase = 0;
-            blizzardRemainingTicks = 0;
+            StormClient.clear();
         }));
         // Lock options
         OptionLocker.overrideOption("gamma", 0d);
@@ -1798,6 +1765,7 @@ public class SREClient implements ClientModInitializer {
     }
 
     public static boolean hasInstinctNightVision() {
+        if (StormClient.blocksSight()) return false;
         if (isPlayerSpectatingOrCreative()) {
             return true;
         }
@@ -1847,6 +1815,7 @@ public class SREClient implements ClientModInitializer {
     }
 
     public static int getCachedInstinctHighlight(Entity target) {
+        if (StormClient.blocksSight()) return -1;
         if (!(target instanceof ItemEntity || target instanceof Player || target instanceof NoteEntity
                 || target instanceof PuppeteerBodyEntity
                 || target instanceof FirecrackerEntity || target instanceof PlayerBodyEntity
@@ -1895,6 +1864,7 @@ public class SREClient implements ClientModInitializer {
                 return -1;
             }
         }
+        if (StormClient.blocksSight()) return -1;
         int invokerColor = OnGetInstinctHighlight.EVENT.invoker().GetInstinctHighlight(target, instinctEnabled);
         if (invokerColor != -1) {
             if (invokerColor == -2)
@@ -1946,6 +1916,7 @@ public class SREClient implements ClientModInitializer {
     public static boolean cachedCanSeeTime = false;
 
     public static boolean isInstinctEnabled() {
+        if (StormClient.blocksSight()) return false;
         boolean canUseInstinct = isKiller();
         final var player = Minecraft.getInstance().player;
         if (SREClient.gameComponent != null) {

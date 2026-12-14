@@ -1,5 +1,6 @@
 package io.wifi.starrailexpress.mixin.client.ui;
 
+import org.agmas.noellesroles.client.StormClient;
 import com.llamalad7.mixinextras.injector.wrapmethod.WrapMethod;
 import com.llamalad7.mixinextras.injector.wrapoperation.Operation;
 import com.llamalad7.mixinextras.injector.wrapoperation.WrapOperation;
@@ -61,6 +62,7 @@ public class InGameHudMixin {
         // Font renderer = Minecraft.getInstance().font;
 
         StatusBarHUD.getInstance().render(trueContext, tickCounter.getRealtimeDeltaTicks());
+        StormClient.render(trueContext, tickCounter.getGameTimeDeltaPartialTick(true));
         StaminaRenderer.renderHud(player, trueContext, tickCounter.getGameTimeDeltaPartialTick(true));
         HeldItemTooltipHud.render(trueContext);
         SansRenderer.instance.tick(player, trueContext, tickCounter.getGameTimeDeltaPartialTick(true));

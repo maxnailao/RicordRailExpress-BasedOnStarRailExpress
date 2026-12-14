@@ -164,7 +164,7 @@ public class ModPackets {
         PayloadTypeRegistry.playS2C().register(OpenSupplyCrateScreenS2CPacket.ID,
                 OpenSupplyCrateScreenS2CPacket.CODEC);
         PayloadTypeRegistry.playS2C().register(MapStatusBarSyncS2CPacket.ID, MapStatusBarSyncS2CPacket.CODEC);
-        PayloadTypeRegistry.playS2C().register(BlizzardStateS2CPacket.ID, BlizzardStateS2CPacket.CODEC);
+        PayloadTypeRegistry.playS2C().register(StormStateS2CPacket.ID, StormStateS2CPacket.CODEC);
         PayloadTypeRegistry.playS2C().register(SnowguaiBlizzardInfoS2CPacket.ID, SnowguaiBlizzardInfoS2CPacket.CODEC);
         PayloadTypeRegistry.playS2C().register(OpenGameConsoleS2CPacket.ID, OpenGameConsoleS2CPacket.CODEC);
 

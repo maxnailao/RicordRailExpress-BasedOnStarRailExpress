@@ -1,5 +1,6 @@
 package io.wifi.starrailexpress.mixin.client.scenery;
 
+import org.agmas.noellesroles.client.StormClient;
 import com.llamalad7.mixinextras.injector.wrapoperation.Operation;
 import com.llamalad7.mixinextras.injector.wrapoperation.WrapOperation;
 import com.mojang.blaze3d.shaders.FogShape;
@@ -31,7 +32,7 @@ public abstract class WorldRendererMixin {
     }
 
     @WrapOperation(method = "renderLevel", at = @At(value = "INVOKE", target = "Lnet/minecraft/client/renderer/FogRenderer;setupFog(Lnet/minecraft/client/Camera;Lnet/minecraft/client/renderer/FogRenderer$FogMode;FZF)V"))
-    public void tmm$applyBlizzardFog(Camera camera, FogRenderer.FogMode fogType, float viewDistance, boolean thickFog,
+    public void tmm$applyStormFog(Camera camera, FogRenderer.FogMode fogType, float viewDistance, boolean thickFog,
             float tickDelta, Operation<Void> original) {
         // ── 失明症：纯黑浓雾，优先级最高（覆盖大厅/暴风雪/地图雾）──
         // 雾起止压到极近实现"画面几乎全黑"，探路依赖导盲杖轮廓（无雾线框渲染）。
@@ -53,22 +54,24 @@ public abstract class WorldRendererMixin {
         if (player == null)
             return;
 
-        // ── 暴风雪视觉效果 ──
-        // 最终暴风雪影响全图，普通/强制暴风雪仅影响室外玩家
-        if (SREClient.isBlizzardActive && SREClient.gameComponent != null && SREClient.gameComponent.isRunning()) {
-            boolean isFinalBlizzard = SREClient.blizzardRemainingTicks == Integer.MAX_VALUE;
-            boolean isOutdoor = player.level().canSeeSky(player.blockPosition().above());
-
-            if (isFinalBlizzard || isOutdoor) {
-                // 最终暴风雪：更密集的雾（能见度约 12 格）
-                // 普通/强制暴风雪：较密集的雾（能见度约 20 格）
-                float fogEnd = isFinalBlizzard ? 12.0f : 20.0f;
-                float fogStart = 0.0f;
-                tmm$doFog(fogStart, fogEnd);
-                return;
-            }
+        if (StormClient.blocksSight()) {
+            tmm$doFog(0, 5 + 2 * StormClient.sand());
+            return;
         }
+        tmm$baseFog(camera, fogType, viewDistance, thickFog, tickDelta, original, player);
+        float sand = StormClient.sand();
+        float snow = StormClient.snow();
+        if (sand == 0 && snow == 0) return;
+        float start = RenderSystem.getShaderFogStart();
+        float end = RenderSystem.getShaderFogEnd();
+        float density = Math.max(sand, snow);
+        float target = Math.min(end, sand > snow ? 7 : StormClient.snowDistance());
+        tmm$doFog(start * (1 - density), end + (target - end) * density);
+    }
 
+    @Unique
+    private void tmm$baseFog(Camera camera, FogRenderer.FogMode fogType, float viewDistance, boolean thickFog,
+            float tickDelta, Operation<Void> original, LocalPlayer player) {
         if (player.hasEffect(ModEffects.VISION_FOG)) {
             var instance = player.getEffect(ModEffects.VISION_FOG);
             float end = ModEffects.getVisionFogDistance(instance.getAmplifier());

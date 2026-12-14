@@ -1149,18 +1149,8 @@ public class NoellesrolesClient implements ClientModInitializer {
             context.client().execute(() -> org.agmas.noellesroles.client.hud.MapStatusBarClientState
                     .set(payload.barType(), payload.value(), payload.maxValue()));
         });
-        ClientPlayNetworking.registerGlobalReceiver(BlizzardStateS2CPacket.ID, (payload, context) -> {
-            context.client().execute(() -> {
-                io.wifi.starrailexpress.client.SREClient.blizzardPhase = payload.phase();
-                io.wifi.starrailexpress.client.SREClient.blizzardRemainingTicks = payload.remainingTicks();
-                io.wifi.starrailexpress.client.SREClient.isBlizzardActive = payload.isActive();
-                // 防御性重置：收到 idle 包时清除雪怪 HUD 残留状态（游戏结束场景）
-                if (payload.phase() == BlizzardStateS2CPacket.PHASE_IDLE) {
-                    snowguaiActiveType = 0;
-                    snowguaiActiveRemainingTicks = 0;
-                }
-            });
-        });
+        ClientPlayNetworking.registerGlobalReceiver(StormStateS2CPacket.ID, (payload, context) ->
+                context.client().execute(() -> StormClient.accept(payload)));
         ClientPlayNetworking.registerGlobalReceiver(SnowguaiBlizzardInfoS2CPacket.ID, (payload, context) -> {
             context.client().execute(() -> {
                 snowguaiNextBlizzardTicks = payload.nextBlizzardInTicks();

@@ -6,7 +6,10 @@ import io.wifi.starrailexpress.content.block_entity.MinigameQuestBlockEntity;
 import io.wifi.starrailexpress.event.OnGameEnd;
 import io.wifi.starrailexpress.game.GameConstants;
 import io.wifi.starrailexpress.game.GameUtils;
+import net.fabricmc.fabric.api.entity.event.v1.ServerEntityWorldChangeEvents;
+import net.fabricmc.fabric.api.event.lifecycle.v1.ServerWorldEvents;
 import net.fabricmc.fabric.api.event.lifecycle.v1.ServerTickEvents;
+import net.fabricmc.fabric.api.networking.v1.ServerPlayConnectionEvents;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.entity.player.Player;
@@ -25,12 +28,23 @@ public final class SceneRuntimeEvents {
     }
 
     public static void register() {
+        ServerPlayConnectionEvents.JOIN.register((handler, sender, server) -> BlizzardManager.sync(handler.player));
+        ServerPlayConnectionEvents.DISCONNECT.register((handler, server) -> {
+            SandstormEffects.remove(handler.player);
+            MapStatusBarRuntime.forget(handler.player);
+        });
+        ServerEntityWorldChangeEvents.AFTER_PLAYER_CHANGE_WORLD.register((player, origin, destination) -> {
+            SandstormEffects.remove(player);
+            MapStatusBarRuntime.forget(player);
+            BlizzardManager.sync(player);
+        });
+        ServerWorldEvents.UNLOAD.register((server, world) -> BlizzardManager.reset(world));
         OnGameEnd.EVENT.register((world, gameWorldComponent) -> {
             clearHurricanes(world);
             ZERO_AIR_TICKS.clear();
-            MapStatusBarRuntime.clear(world);
             SceneEventManager.clear(world);
             BlizzardManager.reset(world);
+            MapStatusBarRuntime.clear(world);
             resetSabotageMinigameQuestCooldowns(world);
         });
         ServerTickEvents.END_WORLD_TICK.register(level -> {
