@@ -75,6 +75,9 @@ public class SREReceiverRegister {
                 new io.wifi.starrailexpress.network.original.SniperLaserAimC2SPayload.Receiver());
         io.wifi.starrailexpress.network.original.SniperLaserAimC2SPayload.registerServerHooks();
         ServerPlayNetworking.registerGlobalReceiver(
+                io.wifi.starrailexpress.network.original.SpectatorInspectTargetC2SPayload.TYPE,
+                new io.wifi.starrailexpress.network.original.SpectatorInspectTargetC2SPayload.Receiver());
+        ServerPlayNetworking.registerGlobalReceiver(
                 io.wifi.starrailexpress.network.original.TrainDummySpawnC2SPayload.ID,
                 new io.wifi.starrailexpress.network.original.TrainDummySpawnC2SPayload.Receiver());
         // 自定义枪械「左键发射」请求

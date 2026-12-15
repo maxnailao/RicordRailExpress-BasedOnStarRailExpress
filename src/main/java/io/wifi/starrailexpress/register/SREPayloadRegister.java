@@ -134,6 +134,12 @@ public class SREPayloadRegister {
         PayloadTypeRegistry.playS2C().register(
                 io.wifi.starrailexpress.network.original.SniperLaserSyncS2CPayload.TYPE,
                 io.wifi.starrailexpress.network.original.SniperLaserSyncS2CPayload.STREAM_CODEC);
+        PayloadTypeRegistry.playC2S().register(
+                io.wifi.starrailexpress.network.original.SpectatorInspectTargetC2SPayload.TYPE,
+                io.wifi.starrailexpress.network.original.SpectatorInspectTargetC2SPayload.STREAM_CODEC);
+        PayloadTypeRegistry.playS2C().register(
+                io.wifi.starrailexpress.network.original.SpectatorInspectDataS2CPayload.TYPE,
+                io.wifi.starrailexpress.network.original.SpectatorInspectDataS2CPayload.STREAM_CODEC);
         PayloadTypeRegistry.playS2C().register(PoisonComponentUtils.PoisonOverlayPayload.ID,
                 PoisonComponentUtils.PoisonOverlayPayload.CODEC);
         PayloadTypeRegistry.playS2C().register(GunDropPayload.ID, GunDropPayload.CODEC);

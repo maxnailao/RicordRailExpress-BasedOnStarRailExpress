@@ -572,6 +572,7 @@ public class SREClient implements ClientModInitializer {
         // 客户端接收器 (在客户端初始化中调用)
         VoteClientReceiver.register();
         StreamingSpectatorClient.register();
+        io.wifi.starrailexpress.client.gui.SpectatorTargetInspectorHud.register();
         // 紧急会议系统：客户端运镜/HUD/上报交互
         net.exmo.sre.meeting.client.MeetingClientHandler.register();
         net.exmo.sre.meeting.client.MeetingHud.register();
@@ -1326,6 +1327,7 @@ public class SREClient implements ClientModInitializer {
                 AFKRenderer.renderAFKEffects(guiGraphics, deltaTick.getRealtimeDeltaTicks());
                 FourthRoomTableHud.render(guiGraphics);
                 StreamingSpectatorClient.renderHud(guiGraphics);
+                io.wifi.starrailexpress.client.gui.SpectatorTargetInspectorHud.renderHud(guiGraphics);
                 // 恶魔之刃击杀全屏粉红滤镜
                 io.wifi.starrailexpress.client.EmozhidaoClientEffects.renderKillTint(guiGraphics);
                 // 星光击杀全屏黑灰滤镜
