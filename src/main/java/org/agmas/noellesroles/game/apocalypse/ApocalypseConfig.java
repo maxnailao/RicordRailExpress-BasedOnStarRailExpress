@@ -81,7 +81,6 @@ public final class ApocalypseConfig {
     public double ritualCorpseRange = 3.0;
     public int exposureSeconds = 6;
     public int awakeningShieldLayers = 2;
-    public int awakeningShieldSeconds = 40;
     public double knightBaseSpeedBonus = 0.08;
     public int temporaryShieldSeconds = 25;
 }

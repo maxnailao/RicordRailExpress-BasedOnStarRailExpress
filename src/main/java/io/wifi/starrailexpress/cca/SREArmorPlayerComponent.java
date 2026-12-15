@@ -29,13 +29,58 @@ public class SREArmorPlayerComponent implements RoleComponent, ServerTickingComp
     public int armor = 0;
     public final TreeMap<Long, Integer> timedArmor = new TreeMap<>();
     private boolean potionShield;
+    private long pausedAt = -1L;
 
     public int getArmor() {
+        return getPermanentArmor() + getTimedArmorCount() + (potionShield ? 1 : 0);
+    }
+
+    public int getPermanentArmor() {
+        return Math.max(0, armor);
+    }
+
+    public int getTimedArmorCount() {
         int timed = 0;
         for (int v : timedArmor.values()) {
             timed += v;
         }
-        return Math.max(0, armor) + timed + (potionShield ? 1 : 0);
+        return timed;
+    }
+
+    public long getSoonestTimedArmorExpireTick() {
+        return timedArmor.isEmpty() ? -1L : timedArmor.firstKey();
+    }
+
+    public int getSoonestTimedArmorRemainingTicks() {
+        long now = isTimedArmorPaused() ? pausedAt : player.level().getGameTime();
+        return (int) Math.max(0L, getSoonestTimedArmorExpireTick() - now);
+    }
+
+    public boolean isTimedArmorPaused() {
+        return pausedAt >= 0;
+    }
+
+    public void setTimedArmorPaused(boolean paused) {
+        // 在世界计时递增前顺延，到期时间与冻结时刻要同时前进一刻。
+        pausedAt = paused ? player.level().getGameTime() + 1L : -1L;
+    }
+
+    public void clearTimedArmor() {
+        pausedAt = -1L;
+        if (!timedArmor.isEmpty()) {
+            timedArmor.clear();
+            sync();
+        }
+    }
+
+    public boolean extendTimedArmor(long deltaTicks, boolean syncNow) {
+        if (deltaTicks <= 0 || timedArmor.isEmpty()) return false;
+        var shifted = new TreeMap<Long, Integer>();
+        timedArmor.forEach((expiry, count) -> shifted.put(expiry + deltaTicks, count));
+        timedArmor.clear();
+        timedArmor.putAll(shifted);
+        if (syncNow) sync();
+        return true;
     }
 
     public boolean hasPotionShield() {
@@ -168,7 +213,7 @@ public class SREArmorPlayerComponent implements RoleComponent, ServerTickingComp
         if (gameWorldComponent == null) {
             gameWorldComponent = SREGameWorldComponent.KEY.get(this.player.level());
         }
-        return gameWorldComponent.gameStatus.equals(SREGameWorldComponent.GameStatus.ACTIVE);
+        return gameWorldComponent != null && gameWorldComponent.gameStatus == SREGameWorldComponent.GameStatus.ACTIVE;
     }
 
     @Override
@@ -177,7 +222,7 @@ public class SREArmorPlayerComponent implements RoleComponent, ServerTickingComp
             resetArmor();
             return;
         }
-        if (!timedArmor.isEmpty()) {
+        if (!isTimedArmorPaused() && !timedArmor.isEmpty()) {
             timedArmor.headMap(this.player.level().getGameTime(), true).clear();
         }
     }
@@ -192,7 +237,7 @@ public class SREArmorPlayerComponent implements RoleComponent, ServerTickingComp
             }
             return;
         }
-        if (!timedArmor.isEmpty()) {
+        if (!isTimedArmorPaused() && !timedArmor.isEmpty()) {
             long now = this.player.level().getGameTime();
             int before = timedArmor.size();
             timedArmor.headMap(now, true).clear();
@@ -215,6 +260,7 @@ public class SREArmorPlayerComponent implements RoleComponent, ServerTickingComp
             tag.putInt("armor", this.armor);
         if (this.potionShield)
             tag.putBoolean("potionShield", true);
+        if (isTimedArmorPaused()) tag.putLong("pausedAt", pausedAt);
         if (!this.timedArmor.isEmpty()) {
             ListTag list = new ListTag();
             for (Map.Entry<Long, Integer> entry : this.timedArmor.entrySet()) {
@@ -231,6 +277,7 @@ public class SREArmorPlayerComponent implements RoleComponent, ServerTickingComp
     public void readFromSyncNbt(@NotNull CompoundTag tag, HolderLookup.Provider registryLookup) {
         this.armor = tag.contains("armor") ? tag.getInt("armor") : 0;
         this.potionShield = tag.getBoolean("potionShield");
+        pausedAt = tag.contains("pausedAt") ? tag.getLong("pausedAt") : -1L;
         this.timedArmor.clear();
         if (tag.contains("timedArmor", Tag.TAG_LIST)) {
             ListTag list = tag.getList("timedArmor", Tag.TAG_COMPOUND);
@@ -252,6 +299,7 @@ public class SREArmorPlayerComponent implements RoleComponent, ServerTickingComp
     }
 
     private void resetArmor() {
+        pausedAt = -1L;
         this.armor = 0;
         this.timedArmor.clear();
         this.potionShield = false;

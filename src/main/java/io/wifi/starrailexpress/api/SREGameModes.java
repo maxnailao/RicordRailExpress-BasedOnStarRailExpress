@@ -4,6 +4,7 @@ import io.wifi.starrailexpress.SRE;
 import io.wifi.starrailexpress.game.modes.SREMurderGameMode;
 import io.wifi.starrailexpress.game.modes.WTLooseEndsGameMode;
 import io.wifi.starrailexpress.game.modes.funny.*;
+import io.wifi.starrailexpress.tutorial.TutorialGameMode;
 import net.minecraft.resources.ResourceLocation;
 import org.agmas.noellesroles.game.modes.ChairWheelRaceGame;
 import org.agmas.noellesroles.game.modes.fourthroom.game.FourthRoomGameMode;
@@ -58,6 +59,9 @@ public class SREGameModes {
 
     // Discovery Mode (sre)
     public static final ResourceLocation DISCOVERY_MODE_ID = SRE.shortId("discovery");
+
+    // Tutorial Mode (sre) — 单人教程世界专用
+    public static final ResourceLocation TUTORIAL_MODE_ID = SRE.shortId("tutorial");
 
     // Author: jiale
     public static final ResourceLocation PSYCHO_BRAWL_ID = SRE.jialeId("fengmoluandoushashashashasha");
@@ -114,6 +118,9 @@ public class SREGameModes {
 
     // Discovery Mode (sre)
     public static final GameMode DISCOVERY_MODE = registerGameMode(new SREDiscoveryGameMode(DISCOVERY_MODE_ID));
+
+    // Tutorial Mode (sre)
+    public static final GameMode TUTORIAL_MODE = registerGameMode(new TutorialGameMode(TUTORIAL_MODE_ID));
 
     // Psycho Brawl Mode (jiale)
     public static final GameMode PSYCHO_BRAWL_MODE = registerGameMode(new SREPsychoBrawlGameMode(PSYCHO_BRAWL_ID));

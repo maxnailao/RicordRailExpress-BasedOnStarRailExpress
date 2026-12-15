@@ -6,6 +6,8 @@ import io.wifi.starrailexpress.game.utils.RoleInstance;
 import org.agmas.harpymodloader.Harpymodloader;
 import org.agmas.harpymodloader.commands.RoleCountManager;
 import org.agmas.harpymodloader.modded_murder.RoleAssignmentManager;
+import org.agmas.harpymodloader.modded_murder.RoleAssignmentPool;
+import org.agmas.harpymodloader.config.HarpyModLoaderConfig;
 
 import java.util.*;
 import java.util.function.Predicate;
@@ -58,7 +60,8 @@ public final class RotationRoleDedup {
                     .filter(instance -> original.get(uuid) != null
                             && instance.role().getRoleType() == original.get(uuid).getRoleType())
                     .findFirst().orElse(accepted.isEmpty() ? null : accepted.getFirst());
-            result.put(uuid, replacement == null ? TMMRoles.CIVILIAN : replacement.role());
+            result.put(uuid, replacement == null
+                    ? RoleAssignmentPool.pickReplacementCivilianRole(result.values()) : replacement.role());
             accepted.remove(replacement);
         }
         Set<SRERole> protectedRoles = new HashSet<>(forced.values());
@@ -73,6 +76,10 @@ public final class RotationRoleDedup {
                 io.wifi.starrailexpress.progression.SelfSelectGate::isVigilantePoolRole);
         enforceBudget(result, protectedRoles, Math.max(0, RoleCountManager.getNeutralCount(playerCount)),
                 io.wifi.starrailexpress.progression.SelfSelectGate::isNeutralPoolRole);
+        if (!HarpyModLoaderConfig.HANDLER.instance().enableCivilianInPool) {
+            result.replaceAll((uuid, role) -> role == TMMRoles.CIVILIAN && !forced.containsKey(uuid)
+                    ? RoleAssignmentPool.pickReplacementCivilianRole(result.values()) : role);
+        }
         selectedRoles.clear();
         selectedRoles.putAll(result);
         int changed = (int) result.entrySet().stream().filter(e -> original.get(e.getKey()) != e.getValue()).count();
@@ -97,7 +104,7 @@ public final class RotationRoleDedup {
                     continue;
                 }
                 over -= cost;
-                entry.setValue(TMMRoles.CIVILIAN);
+                entry.setValue(RoleAssignmentPool.pickReplacementCivilianRole(roles.values()));
             }
         }
     }

@@ -56,6 +56,57 @@ public class OptimizedTextRenderer {
     private boolean tickDirty = true;
     private final List<RenderAction> tickCache = new ArrayList<>(128);
     private final List<RenderAction> pending = new ArrayList<>(128);
+    private int cachedWidth, cachedHeight;
+    private int cachedBottomRightTopY = Integer.MAX_VALUE;
+
+    public static int getBottomRightTopY(int screenWidth, int screenHeight) {
+        if (INSTANCE.tickCache.isEmpty() || INSTANCE.cachedWidth != screenWidth || INSTANCE.cachedHeight != screenHeight)
+            return Integer.MAX_VALUE;
+        return INSTANCE.cachedBottomRightTopY;
+    }
+
+    private int top(RenderAction action, Font font) {
+        return switch (action) {
+            case TextAction a -> {
+                int width = a.seq != null ? font.width(a.seq) : a.text != null ? font.width(a.text) : 0;
+                yield top(a.matrix, a.x, a.y, a.x + width, a.y + font.lineHeight);
+            }
+            case FillAction a -> top(a.matrix, a.x1, a.y1, a.x2, a.y2);
+            case FillGradientAction a -> top(a.matrix, a.x1, a.y1, a.x2, a.y2);
+            case BlitAction a -> top(a.matrix, a.x1, a.y1, a.x2, a.y2);
+            case FillRenderTypeAction a -> top(null, a.x1, a.y1, a.x2, a.y2);
+            case FillRenderTypeOnlyAction a -> top(null, a.x1, a.y1, a.x2, a.y2);
+            case FillGradientRenderTypeAction a -> top(null, a.x1, a.y1, a.x2, a.y2);
+            case BlitSpriteAction a -> top(a.matrix, a.x, a.y, a.x + a.w, a.y + a.h);
+            case BlitTexAtlasAction a -> top(null, a.x, a.y, a.x + a.w, a.y + a.h);
+            case BlitResourceAction a -> top(null, a.x, a.y, a.x + a.w, a.y + a.h);
+            case RenderOutlineAction a -> top(null, a.x, a.y, a.x + a.w, a.y + a.h);
+            case RenderItemAction a -> top(null, a.x, a.y, a.x + 16, a.y + 16);
+            case RenderFakeItemAction a -> top(null, a.x, a.y, a.x + 16, a.y + 16);
+            case RenderItemDecorationsAction a -> top(null, a.x, a.y, a.x + 16, a.y + 16);
+            case HLineAction a -> top(null, a.x1, a.y, a.x2, a.y + 1);
+            case VLineAction a -> top(null, a.x, a.y1, a.x + 1, a.y2);
+            default -> Integer.MAX_VALUE;
+        };
+    }
+
+    private int top(@Nullable Matrix4f m, float x1, float y1, float x2, float y2) {
+        float cx = (x1 + x2) * .5F, cy = (y1 + y2) * .5F;
+        float rx = Math.abs(x2 - x1) * .5F, ry = Math.abs(y2 - y1) * .5F;
+        if (m != null) {
+            // 用变换后的中心和半宽高计算包围盒，覆盖旋转与负缩放。
+            float x = m.m00() * cx + m.m10() * cy + m.m30();
+            cy = m.m01() * cx + m.m11() * cy + m.m31();
+            cx = x;
+            float w = Math.abs(m.m00()) * rx + Math.abs(m.m10()) * ry;
+            ry = Math.abs(m.m01()) * rx + Math.abs(m.m11()) * ry;
+            rx = w;
+        }
+        if (rx <= 0 || ry <= 0 || rx * 2 >= cachedWidth * .60F || ry * 2 >= cachedHeight * .50F
+                || cx + rx < cachedWidth - 220 || cx - rx >= cachedWidth
+                || cy - ry < cachedHeight * .35F || cy + ry > cachedHeight) return Integer.MAX_VALUE;
+        return (int) Math.floor(cy - ry);
+    }
 
     private GuiGraphics frameGraphics = null;
     private boolean inFrame = false;
@@ -97,6 +148,13 @@ public class OptimizedTextRenderer {
             tickCache.clear();
             if (hasDrawCallsThisFrame && !hideGui) {
                 tickCache.addAll(pending);
+            }
+            cachedWidth = frameGraphics.guiWidth();
+            cachedHeight = frameGraphics.guiHeight();
+            cachedBottomRightTopY = Integer.MAX_VALUE;
+            Font font = Minecraft.getInstance().font;
+            for (RenderAction action : tickCache) {
+                cachedBottomRightTopY = Math.min(cachedBottomRightTopY, top(action, font));
             }
             tickDirty = false;
         }

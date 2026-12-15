@@ -91,6 +91,7 @@ public class SRE extends StarRailExpressID implements ModInitializer {
         initReplayApi();
         SREEventRegister.registerEventHandlers();
         SREEventRegister.registerServerLifecycleEvents();
+        io.wifi.starrailexpress.tutorial.TutorialEventHooks.init();
         initRegistries();
         SRESkinRegistry.register();
         initNetworkStatistics();

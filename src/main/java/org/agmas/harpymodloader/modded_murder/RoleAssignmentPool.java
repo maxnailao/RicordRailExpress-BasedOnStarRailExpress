@@ -10,6 +10,7 @@ import org.agmas.harpymodloader.WeightedUtil;
 import org.agmas.harpymodloader.config.HarpyModLoaderConfig;
 
 import java.util.ArrayList;
+import java.util.Collection;
 import java.util.Collections;
 import java.util.Comparator;
 import java.util.HashMap;
@@ -50,7 +51,23 @@ public class RoleAssignmentPool {
      * @return 创建的RoleAssignmentPool实例
      */
     public static RoleAssignmentPool create(String poolName, Predicate<SRERole> filter) {
-        return createInternal(poolName, filter, false);
+        return createInternal(poolName, filter, false, true);
+    }
+
+    /** 补位按当前名单计算余量，不重新授予本局 UP 优先权。 */
+    public static SRERole pickReplacementCivilianRole(Collection<SRERole> assigned) {
+        List<SRERole> existing = assigned.stream().filter(java.util.Objects::nonNull).toList();
+        RoleAssignmentPool pool = createInternal("FallbackCivilian",
+                role -> role != TMMRoles.CIVILIAN && !Harpymodloader.VANNILA_ROLES.contains(role)
+                        && !Harpymodloader.SPECIAL_ROLES.contains(role) && !role.isOtherModeRole()
+                        && role.isInnocent() && !role.isVigilanteTeam() && !role.isNeutrals() && !role.canUseKiller()
+                        && role.occupationRoles.isEmpty() && role.occupationedRoles.isEmpty()
+                        && existing.stream().filter(other -> other.identifier().equals(role.identifier())).count()
+                                < Harpymodloader.ROLE_MAX.getOrDefault(role.identifier(), 1)
+                        && existing.stream().noneMatch(other -> RoleAssignmentManager.areOpposing(role, other)),
+                false, false);
+        SRERole replacement = pool.selectRole();
+        return replacement != null ? replacement : TMMRoles.CIVILIAN;
     }
 
     /**
@@ -62,14 +79,14 @@ public class RoleAssignmentPool {
      * @return 创建的RoleAssignmentPool实例
      */
     public static RoleAssignmentPool createUnlimited(String poolName, Predicate<SRERole> filter) {
-        return createInternal(poolName, filter, true);
+        return createInternal(poolName, filter, true, true);
     }
 
     /**
      * 内部方法：创建角色分配池
      */
     private static RoleAssignmentPool createInternal(String poolName, Predicate<SRERole> filter,
-            boolean allowUnlimitedRepeats) {
+            boolean allowUnlimitedRepeats, boolean useRateUpPriority) {
         // 获取所有符合条件的角色
         ArrayList<SRERole> availableRoles = new ArrayList<>(TMMRoles.ROLES.values());
         availableRoles.removeIf(role -> {
@@ -109,9 +126,9 @@ public class RoleAssignmentPool {
             }
         }
 
-        List<SRERole> priorityRoles = new ArrayList<>(availableRoles);
+        List<SRERole> priorityRoles = useRateUpPriority ? new ArrayList<>(availableRoles) : new ArrayList<>();
         priorityRoles.removeIf(role -> !RoundRateUpPlan.isRoleTriggered(role)
-                || !roleWeights.containsKey(role) || !role.canBeRandomed() || Harpymodloader.ROLE_MAX.getOrDefault(role.identifier(), 1) <= 0);
+                || !roleWeights.containsKey(role) || Harpymodloader.ROLE_MAX.getOrDefault(role.identifier(), 1) <= 0);
         Collections.shuffle(priorityRoles);
         priorityRoles.sort(Comparator.comparingInt(RoundRateUpPlan::getTriggeredRoleRate).reversed());
         return new RoleAssignmentPool(poolName, new WeightedUtil<>(roleWeights), countMap, priorityRoles,
@@ -206,7 +223,8 @@ public class RoleAssignmentPool {
 
     private SRERole selectPriorityRole(Predicate<SRERole> condition, int remainingSlots) {
         for (SRERole role : priorityRoles) {
-            if (usedPriorityRoles.contains(role) || roleCountMap.getOrDefault(role.identifier(), 0) <= 0
+            if (usedPriorityRoles.contains(role) || !roleWeights.getKeys().contains(role)
+                    || roleCountMap.getOrDefault(role.identifier(), 0) <= 0
                     || getOccupiedSlots(role) > remainingSlots
                     || !condition.test(role)) {
                 continue;
@@ -260,14 +278,11 @@ public class RoleAssignmentPool {
         if (remainingCount > 0) {
             // 在无限重复模式下，不减少计数
             if (!allowUnlimitedRepeats) {
-                roleCountMap.put(selectedRole.identifier(), remainingCount - 1);
-                if (remainingCount - 1 <= 0) {
-                    roleWeights.removeKey(selectedRole);
-                }
+                removeRoleCount(selectedRole, 1);
             }
             return selectedRole;
         } else {
-            roleWeights.removeKey(selectedRole);
+            removeRoleCount(selectedRole, 1);
             return selectRoleWithCountCheck(condition);
         }
     }
@@ -279,19 +294,13 @@ public class RoleAssignmentPool {
     public void addRoleCount(SRERole role, int i) {
         if (role == null)
             return;
-        int remainingCount = roleCountMap.getOrDefault(role.identifier(), 1);
-        if (remainingCount + i >= 0) {
-            // 在无限重复模式下，不减少计数
-            if (!allowUnlimitedRepeats) {
-                roleCountMap.put(role.identifier(), remainingCount + i);
-                if (remainingCount + i <= 0) {
-                    roleWeights.removeKey(role);
-                }
-            }
-            return;
-        } else {
+        long remaining = (long) roleCountMap.getOrDefault(role.identifier(), 1) + i;
+        if (remaining <= 0) {
+            roleCountMap.put(role.identifier(), 0);
             roleWeights.removeKey(role);
-            return;
+            priorityRoles.remove(role);
+        } else if (!allowUnlimitedRepeats) {
+            roleCountMap.put(role.identifier(), (int) Math.min(Integer.MAX_VALUE, remaining));
         }
     }
 

@@ -10,6 +10,9 @@ import io.wifi.starrailexpress.network.*;
 import io.wifi.starrailexpress.network.original.*;
 import io.wifi.starrailexpress.network.packet.ModVersionPacket;
 import io.wifi.starrailexpress.scenery.network.SceneAssetNetwork;
+import io.wifi.starrailexpress.tutorial.TutorialEventHooks;
+import io.wifi.starrailexpress.tutorial.TutorialKeybindsDoneC2SPayload;
+import io.wifi.starrailexpress.tutorial.TutorialRoleIntroClosedC2SPayload;
 import net.fabricmc.fabric.api.networking.v1.ServerPlayNetworking;
 import net.minecraft.ChatFormatting;
 import net.minecraft.network.chat.Component;
@@ -28,6 +31,14 @@ import java.util.ArrayList;
 public class SREReceiverRegister {
 
     public static void registerGlobalReceivers() {
+        // 新手教程：按键设置完成 / 职业介绍界面关闭
+        ServerPlayNetworking.registerGlobalReceiver(TutorialKeybindsDoneC2SPayload.ID,
+                (payload, context) -> context.server().execute(
+                        () -> TutorialEventHooks.onKeybindsDone(context.player())));
+        ServerPlayNetworking.registerGlobalReceiver(TutorialRoleIntroClosedC2SPayload.ID,
+                (payload, context) -> context.server().execute(
+                        () -> TutorialEventHooks.onRoleIntroClosed(context.player())));
+
         io.wifi.starrailexpress.network.prob.Probability.receivers();
         SceneAssetNetwork.registerServerReceivers();
         io.wifi.starrailexpress.mapbackground.MapBackgroundServer.register();
@@ -156,9 +167,17 @@ public class SREReceiverRegister {
                                 .withStyle(ChatFormatting.RED), false);
                         return;
                     }
-                    boolean saved = io.wifi.starrailexpress.rateup.RoleRateUpManager.setFromJson(payload.json());
-                    player.displayClientMessage(Component.translatable(saved
-                            ? "commands.sre.rateup.updated" : "commands.sre.rateup.failed"), false);
+                    var result = io.wifi.starrailexpress.rateup.RoleRateUpManager.setFromJson(payload.json());
+                    String message = switch (result) {
+                        case SAVED -> "commands.sre.rateup.updated";
+                        case INVALID -> "commands.sre.rateup.failed";
+                        case INELIGIBLE -> "commands.sre.rateup.ineligible";
+                        case CONFLICT -> {
+                            io.wifi.starrailexpress.rateup.RoleRateUpManager.syncTo(player);
+                            yield "commands.sre.rateup.conflict";
+                        }
+                    };
+                    player.displayClientMessage(Component.translatable(message), false);
                 });
         ServerPlayNetworking.registerGlobalReceiver(io.wifi.starrailexpress.network.RoleRosterUpdatePayload.ID,
                 (payload, context) -> {

@@ -24,6 +24,7 @@ import io.wifi.starrailexpress.mapsystem.MapPlacementRegistry;
 import io.wifi.starrailexpress.mapsystem.editor.MapEditSessionManager;
 import io.wifi.starrailexpress.network.*;
 import io.wifi.starrailexpress.scenery.server.SceneAssetServer;
+import io.wifi.starrailexpress.tutorial.TutorialGameMode;
 import net.exmo.sre.sync.MysqlPlayerDataStore;
 import net.fabricmc.fabric.api.entity.event.v1.EntitySleepEvents;
 import net.fabricmc.fabric.api.entity.event.v1.ServerEntityWorldChangeEvents;
@@ -68,6 +69,10 @@ public class SREEventRegister {
         OnGameStarted.EVENT.register(serverLevel -> {
             SecurityCameraChunkTickets.onGameStarted(serverLevel);
             RefugeeComponent.KEY.get(serverLevel).clear();
+            // 新手教程：不打开开局运镜、地图规则卡和欢迎字幕，教程字幕由教程模式自己发
+            if (SREGameWorldComponent.KEY.get(serverLevel).getGameMode() instanceof TutorialGameMode) {
+                return;
+            }
             boolean deferIntro = defersIntroUntilRolesChosen(serverLevel);
             String authoritativeMapId = io.wifi.starrailexpress.cca.AreasWorldComponent.KEY.get(serverLevel).mapName;
             net.exmo.sre.planecrash.PlaneCrashManager.onGameStarted(serverLevel);

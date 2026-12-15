@@ -49,6 +49,7 @@ abstract class AbstractRoleRateUpScreen extends Screen {
     private final List<Entry> entries = new ArrayList<>();
     private RoleRateUpState working;
     private int revision;
+    private boolean dirty;
     private boolean modifiers;
     private int faction;
     private String query = "";
@@ -105,17 +106,20 @@ abstract class AbstractRoleRateUpScreen extends Screen {
         }
         if (editable) {
             Button enabled = addButton(KEY + (working.enabled ? "enabled" : "disabled"), left + 9, bottom - 54, half, () -> {
+                dirty = true;
                 working.enabled = !working.enabled;
                 rebuildControls();
             });
             enabled.setMessage(enabled.getMessage().copy().withColor(working.enabled ? RoleRateUpStyle.GOLD : 0xC8BDA7));
             addButton(KEY + (working.announceOnStart ? "announce.on" : "announce.off"),
                     right - half - 9, bottom - 54, half, () -> {
+                        dirty = true;
                         working.announceOnStart = !working.announceOnStart;
                         rebuildControls();
                     });
             int third = (right - left - 26) / 3;
             addButton(KEY + "clear", left + 13 + third, bottom - 27, third, () -> {
+                dirty = true;
                 working.roleRates.clear();
                 working.modifierRates.clear();
                 rebuildEntries();
@@ -163,6 +167,9 @@ abstract class AbstractRoleRateUpScreen extends Screen {
             for (SRERole role : Noellesroles.getAllRolesSorted()) {
                 String id = role.identifier().toString();
                 boolean companion = RoleRateUpManager.isPureCompanionRole(role);
+                if (!companion && !RoleRateUpManager.isConfigurableRole(role)) {
+                    continue;
+                }
                 int type = PlayerRoleWeightManager.getRoleType(role);
                 if (!role.isOtherModeRole() && (faction == 0 || faction == 1 && working.rateForRole(id) > 0 || type == FACTION_TYPES[faction] || faction == 2 && type == 1)
                         && (editable || !companion && working.rateForRole(id) > 0)) {
@@ -182,10 +189,11 @@ abstract class AbstractRoleRateUpScreen extends Screen {
 
     @Override
     public void tick() {
-        if (!editable && revision != ClientRoleRateUpCache.revision()) {
+        if (!dirty && revision != ClientRoleRateUpCache.revision()) {
             working = ClientRoleRateUpCache.snapshot();
             revision = ClientRoleRateUpCache.revision();
             rebuildEntries();
+            if (editable) rebuildControls();
         }
     }
 
@@ -215,6 +223,7 @@ abstract class AbstractRoleRateUpScreen extends Screen {
                 Entry entry = entries.get(index);
                 if (editable) {
                     if (!entry.companion() && x >= rateStart() && x < rateStart() + rateWidth * RATES.length) {
+                        dirty = true;
                         int rate = RATES[(int) (x - rateStart()) / rateWidth];
                         var rates = modifiers ? working.modifierRates : working.roleRates;
                         if (rate == 0) {

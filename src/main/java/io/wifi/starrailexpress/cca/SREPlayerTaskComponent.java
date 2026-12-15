@@ -10,6 +10,7 @@ import io.wifi.starrailexpress.game.GameConstants;
 import io.wifi.starrailexpress.game.GameUtils;
 import io.wifi.starrailexpress.index.tag.TMMBlockTags;
 import io.wifi.starrailexpress.network.original.TaskCompletePayload;
+import io.wifi.starrailexpress.tutorial.TutorialGameMode;
 import net.fabricmc.fabric.api.networking.v1.ServerPlayNetworking;
 import net.minecraft.core.HolderLookup;
 import net.minecraft.nbt.CompoundTag;
@@ -143,6 +144,9 @@ public class SREPlayerTaskComponent implements RoleComponent, ServerTickingCompo
         if (gameWorldComponent.getGameMode().identifier.equals(SREGameModes.DAY_NIGHT_FIGHT_ID))
             return;
         boolean shouldSync = false;
+        // 新手教程只由教程模式主动下发任务，不允许随机任务刷新打断流程
+        boolean tutorialMode = gameWorldComponent.getGameMode() instanceof TutorialGameMode;
+        if (!tutorialMode) {
         this.nextTaskTimer--;
         if (this.nextTaskTimer <= 0) {
             // 小游戏任务轮换模式：刷满 2~3 个普通任务后，本次刷新槽位替换为派发一个小游戏任务
@@ -224,6 +228,7 @@ public class SREPlayerTaskComponent implements RoleComponent, ServerTickingCompo
                     }
                 }
             }
+        }
         }
 
         ArrayList<TrainTask> removals = new ArrayList<>();

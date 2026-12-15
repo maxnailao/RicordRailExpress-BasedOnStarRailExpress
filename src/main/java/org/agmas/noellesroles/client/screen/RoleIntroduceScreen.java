@@ -340,6 +340,8 @@ public class RoleIntroduceScreen extends Screen {
 
     @Override
     public void onClose() {
+        // 新手教程会监听职业介绍界面的关闭，用作「查看职业介绍」步骤的完成条件
+        io.wifi.starrailexpress.client.tutorial.TutorialClient.onRoleIntroClosed();
         this.minecraft.setScreen(parent);
     }
 

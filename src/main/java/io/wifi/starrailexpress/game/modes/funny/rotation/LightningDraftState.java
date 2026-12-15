@@ -163,12 +163,16 @@ public class LightningDraftState {
                 totalPlayers, forcedRoles.size(), killerPool, neutralsPool, vigilantePool, civilianPool,
                 true, forcedRoles));
 
-        List<SRERole> replaceable = civilianPool.selectRoles(PLAYER_SELECT_COUNT - 1,
-                role -> role.canBeRandomed() && !isSpecialInnocent(role)
-                        && rolePool.stream().noneMatch(instance ->
-                                org.agmas.harpymodloader.modded_murder.RoleAssignmentManager.areOpposing(role, instance.role())));
         for (int i = 0; i < PLAYER_SELECT_COUNT - 1; i++) {
-            SRERole role = i < replaceable.size() ? replaceable.get(i) : TMMRoles.CIVILIAN;
+            SRERole role = civilianPool.selectRole(candidate -> !isSpecialInnocent(candidate)
+                    && (enableCivilianInPool || candidate != TMMRoles.CIVILIAN)
+                    && rolePool.stream().noneMatch(instance ->
+                            org.agmas.harpymodloader.modded_murder.RoleAssignmentManager.areOpposing(candidate, instance.role()))
+                    && rolePool.stream().filter(instance -> instance.role() == candidate).count()
+                            < Harpymodloader.ROLE_MAX.getOrDefault(candidate.identifier(), 1));
+            if (role == null) {
+                break;
+            }
             canReplaceRole.add(role);
             rolePool.add(new RoleInstance(UUID.randomUUID(), role));
         }
@@ -190,7 +194,7 @@ public class LightningDraftState {
         trimFaction(protect, io.wifi.starrailexpress.progression.SelfSelectGate::isNeutralPoolRole,
                 Math.max(0, RoleCountManager.getNeutralCount(totalPlayers)), "中立");
         while (rolePool.size() < totalPlayers) {
-            rolePool.add(new RoleInstance(UUID.randomUUID(), TMMRoles.CIVILIAN));
+            rolePool.add(new RoleInstance(UUID.randomUUID(), pickFiller()));
         }
 
         initializeCardTracking();
@@ -384,7 +388,7 @@ public class LightningDraftState {
         if (rolePool.isEmpty()) {
             for (UUID uuid : playerOrder) {
                 if (!selectedRoles.containsKey(uuid)) {
-                    selectedRoles.put(uuid, TMMRoles.CIVILIAN);
+                    selectedRoles.put(uuid, pickFiller());
                     remainingPlayerCount--;
                 }
             }
@@ -601,6 +605,12 @@ public class LightningDraftState {
         confirmCountdown = 6 * 20;
     }
 
+    private SRERole pickFiller() {
+        List<SRERole> existing = new ArrayList<>(selectedRoles.values());
+        rolePool.forEach(instance -> existing.add(instance.role()));
+        return RoleAssignmentPool.pickReplacementCivilianRole(existing);
+    }
+
     private RoleInstance selectRandomRole(ServerLevel world, UUID playerId) {
         RoleInstance forced = forcedInstances.remove(playerId);
         if (forced != null && rolePool.contains(forced)) {
@@ -618,11 +628,7 @@ public class LightningDraftState {
                 .filter(ri -> !lockedInstanceIds.contains(ri.uuid()) && !forcedInstances.containsValue(ri))
                 .collect(Collectors.toList());
         if (available.isEmpty()) {
-            // 极端情况：从整个池子随机，若池子为空则生成一个平民实例
-            RoleInstance civilian = new RoleInstance(UUID.randomUUID(), TMMRoles.CIVILIAN);
-            rolePool.add(civilian);
-            SRE.LOGGER.warn("No available role for random selection, assigning civilian.");
-            return civilian;
+            return new RoleInstance(UUID.randomUUID(), pickFiller());
         }
         return available.get(random.nextInt(available.size()));
     }
