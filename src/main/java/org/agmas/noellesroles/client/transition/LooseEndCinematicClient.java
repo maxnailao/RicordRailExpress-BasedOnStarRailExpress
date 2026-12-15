@@ -13,8 +13,11 @@ import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents;
 import net.fabricmc.fabric.api.client.networking.v1.ClientPlayConnectionEvents;
 import net.fabricmc.fabric.api.client.networking.v1.ClientPlayNetworking;
 import net.fabricmc.fabric.api.client.rendering.v1.HudRenderCallback;
+import net.fabricmc.fabric.api.client.screen.v1.ScreenEvents;
 import net.minecraft.Util;
 import net.minecraft.client.Minecraft;
+import net.minecraft.client.gui.GuiGraphics;
+import net.minecraft.client.gui.screens.ChatScreen;
 import net.minecraft.client.multiplayer.ClientLevel;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.ResourceLocation;
@@ -99,13 +102,33 @@ public final class LooseEndCinematicClient {
         ClientTickEvents.END_CLIENT_TICK.register(LooseEndCinematicClient::tick);
         OnGameFinishedClient.EVENT.register(LooseEndCinematicClient::clear);
         HudRenderCallback.EVENT.register((graphics, delta) -> {
-            if (!countdown && omenAt == 0 && burstAt == 0 && localBurstAt == 0) {
-                return;
+            if (!(Minecraft.getInstance().screen instanceof ChatScreen)) {
+                renderOverlay(graphics);
             }
-            var client = Minecraft.getInstance();
-            if (client.level != world || client.player == null || client.options.hideGui) {
-                return;
+        });
+        ScreenEvents.AFTER_INIT.register((client, screen, width, height) -> {
+            if (screen instanceof ChatScreen) {
+                ScreenEvents.afterRender(screen).register((renderedScreen, graphics, mouseX, mouseY, tickDelta) -> {
+                    if (renderedScreen instanceof ChatScreen && client.screen == renderedScreen) {
+                        renderOverlay(graphics);
+                    }
+                });
             }
+        });
+    }
+
+    private static void renderOverlay(GuiGraphics graphics) {
+        if (!countdown && omenAt == 0 && burstAt == 0 && localBurstAt == 0) {
+            return;
+        }
+        var client = Minecraft.getInstance();
+        if (client.level != world || client.player == null || client.options.hideGui) {
+            return;
+        }
+        graphics.flush();
+        graphics.pose().pushPose();
+        graphics.pose().translate(0.0F, 0.0F, 4000.0F);
+        try {
             long now = Util.getMillis();
             if (omenAt != 0 && now - omenAt < omenMs) {
                 LooseEndCinematicHud.omen(graphics, now - omenAt);
@@ -121,7 +144,10 @@ public final class LooseEndCinematicClient {
             if (localBurstAt != 0 && now - localBurstAt < LOCAL_LOCK_MS) {
                 LooseEndCinematicHud.lock(graphics, finalFlag, now - localBurstAt);
             }
-        });
+        } finally {
+            graphics.flush();
+            graphics.pose().popPose();
+        }
     }
 
     private static void beginPreview(Minecraft client, LooseEndPreviewPayload payload) {
