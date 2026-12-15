@@ -132,6 +132,8 @@ public final class MapIntroDetail {
         if (info.sandEnabled()) {
             sink.key("map_intro.property.sand");
         }
+        if (info.sandstormEnabled()) sink.key("map_intro.property.sandstorm");
+        if (info.blizzardEnabled()) sink.key("map_intro.property.bigsnowsnow");
         if (info.planeCrashEventEnabled()) {
             sink.key("map_intro.property.plane_crash");
         }

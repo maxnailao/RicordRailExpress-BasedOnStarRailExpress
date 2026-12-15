@@ -65,6 +65,8 @@ public record MapDisplayInfo(
         boolean enableOxygenDrowning,
         boolean snowEnabled,
         boolean sandEnabled,
+        boolean sandstormEnabled,
+        boolean blizzardEnabled,
         boolean planeCrashEventEnabled,
         boolean fogEnabled,
         float fogEnd,
@@ -160,6 +162,8 @@ public record MapDisplayInfo(
         buf.writeBoolean(enableOxygenDrowning);
         buf.writeBoolean(snowEnabled);
         buf.writeBoolean(sandEnabled);
+        buf.writeBoolean(sandstormEnabled);
+        buf.writeBoolean(blizzardEnabled);
         buf.writeBoolean(planeCrashEventEnabled);
         buf.writeBoolean(fogEnabled);
         buf.writeFloat(fogEnd);
@@ -194,6 +198,8 @@ public record MapDisplayInfo(
                 buf.readBoolean(),
                 buf.readBoolean(),
                 buf.readUtf(),
+                buf.readBoolean(),
+                buf.readBoolean(),
                 buf.readBoolean(),
                 buf.readBoolean(),
                 buf.readBoolean(),
@@ -266,7 +272,8 @@ public record MapDisplayInfo(
                 minCount, maxCount, newCanSelect, gameModes, roomCount, disabledTasks, disabledRoles,
                 enableSceneTask, minigameQuestEnabled, meetingEnabled, meetingVoteEnabled, bellMeetingEnabled,
                 mapStatusBar, canJump, canSimpleSwim, canUnderWater, allowInDeepWater, canSwim,
-                enableOxygenDrowning, snowEnabled, sandEnabled, planeCrashEventEnabled, fogEnabled, fogEnd,
+                enableOxygenDrowning, snowEnabled, sandEnabled, sandstormEnabled, blizzardEnabled,
+                planeCrashEventEnabled, fogEnabled, fogEnd,
                 weather, gravityModifier, time, daylightCycle, weatherCycle, mobEffects, initialItems);
     }
 }

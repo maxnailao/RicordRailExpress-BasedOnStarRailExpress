@@ -134,7 +134,13 @@ final class ApocalypseBorderParticles {
         graphics.flush();
         drawSilkRimGlow(graphics, width, height, band, mask, sealCount, globalAlpha);
 
-        if (PARTICLES.isEmpty()) return;
+        if (PARTICLES.isEmpty()) {
+            graphics.flush();
+            RenderSystem.defaultBlendFunc();
+            graphics.setColor(1F, 1F, 1F, 1F);
+            RenderSystem.disableBlend();
+            return;
+        }
 
         RenderSystem.enableBlend();
 
@@ -143,13 +149,16 @@ final class ApocalypseBorderParticles {
         drawPass(graphics, width, height, band, globalAlpha, false, statusHudBottom, skillHudTop);
 
         // Pass 2: Luminous additive particles + curved pixel trails (flames, embers, spores, soul fire, runes, gold glints)
+        graphics.flush();
         RenderSystem.blendFuncSeparate(
                 GlStateManager.SourceFactor.SRC_ALPHA, GlStateManager.DestFactor.ONE,
                 GlStateManager.SourceFactor.ONE, GlStateManager.DestFactor.ZERO);
         drawPass(graphics, width, height, band, globalAlpha, true, statusHudBottom, skillHudTop);
 
+        graphics.flush();
         RenderSystem.defaultBlendFunc();
         graphics.setColor(1F, 1F, 1F, 1F);
+        RenderSystem.disableBlend();
     }
 
     /**

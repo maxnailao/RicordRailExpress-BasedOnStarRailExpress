@@ -28,6 +28,7 @@ import java.util.ArrayList;
 public class SREReceiverRegister {
 
     public static void registerGlobalReceivers() {
+        io.wifi.starrailexpress.network.prob.Probability.receivers();
         SceneAssetNetwork.registerServerReceivers();
         io.wifi.starrailexpress.mapbackground.MapBackgroundServer.register();
         io.wifi.starrailexpress.mapsystem.editor.MapEditorNetwork.registerServerReceivers();
@@ -147,6 +148,18 @@ public class SREReceiverRegister {
         io.wifi.starrailexpress.content.title.TitleNetwork.registerReceivers();
 
         // 职业轮换系统：管理员编辑名单
+        ServerPlayNetworking.registerGlobalReceiver(io.wifi.starrailexpress.network.RoleRateUpUpdatePayload.ID,
+                (payload, context) -> {
+                    ServerPlayer player = context.player();
+                    if (!player.hasPermissions(2)) {
+                        player.displayClientMessage(Component.translatable("sre.command.permission_denied")
+                                .withStyle(ChatFormatting.RED), false);
+                        return;
+                    }
+                    boolean saved = io.wifi.starrailexpress.rateup.RoleRateUpManager.setFromJson(payload.json());
+                    player.displayClientMessage(Component.translatable(saved
+                            ? "commands.sre.rateup.updated" : "commands.sre.rateup.failed"), false);
+                });
         ServerPlayNetworking.registerGlobalReceiver(io.wifi.starrailexpress.network.RoleRosterUpdatePayload.ID,
                 (payload, context) -> {
                     ServerPlayer player = context.player();
@@ -270,7 +283,7 @@ public class SREReceiverRegister {
     }
 
     /** 把全部地图的启用状态广播给所有在线玩家（比重发 MapIntroSyncPayload 便宜得多）。 */
-    private static void broadcastMapRotation(net.minecraft.server.MinecraftServer server) {
+    public static void broadcastMapRotation(net.minecraft.server.MinecraftServer server) {
         io.wifi.starrailexpress.game.data.ServerMapConfig mapConfig =
                 io.wifi.starrailexpress.game.data.ServerMapConfig.getInstance(server);
         if (mapConfig.getMaps() == null) {

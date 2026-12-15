@@ -140,5 +140,5 @@ void main() {
         color += rimTint * rim * (0.06 + 0.09 * ambNorm);
     }
 
-    fragColor = vec4(clamp(color, 0.0, 1.0), base.a);
+    fragColor = vec4(clamp(color, 0.0, 1.0), 1.0);
 }

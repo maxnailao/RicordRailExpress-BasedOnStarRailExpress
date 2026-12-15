@@ -1,5 +1,6 @@
 package io.wifi.starrailexpress.game;
 
+import io.wifi.starrailexpress.rateup.RoleRateUpManager;
 import pro.fazeclan.river.stupid_express.role.arsonist.ArsonistIntroManager;
 
 import org.agmas.noellesroles.game.roles.killer.ma_chen_xu.SackGhostItems;
@@ -593,6 +594,7 @@ public class GameUtils {
 
     public static void stopGame(ServerLevel world) {
         SecurityCameraChunkTickets.release(world);
+        RoleRateUpManager.clearRoundPlan();
         TimeRewind.cancelAllRewinds(world.getServer());
         io.wifi.starrailexpress.progression.PendingRoleCards.cancelRound(world);
         world.players().forEach(serverPlayer -> {
@@ -1159,6 +1161,7 @@ public class GameUtils {
         world.getGameRules().getRule(GameRules.RULE_WEATHER_CYCLE).set(false, world.getServer());
         gameComponent.getGameMode().finalizeGame(world, gameComponent);
         OnGameEnd.EVENT.invoker().onGameEnd(world, gameComponent);
+        RoleRateUpManager.clearRoundPlan();
         SRE.REPLAY_MANAGER.finalizeReplay(roundEnd.getWinStatus(), roundEnd);
         // 对局结束后把完整回放时间线作为全局战绩异步保存到远端数据库（未开启 MySQL 同步时自动跳过）。
         net.exmo.sre.record.MatchRecordService.recordFinishedMatch(world);

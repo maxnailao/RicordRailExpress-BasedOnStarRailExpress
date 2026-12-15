@@ -130,11 +130,20 @@ public final class MapIntroClientCache {
         List<MapDisplayInfo> out = new ArrayList<>(candidateIds.size());
         for (String id : candidateIds) {
             MapDisplayInfo info = MAPS.get(id);
+            if (info == null && "random".equals(id)) info = randomFallback();
             if (info != null) {
                 out.add(info);
             }
         }
         return List.copyOf(out);
+    }
+
+    private static MapDisplayInfo randomFallback() {
+        return new MapDisplayInfo("random", "gui.sre.map_selector.random", "gui.sre.map_vote.random_desc",
+                0xFF4CC9F0, List.of(), false, 0, 0, 0, true, List.of(),
+                0, List.of(), List.of(), List.of(), false, false, false, false, "NONE",
+                false, false, false, false, false, false, false, false, false, false, false, false,
+                0.0F, "clear", 0.0D, 18000L, false, false, List.of(), List.of());
     }
 
     /** 当前投票候选池里权重最高的地图；没有候选信息时使用全部已登记地图。 */

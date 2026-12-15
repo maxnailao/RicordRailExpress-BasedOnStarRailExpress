@@ -1,5 +1,6 @@
 package io.wifi.starrailexpress.mixin.client.scenery;
 
+import org.agmas.noellesroles.client.StormClient;
 import com.llamalad7.mixinextras.injector.wrapoperation.Operation;
 import com.llamalad7.mixinextras.injector.wrapoperation.WrapOperation;
 import com.llamalad7.mixinextras.sugar.Local;
@@ -14,7 +15,12 @@ import org.agmas.noellesroles.init.ModEffects;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.injection.At;
 
-import java.awt.*;
+import java.awt.Color;
+import com.mojang.blaze3d.systems.RenderSystem;
+import net.minecraft.util.Mth;
+import org.spongepowered.asm.mixin.Shadow;
+import org.spongepowered.asm.mixin.injection.Inject;
+import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 
 @Mixin(FogRenderer.class)
 public class BackgroundRendererMixin {
@@ -30,19 +36,23 @@ public class BackgroundRendererMixin {
             return new Vec3(color.getRed() / 255f, color.getGreen() / 255f, color.getBlue() / 255f);
         }
 
-        // ── 暴风雪雾颜色：淡蓝白色 ──
-        if (SREClient.isBlizzardActive && SREClient.gameComponent != null && SREClient.gameComponent.isRunning()) {
-            LocalPlayer player = Minecraft.getInstance().player;
-            if (player != null) {
-                boolean isFinalBlizzard = SREClient.blizzardRemainingTicks == Integer.MAX_VALUE;
-                boolean isOutdoor = player.level().canSeeSky(player.blockPosition().above());
-                if (isFinalBlizzard || isOutdoor) {
-                    // 淡蓝白色雾（模拟暴风雪的冰冷感觉）
-                    return new Vec3(0.78f, 0.85f, 0.95f);
-                }
-            }
-        }
-
         return original.call(pos, rgbFetcher);
+    }
+
+    @Shadow private static float fogRed;
+    @Shadow private static float fogGreen;
+    @Shadow private static float fogBlue;
+
+    // 原版失明在采样后还会压暗颜色，室外风沙须在最后混色。
+    @Inject(method = "setupColor", at = @At("RETURN"))
+    private static void sre$stormColor(CallbackInfo ci) {
+        var player = Minecraft.getInstance().player;
+        float sand = StormClient.sand() * .78f;
+        float snow = StormClient.snow() * .90f;
+        if (player == null || (sand == 0 && snow == 0) || player.hasEffect(ModEffects.BLINDNESS_SICKNESS)) return;
+        fogRed = Mth.lerp(sand, Mth.lerp(snow, fogRed, .78f), .83f);
+        fogGreen = Mth.lerp(sand, Mth.lerp(snow, fogGreen, .85f), .64f);
+        fogBlue = Mth.lerp(sand, Mth.lerp(snow, fogBlue, .95f), .39f);
+        RenderSystem.clearColor(fogRed, fogGreen, fogBlue, 0);
     }
 }

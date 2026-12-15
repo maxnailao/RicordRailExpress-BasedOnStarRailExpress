@@ -33,6 +33,7 @@ import org.agmas.noellesroles.packet.MapStatusBarSyncS2CPacket;
 import org.agmas.noellesroles.role.ModRoles;
 import pro.fazeclan.river.stupid_express.constants.SEItems;
 
+import java.util.EnumMap;
 import java.util.HashMap;
 import java.util.Iterator;
 import java.util.Map;
@@ -42,7 +43,7 @@ public final class MapStatusBarRuntime {
     public static final int MAX_VALUE = 20;
     private static final TagKey<Item> NOELLES_DRINKS = TagKey.create(Registries.ITEM,
             ResourceLocation.fromNamespaceAndPath("noellesroles", "food_drink"));
-    private static final Map<UUID, State> STATES = new HashMap<>();
+    private static final Map<UUID, EnumMap<MapStatusBarType, State>> STATES = new HashMap<>();
 
     private MapStatusBarRuntime() {
     }
@@ -54,16 +55,16 @@ public final class MapStatusBarRuntime {
             return;
         }
 
+        boolean paused = type != MapStatusBarType.HUNGER && BlizzardManager.paused(level);
         for (ServerPlayer player : level.players()) {
             if (!shouldTrack(player)) {
                 remove(player);
                 continue;
             }
-            State state = STATES.computeIfAbsent(player.getUUID(), id -> new State(type));
-            if (state.type != type) {
-                state.reset(type);
+            State state = state(player, type);
+            if (!paused) {
+                tickPlayer(level, player, state);
             }
-            tickPlayer(level, player, state);
             if (level.getGameTime() % 20 == 0) {
                 state.sync(player);
             }
@@ -102,17 +103,30 @@ public final class MapStatusBarRuntime {
         ServerLevel level = (ServerLevel) player.level();
         if (!isGameRunning(level)) return;
         if (delta < 0 && isColdImmune(player)) return;
-        State state = STATES.computeIfAbsent(player.getUUID(), id -> new State(MapStatusBarType.WARMTH));
-        if (state.type != MapStatusBarType.WARMTH) {
-            state.reset(MapStatusBarType.WARMTH);
+        change(player, MapStatusBarType.WARMTH, delta);
+    }
+
+    public static void forceAddThirst(ServerPlayer player, int delta) {
+        if (!isGameRunning(player.serverLevel()) || !shouldTrack(player)) return;
+        if (delta < 0 && KidnappedCCA.KEY.get(player).isKidnapped) return;
+        change(player, MapStatusBarType.THIRST, delta);
+    }
+
+    private static State state(ServerPlayer player, MapStatusBarType type) {
+        return STATES.computeIfAbsent(player.getUUID(), id -> new EnumMap<>(MapStatusBarType.class))
+                .computeIfAbsent(type, State::new);
+    }
+
+    static void switchBar(ServerLevel level, MapStatusBarType type) {
+        for (ServerPlayer player : level.players()) {
+            if (type == MapStatusBarType.NONE || !shouldTrack(player)) {
+                remove(player);
+            } else {
+                State state = state(player, type);
+                state.lastSyncedValue = -1;
+                state.sync(player);
+            }
         }
-        state.change(delta);
-        if (state.value <= 0) {
-            killByStatus(player, MapStatusBarType.WARMTH);
-            STATES.remove(player.getUUID());
-            return;
-        }
-        state.sync(player);
     }
 
     public static void addThirst(ServerPlayer player, int delta) {
@@ -131,7 +145,8 @@ public final class MapStatusBarRuntime {
         if (!isGameRunning(level) || currentStatusBar(level) != MapStatusBarType.THIRST || !shouldTrack(player)) {
             return;
         }
-        State state = STATES.get(player.getUUID());
+        var bars = STATES.get(player.getUUID());
+        State state = bars == null ? null : bars.get(MapStatusBarType.THIRST);
         if (state == null || state.type != MapStatusBarType.THIRST) {
             return;
         }
@@ -166,17 +181,18 @@ public final class MapStatusBarRuntime {
         if (!isGameRunning(level) || currentStatusBar(level) != type || !shouldTrack(player)) {
             return;
         }
-        State state = STATES.computeIfAbsent(player.getUUID(), id -> new State(type));
-        if (state.type != type) {
-            state.reset(type);
-        }
+        change(player, type, delta);
+    }
+
+    private static void change(ServerPlayer player, MapStatusBarType type, int delta) {
+        State state = state(player, type);
         state.change(delta);
         if (state.value <= 0) {
             killByStatus(player, type);
             STATES.remove(player.getUUID());
             return;
         }
-        state.sync(player);
+        if (currentStatusBar(player.serverLevel()) == type) state.sync(player);
     }
 
     private static boolean isColdImmune(ServerPlayer player) {
@@ -257,7 +273,7 @@ public final class MapStatusBarRuntime {
 
     private static void tickThirst(ServerPlayer player, State state) {
         // 被绑匪绑住的人质无法喝水，被绑期间冻结口渴值，不再按时间/暴晒/奔跑扣减，避免被绑着渴死。
-        if (KidnappedCCA.KEY.get(player).isKidnapped) {
+        if (BlizzardManager.isSandstormActive() || KidnappedCCA.KEY.get(player).isKidnapped) {
             return;
         }
         if (player.level().canSeeSky(player.blockPosition())) {
@@ -341,6 +357,10 @@ public final class MapStatusBarRuntime {
                 && player.gameMode.getGameModeForPlayer() == GameType.ADVENTURE;
     }
 
+    static void forget(ServerPlayer player) {
+        STATES.remove(player.getUUID());
+    }
+
     private static void remove(ServerPlayer player) {
         if (STATES.remove(player.getUUID()) != null) {
             ServerPlayNetworking.send(player,
@@ -419,7 +439,7 @@ public final class MapStatusBarRuntime {
     }
 
     private static final class State {
-        private MapStatusBarType type;
+        private final MapStatusBarType type;
         private int value = MAX_VALUE;
         private int lastSyncedValue = -1;
         private MapStatusBarType lastSyncedType = null;
@@ -434,14 +454,6 @@ public final class MapStatusBarRuntime {
 
         private State(MapStatusBarType type) {
             this.type = type;
-        }
-
-        private void reset(MapStatusBarType type) {
-            this.type = type;
-            this.value = MAX_VALUE;
-            this.lastSyncedValue = -1;
-            this.lastSyncedType = null;
-            clearTimers();
         }
 
         private void clearTimers() {

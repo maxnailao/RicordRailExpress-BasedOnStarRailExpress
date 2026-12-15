@@ -1,4 +1,6 @@
 {
+  "map_intro.property.sandstorm": "沙塵暴期間視野受限，露天行動變慢，每 2 秒流失 1 點水分。",
+  "map_intro.property.bigsnowsnow": "暴風雪期間，室外每 2 秒額外流失 1 點體溫。",
   "key.noellesroles.map_intro": "地圖介紹",
   "map_intro.title": "地圖介紹",
   "map_intro.search": "搜索地圖 / 方塊 / 詞典",

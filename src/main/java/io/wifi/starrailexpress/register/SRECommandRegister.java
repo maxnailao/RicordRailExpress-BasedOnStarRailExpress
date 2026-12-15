@@ -34,6 +34,12 @@ public class SRECommandRegister {
         StreamingSpectatorCommand.registerEvents();
         ScheduleManager.registerEvents();
         CommandRegistrationCallback.EVENT.register(((dispatcher, registryAccess, environment) -> {
+            var prob = net.minecraft.commands.Commands.literal("sre:prob").requires(s -> s.hasPermission(2))
+                    .executes(c -> io.wifi.starrailexpress.network.prob.Probability.open(c.getSource().getPlayerOrException(), 0, true));
+            var tabs = java.util.List.of("roles", "modifiers", "maps");
+            for (String tab : tabs) prob.then(net.minecraft.commands.Commands.literal(tab)
+                    .executes(c -> io.wifi.starrailexpress.network.prob.Probability.open(c.getSource().getPlayerOrException(), tabs.indexOf(tab), true)));
+            dispatcher.register(prob);
             ServerUtilsCommands.register(dispatcher,registryAccess,environment);
 			ModWhitelistCommand.registerGlobal(dispatcher);
             SREHelpCommand.register(dispatcher);
@@ -85,6 +91,7 @@ public class SRECommandRegister {
             AdminManageCommand.register(dispatcher);
             io.wifi.starrailexpress.content.command.OfflineCardsCommand.register(dispatcher);
             io.wifi.starrailexpress.content.command.RoleRosterCommand.register(dispatcher);
+            io.wifi.starrailexpress.content.command.RoleRateUpCommand.register(dispatcher);
             io.wifi.starrailexpress.content.command.PlushCommand.register(dispatcher);
             PlayerInventoryCommand.register(dispatcher);
             StreamingSpectatorCommand.register(dispatcher);

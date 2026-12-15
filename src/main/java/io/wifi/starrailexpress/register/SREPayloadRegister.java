@@ -25,6 +25,7 @@ public class SREPayloadRegister {
             return;
         }
         registered = true;
+        io.wifi.starrailexpress.network.prob.Probability.types();
         SceneAssetNetwork.registerPayloadTypes();
         io.wifi.starrailexpress.mapbackground.MapBackgroundNetwork.register();
         PayloadTypeRegistry.playS2C().register(
@@ -121,6 +122,8 @@ public class SREPayloadRegister {
         PayloadTypeRegistry.playS2C().register(RemoveStatusBarPayload.ID, RemoveStatusBarPayload.CODEC);
         PayloadTypeRegistry.playC2S().register(AdminInspectRequestC2SPayload.ID, AdminInspectRequestC2SPayload.CODEC);
         PayloadTypeRegistry.playS2C().register(AdminInspectS2CPayload.ID, AdminInspectS2CPayload.CODEC);
+        // 管理员后台：快捷语音群聊（隐藏群组）
+        PayloadTypeRegistry.playC2S().register(AdminVoiceGroupC2SPayload.ID, AdminVoiceGroupC2SPayload.CODEC);
         PayloadTypeRegistry.playS2C().register(TriggerStatusBarPayload.ID, TriggerStatusBarPayload.CODEC);
         PayloadTypeRegistry.playS2C().register(io.wifi.starrailexpress.network.CustomItemCooldownS2CPayload.ID,
                 io.wifi.starrailexpress.network.CustomItemCooldownS2CPayload.CODEC);
@@ -193,6 +196,12 @@ public class SREPayloadRegister {
                 net.exmo.sre.planecrash.PlaneCrashTremorPayload.CODEC);
         PayloadTypeRegistry.playC2S().register(io.wifi.starrailexpress.network.RoleRosterUpdatePayload.ID,
                 io.wifi.starrailexpress.network.RoleRosterUpdatePayload.CODEC);
+        PayloadTypeRegistry.playC2S().register(io.wifi.starrailexpress.network.RoleRateUpUpdatePayload.ID,
+                io.wifi.starrailexpress.network.RoleRateUpUpdatePayload.CODEC);
+        PayloadTypeRegistry.playS2C().register(io.wifi.starrailexpress.network.RoleRateUpSyncPayload.ID,
+                io.wifi.starrailexpress.network.RoleRateUpSyncPayload.CODEC);
+        PayloadTypeRegistry.playS2C().register(io.wifi.starrailexpress.network.OpenRoleRateUpScreenPayload.ID,
+                io.wifi.starrailexpress.network.OpenRoleRateUpScreenPayload.CODEC);
         PayloadTypeRegistry.playS2C().register(ShowSelectedMapUIPayload.ID, ShowSelectedMapUIPayload.CODEC);
         PayloadTypeRegistry.playS2C().register(MapVotingResultsPayload.TYPE, MapVotingResultsPayload.CODEC);
         PayloadTypeRegistry.playS2C().register(CloseUiPayload.ID, CloseUiPayload.CODEC);

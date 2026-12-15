@@ -38,7 +38,7 @@ public class NRCommandRegister {
         org.agmas.noellesroles.commands.InfectedCommand.register();
 
         // 强制停止暴风雪指令
-        StopSnowCommand.register();
+        StormCommands.register();
 
         // 旁观者小游戏掌机面板指令
         SpectorLittleGamesCommand.register();

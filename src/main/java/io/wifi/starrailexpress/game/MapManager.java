@@ -384,8 +384,10 @@ public class MapManager {
             if (jsonObject.has("sandEnabled")) {
                 areas.areasSettings.sandEnabled = jsonObject.get("sandEnabled").getAsBoolean();
             }
-            // 加载暴风雪机制配置（默认关闭）
-            // 旧版格式兼容
+            // 旧版地图顶层开关优先于 settings。
+            if (jsonObject.has("sandstormEnabled")) {
+                areas.areasSettings.sandstormEnabled = jsonObject.get("sandstormEnabled").getAsBoolean();
+            }
             if (jsonObject.has("bigsnowsnow")) {
                 areas.areasSettings.bigsnowsnow = jsonObject.get("bigsnowsnow").getAsBoolean();
             }
@@ -453,8 +455,10 @@ public class MapManager {
                 areas.areasSettings.weatherCycle = jsonObject.get("weatherCycle").getAsBoolean();
             }
 
-            // 暴风雪启用时自动启用体温状态栏
-            if (areas.areasSettings.bigsnowsnow) {
+            // 同时启用两种天气时默认显示口渴栏。
+            if (areas.areasSettings.sandstormEnabled) {
+                areas.areasSettings.mapStatusBar = io.wifi.starrailexpress.game.data.MapStatusBarType.THIRST;
+            } else if (areas.areasSettings.bigsnowsnow) {
                 areas.areasSettings.mapStatusBar = io.wifi.starrailexpress.game.data.MapStatusBarType.WARMTH;
             }
 
