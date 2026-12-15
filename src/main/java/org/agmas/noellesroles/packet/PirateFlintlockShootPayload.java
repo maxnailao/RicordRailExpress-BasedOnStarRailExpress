@@ -98,7 +98,7 @@ public record PirateFlintlockShootPayload(int target) implements CustomPacketPay
                 GameUtils.killPlayer(target, true, player, GameConstants.DeathReasons.PIRATE_FLINTLOCK);
 
                 // 80%概率掉落左轮手枪（参考强盗手枪的掉落逻辑）
-                if (!player.isCreative() && !game.isRole(player, ModRoles.EXECUTIONER)) {
+                if (!player.isCreative() && !game.isRole(player, ModRoles.EXECUTIONER) && game.isInnocent(target)) {
                     boolean shouldDrop = player.getRandom().nextFloat() <= 0.8F;
                     if (shouldDrop) {
                         if (player.getMainHandItem().is(TMMItemTags.GUNS)) {
