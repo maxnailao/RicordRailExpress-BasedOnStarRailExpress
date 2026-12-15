@@ -48,6 +48,7 @@ public class SRECommandRegister {
             GiveRoomKeyCommand.register(dispatcher);
             ListRoleInRoundCommand.register(dispatcher);
             StartCommand.register(dispatcher);
+            TutorialCommand.register(dispatcher);
             NonOPKickCommand.register(dispatcher, registryAccess);
             StopCommand.register(dispatcher);
             SetVisualCommand.register(dispatcher);

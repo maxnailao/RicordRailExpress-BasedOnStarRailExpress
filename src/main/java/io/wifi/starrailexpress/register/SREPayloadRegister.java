@@ -10,6 +10,11 @@ import io.wifi.starrailexpress.network.packet.CustomNarratorPacket;
 import io.wifi.starrailexpress.network.packet.ModVersionPacket;
 import io.wifi.starrailexpress.network.packet.SyncRoomToPlayerPayload;
 import io.wifi.starrailexpress.scenery.network.SceneAssetNetwork;
+import io.wifi.starrailexpress.tutorial.TutorialHintS2CPayload;
+import io.wifi.starrailexpress.tutorial.TutorialKeybindsDoneC2SPayload;
+import io.wifi.starrailexpress.tutorial.TutorialOpenKeybindsS2CPayload;
+import io.wifi.starrailexpress.tutorial.TutorialRoleIntroClosedC2SPayload;
+import io.wifi.starrailexpress.tutorial.TutorialSubtitleS2CPayload;
 import io.wifi.starrailexpress.util.PoisonComponentUtils;
 import net.fabricmc.fabric.api.networking.v1.PayloadTypeRegistry;
 import org.agmas.noellesroles.game.modes.fourthroom.network.*;
@@ -532,5 +537,15 @@ public class SREPayloadRegister {
         PayloadTypeRegistry.playC2S().register(
                 io.wifi.starrailexpress.event.network.EventClaimC2SPayload.ID,
                 io.wifi.starrailexpress.event.network.EventClaimC2SPayload.CODEC);
+
+        // 新手教程：字幕 / 常驻提示 / 按键设置界面 / 完成确认
+        PayloadTypeRegistry.playS2C().register(TutorialSubtitleS2CPayload.ID, TutorialSubtitleS2CPayload.CODEC);
+        PayloadTypeRegistry.playS2C().register(TutorialHintS2CPayload.ID, TutorialHintS2CPayload.CODEC);
+        PayloadTypeRegistry.playS2C().register(TutorialOpenKeybindsS2CPayload.ID,
+                TutorialOpenKeybindsS2CPayload.CODEC);
+        PayloadTypeRegistry.playC2S().register(TutorialKeybindsDoneC2SPayload.ID,
+                TutorialKeybindsDoneC2SPayload.CODEC);
+        PayloadTypeRegistry.playC2S().register(TutorialRoleIntroClosedC2SPayload.ID,
+                TutorialRoleIntroClosedC2SPayload.CODEC);
     }
 }

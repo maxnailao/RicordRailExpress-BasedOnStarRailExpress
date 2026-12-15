@@ -10,6 +10,9 @@ import io.wifi.starrailexpress.network.*;
 import io.wifi.starrailexpress.network.original.*;
 import io.wifi.starrailexpress.network.packet.ModVersionPacket;
 import io.wifi.starrailexpress.scenery.network.SceneAssetNetwork;
+import io.wifi.starrailexpress.tutorial.TutorialEventHooks;
+import io.wifi.starrailexpress.tutorial.TutorialKeybindsDoneC2SPayload;
+import io.wifi.starrailexpress.tutorial.TutorialRoleIntroClosedC2SPayload;
 import net.fabricmc.fabric.api.networking.v1.ServerPlayNetworking;
 import net.minecraft.ChatFormatting;
 import net.minecraft.network.chat.Component;
@@ -28,6 +31,14 @@ import java.util.ArrayList;
 public class SREReceiverRegister {
 
     public static void registerGlobalReceivers() {
+        // 新手教程：按键设置完成 / 职业介绍界面关闭
+        ServerPlayNetworking.registerGlobalReceiver(TutorialKeybindsDoneC2SPayload.ID,
+                (payload, context) -> context.server().execute(
+                        () -> TutorialEventHooks.onKeybindsDone(context.player())));
+        ServerPlayNetworking.registerGlobalReceiver(TutorialRoleIntroClosedC2SPayload.ID,
+                (payload, context) -> context.server().execute(
+                        () -> TutorialEventHooks.onRoleIntroClosed(context.player())));
+
         io.wifi.starrailexpress.network.prob.Probability.receivers();
         SceneAssetNetwork.registerServerReceivers();
         io.wifi.starrailexpress.mapbackground.MapBackgroundServer.register();
