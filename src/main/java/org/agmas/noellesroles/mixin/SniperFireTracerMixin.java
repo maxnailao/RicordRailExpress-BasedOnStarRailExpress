@@ -42,6 +42,6 @@ public abstract class SniperFireTracerMixin {
         ServerPlayer player = context.player();
         Entity hit = payload.targetOrShooterId() >= 0
                 ? player.serverLevel().getEntity(payload.targetOrShooterId()) : null;
-        GunTracers.broadcast(player, hit, player.getMainHandItem());
+        GunTracers.broadcastSniper(player, hit);
     }
 }

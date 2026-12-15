@@ -1936,7 +1936,22 @@ public class SREClient implements ClientModInitializer {
         }
         return (isInstinctToggleEnabled
                 && ((canUseInstinct && isPlayerAliveAndInSurvival()) || isPlayerSpectatingOrCreative()))
-                || (canUseInstinct && isHoldSpecialItem.test(player));
+                || (canUseInstinct && isHoldSpecialItem.test(player))
+                || (canUseInstinct && isPlayerAliveAndInSurvival() && isSnowHunterScopedInStance(player));
+    }
+
+    private static boolean isSnowHunterScopedInStance(Player player) {
+        if (!ScopeOverlayRenderer.isInScopeView() || player == null || gameComponent == null || !gameComponent.isRunning()) {
+            return false;
+        }
+        if (!player.getMainHandItem().is(TMMItems.SNIPER_RIFLE)) {
+            return false;
+        }
+        if (!gameComponent.isRole(player, org.agmas.noellesroles.role.ModRoles.SNOW_HUNTER)) {
+            return false;
+        }
+        var snowComp = org.agmas.noellesroles.component.ModComponents.SNOW_HUNTER.maybeGet(player).orElse(null);
+        return snowComp != null && snowComp.isSniperStance();
     }
 
     public static Object getLockedRenderDistance(boolean ultraPerfMode) {

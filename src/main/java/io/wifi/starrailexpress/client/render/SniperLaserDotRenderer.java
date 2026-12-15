@@ -55,11 +55,22 @@ public class SniperLaserDotRenderer {
     private static final double MAX_LASER_RANGE = 200.0;
     private static final int MAX_BARRIER_SKIPS = 8;
     private static final int CIRCLE_SEGMENTS = 14;
+    private static final float[] CIRCLE_COS = new float[CIRCLE_SEGMENTS + 1];
+    private static final float[] CIRCLE_SIN = new float[CIRCLE_SEGMENTS + 1];
+
+    static {
+        for (int i = 0; i <= CIRCLE_SEGMENTS; i++) {
+            double a = (Math.PI * 2.0 * i) / CIRCLE_SEGMENTS;
+            CIRCLE_COS[i] = (float) Math.cos(a);
+            CIRCLE_SIN[i] = (float) Math.sin(a);
+        }
+    }
 
     private static final Set<UUID> REMOTE_AIMING_PLAYERS = ConcurrentHashMap.newKeySet();
     private static boolean registered = false;
 
-    private record LaserTrace(Vec3 muzzlePos, Vec3 hitPos, Vec3 rayDir, boolean isLocalShooter, boolean hitEntity) {}
+    private record LaserTrace(Vec3 muzzlePos, Vec3 scopePos, Vec3 hitPos, Vec3 rayDir,
+            boolean isLocalShooter, boolean hitEntity, boolean snowHunterSniperStance, Player shooter) {}
 
     public static void register() {
         if (registered) {
@@ -81,6 +92,22 @@ public class SniperLaserDotRenderer {
 
     public static void clear() {
         REMOTE_AIMING_PLAYERS.clear();
+    }
+
+    /** 供客户端渲染判断指定玩家当前是否处于狙击枪开镜瞄准状态（本人与远端玩家均适用）。 */
+    public static boolean isPlayerAiming(Player player) {
+        if (player == null || !player.isAlive() || player.isSpectator()) {
+            return false;
+        }
+        Minecraft client = Minecraft.getInstance();
+        boolean aiming = (client != null && player == client.player)
+                ? ScopeOverlayRenderer.isWantScoped()
+                : REMOTE_AIMING_PLAYERS.contains(player.getUUID());
+        if (!aiming) {
+            return false;
+        }
+        ItemStack mainHand = player.getMainHandItem();
+        return mainHand.is(TMMItems.SNIPER_RIFLE) && SniperRifleItem.hasScopeAttached(mainHand);
     }
 
     private static void render(WorldRenderContext context) {
@@ -235,6 +262,64 @@ public class SniperLaserDotRenderer {
                     }
                 }
             }
+
+            // 3. 雪原猎手「狙击姿态」开镜反光：远处玩家正视狙击手时，在瞄准镜物镜处渲染明显的星芒光学反光
+            if (!trace.isLocalShooter && trace.snowHunterSniperStance) {
+                Vec3 scopePos = trace.scopePos;
+                Vec3 camToScope = scopePos.subtract(camPos);
+                double distToScope = camToScope.length();
+                if (distToScope > 6.0) {
+                    Vec3 camToScopeDir = camToScope.scale(1.0 / distToScope);
+                    double viewerFacingScope = camLook.dot(camToScopeDir);
+                    double scopeFacingViewer = trace.rayDir.dot(camToScopeDir.scale(-1.0));
+
+                    // 距离越远越明显（6m 起显，14m 达满亮度）；观察者正视狙击手且位于物镜前向半球内时高亮闪耀
+                    float distFactor = smoothstep(6.0f, 14.0f, (float) distToScope);
+                    float facingFactor = smoothstep(0.68f, 0.94f, (float) viewerFacingScope);
+                    float lensAngleFactor = smoothstep(-0.05f, 0.55f, (float) scopeFacingViewer);
+                    float glintIntensity = distFactor * facingFactor * lensAngleFactor;
+
+                    if (glintIntensity > 0.02f && hasScopeLineOfSight(level, camPos, scopePos, trace.shooter)) {
+                        float shimmer = 0.88f + 0.12f * Mth.sin((System.currentTimeMillis() % 6283L) * 0.021f);
+                        float baseSize = (float) Mth.clamp(0.18 + distToScope * 0.0115, 0.18, 1.85);
+                        Vec3 flareWorldPos = scopePos.subtract(camToScopeDir.scale(0.08));
+
+                        poseStack.pushPose();
+                        poseStack.translate(flareWorldPos.x - camPos.x, flareWorldPos.y - camPos.y, flareWorldPos.z - camPos.z);
+                        poseStack.mulPose(context.camera().rotation());
+                        Matrix4f flareMatrix = poseStack.last().pose();
+
+                        // 外层冷青白光学晕（在雪地与暗景下都具高对比度）
+                        addGlowDisc(builder, flareMatrix, baseSize * 2.15f * shimmer,
+                                0.68f, 0.92f, 1.0f, 0.40f * glintIntensity, 0.0f);
+                        // 中层白金炫光核
+                        addGlowDisc(builder, flareMatrix, baseSize * 1.05f * shimmer,
+                                1.0f, 0.98f, 0.84f, 0.82f * glintIntensity, 0.0f);
+                        // 中心纯白强光点
+                        addGlowDisc(builder, flareMatrix, baseSize * 0.42f,
+                                1.0f, 1.0f, 1.0f, Math.min(1.0f, 1.0f * glintIntensity), 0.25f * glintIntensity);
+
+                        // 经典横向宽幅电影级狙击镜拉丝反光（主十字 + 45° 斜星芒）
+                        addFlareSpike(builder, flareMatrix, 1.0f, 0.0f,
+                                baseSize * 3.85f * shimmer, baseSize * 0.22f,
+                                0.88f, 0.97f, 1.0f, 0.95f * glintIntensity, 0.0f);
+                        addFlareSpike(builder, flareMatrix, 0.0f, 1.0f,
+                                baseSize * 2.35f * shimmer, baseSize * 0.16f,
+                                0.90f, 0.97f, 1.0f, 0.85f * glintIntensity, 0.0f);
+
+                        float diag = 0.70710678f;
+                        addFlareSpike(builder, flareMatrix, diag, diag,
+                                baseSize * 1.70f * shimmer, baseSize * 0.11f,
+                                0.76f, 0.94f, 1.0f, 0.68f * glintIntensity, 0.0f);
+                        addFlareSpike(builder, flareMatrix, -diag, diag,
+                                baseSize * 1.70f * shimmer, baseSize * 0.11f,
+                                0.76f, 0.94f, 1.0f, 0.68f * glintIntensity, 0.0f);
+
+                        poseStack.popPose();
+                        hasGeometry = true;
+                    }
+                }
+            }
         }
 
         if (hasGeometry) {
@@ -291,19 +376,76 @@ public class SniperLaserDotRenderer {
 
     private static void addGlowDisc(BufferBuilder builder, Matrix4f matrix, float radius,
             float r, float g, float b, float centerAlpha, float edgeAlpha) {
-        float step = (float) (Math.PI * 2.0 / CIRCLE_SEGMENTS);
         for (int i = 0; i < CIRCLE_SEGMENTS; i++) {
-            float a0 = i * step;
-            float a1 = (i + 1) * step;
-            float x0 = Mth.cos(a0) * radius;
-            float y0 = Mth.sin(a0) * radius;
-            float x1 = Mth.cos(a1) * radius;
-            float y1 = Mth.sin(a1) * radius;
+            float x0 = CIRCLE_COS[i] * radius;
+            float y0 = CIRCLE_SIN[i] * radius;
+            float x1 = CIRCLE_COS[i + 1] * radius;
+            float y1 = CIRCLE_SIN[i + 1] * radius;
 
             builder.addVertex(matrix, 0.0f, 0.0f, 0.0f).setColor(r, g, b, centerAlpha);
             builder.addVertex(matrix, x0, y0, 0.0f).setColor(r, g, b, edgeAlpha);
             builder.addVertex(matrix, x1, y1, 0.0f).setColor(r, g, b, edgeAlpha);
         }
+    }
+
+    /** 绘制中心亮、两端渐隐的星芒光针（用于狙击镜光学反光十字/斜芒）。 */
+    private static void addFlareSpike(BufferBuilder builder, Matrix4f matrix,
+            float dirX, float dirY, float halfLength, float halfWidth,
+            float r, float g, float b, float centerAlpha, float tipAlpha) {
+        float perpX = -dirY * halfWidth;
+        float perpY = dirX * halfWidth;
+        float tipX = dirX * halfLength;
+        float tipY = dirY * halfLength;
+
+        // 正方向尖端（两个三角形）
+        builder.addVertex(matrix, 0.0f, 0.0f, 0.0f).setColor(1.0f, 1.0f, 1.0f, centerAlpha);
+        builder.addVertex(matrix, perpX, perpY, 0.0f).setColor(r, g, b, tipAlpha);
+        builder.addVertex(matrix, tipX, tipY, 0.0f).setColor(r, g, b, tipAlpha);
+
+        builder.addVertex(matrix, 0.0f, 0.0f, 0.0f).setColor(1.0f, 1.0f, 1.0f, centerAlpha);
+        builder.addVertex(matrix, tipX, tipY, 0.0f).setColor(r, g, b, tipAlpha);
+        builder.addVertex(matrix, -perpX, -perpY, 0.0f).setColor(r, g, b, tipAlpha);
+
+        // 反方向尖端（两个三角形）
+        builder.addVertex(matrix, 0.0f, 0.0f, 0.0f).setColor(1.0f, 1.0f, 1.0f, centerAlpha);
+        builder.addVertex(matrix, -perpX, -perpY, 0.0f).setColor(r, g, b, tipAlpha);
+        builder.addVertex(matrix, -tipX, -tipY, 0.0f).setColor(r, g, b, tipAlpha);
+
+        builder.addVertex(matrix, 0.0f, 0.0f, 0.0f).setColor(1.0f, 1.0f, 1.0f, centerAlpha);
+        builder.addVertex(matrix, -tipX, -tipY, 0.0f).setColor(r, g, b, tipAlpha);
+        builder.addVertex(matrix, perpX, perpY, 0.0f).setColor(r, g, b, tipAlpha);
+    }
+
+    /** 校验观察者相机到狙击镜之间是否存在视线遮挡（跳过透明屏障与灯光方块，避免隔墙穿出反光）。 */
+    private static boolean hasScopeLineOfSight(Level level, Vec3 camPos, Vec3 scopePos, Player shooter) {
+        Vec3 delta = scopePos.subtract(camPos);
+        double totalDist = delta.length();
+        if (totalDist < 0.2) {
+            return true;
+        }
+        Vec3 dir = delta.scale(1.0 / totalDist);
+        Vec3 clipStart = camPos;
+        double targetDistSqr = Math.max(0.0, (totalDist - 0.35) * (totalDist - 0.35));
+
+        for (int skip = 0; skip < MAX_BARRIER_SKIPS; skip++) {
+            BlockHitResult hit = level.clip(new ClipContext(
+                    clipStart, scopePos, ClipContext.Block.VISUAL, ClipContext.Fluid.NONE, shooter));
+            if (hit.getType() == HitResult.Type.MISS) {
+                return true;
+            }
+            if (hit.getLocation().distanceToSqr(camPos) >= targetDistSqr) {
+                return true;
+            }
+            if (isBarrierBlock(level, hit.getBlockPos())) {
+                clipStart = hit.getLocation().add(dir.scale(0.2));
+                if (clipStart.distanceToSqr(camPos) >= targetDistSqr) {
+                    return true;
+                }
+                continue;
+            }
+            return false;
+        }
+        return false;
     }
 
     private static float smoothstep(float edge0, float edge1, float x) {
@@ -316,11 +458,15 @@ public class SniperLaserDotRenderer {
         Vec3 dir = shooter.getViewVector(partialTick).normalize();
         Vec3 end = eye.add(dir.scale(MAX_LASER_RANGE));
 
-        // 估算持枪枪口位置（用于他人视角的红外线束起点）
+        // 估算持枪枪口与瞄准镜物镜位置（用于他人视角的红外线束与狙击镜反光）
         Vec3 up = new Vec3(0.0, 1.0, 0.0);
         Vec3 right = dir.cross(up);
         right = right.lengthSqr() > 1.0E-6 ? right.normalize() : new Vec3(1.0, 0.0, 0.0);
-        Vec3 muzzlePos = eye.add(dir.scale(0.68)).add(right.scale(0.16)).add(0.0, -0.14, 0.0);
+        boolean snowHunterSniperStance = org.agmas.noellesroles.client.SnowHunterCamouflageManager.isInSniperStance(shooter);
+        Vec3 muzzlePos = snowHunterSniperStance
+                ? eye.add(dir.scale(0.88)).add(right.scale(0.14)).add(0.0, -0.04, 0.0)
+                : eye.add(dir.scale(0.68)).add(right.scale(0.16)).add(0.0, -0.14, 0.0);
+        Vec3 scopePos = eye.add(dir.scale(0.54)).add(right.scale(0.14)).add(0.0, 0.05, 0.0);
 
         // 1. 方块射线检测（穿透空气屏障/灯光方块，与 SniperProjectileUtil 一致）
         Vec3 clipStart = eye;
@@ -345,13 +491,30 @@ public class SniperLaserDotRenderer {
             break;
         }
 
-        // 2. 精确实体包围盒求交（直接使用 AABB.clip 获取实际命中的身体部位坐标，而非 entity.position() 脚底！）
+        // 2. 精确实体包围盒求交（先做快速射线垂直距离初筛，避免远距开镜时对大量无关实体做 AABB 分配与求交）
         Vec3 traceEnd = blockHitPos != null ? blockHitPos : end;
+        double maxTraceDist = Math.sqrt(closestDistSqr);
         AABB searchBox = shooter.getBoundingBox().expandTowards(traceEnd.subtract(eye)).inflate(1.0);
         Vec3 entityHitPos = null;
 
         for (Entity candidate : level.getEntities(shooter, searchBox,
                 e -> e != shooter && e.isAlive() && !e.isSpectator() && e.isPickable())) {
+            // 快速点到射线投影剪枝：跳过明显偏离视线轴线的实体
+            double rx = candidate.getX() - eye.x;
+            double ry = (candidate.getY() + candidate.getBbHeight() * 0.5) - eye.y;
+            double rz = candidate.getZ() - eye.z;
+            double proj = rx * dir.x + ry * dir.y + rz * dir.z;
+            if (proj < -1.5 || proj > maxTraceDist + 1.5) {
+                continue;
+            }
+            double px = rx - dir.x * proj;
+            double py = ry - dir.y * proj;
+            double pz = rz - dir.z * proj;
+            double rad = Math.max(candidate.getBbWidth(), candidate.getBbHeight()) + 0.75;
+            if (px * px + py * py + pz * pz > rad * rad) {
+                continue;
+            }
+
             // 按当前渲染帧插值平移实体包围盒，消除移动目标的滞后
             Vec3 lerpedPos = candidate.getPosition(partialTick);
             Vec3 delta = lerpedPos.subtract(candidate.position());
@@ -362,21 +525,25 @@ public class SniperLaserDotRenderer {
                 double d2 = eye.distanceToSqr(clip.get());
                 if (d2 < closestDistSqr) {
                     closestDistSqr = d2;
+                    maxTraceDist = Math.sqrt(d2);
                     entityHitPos = clip.get();
                 }
             } else if (box.contains(eye)) {
                 closestDistSqr = 0.0;
+                maxTraceDist = 0.0;
                 entityHitPos = eye.add(dir.scale(0.25));
             }
         }
 
         if (entityHitPos != null) {
-            return new LaserTrace(muzzlePos, entityHitPos.subtract(dir.scale(0.015)), dir, isLocal, true);
+            return new LaserTrace(muzzlePos, scopePos, entityHitPos.subtract(dir.scale(0.015)), dir, isLocal, true,
+                    snowHunterSniperStance, shooter);
         }
         if (blockHitPos != null) {
-            return new LaserTrace(muzzlePos, blockHitPos.subtract(dir.scale(0.02)), dir, isLocal, false);
+            return new LaserTrace(muzzlePos, scopePos, blockHitPos.subtract(dir.scale(0.02)), dir, isLocal, false,
+                    snowHunterSniperStance, shooter);
         }
-        return new LaserTrace(muzzlePos, null, dir, isLocal, false);
+        return new LaserTrace(muzzlePos, scopePos, null, dir, isLocal, false, snowHunterSniperStance, shooter);
     }
 
     private static boolean isBarrierBlock(Level level, BlockPos pos) {

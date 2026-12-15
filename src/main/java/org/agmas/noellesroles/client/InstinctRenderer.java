@@ -1456,16 +1456,29 @@ public class InstinctRenderer {
                             }
                         }
                     }
-                    // 雪原猎手直觉：未开技能10格范围，开技能全图，统一金黄色边框
+                    // 雪原猎手直觉：
+                    // - 狙击姿态下开启狙击枪瞄准镜：直接采用强盗同款透视视野（杀手阵营与杀手中立阵营队友无距离限制且按阵营配色显示，其余玩家10格内；若同时开启雷达则全图）
+                    // - 常规状态：未开雷达技能10格范围，开雷达技能全图，统一金黄色边框
                     if (SREClient.gameComponent.isRole(self, ModRoles.SNOW_HUNTER)) {
                         var snowComp = ModComponents.SNOW_HUNTER.maybeGet(self).orElse(null);
                         boolean skillActive = snowComp != null && snowComp.isSkillActive();
+                        boolean scopedInSniperStance = snowComp != null && snowComp.isSniperStance()
+                                && io.wifi.starrailexpress.client.gui.ScopeOverlayRenderer.isInScopeView()
+                                && self.getMainHandItem().is(TMMItems.SNIPER_RIFLE);
 
-                        if (!skillActive && target_player.distanceTo(self) >= 10) {
-                            return -2;
+                        if (scopedInSniperStance) {
+                            if (target_role != null && SREClient.gameComponent.isKillerTeamRole(target_role)) {
+                                // 杀手阵营与杀手中立阵营队友：无距离限制，直接走下方与强盗一致的杀手直觉染色逻辑
+                            } else if (!skillActive && target_player.distanceTo(self) >= 10) {
+                                return -2;
+                            }
+                        } else {
+                            if (!skillActive && target_player.distanceTo(self) >= 10) {
+                                return -2;
+                            }
+
+                            return new Color(255, 215, 0).getRGB();
                         }
-
-                        return new Color(255, 215, 0).getRGB();
                     }
 
 

@@ -100,7 +100,9 @@ public class SniperRifleItem extends Item implements HeldLikeRevolver {
             } else {
                 ClientPlayNetworking.send(new SniperShootPayload(SniperShootPayload.Action.SHOOT, -1));
             }
-            user.setXRot(user.getXRot() - 4);
+            if (!org.agmas.noellesroles.client.SnowHunterCamouflageManager.isInSniperStance(user)) {
+                user.setXRot(user.getXRot() - 4);
+            }
             spawnHandParticle();
             if (!user.isCreative()) {
                 user.getCooldowns().addCooldown(stack.getItem(), 80);

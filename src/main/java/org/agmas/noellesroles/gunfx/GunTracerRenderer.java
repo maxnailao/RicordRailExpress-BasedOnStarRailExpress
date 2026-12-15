@@ -1,12 +1,23 @@
 package org.agmas.noellesroles.gunfx;
 
+import com.mojang.blaze3d.platform.GlStateManager;
+import com.mojang.blaze3d.systems.RenderSystem;
+import com.mojang.blaze3d.vertex.BufferBuilder;
+import com.mojang.blaze3d.vertex.BufferUploader;
 import com.mojang.blaze3d.vertex.DefaultVertexFormat;
 import com.mojang.blaze3d.vertex.PoseStack;
+import com.mojang.blaze3d.vertex.Tesselator;
 import com.mojang.blaze3d.vertex.VertexConsumer;
 import com.mojang.blaze3d.vertex.VertexFormat;
+import io.wifi.starrailexpress.SRE;
+import io.wifi.starrailexpress.index.TMMItems;
+import io.wifi.starrailexpress.util.JianshouzheSkinHandler;
+import io.wifi.starrailexpress.util.ShengxuanSkinHandler;
+import io.wifi.starrailexpress.util.XueyujihaiSkinHandler;
 import net.fabricmc.fabric.api.client.model.loading.v1.FabricBakedModelManager;
 import net.fabricmc.fabric.api.client.rendering.v1.WorldRenderContext;
 import net.minecraft.client.Minecraft;
+import net.minecraft.client.renderer.GameRenderer;
 import net.minecraft.client.renderer.LightTexture;
 import net.minecraft.client.renderer.MultiBufferSource;
 import net.minecraft.client.renderer.RenderStateShard;
@@ -15,16 +26,21 @@ import net.minecraft.client.renderer.Sheets;
 import net.minecraft.client.renderer.block.model.BakedQuad;
 import net.minecraft.client.renderer.texture.OverlayTexture;
 import net.minecraft.client.resources.model.BakedModel;
+import net.minecraft.core.Direction;
 import net.minecraft.resources.ResourceLocation;
+import net.minecraft.util.Mth;
 import net.minecraft.util.RandomSource;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.level.ClipContext;
+import net.minecraft.world.level.Level;
+import net.minecraft.world.level.block.state.BlockState;
+import net.minecraft.world.phys.BlockHitResult;
+import net.minecraft.world.phys.HitResult;
 import net.minecraft.world.phys.Vec3;
-import io.wifi.starrailexpress.SRE;
-import io.wifi.starrailexpress.util.ShengxuanSkinHandler;
-import io.wifi.starrailexpress.util.JianshouzheSkinHandler;
-import io.wifi.starrailexpress.util.XueyujihaiSkinHandler;
+import org.agmas.noellesroles.client.SnowHunterCamouflageManager;
+import org.joml.Matrix4f;
 import org.joml.Quaternionf;
 import org.joml.Vector3f;
 
@@ -34,18 +50,28 @@ import java.util.List;
 import java.util.OptionalDouble;
 
 /**
- * 枪械射击轨迹渲染。除默认黄色外，按射手皮肤切换特殊弹道：
- * 圣宣＝黑白交替；坚守者之怒＝监守者咆哮射线（青/暗青交替）。
+ * 枪械射击轨迹渲染：
+ * <ul>
+ *   <li>普通枪械：默认黄色或按枪皮切换（圣宣黑白交替 / 坚守者咆哮青线 / 血狱棘骸 3D 荆棘）；</li>
+ *   <li>狙击枪：专属高能超音速弹道（炙白核心弹头拉丝 + 渐散音爆雾气尾流 + 枪口双环冲击波 + 命中墙面焦黑弹孔/余烬与玻璃蛛网裂纹）。</li>
+ * </ul>
  */
 public final class GunTracerRenderer {
     private static final int LIFE_TICKS = 8;
+    private static final int SNIPER_LIFE_TICKS = 18;
+    private static final int IMPACT_LIFE_TICKS = 120;
+    private static final int MAX_IMPACT_DECALS = 48;
+
     private static final List<Tracer> TRACERS = new ArrayList<>();
+    private static final List<ImpactDecal> IMPACT_DECALS = new ArrayList<>();
 
     private static final int STYLE_NORMAL = 0;
     private static final int STYLE_BLACK_WHITE = 1;
     private static final int STYLE_ROAR = 2;
     /** 血狱棘骸（传承枪皮）：三段荆棘模型沿弹道排列，全红。 */
     private static final int STYLE_THORN = 3;
+    /** 狙击枪专属超音速光学弹道。 */
+    private static final int STYLE_SNIPER = 4;
 
     private static final ResourceLocation THORN_MODEL_ID = SRE.id("item/xueyu_tracer_thorn");
     private static final RandomSource THORN_RANDOM = RandomSource.create(42L);
@@ -65,7 +91,10 @@ public final class GunTracerRenderer {
                     .setDepthTestState(RenderStateShard.LEQUAL_DEPTH_TEST)
                     .createCompositeState(false));
 
-    private record Tracer(Vec3 from, Vec3 to, long expireGameTime, int style) {
+    private record Tracer(Vec3 from, Vec3 to, long startGameTime, long expireGameTime, int style, boolean snowAccent) {
+    }
+
+    private record ImpactDecal(Vec3 pos, Direction face, boolean glass, long startGameTime, long expireGameTime, long seed) {
     }
 
     private GunTracerRenderer() {
@@ -87,14 +116,20 @@ public final class GunTracerRenderer {
             return;
         }
         view = view.normalize();
-        Vec3 side = view.cross(new Vec3(0, 1, 0)).normalize();
-        Vec3 from = eye.add(view.scale(0.6D)).add(side.scale(0.12D)).add(0, -0.18D, 0);
+        Vec3 upRef = Math.abs(view.y) > 0.98D ? new Vec3(1.0D, 0.0D, 0.0D) : new Vec3(0.0D, 1.0D, 0.0D);
+        Vec3 side = view.cross(upRef).normalize();
+
+        boolean proneSniper = shooter instanceof Player p && SnowHunterCamouflageManager.isInSniperStance(p);
+        Vec3 from = proneSniper
+                ? eye.add(view.scale(0.88D)).add(side.scale(0.14D)).add(0.0D, -0.02D, 0.0D)
+                : eye.add(view.scale(0.6D)).add(side.scale(0.12D)).add(0.0D, -0.18D, 0.0D);
 
         if (packet.smoke()) {
             io.wifi.starrailexpress.content.item.SniperRifleItem.spawnSmokeTrail(client.level, from, to);
         }
 
         int style = STYLE_NORMAL;
+        boolean snowAccent = proneSniper;
         if (shooter instanceof Player p) {
             ItemStack held = p.getMainHandItem();
             if (ShengxuanSkinHandler.hasShengxuanSkinEquipped(p, held)) {
@@ -103,30 +138,84 @@ public final class GunTracerRenderer {
                 style = STYLE_ROAR;
             } else if (XueyujihaiSkinHandler.hasSkinEquipped(p, held)) {
                 style = STYLE_THORN;
+            } else if (held.is(TMMItems.SNIPER_RIFLE)) {
+                style = STYLE_SNIPER;
             }
         }
-        TRACERS.add(new Tracer(from, to, client.level.getGameTime() + LIFE_TICKS, style));
+
+        long now = client.level.getGameTime();
+        int life = style == STYLE_SNIPER ? SNIPER_LIFE_TICKS : LIFE_TICKS;
+        TRACERS.add(new Tracer(from, to, now, now + life, style, snowAccent));
+
+        // 狙击枪命中墙面/玻璃时记录 3D 表面弹孔/裂纹贴花
+        if (style == STYLE_SNIPER) {
+            trySpawnImpactDecal(client.level, shooter, to, view, now);
+        }
+    }
+
+    private static void trySpawnImpactDecal(Level level, Entity shooter, Vec3 to, Vec3 viewDir, long now) {
+        Vec3 probeStart = to.subtract(viewDir.scale(0.35D));
+        Vec3 probeEnd = to.add(viewDir.scale(0.35D));
+        BlockHitResult hit = level.clip(new ClipContext(
+                probeStart, probeEnd, ClipContext.Block.COLLIDER, ClipContext.Fluid.NONE, shooter));
+        if (hit.getType() != HitResult.Type.BLOCK) {
+            return;
+        }
+        if (GunTracers.isBarrierBlock(level, hit.getBlockPos())) {
+            return;
+        }
+        BlockState state = level.getBlockState(hit.getBlockPos());
+        if (state.isAir()) {
+            return;
+        }
+        Direction face = hit.getDirection();
+        Vec3 normal = new Vec3(face.getStepX(), face.getStepY(), face.getStepZ());
+        Vec3 decalPos = hit.getLocation().add(normal.scale(0.009D));
+        boolean glass = GunTracers.isGlassLike(state);
+        long seed = Double.doubleToLongBits(decalPos.x) * 31L
+                ^ Double.doubleToLongBits(decalPos.y) * 131L
+                ^ Double.doubleToLongBits(decalPos.z) * 1009L;
+
+        if (IMPACT_DECALS.size() >= MAX_IMPACT_DECALS) {
+            IMPACT_DECALS.removeFirst();
+        }
+        IMPACT_DECALS.add(new ImpactDecal(decalPos, face, glass, now, now + IMPACT_LIFE_TICKS, seed));
     }
 
     public static void render(WorldRenderContext context) {
-        if (TRACERS.isEmpty()) {
+        if (TRACERS.isEmpty() && IMPACT_DECALS.isEmpty()) {
             return;
         }
         Minecraft client = Minecraft.getInstance();
         if (client.level == null) {
             TRACERS.clear();
+            IMPACT_DECALS.clear();
             return;
         }
         long now = client.level.getGameTime();
+        float partialTick = client.getTimer().getGameTimeDeltaPartialTick(true);
         Vec3 cameraPos = context.camera().getPosition();
-        VertexConsumer vertexConsumer = context.consumers().getBuffer(THICK_LINES);
         PoseStack matrices = context.matrixStack();
+
+        List<Tracer> sniperTracers = null;
+        VertexConsumer lineConsumer = null;
+
         for (Iterator<Tracer> it = TRACERS.iterator(); it.hasNext();) {
             Tracer tracer = it.next();
             long left = tracer.expireGameTime() - now;
             if (left <= 0) {
                 it.remove();
                 continue;
+            }
+            if (tracer.style() == STYLE_SNIPER) {
+                if (sniperTracers == null) {
+                    sniperTracers = new ArrayList<>();
+                }
+                sniperTracers.add(tracer);
+                continue;
+            }
+            if (lineConsumer == null) {
+                lineConsumer = context.consumers().getBuffer(THICK_LINES);
             }
             float alpha = 0.15F + 0.55F * left / LIFE_TICKS;
             matrices.pushPose();
@@ -135,17 +224,348 @@ public final class GunTracerRenderer {
             PoseStack.Pose pose = matrices.last();
             Vec3 delta = tracer.to().subtract(tracer.from());
             switch (tracer.style()) {
-                case STYLE_BLACK_WHITE -> segmentedLine(pose, vertexConsumer, delta, alpha, false);
-                case STYLE_ROAR -> segmentedLine(pose, vertexConsumer, delta, alpha, true);
+                case STYLE_BLACK_WHITE -> segmentedLine(pose, lineConsumer, delta, alpha, false);
+                case STYLE_ROAR -> segmentedLine(pose, lineConsumer, delta, alpha, true);
                 case STYLE_THORN -> {
-                    // 模型化荆棘沿弹道铺开；同时始终画一条红色荆棘主线，
-                    // 即使模型/贴图未加载，弹道也不会消失。
                     thornModelTracer(matrices, context.consumers(), delta, alpha);
-                    thornLine(pose, vertexConsumer, delta, alpha);
+                    thornLine(pose, lineConsumer, delta, alpha);
                 }
-                default -> line(pose, vertexConsumer, delta, 1.0F, 0.85F, 0.4F, alpha);
+                default -> line(pose, lineConsumer, delta, 1.0F, 0.85F, 0.4F, alpha);
             }
             matrices.popPose();
+        }
+
+        // 渲染狙击枪体积感超音速弹道 & 命中墙面/玻璃弹痕
+        if (sniperTracers != null && !sniperTracers.isEmpty()) {
+            renderSniperVolumetricTracers(matrices, cameraPos, sniperTracers, now, partialTick);
+        }
+        if (!IMPACT_DECALS.isEmpty()) {
+            renderImpactDecals(matrices, cameraPos, now, partialTick);
+        }
+    }
+
+    /**
+     * 狙击枪专属超音速弹道动画：
+     * <ol>
+     *   <li>前 4.5 tick：极速白金高能弹头拉丝 + 炙热核心穿行全段；</li>
+     *   <li>全程 18 tick：随时间微微扩散并平滑消散的半透明超音速气浪/寒霜尾迹；</li>
+     *   <li>枪口前方双道音爆气环急速扩张淡出。</li>
+     * </ol>
+     */
+    private static void renderSniperVolumetricTracers(PoseStack poseStack, Vec3 cameraPos,
+            List<Tracer> tracers, long now, float partialTick) {
+        RenderSystem.enableBlend();
+        RenderSystem.blendFuncSeparate(
+                GlStateManager.SourceFactor.SRC_ALPHA, GlStateManager.DestFactor.ONE,
+                GlStateManager.SourceFactor.ONE, GlStateManager.DestFactor.ZERO);
+        RenderSystem.enableDepthTest();
+        RenderSystem.depthMask(false);
+        RenderSystem.disableCull();
+        RenderSystem.setShader(GameRenderer::getPositionColorShader);
+
+        BufferBuilder builder = Tesselator.getInstance()
+                .begin(VertexFormat.Mode.TRIANGLES, DefaultVertexFormat.POSITION_COLOR);
+        boolean hasGeometry = false;
+        Matrix4f worldMat = poseStack.last().pose();
+
+        for (Tracer tracer : tracers) {
+            float life = Math.max(1.0F, (float) (tracer.expireGameTime() - tracer.startGameTime()));
+            float age = Mth.clamp((now - tracer.startGameTime()) + partialTick, 0.0F, life);
+            float t = age / life; // 0 -> 1
+
+            Vec3 p0 = tracer.from().subtract(cameraPos);
+            Vec3 p1 = tracer.to().subtract(cameraPos);
+            Vec3 seg = p1.subtract(p0);
+            double len = seg.length();
+            if (len < 0.08D) {
+                continue;
+            }
+            Vec3 dir = seg.scale(1.0D / len);
+
+            // 1. 渐散超音速气浪尾流（全程持续，宽度缓慢扩散、透明度三次方柔和消散）
+            float vaporFade = (1.0F - t) * (1.0F - t);
+            float vaporWidth = Mth.lerp(t, 0.020F, 0.082F);
+            float vr = tracer.snowAccent() ? 0.72F : 0.90F;
+            float vg = tracer.snowAccent() ? 0.93F : 0.94F;
+            float vb = 1.0F;
+            addTracerRibbon(builder, worldMat, p0, p1, vaporWidth,
+                    vr, vg, vb, 0.28F * vaporFade, 0.42F * vaporFade);
+
+            // 2. 炙白-金红高能弹头核心与尾焰（前 5 tick 剧烈闪耀，头端快速扫过至终点）
+            if (age < 5.5F) {
+                float coreT = age / 5.5F;
+                float coreFade = (1.0F - coreT) * (1.0F - coreT);
+                // 弹头前缘迅速到达终点，尾缘紧随拉丝
+                double headFrac = Mth.clamp(age / 1.4F, 0.25F, 1.0F);
+                double tailFrac = Mth.clamp((age - 0.6F) / 4.2F, 0.0F, 0.85F);
+                if (headFrac > tailFrac + 0.02D) {
+                    Vec3 cStart = p0.add(seg.scale(tailFrac));
+                    Vec3 cEnd = p0.add(seg.scale(headFrac));
+
+                    // 外层金橘/冰青能量辉光
+                    float gr = tracer.snowAccent() ? 0.55F : 1.0F;
+                    float gg = tracer.snowAccent() ? 0.88F : 0.78F;
+                    float gb = tracer.snowAccent() ? 1.0F : 0.35F;
+                    addTracerRibbon(builder, worldMat, cStart, cEnd, 0.042F * (0.65F + 0.35F * coreFade),
+                            gr, gg, gb, 0.18F * coreFade, 0.65F * coreFade);
+                    // 内层炙白弹芯
+                    addTracerRibbon(builder, worldMat, cStart, cEnd, 0.014F,
+                            1.0F, 0.98F, 0.92F, 0.35F * coreFade, 0.98F * coreFade);
+                }
+            }
+
+            // 3. 枪口音爆气环（前 5.5 tick 在枪口前方 0.65m 与 1.35m 处迅速扩散）
+            if (age < 5.5F && len > 1.8D) {
+                float ringT = age / 5.5F;
+                float ringAlpha = (1.0F - ringT) * (1.0F - ringT) * 0.62F;
+                addSonicRing(builder, worldMat, p0.add(dir.scale(0.65D)), dir,
+                        Mth.lerp(ringT, 0.04F, 0.24F), 0.018F,
+                        vr, vg, vb, ringAlpha);
+                if (len > 3.0D) {
+                    addSonicRing(builder, worldMat, p0.add(dir.scale(1.45D)), dir,
+                            Mth.lerp(ringT, 0.03F, 0.17F), 0.013F,
+                            1.0F, 0.97F, 0.88F, ringAlpha * 0.75F);
+                }
+            }
+
+            hasGeometry = true;
+        }
+
+        if (hasGeometry) {
+            BufferUploader.drawWithShader(builder.buildOrThrow());
+        } else {
+            var mesh = builder.build();
+            if (mesh != null) {
+                mesh.close();
+            }
+        }
+
+        RenderSystem.depthMask(true);
+        RenderSystem.enableCull();
+        RenderSystem.defaultBlendFunc();
+        RenderSystem.disableBlend();
+    }
+
+    /**
+     * 渲染狙击枪命中墙面（焦黑弹孔 + 渐冷红热余烬）与玻璃（蛛网辐射裂纹 + 撞击白霜中心）的 3D 表面贴花。
+     */
+    private static void renderImpactDecals(PoseStack poseStack, Vec3 cameraPos, long now, float partialTick) {
+        RenderSystem.enableBlend();
+        RenderSystem.defaultBlendFunc();
+        RenderSystem.enableDepthTest();
+        RenderSystem.depthMask(false);
+        RenderSystem.disableCull();
+        RenderSystem.setShader(GameRenderer::getPositionColorShader);
+
+        BufferBuilder builder = Tesselator.getInstance()
+                .begin(VertexFormat.Mode.TRIANGLES, DefaultVertexFormat.POSITION_COLOR);
+        boolean hasGeometry = false;
+        Matrix4f worldMat = poseStack.last().pose();
+
+        for (Iterator<ImpactDecal> it = IMPACT_DECALS.iterator(); it.hasNext();) {
+            ImpactDecal decal = it.next();
+            if (decal.expireGameTime() <= now) {
+                it.remove();
+                continue;
+            }
+            float age = Math.max(0.0F, (now - decal.startGameTime()) + partialTick);
+            float remaining = Math.max(0.0F, (decal.expireGameTime() - now) - partialTick);
+            float fade = remaining < 30.0F ? Mth.clamp(remaining / 30.0F, 0.0F, 1.0F) : 1.0F;
+
+            Vec3 center = decal.pos().subtract(cameraPos);
+            Vec3 normal = new Vec3(decal.face().getStepX(), decal.face().getStepY(), decal.face().getStepZ());
+            Vec3 tangent = Math.abs(normal.y) > 0.9D
+                    ? new Vec3(1.0D, 0.0D, 0.0D)
+                    : new Vec3(0.0D, 1.0D, 0.0D).cross(normal).normalize();
+            Vec3 bitangent = normal.cross(tangent).normalize();
+
+            if (decal.glass()) {
+                // 玻璃蛛网裂纹：中心磨砂碎点 + 8 条锯齿放射裂纹 + 2 圈同心应力裂环
+                addSurfaceDisc(builder, worldMat, center, tangent, bitangent, 0.048F, 10,
+                        0.92F, 0.98F, 1.0F, 0.88F * fade, 0.20F * fade);
+
+                int rays = 8;
+                long hash = decal.seed();
+                for (int i = 0; i < rays; i++) {
+                    hash = hash * 6364136223846793005L + 1442695040888963407L;
+                    float jitter = (((hash >>> 16) & 0xFF) / 255.0F - 0.5F) * 0.36F;
+                    float lenRand = 0.14F + (((hash >>> 24) & 0xFF) / 255.0F) * 0.14F;
+                    float angle = (float) (i * (Math.PI * 2.0D / rays)) + jitter;
+                    float midAngle = angle + jitter * 0.45F;
+
+                    Vec3 mid = offsetOnPlane(center, tangent, bitangent,
+                            Mth.cos(midAngle) * lenRand * 0.52F, Mth.sin(midAngle) * lenRand * 0.52F);
+                    Vec3 tip = offsetOnPlane(center, tangent, bitangent,
+                            Mth.cos(angle) * lenRand, Mth.sin(angle) * lenRand);
+
+                    addSurfaceCrackSegment(builder, worldMat, center, mid, normal, 0.0085F,
+                            0.94F, 0.99F, 1.0F, 0.82F * fade, 0.58F * fade);
+                    addSurfaceCrackSegment(builder, worldMat, mid, tip, normal, 0.0055F,
+                            0.85F, 0.96F, 1.0F, 0.56F * fade, 0.05F * fade);
+                }
+                // 两道不完整同心裂环
+                addSurfaceCrackRing(builder, worldMat, center, tangent, bitangent, normal,
+                        0.085F, 0.0055F, 10, 0.88F, 0.97F, 1.0F, 0.58F * fade);
+                addSurfaceCrackRing(builder, worldMat, center, tangent, bitangent, normal,
+                        0.150F, 0.0040F, 12, 0.82F, 0.95F, 1.0F, 0.36F * fade);
+
+                // 命中瞬间前 5 tick 冰白星闪
+                if (age < 5.0F) {
+                    float flash = 1.0F - age / 5.0F;
+                    addSurfaceDisc(builder, worldMat, center.add(normal.scale(0.004D)), tangent, bitangent,
+                            0.18F * (0.4F + 0.6F * flash), 12,
+                            0.88F, 0.98F, 1.0F, 0.85F * flash, 0.0F);
+                }
+            } else {
+                // 墙面弹孔：外层烟熏焦晕 + 内层深黑弹坑
+                addSurfaceDisc(builder, worldMat, center, tangent, bitangent, 0.115F, 12,
+                        0.06F, 0.06F, 0.07F, 0.58F * fade, 0.0F);
+                addSurfaceDisc(builder, worldMat, center.add(normal.scale(0.002D)), tangent, bitangent, 0.042F, 10,
+                        0.02F, 0.02F, 0.02F, 0.92F * fade, 0.55F * fade);
+
+                // 命中后前 10 tick 炽热橙白余烬冷却与冲击闪光
+                if (age < 10.0F) {
+                    float ember = 1.0F - age / 10.0F;
+                    addSurfaceDisc(builder, worldMat, center.add(normal.scale(0.004D)), tangent, bitangent,
+                            0.036F + 0.045F * ember, 10,
+                            1.0F, 0.58F + 0.35F * ember, 0.18F * ember, 0.92F * ember, 0.0F);
+                }
+            }
+            hasGeometry = true;
+        }
+
+        if (hasGeometry) {
+            BufferUploader.drawWithShader(builder.buildOrThrow());
+        } else {
+            var mesh = builder.build();
+            if (mesh != null) {
+                mesh.close();
+            }
+        }
+
+        RenderSystem.depthMask(true);
+        RenderSystem.enableCull();
+        RenderSystem.disableBlend();
+    }
+
+    private static Vec3 offsetOnPlane(Vec3 origin, Vec3 u, Vec3 v, float du, float dv) {
+        return origin.add(u.scale(du)).add(v.scale(dv));
+    }
+
+    private static void addSurfaceDisc(BufferBuilder builder, Matrix4f mat, Vec3 center, Vec3 u, Vec3 v,
+            float radius, int segments, float r, float g, float b, float centerAlpha, float edgeAlpha) {
+        float step = (float) (Math.PI * 2.0D / segments);
+        for (int i = 0; i < segments; i++) {
+            float a0 = i * step;
+            float a1 = (i + 1) * step;
+            Vec3 p0 = offsetOnPlane(center, u, v, Mth.cos(a0) * radius, Mth.sin(a0) * radius);
+            Vec3 p1 = offsetOnPlane(center, u, v, Mth.cos(a1) * radius, Mth.sin(a1) * radius);
+            builder.addVertex(mat, (float) center.x, (float) center.y, (float) center.z).setColor(r, g, b, centerAlpha);
+            builder.addVertex(mat, (float) p0.x, (float) p0.y, (float) p0.z).setColor(r, g, b, edgeAlpha);
+            builder.addVertex(mat, (float) p1.x, (float) p1.y, (float) p1.z).setColor(r, g, b, edgeAlpha);
+        }
+    }
+
+    private static void addSurfaceCrackSegment(BufferBuilder builder, Matrix4f mat, Vec3 a, Vec3 b, Vec3 normal,
+            float halfWidth, float r, float g, float bl, float alphaA, float alphaB) {
+        Vec3 seg = b.subtract(a);
+        if (seg.lengthSqr() < 1.0E-7D) {
+            return;
+        }
+        Vec3 perp = seg.cross(normal);
+        if (perp.lengthSqr() < 1.0E-7D) {
+            return;
+        }
+        perp = perp.normalize().scale(halfWidth);
+
+        Vec3 a0 = a.subtract(perp);
+        Vec3 a1 = a.add(perp);
+        Vec3 b0 = b.subtract(perp);
+        Vec3 b1 = b.add(perp);
+
+        builder.addVertex(mat, (float) a0.x, (float) a0.y, (float) a0.z).setColor(r, g, bl, alphaA);
+        builder.addVertex(mat, (float) a1.x, (float) a1.y, (float) a1.z).setColor(r, g, bl, alphaA);
+        builder.addVertex(mat, (float) b1.x, (float) b1.y, (float) b1.z).setColor(r, g, bl, alphaB);
+
+        builder.addVertex(mat, (float) a0.x, (float) a0.y, (float) a0.z).setColor(r, g, bl, alphaA);
+        builder.addVertex(mat, (float) b1.x, (float) b1.y, (float) b1.z).setColor(r, g, bl, alphaB);
+        builder.addVertex(mat, (float) b0.x, (float) b0.y, (float) b0.z).setColor(r, g, bl, alphaB);
+    }
+
+    private static void addSurfaceCrackRing(BufferBuilder builder, Matrix4f mat, Vec3 center, Vec3 u, Vec3 v,
+            Vec3 normal, float radius, float halfWidth, int segments, float r, float g, float b, float alpha) {
+        float step = (float) (Math.PI * 2.0D / segments);
+        for (int i = 0; i < segments; i++) {
+            if (i % 3 == 2) {
+                continue; // 留出自然断裂缺口
+            }
+            float a0 = i * step;
+            float a1 = (i + 1) * step;
+            Vec3 p0 = offsetOnPlane(center, u, v, Mth.cos(a0) * radius, Mth.sin(a0) * radius);
+            Vec3 p1 = offsetOnPlane(center, u, v, Mth.cos(a1) * radius, Mth.sin(a1) * radius);
+            addSurfaceCrackSegment(builder, mat, p0, p1, normal, halfWidth, r, g, b, alpha, alpha);
+        }
+    }
+
+    private static void addTracerRibbon(BufferBuilder builder, Matrix4f mat, Vec3 p0, Vec3 p1,
+            float halfWidth, float r, float g, float b, float alphaStart, float alphaEnd) {
+        Vec3 seg = p1.subtract(p0);
+        if (seg.lengthSqr() < 1.0E-6D) {
+            return;
+        }
+        Vec3 mid = p0.add(p1).scale(0.5D);
+        Vec3 side = seg.cross(mid);
+        if (side.lengthSqr() < 1.0E-8D) {
+            side = seg.cross(new Vec3(0.0D, 1.0D, 0.0D));
+            if (side.lengthSqr() < 1.0E-8D) {
+                side = seg.cross(new Vec3(1.0D, 0.0D, 0.0D));
+            }
+        }
+        side = side.normalize().scale(halfWidth);
+
+        Vec3 a0 = p0.subtract(side);
+        Vec3 a1 = p0.add(side);
+        Vec3 b0 = p1.subtract(side);
+        Vec3 b1 = p1.add(side);
+
+        builder.addVertex(mat, (float) a0.x, (float) a0.y, (float) a0.z).setColor(r, g, b, alphaStart);
+        builder.addVertex(mat, (float) a1.x, (float) a1.y, (float) a1.z).setColor(r, g, b, alphaStart);
+        builder.addVertex(mat, (float) b1.x, (float) b1.y, (float) b1.z).setColor(r, g, b, alphaEnd);
+
+        builder.addVertex(mat, (float) a0.x, (float) a0.y, (float) a0.z).setColor(r, g, b, alphaStart);
+        builder.addVertex(mat, (float) b1.x, (float) b1.y, (float) b1.z).setColor(r, g, b, alphaEnd);
+        builder.addVertex(mat, (float) b0.x, (float) b0.y, (float) b0.z).setColor(r, g, b, alphaEnd);
+    }
+
+    /** 垂直于弹道轴向的空心音爆扩散环。 */
+    private static void addSonicRing(BufferBuilder builder, Matrix4f mat, Vec3 center, Vec3 axis,
+            float radius, float thickness, float r, float g, float b, float alpha) {
+        Vec3 upRef = Math.abs(axis.y) > 0.95D ? new Vec3(1.0D, 0.0D, 0.0D) : new Vec3(0.0D, 1.0D, 0.0D);
+        Vec3 u = axis.cross(upRef).normalize();
+        Vec3 v = axis.cross(u).normalize();
+        int segments = 16;
+        float innerR = Math.max(0.005F, radius - thickness);
+        float outerR = radius + thickness;
+        float step = (float) (Math.PI * 2.0D / segments);
+
+        for (int i = 0; i < segments; i++) {
+            float a0 = i * step;
+            float a1 = (i + 1) * step;
+            float c0 = Mth.cos(a0), s0 = Mth.sin(a0);
+            float c1 = Mth.cos(a1), s1 = Mth.sin(a1);
+
+            Vec3 in0 = offsetOnPlane(center, u, v, c0 * innerR, s0 * innerR);
+            Vec3 out0 = offsetOnPlane(center, u, v, c0 * outerR, s0 * outerR);
+            Vec3 in1 = offsetOnPlane(center, u, v, c1 * innerR, s1 * innerR);
+            Vec3 out1 = offsetOnPlane(center, u, v, c1 * outerR, s1 * outerR);
+
+            builder.addVertex(mat, (float) in0.x, (float) in0.y, (float) in0.z).setColor(r, g, b, 0.0F);
+            builder.addVertex(mat, (float) out0.x, (float) out0.y, (float) out0.z).setColor(r, g, b, alpha);
+            builder.addVertex(mat, (float) out1.x, (float) out1.y, (float) out1.z).setColor(r, g, b, alpha);
+
+            builder.addVertex(mat, (float) in0.x, (float) in0.y, (float) in0.z).setColor(r, g, b, 0.0F);
+            builder.addVertex(mat, (float) out1.x, (float) out1.y, (float) out1.z).setColor(r, g, b, alpha);
+            builder.addVertex(mat, (float) in1.x, (float) in1.y, (float) in1.z).setColor(r, g, b, 0.0F);
         }
     }
 
@@ -229,7 +649,6 @@ public final class GunTracerRenderer {
 
     /**
      * 血狱棘骸弹道：一条由暗红渐变到骨白的细主轨，两侧周期性横向生出血刺。
-     * 形状在主线程按线段摆出，不额外发包。
      */
     private static void thornLine(PoseStack.Pose pose, VertexConsumer vertexConsumer, Vec3 delta, float alpha) {
         Vec3 dir = delta.normalize();
@@ -238,7 +657,6 @@ public final class GunTracerRenderer {
         Vec3 up2 = side.cross(dir).normalize();
 
         final int segments = 16;
-        // 主轨：全红（血狱棘骸专属）
         for (int i = 0; i < segments; i++) {
             float t0 = i / (float) segments;
             float t1 = (i + 1) / (float) segments;
@@ -249,7 +667,6 @@ public final class GunTracerRenderer {
             tracerSegment(pose, vertexConsumer, delta.scale(t0), delta.scale(t1),
                     r, g, b, alpha * 0.95F, dir);
         }
-        // 血刺：全红，沿主轨交替向侧/上方向斜后方伸出
         for (int i = 2; i < segments - 1; i += 2) {
             float t = i / (float) segments;
             Vec3 base = delta.scale(t);

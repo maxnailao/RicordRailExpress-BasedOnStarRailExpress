@@ -140,19 +140,24 @@ public class MouseHandlerMixin {
                 return;
             }
             
-            // 检查是否按下 Shift
-            boolean isShiftKeyDown = player.isShiftKeyDown();
-            
-            // 检查冷却
-            if (player.getCooldowns().isOnCooldown(TMMItems.SNIPER_RIFLE)) {
-                return;
-            }
-            
+            // 检查是否按下 Shift（兼容伏地 Pose.SWIMMING 与键盘即时修饰键）
+            boolean isShiftKeyDown = player.isShiftKeyDown()
+                    || client.options.keyShift.isDown()
+                    || (mods & GLFW.GLFW_MOD_SHIFT) != 0;
+            boolean inSniperStance = org.agmas.noellesroles.client.SnowHunterCamouflageManager.isInSniperStance(player);
+            boolean onCooldown = player.getCooldowns().isOnCooldown(TMMItems.SNIPER_RIFLE);
+
             if (isShiftKeyDown) {
+                // 非狙击姿态下冷却期间仍禁止装卸倍镜；狙击姿态下允许装卸倍镜（不覆盖已有射击冷却）
+                if (onCooldown && !inSniperStance) {
+                    return;
+                }
                 // Shift + 左键：安装/卸载倍镜
                 if (SniperRifleItem.hasScopeAttached(mainHandStack)) {
                     ClientPlayNetworking.send(new SniperShootPayload(SniperShootPayload.Action.UNINSTALL_SCOPE, player.getId()));
-                    player.getCooldowns().addCooldown(TMMItems.SNIPER_RIFLE, 20);
+                    if (!onCooldown) {
+                        player.getCooldowns().addCooldown(TMMItems.SNIPER_RIFLE, 20);
+                    }
                     ci.cancel();
                 } else {
                     boolean hasScope = false;
@@ -164,11 +169,17 @@ public class MouseHandlerMixin {
                     }
                     if (hasScope) {
                         ClientPlayNetworking.send(new SniperShootPayload(SniperShootPayload.Action.INSTALL_SCOPE, player.getId()));
-                        player.getCooldowns().addCooldown(TMMItems.SNIPER_RIFLE, 20);
+                        if (!onCooldown) {
+                            player.getCooldowns().addCooldown(TMMItems.SNIPER_RIFLE, 20);
+                        }
                         ci.cancel();
                     }
                 }
             } else {
+                // 检查冷却
+                if (onCooldown) {
+                    return;
+                }
                 // 左键：射击
                 SniperRifleItem.tryShootFromKeybind(player);
                 ci.cancel();

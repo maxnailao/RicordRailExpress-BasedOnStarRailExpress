@@ -108,7 +108,11 @@ public record SniperShootPayload(Action action, int targetOrShooterId, @Nullable
                                 GameConstants.ITEM_COOLDOWNS.getOrDefault(mainHandStack.getItem(), 0));
                         var game = SREGameWorldComponent.KEY.get(player.level());
                         if (game.isRole(player, ModRoles.SNOW_HUNTER)) {
-                            player.getCooldowns().addCooldown(mainHandStack.getItem(),  20 * 30);// 30s冷却
+                            var snowComp = org.agmas.noellesroles.component.ModComponents.SNOW_HUNTER.get(player);
+                            int sniperCooldown = (snowComp != null && snowComp.isSniperStance())
+                                    ? org.agmas.noellesroles.game.roles.killer.snow_hunter.SnowHunterPlayerComponent.SNIPER_STANCE_COOLDOWN_TICKS
+                                    : org.agmas.noellesroles.game.roles.killer.snow_hunter.SnowHunterPlayerComponent.NORMAL_SNIPER_COOLDOWN_TICKS;
+                            player.getCooldowns().addCooldown(mainHandStack.getItem(), sniperCooldown);// 狙击姿态20s，常规30s
                         }
                         // 清算者射击冷却：未击杀1秒，击杀后3秒（先设置1秒，击杀后再覆盖）
                         if (game.isRole(player, ModRoles.LIQUIDATOR_LOOSE_END)) {
@@ -228,7 +232,9 @@ public record SniperShootPayload(Action action, int targetOrShooterId, @Nullable
                         player.getCooldowns().addCooldown(mainHandStack.getItem(), 120);
                 }
                 case INSTALL_SCOPE -> {
-                    if (player.getCooldowns().isOnCooldown(mainHandStack.getItem()))
+                    boolean inSniperStance = isSnowHunterInSniperStance(player);
+                    boolean alreadyOnCooldown = player.getCooldowns().isOnCooldown(mainHandStack.getItem());
+                    if (alreadyOnCooldown && !inSniperStance)
                         return;
                     if (SniperRifleItem.hasScopeAttached(mainHandStack))
                         return;
@@ -256,12 +262,14 @@ public record SniperShootPayload(Action action, int targetOrShooterId, @Nullable
                     player.level().playSound(null, player.getX(), player.getY(), player.getZ(),
                             TMMSounds.ITEM_SCOPE_ATTACH, SoundSource.PLAYERS, 0.5f, 1f);
 
-                    // 设置冷却时间（1秒）
-                    if (!player.isCreative())
+                    // 设置冷却时间（1秒）；若原本处于狙击姿态下的射击长冷却，不覆盖缩短现有冷却
+                    if (!player.isCreative() && !alreadyOnCooldown)
                         player.getCooldowns().addCooldown(mainHandStack.getItem(), 20);
                 }
                 case UNINSTALL_SCOPE -> {
-                    if (player.getCooldowns().isOnCooldown(mainHandStack.getItem()))
+                    boolean inSniperStance = isSnowHunterInSniperStance(player);
+                    boolean alreadyOnCooldown = player.getCooldowns().isOnCooldown(mainHandStack.getItem());
+                    if (alreadyOnCooldown && !inSniperStance)
                         return;
                     if (!SniperRifleItem.hasScopeAttached(mainHandStack))
                         return;
@@ -279,11 +287,20 @@ public record SniperShootPayload(Action action, int targetOrShooterId, @Nullable
                     player.level().playSound(null, player.getX(), player.getY(), player.getZ(),
                             TMMSounds.ITEM_SCOPE_DETACH, SoundSource.PLAYERS, 0.5f, 1f);
 
-                    // 设置冷却时间（1秒）
-                    if (!player.isCreative())
+                    // 设置冷却时间（1秒）；若原本处于狙击姿态下的射击长冷却，不覆盖缩短现有冷却
+                    if (!player.isCreative() && !alreadyOnCooldown)
                         player.getCooldowns().addCooldown(mainHandStack.getItem(), 20);
                 }
             }
+        }
+
+        private static boolean isSnowHunterInSniperStance(ServerPlayer player) {
+            var game = SREGameWorldComponent.KEY.get(player.level());
+            if (!game.isRole(player, ModRoles.SNOW_HUNTER)) {
+                return false;
+            }
+            var snowComp = org.agmas.noellesroles.component.ModComponents.SNOW_HUNTER.get(player);
+            return snowComp != null && snowComp.isSniperStance();
         }
     }
 }

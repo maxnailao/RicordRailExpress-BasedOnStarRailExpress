@@ -16,14 +16,21 @@
 package io.wifi.starrailexpress.client.gui;
 
 import com.mojang.blaze3d.systems.RenderSystem;
+import com.mojang.blaze3d.vertex.BufferBuilder;
+import com.mojang.blaze3d.vertex.BufferUploader;
+import com.mojang.blaze3d.vertex.DefaultVertexFormat;
+import com.mojang.blaze3d.vertex.Tesselator;
+import com.mojang.blaze3d.vertex.VertexFormat;
 import net.fabricmc.api.EnvType;
 import net.fabricmc.api.Environment;
 import net.minecraft.client.DeltaTracker;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.Font;
 import net.minecraft.client.gui.GuiGraphics;
+import net.minecraft.client.renderer.GameRenderer;
 import net.minecraft.sounds.SoundEvents;
 import net.minecraft.util.Mth;
+import org.joml.Matrix4f;
 
 @Environment(EnvType.CLIENT)
 public class ScopeOverlayRenderer {
@@ -38,6 +45,19 @@ public class ScopeOverlayRenderer {
     private static final float HAND_HIDE_PROGRESS = 0.38f;
     private static final float CROSSHAIR_HIDE_PROGRESS = 0.18f;
 
+    /** 圆环细分段数（96 段在 4K 屏幕下也完全顺滑，单次 GPU 批渲染仅几百个三角形）。 */
+    private static final int RING_SEGMENTS = 96;
+    private static final float[] UNIT_COS = new float[RING_SEGMENTS + 1];
+    private static final float[] UNIT_SIN = new float[RING_SEGMENTS + 1];
+
+    static {
+        for (int i = 0; i <= RING_SEGMENTS; i++) {
+            double angle = (Math.PI * 2.0 * i) / RING_SEGMENTS;
+            UNIT_COS[i] = (float) Math.cos(angle);
+            UNIT_SIN[i] = (float) Math.sin(angle);
+        }
+    }
+
     private static final int BLACK = 0xFF000000;
     private static final int HAIRLINE = 0xD80A0C10;
     private static final int HEAVY_POST = 0xF5050608;
@@ -49,8 +69,8 @@ public class ScopeOverlayRenderer {
     private static float progress = 0f;
     private static long lastNanos = 0L;
 
+    /** 零开销热路径状态查询（不再在每个实体/每帧多次调用 System.nanoTime）。 */
     public static boolean isInScopeView() {
-        advance();
         return wantScoped || progress > 0.001f;
     }
 
@@ -63,6 +83,7 @@ public class ScopeOverlayRenderer {
             return;
         }
         wantScoped = inScopeView;
+        lastNanos = System.nanoTime();
         syncAimStateToServer(inScopeView);
         playToggleSound(inScopeView);
     }
@@ -87,26 +108,25 @@ public class ScopeOverlayRenderer {
     }
 
     public static float getScopeProgress() {
-        advance();
         return progress;
     }
 
     public static float getFovMultiplier() {
-        float eased = easeOutCubic(getScopeProgress());
+        float eased = easeOutCubic(progress);
         return Mth.lerp(eased, 1f, SCOPED_FOV_MULTIPLIER);
     }
 
     public static float getLookSensitivityMultiplier() {
-        float eased = easeOutCubic(getScopeProgress());
+        float eased = easeOutCubic(progress);
         return Mth.lerp(eased, 1f, SCOPED_LOOK_MULTIPLIER);
     }
 
     public static boolean shouldHideHands() {
-        return getScopeProgress() >= HAND_HIDE_PROGRESS;
+        return progress >= HAND_HIDE_PROGRESS;
     }
 
     public static boolean shouldHideCrosshair() {
-        return getScopeProgress() >= CROSSHAIR_HIDE_PROGRESS;
+        return progress >= CROSSHAIR_HIDE_PROGRESS;
     }
 
     public static void renderScopeOverlay(GuiGraphics context, DeltaTracker tickCounter) {
@@ -125,13 +145,26 @@ public class ScopeOverlayRenderer {
         int centerY = screenHeight / 2;
         int radius = Math.max(16, Mth.floor(Math.min(screenWidth, screenHeight) * 0.43f * lensScale));
 
+        // 整套镜筒遮罩 + 连续渐变暗角 + 金属镜框 + 镀膜玻璃 + 军规十字分划板合并为单次 GPU Draw Call，
+        // 彻底消除旧版逐像素扫描线数千次 GuiGraphics.fill() 导致的严重掉帧。
+        context.flush();
         context.pose().pushPose();
         RenderSystem.enableBlend();
         RenderSystem.defaultBlendFunc();
         RenderSystem.disableDepthTest();
+        RenderSystem.disableCull();
+        RenderSystem.setShader(GameRenderer::getPositionColorShader);
 
-        renderLensMaskAndVignette(context, centerX, centerY, radius, alpha);
-        renderTacticalCrosshair(context, centerX, centerY, radius, alpha);
+        Matrix4f mat = context.pose().last().pose();
+        BufferBuilder builder = Tesselator.getInstance()
+                .begin(VertexFormat.Mode.TRIANGLES, DefaultVertexFormat.POSITION_COLOR);
+
+        buildLensMaskAndVignette(builder, mat, screenWidth, screenHeight, centerX, centerY, radius, alpha);
+        buildTacticalCrosshair(builder, mat, centerX, centerY, radius, alpha);
+
+        BufferUploader.drawWithShader(builder.buildOrThrow());
+
+        RenderSystem.enableCull();
         renderScopeTelemetry(context, centerX, centerY, radius, alpha);
 
         context.pose().popPose();
@@ -140,6 +173,10 @@ public class ScopeOverlayRenderer {
     }
 
     private static void advance() {
+        if (!wantScoped && progress <= 0f) {
+            lastNanos = 0L;
+            return;
+        }
         long now = System.nanoTime();
         if (lastNanos == 0L) {
             lastNanos = now;
@@ -176,84 +213,42 @@ public class ScopeOverlayRenderer {
     }
 
     /**
-     * 镜筒外圈全黑遮罩 + 光学目镜边缘暗角过渡 + 细金属镜框内环，营造真实窥镜立体感。
+     * 单批 GPU 顶点构建：镜筒外圈全黑遮罩 + 极淡镀膜玻璃底色 + 连续平滑光学暗角 + 细金属镜框内环。
      */
-    private static void renderLensMaskAndVignette(GuiGraphics context, int cx, int cy, int radius, float alpha) {
-        int screenWidth = context.guiWidth();
-        int screenHeight = context.guiHeight();
+    private static void buildLensMaskAndVignette(BufferBuilder builder, Matrix4f mat,
+            int screenWidth, int screenHeight, float cx, float cy, float radius, float alpha) {
+        float outerCoverRadius = (float) Math.hypot(screenWidth, screenHeight) + 16.0f;
+        float vignetteBand = Math.max(8.0f, radius * 0.16f);
+        float innerGlassRadius = Math.max(4.0f, radius - vignetteBand);
+        float midVignetteRadius = radius - vignetteBand * 0.35f;
+        float rimInnerRadius = Math.max(2.0f, radius - Math.max(2.0f, radius * 0.014f));
+
         int black = withAlpha(BLACK, alpha);
-        int vignetteBand = Math.max(8, Math.round(radius * 0.14f));
-        int innerGlassRadius = radius - vignetteBand;
-        int rimThickness = Math.max(2, Math.round(radius * 0.014f));
-        int rimHighlight = withAlpha(0x36445266, alpha);
         int glassTint = withAlpha(0x120B1822, alpha);
+        int vigOuter = withAlpha(0xD4000000, alpha);
+        int vigMid = withAlpha(0x5A000000, alpha);
+        int vigZero = 0x00000000;
+        int rimHighlight = withAlpha(0x36445266, alpha);
 
-        context.fill(0, 0, screenWidth, Math.max(0, cy - radius), black);
-        context.fill(0, Math.min(screenHeight, cy + radius), screenWidth, screenHeight, black);
+        // 1. 极淡镀膜玻璃底色（镜内整圆）
+        addDisc(builder, mat, cx, cy, radius, glassTint);
 
-        int y0 = Math.max(0, cy - radius);
-        int y1 = Math.min(screenHeight, cy + radius);
-        double r2 = (double) radius * radius;
-        double innerR2 = (double) innerGlassRadius * innerGlassRadius;
-        double rimR2 = (double) (radius - rimThickness) * (radius - rimThickness);
+        // 2. 两段连续插值光学暗角（顶点平滑渐变，比旧版阶梯扫描线更细腻且零额外开销）
+        addRing(builder, mat, cx, cy, innerGlassRadius, midVignetteRadius, vigZero, vigMid);
+        addRing(builder, mat, cx, cy, midVignetteRadius, radius, vigMid, vigOuter);
 
-        // 3 档渐进光学暗角（避免硬切黑圆，模拟真实光学目镜边缘失光）
-        int v1 = withAlpha(0xB8000000, alpha);
-        int v2 = withAlpha(0x64000000, alpha);
-        int v3 = withAlpha(0x28000000, alpha);
-        double rMid1 = radius - vignetteBand * 0.25;
-        double rMid2 = radius - vignetteBand * 0.60;
-        double rMid1Sq = rMid1 * rMid1;
-        double rMid2Sq = rMid2 * rMid2;
+        // 3. 镜筒内缘微弱冷色金属反光圈
+        addRing(builder, mat, cx, cy, rimInnerRadius, radius, rimHighlight, rimHighlight);
 
-        for (int y = y0; y < y1; y++) {
-            int dy = y - cy;
-            double dy2 = (double) dy * dy;
-            int dxOuter = (int) Math.sqrt(Math.max(0.0, r2 - dy2));
-            int left = cx - dxOuter;
-            int right = cx + dxOuter;
-
-            if (left > 0) {
-                context.fill(0, y, left, y + 1, black);
-            }
-            if (right < screenWidth) {
-                context.fill(right, y, screenWidth, y + 1, black);
-            }
-
-            // 极淡镀膜玻璃底色
-            context.fill(Math.max(0, left), y, Math.min(screenWidth, right), y + 1, glassTint);
-
-            // 边缘三层柔化暗角
-            int dx1 = dy2 < rMid1Sq ? (int) Math.sqrt(rMid1Sq - dy2) : 0;
-            int dx2 = dy2 < rMid2Sq ? (int) Math.sqrt(rMid2Sq - dy2) : 0;
-            int dxIn = dy2 < innerR2 ? (int) Math.sqrt(innerR2 - dy2) : 0;
-
-            fillSpan(context, left, cx - dx1, y, v1);
-            fillSpan(context, cx + dx1, right, y, v1);
-
-            fillSpan(context, cx - dx1, cx - dx2, y, v2);
-            fillSpan(context, cx + dx2, cx + dx1, y, v2);
-
-            fillSpan(context, cx - dx2, cx - dxIn, y, v3);
-            fillSpan(context, cx + dxIn, cx + dx2, y, v3);
-
-            // 镜筒内缘微弱冷色金属反光圈
-            int dxRim = dy2 < rimR2 ? (int) Math.sqrt(rimR2 - dy2) : 0;
-            fillSpan(context, left, cx - dxRim, y, rimHighlight);
-            fillSpan(context, cx + dxRim, right, y, rimHighlight);
-        }
-    }
-
-    private static void fillSpan(GuiGraphics context, int x1, int x2, int y, int color) {
-        if (x2 > x1) {
-            context.fill(x1, y, x2, y + 1, color);
-        }
+        // 4. 镜筒外圈全黑遮罩（覆盖整个视口四角）
+        addRing(builder, mat, cx, cy, radius, outerCoverRadius, black, black);
     }
 
     /**
-     * 写实军规密位十字分划板（Duplex Mil-Dot + BDC 下坠刻度 + 发光中心红点）。
+     * 写实军规密位十字分划板（全部合批写入同一 BufferBuilder）。
      */
-    private static void renderTacticalCrosshair(GuiGraphics context, int cx, int cy, int radius, float alpha) {
+    private static void buildTacticalCrosshair(BufferBuilder builder, Matrix4f mat,
+            int cx, int cy, int radius, float alpha) {
         int fineLine = withAlpha(HAIRLINE, alpha);
         int post = withAlpha(HEAVY_POST, alpha);
         int redHalo = withAlpha(LASER_HALO, alpha);
@@ -266,34 +261,34 @@ public class ScopeOverlayRenderer {
         int centerGap = 3;
 
         // 1. 贯穿视场的精细黑十字丝线（中心保留微小透视空隙给红点）
-        context.fill(cx - innerEdge, cy, cx - centerGap, cy + 1, fineLine);
-        context.fill(cx + centerGap + 1, cy, cx + innerEdge, cy + 1, fineLine);
-        context.fill(cx, cy - innerEdge, cx + 1, cy - centerGap, fineLine);
-        context.fill(cx, cy + centerGap + 1, cx + 1, cy + innerEdge, fineLine);
+        addRect(builder, mat, cx - innerEdge, cy, cx - centerGap, cy + 1, fineLine);
+        addRect(builder, mat, cx + centerGap + 1, cy, cx + innerEdge, cy + 1, fineLine);
+        addRect(builder, mat, cx, cy - innerEdge, cx + 1, cy - centerGap, fineLine);
+        addRect(builder, mat, cx, cy + centerGap + 1, cx + 1, cy + innerEdge, fineLine);
 
-        // 2. 四向加粗主柱（Duplex Stadia Posts，从外圈向内收束，经典狙击镜造型）
+        // 2. 四向加粗主柱（Duplex Stadia Posts）
         int postThickness = 3;
-        hLine(context, cx - innerEdge, cx - postStart, cy, post, postThickness);
-        hLine(context, cx + postStart, cx + innerEdge, cy, post, postThickness);
-        vLine(context, cy - innerEdge, cy - postStart, cx, post, postThickness);
-        vLine(context, cy + postStart, cy + innerEdge, cx, post, postThickness);
+        addHLine(builder, mat, cx - innerEdge, cx - postStart, cy, post, postThickness);
+        addHLine(builder, mat, cx + postStart, cx + innerEdge, cy, post, postThickness);
+        addVLine(builder, mat, cy - innerEdge, cy - postStart, cx, post, postThickness);
+        addVLine(builder, mat, cy + postStart, cy + innerEdge, cx, post, postThickness);
 
-        // 主柱与细丝衔接处的阶梯收窄过渡（2px 过渡段，提升精致度）
+        // 主柱与细丝衔接处的阶梯收窄过渡
         int taper = Math.max(4, milStep / 2);
-        hLine(context, cx - postStart, cx - postStart + taper, cy, post, 2);
-        hLine(context, cx + postStart - taper, cx + postStart, cy, post, 2);
-        vLine(context, cy - postStart, cy - postStart + taper, cx, post, 2);
-        vLine(context, cy + postStart - taper, cy + postStart, cx, post, 2);
+        addHLine(builder, mat, cx - postStart, cx - postStart + taper, cy, post, 2);
+        addHLine(builder, mat, cx + postStart - taper, cx + postStart, cy, post, 2);
+        addVLine(builder, mat, cy - postStart, cy - postStart + taper, cx, post, 2);
+        addVLine(builder, mat, cy + postStart - taper, cy + postStart, cx, post, 2);
 
-        // 3. 水平密位刻度线（左右各 4 档，长短交替）
+        // 3. 水平密位刻度线（左右各 4 档）
         for (int i = 1; i <= 4; i++) {
             int offset = i * milStep;
             if (offset >= postStart - 3) {
                 break;
             }
             int halfTick = (i % 2 == 0) ? 4 : 2;
-            context.fill(cx - offset, cy - halfTick, cx - offset + 1, cy + halfTick + 1, fineLine);
-            context.fill(cx + offset, cy - halfTick, cx + offset + 1, cy + halfTick + 1, fineLine);
+            addRect(builder, mat, cx - offset, cy - halfTick, cx - offset + 1, cy + halfTick + 1, fineLine);
+            addRect(builder, mat, cx + offset, cy - halfTick, cx + offset + 1, cy + halfTick + 1, fineLine);
         }
 
         // 4. 上方辅助密位短刻度（2 档）
@@ -303,43 +298,103 @@ public class ScopeOverlayRenderer {
                 break;
             }
             int halfTick = (i == 2) ? 3 : 2;
-            context.fill(cx - halfTick, cy - offset, cx + halfTick + 1, cy - offset + 1, fineLine);
+            addRect(builder, mat, cx - halfTick, cy - offset, cx + halfTick + 1, cy - offset + 1, fineLine);
         }
 
-        // 5. 下方弹道下坠补偿刻度（BDC：越往下横杠越宽，方便远距预瞄）
+        // 5. 下方弹道下坠补偿刻度（BDC）
         for (int i = 1; i <= 4; i++) {
             int offset = i * milStep;
             if (offset >= postStart - 3) {
                 break;
             }
             int halfWidth = 2 + i * 2;
-            context.fill(cx - halfWidth, cy + offset, cx + halfWidth + 1, cy + offset + 1, fineLine);
-            // 偶数刻度两侧加极细端头
+            addRect(builder, mat, cx - halfWidth, cy + offset, cx + halfWidth + 1, cy + offset + 1, fineLine);
             if (i % 2 == 0) {
-                context.fill(cx - halfWidth, cy + offset - 1, cx - halfWidth + 1, cy + offset + 2, fineLine);
-                context.fill(cx + halfWidth, cy + offset - 1, cx + halfWidth + 1, cy + offset + 2, fineLine);
+                addRect(builder, mat, cx - halfWidth, cy + offset - 1, cx - halfWidth + 1, cy + offset + 2, fineLine);
+                addRect(builder, mat, cx + halfWidth, cy + offset - 1, cx + halfWidth + 1, cy + offset + 2, fineLine);
             }
         }
 
-        // 6. 镜内右下角经典测距弧线标尺（简化 SVD/PSO 风格测距阶梯，极淡不挡视野）
+        // 6. 镜内右下角经典测距标尺
         int rangeBaseX = cx + Math.round(radius * 0.24f);
         int rangeBaseY = cy + Math.round(radius * 0.34f);
         int rangeColor = withAlpha(0x7A10141A, alpha);
         if (radius >= 95) {
-            context.fill(rangeBaseX, rangeBaseY, rangeBaseX + 26, rangeBaseY + 1, rangeColor);
+            addRect(builder, mat, rangeBaseX, rangeBaseY, rangeBaseX + 26, rangeBaseY + 1, rangeColor);
             int[] heights = { 10, 7, 5, 4 };
             for (int i = 0; i < heights.length; i++) {
                 int rx = rangeBaseX + i * 8;
                 int h = heights[i];
-                context.fill(rx, rangeBaseY - h, rx + 1, rangeBaseY, rangeColor);
-                context.fill(rx, rangeBaseY - h, rx + 4, rangeBaseY - h + 1, rangeColor);
+                addRect(builder, mat, rx, rangeBaseY - h, rx + 1, rangeBaseY, rangeColor);
+                addRect(builder, mat, rx, rangeBaseY - h, rx + 4, rangeBaseY - h + 1, rangeColor);
             }
         }
 
-        // 7. 中心自发光红点（与外界 3D 红点激光呼应）
-        context.fill(cx - 2, cy - 2, cx + 3, cy + 3, redHalo);
-        context.fill(cx - 1, cy - 1, cx + 2, cy + 2, redDot);
-        context.fill(cx, cy, cx + 1, cy + 1, redCore);
+        // 7. 中心自发光红点
+        addRect(builder, mat, cx - 2, cy - 2, cx + 3, cy + 3, redHalo);
+        addRect(builder, mat, cx - 1, cy - 1, cx + 2, cy + 2, redDot);
+        addRect(builder, mat, cx, cy, cx + 1, cy + 1, redCore);
+    }
+
+    private static void addDisc(BufferBuilder builder, Matrix4f mat, float cx, float cy, float radius, int argb) {
+        for (int i = 0; i < RING_SEGMENTS; i++) {
+            float x0 = cx + UNIT_COS[i] * radius;
+            float y0 = cy + UNIT_SIN[i] * radius;
+            float x1 = cx + UNIT_COS[i + 1] * radius;
+            float y1 = cy + UNIT_SIN[i + 1] * radius;
+
+            builder.addVertex(mat, cx, cy, 0.0f).setColor(argb);
+            builder.addVertex(mat, x0, y0, 0.0f).setColor(argb);
+            builder.addVertex(mat, x1, y1, 0.0f).setColor(argb);
+        }
+    }
+
+    private static void addRing(BufferBuilder builder, Matrix4f mat, float cx, float cy,
+            float innerR, float outerR, int innerArgb, int outerArgb) {
+        for (int i = 0; i < RING_SEGMENTS; i++) {
+            float c0 = UNIT_COS[i], s0 = UNIT_SIN[i];
+            float c1 = UNIT_COS[i + 1], s1 = UNIT_SIN[i + 1];
+
+            float ix0 = cx + c0 * innerR, iy0 = cy + s0 * innerR;
+            float ox0 = cx + c0 * outerR, oy0 = cy + s0 * outerR;
+            float ix1 = cx + c1 * innerR, iy1 = cy + s1 * innerR;
+            float ox1 = cx + c1 * outerR, oy1 = cy + s1 * outerR;
+
+            builder.addVertex(mat, ix0, iy0, 0.0f).setColor(innerArgb);
+            builder.addVertex(mat, ox0, oy0, 0.0f).setColor(outerArgb);
+            builder.addVertex(mat, ox1, oy1, 0.0f).setColor(outerArgb);
+
+            builder.addVertex(mat, ix0, iy0, 0.0f).setColor(innerArgb);
+            builder.addVertex(mat, ox1, oy1, 0.0f).setColor(outerArgb);
+            builder.addVertex(mat, ix1, iy1, 0.0f).setColor(innerArgb);
+        }
+    }
+
+    private static void addRect(BufferBuilder builder, Matrix4f mat, float x1, float y1, float x2, float y2, int argb) {
+        if (x2 <= x1 || y2 <= y1) {
+            return;
+        }
+        builder.addVertex(mat, x1, y1, 0.0f).setColor(argb);
+        builder.addVertex(mat, x1, y2, 0.0f).setColor(argb);
+        builder.addVertex(mat, x2, y2, 0.0f).setColor(argb);
+
+        builder.addVertex(mat, x1, y1, 0.0f).setColor(argb);
+        builder.addVertex(mat, x2, y2, 0.0f).setColor(argb);
+        builder.addVertex(mat, x2, y1, 0.0f).setColor(argb);
+    }
+
+    private static void addHLine(BufferBuilder builder, Matrix4f mat, int x1, int x2, int y, int color, int thickness) {
+        int minX = Math.min(x1, x2);
+        int maxX = Math.max(x1, x2);
+        int half = thickness / 2;
+        addRect(builder, mat, minX, y - half, maxX, y + half + (thickness % 2), color);
+    }
+
+    private static void addVLine(BufferBuilder builder, Matrix4f mat, int y1, int y2, int x, int color, int thickness) {
+        int minY = Math.min(y1, y2);
+        int maxY = Math.max(y1, y2);
+        int half = thickness / 2;
+        addRect(builder, mat, x - half, minY, x + half + (thickness % 2), maxY, color);
     }
 
     /** 镜内极简光学刻度读数（倍率 + 激光激活提示），低调嵌入下缘不遮挡视野。 */
@@ -359,20 +414,6 @@ public class ScopeOverlayRenderer {
 
         context.drawString(font, "3.0x", cx - Math.round(radius * 0.36f), textY, labelColor, false);
         context.drawString(font, "LSR", cx + Math.round(radius * 0.22f), textY, laserColor, false);
-    }
-
-    private static void hLine(GuiGraphics context, int x1, int x2, int y, int color, int thickness) {
-        int minX = Math.min(x1, x2);
-        int maxX = Math.max(x1, x2);
-        int half = thickness / 2;
-        context.fill(minX, y - half, maxX, y + half + (thickness % 2), color);
-    }
-
-    private static void vLine(GuiGraphics context, int y1, int y2, int x, int color, int thickness) {
-        int minY = Math.min(y1, y2);
-        int maxY = Math.max(y1, y2);
-        int half = thickness / 2;
-        context.fill(x - half, minY, x + half + (thickness % 2), maxY, color);
     }
 
     private static int withAlpha(int argb, float alpha) {
