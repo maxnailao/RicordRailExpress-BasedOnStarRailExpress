@@ -197,6 +197,11 @@ public class NoellesrolesVoiceChatPlugin implements VoicechatPlugin {
               event.cancel();
               return;
             }
+            // 新手教程：收到玩家发出的语音就转到主线程通知教程进度
+            if (gameWorldComponent.getGameMode() instanceof io.wifi.starrailexpress.tutorial.TutorialGameMode) {
+              player.server.execute(
+                  () -> io.wifi.starrailexpress.tutorial.TutorialEventHooks.onVoiceActivity(player));
+            }
             
             // === 狼人杀语音路由 ===
             if (org.agmas.noellesroles.game.modes.werewolf.WerewolfGameState.isActive(player.serverLevel())) {

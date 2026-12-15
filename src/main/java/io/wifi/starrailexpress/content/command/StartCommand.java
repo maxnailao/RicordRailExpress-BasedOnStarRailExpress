@@ -58,7 +58,8 @@ public class StartCommand {
 
     // 检查当前地图是否支持该游戏模式
     AreasWorldComponent areas = AreasWorldComponent.KEY.get(source.getLevel());
-    if (gameMode != SREGameModes.WEREWOLF_MODE && areas.gameModes != null && !areas.gameModes.isEmpty()) {
+    if (gameMode != SREGameModes.WEREWOLF_MODE && gameMode != SREGameModes.TUTORIAL_MODE
+        && areas.gameModes != null && !areas.gameModes.isEmpty()) {
       String modeId = gameMode.identifier.getPath();
       boolean isSupported = areas.gameModes.contains(modeId);
       if (!isSupported) {
@@ -87,7 +88,7 @@ public class StartCommand {
     }
 
     final int resolvedStartMinutes = startMinutes;
-    if (gameMode != SREGameModes.MURDER) {
+    if (gameMode != SREGameModes.MURDER && gameMode != SREGameModes.TUTORIAL_MODE) {
       if (!Harpymodloader.officialVerify) {
         source.sendFailure(Component.translatable("game.start_error.credit"));
         return 0;

@@ -832,6 +832,8 @@ public class SREClient implements ClientModInitializer {
         // 注册自定义列车物品同步接收器（客户端）
         io.wifi.starrailexpress.client.network.CustomItemClientNetwork.register();
 
+        // 新手教程：字幕/常驻提示 HUD、按键设置界面与服务端回调
+        io.wifi.starrailexpress.client.tutorial.TutorialClient.register();
         // 自定义内容同步（握手 + 按需下载 + 磁盘缓存，多个自定义内容系统共用）
         io.wifi.starrailexpress.client.network.ContentSyncClient.register();
         // 自定义方块客户端通道（注册内容应用回调）

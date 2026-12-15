@@ -68,6 +68,19 @@ public class InGameHudMixin {
         SansRenderer.instance.tick(player, trueContext, tickCounter.getGameTimeDeltaPartialTick(true));
     }
 
+    /**
+     * 新手教程正在显示自定义字幕（同样在 actionbar 位置）时，
+     * 暂时隐藏原版 actionbar，避免两行文字叠在一起。
+     * 只在字幕显示的短暂期间生效，常驻教程提示不会隐藏原版提示。
+     */
+    @Inject(method = "renderOverlayMessage", at = @At("HEAD"), cancellable = true)
+    private void tmm$hideVanillaActionbarDuringTutorialLine(GuiGraphics context, DeltaTracker tickCounter,
+            CallbackInfo ci) {
+        if (io.wifi.starrailexpress.client.tutorial.TutorialClient.isLineActive()) {
+            ci.cancel();
+        }
+    }
+
     @Inject(method = "renderSelectedItemName", at = @At("HEAD"), cancellable = true)
     private void tmm$replaceSelectedItemName(GuiGraphics context, CallbackInfo ci) {
         if (!HeldItemTooltipHud.replacesVanillaSelectedItemName()) {
