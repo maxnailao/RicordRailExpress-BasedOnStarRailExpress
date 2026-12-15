@@ -110,7 +110,7 @@ public class SheriffRevolverItem extends SkinableItem {
     }
 
     public static HitResult getGunTarget(Player user) {
-        return ProjectileUtil.getHitResultOnViewVector(user, (entity) -> {
+        HitResult result = ProjectileUtil.getHitResultOnViewVector(user, (entity) -> {
             if (!RouletteDevilRole.canTarget(entity)) return false;
             if (UndeadEntity.isGunTarget(entity)) return true;
             if (entity instanceof Player player) {
@@ -125,6 +125,14 @@ public class SheriffRevolverItem extends SkinableItem {
             }
             return false;
         }, 15.0);
+        if (!(result instanceof EntityHitResult)) {
+            HitResult wireResult = ProjectileUtil.getHitResultOnViewVector(user,
+                    entity -> entity instanceof org.agmas.noellesroles.content.entity.TripwireTrapEntity, 20f);
+            if (wireResult instanceof EntityHitResult) {
+                result = wireResult;
+            }
+        }
+        return result;
     }
 
     @Override
