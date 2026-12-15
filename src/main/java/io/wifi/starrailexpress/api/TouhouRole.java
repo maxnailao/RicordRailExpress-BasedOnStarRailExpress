@@ -1,6 +1,5 @@
 package io.wifi.starrailexpress.api;
 
-import io.wifi.starrailexpress.rateup.RoundRateUpPlan;
 import net.minecraft.resources.ResourceLocation;
 import org.agmas.noellesroles.init.InitModRolesMax;
 
@@ -23,7 +22,7 @@ public class TouhouRole extends NormalRole {
 
     @Override
     public boolean canBeRandomed() {
-        if (InitModRolesMax.isTouhouEnabled || RoundRateUpPlan.isRoleTriggered(this))
+        if (InitModRolesMax.isTouhouEnabled)
             return super.canBeRandomed;
         return false;
     }

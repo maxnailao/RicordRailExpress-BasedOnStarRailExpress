@@ -2,6 +2,8 @@
   "gui.sre.role_rate_up.announcement.roles": "UP Roles · %s",
   "gui.sre.role_rate_up.announcement.modifiers": "UP Modifiers · %s",
   "commands.sre.rateup.updated": "Settings saved.",
+  "commands.sre.rateup.conflict": "Another admin changed the rate-up settings. Reopen the editor and reapply your changes.",
+  "commands.sre.rateup.ineligible": "This role cannot be configured for a rate-up.",
   "commands.sre.rateup.failed": "Could not load or save the rate-up settings.",
   "commands.sre.rateup.enabled": "Role rate-up enabled.",
   "commands.sre.rateup.disabled": "Role rate-up disabled.",

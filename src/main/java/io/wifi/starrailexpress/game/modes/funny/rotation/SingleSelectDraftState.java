@@ -11,7 +11,7 @@ import org.agmas.noellesroles.role.touhou.RedHouseRoles;
 import org.agmas.noellesroles.utils.RoleUtils;
 
 import io.wifi.starrailexpress.api.SRERole;
-import io.wifi.starrailexpress.api.TMMRoles;
+import org.agmas.harpymodloader.modded_murder.RoleAssignmentPool;
 import io.wifi.starrailexpress.game.utils.RoleInstance;
 import net.minecraft.ChatFormatting;
 import net.minecraft.network.chat.Component;
@@ -348,7 +348,12 @@ public class SingleSelectDraftState {
                 available.retainAll(faction);
             }
         }
-        return available.isEmpty() ? TMMRoles.CIVILIAN : available.get(new Random().nextInt(available.size()));
+        if (available.isEmpty()) {
+            List<SRERole> existing = new ArrayList<>(selectedRoles.values());
+            existing.addAll(rolePool);
+            return RoleAssignmentPool.pickReplacementCivilianRole(existing);
+        }
+        return available.get(new Random().nextInt(available.size()));
     }
 
     // ---------- 超时处理 ----------
@@ -365,7 +370,6 @@ public class SingleSelectDraftState {
 
         SRERole randomRole = selectRandomRole(currentPlayerUuid);
         forcedRoles.remove(currentPlayerUuid);
-        if (randomRole == null) randomRole = TMMRoles.CIVILIAN;
 
         selectedRoles.put(currentPlayerUuid, randomRole);
         rolePool.remove(randomRole);

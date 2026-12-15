@@ -2,6 +2,8 @@
   "gui.sre.role_rate_up.announcement.roles": "UP 職業：%s",
   "gui.sre.role_rate_up.announcement.modifiers": "UP 修飾符：%s",
   "commands.sre.rateup.updated": "已儲存機率提升設定。",
+  "commands.sre.rateup.conflict": "其他管理員已修改機率提升設定。請重新開啟編輯頁，再套用你的變更。",
+  "commands.sre.rateup.ineligible": "該職業不支援設定開局機率提升。",
   "commands.sre.rateup.failed": "無法讀取或儲存機率提升設定。",
   "commands.sre.rateup.enabled": "已啟用機率提升。",
   "commands.sre.rateup.disabled": "已關閉機率提升。",

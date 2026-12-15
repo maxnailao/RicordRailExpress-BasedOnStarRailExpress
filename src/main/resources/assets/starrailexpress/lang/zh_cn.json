@@ -2,6 +2,8 @@
   "gui.sre.role_rate_up.announcement.roles": "UP 职业：%s",
   "gui.sre.role_rate_up.announcement.modifiers": "UP 修饰符：%s",
   "commands.sre.rateup.updated": "已保存概率提升设置。",
+  "commands.sre.rateup.conflict": "其他管理员已修改概率提升设置。请重新打开编辑页，再应用你的改动。",
+  "commands.sre.rateup.ineligible": "该职业不支持设置开局概率提升。",
   "commands.sre.rateup.failed": "无法读取或保存概率提升设置。",
   "commands.sre.rateup.enabled": "已启用概率提升。",
   "commands.sre.rateup.disabled": "已关闭概率提升。",

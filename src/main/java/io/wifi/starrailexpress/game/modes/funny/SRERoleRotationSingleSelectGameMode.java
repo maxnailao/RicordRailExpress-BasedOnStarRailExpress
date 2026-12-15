@@ -1,5 +1,6 @@
 package io.wifi.starrailexpress.game.modes.funny;
 
+import org.agmas.harpymodloader.modded_murder.RoleAssignmentPool;
 import java.util.*;
 
 import io.wifi.starrailexpress.SRE;
@@ -175,7 +176,9 @@ public class SRERoleRotationSingleSelectGameMode extends SREMurderGameMode {
         for (Map.Entry<UUID, Integer> entry : draftState.playerOrder.entrySet()) {
             UUID uuid = entry.getKey();
             if (!draftState.selectedRoles.containsKey(uuid)) {
-                SRERole role = draftState.rolePool.isEmpty() ? TMMRoles.CIVILIAN : draftState.rolePool.remove(0);
+                SRERole role = draftState.rolePool.isEmpty()
+                        ? RoleAssignmentPool.pickReplacementCivilianRole(draftState.selectedRoles.values())
+                        : draftState.rolePool.remove(0);
                 draftState.selectedRoles.put(uuid, role);
             }
         }

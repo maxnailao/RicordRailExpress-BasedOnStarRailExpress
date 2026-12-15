@@ -378,10 +378,6 @@ public abstract class SRERole extends SREAbstractInfoClass {
         return this.canBeRandomed;
     }
 
-    public boolean isBaseRandomable() {
-        return this.canBeRandomed;
-    }
-
     /**
      * 是否可以出现在其他角色（例如赌徒）的随机池
      * 

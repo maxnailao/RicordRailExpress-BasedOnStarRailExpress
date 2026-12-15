@@ -12,6 +12,7 @@ import io.wifi.starrailexpress.game.GameUtils;
 import io.wifi.starrailexpress.game.utils.RoleInstance;
 import io.wifi.starrailexpress.network.original.AnnounceWelcomePayload;
 import io.wifi.starrailexpress.progression.ProgressionDataManager;
+import io.wifi.starrailexpress.progression.SelfSelectGate;
 import net.fabricmc.fabric.api.networking.v1.ServerPlayNetworking;
 import net.fabricmc.loader.impl.util.log.Log;
 import net.fabricmc.loader.impl.util.log.LogCategory;
@@ -517,14 +518,19 @@ public class SREMurderGameMode extends GameMode {
         // 杀手池
         if (playerSize - forcedRoleSize <= 0)
             return List.of();
-        List<SRERole> assignedKillers = killerPool.selectRoles(killerCount);
+        List<SRERole> reserved = reservedForPools;
+        int reservedHeadCount = Math.max(forcedRoleSize, reserved.size());
+        int spareHeads = Math.max(0, playerSize - reservedHeadCount - killerCount - vigilanteCount - neutralsCount);
+        java.util.function.Predicate<SRERole> fits = role -> !haveOccupationRoles
+                || RoleAssignmentManager.canDrawGroup(role, reserved, spareHeads + Math.max(0, role.getOccupiedRoleCount()));
+        List<SRERole> assignedKillers = killerPool.selectRoles(killerCount, fits);
 
         // 警卫池 - 使用无限重复模式，因为警卫职业数量有限
         Harpymodloader.setRoleMaximum(ModRoles.SHERIFF_ID, 100);
 
-        List<SRERole> assignedVigilantes = vigilantePool.selectRoles(vigilanteCount);
+        List<SRERole> assignedVigilantes = vigilantePool.selectRoles(vigilanteCount, fits);
 
-        List<SRERole> assignedNatures = neutralsPool.selectRoles(neutralsCount);
+        List<SRERole> assignedNatures = neutralsPool.selectRoles(neutralsCount, fits);
 
         // 处理 setOccupiedRoleCount(0) 的职业：这些职业不占用原有杀手/中立/警长名额，
         // 而是替换一个平民位。统计各阵营中 occupied=0 的数量，额外补充同阵营职业并减少平民数。
@@ -534,13 +540,13 @@ public class SREMurderGameMode extends GameMode {
         long zeroNeutrals = assignedNatures.stream().filter(r -> r.getOccupiedRoleCount() <= 0 && !neutralsPool.usedPriority(r)).count();
 
         if (zeroKillers > 0) {
-            assignedKillers.addAll(killerPool.selectRoles((int) zeroKillers));
+            assignedKillers.addAll(killerPool.selectRoles((int) zeroKillers, fits));
         }
         if (zeroVigilantes > 0) {
-            assignedVigilantes.addAll(vigilantePool.selectRoles((int) zeroVigilantes));
+            assignedVigilantes.addAll(vigilantePool.selectRoles((int) zeroVigilantes, fits));
         }
         if (zeroNeutrals > 0) {
-            assignedNatures.addAll(neutralsPool.selectRoles((int) zeroNeutrals));
+            assignedNatures.addAll(neutralsPool.selectRoles((int) zeroNeutrals, fits));
         }
 
         // ===== 领袖特判 =====
@@ -559,24 +565,16 @@ public class SREMurderGameMode extends GameMode {
             if (!hasOtherNonKillerNeutral) {
                 assignedNatures.removeIf(r -> r != null && ModRoles.LEADER_ID.equals(r.identifier()));
                 assignedNatures.addAll(neutralsPool.selectRoles((int) leaderDrawn,
-                        r -> r != null && !ModRoles.LEADER_ID.equals(r.identifier())));
+                        r -> r != null && !ModRoles.LEADER_ID.equals(r.identifier()) && fits.test(r)));
             }
         }
 
         // 第三步：计算平民数量（扣除所有特殊阵营抽选数，以及强制职业和它们已预留的绑定同伴人头数）
         int assignedSpecialCount = assignedKillers.size() + assignedVigilantes.size() + assignedNatures.size();
-        int reservedHeadCount = Math.max(forcedRoleSize, reservedForPools.size());
         int civilianCount = Math.max(0, playerSize - assignedSpecialCount - reservedHeadCount);
 
         civilianPool.setIgnoreRoleOccupiedCount(true);
         List<SRERole> assignedCivilians = civilianPool.selectRoles(civilianCount);
-
-        // 平民（非警长阵营）如果设置了 setOccupiedRoleCount(0)，兜底改为1，避免平民自身触发"替换平民"逻辑
-        for (SRERole civilian : assignedCivilians) {
-            if (!civilian.isVigilanteTeam() && civilian.getOccupiedRoleCount() <= 0) {
-                civilian.setOccupiedRoleCount(1);
-            }
-        }
 
         // 第四步：合并所有分配的角色（包括处理关联角色）
         List<SRERole> allRoles = new ArrayList<>();
@@ -584,19 +582,6 @@ public class SREMurderGameMode extends GameMode {
         allRoles.addAll(assignedVigilantes);
         allRoles.addAll(assignedNatures);
         allRoles.addAll(assignedCivilians);
-
-        // 同档 UP 职业在所有阵营的组合竞争中使用随机顺序。
-        List<SRERole> priorityRoles = new ArrayList<>();
-        allRoles.removeIf(role -> {
-            if (!RoundRateUpPlan.isRoleTriggered(role)) {
-                return false;
-            }
-            priorityRoles.add(role);
-            return true;
-        });
-        Collections.shuffle(priorityRoles);
-        priorityRoles.sort(Comparator.comparingInt(RoundRateUpPlan::getTriggeredRoleRate).reversed());
-        allRoles.addAll(0, priorityRoles);
 
         // 展开关联角色
         List<RoleInstance> roleInstantList = new ArrayList<>();
@@ -626,16 +611,7 @@ public class SREMurderGameMode extends GameMode {
                 }
             }
             for (int i = 0; i < needCivilian; i++) {
-                SRERole filler = civilianPool.selectRole(candidate -> candidate != null
-                        && candidate != TMMRoles.CIVILIAN
-                        && candidate.canBeRandomed()
-                        && !RoleAssignmentManager.hasCompanionRole(candidate)
-                        && existingRoles.stream().noneMatch(other -> RoleAssignmentManager.areOpposing(candidate, other))
-                        && existingRoles.stream().filter(other -> other.identifier().equals(candidate.identifier())).count()
-                                < Math.max(1, Harpymodloader.getRoleCapacity(candidate)));
-                if (filler == null) {
-                    filler = TMMRoles.CIVILIAN;
-                }
+                SRERole filler = RoleAssignmentPool.pickReplacementCivilianRole(existingRoles);
                 existingRoles.add(filler);
                 resultRoleInstances.add(new RoleInstance(UUID.randomUUID(), filler));
             }
@@ -851,15 +827,12 @@ public class SREMurderGameMode extends GameMode {
             int budgetVigilante = RoleCountManager.getVigilanteCount(n);
             int budgetNeutral = RoleCountManager.getNeutralCount(n);
 
-            int overK = (int) roleAssignments.values().stream()
-                    .filter(r -> r != null && r.canUseKiller())
-                    .mapToInt(r -> Math.max(1, r.getOccupiedRoleCount())).sum() - budgetKiller;
-            int overV = (int) roleAssignments.values().stream()
-                    .filter(r -> r != null && r.isVigilanteTeam())
-                    .mapToInt(r -> Math.max(1, r.getOccupiedRoleCount())).sum() - budgetVigilante;
-            int overN = (int) roleAssignments.values().stream()
-                    .filter(r -> r != null && !r.isInnocent() && !r.canUseKiller() && !r.isVigilanteTeam())
-                    .mapToInt(r -> Math.max(1, r.getOccupiedRoleCount())).sum() - budgetNeutral;
+            int overK = roleAssignments.values().stream().filter(SelfSelectGate::isKillerPoolRole)
+                    .mapToInt(SelfSelectGate::getExpandedSlotCost).sum() - budgetKiller;
+            int overV = roleAssignments.values().stream().filter(SelfSelectGate::isVigilantePoolRole)
+                    .mapToInt(SelfSelectGate::getExpandedSlotCost).sum() - budgetVigilante;
+            int overN = roleAssignments.values().stream().filter(SelfSelectGate::isNeutralPoolRole)
+                    .mapToInt(SelfSelectGate::getExpandedSlotCost).sum() - budgetNeutral;
 
             if (overK > 0 || overV > 0 || overN > 0) {
                 Harpymodloader.LOGGER.warn(
@@ -899,15 +872,16 @@ public class SREMurderGameMode extends GameMode {
                                     && c.identifier().equals(r.identifier()))) {
                         continue;
                     }
-                    boolean killer = r.canUseKiller();
-                    boolean vigil = r.isVigilanteTeam();
-                    boolean neutral = !r.isInnocent() && !killer && !vigil;
-                    if (killer && overK > 0) {
-                        overK -= Math.max(1, r.getOccupiedRoleCount());
-                    } else if (vigil && overV > 0) {
-                        overV -= Math.max(1, r.getOccupiedRoleCount());
-                    } else if (neutral && overN > 0) {
-                        overN -= Math.max(1, r.getOccupiedRoleCount());
+                    int cost = SelfSelectGate.getExpandedSlotCost(r);
+                    if (cost <= 0) {
+                        continue;
+                    }
+                    if (SelfSelectGate.isKillerPoolRole(r) && overK > 0) {
+                        overK -= cost;
+                    } else if (SelfSelectGate.isVigilantePoolRole(r) && overV > 0) {
+                        overV -= cost;
+                    } else if (SelfSelectGate.isNeutralPoolRole(r) && overN > 0) {
+                        overN -= cost;
                     } else {
                         continue;
                     }
@@ -925,30 +899,7 @@ public class SREMurderGameMode extends GameMode {
      * 仅在所有普通平民职业均不可用时才回退为白板平民（{@link TMMRoles#CIVILIAN}）。
      */
     private static SRERole pickReplacementCivilianRole(Map<Player, SRERole> currentAssignments) {
-        Map<net.minecraft.resources.ResourceLocation, Integer> assignedCounts = new HashMap<>();
-        List<SRERole> existingRoles = new ArrayList<>();
-        for (SRERole assigned : currentAssignments.values()) {
-            if (assigned != null) {
-                assignedCounts.merge(assigned.identifier(), 1, Integer::sum);
-                existingRoles.add(assigned);
-            }
-        }
-        RoleAssignmentPool fallbackPool = RoleAssignmentPool.create("FallbackCivilian",
-                role -> !Harpymodloader.VANNILA_ROLES.contains(role)
-                        && !role.isOtherModeRole()
-                        && !role.isVigilanteTeam()
-                        && !role.canUseKiller()
-                        && !role.isNeutrals()
-                        && role.isInnocent()
-                        && role != TMMRoles.CIVILIAN
-                        && role.canBeRandomed()
-                        && Harpymodloader.ROLE_MAX.getOrDefault(role.identifier(), 1) > 0
-                        && !RoleAssignmentManager.hasCompanionRole(role));
-        fallbackPool.setIgnoreRoleOccupiedCount(true);
-        SRERole replacement = fallbackPool.selectRole(candidate -> candidate != null
-                && assignedCounts.getOrDefault(candidate.identifier(), 0) < Math.max(1, Harpymodloader.getRoleCapacity(candidate))
-                && existingRoles.stream().noneMatch(other -> RoleAssignmentManager.areOpposing(candidate, other)));
-        return replacement != null ? replacement : TMMRoles.CIVILIAN;
+        return RoleAssignmentPool.pickReplacementCivilianRole(currentAssignments.values());
     }
 
     public static Player pickPlayerWithProgressBias(ServerLevel serverWorld, List<ServerPlayer> unassignedPlayers,

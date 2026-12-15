@@ -21,6 +21,7 @@ import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
+import org.agmas.harpymodloader.Harpymodloader;
 import org.agmas.harpymodloader.SREDisableManager;
 import org.agmas.harpymodloader.commands.RoleCountManager;
 import org.agmas.harpymodloader.modded_murder.RoleAssignmentManager;
@@ -119,15 +120,24 @@ public final class RoleRateUpManager {
 
     // 修改入口（均在服务端线程调用）
 
-    public static boolean setFromJson(String json) {
+    public enum SaveResult { SAVED, INVALID, CONFLICT, INELIGIBLE }
+
+    public static SaveResult setFromJson(String json) {
         RoleRateUpState incoming = fromJson(json);
         if (incoming == null) {
-            return false;
+            return SaveResult.INVALID;
         }
-        incoming.version = state.version;
+        if (incoming.version != state.version) {
+            return SaveResult.CONFLICT;
+        }
+        for (String id : incoming.roleRates.keySet()) {
+            if (!isConfigurableRole(TMMRoles.ROLES.get(ResourceLocation.parse(id)))) {
+                return SaveResult.INELIGIBLE;
+            }
+        }
         state = incoming;
         afterMutated();
-        return true;
+        return SaveResult.SAVED;
     }
 
     public static void setEnabled(boolean enabled) {
@@ -297,10 +307,6 @@ public final class RoleRateUpManager {
             NoellesRolesConfig config, Random random) {
         clearRoundPlan();
         RoleRateUpState snapshot = state.copy();
-        if (!snapshot.enabled) {
-            return;
-        }
-
         int playerCount = players.size();
         var eligibleCompanions = new java.util.HashSet<ResourceLocation>();
         for (SRERole role : TMMRoles.ROLES.values()) {
@@ -308,13 +314,17 @@ public final class RoleRateUpManager {
                 eligibleCompanions.add(role.identifier());
             }
         }
+        if (!snapshot.enabled) {
+            currentRoundPlan = new RoundRateUpPlan(Map.of(), Map.of(), eligibleCompanions);
+            return;
+        }
         Map<ResourceLocation, Integer> roles = new LinkedHashMap<>();
         Map<ResourceLocation, Integer> modifiers = new LinkedHashMap<>();
         snapshot.roleRates.forEach((id, rate) -> {
             ResourceLocation key = ResourceLocation.parse(id);
             SRERole role = TMMRoles.ROLES.get(key);
             if (random.nextInt(100) < rate
-                    && isEligibleRole(role, level, map, playerCount, config, eligibleCompanions)) {
+                    && isEligibleRole(role, candidate -> eligibleCompanions.contains(candidate.identifier()))) {
                 roles.put(key, rate);
             }
         });
@@ -331,23 +341,23 @@ public final class RoleRateUpManager {
         currentRoundPlan = new RoundRateUpPlan(roles, modifiers, eligibleCompanions);
     }
 
-    private static boolean isEligibleRole(SRERole role, ServerLevel level, String map, int playerCount,
-            NoellesRolesConfig config) {
-        return isEligibleRole(role, level, map, playerCount, config, null);
-    }
-
-    private static boolean isEligibleRole(SRERole role, ServerLevel level, String map, int playerCount,
-            NoellesRolesConfig config, java.util.Set<ResourceLocation> eligibleCompanions) {
-        if (role == null || !role.isBaseRandomable() || role.isOtherModeRole() || isPureCompanionRole(role)
-                || !meetsRoleRestrictions(role, level, map, playerCount, config)) {
+    /** 仅判断是否有开局刷新入口，局内转职权限与本局地图、人数另行判断。 */
+    public static boolean isConfigurableRole(SRERole role) {
+        if (role == null || role.isOtherModeRole() || Harpymodloader.VANNILA_ROLES.contains(role)
+                || Harpymodloader.SPECIAL_ROLES.contains(role) || isPureCompanionRole(role)
+                || role == ModRoles.MERCENARY) {
             return false;
         }
-        if (eligibleCompanions != null && RoleAssignmentManager.hasCompanionRole(role)) {
-            List<SRERole> group = RoleAssignmentManager.getCompatibleCompanionGroup(
-                    role, List.of(), List.of(), candidate -> eligibleCompanions.contains(candidate.identifier()));
-            return !group.isEmpty();
-        }
-        return true;
+        // 默认上限为零时只允许有独立动态刷新入口的职业。
+        return role.defaultMaxCount > 0 || role == ModRoles.ZHIZHANG || role == ModRoles.DIO
+                || role == RedHouseRoles.MAID_SAKUYA
+                || role == ModRoles.ADVENTURER;
+    }
+
+    private static boolean isEligibleRole(SRERole role, java.util.function.Predicate<SRERole> eligible) {
+        return isConfigurableRole(role) && eligible.test(role)
+                && (!RoleAssignmentManager.hasCompanionRole(role)
+                || !RoleAssignmentManager.getCompatibleCompanionGroup(role, List.of(), List.of(), eligible).isEmpty());
     }
 
     private static boolean meetsRoleRestrictions(SRERole role, ServerLevel level, String map, int playerCount,
@@ -396,7 +406,7 @@ public final class RoleRateUpManager {
         state.roleRates.forEach((id, rate) -> {
             ResourceLocation key = ResourceLocation.parse(id);
             SRERole role = TMMRoles.ROLES.get(key);
-            if (!isEligibleRole(role, level, map, playerCount, config)) {
+            if (!isEligibleRole(role, currentRoundPlan::isCompanionEligible)) {
                 return;
             }
             if (role.isSpecialVigilante() && !hasSpecialVigilanteSlot) {

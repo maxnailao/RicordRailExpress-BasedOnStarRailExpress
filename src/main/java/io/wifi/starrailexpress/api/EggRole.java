@@ -1,6 +1,5 @@
 package io.wifi.starrailexpress.api;
 
-import io.wifi.starrailexpress.rateup.RoundRateUpPlan;
 import net.minecraft.resources.ResourceLocation;
 import org.agmas.noellesroles.init.InitModRolesMax;
 
@@ -23,7 +22,7 @@ public class EggRole extends NormalRole {
     
     @Override
     public boolean canBeRandomed() {
-        if (InitModRolesMax.isEggEnabled || RoundRateUpPlan.isRoleTriggered(this))
+        if (InitModRolesMax.isEggEnabled)
             return super.canBeRandomed;
         return false;
     }

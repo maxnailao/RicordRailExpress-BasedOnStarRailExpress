@@ -156,9 +156,17 @@ public class SREReceiverRegister {
                                 .withStyle(ChatFormatting.RED), false);
                         return;
                     }
-                    boolean saved = io.wifi.starrailexpress.rateup.RoleRateUpManager.setFromJson(payload.json());
-                    player.displayClientMessage(Component.translatable(saved
-                            ? "commands.sre.rateup.updated" : "commands.sre.rateup.failed"), false);
+                    var result = io.wifi.starrailexpress.rateup.RoleRateUpManager.setFromJson(payload.json());
+                    String message = switch (result) {
+                        case SAVED -> "commands.sre.rateup.updated";
+                        case INVALID -> "commands.sre.rateup.failed";
+                        case INELIGIBLE -> "commands.sre.rateup.ineligible";
+                        case CONFLICT -> {
+                            io.wifi.starrailexpress.rateup.RoleRateUpManager.syncTo(player);
+                            yield "commands.sre.rateup.conflict";
+                        }
+                    };
+                    player.displayClientMessage(Component.translatable(message), false);
                 });
         ServerPlayNetworking.registerGlobalReceiver(io.wifi.starrailexpress.network.RoleRosterUpdatePayload.ID,
                 (payload, context) -> {

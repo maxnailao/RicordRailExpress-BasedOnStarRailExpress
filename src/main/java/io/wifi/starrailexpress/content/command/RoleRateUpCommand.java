@@ -39,9 +39,17 @@ public final class RoleRateUpCommand {
                 .then(Commands.literal("set").requires(source -> source.hasPermission(2))
                         .then(Commands.literal("role").then(Commands.argument("role", RoleArgumentType.create())
                                 .then(Commands.argument("percent", IntegerArgumentType.integer(0, 100))
-                                        .executes(ctx -> update(ctx, () -> RoleRateUpManager.setRoleRate(
-                                                RoleArgumentType.getRole(ctx, "role").identifier().toString(),
-                                                IntegerArgumentType.getInteger(ctx, "percent")), "updated")))))
+                                        .executes(ctx -> {
+                                            var role = RoleArgumentType.getRole(ctx, "role");
+                                            if (!RoleRateUpManager.isConfigurableRole(role)) {
+                                                ctx.getSource().sendFailure(Component.translatable(
+                                                        "commands.sre.rateup.ineligible"));
+                                                return 0;
+                                            }
+                                            return update(ctx, () -> RoleRateUpManager.setRoleRate(
+                                                    role.identifier().toString(),
+                                                    IntegerArgumentType.getInteger(ctx, "percent")), "updated");
+                                        }))))
                         .then(Commands.literal("modifier").then(Commands.argument("modifier", ModifierArgumentType.create())
                                 .then(Commands.argument("percent", IntegerArgumentType.integer(0, 100))
                                         .executes(ctx -> update(ctx, () -> RoleRateUpManager.setModifierRate(
