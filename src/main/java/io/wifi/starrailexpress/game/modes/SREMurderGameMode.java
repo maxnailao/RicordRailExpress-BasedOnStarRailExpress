@@ -615,8 +615,31 @@ public class SREMurderGameMode extends GameMode {
         }
 
         int needCivilian = (playerSize - forcedRoleSize) - resultRoleInstances.size();
-        for (int i = 0; i < needCivilian; i++)
-            resultRoleInstances.add(new RoleInstance(UUID.randomUUID(), TMMRoles.CIVILIAN));
+        if (needCivilian > 0) {
+            List<SRERole> existingRoles = new ArrayList<>();
+            if (forcedRoles != null) {
+                existingRoles.addAll(forcedRoles);
+            }
+            for (RoleInstance instance : resultRoleInstances) {
+                if (instance != null && instance.role() != null) {
+                    existingRoles.add(instance.role());
+                }
+            }
+            for (int i = 0; i < needCivilian; i++) {
+                SRERole filler = civilianPool.selectRole(candidate -> candidate != null
+                        && candidate != TMMRoles.CIVILIAN
+                        && candidate.canBeRandomed()
+                        && !RoleAssignmentManager.hasCompanionRole(candidate)
+                        && existingRoles.stream().noneMatch(other -> RoleAssignmentManager.areOpposing(candidate, other))
+                        && existingRoles.stream().filter(other -> other.identifier().equals(candidate.identifier())).count()
+                                < Math.max(1, Harpymodloader.getRoleCapacity(candidate)));
+                if (filler == null) {
+                    filler = TMMRoles.CIVILIAN;
+                }
+                existingRoles.add(filler);
+                resultRoleInstances.add(new RoleInstance(UUID.randomUUID(), filler));
+            }
+        }
         return resultRoleInstances;
     }
 
@@ -770,9 +793,10 @@ public class SREMurderGameMode extends GameMode {
             }
         }
         for (var up : unassignedPlayers) {
-            // 职业不够分配平民
-            roleAssignments.put(up, TMMRoles.CIVILIAN);
-            ProgressionDataManager.onRoleAssigned((ServerPlayer) up, TMMRoles.CIVILIAN);
+            // 职业不够时优先补抽未出场的普通好人职业，仅在平民池耗尽时回退白板平民
+            SRERole fallback = pickReplacementCivilianRole(roleAssignments);
+            roleAssignments.put(up, fallback);
+            ProgressionDataManager.onRoleAssigned((ServerPlayer) up, fallback);
         }
 
         // ── 终局校验①：同一职业的人数不得超过它的名额上限（ROLE_MAX）──
@@ -807,9 +831,11 @@ public class SREMurderGameMode extends GameMode {
                 // 就会躲过收敛，等于这个兜底形同虚设（推演直接暴露过这一点）。
                 // 成对保护只用于校验②的阵营预算（那里多 1 个人不拆配对更重要）。
                 counts.merge(r.identifier(), -1, Integer::sum);
-                roleAssignments.put(e.getKey(), TMMRoles.CIVILIAN);
-                Harpymodloader.LOGGER.warn("[RoleCount] {} 超出名额上限 {}（共 {} 个），降级为平民",
-                        r.identifier(), cap, count);
+                SRERole replacement = pickReplacementCivilianRole(roleAssignments);
+                roleAssignments.put(e.getKey(), replacement);
+                counts.merge(replacement.identifier(), 1, Integer::sum);
+                Harpymodloader.LOGGER.warn("[RoleCount] {} 超出名额上限 {}（共 {} 个），已替换为 {}",
+                        r.identifier(), cap, count, replacement.identifier());
             }
         }
 
@@ -885,12 +911,44 @@ public class SREMurderGameMode extends GameMode {
                     } else {
                         continue;
                     }
-                    roleAssignments.put(e.getKey(), TMMRoles.CIVILIAN);
-                    Harpymodloader.LOGGER.warn("[RoleCount]   超标的 {} 已降级为平民", r.identifier());
+                    SRERole replacement = pickReplacementCivilianRole(roleAssignments);
+                    roleAssignments.put(e.getKey(), replacement);
+                    Harpymodloader.LOGGER.warn("[RoleCount]   超标的 {} 已替换为 {}", r.identifier(), replacement.identifier());
                 }
             }
         }
         return roleAssignments;
+    }
+
+    /**
+     * 为超标降级或人数兜底挑选一个未达本局上限、无绑定同伴且不与场上互斥的普通平民阵营职业；
+     * 仅在所有普通平民职业均不可用时才回退为白板平民（{@link TMMRoles#CIVILIAN}）。
+     */
+    private static SRERole pickReplacementCivilianRole(Map<Player, SRERole> currentAssignments) {
+        Map<net.minecraft.resources.ResourceLocation, Integer> assignedCounts = new HashMap<>();
+        List<SRERole> existingRoles = new ArrayList<>();
+        for (SRERole assigned : currentAssignments.values()) {
+            if (assigned != null) {
+                assignedCounts.merge(assigned.identifier(), 1, Integer::sum);
+                existingRoles.add(assigned);
+            }
+        }
+        RoleAssignmentPool fallbackPool = RoleAssignmentPool.create("FallbackCivilian",
+                role -> !Harpymodloader.VANNILA_ROLES.contains(role)
+                        && !role.isOtherModeRole()
+                        && !role.isVigilanteTeam()
+                        && !role.canUseKiller()
+                        && !role.isNeutrals()
+                        && role.isInnocent()
+                        && role != TMMRoles.CIVILIAN
+                        && role.canBeRandomed()
+                        && Harpymodloader.ROLE_MAX.getOrDefault(role.identifier(), 1) > 0
+                        && !RoleAssignmentManager.hasCompanionRole(role));
+        fallbackPool.setIgnoreRoleOccupiedCount(true);
+        SRERole replacement = fallbackPool.selectRole(candidate -> candidate != null
+                && assignedCounts.getOrDefault(candidate.identifier(), 0) < Math.max(1, Harpymodloader.getRoleCapacity(candidate))
+                && existingRoles.stream().noneMatch(other -> RoleAssignmentManager.areOpposing(candidate, other)));
+        return replacement != null ? replacement : TMMRoles.CIVILIAN;
     }
 
     public static Player pickPlayerWithProgressBias(ServerLevel serverWorld, List<ServerPlayer> unassignedPlayers,

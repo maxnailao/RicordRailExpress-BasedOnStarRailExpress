@@ -50,7 +50,7 @@ public class RoleAssignmentManager {
         return getCompatibleCompanionGroup(root, reservedRoles, preferredRoles, null);
     }
 
-    private static List<SRERole> getCompatibleCompanionGroup(SRERole root, Collection<SRERole> reservedRoles,
+    public static List<SRERole> getCompatibleCompanionGroup(SRERole root, Collection<SRERole> reservedRoles,
             Collection<SRERole> preferredRoles, Predicate<SRERole> eligibility) {
         if (reservedRoles.stream().anyMatch(role -> areOpposing(root, role))) {
             return List.of();

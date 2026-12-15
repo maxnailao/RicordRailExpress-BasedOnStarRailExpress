@@ -190,7 +190,16 @@ public class LightningDraftState {
         trimFaction(protect, io.wifi.starrailexpress.progression.SelfSelectGate::isNeutralPoolRole,
                 Math.max(0, RoleCountManager.getNeutralCount(totalPlayers)), "中立");
         while (rolePool.size() < totalPlayers) {
-            rolePool.add(new RoleInstance(UUID.randomUUID(), TMMRoles.CIVILIAN));
+            SRERole filler = civilianPool.selectRole(candidate -> candidate != null
+                    && candidate != TMMRoles.CIVILIAN
+                    && candidate.canBeRandomed()
+                    && !org.agmas.harpymodloader.modded_murder.RoleAssignmentManager.hasCompanionRole(candidate)
+                    && rolePool.stream().noneMatch(instance -> instance.role() != null
+                            && org.agmas.harpymodloader.modded_murder.RoleAssignmentManager.areOpposing(candidate, instance.role()))
+                    && rolePool.stream().filter(instance -> instance.role() != null
+                            && instance.role().identifier().equals(candidate.identifier())).count()
+                            < Math.max(1, Harpymodloader.getRoleCapacity(candidate)));
+            rolePool.add(new RoleInstance(UUID.randomUUID(), filler != null ? filler : TMMRoles.CIVILIAN));
         }
 
         initializeCardTracking();

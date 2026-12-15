@@ -23,6 +23,7 @@ import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import org.agmas.harpymodloader.SREDisableManager;
 import org.agmas.harpymodloader.commands.RoleCountManager;
+import org.agmas.harpymodloader.modded_murder.RoleAssignmentManager;
 import org.agmas.harpymodloader.modifiers.EggModifier;
 import org.agmas.harpymodloader.modifiers.HMLModifiers;
 import org.agmas.harpymodloader.modifiers.SREModifier;
@@ -301,12 +302,19 @@ public final class RoleRateUpManager {
         }
 
         int playerCount = players.size();
+        var eligibleCompanions = new java.util.HashSet<ResourceLocation>();
+        for (SRERole role : TMMRoles.ROLES.values()) {
+            if (meetsRoleRestrictions(role, level, map, playerCount, config)) {
+                eligibleCompanions.add(role.identifier());
+            }
+        }
         Map<ResourceLocation, Integer> roles = new LinkedHashMap<>();
         Map<ResourceLocation, Integer> modifiers = new LinkedHashMap<>();
         snapshot.roleRates.forEach((id, rate) -> {
             ResourceLocation key = ResourceLocation.parse(id);
             SRERole role = TMMRoles.ROLES.get(key);
-            if (random.nextInt(100) < rate && isEligibleRole(role, level, map, playerCount, config)) {
+            if (random.nextInt(100) < rate
+                    && isEligibleRole(role, level, map, playerCount, config, eligibleCompanions)) {
                 roles.put(key, rate);
             }
         });
@@ -320,19 +328,26 @@ public final class RoleRateUpManager {
                 modifiers.put(modifier.identifier(), rate);
             }
         });
-        var eligibleCompanions = new java.util.HashSet<ResourceLocation>();
-        for (SRERole role : TMMRoles.ROLES.values()) {
-            if (meetsRoleRestrictions(role, level, map, playerCount, config)) {
-                eligibleCompanions.add(role.identifier());
-            }
-        }
         currentRoundPlan = new RoundRateUpPlan(roles, modifiers, eligibleCompanions);
     }
 
     private static boolean isEligibleRole(SRERole role, ServerLevel level, String map, int playerCount,
             NoellesRolesConfig config) {
-        return role != null && role.isBaseRandomable() && !role.isOtherModeRole() && !isPureCompanionRole(role)
-                && meetsRoleRestrictions(role, level, map, playerCount, config);
+        return isEligibleRole(role, level, map, playerCount, config, null);
+    }
+
+    private static boolean isEligibleRole(SRERole role, ServerLevel level, String map, int playerCount,
+            NoellesRolesConfig config, java.util.Set<ResourceLocation> eligibleCompanions) {
+        if (role == null || !role.isBaseRandomable() || role.isOtherModeRole() || isPureCompanionRole(role)
+                || !meetsRoleRestrictions(role, level, map, playerCount, config)) {
+            return false;
+        }
+        if (eligibleCompanions != null && RoleAssignmentManager.hasCompanionRole(role)) {
+            List<SRERole> group = RoleAssignmentManager.getCompatibleCompanionGroup(
+                    role, List.of(), List.of(), candidate -> eligibleCompanions.contains(candidate.identifier()));
+            return !group.isEmpty();
+        }
+        return true;
     }
 
     private static boolean meetsRoleRestrictions(SRERole role, ServerLevel level, String map, int playerCount,
