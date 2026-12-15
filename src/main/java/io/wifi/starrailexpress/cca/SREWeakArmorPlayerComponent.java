@@ -257,6 +257,7 @@ public class SREWeakArmorPlayerComponent implements RoleComponent, ServerTicking
             this.blockAllDeathReasons = false;
             return;
         }
+        if (weakArmorTicks > 0) weakArmorTicks--;
     }
 
     @Override

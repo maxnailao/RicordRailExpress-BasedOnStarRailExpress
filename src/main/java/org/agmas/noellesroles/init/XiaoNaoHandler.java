@@ -32,7 +32,6 @@ public class XiaoNaoHandler {
     public static void registerEvent() {
         TeamKillViolationHandler.registerEvent();
         OnTeammateKilledTeammate.EVENT.register((victim, killer, isInnocent, deathReason) -> {
-            if (org.agmas.noellesroles.game.apocalypse.ApocalypseManager.crusadeTarget(victim)) return;
             if (GameUtils.isPlayerAliveAndSurvival(killer)) {
                 if (isInnocent) {
                     // 千面人伪装成其他职业期间不触发小脑惩罚：

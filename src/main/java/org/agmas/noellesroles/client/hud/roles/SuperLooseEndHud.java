@@ -30,16 +30,8 @@ public class SuperLooseEndHud {
     public static void register() {
         RoleHudRenderCallback.EVENT.register(SpecialGameModeRoles.SUPER_LOOSE_END.identifier(), (guiGraphics, deltaTracker) -> {
             var client = Minecraft.getInstance();
-            int screenHeight = guiGraphics.guiHeight();
             var font = client.font;
-            int yOffset = screenHeight - 10 - font.lineHeight;
-            // 渲染护盾数量
             var armorPlayerComponent = SREArmorPlayerComponent.KEY.get(client.player);
-            var armorText = Component.translatable("hud.bartender.has_armor", armorPlayerComponent.getArmor())
-                    .withStyle(ChatFormatting.GOLD);
-            // 左下角渲染护盾数量文本
-            guiGraphics.drawString(font, armorText, 10, yOffset - font.lineHeight - 4,
-                    Color.WHITE.getRGB());
             // 渲染技能状态
             var superLooseEndData = RoleData.getOptional(SuperLooseEndRoleData.class, client.player);
             if (superLooseEndData.isEmpty()) return;
@@ -47,7 +39,7 @@ public class SuperLooseEndHud {
             // 渲染位置 - 右下角
             int x = guiGraphics.guiWidth() - guiGraphics.guiWidth() / 4;
             int y = guiGraphics.guiHeight() - font.lineHeight * 5 - 5;
-            yOffset = 0;
+            int yOffset = 0;
             Component text = Component.empty();
             Component consumeText = Component.empty();
             // 渲染技能切换提示
