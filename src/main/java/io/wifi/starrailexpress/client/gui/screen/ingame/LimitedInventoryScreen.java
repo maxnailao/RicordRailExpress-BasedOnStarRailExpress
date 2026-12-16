@@ -259,11 +259,7 @@ public class LimitedInventoryScreen extends LimitedHandledScreen<InventoryMenu> 
                 }
             }
 
-            for (var t : displayAbleEntries) {
-                var widget = new StoreItemWidget(this, 0, 0, t, t.index);
-                shopWidgets.add(widget);
-                this.addRenderableWidget(widget);
-            }
+            addShopWidgets(displayAbleEntries);
         }
 
         shopPrevPageButton = this.addRenderableWidget(
@@ -404,6 +400,38 @@ public class LimitedInventoryScreen extends LimitedHandledScreen<InventoryMenu> 
             this.addRenderableWidget(ms);
         }
         toggleViewMenu(false);
+    }
+
+    private void addShopWidgets(List<ShopEntryDisplayItem> entries) {
+        for (var entry : entries) {
+            var widget = new StoreItemWidget(this, 0, 0, entry, entry.index);
+            shopWidgets.add(widget);
+            addRenderableWidget(widget);
+        }
+    }
+
+    private void refreshShopWidgets(List<ShopEntry> entries) {
+        shopWidgets.forEach(this::removeWidget);
+        shopWidgets.clear();
+        addShopWidgets(ShopEntryDisplayItem.transferArrayList(entries, player));
+        refreshShopLayout();
+    }
+
+    @Override
+    protected void handledScreenTick() {
+        var entries = getShopEntries();
+        int visible = 0;
+        for (int i = 0; i < entries.size(); i++) {
+            var entry = entries.get(i);
+            if (!entry.canDisplay(player)) continue;
+            if (visible >= shopWidgets.size() || shopWidgets.get(visible).index != i
+                    || !shopWidgets.get(visible).entry.stack().is(entry.stack().getItem())) {
+                refreshShopWidgets(entries);
+                return;
+            }
+            visible++;
+        }
+        if (visible != shopWidgets.size()) refreshShopWidgets(entries);
     }
 
     private void changeShopPage(int delta) {

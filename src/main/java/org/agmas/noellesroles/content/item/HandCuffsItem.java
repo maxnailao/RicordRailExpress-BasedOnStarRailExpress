@@ -161,6 +161,7 @@ public class HandCuffsItem extends Item {
             tag.putUUID(TAG_CUFFER, user.getUUID());
             cuffStack.set(DataComponents.CUSTOM_DATA, CustomData.of(tag));
             putOnHandCuff(target, cuffStack);
+            org.agmas.noellesroles.game.roles.neutral.corruptcop.CorruptionTracker.enforcement(user);
             stack.shrink(1);
             user.displayClientMessage(Component.translatable("item.noellesroles.handcuffs.put", target.getName())
                     .withStyle(ChatFormatting.GOLD), true);

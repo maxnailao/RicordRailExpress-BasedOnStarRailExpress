@@ -224,12 +224,13 @@ public class TraitorAndModifiers {
             null, null, false, false))
             .setDefaultEnableChance(3000);
 
-    // 腐败 - 刷新于警卫和巡警，小脑时转变为黑警
+    // 腐败 - 刷新于警卫和巡警，购买并焚毁腐化令后转为黑警
     public static SREModifier CORRUPTION = HMLModifiers.registerModifier(new SREModifier(
             Noellesroles.id("corruption"),
             new Color(64, 64, 64).getRGB(), // 灰偏黑
             null, new HashSet<>(Arrays.asList(ModRoles.SHERIFF, ModRoles.PATROLLER)), false, false))
-            .setDefaultEnableChance(10000).setHidden(true);
+            .setDefaultEnableChance(10000).setHidden(true)
+            .setServerGameTickEvent(org.agmas.noellesroles.game.roles.neutral.corruptcop.CorruptionTracker::tick);
 
     // ==================== 运行时数据存储 ====================
 

@@ -167,6 +167,7 @@ public class ModItems {
     public static final Item ONCE_REVOLVER = register(
             new OnceRevolverItem((new Item.Properties()).stacksTo(1).durability(1)), "once_revolver",
             WEAPONS_GROUP);
+    public static final Item CORRUPT_BADGE = register(new CorruptBadgeItem(), "corrupt_badge", TOOLS_GROUP);
     public static final Item HANDCUFFS = register(
             new HandCuffsItem((new Item.Properties()).stacksTo(1)), "handcuffs",
             TOOLS_GROUP);

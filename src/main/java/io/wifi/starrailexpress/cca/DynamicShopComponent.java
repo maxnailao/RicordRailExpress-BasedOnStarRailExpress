@@ -98,7 +98,19 @@ public class DynamicShopComponent implements RoleComponent {
      * @param amount 减少的价格 / amount to subtract from the price
      */
     public void setFlatReduction(ResourceLocation item, int amount) {
-        setModifier(item, 1.0, Math.max(0, amount));
+        setFlatReduction(item, amount, 0);
+    }
+
+    /** 来源标记随价格一起同步，避免等额折扣无法区分。 */
+    public void setFlatReduction(ResourceLocation item, int amount, int sources) {
+        if (item == null) return;
+        var next = new PriceModifier(1.0, Math.max(0, amount), sources);
+        if (!next.equals(modifiers.put(item, next))) sync();
+    }
+
+    public int reductionSources(ResourceLocation item) {
+        var value = modifiers.get(item);
+        return value == null ? 0 : value.sources();
     }
 
     /**
@@ -114,7 +126,7 @@ public class DynamicShopComponent implements RoleComponent {
         if (item == null) {
             return;
         }
-        this.modifiers.put(item, new PriceModifier(Math.max(0.0, multiplier), Math.max(0, flatReduction)));
+        this.modifiers.put(item, new PriceModifier(Math.max(0.0, multiplier), Math.max(0, flatReduction), 0));
         this.sync();
     }
 
@@ -188,6 +200,7 @@ public class DynamicShopComponent implements RoleComponent {
         for (Map.Entry<ResourceLocation, PriceModifier> entry : this.modifiers.entrySet()) {
             CompoundTag modifierTag = new CompoundTag();
             modifierTag.putDouble("mul", entry.getValue().multiplier);
+            modifierTag.putInt("sources", entry.getValue().sources());
             modifierTag.putInt("flat", entry.getValue().flatReduction);
             modifiersTag.put(entry.getKey().toString(), modifierTag);
         }
@@ -210,7 +223,7 @@ public class DynamicShopComponent implements RoleComponent {
                 continue;
             }
             CompoundTag modifierTag = modifiersTag.getCompound(key);
-            this.modifiers.put(id, new PriceModifier(modifierTag.getDouble("mul"), modifierTag.getInt("flat")));
+            this.modifiers.put(id, new PriceModifier(modifierTag.getDouble("mul"), modifierTag.getInt("flat"), modifierTag.getInt("sources")));
         }
 
         this.purchaseCounts.clear();
@@ -233,6 +246,6 @@ public class DynamicShopComponent implements RoleComponent {
     }
 
     /** 单件商品的价格修正。 / Price modifier for a single item. */
-    private record PriceModifier(double multiplier, int flatReduction) {
+    private record PriceModifier(double multiplier, int flatReduction, int sources) {
     }
 }

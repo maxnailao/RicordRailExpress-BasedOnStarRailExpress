@@ -45,6 +45,7 @@ final class RoleTransitionAnimation {
     private final long startedAt;
     private final boolean quick;
     private final boolean opening;
+    private final boolean burntBadge;
     private final RoleTransitionTheme theme;
     private final int duration;
     private final int foldAt;
@@ -65,6 +66,8 @@ final class RoleTransitionAnimation {
         this.startedAt = startedAt;
         quick = payload.quick();
         opening = payload.openingTicket();
+        burntBadge = ModRoles.CORRUPT_COP_ID.equals(payload.newRoleId()) && payload.muteSound()
+                && theme == RoleTransitionTheme.CORRUPTION && !opening;
         this.theme = theme;
         duration = quick ? QUICK_MS : !opening && RoleTransitionTier.GRAND.id().equals(payload.tierId())
                 ? GRAND_MS : NORMAL_MS;
@@ -251,6 +254,12 @@ final class RoleTransitionAnimation {
             }
         }
 
+        if (burntBadge) {
+            float scale = flagRecoil(time, 0, .28F, .26F);
+            drawFlag(graphics, newFlag, x, y, scale, scale, 1F);
+            drawBurst(graphics, x, y, time);
+            return;
+        }
         if (theme != RoleTransitionTheme.CORRUPTION) {
             drawThemeFlag(graphics, x, y, time);
             return;

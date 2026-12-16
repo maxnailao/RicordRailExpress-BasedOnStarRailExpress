@@ -145,6 +145,7 @@ public class CorruptCopTime {
 
         // 播放激活效果
         playActivationEffects();
+        io.wifi.starrailexpress.util.ParticleFx.sendCustom(level, CorruptionTracker.PULSE, player.position(), 16);
 
         // 发送激活消息
         sendActivationMessage();
