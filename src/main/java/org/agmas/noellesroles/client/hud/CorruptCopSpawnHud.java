@@ -155,10 +155,7 @@ public final class CorruptCopSpawnHud {
         }
     }
 
-    private static void render(GuiGraphics g) {
-        var mc = Minecraft.getInstance();
-        if (mc.level == null || mc.player == null) return;
-        long now = Util.getMillis();
+    private static void advance(Minecraft mc, long now) {
         boolean moment = isCorruptCopMomentRunning();
         syncMomentStatusBar(moment);
         float dt = Mth.clamp((now - lastFrameMs) / 550F, 0, .18F);
@@ -167,25 +164,49 @@ public final class CorruptCopSpawnHud {
         long t = now - bannerStart;
         if (t >= 5800) bannerStart = -1;
         if (bannerStart >= 0) sounds(mc, t);
-        if (mc.options.hideGui || bannerStart < 0 && burnStart < 0 && momentVignetteAlpha == 0) return;
+        if (burnStart >= 0 && now - burnStart >= 2400) burnStart = -1;
+    }
+
+    public static void renderBackdrop(GuiGraphics g) {
+        var mc = Minecraft.getInstance();
+        if (mc.level == null || mc.player == null) return;
+        long now = Util.getMillis();
+        advance(mc, now);
+        if (mc.options.hideGui) return;
+
         long age = now - burnStart;
-        if (age >= 2400) burnStart = -1;
         float pressure = momentVignetteAlpha * (.88F + .12F * Mth.sin(now * .0055F));
-        if (burnStart >= 0 && age < 2400) {
+        if (burnStart >= 0) {
             pressure = Math.max(pressure, (1 - smooth(age / 2400F)) * (.87F + .13F * Mth.cos(age * .009F)));
-            if (age < 180) g.fill(RenderType.guiOverlay(), 0, 0, g.guiWidth(), g.guiHeight(),
+        }
+        boolean flash = burnStart >= 0 && age < 180;
+        if (flash) {
+            g.fill(RenderType.guiOverlay(), 0, 0, g.guiWidth(), g.guiHeight(),
                     color(0x930717, .23F * (1 - age / 180F)));
         }
-        renderOppressiveEdgeVignetteStrength(g, g.guiWidth(), g.guiHeight(), pressure);
-        if (burning(now)) burn(g, age);
-        else if (moment && isLocalCorruptCopInMoment(mc) && !RoleTransitionClient.isControllingMoodFlag())
+        if (pressure > 0.01F) {
+            renderOppressiveEdgeVignetteStrength(g, g.guiWidth(), g.guiHeight(), pressure);
+        } else if (!flash) {
+            return;
+        }
+        // LayeredDraw 不会逐层提交，延迟提交的 guiOverlay 会盖住后绘制的快捷栏。
+        g.flush();
+    }
+
+    private static void render(GuiGraphics g) {
+        var mc = Minecraft.getInstance();
+        if (mc.level == null || mc.player == null) return;
+        long now = Util.getMillis();
+        advance(mc, now);
+        if (mc.options.hideGui) return;
+
+        if (burning(now)) burn(g, now - burnStart);
+        else if (isLocalCorruptCopInMoment(mc) && !RoleTransitionClient.isControllingMoodFlag())
             renderCorruptMomentDarkenedFlag(g, now);
-        if (bannerStart >= 0) banner(g, mc, t);
+        if (bannerStart >= 0) banner(g, mc, now - bannerStart);
     }
 
     private static void renderOppressiveEdgeVignetteStrength(GuiGraphics g, int w, int h, float strength) {
-        if (strength <= 0.01f) return;
-
         int edgeX = Math.max(26, Math.round(w * 0.22f));
         int edgeY = Math.max(22, Math.round(h * 0.24f));
 

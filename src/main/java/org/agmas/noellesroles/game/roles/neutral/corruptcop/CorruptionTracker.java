@@ -14,12 +14,15 @@ import io.wifi.starrailexpress.util.SREItemUtils;
 import io.wifi.starrailexpress.util.ShopEntry;
 import net.exmo.sre.meeting.MeetingApi;
 import net.fabricmc.fabric.api.networking.v1.ServerPlayNetworking;
+import net.minecraft.core.component.DataComponents;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.sounds.SoundEvents;
 import net.minecraft.sounds.SoundSource;
 import net.minecraft.world.entity.player.Player;
+import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.Items;
 import org.agmas.harpymodloader.component.WorldModifierComponent;
 import org.agmas.harpymodloader.events.GameInitializeEvent;
 import org.agmas.harpymodloader.events.ResetPlayerEvent;
@@ -136,12 +139,24 @@ public final class CorruptionTracker {
                 && !TimeRewind.isSmoothRewinding(player);
     }
 
+    public static boolean isRealGun(ItemStack stack) {
+        return stack != null && !stack.isEmpty() && stack.is(TMMItemTags.GUNS) && !stack.is(ModItems.FAKE_REVOLVER);
+    }
+
+    public static boolean hasRealGun(Player player) {
+        return SREItemUtils.hasItem(player, stack -> {
+            if (!stack.is(Items.BUNDLE)) return isRealGun(stack);
+            var contents = stack.get(DataComponents.BUNDLE_CONTENTS);
+            return contents != null && contents.itemCopyStream().anyMatch(CorruptionTracker::isRealGun);
+        });
+    }
+
     public static void ascend(ServerPlayer player) {
         var stack = player.getUseItem();
         if (!canCharge(player) || !stack.is(ModItems.CORRUPT_BADGE)
                 || stack != player.getItemInHand(player.getUsedItemHand())
                 || !TraitorAndModifiers.CORRUPTION_TRIGGERED.add(player.getUUID())) return;
-        boolean armed = SREItemUtils.hasItem(player, TMMItemTags.GUNS);
+        boolean armed = hasRealGun(player);
         boolean hadInjustice = injustices > 0;
         stack.shrink(1);
         DynamicShopComponent.KEY.get(player).clearModifier(BADGE);

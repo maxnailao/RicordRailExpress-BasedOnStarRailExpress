@@ -4915,6 +4915,7 @@
   "hud.noellesroles.recon_bot.detach_hint": "Press the skill key to detach",
   "title.noellesroles.corrupt_cop.died": "Corrupt Cop Dead",
   "title.noellesroles.corrupt_cop.died.subtitle": "The Corrupt Cop failed to carry out the executions",
+  "message.noellesroles.corrupt_cop.already_has_gun": "You already have a gun",
   "message.noellesroles.corrupt_cop.blackout_suspended": "The Desperado Moment interrupted your execution time. It is suspended.",
   "message.noellesroles.corrupt_cop.blackout_resumed": "Time has rewound. Execution time resumes.",
   "message.noellesroles.cs2.equip_cooldown": "Skin change on cooldown, try again in %s s",
