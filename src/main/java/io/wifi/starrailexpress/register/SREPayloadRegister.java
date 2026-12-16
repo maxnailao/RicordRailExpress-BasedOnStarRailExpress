@@ -14,6 +14,7 @@ import io.wifi.starrailexpress.tutorial.TutorialHintS2CPayload;
 import io.wifi.starrailexpress.tutorial.TutorialKeybindsDoneC2SPayload;
 import io.wifi.starrailexpress.tutorial.TutorialOpenKeybindsS2CPayload;
 import io.wifi.starrailexpress.tutorial.TutorialRoleIntroClosedC2SPayload;
+import io.wifi.starrailexpress.tutorial.TutorialInstinctEnabledC2SPayload;
 import io.wifi.starrailexpress.tutorial.TutorialSubtitleS2CPayload;
 import io.wifi.starrailexpress.util.PoisonComponentUtils;
 import net.fabricmc.fabric.api.networking.v1.PayloadTypeRegistry;
@@ -119,6 +120,8 @@ public class SREPayloadRegister {
         PayloadTypeRegistry.playS2C().register(SyncMapConfigPayload.ID, SyncMapConfigPayload.CODEC);
         PayloadTypeRegistry.playS2C().register(TriggerScreenEdgeEffectPayload.ID, TriggerScreenEdgeEffectPayload.CODEC);
         PayloadTypeRegistry.playC2S().register(UpdateSkinSelectedPayload.ID, UpdateSkinSelectedPayload.CODEC);
+        PayloadTypeRegistry.playC2S().register(io.wifi.starrailexpress.network.SkinStickerC2SPayload.ID,
+                io.wifi.starrailexpress.network.SkinStickerC2SPayload.CODEC);
         // 贴纸系统：客户端保存某只手上道具的贴纸（服务端校验后写物品组件）
         PayloadTypeRegistry.playC2S().register(
                 io.wifi.starrailexpress.network.StickerSaveC2SPayload.ID,
@@ -547,5 +550,7 @@ public class SREPayloadRegister {
                 TutorialKeybindsDoneC2SPayload.CODEC);
         PayloadTypeRegistry.playC2S().register(TutorialRoleIntroClosedC2SPayload.ID,
                 TutorialRoleIntroClosedC2SPayload.CODEC);
+        PayloadTypeRegistry.playC2S().register(TutorialInstinctEnabledC2SPayload.ID,
+                TutorialInstinctEnabledC2SPayload.CODEC);
     }
 }

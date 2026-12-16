@@ -71,6 +71,9 @@ public class TutorialGameMode extends GameMode {
         REVOLVER_DONE,
         KILLER_SETUP,
         KNIFE_DUMMY,
+        INSTINCT_INTRO,
+        INSTINCT,
+        INSTINCT_DONE,
         FINAL,
         END
     }
@@ -333,9 +336,9 @@ public class TutorialGameMode extends GameMode {
             }
             case KILLER_SETUP -> {
                 SREItemUtils.clearItem(player, stack -> stack.is(TMMItemTags.GUNS));
-                // 确保玩家必须真的从商店买刀
-                SREItemUtils.clearItem(player, TMMItems.KNIFE);
                 switchRole(player, TMMRoles.KILLER);
+                // 切换职业会发放初始刀，教学中改由玩家自行购买。
+                SREItemUtils.clearItem(player, TMMItems.KNIFE);
                 SREPlayerShopComponent.KEY.get(player).setBalance(MONEY_FOR_KILLER);
                 beginLines(player);
             }
@@ -387,9 +390,9 @@ public class TutorialGameMode extends GameMode {
                     advanceToNext(world, player);
                 }
             }
-            case KILLER_SETUP -> {
+            case KILLER_SETUP, INSTINCT -> {
                 phase = Phase.WAIT;
-                sendHint(player, hintShop());
+                sendHint(player, hintForStep(step));
                 if (conditionMet) {
                     advanceToNext(world, player);
                 }
@@ -455,7 +458,6 @@ public class TutorialGameMode extends GameMode {
                 yield task != null && !task.tasks.containsKey(SREPlayerTaskComponent.Task.EAT);
             }
             case REVOLVER -> isDummyDown(world, GameConstants.DeathReasons.REVOLVER);
-            case KILLER_SETUP -> SREItemUtils.hasItem(player, TMMItems.KNIFE);
             case KNIFE_DUMMY -> isDummyDown(world, GameConstants.DeathReasons.KNIFE);
             default -> false;
         };
@@ -490,7 +492,7 @@ public class TutorialGameMode extends GameMode {
         spawnDummy(world, player, killerDummy);
     }
 
-    /** 事件回调（按键界面关闭、技能释放、职业介绍关闭、语音发言）。 */
+    /** 仅接受当前教程玩家在对应步骤触发的完成事件。 */
     public void notifyCondition(ServerPlayer player, Step expectedStep) {
         if (player == null || tutorialPlayerUuid == null || !tutorialPlayerUuid.equals(player.getUUID())) {
             return;
@@ -640,6 +642,8 @@ public class TutorialGameMode extends GameMode {
             case VOICE -> hintVoice();
             case KILLER_SETUP -> hintShop();
             case KNIFE_DUMMY -> hintKnifeCharge();
+            case INSTINCT -> Component.translatable("tutorial.hint.instinct",
+                    keybind("key.starrailexpress.instinct"));
             default -> null;
         };
     }
@@ -704,6 +708,8 @@ public class TutorialGameMode extends GameMode {
                     new Line(Component.translatable("tutorial.line.shoot_dummy")));
             case REVOLVER_DONE -> List.of(
                     new Line(Component.translatable("tutorial.line.shoot_done")),
+                    new Line(Component.translatable("tutorial.line.revolver_warning")),
+                    new Line(Component.translatable("tutorial.line.revolver_penalty")),
                     new Line(Component.translatable("tutorial.line.revolver_rule")),
                     new Line(Component.translatable("tutorial.line.killer_disguise")),
                     new Line(Component.translatable("tutorial.line.killer_tips")));
@@ -713,6 +719,22 @@ public class TutorialGameMode extends GameMode {
                     new Line(Component.translatable("tutorial.line.knife_ready")),
                     new Line(Component.translatable("tutorial.line.knife_try_dummy")),
                     new Line(Component.translatable("tutorial.line.knife_charge_tutorial")));
+            case INSTINCT_INTRO -> List.of(
+                    new Line(Component.translatable("tutorial.line.knife_done")),
+                    new Line(Component.translatable("tutorial.line.killer_basics")),
+                    new Line(Component.translatable("tutorial.line.instinct_intro"), 60),
+                    new Line(Component.translatable("tutorial.line.instinct_title")),
+                    new Line(Component.translatable("tutorial.line.instinct_difference")));
+            case INSTINCT -> List.of(
+                    new Line(Component.translatable("tutorial.line.instinct_enable",
+                            keybind("key.starrailexpress.instinct"))));
+            case INSTINCT_DONE -> List.of(
+                    new Line(Component.translatable("tutorial.line.instinct_done")),
+                    new Line(Component.translatable("tutorial.line.instinct_reminder")),
+                    new Line(Component.translatable("tutorial.line.instinct_positions")),
+                    new Line(Component.translatable("tutorial.line.instinct_green")),
+                    new Line(Component.translatable("tutorial.line.instinct_red")),
+                    new Line(Component.translatable("tutorial.line.instinct_other")));
             case FINAL -> List.of(
                     new Line(Component.translatable("tutorial.line.final_1")),
                     new Line(Component.translatable("tutorial.line.final_2")),

@@ -52,6 +52,20 @@ public final class TutorialEventHooks {
         }
     }
 
+    public static void onKnifePurchased(ServerPlayer player) {
+        TutorialGameMode tutorial = currentTutorial(player);
+        if (tutorial != null) {
+            tutorial.notifyCondition(player, TutorialGameMode.Step.KILLER_SETUP);
+        }
+    }
+
+    public static void onInstinctEnabled(ServerPlayer player) {
+        TutorialGameMode tutorial = currentTutorial(player);
+        if (tutorial != null) {
+            tutorial.notifyCondition(player, TutorialGameMode.Step.INSTINCT);
+        }
+    }
+
     /** 玩家关闭职业介绍界面。 */
     public static void onRoleIntroClosed(ServerPlayer player) {
         TutorialGameMode tutorial = currentTutorial(player);

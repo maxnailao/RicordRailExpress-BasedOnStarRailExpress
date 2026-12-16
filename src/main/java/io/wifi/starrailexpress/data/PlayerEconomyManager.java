@@ -145,6 +145,16 @@ public final class PlayerEconomyManager {
         if (!java.util.Objects.equals(previousSkin, nextSkin)) {
             io.wifi.starrailexpress.content.sticker.StickerHelper
                     .clearStickersForSkinType(player, normalizedType);
+            if (player instanceof ServerPlayer server) {
+                var layout = io.wifi.starrailexpress.cca.SREPlayerSkinsComponent.KEY.get(server)
+                        .getStickerLayout(normalizedType + "/" + nextSkin);
+                for (var stack : server.getHandSlots()) {
+                    if (normalizedType.equals(io.wifi.starrailexpress.content.sticker.StickerHelper.stickerableType(stack))) {
+                        stack.set(io.wifi.starrailexpress.index.SREDataComponentTypes.SKIN, nextSkin);
+                        io.wifi.starrailexpress.content.sticker.StickerHelper.set(stack, layout);
+                    }
+                }
+            }
         }
         markDirty(player, entry);
         if (player instanceof ServerPlayer serverPlayer) {

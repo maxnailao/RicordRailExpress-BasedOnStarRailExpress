@@ -1,6 +1,9 @@
 package io.wifi.starrailexpress.cca;
 
 import io.wifi.starrailexpress.SRE;
+import io.wifi.starrailexpress.content.sticker.StickerCatalog;
+import io.wifi.starrailexpress.content.sticker.StickerPlacement;
+import net.minecraft.nbt.StringTag;
 import net.minecraft.core.HolderLookup;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.ListTag;
@@ -36,6 +39,34 @@ public class CS2InventoryComponent implements AutoSyncedComponent {
 
     /** 玩家拥有的皮肤 {skinId(itemType/skinName): count} */
     private final Map<String, Integer> skins = new ConcurrentHashMap<>();
+
+    // 永久解锁，不计入可交易、可出售的皮肤数量。
+    private final Set<String> stickers = ConcurrentHashMap.newKeySet();
+
+    public boolean hasSticker(String id) {
+        return id != null && stickers.contains(id);
+    }
+
+    public boolean ownsStickers(List<StickerPlacement> placements) {
+        return placements.stream().allMatch(p -> hasSticker(p.id()));
+    }
+
+    public boolean unlockSticker(String id) {
+        if (!StickerCatalog.isValid(id)) throw new IllegalArgumentException("Unknown sticker " + id);
+        if (!stickers.add(id)) return false;
+        sync();
+        return true;
+    }
+
+    /** 批量解锁只同步一次，返回本次新增的贴纸数量。 */
+    public int unlockAllStickers() {
+        int added = 0;
+        for (var sticker : StickerCatalog.all()) {
+            if (stickers.add(sticker.id())) added++;
+        }
+        if (added > 0) sync();
+        return added;
+    }
 
     /** 玩家拥有的音乐盒 {musicBoxId: count} */
     private final Map<String, Integer> musicBoxes = new ConcurrentHashMap<>();
@@ -335,6 +366,9 @@ public class CS2InventoryComponent implements AutoSyncedComponent {
             musicTag.putInt(entry.getKey(), entry.getValue());
         }
         tag.put("MusicBoxes", musicTag);
+        ListTag stickerTag = new ListTag();
+        stickers.forEach(id -> stickerTag.add(StringTag.valueOf(id)));
+        tag.put("UnlockedStickers", stickerTag);
 
         tag.putInt("BoxDropChance", boxDropChance);
         tag.putInt("MythicShards", mythicShards);
@@ -374,6 +408,11 @@ public class CS2InventoryComponent implements AutoSyncedComponent {
             }
         }
 
+        stickers.clear();
+        for (Tag entry : tag.getList("UnlockedStickers", Tag.TAG_STRING)) {
+            String id = entry.getAsString();
+            if (StickerCatalog.isValid(id)) stickers.add(id);
+        }
         musicBoxes.clear();
         if (tag.contains("MusicBoxes", Tag.TAG_COMPOUND)) {
             CompoundTag musicTag = tag.getCompound("MusicBoxes");

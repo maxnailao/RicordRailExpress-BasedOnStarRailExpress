@@ -510,6 +510,7 @@ public class CS2CaseOpeningScreen extends Screen {
     }
 
     private void renderSkinIcon(GuiGraphics g, String skinId, int x, int y, int size) {
+        if (VintageTrainTicketTheme.drawStickerReward(g, skinId, x, y, size)) return;
         ItemStack stack = VintageTrainTicketTheme.resolveSafeSkinStack(skinId);
         if (stack != null && !stack.isEmpty()) {
             float scale = size / 16f;

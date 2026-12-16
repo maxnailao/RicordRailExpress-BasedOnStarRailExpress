@@ -13,6 +13,7 @@ import io.wifi.starrailexpress.scenery.network.SceneAssetNetwork;
 import io.wifi.starrailexpress.tutorial.TutorialEventHooks;
 import io.wifi.starrailexpress.tutorial.TutorialKeybindsDoneC2SPayload;
 import io.wifi.starrailexpress.tutorial.TutorialRoleIntroClosedC2SPayload;
+import io.wifi.starrailexpress.tutorial.TutorialInstinctEnabledC2SPayload;
 import net.fabricmc.fabric.api.networking.v1.ServerPlayNetworking;
 import net.minecraft.ChatFormatting;
 import net.minecraft.network.chat.Component;
@@ -38,6 +39,9 @@ public class SREReceiverRegister {
         ServerPlayNetworking.registerGlobalReceiver(TutorialRoleIntroClosedC2SPayload.ID,
                 (payload, context) -> context.server().execute(
                         () -> TutorialEventHooks.onRoleIntroClosed(context.player())));
+        ServerPlayNetworking.registerGlobalReceiver(TutorialInstinctEnabledC2SPayload.ID,
+                (payload, context) -> context.server().execute(
+                        () -> TutorialEventHooks.onInstinctEnabled(context.player())));
 
         io.wifi.starrailexpress.network.prob.Probability.receivers();
         SceneAssetNetwork.registerServerReceivers();
@@ -64,6 +68,7 @@ public class SREReceiverRegister {
         UpdateNameTagSelectedPayload.registerReceiver();
         // 贴纸系统：保存手持武器的贴纸
         io.wifi.starrailexpress.network.StickerSaveC2SPayload.registerReceiver();
+        io.wifi.starrailexpress.network.SkinStickerC2SPayload.registerReceiver();
         // 服务端处理客户端投票包
         ServerPlayNetworking.registerGlobalReceiver(VoteCastC2SPacket.TYPE, (packet, context) -> {
             VoteManager.handleVoteCast(context.player(), packet.optionIndices());

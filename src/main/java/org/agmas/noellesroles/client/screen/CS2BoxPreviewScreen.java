@@ -63,7 +63,9 @@ public class CS2BoxPreviewScreen extends Screen {
             Pair<Double, List<String>> group = allGroups.get(q);
             if (group.second != null && !group.second.isEmpty()) {
                 for (String skinId : group.second) {
-                    entries.add(new PoolEntry(skinId, q, group.first));
+                    // 开箱先抽品质，再从该品质的列表等概率抽取一项。
+                    double probability = skinId.startsWith("sticker/") ? group.first / group.second.size() : group.first;
+                    entries.add(new PoolEntry(skinId, q, probability));
                 }
             }
         }
@@ -181,6 +183,7 @@ public class CS2BoxPreviewScreen extends Screen {
     }
 
     private void renderSkinIcon(GuiGraphics g, PoolEntry entry, int x, int y) {
+        if (VintageTrainTicketTheme.drawStickerReward(g, entry.skinId, x, y, 16)) return;
         ItemStack stack = VintageTrainTicketTheme.resolveSafeSkinStack(entry.skinId);
         if (stack != null) {
             g.renderFakeItem(stack, x, y);

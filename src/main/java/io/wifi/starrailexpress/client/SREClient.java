@@ -606,6 +606,9 @@ public class SREClient implements ClientModInitializer {
             if (isKeyDown && !prevInstinctKeyDown) {
                 isInstinctToggleEnabled = !isInstinctToggleEnabled; // 切换状态
                 updateInstinctCache(Minecraft.getInstance());
+                if (isInstinctToggleEnabled && isInstinctEnabled()) {
+                    io.wifi.starrailexpress.client.tutorial.TutorialClient.onInstinctEnabled();
+                }
             }
             prevInstinctKeyDown = isKeyDown;
 

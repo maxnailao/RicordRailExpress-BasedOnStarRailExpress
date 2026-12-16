@@ -256,6 +256,10 @@ public final class CS2SkinInfo {
      */
     public static String getName(String skinId) {
         if (skinId == null) return "?";
+        if (skinId.startsWith("sticker/")) {
+            return io.wifi.starrailexpress.content.sticker.StickerCatalog
+                    .displayName(skinId.substring("sticker/".length())).getString();
+        }
         String name = NAMES.get(skinId);
         if (name != null) return name;
         // 回退: 取皮肤名部分，下划线替换为空格
@@ -268,6 +272,9 @@ public final class CS2SkinInfo {
      */
     public static String getDescription(String skinId) {
         if (skinId == null) return "";
+        if (skinId.startsWith("sticker/")) {
+            return net.minecraft.network.chat.Component.translatable("screen.sre.stickers.reward").getString();
+        }
         return DESCRIPTIONS.getOrDefault(skinId, "");
     }
 

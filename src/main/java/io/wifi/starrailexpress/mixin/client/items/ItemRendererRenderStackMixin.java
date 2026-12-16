@@ -46,22 +46,4 @@ public class ItemRendererRenderStackMixin {
         GeneralModel.popCurrentRenderEntity();
     }
 
-    @Inject(method = "render(Lnet/minecraft/world/item/ItemStack;Lnet/minecraft/world/item/ItemDisplayContext;"
-            + "ZLcom/mojang/blaze3d/vertex/PoseStack;Lnet/minecraft/client/renderer/MultiBufferSource;II"
-            + "Lnet/minecraft/client/resources/model/BakedModel;)V", at = @At("HEAD"))
-    private void sre$captureStack(@Nullable ItemStack stack, ItemDisplayContext context, boolean leftHand,
-            PoseStack poseStack, MultiBufferSource buffer, int packedLight, int packedOverlay, BakedModel model,
-            CallbackInfo ci) {
-        GeneralModel.resetStickerFrontZ();
-        GeneralModel.pushCurrentRenderStack(stack);
-    }
-
-    @Inject(method = "render(Lnet/minecraft/world/item/ItemStack;Lnet/minecraft/world/item/ItemDisplayContext;"
-            + "ZLcom/mojang/blaze3d/vertex/PoseStack;Lnet/minecraft/client/renderer/MultiBufferSource;II"
-            + "Lnet/minecraft/client/resources/model/BakedModel;)V", at = @At("TAIL"))
-    private void sre$clearStack(@Nullable ItemStack stack, ItemDisplayContext context, boolean leftHand,
-            PoseStack poseStack, MultiBufferSource buffer, int packedLight, int packedOverlay, BakedModel model,
-            CallbackInfo ci) {
-        GeneralModel.popCurrentRenderStack();
-    }
 }

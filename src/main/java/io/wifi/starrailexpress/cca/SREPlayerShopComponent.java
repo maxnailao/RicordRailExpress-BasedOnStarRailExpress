@@ -8,6 +8,7 @@ import io.wifi.starrailexpress.game.GameUtils;
 import io.wifi.starrailexpress.game.ShopContent;
 import io.wifi.starrailexpress.index.TMMItems;
 import io.wifi.starrailexpress.index.TMMSounds;
+import io.wifi.starrailexpress.tutorial.TutorialEventHooks;
 import io.wifi.starrailexpress.util.ShopEntry;
 import net.fabricmc.loader.api.FabricLoader;
 import net.minecraft.ChatFormatting;
@@ -235,6 +236,9 @@ public class SREPlayerShopComponent implements RoleComponent, ServerTickingCompo
                 SRE.REPLAY_MANAGER.recordStoreBuy(player.getUUID(),
                         BuiltInRegistries.ITEM.getKey(entry.stack().getItem()), entry.stack().getCount(),
                         price);
+                if (entry.stack().is(TMMItems.KNIFE)) {
+                    TutorialEventHooks.onKnifePurchased(player);
+                }
             }
         } else {
             Component reason = null;

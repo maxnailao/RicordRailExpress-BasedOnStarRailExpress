@@ -44,9 +44,12 @@ public final class StickerCatalog {
             new Sticker("crown", 0xFFD9A441),
             new Sticker("anchor", 0xFF8A7346),
             new Sticker("moon", 0xFFEAE2D4),
-            new Sticker("cherry", 0xFFC63434));
+            new Sticker("cherry", 0xFFC63434),
+            new Sticker("major_fu_la_wa", 0xFF92BEE9),
+            new Sticker("major_love_moran", 0xFF86CCD9),
+            new Sticker("major_mf12345", 0xFFDBBD7C));
 
-    private static final ResourceLocation FALLBACK_TEXTURE = SRE.id("sticker/star");
+    private static final ResourceLocation FALLBACK_TEXTURE = SRE.id("textures/sticker/star.png");
 
     private StickerCatalog() {
     }
@@ -77,14 +80,14 @@ public final class StickerCatalog {
     }
 
     /**
-     * 贴纸 PNG 的纹理地址（{@code starrailexpress:sticker/<id>}）。
+     * 贴纸 PNG 的纹理地址（{@code starrailexpress:textures/sticker/<id>.png}）。
      *
      * <p>
      * 未知 ID 返回 {@code null}：渲染器直接跳过，不会让坏数据刷一屏紫黑缺失纹理。
      */
     @Nullable
     public static ResourceLocation texture(@Nullable String id) {
-        return isValid(id) ? SRE.id("sticker/" + id) : null;
+        return isValid(id) ? SRE.id("textures/sticker/" + id + ".png") : null;
     }
 
     /** 渲染兜底用的纹理（找不到时给贴纸库图标用）。 */

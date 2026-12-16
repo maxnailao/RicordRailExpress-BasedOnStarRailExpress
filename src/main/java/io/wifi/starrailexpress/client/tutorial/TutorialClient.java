@@ -3,6 +3,7 @@ package io.wifi.starrailexpress.client.tutorial;
 import io.wifi.starrailexpress.api.SREGameModes;
 import io.wifi.starrailexpress.cca.SREGameWorldComponent;
 import io.wifi.starrailexpress.tutorial.TutorialHintS2CPayload;
+import io.wifi.starrailexpress.tutorial.TutorialInstinctEnabledC2SPayload;
 import io.wifi.starrailexpress.tutorial.TutorialOpenKeybindsS2CPayload;
 import io.wifi.starrailexpress.tutorial.TutorialRoleIntroClosedC2SPayload;
 import io.wifi.starrailexpress.tutorial.TutorialSubtitleS2CPayload;
@@ -84,16 +85,26 @@ public final class TutorialClient {
 
     /** 玩家关闭了职业介绍界面。只在教程模式下通知服务端。 */
     public static void onRoleIntroClosed() {
-        Minecraft client = Minecraft.getInstance();
-        if (client.level == null || client.player == null || client.getConnection() == null) {
-            return;
-        }
-        SREGameWorldComponent game = SREGameWorldComponent.KEY.get(client.level);
-        if (game != null && game.isRunning()
-                && game.getGameMode() != null
-                && SREGameModes.TUTORIAL_MODE_ID.equals(game.getGameMode().identifier)) {
+        if (isTutorialRunning()) {
             ClientPlayNetworking.send(new TutorialRoleIntroClosedC2SPayload());
         }
+    }
+
+    public static void onInstinctEnabled() {
+        if (isTutorialRunning()) {
+            ClientPlayNetworking.send(new TutorialInstinctEnabledC2SPayload());
+        }
+    }
+
+    private static boolean isTutorialRunning() {
+        Minecraft client = Minecraft.getInstance();
+        if (client.level == null || client.player == null || client.getConnection() == null) {
+            return false;
+        }
+        SREGameWorldComponent game = SREGameWorldComponent.KEY.get(client.level);
+        return game != null && game.isRunning()
+                && game.getGameMode() != null
+                && SREGameModes.TUTORIAL_MODE_ID.equals(game.getGameMode().identifier);
     }
 
     /** 当前是否正在显示教程字幕（用于暂时隐藏原版 actionbar，避免文字重叠）。 */
