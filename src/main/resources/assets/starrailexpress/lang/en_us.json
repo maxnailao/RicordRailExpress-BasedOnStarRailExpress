@@ -4147,5 +4147,9 @@
   "tutorial.line.final_6": "If you encounter an unfamiliar role, press %s to view its introduction.",
   "tutorial.line.final_7": "There are key hints in the top-right corner.",
   "tutorial.line.final_8": "If there is anything else you do not understand, you can ask others.",
-  "tutorial.line.final_9": "That is all for the tutorial. Have fun!"
+  "tutorial.line.final_9": "That is all for the tutorial. Have fun!",
+  "first_join_tutorial.title": "Would you like a basic train operations tutorial?",
+  "first_join_tutorial.message": "A local superflat world will be created with the tutorial train structure.",
+  "first_join_tutorial.start": "Start tutorial",
+  "first_join_tutorial.skip": "Not now"
 }
