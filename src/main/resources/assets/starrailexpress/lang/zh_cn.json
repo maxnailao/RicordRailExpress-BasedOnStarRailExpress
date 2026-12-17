@@ -4092,5 +4092,9 @@
   "tutorial.line.final_6": "遇到不会玩的职业按%s看介绍",
   "tutorial.line.final_7": "右上角有提示一些按键",
   "tutorial.line.final_8": "还有什么不会的也可以问问别人",
-  "tutorial.line.final_9": "好了，新手教程就到这了，祝你游戏愉快"
+  "tutorial.line.final_9": "好了，新手教程就到这了，祝你游戏愉快",
+  "first_join_tutorial.title": "要进行列车基本操作教学吗？",
+  "first_join_tutorial.message": "将创建一个本地超平坦世界，并放入教学列车结构。",
+  "first_join_tutorial.start": "开始教学",
+  "first_join_tutorial.skip": "暂不需要"
 }

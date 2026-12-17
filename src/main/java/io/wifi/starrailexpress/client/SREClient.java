@@ -243,6 +243,7 @@ public class SREClient implements ClientModInitializer {
 
     @Override
     public void onInitializeClient() {
+        io.wifi.starrailexpress.client.tutorial.FirstJoinTutorialClient.register();
         io.wifi.starrailexpress.network.prob.ProbabilityScreen.register();
         io.wifi.starrailexpress.client.gui.endfield.EndfieldMenuRenderer.registerLifecycle();
         SceneAssetClient.initialize();
@@ -253,6 +254,7 @@ public class SREClient implements ClientModInitializer {
         DevTestAutoJoin.register();
         io.wifi.starrailexpress.client.pat.PatAnimClient.register();
         io.wifi.starrailexpress.client.CustomThrowableDefuseHud.register();
+        GameplayTipHud.register();
         ClientScheduler.init();
         ClientSkinCache.init();
         io.wifi.starrailexpress.client.serverlist.ServerDirectoryService.init();
@@ -2060,3 +2062,5 @@ public class SREClient implements ClientModInitializer {
         io.wifi.starrailexpress.client.network.ContentSyncClient.clearSession();
     }
 }
+
+

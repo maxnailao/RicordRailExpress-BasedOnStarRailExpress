@@ -3779,5 +3779,9 @@
   "gui.sre.role_rate_up.map_limited": "限定地圖",
   "gui.sre.role_rate_up.only_up": "僅看已 UP",
   "sre_commands.sre.rateup.name": "職業機率提升",
-  "sre_commands.sre.rateup.desc": "查看職業與修飾符的機率提升設定。管理員可用 /sre:rateup edit 編輯。"
+  "sre_commands.sre.rateup.desc": "查看職業與修飾符的機率提升設定。管理員可用 /sre:rateup edit 編輯。",
+  "first_join_tutorial.title": "要進行列車基本操作教學嗎？",
+  "first_join_tutorial.message": "將建立一個本地超平坦世界，並放入教學列車結構。",
+  "first_join_tutorial.start": "開始教學",
+  "first_join_tutorial.skip": "暫時不用"
 }
