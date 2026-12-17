@@ -1946,7 +1946,7 @@ public class SREClient implements ClientModInitializer {
         if (!ScopeOverlayRenderer.isInScopeView() || player == null || gameComponent == null || !gameComponent.isRunning()) {
             return false;
         }
-        if (!player.getMainHandItem().is(TMMItems.SNIPER_RIFLE)) {
+        if (!io.wifi.starrailexpress.content.item.SniperRifleItem.isSniperRifle(player.getMainHandItem())) {
             return false;
         }
         if (!gameComponent.isRole(player, org.agmas.noellesroles.role.ModRoles.SNOW_HUNTER)) {

@@ -38,6 +38,7 @@ import org.joml.Vector3f;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
@@ -67,7 +68,11 @@ public class SniperLaserDotRenderer {
     }
 
     private static final Set<UUID> REMOTE_AIMING_PLAYERS = ConcurrentHashMap.newKeySet();
+    private static final Map<UUID, RifleWorldAnchors> XM20_WORLD_ANCHORS = new ConcurrentHashMap<>();
+    private static final long ANCHOR_MAX_AGE_NANOS = 150_000_000L;
     private static boolean registered = false;
+
+    private record RifleWorldAnchors(Vec3 laserPos, Vec3 scopePos, Vec3 muzzlePos, long timestampNanos) {}
 
     private record LaserTrace(Vec3 muzzlePos, Vec3 scopePos, Vec3 hitPos, Vec3 rayDir,
             boolean isLocalShooter, boolean hitEntity, boolean snowHunterSniperStance, Player shooter) {}
@@ -79,7 +84,28 @@ public class SniperLaserDotRenderer {
         registered = true;
 
         WorldRenderEvents.AFTER_TRANSLUCENT.register(SniperLaserDotRenderer::render);
-        ClientPlayConnectionEvents.DISCONNECT.register((handler, client) -> REMOTE_AIMING_PLAYERS.clear());
+        ClientPlayConnectionEvents.DISCONNECT.register((handler, client) -> {
+            REMOTE_AIMING_PLAYERS.clear();
+            XM20_WORLD_ANCHORS.clear();
+        });
+    }
+
+    public static void recordXm20WorldAnchors(Player player, Vec3 laserPos, Vec3 scopePos, Vec3 muzzlePos) {
+        if (player == null || laserPos == null || scopePos == null || muzzlePos == null) {
+            return;
+        }
+        XM20_WORLD_ANCHORS.put(player.getUUID(), new RifleWorldAnchors(laserPos, scopePos, muzzlePos, System.nanoTime()));
+    }
+
+    public static Vec3 getXm20MuzzlePos(Player player) {
+        if (player == null) {
+            return null;
+        }
+        RifleWorldAnchors anchors = XM20_WORLD_ANCHORS.get(player.getUUID());
+        if (anchors != null && (System.nanoTime() - anchors.timestampNanos()) <= ANCHOR_MAX_AGE_NANOS) {
+            return anchors.muzzlePos();
+        }
+        return null;
     }
 
     public static void setPlayerAiming(UUID playerId, boolean aiming) {
@@ -92,6 +118,7 @@ public class SniperLaserDotRenderer {
 
     public static void clear() {
         REMOTE_AIMING_PLAYERS.clear();
+        XM20_WORLD_ANCHORS.clear();
     }
 
     /** 供客户端渲染判断指定玩家当前是否处于狙击枪开镜瞄准状态（本人与远端玩家均适用）。 */
@@ -107,7 +134,7 @@ public class SniperLaserDotRenderer {
             return false;
         }
         ItemStack mainHand = player.getMainHandItem();
-        return mainHand.is(TMMItems.SNIPER_RIFLE) && SniperRifleItem.hasScopeAttached(mainHand);
+        return SniperRifleItem.isSniperRifle(mainHand) && SniperRifleItem.hasScopeAttached(mainHand);
     }
 
     private static void render(WorldRenderContext context) {
@@ -135,7 +162,7 @@ public class SniperLaserDotRenderer {
                 continue;
             }
             ItemStack mainHand = shooter.getMainHandItem();
-            if (!mainHand.is(TMMItems.SNIPER_RIFLE) || !SniperRifleItem.hasScopeAttached(mainHand)) {
+            if (!SniperRifleItem.isSniperRifle(mainHand) || !SniperRifleItem.hasScopeAttached(mainHand)) {
                 continue;
             }
 
@@ -467,6 +494,13 @@ public class SniperLaserDotRenderer {
                 ? eye.add(dir.scale(0.88)).add(right.scale(0.14)).add(0.0, -0.04, 0.0)
                 : eye.add(dir.scale(0.68)).add(right.scale(0.16)).add(0.0, -0.14, 0.0);
         Vec3 scopePos = eye.add(dir.scale(0.54)).add(right.scale(0.14)).add(0.0, 0.05, 0.0);
+        if (shooter.getMainHandItem().is(TMMItems.XM_20)) {
+            RifleWorldAnchors anchors = XM20_WORLD_ANCHORS.get(shooter.getUUID());
+            if (anchors != null && (System.nanoTime() - anchors.timestampNanos()) <= ANCHOR_MAX_AGE_NANOS) {
+                muzzlePos = anchors.laserPos();
+                scopePos = anchors.scopePos();
+            }
+        }
 
         // 1. 方块射线检测（穿透空气屏障/灯光方块，与 SniperProjectileUtil 一致）
         Vec3 clipStart = eye;

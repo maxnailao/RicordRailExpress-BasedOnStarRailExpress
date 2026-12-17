@@ -3,8 +3,10 @@ package io.wifi.starrailexpress.mixin.client.items;
 import io.wifi.starrailexpress.cca.SREPlayerMoodComponent;
 import io.wifi.starrailexpress.cca.SREPlayerPsychoComponent;
 import io.wifi.starrailexpress.content.item.api.SREItemProperties.HeldLikeRevolver;
+import io.wifi.starrailexpress.index.TMMItems;
 import io.wifi.starrailexpress.index.tag.TMMItemTags;
 import net.minecraft.client.Minecraft;
+import net.minecraft.client.model.AnimationUtils;
 import net.minecraft.client.model.HumanoidModel;
 import net.minecraft.client.model.geom.ModelPart;
 import net.minecraft.world.entity.HumanoidArm;
@@ -34,6 +36,10 @@ public class BipedEntityModelMixin<T extends LivingEntity> {
 
     @Inject(method = "poseRightArm", at = @At("TAIL"))
     private void tmm$holdRevolverRightArm(T entity, CallbackInfo ci) {
+        if (isHoldingTwoHandedRifle(entity)) {
+            holdTwoHandedRifle(this.rightArm, this.leftArm, this.head, entity.getMainArm() == HumanoidArm.RIGHT);
+            return;
+        }
         if ((isHoldingGun(entity) || isShootingFrenzy(entity)) && entity.getMainArm() == HumanoidArm.RIGHT) {
             holdGun(this.rightArm, this.leftArm, this.head, true);
         } else if (entity.getMainArm() != HumanoidArm.RIGHT
@@ -44,12 +50,34 @@ public class BipedEntityModelMixin<T extends LivingEntity> {
 
     @Inject(method = "poseLeftArm", at = @At("TAIL"))
     private void tmm$tmm$holdRevolverLeftArm(T entity, CallbackInfo ci) {
+        if (isHoldingTwoHandedRifle(entity)) {
+            holdTwoHandedRifle(this.rightArm, this.leftArm, this.head, entity.getMainArm() == HumanoidArm.RIGHT);
+            return;
+        }
         if ((isHoldingGun(entity) || isShootingFrenzy(entity)) && entity.getMainArm() != HumanoidArm.RIGHT) {
             holdGun(this.rightArm, this.leftArm, this.head, false);
         } else if (entity.getMainArm() == HumanoidArm.RIGHT
                 && (isGunLikeItem(entity.getOffhandItem()) || isShootingFrenzy(entity))) {
             holdGun(this.rightArm, this.leftArm, this.head, false);
         }
+    }
+
+    @Unique
+    private boolean isHoldingTwoHandedRifle(T entity) {
+        var localPlayer = Minecraft.getInstance().player;
+        if (localPlayer != null) {
+            ItemStack psychosisItemStack = SREPlayerMoodComponent.KEY.get(localPlayer)
+                    .getPsychosisItems().get(entity.getUUID());
+            if (psychosisItemStack != null) {
+                return psychosisItemStack.is(TMMItems.XM_20);
+            }
+        }
+        return entity.getMainHandItem().is(TMMItems.XM_20);
+    }
+
+    @Unique
+    private static void holdTwoHandedRifle(ModelPart rightArm, ModelPart leftArm, ModelPart head, boolean rightArmed) {
+        AnimationUtils.animateCrossbowHold(rightArm, leftArm, head, rightArmed);
     }
 
     @Unique

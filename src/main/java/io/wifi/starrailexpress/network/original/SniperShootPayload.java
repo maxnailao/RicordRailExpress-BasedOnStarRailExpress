@@ -80,7 +80,7 @@ public record SniperShootPayload(Action action, int targetOrShooterId, @Nullable
                 return;
             ItemStack mainHandStack = player.getMainHandItem();
 
-            if (!mainHandStack.is(TMMItems.SNIPER_RIFLE))
+            if (!SniperRifleItem.isSniperRifle(mainHandStack))
                 return;
             switch (payload.action()) {
                 case SHOOT -> {
@@ -184,7 +184,7 @@ public record SniperShootPayload(Action action, int targetOrShooterId, @Nullable
                                 return;
                             } else {
                                 // 普通玩家才掉落左轮手枪
-                                player.getInventory().clearOrCountMatchingItems((s) -> s.is(TMMItems.SNIPER_RIFLE), 1, player.getInventory());
+                                player.getInventory().clearOrCountMatchingItems(SniperRifleItem::isSniperRifle, 1, player.getInventory());
                                 player.drop(TMMItems.REVOLVER.getDefaultInstance(), false, false);
                             }
                         }

@@ -792,6 +792,7 @@ public class GameUtils {
             cooldowns.addCooldown(TMMItems.BAT, time);
             cooldowns.addCooldown(TMMItems.KNIFE, time);
             cooldowns.addCooldown(TMMItems.SNIPER_RIFLE, time);
+            cooldowns.addCooldown(TMMItems.XM_20, time);
             cooldowns.addCooldown(TMMItems.BLACKOUT, time);
 
             cooldownItems.forEach(

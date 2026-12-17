@@ -42,6 +42,7 @@ public class SnowHunterPlayerComponent implements RoleComponent, ServerTickingCo
 
     public int skillActiveTicks = 0;
     public int skillCooldownTicks = 0;
+    public boolean radarActive = false;
 
     public boolean sniperStance = false;
     public int sniperStanceTicks = 0;
@@ -73,6 +74,7 @@ public class SnowHunterPlayerComponent implements RoleComponent, ServerTickingCo
         boolean wasStance = sniperStance || camouflaged;
         skillActiveTicks = 0;
         skillCooldownTicks = 0;
+        radarActive = false;
         sniperStance = false;
         sniperStanceTicks = 0;
         camouflaged = false;
@@ -97,6 +99,10 @@ public class SnowHunterPlayerComponent implements RoleComponent, ServerTickingCo
         return skillActiveTicks > 0;
     }
 
+    public boolean isRadarActive() {
+        return skillActiveTicks > 0 || radarActive;
+    }
+
     public boolean isSniperStance() {
         return sniperStance;
     }
@@ -117,12 +123,12 @@ public class SnowHunterPlayerComponent implements RoleComponent, ServerTickingCo
             return false;
         }
         for (ItemStack stack : player.getInventory().items) {
-            if (!stack.isEmpty() && stack.is(TMMItems.SNIPER_RIFLE)) {
+            if (io.wifi.starrailexpress.content.item.SniperRifleItem.isSniperRifle(stack)) {
                 return true;
             }
         }
         for (ItemStack stack : player.getInventory().offhand) {
-            if (!stack.isEmpty() && stack.is(TMMItems.SNIPER_RIFLE)) {
+            if (io.wifi.starrailexpress.content.item.SniperRifleItem.isSniperRifle(stack)) {
                 return true;
             }
         }
@@ -214,6 +220,7 @@ public class SnowHunterPlayerComponent implements RoleComponent, ServerTickingCo
 
     public void activateSkill() {
         skillActiveTicks = SKILL_DURATION;
+        radarActive = true;
         sync();
         // 向全员下发顶部雷达扫描动画（取消原上方文字广播；区分雪原猎手本人与其他玩家视角）
         if (player instanceof ServerPlayer sp) {
@@ -246,7 +253,7 @@ public class SnowHunterPlayerComponent implements RoleComponent, ServerTickingCo
     }
 
     private boolean isPublicDefaultState() {
-        return !sniperStance && !camouflaged;
+        return !sniperStance && !camouflaged && !radarActive && skillActiveTicks <= 0;
     }
 
     @Override
@@ -259,6 +266,7 @@ public class SnowHunterPlayerComponent implements RoleComponent, ServerTickingCo
             ServerPlayer recipient) {
         tag.putBoolean("sniperStance", sniperStance);
         tag.putBoolean("camouflaged", camouflaged);
+        tag.putBoolean("radarActive", skillActiveTicks > 0);
         if (recipient == this.player) {
             tag.putInt("skillActiveTicks", skillActiveTicks);
             tag.putInt("skillCooldownTicks", skillCooldownTicks);
@@ -276,8 +284,9 @@ public class SnowHunterPlayerComponent implements RoleComponent, ServerTickingCo
             if (sniperStance || camouflaged) {
                 exitSniperStance(sp, false, false);
             }
-            if (skillActiveTicks > 0) {
+            if (skillActiveTicks > 0 || radarActive) {
                 skillActiveTicks = 0;
+                radarActive = false;
                 sync();
                 broadcastRadarStopIfNoneActive(sp);
             }
@@ -287,8 +296,9 @@ public class SnowHunterPlayerComponent implements RoleComponent, ServerTickingCo
             if (sniperStance || camouflaged) {
                 exitSniperStance(sp, false, false);
             }
-            if (skillActiveTicks > 0) {
+            if (skillActiveTicks > 0 || radarActive) {
                 skillActiveTicks = 0;
+                radarActive = false;
                 sync();
                 broadcastRadarStopIfNoneActive(sp);
             }
@@ -319,10 +329,14 @@ public class SnowHunterPlayerComponent implements RoleComponent, ServerTickingCo
 
         if (skillActiveTicks > 0) {
             skillActiveTicks--;
+            radarActive = skillActiveTicks > 0;
             if (skillActiveTicks <= 0) {
                 skillCooldownTicks = SKILL_COOLDOWN;
                 sync();
             }
+        } else if (radarActive) {
+            radarActive = false;
+            sync();
         }
         if (skillCooldownTicks > 0) {
             skillCooldownTicks--;
@@ -355,6 +369,7 @@ public class SnowHunterPlayerComponent implements RoleComponent, ServerTickingCo
         }
         if (skillActiveTicks > 0) {
             skillActiveTicks--;
+            radarActive = skillActiveTicks > 0;
             if (skillActiveTicks <= 0) {
                 skillCooldownTicks = SKILL_COOLDOWN;
             }
@@ -370,6 +385,7 @@ public class SnowHunterPlayerComponent implements RoleComponent, ServerTickingCo
     @Override
     public void writeToNbt(CompoundTag tag, HolderLookup.Provider registryLookup) {
         tag.putInt("skillActiveTicks", skillActiveTicks);
+        tag.putBoolean("radarActive", skillActiveTicks > 0 || radarActive);
         tag.putInt("skillCooldownTicks", skillCooldownTicks);
         tag.putBoolean("sniperStance", sniperStance);
         tag.putInt("sniperStanceTicks", sniperStanceTicks);
@@ -381,6 +397,9 @@ public class SnowHunterPlayerComponent implements RoleComponent, ServerTickingCo
     public void readFromNbt(CompoundTag tag, HolderLookup.Provider registryLookup) {
         if (tag.contains("skillActiveTicks")) {
             skillActiveTicks = tag.getInt("skillActiveTicks");
+            radarActive = skillActiveTicks > 0 || tag.getBoolean("radarActive");
+        } else if (tag.contains("radarActive")) {
+            radarActive = tag.getBoolean("radarActive");
         }
         if (tag.contains("skillCooldownTicks")) {
             skillCooldownTicks = tag.getInt("skillCooldownTicks");

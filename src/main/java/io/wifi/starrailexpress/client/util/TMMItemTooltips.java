@@ -59,6 +59,7 @@ public class TMMItemTooltips {
             addTooltipForItem(TMMItems.NOTE, itemStack, tooltipList);
             addTooltipForItem(TMMItems.MONITOR_BROKEN, itemStack, tooltipList);
             addTooltipForItem(TMMItems.SNIPER_RIFLE, itemStack, tooltipList);
+            addTooltipForItem(TMMItems.XM_20, itemStack, tooltipList);
             addTooltipForItem(TMMItems.MAGNUM_BULLET, itemStack, tooltipList);
             addTooltipForItem(TMMItems.SCOPE, itemStack, tooltipList);
 

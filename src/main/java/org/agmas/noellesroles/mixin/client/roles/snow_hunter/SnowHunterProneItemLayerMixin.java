@@ -42,7 +42,7 @@ public abstract class SnowHunterProneItemLayerMixin {
     private void noellesroles$renderProneSniperRifle(LivingEntity entity, ItemStack itemStack,
             ItemDisplayContext displayContext, HumanoidArm arm, PoseStack poseStack,
             MultiBufferSource buffer, int packedLight, CallbackInfo ci) {
-        if (itemStack.isEmpty() || !itemStack.is(TMMItems.SNIPER_RIFLE)) {
+        if (!io.wifi.starrailexpress.content.item.SniperRifleItem.isSniperRifle(itemStack)) {
             return;
         }
         if (!(entity instanceof Player player) || player.isInWater()) {

@@ -112,10 +112,10 @@ public class RoleInitialItems {
         INITIAL_ITEMS_MAP.put(SERoles.ARSONIST, List.of(
                 () -> SEItems.JERRY_CAN.getDefaultInstance(), () -> SEItems.LIGHTER.getDefaultInstance()));
 
-        // 雪原猎手初始物品 - 狙击枪 + 1发子弹
+        // 雪原猎手初始物品 - XM-20狙击枪 + 1发子弹
         {
             List<Supplier<ItemStack>> snowHunterItems = new ArrayList<>();
-            snowHunterItems.add(() -> TMMItems.SNIPER_RIFLE.getDefaultInstance());
+            snowHunterItems.add(() -> TMMItems.XM_20.getDefaultInstance());
             snowHunterItems.add(() -> TMMItems.MAGNUM_BULLET.getDefaultInstance());
             INITIAL_ITEMS_MAP.put(ModRoles.SNOW_HUNTER, snowHunterItems);
         }

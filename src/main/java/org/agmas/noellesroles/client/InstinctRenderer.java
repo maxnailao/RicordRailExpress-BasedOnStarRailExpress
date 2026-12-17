@@ -1464,7 +1464,7 @@ public class InstinctRenderer {
                         boolean skillActive = snowComp != null && snowComp.isSkillActive();
                         boolean scopedInSniperStance = snowComp != null && snowComp.isSniperStance()
                                 && io.wifi.starrailexpress.client.gui.ScopeOverlayRenderer.isInScopeView()
-                                && self.getMainHandItem().is(TMMItems.SNIPER_RIFLE);
+                                && io.wifi.starrailexpress.content.item.SniperRifleItem.isSniperRifle(self.getMainHandItem());
 
                         if (scopedInSniperStance) {
                             if (target_role != null && SREClient.gameComponent.isKillerTeamRole(target_role)) {

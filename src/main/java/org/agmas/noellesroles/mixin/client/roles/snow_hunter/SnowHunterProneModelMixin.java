@@ -53,7 +53,7 @@ public abstract class SnowHunterProneModelMixin {
             return;
         }
 
-        boolean holdingSniper = player.getMainHandItem().is(TMMItems.SNIPER_RIFLE);
+        boolean holdingSniper = io.wifi.starrailexpress.content.item.SniperRifleItem.isSniperRifle(player.getMainHandItem());
         boolean scoped = holdingSniper && SniperLaserDotRenderer.isPlayerAiming(player);
         boolean rightHanded = player.getMainArm() == HumanoidArm.RIGHT;
         float side = rightHanded ? 1.0F : -1.0F;

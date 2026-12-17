@@ -12,19 +12,26 @@ import io.wifi.starrailexpress.client.SREClient;
 import io.wifi.starrailexpress.client.XingguangHandRenderer;
 import io.wifi.starrailexpress.client.XingguangPoseManager;
 import io.wifi.starrailexpress.content.item.api.SREItemProperties.HeldLikeRevolver;
+import io.wifi.starrailexpress.client.render.SniperLaserDotRenderer;
+import io.wifi.starrailexpress.index.TMMItems;
 import io.wifi.starrailexpress.index.tag.TMMItemTags;
 import io.wifi.starrailexpress.util.MatrixParticleManager;
 import io.wifi.starrailexpress.util.MatrixUtils;
+import net.minecraft.client.Camera;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.player.AbstractClientPlayer;
 import net.minecraft.client.renderer.ItemInHandRenderer;
 import net.minecraft.client.renderer.MultiBufferSource;
 import net.minecraft.client.renderer.entity.ItemRenderer;
+import net.minecraft.client.resources.model.BakedModel;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.ItemDisplayContext;
 import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.phys.Vec3;
+import org.joml.Matrix4f;
+import org.joml.Vector4f;
 import org.spongepowered.asm.mixin.Final;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.Shadow;
@@ -51,6 +58,9 @@ public class HeldItemRendererMixin {
     @Inject(method = "renderItem(Lnet/minecraft/world/entity/LivingEntity;Lnet/minecraft/world/item/ItemStack;Lnet/minecraft/world/item/ItemDisplayContext;ZLcom/mojang/blaze3d/vertex/PoseStack;Lnet/minecraft/client/renderer/MultiBufferSource;I)V", at = @At(value = "INVOKE", target = "Lnet/minecraft/client/renderer/entity/ItemRenderer;renderStatic(Lnet/minecraft/world/entity/LivingEntity;Lnet/minecraft/world/item/ItemStack;Lnet/minecraft/world/item/ItemDisplayContext;ZLcom/mojang/blaze3d/vertex/PoseStack;Lnet/minecraft/client/renderer/MultiBufferSource;Lnet/minecraft/world/level/Level;III)V", shift = At.Shift.AFTER))
     private void tmm$itemVFX(LivingEntity entity, ItemStack stack, ItemDisplayContext renderMode, boolean leftHanded,
             PoseStack matrices, MultiBufferSource vertexConsumers, int light, CallbackInfo ci) {
+        if (entity instanceof Player playerEntity && !renderMode.firstPerson() && stack.is(TMMItems.XM_20)) {
+            sre$captureXm20WorldAnchors(playerEntity, stack, renderMode, leftHanded, matrices);
+        }
         if (SRE.isLobby)
             return;
         if (renderMode.firstPerson()) {
@@ -153,5 +163,40 @@ public class HeldItemRendererMixin {
             }
         }
         return original;
+    }
+
+    private void sre$captureXm20WorldAnchors(Player player, ItemStack stack, ItemDisplayContext renderMode,
+            boolean leftHanded, PoseStack matrices) {
+        Camera camera = this.minecraft.gameRenderer.getMainCamera();
+        if (camera == null) {
+            return;
+        }
+        BakedModel model = this.itemRenderer.getModel(stack, player.level(), player, player.getId());
+        matrices.pushPose();
+        model.getTransforms().getTransform(renderMode).apply(leftHanded, matrices);
+        matrices.translate(-0.5F, -0.5F, -0.5F);
+        Matrix4f pose = matrices.last().pose();
+        Vec3 camPos = camera.getPosition();
+
+        // XM-20 模型精确基准点（对应 snow_hunter_sniper.bbmodel）：
+        // peq_laser_cap 发射口中心: (9.47, 8.70, -3.15)
+        // scope_obj_bell 物镜前镜面: (8.00, 11.90, 6.60)
+        // muzzle_crown 枪口中心: (8.00, 8.75, -16.00)
+        float basisScale = Math.abs(pose.m00()) + Math.abs(pose.m01()) + Math.abs(pose.m02());
+        Vec3 laserPos = sre$modelPointToWorld(pose, camPos, 9.47F / 16.0F, 8.70F / 16.0F, -3.15F / 16.0F);
+        Vec3 scopePos = sre$modelPointToWorld(pose, camPos, 8.00F / 16.0F, 11.90F / 16.0F, 6.60F / 16.0F);
+        Vec3 muzzlePos = sre$modelPointToWorld(pose, camPos, 8.00F / 16.0F, 8.75F / 16.0F, -16.00F / 16.0F);
+        matrices.popPose();
+
+        // 过滤 GUI 内人物预览等非 3D 世界渲染矩阵，确保仅记录真实世界坐标
+        if (basisScale < 5.0F && laserPos.distanceToSqr(player.getEyePosition()) < 6.25D) {
+            SniperLaserDotRenderer.recordXm20WorldAnchors(player, laserPos, scopePos, muzzlePos);
+        }
+    }
+
+    private static Vec3 sre$modelPointToWorld(Matrix4f pose, Vec3 camPos, float x, float y, float z) {
+        Vector4f v = new Vector4f(x, y, z, 1.0F);
+        pose.transform(v);
+        return new Vec3(camPos.x + v.x(), camPos.y + v.y(), camPos.z + v.z());
     }
 }

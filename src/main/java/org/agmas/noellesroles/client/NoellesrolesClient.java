@@ -1913,6 +1913,17 @@ public class NoellesrolesClient implements ClientModInitializer {
                     }
                     return 1.0F;
                 });
+        // XM-20 狙击枪动态模型属性：雪原猎手狙击姿态展开脚架 + 雷达技能期间枪载雷达贴图旋转
+        net.minecraft.client.renderer.item.ItemProperties.register(
+                io.wifi.starrailexpress.index.TMMItems.XM_20,
+                io.wifi.starrailexpress.SRE.id("bipod_open"),
+                (stack, world, entity, seed) -> (entity instanceof Player player
+                        && SnowHunterCamouflageManager.isInSniperStance(player)) ? 1.0F : 0.0F);
+        net.minecraft.client.renderer.item.ItemProperties.register(
+                io.wifi.starrailexpress.index.TMMItems.XM_20,
+                io.wifi.starrailexpress.SRE.id("radar_active"),
+                (stack, world, entity, seed) -> (entity instanceof Player player
+                        && SnowHunterCamouflageManager.isRadarActive(player)) ? 1.0F : 0.0F);
         // 当前游戏模式
         OnMessageBelowMoneyRenderer.EVENT.register((minecraft, guiGraphics, deltaTracker) -> {
             if (SREClient.gameComponent != null && minecraft != null && minecraft.player != null) {

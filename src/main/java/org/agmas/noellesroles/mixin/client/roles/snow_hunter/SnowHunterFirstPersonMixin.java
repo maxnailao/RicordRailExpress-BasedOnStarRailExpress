@@ -1,7 +1,6 @@
 package org.agmas.noellesroles.mixin.client.roles.snow_hunter;
 
 import com.mojang.blaze3d.vertex.PoseStack;
-import com.mojang.math.Axis;
 import io.wifi.starrailexpress.index.TMMItems;
 import net.fabricmc.api.EnvType;
 import net.fabricmc.api.Environment;
@@ -32,7 +31,7 @@ public abstract class SnowHunterFirstPersonMixin {
     private void noellesroles$applyProneFirstPersonSniperPose(AbstractClientPlayer player, float partialTicks,
             float pitch, InteractionHand hand, float swingProgress, ItemStack stack, float equippedProgress,
             PoseStack poseStack, MultiBufferSource buffer, int packedLight, CallbackInfo ci) {
-        if (hand != InteractionHand.MAIN_HAND || stack.isEmpty() || !stack.is(TMMItems.SNIPER_RIFLE)) {
+        if (hand != InteractionHand.MAIN_HAND || !io.wifi.starrailexpress.content.item.SniperRifleItem.isSniperRifle(stack)) {
             return;
         }
         Minecraft client = Minecraft.getInstance();
@@ -49,10 +48,7 @@ public abstract class SnowHunterFirstPersonMixin {
         }
 
         float side = player.getMainArm() == HumanoidArm.RIGHT ? 1.0F : -1.0F;
-        // 脚架依托感：向中线内收、微降枪身、轻度战术横倾贴近准线
-        poseStack.translate(-0.11F * side * swim, -0.055F * swim, -0.04F * swim);
-        poseStack.mulPose(Axis.ZP.rotationDegrees(4.0F * side * swim));
-        poseStack.mulPose(Axis.XP.rotationDegrees(2.2F * swim));
-        poseStack.mulPose(Axis.YP.rotationDegrees(3.5F * side * swim));
+        // 脚架依托感：仅做水平微降与轻度内收，不施加偏航/横倾旋转，保证枪管与准星严格正对前方
+        poseStack.translate(-0.03F * side * swim, -0.045F * swim, -0.02F * swim);
     }
 }

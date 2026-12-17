@@ -157,6 +157,21 @@ public final class SnowHunterCamouflageManager {
         return comp != null && comp.isCamouflaged();
     }
 
+    /** 供客户端模型属性判断雪原猎手当前是否正在释放雷达扫描技能（本人与远端玩家均可见）。 */
+    public static boolean isRadarActive(@Nullable Player player) {
+        if (player == null || SREClient.gameComponent == null || !SREClient.gameComponent.isRunning()) {
+            return false;
+        }
+        if (!GameUtils.isPlayerAliveAndSurvival(player)) {
+            return false;
+        }
+        if (!SREClient.gameComponent.isRole(player, ModRoles.SNOW_HUNTER)) {
+            return false;
+        }
+        var comp = ModComponents.SNOW_HUNTER.maybeGet(player).orElse(null);
+        return comp != null && comp.isRadarActive();
+    }
+
     private static @Nullable PlayerSkinResult onGetPlayerSkin(AbstractClientPlayer player) {
         if (SREClient.gameComponent == null || !SREClient.gameComponent.isRunning()) {
             return null;

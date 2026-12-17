@@ -1038,6 +1038,8 @@
   "item.trainmurdermystery.scope.tooltip": "Telescopic sight for the Sniper Rifle\nHold the Sniper Rifle, sneak, and press the left mouse button to attach to the Sniper Rifle (no need to open inventory)",
   "item.trainmurdermystery.sniper_rifle": "Sniper Rifle",
   "item.trainmurdermystery.sniper_rifle.tooltip": "Long-range weapon with 200 blocks range\nLeft-click to fire, R to reload (6s)\nSneak + left-click to attach/detach Scope (2s)\nWith Scope attached: Right-click to toggle scope\nWait 4s between shots\nOnly penetrates barriers and barrier panels\nHits beyond 50 blocks ignore shields and kill instantly",
+  "item.starrailexpress.xm_20": "XM-20",
+  "item.starrailexpress.xm_20.tooltip": "Snow Hunter's modified sniper rifle equipped with radar scanning and a laser sight\nLong-range weapon with 200 blocks range\nLeft-click to fire, R to reload (6s)\nSneak + left-click to attach/detach Scope (2s)\nWith Scope attached: Right-click to toggle scope\nWait 30s between shots\nOnly penetrates barriers and barrier panels\nHits beyond 50 blocks ignore shields and kill instantly",
   "item.starrailexpress.sniper_rifle.ammo": "Ammo: %s / %s",
   "item.starrailexpress.sniper_rifle.scope": "Scope: %s",
   "item.starrailexpress.sniper_rifle.scope.installed": "Installed",

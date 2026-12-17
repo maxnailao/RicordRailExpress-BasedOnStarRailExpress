@@ -100,13 +100,13 @@ public class InputHandler {
         // 检查玩家是否持有狙击枪，如果不持有则关闭瞄准镜
         if (ScopeOverlayRenderer.isInScopeView() && client.player != null) {
             ItemStack mainHandItem = client.player.getMainHandItem();
-            if (!mainHandItem.is(TMMItems.SNIPER_RIFLE)) {
+            if (!SniperRifleItem.isSniperRifle(mainHandItem)) {
                 ScopeOverlayRenderer.setInScopeView(false);
             }
         }
 
         // 狙击枪操作
-        if (client.player != null && client.player.getMainHandItem().is(TMMItems.SNIPER_RIFLE)) {
+        if (client.player != null && SniperRifleItem.isSniperRifle(client.player.getMainHandItem())) {
             ItemStack mainHandItem = client.player.getMainHandItem();
             // 右键开镜/关镜（兜底检测，防止 use() 未触发）
             if (SniperRifleItem.hasScopeAttached(mainHandItem)) {

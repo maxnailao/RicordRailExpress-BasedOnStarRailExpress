@@ -1504,7 +1504,7 @@
   "item.trainmurdermystery.lockpick": "开锁器",
   "item.trainmurdermystery.lockpick.tooltip": "对任何锁住的门使用可将其打开（无冷却时间）\n潜行并对门使用可将其卡住1分钟（有3分钟冷却时间）",
   "item.trainmurdermystery.magnum_bullet": "马格南子弹",
-  "item.trainmurdermystery.magnum_bullet.tooltip": "狙击枪的弹药\n手上拿着狙击枪，打开物品栏左键物品即可装填。",
+  "item.trainmurdermystery.magnum_bullet.tooltip": "狙击枪的弹药\n背包内含有马格南子弹时，手上拿着狙击枪R键换弹",
   "item.trainmurdermystery.martini": "马提尼",
   "item.trainmurdermystery.mojito": "莫吉托",
   "item.trainmurdermystery.monitor_broken": "监控失灵",
@@ -1526,6 +1526,8 @@
   "item.trainmurdermystery.scorpion.tooltip": "偷偷放入床中，毒害下一个想要休息的人",
   "item.trainmurdermystery.sniper_rifle": "狙击枪",
   "item.trainmurdermystery.sniper_rifle.tooltip": "射程200格的远程武器\n左键发射子弹，R键装弹(6s)\n蹲下左键安装/卸载瞄准镜(2s)\n安装瞄准镜后右键打开/关闭瞄准镜\n射击后需等待4s才能再次射击\n仅可穿透屏障和屏障镶板\n命中50格以外玩家时无视护盾击毙",
+  "item.starrailexpress.xm_20": "XM-20",
+  "item.starrailexpress.xm_20.tooltip": "雪原猎手的改进型狙击枪，配备雷达扫描功能和激光指示\n射程200格的远程武器\n左键发射子弹，R键装弹(6s)\n蹲下左键安装/卸载瞄准镜(2s)\n安装瞄准镜后右键打开/关闭瞄准镜\n射击后需等待30s才能再次射击\n仅可穿透屏障和屏障镶板\n命中50格以外玩家时无视护盾击毙",
   "item.trainmurdermystery.standard_revolver": "制式左轮",
   "item.trainmurdermystery.standard_revolver.tooltip": "瞄准，右键并射击\n命中玩家后永不掉落",
   "item.trainmurdermystery.sticky_grenade": "粘性雷",
@@ -4004,7 +4006,8 @@
   "gui.sre.role_rate_up.clear": "全部清空",
   "gui.sre.role_rate_up.counts": "已设置 %s 个职业、%s 个修饰符",
   "gui.sre.role_rate_up.companion": "随绑定职业出现，无法单独提升",
-  "gui.sre.role_rate_up.map_limited": "限定地图",
+  "gui.sre.role_rate_up.map_limited": "限定地图"
+,
   "gui.sre.role_rate_up.only_up": "仅看已 UP",
   "sre_commands.sre.rateup.name": "职业概率提升",
   "sre_commands.sre.rateup.desc": "查看职业与修饰符的概率提升设置。管理员可用 /sre:rateup edit 编辑。",

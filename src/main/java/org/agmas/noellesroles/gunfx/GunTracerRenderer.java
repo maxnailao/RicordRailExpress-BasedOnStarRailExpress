@@ -123,6 +123,13 @@ public final class GunTracerRenderer {
         Vec3 from = proneSniper
                 ? eye.add(view.scale(0.88D)).add(side.scale(0.14D)).add(0.0D, -0.02D, 0.0D)
                 : eye.add(view.scale(0.6D)).add(side.scale(0.12D)).add(0.0D, -0.18D, 0.0D);
+        if (shooter instanceof Player p && p.getMainHandItem().is(TMMItems.XM_20)
+                && (p != client.player || !client.options.getCameraType().isFirstPerson())) {
+            Vec3 exactMuzzle = io.wifi.starrailexpress.client.render.SniperLaserDotRenderer.getXm20MuzzlePos(p);
+            if (exactMuzzle != null) {
+                from = exactMuzzle;
+            }
+        }
 
         if (packet.smoke()) {
             io.wifi.starrailexpress.content.item.SniperRifleItem.spawnSmokeTrail(client.level, from, to);
@@ -138,7 +145,7 @@ public final class GunTracerRenderer {
                 style = STYLE_ROAR;
             } else if (XueyujihaiSkinHandler.hasSkinEquipped(p, held)) {
                 style = STYLE_THORN;
-            } else if (held.is(TMMItems.SNIPER_RIFLE)) {
+            } else if (io.wifi.starrailexpress.content.item.SniperRifleItem.isSniperRifle(held)) {
                 style = STYLE_SNIPER;
             }
         }

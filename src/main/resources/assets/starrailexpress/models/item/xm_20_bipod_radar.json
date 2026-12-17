@@ -1,0 +1,7 @@
+{
+	"parent": "starrailexpress:item/xm_20_bipod",
+	"textures": {
+		"0": "starrailexpress:item/xm_20_radar",
+		"particle": "starrailexpress:item/xm_20"
+	}
+}

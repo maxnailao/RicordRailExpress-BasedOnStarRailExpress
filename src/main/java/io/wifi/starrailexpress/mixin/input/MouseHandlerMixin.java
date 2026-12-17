@@ -127,7 +127,7 @@ public class MouseHandlerMixin {
             }
             
             // 只处理狙击枪
-            if (!mainHandStack.is(TMMItems.SNIPER_RIFLE)) {
+            if (!SniperRifleItem.isSniperRifle(mainHandStack)) {
                 CustomItemData customGun = CustomItemLoader.getData(mainHandStack);
                 if (customGun != null && customGun.kind() == CustomItemData.Kind.GUN
                         && customGun.fireButton() == CustomItemData.FireButton.LEFT) {
@@ -145,7 +145,7 @@ public class MouseHandlerMixin {
                     || client.options.keyShift.isDown()
                     || (mods & GLFW.GLFW_MOD_SHIFT) != 0;
             boolean inSniperStance = org.agmas.noellesroles.client.SnowHunterCamouflageManager.isInSniperStance(player);
-            boolean onCooldown = player.getCooldowns().isOnCooldown(TMMItems.SNIPER_RIFLE);
+            boolean onCooldown = player.getCooldowns().isOnCooldown(mainHandStack.getItem());
 
             if (isShiftKeyDown) {
                 // 非狙击姿态下冷却期间仍禁止装卸倍镜；狙击姿态下允许装卸倍镜（不覆盖已有射击冷却）
@@ -156,7 +156,7 @@ public class MouseHandlerMixin {
                 if (SniperRifleItem.hasScopeAttached(mainHandStack)) {
                     ClientPlayNetworking.send(new SniperShootPayload(SniperShootPayload.Action.UNINSTALL_SCOPE, player.getId()));
                     if (!onCooldown) {
-                        player.getCooldowns().addCooldown(TMMItems.SNIPER_RIFLE, 20);
+                        player.getCooldowns().addCooldown(mainHandStack.getItem(), 20);
                     }
                     ci.cancel();
                 } else {
@@ -170,7 +170,7 @@ public class MouseHandlerMixin {
                     if (hasScope) {
                         ClientPlayNetworking.send(new SniperShootPayload(SniperShootPayload.Action.INSTALL_SCOPE, player.getId()));
                         if (!onCooldown) {
-                            player.getCooldowns().addCooldown(TMMItems.SNIPER_RIFLE, 20);
+                            player.getCooldowns().addCooldown(mainHandStack.getItem(), 20);
                         }
                         ci.cancel();
                     }
