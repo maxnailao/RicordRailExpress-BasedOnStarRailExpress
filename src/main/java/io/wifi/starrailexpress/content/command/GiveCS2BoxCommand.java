@@ -59,7 +59,11 @@ public final class GiveCS2BoxCommand {
                     String itemType = entry.getKey();
                     for (String skinName : entry.getValue().keySet()) {
                         if (!"default".equals(skinName)) {
-                            skinIds.add(itemType + "/" + skinName);
+                            String fullId = itemType + "/" + skinName;
+                            if ("back/back_cat_maid".equals(fullId)) {
+                                continue; // 暂不开放加入仓库，仅通过 /sre:back 或 /maid 指令穿脱
+                            }
+                            skinIds.add(fullId);
                         }
                     }
                 }
@@ -133,6 +137,10 @@ public final class GiveCS2BoxCommand {
                                Collection<ServerPlayer> targets,
                                String type,
                                String id) {
+        if ("skin".equals(type) && "back/back_cat_maid".equals(id)) {
+            source.sendFailure(Component.literal("§c猫耳黑白女仆装暂不加入仓库，请使用 /maid <玩家> on|off 或 /sre:back equip|unequip <玩家> 控制穿脱"));
+            return 0;
+        }
         // 验证 ID 是否存在
         if ("box".equals(type)) {
             CS2BoxConfig config = CS2BoxManager.getInstance().getBox(id);
@@ -233,8 +241,9 @@ public final class GiveCS2BoxCommand {
         var allSkins = new java.util.ArrayList<String[]>();
         for (var entry : ItemSkinManager.getSkins().entrySet()) {
             String itemType = entry.getKey();
-            if (ItemSkinManager.SkinTypes.HAT.equals(itemType)) {
-                continue; // 排除帽子分类
+            if (ItemSkinManager.SkinTypes.HAT.equals(itemType)
+                    || ItemSkinManager.SkinTypes.BACK.equals(itemType)) {
+                continue; // 排除帽子与背饰分类（仅支持指定 skinId 单独指令发放）
             }
             for (String skinName : entry.getValue().keySet()) {
                 if ("default".equals(skinName)) {

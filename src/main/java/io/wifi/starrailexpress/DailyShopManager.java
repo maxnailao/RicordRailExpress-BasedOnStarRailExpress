@@ -40,12 +40,13 @@ public class DailyShopManager {
     /** 各档位抽取概率：白25% 绿25% 蓝20% 紫15% 橙15% */
     private static final double[] QUALITY_WEIGHTS = {0.25, 0.25, 0.20, 0.15, 0.15};
 
-    /** 不参与抽取的皮肤（测试皮 / 多形态变体） */
+    /** 不参与抽取的皮肤（测试皮 / 多形态变体 / 指令限定配饰） */
     private static final Set<String> EXCLUDED_SKINS = Set.of(
             "knife/testofknifeskin",
             "knife/knife_anxing_1", "knife/knife_anxing_2",
             "knife/knife_emozhidao_2",
-            "revolver/revolver_shengxuan_1", "revolver/revolver_shengxuan_2");
+            "revolver/revolver_shengxuan_1", "revolver/revolver_shengxuan_2",
+            "back/back_cat_maid");
 
     private static final Gson GSON = new GsonBuilder().setPrettyPrinting().create();
 

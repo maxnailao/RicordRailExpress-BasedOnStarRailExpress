@@ -2,6 +2,7 @@ package org.agmas.noellesroles.client.screen;
 
 import io.wifi.starrailexpress.cca.CS2InventoryComponent;
 import io.wifi.starrailexpress.cca.SREPlayerSkinsComponent;
+import io.wifi.starrailexpress.client.render.entity.BackFeatureRenderer;
 import io.wifi.starrailexpress.client.render.entity.HatFeatureRenderer;
 import io.wifi.starrailexpress.client.util.SkinAssetIndex;
 import io.wifi.starrailexpress.content.musicbox.MusicBox;
@@ -54,7 +55,8 @@ public class SkinPreviewScreen extends Screen {
             "knife/knife_anxing_1", "knife/knife_anxing_2",
             "knife/knife_emozhidao_2",
             "revolver/revolver_shengxuan_1", "revolver/revolver_shengxuan_2",
-            "revolver/revolver_jianshouzhe_1", "revolver/revolver_jianshouzhe_2");
+            "revolver/revolver_jianshouzhe_1", "revolver/revolver_jianshouzhe_2",
+            "back/back_cat_maid");
 
     private enum Category {
         ALL("全部图鉴"),
@@ -63,6 +65,7 @@ public class SkinPreviewScreen extends Screen {
         GRENADE("手雷"),
         BAT("棒球棍"),
         HAT("帽子"),
+        BACK("背饰"),
         MUSIC("音乐盒");
 
         final String label;
@@ -268,6 +271,7 @@ public class SkinPreviewScreen extends Screen {
         else if (skinId.startsWith("grenade/")) selectedCategory = Category.GRENADE;
         else if (skinId.startsWith("bat/")) selectedCategory = Category.BAT;
         else if (skinId.startsWith("hat/")) selectedCategory = Category.HAT;
+        else if (skinId.startsWith("back/")) selectedCategory = Category.BACK;
         else selectedCategory = Category.ALL;
 
         applyFilter();
@@ -305,6 +309,7 @@ public class SkinPreviewScreen extends Screen {
             case GRENADE -> en.id.startsWith("grenade/");
             case BAT -> en.id.startsWith("bat/");
             case HAT -> en.id.startsWith("hat/");
+            case BACK -> en.id.startsWith("back/");
             default -> true;
         };
     }
@@ -625,10 +630,11 @@ public class SkinPreviewScreen extends Screen {
                 int modelScale = Mth.clamp(Math.min(stageW, stageH) / 3 + 5, 22, 46);
                 ItemStack handOverride = resolvePreviewHandStack(en.id);
                 String hatOverride = resolvePreviewHat(en.id);
+                String backOverride = resolvePreviewBack(en.id);
                 VintageTrainTicketTheme.renderDraggablePlayer3D(
                         g, stageX + 2, stageY + 2, stageX + stageW - 2, stageY + stageH - 2,
                         modelScale, previewYaw + idleSway, previewPitch,
-                        minecraft.player, handOverride, hatOverride);
+                        minecraft.player, handOverride, hatOverride, backOverride);
             }
             g.pose().pushPose();
             g.pose().scale(0.75f, 0.75f, 1.0f);
@@ -677,7 +683,7 @@ public class SkinPreviewScreen extends Screen {
     }
 
     private static ItemStack resolvePreviewHandStack(String skinId) {
-        if (skinId == null || skinId.startsWith("hat/")) return null;
+        if (skinId == null || skinId.startsWith("hat/") || skinId.startsWith("back/")) return null;
         String[] parts = skinId.split("/", 2);
         ItemStack stack = switch (parts[0]) {
             case "knife" -> TMMItems.KNIFE.getDefaultInstance();
@@ -695,6 +701,12 @@ public class SkinPreviewScreen extends Screen {
 
     private static String resolvePreviewHat(String skinId) {
         if (skinId == null || !skinId.startsWith("hat/")) return null;
+        String[] parts = skinId.split("/", 2);
+        return parts.length >= 2 ? parts[1] : null;
+    }
+
+    private static String resolvePreviewBack(String skinId) {
+        if (skinId == null || !skinId.startsWith("back/")) return null;
         String[] parts = skinId.split("/", 2);
         return parts.length >= 2 ? parts[1] : null;
     }
@@ -726,6 +738,7 @@ public class SkinPreviewScreen extends Screen {
     public void removed() {
         stopPreview();
         HatFeatureRenderer.setPreviewHat(null);
+        BackFeatureRenderer.setPreviewBack(null);
         super.removed();
     }
 

@@ -16,6 +16,7 @@ import io.wifi.starrailexpress.game.GameUtils;
 import io.wifi.starrailexpress.index.SREDataComponentTypes;
 import io.wifi.starrailexpress.index.TMMItems;
 import io.wifi.starrailexpress.util.ItemSkinManager;
+import io.wifi.starrailexpress.util.PlayerBackSync;
 import io.wifi.starrailexpress.util.PlayerHatSync;
 import net.fabricmc.fabric.api.networking.v1.ServerPlayNetworking;
 import net.minecraft.ChatFormatting;
@@ -121,8 +122,9 @@ public class ThousandFacesPlayerComponent implements RoleComponent, ServerTickin
     private final Map<String, String> disguiseSkins = new HashMap<>();
     /** 是否成功取得伪装目标的皮肤数据（目标离线时保持千面人自己的皮肤）。 */
     private boolean disguiseSkinsKnown = false;
-    /** 千面人自己原来的帽子皮肤；伪装期间临时改成目标玩家的帽子。 */
+    /** 千面人自己原来的帽子/背饰皮肤；伪装期间临时改成目标玩家的帽子/背饰。 */
     private String previousOwnHat = null;
+    private String previousOwnBack = null;
     private boolean hatCaptured = false;
     /** 全背包皮肤重刷计时（每 10 tick 一次，手持物品每 tick 一次）。 */
     private int skinRefreshTicker = 0;
@@ -182,6 +184,7 @@ public class ThousandFacesPlayerComponent implements RoleComponent, ServerTickin
         disguiseSkins.clear();
         disguiseSkinsKnown = false;
         previousOwnHat = null;
+        previousOwnBack = null;
         hatCaptured = false;
         skinRefreshTicker = 0;
 
@@ -216,6 +219,7 @@ public class ThousandFacesPlayerComponent implements RoleComponent, ServerTickin
         disguiseSkins.clear();
         disguiseSkinsKnown = false;
         previousOwnHat = null;
+        previousOwnBack = null;
         hatCaptured = false;
         skinRefreshTicker = 0;
         sync();
@@ -521,14 +525,19 @@ public class ThousandFacesPlayerComponent implements RoleComponent, ServerTickin
             disguiseSkins.putAll(SREPlayerSkinsComponent.KEY.get(serverOwner).getEquippedSkins());
         }
 
-        // 3D 帽子也跟随目标玩家；伪装期间临时改写千面人自己的帽子数据，
-        // 死亡/复活时恢复。否则本地渲染的回退分支会继续显示千面人自己的帽子。
+        // 3D 帽子与背饰也跟随目标玩家；伪装期间临时改写千面人自己的数据，
+        // 死亡/复活时恢复。否则本地渲染的回退分支会继续显示千面人自己的配饰。
         previousOwnHat = SREPlayerSkinsComponent.KEY.get(sp)
                 .getEquippedSkin(ItemSkinManager.SkinTypes.HAT);
+        previousOwnBack = SREPlayerSkinsComponent.KEY.get(sp)
+                .getEquippedSkin(ItemSkinManager.SkinTypes.BACK);
         hatCaptured = true;
         String corpseHat = SREPlayerSkinsComponent.KEY.get(owner)
                 .getEquippedSkin(ItemSkinManager.SkinTypes.HAT);
+        String corpseBack = SREPlayerSkinsComponent.KEY.get(owner)
+                .getEquippedSkin(ItemSkinManager.SkinTypes.BACK);
         applyHat(sp, corpseHat);
+        applyBack(sp, corpseBack);
 
         Noellesroles.LOGGER.info("[ThousandFaces] {} captured {} weapon skin(s) and hat '{}' from corpse {}",
                 sp.getName().getString(), disguiseSkins.size(), corpseHat, corpseUuid);
@@ -542,14 +551,24 @@ public class ThousandFacesPlayerComponent implements RoleComponent, ServerTickin
         PlayerHatSync.setHat(sp, value);
     }
 
-    /** 恢复千面人自己原来的帽子。 */
+    /** 设置玩家背饰（同时写 CCA 与实体数据，保证本地/他人渲染一致）。 */
+    private static void applyBack(ServerPlayer sp, String back) {
+        String value = back == null || back.isBlank() ? PlayerBackSync.DEFAULT : back;
+        SREPlayerSkinsComponent.KEY.get(sp)
+                .setEquippedSkinForItemType(ItemSkinManager.SkinTypes.BACK, value);
+        PlayerBackSync.setBack(sp, value);
+    }
+
+    /** 恢复千面人自己原来的帽子与背饰。 */
     private void restoreOwnHat(ServerPlayer sp) {
         if (!hatCaptured) {
             return;
         }
         applyHat(sp, previousOwnHat);
+        applyBack(sp, previousOwnBack);
         hatCaptured = false;
         previousOwnHat = null;
+        previousOwnBack = null;
     }
 
     /** 把伪装目标的物品皮肤刷到千面人当前手持的武器上。 */

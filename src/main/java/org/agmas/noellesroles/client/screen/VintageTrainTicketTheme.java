@@ -1,6 +1,7 @@
 package org.agmas.noellesroles.client.screen;
 
 import com.mojang.blaze3d.systems.RenderSystem;
+import io.wifi.starrailexpress.client.render.entity.BackFeatureRenderer;
 import io.wifi.starrailexpress.client.render.entity.HatFeatureRenderer;
 import io.wifi.starrailexpress.index.SREDataComponentTypes;
 import io.wifi.starrailexpress.index.TMMItems;
@@ -361,6 +362,17 @@ public final class VintageTrainTicketTheme {
             AbstractClientPlayer player,
             @Nullable ItemStack mainHandOverride,
             @Nullable String hatOverride) {
+        renderDraggablePlayer3D(g, x1, y1, x2, y2, scale, yawDeg, pitchDeg,
+                player, mainHandOverride, hatOverride, null);
+    }
+
+    public static void renderDraggablePlayer3D(
+            GuiGraphics g, int x1, int y1, int x2, int y2,
+            int scale, float yawDeg, float pitchDeg,
+            AbstractClientPlayer player,
+            @Nullable ItemStack mainHandOverride,
+            @Nullable String hatOverride,
+            @Nullable String backOverride) {
         if (player == null || x2 - x1 < 24 || y2 - y1 < 30) return;
 
         ItemStack savedMainHand = player.getMainHandItem().copy();
@@ -378,6 +390,7 @@ public final class VintageTrainTicketTheme {
                 player.setItemSlot(EquipmentSlot.MAINHAND, mainHandOverride);
             }
             HatFeatureRenderer.setPreviewHat(hatOverride);
+            BackFeatureRenderer.setPreviewBack(backOverride);
 
             // 锁定实体自身朝向为正对前方，由外层四元数实现无限制 360° 自由拖拽观测
             player.yBodyRot = 180.0F;
@@ -418,6 +431,7 @@ public final class VintageTrainTicketTheme {
             player.yHeadRot = savedHeadRot;
             player.yHeadRotO = savedHeadRotO;
             HatFeatureRenderer.setPreviewHat(null);
+            BackFeatureRenderer.setPreviewBack(null);
         }
     }
 
@@ -800,10 +814,16 @@ public final class VintageTrainTicketTheme {
                         ? icon
                         : new ItemStack(Items.LEATHER_HELMET);
             }
+            case "back" -> {
+                ItemStack icon = CS2SkinInfo.getIconStack(skinId);
+                yield (icon != null && !icon.isEmpty() && hasValidItemModel(icon))
+                        ? icon
+                        : new ItemStack(Items.ELYTRA);
+            }
             default -> null;
         };
 
-        if (stack != null && !"hat".equals(type) && !skinName.isEmpty()) {
+        if (stack != null && !"hat".equals(type) && !"back".equals(type) && !skinName.isEmpty()) {
             stack.set(SREDataComponentTypes.SKIN, skinName);
         }
         if (SAFE_SKIN_STACK_CACHE.size() < 512) {

@@ -37,9 +37,13 @@ public final class PlayerEconomyManager {
     public static void registerEvents() {
         ServerPlayConnectionEvents.JOIN.register((handler, sender, server) -> onJoin(handler.getPlayer()));
         ServerPlayConnectionEvents.DISCONNECT.register((handler, server) -> onDisconnect(handler.getPlayer()));
-        // 重生后实体数据会重建，需重新写入已装备的帽子皮肤
-        ServerPlayerEvents.COPY_FROM.register((oldPlayer, newPlayer, alive) -> io.wifi.starrailexpress.util.PlayerHatSync
-                .setHat(newPlayer, getEquippedSkinForItemType(newPlayer, "hat")));
+        // 重生后实体数据会重建，需重新写入已装备的帽子与背饰皮肤
+        ServerPlayerEvents.COPY_FROM.register((oldPlayer, newPlayer, alive) -> {
+            io.wifi.starrailexpress.util.PlayerHatSync
+                    .setHat(newPlayer, getEquippedSkinForItemType(newPlayer, "hat"));
+            io.wifi.starrailexpress.util.PlayerBackSync
+                    .setBack(newPlayer, getEquippedSkinForItemType(newPlayer, "back"));
+        });
         ServerTickEvents.END_SERVER_TICK.register(PlayerEconomyManager::tick);
         ServerLifecycleEvents.SERVER_STOPPING.register(PlayerEconomyManager::flushAllBlocking);
         ServerLifecycleEvents.SERVER_STOPPED.register(server -> ENTRIES.clear());
@@ -290,9 +294,11 @@ public final class PlayerEconomyManager {
             SRE.LOGGER.warn("从 CCA 组件恢复玩家 {} 的数据失败", player.getUUID(), e);
         }
         send(player, entry);
-        // 登录时恢复帽子实体数据（帽子无物品载体，依赖实体数据跨客户端同步）
+        // 登录时恢复帽子与背饰实体数据（无物品载体，依赖实体数据跨客户端同步）
         io.wifi.starrailexpress.util.PlayerHatSync.setHat(player,
                 entry.state.equipped.getOrDefault("hat", io.wifi.starrailexpress.util.PlayerHatSync.DEFAULT));
+        io.wifi.starrailexpress.util.PlayerBackSync.setBack(player,
+                entry.state.equipped.getOrDefault("back", io.wifi.starrailexpress.util.PlayerBackSync.DEFAULT));
         // 向新入服玩家同步全员公开外观，并向全员广播该玩家的已装备外观
         sendAllEquippedCosmeticsSnapshot(player);
         broadcastEquippedCosmetics(player, entry);
@@ -337,6 +343,8 @@ public final class PlayerEconomyManager {
                         send(player, entry);
                         io.wifi.starrailexpress.util.PlayerHatSync.setHat(player,
                                 entry.state.equipped.getOrDefault("hat", io.wifi.starrailexpress.util.PlayerHatSync.DEFAULT));
+                        io.wifi.starrailexpress.util.PlayerBackSync.setBack(player,
+                                entry.state.equipped.getOrDefault("back", io.wifi.starrailexpress.util.PlayerBackSync.DEFAULT));
                         broadcastEquippedCosmetics(player, entry);
                     });
                 });

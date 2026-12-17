@@ -7,6 +7,7 @@ import io.wifi.starrailexpress.cca.CS2InventoryComponent;
 import io.wifi.starrailexpress.cca.SREPlayerSkinsComponent;
 import io.wifi.starrailexpress.client.data.ClientPlayerDataCache;
 import io.wifi.starrailexpress.client.gui.screen.ingame.MenuHubScreen;
+import io.wifi.starrailexpress.client.render.entity.BackFeatureRenderer;
 import io.wifi.starrailexpress.client.render.entity.HatFeatureRenderer;
 import io.wifi.starrailexpress.client.util.SkinAssetIndex;
 import io.wifi.starrailexpress.content.musicbox.MusicBox;
@@ -79,7 +80,7 @@ public class CS2WarehouseScreen extends Screen {
             0xFF8B7A2E, // 6: legacy 传承
     };
 
-    private enum Category { ALL, STICKERS, BOXES, KNIFE, REVOLVER, BAT, GRENADE, HAT, MUSIC, CARDS, TITLE }
+    private enum Category { ALL, STICKERS, BOXES, KNIFE, REVOLVER, BAT, GRENADE, HAT, BACK, MUSIC, CARDS, TITLE }
 
     private StickerEditorScreen stickerPanel;
     private Category stickerReturnCategory = Category.ALL;
@@ -89,12 +90,12 @@ public class CS2WarehouseScreen extends Screen {
 
     private static final Category[] CATEGORY_ORDER = {
             Category.ALL, Category.STICKERS, Category.BOXES, Category.KNIFE, Category.REVOLVER,
-            Category.BAT, Category.GRENADE, Category.HAT, Category.MUSIC,
+            Category.BAT, Category.GRENADE, Category.HAT, Category.BACK, Category.MUSIC,
             Category.CARDS, Category.TITLE
     };
     private static final String[] CATEGORY_LABELS = {
             "全部藏品", "贴纸", "箱子 / 钥匙", "刀皮", "左轮枪皮", "棒球棍", "手雷",
-            "帽子", "音乐盒", "职业卡", "称号"
+            "帽子", "背饰", "音乐盒", "职业卡", "称号"
     };
 
     private static final FactionCardType[] CARD_DISPLAY_ORDER = {
@@ -336,7 +337,8 @@ public class CS2WarehouseScreen extends Screen {
                 || selectedCategory == Category.REVOLVER
                 || selectedCategory == Category.BAT
                 || selectedCategory == Category.GRENADE
-                || selectedCategory == Category.HAT;
+                || selectedCategory == Category.HAT
+                || selectedCategory == Category.BACK;
     }
 
     private static boolean isPreviewableSkinId(String skinId) {
@@ -348,7 +350,8 @@ public class CS2WarehouseScreen extends Screen {
                 || skinId.startsWith("grenade/")
                 || skinId.startsWith("bow/")
                 || skinId.startsWith("crossbow/")
-                || skinId.startsWith("hat/");
+                || skinId.startsWith("hat/")
+                || skinId.startsWith("back/");
     }
 
     /** 根据 previewSlide 实时计算中间网格区与右侧预览区坐标 */
@@ -863,6 +866,7 @@ public class CS2WarehouseScreen extends Screen {
         if (isSkinCategory(selectedCategory)) {
             for (Map.Entry<String, Integer> entry : inv.getSkins().entrySet()) {
                 String skinId = entry.getKey();
+                if ("back/back_cat_maid".equals(skinId)) continue; // 暂不开放入库，仅由指令穿脱
                 int count = entry.getValue() == null ? 0 : entry.getValue();
                 if (count <= 0) continue;
                 String[] parts = skinId.split("/");
@@ -1144,10 +1148,11 @@ public class CS2WarehouseScreen extends Screen {
                 g.fill(rx, ry, rx + rw, ry + rh, VintageTrainTicketTheme.PAPER_CARD_HOVER);
             }
 
-            // 刀/枪/帽分类在右侧标注微小“预览”菱形点
+            // 刀/枪/帽/背饰分类在右侧标注微小“预览”菱形点
             boolean isPreviewCat = CATEGORY_ORDER[i] == Category.KNIFE
                     || CATEGORY_ORDER[i] == Category.REVOLVER
-                    || CATEGORY_ORDER[i] == Category.HAT;
+                    || CATEGORY_ORDER[i] == Category.HAT
+                    || CATEGORY_ORDER[i] == Category.BACK;
 
             if (selected) {
                 float p = 0.75f + 0.25f * Mth.sin(timeSec * 4.0f);
@@ -1384,6 +1389,7 @@ public class CS2WarehouseScreen extends Screen {
             case BAT -> "bat";
             case GRENADE -> "grenade";
             case HAT -> "hat";
+            case BACK -> "back";
             default -> null;
         };
         return catType == null ? null : equippedPreview(catType);
@@ -1407,13 +1413,18 @@ public class CS2WarehouseScreen extends Screen {
                 case "bat" -> "默认棒球棍";
                 case "grenade" -> "默认手雷";
                 case "hat" -> "未佩戴帽子";
+                case "back" -> "未佩戴背饰";
                 default -> "默认左轮手枪";
             };
             return new PreviewTarget(catType, "default", defaultName, 0, false, true);
         }
         String skinId = catType + "/" + equipped;
+        if ("back/back_cat_maid".equals(skinId)) {
+            return new PreviewTarget(catType, "default", "未佩戴背饰", 0, false, true);
+        }
+        boolean owned = CS2InventoryComponent.KEY.get(minecraft.player).hasSkin(skinId);
         return new PreviewTarget(catType, equipped, CS2SkinInfo.getName(skinId),
-                getSkinQuality(catType, equipped), true, true);
+                getSkinQuality(catType, equipped), owned, true);
     }
 
     private boolean isShowing3DPlayerPreview() {
@@ -1453,6 +1464,7 @@ public class CS2WarehouseScreen extends Screen {
                 case "bat" -> "球棒 · 3D 实时预览";
                 case "grenade" -> "手雷 · 3D 实时预览";
                 case "hat" -> "帽子 · 3D 实时预览";
+                case "back" -> "背饰 · 3D 实时预览";
                 default -> "枪皮 · 3D 实时预览";
             };
         }
@@ -1477,10 +1489,11 @@ public class CS2WarehouseScreen extends Screen {
                 int modelScale = Mth.clamp(Math.min(stageW, stageH) / 3 + 5, 22, 46);
                 ItemStack handOverride = resolvePreviewHandStack(pt);
                 String hatOverride = resolvePreviewHatName(pt);
+                String backOverride = resolvePreviewBackName(pt);
                 VintageTrainTicketTheme.renderDraggablePlayer3D(
                         g, stageX + 2, stageY + 2, stageX + stageW - 2, stageY + stageH - 2,
                         modelScale, previewYawOffset + idleSway, previewPitchOffset,
-                        minecraft.player, handOverride, hatOverride);
+                        minecraft.player, handOverride, hatOverride, backOverride);
             }
 
             // 360° 拖拽提示
@@ -1597,7 +1610,7 @@ public class CS2WarehouseScreen extends Screen {
     }
 
     private ItemStack resolvePreviewHandStack(PreviewTarget pt) {
-        if (pt == null || "hat".equals(pt.itemType)) {
+        if (pt == null || "hat".equals(pt.itemType) || "back".equals(pt.itemType)) {
             return null;
         }
         ItemStack stack = switch (pt.itemType) {
@@ -1620,6 +1633,13 @@ public class CS2WarehouseScreen extends Screen {
 
     private String resolvePreviewHatName(PreviewTarget pt) {
         if (pt == null || !"hat".equals(pt.itemType)) {
+            return null;
+        }
+        return "default".equals(pt.skinName) ? "" : pt.skinName;
+    }
+
+    private String resolvePreviewBackName(PreviewTarget pt) {
+        if (pt == null || !"back".equals(pt.itemType)) {
             return null;
         }
         return "default".equals(pt.skinName) ? "" : pt.skinName;
@@ -1963,6 +1983,7 @@ public class CS2WarehouseScreen extends Screen {
     public void removed() {
         stopMusicPreview();
         HatFeatureRenderer.setPreviewHat(null);
+        BackFeatureRenderer.setPreviewBack(null);
         super.removed();
     }
 
@@ -1985,7 +2006,8 @@ public class CS2WarehouseScreen extends Screen {
 
     private static boolean isSkinCategory(Category c) {
         return c == Category.ALL || c == Category.KNIFE || c == Category.REVOLVER
-                || c == Category.BAT || c == Category.GRENADE || c == Category.HAT;
+                || c == Category.BAT || c == Category.GRENADE || c == Category.HAT
+                || c == Category.BACK;
     }
 
     private static boolean skinCategoryMatches(Category c, String itemType) {
@@ -1996,6 +2018,7 @@ public class CS2WarehouseScreen extends Screen {
             case BAT -> "bat".equals(itemType);
             case GRENADE -> "grenade".equals(itemType);
             case HAT -> "hat".equals(itemType);
+            case BACK -> "back".equals(itemType);
             default -> false;
         };
     }

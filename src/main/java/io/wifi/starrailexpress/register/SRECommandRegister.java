@@ -118,6 +118,8 @@ public class SRECommandRegister {
             io.wifi.starrailexpress.content.command.GiveCoinCommand.register(dispatcher);
             // 称号管理（管理员发放 / 收回 / 列举）
             io.wifi.starrailexpress.content.command.TitleCommand.register(dispatcher);
+            // 背饰穿脱管理指令（/sre:back 与 /maid，不写入仓库）
+            io.wifi.starrailexpress.content.command.BackAccessoryCommand.register(dispatcher);
             io.wifi.starrailexpress.content.command.ScheduleCommand.register(dispatcher);
             io.wifi.starrailexpress.content.command.MorphCommand.register(dispatcher);
             io.wifi.starrailexpress.content.command.EntityDisguiseCommand.register(dispatcher, registryAccess);

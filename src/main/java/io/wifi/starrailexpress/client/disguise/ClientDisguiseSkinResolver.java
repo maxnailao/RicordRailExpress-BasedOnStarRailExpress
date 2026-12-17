@@ -4,6 +4,7 @@ import io.wifi.starrailexpress.client.SREClient;
 import io.wifi.starrailexpress.client.data.ClientEquippedCosmeticsCache;
 import io.wifi.starrailexpress.morph.MorphApiClient;
 import io.wifi.starrailexpress.util.ItemSkinManager;
+import io.wifi.starrailexpress.util.PlayerBackSync;
 import io.wifi.starrailexpress.util.PlayerHatSync;
 import net.fabricmc.api.EnvType;
 import net.fabricmc.api.Environment;
@@ -175,5 +176,33 @@ public final class ClientDisguiseSkinResolver {
             }
         }
         return PlayerHatSync.DEFAULT;
+    }
+
+    /**
+     * 若 {@code player} 当前伪装成了另一名玩家，返回目标玩家当前装备的背饰皮肤名（含 {@code "default"} 表示未装备背饰）；
+     * 若未伪装为其他玩家，返回 {@code null} 交由原有逻辑读取本人背饰。
+     */
+    @Nullable
+    public static String resolveDisguiseBack(@Nullable AbstractClientPlayer player) {
+        if (player == null) {
+            return null;
+        }
+        if (MorphApiClient.isTextureMorph(player)) {
+            return PlayerBackSync.DEFAULT;
+        }
+        UUID ownerId = resolveDisplayedOwnerUuid(player);
+        if (ownerId == null || ownerId.equals(player.getUUID())) {
+            return null;
+        }
+        if (ClientEquippedCosmeticsCache.hasPlayer(ownerId)) {
+            return ClientEquippedCosmeticsCache.getEquippedSkin(ownerId, ItemSkinManager.SkinTypes.BACK);
+        }
+        if (player.level() != null) {
+            Player target = player.level().getPlayerByUUID(ownerId);
+            if (target != null) {
+                return PlayerBackSync.getBack(target);
+            }
+        }
+        return PlayerBackSync.DEFAULT;
     }
 }
