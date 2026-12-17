@@ -33,6 +33,8 @@ import net.minecraft.world.phys.shapes.VoxelShape;
 import org.agmas.noellesroles.content.block.scene.DebrisPileBlock;
 import org.agmas.noellesroles.content.block.scene.ReactorBlock;
 import org.agmas.noellesroles.content.block.scene.WaterValveBlock;
+import org.agmas.noellesroles.component.ModComponents;
+import org.agmas.noellesroles.game.roles.killer.mengyan.MengyanPlayerComponent;
 
 import java.awt.*;
 import java.util.ArrayList;
@@ -187,8 +189,6 @@ public class TaskBlockOverlayRenderer {
     }
 
     public static void render(WorldRenderContext renderContext) {
-        if (!NoellesrolesClient.isTaskInstinctEnabled)
-            return;
         var instance = Minecraft.getInstance();
         if (instance == null)
             return;
@@ -200,6 +200,15 @@ public class TaskBlockOverlayRenderer {
         if (SREClient.gameComponent == null)
             return;
         if (!SREClient.gameComponent.isRunning())
+            return;
+
+        // 被梦魇恐惧的玩家在上床倒计时内始终能看到找床所需的透视，
+        // 不受任务点透视开关影响。倒计时由服务端同步，避免状态残留时继续显示。
+        MengyanPlayerComponent mengyan = ModComponents.MENGYAN.get(instance.player);
+        boolean forcedFearOverlay = mengyan != null
+                && mengyan.isUnderFear
+                && mengyan.fearEndTime > instance.level.getGameTime();
+        if (!NoellesrolesClient.isTaskInstinctEnabled && !forcedFearOverlay)
             return;
 
         // 监控模式下，非杀手不能看到任务点透视
@@ -220,27 +229,19 @@ public class TaskBlockOverlayRenderer {
         var player = client.player;
         var world = client.level;
         if (SREClient.isPlayerAliveAndInSurvival()) {
-            var item = player.getMainHandItem();
-            if (item.is(TMMItems.KEY)) {
-                ItemLore lore = item.get(DataComponents.LORE);
-                if (lore != null && !lore.lines().isEmpty()) {
-                    NoellesrolesClient.myRoomNumber = lore.lines().getFirst().getString();
-                    for (var ele : TaskBlockOverlayRenderer.RoomDoorPositions) {
-                        if (world.getBlockEntity(ele) instanceof SmallDoorBlockEntity entity) {
-                            if (entity.getKeyName().equals(NoellesrolesClient.myRoomNumber)) {
-                                TaskBlockOverlayRenderer.renderBlockOverlay(renderContext, ele,
-                                        new Color(255, 247, 155),
-                                        1f,
-                                        true, 0f);
-                            }
-                        }
-
+            String roomNumber = forcedFearOverlay
+                    ? findRoomNumber(player)
+                    : findRoomNumberInMainHand(player);
+            if (roomNumber != null) {
+                NoellesrolesClient.myRoomNumber = roomNumber;
+                for (var ele : TaskBlockOverlayRenderer.RoomDoorPositions) {
+                    if (world.getBlockEntity(ele) instanceof SmallDoorBlockEntity entity
+                            && entity.getKeyName().equals(roomNumber)) {
+                        TaskBlockOverlayRenderer.renderBlockOverlay(renderContext, ele,
+                                new Color(255, 247, 155), 1f, true, 0f);
                     }
                 }
             }
-
-            // 拿着钥匙
-            // RoomDoorPositions
         }
         /**
          * 1: 食物
@@ -257,6 +258,10 @@ public class TaskBlockOverlayRenderer {
          * 12: 物资箱
          */
         var playerMood = SREPlayerMoodComponent.KEY.get(client.player);
+        if (forcedFearOverlay) {
+            // 恐惧目标必须能找到任意一张床，不要求拥有睡眠任务。
+            shouldDisplay[4] = true;
+        }
         if (playerMood != null) {
             for (var task : playerMood.getTasks().values()) {
                 switch (task.getType()) {
@@ -447,6 +452,28 @@ public class TaskBlockOverlayRenderer {
         // 恢复渲染状态
         // 统一提交线框和文字的批次
         // Minecraft.getInstance().renderBuffers().bufferSource().endBatch();
+    }
+
+    /** 从主手或背包中的房间钥匙读取房号。 */
+    private static String findRoomNumber(net.minecraft.client.player.LocalPlayer player) {
+        java.util.stream.Stream<net.minecraft.world.item.ItemStack> stacks =
+                java.util.stream.Stream.concat(
+                        java.util.stream.Stream.of(player.getMainHandItem()),
+                        player.getInventory().items.stream());
+        return stacks
+                .filter(stack -> stack.is(TMMItems.KEY))
+                .map(stack -> stack.get(DataComponents.LORE))
+                .filter(lore -> lore != null && !lore.lines().isEmpty())
+                .map(lore -> lore.lines().getFirst().getString())
+                .findFirst()
+                .orElse(null);
+    }
+
+    private static String findRoomNumberInMainHand(net.minecraft.client.player.LocalPlayer player) {
+        var stack = player.getMainHandItem();
+        if (!stack.is(TMMItems.KEY)) return null;
+        ItemLore lore = stack.get(DataComponents.LORE);
+        return lore != null && !lore.lines().isEmpty() ? lore.lines().getFirst().getString() : null;
     }
 
     private static boolean isActiveSabotageRepairBlock(BlockState state) {

@@ -9,6 +9,7 @@ import io.wifi.starrailexpress.api.replay.GameReplayManager;
 import io.wifi.starrailexpress.api.replay.ReplayApiInitializer;
 import io.wifi.starrailexpress.cca.*;
 import io.wifi.starrailexpress.client.SREClient;
+import io.wifi.starrailexpress.chat.ChatFilter;
 import io.wifi.starrailexpress.content.block.DoorPartBlock;
 import io.wifi.starrailexpress.data.PlayerEconomyManager;
 import io.wifi.starrailexpress.game.GameConstants;
@@ -98,6 +99,7 @@ public class SRE extends StarRailExpressID implements ModInitializer {
         SRECommandRegister.registerCommandArgumentTypes();
         SRECommandRegister.registerCommands();
         SREEventRegister.registerServerPlayConnectionEvents();
+        ChatFilter.register();
         PlayerStatsManager.registerEvents();
         PlayerEconomyManager.registerEvents();
         io.wifi.starrailexpress.morph.MorphManager.registerEvents();
