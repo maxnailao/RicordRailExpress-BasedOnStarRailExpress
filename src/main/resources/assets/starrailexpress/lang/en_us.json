@@ -1,4 +1,5 @@
 {
+  "sre.chat_report.message.blocked": "A game is currently running; chat report has been blocked.",
   "gui.sre.role_rate_up.announcement.roles": "UP Roles · %s",
   "gui.sre.role_rate_up.announcement.modifiers": "UP Modifiers · %s",
   "commands.sre.rateup.updated": "Settings saved.",

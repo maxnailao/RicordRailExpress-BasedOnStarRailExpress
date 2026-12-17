@@ -2,6 +2,7 @@ package io.wifi.starrailexpress.chat;
 
 import net.fabricmc.fabric.api.message.v1.ServerMessageEvents;
 import net.minecraft.network.chat.Component;
+import org.agmas.noellesroles.game.chat.RoleChatPhases;
 import java.util.Locale;
 import java.text.Normalizer;
 import java.util.Set;
@@ -74,7 +75,7 @@ public final class ChatFilter {
     }
 
     public static void register() {
-        ServerMessageEvents.ALLOW_CHAT_MESSAGE.register((message, sender, ignoredBound) -> {
+        ServerMessageEvents.ALLOW_CHAT_MESSAGE.register(RoleChatPhases.CHAT_BAN_PHASE, (message, sender, ignoredBound) -> {
             String content = message.signedContent();
             if (!containsBlockedTerm(content)) {
                 return true;

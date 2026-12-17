@@ -1,4 +1,7 @@
 {
+  "message.commander.channel.normal.tip.bind": "按下 %s 切換頻道",
+  "message.pelican.recieve_broadcast_prefix": "[鵜鶘肚子裏] %s: %s",
+  "message.pelican.broadcast_prefix": "[鵜鶘] %s: %s",
   "unknown": "未知",
   "sre.general.unknown": "未知",
   "commands.loot.error.execute_fail": "執行失敗, 原因:\n %s",

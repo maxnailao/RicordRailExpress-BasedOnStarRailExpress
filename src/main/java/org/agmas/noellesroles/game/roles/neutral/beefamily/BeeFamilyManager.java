@@ -1,5 +1,7 @@
 package org.agmas.noellesroles.game.roles.neutral.beefamily;
 
+import org.agmas.noellesroles.game.roles.neutral.pelican.PelicanManager;
+import org.agmas.noellesroles.game.chat.RoleChatPhases;
 import io.wifi.starrailexpress.SRE;
 import io.wifi.starrailexpress.api.RoleSkill;
 import io.wifi.starrailexpress.api.RoleSkill.RoleSkillContext;
@@ -91,7 +93,8 @@ public class BeeFamilyManager {
         ServerTickEvents.END_WORLD_TICK.register(BeeFamilyManager::tick);
 
         // 蜜蜂频道
-        ServerMessageEvents.ALLOW_CHAT_MESSAGE.register((message, serverPlayer, bound) -> {
+        ServerMessageEvents.ALLOW_CHAT_MESSAGE.register(RoleChatPhases.PRIVATE_CHANNEL_PHASE, (message, serverPlayer, bound) -> {
+            if (PelicanManager.isStashed(serverPlayer)) return true;
             SREGameWorldComponent gameWorldComponent = SREGameWorldComponent.KEY.get(serverPlayer.level());
             if (gameWorldComponent.getRole(serverPlayer) instanceof BeeFamilyRole role) {
                 if (!GameUtils.isPlayerAliveAndSurvivalIgnoreShitSplit(serverPlayer)) {
@@ -113,6 +116,7 @@ public class BeeFamilyManager {
                                     Component.literal(message.signedContent()).withStyle(ChatFormatting.WHITE))
                             .withStyle(ChatFormatting.GOLD);
                     serverPlayer.getServer().getPlayerList().getPlayers().forEach((p) -> {
+                        if (PelicanManager.isExcludedFromOtherRoleChannels(p, gameWorldComponent)) return;
                         var prole = gameWorldComponent.getRole(p);
                         if (prole == null) {
                             return;
@@ -120,6 +124,7 @@ public class BeeFamilyManager {
                         // 已淘汰的玩家也能看到蜜蜂频道，方便观战时理解局势
                         if (!GameUtils.isPlayerAliveAndSurvival(p)) {
                             p.displayClientMessage(broadcastMessage, false);
+                            return;
                         }
                         if (!(prole instanceof BeeFamilyRole)) {
                             return;

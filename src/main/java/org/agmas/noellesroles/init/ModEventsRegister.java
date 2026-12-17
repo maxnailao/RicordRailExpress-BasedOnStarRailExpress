@@ -1,5 +1,7 @@
 package org.agmas.noellesroles.init;
 
+import org.agmas.noellesroles.game.roles.neutral.pelican.PelicanManager;
+import org.agmas.noellesroles.game.chat.RoleChatPhases;
 import io.wifi.starrailexpress.SRE;
 import io.wifi.starrailexpress.rules.*;
 import io.wifi.starrailexpress.api.SREGameModes;
@@ -2293,12 +2295,13 @@ public class ModEventsRegister {
         // ModdedRoleAssigned.EVENT.register((player, role) -> {
         //
         // });
-        ServerMessageEvents.ALLOW_CHAT_MESSAGE.register((message, serverPlayer, bound) -> {
+        ServerMessageEvents.ALLOW_CHAT_MESSAGE.register(RoleChatPhases.CHANNEL_BRIDGE_PHASE, (message, serverPlayer, bound) -> {
+            if (serverPlayer.hasEffect(ModEffects.CHAT_BAN)) return false;
             if (!WorldModifierComponent.KEY.get(serverPlayer.level()).isModifier(serverPlayer,
                     SEModifiers.SPLIT_PERSONALITY))
                 return true;
             var spc = SplitPersonalityComponent.KEY.get(serverPlayer);
-            if (!spc.isDeath()) {
+            if (!spc.isDeath() && spc.getMainPersonality() != null && spc.getSecondPersonality() != null) {
                 ServerPlayer mainP = serverPlayer.server.getPlayerList().getPlayer(spc.getMainPersonality());
                 ServerPlayer secondP = serverPlayer.server.getPlayerList().getPlayer(spc.getSecondPersonality());
                 if (mainP == null || secondP == null)
@@ -2309,29 +2312,17 @@ public class ModEventsRegister {
                                         .withStyle(ChatFormatting.AQUA),
                                 Component.literal(message.signedContent()).withStyle(ChatFormatting.WHITE))
                         .withStyle(ChatFormatting.GOLD);
-                if (serverPlayer.isSpectator()) {
-                    BroadcastCommand
-                            .BroadcastMessage(mainP,
-                                    broadcastMessage);
-                    BroadcastCommand.BroadcastMessage(secondP, broadcastMessage);
-                } else {
-                    BroadcastCommand
-                            .BroadcastMessage(mainP,
-                                    broadcastMessage);
-                    BroadcastCommand.BroadcastMessage(secondP, broadcastMessage);
-                }
+                BroadcastCommand.BroadcastMessage(mainP, broadcastMessage);
+                BroadcastCommand.BroadcastMessage(secondP, broadcastMessage);
             }
             return true;
         });
-        // 禁止聊天药水效果：拥有CHAT_BAN效果的玩家发送的聊天消息不被任何人接收
-        ServerMessageEvents.ALLOW_CHAT_MESSAGE.register((message, serverPlayer, bound) -> {
-            if (serverPlayer.hasEffect(ModEffects.CHAT_BAN)) {
-                return false;
-            }
-            return true;
+        // 吞噬附带的禁言由下一阶段的肚内频道截断。
+        ServerMessageEvents.ALLOW_CHAT_MESSAGE.register(RoleChatPhases.CHAT_BAN_PHASE, (message, serverPlayer, bound) -> {
+            return !serverPlayer.hasEffect(ModEffects.CHAT_BAN) || PelicanManager.isStashed(serverPlayer);
         });
         // 聊天混乱药水效果：拥有CHAT_MUDDLEDNESS效果的玩家发送的消息内容被随机替换为特殊字符
-        ServerMessageEvents.ALLOW_CHAT_MESSAGE.register((message, serverPlayer, bound) -> {
+        ServerMessageEvents.ALLOW_CHAT_MESSAGE.register(RoleChatPhases.MUDDLED_PHASE, (message, serverPlayer, bound) -> {
             if (!serverPlayer.hasEffect(ModEffects.CHAT_MUDDLEDNESS)) {
                 return true;
             }

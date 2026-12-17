@@ -1,5 +1,7 @@
 package org.agmas.noellesroles.game.roles.neutral.roulette_devil;
 
+import org.agmas.noellesroles.game.roles.neutral.pelican.PelicanManager;
+import org.agmas.noellesroles.game.chat.RoleChatPhases;
 import java.util.List;
 import java.util.OptionalInt;
 import java.util.UUID;
@@ -136,7 +138,8 @@ public final class RouletteDevilRole extends CustomWinnerRole {
                 !(entity instanceof Player p) || !isDevil(p) || deathAllowed(p));
         ServerLivingEntityEvents.ALLOW_DEATH.register((entity, source, amount) ->
                 !(entity instanceof Player p) || !isDevil(p) || deathAllowed(p));
-        ServerMessageEvents.ALLOW_CHAT_MESSAGE.register((message, sender, bound) -> {
+        ServerMessageEvents.ALLOW_CHAT_MESSAGE.register(RoleChatPhases.PRIVATE_CHANNEL_PHASE, (message, sender, bound) -> {
+            if (PelicanManager.isStashed(sender)) return true;
             if (!GameUtils.isGameStarted || !isDevil(sender) || RouletteDevilSessions.inDuel(sender.getUUID())) return true;
             String glyphs = "░▒▓◆◇∴∵⍟⸸⛧";
             StringBuilder scrambled = new StringBuilder();

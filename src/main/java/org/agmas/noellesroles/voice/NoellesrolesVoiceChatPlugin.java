@@ -33,6 +33,10 @@ import org.slf4j.LoggerFactory;
 import java.util.UUID;
 
 public class NoellesrolesVoiceChatPlugin implements VoicechatPlugin {
+  private static boolean canForwardVoiceTo(Player sender, Player receiver) {
+    return !PelicanManager.shouldCancelVoice(sender.getUUID(), receiver.getUUID());
+  }
+
   private static final Logger LOGGER = LoggerFactory.getLogger("NoellesrolesVoiceChat");
   private static VoicechatServerApi SERVER_API;
 
@@ -317,6 +321,7 @@ public class NoellesrolesVoiceChatPlugin implements VoicechatPlugin {
                   final double voiceDistance = api.getVoiceChatDistance();
                   for (Player p : player.level().players()) {
                     if (p.getUUID().equals(player.getUUID())) continue; // 不发给自己
+                    if (!canForwardVoiceTo(player, p)) continue;
                     if (p.distanceTo(drone) > voiceDistance) continue;  // 以无人机为中心的衰减范围
                     VoicechatConnection con = api.getConnectionOf(p.getUUID());
                     if (con != null && con.isInstalled() && con.isConnected()) {
@@ -339,7 +344,7 @@ public class NoellesrolesVoiceChatPlugin implements VoicechatPlugin {
                   return;
                 }
                 players.forEach((p) -> {
-                  if (p.getUUID() != player.getUUID() && player.distanceTo(p) <= maxDistance) {
+                  if (!p.getUUID().equals(player.getUUID()) && canForwardVoiceTo(player, p) && player.distanceTo(p) <= maxDistance) {
                     VoicechatConnection con = api.getConnectionOf(p.getUUID());
                     if (con != null && con.isInstalled() && con.isConnected()) {
                       api.sendLocationalSoundPacketTo(con, event.getPacket()
@@ -359,7 +364,7 @@ public class NoellesrolesVoiceChatPlugin implements VoicechatPlugin {
                   return;
                 }
                 players.forEach((p) -> {
-                  if (p.getUUID() != player.getUUID()) {
+                  if (!p.getUUID().equals(player.getUUID()) && canForwardVoiceTo(player, p)) {
                     double rangeMultiplier = 2;
                     if (player.hasEffect(MobEffects.LUCK)) {
                       rangeMultiplier = 8;

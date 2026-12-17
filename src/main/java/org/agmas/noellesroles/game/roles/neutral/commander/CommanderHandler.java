@@ -1,5 +1,7 @@
 package org.agmas.noellesroles.game.roles.neutral.commander;
 
+import org.agmas.noellesroles.game.roles.neutral.pelican.PelicanManager;
+import org.agmas.noellesroles.game.chat.RoleChatPhases;
 import de.maxhenkel.voicechat.api.VoicechatConnection;
 import de.maxhenkel.voicechat.api.events.MicrophonePacketEvent;
 import io.wifi.starrailexpress.api.SRERole;
@@ -34,8 +36,8 @@ public class CommanderHandler {
                 if (napc.status == 1) { // 给杀手广播
                     event.cancel();
                     player.level().players().forEach((p) -> {
-                        if (org.agmas.noellesroles.game.roles.neutral.pelican.PelicanManager.isExcludedFromOtherRoleChannels(p, gameWorldComponent)) return;
-                        if (p.getUUID() != player.getUUID()) {
+                        if (PelicanManager.isExcludedFromOtherRoleChannels(p, gameWorldComponent)) return;
+                        if (!p.getUUID().equals(player.getUUID())) {
                             var role = gameWorldComponent.getRole(p.getUUID());
                             if (role == null)
                                 return;
@@ -59,7 +61,8 @@ public class CommanderHandler {
             if (!canUseKillerChannel(role))
                 return;
             player.server.getPlayerList().getPlayers().forEach(p -> {
-                if (gameWorldComponent.isRole(p, ModRoles.COMMANDER)) {
+                if (PelicanManager.isExcludedFromOtherRoleChannels(p, gameWorldComponent)) return;
+                if (gameWorldComponent.isRole(p, ModRoles.COMMANDER) && GameUtils.isPlayerAliveAndSurvival(p)) {
                     var napc = SREAbilityPlayerComponent.KEY.get(p);
                     if (napc.status == 1) {
                         VoicechatConnection con = api.getConnectionOf(p.getUUID());
@@ -78,7 +81,8 @@ public class CommanderHandler {
 
     public static void registerChatEvent() {
         // 指挥官说话
-        ServerMessageEvents.ALLOW_CHAT_MESSAGE.register((message, serverPlayer, bound) -> {
+        ServerMessageEvents.ALLOW_CHAT_MESSAGE.register(RoleChatPhases.PRIVATE_CHANNEL_PHASE, (message, serverPlayer, bound) -> {
+            if (PelicanManager.isStashed(serverPlayer)) return true;
             SREGameWorldComponent gameWorldComponent = SREGameWorldComponent.KEY.get(serverPlayer.level());
             if (gameWorldComponent.isRole(serverPlayer, ModRoles.COMMANDER)) {
                 if (!GameUtils.isPlayerAliveAndSurvivalIgnoreShitSplit(serverPlayer)) {
@@ -93,11 +97,13 @@ public class CommanderHandler {
                                     Component.literal(message.signedContent()).withStyle(ChatFormatting.WHITE))
                             .withStyle(ChatFormatting.LIGHT_PURPLE);
                     serverPlayer.getServer().getPlayerList().getPlayers().forEach((p) -> {
+                        if (PelicanManager.isExcludedFromOtherRoleChannels(p, gameWorldComponent)) return;
                         var role = gameWorldComponent.getRole(p.getUUID());
                         if (role == null)
                             return;
                         if (!GameUtils.isPlayerAliveAndSurvival(p)) {
                             p.displayClientMessage(broadcastMessage, false);
+                            return;
                         }
                         if (!canUseKillerChannel(role)) {
                             return;
@@ -111,9 +117,9 @@ public class CommanderHandler {
             return true;
         });
         // 杀手说话
-        ServerMessageEvents.ALLOW_CHAT_MESSAGE.register((message, serverPlayer, bound) -> {
+        ServerMessageEvents.ALLOW_CHAT_MESSAGE.register(RoleChatPhases.CHANNEL_BRIDGE_PHASE, (message, serverPlayer, bound) -> {
             SREGameWorldComponent gameWorldComponent = SREGameWorldComponent.KEY.get(serverPlayer.level());
-            if(GameUtils.isPlayerSpectatingOrCreative(serverPlayer))
+            if (!GameUtils.isPlayerAliveAndSurvivalIgnoreShitSplit(serverPlayer))
                 return true;
             if (gameWorldComponent.isRole(serverPlayer, ModRoles.COMMANDER))
                 return true;
@@ -124,7 +130,8 @@ public class CommanderHandler {
                 return true;
 
             serverPlayer.server.getPlayerList().getPlayers().forEach((p) -> {
-                if (gameWorldComponent.isRole(p, ModRoles.COMMANDER)) {
+                if (PelicanManager.isExcludedFromOtherRoleChannels(p, gameWorldComponent)) return;
+                if (gameWorldComponent.isRole(p, ModRoles.COMMANDER) && GameUtils.isPlayerAliveAndSurvival(p)) {
                     var napc = SREAbilityPlayerComponent.KEY.get(p);
                     if (napc.status == 1) { // 杀手频道
                         var broadcastMessage = Component
@@ -134,6 +141,7 @@ public class CommanderHandler {
                                         Component.literal(message.signedContent()).withStyle(ChatFormatting.WHITE))
                                 .withStyle(ChatFormatting.DARK_PURPLE);
                         BroadcastCommand.BroadcastMessage(p, broadcastMessage);
+                        p.displayClientMessage(broadcastMessage, false);
                     }
                 }
             });
