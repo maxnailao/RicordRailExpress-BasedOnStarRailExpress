@@ -148,10 +148,8 @@ public final class StickerHelper {
         if (!skinType.equals(stickerableType(stack))) {
             return false;
         }
-        if (!stack.has(SREDataComponentTypes.STICKERS)) {
-            return false;
-        }
-        stack.remove(SREDataComponentTypes.STICKERS);
-        return true;
+        // 已经拿过的物品可能仍带旧 SKIN，必须使其在下次手持时重新读取装备方案。
+        boolean changed = stack.remove(SREDataComponentTypes.SKIN) != null;
+        return stack.remove(SREDataComponentTypes.STICKERS) != null || changed;
     }
 }

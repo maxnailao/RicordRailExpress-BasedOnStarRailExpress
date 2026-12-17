@@ -769,6 +769,14 @@ public final class VintageTrainTicketTheme {
      */
     private static final java.util.Map<String, ItemStack> SAFE_SKIN_STACK_CACHE = new java.util.concurrent.ConcurrentHashMap<>();
 
+    public static boolean drawStickerReward(GuiGraphics g, String id, int x, int y, int size) {
+        if (id == null || !id.startsWith("sticker/")) return false;
+        var texture = io.wifi.starrailexpress.content.sticker.StickerCatalog.texture(id.substring("sticker/".length()));
+        if (texture == null) return false;
+        g.blit(texture, x, y, size, size, 0F, 0F, 64, 64, 64, 64);
+        return true;
+    }
+
     public static ItemStack resolveSafeSkinStack(String skinId) {
         if (skinId == null || skinId.isEmpty()) return null;
         ItemStack cached = SAFE_SKIN_STACK_CACHE.get(skinId);

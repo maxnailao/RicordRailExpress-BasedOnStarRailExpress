@@ -69,7 +69,7 @@ public final class RoleTransitionRules {
     private static final Map<ResourceLocation, Rule> BY_TARGET = Map.ofEntries(
             Map.entry(ModRoles.BETTER_VIGILANTE.identifier(), AWAKENING_GRAND),
             Map.entry(TraitorAndModifiers.TRAITOR_ID, CORRUPTION_GRAND),
-            Map.entry(ModRoles.CORRUPT_COP_ID, CORRUPTION_GRAND),
+            Map.entry(ModRoles.CORRUPT_COP_ID, new Rule(CORRUPTION, GRAND, 0xC92434, true, false)),
             Map.entry(ModRoles.WHITE_KNIGHT.identifier(), knight(0x73F57A)),
             Map.entry(ModRoles.RED_KNIGHT.identifier(), knight(0xFF3833)),
             Map.entry(ModRoles.BLACK_KNIGHT.identifier(), knight(0xA34DFF)),
@@ -152,6 +152,7 @@ public final class RoleTransitionRules {
                 || ModRoles.PUPPETEER_ID.equals(target) || repeatedPuppet
                 || previous != null && now - previous.time() < QUICK_WINDOW_MS;
 
+        if (ModRoles.CORRUPT_COP_ID.equals(target) && cause == Cause.GAMEPLAY) quick = false;
         Rule rule = cause == Cause.REASSIGNMENT ? FACTION_NORMAL
                 : select(source, target, newRole, cause == Cause.REVIVAL, puppet);
         round.lastChanges.put(player.getUUID(), new Change(now, target, quick));

@@ -92,6 +92,11 @@ public abstract class SkinableItem extends Item {
                 String skin = ItemSkinManager.getEquippedSkin(player, itemStack);
                 if (skin != null) {
                     itemStack.set(SREDataComponentTypes.SKIN, skin);
+                    if (!itemStack.has(SREDataComponentTypes.STICKERS)) {
+                        var layout = io.wifi.starrailexpress.cca.SREPlayerSkinsComponent.KEY.get(player)
+                                .getStickerLayout(getItemSkinType() + "/" + skin);
+                        if (!layout.isEmpty()) io.wifi.starrailexpress.content.sticker.StickerHelper.set(itemStack, layout);
+                    }
                 }
             }
         } else if (!held && "default".equals(ItemSkinManager.getEquippedSkin(player, itemStack))) {

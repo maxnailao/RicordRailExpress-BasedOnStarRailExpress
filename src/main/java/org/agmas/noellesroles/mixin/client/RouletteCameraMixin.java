@@ -1,5 +1,7 @@
 package org.agmas.noellesroles.mixin.client;
 
+import org.agmas.noellesroles.client.hud.CorruptCopSpawnHud;
+
 import org.agmas.noellesroles.client.StormClient;
 import net.minecraft.Util;
 import net.minecraft.client.Camera;
@@ -37,6 +39,7 @@ public abstract class RouletteCameraMixin {
         float looseEnd = LooseEndCinematicClient.cameraShake(partialTick);
         float other = entity == mc.player
                 ? Math.max(RouletteEffects.shake(partialTick), ApocalypseClient.cameraShake(partialTick)) : 0F;
+        if (entity == mc.player) other = Math.max(other, CorruptCopSpawnHud.cameraShake(partialTick));
         float strength = Math.max(other, looseEnd);
         if (strength <= 0) return;
         double time = looseEnd >= other ? Util.getMillis() / 50.0 : mc.level.getGameTime() + partialTick;

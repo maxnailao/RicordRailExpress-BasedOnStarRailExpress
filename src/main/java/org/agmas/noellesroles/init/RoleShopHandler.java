@@ -56,6 +56,7 @@ import org.agmas.noellesroles.game.roles.killer.water_ghost.WaterGhostPlayerComp
 import org.agmas.noellesroles.game.roles.killer.wraith_assassin.WraithAssassinPlayerComponent;
 import org.agmas.noellesroles.game.roles.neutral.candlebearer.CandleBearerPlayerComponent;
 import org.agmas.noellesroles.game.roles.neutral.convict.ConvictPlayerComponent;
+import org.agmas.noellesroles.game.roles.neutral.corruptcop.CorruptionTracker;
 import org.agmas.noellesroles.game.roles.neutral.mercenary.MercenaryPlayerComponent;
 import org.agmas.noellesroles.game.roles.neutral.phantom_musician.PhantomMusicianPlayerComponent;
 import org.agmas.noellesroles.role.BounsRoles;
@@ -3680,7 +3681,16 @@ public class RoleShopHandler {
         // 黑警商店
         {
             var CORRUPT_COP_SHOP = new ArrayList<ShopEntry>();
-            CORRUPT_COP_SHOP.add(new ShopEntry(TMMItems.REVOLVER.getDefaultInstance(), 100, ShopEntry.Type.WEAPON));
+            CORRUPT_COP_SHOP.add(new ShopEntry(TMMItems.REVOLVER.getDefaultInstance(), 100, ShopEntry.Type.WEAPON) {
+                @Override
+                public boolean canBuy(@NotNull Player player) {
+                    if (CorruptionTracker.hasRealGun(player)) {
+                        setFailedMessage(Component.translatable("message.noellesroles.corrupt_cop.already_has_gun"));
+                        return false;
+                    }
+                    return super.canBuy(player);
+                }
+            });
             CORRUPT_COP_SHOP.add(new ShopEntry(ModItems.HANDCUFFS.getDefaultInstance(), 250, ShopEntry.Type.TOOL));
             // 撬棍 - 25金币（处决时刻期间撬棍冷却另算，见 CorruptCopTime.BLACKOUT_CROWBAR_COOLDOWN_TICKS）
             CORRUPT_COP_SHOP.add(new ShopEntry(TMMItems.CROWBAR.getDefaultInstance(), 25, ShopEntry.Type.TOOL));

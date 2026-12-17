@@ -17,6 +17,10 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 /** 背包丢单件/整组和鼠标移出界面丢弃，均在物品被移走前执行同一丢弃规则。 */
 @Mixin(AbstractContainerMenu.class)
 public abstract class PortableScannerMenuDropMixin {
+    private static boolean noellesroles$isBound(ItemStack stack) {
+        return ApocalypseItems.isSeal(stack) || stack.is(org.agmas.noellesroles.init.ModItems.CORRUPT_BADGE);
+    }
+
     @Inject(method = "clicked", at = @At("HEAD"), cancellable = true)
     private void noellesroles$guardScannerMenuDrop(int slot, int button, ClickType action, Player player, CallbackInfo ci) {
         if (player.isCreative()) return;
@@ -24,8 +28,8 @@ public abstract class PortableScannerMenuDropMixin {
         var clickedSlot = slot >= 0 && slot < menu.slots.size() ? menu.getSlot(slot) : null;
         ItemStack clicked = clickedSlot == null ? ItemStack.EMPTY : clickedSlot.getItem();
         boolean hotbarSeal = action == ClickType.SWAP && (button >= 0 && button < 9 || button == 40)
-                && ApocalypseItems.isSeal(player.getInventory().getItem(button));
-        boolean touchesSeal = ApocalypseItems.isSeal(menu.getCarried()) || ApocalypseItems.isSeal(clicked) || hotbarSeal;
+                && noellesroles$isBound(player.getInventory().getItem(button));
+        boolean touchesSeal = noellesroles$isBound(menu.getCarried()) || noellesroles$isBound(clicked) || hotbarSeal;
         if (touchesSeal && (!(menu instanceof net.minecraft.world.inventory.InventoryMenu)
                 || clickedSlot == null || clickedSlot.container != player.getInventory()
                 || action == ClickType.THROW || action == ClickType.QUICK_MOVE)) {

@@ -178,9 +178,7 @@ public class InGameHudMixin {
         // sleep overlay
         if (SREClient.shouldRenderVanillaHud()) {
             original.call(context, tickCounter);
-            return;
-        }
-        if (this.minecraft.player != null && this.minecraft.player.getSleepTimer() > 0) {
+        } else if (this.minecraft.player != null && this.minecraft.player.getSleepTimer() > 0) {
             this.minecraft.getProfiler().push("sleep");
 
             float f = (float) this.minecraft.player.getSleepTimer();
@@ -197,6 +195,7 @@ public class InGameHudMixin {
 
             this.minecraft.getProfiler().pop();
         }
+        org.agmas.noellesroles.client.hud.CorruptCopSpawnHud.renderBackdrop(context);
     }
 
     @WrapMethod(method = "renderSleepOverlay")

@@ -237,6 +237,7 @@ public class NoellesrolesClient implements ClientModInitializer {
         org.agmas.noellesroles.game.apocalypse.client.ApocalypseClient.register();
         org.agmas.noellesroles.client.transition.RoleTransitionClient.register();
         org.agmas.noellesroles.client.hud.CorruptCopSpawnHud.register();
+        CorruptCopParticles.register();
         org.agmas.noellesroles.client.hud.SnowHunterRadarHud.register();
         org.agmas.noellesroles.client.SnowHunterCamouflageManager.register();
         org.agmas.noellesroles.client.hud.WarehouseHoldKeyHud.register();
@@ -1834,6 +1835,8 @@ public class NoellesrolesClient implements ClientModInitializer {
         });
 
         ItemTooltipCallback.EVENT.register(((itemStack, tooltipContext, tooltipType, list) -> {
+            if (itemStack.is(ModItems.CORRUPT_BADGE) && Minecraft.getInstance().player != null)
+                org.agmas.noellesroles.content.item.CorruptBadgeItem.appendPrice(Minecraft.getInstance().player, list);
             tooltipHelper(TMMItems.DEFENSE_VIAL, itemStack, list);
             tooltipHelper(ModItems.DELUSION_VIAL, itemStack, list);
             tooltipHelper(ModItems.ONCE_REVOLVER, itemStack, list);

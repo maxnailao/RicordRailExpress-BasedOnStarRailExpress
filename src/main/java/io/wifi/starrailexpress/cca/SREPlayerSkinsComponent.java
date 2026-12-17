@@ -5,6 +5,8 @@ import com.google.gson.GsonBuilder;
 import io.wifi.starrailexpress.SRE;
 import io.wifi.starrailexpress.SREConfig;
 import io.wifi.starrailexpress.content.item.SkinableItem;
+import io.wifi.starrailexpress.content.sticker.StickerHelper;
+import io.wifi.starrailexpress.content.sticker.StickerPlacement;
 import io.wifi.starrailexpress.util.ItemSkinManager;
 import net.exmo.sre.sync.MysqlPlayerDataStore;
 import net.fabricmc.api.EnvType;
@@ -39,6 +41,25 @@ public class SREPlayerSkinsComponent implements AutoSyncedComponent, ServerTicki
     private static final Gson GSON = new GsonBuilder().create();
 
     private final Player player;
+    private final Map<String, String> stickerLayouts = new HashMap<>();
+
+    public List<StickerPlacement> getStickerLayout(String skinId) {
+        String layout = stickerLayouts.get(skinId);
+        if (layout == null) return List.of();
+        var inventory = CS2InventoryComponent.KEY.get(player);
+        return StickerHelper.sanitize(Arrays.stream(layout.split(";"))
+                .limit(StickerPlacement.MAX_PER_ITEM).map(StickerPlacement::parse)
+                .filter(p -> inventory.hasSticker(p.id())).toList());
+    }
+
+    public void saveStickerLayout(String skinId, List<StickerPlacement> placements) {
+        String layout = String.join(";", StickerHelper.sanitize(placements).stream()
+                .map(StickerPlacement::encode).toList());
+        if (layout.isEmpty()) stickerLayouts.remove(skinId);
+        else stickerLayouts.put(skinId, layout);
+        markSkinDataChanged();
+    }
+
     private Map<String, String> equippedSkins; // 存储当前装备的皮肤 {itemName -> skinName}
     private Map<String, Map<String, Boolean>> unlockedSkins; // 存储解锁的皮肤 {itemName -> {skinName -> isUnlocked}}
     private Integer lootChance;
@@ -414,6 +435,12 @@ public class SREPlayerSkinsComponent implements AutoSyncedComponent, ServerTicki
     @SuppressWarnings("unchecked")
     private void applyNetworkSkinData(Map<String, Object> skinData) {
         try {
+            if (skinData.get("stickerLayouts") instanceof Map<?, ?> layouts) {
+                stickerLayouts.clear();
+                layouts.forEach((key, value) -> {
+                    if (key instanceof String id && value instanceof String layout) stickerLayouts.put(id, layout);
+                });
+            }
             if (skinData.containsKey("equipped")) {
                 Object equipped = skinData.get("equipped");
                 if (equipped instanceof Map) {
@@ -566,6 +593,7 @@ public class SREPlayerSkinsComponent implements AutoSyncedComponent, ServerTicki
 
     private Map<String, Object> buildSkinDataPayload() {
         Map<String, Object> skinData = new HashMap<>();
+        skinData.put("stickerLayouts", new HashMap<>(stickerLayouts));
         skinData.put("equipped", new HashMap<>(this.equippedSkins));
         skinData.put("unlocked", this.deepCopyUnlockedSkins());
         skinData.put("lootChance", this.lootChance);
@@ -578,6 +606,9 @@ public class SREPlayerSkinsComponent implements AutoSyncedComponent, ServerTicki
     @Override
     public void readFromNbt(CompoundTag compoundTag, HolderLookup.Provider provider) {
         // 读取装备的皮肤数据
+        CompoundTag layouts = compoundTag.getCompound("stickerLayouts");
+        stickerLayouts.clear();
+        for (String key : layouts.getAllKeys()) stickerLayouts.put(key, layouts.getString(key));
         if (compoundTag.contains("equippedSkins")) {
             CompoundTag equippedSkinsTag = compoundTag.getCompound("equippedSkins");
             this.equippedSkins.clear();
@@ -672,6 +703,7 @@ public class SREPlayerSkinsComponent implements AutoSyncedComponent, ServerTicki
         if (!SREConfig.instance().isItemSkinManagementEnabled) {
             // 皮肤管理功能未启用，写入空的解锁数据
             buf.writeVarInt(0);
+            writeStickerLayouts(buf, recipient);
             return;
         }
         // 将解锁的皮肤数据编码为整数ID，减少网络传输量
@@ -699,6 +731,16 @@ public class SREPlayerSkinsComponent implements AutoSyncedComponent, ServerTicki
                 buf.writeVarInt(skinId);
             }
         }
+        writeStickerLayouts(buf, recipient);
+    }
+
+    private void writeStickerLayouts(RegistryFriendlyByteBuf buf, ServerPlayer recipient) {
+        boolean owner = recipient.getUUID().equals(player.getUUID());
+        buf.writeVarInt(owner ? stickerLayouts.size() : 0);
+        if (owner) stickerLayouts.forEach((key, value) -> {
+            buf.writeUtf(key);
+            buf.writeUtf(value);
+        });
     }
 
     @CheckEnvironment(EnvType.CLIENT)
@@ -739,6 +781,9 @@ public class SREPlayerSkinsComponent implements AutoSyncedComponent, ServerTicki
                 unlockedSkins.put(typeName, skins);
             }
         }
+        stickerLayouts.clear();
+        int layoutCount = buf.isReadable() ? buf.readVarInt() : 0;
+        for (int i = 0; i < layoutCount; i++) stickerLayouts.put(buf.readUtf(), buf.readUtf());
     }
 
     @Override
@@ -753,6 +798,9 @@ public class SREPlayerSkinsComponent implements AutoSyncedComponent, ServerTicki
         for (Map.Entry<String, String> entry : this.equippedSkins.entrySet()) {
             equippedSkinsTag.putString(entry.getKey(), entry.getValue());
         }
+        CompoundTag layouts = new CompoundTag();
+        stickerLayouts.forEach(layouts::putString);
+        compoundTag.put("stickerLayouts", layouts);
         compoundTag.put("equippedSkins", equippedSkinsTag);
         // 始终写入 coinNum 和 lootChance，避免花费完时旧值残留
         compoundTag.putInt("coinNum", this.coinNum);

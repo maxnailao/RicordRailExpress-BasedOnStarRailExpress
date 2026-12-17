@@ -185,7 +185,10 @@ public class CS2BoxManager {
         // 解锁物品并添加到仓库
         boolean isDuplicate = false;
         String[] parts = skinId.split("/", 2);
-        if (parts.length >= 2 && "musicbox".equals(parts[0])) {
+        boolean sticker = parts.length == 2 && "sticker".equals(parts[0]);
+        if (sticker) {
+            isDuplicate = !inv.unlockSticker(parts[1]);
+        } else if (parts.length >= 2 && "musicbox".equals(parts[0])) {
             // 音乐盒：直接添加到音乐盒仓库
             String musicBoxId = parts[1];
             if (inv.hasMusicBox(musicBoxId)) {
@@ -212,10 +215,11 @@ public class CS2BoxManager {
 
         // 皮肤重复时按该皮肤自身品质的出售价返还货币（帽子/刀/枪/棒球棍/手雷均适用）
         if (isDuplicate && parts.length >= 2 && !"musicbox".equals(parts[0])) {
-            int refundQuality = findSkinQuality(skinId);
+            int refundQuality = sticker ? trueQuality : findSkinQuality(skinId);
             int refund = ShopConfig.getInstance().getSellPriceConfig().getSkinPriceByQuality(refundQuality);
             PlayerEconomyManager.addCoinNum(player, refund);
-            player.displayClientMessage(Component.literal("§e已拥有该皮肤，返还 " + refund + " 货币"), true);
+            player.displayClientMessage(Component.literal((sticker ? "§e已拥有该贴纸，返还 " : "§e已拥有该皮肤，返还 ")
+                    + refund + " 货币"), true);
         }
 
         Noellesroles.LOGGER.info("[CS2Box] Player {} opened box '{}', got: quality={}, skin={}, duplicate={}",
