@@ -658,13 +658,14 @@ public class WraithAssassinPlayerComponent implements RoleComponent, ServerTicki
             net.minecraft.network.chat.ChatType.Bound bound) {
         if (PelicanManager.isStashed(sender)) return true;
         var comp = KEY.maybeGet(sender).orElse(null);
-        if (comp == null || !SREGameWorldComponent.KEY.get(sender.level()).isRole(sender, ModRoles.WRAITH_ASSASSIN)
-                || comp.isManifested()) {
+        var game = SREGameWorldComponent.KEY.get(sender.level());
+        if (comp == null || !game.isRole(sender, ModRoles.WRAITH_ASSASSIN) || comp.isManifested()) {
             return true;
         }
         Component rendered = Component.literal("<").append(sender.getDisplayName()).append("> ")
                 .append(message.decoratedContent());
         for (ServerPlayer receiver : sender.serverLevel().players()) {
+            if (PelicanManager.isExcludedFromOtherRoleChannels(receiver, game)) continue;
             if (receiver == sender || canPerceiveWraith(receiver)) {
                 receiver.sendSystemMessage(rendered.copy().withStyle(ChatFormatting.DARK_AQUA));
             }
