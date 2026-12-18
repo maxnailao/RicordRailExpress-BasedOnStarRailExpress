@@ -261,6 +261,8 @@ public class NoellesrolesClient implements ClientModInitializer {
         org.agmas.noellesroles.client.JiaLeKillerClient.register();
         NoellesrolesClientAmbientSounds.register();
         MomentMusicClient.register();
+        FinalDuelSettingsClient.register();
+        org.agmas.noellesroles.client.hud.FinalDuelHud.register();
         // Dream（Dream）：颤抖视角漂移 + 虚拟血量条（准星指向受伤玩家时显示）
         org.agmas.noellesroles.game.roles.killer.dream.client.DreamClientHandler.register();
         // 破镜重圆：药水驱动的客户端坍缩/还原与坠落方块动画

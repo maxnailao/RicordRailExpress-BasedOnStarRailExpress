@@ -27,6 +27,7 @@ import net.fabricmc.fabric.api.networking.v1.ServerPlayNetworking;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
+import org.agmas.noellesroles.Noellesroles;
 import org.agmas.noellesroles.packet.MomentMusicS2CPacket;
 
 import java.util.ArrayList;
@@ -46,15 +47,15 @@ import java.util.Map;
  * <li><b>统一触发（一局一次）</b>：{@link #trigger} 是各时刻的唯一触发入口，负责记录
  * 「本局已触发过」并登记活动时刻。默认一局只有第一次调用返回 {@code true} 并做开场演出；
  * 之后无论场上条件是否又满足/不满足，都返回 {@code false}，调用方应继续保持已触发后的
- * 状态与效果，既不关闭效果，也不重新触发。仅 {@link MomentType#repeatable()} 的修饰符
- * 时刻（亡命徒）例外。记录随 {@link #clear} 在开局/局末/卸载时清空。</li>
+ * 状态与效果，既不关闭效果，也不重新触发。仅 {@link MomentType#repeatable()} 的
+ * 时刻（亡命徒、决斗曲）例外。记录随 {@link #clear} 在开局/局末/卸载时清空。</li>
  * <li><b>起止标记</b>：{@link #begin} 为低层入栈（供已预留名额后的延迟开场使用），
  * {@link #end} 为出栈；管理器维护一个按触发先后排序的活动时刻栈。</li>
- * <li><b>进度记录</b>：{@link #tick} 每 level tick 遍历活动时刻累加进度（≤7 次 int 运算，
+ * <li><b>进度记录</b>：{@link #tick} 每 level tick 遍历活动时刻累加进度（
  * 完全在内存中，不做逐 tick 序列化，保证性能）；暂停中的时刻不推进。</li>
- * <li><b>音乐与触发音效</b>：{@link #refreshMusic} 从栈顶（最新）向下取第一个「带音乐」的时刻
+ * <li><b>音乐与触发音效</b>：{@link #refreshMusic} 优先决斗曲和亡命徒，再从栈顶向下取第一个「带音乐」的时刻
  * 作为当前音乐，仅在其变化时向客户端下发 {@link MomentMusicS2CPacket}，因此天然支持：
- * 新时刻音乐覆盖旧时刻；新时刻无音乐则保持；新时刻结束而旧时刻仍在则回退到旧时刻音乐；
+ * 常规时刻音乐按新覆盖旧；新时刻无音乐则保持；新时刻结束而旧时刻仍在则回退到旧时刻音乐；
  * 时刻结束立即停播。带 {@link MomentType#cue()} 的时刻（如 {@link MomentType#INFECTED}、
  * {@link MomentType#AMON}）只在触发瞬间由 {@link #trigger} 播放一次该小段音效，
  * 不参与音乐裁决。</li>
@@ -80,7 +81,7 @@ public final class MomentManager {
     private static final class State {
         /** 活动时刻，按触发先后排序（越靠后越新）。 */
         final List<MomentType> order = new ArrayList<>();
-        /** 本局已经触发过的时刻（一局一次）；可重复触发的修饰符时刻不记录。 */
+        /** 本局已经触发过的时刻（一局一次）；可重复触发的时刻不记录。 */
         final EnumSet<MomentType> triggered = EnumSet.noneOf(MomentType.class);
         /** 各时刻已推进的 tick 数（暂停期间不增长）。 */
         final EnumMap<MomentType, Integer> progress = new EnumMap<>(MomentType.class);
@@ -119,7 +120,7 @@ public final class MomentManager {
     // ==================== 统一触发（一局一次） ====================
 
     /**
-     * 本局该时刻是否已经触发过。可重复触发的修饰符时刻恒返回 {@code false}。
+     * 本局该时刻是否已经触发过。可重复触发的时刻恒返回 {@code false}。
      * 注意「触发过」与「当前活动」是两回事：时刻即使已经结束，本局也不会再次触发。
      */
     public static boolean hasTriggered(ServerLevel level, MomentType type) {
@@ -130,7 +131,7 @@ public final class MomentManager {
         return state != null && state.triggered.contains(type);
     }
 
-    /** 本局是否还能触发该时刻；修饰符触发的时刻始终可以。 */
+    /** 本局是否还能触发该时刻；可重复的时刻始终可以。 */
     public static boolean canTrigger(ServerLevel level, MomentType type) {
         return type != null && (type.repeatable() || !hasTriggered(level, type));
     }
@@ -161,7 +162,7 @@ public final class MomentManager {
      * </p>
      *
      * <p>
-     * 仅 {@link MomentType#repeatable()} 为 {@code true} 的修饰符时刻（亡命徒）可反复调用。
+     * 仅 {@link MomentType#repeatable()} 为 {@code true} 的时刻可反复调用。
      * </p>
      */
     public static boolean trigger(ServerLevel level, MomentType type) {
@@ -187,6 +188,11 @@ public final class MomentManager {
         // 直接入栈也计入本局已触发，避免绕过「一局一次」的统一判定。
         if (!type.repeatable()) {
             state.triggered.add(type);
+        }
+        // 同一次裁决中替换决斗曲，避免切歌时短暂回退到下层音乐。
+        if (type.isFinalDuel()) {
+            state.order.removeIf(MomentType::isFinalDuel);
+            state.progress.keySet().removeIf(MomentType::isFinalDuel);
         }
         if (!state.order.contains(type)) {
             state.order.add(type);
@@ -290,14 +296,17 @@ public final class MomentManager {
         }
     }
 
-    /** 重新裁决当前音乐：取「最新且带音乐」的活动时刻；仅在变化时下发。 */
+    /** 重新裁决当前音乐：决斗优先于亡命徒，其余按触发顺序取最新配乐；仅在变化时下发。 */
     private static void refreshMusic(ServerLevel level, State state) {
         MomentType resolved = state.desperado ? MomentType.DESPERADO : null;
-        for (int i = state.order.size() - 1; resolved == null && i >= 0; i--) {
+        for (int i = state.order.size() - 1; i >= 0; i--) {
             MomentType type = state.order.get(i);
-            if (type.hasMusic()) {
+            if (type.isFinalDuel()) {
                 resolved = type;
                 break;
+            }
+            if (resolved == null && type.hasMusic()) {
+                resolved = type;
             }
         }
         if (resolved == state.currentMusic) {
@@ -309,7 +318,11 @@ public final class MomentManager {
 
     private static void broadcastMusic(ServerLevel level, MomentType type) {
         for (ServerPlayer player : level.players()) {
-            sendMusic(player, type);
+            try {
+                sendMusic(player, type);
+            } catch (RuntimeException | LinkageError error) {
+                Noellesroles.LOGGER.warn("Cannot sync moment music to {}", player.getUUID(), error);
+            }
         }
     }
 
