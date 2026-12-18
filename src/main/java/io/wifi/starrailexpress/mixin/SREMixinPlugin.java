@@ -47,6 +47,11 @@ public class SREMixinPlugin implements IMixinConfigPlugin {
         if (mixinClassName.contains(".compat.lightspeed.")) {
             return FabricLoader.getInstance().isModLoaded("lightspeed") && hasClass(targetClassName);
         }
+        if (mixinClassName.contains(".compat.handheldmoon.")) {
+            return FabricLoader.getInstance().isModLoaded("handheldmoon")
+                    && FabricLoader.getInstance().isModLoaded("tacz")
+                    && hasClass(targetClassName);
+        }
         if (mixinClassName.endsWith(".CarpetPistonPlaceholderMixin")) {
             return FabricLoader.getInstance().isModLoaded("carpet")
                     && FabricLoader.getInstance().isModLoaded("supplementaries")

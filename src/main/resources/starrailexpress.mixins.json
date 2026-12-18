@@ -57,7 +57,8 @@
     "server.ChunkMapInvoker",
     "server.SecurityCameraChunkMapMixin",
     "server.SecurityCameraTrackedEntityMixin",
-    "world.SceneAssetDirtyMixin"
+    "world.SceneAssetDirtyMixin",
+    "compat.handheldmoon.HandheldMoonTaczCompatMixin"
   ],
   "injectors": {
     "defaultRequire": 1
