@@ -4,7 +4,6 @@ import com.google.gson.JsonSyntaxException;
 import io.wifi.starrailexpress.SRE;
 import io.wifi.starrailexpress.SREConfig;
 import io.wifi.starrailexpress.game.data.PlayerStatsData;
-import io.wifi.starrailexpress.network.PlayerDataPartSyncPayload;
 import io.wifi.starrailexpress.network.PlayerStatsSyncPayload;
 import io.wifi.starrailexpress.util.PlayerStatsSerializer;
 import net.exmo.sre.sync.MysqlPlayerDataStore;
@@ -237,9 +236,11 @@ public final class PlayerStatsManager {
         }
         String json = PlayerStatsSerializer.toJson(entry.stats, entry.updatedAt);
         ServerPlayNetworking.send(player, new PlayerStatsSyncPayload(entry.stats.getPlayerUuid(), json));
-        ServerPlayNetworking.send(player, new PlayerDataPartSyncPayload(entry.stats.getPlayerUuid(), "stats", json, entry.updatedAt));
-        entry.clientDirty = false;
-        entry.lastClientSyncTime = System.currentTimeMillis();
+        // 查看他人的战绩时，不能把目标玩家自己的待同步标记一并清掉。
+        if (player.getUUID().equals(entry.stats.getPlayerUuid())) {
+            entry.clientDirty = false;
+            entry.lastClientSyncTime = System.currentTimeMillis();
+        }
     }
 
     private static void saveLocalAsync(Entry entry) {
