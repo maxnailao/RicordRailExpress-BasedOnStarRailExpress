@@ -51,6 +51,7 @@ import org.agmas.noellesroles.game.roles.killer.ma_chen_xu.SackGhostActions;
 import org.agmas.noellesroles.game.roles.killer.snow_hunter.SnowHunterPlayerComponent;
 import org.agmas.noellesroles.game.roles.neutral.cipher.CipherDroneEntity;
 import org.agmas.noellesroles.game.roles.neutral.cuckoo.CuckooEggHandler;
+import org.agmas.noellesroles.init.ModEffects;
 import org.agmas.noellesroles.role.ModRoles;
 
 /**
@@ -239,6 +240,11 @@ final class TaczXm20Bridge {
         }
     }
 
+    private static boolean isGunBlocked(Player player, ItemStack gunStack) {
+        // TaCZ 的多种枪共用物品类型，原版 XM-20 的开局冷却不会作用到这里。
+        return player.hasEffect(ModEffects.SAFE_TIME) || player.getCooldowns().isOnCooldown(gunStack.getItem());
+    }
+
     private static void registerEvents() {
         // 1. 射击前校验：冷却、角色限制、麻袋封锁与防连点拦截
         GunShootEvent.CALLBACK.register(event -> {
@@ -250,7 +256,7 @@ final class TaczXm20Bridge {
             if (!(shooter instanceof Player player)) {
                 return;
             }
-            if (player.getCooldowns().isOnCooldown(gunStack.getItem())) {
+            if (isGunBlocked(player, gunStack)) {
                 event.setCanceled(true);
                 return;
             }
@@ -282,7 +288,7 @@ final class TaczXm20Bridge {
                 return;
             }
             boolean shouldCancel = false;
-            if (player.getCooldowns().isOnCooldown(gunStack.getItem())) {
+            if (isGunBlocked(player, gunStack)) {
                 shouldCancel = true;
             } else {
                 IGun gun = IGun.getIGunOrNull(gunStack);
@@ -347,8 +353,9 @@ final class TaczXm20Bridge {
                 return;
             }
 
+            // 弹丸飞行期间玩家可能已切换物品，命中时仍应修改开火用的枪。
             if (UndeadEntity.destroyByGun(hitEntity, player, 200)) {
-                player.getCooldowns().removeCooldown(player.getMainHandItem().getItem());
+                player.getCooldowns().removeCooldown(ModItems.MODERN_KINETIC_GUN);
                 event.setCanceled(true);
                 return;
             }
@@ -420,7 +427,7 @@ final class TaczXm20Bridge {
                 GameUtils.killPlayer(target, true, player, GameConstants.DeathReasons.SNIPER_RIFLE);
 
                 if (!player.isCreative() && game.isRole(player, ModRoles.LIQUIDATOR_LOOSE_END)) {
-                    player.getCooldowns().addCooldown(player.getMainHandItem().getItem(), 60);
+                    player.getCooldowns().addCooldown(ModItems.MODERN_KINETIC_GUN, 60);
                 }
             }
         });
