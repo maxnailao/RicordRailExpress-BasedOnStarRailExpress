@@ -9,21 +9,28 @@ import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.client.gui.components.Button;
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.client.gui.screens.TitleScreen;
-import net.minecraft.client.gui.screens.worldselection.WorldOpenFlows;
+import net.minecraft.core.BlockPos;
 import net.minecraft.core.registries.Registries;
 import net.minecraft.network.chat.Component;
+import net.minecraft.resources.ResourceLocation;
+import net.minecraft.server.MinecraftServer;
+import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.Difficulty;
 import net.minecraft.world.level.GameRules;
 import net.minecraft.world.level.GameType;
 import net.minecraft.world.level.LevelSettings;
 import net.minecraft.world.level.WorldDataConfiguration;
+import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.Blocks;
+import net.minecraft.world.level.levelgen.Heightmap;
 import net.minecraft.world.level.levelgen.FlatLevelSource;
 import net.minecraft.world.level.levelgen.WorldDimensions;
 import net.minecraft.world.level.levelgen.WorldOptions;
 import net.minecraft.world.level.levelgen.flat.FlatLayerInfo;
 import net.minecraft.world.level.levelgen.flat.FlatLevelGeneratorSettings;
 import net.minecraft.world.level.levelgen.presets.WorldPresets;
+import net.minecraft.world.level.levelgen.structure.templatesystem.StructurePlaceSettings;
+import net.minecraft.world.level.storage.LevelResource;
 
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
@@ -39,11 +46,13 @@ public final class FirstJoinTutorialClient {
     private static final Path STATE_FILE = FabricLoader.getInstance().getConfigDir()
             .resolve("starrailexpress/first_join_tutorial_servers.txt");
     private static final String BASE_WORLD_NAME = "瑞科德列车新手教程";
-    private static final String STRUCTURE_ID = "minecraft:1";
+    private static final ResourceLocation STRUCTURE_ID = SRE.id("tutorial/start");
     private static boolean initialized;
-    private static boolean creatingWorld;
-    private static boolean structurePending;
-    private static String pendingWorldName;
+    private static Request requested;
+    private static PendingJoin pendingJoin;
+
+    private record Request(String serverKey, String worldName) {}
+    private record PendingJoin(MinecraftServer server, String serverKey) {}
 
     private FirstJoinTutorialClient() {
     }
@@ -52,35 +61,40 @@ public final class FirstJoinTutorialClient {
         if (initialized) return;
         initialized = true;
         ClientPlayConnectionEvents.JOIN.register((handler, sender, client) -> client.execute(() -> {
+            PendingJoin join = pendingJoin;
+            pendingJoin = null;
+            if (join != null && join.server() == client.getSingleplayerServer() && client.player != null) {
+                var playerId = client.player.getUUID();
+                join.server().execute(() -> {
+                    ServerPlayer player = join.server().getPlayerList().getPlayer(playerId);
+                    if (player != null && placeStructure(player)) {
+                        client.execute(() -> markSeen(join.serverKey()));
+                    }
+                });
+                return;
+            }
             if (client.isSingleplayer() || client.getCurrentServer() == null) return;
             String serverKey = serverKey(client);
             if (serverKey.isBlank() || hasSeen(serverKey)) return;
             client.setScreen(new PromptScreen(client.screen, serverKey));
         }));
+        ClientPlayConnectionEvents.DISCONNECT.register((handler, client) -> pendingJoin = null);
         ClientTickEvents.END_CLIENT_TICK.register(FirstJoinTutorialClient::tick);
     }
 
     private static void tick(Minecraft client) {
-        if (creatingWorld && client.level == null && client.getConnection() == null) {
-            creatingWorld = false;
-            String worldName = pendingWorldName;
-            pendingWorldName = null;
-            if (worldName != null) {
-                WorldOpenFlows flows = client.createWorldOpenFlows();
-                LevelSettings settings = new LevelSettings(
-                        worldName, GameType.SURVIVAL, false, Difficulty.NORMAL, true,
-                        new GameRules(), WorldDataConfiguration.DEFAULT);
-                flows.createFreshLevel(worldName, settings,
-                        new WorldOptions(WorldOptions.randomSeed(), false, false),
-                        FirstJoinTutorialClient::flatDimensions, new TitleScreen(false));
-                // createFreshLevel 启动的是本地单人存档，远程服务器不会收到任何生成请求。
-                structurePending = true;
-            }
-        }
-        if (structurePending && client.isSingleplayer() && client.level != null
-                && client.getSingleplayerServer() != null) {
-            structurePending = false;
-            placeStructure(client);
+        if (requested == null || client.level != null || client.getConnection() != null) return;
+        Request request = requested;
+        requested = null;
+        LevelSettings settings = new LevelSettings(request.worldName(), GameType.SURVIVAL, false, Difficulty.NORMAL, true,
+                new GameRules(), WorldDataConfiguration.DEFAULT);
+        client.createWorldOpenFlows().createFreshLevel(request.worldName(), settings,
+                new WorldOptions(WorldOptions.randomSeed(), false, false),
+                FirstJoinTutorialClient::flatDimensions, new TitleScreen(false));
+        // 创建失败时原版也会正常返回，只有本次真正启动的内置服务器才能接收模板。
+        var server = client.getSingleplayerServer();
+        if (server != null && server.getWorldPath(LevelResource.ROOT).normalize().endsWith(request.worldName())) {
+            pendingJoin = new PendingJoin(server, request.serverKey());
         }
     }
 
@@ -96,11 +110,21 @@ public final class FirstJoinTutorialClient {
         return normal.replaceOverworldGenerator(registryAccess, new FlatLevelSource(settings));
     }
 
-    private static void placeStructure(Minecraft client) {
-        var server = client.getSingleplayerServer();
-        server.execute(() -> server.getCommands().performPrefixedCommand(
-                server.createCommandSourceStack().withPermission(4),
-                "place template " + STRUCTURE_ID + " 0 4 0"));
+    private static boolean placeStructure(ServerPlayer player) {
+        var level = player.serverLevel();
+        var template = level.getServer().getStructureManager().get(STRUCTURE_ID);
+        BlockPos spawn = level.getHeightmapPos(Heightmap.Types.MOTION_BLOCKING_NO_LEAVES, player.blockPosition());
+        // 模板中的命令方块在 (2, 0, 1)，顶部按钮应位于出生点正前方两格。
+        BlockPos origin = spawn.offset(-2, 0, 1);
+        if (template.isEmpty() || !template.get().placeInWorld(level, origin, origin,
+                new StructurePlaceSettings(), level.random, Block.UPDATE_CLIENTS)
+                || !level.getBlockState(origin.offset(2, 1, 1)).is(Blocks.STONE_BUTTON)
+                || !level.getBlockState(origin.offset(2, 0, 1)).is(Blocks.COMMAND_BLOCK)) {
+            SRE.LOGGER.warn("无法放置教程结构 {}，下次进入服务器时将再次提示", STRUCTURE_ID);
+            return false;
+        }
+        player.teleportTo(level, spawn.getX() + 0.5, spawn.getY(), spawn.getZ() + 0.5, 0F, 16F);
+        return true;
     }
 
     private static String serverKey(Minecraft client) {
@@ -148,9 +172,7 @@ public final class FirstJoinTutorialClient {
         protected void init() {
             int center = width / 2;
             addRenderableWidget(Button.builder(Component.translatable("first_join_tutorial.start"), button -> {
-                markSeen(serverKey);
-                creatingWorld = true;
-                pendingWorldName = nextWorldName(minecraft);
+                requested = new Request(serverKey, nextWorldName(minecraft));
                 minecraft.disconnect(new TitleScreen(false));
                 minecraft.setScreen(null);
             }).bounds(center - 105, height / 2 + 18, 100, 20).build());
