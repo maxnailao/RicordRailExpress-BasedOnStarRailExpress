@@ -48,14 +48,27 @@ public record SyncMapConfigPayload(List<MapConfig.MapEntry> maps) implements Cus
     }
 
     public static void encode(SyncMapConfigPayload payload, FriendlyByteBuf buf) {
-        buf.writeInt(payload.maps().size());
-        
-        for (MapConfig.MapEntry map : payload.maps()) {
-            buf.writeUtf(map.getId(), 256);
-            buf.writeUtf(map.getDisplayName(), 256);
-            buf.writeUtf(map.getDescription(), 1024);
+        List<MapConfig.MapEntry> list = payload.maps() != null ? payload.maps() : List.of();
+        buf.writeInt(list.size());
+
+        for (MapConfig.MapEntry map : list) {
+            if (map == null) {
+                buf.writeUtf("", 256);
+                buf.writeUtf("", 256);
+                buf.writeUtf("", 1024);
+                buf.writeBoolean(false);
+                buf.writeUtf("0xFFFFFFFF", 64);
+                continue;
+            }
+            String id = map.getId();
+            String displayName = map.getDisplayName();
+            String description = map.getDescription();
+            String color = map.getColorStr();
+            buf.writeUtf(id != null ? id : "", 256);
+            buf.writeUtf(displayName != null ? displayName : "", 256);
+            buf.writeUtf(description != null ? description : "", 1024);
             buf.writeBoolean(map.canSelect);
-            buf.writeUtf(map.getColorStr(), 64);
+            buf.writeUtf(color != null ? color : "0xFFFFFFFF", 64);
         }
     }
 

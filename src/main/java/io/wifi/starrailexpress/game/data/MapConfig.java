@@ -73,15 +73,15 @@ public class MapConfig {
         }
 
         public String getId() {
-            return id;
+            return id != null ? id : "";
         }
 
         public String getDisplayName() {
-            return displayName;
+            return displayName != null ? displayName : "";
         }
 
         public String getDescription() {
-            return description;
+            return description != null ? description : "";
         }
 
         public int getColor() {
@@ -110,7 +110,7 @@ public class MapConfig {
 
         // Getter方法用于序列化
         public String getColorStr() {
-            return color;
+            return color != null ? color : "0xFFFFFFFF";
         }
     }
 
