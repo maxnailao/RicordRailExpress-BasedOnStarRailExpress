@@ -52,6 +52,9 @@ public class SREMixinPlugin implements IMixinConfigPlugin {
                     && FabricLoader.getInstance().isModLoaded("tacz")
                     && hasClass(targetClassName);
         }
+        if (mixinClassName.contains(".compat.tacz.")) {
+            return FabricLoader.getInstance().isModLoaded("tacz");
+        }
         if (mixinClassName.endsWith(".CarpetPistonPlaceholderMixin")) {
             return FabricLoader.getInstance().isModLoaded("carpet")
                     && FabricLoader.getInstance().isModLoaded("supplementaries")

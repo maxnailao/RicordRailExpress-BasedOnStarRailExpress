@@ -155,6 +155,7 @@
     "compat.sodium.SodiumWorldRendererMixin",
     "compat.sodium_extra.SodiumExtraDisableOptionMixin",
     "compat.sodium_extra.SodiumExtraLoadedMixin",
+    "compat.tacz.TaczKeyMappingConflictMixin",
     "compat.carpet.FixClientReturnCrash",
     "entity.player.LocalPlayerMixin",
     "gui.ScreenDrawableGetMixin",
