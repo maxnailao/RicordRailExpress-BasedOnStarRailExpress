@@ -101,9 +101,19 @@ public record SniperShootPayload(Action action, int targetOrShooterId, @Nullable
 
                     SniperRifleItem.consumeAmmo(mainHandStack);
 
-                    player.level().playSound(null, player.getX(), player.getY(), player.getZ(),
-                            TMMSounds.ITEM_SNIPER_RIFLE_SHOOT, SoundSource.MASTER, 10f,
-                            1f + player.getRandom().nextFloat() * .1f - .05f);
+                    // 全图狙击枪声：向同维度全部玩家在各自位置播放，不受 160 格距离衰减截断
+                    float shootPitch = 1f + player.getRandom().nextFloat() * .1f - .05f;
+                    long soundSeed = player.getRandom().nextLong();
+                    var soundHolder = net.minecraft.core.registries.BuiltInRegistries.SOUND_EVENT
+                            .wrapAsHolder(TMMSounds.ITEM_SNIPER_RIFLE_SHOOT);
+                    for (ServerPlayer listener : player.serverLevel().players()) {
+                        double dist = listener.distanceTo(player);
+                        float vol = (float) Math.max(0.80, 1.0 - Math.min(dist, 160.0) / 160.0 * 0.20);
+                        listener.connection.send(new net.minecraft.network.protocol.game.ClientboundSoundPacket(
+                                soundHolder, SoundSource.MASTER,
+                                listener.getX(), listener.getY(), listener.getZ(),
+                                vol, shootPitch, soundSeed));
+                    }
 
                     for (ServerPlayer tracking : PlayerLookup.tracking(player))
                         PacketTracker.sendToClient(tracking, new ShootMuzzleS2CPayload(player.getId()));

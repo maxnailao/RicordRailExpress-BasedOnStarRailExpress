@@ -58,7 +58,8 @@
     "server.SecurityCameraChunkMapMixin",
     "server.SecurityCameraTrackedEntityMixin",
     "world.SceneAssetDirtyMixin",
-    "compat.handheldmoon.HandheldMoonTaczCompatMixin"
+    "compat.handheldmoon.HandheldMoonTaczCompatMixin",
+    "compat.tacz.TaczXm20GlobalSoundMixin"
   ],
   "injectors": {
     "defaultRequire": 1
