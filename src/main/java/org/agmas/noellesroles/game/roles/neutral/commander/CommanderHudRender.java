@@ -1,5 +1,6 @@
 package org.agmas.noellesroles.game.roles.neutral.commander;
 
+import org.agmas.noellesroles.client.NoellesrolesClient;
 import io.wifi.starrailexpress.cca.SREAbilityPlayerComponent;
 import net.minecraft.ChatFormatting;
 import net.minecraft.client.Minecraft;
@@ -26,6 +27,11 @@ public class CommanderHudRender {
                         .withStyle(ChatFormatting.GREEN);
                 var channelTip = Component.translatable("message.commander.channel.normal.tip")
                         .withStyle(ChatFormatting.WHITE);
+                var bindTip = Component
+                        .translatable("message.commander.channel.normal.tip.bind",
+                                NoellesrolesClient.abilityBind
+                                        .getTranslatedKeyMessage().copy().withStyle(ChatFormatting.AQUA))
+                        .withStyle(ChatFormatting.GRAY);
                 if (comc.status == 1) {
                     channelText = Component.translatable("message.commander.channel.killer")
                             .withStyle(ChatFormatting.RED);
@@ -37,6 +43,8 @@ public class CommanderHudRender {
                     channelTip = Component.translatable("message.commander.channel.killer.tip")
                             .withStyle(ChatFormatting.WHITE);
                 }
+                guiGraphics.drawString(font, bindTip, xOffset - font.width(bindTip),
+                        yOffset - 2 - font.lineHeight, Color.WHITE.getRGB());
                 var text = Component.translatable("message.commander.channel.tip", channelText)
                         .withStyle(ChatFormatting.GOLD);
                 guiGraphics.drawString(font, text, xOffset - font.width(text), yOffset, Color.WHITE.getRGB());

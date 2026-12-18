@@ -1,5 +1,6 @@
 package org.agmas.noellesroles.content.item;
 
+import org.agmas.noellesroles.game.roles.neutral.pelican.PelicanManager;
 import de.maxhenkel.voicechat.api.VoicechatConnection;
 import de.maxhenkel.voicechat.api.events.MicrophonePacketEvent;
 import io.wifi.starrailexpress.cca.SREGameWorldComponent;
@@ -62,7 +63,9 @@ public class RadioItem extends Item {
         var api = event.getVoicechat();
         if (RADIO_GROUP.contains(player.getUUID())) {
             for (UUID p_u : RADIO_GROUP) {
-                if (p_u == player.getUUID())
+                if (player.getUUID().equals(p_u))
+                    continue;
+                if (PelicanManager.shouldCancelVoice(player.getUUID(), p_u))
                     continue;
                 ServerPlayer p = getPlayerByUUID(player.serverLevel(), p_u);
                 if (p == null || p.isSpectator() || p.distanceTo(player) >= api.getVoiceChatDistance() * 8)

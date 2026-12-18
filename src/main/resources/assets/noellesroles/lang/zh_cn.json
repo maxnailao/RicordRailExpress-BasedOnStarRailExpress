@@ -1,4 +1,7 @@
 {
+  "message.commander.channel.normal.tip.bind": "按下 %s 切换频道",
+  "message.pelican.recieve_broadcast_prefix": "[鹈鹕肚子里] %s: %s",
+  "message.pelican.broadcast_prefix": "[鹈鹕] %s: %s",
   "item.noellesroles.corrupt_badge": "腐化令",
   "item.noellesroles.corrupt_badge.flavor": "警徽尚有余温，誓言已成灰烬。",
   "item.noellesroles.corrupt_badge.use": "长按右键 1 秒焚毁警徽，成为黑警。",

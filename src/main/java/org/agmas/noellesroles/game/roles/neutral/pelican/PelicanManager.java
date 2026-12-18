@@ -1,5 +1,9 @@
 package org.agmas.noellesroles.game.roles.neutral.pelican;
 
+import org.agmas.noellesroles.commands.BroadcastCommand;
+import net.fabricmc.fabric.api.message.v1.ServerMessageEvents;
+import net.minecraft.ChatFormatting;
+import org.agmas.noellesroles.game.chat.RoleChatPhases;
 import io.wifi.starrailexpress.SRE;
 import io.wifi.starrailexpress.api.replay.GameReplayUtils;
 import io.wifi.starrailexpress.cca.SREGameWorldComponent;
@@ -55,7 +59,47 @@ public final class PelicanManager {
     private PelicanManager() {
     }
 
-    public static void register() {
+    private static boolean registered;
+
+    private static void registerChatEvents() {
+        ServerMessageEvents.ALLOW_CHAT_MESSAGE.register(RoleChatPhases.PRIVATE_CHANNEL_PHASE, (message, sender, bound) -> {
+            if (!isStashed(sender)) return true;
+            // 即使吞噬关系异常或吞噬者离线，也不能回落到公屏。
+            if (!isBellyRole(sender)) {
+                sendBellyChat(sender, message.signedContent(), true);
+            }
+            return false;
+        });
+        ServerMessageEvents.ALLOW_CHAT_MESSAGE.register(RoleChatPhases.CHANNEL_BRIDGE_PHASE, (message, sender, bound) -> {
+            if (GameUtils.isPlayerAliveAndSurvivalIgnoreShitSplit(sender) && isBellyRole(sender)) {
+                sendBellyChat(sender, message.signedContent(), false);
+            }
+            return true;
+        });
+    }
+
+    private static void sendBellyChat(ServerPlayer sender, String text, boolean inside) {
+        Set<UUID> receivers = getBellyReceivers(sender.getUUID());
+        if (!inside && receivers.isEmpty()) return;
+        Component broadcast = Component.translatable(
+                inside ? "message.pelican.recieve_broadcast_prefix" : "message.pelican.broadcast_prefix",
+                Component.empty().append(sender.getDisplayName()).withStyle(ChatFormatting.GREEN),
+                Component.literal(text).withStyle(ChatFormatting.WHITE))
+                .withStyle(inside ? ChatFormatting.DARK_PURPLE : ChatFormatting.YELLOW);
+        BroadcastCommand.BroadcastMessage(sender, broadcast);
+        if (inside) sender.displayClientMessage(broadcast, false);
+        for (UUID id : receivers) {
+            ServerPlayer receiver = sender.server.getPlayerList().getPlayer(id);
+            if (receiver == null) continue;
+            BroadcastCommand.BroadcastMessage(receiver, broadcast);
+            receiver.displayClientMessage(broadcast, false);
+        }
+    }
+
+    public static synchronized void register() {
+        if (registered) return;
+        registered = true;
+        registerChatEvents();
         ServerTickEvents.END_WORLD_TICK.register(PelicanManager::tick);
         ServerLifecycleEvents.SERVER_STOPPED.register(server -> clearAll());
         ServerPlayConnectionEvents.DISCONNECT.register((handler, server) -> {

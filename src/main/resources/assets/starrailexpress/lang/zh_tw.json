@@ -1,4 +1,5 @@
 {
+  "sre.chat_report.message.blocked": "當前遊戲正在運行，已阻止獲取聊天資訊。",
   "gui.sre.role_rate_up.announcement.roles": "UP 職業：%s",
   "gui.sre.role_rate_up.announcement.modifiers": "UP 修飾符：%s",
   "commands.sre.rateup.updated": "已儲存機率提升設定。",

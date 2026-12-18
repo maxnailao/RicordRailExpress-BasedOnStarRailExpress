@@ -1,5 +1,6 @@
 package pro.fazeclan.river.stupid_express.modifier.refugee.cca;
 
+import org.agmas.noellesroles.game.chat.RoleChatPhases;
 import org.agmas.noellesroles.role_data.neutral.MonokumaRoleData;
 import io.wifi.starrailexpress.SRE;
 import io.wifi.starrailexpress.SREConfig;
@@ -821,7 +822,7 @@ public class RefugeeComponent implements AutoSyncedComponent, ServerTickingCompo
     }
 
     public static void register() {
-        ServerMessageEvents.ALLOW_CHAT_MESSAGE.register((message, sender, bound) -> {
+        ServerMessageEvents.ALLOW_CHAT_MESSAGE.register(RoleChatPhases.CHAT_BAN_PHASE, (message, sender, bound) -> {
             var gameWorld = SREGameWorldComponent.KEY.get(sender.level());
             var role = gameWorld.getRole(sender);
             if (ModRoles.isLooseEndVariant(role)

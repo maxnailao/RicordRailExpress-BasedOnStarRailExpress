@@ -1,5 +1,7 @@
 package org.agmas.noellesroles.game.roles.killer.wraith_assassin;
 
+import org.agmas.noellesroles.game.roles.neutral.pelican.PelicanManager;
+import org.agmas.noellesroles.game.chat.RoleChatPhases;
 import io.wifi.starrailexpress.api.RoleComponent;
 import io.wifi.starrailexpress.cca.SREGameWorldComponent;
 import io.wifi.starrailexpress.cca.SREPlayerMoodComponent;
@@ -649,11 +651,12 @@ public class WraithAssassinPlayerComponent implements RoleComponent, ServerTicki
             player.playNotifySound(SoundEvents.CHEST_LOCKED, SoundSource.BLOCKS, 0.5f, 1.8f);
             return true;
         });
-        ServerMessageEvents.ALLOW_CHAT_MESSAGE.register(WraithAssassinPlayerComponent::filterChat);
+        ServerMessageEvents.ALLOW_CHAT_MESSAGE.register(RoleChatPhases.PRIVATE_CHANNEL_PHASE, WraithAssassinPlayerComponent::filterChat);
     }
 
     private static boolean filterChat(PlayerChatMessage message, ServerPlayer sender,
             net.minecraft.network.chat.ChatType.Bound bound) {
+        if (PelicanManager.isStashed(sender)) return true;
         var comp = KEY.maybeGet(sender).orElse(null);
         if (comp == null || !SREGameWorldComponent.KEY.get(sender.level()).isRole(sender, ModRoles.WRAITH_ASSASSIN)
                 || comp.isManifested()) {

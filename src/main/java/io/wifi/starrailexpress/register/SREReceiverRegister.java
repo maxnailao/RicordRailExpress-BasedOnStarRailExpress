@@ -1,5 +1,6 @@
 package io.wifi.starrailexpress.register;
 
+import org.agmas.noellesroles.game.roles.neutral.pelican.PelicanManager;
 import io.wifi.starrailexpress.SRE;
 import io.wifi.starrailexpress.SREConfig;
 import io.wifi.starrailexpress.compat.TrainVoicePlugin;
@@ -343,7 +344,7 @@ public class SREReceiverRegister {
         ServerPlayer sp = context.player();
         boolean isJoin = payload.isJoin();
         if (isJoin) {
-            if (GameUtils.isPlayerSpectator(sp)) {
+            if (GameUtils.isPlayerSpectator(sp) && !PelicanManager.isStashed(sp)) {
                 TrainVoicePlugin.addPlayer(sp.getUUID());
             }
         } else {
