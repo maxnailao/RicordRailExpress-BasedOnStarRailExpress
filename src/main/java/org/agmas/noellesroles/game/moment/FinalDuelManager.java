@@ -24,7 +24,6 @@ import org.agmas.noellesroles.role.ModRoles;
 import org.jetbrains.annotations.Nullable;
 
 import java.util.ArrayList;
-import java.util.Comparator;
 import java.util.IdentityHashMap;
 import java.util.List;
 import java.util.Map;
@@ -36,7 +35,7 @@ public final class FinalDuelManager {
     private static MomentType lastPlayedTrack;
 
     private static final class Round {
-        int initialAlive;
+        boolean startedWithMoreThanTwo;
         long checkAt = -1;
         boolean checked;
         boolean triggered;
@@ -47,21 +46,21 @@ public final class FinalDuelManager {
 
     public static void register() {
         // MomentManager 在相同生命周期事件中先清栈停播，避免局末短暂恢复旧音乐。
-        OnGameInitialized.EVENT.register(level -> ROUNDS.clear());
-        OnGameEnd.EVENT.register((level, game) -> ROUNDS.clear());
+        OnGameInitialized.EVENT.register(ROUNDS::remove);
+        OnGameEnd.EVENT.register((level, game) -> ROUNDS.remove(level));
         ServerWorldEvents.UNLOAD.register((server, level) -> ROUNDS.remove(level));
         ServerLifecycleEvents.SERVER_STOPPED.register(server -> ROUNDS.clear());
         OnGameTrueStarted.EVENT.register(level -> {
             var game = SREGameWorldComponent.KEY.get(level);
             if (isMurderRound(game)) {
                 var round = ROUNDS.computeIfAbsent(level, key -> new Round());
-                round.initialAlive = survivors(level, game).size();
+                round.startedWithMoreThanTwo = survivors(level, game).size() > 2;
             }
         });
         OnPlayerDeathWithKiller.FINAL_EVENT.register((player, killer, reason) -> {
             if (player.level() instanceof ServerLevel level) {
                 Round round = ROUNDS.get(level);
-                if (round != null && round.initialAlive > 2 && !round.checked) {
+                if (round != null && round.startedWithMoreThanTwo && !round.checked) {
                     round.checkAt = level.getGameTime() + 2;
                 }
             }
@@ -79,31 +78,46 @@ public final class FinalDuelManager {
         round.checkAt = -1;
         var game = SREGameWorldComponent.KEY.get(level);
         if (!isMurderRound(game)) return;
-        var roles = survivors(level, game);
-        if (roles.size() != 2 || !opponents(roles.getFirst(), roles.getLast())) return;
+        var alive = survivors(level, game);
+        if (alive.size() != 2 || !opponents(alive.getFirst().role(), alive.getLast().role())) return;
 
         // 先消耗本局机会，未抽中或复活后再减员都不能重抽。
         round.checked = true;
         var config = NoellesRolesConfig.instance();
         if (config.enableFinalDuelEvent && config.finalDuelEventChance > 0
                 && level.random.nextInt(100) < config.finalDuelEventChance) {
-            trigger(level, null);
+            trigger(level, null, alive);
         }
     }
 
-    private static List<SRERole> survivors(ServerLevel level, SREGameWorldComponent game) {
-        List<SRERole> roles = new ArrayList<>();
+    private record Duelist(ServerPlayer player, SRERole role) {
+        String bannerName() {
+            String displayName = player.getDisplayName().getString();
+            // 名片、称号和玩家名拼接后可能超过包长，优先保留完整玩家名。
+            return displayName.length() <= FinalDuelBannerS2CPacket.MAX_NAME_LENGTH
+                    ? displayName : player.getGameProfile().getName();
+        }
+
+        int sidePriority() {
+            return role.isKillerTeam() ? 0 : passenger(role) ? 2 : 1;
+        }
+    }
+
+    // 第三人只用于排除 1v1，横幅直接复用本次判定的两名玩家和职业。
+    private static List<Duelist> survivors(ServerLevel level, SREGameWorldComponent game) {
+        List<Duelist> alive = new ArrayList<>(3);
         for (ServerPlayer player : level.players()) {
             try {
                 SRERole role = game.getRole(player);
-                if (role != null && GameUtils.isPlayerAliveAndSurvival(player)) roles.add(role);
+                if (role == null || !GameUtils.isPlayerAliveAndSurvival(player)) continue;
+                alive.add(new Duelist(player, role));
+                if (alive.size() == 3) break;
             } catch (RuntimeException | LinkageError error) {
                 Noellesroles.LOGGER.warn("Cannot determine duel participation for {}", player.getUUID(), error);
-                // 人数不确定时不能将漏计误判为只剩两人。
                 return List.of();
             }
         }
-        return roles;
+        return alive;
     }
 
     private static boolean opponents(SRERole a, SRERole b) {
@@ -120,6 +134,11 @@ public final class FinalDuelManager {
     /** 手动触发可自由切歌，也会取消尚未执行的自然抽签。 */
     @Nullable
     public static MomentType trigger(ServerLevel level, @Nullable MomentType requested) {
+        return trigger(level, requested, null);
+    }
+
+    @Nullable
+    private static MomentType trigger(ServerLevel level, @Nullable MomentType requested, @Nullable List<Duelist> alive) {
         if (SREGameWorldComponent.KEY.get(level).getGameStatus() != GameStatus.ACTIVE) return null;
         MomentType track = requested;
         if (track == null) {
@@ -132,7 +151,7 @@ public final class FinalDuelManager {
         round.checked = true;
         round.triggered = true;
         lastPlayedTrack = track;
-        announce(level, track);
+        announce(level, track, alive == null ? survivors(level, SREGameWorldComponent.KEY.get(level)) : alive);
         return track;
     }
 
@@ -165,50 +184,16 @@ public final class FinalDuelManager {
         return Component.translatable("event.noellesroles.final_duel." + (track == null ? "none" : track.id()));
     }
 
-    private static List<ServerPlayer> survivorPlayers(ServerLevel level, SREGameWorldComponent game) {
-        List<ServerPlayer> players = new ArrayList<>();
-        for (ServerPlayer player : level.players()) {
-            try {
-                SRERole role = game.getRole(player);
-                if (role != null && GameUtils.isPlayerAliveAndSurvival(player)) {
-                    players.add(player);
-                }
-            } catch (RuntimeException | LinkageError error) {
-                Noellesroles.LOGGER.warn("Cannot determine duel participation for {}", player.getUUID(), error);
-                return List.of();
-            }
-        }
-        players.sort(Comparator.comparing(ServerPlayer::getUUID));
-        return players;
-    }
-
-    private static FinalDuelBannerS2CPacket buildBannerPacket(ServerLevel level, MomentType track) {
-        var game = SREGameWorldComponent.KEY.get(level);
-        var alive = survivorPlayers(level, game);
+    private static FinalDuelBannerS2CPacket buildBannerPacket(MomentType track, List<Duelist> alive) {
         if (alive.size() == 2) {
-            ServerPlayer a = alive.getFirst();
-            ServerPlayer b = alive.getLast();
-            boolean swap = false;
-            try {
-                SRERole roleA = game.getRole(a);
-                SRERole roleB = game.getRole(b);
-                if (roleA != null && roleB != null) {
-                    boolean killerA = roleA.isKillerTeam();
-                    boolean killerB = roleB.isKillerTeam();
-                    swap = killerA != killerB ? killerB : passenger(roleA) && !passenger(roleB);
-                }
-            } catch (RuntimeException | LinkageError ignored) {
-                // 角色无法读取时沿用存活列表的 UUID 顺序。
-            }
-            ServerPlayer left = swap ? b : a;
-            ServerPlayer right = swap ? a : b;
-            return new FinalDuelBannerS2CPacket(
-                    track.ordinal(),
-                    true,
-                    left.getUUID(),
-                    left.getDisplayName().getString(),
-                    right.getUUID(),
-                    right.getDisplayName().getString());
+            Duelist a = alive.getFirst();
+            Duelist b = alive.getLast();
+            int order = Integer.compare(a.sidePriority(), b.sidePriority());
+            if (order == 0) order = a.player().getUUID().compareTo(b.player().getUUID());
+            Duelist left = order <= 0 ? a : b;
+            Duelist right = order <= 0 ? b : a;
+            return new FinalDuelBannerS2CPacket(track.ordinal(), true,
+                    left.player().getUUID(), left.bannerName(), right.player().getUUID(), right.bannerName());
         }
         return new FinalDuelBannerS2CPacket(
                 track.ordinal(),
@@ -219,8 +204,8 @@ public final class FinalDuelManager {
                 "");
     }
 
-    private static void announce(ServerLevel level, MomentType track) {
-        FinalDuelBannerS2CPacket bannerPacket = buildBannerPacket(level, track);
+    private static void announce(ServerLevel level, MomentType track, List<Duelist> alive) {
+        FinalDuelBannerS2CPacket bannerPacket = buildBannerPacket(track, alive);
         var title = Component.translatable("event.noellesroles.final_duel.title")
                 .withStyle(ChatFormatting.GOLD, ChatFormatting.BOLD);
         var subtitle = Component.translatable("event.noellesroles.final_duel.subtitle", trackName(track))

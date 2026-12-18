@@ -1,5 +1,7 @@
 package org.agmas.noellesroles.packet;
 
+import io.wifi.ConfigCompact.ConfigClassHandler;
+import io.wifi.ConfigCompact.network.SyncConfigPayload;
 import net.fabricmc.fabric.api.networking.v1.ServerPlayConnectionEvents;
 import net.fabricmc.fabric.api.networking.v1.ServerPlayNetworking;
 import net.minecraft.network.RegistryFriendlyByteBuf;
@@ -39,9 +41,14 @@ public record FinalDuelSettingsC2SPacket(boolean enabled, int chance) implements
     }
 
     public static void sync(MinecraftServer server) {
+        var config = NoellesRolesConfig.instance();
+        var fields = java.util.List.of(
+                new ConfigClassHandler.SyncInfo("enableFinalDuelEvent", config.enableFinalDuelEvent),
+                new ConfigClassHandler.SyncInfo("finalDuelEventChance", config.finalDuelEventChance));
+        var payload = new SyncConfigPayload(NoellesRolesConfig.class.getName(), ConfigClassHandler.gson.toJson(fields));
         for (var player : server.getPlayerList().getPlayers()) {
             try {
-                NoellesRolesConfig.HANDLER.syncToClient(player);
+                ServerPlayNetworking.send(player, payload);
             } catch (RuntimeException | LinkageError error) {
                 Noellesroles.LOGGER.warn("Cannot sync duel settings to {}", player.getUUID(), error);
             }

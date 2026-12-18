@@ -52,14 +52,21 @@ public final class FinalDuelHud {
     @Nullable
     private static BannerState banner;
 
-    private record BannerState(
-            MomentType track,
-            boolean hasDuelists,
-            UUID leftUuid,
-            String leftName,
-            UUID rightUuid,
-            String rightName,
-            long startedAtMs) {
+    private record Label(String text, int width) {
+        Label(Font font, String text) {
+            this(text, font.width(text));
+        }
+    }
+
+    private record Side(UUID id, Label title, Label name) {
+        Side(Font font, String side, UUID id, String name) {
+            this(id, new Label(font, Component.translatable("event.noellesroles.final_duel.tag_" + side).getString()),
+                    new Label(font, clipName(font, name, 74)));
+        }
+    }
+
+    private record BannerState(MomentType track, boolean hasDuelists, Side left, Side right,
+                               Label versus, Label song, long startedAtMs) {
     }
 
     private FinalDuelHud() {
@@ -72,15 +79,13 @@ public final class FinalDuelHud {
                     if (track == null || !track.isFinalDuel()) {
                         return;
                     }
-                    long now = Util.getMillis();
-                    banner = new BannerState(
-                            track,
-                            packet.hasDuelists(),
-                            packet.leftUuid(),
-                            packet.leftName(),
-                            packet.rightUuid(),
-                            packet.rightName(),
-                            now);
+                    Font font = context.client().font;
+                    String song = Component.translatable("event.noellesroles.final_duel.subtitle",
+                            Component.translatable("event.noellesroles.final_duel." + track.id())).getString();
+                    banner = new BannerState(track, packet.hasDuelists(),
+                            new Side(font, "left", packet.leftUuid(), packet.leftName()),
+                            new Side(font, "right", packet.rightUuid(), packet.rightName()),
+                            new Label(font, "VS"), new Label(font, song), Util.getMillis());
                     soundStage = 0;
                     playSounds(context.client(), 0);
                 }));
@@ -265,8 +270,6 @@ public final class FinalDuelHud {
         }
 
         void draw(BannerState state) {
-            String song = Component.translatable("event.noellesroles.final_duel.subtitle",
-                    Component.translatable("event.noellesroles.final_duel." + state.track().id())).getString();
             float vsSize = 1.05F + .4F * (1 - smooth(hit / 140));
             begin();
             if (panelAlpha > 0) {
@@ -275,9 +278,9 @@ public final class FinalDuelHud {
             }
             slash();
             if (hit >= 0) {
-                backing(vsSize);
+                backing(vsSize, state.versus().width());
                 if (songAlpha > 0) {
-                    float half = font.width(song) * .425F + 5;
+                    float half = state.song().width() * .425F + 5;
                     for (int s = -1; s <= 1; s += 2) {
                         fade(0, 26.5F, s * (half + 38), 13, 0, argb(0, .48F * songAlpha));
                         fade(s * half, 32.5F, s * 22, 1, 0, argb(SILVER, .48F * songAlpha));
@@ -287,11 +290,11 @@ public final class FinalDuelHud {
             end();
             if (hit < 0) return;
             if (panelAlpha > 0 && hit >= 20) {
-                side(-1, state.hasDuelists(), state.leftUuid(), state.leftName());
-                side(1, state.hasDuelists(), state.rightUuid(), state.rightName());
+                side(-1, state.hasDuelists(), state.left());
+                side(1, state.hasDuelists(), state.right());
             }
-            text("VS", 0, 0, vsSize, IVORY, alpha);
-            text(song, 0, 33, .85F, 0xA5B0C2, songAlpha);
+            text(state.versus(), 0, 0, vsSize, IVORY, alpha);
+            text(state.song(), 0, 33, .85F, 0xA5B0C2, songAlpha);
         }
 
         void panel(int s, boolean players) {
@@ -328,17 +331,17 @@ public final class FinalDuelHud {
             bar(s * (23 + slide), 6.5F, s*2, 7, 0, core);
         }
 
-        void side(int s, boolean players, UUID id, String name) {
-            String title = Component.translatable("event.noellesroles.final_duel.tag_" + (s < 0 ? "left" : "right")).getString();
+        void side(int s, boolean players, Side side) {
+            Label title = side.title();
             if (!players) {
-                text(title, s * (65 + slide), 0, Math.min(1.52F, 84F / font.width(title)), IVORY, panelAlpha);
+                text(title, s * (65 + slide), 0, Math.min(1.52F, 84F / title.width()), IVORY, panelAlpha);
                 return;
             }
-            float size = Math.min(1.32F, 69F / font.width(title));
-            text(title, s * (24 + slide + font.width(title) * size / 2), -7, size, IVORY, panelAlpha);
-            String clipped = clipName(font, name, 74);
-            text(clipped, s * (28 + slide + font.width(clipped) * .44F), 10, .88F, 0xBEB9C6, panelAlpha);
+            float size = Math.min(1.32F, 69F / title.width());
+            text(title, s * (24 + slide + title.width() * size / 2), -7, size, IVORY, panelAlpha);
+            text(side.name(), s * (28 + slide + side.name().width() * .44F), 10, .88F, 0xBEB9C6, panelAlpha);
 
+            UUID id = side.id();
             var connection = Minecraft.getInstance().getConnection();
             PlayerInfo info = connection == null ? null : connection.getPlayerInfo(id);
             PlayerSkin skin = info == null ? DefaultPlayerSkin.get(id) : info.getSkin();
@@ -357,14 +360,14 @@ public final class FinalDuelHud {
             }
         }
 
-        void text(String label, float x, float y, float scale, int color, float opacity) {
+        void text(Label label, float x, float y, float scale, int color, float opacity) {
             // 原版字体会把接近零的 alpha 当作未指定透明度。
             if (opacity < .016F) return;
             g.pose().pushPose();
             try {
-                g.pose().translate(x-font.width(label)*scale/2, y-4*scale, 0);
+                g.pose().translate(x-label.width()*scale/2, y-4*scale, 0);
                 g.pose().scale(scale, scale, 1);
-                g.drawString(font, label, 0, 0, argb(color, opacity), true);
+                g.drawString(font, label.text(), 0, 0, argb(color, opacity), true);
             } finally {
                 g.pose().popPose();
             }
@@ -412,9 +415,9 @@ public final class FinalDuelHud {
             }
         }
 
-        void backing(float size) {
+        void backing(float size, int width) {
             float h = 8 * size + 9;
-            float half = font.width("VS") * size / 2 + 5;
+            float half = width * size / 2 + 5;
             float x = -SLOPE * h / 2;
             bar(x-half, -h/2, 2*half, h, SLOPE*h, argb(BLACK, alpha));
             for (int s = -1; s <= 1; s += 2) {
