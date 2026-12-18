@@ -23,6 +23,7 @@ import org.agmas.noellesroles.init.*;
 import org.agmas.noellesroles.api.time.TimeRewind;
 import org.agmas.noellesroles.init.ModEventsRegister;
 import org.agmas.noellesroles.register.NRCommandRegister;
+import org.agmas.noellesroles.game.moment.FinalDuelManager;
 import org.agmas.noellesroles.game.moment.MomentManager;
 import org.agmas.noellesroles.register.NREventRegister;
 import org.agmas.noellesroles.role.ModRoles;
@@ -186,6 +187,7 @@ public class Noellesroles implements ModInitializer {
         // 初始化系统组件
         NRSounds.initialize();
         MomentManager.register();
+        FinalDuelManager.register();
         org.agmas.noellesroles.game.apocalypse.ApocalypseManager.register();
         org.agmas.noellesroles.game.transition.RoleTransitionRules.register();
         registerMaxRoleCount();

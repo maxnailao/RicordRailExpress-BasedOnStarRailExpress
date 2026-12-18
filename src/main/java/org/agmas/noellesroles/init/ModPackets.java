@@ -58,6 +58,9 @@ public class ModPackets {
         PayloadTypeRegistry.playS2C().register(GravityFlipS2CPacket.ID, GravityFlipS2CPacket.CODEC);
         PayloadTypeRegistry.playS2C().register(TimeRewindVisualS2CPacket.ID, TimeRewindVisualS2CPacket.CODEC);
         PayloadTypeRegistry.playS2C().register(MomentMusicS2CPacket.ID, MomentMusicS2CPacket.CODEC);
+        PayloadTypeRegistry.playS2C().register(FinalDuelBannerS2CPacket.ID, FinalDuelBannerS2CPacket.CODEC);
+        PayloadTypeRegistry.playC2S().register(FinalDuelSettingsC2SPacket.ID, FinalDuelSettingsC2SPacket.CODEC);
+        FinalDuelSettingsC2SPacket.register();
         // 音游：客户端结算分数上报
         PayloadTypeRegistry.playC2S().register(RhythmGameResultC2SPacket.ID,
                 RhythmGameResultC2SPacket.CODEC);

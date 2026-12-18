@@ -19,6 +19,7 @@ public class NRCommandRegister {
         ExtraItemsManagerCommand.register();
         GameUtilsCommand.register();
         MomentCommand.register();
+        FinalDuelCommand.register();
         PreWitchTestCommand.register();
         RoleTransitionPreviewCommand.register();
         LooseEndTestCommand.register();

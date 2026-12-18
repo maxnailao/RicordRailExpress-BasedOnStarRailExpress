@@ -31,8 +31,8 @@ import org.jetbrains.annotations.Nullable;
  * 服务端 {@code MomentManager} 裁决「当前应播放哪一条时刻音乐」并通过
  * {@link MomentMusicS2CPacket} 下发；本类保存该结果，并为每个带音乐的时刻注册一条
  * 循环环境音（{@link MyBackgroundAmbience}，自带循环与淡入淡出）。每条环境音的谓词
- * 仅为「当前时刻 == 自己」，因此同一时刻最多只有一条音乐在响——旧时刻音乐自动淡出、
- * 新时刻音乐自动淡入，时刻结束时下发 {@code -1}，全部谓词归假，音乐立即停止。
+ * 仅为「当前时刻 == 自己」，因此决斗切歌时由环境音自然过渡——旧时刻音乐自动淡出、
+ * 新时刻音乐自动淡入，时刻结束时下发 {@code -1}，全部谓词归假，音乐停止。
  * </p>
  */
 public final class MomentMusicClient {
@@ -67,7 +67,9 @@ public final class MomentMusicClient {
     }
 
     private static void select(Minecraft client, @Nullable MomentType next) {
-        if (current != next && current != null && current.hasMusic()) {
+        // 决斗切换交给环境音谓词淡入淡出，避免直接 stop 截断鼓点。
+        boolean duelTransition = (current != null && current.isFinalDuel()) || (next != null && next.isFinalDuel());
+        if (!duelTransition && current != next && current != null && current.hasMusic()) {
             client.getSoundManager().stop(current.music().getLocation(), current.source());
         }
         current = next;

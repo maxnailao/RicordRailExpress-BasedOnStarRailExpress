@@ -7,6 +7,8 @@ import org.agmas.noellesroles.Noellesroles;
 public class NRSounds {
 
     public static final SoundEventRegistrar registrar = new SoundEventRegistrar(Noellesroles.MOD_ID);
+    public static final SoundEvent FINAL_DUEL_YUAI_SIFENG = registrar.create("noellesroles.final_duel_yuai_sifeng");
+    public static final SoundEvent FINAL_DUEL_YUAI_DJ = registrar.create("noellesroles.final_duel_yuai_dj");
     public static final SoundEvent ARSONIST = registrar.create("noellesroles.arsonist");
     public static final SoundEvent APOCALYPSE_MOMENT = registrar.create("music.apocalypse_moment");
     public static final SoundEvent GAMBER_DEATH = registrar.create("noellesroles.gamber_died");
