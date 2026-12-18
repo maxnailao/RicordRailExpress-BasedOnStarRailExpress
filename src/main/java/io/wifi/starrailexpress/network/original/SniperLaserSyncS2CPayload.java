@@ -9,7 +9,7 @@ import org.jetbrains.annotations.NotNull;
 import java.util.UUID;
 
 /**
- * 服务端 → 全员客户端：广播某名狙击手是否处于开镜激光瞄准状态。
+ * 将开镜状态同步给正在追踪该狙击手的客户端。
  */
 public record SniperLaserSyncS2CPayload(UUID shooterId, boolean aiming) implements CustomPacketPayload {
     public static final Type<SniperLaserSyncS2CPayload> TYPE = new Type<>(SRE.id("sniper_laser_sync_s2c"));

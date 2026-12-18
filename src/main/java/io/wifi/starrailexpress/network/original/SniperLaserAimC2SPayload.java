@@ -2,15 +2,14 @@ package io.wifi.starrailexpress.network.original;
 
 import io.wifi.starrailexpress.SRE;
 import io.wifi.starrailexpress.content.item.SniperRifleItem;
-import io.wifi.starrailexpress.index.TMMItems;
 import net.fabricmc.fabric.api.event.lifecycle.v1.ServerTickEvents;
+import net.fabricmc.fabric.api.networking.v1.EntityTrackingEvents;
+import net.fabricmc.fabric.api.networking.v1.PlayerLookup;
 import net.fabricmc.fabric.api.networking.v1.ServerPlayConnectionEvents;
 import net.fabricmc.fabric.api.networking.v1.ServerPlayNetworking;
 import net.minecraft.network.FriendlyByteBuf;
 import net.minecraft.network.codec.StreamCodec;
 import net.minecraft.network.protocol.common.custom.CustomPacketPayload;
-import net.minecraft.server.MinecraftServer;
-import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.item.ItemStack;
 import org.jetbrains.annotations.NotNull;
@@ -53,22 +52,14 @@ public record SniperLaserAimC2SPayload(boolean aiming) implements CustomPacketPa
         }
         hooksRegistered = true;
 
-        ServerPlayConnectionEvents.JOIN.register((handler, sender, server) -> {
-            ServerPlayer joined = handler.getPlayer();
-            for (UUID activeId : AIMING_PLAYERS) {
-                ServerPlayer active = server.getPlayerList().getPlayer(activeId);
-                if (active != null && active.serverLevel() == joined.serverLevel() && isValidScopedSniper(active)) {
-                    ServerPlayNetworking.send(joined, new SniperLaserSyncS2CPayload(activeId, true));
-                }
+        EntityTrackingEvents.START_TRACKING.register((entity, viewer) -> {
+            if (entity instanceof ServerPlayer shooter && AIMING_PLAYERS.contains(shooter.getUUID())
+                    && isValidScopedSniper(shooter)) {
+                ServerPlayNetworking.send(viewer, new SniperLaserSyncS2CPayload(shooter.getUUID(), true));
             }
         });
-
-        ServerPlayConnectionEvents.DISCONNECT.register((handler, server) -> {
-            UUID id = handler.getPlayer().getUUID();
-            if (AIMING_PLAYERS.remove(id)) {
-                broadcastToAll(server, id, false);
-            }
-        });
+        ServerPlayConnectionEvents.DISCONNECT.register((handler, server) ->
+                AIMING_PLAYERS.remove(handler.getPlayer().getUUID()));
 
         ServerTickEvents.END_SERVER_TICK.register(server -> {
             if (AIMING_PLAYERS.isEmpty()) {
@@ -83,7 +74,7 @@ public record SniperLaserAimC2SPayload(boolean aiming) implements CustomPacketPa
                 ServerPlayer player = server.getPlayerList().getPlayer(id);
                 if (player == null || !isValidScopedSniper(player)) {
                     it.remove();
-                    broadcastToAll(server, id, false);
+                    if (player != null) syncTracking(player, false);
                 }
             }
         });
@@ -97,16 +88,9 @@ public record SniperLaserAimC2SPayload(boolean aiming) implements CustomPacketPa
         return SniperRifleItem.isSniperRifle(mainHand) && SniperRifleItem.hasScopeAttached(mainHand);
     }
 
-    private static void broadcastToLevel(ServerLevel level, UUID shooterId, boolean aiming) {
-        SniperLaserSyncS2CPayload packet = new SniperLaserSyncS2CPayload(shooterId, aiming);
-        for (ServerPlayer viewer : level.players()) {
-            ServerPlayNetworking.send(viewer, packet);
-        }
-    }
-
-    private static void broadcastToAll(MinecraftServer server, UUID shooterId, boolean aiming) {
-        SniperLaserSyncS2CPayload packet = new SniperLaserSyncS2CPayload(shooterId, aiming);
-        for (ServerPlayer viewer : server.getPlayerList().getPlayers()) {
+    private static void syncTracking(ServerPlayer shooter, boolean aiming) {
+        var packet = new SniperLaserSyncS2CPayload(shooter.getUUID(), aiming);
+        for (ServerPlayer viewer : PlayerLookup.tracking(shooter)) {
             ServerPlayNetworking.send(viewer, packet);
         }
     }
@@ -119,8 +103,8 @@ public record SniperLaserAimC2SPayload(boolean aiming) implements CustomPacketPa
                 UUID id = player.getUUID();
                 boolean nextState = payload.aiming() && isValidScopedSniper(player);
                 boolean changed = nextState ? AIMING_PLAYERS.add(id) : AIMING_PLAYERS.remove(id);
-                if (changed || !nextState) {
-                    broadcastToLevel(player.serverLevel(), id, nextState);
+                if (changed) {
+                    syncTracking(player, nextState);
                 }
             });
         }
