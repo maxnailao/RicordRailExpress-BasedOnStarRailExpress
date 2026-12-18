@@ -10,14 +10,19 @@ import com.tacz.guns.client.gameplay.LocalPlayerDataHolder;
 import com.tacz.guns.client.input.AimKey;
 import com.tacz.guns.client.input.ShootKey;
 import com.tacz.guns.config.client.KeyConfig;
+import io.wifi.starrailexpress.SRE;
 import net.fabricmc.api.EnvType;
 import net.fabricmc.api.Environment;
 import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents;
 import net.fabricmc.fabric.api.client.keybinding.v1.KeyBindingHelper;
+import net.fabricmc.fabric.api.resource.ResourceManagerHelper;
+import net.fabricmc.fabric.api.resource.ResourcePackActivationType;
+import net.fabricmc.loader.api.FabricLoader;
 import net.minecraft.client.KeyMapping;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.player.LocalPlayer;
 import net.minecraft.world.entity.player.Player;
+import org.agmas.noellesroles.compat.BlindnessCompat;
 import org.lwjgl.glfw.GLFW;
 
 /**
@@ -41,6 +46,13 @@ final class TaczXm20ClientBridge {
             return;
         }
         initialized = true;
+
+        // TaCZ 为主画面开启 DEPTH32F_STENCIL8，轮廓遮罩必须使用相同格式才能复制深度。
+        if (BlindnessCompat.isLoaded()) {
+            ResourceManagerHelper.registerBuiltinResourcePack(SRE.id("tacz_blindness"),
+                    FabricLoader.getInstance().getModContainer(SRE.MOD_ID).orElseThrow(),
+                    ResourcePackActivationType.ALWAYS_ENABLED);
+        }
 
         // 在 MouseHandler.onPress 的 Pre 阶段先行写入物理按下状态，
         // 保证紧接着 Post 阶段的 GunInputHandler -> AimKey.onAimPress() 读到正确的 isDown()
