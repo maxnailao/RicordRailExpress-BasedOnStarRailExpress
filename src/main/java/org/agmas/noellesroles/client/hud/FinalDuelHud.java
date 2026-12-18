@@ -11,6 +11,9 @@ import org.joml.Matrix4f;
 import org.lwjgl.opengl.GL11;
 import org.lwjgl.opengl.GL14;
 import io.wifi.starrailexpress.SREClientConfig;
+import io.wifi.starrailexpress.index.TMMSounds;
+import net.minecraft.client.resources.sounds.SimpleSoundInstance;
+import net.minecraft.sounds.SoundEvents;
 import io.wifi.starrailexpress.client.StatusBarHUD;
 import io.wifi.starrailexpress.event.client.OnGameFinishedClient;
 import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientWorldEvents;
@@ -34,20 +37,17 @@ import org.jetbrains.annotations.Nullable;
 
 import java.util.UUID;
 
-/** 最终决斗开场演出，曲名与对撞板同时退场。 */
+/** 最终决斗开场，斩裂分镜与曲名同步退场。 */
 public final class FinalDuelHud {
-    private static final int IMPACT = 260;
-    private static final int EXIT = 3200;
+    private static final int SLASH_HIT = 120;
+    private static final int OPEN = 360;
+    private static final int EXIT = 3250;
     private static final int END = 4000;
-    private static final int WHITE = 0xFFFFFF;
-    private static final int GOLD = 0xFFD27D;
-    private static final int ICE = 0x9AF2FF;
-    private static final int RED = 0xFF3B4E;
-    private static final int BLUE = 0x25B8FF;
-    private static final int WIDTH = 152;
-    private static final int HEIGHT = 52;
-    private static final int CUT = 24;
-    private static final int[] BOLT = {12, -2, 5, -8, 6, -5, 1, -11};
+    private static final float WIDTH = 148F, HEIGHT = 46F, GAP = 7F, SKEW = 16F;
+    private static final float SLOPE = -SKEW / HEIGHT;
+    private static final int BLACK = 0x07070B, IVORY = 0xF5F3EE, SILVER = 0xD2E8FF;
+    private static final int RED = 0xC42238, BLUE = 0x3CA9E0;
+    private static int soundStage;
 
     @Nullable
     private static BannerState banner;
@@ -81,6 +81,8 @@ public final class FinalDuelHud {
                             packet.rightUuid(),
                             packet.rightName(),
                             now);
+                    soundStage = 0;
+                    playSounds(context.client(), 0);
                 }));
         ClientPlayConnectionEvents.DISCONNECT.register((handler, client) -> client.execute(FinalDuelHud::clear));
         ClientWorldEvents.AFTER_CLIENT_WORLD_CHANGE.register((client, world) -> clear());
@@ -90,6 +92,22 @@ public final class FinalDuelHud {
 
     private static void clear() {
         banner = null;
+        soundStage = 0;
+    }
+
+    private static void playSounds(Minecraft mc, long elapsed) {
+        if (soundStage == 2) return;
+        var audio = mc.getSoundManager();
+        if (audio == null) return;
+        if (soundStage == 0) {
+            soundStage = 1;
+            audio.play(SimpleSoundInstance.forUI(TMMSounds.ITEM_KNIFE_PREPARE, 1.32F, 0.34F));
+        }
+        if (soundStage == 1 && elapsed >= SLASH_HIT) {
+            soundStage = 2;
+            audio.play(SimpleSoundInstance.forUI(TMMSounds.UI_PIANO_STINGER, 0.78F, 0.42F));
+            audio.play(SimpleSoundInstance.forUI(SoundEvents.PLAYER_ATTACK_SWEEP, 1.38F, 0.24F));
+        }
     }
 
     private static void render(GuiGraphics g) {
@@ -101,22 +119,18 @@ public final class FinalDuelHud {
             clear();
             return;
         }
+        playSounds(mc, elapsed);
         if (mc.options.hideGui) return;
 
         int screenW = g.guiWidth(), screenH = g.guiHeight();
-        int baseY = Math.max(StatusBarHUD.getInstance().getOccupiedBottomEdge() + 14, Math.round(screenH * 0.16F));
-        // 预留准星半径、震动和斜向退场的最大偏移。
-        float layoutScale = Math.min(1F, Math.min((screenW - 8) / 376F, (screenH / 2 - 9 - baseY) / 106F));
-        float exit = smooth((elapsed - EXIT) / (float) (END - EXIT));
-        float alpha = smooth(elapsed / 130F) * (1 - exit);
-        if (layoutScale <= 0 || alpha < 0.016F) return;
+        int baseY = Math.max(StatusBarHUD.getInstance().getOccupiedBottomEdge() + 14, Math.round(screenH * 0.14F));
+        float layoutScale = Math.min(1F, Math.min((screenW - 24F) / 360F, (screenH * 0.5F - 14F - baseY) / 76F));
+        if (layoutScale <= 0 || elapsed <= 0) return;
 
-        float hit = elapsed - IMPACT;
-        float shake = hit >= 0 && !SREClientConfig.instance().disableScreenShake ? 1 - unit(hit / 120) : 0;
-        float slide = (1 - easeOutCubic(elapsed / (float) IMPACT) + exit * exit)
-                * (screenW / (2 * layoutScale) + 12);
-        float lift = exit * 9;
-        g.flush();
+        float centerY = baseY + 34F * layoutScale;
+        float exit = smooth((elapsed - EXIT) / (float) (END - EXIT));
+        float hit = elapsed - SLASH_HIT;
+        float shake = hit >= 0 && !SREClientConfig.instance().disableScreenShake ? 1.4F * (1 - unit(hit / 110)) : 0;
         var shader = RenderSystem.getShader();
         float[] tint = RenderSystem.getShaderColor().clone();
         boolean blend = GL11.glIsEnabled(GL11.GL_BLEND);
@@ -128,12 +142,16 @@ public final class FinalDuelHud {
         int dstAlpha = GL11.glGetInteger(GL14.GL_BLEND_DST_ALPHA);
         g.pose().pushPose();
         try {
+            g.flush();
             RenderSystem.setShaderColor(1, 1, 1, 1);
-            g.fillGradient(0, 0, screenW, Math.min(baseY, 24), argb(0, alpha * 0.42F), 0);
-            g.pose().translate(screenW * 0.5F, baseY, 0);
+            Frame frame = new Frame(g, mc.font, elapsed, exit);
+            frame.atmosphere(screenW, screenH, centerY, layoutScale);
+            g.pose().translate(screenW * 0.5F, centerY, 0);
             g.pose().scale(layoutScale, layoutScale, 1);
-            g.pose().translate(shake * 2 * Mth.sin(hit * 0.21F), 47 + shake * Mth.cos(hit * 0.17F), 0);
-            new Frame(g, mc.font, elapsed, alpha).draw(state, slide, lift);
+            g.pose().translate(shake * Mth.sin(hit * .21F), shake * Mth.cos(hit * .21F), 0);
+            g.flush();
+            frame.draw(state);
+            g.flush();
         } finally {
             g.pose().popPose();
             RenderSystem.setShaderColor(tint[0], tint[1], tint[2], tint[3]);
@@ -149,22 +167,25 @@ public final class FinalDuelHud {
     private static final class Frame {
         final GuiGraphics g;
         final Font font;
-        final float time, alpha, hit, sweep;
-        final Matrix4f matrix;
+        final float time, alpha, hit, panelAlpha, songAlpha, slide;
+        Matrix4f matrix;
         BufferBuilder buffer;
 
-        Frame(GuiGraphics g, Font font, float time, float alpha) {
+        Frame(GuiGraphics g, Font font, float time, float exit) {
             this.g = g;
             this.font = font;
             this.time = time;
-            this.alpha = alpha;
-            hit = time - IMPACT;
-            sweep = -166 + 332 * unit((time - 820) / 820);
+            hit = time - SLASH_HIT;
+            alpha = 1 - exit;
+            panelAlpha = alpha * smooth(hit / 90);
+            songAlpha = alpha * smooth((time - 240) / 180);
+            slide = -34 * (1 - easeOutQuint(hit / (OPEN - SLASH_HIT)))
+                    + 4.5F * unit((time - OPEN) / (EXIT - OPEN)) - 8 * exit;
             matrix = g.pose().last().pose();
         }
 
         void begin() {
-            g.flush();
+            matrix = g.pose().last().pose();
             RenderSystem.enableBlend();
             RenderSystem.defaultBlendFunc();
             RenderSystem.disableDepthTest();
@@ -211,206 +232,193 @@ public final class FinalDuelHud {
             vertex(x, y+h, color);
         }
 
-        int ink(int rgb, float opacity) {
-            return argb(rgb, opacity * alpha);
+        void fade(float x, float y, float width, float height, float skew, int color) {
+            int clear = color & 0xFFFFFF;
+            band(x, y, width, height, skew, color, clear, clear, color);
         }
 
-        void draw(BannerState state, float slide, float lift) {
-            String left = Component.translatable("event.noellesroles.final_duel.tag_left").getString();
-            String right = Component.translatable("event.noellesroles.final_duel.tag_right").getString();
-            String song = Component.translatable("event.noellesroles.final_duel.subtitle",
-                    Component.translatable("event.noellesroles.final_duel." + state.track().id())).getString();
-            float half = Math.min(108, Math.max(49, font.width(song) / 2F + 20));
+        void atmosphere(int w, int h, float centerY, float scale) {
             begin();
-            int shade = ink(0x090A16, .74F);
-            bar(-91, -46-lift, 182, 19, 0, shade);
-            for (int s = -1; s <= 1; s += 2) {
-                band(s*91, -46-lift, s*64, 19, 0, shade, 0, 0, shade);
-            }
-            panel(-1, slide, lift, state.hasDuelists());
-            panel(1, slide, lift, state.hasDuelists());
-            if (hit >= 0) {
-                badge();
-                plaque(half, lift);
+            float opacity = alpha * smooth(time / SLASH_HIT);
+            int edge = Math.min(Math.round(h * .095F), 28);
+            int dark = argb(0x050509, opacity * .70F);
+            int silver = argb(SILVER, opacity * .10F);
+            band(0, 0, w, edge, 0, dark, dark, 0x050509, 0x050509);
+            band(0, h, w, -edge, 0, dark, dark, 0x050509, 0x050509);
+            bar(0, edge, w, 1, 0, silver);
+            bar(0, h-edge-1, w, 1, 0, silver);
+
+            float top = Math.max(0, centerY - HEIGHT * scale / 2 - 36);
+            float bottom = Math.min(h * .5F - 8, centerY + HEIGHT * scale / 2 + 42);
+            for (int i = 0; i < 20; i++) {
+                float length = 12 + i * 11 % 15;
+                float span = bottom - top - length;
+                if (span <= 0) break;
+                float pos = (time * .072F + span * (i * 37 % 101) / 101) % span;
+                float x = w * (.11F + .78F * ((i * 13 % 20) + .5F) / 20) - .22F * (pos - span / 2);
+                float y = top + pos;
+                float intensity = smooth(Math.min(pos, span - pos) / 14) * (.08F + .02F * (i * 5 % 9));
+                line(x, y, x - .22F * length, y + length, .85F + .1F * (i % 4),
+                        SILVER, argb(SILVER, opacity * intensity));
             }
             end();
-            side(-1, slide, lift, left, state.hasDuelists(), state.leftUuid(), state.leftName());
-            side(1, slide, lift, right, state.hasDuelists(), state.rightUuid(), state.rightName());
-            text(Component.translatable("event.noellesroles.final_duel.vs").getString(), 0, -36-lift, 1.45F, WHITE);
-            if (hit < 0) return;
-            text(song, -6, 40+lift, Math.min(1F, (2*half-32)/font.width(song)), WHITE);
-            float size = 2.15F + 0.85F * (1-smooth(hit/110)) - 0.14F * Mth.sin(unit(hit/220)*Mth.PI);
-            text("VS", 0, 2, size, 0x603211);
-            text("VS", -1.4F, 0, size, RED);
-            text("VS", 1.4F, 0, size, ICE);
-            text("VS", 0, 0, size, WHITE);
-            if (hit < 500 || Math.abs(sweep) < 132) {
-                begin();
-                if (hit < 500) burst(hit/500);
-                if (Math.abs(sweep) < 132) {
-                    bar(sweep, -44-lift, 5, 16, -7, ink(0xFFF2CB, 0.42F));
-                    if (Math.abs(sweep) < 19) bar(sweep+4, -10, 4, 20, -9, ink(WHITE, 0.52F));
+        }
+
+        void draw(BannerState state) {
+            String song = Component.translatable("event.noellesroles.final_duel.subtitle",
+                    Component.translatable("event.noellesroles.final_duel." + state.track().id())).getString();
+            float vsSize = 1.05F + .4F * (1 - smooth(hit / 140));
+            begin();
+            if (panelAlpha > 0) {
+                panel(-1, state.hasDuelists());
+                panel(1, state.hasDuelists());
+            }
+            slash();
+            if (hit >= 0) {
+                backing(vsSize);
+                if (songAlpha > 0) {
+                    float half = font.width(song) * .425F + 5;
+                    for (int s = -1; s <= 1; s += 2) {
+                        fade(0, 26.5F, s * (half + 38), 13, 0, argb(0, .48F * songAlpha));
+                        fade(s * half, 32.5F, s * 22, 1, 0, argb(SILVER, .48F * songAlpha));
+                    }
                 }
-                end();
             }
+            end();
+            if (hit < 0) return;
+            if (panelAlpha > 0 && hit >= 20) {
+                side(-1, state.hasDuelists(), state.leftUuid(), state.leftName());
+                side(1, state.hasDuelists(), state.rightUuid(), state.rightName());
+            }
+            text("VS", 0, 0, vsSize, IVORY, alpha);
+            text(song, 0, 33, .85F, 0xA5B0C2, songAlpha);
         }
 
-        void panel(int s, float slide, float lift, boolean players) {
-            int light = s < 0 ? GOLD : ICE;
-            int hot = s < 0 ? RED : BLUE;
-            float x = s*(26+slide), y = -HEIGHT/2F + s*lift;
-            float w = s*WIDTH, cut = -s*CUT;
-            int edge = ink(light, 1), rim = ink(hot, 1), clear = ink(hot, 0);
-            for (int i = 0; i <= 1; i++) {
-                float start = x+i*w, spread = s*(2*i-1)*7;
-                band(start, y, spread, HEIGHT, cut, rim, clear, clear, rim);
-                float row = y+i*HEIGHT, offset = x+i*cut;
-                band(offset, row, w, (2*i-1)*4, 0, ink(hot, .6F), rim, clear, clear);
-            }
-            band(x, y, w, HEIGHT, cut, ink(s < 0 ? 0xD73927 : 0x128FC2, 1),
-                    ink(s < 0 ? 0x481025 : 0x102D49, .98F), ink(0x080914, .98F),
-                    ink(s < 0 ? 0x56081C : 0x063359, 1));
-            band(x, y, w, 23, cut*23/HEIGHT, ink(light,.26F), ink(light,.08F), clear, clear);
-            for (int i = 0; i < 9; i++) {
-                float pos = (i*17 + 153 - time*.016F) % 153;
-                float intensity = unit(Math.min(pos, WIDTH-pos)/15);
-                bar(x+s*pos, y, s*Math.min(i%3 == 0 ? 6 : 1.5F, Math.max(0,WIDTH-pos)),
-                        HEIGHT, cut, ink(light, intensity*.14F));
-            }
-            bar(x, y, w, 1.4F, 0, edge);
-            bar(x+cut, y+HEIGHT, w, -1.4F, 0, rim);
-            bar(x, y, s*2, HEIGHT, cut, edge);
-            bar(x+w, y, -s*2, HEIGHT, cut, rim);
-            float inner = x+s*4;
-            bar(inner, y+3, w-s*11, 1, 0, rim);
-            bar(inner+cut+s*3, y+HEIGHT-4, w-s*11, 1, 0, edge);
-            bar(inner, y+3, s, HEIGHT-6, cut+s*3, rim);
-            bar(inner+w-s*11, y+3, s, HEIGHT-6, cut+s*3, edge);
+        void panel(int s, boolean players) {
+            // 展开时固定缝宽，外端和内容同步向外移动，避免两格穿过中轴。
+            float x = s * (GAP + Math.max(0, slide)) + SKEW / 2;
+            float y = -HEIGHT / 2;
+            float width = WIDTH + Math.min(0, slide);
+            int core = argb(s < 0 ? RED : BLUE, panelAlpha);
+            int edge = argb(s < 0 ? 0xDF485B : 0xB4ECFF, panelAlpha * .82F);
+            int inner = argb(s < 0 ? 0x14080D : 0x08121B, panelAlpha);
+            int outer = argb(0x08070C, panelAlpha);
+            float body = s * (width - 26);
+            band(x, y, body, HEIGHT, -SKEW, inner, outer, outer, inner);
+            fade(x + body, y, s * 26, HEIGHT, -SKEW, outer);
+            bar(x, y, s * 1.6F, HEIGHT, -SKEW, core);
+            fade(x, y, s * width, 1, SLOPE, edge);
+            fade(x - SKEW, -y, s * width, -1, -SLOPE, edge);
 
-            float node = s*90, top = -36-lift;
-            line(node, top, s*160, top, 4, ink(hot,.45F), clear);
-            line(node, top, s*160, top, 1.4F, edge, clear);
-            diamond(node, top, 5, 5, rim);
-            diamond(node, top, 3, 3, edge);
-
-            float cx = s*(133+slide), cy = s*lift;
-            if (players) {
-                bar(cx-19, cy-19, 38, 38, 0, edge);
-                bar(cx-18, cy-18, 36, 36, 0, ink(0x080915,1));
-                bar(cx-s*21, cy-21, s*10, 2, 0, ink(WHITE,1));
-                bar(cx-s*21, cy-21, s*2, 10, 0, ink(WHITE,1));
-                bar(s*(41+slide), cy+3, s*65, 14, -s*5, ink(0x060612,.68F));
-                bar(s*(41+slide), cy+3, s*2, 14, -s*5, edge);
-            } else {
-                diamond(cx, cy, 15, 19, edge);
-                diamond(cx, cy, 13, 17, ink(0x100E20,1));
-                diamond(cx, cy, 9, 12, rim);
-                diamond(cx, cy, 4, 10, edge);
-                diamond(cx, cy, 12, 2, edge);
-            }
-        }
-
-        void side(int s, float slide, float lift, String title, boolean players, UUID id, String name) {
-            int light = s < 0 ? GOLD : ICE;
-            float x = s*(72+slide), y = s*lift;
-            float center = s*50;
-            float size = Math.min(1.45F, 63F/font.width(title));
-            float start = center - font.width(title)*size/2;
-            for (int i = 0; i < title.length();) {
-                int next = title.offsetByCodePoints(i, 1);
-                String glyph = title.substring(i, next);
-                float width = font.width(glyph)*size;
-                float shine = 1-unit(Math.abs(start+width/2-sweep)/21);
-                int color = lerpRgb(light, s < 0 ? 0xFF874A : 0x48BFFF, i/(float)title.length());
-                text(glyph, start+width/2, -36-lift, size, lerpRgb(color, WHITE, shine));
-                start += width;
-                i = next;
-            }
+            float cx = s * (116 + slide);
             if (!players) {
-                text(title, s*(74+slide), y, Math.min(1.95F, 82F/font.width(title)), light);
+                for (int i = 0; i < 3; i++) {
+                    float h = 6 + i * 4;
+                    bar(cx + s * i * 5 - SLOPE * h / 2, -h / 2, 1, h, SLOPE * h,
+                            argb(SILVER, panelAlpha * .20F));
+                }
                 return;
             }
-            text(clipName(font, name, 63), x, y-8, 1.15F, WHITE);
-            text(title, x, y+10, Math.min(1F, 55F/font.width(title)), light);
+            bar(cx-17, -17, 34, 34, 0, core);
+            bar(cx-16, -16, 32, 32, 0, argb(0, panelAlpha));
+            for (int v = -1; v <= 1; v += 2) {
+                bar(cx+s*19, v*19, -s*5, -v, 0, edge);
+                bar(cx+s*19, v*19, -s, -v*5, 0, edge);
+            }
+            bar(s * (23 + slide), 6.5F, s*2, 7, 0, core);
+        }
+
+        void side(int s, boolean players, UUID id, String name) {
+            String title = Component.translatable("event.noellesroles.final_duel.tag_" + (s < 0 ? "left" : "right")).getString();
+            if (!players) {
+                text(title, s * (65 + slide), 0, Math.min(1.52F, 84F / font.width(title)), IVORY, panelAlpha);
+                return;
+            }
+            float size = Math.min(1.32F, 69F / font.width(title));
+            text(title, s * (24 + slide + font.width(title) * size / 2), -7, size, IVORY, panelAlpha);
+            String clipped = clipName(font, name, 74);
+            text(clipped, s * (28 + slide + font.width(clipped) * .44F), 10, .88F, 0xBEB9C6, panelAlpha);
+
             var connection = Minecraft.getInstance().getConnection();
             PlayerInfo info = connection == null ? null : connection.getPlayerInfo(id);
             PlayerSkin skin = info == null ? DefaultPlayerSkin.get(id) : info.getSkin();
-            RenderSystem.enableBlend();
-            RenderSystem.setShaderColor(1, 1, 1, alpha);
-            PlayerFaceRenderer.draw(g, skin, Math.round(s*(133+slide))-16, Math.round(y)-16, 32);
-            RenderSystem.setShaderColor(1, 1, 1, 1);
-            RenderSystem.disableBlend();
+            g.flush();
+            g.pose().pushPose();
+            try {
+                g.pose().translate(s * (116 + slide), 0, 0);
+                RenderSystem.enableBlend();
+                RenderSystem.defaultBlendFunc();
+                RenderSystem.setShaderColor(1, 1, 1, panelAlpha);
+                PlayerFaceRenderer.draw(g, skin, -15, -15, 30);
+            } finally {
+                RenderSystem.setShaderColor(1, 1, 1, 1);
+                RenderSystem.disableBlend();
+                g.pose().popPose();
+            }
         }
 
-        void text(String label, float x, float y, float scale, int color) {
+        void text(String label, float x, float y, float scale, int color, float opacity) {
+            // 原版字体会把接近零的 alpha 当作未指定透明度。
+            if (opacity < .016F) return;
             g.pose().pushPose();
             try {
                 g.pose().translate(x-font.width(label)*scale/2, y-4*scale, 0);
                 g.pose().scale(scale, scale, 1);
-                g.drawString(font, label, 0, 0, ink(color, 1), true);
+                g.drawString(font, label, 0, 0, argb(color, opacity), true);
             } finally {
                 g.pose().popPose();
             }
         }
 
-        void badge() {
-            diamond(0, 0, 28, 28, ink(0x91602A,1));
-            diamond(0, 0, 26, 26, ink(0x18101B,1));
-            diamond(0, 0, 22, 22, ink(0x553723,.8F));
-            float previous = BOLT[0];
-            for (int i = 1; i < BOLT.length; i++) {
-                float next = BOLT[i] + 2*Mth.sin((int)(time/60)*4.7F + i*8.2F);
-                float y = -32+i*9;
-                for (int s = -1; s <= 1; s += 2) {
-                    int color = s < 0 ? RED : BLUE;
-                    int glow = ink(color,.26F);
-                    line(previous+s*3, y-9, next+s*3, y, 9, glow, glow);
-                    int arc = ink(color,.84F);
-                    line(previous+s, y-9, next+s, y, 3, arc, arc);
-                }
-                int core = ink(WHITE,1);
-                line(previous, y-9, next, y, 1.6F, core, core);
-                diamond(next, y, 1, 1, core);
-                previous = next;
+        void slash() {
+            float reach = HEIGHT / 2 + 16;
+            if (time < 140) {
+                float tip = reach * (2 * unit(time / SLASH_HIT) - 1);
+                float sharp = smooth((time - 100) / 40);
+                line(-reach * SLOPE, -reach, tip * SLOPE, tip, 3.6F - 2.4F * sharp,
+                        SILVER, argb(0xFFFFFF, 1 - sharp));
             }
-            // 压暗字背处的电弧，避免白色电芯与 VS 的笔画连成一片。
-            diamond(0, 0, 24, 19, ink(0x1B1016, .9F));
+            if (hit < 0) return;
+            int core = argb(0xFFFFFF, alpha * .92F);
+            float pulse = .25F + .055F * Mth.sin(hit * .004F);
+            for (int s = -1; s <= 1; s += 2) {
+                int glow = argb(s < 0 ? 0x7A1022 : 0x164466, alpha * pulse);
+                float half = HEIGHT / 2;
+                fade(-half * SLOPE, -half, s * 9, HEIGHT, -SKEW, glow);
+                int clear = glow & 0xFFFFFF;
+                for (int v = -1; v <= 1; v += 2) {
+                    float y = v * half;
+                    band(y * SLOPE, y, s * 9, v * 16, v * 16 * SLOPE, glow, clear, clear, clear);
+                }
+            }
+            for (int s = -1; s <= 1; s += 2) {
+                float y = s * reach;
+                float mid = s * 18;
+                line(0, 0, SLOPE * mid, mid, 1.2F, core, core);
+                line(SLOPE * mid, mid, SLOPE * y, y, 1.2F, core, SILVER);
+            }
+            if (hit >= 340) return;
+            float t = hit / 340;
+            float travel = 1 - (1-t)*(1-t);
+            for (int s = -1; s <= 1; s += 2) {
+                float length = s * (28 + travel * 65);
+                line(0, 0, length, -.075F * length, 2.2F - t, argb(0xFFFFFF, .72F * (1-t)), SILVER);
+                for (int i = 0; i < 5; i++) {
+                    float x = s * (12 + (17 + i * 9) * travel);
+                    float y = (27 * Mth.sin(i * 2.4F + s)) * travel - 6 * t;
+                    float radius = .75F + (i * 3 % 4) * .15F;
+                    diamond(x, y, radius, radius, argb(s < 0 ? RED : 0xB4ECFF, (1-t) * .88F));
+                }
+            }
         }
 
-        void plaque(float half, float lift) {
-            float y = 31+lift;
-            int dark = ink(0x080B17,.96F);
-            bar(-half+5, y, half*2-10, 18, 0, dark);
+        void backing(float size) {
+            float h = 8 * size + 9;
+            float half = font.width("VS") * size / 2 + 5;
+            float x = -SLOPE * h / 2;
+            bar(x-half, -h/2, 2*half, h, SLOPE*h, argb(BLACK, alpha));
             for (int s = -1; s <= 1; s += 2) {
-                vertex(s*(half-5), y, dark);
-                vertex(s*half, y+9, dark);
-                vertex(s*(half-5), y+18, dark);
-                vertex(s*(half-5), y+9, dark);
-            }
-            int gold = ink(GOLD,1), ice = ink(ICE,1);
-            line(-half+5, y, half-5, y, 1.5F, gold, ice);
-            line(-half+5, y+18, half-5, y+18, 1, ink(RED,.75F), ink(BLUE,.75F));
-            for (int i = 0; i < 3; i++) {
-                float h = 6+4*Mth.sin(time*.021F+i*2);
-                bar(half-18+i*3, y+14-h, 2, h, 0, ice);
-            }
-        }
-
-        void burst(float t) {
-            float reach = easeOutCubic(t);
-            for (int s = -1; s <= 1; s += 2) {
-                int color = s < 0 ? RED : BLUE;
-                int light = s < 0 ? GOLD : ICE;
-                float flash = 1-unit(t*2.3F);
-                float length = s*(12+reach*168);
-                line(0, 0, length, 0, 10, ink(color,flash), ink(color,0));
-                line(0, 0, length, 0, 2, ink(WHITE,flash), ink(light,0));
-                for (int i = 0; i < 14; i++) {
-                    float dx = s*(31+i*9), dy = 39*Mth.sin(i*2.4F+s);
-                    float tail = Math.max(0, reach-.16F*(1-t));
-                    line(dx*tail, dy*tail, dx*reach+.1F*s, dy*reach, 1+i%3*.4F,
-                            ink(color,0), ink(light,1-t));
-                }
+                bar(x+s*half, -h/2, -s, h, SLOPE*h, argb(s < 0 ? RED : BLUE, alpha * .65F));
             }
         }
     }
@@ -436,16 +444,9 @@ public final class FinalDuelHud {
         return x * x * (3F - 2F * x);
     }
 
-    private static float easeOutCubic(float t) {
+    private static float easeOutQuint(float t) {
         float inv = 1F - unit(t);
-        return 1F - inv * inv * inv;
-    }
-
-    private static int lerpRgb(int c1, int c2, float t) {
-        int r = Mth.lerpInt(t, (c1 >> 16) & 0xFF, (c2 >> 16) & 0xFF);
-        int g = Mth.lerpInt(t, (c1 >> 8) & 0xFF, (c2 >> 8) & 0xFF);
-        int b = Mth.lerpInt(t, c1 & 0xFF, c2 & 0xFF);
-        return (r << 16) | (g << 8) | b;
+        return 1F - inv * inv * inv * inv * inv;
     }
 
     private static int argb(int rgb, float alpha) {
