@@ -162,7 +162,7 @@ dependencies {
     // TACZ-ForRicordRailExpress（定制裁剪版 TaCZ：移除爬行/近战/改装/多余按键，适配 XM-20）
     // Loom 开发环境不会自动展开本地 files() 模组的 META-INF/jars 嵌套依赖，
     // 这里在配置期按需把嵌套 jar 抽到 .gradle/tacz-nested-libs 挂载到开发运行时（不污染 libs/，正式服由本体自带）。
-    def taczJarFile = file("libs/TACZ-ForRicordRailExpress-1.0.2-rre.1+mc1.21.1.jar")
+    def taczJarFile = file("libs/TACZ-ForRicordRailExpress-1.0.2-rre.2+mc1.21.1.jar")
     def taczNestedDir = file(".gradle/tacz-nested-libs")
     def taczNestedNames = [
             "bcel-6.6.1.jar",

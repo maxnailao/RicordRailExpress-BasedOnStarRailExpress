@@ -8,6 +8,7 @@ import com.tacz.guns.api.event.common.GunFireEvent;
 import com.tacz.guns.api.event.common.GunReloadEvent;
 import com.tacz.guns.api.event.common.GunShootEvent;
 import com.tacz.guns.api.event.server.AmmoHitBlockEvent;
+import com.tacz.guns.api.event.server.GunSoundBroadcastEvent;
 import com.tacz.guns.api.item.IAttachment;
 import com.tacz.guns.api.item.IGun;
 import com.tacz.guns.api.item.attachment.AttachmentType;
@@ -16,6 +17,7 @@ import com.tacz.guns.api.item.builder.AttachmentItemBuilder;
 import com.tacz.guns.api.item.gun.FireMode;
 import com.tacz.guns.api.resource.ResourceManager;
 import com.tacz.guns.init.ModItems;
+import com.tacz.guns.sound.SoundManager;
 import io.wifi.starrailexpress.index.TMMSounds;
 import net.minecraft.sounds.SoundSource;
 import io.wifi.starrailexpress.SRE;
@@ -433,6 +435,17 @@ final class TaczXm20Bridge {
             if (event.getLevel() instanceof ServerLevel serverLevel
                     && event.getState().getBlock() instanceof TrainTargetBlock) {
                 TrainTargetBlock.onHit(serverLevel, event.getHitResult().getBlockPos());
+            }
+        });
+
+        // 5. 全图狙击枪声：通过 TACZ-ForRicordRailExpress 公开事件将 XM-20 开火枪声切换为同维度全图广播（无需 Mixin）
+        GunSoundBroadcastEvent.CALLBACK.register(event -> {
+            if (!TaczXm20Compat.XM20_GUN_ID.equals(event.getGunId())) {
+                return;
+            }
+            if (SoundManager.SHOOT_3P_SOUND.equals(event.getSoundName())
+                    || SoundManager.SILENCE_3P_SOUND.equals(event.getSoundName())) {
+                event.setGlobal(true);
             }
         });
     }
