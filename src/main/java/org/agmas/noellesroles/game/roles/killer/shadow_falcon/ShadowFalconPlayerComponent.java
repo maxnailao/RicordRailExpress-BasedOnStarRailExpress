@@ -336,8 +336,8 @@ public class ShadowFalconPlayerComponent implements RoleComponent, ServerTicking
         // 减少冷却时间
         if (this.cooldown > 0) {
             this.cooldown--;
-            // 每秒同步一次
-            if (this.cooldown % 20 == 0 || this.cooldown == 0) {
+            if (this.cooldown % 20 == 0
+                    && SREGameWorldComponent.KEY.get(player.level()).isRole(player, ModRoles.SHADOW_FALCON)) {
                 this.sync();
             }
         }
