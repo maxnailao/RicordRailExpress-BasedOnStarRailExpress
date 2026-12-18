@@ -3708,9 +3708,9 @@ public class RoleShopHandler {
         // 雪原猎手商店
         {
             var SNOW_HUNTER_SHOP = new ArrayList<ShopEntry>();
-            SNOW_HUNTER_SHOP.add(new ShopEntry(TMMItems.XM_20.getDefaultInstance(),100,ShopEntry.Type.WEAPON));
-            SNOW_HUNTER_SHOP.add(new ShopEntry(TMMItems.SCOPE.getDefaultInstance(), 100, ShopEntry.Type.TOOL));
-            SNOW_HUNTER_SHOP.add(new ShopEntry(TMMItems.MAGNUM_BULLET.getDefaultInstance(), 95, ShopEntry.Type.WEAPON));
+            SNOW_HUNTER_SHOP.add(new ShopEntry(io.wifi.starrailexpress.compat.tacz.TaczXm20Compat.createXm20Stack(), 100, ShopEntry.Type.WEAPON));
+            SNOW_HUNTER_SHOP.add(new ShopEntry(io.wifi.starrailexpress.compat.tacz.TaczXm20Compat.createXm20ScopeStack(), 100, ShopEntry.Type.TOOL));
+            SNOW_HUNTER_SHOP.add(new ShopEntry(io.wifi.starrailexpress.compat.tacz.TaczXm20Compat.createXm20AmmoStack(1), 95, ShopEntry.Type.WEAPON));
             ShopContent.customEntries.put(ModRoles.SNOW_HUNTER_ID, SNOW_HUNTER_SHOP);
             SNOW_HUNTER_SHOP.add(new ShopEntry(TMMItems.LOCKPICK.getDefaultInstance(), 80, ShopEntry.Type.TOOL));
         }

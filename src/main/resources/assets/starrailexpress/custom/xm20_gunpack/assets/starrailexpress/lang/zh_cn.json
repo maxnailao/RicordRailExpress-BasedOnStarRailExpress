@@ -1,0 +1,9 @@
+{
+  "pack.starrailexpress.xm20_gunpack.name": "RicordRailExpress XM-20 枪械包",
+  "pack.starrailexpress.xm20_gunpack.desc": "雪原猎手 XM-20 栓动狙击步枪（2 发弹匣式换弹 + 每次射击后拉栓 + 迷你侧置雷达 + 沉浸式倍镜）。",
+  "starrailexpress.gun.xm_20.name": "XM-20",
+  "starrailexpress.gun.xm_20.desc": "雪原猎手的改进型栓动狙击枪（2 发弹匣换弹、射后拉栓、射程 200 格，50 格以外命中无视护盾击毙）。",
+  "starrailexpress.ammo.magnum_bullet.name": "马格南子弹",
+  "starrailexpress.attachment.xm_20_scope.name": "XM-20 雪原沉浸式狙击镜（4x/8x）",
+  "starrailexpress.attachment.xm_20_scope.desc": "XM-20 专属沉浸式光学狙击镜，Shift+左键快捷装卸，开镜按 V 切换 4x/8x 倍率。"
+}

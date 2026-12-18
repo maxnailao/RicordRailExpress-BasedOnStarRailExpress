@@ -80,6 +80,15 @@ public record SniperShootPayload(Action action, int targetOrShooterId, @Nullable
                 return;
             ItemStack mainHandStack = player.getMainHandItem();
 
+            if (io.wifi.starrailexpress.compat.tacz.TaczXm20Compat.isTaczXm20(mainHandStack)) {
+                if (payload.action() == Action.INSTALL_SCOPE || payload.action() == Action.UNINSTALL_SCOPE) {
+                    io.wifi.starrailexpress.compat.tacz.TaczXm20Compat.handleServerScopeAction(
+                            player, mainHandStack, payload.action() == Action.INSTALL_SCOPE,
+                            isSnowHunterInSniperStance(player));
+                }
+                return;
+            }
+
             if (!SniperRifleItem.isSniperRifle(mainHandStack))
                 return;
             switch (payload.action()) {

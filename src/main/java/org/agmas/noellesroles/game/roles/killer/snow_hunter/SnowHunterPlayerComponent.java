@@ -123,12 +123,14 @@ public class SnowHunterPlayerComponent implements RoleComponent, ServerTickingCo
             return false;
         }
         for (ItemStack stack : player.getInventory().items) {
-            if (io.wifi.starrailexpress.content.item.SniperRifleItem.isSniperRifle(stack)) {
+            if (io.wifi.starrailexpress.content.item.SniperRifleItem.isSniperRifle(stack)
+                    || io.wifi.starrailexpress.compat.tacz.TaczXm20Compat.isTaczXm20(stack)) {
                 return true;
             }
         }
         for (ItemStack stack : player.getInventory().offhand) {
-            if (io.wifi.starrailexpress.content.item.SniperRifleItem.isSniperRifle(stack)) {
+            if (io.wifi.starrailexpress.content.item.SniperRifleItem.isSniperRifle(stack)
+                    || io.wifi.starrailexpress.compat.tacz.TaczXm20Compat.isTaczXm20(stack)) {
                 return true;
             }
         }

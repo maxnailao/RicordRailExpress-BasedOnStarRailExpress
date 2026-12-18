@@ -126,6 +126,9 @@ public class SniperLaserDotRenderer {
         if (player == null || !player.isAlive() || player.isSpectator()) {
             return false;
         }
+        if (io.wifi.starrailexpress.compat.tacz.TaczXm20Compat.isAimingTaczXm20(player)) {
+            return true;
+        }
         Minecraft client = Minecraft.getInstance();
         boolean aiming = (client != null && player == client.player)
                 ? ScopeOverlayRenderer.isWantScoped()
@@ -145,7 +148,8 @@ public class SniperLaserDotRenderer {
         }
 
         boolean localAiming = ScopeOverlayRenderer.isWantScoped();
-        if (!localAiming && REMOTE_AIMING_PLAYERS.isEmpty()) {
+        boolean taczLoaded = io.wifi.starrailexpress.compat.tacz.TaczXm20Compat.isLoaded();
+        if (!localAiming && REMOTE_AIMING_PLAYERS.isEmpty() && !taczLoaded) {
             return;
         }
 
@@ -153,17 +157,20 @@ public class SniperLaserDotRenderer {
         List<LaserTrace> traces = new ArrayList<>();
 
         for (Player shooter : level.players()) {
-            boolean isLocal = shooter == client.player;
-            boolean aiming = isLocal ? localAiming : REMOTE_AIMING_PLAYERS.contains(shooter.getUUID());
-            if (!aiming) {
-                continue;
-            }
             if (!shooter.isAlive() || shooter.isSpectator()) {
                 continue;
             }
-            ItemStack mainHand = shooter.getMainHandItem();
-            if (!SniperRifleItem.isSniperRifle(mainHand) || !SniperRifleItem.hasScopeAttached(mainHand)) {
-                continue;
+            boolean isLocal = shooter == client.player;
+            boolean taczAiming = taczLoaded && io.wifi.starrailexpress.compat.tacz.TaczXm20Compat.isAimingTaczXm20(shooter);
+            if (!taczAiming) {
+                boolean aiming = isLocal ? localAiming : REMOTE_AIMING_PLAYERS.contains(shooter.getUUID());
+                if (!aiming) {
+                    continue;
+                }
+                ItemStack mainHand = shooter.getMainHandItem();
+                if (!SniperRifleItem.isSniperRifle(mainHand) || !SniperRifleItem.hasScopeAttached(mainHand)) {
+                    continue;
+                }
             }
 
             LaserTrace trace = traceLaser(level, shooter, partialTick, isLocal);

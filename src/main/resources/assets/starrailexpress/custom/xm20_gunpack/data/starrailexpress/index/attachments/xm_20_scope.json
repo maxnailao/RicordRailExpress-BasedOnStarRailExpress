@@ -1,0 +1,8 @@
+{
+  "name": "starrailexpress.attachment.xm_20_scope.name",
+  "display": "starrailexpress:xm_20_scope_display",
+  "data": "starrailexpress:xm_20_scope_data",
+  "tooltip": "starrailexpress.attachment.xm_20_scope.desc",
+  "type": "scope",
+  "sort": 1
+}

@@ -1,0 +1,6 @@
+{
+  "name": "starrailexpress.ammo.magnum_bullet.name",
+  "display": "starrailexpress:magnum_bullet_display",
+  "stack_size": 16,
+  "sort": 1
+}

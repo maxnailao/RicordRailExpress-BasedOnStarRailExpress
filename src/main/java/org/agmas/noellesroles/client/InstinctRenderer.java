@@ -1462,9 +1462,11 @@ public class InstinctRenderer {
                     if (SREClient.gameComponent.isRole(self, ModRoles.SNOW_HUNTER)) {
                         var snowComp = ModComponents.SNOW_HUNTER.maybeGet(self).orElse(null);
                         boolean skillActive = snowComp != null && snowComp.isSkillActive();
-                        boolean scopedInSniperStance = snowComp != null && snowComp.isSniperStance()
-                                && io.wifi.starrailexpress.client.gui.ScopeOverlayRenderer.isInScopeView()
+                        boolean scopedLegacy = io.wifi.starrailexpress.client.gui.ScopeOverlayRenderer.isInScopeView()
                                 && io.wifi.starrailexpress.content.item.SniperRifleItem.isSniperRifle(self.getMainHandItem());
+                        boolean scopedTacz = io.wifi.starrailexpress.compat.tacz.TaczXm20Compat.isAimingTaczXm20(self);
+                        boolean scopedInSniperStance = snowComp != null && snowComp.isSniperStance()
+                                && (scopedLegacy || scopedTacz);
 
                         if (scopedInSniperStance) {
                             if (target_role != null && SREClient.gameComponent.isKillerTeamRole(target_role)) {

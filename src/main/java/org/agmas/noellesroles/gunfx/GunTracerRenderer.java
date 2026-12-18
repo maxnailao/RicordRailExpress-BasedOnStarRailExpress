@@ -145,8 +145,12 @@ public final class GunTracerRenderer {
                 style = STYLE_ROAR;
             } else if (XueyujihaiSkinHandler.hasSkinEquipped(p, held)) {
                 style = STYLE_THORN;
-            } else if (io.wifi.starrailexpress.content.item.SniperRifleItem.isSniperRifle(held)) {
+            } else if (io.wifi.starrailexpress.content.item.SniperRifleItem.isSniperRifle(held)
+                    || io.wifi.starrailexpress.compat.tacz.TaczXm20Compat.isTaczXm20(held)) {
                 style = STYLE_SNIPER;
+                if (io.wifi.starrailexpress.compat.tacz.TaczXm20Compat.isTaczXm20(held)) {
+                    snowAccent = true;
+                }
             }
         }
 

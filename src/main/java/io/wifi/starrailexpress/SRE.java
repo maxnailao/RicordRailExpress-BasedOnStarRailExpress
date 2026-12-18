@@ -86,6 +86,8 @@ public class SRE extends StarRailExpressID implements ModInitializer {
         // 必须在任何实体构造前完成帽子/背饰实体数据 ID 分配，否则首个玩家（如 FakePlayer）构造时数组越界崩溃
         io.wifi.starrailexpress.util.PlayerHatSync.ensureInitialized();
         io.wifi.starrailexpress.util.PlayerBackSync.ensureInitialized();
+        // TaCZ-Refabricated 适配：注册内置 XM-20 栓动狙击枪包及玩法事件钩子
+        io.wifi.starrailexpress.compat.tacz.TaczXm20Compat.init();
         CustomMotdManager.init();
         initConfig();
         initConstants();

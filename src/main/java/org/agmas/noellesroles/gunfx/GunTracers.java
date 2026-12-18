@@ -223,7 +223,8 @@ public final class GunTracers {
      * （对应各枪客户端 {@code getGunTarget} 的射线检测距离）。
      */
     public static double rangeFor(ItemStack gun) {
-        if (io.wifi.starrailexpress.content.item.SniperRifleItem.isSniperRifle(gun)) {
+        if (io.wifi.starrailexpress.content.item.SniperRifleItem.isSniperRifle(gun)
+                || io.wifi.starrailexpress.compat.tacz.TaczXm20Compat.isTaczXm20(gun)) {
             return 200.0D;
         }
         if (gun.is(ModItems.PATROLLER_REVOLVER)) {

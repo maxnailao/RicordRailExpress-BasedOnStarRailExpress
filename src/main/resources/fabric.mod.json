@@ -341,7 +341,8 @@
     "sodium": "*",
     "sodium-extra": "*",
     "blindness": "*",
-    "ricord_skins": "*"
+    "ricord_skins": "*",
+    "tacz": "*"
   },
   "conflicts": {
     "customskinloader": "*"

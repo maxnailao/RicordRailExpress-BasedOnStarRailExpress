@@ -243,6 +243,7 @@ public class SREClient implements ClientModInitializer {
 
     @Override
     public void onInitializeClient() {
+        io.wifi.starrailexpress.compat.tacz.TaczXm20Compat.initClient();
         io.wifi.starrailexpress.client.tutorial.FirstJoinTutorialClient.register();
         io.wifi.starrailexpress.network.prob.ProbabilityScreen.register();
         io.wifi.starrailexpress.client.gui.endfield.EndfieldMenuRenderer.registerLifecycle();

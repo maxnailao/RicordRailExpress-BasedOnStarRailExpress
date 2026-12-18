@@ -128,6 +128,34 @@ public class MouseHandlerMixin {
             
             // 只处理狙击枪
             if (!SniperRifleItem.isSniperRifle(mainHandStack)) {
+                // TaCZ 版 XM-20：保留 Shift + 左键 快捷装卸倍镜（替代 TaCZ 改装键 Z）
+                if (io.wifi.starrailexpress.compat.tacz.TaczXm20Compat.isTaczXm20(mainHandStack)) {
+                    boolean shiftDown = player.isShiftKeyDown()
+                            || client.options.keyShift.isDown()
+                            || (mods & GLFW.GLFW_MOD_SHIFT) != 0;
+                    if (shiftDown) {
+                        boolean inStance = org.agmas.noellesroles.client.SnowHunterCamouflageManager.isInSniperStance(player);
+                        boolean cd = player.getCooldowns().isOnCooldown(mainHandStack.getItem());
+                        if (!cd || inStance) {
+                            if (io.wifi.starrailexpress.compat.tacz.TaczXm20Compat.hasTaczScopeAttached(mainHandStack)) {
+                                ClientPlayNetworking.send(new SniperShootPayload(SniperShootPayload.Action.UNINSTALL_SCOPE, player.getId()));
+                                if (!cd) {
+                                    player.getCooldowns().addCooldown(mainHandStack.getItem(), 20);
+                                }
+                                ci.cancel();
+                                return;
+                            } else if (io.wifi.starrailexpress.compat.tacz.TaczXm20Compat.hasScopeItemInInventory(player)) {
+                                ClientPlayNetworking.send(new SniperShootPayload(SniperShootPayload.Action.INSTALL_SCOPE, player.getId()));
+                                if (!cd) {
+                                    player.getCooldowns().addCooldown(mainHandStack.getItem(), 20);
+                                }
+                                ci.cancel();
+                                return;
+                            }
+                        }
+                    }
+                    return;
+                }
                 CustomItemData customGun = CustomItemLoader.getData(mainHandStack);
                 if (customGun != null && customGun.kind() == CustomItemData.Kind.GUN
                         && customGun.fireButton() == CustomItemData.FireButton.LEFT) {
