@@ -186,8 +186,22 @@ public final class FinalDuelManager {
         var game = SREGameWorldComponent.KEY.get(level);
         var alive = survivorPlayers(level, game);
         if (alive.size() == 2) {
-            ServerPlayer left = alive.getFirst();
-            ServerPlayer right = alive.getLast();
+            ServerPlayer a = alive.getFirst();
+            ServerPlayer b = alive.getLast();
+            boolean swap = false;
+            try {
+                SRERole roleA = game.getRole(a);
+                SRERole roleB = game.getRole(b);
+                if (roleA != null && roleB != null) {
+                    boolean killerA = roleA.isKillerTeam();
+                    boolean killerB = roleB.isKillerTeam();
+                    swap = killerA != killerB ? killerB : passenger(roleA) && !passenger(roleB);
+                }
+            } catch (RuntimeException | LinkageError ignored) {
+                // 角色无法读取时沿用存活列表的 UUID 顺序。
+            }
+            ServerPlayer left = swap ? b : a;
+            ServerPlayer right = swap ? a : b;
             return new FinalDuelBannerS2CPacket(
                     track.ordinal(),
                     true,
