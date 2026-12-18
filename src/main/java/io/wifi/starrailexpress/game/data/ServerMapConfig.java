@@ -114,6 +114,14 @@ public class ServerMapConfig {
                 MapConfig loadedConfig = gson.fromJson(reader, MapConfig.class);
                 if (loadedConfig != null && loadedConfig.getMaps() != null) {
                     config.maps = loadedConfig.getMaps();
+                    int before = config.maps.size();
+                    config.maps.removeIf(entry -> !MapEntry.hasValidId(entry));
+                    if (config.maps.size() != before) {
+                        SRE.LOGGER.warn("Skipped {} map entries with invalid IDs in {}", before - config.maps.size(), configPath);
+                    }
+                    for (MapEntry entry : config.maps) {
+                        if (entry.gameModes != null) entry.gameModes.removeIf(java.util.Objects::isNull);
+                    }
                     return config;
                 }
             } catch (IOException e) {

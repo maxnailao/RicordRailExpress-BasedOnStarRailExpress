@@ -225,9 +225,10 @@ public record MapDisplayInfo(
             buf.writeVarInt(0);
             return;
         }
-        buf.writeVarInt(list.size());
-        for (String s : list) {
-            buf.writeUtf(clampUtf(s, MAX_STRING_CHARS), MAX_STRING_CHARS);
+        int size = Math.min(list.size(), MAX_LIST);
+        buf.writeVarInt(size);
+        for (int i = 0; i < size; i++) {
+            buf.writeUtf(clampUtf(list.get(i), MAX_STRING_CHARS), MAX_STRING_CHARS);
         }
     }
 
@@ -247,11 +248,12 @@ public record MapDisplayInfo(
     }
 
     /** 写入前截断：writeUtf 超长会抛异常，服务端不该因为一条超长文案发不出包。 */
-    private static String clampUtf(String value, int max) {
+    static String clampUtf(String value, int max) {
         if (value == null) {
             return "";
         }
-        return value.length() <= max ? value : value.substring(0, max);
+        if (value.length() <= max) return value;
+        return value.substring(0, Character.isHighSurrogate(value.charAt(max - 1)) ? max - 1 : max);
     }
 
     private static String orEmpty(String value) {

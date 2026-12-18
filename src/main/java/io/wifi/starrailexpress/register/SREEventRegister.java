@@ -28,7 +28,6 @@ import io.wifi.starrailexpress.tutorial.TutorialGameMode;
 import net.exmo.sre.sync.MysqlPlayerDataStore;
 import net.fabricmc.fabric.api.entity.event.v1.EntitySleepEvents;
 import net.fabricmc.fabric.api.entity.event.v1.ServerEntityWorldChangeEvents;
-import net.fabricmc.fabric.api.entity.event.v1.ServerPlayerEvents;
 import net.fabricmc.fabric.api.event.lifecycle.v1.ServerLifecycleEvents;
 import net.fabricmc.fabric.api.event.lifecycle.v1.ServerTickEvents;
 import net.fabricmc.fabric.api.networking.v1.ServerPlayConnectionEvents;
@@ -289,12 +288,6 @@ public class SREEventRegister {
             io.wifi.starrailexpress.content.minigame.mahjong.MahjongSessionManager.INSTANCE.handleLeave(handler.player);
             io.wifi.starrailexpress.content.minigame.doudizhu.DoudizhuSessionManager.INSTANCE.handleLeave(handler.player);
             io.wifi.starrailexpress.content.minigame.gomoku.GomokuSessionManager.INSTANCE.handleLeave(handler.player);
-        });
-    }
-
-    public static void registerPlayerCopyEvent() {
-        ServerPlayerEvents.COPY_FROM.register((oldPlayer, newPlayer, alive) -> {
-            SyncMapConfigPayload.sendToPlayer(newPlayer);
         });
     }
 }

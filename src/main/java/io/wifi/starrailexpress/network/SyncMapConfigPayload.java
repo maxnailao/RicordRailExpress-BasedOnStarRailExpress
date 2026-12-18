@@ -2,6 +2,7 @@ package io.wifi.starrailexpress.network;
 
 import io.wifi.starrailexpress.SRE;
 import io.wifi.starrailexpress.game.data.MapConfig;
+import io.wifi.starrailexpress.game.data.MapConfig.MapEntry;
 import io.wifi.starrailexpress.game.data.ServerMapConfig;
 import net.fabricmc.api.EnvType;
 import net.fabricmc.api.Environment;
@@ -17,59 +18,60 @@ import net.minecraft.server.level.ServerPlayer;
 import java.util.ArrayList;
 import java.util.List;
 
-public record SyncMapConfigPayload(List<MapConfig.MapEntry> maps) implements CustomPacketPayload {
+public record SyncMapConfigPayload(List<MapEntry> maps, int offset, boolean last) implements CustomPacketPayload {
     public static final Type<SyncMapConfigPayload> ID = new Type<>(ResourceLocation.fromNamespaceAndPath(SRE.MOD_ID, "sync_map_config"));
-    public static final StreamCodec<FriendlyByteBuf, SyncMapConfigPayload> CODEC = StreamCodec.ofMember(SyncMapConfigPayload::encode, SyncMapConfigPayload::decode);
+    public static final StreamCodec<FriendlyByteBuf, SyncMapConfigPayload> CODEC =
+            StreamCodec.ofMember(SyncMapConfigPayload::encode, SyncMapConfigPayload::decode);
 
-    public static SyncMapConfigPayload decode(FriendlyByteBuf buf) {
-        int size = buf.readInt();
-        if (size < 0) size = 0;
-        if (size > 500) size = 500; // 安全上限，防止损坏/恶意数据导致OOM
-        List<MapConfig.MapEntry> maps = new ArrayList<>();
-        
-        for (int i = 0; i < size; i++) {
-            String id = buf.readUtf(256);
-            String displayName = buf.readUtf(256);
-            String description = buf.readUtf(1024);
-            boolean canSelect = buf.readBoolean();
-            String color = buf.readUtf(64);
-            
-            MapConfig.MapEntry entry = new MapConfig.MapEntry();
-            entry.id = id;
-            entry.displayName = displayName;
-            entry.description = description;
-            entry.canSelect = canSelect;
-            entry.color = color;
-            
-            maps.add(entry);
+    // 即使每个字符占 3 字节，一批也小于 1 MiB。普通列表只发送一包。
+    private static final int BATCH_SIZE = 128;
+    private static final int MAX_NAME = 256;
+    private static final int MAX_DESCRIPTION = 1024;
+    private static final int MAX_COLOR = 64;
+
+    static List<SyncMapConfigPayload> batches(List<MapEntry> entries) {
+        List<MapEntry> maps = entries.stream().filter(MapEntry::hasValidId).toList();
+        if (maps.isEmpty()) return List.of(new SyncMapConfigPayload(List.of(), 0, true));
+        List<SyncMapConfigPayload> result = new ArrayList<>();
+        for (int start = 0; start < maps.size(); start += BATCH_SIZE) {
+            int end = Math.min(start + BATCH_SIZE, maps.size());
+            result.add(new SyncMapConfigPayload(maps.subList(start, end), start, end == maps.size()));
         }
-        
-        return new SyncMapConfigPayload(maps);
+        return result;
     }
 
-    public static void encode(SyncMapConfigPayload payload, FriendlyByteBuf buf) {
-        List<MapConfig.MapEntry> list = payload.maps() != null ? payload.maps() : List.of();
-        buf.writeInt(list.size());
-
-        for (MapConfig.MapEntry map : list) {
-            if (map == null) {
-                buf.writeUtf("", 256);
-                buf.writeUtf("", 256);
-                buf.writeUtf("", 1024);
-                buf.writeBoolean(false);
-                buf.writeUtf("0xFFFFFFFF", 64);
-                continue;
-            }
-            String id = map.getId();
-            String displayName = map.getDisplayName();
-            String description = map.getDescription();
-            String color = map.getColorStr();
-            buf.writeUtf(id != null ? id : "", 256);
-            buf.writeUtf(displayName != null ? displayName : "", 256);
-            buf.writeUtf(description != null ? description : "", 1024);
+    private void encode(FriendlyByteBuf buf) {
+        buf.writeInt(maps.size());
+        for (MapEntry map : maps) {
+            buf.writeUtf(map.getId(), MapEntry.MAX_ID_CHARS);
+            buf.writeUtf(MapDisplayInfo.clampUtf(map.getDisplayName(), MAX_NAME), MAX_NAME);
+            buf.writeUtf(MapDisplayInfo.clampUtf(map.getDescription(), MAX_DESCRIPTION), MAX_DESCRIPTION);
             buf.writeBoolean(map.canSelect);
-            buf.writeUtf(color != null ? color : "0xFFFFFFFF", 64);
+            buf.writeUtf(MapDisplayInfo.clampUtf(map.getColorStr(), MAX_COLOR), MAX_COLOR);
         }
+        if (offset != 0 || !last) {
+            buf.writeVarInt(offset);
+            buf.writeBoolean(last);
+        }
+    }
+
+    private static SyncMapConfigPayload decode(FriendlyByteBuf buf) {
+        int size = buf.readInt();
+        if (size < 0 || size > buf.readableBytes() / 5) {
+            throw new io.netty.handler.codec.DecoderException("Invalid map count: " + size);
+        }
+        List<MapEntry> maps = new ArrayList<>(size);
+        for (int i = 0; i < size; i++) {
+            MapEntry entry = new MapEntry();
+            entry.id = buf.readUtf(MapEntry.MAX_ID_CHARS);
+            entry.displayName = buf.readUtf(MAX_NAME);
+            entry.description = buf.readUtf(MAX_DESCRIPTION);
+            entry.canSelect = buf.readBoolean();
+            entry.color = buf.readUtf(MAX_COLOR);
+            maps.add(entry);
+        }
+        return buf.isReadable() ? new SyncMapConfigPayload(maps, buf.readVarInt(), buf.readBoolean())
+                : new SyncMapConfigPayload(maps, 0, true);
     }
 
     @Override
@@ -78,23 +80,29 @@ public record SyncMapConfigPayload(List<MapConfig.MapEntry> maps) implements Cus
     }
 
     public static void sendToPlayer(ServerPlayer player) {
-        SyncMapConfigPayload payload = new SyncMapConfigPayload(ServerMapConfig.getInstance(player.getServer()).getMaps());
-        ServerPlayNetworking.send(player, payload);
+        for (var batch : batches(ServerMapConfig.getInstance(player.server).getMaps())) {
+            ServerPlayNetworking.send(player, batch);
+        }
     }
 
     public static void sendToAllPlayers() {
-        SyncMapConfigPayload payload = new SyncMapConfigPayload(ServerMapConfig.getInstance(SRE.SERVER).getMaps());
-        PlayerLookup.all(SRE.SERVER).forEach(player -> ServerPlayNetworking.send(player, payload));
+        var batches = batches(ServerMapConfig.getInstance(SRE.SERVER).getMaps());
+        for (ServerPlayer player : PlayerLookup.all(SRE.SERVER)) {
+            for (var batch : batches) ServerPlayNetworking.send(player, batch);
+        }
     }
 
     @Environment(EnvType.CLIENT)
     public static void registerReceiver() {
+        List<MapEntry> pending = new ArrayList<>();
         ClientPlayNetworking.registerGlobalReceiver(ID, (payload, context) -> {
-            // 在客户端主线程上更新地图配置
-            context.client().execute(() -> {
-                // 更新客户端地图配置实例
-                MapConfig.getInstance().maps = payload.maps();
-            });
+            if (payload.offset == 0) pending.clear();
+            if (payload.offset != pending.size()) return;
+            pending.addAll(payload.maps);
+            if (payload.last) {
+                MapConfig.getInstance().maps = List.copyOf(pending);
+                pending.clear();
+            }
         });
     }
 }

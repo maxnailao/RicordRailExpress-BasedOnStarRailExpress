@@ -40,7 +40,6 @@ public record ShowSelectedMapUIPayload(List<String> candidateIds) implements Cus
     /** 包格式魔数（与 {@code MapIntroSyncPayload} 同一套思路）：对不上就当空候选忽略，绝不断开连接。 */
     private static final int MAGIC = 0x4D494E32;
     private static final int MAX_IDS = 1024;
-    private static final int MAX_ID_CHARS = 256;
 
     public ShowSelectedMapUIPayload(FriendlyByteBuf buffer) {
         this(readIds(buffer));
@@ -51,7 +50,7 @@ public record ShowSelectedMapUIPayload(List<String> candidateIds) implements Cus
         List<String> ids = new ArrayList<>();
         if (entries != null) {
             for (MapConfig.MapEntry entry : entries) {
-                if (entry != null && entry.id != null && !entry.id.isBlank()) {
+                if (MapConfig.MapEntry.hasValidId(entry)) {
                     ids.add(entry.id);
                 }
             }
@@ -62,11 +61,11 @@ public record ShowSelectedMapUIPayload(List<String> candidateIds) implements Cus
     private void write(FriendlyByteBuf buffer) {
         buffer.writeInt(MAGIC);
         List<String> safeIds = candidateIds == null ? List.of() : candidateIds;
-        buffer.writeVarInt(safeIds.size());
-        for (String id : safeIds) {
-            String safeId = id == null ? "" : id;
-            buffer.writeUtf(safeId.length() <= MAX_ID_CHARS ? safeId : safeId.substring(0, MAX_ID_CHARS),
-                    MAX_ID_CHARS);
+        int size = Math.min(safeIds.size(), MAX_IDS);
+        buffer.writeVarInt(size);
+        for (int i = 0; i < size; i++) {
+            buffer.writeUtf(MapDisplayInfo.clampUtf(safeIds.get(i), MapConfig.MapEntry.MAX_ID_CHARS),
+                    MapConfig.MapEntry.MAX_ID_CHARS);
         }
     }
 
@@ -82,7 +81,7 @@ public record ShowSelectedMapUIPayload(List<String> candidateIds) implements Cus
                 if (buffer.readableBytes() <= 0) {
                     break;
                 }
-                String id = buffer.readUtf(MAX_ID_CHARS);
+                String id = buffer.readUtf(MapConfig.MapEntry.MAX_ID_CHARS);
                 if (!id.isBlank()) {
                     ids.add(id);
                 }
