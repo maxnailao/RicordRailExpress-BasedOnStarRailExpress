@@ -151,6 +151,8 @@ public final class MenuHubScreen extends Screen {
                 this::openYurenYaTutorial);
         add(result, "client_options", "客户端选项", MenuAction.OPTIONS, true,
                 () -> minecraft.setScreen(SREClientConfig.HANDLER.generateGui().generateScreen(this)));
+        add(result, "gameplay_tips", gameplayTipsLabel(), MenuAction.OPTIONS, true,
+                this::toggleGameplayTips);
         boolean operator = minecraft.player != null && minecraft.player.hasPermissions(2);
         add(result, "game_management", "游戏管理", MenuAction.BUGS, operator,
                 operator ? () -> minecraft.setScreen(new GameManagementScreen(this)) : this::tellPermission);
@@ -173,6 +175,30 @@ public final class MenuHubScreen extends Screen {
     private void toggleParticipation() {
         if (minecraft.player != null) {
             minecraft.player.connection.sendCommand("tmm:participate");
+        }
+    }
+
+    private String gameplayTipsLabel() {
+        SREClientConfig config = SREClientConfig.instance();
+        return config != null && config.gameplayTipsEnabled ? "关闭新手提示" : "开启新手提示";
+    }
+
+    private void toggleGameplayTips() {
+        SREClientConfig config = SREClientConfig.instance();
+        if (config == null) {
+            return;
+        }
+        config.gameplayTipsEnabled = !config.gameplayTipsEnabled;
+        SREClientConfig.HANDLER.save();
+
+        // Keep the current menu open and refresh the label immediately.
+        entries = buildEntries();
+        layout = MenuLayout.create(width, height, minecraft.getWindow().getWidth(),
+                minecraft.getWindow().getHeight(), entries);
+        scroll.setLimit(layout.maxScroll());
+        buttons = MenuScene.buttons(layout, timeline.sample(System.nanoTime()), scroll.position());
+        if (renderer != null) {
+            renderer.invalidateButton("gameplay_tips");
         }
     }
 

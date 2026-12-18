@@ -856,13 +856,15 @@ public final class MapPackageManifest {
     public MapConfig.MapEntry toVoteEntry() {
         MapConfig.MapEntry entry = new MapConfig.MapEntry();
         entry.id = this.id;
-        entry.displayName = (this.vote != null && !this.vote.displayName.isBlank()) ? this.vote.displayName : this.id;
-        entry.description = this.vote != null ? this.vote.description : "";
-        entry.color = (this.vote != null && !this.vote.color.isBlank()) ? this.vote.color : "0xFFFFFFFF";
+        entry.displayName = (this.vote != null && this.vote.displayName != null && !this.vote.displayName.isBlank())
+                ? this.vote.displayName : this.id;
+        entry.description = (this.vote != null && this.vote.description != null) ? this.vote.description : "";
+        entry.color = (this.vote != null && this.vote.color != null && !this.vote.color.isBlank())
+                ? this.vote.color : "0xFFFFFFFF";
         entry.minCount = this.vote != null ? this.vote.minCount : -1;
         entry.maxCount = this.vote != null ? this.vote.maxCount : -1;
         entry.canSelect = this.vote == null || this.vote.canSelect;
-        entry.gameModes = new ArrayList<>(this.gameModes);
+        entry.gameModes = this.gameModes != null ? new ArrayList<>(this.gameModes) : new ArrayList<>();
         entry.weight = this.vote != null ? this.vote.weight : 1;
         return entry;
     }
