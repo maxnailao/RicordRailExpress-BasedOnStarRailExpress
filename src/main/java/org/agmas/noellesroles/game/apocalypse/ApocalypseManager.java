@@ -430,15 +430,14 @@ public final class ApocalypseManager {
             boolean red = knight == Knight.RED;
             var packet = new ApocalypseSyncPayload(display == null ? "" : display.id(), stage, resonance,
                     revealedMask, lines, highlights, red ? progress.bountyCooldown : 0, red ? progress.bounty : null,
-                    red && progress.bounty != null ? progress.bountyTime : 0, paused);
-            if ((momentEnded || packet.shouldSend(previous == null ? null : previous.packet(), refreshTimers))
-                    && ServerPlayNetworking.canSend(player, ApocalypseSyncPayload.ID)) {
-                if (stage == Stage.HIDDEN && revealedMask == 0 && highlights.isEmpty()) {
-                    round.sent.remove(player.getUUID());
-                } else {
-                    round.sent.put(player.getUUID(), SentStatus.from(packet));
-                }
-                ServerPlayNetworking.send(player, packet);
+                    red && progress.bounty != null ? progress.bountyTime : 0, red && paused);
+            if (!momentEnded && !packet.shouldSend(previous == null ? null : previous.packet(), refreshTimers)) continue;
+            if (!player.connection.isAcceptingMessages() || !ServerPlayNetworking.canSend(player, ApocalypseSyncPayload.ID)) continue;
+            ServerPlayNetworking.send(player, packet);
+            if (stage == Stage.HIDDEN && revealedMask == 0 && highlights.isEmpty()) {
+                round.sent.remove(player.getUUID());
+            } else {
+                round.sent.put(player.getUUID(), SentStatus.from(packet));
             }
         }
     }
@@ -639,22 +638,16 @@ public final class ApocalypseManager {
         knight.role().awaken(player);
         ApocalypseCombat.grantAwakeningShield(player);
         ApocalypseCombat.applyKnightSpeed(player);
-        ParticleFx.sendCustom(level, Noellesroles.id("apocalypse_awakening"), player.position(), 65, knight.ordinal());
-        ApocalypseCombat.aura(player, knight);
+        ApocalypseCombat.showAwakening(player, knight);
         visualLightning(level, player.getX(), player.getY(), player.getZ());
         visualLightning(level, player.getX() + 2.2, player.getY(), player.getZ() - 1.4);
         var blackout = SREWorldBlackoutComponent.KEY.get(level);
-        if (!blackout.isBlackoutActive()) {
-            blackout.triggerBlackout(false, 70);
-            revealSound(level, TMMSounds.AMBIENT_BLACKOUT, 0.75F, 1.0F);
-        }
+        boolean startBlackout = !blackout.isBlackoutActive();
+        if (startBlackout) blackout.triggerBlackout(false, 70);
         player.addEffect(new net.minecraft.world.effect.MobEffectInstance(
                 net.minecraft.world.effect.MobEffects.NIGHT_VISION, 100, 0, false, false, false));
         player.addEffect(new net.minecraft.world.effect.MobEffectInstance(
                 net.minecraft.world.effect.MobEffects.MOVEMENT_SPEED, 80, 0, false, false, false));
-        revealSound(level, SoundEvents.GLASS_BREAK, 0.85F, 0.68F);
-        revealSound(level, SoundEvents.WITHER_SPAWN, 0.50F, 0.78F);
-        playKnightReveal(level, knight);
         boolean newlyRevealed = round.revealed.add(knight);
         int stage = Math.max(1, round.revealed.size());
         int mask = revealedMask(round);
@@ -668,20 +661,21 @@ public final class ApocalypseManager {
         }
         ReplayEventLog.record("replay.event.apocalypse.awaken", ReplayEventLog.player(player),
                 stage, knight.role().getName());
-        sound(level, SoundEvents.BELL_RESONATE, 0.65F + stage * 0.07F);
-        if (newlyRevealed) {
-            Component stageMessage = message("stage." + stage, knight.role().getName()).withColor(knight.role().color());
-            for (ServerPlayer viewer : level.players()) {
-                viewer.sendSystemMessage(stageMessage);
-            }
-            sound(level, SoundEvents.LIGHTNING_BOLT_THUNDER, 0.5F + stage * 0.1F);
-        } else {
-            sound(level, SoundEvents.LIGHTNING_BOLT_THUNDER, 0.72F);
-        }
+        Component stageMessage = newlyRevealed
+                ? message("stage." + stage, knight.role().getName()).withColor(knight.role().color()) : null;
+        float thunderPitch = newlyRevealed ? 0.5F + stage * 0.1F : 0.72F;
         var cinematic = new ApocalypseCinematicPayload(knight.id(), stage, mask, player.getScoreboardName());
         for (ServerPlayer viewer : level.players()) {
-            if (ServerPlayNetworking.canSend(viewer, ApocalypseCinematicPayload.ID)) {
-                ServerPlayNetworking.send(viewer, cinematic);
+            try {
+                if (!viewer.connection.isAcceptingMessages()) continue;
+                if (startBlackout) viewer.playNotifySound(TMMSounds.AMBIENT_BLACKOUT, SoundSource.MASTER, 0.75F, 1.0F);
+                if (ServerPlayNetworking.canSend(viewer, ApocalypseCinematicPayload.ID)) {
+                    ServerPlayNetworking.send(viewer, cinematic);
+                }
+                if (stageMessage != null) viewer.sendSystemMessage(stageMessage);
+                viewer.playNotifySound(SoundEvents.LIGHTNING_BOLT_THUNDER, SoundSource.MASTER, 0.85F, thunderPitch);
+            } catch (RuntimeException | LinkageError error) {
+                Noellesroles.LOGGER.warn("Cannot send apocalypse reveal to {}", viewer.getUUID(), error);
             }
         }
         return true;
@@ -693,33 +687,6 @@ public final class ApocalypseManager {
         bolt.moveTo(x, y, z);
         bolt.setVisualOnly(true);
         level.addFreshEntity(bolt);
-    }
-
-    private static void revealSound(ServerLevel level, SoundEvent sound, float volume, float pitch) {
-        for (ServerPlayer player : level.players()) player.playNotifySound(sound, SoundSource.MASTER, volume, pitch);
-    }
-
-    private static void playKnightReveal(ServerLevel level, Knight knight) {
-        switch (knight) {
-            case WHITE -> {
-                revealSound(level, SoundEvents.ELDER_GUARDIAN_CURSE, 0.62F, 0.70F);
-                revealSound(level, SoundEvents.BREWING_STAND_BREW, 0.54F, 0.68F);
-            }
-            case RED -> {
-                revealSound(level, SoundEvents.RAVAGER_ROAR, 0.68F, 0.86F);
-                revealSound(level, SoundEvents.ANVIL_LAND, 0.44F, 0.80F);
-                revealSound(level, SoundEvents.FIRECHARGE_USE, 0.60F, 1.14F);
-            }
-            case BLACK -> {
-                revealSound(level, SoundEvents.ENDER_DRAGON_GROWL, 0.65F, 0.64F);
-                revealSound(level, SoundEvents.PORTAL_TRAVEL, 0.34F, 0.62F);
-            }
-            case PALE -> {
-                revealSound(level, SoundEvents.WARDEN_SONIC_BOOM, 0.58F, 0.75F);
-                revealSound(level, SoundEvents.SOUL_ESCAPE.value(), 0.74F, 0.85F);
-                revealSound(level, SoundEvents.WITHER_DEATH, 0.44F, 1.12F);
-            }
-        }
     }
 
     private static int revealedMask(Round round) {

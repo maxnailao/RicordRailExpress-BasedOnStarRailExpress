@@ -11,6 +11,7 @@ import io.wifi.starrailexpress.content.entity.PlayerBodyEntity;
 import io.wifi.starrailexpress.game.GameConstants;
 import io.wifi.starrailexpress.game.GameUtils;
 import io.wifi.starrailexpress.index.tag.TMMItemTags;
+import io.wifi.starrailexpress.network.packet.CustomParticleS2CPayload;
 import io.wifi.starrailexpress.rules.ArmorRules;
 import io.wifi.starrailexpress.util.ParticleFx;
 import io.wifi.starrailexpress.util.PlayerStaminaGetter;
@@ -190,9 +191,20 @@ public final class ApocalypseCombat {
                 ? config().blackAuraStaminaRecovery : 1.0F;
     }
 
-    static void aura(ServerPlayer player, Knight knight) {
-        ParticleFx.sendCustom(player.serverLevel(), Noellesroles.id("apocalypse_aura"),
-                player.position(), 90, player.getId(), knight.ordinal(), (float) config().blackAuraRadius);
+    private static CustomParticleS2CPayload.Entry auraEffect(ServerPlayer player, Knight knight) {
+        return CustomParticleS2CPayload.Entry.at(Noellesroles.id("apocalypse_aura"), player.getX(), player.getY(),
+                player.getZ(), 90, player.getId(), knight.ordinal(), (float) config().blackAuraRadius);
+    }
+
+    static void showAwakening(ServerPlayer player, Knight knight) {
+        var pos = player.position();
+        var reveal = CustomParticleS2CPayload.Entry.at(Noellesroles.id("apocalypse_awakening"),
+                pos.x, pos.y, pos.z, 65, knight.ordinal());
+        ParticleFx.sendCustomBatch(player.serverLevel(), pos, List.of(reveal, auraEffect(player, knight)));
+    }
+
+    private static void aura(ServerPlayer player, Knight knight) {
+        ParticleFx.sendCustomBatch(player.serverLevel(), player.position(), List.of(auraEffect(player, knight)));
     }
 
     private static void showMist(ServerLevel level, Mist mist) {
