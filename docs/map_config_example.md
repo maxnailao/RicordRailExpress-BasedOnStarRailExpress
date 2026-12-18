@@ -8,6 +8,8 @@
 **文件路径：** `<world>/train_vote_maps.json`  
 **加载类：** `ServerMapConfig.java`
 
+首次启动时仅在文件不存在时生成默认列表。地图 ID 不得为空或超过 256 个 UTF-16 代码单元，无效条目会跳过。修改后可用 `/tmm:reload vote_map_config` 重载并同步在线玩家。文件无法解析或缺少 `maps` 数组时，启动使用内存中的默认列表，重载保留上一份可用列表。
+
 ```json5
 {
   "maps": [

@@ -1,6 +1,7 @@
 package io.wifi.starrailexpress.game.data;
 
 import com.google.gson.Gson;
+import com.google.gson.JsonParseException;
 
 import io.wifi.starrailexpress.SRE;
 import io.wifi.starrailexpress.SREConfig;
@@ -12,11 +13,11 @@ import net.minecraft.world.level.storage.LevelResource;
 
 import java.io.BufferedReader;
 import java.io.IOException;
+import java.io.UncheckedIOException;
 import java.io.Writer;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
-import java.nio.file.Paths;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.concurrent.ThreadLocalRandom;
@@ -25,8 +26,7 @@ public class ServerMapConfig {
     private static final Gson gson = new Gson();
     private static ServerMapConfig instance;
 
-    private List<MapConfig.MapEntry> maps;
-    // private final Path configPath = Paths.get("world", "tmm_maps.json");
+    private List<MapEntry> maps = new ArrayList<>(MapConfig.createDefaultConfig().getMaps());
 
     public static synchronized ServerMapConfig getInstance(ServerLevel sl) {
         return getInstance(sl.getServer());
@@ -34,7 +34,12 @@ public class ServerMapConfig {
 
     public static synchronized ServerMapConfig getInstance(MinecraftServer sl) {
         if (instance == null) {
-            instance = loadOrCreateConfig(sl);
+            try {
+                instance = loadOrCreateConfig(sl);
+            } catch (JsonParseException | UncheckedIOException error) {
+                SRE.LOGGER.error("Cannot load train_vote_maps.json, using in-memory defaults", error);
+                instance = new ServerMapConfig();
+            }
         }
         return instance;
     }
@@ -45,6 +50,11 @@ public class ServerMapConfig {
 
     public static synchronized void reload(ServerLevel sl) {
         reload(sl.getServer());
+    }
+
+    public static synchronized void clear() {
+        instance = null;
+        cache_maps = new ArrayList<>();
     }
 
     public List<MapEntry> getRandomMaps() {
@@ -105,42 +115,39 @@ public class ServerMapConfig {
         return mapEntries;
     }
 
-    private static ServerMapConfig loadOrCreateConfig(MinecraftServer sl) {
+    private static ServerMapConfig loadOrCreateConfig(MinecraftServer server) {
         ServerMapConfig config = new ServerMapConfig();
-        Path configPath = Paths.get(sl.getWorldPath(LevelResource.ROOT).toString(), "train_vote_maps.json");
-        // 尝试从服务器配置目录加载配置
-        if (Files.exists(configPath)) {
-            try (BufferedReader reader = Files.newBufferedReader(configPath, StandardCharsets.UTF_8)) {
-                MapConfig loadedConfig = gson.fromJson(reader, MapConfig.class);
-                if (loadedConfig != null && loadedConfig.getMaps() != null) {
-                    config.maps = loadedConfig.getMaps();
-                    int before = config.maps.size();
-                    config.maps.removeIf(entry -> !MapEntry.hasValidId(entry));
-                    if (config.maps.size() != before) {
-                        SRE.LOGGER.warn("Skipped {} map entries with invalid IDs in {}", before - config.maps.size(), configPath);
-                    }
-                    for (MapEntry entry : config.maps) {
-                        if (entry.gameModes != null) entry.gameModes.removeIf(java.util.Objects::isNull);
-                    }
-                    return config;
-                }
-            } catch (IOException e) {
-                e.printStackTrace();
-            }
+        Path path = server.getWorldPath(LevelResource.ROOT).resolve("train_vote_maps.json");
+        if (Files.notExists(path)) {
+            config.saveConfig(server);
+            return config;
         }
 
-        // 如果配置文件不存在或加载失败，使用默认配置并保存
-        MapConfig defaultConfig = MapConfig.createDefaultConfig();
-        config.maps = defaultConfig.getMaps();
-        config.saveConfig(sl);
-        return config;
+        // 重载时保留上一份可用配置，解析失败不能覆盖磁盘上的原文件。
+        try (BufferedReader reader = Files.newBufferedReader(path, StandardCharsets.UTF_8)) {
+            MapConfig loaded = gson.fromJson(reader, MapConfig.class);
+            if (loaded == null || loaded.getMaps() == null) {
+                throw new JsonParseException("Missing maps array in " + path);
+            }
+            config.maps = loaded.getMaps();
+            int before = config.maps.size();
+            config.maps.removeIf(entry -> !MapEntry.hasValidId(entry));
+            if (config.maps.size() != before) {
+                SRE.LOGGER.warn("Skipped {} map entries with invalid IDs in {}", before - config.maps.size(), path);
+            }
+            for (MapEntry entry : config.maps) {
+                if (entry.gameModes != null) entry.gameModes.removeIf(java.util.Objects::isNull);
+            }
+            return config;
+        } catch (IOException error) {
+            throw new UncheckedIOException(error);
+        }
     }
 
     public void saveConfig(MinecraftServer sl) {
         try {
             // 确保配置目录存在
-            Path configPath = Paths.get(sl.getWorldPath(LevelResource.ROOT).toString(),
-                    "train_vote_maps.json");
+            Path configPath = sl.getWorldPath(LevelResource.ROOT).resolve("train_vote_maps.json");
 
             Files.createDirectories(configPath.getParent());
 
