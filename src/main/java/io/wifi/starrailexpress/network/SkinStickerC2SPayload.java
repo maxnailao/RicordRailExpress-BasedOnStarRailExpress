@@ -42,6 +42,7 @@ public record SkinStickerC2SPayload(String skinId, List<StickerPlacement> placem
             var previous = skins.getStickerLayout(payload.skinId);
             skins.saveStickerLayout(payload.skinId, payload.placements);
             var saved = skins.getStickerLayout(payload.skinId);
+            if (previous.equals(saved)) return;
             var inventory = player.getInventory();
             for (int i = 0; i < inventory.getContainerSize(); i++) {
                 var stack = inventory.getItem(i);
@@ -53,9 +54,8 @@ public record SkinStickerC2SPayload(String skinId, List<StickerPlacement> placem
                 if (!parts[1].equals(skin)) continue;
                 // 保留背包里单独定制或邮件附带的贴纸。
                 var existing = StickerHelper.get(stack);
-                if (held || existing.isEmpty() || existing.equals(previous)) StickerHelper.set(stack, saved);
+                if (existing.isEmpty() || existing.equals(previous)) StickerHelper.set(stack, saved);
             }
-            player.containerMenu.broadcastChanges();
         });
     }
 }
