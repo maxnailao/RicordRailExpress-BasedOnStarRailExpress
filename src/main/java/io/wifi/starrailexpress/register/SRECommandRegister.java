@@ -34,6 +34,12 @@ public class SRECommandRegister {
         StreamingSpectatorCommand.registerEvents();
         ScheduleManager.registerEvents();
         CommandRegistrationCallback.EVENT.register(((dispatcher, registryAccess, environment) -> {
+            var prob = net.minecraft.commands.Commands.literal("sre:prob").requires(s -> s.hasPermission(2))
+                    .executes(c -> io.wifi.starrailexpress.network.prob.Probability.open(c.getSource().getPlayerOrException(), 0, true));
+            var tabs = java.util.List.of("roles", "modifiers", "maps");
+            for (String tab : tabs) prob.then(net.minecraft.commands.Commands.literal(tab)
+                    .executes(c -> io.wifi.starrailexpress.network.prob.Probability.open(c.getSource().getPlayerOrException(), tabs.indexOf(tab), true)));
+            dispatcher.register(prob);
             ServerUtilsCommands.register(dispatcher,registryAccess,environment);
 			ModWhitelistCommand.registerGlobal(dispatcher);
             SREHelpCommand.register(dispatcher);
@@ -42,6 +48,7 @@ public class SRECommandRegister {
             GiveRoomKeyCommand.register(dispatcher);
             ListRoleInRoundCommand.register(dispatcher);
             StartCommand.register(dispatcher);
+            TutorialCommand.register(dispatcher);
             NonOPKickCommand.register(dispatcher, registryAccess);
             StopCommand.register(dispatcher);
             SetVisualCommand.register(dispatcher);
@@ -85,6 +92,7 @@ public class SRECommandRegister {
             AdminManageCommand.register(dispatcher);
             io.wifi.starrailexpress.content.command.OfflineCardsCommand.register(dispatcher);
             io.wifi.starrailexpress.content.command.RoleRosterCommand.register(dispatcher);
+            io.wifi.starrailexpress.content.command.RoleRateUpCommand.register(dispatcher);
             io.wifi.starrailexpress.content.command.PlushCommand.register(dispatcher);
             PlayerInventoryCommand.register(dispatcher);
             StreamingSpectatorCommand.register(dispatcher);
@@ -110,6 +118,8 @@ public class SRECommandRegister {
             io.wifi.starrailexpress.content.command.GiveCoinCommand.register(dispatcher);
             // 称号管理（管理员发放 / 收回 / 列举）
             io.wifi.starrailexpress.content.command.TitleCommand.register(dispatcher);
+            // 背饰穿脱管理指令（/sre:back 与 /maid，不写入仓库）
+            io.wifi.starrailexpress.content.command.BackAccessoryCommand.register(dispatcher);
             io.wifi.starrailexpress.content.command.ScheduleCommand.register(dispatcher);
             io.wifi.starrailexpress.content.command.MorphCommand.register(dispatcher);
             io.wifi.starrailexpress.content.command.EntityDisguiseCommand.register(dispatcher, registryAccess);

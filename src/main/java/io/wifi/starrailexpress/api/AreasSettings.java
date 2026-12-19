@@ -131,6 +131,9 @@ public class AreasSettings {
     @Category("visual")
     public boolean bigsnowsnow = false;
 
+    @Category("visual")
+    public boolean sandstormEnabled = false;
+
     // 雾气效果配置（默认启用）
     @Category("visual")
     public boolean fogEnabled = true;

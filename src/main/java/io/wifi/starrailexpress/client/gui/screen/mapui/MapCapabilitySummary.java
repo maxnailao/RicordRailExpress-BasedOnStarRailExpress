@@ -22,7 +22,7 @@ import net.minecraft.network.chat.Component;
 
 /** Normalized read-only map capabilities shared by map voting and the opening HUD. */
 public record MapCapabilitySummary(boolean canSwim, boolean canJump, String weather, boolean snow,
-        boolean sand, boolean oxygenDrowning, boolean minigameQuest, boolean planeCrash, int roomCount) {
+        boolean sand, boolean sandstorm, boolean blizzard, boolean oxygenDrowning, boolean minigameQuest, boolean planeCrash, int roomCount) {
 
     public static MapCapabilitySummary forMap(String mapId) {
         return fromDisplayInfo(MapIntroClientCache.get(mapId));
@@ -31,10 +31,10 @@ public record MapCapabilitySummary(boolean canSwim, boolean canJump, String weat
     /** 直接从服务端解析好的展示数据取，不再解析 JSON。 */
     public static MapCapabilitySummary fromDisplayInfo(MapDisplayInfo info) {
         if (info == null) {
-            return new MapCapabilitySummary(false, false, "clear", false, false, false, false, false, -1);
+            return new MapCapabilitySummary(false, false, "clear", false, false, false, false, false, false, false, -1);
         }
         return new MapCapabilitySummary(info.displayCanSwim(), info.canJump(), info.weather(), info.snowEnabled(),
-                info.sandEnabled(), info.enableOxygenDrowning(), info.minigameQuestEnabled(),
+                info.sandEnabled(), info.sandstormEnabled(), info.blizzardEnabled(), info.enableOxygenDrowning(), info.minigameQuestEnabled(),
                 info.planeCrashEventEnabled(), info.roomCount());
     }
 
@@ -49,6 +49,8 @@ public record MapCapabilitySummary(boolean canSwim, boolean canJump, String weat
         if (sand) lines.add(Component.translatable("gui.sre.map_briefing.sand"));
         if (oxygenDrowning) lines.add(Component.translatable("gui.sre.map_briefing.oxygen"));
         if (minigameQuest) lines.add(Component.translatable("gui.sre.map_briefing.minigame"));
+        if (sandstorm) lines.add(Component.translatable("gui.sre.map_briefing.sandstorm"));
+        if (blizzard) lines.add(Component.translatable("gui.sre.map_briefing.blizzard"));
         if (planeCrash) lines.add(Component.translatable("gui.sre.map_briefing.plane_crash"));
         if (lines.size() <= 2) lines.add(Component.translatable("gui.sre.map_briefing.explore"));
         return List.copyOf(lines.subList(0, Math.min(Math.max(0, limit), lines.size())));

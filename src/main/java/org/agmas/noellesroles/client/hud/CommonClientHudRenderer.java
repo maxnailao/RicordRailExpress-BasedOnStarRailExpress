@@ -264,6 +264,7 @@ public class CommonClientHudRenderer {
   }
 
   public static void registerRenderersEvent() {
+    UniversalShieldHud.register();
     registerFather();
     UnifiedSkillHud.register();
     io.wifi.starrailexpress.client.hud.ProgressionQuestToastHud.register();
@@ -946,16 +947,7 @@ public class CommonClientHudRenderer {
       var font = client.font;
       int xOffset = screenWidth - 10; // 右下角
       int yOffset = screenHeight - 10 - font.lineHeight; // 右下角
-      var abpc = SREArmorPlayerComponent.KEY.get(client.player);
       var wtpc = WatcherPlayerComponent.KEY.get(client.player);
-      {
-        var text = Component
-            .translatable("hud.bartender.has_armor",
-                abpc.armor)
-            .withStyle(ChatFormatting.GOLD);
-        guiGraphics.drawString(font, text, 10, yOffset - font.lineHeight - 4,
-            Color.WHITE.getRGB());
-      }
       {
         if (wtpc.getCooldown() > 0) {
           var text = Component
@@ -1235,26 +1227,6 @@ public class CommonClientHudRenderer {
       }
 
       return;
-    });
-    RoleHudRenderCallback.EVENT.register(ModRoles.BARTENDER_ID, (guiGraphics, deltaTracker) -> {
-      // 渲染酒保的提示
-      var client = Minecraft.getInstance();
-
-      var comc = SREArmorPlayerComponent.KEY.maybeGet(client.player).orElse(null);
-      if (comc == null)
-        return;
-      if (comc.getArmor() <= 0)
-        return;
-      int screenWidth = guiGraphics.guiWidth();
-      int screenHeight = guiGraphics.guiHeight();
-      var font = client.font;
-      int yOffset = screenHeight - 10 - font.lineHeight; // 右下角
-      int xOffset = screenWidth - 10; // 距离右边缘
-      var text = Component.translatable("hud.bartender.has_armor", comc.getArmor())
-          .withStyle(ChatFormatting.GOLD);
-      guiGraphics.drawString(font, text, xOffset - font.width(text), yOffset, Color.WHITE.getRGB());
-      return;
-
     });
     RoleHudRenderCallback.EVENT.register(ModRoles.ATTENDANT_ID, (guiGraphics, deltaTracker) -> {
       Minecraft client = Minecraft.getInstance();

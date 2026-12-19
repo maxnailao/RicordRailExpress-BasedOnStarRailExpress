@@ -2,6 +2,7 @@ package org.agmas.noellesroles.game.roles.neutral.corruptcop;
 
 import io.wifi.starrailexpress.cca.SREWorldBlackoutComponent;
 import io.wifi.starrailexpress.index.TMMItems;
+import io.wifi.starrailexpress.util.SREItemUtils;
 import net.minecraft.ChatFormatting;
 import net.minecraft.network.chat.Component;
 import net.minecraft.server.level.ServerLevel;
@@ -20,10 +21,13 @@ import org.agmas.noellesroles.ConfigWorldComponent;
 import org.agmas.noellesroles.commands.BroadcastCommand;
 import org.agmas.noellesroles.init.ModItems;
 import org.agmas.noellesroles.role.ModRoles;
+import org.agmas.noellesroles.utils.RoleUtils;
 import io.wifi.starrailexpress.game.GameConstants;
 import io.wifi.starrailexpress.game.GameUtils;
 import io.wifi.starrailexpress.cca.SREGameWorldComponent;
-import net.minecraft.network.chat.Component;
+
+import java.util.List;
+
 /**
  * 黑警时刻管理类
  *
@@ -145,6 +149,7 @@ public class CorruptCopTime {
 
         // 播放激活效果
         playActivationEffects();
+        io.wifi.starrailexpress.util.ParticleFx.sendCustom(level, CorruptionTracker.PULSE, player.position(), 16);
 
         // 发送激活消息
         sendActivationMessage();
@@ -156,34 +161,44 @@ public class CorruptCopTime {
     }
 
 
-    /**
-     * 给予巡警手枪和一颗手榴弹
-     */
     private void giveEquitment() {
-        ItemStack patrollerRevolver = new ItemStack(ModItems.PATROLLER_REVOLVER);
-        player.getInventory().add(patrollerRevolver);
-        ItemStack grenade = new ItemStack(TMMItems.GRENADE);
-        player.getInventory().add(grenade);
-
+        var inventory = player.getInventory();
+        var sections = List.of(inventory.items, inventory.offhand);
+        // 先检查副手在内的所有槽位，避免提前升级左轮而覆盖已有巡警手枪的状态。
+        boolean hasPatroller = sections.stream().flatMap(List::stream)
+                .anyMatch(stack -> stack.is(ModItems.PATROLLER_REVOLVER));
+        boolean keptGun = false;
+        for (var slots : sections) {
+            for (int i = 0; i < slots.size(); i++) {
+                ItemStack stack = slots.get(i);
+                if (!CorruptionTracker.isRealGun(stack)) continue;
+                if (keptGun || (hasPatroller && !stack.is(ModItems.PATROLLER_REVOLVER))) {
+                    slots.set(i, ItemStack.EMPTY);
+                    continue;
+                }
+                if (!hasPatroller) slots.set(i, new ItemStack(ModItems.PATROLLER_REVOLVER));
+                keptGun = true;
+            }
+        }
+        if (!keptGun) {
+            ItemStack gun = new ItemStack(ModItems.PATROLLER_REVOLVER);
+            if (!RoleUtils.insertStackInFreeSlot(player, gun)) inventory.add(gun);
+        }
+        if (!SREItemUtils.hasItem(player, TMMItems.GRENADE)) {
+            inventory.add(new ItemStack(TMMItems.GRENADE));
+        }
         if (player instanceof ServerPlayer sp) {
+            sp.inventoryMenu.slotsChanged(inventory);
             sp.containerMenu.broadcastChanges();
             sp.inventoryMenu.broadcastChanges();
         }
     }
 
-    /**
-     * 收回处决装备（巡警手枪 + 手雷），亡命徒时刻打断时用。
-     *
-     * <p>为什么要收：亡命徒时刻是"时间回溯"级别的全场事件，处决时刻挂起期间
-     * 黑警不能保留处决用的武力 —— 否则他照样能崩掉亡命徒，等于没退出。
-     *
-     * <p>这里把背包里**所有**该物品都清掉（不只是一个），回溯后由
-     * {@link #giveEquitment()} 重新发一套，避免出现两把手枪/两颗雷。
-     */
+    /** 亡命徒时刻挂起处决时收回真枪和手雷，回溯后按恢复的背包补齐。 */
     private void withholdEquitment() {
         if (!(player instanceof ServerPlayer sp)) return;
-        io.wifi.starrailexpress.util.SREItemUtils.clearItem(sp, ModItems.PATROLLER_REVOLVER);
-        io.wifi.starrailexpress.util.SREItemUtils.clearItem(sp, TMMItems.GRENADE);
+        SREItemUtils.clearItem(sp, CorruptionTracker::isRealGun);
+        SREItemUtils.clearItem(sp, TMMItems.GRENADE);
         sp.containerMenu.broadcastChanges();
         sp.inventoryMenu.slotsChanged(sp.getInventory());
     }
@@ -420,7 +435,9 @@ public class CorruptCopTime {
             gameWorld.setCorruptCopBlackoutRemainingSeconds(remaining / 20);
         }
         giveWallHackEffects();
-        // 回溯 → 重新发一套处决装备（挂起时收走的枪和雷）
+        // 旧快照可能已经叠发过手雷，先移除多余数量再补齐装备。
+        int extraGrenades = SREItemUtils.countItem(player, TMMItems.GRENADE) - 1;
+        if (extraGrenades > 0) SREItemUtils.clearItem(player, TMMItems.GRENADE, extraGrenades);
         giveEquitment();
         broadcastProgressBar(true);
 

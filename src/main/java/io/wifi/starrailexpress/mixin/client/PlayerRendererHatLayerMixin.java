@@ -1,5 +1,6 @@
 package io.wifi.starrailexpress.mixin.client;
 
+import io.wifi.starrailexpress.client.render.entity.BackFeatureRenderer;
 import io.wifi.starrailexpress.client.render.entity.HatFeatureRenderer;
 import net.minecraft.client.model.PlayerModel;
 import net.minecraft.client.player.AbstractClientPlayer;
@@ -28,6 +29,7 @@ public abstract class PlayerRendererHatLayerMixin
     @Inject(method = "<init>(Lnet/minecraft/client/renderer/entity/EntityRendererProvider$Context;Z)V", at = @At("TAIL"))
     private void sre$addHatFeatureLayer(EntityRendererProvider.Context context, boolean slim, CallbackInfo ci) {
         this.addLayer(new HatFeatureRenderer(this));
-        io.wifi.starrailexpress.SRE.LOGGER.info("[HatSync] HatFeatureRenderer layer registered (slim={})", slim);
+        this.addLayer(new BackFeatureRenderer(this));
+        io.wifi.starrailexpress.SRE.LOGGER.info("[HatSync] HatFeatureRenderer & BackFeatureRenderer layers registered (slim={})", slim);
     }
 }

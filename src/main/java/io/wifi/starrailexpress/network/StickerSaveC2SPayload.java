@@ -53,6 +53,20 @@ public record StickerSaveC2SPayload(boolean offhand, String itemId, List<Sticker
             buffer.writeFloat(placement.size());
             buffer.writeFloat(placement.rotation());
         }
+        // 保留旧版前缀，无 3D 贴纸时不追加数据。
+        int count = Math.min(list.size(), StickerPlacement.MAX_PER_ITEM);
+        if (list.subList(0, count).stream().anyMatch(p -> p.surface() != null)) {
+            for (int i = 0; i < count; i++) {
+                var surface = list.get(i).surface();
+                buffer.writeBoolean(surface != null);
+                if (surface != null) {
+                    buffer.writeFloat(surface.z());
+                    buffer.writeShort(surface.nx());
+                    buffer.writeShort(surface.ny());
+                    buffer.writeShort(surface.nz());
+                }
+            }
+        }
     }
 
     private static StickerSaveC2SPayload decode(FriendlyByteBuf buffer) {
@@ -69,6 +83,15 @@ public record StickerSaveC2SPayload(boolean offhand, String itemId, List<Sticker
             float rotation = buffer.readFloat();
             list.add(new StickerPlacement(id, x, y, scale, rotation));
         }
+        if (buffer.isReadable()) {
+            for (int i = 0; i < size; i++) {
+                if (!buffer.readBoolean()) continue;
+                var p = list.get(i);
+                var surface = new StickerPlacement.Surface(buffer.readFloat(), buffer.readShort(),
+                        buffer.readShort(), buffer.readShort());
+                list.set(i, new StickerPlacement(p.id(), p.x(), p.y(), p.size(), p.rotation(), surface));
+            }
+        }
         return new StickerSaveC2SPayload(offhand, itemId, list);
     }
 
@@ -83,6 +106,10 @@ public record StickerSaveC2SPayload(boolean offhand, String itemId, List<Sticker
             // 界面打开后玩家可能换了手持物：物品 ID 对不上就丢弃这次保存
             String heldId = BuiltInRegistries.ITEM.getKey(stack.getItem()).toString();
             if (payload.itemId() != null && !payload.itemId().isEmpty() && !heldId.equals(payload.itemId())) {
+                return;
+            }
+            if (!io.wifi.starrailexpress.cca.CS2InventoryComponent.KEY.get(player).ownsStickers(payload.stickers())) {
+                player.displayClientMessage(net.minecraft.network.chat.Component.translatable("screen.sre.stickers.locked"), true);
                 return;
             }
             StickerHelper.set(stack, payload.stickers());

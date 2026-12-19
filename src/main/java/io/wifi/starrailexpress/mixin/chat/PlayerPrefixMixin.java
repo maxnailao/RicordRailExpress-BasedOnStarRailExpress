@@ -67,13 +67,29 @@ public class PlayerPrefixMixin {
             out.append(nametag);
         }
         if (equippedTitle != null) {
-            // 组件里的称号（含名字前的空格）+ 名字。
+            // 组件里的称号（含名字前后的空格）+ 名字；严格按 prefix/suffix 顺序拼接。
             // 不能用 formatNameForTeam：对局中玩家的队伍是 harpymodloader_game，里面没有称号。
-            out.append(equippedTitle);
-            out.append(self.getName());
+            if (io.wifi.starrailexpress.content.title.TitleManager.isEquippedSuffix(self)) {
+                out.append(self.getName());
+                out.append(equippedTitle);
+            } else {
+                out.append(equippedTitle);
+                out.append(self.getName());
+            }
         } else if (teamTitle != null) {
-            // 队伍里就有称号：走标准格式化路径，保留队伍颜色等信息。
-            out.append(PlayerTeam.formatNameForTeam(self.getTeam(), self.getName()));
+            // 优先使用带完整 RGB 颜色的 teamTitle，兼容旧档记分板队伍可能缺少颜色的情况
+            PlayerTeam team = self.getTeam();
+            String teamTitleId = io.wifi.starrailexpress.content.title.TitleManager.titleIdFromTeam(team);
+            boolean isSuffix = teamTitleId != null
+                    ? io.wifi.starrailexpress.content.title.TitleManager.clientIsSuffix(teamTitleId)
+                    : (team != null && team.getPlayerSuffix() != null && !team.getPlayerSuffix().getString().isEmpty());
+            if (isSuffix) {
+                out.append(self.getName());
+                out.append(teamTitle);
+            } else {
+                out.append(teamTitle);
+                out.append(self.getName());
+            }
         } else {
             Component base = cir.getReturnValue();
             if (base == null) {

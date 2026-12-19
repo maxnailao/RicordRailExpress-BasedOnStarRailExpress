@@ -191,8 +191,7 @@ public class RoleNameRenderer {
                 ctx.pose().pushPose();
                 ctx.pose().translate(ctx.guiWidth() / 2f, ctx.guiHeight() / 2f + 6, 0);
                 ctx.pose().scale(SREClient.playerHUDScale, SREClient.playerHUDScale, 1f);
-                int nameWidth = font.width(nametag);
-                ctx.drawString(font, nametag, -nameWidth / 2, 16,
+                drawCenteredStyledComponent(ctx, font, nametag, 16,
                         Mth.color(1f, 1f, 1f) | ((int) (1 * 255) << 24));
                 // 游戏未开始且不在大厅时，在名字下方提示该玩家是否参与本局
                 if (!component.isRunning() && !SREClient.isInLobby()
@@ -357,6 +356,43 @@ public class RoleNameRenderer {
         }
     }
 
+    /**
+     * 按组件内部各段 {@link net.minecraft.network.chat.Style} 的显式 RGB 颜色逐段绘制居中文本。
+     * 避免通过合批渲染器传入统一白色时，部分字体管线忽略嵌套子组件颜色导致称号退化为白色。
+     */
+    private static void drawCenteredStyledComponent(FakeGuiGraphics ctx, Font font, Component component, int y,
+            int defaultColor) {
+        if (component == null) {
+            return;
+        }
+        java.util.List<Component> segments = new java.util.ArrayList<>();
+        java.util.List<Integer> colors = new java.util.ArrayList<>();
+        int[] totalWidth = { 0 };
+
+        component.visit((style, text) -> {
+            if (text != null && !text.isEmpty()) {
+                Component seg = Component.literal(text).withStyle(style);
+                int segColor = style.getColor() != null
+                        ? ((style.getColor().getValue() & 0xFFFFFF) | 0xFF000000)
+                        : defaultColor;
+                segments.add(seg);
+                colors.add(segColor);
+                totalWidth[0] += font.width(seg);
+            }
+            return Optional.empty();
+        }, net.minecraft.network.chat.Style.EMPTY);
+
+        if (segments.isEmpty()) {
+            return;
+        }
+        int drawX = -totalWidth[0] / 2;
+        for (int i = 0; i < segments.size(); i++) {
+            Component seg = segments.get(i);
+            ctx.drawString(font, seg, drawX, y, colors.get(i));
+            drawX += font.width(seg);
+        }
+    }
+
     private static Component getName(Player target) {
         if (!(target instanceof net.minecraft.client.player.AbstractClientPlayer clientTarget)) {
             return target.getDisplayName();
@@ -366,13 +402,14 @@ public class RoleNameRenderer {
             return target.getDisplayName();
         }
         Minecraft client = Minecraft.getInstance();
+        Player ownerEntity = client.level != null ? client.level.getPlayerByUUID(owner) : null;
         PlayerInfo info = io.wifi.starrailexpress.client.util.ClientSkinCache.getCachedPlayerInfo(owner);
         if (info == null && client.getConnection() != null) {
             info = client.getConnection().getPlayerInfo(owner);
         }
         if (info != null && info.getProfile() != null) {
-            return PlayerTeam.formatNameForTeam(info.getTeam(),
-                    Component.literal(info.getProfile().getName()));
+            return io.wifi.starrailexpress.content.title.TitleManager.formatClientDisplayName(
+                    ownerEntity, owner, info.getTeam(), info.getProfile().getName());
         }
         return target.getDisplayName();
     }

@@ -121,6 +121,8 @@ public final class TrashCanProtection {
                 || stack.is(io.wifi.starrailexpress.index.TMMItems.TIMED_GRENADE)
                 // 长枪
                 || stack.is(org.agmas.noellesroles.init.ModItems.SHORT_SHOTGUN)
-                || stack.is(io.wifi.starrailexpress.index.TMMItems.SNIPER_RIFLE);
+                || stack.is(io.wifi.starrailexpress.index.TMMItems.SNIPER_RIFLE)
+                || stack.is(io.wifi.starrailexpress.index.TMMItems.XM_20)
+                || io.wifi.starrailexpress.compat.tacz.TaczXm20Compat.isTaczXm20(stack);
     }
 }

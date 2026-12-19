@@ -1,0 +1,8 @@
+{
+  "name": "starrailexpress.gun.xm_20.name",
+  "display": "starrailexpress:xm_20_display",
+  "data": "starrailexpress:xm_20_data",
+  "tooltip": "starrailexpress.gun.xm_20.desc",
+  "type": "sniper",
+  "sort": 1
+}

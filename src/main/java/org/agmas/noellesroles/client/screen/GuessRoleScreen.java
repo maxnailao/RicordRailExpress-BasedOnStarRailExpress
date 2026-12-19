@@ -134,6 +134,42 @@ public class GuessRoleScreen extends Screen {
     /**
      * 刷新玩家选择界面，可带搜索过滤
      */
+    private String resolvePlayerTitleSearchText(PlayerInfo info) {
+        if (info == null || info.getProfile() == null) {
+            return "";
+        }
+        UUID uuid = info.getProfile().getId();
+        net.minecraft.world.entity.player.Player loaded = (minecraft != null && minecraft.level != null && uuid != null)
+                ? minecraft.level.getPlayerByUUID(uuid)
+                : null;
+        return io.wifi.starrailexpress.content.title.TitleManager.resolveClientSearchText(
+                loaded, uuid, info.getTeam());
+    }
+
+    private Component resolvePlayerTitleComponent(PlayerInfo info) {
+        if (info == null || info.getProfile() == null) {
+            return null;
+        }
+        UUID uuid = info.getProfile().getId();
+        net.minecraft.world.entity.player.Player loaded = (minecraft != null && minecraft.level != null && uuid != null)
+                ? minecraft.level.getPlayerByUUID(uuid)
+                : null;
+        return io.wifi.starrailexpress.content.title.TitleManager.resolveClientCardTitle(
+                loaded, uuid, info.getTeam());
+    }
+
+    private Component resolvePlayerTooltipName(PlayerInfo info) {
+        if (info == null || info.getProfile() == null) {
+            return Component.empty();
+        }
+        UUID uuid = info.getProfile().getId();
+        net.minecraft.world.entity.player.Player loaded = (minecraft != null && minecraft.level != null && uuid != null)
+                ? minecraft.level.getPlayerByUUID(uuid)
+                : null;
+        return io.wifi.starrailexpress.content.title.TitleManager.formatClientDisplayName(
+                loaded, uuid, info.getTeam(), info.getProfile().getName());
+    }
+
     private void refreshPlayerSelection(String searchText) {
         if (minecraft == null || minecraft.level == null || minecraft.player == null)
             return;
@@ -159,17 +195,18 @@ public class GuessRoleScreen extends Screen {
         }
 
         if (searchText != null && !searchText.trim().isEmpty()) {
-            String lowerCaseSearch = searchText.toLowerCase();
+            String lowerCaseSearch = searchText.trim().toLowerCase(Locale.ROOT);
             for (var player : players) {
-                String playerName = player.getProfile().getName().toLowerCase();
-                if (playerName.contains(lowerCaseSearch)) {
+                String playerName = player.getProfile().getName().toLowerCase(Locale.ROOT);
+                String role = guessedRoles.get(player.getProfile().getId());
+                String titleSearch = resolvePlayerTitleSearchText(player);
+                boolean matched = playerName.contains(lowerCaseSearch)
+                        || (role != null && !role.trim().isEmpty()
+                                && role.toLowerCase(Locale.ROOT).contains(lowerCaseSearch))
+                        || (!titleSearch.isEmpty()
+                                && titleSearch.toLowerCase(Locale.ROOT).contains(lowerCaseSearch));
+                if (matched) {
                     filteredPlayers.add(player);
-                } else {
-                    String role = guessedRoles.get(player.getProfile().getId());
-                    if (role != null && !role.trim().isEmpty())
-                        if (role.toLowerCase().contains(lowerCaseSearch)) {
-                            filteredPlayers.add(player);
-                        }
                 }
             }
         } else {
@@ -202,21 +239,23 @@ public class GuessRoleScreen extends Screen {
         int startIndex = currentPlayerPage * PLAYERS_PER_PAGE;
         int endIndex = Math.min(startIndex + PLAYERS_PER_PAGE, filteredPlayers.size());
 
-        // 计算布局 - 3x3 网格
+        // 计算布局 - 5x2 网格（为头像下方称号行 + 猜测职业行留出充足空间）
         int columns = 5;
         int rows = 2;
         int widgetSize = 36; // 头像大小
-        int spacing = 16;
-        int totalWidth = columns * (widgetSize + spacing) - spacing;
-        int totalHeight = rows * (widgetSize + 12 + spacing) - spacing; // +20 for text
+        int spacingX = 18;
+        int spacingY = 14;
+        int textAreaHeight = 24;
+        int totalWidth = columns * (widgetSize + spacingX) - spacingX;
+        int totalHeight = rows * (widgetSize + textAreaHeight + spacingY) - spacingY;
         int startX = (width - totalWidth) / 2;
         int startY = (height - totalHeight) / 2 + 10;
 
         // 创建搜索框
         if (searchWidget == null) {
-            searchWidget = new EditBox(font, startX, startY - 40, totalWidth, 20,
+            searchWidget = new EditBox(font, startX, startY - 36, totalWidth, 20,
                     Component.nullToEmpty(""));
-            searchWidget.setHint(Component.translatable("screen.noellesroles.search.placeholder")
+            searchWidget.setHint(Component.literal("搜索玩家名 / 称号 / 职业...")
                     .withStyle(ChatFormatting.GRAY));
             searchWidget.setEditable(true);
             searchWidget.setResponder((text) -> {
@@ -236,14 +275,16 @@ public class GuessRoleScreen extends Screen {
             int indexOnPage = i - startIndex;
             int col = indexOnPage % columns;
             int row = indexOnPage / columns;
-            int x = startX + col * (widgetSize + spacing);
-            int y = startY + row * (widgetSize + 12 + spacing);
+            int x = startX + col * (widgetSize + spacingX);
+            int y = startY + row * (widgetSize + textAreaHeight + spacingY);
 
             var player = filteredPlayers.get(i);
             String role = guessedRoles.get(player.getProfile().getId());
+            Component titleComponent = resolvePlayerTitleComponent(player);
+            Component tooltipDisplayName = resolvePlayerTooltipName(player);
 
             GuessPlayerWidget widget = new GuessPlayerWidget(
-                    this, x, y, widgetSize, player, role);
+                    this, x, y, widgetSize, player, role, titleComponent, tooltipDisplayName);
             playerWidgets.add(widget);
             addRenderableWidget(widget);
         }

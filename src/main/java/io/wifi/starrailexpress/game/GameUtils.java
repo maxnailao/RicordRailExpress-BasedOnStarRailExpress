@@ -1,5 +1,6 @@
 package io.wifi.starrailexpress.game;
 
+import io.wifi.starrailexpress.rateup.RoleRateUpManager;
 import pro.fazeclan.river.stupid_express.role.arsonist.ArsonistIntroManager;
 
 import org.agmas.noellesroles.game.roles.killer.ma_chen_xu.SackGhostItems;
@@ -33,6 +34,7 @@ import io.wifi.starrailexpress.network.original.AnnounceEndingPayload;
 import io.wifi.starrailexpress.progression.ProgressionDataManager;
 import io.wifi.starrailexpress.stats.PlayerStats;
 import io.wifi.starrailexpress.stats.PlayerStatsManager;
+import io.wifi.starrailexpress.tutorial.TutorialGameMode;
 import io.wifi.starrailexpress.util.SREItemUtils;
 import io.wifi.starrailexpress.util.SRENetworkMessageUtils;
 import io.wifi.starrailexpress.util.TrueFalseResult;
@@ -465,6 +467,20 @@ public class GameUtils {
             trueStartGame(world, gameMode, time);
             return;
         }
+        if (gameMode == SREGameModes.TUTORIAL_MODE) {
+            // 新手教程：教程世界由存档预先搭好，不加载/重置地图，也不要求玩家站在准备区或处于“参与”状态。
+            // 单人即可开始，这里把当前世界里的所有玩家强制纳入本局。
+            ParticipationComponent participation = ParticipationComponent.KEY.get(world);
+            List<UUID> tutorialPlayers = new ArrayList<>();
+            for (ServerPlayer player : world.players()) {
+                participation.setParticipating(player.getUUID(), true);
+                tutorialPlayers.add(player.getUUID());
+            }
+            setForcedReadyPlayers(tutorialPlayers);
+            SRE.LOGGER.info("[Tutorial] startGame: forcing {} player(s) into tutorial", tutorialPlayers.size());
+            trueStartGame(world, gameMode, time);
+            return;
+        }
         AreasWorldComponent areas = AreasWorldComponent.KEY.get(world);
         if (areas.mapName == null) {
             MapManager.loadRandomMap(world);
@@ -567,9 +583,12 @@ public class GameUtils {
         // 延迟5s
         SRE.LOGGER.info("=".repeat(20));
         SRE.LOGGER.info("Game Started!");
-        executeFunction(world.getServer().createCommandSourceStack(), "harpymodloader:early_start_game");
-        executeFunction(world.getServer().createCommandSourceStack(),
-                "harpymodloader:early_start_game_" + MapManager.last_start_map);
+        // 新手教程不执行开局函数，保留教程世界原本的方块与实体
+        if (!(gameMode instanceof TutorialGameMode)) {
+            executeFunction(world.getServer().createCommandSourceStack(), "harpymodloader:early_start_game");
+            executeFunction(world.getServer().createCommandSourceStack(),
+                    "harpymodloader:early_start_game_" + MapManager.last_start_map);
+        }
         List<ServerPlayer> players = world.getServer().getPlayerList().getPlayers();
         for (ServerPlayer player : players) {
             ServerPlayNetworking.send(player, new CloseUiPayload());
@@ -593,6 +612,7 @@ public class GameUtils {
 
     public static void stopGame(ServerLevel world) {
         SecurityCameraChunkTickets.release(world);
+        RoleRateUpManager.clearRoundPlan();
         TimeRewind.cancelAllRewinds(world.getServer());
         io.wifi.starrailexpress.progression.PendingRoleCards.cancelRound(world);
         world.players().forEach(serverPlayer -> {
@@ -680,7 +700,10 @@ public class GameUtils {
 
         OnGameStarted.EVENT.invoker().onGameStarted(serverWorld);
         // --- 结束新增统计数据更新逻辑 ---
-        OnTrainAreaHaveReseted.EVENT.invoker().onWorldHaveInited(serverWorld);
+        // 新手教程没有重置地图，不触发“列车区域已重置”的地图扫描事件
+        if (!(gameComponent.getGameMode() instanceof TutorialGameMode)) {
+            OnTrainAreaHaveReseted.EVENT.invoker().onWorldHaveInited(serverWorld);
+        }
         isGameStarted = true;
 
         // Deferred modes settle after selection, via OnGameTrueStarted.
@@ -694,6 +717,10 @@ public class GameUtils {
      * 格式：initialItems 列表中每个元素为 "itemId;count"
      */
     private static void distributeMapInitialItems(ServerLevel serverWorld, List<ServerPlayer> players) {
+        // 新手教程的物品全部由教程模式在对应步骤发放，不叠加地图初始物品
+        if (SREGameWorldComponent.KEY.get(serverWorld).getGameMode() instanceof TutorialGameMode) {
+            return;
+        }
         AreasWorldComponent areas = AreasWorldComponent.KEY.get(serverWorld);
         if (areas.initialItems.isEmpty()) {
             return;
@@ -765,6 +792,7 @@ public class GameUtils {
             cooldowns.addCooldown(TMMItems.BAT, time);
             cooldowns.addCooldown(TMMItems.KNIFE, time);
             cooldowns.addCooldown(TMMItems.SNIPER_RIFLE, time);
+            cooldowns.addCooldown(TMMItems.XM_20, time);
             cooldowns.addCooldown(TMMItems.BLACKOUT, time);
 
             cooldownItems.forEach(
@@ -1131,6 +1159,12 @@ public class GameUtils {
     public static final Set<ChunkPos> chunksToClearEntities = new HashSet<>();
 
     public static void finalizeGame(ServerLevel world) {
+        SREGameWorldComponent finalizeComponent = SREGameWorldComponent.KEY.get(world);
+        if (finalizeComponent.getGameMode() instanceof TutorialGameMode tutorialMode) {
+            // 新手教程使用轻量收尾：不写回放、不记战绩/排行榜，也不清除教程世界里的物品
+            tutorialMode.finalizeTutorial(world);
+            return;
+        }
         SRE.LOGGER.info("-".repeat(20));
 
         SRE.LOGGER.info("Game Stopped!");
@@ -1159,6 +1193,7 @@ public class GameUtils {
         world.getGameRules().getRule(GameRules.RULE_WEATHER_CYCLE).set(false, world.getServer());
         gameComponent.getGameMode().finalizeGame(world, gameComponent);
         OnGameEnd.EVENT.invoker().onGameEnd(world, gameComponent);
+        RoleRateUpManager.clearRoundPlan();
         SRE.REPLAY_MANAGER.finalizeReplay(roundEnd.getWinStatus(), roundEnd);
         // 对局结束后把完整回放时间线作为全局战绩异步保存到远端数据库（未开启 MySQL 同步时自动跳过）。
         net.exmo.sre.record.MatchRecordService.recordFinishedMatch(world);

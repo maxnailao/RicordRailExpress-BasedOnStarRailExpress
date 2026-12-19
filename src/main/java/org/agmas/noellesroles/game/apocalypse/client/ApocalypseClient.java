@@ -41,7 +41,7 @@ import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.phys.Vec3;
 import org.agmas.noellesroles.Noellesroles;
 import org.agmas.noellesroles.client.MomentMusicClient;
-import org.agmas.noellesroles.client.hud.CommonClientHudRenderer;
+import org.agmas.noellesroles.client.hud.UniversalShieldHud;
 import org.agmas.noellesroles.game.apocalypse.ApocalypseCinematicPayload;
 import org.agmas.noellesroles.game.apocalypse.ApocalypseItems;
 import org.agmas.noellesroles.game.apocalypse.ApocalypseSyncPayload;
@@ -88,9 +88,6 @@ public final class ApocalypseClient {
     private static ApocalypseCinematic cinematic;
     private static int bountyCooldown;
     private static int bountyRemaining;
-    private static int tempShieldCount;
-    private static int tempShieldRemainingTicks;
-    private static int tempShieldMaxTicks;
     private static long shakeStartTick = Long.MIN_VALUE / 2;
     private static int shakeDurationTicks = 0;
     private static float shakePeakStrength = 0F;
@@ -132,7 +129,6 @@ public final class ApocalypseClient {
             if (snapshot != null && !snapshot.bountyPaused() && !client.isPaused()) {
                 if (bountyCooldown > 0) bountyCooldown--;
                 if (bountyRemaining > 0) bountyRemaining--;
-                if (tempShieldRemainingTicks > 0) tempShieldRemainingTicks--;
             }
         });
         OnGetInstinctHighlight.EVENT.register(ApocalypseClient::highlightColor);
@@ -205,7 +201,6 @@ public final class ApocalypseClient {
         Arrays.fill(previousKnightWeights, 0F);
         Arrays.fill(knightWeights, 0F);
         bountyCooldown = bountyRemaining = 0;
-        tempShieldCount = tempShieldRemainingTicks = tempShieldMaxTicks = 0;
         cinematic = null;
         lastMainHandItem = null;
         ApocalypseBorderParticles.clear();
@@ -380,9 +375,6 @@ public final class ApocalypseClient {
         revealedMask = incoming.revealedMask();
         bountyCooldown = incoming.bountyCooldownTicks();
         bountyRemaining = incoming.bountyRemainingTicks();
-        tempShieldCount = incoming.tempShieldCount();
-        tempShieldRemainingTicks = incoming.tempShieldRemainingTicks();
-        tempShieldMaxTicks = incoming.tempShieldMaxTicks();
         updateStatusBar();
 
         ApocalypseSyncPayload previous = snapshot;
@@ -477,29 +469,13 @@ public final class ApocalypseClient {
     private static int bottomRightAnchorY(GuiGraphics graphics, Minecraft client) {
         int h = graphics.guiHeight();
         SRERole role = SREClient.getCachedPlayerRole();
-        if (role == null) return h - 20;
+        int bottom = h - 20;
+        if (role == null) return UniversalShieldHud.reservedTopY(graphics, client, bottom);
         int visibleSkills = (int) RoleSkill.getDefinitions(role).stream()
                 .filter(RoleSkill.Definition::showOnHud).count();
         int cardCount = visibleSkills + (RolePassive.getDefinitions(role).isEmpty() ? 0 : 1);
-        if (cardCount <= 0) return h - 20;
-        int totalH = cardCount * 14 + (cardCount - 1) * 2;
-        return h - totalH - 20;
-    }
-
-    private static int topRightSafeY(Minecraft client) {
-        int safeY = Math.max(54, CommonClientHudRenderer.effectStartY + 8);
-        if (client.player != null) {
-            boolean hasBeneficial = false;
-            boolean hasHarmful = false;
-            for (var inst : client.player.getActiveEffects()) {
-                if (!inst.showIcon()) continue;
-                if (inst.getEffect().value().isBeneficial()) hasBeneficial = true;
-                else hasHarmful = true;
-            }
-            int effectRows = (hasBeneficial ? 1 : 0) + (hasHarmful ? 1 : 0);
-            if (effectRows > 0) safeY += effectRows * 28 + 4;
-        }
-        return safeY;
+        if (cardCount > 0) bottom -= cardCount * 14 + (cardCount - 1) * 2;
+        return UniversalShieldHud.reservedTopY(graphics, client, bottom);
     }
 
     private static void renderWeaponCooldown(GuiGraphics graphics, Minecraft client, int bottomY) {
@@ -539,7 +515,6 @@ public final class ApocalypseClient {
                         : Component.translatable("apocalypse.hud.red.status_idle")
                 : lineText(line);
         MutableComponent text = status.copy();
-        if (state.crusade()) text.append(" · ").append(Component.translatable("apocalypse.hud.crusade_short").withColor(0xFF796D));
         int available = graphics.guiWidth() - 24;
         if (available < 20) return bottomY;
         int textWidth = font.width(text);
@@ -559,34 +534,6 @@ public final class ApocalypseClient {
         return y;
     }
 
-    private static int renderTempShield(GuiGraphics graphics, Font font, int bottomY, float partialTick) {
-        String seconds = String.format(Locale.ROOT, "%.1f", tempShieldRemainingTicks / 20F);
-        Component text = tempShieldCount > 1
-                ? Component.translatable("apocalypse.hud.temp_shield_multi", tempShieldCount, seconds)
-                : Component.translatable("apocalypse.hud.temp_shield", seconds);
-        int width = font.width(text) + 12;
-        int height = font.lineHeight + 8;
-        int x = graphics.guiWidth() - width - 6;
-        int y = Math.max(8, bottomY - height);
-        int accent = tempShieldRemainingTicks < 60 ? 0xFFFFB25C : 0xFF7CE8FF;
-
-        graphics.fillGradient(x, y, x + width, y + height, 0xDD17222D, 0xC40D151E);
-        graphics.fill(x, y, x + 2, y + height, accent);
-        graphics.drawString(font, text, x + 6, y + 3, accent, true);
-
-        float fraction = Mth.clamp((tempShieldRemainingTicks - partialTick) / Math.max(1, tempShieldMaxTicks), 0F, 1F);
-        int trackWidth = width - 8;
-        graphics.fill(x + 4, y + height - 3, x + 4 + trackWidth, y + height - 1, 0x553E6172);
-        if (fraction > 0F) {
-            graphics.pose().pushPose();
-            graphics.pose().translate(x + 4F, y + height - 3F, 0F);
-            graphics.pose().scale(fraction, 1F, 1F);
-            graphics.fill(0, 0, trackWidth, 2, accent);
-            graphics.pose().popPose();
-        }
-        return y;
-    }
-
     private static void render(GuiGraphics graphics) {
         Minecraft client = Minecraft.getInstance();
         int bottomRightY = bottomRightAnchorY(graphics, client);
@@ -600,7 +547,6 @@ public final class ApocalypseClient {
             int skillHudTop = SREClient.isPlayerAliveAndInSurvival() ? bottomRightY : graphics.guiHeight() - 20;
             if (showCard && state.stage() == Stage.KNIGHT) {
                 skillHudTop -= client.font.lineHeight + 10;
-                if (tempShieldCount > 0 && tempShieldRemainingTicks > 0) skillHudTop -= client.font.lineHeight + 12;
                 skillHudTop -= client.font.lineHeight + 10;
             }
             ApocalypseBorderParticles.render(graphics, client, revealedMask, ambientStrength(partial),
@@ -613,11 +559,6 @@ public final class ApocalypseClient {
 
         if (showCard && state.stage() == Stage.KNIGHT) {
             bottomRightY = renderKnightStatus(graphics, client.font, state, bottomRightY - 4);
-            if (tempShieldCount > 0 && tempShieldRemainingTicks > 0) {
-                float partialTick = state.bountyPaused() || client.isPaused()
-                        ? 0F : client.getTimer().getGameTimeDeltaPartialTick(false);
-                bottomRightY = renderTempShield(graphics, client.font, bottomRightY - 4, partialTick);
-            }
         }
         renderWeaponCooldown(graphics, client, bottomRightY - 4);
 
@@ -641,10 +582,6 @@ public final class ApocalypseClient {
         for (Line line : state.lines()) {
             rows.add(row(line, now));
         }
-        if (state.crusade()) {
-            rows.add(new Row("!", Component.translatable("apocalypse.hud.crusade"), SRETheme.RED, -1F, 0));
-        }
-
         int maxWidth = Math.min(246, graphics.guiWidth() / 2 - 22);
         if (maxWidth < 52) {
             return;
@@ -666,7 +603,7 @@ public final class ApocalypseClient {
         }
         int x = graphics.guiWidth() - cardWidth - 8;
         int maxY = Math.max(8, bottomRightY - cardHeight - 10);
-        int y = Math.min(topRightSafeY(client), maxY);
+        int y = Math.min(UniversalShieldHud.topRightSafeY(client), maxY);
         int accent = knightColor(state.knight());
         float slide = 1F - Mth.clamp((now - stageChangedAt) / 180F, 0F, 1F);
 

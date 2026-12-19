@@ -20,7 +20,7 @@ public class ScopeItem extends Item {
 
         // 检查主手是否拿着狙击枪
         ItemStack mainHand = user.getMainHandItem();
-        if (mainHand.is(TMMItems.SNIPER_RIFLE)) {
+        if (SniperRifleItem.isSniperRifle(mainHand)) {
             return InteractionResultHolder.fail(stack); // 倍镜只能通过蹲下左键安装，不能直接使用
         }
 

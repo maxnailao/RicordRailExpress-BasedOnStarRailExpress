@@ -123,8 +123,15 @@ public record Title(String id, String text, String colorHex, boolean suffix) {
 
     /** 颜色对应的 RGB 整数 */
     public int rgb() {
+        if (colorHex == null || colorHex.isBlank()) {
+            return 0xFFFFFF;
+        }
         try {
-            return Integer.parseInt(colorHex, 16) & 0xFFFFFF;
+            String hex = colorHex.trim();
+            if (hex.startsWith("#")) {
+                hex = hex.substring(1);
+            }
+            return Integer.parseInt(hex, 16) & 0xFFFFFF;
         } catch (NumberFormatException e) {
             return 0xFFFFFF;
         }

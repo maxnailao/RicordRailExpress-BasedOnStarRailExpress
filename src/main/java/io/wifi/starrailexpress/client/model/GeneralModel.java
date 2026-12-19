@@ -28,6 +28,7 @@ import org.jetbrains.annotations.Nullable;
 import java.util.*;
 import java.util.function.Function;
 import java.util.function.Supplier;
+import io.wifi.starrailexpress.client.sticker.StickerMesh;
 
 public class GeneralModel implements UnbakedModel, BakedModel {
 
@@ -40,39 +41,19 @@ public class GeneralModel implements UnbakedModel, BakedModel {
     private BakedModel defaultBakedModel = null;
     private String itemType;
 
-    /**
-     * 物品模型「最靠前的 Z」——贴纸渲染用它决定贴纸平面落在哪。
-     *
-     * <p>
-     * 物品模型的顶点在 [0,1]³ 里：2D 平面物品的正面在 z≈0.53125，
-     * 而 3D 皮肤（爪子 / 星光刀这类）在 +Z 方向可能更厚。贴纸如果固定画在 0.53125，
-     * 在 3D 皮肤上就会被模型包在里面看不见。这里在烘焙时逐模型取所有 quad 的最大 Z，
-     * 贴纸平面放在「整个模型最前面」再往 +Z 让 0.002，保证任何皮肤下都看得到。
-     */
-    private static final float DEFAULT_STICKER_FRONT_Z = 0.53125F;
-    private final Map<BakedModel, Float> stickerFrontZ = new IdentityHashMap<>();
+    public record StickerDepth(float back, float front, StickerMesh mesh) {}
+    public static final StickerDepth DEFAULT_DEPTH = new StickerDepth(0.46875F, 0.53125F, null);
+    private final Map<BakedModel, StickerDepth> stickerDepths = new IdentityHashMap<>();
+    private static final ThreadLocal<StickerDepth> CURRENT_DEPTH = ThreadLocal.withInitial(() -> DEFAULT_DEPTH);
 
-    /**
-     * 当前这次物品渲染实际使用到的模型正面 Z（由 {@link #emitItemQuads} 写入，
-     * 随后由贴纸渲染阶段读取）。用 ThreadLocal 是因为渲染线程固定、且物品渲染可能嵌套。
-     */
-    private static final ThreadLocal<Float> CURRENT_STICKER_FRONT_Z = ThreadLocal
-            .withInitial(() -> DEFAULT_STICKER_FRONT_Z);
-
-    /** 当前物品渲染的贴纸平面 Z（没有经过 {@link #emitItemQuads} 时是 2D 默认值）。 */
-    public static float peekStickerFrontZ() {
-        return CURRENT_STICKER_FRONT_Z.get();
+    public static StickerDepth currentStickerDepth() {
+        return CURRENT_DEPTH.get();
     }
 
-    /** 每次物品开始渲染前重置，避免上一个物品（尤其是 3D 皮肤）的 Z 漏给下一个物品。 */
-    public static void resetStickerFrontZ() {
-        CURRENT_STICKER_FRONT_Z.set(DEFAULT_STICKER_FRONT_Z);
+    public static void setStickerDepth(StickerDepth depth) {
+        CURRENT_DEPTH.set(depth);
     }
 
-    /**
-     * 渲染管线当前正在渲染的 stack 与持有者实体（由 ItemRendererRenderStackMixin 成对 push/pop）。
-     * 使用栈结构确保嵌套物品渲染安全，既消除跨玩家污染，又支持伪装/变形职业实时套用目标玩家武器皮肤。
-     */
     private static final ThreadLocal<List<ItemStack>> RENDER_STACK_CHAIN = ThreadLocal.withInitial(ArrayList::new);
     private static final ThreadLocal<List<LivingEntity>> RENDER_ENTITY_CHAIN = ThreadLocal.withInitial(ArrayList::new);
 
@@ -145,7 +126,7 @@ public class GeneralModel implements UnbakedModel, BakedModel {
         var itml = defaultModelLocation.id();
         defaultBakedModel = baker.bake(itml.withPath("item/" + itml.getPath()),
                 settings);
-        registerStickerFrontZ(defaultBakedModel);
+        registerStickerDepth(defaultBakedModel);
         for (ItemSkinManager.Skin skin : ItemSkinManager.getSkins(itemType).values()) {
             Map<GeneralModelLoadingPlugin.Variant, BakedModel> variantMap = new HashMap<>();
             for (GeneralModelLoadingPlugin.Variant variant : GeneralModelLoadingPlugin.Variant.values()) {
@@ -162,7 +143,7 @@ public class GeneralModel implements UnbakedModel, BakedModel {
                 }
                 var bakedModel = baker.bake(modelLocation, settings);
                 if (bakedModel != null) {
-                    registerStickerFrontZ(bakedModel);
+                    registerStickerDepth(bakedModel);
                     variantMap.put(variant, bakedModel);
                 }
             }
@@ -175,53 +156,39 @@ public class GeneralModel implements UnbakedModel, BakedModel {
     }
 
     /**
-     * 记录某个烘焙模型「最靠前的 Z」，供贴纸平面定位。
-     * 取所有方向 + 无方向的 quad 顶点 Z 的最大值；取不到时保持默认值。
+     * 烘焙时同时记录正反两面的深度。左右手变换可能把模型背面转向镜头。
      */
-    private void registerStickerFrontZ(@Nullable BakedModel model) {
-        if (model == null) {
-            return;
-        }
-        try {
-            stickerFrontZ.put(model, computeStickerFrontZ(model));
-        } catch (RuntimeException ignored) {
-            // 个别第三方 BakedModel 的 getQuads 可能不支持（FRAPI 模型），退回默认平面即可
-        }
-    }
-
-    private static float computeStickerFrontZ(BakedModel model) {
+    private void registerStickerDepth(@Nullable BakedModel model) {
+        if (model == null) return;
         RandomSource random = RandomSource.create(42L);
-        float max = -Float.MAX_VALUE;
-        for (Direction direction : Direction.values()) {
-            max = Math.max(max, maxQuadZ(model.getQuads(null, direction, random)));
-        }
-        max = Math.max(max, maxQuadZ(model.getQuads(null, null, random)));
-        return max == -Float.MAX_VALUE ? DEFAULT_STICKER_FRONT_Z : max + 0.002F;
-    }
-
-    private static float maxQuadZ(List<BakedQuad> quads) {
-        float max = -Float.MAX_VALUE;
-        for (BakedQuad quad : quads) {
-            int[] data = quad.getVertices();
-            int stride = Math.max(1, data.length / 4);
-            for (int i = 0; i < 4; i++) {
-                int base = i * stride;
-                if (base + 2 >= data.length) {
-                    break;
+        float min = Float.POSITIVE_INFINITY;
+        float max = Float.NEGATIVE_INFINITY;
+        try {
+            List<BakedQuad> quads = new ArrayList<>(model.getQuads(null, null, random));
+            for (Direction face : Direction.values()) quads.addAll(model.getQuads(null, face, random));
+            for (BakedQuad quad : quads) {
+                int[] data = quad.getVertices();
+                int stride = data.length / 4;
+                if (stride < 3) continue;
+                for (int i = 0; i < 4; i++) {
+                    float z = Float.intBitsToFloat(data[i * stride + 2]);
+                    if (!Float.isFinite(z)) continue;
+                    min = Math.min(min, z);
+                    max = Math.max(max, z);
                 }
-                max = Math.max(max, Float.intBitsToFloat(data[base + 2]));
             }
+            if (min <= max) {
+                StickerMesh mesh = model.isGui3d() ? new StickerMesh(quads) : null;
+                stickerDepths.put(model, new StickerDepth(min, max, mesh != null && mesh.usable() ? mesh : null));
+            }
+        } catch (UnsupportedOperationException ignored) {
+            // 仅提供 FRAPI 网格的模型沿用默认深度。
         }
-        return max;
     }
 
-    /**
-     * 发射一个已解析的模型，并把它的贴纸平面 Z 交给贴纸渲染阶段。
-     * 所有 {@code emitItemQuads} 出口都必须走这里，否则该皮肤下的贴纸会落回 2D 默认平面。
-     */
     private void emitResolved(BakedModel model, ItemStack stack, Supplier<RandomSource> randomSupplier,
             RenderContext context) {
-        CURRENT_STICKER_FRONT_Z.set(stickerFrontZ.getOrDefault(model, DEFAULT_STICKER_FRONT_Z));
+        setStickerDepth(stickerDepths.getOrDefault(model, DEFAULT_DEPTH));
         model.emitItemQuads(stack, randomSupplier, context);
     }
 
@@ -235,7 +202,14 @@ public class GeneralModel implements UnbakedModel, BakedModel {
 
     @Override
     public void emitItemQuads(ItemStack stack, Supplier<RandomSource> randomSupplier, RenderContext context) {
-        var mode = context.itemTransformationMode();
+        emitResolved(resolveItemModel(stack, context.itemTransformationMode()), stack, randomSupplier, context);
+    }
+
+    public StickerMesh stickerMesh(ItemStack stack, ItemDisplayContext mode) {
+        return stickerDepths.getOrDefault(resolveItemModel(stack, mode), DEFAULT_DEPTH).mesh();
+    }
+
+    private BakedModel resolveItemModel(ItemStack stack, ItemDisplayContext mode) {
         var variant = mode.firstPerson() || IN_HAND.contains(mode) ? GeneralModelLoadingPlugin.Variant.IN_HAND
                 : GeneralModelLoadingPlugin.Variant.DEFAULT;
 
@@ -254,8 +228,7 @@ public class GeneralModel implements UnbakedModel, BakedModel {
                     var variantMap = bakeModels.get(formSkinName);
                     BakedModel resolved = resolveVariantModel(variantMap, variant);
                     if (resolved != null) {
-                        emitResolved(resolved, stack, randomSupplier, context);
-                        return;
+                        return resolved;
                     }
                 }
             }
@@ -270,8 +243,7 @@ public class GeneralModel implements UnbakedModel, BakedModel {
                     var variantMap = bakeModels.get(formSkinName);
                     BakedModel resolved = resolveVariantModel(variantMap, variant);
                     if (resolved != null) {
-                        emitResolved(resolved, stack, randomSupplier, context);
-                        return;
+                        return resolved;
                     }
                 }
             }
@@ -286,8 +258,7 @@ public class GeneralModel implements UnbakedModel, BakedModel {
                     var variantMap = bakeModels.get(formSkinName);
                     BakedModel resolved = resolveVariantModel(variantMap, variant);
                     if (resolved != null) {
-                        emitResolved(resolved, stack, randomSupplier, context);
-                        return;
+                        return resolved;
                     }
                 }
             }
@@ -299,8 +270,7 @@ public class GeneralModel implements UnbakedModel, BakedModel {
             if (useActor != null && useActor.isUsingItem() && useActor.getUseItem().is(TMMItems.KNIFE)) {
                 var variantMap = bakeModels.get("knife_emozhidao_2");
                 if (variantMap != null && variantMap.containsKey(variant)) {
-                    emitResolved(variantMap.get(variant), stack, randomSupplier, context);
-                    return;
+                    return variantMap.get(variant);
                 }
             }
         }
@@ -330,8 +300,7 @@ public class GeneralModel implements UnbakedModel, BakedModel {
                                 GeneralModelLoadingPlugin.Variant.PULLING_0 };
                         for (GeneralModelLoadingPlugin.Variant v : order) {
                             if (pullMap.containsKey(v)) {
-                                emitResolved(pullMap.get(v), stack, randomSupplier, context);
-                                return;
+                                return pullMap.get(v);
                             }
                         }
                     }
@@ -343,11 +312,10 @@ public class GeneralModel implements UnbakedModel, BakedModel {
             var variantMap = bakeModels.get(skin.getName());
             BakedModel resolved = resolveVariantModel(variantMap, variant);
             if (resolved != null) {
-                emitResolved(resolved, stack, randomSupplier, context);
-                return;
+                return resolved;
             }
         }
-        emitResolved(getDefaultModel(), stack, randomSupplier, context);
+        return getDefaultModel();
     }
 
     /** 优先取请求变体（如 IN_HAND），缺失时回退到 DEFAULT 皮肤模型而非原版默认模型 */

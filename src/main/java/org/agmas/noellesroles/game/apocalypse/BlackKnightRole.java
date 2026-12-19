@@ -18,7 +18,7 @@ public final class BlackKnightRole extends ApocalypseKnightRole implements Custo
             return WinStatus.CUSTOM;
         }
         return switch (status) {
-            case KILLERS, PASSENGERS, TIME -> WinStatus.NONE;
+            case KILLERS, PASSENGERS -> WinStatus.NONE;
             default -> WinStatus.NOT_MODIFY;
         };
     }

@@ -10,6 +10,12 @@ import io.wifi.starrailexpress.network.packet.CustomNarratorPacket;
 import io.wifi.starrailexpress.network.packet.ModVersionPacket;
 import io.wifi.starrailexpress.network.packet.SyncRoomToPlayerPayload;
 import io.wifi.starrailexpress.scenery.network.SceneAssetNetwork;
+import io.wifi.starrailexpress.tutorial.TutorialHintS2CPayload;
+import io.wifi.starrailexpress.tutorial.TutorialKeybindsDoneC2SPayload;
+import io.wifi.starrailexpress.tutorial.TutorialOpenKeybindsS2CPayload;
+import io.wifi.starrailexpress.tutorial.TutorialRoleIntroClosedC2SPayload;
+import io.wifi.starrailexpress.tutorial.TutorialInstinctEnabledC2SPayload;
+import io.wifi.starrailexpress.tutorial.TutorialSubtitleS2CPayload;
 import io.wifi.starrailexpress.util.PoisonComponentUtils;
 import net.fabricmc.fabric.api.networking.v1.PayloadTypeRegistry;
 import org.agmas.noellesroles.game.modes.fourthroom.network.*;
@@ -25,6 +31,7 @@ public class SREPayloadRegister {
             return;
         }
         registered = true;
+        io.wifi.starrailexpress.network.prob.Probability.types();
         SceneAssetNetwork.registerPayloadTypes();
         io.wifi.starrailexpress.mapbackground.MapBackgroundNetwork.register();
         PayloadTypeRegistry.playS2C().register(
@@ -113,6 +120,8 @@ public class SREPayloadRegister {
         PayloadTypeRegistry.playS2C().register(SyncMapConfigPayload.ID, SyncMapConfigPayload.CODEC);
         PayloadTypeRegistry.playS2C().register(TriggerScreenEdgeEffectPayload.ID, TriggerScreenEdgeEffectPayload.CODEC);
         PayloadTypeRegistry.playC2S().register(UpdateSkinSelectedPayload.ID, UpdateSkinSelectedPayload.CODEC);
+        PayloadTypeRegistry.playC2S().register(io.wifi.starrailexpress.network.SkinStickerC2SPayload.ID,
+                io.wifi.starrailexpress.network.SkinStickerC2SPayload.CODEC);
         // 贴纸系统：客户端保存某只手上道具的贴纸（服务端校验后写物品组件）
         PayloadTypeRegistry.playC2S().register(
                 io.wifi.starrailexpress.network.StickerSaveC2SPayload.ID,
@@ -121,6 +130,8 @@ public class SREPayloadRegister {
         PayloadTypeRegistry.playS2C().register(RemoveStatusBarPayload.ID, RemoveStatusBarPayload.CODEC);
         PayloadTypeRegistry.playC2S().register(AdminInspectRequestC2SPayload.ID, AdminInspectRequestC2SPayload.CODEC);
         PayloadTypeRegistry.playS2C().register(AdminInspectS2CPayload.ID, AdminInspectS2CPayload.CODEC);
+        // 管理员后台：快捷语音群聊（隐藏群组）
+        PayloadTypeRegistry.playC2S().register(AdminVoiceGroupC2SPayload.ID, AdminVoiceGroupC2SPayload.CODEC);
         PayloadTypeRegistry.playS2C().register(TriggerStatusBarPayload.ID, TriggerStatusBarPayload.CODEC);
         PayloadTypeRegistry.playS2C().register(io.wifi.starrailexpress.network.CustomItemCooldownS2CPayload.ID,
                 io.wifi.starrailexpress.network.CustomItemCooldownS2CPayload.CODEC);
@@ -134,6 +145,12 @@ public class SREPayloadRegister {
         PayloadTypeRegistry.playS2C().register(
                 io.wifi.starrailexpress.network.original.SniperLaserSyncS2CPayload.TYPE,
                 io.wifi.starrailexpress.network.original.SniperLaserSyncS2CPayload.STREAM_CODEC);
+        PayloadTypeRegistry.playC2S().register(
+                io.wifi.starrailexpress.network.original.SpectatorInspectTargetC2SPayload.TYPE,
+                io.wifi.starrailexpress.network.original.SpectatorInspectTargetC2SPayload.STREAM_CODEC);
+        PayloadTypeRegistry.playS2C().register(
+                io.wifi.starrailexpress.network.original.SpectatorInspectDataS2CPayload.TYPE,
+                io.wifi.starrailexpress.network.original.SpectatorInspectDataS2CPayload.STREAM_CODEC);
         PayloadTypeRegistry.playS2C().register(PoisonComponentUtils.PoisonOverlayPayload.ID,
                 PoisonComponentUtils.PoisonOverlayPayload.CODEC);
         PayloadTypeRegistry.playS2C().register(GunDropPayload.ID, GunDropPayload.CODEC);
@@ -187,6 +204,12 @@ public class SREPayloadRegister {
                 net.exmo.sre.planecrash.PlaneCrashTremorPayload.CODEC);
         PayloadTypeRegistry.playC2S().register(io.wifi.starrailexpress.network.RoleRosterUpdatePayload.ID,
                 io.wifi.starrailexpress.network.RoleRosterUpdatePayload.CODEC);
+        PayloadTypeRegistry.playC2S().register(io.wifi.starrailexpress.network.RoleRateUpUpdatePayload.ID,
+                io.wifi.starrailexpress.network.RoleRateUpUpdatePayload.CODEC);
+        PayloadTypeRegistry.playS2C().register(io.wifi.starrailexpress.network.RoleRateUpSyncPayload.ID,
+                io.wifi.starrailexpress.network.RoleRateUpSyncPayload.CODEC);
+        PayloadTypeRegistry.playS2C().register(io.wifi.starrailexpress.network.OpenRoleRateUpScreenPayload.ID,
+                io.wifi.starrailexpress.network.OpenRoleRateUpScreenPayload.CODEC);
         PayloadTypeRegistry.playS2C().register(ShowSelectedMapUIPayload.ID, ShowSelectedMapUIPayload.CODEC);
         PayloadTypeRegistry.playS2C().register(MapVotingResultsPayload.TYPE, MapVotingResultsPayload.CODEC);
         PayloadTypeRegistry.playS2C().register(CloseUiPayload.ID, CloseUiPayload.CODEC);
@@ -517,5 +540,17 @@ public class SREPayloadRegister {
         PayloadTypeRegistry.playC2S().register(
                 io.wifi.starrailexpress.event.network.EventClaimC2SPayload.ID,
                 io.wifi.starrailexpress.event.network.EventClaimC2SPayload.CODEC);
+
+        // 新手教程：字幕 / 常驻提示 / 按键设置界面 / 完成确认
+        PayloadTypeRegistry.playS2C().register(TutorialSubtitleS2CPayload.ID, TutorialSubtitleS2CPayload.CODEC);
+        PayloadTypeRegistry.playS2C().register(TutorialHintS2CPayload.ID, TutorialHintS2CPayload.CODEC);
+        PayloadTypeRegistry.playS2C().register(TutorialOpenKeybindsS2CPayload.ID,
+                TutorialOpenKeybindsS2CPayload.CODEC);
+        PayloadTypeRegistry.playC2S().register(TutorialKeybindsDoneC2SPayload.ID,
+                TutorialKeybindsDoneC2SPayload.CODEC);
+        PayloadTypeRegistry.playC2S().register(TutorialRoleIntroClosedC2SPayload.ID,
+                TutorialRoleIntroClosedC2SPayload.CODEC);
+        PayloadTypeRegistry.playC2S().register(TutorialInstinctEnabledC2SPayload.ID,
+                TutorialInstinctEnabledC2SPayload.CODEC);
     }
 }

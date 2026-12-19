@@ -1,12 +1,12 @@
 package org.agmas.noellesroles.init;
 
+import org.agmas.noellesroles.game.roles.neutral.corruptcop.CorruptionTracker;
+
 import io.wifi.starrailexpress.api.TMMRoles;
 import io.wifi.starrailexpress.cca.SREGameWorldComponent;
-import io.wifi.starrailexpress.cca.SREPlayerPsychoComponent;
 import io.wifi.starrailexpress.event.OnTeammateKilledTeammate;
 import io.wifi.starrailexpress.game.GameUtils;
 import io.wifi.starrailexpress.game.TeamKillViolationHandler;
-import io.wifi.starrailexpress.index.tag.TMMItemTags;
 import net.minecraft.ChatFormatting;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.ResourceLocation;
@@ -18,11 +18,6 @@ import org.agmas.noellesroles.game.roles.innocence.avenger.AvengerPlayerComponen
 import org.agmas.noellesroles.game.roles.killer.blood_feudist.BloodFeudistPlayerComponent;
 import org.agmas.noellesroles.game.roles.neutral.thousand_faces.ThousandFacesPlayerComponent;
 import org.agmas.noellesroles.role.ModRoles;
-import net.fabricmc.fabric.api.networking.v1.ServerPlayNetworking;
-import org.agmas.harpymodloader.component.WorldModifierComponent;
-import org.agmas.noellesroles.packet.CorruptCopSpawnS2CPacket;
-import org.agmas.noellesroles.role.TraitorAndModifiers;
-import org.agmas.noellesroles.utils.RoleUtils;
 
 /**
  * 小脑惩罚
@@ -31,8 +26,8 @@ public class XiaoNaoHandler {
 
     public static void registerEvent() {
         TeamKillViolationHandler.registerEvent();
+        CorruptionTracker.register();
         OnTeammateKilledTeammate.EVENT.register((victim, killer, isInnocent, deathReason) -> {
-            if (org.agmas.noellesroles.game.apocalypse.ApocalypseManager.crusadeTarget(victim)) return;
             if (GameUtils.isPlayerAliveAndSurvival(killer)) {
                 if (isInnocent) {
                     // 千面人伪装成其他职业期间不触发小脑惩罚：
@@ -95,9 +90,8 @@ public class XiaoNaoHandler {
                             // 被误杀的一方：补偿一张平民卡
                             io.wifi.starrailexpress.progression.DeathRewardService.grantMisKilledCivilian(victim);
 
-                            // 先结算误杀者死亡（含恋人连带死亡），再检查是否仍有存活的腐败修饰符警察可转变为黑警
                             GameUtils.killPlayer(killer, true, null, Noellesroles.id("shot_innocent"));
-                            handleCorruptionModifier(victim, killer, gameWorldComponent);
+                            CorruptionTracker.injustice(victim.serverLevel());
                             // 仇杀客事件：误杀发生时强化仇杀客
                             for (ServerPlayer player : victim.serverLevel().players()) {
                                 if (gameWorldComponent.isRole(player, ModRoles.BLOOD_FEUDIST)) {
@@ -125,7 +119,7 @@ public class XiaoNaoHandler {
                             io.wifi.starrailexpress.api.replay.board.XiaoNaoBoardStats.record(victim, killer);
                             io.wifi.starrailexpress.progression.DeathRewardService.grantMisKilledCivilian(victim);
                             GameUtils.killPlayer(killer, true, null, Noellesroles.id("shot_innocent"));
-                            handleCorruptionModifier(victim, killer, gameWorldComponent);
+                            CorruptionTracker.injustice(victim.serverLevel());
                             for (ServerPlayer player : victim.serverLevel().players()) {
                                 if (gameWorldComponent.isRole(player, ModRoles.BLOOD_FEUDIST)) {
                                     BloodFeudistPlayerComponent bfComp = ModComponents.BLOOD_FEUDIST.get(player);
@@ -184,51 +178,6 @@ public class XiaoNaoHandler {
                 || deathReason.getPath().equals("silenced_pistol_shot")
                 // 骷髅：被「能空手打人」的职业空手连击打散架 —— 打骨头也算误杀平民
                 || deathReason.getPath().equals("skeleton_collapse");
-    }
-
-    private static void handleCorruptionModifier(ServerPlayer xiaoNaoVictim, ServerPlayer xiaoNaoKiller,
-            SREGameWorldComponent gameWorldComponent) {
-        WorldModifierComponent modifiers = WorldModifierComponent.KEY.get(xiaoNaoKiller.level());
-        // 如果受害者有恋人，受害者即将完成死亡，恋人也将随之殉情，同样不应转变黑警
-        java.util.UUID victimLoverUuid = null;
-        if (xiaoNaoVictim != null) {
-            try {
-                var lovers = pro.fazeclan.river.stupid_express.modifier.lovers.cca.LoversComponent.KEY
-                        .maybeGet(xiaoNaoVictim).orElse(null);
-                if (lovers != null && lovers.getLover() != null) {
-                    victimLoverUuid = lovers.getLover();
-                }
-            } catch (Throwable ignored) {
-            }
-        }
-
-        for (ServerPlayer p : xiaoNaoKiller.serverLevel().getServer().getPlayerList().getPlayers()) {
-            // 自己小脑了别人：自己会因小脑死亡，不应转变也不应全体通报
-            if (p.getUUID().equals(xiaoNaoKiller.getUUID())) continue;
-            // 别人给自己小脑了：OnTeammateKilledTeammate 触发时受害者尚未执行最终死亡结算，必须显式排除
-            if (xiaoNaoVictim != null && p.getUUID().equals(xiaoNaoVictim.getUUID())) continue;
-            // 受害者的恋人即将连带死亡，也不应转变
-            if (victimLoverUuid != null && p.getUUID().equals(victimLoverUuid)) continue;
-            if (TraitorAndModifiers.CORRUPTION_TRIGGERED.contains(p.getUUID())) continue;
-            // 已死亡/濒死/旁观的玩家即使拥有腐败修饰符也不应转变为黑警或全图通报
-            if (!GameUtils.isPlayerAliveAndSurvival(p) || !p.isAlive() || p.isDeadOrDying() || p.isSpectator()) continue;
-            if (!modifiers.isModifier(p.getUUID(), TraitorAndModifiers.CORRUPTION)) continue;
-
-            TraitorAndModifiers.CORRUPTION_TRIGGERED.add(p.getUUID());
-
-            RoleUtils.clearAllSatisfiedItems(p, TMMItemTags.GUNS);
-
-            RoleUtils.changeRole(p, ModRoles.CORRUPT_COP);
-            RoleUtils.sendWelcomeAnnouncement(p, ModRoles.CORRUPT_COP);
-
-            modifiers.removeModifier(p.getUUID(), TraitorAndModifiers.CORRUPTION);
-
-            for (ServerPlayer target : xiaoNaoKiller.serverLevel().getServer().getPlayerList().getPlayers()) {
-                boolean isSelf = target.getUUID().equals(p.getUUID());
-                ServerPlayNetworking.send(target, new CorruptCopSpawnS2CPacket(isSelf));
-            }
-            break;
-        }
     }
 
 }

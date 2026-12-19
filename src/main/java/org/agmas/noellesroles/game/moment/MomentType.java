@@ -49,7 +49,7 @@ import io.wifi.starrailexpress.index.TMMSounds;
  * </p>
  *
  * <p>
- * {@link #DESPERADO}（亡命徒时刻，由难民修饰符触发）具有插队语义：它总是压在其
+ * {@link #DESPERADO}（亡命徒时刻，由难民修饰符触发）具有插队语义：除决斗配乐外，它压在其
  * 它时刻之上，触发期间其它时刻暂停，结束后按回溯结果恢复。
  * </p>
  */
@@ -73,7 +73,13 @@ public enum MomentType {
             new Cue(SoundEvents.WITHER_SPAWN, SoundSource.MASTER, 0.9F, 0.7F), 0.85F, SoundSource.MASTER, 15, 25),
     ARSONIST("arsonist", NRSounds.ARSONIST,
             new Cue(SoundEvents.WITHER_SPAWN, SoundSource.PLAYERS, 0.5F, 1.15F),
-            0.85F, SoundSource.MASTER, 10, 20);
+            0.85F, SoundSource.MASTER, 10, 20),
+    FINAL_DUEL_YUAI_SIFENG("yuai_sifeng", NRSounds.FINAL_DUEL_YUAI_SIFENG, null, 0.9F, SoundSource.MASTER, 10, 20, true),
+    FINAL_DUEL_YUAI_DJ("yuai_dj", NRSounds.FINAL_DUEL_YUAI_DJ, null, 0.9F, SoundSource.MASTER, 10, 20, true);
+
+    public boolean isFinalDuel() {
+        return this == FINAL_DUEL_YUAI_SIFENG || this == FINAL_DUEL_YUAI_DJ;
+    }
 
     /**
      * 触发瞬间的一次性音效及其播放参数（不是音乐、不循环、不参与音乐裁决）。
@@ -96,7 +102,7 @@ public enum MomentType {
     private final SoundSource source;
     private final int fadeIn;
     private final int fadeOut;
-    /** 是否允许一局内重复触发（仅修饰符触发的时刻为 {@code true}）。 */
+    /** 是否允许一局内重复触发（亡命徒和可手动切换的决斗曲为 {@code true}）。 */
     private final boolean repeatable;
 
     MomentType(String id, @Nullable SoundEvent music, @Nullable Cue cue, float volume,
@@ -140,7 +146,7 @@ public enum MomentType {
         return music != null;
     }
 
-    /** 是否允许一局内重复触发；默认 {@code false}，仅修饰符触发的时刻例外。 */
+    /** 是否允许一局内重复触发；默认 {@code false}，亡命徒和决斗曲例外。 */
     public boolean repeatable() {
         return repeatable;
     }

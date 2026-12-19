@@ -1,0 +1,92 @@
+{
+  "ammo": "starrailexpress:magnum_bullet",
+  "ammo_amount": 1,
+  "extended_mag_ammo_amount": [
+    1,
+    1,
+    1
+  ],
+  "bolt": "manual_action",
+  "rpm": 120,
+  "bullet": {
+    "life": 1.0,
+    "bullet_amount": 1,
+    "damage": 40,
+    "tracer_count_interval": 0,
+    "extra_damage": {
+      "armor_ignore": 0.6,
+      "head_shot_multiplier": 2.0,
+      "damage_adjust": [
+        {"distance": 200, "damage": 40},
+        {"distance": "infinite", "damage": 20}
+      ]
+    },
+    "speed": 320,
+    "gravity": 0.04,
+    "knockback": 0,
+    "friction": 0.01,
+    "ignite": false,
+    "pierce": 1
+  },
+  "script": "starrailexpress:xm_20_gun_logic",
+  "script_param": {
+    "bolt_time": 1.25,
+    "bolt_feed_time": 0.78,
+    "max_total_ammo": 2,
+    "tactical_feed": 1.65,
+    "tactical_cooldown": 2.6,
+    "empty_feed": 2.85,
+    "empty_cooldown": 3.55
+  },
+  "reload": {
+    "type": "magazine",
+    "feed": {
+      "empty": 2.85,
+      "tactical": 1.65
+    },
+    "cooldown": {
+      "empty": 3.55,
+      "tactical": 2.6
+    }
+  },
+  "draw_time": 0.85,
+  "put_away_time": 0.6,
+  "aim_time": 0.22,
+  "sprint_time": 0.2,
+  "bolt_action_time": 1.25,
+  "weight": 6.2,
+  "movement_speed": {
+    "base": 0.0,
+    "aim": -0.35,
+    "reload": -0.2
+  },
+  "crawl_recoil_multiplier": 0.25,
+  "fire_mode": [
+    "semi"
+  ],
+  "recoil": {
+    "pitch": [
+      {"time": 0, "value": [3.4, 3.4]},
+      {"time": 0.08, "value": [2.4, 2.4]},
+      {"time": 0.2, "value": [1.8, 1.8]},
+      {"time": 0.55, "value": [-0.35, -0.35]},
+      {"time": 0.8, "value": [0, 0]}
+    ],
+    "yaw": [
+      {"time": 0, "value": [-0.55, -0.55]},
+      {"time": 0.1, "value": [0.45, 0.45]},
+      {"time": 0.25, "value": [-0.2, -0.2]},
+      {"time": 0.55, "value": [0, 0]}
+    ]
+  },
+  "inaccuracy": {
+    "stand": 3.5,
+    "move": 5.0,
+    "sneak": 1.8,
+    "lie": 0.8,
+    "aim": 0.02
+  },
+  "allow_attachment_types": [
+    "scope"
+  ]
+}

@@ -44,10 +44,14 @@ public class SniperRifleItem extends Item implements HeldLikeRevolver {
         return InteractionResultHolder.consume(user.getItemInHand(hand));
     }
 
+    public static boolean isSniperRifle(ItemStack stack) {
+        return stack != null && !stack.isEmpty() && stack.getItem() instanceof SniperRifleItem;
+    }
+
     /** 从按键绑定触发射击（客户端） */
     public static void tryShootFromKeybind(Player user) {
         ItemStack stack = user.getMainHandItem();
-        if (!stack.is(TMMItems.SNIPER_RIFLE)) return;
+        if (!isSniperRifle(stack)) return;
         if (user.getCooldowns().isOnCooldown(stack.getItem())) return;
 
         final var gameComponent = SREClient.gameComponent;
@@ -68,7 +72,7 @@ public class SniperRifleItem extends Item implements HeldLikeRevolver {
     /** 从按键绑定触发装弹（客户端） */
     public static void tryReloadFromKeybind(Player user) {
         ItemStack stack = user.getMainHandItem();
-        if (!stack.is(TMMItems.SNIPER_RIFLE)) return;
+        if (!isSniperRifle(stack)) return;
         if (user.getCooldowns().isOnCooldown(stack.getItem())) return;
 
         int currentAmmo = getAmmoCount(stack);
@@ -85,7 +89,7 @@ public class SniperRifleItem extends Item implements HeldLikeRevolver {
 
         net.fabricmc.fabric.api.client.networking.v1.ClientPlayNetworking.send(
                 new SniperShootPayload(SniperShootPayload.Action.RELOAD, user.getId()));
-        user.getCooldowns().addCooldown(TMMItems.SNIPER_RIFLE, 100);
+        user.getCooldowns().addCooldown(stack.getItem(), 100);
     }
 
     private static void shoot(Level world, Player user, ItemStack stack) {
@@ -100,7 +104,9 @@ public class SniperRifleItem extends Item implements HeldLikeRevolver {
             } else {
                 ClientPlayNetworking.send(new SniperShootPayload(SniperShootPayload.Action.SHOOT, -1));
             }
-            user.setXRot(user.getXRot() - 4);
+            if (!org.agmas.noellesroles.client.SnowHunterCamouflageManager.isInSniperStance(user)) {
+                user.setXRot(user.getXRot() - 4);
+            }
             spawnHandParticle();
             if (!user.isCreative()) {
                 user.getCooldowns().addCooldown(stack.getItem(), 80);

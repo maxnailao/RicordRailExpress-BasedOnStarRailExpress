@@ -310,6 +310,10 @@
   "text.autoconfig.harpymodloader.option.enableCivilianInPool": "将 “平民”这个职业 加入角色分配池",
   "=== Noellesroles ===": "",
   "text.autoconfig.noellesroles.title": "Star Rail Express Noellesroles 配置",
+  "text.autoconfig.noellesroles.option.enableFinalDuelEvent": "启用 1v1 决斗事件",
+  "text.autoconfig.noellesroles.option.enableFinalDuelEvent.@Tooltip": "谋杀模式开局超过两人时，最后两名敌对玩家对决可触发「史上最强vs现代最强」。关闭后仍可手动触发。",
+  "text.autoconfig.noellesroles.option.finalDuelEventChance": "1v1 决斗触发概率（%）",
+  "text.autoconfig.noellesroles.option.finalDuelEventChance.@Tooltip": "首次满足条件时抽签一次。0 为不触发，100 为必定触发。复活后不再抽签。",
   "text.autoconfig.noellesroles.option.insanePlayersSeeMorphs": "亡语是否会随机看玩家已经变形",
   "text.autoconfig.noellesroles.option.roleDetails": "职业信息",
   "text.autoconfig.noellesroles.option.modifierDetails": "修饰符信息",
@@ -540,4 +544,6 @@
   "text.autoconfig.starrailexpress.option.skillCastAnnounceBlacklist.@Tooltip[1]": "黑名单优先于白名单。",
   "text.autoconfig.starrailexpress.option.sponsorPageUrl": "赞助页面链接（显示在职业介绍界面的赞助者栏目，留空则不显示入口）",
   "text.autoconfig.starrailexpress.option.customModifierPermission": "自定义修饰符命令执行权限等级"
+,
+  "text.autoconfig.starrailexpress-client.option.gameplayTipsEnabled": "新手 Tip 提示"
 }

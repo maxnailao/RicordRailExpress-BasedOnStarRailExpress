@@ -1,0 +1,24 @@
+{
+	"parent": "starrailexpress:item/xm_20_base",
+	"overrides": [
+		{
+			"predicate": {
+				"starrailexpress:bipod_open": 1
+			},
+			"model": "starrailexpress:item/xm_20_bipod"
+		},
+		{
+			"predicate": {
+				"starrailexpress:radar_active": 1
+			},
+			"model": "starrailexpress:item/xm_20_radar"
+		},
+		{
+			"predicate": {
+				"starrailexpress:bipod_open": 1,
+				"starrailexpress:radar_active": 1
+			},
+			"model": "starrailexpress:item/xm_20_bipod_radar"
+		}
+	]
+}

@@ -100,7 +100,8 @@ public class ClientAbilityHandler {
             // 否则（例如幻术师三个技能都没变体）潜行时 applicable 会被过滤成空集合，
             // 直接 return false —— 表现就是「蹲着按技能键没反应」。
             // 技能本来就有独立的切换键（Y），不需要再占用 Shift。
-            boolean sneaking = client.player.isShiftKeyDown() && hasShiftedVariant(currentRole);
+            boolean sneaking = (client.player.isShiftKeyDown() || client.options.keyShift.isDown())
+                    && hasShiftedVariant(currentRole);
             ClientPlayNetworking.send(new UnifiedSkillInputC2SPacket(
                     heldSlot, RoleSkill.Phase.PRESS, findTarget(client), sneaking));
             return;

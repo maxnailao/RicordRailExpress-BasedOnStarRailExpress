@@ -5,6 +5,7 @@ import com.mojang.brigadier.arguments.StringArgumentType;
 import com.mojang.brigadier.suggestion.SuggestionProvider;
 import io.wifi.starrailexpress.cca.CS2InventoryComponent;
 import io.wifi.starrailexpress.content.musicbox.MusicBoxRegistry;
+import io.wifi.starrailexpress.content.sticker.StickerCatalog;
 import io.wifi.starrailexpress.util.ItemSkinManager;
 import org.agmas.noellesroles.cs2.CS2BoxConfig;
 import org.agmas.noellesroles.cs2.CS2BoxManager;
@@ -20,9 +21,9 @@ import java.util.Collection;
 import java.util.stream.Collectors;
 
 /**
- * /giveCS2box &lt;player&gt; box|key|skin|music &lt;id&gt;
+ * /giveCS2box &lt;player&gt; box|key|skin|music|sticker &lt;id&gt;
  * <p>
- * 给予玩家 CS2 仓库系统中的箱子、钥匙、皮肤或音乐盒。
+ * 给予玩家 CS2 仓库系统中的箱子、钥匙、皮肤、音乐盒或贴纸。sticker all 解锁全部贴纸。
  * 特殊分支: /giveCS2box &lt;player&gt; skin all 发放除帽子分类外的所有皮肤。
  * 仅 OP（权限等级≥2）可用。
  * </p>
@@ -58,7 +59,11 @@ public final class GiveCS2BoxCommand {
                     String itemType = entry.getKey();
                     for (String skinName : entry.getValue().keySet()) {
                         if (!"default".equals(skinName)) {
-                            skinIds.add(itemType + "/" + skinName);
+                            String fullId = itemType + "/" + skinName;
+                            if ("back/back_cat_maid".equals(fullId)) {
+                                continue; // 暂不开放加入仓库，仅通过 /sre:back 或 /maid 指令穿脱
+                            }
+                            skinIds.add(fullId);
                         }
                     }
                 }
@@ -78,7 +83,7 @@ public final class GiveCS2BoxCommand {
 
                         // box 子命令
                         .then(Commands.literal("box")
-                                .then(Commands.argument("boxId", StringArgumentType.word())
+                                .then(Commands.argument("boxId", StringArgumentType.greedyString())
                                         .suggests(BOX_ID_SUGGESTIONS)
                                         .executes(ctx -> execute(ctx.getSource(),
                                                 EntityArgument.getPlayers(ctx, "player"),
@@ -107,6 +112,17 @@ public final class GiveCS2BoxCommand {
                                                 "skin",
                                                 StringArgumentType.getString(ctx, "skinId")))))
 
+                        .then(Commands.literal("sticker")
+                                .then(Commands.literal("all")
+                                        .executes(ctx -> giveStickers(ctx.getSource(),
+                                                EntityArgument.getPlayers(ctx, "player"), "all")))
+                                .then(Commands.argument("stickerId", StringArgumentType.greedyString())
+                                        .suggests((ctx, builder) -> SharedSuggestionProvider.suggest(
+                                                StickerCatalog.all().stream().map(StickerCatalog.Sticker::id), builder))
+                                        .executes(ctx -> giveStickers(ctx.getSource(),
+                                                EntityArgument.getPlayers(ctx, "player"),
+                                                StringArgumentType.getString(ctx, "stickerId")))))
+
                         // music 子命令
                         .then(Commands.literal("music")
                                 .then(Commands.argument("musicId", StringArgumentType.word())
@@ -121,6 +137,10 @@ public final class GiveCS2BoxCommand {
                                Collection<ServerPlayer> targets,
                                String type,
                                String id) {
+        if ("skin".equals(type) && "back/back_cat_maid".equals(id)) {
+            source.sendFailure(Component.literal("§c猫耳黑白女仆装暂不加入仓库，请使用 /maid <玩家> on|off 或 /sre:back equip|unequip <玩家> 控制穿脱"));
+            return 0;
+        }
         // 验证 ID 是否存在
         if ("box".equals(type)) {
             CS2BoxConfig config = CS2BoxManager.getInstance().getBox(id);
@@ -178,6 +198,34 @@ public final class GiveCS2BoxCommand {
         return targets.size();
     }
 
+    private static int giveStickers(CommandSourceStack source, Collection<ServerPlayer> targets, String input) {
+        boolean all = "all".equals(input);
+        // 也可直接粘贴奖池配置中的 sticker/<id>。
+        String id = input.startsWith("sticker/") ? input.substring("sticker/".length()) : input;
+        if (!all && !StickerCatalog.isValid(id)) {
+            source.sendFailure(Component.literal("未知贴纸 ID：" + id + "，请使用 Tab 查看可用贴纸。"));
+            return 0;
+        }
+        int changed = 0;
+        int added = 0;
+        for (ServerPlayer target : targets) {
+            var inventory = CS2InventoryComponent.KEY.get(target);
+            int count = all ? inventory.unlockAllStickers() : (inventory.unlockSticker(id) ? 1 : 0);
+            if (count == 0) continue;
+            changed++;
+            added += count;
+            Component message = all
+                    ? Component.literal("[CS2] 已解锁全部贴纸，本次新增 " + count + " 款")
+                    : Component.literal("[CS2] 已解锁贴纸 ").append(StickerCatalog.displayName(id));
+            target.displayClientMessage(message.copy().withStyle(ChatFormatting.GOLD), true);
+        }
+        String reward = all ? "全部贴纸（共 " + StickerCatalog.size() + " 款）" : "贴纸 [" + id + "]";
+        String summary = "[CS2] " + reward + "，" + changed + " 名玩家新增 " + added
+                + " 项解锁，" + (targets.size() - changed) + " 名玩家已拥有。";
+        source.sendSuccess(() -> Component.literal(summary), true);
+        return targets.size();
+    }
+
     /**
      * skin all 分支：发放除帽子分类外的所有皮肤
      * <p>
@@ -193,8 +241,9 @@ public final class GiveCS2BoxCommand {
         var allSkins = new java.util.ArrayList<String[]>();
         for (var entry : ItemSkinManager.getSkins().entrySet()) {
             String itemType = entry.getKey();
-            if (ItemSkinManager.SkinTypes.HAT.equals(itemType)) {
-                continue; // 排除帽子分类
+            if (ItemSkinManager.SkinTypes.HAT.equals(itemType)
+                    || ItemSkinManager.SkinTypes.BACK.equals(itemType)) {
+                continue; // 排除帽子与背饰分类（仅支持指定 skinId 单独指令发放）
             }
             for (String skinName : entry.getValue().keySet()) {
                 if ("default".equals(skinName)) {

@@ -6,6 +6,8 @@ import io.wifi.starrailexpress.cca.SREGameWorldComponent;
 import io.wifi.starrailexpress.client.gui.screen.BackpackScreen;
 import io.wifi.starrailexpress.client.gui.screen.MapIntroduceScreen;
 import io.wifi.starrailexpress.client.gui.screen.roster.RoleRosterEditScreen;
+import io.wifi.starrailexpress.client.gui.screen.rateup.RoleRateUpEditScreen;
+import io.wifi.starrailexpress.client.gui.screen.rateup.RoleRateUpViewScreen;
 import io.wifi.starrailexpress.client.gui.screen.roster.RoleRosterViewScreen;
 import io.wifi.starrailexpress.content.mail.MailboxScreen;
 import net.exmo.sre.record.client.MatchRecordsScreen;
@@ -89,6 +91,13 @@ public class GameMenuEntries {
                         toggleViewMenu.accept(false);
                     }));
         }
+        entries.add(new MenuEntry(
+                Component.translatable("gui.sre.role_rate_up.menu").withStyle(ChatFormatting.GOLD),
+                button -> {
+                    minecraft.setScreen(minecraft.player.hasPermissions(2)
+                            ? new RoleRateUpEditScreen(parent) : new RoleRateUpViewScreen(parent));
+                    toggleViewMenu.accept(false);
+                }));
         return entries;
     }
     public static ArrayList<MenuEntry> entries_hub(Minecraft minecraft, Screen parent, Consumer<Boolean> toggleViewMenu) {
@@ -178,6 +187,13 @@ public class GameMenuEntries {
                     }));
 
         }
+        entries.add(new MenuEntry(
+                Component.translatable("gui.sre.role_rate_up.menu").withStyle(ChatFormatting.GOLD),
+                (btn) -> {
+                    minecraft.setScreen(minecraft.player.hasPermissions(2)
+                            ? new RoleRateUpEditScreen(parent) : new RoleRateUpViewScreen(parent));
+                    toggleViewMenu.accept(false);
+                }));
         return entries;
     }
 

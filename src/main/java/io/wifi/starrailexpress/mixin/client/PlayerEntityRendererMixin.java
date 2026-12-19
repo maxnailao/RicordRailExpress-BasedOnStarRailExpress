@@ -35,6 +35,10 @@ public class PlayerEntityRendererMixin {
                 return;
             }
         }
+        if (heldStack.is(TMMItems.XM_20)) {
+            cir.setReturnValue(HumanoidModel.ArmPose.CROSSBOW_HOLD);
+            return;
+        }
         if (heldStack.is(TMMItemTags.HELD_LIKE_BAT_ITEMS) || heldStack.getItem() instanceof HeldLikeBat) {
             cir.setReturnValue(HumanoidModel.ArmPose.CROSSBOW_CHARGE);
             return;

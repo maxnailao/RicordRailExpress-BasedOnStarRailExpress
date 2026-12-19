@@ -1,5 +1,7 @@
 package org.agmas.noellesroles.init;
 
+import io.wifi.starrailexpress.rateup.RoleRateUpManager;
+import io.wifi.starrailexpress.rateup.RoundRateUpPlan;
 import io.wifi.starrailexpress.SRE;
 import io.wifi.starrailexpress.SREConfig;
 import io.wifi.starrailexpress.SREConfig.AutoPresetInfo;
@@ -15,6 +17,7 @@ import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import org.agmas.harpymodloader.Harpymodloader;
+import org.agmas.harpymodloader.SREDisableManager;
 import org.agmas.harpymodloader.commands.RoleCountManager;
 import org.agmas.harpymodloader.config.HarpyModLoaderConfig;
 import org.agmas.harpymodloader.events.GameInitializeEvent;
@@ -437,9 +440,6 @@ public class InitModRolesMax {
         GameInitializeEvent.EVENT.register((serverLevel, gameWorldComponent, players) -> {
             // 从配置应用角色概率
             applyRoleChanceFromConfig();
-            autoRoleMaxCount(serverLevel, gameWorldComponent, players);
-            Harpymodloader.setRoleMaximum(ModRoles.FIREFIGHTER_ID, 0);
-            autoModifierMaxCount(serverLevel, gameWorldComponent, players);
 
             autoChangePresent();
 
@@ -451,13 +451,21 @@ public class InitModRolesMax {
                     currentMap = areas.mapName;
                 }
             }
+            Random random = new Random();
+            applyManagerArtistBinding(random);
             // 自选卡的一致性复查：玩家选卡之后地图**仍可能被换掉**，
             // 所以在真正开始分配角色之前，用实际地图再核一次。
             // 不满足（人数不够 / 地图不对 / 职业不可选）就撤销占位并把自选卡退回去。
             io.wifi.starrailexpress.progression.SelfSelectValidator.revalidate(
                     serverLevel, currentMap, players);
 
-            final int players_count = serverLevel.getServer().getPlayerCount();
+            NoellesRolesConfig config = NoellesRolesConfig.instance();
+            RoleRateUpManager.prepareRound(serverLevel, currentMap, players, config, random);
+            autoRoleMaxCount(serverLevel, gameWorldComponent, players);
+            Harpymodloader.setRoleMaximum(ModRoles.FIREFIGHTER_ID, 0);
+            autoModifierMaxCount(serverLevel, gameWorldComponent, players);
+
+            final int players_count = players.size();
             initModifiersCount(players_count);
 
             // 彩蛋角色/修饰符数量
@@ -501,7 +509,7 @@ public class InitModRolesMax {
             // 获取地图是否可跳跃
             boolean canJumpMap = false;
             var areas = io.wifi.starrailexpress.cca.AreasWorldComponent.KEY.get(serverLevel);
-            if (areas != null) {
+            if (areas != null && areas.areasSettings != null) {
                 canJumpMap = areas.areasSettings.canJump;
             }
             {
@@ -530,10 +538,6 @@ public class InitModRolesMax {
                 }
             }
             // 动态大小
-            Random random = new Random();
-
-            // 获取配置
-            NoellesRolesConfig config = NoellesRolesConfig.HANDLER.instance();
 
             // 东方角色/修饰符数量
             if (players_count >= config.minPlayerForTouhouRoles && random.nextInt(0, 100) < TOUHOU_CHANCE) {
@@ -588,7 +592,8 @@ public class InitModRolesMax {
             // 智力障碍患者与监护人：按概率成对刷新。
             // 监护人恒为 0，只能由智力障碍患者的关联职业展开自动补齐，因此不会出现"只有监护人没有患者"的情况。
             if (players_count >= config.minPlayerForZhizhang
-                    && random.nextInt(0, 100) < config.chanceOfZhizhang) {
+                    && (RoundRateUpPlan.isRoleTriggered(ModRoles.ZHIZHANG)
+                            || random.nextInt(0, 100) < config.chanceOfZhizhang)) {
                 Harpymodloader.setRoleMaximum(ModRoles.ZHIZHANG_ID, 1);
             } else {
                 Harpymodloader.setRoleMaximum(ModRoles.ZHIZHANG_ID, 0);
@@ -596,7 +601,8 @@ public class InitModRolesMax {
             Harpymodloader.setRoleMaximum(ModRoles.GUARDIAN_ID, 0);
 
             // 坠木和皮革嘎的：每把概率刷新，不占用中立位
-            if (players_count >= 8 && random.nextInt(0, 100) < 5) {
+            if (players_count >= 8 && (RoundRateUpPlan.isRoleTriggered(ModRoles.ZHUIMU)
+                    || RoundRateUpPlan.isRoleTriggered(ModRoles.PIGE) || random.nextInt(0, 100) < 5)) {
                 Harpymodloader.setRoleMaximum(ModRoles.ZHUIMU_ID, 1);
                 Harpymodloader.setRoleMaximum(ModRoles.PIGE_ID, 1);
             } else {
@@ -604,7 +610,10 @@ public class InitModRolesMax {
                 Harpymodloader.setRoleMaximum(ModRoles.PIGE_ID, 0);
             }
 
-            applyManagerArtistBinding(random);
+            applyTriggeredSpecialPools(serverLevel, gameWorldComponent, players, currentMap, config);
+            Harpymodloader.setRoleMaximum(ModRoles.SINGER_ID, 0);
+            Harpymodloader.setRoleMaximum(ModRoles.SUPERSTAR_ID, 0);
+            RoleRateUpManager.broadcastRoundAnnouncement(serverLevel, players);
         });
     }
 
@@ -616,18 +625,18 @@ public class InitModRolesMax {
      * 职业介绍里展示的关联职业由 addBothRelatedRole 单独维护，不随本局掷骰结果漂移。
      */
     private static void applyManagerArtistBinding(Random random) {
-        Harpymodloader.setRoleMaximum(ModRoles.SINGER_ID, 0);
-        Harpymodloader.setRoleMaximum(ModRoles.SUPERSTAR_ID, 0);
-
         boolean forcedSinger = Harpymodloader.FORCED_MODDED_ROLE_FLIP.containsValue(ModRoles.SINGER)
                 || io.wifi.starrailexpress.progression.PendingRoleCards.hasPendingCivilianChoice(ModRoles.SINGER);
         boolean forcedStar = Harpymodloader.FORCED_MODDED_ROLE_FLIP.containsValue(ModRoles.SUPERSTAR)
                 || io.wifi.starrailexpress.progression.PendingRoleCards.hasPendingCivilianChoice(ModRoles.SUPERSTAR);
-        boolean withSinger = forcedSinger || random.nextBoolean();
-        boolean withStar = forcedStar || random.nextBoolean();
+        boolean singerEnabled = !SREDisableManager.isRoleDisabled(ModRoles.SINGER);
+        boolean starEnabled = !SREDisableManager.isRoleDisabled(ModRoles.SUPERSTAR);
+        boolean withSinger = singerEnabled && (forcedSinger || random.nextBoolean());
+        boolean withStar = starEnabled && (forcedStar || random.nextBoolean());
         if (!withSinger && !withStar) {
-            // 掷骰同时落空时保底一名，避免经纪人独自刷新，同时保证大厅自选/平民卡在跨局时始终保有有效双向绑定
-            withStar = true;
+            // 两者都禁用时仍保留必需绑定，让整组资格检查拒绝经纪人单独刷新。
+            withSinger = singerEnabled;
+            withStar = !singerEnabled;
         }
 
         // 先解除上一局留下的绑定，再按本局结果重新绑定
@@ -719,6 +728,48 @@ public class InitModRolesMax {
         }
     }
 
+    public static boolean isPureCompanionRole(SRERole role) {
+        return role == ModRoles.GUARDIAN || role == ModRoles.SINGER || role == ModRoles.SUPERSTAR
+                || role == ModRoles.LOCKSMITH || role == ModRoles.GUEST_GHOST || role == ModRoles.FIREFIGHTER
+                || role == ModRoles.DOCTOR || role == ModRoles.EXAMPLER;
+    }
+
+    private static void applyTriggeredSpecialPools(ServerLevel level, SREGameWorldComponent game,
+            List<ServerPlayer> players, String map, NoellesRolesConfig config) {
+        int count = players.size();
+        for (SRERole role : TMMRoles.ROLES.values()) {
+            if (!RoundRateUpPlan.isRoleTriggered(role) || isPureCompanionRole(role)
+                    || role.isSpecialVigilante() || !isSpecialMapRoleEnabled(role, map, config)) {
+                continue;
+            }
+            boolean egg = role instanceof EggRole && !isEggEnabled && count >= config.minPlayerForEggRoles;
+            boolean touhou = role instanceof TouhouRole && !isTouhouEnabled
+                    && count >= config.minPlayerForTouhouRoles;
+            if (role == ModRoles.DIO || role == RedHouseRoles.MAID_SAKUYA) {
+                Harpymodloader.setRoleMaximum(role, 1);
+            } else if (egg || touhou) {
+                int maximum = role.getRoundMaxCount(level, game, players, map);
+                if (maximum > 0) {
+                    Harpymodloader.setRoleMaximum(role, maximum);
+                }
+            }
+        }
+        for (SREModifier modifier : HMLModifiers.snapshot()) {
+            if (!RoundRateUpPlan.isModifierTriggered(modifier)) {
+                continue;
+            }
+            boolean egg = modifier instanceof EggModifier && !isEggEnabled && count >= config.minPlayerForEggRoles;
+            boolean touhou = modifier instanceof TouhouModifier && !isTouhouEnabled
+                    && count >= config.minPlayerForTouhouRoles;
+            if (egg || touhou) {
+                int maximum = modifier.getRoundMaxCount(level, game, players, map);
+                if (maximum > 0 || maximum == -2) {
+                    Harpymodloader.setModifierMaximum(modifier, maximum);
+                }
+            }
+        }
+    }
+
     private static void applySpecialVigilanteRoles(int playersCount, NoellesRolesConfig config, Random random,
             String currentMap) {
         int limit = getSpecialVigilanteLimit(playersCount, config);
@@ -748,13 +799,14 @@ public class InitModRolesMax {
 
         ArrayList<SRERole> selected = new ArrayList<>();
         for (var role : specialVigilantes) {
-            if (!isSpecialMapRoleEnabled(role, currentMap, config)) {
+            if (SREDisableManager.isRoleDisabled(role) || !isSpecialMapRoleEnabled(role, currentMap, config)) {
                 continue;
             }
             int chance = role.spawnInfo.enableChance >= 0 ? role.spawnInfo.enableChance : role.defaultEnableChance;
-            if (chance >= 0 && random.nextInt(0, 10000) < chance) {
+            boolean up = RoundRateUpPlan.isRoleTriggered(role);
+            if (up || (chance >= 0 && random.nextInt(0, 10000) < chance)) {
                 selected.add(role);
-                if (role.canRefreshableSpecialVigilante()) {
+                if (!up && role.canRefreshableSpecialVigilante()) {
                     int secondChance = role.getRefreshableSpecialVigilanteChance();
                     if (secondChance >= 0 && random.nextInt(0, 10000) < secondChance) {
                         selected.add(role);
@@ -763,10 +815,9 @@ public class InitModRolesMax {
             }
         }
 
-        while (selected.size() > limit) {
-            selected.remove(random.nextInt(selected.size()));
-        }
-        for (var role : selected) {
+        Collections.shuffle(selected, random);
+        selected.sort(java.util.Comparator.comparingInt(RoundRateUpPlan::getTriggeredRoleRate).reversed());
+        for (var role : selected.subList(0, Math.min(limit, selected.size()))) {
             Harpymodloader.setRoleMaximum(role, Harpymodloader.ROLE_MAX.getOrDefault(role.identifier(), 0) + 1);
         }
     }
@@ -917,6 +968,11 @@ public class InitModRolesMax {
         }
     }
 
+    private static void setRandomModifierLimit(SREModifier modifier, int maximum) {
+        Harpymodloader.setModifierMaximum(modifier,
+                RoundRateUpPlan.isModifierTriggered(modifier) ? Math.max(1, maximum) : maximum);
+    }
+
     public static void initModifiersCount(int players) {
         Random random = new Random();
         NoellesRolesConfig config = NoellesRolesConfig.HANDLER.instance();
@@ -928,24 +984,26 @@ public class InitModRolesMax {
         TOUHOU_CHANCE = config.chanceOfTouhouRoles;
 
         /// TINY
-        Harpymodloader.MODIFIER_MAX.put(StupidExpress.id("tiny"), players / random.nextInt(4, 18));
+        setRandomModifierLimit(SEModifiers.TINY, players / random.nextInt(4, 18));
 
         /// TALL
-        Harpymodloader.MODIFIER_MAX.put(StupidExpress.id("tall"), players / random.nextInt(4, 18));
+        setRandomModifierLimit(SEModifiers.TALL, players / random.nextInt(4, 18));
 
         /// FEATHER
-        Harpymodloader.MODIFIER_MAX.put(StupidExpress.id("feather"), players / random.nextInt(8, 32));
+        setRandomModifierLimit(SEModifiers.FEATHER, players / random.nextInt(8, 32));
 
         /// TASKMASTER
-        if (random.nextInt(0, 100) < config.chanceOfTaskmaster) {
-            Harpymodloader.MODIFIER_MAX.put(StupidExpress.id("taskmaster"), players / random.nextInt(8, 24));
+        if (RoundRateUpPlan.isModifierTriggered(SEModifiers.TASKMASTER)
+                || random.nextInt(0, 100) < config.chanceOfTaskmaster) {
+            setRandomModifierLimit(SEModifiers.TASKMASTER, players / random.nextInt(8, 24));
         } else {
             Harpymodloader.MODIFIER_MAX.put(StupidExpress.id("taskmaster"), 0);
         }
 
         /// SECRETIVE
-        if (players >= config.minPlayerForSecretive && random.nextInt(0, 100) < config.chanceOfSecretive) {
-            Harpymodloader.MODIFIER_MAX.put(StupidExpress.id("secretive"), players / random.nextInt(8, 24));
+        if (players >= config.minPlayerForSecretive && (RoundRateUpPlan.isModifierTriggered(SEModifiers.SECRETIVE)
+                || random.nextInt(0, 100) < config.chanceOfSecretive)) {
+            setRandomModifierLimit(SEModifiers.SECRETIVE, players / random.nextInt(8, 24));
         } else {
             Harpymodloader.MODIFIER_MAX.put(StupidExpress.id("secretive"), 0);
         }
@@ -954,7 +1012,8 @@ public class InitModRolesMax {
         if (Harpymodloader.MODIFIER_MAX.getOrDefault(SEModifiers.SPLIT_PERSONALITY.identifier(), 0) > 0) {
         } else {
             if (players >= config.minPlayerForLovers
-                    && random.nextInt(0, 100) <= config.chanceOfModifierLovers) {
+                    && (RoundRateUpPlan.isModifierTriggered(SEModifiers.LOVERS)
+                            || random.nextInt(0, 100) <= config.chanceOfModifierLovers)) {
                 StupidExpress.LOGGER.info("Modifier [Lovers] enabled in this round!");
                 Harpymodloader.MODIFIER_MAX.put(StupidExpress.id("lovers"), 1);
             } else {

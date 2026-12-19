@@ -1,5 +1,6 @@
 package org.agmas.harpymodloader.modifiers;
 
+import io.wifi.starrailexpress.rateup.RoundRateUpPlan;
 import io.wifi.starrailexpress.api.SREAbstractInfoClass;
 import io.wifi.starrailexpress.api.SRERole;
 import io.wifi.starrailexpress.api.RoleTeam;
@@ -419,7 +420,7 @@ public class SREModifier extends SREAbstractInfoClass {
             return -1;
         // 优先使用 spawnInfo（来自用户配置），若未设置则不回退。如果要设置默认的请设置canSetSpawnInfoInConfig为false
         int chance = this.spawnInfo.enableChance;
-        if (chance >= 0) {
+        if (chance >= 0 && !RoundRateUpPlan.isModifierTriggered(this)) {
             int nchance = random.nextInt(0, 10000);
             if (nchance > chance) {
                 return 0;

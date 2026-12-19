@@ -45,6 +45,9 @@ public abstract class ItemEntityMixin {
     @Shadow
     public abstract ItemStack getItem();
 
+    @Shadow
+    private int age;
+
     @WrapMethod(method = "playerTouch")
     public void tmm$preventGunPickup(Player player, Operation<Void> original) {
         if (BrokenGunDropUtils.isBrokenGun(this.getItem())) {
@@ -100,6 +103,24 @@ public abstract class ItemEntityMixin {
                 return;
             }
             original.call(player);
+        }
+    }
+
+    @Inject(method = "tick", at = @At("HEAD"))
+    private void tmm$preventRoundItemDespawn(CallbackInfo ci) {
+        if (BrokenGunDropUtils.isBrokenGun(this.getItem())) {
+            return;
+        }
+        ItemEntity item = (ItemEntity) (Object) this;
+        if (!(item.level() instanceof ServerLevel serverLevel)) {
+            return;
+        }
+        var gameOpt = SREGameWorldComponent.KEY.maybeGet(serverLevel);
+        if (gameOpt.isPresent() && gameOpt.get().isRunning()) {
+            // 对局进行期间阻止左轮手枪及其他掉落物自然过期消失（对局结束由 GameUtils.resetEntities 统一清理）
+            if (this.age >= 1200) {
+                this.age = 0;
+            }
         }
     }
 

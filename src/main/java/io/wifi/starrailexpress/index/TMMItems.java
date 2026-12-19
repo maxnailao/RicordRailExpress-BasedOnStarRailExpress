@@ -95,6 +95,8 @@ public interface TMMItems {
             WEAPONS_GROUP, SRE_ALL_GROUP);
     Item SNIPER_RIFLE = registrar.create("sniper_rifle", new SniperRifleItem(new Item.Properties().stacksTo(1)),
             WEAPONS_GROUP, SRE_ALL_GROUP);
+    Item XM_20 = sreRegistrar.create("xm_20", new SniperRifleItem(new Item.Properties().stacksTo(1)),
+            WEAPONS_GROUP, SRE_ALL_GROUP);
     Item NUNCHUCK = registrar.create("nunchuck", new NunchuckItem(new Item.Properties().stacksTo(1)),
             WEAPONS_GROUP, SRE_ALL_GROUP);
     // === 弓 / 弩 皮肤载体（空壳，供后续放置皮肤资源） ===

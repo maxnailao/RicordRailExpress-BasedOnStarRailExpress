@@ -139,6 +139,11 @@ public class ItemSkinManager {
         public static final Skin HAT_DEFAULT_SKIN = new Skin(Colors.GRAY, "default");
     }
 
+    // Back accessory skins (背饰)
+    public static class BackSkin {
+        public static final Skin BACK_DEFAULT_SKIN = new Skin(Colors.GRAY, "default");
+    }
+
     public static void registerACustomSkin(String skinType, String skinID, int color) {
         skinMap.putIfAbsent(skinType, new HashMap<>());
         skinMap.get(skinType).put(skinID, new Skin(color, skinID));
@@ -195,6 +200,8 @@ public class ItemSkinManager {
         // 弓 / 弩 —— 空壳皮肤类型，后续在此类型下注册具体皮肤
         public static final String BOW = "bow";
         public static final String CROSSBOW = "crossbow";
+        // 背饰（含分骨骼绑定套装等背部/全身外观配饰）
+        public static final String BACK = "back";
     }
 
     protected static final HashMap<String, HashMap<String, Skin>> skinMap = new HashMap<>();
@@ -222,7 +229,7 @@ public class ItemSkinManager {
         // ⚠️ 新类型只能追加到末尾：整数 ID 由注册顺序决定，客户端/服务端必须一致，
         //    插入中间会导致所有皮肤的网络同步错位。
         String[] typeOrder = { SkinTypes.KNIFE, SkinTypes.REVOLVER, SkinTypes.BAT, SkinTypes.GRENADE,
-                SkinTypes.HAT, SkinTypes.BOW, SkinTypes.CROSSBOW };
+                SkinTypes.HAT, SkinTypes.BOW, SkinTypes.CROSSBOW, SkinTypes.BACK };
         for (int i = 0; i < typeOrder.length; i++) {
             registerType(typeOrder[i]);
         }
@@ -381,8 +388,9 @@ public class ItemSkinManager {
         if (player instanceof ServerPlayer serverPlayer) {
             SREPlayerSkinsComponent.KEY.get(serverPlayer).setEquippedSkinForItemType(itemTypeName, skinName);
         }
-        // 帽子皮肤无物品载体，需通过实体数据同步给其他客户端
+        // 帽子与背饰皮肤无物品载体，需通过实体数据同步给其他客户端
         PlayerHatSync.onSkinEquipped(player, itemTypeName, skinName);
+        PlayerBackSync.onSkinEquipped(player, itemTypeName, skinName);
     }
 
     /**

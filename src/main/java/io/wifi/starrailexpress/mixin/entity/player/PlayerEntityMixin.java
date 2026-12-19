@@ -17,6 +17,7 @@ import io.wifi.starrailexpress.event.IsPlayerPunchable;
 import io.wifi.starrailexpress.game.GameUtils;
 import io.wifi.starrailexpress.index.SREDataComponentTypes;
 import io.wifi.starrailexpress.index.TMMItems;
+import io.wifi.starrailexpress.util.PlayerBackSync;
 import io.wifi.starrailexpress.util.PlayerHatSync;
 import io.wifi.starrailexpress.util.PlayerStaminaGetter;
 import io.wifi.starrailexpress.util.PoisonComponentUtils;
@@ -108,6 +109,7 @@ public abstract class PlayerEntityMixin extends LivingEntity implements PlayerSt
     @Inject(method = "defineSynchedData", at = @At("TAIL"))
     private void sre$defineHatSkinData(SynchedEntityData.Builder builder, CallbackInfo ci) {
         PlayerHatSync.define(builder);
+        PlayerBackSync.define(builder);
     }
 
     @ModifyReturnValue(method = "getSpeed", at = @At("RETURN"))

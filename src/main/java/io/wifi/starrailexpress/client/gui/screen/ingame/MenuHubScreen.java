@@ -18,6 +18,8 @@ import io.wifi.starrailexpress.client.gui.endfield.menu.model.MenuEntry;
 import io.wifi.starrailexpress.client.gui.endfield.menu.model.PlayerCard;
 import io.wifi.starrailexpress.client.gui.screen.mapui.MapIntroClientCache;
 import io.wifi.starrailexpress.client.gui.screen.roster.RoleRosterEditScreen;
+import io.wifi.starrailexpress.client.gui.screen.rateup.RoleRateUpEditScreen;
+import io.wifi.starrailexpress.client.gui.screen.rateup.RoleRateUpViewScreen;
 import io.wifi.starrailexpress.client.stats.ClientPlayerStatsCache;
 import io.wifi.starrailexpress.content.mail.MailboxScreen;
 import io.wifi.starrailexpress.network.MapIntroRequestPayload;
@@ -154,6 +156,8 @@ public final class MenuHubScreen extends Screen {
                 operator ? () -> minecraft.setScreen(new GameManagementScreen(this)) : this::tellPermission);
         add(result, "role_rotation", "职业轮换管理", MenuAction.REPORTING, operator,
                 operator ? () -> minecraft.setScreen(new RoleRosterEditScreen()) : this::tellPermission);
+        add(result, "role_rate_up", I18n.get("gui.sre.role_rate_up.menu"), MenuAction.REPORTING, true,
+                () -> minecraft.setScreen(operator ? new RoleRateUpEditScreen(this) : new RoleRateUpViewScreen(this)));
         add(result, "participation", participationLabel(), MenuAction.OTHER, true,
                 () -> toggleParticipation());
         add(result, "disconnect", "离开大厅", MenuAction.DISCONNECT, true, this::onClose);

@@ -1,9 +1,18 @@
 package io.wifi.starrailexpress.client.gui.screen;
 
 import com.mojang.blaze3d.vertex.PoseStack;
+import com.mojang.math.Axis;
+import io.wifi.starrailexpress.client.model.GeneralModel;
+import io.wifi.starrailexpress.cca.CS2InventoryComponent;
+import io.wifi.starrailexpress.client.sticker.StickerView;
+import net.minecraft.client.renderer.LightTexture;
+import net.minecraft.client.renderer.texture.OverlayTexture;
+import net.minecraft.world.entity.HumanoidArm;
+import net.minecraft.world.item.ItemDisplayContext;
+import org.joml.Matrix4f;
+import org.joml.Vector3f;
 import io.wifi.starrailexpress.client.gui.widget.SreButton;
 import io.wifi.starrailexpress.client.gui.widget.SreSlider;
-import io.wifi.starrailexpress.client.sticker.StickerItemRenderer;
 import io.wifi.starrailexpress.client.ui.SRETheme;
 import io.wifi.starrailexpress.client.ui.UiSurface;
 import io.wifi.starrailexpress.client.ui.UiText;
@@ -11,6 +20,7 @@ import io.wifi.starrailexpress.content.sticker.StickerCatalog;
 import io.wifi.starrailexpress.content.sticker.StickerHelper;
 import io.wifi.starrailexpress.content.sticker.StickerPlacement;
 import io.wifi.starrailexpress.network.StickerSaveC2SPayload;
+import io.wifi.starrailexpress.network.SkinStickerC2SPayload;
 import net.fabricmc.api.EnvType;
 import net.fabricmc.api.Environment;
 import net.fabricmc.fabric.api.client.networking.v1.ClientPlayNetworking;
@@ -28,6 +38,8 @@ import org.jetbrains.annotations.Nullable;
 import org.lwjgl.glfw.GLFW;
 
 import java.util.ArrayList;
+import java.util.Collection;
+import java.util.function.Consumer;
 import java.util.List;
 
 /**
@@ -42,7 +54,7 @@ import java.util.List;
  * </ul>
  *
  * <p>
- * 预览用的贴纸是界面里的<b>临时列表</b>（{@link StickerItemRenderer#beginPreview}），
+ * 预览使用携带临时贴纸的物品副本，
  * 只有点「应用」才会发包，拖来拖去不会刷网络。
  *
  * <p>
@@ -82,7 +94,12 @@ public class StickerEditorScreen extends Screen {
     private int itemOriginX;
     private int itemOriginY;
     private int itemScreenSize;
-    private float itemScale;
+    private int activeTabX, activeTabWidth;
+    private final StickerView view3d = new StickerView();
+    private boolean orbiting;
+    private boolean flipped;
+    private boolean showBack;
+    private static final int FLIP_WIDTH = 36;
     private int slotsX;
     private int slotsY;
     private int slotW;
@@ -110,11 +127,19 @@ public class StickerEditorScreen extends Screen {
         this.stack = stack;
         this.offhand = offhand;
         this.parent = parent;
-        List<StickerPlacement> existing = StickerHelper.get(stack);
+        List<StickerPlacement> existing = StickerHelper.get(stack).stream()
+                .filter(p -> unlocked(p.id())).toList();
+        paletteIndex = -1;
+        for (int i = 0; i < StickerCatalog.size(); i++) {
+            if (unlocked(StickerCatalog.all().get(i).id())) {
+                paletteIndex = i;
+                break;
+            }
+        }
         for (int i = 0; i < MAX && i < existing.size(); i++) {
             StickerPlacement placement = existing.get(i);
             // 旧数据 / 手改 NBT 可能让贴纸越出道具范围，进界面前先按旋转后的半宽夹回可见区域
-            slots[i] = new StickerPlacement(placement.id(),
+            slots[i] = placement.surface() != null ? placement : new StickerPlacement(placement.id(),
                     clampCenterX(placement.x(), placement),
                     clampCenterY(placement.y(), placement),
                     placement.size(), placement.rotation());
@@ -122,6 +147,40 @@ public class StickerEditorScreen extends Screen {
         if (slots[0] != null) {
             paletteIndex = indexOf(slots[0].id());
         }
+    }
+
+    private Runnable closePanel;
+    private String skinId;
+    private Component skinLabel;
+    private Consumer<String> selectEquipped;
+    private Collection<StickerEditorScreen> drafts;
+    private List<StickerPlacement> initialLayout;
+    private static final List<String> TAB_TYPES = List.of("knife", "revolver", "bat");
+
+    public static StickerEditorScreen forSkin(ItemStack preview, String id, String name) {
+        StickerEditorScreen editor = new StickerEditorScreen(preview, false, null);
+        editor.initialLayout = editor.compact();
+        editor.skinId = id;
+        editor.skinLabel = Component.literal(name);
+        return editor;
+    }
+
+    /** Use screen coordinates so item previews, scissoring and mouse input share the same bounds. */
+    public void initPanel(Minecraft client, int x, int y, int w, int h, Runnable close,
+            Consumer<String> selectEquipped, Collection<StickerEditorScreen> drafts) {
+        this.selectEquipped = selectEquipped;
+        this.drafts = drafts;
+        closePanel = close;
+        panelX = x;
+        panelY = y;
+        panelW = w;
+        panelH = h;
+        clearWidgets();
+        setFocused(null);
+        setDragging(false);
+        orbiting = false;
+        dragging = false;
+        init(client, client.getWindow().getGuiScaledWidth(), client.getWindow().getGuiScaledHeight());
     }
 
     private static int indexOf(String stickerId) {
@@ -140,20 +199,23 @@ public class StickerEditorScreen extends Screen {
         if (width <= 0 || height <= 0) {
             return;
         }
-        int pad = 10;
-        int headerH = 28;
-        int footerH = 32;
-        panelW = Math.min(width - 12, 720);
-        panelH = Math.min(height - 12, 440);
-        panelX = (width - panelW) / 2;
-        panelY = (height - panelH) / 2;
+        boolean embedded = closePanel != null;
+        int pad = embedded ? 5 : 10;
+        int headerH = embedded ? 21 : 28;
+        int footerH = embedded ? 28 : 32;
+        if (!embedded) {
+            panelW = Math.min(width - 12, 720);
+            panelH = Math.min(height - 12, 440);
+            panelX = (width - panelW) / 2;
+            panelY = (height - panelH) / 2;
+        }
         contentX = panelX + pad;
         contentY = panelY + headerH;
         contentW = panelW - pad * 2;
         contentH = panelH - headerH - footerH;
 
         // ---- 左栏：预览 + 槽位 ----
-        int gap = 10;
+        int gap = embedded ? 5 : 10;
         int leftW = Math.round(contentW * 0.44F);
         int minRight = Math.min(190, Math.max(120, contentW / 2));
         leftW = Math.min(leftW, contentW - minRight - gap);
@@ -164,13 +226,12 @@ public class StickerEditorScreen extends Screen {
         int rightX = contentX + leftW + gap;
         this.rightW = rightW;
 
-        int slotRowH = 26;
-        int previewAreaH = Math.max(70, contentH - slotRowH - 10);
+        int slotRowH = 34;
+        int previewAreaH = Math.max(56, contentH - slotRowH - 10);
         previewSize = Math.max(56, Math.min(leftW, previewAreaH));
         previewX = contentX + Math.max(0, (leftW - previewSize) / 2);
         previewY = contentY + Math.max(0, (previewAreaH - previewSize) / 2);
-        itemScale = previewSize / 16.0F * 0.78F;
-        itemScreenSize = Math.max(8, Math.round(16.0F * itemScale));
+        itemScreenSize = Math.max(8, Math.round(previewSize * 0.78F));
         itemOriginX = previewX + previewSize / 2 - itemScreenSize / 2;
         itemOriginY = previewY + previewSize / 2 - itemScreenSize / 2;
 
@@ -180,22 +241,54 @@ public class StickerEditorScreen extends Screen {
         slotW = Math.max(20, (leftW - 6 * (MAX - 1)) / MAX);
 
         // ---- 右栏：贴纸库 + 两个滑杆 ----
+        if (stack.isEmpty()) {
+            rightX = contentX;
+            this.rightW = rightW = contentW;
+            paletteIndex = -1;
+        }
         paletteX = rightX;
         paletteY = contentY + 16;
-        paletteGap = 6;
+        paletteGap = embedded ? 3 : 6;
         // 提示 / 滑杆固定在右栏底部；贴纸库占上方剩余空间，放不下时用滚轮滚动
         hintY = contentY + contentH - 12;
         int rotationSliderY = hintY - 20;
         int sizeSliderY = rotationSliderY - 20;
+        int cellTarget = embedded ? 25 : 34;
         int count = Math.max(1, StickerCatalog.size());
-        paletteCols = Math.max(1, Math.min(count, (rightW + paletteGap) / (34 + paletteGap)));
+        paletteCols = Math.max(1, Math.min(count, (rightW + paletteGap) / (cellTarget + paletteGap)));
         int rows = (count + paletteCols - 1) / paletteCols;
         int cellByWidth = (rightW - paletteGap * (paletteCols - 1)) / Math.max(1, paletteCols);
-        paletteCell = Math.max(18, Math.min(36, cellByWidth));
+        paletteCell = Math.max(18, Math.min(embedded ? 29 : 36, cellByWidth));
         int gridHeight = rows * paletteCell + (rows - 1) * paletteGap;
-        paletteViewHeight = Math.max(20, sizeSliderY - 12 - paletteY);
+        paletteViewHeight = Math.max(20, (stack.isEmpty() ? panelY + panelH - 8 : sizeSliderY - (embedded ? 3 : 12)) - paletteY);
         paletteMaxScroll = Math.max(0, gridHeight - paletteViewHeight);
         paletteScroll = Mth.clamp(paletteScroll, 0, paletteMaxScroll);
+
+        if (stack.isEmpty()) return;
+
+        if (selectEquipped != null) {
+            int tabWidth = (contentW - FLIP_WIDTH - 9) / TAB_TYPES.size();
+            String active = skinId.substring(0, skinId.indexOf('/'));
+            if ("gun".equals(active)) active = "revolver";
+            for (int i = 0; i < TAB_TYPES.size(); i++) {
+                String type = TAB_TYPES.get(i);
+                int x = contentX + i * (tabWidth + 3);
+                Component label = Component.translatable("screen.sre.stickers.tab." + type);
+                addRenderableWidget(SreButton.create(label, button -> selectEquipped.accept(type))
+                        .bounds(x, panelY + (headerH - 16) / 2, tabWidth, 16).build());
+                if (type.equals(active)) activeTabX = x;
+            }
+            activeTabWidth = tabWidth;
+        }
+        addRenderableWidget(SreButton.create(Component.translatable("screen.sre.stickers.flip"), button -> {
+            if (view3d.active()) {
+                view3d.rotate(Mth.PI, 0);
+                return;
+            }
+            flipped = !flipped;
+            showBack = !showBack;
+            dragging = false;
+        }).bounds(panelX + panelW - pad - FLIP_WIDTH, panelY + (headerH - 16) / 2, FLIP_WIDTH, 16).build());
 
         sizeSlider = new SreSlider(rightX, sizeSliderY, rightW, 18,
                 StickerPlacement.MIN_SIZE, StickerPlacement.MAX_SIZE, 0.32F,
@@ -210,15 +303,16 @@ public class StickerEditorScreen extends Screen {
         addRenderableWidget(rotationSlider);
 
         // ---- 底部按钮 ----
-        int footerY = panelY + panelH - footerH + 7;
+        int footerY = panelY + panelH - footerH + (embedded ? 3 : 7);
         int buttonH = 20;
-        int closeW = 58;
-        int applyW = 80;
-        int clearW = 58;
+        int closeW = embedded ? Math.clamp((contentW - 78) / 2, 34, 52) : 58;
+        int applyW = embedded ? Math.min(70, contentW - 2 * closeW - 16) : 80;
+        int clearW = closeW;
         int closeX = panelX + panelW - pad - closeW;
         int applyX = closeX - applyW - 8;
         int clearX = applyX - clearW - 8;
-        addRenderableWidget(SreButton.create(Component.translatable("screen.sre.stickers.apply"),
+        addRenderableWidget(SreButton.create(Component.translatable(drafts == null
+                ? "screen.sre.stickers.apply" : "screen.sre.stickers.apply_all"),
                 button -> applyAndClose()).bounds(applyX, footerY, applyW, buttonH).build());
         addRenderableWidget(SreButton.create(Component.translatable("screen.sre.stickers.clear"),
                 button -> clearAll()).bounds(clearX, footerY, clearW, buttonH).build());
@@ -307,6 +401,11 @@ public class StickerEditorScreen extends Screen {
         if (current == null) {
             return;
         }
+        if (current.surface() != null) {
+            slots[selectedSlot] = new StickerPlacement(current.id(), current.x(), current.y(), size,
+                    current.rotation(), current.surface()).clamped();
+            return;
+        }
         StickerPlacement next = new StickerPlacement(current.id(), current.x(), current.y(),
                 Mth.clamp(size, StickerPlacement.MIN_SIZE, StickerPlacement.MAX_SIZE), current.rotation());
         slots[selectedSlot] = new StickerPlacement(next.id(), clampCenterX(next.x(), next),
@@ -321,25 +420,37 @@ public class StickerEditorScreen extends Screen {
         if (current == null) {
             return;
         }
+        if (current.surface() != null) {
+            slots[selectedSlot] = new StickerPlacement(current.id(), current.x(), current.y(), current.size(),
+                    rotation, current.surface()).clamped();
+            return;
+        }
         StickerPlacement next = new StickerPlacement(current.id(), current.x(), current.y(), current.size(),
                 StickerPlacement.normalizeRotation(rotation));
         slots[selectedSlot] = new StickerPlacement(next.id(), clampCenterX(next.x(), next),
                 clampCenterY(next.y(), next), next.size(), next.rotation());
     }
 
+    private static boolean unlocked(String id) {
+        var player = Minecraft.getInstance().player;
+        return player != null && CS2InventoryComponent.KEY.get(player).hasSticker(id);
+    }
+
     private void pickPalette(int index) {
         if (index < 0 || index >= StickerCatalog.size()) {
             return;
         }
+        String id = StickerCatalog.all().get(index).id();
+        if (!unlocked(id)) return;
         paletteIndex = index;
         scrollPaletteTo(index);
-        String id = StickerCatalog.all().get(index).id();
         StickerPlacement current = slots[selectedSlot];
         if (current == null) {
-            slots[selectedSlot] = new StickerPlacement(id, 0.5F, 0.5F, 0.32F, 0.0F);
+            var template = new StickerPlacement(id, 0.5F, 0.5F, view3d.active() ? 0.14F : 0.32F, 0);
+            slots[selectedSlot] = view3d.active() ? view3d.centerPlacement(template) : template;
         } else {
             slots[selectedSlot] = new StickerPlacement(id, current.x(), current.y(), current.size(),
-                    current.rotation());
+                    current.rotation(), current.surface());
         }
         syncSliders();
         playClick();
@@ -354,7 +465,7 @@ public class StickerEditorScreen extends Screen {
 
     private void applyAndClose() {
         Minecraft minecraft = Minecraft.getInstance();
-        if (!ClientPlayNetworking.canSend(StickerSaveC2SPayload.ID)) {
+        if (!ClientPlayNetworking.canSend(skinId == null ? StickerSaveC2SPayload.ID : SkinStickerC2SPayload.ID)) {
             // 客户端比服务端新（服务器还是旧 jar）时不要崩：提示并保留界面
             if (minecraft.player != null) {
                 minecraft.player.displayClientMessage(
@@ -362,9 +473,27 @@ public class StickerEditorScreen extends Screen {
             }
             return;
         }
-        ClientPlayNetworking.send(new StickerSaveC2SPayload(offhand,
-                net.minecraft.core.registries.BuiltInRegistries.ITEM.getKey(stack.getItem()).toString(),
-                compact()));
+        if (minecraft.player == null) return;
+        var inventory = CS2InventoryComponent.KEY.get(minecraft.player);
+        if (!inventory.ownsStickers(compact()) || (drafts != null
+                && drafts.stream().anyMatch(d -> !inventory.ownsStickers(d.compact())))) {
+            minecraft.player.displayClientMessage(Component.translatable("screen.sre.stickers.locked"), true);
+            return;
+        }
+        if (drafts != null) {
+            for (var draft : drafts) {
+                var layout = draft.compact();
+                if (!layout.equals(draft.initialLayout)) {
+                    ClientPlayNetworking.send(new SkinStickerC2SPayload(draft.skinId, layout));
+                }
+            }
+        } else if (skinId != null) {
+            ClientPlayNetworking.send(new SkinStickerC2SPayload(skinId, compact()));
+        } else {
+            ClientPlayNetworking.send(new StickerSaveC2SPayload(offhand,
+                    net.minecraft.core.registries.BuiltInRegistries.ITEM.getKey(stack.getItem()).toString(),
+                    compact()));
+        }
         if (minecraft.player != null) {
             minecraft.player.displayClientMessage(Component.translatable("screen.sre.stickers.saved"), true);
         }
@@ -382,6 +511,12 @@ public class StickerEditorScreen extends Screen {
 
     @Override
     public boolean mouseClicked(double mouseX, double mouseY, int button) {
+        if (stack.isEmpty()) return false;
+        if (view3d.active() && button == GLFW.GLFW_MOUSE_BUTTON_MIDDLE && inPreview(mouseX, mouseY)) {
+            orbiting = true;
+            dragging = false;
+            return true;
+        }
         if (super.mouseClicked(mouseX, mouseY, button)) {
             return true;
         }
@@ -397,6 +532,23 @@ public class StickerEditorScreen extends Screen {
                     return true;
                 }
                 StickerPlacement current = current();
+                if (current == null && (paletteIndex < 0 || paletteIndex >= StickerCatalog.size()
+                        || !unlocked(StickerCatalog.all().get(paletteIndex).id()))) return true;
+                if (view3d.active()) {
+                    if (current == null) {
+                        if (StickerCatalog.size() == 0) return true;
+                        String id = StickerCatalog.all().get(Mth.clamp(paletteIndex, 0, StickerCatalog.size() - 1)).id();
+                        current = new StickerPlacement(id, 0.5F, 0.5F, 0.14F, 0);
+                    }
+                    var hitPoint = view3d.pick(mouseX, mouseY, current);
+                    if (hitPoint != null) {
+                        slots[selectedSlot] = hitPoint;
+                        syncSliders();
+                        beginDrag(mouseX, mouseY);
+                        playClick();
+                    }
+                    return true;
+                }
                 if (current != null) {
                     // 点空白处：把当前贴纸挪到点击位置（顺手开始拖拽）
                     float x = clampCenterX(toItemX(mouseX), current);
@@ -453,7 +605,17 @@ public class StickerEditorScreen extends Screen {
     @Override
     public boolean mouseDragged(double mouseX, double mouseY, int button, double dragX, double dragY) {
         StickerPlacement current = current();
+        if (orbiting && button == GLFW.GLFW_MOUSE_BUTTON_MIDDLE && view3d.active()) {
+            float speed = Mth.PI / previewSize;
+            view3d.rotate((float) dragX * speed, (float) dragY * speed);
+            return true;
+        }
         if (dragging && button == 0 && current != null) {
+            if (view3d.active()) {
+                var next = view3d.pick(mouseX + dragOffsetX, mouseY + dragOffsetY, current);
+                if (next != null) slots[selectedSlot] = next;
+                return true;
+            }
             float x = clampCenterX(toItemX(mouseX) + dragOffsetX, current);
             float y = clampCenterY(toItemY(mouseY) + dragOffsetY, current);
             slots[selectedSlot] = new StickerPlacement(current.id(), x, y, current.size(), current.rotation());
@@ -464,6 +626,10 @@ public class StickerEditorScreen extends Screen {
 
     @Override
     public boolean mouseReleased(double mouseX, double mouseY, int button) {
+        if (button == GLFW.GLFW_MOUSE_BUTTON_MIDDLE && orbiting) {
+            orbiting = false;
+            return true;
+        }
         dragging = false;
         return super.mouseReleased(mouseX, mouseY, button);
     }
@@ -474,10 +640,7 @@ public class StickerEditorScreen extends Screen {
         if (inPreview(mouseX, mouseY) && current != null && scrollY != 0.0D) {
             float size = Mth.clamp(current.size() + (float) Math.signum(scrollY) * 0.02F,
                     StickerPlacement.MIN_SIZE, StickerPlacement.MAX_SIZE);
-            StickerPlacement next = new StickerPlacement(current.id(), current.x(), current.y(), size,
-                    current.rotation());
-            slots[selectedSlot] = new StickerPlacement(next.id(), clampCenterX(next.x(), next),
-                    clampCenterY(next.y(), next), next.size(), next.rotation());
+            onSizeChanged(size);
             syncSliders();
             return true;
         }
@@ -507,6 +670,12 @@ public class StickerEditorScreen extends Screen {
         StickerPlacement current = current();
         dragging = current != null;
         if (current != null) {
+            if (view3d.active()) {
+                Vector3f center = view3d.project(current, 0, 0);
+                dragOffsetX = center.x - (float) mouseX;
+                dragOffsetY = center.y - (float) mouseY;
+                return;
+            }
             dragOffsetX = current.x() - toItemX(mouseX);
             dragOffsetY = current.y() - toItemY(mouseY);
         }
@@ -550,7 +719,7 @@ public class StickerEditorScreen extends Screen {
 
     /** 贴纸中心在屏幕上的位置。 */
     private float stickerScreenX(StickerPlacement placement) {
-        return itemOriginX + placement.x() * itemScreenSize;
+        return itemOriginX + (showBack ? 1.0F - placement.x() : placement.x()) * itemScreenSize;
     }
 
     private float stickerScreenY(StickerPlacement placement) {
@@ -561,7 +730,8 @@ public class StickerEditorScreen extends Screen {
         if (itemScreenSize <= 0) {
             return 0.5F;
         }
-        return Mth.clamp((float) ((mouseX - itemOriginX) / itemScreenSize), 0.0F, 1.0F);
+        float x = Mth.clamp((float) ((mouseX - itemOriginX) / itemScreenSize), 0.0F, 1.0F);
+        return showBack ? 1.0F - x : x;
     }
 
     private float toItemY(double mouseY) {
@@ -594,13 +764,17 @@ public class StickerEditorScreen extends Screen {
             if (placement == null) {
                 continue;
             }
+            if (view3d.active()) {
+                if (view3d.contains(placement, mouseX, mouseY)) return i;
+                continue;
+            }
             float centerX = stickerScreenX(placement);
             float centerY = stickerScreenY(placement);
             float half = placement.size() * 0.5F * itemScreenSize;
             float radians = placement.rotation() * Mth.DEG_TO_RAD;
             float cos = Mth.cos(radians);
             float sin = Mth.sin(radians);
-            float dx = (float) mouseX - centerX;
+            float dx = ((float) mouseX - centerX) * (showBack ? -1 : 1);
             float dy = -((float) mouseY - centerY);
             float localX = dx * cos + dy * sin;
             float localY = -dx * sin + dy * cos;
@@ -617,10 +791,10 @@ public class StickerEditorScreen extends Screen {
 
     @Override
     public void renderBackground(GuiGraphics graphics, int mouseX, int mouseY, float partialTick) {
-        UiSurface.backdrop(graphics, width, height);
+        if (closePanel == null) UiSurface.backdrop(graphics, width, height);
         UiSurface.panel(graphics, panelX, panelY, panelW, panelH);
         // 标题条下方一条极淡的黄铜压边，把标题和内容分开
-        graphics.fill(contentX, panelY + 27, panelX + panelW - 10, panelY + 28,
+        graphics.fill(contentX, contentY - 1, panelX + panelW - 10, contentY,
                 SRETheme.withAlpha(SRETheme.BRASS, 0x33));
     }
 
@@ -628,27 +802,58 @@ public class StickerEditorScreen extends Screen {
     public void render(GuiGraphics graphics, int mouseX, int mouseY, float partialTick) {
         super.render(graphics, mouseX, mouseY, partialTick);
 
-        // 标题与副标题（物品名 + 贴纸数）
-        Component titleText = Component.translatable("screen.sre.stickers.title")
-                .withStyle(ChatFormatting.BOLD);
-        UiText.draw(graphics, font, titleText, contentX, panelY + 10, SRETheme.TITLE);
-        Component subtitle = Component.translatable("screen.sre.stickers.subtitle",
-                stack.getHoverName(), filledSlots(), MAX);
-        int subtitleWidth = Math.max(20, panelW - 20 - font.width(titleText) - 12);
-        UiText.drawRight(graphics, font,
-                Component.literal(io.wifi.starrailexpress.client.gui.screen.mapui.MapUiGraphics
-                        .clip(font, subtitle.getString(), subtitleWidth)),
-                panelX + panelW - 10, panelY + 10, SRETheme.MUTED);
-
+        if (stack.isEmpty()) {
+            Component hint = Component.translatable("sre.command.stickers.need_item");
+            UiText.draw(graphics, font, Component.literal(io.wifi.starrailexpress.client.gui.screen.mapui.MapUiGraphics
+                    .clip(font, hint.getString(), contentW)), contentX, panelY + 6, SRETheme.TITLE);
+            if (mouseY < contentY && inRect(mouseX, mouseY, panelX, panelY, panelW, panelH)
+                    && font.width(hint) > contentW) {
+                graphics.renderTooltip(font, hint, mouseX, mouseY);
+            }
+            renderPalette(graphics, mouseX, mouseY);
+            renderTooltips(graphics, mouseX, mouseY);
+            return;
+        }
+        if (selectEquipped != null) {
+            graphics.fill(activeTabX, contentY - 3, activeTabX + activeTabWidth, contentY - 1, SRETheme.BRASS_BRIGHT);
+        } else {
+            renderTitle(graphics);
+        }
         renderPreview(graphics);
         renderSlots(graphics, mouseX, mouseY);
         renderPalette(graphics, mouseX, mouseY);
+        renderHints(graphics, mouseX, mouseY);
+    }
 
+    private void renderTitle(GuiGraphics graphics) {
+        Component titleText = Component.translatable("screen.sre.stickers.title")
+                .withStyle(ChatFormatting.BOLD);
+        UiText.draw(graphics, font, titleText, contentX, panelY + (closePanel == null ? 10 : 6), SRETheme.TITLE);
+        Component subtitle = Component.translatable("screen.sre.stickers.subtitle",
+                skinLabel == null ? stack.getHoverName() : skinLabel, filledSlots(), MAX);
+        int subtitleWidth = Math.max(20, panelW - 20 - font.width(titleText) - 12 - FLIP_WIDTH);
+        UiText.drawRight(graphics, font,
+                Component.literal(io.wifi.starrailexpress.client.gui.screen.mapui.MapUiGraphics
+                        .clip(font, subtitle.getString(), subtitleWidth)),
+                panelX + panelW - 10 - FLIP_WIDTH, panelY + (closePanel == null ? 10 : 6), SRETheme.MUTED);
+
+    }
+
+    private void renderHints(GuiGraphics graphics, int mouseX, int mouseY) {
+        String hint = paletteIndex < 0 && !view3d.active() ? "screen.sre.stickers.locked"
+                : view3d.active() ? "screen.sre.stickers.hint.3d" : "screen.sre.stickers.hint.drag";
+        if (closePanel != null) {
+            UiText.draw(graphics, font, Component.literal(io.wifi.starrailexpress.client.gui.screen.mapui.MapUiGraphics
+                    .clip(font, Component.translatable(hint).getString(), contentW)),
+                    contentX, hintY, SRETheme.MUTED);
+            renderTooltips(graphics, mouseX, mouseY);
+            return;
+        }
         Component countHint = Component.translatable("screen.sre.stickers.hint.count", MAX);
         int countHintWidth = font.width(countHint);
         UiText.draw(graphics, font,
                 Component.literal(io.wifi.starrailexpress.client.gui.screen.mapui.MapUiGraphics.clip(font,
-                        Component.translatable("screen.sre.stickers.hint.drag").getString(),
+                        Component.translatable(hint).getString(),
                         Math.max(30, contentW - countHintWidth - 10))),
                 contentX, hintY, SRETheme.MUTED);
         UiText.drawRight(graphics, font, countHint,
@@ -678,22 +883,104 @@ public class StickerEditorScreen extends Screen {
                     SRETheme.withAlpha(SRETheme.BRASS, 0x14));
         }
 
-        List<StickerPlacement> preview = compact();
-        StickerItemRenderer.beginPreview(stack, preview);
+        graphics.flush();
+        graphics.enableScissor(previewX, previewY, previewX + previewSize, previewY + previewSize);
+        PoseStack pose = graphics.pose();
+        pose.pushPose();
         try {
-            PoseStack pose = graphics.pose();
-            pose.pushPose();
-            pose.translate(itemOriginX, itemOriginY, 100.0F);
-            pose.scale(itemScale, itemScale, itemScale);
-            graphics.renderItem(stack, 0, 0);
-            pose.popPose();
+            renderHandFace(graphics);
+            // 单独绘制编辑层，模型深度不会再遮住贴纸及控制点。
+            pose.translate(0, 0, 400);
+            for (StickerPlacement placement : slots) {
+                if (!view3d.active() && placement != null) drawPreviewSticker(graphics, placement);
+            }
+            pose.translate(0, 0, 1);
+            drawSelection(graphics);
+            graphics.flush();
         } finally {
-            StickerItemRenderer.endPreview();
+            pose.popPose();
+            graphics.disableScissor();
         }
+    }
 
+    private void renderHandFace(GuiGraphics graphics) {
+        ItemStack preview = stack.copy();
+        StickerHelper.clear(preview);
+        var renderer = minecraft.getItemRenderer();
+        var model = renderer.getModel(preview, minecraft.level, minecraft.player, 0);
+        boolean left = (minecraft.player != null && minecraft.player.getMainArm() == HumanoidArm.LEFT) ^ offhand;
+        var context = left ? ItemDisplayContext.FIRST_PERSON_LEFT_HAND : ItemDisplayContext.FIRST_PERSON_RIGHT_HAND;
+        PoseStack hand = new PoseStack();
+        // GeneralModel 按当前物品选择皮肤对应的手持变换。
+        GeneralModel.pushCurrentRenderStack(preview);
+        try {
+            model.getTransforms().getTransform(context).apply(left, hand);
+        } finally {
+            GeneralModel.popCurrentRenderStack();
+        }
+        // 用第一人称静止持物位置到眼睛的向量判断玩家侧，避免侧握时仅凭 Z 分量误判。
+        Matrix4f transform = hand.last().pose();
+        Vector3f eye = new Vector3f(left ? 0.56F : -0.56F, 0.52F, 0.72F)
+                .sub(transform.m30(), transform.m31(), transform.m32());
+        Vector3f normal = hand.last().normal().transform(new Vector3f(0, 0, 1));
+        showBack = (normal.dot(eye) < 0) ^ flipped;
+        var mesh = model instanceof GeneralModel general ? general.stickerMesh(preview, context) : null;
+        view3d.update(mesh, previewX, previewY, previewSize, showBack);
+        if (view3d.active()) StickerHelper.set(preview, compact());
+
+        PoseStack pose = graphics.pose();
+        pose.pushPose();
+        try {
+            if (view3d.active()) {
+                view3d.apply(pose);
+            } else {
+                pose.translate(itemOriginX + itemScreenSize / 2.0F, itemOriginY + itemScreenSize / 2.0F, 150);
+                pose.scale(itemScreenSize, -itemScreenSize, itemScreenSize);
+                if (showBack) pose.mulPose(Axis.YP.rotationDegrees(180));
+            }
+            // 使用手持几何，但抵消握持角度和偏移，使编辑平面和鼠标坐标一一对应。
+            if (Math.abs(transform.determinant()) > 1.0E-7F) pose.mulPose(new Matrix4f(transform).invert());
+            renderer.render(preview, context, left, pose, graphics.bufferSource(),
+                    LightTexture.FULL_BRIGHT, OverlayTexture.NO_OVERLAY, model);
+            graphics.flush();
+        } finally {
+            pose.popPose();
+        }
+    }
+
+    private void drawPreviewSticker(GuiGraphics graphics, StickerPlacement placement) {
+        ResourceLocation texture = StickerCatalog.texture(placement.id());
+        if (texture == null) return;
+        PoseStack pose = graphics.pose();
+        pose.pushPose();
+        try {
+            pose.translate(stickerScreenX(placement), stickerScreenY(placement), 0);
+            pose.mulPose(Axis.ZP.rotationDegrees(showBack ? placement.rotation() : -placement.rotation()));
+            float scale = placement.size() * itemScreenSize / 64.0F;
+            pose.scale(scale, scale, 1);
+            graphics.blit(texture, -32, -32, 64, 64, showBack ? 64.0F : 0.0F, 0.0F,
+                    showBack ? -64 : 64, 64, 64, 64);
+        } finally {
+            pose.popPose();
+        }
+    }
+
+    private void drawSelection(GuiGraphics graphics) {
         // 选中贴纸的旋转矩形 + 四角把手
         StickerPlacement current = current();
         if (current != null) {
+            if (view3d.active()) {
+                if (!view3d.visible(current)) return;
+                float r = current.size() / 2;
+                Vector3f[] points = { view3d.project(current, -r, -r), view3d.project(current, r, -r),
+                        view3d.project(current, r, r), view3d.project(current, -r, r) };
+                for (int i = 0; i < points.length; i++) {
+                    var a = points[i];
+                    var b = points[(i + 1) % points.length];
+                    drawLine(graphics, a.x, a.y, b.x, b.y, SRETheme.BRASS_BRIGHT);
+                }
+                return;
+            }
             float centerX = stickerScreenX(current);
             float centerY = stickerScreenY(current);
             float half = current.size() * 0.5F * itemScreenSize;
@@ -703,7 +990,7 @@ public class StickerEditorScreen extends Screen {
             float[][] corners = new float[4][2];
             float[][] local = { { -half, -half }, { half, -half }, { half, half }, { -half, half } };
             for (int i = 0; i < 4; i++) {
-                corners[i][0] = centerX + cos * local[i][0] - sin * local[i][1];
+                corners[i][0] = centerX + (showBack ? -1 : 1) * (cos * local[i][0] - sin * local[i][1]);
                 corners[i][1] = centerY - (sin * local[i][0] + cos * local[i][1]);
             }
             int color = SRETheme.withAlpha(SRETheme.BRASS_BRIGHT, 0xD0);
@@ -754,8 +1041,20 @@ public class StickerEditorScreen extends Screen {
     }
 
     private void renderPalette(GuiGraphics graphics, int mouseX, int mouseY) {
-        UiText.draw(graphics, font, Component.translatable("screen.sre.stickers.palette")
-                .withStyle(ChatFormatting.BOLD), paletteX, contentY + 2, SRETheme.BRASS);
+        if (selectEquipped == null) {
+            UiText.draw(graphics, font, Component.translatable("screen.sre.stickers.palette")
+                    .withStyle(ChatFormatting.BOLD), paletteX, contentY + 2, SRETheme.BRASS);
+        } else {
+            String count = filledSlots() + "/" + MAX;
+            int nameWidth = rightW - font.width(count) - 6;
+            String name = io.wifi.starrailexpress.client.gui.screen.mapui.MapUiGraphics
+                    .clip(font, skinLabel.getString(), nameWidth);
+            UiText.draw(graphics, font, Component.literal(name), paletteX, contentY + 2, SRETheme.BRASS);
+            UiText.drawRight(graphics, font, Component.literal(count), paletteX + rightW, contentY + 2, SRETheme.MUTED);
+            if (inRect(mouseX, mouseY, paletteX, contentY, rightW, 14)) {
+                graphics.renderTooltip(font, skinLabel, mouseX, mouseY);
+            }
+        }
 
         int viewTop = paletteY;
         int viewBottom = paletteY + paletteViewHeight;
@@ -770,7 +1069,8 @@ public class StickerEditorScreen extends Screen {
                 continue;
             }
             boolean hover = inRect(mouseX, mouseY, x, y, paletteCell, paletteCell);
-            boolean chosen = paletteIndex == i;
+            boolean locked = !unlocked(sticker.id());
+            boolean chosen = !locked && paletteIndex == i;
             int fill = hover ? SRETheme.CARD_BG_HOVER : SRETheme.SURFACE_BOTTOM_ALT;
             int border = chosen ? SRETheme.BRASS : (hover ? SRETheme.GOLD_DIM : SRETheme.CARD_BORDER);
             UiSurface.card(graphics, x, y, paletteCell, paletteCell, fill, border, UiSurface.RADIUS_ROW);
@@ -779,6 +1079,12 @@ public class StickerEditorScreen extends Screen {
                 int inset = Math.max(2, paletteCell / 10);
                 graphics.blit(texture, x + inset, y + inset, paletteCell - inset * 2,
                         paletteCell - inset * 2, 0.0F, 0.0F, 64, 64, 64, 64);
+            }
+            if (locked) {
+                graphics.fill(x + 1, y + 1, x + paletteCell - 1, y + paletteCell - 1, 0xA5000000);
+                int lx = x + paletteCell - 11, ly = y + paletteCell - 11;
+                graphics.renderOutline(lx + 1, ly, 5, 6, SRETheme.BRASS_BRIGHT);
+                graphics.fill(lx, ly + 4, lx + 7, ly + 9, SRETheme.BRASS_BRIGHT);
             }
             // 当前选中的贴纸：顶部一条用贴纸自己的强调色，比统一黄铜更容易和图标对上
             if (chosen) {
@@ -803,8 +1109,10 @@ public class StickerEditorScreen extends Screen {
     private void renderTooltips(GuiGraphics graphics, int mouseX, int mouseY) {
         int cell = paletteCellAt(mouseX, mouseY);
         if (cell >= 0) {
-            graphics.renderTooltip(font, StickerCatalog.displayName(StickerCatalog.all().get(cell).id()),
-                    mouseX, mouseY);
+            String id = StickerCatalog.all().get(cell).id();
+            var label = StickerCatalog.displayName(id).copy();
+            if (!unlocked(id)) label.append(" · ").append(Component.translatable("screen.sre.stickers.locked"));
+            graphics.renderTooltip(font, label, mouseX, mouseY);
             return;
         }
         for (int i = 0; i < MAX; i++) {
@@ -834,7 +1142,9 @@ public class StickerEditorScreen extends Screen {
 
     @Override
     public void onClose() {
-        if (minecraft != null) {
+        if (closePanel != null) {
+            closePanel.run();
+        } else if (minecraft != null) {
             minecraft.setScreen(parent);
         }
     }

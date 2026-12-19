@@ -26,6 +26,15 @@ public class NoellesRolesConfig implements ConfigData {
     @ConfigEntry.Category(value = "detail")
     public int fakeSteveEnableChance = 1;
 
+    @ConfigSync
+    @ConfigEntry.Gui.Tooltip
+    public boolean enableFinalDuelEvent = true;
+
+    @ConfigSync
+    @ConfigEntry.Gui.Tooltip
+    @ConfigEntry.BoundedDiscrete(min = 0, max = 100)
+    public int finalDuelEventChance = 30;
+
     public static class SpawnInfo {
         /**
          * 最小启用玩家数。-1禁用

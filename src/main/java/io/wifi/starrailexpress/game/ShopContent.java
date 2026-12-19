@@ -1,5 +1,9 @@
 package io.wifi.starrailexpress.game;
 
+import java.util.function.BiFunction;
+import org.agmas.harpymodloader.component.WorldModifierComponent;
+import org.agmas.harpymodloader.modifiers.SREModifier;
+
 import io.wifi.starrailexpress.SREConfig;
 import io.wifi.starrailexpress.api.SRERole;
 import io.wifi.starrailexpress.api.TMMRoles;
@@ -140,6 +144,14 @@ public class ShopContent {
                 maxDiscountCount);
     }
 
+    private record ModifierEntries(SREModifier modifier, BiFunction<ResourceLocation, Player, List<ShopEntry>> entries) {}
+    private static final List<ModifierEntries> MODIFIER_ENTRIES = new ArrayList<>();
+
+    public static void registerModifierEntries(SREModifier modifier,
+            BiFunction<ResourceLocation, Player, List<ShopEntry>> entries) {
+        MODIFIER_ENTRIES.add(new ModifierEntries(modifier, entries));
+    }
+
     public static Map<ResourceLocation, List<ShopEntry>> customEntries = new HashMap<>();
 
     public static List<ShopEntry> getShopEntries(ResourceLocation role) {
@@ -168,6 +180,20 @@ public class ShopContent {
         } else {
             if (sreRole.canUseKiller()) {
                 result = getDefaultKnifeEntries();
+            }
+        }
+        if (player != null && !MODIFIER_ENTRIES.isEmpty()) {
+            var modifiers = WorldModifierComponent.KEY.get(player.level());
+            boolean copied = false;
+            for (var hook : MODIFIER_ENTRIES) {
+                if (!modifiers.isModifier(player, hook.modifier())) continue;
+                var extra = hook.entries().apply(role, player);
+                if (extra.isEmpty()) continue;
+                if (!copied) {
+                    result = new ArrayList<>(result);
+                    copied = true;
+                }
+                result.addAll(extra);
             }
         }
         return result;

@@ -25,6 +25,7 @@ import net.fabricmc.fabric.api.networking.v1.ServerPlayNetworking;
 import net.minecraft.core.HolderLookup;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.ListTag;
+import net.minecraft.nbt.StringTag;
 import net.minecraft.nbt.Tag;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.ResourceLocation;
@@ -39,6 +40,11 @@ import org.ladysnake.cca.api.v3.component.sync.AutoSyncedComponent;
 import org.ladysnake.cca.api.v3.component.tick.CommonTickingComponent;
 import org.spongepowered.asm.mixin.Overwrite;
 
+import java.util.ArrayList;
+import java.util.LinkedHashSet;
+import java.util.List;
+import java.util.Set;
+import java.util.concurrent.ThreadLocalRandom;
 import java.util.HashMap;
 import java.util.Map;
 import java.util.UUID;
@@ -57,6 +63,9 @@ public class MapVotingComponent implements AutoSyncedComponent, CommonTickingCom
     private String presetGameMode = "murder"; // 预设游戏模式，默认murder
     private final Map<String, Integer> votes = new HashMap<>();
     private final Map<UUID, String> playerVotes = new HashMap<>(); // 记录每个玩家的投票
+    private int eligibleVoterCount;
+    private final List<String> realCandidateIds = new ArrayList<>();
+    private final Set<String> validCandidateIds = new LinkedHashSet<>();
     private boolean shouldSync = false;
     private long pendingGameStartTick = -1L;
     private String pendingGameMode;
@@ -75,6 +84,15 @@ public class MapVotingComponent implements AutoSyncedComponent, CommonTickingCom
         this.presetGameMode = tag.getString("PresetGameMode");
         if (this.presetGameMode.isEmpty()) {
             this.presetGameMode = "murder"; // 默认值
+        }
+
+        eligibleVoterCount = tag.getInt("EligibleVoterCount");
+        validCandidateIds.clear();
+        realCandidateIds.clear();
+        ListTag candidates = tag.getList("CandidateIds", Tag.TAG_STRING);
+        for (int i = 0; i < candidates.size(); i++) {
+            String id = candidates.getString(i);
+            if (validCandidateIds.add(id) && !"random".equals(id)) realCandidateIds.add(id);
         }
 
         // 读取投票数据
@@ -97,6 +115,11 @@ public class MapVotingComponent implements AutoSyncedComponent, CommonTickingCom
         tag.putInt("TotalVotingTime", this.totalVotingTime);
         tag.putString("PresetGameMode", this.presetGameMode);
 
+        tag.putInt("EligibleVoterCount", eligibleVoterCount);
+        ListTag candidates = new ListTag();
+        for (String id : validCandidateIds) candidates.add(StringTag.valueOf(id));
+        tag.put("CandidateIds", candidates);
+
         // 写入投票数据
         ListTag votesList = new ListTag();
         for (Map.Entry<String, Integer> entry : this.votes.entrySet()) {
@@ -113,6 +136,7 @@ public class MapVotingComponent implements AutoSyncedComponent, CommonTickingCom
         if (!world.isClientSide && pendingGameStartTick >= 0L && world.getGameTime() >= pendingGameStartTick) {
             startPendingGame();
         }
+        if (votingActive && !world.isClientSide) refreshEligibleVoterCount();
         // 检查是否需要同步投票状态
         if (shouldSync) {
             sync();
@@ -214,7 +238,9 @@ public class MapVotingComponent implements AutoSyncedComponent, CommonTickingCom
 
     // 投票管理方法
     public boolean voteForMap(UUID playerId, String mapId) {
-        if (!votingActive || votingPaused) {
+        refreshEligibleVoterCount();
+        if (!votingActive || votingPaused || votingSystemPaused || mapId == null
+                || (!validCandidateIds.isEmpty() && !validCandidateIds.contains(mapId))) {
             return false;
         }
 
@@ -233,6 +259,59 @@ public class MapVotingComponent implements AutoSyncedComponent, CommonTickingCom
         this.shouldSync = true;
 
         return true;
+    }
+
+    public void setCandidates(List<String> ids) {
+        validCandidateIds.clear();
+        realCandidateIds.clear();
+        for (String id : ids) {
+            if (id != null && !id.isBlank() && validCandidateIds.add(id) && !"random".equals(id)) {
+                realCandidateIds.add(id);
+            }
+        }
+        validCandidateIds.add("random");
+        shouldSync = true;
+    }
+
+    private void refreshEligibleVoterCount() {
+        if (world instanceof ServerLevel serverWorld) {
+            int count = GameUtils.getStartingPlayerCount(serverWorld);
+            if (count != eligibleVoterCount) {
+                eligibleVoterCount = count;
+                shouldSync = true;
+            }
+        }
+    }
+
+    public int getEligibleVoterCount() { return eligibleVoterCount; }
+
+    public int getTotalCastVotes() {
+        return votes.entrySet().stream()
+                .filter(e -> validCandidateIds.isEmpty() || validCandidateIds.contains(e.getKey()))
+                .mapToInt(e -> Math.max(0, e.getValue())).sum();
+    }
+
+    public int getTotalWeight() { return Math.max(eligibleVoterCount, getTotalCastVotes()); }
+    public int getUncastVoteCount() { return Math.max(0, getTotalWeight() - getTotalCastVotes()); }
+    public int getRandomWeight() { return getVoteCount("random") + getUncastVoteCount(); }
+    public float getLotteryShare(String id) {
+        int total = getTotalWeight();
+        if (total == 0) return "random".equals(id) ? 1.0F : 0.0F;
+        return ("random".equals(id) ? getRandomWeight() : getVoteCount(id)) / (float) total;
+    }
+
+    private String drawWinningMap() {
+        int total = getTotalWeight();
+        List<String> candidates = realCandidateIds;
+        if (total > 0) {
+            int ticket = ThreadLocalRandom.current().nextInt(total);
+            for (String id : candidates) {
+                ticket -= getVoteCount(id);
+                if (ticket < 0) return id;
+            }
+        }
+        return candidates.isEmpty() ? "random"
+                : candidates.get(ThreadLocalRandom.current().nextInt(candidates.size()));
     }
 
     public String getMostVotedMap() {
@@ -259,6 +338,7 @@ public class MapVotingComponent implements AutoSyncedComponent, CommonTickingCom
 
     public void startVoting(int votingTimeSeconds) {
         reset();
+        refreshEligibleVoterCount();
         this.votingActive = true;
         this.votingPaused = false;
         this.votingTimeLeft = votingTimeSeconds;
@@ -291,8 +371,8 @@ public class MapVotingComponent implements AutoSyncedComponent, CommonTickingCom
 
         votingActive = false;
 
-        // 获取得票最多地图
-        String winningMap = getMostVotedMap();
+        refreshEligibleVoterCount();
+        String winningMap = drawWinningMap();
 
         // 在服务器上执行函数
         MinecraftServer server = SRE.SERVER;
@@ -357,6 +437,9 @@ public class MapVotingComponent implements AutoSyncedComponent, CommonTickingCom
         this.totalVotingTime = 0;
         this.votes.clear();
         this.playerVotes.clear();
+        this.eligibleVoterCount = 0;
+        this.realCandidateIds.clear();
+        this.validCandidateIds.clear();
         this.pendingGameStartTick = -1L;
         this.pendingGameMode = null;
         this.shouldSync = true;

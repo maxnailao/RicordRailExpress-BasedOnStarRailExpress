@@ -7,6 +7,7 @@ import io.wifi.starrailexpress.content.block_entity.MinigameQuestBlockEntity;
 import io.wifi.starrailexpress.content.minigame.QuestMinigame;
 import io.wifi.starrailexpress.content.minigame.QuestMinigames;
 import io.wifi.starrailexpress.game.GameUtils;
+import io.wifi.starrailexpress.tutorial.TutorialGameMode;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.HolderLookup;
 import net.minecraft.nbt.CompoundTag;
@@ -160,6 +161,11 @@ public class SREPlayerMinigameTaskComponent implements RoleComponent, ServerTick
         if (!SREGameWorldComponent.KEY.get(serverLevel).isRunning()
                 || !GameUtils.isPlayerAliveAndSurvivalIgnoreShitSplit(sp)
                 || !AreasWorldComponent.KEY.get(serverLevel).minigameQuestEnabled) {
+            clearSabotageTaskIfPresent();
+            return;
+        }
+        // 新手教程不自动派发小游戏任务
+        if (SREGameWorldComponent.KEY.get(serverLevel).getGameMode() instanceof TutorialGameMode) {
             clearSabotageTaskIfPresent();
             return;
         }

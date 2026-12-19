@@ -1,5 +1,8 @@
 package org.agmas.harpymodloader.modded_murder;
 
+import io.wifi.starrailexpress.rateup.RoleRateUpManager;
+import io.wifi.starrailexpress.rateup.RoundRateUpPlan;
+import io.wifi.starrailexpress.progression.SelfSelectGate;
 import io.wifi.starrailexpress.api.SRERole;
 import io.wifi.starrailexpress.api.TMMRoles;
 import io.wifi.starrailexpress.game.modes.SREMurderGameMode;
@@ -8,6 +11,7 @@ import net.minecraft.resources.ResourceLocation;
 import org.agmas.harpymodloader.Harpymodloader;
 
 import java.util.*;
+import java.util.function.Predicate;
 
 /**
  * 管理角色对应关系和配对分配
@@ -44,6 +48,11 @@ public class RoleAssignmentManager {
 
     public static List<SRERole> getCompatibleCompanionGroup(SRERole root, Collection<SRERole> reservedRoles,
             Collection<SRERole> preferredRoles) {
+        return getCompatibleCompanionGroup(root, reservedRoles, preferredRoles, null);
+    }
+
+    public static List<SRERole> getCompatibleCompanionGroup(SRERole root, Collection<SRERole> reservedRoles,
+            Collection<SRERole> preferredRoles, Predicate<SRERole> eligibility) {
         if (reservedRoles.stream().anyMatch(role -> areOpposing(root, role))) {
             return List.of();
         }
@@ -63,6 +72,16 @@ public class RoleAssignmentManager {
                 return org.agmas.harpymodloader.SREDisableManager.isRoleDisabled(role) ? 2 : 1;
             }));
             for (SRERole companion : companions) {
+                if (eligibility != null && !eligibility.test(companion)) {
+                    boolean hasEligibleAlternative = companions.stream().anyMatch(other -> other != companion
+                            && areOpposing(companion, other) && eligibility.test(other)
+                            && reservedRoles.stream().noneMatch(reserved -> areOpposing(other, reserved))
+                            && group.values().stream().noneMatch(accepted -> areOpposing(other, accepted)));
+                    if (hasEligibleAlternative) {
+                        continue;
+                    }
+                    return List.of();
+                }
                 if (group.containsKey(companion.identifier())) {
                     continue;
                 }
@@ -174,14 +193,38 @@ public class RoleAssignmentManager {
             selected.add(index < existing.size() ? existing.get(index) : new RoleInstance(UUID.randomUUID(), role));
             selectedCounts.merge(role.identifier(), 1, Integer::sum);
         }
-        // 先接纳完整组合，再填普通职业；互斥或名额不足时整组放弃，避免拆散绑定。
-        for (RoleInstance seed : seeds) {
+
+        // 先保留实际占用阵营名额的种子，零占位和普通平民只能竞争剩余人数。
+        List<RoleInstance> natural = new ArrayList<>(roles);
+        natural.removeIf(seed -> seed.role() == null);
+        natural.sort(Comparator.comparingInt((RoleInstance seed) -> factionOrder(seed.role()))
+                .thenComparing(Comparator.comparingInt(
+                        (RoleInstance seed) -> RoundRateUpPlan.getTriggeredRoleRate(seed.role())).reversed()));
+        Set<RoleInstance> pending = new HashSet<>();
+        for (RoleInstance seed : natural) {
+            if (factionOrder(seed.role()) < 3 && available.get(seed.role().identifier()).contains(seed)) {
+                pending.add(seed);
+            }
+        }
+        pending.removeAll(selected);
+        for (RoleInstance seed : natural) {
+            pending.remove(seed);
             SRERole role = seed.role();
-            if (role == null || (!assignedIds.contains(seed.uuid()) && !hasCompanionRole(role))) {
+            if (selected.contains(seed) || selected.size() >= maxRoleCount) {
                 continue;
             }
-            List<SRERole> group = getCompatibleCompanionGroup(role,
-                    selected.stream().map(RoleInstance::role).toList());
+            if (!hasCompanionRole(role)) {
+                if (factionOrder(role) < 3 || RoundRateUpPlan.isRoleTriggered(role)) {
+                    addStandaloneRole(seed, available, selected, selectedCounts);
+                }
+                continue;
+            }
+            if (!isNaturalCompanionEligible(role)) {
+                continue;
+            }
+            List<SRERole> reserved = selected.stream().map(RoleInstance::role).toList();
+            List<SRERole> group = getCompatibleCompanionGroup(role, reserved, reserved,
+                    RoleAssignmentManager::isNaturalCompanionEligible);
             List<RoleInstance> additions = new ArrayList<>();
             for (SRERole member : group) {
                 List<RoleInstance> existing = available.getOrDefault(member.identifier(), List.of());
@@ -191,11 +234,13 @@ public class RoleAssignmentManager {
                             : new RoleInstance(UUID.randomUUID(), member));
                 }
             }
-            if (selected.size() + additions.size() > maxRoleCount) {
+            long reservedHeads = pending.stream().filter(other -> !additions.contains(other)).count();
+            if (selected.size() + additions.size() + reservedHeads > maxRoleCount) {
                 Harpymodloader.LOGGER.warn("[RolePool] No room for complete linked role group {}",
                         group.stream().map(SRERole::identifier).toList());
                 continue;
             }
+            pending.removeAll(additions);
             for (RoleInstance instance : additions) {
                 selected.add(instance);
                 selectedCounts.merge(instance.role().identifier(), 1, Integer::sum);
@@ -203,23 +248,62 @@ public class RoleAssignmentManager {
         }
 
         int targetSize = Math.min(maxRoleCount, Math.max(seeds.size(), selected.size()));
-        for (RoleInstance instance : seeds) {
+        for (RoleInstance instance : natural) {
             SRERole role = instance.role();
             if (selected.size() >= targetSize || role == null || hasCompanionRole(role)) {
                 continue;
             }
-            if (selected.stream().anyMatch(accepted -> areOpposing(role, accepted.role()))) {
-                continue;
-            }
-            List<RoleInstance> existing = available.get(role.identifier());
-            int count = selectedCounts.getOrDefault(role.identifier(), 0);
-            if (count < existing.size() && existing.contains(instance) && !selected.contains(instance)) {
-                selected.add(instance);
-                selectedCounts.merge(role.identifier(), 1, Integer::sum);
-            }
+            addStandaloneRole(instance, available, selected, selectedCounts);
         }
         selected.removeIf(instance -> assignedIds.contains(instance.uuid()));
         return selected;
+    }
+
+    private static int factionOrder(SRERole role) {
+        if (SelfSelectGate.getExpandedSlotCost(role) > 0) {
+            if (SelfSelectGate.isKillerPoolRole(role)) return 0;
+            if (SelfSelectGate.isVigilantePoolRole(role)) return 1;
+            if (SelfSelectGate.isNeutralPoolRole(role)) return 2;
+        }
+        return 3;
+    }
+
+    private static boolean isNaturalCompanionEligible(SRERole role) {
+        return !org.agmas.harpymodloader.SREDisableManager.isRoleDisabled(role)
+                && RoleRateUpManager.getCurrentRoundPlan().isCompanionEligible(role);
+    }
+
+    /** 先排除无法完整展开的候选，避免浪费必要阵营的抽取机会。 */
+    public static boolean canDrawGroup(SRERole role, Collection<SRERole> reserved, int freeHeads) {
+        if (!hasCompanionRole(role)) {
+            return reserved.stream().noneMatch(other -> areOpposing(role, other));
+        }
+        if (!isNaturalCompanionEligible(role)) {
+            return false;
+        }
+        List<SRERole> group = getCompatibleCompanionGroup(role, reserved, reserved,
+                RoleAssignmentManager::isNaturalCompanionEligible);
+        if (group.isEmpty()) return false;
+        int needed = 0;
+        for (SRERole member : group) {
+            int count = Harpymodloader.isSelfPaired(member) ? 2 : 1;
+            needed += Math.max(0, count - Collections.frequency(reserved, member));
+        }
+        return needed <= freeHeads;
+    }
+
+    private static void addStandaloneRole(RoleInstance instance, Map<ResourceLocation, List<RoleInstance>> available,
+            List<RoleInstance> selected, Map<ResourceLocation, Integer> selectedCounts) {
+        SRERole role = instance.role();
+        if (selected.stream().anyMatch(accepted -> areOpposing(role, accepted.role()))) {
+            return;
+        }
+        List<RoleInstance> existing = available.get(role.identifier());
+        int count = selectedCounts.getOrDefault(role.identifier(), 0);
+        if (count < existing.size() && existing.contains(instance) && !selected.contains(instance)) {
+            selected.add(instance);
+            selectedCounts.merge(role.identifier(), 1, Integer::sum);
+        }
     }
 
     /**

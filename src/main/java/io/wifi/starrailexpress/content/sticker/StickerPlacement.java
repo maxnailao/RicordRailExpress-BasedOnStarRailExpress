@@ -12,7 +12,7 @@ import java.util.Locale;
  * 一张「已经贴到道具上」的贴纸。
  *
  * <p>
- * 坐标全部是<b>道具本地平面坐标</b>（0..1，与 16×16 的物品贴图一一对应）：
+ * 平面贴纸使用<b>道具本地平面坐标</b>（0..1，与 16×16 的物品贴图一一对应）：
  * <ul>
  * <li>{@code x}：贴纸中心在道具平面上的横向位置，0 = 左边缘，1 = 右边缘；</li>
  * <li>{@code y}：贴纸中心在道具平面上的纵向位置，0 = 底边，1 = 顶边（和模型坐标一致，不是屏幕坐标）；</li>
@@ -31,7 +31,21 @@ import java.util.Locale;
  * @param size     边长 0.08..0.9
  * @param rotation 旋转角度（度），规范到 (-180, 180]
  */
-public record StickerPlacement(String id, float x, float y, float size, float rotation) {
+public record StickerPlacement(String id, float x, float y, float size, float rotation, Surface surface) {
+    // 3D 时 x、y、z 是模型包围盒内的归一化坐标。法线独立保存，避免依赖资源包的面顺序。
+    public record Surface(float z, int nx, int ny, int nz) {
+        public Surface {
+            z = Float.isFinite(z) ? Mth.clamp(z, 0, 1) : 0.5F;
+            nx = Mth.clamp(nx, -1000, 1000);
+            ny = Mth.clamp(ny, -1000, 1000);
+            nz = Mth.clamp(nz, -1000, 1000);
+            if (nx == 0 && ny == 0 && nz == 0) nz = 1000;
+        }
+    }
+
+    public StickerPlacement(String id, float x, float y, float size, float rotation) {
+        this(id, x, y, size, rotation, null);
+    }
 
     /** 单件道具最多贴几张。 */
     public static final int MAX_PER_ITEM = 3;
@@ -60,7 +74,7 @@ public record StickerPlacement(String id, float x, float y, float size, float ro
                 Mth.clamp(x, 0.0F, 1.0F),
                 Mth.clamp(y, 0.0F, 1.0F),
                 Mth.clamp(size, MIN_SIZE, MAX_SIZE),
-                normalizeRotation(rotation));
+                normalizeRotation(rotation), surface);
     }
 
     /** 旋转角规范到 (-180, 180]。 */
@@ -81,7 +95,9 @@ public record StickerPlacement(String id, float x, float y, float size, float ro
         return id + "|" + Math.round(x * 1000.0F)
                 + "|" + Math.round(y * 1000.0F)
                 + "|" + Math.round(size * 1000.0F)
-                + "|" + Math.round(rotation);
+                + "|" + Math.round(rotation)
+                + (surface == null ? "" : "|" + Math.round(surface.z * 1000) + "|"
+                        + surface.nx + "|" + surface.ny + "|" + surface.nz);
     }
 
     /** 永不抛异常的宽松解析：缺字段 / 坏数字都用默认值补齐。 */
@@ -100,8 +116,16 @@ public record StickerPlacement(String id, float x, float y, float size, float ro
                 rotation = 0.0F;
             }
         }
-        return new StickerPlacement(id, Mth.clamp(x, 0.0F, 1.0F), Mth.clamp(y, 0.0F, 1.0F),
-                Mth.clamp(size, MIN_SIZE, MAX_SIZE), normalizeRotation(rotation));
+        Surface surface = null;
+        if (parts.length == 9) {
+            try {
+                surface = new Surface(Integer.parseInt(parts[5]) / 1000F, Integer.parseInt(parts[6]),
+                        Integer.parseInt(parts[7]), Integer.parseInt(parts[8]));
+            } catch (NumberFormatException ignored) {
+                // 损坏的空间信息退回旧平面格式。
+            }
+        }
+        return new StickerPlacement(id, x, y, size, rotation, surface).clamped();
     }
 
     private static float parseThousand(String raw, float fallback) {

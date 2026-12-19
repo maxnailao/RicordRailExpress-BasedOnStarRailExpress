@@ -1,5 +1,7 @@
 package org.agmas.noellesroles.client.transition;
 
+import org.agmas.noellesroles.client.hud.CorruptCopSpawnHud;
+
 import io.wifi.starrailexpress.SREClientConfig;
 import io.wifi.starrailexpress.api.SRERole;
 import io.wifi.starrailexpress.api.TMMRoles;
@@ -14,8 +16,11 @@ import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents;
 import net.fabricmc.fabric.api.client.networking.v1.ClientPlayConnectionEvents;
 import net.fabricmc.fabric.api.client.networking.v1.ClientPlayNetworking;
 import net.fabricmc.fabric.api.client.rendering.v1.HudRenderCallback;
+import net.fabricmc.fabric.api.client.screen.v1.ScreenEvents;
 import net.minecraft.Util;
 import net.minecraft.client.Minecraft;
+import net.minecraft.client.gui.GuiGraphics;
+import net.minecraft.client.gui.screens.ChatScreen;
 import net.minecraft.client.multiplayer.ClientLevel;
 import net.minecraft.client.player.LocalPlayer;
 import net.minecraft.resources.ResourceLocation;
@@ -79,10 +84,38 @@ public final class RoleTransitionClient {
                 }
                 ticket.render(graphics, client.font, x, y);
             }
-            if (banner != null && !openingSuppressesBanner()) {
-                banner.render(graphics, client.font, Util.getMillis(), LooseEndCinematicClient.bannerBottom());
+            if (!(client.screen instanceof ChatScreen)) {
+                renderBanner(graphics);
             }
         });
+        ScreenEvents.AFTER_INIT.register((client, screen, width, height) -> {
+            if (screen instanceof ChatScreen) {
+                ScreenEvents.afterRender(screen).register((renderedScreen, graphics, mouseX, mouseY, tickDelta) -> {
+                    if (renderedScreen instanceof ChatScreen && client.screen == renderedScreen) {
+                        renderBanner(graphics);
+                    }
+                });
+            }
+        });
+    }
+
+    private static void renderBanner(GuiGraphics graphics) {
+        if (banner == null) {
+            return;
+        }
+        var client = Minecraft.getInstance();
+        if (client.level != level || client.player == null || client.options.hideGui || openingSuppressesBanner()) {
+            return;
+        }
+        graphics.flush();
+        graphics.pose().pushPose();
+        graphics.pose().translate(0.0F, 0.0F, 4000.0F);
+        try {
+            banner.render(graphics, client.font, Util.getMillis(), LooseEndCinematicClient.bannerBottom());
+        } finally {
+            graphics.flush();
+            graphics.pose().popPose();
+        }
     }
 
     private static void accept(Minecraft client, RoleTransitionPayload payload) {
@@ -95,12 +128,8 @@ public final class RoleTransitionClient {
         if (role == null || theme == null || RoleTransitionTier.byId(payload.tierId()) == null) {
             return;
         }
-        // 黑警诞生由 CorruptCopSpawnHud 专属旗帜中弹焚毁动画接管，跳过通用转职票动画
-        if (!payload.preview() && ModRoles.CORRUPT_COP_ID.equals(payload.newRoleId())) {
-            clear();
-            return;
-        }
-
+        boolean corruptCop = ModRoles.CORRUPT_COP_ID.equals(payload.newRoleId())
+                && (!payload.preview() || payload.muteSound() && theme == RoleTransitionTheme.CORRUPTION);
         long now = Util.getMillis();
         var palette = RoleTransitionPalette.of(theme, role, payload.accentColorOverride());
         if (payload.openingTicket()) {
@@ -126,6 +155,10 @@ public final class RoleTransitionClient {
                 welcomeUntil = now + WELCOME_SUPPRESSION_MS;
                 clearLegacyWelcome();
             }
+        }
+        if (corruptCop) {
+            CorruptCopSpawnHud.beginBurn(now);
+            now += CorruptCopSpawnHud.BURN_MS;
         }
         startTicket(client, payload, old != null ? old : TMMRoles.getRole(payload.oldRoleId()), role, theme, palette, now);
     }
@@ -282,7 +315,7 @@ public final class RoleTransitionClient {
             animation = null;
             OptimizedTextRenderer.INSTANCE.markTickDirty();
         }
-        return level == Minecraft.getInstance().level ? animation : null;
+        return level == Minecraft.getInstance().level && animation != null && animation.elapsed() >= 0 ? animation : null;
     }
 
     public static boolean isControllingMoodFlag() {

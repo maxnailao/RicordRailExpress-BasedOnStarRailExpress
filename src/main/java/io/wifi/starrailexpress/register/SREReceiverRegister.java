@@ -1,5 +1,6 @@
 package io.wifi.starrailexpress.register;
 
+import org.agmas.noellesroles.game.roles.neutral.pelican.PelicanManager;
 import io.wifi.starrailexpress.SRE;
 import io.wifi.starrailexpress.SREConfig;
 import io.wifi.starrailexpress.compat.TrainVoicePlugin;
@@ -10,6 +11,10 @@ import io.wifi.starrailexpress.network.*;
 import io.wifi.starrailexpress.network.original.*;
 import io.wifi.starrailexpress.network.packet.ModVersionPacket;
 import io.wifi.starrailexpress.scenery.network.SceneAssetNetwork;
+import io.wifi.starrailexpress.tutorial.TutorialEventHooks;
+import io.wifi.starrailexpress.tutorial.TutorialKeybindsDoneC2SPayload;
+import io.wifi.starrailexpress.tutorial.TutorialRoleIntroClosedC2SPayload;
+import io.wifi.starrailexpress.tutorial.TutorialInstinctEnabledC2SPayload;
 import net.fabricmc.fabric.api.networking.v1.ServerPlayNetworking;
 import net.minecraft.ChatFormatting;
 import net.minecraft.network.chat.Component;
@@ -28,6 +33,18 @@ import java.util.ArrayList;
 public class SREReceiverRegister {
 
     public static void registerGlobalReceivers() {
+        // 新手教程：按键设置完成 / 职业介绍界面关闭
+        ServerPlayNetworking.registerGlobalReceiver(TutorialKeybindsDoneC2SPayload.ID,
+                (payload, context) -> context.server().execute(
+                        () -> TutorialEventHooks.onKeybindsDone(context.player())));
+        ServerPlayNetworking.registerGlobalReceiver(TutorialRoleIntroClosedC2SPayload.ID,
+                (payload, context) -> context.server().execute(
+                        () -> TutorialEventHooks.onRoleIntroClosed(context.player())));
+        ServerPlayNetworking.registerGlobalReceiver(TutorialInstinctEnabledC2SPayload.ID,
+                (payload, context) -> context.server().execute(
+                        () -> TutorialEventHooks.onInstinctEnabled(context.player())));
+
+        io.wifi.starrailexpress.network.prob.Probability.receivers();
         SceneAssetNetwork.registerServerReceivers();
         io.wifi.starrailexpress.mapbackground.MapBackgroundServer.register();
         io.wifi.starrailexpress.mapsystem.editor.MapEditorNetwork.registerServerReceivers();
@@ -52,6 +69,7 @@ public class SREReceiverRegister {
         UpdateNameTagSelectedPayload.registerReceiver();
         // 贴纸系统：保存手持武器的贴纸
         io.wifi.starrailexpress.network.StickerSaveC2SPayload.registerReceiver();
+        io.wifi.starrailexpress.network.SkinStickerC2SPayload.registerReceiver();
         // 服务端处理客户端投票包
         ServerPlayNetworking.registerGlobalReceiver(VoteCastC2SPacket.TYPE, (packet, context) -> {
             VoteManager.handleVoteCast(context.player(), packet.optionIndices());
@@ -74,6 +92,9 @@ public class SREReceiverRegister {
                 io.wifi.starrailexpress.network.original.SniperLaserAimC2SPayload.TYPE,
                 new io.wifi.starrailexpress.network.original.SniperLaserAimC2SPayload.Receiver());
         io.wifi.starrailexpress.network.original.SniperLaserAimC2SPayload.registerServerHooks();
+        ServerPlayNetworking.registerGlobalReceiver(
+                io.wifi.starrailexpress.network.original.SpectatorInspectTargetC2SPayload.TYPE,
+                new io.wifi.starrailexpress.network.original.SpectatorInspectTargetC2SPayload.Receiver());
         ServerPlayNetworking.registerGlobalReceiver(
                 io.wifi.starrailexpress.network.original.TrainDummySpawnC2SPayload.ID,
                 new io.wifi.starrailexpress.network.original.TrainDummySpawnC2SPayload.Receiver());
@@ -144,6 +165,26 @@ public class SREReceiverRegister {
         io.wifi.starrailexpress.content.title.TitleNetwork.registerReceivers();
 
         // 职业轮换系统：管理员编辑名单
+        ServerPlayNetworking.registerGlobalReceiver(io.wifi.starrailexpress.network.RoleRateUpUpdatePayload.ID,
+                (payload, context) -> {
+                    ServerPlayer player = context.player();
+                    if (!player.hasPermissions(2)) {
+                        player.displayClientMessage(Component.translatable("sre.command.permission_denied")
+                                .withStyle(ChatFormatting.RED), false);
+                        return;
+                    }
+                    var result = io.wifi.starrailexpress.rateup.RoleRateUpManager.setFromJson(payload.json());
+                    String message = switch (result) {
+                        case SAVED -> "commands.sre.rateup.updated";
+                        case INVALID -> "commands.sre.rateup.failed";
+                        case INELIGIBLE -> "commands.sre.rateup.ineligible";
+                        case CONFLICT -> {
+                            io.wifi.starrailexpress.rateup.RoleRateUpManager.syncTo(player);
+                            yield "commands.sre.rateup.conflict";
+                        }
+                    };
+                    player.displayClientMessage(Component.translatable(message), false);
+                });
         ServerPlayNetworking.registerGlobalReceiver(io.wifi.starrailexpress.network.RoleRosterUpdatePayload.ID,
                 (payload, context) -> {
                     ServerPlayer player = context.player();
@@ -267,7 +308,7 @@ public class SREReceiverRegister {
     }
 
     /** 把全部地图的启用状态广播给所有在线玩家（比重发 MapIntroSyncPayload 便宜得多）。 */
-    private static void broadcastMapRotation(net.minecraft.server.MinecraftServer server) {
+    public static void broadcastMapRotation(net.minecraft.server.MinecraftServer server) {
         io.wifi.starrailexpress.game.data.ServerMapConfig mapConfig =
                 io.wifi.starrailexpress.game.data.ServerMapConfig.getInstance(server);
         if (mapConfig.getMaps() == null) {
@@ -303,7 +344,7 @@ public class SREReceiverRegister {
         ServerPlayer sp = context.player();
         boolean isJoin = payload.isJoin();
         if (isJoin) {
-            if (GameUtils.isPlayerSpectator(sp)) {
+            if (GameUtils.isPlayerSpectator(sp) && !PelicanManager.isStashed(sp)) {
                 TrainVoicePlugin.addPlayer(sp.getUUID());
             }
         } else {

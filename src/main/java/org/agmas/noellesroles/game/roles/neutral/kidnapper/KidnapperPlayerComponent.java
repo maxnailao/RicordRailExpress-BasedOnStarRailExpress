@@ -1,5 +1,6 @@
 package org.agmas.noellesroles.game.roles.neutral.kidnapper;
 
+import org.agmas.noellesroles.game.chat.RoleChatPhases;
 import io.wifi.starrailexpress.api.RoleComponent;
 import io.wifi.starrailexpress.cca.SREArmorPlayerComponent;
 import io.wifi.starrailexpress.cca.SREGameRoundEndComponent;
@@ -756,7 +757,7 @@ public class KidnapperPlayerComponent implements RoleComponent, ServerTickingCom
         // 人质禁言反馈：文字聊天由 CHAT_BAN + ALLOW_CHAT_MESSAGE 在「广播阶段」拦截。
         // 不能再像旧 KidnapperChatMixin 那样在 handleChat 的 HEAD 直接 cancel —— 那会让签名聊天
         // 的确认链断裂，客户端在对局结束后也发不出消息（表现为「对局后无法说话」，需重进服务器）。
-        ServerMessageEvents.ALLOW_CHAT_MESSAGE.register((message, sender, bound) -> {
+        ServerMessageEvents.ALLOW_CHAT_MESSAGE.register(RoleChatPhases.CHAT_BAN_PHASE, (message, sender, bound) -> {
             if (sender == null || !KidnappedCCA.KEY.get(sender).isKidnapped)
                 return true;
             sender.displayClientMessage(Component.translatable("message.noellesroles.kidnapped.muted")

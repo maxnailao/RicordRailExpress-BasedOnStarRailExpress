@@ -167,6 +167,7 @@ public class ModItems {
     public static final Item ONCE_REVOLVER = register(
             new OnceRevolverItem((new Item.Properties()).stacksTo(1).durability(1)), "once_revolver",
             WEAPONS_GROUP);
+    public static final Item CORRUPT_BADGE = register(new CorruptBadgeItem(), "corrupt_badge", TOOLS_GROUP);
     public static final Item HANDCUFFS = register(
             new HandCuffsItem((new Item.Properties()).stacksTo(1)), "handcuffs",
             TOOLS_GROUP);
@@ -978,6 +979,13 @@ public class ModItems {
     public static final Item RICORD_CAT_HEADSET = register(
             new Item(new Item.Properties().stacksTo(1)),
             "ricord_cat_headset", RICORD_ACCESSORIES_GROUP);
+
+    /**
+     * 瑞科德背饰 - 猫耳黑白女仆装（传说背饰，仅限指令获取；本物品用于仓库/图鉴 3D 图标显示）
+     */
+    public static final Item BACK_CAT_MAID = register(
+            new Item(new Item.Properties().stacksTo(1)),
+            "back_cat_maid", RICORD_ACCESSORIES_GROUP);
 
     /**
      * 瑞科德饰品 - 厨师帽（帽子，可在 CS2 仓库穿戴）

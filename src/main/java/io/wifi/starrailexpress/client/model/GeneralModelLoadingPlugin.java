@@ -51,12 +51,12 @@ public class GeneralModelLoadingPlugin implements ModelLoadingPlugin {
         // make sure all models get loaded
         for (var entry : ItemSkinManager.getSkins().entrySet()) {
             for (ItemSkinManager.Skin skin : entry.getValue().values()) {
-                if (ItemSkinManager.SkinTypes.HAT.equals(entry.getKey())) {
-                    // 帽子皮肤无物品载体，直接注册 models/item/skins/hat/{name}.json 进行烘焙，
-                    // 运行时通过 FabricBakedModelManager.getModel(同一 ID) 获取
-                    var hatModel = SRE.id("item/skins/hat/%s".formatted(skin.getName()));
-                    if (SkinAssetIndex.hasModel(hatModel)) {
-                        pluginContext.addModels(hatModel);
+                if (ItemSkinManager.SkinTypes.HAT.equals(entry.getKey())
+                        || ItemSkinManager.SkinTypes.BACK.equals(entry.getKey())) {
+                    // 帽子/背饰皮肤无固定手持物品载体，直接按 skins/{type}/{name}.json 注册烘焙（如存在）
+                    var accessoryModel = SRE.id("item/skins/%s/%s".formatted(entry.getKey(), skin.getName()));
+                    if (SkinAssetIndex.hasModel(accessoryModel)) {
+                        pluginContext.addModels(accessoryModel);
                     }
                     continue;
                 }

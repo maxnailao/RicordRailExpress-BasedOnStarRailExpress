@@ -1,5 +1,6 @@
 package io.wifi.starrailexpress.api;
 
+import io.wifi.starrailexpress.rateup.RoundRateUpPlan;
 import io.wifi.starrailexpress.SRE;
 import io.wifi.starrailexpress.cca.SREAbilityPlayerComponent;
 import io.wifi.starrailexpress.cca.SREGameWorldComponent;
@@ -1388,7 +1389,7 @@ public abstract class SRERole extends SREAbstractInfoClass {
             }
         }
         int chance = this.spawnInfo.enableChance;
-        if (chance >= 0) {
+        if (chance >= 0 && !RoundRateUpPlan.isRoleTriggered(this)) {
             int nchance = random.nextInt(0, 10000);
             if (nchance > chance) {
                 return 0;

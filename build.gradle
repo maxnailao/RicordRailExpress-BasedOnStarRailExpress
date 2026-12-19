@@ -1,5 +1,5 @@
 plugins {
-    id 'fabric-loom' version '1.15.5'
+    id 'fabric-loom' version '1.16.3'
     id 'maven-publish'
 }
 
@@ -158,7 +158,56 @@ dependencies {
     modImplementation "maven.modrinth:modmenu:11.0.3"
     modRuntimeOnly("org.anarres:jcpp:${jcpp_version}")
     modRuntimeOnly fileTree(dir: 'runtime_mods', include: '*.jar')
-    modRuntimeOnly files("libs/ForgeConfigAPIPort-v21.1.6-1.21.1-Fabric.jar")
+    modImplementation files("libs/ForgeConfigAPIPort-v21.1.6-1.21.1-Fabric.jar")
+    // TACZ-ForRicordRailExpress（定制裁剪版 TaCZ：移除爬行/近战/改装/多余按键，适配 XM-20）
+    // Loom 开发环境不会自动展开本地 files() 模组的 META-INF/jars 嵌套依赖，
+    // 这里在配置期按需把嵌套 jar 抽到 .gradle/tacz-nested-libs 挂载到开发运行时（不污染 libs/，正式服由本体自带）。
+    def taczJarFile = file("libs/TACZ-ForRicordRailExpress-1.0.2-rre.2+mc1.21.1.jar")
+    def taczNestedDir = file(".gradle/tacz-nested-libs")
+    def taczNestedNames = [
+            "bcel-6.6.1.jar",
+            "commons-math3-3.6.1.jar",
+            "luaj-core-3.0.8-figura.jar",
+            "luaj-jse-3.0.8-figura.jar",
+            "simplebedrockmodel-fabric-2.6.4+mc1.21.1.jar"
+    ]
+    def sbmNestedMae = "mae-1.1.4.jar"
+    if (taczJarFile.exists()) {
+        taczNestedDir.mkdirs()
+        boolean needExtract = taczNestedNames.any { !new File(taczNestedDir, it).exists() } ||
+                !new File(taczNestedDir, sbmNestedMae).exists()
+        if (needExtract) {
+            new java.util.zip.ZipFile(taczJarFile).withCloseable { zip ->
+                taczNestedNames.each { name ->
+                    def out = new File(taczNestedDir, name)
+                    def entry = zip.getEntry("META-INF/jars/" + name)
+                    if (entry != null) {
+                        zip.getInputStream(entry).withCloseable { ins ->
+                            out.bytes = ins.bytes
+                        }
+                    }
+                }
+            }
+            def sbmJar = new File(taczNestedDir, "simplebedrockmodel-fabric-2.6.4+mc1.21.1.jar")
+            if (sbmJar.exists()) {
+                new java.util.zip.ZipFile(sbmJar).withCloseable { zip ->
+                    def entry = zip.getEntry("META-INF/jars/" + sbmNestedMae)
+                    if (entry != null) {
+                        zip.getInputStream(entry).withCloseable { ins ->
+                            new File(taczNestedDir, sbmNestedMae).bytes = ins.bytes
+                        }
+                    }
+                }
+            }
+        }
+    }
+    modImplementation files(taczJarFile)
+    (taczNestedNames + [sbmNestedMae]).each { name ->
+        def nestedFile = new File(taczNestedDir, name)
+        if (nestedFile.exists()) {
+            modRuntimeOnly files(nestedFile)
+        }
+    }
     modImplementation("io.github.douira:glsl-transformer:${glslTransformer_version}")
 }
 

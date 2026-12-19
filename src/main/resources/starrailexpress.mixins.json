@@ -39,6 +39,7 @@
     "item.ItemStackMixin",
     "item.ShenfaBowMixin",
     "item.UseItemProgressionMixin",
+    "network.ServerChatPacketFilterMixin",
     "network.NetworkStatisticsMixin",
     "network.ServerListFixMixin",
     "network.ServerPlayNetworkHandlerMixin",
@@ -56,7 +57,8 @@
     "server.ChunkMapInvoker",
     "server.SecurityCameraChunkMapMixin",
     "server.SecurityCameraTrackedEntityMixin",
-    "world.SceneAssetDirtyMixin"
+    "world.SceneAssetDirtyMixin",
+    "compat.handheldmoon.HandheldMoonTaczCompatMixin"
   ],
   "injectors": {
     "defaultRequire": 1
@@ -117,6 +119,8 @@
     "client.items.XingguangItemSpinMixin",
     "client.items.XingguangChargeThirdPersonMixin",
     "client.restrictions.ChatHudMixin",
+    "client.restrictions.ChatLogMixin",
+    "client.restrictions.ChatLogReportMixin",
     "client.restrictions.CreativeInventoryScreenMixin",
     "client.restrictions.DebugHudMixin",
     "client.restrictions.EntityRendererMixin",
@@ -151,6 +155,7 @@
     "compat.sodium.SodiumWorldRendererMixin",
     "compat.sodium_extra.SodiumExtraDisableOptionMixin",
     "compat.sodium_extra.SodiumExtraLoadedMixin",
+    "compat.tacz.TaczKeyMappingConflictMixin",
     "compat.carpet.FixClientReturnCrash",
     "entity.player.LocalPlayerMixin",
     "gui.ScreenDrawableGetMixin",

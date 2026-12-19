@@ -80,7 +80,16 @@ public record SniperShootPayload(Action action, int targetOrShooterId, @Nullable
                 return;
             ItemStack mainHandStack = player.getMainHandItem();
 
-            if (!mainHandStack.is(TMMItems.SNIPER_RIFLE))
+            if (io.wifi.starrailexpress.compat.tacz.TaczXm20Compat.isTaczXm20(mainHandStack)) {
+                if (payload.action() == Action.INSTALL_SCOPE || payload.action() == Action.UNINSTALL_SCOPE) {
+                    io.wifi.starrailexpress.compat.tacz.TaczXm20Compat.handleServerScopeAction(
+                            player, mainHandStack, payload.action() == Action.INSTALL_SCOPE,
+                            isSnowHunterInSniperStance(player));
+                }
+                return;
+            }
+
+            if (!SniperRifleItem.isSniperRifle(mainHandStack))
                 return;
             switch (payload.action()) {
                 case SHOOT -> {
@@ -92,9 +101,19 @@ public record SniperShootPayload(Action action, int targetOrShooterId, @Nullable
 
                     SniperRifleItem.consumeAmmo(mainHandStack);
 
-                    player.level().playSound(null, player.getX(), player.getY(), player.getZ(),
-                            TMMSounds.ITEM_SNIPER_RIFLE_SHOOT, SoundSource.MASTER, 10f,
-                            1f + player.getRandom().nextFloat() * .1f - .05f);
+                    // 全图狙击枪声：向同维度全部玩家在各自位置播放，不受 160 格距离衰减截断
+                    float shootPitch = 1f + player.getRandom().nextFloat() * .1f - .05f;
+                    long soundSeed = player.getRandom().nextLong();
+                    var soundHolder = net.minecraft.core.registries.BuiltInRegistries.SOUND_EVENT
+                            .wrapAsHolder(TMMSounds.ITEM_SNIPER_RIFLE_SHOOT);
+                    for (ServerPlayer listener : player.serverLevel().players()) {
+                        double dist = listener.distanceTo(player);
+                        float vol = (float) Math.max(0.80, 1.0 - Math.min(dist, 160.0) / 160.0 * 0.20);
+                        listener.connection.send(new net.minecraft.network.protocol.game.ClientboundSoundPacket(
+                                soundHolder, SoundSource.MASTER,
+                                listener.getX(), listener.getY(), listener.getZ(),
+                                vol, shootPitch, soundSeed));
+                    }
 
                     for (ServerPlayer tracking : PlayerLookup.tracking(player))
                         PacketTracker.sendToClient(tracking, new ShootMuzzleS2CPayload(player.getId()));
@@ -108,7 +127,11 @@ public record SniperShootPayload(Action action, int targetOrShooterId, @Nullable
                                 GameConstants.ITEM_COOLDOWNS.getOrDefault(mainHandStack.getItem(), 0));
                         var game = SREGameWorldComponent.KEY.get(player.level());
                         if (game.isRole(player, ModRoles.SNOW_HUNTER)) {
-                            player.getCooldowns().addCooldown(mainHandStack.getItem(),  20 * 30);// 30s冷却
+                            var snowComp = org.agmas.noellesroles.component.ModComponents.SNOW_HUNTER.get(player);
+                            int sniperCooldown = (snowComp != null && snowComp.isSniperStance())
+                                    ? org.agmas.noellesroles.game.roles.killer.snow_hunter.SnowHunterPlayerComponent.SNIPER_STANCE_COOLDOWN_TICKS
+                                    : org.agmas.noellesroles.game.roles.killer.snow_hunter.SnowHunterPlayerComponent.NORMAL_SNIPER_COOLDOWN_TICKS;
+                            player.getCooldowns().addCooldown(mainHandStack.getItem(), sniperCooldown);// 狙击姿态20s，常规30s
                         }
                         // 清算者射击冷却：未击杀1秒，击杀后3秒（先设置1秒，击杀后再覆盖）
                         if (game.isRole(player, ModRoles.LIQUIDATOR_LOOSE_END)) {
@@ -180,7 +203,7 @@ public record SniperShootPayload(Action action, int targetOrShooterId, @Nullable
                                 return;
                             } else {
                                 // 普通玩家才掉落左轮手枪
-                                player.getInventory().clearOrCountMatchingItems((s) -> s.is(TMMItems.SNIPER_RIFLE), 1, player.getInventory());
+                                player.getInventory().clearOrCountMatchingItems(SniperRifleItem::isSniperRifle, 1, player.getInventory());
                                 player.drop(TMMItems.REVOLVER.getDefaultInstance(), false, false);
                             }
                         }
@@ -228,7 +251,9 @@ public record SniperShootPayload(Action action, int targetOrShooterId, @Nullable
                         player.getCooldowns().addCooldown(mainHandStack.getItem(), 120);
                 }
                 case INSTALL_SCOPE -> {
-                    if (player.getCooldowns().isOnCooldown(mainHandStack.getItem()))
+                    boolean inSniperStance = isSnowHunterInSniperStance(player);
+                    boolean alreadyOnCooldown = player.getCooldowns().isOnCooldown(mainHandStack.getItem());
+                    if (alreadyOnCooldown && !inSniperStance)
                         return;
                     if (SniperRifleItem.hasScopeAttached(mainHandStack))
                         return;
@@ -256,12 +281,14 @@ public record SniperShootPayload(Action action, int targetOrShooterId, @Nullable
                     player.level().playSound(null, player.getX(), player.getY(), player.getZ(),
                             TMMSounds.ITEM_SCOPE_ATTACH, SoundSource.PLAYERS, 0.5f, 1f);
 
-                    // 设置冷却时间（1秒）
-                    if (!player.isCreative())
+                    // 设置冷却时间（1秒）；若原本处于狙击姿态下的射击长冷却，不覆盖缩短现有冷却
+                    if (!player.isCreative() && !alreadyOnCooldown)
                         player.getCooldowns().addCooldown(mainHandStack.getItem(), 20);
                 }
                 case UNINSTALL_SCOPE -> {
-                    if (player.getCooldowns().isOnCooldown(mainHandStack.getItem()))
+                    boolean inSniperStance = isSnowHunterInSniperStance(player);
+                    boolean alreadyOnCooldown = player.getCooldowns().isOnCooldown(mainHandStack.getItem());
+                    if (alreadyOnCooldown && !inSniperStance)
                         return;
                     if (!SniperRifleItem.hasScopeAttached(mainHandStack))
                         return;
@@ -279,11 +306,20 @@ public record SniperShootPayload(Action action, int targetOrShooterId, @Nullable
                     player.level().playSound(null, player.getX(), player.getY(), player.getZ(),
                             TMMSounds.ITEM_SCOPE_DETACH, SoundSource.PLAYERS, 0.5f, 1f);
 
-                    // 设置冷却时间（1秒）
-                    if (!player.isCreative())
+                    // 设置冷却时间（1秒）；若原本处于狙击姿态下的射击长冷却，不覆盖缩短现有冷却
+                    if (!player.isCreative() && !alreadyOnCooldown)
                         player.getCooldowns().addCooldown(mainHandStack.getItem(), 20);
                 }
             }
+        }
+
+        private static boolean isSnowHunterInSniperStance(ServerPlayer player) {
+            var game = SREGameWorldComponent.KEY.get(player.level());
+            if (!game.isRole(player, ModRoles.SNOW_HUNTER)) {
+                return false;
+            }
+            var snowComp = org.agmas.noellesroles.component.ModComponents.SNOW_HUNTER.get(player);
+            return snowComp != null && snowComp.isSniperStance();
         }
     }
 }

@@ -406,7 +406,9 @@ public final class MapPackageManifest {
         if (s.meetingPosition == null) s.meetingPosition = new AreasSettingUtils.StoreableVec3(0, 0, 0);
         if (s.meetingChairScanBox == null) s.meetingChairScanBox = new AreasSettingUtils.StoreableAABB(-12, -3, -12, 12, 3, 12);
         if (s.halloweenNpcSpawnPos == null) s.halloweenNpcSpawnPos = new AreasSettingUtils.StoreableBlockPos(0, 0, 0);
-        if (s.mapStatusBar == null) s.mapStatusBar = io.wifi.starrailexpress.game.data.MapStatusBarType.NONE;
+        if (s.sandstormEnabled) s.mapStatusBar = io.wifi.starrailexpress.game.data.MapStatusBarType.THIRST;
+        else if (s.bigsnowsnow) s.mapStatusBar = io.wifi.starrailexpress.game.data.MapStatusBarType.WARMTH;
+        else if (s.mapStatusBar == null) s.mapStatusBar = io.wifi.starrailexpress.game.data.MapStatusBarType.NONE;
         if (s.weather == null) s.weather = AreasSettings.MinecraftWeather.clear;
         if (s.fogShape == null) s.fogShape = AreasSettings.FogShape.SPHERE;
         if (s.sceneOutsideSound == null) s.sceneOutsideSound = AreasSettings.BackgroundAmbienceSound.train;
@@ -947,7 +949,9 @@ public final class MapPackageManifest {
             if (root.has("snowEnabled")) settings.snowEnabled = root.get("snowEnabled").getAsBoolean();
             if (root.has("sandEnabled")) settings.sandEnabled = root.get("sandEnabled").getAsBoolean();
             if (root.has("bigsnowsnow")) settings.bigsnowsnow = root.get("bigsnowsnow").getAsBoolean();
-            if (settings.bigsnowsnow) settings.mapStatusBar = io.wifi.starrailexpress.game.data.MapStatusBarType.WARMTH;
+            if (root.has("sandstormEnabled")) settings.sandstormEnabled = root.get("sandstormEnabled").getAsBoolean();
+            if (settings.sandstormEnabled) settings.mapStatusBar = io.wifi.starrailexpress.game.data.MapStatusBarType.THIRST;
+            else if (settings.bigsnowsnow) settings.mapStatusBar = io.wifi.starrailexpress.game.data.MapStatusBarType.WARMTH;
             if (root.has("fogEnabled")) settings.fogEnabled = root.get("fogEnabled").getAsBoolean();
             if (root.has("fogEnd")) settings.fogEnd = root.get("fogEnd").getAsFloat();
             if (root.has("fogShape")) settings.fogShape = AreasSettings.FogShape.valueOf(root.get("fogShape").getAsString().toUpperCase(Locale.ROOT));

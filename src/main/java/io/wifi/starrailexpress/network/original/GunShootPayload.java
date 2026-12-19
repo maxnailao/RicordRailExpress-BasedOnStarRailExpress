@@ -330,9 +330,9 @@ public record GunShootPayload(int target) implements CustomPacketPayload {
                 OnRevolverUsed.fire(player, null, killedUndead);
             }
 
-            // 血狱棘骸专属枪声：命中/空枪完全一致，且不叠加普通枪声
+            // 血狱棘骸专属枪声：命中/空枪完全一致；专属声只给射击者，其他人听普通枪声
             if (hasXueyuSkin) {
-                io.wifi.starrailexpress.util.XueyujihaiSkinHandler.playShootSound(player);
+                playGunshotSound(player, true);
             } else if (hasShengxuanSkin) {
                 // 对射击者本人播放专属枪声（ClientboundSoundPacket 仅发送给射击者）
                 ShengxuanSkinHandler.playShootSound(player, player.getX(), player.getEyeY(), player.getZ());
@@ -366,10 +366,18 @@ public record GunShootPayload(int target) implements CustomPacketPayload {
         }
     }
 
-    /** 统一枪声：血狱棘骸用专属枪声，其它皮肤用普通左轮枪声。 */
+    /**
+     * 统一枪声：血狱棘骸的专属枪声只发给射击者本人，其他玩家听普通左轮枪声；
+     * 其它皮肤所有人听到普通左轮枪声。
+     */
     private static void playGunshotSound(ServerPlayer player, boolean hasXueyuSkin) {
         if (hasXueyuSkin) {
+            // 专属枪声仅射击者本人能听到（ClientboundSoundPacket 直发）
             io.wifi.starrailexpress.util.XueyujihaiSkinHandler.playShootSound(player);
+            // 普通枪声广播给其他玩家；把 player 作为排除对象，确保射击者不会同时听到两遍
+            player.level().playSound(player, player.getX(), player.getEyeY(), player.getZ(),
+                    TMMSounds.ITEM_REVOLVER_SHOOT, SoundSource.PLAYERS, 5f,
+                    1f + player.getRandom().nextFloat() * .1f - .05f);
         } else {
             player.level().playSound(null, player.getX(), player.getEyeY(), player.getZ(),
                     TMMSounds.ITEM_REVOLVER_SHOOT, SoundSource.PLAYERS, 5f,

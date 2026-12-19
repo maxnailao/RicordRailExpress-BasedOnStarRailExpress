@@ -27,6 +27,29 @@
 
 ## 游戏控制命令
 
+### 职业与修饰符概率提升
+
+| 命令 | 权限 | 用途 |
+| --- | --- | --- |
+| `/sre:rateup [view]` | 玩家 | 查看当前概率提升设置 |
+| `/sre:rateup list` | 所有人 | 在聊天栏或控制台列出设置 |
+| `/sre:rateup edit` | 2 | 在游戏中打开编辑界面 |
+| `/sre:rateup enable`、`/sre:rateup disable` | 2 | 开启或关闭概率提升 |
+| `/sre:rateup announce on`、`/sre:rateup announce off` | 2 | 控制开局公告 |
+| `/sre:rateup set role <职业> <百分比>` | 2 | 设置职业的额外抽选概率，范围 0–100 |
+| `/sre:rateup set modifier <修饰符> <百分比>` | 2 | 设置修饰符的额外抽选概率，范围 0–100 |
+| `/sre:rateup clear [roles\|modifiers\|all]` | 2 | 清空指定类别，省略类别时清空全部 |
+| `/sre:rateup reload` | 2 | 从磁盘重新读取设置 |
+
+
+### 天气命令（权限 2）
+
+| 命令 | 效果 |
+| --- | --- |
+| `/sandstorm_now [seconds]` | 对局中立即触发沙尘暴，默认 20 秒，时长为正整数。未开启沙尘暴的地图也能使用，结束后恢复原状态栏。 |
+| `/stopsandstorm_now` | 取消沙尘暴预警或停止当前沙尘暴，重置冷却。 |
+| `/stopsnow_now` | 取消暴风雪预警或停止当前暴风雪（含商店和最终暴风雪），重置冷却。 |
+
 ### `tmm:start <gameMode> [startTimeInMinutes]`
 开始游戏
 - **权限**: 2
@@ -38,6 +61,19 @@
 ### `moment <amon|arsonist|corrupt_cop|infected|devil_sister> [player]`
 
 权限等级 2。对局中为存活目标启动阿蒙、纵火犯、黑警、疫使或恶魔之妹时刻，必要时先替目标转职。游戏内省略玩家时以自己为目标，控制台须指定玩家。例如 `/moment infected @p`。
+
+### `sre:duel` 史上最强vs现代最强
+
+权限等级 2。谋杀模式开局存活超过两人时，首次只剩两名敌对玩家才抽签，默认开启、概率 30%。可在「列车模组设置 → Noellesroles 设置 → 服务端通用选项」调整。手动触发后本局不再自动抽签，仍可反复手动切歌。
+
+| 命令 | 用途 |
+| --- | --- |
+| `/sre:duel trigger` | 对局进行中立即触发，忽略人数、开关和概率。首次随机，之后避开上次曲目，跨局生效 |
+| `/sre:duel trigger <track>` | 指定 `yuai_sifeng`（雨爱四风）或 `yuai_dj`（雨爱DJ），支持 Tab 补全，并更新上次曲目 |
+| `/sre:duel stop` | 停止决斗配乐，恢复仍在进行的时刻配乐 |
+| `/sre:duel chance` | 查看开关与概率 |
+| `/sre:duel chance <0-100>` | 立即保存触发百分比，0 表示不自然触发 |
+| `/sre:duel status` | 查看开关、概率、本局是否触发、当前及上次曲目 |
 
 ### `moment fake_steve`
 
@@ -116,6 +152,8 @@
 - **示例**: `/tmm:reloadReadyArea`
 
 ## 配置管理命令
+
+权限等级 2 可用 `/sre:prob [roles|modifiers|maps]` 打开概率与池管理。省略参数时打开职业页。重置当前页后仍需保存，刷新会丢弃全部未保存改动。
 
 ### `tmm:config`
 配置管理主命令

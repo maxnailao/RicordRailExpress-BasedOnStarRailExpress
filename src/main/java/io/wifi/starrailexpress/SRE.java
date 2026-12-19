@@ -9,6 +9,7 @@ import io.wifi.starrailexpress.api.replay.GameReplayManager;
 import io.wifi.starrailexpress.api.replay.ReplayApiInitializer;
 import io.wifi.starrailexpress.cca.*;
 import io.wifi.starrailexpress.client.SREClient;
+import io.wifi.starrailexpress.chat.ChatFilter;
 import io.wifi.starrailexpress.content.block.DoorPartBlock;
 import io.wifi.starrailexpress.data.PlayerEconomyManager;
 import io.wifi.starrailexpress.game.GameConstants;
@@ -82,8 +83,11 @@ public class SRE extends StarRailExpressID implements ModInitializer {
 
     @Override
     public void onInitialize() {
-        // 必须在任何实体构造前完成帽子实体数据 ID 分配，否则首个玩家（如 FakePlayer）构造时数组越界崩溃
+        // 必须在任何实体构造前完成帽子/背饰实体数据 ID 分配，否则首个玩家（如 FakePlayer）构造时数组越界崩溃
         io.wifi.starrailexpress.util.PlayerHatSync.ensureInitialized();
+        io.wifi.starrailexpress.util.PlayerBackSync.ensureInitialized();
+        // TaCZ-Refabricated 适配：注册内置 XM-20 栓动狙击枪包及玩法事件钩子
+        io.wifi.starrailexpress.compat.tacz.TaczXm20Compat.init();
         CustomMotdManager.init();
         initConfig();
         initConstants();
@@ -91,12 +95,14 @@ public class SRE extends StarRailExpressID implements ModInitializer {
         initReplayApi();
         SREEventRegister.registerEventHandlers();
         SREEventRegister.registerServerLifecycleEvents();
+        io.wifi.starrailexpress.tutorial.TutorialEventHooks.init();
         initRegistries();
         SRESkinRegistry.register();
         initNetworkStatistics();
         SRECommandRegister.registerCommandArgumentTypes();
         SRECommandRegister.registerCommands();
         SREEventRegister.registerServerPlayConnectionEvents();
+        ChatFilter.register();
         PlayerStatsManager.registerEvents();
         PlayerEconomyManager.registerEvents();
         io.wifi.starrailexpress.morph.MorphManager.registerEvents();
@@ -104,6 +110,7 @@ public class SRE extends StarRailExpressID implements ModInitializer {
         ProgressionDataManager.registerEvents();
         io.wifi.starrailexpress.backpack.BackpackManager.registerEvents();
         io.wifi.starrailexpress.roster.RoleRosterManager.registerEvents();
+        io.wifi.starrailexpress.rateup.RoleRateUpManager.registerEvents();
         // 排行榜推送：把对局数 / 小脑 / 击杀三项榜单定期推给网站（默认关闭，需在 config 里开启）
         io.wifi.starrailexpress.leaderboard.LeaderboardPusher.register();
         SREPayloadRegister.registerPayloadTypes();

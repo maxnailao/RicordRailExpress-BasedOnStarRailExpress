@@ -1,5 +1,7 @@
 package org.agmas.noellesroles.client.screen;
 
+import io.wifi.starrailexpress.client.data.ClientRoleRateUpCache;
+
 import com.mojang.blaze3d.vertex.VertexConsumer;
 import io.wifi.starrailexpress.SRE;
 import io.wifi.starrailexpress.api.*;
@@ -114,8 +116,11 @@ public class RoleIntroduceScreen extends Screen {
     }
 
     public static final List<RoleCategory> CATEGORIES = new ArrayList<>();
+    private static final String RATE_UP_CATEGORY = "gui.sre.role_rate_up.category";
     static {
         CATEGORIES.add(new RoleCategory("screen.roleintroduce.category.all", 0xFFEEEEEE, item -> true));
+        CATEGORIES.add(new RoleCategory(RATE_UP_CATEGORY, 0xFFF0CA70,
+                item -> ClientRoleRateUpCache.activeRate(item) > 0));
         // 特殊职业：只在特定地图刷新的职业（specialMapRole != ALL，如雪怪/潜水员/预备魔女等）
         CATEGORIES.add(new RoleCategory("screen.roleintroduce.category.special", 0xFFDD8844,
                 item -> item instanceof SRERole r && r.isSpecialMapRole()));
@@ -169,6 +174,7 @@ public class RoleIntroduceScreen extends Screen {
     private int topBarY;
 
     private int selectedCategoryIndex = 0;
+    private int rateUpRevision = ClientRoleRateUpCache.revision();
     private final int[] tabX = new int[64];
     private final int[] tabW = new int[64];
 
@@ -334,6 +340,8 @@ public class RoleIntroduceScreen extends Screen {
 
     @Override
     public void onClose() {
+        // 新手教程会监听职业介绍界面的关闭，用作「查看职业介绍」步骤的完成条件
+        io.wifi.starrailexpress.client.tutorial.TutorialClient.onRoleIntroClosed();
         this.minecraft.setScreen(parent);
     }
 
@@ -1501,6 +1509,13 @@ public class RoleIntroduceScreen extends Screen {
     // ══════════════════════════════════════════════════════════════════
     @Override
     public void render(GuiGraphics g, int mouseX, int mouseY, float partialTick) {
+        int revision = ClientRoleRateUpCache.revision();
+        if (revision != rateUpRevision) {
+            rateUpRevision = revision;
+            if (RATE_UP_CATEGORY.equals(currentCategory().labelKey)) {
+                selectCategory(selectedCategoryIndex);
+            }
+        }
         super.render(g, mouseX, mouseY, partialTick);
         renderLeftPanel(g, mouseX, mouseY);
         renderRightPanel(g, mouseX, mouseY);
@@ -1762,8 +1777,10 @@ public class RoleIntroduceScreen extends Screen {
         g.renderOutline(iconX, iconY, ICON_SIZE, ICON_SIZE, blendColors(roleColor, 0xFFFFFFFF, 0.3f));
 
         int textX = iconX + ICON_SIZE + 5, textMaxW = w - (textX - x) - 6;
+        int badgeWidth = renderRateUpBadge(g, role, x + w - 6, y + 5);
         g.drawString(font,
-                font.plainSubstrByWidth(RoleUtils.getRoleOrModifierOrItemTypeName(role).getString(), textMaxW),
+                font.plainSubstrByWidth(RoleUtils.getRoleOrModifierOrItemTypeName(role).getString(),
+                        Math.max(0, textMaxW - badgeWidth)),
                 textX, y + 5, selected ? 0xFFD4AF37 : blendColors(0xFF9E8B6E, 0xFFC9A84C, hover), false);
 
         int nameY = y + 5 + font.lineHeight + 1;
@@ -1807,6 +1824,18 @@ public class RoleIntroduceScreen extends Screen {
             return RoleUtils.getTeamName(r);
         }
         return Component.literal("");
+    }
+
+    private int renderRateUpBadge(GuiGraphics g, Object entry, int right, int y) {
+        int rate = ClientRoleRateUpCache.activeRate(entry);
+        if (rate <= 0) {
+            return 0;
+        }
+        Component label = Component.translatable("gui.sre.role_rate_up.badge", rate);
+        int width = font.width(label) + 6;
+        g.fill(right - width, y - 2, right, y + font.lineHeight + 2, 0xFF59421E);
+        g.drawString(font, label, right - width + 3, y, 0xFFF0CA70, false);
+        return width + 4;
     }
 
     // 辅助方法：获取标签栏和内容区域坐标
@@ -1878,12 +1907,20 @@ public class RoleIntroduceScreen extends Screen {
                 RoleUtils.getRoleOrModifierOrItemTypeName(selectedRole).withStyle(ChatFormatting.BOLD,
                         ChatFormatting.AQUA),
                 RoleUtils.getRoleOrModifierOrItemName(selectedRole));
-        g.drawString(font, nameLine, bIconX + bIconSize + 5, panelY + (BANNER_H - font.lineHeight) / 2, 0xFFFFFF, true);
+        int nameX = bIconX + bIconSize + 5;
+        int nameY = panelY + (BANNER_H - font.lineHeight) / 2;
+        int badgeRight = rightX + rightW - PANEL_PAD;
+        int badgeWidth = renderRateUpBadge(g, selectedRole, badgeRight, nameY);
+        g.enableScissor(nameX, panelY, Math.max(nameX, badgeRight - badgeWidth), panelY + BANNER_H);
+        try {
+            g.drawString(font, nameLine, nameX, nameY, 0xFFFFFF, true);
 
-        if (isItemDisabled(selectedRole)) {
-            int nameWidth = font.width(nameLine);
-            g.drawString(font, Component.translatable("screen.roleintroduce.disabled").withStyle(ChatFormatting.RED),
-                    bIconX + bIconSize + 5 + nameWidth + 5, panelY + (BANNER_H - font.lineHeight) / 2, 0xFFFFFF, true);
+            if (isItemDisabled(selectedRole)) {
+                g.drawString(font, Component.translatable("screen.roleintroduce.disabled").withStyle(ChatFormatting.RED),
+                        nameX + font.width(nameLine) + 5, nameY, 0xFFFFFF, true);
+            }
+        } finally {
+            g.disableScissor();
         }
 
         int tabBarH = DETAIL_TAB_H;

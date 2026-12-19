@@ -237,7 +237,9 @@ public class NoellesrolesClient implements ClientModInitializer {
         org.agmas.noellesroles.game.apocalypse.client.ApocalypseClient.register();
         org.agmas.noellesroles.client.transition.RoleTransitionClient.register();
         org.agmas.noellesroles.client.hud.CorruptCopSpawnHud.register();
+        CorruptCopParticles.register();
         org.agmas.noellesroles.client.hud.SnowHunterRadarHud.register();
+        org.agmas.noellesroles.client.SnowHunterCamouflageManager.register();
         org.agmas.noellesroles.client.hud.WarehouseHoldKeyHud.register();
         org.agmas.noellesroles.client.transition.LooseEndCinematicClient.register();
         org.agmas.noellesroles.client.roulette.RouletteClient.register();
@@ -259,6 +261,8 @@ public class NoellesrolesClient implements ClientModInitializer {
         org.agmas.noellesroles.client.JiaLeKillerClient.register();
         NoellesrolesClientAmbientSounds.register();
         MomentMusicClient.register();
+        FinalDuelSettingsClient.register();
+        org.agmas.noellesroles.client.hud.FinalDuelHud.register();
         // Dream（Dream）：颤抖视角漂移 + 虚拟血量条（准星指向受伤玩家时显示）
         org.agmas.noellesroles.game.roles.killer.dream.client.DreamClientHandler.register();
         // 破镜重圆：药水驱动的客户端坍缩/还原与坠落方块动画
@@ -1078,6 +1082,8 @@ public class NoellesrolesClient implements ClientModInitializer {
                             .client().screen instanceof io.wifi.starrailexpress.client.gui.screen.MapVoteScreen voteScreen) {
                         // 地图投票界面同样复用这份数据：候选 id 先到、DTO 后到，靠这里补出选项
                         voteScreen.updateIntroFromPacket(view);
+                    } else if (context.client().screen instanceof io.wifi.starrailexpress.client.gui.screen.MapSelectorScreen selectorScreen) {
+                        selectorScreen.updateIntroFromPacket(view);
                     }
                 }));
         ClientPlayNetworking.registerGlobalReceiver(io.wifi.starrailexpress.network.MapRotationSyncPayload.ID,
@@ -1149,18 +1155,8 @@ public class NoellesrolesClient implements ClientModInitializer {
             context.client().execute(() -> org.agmas.noellesroles.client.hud.MapStatusBarClientState
                     .set(payload.barType(), payload.value(), payload.maxValue()));
         });
-        ClientPlayNetworking.registerGlobalReceiver(BlizzardStateS2CPacket.ID, (payload, context) -> {
-            context.client().execute(() -> {
-                io.wifi.starrailexpress.client.SREClient.blizzardPhase = payload.phase();
-                io.wifi.starrailexpress.client.SREClient.blizzardRemainingTicks = payload.remainingTicks();
-                io.wifi.starrailexpress.client.SREClient.isBlizzardActive = payload.isActive();
-                // 防御性重置：收到 idle 包时清除雪怪 HUD 残留状态（游戏结束场景）
-                if (payload.phase() == BlizzardStateS2CPacket.PHASE_IDLE) {
-                    snowguaiActiveType = 0;
-                    snowguaiActiveRemainingTicks = 0;
-                }
-            });
-        });
+        ClientPlayNetworking.registerGlobalReceiver(StormStateS2CPacket.ID, (payload, context) ->
+                context.client().execute(() -> StormClient.accept(payload)));
         ClientPlayNetworking.registerGlobalReceiver(SnowguaiBlizzardInfoS2CPacket.ID, (payload, context) -> {
             context.client().execute(() -> {
                 snowguaiNextBlizzardTicks = payload.nextBlizzardInTicks();
@@ -1577,6 +1573,7 @@ public class NoellesrolesClient implements ClientModInitializer {
             RoleManageConfigUI.RoleEnableStatus.clear();
             RoleManageConfigUI.ModifierEnableStatus.clear();
             ClientRoleRosterCache.clear();
+            io.wifi.starrailexpress.client.data.ClientRoleRateUpCache.clear();
             // 厨师：断线时清掉客户端残留的盘子
             ClientChefTrayManager.clearAll();
             LotteryManager.clearPoolsIfInitialized();
@@ -1840,6 +1837,8 @@ public class NoellesrolesClient implements ClientModInitializer {
         });
 
         ItemTooltipCallback.EVENT.register(((itemStack, tooltipContext, tooltipType, list) -> {
+            if (itemStack.is(ModItems.CORRUPT_BADGE) && Minecraft.getInstance().player != null)
+                org.agmas.noellesroles.content.item.CorruptBadgeItem.appendPrice(Minecraft.getInstance().player, list);
             tooltipHelper(TMMItems.DEFENSE_VIAL, itemStack, list);
             tooltipHelper(ModItems.DELUSION_VIAL, itemStack, list);
             tooltipHelper(ModItems.ONCE_REVOLVER, itemStack, list);
@@ -1919,6 +1918,17 @@ public class NoellesrolesClient implements ClientModInitializer {
                     }
                     return 1.0F;
                 });
+        // XM-20 狙击枪动态模型属性：雪原猎手狙击姿态展开脚架 + 雷达技能期间枪载雷达贴图旋转
+        net.minecraft.client.renderer.item.ItemProperties.register(
+                io.wifi.starrailexpress.index.TMMItems.XM_20,
+                io.wifi.starrailexpress.SRE.id("bipod_open"),
+                (stack, world, entity, seed) -> (entity instanceof Player player
+                        && SnowHunterCamouflageManager.isInSniperStance(player)) ? 1.0F : 0.0F);
+        net.minecraft.client.renderer.item.ItemProperties.register(
+                io.wifi.starrailexpress.index.TMMItems.XM_20,
+                io.wifi.starrailexpress.SRE.id("radar_active"),
+                (stack, world, entity, seed) -> (entity instanceof Player player
+                        && SnowHunterCamouflageManager.isRadarActive(player)) ? 1.0F : 0.0F);
         // 当前游戏模式
         OnMessageBelowMoneyRenderer.EVENT.register((minecraft, guiGraphics, deltaTracker) -> {
             if (SREClient.gameComponent != null && minecraft != null && minecraft.player != null) {

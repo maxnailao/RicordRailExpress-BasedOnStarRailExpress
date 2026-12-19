@@ -2093,27 +2093,45 @@ public class ModRolesInitialEventRegister {
                     return comp.tryStartRevival();
                 }).cooldownSeconds(0).build());
 
-        // 雪原猎手技能注册：花费80元获得无距离限制透视8秒，冷却60秒（透视结束后开始）
-        RoleSkill.register(ModRoles.SNOW_HUNTER, RoleSkill.skill(
-                SRE.id("snow_hunter_vision"),
-                "skill.noellesroles.snow_hunter.vision",
-                context -> {
-                    ServerPlayer player = context.player();
-                    var comp = ModComponents.SNOW_HUNTER.get(player);
-                    if (comp.skillCooldownTicks > 0) return false;
-                    if (comp.isSkillActive()) return false;
-                    io.wifi.starrailexpress.cca.SREPlayerShopComponent shop = io.wifi.starrailexpress.cca.SREPlayerShopComponent.KEY.get(player);
-                    if (shop.balance < org.agmas.noellesroles.game.roles.killer.snow_hunter.SnowHunterPlayerComponent.SKILL_COST) {
-                        player.displayClientMessage(
-                                Component.translatable("message.noellesroles.insufficient_funds")
-                                        .withStyle(net.minecraft.ChatFormatting.RED),
-                                true);
-                        return false;
-                    }
-                    shop.addToBalance(-org.agmas.noellesroles.game.roles.killer.snow_hunter.SnowHunterPlayerComponent.SKILL_COST);
-                    comp.activateSkill();
-                    return true;
-                }).cooldownSeconds(0).build());
+        // 雪原猎手技能注册：
+        // - 普通技能键：花费50金币开启雷达，获得无距离限制透视8秒，冷却30秒（透视结束后开始）
+        // - Shift+技能键：切换「狙击姿态」（仅背包内有狙击枪且未冷却时可开启）
+        RoleSkill.register(ModRoles.SNOW_HUNTER,
+                RoleSkill.skill(
+                        SRE.id("snow_hunter_vision"),
+                        "skill.noellesroles.snow_hunter.vision",
+                        context -> {
+                            ServerPlayer player = context.player();
+                            var comp = ModComponents.SNOW_HUNTER.get(player);
+                            if (comp.skillCooldownTicks > 0) return false;
+                            if (comp.isSkillActive()) return false;
+                            io.wifi.starrailexpress.cca.SREPlayerShopComponent shop = io.wifi.starrailexpress.cca.SREPlayerShopComponent.KEY.get(player);
+                            if (shop.balance < org.agmas.noellesroles.game.roles.killer.snow_hunter.SnowHunterPlayerComponent.SKILL_COST) {
+                                player.displayClientMessage(
+                                        Component.translatable("message.noellesroles.insufficient_funds")
+                                                .withStyle(net.minecraft.ChatFormatting.RED),
+                                        true);
+                                return false;
+                            }
+                            shop.addToBalance(-org.agmas.noellesroles.game.roles.killer.snow_hunter.SnowHunterPlayerComponent.SKILL_COST);
+                            comp.activateSkill();
+                            return true;
+                        }).cooldownSeconds(0).build(),
+                RoleSkill.skill(
+                        SRE.id("snow_hunter_sniper_stance"),
+                        "skill.noellesroles.snow_hunter.sniper_stance",
+                        context -> {
+                            ServerPlayer player = context.player();
+                            var comp = ModComponents.SNOW_HUNTER.get(player);
+                            return comp.tryToggleSniperStance(player);
+                        })
+                        .cooldownSeconds(0)
+                        .shifted(true)
+                        .toggleable(true)
+                        .noCastCCA(true)
+                        .showOnHud(false)
+                        .announceToSelf(false)
+                        .build());
 
         // 慈善家技能注册：花费100金币，使目标玩家金币增加50
         RoleSkill.register(ModRoles.PHILANTHROPIST, RoleSkill.skill(

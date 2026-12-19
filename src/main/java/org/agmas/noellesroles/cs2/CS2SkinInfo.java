@@ -232,6 +232,12 @@ public final class CS2SkinInfo {
         registerHat("haozi", "皓子");
         registerHat("liangjie", "凉介");
         registerHat("liyu", "liyu");
+
+        // ═══════════════════════════════════════════════════════════════════
+        // BACK（背饰）
+        // ═══════════════════════════════════════════════════════════════════
+        register("back/back_cat_maid", "猫耳黑白女仆装",
+                "传说背饰（仅限指令获取）：白粉猫耳与黑边蕾丝头饰搭配黑白女仆短裙、白色长袜与黑色玛丽珍鞋，分骨骼随动作自然贴合");
     }
 
     /** 全部已注册皮肤 id（"type/name"），供活动配置选择器循环使用 */
@@ -256,6 +262,10 @@ public final class CS2SkinInfo {
      */
     public static String getName(String skinId) {
         if (skinId == null) return "?";
+        if (skinId.startsWith("sticker/")) {
+            return io.wifi.starrailexpress.content.sticker.StickerCatalog
+                    .displayName(skinId.substring("sticker/".length())).getString();
+        }
         String name = NAMES.get(skinId);
         if (name != null) return name;
         // 回退: 取皮肤名部分，下划线替换为空格
@@ -268,6 +278,9 @@ public final class CS2SkinInfo {
      */
     public static String getDescription(String skinId) {
         if (skinId == null) return "";
+        if (skinId.startsWith("sticker/")) {
+            return net.minecraft.network.chat.Component.translatable("screen.sre.stickers.reward").getString();
+        }
         return DESCRIPTIONS.getOrDefault(skinId, "");
     }
 
@@ -283,7 +296,19 @@ public final class CS2SkinInfo {
      * </ol>
      */
     public static ItemStack getIconStack(String skinId) {
-        if (skinId == null || !skinId.startsWith("hat/")) {
+        if (skinId == null) {
+            return null;
+        }
+        if (skinId.startsWith("back/")) {
+            String skinName = skinId.substring("back/".length());
+            Item backItem = BuiltInRegistries.ITEM
+                    .get(ResourceLocation.fromNamespaceAndPath("noellesroles", skinName));
+            if (backItem != null && backItem != Items.AIR) {
+                return new ItemStack(backItem);
+            }
+            return null;
+        }
+        if (!skinId.startsWith("hat/")) {
             return null;
         }
         String skinName = skinId.substring("hat/".length());
@@ -316,6 +341,7 @@ public final class CS2SkinInfo {
             case "bat" -> "球棒";
             case "grenade" -> "手雷";
             case "hat" -> "帽子";
+            case "back" -> "背饰";
             default -> itemType;
         };
     }

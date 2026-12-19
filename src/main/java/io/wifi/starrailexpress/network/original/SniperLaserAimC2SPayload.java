@@ -94,7 +94,7 @@ public record SniperLaserAimC2SPayload(boolean aiming) implements CustomPacketPa
             return false;
         }
         ItemStack mainHand = player.getMainHandItem();
-        return mainHand.is(TMMItems.SNIPER_RIFLE) && SniperRifleItem.hasScopeAttached(mainHand);
+        return SniperRifleItem.isSniperRifle(mainHand) && SniperRifleItem.hasScopeAttached(mainHand);
     }
 
     private static void broadcastToLevel(ServerLevel level, UUID shooterId, boolean aiming) {

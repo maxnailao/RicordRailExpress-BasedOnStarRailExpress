@@ -210,10 +210,13 @@ public abstract class LimitedHandledScreen<T extends AbstractContainerMenu> exte
             if (newWidth > tooltipWidth)
                 tooltipWidth = newWidth;
         }
-        context.renderTooltip(this.font, name, itemStack.getTooltipImage(), this.x + 76 - (nameWidth / 2), this.y - 2);
-        if (tooltipWidth > 0)
-            context.renderTooltip(this.font, tooltips, itemStack.getTooltipImage(), this.x + 76 - (tooltipWidth / 2),
-                    this.y + 50);
+        var tooltipImage = itemStack.getTooltipImage();
+        // 顶部仅渲染物品名，避免把 TaCZ 枪械/弹药/配件的 TooltipComponent 重复画在标题框和详情框里导致两份重叠
+        context.renderTooltip(this.font, name, java.util.Optional.empty(), this.x + 76 - (nameWidth / 2), this.y - 2);
+        if (tooltipWidth > 0 || tooltipImage.isPresent()) {
+            int detailWidth = tooltipWidth > 0 ? tooltipWidth : nameWidth;
+            context.renderTooltip(this.font, tooltips, tooltipImage, this.x + 76 - (detailWidth / 2), this.y + 50);
+        }
     }
 
     protected List<Component> getTooltipFromItem(ItemStack stack) {

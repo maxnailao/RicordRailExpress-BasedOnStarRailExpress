@@ -1,5 +1,9 @@
 package org.agmas.noellesroles.commands;
 
+import io.wifi.starrailexpress.network.packet.CustomParticleS2CPayload;
+import org.agmas.noellesroles.game.roles.neutral.corruptcop.CorruptionTracker;
+import org.agmas.noellesroles.packet.CorruptCopSpawnS2CPacket;
+
 import com.mojang.brigadier.arguments.StringArgumentType;
 import com.mojang.brigadier.builder.RequiredArgumentBuilder;
 import com.mojang.brigadier.context.CommandContext;
@@ -30,6 +34,12 @@ public final class RoleTransitionPreviewCommand {
         CommandRegistrationCallback.EVENT.register((dispatcher, registryAccess, environment) -> {
             dispatcher.register(Commands.literal("role_transition_preview")
                     .requires(source -> source.hasPermission(2))
+                    .then(Commands.literal("corrupt_cop")
+                            .then(Commands.literal("self").executes(ctx -> cop(ctx, true, false, false))
+                                    .then(Commands.literal("injustice").executes(ctx -> cop(ctx, true, true, false))))
+                            .then(Commands.literal("other").executes(ctx -> cop(ctx, false, false, false))
+                                    .then(Commands.literal("injustice").executes(ctx -> cop(ctx, false, true, false))))
+                            .then(Commands.literal("moment").executes(ctx -> cop(ctx, false, false, true))))
                     .then(Commands.argument("theme", StringArgumentType.word())
                             .suggests((context, builder) -> SharedSuggestionProvider.suggest(
                                     List.of("awakening", "corruption", "disguise", "fate", "faction"), builder))
@@ -51,6 +61,25 @@ public final class RoleTransitionPreviewCommand {
     private static RequiredArgumentBuilder<CommandSourceStack, ResourceLocation> roleArgument(String name) {
         return Commands.argument(name, ResourceLocationArgument.id())
                 .suggests((context, builder) -> SharedSuggestionProvider.suggestResource(TMMRoles.ROLES.keySet(), builder));
+    }
+
+    private static int cop(CommandContext<CommandSourceStack> ctx, boolean self, boolean injustice, boolean moment)
+            throws CommandSyntaxException {
+        var player = ctx.getSource().getPlayerOrException();
+        if (!moment) {
+            if (self) {
+                ServerPlayNetworking.send(player, new RoleTransitionPayload(ModRoles.SHERIFF_ID,
+                        ModRoles.CORRUPT_COP_ID, ModRoles.SHERIFF_ID, RoleTransitionTheme.CORRUPTION.id(),
+                        RoleTransitionTier.GRAND.id(), false, 0xC92434, true, false, false, true));
+            }
+            ServerPlayNetworking.send(player, new CorruptCopSpawnS2CPacket(self, injustice));
+        }
+        var pos = self || moment ? player.position()
+                : player.position().add(player.getLookAngle().multiply(1, 0, 1).normalize().scale(4));
+        var entry = CustomParticleS2CPayload.Entry.at(moment ? CorruptionTracker.PULSE : CorruptionTracker.ASCEND,
+                pos.x, pos.y, pos.z, moment ? 16 : 48, player.getYRot() + (self ? 0 : 180));
+        ServerPlayNetworking.send(player, new CustomParticleS2CPayload(List.of(entry)));
+        return 1;
     }
 
     private static int preview(CommandContext<CommandSourceStack> context, boolean hasOld, boolean hasNew)

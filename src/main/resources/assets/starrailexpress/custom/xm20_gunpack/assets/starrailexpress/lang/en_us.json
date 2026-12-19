@@ -1,0 +1,9 @@
+{
+  "pack.starrailexpress.xm20_gunpack.name": "RicordRailExpress XM-20 Pack",
+  "pack.starrailexpress.xm20_gunpack.desc": "Snow Hunter XM-20 bolt-action sniper rifle with 2-round magazine reload, post-shot bolt cycle, and immersive cryo scope.",
+  "starrailexpress.gun.xm_20.name": "XM-20",
+  "starrailexpress.gun.xm_20.desc": "Snow Hunter bolt-action sniper rifle (2-round magazine reload, post-shot bolt cycle, 200-block range, ignores shields beyond 50 blocks).",
+  "starrailexpress.ammo.magnum_bullet.name": "XM-20 Magnum Bullet",
+  "starrailexpress.attachment.xm_20_scope.name": "XM-20 Snow Hunter Optical Scope (4x/8x)",
+  "starrailexpress.attachment.xm_20_scope.desc": "Immersive sniper optic for XM-20. Press V while aiming to toggle 4x/8x zoom."
+}

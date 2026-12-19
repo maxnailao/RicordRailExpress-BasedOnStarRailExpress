@@ -15,12 +15,17 @@
 
 package org.agmas.noellesroles.mixin.roles.trapper;
 
+import io.wifi.starrailexpress.index.SREDataComponentTypes;
 import io.wifi.starrailexpress.network.original.GunShootPayload;
 import net.fabricmc.fabric.api.networking.v1.ServerPlayNetworking;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.item.ItemStack;
 import io.wifi.starrailexpress.index.tag.TMMItemTags;
 import org.agmas.noellesroles.content.entity.TripwireTrapEntity;
+import org.agmas.noellesroles.content.item.DesperadoGunItem;
+import org.agmas.noellesroles.content.item.SheriffRevolverItem;
+import org.agmas.noellesroles.game.roles.killer.ma_chen_xu.SackGhostActions;
+import org.agmas.noellesroles.init.ModItems;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
@@ -36,11 +41,18 @@ public class TrapperTrapGunPayloadMixin {
     @Inject(method = "receive", at = @At("HEAD"))
     private void handleTripwireTarget(GunShootPayload payload, ServerPlayNetworking.Context context, CallbackInfo ci) {
         ServerPlayer player = context.player();
+        if (!SackGhostActions.allowAttack(player)) return;
+        if (io.wifi.starrailexpress.anticheat.ClickAntiCheat.isLocked(player)) return;
         ItemStack mainHand = player.getMainHandItem();
         if (!mainHand.is(TMMItemTags.GUNS)) {
             return;
         }
-        if (player.serverLevel().getEntity(payload.target()) instanceof TripwireTrapEntity wire) {
+        if (player.getCooldowns().isOnCooldown(mainHand.getItem())) return;
+        if (mainHand.is(ModItems.SHERIFF_REVOLVER) && !SheriffRevolverItem.isLoaded(mainHand)) return;
+        if (DesperadoGunItem.isDerringerWeapon(mainHand)
+                && Boolean.TRUE.equals(mainHand.getOrDefault(SREDataComponentTypes.USED, false))) return;
+        if (player.serverLevel().getEntity(payload.target()) instanceof TripwireTrapEntity wire
+                && wire.getBoundingBox().distanceToSqr(player.getEyePosition()) <= 30.0 * 30.0) {
             wire.shotDown(player);
         }
     }

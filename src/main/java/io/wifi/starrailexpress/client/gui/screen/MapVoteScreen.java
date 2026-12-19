@@ -22,7 +22,6 @@ import io.wifi.starrailexpress.network.MapIntroRequestPayload;
 import io.wifi.starrailexpress.network.MapIntroSyncPayload;
 import io.wifi.starrailexpress.network.VoteForMapPayload;
 import java.util.ArrayList;
-import java.util.Comparator;
 import java.util.List;
 import net.fabricmc.fabric.api.client.networking.v1.ClientPlayNetworking;
 import net.minecraft.ChatFormatting;
@@ -37,6 +36,11 @@ import org.lwjgl.glfw.GLFW;
 /** One information column, an open landscape, and a browsable destination route. */
 public class MapVoteScreen extends Screen {
     private static final long RESULT_COUNTDOWN_MS = 2_500L;
+    private static final long LOTTERY_SPIN_MS = 1_000L;
+    private int lotteryStartIndex;
+    private int lotterySteps;
+    private int lotteryLastStep;
+    private boolean lotteryAnimated;
     private static final long DOUBLE_CLICK_MS = 400L;
     /** 客户端自卫：结果页停留超过该时长仍未开局则自动关闭，防止界面顶住不消失。 */
     private static final long RESULT_SAFETY_CLOSE_MS = 10_000L;
@@ -94,14 +98,19 @@ public class MapVoteScreen extends Screen {
     }
 
     /**
-     * 列表为空时补发一次地图展示数据请求。
+     * 真实候选展示数据缺失时补发请求；合成随机项不代表数据已齐。
      *
      * <p>候选 id 与地图展示 DTO 走两条包：投票包先给 id，DTO 后到。所以打开界面时列表
      * 往往还是空的，需要主动要一次。有 {@link MapIntroClientCache#isRefreshPending()}
      * 节流，同一请求窗口内不会重复发送。
      */
+    private boolean hasMissingIntros() {
+        return rows.isEmpty() || MapIntroClientCache.getCandidateIds().stream()
+                .anyMatch(id -> !"random".equals(id) && MapIntroClientCache.get(id) == null);
+    }
+
     private void requestMapIntrosIfEmpty() {
-        if (!rows.isEmpty() || introRequestAttempts >= INTRO_REQUEST_MAX_ATTEMPTS
+        if (!hasMissingIntros() || introRequestAttempts >= INTRO_REQUEST_MAX_ATTEMPTS
                 || MapIntroClientCache.isRefreshPending()) {
             return;
         }
@@ -126,21 +135,26 @@ public class MapVoteScreen extends Screen {
 
     /** 用当前缓存里的投票候选重建行（候选 id 由投票包给出）。 */
     private void rebuildRows() {
+        String focusedId = focused() == null ? null : focused().id();
         rows.clear();
         for (var info : MapIntroClientCache.candidates()) {
             rows.add(new MapRow(info));
         }
-        if (SREClientConfig.instance().autoSortVotes) {
-            rows.sort(Comparator.comparingInt((MapRow row) -> voteCount(row.id())).reversed());
-        }
-        focusIndex = Mth.clamp(focusIndex, 0, Math.max(0, rows.size() - 1));
+
+        int restored = indexOf(focusedId);
+        focusIndex = Mth.clamp(restored >= 0 ? restored : focusIndex, 0, Math.max(0, rows.size() - 1));
     }
 
     public void showResult(String mapId) {
+        boolean normalPage = !isShowingResult();
         resultMapId = mapId;
         resultStartedAt = System.currentTimeMillis();
         int index = indexOf(mapId);
-        if (index >= 0 && index != focusIndex) setFocus(index);
+        lotteryAnimated = normalPage && rows.size() >= 2 && index >= 0;
+        lotteryStartIndex = focusIndex;
+        lotteryLastStep = 0;
+        lotterySteps = rows.size() * 3 + Math.floorMod(index - focusIndex, Math.max(1, rows.size()));
+        if (!lotteryAnimated && index >= 0 && index != focusIndex) setFocus(index);
     }
 
     public boolean isShowingResult() { return resultMapId != null; }
@@ -157,6 +171,7 @@ public class MapVoteScreen extends Screen {
 
     @Override
     public void render(GuiGraphics g, int mouseX, int mouseY, float partialTick) {
+        advanceLottery();
         float dt = backdrop.advance(targetMapId());
         routePosition = MapUiGraphics.approach(routePosition, focusIndex, dt, 13);
         var l = MapVoteLayout.of(width, height);
@@ -195,7 +210,7 @@ public class MapVoteScreen extends Screen {
                         VoteFlowFrame.withAlpha(0xFF0C0906, Math.round(155 * strength * detailAlpha / 255.0F)));
             }
         }
-        Component name = Component.literal(isShowingResult() ? resultName() : row.name())
+        Component name = Component.literal(isShowingResult() && !isLotterySpinning() ? resultName() : row.name())
                 .withStyle(ChatFormatting.BOLD);
         float titleScale = l.compact() ? 1.5F : 2.15F;
         var titleLines = font.split(name, Math.max(1, (int) ((l.infoWidth() - 12) / titleScale)));
@@ -239,13 +254,15 @@ public class MapVoteScreen extends Screen {
         int metaY = titleY + titleHeight + 1;
         int bottom = y + l.contentHeight() - 4;
         g.enableScissor(x, y, x + l.infoWidth(), y + l.contentHeight());
-        if (metaY + 9 <= bottom) {
-            Component meta = Component.empty().append(capacity(row)).append("   /   ")
-                    .append(Component.translatable("gui.sre.map_vote.votes", voteCount(row.id())));
-            g.drawString(font, MapUiGraphics.clip(font, meta.getString(), l.infoWidth() - 12), x, metaY,
-                    VoteFlowFrame.withAlpha(VoteFlowFrame.GOLD_DIM, detailAlpha), false);
+        Component meta = "random".equals(row.id()) ? voteLabel(row.id(), true)
+                : Component.empty().append(capacity(row)).append("   /   ").append(voteLabel(row.id(), false));
+        int textY = metaY;
+        for (var line : font.split(meta, l.infoWidth() - 12)) {
+            if (textY + 9 > bottom) break;
+            g.drawString(font, line, x, textY, VoteFlowFrame.withAlpha(VoteFlowFrame.GOLD_DIM, detailAlpha), false);
+            textY += 12;
         }
-        int textY = metaY + 21;
+        textY += 9;
         g.fill(x, textY - 7, x + Math.round(Math.min(180, l.infoWidth() - 12) * enter), textY - 6,
                 VoteFlowFrame.withAlpha(VoteFlowFrame.GOLD, Math.round(detailAlpha * 0.55F)));
         // 非紧凑布局把描述压到 2 行，腾出的空间给完整属性详情
@@ -256,6 +273,15 @@ public class MapVoteScreen extends Screen {
             textY += 13;
         }
         if (textY + 20 < bottom) textY += 9;
+        if ("random".equals(row.id())) {
+            for (var line : font.split(Component.translatable("gui.sre.map_vote.random_rules"), l.infoWidth() - 12)) {
+                if (textY + 10 > bottom) break;
+                g.drawString(font, line, x, textY, VoteFlowFrame.withAlpha(VoteFlowFrame.MUTED, detailAlpha), false);
+                textY += 13;
+            }
+            g.disableScissor();
+            return;
+        }
         if (l.compact()) {
             // 窗口太矮时退回简短摘要（否则一行详情都放不下）
             if (summary != null) {
@@ -307,7 +333,6 @@ public class MapVoteScreen extends Screen {
         g.pose().translate(0, (1 - visibility) * 24, 0);
         int stride = l.stationWidth() + 6;
         float center = (left + right) / 2.0F;
-        int totalVotes = rows.stream().mapToInt(row -> voteCount(row.id())).sum();
         int hovered = isShowingResult() ? -1 : stationAt(mouseX, mouseY, l);
         for (int i = 0; i < rows.size(); i++) {
             int x = Math.round(center + (i - routePosition) * stride - l.stationWidth() / 2.0F);
@@ -328,7 +353,7 @@ public class MapVoteScreen extends Screen {
             String name = MapUiGraphics.clip(font, row.name(), l.stationWidth() - 22);
             drawScaled(g, Component.literal(name), x + 8 + (voted ? 6 : 0), top + 8, 1,
                     VoteFlowFrame.withAlpha(color, a));
-            Component votes = row.info.canSelect() ? Component.translatable("gui.sre.map_vote.votes", voteCount(row.id()))
+            Component votes = row.info.canSelect() ? voteLabel(row.id(), false)
                     : Component.translatable("gui.sre.map_vote.unavailable");
             if (a > 3) g.drawString(font, MapUiGraphics.clip(font, votes.getString(), l.stationWidth() - 16),
                     x + 8, top + 23, VoteFlowFrame.withAlpha(voted ? VoteFlowFrame.GOLD_DIM : VoteFlowFrame.MUTED, a), false);
@@ -336,7 +361,7 @@ public class MapVoteScreen extends Screen {
                 int railY = y + l.routeHeight() - 12;
                 g.fill(x + 8, railY, x + l.stationWidth() - 8, railY + 1,
                         VoteFlowFrame.withAlpha(VoteFlowFrame.MUTED, a / 4));
-                float share = totalVotes == 0 ? 0 : voteCount(row.id()) / (float) totalVotes;
+                float share = lotteryShare(row.id());
                 g.fill(x + 8, railY, x + 8 + Math.round((l.stationWidth() - 16) * share), railY + 1,
                         VoteFlowFrame.withAlpha(VoteFlowFrame.GOLD_DIM, a));
             }
@@ -352,8 +377,8 @@ public class MapVoteScreen extends Screen {
         if (alpha <= 3) return;
         int y = l.footerY() + Math.round((1 - visibility) * 12);
         boolean selected = focused() != null && focused().id().equals(votedMapId);
-        Component hint = Component.translatable("gui.sre.map_vote.browse_hint",
-                rows.isEmpty() ? 0 : focusIndex + 1, rows.size());
+        Component hint = isLotterySpinning() ? Component.translatable("gui.sre.map_vote.lottery_spinning")
+                : Component.translatable("gui.sre.map_vote.browse_hint", rows.isEmpty() ? 0 : focusIndex + 1, rows.size());
         if (selected) {
             hint = Component.empty().append(hint).append("  ·  ")
                     .append(Component.translatable("gui.sre.vote_flow.voted"));
@@ -380,7 +405,8 @@ public class MapVoteScreen extends Screen {
                 : Component.translatable("gui.sre.map_vote.result_departing");
         VoteFlowFrame.scaledCentered(g, font, status, centerX, railY + 13, 1,
                 VoteFlowFrame.withAlpha(VoteFlowFrame.MUTED, alpha));
-        float travel = Mth.clamp(elapsed / (float) RESULT_COUNTDOWN_MS, 0, 1);
+        long spin = lotteryAnimated ? LOTTERY_SPIN_MS : 0;
+        float travel = Mth.clamp((elapsed - spin) / (float) (RESULT_COUNTDOWN_MS - spin), 0, 1);
         int end = Math.round(centerX - half + 2 * half * travel);
         g.fill(Math.round(centerX) - half, railY, end, railY + 1,
                 VoteFlowFrame.withAlpha(VoteFlowFrame.GOLD, alpha));
@@ -392,7 +418,41 @@ public class MapVoteScreen extends Screen {
                         Math.round((enabled ? 255 : 90) * alpha)));
     }
     private float resultProgress() {
-        return isShowingResult() ? VoteFlowFrame.ease((System.currentTimeMillis() - resultStartedAt) / 420.0F) : 0;
+        return isShowingResult() ? VoteFlowFrame.ease((System.currentTimeMillis() - resultStartedAt
+                - (lotteryAnimated ? LOTTERY_SPIN_MS : 0)) / 420.0F) : 0;
+    }
+
+    private boolean isLotterySpinning() {
+        return isShowingResult() && lotteryAnimated && System.currentTimeMillis() - resultStartedAt < LOTTERY_SPIN_MS;
+    }
+
+    private void advanceLottery() {
+        if (!isShowingResult() || !lotteryAnimated || rows.isEmpty()) return;
+        float t = Mth.clamp((System.currentTimeMillis() - resultStartedAt) / (float) LOTTERY_SPIN_MS, 0, 1);
+        int step = Math.min(lotterySteps, (int) Math.floor(lotterySteps * (1 - Math.pow(1 - t, 2))));
+        if (step != lotteryLastStep) {
+            lotteryLastStep = step;
+            int target = t >= 1 ? indexOf(resultMapId) : (lotteryStartIndex + step) % rows.size();
+            if (target >= 0) setFocus(target);
+            routePosition = focusIndex;
+            playClick(1.25F - 0.3F * t);
+        }
+    }
+
+    private float lotteryShare(String id) {
+        var voting = votingComponent();
+        return voting == null ? ("random".equals(id) ? 1.0F : 0.0F) : voting.getLotteryShare(id);
+    }
+
+    private Component voteLabel(String id, boolean detailed) {
+        var voting = votingComponent();
+        int percent = Math.round(lotteryShare(id) * 100);
+        if ("random".equals(id)) {
+            int uncast = voting == null ? 0 : voting.getUncastVoteCount();
+            return detailed ? Component.translatable("gui.sre.map_vote.random_breakdown", voteCount(id), uncast, percent)
+                    : Component.translatable("gui.sre.map_vote.random_percent", voteCount(id) + uncast, percent);
+        }
+        return Component.translatable("gui.sre.map_vote.votes_percent", voteCount(id), percent);
     }
 
     private int stationAt(double mouseX, double mouseY, MapVoteLayout l) {
@@ -471,8 +531,8 @@ public class MapVoteScreen extends Screen {
                 && minecraft != null) {
             minecraft.setScreen(null);
         }
-        // 服务端已给出候选、但展示数据一直没到时按节流补发（丢包或刚进服的兜底）
-        if (!isShowingResult() && rows.isEmpty() && !MapIntroClientCache.getCandidateIds().isEmpty()
+        // 合成随机项可能先出现，真实地图的 DTO 仍须按节流补齐。
+        if (!isShowingResult() && hasMissingIntros() && !MapIntroClientCache.getCandidateIds().isEmpty()
                 && System.currentTimeMillis() - lastIntroRequestAt > INTRO_REQUEST_RETRY_MS) {
             requestMapIntrosIfEmpty();
         }
@@ -525,7 +585,7 @@ public class MapVoteScreen extends Screen {
     private boolean canVote() {
         MapRow row = focused();
         var voting = votingComponent();
-        return row != null && voting != null && voting.isVotingActive() && row.info.canSelect();
+        return row != null && voting != null && voting.isVotingActive() && !voting.isVotingPaused() && !voting.isVotingSystemPaused() && row.info.canSelect();
     }
     private void submitFocused() {
         if (!canVote() || focused().id().equals(votedMapId)) return;
@@ -539,7 +599,7 @@ public class MapVoteScreen extends Screen {
     }
     private MapRow focused() { return rows.isEmpty() ? null : rows.get(Mth.clamp(focusIndex, 0, rows.size() - 1)); }
     private String targetMapId() {
-        if (resultMapId != null) {
+        if (resultMapId != null && !isLotterySpinning()) {
             return resultMapId;
         }
         if (focused() != null) {

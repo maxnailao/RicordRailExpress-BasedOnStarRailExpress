@@ -30,6 +30,7 @@ public interface TMMDescItems {
       introItems.add(TMMItems.PSYCHO_MODE);
       introItems.add(TMMItems.REVOLVER);
       introItems.add(TMMItems.SNIPER_RIFLE);
+      introItems.add(TMMItems.XM_20);
       introItems.add(TMMItems.SCOPE);
       introItems.add(TMMItems.MAGNUM_BULLET);
       introItems.add(TMMItems.NUNCHUCK);

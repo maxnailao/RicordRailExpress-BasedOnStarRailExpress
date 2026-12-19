@@ -1,4 +1,6 @@
 {
+    "map_intro.property.sandstorm": "Sandstorms limit sight. Outdoors you move slower and lose 1 hydration every 2 seconds.",
+    "map_intro.property.bigsnowsnow": "Blizzards drain 1 extra warmth every 2 seconds outdoors.",
     "key.noellesroles.map_intro": "Map Introduction",
     "map_intro.title": "Map Introduction",
     "map_intro.search": "Search maps / blocks / dictionary",

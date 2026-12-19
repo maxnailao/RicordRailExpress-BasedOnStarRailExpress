@@ -1,0 +1,23 @@
+{
+  "slot": "starrailexpress:attachment/slot/xm_20_scope",
+  "model": "starrailexpress:attachment/xm_20_scope_geo",
+  "texture": "starrailexpress:gun/uv/xm_20",
+  "zoom": [
+    4.0,
+    8.0
+  ],
+  "views": [
+    1,
+    1
+  ],
+  "views_fov": [
+    20.0,
+    20.0
+  ],
+  "idle_scope_height_adjust": 0.65,
+  "scope": true,
+  "sounds": {
+    "install": "tacz:attachments/scope_general_a",
+    "uninstall": "tacz:attachments/scope_general_a"
+  }
+}

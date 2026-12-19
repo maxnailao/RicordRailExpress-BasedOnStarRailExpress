@@ -224,9 +224,31 @@ public final class ArsonistClient {
         return remoteGunState != null && camera instanceof Player && camera.getUUID().equals(remoteGunHolder);
     }
 
+    private static boolean showHud(Minecraft client) {
+        return !client.options.hideGui && inMatch(client) && isLiving(client.player) && !ArsonistIntroClient.isActive();
+    }
+
+    private static int panelHeight(Minecraft client, ArsonistRoleData data) {
+        if (data == null) return gunState(client) == null ? 0 : 62;
+        return data.arsonMoment ? 128 : client.player.getMainHandItem().is(SEItems.FLAMETHROWER) ? 88 : 50;
+    }
+
+    private static float panelScale(GuiGraphics graphics, int height) {
+        return Math.min(1.0F, Math.min((graphics.guiWidth() / 2.0F - 24) / PANEL_WIDTH,
+                (graphics.guiHeight() - 64.0F) / height));
+    }
+
+    public static int bottomRightTopY(GuiGraphics graphics, Minecraft client) {
+        if (!showHud(client)) return Integer.MAX_VALUE;
+        int height = panelHeight(client, ArsonistRoleData.of(client.player));
+        if (height == 0) return Integer.MAX_VALUE;
+        float scale = panelScale(graphics, height);
+        return scale <= 0 ? Integer.MAX_VALUE : (int) Math.floor(graphics.guiHeight() - 48 - height * scale);
+    }
+
     private static void renderHud(GuiGraphics graphics) {
         Minecraft client = Minecraft.getInstance();
-        if (client.options.hideGui || !inMatch(client) || !isLiving(client.player) || ArsonistIntroClient.isActive()) return;
+        if (!showHud(client)) return;
         ArsonistRoleData data = ArsonistRoleData.of(client.player);
         if (data != null) {
             renderRolePanel(graphics, client, data);
@@ -247,11 +269,8 @@ public final class ArsonistClient {
 
     private static void renderRolePanel(GuiGraphics graphics, Minecraft client,
                                        ArsonistRoleData data) {
-        int height = data.arsonMoment ? 128
-                : client.player.getMainHandItem().is(SEItems.FLAMETHROWER) ? 88 : 50;
-        // 始终留在准星右侧，并避开底部快捷栏；小窗口整体缩放，而非遮住屏幕中央。
-        float scale = Math.min(1.0F, Math.min((graphics.guiWidth() / 2.0F - 24) / PANEL_WIDTH,
-                (graphics.guiHeight() - 64.0F) / height));
+        int height = panelHeight(client, data);
+        float scale = panelScale(graphics, height);
         if (scale <= 0) return;
         graphics.pose().pushPose();
         graphics.pose().translate(graphics.guiWidth() - 8 - PANEL_WIDTH * scale,
@@ -305,8 +324,7 @@ public final class ArsonistClient {
         var state = gunState(client);
         if (state == null) return;
         int height = 62;
-        float scale = Math.min(1.0F, Math.min((graphics.guiWidth() / 2.0F - 24) / PANEL_WIDTH,
-                (graphics.guiHeight() - 64.0F) / height));
+        float scale = panelScale(graphics, height);
         if (scale <= 0) return;
         graphics.pose().pushPose();
         graphics.pose().translate(graphics.guiWidth() - 8 - PANEL_WIDTH * scale,

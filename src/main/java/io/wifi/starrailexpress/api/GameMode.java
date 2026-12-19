@@ -1,5 +1,6 @@
 package io.wifi.starrailexpress.api;
 
+import org.agmas.noellesroles.game.roles.neutral.pelican.PelicanManager;
 import io.wifi.starrailexpress.DeathInfo;
 import io.wifi.starrailexpress.SRE;
 import io.wifi.starrailexpress.SREConfig;
@@ -755,7 +756,7 @@ public abstract class GameMode {
                 final var gameTimeComponent = SREGameTimeComponent.KEY.get(victim.level());
                 this.addKillRewardTime(gameTimeComponent);
             }
-            if (!TrainVoicePlugin.isVoiceChatMissing() && victim.isSpectator()) {
+            if (!TrainVoicePlugin.isVoiceChatMissing() && victim.isSpectator() && !PelicanManager.isStashed(victim)) {
                 TrainVoicePlugin.addPlayer(victim.getUUID());
             }
             GameUtils.recordPlayerKill(killer, victim, deathReason, true);

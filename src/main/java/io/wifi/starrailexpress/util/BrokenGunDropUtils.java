@@ -80,6 +80,12 @@ public final class BrokenGunDropUtils {
                 || !stack.is(TMMItemTags.GUNS) || isBrokenGun(stack)) {
             return false;
         }
+        var targetRole = gameWorldComponent.getRole(target);
+        if (targetRole instanceof io.wifi.starrailexpress.api.LooseEndRole
+                || org.agmas.noellesroles.role.ModRoles.isLooseEndVariant(targetRole)
+                || org.agmas.noellesroles.game.roles.special.variant_loose_end.VariantLooseEndRole.isVariant(targetRole)) {
+            return false;
+        }
         return gameWorldComponent.canUseKillerFeatures(shooter)
                 && rollChance(shooter.getRandom(), config.brokenGunDropChanceWhenKillerShootsPlayer);
     }

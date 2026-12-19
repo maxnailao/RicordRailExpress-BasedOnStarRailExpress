@@ -112,11 +112,11 @@ public class RoleInitialItems {
         INITIAL_ITEMS_MAP.put(SERoles.ARSONIST, List.of(
                 () -> SEItems.JERRY_CAN.getDefaultInstance(), () -> SEItems.LIGHTER.getDefaultInstance()));
 
-        // 雪原猎手初始物品 - 狙击枪 + 1发子弹
+        // 雪原猎手初始物品 - XM-20狙击枪 + 1发子弹（已装 TaCZ 时发放 TaCZ 栓动版）
         {
             List<Supplier<ItemStack>> snowHunterItems = new ArrayList<>();
-            snowHunterItems.add(() -> TMMItems.SNIPER_RIFLE.getDefaultInstance());
-            snowHunterItems.add(() -> TMMItems.MAGNUM_BULLET.getDefaultInstance());
+            snowHunterItems.add(io.wifi.starrailexpress.compat.tacz.TaczXm20Compat::createXm20Stack);
+            snowHunterItems.add(() -> io.wifi.starrailexpress.compat.tacz.TaczXm20Compat.createXm20AmmoStack(1));
             INITIAL_ITEMS_MAP.put(ModRoles.SNOW_HUNTER, snowHunterItems);
         }
         {

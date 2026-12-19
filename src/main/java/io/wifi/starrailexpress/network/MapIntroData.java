@@ -190,6 +190,8 @@ public final class MapIntroData {
             NoellesRolesConfig config) {
         JsonObject settings = childObject(root, "settings");
         boolean hasVoteConfig = voteEntry != null;
+        boolean sandstorm = boolValue(root, settings, "sandstormEnabled", false);
+        boolean blizzard = boolValue(root, settings, "bigsnowsnow", false);
         return new MapDisplayInfo(
                 id,
                 hasVoteConfig && voteEntry.displayName != null ? voteEntry.displayName : "",
@@ -210,7 +212,7 @@ public final class MapIntroData {
                 boolValue(settings, root, "meetingEnabled", false),
                 boolValue(settings, root, "meetingVoteEnabled", false),
                 boolValue(settings, root, "bellMeetingEnabled", false),
-                stringValue(settings, root, "mapStatusBar", "NONE"),
+                sandstorm ? "THIRST" : blizzard ? "WARMTH" : stringValue(root, settings, "mapStatusBar", "NONE"),
                 boolValue(settings, root, "canJump", false),
                 boolValue(settings, root, "canSimpleSwim", true),
                 boolValue(settings, root, "canUnderWater", true),
@@ -219,6 +221,8 @@ public final class MapIntroData {
                 boolValue(settings, root, "enableOxygenDrowning", false),
                 boolValue(settings, root, "snowEnabled", false),
                 boolValue(settings, root, "sandEnabled", false),
+                sandstorm,
+                blizzard,
                 boolValue(settings, root, "planeCrashEventEnabled", false),
                 boolValue(settings, root, "fogEnabled", true),
                 floatValue(settings, root, "fogEnd", 200.0f),

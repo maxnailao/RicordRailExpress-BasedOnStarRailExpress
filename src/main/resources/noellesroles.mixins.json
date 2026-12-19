@@ -113,7 +113,8 @@
     "roles.kalabiqiumiao.EntityPaperBoxMixin",
     "time_stop.DioSwimPoseMixin",
     "time_stop.ServerPacketBlocker",
-    "fake_steve.FakeSteveServerInputMixin"
+    "fake_steve.FakeSteveServerInputMixin",
+    "roles.snow_hunter.SnowHunterPronePoseMixin"
   ],
   "injectors": {
     "defaultRequire": 1
@@ -251,7 +252,13 @@
     "network.RoadRollerMovementMixin",
     "time_stop.RoadRollerPhysicsMixin",
     "client.roles.jidongzhe.JidongzheSlidePoseMixin",
-    "client.roles.skeleton.SkeletonDisguiseStatusMixin"
+    "client.roles.skeleton.SkeletonDisguiseStatusMixin",
+    "client.roles.snow_hunter.SnowHunterProneRenderMixin",
+    "client.roles.snow_hunter.SnowHunterProneModelMixin",
+    "client.roles.snow_hunter.SnowHunterProneItemLayerMixin",
+    "client.roles.snow_hunter.SnowHunterFirstPersonMixin",
+    "client.roles.snow_hunter.SnowHunterCamouflageRenderMixin",
+    "client.roles.snow_hunter.SnowHunterNoShadowMixin"
   ],
   "overwrites": {
     "requireAnnotations": true

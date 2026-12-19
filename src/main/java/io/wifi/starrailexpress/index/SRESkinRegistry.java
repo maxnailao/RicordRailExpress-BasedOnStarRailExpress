@@ -259,6 +259,12 @@ public final class SRESkinRegistry {
         // ═══════════════════════════════════════════════════════════════════
         registerSkin(SkinTypes.BOW, "bow_shenfa", QualityColor.UNBELIEVABLE); // 神罚（神话，带拉弓三档）
 
+        // ═══════════════════════════════════════════════════════════════════
+        // BACK（背饰）皮肤
+        // ═══════════════════════════════════════════════════════════════════
+        // 猫耳黑白女仆装（传说品质，仅限指令获取：/giveCS2box <玩家> skin back/back_cat_maid）
+        registerSkin(SkinTypes.BACK, "back_cat_maid", QualityColor.LEGENDARY);
+
         LOGGER.info("[SkinRegistry] 物品皮肤注册完成");
     }
 
