@@ -72,8 +72,8 @@ public class TMMItemTooltips {
 
     private static void addShopRoleTooltip(@NotNull ItemStack stack, List<Component> tooltip) {
         if (stack.isEmpty()) return;
-        List<SRERole> shop = ShopItemTooltipIndex.rolesFor(stack.getItem());
-        List<SRERole> start = ShopItemTooltipIndex.startingRolesFor(stack.getItem());
+        List<SRERole> shop = ShopItemTooltipIndex.rolesFor(stack);
+        List<SRERole> start = ShopItemTooltipIndex.startingRolesFor(stack);
         if (shop.isEmpty() && start.isEmpty()) return;
         if (!Screen.hasShiftDown()) {
             tooltip.add(Component.translatable("tooltip.starrailexpress.item.shift_more",
