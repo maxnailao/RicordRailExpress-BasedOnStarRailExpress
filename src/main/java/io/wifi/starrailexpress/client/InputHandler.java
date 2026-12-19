@@ -135,24 +135,33 @@ public class InputHandler {
         XingguangPoseManager.validateInspectAgainstHand(client.player);
 
         if (inspectKeybind.consumeClick()) {
-            if (client.player != null && client.screen == null
-                    && isLegacyQualityKnife(client.player, client.player.getMainHandItem())) {
-                if (LizhuangDaoManager.isLizhuangDao(client.player.getMainHandItem())) {
-                    // 礼装·碧玺检视：再按一次 H 退出
-                    if (LizhuangDaoManager.isInspecting()) {
-                        LizhuangDaoManager.notifyInspectEnded();
+            if (client.player != null && client.screen == null) {
+                ItemStack mainHand = client.player.getMainHandItem();
+                if (isLegacyQualityKnife(client.player, mainHand)) {
+                    if (LizhuangDaoManager.isLizhuangDao(mainHand)) {
+                        // 礼装·碧玺检视：再按一次 H 退出
+                        if (LizhuangDaoManager.isInspecting()) {
+                            LizhuangDaoManager.notifyInspectEnded();
+                        } else {
+                            LizhuangDaoManager.notifyInspectStarted();
+                        }
+                    } else if (XingguangPoseManager.isXinghongClaw(mainHand)) {
+                        // 爪子检视：再按一次 H 退出；动画接入前窗口标志已可打断切刀/被空挥与蓄力打断
+                        if (ClawFlipManager.isInspecting()) {
+                            ClawFlipManager.notifyInspectEnded();
+                        } else {
+                            ClawFlipManager.notifyInspectStarted();
+                        }
                     } else {
-                        LizhuangDaoManager.notifyInspectStarted();
+                        XingguangPoseManager.startInspect();
                     }
-                } else if (XingguangPoseManager.isXinghongClaw(client.player.getMainHandItem())) {
-                    // 爪子检视：再按一次 H 退出；动画接入前窗口标志已可打断切刀/被空挥与蓄力打断
-                    if (ClawFlipManager.isInspecting()) {
-                        ClawFlipManager.notifyInspectEnded();
+                } else if (XueyujihaiGunManager.isXueyuGun(client.player, mainHand)) {
+                    // 血狱棘骸检视：三连射 → 凑近棘龙 → 枪身剧抖 1.5s → 棘龙飞出绕 3 圈回巢
+                    if (XueyujihaiInspectAnimation.isActive()) {
+                        XueyujihaiInspectAnimation.stop();
                     } else {
-                        ClawFlipManager.notifyInspectStarted();
+                        XueyujihaiInspectAnimation.start();
                     }
-                } else {
-                    XingguangPoseManager.startInspect();
                 }
             }
         }

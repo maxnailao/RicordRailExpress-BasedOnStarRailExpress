@@ -855,6 +855,11 @@ public class SREClient implements ClientModInitializer {
                 if (!(entity instanceof Player shooter))
                     return;
 
+                // 任一枪械开火成功（含左键枪/自定义枪）都立即打断血狱棘骸检视
+                if (shooter == client.player && XueyujihaiInspectAnimation.isActive()) {
+                    XueyujihaiInspectAnimation.stop();
+                }
+
                 if (shooter.getId() == client.player.getId()
                         && client.options.getCameraType() == CameraType.FIRST_PERSON)
                     return;

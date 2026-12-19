@@ -135,16 +135,18 @@ public class HeldItemRendererMixin {
             io.wifi.starrailexpress.client.XueyujihaiGunManager.applyCam(poseStack);
         }
         // 星光分支与爪子/碧玺动画窗口照旧掐零摆臂；仅"爪子+奔跑持刀无窗口"保留原版跑步摆臂。
-        // 血狱棘骸只在切枪窗口掐摆臂，常驻持枪保留原版动作（开火/近战不丢 swing）。
+        // 血狱棘骸只在切枪/检视窗口掐摆臂，常驻持枪保留原版动作（开火/近战不丢 swing）。
+        boolean xueyuBusy = io.wifi.starrailexpress.client.XueyujihaiGunManager.drawActive()
+                || io.wifi.starrailexpress.client.XueyujihaiInspectAnimation.isActive();
         float swingArg;
-        if (xueyu && !io.wifi.starrailexpress.client.XueyujihaiGunManager.drawActive()) {
+        if (xueyu && !xueyuBusy) {
             swingArg = swingProgress;
         } else {
             swingArg = (clawFlip && !override && !ClawFlipManager.camActive())
                     ? swingProgress : 0.0F;
         }
-        // 血狱棘骸切枪期间掐掉原版抬枪（equipProgress），避免与自定义起手叠加成两段动作
-        float equipArg = (xueyu && io.wifi.starrailexpress.client.XueyujihaiGunManager.drawActive())
+        // 血狱棘骸切枪/检视期间掐掉原版抬枪（equipProgress），避免与自定义起手叠加成两段动作
+        float equipArg = (xueyu && xueyuBusy)
                 ? 0.0F : equippedProgress;
         original.call(player, partialTicks, pitch, hand, swingArg, stack, equipArg,
                 poseStack, buffer, packedLight);
