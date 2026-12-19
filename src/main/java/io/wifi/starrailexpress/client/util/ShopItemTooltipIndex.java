@@ -2,6 +2,7 @@ package io.wifi.starrailexpress.client.util;
 
 import io.wifi.starrailexpress.api.SRERole;
 import io.wifi.starrailexpress.api.TMMRoles;
+import io.wifi.starrailexpress.compat.tacz.TaczXm20Compat;
 import io.wifi.starrailexpress.game.ShopContent;
 import io.wifi.starrailexpress.util.ShopEntry;
 import net.minecraft.world.item.Item;
@@ -10,40 +11,57 @@ import net.minecraft.world.item.Items;
 import org.agmas.noellesroles.init.RoleInitialItems;
 import org.agmas.noellesroles.init.RoleShopHandler;
 import org.agmas.noellesroles.utils.RoleUtils;
+import org.jetbrains.annotations.Nullable;
 
 import java.util.ArrayList;
 import java.util.Comparator;
-import java.util.IdentityHashMap;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 
 /** Builds the client-side index used to show which roles sell or start with an item. */
 public final class ShopItemTooltipIndex {
+    private record IndexKey(Item item, @Nullable String variant) {}
+
     private static long builtVersion = -1;
-    private static Map<Item, List<SRERole>> shopRolesByItem = Map.of();
-    private static Map<Item, List<SRERole>> startRolesByItem = Map.of();
+    private static Map<IndexKey, List<SRERole>> shopRolesByKey = Map.of();
+    private static Map<IndexKey, List<SRERole>> startRolesByKey = Map.of();
 
     private ShopItemTooltipIndex() {}
 
+    public static List<SRERole> rolesFor(ItemStack stack) {
+        if (stack == null || stack.isEmpty() || stack.is(Items.AIR)) return List.of();
+        ensureBuilt();
+        return shopRolesByKey.getOrDefault(keyOf(stack), List.of());
+    }
+
+    public static List<SRERole> startingRolesFor(ItemStack stack) {
+        if (stack == null || stack.isEmpty() || stack.is(Items.AIR)) return List.of();
+        ensureBuilt();
+        return startRolesByKey.getOrDefault(keyOf(stack), List.of());
+    }
+
     public static List<SRERole> rolesFor(Item item) {
-        return lookup(item, shopRolesByItem, true);
+        if (item == null || item == Items.AIR) return List.of();
+        ensureBuilt();
+        return shopRolesByKey.getOrDefault(new IndexKey(item, null), List.of());
     }
 
     public static List<SRERole> startingRolesFor(Item item) {
-        return lookup(item, startRolesByItem, false);
-    }
-
-    private static List<SRERole> lookup(Item item, Map<Item, List<SRERole>> index, boolean shop) {
         if (item == null || item == Items.AIR) return List.of();
         ensureBuilt();
-        return index.getOrDefault(item, List.of());
+        return startRolesByKey.getOrDefault(new IndexKey(item, null), List.of());
+    }
+
+    private static IndexKey keyOf(ItemStack stack) {
+        return new IndexKey(stack.getItem(), TaczXm20Compat.getTaczVariantKey(stack));
     }
 
     private static void ensureBuilt() {
         long version = RoleShopHandler.shopVersion;
-        if (builtVersion == version && (!shopRolesByItem.isEmpty() || !startRolesByItem.isEmpty())) return;
-        Map<Item, List<SRERole>> shops = new IdentityHashMap<>();
-        Map<Item, List<SRERole>> starts = new IdentityHashMap<>();
+        if (builtVersion == version && (!shopRolesByKey.isEmpty() || !startRolesByKey.isEmpty())) return;
+        Map<IndexKey, List<SRERole>> shops = new HashMap<>();
+        Map<IndexKey, List<SRERole>> starts = new HashMap<>();
         for (SRERole role : TMMRoles.ROLES.values()) {
             if (role == null) continue;
             try {
@@ -59,18 +77,18 @@ public final class ShopItemTooltipIndex {
         }
         sort(shops);
         sort(starts);
-        shopRolesByItem = shops;
-        startRolesByItem = starts;
+        shopRolesByKey = shops;
+        startRolesByKey = starts;
         builtVersion = version;
     }
 
-    private static void add(Map<Item, List<SRERole>> index, ItemStack stack, SRERole role) {
+    private static void add(Map<IndexKey, List<SRERole>> index, ItemStack stack, SRERole role) {
         if (stack == null || stack.isEmpty() || stack.is(Items.AIR) || stack.is(Items.BARRIER)) return;
-        List<SRERole> roles = index.computeIfAbsent(stack.getItem(), ignored -> new ArrayList<>());
+        List<SRERole> roles = index.computeIfAbsent(keyOf(stack), ignored -> new ArrayList<>());
         if (!roles.contains(role)) roles.add(role);
     }
 
-    private static void sort(Map<Item, List<SRERole>> index) {
+    private static void sort(Map<IndexKey, List<SRERole>> index) {
         Comparator<SRERole> comparator = Comparator.comparing(role -> RoleUtils.getRoleName(role).getString(), String.CASE_INSENSITIVE_ORDER);
         index.values().forEach(list -> list.sort(comparator));
     }
