@@ -4,10 +4,12 @@ import cn.sh1rocu.tacz.api.LogicalSide;
 import com.tacz.guns.api.DefaultAssets;
 import com.tacz.guns.api.entity.IGunOperator;
 import com.tacz.guns.api.event.common.EntityHurtByGunEvent;
-import com.tacz.guns.api.event.common.GunFireEvent;
 import com.tacz.guns.api.event.common.GunReloadEvent;
 import com.tacz.guns.api.event.common.GunShootEvent;
 import com.tacz.guns.api.event.server.AmmoHitBlockEvent;
+import com.tacz.guns.api.event.server.GunSoundBroadcastEvent;
+import com.tacz.guns.api.item.IAmmo;
+import com.tacz.guns.api.item.IAmmoBox;
 import com.tacz.guns.api.item.IAttachment;
 import com.tacz.guns.api.item.IGun;
 import com.tacz.guns.api.item.attachment.AttachmentType;
@@ -16,6 +18,7 @@ import com.tacz.guns.api.item.builder.AttachmentItemBuilder;
 import com.tacz.guns.api.item.gun.FireMode;
 import com.tacz.guns.api.resource.ResourceManager;
 import com.tacz.guns.init.ModItems;
+import com.tacz.guns.sound.SoundManager;
 import io.wifi.starrailexpress.index.TMMSounds;
 import net.minecraft.sounds.SoundSource;
 import io.wifi.starrailexpress.SRE;
@@ -113,6 +116,25 @@ final class TaczXm20Bridge {
         }
         ResourceLocation gunId = gun.getGunId(stack);
         return TaczXm20Compat.XM20_GUN_ID.equals(gunId);
+    }
+
+    static String getTaczVariantKey(ItemStack stack) {
+        IGun gun = IGun.getIGunOrNull(stack);
+        if (gun != null) {
+            return "tacz:gun/" + gun.getGunId(stack);
+        }
+        IAmmo ammo = IAmmo.getIAmmoOrNull(stack);
+        if (ammo != null) {
+            return "tacz:ammo/" + ammo.getAmmoId(stack);
+        }
+        IAttachment attachment = IAttachment.getIAttachmentOrNull(stack);
+        if (attachment != null) {
+            return "tacz:attachment/" + attachment.getAttachmentId(stack);
+        }
+        if (stack.getItem() instanceof IAmmoBox ammoBox) {
+            return "tacz:ammo_box/" + ammoBox.getAmmoId(stack);
+        }
+        return null;
     }
 
     static boolean isAimingTaczXm20(Player player) {
@@ -309,37 +331,8 @@ final class TaczXm20Bridge {
             }
         });
 
-        // 2. 实际击发后：广播高可见度狙击曳光弹道，并施加雪原猎手/角色专属射击冷却
-        GunFireEvent.CALLBACK.register(event -> {
-            if (event.getLogicalSide() != LogicalSide.SERVER) {
-                return;
-            }
-            ItemStack gunStack = event.getGunItemStack();
-            if (!isTaczXm20(gunStack)) {
-                return;
-            }
-            if (!(event.getShooter() instanceof ServerPlayer player)) {
-                return;
-            }
-            // 广播狙击枪曳光弹道与墙面/玻璃命中特效（客户端以 XM-20 冰蓝狙击曳光样式渲染）
-            org.agmas.noellesroles.gunfx.GunTracers.broadcastSniper(player, null);
-            if (player.isCreative()) {
-                return;
-            }
-            int cooldownTicks = GameConstants.ITEM_COOLDOWNS.getOrDefault(TMMItems.XM_20, 80);
-            var game = SREGameWorldComponent.KEY.get(player.level());
-            if (game.isRole(player, ModRoles.SNOW_HUNTER)) {
-                var snowComp = ModComponents.SNOW_HUNTER.get(player);
-                cooldownTicks = (snowComp != null && snowComp.isSniperStance())
-                        ? SnowHunterPlayerComponent.SNIPER_STANCE_COOLDOWN_TICKS
-                        : SnowHunterPlayerComponent.NORMAL_SNIPER_COOLDOWN_TICKS;
-            } else if (game.isRole(player, ModRoles.LIQUIDATOR_LOOSE_END)) {
-                cooldownTicks = 20;
-            }
-            player.getCooldowns().addCooldown(gunStack.getItem(), cooldownTicks);
-        });
-
-        // 3. 命中实体：完整接入 RicordRailExpress 的击杀、50 格破盾与特殊目标规则
+        // 2. 命中实体：完整接入 RicordRailExpress 的击杀、50 格破盾、特殊目标与“命中才进冷却”规则
+        // （仅保留 TaCZ 原生冰蓝曳光弹道与弹孔，不再叠加 GunTracers 二次射线弹道；未命中任何目标时不进入枪械冷却）
         EntityHurtByGunEvent.PRE.register(event -> {
             if (event.getLogicalSide() != LogicalSide.SERVER) {
                 return;
@@ -362,6 +355,7 @@ final class TaczXm20Bridge {
 
             if (CuckooEggHandler.isEggInteraction(hitEntity) && hitEntity.distanceTo(player) < 200.0) {
                 CuckooEggHandler.tryBreakEggByAttacker(hitEntity, player);
+                applyXm20HitCooldown(player, false);
                 event.setCanceled(true);
                 return;
             }
@@ -372,6 +366,7 @@ final class TaczXm20Bridge {
                     dummy.clearShields();
                 }
                 TrainDummyCombat.applyLethal(dummy, player, GameConstants.DeathReasons.SNIPER_RIFLE);
+                applyXm20HitCooldown(player, false);
                 event.setCanceled(true);
                 return;
             }
@@ -379,6 +374,7 @@ final class TaczXm20Bridge {
             if (hitEntity instanceof CipherDroneEntity drone
                     && drone.distanceTo(player) < 200.0
                     && drone.shotByGun(player)) {
+                applyXm20HitCooldown(player, false);
                 event.setCanceled(true);
                 return;
             }
@@ -386,6 +382,7 @@ final class TaczXm20Bridge {
             if (hitEntity instanceof IllusionDecoyEntity illusionDecoy
                     && illusionDecoy.distanceTo(player) < 200.0) {
                 illusionDecoy.playerHurt(player);
+                applyXm20HitCooldown(player, false);
                 event.setCanceled(true);
                 return;
             }
@@ -425,10 +422,12 @@ final class TaczXm20Bridge {
                 }
 
                 GameUtils.killPlayer(target, true, player, GameConstants.DeathReasons.SNIPER_RIFLE);
+                applyXm20HitCooldown(player, true);
+                return;
+            }
 
-                if (!player.isCreative() && game.isRole(player, ModRoles.LIQUIDATOR_LOOSE_END)) {
-                    player.getCooldowns().addCooldown(ModItems.MODERN_KINETIC_GUN, 60);
-                }
+            if (hitEntity instanceof LivingEntity && hitEntity.distanceTo(player) < 200.0) {
+                applyXm20HitCooldown(player, false);
             }
         });
 
@@ -442,5 +441,34 @@ final class TaczXm20Bridge {
                 TrainTargetBlock.onHit(serverLevel, event.getHitResult().getBlockPos());
             }
         });
+
+        // 4. 全图狙击枪声：通过 TACZ-ForRicordRailExpress 公开事件将 XM-20 开火枪声切换为同维度全图广播（无需 Mixin）
+        GunSoundBroadcastEvent.CALLBACK.register(event -> {
+            if (!TaczXm20Compat.XM20_GUN_ID.equals(event.getGunId())) {
+                return;
+            }
+            if (SoundManager.SHOOT_3P_SOUND.equals(event.getSoundName())
+                    || SoundManager.SILENCE_3P_SOUND.equals(event.getSoundName())) {
+                event.setGlobal(true);
+            }
+        });
+    }
+
+    /** 仅在 XM-20 命中有效目标后施加射击冷却；未命中（空枪/打墙）不触发冷却。 */
+    private static void applyXm20HitCooldown(ServerPlayer player, boolean playerKill) {
+        if (player.isCreative()) {
+            return;
+        }
+        int cooldownTicks = GameConstants.ITEM_COOLDOWNS.getOrDefault(TMMItems.XM_20, 80);
+        var game = SREGameWorldComponent.KEY.get(player.level());
+        if (game.isRole(player, ModRoles.SNOW_HUNTER)) {
+            var snowComp = ModComponents.SNOW_HUNTER.get(player);
+            cooldownTicks = (snowComp != null && snowComp.isSniperStance())
+                    ? SnowHunterPlayerComponent.SNIPER_STANCE_COOLDOWN_TICKS
+                    : SnowHunterPlayerComponent.NORMAL_SNIPER_COOLDOWN_TICKS;
+        } else if (game.isRole(player, ModRoles.LIQUIDATOR_LOOSE_END)) {
+            cooldownTicks = playerKill ? 60 : 20;
+        }
+        player.getCooldowns().addCooldown(ModItems.MODERN_KINETIC_GUN, cooldownTicks);
     }
 }

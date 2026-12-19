@@ -1,15 +1,9 @@
 package org.agmas.noellesroles.client.hud;
 
 import com.mojang.blaze3d.systems.RenderSystem;
-import com.mojang.blaze3d.vertex.BufferBuilder;
-import com.mojang.blaze3d.vertex.BufferUploader;
-import com.mojang.blaze3d.vertex.DefaultVertexFormat;
-import com.mojang.blaze3d.vertex.Tesselator;
-import com.mojang.blaze3d.vertex.VertexFormat;
-import net.minecraft.client.renderer.GameRenderer;
+import com.mojang.blaze3d.vertex.VertexConsumer;
+import net.minecraft.client.renderer.RenderType;
 import org.joml.Matrix4f;
-import org.lwjgl.opengl.GL11;
-import org.lwjgl.opengl.GL14;
 import io.wifi.starrailexpress.SREClientConfig;
 import io.wifi.starrailexpress.index.TMMSounds;
 import net.minecraft.client.resources.sounds.SimpleSoundInstance;
@@ -30,6 +24,7 @@ import net.minecraft.client.resources.DefaultPlayerSkin;
 import net.minecraft.client.resources.PlayerSkin;
 import net.minecraft.network.chat.Component;
 import net.minecraft.util.Mth;
+import org.agmas.noellesroles.Noellesroles;
 import org.agmas.noellesroles.client.MomentMusicClient;
 import org.agmas.noellesroles.game.moment.MomentType;
 import org.agmas.noellesroles.packet.FinalDuelBannerS2CPacket;
@@ -58,9 +53,9 @@ public final class FinalDuelHud {
         }
     }
 
-    private record Side(UUID id, Label title, Label name) {
+    private record Side(PlayerSkin skin, Label title, Label name) {
         Side(Font font, String side, UUID id, String name) {
-            this(id, new Label(font, Component.translatable("event.noellesroles.final_duel.tag_" + side).getString()),
+            this(resolveSkin(id), new Label(font, Component.translatable("event.noellesroles.final_duel.tag_" + side).getString()),
                     new Label(font, clipName(font, name, 74)));
         }
     }
@@ -74,25 +69,52 @@ public final class FinalDuelHud {
 
     public static void register() {
         ClientPlayNetworking.registerGlobalReceiver(FinalDuelBannerS2CPacket.ID, (packet, context) ->
-                context.client().execute(() -> {
-                    MomentType track = MomentType.byOrdinal(packet.trackOrdinal());
-                    if (track == null || !track.isFinalDuel()) {
-                        return;
-                    }
-                    Font font = context.client().font;
-                    String song = Component.translatable("event.noellesroles.final_duel.subtitle",
-                            Component.translatable("event.noellesroles.final_duel." + track.id())).getString();
-                    banner = new BannerState(track, packet.hasDuelists(),
-                            new Side(font, "left", packet.leftUuid(), packet.leftName()),
-                            new Side(font, "right", packet.rightUuid(), packet.rightName()),
-                            new Label(font, "VS"), new Label(font, song), Util.getMillis());
-                    soundStage = 0;
-                    playSounds(context.client(), 0);
-                }));
+                context.client().execute(() -> start(context.client(), packet)));
         ClientPlayConnectionEvents.DISCONNECT.register((handler, client) -> client.execute(FinalDuelHud::clear));
         ClientWorldEvents.AFTER_CLIENT_WORLD_CHANGE.register((client, world) -> clear());
         OnGameFinishedClient.EVENT.register(FinalDuelHud::clear);
-        HudRenderCallback.EVENT.register((graphics, delta) -> render(graphics));
+        HudRenderCallback.EVENT.register((graphics, delta) -> {
+            if (banner == null) return;
+            try {
+                render(graphics, banner);
+            } catch (RuntimeException | LinkageError error) {
+                clear();
+                Noellesroles.LOGGER.warn("Skipped final duel banner after a rendering failure", error);
+            }
+        });
+    }
+
+    private static void start(Minecraft client, FinalDuelBannerS2CPacket packet) {
+        MomentType track = MomentType.byOrdinal(packet.trackOrdinal());
+        if (track == null || !track.isFinalDuel() || client.player == null) return;
+        try {
+            Font font = client.font;
+            String song = Component.translatable("event.noellesroles.final_duel.subtitle",
+                    Component.translatable("event.noellesroles.final_duel." + track.id())).getString();
+            banner = new BannerState(track, packet.hasDuelists(),
+                    new Side(font, "left", packet.leftUuid(), packet.leftName()),
+                    new Side(font, "right", packet.rightUuid(), packet.rightName()),
+                    new Label(font, "VS"), new Label(font, song), Util.getMillis());
+            soundStage = 0;
+            playSounds(client, 0);
+        } catch (RuntimeException | LinkageError error) {
+            clear();
+            Noellesroles.LOGGER.warn("Cannot start final duel banner", error);
+        }
+    }
+
+    private static PlayerSkin resolveSkin(UUID id) {
+        if (!FinalDuelBannerS2CPacket.EMPTY_UUID.equals(id)) {
+            try {
+                var connection = Minecraft.getInstance().getConnection();
+                PlayerInfo info = connection == null ? null : connection.getPlayerInfo(id);
+                PlayerSkin skin = info == null ? null : info.getSkin();
+                if (skin != null && skin.texture() != null) return skin;
+            } catch (RuntimeException | LinkageError error) {
+                Noellesroles.LOGGER.warn("Using default skin for final duel participant {}", id, error);
+            }
+        }
+        return DefaultPlayerSkin.get(id);
     }
 
     private static void clear() {
@@ -115,9 +137,7 @@ public final class FinalDuelHud {
         }
     }
 
-    private static void render(GuiGraphics g) {
-        BannerState state = banner;
-        if (state == null) return;
+    private static void render(GuiGraphics g, BannerState state) {
         Minecraft mc = Minecraft.getInstance();
         long elapsed = Util.getMillis() - state.startedAtMs();
         if (elapsed >= END || mc.player == null || MomentMusicClient.current() != state.track()) {
@@ -136,35 +156,21 @@ public final class FinalDuelHud {
         float exit = smooth((elapsed - EXIT) / (float) (END - EXIT));
         float hit = elapsed - SLASH_HIT;
         float shake = hit >= 0 && !SREClientConfig.instance().disableScreenShake ? 1.4F * (1 - unit(hit / 110)) : 0;
-        var shader = RenderSystem.getShader();
         float[] tint = RenderSystem.getShaderColor().clone();
-        boolean blend = GL11.glIsEnabled(GL11.GL_BLEND);
-        boolean depth = GL11.glIsEnabled(GL11.GL_DEPTH_TEST);
-        boolean cull = GL11.glIsEnabled(GL11.GL_CULL_FACE);
-        int src = GL11.glGetInteger(GL14.GL_BLEND_SRC_RGB);
-        int dst = GL11.glGetInteger(GL14.GL_BLEND_DST_RGB);
-        int srcAlpha = GL11.glGetInteger(GL14.GL_BLEND_SRC_ALPHA);
-        int dstAlpha = GL11.glGetInteger(GL14.GL_BLEND_DST_ALPHA);
         g.pose().pushPose();
         try {
             g.flush();
-            RenderSystem.setShaderColor(1, 1, 1, 1);
+            g.setColor(1, 1, 1, 1);
             Frame frame = new Frame(g, mc.font, elapsed, exit);
             frame.atmosphere(screenW, screenH, centerY, layoutScale);
             g.pose().translate(screenW * 0.5F, centerY, 0);
             g.pose().scale(layoutScale, layoutScale, 1);
             g.pose().translate(shake * Mth.sin(hit * .21F), shake * Mth.cos(hit * .21F), 0);
-            g.flush();
             frame.draw(state);
             g.flush();
         } finally {
             g.pose().popPose();
-            RenderSystem.setShaderColor(tint[0], tint[1], tint[2], tint[3]);
-            RenderSystem.setShader(() -> shader);
-            RenderSystem.blendFuncSeparate(src, dst, srcAlpha, dstAlpha);
-            if (cull) RenderSystem.enableCull(); else RenderSystem.disableCull();
-            if (depth) RenderSystem.enableDepthTest(); else RenderSystem.disableDepthTest();
-            if (blend) RenderSystem.enableBlend(); else RenderSystem.disableBlend();
+            g.setColor(tint[0], tint[1], tint[2], tint[3]);
         }
     }
 
@@ -174,7 +180,7 @@ public final class FinalDuelHud {
         final Font font;
         final float time, alpha, hit, panelAlpha, songAlpha, slide;
         Matrix4f matrix;
-        BufferBuilder buffer;
+        final VertexConsumer buffer;
 
         Frame(GuiGraphics g, Font font, float time, float exit) {
             this.g = g;
@@ -187,23 +193,7 @@ public final class FinalDuelHud {
             slide = -34 * (1 - easeOutQuint(hit / (OPEN - SLASH_HIT)))
                     + 4.5F * unit((time - OPEN) / (EXIT - OPEN)) - 8 * exit;
             matrix = g.pose().last().pose();
-        }
-
-        void begin() {
-            matrix = g.pose().last().pose();
-            RenderSystem.enableBlend();
-            RenderSystem.defaultBlendFunc();
-            RenderSystem.disableDepthTest();
-            RenderSystem.disableCull();
-            RenderSystem.setShader(GameRenderer::getPositionColorShader);
-            buffer = Tesselator.getInstance().begin(VertexFormat.Mode.QUADS, DefaultVertexFormat.POSITION_COLOR);
-        }
-
-        void end() {
-            BufferUploader.drawWithShader(buffer.buildOrThrow());
-            RenderSystem.enableCull();
-            RenderSystem.enableDepthTest();
-            RenderSystem.disableBlend();
+            buffer = g.bufferSource().getBuffer(RenderType.gui());
         }
 
         void vertex(float x, float y, int color) {
@@ -212,9 +202,16 @@ public final class FinalDuelHud {
 
         void band(float x, float y, float w, float h, float skew, int a, int b, int c, int d) {
             vertex(x, y, a);
-            vertex(x + w, y, b);
-            vertex(x + w + skew, y + h, c);
-            vertex(x + skew, y + h, d);
+            // 原版 GUI 会剔除背面，镜像的左右面板需要相反的顶点顺序。
+            if (w * h > 0) {
+                vertex(x + skew, y + h, d);
+                vertex(x + w + skew, y + h, c);
+                vertex(x + w, y, b);
+            } else {
+                vertex(x + w, y, b);
+                vertex(x + w + skew, y + h, c);
+                vertex(x + skew, y + h, d);
+            }
         }
 
         void bar(float x, float y, float w, float h, float skew, int color) {
@@ -222,8 +219,10 @@ public final class FinalDuelHud {
         }
 
         void line(float x, float y, float u, float v, float width, int a, int b) {
-            float k = width * 0.5F / Mth.sqrt((u-x)*(u-x) + (v-y)*(v-y));
-            float dx = (y-v)*k, dy = (u-x)*k;
+            float length = Mth.sqrt((u-x)*(u-x) + (v-y)*(v-y));
+            if (length == 0) return;
+            float k = width * 0.5F / length;
+            float dx = (v-y)*k, dy = (x-u)*k;
             vertex(x+dx, y+dy, a);
             vertex(x-dx, y-dy, a);
             vertex(u-dx, v-dy, b);
@@ -232,9 +231,9 @@ public final class FinalDuelHud {
 
         void diamond(float x, float y, float w, float h, int color) {
             vertex(x-w, y, color);
-            vertex(x, y-h, color);
-            vertex(x+w, y, color);
             vertex(x, y+h, color);
+            vertex(x+w, y, color);
+            vertex(x, y-h, color);
         }
 
         void fade(float x, float y, float width, float height, float skew, int color) {
@@ -243,7 +242,6 @@ public final class FinalDuelHud {
         }
 
         void atmosphere(int w, int h, float centerY, float scale) {
-            begin();
             float opacity = alpha * smooth(time / SLASH_HIT);
             int edge = Math.min(Math.round(h * .095F), 28);
             int dark = argb(0x050509, opacity * .70F);
@@ -266,12 +264,11 @@ public final class FinalDuelHud {
                 line(x, y, x - .22F * length, y + length, .85F + .1F * (i % 4),
                         SILVER, argb(SILVER, opacity * intensity));
             }
-            end();
         }
 
         void draw(BannerState state) {
             float vsSize = 1.05F + .4F * (1 - smooth(hit / 140));
-            begin();
+            matrix = g.pose().last().pose();
             if (panelAlpha > 0) {
                 panel(-1, state.hasDuelists());
                 panel(1, state.hasDuelists());
@@ -287,7 +284,7 @@ public final class FinalDuelHud {
                     }
                 }
             }
-            end();
+            g.flush();
             if (hit < 0) return;
             if (panelAlpha > 0 && hit >= 20) {
                 side(-1, state.hasDuelists(), state.left());
@@ -341,10 +338,6 @@ public final class FinalDuelHud {
             text(title, s * (24 + slide + title.width() * size / 2), -7, size, IVORY, panelAlpha);
             text(side.name(), s * (28 + slide + side.name().width() * .44F), 10, .88F, 0xBEB9C6, panelAlpha);
 
-            UUID id = side.id();
-            var connection = Minecraft.getInstance().getConnection();
-            PlayerInfo info = connection == null ? null : connection.getPlayerInfo(id);
-            PlayerSkin skin = info == null ? DefaultPlayerSkin.get(id) : info.getSkin();
             g.flush();
             g.pose().pushPose();
             try {
@@ -352,7 +345,7 @@ public final class FinalDuelHud {
                 RenderSystem.enableBlend();
                 RenderSystem.defaultBlendFunc();
                 RenderSystem.setShaderColor(1, 1, 1, panelAlpha);
-                PlayerFaceRenderer.draw(g, skin, -15, -15, 30);
+                PlayerFaceRenderer.draw(g, side.skin(), -15, -15, 30);
             } finally {
                 RenderSystem.setShaderColor(1, 1, 1, 1);
                 RenderSystem.disableBlend();

@@ -22,9 +22,9 @@
       ]
     },
     "speed": 320,
-    "gravity": 0.04,
+    "gravity": 0.0,
     "knockback": 0,
-    "friction": 0.01,
+    "friction": 0.0,
     "ignite": false,
     "pierce": 1
   },
@@ -80,11 +80,11 @@
     ]
   },
   "inaccuracy": {
-    "stand": 3.5,
-    "move": 5.0,
-    "sneak": 1.8,
-    "lie": 0.8,
-    "aim": 0.02
+    "stand": 0.0,
+    "move": 0.0,
+    "sneak": 0.0,
+    "lie": 0.0,
+    "aim": 0.0
   },
   "allow_attachment_types": [
     "scope"

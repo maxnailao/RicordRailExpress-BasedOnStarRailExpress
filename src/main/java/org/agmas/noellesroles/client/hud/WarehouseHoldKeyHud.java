@@ -237,7 +237,8 @@ public final class WarehouseHoldKeyHud {
         Screen fallback = vanillaScreen != null ? vanillaScreen : new InventoryScreen(mc.player);
 
         if (SREClient.isInLobby) {
-            mc.setScreen(fallback);
+            // 大厅短按 E 使用大厅主菜单，避免回退到原版背包而绕过大厅功能入口。
+            mc.setScreen(new MenuHubScreen());
             return;
         }
 

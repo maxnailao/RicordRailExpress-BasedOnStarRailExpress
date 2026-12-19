@@ -19,6 +19,20 @@ public record FinalDuelBannerS2CPacket(
     public static final int MAX_NAME_LENGTH = 64;
     public static final UUID EMPTY_UUID = new UUID(0L, 0L);
 
+    public FinalDuelBannerS2CPacket {
+        if (hasDuelists) {
+            leftName = boundedName(leftName);
+            rightName = boundedName(rightName);
+        }
+    }
+
+    // 编码在网络线程执行，不能依赖调用 send 时的异常处理。
+    private static String boundedName(String name) {
+        if (name.length() <= MAX_NAME_LENGTH) return name;
+        int end = Character.isHighSurrogate(name.charAt(MAX_NAME_LENGTH - 1)) ? MAX_NAME_LENGTH - 1 : MAX_NAME_LENGTH;
+        return name.substring(0, end);
+    }
+
     public static final Type<FinalDuelBannerS2CPacket> ID = new Type<>(
             Noellesroles.id("final_duel_banner"));
 

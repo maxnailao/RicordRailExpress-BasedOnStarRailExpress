@@ -35,6 +35,22 @@ public class GameMenuEntries {
     public record MenuEntry(Component label, Button.OnPress action) {
     }
 
+    private static Component gameplayTipsLabel() {
+        SREClientConfig config = SREClientConfig.instance();
+        boolean enabled = config == null || config.gameplayTipsEnabled;
+        return Component.translatable("screen.limited_inventory.menu.gameplay_tips."
+                + (enabled ? "disable" : "enable"));
+    }
+
+    private static void toggleGameplayTips() {
+        SREClientConfig config = SREClientConfig.instance();
+        if (config == null) {
+            return;
+        }
+        config.gameplayTipsEnabled = !config.gameplayTipsEnabled;
+        SREClientConfig.HANDLER.save();
+    }
+
     /**
      * 按权限构建便捷菜单的逻辑条目（不含位置）。右侧竖列与等待面板都基于这份列表生成按钮。
      */
@@ -82,6 +98,10 @@ public class GameMenuEntries {
                         toggleViewMenu.accept(false);
                     }));
         }
+        entries.add(new MenuEntry(gameplayTipsLabel(), (btn) -> {
+            toggleGameplayTips();
+            toggleViewMenu.accept(false);
+        }));
         if (minecraft.player.hasPermissions(2)) {
             // game_menu
             entries.add(new MenuEntry(
@@ -159,6 +179,10 @@ public class GameMenuEntries {
                         toggleViewMenu.accept(false);
                     }));
         }
+        entries.add(new MenuEntry(gameplayTipsLabel(), (btn) -> {
+            toggleGameplayTips();
+            toggleViewMenu.accept(false);
+        }));
         if (minecraft.player.hasPermissions(2)) {
             // game_menu
             entries.add(new MenuEntry(

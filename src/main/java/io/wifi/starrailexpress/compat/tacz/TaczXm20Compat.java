@@ -118,4 +118,15 @@ public final class TaczXm20Compat {
         }
         TaczXm20Bridge.handleServerScopeAction(player, gunStack, install, inSniperStance);
     }
+
+    /**
+     * 获取 TaCZ 多变体物品（枪械 / 弹药 / 配件 / 弹药盒）的唯一子标识键；
+     * 非 TaCZ 物品或未安装 TaCZ 时返回 {@code null}，用于区分共用同一基础 Item 的不同枪械/子弹/配件。
+     */
+    public static String getTaczVariantKey(ItemStack stack) {
+        if (stack == null || stack.isEmpty() || !isLoaded()) {
+            return null;
+        }
+        return TaczXm20Bridge.getTaczVariantKey(stack);
+    }
 }

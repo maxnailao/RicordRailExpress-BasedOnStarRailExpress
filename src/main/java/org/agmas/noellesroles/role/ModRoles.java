@@ -3511,7 +3511,7 @@ public class ModRoles {
             .setRoleData(org.agmas.noellesroles.game.roles.killer.jialekiller.JiaLeKillerRoleData::new)
             .setCanBeRandomedByOtherRoles(false)
             .setDefaultMax(1)
-            .setDefaultEnableChance(400)
+            .setDefaultEnableChance(4000)
             .setDefaultEnableNeededPlayerCount(8)
             .setCanSeeCoin(true);
 

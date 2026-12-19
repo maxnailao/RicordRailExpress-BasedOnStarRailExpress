@@ -1545,6 +1545,8 @@
   "screen.limited_inventory.menu.mod_settings": "列車模組設置",
   "screen.limited_inventory.menu.mod_settings_client": "列車客戶端選項",
   "screen.limited_inventory.menu.game_menu": "遊戲管理",
+  "screen.limited_inventory.menu.gameplay_tips.disable": "關閉新手提示",
+  "screen.limited_inventory.menu.gameplay_tips.enable": "開啟新手提示",
   "screen.limited_inventory.waiting.status": "等待遊戲開始…",
   "screen.limited_inventory.participation.joined": "是否參與遊戲：是",
   "screen.limited_inventory.participation.left": "是否參與遊戲：否",

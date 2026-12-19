@@ -86,6 +86,21 @@ public final class XueyujihaiGunOverlayRenderer {
                     .setOverlayState(RenderStateShard.OVERLAY)
                     .createCompositeState(true));
 
+    /**
+     * 检视红光特效层：纯顶点色（POSITION_COLOR）+ 加色混合 + 不写深度不测深度，
+     * 由代码直接画径向渐变发光圆盘（无需额外贴图），用于抖动红光闪耀与飞行时手枪间红光。
+     */
+    private static final RenderType GLOW_LAYER = RenderType.create("xueyu_red_glow",
+            DefaultVertexFormat.POSITION_COLOR, VertexFormat.Mode.TRIANGLES, 256, false, true,
+            RenderType.CompositeState.builder()
+                    .setShaderState(RenderStateShard.POSITION_COLOR_SHADER)
+                    .setTransparencyState(RenderStateShard.ADDITIVE_TRANSPARENCY)
+                    // 参与深度测试（枪模会写深度）：被枪体/宝石挡住的半面不会透出来，避免穿模
+                    .setDepthTestState(RenderStateShard.LEQUAL_DEPTH_TEST)
+                    .setWriteMaskState(RenderStateShard.COLOR_WRITE)
+                    .setCullState(RenderStateShard.NO_CULL)
+                    .createCompositeState(false));
+
     private static TubeMesh tubeMesh;
     private static boolean tubeMeshLoaded;
 
@@ -134,8 +149,121 @@ public final class XueyujihaiGunOverlayRenderer {
         renderTube(poseStack, buffer, light, fp);
         poseStack.popPose();
 
-        // 4) 枪口粒子最后画。
+        // 4) 枪口粒子。
         SREClient.handParticleManager.render(poseStack, buffer, light);
+
+        // 5) 检视红光特效：抖动时枪身红光闪耀 + 浮空时手与枪之间间歇红色闪光。
+        renderInspectGlow(poseStack, buffer, fp);
+    }
+
+    // ===== 检视红光特效 =====
+
+    /**
+     * 宝石外表面发光点（模型空间方块单位，模型像素 /16，略向外偏以贴合宝石表面）：
+     * 枪口凸面红晶（顶面）、尾心血晶（后表面）、左右侧心血晶（左右外侧面）。
+     */
+    private static final float[] GEM_POS = {
+            0.5000F, 0.7200F, -0.0340F,
+            0.5000F, 0.6510F, 0.8400F,
+            0.3850F, 0.6575F, 0.7430F,
+            0.6150F, 0.6575F, 0.7430F
+    };
+    /** 各宝石的发光半径（模型空间方块单位，按宝石实际大小）。 */
+    private static final float[] GEM_RADIUS = { 0.09F, 0.10F, 0.065F, 0.065F };
+    /** 各宝石的基础发光强度系数。 */
+    private static final float[] GEM_ALPHA = { 0.28F, 0.32F, 0.20F, 0.20F };
+
+    private static void renderInspectGlow(PoseStack poseStack, MultiBufferSource buffer, ItemTransform fp) {
+        // 只在宝石位置发光：模型空间绘制，随枪体抖动/浮空/自转一起运动。
+        boolean any = false;
+        for (int i = 0; i < 4; i++) {
+            if (XueyujihaiInspectAnimation.gemGlowIntensity(i) > 0.002F) {
+                any = true;
+                break;
+            }
+        }
+        if (!any) {
+            return;
+        }
+        poseStack.pushPose();
+        XueyujihaiGunManager.applyItem(poseStack);
+        fp.apply(false, poseStack);
+        VertexConsumer vc = buffer.getBuffer(GLOW_LAYER);
+        PoseStack.Pose pose = poseStack.last();
+        for (int i = 0; i < 4; i++) {
+            float intensity = XueyujihaiInspectAnimation.gemGlowIntensity(i);
+            if (intensity <= 0.002F) {
+                continue;
+            }
+            int p = i * 3;
+            addGlowSphere(pose, vc,
+                    GEM_POS[p], GEM_POS[p + 1], GEM_POS[p + 2],
+                    GEM_RADIUS[i], GEM_ALPHA[i] * intensity);
+        }
+        poseStack.popPose();
+        flush(buffer);
+    }
+
+    /**
+     * 在模型/底空间的宝石表面画两片正交的柔和径向光晕（深红渐变：外圈暗酒红 → 中圈血红 → 内芯深宝石红）。
+     * 多层颜色叠加让红色更有层次与深度，同时保持高透明度不刺眼。
+     */
+    private static void addGlowSphere(PoseStack.Pose pose, VertexConsumer vc,
+            float cx, float cy, float cz, float radius, float alpha) {
+        for (int plane = 0; plane < 2; plane++) {
+            addGlowDisc(pose, vc, cx, cy, cz, radius * 2.0F, 0.30F, 0.012F, 0.022F, alpha * 0.14F, plane);
+            addGlowDisc(pose, vc, cx, cy, cz, radius * 1.25F, 0.52F, 0.024F, 0.052F, alpha * 0.30F, plane);
+            addGlowDisc(pose, vc, cx, cy, cz, radius * 0.62F, 0.74F, 0.055F, 0.085F, alpha * 0.42F, plane);
+        }
+    }
+
+    /**
+     * 画一个平滑径向渐变发光圆盘（中心极淡、高斯式快速衰减到边缘完全透明），
+     * plane：0=XY 面向镜头，1=XZ，2=YZ。采用多环细分 + 32 段圆周，避免生硬光盘和棱角。
+     */
+    private static void addGlowDisc(PoseStack.Pose pose, VertexConsumer vc,
+            float cx, float cy, float cz, float radius,
+            float r, float g, float b, float alpha, int plane) {
+        final int segments = 32;
+        // 径向高斯近似衰减权重：越往外越透明
+        final float[] ringR = { 0.0F, 0.25F, 0.50F, 0.75F, 1.0F };
+        final float[] ringA = { 1.0F, 0.74F, 0.32F, 0.08F, 0.0F };
+        final int rings = ringR.length;
+        var mat = pose.pose();
+        for (int ri = 0; ri < rings - 1; ri++) {
+            float r0 = ringR[ri], r1 = ringR[ri + 1];
+            float a0 = ringA[ri] * alpha, a1 = ringA[ri + 1] * alpha;
+            for (int i = 0; i < segments; i++) {
+                float ang0 = (float) (i * Math.PI * 2.0D / segments);
+                float ang1 = (float) ((i + 1) * Math.PI * 2.0D / segments);
+                float c0 = (float) Math.cos(ang0), s0 = (float) Math.sin(ang0);
+                float c1 = (float) Math.cos(ang1), s1 = (float) Math.sin(ang1);
+                // 内环两点 + 外环两点
+                float x00, y00, z00, x01, y01, z01, x10, y10, z10, x11, y11, z11;
+                if (plane == 0) {
+                    x00 = cx + radius * r0 * c0; y00 = cy + radius * r0 * s0; z00 = cz;
+                    x01 = cx + radius * r0 * c1; y01 = cy + radius * r0 * s1; z01 = cz;
+                    x10 = cx + radius * r1 * c0; y10 = cy + radius * r1 * s0; z10 = cz;
+                    x11 = cx + radius * r1 * c1; y11 = cy + radius * r1 * s1; z11 = cz;
+                } else if (plane == 1) {
+                    x00 = cx + radius * r0 * c0; y00 = cy; z00 = cz + radius * r0 * s0;
+                    x01 = cx + radius * r0 * c1; y01 = cy; z01 = cz + radius * r0 * s1;
+                    x10 = cx + radius * r1 * c0; y10 = cy; z10 = cz + radius * r1 * s0;
+                    x11 = cx + radius * r1 * c1; y11 = cy; z11 = cz + radius * r1 * s1;
+                } else {
+                    x00 = cx; y00 = cy + radius * r0 * c0; z00 = cz + radius * r0 * s0;
+                    x01 = cx; y01 = cy + radius * r0 * c1; z01 = cz + radius * r0 * s1;
+                    x10 = cx; y10 = cy + radius * r1 * c0; z10 = cz + radius * r1 * s0;
+                    x11 = cx; y11 = cy + radius * r1 * c1; z11 = cz + radius * r1 * s1;
+                }
+                vc.addVertex(mat, x00, y00, z00).setColor(r, g, b, a0);
+                vc.addVertex(mat, x01, y01, z01).setColor(r, g, b, a0);
+                vc.addVertex(mat, x11, y11, z11).setColor(r, g, b, a1);
+                vc.addVertex(mat, x00, y00, z00).setColor(r, g, b, a0);
+                vc.addVertex(mat, x11, y11, z11).setColor(r, g, b, a1);
+                vc.addVertex(mat, x10, y10, z10).setColor(r, g, b, a1);
+            }
+        }
     }
 
     // ===== 渲染 =====
@@ -297,6 +425,23 @@ public final class XueyujihaiGunOverlayRenderer {
                 poseStack.translate(d[0] * unit, d[1] * unit, d[2] * unit);
             }
         }
+    }
+
+    /**
+     * 当前翅膀拍打相位信号（-1..1），直接采样 idle_animation 里主翼骨骼的当前角度。
+     * 供检视动画让整枪飞行的起伏/推进节奏与翅膀拍打同步。
+     */
+    public static float currentWingBeat() {
+        IdleAnimation anim = idleAnimation();
+        if (anim == null || anim.bones().length == 0) {
+            return 0.0F;
+        }
+        for (BoneModel bone : anim.bones()) {
+            if (bone.rotation() && bone.model().getPath().endsWith("_anim_0") && bone.rotKeys() != null) {
+                return sampleRotation(bone.rotKeys(), idleTime(anim)) / 14.0F;
+            }
+        }
+        return 0.0F;
     }
 
     private static float sampleRotation(RotKey[] keys, float time) {
