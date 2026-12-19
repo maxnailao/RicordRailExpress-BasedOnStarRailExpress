@@ -116,6 +116,7 @@
     "client.items.StickerItemRendererMixin",
     "client.items.XingguangArmPoseMixin",
     "client.items.XingguangHandRenderMixin",
+    "client.items.GunUseInterruptInspectMixin",
     "client.items.XingguangItemSpinMixin",
     "client.items.XingguangChargeThirdPersonMixin",
     "client.restrictions.ChatHudMixin",

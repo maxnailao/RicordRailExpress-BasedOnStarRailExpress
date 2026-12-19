@@ -93,7 +93,9 @@ public final class XueyujihaiGunManager {
             }
             if (!holding) {
                 drawRunning = false;
+                XueyujihaiInspectAnimation.stop();
             }
+            XueyujihaiInspectAnimation.tick(holding);
             prevHolding = holding;
         });
     }
@@ -102,6 +104,7 @@ public final class XueyujihaiGunManager {
         if (drawRunning) {
             return;
         }
+        XueyujihaiInspectAnimation.stop();
         drawRunning = true;
         drawStartNanos = System.nanoTime();
     }
@@ -161,42 +164,43 @@ public final class XueyujihaiGunManager {
         return 360.0F * easeInOutCubic(toss);
     }
 
-    /** 相机层：整体从右下抬起，绕拳枢轴，末帧归零。 */
+    /** 相机层：整体从右下抬起，绕拳枢轴，末帧归零；检视动作同样走相机层移动手 + 枪。 */
     public static void applyCam(PoseStack poseStack) {
-        if (!drawActive()) {
-            return;
+        if (drawActive()) {
+            float inv = 1.0F - easeOutCubic(drawProgress());
+            poseStack.translate(DRAW_CAM_X * inv, DRAW_CAM_Y * inv, DRAW_CAM_Z * inv);
+            poseStack.translate(CAM_PIVOT_X, CAM_PIVOT_Y, 0.0F);
+            poseStack.mulPose(Axis.XP.rotationDegrees(DRAW_CAM_RX * inv));
+            poseStack.mulPose(Axis.ZP.rotationDegrees(DRAW_CAM_RZ * inv));
+            poseStack.translate(-CAM_PIVOT_X, -CAM_PIVOT_Y, 0.0F);
         }
-        float inv = 1.0F - easeOutCubic(drawProgress());
-        poseStack.translate(DRAW_CAM_X * inv, DRAW_CAM_Y * inv, DRAW_CAM_Z * inv);
-        poseStack.translate(CAM_PIVOT_X, CAM_PIVOT_Y, 0.0F);
-        poseStack.mulPose(Axis.XP.rotationDegrees(DRAW_CAM_RX * inv));
-        poseStack.mulPose(Axis.ZP.rotationDegrees(DRAW_CAM_RZ * inv));
-        poseStack.translate(-CAM_PIVOT_X, -CAM_PIVOT_Y, 0.0F);
+        XueyujihaiInspectAnimation.applyCam(poseStack);
     }
 
     /**
      * 物品层：上抛 + 空中上下翻转。只作用于枪，手模不经过这里。
      * 上抛沿 Y（上）；翻转绕 X（左右横轴），看起来是枪口向上翻过去，而不是左右转。
+     * 检视的三枪后坐力与剧烈抖动同样只作用于枪。
      */
     public static void applyItem(PoseStack poseStack) {
-        if (!drawActive()) {
-            return;
-        }
-        float toss = tossProgress(drawProgress());
+        if (drawActive()) {
+            float toss = tossProgress(drawProgress());
 
-        // 垂直抛物线：toss=0/1 在手中，toss=0.5 最高。
-        float up = TOSS_HEIGHT * (float) Math.sin(Math.PI * toss);
-        if (up != 0.0F) {
-            poseStack.translate(0.0F, up, 0.0F);
-        }
+            // 垂直抛物线：toss=0/1 在手中，toss=0.5 最高。
+            float up = TOSS_HEIGHT * (float) Math.sin(Math.PI * toss);
+            if (up != 0.0F) {
+                poseStack.translate(0.0F, up, 0.0F);
+            }
 
-        // 绕左右横轴（X）做上下翻转，枢轴在握把落点。
-        float angle = flipDegrees(toss);
-        if (angle != 0.0F) {
-            poseStack.translate(0.0F, SPIN_PIVOT_Y, SPIN_PIVOT_Z);
-            poseStack.mulPose(Axis.XP.rotationDegrees(angle));
-            poseStack.translate(0.0F, -SPIN_PIVOT_Y, -SPIN_PIVOT_Z);
+            // 绕左右横轴（X）做上下翻转，枢轴在握把落点。
+            float angle = flipDegrees(toss);
+            if (angle != 0.0F) {
+                poseStack.translate(0.0F, SPIN_PIVOT_Y, SPIN_PIVOT_Z);
+                poseStack.mulPose(Axis.XP.rotationDegrees(angle));
+                poseStack.translate(0.0F, -SPIN_PIVOT_Y, -SPIN_PIVOT_Z);
+            }
         }
+        XueyujihaiInspectAnimation.applyItem(poseStack);
     }
 
     /** 手部握持曲度：上抛阶段张开 0.28，落回后逐渐攥紧到 0.92。 */
