@@ -182,6 +182,12 @@ public final class FinalDuelManager {
         return players;
     }
 
+    private static String bannerName(ServerPlayer player) {
+        String name = player.getDisplayName().getString();
+        // 称号过长时保留完整玩家名，避免截断后只剩称号。
+        return name.length() <= FinalDuelBannerS2CPacket.MAX_NAME_LENGTH ? name : player.getGameProfile().getName();
+    }
+
     private static FinalDuelBannerS2CPacket buildBannerPacket(ServerLevel level, MomentType track) {
         var game = SREGameWorldComponent.KEY.get(level);
         var alive = survivorPlayers(level, game);
@@ -206,9 +212,9 @@ public final class FinalDuelManager {
                     track.ordinal(),
                     true,
                     left.getUUID(),
-                    left.getDisplayName().getString(),
+                    bannerName(left),
                     right.getUUID(),
-                    right.getDisplayName().getString());
+                    bannerName(right));
         }
         return new FinalDuelBannerS2CPacket(
                 track.ordinal(),
