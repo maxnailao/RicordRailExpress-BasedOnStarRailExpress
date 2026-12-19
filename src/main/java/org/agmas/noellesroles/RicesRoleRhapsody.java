@@ -245,7 +245,7 @@ public class RicesRoleRhapsody implements ModInitializer {
     public static void onRoleAssigned(Player player, SRERole role) {
         // 重置玩家的技能冷却
         SREAbilityPlayerComponent abilityComponent = ModComponents.ABILITY.get(player);
-        abilityComponent.init();
+        abilityComponent.init(false);
 
         // ==================== 清除其他角色的组件状态 ====================
         // 当角色改变时，需要清除之前角色的组件状态

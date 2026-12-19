@@ -633,8 +633,8 @@ public final class ApocalypseManager {
         progress.digest = ticks(config().blackDigestSeconds);
         progress.sealed = false;
         progress.sealedLines = List.of();
+        // 转职事件已清空旧职业的统一和独立技能冷却，并将新状态发给本人。
         RoleUtils.changeRole(player, knight.role(), true, true, true);
-        SREAbilityPlayerComponent.KEY.get(player).resetAllCooldowns();
         knight.role().awaken(player);
         ApocalypseCombat.grantAwakeningShield(player);
         ApocalypseCombat.applyKnightSpeed(player);
