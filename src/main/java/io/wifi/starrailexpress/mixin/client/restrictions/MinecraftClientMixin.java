@@ -29,7 +29,8 @@ public abstract class MinecraftClientMixin {
         }
 
         if (SREClient.isInLobby) {
-            original.call(instance, screen);
+            // 大厅短按 E 打开大厅主菜单；长按逻辑已在上方由 WarehouseHoldKeyHud 接管。
+            original.call(instance, new MenuHubScreen());
             return;
         }
 

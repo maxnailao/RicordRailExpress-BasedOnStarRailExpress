@@ -1972,6 +1972,8 @@
   "screen.limited_inventory.button.participate.status": "当前状态：%s",
   "screen.limited_inventory.menu.backpack": "背包",
   "screen.limited_inventory.menu.game_menu": "游戏管理",
+  "screen.limited_inventory.menu.gameplay_tips.disable": "关闭新手提示",
+  "screen.limited_inventory.menu.gameplay_tips.enable": "开启新手提示",
   "screen.limited_inventory.menu.introduction": "职业介绍",
   "screen.limited_inventory.menu.loot_screen": "打开抽卡",
   "screen.limited_inventory.menu.mail_manage": "邮箱管理",

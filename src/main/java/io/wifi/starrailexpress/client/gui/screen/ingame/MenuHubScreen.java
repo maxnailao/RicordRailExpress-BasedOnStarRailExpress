@@ -180,7 +180,9 @@ public final class MenuHubScreen extends Screen {
 
     private String gameplayTipsLabel() {
         SREClientConfig config = SREClientConfig.instance();
-        return config != null && config.gameplayTipsEnabled ? "关闭新手提示" : "开启新手提示";
+        boolean enabled = config == null || config.gameplayTipsEnabled;
+        return I18n.get("screen.limited_inventory.menu.gameplay_tips."
+                + (enabled ? "disable" : "enable"));
     }
 
     private void toggleGameplayTips() {
