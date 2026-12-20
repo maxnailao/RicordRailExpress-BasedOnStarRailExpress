@@ -38,7 +38,10 @@ public abstract class LivingEntityRendererMixin<T extends LivingEntity, M extend
             float headYaw,
             float headPitch, Operation<Void> original,
             T livingEntity) {
-        boolean isPsycho = livingEntity instanceof Player player && SREPlayerPsychoComponent.KEY.get(player).getPsychoTicks() > 0;
+        boolean isPsycho = livingEntity instanceof Player player
+                && (SREPlayerPsychoComponent.KEY.get(player).getPsychoTicks() > 0
+                        || io.wifi.starrailexpress.util.PlayerPsychoSync.isBloodhoundFrenzy(player)
+                        || player.hasEffect(org.agmas.noellesroles.init.ModEffects.BLOODHOUND_FRENZY));
         boolean isItemRenderer = instance instanceof ItemInHandLayer<?, ?>;
         if (!isPsycho || isItemRenderer) {
             original.call(instance, matrixStack, vertexConsumerProvider, i, t, limbAngle, limbDistance, tickDelta, animationProgress, headYaw, headPitch);

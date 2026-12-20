@@ -1358,6 +1358,9 @@ public class ModEventsRegister {
         // 寻血猎犬：枪械特性（不掉枪概率 / 枪械冷却 / 用枪击杀奖励 / 疯魔巡警手枪永不掉枪）
         org.agmas.noellesroles.game.roles.killer.bloodhound.BloodhoundPlayerComponent.registerEvents();
 
+        // 荡索者：疯魔双枪击杀好人不掉枪
+        org.agmas.noellesroles.role.killer.ReconBotRole.registerEvents();
+
         PlayerStatsBeforeRefugee.beforeLoadFunc = (player) -> {
             ModComponents.DEATH_PENALTY.get(player).init();
         };

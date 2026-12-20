@@ -467,10 +467,12 @@ public class NoellesRolesConfig implements ConfigData {
     public int bloodhoundGunCooldownSeconds = 20;
     /** 寻血猎犬 - 用枪击杀一名玩家获得的金币总额 */
     public int bloodhoundGunKillReward = 150;
-    /** 寻血猎犬 - 开枪命中后不掉落枪械的概率（%）；80 表示 80% 保留枪、20% 掉枪 */
-    public int bloodhoundGunNoDropChance = 80;
+    /** 寻血猎犬 - 开枪命中后不掉落枪械的概率（%）；65 表示 65% 保留枪、35% 掉枪 */
+    public int bloodhoundGunNoDropChance = 65;
     /** 寻血猎犬 - 「狂野猎人」特殊疯魔持续时间（秒） */
     public int bloodhoundFrenzyDurationSeconds = 30;
+    /** 寻血猎犬 - 「狂野猎人」特殊疯魔购买冷却（秒） */
+    public int bloodhoundFrenzyCooldownSeconds = 90;
     /** 寻血猎犬 - 「狂野猎人」疯魔期间巡警手枪冷却（tick，20=1秒；130=6.5秒） */
     public int bloodhoundFrenzyPatrollerCooldownTicks = 130;
 

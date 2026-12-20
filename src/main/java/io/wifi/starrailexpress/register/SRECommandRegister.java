@@ -116,6 +116,7 @@ public class SRECommandRegister {
             io.wifi.starrailexpress.content.command.GiveMusicBoxCommand.register(dispatcher);
             io.wifi.starrailexpress.content.command.GiveCS2BoxCommand.register(dispatcher);
             io.wifi.starrailexpress.content.command.GiveCoinCommand.register(dispatcher);
+            io.wifi.starrailexpress.content.command.GiveShardCommand.register(dispatcher);
             // 称号管理（管理员发放 / 收回 / 列举）
             io.wifi.starrailexpress.content.command.TitleCommand.register(dispatcher);
             // 背饰穿脱管理指令（/sre:back 与 /maid，不写入仓库）

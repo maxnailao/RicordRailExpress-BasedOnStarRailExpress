@@ -109,6 +109,7 @@ public class BloodhoundPlayerComponent implements RoleComponent, ServerTickingCo
         revealedPlayers.clear();
         frenzyTicks = 0;
         inFrenzy = false;
+        io.wifi.starrailexpress.util.PlayerPsychoSync.setBloodhoundFrenzy(player, false);
         sync();
     }
 
@@ -279,6 +280,7 @@ public class BloodhoundPlayerComponent implements RoleComponent, ServerTickingCo
 
         this.frenzyTicks = duration;
         this.inFrenzy = true;
+        io.wifi.starrailexpress.util.PlayerPsychoSync.setBloodhoundFrenzy(sp, true);
         sync();
 
         // 触发「原版疯魔音乐」：+1 活跃疯魔数，客户端 AMBIENT_PSYCHO_DRONE 背景氛围随即全场响起
@@ -296,6 +298,7 @@ public class BloodhoundPlayerComponent implements RoleComponent, ServerTickingCo
         boolean wasActive = inFrenzy || frenzyTicks > 0;
         this.inFrenzy = false;
         this.frenzyTicks = 0;
+        io.wifi.starrailexpress.util.PlayerPsychoSync.setBloodhoundFrenzy(player, false);
         if (player instanceof ServerPlayer sp) {
             MCItemsUtils.clearItem(player, ModItems.PATROLLER_REVOLVER);
             sp.removeEffect(ModEffects.BLOODHOUND_FRENZY);
@@ -345,7 +348,7 @@ public class BloodhoundPlayerComponent implements RoleComponent, ServerTickingCo
 
 
     public static void registerEvents() {
-        // 开枪命中：按配置概率不掉落枪械（默认 80% 保留枪、20% 掉枪）
+        // 开枪命中：按配置概率不掉落枪械（默认 65% 保留枪、35% 掉枪）
         AllowShootRevolverDrop.EVENT.register((shooter, target) -> {
             if (!isBloodhound(shooter))
                 return TrueFalseResult.PASS;

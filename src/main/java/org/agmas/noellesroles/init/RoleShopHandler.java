@@ -2556,8 +2556,10 @@ public class RoleShopHandler {
                         }
                         boolean success = comp.startFrenzy();
                         if (success) {
-                            // 狂野猎人开启后冷却 90 秒
-                            player.getCooldowns().addCooldown(TMMItems.PSYCHO_MODE, 90 * 20);
+                            // 狂野猎人开启后冷却（默认 90 秒）
+                            player.getCooldowns().addCooldown(TMMItems.PSYCHO_MODE,
+                                    Math.max(0, org.agmas.noellesroles.config.NoellesRolesConfig.HANDLER.instance()
+                                            .bloodhoundFrenzyCooldownSeconds) * 20);
                         }
                         return success;
                     }
