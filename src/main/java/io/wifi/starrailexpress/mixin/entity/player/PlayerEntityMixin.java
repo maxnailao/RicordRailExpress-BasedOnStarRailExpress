@@ -110,6 +110,7 @@ public abstract class PlayerEntityMixin extends LivingEntity implements PlayerSt
     private void sre$defineHatSkinData(SynchedEntityData.Builder builder, CallbackInfo ci) {
         PlayerHatSync.define(builder);
         PlayerBackSync.define(builder);
+        io.wifi.starrailexpress.util.PlayerPsychoSync.define(builder);
     }
 
     @ModifyReturnValue(method = "getSpeed", at = @At("RETURN"))

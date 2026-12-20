@@ -5,8 +5,10 @@ import com.llamalad7.mixinextras.injector.wrapoperation.Operation;
 import com.mojang.blaze3d.vertex.PoseStack;
 import io.wifi.starrailexpress.SRE;
 import io.wifi.starrailexpress.api.SRERole;
+import io.wifi.starrailexpress.cca.SREPlayerPsychoComponent;
 import io.wifi.starrailexpress.client.SREClient;
 import io.wifi.starrailexpress.event.OnGettingPlayerSkin;
+import org.agmas.noellesroles.init.ModEffects;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.player.AbstractClientPlayer;
 import net.minecraft.client.renderer.MultiBufferSource;
@@ -14,6 +16,7 @@ import net.minecraft.client.renderer.entity.player.PlayerRenderer;
 import net.minecraft.client.resources.PlayerSkin;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.ResourceLocation;
+import net.minecraft.world.entity.player.Player;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
@@ -59,7 +62,7 @@ public class PlayerEntityRendererMixin {
             }
         }
         // 获取疯魔状态下职业皮肤
-        if (SREClient.PLAYER_PSYCHO_CACHE.getOrDefault(abstractClientPlayerEntity.getUUID(), false)) {
+        if (tmm$isPsychoVisual(abstractClientPlayerEntity)) {
             String suffix = isSLIM ? "_thin" : "";
             ResourceLocation texture = SRE.watheId("textures/entity/psycho" + suffix + ".png");
             if (role != null) {
@@ -76,7 +79,7 @@ public class PlayerEntityRendererMixin {
     @ModifyVariable(method = "renderHand", at = @At("STORE"), ordinal = 0)
     private ResourceLocation tmm$psychoArmTexture(ResourceLocation skinTexture) {
         Minecraft client = Minecraft.getInstance();
-        if (client.player != null && SREClient.localPlayerPsychoActive) {
+        if (client.player != null && (SREClient.localPlayerPsychoActive || tmm$isPsychoVisual(client.player))) {
             if (SREClient.gameComponent == null)
                 return skinTexture;
             var result = OnGettingPlayerSkin.EVENT.invoker().onGetSkin(client.player);
@@ -100,7 +103,7 @@ public class PlayerEntityRendererMixin {
                 }
             }
             // 获取疯魔状态下职业皮肤
-            if (SREClient.PLAYER_PSYCHO_CACHE.getOrDefault(client.player.getUUID(), false)) {
+            if (tmm$isPsychoVisual(client.player)) {
                 String suffix = isSLIM ? "_thin" : "";
                 ResourceLocation texture = SRE.watheId("textures/entity/psycho" + suffix + ".png");
                 if (role != null) {
@@ -113,5 +116,26 @@ public class PlayerEntityRendererMixin {
             }
         }
         return skinTexture;
+    }
+
+    /**
+     * 疯魔视觉判定：
+     * - 常规疯魔：玩家精神刻度 {@code psychoTicks > 0}（荡索者等职业走的就是这条，直接读组件避免缓存滞后）；
+     * - 寻血猎犬「狂野猎人」：自定义疯魔不占用精神刻度，以同步给所有客户端的灰白效果作为标记。
+     */
+    private static boolean tmm$isPsychoVisual(Player player) {
+        if (player == null) {
+            return false;
+        }
+        if (SREClient.PLAYER_PSYCHO_CACHE.getOrDefault(player.getUUID(), false)) {
+            return true;
+        }
+        if (io.wifi.starrailexpress.util.PlayerPsychoSync.isBloodhoundFrenzy(player)
+                || player.hasEffect(ModEffects.BLOODHOUND_FRENZY)) {
+            return true;
+        }
+        return SREPlayerPsychoComponent.KEY.maybeGet(player)
+                .map(component -> component.getPsychoTicks() > 0)
+                .orElse(false);
     }
 }

@@ -54,6 +54,9 @@ public final class TrainDummyWeapons {
         }
         if (stack.is(TMMItems.BAT) && !attacker.getCooldowns().isOnCooldown(TMMItems.BAT)
                 && attacker.getAttackStrengthScale(0.75F) >= 1.0F) {
+            // 与玩家目标一致：调用方会取消原版攻击，这里必须手动重置攻击冷却，
+            // 否则服务端攻速刻度永远满值，假人也会被无视冷却连敲。
+            attacker.resetAttackStrengthTicker();
             TrainDummyCombat.applyLethal(dummy, attacker, GameConstants.DeathReasons.BAT);
             attacker.level().playSound(null, attacker.blockPosition(), TMMSounds.ITEM_BAT_HIT, SoundSource.PLAYERS, 3.0F,
                     1.0F);

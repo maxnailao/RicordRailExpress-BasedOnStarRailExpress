@@ -36,6 +36,7 @@ import java.util.function.Supplier;
  * <p>不新增网络包：所有操作组装为已有服务端命令，权限由服务端校验（均要求权限 2）：
  * <ul>
  * <li>货币：{@code giveCoin <目标> add|set <数量>}（GiveCoinCommand，操作 CS2 仓库/每日商店货币）</li>
+ * <li>神话碎片：{@code giveShard <目标> add|set|take <数量>}（GiveShardCommand，操作 CS2 仓库神话碎片）</li>
  * <li>称号：{@code sre:title grant <玩家> #RRGGBB <pre|suf> <文本>}（TitleCommand）</li>
  * <li>卡牌：{@code sre:backpack grant <类型> <数量> <目标>}（BackpackGrantCommand）</li>
  * </ul>
@@ -46,6 +47,7 @@ public class AdminBackendScreen extends Screen {
 
     private EditBox targetBox;
     private EditBox moneyBox;
+    private EditBox shardBox;
     private EditBox titleTextBox;
     private EditBox cardCountBox;
     private EditBox announceTitleBox;
@@ -171,6 +173,7 @@ public class AdminBackendScreen extends Screen {
         // resize 后重建时保留已输入内容
         String keepTarget = targetBox == null ? "" : targetBox.getValue();
         String keepMoney = moneyBox == null ? "100" : moneyBox.getValue();
+        String keepShard = shardBox == null ? "150" : shardBox.getValue();
         String keepTitle = titleTextBox == null ? "" : titleTextBox.getValue();
         String keepCount = cardCountBox == null ? "1" : cardCountBox.getValue();
         String keepAnnTitle = announceTitleBox == null ? "" : announceTitleBox.getValue();
@@ -216,6 +219,26 @@ public class AdminBackendScreen extends Screen {
                 () -> performAction("giveCoin " + targetArg() + " add -"
                         + parseInt(moneyBox.getValue(), 100, 0, 10_000_000), "已扣除", true),
                 this::moneyValid, GOLD));
+        y += 34;
+
+        // ── 发放/设定/扣除神话碎片 ──
+        labels.add(new StaticLabel(cx, y, Component.literal("发放神话碎片（giveShard）").withStyle(ChatFormatting.BOLD), GOLD));
+        shardBox = makeBox(cx, y + 12, 90, keepShard, "数量", 8, s -> s.matches("\\d{0,8}"));
+        buttons.add(new UiButton(cx + 96, y + 12, 80, 16,
+                () -> Component.literal("发放神话碎片"),
+                () -> performAction("giveShard " + targetArg() + " add "
+                        + parseInt(shardBox.getValue(), 150, 0, 10_000_000), "已发放神话碎片", false),
+                this::shardValid, GREEN));
+        buttons.add(new UiButton(cx + 182, y + 12, 80, 16,
+                () -> Component.literal("设定神话碎片"),
+                () -> performAction("giveShard " + targetArg() + " set "
+                        + parseInt(shardBox.getValue(), 150, 0, 10_000_000), "已设定神话碎片", false),
+                this::shardValid, RED));
+        buttons.add(new UiButton(cx + 268, y + 12, 80, 16,
+                () -> Component.literal("扣除神话碎片"),
+                () -> performAction("giveShard " + targetArg() + " take "
+                        + parseInt(shardBox.getValue(), 150, 0, 10_000_000), "已扣除神话碎片", false),
+                this::shardValid, GOLD));
         y += 34;
 
         // ── 给予皮肤（指定玩家：类型 + 皮肤ID，可"选皮肤"快捷回填） ──
@@ -654,6 +677,10 @@ public class AdminBackendScreen extends Screen {
 
     private boolean moneyValid() {
         return targetArg() != null && moneyBox != null && !moneyBox.getValue().trim().isEmpty();
+    }
+
+    private boolean shardValid() {
+        return targetArg() != null && shardBox != null && !shardBox.getValue().trim().isEmpty();
     }
 
     private boolean titleValid() {
