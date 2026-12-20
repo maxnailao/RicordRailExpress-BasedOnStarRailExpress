@@ -8,6 +8,7 @@ import com.mojang.blaze3d.vertex.VertexFormat;
 import io.wifi.starrailexpress.client.SREClient;
 import net.fabricmc.fabric.api.client.rendering.v1.WorldRenderContext;
 import net.fabricmc.fabric.api.client.rendering.v1.WorldRenderEvents;
+import net.minecraft.client.Minecraft;
 import net.minecraft.client.multiplayer.ClientLevel;
 import net.minecraft.client.renderer.MultiBufferSource;
 import net.minecraft.client.renderer.RenderStateShard;
@@ -16,18 +17,29 @@ import net.minecraft.util.Mth;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.phys.Vec3;
 
+import org.agmas.noellesroles.game.apocalypse.HookPhase;
+
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 
 public final class ApocalypseWorldRenderer {
-    enum Kind { AWAKENING, SLASH, PULSE, DEVOUR, DIGEST, REAP, RAGE }
+    enum Kind { AWAKENING, SLASH, PULSE, DEVOUR, DIGEST, REAP, RAGE, SOULBURN }
 
     private static final int WHITE = 0xFFF7FDFF;
     private static final int GOLD = 0xFFFFCC68;
     private static final int VOID = 0xFF482078;
     private static final int SEGMENTS = 40;
+
+    private static final RenderType DARK_SOLID = RenderType.create("apocalypse_dark_iron", DefaultVertexFormat.POSITION_COLOR,
+            VertexFormat.Mode.QUADS, 16_384, false, false, RenderType.CompositeState.builder()
+                    .setShaderState(RenderStateShard.POSITION_COLOR_SHADER)
+                    .setTransparencyState(RenderStateShard.TRANSLUCENT_TRANSPARENCY)
+                    .setOutputState(RenderStateShard.WEATHER_TARGET)
+                    .setWriteMaskState(RenderStateShard.COLOR_WRITE)
+                    .setCullState(RenderStateShard.NO_CULL)
+                    .createCompositeState(false));
 
     // Reuse lightning's additive blend and keep depth testing without writing depth into other translucent effects.
     private static final RenderType GLOW = RenderType.create("apocalypse_glow", DefaultVertexFormat.POSITION_COLOR,
@@ -55,6 +67,7 @@ public final class ApocalypseWorldRenderer {
 
     static void useLevel(ClientLevel level) {
         if (world == level) return;
+        hooks.clear();
         effects.clear();
         mists.clear();
         famineAuras.clear();
@@ -63,6 +76,8 @@ public final class ApocalypseWorldRenderer {
 
     static void tick(ClientLevel level) {
         long time = level.getGameTime();
+        hooks.values().removeIf(hook -> time >= hook.start + hook.duration);
+        for (HookVisual hook : hooks.values()) ApocalypseParticles.tickHook(level, hook, time - hook.start);
         effects.removeIf(effect -> time >= effect.start() + effect.duration());
         mists.values().removeIf(zone -> time >= zone.until());
         famineAuras.values().removeIf(zone -> time >= zone.until());
@@ -90,18 +105,22 @@ public final class ApocalypseWorldRenderer {
     private static void render(WorldRenderContext context) {
         if (world == null || world != context.world() || context.matrixStack() == null
                 || SREClient.gameComponent == null || !SREClient.gameComponent.isRunning()
-                || effects.isEmpty() && mists.isEmpty() && famineAuras.isEmpty()) return;
+                || hooks.isEmpty() && effects.isEmpty() && mists.isEmpty() && famineAuras.isEmpty()) return;
         Vec3 camera = context.camera().getPosition();
         PoseStack matrices = context.matrixStack();
         float partial = context.tickCounter().getGameTimeDeltaPartialTick(false);
         long ticks = world.getGameTime();
         float rotation = (ticks % 4800 + partial) * (Mth.TWO_PI / 120F);
+        renderHooks(matrices, camera, partial, DARK_SOLID);
+        BUFFER.endBatch(DARK_SOLID);
+        renderHooks(matrices, camera, partial, GLOW);
         var vertices = BUFFER.getBuffer(GLOW);
         var mesh = new Mesh(matrices.last(), vertices);
         for (Effect effect : effects) {
             float age = ticks - effect.start() + partial;
             if (age < 0 || age >= effect.duration()) continue;
-            Vec3 origin = effect.kind() == Kind.RAGE ? follow(effect.entityId(), partial, effect.origin()) : effect.origin();
+            Vec3 origin = effect.kind() == Kind.RAGE || effect.kind() == Kind.SOULBURN
+                    ? follow(effect.entityId(), partial, effect.origin()) : effect.origin();
             if (origin.distanceToSqr(camera) > 88 * 88) continue;
             matrices.pushPose();
             try {
@@ -118,6 +137,7 @@ public final class ApocalypseWorldRenderer {
                     case REAP -> reap(mesh, follow(effect.entityId(), partial, effect.target()).subtract(origin),
                             camera.subtract(origin), color, life);
                     case RAGE -> rage(mesh, color, age, life);
+                    case SOULBURN -> soulburn(mesh, color, age, life);
                 }
             } finally {
                 matrices.popPose();
@@ -211,14 +231,15 @@ public final class ApocalypseWorldRenderer {
         float facing = (effect.angleOrRadius() + 90F) * Mth.DEG_TO_RAD;
         float fade = (1F - life) * (1F - life);
         float halfArc = 80F * Mth.DEG_TO_RAD;
-        double reach = 1.95 + life * 1.65;
+        boolean pale = effect.knight() == 3;
+        double reach = pale ? 2.55 + life * 1.95 : 1.95 + life * 1.65;
         double slope = red ? -0.73 : 0.12;
         for (int i = 0; i < 24; i++) {
             float a = i / 24F;
             float b = (i + 1) / 24F;
             slashSegment(mesh, facing, halfArc, slope, reach, life, a, b, color, fade, 0.62, 0);
             slashSegment(mesh, facing, halfArc, slope, reach - 0.10, life, a, b,
-                    red ? GOLD : WHITE, fade * 0.78F, 0.19, 0.03);
+                    red ? GOLD : WHITE, fade * (pale ? 0.96F : 0.78F), pale ? 0.26 : 0.19, 0.03);
             if (!red) {
                 slashSegment(mesh, facing - 0.16F, halfArc, slope, reach - 0.29, life, a, b, color,
                         fade * 0.47F, 0.18, 0.22 + life * 0.72);
@@ -297,6 +318,237 @@ public final class ApocalypseWorldRenderer {
         mesh.wall(Vec3.ZERO, radius * 0.92, radius, 0.13, 0.95 * fade, 0F, SEGMENTS, color, fade * 0.79F, 0F);
         mesh.ring(Vec3.ZERO, radius, 0.12, 0.10, 0F, SEGMENTS, GOLD, 0.86F * fade);
         orbitMarks(mesh, radius * 0.86, 0.26, life * -1.5F, 12, color, fade);
+    }
+
+    private static final int IRON = 0x131A22, STEEL = 0x2D424F, CYAN = 0x74F4E6, CORE = 0xF5FFFF;
+    private static final Vec3 UP = new Vec3(0, 1, 0);
+    private static final Map<Integer, HookVisual> hooks = new HashMap<>();
+
+    record HookVisual(HookPhase phase, int caster, int victim, Vec3 launch, Vec3 point, Vec3 direction,
+                      float range, float latch, float pull, long start, int duration) {
+        Vec3 origin(float partial) {
+            Entity entity = world.getEntity(caster);
+            if (entity == null) return launch;
+            Vec3 look = entity.getViewVector(partial);
+            Vec3 right = look.cross(UP).normalize();
+            if (right.lengthSqr() < 0.5) right = Vec3.directionFromRotation(0, entity.getYRot()).cross(UP).normalize();
+            Minecraft client = Minecraft.getInstance();
+            if (entity == client.player && client.options.getCameraType().isFirstPerson()) {
+                return entity.getEyePosition(partial).add(right.scale(0.36))
+                        .add(right.cross(look).normalize().scale(-0.24)).add(look.scale(0.58));
+            }
+            return entity.getPosition(partial).add(0, entity.getBbHeight() * 0.62, 0)
+                    .add(right.scale(0.42)).add(look.scale(0.45));
+        }
+
+        Vec3 tip(float age, float partial, Vec3 origin) {
+            return switch (phase) {
+                case EXTEND -> {
+                    Vec3 head = launch.add(direction.scale(Math.min(range, age * HookPhase.STEP)));
+                    // 从武器位起飞，避免首帧钩爪落在第一人称相机内。
+                    yield origin.lerp(head, Mth.clamp(age * 2, 0, 1));
+                }
+                case LATCH_PULL -> {
+                    Entity target = world.getEntity(victim);
+                    yield target == null ? point : target.getPosition(partial).add(0, target.getBbHeight() * 0.54, 0);
+                }
+                case RELEASE_HIT -> point;
+                case RETRACT_WALL, RETRACT_MISS -> {
+                    float delay = phase == HookPhase.RETRACT_MISS ? 2 : 0;
+                    float t = Mth.clamp((age - delay) / (duration - delay), 0F, 1F);
+                    yield point.add(0, -0.095 * Math.min(delay, age), 0).lerp(origin, t * t * (3 - 2 * t));
+                }
+            };
+        }
+    }
+
+    static HookVisual updateHook(Vec3 point, int duration, float[] params) {
+        int id = (int) params[0];
+        HookPhase phase = HookPhase.values()[(int) params[1]];
+        HookVisual prior = hooks.get(id);
+        boolean launch = phase == HookPhase.EXTEND;
+        HookVisual hook = new HookVisual(phase, (int) params[2], (int) params[3],
+                launch || prior == null ? point : prior.launch, point,
+                launch ? new Vec3(params[4], params[5], params[6]) : Vec3.ZERO,
+                params[7], params[4], params[5], world.getGameTime(), duration);
+        hooks.put(id, hook);
+        return hook;
+    }
+
+    private static void renderHooks(PoseStack matrices, Vec3 camera, float partial, RenderType layer) {
+        if (hooks.isEmpty()) return;
+        var vertices = BUFFER.getBuffer(layer);
+        for (HookVisual hook : hooks.values()) {
+            float age = world.getGameTime() - hook.start + partial;
+            if (age < 0 || age >= hook.duration) continue;
+            Vec3 origin = hook.origin(partial);
+            if (origin.distanceToSqr(camera) > 88 * 88) continue;
+            Vec3 end = hook.tip(age, partial, origin).subtract(origin);
+            if (end.lengthSqr() < 0.004) continue;
+            matrices.pushPose();
+            try {
+                moveToCamera(matrices, origin, camera);
+                new ChainMesh(new Mesh(matrices.last(), vertices), camera.subtract(origin), layer == GLOW)
+                        .draw(hook, end, age);
+            } finally {
+                matrices.popPose();
+            }
+        }
+    }
+
+    private record ChainMesh(Mesh mesh, Vec3 camera, boolean glow) {
+        void draw(HookVisual hook, Vec3 end, float age) {
+            double length = end.length();
+            Vec3 axis = end.normalize();
+            Vec3 right = axis.cross(Math.abs(axis.y) > 0.98 ? new Vec3(1, 0, 0) : UP).normalize();
+            Vec3 up = right.cross(axis);
+            boolean flying = hook.phase == HookPhase.EXTEND;
+            boolean caught = hook.phase == HookPhase.LATCH_PULL;
+            boolean release = hook.phase == HookPhase.RELEASE_HIT;
+            float life = age / hook.duration;
+            float fade = release ? (1 - life) * (1 - life) : 1;
+            double reel = caught ? Math.max(0, age - hook.latch) * 1.35 : 0;
+            int count = Mth.clamp(Mth.ceil(length / 0.38), 1, 128);
+            Vec3 last = Vec3.ZERO;
+            for (int i = 1; i <= count; i++) {
+                float t = (float) i / count;
+                double envelope = Mth.sin(t * Mth.PI) * Math.min(length, 1);
+                Vec3 point = end.scale(t);
+                if (flying) {
+                    double whip = Mth.sin(t * Mth.PI * 2.2F - age * 1.45F) * 0.31 * (1 - life);
+                    point = point.add(right.scale(whip * envelope)).add(0, -0.10 * envelope, 0);
+                } else if (caught && age < hook.latch) {
+                    point = point.add(right.scale(0.018 * envelope * Mth.sin(age * 11)));
+                } else if (!caught && !release) {
+                    point = point.add(0, -0.48 * envelope * (1 - life), 0);
+                }
+                if (glow) mesh.beam(last, point, camera, 0.009, CYAN, fade * 0.46F);
+                Vec3 along = point.subtract(last);
+                double shift = reel - Math.floor(reel);
+                Vec3 center = last.lerp(point, 0.5 - shift);
+                if (release) center = center.add(up.scale((i % 2 == 0 ? 1 : -1) * life * 0.6));
+                double size = Math.min(1, length / 0.38);
+                double handScale = i == 1 ? Math.max(0, 1 - 2 * shift) : 1;
+                if (handScale > 0) link(center, along, right, i + (int) reel, size * handScale, fade);
+                if (i == count && shift > 0.5) {
+                    link(last.lerp(point, 1.5 - shift), along, right, i + 1 + (int) reel,
+                            size * (2 * shift - 1), fade);
+                }
+                last = point;
+            }
+            float spin = flying ? age * 2.9F : 0.45F;
+            Vec3 radial = up.scale(Mth.cos(spin)).add(right.scale(Mth.sin(spin)));
+            if (camera.distanceToSqr(end) > 0.16) claw(end, axis, radial, fade);
+            if (caught || release) {
+                double radius = release ? 0.62 + life * 0.83
+                        : 0.62 + 0.53 * Math.pow(Math.max(0, 1 - age / hook.latch), 3);
+                for (int sign = -1; sign <= 1; sign += 2) {
+                    shackle(end, sign, radius, release ? life : 0, fade);
+                    if (caught && glow) strand(end, right.scale(sign), age);
+                }
+            }
+        }
+
+        void link(Vec3 center, Vec3 tangent, Vec3 side, int index, double scale, float fade) {
+            Vec3 axis = tangent.normalize();
+            Vec3 normal = axis.cross(side).normalize();
+            Vec3 span = (index & 1) == 0 ? normal.cross(axis) : normal;
+            Vec3 half = axis.scale(0.235 * scale);
+            Vec3 width = span.scale(0.092 * scale);
+            Vec3 a = center.subtract(half).subtract(width), b = center.add(half).subtract(width);
+            Vec3 c = center.add(half).add(width), d = center.subtract(half).add(width);
+            if (glow) {
+                mesh.beam(a, b, camera, 0.006 * scale, CYAN, 0.42F * fade);
+                mesh.beam(c, d, camera, 0.005 * scale, theme(3), 0.36F * fade);
+                return;
+            }
+            Vec3 depth = axis.cross(span).scale(0.027 * scale);
+            Vec3 rim = span.scale(0.029 * scale), cap = axis.scale(0.029 * scale);
+            bar(a, b, rim, depth, fade);
+            bar(b, c, cap, depth, fade);
+            bar(c, d, rim, depth, fade);
+            bar(d, a, cap, depth, fade);
+        }
+
+        void bar(Vec3 a, Vec3 b, Vec3 width, Vec3 depth, float fade) {
+            Vec3 u = width.add(depth), v = width.subtract(depth);
+            float alpha = 0.93F * fade;
+            mesh.quad(a.add(u), b.add(u), b.add(v), a.add(v), STEEL, IRON, alpha, alpha);
+            mesh.quad(a.add(v), b.add(v), b.subtract(u), a.subtract(u), IRON, STEEL, alpha, alpha);
+            mesh.quad(a.subtract(u), b.subtract(u), b.subtract(v), a.subtract(v), STEEL, IRON, alpha, alpha);
+            mesh.quad(a.subtract(v), b.subtract(v), b.add(u), a.add(u), IRON, STEEL, alpha, alpha);
+        }
+
+        void claw(Vec3 tip, Vec3 axis, Vec3 radial, float fade) {
+            Vec3 depth = axis.cross(radial).scale(0.042);
+            Vec3 base = tip.subtract(axis.scale(0.42));
+            Vec3 bend = tip.add(axis.scale(0.27)).add(radial.scale(0.04));
+            Vec3 fang = tip.subtract(axis.scale(0.19)).add(radial.scale(0.35));
+            Vec3 last = base;
+            for (int i = 1; i <= 10; i++) {
+                float t = i / 10F;
+                Vec3 next = bezier(base, bend, fang, t);
+                Vec3 edge = next.subtract(last).cross(depth).normalize().scale(0.09 * (1 - t * t));
+                if (glow) {
+                    mesh.beam(last.add(edge), next.add(edge), camera, 0.016, CYAN, fade);
+                    mesh.beam(last.add(edge), next.add(edge), camera, 0.005, CORE, fade);
+                } else bar(last, next, edge, depth.scale(1 - 0.9 * t), fade);
+                last = next;
+            }
+            Vec3 barb = base.add(axis.scale(0.15)).subtract(radial.scale(0.16));
+            if (glow) mesh.beam(tip, barb, camera, 0.011, CYAN, fade);
+            else bar(tip, barb, radial.scale(0.04), depth, fade);
+        }
+
+        void shackle(Vec3 center, int sign, double radius, float scatter, float fade) {
+            double angle = Math.toRadians(40 * sign);
+            Vec3 slope = new Vec3(0, Math.sin(angle), Math.cos(angle));
+            Vec3 normal = new Vec3(0, Math.cos(angle), -Math.sin(angle));
+            int count = 16;
+            Vec3 last = center.add(radius, 0, 0);
+            for (int i = 1; i <= count; i++) {
+                float a = i * Mth.TWO_PI / count;
+                Vec3 next = center.add(radius * Mth.cos(a), 0, 0).add(slope.scale(radius * Mth.sin(a)));
+                Vec3 middle = last.lerp(next, 0.5).add(normal.scale(scatter * (i % 3 - 1) * 0.65));
+                link(middle, next.subtract(last), normal, i, radius / 0.97 * (1 - scatter), fade);
+                if (glow) mesh.beam(last, next, camera, 0.012, CYAN, 0.72F * fade);
+                last = next;
+            }
+        }
+
+        void strand(Vec3 end, Vec3 side, float age) {
+            Vec3 bend = end.scale(0.5).add(side.scale(0.58 + 0.16 * Mth.sin(age))).add(0, 0.65, 0);
+            Vec3 last = end;
+            for (int i = 1; i <= 20; i++) {
+                float t = i / 20F;
+                Vec3 point = bezier(end, bend, Vec3.ZERO, t);
+                float pulse = 0.32F + 0.17F * Mth.cos(14 * t - age * 1.9F);
+                mesh.beam(last, point, camera, 0.018 * Mth.sin(t * Mth.PI),
+                        Mth.color(0.455F + 0.505F * t, 0.957F + 0.043F * t, 0.902F + 0.098F * t), pulse);
+                last = point;
+            }
+        }
+    }
+
+    private static void soulburn(Mesh mesh, int color, float age, float life) {
+        float fade = 1 - life * life;
+        mesh.ring(Vec3.ZERO, 1.32, 0.11, 0.045, age * 0.17F, 4, color, fade);
+        mesh.ring(Vec3.ZERO, 1.04, 0.06, 0.065, -age * 0.21F, 4, WHITE, fade);
+        mesh.ring(Vec3.ZERO, 0.42 + 3.2 * (1 - fade * (1 - life)), 0.14, 0.12, 0, SEGMENTS, WHITE, fade);
+        for (int strand = 0; strand < 2; strand++) {
+            int tint = strand == 0 ? color : WHITE;
+            Vec3 previous = null;
+            for (int i = 0; i <= SEGMENTS; i++) {
+                float t = i / (float) SEGMENTS;
+                float angle = strand * Mth.PI + age * 0.4F + t * Mth.TWO_PI * 1.5F;
+                Vec3 point = polar(0.84 - t * 0.48, 0.08 + t * (1.75 + life) + life * 0.5, angle);
+                if (previous != null) {
+                    mesh.quad(previous, point, point.add(0, 0.23, 0), previous.add(0, 0.23, 0),
+                            tint, WHITE, fade * (1 - t), 0F);
+                }
+                previous = point;
+            }
+        }
     }
 
     private static void reap(Mesh mesh, Vec3 to, Vec3 camera, int color, float life) {
@@ -390,6 +642,11 @@ public final class ApocalypseWorldRenderer {
                         center.add(polar(top, y + height, b)), center.add(polar(top, y + height, a)),
                         color, color, lowerAlpha, upperAlpha);
             }
+        }
+
+        void beam(Vec3 from, Vec3 to, Vec3 camera, double width, int color, float alpha) {
+            Vec3 side = to.subtract(from).cross(camera.subtract(from)).normalize().scale(width);
+            quad(from.subtract(side), to.subtract(side), to.add(side), from.add(side), color, color, alpha, alpha);
         }
 
         void flatLine(Vec3 from, Vec3 to, double width, int color, float alpha) {

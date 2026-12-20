@@ -116,6 +116,7 @@ public final class ApocalypseManager {
         int digest;
         int weaponCooldown;
         int bountyCooldown;
+        int hookCooldown;
         int bountyTime;
         int bountyExposure;
         int soulfire;
@@ -232,7 +233,10 @@ public final class ApocalypseManager {
 
     private static void forgetSync(ServerPlayer player, ServerLevel level) {
         Round round = ROUNDS.get(level);
-        if (round != null) round.sent.remove(player.getUUID());
+        if (round != null) {
+            round.combat.interruptHooks(player, true);
+            round.sent.remove(player.getUUID());
+        }
     }
 
     private static void registerSkill(Knight knight, int seconds, java.util.function.Predicate<ServerPlayer> ability) {
@@ -260,7 +264,9 @@ public final class ApocalypseManager {
     }
 
     static ApocalypseConfig config() {
-        return NoellesRolesConfig.instance().apocalypse;
+        var settings = NoellesRolesConfig.instance().apocalypse;
+        settings.normalizePaleSettings();
+        return settings;
     }
 
     static Round round(ServerLevel level) {
@@ -368,7 +374,16 @@ public final class ApocalypseManager {
         boolean relevant = combatActive || alive.stream()
                 .anyMatch(p -> Knight.forRole(RoleUtils.getPlayerRole(p), false) != null);
         if (relevant && level.getGameTime() % 10 == 0) round.bodies = bodies(level);
-        if (!paused && combatActive) round.combat.tick(level, round, alive);
+        if (paused || !combatActive) {
+            round.combat.interruptHooks(null, paused);
+        } else {
+            // 先推进旧冷却，避免本 tick 刚命中或收链就少算一帧。
+            for (ServerPlayer knight : knights) {
+                Progress progress = round.progress.get(knight.getUUID());
+                if (progress != null && progress.hookCooldown > 0) progress.hookCooldown--;
+            }
+            round.combat.tick(level, round, alive);
+        }
         if (paused && relevant && level.getGameTime() % 40 == 0) round.combat.refreshPaused(level, round);
         if (!momentEnded && !relevant && round.sent.isEmpty()) return;
         boolean refreshTimers = level.getGameTime() % 20 == 0;
@@ -430,7 +445,8 @@ public final class ApocalypseManager {
             boolean red = knight == Knight.RED;
             var packet = new ApocalypseSyncPayload(display == null ? "" : display.id(), stage, resonance,
                     revealedMask, lines, highlights, red ? progress.bountyCooldown : 0, red ? progress.bounty : null,
-                    red && progress.bounty != null ? progress.bountyTime : 0, red && paused);
+                    red && progress.bounty != null ? progress.bountyTime : 0, (red || knight == Knight.PALE) && paused,
+                    knight == Knight.PALE ? progress.hookCooldown : 0);
             if (!momentEnded && !packet.shouldSend(previous == null ? null : previous.packet(), refreshTimers)) continue;
             if (!player.connection.isAcceptingMessages() || !ServerPlayNetworking.canSend(player, ApocalypseSyncPayload.ID)) continue;
             ServerPlayNetworking.send(player, packet);
@@ -777,10 +793,11 @@ public final class ApocalypseManager {
 
     private static void onRoleRemoved(Player player, SRERole role) {
         if (!(player instanceof ServerPlayer serverPlayer)) return;
+        Round current = currentRound(serverPlayer.serverLevel());
+        if (current != null) current.combat.interruptHooks(serverPlayer, false);
         boolean knight = ApocalypseKnightRole.isKnight(role);
         if (!knight && Knight.forRole(role, false) == null) return;
-        Round round = currentRound(serverPlayer.serverLevel());
-        Progress progress = round == null ? null : round.progress.get(serverPlayer.getUUID());
+        Progress progress = current == null ? null : current.progress.get(serverPlayer.getUUID());
         if (knight) {
             ApocalypseCombat.clearShields(serverPlayer);
             ApocalypseCombat.clearKnightSpeed(serverPlayer, progress);
@@ -841,6 +858,7 @@ public final class ApocalypseManager {
     static void clear(ServerLevel level) {
         Round round = ROUNDS.remove(level);
         if (round != null) {
+            round.combat.interruptHooks(null, false);
             for (ServerPlayer player : level.players()) {
                 clearSeals(player);
                 round.combat.cleanup(player, round);
@@ -899,6 +917,8 @@ public final class ApocalypseManager {
     static boolean pulse(ServerPlayer player) { return round(player.serverLevel()).combat.pulse(player); }
     static boolean rage(ServerPlayer player) { return round(player.serverLevel()).combat.rage(player); }
     static boolean devour(ServerPlayer player) { return round(player.serverLevel()).combat.devour(player); }
+    static boolean hook(ServerPlayer player) { return round(player.serverLevel()).combat.hook(player); }
+
     static boolean reap(ServerPlayer player) { return round(player.serverLevel()).combat.reap(player); }
     static void markBounty(ServerPlayer player, UUID target) { round(player.serverLevel()).combat.bounty(player, target); }
 }

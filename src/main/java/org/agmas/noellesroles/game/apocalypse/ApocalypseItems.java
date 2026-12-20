@@ -2,7 +2,14 @@ package org.agmas.noellesroles.game.apocalypse;
 
 import io.wifi.starrailexpress.index.TMMItems;
 import net.fabricmc.fabric.api.event.player.AttackEntityCallback;
+import net.fabricmc.fabric.api.event.player.UseItemCallback;
 import net.minecraft.server.level.ServerLevel;
+import net.minecraft.world.entity.EquipmentSlotGroup;
+import net.minecraft.world.entity.ai.attributes.AttributeModifier;
+import net.minecraft.world.entity.ai.attributes.Attributes;
+import net.minecraft.world.item.component.ItemAttributeModifiers;
+import org.agmas.noellesroles.Noellesroles;
+import org.agmas.noellesroles.role.ModRoles;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.sounds.SoundEvents;
 import net.minecraft.sounds.SoundSource;
@@ -31,12 +38,20 @@ public final class ApocalypseItems {
     public static final Item CONQUEST_BOW = ModItems.register(new ConquestBow(), "conquest_bow");
     public static final Item PESTILENCE_ARROW = ModItems.register(new Item(new Item.Properties()), "pestilence_arrow");
     public static final Item STRIFE_GREATSWORD = ModItems.register(new Item(new Item.Properties().stacksTo(1)), "strife_greatsword");
-    public static final Item PALE_SCYTHE = ModItems.register(new Item(new Item.Properties().stacksTo(1)), "pale_scythe");
+    public static final Item PALE_SCYTHE = ModItems.register(new PaleScythe(), "pale_scythe");
 
     private ApocalypseItems() {}
 
     public static void initialize() {
         for (Knight knight : Knight.values()) TMMItems.INVISIBLE_ITEMS.add(seal(knight));
+        // 原版会在进入 Item.use 前拦截冷却中的镰刀，右键独立计时。
+        UseItemCallback.EVENT.register((player, level, hand) -> {
+            ItemStack held = player.getItemInHand(hand);
+            if (player instanceof ServerPlayer && held.is(PALE_SCYTHE) && player.getCooldowns().isOnCooldown(PALE_SCYTHE)) {
+                return PALE_SCYTHE.use(level, player, hand);
+            }
+            return InteractionResultHolder.pass(held);
+        });
         AttackEntityCallback.EVENT.register((player, level, hand, entity, hit) -> {
             if (hand != InteractionHand.MAIN_HAND) return InteractionResult.PASS;
             Item held = player.getMainHandItem().getItem();
@@ -86,6 +101,23 @@ public final class ApocalypseItems {
                 return InteractionResultHolder.fail(held);
             }
             return InteractionResultHolder.sidedSuccess(player.getItemInHand(hand), level.isClientSide);
+        }
+    }
+
+    private static final class PaleScythe extends Item {
+        PaleScythe() {
+            super(new Properties().stacksTo(1).attributes(ItemAttributeModifiers.builder()
+                    .add(Attributes.ENTITY_INTERACTION_RANGE, new AttributeModifier(Noellesroles.id("pale_scythe_reach"),
+                            1.2, AttributeModifier.Operation.ADD_VALUE), EquipmentSlotGroup.MAINHAND).build()));
+        }
+
+        @Override
+        public InteractionResultHolder<ItemStack> use(Level level, Player player, InteractionHand hand) {
+            ItemStack held = player.getItemInHand(hand);
+            if (hand != InteractionHand.MAIN_HAND || !(player instanceof ServerPlayer serverPlayer)
+                    || RoleUtils.getPlayerRole(player) != ModRoles.PALE_KNIGHT) return InteractionResultHolder.pass(held);
+            return ApocalypseManager.hook(serverPlayer) ? InteractionResultHolder.sidedSuccess(held, false)
+                    : InteractionResultHolder.fail(held);
         }
     }
 

@@ -89,6 +89,7 @@ public final class ApocalypseClient {
     private static float ambient;
     private static ApocalypseCinematic cinematic;
     private static int bountyCooldown;
+    private static int paleHookCooldown;
     private static int bountyRemaining;
     private static long shakeStartTick = Long.MIN_VALUE / 2;
     private static int shakeDurationTicks = 0;
@@ -130,6 +131,7 @@ public final class ApocalypseClient {
             if (cinematic != null && cinematic.elapsed() >= ApocalypseCinematic.DURATION_MS) cinematic = null;
             if (snapshot != null && !snapshot.bountyPaused() && !client.isPaused()) {
                 if (bountyCooldown > 0) bountyCooldown--;
+                if (paleHookCooldown > 0) paleHookCooldown--;
                 if (bountyRemaining > 0) bountyRemaining--;
             }
         });
@@ -202,7 +204,7 @@ public final class ApocalypseClient {
         previousAmbient = ambient = 0F;
         Arrays.fill(previousKnightWeights, 0F);
         Arrays.fill(knightWeights, 0F);
-        bountyCooldown = bountyRemaining = 0;
+        paleHookCooldown = bountyCooldown = bountyRemaining = 0;
         cinematic = null;
         lastMainHandItem = null;
         ApocalypseBorderParticles.clear();
@@ -404,6 +406,7 @@ public final class ApocalypseClient {
         }
         revealedMask = incoming.revealedMask();
         bountyCooldown = incoming.bountyCooldownTicks();
+        paleHookCooldown = incoming.secondaryCooldownTicks();
         bountyRemaining = incoming.bountyRemainingTicks();
         updateStatusBar();
 
@@ -508,6 +511,11 @@ public final class ApocalypseClient {
         return UniversalShieldHud.reservedTopY(graphics, client, bottom);
     }
 
+    private static boolean holdingPaleScythe(Minecraft client) {
+        return client.player != null && client.player.getMainHandItem().is(ApocalypseItems.PALE_SCYTHE)
+                && SREClient.getCachedPlayerRole() == ModRoles.PALE_KNIGHT;
+    }
+
     private static void renderWeaponCooldown(GuiGraphics graphics, Minecraft client, int bottomY) {
         if (client.player == null || client.screen != null || client.options.hideGui
                 || !SREClient.isPlayerAliveAndInSurvival() || AdvancedCameraDirector.shouldHideHudForCamera()) return;
@@ -516,6 +524,19 @@ public final class ApocalypseClient {
         if (item != ApocalypseItems.CONQUEST_BOW
                 && item != ApocalypseItems.STRIFE_GREATSWORD
                 && item != ApocalypseItems.PALE_SCYTHE) return;
+        if (holdingPaleScythe(client)) {
+            boolean ready = paleHookCooldown == 0;
+            Component hook = ready ? Component.translatable("apocalypse.hud.pale_hook_ready")
+                    : Component.translatable("apocalypse.hud.pale_hook_cooldown",
+                            String.format(Locale.ROOT, "%.1f", paleHookCooldown / 20F));
+            int right = graphics.guiWidth() - 6;
+            int left = right - client.font.width(hook) - 12;
+            int top = bottomY - client.font.lineHeight - 6;
+            graphics.fillGradient(left, top, right, bottomY, ready ? 0xCE176273 : 0xCC102936, 0xC2071823);
+            graphics.renderOutline(left, top, right - left, bottomY - top, ready ? 0xFFB6FAFF : SEAL_COLORS[3]);
+            graphics.drawString(client.font, hook, left + 6, top + 3, ready ? 0xFFDBFFFF : SEAL_COLORS[3], true);
+            bottomY = top - 4;
+        }
         var cooldowns = client.player.getCooldowns();
         if (!cooldowns.isOnCooldown(item)) return;
         var instance = cooldowns.cooldowns.get(item);
@@ -579,6 +600,7 @@ public final class ApocalypseClient {
                 skillHudTop -= client.font.lineHeight + 10;
                 skillHudTop -= client.font.lineHeight + 10;
             }
+            if (holdingPaleScythe(client)) skillHudTop -= client.font.lineHeight + 10;
             ApocalypseBorderParticles.render(graphics, client, revealedMask, ambientStrength(partial),
                     cinematicDockY(client) - 12, Math.max(8, skillHudTop));
         }
