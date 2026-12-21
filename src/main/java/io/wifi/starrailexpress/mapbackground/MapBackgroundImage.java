@@ -22,7 +22,11 @@ public final class MapBackgroundImage {
     static byte[] compress(Path source) throws IOException {
         BufferedImage original;
         try (var input = new FileImageInputStream(source.toFile())) {
-            ImageReader reader = ImageIO.getImageReadersByFormatName("png").next();
+            var readers = ImageIO.getImageReaders(input);
+            if (!readers.hasNext()) {
+                throw new IOException("Unsupported image format: " + source);
+            }
+            ImageReader reader = readers.next();
             try {
                 setInput(reader, input, MapBackgroundNetwork.MAX_DIMENSION);
                 original = reader.read(0);
@@ -63,19 +67,28 @@ public final class MapBackgroundImage {
     }
 
     public static BufferedImage decode(byte[] encoded) throws IOException {
-        return readJpeg(encoded, true);
+        return readJpeg(encoded, TRANSFER_DIMENSION);
+    }
+
+    public static BufferedImage decodeThumbnail(byte[] encoded) throws IOException {
+        return readJpeg(encoded, 384);
     }
 
     public static void validate(byte[] encoded) throws IOException {
-        readJpeg(encoded, false);
+        readJpeg(encoded, 0);
     }
 
-    private static BufferedImage readJpeg(byte[] encoded, boolean decode) throws IOException {
+    private static BufferedImage readJpeg(byte[] encoded, int limit) throws IOException {
         try (var input = new MemoryCacheImageInputStream(new ByteArrayInputStream(encoded))) {
             ImageReader reader = ImageIO.getImageReadersByFormatName("jpeg").next();
             try {
                 setInput(reader, input, TRANSFER_DIMENSION);
-                return decode ? reader.read(0) : null;
+                if (limit == 0) return null;
+                int edge = Math.max(reader.getWidth(0), reader.getHeight(0));
+                int step = (edge + limit - 1) / limit;
+                var params = reader.getDefaultReadParam();
+                params.setSourceSubsampling(step, step, 0, 0);
+                return reader.read(0, params);
             } finally {
                 reader.dispose();
             }

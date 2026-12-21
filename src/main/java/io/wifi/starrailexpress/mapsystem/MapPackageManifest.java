@@ -118,7 +118,7 @@ public final class MapPackageManifest {
         public String color = "0xFFFFFFFF";
         public int minCount = -1;
         public int maxCount = -1;
-        public boolean canSelect = true;
+        public boolean canSelect = false;
         public int weight = 1;
 
         public VoteMeta copy() {
@@ -863,7 +863,7 @@ public final class MapPackageManifest {
                 ? this.vote.color : "0xFFFFFFFF";
         entry.minCount = this.vote != null ? this.vote.minCount : -1;
         entry.maxCount = this.vote != null ? this.vote.maxCount : -1;
-        entry.canSelect = this.vote == null || this.vote.canSelect;
+        entry.canSelect = this.vote != null && this.vote.canSelect;
         entry.gameModes = this.gameModes != null ? new ArrayList<>(this.gameModes) : new ArrayList<>();
         entry.weight = this.vote != null ? this.vote.weight : 1;
         return entry;

@@ -18,6 +18,7 @@ package io.wifi.starrailexpress.client.gui.screen.mapui;
 import com.mojang.blaze3d.systems.RenderSystem;
 import com.mojang.blaze3d.vertex.PoseStack;
 import io.wifi.starrailexpress.SRE;
+import io.wifi.starrailexpress.client.network.MapBackgroundClient;
 import io.wifi.starrailexpress.mapbackground.MapBackgroundNetwork;
 import net.minecraft.FileUtil;
 import net.minecraft.client.Minecraft;
@@ -186,8 +187,8 @@ public final class MapUiGraphics {
     }
 
     /**
-     * 等比放大到铺满目标矩形（cover），超出部分由调用方 scissor 裁掉。
-     * 不要把纹理宽高设成目标宽高，那会把非 16:9 的图拉扁。
+     * 等比放大到铺满目标矩形（cover），通过 UV 居中裁切，严格限制在目标矩形内绘制，
+     * 即使外层存在缩放变换或未开 scissor 也不会溢出。
      */
     public static void drawCover(GuiGraphics g, ResourceLocation texture, int x, int y, int w, int h) {
         if (texture == null || w <= 0 || h <= 0) {
@@ -203,11 +204,11 @@ public final class MapUiGraphics {
             return;
         }
         float scale = Math.max((float) w / texW, (float) h / texH);
-        int destW = Math.max(1, Math.round(texW * scale));
-        int destH = Math.max(1, Math.round(texH * scale));
-        int destX = x + (w - destW) / 2;
-        int destY = y + (h - destH) / 2;
-        g.blit(texture, destX, destY, 0.0f, 0.0f, destW, destH, destW, destH);
+        int scaledW = Math.max(w, Math.round(texW * scale));
+        int scaledH = Math.max(h, Math.round(texH * scale));
+        float uOffset = (scaledW - w) / 2.0f;
+        float vOffset = (scaledH - h) / 2.0f;
+        g.blit(texture, x, y, uOffset, vOffset, w, h, scaledW, scaledH);
     }
 
     /** 读 PNG IHDR，避免整图解码。 */
@@ -243,10 +244,15 @@ public final class MapUiGraphics {
             return;
         }
         ResourceLocation texture = thumbnailTexture(mapId);
-        if (texture != null) {
+        var synced = texture == null ? MapBackgroundClient.thumbnail(mapId) : null;
+        if (texture != null || synced != null) {
             RenderSystem.enableBlend();
             RenderSystem.setShaderColor(1.0f, 1.0f, 1.0f, Mth.clamp(alpha, 0.0f, 1.0f));
-            drawCover(g, texture, x, y, w, h);
+            if (synced != null) {
+                drawCover(g, synced.texture(), x, y, w, h, synced.width(), synced.height());
+            } else {
+                drawCover(g, texture, x, y, w, h);
+            }
             RenderSystem.setShaderColor(1.0f, 1.0f, 1.0f, 1.0f);
             RenderSystem.disableBlend();
             return;

@@ -620,7 +620,8 @@ public final class MapPackageRepository {
 
     /** 同步更新 {@code train_vote_maps.json} 中的对应条目，确保旧版投票、轮换与地图介绍 UI 立即可见。 */
     public static void syncVoteEntry(MinecraftServer server, MapPackageManifest manifest) {
-        if (server == null || manifest == null || manifest.id == null || manifest.id.isBlank()) {
+        if (server == null || manifest == null || !isValidMapId(manifest.id)
+                || "random".equalsIgnoreCase(manifest.id.trim())) {
             return;
         }
         ServerMapConfig config = ServerMapConfig.getInstance(server);
@@ -633,6 +634,7 @@ public final class MapPackageRepository {
         for (int i = 0; i < list.size(); i++) {
             MapConfig.MapEntry existing = list.get(i);
             if (existing != null && manifest.id.equals(existing.id)) {
+                updated.canSelect = existing.canSelect;
                 updated.weight = existing.weight;
                 updated.werewolf = existing.werewolf;
                 list.set(i, updated);

@@ -17,13 +17,18 @@ public class ReloadMapConfigCommand {
                 .then(Commands.literal("vote_map_config").executes(ReloadMapConfigCommand::reloadMapConfig)));
     }
 
+    static void reloadMaps(net.minecraft.server.MinecraftServer server) {
+        io.wifi.starrailexpress.mapbackground.MapBackgroundServer.reload(server);
+        ServerMapConfig.reload(server);
+        MapIntroData.invalidate();
+        SyncMapConfigPayload.sendToAllPlayers();
+    }
+
     private static int reloadMapConfig(CommandContext<CommandSourceStack> context) {
         CommandSourceStack source = context.getSource();
 
         try {
-            ServerMapConfig.reload(source.getServer());
-            MapIntroData.invalidate();
-            SyncMapConfigPayload.sendToAllPlayers();
+            reloadMaps(source.getServer());
             source.sendSuccess(
                     () -> Component.translatable("commands.sre.reloadmapconfig.success")
                             .withStyle(style -> style.withColor(0x00FF00)),
