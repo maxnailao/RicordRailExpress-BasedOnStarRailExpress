@@ -254,6 +254,63 @@ public final class RoleFlagRenderer {
     }
 
     /**
+     * <b>风动物理挂旗（顶端黄铜杆铰链摆动 + 多谐波微风飘扬 + 丝绒光泽扫动）</b>。
+     *
+     * <p>相比静置中心旋转，本方法以挂旗顶端横杆为枢轴计算真实钟摆 + 二次谐波微风摆角，
+     * 让暴风雪/沙暴里猎猎作响、深海里轻柔慢摇、结算幕布上端庄舒展。</p>
+     *
+     * @param timeSec      全局连续时钟（秒）
+     * @param windStrength 风力强度（0.2=月夜微风，0.5=深海水波，1.0=暴风雪/沙暴）
+     * @param phaseSeed    同排多面旗帜的相位错峰种子
+     */
+    public static void drawWavingVelvetPennantFlag(GuiGraphics g, @Nullable ResourceLocation sprite,
+                                                   float rodCenterX, float rodY, int flagScale, int accentColor,
+                                                   float alpha, boolean dead, float baseTiltDeg,
+                                                   float timeSec, float windStrength, float phaseSeed) {
+        if (sprite == null || alpha <= 0.01F) {
+            return;
+        }
+        int s = Math.max(1, flagScale);
+        float flagW = BASE_WIDTH * s;
+        float pennantW = flagW * 1.82F;
+        float pennantH = pennantW * (144.0F / 96.0F);
+        float swayDeg = 0.0F;
+        float billowX = 1.0F;
+        if (CinemaUiBridge.motionEnabled() && windStrength > 0.01F) {
+            float freq = 1.65F + windStrength * 2.55F;
+            float primary = Mth.sin(timeSec * freq + phaseSeed);
+            float harmonic = Mth.sin(timeSec * (freq * 2.07F) + phaseSeed * 1.73F);
+            swayDeg = (primary * 3.8F + harmonic * 1.5F) * Mth.clamp(windStrength, 0.15F, 1.55F);
+            billowX = 1.0F - Math.abs(primary) * 0.035F * Mth.clamp(windStrength, 0.0F, 1.3F);
+        }
+        float totalDeg = baseTiltDeg + swayDeg;
+        var pose = g.pose();
+        pose.pushPose();
+        pose.translate(rodCenterX, rodY, 0.0F);
+        if (Math.abs(totalDeg) > 0.01F) {
+            pose.mulPose(new Quaternionf().rotationZ(totalDeg * Mth.DEG_TO_RAD));
+        }
+        if (Math.abs(billowX - 1.0F) > 0.002F) {
+            pose.scale(billowX, 1.0F, 1.0F);
+        }
+        drawVelvetPennantFlag(g, sprite, 0.0F, pennantH * 0.5F, s, accentColor, alpha, dead, 0.0F);
+        pose.popPose();
+    }
+
+    /**
+     * <b>紧凑报头 / 顶栏专用微章（1× 旗帜，严格锁死外接盒尺寸 20×23px，绝不溢出顶栏）</b>。
+     */
+    public static void drawMiniCrestFlag(GuiGraphics g, @Nullable ResourceLocation sprite,
+                                         float cx, float cy, int accentColor, float alpha) {
+        if (sprite == null || alpha <= 0.01F) {
+            return;
+        }
+        int x = Math.round(cx - (BASE_WIDTH + 6) * 0.5F);
+        int y = Math.round(cy - (BASE_HEIGHT + 6) * 0.5F);
+        drawFramedFlag(g, sprite, x, y, 1, accentColor, alpha, false);
+    }
+
+    /**
      * 紧凑曜石黄铜微镶边旗帜徽章（用于地图特殊职业展架、选角卡片与航行电报行）。
      */
     public static void drawFramedFlag(GuiGraphics g, @Nullable ResourceLocation sprite,

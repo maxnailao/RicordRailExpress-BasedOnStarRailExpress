@@ -16,7 +16,11 @@
 package io.wifi.starrailexpress.content.vote.client;
 
 import com.mojang.blaze3d.vertex.BufferBuilder;
+import io.wifi.starrailexpress.api.SRERole;
+import io.wifi.starrailexpress.api.TMMRoles;
 import io.wifi.starrailexpress.client.gui.screen.mapui.MapUiGraphics;
+import io.wifi.starrailexpress.client.ui.CinemaSculptAssets;
+import io.wifi.starrailexpress.client.ui.RoleFlagRenderer;
 import io.wifi.starrailexpress.client.ui.SRETheme;
 import io.wifi.starrailexpress.client.ui.UiSurface;
 import io.wifi.starrailexpress.content.vote.VoteOption;
@@ -27,7 +31,6 @@ import net.exmo.sre.loading.CinemaUiBridge.FrameClock;
 import net.exmo.sre.loading.CinemaUiBridge.Spring;
 import net.exmo.sre.loading.CinemaUiBridge.SpriteId;
 import net.fabricmc.fabric.api.client.networking.v1.ClientPlayNetworking;
-import net.minecraft.ChatFormatting;
 import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.client.resources.sounds.SimpleSoundInstance;
@@ -35,34 +38,47 @@ import net.minecraft.network.chat.Component;
 import net.minecraft.sounds.SoundEvents;
 import net.minecraft.util.Mth;
 import org.joml.Matrix4f;
+import org.joml.Quaternionf;
 
+import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 
 /**
- * <b>第一幕 · 午夜总站模式调度大屏</b>。
+ * <b>第一幕 V4 · 午夜机车驾驶室：巨型弧形黄铜传令钟（Locomotive Brass Engine-Order Telegraph）</b>。
  *
  * <p>
- * 彻底摒弃沉重的双箱子灰框：采用无框感纵深站台布局，左侧机械翻牌式列车班次列表配物理弹簧滑出与实时得票光轨，
- * 右侧影院级模式大字排版、星盘水印与点击投票时落下的不规则滴蜡绯红火漆印章及金火星飞溅。
+ * 彻底砸碎传统“左表右字”排版：左半屏化作老式蒸汽机车头那台宏伟的<b>弧形黄铜传令刻度盘</b>与
+ * 锚定画外轴心的<b>重型物理弹簧换挡拉杆</b>（每划过一格响起棘轮咔哒声、内嵌水银鎏金气压票数灯管）；
+ * 右半屏无框悬浮针对模式定制的 <b>Skija 3× 双层机械活体徽记</b>（左轮弹巢悬停真转 60°、轮选齿轮环绕真实职业旗帜）
+ * 与 <b>Solari 真·上下折页机械翻牌</b>；投票拉闸瞬间喷出压缩蒸汽、落 12 瓣绯红火漆并沿架空铜线射出金色脉冲直冲顶栏；
+ * 左下角常驻贯通第一至三幕的 {@link OpeningRolePassDrawer} 黄铜检票职业卡暗匣。
  * </p>
  */
 public final class GameModeVoteScreen extends Screen {
-    private static final int ROW_H = 34;
+    private static final int VISIBLE_SLOTS = 7;
 
     private final FrameClock clock = new FrameClock();
-    private final Map<Integer, Spring> rowSprings = new HashMap<>();
-    private final Spring sealSpring = new Spring(0.0F, 340.0F, 18.0F);
+    private final Map<Integer, Spring> notchSprings = new HashMap<>();
+    private final Spring leverAngleSpring = new Spring(0.0F, 240.0F, 17.0F);
+    private final Spring sealSpring = new Spring(0.0F, 340.0F, 17.0F);
+    private final Spring revolverSpinSpring = new Spring(0.0F, 220.0F, 18.0F);
 
     private int focusIndex;
+    private String previousTitle = "";
     private int hoveredIndex = -1;
-    private float scroll;
-    private float scrollTarget;
+    private float arcScroll;
+    private float arcScrollTarget;
     private long openedAt;
     private long focusChangedAt;
     private long stampAt;
+    private float revolverTargetDeg;
     private int maxSecondsSeen = 25;
+
+    // 轨道小旗样本缓存（轮选徽记环绕）
+    private List<SRERole> sampleOrbitRoles = List.of();
 
     public GameModeVoteScreen() {
         super(Component.translatable("gui.sre.vote_flow.mode"));
@@ -81,6 +97,7 @@ public final class GameModeVoteScreen extends Screen {
 
     @Override
     protected void init() {
+        OpeningRolePassDrawer.SHARED.closeDrawer();
         openedAt = System.currentTimeMillis();
         focusChangedAt = openedAt;
         if (!ClientVoteCache.getSelectedIndices().isEmpty()) {
@@ -93,6 +110,13 @@ public final class GameModeVoteScreen extends Screen {
         if (rem > maxSecondsSeen) {
             maxSecondsSeen = rem;
         }
+        List<SRERole> pick = new ArrayList<>();
+        for (SRERole r : TMMRoles.ROLES.values()) {
+            if (r != null && r.identifier() != null && pick.size() < 4) {
+                pick.add(r);
+            }
+        }
+        sampleOrbitRoles = pick;
     }
 
     @Override
@@ -115,175 +139,243 @@ public final class GameModeVoteScreen extends Screen {
         if (remaining > maxSecondsSeen) {
             maxSecondsSeen = remaining;
         }
-        VoteFlowFrame.renderProgress(g, font, b, 0, null, remaining, maxSecondsSeen);
 
-        float intro = SRETheme.easeOutCubic((System.currentTimeMillis() - openedAt) / 380.0F);
-        int contentY = b.y() + 56;
-        int contentH = b.h() - 68;
-
-        if (b.w() < 520) {
-            renderCompact(g, mouseX, mouseY, b, contentY, contentH, dt);
-            VoteFlowTransition.render(g, width, height);
-            return;
+        // 投票拉闸瞬间 2.5px 物理微震
+        float stampSec = (System.currentTimeMillis() - stampAt) / 1000.0F;
+        float shakeX = 0.0F, shakeY = 0.0F;
+        if (stampAt > 0L && stampSec < 0.24F && CinemaUiBridge.motionEnabled()) {
+            float mag = (1.0F - stampSec / 0.24F) * 2.6F;
+            shakeX = Mth.sin(stampSec * 82.0F) * mag;
+            shakeY = Mth.cos(stampSec * 96.0F) * mag * 0.7F;
         }
 
-        int listW = Mth.clamp((int) (b.w() * 0.48F), 220, 410);
-        int gap = 22;
-        int detailX = b.x() + listW + gap;
-        int detailW = b.w() - listW - gap;
-        int slide = Math.round((1.0F - intro) * 18.0F);
+        g.pose().pushPose();
+        g.pose().translate(shakeX, shakeY, 0.0F);
 
-        // 左侧柔和暗曜石阅读渐变底（无生硬四边线框）
-        g.fillGradient(b.x() - slide, contentY, b.x() - slide + listW, contentY + contentH,
-                0xA8121018, 0xCC0B0910);
-        g.fill(b.x() - slide, contentY, b.x() - slide + listW, contentY + 1, 0x55D9A441);
+        VoteFlowFrame.renderProgress(g, font, b, 0, null, remaining, maxSecondsSeen);
 
-        // 中央垂直暗铜分割细轨 + 菱形节点
-        int sepX = b.x() + listW + gap / 2;
-        g.fillGradient(sepX, contentY + 8, sepX + 1, contentY + contentH - 8, 0x10D9A441, 0x48D9A441);
-        CinemaUiBridge.drawDiamond(g, sepX, contentY + contentH / 2, 3, 0xAAD9A441);
+        float intro = SRETheme.easeOutCubic((System.currentTimeMillis() - openedAt) / 420.0F);
+        int stageTop = b.y() + 48;
+        int stageBottom = height - 56;
+        int stageH = Math.max(120, stageBottom - stageTop);
 
-        renderBoard(g, mouseX, mouseY, b.x() - slide, contentY, listW, contentH, dt);
-        renderDetail(g, detailX + slide, contentY, detailW, contentH, dt);
+        if (b.w() < 520) {
+            renderCompactTelegraph(g, mouseX, mouseY, b, stageTop, stageH, dt, intro);
+        } else {
+            renderBrassTelegraphArc(g, mouseX, mouseY, b, stageTop, stageH, dt, intro);
+            renderModeStage(g, b, stageTop, stageH, dt, intro);
+            renderTelegraphWirePulse(g, b, stageTop, stageH, stampSec);
+        }
+        g.pose().popPose();
+
+        // 贯通第一至三幕的左下角黄铜检票职业卡暗匣
+        boolean modeCardsSupported = isLeadingOrFocusedModeSupportingCards();
+        OpeningRolePassDrawer.SHARED.render(g, font, width, height, mouseX, mouseY, dt,
+                modeCardsSupported, false, null);
+
         VoteFlowTransition.render(g, width, height);
     }
 
-    private void renderCompact(GuiGraphics g, int mouseX, int mouseY, VoteFlowFrame.Bounds b,
-                               int contentY, int contentH, float dt) {
-        int detailH = 68;
-        int boardH = Math.max(96, contentH - detailH - 8);
-        g.fillGradient(b.x(), contentY, b.x() + b.w(), contentY + boardH, 0xA8121018, 0xCC0B0910);
-        renderBoard(g, mouseX, mouseY, b.x(), contentY, b.w(), boardH, dt);
+    // ══════════════════════════════════════════════════════════════════
+    // 左侧：巨型弧形黄铜传令钟（Engine-Order Telegraph）+ 实体物理拉杆
+    // ══════════════════════════════════════════════════════════════════
 
+    private void renderBrassTelegraphArc(GuiGraphics g, int mouseX, int mouseY, VoteFlowFrame.Bounds b,
+                                         int top, int h, float dt, float intro) {
         List<VoteOption> options = ClientVoteCache.getOptions();
-        if (!options.isEmpty()) {
-            VoteOption option = options.get(Mth.clamp(focusIndex, 0, options.size() - 1));
-            int dy = contentY + boardH + 8;
-            UiSurface.obsidianPanel(g, b.x(), dy, b.w(), detailH, SRETheme.GOLD, 0.92F);
-            g.drawString(font, MapUiGraphics.clip(font, VoteModePresentation.name(option).getString(), b.w() - 24),
-                    b.x() + 12, dy + 9, SRETheme.GILT, false);
-            var lines = font.split(VoteModePresentation.description(option), b.w() - 24);
-            for (int i = 0; i < Math.min(3, lines.size()); i++) {
-                g.drawString(font, lines.get(i), b.x() + 12, dy + 23 + i * 12, SRETheme.BODY, false);
-            }
+        int count = options.size();
+        float maxScroll = Math.max(0.0F, count - VISIBLE_SLOTS);
+        arcScrollTarget = Mth.clamp(arcScrollTarget, 0.0F, maxScroll);
+        arcScroll = SRETheme.approach(arcScroll, arcScrollTarget, dt, 14.0F);
+
+        // 传令钟弧心锚定在左缘外侧，弧面优雅扫过左半屏
+        float pivotX = b.x() - Math.max(76.0F, b.w() * 0.14F);
+        float pivotY = top + h * 0.50F;
+        float arcR = Mth.clamp(b.w() * 0.25F, 138.0F, 215.0F);
+        float innerR = arcR - 20.0F;
+        float spreadDeg = Math.min(46.0F, Math.max(28.0F, h * 0.15F));
+
+        // 1. 巨型双轨黄铜弧形机壳刻度盘
+        BufferBuilder dial = CinemaUiBridge.beginQuads(g);
+        Matrix4f m = g.pose().last().pose();
+        CinemaUiBridge.putArc(dial, m, pivotX, pivotY, innerR, arcR + 4.0F,
+                -spreadDeg - 6.0F, (spreadDeg + 6.0F) * 2.0F,
+                SRETheme.withAlpha(0xFF141018, 0.82F * intro), 36);
+        CinemaUiBridge.putArc(dial, m, pivotX, pivotY, arcR + 2.5F, arcR + 4.5F,
+                -spreadDeg - 6.0F, (spreadDeg + 6.0F) * 2.0F,
+                SRETheme.withAlpha(SRETheme.GOLD, 0.82F * intro), 36);
+        CinemaUiBridge.putArc(dial, m, pivotX, pivotY, innerR - 1.0F, innerR + 1.0F,
+                -spreadDeg - 5.0F, (spreadDeg + 5.0F) * 2.0F,
+                SRETheme.withAlpha(SRETheme.BRONZE, 0.60F * intro), 32);
+        // 细密机械分度刻线
+        for (int t = 0; t <= 24; t++) {
+            float deg = Mth.lerp(t / 24.0F, -spreadDeg - 4.0F, spreadDeg + 4.0F);
+            float rad = deg * Mth.DEG_TO_RAD;
+            float r0 = (t % 4 == 0) ? (innerR + 2.0F) : (arcR - 5.0F);
+            CinemaUiBridge.putStrokeSegment(dial, m,
+                    pivotX + Mth.cos(rad) * r0, pivotY + Mth.sin(rad) * r0,
+                    pivotX + Mth.cos(rad) * (arcR + 1.0F), pivotY + Mth.sin(rad) * (arcR + 1.0F),
+                    (t % 4 == 0) ? 1.2F : 0.7F,
+                    SRETheme.withAlpha(t % 4 == 0 ? SRETheme.GILT : SRETheme.BRONZE, 0.55F * intro));
         }
-    }
+        CinemaUiBridge.finishBatch(dial, false);
 
-    private void renderBoard(GuiGraphics g, int mouseX, int mouseY, int x, int y, int w, int h, float dt) {
-        List<VoteOption> options = ClientVoteCache.getOptions();
-        int headerH = 28;
-        g.drawString(font, Component.translatable("gui.sre.vote_flow.departures").withStyle(ChatFormatting.BOLD),
-                x + 12, y + 10, SRETheme.GILT, false);
-        if (ClientVoteCache.isShowResults()) {
-            Component votesLabel = Component.translatable("gui.sre.vote_flow.votes");
-            g.drawString(font, votesLabel, x + w - 14 - font.width(votesLabel), y + 10, SRETheme.MUTED, false);
-        }
-        g.fill(x + 10, y + headerH - 1, x + w - 10, y + headerH, 0x3AD9A441);
-
-        int viewportY = y + headerH + 2;
-        int viewportH = Math.max(24, h - headerH - 10);
-        int contentH = options.size() * ROW_H;
-        int maxScroll = Math.max(0, contentH - viewportH);
-        scrollTarget = Mth.clamp(scrollTarget, 0, maxScroll);
-        scroll = SRETheme.approach(scroll, scrollTarget, dt, 16.0F);
-
+        // 统计总票数与领跑项
         int totalVotes = 0;
+        int leadVotes = 0;
         if (ClientVoteCache.isShowResults()) {
             for (int v : ClientVoteCache.getResults().values()) {
-                totalVotes += Math.max(0, v);
+                int c = Math.max(0, v);
+                totalVotes += c;
+                if (c > leadVotes) {
+                    leadVotes = c;
+                }
             }
         }
 
+        // 2. 沿弧面排布的放射状黄铜模式铭牌卡槽
         hoveredIndex = -1;
-        g.enableScissor(x, viewportY, x + w, viewportY + viewportH);
-        long now = System.currentTimeMillis();
-        for (int i = 0; i < options.size(); i++) {
-            int rowY = viewportY + i * ROW_H - Math.round(scroll);
-            if (rowY + ROW_H < viewportY - 4 || rowY > viewportY + viewportH + 4) {
+        float visibleSpan = Math.min(count, VISIBLE_SLOTS);
+        float targetLeverDeg = 0.0F;
+        int plateW = Mth.clamp((int) (b.w() * 0.25F), 146, 232);
+        int plateH = 28;
+        boolean drawerOpen = OpeningRolePassDrawer.SHARED.isExpanded();
+
+        for (int i = 0; i < count; i++) {
+            float rel = i - arcScroll;
+            if (rel < -0.6F || rel > visibleSpan - 0.4F) {
                 continue;
             }
-            float rowIn = SRETheme.easeOutCubic((now - openedAt - i * 32L) / 280.0F);
-            boolean hover = mouseX >= x + 4 && mouseX < x + w - 6 && mouseY >= rowY && mouseY < rowY + ROW_H
-                    && mouseY >= viewportY && mouseY < viewportY + viewportH;
+            float norm = visibleSpan <= 1 ? 0.5F : (rel / (visibleSpan - 1.0F));
+            float deg = Mth.lerp(norm, -spreadDeg * 0.86F, spreadDeg * 0.86F);
+            if (i == focusIndex) {
+                targetLeverDeg = deg;
+            }
+            float rad = deg * Mth.DEG_TO_RAD;
+            float edgeVis = 1.0F - Mth.clamp(Math.max(-rel, rel - (visibleSpan - 1.0F)) * 1.4F, 0.0F, 1.0F);
+            float rowIn = SRETheme.easeOutCubic((System.currentTimeMillis() - openedAt - i * 28L) / 280.0F) * edgeVis;
+            if (rowIn <= 0.02F) {
+                continue;
+            }
+
+            float notchX = pivotX + Mth.cos(rad) * (arcR + 6.0F);
+            float notchY = pivotY + Mth.sin(rad) * (arcR + 6.0F);
+            int px = Math.round(notchX + 10.0F);
+            int py = Math.round(notchY - plateH * 0.5F);
+
+            boolean hover = !drawerOpen && mouseX >= px - 12 && mouseX < px + plateW + 8
+                    && mouseY >= py - 2 && mouseY < py + plateH + 2;
             boolean selected = ClientVoteCache.getSelectedIndices().contains(i);
-            boolean focused = i == focusIndex;
+            boolean focused = (i == focusIndex);
             if (hover) {
                 hoveredIndex = i;
                 if (i != focusIndex) {
-                    changeFocus(i);
+                    changeFocus(i, true);
                 }
             }
 
-            Spring sp = rowSprings.computeIfAbsent(i, k -> new Spring(0.0F, 260.0F, 20.0F));
+            Spring sp = notchSprings.computeIfAbsent(i, k -> new Spring(0.0F, 280.0F, 19.0F));
             float lift = CinemaUiBridge.motionEnabled()
                     ? sp.step((hover || focused || selected) ? 1.0F : 0.0F, dt)
                     : ((hover || focused || selected) ? 1.0F : 0.0F);
 
-            int slideX = Math.round((1.0F - rowIn) * 20.0F + lift * 6.0F);
-            int rx = x + 6 + slideX;
-            int rw = Math.max(40, w - 16 - Math.round(lift * 6.0F));
-            int ry = rowY + 2;
-            int rh = ROW_H - 4;
+            int drawX = px + Math.round(lift * 10.0F + (1.0F - rowIn) * 20.0F);
+            int votes = ClientVoteCache.isShowResults() ? Math.max(0, ClientVoteCache.getResults().getOrDefault(i, 0)) : 0;
+            boolean leading = leadVotes > 0 && votes == leadVotes;
 
-            // 机械翻牌底面：曜石暖铜光效 + 无厚重外盒
+            // 弧缘信号灯珠与连杆铆钉
+            if (selected || focused || leading) {
+                CinemaUiBridge.fillRadialGlow(g, notchX, notchY, 16.0F, 14.0F,
+                        SRETheme.withAlpha(selected ? SRETheme.SIGNAL : SRETheme.GILT, 0.42F * rowIn),
+                        0x00D9A441, true);
+            }
+            CinemaUiBridge.drawDiamond(g, Math.round(notchX), Math.round(notchY), (selected || focused) ? 4 : 3,
+                    SRETheme.withAlpha(selected ? SRETheme.GILT : (focused ? SRETheme.IVORY : SRETheme.BRONZE), rowIn));
+
+            // 放射状黄铜切角铭牌
             int topBg = selected
-                    ? SRETheme.withAlpha(0xFF3E2D16, (0.72F + 0.14F * lift) * rowIn)
-                    : SRETheme.withAlpha(SRETheme.blendColors(0xFF15121A, 0xFF281F1B, lift), (0.55F + 0.25F * lift) * rowIn);
-            int botBg = SRETheme.withAlpha(0xFF0E0C13, 0.78F * rowIn);
-            g.fillGradient(rx, ry, rx + rw, ry + rh, topBg, botBg);
+                    ? SRETheme.withAlpha(0xFF422C16, (0.86F + 0.10F * lift) * rowIn)
+                    : SRETheme.withAlpha(SRETheme.blendColors(0xFF15121B, 0xFF2B211C, lift), (0.72F + 0.22F * lift) * rowIn);
+            int botBg = SRETheme.withAlpha(0xFF0C0A12, 0.88F * rowIn);
+            g.fillGradient(drawX, py, drawX + plateW, py + plateH, topBg, botBg);
+            g.fill(drawX, py + 2, drawX + (selected ? 3 : 2), py + plateH - 2,
+                    SRETheme.withAlpha(selected ? SRETheme.GILT : (focused ? SRETheme.GOLD : SRETheme.BORDER), rowIn));
+            g.fill(drawX, py, drawX + plateW, py + 1,
+                    SRETheme.withAlpha(selected || focused ? SRETheme.GILT : SRETheme.BRONZE, (0.35F + 0.55F * lift) * rowIn));
 
-            // 左侧暖琥珀光柱（选中更亮更宽）
-            int pillarW = selected ? 3 : (lift > 0.15F ? 2 : 1);
-            int pillarCol = selected ? SRETheme.GILT : (lift > 0.15F ? SRETheme.GOLD : SRETheme.CARD_BORDER);
-            g.fill(rx, ry + 3, rx + pillarW, ry + rh - 3, SRETheme.withAlpha(pillarCol, rowIn));
-
-            // 复古翻牌编号框
+            // 班次编号小铜牌
             String num = String.format("%02d", i + 1);
-            int boxX = rx + 10;
-            int boxY = ry + (rh - 14) / 2;
-            g.fill(boxX, boxY, boxX + 20, boxY + 14, SRETheme.withAlpha(0xFF0A090E, 0.90F * rowIn));
-            g.fill(boxX, boxY + 7, boxX + 20, boxY + 8, SRETheme.withAlpha(0xFF2A211A, 0.70F * rowIn));
-            g.drawCenteredString(font, num, boxX + 10, boxY + 3,
-                    SRETheme.withAlpha(selected ? SRETheme.GILT : SRETheme.MUTED, rowIn));
+            g.drawString(font, num, drawX + 8, py + 10,
+                    SRETheme.withAlpha(selected ? SRETheme.GILT : SRETheme.GOLD_DIM, rowIn), false);
 
-            // 模式名称
-            Component localizedName = VoteModePresentation.name(options.get(i));
-            int reserved = ClientVoteCache.isShowResults() ? 92 : 52;
-            String clipped = MapUiGraphics.clip(font, localizedName.getString(), Math.max(36, rw - reserved));
-            int nameColor = selected ? SRETheme.GILT : (lift > 0.35F ? SRETheme.IVORY : SRETheme.BODY);
-            g.drawString(font, clipped, boxX + 28, ry + (rh - 8) / 2, SRETheme.withAlpha(nameColor, rowIn), false);
+            // 模式名
+            String name = VoteModePresentation.name(options.get(i)).getString();
+            int nameAvail = plateW - (ClientVoteCache.isShowResults() ? 58 : 30);
+            g.drawString(font, MapUiGraphics.clip(font, name, Math.max(36, nameAvail)),
+                    drawX + 26, py + 10,
+                    SRETheme.withAlpha(selected ? SRETheme.GILT : (focused ? SRETheme.IVORY : SRETheme.BODY), rowIn), false);
 
-            // 实时票数与底部比例发光铜条
+            // 右侧水银鎏金玻璃气压灯管（实时票数）
             if (ClientVoteCache.isShowResults()) {
-                int votes = ClientVoteCache.getResults().getOrDefault(i, 0);
-                String voteStr = String.valueOf(votes);
-                int vx = rx + rw - 10 - font.width(voteStr);
-                g.drawString(font, voteStr, vx, ry + (rh - 8) / 2,
-                        SRETheme.withAlpha(selected ? SRETheme.GILT : SRETheme.MUTED, rowIn), false);
-                if (totalVotes > 0 && votes > 0) {
-                    float share = Mth.clamp(votes / (float) totalVotes, 0.0F, 1.0F);
-                    int barW = Math.max(4, Math.round((rw - 8) * share));
-                    g.fillGradient(rx + 4, ry + rh - 2, rx + 4 + barW, ry + rh - 1,
-                            SRETheme.withAlpha(SRETheme.GOLD, 0.85F * rowIn),
-                            SRETheme.withAlpha(SRETheme.GILT, 0.95F * rowIn));
+                int tubeX = drawX + plateW - 30;
+                int tubeY = py + 5;
+                int tubeH = plateH - 10;
+                g.fill(tubeX, tubeY, tubeX + 5, tubeY + tubeH, SRETheme.withAlpha(0xFF07060B, 0.90F * rowIn));
+                float share = totalVotes > 0 ? Mth.clamp(votes / (float) totalVotes, 0.0F, 1.0F) : 0.0F;
+                if (share > 0.01F) {
+                    int fillH = Math.max(2, Math.round(tubeH * share));
+                    g.fillGradient(tubeX + 1, tubeY + tubeH - fillH, tubeX + 4, tubeY + tubeH,
+                            SRETheme.withAlpha(SRETheme.GILT, rowIn), SRETheme.withAlpha(SRETheme.GOLD, rowIn));
                 }
-            } else if (lift > 0.06F) {
-                int half = Math.round((rw - 12) * 0.5F * lift);
-                int mid = rx + rw / 2;
-                g.fill(mid - half, ry + rh - 2, mid + half, ry + rh - 1,
-                        SRETheme.withAlpha(SRETheme.GOLD, 0.72F * lift * rowIn));
+                String vStr = String.valueOf(votes);
+                g.drawString(font, vStr, drawX + plateW - 8 - font.width(vStr), py + 10,
+                        SRETheme.withAlpha(leading ? SRETheme.GILT : SRETheme.MUTED, rowIn), false);
             }
         }
-        g.disableScissor();
 
-        if (maxScroll > 0) {
-            int thumbH = Math.max(20, viewportH * viewportH / contentH);
-            int thumbY = viewportY + Math.round((viewportH - thumbH) * scroll / maxScroll);
-            UiSurface.scrollbar(g, x + w - 7, viewportY, viewportH, thumbY, thumbH, false);
+        // 3. 重型实体黄铜换挡拉杆（带过冲物理弹簧 + 拉闸蒸汽喷射！）
+        float leverDeg = CinemaUiBridge.motionEnabled() ? leverAngleSpring.step(targetLeverDeg, dt) : targetLeverDeg;
+        float lRad = leverDeg * Mth.DEG_TO_RAD;
+        float tipX = pivotX + Mth.cos(lRad) * (arcR + 5.0F);
+        float tipY = pivotY + Mth.sin(lRad) * (arcR + 5.0F);
+        float midX = pivotX + Mth.cos(lRad) * (arcR * 0.62F);
+        float midY = pivotY + Mth.sin(lRad) * (arcR * 0.62F);
+
+        BufferBuilder lever = CinemaUiBridge.beginQuads(g);
+        CinemaUiBridge.putStrokeSegment(lever, m, pivotX, pivotY + 3.0F, tipX, tipY + 3.0F, 5.5F,
+                SRETheme.withAlpha(0xFF050408, 0.65F * intro));
+        CinemaUiBridge.putStrokeSegment(lever, m, pivotX, pivotY, tipX, tipY, 4.2F,
+                SRETheme.withAlpha(SRETheme.BRONZE, 0.95F * intro));
+        CinemaUiBridge.putStrokeSegment(lever, m, midX, midY, tipX, tipY, 2.0F,
+                SRETheme.withAlpha(SRETheme.GILT, 0.95F * intro));
+        CinemaUiBridge.putDiamond(lever, m, tipX, tipY, 6.2F, SRETheme.withAlpha(SRETheme.GILT, intro));
+        CinemaUiBridge.putDiamond(lever, m, tipX, tipY, 3.0F, SRETheme.withAlpha(SRETheme.SIGNAL, intro));
+        CinemaUiBridge.finishBatch(lever, false);
+
+        // 拉闸瞬间从轴心方向喷出的压缩蒸汽云团
+        float steamT = (System.currentTimeMillis() - stampAt) / 680.0F;
+        if (stampAt > 0L && steamT >= 0.0F && steamT < 1.0F && CinemaUiBridge.motionEnabled()) {
+            BufferBuilder puffs = CinemaUiBridge.beginTriangles(g);
+            float ease = SRETheme.easeOutCubic(steamT);
+            float fade = (1.0F - steamT) * (1.0F - steamT);
+            for (int i = 0; i < 6; i++) {
+                float a = lRad + (i - 2.5F) * 0.16F;
+                float dist = (arcR * 0.55F) + ease * (76.0F + i * 12.0F);
+                float sx = pivotX + Mth.cos(a) * dist;
+                float sy = pivotY + Mth.sin(a) * dist;
+                float r = 14.0F + ease * (26.0F + (i % 3) * 8.0F);
+                CinemaUiBridge.putRadialGlow(puffs, m, sx, sy, r, r * 0.72F,
+                        SRETheme.withAlpha(0xFFFFEED0, 0.28F * fade), 0x00FFEED0, 14);
+            }
+            CinemaUiBridge.finishBatch(puffs, true);
         }
     }
 
-    private void renderDetail(GuiGraphics g, int x, int y, int w, int h, float dt) {
+    // ══════════════════════════════════════════════════════════════════
+    // 右侧：无框机械活体徽记 × 真·Solari 上下折页翻牌 × 绯红火漆印
+    // ══════════════════════════════════════════════════════════════════
+
+    private void renderModeStage(GuiGraphics g, VoteFlowFrame.Bounds b, int top, int h, float dt, float intro) {
         List<VoteOption> options = ClientVoteCache.getOptions();
         if (options.isEmpty()) {
             return;
@@ -292,77 +384,223 @@ public final class GameModeVoteScreen extends Screen {
         VoteOption option = options.get(focusIndex);
         boolean selected = ClientVoteCache.getSelectedIndices().contains(focusIndex);
 
-        float detailIn = SRETheme.easeOutCubic((System.currentTimeMillis() - focusChangedAt) / 240.0F);
-        int shiftY = Math.round((1.0F - detailIn) * 10.0F);
-        float centerX = x + w * 0.5F;
+        int stageX = b.x() + Math.round(b.w() * 0.48F);
+        int stageW = Math.max(180, b.x() + b.w() - stageX - 6);
+        float cx = stageX + stageW * 0.50F;
+        float t = CinemaUiBridge.motionEnabled() ? CinemaUiBridge.continuousSeconds() : 0.0F;
+        float flipT = Mth.clamp((System.currentTimeMillis() - focusChangedAt) / 260.0F, 0.0F, 1.0F);
 
-        // 背后缓慢旋转的星盘水印与柔光（无任何矩形框）
-        float spin = CinemaUiBridge.motionEnabled() ? CinemaUiBridge.continuousSeconds() * 6.0F : 0.0F;
-        int dialSize = Mth.clamp(Math.min(w, h) - 32, 110, 210);
-        CinemaUiBridge.fillRadialGlow(g, centerX, y + h * 0.36F, w * 0.45F, h * 0.35F,
-                SRETheme.withAlpha(selected ? SRETheme.GILT : SRETheme.GOLD, (selected ? 0.20F : 0.11F) * detailIn),
+        // 1. 专属双层机械活体徽记（无方框，悬浮于舞台中上方）
+        int emblemSize = Mth.clamp(Math.min(stageW - 60, Math.round(h * 0.44F)), 82, 134);
+        float emblemCy = top + emblemSize * 0.54F + 8.0F;
+        ModeArchetype archetype = classifyMode(option.resultId());
+
+        CinemaUiBridge.fillRadialGlow(g, cx, emblemCy, emblemSize * 0.92F, emblemSize * 0.80F,
+                SRETheme.withAlpha(selected ? SRETheme.GILT : SRETheme.GOLD, (selected ? 0.28F : 0.16F) * intro),
                 0x00D9A441, true);
-        CinemaUiBridge.drawSpinningSprite(g, SpriteId.OUTER_DIAL, Math.round(centerX), y + h / 2 - 12,
-                dialSize, spin, SRETheme.withAlpha(SRETheme.GOLD, 0.14F * detailIn));
+        CinemaUiBridge.drawSpinningSprite(g, SpriteId.OUTER_DIAL, Math.round(cx), Math.round(emblemCy),
+                Math.round(emblemSize * 1.24F), t * 9.0F, SRETheme.withAlpha(SRETheme.GOLD, 0.24F * intro));
 
-        // 顶部细眉题
-        Component service = Component.translatable("gui.sre.vote_flow.current_service");
-        g.drawCenteredString(font, service, Math.round(centerX), y + 18 + shiftY,
-                SRETheme.withAlpha(SRETheme.GOLD_DIM, detailIn));
+        float emblemRot = switch (archetype) {
+            case REVOLVER -> CinemaUiBridge.motionEnabled()
+                    ? revolverSpinSpring.step(revolverTargetDeg, dt) : revolverTargetDeg;
+            case ROTATION -> t * 14.0F;
+            case WHEEL -> t * 24.0F;
+            case MURDER -> Mth.sin(t * 0.9F) * 6.0F;
+        };
+        CinemaSculptAssets.Art emblemArt = switch (archetype) {
+            case MURDER -> CinemaSculptAssets.Art.MODE_EMBLEM_MURDER;
+            case ROTATION -> CinemaSculptAssets.Art.MODE_EMBLEM_ROTATION;
+            case REVOLVER -> CinemaSculptAssets.Art.MODE_EMBLEM_REVOLVER;
+            case WHEEL -> CinemaSculptAssets.Art.MODE_EMBLEM_WHEEL;
+        };
+        CinemaSculptAssets.drawRotated(g, emblemArt, cx, emblemCy, emblemSize, emblemSize, emblemRot,
+                SRETheme.withAlpha(0xFFFFFFFF, intro));
 
-        // 影院大字标题（Skija 高清字距 + 偶尔掠过的金属扫光）
-        String title = VoteModePresentation.name(option).getString();
-        int headlineSize = w >= 320 ? 24 : 18;
-        int titleY = y + 40 + shiftY;
-        CinemaUiBridge.drawHeadline(g, title, Math.round(centerX), titleY, headlineSize, w - 24,
-                SRETheme.withAlpha(selected ? SRETheme.GILT : SRETheme.IVORY, detailIn), false);
-        float sweep = (CinemaUiBridge.continuousSeconds() * 0.42F) % 2.4F;
-        if (sweep <= 1.0F) {
-            CinemaUiBridge.drawHeadlineGlint(g, title, Math.round(centerX), titleY, headlineSize, w - 24,
-                    sweep, detailIn * 0.72F);
+        // 轮选类模式：4 枚真实 14×17 职业旗帜绕机械大齿轮慢速公转！
+        if (archetype == ModeArchetype.ROTATION && !sampleOrbitRoles.isEmpty()) {
+            float orbitR = emblemSize * 0.52F;
+            for (int i = 0; i < sampleOrbitRoles.size(); i++) {
+                float a = -t * 0.65F + i * (Mth.TWO_PI / sampleOrbitRoles.size());
+                int fx = Math.round(cx + Mth.cos(a) * orbitR) - 9;
+                int fy = Math.round(emblemCy + Mth.sin(a) * orbitR) - 11;
+                SRERole r = sampleOrbitRoles.get(i);
+                int rc = r.getColor() != 0 ? (0xFF000000 | r.getColor()) : SRETheme.GOLD;
+                RoleFlagRenderer.drawFramedFlag(g, RoleFlagRenderer.resolveRoleSprite(r), fx, fy, 1, rc, intro * 0.92F, false);
+            }
         }
 
-        // 中央菱形黄铜分界轨
-        int divY = titleY + headlineSize + 14;
-        CinemaUiBridge.drawDivider(g, Math.round(centerX), divY, Math.round((w - 56) * detailIn), detailIn * 0.90F);
+        // 2. 真·Solari 上下折页机械翻牌模式标题
+        String curTitle = VoteModePresentation.name(option).getString();
+        int titleSize = stageW >= 320 ? 22 : 17;
+        int flapW = Math.min(stageW - 18, Math.max(150, font.width(curTitle) * 2 + 54));
+        int flapH = titleSize + 18;
+        int flapX = Math.round(cx - flapW * 0.5F);
+        int flapY = Math.round(emblemCy + emblemSize * 0.56F + 10.0F);
+        renderSplitFlapPlate(g, flapX, flapY, flapW, flapH, previousTitle, curTitle, titleSize, flipT, selected, intro);
 
-        // 宽松优雅的简介排版
-        Component description = VoteModePresentation.description(option);
-        int lineY = divY + 18;
-        var lines = font.split(description, Math.max(80, w - 44));
+        // 3. 模式特性与是否支持职业卡徽记行
+        int metaY = flapY + flapH + 10;
+        boolean supportsCards = OpeningRolePassDrawer.doesModeSupportCards(option.resultId());
+        String cardBadge = supportsCards ? "✦ 本班次支持使用职业卡" : "⚠ 本班次为特殊规则（职业卡自动退还）";
+        g.drawCenteredString(font, cardBadge, Math.round(cx), metaY,
+                SRETheme.withAlpha(supportsCards ? SRETheme.GILT : SRETheme.AMBER, intro));
+
+        // 4. 优雅简介文案
+        int descY = metaY + 16;
+        int descBottom = top + h - 34;
+        var lines = font.split(VoteModePresentation.description(option), Math.max(90, stageW - 36));
         for (var line : lines) {
-            if (lineY + font.lineHeight > y + h - 68) {
+            if (descY + font.lineHeight > descBottom) {
                 break;
             }
-            g.drawCenteredString(font, line, Math.round(centerX), lineY + shiftY,
-                    SRETheme.withAlpha(SRETheme.BODY, detailIn));
-            lineY += 15;
+            g.drawCenteredString(font, line, Math.round(cx), descY, SRETheme.withAlpha(SRETheme.BODY, intro));
+            descY += 14;
         }
 
-        // 底部状态提示与实体绯红滴蜡火漆印章
+        // 5. 落票 12 瓣绯红滴蜡火漆印 + 火星
         float sealTarget = selected ? 1.0F : 0.0F;
         float sealVal = CinemaUiBridge.motionEnabled() ? sealSpring.step(sealTarget, dt) : sealTarget;
         if (sealVal > 0.04F) {
-            float sealCx = x + w - 48.0F;
-            float sealCy = y + h - 46.0F;
-            float stampScale = 1.0F + Math.max(0.0F, (1.0F - sealVal)) * 0.45F;
-            UiSurface.drawWaxSeal(g, font, sealCx, sealCy, 54.0F,
+            float sealCx = Math.min(stageX + stageW - 34.0F, cx + flapW * 0.44F);
+            float sealCy = flapY + flapH * 0.45F;
+            float stampScale = (1.0F + Math.max(0.0F, 1.0F - sealVal) * 0.46F) * Mth.clamp(sealVal, 0.0F, 1.08F);
+            UiSurface.drawWaxSeal(g, font, sealCx, sealCy, 48.0F,
                     Component.translatable("gui.sre.vote_flow.voted").getString(),
-                    UiSurface.SealStyle.CRIMSON, stampScale * Mth.clamp(sealVal, 0.0F, 1.08F),
-                    Mth.clamp(sealVal, 0.0F, 1.0F));
+                    UiSurface.SealStyle.CRIMSON, stampScale, Mth.clamp(sealVal, 0.0F, 1.0F));
 
-            // 落印瞬间飞溅的金色火星（0.55s）
-            float sparkT = (System.currentTimeMillis() - stampAt) / 550.0F;
-            if (sparkT >= 0.0F && sparkT < 1.0F && CinemaUiBridge.motionEnabled()) {
+            float sparkT = (System.currentTimeMillis() - stampAt) / 520.0F;
+            if (stampAt > 0L && sparkT >= 0.0F && sparkT < 1.0F && CinemaUiBridge.motionEnabled()) {
                 renderStampSparks(g, sealCx, sealCy, sparkT);
             }
         }
 
-        Component state = selected
+        // 底部操控提示
+        Component hint = selected
                 ? Component.translatable("gui.sre.vote_flow.voted")
                 : Component.translatable("gui.sre.vote_flow.select_hint");
-        g.drawCenteredString(font, MapUiGraphics.clip(font, state.getString(), w - 24),
-                Math.round(centerX), y + h - 22, selected ? SRETheme.GILT : SRETheme.MUTED);
+        g.drawCenteredString(font, MapUiGraphics.clip(font, hint.getString(), stageW - 20),
+                Math.round(cx), top + h - 18, selected ? SRETheme.GILT : SRETheme.MUTED);
+    }
+
+    /** 真实欧洲老火车站 Solari 上下折页机械翻牌：上半页压扁落幕、下半页翻转弹入 + 中央金属合页线。 */
+    private void renderSplitFlapPlate(GuiGraphics g, int x, int y, int w, int h,
+                                      String prevText, String curText, int textSize,
+                                      float flipT, boolean selected, float alpha) {
+        int midY = y + h / 2;
+        int cx = x + w / 2;
+        // 机械翻牌盒底板（上下两片微色差）
+        g.fillGradient(x, y, x + w, midY, SRETheme.withAlpha(0xFF1A1620, 0.94F * alpha), SRETheme.withAlpha(0xFF100E16, 0.96F * alpha));
+        g.fillGradient(x, midY, x + w, y + h, SRETheme.withAlpha(0xFF131019, 0.96F * alpha), SRETheme.withAlpha(0xFF0A090F, 0.98F * alpha));
+        g.renderOutline(x, y, w, h, SRETheme.withAlpha(selected ? SRETheme.GILT : SRETheme.BRONZE, 0.85F * alpha));
+
+        int textTop = y + (h - textSize) / 2;
+        int col = SRETheme.withAlpha(selected ? SRETheme.GILT : SRETheme.IVORY, alpha);
+        if (!CinemaUiBridge.motionEnabled() || flipT >= 0.99F || prevText.isBlank() || prevText.equals(curText)) {
+            CinemaUiBridge.drawHeadline(g, curText, cx, textTop, textSize, w - 20, col, false);
+        } else {
+            // 上半底板：新标题上半截
+            g.enableScissor(x + 2, y + 2, x + w - 2, midY);
+            CinemaUiBridge.drawHeadline(g, curText, cx, textTop, textSize, w - 20, col, false);
+            g.disableScissor();
+            // 下半底板：旧标题下半截
+            g.enableScissor(x + 2, midY, x + w - 2, y + h - 2);
+            CinemaUiBridge.drawHeadline(g, prevText, cx, textTop, textSize, w - 20,
+                    SRETheme.withAlpha(SRETheme.BODY, alpha * 0.82F), false);
+            g.disableScissor();
+
+            // 翻折动态页片（前 0.5s 旧页上半片向下压扁；后 0.5s 新页下半片向下弹开）
+            var pose = g.pose();
+            pose.pushPose();
+            if (flipT < 0.5F) {
+                float k = 1.0F - flipT * 2.0F;
+                pose.translate(0.0F, midY, 0.0F);
+                pose.scale(1.0F, Math.max(0.04F, k), 1.0F);
+                pose.translate(0.0F, -midY, 0.0F);
+                g.enableScissor(x + 2, y + 2, x + w - 2, midY);
+                g.fill(x + 1, y + 1, x + w - 1, midY, SRETheme.withAlpha(0xFF17131D, 0.96F * alpha));
+                CinemaUiBridge.drawHeadline(g, prevText, cx, textTop, textSize, w - 20,
+                        SRETheme.withAlpha(SRETheme.IVORY, (0.45F + 0.55F * k) * alpha), false);
+                g.disableScissor();
+            } else {
+                float k = SRETheme.easeOutCubic((flipT - 0.5F) * 2.0F);
+                pose.translate(0.0F, midY, 0.0F);
+                pose.scale(1.0F, Math.max(0.04F, k), 1.0F);
+                pose.translate(0.0F, -midY, 0.0F);
+                g.enableScissor(x + 2, midY, x + w - 2, y + h - 2);
+                g.fill(x + 1, midY, x + w - 1, y + h - 1, SRETheme.withAlpha(0xFF13101A, 0.96F * alpha));
+                CinemaUiBridge.drawHeadline(g, curText, cx, textTop, textSize, w - 20, col, false);
+                g.disableScissor();
+            }
+            pose.popPose();
+        }
+
+        // 中央横向翻牌合页缝 + 左右金属铰链钉
+        g.fill(x + 2, midY, x + w - 2, midY + 1, SRETheme.withAlpha(0xFF040407, 0.92F * alpha));
+        g.fill(x - 1, midY - 2, x + 3, midY + 3, SRETheme.withAlpha(SRETheme.GOLD, alpha));
+        g.fill(x + w - 3, midY - 2, x + w + 1, midY + 3, SRETheme.withAlpha(SRETheme.GOLD, alpha));
+    }
+
+    /** 投票拉闸瞬间沿架空铜线疾驰向顶栏 01 节点的金色脉冲电流！ */
+    private void renderTelegraphWirePulse(GuiGraphics g, VoteFlowFrame.Bounds b, int top, int h, float stampSec) {
+        if (stampAt <= 0L || stampSec < 0.0F || stampSec > 0.72F || !CinemaUiBridge.motionEnabled()) {
+            return;
+        }
+        float p = SRETheme.easeOutCubic(stampSec / 0.72F);
+        float startX = b.x() + b.w() * 0.36F;
+        float startY = top + h * 0.45F;
+        float endX = b.x() + 16.0F;
+        float endY = b.y() + 31.0F;
+        float px = Mth.lerp(p, startX, endX);
+        float py = Mth.lerp(p, startY, endY) - Mth.sin(p * Mth.PI) * 34.0F;
+        float fade = 1.0F - p;
+        CinemaUiBridge.fillRadialGlow(g, px, py, 24.0F, 20.0F,
+                SRETheme.withAlpha(0xFFFFEAB0, 0.85F * fade), 0x00FFEAB0, true);
+        BufferBuilder buf = CinemaUiBridge.beginQuads(g);
+        Matrix4f m = g.pose().last().pose();
+        CinemaUiBridge.putDiamond(buf, m, px, py, 4.5F, SRETheme.withAlpha(SRETheme.IVORY, fade));
+        CinemaUiBridge.finishBatch(buf, true);
+    }
+
+    private void renderCompactTelegraph(GuiGraphics g, int mouseX, int mouseY, VoteFlowFrame.Bounds b,
+                                        int top, int h, float dt, float intro) {
+        List<VoteOption> options = ClientVoteCache.getOptions();
+        int detailH = 58;
+        int boardH = Math.max(92, h - detailH - 8);
+        int rowH = 28;
+        float maxScroll = Math.max(0.0F, options.size() * rowH - boardH);
+        arcScrollTarget = Mth.clamp(arcScrollTarget, 0.0F, maxScroll);
+        arcScroll = SRETheme.approach(arcScroll, arcScrollTarget, dt, 16.0F);
+        hoveredIndex = -1;
+        boolean drawerOpen = OpeningRolePassDrawer.SHARED.isExpanded();
+
+        g.enableScissor(b.x(), top, b.x() + b.w(), top + boardH);
+        for (int i = 0; i < options.size(); i++) {
+            int ry = top + i * rowH - Math.round(arcScroll);
+            if (ry + rowH < top || ry > top + boardH) continue;
+            boolean hov = !drawerOpen && mouseX >= b.x() && mouseX < b.x() + b.w() && mouseY >= ry && mouseY < ry + rowH;
+            boolean sel = ClientVoteCache.getSelectedIndices().contains(i);
+            if (hov) {
+                hoveredIndex = i;
+                if (i != focusIndex) changeFocus(i, false);
+            }
+            UiSurface.controlCard(g, b.x() + 2, ry + 2, b.w() - 4, rowH - 4, hov ? 1.0F : 0.0F, sel, true, SRETheme.GOLD, intro);
+            g.drawString(font, MapUiGraphics.clip(font, VoteModePresentation.name(options.get(i)).getString(), b.w() - 44),
+                    b.x() + 12, ry + 10, sel ? SRETheme.GILT : SRETheme.IVORY, false);
+        }
+        g.disableScissor();
+
+        if (!options.isEmpty()) {
+            VoteOption opt = options.get(Mth.clamp(focusIndex, 0, options.size() - 1));
+            int dy = top + boardH + 6;
+            UiSurface.obsidianPanel(g, b.x(), dy, b.w(), detailH, SRETheme.GOLD, 0.94F);
+            g.drawString(font, MapUiGraphics.clip(font, VoteModePresentation.name(opt).getString(), b.w() - 20),
+                    b.x() + 10, dy + 8, SRETheme.GILT, false);
+            var lines = font.split(VoteModePresentation.description(opt), b.w() - 20);
+            for (int i = 0; i < Math.min(2, lines.size()); i++) {
+                g.drawString(font, lines.get(i), b.x() + 10, dy + 22 + i * 12, SRETheme.BODY, false);
+            }
+        }
     }
 
     private static void renderStampSparks(GuiGraphics g, float cx, float cy, float t) {
@@ -370,22 +608,64 @@ public final class GameModeVoteScreen extends Screen {
         Matrix4f m = g.pose().last().pose();
         float ease = SRETheme.easeOutCubic(t);
         float alpha = 1.0F - t;
-        for (int i = 0; i < 14; i++) {
-            float a = i * (Mth.TWO_PI / 14.0F) + 0.25F;
-            float dist = 16.0F + ease * (26.0F + (i % 3) * 14.0F);
+        for (int i = 0; i < 16; i++) {
+            float a = i * (Mth.TWO_PI / 16.0F) + 0.2F;
+            float dist = 16.0F + ease * (28.0F + (i % 3) * 14.0F);
             float sx = cx + Mth.cos(a) * dist;
             float sy = cy + Mth.sin(a) * dist;
             CinemaUiBridge.putStrokeSegment(buf, m, sx, sy,
-                    sx - Mth.cos(a) * (6.0F * alpha), sy - Mth.sin(a) * (6.0F * alpha),
-                    1.2F, SRETheme.withAlpha(i % 2 == 0 ? SRETheme.GILT : SRETheme.EMBER, alpha * 0.90F));
+                    sx - Mth.cos(a) * (6.5F * alpha), sy - Mth.sin(a) * (6.5F * alpha),
+                    1.25F, SRETheme.withAlpha(i % 2 == 0 ? SRETheme.GILT : SRETheme.EMBER, alpha * 0.92F));
         }
         CinemaUiBridge.finishBatch(buf, true);
     }
 
+    private enum ModeArchetype {
+        MURDER, ROTATION, REVOLVER, WHEEL
+    }
+
+    private static ModeArchetype classifyMode(String rawId) {
+        String p = VoteModePresentation.path(rawId).toLowerCase(Locale.ROOT);
+        if (p.contains("rotation") || p.contains("role_pick") || p.contains("class_change")) {
+            return ModeArchetype.ROTATION;
+        }
+        if (p.contains("loose") || p.contains("revolver") || p.contains("roulette") || p.contains("sniper")
+                || p.contains("niko") || p.contains("brawl") || p.contains("war") || p.contains("pirate")) {
+            return ModeArchetype.REVOLVER;
+        }
+        if (p.contains("wheel") || p.contains("chair") || p.contains("race") || p.contains("tag") || p.contains("hide")) {
+            return ModeArchetype.WHEEL;
+        }
+        return ModeArchetype.MURDER;
+    }
+
+    private boolean isLeadingOrFocusedModeSupportingCards() {
+        List<VoteOption> options = ClientVoteCache.getOptions();
+        if (options.isEmpty()) {
+            return true;
+        }
+        int checkIdx = Mth.clamp(focusIndex, 0, options.size() - 1);
+        if (ClientVoteCache.isShowResults()) {
+            int bestVotes = -1;
+            for (var e : ClientVoteCache.getResults().entrySet()) {
+                if (e.getValue() > bestVotes && e.getKey() >= 0 && e.getKey() < options.size()) {
+                    bestVotes = e.getValue();
+                    checkIdx = e.getKey();
+                }
+            }
+        }
+        return OpeningRolePassDrawer.doesModeSupportCards(options.get(checkIdx).resultId());
+    }
+
+    // ==================== 交互输入（优先交给黄铜职业卡暗匣） ====================
+
     @Override
     public boolean mouseClicked(double mouseX, double mouseY, int button) {
+        if (OpeningRolePassDrawer.SHARED.mouseClicked(mouseX, mouseY, button)) {
+            return true;
+        }
         if (button == 0 && hoveredIndex >= 0) {
-            changeFocus(hoveredIndex);
+            changeFocus(hoveredIndex, false);
             submit();
             return true;
         }
@@ -394,12 +674,23 @@ public final class GameModeVoteScreen extends Screen {
 
     @Override
     public boolean mouseScrolled(double mouseX, double mouseY, double horizontalAmount, double verticalAmount) {
-        scrollTarget -= (float) verticalAmount * ROW_H * 1.5F;
+        if (OpeningRolePassDrawer.SHARED.mouseScrolled(mouseX, mouseY, verticalAmount)) {
+            return true;
+        }
+        VoteFlowFrame.Bounds b = VoteFlowFrame.layout(width, height);
+        if (b.w() < 520) {
+            arcScrollTarget -= (float) verticalAmount * 32.0F;
+        } else {
+            arcScrollTarget -= (float) verticalAmount * 1.15F;
+        }
         return true;
     }
 
     @Override
     public boolean keyPressed(int keyCode, int scanCode, int modifiers) {
+        if (OpeningRolePassDrawer.SHARED.keyPressed(keyCode, scanCode, modifiers)) {
+            return true;
+        }
         if (keyCode == 264 || keyCode == 265) {
             moveFocus(keyCode == 264 ? 1 : -1);
             return true;
@@ -411,30 +702,42 @@ public final class GameModeVoteScreen extends Screen {
         return super.keyPressed(keyCode, scanCode, modifiers);
     }
 
+    @Override
+    public boolean charTyped(char codePoint, int modifiers) {
+        if (OpeningRolePassDrawer.SHARED.charTyped(codePoint, modifiers)) {
+            return true;
+        }
+        return super.charTyped(codePoint, modifiers);
+    }
+
     private void moveFocus(int direction) {
         int size = ClientVoteCache.getOptions().size();
         if (size == 0) {
             return;
         }
-        changeFocus(Mth.clamp(focusIndex + direction, 0, size - 1));
-        float rowTop = focusIndex * ROW_H;
-        VoteFlowFrame.Bounds b = VoteFlowFrame.layout(width, height);
-        int viewportH = b.h() - (b.w() < 520 ? 156 : 112);
-        if (rowTop < scrollTarget) {
-            scrollTarget = rowTop;
+        int next = Mth.clamp(focusIndex + direction, 0, size - 1);
+        changeFocus(next, true);
+        if (next < arcScrollTarget) {
+            arcScrollTarget = next;
+        } else if (next >= arcScrollTarget + VISIBLE_SLOTS) {
+            arcScrollTarget = next - VISIBLE_SLOTS + 1;
         }
-        if (rowTop + ROW_H > scrollTarget + viewportH) {
-            scrollTarget = rowTop + ROW_H - viewportH;
-        }
-        playClick(1.18F);
     }
 
-    private void changeFocus(int index) {
-        int next = Mth.clamp(index, 0, Math.max(0, ClientVoteCache.getOptions().size() - 1));
+    private void changeFocus(int index, boolean playRatchet) {
+        List<VoteOption> options = ClientVoteCache.getOptions();
+        int next = Mth.clamp(index, 0, Math.max(0, options.size() - 1));
         if (next != focusIndex) {
+            if (!options.isEmpty() && focusIndex >= 0 && focusIndex < options.size()) {
+                previousTitle = VoteModePresentation.name(options.get(focusIndex)).getString();
+            }
             focusChangedAt = System.currentTimeMillis();
+            focusIndex = next;
+            revolverTargetDeg += 60.0F;
+            if (playRatchet) {
+                playClick(1.04F + (next % 7) * 0.055F);
+            }
         }
-        focusIndex = next;
     }
 
     private void submit() {
@@ -444,8 +747,9 @@ public final class GameModeVoteScreen extends Screen {
         ClientPlayNetworking.send(new VoteCastC2SPacket(List.of(focusIndex)));
         ClientVoteCache.onVoteSubmitted(List.of(focusIndex));
         stampAt = System.currentTimeMillis();
-        sealSpring.snap(0.25F);
-        playClick(0.95F);
+        sealSpring.snap(0.22F);
+        revolverTargetDeg += 120.0F;
+        playClick(0.92F);
     }
 
     private void playClick(float pitch) {

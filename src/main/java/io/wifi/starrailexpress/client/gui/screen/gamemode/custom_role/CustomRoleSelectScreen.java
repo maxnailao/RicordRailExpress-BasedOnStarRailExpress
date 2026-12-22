@@ -142,7 +142,8 @@ public class CustomRoleSelectScreen extends Screen {
             int row = indexOnPage / cardsPerRow;
             int x = startX + col * (cardWidth + cardSpacingX);
             int y = startY + row * (cardHeight + cardSpacingY);
-            RoleCardWidget card = new RoleCardWidget(x, y, cardWidth, cardHeight, role);
+            float fanPos = indexOnPage - (countOnPage - 1) * 0.5F;
+            RoleCardWidget card = new RoleCardWidget(x, y, cardWidth, cardHeight, role, fanPos, indexOnPage);
             roleCardWidgets.add(card);
             addRenderableWidget(card);
         }
@@ -313,14 +314,18 @@ public class CustomRoleSelectScreen extends Screen {
         VoteFlowFrame.renderBackground(guiGraphics, width, height);
     }
 
-    /** Art-Deco 曜石黄铜角色选卡（2× 燕尾丝绒专属旗帜 + 悬停抬升光轨）。 */
+    /** Art-Deco 曜石黄铜命运塔罗角色选卡（微弧扇形斜置 + 风动 2× 丝绒专属旗帜 + 悬停阵营光晕）。 */
     private class RoleCardWidget extends AbstractWidget {
         private final SRERole role;
+        private final float fanPos;
+        private final int slotIndex;
         private float hoverAnimation;
 
-        public RoleCardWidget(int x, int y, int width, int height, SRERole role) {
+        public RoleCardWidget(int x, int y, int width, int height, SRERole role, float fanPos, int slotIndex) {
             super(x, y, width, height, RoleUtils.getRoleName(role));
             this.role = role;
+            this.fanPos = fanPos;
+            this.slotIndex = slotIndex;
             Component tooltip = Component
                     .translatable("screen.noellesroles.gambler.click_to_select",
                             RoleUtils.getRoleName(role).withColor(role.getColor()),
@@ -333,25 +338,45 @@ public class CustomRoleSelectScreen extends Screen {
         public void renderWidget(GuiGraphics g, int mouseX, int mouseY, float partialTick) {
             boolean hovered = isMouseOver(mouseX, mouseY);
             hoverAnimation = Mth.lerp(0.22F, hoverAnimation, hovered ? 1.0F : 0.0F);
+            float t = CinemaUiBridge.motionEnabled() ? CinemaUiBridge.continuousSeconds() : 0.0F;
 
-            int lift = Math.round(hoverAnimation * 5.0F);
+            int archDrop = Math.round(fanPos * fanPos * 3.2F * (1.0F - hoverAnimation));
+            int lift = Math.round(hoverAnimation * 9.0F);
             int rx = getX();
-            int ry = getY() - lift;
+            int ry = getY() + archDrop - lift;
             int rw = getWidth();
             int rh = getHeight();
             boolean isSelected = role.equals(selectedRole);
             int roleCol = role.getColor() != 0 ? (0xFF000000 | role.getColor()) : SRETheme.GOLD;
+            float deg = fanPos * 2.4F * (1.0F - hoverAnimation * 0.92F);
 
-            UiSurface.controlCard(g, rx, ry, rw, rh, hoverAnimation, isSelected, true, roleCol, 0.94F);
+            var pose = g.pose();
+            pose.pushPose();
+            float cx = rx + rw * 0.5F;
+            float cy = ry + rh * 0.5F;
+            pose.translate(cx, cy, 0.0F);
+            if (Math.abs(deg) > 0.02F && CinemaUiBridge.motionEnabled()) {
+                pose.mulPose(new org.joml.Quaternionf().rotationZ(deg * Mth.DEG_TO_RAD));
+            }
+            pose.translate(-cx, -cy, 0.0F);
 
-            // 顶部极细角色强调光沿
-            g.fill(rx + 2, ry + 1, rx + rw - 2, ry + 3, SRETheme.withAlpha(roleCol, 0.85F));
+            if (hoverAnimation > 0.08F || isSelected) {
+                CinemaUiBridge.fillRadialGlow(g, cx, cy, rw * 0.78F, rh * 0.68F,
+                        SRETheme.withAlpha(roleCol, (isSelected ? 0.34F : 0.28F * hoverAnimation)),
+                        roleCol & 0x00FFFFFF, true);
+            }
 
-            // 2× 清晰像素专属旗帜悬挂于燕尾丝绒黄铜挂旗
+            UiSurface.controlCard(g, rx, ry, rw, rh, hoverAnimation, isSelected, true, roleCol, 0.95F);
+
+            // 顶部极细塔罗角色强调光沿
+            g.fillGradient(rx + 3, ry + 2, rx + rw - 3, ry + 4,
+                    SRETheme.withAlpha(roleCol, 0.90F), SRETheme.withAlpha(SRETheme.GILT, 0.65F));
+
+            // 风动 2× 清晰像素专属旗帜悬挂于燕尾丝绒黄铜挂旗
             int flagScale = rh >= 110 ? 2 : 1;
-            float flagCy = ry + (flagScale == 2 ? 46.0F : 32.0F);
-            RoleFlagRenderer.drawVelvetPennantFlag(g, RoleFlagRenderer.resolveRoleSprite(role),
-                    rx + rw * 0.5F, flagCy, flagScale, roleCol, 1.0F, false, 0.0F);
+            RoleFlagRenderer.drawWavingVelvetPennantFlag(g, RoleFlagRenderer.resolveRoleSprite(role),
+                    rx + rw * 0.5F, ry + 9.0F, flagScale, roleCol, 1.0F, false, 0.0F,
+                    t, 0.42F + hoverAnimation * 0.40F, slotIndex * 1.25F);
 
             // 下部职业名称
             String name = MapUiGraphics.clip(font, getMessage().getString(), rw - 10);
@@ -362,6 +387,7 @@ public class CustomRoleSelectScreen extends Screen {
                 UiSurface.drawWaxSeal(g, font, rx + rw - 14.0F, ry + 14.0F, 26.0F, "✓",
                         UiSurface.SealStyle.GOLD, 1.0F, 1.0F);
             }
+            pose.popPose();
         }
 
         @Override

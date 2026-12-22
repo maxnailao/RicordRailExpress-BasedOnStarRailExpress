@@ -61,7 +61,15 @@ public final class CinemaSculptAssets {
         MAP_CREST_RANDOM(110, 110, 3),
         MEDAL_HUNTER(64, 64, 3),
         MEDAL_PASSENGER(64, 64, 3),
-        MEDAL_SURVIVOR(64, 64, 3);
+        MEDAL_SURVIVOR(64, 64, 3),
+        TICKET_PUNCHER_JAW(96, 68, 3),
+        FROST_CORNER(120, 120, 3),
+        MODE_EMBLEM_MURDER(144, 144, 3),
+        MODE_EMBLEM_ROTATION(144, 144, 3),
+        MODE_EMBLEM_REVOLVER(144, 144, 3),
+        MODE_EMBLEM_WHEEL(144, 144, 3),
+        BRASS_PAPERCLIP(36, 64, 3),
+        PASS_SLOT_BEZEL(156, 46, 3);
 
         public final int width, height, oversample;
 
@@ -171,6 +179,14 @@ public final class CinemaSculptAssets {
             case MEDAL_HUNTER -> paintMedal(c, 0);
             case MEDAL_PASSENGER -> paintMedal(c, 1);
             case MEDAL_SURVIVOR -> paintMedal(c, 2);
+            case TICKET_PUNCHER_JAW -> paintTicketPuncher(c);
+            case FROST_CORNER -> paintFrostCorner(c);
+            case MODE_EMBLEM_MURDER -> paintModeEmblemMurder(c);
+            case MODE_EMBLEM_ROTATION -> paintModeEmblemRotation(c);
+            case MODE_EMBLEM_REVOLVER -> paintModeEmblemRevolver(c);
+            case MODE_EMBLEM_WHEEL -> paintModeEmblemWheel(c);
+            case BRASS_PAPERCLIP -> paintBrassPaperclip(c);
+            case PASS_SLOT_BEZEL -> paintPassSlotBezel(c);
         }
     }
 
@@ -740,6 +756,255 @@ public final class CinemaSculptAssets {
                     }
                     drawDiamondShape(c, cx, 31F, 3.5F, 4.5F, 0xFFF2F6FC);
                 }
+            }
+        }
+    }
+
+    // ══════════════════════════════════════════════════════════════════
+    // 9. V4 实体道具雕塑：黄铜检票钳、冰晶霜花、四大模式机械徽记、回形针与卡槽
+    // ══════════════════════════════════════════════════════════════════
+
+    private static void paintTicketPuncher(Canvas c) {
+        // 复古双颚黄铜检票钳（钳口朝左，握柄朝右）
+        try (Paint body = new Paint().setAntiAlias(true)
+                .setShader(Shader.makeLinearGradient(8, 8, 92, 62, METAL_RAMP, null));
+             Paint darkMetal = new Paint().setAntiAlias(true)
+                     .setShader(Shader.makeLinearGradient(10, 14, 88, 56,
+                             new int[]{0xFF3E2A15, 0xFF8C622B, 0xFF4A3219}, null));
+             Paint edge = strokePaint(0xFFF7DC98, 1.4F);
+             Paint inner = new Paint().setAntiAlias(true).setColor(0xFF141016)) {
+            // 下颚与下柄
+            try (PathBuilder pb = new PathBuilder()) {
+                pb.moveTo(10F, 37F).lineTo(44F, 37F).quadTo(64F, 43F, 90F, 58F)
+                        .lineTo(86F, 64F).quadTo(58F, 51F, 38F, 46F).lineTo(10F, 46F).closePath();
+                try (Path p = pb.detach()) {
+                    c.drawPath(p, darkMetal);
+                    c.drawPath(p, edge);
+                }
+            }
+            // 上颚与上柄（带月牙咬齿）
+            try (PathBuilder pb = new PathBuilder()) {
+                pb.moveTo(10F, 22F).lineTo(38F, 22F).quadTo(58F, 17F, 86F, 4F)
+                        .lineTo(90F, 10F).quadTo(64F, 25F, 44F, 31F).lineTo(22F, 31F)
+                        .quadTo(16F, 36F, 10F, 31F).closePath();
+                try (Path p = pb.detach()) {
+                    c.drawPath(p, body);
+                    c.drawPath(p, edge);
+                }
+            }
+            // 中心黄铜铆钉轴
+            c.drawCircle(42F, 34F, 7.5F, body);
+            c.drawCircle(42F, 34F, 7.5F, edge);
+            c.drawCircle(42F, 34F, 3.0F, inner);
+            // 月牙冲针高亮刃
+            c.drawRect(Rect.makeLTRB(13F, 31F, 18F, 37F), edge);
+        }
+    }
+
+    private static void paintFrostCorner(Canvas c) {
+        // 暴风雪观星窗角半透明冰晶霜花（锚定左上角，绘制时可通过镜像复用四角）
+        try (Paint veil = new Paint().setAntiAlias(true)
+                .setShader(Shader.makeRadialGradient(0F, 0F, 118F,
+                        new int[]{0x88D8F3FF, 0x389AD9FF, 0x009AD9FF}, new float[]{0.0F, 0.48F, 1.0F}));
+             Paint mainCrystal = strokePaint(0xCCDFF6FF, 1.6F);
+             Paint branch = strokePaint(0x99A8E3FF, 1.0F);
+             Paint fine = strokePaint(0x66FFFFFF, 0.7F)) {
+            c.drawCircle(0F, 0F, 118F, veil);
+            float[] angles = {0.14F, 0.42F, 0.76F, 1.12F, 1.42F};
+            float[] lengths = {104F, 86F, 98F, 82F, 102F};
+            for (int i = 0; i < angles.length; i++) {
+                float a = angles[i];
+                float len = lengths[i];
+                float ex = Mth.cos(a) * len;
+                float ey = Mth.sin(a) * len;
+                c.drawLine(2F, 2F, ex, ey, mainCrystal);
+                for (int s = 1; s <= 4; s++) {
+                    float f = s * 0.21F;
+                    float bx = Mth.cos(a) * len * f;
+                    float by = Mth.sin(a) * len * f;
+                    float bl = (1.0F - f * 0.55F) * 20F;
+                    c.drawLine(bx, by, bx + Mth.cos(a + 0.62F) * bl, by + Mth.sin(a + 0.62F) * bl, branch);
+                    c.drawLine(bx, by, bx + Mth.cos(a - 0.62F) * bl, by + Mth.sin(a - 0.62F) * bl, branch);
+                    if (s == 2 || s == 3) {
+                        float mx = bx + Mth.cos(a + 0.62F) * bl * 0.55F;
+                        float my = by + Mth.sin(a + 0.62F) * bl * 0.55F;
+                        c.drawLine(mx, my, mx + Mth.cos(a + 0.12F) * 8F, my + Mth.sin(a + 0.12F) * 8F, fine);
+                    }
+                }
+                drawDiamondShape(c, ex * 0.82F, ey * 0.82F, 2.5F, 2.5F, 0xCCFFFFFF);
+            }
+        }
+    }
+
+    private static void paintModeEmblemMurder(Canvas c) {
+        float cx = 72F, cy = 72F;
+        try (Paint metal = new Paint().setAntiAlias(true).setMode(PaintMode.STROKE).setStrokeWidth(2.4F)
+                .setShader(Shader.makeLinearGradient(14, 14, 130, 130, METAL_RAMP, null));
+             Paint soft = strokePaint(0x77D9A441, 1.1F);
+             Paint crimson = new Paint().setAntiAlias(true)
+                     .setShader(Shader.makeLinearGradient(44, 24, 96, 118,
+                             new int[]{0xFFE86167, 0xFF9C1D28, 0xFFF3CF83}, null))) {
+            // 外圈精密侦探瞄准刻度环
+            c.drawCircle(cx, cy, 58F, metal);
+            c.drawCircle(cx, cy, 48F, soft);
+            for (int i = 0; i < 24; i++) {
+                float a = i * (Mth.TWO_PI / 24.0F);
+                float r0 = (i % 6 == 0) ? 43F : 52F;
+                c.drawLine(cx + Mth.cos(a) * r0, cy + Mth.sin(a) * r0,
+                        cx + Mth.cos(a) * 58F, cy + Mth.sin(a) * 58F, i % 6 == 0 ? metal : soft);
+            }
+            // 同心指纹螺旋弧
+            for (int r = 14; r <= 34; r += 6) {
+                c.drawArc(cx - r, cy - r, cx + r, cy + r, -40F + r * 3F, 130F, false, soft);
+                c.drawArc(cx - r, cy - r, cx + r, cy + r, 140F + r * 2F, 120F, false, soft);
+            }
+            // 居中暗红鎏金双刃细匕首
+            try (PathBuilder dagger = new PathBuilder()) {
+                dagger.moveTo(cx, 24F).lineTo(cx + 8F, 82F).lineTo(cx, 90F).lineTo(cx - 8F, 82F).closePath();
+                try (Path p = dagger.detach()) {
+                    c.drawPath(p, crimson);
+                    c.drawPath(p, strokePaint(0xFFF7DC98, 1.0F));
+                }
+            }
+            c.drawLine(cx - 18F, 88F, cx + 18F, 88F, metal);
+            c.drawLine(cx, 88F, cx, 116F, metal);
+            drawDiamondShape(c, cx, 118F, 5F, 5F, 0xFFF7DC98);
+        }
+    }
+
+    private static void paintModeEmblemRotation(Canvas c) {
+        float cx = 72F, cy = 72F;
+        try (Paint rim = new Paint().setAntiAlias(true).setMode(PaintMode.STROKE).setStrokeWidth(2.6F)
+                .setShader(Shader.makeLinearGradient(12, 12, 132, 132, METAL_RAMP, null));
+             Paint fill = new Paint().setAntiAlias(true)
+                     .setShader(Shader.makeLinearGradient(20, 20, 124, 124, METAL_RAMP, null));
+             Paint soft = strokePaint(0x88EBC373, 1.2F)) {
+            // 外层 16 齿黄铜机芯大齿轮
+            c.drawCircle(cx, cy, 52F, rim);
+            c.drawCircle(cx, cy, 38F, soft);
+            c.drawCircle(cx, cy, 20F, rim);
+            for (int i = 0; i < 16; i++) {
+                float a = i * (Mth.TWO_PI / 16.0F);
+                c.save();
+                c.translate(cx + Mth.cos(a) * 57F, cy + Mth.sin(a) * 57F);
+                c.rotate(a * Mth.RAD_TO_DEG);
+                c.drawRect(Rect.makeLTRB(-5F, -4.5F, 5F, 4.5F), fill);
+                c.restore();
+            }
+            for (int i = 0; i < 6; i++) {
+                float a = i * (Mth.TWO_PI / 6.0F);
+                c.drawLine(cx + Mth.cos(a) * 20F, cy + Mth.sin(a) * 20F,
+                        cx + Mth.cos(a) * 50F, cy + Mth.sin(a) * 50F, rim);
+                drawDiamondShape(c, cx + Mth.cos(a) * 38F, cy + Mth.sin(a) * 38F, 4.0F, 4.0F, 0xFFF7DC98);
+            }
+            drawDiamondShape(c, cx, cy, 7.5F, 7.5F, 0xFFF7DC98);
+        }
+    }
+
+    private static void paintModeEmblemRevolver(Canvas c) {
+        float cx = 72F, cy = 72F;
+        try (Paint disk = new Paint().setAntiAlias(true)
+                .setShader(Shader.makeRadialGradient(cx - 10F, cy - 12F, 64F,
+                        new int[]{0xFF3A2C22, 0xFF1D161A, 0xFF0E0B10}, null));
+             Paint metal = new Paint().setAntiAlias(true).setMode(PaintMode.STROKE).setStrokeWidth(2.6F)
+                     .setShader(Shader.makeLinearGradient(14, 14, 130, 130, METAL_RAMP, null));
+             Paint hole = new Paint().setAntiAlias(true).setColor(0xFF07060A);
+             Paint brassCore = new Paint().setAntiAlias(true)
+                     .setShader(Shader.makeRadialGradient(cx, cy, 12F,
+                             new int[]{0xFFFCE2A6, 0xFF9E6E2B}, null))) {
+            c.drawCircle(cx, cy, 56F, disk);
+            c.drawCircle(cx, cy, 56F, metal);
+            c.drawCircle(cx, cy, 48F, strokePaint(0x66D9A441, 1.0F));
+            // 6 孔精密左轮弹巢（其中 1 孔装填绯红黄铜底火）
+            for (int i = 0; i < 6; i++) {
+                float a = i * (Mth.TWO_PI / 6.0F) - Mth.HALF_PI;
+                float hx = cx + Mth.cos(a) * 31F;
+                float hy = cy + Mth.sin(a) * 31F;
+                c.drawCircle(hx, hy, 12.5F, hole);
+                c.drawCircle(hx, hy, 12.5F, metal);
+                if (i == 0 || i == 3) {
+                    c.drawCircle(hx, hy, 6.2F, strokePaint(0xFFE5555B, 1.8F));
+                    drawDiamondShape(c, hx, hy, 3.0F, 3.0F, 0xFFF7DC98);
+                }
+            }
+            // 6 个外缘凹槽装饰
+            for (int i = 0; i < 6; i++) {
+                float a = (i + 0.5F) * (Mth.TWO_PI / 6.0F) - Mth.HALF_PI;
+                drawDiamondShape(c, cx + Mth.cos(a) * 53F, cy + Mth.sin(a) * 53F, 3.5F, 3.5F, 0xFF6B4823);
+            }
+            c.drawCircle(cx, cy, 9.5F, brassCore);
+            c.drawCircle(cx, cy, 9.5F, strokePaint(0xFFF7DC98, 1.2F));
+        }
+    }
+
+    private static void paintModeEmblemWheel(Canvas c) {
+        float cx = 72F, cy = 72F;
+        try (Paint metal = new Paint().setAntiAlias(true).setMode(PaintMode.STROKE).setStrokeWidth(2.6F)
+                .setShader(Shader.makeLinearGradient(10, 14, 134, 130, METAL_RAMP, null));
+             Paint soft = strokePaint(0x88F3CF83, 1.2F);
+             Paint weight = new Paint().setAntiAlias(true)
+                     .setShader(Shader.makeLinearGradient(44, 86, 100, 124, METAL_RAMP, null))) {
+            // 机车动轮配重块与双圈轮毂
+            c.drawArc(cx - 42F, cy - 42F, cx + 42F, cy + 42F, 45F, 90F, true, weight);
+            c.drawCircle(cx, cy, 46F, metal);
+            c.drawCircle(cx, cy, 39F, soft);
+            c.drawCircle(cx, cy, 13F, metal);
+            for (int i = 0; i < 12; i++) {
+                float a = i * (Mth.TWO_PI / 12.0F);
+                c.drawLine(cx + Mth.cos(a) * 13F, cy + Mth.sin(a) * 13F,
+                        cx + Mth.cos(a) * 44F, cy + Mth.sin(a) * 44F, i % 2 == 0 ? metal : soft);
+            }
+            // 左右飞翼速度饰羽
+            for (int dir = -1; dir <= 1; dir += 2) {
+                for (int k = 0; k < 3; k++) {
+                    float y = cy - 12F + k * 10F;
+                    c.drawLine(cx + dir * 48F, y, cx + dir * (69F - k * 5.5F), y - 5F, metal);
+                }
+            }
+            drawDiamondShape(c, cx, cy, 5.5F, 5.5F, 0xFFF7DC98);
+        }
+    }
+
+    private static void paintBrassPaperclip(Canvas c) {
+        // 复古黄铜线弯折回形针（别住斜置号外剪报与职业旗）
+        try (Paint wire = new Paint().setAntiAlias(true).setMode(PaintMode.STROKE).setStrokeWidth(3.2F)
+                .setShader(Shader.makeLinearGradient(6, 4, 30, 60, METAL_RAMP, null));
+             Paint hi = strokePaint(0xBBFFF4D4, 1.0F);
+             PathBuilder pb = new PathBuilder()) {
+            pb.moveTo(14F, 50F).lineTo(14F, 14F)
+                    .quadTo(14F, 5F, 22F, 5F).quadTo(30F, 5F, 30F, 14F)
+                    .lineTo(30F, 48F)
+                    .quadTo(30F, 59F, 19F, 59F).quadTo(8F, 59F, 8F, 48F)
+                    .lineTo(8F, 20F)
+                    .quadTo(8F, 12F, 16F, 12F).quadTo(23F, 12F, 23F, 20F)
+                    .lineTo(23F, 44F);
+            try (Path p = pb.detach()) {
+                c.drawPath(p, wire);
+                c.drawPath(p, hi);
+            }
+        }
+    }
+
+    private static void paintPassSlotBezel(Canvas c) {
+        // 列车长控制台黄铜检票插槽外壳（含铆钉与凹陷插卡黑绒口）
+        float w = 156F, h = 46F;
+        try (Path outer = octagonPath(2F, 2F, w - 2F, h - 2F, 7F);
+             Paint body = new Paint().setAntiAlias(true)
+                     .setShader(Shader.makeLinearGradient(0, 2, 0, h - 2,
+                             new int[]{0xFF2B211B, 0xFF161115, 0xFF231A15}, null));
+             Paint rim = new Paint().setAntiAlias(true).setMode(PaintMode.STROKE).setStrokeWidth(2.0F)
+                     .setShader(Shader.makeLinearGradient(2, 2, w - 2, h - 2, METAL_RAMP, null));
+             Paint mouth = new Paint().setAntiAlias(true).setColor(0xFF060508);
+             Paint innerLine = strokePaint(0xAA8C6B37, 1.0F)) {
+            c.drawPath(outer, body);
+            c.drawPath(outer, rim);
+            // 中央细长凹陷检票插口
+            c.drawRRect(io.github.humbleui.types.RRect.makeLTRB(16F, 8F, w - 16F, 15F, 3.0F), mouth);
+            c.drawRRect(io.github.humbleui.types.RRect.makeLTRB(16F, 8F, w - 16F, 15F, 3.0F), innerLine);
+            // 四角实感黄铜铆钉
+            float[][] rivets = {{10F, 10F}, {w - 10F, 10F}, {10F, h - 10F}, {w - 10F, h - 10F}};
+            for (float[] rv : rivets) {
+                drawDiamondShape(c, rv[0], rv[1], 2.6F, 2.6F, 0xFFF3CF83);
             }
         }
     }

@@ -198,15 +198,17 @@ public final class ProceduralMapStage {
                 SRETheme.withAlpha(SRETheme.blendColors(th.skyHorizon, 0xFF07080E, 0.55F), alpha),
                 SRETheme.withAlpha(0xFF06070C, alpha));
 
-        // 2. 主天体 / 信号灯塔径向冲光
+        // 2. 主天体 / 信号灯塔径向冲光 + 7 大奇观专属天穹异象（极光/弯月/行星环/探照灯与闪电/远景微缩夜车）
         float beaconX = w * 0.68F - px * 0.65F;
-        float beaconY = horizonY * 0.46F - py * 0.5F;
-        CinemaUiBridge.fillRadialGlow(g, beaconX, beaconY, w * 0.34F, h * 0.38F,
+        float beaconY = horizonY * 0.42F - py * 0.5F;
+        CinemaUiBridge.fillRadialGlow(g, beaconX, beaconY, w * 0.36F, h * 0.40F,
                 SRETheme.withAlpha(th.glowColor, 0.24F * alpha),
                 SRETheme.withAlpha(th.glowColor, 0.0F), true);
         CinemaUiBridge.fillRadialGlow(g, beaconX, beaconY, 58.0F, 58.0F,
-                SRETheme.withAlpha(0xFFFFF6DE, 0.20F * alpha),
+                SRETheme.withAlpha(0xFFFFF6DE, 0.22F * alpha),
                 SRETheme.withAlpha(th.glowColor, 0.0F), true);
+
+        renderBiomeSkySpectacle(g, w, h, horizonY, beaconX, beaconY, px, th, alpha);
 
         // 地平线微雾带
         CinemaUiBridge.fillRadialGlow(g, w * 0.52F, horizonY, w * 0.65F, h * 0.16F,
@@ -216,14 +218,81 @@ public final class ProceduralMapStage {
         // 3. 星轨铁道舆图底纹（复古星盘弧线 + 经纬刻线）
         renderAtlasGrid(g, w, h, beaconX, beaconY, th.accentColor, alpha);
 
-        // 4. 双层视差动态地貌剪影
+        // 4. 双层视差动态地貌剪影（含深海水光/水母、经典图远景高架夜车、星渊浮桥）
         renderTerrainSilhouettes(g, w, h, horizonY, px, th, alpha);
 
         // 5. 实时气象与环境微粒
         renderWeatherParticles(g, w, h, th, alpha);
 
-        // 6. 柔和影院暗角
+        // 6. 观星车厢玻璃物理附着（暴风雪霜花 / 深海潜水舷窗焦散 / 沙暴热浪 / 坠机警示余光）
+        renderGlassClimateOverlay(g, w, h, th, alpha);
+
+        // 7. 柔和影院暗角
         CinemaUiBridge.drawCinemaVignette(g, w, h, 0.72F * alpha);
+    }
+
+    /** 返回当前地貌气象对应的风速强度（供车厢内专属职业挂旗实时联动摆动）。 */
+    public float windIntensity() {
+        StageTheme th = blendedTheme();
+        return switch (th.kind) {
+            case SNOW -> th.heavyStorm ? 1.25F : 0.72F;
+            case SAND -> th.heavyStorm ? 1.35F : 0.85F;
+            case OCEAN -> 0.48F;
+            case CRASH -> 1.05F;
+            case GRAVITY -> 0.32F;
+            case RANDOM -> 0.60F;
+            default -> 0.42F;
+        };
+    }
+
+    /**
+     * <b>全景午夜观星车厢极边缘锻造黄铜拱肋</b>（只勾勒屏幕最外沿，零遮挡内容，营造强烈 2D 建筑景深）。
+     */
+    public void renderObservationFrame(GuiGraphics g, int w, int h, float alpha) {
+        if (w < 320 || h < 200 || alpha <= 0.02F) {
+            return;
+        }
+        StageTheme th = blendedTheme();
+        int brass = SRETheme.withAlpha(SRETheme.blendColors(SRETheme.GOLD, th.accentColor, 0.25F), 0.36F * alpha);
+        int darkRib = SRETheme.withAlpha(0xFF0A0910, 0.76F * alpha);
+
+        BufferBuilder buf = CinemaUiBridge.beginQuads(g);
+        Matrix4f m = g.pose().last().pose();
+        float cornerW = Mth.clamp(w * 0.075F, 26.0F, 72.0F);
+        float cornerH = Mth.clamp(h * 0.11F, 26.0F, 64.0F);
+        // 左右上角弧形车厢穹肋斜切阴影 + 黄铜细肋线
+        CinemaUiBridge.putQuad(buf, m, 0, 0, darkRib, cornerW, 0, darkRib, 0, cornerH, darkRib, 0, cornerH, darkRib);
+        CinemaUiBridge.putQuad(buf, m, w - cornerW, 0, darkRib, w, 0, darkRib, w, cornerH, darkRib, w, cornerH, darkRib);
+        CinemaUiBridge.putStrokeSegment(buf, m, 0, cornerH, cornerW, 0, 1.3F, brass);
+        CinemaUiBridge.putStrokeSegment(buf, m, w - cornerW, 0, w, cornerH, 1.3F, brass);
+        // 极细外沿框线
+        CinemaUiBridge.putRect(buf, m, 0, 0, w, 1.5F, brass);
+        CinemaUiBridge.putRect(buf, m, 0, h - 1.5F, w, h, SRETheme.withAlpha(SRETheme.BRONZE, 0.45F * alpha));
+        CinemaUiBridge.finishBatch(buf, false);
+    }
+
+    /**
+     * <b>第三幕发车蒸汽气浪横涌</b>（{@code progress} 0→1 时白金蒸汽从底浪涌掀开再散去，彻底告别黑屏切场）。
+     */
+    public void renderVolumetricSteamSweep(GuiGraphics g, int w, int h, float progress, float alpha) {
+        if (progress <= 0.01F || progress >= 0.99F || alpha <= 0.01F) {
+            return;
+        }
+        float envelope = Mth.sin(progress * Mth.PI);
+        float fade = envelope * envelope * alpha;
+        BufferBuilder tri = CinemaUiBridge.beginTriangles(g);
+        Matrix4f m = g.pose().last().pose();
+        int puffs = 18;
+        for (int i = 0; i < puffs; i++) {
+            float u = i / (float) (puffs - 1);
+            float sweepX = u * (w + 180.0F) - 90.0F + (progress - 0.5F) * 140.0F * ((i % 2 == 0) ? 1.0F : -0.7F);
+            float baseY = h * (0.88F - progress * 0.28F) + Mth.sin(i * 1.9F + progress * 4.0F) * 28.0F;
+            float rx = 74.0F + (i % 4) * 34.0F + progress * 48.0F;
+            float ry = rx * 0.56F;
+            int core = SRETheme.withAlpha((i % 3 == 0) ? 0xFFFFEED0 : 0xFFDCE6F2, 0.24F * fade);
+            CinemaUiBridge.putRadialGlow(tri, m, sweepX, baseY, rx, ry, core, core & 0x00FFFFFF, 18);
+        }
+        CinemaUiBridge.finishBatch(tri, true);
     }
 
     /**
@@ -361,7 +430,198 @@ public final class ProceduralMapStage {
         }
     }
 
-    // ==================== 内部绘制：舆图星轨、地貌剪影、气象微粒、高架与车厢 ====================
+    // ==================== 内部绘制：7 大天穹奇观、玻璃气象附着、舆图星轨与地貌 ====================
+
+    private void renderBiomeSkySpectacle(GuiGraphics g, int w, int h, float horizonY, float beaconX, float beaconY,
+                                         float px, StageTheme th, float alpha) {
+        Matrix4f m = g.pose().last().pose();
+        switch (th.kind) {
+            case SNOW -> {
+                // 多层流动丝绸北极光帷幕
+                BufferBuilder aurora = CinemaUiBridge.beginQuads(g);
+                for (int band = 0; band < 2; band++) {
+                    int segs = 28;
+                    int topCol = SRETheme.withAlpha(band == 0 ? 0xFF5AF2D6 : 0xFF7CB6FF, 0.0F);
+                    int midCol = SRETheme.withAlpha(band == 0 ? 0xFF68F0DC : 0xFF9AC8FF, (band == 0 ? 0.16F : 0.12F) * alpha);
+                    float baseBandY = horizonY * (0.28F + band * 0.16F);
+                    for (int i = 0; i < segs; i++) {
+                        float u0 = i / (float) segs;
+                        float u1 = (i + 1) / (float) segs;
+                        float x0 = u0 * w, x1 = u1 * w;
+                        float wave0 = Mth.sin(u0 * 6.2F + time * (0.55F + band * 0.25F) + band * 1.9F) * 22.0F;
+                        float wave1 = Mth.sin(u1 * 6.2F + time * (0.55F + band * 0.25F) + band * 1.9F) * 22.0F;
+                        float y0 = baseBandY + wave0;
+                        float y1 = baseBandY + wave1;
+                        float tall = 46.0F + Mth.sin(u0 * 9.0F - time * 0.8F) * 14.0F;
+                        CinemaUiBridge.putQuad(aurora, m, x0, y0 - tall, topCol, x1, y1 - tall, topCol,
+                                x1, y1, midCol, x0, y0, midCol);
+                        CinemaUiBridge.putQuad(aurora, m, x0, y0, midCol, x1, y1, midCol,
+                                x1, y1 + 18.0F, topCol, x0, y0 + 18.0F, topCol);
+                    }
+                }
+                CinemaUiBridge.finishBatch(aurora, true);
+            }
+            case SAND -> {
+                // 巨型荒漠琥珀弯月 + 地平热浪蜃景光带
+                BufferBuilder sky = CinemaUiBridge.beginQuads(g);
+                CinemaUiBridge.putRing(sky, m, beaconX, beaconY, 26.0F, 32.0F,
+                        SRETheme.withAlpha(0xFFFFD898, 0.34F * alpha), 40);
+                CinemaUiBridge.putArc(sky, m, beaconX, beaconY, 18.0F, 26.0F, -120.0F, 180.0F,
+                        SRETheme.withAlpha(0xFFFFEBC2, 0.56F * alpha), 32);
+                for (int i = 0; i < 4; i++) {
+                    float ry = horizonY - 12.0F - i * 11.0F + Mth.sin(time * 1.8F + i) * 2.5F;
+                    CinemaUiBridge.putRect(sky, m, 0, ry, w, ry + 1.4F,
+                            SRETheme.withAlpha(0xFFF3BA6B, (0.09F - i * 0.018F) * alpha));
+                }
+                CinemaUiBridge.finishBatch(sky, true);
+            }
+            case CRASH -> {
+                // 交叉扫射的猩红×鎏金应急探照光束 + 偶发递归分叉闪电
+                BufferBuilder beams = CinemaUiBridge.beginQuads(g);
+                float a1 = -1.18F + Mth.sin(time * 0.72F) * 0.34F;
+                float a2 = -1.96F + Mth.cos(time * 0.58F + 1.1F) * 0.36F;
+                putSearchlight(beams, m, w * 0.22F, horizonY + 18.0F, a1, h * 1.15F, 10.0F, 78.0F,
+                        SRETheme.withAlpha(0xFFFF595E, 0.14F * alpha));
+                putSearchlight(beams, m, w * 0.78F, horizonY + 18.0F, a2, h * 1.15F, 10.0F, 82.0F,
+                        SRETheme.withAlpha(0xFFF3CF83, 0.12F * alpha));
+                // 偶发高空分叉闪电（每 5.4s 闪亮 0.18s）
+                float cycle = time % 5.4F;
+                if (CinemaUiBridge.motionEnabled() && cycle < 0.18F) {
+                    float flash = (1.0F - cycle / 0.18F) * alpha;
+                    float lx = w * (0.28F + ((int) (time / 5.4F) * 0.37F) % 0.48F);
+                    drawLightningBolt(beams, m, lx, 0.0F, lx + 24.0F, horizonY * 0.88F, flash);
+                    CinemaUiBridge.finishBatch(beams, true);
+                    CinemaUiBridge.fillRadialGlow(g, lx, horizonY * 0.35F, w * 0.45F, h * 0.45F,
+                            SRETheme.withAlpha(0xFFFFDDD8, 0.22F * flash), 0x00FFDDD8, true);
+                } else {
+                    CinemaUiBridge.finishBatch(beams, true);
+                }
+            }
+            case GRAVITY -> {
+                // 斜挂天际的紫金土星行星光环
+                var pose = g.pose();
+                pose.pushPose();
+                pose.translate(beaconX, beaconY, 0.0F);
+                pose.mulPose(new org.joml.Quaternionf().rotationZ(-22.0F * Mth.DEG_TO_RAD));
+                pose.scale(1.0F, 0.30F, 1.0F);
+                BufferBuilder ringBuf = CinemaUiBridge.beginQuads(g);
+                Matrix4f rm = pose.last().pose();
+                float rOuter = Math.min(w, h) * 0.34F;
+                CinemaUiBridge.putRing(ringBuf, rm, 0, 0, rOuter - 5.0F, rOuter,
+                        SRETheme.withAlpha(0xFFCBB2FF, 0.24F * alpha), 64);
+                CinemaUiBridge.putRing(ringBuf, rm, 0, 0, rOuter * 0.72F - 3.0F, rOuter * 0.72F,
+                        SRETheme.withAlpha(0xFFF5D89B, 0.30F * alpha), 56);
+                CinemaUiBridge.finishBatch(ringBuf, true);
+                pose.popPose();
+            }
+            case EXPRESS -> {
+                // 巨型 Art-Deco 晕轮满月
+                BufferBuilder moon = CinemaUiBridge.beginQuads(g);
+                CinemaUiBridge.putRing(moon, m, beaconX, beaconY, 0.0F, 24.0F,
+                        SRETheme.withAlpha(0xFFFFF5DC, 0.28F * alpha), 36);
+                CinemaUiBridge.putRing(moon, m, beaconX, beaconY, 24.5F, 26.2F,
+                        SRETheme.withAlpha(SRETheme.GILT, 0.45F * alpha), 44);
+                CinemaUiBridge.putRing(moon, m, beaconX, beaconY, 35.0F, 36.0F,
+                        SRETheme.withAlpha(SRETheme.GOLD, 0.18F * alpha), 48);
+                CinemaUiBridge.finishBatch(moon, true);
+            }
+            case RANDOM -> {
+                // 薛定谔车站：三层逆向旋转黄金浑天仪 + 极光/星环相位幽影
+                float spin = CinemaUiBridge.motionEnabled() ? time * 11.0F : 0.0F;
+                int dial = Mth.clamp(Math.min(w, h) / 2, 130, 260);
+                CinemaUiBridge.drawSpinningSprite(g, SpriteId.OUTER_DIAL, Math.round(beaconX), Math.round(beaconY),
+                        dial, spin, SRETheme.withAlpha(SRETheme.GILT, 0.24F * alpha));
+                CinemaUiBridge.drawSpinningSprite(g, SpriteId.INNER_DIAL, Math.round(beaconX), Math.round(beaconY),
+                        Math.round(dial * 0.72F), -spin * 1.55F, SRETheme.withAlpha(0xFFB896FF, 0.20F * alpha));
+                CinemaUiBridge.drawSpinningSprite(g, SpriteId.ARC, Math.round(beaconX), Math.round(beaconY),
+                        Math.round(dial * 1.18F), spin * 0.65F, SRETheme.withAlpha(0xFF7EC8F0, 0.16F * alpha));
+            }
+            default -> { }
+        }
+    }
+
+    private void renderGlassClimateOverlay(GuiGraphics g, int w, int h, StageTheme th, float alpha) {
+        if (alpha <= 0.04F) {
+            return;
+        }
+        switch (th.kind) {
+            case SNOW -> {
+                // 暴风雪：四角生长的 Skija 3× 半透明冰晶霜花
+                float frostAlpha = (th.heavyStorm ? 0.68F : 0.42F) * alpha;
+                int cs = Mth.clamp(Math.min(w, h) / 3, 66, 128);
+                int col = SRETheme.withAlpha(0xFFE0F6FF, frostAlpha);
+                CinemaSculptAssets.draw(g, CinemaSculptAssets.Art.FROST_CORNER, 0, 0, cs, cs, col, false);
+                CinemaSculptAssets.draw(g, CinemaSculptAssets.Art.FROST_CORNER, w - cs, 0, cs, cs, col, true);
+                var pose = g.pose();
+                pose.pushPose();
+                pose.translate(0, h, 0);
+                pose.scale(1.0F, -1.0F, 1.0F);
+                CinemaSculptAssets.draw(g, CinemaSculptAssets.Art.FROST_CORNER, 0, 0, cs, cs,
+                        SRETheme.withAlpha(0xFFD0F0FF, frostAlpha * 0.72F), false);
+                CinemaSculptAssets.draw(g, CinemaSculptAssets.Art.FROST_CORNER, w - cs, 0, cs, cs,
+                        SRETheme.withAlpha(0xFFD0F0FF, frostAlpha * 0.72F), true);
+                pose.popPose();
+            }
+            case OCEAN -> {
+                // 深海：潜水舷窗黄铜刻度圆弧 + 顶部青色水波焦散微光
+                BufferBuilder ocean = CinemaUiBridge.beginQuads(g);
+                Matrix4f m = g.pose().last().pose();
+                float r = Math.max(w, h) * 0.56F;
+                CinemaUiBridge.putRing(ocean, m, w * 0.5F, h * 0.5F, r - 2.2F, r,
+                        SRETheme.withAlpha(0xFF56C9D8, 0.22F * alpha), 72);
+                for (int i = 0; i < 7; i++) {
+                    float cx = ((i * 0.165F + Mth.sin(time * 0.7F + i) * 0.03F) % 1.0F) * w;
+                    CinemaUiBridge.putStrokeSegment(ocean, m, cx - 28.0F, 6.0F + (i % 3) * 4.0F,
+                            cx + 28.0F, 9.0F + (i % 2) * 5.0F, 1.4F,
+                            SRETheme.withAlpha(0xFF8EF4FF, 0.18F * alpha));
+                }
+                CinemaUiBridge.finishBatch(ocean, true);
+            }
+            case SAND -> {
+                // 沙尘暴：底部窗沿沉聚与飘散的琥珀流沙光雾
+                CinemaUiBridge.fillRadialGlow(g, w * 0.5F, h + 16.0F, w * 0.72F, h * 0.22F,
+                        SRETheme.withAlpha(0xFFE5A44E, (th.heavyStorm ? 0.24F : 0.14F) * alpha),
+                        0x00E5A44E, true);
+            }
+            default -> { }
+        }
+    }
+
+    private static void putSearchlight(BufferBuilder buf, Matrix4f m, float ox, float oy, float angleRad,
+                                       float length, float nearW, float farW, int nearCol) {
+        float dx = Mth.cos(angleRad), dy = Mth.sin(angleRad);
+        float nx = -dy, ny = dx;
+        float ex = ox + dx * length, ey = oy + dy * length;
+        int farCol = nearCol & 0x00FFFFFF;
+        CinemaUiBridge.putQuad(buf, m,
+                ox - nx * nearW, oy - ny * nearW, nearCol,
+                ox + nx * nearW, oy + ny * nearW, nearCol,
+                ex + nx * farW, ey + ny * farW, farCol,
+                ex - nx * farW, ey - ny * farW, farCol);
+    }
+
+    private static void drawLightningBolt(BufferBuilder buf, Matrix4f m, float x0, float y0,
+                                          float x1, float y1, float alpha) {
+        int colCore = SRETheme.withAlpha(0xFFFFF4EA, 0.92F * alpha);
+        int colGlow = SRETheme.withAlpha(0xFFFF7A70, 0.45F * alpha);
+        float px = x0, py = y0;
+        int steps = 7;
+        for (int i = 1; i <= steps; i++) {
+            float t = i / (float) steps;
+            float jitter = (i == steps) ? 0.0F : (((i % 2 == 0) ? 1.0F : -1.0F) * (12.0F + (i * 5) % 13));
+            float nx = Mth.lerp(t, x0, x1) + jitter;
+            float ny = Mth.lerp(t, y0, y1);
+            CinemaUiBridge.putStrokeSegment(buf, m, px, py, nx, ny, 3.6F, colGlow);
+            CinemaUiBridge.putStrokeSegment(buf, m, px, py, nx, ny, 1.3F, colCore);
+            if (i == 3 || i == 5) {
+                float bx = nx + ((i == 3) ? -28.0F : 32.0F);
+                float by = ny + 34.0F;
+                CinemaUiBridge.putStrokeSegment(buf, m, nx, ny, bx, by, 1.0F, colCore);
+            }
+            px = nx;
+            py = ny;
+        }
+    }
 
     private void renderAtlasGrid(GuiGraphics g, int w, int h, float cx, float cy, int accent, float alpha) {
         BufferBuilder buf = CinemaUiBridge.beginQuads(g);
@@ -429,22 +689,76 @@ public final class ProceduralMapStage {
         }
         CinemaUiBridge.finishBatch(tri, false);
 
-        // 水下地图独有：从海面垂下的柔和体积丁达尔水光束
+        // 水下地图独有：体积丁达尔水光束 + 缓慢漂游的半透明水母/海藻剪影
         if (th.kind == BiomeKind.OCEAN) {
             BufferBuilder rays = CinemaUiBridge.beginQuads(g);
-            for (int i = 0; i < 5; i++) {
-                float rx = w * (0.14F + i * 0.19F) + Mth.sin(time * 0.55F + i * 1.7F) * 26.0F;
-                float topW = 24.0F + (i % 2) * 14.0F;
-                float botW = topW * 2.5F;
-                int cTop = SRETheme.withAlpha(th.glowColor, 0.11F * alpha);
+            for (int i = 0; i < 6; i++) {
+                float rx = w * (0.10F + i * 0.16F) + Mth.sin(time * 0.52F + i * 1.7F) * 28.0F;
+                float topW = 20.0F + (i % 2) * 14.0F;
+                float botW = topW * 2.7F;
+                int cTop = SRETheme.withAlpha(th.glowColor, 0.12F * alpha);
                 int cBot = SRETheme.withAlpha(th.glowColor, 0.0F);
                 CinemaUiBridge.putQuad(rays, m,
                         rx - topW * 0.5F, 0, cTop,
                         rx + topW * 0.5F, 0, cTop,
-                        rx + botW * 0.5F + 38.0F, horizonY + 40.0F, cBot,
-                        rx - botW * 0.5F + 38.0F, horizonY + 40.0F, cBot);
+                        rx + botW * 0.5F + 42.0F, horizonY + 46.0F, cBot,
+                        rx - botW * 0.5F + 42.0F, horizonY + 46.0F, cBot);
+            }
+            // 3 只远景微光水母
+            for (int j = 0; j < 3; j++) {
+                float jx = w * (0.24F + j * 0.27F) + Mth.sin(time * 0.42F + j * 2.3F) * 24.0F;
+                float jy = horizonY * (0.44F + (j % 2) * 0.22F) + Mth.cos(time * 0.65F + j) * 14.0F;
+                float r = 9.0F + j * 2.5F;
+                CinemaUiBridge.putArc(rays, m, jx, jy, 0.0F, r, 180.0F, 180.0F,
+                        SRETheme.withAlpha(0xFF7BE8F5, 0.16F * alpha), 14);
+                for (int t = -1; t <= 1; t++) {
+                    float sway = Mth.sin(time * 2.2F + j + t) * 4.0F;
+                    CinemaUiBridge.putStrokeSegment(rays, m, jx + t * (r * 0.45F), jy,
+                            jx + t * (r * 0.45F) + sway, jy + r * 1.9F, 0.9F,
+                            SRETheme.withAlpha(0xFF6CDCEB, 0.12F * alpha));
+                }
             }
             CinemaUiBridge.finishBatch(rays, true);
+        }
+
+        // 低重力独有：半空漂浮的失重断桥拱残片
+        if (th.kind == BiomeKind.GRAVITY) {
+            BufferBuilder shards = CinemaUiBridge.beginQuads(g);
+            for (int i = 0; i < 4; i++) {
+                float sx = w * (0.18F + i * 0.21F) - px * 0.35F;
+                float sy = horizonY * (0.58F + (i % 2) * 0.16F) + Mth.sin(time * 0.8F + i * 1.8F) * 9.0F;
+                float sw = 28.0F + (i % 3) * 10.0F;
+                CinemaUiBridge.putRect(shards, m, sx, sy, sx + sw, sy + 4.5F,
+                        SRETheme.withAlpha(0xFF282046, 0.72F * alpha));
+                CinemaUiBridge.putRect(shards, m, sx, sy, sx + sw, sy + 1.2F,
+                        SRETheme.withAlpha(0xFFD6BEFF, 0.42F * alpha));
+            }
+            CinemaUiBridge.finishBatch(shards, true);
+        }
+
+        // 经典午夜特快独有：远山石拱高架桥上静静驶过的微缩暖灯夜车灯带！
+        if (th.kind == BiomeKind.EXPRESS) {
+            BufferBuilder mini = CinemaUiBridge.beginQuads(g);
+            float bridgeY = horizonY - 12.0F;
+            CinemaUiBridge.putRect(mini, m, 0, bridgeY, w, bridgeY + 2.0F,
+                    SRETheme.withAlpha(0xFF151722, 0.70F * alpha));
+            float trainSpan = w + 180.0F;
+            float tx = ((time * 24.0F) % trainSpan) - 140.0F;
+            // 5 节微缩暖金车窗
+            for (int car = 0; car < 5; car++) {
+                float cx = tx + car * 22.0F;
+                CinemaUiBridge.putRect(mini, m, cx, bridgeY - 5.0F, cx + 19.0F, bridgeY - 0.5F,
+                        SRETheme.withAlpha(0xFF18141C, 0.85F * alpha));
+                for (int win = 0; win < 3; win++) {
+                    CinemaUiBridge.putRect(mini, m, cx + 2.5F + win * 5.2F, bridgeY - 3.6F,
+                            cx + 5.8F + win * 5.2F, bridgeY - 1.6F,
+                            SRETheme.withAlpha(0xFFFFD885, 0.78F * alpha));
+                }
+            }
+            // 微缩车头小探照光锥
+            putLightCone(mini, m, tx + 110.0F, bridgeY - 3.0F, tx + 158.0F, bridgeY - 1.0F,
+                    1.2F, 8.5F, 0xFFFFD885, 0.30F * alpha);
+            CinemaUiBridge.finishBatch(mini, true);
         }
     }
 

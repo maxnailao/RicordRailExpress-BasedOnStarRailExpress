@@ -35,11 +35,74 @@ public class RoleCardScreen extends Screen {
     /** 已使用状态：客户端记录（结合背包卡片实际扣减/退还同步校正） */
     private static final Set<Integer> USED_KINDS = new HashSet<>();
     private static final Map<Integer, Integer> EXPECTED_COUNT_AFTER_USE = new HashMap<>();
+    private static net.minecraft.resources.ResourceLocation LAST_SELECTED_ROLE_ID = null;
     private static boolean wasGameActive = false;
 
     public static void clearUsedKinds() {
         USED_KINDS.clear();
         EXPECTED_COUNT_AFTER_USE.clear();
+        LAST_SELECTED_ROLE_ID = null;
+    }
+
+    /** 供第一至三幕黄铜检票暗匣同步查询或标记某类职业卡已请求使用（0杀/1平/2中/3狼/4自选）。 */
+    public static boolean isKindUsed(int index) {
+        return USED_KINDS.contains(index);
+    }
+
+    /** 返回当前最先激活的职业卡下标（无则返回 -1）。 */
+    public static int activeUsedKindIndex() {
+        for (int i = 0; i < KINDS.length; i++) {
+            if (USED_KINDS.contains(i)) {
+                return i;
+            }
+        }
+        return -1;
+    }
+
+    public static void markKindRequested(int index, int beforeCount) {
+        if (index < 0 || index >= KINDS.length) {
+            return;
+        }
+        USED_KINDS.clear();
+        EXPECTED_COUNT_AFTER_USE.clear();
+        USED_KINDS.add(index);
+        EXPECTED_COUNT_AFTER_USE.put(index, Math.max(0, beforeCount - 1));
+        if (index != 1 && index != 4) {
+            LAST_SELECTED_ROLE_ID = null;
+        }
+    }
+
+    public static void clearKindUsed(int index) {
+        USED_KINDS.remove(index);
+        EXPECTED_COUNT_AFTER_USE.remove(index);
+        if (index == 1 || index == 4) {
+            LAST_SELECTED_ROLE_ID = null;
+        }
+    }
+
+    public static void setLastSelectedRoleId(net.minecraft.resources.ResourceLocation roleId) {
+        LAST_SELECTED_ROLE_ID = roleId;
+    }
+
+    public static net.minecraft.resources.ResourceLocation getLastSelectedRoleId() {
+        return LAST_SELECTED_ROLE_ID;
+    }
+
+    /** 检查对局激活切换并在开局瞬间清空上一局的已使用占位。 */
+    public static void syncRoundTransitionStatic() {
+        try {
+            Minecraft mc = Minecraft.getInstance();
+            if (mc != null && mc.level != null) {
+                var game = io.wifi.starrailexpress.cca.SREGameWorldComponent.KEY.get(mc.level);
+                boolean active = game != null
+                        && game.getGameStatus() == io.wifi.starrailexpress.cca.SREGameWorldComponent.GameStatus.ACTIVE;
+                if (active && !wasGameActive) {
+                    clearUsedKinds();
+                }
+                wasGameActive = active;
+            }
+        } catch (Throwable ignored) {
+        }
     }
 
     /** 供平民卡选职子界面回写"已请求使用平民卡"状态，使主界面同步显示取消入口。 */
@@ -80,6 +143,9 @@ public class RoleCardScreen extends Screen {
             if (expected != null && current > expected) {
                 USED_KINDS.remove(index);
                 EXPECTED_COUNT_AFTER_USE.remove(index);
+                if (index == 1 || index == 4) {
+                    LAST_SELECTED_ROLE_ID = null;
+                }
             }
         }
     }

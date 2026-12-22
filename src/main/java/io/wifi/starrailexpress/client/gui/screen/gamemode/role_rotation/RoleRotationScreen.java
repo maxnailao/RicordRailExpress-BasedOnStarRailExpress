@@ -414,6 +414,24 @@ public class RoleRotationScreen extends Screen {
             return;
         }
 
+        // 右侧选角主舞台：斜射体积聚光束 + 4 张微弧斜置「命运塔罗牌」
+        float t = CinemaUiBridge.motionEnabled() ? CinemaUiBridge.continuousSeconds() : 0.0F;
+        if (hoveredCardIndex >= 0 || canChoose) {
+            int spotIdx = hoveredCardIndex >= 0 ? hoveredCardIndex : 1;
+            float targetX = detailX + spotIdx * (cardW + cardGap) + cardW * 0.5F;
+            com.mojang.blaze3d.vertex.BufferBuilder beam = CinemaUiBridge.beginQuads(g);
+            org.joml.Matrix4f m = g.pose().last().pose();
+            int cTop = SRETheme.withAlpha(0xFFFFE5A6, 0.14F);
+            int cBot = 0x00FFE5A6;
+            CinemaUiBridge.putQuad(beam, m,
+                    rightX + rightW * 0.5F - 22.0F, rightY + 46.0F, cTop,
+                    rightX + rightW * 0.5F + 22.0F, rightY + 46.0F, cTop,
+                    targetX + cardW * 0.85F, cardY + CARD_H + 18.0F, cBot,
+                    targetX - cardW * 0.85F, cardY + CARD_H + 18.0F, cBot);
+            CinemaUiBridge.finishBatch(beam, true);
+        }
+
+        // 先画未悬停牌，再画悬停牌保证浮起塔罗牌永远在最上层
         for (int i = 0; i < 4; i++) {
             int x = detailX + i * (cardW + cardGap);
             boolean hover = canChoose && inside(mouseX, mouseY, x, cardY, cardW, CARD_H);
@@ -422,60 +440,96 @@ public class RoleRotationScreen extends Screen {
                 hoveredDetailIndex = i;
             }
             cardHover[i] = SRETheme.approach(cardHover[i], hover ? 1.0F : 0.0F, dt, 14.0F);
-            drawRoleCard(g, x, cardY, cardW, CARD_H, i, myCandidates, cardHover[i], canChoose, concealCandidateDetails);
+        }
+        for (int pass = 0; pass < 2; pass++) {
+            for (int i = 0; i < 4; i++) {
+                boolean isHov = (i == hoveredCardIndex);
+                if ((pass == 0 && isHov) || (pass == 1 && !isHov)) continue;
+                int x = detailX + i * (cardW + cardGap);
+                float fanOffset = i - 1.5F;
+                float tiltDeg = fanOffset * 2.6F * (1.0F - cardHover[i] * 0.92F);
+                int archDrop = Math.round(fanOffset * fanOffset * 3.0F * (1.0F - cardHover[i]));
+                drawRoleCard(g, x, cardY + archDrop, cardW, CARD_H, i, myCandidates, cardHover[i], canChoose,
+                        concealCandidateDetails, tiltDeg, t);
+            }
         }
 
         drawDetail(g, null, myCandidates, concealCandidateDetails, false);
     }
 
     private void drawRoleCard(GuiGraphics g, int x, int y, int w, int h, int index, List<String> candidates,
-                              float hover, boolean enabled, boolean concealCandidateDetails) {
-        int liftY = y - Math.round(hover * 4.0F);
+                              float hover, boolean enabled, boolean concealCandidateDetails,
+                              float tiltDeg, float timeSec) {
+        int liftY = y - Math.round(hover * 7.0F);
         int accent = SRETheme.GOLD;
         SRERole role = (index < 3 && index < candidates.size()) ? getRoleByPath(candidates.get(index)) : null;
         if (role != null) {
             accent = concealCandidateDetails ? getFactionColor(role) : getRoleDisplayColor(role);
         }
 
-        UiSurface.controlCard(g, x, liftY, w, h, hover, false, enabled, accent, 0.94F);
+        var pose = g.pose();
+        pose.pushPose();
+        try {
+            float cx = x + w * 0.5F;
+            float cy = liftY + h * 0.5F;
+            pose.translate(cx, cy, 0.0F);
+            if (Math.abs(tiltDeg) > 0.02F && CinemaUiBridge.motionEnabled()) {
+                pose.mulPose(new org.joml.Quaternionf().rotationZ(tiltDeg * Mth.DEG_TO_RAD));
+            }
+            pose.translate(-cx, -cy, 0.0F);
 
-        if (index == 3) {
-            drawRandomCard(g, x, liftY, w, h, enabled, hover);
-            return;
-        }
-        if (index >= candidates.size()) {
-            g.drawCenteredString(font, "-", x + w / 2, liftY + h / 2 - 4, SRETheme.MUTED);
-            return;
-        }
-        if (role == null) {
-            Component fallback = concealCandidateDetails ? Component.literal("?")
-                    : Component.literal(candidates.get(index));
-            drawCenteredWrapped(g, fallback, x + 6, liftY + 34, w - 12,
-                    concealCandidateDetails ? SRETheme.MUTED : SRETheme.IVORY);
-            return;
-        }
+            if (hover > 0.08F) {
+                CinemaUiBridge.fillRadialGlow(g, cx, cy, w * 0.78F, h * 0.68F,
+                        SRETheme.withAlpha(accent, 0.28F * hover), accent & 0x00FFFFFF, true);
+            }
+            UiSurface.controlCard(g, x, liftY, w, h, hover, false, enabled, accent, 0.95F);
+            // 顶部塔罗双金丝饰线
+            g.fillGradient(x + 4, liftY + 2, x + w - 4, liftY + 4,
+                    SRETheme.withAlpha(accent, 0.85F), SRETheme.withAlpha(SRETheme.GILT, 0.65F));
 
-        Component faction = getRoleFactionText(role);
-        int factionColor = faction.getStyle().getColor() != null ? faction.getStyle().getColor().getValue() : SRETheme.IVORY;
-        if (concealCandidateDetails) {
-            // 不可见轮选：严禁泄露具体角色旗帜，仅展示星盘罗盘纹章与阵营
-            CinemaSculptAssets.draw(g, CinemaSculptAssets.Art.MAP_CREST_RANDOM,
-                    x + w / 2 - 22, liftY + 12, 44, 44, SRETheme.withAlpha(factionColor, 0.92F));
-            g.drawCenteredString(font, MapUiGraphics.clip(font, faction.getString(), w - 12),
-                    x + w / 2, liftY + 64, factionColor);
-        } else {
-            // 2× 清晰像素专属旗帜镶嵌于燕尾丝绒微挂旗
-            int flagScale = w >= 92 ? 2 : 1;
-            RoleFlagRenderer.drawVelvetPennantFlag(g, RoleFlagRenderer.resolveRoleSprite(role),
-                    x + w * 0.5F, liftY + (flagScale == 2 ? 34.0F : 28.0F), flagScale, accent, 1.0F, false, 0.0F);
-            g.drawCenteredString(font, MapUiGraphics.clip(font, RoleUtils.getRoleName(role).getString(), w - 10),
-                    x + w / 2, liftY + h - 40, SRETheme.IVORY);
-            g.drawCenteredString(font, MapUiGraphics.clip(font, faction.getString(), w - 10),
-                    x + w / 2, liftY + h - 28, factionColor);
+            if (index == 3) {
+                drawRandomCard(g, x, liftY, w, h, enabled, hover);
+                return;
+            }
+            if (index >= candidates.size()) {
+                g.drawCenteredString(font, "-", x + w / 2, liftY + h / 2 - 4, SRETheme.MUTED);
+                return;
+            }
+            if (role == null) {
+                Component fallback = concealCandidateDetails ? Component.literal("?")
+                        : Component.literal(candidates.get(index));
+                drawCenteredWrapped(g, fallback, x + 6, liftY + 34, w - 12,
+                        concealCandidateDetails ? SRETheme.MUTED : SRETheme.IVORY);
+                return;
+            }
+
+            Component faction = getRoleFactionText(role);
+            int factionColor = faction.getStyle().getColor() != null ? faction.getStyle().getColor().getValue() : SRETheme.IVORY;
+            if (concealCandidateDetails) {
+                // 不可见轮选：严禁泄露具体角色旗帜，仅展示旋转黄金星盘纹章与阵营
+                CinemaSculptAssets.drawRotated(g, CinemaSculptAssets.Art.MAP_CREST_RANDOM,
+                        x + w * 0.5F, liftY + 34.0F, 46.0F, 46.0F,
+                        CinemaUiBridge.motionEnabled() ? timeSec * 14.0F + index * 30.0F : 0.0F,
+                        SRETheme.withAlpha(factionColor, 0.94F));
+                g.drawCenteredString(font, MapUiGraphics.clip(font, faction.getString(), w - 12),
+                        x + w / 2, liftY + 64, factionColor);
+            } else {
+                // 风动 2× 清晰像素专属旗帜悬挂于燕尾丝绒黄铜挂旗
+                int flagScale = w >= 92 ? 2 : 1;
+                RoleFlagRenderer.drawWavingVelvetPennantFlag(g, RoleFlagRenderer.resolveRoleSprite(role),
+                        x + w * 0.5F, liftY + 7.0F, flagScale, accent, 1.0F, false, 0.0F,
+                        timeSec, 0.45F + hover * 0.35F, index * 1.4F);
+                g.drawCenteredString(font, MapUiGraphics.clip(font, RoleUtils.getRoleName(role).getString(), w - 10),
+                        x + w / 2, liftY + h - 40, hover > 0.25F ? SRETheme.GILT : SRETheme.IVORY);
+                g.drawCenteredString(font, MapUiGraphics.clip(font, faction.getString(), w - 10),
+                        x + w / 2, liftY + h - 28, factionColor);
+            }
+            Component hint = Component.translatable("gui.sre.role_rotation.click_to_select");
+            g.drawCenteredString(font, MapUiGraphics.clip(font, hint.getString(), w - 10),
+                    x + w / 2, liftY + h - 14, enabled ? SRETheme.GREEN : SRETheme.MUTED);
+        } finally {
+            pose.popPose();
         }
-        Component hint = Component.translatable("gui.sre.role_rotation.click_to_select");
-        g.drawCenteredString(font, MapUiGraphics.clip(font, hint.getString(), w - 10),
-                x + w / 2, liftY + h - 14, enabled ? SRETheme.GREEN : SRETheme.MUTED);
     }
 
     private void drawRandomCard(GuiGraphics g, int x, int y, int w, int h, boolean enabled, float hover) {
