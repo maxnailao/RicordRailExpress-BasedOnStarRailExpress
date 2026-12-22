@@ -1,7 +1,11 @@
 package org.agmas.noellesroles.client.screen;
 
 import io.wifi.starrailexpress.api.SRERole;
+import io.wifi.starrailexpress.client.ui.RoleFlagRenderer;
+import io.wifi.starrailexpress.client.ui.SRETheme;
+import io.wifi.starrailexpress.client.ui.UiSurface;
 import io.wifi.starrailexpress.client.util.PinYinUtils;
+import net.exmo.sre.loading.CinemaUiBridge;
 import net.fabricmc.fabric.api.client.networking.v1.ClientPlayNetworking;
 import net.minecraft.ChatFormatting;
 import net.minecraft.client.Minecraft;
@@ -350,54 +354,41 @@ public class GamblerScreen extends Screen {
 
     @Override
     public void render(GuiGraphics guiGraphics, int mouseX, int mouseY, float partialTick) {
-        // 渲染渐变背景
-        renderBackground(guiGraphics, mouseX, mouseY, partialTick);
+        UiSurface.midnightBackdrop(guiGraphics, width, height, SRETheme.GOLD);
 
-        // 绘制标题背景
-        int titleBgY = 20;
-        int titleBgHeight = 40;
-        guiGraphics.fillGradient(0, titleBgY, width, titleBgY + titleBgHeight,
-                0x80000000, 0x00000000);
+        // 金箔星点装饰
+        if (minecraft != null && minecraft.level != null) {
+            long time = minecraft.level.getGameTime();
+            for (int i = 0; i < 18; i++) {
+                float x = (float) ((time * 0.4 + i * 58) % Math.max(1, width));
+                float y = (float) ((Math.sin(time * 0.02 + i) * 20 + height * 0.45 + i * 11) % Math.max(1, height));
+                float pulse = 0.25F + 0.35F * (0.5F + 0.5F * (float) Math.sin(time * 0.05 + i));
+                CinemaUiBridge.drawDiamond(guiGraphics, Math.round(x), Math.round(y), 1,
+                        SRETheme.withAlpha(SRETheme.GILT, pulse));
+            }
+        }
+
+        // 标题与黄铜分割轨
+        guiGraphics.drawCenteredString(font, this.title, width / 2, 24, SRETheme.TITLE);
+        UiSurface.brassRailDivider(guiGraphics, Math.max(24, width / 2 - 180), 40,
+                Math.min(360, width - 48), SRETheme.GOLD, 0.85F);
 
         super.render(guiGraphics, mouseX, mouseY, partialTick);
 
-        // 绘制标题
-        guiGraphics.drawCenteredString(font, this.title, width / 2, 30, 0xFFFFFF);
-
-        // 绘制页码信息
+        // 页码信息
         if (totalPages > 0) {
             Component pageInfo = Component.translatable("screen.noellesroles.gambler.page_info",
-                    currentRolePage + 1, totalPages)
-                    .withStyle(ChatFormatting.YELLOW);
-            guiGraphics.drawCenteredString(font, pageInfo, width / 2, 60, 0xFFFFFF);
+                    currentRolePage + 1, totalPages);
+            guiGraphics.drawCenteredString(font, pageInfo, width / 2, 48, SRETheme.GILT);
         }
 
-        // 绘制提示
-        Component hint = Component.translatable("screen.noellesroles.gambler.hint")
-                .withStyle(ChatFormatting.GRAY);
-        guiGraphics.drawCenteredString(font, hint, width / 2, height - 30, 0x888888);
-
+        // 提示
+        Component hint = Component.translatable("screen.noellesroles.gambler.hint");
+        guiGraphics.drawCenteredString(font, hint, width / 2, height - 24, SRETheme.MUTED);
     }
 
     @Override
     public void renderBackground(GuiGraphics guiGraphics, int mouseX, int mouseY, float partialTick) {
-        // 创建更现代化的渐变背景
-        int topColor = 0xFF1A1A2E; // 深蓝色
-        int bottomColor = 0xFF16213E; // 更深的蓝色
-        guiGraphics.fillGradient(0, 0, width, height, topColor, bottomColor);
-
-        // 添加一些装饰性粒子效果（可选）
-        if (minecraft.level != null) {
-            long time = minecraft.level.getGameTime();
-            for (int i = 0; i < 20; i++) {
-                float x = (float) ((time * 0.5 + i * 50) % width);
-                float y = (float) ((Math.sin(time * 0.02 + i) * 20 + height / 2 + i * 10) % height);
-                float size = 2 + (float) Math.sin(time * 0.1 + i) * 1;
-                int alpha = (int) (100 + 155 * Math.sin(time * 0.05 + i));
-                int starColor = (alpha << 24) | 0xFFFFFF;
-                guiGraphics.fill((int) x, (int) y, (int) (x + size), (int) (y + size), starColor);
-            }
-        }
     }
 
     /**
@@ -456,105 +447,55 @@ public class GamblerScreen extends Screen {
         }
 
         private void drawCardBackground(GuiGraphics guiGraphics, int x, int y, int width, int height) {
-            // 主背景（渐变）
-            int topColor = 0xFF2D3047; // 深蓝紫色
-            int bottomColor = 0xFF1C1E2E; // 更深的紫色
-
-            // 如果悬停，改变颜色
-            if (hoverAnimation > 0) {
-                topColor = blendColors(topColor, 0xFF3D4077, hoverAnimation);
-                bottomColor = blendColors(bottomColor, 0xFF2C2E5E, hoverAnimation);
-            }
-
-            // 绘制圆角矩形背景
-            // int cornerRadius = 10;
-            guiGraphics.fill(x, y, x + width, y + height, 0xFF000000); // 黑色边框
-
-            // 主背景填充
-            guiGraphics.fill(x + 1, y + 1, x + width - 1, y + height - 1, topColor);
-
-            // 底部渐变
-            int gradientHeight = height / 3;
-            for (int i = 0; i < gradientHeight; i++) {
-                float progress = (float) i / gradientHeight;
-                int color = blendColors(topColor, bottomColor, progress);
-                guiGraphics.fill(x + 1, y + height - gradientHeight + i - 1,
-                        x + width - 1, y + height - gradientHeight + i, color);
-            }
+            int accent = getRoleColor() | 0xFF000000;
+            boolean selected = role.equals(selectedRole);
+            UiSurface.controlCard(guiGraphics, x, y, width, height,
+                    hoverAnimation, selected, true, accent, 1.0F);
         }
 
         private void drawRoleIcon(GuiGraphics guiGraphics, int x, int y, int width, int height) {
-            // 这里可以绘制角色的图标
-            // 示例：绘制一个简单的占位符图标
-            int iconSize = Math.min(width, height) / 2;
-            int iconX = x + (width - iconSize) / 2;
-            int iconY = y + height / 4 - iconSize / 4;
-
-            // 图标背景（圆形）
-            guiGraphics.fill(iconX - 2, iconY - 2, iconX + iconSize + 2, iconY + iconSize + 2, 0x80000000);
-
-            // 绘制一个简单的职业图标
-            int iconColor = getRoleColor();
-            guiGraphics.fill(iconX, iconY, iconX + iconSize, iconY + iconSize, iconColor);
-
-            // 图标边框
-            guiGraphics.renderOutline(iconX, iconY, iconSize, iconSize, 0xFFFFFFFF);
-
-            // 绘制职业首字母
-            String initial = getMessage().getString().substring(0, 1);
-            int textX = iconX + iconSize / 2 - font.width(initial) / 2;
-            int textY = iconY + iconSize / 2 - font.lineHeight / 2;
-            guiGraphics.drawString(font, initial, textX, textY, 0xFFFFFF, true);
+            int accent = getRoleColor() | 0xFF000000;
+            int flagScale = (width >= 88 && height >= 100) ? 2 : 1;
+            int fw = RoleFlagRenderer.BASE_WIDTH * flagScale + Math.max(2, flagScale + 1) * 2;
+            int fh = RoleFlagRenderer.BASE_HEIGHT * flagScale + Math.max(2, flagScale + 1) * 2;
+            int iconAreaH = height * 2 / 3;
+            int fx = x + (width - fw) / 2;
+            int fy = y + Math.max(7, (iconAreaH - fh) / 2 + 2);
+            RoleFlagRenderer.drawFramedFlag(guiGraphics, RoleFlagRenderer.resolveRoleSprite(role),
+                    fx, fy, flagScale, accent, 1.0F, false);
         }
 
         private void drawRoleName(GuiGraphics guiGraphics, int x, int y, int width, int height) {
-            // 名称背景条
             int nameBarY = y + height * 2 / 3;
-            int nameBarHeight = height / 3;
-            guiGraphics.fill(x, nameBarY, x + width, y + height, 0x80000000);
+            int nameBarHeight = height - (nameBarY - y);
+            guiGraphics.fill(x + 1, nameBarY, x + width - 1, y + height - 1, 0x880B0A10);
+            guiGraphics.fill(x + 6, nameBarY, x + width - 6, nameBarY + 1,
+                    SRETheme.withAlpha(getRoleColor() | 0xFF000000, 0.45F));
 
-            // 绘制角色名称
             Component name = getMessage();
             List<FormattedCharSequence> wrappedName = font.split(name, width - 10);
-
             int nameY = nameBarY + (nameBarHeight - wrappedName.size() * font.lineHeight) / 2;
 
             for (FormattedCharSequence line : wrappedName) {
                 int lineWidth = font.width(line);
                 int lineX = x + (width - lineWidth) / 2;
-                guiGraphics.drawString(font, line, lineX, nameY, 0xFFFFFF, true);
+                guiGraphics.drawString(font, line, lineX, nameY,
+                        role.equals(selectedRole) || hoverAnimation > 0.3F ? SRETheme.TITLE : SRETheme.IVORY, true);
                 nameY += font.lineHeight;
             }
 
-            // 如果有选中状态，显示选中标记
             if (role.equals(selectedRole)) {
-                int checkSize = 8;
-                int checkX = x + width - checkSize - 5;
-                int checkY = nameBarY + 5;
-                guiGraphics.fill(checkX, checkY, checkX + checkSize, checkY + checkSize, 0xFF00FF00);
-                guiGraphics.drawCenteredString(font, "✓", checkX + checkSize / 2, checkY - 1, 0x000000);
+                CinemaUiBridge.drawDiamond(guiGraphics, x + width - 9, y + 10, 3, SRETheme.GREEN);
             }
         }
 
         private void drawCardEffects(GuiGraphics guiGraphics, int x, int y, int width, int height) {
-            // 边框
-            int borderColor = 0xFF444488;
-            if (hoverAnimation > 0) {
-                borderColor = blendColors(borderColor, 0xFF8888FF, hoverAnimation);
+            int accent = getRoleColor() | 0xFF000000;
+            guiGraphics.fill(x + 1, y + 1, x + width - 1, y + 4, accent);
+            if (hoverAnimation > 0.05F) {
+                guiGraphics.renderOutline(x - 1, y - 1, width + 2, height + 2,
+                        SRETheme.withAlpha(SRETheme.GILT, 0.55F * hoverAnimation));
             }
-            guiGraphics.renderOutline(x, y, width, height, borderColor);
-
-            // 悬停时的发光效果
-            if (hoverAnimation > 0) {
-                int glowColor = (int) (hoverAnimation * 100) << 24 | 0x8888FF;
-                for (int i = 1; i <= 3; i++) {
-                    guiGraphics.renderOutline(x - i, y - i, width + i * 2, height + i * 2, glowColor);
-                }
-            }
-
-            // 顶部装饰条
-            int topBarHeight = 5;
-            guiGraphics.fill(x + 1, y + 1, x + width - 1, y + topBarHeight, getRoleColor());
         }
 
         private int getRoleColor() {

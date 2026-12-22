@@ -1,6 +1,8 @@
 package org.agmas.noellesroles.client.screen;
 
 import io.wifi.starrailexpress.api.data.RoleData;
+import io.wifi.starrailexpress.client.ui.SRETheme;
+import io.wifi.starrailexpress.client.ui.UiSurface;
 import net.fabricmc.fabric.api.client.networking.v1.ClientPlayNetworking;
 import net.minecraft.ChatFormatting;
 import net.minecraft.client.Minecraft;
@@ -57,7 +59,7 @@ public class JiaLeSelectScreen extends Screen {
             boolean pickable = data != null && data.choices > 0 && !unlocked;
             MutableComponent label = Component.empty();
             if (unlocked) {
-                label.append(Component.literal("✔ ").withStyle(ChatFormatting.GREEN));
+                label.append(Component.literal("[*] ").withStyle(ChatFormatting.GREEN));
             }
             label.append(Component.translatable(ability.nameKey()));
             label.append(Component.literal(" [").withStyle(ChatFormatting.DARK_GRAY));
@@ -117,11 +119,11 @@ public class JiaLeSelectScreen extends Screen {
         int left = (width - gridW) / 2;
         int top = 54;
 
-        graphics.fill(0, 0, width, height, 0xCC08050B);
-        graphics.fill(left - 10, top - 46, left + gridW + 10, top + gridH + 34, 0xEE140E18);
-        graphics.renderOutline(left - 10, top - 46, gridW + 20, gridH + 80, 0xFF8C1428);
+        UiSurface.midnightBackdrop(graphics, width, height, SRETheme.SIGNAL);
+        UiSurface.obsidianPanel(graphics, left - 12, top - 48, gridW + 24, gridH + 84, SRETheme.SIGNAL, 1.0F);
+        UiSurface.brassRailDivider(graphics, left, top - 10, gridW, SRETheme.SIGNAL, 0.85F);
 
-        graphics.drawCenteredString(font, title, width / 2, top - 38, 0xFFE06B7A);
+        graphics.drawCenteredString(font, title, width / 2, top - 39, SRETheme.TITLE);
         JiaLeKillerRoleData data = data();
         if (data != null) {
             int next = data.nextMilestone();
@@ -130,14 +132,14 @@ public class JiaLeSelectScreen extends Screen {
                     next < 0 ? "-" : String.valueOf(next),
                     String.valueOf(data.choices),
                     String.valueOf(data.unlocked.size()));
-            graphics.drawCenteredString(font, line, width / 2, top - 24, 0xFFBBA0A8);
+            graphics.drawCenteredString(font, line, width / 2, top - 25, SRETheme.BODY);
         }
         if (!status.getString().isEmpty()) {
-            graphics.drawCenteredString(font, status, width / 2, top + gridH + 10, 0xFFFFD37A);
+            graphics.drawCenteredString(font, status, width / 2, top + gridH + 10, SRETheme.GILT);
         } else {
             graphics.drawCenteredString(font,
-                    Component.translatable("screen.noellesroles.jiale_select.hint").withStyle(ChatFormatting.GRAY),
-                    width / 2, top + gridH + 10, 0xFF9A8A90);
+                    Component.translatable("screen.noellesroles.jiale_select.hint"),
+                    width / 2, top + gridH + 10, SRETheme.MUTED);
         }
         super.render(graphics, mouseX, mouseY, partialTick);
     }

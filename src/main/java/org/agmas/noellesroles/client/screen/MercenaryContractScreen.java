@@ -1,6 +1,8 @@
 package org.agmas.noellesroles.client.screen;
 
 import io.wifi.starrailexpress.client.SREClient;
+import io.wifi.starrailexpress.client.ui.SRETheme;
+import io.wifi.starrailexpress.client.ui.UiSurface;
 import net.fabricmc.fabric.api.client.networking.v1.ClientPlayNetworking;
 import net.minecraft.ChatFormatting;
 import net.minecraft.client.Minecraft;
@@ -113,24 +115,20 @@ public class MercenaryContractScreen extends Screen {
     }
 
     @Override
-    public void render(GuiGraphics guiGraphics, int mouseX, int mouseY, float partialTick) {
-        renderBackground(guiGraphics, mouseX, mouseY, partialTick);
-        super.render(guiGraphics, mouseX, mouseY, partialTick);
+    public void renderBackground(GuiGraphics guiGraphics, int mouseX, int mouseY, float partialTick) {
+    }
 
-        int centerX = this.width / 2;
-        guiGraphics.drawCenteredString(
-                font,
+    @Override
+    public void render(GuiGraphics guiGraphics, int mouseX, int mouseY, float partialTick) {
+        UiSurface.backdrop(guiGraphics, width, height);
+        int panelW = Math.min(width - 28, 368);
+        int panelH = Math.min(height - 28, 224);
+        int panelX = (width - panelW) / 2;
+        int panelY = Math.max(10, Math.min(14, (height - panelH) / 2));
+        UiSurface.modalFrame(guiGraphics, font, panelX, panelY, panelW, panelH,
                 Component.translatable("screen.noellesroles.mercenary_contract.title"),
-                centerX,
-                18,
-                0xFFE6C37A
-        );
-        guiGraphics.drawCenteredString(
-                font,
                 Component.translatable("screen.noellesroles.mercenary_contract.subtitle"),
-                centerX,
-                34,
-                0xFFFFFFFF
-        );
+                SRETheme.GOLD);
+        super.render(guiGraphics, mouseX, mouseY, partialTick);
     }
 }

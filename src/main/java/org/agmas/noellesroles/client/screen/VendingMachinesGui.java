@@ -5,6 +5,8 @@ import com.mojang.blaze3d.vertex.PoseStack;
 import com.mojang.math.Axis;
 import io.wifi.starrailexpress.cca.SREPlayerMinigameTaskComponent;
 import io.wifi.starrailexpress.cca.SREPlayerShopComponent;
+import io.wifi.starrailexpress.client.ui.SRETheme;
+import io.wifi.starrailexpress.client.ui.UiSurface;
 import io.wifi.starrailexpress.util.ShopEntry;
 import net.fabricmc.fabric.api.client.networking.v1.ClientPlayNetworking;
 import net.minecraft.client.Minecraft;
@@ -245,9 +247,11 @@ public class VendingMachinesGui extends AbstractPixelScreen {
     }
 
     @Override
+    public void renderBackground(@NonNull GuiGraphics guiGraphics, int mouseX, int mouseY, float delta) {
+    }
+
+    @Override
     public void render(@NonNull GuiGraphics guiGraphics, int mouseX, int mouseY, float delta) {
-        this.renderBackground(guiGraphics, mouseX, mouseY, delta);
-        super.render(guiGraphics, mouseX, mouseY, delta);
         renderLayerBackground(guiGraphics);
         renderLayerMachineBase(guiGraphics);
         renderLayerGoodsSlots(guiGraphics, mouseX, mouseY);
@@ -255,6 +259,7 @@ public class VendingMachinesGui extends AbstractPixelScreen {
         renderLayerControl(guiGraphics, delta);
         renderLayerDropZone(guiGraphics, delta);
         renderLayerText(guiGraphics, mouseX, mouseY);
+        super.render(guiGraphics, mouseX, mouseY, delta);
 
         // 渲染tooltip
         renderTooltips(guiGraphics, mouseX, mouseY);
@@ -360,20 +365,19 @@ public class VendingMachinesGui extends AbstractPixelScreen {
     }
 
     private void renderLayerBackground(GuiGraphics guiGraphics) {
-        guiGraphics.fill(0, 0, this.width, this.height, 0xD0101010);
+        UiSurface.backdrop(guiGraphics, this.width, this.height);
         if (this.hasBgLayerTexture) {
             blitLayer(guiGraphics, LAYER_BG_TEXTURE, this.panelLeft, this.panelTop, this.panelWidth, this.panelHeight);
         }
     }
 
     private void renderLayerMachineBase(GuiGraphics guiGraphics) {
-        guiGraphics.fill(this.panelLeft, this.panelTop, this.panelLeft + this.panelWidth,
-                this.panelTop + this.panelHeight, 0xFF1F2328);
-        guiGraphics.fill(this.panelLeft + 2, this.panelTop + 2, this.panelLeft + this.panelWidth - 2,
-                this.panelTop + this.panelHeight - 2, 0xFF2A2F36);
+        UiSurface.obsidianPanel(guiGraphics, this.panelLeft, this.panelTop, this.panelWidth, this.panelHeight,
+                SRETheme.GOLD, 1.0F);
 
         int splitX = this.controlLeft - 8;
-        guiGraphics.fill(splitX, this.panelTop + 8, splitX + 2, this.panelTop + this.panelHeight - 8, 0x80202020);
+        guiGraphics.fill(splitX, this.panelTop + 10, splitX + 1, this.panelTop + this.panelHeight - 10,
+                SRETheme.withAlpha(SRETheme.GOLD, 0.35F));
 
         if (this.hasMachineLayerTexture) {
             blitLayer(guiGraphics, LAYER_MACHINE_TEXTURE, this.panelLeft, this.panelTop, this.panelWidth,
@@ -404,12 +408,8 @@ public class VendingMachinesGui extends AbstractPixelScreen {
                 hoveredGoodsIndex = index;
             }
 
-            // 悬停效果颜色
-            int slotColor = selected ? 0xFF5A7090 : hovered ? 0xFF697587 : 0xFF343D4A;
-            int innerColor = hovered ? 0xFF2D333B : 0xFF1D232B;
-
-            guiGraphics.fill(slotX, slotY, slotX + this.slotSize, slotY + this.slotSize, slotColor);
-            guiGraphics.fill(slotX + 1, slotY + 1, slotX + this.slotSize - 1, slotY + this.slotSize - 1, innerColor);
+            UiSurface.controlCard(guiGraphics, slotX, slotY, this.slotSize, this.slotSize,
+                    hovered ? 0.9F : 0.0F, selected, true, SRETheme.GOLD, 1.0F);
 
             VendingGoods goods = this.goods.get(index);
             int itemX = slotX + (this.slotSize - 16) / 2;
@@ -451,13 +451,10 @@ public class VendingMachinesGui extends AbstractPixelScreen {
         if (getMaxScrollRows() > 0) {
             int trackX = this.gridLeft + this.gridWidth + 2;
             int trackTop = this.gridTop;
-            int trackBottom = this.gridTop + this.gridHeight;
-            guiGraphics.fill(trackX, trackTop, trackX + 4, trackBottom, 0xFF222831);
-
             int thumbHeight = Math.max(12, this.gridHeight / (getMaxScrollRows() + this.visibleRows));
             int range = Math.max(1, this.gridHeight - thumbHeight);
             int thumbY = trackTop + range * this.scrollRows / Math.max(1, getMaxScrollRows());
-            guiGraphics.fill(trackX, thumbY, trackX + 4, thumbY + thumbHeight, 0xFF8FA7C8);
+            UiSurface.scrollbar(guiGraphics, trackX, trackTop, this.gridHeight, thumbY, thumbHeight, false);
         }
     }
 
@@ -471,13 +468,12 @@ public class VendingMachinesGui extends AbstractPixelScreen {
     }
 
     private void renderLayerControl(GuiGraphics guiGraphics, float delta) {
-        guiGraphics.fill(this.controlLeft, this.panelTop + 10, this.panelLeft + this.panelWidth - 10,
-                this.panelTop + this.panelHeight - 10, 0x44303030);
+        UiSurface.card(guiGraphics, this.controlLeft, this.panelTop + 10,
+                this.panelLeft + this.panelWidth - 10 - this.controlLeft, this.panelHeight - 20,
+                SRETheme.SURFACE_TOP_SOFT, SRETheme.CARD_BORDER, UiSurface.RADIUS_ROW);
 
-        guiGraphics.fill(this.previewX, this.previewY, this.previewX + this.previewSize,
-                this.previewY + this.previewSize, 0xFF38404C);
-        guiGraphics.fill(this.previewX + 1, this.previewY + 1, this.previewX + this.previewSize - 1,
-                this.previewY + this.previewSize - 1, 0xFF1E242C);
+        UiSurface.card(guiGraphics, this.previewX, this.previewY, this.previewSize, this.previewSize,
+                SRETheme.OBSIDIAN_DEEP, SRETheme.BORDER, UiSurface.RADIUS_ROW);
 
         if (isSelectedIndexValid()) {
             VendingGoods selected = this.goods.get(this.selectedIndex);
@@ -523,7 +519,8 @@ public class VendingMachinesGui extends AbstractPixelScreen {
         poseStack.translate(-this.knobRadius, -this.knobRadius, 0.0f);
 
         if (this.hasKnobLayerTexture) {
-            guiGraphics.blit(
+            UiSurface.safeBlit(
+                    guiGraphics,
                     LAYER_KNOB_TEXTURE,
                     0,
                     0,
@@ -536,13 +533,13 @@ public class VendingMachinesGui extends AbstractPixelScreen {
                     this.knobRadius * 2,
                     this.knobRadius * 2);
         } else {
-            // 基础旋钮颜色
-            int knobColor = isKnobHovered ? 0xFF6A6A6A : 0xFF4A4A4A;
-            int innerColor = isKnobHovered ? 0xFF3A3A3A : 0xFF2A2A2A;
-            int highlightColor = isKnobHovered ? 0xFFFFFFFF : 0xFFE5E5E5;
+            // 曜石黄铜旋钮
+            int knobColor = isKnobHovered ? SRETheme.GILT : SRETheme.GOLD;
+            int innerColor = isKnobHovered ? 0xFF28201E : SRETheme.OBSIDIAN;
+            int highlightColor = isKnobHovered ? SRETheme.IVORY : SRETheme.GILT;
 
-            guiGraphics.fill(0, 0, this.knobRadius * 2, this.knobRadius * 2, knobColor);
-            guiGraphics.fill(3, 3, this.knobRadius * 2 - 3, this.knobRadius * 2 - 3, innerColor);
+            UiSurface.roundRect(guiGraphics, 0, 0, this.knobRadius * 2, this.knobRadius * 2, this.knobRadius, knobColor);
+            UiSurface.roundRect(guiGraphics, 3, 3, this.knobRadius * 2 - 3, this.knobRadius * 2 - 3, this.knobRadius - 3, innerColor);
             guiGraphics.fill(this.knobRadius - 1, 5, this.knobRadius + 1, this.knobRadius + 2, highlightColor);
         }
 
@@ -550,9 +547,8 @@ public class VendingMachinesGui extends AbstractPixelScreen {
     }
 
     private void renderLayerDropZone(GuiGraphics guiGraphics, float delta) {
-        // 背景色根据悬停状态变化
-        int bgColor = isDropSlotHovered ? 0xFF4F5762 : 0xFF2F3742;
-        int innerColor = isDropSlotHovered ? 0xFF242830 : 0xFF141820;
+        int bgColor = isDropSlotHovered ? SRETheme.GOLD : SRETheme.BORDER;
+        int innerColor = isDropSlotHovered ? 0xFF1F1A22 : SRETheme.OBSIDIAN_DEEP;
 
         // 应用Collect点击动画效果
         float collectScale = 1.0f;
@@ -648,22 +644,22 @@ public class VendingMachinesGui extends AbstractPixelScreen {
         Component title = Component.translatable("VENDING MACHINE");
         guiGraphics.drawString(this.font, title,
                 this.panelLeft + 10,
-                this.panelTop + 8,
-                0xFFEAEAEA,
-                false);
+                this.panelTop + 6,
+                SRETheme.TITLE,
+                true);
 
         Component buyLabel = Component.translatable("BUY");
         guiGraphics.drawString(this.font, buyLabel,
                 this.knobCenterX - this.font.width(buyLabel) / 2,
                 this.knobCenterY + this.knobRadius + 6,
-                0xFFE9E9E9,
+                SRETheme.GILT,
                 false);
 
         Component dropLabel = Component.translatable("Collect");
         guiGraphics.drawString(this.font, dropLabel,
                 this.dropSlotX + this.dropSlotSize / 2 - this.font.width(dropLabel) / 2,
                 this.dropSlotY + this.dropSlotSize + 4,
-                0xFFB8C6DC,
+                SRETheme.MUTED,
                 false);
 
         VendingGoods infoGoods = null;
@@ -680,7 +676,7 @@ public class VendingMachinesGui extends AbstractPixelScreen {
             guiGraphics.drawString(this.font, text,
                     this.panelLeft + 10,
                     this.panelTop + this.panelHeight - this.font.lineHeight - 8,
-                    0xFFD9E6F5,
+                    SRETheme.IVORY,
                     false);
         }
 
@@ -689,7 +685,7 @@ public class VendingMachinesGui extends AbstractPixelScreen {
             guiGraphics.drawString(this.font, hint,
                     this.panelLeft + this.panelWidth - this.font.width(hint) - 10,
                     this.panelTop + this.panelHeight - this.font.lineHeight - 8,
-                    0xFF95F28A,
+                    SRETheme.GREEN,
                     false);
         }
     }
@@ -876,7 +872,7 @@ public class VendingMachinesGui extends AbstractPixelScreen {
     }
 
     private void blitLayer(GuiGraphics guiGraphics, ResourceLocation texture, int x, int y, int width, int height) {
-        guiGraphics.blit(texture, x, y, width, height, 0, 0, width, height, width, height);
+        UiSurface.safeBlit(guiGraphics, texture, x, y, width, height, 0, 0, width, height, width, height);
     }
 
     private void playClickSound() {
@@ -1016,20 +1012,10 @@ public class VendingMachinesGui extends AbstractPixelScreen {
      */
     private void renderTooltip(GuiGraphics guiGraphics, Component text, int x, int y) {
         int tooltipWidth = this.font.width(text);
-        int tooltipHeight = this.font.lineHeight + 4;
-
-        // 背景
-        guiGraphics.fill(x + 8, y - 12, x + tooltipWidth + 16, y - 12 + tooltipHeight, 0xF0100010);
-        guiGraphics.fill(x + 9, y - 11, x + tooltipWidth + 15, y - 11 + tooltipHeight - 2, 0xF0100010);
-
-        // 边框
-        guiGraphics.fill(x + 8, y - 12, x + tooltipWidth + 16, y - 11, 0xFF505050);
-        guiGraphics.fill(x + 8, y - 12 + tooltipHeight - 1, x + tooltipWidth + 16, y - 12 + tooltipHeight, 0xFF505050);
-        guiGraphics.fill(x + 8, y - 12, x + 9, y - 12 + tooltipHeight, 0xFF505050);
-        guiGraphics.fill(x + tooltipWidth + 15, y - 12, x + tooltipWidth + 16, y - 12 + tooltipHeight, 0xFF505050);
-
-        // 文本
-        guiGraphics.drawString(this.font, text, x + 12, y - 10, 0xFFFFFF);
+        int tooltipHeight = this.font.lineHeight + 6;
+        UiSurface.card(guiGraphics, x + 8, y - 13, tooltipWidth + 10, tooltipHeight,
+                SRETheme.OBSIDIAN, SRETheme.GOLD, UiSurface.RADIUS_ROW);
+        guiGraphics.drawString(this.font, text, x + 13, y - 10, SRETheme.IVORY, false);
     }
 
     private static final class VendingGoods {
@@ -1119,19 +1105,11 @@ public class VendingMachinesGui extends AbstractPixelScreen {
             int bgWidth = textWidth + 16;
             int bgHeight = this.font.lineHeight + 8;
 
-            // 背景颜色（带透明度）
-            int bgColor = ((int) (alpha * 200) << 24) | 0x000000; // 黑色背景
-            int borderColor = ((int) (alpha * 255) << 24) | 0xAAAAAA; // 灰色边框
+            int bgColor = SRETheme.withAlpha(SRETheme.OBSIDIAN, 0.90F * alpha);
+            int borderColor = SRETheme.withAlpha(SRETheme.GOLD, alpha);
+            UiSurface.card(guiGraphics, xPos - bgWidth / 2, yPos, bgWidth, bgHeight, bgColor, borderColor, UiSurface.RADIUS_ROW);
 
-            // 绘制背景
-            guiGraphics.fill(xPos - bgWidth / 2, yPos, xPos + bgWidth / 2, yPos + bgHeight, bgColor);
-            guiGraphics.fill(xPos - bgWidth / 2, yPos, xPos + bgWidth / 2, yPos + 1, borderColor);
-            guiGraphics.fill(xPos - bgWidth / 2, yPos + bgHeight - 1, xPos + bgWidth / 2, yPos + bgHeight, borderColor);
-            guiGraphics.fill(xPos - bgWidth / 2, yPos, xPos - bgWidth / 2 + 1, yPos + bgHeight, borderColor);
-            guiGraphics.fill(xPos + bgWidth / 2 - 1, yPos, xPos + bgWidth / 2, yPos + bgHeight, borderColor);
-
-            // 绘制文本（带透明度）
-            int textColor = ((int) (alpha * 255) << 24) | 0xFFFFFF; // 白色文本
+            int textColor = SRETheme.withAlpha(SRETheme.IVORY, alpha);
             guiGraphics.drawString(this.font, message,
                     xPos - textWidth / 2, yPos + 4, textColor, false);
 
@@ -1157,9 +1135,10 @@ public class VendingMachinesGui extends AbstractPixelScreen {
         int xPos = this.width - textWidth - 10;
         int yPos = 10;
 
-        int bgWidth = textWidth + 12;
-        int bgHeight = this.font.lineHeight * 2 + 9;
-        guiGraphics.fill(xPos - 6, yPos - 3, xPos + bgWidth - 6, yPos + bgHeight - 3, 0xA0000000);
+        int bgWidth = textWidth + 14;
+        int bgHeight = this.font.lineHeight * 2 + 10;
+        UiSurface.card(guiGraphics, xPos - 7, yPos - 4, bgWidth, bgHeight,
+                SRETheme.SURFACE_TOP, SRETheme.BORDER, UiSurface.RADIUS_ROW);
 
         guiGraphics.drawString(this.font, moneyText, xPos, yPos, ShopEntry.Currency.MONEY.color(), false);
         guiGraphics.drawString(this.font, tokenText, xPos, yPos + this.font.lineHeight + 3,

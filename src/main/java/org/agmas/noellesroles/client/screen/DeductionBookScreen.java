@@ -1,6 +1,8 @@
 package org.agmas.noellesroles.client.screen;
 
 import io.wifi.starrailexpress.api.data.RoleData;
+import io.wifi.starrailexpress.client.ui.SRETheme;
+import io.wifi.starrailexpress.client.ui.UiSurface;
 import net.fabricmc.fabric.api.client.networking.v1.ClientPlayNetworking;
 import net.minecraft.ChatFormatting;
 import net.minecraft.client.GameNarrator;
@@ -197,8 +199,9 @@ public class DeductionBookScreen extends Screen {
 
     @Override
     public void renderBackground(GuiGraphics guiGraphics, int mouseX, int mouseY, float partialTick) {
-        // 不调用 super，自行绘制纹理背景
-        guiGraphics.blit(BOOK_TEXTURE,
+        // 午夜轻暗幕 + ModernUI 深度安全书页纹理绘制
+        guiGraphics.fill(0, 0, width, height, 0x7807080E);
+        UiSurface.safeBlit(guiGraphics, BOOK_TEXTURE,
                 bookX, bookY, bookWidth, bookHeight,
                 0, 0, ORIG_IMG_WIDTH, ORIG_IMG_HEIGHT,
                 ORIG_IMG_WIDTH, ORIG_IMG_HEIGHT);
@@ -251,7 +254,7 @@ public class DeductionBookScreen extends Screen {
         int lineHeight = (int) (9 * scale);
 
         for (DeathNote note : notes) {
-            Component line = Component.literal("\u276F ").withStyle(ChatFormatting.DARK_GRAY)
+            Component line = Component.literal("> ").withStyle(ChatFormatting.DARK_GRAY)
                     .append(Component.translatable("screen.noellesroles.great_detective.death_note",
                             Component.literal(note.victimName()).withStyle(ChatFormatting.WHITE),
                             DetectiveFlavor.formatTime(note.secondsAgo()).copy().withStyle(ChatFormatting.WHITE)));
@@ -260,7 +263,7 @@ public class DeductionBookScreen extends Screen {
         }
 
         for (DetectiveClue clue : clues) {
-            Component line = Component.literal("\u276F ").withStyle(ChatFormatting.DARK_GRAY)
+            Component line = Component.literal("> ").withStyle(ChatFormatting.DARK_GRAY)
                     .append(DeductionClueText.render(clue));
             drawContentLine(g, line, lineY, 0xFFCCBB99);
             lineY += lineHeight;
@@ -361,10 +364,16 @@ public class DeductionBookScreen extends Screen {
     private void drawFooterChoice(GuiGraphics g, Component label, float centerX, int mouseX, int mouseY,
             int bx, int by, int bw, int bh, float btnScale) {
         boolean hover = hit(mouseX, mouseY, bx, by, bw, bh);
+        if (hover) {
+            UiSurface.roundRect(g, bx - 4, by - 2, bx + bw + 4, by + bh + 2, UiSurface.RADIUS_CHIP,
+                    SRETheme.withAlpha(SRETheme.GOLD, 0.22F));
+            UiSurface.roundBorder(g, bx - 4, by - 2, bx + bw + 4, by + bh + 2, UiSurface.RADIUS_CHIP, 1,
+                    SRETheme.withAlpha(SRETheme.GILT, 0.72F));
+        }
         g.pose().pushPose();
         g.pose().translate(centerX, footerY, 0);
         g.pose().scale(scale * btnScale, scale * btnScale, 1.0f);
-        g.drawCenteredString(font, label, 0, 0, hover ? 0xFF66FF66 : 0xFFCCDDAA);
+        g.drawCenteredString(font, label, 0, 0, hover ? SRETheme.TITLE : SRETheme.IVORY);
         g.pose().popPose();
     }
 

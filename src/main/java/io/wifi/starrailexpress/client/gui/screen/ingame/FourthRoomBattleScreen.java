@@ -3,6 +3,8 @@ package io.wifi.starrailexpress.client.gui.screen.ingame;
 import com.mojang.math.Axis;
 import io.wifi.starrailexpress.client.fourthroom.FourthRoomClientSnapshot;
 import io.wifi.starrailexpress.client.fourthroom.FourthRoomClientState;
+import io.wifi.starrailexpress.client.ui.SRETheme;
+import io.wifi.starrailexpress.client.ui.UiSurface;
 import net.fabricmc.fabric.api.client.networking.v1.ClientPlayNetworking;
 import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.client.gui.screens.Screen;
@@ -91,7 +93,6 @@ public final class FourthRoomBattleScreen extends Screen {
 
     @Override
     public void renderBackground(GuiGraphics graphics, int mouseX, int mouseY, float delta) {
-        renderTransparentBackground(graphics);
     }
 
     @Override
@@ -274,13 +275,7 @@ public final class FourthRoomBattleScreen extends Screen {
     }
 
     private void renderBackdrop(GuiGraphics graphics) {
-        graphics.fillGradient(0, 0, width, height, 0xF014171F, 0xF0050609);
-        for (int stripe = -height; stripe < width + height; stripe += 48) {
-            int color = stripe % 96 == 0 ? 0x101A1E28 : 0x081A1E28;
-            graphics.fill(stripe, 0, stripe + 20, height, color);
-        }
-        graphics.fillGradient(0, 0, width, TOP_BAR_HEIGHT + 16, 0xC0392F20, 0x00161513);
-        graphics.fillGradient(0, height - 160, width, height, 0x00101010, 0xB01A120F);
+        UiSurface.midnightBackdrop(graphics, width, height, SRETheme.GOLD);
     }
 
     private void renderTopBar(GuiGraphics graphics, FourthRoomClientSnapshot snapshot, int mouseX, int mouseY) {
@@ -614,40 +609,34 @@ public final class FourthRoomBattleScreen extends Screen {
     private void renderChip(GuiGraphics graphics, int x, int y, int width, int height, String label,
             boolean active, int accent, List<Component> tooltip, int mouseX, int mouseY, Runnable action) {
         boolean hovered = mouseX >= x && mouseX <= x + width && mouseY >= y && mouseY <= y + height;
-        int bg = active ? mixColor(0xFF211E1C, accent, hovered ? 0.48F : 0.3F) : 0x88404044;
-        int border = active ? mixColor(accent, 0xFFFFFFFF, hovered ? 0.24F : 0.08F) : 0x66565662;
-        drawRoundedPanel(graphics, x, y, width, height, bg, border);
-        graphics.drawCenteredString(font, Component.literal(label), x + width / 2, y + (height - 8) / 2, active ? 0xFFF2EEE7 : 0xFF8A8B90);
+        UiSurface.controlCard(graphics, x, y, width, height, hovered ? 0.9F : 0.0F, false, active, accent, 1.0F);
+        graphics.drawCenteredString(font, Component.literal(label), x + width / 2, y + (height - 8) / 2,
+                active ? (hovered ? SRETheme.TITLE : SRETheme.IVORY) : SRETheme.MUTED);
         registerHitRegion(x, y, width, height, active, tooltip, action);
     }
 
     private void renderProgressBar(GuiGraphics graphics, int x, int y, int width, int height, float progress,
             int accent, String label) {
-        graphics.drawString(font, fit(label, width), x, y - 10, 0xFFC9D2DA, false);
-        drawRoundedPanel(graphics, x, y, width, height, 0x66121214, 0x442E3944);
-        int fillWidth = Math.max(0, Math.round((width - 4) * Mth.clamp(progress, 0.0F, 1.0F)));
-        if (fillWidth > 0) {
-            graphics.fill(x + 2, y + 2, x + 2 + fillWidth, y + height - 2, accent);
-        }
+        graphics.drawString(font, fit(label, width), x, y - 10, SRETheme.BODY, false);
+        UiSurface.progressRail(graphics, x, y, width, height, progress, accent);
     }
 
     private void renderScrollBar(GuiGraphics graphics, int x, int y, int visibleHeight, int contentHeight, float scroll, int accent) {
         if (contentHeight <= visibleHeight) {
             return;
         }
-        graphics.fill(x, y, x + 4, y + visibleHeight, 0x4424262A);
         int thumbHeight = Math.max(24, Math.round(visibleHeight * (visibleHeight / (float) contentHeight)));
         int travel = visibleHeight - thumbHeight;
         int thumbY = y + Math.round((scroll / Math.max(1.0F, contentHeight - visibleHeight)) * travel);
-        graphics.fill(x, thumbY, x + 4, thumbY + thumbHeight, accent);
+        UiSurface.scrollbar(graphics, x, y, visibleHeight, thumbY, thumbHeight, false);
     }
 
     private void drawRoundedPanel(GuiGraphics graphics, int x, int y, int width, int height, int fill, int border) {
-        graphics.fill(x, y, x + width, y + height, fill);
-        graphics.fill(x, y, x + width, y + 1, border);
-        graphics.fill(x, y + height - 1, x + width, y + height, border);
-        graphics.fill(x, y, x + 1, y + height, border);
-        graphics.fill(x + width - 1, y, x + width, y + height, border);
+        if (width >= 160 && height >= 60) {
+            UiSurface.obsidianPanel(graphics, x, y, width, height, SRETheme.GOLD, 0.96F);
+            return;
+        }
+        UiSurface.card(graphics, x, y, width, height, fill, border, UiSurface.RADIUS_ROW);
     }
 
     private void drawTableCard(GuiGraphics graphics, FourthRoomClientSnapshot.ActionView action, int centerX, int centerY,
@@ -808,32 +797,30 @@ public final class FourthRoomBattleScreen extends Screen {
             showingTargetPicker = false;
             return;
         }
+        graphics.flush();
         graphics.pose().pushPose();
         graphics.pose().translate(0.0F, 0.0F, 300.0F);
-        // Dim background
-        graphics.fill(0, 0, width, height, 0x88000000);
+        graphics.fill(0, 0, width, height, 0xC808090F);
 
         List<FourthRoomClientSnapshot.RoomPlayer> targets = validCardTargets(snapshot, card);
 
-        int popupWidth = 260;
+        int popupWidth = 264;
         int rowHeight = 36;
-        int headerHeight = 48;
-        int popupHeight = headerHeight + targets.size() * rowHeight + 16;
+        int headerHeight = 50;
+        int popupHeight = headerHeight + targets.size() * rowHeight + 38;
         int popupX = (width - popupWidth) / 2;
         int popupY = (height - popupHeight) / 2;
 
-        drawRoundedPanel(graphics, popupX, popupY, popupWidth, popupHeight, 0xE81A1D26, 0x88E1C17D);
-        graphics.drawCenteredString(font, "选择目标", width / 2, popupY + 10, 0xFFF3DCA0);
-        graphics.drawCenteredString(font, fit(card.displayName(), popupWidth - 20), width / 2, popupY + 26, 0xFFD2D9E2);
+        UiSurface.modalFrame(graphics, font, popupX, popupY, popupWidth, popupHeight,
+                Component.literal("选择目标"), Component.literal(fit(card.displayName(), popupWidth - 28)), SRETheme.GOLD);
 
         int btnY = popupY + headerHeight;
         for (FourthRoomClientSnapshot.RoomPlayer target : targets) {
             boolean hovered = mouseX >= popupX + 16 && mouseX <= popupX + popupWidth - 16
                     && mouseY >= btnY && mouseY <= btnY + rowHeight - 4;
-            int btnColor = hovered ? 0xCC6B4331 : 0xCC242B37;
-            int btnBorder = hovered ? 0x88FFAD7A : 0x44404050;
-            drawRoundedPanel(graphics, popupX + 16, btnY, popupWidth - 32, rowHeight - 4, btnColor, btnBorder);
-            graphics.drawCenteredString(font, target.name(), width / 2, btnY + 10, 0xFFF3EEE7);
+            UiSurface.controlCard(graphics, popupX + 16, btnY, popupWidth - 32, rowHeight - 4,
+                    hovered ? 0.9F : 0.0F, false, true, SRETheme.GOLD, 1.0F);
+            graphics.drawCenteredString(font, target.name(), width / 2, btnY + 11, hovered ? SRETheme.TITLE : SRETheme.IVORY);
             registerHitRegion(popupX + 16, btnY, popupWidth - 32, rowHeight - 4, true,
                     List.of(Component.literal("选择 " + target.name())),
                     () -> confirmTargetAndPlay(target.uuid()));
@@ -841,12 +828,13 @@ public final class FourthRoomBattleScreen extends Screen {
         }
 
         // Cancel button
-        int cancelY = btnY + 4;
+        int cancelY = btnY + 6;
         boolean cancelHovered = mouseX >= popupX + 50 && mouseX <= popupX + popupWidth - 50
                 && mouseY >= cancelY && mouseY <= cancelY + 22;
-        drawRoundedPanel(graphics, popupX + 50, cancelY, popupWidth - 100, 22,
-                cancelHovered ? 0xCC5A2020 : 0xCC3A3E47, cancelHovered ? 0x88FF6666 : 0x44565662);
-        graphics.drawCenteredString(font, Component.translatable("screen.fourth_room.cancel").getString(), width / 2, cancelY + 7, 0xFFF2EEE7);
+        UiSurface.controlCard(graphics, popupX + 50, cancelY, popupWidth - 100, 22,
+                cancelHovered ? 0.9F : 0.0F, false, true, SRETheme.SIGNAL, 1.0F);
+        graphics.drawCenteredString(font, Component.translatable("screen.fourth_room.cancel").getString(),
+                width / 2, cancelY + 7, cancelHovered ? SRETheme.TITLE : SRETheme.BODY);
         registerHitRegion(popupX + 50, cancelY, popupWidth - 100, 22, true,
                 List.of(Component.translatable("screen.fourth_room.cancel_selection")),
                 () -> { showingTargetPicker = false; pendingCardKey = ""; });
@@ -854,30 +842,30 @@ public final class FourthRoomBattleScreen extends Screen {
     }
 
     private void renderShopTargetPicker(GuiGraphics graphics, FourthRoomClientSnapshot snapshot, int mouseX, int mouseY) {
+        graphics.flush();
         graphics.pose().pushPose();
         graphics.pose().translate(0.0F, 0.0F, 300.0F);
-        graphics.fill(0, 0, width, height, 0x88000000);
+        graphics.fill(0, 0, width, height, 0xC808090F);
 
         List<FourthRoomClientSnapshot.RoomPlayer> targets = validShopTargets(snapshot);
 
-        int popupWidth = 260;
+        int popupWidth = 264;
         int rowHeight = 36;
-        int headerHeight = 40;
-        int popupHeight = headerHeight + targets.size() * rowHeight + 16;
+        int headerHeight = 44;
+        int popupHeight = headerHeight + targets.size() * rowHeight + 38;
         int popupX = (width - popupWidth) / 2;
         int popupY = (height - popupHeight) / 2;
 
-        drawRoundedPanel(graphics, popupX, popupY, popupWidth, popupHeight, 0xE81A1D26, 0x887DAD8E);
-        graphics.drawCenteredString(font, Component.translatable("screen.fourth_room.select_target_player").getString(), width / 2, popupY + 14, 0xFFF3DCA0);
+        UiSurface.modalFrame(graphics, font, popupX, popupY, popupWidth, popupHeight,
+                Component.translatable("screen.fourth_room.select_target_player"), null, SRETheme.GREEN);
 
         int btnY = popupY + headerHeight;
         for (FourthRoomClientSnapshot.RoomPlayer target : targets) {
             boolean hovered = mouseX >= popupX + 16 && mouseX <= popupX + popupWidth - 16
                     && mouseY >= btnY && mouseY <= btnY + rowHeight - 4;
-            int btnColor = hovered ? 0xCC6B4331 : 0xCC242B37;
-            int btnBorder = hovered ? 0x88FFAD7A : 0x44404050;
-            drawRoundedPanel(graphics, popupX + 16, btnY, popupWidth - 32, rowHeight - 4, btnColor, btnBorder);
-            graphics.drawCenteredString(font, target.name(), width / 2, btnY + 10, 0xFFF3EEE7);
+            UiSurface.controlCard(graphics, popupX + 16, btnY, popupWidth - 32, rowHeight - 4,
+                    hovered ? 0.9F : 0.0F, false, true, SRETheme.GREEN, 1.0F);
+            graphics.drawCenteredString(font, target.name(), width / 2, btnY + 11, hovered ? SRETheme.TITLE : SRETheme.IVORY);
             String targetId = target.uuid();
             registerHitRegion(popupX + 16, btnY, popupWidth - 32, rowHeight - 4, true,
                     List.of(Component.literal("选择 " + target.name())),
@@ -889,12 +877,13 @@ public final class FourthRoomBattleScreen extends Screen {
             btnY += rowHeight;
         }
 
-        int cancelY = btnY + 4;
+        int cancelY = btnY + 6;
         boolean cancelHovered = mouseX >= popupX + 50 && mouseX <= popupX + popupWidth - 50
                 && mouseY >= cancelY && mouseY <= cancelY + 22;
-        drawRoundedPanel(graphics, popupX + 50, cancelY, popupWidth - 100, 22,
-                cancelHovered ? 0xCC5A2020 : 0xCC3A3E47, cancelHovered ? 0x88FF6666 : 0x44565662);
-        graphics.drawCenteredString(font, Component.translatable("screen.fourth_room.cancel").getString(), width / 2, cancelY + 7, 0xFFF2EEE7);
+        UiSurface.controlCard(graphics, popupX + 50, cancelY, popupWidth - 100, 22,
+                cancelHovered ? 0.9F : 0.0F, false, true, SRETheme.SIGNAL, 1.0F);
+        graphics.drawCenteredString(font, Component.translatable("screen.fourth_room.cancel").getString(),
+                width / 2, cancelY + 7, cancelHovered ? SRETheme.TITLE : SRETheme.BODY);
         registerHitRegion(popupX + 50, cancelY, popupWidth - 100, 22, true,
                 List.of(Component.translatable("screen.fourth_room.cancel")),
                 () -> { showingShopTargetPicker = false; pendingShopItemId = ""; });

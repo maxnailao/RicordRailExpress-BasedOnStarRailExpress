@@ -1,5 +1,8 @@
 package org.agmas.noellesroles.game.modes.werewolf.client;
 
+import io.wifi.starrailexpress.client.ui.SRETheme;
+import io.wifi.starrailexpress.client.ui.UiSurface;
+import net.exmo.sre.loading.CinemaUiBridge;
 import net.fabricmc.fabric.api.client.networking.v1.ClientPlayNetworking;
 import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.client.gui.components.Button;
@@ -86,32 +89,27 @@ public class WerewolfVoteScreen extends Screen {
 
     @Override
     public void render(GuiGraphics graphics, int mouseX, int mouseY, float partialTick) {
-        // 全屏白天色调渐变背景
-        graphics.fillGradient(0, 0, this.width, this.height, 0xE82A2416, 0xE83A3220);
-        super.render(graphics, mouseX, mouseY, partialTick);
-
         boolean isPkVote = WerewolfClientState.phase == WerewolfPhase.DAY_VOTE_PK_RESULT;
+        int accent = isPkVote ? SRETheme.SIGNAL : SRETheme.GOLD;
         int centerX = this.width / 2;
         int panelX = centerX - PANEL_WIDTH / 2;
         int panelH = panelHeight();
         int panelY = (this.height - panelH) / 2;
 
-        // === 面板容器 ===
-        graphics.fill(panelX, panelY, panelX + PANEL_WIDTH, panelY + panelH, 0xF0201C10);
-        graphics.fill(panelX, panelY, panelX + PANEL_WIDTH, panelY + 2, COLOR_DAY_ACCENT);
-        graphics.fill(panelX, panelY + panelH - 1, panelX + PANEL_WIDTH, panelY + panelH, 0x55FFFFFF);
-        graphics.fill(panelX, panelY, panelX + 1, panelY + panelH, 0x30FFFFFF);
-        graphics.fill(panelX + PANEL_WIDTH - 1, panelY, panelX + PANEL_WIDTH, panelY + panelH, 0x30FFFFFF);
+        UiSurface.midnightBackdrop(graphics, this.width, this.height, accent);
+        UiSurface.obsidianPanel(graphics, panelX, panelY, PANEL_WIDTH, panelH, accent, 1.0F);
 
         // === 标题区 ===
-        graphics.fill(panelX + 12, panelY + 11, panelX + 17, panelY + 16, COLOR_DAY_ACCENT);
+        CinemaUiBridge.drawDiamond(graphics, panelX + 15, panelY + 14, 3, accent);
         Component title = isPkVote
                 ? Component.translatable("werewolf.screen.vote.pk_title")
                 : Component.translatable("werewolf.screen.vote.title");
-        graphics.drawString(this.font, title, panelX + 23, panelY + 10, COLOR_DAY_ACCENT, true);
+        graphics.drawString(this.font, title, panelX + 24, panelY + 10, SRETheme.TITLE, true);
         graphics.drawString(this.font, Component.translatable("werewolf.screen.vote.hint"),
-                panelX + 12, panelY + 26, 0xFFCCCCCC, true);
-        graphics.fill(panelX + 10, panelY + 42, panelX + PANEL_WIDTH - 10, panelY + 43, 0x30FFFFFF);
+                panelX + 12, panelY + 26, SRETheme.MUTED, false);
+        UiSurface.brassRailDivider(graphics, panelX + 12, panelY + 42, PANEL_WIDTH - 24, accent, 0.85F);
+
+        super.render(graphics, mouseX, mouseY, partialTick);
 
         // === 底部：倒计时进度条 ===
         var mc = net.minecraft.client.Minecraft.getInstance();
@@ -122,28 +120,23 @@ public class WerewolfVoteScreen extends Screen {
             int barW = PANEL_WIDTH - 70;
             float total = WerewolfClientState.phase.durationTicks / 20.0f;
             float frac = total > 0 ? Math.min(1.0f, remaining / total) : 0;
-
-            graphics.fill(panelX + 12, barY, panelX + 12 + barW, barY + 4, 0x90000000);
-            int filledW = (int) (barW * frac);
-            int barColor = remaining < 5 ? 0xFFFF5555 : COLOR_DAY_ACCENT;
-            if (filledW > 0) {
-                graphics.fill(panelX + 12, barY, panelX + 12 + filledW, barY + 4, barColor);
-            }
-            int timerColor = remaining < 5 ? 0xFFFF5555 : 0xFFFFFFFF;
+            int barColor = remaining < 5 ? SRETheme.SIGNAL : COLOR_DAY_ACCENT;
+            UiSurface.progressRail(graphics, panelX + 12, barY, barW, 6, frac, barColor);
+            int timerColor = remaining < 5 ? SRETheme.EMBER : SRETheme.IVORY;
             graphics.drawString(this.font, String.format("%.0fs", remaining),
-                    panelX + PANEL_WIDTH - 50, barY - 3, timerColor, true);
+                    panelX + PANEL_WIDTH - 50, barY - 2, timerColor, true);
         }
 
         // === 轮次 + 身份脚注（左下） ===
         graphics.drawString(this.font,
                 Component.translatable("werewolf.screen.round", WerewolfClientState.round),
-                8, this.height - 26, 0xFF888888, true);
+                10, this.height - 27, SRETheme.MUTED, false);
         if (WerewolfClientState.mySeat >= 0) {
             WerewolfRoleDef roleDef = WerewolfRoleDef.byId(WerewolfClientState.myRoleId);
             Component footer = Component.translatable("werewolf.screen.my_identity",
                     WerewolfClientState.mySeat,
                     Component.translatable(roleDef.getTranslationKey()));
-            graphics.drawString(this.font, footer, 8, this.height - 14, 0xFF888888, true);
+            graphics.drawString(this.font, footer, 10, this.height - 15, SRETheme.MUTED, false);
         }
     }
 

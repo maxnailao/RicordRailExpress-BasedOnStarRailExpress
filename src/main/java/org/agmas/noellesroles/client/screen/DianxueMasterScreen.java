@@ -1,5 +1,8 @@
 package org.agmas.noellesroles.client.screen;
 
+import io.wifi.starrailexpress.client.ui.SRETheme;
+import io.wifi.starrailexpress.client.ui.UiSurface;
+import net.exmo.sre.loading.CinemaUiBridge;
 import net.fabricmc.fabric.api.client.networking.v1.ClientPlayNetworking;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphics;
@@ -58,11 +61,17 @@ public class DianxueMasterScreen extends Screen {
 
     @Override
     public void render(GuiGraphics g, int mouseX, int mouseY, float partialTick) {
-        g.fill(0, 0, this.width, this.height, BG);
-        super.render(g, mouseX, mouseY, partialTick);
-
+        UiSurface.midnightBackdrop(g, this.width, this.height, SRETheme.SIGNAL);
         int cx = this.width / 2;
         int top = this.height / 2 - 100;
+        int panelW = 248;
+        int panelH = 266;
+        UiSurface.obsidianPanel(g, cx - panelW / 2, top - 28, panelW, panelH, SRETheme.GOLD, 0.96F);
+        g.drawCenteredString(this.font, this.title, cx, top - 19, SRETheme.TITLE);
+        UiSurface.brassRailDivider(g, cx - panelW / 2 + 16, top - 6, panelW - 32, SRETheme.GOLD, 0.85F);
+
+        super.render(g, mouseX, mouseY, partialTick);
+
         drawBody(g, cx, top);
 
         long now = System.currentTimeMillis();
@@ -70,9 +79,16 @@ public class DianxueMasterScreen extends Screen {
         for (int i = 0; i < POINT_COUNT; i++) {
             int[] xy = pointPos(cx, top, i);
             boolean active = i == activeIndex;
-            int col = active ? (blink ? RED : 0xFFAA0000) : DIM;
-            g.fill(xy[0] - R, xy[1] - R, xy[0] + R, xy[1] + R, col);
-            if (active) g.renderOutline(xy[0] - R - 2, xy[1] - R - 2, (R + 2) * 2, (R + 2) * 2, col);
+            int col = active ? (blink ? SRETheme.EMBER : SRETheme.SIGNAL) : SRETheme.BRONZE;
+            UiSurface.circle(g, xy[0], xy[1], R, active ? SRETheme.withAlpha(col, 0.92F) : 0xCC221E26);
+            if (active) {
+                CinemaUiBridge.fillRadialGlow(g, xy[0], xy[1], R * 1.9F, R * 1.9F,
+                        SRETheme.withAlpha(SRETheme.EMBER, blink ? 0.34F : 0.16F),
+                        SRETheme.withAlpha(SRETheme.SIGNAL, 0.0F), true);
+                CinemaUiBridge.drawDiamond(g, xy[0], xy[1], 5, SRETheme.GILT);
+            } else {
+                CinemaUiBridge.drawDiamond(g, xy[0], xy[1], 3, SRETheme.BORDER);
+            }
         }
 
         renderTimerBar(g);
@@ -81,7 +97,7 @@ public class DianxueMasterScreen extends Screen {
         Component hint = phase == 0
                 ? Component.translatable(hintKey)
                 : Component.translatable(hintKey, activeIndex + 1, POINT_COUNT);
-        g.drawCenteredString(this.font, hint.getString(), cx, top + 210, 0xFFFFDD00);
+        g.drawCenteredString(this.font, hint.getString(), cx, top + 206, SRETheme.TITLE);
     }
 
     // 自绘界面已铺满整屏底色；屏蔽原版 renderBackground，避免原版对已绘制内容再做模糊并叠加泥土遮罩。
@@ -93,19 +109,20 @@ public class DianxueMasterScreen extends Screen {
         int cx = this.width / 2;
         int bw = 200;
         int bx = cx - bw / 2;
-        int by = this.height / 2 + 130;
+        int by = this.height / 2 + 122;
         float frac = maxMillis > 0 ? Math.max(0f, Math.min(1f, (endAtMillis - System.currentTimeMillis()) / (float) maxMillis)) : 0f;
-        g.fill(bx, by, bx + bw, by + 8, 0xFF333333);
-        g.fill(bx, by, bx + (int) (bw * frac), by + 8, frac < 0.25f ? RED : HIT_COLOR);
+        UiSurface.progressRail(g, bx, by, bw, 7, frac, frac < 0.25f ? SRETheme.SIGNAL : SRETheme.GOLD);
     }
 
     private void drawBody(GuiGraphics g, int cx, int top) {
-        g.fill(cx - 22, top, cx + 22, top + 40, BODY);
-        g.fill(cx - 22, top + 45, cx + 22, top + 115, BODY);
-        g.fill(cx - 22, top + 115, cx - 4, top + 185, BODY);
-        g.fill(cx + 4, top + 115, cx + 22, top + 185, BODY);
-        g.fill(cx - 40, top + 50, cx - 24, top + 55, BODY);
-        g.fill(cx + 24, top + 50, cx + 40, top + 55, BODY);
+        int bodyFill = 0xCC241F2C;
+        int bodyBorder = SRETheme.BORDER;
+        UiSurface.card(g, cx - 22, top, 44, 40, bodyFill, bodyBorder, UiSurface.RADIUS_CARD);
+        UiSurface.card(g, cx - 22, top + 45, 44, 70, bodyFill, bodyBorder, UiSurface.RADIUS_ROW);
+        UiSurface.card(g, cx - 22, top + 115, 18, 70, bodyFill, bodyBorder, UiSurface.RADIUS_ROW);
+        UiSurface.card(g, cx + 4, top + 115, 18, 70, bodyFill, bodyBorder, UiSurface.RADIUS_ROW);
+        UiSurface.card(g, cx - 42, top + 48, 18, 10, bodyFill, bodyBorder, UiSurface.RADIUS_ROW);
+        UiSurface.card(g, cx + 24, top + 48, 18, 10, bodyFill, bodyBorder, UiSurface.RADIUS_ROW);
     }
 
     private int[] pointPos(int cx, int top, int i) {

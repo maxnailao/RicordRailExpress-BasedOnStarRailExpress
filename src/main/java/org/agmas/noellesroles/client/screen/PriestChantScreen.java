@@ -1,5 +1,7 @@
 package org.agmas.noellesroles.client.screen;
 
+import io.wifi.starrailexpress.client.ui.SRETheme;
+import io.wifi.starrailexpress.client.ui.UiSurface;
 import net.fabricmc.fabric.api.client.networking.v1.ClientPlayNetworking;
 import net.minecraft.ChatFormatting;
 import net.minecraft.client.Minecraft;
@@ -61,26 +63,26 @@ public class PriestChantScreen extends Screen {
             return;
         }
         this.renderBackground(graphics, mouseX, mouseY, partialTick);
-        graphics.fill(this.panelX, this.panelY, this.panelX + this.panelWidth, this.panelY + this.panelHeight, PANEL_BG);
-        graphics.fill(this.panelX, this.panelY, this.panelX + this.panelWidth, this.panelY + 2, PANEL_BORDER);
-        graphics.fill(this.panelX, this.panelY + this.panelHeight - 2, this.panelX + this.panelWidth,
-                this.panelY + this.panelHeight, PANEL_BORDER);
+        UiSurface.obsidianPanel(graphics, this.panelX, this.panelY, this.panelWidth, this.panelHeight, SRETheme.GOLD, 0.78F);
+        UiSurface.brassRailDivider(graphics, this.panelX + 18, this.panelY + 26, this.panelWidth - 36, SRETheme.GOLD, 0.85F);
 
-        graphics.drawCenteredString(this.font, this.title, this.width / 2, this.panelY + 12, GOLD);
+        graphics.drawCenteredString(this.font, this.title, this.width / 2, this.panelY + 11, SRETheme.TITLE);
         int index = Math.min(PriestHeavenClient.lyricIndex(), PriestLyrics.COUNT - 1);
         graphics.drawCenteredString(this.font,
                 Component.translatable("screen.noellesroles.priest.progress",
                         String.format("%d", index + 1), String.format("%d", PriestLyrics.COUNT)),
-                this.width / 2, this.panelY + 32, 0xFFC8B88A);
+                this.width / 2, this.panelY + 34, SRETheme.MUTED);
+        float progress = PriestLyrics.COUNT > 0 ? (float) (index + 1) / PriestLyrics.COUNT : 0.0F;
+        UiSurface.progressRail(graphics, this.panelX + 48, this.panelY + 46, this.panelWidth - 96, 4, progress, SRETheme.GOLD);
         graphics.drawCenteredString(this.font, Component.translatable("screen.noellesroles.priest.prompt"),
-                this.width / 2, this.panelY + 52, 0xFFE8E0D0);
+                this.width / 2, this.panelY + 58, SRETheme.BODY);
         graphics.drawCenteredString(this.font,
                 Component.translatable(PriestLyrics.translationKey(index)).withStyle(ChatFormatting.GOLD),
-                this.width / 2, this.panelY + 72, GOLD);
+                this.width / 2, this.panelY + 76, SRETheme.TITLE);
         if (!this.mismatch.isEmpty()) {
             graphics.drawCenteredString(this.font,
-                    Component.translatable("screen.noellesroles.priest.mismatch").withStyle(ChatFormatting.RED),
-                    this.width / 2, this.panelY + 96, 0xFFFF6666);
+                    Component.translatable("screen.noellesroles.priest.mismatch"),
+                    this.width / 2, this.panelY + 100, SRETheme.EMBER);
         }
         super.render(graphics, mouseX, mouseY, partialTick);
     }

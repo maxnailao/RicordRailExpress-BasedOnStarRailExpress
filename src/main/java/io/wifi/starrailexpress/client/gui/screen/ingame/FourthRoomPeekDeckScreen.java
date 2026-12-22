@@ -3,6 +3,8 @@ package io.wifi.starrailexpress.client.gui.screen.ingame;
 import com.mojang.math.Axis;
 import io.wifi.starrailexpress.client.fourthroom.FourthRoomClientSnapshot;
 import io.wifi.starrailexpress.client.fourthroom.FourthRoomClientState;
+import io.wifi.starrailexpress.client.ui.SRETheme;
+import io.wifi.starrailexpress.client.ui.UiSurface;
 import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.network.chat.Component;
@@ -29,7 +31,6 @@ public final class FourthRoomPeekDeckScreen extends Screen {
 
     @Override
     public void renderBackground(GuiGraphics graphics, int mouseX, int mouseY, float delta) {
-        renderTransparentBackground(graphics);
     }
 
     @Override
@@ -40,21 +41,22 @@ public final class FourthRoomPeekDeckScreen extends Screen {
             return;
         }
 
-        graphics.fillGradient(0, 0, width, height, 0xE612151D, 0xF005060A);
+        UiSurface.backdrop(graphics, width, height);
         int panelWidth = Math.min(width - 80, 920);
         int panelHeight = Math.min(height - 72, 420);
         int panelX = (width - panelWidth) / 2;
         int panelY = (height - panelHeight) / 2;
-        drawPanel(graphics, panelX, panelY, panelWidth, panelHeight, 0xD8181C26, 0x66D7BC7D);
+        UiSurface.obsidianPanel(graphics, panelX, panelY, panelWidth, panelHeight, SRETheme.GOLD, 1.0F);
 
-        graphics.drawCenteredString(font, title, width / 2, panelY + 14, 0xFFF3DCA0);
+        graphics.drawCenteredString(font, title, width / 2, panelY + 14, SRETheme.TITLE);
         graphics.drawCenteredString(font,
                 Component.translatable("screen.fourth_room.peek_deck_subtitle", snapshot.viewer().peekCards().size(),
                         snapshot.viewer().drawPileSize()),
-                width / 2, panelY + 30, 0xFFD7E3F0);
+                width / 2, panelY + 30, SRETheme.BODY);
+        UiSurface.brassRailDivider(graphics, panelX + 24, panelY + 44, panelWidth - 48, SRETheme.GOLD, 0.85F);
         graphics.drawCenteredString(font,
                 Component.translatable("screen.fourth_room.peek_deck_hint"),
-                width / 2, panelY + panelHeight - 18, 0xFFBFC7D1);
+                width / 2, panelY + panelHeight - 18, SRETheme.MUTED);
 
         renderDeckPile(graphics, panelX + panelWidth - 170, panelY + panelHeight / 2 + 78, snapshot.viewer().drawPileSize());
         renderPeekCards(graphics, snapshot.viewer().peekCards(), panelX + 24, panelY + 56, panelWidth - 220, panelHeight - 100);
@@ -121,14 +123,11 @@ public final class FourthRoomPeekDeckScreen extends Screen {
             graphics.drawString(font, lines.get(index), left + 10, textY, 0xFF382F27, false);
             textY += 11;
         }
+        graphics.pose().popPose();
     }
 
     private void drawPanel(GuiGraphics graphics, int x, int y, int width, int height, int fill, int border) {
-        graphics.fill(x, y, x + width, y + height, fill);
-        graphics.fill(x, y, x + width, y + 1, border);
-        graphics.fill(x, y + height - 1, x + width, y + height, border);
-        graphics.fill(x, y, x + 1, y + height, border);
-        graphics.fill(x + width - 1, y, x + width, y + height, border);
+        UiSurface.card(graphics, x, y, width, height, fill, border, UiSurface.RADIUS_CARD);
     }
 
     private String fit(String text, int width) {

@@ -1,5 +1,7 @@
 package org.agmas.noellesroles.client.screen;
 
+import io.wifi.starrailexpress.client.ui.SRETheme;
+import io.wifi.starrailexpress.client.ui.UiSurface;
 import net.fabricmc.fabric.api.client.networking.v1.ClientPlayNetworking;
 import net.minecraft.Util;
 import net.minecraft.client.Minecraft;
@@ -7,7 +9,6 @@ import net.minecraft.client.gui.Font;
 import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.client.gui.components.Button;
 import net.minecraft.client.gui.components.EditBox;
-import net.minecraft.client.gui.components.PlayerFaceRenderer;
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.client.multiplayer.PlayerInfo;
 import net.minecraft.client.resources.DefaultPlayerSkin;
@@ -15,7 +16,6 @@ import net.minecraft.network.chat.Component;
 import net.minecraft.resources.ResourceLocation;
 import org.agmas.noellesroles.game.roles.innocence.fool.FoolTarotVoteC2SPacket;
 
-import java.awt.*;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.UUID;
@@ -180,25 +180,40 @@ public class FoolTarotVoteScreen extends Screen {
     }
 
     @Override
+    public void renderBackground(GuiGraphics guiGraphics, int mouseX, int mouseY, float partialTick) {
+    }
+
+    @Override
     public void render(GuiGraphics guiGraphics, int mouseX, int mouseY, float partialTick) {
-        this.renderBackground(guiGraphics, mouseX, mouseY, partialTick);
-        super.render(guiGraphics, mouseX, mouseY, partialTick);
+        UiSurface.midnightBackdrop(guiGraphics, this.width, this.height, SRETheme.GOLD);
+        int panelW = Math.min(this.width - 28, 668);
+        int panelH = Math.min(this.height - 28, 290);
+        int panelX = (this.width - panelW) / 2;
+        int panelY = Math.max(12, Math.min(16, (this.height - panelH) / 2));
+        UiSurface.obsidianPanel(guiGraphics, panelX, panelY, panelW, panelH, SRETheme.GOLD, 0.96F);
 
         int centerX = this.width / 2;
         int elapsedSeconds = (int) ((Util.getMillis() - this.openTime) / 1000L);
         int remainSeconds = Math.max(0, this.durationSeconds - elapsedSeconds);
-        guiGraphics.drawCenteredString(this.font, this.title, centerX, 28, 0xF4E3A1);
+        guiGraphics.drawCenteredString(this.font, this.title, centerX, 26, SRETheme.TITLE);
         guiGraphics.drawCenteredString(this.font,
                 Component.translatable("screen.noellesroles.fool.vote.subtitle"),
-            centerX, 44, 0xE0E0E0);
+                centerX, 41, SRETheme.BODY);
         guiGraphics.drawCenteredString(this.font,
                 Component.translatable("screen.noellesroles.fool.vote.remaining", remainSeconds),
-            centerX, 58, 0xC9B46E);
+                centerX, 55, remainSeconds <= 5 ? SRETheme.EMBER : SRETheme.GILT);
+        if (this.durationSeconds > 0) {
+            float progress = Math.max(0.0F, Math.min(1.0F, (float) remainSeconds / this.durationSeconds));
+            int railW = Math.min(220, panelW - 80);
+            UiSurface.progressRail(guiGraphics, centerX - railW / 2, 67, railW, 4, progress,
+                    remainSeconds <= 5 ? SRETheme.SIGNAL : SRETheme.GOLD);
+        }
         if (this.totalPages > 1) {
             guiGraphics.drawCenteredString(this.font,
                     Component.translatable("screen.noellesroles.conspirator.page_info", this.currentPage + 1, this.totalPages),
-                    centerX, 72, 0xE8C15B);
+                    centerX, 74, SRETheme.MUTED);
         }
+        super.render(guiGraphics, mouseX, mouseY, partialTick);
     }
 
     private static class VoteCandidateButton extends Button {
@@ -216,37 +231,23 @@ public class FoolTarotVoteScreen extends Screen {
         @Override
         protected void renderWidget(GuiGraphics context, int mouseX, int mouseY, float delta) {
             Font renderer = Minecraft.getInstance().font;
-            int bgColor = this.isHovered() ? new Color(74, 50, 18, 215).getRGB() : new Color(42, 30, 12, 185).getRGB();
-            //int borderColor = this.candidate.alive() ? 0xD6B665 : 0x9B6464;
-            int borderColor =  0xD6B665 ;
-            context.fill(this.getX(), this.getY(), this.getX() + this.width, this.getY() + this.height, bgColor);
-            context.renderOutline(this.getX(), this.getY(), this.width, this.height, borderColor);
+            UiSurface.controlCard(context, this.getX(), this.getY(), this.width, this.height,
+                    this.isHovered() ? 0.9F : 0.0F, this.candidate.voteCount() > 0, this.active, SRETheme.GOLD, 1.0F);
 
-            PlayerFaceRenderer.draw(context, parent.resolveSkin(this.candidate.candidateId()), this.getX() + 4, this.getY() + 4, 24);
+            UiSurface.drawPlayerAvatar(context, this.candidate.candidateId(), this.getX() + 4, this.getY() + 4, 24, 1.0F, false);
 
             Component name = parent.resolvePlayerName(this.candidate.candidateId());
-            String nameText = renderer.plainSubstrByWidth(name.getString(), this.width - 62);
-            //int nameColor = this.candidate.alive() ? 0xF7E6B0 : 0xD49A9A;
-            int nameColor =  0xF7E6B0 ;
-            context.drawString(renderer, nameText, this.getX() + 34, this.getY() + 6, nameColor);
+            String nameText = renderer.plainSubstrByWidth(name.getString(), this.width - 66);
+            context.drawString(renderer, nameText, this.getX() + 34, this.getY() + 12,
+                    this.isHovered() ? SRETheme.TITLE : SRETheme.IVORY, true);
 
             Component votesText = Component.translatable("screen.noellesroles.fool.vote.entry_votes",
                     this.candidate.voteCount());
             int votesWidth = renderer.width(votesText);
             context.drawString(renderer, votesText,
-                    this.getX() + this.width - votesWidth - 5,
-                    this.getY() + 6,
-                    0xE8C15B);
-
-//            Component stateText = this.candidate.alive()
-//                    ? Component.translatable("screen.noellesroles.fool.vote.entry_alive")
-//                    : Component.translatable("screen.noellesroles.fool.vote.entry_dead");
-//            Component stateText = Component.translatable("screen.noellesroles.fool.vote.entry_alive");
-
-//                context.drawString(renderer, stateText, this.getX() + 34, this.getY() + 18,
-//                    this.candidate.alive() ? 0x7CD67C : 0xD67676);
-//                context.drawString(renderer, stateText, this.getX() + 34, this.getY() + 18,
-//                     0x7CD67C );
+                    this.getX() + this.width - votesWidth - 7,
+                    this.getY() + 12,
+                    SRETheme.GILT, false);
         }
 
         @Override

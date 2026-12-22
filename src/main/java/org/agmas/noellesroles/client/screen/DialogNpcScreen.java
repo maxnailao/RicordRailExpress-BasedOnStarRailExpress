@@ -5,6 +5,8 @@ import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
 import com.mojang.math.Axis;
+import io.wifi.starrailexpress.client.ui.SRETheme;
+import io.wifi.starrailexpress.client.ui.UiSurface;
 import net.fabricmc.fabric.api.client.networking.v1.ClientPlayNetworking;
 import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.client.gui.screens.Screen;
@@ -33,16 +35,11 @@ import java.util.List;
  */
 public class DialogNpcScreen extends Screen {
 
-    // UI 风格色板（见 docs/ui_style.md）
-    private static final int BG_TOP = 0xD81A1008;
-    private static final int BG_BOTTOM = 0xD820140A;
-    private static final int BORDER = 0xFF8B6914;
-    private static final int TOP_LINE = 0x33FFE8C0;
-    private static final int GOLD = 0xFFD4AF37;
-    private static final int TEXT = 0xFFFFF4DC;
-    private static final int TEXT_DIM = 0xFFC8B898;
-    private static final int MUTED = 0xFF9E8B6E;
-    private static final int HOVER_BG = 0x22FFFFFF;
+    // 曜石黄铜对话色板
+    private static final int GOLD = SRETheme.TITLE;
+    private static final int TEXT = SRETheme.IVORY;
+    private static final int TEXT_DIM = SRETheme.BODY;
+    private static final int MUTED = SRETheme.MUTED;
 
     private static final int PAD = 12;
     private static final int OPTION_HEIGHT = 20;
@@ -282,10 +279,14 @@ public class DialogNpcScreen extends Screen {
     }
 
     @Override
+    public void renderBackground(GuiGraphics g, int mouseX, int mouseY, float partialTick) {
+    }
+
+    @Override
     public void render(GuiGraphics g, int mouseX, int mouseY, float partialTick) {
+        // 全屏轻暗幕
+        g.fill(0, 0, this.width, this.height, 0x6606070C);
         super.render(g, mouseX, mouseY, partialTick);
-        // 全屏暗色遮罩
-        g.fill(0, 0, this.width, this.height, 0x66000000);
         if (!this.valid) {
             g.drawCenteredString(this.font,
                     Component.translatable("screen.noellesroles.dialog_npc.invalid"),
@@ -308,15 +309,13 @@ public class DialogNpcScreen extends Screen {
             }
         }
 
-        // 面板三步绘制：渐变 + 描边 + 顶部装饰线
-        g.fillGradient(this.panelX, this.panelY, this.panelX + this.panelW, this.panelY + this.panelH,
-                BG_TOP, BG_BOTTOM);
-        g.renderOutline(this.panelX, this.panelY, this.panelW, this.panelH, BORDER);
-        g.fill(this.panelX + 1, this.panelY + 1, this.panelX + this.panelW - 1, this.panelY + 2, TOP_LINE);
+        // 曜石黄铜对话底板
+        UiSurface.obsidianPanel(g, this.panelX, this.panelY, this.panelW, this.panelH, SRETheme.GOLD, 1.0F);
+        UiSurface.brassRailDivider(g, this.panelX + PAD, this.panelY + PAD + 14, this.panelW - PAD * 2, SRETheme.GOLD, 0.78F);
 
         // NPC 名称 + 字幕进度
         g.drawString(this.font, Component.literal(this.npcName).withStyle(net.minecraft.ChatFormatting.BOLD),
-                this.panelX + PAD, this.panelY + PAD, GOLD, false);
+                this.panelX + PAD, this.panelY + PAD, GOLD, true);
         if (this.nodeLines.size() > 1) {
             String progress = (Math.min(this.currentLineIdx + 1, this.nodeLines.size())) + "/" + this.nodeLines.size();
             g.drawString(this.font, progress,
@@ -345,7 +344,7 @@ public class DialogNpcScreen extends Screen {
         // 打字机未完成时的闪烁光标
         if (this.shownChars < current.length() && (System.currentTimeMillis() / 360) % 2 == 0) {
             g.drawString(this.font, "_", this.panelX + PAD + this.font.width(lastVisible),
-                    lastVisibleY, MUTED, false);
+                    lastVisibleY, SRETheme.GILT, false);
         }
 
         // 选项行（台词全部播完后才显示与交互）
@@ -358,19 +357,16 @@ public class DialogNpcScreen extends Screen {
                         ? Component.translatable("screen.noellesroles.dialog_npc.end").getString()
                         : option.text();
 
-                if (anim.hover > 0.02F) {
-                    g.fill(option.x(), option.y(), option.x() + option.w(), option.y() + option.h(), HOVER_BG);
-                    int borderColor = blendColors(0xFF5A4530, GOLD, anim.hover);
-                    g.renderOutline(option.x(), option.y(), option.w(), option.h(), borderColor);
-                }
-                int textColor = blendColors(isEnd ? MUTED : TEXT, 0xFFF5E8C8, anim.hover);
-                g.drawString(this.font, (isEnd ? "" : "» ") + label,
-                        option.x() + 6, option.y() + (option.h() - 8) / 2, textColor, false);
+                UiSurface.controlCard(g, option.x(), option.y(), option.w(), option.h(),
+                        anim.hover, false, true, isEnd ? SRETheme.MUTED : SRETheme.GOLD, 0.94F);
+                int textColor = blendColors(isEnd ? MUTED : TEXT, SRETheme.TITLE, anim.hover);
+                g.drawString(this.font, (isEnd ? "" : "> ") + label,
+                        option.x() + 8, option.y() + (option.h() - 8) / 2, textColor, false);
             }
         } else {
             // 播放中的"点击继续"呼吸提示
             float pulse = 0.65F + 0.35F * (float) Math.abs(Math.sin(System.currentTimeMillis() / 360.0));
-            int hintColor = (MUTED & 0x00FFFFFF) | ((int) (0x99 * pulse) << 24);
+            int hintColor = SRETheme.withAlpha(SRETheme.GILT, 0.72F * pulse);
             g.drawCenteredString(this.font,
                     Component.translatable("screen.noellesroles.dialog_npc.playing"),
                     this.width / 2, hintY, hintColor);
@@ -410,7 +406,7 @@ public class DialogNpcScreen extends Screen {
         pose.pushPose();
         pose.translate(pivotX, edgeY, 0.0F);
         pose.mulPose(Axis.ZP.rotationDegrees(tilt));
-        g.blit(this.portraitTexture, -w / 2, y - edgeY, 0, 0, w, h, w, h);
+        UiSurface.safeBlit(g, this.portraitTexture, -w / 2, y - edgeY, w, h, 0, 0, w, h, w, h);
         pose.popPose();
         g.disableScissor();
     }

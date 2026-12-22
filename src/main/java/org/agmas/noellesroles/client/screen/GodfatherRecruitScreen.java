@@ -1,5 +1,7 @@
 package org.agmas.noellesroles.client.screen;
 
+import io.wifi.starrailexpress.client.ui.SRETheme;
+import io.wifi.starrailexpress.client.ui.UiSurface;
 import net.fabricmc.fabric.api.client.networking.v1.ClientPlayNetworking;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphics;
@@ -64,8 +66,17 @@ public class GodfatherRecruitScreen extends Screen {
     }
 
     @Override
+    public void renderBackground(GuiGraphics g, int mouseX, int mouseY, float delta) {
+    }
+
+    @Override
     public void render(GuiGraphics g, int mouseX, int mouseY, float delta) {
+        UiSurface.midnightBackdrop(g, width, height, SRETheme.SIGNAL);
+        int cx = width / 2;
+        int midY = height / 2 - 50;
+        int panelW = 246;
+        int panelH = 196;
+        UiSurface.modalFrame(g, font, cx - panelW / 2, midY - 38, panelW, panelH, title, null, SRETheme.SIGNAL);
         super.render(g, mouseX, mouseY, delta);
-        g.drawCenteredString(font, title, width / 2, height / 2 - 80, 0xFFFFFF);
     }
 }

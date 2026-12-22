@@ -1,16 +1,14 @@
 package org.agmas.noellesroles.client.widget;
 
+import io.wifi.starrailexpress.client.ui.SRETheme;
+import io.wifi.starrailexpress.client.ui.UiSurface;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.Font;
 import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.client.gui.components.Button;
-import net.minecraft.client.gui.components.PlayerFaceRenderer;
 import net.minecraft.client.player.AbstractClientPlayer;
-import net.minecraft.client.renderer.RenderType;
 import org.agmas.noellesroles.client.screen.ConspiratorScreen;
 import org.jetbrains.annotations.NotNull;
-
-import java.awt.*;
 
 /**
  * 阴谋家玩家选择 Widget
@@ -36,36 +34,21 @@ public class ConspiratorPlayerWidget extends Button {
 
     @Override
     protected void renderWidget(GuiGraphics context, int mouseX, int mouseY, float delta) {
-        // 绘制背景框
-        int bgColor = this.isHovered() ? new Color(100, 50, 150, 200).getRGB() : new Color(50, 25, 75, 150).getRGB();
-        context.fill(getX() - 2, getY() - 2, getX() + size + 2, getY() + size + 2, bgColor);
+        UiSurface.controlCard(context, getX() - 2, getY() - 2, size + 4, size + 4,
+                this.isHovered() ? 0.9F : 0.0F, false, this.active, SRETheme.GOLD, 1.0F);
 
-        // 绘制边框
-        int borderColor = this.isHovered() ? new Color(150, 100, 200).getRGB() : new Color(75, 50, 100).getRGB();
-        context.renderOutline(getX() - 2, getY() - 2, size + 4, size + 4, borderColor);
-
-        // 绘制玩家皮肤头像
-        if (highlight || this.isHovered())
-            PlayerFaceRenderer.draw(context, player.getSkin().texture(), getX(), getY(), size);
-        else {
-            context.fill(getX(), getY(), getX() + size, getY() + size, new Color(127, 127, 127).getRGB());
+        if (highlight || this.isHovered()) {
+            UiSurface.drawPlayerAvatar(context, player.getUUID(), getX(), getY(), size, 1.0F, false);
+        } else {
+            context.fill(getX(), getY(), getX() + size, getY() + size, SRETheme.OBSIDIAN_DEEP);
         }
 
-        // 高亮效果
         if (this.isHovered()) {
-            drawShopSlotHighlight(context, getX(), getY(), 0);
-
-            // 绘制玩家名称提示
             Font textRenderer = Minecraft.getInstance().font;
             int textWidth = textRenderer.width(player.getName());
             context.renderTooltip(textRenderer, player.getName(),
                     getX() + size / 2 - textWidth / 2, getY() - 12);
         }
-    }
-
-    private void drawShopSlotHighlight(GuiGraphics context, int x, int y, int z) {
-        int color = new Color(150, 100, 200, 100).getRGB();
-        context.fillGradient(RenderType.guiOverlay(), x, y, x + size, y + size, color, color, z);
     }
 
     @Override

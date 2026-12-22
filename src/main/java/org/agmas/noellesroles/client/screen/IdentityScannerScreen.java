@@ -8,6 +8,8 @@ import org.agmas.noellesroles.packet.IdentityScannerStateS2CPacket.Entry;
 import io.wifi.starrailexpress.cca.SREPlayerShopComponent;
 import static org.agmas.noellesroles.game.scanner.IdentityScannerService.SCAN_PRICE;
 import io.wifi.starrailexpress.cca.SREGameTimeComponent;
+import io.wifi.starrailexpress.client.ui.SRETheme;
+import io.wifi.starrailexpress.client.ui.UiSurface;
 import net.fabricmc.fabric.api.client.networking.v1.ClientPlayNetworking;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.multiplayer.ClientLevel;
@@ -91,9 +93,9 @@ public final class IdentityScannerScreen extends Screen {
                     }
                 }));
         olderButton = addRenderableWidget(new TerminalButton(x + panelWidth - 102, buttonY, 42,
-                Component.translatable(KEY + "page", "▲"), button -> scroll(visibleRows())));
+                Component.translatable(KEY + "page", "^"), button -> scroll(visibleRows())));
         newerButton = addRenderableWidget(new TerminalButton(x + panelWidth - 52, buttonY, 42,
-                Component.translatable(KEY + "page", "▼"), button -> scroll(-visibleRows())));
+                Component.translatable(KEY + "page", "v"), button -> scroll(-visibleRows())));
         scrollOffset = Math.min(scrollOffset, maxScroll());
         updateButtons();
     }
@@ -133,12 +135,10 @@ public final class IdentityScannerScreen extends Screen {
 
     @Override
     public void renderBackground(GuiGraphics g, int mouseX, int mouseY, float partialTick) {
-        g.fill(0, 0, width, height, 0xB8000000);
-        g.fillGradient(x, y, x + panelWidth, y + panelHeight, 0xFA030B0A, 0xFA020505);
-        g.renderOutline(x, y, panelWidth, panelHeight, BORDER);
-        g.fill(x + 1, y + 1, x + panelWidth - 1, y + 2, 0x5542E8B4);
-        g.fill(x + 10, y + 28, x + panelWidth - 10, y + 29, BORDER);
-        g.fill(x + 10, y + 80, x + panelWidth - 10, y + 81, BORDER);
+        UiSurface.midnightBackdrop(g, width, height, TEXT);
+        UiSurface.obsidianPanel(g, x, y, panelWidth, panelHeight, TEXT, 1.0F);
+        UiSurface.brassRailDivider(g, x + 12, y + 28, panelWidth - 24, TEXT, 0.85F);
+        UiSurface.brassRailDivider(g, x + 12, y + 80, panelWidth - 24, TEXT, 0.65F);
     }
 
     @Override
@@ -174,8 +174,7 @@ public final class IdentityScannerScreen extends Screen {
             int trackHeight = Math.max(1, historyBottom() - historyTop());
             int thumbHeight = Math.min(trackHeight, Math.max(10, trackHeight * visibleRows() / history.size()));
             int thumbY = historyTop() + (trackHeight - thumbHeight) * (maxScroll() - scrollOffset) / maxScroll();
-            g.fill(x + panelWidth - 7, historyTop(), x + panelWidth - 5, historyBottom(), BORDER);
-            g.fill(x + panelWidth - 7, thumbY, x + panelWidth - 5, thumbY + thumbHeight, TEXT);
+            UiSurface.scrollbar(g, x + panelWidth - 8, historyTop(), trackHeight, thumbY, thumbHeight, false);
         }
         Component page = Component.translatable(KEY + "page",
                 Math.max(1, (end + visibleRows() - 1) / visibleRows()) + "/"
@@ -205,9 +204,8 @@ public final class IdentityScannerScreen extends Screen {
 
         @Override
         protected void renderWidget(GuiGraphics g, int mouseX, int mouseY, float partialTick) {
-            g.fill(getX(), getY(), getX() + getWidth(), getY() + getHeight(),
-                    active && isHoveredOrFocused() ? 0xFF123A32 : 0xFF071310);
-            g.renderOutline(getX(), getY(), getWidth(), getHeight(), active ? TEXT : BORDER);
+            UiSurface.controlCard(g, getX(), getY(), getWidth(), getHeight(),
+                    active && isHoveredOrFocused() ? 0.9F : 0.0F, false, active, TEXT, 1.0F);
             renderScrollingString(g, Minecraft.getInstance().font, 4, active ? TEXT : MUTED);
         }
     }

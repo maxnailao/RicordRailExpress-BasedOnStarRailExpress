@@ -1,5 +1,7 @@
 package org.agmas.noellesroles.client.screen;
 
+import io.wifi.starrailexpress.client.ui.SRETheme;
+import io.wifi.starrailexpress.client.ui.UiSurface;
 import net.fabricmc.fabric.api.client.networking.v1.ClientPlayNetworking;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphics;
@@ -296,29 +298,33 @@ public class SupplyCrateGui extends Screen {
     // ══════════════════════════════════════════════════════════════════
 
     @Override
-    public void render(@NotNull GuiGraphics g, int mouseX, int mouseY, float delta) {
-        this.renderBackground(g, mouseX, mouseY, delta);
+    public void renderBackground(@NotNull GuiGraphics g, int mouseX, int mouseY, float delta) {
+    }
 
-        // 面板背景
-        g.fill(leftPanelX, leftPanelY, leftPanelX + leftPanelW, leftPanelY + leftPanelH, 0xAA222222);
-        g.fill(rightPanelX, rightPanelY, rightPanelX + rightPanelW, rightPanelY + 100, 0xAA222222);
-        g.fill(rightPanelX, rightPanelY + 108, rightPanelX + rightPanelW, rightPanelY + leftPanelH, 0xAA222222);
+    @Override
+    public void render(@NotNull GuiGraphics g, int mouseX, int mouseY, float delta) {
+        UiSurface.backdrop(g, width, height);
+
+        // 曜石黄铜左右面板
+        UiSurface.obsidianPanel(g, leftPanelX, leftPanelY, leftPanelW, leftPanelH, SRETheme.GOLD, 1.0F);
+        UiSurface.obsidianPanel(g, rightPanelX, rightPanelY, rightPanelW, 100, SRETheme.GOLD, 1.0F);
+        UiSurface.obsidianPanel(g, rightPanelX, rightPanelY + 108, rightPanelW, leftPanelH - 108, SRETheme.GOLD, 1.0F);
 
         // 标题
-        g.drawCenteredString(font, title, width / 2, leftPanelY - 15, 0xFFFFFF);
+        g.drawCenteredString(font, title, width / 2, leftPanelY - 16, SRETheme.TITLE);
 
         // 右侧标签
         g.drawString(font,
                 Component.translatable("gui.noellesroles.supply_crate.interval"),
-                rightPanelX + 10, rightPanelY + 10, 0xAAAAAA);
+                rightPanelX + 10, rightPanelY + 10, SRETheme.GILT, false);
         g.drawString(font,
                 Component.translatable("gui.noellesroles.supply_crate.seconds"),
-                rightPanelX + 95, rightPanelY + 26, 0x888888);
+                rightPanelX + 95, rightPanelY + 26, SRETheme.MUTED, false);
 
         // 左侧列标题
-        g.drawString(font, "ID", leftPanelX + 10, leftPanelY + 2, 0xAAAAAA);
-        g.drawString(font, "QTY", leftPanelX + 115, leftPanelY + 2, 0xAAAAAA);
-        g.drawString(font, "Prob", leftPanelX + 155, leftPanelY + 2, 0xAAAAAA);
+        g.drawString(font, "ID", leftPanelX + 10, leftPanelY + 3, SRETheme.GILT, false);
+        g.drawString(font, "QTY", leftPanelX + 115, leftPanelY + 3, SRETheme.GILT, false);
+        g.drawString(font, "Prob", leftPanelX + 155, leftPanelY + 3, SRETheme.GILT, false);
 
         // 渲染滚动条
         renderScrollbar(g, mouseX, mouseY);
@@ -328,7 +334,7 @@ public class SupplyCrateGui extends Screen {
     }
 
     /**
-     * 渲染左侧物品列表的垂直滚动条（参考 RoleIntroduceScreen）
+     * 渲染左侧物品列表的垂直滚动条
      */
     private void renderScrollbar(GuiGraphics g, int mouseX, int mouseY) {
         int totalRows = itemRows.size();
@@ -338,21 +344,11 @@ public class SupplyCrateGui extends Screen {
         int sy = listAreaY;
         int sh = listAreaH;
 
-        // 轨道背景
-        g.fill(sx, sy, sx + SCROLL_W, sy + sh, 0xFF1A1008);
-        g.fill(sx + 1, sy + 1, sx + SCROLL_W - 1, sy + sh - 1, 0x558B6914);
-
-        // 滑块
         float ratio = Math.min(1f, (float) ITEM_ROWS_VISIBLE / totalRows);
         int thumbH = Math.max(SCROLL_MIN_THUMB, (int) (sh * ratio));
         int thumbY = sy + (int) ((sh - thumbH) * ((float) scrollOffset / maxScroll));
         boolean hovered = isDraggingScroll || isInRect(mouseX, mouseY, sx, thumbY, SCROLL_W, thumbH);
-
-        g.fill(sx, thumbY, sx + SCROLL_W, thumbY + thumbH,
-                hovered ? 0xFFC9A84C : 0xFF8B6914);
-        g.fill(sx + 1, thumbY + 1, sx + SCROLL_W - 1, thumbY + thumbH - 1,
-                hovered ? 0xFFD4AF37 : 0xFFB8960C);
-        g.fill(sx + 1, thumbY + 1, sx + SCROLL_W - 1, thumbY + 3, 0x44FFFFFF);
+        UiSurface.scrollbar(g, sx + Math.max(0, (SCROLL_W - UiSurface.SCROLL_WIDTH) / 2), sy, sh, thumbY, thumbH, hovered);
     }
 
     // ══════════════════════════════════════════════════════════════════

@@ -1,6 +1,8 @@
 package net.exmo.sre.client.chat;
 
-import com.mojang.blaze3d.systems.RenderSystem;
+import io.wifi.starrailexpress.client.ui.SRETheme;
+import io.wifi.starrailexpress.client.ui.UiSurface;
+import net.exmo.sre.loading.CinemaUiBridge;
 import net.fabricmc.api.EnvType;
 import net.fabricmc.api.Environment;
 import net.fabricmc.fabric.api.client.networking.v1.ClientPlayNetworking;
@@ -76,9 +78,9 @@ public class ChatDialogueScreen extends Screen {
     private float cameraProgress = 0.0F;
 
     // ── "继续" 提示闪烁 ─────────────────────────────────────────────
-    private static final String CONTINUE_HINT = "▶  点击或按 Enter 继续";
-    private static final String END_HINT = "▶  对话结束";
-    private static final String CHOICE_HINT = "↑ ↓ 选择  Enter 确认";
+    private static final String CONTINUE_HINT = ">  点击或按 Enter 继续";
+    private static final String END_HINT = ">  对话结束";
+    private static final String CHOICE_HINT = "W/S 选择  Enter 确认";
 
     private record ChoiceBounds(int index, int x1, int y1, int x2, int y2) {
         private boolean contains(double mouseX, double mouseY) {
@@ -181,6 +183,10 @@ public class ChatDialogueScreen extends Screen {
     // ─────────────────────────────────────────────────────────────────
 
     @Override
+    public void renderBackground(GuiGraphics g, int mouseX, int mouseY, float delta) {
+    }
+
+    @Override
     public void render(GuiGraphics g, int mouseX, int mouseY, float delta) {
         // 不绘制默认背景
         long now = Util.getMillis();
@@ -220,61 +226,37 @@ public class ChatDialogueScreen extends Screen {
         // 从底部滑入：slideProgress=0 时面板在屏幕外
         int panelY = this.height - (int) (panelH * slideProgress) - 10;
 
-        // ── 全屏上方遮罩（电影感） ───────────────────────────────────
-        int overlayAlpha = (int) (50 * slideProgress);
-        g.fill(0, 0, this.width, this.height, (overlayAlpha << 24));
+        // ── 全屏上方暗幕（电影感） ───────────────────────────────────
+        int overlayAlpha = (int) (72 * slideProgress);
+        g.fill(0, 0, this.width, this.height, (overlayAlpha << 24) | 0x06070C);
 
-        // 在面板可见区域绘制一条横向分隔线（面板顶部装饰）
-        int accentAlpha = (int) (180 * slideProgress);
-        g.fill(panelX + 12, panelY - 2, panelX + panelW - 12, panelY - 1,
-                (accentAlpha << 24) | 0x3AA6FF);
-
-        // ── 面板背景 ─────────────────────────────────────────────────
-        RenderSystem.enableBlend();
-        RenderSystem.defaultBlendFunc();
-
-        // 半透明深色背景
-        int bgAlpha = (int) (210 * slideProgress);
-        g.fill(panelX, panelY, panelX + panelW, panelY + panelH,
-                (bgAlpha << 24) | 0x0C1018);
-        // 边框
-        int borderAlpha = (int) (140 * slideProgress);
-        int borderColor = (borderAlpha << 24) | 0x1E2A3A;
-        g.fill(panelX, panelY, panelX + panelW, panelY + BORDER, borderColor);
-        g.fill(panelX, panelY + panelH - BORDER, panelX + panelW, panelY + panelH, borderColor);
-        g.fill(panelX, panelY, panelX + BORDER, panelY + panelH, borderColor);
-        g.fill(panelX + panelW - BORDER, panelY, panelX + panelW, panelY + panelH, borderColor);
-
-        RenderSystem.disableBlend();
+        // ── 曜石黄铜剧场对话面板 ─────────────────────────────────────
+        UiSurface.obsidianPanel(g, panelX, panelY, panelW, panelH, SRETheme.GOLD, slideProgress);
+        UiSurface.brassRailDivider(g, panelX + 14, panelY - 2, panelW - 28, SRETheme.GOLD, slideProgress);
 
         if (slideProgress < 0.1F) return; // 太小的时候不绘制文字
 
-        // ── 对话标题（面板左上角，小号、低饱和度） ────────────────────
-        int titleAlpha = (int) (120 * slideProgress);
+        // ── 对话标题（面板左上角，小号暖铜） ─────────────────────────
         g.drawString(this.font, dialogue.title,
                 panelX + TEXT_PAD_X, panelY + 6,
-                (titleAlpha << 24) | 0x6688AA, false);
+                SRETheme.withAlpha(SRETheme.MUTED, 0.85F * slideProgress), false);
 
         // ── 当前对话行 ───────────────────────────────────────────────
         if (line != null) {
 
-            // 说话者名称：带左侧装饰竖线
+            // 说话者名称：带菱形信号标
             int namePosY = panelY + 22;
             int nameColor = line.parseColor();
-            int nameAlpha = (int) (220 * slideProgress);
-
-            // 装饰竖线
-            g.fill(panelX + TEXT_PAD_X - 6, namePosY, panelX + TEXT_PAD_X - 4, namePosY + 12,
-                    (nameAlpha << 24) | nameColor);
+            CinemaUiBridge.drawDiamond(g, panelX + TEXT_PAD_X - 7, namePosY + 4, 2,
+                    SRETheme.withAlpha(nameColor, slideProgress));
 
             g.drawString(this.font, line.speaker,
                     panelX + TEXT_PAD_X, namePosY,
-                    (nameAlpha << 24) | nameColor, false);
+                    SRETheme.withAlpha(nameColor, slideProgress), true);
 
             // 绘制文字（支持换行）
             int textPosY = namePosY + SPEAKER_H + 2;
-            int textAlpha = (int) (240 * slideProgress);
-            int textColor = (textAlpha << 24) | 0xE0E6EE;
+            int textColor = SRETheme.withAlpha(SRETheme.IVORY, 0.96F * slideProgress);
             int lineY = textPosY;
             for (var wline : wrapped) {
                 g.drawString(this.font, wline, panelX + TEXT_PAD_X, lineY, textColor, false);
@@ -290,18 +272,17 @@ public class ChatDialogueScreen extends Screen {
                     int cursorX = panelX + TEXT_PAD_X + lastLineW + 2;
                     int cursorY = textPosY + (wrapped.size() - 1) * LINE_H;
                     g.fill(cursorX, cursorY, cursorX + 2, cursorY + 10,
-                            (textAlpha << 24) | 0x7FDBFF);
+                            SRETheme.withAlpha(SRETheme.GILT, slideProgress));
                 }
             }
 
             if (finished && line.hasChoices()) {
                 int choiceBaseY = lineY + 4;
-                int hintAlpha = (int) (140 * slideProgress);
                 int hintW = this.font.width(CHOICE_HINT);
                 g.drawString(this.font, CHOICE_HINT,
                         panelX + panelW - TEXT_PAD_X - hintW,
                         panelY + panelH - TEXT_PAD_BOTTOM,
-                        (hintAlpha << 24) | 0x88AACC, false);
+                        SRETheme.withAlpha(SRETheme.MUTED, 0.85F * slideProgress), false);
 
                 for (int i = 0; i < line.choices.size(); i++) {
                     ChatDialogueData.DialogueChoice choice = line.choices.get(i);
@@ -316,47 +297,35 @@ public class ChatDialogueScreen extends Screen {
 
                     boolean hovered = bounds.contains(mouseX, mouseY);
                     boolean selected = i == selectedChoiceIndex;
-                    int bgColor = selected
-                            ? ((int) (125 * slideProgress) << 24) | 0x193552
-                            : hovered
-                            ? ((int) (85 * slideProgress) << 24) | 0x14263B
-                            : ((int) (45 * slideProgress) << 24) | 0x11161F;
-                    int choiceBorderColor = selected
-                            ? ((int) (180 * slideProgress) << 24) | 0x5AB7FF
-                            : ((int) (90 * slideProgress) << 24) | 0x30465C;
-                    int choiceColor = ((int) (230 * slideProgress) << 24) | (selected ? 0xF5FAFF : 0xC8D4E3);
-
-                    g.fill(bounds.x1(), bounds.y1(), bounds.x2(), bounds.y2(), bgColor);
-                    g.fill(bounds.x1(), bounds.y1(), bounds.x2(), bounds.y1() + 1, choiceBorderColor);
-                    g.fill(bounds.x1(), bounds.y2() - 1, bounds.x2(), bounds.y2(), choiceBorderColor);
-                    g.fill(bounds.x1(), bounds.y1(), bounds.x1() + 1, bounds.y2(), choiceBorderColor);
-                    g.fill(bounds.x2() - 1, bounds.y1(), bounds.x2(), bounds.y2(), choiceBorderColor);
+                    UiSurface.controlCard(g, bounds.x1(), bounds.y1(),
+                            bounds.x2() - bounds.x1(), bounds.y2() - bounds.y1(),
+                            hovered ? 0.85F : 0.0F, selected, true, SRETheme.GOLD, slideProgress);
+                    int choiceColor = SRETheme.withAlpha(selected ? SRETheme.TITLE : (hovered ? SRETheme.IVORY : SRETheme.BODY),
+                            slideProgress);
                     g.drawString(this.font, (i + 1) + ". " + choice.text,
-                            panelX + TEXT_PAD_X, optionY,
+                            panelX + TEXT_PAD_X, optionY + 2,
                             choiceColor, false);
                 }
             }
 
             // 已完成时显示"继续"提示
             if (finished && !closingAnim && !line.hasChoices()) {
-                float pulse = 0.5F + 0.5F * (float) Math.sin(now / 300.0);
-                int hintAlpha = (int) (pulse * 160 * slideProgress);
+                float pulse = 0.55F + 0.45F * (float) Math.sin(now / 300.0);
                 boolean isLast = currentLine >= lines.size() - 1;
                 String hint = isLast ? END_HINT : CONTINUE_HINT;
                 int hintW = this.font.width(hint);
                 g.drawString(this.font, hint,
                         panelX + panelW - TEXT_PAD_X - hintW,
                         panelY + panelH - TEXT_PAD_BOTTOM,
-                        (hintAlpha << 24) | 0x88AACC, false);
+                        SRETheme.withAlpha(SRETheme.GILT, pulse * slideProgress), false);
             }
 
             // 对话进度指示器（右上角）
             String progress = (currentLine + 1) + " / " + lines.size();
             int progW = this.font.width(progress);
-            int progAlpha = (int) (100 * slideProgress);
             g.drawString(this.font, progress,
                     panelX + panelW - TEXT_PAD_X - progW, panelY + 6,
-                    (progAlpha << 24) | 0x556677, false);
+                    SRETheme.withAlpha(SRETheme.MUTED, 0.75F * slideProgress), false);
         }
     }
 

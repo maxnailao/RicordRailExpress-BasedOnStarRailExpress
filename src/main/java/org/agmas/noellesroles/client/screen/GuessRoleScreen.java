@@ -1,6 +1,8 @@
 package org.agmas.noellesroles.client.screen;
 
 import io.wifi.starrailexpress.api.SRERole;
+import io.wifi.starrailexpress.client.ui.SRETheme;
+import io.wifi.starrailexpress.client.ui.UiSurface;
 import net.minecraft.ChatFormatting;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphics;
@@ -538,35 +540,43 @@ public class GuessRoleScreen extends Screen {
     }
 
     @Override
+    public void renderBackground(GuiGraphics context, int mouseX, int mouseY, float delta) {
+    }
+
+    @Override
     public void render(GuiGraphics context, int mouseX, int mouseY, float delta) {
-        // 渲染背景
-        renderBackground(context, mouseX, mouseY, delta);
-        super.render(context, mouseX, mouseY, delta);
+        UiSurface.backdrop(context, width, height);
+        int panelW = Math.min(width - 24, phase == 0 ? 340 : 444);
+        int panelH = Math.min(height - 24, phase == 0 ? 250 : 228);
+        int panelX = (width - panelW) / 2;
+        int panelY = Math.max(12, Math.min(20, (height - panelH) / 2));
+        UiSurface.obsidianPanel(context, panelX, panelY, panelW, panelH, SRETheme.GOLD, 0.96F);
+        UiSurface.brassRailDivider(context, panelX + 20, 56, panelW - 40, SRETheme.GOLD, 0.80F);
 
         // 渲染标题
         Component title;
         if (phase == 0) {
             title = Component.translatable("screen.noellesroles.guess_role.title")
-                    .withStyle(ChatFormatting.GOLD, ChatFormatting.BOLD);
+                    .withStyle(ChatFormatting.BOLD);
         } else {
             title = Component.translatable("screen.noellesroles.conspirator.select_role", selectedPlayerName)
-                    .withStyle(ChatFormatting.GOLD, ChatFormatting.BOLD);
+                    .withStyle(ChatFormatting.BOLD);
         }
 
-        context.drawCenteredString(font, title, width / 2, 30, 0xFFFFFF);
+        context.drawCenteredString(font, title, width / 2, 28, SRETheme.TITLE);
 
         // 渲染页码信息
         if (phase == 0 && totalPlayerPages > 1) {
             Component pageInfo = Component.translatable("screen.noellesroles.conspirator.page_info",
-                    currentPlayerPage + 1, totalPlayerPages)
-                    .withStyle(ChatFormatting.YELLOW);
-            context.drawCenteredString(font, pageInfo, width / 2, 45, 0xFFFFFF);
+                    currentPlayerPage + 1, totalPlayerPages);
+            context.drawCenteredString(font, pageInfo, width / 2, 43, SRETheme.GILT);
         } else if (phase == 1 && totalRolePages > 1) {
             Component pageInfo = Component.translatable("screen.noellesroles.conspirator.page_info",
-                    currentRolePage + 1, totalRolePages)
-                    .withStyle(ChatFormatting.YELLOW);
-            context.drawCenteredString(font, pageInfo, width / 2, 45, 0xFFFFFF);
+                    currentRolePage + 1, totalRolePages);
+            context.drawCenteredString(font, pageInfo, width / 2, 43, SRETheme.GILT);
         }
+
+        super.render(context, mouseX, mouseY, delta);
     }
 
     @Override

@@ -3,6 +3,8 @@ package org.agmas.noellesroles.client.screen;
 import com.mojang.blaze3d.systems.RenderSystem;
 import com.mojang.blaze3d.vertex.PoseStack;
 import com.mojang.math.Axis;
+import io.wifi.starrailexpress.client.ui.SRETheme;
+import io.wifi.starrailexpress.client.ui.UiSurface;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.client.gui.screens.Screen;
@@ -57,8 +59,21 @@ public class DisplayItemScreen extends AbstractPixelScreen {
     }
 
     @Override
+    public void renderBackground(@NonNull GuiGraphics guiGraphics, int mouseX, int mouseY, float delta) {
+    }
+
+    @Override
     public void render(@NonNull GuiGraphics guiGraphics, int mouseX, int mouseY, float delta) {
-        this.renderBackground(guiGraphics, mouseX, mouseY, delta);
+        UiSurface.midnightBackdrop(guiGraphics, width, height, SRETheme.GOLD);
+        int stageSize = Math.min(Math.min(width - 48, height - 68), 260);
+        int stageX = (width - stageSize) / 2;
+        int stageY = (height - stageSize) / 2;
+        UiSurface.obsidianPanel(guiGraphics, stageX, stageY, stageSize, stageSize, SRETheme.GOLD, 0.92F);
+        if (displayItem != null && !displayItem.isEmpty()) {
+            guiGraphics.drawCenteredString(font, displayItem.getHoverName(), width / 2, Math.max(10, stageY - 18), SRETheme.TITLE);
+            UiSurface.brassRailDivider(guiGraphics, stageX + 24, Math.max(22, stageY - 5), stageSize - 48, SRETheme.GOLD, 0.85F);
+        }
+        guiGraphics.flush();
 
         // 设置渲染区域
         RenderSystem.enableScissor(0, 0, width, height);
@@ -67,8 +82,6 @@ public class DisplayItemScreen extends AbstractPixelScreen {
         render3DItem(guiGraphics, mouseX, mouseY);
 
         RenderSystem.disableScissor();
-
-        // TODO : 显示控制提示
 
         super.render(guiGraphics, mouseX, mouseY, delta);
     }
