@@ -64,6 +64,10 @@ public final class VoteFlowTransition {
         float botOpen = SRETheme.easeInOutCubic(Mth.clamp((t - 0.08F) * 1.10F, 0.0F, 1.0F));
         float fade = 1.0F - SRETheme.easeOutCubic(Math.max(0.0F, (t - 0.62F) / 0.38F));
         float halfW = width * 0.5F;
+        g.flush();
+        g.pose().pushPose();
+        g.pose().translate(0.0F, 0.0F, 500.0F);
+        try {
 
         // 1. 窗外飞驰而过的站台月光与暖灯速度线（拉开瞬间从窗缝透出）
         if (t > 0.06F) {
@@ -138,7 +142,11 @@ public final class VoteFlowTransition {
             int textY = height / 2 - 8 + Math.round((1.0F - textFade) * 10.0F);
             CinemaUiBridge.drawHeadline(g, next.getString(), width / 2, textY, 17, width - 80,
                     SRETheme.withAlpha(SRETheme.IVORY, textFade), true);
-            CinemaUiBridge.drawDivider(g, width / 2, textY + 23, Math.round(150 * textFade), textFade * 0.88F);
+            CinemaUiBridge.drawDivider(g, width / 2, textY + 28, Math.round(150 * textFade), textFade * 0.88F);
+        }
+        } finally {
+            g.flush();
+            g.pose().popPose();
         }
     }
 }

@@ -161,30 +161,33 @@ public final class GameModeVoteScreen extends Screen {
             shakeY = Mth.cos(stampSec * 96.0F) * mag * 0.7F;
         }
 
-        g.pose().pushPose();
-        g.pose().translate(shakeX, shakeY, 0.0F);
+        float drawerCover = OpeningRolePassDrawer.SHARED.expandedAlpha();
+        if (drawerCover < 0.96F) {
+            g.pose().pushPose();
+            g.pose().translate(shakeX, shakeY, 0.0F);
 
-        VoteFlowFrame.renderProgress(g, font, b, 0, null, remaining, maxSecondsSeen);
+            VoteFlowFrame.renderProgress(g, font, b, 0, null, remaining, maxSecondsSeen);
 
-        float intro = SRETheme.easeOutCubic((System.currentTimeMillis() - openedAt) / 420.0F);
-        int stageTop = b.y() + 48;
-        // 严格为左下角黄铜职业卡暗匣留出安全高度（绝不与卡槽及探出牌角重叠！）
-        int stageBottom = height - 68;
-        int stageH = Math.max(120, stageBottom - stageTop);
+            float intro = SRETheme.easeOutCubic((System.currentTimeMillis() - openedAt) / 420.0F);
+            int stageTop = b.y() + 48;
+            // 严格为左下角黄铜职业卡暗匣留出安全高度（绝不与卡槽及探出牌角重叠！）
+            int stageBottom = height - 68;
+            int stageH = Math.max(120, stageBottom - stageTop);
 
-        if (b.w() < 520) {
-            renderCompactTelegraph(g, mouseX, mouseY, b, stageTop, stageH, dt, intro);
-        } else {
-            renderBrassTelegraphArc(g, mouseX, mouseY, b, stageTop, stageH, dt, intro);
-            renderModeStage(g, b, stageTop, stageH, dt, intro);
-            renderTelegraphWirePulse(g, b, stageTop, stageH, stampSec);
+            if (b.w() < 520) {
+                renderCompactTelegraph(g, mouseX, mouseY, b, stageTop, stageH, dt, intro);
+            } else {
+                renderBrassTelegraphArc(g, mouseX, mouseY, b, stageTop, stageH, dt, intro);
+                renderModeStage(g, b, stageTop, stageH, dt, intro);
+                renderTelegraphWirePulse(g, b, stageTop, stageH, stampSec);
+            }
+            g.pose().popPose();
         }
-        g.pose().popPose();
 
         // 贯通第一至三幕的左下角黄铜检票职业卡暗匣
         boolean modeCardsSupported = isLeadingOrFocusedModeSupportingCards();
         OpeningRolePassDrawer.SHARED.render(g, font, width, height, mouseX, mouseY, dt,
-                modeCardsSupported, false, null);
+                modeCardsSupported, false, null, remaining);
 
         VoteFlowTransition.render(g, width, height);
     }
@@ -495,19 +498,21 @@ public final class GameModeVoteScreen extends Screen {
         int flapY = Math.round(emblemCy + emblemSize * 0.54F + 10.0F);
         renderSplitFlapPlate(g, flapX, flapY, flapW, flapH, previousTitle, curTitle, titleSize, flipT, selected, intro);
 
-        // 3. 模式特性与是否支持职业卡徽记行（纯几何菱形 + 清晰中文，零缺字符号）
+        // 3. 模式特性与是否支持职业卡徽记行（纯几何菱形 + 清晰中文，紧凑高度守卫防撞底栏）
         int metaY = flapY + flapH + 10;
-        boolean supportsCards = OpeningRolePassDrawer.doesModeSupportCards(option.resultId());
-        String cardBadge = supportsCards ? "本班次支持使用职业卡" : "[特殊规则] 职业卡开局自动退还";
-        int badgeW = font.width(cardBadge);
-        CinemaUiBridge.drawDiamond(g, Math.round(cx - badgeW * 0.5F) - 8, metaY + 4, 2,
-                SRETheme.withAlpha(supportsCards ? SRETheme.GILT : SRETheme.AMBER, intro));
-        g.drawCenteredString(font, cardBadge, Math.round(cx), metaY,
-                SRETheme.withAlpha(supportsCards ? SRETheme.GILT : SRETheme.AMBER, intro));
+        int descBottom = top + h - 26;
+        if (metaY + 11 <= descBottom) {
+            boolean supportsCards = OpeningRolePassDrawer.doesModeSupportCards(option.resultId());
+            String cardBadge = supportsCards ? "本班次支持使用职业卡" : "[特殊规则] 职业卡开局自动退还";
+            int badgeW = font.width(cardBadge);
+            CinemaUiBridge.drawDiamond(g, Math.round(cx - badgeW * 0.5F) - 8, metaY + 4, 2,
+                    SRETheme.withAlpha(supportsCards ? SRETheme.GILT : SRETheme.AMBER, intro));
+            g.drawCenteredString(font, cardBadge, Math.round(cx), metaY,
+                    SRETheme.withAlpha(supportsCards ? SRETheme.GILT : SRETheme.AMBER, intro));
+        }
 
         // 4. 优雅简介文案
         int descY = metaY + 16;
-        int descBottom = top + h - 26;
         var lines = font.split(VoteModePresentation.description(option), Math.max(90, stageW - 36));
         for (var line : lines) {
             if (descY + font.lineHeight > descBottom) {

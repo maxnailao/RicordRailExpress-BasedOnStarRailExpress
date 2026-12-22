@@ -21,6 +21,11 @@ import org.jetbrains.annotations.NotNull;
 public class LobbyPlayersRenderer {
     public static void renderHud(Font font, @NotNull LocalPlayer player, @NotNull FakeGuiGraphics guiGraphics) {
         if (SREClient.isInLobby())return;
+        // 打开任意非聊天界面（职业卡/仓库/大厅/投票/结算等）时隐藏大厅常驻 HUD 文字，杜绝背景穿字叠加
+        net.minecraft.client.gui.screens.Screen openScreen = net.minecraft.client.Minecraft.getInstance().screen;
+        if (openScreen != null && !(openScreen instanceof net.minecraft.client.gui.screens.ChatScreen)) {
+            return;
+        }
         SREGameWorldComponent game = SREGameWorldComponent.KEY.get(player.level());
         if (!game.isRunning()) {
             Level world = player.level();

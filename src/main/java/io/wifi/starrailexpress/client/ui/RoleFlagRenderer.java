@@ -180,11 +180,17 @@ public final class RoleFlagRenderer {
         if (sprite == null || w <= 0 || h <= 0 || alpha <= 0.01F) {
             return;
         }
+        g.flush();
+        RenderSystem.disableDepthTest();
         RenderSystem.enableBlend();
         RenderSystem.defaultBlendFunc();
         RenderSystem.setShaderColor(r, gr, b, Mth.clamp(alpha, 0.0F, 1.0F));
-        g.blitSprite(sprite, x, y, w, h);
-        RenderSystem.setShaderColor(1.0F, 1.0F, 1.0F, 1.0F);
+        try {
+            g.blitSprite(sprite, x, y, w, h);
+        } finally {
+            RenderSystem.setShaderColor(1.0F, 1.0F, 1.0F, 1.0F);
+            RenderSystem.enableDepthTest();
+        }
     }
 
     /**

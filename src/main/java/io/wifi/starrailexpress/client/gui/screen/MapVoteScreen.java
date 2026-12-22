@@ -331,11 +331,14 @@ public class MapVoteScreen extends Screen {
             maxSecondsSeen = rem;
         }
 
-        // 2. 顶部进度与怀表（发车巡航后温柔淡出让位给目的地车票）
+        float drawerCover = OpeningRolePassDrawer.SHARED.expandedAlpha();
+        boolean hideUnderDrawer = !isShowingResult() && drawerCover >= 0.96F;
+
+        // 2. 顶部进度与怀表（展开职业卡选择界面时自动让位防穿字；发车巡航后温柔淡出）
         float headerFade = isShowingResult()
                 ? (1.0F - SRETheme.easeOutCubic(Mth.clamp((postSpinSec - 1.15F) / 0.45F, 0.0F, 1.0F)))
                 : 1.0F;
-        if (headerFade > 0.04F) {
+        if (!hideUnderDrawer && headerFade > 0.04F) {
             VoteFlowFrame.renderProgress(g, font, board, isShowingResult() ? 2 : 1, modeName(),
                     isShowingResult() ? -1 : rem, maxSecondsSeen);
         }
@@ -344,7 +347,7 @@ public class MapVoteScreen extends Screen {
         float tableVis = isShowingResult()
                 ? (1.0F - SRETheme.easeOutCubic(Mth.clamp(resultSec / 0.42F, 0.0F, 1.0F)))
                 : SRETheme.easeOutCubic(Mth.clamp((System.currentTimeMillis() - openedAt) / 360.0F, 0.0F, 1.0F));
-        if (tableVis > 0.02F) {
+        if (!hideUnderDrawer && tableVis > 0.02F) {
             renderVelvetTicketTable(g, board, mouseX, mouseY, safeDt, tableVis);
         }
 
@@ -355,12 +358,14 @@ public class MapVoteScreen extends Screen {
         float wheelExitT = isShowingResult()
                 ? SRETheme.easeInOutCubic(Mth.clamp((postSpinSec - 0.08F) / 0.42F, 0.0F, 1.0F))
                 : 0.0F;
-        if (wheelExitT < 0.99F && (!cards.isEmpty() || !frozenLotteryWedges.isEmpty())) {
+        if (!hideUnderDrawer && wheelExitT < 0.99F && (!cards.isEmpty() || !frozenLotteryWedges.isEmpty())) {
             renderWeightedDestinyRoulette(g, board, safeDt, resultSec, inRouletteSpin, wheelDropT, 1.0F - wheelExitT);
         }
 
         // 5. 飞抛黄铜筹码粒子（本人改票 + 全服他人实时投票飞入！）
-        renderFlyingChips(g);
+        if (!hideUnderDrawer) {
+            renderFlyingChips(g);
+        }
 
         // 6. 按住左键时跟随光标举起的实体黄铜火漆印柄
         if (holdingStampMapId != null && !isShowingResult() && !OpeningRolePassDrawer.SHARED.isExpanded()) {
@@ -380,7 +385,8 @@ public class MapVoteScreen extends Screen {
         // 8. 贯通第一至三幕的左下角黄铜检票职业卡暗匣（第三幕保持「终检窗口」直至发车封箱！）
         List<SRERole> ctxRoles = focused() != null ? focused().specialRoles : List.of();
         OpeningRolePassDrawer.SHARED.render(g, font, width, height, mouseX, mouseY, safeDt,
-                OpeningRolePassDrawer.doesModeSupportCards(rawPresetMode()), isShowingResult(), ctxRoles);
+                OpeningRolePassDrawer.doesModeSupportCards(rawPresetMode()), isShowingResult(), ctxRoles,
+                isShowingResult() ? -1 : rem);
 
         VoteFlowTransition.render(g, width, height);
     }
@@ -636,9 +642,12 @@ public class MapVoteScreen extends Screen {
             focusIndex = hoveredCardIndex;
         }
 
-        // 先画未悬停牌，再画悬停牌保证浮起的实体车票永远处于最顶层！
+        // 先画未悬停牌，flush 后以更高 Z 平面画悬停牌，保证浮起车票绝不透底字！
         float t = CinemaUiBridge.motionEnabled() ? CinemaUiBridge.continuousSeconds() : 0.0F;
         for (int pass = 0; pass < 2; pass++) {
+            if (pass == 1) {
+                g.flush();
+            }
             for (int i = 0; i < count; i++) {
                 MapCard card = cards.get(i);
                 if (!card.visible) {
@@ -668,10 +677,11 @@ public class MapVoteScreen extends Screen {
                 float tiltDeg = fanU * 2.1F * (1.0F - hv * 0.90F);
                 float scale = 1.0F + hv * 0.055F;
 
-                renderSinglePhysicalTicket(g, card, i, drawCx, drawCy, cardW * scale, cardH * scale,
-                        tiltDeg, hv, flipVal, mouseX, mouseY, t, alpha);
+                renderSinglePhysicalTicket(g, card, i, drawCx, drawCy, isHov ? 30.0F : 0.0F,
+                        cardW * scale, cardH * scale, tiltDeg, hv, flipVal, mouseX, mouseY, t, alpha);
             }
         }
+        g.flush();
 
         // 超过一页时的左右翻页铜箭
         if (maxScroll > 0.05F) {
@@ -697,7 +707,7 @@ public class MapVoteScreen extends Screen {
 
     /** 绘制单张实体硬卡车票：支持真实 180° 水平翻面（正面极简票面 / 背面老式铁道时刻表规则）+ 动态烫金扫光 + 叠放黄铜筹码！ */
     private void renderSinglePhysicalTicket(GuiGraphics g, MapCard card, int index,
-                                            float cx, float cy, float w, float h, float tiltDeg,
+                                            float cx, float cy, float cardZ, float w, float h, float tiltDeg,
                                             float hover, float flipVal, int mouseX, int mouseY,
                                             float t, float alpha) {
         boolean voted = card.id().equals(votedMapId);
@@ -709,7 +719,7 @@ public class MapVoteScreen extends Screen {
         var pose = g.pose();
         pose.pushPose();
         try {
-            pose.translate(cx, cy, 0.0F);
+            pose.translate(cx, cy, cardZ);
             if (Math.abs(tiltDeg) > 0.02F && CinemaUiBridge.motionEnabled()) {
                 pose.mulPose(new Quaternionf().rotationZ(tiltDeg * Mth.DEG_TO_RAD));
             }
@@ -720,13 +730,15 @@ public class MapVoteScreen extends Screen {
             int iw = Math.max(48, Math.round(w));
             int ih = Math.max(64, Math.round(h));
 
-            // 背后柔影与丝带色光晕
+            // 背后柔影与丝带色光晕 + 实底硬卡遮罩（杜绝相邻牌文字穿透）
             if (hover > 0.06F || voted) {
                 CinemaUiBridge.fillRadialGlow(g, 0, 0, w * 0.66F, h * 0.64F,
                         SRETheme.withAlpha(voted ? SRETheme.GILT : card.wedgeColor, (voted ? 0.30F : 0.24F * hover) * alpha),
                         card.wedgeColor & 0x00FFFFFF, true);
             }
             g.fill(x + 3, y + 4, x + iw + 3, y + ih + 4, SRETheme.withAlpha(0xFF040307, 0.55F * alpha));
+            g.fillGradient(x + 1, y + 1, x + iw - 1, y + ih - 1,
+                    SRETheme.withAlpha(0xFF15121B, alpha), SRETheme.withAlpha(0xFF0A0910, alpha));
 
             int borderCol = voted ? SRETheme.GILT
                     : (hover > 0.15F ? SRETheme.blendColors(card.wedgeColor, SRETheme.GILT, 0.50F) : SRETheme.BORDER);

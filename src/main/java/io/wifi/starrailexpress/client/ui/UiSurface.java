@@ -525,6 +525,8 @@ public final class UiSurface {
             return;
         }
         ResourceLocation skin = resolvePlayerSkin(uuid);
+        g.flush();
+        RenderSystem.disableDepthTest();
         RenderSystem.enableBlend();
         RenderSystem.defaultBlendFunc();
         if (dead) {
@@ -532,9 +534,13 @@ public final class UiSurface {
         } else {
             RenderSystem.setShaderColor(1.0F, 1.0F, 1.0F, Mth.clamp(alpha, 0.0F, 1.0F));
         }
-        g.blit(skin, x, y, size, size, 8.0F, 8.0F, 8, 8, 64, 64);
-        g.blit(skin, x, y, size, size, 40.0F, 8.0F, 8, 8, 64, 64);
-        RenderSystem.setShaderColor(1.0F, 1.0F, 1.0F, 1.0F);
+        try {
+            g.blit(skin, x, y, size, size, 8.0F, 8.0F, 8, 8, 64, 64);
+            g.blit(skin, x, y, size, size, 40.0F, 8.0F, 8, 8, 64, 64);
+        } finally {
+            RenderSystem.setShaderColor(1.0F, 1.0F, 1.0F, 1.0F);
+            RenderSystem.enableDepthTest();
+        }
 
         if (dead) {
             g.fill(x, y, x + size, y + size, SRETheme.withAlpha(0xFF141822, 0.28F * alpha));

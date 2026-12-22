@@ -442,6 +442,9 @@ public class RoleRotationScreen extends Screen {
             cardHover[i] = SRETheme.approach(cardHover[i], hover ? 1.0F : 0.0F, dt, 14.0F);
         }
         for (int pass = 0; pass < 2; pass++) {
+            if (pass == 1) {
+                g.flush();
+            }
             for (int i = 0; i < 4; i++) {
                 boolean isHov = (i == hoveredCardIndex);
                 if ((pass == 0 && isHov) || (pass == 1 && !isHov)) continue;
@@ -449,8 +452,19 @@ public class RoleRotationScreen extends Screen {
                 float fanOffset = i - 1.5F;
                 float tiltDeg = fanOffset * 2.6F * (1.0F - cardHover[i] * 0.92F);
                 int archDrop = Math.round(fanOffset * fanOffset * 3.0F * (1.0F - cardHover[i]));
-                drawRoleCard(g, x, cardY + archDrop, cardW, CARD_H, i, myCandidates, cardHover[i], canChoose,
-                        concealCandidateDetails, tiltDeg, t);
+                if (isHov) {
+                    g.pose().pushPose();
+                    g.pose().translate(0.0F, 0.0F, 30.0F);
+                }
+                try {
+                    drawRoleCard(g, x, cardY + archDrop, cardW, CARD_H, i, myCandidates, cardHover[i], canChoose,
+                            concealCandidateDetails, tiltDeg, t);
+                } finally {
+                    if (isHov) {
+                        g.flush();
+                        g.pose().popPose();
+                    }
+                }
             }
         }
 
