@@ -44,6 +44,11 @@ public abstract class NoHeavyWaterInfluencedThrowableProjectile extends Projecti
    }
 
    public void tick() {
+      // 防止调用方使用 setPosRaw 初始化坐标时包围盒仍停留在 (0,0,0)，
+      // 导致 Projectile#checkLeftOwner 在第 1 tick 误判已离开投掷者，进而在第 2 tick 撞到投掷者自身提前空中起爆
+      if (this.tickCount <= 1) {
+         this.setBoundingBox(this.makeBoundingBox());
+      }
       super.tick();
       HitResult hitResult = ProjectileUtil.getHitResultOnMoveVector(this, this::canHitEntity);
       if (hitResult.getType() != Type.MISS) {
@@ -72,6 +77,14 @@ public abstract class NoHeavyWaterInfluencedThrowableProjectile extends Projecti
       this.setDeltaMovement(vec3.scale((double) h));
       this.applyGravity();
       this.setPos(d, e, f);
+   }
+
+   @Override
+   protected boolean canHitEntity(net.minecraft.world.entity.Entity target) {
+      if (target == this.getOwner() && this.tickCount < 6) {
+         return false;
+      }
+      return super.canHitEntity(target);
    }
 
    protected double getDefaultGravity() {

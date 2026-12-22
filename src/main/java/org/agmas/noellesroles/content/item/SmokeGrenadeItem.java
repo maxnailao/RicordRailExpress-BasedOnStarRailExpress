@@ -44,7 +44,8 @@ public class SmokeGrenadeItem extends Item {
             // 创建烟雾弹实体
             SmokeGrenadeEntity smokeGrenade = new SmokeGrenadeEntity(ModEntities.SMOKE_GRENADE, world);
             smokeGrenade.setOwner(user);
-            smokeGrenade.setPosRaw(user.getX(), user.getEyeY() - 0.1, user.getZ());
+            smokeGrenade.setPos(user.getX(), user.getEyeY() - 0.1, user.getZ());
+            smokeGrenade.setOldPosAndRot();
             smokeGrenade.shootFromRotation(user, user.getXRot(), user.getYRot(), 0.0F, 0.5F, 1.0F);
             world.addFreshEntity(smokeGrenade);
         }

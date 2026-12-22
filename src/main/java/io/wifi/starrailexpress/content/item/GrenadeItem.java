@@ -66,7 +66,8 @@ public class GrenadeItem extends SkinableItem {
 			grenade.setOwner(user);
 			grenade.setItem(io.wifi.starrailexpress.disguise.ServerDisguiseSkinResolver
 					.createThrownGrenadeDisplayStack(user, stack));
-			grenade.setPosRaw(user.getX(), user.getEyeY() - 0.1, user.getZ());
+			grenade.setPos(user.getX(), user.getEyeY() - 0.1, user.getZ());
+			grenade.setOldPosAndRot();
 
 			// 根据蓄力时间计算投掷速度（最小速度0.3，最大速度1.2）
 			float velocity = 0.4F + (0.75F * (float) chargeTime / MAX_CHARGE_TIME);

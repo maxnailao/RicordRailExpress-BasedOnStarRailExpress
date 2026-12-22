@@ -62,7 +62,8 @@ public class WallBreakGrenadeItem extends Item {
 
             WallBreakGrenadeEntity grenade = new WallBreakGrenadeEntity(ModEntities.WALL_BREAK_GRENADE, world);
             grenade.setOwner(user);
-            grenade.setPosRaw(user.getX(), user.getEyeY() - 0.1, user.getZ());
+            grenade.setPos(user.getX(), user.getEyeY() - 0.1, user.getZ());
+            grenade.setOldPosAndRot();
 
             // 根据蓄力时间计算投掷速度（最小速度0.4，最大速度1.15）
             float velocity = 0.4F + (0.75F * (float) chargeTime / MAX_CHARGE_TIME);

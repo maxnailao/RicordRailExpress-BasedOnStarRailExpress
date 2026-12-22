@@ -139,7 +139,8 @@ public class TimedGrenadeItem extends SkinableItem {
             grenade.setOwner(user);
             grenade.setItem(io.wifi.starrailexpress.disguise.ServerDisguiseSkinResolver
                     .createThrownGrenadeDisplayStack(user, stack));
-            grenade.setPosRaw(user.getX(), user.getEyeY() - 0.1, user.getZ());
+            grenade.setPos(user.getX(), user.getEyeY() - 0.1, user.getZ());
+            grenade.setOldPosAndRot();
             grenade.setFuseTicks(remainingFuse);
 
             // 固定投掷速度（不依赖蓄力，因为蓄力用于烹饪而非力度）

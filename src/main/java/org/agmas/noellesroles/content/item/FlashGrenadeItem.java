@@ -37,7 +37,8 @@ public class FlashGrenadeItem extends Item {
             // 创建闪光弹实体
             FlashGrenadeEntity flashGrenade = new FlashGrenadeEntity(ModEntities.FLASH_GRENADE, world);
             flashGrenade.setOwner(user);
-            flashGrenade.setPosRaw(user.getX(), user.getEyeY() - 0.1, user.getZ());
+            flashGrenade.setPos(user.getX(), user.getEyeY() - 0.1, user.getZ());
+            flashGrenade.setOldPosAndRot();
             flashGrenade.shootFromRotation(user, user.getXRot(), user.getYRot(), 0.0F, 0.5F, 1.0F);
             world.addFreshEntity(flashGrenade);
         }

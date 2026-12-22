@@ -38,7 +38,8 @@ public class DecoyGrenadeItem extends Item {
             // 创建诱饵弹实体
             DecoyGrenadeEntity decoyGrenade = new DecoyGrenadeEntity(ModEntities.DECOY_GRENADE, world);
             decoyGrenade.setOwner(user);
-            decoyGrenade.setPosRaw(user.getX(), user.getEyeY() - 0.1, user.getZ());
+            decoyGrenade.setPos(user.getX(), user.getEyeY() - 0.1, user.getZ());
+            decoyGrenade.setOldPosAndRot();
             decoyGrenade.shootFromRotation(user, user.getXRot(), user.getYRot(), 0.0F, 0.5F, 1.0F);
             world.addFreshEntity(decoyGrenade);
         }

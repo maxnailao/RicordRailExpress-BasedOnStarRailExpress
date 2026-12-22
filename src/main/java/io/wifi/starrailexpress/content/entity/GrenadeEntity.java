@@ -53,7 +53,19 @@ public class GrenadeEntity extends NoHeavyWaterInfluencedThrowableItemProjectile
     }
 
     @Override
+    protected boolean canHitEntity(Entity target) {
+        // 手雷不会在空中直接碰撞投掷者自身提前引爆
+        if (target == this.getOwner()) {
+            return false;
+        }
+        return super.canHitEntity(target);
+    }
+
+    @Override
     protected void onHit(HitResult hitResult) {
+        if (this.isRemoved()) {
+            return;
+        }
         super.onHit(hitResult);
         if (this.level() instanceof ServerLevel world) {
             // Consider sending this in one payload to reduce packets sent - SkyNotTheLimit
