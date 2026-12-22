@@ -78,8 +78,6 @@ import java.util.Set;
 @Environment(EnvType.CLIENT)
 public final class OpeningRolePassDrawer {
 
-    public static final OpeningRolePassDrawer SHARED = new OpeningRolePassDrawer();
-
     public record PassKind(int index, String key, FactionCardType type, String name, String enTag, int accentColor) {
     }
 
@@ -96,6 +94,9 @@ public final class OpeningRolePassDrawer {
     private static final int[] FACTION_TAB_COLORS = {
             SRETheme.GILT, 0xFFE05A5E, 0xFF68BE82, 0xFFE3B152, 0xFFB074DE, 0xFF62B8E0
     };
+
+    /** 必须放在所有静态常量数组初始化之后，防止构造器读取未初始化的 KINDS / FACTION_TABS。 */
+    public static final OpeningRolePassDrawer SHARED = new OpeningRolePassDrawer();
 
     private enum Mode {
         DOCKED,
