@@ -271,12 +271,12 @@ public final class OpeningRolePassDrawer {
             }
         }
 
-        // 计算左下角常驻黄铜检票插槽坐标（严格避开主视觉与底部居中提示）
+        // 计算左下角常驻黄铜检票插槽坐标（留足上下内边距，杜绝底边裁字或与卡槽口重叠）
         boolean compact = width < 540 || height < 310;
-        slotW = compact ? 138 : 162;
-        slotH = compact ? 38 : 44;
+        slotW = compact ? 148 : 172;
+        slotH = compact ? 42 : 46;
         slotX = compact ? 10 : 16;
-        slotY = height - slotH - (compact ? 8 : 12);
+        slotY = height - slotH - (compact ? 6 : 10);
 
         boolean hoverSlot = mode == Mode.DOCKED && !locked
                 && inside(mouseX, mouseY, slotX - 4, slotY - 14, slotW + 8, slotH + 16);
@@ -359,29 +359,31 @@ public final class OpeningRolePassDrawer {
         float pulse = 0.72F + 0.28F * Mth.sin(t * (isDepartureAct ? 8.0F : 3.2F));
         CinemaUiBridge.drawDiamond(g, x + 15, y + slotH - 15, 3, SRETheme.withAlpha(mouthCol, pulse));
 
-        // 状态文字与快捷提示
+        // 状态文字与快捷提示（严格控制两行纵距 >= 12px，绝不压底边框）
         int textX = x + 24;
         int textMaxW = slotW - 34;
+        int line1Y = y + 17;
+        int line2Y = y + 30;
         if (locked) {
-            g.drawString(font, MapUiGraphics.clip(font, "检票封箱 · 已锁定", textMaxW),
-                    textX, y + 17, SRETheme.GILT, false);
+            g.drawString(font, MapUiGraphics.clip(font, "检票封箱 - 已锁定", textMaxW),
+                    textX, line1Y, SRETheme.GILT, false);
             String sub = activeIdx >= 0 ? equippedPassLabel() : "PASS LOCKED";
             g.drawString(font, MapUiGraphics.clip(font, sub, textMaxW),
-                    textX, y + 28, SRETheme.MUTED, false);
+                    textX, line2Y, SRETheme.MUTED, false);
         } else if (activeIdx >= 0) {
-            g.drawString(font, MapUiGraphics.clip(font, "已装填 · " + equippedPassLabel(), textMaxW),
-                    textX, y + 17, SRETheme.GILT, false);
-            String sub = isDepartureAct ? "[C] 终检窗口 · 点此改/退" : "[C] 掀匣换卡 / 弹簧退卡";
+            g.drawString(font, MapUiGraphics.clip(font, "已装填: " + equippedPassLabel(), textMaxW),
+                    textX, line1Y, SRETheme.GILT, false);
+            String sub = isDepartureAct ? "[C] 终检窗口 - 改/退" : "[C] 换卡 / 弹簧退卡";
             g.drawString(font, MapUiGraphics.clip(font, sub, textMaxW),
-                    textX, y + 28, isDepartureAct ? SRETheme.AMBER : SRETheme.MUTED, false);
+                    textX, line2Y, isDepartureAct ? SRETheme.AMBER : SRETheme.MUTED, false);
         } else {
-            String title = isDepartureAct ? "终检窗口 · 职业卡" : ("职业卡暗匣 (" + totalOwned + ")");
+            String title = isDepartureAct ? "终检窗口 - 职业卡" : ("职业卡暗匣 (" + totalOwned + ")");
             g.drawString(font, MapUiGraphics.clip(font, title, textMaxW),
-                    textX, y + 17, hover > 0.2F ? SRETheme.GILT : SRETheme.IVORY, false);
-            String sub = !lastModeSupportsCards ? "当前班次不支持(自动退)"
+                    textX, line1Y, hover > 0.2F ? SRETheme.GILT : SRETheme.IVORY, false);
+            String sub = !lastModeSupportsCards ? "该班次不支持(自动退)"
                     : (isDepartureAct ? "[C] 发车前最后装填" : "[C] 展开扇形凭证手牌");
             g.drawString(font, MapUiGraphics.clip(font, sub, textMaxW),
-                    textX, y + 28, !lastModeSupportsCards ? SRETheme.AMBER : SRETheme.MUTED, false);
+                    textX, line2Y, !lastModeSupportsCards ? SRETheme.AMBER : SRETheme.MUTED, false);
         }
 
         // 重型黄铜封门铁闸（锁局瞬间“哐当”扣下，铭文压印在铁闸表层）
@@ -393,11 +395,11 @@ public final class OpeningRolePassDrawer {
                     SRETheme.GILT);
             if (shutter > 0.55F) {
                 float textA = Mth.clamp((shutter - 0.55F) / 0.45F, 0.0F, 1.0F);
-                g.drawCenteredString(font, "✦ 检票封箱 · PASS LOCKED", x + slotW / 2, y + 11,
+                g.drawCenteredString(font, "检票封箱 - PASS LOCKED", x + slotW / 2, y + 12,
                         SRETheme.withAlpha(SRETheme.GILT, textA));
                 String lockedSub = activeIdx >= 0 ? equippedPassLabel() : "本局凭证已锁定";
                 g.drawCenteredString(font, MapUiGraphics.clip(font, lockedSub, slotW - 16),
-                        x + slotW / 2, y + 23, SRETheme.withAlpha(SRETheme.BODY, textA));
+                        x + slotW / 2, y + 25, SRETheme.withAlpha(SRETheme.BODY, textA));
             }
         }
 
@@ -463,21 +465,22 @@ public final class OpeningRolePassDrawer {
         float t = CinemaUiBridge.motionEnabled() ? CinemaUiBridge.continuousSeconds() : 0.0F;
         int topY = Math.max(18, Math.round(height * 0.12F));
 
-        // 顶部剧场标头
-        String title = lastIsDepartureAct ? "终检凭证暗匣 · 发车前最后装填" : "列车长黄铜凭证暗匣";
-        CinemaUiBridge.drawHeadline(g, title, Math.round(cx), topY, width < 520 ? 15 : 19, width - 80,
+        // 顶部剧场标头（按真实 CJK 字高 1.4x 预留间距，杜绝重叠，无缺字特殊符号）
+        int titlePx = width < 520 ? 15 : 18;
+        String title = lastIsDepartureAct ? "终检凭证暗匣 - 发车前最后装填" : "列车长黄铜凭证暗匣";
+        CinemaUiBridge.drawHeadline(g, title, Math.round(cx), topY, titlePx, width - 80,
                 SRETheme.withAlpha(SRETheme.IVORY, alpha), true);
-        CinemaUiBridge.drawDivider(g, Math.round(cx), topY + 25, Math.min(280, width - 100), alpha * 0.85F);
+        int divY = topY + Math.round(titlePx * 1.42F) + 6;
+        CinemaUiBridge.drawDivider(g, Math.round(cx), divY, Math.min(280, width - 100), alpha * 0.85F);
 
-        // 场景智能提示条（不支持职业卡模式 / 终检提示 / 通用引导）
         String subMsg = !lastModeSupportsCards
-                ? "⚠ 当前领先班次不支持职业卡（若最终生效，开局将自动全额退还卡片与额度）"
+                ? "[提示] 当前领先班次不支持职业卡（若最终生效，开局自动全额退还）"
                 : (lastIsDepartureAct
-                ? "✦ 列车正在进站重置，封箱前点击任意牌面即可拍入检票口或弹回退卡"
-                : "✦ 点击牌面拍入检票插槽，再次点击弹簧退卡（自选/平民卡可当场指定职业）");
+                ? "列车正在进站加载，封箱前点击牌面即可拍入检票口或弹回退卡"
+                : "点击牌面拍入检票插槽，再次点击弹簧退卡（自选/平民卡可当场选职）");
         int subCol = !lastModeSupportsCards ? SRETheme.AMBER : (lastIsDepartureAct ? SRETheme.GILT : SRETheme.BODY);
         g.drawCenteredString(font, MapUiGraphics.clip(font, subMsg, width - 48),
-                Math.round(cx), topY + 33, SRETheme.withAlpha(subCol, alpha));
+                Math.round(cx), divY + 8, SRETheme.withAlpha(subCol, alpha));
 
         // 5 张扇形牌几何计算
         float cardW = Mth.clamp(width * 0.145F, 72.0F, 114.0F);
@@ -635,7 +638,7 @@ public final class OpeningRolePassDrawer {
         String status;
         int statusCol;
         if (used) {
-            status = (kind.type == null || kind.type == FactionCardType.CIVILIAN) ? "● 已装 · 改/退" : "● 已装 · 点退";
+            status = (kind.type == null || kind.type == FactionCardType.CIVILIAN) ? "[已装] 改/退" : "[已装] 点退";
             statusCol = SRETheme.GREEN;
         } else if (count <= 0) {
             status = "未持有 (0)";
@@ -650,7 +653,7 @@ public final class OpeningRolePassDrawer {
             status = "需 " + BackpackManager.KILLER_CARD_MIN_PLAYERS + " 人局";
             statusCol = SRETheme.AMBER;
         } else {
-            status = "持有 ×" + count;
+            status = "持有 x" + count;
             statusCol = kind.accentColor;
         }
         g.drawCenteredString(font, MapUiGraphics.clip(font, status, iw - 10), 0, textY + 13,
@@ -687,7 +690,7 @@ public final class OpeningRolePassDrawer {
         UiSurface.obsidianPanel(g, pickerPanelX, pickerPanelY, pickerPanelW, pickerPanelH, SRETheme.GILT, alpha * 0.97F);
 
         // 顶部标题与返回扇形手牌按钮
-        String title = pickerCivilianOnly ? "平民凭证 · 指定平民职业" : "自选凭证 · 活页密令检录簿";
+        String title = pickerCivilianOnly ? "平民凭证 - 指定平民职业" : "自选凭证 - 活页密令检录簿";
         g.drawString(font, title, pickerPanelX + 16, pickerPanelY + 13, SRETheme.withAlpha(SRETheme.GILT, alpha), false);
 
         closeOverlayW = 74;
@@ -697,10 +700,10 @@ public final class OpeningRolePassDrawer {
         boolean hovBack = inside(mouseX, mouseY, closeOverlayX, closeOverlayY, closeOverlayW, closeOverlayH);
         UiSurface.controlCard(g, closeOverlayX, closeOverlayY, closeOverlayW, closeOverlayH,
                 hovBack ? 1.0F : 0.0F, false, true, SRETheme.GOLD, alpha);
-        g.drawCenteredString(font, "◀ 回手牌", closeOverlayX + closeOverlayW / 2, closeOverlayY + 5,
+        g.drawCenteredString(font, "< 回手牌", closeOverlayX + closeOverlayW / 2, closeOverlayY + 5,
                 SRETheme.withAlpha(hovBack ? SRETheme.GILT : SRETheme.BODY, alpha));
 
-        // 阵营筛选项（平民卡自动锁定平民）
+        // 阵营筛选项（窄屏时自动与搜索框分两行，彻底消除挤压！）
         tabY = pickerPanelY + 32;
         tabH = 18;
         int curTabX = pickerPanelX + 14;
@@ -719,23 +722,30 @@ public final class OpeningRolePassDrawer {
             curTabX += tw + 5;
         }
 
-        // 即时拼音/ID 搜索框
-        searchBoxX = Math.max(curTabX + 6, pickerPanelX + pickerPanelW - 178);
-        searchBoxY = tabY;
-        searchBoxW = Math.max(84, pickerPanelX + pickerPanelW - 14 - searchBoxX);
+        // 即时拼音/ID 搜索框（宽屏居右同行，窄屏独立换行给足宽度！）
+        boolean splitSearchRow = (pickerPanelX + pickerPanelW - 14 - (curTabX + 6)) < 118;
+        if (splitSearchRow) {
+            searchBoxX = pickerPanelX + 14;
+            searchBoxY = tabY + tabH + 5;
+            searchBoxW = pickerPanelW - 28;
+        } else {
+            searchBoxX = Math.max(curTabX + 6, pickerPanelX + pickerPanelW - 186);
+            searchBoxY = tabY;
+            searchBoxW = Math.max(116, pickerPanelX + pickerPanelW - 14 - searchBoxX);
+        }
         searchBoxH = tabH;
         UiSurface.roundRect(g, searchBoxX, searchBoxY, searchBoxX + searchBoxW, searchBoxY + searchBoxH, 2,
                 SRETheme.withAlpha(0xFF0A0910, 0.92F * alpha));
         UiSurface.roundBorder(g, searchBoxX, searchBoxY, searchBoxX + searchBoxW, searchBoxY + searchBoxH, 2, 1,
                 SRETheme.withAlpha(SRETheme.GOLD, 0.72F * alpha));
-        String searchShow = searchText.isEmpty() ? "键入检索职业/拼音..." : (searchText + "_");
+        String searchShow = searchText.isEmpty() ? "键入检索职业或拼音..." : (searchText + "_");
         g.drawString(font, MapUiGraphics.clip(font, searchShow, searchBoxW - 10),
                 searchBoxX + 5, searchBoxY + 5,
                 SRETheme.withAlpha(searchText.isEmpty() ? SRETheme.MUTED : SRETheme.IVORY, alpha), false);
 
         // 职业网格区
         roleGridX = pickerPanelX + 14;
-        roleGridY = tabY + tabH + 8;
+        roleGridY = searchBoxY + searchBoxH + 8;
         roleGridW = pickerPanelW - 28;
         roleGridH = Math.max(70, pickerPanelY + pickerPanelH - roleGridY - 26);
         int gap = 6;
@@ -793,7 +803,7 @@ public final class OpeningRolePassDrawer {
                 sub = "人数未达门槛";
                 subCol = SRETheme.AMBER;
             } else if (mapSpecial) {
-                sub = "★ 本站专属职业";
+                sub = "[本站专属]";
                 subCol = SRETheme.GILT;
             } else {
                 sub = factionLabelFor(PlayerRoleWeightManager.getRoleType(role));
@@ -812,8 +822,8 @@ public final class OpeningRolePassDrawer {
 
         // 底部提示栏
         String foot = contextSpecialRoles.isEmpty()
-                ? "直接键入中文/拼音即可筛选 · 点击职业卡面直接拍入检票插槽"
-                : "★ 已将当前站点专属特殊职业置顶标金 · 点击即可锁定本局职业";
+                ? "直接键入中文或拼音即可筛选，点击职业卡面拍入检票插槽"
+                : "已将当前站点专属职业置顶标金，点击即可锁定本局职业";
         g.drawCenteredString(font, MapUiGraphics.clip(font, foot, pickerPanelW - 28),
                 pickerPanelX + pickerPanelW / 2, pickerPanelY + pickerPanelH - 16,
                 SRETheme.withAlpha(SRETheme.GOLD_DIM, alpha));

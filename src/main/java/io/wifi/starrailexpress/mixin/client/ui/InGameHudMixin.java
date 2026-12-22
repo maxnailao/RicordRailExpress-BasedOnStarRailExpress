@@ -13,6 +13,8 @@ import io.wifi.starrailexpress.client.StaminaRenderer;
 import io.wifi.starrailexpress.client.StatusBarHUD;
 import io.wifi.starrailexpress.client.gui.CrosshairRenderer;
 import io.wifi.starrailexpress.client.gui.OpeningPresentationCoordinator;
+import io.wifi.starrailexpress.client.gui.settlement.RoundSettlementClient;
+import io.wifi.starrailexpress.client.ui.CinemaWorldTransition;
 import io.wifi.starrailexpress.client.hud.HeldItemTooltipHud;
 import io.wifi.starrailexpress.game.GameConstants;
 import net.exmo.sre.camera.client.AdvancedCameraDirector;
@@ -203,23 +205,23 @@ public class InGameHudMixin {
             Operation<Void> original) {
         if (SRE.isLobby) {
             original.call(context, tickCounter);
-            return;
+        } else if (SREClient.gameComponent != null && !RoundSettlementClient.shouldSuppressWorldFade()) {
+            boolean hold = RoundSettlementClient.shouldHoldCurtain(SREClient.gameComponent);
+            if (hold || !OpeningPresentationCoordinator.shouldSuppressWorldFade()) {
+                float fadeAlpha = hold ? 1F : Mth.clamp((float) SREClient.gameComponent.getFade()
+                        / GameConstants.FADE_TIME, 0F, 1F);
+                if (fadeAlpha > 0.005F) {
+                    this.minecraft.getProfiler().push("tmmFade");
+                    try {
+                        CinemaWorldTransition.renderStopFadeCurtain(context, fadeAlpha);
+                    } finally {
+                        this.minecraft.getProfiler().pop();
+                    }
+                }
+            }
         }
-        if (SREClient.gameComponent != null) {
-            if (OpeningPresentationCoordinator.shouldSuppressWorldFade()) {
-                return;
-            }
-
-            // game start / stop fade in / out
-            float fadeIn = SREClient.gameComponent.getFade();
-            if (fadeIn >= 0) {
-                this.minecraft.getProfiler().push("tmmFade");
-                float fadeAlpha = Mth.lerp(Math.min(fadeIn / GameConstants.FADE_TIME, 1), 0f, 1f);
-                Color color = new Color(0f, 0f, 0f, fadeAlpha);
-
-                context.fill(RenderType.guiOverlay(), 0, 0, context.guiWidth(), context.guiHeight(), color.getRGB());
-                this.minecraft.getProfiler().pop();
-            }
+        if (CinemaWorldTransition.isVeilActive()) {
+            CinemaWorldTransition.renderHudVeil(context, tickCounter.getGameTimeDeltaPartialTick(true));
         }
     }
 }

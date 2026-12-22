@@ -16,6 +16,7 @@
 package io.wifi.starrailexpress.cca;
 
 import io.wifi.starrailexpress.SRE;
+import io.wifi.starrailexpress.network.original.MapLoadProgressPayload;
 import io.wifi.starrailexpress.api.GameMode;
 import io.wifi.starrailexpress.api.SREGameModes;
 import io.wifi.starrailexpress.game.GameUtils;
@@ -382,6 +383,7 @@ public class MapVotingComponent implements AutoSyncedComponent, CommonTickingCom
         }
         if (world instanceof ServerLevel serverWorld
                 && GameUtils.getStartingPlayerCount(serverWorld) < resolveGameModeObject().minPlayerCount) {
+            MapLoadProgressPayload.broadcast(serverWorld, winningMap, MapLoadProgressPayload.STAGE_DISPATCH, 0, 0, false);
             // 人数不足以启动该模式：不发车、不换图，通知客户端关闭地图投票的铺黑显示。
             if (server != null) {
                 int need = resolveGameModeObject().minPlayerCount;
@@ -426,6 +428,9 @@ public class MapVotingComponent implements AutoSyncedComponent, CommonTickingCom
         MapVotingResultsPayload payload = new MapVotingResultsPayload(resultMap);
         for (var player : server.getPlayerList().getPlayers()) {
             ServerPlayNetworking.send(player, payload);
+        }
+        if (world instanceof ServerLevel serverWorld) {
+            MapLoadProgressPayload.broadcast(serverWorld, resultMap, MapLoadProgressPayload.STAGE_DISPATCH, 1, 2, true);
         }
 
         this.shouldSync = true;

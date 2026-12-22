@@ -971,6 +971,7 @@ public class SREClient implements ClientModInitializer {
             }
         });
         io.wifi.starrailexpress.client.gui.settlement.RoundSettlementClient.register();
+        MapLoadProgressClient.register();
         net.fabricmc.fabric.api.resource.ResourceManagerHelper.get(net.minecraft.server.packs.PackType.CLIENT_RESOURCES)
                 .registerReloadListener(new net.fabricmc.fabric.api.resource.SimpleSynchronousResourceReloadListener() {
                     @Override

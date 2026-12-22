@@ -288,11 +288,11 @@ public class CustomRoleSelectScreen extends Screen {
         }
 
         // 顶部高清剧场大字 + 黄铜分割线 + 右上角复古走针怀表
-        CinemaUiBridge.drawHeadline(guiGraphics, this.title.getString(), width / 2, 16, 18, width - 120, SRETheme.GILT, false);
-        CinemaUiBridge.drawDivider(guiGraphics, width / 2, 38, Math.min(320, width - 140), 0.85F);
+        CinemaUiBridge.drawHeadline(guiGraphics, this.title.getString(), width / 2, 11, 17, width - 120, SRETheme.GILT, false);
+        CinemaUiBridge.drawDivider(guiGraphics, width / 2, 39, Math.min(320, width - 140), 0.85F);
 
         Component subtitle = Component.translatable("gui.sre.gamemode.custom.subtitle", safeSeconds);
-        guiGraphics.drawCenteredString(font, subtitle, width / 2, 44, SRETheme.BODY);
+        guiGraphics.drawCenteredString(font, subtitle, width / 2, 46, SRETheme.BODY);
 
         UiSurface.drawPocketWatch(guiGraphics, font, width - 34.0F, 34.0F, 42,
                 safeSeconds, Math.max(maxSafeSecondsSeen, Math.max(15, safeSeconds)), 1.0F);
@@ -384,7 +384,7 @@ public class CustomRoleSelectScreen extends Screen {
             g.drawCenteredString(font, name, rx + rw / 2, nameY, hovered || isSelected ? SRETheme.GILT : SRETheme.IVORY);
 
             if (isSelected) {
-                UiSurface.drawWaxSeal(g, font, rx + rw - 14.0F, ry + 14.0F, 26.0F, "✓",
+                UiSurface.drawWaxSeal(g, font, rx + rw - 14.0F, ry + 14.0F, 26.0F, "选",
                         UiSurface.SealStyle.GOLD, 1.0F, 1.0F);
             }
             pose.popPose();

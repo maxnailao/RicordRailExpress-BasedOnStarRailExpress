@@ -33,15 +33,15 @@ import java.util.UUID;
  * <ul>
  * <li>{@code STARTING / ACTIVE}：立即关闭结算屏并清空挂起状态；</li>
  * <li>{@code STOPPING}：保留挂起标志与快照，等待切回 {@code INACTIVE}；</li>
- * <li>{@code INACTIVE} 且黑屏淡出结束（{@code fade <= 0}）：弹出 {@link RoundSettlementScreen}。</li>
+ * <li>{@code INACTIVE} 收到快照后立即弹出 {@link RoundSettlementScreen}。</li>
  * </ul>
  * </p>
  */
 @Environment(EnvType.CLIENT)
 public final class RoundSettlementClient {
 
-    /** 若快照包稍晚于结束通知到达，最多宽限等待 350ms 后使用客户端回退快照开屏。 */
-    private static final long SNAPSHOT_GRACE_MS = 350L;
+    /** 若快照包稍晚于结束通知到达，最多宽限等待 220ms 后使用客户端回退快照开屏。 */
+    private static final long SNAPSHOT_GRACE_MS = 220L;
 
     private static boolean registered;
     private static boolean pendingOpen;
@@ -86,6 +86,15 @@ public final class RoundSettlementClient {
         return handlingCurrentEnd || (mc != null && mc.screen instanceof RoundSettlementScreen);
     }
 
+    public static boolean shouldSuppressWorldFade() {
+        Minecraft client = Minecraft.getInstance();
+        return client != null && client.screen instanceof RoundSettlementScreen && isHandlingCurrentEnd();
+    }
+
+    public static boolean shouldHoldCurtain(SREGameWorldComponent game) {
+        return pendingOpen && game != null && game.getGameStatus() == SREGameWorldComponent.GameStatus.INACTIVE;
+    }
+
     static void onScreenClosed() {
         handlingCurrentEnd = false;
         pendingOpen = false;
@@ -127,9 +136,6 @@ public final class RoundSettlementClient {
             }
             case INACTIVE -> {
                 if (!pendingOpen) {
-                    return;
-                }
-                if (game.getFade() > 0) {
                     return;
                 }
                 long now = System.currentTimeMillis();

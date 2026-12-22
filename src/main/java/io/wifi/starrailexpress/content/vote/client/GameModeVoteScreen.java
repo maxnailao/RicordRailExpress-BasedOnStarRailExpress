@@ -126,7 +126,19 @@ public final class GameModeVoteScreen extends Screen {
 
     @Override
     public void renderBackground(GuiGraphics g, int mouseX, int mouseY, float partialTick) {
-        VoteFlowFrame.renderBackground(g, width, height);
+        // 3D 大厅 → 模式投票：0.36s 丝滑曜石幕布渐入（彻底消除 1 帧硬切！）
+        float enterAlpha = CinemaUiBridge.motionEnabled()
+                ? SRETheme.easeOutCubic(Mth.clamp((System.currentTimeMillis() - openedAt) / 360.0F, 0.0F, 1.0F))
+                : 1.0F;
+        if (enterAlpha >= 0.99F) {
+            VoteFlowFrame.renderBackground(g, width, height);
+        } else {
+            g.fillGradient(0, 0, width, height,
+                    SRETheme.withAlpha(0xFF0B0D16, enterAlpha),
+                    SRETheme.withAlpha(0xFF06070C, enterAlpha));
+            CinemaUiBridge.fillRadialGlow(g, width * 0.5F, height * 0.5F, width * 0.45F, 22.0F,
+                    SRETheme.withAlpha(SRETheme.GILT, 0.24F * (1.0F - enterAlpha)), 0x00F3CF83, true);
+        }
     }
 
     @Override
@@ -156,7 +168,8 @@ public final class GameModeVoteScreen extends Screen {
 
         float intro = SRETheme.easeOutCubic((System.currentTimeMillis() - openedAt) / 420.0F);
         int stageTop = b.y() + 48;
-        int stageBottom = height - 56;
+        // 严格为左下角黄铜职业卡暗匣留出安全高度（绝不与卡槽及探出牌角重叠！）
+        int stageBottom = height - 68;
         int stageH = Math.max(120, stageBottom - stageTop);
 
         if (b.w() < 520) {
@@ -180,20 +193,39 @@ public final class GameModeVoteScreen extends Screen {
     // 左侧：巨型弧形黄铜传令钟（Engine-Order Telegraph）+ 实体物理拉杆
     // ══════════════════════════════════════════════════════════════════
 
+    private int computeVisibleSlots(int stageH, float arcR, float spreadDeg) {
+        // 按弧面实际垂直跨度计算可容纳的不重叠铭牌数（每块至少 30px 中心间距，杜绝紧凑屏重叠误触）
+        float chordH = 2.0F * (arcR + 6.0F) * Mth.sin(spreadDeg * 0.86F * Mth.DEG_TO_RAD);
+        int byChord = Math.max(3, (int) Math.floor(chordH / 30.0F) + 1);
+        int byStage = Math.max(3, stageH / 32);
+        return Mth.clamp(Math.min(byChord, byStage), 3, VISIBLE_SLOTS);
+    }
+
+    private int currentArcVisibleSlots() {
+        VoteFlowFrame.Bounds b = VoteFlowFrame.layout(width, height);
+        int stageTop = b.y() + 50;
+        int stageH = Math.max(150, Math.min(b.y() + b.h() - 6, height - 68) - stageTop);
+        float arcR = Mth.clamp(b.w() * 0.22F, 124.0F, 192.0F);
+        float spreadDeg = Math.min(40.0F, Math.max(24.0F, stageH * 0.135F));
+        return computeVisibleSlots(stageH, arcR, spreadDeg);
+    }
+
     private void renderBrassTelegraphArc(GuiGraphics g, int mouseX, int mouseY, VoteFlowFrame.Bounds b,
                                          int top, int h, float dt, float intro) {
         List<VoteOption> options = ClientVoteCache.getOptions();
         int count = options.size();
-        float maxScroll = Math.max(0.0F, count - VISIBLE_SLOTS);
+
+        // 传令钟弧心锚定在左缘外侧；严格把右侧边界锁死在左 44% 区域内，绝不撞击右侧模式徽记与翻牌！
+        int leftZoneRight = b.x() + Math.round(b.w() * 0.44F);
+        float pivotX = b.x() - Math.max(82.0F, b.w() * 0.16F);
+        float pivotY = top + h * 0.48F;
+        float arcR = Mth.clamp(b.w() * 0.22F, 124.0F, 192.0F);
+        float innerR = arcR - 18.0F;
+        float spreadDeg = Math.min(40.0F, Math.max(24.0F, h * 0.135F));
+        int slotCap = computeVisibleSlots(h, arcR, spreadDeg);
+        float maxScroll = Math.max(0.0F, count - slotCap);
         arcScrollTarget = Mth.clamp(arcScrollTarget, 0.0F, maxScroll);
         arcScroll = SRETheme.approach(arcScroll, arcScrollTarget, dt, 14.0F);
-
-        // 传令钟弧心锚定在左缘外侧，弧面优雅扫过左半屏
-        float pivotX = b.x() - Math.max(76.0F, b.w() * 0.14F);
-        float pivotY = top + h * 0.50F;
-        float arcR = Mth.clamp(b.w() * 0.25F, 138.0F, 215.0F);
-        float innerR = arcR - 20.0F;
-        float spreadDeg = Math.min(46.0F, Math.max(28.0F, h * 0.15F));
 
         // 1. 巨型双轨黄铜弧形机壳刻度盘
         BufferBuilder dial = CinemaUiBridge.beginQuads(g);
@@ -233,13 +265,44 @@ public final class GameModeVoteScreen extends Screen {
             }
         }
 
-        // 2. 沿弧面排布的放射状黄铜模式铭牌卡槽
+        // 2. 沿弧面排布的放射状黄铜模式铭牌卡槽（宽度严格受限于 leftZoneRight，动态按弧长保证零重叠！）
         hoveredIndex = -1;
-        float visibleSpan = Math.min(count, VISIBLE_SLOTS);
+        float visibleSpan = Math.min(count, slotCap);
         float targetLeverDeg = 0.0F;
-        int plateW = Mth.clamp((int) (b.w() * 0.25F), 146, 232);
-        int plateH = 28;
+        int maxAllowedPlateW = Math.max(118, leftZoneRight - Math.round(pivotX + arcR + 24.0F));
+        int plateW = Mth.clamp(maxAllowedPlateW, 118, 216);
+        int plateH = 26;
         boolean drawerOpen = OpeningRolePassDrawer.SHARED.isExpanded();
+
+        // 命中预检：只锁定鼠标距离铭牌中心最近的唯一项，防止边界处反复抖动切焦点
+        int bestHover = -1;
+        float bestHoverDist = Float.MAX_VALUE;
+        if (!drawerOpen) {
+            for (int i = 0; i < count; i++) {
+                float rel = i - arcScroll;
+                if (rel < -0.45F || rel > visibleSpan - 0.55F) {
+                    continue;
+                }
+                float norm = visibleSpan <= 1 ? 0.5F : (rel / (visibleSpan - 1.0F));
+                float deg = Mth.lerp(norm, -spreadDeg * 0.86F, spreadDeg * 0.86F);
+                float rad = deg * Mth.DEG_TO_RAD;
+                float notchX = pivotX + Mth.cos(rad) * (arcR + 6.0F);
+                float notchY = pivotY + Mth.sin(rad) * (arcR + 6.0F);
+                int px = Math.round(notchX + 10.0F);
+                int py = Math.round(notchY - plateH * 0.5F);
+                if (mouseX >= px - 10 && mouseX < px + plateW + 6 && mouseY >= py && mouseY < py + plateH) {
+                    float dist = Math.abs(mouseY - notchY);
+                    if (dist < bestHoverDist) {
+                        bestHoverDist = dist;
+                        bestHover = i;
+                    }
+                }
+            }
+        }
+        hoveredIndex = bestHover;
+        if (hoveredIndex >= 0 && hoveredIndex != focusIndex) {
+            changeFocus(hoveredIndex, true);
+        }
 
         for (int i = 0; i < count; i++) {
             float rel = i - arcScroll;
@@ -263,16 +326,9 @@ public final class GameModeVoteScreen extends Screen {
             int px = Math.round(notchX + 10.0F);
             int py = Math.round(notchY - plateH * 0.5F);
 
-            boolean hover = !drawerOpen && mouseX >= px - 12 && mouseX < px + plateW + 8
-                    && mouseY >= py - 2 && mouseY < py + plateH + 2;
+            boolean hover = (i == hoveredIndex);
             boolean selected = ClientVoteCache.getSelectedIndices().contains(i);
             boolean focused = (i == focusIndex);
-            if (hover) {
-                hoveredIndex = i;
-                if (i != focusIndex) {
-                    changeFocus(i, true);
-                }
-            }
 
             Spring sp = notchSprings.computeIfAbsent(i, k -> new Spring(0.0F, 280.0F, 19.0F));
             float lift = CinemaUiBridge.motionEnabled()
@@ -390,9 +446,9 @@ public final class GameModeVoteScreen extends Screen {
         float t = CinemaUiBridge.motionEnabled() ? CinemaUiBridge.continuousSeconds() : 0.0F;
         float flipT = Mth.clamp((System.currentTimeMillis() - focusChangedAt) / 260.0F, 0.0F, 1.0F);
 
-        // 1. 专属双层机械活体徽记（无方框，悬浮于舞台中上方）
-        int emblemSize = Mth.clamp(Math.min(stageW - 60, Math.round(h * 0.44F)), 82, 134);
-        float emblemCy = top + emblemSize * 0.54F + 8.0F;
+        // 1. 专属双层机械活体徽记（根据可用高度自适配尺寸，给下方翻牌与简介留足空间）
+        int emblemSize = Mth.clamp(Math.min(stageW - 64, Math.round(h * 0.36F)), 66, 118);
+        float emblemCy = top + emblemSize * 0.52F + 6.0F;
         ModeArchetype archetype = classifyMode(option.resultId());
 
         CinemaUiBridge.fillRadialGlow(g, cx, emblemCy, emblemSize * 0.92F, emblemSize * 0.80F,
@@ -430,25 +486,28 @@ public final class GameModeVoteScreen extends Screen {
             }
         }
 
-        // 2. 真·Solari 上下折页机械翻牌模式标题
+        // 2. 真·Solari 上下折页机械翻牌模式标题（按真实 CJK 字高 1.45x 设盒高，彻底零溢出！）
         String curTitle = VoteModePresentation.name(option).getString();
-        int titleSize = stageW >= 320 ? 22 : 17;
+        int titleSize = stageW >= 320 ? 20 : 16;
         int flapW = Math.min(stageW - 18, Math.max(150, font.width(curTitle) * 2 + 54));
-        int flapH = titleSize + 18;
+        int flapH = Math.round(titleSize * 1.48F) + 12;
         int flapX = Math.round(cx - flapW * 0.5F);
-        int flapY = Math.round(emblemCy + emblemSize * 0.56F + 10.0F);
+        int flapY = Math.round(emblemCy + emblemSize * 0.54F + 10.0F);
         renderSplitFlapPlate(g, flapX, flapY, flapW, flapH, previousTitle, curTitle, titleSize, flipT, selected, intro);
 
-        // 3. 模式特性与是否支持职业卡徽记行
+        // 3. 模式特性与是否支持职业卡徽记行（纯几何菱形 + 清晰中文，零缺字符号）
         int metaY = flapY + flapH + 10;
         boolean supportsCards = OpeningRolePassDrawer.doesModeSupportCards(option.resultId());
-        String cardBadge = supportsCards ? "✦ 本班次支持使用职业卡" : "⚠ 本班次为特殊规则（职业卡自动退还）";
+        String cardBadge = supportsCards ? "本班次支持使用职业卡" : "[特殊规则] 职业卡开局自动退还";
+        int badgeW = font.width(cardBadge);
+        CinemaUiBridge.drawDiamond(g, Math.round(cx - badgeW * 0.5F) - 8, metaY + 4, 2,
+                SRETheme.withAlpha(supportsCards ? SRETheme.GILT : SRETheme.AMBER, intro));
         g.drawCenteredString(font, cardBadge, Math.round(cx), metaY,
                 SRETheme.withAlpha(supportsCards ? SRETheme.GILT : SRETheme.AMBER, intro));
 
         // 4. 优雅简介文案
         int descY = metaY + 16;
-        int descBottom = top + h - 34;
+        int descBottom = top + h - 26;
         var lines = font.split(VoteModePresentation.description(option), Math.max(90, stageW - 36));
         for (var line : lines) {
             if (descY + font.lineHeight > descBottom) {
@@ -715,12 +774,13 @@ public final class GameModeVoteScreen extends Screen {
         if (size == 0) {
             return;
         }
+        int slotCap = currentArcVisibleSlots();
         int next = Mth.clamp(focusIndex + direction, 0, size - 1);
         changeFocus(next, true);
         if (next < arcScrollTarget) {
             arcScrollTarget = next;
-        } else if (next >= arcScrollTarget + VISIBLE_SLOTS) {
-            arcScrollTarget = next - VISIBLE_SLOTS + 1;
+        } else if (next >= arcScrollTarget + slotCap) {
+            arcScrollTarget = next - slotCap + 1;
         }
     }
 

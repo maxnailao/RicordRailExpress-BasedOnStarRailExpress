@@ -2,6 +2,7 @@ package io.wifi.starrailexpress.game;
 
 import com.google.common.collect.Lists;
 import io.wifi.starrailexpress.SRE;
+import io.wifi.starrailexpress.network.original.MapLoadProgressPayload;
 import io.wifi.starrailexpress.SREConfig;
 import io.wifi.starrailexpress.api.GameMode;
 import io.wifi.starrailexpress.cca.AreasWorldComponent;
@@ -99,6 +100,10 @@ public class ServerTaskInfoClasses {
             // ── 预计算三维分块（替换原来的 MAX_RESET_PER 逻辑）──────────────
             resetChunks = buildChunks(backupTrainBox, 5000);
             this.totalProgress = resetChunks.size();
+            if (totalProgress > 0) {
+                MapLoadProgressPayload.broadcast(world, areas.mapName, MapLoadProgressPayload.STAGE_CHUNKS,
+                        0, totalProgress, true);
+            }
             // MAX_RESET_PER 保留为 1：每块已接近 5000，通常无需一次处理多块
             // 若区域极小可自动合并（buildChunks 保证至少 1 块）
 
@@ -204,6 +209,10 @@ public class ServerTaskInfoClasses {
                 return true;
             }
 
+            if (count % 4 == 1) {
+                MapLoadProgressPayload.broadcast(serverWorld, area.mapName, MapLoadProgressPayload.STAGE_CHUNKS,
+                        this.progress, this.totalProgress, true);
+            }
             if (count % 10 == 1) {
                 if (SREConfig.instance().verboseTrainResetLogs) {
                     SRE.LOGGER.info("RESETING MAP: {}/{}", this.progress, this.totalProgress);
@@ -227,6 +236,8 @@ public class ServerTaskInfoClasses {
 
         @Override
         public void onFinished() {
+            MapLoadProgressPayload.broadcast(serverWorld, area.mapName, MapLoadProgressPayload.STAGE_CHUNKS,
+                    this.totalProgress, this.totalProgress, true);
             this.serverWorld.players().forEach((p) -> {
                 p.displayClientMessage(
                         Component
@@ -255,6 +266,7 @@ public class ServerTaskInfoClasses {
         int totalProgress = 0;
         int count = 0;
         private ServerLevel world;
+        private final String mapId;
         private GameMode gameMode;
         public boolean shouldStartGame = true;
         private int time;
@@ -272,6 +284,7 @@ public class ServerTaskInfoClasses {
             this.blocks = new ArrayList<BlockPos>(points);
             this.progress = 0;
             this.totalProgress = this.blocks.size();
+            this.mapId = areasWorldComponent.mapName;
             this.world = world;
             this.gameMode = gameMode;
             this.time = gameStartTime;
@@ -480,6 +493,10 @@ public class ServerTaskInfoClasses {
             if (this.progress >= this.totalProgress) {
                 return true;
             }
+            if (count % 4 == 1) {
+                MapLoadProgressPayload.broadcast(world, mapId, MapLoadProgressPayload.STAGE_BLOCKS,
+                        this.progress, this.totalProgress, true);
+            }
             this.resetBlock();
 
             if (count % 10 == 1) {
@@ -502,6 +519,8 @@ public class ServerTaskInfoClasses {
         @SuppressWarnings("deprecation")
         @Override
         public void onFinished() {
+            MapLoadProgressPayload.broadcast(world, mapId, MapLoadProgressPayload.STAGE_BLOCKS,
+                    this.totalProgress, this.totalProgress, shouldStartGame);
             var serverWorld = this.world;
             GameUtils.chunksToClearEntities.clear();
             if (!serverWorld.hasChunksAt(trainMinPos, trainMaxPos)) {

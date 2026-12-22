@@ -4184,6 +4184,7 @@
   "gui.sre.map_vote.seal_depart": "BOARD",
   "gui.sre.settlement.title": "Curtain Call",
   "gui.sre.settlement.mvp_eyebrow": "ROUND MVP",
+  "gui.sre.settlement.mvp_badge": "Round MVP",
   "gui.sre.settlement.seal.victory": "WIN",
   "gui.sre.settlement.seal.defeat": "LOSS",
   "gui.sre.settlement.skip_hint": "Click or press Space to skip",

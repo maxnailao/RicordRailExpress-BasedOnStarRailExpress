@@ -18,6 +18,7 @@ package io.wifi.starrailexpress.client.gui;
 import io.wifi.starrailexpress.client.gui.screen.MapSelectorScreen;
 import io.wifi.starrailexpress.client.gui.screen.MapVoteResultScreen;
 import io.wifi.starrailexpress.client.gui.screen.MapVoteScreen;
+import io.wifi.starrailexpress.client.ui.CinemaWorldTransition;
 import io.wifi.starrailexpress.client.gui.screen.gamemode.role_rotation.RoleRotationScreen;
 import io.wifi.starrailexpress.cca.SREGameWorldComponent;
 import io.wifi.starrailexpress.client.gui.screen.mapui.MapIntroClientCache;
@@ -194,6 +195,7 @@ public final class OpeningPresentationCoordinator {
         if (!voteGui)
             return;
         if (!rotationReady) {
+            CinemaWorldTransition.triggerArrivalHeadlampDissolve();
             client.setScreen(null);
             departure.clear();
             return;
@@ -254,6 +256,7 @@ public final class OpeningPresentationCoordinator {
     }
 
     public static void clear() {
+        CinemaWorldTransition.clear();
         MapRuleIntroHud.clear();
         state = State.IDLE;
         departure.clear();

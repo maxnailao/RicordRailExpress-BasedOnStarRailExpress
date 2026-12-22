@@ -589,7 +589,7 @@ public class RoleRotationScreen extends Screen {
         int factionCol = faction.getStyle().getColor() != null ? faction.getStyle().getColor().getValue() : SRETheme.IVORY;
         g.drawString(font, faction, detailX + detailW - PAD - font.width(faction), y + 2, factionCol, false);
 
-        int textY = y + 20;
+        int textY = y + 25;
         List<FormattedCharSequence> lines = font.split(RoleUtils.getRoleSimpleDescription(role), availW);
         int visible = Math.max(1, (boxY + boxH - PAD - textY) / DETAIL_LINE_H);
         for (int i = 0; i < visible && i < lines.size(); i++) {

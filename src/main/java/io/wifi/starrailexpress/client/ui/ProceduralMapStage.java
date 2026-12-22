@@ -88,32 +88,54 @@ public final class ProceduralMapStage {
                 BiomeKind.EXPRESS.glowColor, BiomeKind.EXPRESS.accentColor, false, false);
     }
 
-    /** 根据 {@link MapDisplayInfo}（允许 null 或 random）自动推导动态气象地貌主题。 */
+    /** 根据 {@link MapDisplayInfo}（允许 null 或 random）精准推导动态舞台主题（彻底修复默认 canUnderWater=true 误判全变水图与占位绿染天）。 */
     public static StageTheme themeFor(@Nullable String mapId, @Nullable MapDisplayInfo info) {
         if (info == null || "random".equalsIgnoreCase(mapId)) {
             return new StageTheme(BiomeKind.RANDOM, BiomeKind.RANDOM.skyTop, BiomeKind.RANDOM.skyHorizon,
                     BiomeKind.RANDOM.glowColor, BiomeKind.RANDOM.accentColor, false, false);
         }
+        String hint = ((mapId == null ? "" : mapId) + " "
+                + (info.displayName() == null ? "" : info.displayName())).toLowerCase(java.util.Locale.ROOT);
         BiomeKind kind;
         boolean heavy = false;
         boolean featSnow = info.features() != null && info.features().contains("SNOW");
         boolean featDesert = info.features() != null && info.features().contains("DESERT");
-        if (info.blizzardEnabled() || info.snowEnabled() || featSnow) {
+        boolean featUnderwater = info.hasFeature(MapSpecialFeatures.UNDERWATER) || info.enableOxygenDrowning();
+        boolean nameSnow = hint.contains("snow") || hint.contains("winter") || hint.contains("research")
+                || hint.contains("雪") || hint.contains("冬宫") || hint.contains("科考");
+        boolean nameDesert = hint.contains("shamo") || hint.contains("desert") || hint.contains("pyramid")
+                || hint.contains("polus") || hint.contains("沙") || hint.contains("金字塔");
+        boolean nameOcean = (hint.contains("ship") && !hint.contains("airship"))
+                || hint.contains("haixiao") || hint.contains("water")
+                || hint.contains("xiashuidao") || hint.contains("sea") || hint.contains("ocean")
+                || hint.contains("游轮") || hint.contains("海啸") || hint.contains("池核")
+                || hint.contains("下水道") || hint.contains("海边");
+        boolean nameCrash = hint.contains("tuogui") || hint.contains("crash") || hint.contains("脱轨") || hint.contains("坠机");
+        boolean nameSkyOrSpace = hint.contains("sky") || hint.contains("airship") || hint.contains("feiting")
+                || hint.contains("skeld") || hint.contains("valley") || hint.contains("bbt")
+                || hint.contains("天空") || hint.contains("飞艇") || hint.contains("骷髅") || hint.contains("巴别塔") || hint.contains("碑谷");
+        boolean nameGothic = hint.contains("witch") || hint.contains("prison") || hint.contains("jianyu")
+                || hint.contains("scarlet") || hint.contains("guzhai") || hint.contains("ghost")
+                || hint.contains("魔女") || hint.contains("监牢") || hint.contains("监狱")
+                || hint.contains("红魔") || hint.contains("古宅") || hint.contains("阿兹特克");
+
+        if (info.blizzardEnabled() || info.snowEnabled() || featSnow || nameSnow) {
             kind = BiomeKind.SNOW;
             heavy = info.blizzardEnabled();
-        } else if (info.sandstormEnabled() || info.sandEnabled() || featDesert) {
+        } else if (info.sandstormEnabled() || info.sandEnabled() || featDesert || nameDesert) {
             kind = BiomeKind.SAND;
             heavy = info.sandstormEnabled();
-        } else if (info.canUnderWater() || info.enableOxygenDrowning() || info.displayCanSwim()
-                || info.hasFeature(MapSpecialFeatures.UNDERWATER)) {
-            kind = BiomeKind.OCEAN;
-            heavy = info.enableOxygenDrowning();
-        } else if (info.planeCrashEventEnabled()) {
+        } else if (info.planeCrashEventEnabled() || nameCrash) {
             kind = BiomeKind.CRASH;
             heavy = true;
-        } else if (info.displayGravityChanged() || info.displayGravityLow() || info.hasFeature(MapSpecialFeatures.FLY)) {
+        } else if (info.displayGravityChanged() || info.displayGravityLow()
+                || info.hasFeature(MapSpecialFeatures.FLY) || nameSkyOrSpace) {
             kind = BiomeKind.GRAVITY;
             heavy = info.displayGravityLow();
+        } else if (featUnderwater || nameOcean) {
+            // 仅真正声明水下特性/溺水或明确水域主题的地图才进入水域预设，彻底消除 AreasSettings.canUnderWater 默认 true 的全局误判！
+            kind = BiomeKind.OCEAN;
+            heavy = info.enableOxygenDrowning();
         } else {
             kind = BiomeKind.EXPRESS;
         }
@@ -123,21 +145,30 @@ public final class ProceduralMapStage {
         int glow = kind.glowColor;
         int accent = kind.accentColor;
 
-        // 融合地图自定义主题色（不喧宾夺主，保持午夜曜石高对比底色）
-        if ((info.color() & 0x00FFFFFF) != 0) {
-            int custom = 0xFF000000 | (info.color() & 0x00FFFFFF);
-            accent = SRETheme.blendColors(accent, custom, 0.42F);
-            glow = SRETheme.blendColors(glow, custom, 0.30F);
-            skyHorizon = SRETheme.blendColors(skyHorizon, custom, 0.14F);
+        // 哥特古宅/监牢类地图赋予克制的暗绯紫月夜氛围
+        if (kind == BiomeKind.EXPRESS && nameGothic) {
+            skyTop = 0xFF120A16;
+            skyHorizon = 0xFF281322;
+            glow = 0xFFE86A7A;
+            accent = 0xFFD04F62;
+        }
+
+        // 仅融合非占位符自定义色（屏蔽 JSON 默认占位纯绿 0x00FF00 / 纯白 / 荧光绿，保护月夜高级感）
+        int rgb = info.color() & 0x00FFFFFF;
+        if (rgb != 0 && !isPlaceholderMapColor(rgb)) {
+            int custom = 0xFF000000 | rgb;
+            accent = SRETheme.blendColors(accent, custom, 0.30F);
+            glow = SRETheme.blendColors(glow, custom, 0.22F);
+            skyHorizon = SRETheme.blendColors(skyHorizon, custom, 0.10F);
         }
 
         // 若地图有自定义时刻（如黎明/黄昏），微调地平线暖度
         if (info.displayCustomTime()) {
             long tod = Math.floorMod(info.time(), 24000L);
-            if (tod >= 11500L && tod <= 13800L) { // 黄昏
+            if (tod >= 11500L && tod <= 13800L) {
                 skyHorizon = SRETheme.blendColors(skyHorizon, 0xFF42231B, 0.32F);
                 glow = SRETheme.blendColors(glow, 0xFFF2A466, 0.35F);
-            } else if (tod >= 22500L || tod <= 2000L) { // 破晓
+            } else if (tod >= 22500L || tod <= 2000L) {
                 skyHorizon = SRETheme.blendColors(skyHorizon, 0xFF282D42, 0.28F);
             }
         }
@@ -145,6 +176,17 @@ public final class ProceduralMapStage {
         boolean rain = info.displayHasWeather()
                 && ("rain".equalsIgnoreCase(info.weather()) || "thunder".equalsIgnoreCase(info.weather()));
         return new StageTheme(kind, skyTop, skyHorizon, glow, accent, heavy, rain);
+    }
+
+    /** 过滤地图 JSON 常见的默认占位色（纯绿 0x00FF00、纯白 0xFFFFFF、荧光绿），避免污染午夜色调。 */
+    private static boolean isPlaceholderMapColor(int rgb) {
+        if (rgb == 0x00FF00 || rgb == 0xFFFFFF || rgb == 0x555555 || rgb == 0x222222) {
+            return true;
+        }
+        int r = (rgb >> 16) & 0xFF;
+        int g = (rgb >> 8) & 0xFF;
+        int b = rgb & 0xFF;
+        return g >= 220 && r <= 70 && b <= 145;
     }
 
     public void setTarget(@Nullable String mapId, @Nullable MapDisplayInfo info, boolean instant) {
@@ -428,6 +470,65 @@ public final class ProceduralMapStage {
                     SRETheme.withAlpha(0xFFFFE7B0, headlightSurge * 0.72F * alpha),
                     SRETheme.withAlpha(0xFFD9A441, 0.0F), true);
         }
+    }
+
+    /**
+     * <b>第三幕慢图融合：发光里程进度高架桥 + 终点站黄铜拱门</b>。
+     *
+     * <p>在高架桥正上方叠加一条从左到右真实推进的鎏金进度铁轨（0%→100%）、4 座里程信号灯塔与右侧终点站发光拱门，
+     * 让大地图加载进度自然化为午夜特快驶向终点站的视觉旅程，永不违和。</p>
+     */
+    public void renderProgressRailOverlay(GuiGraphics g, int w, int h, int railY,
+                                          float progress01, int activeStage, float alpha) {
+        if (w <= 0 || h <= 0 || alpha <= 0.02F) {
+            return;
+        }
+        float p = Mth.clamp(progress01, 0.0F, 1.0F);
+        int left = Math.max(28, Math.round(w * 0.07F));
+        int right = Math.min(w - 28, Math.round(w * 0.93F));
+        int span = Math.max(80, right - left);
+        int barY = railY + 12;
+        float litEnd = left + span * p;
+
+        // 1. 终点站右侧黄铜发光拱门（随进度逼近 100% 越来越耀眼！）
+        float archH = Mth.clamp(h * 0.25F, 54.0F, 108.0F);
+        float archX = right - 4.0F;
+        float archTop = railY - archH;
+        float portalGlow = 0.20F + p * 0.55F;
+        CinemaUiBridge.fillRadialGlow(g, archX, railY - archH * 0.45F, 52.0F + p * 44.0F, archH * 0.75F,
+                SRETheme.withAlpha(0xFFFFE4A8, portalGlow * alpha), 0x00FFE4A8, true);
+
+        BufferBuilder buf = CinemaUiBridge.beginQuads(g);
+        Matrix4f m = g.pose().last().pose();
+        // 拱门柱与顶部冠饰
+        CinemaUiBridge.putStrokeSegment(buf, m, archX, archTop, archX, railY + 4.0F, 3.0F,
+                SRETheme.withAlpha(SRETheme.GILT, (0.55F + 0.45F * p) * alpha));
+        CinemaUiBridge.putStrokeSegment(buf, m, archX - 16.0F, archTop + 12.0F, archX, archTop, 2.0F,
+                SRETheme.withAlpha(SRETheme.GOLD, (0.50F + 0.45F * p) * alpha));
+        CinemaUiBridge.putDiamond(buf, m, archX, archTop - 2.0F, 4.5F,
+                SRETheme.withAlpha(p > 0.92F ? SRETheme.IVORY : SRETheme.GILT, alpha));
+
+        // 2. 桥面下方实感黄铜里程进度轨（底槽 + 实时鎏金光轨 + 脉冲领航菱形）
+        CinemaUiBridge.putRect(buf, m, left, barY, right, barY + 3.0F, SRETheme.withAlpha(0xFF1D1714, 0.92F * alpha));
+        CinemaUiBridge.putRect(buf, m, left, barY - 1.0F, right, barY, SRETheme.withAlpha(SRETheme.BRONZE, 0.55F * alpha));
+        if (litEnd > left + 1.0F) {
+            CinemaUiBridge.putHGradient(buf, m, left, barY, litEnd, barY + 3.0F,
+                    SRETheme.withAlpha(SRETheme.GOLD, alpha), SRETheme.withAlpha(SRETheme.IVORY, alpha));
+        }
+        // 4 座里程信号灯塔（0% / 10% / 74% / 94% / 100%）
+        float[] marks = {0.0F, 0.12F, 0.74F, 1.0F};
+        for (int i = 0; i < marks.length; i++) {
+            float mx = left + span * marks[i];
+            boolean reached = p >= marks[i] - 0.01F || activeStage > i;
+            CinemaUiBridge.putDiamond(buf, m, mx, barY + 1.5F, reached ? 4.2F : 3.0F,
+                    SRETheme.withAlpha(reached ? SRETheme.GILT : SRETheme.BRONZE, alpha));
+        }
+        // 当前进度脉冲领航点
+        CinemaUiBridge.putDiamond(buf, m, litEnd, barY + 1.5F, 5.2F, SRETheme.withAlpha(SRETheme.IVORY, alpha));
+        CinemaUiBridge.finishBatch(buf, false);
+
+        CinemaUiBridge.fillRadialGlow(g, litEnd, barY + 1.5F, 22.0F, 10.0F,
+                SRETheme.withAlpha(SRETheme.GILT, 0.65F * alpha), 0x00F3CF83, true);
     }
 
     // ==================== 内部绘制：7 大天穹奇观、玻璃气象附着、舆图星轨与地貌 ====================
