@@ -162,6 +162,7 @@
     "gui.ScreenDrawableGetMixin",
     "input.KeyboardHandlerMixin",
     "input.MouseHandlerMixin",
+    "input.ReloadKeyPriorityMixin",
     "whitelist.ClientLoginPacketMixin",
     "client.vc.BetterVoiceChatVolumeManageMixin",
     "client.vc.DoubleConfigEntryMixin"

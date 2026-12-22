@@ -19,6 +19,7 @@ import io.wifi.starrailexpress.index.TMMItems;
 import io.wifi.starrailexpress.content.item.SniperRifleItem;
 import org.agmas.noellesroles.content.item.DesertEagleItem;
 import org.agmas.noellesroles.init.ModItems;
+import pro.fazeclan.river.stupid_express.constants.SEItems;
 import io.wifi.starrailexpress.network.RequestOpenClueArchivePayload;
 import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents;
 import net.fabricmc.fabric.api.client.keybinding.v1.KeyBindingHelper;
@@ -75,6 +76,25 @@ public class InputHandler {
 
     public static KeyMapping getOpenClueArchiveKeybind() {
         return openClueArchiveKeybind;
+    }
+
+    /**
+     * 主手是否拿着本模组中「用换弹键（默认 R）换弹」的枪械。
+     * <p>
+     * 用于 {@code ReloadKeyPriorityMixin}：原版 {@code KeyMapping.MAP} 每个物理按键只保留
+     * 一个映射，当换弹键与其它模组/原版按键冲突时，持有这些枪械期间强制把按键派发给
+     * {@link #sniperReloadKeybind}，保证换弹永远优先。狙击枪、沙漠之鹰、喷火枪分别由
+     * {@link #onClientTick} 与 {@code ArsonistClient} 消费这个键位；其它枪械（消音手枪 / RPG-7）
+     * 仍按左键换弹，不参与此优先级。
+     */
+    public static boolean shouldPrioritizeReloadKey(Player player) {
+        if (player == null) {
+            return false;
+        }
+        ItemStack stack = player.getMainHandItem();
+        return SniperRifleItem.isSniperRifle(stack)
+                || stack.is(ModItems.DESERT_EAGLE)
+                || stack.is(SEItems.FLAMETHROWER);
     }
 
     /** 按投票类型选界面：模式投票用专用界面，其余用通用投票界面。 */
