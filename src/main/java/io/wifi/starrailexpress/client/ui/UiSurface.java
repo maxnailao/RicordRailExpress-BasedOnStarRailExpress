@@ -27,6 +27,7 @@ import net.minecraft.client.gui.Font;
 import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.client.multiplayer.PlayerInfo;
 import net.minecraft.client.resources.DefaultPlayerSkin;
+import net.minecraft.network.chat.Component;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.util.Mth;
 import org.jetbrains.annotations.Nullable;
@@ -407,13 +408,221 @@ public final class UiSurface {
         }
     }
 
-    /** 全屏午夜幕布：曜石渐变 + 四周克制影院暗角。 */
+    /** 全屏午夜幕布：曜石渐变 + 柔和顶缘暖辉光 + 影院暗角 + 极细黄铜顶/底饰轨。 */
     public static void backdrop(GuiGraphics g, int width, int height) {
         if (height <= 0 || width <= 0) {
             return;
         }
         g.fillGradient(0, 0, width, height, SRETheme.SCREEN_TOP, SRETheme.SCREEN_BOTTOM);
+        CinemaUiBridge.fillRadialGlow(g, width * 0.5F, height * 0.14F,
+                Math.max(160.0F, width * 0.44F), Math.max(90.0F, height * 0.28F),
+                SRETheme.withAlpha(SRETheme.GOLD, 0.085F),
+                SRETheme.withAlpha(SRETheme.GOLD, 0.0F), true);
         CinemaUiBridge.drawCinemaVignette(g, width, height, 0.65F);
+        g.fill(0, 0, width, 1, SRETheme.withAlpha(SRETheme.GOLD, 0.48F));
+        g.fill(0, height - 1, width, height, SRETheme.withAlpha(SRETheme.BORDER, 0.55F));
+    }
+
+    /** 兼容别名的午夜剧场背景，带可选阵营/主题色顶光辉。 */
+    public static void midnightBackdrop(GuiGraphics g, int width, int height, int accentColor) {
+        if (height <= 0 || width <= 0) {
+            return;
+        }
+        int accent = accentColor == 0 ? SRETheme.GOLD : accentColor;
+        g.fillGradient(0, 0, width, height, SRETheme.SCREEN_TOP, SRETheme.SCREEN_BOTTOM);
+        CinemaUiBridge.fillRadialGlow(g, width * 0.5F, height * 0.16F,
+                Math.max(180.0F, width * 0.46F), Math.max(96.0F, height * 0.30F),
+                SRETheme.withAlpha(accent, 0.11F),
+                SRETheme.withAlpha(accent, 0.0F), true);
+        CinemaUiBridge.drawCinemaVignette(g, width, height, 0.68F);
+        g.fill(0, 0, width, 1, SRETheme.withAlpha(accent, 0.55F));
+        g.fill(0, height - 1, width, height, SRETheme.withAlpha(SRETheme.BORDER, 0.52F));
+    }
+
+    /** Art-Deco 居中黄铜细轨分割线（两端渐隐 + 中央菱形信号铆钉）。 */
+    public static void brassRailDivider(GuiGraphics g, int x, int y, int w, int accentColor, float alpha) {
+        if (w <= 8 || alpha <= 0.01F) {
+            return;
+        }
+        int accent = accentColor == 0 ? SRETheme.GOLD : accentColor;
+        int cx = x + w / 2;
+        int fade = Math.max(8, Math.min(48, w / 4));
+        g.fill(x + fade, y, x + w - fade, y + 1, SRETheme.withAlpha(accent, 0.46F * alpha));
+        BufferBuilder buf = CinemaUiBridge.beginQuads(g);
+        Matrix4f m = g.pose().last().pose();
+        int edge0 = SRETheme.withAlpha(accent, 0.0F);
+        int edge1 = SRETheme.withAlpha(accent, 0.46F * alpha);
+        CinemaUiBridge.putHGradient(buf, m, x, y, x + fade, y + 1, edge0, edge1);
+        CinemaUiBridge.putHGradient(buf, m, x + w - fade, y, x + w, y + 1, edge1, edge0);
+        CinemaUiBridge.finishBatch(buf, false);
+        CinemaUiBridge.drawDiamond(g, cx, y, 2, SRETheme.withAlpha(SRETheme.GILT, 0.92F * alpha));
+    }
+
+    /** Art-Deco 曜石黄铜顶栏（渐变玻璃底 + 顶沿反光 + 底部黄铜分割轨 + 标题与右侧状态标签）。 */
+    public static void brassHeader(GuiGraphics g, Font font, int x, int y, int w, int h,
+                                   Component title, @Nullable Component rightStatus, int accentColor) {
+        if (w <= 0 || h <= 0) {
+            return;
+        }
+        int accent = accentColor == 0 ? SRETheme.GOLD : accentColor;
+        g.fillGradient(x, y, x + w, y + h,
+                SRETheme.withAlpha(0xFF1A1622, 0.95F),
+                SRETheme.withAlpha(0xFF100E16, 0.96F));
+        g.fill(x + 2, y + 1, x + w - 2, y + 2, SRETheme.withAlpha(SRETheme.GILT, 0.28F));
+        brassRailDivider(g, x + 4, y + h - 1, Math.max(12, w - 8), accent, 1.0F);
+        if (font != null) {
+            int textY = y + Math.max(4, (h - font.lineHeight) / 2);
+            int rightReserve = 12;
+            if (rightStatus != null && !rightStatus.getString().isEmpty()) {
+                int sw = font.width(rightStatus);
+                g.drawString(font, rightStatus, x + w - sw - 12, textY, SRETheme.MUTED, false);
+                rightReserve = sw + 22;
+            }
+            if (title != null && !title.getString().isEmpty()) {
+                CinemaUiBridge.drawDiamond(g, x + 12, textY + 4, 3, SRETheme.GILT);
+                int maxTitleW = Math.max(24, w - 24 - rightReserve);
+                String raw = title.getString();
+                String shown = font.width(raw) > maxTitleW
+                        ? font.plainSubstrByWidth(raw, Math.max(8, maxTitleW - 6)) + "..."
+                        : raw;
+                g.drawString(font, shown, x + 21, textY, SRETheme.TITLE, true);
+            }
+        }
+    }
+
+    /** 小节标题行：菱形铆钉 + 鎏金标题 + 向右延展的渐隐细铜轨。 */
+    public static void sectionTitle(GuiGraphics g, Font font, int x, int y, int w, Component title, int accentColor) {
+        if (w <= 12 || font == null) {
+            return;
+        }
+        int accent = accentColor == 0 ? SRETheme.GOLD : accentColor;
+        CinemaUiBridge.drawDiamond(g, x + 4, y + 4, 2, SRETheme.GILT);
+        String txt = title == null ? "" : title.getString();
+        g.drawString(font, txt, x + 11, y, SRETheme.GILT, false);
+        int lineStart = x + 16 + font.width(txt);
+        int lineEnd = x + w;
+        if (lineEnd > lineStart + 10) {
+            BufferBuilder buf = CinemaUiBridge.beginQuads(g);
+            Matrix4f m = g.pose().last().pose();
+            CinemaUiBridge.putHGradient(buf, m, lineStart, y + 4, lineEnd, y + 5,
+                    SRETheme.withAlpha(accent, 0.42F), SRETheme.withAlpha(accent, 0.0F));
+            CinemaUiBridge.finishBatch(buf, false);
+        }
+    }
+
+    /** Art-Deco 曜石进度轨（凹槽底 + 渐变发光条 + 末端鎏金高光点）。 */
+    public static void progressRail(GuiGraphics g, int x, int y, int w, int h, float progress, int accentColor) {
+        if (w <= 2 || h <= 2) {
+            return;
+        }
+        int accent = accentColor == 0 ? SRETheme.GOLD : accentColor;
+        float p = Mth.clamp(progress, 0.0F, 1.0F);
+        int r = Math.min(3, h / 2);
+        roundRect(g, x, y, x + w, y + h, r, 0xCC0A090F);
+        roundBorder(g, x, y, x + w, y + h, r, 1, SRETheme.BORDER);
+        int innerW = Math.max(0, w - 2);
+        int fillW = Math.round(innerW * p);
+        if (fillW > 0) {
+            int topC = SRETheme.blendColors(accent, SRETheme.GILT, 0.35F);
+            int botC = SRETheme.blendColors(accent, SRETheme.OBSIDIAN, 0.25F);
+            g.fillGradient(x + 1, y + 1, x + 1 + fillW, y + h - 1, topC, botC);
+            if (fillW >= 3) {
+                g.fill(x + fillW, y + 1, x + fillW + 1, y + h - 1, SRETheme.GILT);
+            }
+        }
+    }
+
+    /** 紧凑曜石黄铜状态徽章胶囊，返回绘制占用宽度便于横向连排。 */
+    public static int badgeChip(GuiGraphics g, Font font, int x, int y, int h, Component text, int accentColor) {
+        if (font == null || text == null || text.getString().isEmpty()) {
+            return 0;
+        }
+        int accent = accentColor == 0 ? SRETheme.GOLD : accentColor;
+        int w = font.width(text) + 12;
+        roundRect(g, x, y, x + w, y + h, RADIUS_CHIP, SRETheme.blendColors(SRETheme.OBSIDIAN, accent, 0.18F));
+        roundBorder(g, x, y, x + w, y + h, RADIUS_CHIP, 1, SRETheme.withAlpha(accent, 0.72F));
+        g.drawString(font, text, x + 6, y + Math.max(1, (h - font.lineHeight) / 2),
+                SRETheme.blendColors(SRETheme.IVORY, accent, 0.28F), false);
+        return w;
+    }
+
+    /**
+     * <b>紧凑弹窗统一曜石黄铜框架</b>（用于对局内职业技能、模式弹窗与确认面板）：
+     * 柔和外投影 + Skija 3× Art-Deco 雕花曜石底板 + 居中菱形黄铜标题轨。
+     */
+    public static void modalFrame(GuiGraphics g, Font font, int x, int y, int w, int h,
+                                  @Nullable Component title, @Nullable Component subtitle, int accentColor) {
+        if (w <= 0 || h <= 0) {
+            return;
+        }
+        int accent = accentColor == 0 ? SRETheme.GOLD : accentColor;
+        // 柔和投影
+        g.fill(x + 4, y + 5, x + w + 4, y + h + 5, 0x55000000);
+        g.fill(x + 2, y + 3, x + w + 2, y + h + 3, 0x44000000);
+        obsidianPanel(g, x, y, w, h, accent, 1.0F);
+        if (font != null && title != null && !title.getString().isEmpty()) {
+            int titleY = y + 10;
+            g.drawCenteredString(font, title, x + w / 2, titleY, SRETheme.TITLE);
+            int railY = titleY + font.lineHeight + 5;
+            if (subtitle != null && !subtitle.getString().isEmpty()) {
+                g.drawCenteredString(font, subtitle, x + w / 2, railY, SRETheme.MUTED);
+                railY += font.lineHeight + 4;
+            }
+            brassRailDivider(g, x + 14, railY, Math.max(16, w - 28), accent, 0.90F);
+        }
+    }
+
+    /** 指标陈列铜牌卡片（用于战绩/记录/通行证总览指标）。 */
+    public static void statPlaque(GuiGraphics g, Font font, int x, int y, int w, int h,
+                                  Component label, String value, int accentColor) {
+        if (w <= 0 || h <= 0) {
+            return;
+        }
+        int accent = accentColor == 0 ? SRETheme.GOLD : accentColor;
+        card(g, x, y, w, h, SRETheme.CARD_BG, SRETheme.BORDER, RADIUS_ROW);
+        g.fill(x + 2, y + 1, x + w - 2, y + 2, SRETheme.withAlpha(accent, 0.65F));
+        if (font != null) {
+            int cx = x + w / 2;
+            String lbl = label == null ? "" : label.getString();
+            String clipLbl = font.width(lbl) > w - 8 ? font.plainSubstrByWidth(lbl, Math.max(8, w - 12)) + "..." : lbl;
+            g.drawCenteredString(font, clipLbl, cx, y + 6, SRETheme.MUTED);
+            String val = value == null ? "-" : value;
+            g.drawCenteredString(font, val, cx, y + h - font.lineHeight - 6,
+                    SRETheme.blendColors(SRETheme.IVORY, accent, 0.25F));
+        }
+    }
+
+    /** ModernUI {@code Z=+0.03F} 深度安全贴图绘制：防止底层阴影文字在贴图上“穿洞叠字”。 */
+    public static void safeBlit(GuiGraphics g, ResourceLocation texture, int x, int y, int w, int h,
+                                float u, float v, int regionW, int regionH, int texW, int texH) {
+        if (texture == null || w <= 0 || h <= 0) {
+            return;
+        }
+        g.flush();
+        RenderSystem.disableDepthTest();
+        RenderSystem.enableBlend();
+        RenderSystem.defaultBlendFunc();
+        try {
+            g.blit(texture, x, y, w, h, u, v, regionW, regionH, texW, texH);
+        } finally {
+            RenderSystem.enableDepthTest();
+        }
+    }
+
+    /** ModernUI 深度安全精灵绘制。 */
+    public static void safeBlitSprite(GuiGraphics g, ResourceLocation sprite, int x, int y, int w, int h) {
+        if (sprite == null || w <= 0 || h <= 0) {
+            return;
+        }
+        g.flush();
+        RenderSystem.disableDepthTest();
+        RenderSystem.enableBlend();
+        RenderSystem.defaultBlendFunc();
+        try {
+            g.blitSprite(sprite, x, y, w, h);
+        } finally {
+            RenderSystem.enableDepthTest();
+        }
     }
 
     // ══════════════════════════════════════════════════════════════════

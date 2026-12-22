@@ -1,6 +1,9 @@
 package io.wifi.starrailexpress.content.mail;
 
+import io.wifi.starrailexpress.client.ui.SRETheme;
+import io.wifi.starrailexpress.client.ui.UiSurface;
 import io.wifi.starrailexpress.network.NetworkHandler;
+import net.exmo.sre.loading.CinemaUiBridge;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.client.gui.screens.Screen;
@@ -36,23 +39,23 @@ public class MailboxScreen extends Screen {
     private static final int ROW_GAP  = 3;
     private static final int ROW_STRIDE = ROW_H + ROW_GAP;
 
-    // ── 颜色（半透明） ───────────────────────────────────────────────────────
-    private static final int BG_LEFT        = 0xCC0E1718;
-    private static final int BG_RIGHT       = 0xCC141F20;
-    private static final int HDR_LEFT       = 0xEE0A1112;
-    private static final int HDR_RIGHT      = 0xEE121B1C;
-    private static final int FTR_BG         = 0xBB0A1112;
-    private static final int DIVIDER_COLOR  = 0x557A8771;
-    private static final int ROW_UNREAD     = 0xBB243B36;
-    private static final int ROW_READ       = 0x88303D38;
-    private static final int ROW_CLAIMED    = 0x88212C2A;
-    private static final int ROW_SEL        = 0xCC4B6E64;
-    private static final int ACCENT_GOLD    = LobbyUiTheme.ACCENT;
-    private static final int ACCENT_GREEN   = 0xFF00DD88;
-    private static final int ACCENT_RED     = 0xFFCC4444;
-    private static final int ACCENT_BLUE    = LobbyUiTheme.ACCENT_BRIGHT;
-    private static final int TEXT_WHITE     = LobbyUiTheme.TEXT;
-    private static final int TEXT_GRAY      = LobbyUiTheme.TEXT_DIM;
+    // ── 颜色（月夜列车 · 曜石黄铜体系）───────────────────────────────────────
+    private static final int BG_LEFT        = 0xE6110F17;
+    private static final int BG_RIGHT       = 0xEB17141F;
+    private static final int HDR_LEFT       = 0xF015121D;
+    private static final int HDR_RIGHT      = 0xF01B1725;
+    private static final int FTR_BG         = 0xE8100E16;
+    private static final int DIVIDER_COLOR  = 0x775A452E;
+    private static final int ROW_UNREAD     = 0xE6251D28;
+    private static final int ROW_READ       = 0xC8191520;
+    private static final int ROW_CLAIMED    = 0xB814111A;
+    private static final int ROW_SEL        = SRETheme.SELECTED_TOP;
+    private static final int ACCENT_GOLD    = SRETheme.GOLD;
+    private static final int ACCENT_GREEN   = SRETheme.GREEN;
+    private static final int ACCENT_RED     = SRETheme.SIGNAL;
+    private static final int ACCENT_BLUE    = SRETheme.GILT;
+    private static final int TEXT_WHITE     = SRETheme.IVORY;
+    private static final int TEXT_GRAY      = SRETheme.MUTED;
     private static final int TEXT_DIM       = LobbyUiTheme.TEXT_FAINT;
 
     // ── 日期格式 ────────────────────────────────────────────────────────────
@@ -166,8 +169,8 @@ public class MailboxScreen extends Screen {
         int btnH = 20;
         int btnY = fy + (FOOTER_H - btnH) / 2;
 
-        // 右上角：✕ 关闭邮箱并返回菜单（带 380ms 淡出）
-        addRenderableWidget(ModernButton.builder(Component.literal("\u2715"), btn -> transition.startReturn(
+        // 右上角：X 关闭邮箱并返回菜单（带 380ms 淡出）
+        addRenderableWidget(ModernButton.builder(Component.literal("X"), btn -> transition.startReturn(
                         () -> minecraft.execute(() -> minecraft.setScreen(new MenuHubScreen()))))
                         .accentBar(ModernButton.AccentSide.TOP)
                         .bounds(this.width - 30, 6, 24, 18)
@@ -292,13 +295,12 @@ public class MailboxScreen extends Screen {
         int fy = panelY + panelH - FOOTER_H;
         g.fill(lx, fy, lx + panelW, fy + FOOTER_H, withAlpha(FTR_BG, ease));
 
-        // 分隔线
-        g.fill(rx - 1, panelY, rx, panelY + panelH, withAlpha(DIVIDER_COLOR, ease));       // 竖向
-        g.fill(lx, panelY + HDR_H - 1, lx + panelW, panelY + HDR_H, withAlpha(DIVIDER_COLOR, ease)); // 标题底
-        g.fill(lx, fy, lx + panelW, fy + 1, withAlpha(DIVIDER_COLOR, ease));               // 底部顶
-
-        // 面板顶部光晕线
-        g.fill(lx, panelY, lx + panelW, panelY + 1, withAlpha(0x66FFFFFF, ease));
+        // 分隔线（曜石黄铜细轨）
+        g.fill(rx - 1, panelY + 2, rx, panelY + panelH - 2, withAlpha(DIVIDER_COLOR, ease));
+        UiSurface.brassRailDivider(g, lx + 8, panelY + HDR_H - 1, panelW - 16, ACCENT_GOLD, ease);
+        UiSurface.brassRailDivider(g, lx + 8, fy, panelW - 16, ACCENT_GOLD, ease * 0.8F);
+        // 四角 Skija 3× 阶梯雕花收边
+        UiSurface.drawCornerFiligree(g, lx, panelY, panelW, panelH, 18, SRETheme.withAlpha(SRETheme.GILT, 0.85F * ease));
     }
 
     // =========================================================================
@@ -423,25 +425,13 @@ public class MailboxScreen extends Screen {
     private void renderMailRow(GuiGraphics g, Mail mail,
             int x, int y, int w, int h,
             boolean selected, float hoverAnim, float selAnim, float ease) {
-        // 行背景（选中时与基础色混合）
-        int baseBg = mail.claimed ? ROW_CLAIMED : (mail.read ? ROW_READ : ROW_UNREAD);
-        int bg     = selected ? blendARGB(baseBg, ROW_SEL, selAnim) : baseBg;
-        g.fill(x, y, x + w, y + h, withAlpha(bg, ease));
-
-        // 悬浮高亮叠层
-        if (hoverAnim > 0.01f) {
-            g.fill(x, y, x + w, y + h, ((int)(0x28 * hoverAnim) << 24) | 0xFFFFFF);
-        }
-
-        // 左侧状态竖条
-        if (selected) {
-            int ba = (int)(0xCC * selAnim * ease);
-            g.fill(x, y, x + 2, y + h, (ba << 24) | (ACCENT_BLUE  & 0xFFFFFF));
-            g.fill(x + 2, y, x + w, y + 1, ((int)(0x55 * selAnim * ease) << 24) | (ACCENT_BLUE & 0xFFFFFF));
-        } else if (!mail.read) {
-            g.fill(x, y, x + 2, y + h, withAlpha(ACCENT_GOLD, ease));
-        } else if (mail.claimed) {
-            g.fill(x, y, x + 2, y + h, ((int)(0x88 * ease) << 24) | (ACCENT_GREEN & 0xFFFFFF));
+        // 行背景（曜石黄铜控制卡，平滑悬停与选中光轨）
+        int accent = selected ? SRETheme.GILT : (!mail.read ? ACCENT_GOLD : (mail.claimed ? ACCENT_GREEN : SRETheme.BORDER));
+        UiSurface.controlCard(g, x, y, w, h, hoverAnim, selected, true, accent, ease);
+        if (!selected && !mail.read) {
+            g.fill(x + 1, y + 3, x + 3, y + h - 3, withAlpha(ACCENT_GOLD, ease));
+        } else if (!selected && mail.claimed) {
+            g.fill(x + 1, y + 3, x + 3, y + h - 3, withAlpha(ACCENT_GREEN, ease * 0.7F));
         }
 
         // 标题
@@ -461,11 +451,10 @@ public class MailboxScreen extends Screen {
         if (font.width(dateStr) > w - 18) dateStr = DATE_SHORT.format(new Date(mail.sentAt));
         g.drawString(font, dateStr, x + 6, y + 27, withAlpha(TEXT_DIM, ease));
 
-        // 附件徽章（右上角）
+        // 附件菱形信号灯（无缺字风险）
         if (mail.hasRewards()) {
-            String badge = mail.claimed ? "\u2713" : "\u2605";
-            int bc       = mail.claimed ? ACCENT_GREEN : ACCENT_GOLD;
-            g.drawString(font, badge, x + w - 11, y + 5, withAlpha(bc, ease));
+            int bc = mail.claimed ? ACCENT_GREEN : ACCENT_GOLD;
+            CinemaUiBridge.drawDiamond(g, x + w - 9, y + 9, 3, withAlpha(bc, ease));
         }
     }
 
@@ -504,28 +493,37 @@ public class MailboxScreen extends Screen {
             lineY += 11;
         }
 
-        // 附件区
+        // 附件区（曜石黄铜卡槽 + 滴蜡火漆印记）
         if (!sel.attachments.isEmpty()) {
-            int attachY = cy + ch - 68;
-            g.fill(rx + 6, attachY, rx + rw - 6, attachY + 1, withAlpha(DIVIDER_COLOR, ease));
-            g.drawString(font, Component.translatable("gui.sre.mailbox.attachments"),
-                    rx + 8, attachY + 4, withAlpha(ACCENT_GOLD, ease));
+            int attachY = cy + ch - 72;
+            UiSurface.brassRailDivider(g, rx + 8, attachY, rw - 16, ACCENT_GOLD, ease * 0.85F);
+            UiSurface.sectionTitle(g, font, rx + 8, attachY + 5, rw - 16,
+                    Component.translatable("gui.sre.mailbox.attachments"), ACCENT_GOLD);
 
-            int itemX = rx + 8, itemY = attachY + 16;
+            int itemX = rx + 10, itemY = attachY + 20;
             int maxItems = Math.min(sel.attachments.size(), 12);
             for (int i = 0; i < maxItems; i++) {
                 ItemStack stack = sel.attachments.get(i);
-                int ix = itemX + (i % 10) * 20;
-                int iy = itemY + (i / 10) * 20;
-                g.renderItem(stack, ix, iy);
-                g.renderItemDecorations(font, stack, ix, iy);
-                if (mx >= ix && mx < ix + 16 && my >= iy && my < iy + 16) {
+                int ix = itemX + (i % 10) * 24;
+                int iy = itemY + (i / 10) * 24;
+                boolean itemHov = mx >= ix && mx < ix + 20 && my >= iy && my < iy + 20;
+                UiSurface.card(g, ix, iy, 20, 20, SRETheme.OBSIDIAN_DEEP,
+                        itemHov ? SRETheme.GILT : SRETheme.BORDER, UiSurface.RADIUS_CHIP);
+                g.renderItem(stack, ix + 2, iy + 2);
+                g.renderItemDecorations(font, stack, ix + 2, iy + 2);
+                if (itemHov) {
                     g.renderTooltip(font, stack, mx, my);
                 }
             }
             if (sel.attachments.size() > 12) {
                 g.drawString(font, "+" + (sel.attachments.size() - 12),
-                        itemX + 10 * 20, itemY + 4, withAlpha(TEXT_GRAY, ease));
+                        itemX + 10 * 24, itemY + 6, withAlpha(TEXT_GRAY, ease));
+            }
+            if (rw >= 160) {
+                UiSurface.SealStyle sealStyle = sel.claimed ? UiSurface.SealStyle.SILVER
+                        : (sel.isExpired() ? UiSurface.SealStyle.SILVER : UiSurface.SealStyle.CRIMSON);
+                String sealLabel = sel.claimed ? "已签收" : (sel.isExpired() ? "过期" : "附件");
+                UiSurface.drawWaxSeal(g, font, rx + rw - 28, attachY + 34, 34, sealLabel, sealStyle, 1.0F, ease * 0.88F);
             }
         }
     }

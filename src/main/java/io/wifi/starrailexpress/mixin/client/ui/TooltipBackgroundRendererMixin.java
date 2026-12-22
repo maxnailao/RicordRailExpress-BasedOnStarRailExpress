@@ -28,11 +28,11 @@ public abstract class TooltipBackgroundRendererMixin {
     }
 
     @Unique
-    private static final int BACKGROUND_COLOR = 0xFF160902;
+    private static final int BACKGROUND_COLOR = 0xF2111014;
     @Unique
-    private static final int START_Y_BORDER_COLOR = 0xFFC5A244;
+    private static final int START_Y_BORDER_COLOR = 0xFFD9A441;
     @Unique
-    private static final int END_Y_BORDER_COLOR = 0xFF815A15;
+    private static final int END_Y_BORDER_COLOR = 0xFF5A452E;
 
     @WrapMethod(method = "renderTooltipBackground")
     private static void render(GuiGraphics context, int x, int y, int width, int height, int z, Operation<Void> original) {

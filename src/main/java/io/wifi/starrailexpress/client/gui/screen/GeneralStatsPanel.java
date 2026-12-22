@@ -3,6 +3,8 @@ package io.wifi.starrailexpress.client.gui.screen;
 
 import com.mojang.blaze3d.systems.RenderSystem;
 import io.wifi.starrailexpress.SRE;
+import io.wifi.starrailexpress.client.ui.SRETheme;
+import io.wifi.starrailexpress.client.ui.UiSurface;
 import io.wifi.starrailexpress.client.util.ClientSkinCache;
 import io.wifi.starrailexpress.stats.PlayerStats;
 import net.exmo.sre.nametag.NameTagInventoryComponent;
@@ -161,104 +163,77 @@ public class GeneralStatsPanel extends AbstractWidget {
     }
 
     private int drawPlayerCard(GuiGraphics g, int x, int y, int width) {
-        int cardHeight = 50;
-        drawCardBg(g, x, y, width, cardHeight, 0xFF2A2F3F);
+        int cardHeight = 52;
+        UiSurface.card(g, x, y, width, cardHeight, SRETheme.CARD_BG, SRETheme.GOLD, UiSurface.RADIUS_ROW);
 
-        PlayerInfo info = ClientSkinCache.getCachedPlayerInfo(Minecraft.getInstance().player.getUUID());
-        if (info != null && info.getSkin().texture() != null) {
-            ResourceLocation skin = info.getSkin().texture();
-            RenderSystem.enableBlend();
-            g.pose().pushPose();
-            g.pose().translate(x + 5, y + 5, 0);
-            g.pose().scale(4f, 4f, 0);
-            float offColour = 1f;
-            g.innerBlit(skin, 0, 8, 0, 8, 0,
-                    8 / 64f, 16 / 64f, 8 / 64f, 16 / 64f, 1f, offColour, offColour, 1f);
-            g.pose().translate(-0.5, -0.5, 0);
-            g.pose().scale(1.125f, 1.125f, 1f);
-            g.innerBlit(skin, 0, 8, 0, 8, 0,
-                    40 / 64f, 48 / 64f, 8 / 64f, 16 / 64f, 1f, offColour, offColour, 1f);
-            g.pose().popPose();
-            RenderSystem.disableBlend();
-        } else {
-            g.fill(x + 5, y + 5, x + 45, y + 45, 0xFF333333);
+        var player = Minecraft.getInstance().player;
+        if (player != null) {
+            UiSurface.card(g, x + 7, y + 7, 38, 38, SRETheme.OBSIDIAN_DEEP, SRETheme.GOLD_DIM, UiSurface.RADIUS_CHIP);
+            UiSurface.drawPlayerAvatar(g, player.getUUID(), x + 9, y + 9, 34, 1.0F, false);
+
+            String name = player.getName().getString();
+            g.drawString(font, Component.literal(name).withStyle(s -> s.withBold(true)),
+                    x + 54, y + 12, SRETheme.GILT, true);
+
+            String currentNameTag = NameTagInventoryComponent.KEY.get(player).CurrentNameTag;
+            if (currentNameTag != null && !currentNameTag.isEmpty()) {
+                g.drawString(font, Component.translatable(currentNameTag),
+                        x + 54, y + 26, SRETheme.GREEN, false);
+            }
         }
-
-        String name = Minecraft.getInstance().player.getName().getString();
-        g.drawString(font,
-                Component.literal(name).withStyle(s -> s.withBold(true).withColor(0xFFFFAA00)),
-                x + 55, y + 10, 0xFFFFAA00);
-
-        String currentNameTag = NameTagInventoryComponent.KEY
-                .get(Minecraft.getInstance().player).CurrentNameTag;
-        if (currentNameTag != null && !currentNameTag.isEmpty()) {
-            g.drawString(font,
-                    Component.translatable(currentNameTag).withStyle(s -> s.withColor(0xFF55FF55)),
-                    x + 55, y + 22, 0xFF55FF55);
-        }
-
         return y + cardHeight;
     }
 
     private void drawSectionHeader(GuiGraphics g, int x, int y, int width, Component title) {
-        g.drawString(font, title.copy().withStyle(s -> s.withBold(true)), x, y, 0xFFFFFFFF);
-        g.fill(x, y + font.lineHeight + 2, x + width, y + font.lineHeight + 3, 0x33FFFFFF);
+        UiSurface.sectionTitle(g, font, x, y + 2, width, title, SRETheme.GOLD);
     }
 
     private void drawStatPair(GuiGraphics g, int x, int y, String key, String value) {
-        g.drawString(font, Component.translatable(key), x, y, 0xFFAAAAAA);
-        g.drawString(font, Component.literal(value), x + 100, y, 0xFFFFDD88);
+        g.drawString(font, Component.translatable(key), x, y, SRETheme.MUTED, false);
+        g.drawString(font, Component.literal(value), x + 100, y, SRETheme.GILT, false);
     }
 
     private void drawFactionCard(GuiGraphics g, int x, int y, int width, Component title,
             int games, int wins, int kills, int deaths) {
-        drawCardBg(g, x, y, width, 65, 0xFF252B38);
         int titleColor = title.getStyle().getColor() != null
-                ? title.getStyle().getColor().getValue() : 0xFFFFFFFF;
-        g.drawString(font, title, x + 8, y + 6, titleColor);
+                ? (0xFF000000 | title.getStyle().getColor().getValue()) : SRETheme.GOLD;
+        UiSurface.card(g, x, y, width, 65, SRETheme.CARD_BG, SRETheme.BORDER, UiSurface.RADIUS_ROW);
+        g.fill(x + 1, y + 4, x + 3, y + 61, titleColor);
+        g.drawString(font, title, x + 10, y + 7, titleColor, false);
 
-        int left = x + 8;
+        int left = x + 10;
         int right = x + width / 2 + 5;
+        double rate = getWinRate(wins, games);
         g.drawString(font,
                 Component.translatable("screen." + SRE.MOD_ID + ".player_stats.games", games),
-                left, y + 22, 0xFFCCCCCC);
+                left, y + 22, SRETheme.BODY, false);
         g.drawString(font,
                 Component.translatable("screen." + SRE.MOD_ID + ".player_stats.wins", wins),
-                left, y + 36, 0xFFCCCCCC);
+                left, y + 35, SRETheme.BODY, false);
         g.drawString(font,
                 Component.translatable("screen." + SRE.MOD_ID + ".player_stats.win_rate",
-                        String.format("%.1f%%", getWinRate(wins, games))),
-                right, y + 22, 0xFFCCCCCC);
+                        String.format("%.1f%%", rate)),
+                right, y + 22, SRETheme.GILT, false);
+        UiSurface.progressRail(g, left, y + 51, Math.max(40, width - 20), 6, (float) (rate / 100.0), titleColor);
     }
 
     private void drawCardBg(GuiGraphics g, int x, int y, int w, int h, int color) {
-        g.fill(x, y, x + w, y + h, color);
-        g.renderOutline(x, y, w, h, 0xFF3A4050);
-        g.fill(x + 1, y + 1, x + w - 1, y + 2, 0x22FFFFFF);
+        UiSurface.card(g, x, y, w, h, SRETheme.CARD_BG, SRETheme.BORDER, UiSurface.RADIUS_ROW);
     }
 
     private void drawPanelBg(GuiGraphics g, int x, int y, int w, int h) {
-        g.fillGradient(x, y, x + w, y + h, 0xD80C1020, 0xD8101828);
-        g.renderOutline(x, y, w, h, 0xFF1E3060);
-        g.fill(x + 1, y + 1, x + w - 1, y + 2, 0x22FFFFFF);
+        UiSurface.obsidianPanel(g, x, y, w, h, SRETheme.GOLD, 1.0F);
     }
 
     private void renderVScrollbar(GuiGraphics g, int x, int y, int h,
             int offset, int max, int totalH, int mx, int my, boolean dragging) {
-        g.fill(x, y, x + SCROLLBAR_WIDTH, y + h, 0xFF111828);
-        g.fill(x + 1, y + 1, x + SCROLLBAR_WIDTH - 1, y + h - 1, 0x55334466);
         if (max <= 0) return;
-
         float ratio = Math.min(1f, (float) h / totalH);
         int thumbH = Math.max(20, (int) (h * ratio));
         int thumbY = y + (int) ((h - thumbH) * ((float) offset / max));
         boolean hl = dragging
                 || (mx >= x && mx <= x + SCROLLBAR_WIDTH && my >= thumbY && my <= thumbY + thumbH);
-        g.fill(x, thumbY, x + SCROLLBAR_WIDTH, thumbY + thumbH,
-                hl ? 0xFF8899CC : 0xFF556699);
-        g.fill(x + 1, thumbY + 1, x + SCROLLBAR_WIDTH - 1, thumbY + thumbH - 1,
-                hl ? 0xFFAABBEE : 0xFF7788BB);
-        g.fill(x + 1, thumbY + 1, x + SCROLLBAR_WIDTH - 1, thumbY + 3, 0x44FFFFFF);
+        UiSurface.scrollbar(g, x, y, h, thumbY, thumbH, hl);
     }
 
     @Override

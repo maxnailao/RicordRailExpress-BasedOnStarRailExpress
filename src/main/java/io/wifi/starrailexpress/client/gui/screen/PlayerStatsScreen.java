@@ -4,7 +4,10 @@ package io.wifi.starrailexpress.client.gui.screen;
 import io.wifi.starrailexpress.SRE;
 import io.wifi.starrailexpress.client.SREClient;
 import io.wifi.starrailexpress.client.stats.ClientPlayerStatsCache;
+import io.wifi.starrailexpress.client.ui.SRETheme;
+import io.wifi.starrailexpress.client.ui.UiSurface;
 import io.wifi.starrailexpress.stats.PlayerStats;
+import net.exmo.sre.loading.CinemaUiBridge;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.client.gui.components.Renderable;
@@ -94,21 +97,21 @@ public class PlayerStatsScreen extends Screen {
 
     @Override
     public void render(GuiGraphics graphics, int mouseX, int mouseY, float delta) {
-        graphics.fillGradient(0, 0, width, height, 0xC0102030, 0xD0081018);
+        UiSurface.backdrop(graphics, width, height);
         super.render(graphics, mouseX, mouseY, delta);
+        graphics.drawCenteredString(font, title, width / 2, 12, SRETheme.TITLE);
+        UiSurface.brassRailDivider(graphics, width / 2 - 120, 26, 240, SRETheme.GOLD, 0.85F);
         renderTabBar(graphics, mouseX, mouseY);
-        graphics.drawCenteredString(font, title, width / 2, 16, 0xEEEEFF);
         for (Renderable r : renderables)
             r.render(graphics, mouseX, mouseY, delta);
     }
 
-    // 自绘界面已铺满整屏底色；屏蔽原版 renderBackground，避免原版对已绘制内容再做模糊并叠加泥土遮罩。
     @Override
     public void renderBackground(GuiGraphics graphics, int mouseX, int mouseY, float partialTick) {
     }
 
     private void renderTabBar(GuiGraphics g, int mx, int my) {
-        int[] tabColors = { 0xFF5577CC, 0xFFAA44CC };
+        int[] tabColors = { SRETheme.GOLD, SRETheme.GILT };
         String[] labels = {
                 Component.translatable("screen." + SRE.MOD_ID + ".player_stats.general_stats_button").getString(),
                 Component.translatable("screen." + SRE.MOD_ID + ".player_stats.role_stats_button").getString()
@@ -120,27 +123,13 @@ public class PlayerStatsScreen extends Screen {
             boolean hovered = !active && mx >= x && mx <= x + TAB_W && my >= tabY && my <= tabY + TAB_H;
             int base = tabColors[i];
 
+            UiSurface.controlCard(g, x, tabY, TAB_W, TAB_H, hovered ? 0.9F : 0.0F, active, true, base, 1.0F);
             if (active) {
-                g.fillGradient(x, tabY, x + TAB_W, tabY + TAB_H,
-                        blendColors(0xFF0D1020, base, 0.50f),
-                        blendColors(0xFF0A0C18, base, 0.28f));
-                g.fill(x, tabY + TAB_H - 2, x + TAB_W, tabY + TAB_H, base);
-                g.fill(x, tabY, x + 1, tabY + TAB_H, (base & 0x00FFFFFF) | 0xAA000000);
-                g.fill(x + TAB_W - 1, tabY, x + TAB_W, tabY + TAB_H, (base & 0x00FFFFFF) | 0xAA000000);
-                g.fill(x + 1, tabY, x + TAB_W - 1, tabY + 1, (base & 0x00FFFFFF) | 0x55000000);
-            } else if (hovered) {
-                g.fillGradient(x, tabY, x + TAB_W, tabY + TAB_H,
-                        blendColors(0xFF0D1020, base, 0.22f),
-                        blendColors(0xFF0A0C18, base, 0.10f));
-                g.fill(x, tabY + TAB_H - 1, x + TAB_W, tabY + TAB_H, (base & 0x00FFFFFF) | 0x66000000);
-                g.renderOutline(x, tabY, TAB_W, TAB_H, (base & 0x00FFFFFF) | 0x44000000);
-            } else {
-                g.fill(x, tabY, x + TAB_W, tabY + TAB_H, 0x33111828);
-                g.renderOutline(x, tabY, TAB_W, TAB_H, 0x33334466);
+                CinemaUiBridge.drawDiamond(g, x + TAB_W / 2, tabY + TAB_H - 2, 2, SRETheme.GILT);
             }
 
-            String truncated = font.plainSubstrByWidth(labels[i], TAB_W - 8);
-            int textColor = active ? (base | 0xFF000000) : hovered ? 0xFFCCDDFF : 0xFF7788AA;
+            String truncated = font.plainSubstrByWidth(labels[i], TAB_W - 10);
+            int textColor = active ? SRETheme.GILT : (hovered ? SRETheme.IVORY : SRETheme.MUTED);
             g.drawCenteredString(font, truncated,
                     x + TAB_W / 2, tabY + (TAB_H - font.lineHeight) / 2, textColor);
         }

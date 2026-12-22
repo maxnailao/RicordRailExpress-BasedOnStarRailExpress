@@ -1,5 +1,8 @@
 package io.wifi.starrailexpress.network.prob;
 
+import io.wifi.starrailexpress.client.ui.RoleFlagRenderer;
+import io.wifi.starrailexpress.client.ui.SRETheme;
+import io.wifi.starrailexpress.client.ui.UiSurface;
 import io.wifi.starrailexpress.network.prob.Probability.*;
 import io.wifi.starrailexpress.api.TMMRoles;
 import org.agmas.harpymodloader.modifiers.HMLModifiers;
@@ -15,7 +18,7 @@ import java.util.*;
 public final class ProbabilityScreen extends Screen {
     private static final String[] TABS={"职业概率","修饰符概率","地图投票池"};
     private static final String[] GROUPS={"全部","平民","杀手","中立","警长","其他"};
-    private static final int TOP=88, ROW=46, GREEN=0xff67e6c4, GOLD=0xffffc572;
+    private static final int TOP=88, ROW=46, GREEN=SRETheme.GREEN, GOLD=SRETheme.GILT;
     private final Screen parent;
     private final Map<String,Value> original=new HashMap<>(), edits=new HashMap<>();
     private final Map<String,String> names=new HashMap<>();
@@ -150,8 +153,8 @@ public final class ProbabilityScreen extends Screen {
     }
 
 
-    private static final int[] COLORS={GREEN,GREEN,0xffff7987,GOLD,0xff75caff,0xffc5a9ed};
-    private static final int WHITE=0xffeef6ff, MUTED=0xffa5b8ce;
+    private static final int[] COLORS={GREEN,GREEN,0xffE06B65,GOLD,0xff5EB7D8,0xffB18AE6};
+    private static final int WHITE=SRETheme.IVORY, MUTED=SRETheme.MUTED;
     private static final String[][] LEVELS={{"关闭","极少","少见","正常","常见","热门"},
             {"关闭","稀有","少见","一半","常出"},{"不出现","正常","偏高","常见","热门"}};
     private static final double[][] VALUES={{0,.25,.5,1,2,5},{0,10,25,50,100},{0,1,2,5,10}};
@@ -205,12 +208,9 @@ public final class ProbabilityScreen extends Screen {
     private void button(GuiGraphics g,int x,int y,int w,String text,boolean active,Runnable action) {
         boolean over=inside(x,y,w-2,18);
         if (over) hover=action;
-        int bg=action==null?0xff222d3c:over?0xff405b71:active?0xff146453:0xff29394e;
-        g.fill(x+3,y,x+w-5,y+18,bg);
-        g.fill(x+1,y+1,x+w-3,y+17,bg);
-        g.fill(x,y+3,x+w-2,y+15,bg);
+        UiSurface.controlCard(g,x,y,Math.max(4,w-2),18,over?0.95F:0.0F,active,action!=null,active?SRETheme.GILT:SRETheme.GOLD,1.0F);
         int size=Math.min(font.width(text),w-6);
-        label(g,x+(w-2-size)/2,y+5,w-6,text,action==null?0xff8594a7:active?GREEN:WHITE);
+        label(g,x+(w-2-size)/2,y+5,w-6,text,action==null?SRETheme.MUTED:active?SRETheme.GILT:over?SRETheme.IVORY:SRETheme.BODY);
         if (over && font.width(text)>w-6) tip=text;
     }
 
@@ -315,16 +315,21 @@ public final class ProbabilityScreen extends Screen {
         int color=r.color()!=0?0xff000000|r.color():COLORS[r.group()];
         boolean changed=edits.containsKey(key), over=inside(left,y,right-left-8,ROW);
         int end=right-10, start=end-(tab==0?240:222), bar=left+(start-left)*43/100;
-        g.fill(left,y,end+3,y+44,over?0xff24374c:0xff192739);
-        g.fill(left,y,left+3,y+44,color);
+        UiSurface.controlCard(g,left,y,end+3-left,44,over?0.85F:0.0F,false,v.enabled(),color,1.0F);
+        g.fill(left+1,y+3,left+3,y+41,color);
+        int textLeft=left+10;
+        if (tab==0) {
+            RoleFlagRenderer.drawFramedFlag(g,RoleFlagRenderer.resolveRoleSpriteById(r.id()),left+8,y+11,1,color,v.enabled()?1.0F:0.45F,!v.enabled());
+            textLeft=left+34;
+        }
         if (changed) {
-            g.fill(left+3,y,left+6,y+44,GOLD);
+            g.fill(left+3,y+3,left+5,y+41,GOLD);
             label(g,bar-26,y+8,24,"已改",GOLD);
         }
         String tags=tab==2?playerRange(v):(tab==0?GROUPS[r.group()]+"  ":"")+r.tags();
         if (r.fresh()) tags="新发现地图 · "+tags;
-        label(g,left+10,y+8,bar-left-(changed?40:16),name,v.enabled()?WHITE:MUTED);
-        label(g,left+10,y+26,bar-left-16,tags,r.fresh()?GOLD:color);
+        label(g,textLeft,y+8,Math.max(24,bar-textLeft-(changed?30:6)),name,v.enabled()?WHITE:MUTED);
+        label(g,textLeft,y+26,Math.max(24,bar-textLeft-6),tags,r.fresh()?GOLD:color);
         double share=sum==0?0:mass(r)/sum;
         double chance=v.chance()<0?100:v.chance()/100d;
         double ratio=switch(tab) {
@@ -340,8 +345,7 @@ public final class ProbabilityScreen extends Screen {
         String detail=advanced && tab==2?"单抽 "+percent(share)+" · 权重 "+weight(v):"";
         int length=start-bar-10;
         label(g,bar,y+6,length,caption,WHITE);
-        g.fill(bar,y+21,bar+length,y+26,0xff405066);
-        if (ratio>0) g.fill(bar,y+21,bar+Math.max(1,(int)Math.round(length*ratio)),y+26,color);
+        UiSurface.progressRail(g,bar,y+20,length,6,(float)ratio,color);
         label(g,bar,y+30,length,detail,MUTED);
         if (over) tip=name+"  "+r.id()+"\n"+tags+"\n"+caption+" "+detail
                 +(r.locked()?"\n职业自身规则固定，不能修改本局几率和单局上限":"");
@@ -409,8 +413,7 @@ public final class ProbabilityScreen extends Screen {
         if (limit>0) {
             travel=view-Math.max(12,view*view/(view+limit));
             int pos=first+(int)((double)scroll*travel/limit);
-            g.fill(right-4,first,right,bottom,0xff29394e);
-            g.fill(right-4,pos,right,pos+view-travel,GREEN);
+            UiSurface.scrollbar(g,right-6,first,view,pos,view-travel,dragging);
         }
         boolean dirty=!edits.isEmpty();
         int b=bottom+8;
@@ -427,18 +430,22 @@ public final class ProbabilityScreen extends Screen {
         tip=null;
         mx=(int)(x/scale);
         my=popup==null?(int)(y/scale):-100;
-        g.fill(0,0,width,height,0x99050912);
+        UiSurface.backdrop(g,width,height);
         g.pose().pushPose();
         g.pose().scale(scale,scale,1);
-        g.fill(left-9,top-5,right+9,bottom+37,0xff40566d);
-        g.fill(left-8,top-4,right+8,bottom+36,0xff101b2b);
-        if (busy || state==null) g.drawCenteredString(font,"正在同步服务器配置…",center(),mid(),GREEN);
+        UiSurface.obsidianPanel(g,left-9,top-5,right-left+18,bottom-top+42,SRETheme.GOLD,1.0F);
+        if (busy || state==null) g.drawCenteredString(font,"正在同步服务器配置...",center(),mid(),GOLD);
         else page(g,tick);
         if (popup!=null) {
             hover=null;
             tip=null;
             my=(int)(y/scale);
+            g.flush();
+            g.pose().pushPose();
+            g.pose().translate(0,0,220);
             dialog(g,tick);
+            g.flush();
+            g.pose().popPose();
         }
         g.pose().popPose();
         if (tip!=null) g.renderTooltip(font,font.split(Component.literal(tip),Math.min(240,width/2)),x,y);
@@ -582,9 +589,8 @@ public final class ProbabilityScreen extends Screen {
     private void dialog(GuiGraphics g,float tick) {
         int c=center(), m=mid(), x=c-185;
         int halfH=popup==Popup.PLAYERS?94:68;
-        g.fill(0,0,(int)(width/scale)+1,(int)(height/scale)+1,0xb009101d);
-        g.fill(x-12,m-halfH,c+197,m+halfH,0xff486078);
-        g.fill(x-11,m-halfH+1,c+196,m+halfH-1,0xff192739);
+        g.fill(0,0,(int)(width/scale)+1,(int)(height/scale)+1,0xd608070d);
+        UiSurface.obsidianPanel(g,x-12,m-halfH,394,halfH*2,SRETheme.GOLD,1.0F);
         if (popup==Popup.HELP) {
             String[] help={"直接点档位就能调出现频率。想少见某张地图，就把其他地图调成常见或热门。",
                     "进度条实时预览。地图行点「人数」可设置最少/最多人数，不符时不会进入投票。",

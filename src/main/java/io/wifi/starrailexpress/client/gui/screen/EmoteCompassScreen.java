@@ -1,14 +1,19 @@
 package io.wifi.starrailexpress.client.gui.screen;
 
+import com.mojang.blaze3d.vertex.BufferBuilder;
 import io.wifi.starrailexpress.client.emote.EmoteClientHandler;
 import io.wifi.starrailexpress.client.emote.EmoteLoadout;
+import io.wifi.starrailexpress.client.ui.SRETheme;
+import io.wifi.starrailexpress.client.ui.UiSurface;
 import io.wifi.starrailexpress.emote.EmoteType;
+import net.exmo.sre.loading.CinemaUiBridge;
 import net.fabricmc.api.EnvType;
 import net.fabricmc.api.Environment;
 import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.client.gui.components.Button;
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.network.chat.Component;
+import org.joml.Matrix4f;
 
 /**
  * 表情罗盘界面：8 个槽位环形排布，点击/数字键 1-8 播放对应表情。
@@ -22,12 +27,12 @@ public class EmoteCompassScreen extends Screen {
     /** 槽位圆形半径（像素） */
     private static final int SLOT_RADIUS = 20;
 
-    private static final int COLOR_HUB = 0xE0202028;
-    private static final int COLOR_SLOT = 0xC82A2A33;
-    private static final int COLOR_SLOT_HOVER = 0xE04A4A5A;
-    private static final int COLOR_RING = 0xFFD8D8E8;
-    private static final int COLOR_ICON = 0xFFEEEEF4;
-    private static final int COLOR_ICON_EMPTY = 0x77888899;
+    private static final int COLOR_HUB = 0xEB14121A;
+    private static final int COLOR_SLOT = 0xDE1B1722;
+    private static final int COLOR_SLOT_HOVER = 0xF0382820;
+    private static final int COLOR_RING = SRETheme.GILT;
+    private static final int COLOR_ICON = SRETheme.IVORY;
+    private static final int COLOR_ICON_EMPTY = 0x779F7E4A;
 
     private int hoveredSlot = -1;
 
@@ -56,8 +61,9 @@ public class EmoteCompassScreen extends Screen {
 
     @Override
     public void renderBackground(GuiGraphics guiGraphics, int mouseX, int mouseY, float partialTick) {
-        // 罗盘为悬浮界面：保持世界可见，仅压暗
-        this.renderTransparentBackground(guiGraphics);
+        // 罗盘为悬浮界面：保持世界可见，铺轻柔午夜暗角与薄雾
+        guiGraphics.fill(0, 0, this.width, this.height, 0x6609080E);
+        CinemaUiBridge.drawCinemaVignette(guiGraphics, this.width, this.height, 0.55F);
     }
 
     @Override
@@ -68,15 +74,33 @@ public class EmoteCompassScreen extends Screen {
 
         hoveredSlot = hitTestSlot(mouseX, mouseY);
 
-        // 中心圆盘与标题
-        fillCircle(guiGraphics, centerX, centerY, 26, COLOR_HUB);
-        guiGraphics.drawCenteredString(this.font, this.title, centerX, centerY - 32 - 10, 0xFFD8D8E8);
+        // 旋转黄铜星盘外环与连接刻度轨
+        CinemaUiBridge.drawSpinningSprite(guiGraphics, CinemaUiBridge.SpriteId.OUTER_DIAL,
+                centerX, centerY, (int) (RING_RADIUS * 2.55F),
+                CinemaUiBridge.continuousSeconds() * 5.0F, SRETheme.withAlpha(SRETheme.GOLD, 0.24F));
+        BufferBuilder buf = CinemaUiBridge.beginQuads(guiGraphics);
+        Matrix4f m = guiGraphics.pose().last().pose();
+        CinemaUiBridge.putRing(buf, m, centerX, centerY, RING_RADIUS - 1.2F, RING_RADIUS + 0.8F,
+                SRETheme.withAlpha(SRETheme.GOLD, 0.42F), 56);
+        CinemaUiBridge.putRing(buf, m, centerX, centerY, 27.0F, 28.5F,
+                SRETheme.withAlpha(SRETheme.GILT, 0.72F), 36);
+        if (hoveredSlot >= 0) {
+            CinemaUiBridge.putStrokeSegment(buf, m, centerX, centerY, slotX(hoveredSlot), slotY(hoveredSlot),
+                    1.6F, SRETheme.withAlpha(SRETheme.GILT, 0.85F));
+        }
+        CinemaUiBridge.finishBatch(buf, false);
+
+        // 中心曜石圆盘与标题
+        fillCircle(guiGraphics, centerX, centerY, 27, COLOR_HUB);
+        CinemaUiBridge.drawDiamond(guiGraphics, centerX, centerY - 27, 3, SRETheme.GILT);
+        guiGraphics.drawCenteredString(this.font, this.title, centerX, centerY - (int) RING_RADIUS - 36, SRETheme.TITLE);
         String centerText = hoveredSlot >= 0 && EmoteLoadout.get(hoveredSlot) != null
                 ? Component.translatable(EmoteLoadout.get(hoveredSlot).translationKey()).getString()
                 : Component.translatable("screen.starrailexpress.emote_compass.hint").getString();
-        guiGraphics.drawCenteredString(this.font, centerText, centerX, centerY - 4, 0xFFEEEEF4);
+        guiGraphics.drawCenteredString(this.font, centerText, centerX, centerY - 4,
+                hoveredSlot >= 0 ? SRETheme.GILT : SRETheme.IVORY);
 
-        // 8 个槽位
+        // 8 个黄铜勋章槽位
         for (int i = 0; i < EmoteLoadout.SLOT_COUNT; i++) {
             int slotX = slotX(i);
             int slotY = slotY(i);
@@ -84,27 +108,28 @@ public class EmoteCompassScreen extends Screen {
             boolean hovered = hoveredSlot == i;
 
             if (hovered && emote != null) {
-                fillCircle(guiGraphics, slotX, slotY, SLOT_RADIUS + 2, COLOR_RING);
+                CinemaUiBridge.fillRadialGlow(guiGraphics, slotX, slotY, SLOT_RADIUS + 12, SLOT_RADIUS + 12,
+                        SRETheme.withAlpha(SRETheme.GOLD, 0.34F), SRETheme.withAlpha(SRETheme.GOLD, 0.0F), true);
             }
+            fillCircle(guiGraphics, slotX, slotY, SLOT_RADIUS + 1, hovered ? COLOR_RING : SRETheme.BORDER);
             fillCircle(guiGraphics, slotX, slotY, SLOT_RADIUS, hovered ? COLOR_SLOT_HOVER : COLOR_SLOT);
 
-            // 图标：取本地化名称首字符，兼容任意语言
             if (emote != null) {
                 String icon = iconOf(emote);
                 guiGraphics.drawString(this.font, icon,
-                        slotX - this.font.width(icon) / 2, slotY - 4, COLOR_ICON, false);
+                        slotX - this.font.width(icon) / 2, slotY - 4,
+                        hovered ? SRETheme.GILT : COLOR_ICON, false);
             } else {
-                guiGraphics.drawCenteredString(this.font, "·", slotX, slotY - 4, COLOR_ICON_EMPTY);
+                CinemaUiBridge.drawDiamond(guiGraphics, slotX, slotY, 2, COLOR_ICON_EMPTY);
             }
-            // 槽位序号提示（数字键快捷播放）
             guiGraphics.drawString(this.font, String.valueOf(i + 1),
-                    slotX + SLOT_RADIUS - 5, slotY + SLOT_RADIUS - 8, 0x99AAAACC, false);
+                    slotX + SLOT_RADIUS - 5, slotY + SLOT_RADIUS - 8, SRETheme.MUTED, false);
         }
 
         // 底部操作提示
         guiGraphics.drawCenteredString(this.font,
                 Component.translatable("screen.starrailexpress.emote_compass.tip"),
-                centerX, centerY + (int) RING_RADIUS + 26, 0xAA9999AA);
+                centerX, centerY + (int) RING_RADIUS + 28, SRETheme.MUTED);
     }
 
     @Override

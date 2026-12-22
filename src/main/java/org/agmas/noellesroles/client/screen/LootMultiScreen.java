@@ -1,6 +1,9 @@
 package org.agmas.noellesroles.client.screen;
 
 import com.mojang.blaze3d.systems.RenderSystem;
+import io.wifi.starrailexpress.client.ui.SRETheme;
+import io.wifi.starrailexpress.client.ui.UiSurface;
+import net.exmo.sre.loading.CinemaUiBridge;
 import net.fabricmc.fabric.api.client.networking.v1.ClientPlayNetworking;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphics;
@@ -183,28 +186,19 @@ public class LootMultiScreen extends AbstractPixelScreen {
 
         private void renderMysteryCard(GuiGraphics guiGraphics, int x, int y, int w, int h, int alpha) {
             float pulse = 0.55f + 0.45f * (float) Math.sin(ambientTime * 3.4f + quality * 1.37f);
-            int outerColor = withAlpha(0xFF111827, alpha);
-            int innerColor = withAlpha(0xFF0A1120, alpha);
-            int borderColor = withAlpha(0xFF566074, Math.min(255, alpha + 16));
-            int runeColor = withAlpha(0xFFB8C4D6, (int) (alpha * (0.2f + pulse * 0.22f)));
-            int sweepColor = withAlpha(0xFFCEDAF2, (int) (alpha * 0.14f));
+            float af = alpha / 255.0f;
+            UiSurface.obsidianPanel(guiGraphics, x, y, w, h, SRETheme.GOLD, af);
+            int sweepColor = withAlpha(SRETheme.GILT, (int) (alpha * 0.16f));
             int sweepY = y - 12 + (int) ((ambientTime * 34.0f + quality * 19.0f) % (h + 24));
-
-            guiGraphics.fill(x, y, x + w, y + h, outerColor);
-            guiGraphics.fill(x + 2, y + 2, x + w - 2, y + h - 2, innerColor);
-            guiGraphics.fill(x, y, x + w, y + 1, borderColor);
-            guiGraphics.fill(x, y + h - 1, x + w, y + h, borderColor);
-            guiGraphics.fill(x, y, x + 1, y + h, borderColor);
-            guiGraphics.fill(x + w - 1, y, x + w, y + h, borderColor);
             guiGraphics.fill(x + 4, Math.max(y + 3, sweepY), x + w - 4, Math.min(y + h - 3, sweepY + 2), sweepColor);
 
-            int runeSize = Math.max(8, (int) (w * 0.22f + pulse * 4.0f));
+            int runeSize = Math.max(6, (int) (w * 0.18f + pulse * 3.0f));
             int centerX = x + w / 2;
             int centerY = y + h / 2;
-            guiGraphics.fill(centerX - 1, centerY - runeSize, centerX + 1, centerY + runeSize, runeColor);
-            guiGraphics.fill(centerX - runeSize, centerY - 1, centerX + runeSize, centerY + 1, runeColor);
-            guiGraphics.fill(centerX - runeSize / 2, centerY - runeSize / 2, centerX + runeSize / 2, centerY + runeSize / 2,
-                    withAlpha(0xFFDEE8F5, (int) (alpha * (0.08f + pulse * 0.12f))));
+            CinemaUiBridge.drawDiamond(guiGraphics, centerX, centerY, runeSize,
+                    withAlpha(SRETheme.GOLD, (int) (alpha * (0.28f + pulse * 0.25f))));
+            CinemaUiBridge.drawDiamond(guiGraphics, centerX, centerY, Math.max(3, runeSize / 2),
+                    withAlpha(SRETheme.GILT, (int) (alpha * (0.45f + pulse * 0.35f))));
         }
 
         private void renderRevealFlash(GuiGraphics guiGraphics, int x, int y, int w, int h, int alpha) {
@@ -398,31 +392,23 @@ public class LootMultiScreen extends AbstractPixelScreen {
             renderFinalActions(guiGraphics, mouseX, mouseY);
     }
 
+    @Override
+    public void renderBackground(GuiGraphics guiGraphics, int mouseX, int mouseY, float partialTick) {
+    }
+
     private void renderBackdrop(GuiGraphics guiGraphics) {
-        guiGraphics.fill(0, 0, width, height, BACKGROUND_COLOR);
-
-        int centerGlowWidth = Math.max(240, cardSize * resultCards.size() + cardGap * Math.max(0, resultCards.size() - 1) + 140);
-        int centerGlowHeight = Math.max(120, cardSize + 90);
-        for (int i = 0; i < 5; ++i) {
-            int expand = i * 18;
-            int alpha = Math.max(8, 30 - i * 5);
-            guiGraphics.fill(centerX - centerGlowWidth / 2 - expand,
-                    cardsY - 50 - expand / 2,
-                    centerX + centerGlowWidth / 2 + expand,
-                    cardsY + centerGlowHeight + expand,
-                    withAlpha(0xFF182131, alpha));
-        }
-
-        for (int i = 0; i < 8; ++i) {
-            int beamX = (int) ((sceneTime * 42.0f + i * 47.0f) % (width + 120)) - 60;
-            int beamAlpha = 9 + (i % 3) * 5;
-            guiGraphics.fill(beamX, 0, beamX + 2, height, withAlpha(BACKGROUND_BAND_COLOR, beamAlpha));
-        }
+        UiSurface.backdrop(guiGraphics, width, height);
+        CinemaUiBridge.drawSpinningSprite(guiGraphics, CinemaUiBridge.SpriteId.OUTER_DIAL,
+                centerX, cardsY + cardSize / 2, Math.min(width, height) * 3 / 4,
+                sceneTime * 6.0F, SRETheme.withAlpha(SRETheme.GOLD, 0.15F));
+        CinemaUiBridge.fillRadialGlow(guiGraphics, centerX, cardsY + cardSize * 0.5F,
+                Math.max(200.0F, width * 0.42F), Math.max(100.0F, cardSize * 1.4F),
+                SRETheme.withAlpha(SRETheme.GOLD, 0.14F), SRETheme.withAlpha(SRETheme.GOLD, 0.0F), true);
 
         int shimmerY = cardsY - 18 + (int) ((sceneTime * 22.0f) % Math.max(44, cardSize + 36));
         guiGraphics.fill(Math.max(0, cardsStartX - 34), shimmerY,
                 Math.min(width, cardsStartX + resultCards.size() * cardSize + Math.max(0, resultCards.size() - 1) * cardGap + 34),
-                shimmerY + 2, withAlpha(0xFFD3C29B, 22));
+                shimmerY + 2, withAlpha(SRETheme.GILT, 26));
     }
 
     private void renderTitle(GuiGraphics guiGraphics) {
@@ -497,14 +483,8 @@ public class LootMultiScreen extends AbstractPixelScreen {
 
     private void drawActionButton(GuiGraphics guiGraphics, int x, int y, int w, int h,
                                   Component label, boolean enabled, boolean hovered) {
-        int bg = !enabled ? 0x66304052 : hovered ? 0xFFE3C48C : 0xFF243547;
-        int border = !enabled ? 0x668D734A : 0xFFF7E7BE;
-        int textColor = !enabled ? 0x88F0E8D7 : hovered ? 0xFF1D2734 : 0xFFF0E8D7;
-        guiGraphics.fill(x, y, x + w, y + h, bg);
-        guiGraphics.fill(x, y, x + w, y + 1, border);
-        guiGraphics.fill(x, y + h - 1, x + w, y + h, border);
-        guiGraphics.fill(x, y, x + 1, y + h, border);
-        guiGraphics.fill(x + w - 1, y, x + w, y + h, border);
+        UiSurface.controlCard(guiGraphics, x, y, w, h, hovered ? 1.0F : 0.0F, false, enabled, SRETheme.GOLD, 1.0F);
+        int textColor = !enabled ? SRETheme.MUTED : (hovered ? SRETheme.GILT : SRETheme.IVORY);
         guiGraphics.drawString(font, label, x + (w - font.width(label)) / 2, y + (h - font.lineHeight) / 2 + 1,
                 textColor, false);
     }

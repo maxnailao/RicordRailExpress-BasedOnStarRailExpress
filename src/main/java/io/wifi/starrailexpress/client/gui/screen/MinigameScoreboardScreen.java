@@ -1,5 +1,7 @@
 package io.wifi.starrailexpress.client.gui.screen;
 
+import io.wifi.starrailexpress.client.ui.SRETheme;
+import io.wifi.starrailexpress.client.ui.UiSurface;
 import io.wifi.starrailexpress.content.minigame.QuestMinigame;
 import io.wifi.starrailexpress.network.packet.ScoreboardDataS2CPacket;
 import io.wifi.starrailexpress.network.packet.ScoreboardRequestC2SPacket;
@@ -60,57 +62,55 @@ public class MinigameScoreboardScreen extends Screen {
     }
 
     @Override
+    public void renderBackground(GuiGraphics g, int mouseX, int mouseY, float partialTick) {
+    }
+
+    @Override
     public void render(GuiGraphics g, int mouseX, int mouseY, float partialTick) {
-        this.renderBackground(g, mouseX, mouseY, partialTick);
+        UiSurface.backdrop(g, this.width, this.height);
         super.render(g, mouseX, mouseY, partialTick);
 
         int centerX = this.width / 2;
         int centerY = this.height / 2;
         int panelLeft = centerX - PANEL_WIDTH / 2;
         int panelRight = centerX + PANEL_WIDTH / 2;
-        int panelTop = centerY - 90;
-        int panelBottom = centerY + 90;
+        int panelTop = centerY - 94;
+        int panelBottom = centerY + 94;
 
-        // 面板背景
-        g.fill(panelLeft, panelTop, panelRight, panelBottom, 0xEE1A1A2E);
-        g.renderOutline(panelLeft, panelTop, PANEL_WIDTH, panelBottom - panelTop, 0xFF4A4A6A);
+        UiSurface.obsidianPanel(g, panelLeft, panelTop, PANEL_WIDTH, panelBottom - panelTop, SRETheme.GOLD, 1.0F);
 
-        // 标题
         QuestMinigame game = io.wifi.starrailexpress.content.minigame.QuestMinigames.get(minigameId);
         String title = game != null ? game.displayName().getString() : minigameId;
-        g.drawCenteredString(this.font,
-                Component.translatable("screen.noellesroles.scoreboard.title").getString() + " - " + title,
-                centerX, panelTop + 6, 0xFFFFFF);
+        UiSurface.brassHeader(g, this.font, panelLeft + 1, panelTop + 1, PANEL_WIDTH - 2, 24,
+                Component.literal(Component.translatable("screen.noellesroles.scoreboard.title").getString() + " - " + title),
+                null, SRETheme.GOLD);
 
-        // 表头
-        int headerY = panelTop + 22;
-        g.drawString(this.font, "#", panelLeft + 8, headerY, 0xAAAAAA);
+        int headerY = panelTop + 30;
+        g.drawString(this.font, "#", panelLeft + 10, headerY, SRETheme.MUTED, false);
         g.drawString(this.font,
                 Component.translatable("screen.noellesroles.scoreboard.player").getString(),
-                panelLeft + 30, headerY, 0xAAAAAA);
+                panelLeft + 32, headerY, SRETheme.MUTED, false);
         g.drawString(this.font,
                 Component.translatable("screen.noellesroles.scoreboard.score").getString(),
-                panelRight - 80, headerY, 0xAAAAAA);
+                panelRight - 78, headerY, SRETheme.MUTED, false);
         g.drawString(this.font,
                 Component.translatable("screen.noellesroles.scoreboard.time").getString(),
-                panelRight - 140, headerY, 0xAAAAAA);
+                panelRight - 138, headerY, SRETheme.MUTED, false);
 
-        // 分割线
-        g.fill(panelLeft + 4, headerY + 12, panelRight - 4, headerY + 13, 0xFF3A3A5A);
+        UiSurface.brassRailDivider(g, panelLeft + 8, headerY + 11, PANEL_WIDTH - 16, SRETheme.GOLD, 0.7F);
 
-        // 数据行
         List<ScoreboardDataS2CPacket.Entry> scores = CLIENT_CACHE.getOrDefault(minigameId, Collections.emptyList());
-        int dataStartY = headerY + 18;
+        int dataStartY = headerY + 16;
 
         if (scores.isEmpty() && loading) {
             g.drawCenteredString(this.font,
                     Component.translatable("screen.noellesroles.scoreboard.loading"),
-                    centerX, centerY, 0x888888);
+                    centerX, centerY, SRETheme.MUTED);
             loading = false;
         } else if (scores.isEmpty()) {
             g.drawCenteredString(this.font,
                     Component.translatable("screen.noellesroles.scoreboard.empty"),
-                    centerX, centerY, 0x888888);
+                    centerX, centerY, SRETheme.MUTED);
         } else {
             if (maxScroll == 0 && scores.size() > VISIBLE_ROWS) {
                 int totalHeight = scores.size() * ROW_HEIGHT;
@@ -121,37 +121,36 @@ public class MinigameScoreboardScreen extends Screen {
             int firstVisible = scrollOffset / ROW_HEIGHT;
             for (int i = firstVisible; i < Math.min(scores.size(), firstVisible + VISIBLE_ROWS + 1); i++) {
                 int rowY = dataStartY + i * ROW_HEIGHT - scrollOffset;
-                if (rowY < panelTop + 36 || rowY > panelBottom - 10) continue;
+                if (rowY < panelTop + 42 || rowY > panelBottom - 16) continue;
 
                 ScoreboardDataS2CPacket.Entry entry = scores.get(i);
 
-                int rankColor = i < 3 ? 0xFFFFD700 : 0xFFFFFF;
-                int bgColor = i % 2 == 0 ? 0xFF2A2A4A : 0xFF222244;
-                g.fill(panelLeft + 4, rowY, panelRight - 4, rowY + ROW_HEIGHT - 2, bgColor);
+                int rankColor = i == 0 ? SRETheme.GILT : (i == 1 ? 0xFFD9E1EE : (i == 2 ? 0xFFE09F67 : SRETheme.IVORY));
+                UiSurface.card(g, panelLeft + 6, rowY, PANEL_WIDTH - 14, ROW_HEIGHT - 2,
+                        i % 2 == 0 ? SRETheme.CARD_BG : SRETheme.SURFACE_BOTTOM_ALT,
+                        i < 3 ? SRETheme.withAlpha(rankColor, 0.65F) : SRETheme.CARD_BORDER,
+                        UiSurface.RADIUS_CHIP);
 
-                g.drawString(this.font, String.valueOf(i + 1), panelLeft + 10, rowY + 6, rankColor);
-                g.drawString(this.font, entry.playerName(), panelLeft + 32, rowY + 6, 0xFFFFFF);
-                g.drawString(this.font, String.valueOf(entry.score()), panelRight - 78, rowY + 6, 0x55FF55);
+                g.drawString(this.font, String.valueOf(i + 1), panelLeft + 12, rowY + 6, rankColor, false);
+                g.drawString(this.font, entry.playerName(), panelLeft + 32, rowY + 6, SRETheme.IVORY, false);
+                g.drawString(this.font, String.valueOf(entry.score()), panelRight - 78, rowY + 6, SRETheme.GREEN, false);
                 g.drawString(this.font, DATE_FORMAT.format(new Date(entry.timestamp())),
-                        panelRight - 138, rowY + 6, 0x888888);
+                        panelRight - 138, rowY + 6, SRETheme.MUTED, false);
             }
         }
 
-        // 滚动条
         if (maxScroll > 0) {
-            int scrollBarX = panelRight - 8;
-            int scrollBarH = panelBottom - panelTop - 40;
-            int thumbH = Math.max(16, (int) ((float) (VISIBLE_ROWS * ROW_HEIGHT)
+            int scrollBarX = panelRight - 9;
+            int scrollBarH = panelBottom - panelTop - 52;
+            int thumbH = Math.max(18, (int) ((float) (VISIBLE_ROWS * ROW_HEIGHT)
                     / (scores.size() * ROW_HEIGHT) * scrollBarH));
-            int thumbY = panelTop + 36 + (int) ((float) scrollOffset / maxScroll * (scrollBarH - thumbH));
-            g.fill(scrollBarX, panelTop + 36, scrollBarX + 4, panelTop + 36 + scrollBarH, 0xFF1A1A2E);
-            g.fill(scrollBarX, thumbY, scrollBarX + 4, thumbY + thumbH, 0xFF6A8BAA);
+            int thumbY = panelTop + 44 + (int) ((float) scrollOffset / maxScroll * (scrollBarH - thumbH));
+            UiSurface.scrollbar(g, scrollBarX, panelTop + 44, scrollBarH, thumbY, thumbH, false);
         }
 
-        // 底部提示
         g.drawCenteredString(this.font,
                 Component.translatable("screen.noellesroles.scoreboard.close_hint"),
-                centerX, panelBottom + 8, 0x666666);
+                centerX, panelBottom + 8, SRETheme.MUTED);
     }
 
     @Override

@@ -204,7 +204,7 @@ public class CardLimitConfigScreen extends Screen {
     }
 
     private Component toggleLabel() {
-        return Component.literal(limitEnabled ? "§a● 已开启每日上限" : "§7○ 已关闭（全天不限）");
+        return Component.literal(limitEnabled ? "§a已开启每日上限" : "§7已关闭（全天不限）");
     }
 
     private void adjustSelfLimit(int delta) {
@@ -307,7 +307,7 @@ public class CardLimitConfigScreen extends Screen {
 
         LobbySubscreenRenderer.divider(g, panelX + 10, panelY + panelH - 32, panelW - 20);
         if (System.currentTimeMillis() < statusToastUntil && !statusToast.isEmpty()) {
-            g.drawString(font, statusToast, panelX + 154, panelY + panelH - 20, 0xFF55FF55, false);
+            g.drawString(font, statusToast, panelX + 154, panelY + panelH - 20, io.wifi.starrailexpress.client.ui.SRETheme.GREEN, false);
         }
 
         super.render(g, mouseX, mouseY, partialTick);

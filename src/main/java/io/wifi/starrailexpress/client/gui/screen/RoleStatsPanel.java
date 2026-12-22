@@ -5,6 +5,9 @@ import com.mojang.blaze3d.systems.RenderSystem;
 import io.wifi.starrailexpress.SRE;
 import io.wifi.starrailexpress.api.SRERole;
 import io.wifi.starrailexpress.api.replay.ReplayDisplayUtils;
+import io.wifi.starrailexpress.client.ui.RoleFlagRenderer;
+import io.wifi.starrailexpress.client.ui.SRETheme;
+import io.wifi.starrailexpress.client.ui.UiSurface;
 import io.wifi.starrailexpress.stats.PlayerStats;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.Font;
@@ -102,18 +105,14 @@ public class RoleStatsPanel extends AbstractWidget {
         // setVisible() 已通过 super.setVisible() 正确设置 AbstractWidget.visible，
         // 因此这里的 visible 判断由 AbstractWidget.render() 外层保证，renderWidget 无需重复检查。
         drawPanelBg(g, getX(), getY(), getWidth(), getHeight());
-        g.drawString(Minecraft.getInstance().font,
-                Component.translatable("screen." + SRE.MOD_ID + ".player_stats.role_stats")
-                        .withStyle(s -> s.withBold(true)),
-                getX() + 10, getY() + 10, 0xFFFFFFFF);
+        UiSurface.sectionTitle(g, Minecraft.getInstance().font, getX() + 10, getY() + 10, getWidth() - 20,
+                Component.translatable("screen." + SRE.MOD_ID + ".player_stats.role_stats"), SRETheme.GOLD);
         for (Renderable r : renderables)
             r.render(g, mx, my, delta);
     }
 
     private void drawPanelBg(GuiGraphics g, int x, int y, int w, int h) {
-        g.fillGradient(x, y, x + w, y + h, 0xD80C1020, 0xD8101828);
-        g.renderOutline(x, y, w, h, 0xFF1E3060);
-        g.fill(x + 1, y + 1, x + w - 1, y + 2, 0x22FFFFFF);
+        UiSurface.obsidianPanel(g, x, y, w, h, SRETheme.GOLD, 1.0F);
     }
 
     // Fix 3 (续): setVisible 通过 super.setVisible 正确更新 AbstractWidget.visible，
@@ -315,41 +314,23 @@ public class RoleStatsPanel extends AbstractWidget {
 
         private void drawScrollbar(GuiGraphics g, int x, int y, int h,
                 int thumbY, int thumbH, boolean highlighted) {
-            g.fill(x, y, x + SCROLLBAR_W, y + h, 0xFF111828);
-            g.fill(x + 1, y + 1, x + SCROLLBAR_W - 1, y + h - 1, 0x55334466);
-            g.fill(x, thumbY, x + SCROLLBAR_W, thumbY + thumbH,
-                    highlighted ? 0xFF8899CC : 0xFF556699);
-            g.fill(x + 1, thumbY + 1, x + SCROLLBAR_W - 1, thumbY + thumbH - 1,
-                    highlighted ? 0xFFAABBEE : 0xFF7788BB);
+            UiSurface.scrollbar(g, x, y, h, thumbY, thumbH, highlighted);
         }
 
         private void drawRoleCard(GuiGraphics g, SRERole role, PlayerStats.RoleStats rs,
                 int x, int y, int w, int h, boolean hover, boolean selected) {
-            int color = role.getColor() | 0xFF000000;
-            int bg = selected ? 0xFF2A3A5A
-                    : hover ? blendColors(0xFF1A1F2E, color, 0.3f) : 0xFF1A1F2E;
-            g.fill(x, y, x + w, y + h, bg);
-            g.renderOutline(x, y, w, h,
-                    selected ? color : (hover ? blendColors(color, 0xFFFFFFFF, 0.3f) : 0xFF2A2F3F));
+            int color = role.getColor() != 0 ? (role.getColor() | 0xFF000000) : SRETheme.GOLD;
+            UiSurface.controlCard(g, x, y, w, h - 2, hover ? 0.9F : 0.0F, selected, true, color, 1.0F);
 
-            ResourceLocation icon = getTypeIcon(role);
-            if (icon != null) {
-                RenderSystem.enableBlend();
-                // Fix 5: 用 64x64 的贴图尺寸（sprite 实际宽高填入后两个参数），
-                // 避免传入和贴图不符的尺寸导致 UV 错位。
-                // 若贴图确实是 30×30 则保留原值；此处以常见 Minecraft sprite 64×64 为例。
-                g.blit(icon, x + 5, y + 5, 0, 0, 30, 30, 30, 30);
-                RenderSystem.disableBlend();
-            } else {
-                g.fill(x + 5, y + 5, x + 35, y + 35, 0xFF333333);
-            }
+            RoleFlagRenderer.drawFramedFlag(g, RoleFlagRenderer.resolveRoleSprite(role),
+                    x + 8, y + (h - 2 - 21) / 2, 1, color, 1.0F, false);
 
             Component name = ReplayDisplayUtils.getRoleDisplayName(role.identifier().toString());
-            g.drawString(Minecraft.getInstance().font, name, x + 40, y + 6, role.getColor());
-            g.drawString(Minecraft.getInstance().font, getRoleTypeDisplay(role), x + 40, y + 18, 0xFFAAAAAA);
+            g.drawString(Minecraft.getInstance().font, name, x + 36, y + 5, color, false);
+            g.drawString(Minecraft.getInstance().font, getRoleTypeDisplay(role), x + 36, y + 16, SRETheme.MUTED, false);
             if (rs != null) {
                 String brief = "场次: " + rs.getTimesPlayed() + "  胜场: " + rs.getWinsAsRole();
-                g.drawString(Minecraft.getInstance().font, brief, x + 40, y + 28, 0xFFCCCCCC);
+                g.drawString(Minecraft.getInstance().font, brief, x + 36, y + 26, SRETheme.BODY, false);
             }
         }
 
@@ -484,15 +465,22 @@ public class RoleStatsPanel extends AbstractWidget {
             g.enableScissor(getX() + 1, getY() + 1,
                     getX() + getWidth() - SCROLLBAR_W - 2, getY() + getHeight() - 1);
 
-            int contentX = getX() + 10;
-            // contentY 不含 scrollY 偏移，绘制时每行单独减去 scrollY，
-            // 这样 contentY 最终值可准确反映内容总高度。
+            int contentX = getX() + 12;
             int contentY = getY() + 10;
+            int accent = role.getColor() != 0 ? (role.getColor() | 0xFF000000) : SRETheme.GOLD;
+
+            RoleFlagRenderer.drawFramedFlag(g, RoleFlagRenderer.resolveRoleSprite(role),
+                    contentX, contentY - scrollY, 2, accent, 1.0F, false);
 
             Component name = ReplayDisplayUtils.getRoleDisplayName(role.identifier().toString()).copy()
                     .withStyle(s -> s.withBold(true));
-            g.drawString(font, name, contentX, contentY - scrollY, role.getColor());
-            contentY += lineH + 4;
+            g.drawString(font, name, contentX + 42, contentY + 4 - scrollY, accent, true);
+            double winRateHead = roleStats.getTimesPlayed() > 0
+                    ? (double) roleStats.getWinsAsRole() / roleStats.getTimesPlayed() * 100
+                    : 0;
+            UiSurface.progressRail(g, contentX + 42, contentY + 20 - scrollY,
+                    Math.max(60, getWidth() - 74), 6, (float) (winRateHead / 100.0), accent);
+            contentY += 46;
 
             drawStatLine(g, font, contentX, contentY - scrollY,
                     "screen." + SRE.MOD_ID + ".player_stats.times_played",
@@ -515,12 +503,9 @@ public class RoleStatsPanel extends AbstractWidget {
                     roleStats.getDeathsAsRole());
             contentY += lineH;
 
-            double winRate = roleStats.getTimesPlayed() > 0
-                    ? (double) roleStats.getWinsAsRole() / roleStats.getTimesPlayed() * 100
-                    : 0;
             drawStatLine(g, font, contentX, contentY - scrollY,
                     "screen." + SRE.MOD_ID + ".player_stats.win_rate_short",
-                    String.format("%.2f%%", winRate));
+                    String.format("%.2f%%", winRateHead));
             contentY += lineH;
 
             g.disableScissor();
@@ -547,23 +532,16 @@ public class RoleStatsPanel extends AbstractWidget {
             boolean hl = draggingScroll
                     || (mx >= sbX && mx <= sbX + SCROLLBAR_W
                             && my >= thumbY && my <= thumbY + thumbH);
-            g.fill(sbX, getY(), sbX + SCROLLBAR_W, getY() + sbH, 0xFF111828);
-            g.fill(sbX + 1, getY() + 1, sbX + SCROLLBAR_W - 1, getY() + sbH - 1, 0x55334466);
-            g.fill(sbX, thumbY, sbX + SCROLLBAR_W, thumbY + thumbH,
-                    hl ? 0xFF8899CC : 0xFF556699);
-            g.fill(sbX + 1, thumbY + 1, sbX + SCROLLBAR_W - 1, thumbY + thumbH - 1,
-                    hl ? 0xFFAABBEE : 0xFF7788BB);
+            UiSurface.scrollbar(g, sbX, getY(), sbH, thumbY, thumbH, hl);
         }
 
         private void drawStatLine(GuiGraphics g, Font font, int x, int y, String key, Object val) {
-            g.drawString(font, Component.translatable(key), x, y, 0xFFAAAAAA);
-            g.drawString(font, Component.literal(String.valueOf(val)), x + 120, y, 0xFFFFDD88);
+            g.drawString(font, Component.translatable(key), x, y, SRETheme.MUTED, false);
+            g.drawString(font, Component.literal(String.valueOf(val)), x + 120, y, SRETheme.GILT, false);
         }
 
         private void drawPanelBg(GuiGraphics g, int x, int y, int w, int h) {
-            g.fillGradient(x, y, x + w, y + h, 0xD80C1020, 0xD8101828);
-            g.renderOutline(x, y, w, h, 0xFF1E3060);
-            g.fill(x + 1, y + 1, x + w - 1, y + 2, 0x22FFFFFF);
+            UiSurface.obsidianPanel(g, x, y, w, h, SRETheme.GOLD, 1.0F);
         }
 
         @Override

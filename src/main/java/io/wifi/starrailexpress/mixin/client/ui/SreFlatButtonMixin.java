@@ -95,15 +95,19 @@ public abstract class SreFlatButtonMixin extends AbstractWidget {
             return false;
         }
         String name = screen.getClass().getName();
-        if (name.startsWith("io.wifi.starrailexpress.client.gui.screen.ingame.")
-                || name.equals("net.exmo.sre.loading.StarRailExpressTitleScreen")
-                || name.equals("io.wifi.starrailexpress.content.mail.MailboxScreen")
+        // 仅跳过保留原主题的界面（主标题 / Endfield 大厅圆盘 / 复古车票开箱商店仓库 / 对局背包）
+        if (name.equals("net.exmo.sre.loading.StarRailExpressTitleScreen")
+                || name.equals("io.wifi.starrailexpress.client.gui.screen.ingame.MenuHubScreen")
+                || name.equals("io.wifi.starrailexpress.client.gui.screen.ingame.RoleCardScreen")
+                || name.equals("io.wifi.starrailexpress.client.gui.screen.ingame.ShopScreen")
+                || name.equals("io.wifi.starrailexpress.client.gui.screen.ingame.LimitedInventoryScreen")
+                || name.equals("io.wifi.starrailexpress.client.gui.screen.ingame.LimitedHandledScreen")
                 || name.equals("org.agmas.noellesroles.client.screen.CS2WarehouseScreen")
+                || name.equals("org.agmas.noellesroles.client.screen.CS2CaseOpeningScreen")
+                || name.equals("org.agmas.noellesroles.client.screen.CS2OpenCountScreen")
                 || name.equals("org.agmas.noellesroles.client.screen.CS2ShopScreen")
                 || name.equals("org.agmas.noellesroles.client.screen.CS2BoxPreviewScreen")
                 || name.equals("org.agmas.noellesroles.client.screen.CS2BatchOpeningScreen")
-                || name.equals("org.agmas.noellesroles.client.screen.LootMultiScreen")
-                || name.equals("org.agmas.noellesroles.client.screen.LootScreen")
                 || name.equals("org.agmas.noellesroles.client.screen.SelfSelectCardScreen")
                 || name.equals("org.agmas.noellesroles.client.screen.SkinPreviewScreen")) {
             return false;

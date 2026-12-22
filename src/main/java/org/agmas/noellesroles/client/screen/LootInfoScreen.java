@@ -5,6 +5,8 @@ import io.wifi.starrailexpress.client.gui.endfield.menu.animation.PageTransition
 import net.exmo.sre.EXSREClient;
 import net.exmo.sre.loading.FrameAnimationRenderer;
 import net.fabricmc.fabric.api.client.networking.v1.ClientPlayNetworking;
+import io.wifi.starrailexpress.client.ui.SRETheme;
+import io.wifi.starrailexpress.client.ui.UiSurface;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.client.gui.components.AbstractButton;
@@ -721,15 +723,10 @@ public class LootInfoScreen extends AbstractPixelScreen {
             ) {
                 @Override
                 protected void renderWidget(GuiGraphics guiGraphics, int i, int j, float f) {
-                    int bg = !this.active ? 0x66304052 : (this.isHovered() ? 0xFFE3C48C : 0xFF243547);
-                    int border = this.isHovered() ? 0xFFF7E7BE : 0xFF8D734A;
-                    int textColor = !this.active ? 0x88F0E8D7 : (this.isHovered() ? 0xFF1D2734 : 0xFFF0E8D7);
-                    // 方框底衬 + 四边描边
-                    guiGraphics.fill(getX(), getY(), getX() + getWidth(), getY() + getHeight(), bg);
-                    guiGraphics.fill(getX(), getY(), getX() + getWidth(), getY() + 1, border);
-                    guiGraphics.fill(getX(), getY() + getHeight() - 1, getX() + getWidth(), getY() + getHeight(), border);
-                    guiGraphics.fill(getX(), getY(), getX() + 1, getY() + getHeight(), border);
-                    guiGraphics.fill(getX() + getWidth() - 1, getY(), getX() + getWidth(), getY() + getHeight(), border);
+                    boolean hovered = this.active && this.isHovered();
+                    UiSurface.controlCard(guiGraphics, getX(), getY(), getWidth(), getHeight(),
+                            hovered ? 1.0F : 0.0F, false, this.active, SRETheme.GOLD, this.alpha);
+                    int textColor = !this.active ? SRETheme.MUTED : (hovered ? SRETheme.GILT : SRETheme.IVORY);
                     guiGraphics.drawString(font, buyChanceLabel,
                             getX() + (getWidth() - font.width(buyChanceLabel)) / 2,
                             getY() + (getHeight() - font.lineHeight) / 2 + 1,
@@ -996,14 +993,11 @@ public class LootInfoScreen extends AbstractPixelScreen {
         int h = font.lineHeight + 14;
         int x = centerX - w / 2;
         int y = layoutMetrics != null ? Math.max(6, layoutMetrics.topY - h - 8) : 6;
-        // 底 + 四边描边
-        guiGraphics.fill(x, y, x + w, y + h, alpha | 0x202B39);
-        guiGraphics.fill(x, y, x + w, y + 1, alpha | 0xD0B27A);
-        guiGraphics.fill(x, y + h - 1, x + w, y + h, alpha | 0xD0B27A);
-        guiGraphics.fill(x, y, x + 1, y + h, alpha | 0xD0B27A);
-        guiGraphics.fill(x + w - 1, y, x + w, y + h, alpha | 0xD0B27A);
+        // 曜石黄铜提示框
+        float fade = Mth.clamp(remain / 500.0F, 0.0F, 1.0F);
+        UiSurface.obsidianPanel(guiGraphics, x, y, w, h, SRETheme.GOLD, fade);
         guiGraphics.drawString(font, text, x + (w - font.width(text)) / 2,
-                y + (h - font.lineHeight) / 2 + 1, alpha | 0xFFF0E8D7, false);
+                y + (h - font.lineHeight) / 2 + 1, SRETheme.withAlpha(SRETheme.IVORY, fade), false);
     }
 
     public int getCoinNumber() {
@@ -1019,24 +1013,24 @@ public class LootInfoScreen extends AbstractPixelScreen {
         this.lotteryChance = lotteryChance;
     }
 
-    private static final Color poolBtnBgColor = new Color(0xFF202B39, true);
-    private static final Color sketchBgColor = new Color(0xFFF3EAD9, true);
-    private static final Color actionBarBgColor = new Color(0xFF2C3646, true);
-    private static final Color actionBarLineColor = new Color(0xFFD0B27A, true);
-    private static final Color panelDividerColor = new Color(0xFFB69A68, true);
-    private static final Color buttonIdleColor = new Color(0xFF243547, true);
-    private static final Color buttonHoverColor = new Color(0xFF31465E, true);
-    private static final Color buttonPressedColor = new Color(0xFF172433, true);
-    private static final Color buttonBorderColor = new Color(0xFF8D734A, true);
-    private static final Color selectedIdleColor = new Color(0xFFD7B47A, true);
-    private static final Color selectedHoverColor = new Color(0xFFE3C48C, true);
-    private static final Color selectedPressedColor = new Color(0xFFC29C63, true);
-    private static final Color selectedBorderColor = new Color(0xFFF7E7BE, true);
-    private static final Color buttonTextColor = new Color(0xFFF0E8D7, true);
-    private static final Color selectedTextColor = new Color(0xFF1D2734, true);
-    private static final Color sidebarScrollAreaColor = new Color(0x88304052, true);
-    private static final Color sidebarScrollTrackColor = new Color(0x55263645, true);
-    private static final Color sidebarScrollThumbColor = new Color(0xCCDEC08A, true);
+    private static final Color poolBtnBgColor = new Color(SRETheme.SURFACE_TOP, true);
+    private static final Color sketchBgColor = new Color(SRETheme.OBSIDIAN, true);
+    private static final Color actionBarBgColor = new Color(SRETheme.SURFACE_BOTTOM, true);
+    private static final Color actionBarLineColor = new Color(SRETheme.GOLD, true);
+    private static final Color panelDividerColor = new Color(SRETheme.BORDER, true);
+    private static final Color buttonIdleColor = new Color(SRETheme.CARD_BG_TOP, true);
+    private static final Color buttonHoverColor = new Color(SRETheme.CARD_BG_HOVER, true);
+    private static final Color buttonPressedColor = new Color(SRETheme.OBSIDIAN_DEEP, true);
+    private static final Color buttonBorderColor = new Color(SRETheme.BORDER, true);
+    private static final Color selectedIdleColor = new Color(SRETheme.GOLD, true);
+    private static final Color selectedHoverColor = new Color(SRETheme.GILT, true);
+    private static final Color selectedPressedColor = new Color(SRETheme.GOLD_DIM, true);
+    private static final Color selectedBorderColor = new Color(SRETheme.GILT, true);
+    private static final Color buttonTextColor = new Color(SRETheme.IVORY, true);
+    private static final Color selectedTextColor = new Color(SRETheme.OBSIDIAN_DEEP, true);
+    private static final Color sidebarScrollAreaColor = new Color(0x8814121A, true);
+    private static final Color sidebarScrollTrackColor = new Color(SRETheme.SCROLL_TRACK, true);
+    private static final Color sidebarScrollThumbColor = new Color(SRETheme.SCROLL_THUMB_LIGHT, true);
     private static final int BASE_SKETCH_WIDTH = 320;
     private static final int BASE_SKETCH_HEIGHT = 180;
     private static final int BASE_POOL_BUTTON_HEIGHT = (int) (40);

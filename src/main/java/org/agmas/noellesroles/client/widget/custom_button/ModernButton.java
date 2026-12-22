@@ -1,5 +1,7 @@
 package org.agmas.noellesroles.client.widget.custom_button;
 
+import io.wifi.starrailexpress.client.ui.SRETheme;
+import io.wifi.starrailexpress.client.ui.UiSurface;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.network.chat.Component;
@@ -60,9 +62,11 @@ public class ModernButton extends net.minecraft.client.gui.components.Button {
     // 字段
     // ══════════════════════════════════════════════════════════════════
 
-    private static final int DEFAULT_ACCENT = 0xFF5577CC;
-    private static final int BAR_THICKNESS = 3;
-    private static final int BAR_GLOW = 4;
+    private static final int DEFAULT_ACCENT = SRETheme.GOLD;
+    private static final int LEGACY_BLUE_ACCENT = 0xFF5577CC;
+    private static final int LEGACY_DIM_BLUE = 0xFF2B3A55;
+    private static final int BAR_THICKNESS = 2;
+    private static final int BAR_GLOW = 3;
     /** 单侧色条（实色 + 光晕）占用的总像素宽/高 */
     private static final int BAR_INSET = BAR_THICKNESS + BAR_GLOW;
 
@@ -81,7 +85,7 @@ public class ModernButton extends net.minecraft.client.gui.components.Button {
             int accentColor,
             Set<AccentSide> accentSides) {
         super(x, y, w, h, label, onPress, narration);
-        this.accentColor = accentColor;
+        this.accentColor = remapLegacyAccent(accentColor);
         this.accentSides = accentSides.isEmpty()
                 ? Collections.emptySet()
                 : Collections.unmodifiableSet(EnumSet.copyOf(accentSides));
@@ -174,55 +178,45 @@ public class ModernButton extends net.minecraft.client.gui.components.Button {
         hoverAnim = Mth.lerp(0.30f, hoverAnim, hovered ? 1f : 0f);
 
         final int x = getX(), y = getY(), w = getWidth(), h = getHeight();
+        boolean highlighted = accentColor != SRETheme.BORDER && accentColor != SRETheme.GOLD_DIM && !accentSides.isEmpty();
 
-        // ── 1. 外边框 ────────────────────────────────────────────────
-        int borderColor = pressed
-                ? 0xFF8899DD
-                : blendColors(0xFF2A3060, 0xFF6688EE, hoverAnim);
-        g.fill(x, y, x + w, y + h, borderColor);
+        UiSurface.controlCard(g, x, y, w, h,
+                pressed ? 1.0f : hoverAnim,
+                pressed,
+                isActive(),
+                accentColor == SRETheme.BORDER ? SRETheme.GOLD : accentColor,
+                this.alpha);
 
-        // ── 2. 渐变背景 ──────────────────────────────────────────────
-        int bgL, bgR;
-        if (!isActive()) {
-            bgL = bgR = 0xFF0D1020;
-        } else if (pressed) {
-            bgL = blendColors(0xFF141828, 0xFF223380, hoverAnim);
-            bgR = blendColors(0xFF0E1020, 0xFF162060, hoverAnim);
-        } else {
-            bgL = blendColors(0xFF141828, 0xFF1E2E68, hoverAnim);
-            bgR = blendColors(0xFF0E1020, 0xFF162050, hoverAnim);
-        }
-        g.fillGradient(x + 1, y + 1, x + w - 1, y + h - 1, bgL, bgR);
-
-        // ── 3. 顶部高光条 ─────────────────────────────────────────────
-        int topAlpha = pressed ? 0x44 : (int) (0x10 + (0x25 - 0x10) * hoverAnim);
-        g.fill(x + 1, y + 1, x + w - 1, y + 2, (topAlpha << 24) | 0xFFFFFF);
-
-        // ── 4. 色条（叠加在背景上，按各自方向绘制）──────────────────
-        if (isActive() && !accentSides.isEmpty()) {
+        // ── 色条（保留方向语义，采用鎏金/语义色细轨）──────────────────
+        if (isActive() && !accentSides.isEmpty() && highlighted) {
             for (AccentSide side : accentSides) {
                 renderAccentBar(g, x, y, w, h, side);
             }
         }
 
-        // ── 5. 文字（居中于扣除色条后的剩余内容区）──────────────────
+        // ── 文字（居中于扣除色条后的剩余内容区）──────────────────────
         int textColor;
         if (!isActive()) {
-            textColor = 0xFF555566;
+            textColor = SRETheme.MUTED;
         } else if (pressed) {
-            textColor = accentColor | 0xFF000000;
+            textColor = SRETheme.GILT;
         } else {
-            textColor = blendColors(0xFFCCCCDD, 0xFFEEEEFF, hoverAnim);
+            textColor = SRETheme.blendColors(SRETheme.IVORY, SRETheme.GILT, hoverAnim);
         }
         int[] tc = getTextCenter(x, y, w, h);
         g.drawCenteredString(Minecraft.getInstance().font,
-                getMessage(), tc[0], tc[1], textColor);
+                getMessage(), tc[0], tc[1], SRETheme.withAlpha(textColor, this.alpha));
+    }
 
-        // ── 6. 焦点时右侧指示竖条 ────────────────────────────────────
-        // if (isFocused() && isActive()) {
-        // int indColor = blendColors(accentColor, 0xFFFFFFFF, 0.7f);
-        // g.fill(x + w - 4, y + 3, x + w - 1, y + h - 3, indColor);
-        // }
+    private static int remapLegacyAccent(int color) {
+        int rgb = color & 0x00FFFFFF;
+        if (rgb == (LEGACY_BLUE_ACCENT & 0x00FFFFFF) || rgb == 0x3AA6FF) {
+            return SRETheme.GOLD;
+        }
+        if (rgb == (LEGACY_DIM_BLUE & 0x00FFFFFF) || rgb == 0x2A3060) {
+            return SRETheme.BORDER;
+        }
+        return color;
     }
 
     /**

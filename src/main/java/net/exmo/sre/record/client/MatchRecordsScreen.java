@@ -1,6 +1,8 @@
 package net.exmo.sre.record.client;
 
 import io.wifi.starrailexpress.api.replay.ReplayDisplayUtils;
+import io.wifi.starrailexpress.client.ui.SRETheme;
+import io.wifi.starrailexpress.client.ui.UiSurface;
 import net.exmo.sre.record.MatchRecord;
 import net.minecraft.ChatFormatting;
 import net.minecraft.client.gui.GuiGraphics;
@@ -38,14 +40,14 @@ public class MatchRecordsScreen extends Screen {
     private static final int SCROLL_MIN_THUMB = 20;
     private static final int BANNER_H = 26;
 
-    // ── 调色板 ──
-    private static final int PANEL_BG_TOP = 0xD81A1008;
-    private static final int PANEL_BG_BOTTOM = 0xD820140A;
-    private static final int PANEL_BORDER = 0xFF8B6914;
-    private static final int GOLD = 0xFFD4AF37;
-    private static final int GOLD_DIM = 0xFFB8960C;
-    private static final int CREAM = 0xFFF5E8C8;
-    private static final int TAN = 0xFF9E8B6E;
+    // ── 调色板（月夜列车 · 曜石黄铜体系）──
+    private static final int PANEL_BG_TOP = SRETheme.SURFACE_TOP;
+    private static final int PANEL_BG_BOTTOM = SRETheme.SURFACE_BOTTOM;
+    private static final int PANEL_BORDER = SRETheme.BORDER;
+    private static final int GOLD = SRETheme.GILT;
+    private static final int GOLD_DIM = SRETheme.GOLD;
+    private static final int CREAM = SRETheme.IVORY;
+    private static final int TAN = SRETheme.MUTED;
 
     // 阵营展示顺序（好人→治安官→中立→中立偏杀→杀手→未知）
     private static final int[] FACTION_ORDER = { 1, 5, 2, 3, 4, 0 };
@@ -329,15 +331,20 @@ public class MatchRecordsScreen extends Screen {
     // ══════════════════════════════════════════════════════════════════
 
     @Override
+    public void renderBackground(GuiGraphics g, int mouseX, int mouseY, float partialTick) {
+    }
+
+    @Override
     public void render(GuiGraphics g, int mouseX, int mouseY, float partialTick) {
+        UiSurface.backdrop(g, width, height);
         super.render(g, mouseX, mouseY, partialTick);
         renderLeftPanel(g, mouseX, mouseY);
         renderRightPanel(g, mouseX, mouseY);
 
-        g.fillGradient(0, 0, width, panelY - 8, 0xBB000000, 0x00000000);
-        g.drawCenteredString(font, title, width / 2, 8, CREAM);
-        g.drawCenteredString(font, Component.translatable("screen.sre.records.hint").withStyle(ChatFormatting.GRAY),
-                width / 2, height - 24, TAN);
+        g.drawCenteredString(font, title, width / 2, 12, SRETheme.TITLE);
+        UiSurface.brassRailDivider(g, width / 2 - 140, 28, 280, SRETheme.GOLD, 0.85F);
+        g.drawCenteredString(font, Component.translatable("screen.sre.records.hint"),
+                width / 2, height - 22, TAN);
     }
 
     private void renderLeftPanel(GuiGraphics g, int mouseX, int mouseY) {
@@ -378,25 +385,17 @@ public class MatchRecordsScreen extends Screen {
     }
 
     private void renderPlaceholder(GuiGraphics g, int x, int y, int w) {
-        g.fill(x, y, x + w, y + CARD_H, 0xFF5A4530);
-        g.fillGradient(x + 1, y + 1, x + w - 1, y + CARD_H - 1, 0xFF150D06, 0xFF0E0804);
-        g.drawCenteredString(font, Component.translatable("screen.sre.records.loading_row")
-                .withStyle(ChatFormatting.DARK_GRAY), x + w / 2, y + (CARD_H - font.lineHeight) / 2, TAN);
+        UiSurface.card(g, x, y, w, CARD_H, SRETheme.CARD_BG, SRETheme.CARD_BORDER, UiSurface.RADIUS_ROW);
+        g.drawCenteredString(font, Component.translatable("screen.sre.records.loading_row"),
+                x + w / 2, y + (CARD_H - font.lineHeight) / 2, TAN);
     }
 
     private void renderCard(GuiGraphics g, MatchRecord.Summary summary, int x, int y, int w, int h,
             boolean hovered, boolean selected) {
-        int outerBorder = selected ? GOLD : (hovered ? 0xFFC9A84C : 0xFF5A4530);
-        g.fill(x, y, x + w, y + h, outerBorder);
-        int bgL = selected ? 0xFF5A4520 : (hovered ? 0xFF2A1C0E : 0xFF1A1008);
-        int bgR = selected ? 0xFF3A2A10 : (hovered ? 0xFF1C1206 : 0xFF120A04);
-        g.fillGradient(x + 1, y + 1, x + w - 1, y + h - 1, bgL, bgR);
-        g.fill(x + 1, y + 1, x + w - 1, y + 2, selected ? 0x44FFE8C0 : 0x10FFFFFF);
+        int accent = summary.winningTeam != null || summary.winningTitleJson != null ? SRETheme.GOLD : SRETheme.BORDER;
+        UiSurface.controlCard(g, x, y, w, h, hovered ? 0.9F : 0.0F, selected, true, accent, 1.0F);
 
-        int accent = summary.winningTeam != null || summary.winningTitleJson != null ? GOLD_DIM : 0xFF5A4530;
-        g.fill(x + 1, y + 1, x + 4, y + h - 1, accent);
-
-        int textX = x + 8;
+        int textX = x + 9;
         int textMaxW = w - (textX - x) - 6;
         g.drawString(font, font.plainSubstrByWidth(RecordClientUtil.formatDate(summary.createdAt), textMaxW),
                 textX, y + 5, selected ? GOLD : TAN, false);
@@ -409,24 +408,21 @@ public class MatchRecordsScreen extends Screen {
         List<FormattedCharSequence> winnerLines = font.split(winner, textMaxW);
         if (!winnerLines.isEmpty()) {
             g.drawString(font, winnerLines.get(0), textX, y + 7 + font.lineHeight,
-                    selected ? CREAM : 0xFFE8D8B0, false);
+                    selected ? CREAM : SRETheme.BODY, false);
         }
 
         Component count = Component.translatable("screen.sre.records.player_count", summary.playerCount);
-        g.drawString(font, count, x + w - font.width(count) - 6, y + (h - font.lineHeight) / 2, TAN, false);
+        g.drawString(font, count, x + w - font.width(count) - 7, y + (h - font.lineHeight) / 2, TAN, false);
     }
 
     private void renderRightPanel(GuiGraphics g, int mouseX, int mouseY) {
         drawPanelBg(g, rightX, panelY, rightW, panelH);
 
         if (selectedMatchId == null) {
-            g.drawCenteredString(font, Component.translatable("screen.sre.records.select_hint")
-                    .withStyle(ChatFormatting.GRAY), rightX + rightW / 2, panelY + panelH / 2, TAN);
+            g.drawCenteredString(font, Component.translatable("screen.sre.records.select_hint"),
+                    rightX + rightW / 2, panelY + panelH / 2, TAN);
             return;
         }
-
-        g.fillGradient(rightX + 1, panelY + 1, rightX + rightW / 2, panelY + BANNER_H, 0xCC8B6914, 0x448B6914);
-        g.fillGradient(rightX + rightW / 2, panelY + 1, rightX + rightW - 1, panelY + BANNER_H, 0x448B6914, 0x00000000);
 
         Component bannerTitle;
         if (selectedRecord != null && selectedRecord.winningTitleJson != null) {
@@ -436,14 +432,12 @@ public class MatchRecordsScreen extends Screen {
         } else {
             bannerTitle = Component.translatable("screen.sre.records.replay.title");
         }
-        g.drawString(font, bannerTitle, rightX + PANEL_PAD, panelY + (BANNER_H - font.lineHeight) / 2, CREAM, true);
-        if (selectedRecord != null) {
-            String date = RecordClientUtil.formatDate(selectedRecord.createdAt);
-            g.drawString(font, date, rightX + rightW - font.width(date) - PANEL_PAD,
-                    panelY + (BANNER_H - font.lineHeight) / 2, 0xFFE8D8B0, true);
-        }
+        Component rightDate = selectedRecord != null
+                ? Component.literal(RecordClientUtil.formatDate(selectedRecord.createdAt))
+                : null;
+        UiSurface.brassHeader(g, font, rightX + 1, panelY + 1, rightW - 2, BANNER_H, bannerTitle, rightDate, SRETheme.GOLD);
 
-        int textX0 = rightX + PANEL_PAD;
+        int textX0 = rightX + PANEL_PAD + 2;
         int textY0 = panelY + BANNER_H + PANEL_PAD;
         int contentH = detailContentH();
         g.enableScissor(rightX + 1, textY0, rightX + rightW - SCROLL_W - 2, textY0 + contentH);
@@ -451,7 +445,7 @@ public class MatchRecordsScreen extends Screen {
         int lineY = textY0 - detailScrollOffset;
         for (FormattedCharSequence line : detailLines) {
             if (lineY + lineH > textY0 && lineY < textY0 + contentH) {
-                g.drawString(font, line, textX0, lineY, 0xFFE6ECF5, false);
+                g.drawString(font, line, textX0, lineY, SRETheme.IVORY, false);
             }
             lineY += lineH;
         }
@@ -463,15 +457,11 @@ public class MatchRecordsScreen extends Screen {
     }
 
     private void drawPanelBg(GuiGraphics g, int x, int y, int w, int h) {
-        g.fillGradient(x, y, x + w, y + h, PANEL_BG_TOP, PANEL_BG_BOTTOM);
-        g.renderOutline(x, y, w, h, PANEL_BORDER);
-        g.fill(x + 1, y + 1, x + w - 1, y + 2, 0x22FFE8C0);
+        UiSurface.obsidianPanel(g, x, y, w, h, SRETheme.GOLD, 1.0F);
     }
 
     private void renderVScrollbar(GuiGraphics g, int x, int y, int h, int scrollOffset, int maxScroll,
             int totalContentH, int mouseX, int mouseY, boolean dragging) {
-        g.fill(x, y, x + SCROLL_W, y + h, 0xFF1A1008);
-        g.fill(x + 1, y + 1, x + SCROLL_W - 1, y + h - 1, 0x558B6914);
         if (maxScroll <= 0) {
             return;
         }
@@ -479,9 +469,7 @@ public class MatchRecordsScreen extends Screen {
         int thumbH = Math.max(SCROLL_MIN_THUMB, (int) (h * ratio));
         int thumbY = y + (int) ((h - thumbH) * ((float) scrollOffset / maxScroll));
         boolean hl = dragging || isInRect(mouseX, mouseY, x, thumbY, SCROLL_W, thumbH);
-        g.fill(x, thumbY, x + SCROLL_W, thumbY + thumbH, hl ? 0xFFC9A84C : PANEL_BORDER);
-        g.fill(x + 1, thumbY + 1, x + SCROLL_W - 1, thumbY + thumbH - 1, hl ? GOLD : GOLD_DIM);
-        g.fill(x + 1, thumbY + 1, x + SCROLL_W - 1, thumbY + 3, 0x44FFFFFF);
+        UiSurface.scrollbar(g, x, y, h, thumbY, thumbH, hl);
     }
 
     // ══════════════════════════════════════════════════════════════════

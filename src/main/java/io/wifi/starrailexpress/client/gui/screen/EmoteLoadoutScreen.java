@@ -1,6 +1,8 @@
 package io.wifi.starrailexpress.client.gui.screen;
 
 import io.wifi.starrailexpress.client.emote.EmoteLoadout;
+import io.wifi.starrailexpress.client.ui.SRETheme;
+import io.wifi.starrailexpress.client.ui.UiSurface;
 import io.wifi.starrailexpress.emote.EmoteType;
 import net.fabricmc.api.EnvType;
 import net.fabricmc.api.Environment;
@@ -73,74 +75,77 @@ public class EmoteLoadoutScreen extends Screen {
     }
 
     @Override
+    public void renderBackground(GuiGraphics guiGraphics, int mouseX, int mouseY, float partialTick) {
+    }
+
+    @Override
     public void render(GuiGraphics guiGraphics, int mouseX, int mouseY, float partialTick) {
-        renderBackground(guiGraphics, mouseX, mouseY, partialTick);
-        super.render(guiGraphics, mouseX, mouseY, partialTick);
+        UiSurface.backdrop(guiGraphics, this.width, this.height);
 
         int centerX = this.width / 2;
-        guiGraphics.drawCenteredString(this.font, this.title, centerX, 16, 0xFFD8D8E8);
+        int slotsWidth = EmoteLoadout.SLOT_COUNT * (SLOT_SIZE + SLOT_GAP) - SLOT_GAP;
+        EmoteType[] all = EmoteType.values();
+        int listWidth = all.length * (SLOT_SIZE + SLOT_GAP) - SLOT_GAP;
+        int frameW = Math.min(this.width - 24, Math.max(slotsWidth, listWidth) + 44);
+        int frameX = centerX - frameW / 2;
+        int frameY = 10;
+        int frameH = Math.max(196, this.height - 52);
+        UiSurface.obsidianPanel(guiGraphics, frameX, frameY, frameW, frameH, SRETheme.GOLD, 1.0F);
+
+        super.render(guiGraphics, mouseX, mouseY, partialTick);
+
+        guiGraphics.drawCenteredString(this.font, this.title, centerX, 18, SRETheme.TITLE);
         guiGraphics.drawCenteredString(this.font,
                 Component.translatable("screen.starrailexpress.emote_loadout.hint"),
-                centerX, 30, 0xAA9999AA);
+                centerX, 31, SRETheme.MUTED);
+        UiSurface.brassRailDivider(guiGraphics, frameX + 18, 43, frameW - 36, SRETheme.GOLD, 0.85F);
 
         hoverTarget = hitTest(mouseX, mouseY);
 
-        // 装配槽位区
-        int slotsWidth = EmoteLoadout.SLOT_COUNT * (SLOT_SIZE + SLOT_GAP) - SLOT_GAP;
         int slotsX = centerX - slotsWidth / 2;
-        int slotsY = 56;
-        guiGraphics.drawString(this.font,
-                Component.translatable("screen.starrailexpress.emote_loadout.slots"),
-                slotsX, slotsY - 12, 0xFFBBBBCC, false);
+        int slotsY = 62;
+        UiSurface.sectionTitle(guiGraphics, this.font, slotsX, slotsY - 14, slotsWidth,
+                Component.translatable("screen.starrailexpress.emote_loadout.slots"), SRETheme.GOLD);
         for (int i = 0; i < EmoteLoadout.SLOT_COUNT; i++) {
             int x = slotsX + i * (SLOT_SIZE + SLOT_GAP);
             boolean selected = selectedSlot == i;
             boolean hovered = hoverTarget == i;
-            guiGraphics.fill(x, slotsY, x + SLOT_SIZE, slotsY + SLOT_SIZE,
-                    selected ? COLOR_SLOT_SELECTED : (hovered ? 0xD8383845 : COLOR_SLOT_BG));
-            guiGraphics.renderOutline(x, slotsY, SLOT_SIZE, SLOT_SIZE,
-                    selected ? COLOR_BORDER_SELECTED : COLOR_BORDER);
+            UiSurface.controlCard(guiGraphics, x, slotsY, SLOT_SIZE, SLOT_SIZE,
+                    hovered ? 0.9F : 0.0F, selected, true, SRETheme.GOLD, 1.0F);
             EmoteType emote = EmoteLoadout.get(i);
             if (emote != null) {
                 String icon = iconOf(emote);
                 guiGraphics.drawString(this.font, icon,
                         x + SLOT_SIZE / 2 - this.font.width(icon) / 2,
-                        slotsY + SLOT_SIZE / 2 - 4, COLOR_ICON, false);
+                        slotsY + SLOT_SIZE / 2 - 4, selected ? SRETheme.GILT : SRETheme.IVORY, false);
             }
             guiGraphics.drawString(this.font, String.valueOf(i + 1),
-                    x + SLOT_SIZE - 7, slotsY + SLOT_SIZE - 10, 0x99AAAACC, false);
+                    x + SLOT_SIZE - 8, slotsY + SLOT_SIZE - 10, SRETheme.MUTED, false);
         }
 
-        // 全部表情区（默认全部解锁）
-        EmoteType[] all = EmoteType.values();
-        int listWidth = all.length * (SLOT_SIZE + SLOT_GAP) - SLOT_GAP;
         int listX = centerX - listWidth / 2;
         int listY = slotsY + SLOT_SIZE + 44;
-        guiGraphics.drawString(this.font,
-                Component.translatable("screen.starrailexpress.emote_loadout.all"),
-                listX, listY - 12, 0xFFBBBBCC, false);
+        UiSurface.sectionTitle(guiGraphics, this.font, listX, listY - 14, Math.max(120, listWidth),
+                Component.translatable("screen.starrailexpress.emote_loadout.all"), SRETheme.GOLD);
         for (int i = 0; i < all.length; i++) {
             int x = listX + i * (SLOT_SIZE + SLOT_GAP);
             boolean hovered = hoverTarget == 100 + i;
-            guiGraphics.fill(x, listY, x + SLOT_SIZE, listY + SLOT_SIZE,
-                    hovered ? 0xD8383845 : COLOR_SLOT_BG);
-            guiGraphics.renderOutline(x, listY, SLOT_SIZE, SLOT_SIZE, COLOR_BORDER);
+            UiSurface.controlCard(guiGraphics, x, listY, SLOT_SIZE, SLOT_SIZE,
+                    hovered ? 0.95F : 0.0F, false, true, SRETheme.GOLD, 1.0F);
             String icon = iconOf(all[i]);
             guiGraphics.drawString(this.font, icon,
                     x + SLOT_SIZE / 2 - this.font.width(icon) / 2,
-                    listY + SLOT_SIZE / 2 - 4, COLOR_ICON, false);
-            // 表情全名
+                    listY + SLOT_SIZE / 2 - 4, hovered ? SRETheme.GILT : SRETheme.IVORY, false);
             String name = Component.translatable(all[i].translationKey()).getString();
-            guiGraphics.drawCenteredString(this.font, name, x + SLOT_SIZE / 2, listY + SLOT_SIZE + 4, 0xFFCCCCDD);
+            guiGraphics.drawCenteredString(this.font, name, x + SLOT_SIZE / 2, listY + SLOT_SIZE + 4, SRETheme.BODY);
         }
 
-        // 悬停提示
         if (hoverTarget >= 100) {
             EmoteType emote = all[hoverTarget - 100];
             guiGraphics.drawCenteredString(this.font,
                     Component.translatable("screen.starrailexpress.emote_loadout.assign",
                             Component.translatable(emote.translationKey())),
-                    centerX, listY + SLOT_SIZE + 20, 0xFFD9B366);
+                    centerX, listY + SLOT_SIZE + 20, SRETheme.GILT);
         }
     }
 
@@ -173,7 +178,7 @@ public class EmoteLoadoutScreen extends Screen {
         int centerX = this.width / 2;
         int slotsWidth = EmoteLoadout.SLOT_COUNT * (SLOT_SIZE + SLOT_GAP) - SLOT_GAP;
         int slotsX = centerX - slotsWidth / 2;
-        int slotsY = 56;
+        int slotsY = 62;
         for (int i = 0; i < EmoteLoadout.SLOT_COUNT; i++) {
             int x = slotsX + i * (SLOT_SIZE + SLOT_GAP);
             if (mouseX >= x && mouseX < x + SLOT_SIZE && mouseY >= slotsY && mouseY < slotsY + SLOT_SIZE) {

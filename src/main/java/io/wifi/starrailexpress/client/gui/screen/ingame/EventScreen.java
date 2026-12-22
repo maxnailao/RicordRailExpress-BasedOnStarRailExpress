@@ -1,7 +1,10 @@
 package io.wifi.starrailexpress.client.gui.screen.ingame;
 
+import io.wifi.starrailexpress.client.ui.SRETheme;
+import io.wifi.starrailexpress.client.ui.UiSurface;
 import io.wifi.starrailexpress.event.EventEntry;
 import io.wifi.starrailexpress.event.client.EventClient;
+import net.exmo.sre.loading.CinemaUiBridge;
 import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.network.chat.Component;
@@ -15,10 +18,10 @@ import java.util.List;
  */
 public class EventScreen extends Screen {
 
-    private static final int HEADER_H = 18;
-    private static final int MARGIN_X = 8;
-    private static final int TOP_STRIP = 16;
-    private static final int BIG_H = 60;
+    private static final int HEADER_H = 30;
+    private static final int MARGIN_X = 16;
+    private static final int TOP_STRIP = 12;
+    private static final int BIG_H = 66;
 
     private int panelX, panelY, panelW, panelH;
     private int contentY, contentBottom;
@@ -39,13 +42,12 @@ public class EventScreen extends Screen {
     @Override
     protected void init() {
         super.init();
-        // 与公告页同款全屏算法：面板跟随屏幕尺寸
-        panelW = this.width - MARGIN_X * 2;
-        panelH = this.height - 44;
+        panelW = Math.min(680, this.width - MARGIN_X * 2);
+        panelH = Math.max(160, this.height - 56);
         panelX = (this.width - panelW) / 2;
-        panelY = (this.height - panelH) / 2 + HEADER_H;
+        panelY = (this.height - panelH) / 2 + HEADER_H / 2;
         contentY = panelY + TOP_STRIP;
-        contentBottom = panelY + panelH;
+        contentBottom = panelY + panelH - 10;
         detail = null;
         if (!EventClient.entries().isEmpty() && !EventClient.hasRequestedSync()) {
             EventClient.requestSync();
@@ -62,14 +64,14 @@ public class EventScreen extends Screen {
         this.mouseX = mouseX;
         this.mouseY = mouseY;
         hits.clear();
-        g.fillGradient(0, 0, this.width, this.height, LobbyUiTheme.BACKGROUND, 0xFF04080E);
+        UiSurface.backdrop(g, this.width, this.height);
 
         int bx = panelX + 10;
         int textX = bx + 10;
         int textW = panelW - 20;
 
-        g.fillGradient(panelX, panelY, panelX + panelW, panelY + panelH, 0xD80C1020, 0xD8101828);
-        g.renderOutline(panelX, panelY, panelW, panelH, 0xFF1E3060);
+        UiSurface.obsidianPanel(g, panelX, panelY - HEADER_H, panelW, panelH + HEADER_H, SRETheme.GOLD, 1.0F);
+        LobbySubscreenRenderer.header(g, font, panelX + 1, panelY - HEADER_H + 1, panelW - 2, "活动", "正在进行");
 
         List<EventEntry> evs = visibleEntries();
         int totalH = computeTotalH(evs);
@@ -90,7 +92,7 @@ public class EventScreen extends Screen {
             card(g, featured, textX - 10, contentY, panelW - 20, BIG_H, fIdx);
         }
 
-        int smallH = 52, gap = 6, cols = 2;
+        int smallH = 54, gap = 8, cols = 2;
         int cellW = (panelW - 20 - gap * (cols - 1)) / cols;
         int cy = contentY + (featured != null ? BIG_H + 8 : 0);
         for (int i = 0; i < evs.size(); i++) {
@@ -106,24 +108,23 @@ public class EventScreen extends Screen {
         g.pose().popPose();
         g.disableScissor();
 
-        LobbySubscreenRenderer.header(g, font, panelX, panelY - HEADER_H, panelW, "活动", "");
-        int xW = 16, xX = panelX + panelW - xW, xY = panelY - HEADER_H;
-        boolean xHov = mouseX >= xX && mouseX < xX + xW && mouseY >= xY && mouseY < xY + HEADER_H;
-        g.drawString(font, "×", xX + 4, xY + (HEADER_H - 9) / 2, xHov ? 0xFFFF6666 : 0xFF334455, false);
-        hit(xX, xY, xW, HEADER_H, -2);
+        int xW = 22, xH = 20, xX = panelX + panelW - xW - 6, xY = panelY - HEADER_H + 5;
+        boolean xHov = mouseX >= xX && mouseX < xX + xW && mouseY >= xY && mouseY < xY + xH;
+        UiSurface.controlCard(g, xX, xY, xW, xH, xHov ? 1.0F : 0.0F, false, true, SRETheme.SIGNAL, 1.0F);
+        g.drawCenteredString(font, "X", xX + xW / 2, xY + (xH - 8) / 2, xHov ? SRETheme.EMBER : SRETheme.MUTED);
+        hit(xX, xY, xW, xH, -2);
 
         int listBottom = contentY + totalH - scrollOffset;
         if (listBottom < contentBottom - 4) {
             String tip = evs.isEmpty() ? "暂无活动" : "— 没有更多活动了 —";
-            g.drawCenteredString(font, tip, panelX + panelW / 2, listBottom + 2, 0xFF556677);
+            g.drawCenteredString(font, tip, panelX + panelW / 2, listBottom + 4, SRETheme.MUTED);
         }
         if (maxScroll > 0) {
             int trackTop = contentY + 2, trackH = Math.max(1, contentBottom - trackTop - 4);
-            int page = Math.max(1, (contentBottom - contentY) / (smallH + gap));
-            int pages = Math.max(1, (totalH + (contentBottom - contentY) - 1) / (contentBottom - contentY));
-            int barH = Math.max(10, trackH * page / Math.max(page, pages));
+            int viewH = Math.max(1, contentBottom - contentY);
+            int barH = Math.max(18, trackH * viewH / Math.max(viewH, totalH));
             int barY = trackTop + (int) ((long) scrollOffset * Math.max(0, trackH - barH) / maxScroll);
-            g.fill(panelX + panelW - 4, barY, panelX + panelW - 2, barY + barH, 0xFFAECBE8);
+            UiSurface.scrollbar(g, panelX + panelW - 8, trackTop, trackH, barY, barH, false);
         }
 
         if (detail != null) renderDetail(g);
@@ -131,48 +132,48 @@ public class EventScreen extends Screen {
         super.render(g, mouseX, mouseY, pt);
     }
 
-    /** 单张卡片：有图时图片铺满整卡作背景板并压暗，所有文字加黑色阴影 */
+    /** 单张卡片：月夜曜石黄铜卡板；有图时铺图并加暗色渐变压暗，确保高对比 */
     private void card(GuiGraphics g, EventEntry e, int bx, int cy0, int w, int hh, int idx) {
-        boolean hover = mouseX >= bx && mouseX < bx + w && mouseY >= cy0 && mouseY < cy0 + hh;
+        int screenY = cy0 - scrollOffset;
+        boolean hover = detail == null && mouseX >= bx && mouseX < bx + w && mouseY >= screenY && mouseY < screenY + hh;
         boolean selected = hover || idx == selectedIdx;
-        g.fill(bx, cy0, bx + w, cy0 + hh, 0xFF14202A);
-        g.renderOutline(bx, cy0, w, hh, selected ? LobbyUiTheme.ACCENT : 0xFF1E3060);
+        int accent = e.featured() ? SRETheme.GILT : SRETheme.GOLD;
+        UiSurface.controlCard(g, bx, cy0, w, hh, hover ? 0.9F : 0.0F, idx == selectedIdx, true, accent, 1.0F);
 
-        int textX = bx + 10;
-        boolean imgBg = !e.imageId().isEmpty() && EventClient.drawImage(g, e.imageId(), bx, cy0, w, hh);
+        int textX = bx + 12;
+        g.flush();
+        boolean imgBg = !e.imageId().isEmpty() && EventClient.drawImage(g, e.imageId(), bx + 1, cy0 + 1, w - 2, hh - 2);
         if (imgBg) {
-            g.fill(bx, cy0, bx + w, cy0 + hh, 0x70000000);
+            g.fillGradient(bx + 1, cy0 + 1, bx + w - 1, cy0 + hh - 1, 0x88100E16, 0xCC0A090F);
+            g.renderOutline(bx, cy0, w, hh, selected ? SRETheme.GILT : SRETheme.BORDER);
         }
-        int tw = Math.max(50, bx + w - 10 - textX);
+        int tw = Math.max(50, bx + w - 12 - textX);
         String cd = countdown(e);
-        String title = clip(e.title(), cd.isEmpty() ? tw - 8 : tw - font.width("还剩 " + cd) - 10);
+        int cdW = cd.isEmpty() ? 0 : font.width(cd) + 14;
+        String title = clip(e.title(), cd.isEmpty() ? tw - 8 : tw - cdW - 8);
         String range = clip("时间: " + timeRange(e), tw);
         String reward = "点击查看活动详情与实际奖励: " + EventClient.displayRewards(e.rewards());
         if (hh <= 40) reward = clip("奖励: " + EventClient.displayRewards(e.rewards()), tw);
         else reward = clip(reward, tw);
 
-        int tCol = imgBg ? 0xFFFFFFFF : (selected ? 0xFFFFFFFF : LobbyUiTheme.TEXT);
-        int rCol = imgBg ? 0xFFE8EEF5 : LobbyUiTheme.TEXT_DIM;
-        int cCol = imgBg ? 0xFFC8D4E2 : LobbyUiTheme.TEXT_FAINT;
+        int tCol = selected ? SRETheme.GILT : SRETheme.IVORY;
+        int rCol = imgBg ? SRETheme.BODY : SRETheme.MUTED;
+        int cCol = imgBg ? SRETheme.IVORY : SRETheme.GOLD_DIM;
         if (imgBg) {
-            shadow(g, title, textX, cy0 + 6, tCol);
-            shadow(g, range, textX, cy0 + 20, rCol);
-            if (hh > 40) shadow(g, reward, textX, cy0 + 34, cCol);
-            if (!cd.isEmpty()) {
-                String cdt = "还剩 " + cd;
-                shadow(g, cdt, bx + w - 10 - font.width(cdt), cy0 + 6, 0xFFFFD75E);
-            }
+            shadow(g, title, textX, cy0 + 7, tCol);
+            shadow(g, range, textX, cy0 + 21, rCol);
+            if (hh > 40) shadow(g, reward, textX, cy0 + 36, cCol);
         } else {
-            g.drawString(font, title, textX, cy0 + 6, tCol, false);
-            g.drawString(font, range, textX, cy0 + 20, rCol, false);
-            if (hh > 40) g.drawString(font, reward, textX, cy0 + 34, cCol, false);
-            if (!cd.isEmpty()) {
-                String cdt = "还剩 " + cd;
-                g.drawString(font, cdt, bx + w - 10 - font.width(cdt), cy0 + 6, 0xFFFFD75E, false);
-            }
+            CinemaUiBridge.drawDiamond(g, bx + 6, cy0 + 11, 2, e.featured() ? SRETheme.GILT : SRETheme.GOLD);
+            g.drawString(font, title, textX, cy0 + 7, tCol, false);
+            g.drawString(font, range, textX, cy0 + 21, rCol, false);
+            if (hh > 40) g.drawString(font, reward, textX, cy0 + 36, cCol, false);
+        }
+        if (!cd.isEmpty()) {
+            UiSurface.badgeChip(g, font, bx + w - 8 - cdW, cy0 + 5, 14, Component.literal(cd), SRETheme.AMBER);
         }
 
-        hit(bx, cy0 - scrollOffset, w, hh, idx);
+        hit(bx, screenY, w, hh, idx);
     }
 
     /** 黑色阴影文字：阴影偏移 1px */
@@ -181,45 +182,48 @@ public class EventScreen extends Screen {
         g.drawString(font, s, x, y, color, false);
     }
 
-    /** 详情弹窗：半透明遮罩 + 面板；标题栏有图时铺图片背景板 + 阴影文字 */
+    /** 详情弹窗：高 Z 独立曜石幕布（ModernUI 防穿字）+ Skija 3× 雕花面板 */
     private void renderDetail(GuiGraphics g) {
         detailClaimHits.clear();
-        g.fill(0, 0, this.width, this.height, 0xA0000000);
-        int w = Math.min(320, this.width - 40), h = 240;
-        int x = (this.width - w) / 2, y = (this.height - h) / 2 + 10;
-        g.fill(x, y, x + w, y + h, 0xFF14202A);
-        g.renderOutline(x, y, w, h, 0xFFAECBE8);
+        g.flush();
+        g.pose().pushPose();
+        g.pose().translate(0.0F, 0.0F, 240.0F);
+        g.fill(0, 0, this.width, this.height, 0xDC08070D);
+        int w = Math.min(360, this.width - 36), h = Math.min(268, this.height - 40);
+        int x = (this.width - w) / 2, y = (this.height - h) / 2 + 12;
+        UiSurface.obsidianPanel(g, x, y - HEADER_H, w, h + HEADER_H, SRETheme.GOLD, 1.0F);
         boolean imgBg = detail.imageId() != null && !detail.imageId().isEmpty()
-                && EventClient.drawImage(g, detail.imageId(), x, y - HEADER_H, w, HEADER_H);
+                && EventClient.drawImage(g, detail.imageId(), x + 1, y - HEADER_H + 1, w - 2, HEADER_H - 1);
         if (imgBg) {
-            g.fill(x, y - HEADER_H, x + w, y, 0x70000000);
-            shadow(g, clip(detail.title(), w - 16), x + 8, y - HEADER_H + 6, 0xFFFFFFFF);
+            g.fill(x + 1, y - HEADER_H + 1, x + w - 1, y, 0x99100E16);
+            shadow(g, clip(detail.title(), w - 24), x + 12, y - HEADER_H + 10, SRETheme.GILT);
+            UiSurface.brassRailDivider(g, x + 8, y - 1, w - 16, SRETheme.GOLD, 0.9F);
         } else {
-            LobbySubscreenRenderer.header(g, font, x, y - HEADER_H, w, detail.title(), "");
+            LobbySubscreenRenderer.header(g, font, x + 1, y - HEADER_H + 1, w - 2, detail.title(), "");
         }
 
-        int ty = y + 18;
+        int ty = y + 12;
         String line = join("活动时间: " + timeRange(detail), "（结束日以服务端为准）");
         for (var ln : font.split(Component.literal(line), w - 24)) {
-            g.drawString(font, ln, x + 12, ty, LobbyUiTheme.TEXT_DIM, false);
+            g.drawString(font, ln, x + 12, ty, SRETheme.MUTED, false);
             ty += 11;
         }
         ty += 4;
-        g.drawString(font, "活动内容", x + 12, ty, LobbyUiTheme.ACCENT, false);
-        ty += 12;
+        UiSurface.sectionTitle(g, font, x + 12, ty, w - 24, Component.literal("活动内容"), SRETheme.GOLD);
+        ty += 13;
         String content = getContent(detail);
         for (var ln : font.split(Component.literal(content), w - 24)) {
-            g.drawString(font, ln, x + 12, ty, 0xFFFFFFFF, false);
+            g.drawString(font, ln, x + 12, ty, SRETheme.IVORY, false);
             ty += 11;
-            if (ty > y + h - 90) break;
+            if (ty > y + h - 94) break;
         }
         ty += 4;
-        g.drawString(font, "实际奖励", x + 12, ty, LobbyUiTheme.ACCENT, false);
-        ty += 12;
+        UiSurface.sectionTitle(g, font, x + 12, ty, w - 24, Component.literal("实际奖励"), SRETheme.GOLD);
+        ty += 13;
         for (var ln : font.split(Component.literal(EventClient.displayRewards(detail.rewards())), w - 24)) {
-            g.drawString(font, ln, x + 12, ty, LobbyUiTheme.TEXT_DIM, false);
+            g.drawString(font, ln, x + 12, ty, SRETheme.BODY, false);
             ty += 11;
-            if (ty > y + h - 70) break;
+            if (ty > y + h - 72) break;
         }
         java.util.List<io.wifi.starrailexpress.event.EventPack> packs = EventClient.packs(detail);
         boolean headerDrawn = false;
@@ -233,59 +237,57 @@ public class EventScreen extends Screen {
             boolean claimed = pr != null && pr.length > 2 && pr[2] == 1;
             if (!headerDrawn) {
                 ty += 4;
-                g.drawString(font, "任务与进度", x + 12, ty, LobbyUiTheme.ACCENT, false);
-                ty += 12;
+                UiSurface.sectionTitle(g, font, x + 12, ty, w - 24, Component.literal("任务与进度"), SRETheme.GOLD);
+                ty += 13;
                 headerDrawn = true;
             }
-            if (ty > y + h - 40) {
-                g.drawString(font, "…（空间不足，剩余任务省略）", x + 12, ty, LobbyUiTheme.TEXT_DIM, false);
+            if (ty > y + h - 42) {
+                g.drawString(font, "...（空间不足，剩余任务省略）", x + 12, ty, SRETheme.MUTED, false);
                 ty += 12;
                 break;
             }
             if (hasCond) {
                 g.drawString(font, clip("任务" + (i + 1) + "：" + EventClient.displayCondition(String.join(";", pk.conditions())), w - 24),
-                        x + 12, ty, LobbyUiTheme.ACCENT, false);
+                        x + 12, ty, SRETheme.GILT, false);
                 ty += 11;
                 g.drawString(font, clip("奖励：" + EventClient.packRewardDisplay(pk), w - 24),
-                        x + 12, ty, 0xFFCFE8DC, false);
+                        x + 12, ty, SRETheme.BODY, false);
                 ty += 11;
                 int target = 1;
                 for (String c : pk.conditions()) {
                     if (c.startsWith("kill:")) target = Math.max(target, tokenTarget(c));
                 }
                 int cur = pr == null ? 0 : pr[0];
-                int segW = (w - 24 - 70) / 5;
-                int filled = claimed ? 5 : Math.min(5, (int) ((long) cur * 5 / target));
-                for (int s = 0; s < 5; s++) {
-                    int sx = x + 12 + s * segW;
-                    g.fill(sx, ty, sx + segW - 2, ty + 8, s < filled ? 0xFF3FBF7F : 0xFF202A30);
-                }
+                float ratio = claimed ? 1.0F : Math.min(1.0F, cur / (float) Math.max(1, target));
+                UiSurface.progressRail(g, x + 12, ty + 1, Math.max(40, w - 92), 7, ratio, claimed ? SRETheme.GREEN : SRETheme.GOLD);
                 String stat = claimed ? "已发放" : cur + "/" + target;
                 g.drawString(font, stat, x + w - 12 - font.width(stat), ty,
-                        claimed ? 0xFF55DD88 : LobbyUiTheme.TEXT_DIM, false);
-                ty += 12;
+                        claimed ? SRETheme.GREEN : SRETheme.MUTED, false);
+                ty += 13;
             } else {
                 int rewardY = ty;
-                g.drawString(font, clip("奖励：" + EventClient.packRewardDisplay(pk), w - 60),
-                        x + 12, rewardY, 0xFFCFE8DC, false);
-                int cw2 = 40, ch2 = 11;
-                int cx2 = x + w - 12 - cw2, cyy = rewardY - 1;
+                g.drawString(font, clip("奖励：" + EventClient.packRewardDisplay(pk), w - 72),
+                        x + 12, rewardY, SRETheme.BODY, false);
+                int cw2 = 46, ch2 = 14;
+                int cx2 = x + w - 12 - cw2, cyy = rewardY - 2;
                 if (claimed) {
-                    g.drawString(font, "已领取", cx2, rewardY, 0xFF778899, false);
+                    g.drawString(font, "已领取", cx2 + 4, rewardY, SRETheme.MUTED, false);
                 } else {
                     boolean ch = mouseX >= cx2 && mouseX < cx2 + cw2 && mouseY >= cyy && mouseY < cyy + ch2;
-                    g.fill(cx2, cyy, cx2 + cw2, cyy + ch2, ch ? 0xFF3A5A50 : 0xFF2A3A44);
-                    g.drawCenteredString(font, "领取", cx2 + cw2 / 2, cyy + 2, 0xFFFFFFFF);
+                    UiSurface.controlCard(g, cx2, cyy, cw2, ch2, ch ? 1.0F : 0.0F, false, true, SRETheme.GOLD, 1.0F);
+                    g.drawCenteredString(font, "领取", cx2 + cw2 / 2, cyy + 3, ch ? SRETheme.GILT : SRETheme.IVORY);
                     detailClaimHits.add(new int[]{cx2, cyy, cw2, ch2, i});
                 }
-                ty += 13;
+                ty += 16;
             }
         }
         // 关闭按钮
-        int bw2 = 60, bh2 = 14, bxp = x + (w - bw2) / 2, byp = y + h - 18;
+        int bw2 = 72, bh2 = 18, bxp = x + (w - bw2) / 2, byp = y + h - 24;
         boolean hov = mouseX >= bxp && mouseX < bxp + bw2 && mouseY >= byp && mouseY < byp + bh2;
-        g.fill(bxp, byp, bxp + bw2, byp + bh2, hov ? 0xFF3A5A50 : 0xFF2A3A44);
-        g.drawCenteredString(font, "关闭", bxp + bw2 / 2, byp + 3, 0xFFFFFFFF);
+        UiSurface.controlCard(g, bxp, byp, bw2, bh2, hov ? 1.0F : 0.0F, false, true, SRETheme.GOLD, 1.0F);
+        g.drawCenteredString(font, "关闭", bxp + bw2 / 2, byp + 5, hov ? SRETheme.GILT : SRETheme.IVORY);
+        g.flush();
+        g.pose().popPose();
     }
 
     @Override
@@ -298,9 +300,9 @@ public class EventScreen extends Screen {
                     return true;
                 }
             }
-            int w = Math.min(320, this.width - 40), h = 240;
-            int x = (this.width - w) / 2, y = (this.height - h) / 2 + 10;
-            int bw2 = 60, bh2 = 14, bxp = x + (w - bw2) / 2, byp = y + h - 18;
+            int w = Math.min(360, this.width - 36), h = Math.min(268, this.height - 40);
+            int x = (this.width - w) / 2, y = (this.height - h) / 2 + 12;
+            int bw2 = 72, bh2 = 18, bxp = x + (w - bw2) / 2, byp = y + h - 24;
             if (mx >= bxp && mx < bxp + bw2 && my >= byp && my < byp + bh2) detail = null;
             else if (mx < x || mx > x + w || my < y - HEADER_H || my > y + h) detail = null;
             return true;
@@ -355,7 +357,7 @@ public class EventScreen extends Screen {
         }
         int h = 0;
         if (featuredCount > 0) h += BIG_H + 8;
-        if (normalCount > 0) h += ((normalCount + 1) / 2) * (52 + 6);
+        if (normalCount > 0) h += ((normalCount + 1) / 2) * (54 + 8);
         return h;
     }
 

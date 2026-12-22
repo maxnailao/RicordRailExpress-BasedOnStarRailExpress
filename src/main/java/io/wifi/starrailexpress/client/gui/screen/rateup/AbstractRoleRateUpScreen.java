@@ -3,6 +3,8 @@ package io.wifi.starrailexpress.client.gui.screen.rateup;
 import com.google.gson.Gson;
 import io.wifi.starrailexpress.api.SRERole;
 import io.wifi.starrailexpress.client.data.ClientRoleRateUpCache;
+import io.wifi.starrailexpress.client.ui.SRETheme;
+import io.wifi.starrailexpress.client.ui.UiSurface;
 import io.wifi.starrailexpress.client.util.PinYinUtils;
 import io.wifi.starrailexpress.network.RoleRateUpUpdatePayload;
 import io.wifi.starrailexpress.rateup.RoleRateUpManager;
@@ -278,8 +280,7 @@ abstract class AbstractRoleRateUpScreen extends Screen {
                 int viewport = listBottom - listTop;
                 int thumbHeight = Math.min(viewport, Math.max(12, viewport * viewport / (entries.size() * ROW_HEIGHT)));
                 int thumbY = listTop + (int) (scroll / maxScroll() * (viewport - thumbHeight));
-                g.fill(right - 6, listTop, right - 3, listBottom, 0x554A3721);
-                g.fill(right - 6, thumbY, right - 3, thumbY + thumbHeight, 0xFFAA8144);
+                UiSurface.scrollbar(g, right - 6, listTop, viewport, thumbY, thumbHeight, false);
             }
         }
         super.render(g, mouseX, mouseY, delta);
@@ -289,9 +290,11 @@ abstract class AbstractRoleRateUpScreen extends Screen {
         boolean hovered = mouseX >= left + 9 && mouseX < right - 9 && mouseY >= Math.max(y, listTop)
                 && mouseY < Math.min(y + ROW_HEIGHT - 3, listBottom);
         int rate = modifiers ? working.rateForModifier(entry.id()) : working.rateForRole(entry.id());
-        g.fill(left + 9, y, right - 9, y + ROW_HEIGHT - 3, hovered ? 0xFF534022 : 0xFF342819);
         boolean muted = entry.companion() || entry.disabled();
-        g.fill(left + 9, y, left + 12, y + ROW_HEIGHT - 3, muted ? 0xFF655F55 : entry.color() | 0xFF000000);
+        int accent = muted ? SRETheme.MUTED : (entry.color() | 0xFF000000);
+        UiSurface.controlCard(g, left + 9, y, right - left - 18, ROW_HEIGHT - 3,
+                hovered ? 0.85F : 0.0F, rate > 0 && !muted, !muted, accent, 1.0F);
+        g.fill(left + 10, y + 1, left + 13, y + ROW_HEIGHT - 4, accent);
         RoleRateUpStyle.drawIcon(g, entry.subject(), left + 16, y + 5);
         String label = rate + "%";
         boolean preset = rate % 25 == 0;
@@ -317,7 +320,7 @@ abstract class AbstractRoleRateUpScreen extends Screen {
             details.append(Component.translatable(KEY + "map_limited"));
         }
         String detailText = details.getString();
-        g.drawString(font, name, textX, y + (detailText.isEmpty() ? 10 : 4), muted ? MUTED : 0xFFFFEAD0, false);
+        g.drawString(font, name, textX, y + (detailText.isEmpty() ? 10 : 4), muted ? MUTED : SRETheme.IVORY, false);
         if (!detailText.isEmpty()) {
             int detailWidth = entry.companion() ? right - 16 - textX : nameWidth;
             g.drawString(font, font.plainSubstrByWidth(detailText, Math.max(0, detailWidth)),
@@ -327,9 +330,10 @@ abstract class AbstractRoleRateUpScreen extends Screen {
             for (int index = 0; index < RATES.length; index++) {
                 int x = rateStart() + index * rateWidth;
                 boolean selected = rate == RATES[index];
-                g.fill(x, y + 5, x + rateWidth - 2, y + 22, selected ? 0xFF80602F : 0xFF46331E);
+                UiSurface.controlCard(g, x, y + 5, rateWidth - 2, 17,
+                        0.0F, selected, true, SRETheme.GOLD, 1.0F);
                 g.drawCenteredString(font, RATES[index] + "%", x + (rateWidth - 2) / 2, y + 10,
-                        selected ? 0xFFFFE9AA : 0xFFC8BDA7);
+                        selected ? SRETheme.TITLE : SRETheme.MUTED);
             }
         }
     }

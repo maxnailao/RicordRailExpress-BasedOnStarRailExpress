@@ -62,7 +62,7 @@ public abstract class SpectatorQuickGameMenu extends Screen {
                         height - SRE$MENU_BUTTON_HEIGHT,
                         SRE$MENU_BUTTON_WIDTH,
                         SRE$MENU_BUTTON_HEIGHT)
-                .accentColor(new java.awt.Color(34, 177, 76).getRGB())
+                .accentColor(io.wifi.starrailexpress.client.ui.SRETheme.GOLD)
                 .build();
         this.addRenderableWidget(sre$menuButton);
 

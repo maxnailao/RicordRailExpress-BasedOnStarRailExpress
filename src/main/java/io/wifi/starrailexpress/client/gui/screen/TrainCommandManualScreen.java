@@ -15,6 +15,8 @@
 
 package io.wifi.starrailexpress.client.gui.screen;
 
+import io.wifi.starrailexpress.client.ui.SRETheme;
+import io.wifi.starrailexpress.client.ui.UiSurface;
 import io.wifi.starrailexpress.index.TrainCommandManualEntries;
 import io.wifi.starrailexpress.index.TrainCommandManualEntries.Category;
 import io.wifi.starrailexpress.index.TrainCommandManualEntries.Entry;
@@ -43,14 +45,14 @@ import java.util.List;
 public class TrainCommandManualScreen extends Screen {
 
     private static final int PAGE_SIZE = 12;
-    private static final int COL_PANEL_BG = 0xFFF1E4C6;
-    private static final int COL_PANEL_BORDER = 0xFF5F4726;
-    private static final int COL_LIST_BG = 0xFFFBF3DF;
-    private static final int COL_TITLE = 0xFF3E2B14;
-    private static final int COL_TEXT = 0xFF4A3D2C;
-    private static final int COL_USAGE = 0xFF8A4B1E;
-    private static final int COL_CMD = 0xFF1F5A92;
-    private static final int COL_CMD_HOVER = 0xFFC25E12;
+    private static final int COL_PANEL_BG = SRETheme.SURFACE_TOP;
+    private static final int COL_PANEL_BORDER = SRETheme.BORDER;
+    private static final int COL_LIST_BG = SRETheme.OBSIDIAN_DEEP;
+    private static final int COL_TITLE = SRETheme.TITLE;
+    private static final int COL_TEXT = SRETheme.BODY;
+    private static final int COL_USAGE = SRETheme.AMBER;
+    private static final int COL_CMD = SRETheme.GILT;
+    private static final int COL_CMD_HOVER = SRETheme.IVORY;
 
     private int categoryIndex = 0;
     private int page = 0;
@@ -193,23 +195,21 @@ public class TrainCommandManualScreen extends Screen {
 
     @Override
     public void renderBackground(GuiGraphics g, int mouseX, int mouseY, float partialTick) {
-        super.renderBackground(g, mouseX, mouseY, partialTick);
-        g.fill(0, 0, width, height, 0x990D0B09);
     }
 
     @Override
     public void render(GuiGraphics g, int mouseX, int mouseY, float delta) {
+        UiSurface.backdrop(g, width, height);
         super.render(g, mouseX, mouseY, delta);
 
-        // 纸张面板与金色描边
-        g.fill(panelX - 3, panelY - 3, panelX + panelW + 3, panelY + panelH + 3, 0xCC211708);
-        g.fill(panelX - 2, panelY - 2, panelX + panelW + 2, panelY + panelH + 2, COL_PANEL_BORDER);
-        g.fill(panelX, panelY, panelX + panelW, panelY + panelH, COL_PANEL_BG);
+        // 曜石黄铜雕花面板
+        UiSurface.obsidianPanel(g, panelX, panelY, panelW, panelH, SRETheme.GOLD, 1.0F);
 
         drawCenteredText(g, Component.translatable("train_manual.screen.title"),
-                panelX + panelW / 2, panelY + (int) (9 * textScale), COL_TITLE, 1.25f);
+                panelX + panelW / 2, panelY + (int) (8 * textScale), COL_TITLE, 1.25f);
         drawCenteredText(g, Component.translatable("train_manual.screen.hint"),
-                panelX + panelW / 2, panelY + (int) (24 * textScale), 0xFF7B6647, 0.85f);
+                panelX + panelW / 2, panelY + (int) (23 * textScale), SRETheme.MUTED, 0.85f);
+        UiSurface.brassRailDivider(g, panelX + 14, listY - 3, panelW - 28, SRETheme.GOLD, 0.85F);
 
         drawCloseButton(g, mouseX, mouseY);
         drawCategoryTabs(g, mouseX, mouseY);
@@ -219,10 +219,9 @@ public class TrainCommandManualScreen extends Screen {
 
     private void drawCloseButton(GuiGraphics g, int mouseX, int mouseY) {
         boolean hover = inRect(mouseX, mouseY, closeX, closeY, closeSize, closeSize);
-        g.fill(closeX, closeY, closeX + closeSize, closeY + closeSize,
-                hover ? 0xFFC25E12 : 0xFFD9C8A2);
-        drawCenteredText(g, Component.literal("×"), closeX + closeSize / 2,
-                closeY + closeSize / 2 - (int) (4 * textScale), hover ? 0xFFFFFFFF : COL_TITLE, 1.0f);
+        UiSurface.controlCard(g, closeX, closeY, closeSize, closeSize, hover ? 1.0F : 0.0F, false, true, SRETheme.SIGNAL, 1.0F);
+        drawCenteredText(g, Component.literal("X"), closeX + closeSize / 2,
+                closeY + closeSize / 2 - (int) (4 * textScale), hover ? SRETheme.EMBER : SRETheme.IVORY, 1.0f);
     }
 
     private void drawCategoryTabs(GuiGraphics g, int mouseX, int mouseY) {
@@ -235,19 +234,17 @@ public class TrainCommandManualScreen extends Screen {
             boolean selected = i == categoryIndex;
             boolean hover = inRect(mouseX, mouseY, tabX, y, tabW, tabH);
             int color = TrainCommandManualEntries.CATEGORIES.get(i).color();
-            int bg = selected ? color : (hover ? 0xFFD8C49C : 0xFFE4D5B2);
-            g.fill(tabX, y, tabX + tabW, y + tabH, bg);
-            g.fill(tabX, y, tabX + 3, y + tabH, selected ? 0xFFF0D68A : color);
+            UiSurface.controlCard(g, tabX, y, tabW, tabH, hover ? 0.9F : 0.0F, selected, true, color, 1.0F);
+            g.fill(tabX + 1, y + 2, tabX + 3, y + tabH - 2, selected ? SRETheme.GILT : color);
             Component label = Component.translatable(TrainCommandManualEntries.NAMESPACE + ".category."
                     + TrainCommandManualEntries.CATEGORIES.get(i).id());
-            drawText(g, label, tabX + 7, y + (tabH - (int) (9 * textScale)) / 2,
-                    selected ? 0xFFFFF6DC : COL_TEXT);
+            drawText(g, label, tabX + 8, y + (tabH - (int) (9 * textScale)) / 2,
+                    selected ? SRETheme.GILT : (hover ? SRETheme.IVORY : COL_TEXT));
         }
     }
 
     private void drawCommandList(GuiGraphics g, int mouseX, int mouseY) {
-        g.fill(listX, listY, listX + listW, listY + listH, COL_PANEL_BORDER);
-        g.fill(listX + 1, listY + 1, listX + listW - 1, listY + listH - 1, COL_LIST_BG);
+        UiSurface.card(g, listX, listY, listW, listH, COL_LIST_BG, COL_PANEL_BORDER, UiSurface.RADIUS_ROW);
 
         collectEntryRects();
 
@@ -266,7 +263,7 @@ public class TrainCommandManualScreen extends Screen {
 
                 boolean hover = inRect(mouseX, mouseY, contentX - 4, rowY - 2, contentW + 4, rowHeight);
                 if (hover) {
-                    g.fill(contentX - 4, rowY - 2, contentX + contentW, rowY + rowHeight - 2, 0xFFEAD6A6);
+                    UiSurface.rowHighlight(g, contentX - 4, rowY - 2, contentW + 4, rowHeight - 2, false, true);
                 }
 
                 String base = TrainCommandManualEntries.NAMESPACE + ".entry." + entry.key();
@@ -290,15 +287,13 @@ public class TrainCommandManualScreen extends Screen {
                     drawScaled(g, lines.get(l), contentX, descY + l * lineH, COL_TEXT, 0.92f);
                 }
                 g.fill(contentX - 4, rowY + rowHeight - 2, contentX + contentW, rowY + rowHeight - 1,
-                        0xFFDCCAA4);
+                        SRETheme.ROW_SEPARATOR);
             }
         } finally {
             g.disableScissor();
         }
 
-        g.fill(trackX, trackY, trackX + 4, trackY + trackH, 0xFFD2BE96);
-        g.fill(trackX, thumbY, trackX + 4, thumbY + thumbH,
-                draggingScroll ? 0xFF8A4B1E : 0xFF9C7743);
+        UiSurface.scrollbar(g, trackX - 1, trackY, trackH, thumbY, thumbH, draggingScroll);
     }
 
     private void drawFooter(GuiGraphics g) {
@@ -309,18 +304,17 @@ public class TrainCommandManualScreen extends Screen {
         drawSmallButton(g, nextPageX, pageBtnY, Component.literal(">"), page < pageCount() - 1);
 
         if (copiedTimer > 0) {
-            drawText(g, Component.translatable("train_manual.screen.copied", copiedCommand)
-                            .withStyle(ChatFormatting.DARK_GREEN),
-                    panelX + 10, footerY + 1, 0xFF2F6B24);
+            drawText(g, Component.translatable("train_manual.screen.copied", copiedCommand),
+                    panelX + 10, footerY + 1, SRETheme.GREEN);
         } else {
             drawText(g, Component.translatable("train_manual.screen.footer_hint"),
-                    panelX + 10, footerY + 1, 0xFF7B6647);
+                    panelX + 10, footerY + 1, SRETheme.MUTED);
         }
     }
 
     private void drawSmallButton(GuiGraphics g, int x, int y, Component label, boolean active) {
-        g.fill(x, y, x + pageBtnW, y + pageBtnH, active ? 0xFF8A6A3A : 0xFFD9C8A2);
-        drawCenteredText(g, label, x + pageBtnW / 2, y + 2, active ? 0xFFFFF6DC : 0xFF9C8B6C, 1.0f);
+        UiSurface.controlCard(g, x, y, pageBtnW, pageBtnH, 0.0F, false, active, SRETheme.GOLD, 1.0F);
+        drawCenteredText(g, label, x + pageBtnW / 2, y + 2, active ? SRETheme.IVORY : SRETheme.MUTED, 1.0f);
     }
 
     private void collectEntryRects() {

@@ -1,6 +1,9 @@
 package io.wifi.starrailexpress.client.gui.screen;
 
+import io.wifi.starrailexpress.client.ui.SRETheme;
+import io.wifi.starrailexpress.client.ui.UiSurface;
 import io.wifi.starrailexpress.content.musicbox.MusicBox;
+import net.exmo.sre.loading.CinemaUiBridge;
 import io.wifi.starrailexpress.content.musicbox.MusicBoxPlayerComponent;
 import io.wifi.starrailexpress.content.musicbox.MusicBoxRegistry;
 import io.wifi.starrailexpress.content.musicbox.network.DrawMusicBoxLotteryC2SPayload;
@@ -28,15 +31,15 @@ import java.util.*;
  */
 public class MusicBoxScreen extends Screen {
 
-    // 颜色常量
-    private static final int BG_TOP = 0xFF1A1A2E;
-    private static final int BG_BOTTOM = 0xFF16213E;
-    private static final int PANEL_BG = 0x90303030;
-    private static final int PANEL_BORDER = 0xFF555555;
-    private static final int EQUIPPED_HIGHLIGHT = 0x8040AA40;
-    private static final int EQUIPPED_BORDER = 0xFF00FF00;
-    private static final int HOVER_BG = 0x804488CC;
-    private static final int NORMAL_BG = 0x80404040;
+    // 颜色常量（月夜列车 · 曜石黄铜留声机沙龙）
+    private static final int BG_TOP = SRETheme.SCREEN_TOP;
+    private static final int BG_BOTTOM = SRETheme.SCREEN_BOTTOM;
+    private static final int PANEL_BG = SRETheme.SURFACE_TOP;
+    private static final int PANEL_BORDER = SRETheme.BORDER;
+    private static final int EQUIPPED_HIGHLIGHT = SRETheme.SELECTED_TOP;
+    private static final int EQUIPPED_BORDER = SRETheme.GILT;
+    private static final int HOVER_BG = SRETheme.CARD_BG_HOVER;
+    private static final int NORMAL_BG = SRETheme.CARD_BG;
 
     // 客户端缓存的音乐盒数据（从 CCA 组件同步或网络包同步）
     private static List<String> clientOwnedBoxes = null;
@@ -153,8 +156,8 @@ public class MusicBoxScreen extends Screen {
         // 标题
         int titleWidth = Math.min(300, screenWidth - 20);
         int titleX = (screenWidth - titleWidth) / 2;
-        addRenderableWidget(new Panel(titleX, 8, titleWidth, 28, PANEL_BG, PANEL_BORDER));
-        addRenderableWidget(new CenteredLabel(titleX + titleWidth / 2, 16, this.title, 0xFFFFFFFF));
+        addRenderableWidget(new Panel(titleX, 8, titleWidth, 28, PANEL_BG, SRETheme.GOLD));
+        addRenderableWidget(new CenteredLabel(titleX + titleWidth / 2, 16, this.title, SRETheme.TITLE));
 
         if (entries.size() <= 1) {
             // 只有“不播放”选项，没有拥有的音乐盒
@@ -182,7 +185,7 @@ public class MusicBoxScreen extends Screen {
                         ? Component.translatable("screen.sre.musicbox.no_music")
                         : entry.box.displayName();
                 addRenderableWidget(new CenteredLabel(listX + 20, y + 4,
-                        displayName, entry.equipped ? 0xFF00FF00 : 0xFFFFFFFF));
+                        displayName, entry.equipped ? SRETheme.GILT : SRETheme.IVORY));
 
                 // 试听按钮 & 装备按钮
                 int btnW = 50;
@@ -193,7 +196,7 @@ public class MusicBoxScreen extends Screen {
                     // “不播放音乐盒”没有试听按钮
                     if (entry.equipped) {
                         addRenderableWidget(new CenteredLabel(equipX + btnW / 2, y + 10,
-                                Component.translatable("screen.sre.musicbox.equipped"), 0xFF00FF00));
+                                Component.translatable("screen.sre.musicbox.equipped"), SRETheme.GREEN));
                     } else {
                         addRenderableWidget(Button.builder(
                                 Component.translatable("screen.sre.musicbox.equip"),
@@ -209,7 +212,7 @@ public class MusicBoxScreen extends Screen {
 
                     if (entry.equipped) {
                         addRenderableWidget(new CenteredLabel(equipX + btnW / 2, y + 10,
-                                Component.translatable("screen.sre.musicbox.equipped"), 0xFF00FF00));
+                                Component.translatable("screen.sre.musicbox.equipped"), SRETheme.GREEN));
                     } else {
                         addRenderableWidget(Button.builder(
                                 Component.translatable("screen.sre.musicbox.equip"),
@@ -269,13 +272,13 @@ public class MusicBoxScreen extends Screen {
         addRenderableWidget(new Panel(listX, listTop, listWidth, entryHeight - 2, bg, border));
         addRenderableWidget(new CenteredLabel(listX + 20, listTop + 4,
                 Component.translatable("screen.sre.musicbox.no_music"),
-                isSelected ? 0xFF00FF00 : 0xFFFFFFFF));
+                isSelected ? SRETheme.GILT : SRETheme.IVORY));
         int btnW = 50;
         int btnH = 18;
         int equipX = listX + listWidth - btnW - 8;
         if (isSelected) {
             addRenderableWidget(new CenteredLabel(equipX + btnW / 2, listTop + 10,
-                    Component.translatable("screen.sre.musicbox.equipped"), 0xFF00FF00));
+                    Component.translatable("screen.sre.musicbox.equipped"), SRETheme.GREEN));
         } else {
             addRenderableWidget(Button.builder(
                     Component.translatable("screen.sre.musicbox.equip"),
@@ -306,24 +309,21 @@ public class MusicBoxScreen extends Screen {
             int x = (width - tw) / 2;
             int y = height / 2 - 30;
             boolean isWin = lotteryResultMsg.contains("抽中") || lotteryResultMsg.contains("won");
-            graphics.fill(x - 4, y - 4, x + tw + 4, y + font.lineHeight + 4, 0xCC000000);
-            graphics.drawString(font, lotteryResultMsg, x, y, isWin ? 0xFF00FF00 : 0xFFAAAAAA, false);
+            UiSurface.obsidianPanel(graphics, x - 12, y - 6, tw + 24, font.lineHeight + 12,
+                    isWin ? SRETheme.GILT : SRETheme.BORDER, 1.0F);
+            graphics.drawString(font, lotteryResultMsg, x, y, isWin ? SRETheme.GILT : SRETheme.MUTED, false);
         }
     }
 
     @Override
     public void renderBackground(GuiGraphics graphics, int mouseX, int mouseY, float partialTick) {
-        graphics.fillGradient(0, 0, width, height, BG_TOP, BG_BOTTOM);
-        // 星星粒子
-        long time = System.currentTimeMillis();
-        for (int i = 0; i < 15; i++) {
-            float x = (float) ((time * 0.2 + i * 50) % width);
-            float y = (float) ((Math.sin(time * 0.001 + i) * 30 + height / 2) % height);
-            float size = 1 + (float) Math.sin(time * 0.002 + i);
-            int alpha = (int) (50 + 100 * Math.sin(time * 0.0005 + i));
-            int starColor = (alpha << 24) | 0xFFFFFF;
-            graphics.fill((int) x, (int) y, (int) (x + size), (int) (y + size), starColor);
-        }
+        UiSurface.backdrop(graphics, width, height);
+        float sec = CinemaUiBridge.continuousSeconds();
+        int discSize = Math.min(width, height) * 3 / 4;
+        CinemaUiBridge.drawSpinningSprite(graphics, CinemaUiBridge.SpriteId.OUTER_DIAL,
+                width / 2, height / 2, discSize, sec * 4.0F, SRETheme.withAlpha(SRETheme.GOLD, 0.12F));
+        CinemaUiBridge.drawSpinningSprite(graphics, CinemaUiBridge.SpriteId.INNER_DIAL,
+                width / 2, height / 2, discSize * 3 / 5, -sec * 7.5F, SRETheme.withAlpha(SRETheme.GILT, 0.09F));
     }
 
     @Override
@@ -364,11 +364,14 @@ public class MusicBoxScreen extends Screen {
 
         @Override
         public void renderWidget(GuiGraphics g, int mx, int my, float pt) {
-            g.fill(getX(), getY(), getX() + width, getY() + height, bg);
-            g.fill(getX(), getY(), getX() + width, getY() + 1, border);
-            g.fill(getX(), getY() + height - 1, getX() + width, getY() + height, border);
-            g.fill(getX(), getY(), getX() + 1, getY() + height, border);
-            g.fill(getX() + width - 1, getY(), getX() + width, getY() + height, border);
+            boolean selected = (border == EQUIPPED_BORDER);
+            boolean isHeader = (border == SRETheme.GOLD);
+            if (isHeader) {
+                UiSurface.obsidianPanel(g, getX(), getY(), width, height, SRETheme.GOLD, 1.0F);
+                return;
+            }
+            UiSurface.controlCard(g, getX(), getY(), width, height, 0.0F, selected, true,
+                    selected ? SRETheme.GILT : SRETheme.GOLD, 1.0F);
         }
 
         @Override

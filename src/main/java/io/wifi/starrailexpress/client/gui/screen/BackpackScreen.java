@@ -2,6 +2,10 @@ package io.wifi.starrailexpress.client.gui.screen;
 
 import io.wifi.starrailexpress.backpack.BackpackState;
 import io.wifi.starrailexpress.client.data.ClientPlayerDataCache;
+import io.wifi.starrailexpress.client.gui.HudMoodRenderer;
+import io.wifi.starrailexpress.client.ui.RoleFlagRenderer;
+import io.wifi.starrailexpress.client.ui.SRETheme;
+import io.wifi.starrailexpress.client.ui.UiSurface;
 import io.wifi.starrailexpress.progression.ProgressionState.FactionCardType;
 import net.minecraft.ChatFormatting;
 import net.minecraft.client.Minecraft;
@@ -18,13 +22,13 @@ import net.minecraft.util.Mth;
  */
 public class BackpackScreen extends Screen {
 
-    // ---- 配色（与 MapIntroduceScreen 一致的暖金/深棕主题）----
-    private static final int TEXT = 0xFFFFF4DC;
-    private static final int MUTED = 0xFF9E8B6E;
-    private static final int GOLD = 0xFFD4AF37;
-    private static final int PANEL_TOP = 0xD81A1008;
-    private static final int PANEL_BOTTOM = 0xD820140A;
-    private static final int OUTLINE = 0xFF8B6914;
+    // ---- 配色（月夜列车 · 曜石黄铜体系）----
+    private static final int TEXT = SRETheme.IVORY;
+    private static final int MUTED = SRETheme.MUTED;
+    private static final int GOLD = SRETheme.GILT;
+    private static final int PANEL_TOP = SRETheme.SURFACE_TOP;
+    private static final int PANEL_BOTTOM = SRETheme.SURFACE_BOTTOM;
+    private static final int OUTLINE = SRETheme.BORDER;
 
     /** 渲染顺序与各阵营卡按钮的强调色（与通行证界面保持一致，紫色为杀手中立）。 */
     private static final FactionCardType[] DISPLAY_ORDER = {
@@ -88,16 +92,15 @@ public class BackpackScreen extends Screen {
 
         drawPanelBg(g, panelX, panelY, panelW, panelH);
 
-        // ---- 顶部渐隐 + 标题 ----
-        g.fillGradient(0, 0, width, panelY - 4, 0xBB000000, 0x00000000);
-        g.drawCenteredString(font, title, panelX + panelW / 2, panelY + PAD + 4, 0xF5E8C8);
+        // ---- 标题与黄铜分割轨 ----
+        g.drawCenteredString(font, title, panelX + panelW / 2, panelY + PAD + 4, SRETheme.TITLE);
         int total = 0;
         for (FactionCardType type : DISPLAY_ORDER) {
             total += count(type);
         }
-        Component subtitle = Component.translatable("sre.backpack.subtitle", total).withStyle(ChatFormatting.GRAY);
+        Component subtitle = Component.translatable("sre.backpack.subtitle", total);
         g.drawCenteredString(font, subtitle, panelX + panelW / 2, panelY + PAD + 18, MUTED);
-        g.fill(panelX + PAD, panelY + PAD + HEADER_H - 4, panelX + panelW - PAD, panelY + PAD + HEADER_H - 3, 0x33FFE8C0);
+        UiSurface.brassRailDivider(g, panelX + PAD + 4, panelY + PAD + HEADER_H - 4, panelW - (PAD + 4) * 2, SRETheme.GOLD, 0.85F);
 
         // ---- 卡牌行 ----
         for (int i = 0; i < DISPLAY_ORDER.length; i++) {
@@ -119,35 +122,31 @@ public class BackpackScreen extends Screen {
         int y = rowY(index);
         boolean hovered = owned && inside(mouseX, mouseY, x, y, rowW, ROW_H);
 
-        // 行背景：拥有时金色渐变，悬停更亮；空卡暗淡
-        if (hovered) {
-            g.fillGradient(x, y, x + rowW, y + ROW_H,
-                    blendColors(PANEL_TOP, accent, 0.42F), blendColors(PANEL_BOTTOM, accent, 0.24F));
-        } else if (owned) {
-            g.fillGradient(x, y, x + rowW, y + ROW_H,
-                    blendColors(PANEL_TOP, accent, 0.22F), blendColors(PANEL_BOTTOM, accent, 0.10F));
-        } else {
-            g.fillGradient(x, y, x + rowW, y + ROW_H, 0x66120A04, 0x66120A04);
-        }
-        g.renderOutline(x, y, rowW, ROW_H, hovered ? GOLD : (owned ? 0xFF5A4530 : 0xFF3A2C1E));
-        // 左侧阵营色条
-        g.fill(x + 1, y + 1, x + 4, y + ROW_H - 1, owned ? accent : (accent & 0x66FFFFFF));
+        UiSurface.controlCard(g, x, y, rowW, ROW_H, hovered ? 1.0F : 0.0F, false, owned, accent, 1.0F);
+        g.fill(x + 1, y + 3, x + 3, y + ROW_H - 3, owned ? accent : SRETheme.withAlpha(accent, 0.35F));
 
-        // 卡名 + 状态副行
+        var sprite = switch (type) {
+            case KILLER -> HudMoodRenderer.MOOD_KILLER;
+            case CIVILIAN -> HudMoodRenderer.MOOD_HAPPY;
+            case NEUTRAL -> HudMoodRenderer.MOOD_NEU;
+            case NEUTRAL_FOR_KILLER -> HudMoodRenderer.MOOD_JESTER;
+            default -> HudMoodRenderer.MOOD_HAPPY;
+        };
+        RoleFlagRenderer.drawFramedFlag(g, sprite, x + 10, y + (ROW_H - 21) / 2, 1, accent, owned ? 1.0F : 0.45F, !owned);
+
         Component name = Component.translatable("sre.pass.faction." + type.questKey);
-        g.drawString(font, name, x + 12, y + 8, owned ? TEXT : MUTED, false);
+        g.drawString(font, name, x + 36, y + 8, owned ? TEXT : MUTED, false);
         Component hint = Component.translatable(owned ? "sre.backpack.click_activate" : "sre.backpack.unavailable");
-        g.drawString(font, hint, x + 12, y + 22, owned ? 0xFFB8C9A8 : 0xFF6A5A48, false);
+        g.drawString(font, hint, x + 36, y + 22, owned ? SRETheme.GREEN : 0xFF7B6B54, false);
 
-        // 右侧计数
-        String countText = "×" + count;
+        String countText = "x" + count;
         int cw = font.width(countText);
-        g.drawString(font, countText, x + rowW - 14 - cw, y + 14, owned ? (accent | 0xFF000000) : MUTED, false);
+        g.drawString(font, countText, x + rowW - 14 - cw, y + 14, owned ? GOLD : MUTED, false);
     }
 
     @Override
     public void renderBackground(GuiGraphics g, int mouseX, int mouseY, float partialTick) {
-        g.fillGradient(0, 0, width, height, 0xC0050302, 0xE00C0805);
+        UiSurface.backdrop(g, width, height);
     }
 
     // =========================================================================
@@ -196,9 +195,7 @@ public class BackpackScreen extends Screen {
     }
 
     private static void drawPanelBg(GuiGraphics g, int x, int y, int w, int h) {
-        g.fillGradient(x, y, x + w, y + h, PANEL_TOP, PANEL_BOTTOM);
-        g.renderOutline(x, y, w, h, OUTLINE);
-        g.fill(x + 1, y + 1, x + w - 1, y + 2, 0x22FFE8C0);
+        UiSurface.obsidianPanel(g, x, y, w, h, SRETheme.GOLD, 1.0F);
     }
 
     private static int blendColors(int c1, int c2, float t) {

@@ -2,6 +2,8 @@ package io.wifi.starrailexpress.client.tutorial;
 
 import com.mojang.blaze3d.platform.InputConstants;
 import io.wifi.starrailexpress.client.SREClient;
+import io.wifi.starrailexpress.client.ui.SRETheme;
+import io.wifi.starrailexpress.client.ui.UiSurface;
 import io.wifi.starrailexpress.tutorial.TutorialKeybindsDoneC2SPayload;
 import net.fabricmc.fabric.api.client.networking.v1.ClientPlayNetworking;
 import net.minecraft.ChatFormatting;
@@ -34,13 +36,13 @@ import java.util.Set;
 public class TutorialKeybindsScreen extends Screen {
 
     private static final int ROW_HEIGHT = 22;
-    private static final int TITLE_COLOR = 0xFFF5E8C8;
-    private static final int GOLD = 0xFFD4AF37;
-    private static final int TEXT = 0xFFFFF4DC;
-    private static final int MUTED = 0xFF9E8B6E;
-    private static final int RED = 0xFFE06B65;
-    private static final int GREEN = 0xFF72C17B;
-    private static final int ROW_DIVIDER = 0x22FFE8C0;
+    private static final int TITLE_COLOR = SRETheme.TITLE;
+    private static final int GOLD = SRETheme.GILT;
+    private static final int TEXT = SRETheme.IVORY;
+    private static final int MUTED = SRETheme.MUTED;
+    private static final int RED = SRETheme.RED;
+    private static final int GREEN = SRETheme.GREEN;
+    private static final int ROW_DIVIDER = SRETheme.ROW_SEPARATOR;
 
     private final List<Row> rows = new ArrayList<>();
     private final List<Component> conflictLines = new ArrayList<>();
@@ -306,14 +308,8 @@ public class TutorialKeybindsScreen extends Screen {
 
     @Override
     public void renderBackground(GuiGraphics graphics, int mouseX, int mouseY, float partialTick) {
-        super.renderBackground(graphics, mouseX, mouseY, partialTick);
-        int left = panelLeft();
-        int top = panelTop();
-        int width = panelWidth();
-        int height = panelHeight();
-        graphics.fillGradient(left, top, left + width, top + height, 0xD81A1008, 0xD820140A);
-        graphics.renderOutline(left, top, width, height, 0xFF8B6914);
-        graphics.fill(left + 1, top + 1, left + width - 1, top + 2, 0x33FFE8C0);
+        UiSurface.backdrop(graphics, this.width, this.height);
+        UiSurface.obsidianPanel(graphics, panelLeft(), panelTop(), panelWidth(), panelHeight(), SRETheme.GOLD, 1.0F);
     }
 
     @Override
@@ -329,7 +325,7 @@ public class TutorialKeybindsScreen extends Screen {
         graphics.drawCenteredString(font, Component.translatable("tutorial.keybinds.subtitle"),
                 centerX, top + 21, MUTED);
 
-        graphics.fill(left + 16, top + 31, panelRight() - 16, top + 32, ROW_DIVIDER);
+        UiSurface.brassRailDivider(graphics, left + 16, top + 31, panelWidth() - 32, SRETheme.GOLD, 0.85F);
 
         int rowY = rowsTop();
         for (Row row : rows) {

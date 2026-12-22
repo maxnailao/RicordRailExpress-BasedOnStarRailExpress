@@ -1,7 +1,10 @@
 package io.wifi.starrailexpress.content.vote.client;
 
 import io.wifi.starrailexpress.SREClientConfig;
+import io.wifi.starrailexpress.client.ui.SRETheme;
+import io.wifi.starrailexpress.client.ui.UiSurface;
 import io.wifi.starrailexpress.content.vote.ClientPlayerOption;
+import net.exmo.sre.loading.CinemaUiBridge;
 import io.wifi.starrailexpress.content.vote.VoteOption;
 import io.wifi.starrailexpress.content.vote.network.VoteCastC2SPacket;
 import io.wifi.starrailexpress.content.vote.network.VoteSyncS2CPacket;
@@ -41,38 +44,38 @@ public class VoteScreen extends Screen {
     private static final int CONFIRM_W = 126;
     private static final int CONFIRM_H = 24;
 
-    private static final int COL_OVERLAY_TOP = 0xB8120C06;
-    private static final int COL_OVERLAY_BOT = 0xE0080603;
+    private static final int COL_OVERLAY_TOP = SRETheme.SCREEN_TOP;
+    private static final int COL_OVERLAY_BOT = SRETheme.SCREEN_BOTTOM;
 
     private static final int COL_SHADOW_SOFT = 0x42000000;
     private static final int COL_SHADOW_HARD = 0x64000000;
-    private static final int COL_PANEL_BG_TOP = 0xF3261A0D;
-    private static final int COL_PANEL_BG_BOT = 0xF0140D07;
-    private static final int COL_PANEL_RIM_DARK = 0xFF5A3815;
-    private static final int COL_PANEL_RIM = 0xFFC58A36;
-    private static final int COL_PANEL_RIM_HI = 0xFFFFD47A;
-    private static final int COL_PANEL_INSET = 0xFF3B2410;
-    private static final int COL_PANEL_GROOVE = 0x66100602;
+    private static final int COL_PANEL_BG_TOP = SRETheme.SURFACE_TOP;
+    private static final int COL_PANEL_BG_BOT = SRETheme.SURFACE_BOTTOM;
+    private static final int COL_PANEL_RIM_DARK = SRETheme.CARD_BORDER;
+    private static final int COL_PANEL_RIM = SRETheme.GOLD;
+    private static final int COL_PANEL_RIM_HI = SRETheme.GILT;
+    private static final int COL_PANEL_INSET = SRETheme.OBSIDIAN;
+    private static final int COL_PANEL_GROOVE = 0x44100E16;
 
-    private static final int COL_TITLE = 0xFFFFE3A3;
-    private static final int COL_TEXT_NORMAL = 0xFFE5C98B;
-    private static final int COL_TEXT_MUTED = 0xFF98734A;
-    private static final int COL_TEXT_DARK = 0xFF2A1809;
-    private static final int COL_TEXT_HOVER = 0xFFFFFFFF;
-    private static final int COL_TEXT_SELECTED = 0xFFFFF2C8;
-    private static final int COL_TEXT_HINT = 0xFFC79C61;
+    private static final int COL_TITLE = SRETheme.TITLE;
+    private static final int COL_TEXT_NORMAL = SRETheme.BODY;
+    private static final int COL_TEXT_MUTED = SRETheme.MUTED;
+    private static final int COL_TEXT_DARK = SRETheme.OBSIDIAN_DEEP;
+    private static final int COL_TEXT_HOVER = SRETheme.IVORY;
+    private static final int COL_TEXT_SELECTED = SRETheme.GILT;
+    private static final int COL_TEXT_HINT = SRETheme.GOLD;
 
-    private static final int COL_BRASS_DARK = 0xFF6E4318;
-    private static final int COL_BRASS_DIM = 0xFF9E6B2B;
-    private static final int COL_BRASS_LIGHT = 0xFFFFD47A;
-    private static final int COL_BRASS_SOFT = 0x33FFD47A;
-    private static final int COL_GREEN = 0xFF67D285;
+    private static final int COL_BRASS_DARK = SRETheme.BORDER;
+    private static final int COL_BRASS_DIM = SRETheme.GOLD_DIM;
+    private static final int COL_BRASS_LIGHT = SRETheme.GILT;
+    private static final int COL_BRASS_SOFT = SRETheme.DECOR_LINE;
+    private static final int COL_GREEN = SRETheme.GREEN;
 
-    private static final int COL_TIMER_NORMAL = 0xFFFFD47A;
-    private static final int COL_TIMER_WARN = 0xFFFFA640;
-    private static final int COL_TIMER_URGENT_A = 0xFFFF6E4A;
-    private static final int COL_TIMER_URGENT_B = 0xFFE13C28;
-    private static final int COL_TIMER_PAUSED = 0xFFB58A5B;
+    private static final int COL_TIMER_NORMAL = SRETheme.GILT;
+    private static final int COL_TIMER_WARN = SRETheme.AMBER;
+    private static final int COL_TIMER_URGENT_A = SRETheme.EMBER;
+    private static final int COL_TIMER_URGENT_B = SRETheme.SIGNAL;
+    private static final int COL_TIMER_PAUSED = SRETheme.MUTED;
 
     private static final int COL_BTN_TOP = 0xFF33210F;
     private static final int COL_BTN_BOT = 0xFF211509;
@@ -208,8 +211,11 @@ public class VoteScreen extends Screen {
     }
 
     @Override
+    public void renderBackground(GuiGraphics g, int mouseX, int mouseY, float partialTick) {
+    }
+
+    @Override
     public void render(GuiGraphics g, int mouseX, int mouseY, float partialTick) {
-        renderBackground(g, mouseX, mouseY, partialTick);
         drawBackdrop(g);
         super.render(g, mouseX, mouseY, partialTick);
 
@@ -241,11 +247,7 @@ public class VoteScreen extends Screen {
     }
 
     private void drawBackdrop(GuiGraphics g) {
-        g.fillGradient(0, 0, width, height, COL_OVERLAY_TOP, COL_OVERLAY_BOT);
-        g.fill(0, 0, width, 1, 0x20FFFFFF);
-        for (int y = 0; y < height; y += 12) {
-            g.fill(0, y, width, y + 1, 0x10000000);
-        }
+        UiSurface.backdrop(g, width, height);
     }
 
     private void drawPanel(GuiGraphics g) {
@@ -254,21 +256,9 @@ public class VoteScreen extends Screen {
         int w = panelW;
         int h = panelH;
 
-        g.fill(x - 5, y - 4, x + w + 5, y + h + 6, COL_SHADOW_SOFT);
-        g.fill(x - 2, y - 2, x + w + 2, y + h + 2, COL_SHADOW_HARD);
-
-        g.fill(x - 1, y - 1, x + w + 1, y + h + 1, COL_PANEL_RIM_DARK);
-        g.fill(x, y, x + w, y + h, COL_PANEL_RIM);
-        g.fill(x + 1, y + 1, x + w - 1, y + h - 1, COL_PANEL_INSET);
-        g.fillGradient(x + 2, y + 2, x + w - 2, y + h - 2, COL_PANEL_BG_TOP, COL_PANEL_BG_BOT);
-
-        g.fill(x + 3, y + 3, x + w - 3, y + 4, COL_PANEL_RIM_HI);
-        g.fill(x + 4, y + HEADER_H, x + w - 4, y + HEADER_H + 1, COL_PANEL_RIM_DARK);
-        g.fill(x + 4, y + HEADER_H + 1, x + w - 4, y + HEADER_H + 2, COL_BRASS_SOFT);
-
-        drawCornerBolts(g, x, y, w, h);
-        drawRulerTicks(g, x + 8, y + HEADER_H + 8, h - HEADER_H - 16);
-        drawRulerTicks(g, x + w - 10, y + HEADER_H + 8, h - HEADER_H - 16);
+        g.fill(x + 4, y + 5, x + w + 4, y + h + 5, COL_SHADOW_SOFT);
+        UiSurface.obsidianPanel(g, x, y, w, h, SRETheme.GOLD, 1.0F);
+        UiSurface.brassRailDivider(g, x + 14, y + HEADER_H, w - 28, SRETheme.GOLD, 0.90F);
     }
 
     private void drawCornerBolts(GuiGraphics g, int x, int y, int w, int h) {
@@ -329,13 +319,9 @@ public class VoteScreen extends Screen {
 
     private void drawStatusPill(GuiGraphics g, String text, int y, int accent) {
         String clipped = clipText(text, BUTTON_WIDTH - 60);
-        int w = font.width(clipped) + 26;
+        int w = font.width(clipped) + 20;
         int x = panelX + (panelW - w) / 2;
-
-        g.fill(x, y, x + w, y + 14, COL_PANEL_RIM_DARK);
-        g.fill(x + 1, y + 1, x + w - 1, y + 13, 0xFF1B1007);
-        g.fill(x + 3, y + 2, x + 8, y + 12, accent);
-        g.drawCenteredString(font, clipped, x + w / 2 + 3, y + 3, accent);
+        UiSurface.badgeChip(g, font, x, y, 14, Component.literal(clipped), accent);
     }
 
     private void drawSmallCaps(GuiGraphics g, String text, int x, int y, int w, int color) {
@@ -367,15 +353,12 @@ public class VoteScreen extends Screen {
     }
 
     private void drawScrollbar(GuiGraphics g, int scrollH) {
-        int sx = contentX + BUTTON_WIDTH + 7;
+        int sx = contentX + BUTTON_WIDTH + 6;
         int total = buttons.size() * (BUTTON_HEIGHT + BUTTON_SPACING) - BUTTON_SPACING;
         double ratio = (double) scrollH / total;
         int thumbH = Math.max(SCROLL_MIN_THUMB, (int) (scrollH * ratio));
         int thumbY = contentY + (int) ((scrollH - thumbH) * ((double) scrollOffset / maxScroll));
-
-        g.fill(sx, contentY, sx + SCROLL_WIDTH, contentY + scrollH, 0xFF1A1007);
-        g.fillGradient(sx, thumbY, sx + SCROLL_WIDTH, thumbY + thumbH, COL_BRASS_LIGHT, COL_BRASS_DARK);
-        g.fill(sx + 1, thumbY + 1, sx + 2, thumbY + thumbH - 1, 0x60FFFFFF);
+        UiSurface.scrollbar(g, sx, contentY, scrollH, thumbY, thumbH, false);
     }
 
     private void drawConfirmButton(GuiGraphics g, int mouseX, int mouseY, int scrollH) {
@@ -385,20 +368,9 @@ public class VoteScreen extends Screen {
         boolean hovered = canConfirm && mouseX >= bx && mouseX < bx + CONFIRM_W && mouseY >= by
                 && mouseY < by + CONFIRM_H;
 
-        if (!canConfirm) {
-            g.fill(bx, by, bx + CONFIRM_W, by + CONFIRM_H, 0xFF23170B);
-            g.renderOutline(bx, by, CONFIRM_W, CONFIRM_H, COL_CONFIRM_OFF);
-            g.drawCenteredString(font, Component.translatable("vote.confirm"), bx + CONFIRM_W / 2, by + 8,
-                    COL_TEXT_MUTED);
-            return;
-        }
-
-        int top = hovered ? COL_CONFIRM_HOV_TOP : COL_CONFIRM_ON_TOP;
-        int bot = hovered ? COL_CONFIRM_HOV_BOT : COL_CONFIRM_ON_BOT;
-        g.fillGradient(bx, by, bx + CONFIRM_W, by + CONFIRM_H, top, bot);
-        g.renderOutline(bx, by, CONFIRM_W, CONFIRM_H, hovered ? COL_BRASS_LIGHT : COL_BRASS_DARK);
-        g.fill(bx + 2, by + 2, bx + CONFIRM_W - 2, by + 3, 0x55FFFFFF);
-        g.drawCenteredString(font, Component.translatable("vote.confirm"), bx + CONFIRM_W / 2, by + 8, COL_TEXT_DARK);
+        UiSurface.controlCard(g, bx, by, CONFIRM_W, CONFIRM_H, hovered ? 1.0F : 0.0F, canConfirm, canConfirm, SRETheme.GOLD, 1.0F);
+        g.drawCenteredString(font, Component.translatable("vote.confirm"), bx + CONFIRM_W / 2, by + 8,
+                !canConfirm ? COL_TEXT_MUTED : (hovered ? SRETheme.GILT : SRETheme.IVORY));
     }
 
     private void renderOptionTooltip(GuiGraphics g, int mouseX, int mouseY) {
@@ -576,15 +548,7 @@ public class VoteScreen extends Screen {
             }
 
             boolean hovered = isInsideOption(mouseX, mouseY, y);
-            int bgTop = selected ? COL_BTN_SEL_TOP : (hovered ? COL_BTN_HOV_TOP : COL_BTN_TOP);
-            int bgBot = selected ? COL_BTN_SEL_BOT : (hovered ? COL_BTN_HOV_BOT : COL_BTN_BOT);
-            int borderColor = selected ? COL_BTN_BOR_SEL : (hovered ? COL_BTN_BOR_HOV : COL_BTN_BOR);
-
-            g.fill(x - 1, y - 1, x + w + 1, y + h + 1, 0x33000000);
-            g.fillGradient(x, y, x + w, y + h, bgTop, bgBot);
-            g.renderOutline(x, y, w, h, borderColor);
-            g.fill(x + 1, y + 1, x + w - 1, y + 2, hovered || selected ? 0x44FFD47A : 0x18FFD47A);
-            g.fill(x + 5, y + 5, x + 7, y + h - 5, selected ? COL_BRASS_LIGHT : COL_BRASS_DIM);
+            UiSurface.controlCard(g, x, y, w, h, hovered ? 0.9F : 0.0F, selected, true, SRETheme.GOLD, 1.0F);
 
             VoteOption option = ClientVoteCache.getOptions().get(optionIndex);
             drawOptionIcon(g, option, x + 14, y + (h - ICON_SIZE) / 2);
@@ -596,12 +560,8 @@ public class VoteScreen extends Screen {
         private void drawOptionIcon(GuiGraphics g, VoteOption option, int iconX, int iconY) {
             if (option instanceof VoteOption.ItemOption itemOpt) {
                 g.renderFakeItem(itemOpt.stack(), iconX, iconY);
-            } else if (option instanceof ClientPlayerOption playerOpt && minecraft.getConnection() != null) {
-                UUID uuid = playerOpt.uuid();
-                PlayerInfo info = minecraft.getConnection().getPlayerInfo(uuid);
-                if (info != null) {
-                    PlayerFaceRenderer.draw(g, info.getSkin(), iconX, iconY, ICON_SIZE);
-                }
+            } else if (option instanceof ClientPlayerOption playerOpt) {
+                UiSurface.drawPlayerAvatar(g, playerOpt.uuid(), iconX, iconY, ICON_SIZE, 1.0F, false);
             }
         }
 
@@ -637,14 +597,7 @@ public class VoteScreen extends Screen {
             int barX = x + 10;
             int barY = y + h - 7;
             int barW = w - 20;
-            int fillW = (int) (barW * pct);
-
-            g.fill(barX, barY, barX + barW, barY + 3, COL_BAR_BG);
-            if (fillW > 0) {
-                int top = selected ? COL_BAR_SEL_TOP : COL_BAR_FG_TOP;
-                int bot = selected ? COL_BAR_SEL_BOT : COL_BAR_FG_BOT;
-                g.fillGradient(barX, barY, barX + fillW, barY + 3, top, bot);
-            }
+            UiSurface.progressRail(g, barX, barY, barW, 4, pct, selected ? SRETheme.GILT : SRETheme.GOLD);
 
             String voteStr = String.valueOf(votes);
             g.drawString(font, voteStr, x + w - 12 - font.width(voteStr), y + 7, COL_TEXT_MUTED);
@@ -654,15 +607,7 @@ public class VoteScreen extends Screen {
             if (!selected) {
                 return;
             }
-
-            float pulse = 1.0f + 0.05f * Mth.sin((tickCounter * 0.15f) % Mth.TWO_PI);
-            int markW = (int) (12 * pulse);
-            int markX = x + w - 23;
-            int markY = y + (h - 12) / 2;
-
-            g.fill(markX, markY, markX + 14, markY + 12, 0xFF2A1809);
-            g.renderOutline(markX, markY, 14, 12, COL_BRASS_LIGHT);
-            g.drawCenteredString(font, "*", markX + markW / 2 + 1, markY + 2, COL_BRASS_LIGHT);
+            CinemaUiBridge.drawDiamond(g, x + w - 14, y + h / 2, 4, SRETheme.GILT);
         }
 
         boolean mouseClicked(double mx, double my, int baseY) {
