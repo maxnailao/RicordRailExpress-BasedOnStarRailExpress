@@ -34,6 +34,7 @@ public class SREPayloadRegister {
         io.wifi.starrailexpress.network.prob.Probability.types();
         SceneAssetNetwork.registerPayloadTypes();
         io.wifi.starrailexpress.mapbackground.MapBackgroundNetwork.register();
+        PayloadTypeRegistry.playS2C().register(RoundSettlementSnapshotPayload.ID, RoundSettlementSnapshotPayload.CODEC);
         PayloadTypeRegistry.playS2C().register(
                 io.wifi.starrailexpress.network.PatS2CPayload.ID,
                 io.wifi.starrailexpress.network.PatS2CPayload.CODEC);

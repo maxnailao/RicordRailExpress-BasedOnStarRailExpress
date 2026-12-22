@@ -1202,10 +1202,16 @@ public class GameUtils {
 
         gameComponent.getGameMode().recordWinStats(world, roundEnd, gameComponent);
         // 本局 MVP 判定与统计写入：必须在职业、击杀与本局统计清空之前完成。
+        Optional<UUID> mvpUuid = Optional.empty();
         try {
-            io.wifi.starrailexpress.stats.MvpRecorder.record(world, roundEnd, gameComponent);
-        } catch (RuntimeException exception) {
+            mvpUuid = Optional.ofNullable(io.wifi.starrailexpress.stats.MvpRecorder.record(world, roundEnd, gameComponent));
+        } catch (RuntimeException | LinkageError exception) {
             SRE.LOGGER.error("Unable to record round MVP", exception);
+        }
+        try {
+            io.wifi.starrailexpress.stats.RoundSettlementSnapshotBuilder.broadcast(world, roundEnd, gameComponent, mvpUuid);
+        } catch (RuntimeException | LinkageError exception) {
+            SRE.LOGGER.error("Unable to broadcast round settlement", exception);
         }
         // 对局结束：延迟几秒把这一局的数据推给网站（等统计落盘，见 LeaderboardPusher）
         io.wifi.starrailexpress.leaderboard.LeaderboardPusher.onGameEnded();

@@ -3,7 +3,13 @@ package io.wifi.starrailexpress.client.gui.screen.gamemode.custom_role;
 import io.wifi.starrailexpress.api.SRERole;
 import io.wifi.starrailexpress.api.TMMRoles;
 import io.wifi.starrailexpress.cca.gamemode.CustomRoleGameModeTeamsPlayerComponent;
+import io.wifi.starrailexpress.client.gui.screen.mapui.MapUiGraphics;
+import io.wifi.starrailexpress.client.ui.RoleFlagRenderer;
+import io.wifi.starrailexpress.client.ui.SRETheme;
+import io.wifi.starrailexpress.client.ui.UiSurface;
 import io.wifi.starrailexpress.client.util.PinYinUtils;
+import io.wifi.starrailexpress.content.vote.client.VoteFlowFrame;
+import net.exmo.sre.loading.CinemaUiBridge;
 import net.fabricmc.fabric.api.client.networking.v1.ClientPlayNetworking;
 import net.minecraft.ChatFormatting;
 import net.minecraft.client.Minecraft;
@@ -29,52 +35,42 @@ import org.agmas.noellesroles.utils.RoleUtils;
 import java.util.ArrayList;
 import java.util.List;
 
+/**
+ * <b>自选职业模式剧场选角屏（月夜列车 · Art-Deco 曜石黄铜 V2）</b>。
+ *
+ * <p>
+ * 完整保留原拼音/模糊搜索、翻页、键盘方向键导航、{@code SAFE_TIME} 有效期检查与发包协议，
+ * 将旧版紫蓝方块首字母卡片全面升级为 2× 燕尾丝绒专属旗帜卡、复古怀表倒计时与午夜车站剧场底幕。
+ * </p>
+ */
 public class CustomRoleSelectScreen extends Screen {
+    private static final int MARGIN_BOTTOM_Y = 30;
+
     private final CustomRoleGameModeTeamsPlayerComponent component;
     private final List<SRERole> availableRoles = new ArrayList<>();
+    private final List<RoleCardWidget> roleCardWidgets = new ArrayList<>();
+
     private SRERole selectedRole;
-    private int CARDS_PER_ROW = 5;
-    private int ROWS_PER_PAGE = 1;
-    private int CARDS_PER_PAGE = 5;
-    // 搜索框
-    private EditBox searchWidget = null;
-    private String searchContent = null;
-    private int totalPages = 0;
-    private static final int marginBottomY = 32;
+    private EditBox searchWidget;
+    private String searchContent;
+    private int cardsPerRow = 5;
+    private int rowsPerPage = 1;
+    private int cardsPerPage = 5;
+    private int totalPages;
+    private int cardWidth = 104;
+    private int cardHeight = 132;
+    private int cardSpacingX = 14;
+    private int cardSpacingY = 14;
+    private int currentRolePage;
+    private int maxSafeSecondsSeen = 30;
 
-    private List<RoleCardWidget> roleCardWidgets = new ArrayList<>();
-
-    // 卡牌尺寸
-    private int CARD_WIDTH = 60;
-    private int CARD_HEIGHT = 80;
-    private int CARD_SPACING_X = 15;
-    private int CARD_SPACING_Y = 15;
-
-    private int currentRolePage = 0; // 当前角色页码
     private Button prevPageButton;
     private Button nextPageButton;
     private SelectedRoleIntroTextWidget selectedRoleIntroWidget;
 
-    /**
-     * 选择阶段：搜索职业
-     */
-    private void onRoleSearch(String text) {
-        if (text.isEmpty()) {
-            searchContent = null;
-        } else {
-            searchContent = text;
-        }
-        currentRolePage = 0;
-        totalPages = 0;
-        refreshRoleSelection();
-    }
-
     public CustomRoleSelectScreen(Player player) {
-        super(Component.translatable("gui.sre.gamemode.custom.title").withStyle(ChatFormatting.GOLD,
-                ChatFormatting.BOLD));
+        super(Component.translatable("gui.sre.gamemode.custom.title").withStyle(ChatFormatting.GOLD, ChatFormatting.BOLD));
         this.component = CustomRoleGameModeTeamsPlayerComponent.KEY.get(player);
-
-        // 加载可用角色
         for (ResourceLocation roleId : component.getAvailableRoles()) {
             SRERole role = TMMRoles.ROLES.get(roleId);
             if (role != null) {
@@ -83,96 +79,78 @@ public class CustomRoleSelectScreen extends Screen {
         }
     }
 
-    /**
-     * 初始化角色选择阶段
-     */
+    private void onRoleSearch(String text) {
+        searchContent = (text == null || text.isEmpty()) ? null : text;
+        currentRolePage = 0;
+        totalPages = 0;
+        refreshRoleSelection();
+    }
+
     private void initRoleSelection() {
         if (availableRoles.isEmpty()) {
             onClose();
             return;
         }
         if (selectedRoleIntroWidget != null) {
-            selectedRoleIntroWidget = null;
             this.removeWidget(selectedRoleIntroWidget);
+            selectedRoleIntroWidget = null;
         }
-        // 过滤搜索结果
+
         List<SRERole> filteredRoles = new ArrayList<>();
         for (SRERole role : availableRoles) {
             String roleName = RoleUtils.getRoleName(role).getString();
-            if (searchContent == null || roleName.toLowerCase().contains(searchContent.toLowerCase())
+            if (searchContent == null
+                    || roleName.toLowerCase().contains(searchContent.toLowerCase())
                     || role.identifier().toString().contains(searchContent.toLowerCase())
                     || PinYinUtils.contains(searchContent, roleName)) {
                 filteredRoles.add(role);
             }
         }
 
-        // 翻页相关
-        // 动态定义
-        CARDS_PER_ROW = 5; // 每行最多5个卡牌
-        ROWS_PER_PAGE = 1; // 每页最多1行
-        CARDS_PER_PAGE = CARDS_PER_ROW * ROWS_PER_PAGE; // 每页最多8个卡牌
+        boolean isSmallUI = this.height <= 360 || this.width <= 540;
+        cardsPerRow = 5;
+        rowsPerPage = 1;
+        cardsPerPage = cardsPerRow * rowsPerPage;
+        int availW = Math.max(200, this.width - 24);
+        cardSpacingX = isSmallUI ? 6 : 14;
+        cardSpacingY = 14;
+        int maxCardW = (availW - (cardsPerRow - 1) * cardSpacingX) / cardsPerRow;
+        cardWidth = Mth.clamp(maxCardW, 48, isSmallUI ? 76 : 108);
+        cardHeight = isSmallUI ? Mth.clamp(this.height - 140, 74, 96) : 134;
 
-        CARD_WIDTH = 100;
-        CARD_HEIGHT = 120;
-        CARD_SPACING_X = 15;
-        CARD_SPACING_Y = 15;
-        // BIG: 854/492
-        // SMALL: 427/240
-        boolean isSmallUI = false;
-        if (this.height <= 400)
-            isSmallUI = true;
-        if (isSmallUI) {
-            CARD_WIDTH = 60;
-            CARD_HEIGHT = 60;
-        }
-        // LoggerFactory.getLogger("gamblerScreen").info("[W/H] " + this.width + "/" +
-        // this.height);
-        totalPages = (int) Math.ceil(filteredRoles.size() / (double) CARDS_PER_PAGE);
+        totalPages = (int) Math.ceil(filteredRoles.size() / (double) cardsPerPage);
+        currentRolePage = totalPages > 0 ? Mth.clamp(currentRolePage, 0, totalPages - 1) : 0;
 
-        // 确保当前页码有效
-        if (totalPages > 0) {
-            currentRolePage = Mth.clamp(currentRolePage, 0, totalPages - 1);
-        } else {
-            currentRolePage = 0;
-        }
+        int startIndex = currentRolePage * cardsPerPage;
+        int endIndex = Math.min(startIndex + cardsPerPage, filteredRoles.size());
 
-        // 计算当前页的角色范围
-        int startIndex = currentRolePage * CARDS_PER_PAGE;
-        int endIndex = Math.min(startIndex + CARDS_PER_PAGE, filteredRoles.size());
-
-        // 计算布局 - 居中显示卡牌
-        int totalCardsWidth = CARDS_PER_ROW * CARD_WIDTH + (CARDS_PER_ROW - 1) * CARD_SPACING_X;
-        int totalCardsHeight = ROWS_PER_PAGE * CARD_HEIGHT + (ROWS_PER_PAGE - 1) * CARD_SPACING_Y;
+        int countOnPage = Math.max(1, endIndex - startIndex);
+        int totalCardsWidth = countOnPage * cardWidth + (countOnPage - 1) * cardSpacingX;
+        int totalCardsHeight = rowsPerPage * cardHeight;
         int startX = (width - totalCardsWidth) / 2;
-        int startY = (height - totalCardsHeight) / 2 - (isSmallUI ? 20 : 30); // 向上偏移给下部分提示留空间
+        int startY = (height - totalCardsHeight) / 2 + (isSmallUI ? 4 : 8);
 
-        // 清空旧的卡牌组件
         for (RoleCardWidget widget : roleCardWidgets) {
             this.removeWidget(widget);
         }
         roleCardWidgets.clear();
 
-        // 添加当前页的角色卡牌
         for (int i = startIndex; i < endIndex; i++) {
             SRERole role = filteredRoles.get(i);
             int indexOnPage = i - startIndex;
-            int col = indexOnPage % CARDS_PER_ROW;
-            int row = indexOnPage / CARDS_PER_ROW;
-
-            int x = startX + col * (CARD_WIDTH + CARD_SPACING_X);
-            int y = startY + row * (CARD_HEIGHT + CARD_SPACING_Y);
-
-            RoleCardWidget card = new RoleCardWidget(x, y, CARD_WIDTH, CARD_HEIGHT, role, i);
+            int col = indexOnPage % cardsPerRow;
+            int row = indexOnPage / cardsPerRow;
+            int x = startX + col * (cardWidth + cardSpacingX);
+            int y = startY + row * (cardHeight + cardSpacingY);
+            RoleCardWidget card = new RoleCardWidget(x, y, cardWidth, cardHeight, role);
             roleCardWidgets.add(card);
             addRenderableWidget(card);
         }
 
-        // 添加翻页按钮
-        int buttonWidth = 80;
-        int buttonHeight = 25;
-        int buttonY = startY + totalCardsHeight + (isSmallUI ? 10 : 20);
+        int buttonWidth = 86;
+        int buttonHeight = 22;
+        int buttonY = startY + totalCardsHeight + (isSmallUI ? 10 : 18);
 
-        // 移除旧的翻页按钮
         if (prevPageButton != null) {
             this.removeWidget(prevPageButton);
         }
@@ -180,45 +158,39 @@ public class CustomRoleSelectScreen extends Screen {
             this.removeWidget(nextPageButton);
         }
 
-        // 上一页按钮
         prevPageButton = Button.builder(
-                Component.translatable("screen.noellesroles.gambler.prev_page"),
-                button -> {
-                    if (currentRolePage > 0) {
-                        currentRolePage--;
-                        refreshRoleSelection();
-                    }
-                })
-                .bounds(width / 2 - buttonWidth - 30, buttonY, buttonWidth, buttonHeight)
+                        Component.translatable("screen.noellesroles.gambler.prev_page"),
+                        button -> {
+                            if (currentRolePage > 0) {
+                                currentRolePage--;
+                                refreshRoleSelection();
+                            }
+                        })
+                .bounds(width / 2 - buttonWidth - 28, buttonY, buttonWidth, buttonHeight)
                 .build();
         prevPageButton.active = currentRolePage > 0;
         addRenderableWidget(prevPageButton);
 
-        // 下一页按钮
         nextPageButton = Button.builder(
-                Component.translatable("screen.noellesroles.gambler.next_page"),
-                button -> {
-                    if (currentRolePage < totalPages - 1) {
-                        currentRolePage++;
-                        refreshRoleSelection();
-                    }
-                })
-                .bounds(width / 2 + 30, buttonY, buttonWidth, buttonHeight)
+                        Component.translatable("screen.noellesroles.gambler.next_page"),
+                        button -> {
+                            if (currentRolePage < totalPages - 1) {
+                                currentRolePage++;
+                                refreshRoleSelection();
+                            }
+                        })
+                .bounds(width / 2 + 28, buttonY, buttonWidth, buttonHeight)
                 .build();
         nextPageButton.active = currentRolePage < totalPages - 1;
         addRenderableWidget(nextPageButton);
 
-        if (selectedRoleIntroWidget == null) {
-            selectedRoleIntroWidget = createRoleIntroWidget(isSmallUI);
-            addRenderableWidget(selectedRoleIntroWidget);
+        selectedRoleIntroWidget = createRoleIntroWidget(isSmallUI);
+        addRenderableWidget(selectedRoleIntroWidget);
 
-        }
-        int searchWidth = isSmallUI ? 200 : 400;
+        int searchWidth = Mth.clamp(width - 120, 180, 360);
         int searchX = (width - searchWidth) / 2;
-        int searchY = startY - (isSmallUI ? 30 : 50);
-        // 添加搜索框（如果不存在）
+        int searchY = startY - (isSmallUI ? 32 : 40);
         if (searchWidget == null) {
-
             searchWidget = new EditBox(font, searchX, searchY, searchWidth, 20, Component.nullToEmpty(""));
             searchWidget.setHint(Component.translatable("screen.noellesroles.search.placeholder")
                     .withStyle(ChatFormatting.GRAY));
@@ -230,40 +202,28 @@ public class CustomRoleSelectScreen extends Screen {
             searchWidget.setWidth(searchWidth);
             this.removeWidget(searchWidget);
             this.addRenderableWidget(searchWidget);
-            // 解决奇怪问题
         }
-        // 根据搜索结果设置搜索框颜色
-        if (filteredRoles.isEmpty() && !searchContent.isEmpty()) {
-            searchWidget.setTextColor(0xFFAA0000); // 红色，表示没有搜索结果
+
+        if (filteredRoles.isEmpty() && searchContent != null && !searchContent.isEmpty()) {
+            searchWidget.setTextColor(SRETheme.RED);
         } else {
-            searchWidget.setTextColor(0xFFFFFFFF); // 白色
+            searchWidget.setTextColor(SRETheme.IVORY);
         }
     }
 
-    /**
-     * 刷新角色选择界面
-     */
     private void refreshRoleSelection() {
         roleCardWidgets.forEach(this::removeWidget);
-        if (prevPageButton != null)
-            removeWidget(prevPageButton);
-        if (nextPageButton != null)
-            removeWidget(nextPageButton);
+        if (prevPageButton != null) removeWidget(prevPageButton);
+        if (nextPageButton != null) removeWidget(nextPageButton);
         roleCardWidgets.clear();
         initRoleSelection();
     }
 
-    /**
-     * 角色被选中时调用
-     */
     public void onRoleSelected(SRERole role) {
-        if (minecraft == null || minecraft.player == null)
+        if (minecraft == null || minecraft.player == null || role == null) {
             return;
-
+        }
         this.selectedRole = role;
-        if (this.selectedRole == null)
-            return;
-
         ClientPlayNetworking.send(new GamblerSelectRoleC2SPacket(this.selectedRole.identifier()));
         onClose();
     }
@@ -274,25 +234,26 @@ public class CustomRoleSelectScreen extends Screen {
         initRoleSelection();
     }
 
+    @Override
+    public boolean isPauseScreen() {
+        return false;
+    }
+
     private SelectedRoleIntroTextWidget createRoleIntroWidget(boolean isSmallUI) {
-        // 绘制已选中的角色信息
         var widget = new SelectedRoleIntroTextWidget(Component.nullToEmpty(""), font);
         if (selectedRole != null) {
             MutableComponent selectedText = Component.translatable("gui.noellesroles.gambler.selected",
-                    RoleUtils.getRoleName(selectedRole).withColor(selectedRole.getColor()))
+                            RoleUtils.getRoleName(selectedRole).withColor(selectedRole.getColor()))
                     .withStyle(ChatFormatting.GREEN);
             MutableComponent introTip = Component.translatable("gui.noellesroles.gambler.selected.intro")
                     .withStyle(ChatFormatting.GRAY);
-
-            int widgetWidthSelText = font.width(selectedText);
-            int widgetWidthIntroTip = font.width(introTip);
-            int widgetWidth = 0;
+            int widgetWidth;
             if (!isSmallUI) {
                 selectedText = selectedText.append("\n");
-                widgetWidth = Math.max(widgetWidthSelText, widgetWidthIntroTip);
+                widgetWidth = Math.max(font.width(selectedText), font.width(introTip));
             } else {
                 selectedText = selectedText.append(" ");
-                widgetWidth = (widgetWidthSelText + widgetWidthIntroTip) + font.width(Component.literal(" "));
+                widgetWidth = font.width(selectedText) + font.width(introTip) + 8;
             }
             selectedText = selectedText.append(introTip);
 
@@ -307,87 +268,59 @@ public class CustomRoleSelectScreen extends Screen {
             widget.setHeight(font.lineHeight * 2);
             widget.setWidth(Math.max(200, widgetWidth));
             widget.setX(width / 2 - widget.getWidth() / 2);
-            widget.setY(height - font.lineHeight - marginBottomY - widget.getHeight() - 10);
+            widget.setY(height - font.lineHeight - MARGIN_BOTTOM_Y - widget.getHeight() - 6);
         }
         return widget;
     }
 
     @Override
     public void render(GuiGraphics guiGraphics, int mouseX, int mouseY, float partialTick) {
-        // 渲染渐变背景
         renderBackground(guiGraphics, mouseX, mouseY, partialTick);
 
-        // 绘制标题背景
-        int titleBgY = 20;
-        int titleBgHeight = 40;
-        guiGraphics.fillGradient(0, titleBgY, width, titleBgY + titleBgHeight,
-                0x80000000, 0x00000000);
-
-        super.render(guiGraphics, mouseX, mouseY, partialTick);
-
-        // 绘制标题
-        guiGraphics.drawCenteredString(font, this.title, width / 2, 30, 0xFFFFFFFF);
-        if (this.minecraft.player.hasEffect(ModEffects.SAFE_TIME)) {
-            guiGraphics.drawCenteredString(font,
-                    Component
-                            .translatable("gui.sre.gamemode.custom.subtitle",
-                                    this.minecraft.player.getEffect(ModEffects.SAFE_TIME).getDuration() / 20)
-                            .withStyle(ChatFormatting.WHITE),
-                    width / 2, 45,
-                    0xFFFFFFFF);
-        } else {
+        if (minecraft == null || minecraft.player == null || !minecraft.player.hasEffect(ModEffects.SAFE_TIME)) {
             onClose();
             return;
         }
-
-        // 绘制页码信息
-        if (totalPages > 0) {
-            Component pageInfo = Component.translatable("screen.noellesroles.gambler.page_info",
-                    currentRolePage + 1, totalPages)
-                    .withStyle(ChatFormatting.YELLOW);
-            guiGraphics.drawCenteredString(font, pageInfo, width / 2, 60, 0xFFFFFF);
+        int safeSeconds = Math.max(0, minecraft.player.getEffect(ModEffects.SAFE_TIME).getDuration() / 20);
+        if (safeSeconds > maxSafeSecondsSeen) {
+            maxSafeSecondsSeen = safeSeconds;
         }
 
-        // 绘制提示
-        Component hint = Component.translatable("screen.noellesroles.gambler.hint")
-                .withStyle(ChatFormatting.GRAY);
-        guiGraphics.drawCenteredString(font, hint, width / 2, height - 30, 0x888888);
+        // 顶部高清剧场大字 + 黄铜分割线 + 右上角复古走针怀表
+        CinemaUiBridge.drawHeadline(guiGraphics, this.title.getString(), width / 2, 16, 18, width - 120, SRETheme.GILT, false);
+        CinemaUiBridge.drawDivider(guiGraphics, width / 2, 38, Math.min(320, width - 140), 0.85F);
 
+        Component subtitle = Component.translatable("gui.sre.gamemode.custom.subtitle", safeSeconds);
+        guiGraphics.drawCenteredString(font, subtitle, width / 2, 44, SRETheme.BODY);
+
+        UiSurface.drawPocketWatch(guiGraphics, font, width - 34.0F, 34.0F, 42,
+                safeSeconds, Math.max(maxSafeSecondsSeen, Math.max(15, safeSeconds)), 1.0F);
+
+        super.render(guiGraphics, mouseX, mouseY, partialTick);
+
+        if (totalPages > 0 && prevPageButton != null) {
+            Component pageInfo = Component.translatable("screen.noellesroles.gambler.page_info",
+                    currentRolePage + 1, totalPages);
+            guiGraphics.drawCenteredString(font, pageInfo, width / 2, prevPageButton.getY() + 7, SRETheme.GILT);
+        }
+
+        Component hint = Component.translatable("screen.noellesroles.gambler.hint");
+        guiGraphics.drawCenteredString(font, hint, width / 2, height - 18, SRETheme.MUTED);
     }
 
     @Override
     public void renderBackground(GuiGraphics guiGraphics, int mouseX, int mouseY, float partialTick) {
-        // 创建更现代化的渐变背景
-        int topColor = 0xFF1A1A2E; // 深蓝色
-        int bottomColor = 0xFF16213E; // 更深的蓝色
-        guiGraphics.fillGradient(0, 0, width, height, topColor, bottomColor);
-
-        // 添加一些装饰性粒子效果（可选）
-        if (minecraft.level != null) {
-            long time = minecraft.level.getGameTime();
-            for (int i = 0; i < 20; i++) {
-                float x = (float) ((time * 0.5 + i * 50) % width);
-                float y = (float) ((Math.sin(time * 0.02 + i) * 20 + height / 2 + i * 10) % height);
-                float size = 2 + (float) Math.sin(time * 0.1 + i) * 1;
-                int alpha = (int) (100 + 155 * Math.sin(time * 0.05 + i));
-                int starColor = (alpha << 24) | 0xFFFFFF;
-                guiGraphics.fill((int) x, (int) y, (int) (x + size), (int) (y + size), starColor);
-            }
-        }
+        VoteFlowFrame.renderBackground(guiGraphics, width, height);
     }
 
-    /**
-     * 角色卡牌小部件
-     */
+    /** Art-Deco 曜石黄铜角色选卡（2× 燕尾丝绒专属旗帜 + 悬停抬升光轨）。 */
     private class RoleCardWidget extends AbstractWidget {
         private final SRERole role;
-        private boolean hovered;
-        private float hoverAnimation = 0f;
+        private float hoverAnimation;
 
-        public RoleCardWidget(int x, int y, int width, int height, SRERole role, int index) {
+        public RoleCardWidget(int x, int y, int width, int height, SRERole role) {
             super(x, y, width, height, RoleUtils.getRoleName(role));
             this.role = role;
-            // 设置工具提示
             Component tooltip = Component
                     .translatable("screen.noellesroles.gambler.click_to_select",
                             RoleUtils.getRoleName(role).withColor(role.getColor()),
@@ -397,168 +330,38 @@ public class CustomRoleSelectScreen extends Screen {
         }
 
         @Override
-        public void renderWidget(GuiGraphics guiGraphics, int mouseX, int mouseY, float partialTick) {
-            this.hovered = isMouseOver(mouseX, mouseY);
+        public void renderWidget(GuiGraphics g, int mouseX, int mouseY, float partialTick) {
+            boolean hovered = isMouseOver(mouseX, mouseY);
+            hoverAnimation = Mth.lerp(0.22F, hoverAnimation, hovered ? 1.0F : 0.0F);
 
-            // 更新悬停动画
-            float targetHover = hovered ? 1f : 0f;
-            hoverAnimation = Mth.lerp(0.2f, hoverAnimation, targetHover);
+            int lift = Math.round(hoverAnimation * 5.0F);
+            int rx = getX();
+            int ry = getY() - lift;
+            int rw = getWidth();
+            int rh = getHeight();
+            boolean isSelected = role.equals(selectedRole);
+            int roleCol = role.getColor() != 0 ? (0xFF000000 | role.getColor()) : SRETheme.GOLD;
 
-            // 计算卡牌位置和大小（带有悬停效果）
-            int renderX = getX();
-            int renderY = getY();
-            int renderWidth = width;
-            int renderHeight = height;
+            UiSurface.controlCard(g, rx, ry, rw, rh, hoverAnimation, isSelected, true, roleCol, 0.94F);
 
-            if (hoverAnimation > 0) {
-                float scale = 1 + hoverAnimation * 0.1f;
-                renderWidth = (int) (width * scale);
-                renderHeight = (int) (height * scale);
-                renderX = getX() - (renderWidth - width) / 2;
-                renderY = getY() - (renderHeight - height) / 2;
+            // 顶部极细角色强调光沿
+            g.fill(rx + 2, ry + 1, rx + rw - 2, ry + 3, SRETheme.withAlpha(roleCol, 0.85F));
+
+            // 2× 清晰像素专属旗帜悬挂于燕尾丝绒黄铜挂旗
+            int flagScale = rh >= 110 ? 2 : 1;
+            float flagCy = ry + (flagScale == 2 ? 46.0F : 32.0F);
+            RoleFlagRenderer.drawVelvetPennantFlag(g, RoleFlagRenderer.resolveRoleSprite(role),
+                    rx + rw * 0.5F, flagCy, flagScale, roleCol, 1.0F, false, 0.0F);
+
+            // 下部职业名称
+            String name = MapUiGraphics.clip(font, getMessage().getString(), rw - 10);
+            int nameY = ry + rh - (rh >= 110 ? 28 : 20);
+            g.drawCenteredString(font, name, rx + rw / 2, nameY, hovered || isSelected ? SRETheme.GILT : SRETheme.IVORY);
+
+            if (isSelected) {
+                UiSurface.drawWaxSeal(g, font, rx + rw - 14.0F, ry + 14.0F, 26.0F, "✓",
+                        UiSurface.SealStyle.GOLD, 1.0F, 1.0F);
             }
-
-            // 绘制卡牌背景
-            drawCardBackground(guiGraphics, renderX, renderY, renderWidth, renderHeight);
-
-            // 绘制角色图标（如果有）
-            drawRoleIcon(guiGraphics, renderX, renderY, renderWidth, renderHeight);
-
-            // 绘制角色名称
-            drawRoleName(guiGraphics, renderX, renderY, renderWidth, renderHeight);
-
-            // 绘制边框和效果
-            drawCardEffects(guiGraphics, renderX, renderY, renderWidth, renderHeight);
-        }
-
-        private void drawCardBackground(GuiGraphics guiGraphics, int x, int y, int width, int height) {
-            // 主背景（渐变）
-            int topColor = 0xFF2D3047; // 深蓝紫色
-            int bottomColor = 0xFF1C1E2E; // 更深的紫色
-
-            // 如果悬停，改变颜色
-            if (hoverAnimation > 0) {
-                topColor = blendColors(topColor, 0xFF3D4077, hoverAnimation);
-                bottomColor = blendColors(bottomColor, 0xFF2C2E5E, hoverAnimation);
-            }
-
-            // 绘制圆角矩形背景
-            // int cornerRadius = 10;
-            guiGraphics.fill(x, y, x + width, y + height, 0xFF000000); // 黑色边框
-
-            // 主背景填充
-            guiGraphics.fill(x + 1, y + 1, x + width - 1, y + height - 1, topColor);
-
-            // 底部渐变
-            int gradientHeight = height / 3;
-            for (int i = 0; i < gradientHeight; i++) {
-                float progress = (float) i / gradientHeight;
-                int color = blendColors(topColor, bottomColor, progress);
-                guiGraphics.fill(x + 1, y + height - gradientHeight + i - 1,
-                        x + width - 1, y + height - gradientHeight + i, color);
-            }
-        }
-
-        private void drawRoleIcon(GuiGraphics guiGraphics, int x, int y, int width, int height) {
-            // 这里可以绘制角色的图标
-            // 示例：绘制一个简单的占位符图标
-            int iconSize = Math.min(width, height) / 2;
-            int iconX = x + (width - iconSize) / 2;
-            int iconY = y + height / 4 - iconSize / 4;
-
-            // 图标背景（圆形）
-            guiGraphics.fill(iconX - 2, iconY - 2, iconX + iconSize + 2, iconY + iconSize + 2, 0x80000000);
-
-            // 绘制一个简单的职业图标
-            int iconColor = getRoleColor();
-            guiGraphics.fill(iconX, iconY, iconX + iconSize, iconY + iconSize, iconColor);
-
-            // 图标边框
-            guiGraphics.renderOutline(iconX, iconY, iconSize, iconSize, 0xFFFFFFFF);
-
-            // 绘制职业首字母
-            String initial = getMessage().getString().substring(0, 1);
-            int textX = iconX + iconSize / 2 - font.width(initial) / 2;
-            int textY = iconY + iconSize / 2 - font.lineHeight / 2;
-            guiGraphics.drawString(font, initial, textX, textY, 0xFFFFFF, true);
-        }
-
-        private void drawRoleName(GuiGraphics guiGraphics, int x, int y, int width, int height) {
-            // 名称背景条
-            int nameBarY = y + height * 2 / 3;
-            int nameBarHeight = height / 3;
-            guiGraphics.fill(x, nameBarY, x + width, y + height, 0x80000000);
-
-            // 绘制角色名称
-            Component name = getMessage();
-            List<FormattedCharSequence> wrappedName = font.split(name, width - 10);
-
-            int nameY = nameBarY + (nameBarHeight - wrappedName.size() * font.lineHeight) / 2;
-
-            for (FormattedCharSequence line : wrappedName) {
-                int lineWidth = font.width(line);
-                int lineX = x + (width - lineWidth) / 2;
-                guiGraphics.drawString(font, line, lineX, nameY, 0xFFFFFF, true);
-                nameY += font.lineHeight;
-            }
-
-            // 如果有选中状态，显示选中标记
-            if (role.equals(selectedRole)) {
-                int checkSize = 8;
-                int checkX = x + width - checkSize - 5;
-                int checkY = nameBarY + 5;
-                guiGraphics.fill(checkX, checkY, checkX + checkSize, checkY + checkSize, 0xFF00FF00);
-                guiGraphics.drawCenteredString(font, "✓", checkX + checkSize / 2, checkY - 1, 0x000000);
-            }
-        }
-
-        private void drawCardEffects(GuiGraphics guiGraphics, int x, int y, int width, int height) {
-            // 边框
-            int borderColor = 0xFF444488;
-            if (hoverAnimation > 0) {
-                borderColor = blendColors(borderColor, 0xFF8888FF, hoverAnimation);
-            }
-            guiGraphics.renderOutline(x, y, width, height, borderColor);
-
-            // 悬停时的发光效果
-            if (hoverAnimation > 0) {
-                int glowColor = (int) (hoverAnimation * 100) << 24 | 0x8888FF;
-                for (int i = 1; i <= 3; i++) {
-                    guiGraphics.renderOutline(x - i, y - i, width + i * 2, height + i * 2, glowColor);
-                }
-            }
-
-            // 顶部装饰条
-            int topBarHeight = 5;
-            guiGraphics.fill(x + 1, y + 1, x + width - 1, y + topBarHeight, getRoleColor());
-        }
-
-        private int getRoleColor() {
-            // 根据职业类型返回不同的颜色
-            // 这里只是一个示例，您可以根据实际的职业属性返回不同的颜色
-            switch (role.identifier().getPath()) {
-                case "knight":
-                    return 0xFF4A90E2; // 蓝色
-                default:
-                    // 使用hashCode生成稳定但随机的颜色
-                    return role.getColor();
-            }
-        }
-
-        private int blendColors(int color1, int color2, float ratio) {
-            int r1 = (color1 >> 16) & 0xFF;
-            int g1 = (color1 >> 8) & 0xFF;
-            int b1 = color1 & 0xFF;
-
-            int r2 = (color2 >> 16) & 0xFF;
-            int g2 = (color2 >> 8) & 0xFF;
-            int b2 = color2 & 0xFF;
-
-            int r = (int) (r1 + (r2 - r1) * ratio);
-            int g = (int) (g1 + (g2 - g1) * ratio);
-            int b = (int) (b1 + (b2 - b1) * ratio);
-
-            return (0xFF << 24) | (r << 16) | (g << 8) | b;
         }
 
         @Override
@@ -568,7 +371,6 @@ public class CustomRoleSelectScreen extends Screen {
 
         @Override
         protected void updateWidgetNarration(NarrationElementOutput narrationElementOutput) {
-            // 无障碍功能支持
             narrationElementOutput.add(NarratedElementType.TITLE, getMessage());
             if (role.equals(selectedRole)) {
                 narrationElementOutput.add(NarratedElementType.HINT,
@@ -589,34 +391,31 @@ public class CustomRoleSelectScreen extends Screen {
 
     @Override
     public boolean keyPressed(int keyCode, int scanCode, int modifiers) {
-        // 支持键盘导航
-        if (keyCode == 265) { // 上箭头
-            navigateCards(-CARDS_PER_ROW);
+        if (keyCode == 265) {
+            navigateCards(-cardsPerRow);
             return true;
-        } else if (keyCode == 264) { // 下箭头
-            navigateCards(CARDS_PER_ROW);
+        } else if (keyCode == 264) {
+            navigateCards(cardsPerRow);
             return true;
-        } else if (keyCode == 263) { // 左箭头
+        } else if (keyCode == 263) {
             navigateCards(-1);
             return true;
-        } else if (keyCode == 262) { // 右箭头
+        } else if (keyCode == 262) {
             navigateCards(1);
             return true;
-        } else if (keyCode == 257 || keyCode == 335) { // Enter 或 Numpad Enter
+        } else if (keyCode == 257 || keyCode == 335) {
             if (selectedRole != null && roleCardWidgets.stream().anyMatch(card -> card.role.equals(selectedRole))) {
                 onRoleSelected(selectedRole);
                 return true;
             }
         }
-
         return super.keyPressed(keyCode, scanCode, modifiers);
     }
 
     private void navigateCards(int delta) {
-        if (roleCardWidgets.isEmpty())
+        if (roleCardWidgets.isEmpty()) {
             return;
-
-        // 查找当前选中卡牌的索引
+        }
         int currentIndex = -1;
         for (int i = 0; i < roleCardWidgets.size(); i++) {
             if (roleCardWidgets.get(i).role.equals(selectedRole)) {
@@ -624,11 +423,9 @@ public class CustomRoleSelectScreen extends Screen {
                 break;
             }
         }
-
-        // 计算新索引
         int newIndex = currentIndex + delta;
         if (newIndex < 0) {
-            if (prevPageButton.isActive()) {
+            if (prevPageButton != null && prevPageButton.isActive()) {
                 prevPageButton.onClick(0, 0);
                 newIndex = roleCardWidgets.size() - 1;
             } else {
@@ -636,7 +433,7 @@ public class CustomRoleSelectScreen extends Screen {
             }
         }
         if (newIndex >= roleCardWidgets.size()) {
-            if (nextPageButton.isActive()) {
+            if (nextPageButton != null && nextPageButton.isActive()) {
                 newIndex = 0;
                 nextPageButton.onClick(0, 0);
             } else {
@@ -649,7 +446,6 @@ public class CustomRoleSelectScreen extends Screen {
     }
 
     public void updateRoleSelection() {
-        // 加载可用角色
         availableRoles.clear();
         for (ResourceLocation roleId : component.getAvailableRoles()) {
             SRERole role = TMMRoles.ROLES.get(roleId);

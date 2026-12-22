@@ -149,6 +149,10 @@ public class RoundTextRenderer {
         boolean isLooseEnds = gamemode.isLooseEndMode();
 
         SREGameWorldComponent game = SREGameWorldComponent.KEY.get(player.level());
+        // 新版 2D 剧场结算接管时跳过旧 HUD 叠加层（原版开局职业报幕完全保留不动）
+        if (io.wifi.starrailexpress.client.gui.settlement.RoundSettlementClient.isHandlingCurrentEnd()) {
+            return;
+        }
         // 结束界面条件: 结束倒计时 > 0 且不在淡出区间、游戏未运行、淡入已完成
         if (endTime > 0 && endTime < END_DURATION - (GameConstants.FADE_TIME * 2) && !game.isRunning()
                 && game.fade <= 0) {
@@ -662,7 +666,7 @@ public class RoundTextRenderer {
      * @param roundEnd  回合结束组件，用于获取自定义胜利信息
      * @return 格式化后的 Component
      */
-    private static Component getEndText(SRERole role, WinStatus winStatus, Component winner,
+    public static Component getEndText(SRERole role, WinStatus winStatus, Component winner,
             SREGameRoundEndComponent roundEnd) {
         switch (winStatus) {
             case NONE:
@@ -693,7 +697,8 @@ public class RoundTextRenderer {
                 return Component.translatable("announcement.star.win." + roundEnd.CustomWinnerID, winner)
                         .withColor(roundEnd.CustomWinnerColor);
             case CUSTOM_COMPONENT:
-                return Component.literal("").withColor(roundEnd.CustomWinnerColor).append(roundEnd.CustomWinnerTitle);
+                return Component.literal("").withColor(roundEnd.CustomWinnerColor)
+                        .append(roundEnd.CustomWinnerTitle != null ? roundEnd.CustomWinnerTitle : Component.empty());
             default:
                 return Component.translatable("announcement.star.win.unknown", winner).withColor(Color.ORANGE.getRGB());
         }
@@ -718,7 +723,7 @@ public class RoundTextRenderer {
      * 根据胜利状态返回副标题文本 (如 “XXX赢得了游戏”)。
      * 支持自定义胜利消息和组件。
      */
-    private static MutableComponent getWinMessage(SREGameRoundEndComponent roundEnd, String winner) {
+    public static MutableComponent getWinMessage(SREGameRoundEndComponent roundEnd, String winner) {
         if (roundEnd.getWinStatus().equals(WinStatus.CUSTOM)) {
             if (winner != null) {
                 return Component.translatable("game.win.star." + roundEnd.CustomWinnerID, winner);
@@ -789,9 +794,10 @@ public class RoundTextRenderer {
                     welcomeExitTicks--;
                 }
             }
-            // 结束界面音效
+            // 结束界面音效（新版 2D 剧场结算接管时由结算屏在第一幕垂幕瞬间播放，避免双响）
             if (endTime > 0) {
-                if (endTime == END_DURATION - (GameConstants.FADE_TIME * 2)) {
+                if (endTime == END_DURATION - (GameConstants.FADE_TIME * 2)
+                        && !io.wifi.starrailexpress.client.gui.settlement.RoundSettlementClient.isHandlingCurrentEnd()) {
                     if (player != null)
                         player.level().playSeededSound(player, player.getX(), player.getY(), player.getZ(),
                                 SREGameRoundEndComponent.KEY.get(player.level()).didWin(player.getUUID())
@@ -845,11 +851,12 @@ public class RoundTextRenderer {
         cachedWelcomeText = cachedPremiseText = cachedGoalText = null;
     }
 
-    /** 启动结束界面 (重置欢迎时间并设置结束倒计时)。 */
+    /** 启动结束界面 (重置欢迎时间并交由新版 2D 剧场结算接管，彻底停用旧结算 HUD 倒计时)。 */
     public static void startEnd() {
         welcomeTime = 0;
         welcomeExitTicks = 0;
-        endTime = END_DURATION;
+        endTime = 0;
+        io.wifi.starrailexpress.client.gui.settlement.RoundSettlementClient.armForEnding();
     }
 
     /**

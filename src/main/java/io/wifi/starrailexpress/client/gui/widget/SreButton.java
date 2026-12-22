@@ -17,6 +17,9 @@ package io.wifi.starrailexpress.client.gui.widget;
 
 import io.wifi.starrailexpress.client.gui.screen.EditorLayout;
 import io.wifi.starrailexpress.client.gui.screen.mapui.MapUiGraphics;
+import io.wifi.starrailexpress.client.ui.SRETheme;
+import io.wifi.starrailexpress.client.ui.UiSurface;
+import net.exmo.sre.loading.PreWorldUiTheme;
 import net.fabricmc.api.EnvType;
 import net.fabricmc.api.Environment;
 import net.minecraft.client.Minecraft;
@@ -176,7 +179,23 @@ public class SreButton extends Button {
     protected void renderWidget(GuiGraphics g, int mouseX, int mouseY, float partialTick) {
         // 地图工具那边不会逐处调 refreshTooltip，这里兜一次（状态没变时是纯比较，很便宜）
         refreshTooltip();
-        super.renderWidget(g, mouseX, mouseY, partialTick);
+        Minecraft minecraft = Minecraft.getInstance();
+        if (minecraft != null && PreWorldUiTheme.shouldThemeWidgets(minecraft.screen)) {
+            PreWorldUiTheme.controlFrame(g, getX(), getY(), getWidth(), getHeight(),
+                    this.active, this.isHovered(), this.isFocused(), this.alpha);
+            int text = !this.active ? PreWorldUiTheme.DIM
+                    : (this.isHoveredOrFocused() ? PreWorldUiTheme.HIGHLIGHT : PreWorldUiTheme.TEXT);
+            this.renderString(g, minecraft.font, SRETheme.withAlpha(text, Math.round(this.alpha * 255.0F)));
+            return;
+        }
+        boolean hovered = this.active && this.isHoveredOrFocused();
+        UiSurface.controlCard(g, getX(), getY(), getWidth(), getHeight(),
+                hovered ? 1.0F : 0.0F, false, this.active, SRETheme.GOLD, this.alpha);
+        Font font = sreFont();
+        if (font != null) {
+            int textColor = !this.active ? SRETheme.MUTED : (hovered ? SRETheme.BRASS_BRIGHT : SRETheme.TEXT);
+            this.renderString(g, font, SRETheme.withAlpha(textColor, Math.round(this.alpha * 255.0F)));
+        }
     }
 
     @Override

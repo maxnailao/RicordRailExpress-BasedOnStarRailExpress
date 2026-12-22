@@ -15,67 +15,69 @@
 
 package io.wifi.starrailexpress.client.ui;
 
+import com.mojang.blaze3d.systems.RenderSystem;
+import com.mojang.blaze3d.vertex.BufferBuilder;
+import io.wifi.starrailexpress.client.util.ClientSkinCache;
 import io.wifi.utils.client.betterrender.FakeGuiGraphics;
+import net.exmo.sre.loading.CinemaUiBridge;
 import net.fabricmc.api.EnvType;
 import net.fabricmc.api.Environment;
+import net.minecraft.client.Minecraft;
+import net.minecraft.client.gui.Font;
 import net.minecraft.client.gui.GuiGraphics;
+import net.minecraft.client.multiplayer.PlayerInfo;
+import net.minecraft.client.resources.DefaultPlayerSkin;
+import net.minecraft.resources.ResourceLocation;
 import net.minecraft.util.Mth;
+import org.jetbrains.annotations.Nullable;
+import org.joml.Matrix4f;
+import org.joml.Quaternionf;
+
+import java.util.UUID;
 
 /**
- * <b>扁平 HUD 的形状层</b>（{@code docs/ui_style.md} §3）。
+ * <b>月夜列车 · Art-Deco 曜石黄铜统一表面与剧场级控件绘制库（MidnightUiKit）</b>。
  *
  * <p>
- * 全项目画「面」的地方都从这里取：卡片、面板、全屏底、行态、胶囊开关、滚动条。
- * 主题是 <b>黄铜 HUD</b>：深灰黑底 + 深炭灰面 + 1px 暗铜色描边 + 明黄铜强调，
- * 扁平、无外阴影、无渐变装饰（旧主题那条「上边缘浅色装饰线」已经去掉）。
- *
- * <h2>为什么单独一个类</h2>
- * 以前同一张「卡片」在几十个文件里各画一遍（各自的 {@code fillGradient} + {@code renderOutline}），
- * 圆角、描边粗细、hover 提亮都不同 —— 改一次观感要改几十处。现在只有两组入口：
- * <ul>
- * <li>{@link #card} / {@link #panel} / {@link #backdrop}：面；</li>
- * <li>{@link #switchTrack} / {@link #scrollbar} / {@link #divider} / {@link #rowHighlight}：控件与配件。</li>
- * </ul>
- *
- * <h2>约定（写代码前请先读）</h2>
- * <ol>
- * <li><b>只画形状，不读物主数据</b>：方法收的是颜色与状态，不判断阵营、不查技能。</li>
- * <li><b>不 new 每帧对象</b>：全是静态方法、只吃 {@link GuiGraphics} 与 int。</li>
- * <li><b>坐标先取整</b>：所有 {@code fill} 都落在整数栅格上（半像素会让描边发虚）。</li>
- * <li><b>颜色只能来自 {@link SRETheme}</b>：确需自定义面/描边色时用带颜色的重载，
- * 但传进来的也得是 { SRETheme } 里的色，不要在调用点手写 8 位色值。</li>
- * <li>圆角半径用本类的 {@code RADIUS_*} 常量，不要就地写 3 / 4 这种数字。</li>
- * </ol>
+ * 保持全项目既有 {@code UiSurface} 公开方法 100% 兼容，同时将全模组的面板、卡片与控件
+ * 从扁平灰底金框升级为「半透明曜石玻璃 + Skija 3× Art-Deco 切角雕花 + 金属渐变细轨 + 怀表/火漆/肖像」工艺。
+ * </p>
  */
 @Environment(EnvType.CLIENT)
 public final class UiSurface {
 
-    /** 卡片 / 面板圆角半径（微圆角）。 */
     public static final int RADIUS_CARD = 4;
-    /** 列表行、小卡片的圆角半径。 */
     public static final int RADIUS_ROW = 3;
-    /** 徽标、色块的圆角半径。 */
     public static final int RADIUS_CHIP = 2;
-    /** 卡片内边距（内容与 1px 描边之间留的呼吸）。 */
     public static final int CARD_PAD = 6;
+    public static final int SWITCH_H = 10;
+    public static final int SCROLL_WIDTH = 6;
+
+    /** 火漆印风格。 */
+    public enum SealStyle {
+        CRIMSON(CinemaSculptAssets.Art.WAX_SEAL_CRIMSON, SRETheme.GILT),
+        GOLD(CinemaSculptAssets.Art.WAX_SEAL_GOLD, 0xFF2B1907),
+        SILVER(CinemaSculptAssets.Art.WAX_SEAL_SILVER, 0xFF151922);
+
+        final CinemaSculptAssets.Art art;
+        final int textColor;
+
+        SealStyle(CinemaSculptAssets.Art art, int textColor) {
+            this.art = art;
+            this.textColor = textColor;
+        }
+    }
 
     private UiSurface() {
     }
 
     // ══════════════════════════════════════════════════════════════════
-    // 1. 形状基元（圆角矩形 / 圆角描边 / 圆）
+    // 1. 形状基元（兼容旧调用 + FakeGuiGraphics 批处理重载）
     // ══════════════════════════════════════════════════════════════════
 
-    /**
-     * 圆角实心矩形（逐行内缩近似圆角，整数栅格）。
-     *
-     * <p>
-     * 全项目唯一的圆角填充实现：{@code MinigameUI.roundRect} 已改为转发到这里，
-     * 免得小游戏与 HUD 的圆角算法各写一份、圆角大小还不一样。
-     */
     public static void roundRect(GuiGraphics g, int x1, int y1, int x2, int y2, int r, int color) {
         int h = y2 - y1;
-        if (h <= 0 || x2 <= x1) {
+        if (h <= 0 || x2 <= x1 || (color >>> 24) == 0) {
             return;
         }
         if (r <= 0) {
@@ -89,11 +91,10 @@ public final class UiSurface {
         }
     }
 
-    /** 圆角描边（只画周边一圈，不覆盖内部；相邻行跨度自动衔接，转角不断线）。 */
     public static void roundBorder(GuiGraphics g, int x1, int y1, int x2, int y2, int r, int thickness, int color) {
         int h = y2 - y1;
         int w = x2 - x1;
-        if (h <= 0 || w <= 0 || thickness <= 0) {
+        if (h <= 0 || w <= 0 || thickness <= 0 || (color >>> 24) == 0) {
             return;
         }
         if (r <= 0) {
@@ -129,12 +130,10 @@ public final class UiSurface {
         }
     }
 
-    /** 实心圆（以圆心和半径指定，适合奇数直径圆点）。 */
     public static void circle(GuiGraphics g, int cx, int cy, int radius, int color) {
         roundRect(g, cx - radius, cy - radius, cx + radius + 1, cy + radius + 1, radius, color);
     }
 
-    /** 实心圆（以左上角与直径指定，支持偶数直径，便于在偶数高度轨道内严格居中）。 */
     public static void circleBox(GuiGraphics g, int x, int y, int diameter, int color) {
         if (diameter <= 0) {
             return;
@@ -142,13 +141,6 @@ public final class UiSurface {
         roundRect(g, x, y, x + diameter, y + diameter, diameter / 2, color);
     }
 
-    /**
-     * 一行在圆角处需要内缩多少像素（像素中心采样）。
-     *
-     * <p>
-     * 当 {@code r * 2 >= height} 时按完整胶囊/圆形半圆弧采样；
-     * 否则按四角微圆角弧采样，保证上下对称、不出现锯齿缺口。
-     */
     private static int cornerInset(int row, int height, int r) {
         if (r <= 0) {
             return 0;
@@ -168,41 +160,6 @@ public final class UiSurface {
         return Math.max(0, r - (int) Math.round(dx));
     }
 
-    // ══════════════════════════════════════════════════════════════════
-    // 2. 面：卡片 / 面板 / 全屏底
-    // ══════════════════════════════════════════════════════════════════
-
-    /** 卡片：深炭灰底 + 1px 暗铜色描边 + 微圆角（无外阴影）。 */
-    public static void card(GuiGraphics g, int x, int y, int w, int h) {
-        card(g, x, y, w, h, SRETheme.CARD_BG, SRETheme.BORDER);
-    }
-
-    /** 卡片（自定义底 / 描边）。 */
-    public static void card(GuiGraphics g, int x, int y, int w, int h, int fill, int border) {
-        card(g, x, y, w, h, fill, border, RADIUS_CARD);
-    }
-
-    /**
-     * 卡片（自定义底 / 描边 / 圆角）。
-     *
-     * <p>
-     * 传 {@link SRETheme#TRANSPARENT} 当描边就是「无描边」：区内容用的浅底卡片常常不需要边框。
-     */
-    public static void card(GuiGraphics g, int x, int y, int w, int h, int fill, int border, int radius) {
-        if (w <= 0 || h <= 0) {
-            return;
-        }
-        int x2 = x + w;
-        int y2 = y + h;
-        if (fill != SRETheme.TRANSPARENT) {
-            roundRect(g, x, y, x2, y2, radius, fill);
-        }
-        if (border != SRETheme.TRANSPARENT) {
-            roundBorder(g, x, y, x2, y2, radius, 1, border);
-        }
-    }
-
-    /** 卡片（自定义底 / 描边 / 圆角），适配 HUD 批处理通道 {@link FakeGuiGraphics}。 */
     public static void card(FakeGuiGraphics g, int x, int y, int w, int h, int fill, int border, int radius) {
         if (w <= 0 || h <= 0) {
             return;
@@ -217,7 +174,6 @@ public final class UiSurface {
         }
     }
 
-    /** 圆角实心矩形（{@link FakeGuiGraphics} 批处理重载）。 */
     public static void roundRect(FakeGuiGraphics g, int x1, int y1, int x2, int y2, int r, int color) {
         int h = y2 - y1;
         if (h <= 0 || x2 <= x1) {
@@ -234,7 +190,6 @@ public final class UiSurface {
         }
     }
 
-    /** 圆角描边（{@link FakeGuiGraphics} 批处理重载，相邻行自动衔接不断线）。 */
     public static void roundBorder(FakeGuiGraphics g, int x1, int y1, int x2, int y2, int r, int thickness, int color) {
         int h = y2 - y1;
         int w = x2 - x1;
@@ -274,7 +229,6 @@ public final class UiSurface {
         }
     }
 
-    /** 1px 行分隔线（{@link FakeGuiGraphics} 批处理重载）。 */
     public static void divider(FakeGuiGraphics g, int x, int y, int w) {
         if (w <= 0) {
             return;
@@ -282,34 +236,340 @@ public final class UiSurface {
         g.fill(x, y, x + w, y + 1, SRETheme.ROW_SEPARATOR);
     }
 
-    /** 面板：{@link SRETheme#SURFACE_TOP} 底 + 暗铜描边 + 微圆角（整屏/大浮层的底）。 */
-    public static void panel(GuiGraphics g, int x, int y, int w, int h) {
-        card(g, x, y, w, h, SRETheme.SURFACE_TOP, SRETheme.BORDER);
+    // ══════════════════════════════════════════════════════════════════
+    // 2. Art-Deco 曜石黄铜表面（全面取代灰底 1px 金框）
+    // ══════════════════════════════════════════════════════════════════
+
+    public static void card(GuiGraphics g, int x, int y, int w, int h) {
+        card(g, x, y, w, h, SRETheme.CARD_BG, SRETheme.BORDER);
     }
 
-    /** 面板（自定义底 / 描边，用于需要再暗一档的分区）。 */
+    public static void card(GuiGraphics g, int x, int y, int w, int h, int fill, int border) {
+        card(g, x, y, w, h, fill, border, RADIUS_CARD);
+    }
+
+    public static void card(GuiGraphics g, int x, int y, int w, int h, int fill, int border, int radius) {
+        if (w <= 0 || h <= 0) {
+            return;
+        }
+        int x2 = x + w;
+        int y2 = y + h;
+        if (fill != SRETheme.TRANSPARENT) {
+            if (fill == SRETheme.CARD_BG || fill == SRETheme.SURFACE_TOP) {
+                g.fillGradient(x + 1, y + 1, x2 - 1, y2 - 1, SRETheme.CARD_BG_TOP, SRETheme.CARD_BG_BOTTOM);
+                // 顶缘极细暖香槟微反光
+                g.fill(x + 3, y + 1, x2 - 3, y + 2, 0x26F3CF83);
+            } else {
+                roundRect(g, x, y, x2, y2, radius, fill);
+            }
+        }
+        if (border != SRETheme.TRANSPARENT) {
+            roundBorder(g, x, y, x2, y2, radius, 1, border);
+            // 大卡片自动升级 Art-Deco 四角雕花，让旧界面瞬间摆脱生硬方框
+            if (w >= 96 && h >= 54 && (border == SRETheme.BORDER || border == SRETheme.GOLD)) {
+                drawCornerFiligree(g, x, y, w, h, 14, SRETheme.withAlpha(SRETheme.GILT, 0.72F));
+            }
+        }
+    }
+
+    public static void panel(GuiGraphics g, int x, int y, int w, int h) {
+        obsidianPanel(g, x, y, w, h, SRETheme.GOLD, 1.0F);
+    }
+
     public static void panel(GuiGraphics g, int x, int y, int w, int h, int fill, int border) {
+        if (w <= 0 || h <= 0) {
+            return;
+        }
+        if (fill == SRETheme.SURFACE_TOP && border == SRETheme.BORDER) {
+            obsidianPanel(g, x, y, w, h, SRETheme.GOLD, 1.0F);
+            return;
+        }
         card(g, x, y, w, h, fill, border, RADIUS_CARD);
     }
 
     /**
-     * 全屏底：极简深灰黑，顶上到底只收暗一点点。
-     *
-     * <p>
-     * 整屏一律走这个方法。旧主题的「斜向纹 + 地平线 + 漂移横线」属于冗余纹理，已按扁平主题去掉。
+     * <b>MidnightUiKit 旗舰曜石玻璃面板</b>：深曜石上下渐变 + 顶部微光细轨 + 金属细边 +
+     * 四角 Skija 3× {@link CinemaSculptAssets.Art#PANEL_CORNER_DECO} 阶梯雕花切角。
      */
+    public static void obsidianPanel(GuiGraphics g, int x, int y, int w, int h, float alpha) {
+        obsidianPanel(g, x, y, w, h, SRETheme.GOLD, alpha);
+    }
+
+    public static void obsidianPanel(GuiGraphics g, int x, int y, int w, int h, int accentColor, float alpha) {
+        if (w <= 0 || h <= 0 || alpha <= 0.01F) {
+            return;
+        }
+        int x2 = x + w;
+        int y2 = y + h;
+        int topFill = SRETheme.scaleAlpha(SRETheme.SURFACE_TOP, alpha);
+        int botFill = SRETheme.scaleAlpha(SRETheme.SURFACE_BOTTOM, alpha);
+        g.fillGradient(x + 1, y + 1, x2 - 1, y2 - 1, topFill, botFill);
+
+        // 顶部柔和暖鎏金玻璃反光带
+        int glowH = Math.min(26, h / 3);
+        if (glowH > 2) {
+            g.fillGradient(x + 2, y + 1, x2 - 2, y + 1 + glowH,
+                    SRETheme.withAlpha(accentColor, 0.10F * alpha),
+                    SRETheme.withAlpha(accentColor, 0.0F));
+        }
+
+        // 细暗铜外框 + 顶/底细亮边
+        g.renderOutline(x, y, w, h, SRETheme.withAlpha(SRETheme.BORDER, 0.85F * alpha));
+        if (w > 16) {
+            g.fill(x + 6, y + 1, x2 - 6, y + 2, SRETheme.withAlpha(SRETheme.GILT, 0.34F * alpha));
+            g.fill(x + 10, y2 - 2, x2 - 10, y2 - 1, SRETheme.withAlpha(accentColor, 0.22F * alpha));
+        }
+
+        // 四角 Skija 3× Art-Deco 阶梯角花
+        if (w >= 44 && h >= 40) {
+            int cornerSize = Mth.clamp(Math.min(w, h) / 5, 12, 24);
+            int cornerColor = SRETheme.withAlpha(SRETheme.blendColors(SRETheme.GILT, accentColor, 0.35F), 0.90F * alpha);
+            drawCornerFiligree(g, x, y, w, h, cornerSize, cornerColor);
+        }
+    }
+
+    /** 利用对称旋转在矩形四角精确铺设 Skija 3× {@link CinemaSculptAssets.Art#PANEL_CORNER_DECO}。 */
+    public static void drawCornerFiligree(GuiGraphics g, int x, int y, int w, int h, int cornerSize, int color) {
+        if (cornerSize <= 4 || (color >>> 24) == 0) {
+            return;
+        }
+        float half = cornerSize * 0.5F;
+        CinemaSculptAssets.drawRotated(g, CinemaSculptAssets.Art.PANEL_CORNER_DECO,
+                x + half - 0.5F, y + half - 0.5F, cornerSize, cornerSize, 0.0F, color);
+        CinemaSculptAssets.drawRotated(g, CinemaSculptAssets.Art.PANEL_CORNER_DECO,
+                x + w - half + 0.5F, y + half - 0.5F, cornerSize, cornerSize, 90.0F, color);
+        CinemaSculptAssets.drawRotated(g, CinemaSculptAssets.Art.PANEL_CORNER_DECO,
+                x + w - half + 0.5F, y + h - half + 0.5F, cornerSize, cornerSize, 180.0F, color);
+        CinemaSculptAssets.drawRotated(g, CinemaSculptAssets.Art.PANEL_CORNER_DECO,
+                x + half - 0.5F, y + h - half + 0.5F, cornerSize, cornerSize, 270.0F, color);
+    }
+
+    /**
+     * <b>Art-Deco 交互按钮/控制卡</b>：曜石玻璃渐变底 + hover 暖铜升温 +
+     * 底部从中心向两侧延展的鎏金光轨 + 精巧菱形金属铆钉。
+     */
+    public static void controlCard(GuiGraphics g, int x, int y, int w, int h,
+                                   float hover, boolean selected, boolean active,
+                                   int accentColor, float alpha) {
+        if (w <= 0 || h <= 0 || alpha <= 0.01F) {
+            return;
+        }
+        float hv = active ? Mth.clamp(hover, 0.0F, 1.0F) : 0.0F;
+        int accent = accentColor == 0 ? SRETheme.GOLD : accentColor;
+        int x2 = x + w;
+        int y2 = y + h;
+
+        int topBg;
+        int botBg;
+        if (!active) {
+            topBg = SRETheme.withAlpha(0xFF151319, 0.72F * alpha);
+            botBg = SRETheme.withAlpha(0xFF0E0C12, 0.78F * alpha);
+        } else if (selected) {
+            topBg = SRETheme.scaleAlpha(SRETheme.blendColors(SRETheme.SELECTED_TOP, accent, 0.16F), alpha);
+            botBg = SRETheme.scaleAlpha(SRETheme.SELECTED_BOTTOM, alpha);
+        } else {
+            topBg = SRETheme.scaleAlpha(SRETheme.blendColors(SRETheme.CARD_BG_TOP, SRETheme.CARD_BG_HOVER, hv), alpha);
+            botBg = SRETheme.scaleAlpha(SRETheme.blendColors(SRETheme.CARD_BG_BOTTOM, SRETheme.CARD_BG_HOVER_BOTTOM, hv), alpha);
+        }
+        g.fillGradient(x + 1, y + 1, x2 - 1, y2 - 1, topBg, botBg);
+
+        // 悬停或选中时的柔和暖辉光
+        float glow = selected ? Math.max(0.55F, hv) : hv;
+        if (glow > 0.03F && active) {
+            g.fillGradient(x + 1, y + 1, x2 - 1, y + Math.max(4, h / 2),
+                    SRETheme.withAlpha(accent, 0.18F * glow * alpha),
+                    SRETheme.withAlpha(accent, 0.0F));
+        }
+
+        // 外框与顶沿微高光
+        int border = !active ? SRETheme.withAlpha(SRETheme.CARD_BORDER, 0.70F * alpha)
+                : (selected ? SRETheme.withAlpha(SRETheme.GILT, 0.92F * alpha)
+                : SRETheme.withAlpha(SRETheme.blendColors(SRETheme.BORDER, accent, hv * 0.85F), 0.90F * alpha));
+        g.renderOutline(x, y, w, h, border);
+
+        if (active && w > 12) {
+            g.fill(x + 2, y + 1, x2 - 2, y + 2,
+                    SRETheme.withAlpha(SRETheme.GILT, (0.14F + 0.34F * glow) * alpha));
+        }
+
+        // 底部自中心展开的鎏金光轨（标志性月夜列车按钮动效）
+        if (active && (glow > 0.04F || selected) && w > 10) {
+            float barRatio = selected ? 1.0F : (0.28F + 0.72F * glow);
+            int halfSpan = Math.max(2, Math.round((w - 6) * 0.5F * barRatio));
+            int cx = x + w / 2;
+            g.fill(cx - halfSpan, y2 - 2, cx + halfSpan, y2 - 1,
+                    SRETheme.withAlpha(selected ? SRETheme.GILT : accent, (0.45F + 0.55F * glow) * alpha));
+        }
+
+        // 选中态左侧暖光柱
+        if (selected && h > 8) {
+            g.fill(x + 1, y + 3, x + 3, y2 - 3, SRETheme.withAlpha(SRETheme.GILT, 0.95F * alpha));
+        }
+    }
+
+    /** 全屏午夜幕布：曜石渐变 + 四周克制影院暗角。 */
     public static void backdrop(GuiGraphics g, int width, int height) {
-        if (height <= 0) {
+        if (height <= 0 || width <= 0) {
             return;
         }
         g.fillGradient(0, 0, width, height, SRETheme.SCREEN_TOP, SRETheme.SCREEN_BOTTOM);
+        CinemaUiBridge.drawCinemaVignette(g, width, height, 0.65F);
     }
 
     // ══════════════════════════════════════════════════════════════════
-    // 3. 行态：分隔线 / hover / 选中
+    // 3. 剧场级实体小组件：怀表倒计时 / 滴蜡火漆印 / 玩家肖像
     // ══════════════════════════════════════════════════════════════════
 
-    /** 1px 行分隔线。 */
+    /**
+     * <b>实时走针复古黄铜怀表倒计时</b>（Skija 3× 表盘 + OpenGL 发光进度弧 + 实时秒针 + ≤10s 绯红脉冲）。
+     */
+    public static void drawPocketWatch(GuiGraphics g, Font font, float cx, float cy, int size,
+                                       float remainingSeconds, float maxSeconds, float alpha) {
+        if (size <= 16 || alpha <= 0.01F) {
+            return;
+        }
+        float clampedMax = Math.max(1.0F, maxSeconds);
+        float clampedRem = Math.max(0.0F, remainingSeconds);
+        float progress = Mth.clamp(clampedRem / clampedMax, 0.0F, 1.0F);
+        boolean urgent = clampedRem <= 10.0F && clampedRem > 0.0F;
+        float pulse = urgent ? (0.55F + 0.45F * Mth.sin(CinemaUiBridge.continuousSeconds() * 7.2F)) : 0.0F;
+
+        int ringColor = urgent ? SRETheme.blendColors(SRETheme.GOLD, SRETheme.SIGNAL, 0.62F + 0.35F * pulse)
+                : SRETheme.GILT;
+        if (urgent) {
+            CinemaUiBridge.fillRadialGlow(g, cx, cy, size * 0.78F, size * 0.78F,
+                    SRETheme.withAlpha(SRETheme.SIGNAL, (0.20F + 0.16F * pulse) * alpha),
+                    SRETheme.withAlpha(SRETheme.SIGNAL, 0.0F), true);
+        }
+
+        // Skija 3× 复古怀表表盘
+        int x = Math.round(cx - size * 0.5F);
+        int y = Math.round(cy - size * 0.5F);
+        boolean drew = CinemaSculptAssets.draw(g, CinemaSculptAssets.Art.POCKET_WATCH_DIAL,
+                x, y, size, size, SRETheme.withAlpha(0xFFFFFFFF, alpha));
+        float dialCy = cy + size * (4.0F / 84.0F);
+        float dialR = size * (34.0F / 84.0F);
+        if (!drew) {
+            circle(g, Math.round(cx), Math.round(dialCy), Math.round(dialR),
+                    SRETheme.withAlpha(SRETheme.OBSIDIAN_DEEP, alpha * 0.92F));
+        }
+
+        // OpenGL 剩余时间发光弧环 + 走针
+        BufferBuilder buf = CinemaUiBridge.beginQuads(g);
+        Matrix4f m = g.pose().last().pose();
+        if (progress > 0.005F) {
+            CinemaUiBridge.putArc(buf, m, cx, dialCy, dialR * 0.74F, dialR * 0.87F,
+                    -90.0F, progress * 360.0F, SRETheme.withAlpha(ringColor, 0.88F * alpha), 44);
+        }
+        float handAngle = (-90.0F + (1.0F - progress) * 360.0F) * Mth.DEG_TO_RAD;
+        float handLen = dialR * 0.62F;
+        CinemaUiBridge.putStrokeSegment(buf, m, cx, dialCy,
+                cx + Mth.cos(handAngle) * handLen, dialCy + Mth.sin(handAngle) * handLen,
+                Math.max(1.2F, size * 0.028F), SRETheme.withAlpha(urgent ? SRETheme.EMBER : SRETheme.GILT, alpha));
+        CinemaUiBridge.putDiamond(buf, m, cx, dialCy, Math.max(1.8F, size * 0.042F),
+                SRETheme.withAlpha(SRETheme.SIGNAL, alpha));
+        CinemaUiBridge.finishBatch(buf, false);
+
+        // 表盘居中清晰剩余秒数
+        if (font != null) {
+            String secText = Math.max(0, (int) Math.ceil(clampedRem)) + "s";
+            int textColor = SRETheme.withAlpha(urgent ? 0xFFFFD8D8 : SRETheme.IVORY, alpha);
+            g.drawCenteredString(font, secText, Math.round(cx), Math.round(dialCy - 4), textColor);
+        }
+    }
+
+    /**
+     * <b>立体不规则熔融滴蜡火漆印章</b>（Skija 3× 印体 + 微倾压印感 + 居中浮雕铭文）。
+     */
+    public static void drawWaxSeal(GuiGraphics g, Font font, float cx, float cy, float size,
+                                   @Nullable String label, SealStyle style, float scale, float alpha) {
+        if (size <= 8.0F || scale <= 0.05F || alpha <= 0.01F) {
+            return;
+        }
+        SealStyle resolved = style == null ? SealStyle.CRIMSON : style;
+        float drawSize = size * scale;
+        float tiltDeg = -7.5F;
+
+        boolean drew = CinemaSculptAssets.drawRotated(g, resolved.art, cx, cy, drawSize, drawSize,
+                tiltDeg, SRETheme.withAlpha(0xFFFFFFFF, alpha));
+        if (!drew) {
+            int rad = Math.max(4, Math.round(drawSize * 0.42F));
+            circle(g, Math.round(cx), Math.round(cy), rad, SRETheme.withAlpha(SRETheme.WAX, alpha));
+        }
+
+        if (font != null && label != null && !label.isBlank()) {
+            var pose = g.pose();
+            pose.pushPose();
+            pose.translate(cx, cy, 0.0F);
+            pose.mulPose(new Quaternionf().rotationZ(tiltDeg * Mth.DEG_TO_RAD));
+            float textScale = Mth.clamp(drawSize / 64.0F, 0.65F, 1.35F);
+            int maxW = Math.max(18, Math.round(drawSize * 0.56F / textScale));
+            String clipped = label;
+            if (font.width(clipped) > maxW) {
+                clipped = font.plainSubstrByWidth(clipped, Math.max(8, maxW));
+            }
+            pose.scale(textScale, textScale, 1.0F);
+            int tw = font.width(clipped);
+            g.drawString(font, clipped, -tw / 2, -4, SRETheme.withAlpha(resolved.textColor, alpha), false);
+            pose.popPose();
+        }
+    }
+
+    /**
+     * <b>安全玩家肖像绘制</b>（自动兼容联机名单、{@link ClientSkinCache}、本地玩家自绘与默认皮肤；
+     * 阵亡态呈冷调复古旧照 + 右上角斜向绯红印痕）。
+     */
+    public static void drawPlayerAvatar(GuiGraphics g, @Nullable UUID uuid, int x, int y, int size,
+                                        float alpha, boolean dead) {
+        if (size <= 0 || alpha <= 0.01F) {
+            return;
+        }
+        ResourceLocation skin = resolvePlayerSkin(uuid);
+        RenderSystem.enableBlend();
+        RenderSystem.defaultBlendFunc();
+        if (dead) {
+            RenderSystem.setShaderColor(0.55F, 0.60F, 0.70F, Mth.clamp(alpha * 0.88F, 0.0F, 1.0F));
+        } else {
+            RenderSystem.setShaderColor(1.0F, 1.0F, 1.0F, Mth.clamp(alpha, 0.0F, 1.0F));
+        }
+        g.blit(skin, x, y, size, size, 8.0F, 8.0F, 8, 8, 64, 64);
+        g.blit(skin, x, y, size, size, 40.0F, 8.0F, 8, 8, 64, 64);
+        RenderSystem.setShaderColor(1.0F, 1.0F, 1.0F, 1.0F);
+
+        if (dead) {
+            g.fill(x, y, x + size, y + size, SRETheme.withAlpha(0xFF141822, 0.28F * alpha));
+            BufferBuilder buf = CinemaUiBridge.beginQuads(g);
+            Matrix4f m = g.pose().last().pose();
+            CinemaUiBridge.putStrokeSegment(buf, m, x + 2, y + size - 2, x + size - 2, y + 2,
+                    Math.max(1.25F, size * 0.075F), SRETheme.withAlpha(SRETheme.SIGNAL, 0.82F * alpha));
+            CinemaUiBridge.finishBatch(buf, false);
+        }
+    }
+
+    public static ResourceLocation resolvePlayerSkin(@Nullable UUID uuid) {
+        Minecraft mc = Minecraft.getInstance();
+        if (uuid != null && mc != null) {
+            if (mc.getConnection() != null) {
+                PlayerInfo live = mc.getConnection().getPlayerInfo(uuid);
+                if (live != null && live.getSkin() != null) {
+                    return live.getSkin().texture();
+                }
+            }
+            PlayerInfo cached = ClientSkinCache.getCachedPlayerInfo(uuid);
+            if (cached != null && cached.getSkin() != null) {
+                return cached.getSkin().texture();
+            }
+            if (mc.player != null && uuid.equals(mc.player.getUUID()) && mc.player.getSkin() != null) {
+                return mc.player.getSkin().texture();
+            }
+        }
+        return DefaultPlayerSkin.get(uuid != null ? uuid : new UUID(0L, 0L)).texture();
+    }
+
+    // ══════════════════════════════════════════════════════════════════
+    // 4. 行态 / 胶囊开关 / 滚动条（保持 100% 兼容并同步曜石黄铜质感）
+    // ══════════════════════════════════════════════════════════════════
+
     public static void divider(GuiGraphics g, int x, int y, int w) {
         if (w <= 0) {
             return;
@@ -317,45 +577,20 @@ public final class UiSurface {
         g.fill(x, y, x + w, y + 1, SRETheme.ROW_SEPARATOR);
     }
 
-    /**
-     * 列表行底色（无边框）。
-     *
-     * @param selected 选中 / 当前项：黄铜混色底 + 左侧 2px 黄铜条
-     * @param hover    悬停：黄铜 14% 底
-     */
     public static void rowHighlight(GuiGraphics g, int x, int y, int w, int h, boolean selected, boolean hover) {
         if (w <= 0 || h <= 0) {
             return;
         }
         if (selected) {
-            card(g, x, y, w, h, SRETheme.SELECTED_TOP, SRETheme.BRASS, RADIUS_ROW);
-            if (h > 4) {
-                g.fill(x + 1, y + 2, x + 3, y + h - 2, SRETheme.BRASS);
-            }
+            controlCard(g, x, y, w, h, 0.8F, true, true, SRETheme.GOLD, 1.0F);
             return;
         }
         if (hover) {
-            card(g, x, y, w, h, SRETheme.ROW_HOVER, SRETheme.TRANSPARENT, RADIUS_ROW);
+            roundRect(g, x, y, x + w, y + h, RADIUS_ROW, SRETheme.ROW_HOVER);
+            g.fill(x + 2, y + h - 1, x + w - 2, y + h, SRETheme.withAlpha(SRETheme.GOLD, 0.45F));
         }
     }
 
-    // ══════════════════════════════════════════════════════════════════
-    // 4. 胶囊开关（开关按钮的唯一画法）
-    // ══════════════════════════════════════════════════════════════════
-
-    /** 胶囊开关的推荐高度。 */
-    public static final int SWITCH_H = 10;
-
-    /**
-     * 胶囊形切换开关：轨道开 = 明黄铜 / 关 = 暗哑青铜灰；滑块 = 纯白/金属亮银小圆点。
-     *
-     * <p>
-     * 扁平极简：轨道纯色无渐变 + 1px 同色系细边；滑块无立体渐变，仅保留顶缘 1px 纯白高光。
-     *
-     * @param on    开 / 关
-     * @param knob  滑块位置 0~1（做过渡用；瞬时状态直接传 0 或 1）
-     * @param hover 悬停（轨道提亮一档）
-     */
     public static void switchTrack(GuiGraphics g, int x, int y, int w, int h, boolean on, float knob, boolean hover) {
         if (w <= 0 || h <= 0) {
             return;
@@ -370,17 +605,14 @@ public final class UiSurface {
         roundRect(g, x, y, x2, y2, r, track);
         roundBorder(g, x, y, x2, y2, r, 1, edge);
 
-        // 滑块：严格垂直居中的圆点（例如 h=10 时 6×6，上下各留 2px）
         int inset = h >= 10 ? 2 : 1;
         int knobSize = Math.max(4, h - inset * 2);
         int travel = Math.max(0, w - inset * 2 - knobSize);
         int knobX = x + inset + Math.round(Mth.clamp(knob, 0.0F, 1.0F) * travel);
         int knobY = y + (h - knobSize) / 2;
 
-        // 滑块本体（金属亮银白，无立体渐变）
         circleBox(g, knobX, knobY, knobSize, SRETheme.SWITCH_KNOB);
 
-        // 仅保留边缘 1px 纯白高光（顶缘弧线），保持扁平极简质感
         int topInset = cornerInset(0, knobSize, knobSize / 2);
         int hlStart = knobX + topInset;
         int hlEnd = knobX + knobSize - topInset;
@@ -389,19 +621,6 @@ public final class UiSurface {
         }
     }
 
-    // ══════════════════════════════════════════════════════════════════
-    // 5. 滚动条
-    // ══════════════════════════════════════════════════════════════════
-
-    /** 滚动条宽度（文档 §4：3~7px）。 */
-    public static final int SCROLL_WIDTH = 6;
-
-    /**
-     * 画滚动条：槽 + thumb（扁平，thumb 是黄铜小条）。
-     *
-     * @param thumbY thumb 顶端（调用方按自己的滚动几何算好）
-     * @param thumbH thumb 高度（调用方保证 ≥ {@code SREPanelStyle.SCROLL_MIN_THUMB}）
-     */
     public static void scrollbar(GuiGraphics g, int x, int y, int height, int thumbY, int thumbH, boolean hover) {
         if (height <= 0 || thumbH <= 0) {
             return;
@@ -409,5 +628,9 @@ public final class UiSurface {
         roundRect(g, x, y, x + SCROLL_WIDTH, y + height, RADIUS_ROW, SRETheme.SCROLL_TRACK);
         roundRect(g, x, thumbY, x + SCROLL_WIDTH, thumbY + thumbH, RADIUS_ROW,
                 hover ? SRETheme.SCROLL_THUMB_HOVER : SRETheme.SCROLL_THUMB);
+        if (thumbH > 6) {
+            g.fill(x + 1, thumbY + 1, x + SCROLL_WIDTH - 1, thumbY + 2,
+                    hover ? SRETheme.SCROLL_THUMB_HOVER_LIGHT : SRETheme.SCROLL_THUMB_LIGHT);
+        }
     }
 }

@@ -99,6 +99,10 @@ public class SREGameRoundEndComponent implements AutoSyncedComponent {
 
     @Override
     public void readFromNbt(@NotNull CompoundTag tag, HolderLookup.Provider registryLookup) {
+        this.CustomWinnerTitle = null;
+        this.CustomWinnerSubtitle = null;
+        this.CustomWinnerID = "";
+        this.CustomWinnerColor = 0;
         this.players.clear();
         this.CustomWinnerPlayers.clear();
         // for (Tag element : tag.getList("winners", 10))

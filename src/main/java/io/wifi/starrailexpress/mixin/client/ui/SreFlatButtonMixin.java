@@ -80,16 +80,12 @@ public abstract class SreFlatButtonMixin extends AbstractWidget {
         }
 
         boolean hovered = this.active && this.isHoveredOrFocused();
-        int fill = !this.active ? SRETheme.SURFACE_TOP
-                : (hovered ? SRETheme.CARD_BG_HOVER : SRETheme.CARD_BG);
-        int border = !this.active ? SRETheme.CARD_BORDER
-                : (hovered ? SRETheme.BRASS : SRETheme.BORDER);
-        UiSurface.card(guiGraphics, this.getX(), this.getY(), this.getWidth(), this.getHeight(),
-                fill, border, UiSurface.RADIUS_ROW);
+        UiSurface.controlCard(guiGraphics, this.getX(), this.getY(), this.getWidth(), this.getHeight(),
+                hovered ? 1.0F : 0.0F, false, this.active, SRETheme.GOLD, this.alpha);
 
         int textColor = !this.active ? SRETheme.MUTED
                 : (hovered ? SRETheme.BRASS_BRIGHT : SRETheme.TEXT);
-        this.renderString(guiGraphics, minecraft.font, textColor);
+        this.renderString(guiGraphics, minecraft.font, SRETheme.withAlpha(textColor, Math.round(this.alpha * 255.0F)));
         ci.cancel();
     }
 

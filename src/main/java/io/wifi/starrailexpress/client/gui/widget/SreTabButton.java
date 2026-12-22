@@ -18,6 +18,9 @@ package io.wifi.starrailexpress.client.gui.widget;
 import io.wifi.starrailexpress.client.gui.SREPanelStyle;
 import io.wifi.starrailexpress.client.gui.screen.EditorLayout;
 import io.wifi.starrailexpress.client.gui.screen.mapui.MapUiGraphics;
+import io.wifi.starrailexpress.client.ui.SRETheme;
+import io.wifi.starrailexpress.client.ui.UiSurface;
+import net.exmo.sre.loading.CinemaUiBridge;
 import net.fabricmc.api.EnvType;
 import net.fabricmc.api.Environment;
 import net.minecraft.client.gui.Font;
@@ -60,19 +63,13 @@ public class SreTabButton extends AbstractWidget {
         } else {
             hoverAnim += ((isHovered() ? 1F : 0F) - hoverAnim) * 0.22F;
         }
-        int alpha = (int) (0x33 * hoverAnim) << 24;
-        g.fill(getX(), getY(), getX() + getWidth(), getY() + getHeight(),
-                (alpha & 0xFF000000) | (SREPanelStyle.GOLD & 0x00FFFFFF));
-        g.fill(getX(), getY(), getX() + 1, getY() + getHeight(),
-                selected ? SREPanelStyle.GOLD : SREPanelStyle.CARD_BORDER);
-        g.fill(getX() + getWidth() - 1, getY(), getX() + getWidth(), getY() + getHeight(),
-                selected ? SREPanelStyle.GOLD : SREPanelStyle.CARD_BORDER);
-        if (selected) {
-            g.fill(getX(), getY() + getHeight() - 2, getX() + getWidth(), getY() + getHeight(),
-                    SREPanelStyle.GOLD);
+        UiSurface.controlCard(g, getX(), getY(), getWidth(), getHeight(),
+                hoverAnim, selected, true, SRETheme.GOLD, this.alpha);
+        if (selected && getWidth() >= 28) {
+            CinemaUiBridge.drawDiamond(g, getX() + getWidth() / 2, getY() + getHeight() - 2, 2, SRETheme.GILT);
         }
 
-        int color = selected ? SREPanelStyle.GOLD : (isHovered() ? SREPanelStyle.TEXT : SREPanelStyle.MUTED);
+        int color = selected ? SRETheme.GILT : (isHovered() ? SRETheme.TEXT : SRETheme.MUTED);
         String shown = MapUiGraphics.clip(font, getMessage().getString(), Math.max(8, getWidth() - 8));
         g.drawCenteredString(font, Component.literal(shown), getX() + getWidth() / 2,
                 getY() + (getHeight() - 8) / 2, color);
