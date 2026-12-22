@@ -43,18 +43,34 @@ public class SREPlayerSkinsComponent implements AutoSyncedComponent, ServerTicki
     private final Player player;
     private final Map<String, String> stickerLayouts = new HashMap<>();
 
+    private final Map<String, List<StickerPlacement>> parsedLayouts = new HashMap<>();
+    private boolean clientSyncPending;
+
+    private void clearStickerLayouts() {
+        stickerLayouts.clear();
+        parsedLayouts.clear();
+    }
+
     public List<StickerPlacement> getStickerLayout(String skinId) {
         String layout = stickerLayouts.get(skinId);
         if (layout == null) return List.of();
+        List<StickerPlacement> placements = parsedLayouts.get(skinId);
+        if (placements == null) {
+            placements = List.copyOf(StickerHelper.sanitize(Arrays.stream(layout.split(";", StickerPlacement.MAX_PER_ITEM + 1))
+                    .limit(StickerPlacement.MAX_PER_ITEM).map(StickerPlacement::parse).toList()));
+            parsedLayouts.put(skinId, placements);
+        }
+        // 贴纸所有权由仓库单独同步，不能将首次读取时的解锁状态写入缓存。
         var inventory = CS2InventoryComponent.KEY.get(player);
-        return StickerHelper.sanitize(Arrays.stream(layout.split(";"))
-                .limit(StickerPlacement.MAX_PER_ITEM).map(StickerPlacement::parse)
-                .filter(p -> inventory.hasSticker(p.id())).toList());
+        if (inventory.ownsStickers(placements)) return placements;
+        return placements.stream().filter(p -> inventory.hasSticker(p.id())).toList();
     }
 
     public void saveStickerLayout(String skinId, List<StickerPlacement> placements) {
         String layout = String.join(";", StickerHelper.sanitize(placements).stream()
                 .map(StickerPlacement::encode).toList());
+        if (layout.equals(stickerLayouts.getOrDefault(skinId, ""))) return;
+        parsedLayouts.remove(skinId);
         if (layout.isEmpty()) stickerLayouts.remove(skinId);
         else stickerLayouts.put(skinId, layout);
         markSkinDataChanged();
@@ -83,9 +99,13 @@ public class SREPlayerSkinsComponent implements AutoSyncedComponent, ServerTicki
     }
 
     public void sync() {
+        clientSyncPending = false;
         this.syncMode = true;
-        KEY.sync(this.player);
-        this.syncMode = false;
+        try {
+            KEY.sync(this.player);
+        } finally {
+            this.syncMode = false;
+        }
     }
 
     @Override
@@ -131,6 +151,7 @@ public class SREPlayerSkinsComponent implements AutoSyncedComponent, ServerTicki
 
     @Override
     public void serverTick() {
+        if (clientSyncPending) sync();
         if (!this.isNetworkSyncEnabled || !(this.player instanceof ServerPlayer serverPlayer)) {
             return;
         }
@@ -371,7 +392,7 @@ public class SREPlayerSkinsComponent implements AutoSyncedComponent, ServerTicki
      * 标记皮肤数据已改变，需要网络同步
      */
     private void markSkinDataChanged() {
-        this.sync();
+        clientSyncPending = true;
         if (this.isNetworkSyncEnabled) {
             this.databaseSyncQueued = true;
             this.nextDatabaseSyncAt = System.currentTimeMillis() + DATABASE_SYNC_DEBOUNCE_MS;
@@ -436,7 +457,7 @@ public class SREPlayerSkinsComponent implements AutoSyncedComponent, ServerTicki
     private void applyNetworkSkinData(Map<String, Object> skinData) {
         try {
             if (skinData.get("stickerLayouts") instanceof Map<?, ?> layouts) {
-                stickerLayouts.clear();
+                clearStickerLayouts();
                 layouts.forEach((key, value) -> {
                     if (key instanceof String id && value instanceof String layout) stickerLayouts.put(id, layout);
                 });
@@ -607,7 +628,7 @@ public class SREPlayerSkinsComponent implements AutoSyncedComponent, ServerTicki
     public void readFromNbt(CompoundTag compoundTag, HolderLookup.Provider provider) {
         // 读取装备的皮肤数据
         CompoundTag layouts = compoundTag.getCompound("stickerLayouts");
-        stickerLayouts.clear();
+        clearStickerLayouts();
         for (String key : layouts.getAllKeys()) stickerLayouts.put(key, layouts.getString(key));
         if (compoundTag.contains("equippedSkins")) {
             CompoundTag equippedSkinsTag = compoundTag.getCompound("equippedSkins");
@@ -781,7 +802,7 @@ public class SREPlayerSkinsComponent implements AutoSyncedComponent, ServerTicki
                 unlockedSkins.put(typeName, skins);
             }
         }
-        stickerLayouts.clear();
+        clearStickerLayouts();
         int layoutCount = buf.isReadable() ? buf.readVarInt() : 0;
         for (int i = 0; i < layoutCount; i++) stickerLayouts.put(buf.readUtf(), buf.readUtf());
     }

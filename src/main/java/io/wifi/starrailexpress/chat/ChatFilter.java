@@ -3,12 +3,16 @@ package io.wifi.starrailexpress.chat;
 import net.fabricmc.fabric.api.message.v1.ServerMessageEvents;
 import net.minecraft.network.chat.Component;
 import org.agmas.noellesroles.game.chat.RoleChatPhases;
-import java.util.Locale;
-import java.text.Normalizer;
-import java.util.Set;
 
-/** Blocks a small, server-side list of abusive chat terms before broadcast. */
+import java.text.Normalizer;
+import java.util.Locale;
+import java.util.Set;
+import java.util.regex.Pattern;
+
 public final class ChatFilter {
+    private static final Pattern SEPARATORS = Pattern.compile("[\\p{P}\\p{Z}\\s\\p{Cf}]+");
+    // “出生点”和“垃圾桶”是对局报点词，歧义词仅拦截单独使用或直接指向玩家的说法。
+    private static final Pattern DIRECT_INSULT = Pattern.compile("(?:[你他她](?:是个?|个|就是个?)?)?(?:出生|垃圾)[啊呀吧]?");
     private static final Set<String> BLOCKED_TERMS = Set.of(
             "死妈",
             "死马",
@@ -52,7 +56,6 @@ public final class ChatFilter {
             "王八蛋",
             "杂种",
             "畜生",
-            "出生",
             "人渣",
             "贱人",
             "婊子",
@@ -64,7 +67,6 @@ public final class ChatFilter {
             "智障",
             "神经病",
             "有病",
-            "垃圾",
             "垃圾人",
             "无脑",
             "滚蛋",
@@ -91,9 +93,8 @@ public final class ChatFilter {
             return false;
         }
         // 忽略大小写、空格和标点，阻止常见的拆字/谐音绕过方式。
-        String normalized = Normalizer.normalize(content, Normalizer.Form.NFKC)
-                .toLowerCase(Locale.ROOT)
-                .replaceAll("[\\p{Punct}\\p{Z}\\s\\p{Cf}]+", "");
-        return BLOCKED_TERMS.stream().anyMatch(normalized::contains);
+        String text = Normalizer.normalize(content, Normalizer.Form.NFKC).toLowerCase(Locale.ROOT);
+        String normalized = SEPARATORS.matcher(text).replaceAll("");
+        return DIRECT_INSULT.matcher(normalized).matches() || BLOCKED_TERMS.stream().anyMatch(normalized::contains);
     }
 }

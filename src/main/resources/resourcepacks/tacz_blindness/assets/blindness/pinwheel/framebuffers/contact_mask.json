@@ -1,0 +1,7 @@
+{
+  "depth": {
+    "format": "DEPTH32F_STENCIL8"
+  },
+  "autoClear": false,
+  "format": "RGBA8"
+}

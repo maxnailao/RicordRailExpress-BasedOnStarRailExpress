@@ -28,7 +28,6 @@ import io.wifi.starrailexpress.tutorial.TutorialGameMode;
 import net.exmo.sre.sync.MysqlPlayerDataStore;
 import net.fabricmc.fabric.api.entity.event.v1.EntitySleepEvents;
 import net.fabricmc.fabric.api.entity.event.v1.ServerEntityWorldChangeEvents;
-import net.fabricmc.fabric.api.entity.event.v1.ServerPlayerEvents;
 import net.fabricmc.fabric.api.event.lifecycle.v1.ServerLifecycleEvents;
 import net.fabricmc.fabric.api.event.lifecycle.v1.ServerTickEvents;
 import net.fabricmc.fabric.api.networking.v1.ServerPlayConnectionEvents;
@@ -119,6 +118,7 @@ public class SREEventRegister {
     }
 
     public static void registerServerLifecycleEvents() {
+        VoteManager.registerEvents();
         // 赞助者 plush 右键打开介绍 GUI 的交互拦截（只需注册一次）
         io.wifi.starrailexpress.sponsor.SponsorIntroEvents.register();
         ServerPlayConnectionEvents.JOIN.register((handler, sender, server) -> {
@@ -152,6 +152,8 @@ public class SREEventRegister {
             MapIntroData.invalidate();
         });
         ServerLifecycleEvents.SERVER_STOPPED.register((server) -> {
+            ServerMapConfig.clear();
+            VoteManager.onServerStopped();
             SRE.SERVER = null;
             io.wifi.starrailexpress.synccontent.ContentSyncServer.invalidateAll();
             io.wifi.starrailexpress.customblock.CustomBlockRuntime.clearAll();
@@ -161,7 +163,6 @@ public class SREEventRegister {
             SRE.SERVER = server;
             MapAsyncExecutor.start();
             VoteManager.init(server);
-            VoteManager.registerEvents(); // 注册JOIN事件
             SRE.initConstants();
             SRE.GAME = new SREMurderGameMode(SRE.id("murder"));
             ServerMapConfig.getInstance(server);
@@ -289,12 +290,6 @@ public class SREEventRegister {
             io.wifi.starrailexpress.content.minigame.mahjong.MahjongSessionManager.INSTANCE.handleLeave(handler.player);
             io.wifi.starrailexpress.content.minigame.doudizhu.DoudizhuSessionManager.INSTANCE.handleLeave(handler.player);
             io.wifi.starrailexpress.content.minigame.gomoku.GomokuSessionManager.INSTANCE.handleLeave(handler.player);
-        });
-    }
-
-    public static void registerPlayerCopyEvent() {
-        ServerPlayerEvents.COPY_FROM.register((oldPlayer, newPlayer, alive) -> {
-            SyncMapConfigPayload.sendToPlayer(newPlayer);
         });
     }
 }

@@ -430,6 +430,8 @@ public class ModRolesInitialEventRegister {
             // puppeteerComp.clearAll();
             // }
             RicesRoleRhapsody.onRoleAssigned(player, role);
+            // 重置和职业初始化共用一次同步，后面的职业分支可能提前返回。
+            abilityPlayerComponent.sync();
             if (role.identifier().equals(ModRoles.ELF.identifier())) {
                 SREPlayerShopComponent shopComponent = SREPlayerShopComponent.KEY.get(player);
                 shopComponent.setBalance(45);
@@ -569,8 +571,6 @@ public class ModRolesInitialEventRegister {
                 comp.init();
                 comp.sync();
             }
-            // 如果不拦截就同步
-            abilityPlayerComponent.sync();
         });
 
 

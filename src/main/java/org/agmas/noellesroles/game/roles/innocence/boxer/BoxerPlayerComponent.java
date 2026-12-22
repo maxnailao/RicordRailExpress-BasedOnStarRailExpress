@@ -264,8 +264,8 @@ public class BoxerPlayerComponent implements RoleComponent, ServerTickingCompone
         // 减少冷却时间
         if (this.cooldown > 0) {
             this.cooldown--;
-            // 每秒同步一次，减少网络压力
-            if (this.cooldown % 20 == 0 || this.cooldown == 0) {
+            if (this.cooldown % 20 == 0
+                    && SREGameWorldComponent.KEY.get(player.level()).isRole(player, ModRoles.FIGHTER)) {
                 this.sync();
             }
         }

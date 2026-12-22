@@ -352,7 +352,7 @@ public final class EndfieldMenuRenderer implements AutoCloseable {
             showcaseImage.close();
             showcaseImage = null;
         }
-        MapBackgroundClient.clearSelection();
+        MapBackgroundClient.clearShowcase();
         removeLayer("map");
     }
 

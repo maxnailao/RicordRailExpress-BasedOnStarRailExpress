@@ -686,12 +686,18 @@ public class SREClient implements ClientModInitializer {
                     updateInstinctCache(client);
                 }
                 updateHudApiCache(client);
-                localPlayerPsychoActive = SREPlayerPsychoComponent.KEY.get(player).getPsychoTicks() > 0;
+                localPlayerPsychoActive = SREPlayerPsychoComponent.KEY.get(player).getPsychoTicks() > 0
+                        || io.wifi.starrailexpress.util.PlayerPsychoSync.isBloodhoundFrenzy(player)
+                        || player.hasEffect(org.agmas.noellesroles.init.ModEffects.BLOODHOUND_FRENZY);
                 PLAYER_PSYCHO_CACHE.put(player.getUUID(), localPlayerPsychoActive);
                 if (client.level != null) {
                     for (Player levelPlayer : client.level.players()) {
                         PLAYER_PSYCHO_CACHE.put(levelPlayer.getUUID(),
-                                SREPlayerPsychoComponent.KEY.get(levelPlayer).getPsychoTicks() > 0);
+                                SREPlayerPsychoComponent.KEY.get(levelPlayer).getPsychoTicks() > 0
+                                        || io.wifi.starrailexpress.util.PlayerPsychoSync
+                                                .isBloodhoundFrenzy(levelPlayer)
+                                        || levelPlayer.hasEffect(
+                                                org.agmas.noellesroles.init.ModEffects.BLOODHOUND_FRENZY));
                     }
                 }
                 ItemStack mainHand = player.getMainHandItem();

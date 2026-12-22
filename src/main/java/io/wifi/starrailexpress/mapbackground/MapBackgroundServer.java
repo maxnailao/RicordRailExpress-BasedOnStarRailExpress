@@ -20,8 +20,10 @@ import java.nio.file.Files;
 import java.nio.file.LinkOption;
 import java.nio.file.Path;
 import java.util.Arrays;
+import java.util.Comparator;
 import java.util.HashMap;
 import java.util.LinkedHashMap;
+import java.util.Locale;
 import java.util.Map;
 
 import static io.wifi.starrailexpress.mapbackground.MapBackgroundNetwork.CHUNK_BYTES;
@@ -35,10 +37,8 @@ public final class MapBackgroundServer {
 
     public static void register() {
         ServerLifecycleEvents.SERVER_STARTED.register(server -> {
-            if (server.isDedicatedServer()) {
-                current = new State(server, FabricLoader.getInstance().getConfigDir().resolve("sre/map_backgrounds"));
-                current.reload();
-            }
+            current = new State(server, FabricLoader.getInstance().getConfigDir().resolve("sre/map_backgrounds"));
+            current.reload();
         });
         ServerLifecycleEvents.SERVER_STOPPING.register(server -> {
             if (active(server) != null) {
@@ -159,6 +159,12 @@ public final class MapBackgroundServer {
     record Index(Manifest manifest, Map<String, byte[]> files) {
     }
 
+    private static String extension(Path path) {
+        String name = path.getFileName().toString();
+        int dot = name.lastIndexOf('.');
+        return dot < 0 ? "" : name.substring(dot + 1).toLowerCase(Locale.ROOT);
+    }
+
     static Index scan(Path root) {
         Map<String, Asset> images = new HashMap<>();
         Map<String, byte[]> files = new HashMap<>();
@@ -166,13 +172,23 @@ public final class MapBackgroundServer {
             Files.createDirectories(root);
             try (var paths = Files.walk(root)) {
                 var iterator = paths.filter(path -> Files.isRegularFile(path, LinkOption.NOFOLLOW_LINKS))
-                        .filter(path -> path.getFileName().toString().endsWith(".png")).iterator();
+                        .filter(path -> switch (extension(path)) {
+                            case "png", "jpg", "jpeg" -> true;
+                            default -> false;
+                        })
+                        .sorted(Comparator.comparing((Path path) -> !extension(path).equals("png"))
+                                .thenComparing(Path::toString))
+                        .iterator();
                 while (iterator.hasNext() && images.size() < MapBackgroundNetwork.MAX_IMAGES) {
                     Path path = iterator.next();
                     String relative = root.relativize(path).toString().replace('\\', '/');
-                    String key = relative.substring(0, relative.length() - 4);
-                    if (key.length() > MapBackgroundNetwork.MAX_KEY_LENGTH
-                            || !MapBackgroundNetwork.normalizeKey(key).equals(key)) {
+                    String key = MapBackgroundNetwork.normalizeKey(relative.substring(0, relative.lastIndexOf('.')));
+                    if (key.isEmpty() || key.length() > MapBackgroundNetwork.MAX_KEY_LENGTH) {
+                        SRE.LOGGER.warn("Skipping map background with empty or oversized key: {}", path);
+                        continue;
+                    }
+                    if (images.containsKey(key)) {
+                        SRE.LOGGER.warn("Skipping duplicate map background for key {}: {}", key, path);
                         continue;
                     }
                     try {

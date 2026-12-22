@@ -32,6 +32,14 @@ public class VoteManager {
         VoteManager.server = server;
     }
 
+    public static void onServerStopped() {
+        server = null;
+        currentSession = null;
+        lastSyncTick = 0;
+        optionsSent = false;
+        endCallbacks.clear();
+    }
+
     public static void addEndCallback(Consumer<VoteSession> callback) {
         endCallbacks.add(callback);
     }

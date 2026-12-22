@@ -16,37 +16,27 @@
 package io.wifi.starrailexpress.mixin.network;
 
 import io.wifi.starrailexpress.game.GameUtils;
-import net.minecraft.network.protocol.Packet;
-import net.minecraft.network.protocol.game.ClientboundPlayerChatPacket;
+import net.minecraft.network.chat.ChatType;
+import net.minecraft.network.chat.PlayerChatMessage;
 import net.minecraft.server.level.ServerPlayer;
-import net.minecraft.server.network.ServerCommonPacketListenerImpl;
 import net.minecraft.server.network.ServerGamePacketListenerImpl;
 import org.agmas.noellesroles.game.roles.neutral.pelican.PelicanManager;
 import org.spongepowered.asm.mixin.Mixin;
+import org.spongepowered.asm.mixin.Shadow;
 import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 
-@Mixin(ServerCommonPacketListenerImpl.class)
-public class ServerChatPacketFilterMixin {
-    /**
-     * 鹈鹕肚内玩家只能听到鹈鹕和同肚玩家的专用频道；已死亡（旁观）玩家的普通聊天不能进入。
-     * 这里在发包端按接收者过滤，不影响其他玩家正常聊天。
-     */
-    @Inject(method = "send(Lnet/minecraft/network/protocol/Packet;)V", at = @At("HEAD"), cancellable = true)
-    private void sre$hideDeadChatFromPelicanBelly(Packet<?> packet, CallbackInfo ci) {
-        if (!(packet instanceof ClientboundPlayerChatPacket chatPacket)) {
-            return;
-        }
-        if (!((Object) this instanceof ServerGamePacketListenerImpl gameListener)) {
-            return;
-        }
-        ServerPlayer receiver = gameListener.player;
-        if (receiver == null || !PelicanManager.isStashed(receiver)) {
-            return;
-        }
-        ServerPlayer sender = receiver.server.getPlayerList().getPlayer(chatPacket.sender());
-        if (sender != null && GameUtils.isPlayerSpectator(sender)) {
+@Mixin(ServerGamePacketListenerImpl.class)
+public abstract class ServerChatPacketFilterMixin {
+    @Shadow public ServerPlayer player;
+
+    // 必须在构造聊天包之前截断，否则服务器会登记客户端从未收到的签名。
+    @Inject(method = "sendPlayerChatMessage", at = @At("HEAD"), cancellable = true)
+    private void sre$hideDeadChatFromPelicanBelly(PlayerChatMessage message, ChatType.Bound type, CallbackInfo ci) {
+        if (!PelicanManager.isStashed(player)) return;
+        ServerPlayer sender = player.server.getPlayerList().getPlayer(message.link().sender());
+        if (GameUtils.isPlayerSpectator(sender)) {
             ci.cancel();
         }
     }

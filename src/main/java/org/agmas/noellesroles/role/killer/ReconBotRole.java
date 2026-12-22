@@ -3,10 +3,13 @@ package org.agmas.noellesroles.role.killer;
 import io.wifi.starrailexpress.api.NormalRole;
 import io.wifi.starrailexpress.api.RoleSkill.RoleSkillContext;
 import io.wifi.starrailexpress.api.SRERole;
+import io.wifi.starrailexpress.cca.SREGameWorldComponent;
 import io.wifi.starrailexpress.cca.SREPlayerPsychoComponent;
+import io.wifi.starrailexpress.event.AllowShootRevolverDrop;
 import io.wifi.starrailexpress.game.ShopContent;
 import io.wifi.starrailexpress.index.TMMItems;
 import io.wifi.starrailexpress.util.ShopEntry;
+import io.wifi.starrailexpress.util.TrueFalseResult;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.InteractionHand;
@@ -14,6 +17,7 @@ import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
 import org.agmas.noellesroles.init.ModItems;
+import org.agmas.noellesroles.role.ModRoles;
 import org.agmas.noellesroles.role_data.killer.ReconBotRoleData;
 import org.jetbrains.annotations.NotNull;
 
@@ -79,6 +83,34 @@ public class ReconBotRole extends NormalRole {
         if (player.getOffhandItem().is(ModItems.DUAL_PISTOL_LEFT)) {
             player.setItemInHand(InteractionHand.OFF_HAND, ItemStack.EMPTY);
         }
+    }
+
+    /**
+     * 事件注册：疯魔（双枪）期间枪杀好人绝不掉枪。
+     * 双枪是狂暴专属武器，通用误杀掉枪逻辑会把开枪那一手的双枪清空并掉出一把左轮手枪，
+     * 导致狂暴期间直接少一把枪；这里在疯魔期间命中好人时阻止掉枪。
+     */
+    public static void registerEvents() {
+        AllowShootRevolverDrop.EVENT.register((shooter, target) -> {
+            if (shooter == null || shooter.level() == null) {
+                return TrueFalseResult.PASS;
+            }
+            SREGameWorldComponent game = SREGameWorldComponent.KEY.get(shooter.level());
+            if (game == null || !game.isRunning() || !game.isRole(shooter, ModRoles.RECON_BOT)) {
+                return TrueFalseResult.PASS;
+            }
+            SREPlayerPsychoComponent psycho = SREPlayerPsychoComponent.KEY.get(shooter);
+            if (psycho == null || psycho.getPsychoTicks() <= 0) {
+                return TrueFalseResult.PASS;
+            }
+            if (shooter.getMainHandItem().is(ModItems.DUAL_PISTOL_RIGHT)
+                    || shooter.getMainHandItem().is(ModItems.DUAL_PISTOL_LEFT)
+                    || shooter.getOffhandItem().is(ModItems.DUAL_PISTOL_RIGHT)
+                    || shooter.getOffhandItem().is(ModItems.DUAL_PISTOL_LEFT)) {
+                return TrueFalseResult.FALSE;
+            }
+            return TrueFalseResult.PASS;
+        });
     }
 
     // ===== 技能入口：G 键发射钩爪 / 拉取中再次按下断开 =====

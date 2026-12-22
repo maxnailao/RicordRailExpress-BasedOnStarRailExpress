@@ -2,7 +2,7 @@ package io.wifi.starrailexpress.client.gui.screen;
 
 import com.mojang.blaze3d.systems.RenderSystem;
 import com.mojang.blaze3d.vertex.*;
-import io.wifi.starrailexpress.SRE;
+import io.wifi.starrailexpress.client.gui.screen.mapui.MapUiGraphics;
 import io.wifi.starrailexpress.cca.MapVotingComponent;
 import io.wifi.starrailexpress.client.InputHandler;
 import io.wifi.starrailexpress.client.SREClient;
@@ -12,12 +12,10 @@ import io.wifi.starrailexpress.network.MapIntroRequestPayload;
 import io.wifi.starrailexpress.network.MapIntroSyncPayload;
 import net.fabricmc.fabric.api.client.networking.v1.ClientPlayNetworking;
 import net.minecraft.ChatFormatting;
-import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.client.renderer.GameRenderer;
 import net.minecraft.network.chat.Component;
-import net.minecraft.resources.ResourceLocation;
 import net.minecraft.sounds.SoundEvents;
 import net.minecraft.util.Mth;
 import org.joml.Matrix4f;
@@ -669,42 +667,7 @@ public class MapSelectorScreen extends Screen {
     }
 
     private void drawMapPreviewImage(GuiGraphics guiGraphics, String id, int x, int y, int width, int height) {
-        try {
-            ResourceLocation textureLocation = ResourceLocation.tryBuild(SRE.MOD_ID,
-                    "textures/gui/maps/" + id + ".png");
-            if (textureLocation != null && textureExists(textureLocation)) {
-                guiGraphics.blit(textureLocation, x, y, 0, 0, width, height, width, height);
-                return;
-            }
-        } catch (Exception ignored) {
-            // Fallback placeholder below.
-        }
-
-        drawPlaceholderImage(guiGraphics, id, x, y, width, height);
-    }
-
-    private boolean textureExists(ResourceLocation resourceLocation) {
-        try {
-            return Minecraft.getInstance().getResourceManager().getResource(resourceLocation).isPresent();
-        } catch (Exception ignored) {
-            return false;
-        }
-    }
-
-    private void drawPlaceholderImage(GuiGraphics guiGraphics, String mapId, int x, int y, int width, int height) {
-        guiGraphics.fillGradient(
-                x,
-                y,
-                x + width,
-                y + height,
-                withAlpha(0x1B2A4F, 190),
-                withAlpha(0x0C1326, 210));
-
-        String initial = mapId.isEmpty() ? "?" : String.valueOf(Character.toUpperCase(mapId.charAt(0)));
-        int textColor = withAlpha(0xC9DCFF, 175);
-        int textX = x + (width - font.width(initial)) / 2;
-        int textY = y + (height - font.lineHeight) / 2;
-        guiGraphics.drawString(font, initial, textX, textY, textColor, false);
+        MapUiGraphics.drawThumbnail(guiGraphics, font, id, x, y, width, height, 1.0f, 0xC9DCFF);
     }
 
     private void drawSelectionIndicator(GuiGraphics guiGraphics, int x, int y, int cw, int ch, int index,

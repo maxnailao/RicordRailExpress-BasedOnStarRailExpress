@@ -6,6 +6,8 @@ import io.wifi.starrailexpress.api.AreasSettings;
 import io.wifi.starrailexpress.cca.AreasWorldComponent;
 import io.wifi.starrailexpress.game.data.MapConfig;
 import io.wifi.starrailexpress.game.data.ServerMapConfig;
+import io.wifi.starrailexpress.network.MapIntroData;
+import io.wifi.starrailexpress.network.SyncMapConfigPayload;
 import io.wifi.starrailexpress.mapsystem.MapPackageLoader;
 import io.wifi.starrailexpress.mapsystem.MapPackageRepository;
 import io.wifi.starrailexpress.scenery.SceneAsset;
@@ -261,9 +263,16 @@ public class MapManager {
         atomicMove(temp, mapConfigPath);
 
         areas.mapName = normalizedMapName(mapName);
+        registerSavedMap(serverWorld, areas.mapName, false);
         areas.sync();
         SRE.LOGGER.info("Successfully saved map: " + mapName);
         return true;
+    }
+
+    private static void registerSavedMap(ServerLevel level, String id, boolean imported) {
+        boolean added = ServerMapConfig.getInstance(level).ensureMapRegistered(level.getServer(), id);
+        MapIntroData.invalidate();
+        if (added || imported) SyncMapConfigPayload.sendToAllPlayers();
     }
 
     public static boolean saveCurrentMap(ServerLevel serverWorld, String mapName, boolean overwriteFile) {
@@ -866,6 +875,7 @@ public class MapManager {
             atomicMove(temp, target);
 
             String normalizedName = normalizedMapName(mapName);
+            registerSavedMap(serverWorld, normalizedName, true);
             boolean loaded = loadMap(serverWorld, normalizedName);
             return new ImportResult(true, loaded, loaded
                     ? "已导入并载入地图 " + normalizedName

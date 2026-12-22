@@ -9,12 +9,15 @@ import com.mojang.blaze3d.vertex.PoseStack;
 import com.mojang.blaze3d.vertex.Tesselator;
 import com.mojang.blaze3d.vertex.VertexFormat;
 import io.wifi.starrailexpress.client.gui.ScopeOverlayRenderer;
+import io.wifi.starrailexpress.compat.tacz.TaczXm20Compat;
 import io.wifi.starrailexpress.content.item.SniperRifleItem;
 import io.wifi.starrailexpress.index.SREBlocks;
 import io.wifi.starrailexpress.index.TMMBlocks;
 import io.wifi.starrailexpress.index.TMMItems;
 import net.fabricmc.api.EnvType;
 import net.fabricmc.api.Environment;
+import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientEntityEvents;
+import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents;
 import net.fabricmc.fabric.api.client.networking.v1.ClientPlayConnectionEvents;
 import net.fabricmc.fabric.api.client.rendering.v1.WorldRenderContext;
 import net.fabricmc.fabric.api.client.rendering.v1.WorldRenderEvents;
@@ -67,6 +70,7 @@ public class SniperLaserDotRenderer {
         }
     }
 
+    private static final List<Player> remoteShooters = new ArrayList<>();
     private static final Set<UUID> REMOTE_AIMING_PLAYERS = ConcurrentHashMap.newKeySet();
     private static final Map<UUID, RifleWorldAnchors> XM20_WORLD_ANCHORS = new ConcurrentHashMap<>();
     private static final long ANCHOR_MAX_AGE_NANOS = 150_000_000L;
@@ -84,10 +88,28 @@ public class SniperLaserDotRenderer {
         registered = true;
 
         WorldRenderEvents.AFTER_TRANSLUCENT.register(SniperLaserDotRenderer::render);
-        ClientPlayConnectionEvents.DISCONNECT.register((handler, client) -> {
-            REMOTE_AIMING_PLAYERS.clear();
-            XM20_WORLD_ANCHORS.clear();
+        ClientTickEvents.END_CLIENT_TICK.register(SniperLaserDotRenderer::updateRemoteShooters);
+        ClientEntityEvents.ENTITY_UNLOAD.register((entity, level) -> {
+            if (entity instanceof Player player) {
+                REMOTE_AIMING_PLAYERS.remove(player.getUUID());
+                XM20_WORLD_ANCHORS.remove(player.getUUID());
+                remoteShooters.remove(player);
+            }
         });
+        ClientPlayConnectionEvents.DISCONNECT.register((handler, client) -> clear());
+    }
+
+    // TaCZ 的开镜状态由实体同步。每刻筛选远端射手，实际射线仍按每帧的视线计算。
+    private static void updateRemoteShooters(Minecraft client) {
+        remoteShooters.clear();
+        if (client.level == null || (!TaczXm20Compat.isLoaded() && REMOTE_AIMING_PLAYERS.isEmpty())) {
+            return;
+        }
+        for (Player player : client.level.players()) {
+            if (player != client.player && isPlayerAiming(player)) {
+                remoteShooters.add(player);
+            }
+        }
     }
 
     public static void recordXm20WorldAnchors(Player player, Vec3 laserPos, Vec3 scopePos, Vec3 muzzlePos) {
@@ -117,6 +139,7 @@ public class SniperLaserDotRenderer {
     }
 
     public static void clear() {
+        remoteShooters.clear();
         REMOTE_AIMING_PLAYERS.clear();
         XM20_WORLD_ANCHORS.clear();
     }
@@ -126,7 +149,7 @@ public class SniperLaserDotRenderer {
         if (player == null || !player.isAlive() || player.isSpectator()) {
             return false;
         }
-        if (io.wifi.starrailexpress.compat.tacz.TaczXm20Compat.isAimingTaczXm20(player)) {
+        if (TaczXm20Compat.isAimingTaczXm20(player)) {
             return true;
         }
         Minecraft client = Minecraft.getInstance();
@@ -147,36 +170,21 @@ public class SniperLaserDotRenderer {
             return;
         }
 
-        boolean localAiming = ScopeOverlayRenderer.isWantScoped();
-        boolean taczLoaded = io.wifi.starrailexpress.compat.tacz.TaczXm20Compat.isLoaded();
-        if (!localAiming && REMOTE_AIMING_PLAYERS.isEmpty() && !taczLoaded) {
+        boolean localAiming = isPlayerAiming(client.player);
+        if (!localAiming && remoteShooters.isEmpty()) {
             return;
         }
 
         float partialTick = client.getTimer().getGameTimeDeltaPartialTick(true);
-        List<LaserTrace> traces = new ArrayList<>();
-
-        for (Player shooter : level.players()) {
-            if (!shooter.isAlive() || shooter.isSpectator()) {
-                continue;
-            }
-            boolean isLocal = shooter == client.player;
-            boolean taczAiming = taczLoaded && io.wifi.starrailexpress.compat.tacz.TaczXm20Compat.isAimingTaczXm20(shooter);
-            if (!taczAiming) {
-                boolean aiming = isLocal ? localAiming : REMOTE_AIMING_PLAYERS.contains(shooter.getUUID());
-                if (!aiming) {
-                    continue;
-                }
-                ItemStack mainHand = shooter.getMainHandItem();
-                if (!SniperRifleItem.isSniperRifle(mainHand) || !SniperRifleItem.hasScopeAttached(mainHand)) {
-                    continue;
-                }
-            }
-
-            LaserTrace trace = traceLaser(level, shooter, partialTick, isLocal);
-            if (trace != null) {
-                traces.add(trace);
-            }
+        List<LaserTrace> traces = new ArrayList<>(remoteShooters.size() + 1);
+        if (localAiming) {
+            LaserTrace trace = traceLaser(level, client.player, partialTick, true);
+            if (trace != null) traces.add(trace);
+        }
+        for (Player shooter : remoteShooters) {
+            if (shooter.level() != level || !isPlayerAiming(shooter)) continue;
+            LaserTrace trace = traceLaser(level, shooter, partialTick, false);
+            if (trace != null) traces.add(trace);
         }
 
         if (traces.isEmpty()) {

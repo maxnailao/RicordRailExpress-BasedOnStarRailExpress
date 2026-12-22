@@ -16,7 +16,7 @@ public record ApocalypseSyncPayload(String knight, Stage stage, boolean resonanc
                                     int revealedMask,
                                     List<Line> lines, List<Highlight> highlights,
                                     int bountyCooldownTicks, @Nullable UUID bountyTarget, int bountyRemainingTicks,
-                                    boolean bountyPaused) implements CustomPacketPayload {
+                                    boolean bountyPaused, int secondaryCooldownTicks) implements CustomPacketPayload {
     public static final Type<ApocalypseSyncPayload> ID = new Type<>(Noellesroles.id("apocalypse_sync"));
     public static final StreamCodec<FriendlyByteBuf, ApocalypseSyncPayload> CODEC =
             StreamCodec.ofMember(ApocalypseSyncPayload::write, ApocalypseSyncPayload::read);
@@ -64,7 +64,7 @@ public record ApocalypseSyncPayload(String knight, Stage stage, boolean resonanc
     }
 
     public ApocalypseSyncPayload(String knight, Stage stage, boolean resonance, List<Line> lines) {
-        this(knight, stage, resonance, 0, lines, List.of(), 0, null, 0, false);
+        this(knight, stage, resonance, 0, lines, List.of(), 0, null, 0, false, 0);
     }
 
     boolean shouldSend(@Nullable ApocalypseSyncPayload previous, boolean refreshTimers) {
@@ -75,6 +75,7 @@ public record ApocalypseSyncPayload(String knight, Stage stage, boolean resonanc
                 || !lines.equals(previous.lines) || !highlights.equals(previous.highlights)
                 || !java.util.Objects.equals(bountyTarget, previous.bountyTarget)
                 || bountyPaused != previous.bountyPaused
+                || (secondaryCooldownTicks > 0) != (previous.secondaryCooldownTicks > 0)
                 || (bountyCooldownTicks > 0) != (previous.bountyCooldownTicks > 0)
                 || (bountyRemainingTicks > 0) != (previous.bountyRemainingTicks > 0);
     }
@@ -96,12 +97,14 @@ public record ApocalypseSyncPayload(String knight, Stage stage, boolean resonanc
         buf.writeNullable(bountyTarget, (buffer, target) -> buffer.writeUUID(target));
         buf.writeVarInt(bountyRemainingTicks);
         buf.writeBoolean(bountyPaused);
+        buf.writeVarInt(secondaryCooldownTicks);
     }
 
     private static ApocalypseSyncPayload read(FriendlyByteBuf buf) {
         return new ApocalypseSyncPayload(buf.readUtf(), buf.readEnum(Stage.class), buf.readBoolean(),
                 buf.readVarInt(), buf.readList(Line::read), buf.readList(Highlight::read),
-                buf.readVarInt(), buf.readNullable(buffer -> buffer.readUUID()), buf.readVarInt(), buf.readBoolean());
+                buf.readVarInt(), buf.readNullable(buffer -> buffer.readUUID()), buf.readVarInt(), buf.readBoolean(),
+                buf.readVarInt());
     }
 
     @Override

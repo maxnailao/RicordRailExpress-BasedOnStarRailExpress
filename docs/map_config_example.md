@@ -8,6 +8,10 @@
 **文件路径：** `<world>/train_vote_maps.json`  
 **加载类：** `ServerMapConfig.java`
 
+开服或重载时，若注册表不存在，先生成默认列表。随后递归扫描 `<world>/train_maps/*.json`、`<world>/sre_maps/*.sremap` 和 `<gameDir>/sre_maps/*.sremap`，只补录未登记的有效地图 ID，跳过保留名 `random`。扫描可从地图包读取展示信息、人数限制和游戏模式。游戏内保存或导入 JSON 也会自动登记。**自动补录的地图默认 `canSelect: false`、权重为 1**，需在轮换页或注册表中启用才会参与投票。补录不覆盖已有配置。直接同步新地图包时可在包内显式启用投票，更新已有地图包时保留注册表中的投票开关。
+
+注册表中的 ID 不得为空或超过 256 个 UTF-16 代码单元。写回时采用 UTF-8 多行缩进，保留 `<`、`>`、`=` 等字符，先写同目录临时文件再替换原文件。文件无法解析或缺少 `maps` 数组时，启动使用内存默认列表，重载保留上一份可用列表。手动修改后可用附录 E 中任一命令重载并同步在线玩家。
+
 ```json5
 {
   "maps": [
@@ -399,10 +403,10 @@
 
 ## 附录 E：地图背景图与缩略图
 
-将地图背景 ZIP 解压到专用服务端根目录（和 `mods` 同级）。专用服务端从 `config/sre/map_backgrounds` 读取 PNG，并生成最长边不超过 1600 像素的 JPEG 用于传输。投票页、轮换页和 Endfield 大厅按需下载并复用本地缓存。客户端和服务端需使用相同的背景传输协议版本。项目构建时将 `assets/map_backgrounds` 内的图打成独立 ZIP，放在 `build/distributions`。
+单人世界、局域网和专用服均支持背景图。启动时自动创建 `config/sre/map_backgrounds/`。单人和局域网使用房主的游戏目录，专用服使用服务端根目录。构建生成的独立背景 ZIP 位于 `build/distributions`，解压到与 `mods` 同级的目录即可。
 
-文件名按地图 ID 转成小写，空格和其他不支持的字符换成 `_`，保留子目录。例如 `Polus` 对应 `config/sre/map_backgrounds/polus.png`，`My Maps/Map A` 对应 `config/sre/map_backgrounds/my_maps/map_a.png`。
+支持 PNG、JPG、JPEG，扩展名不区分大小写。相对路径去掉扩展名后与地图 ID 按相同规则匹配，转为小写，保留英文字母、数字、`/`、`_`、`-` 和 `.`，其余字符替换为 `_`。例如 `My Maps/Map A` 可用 `My Maps/Map A.JPG` 或 `my_maps/map_a.png`。重名时优先有效 PNG，再按路径字典序选择。重复、空键或键长超过 160 的文件会记录警告并跳过。
 
-服务端添加、替换或移除图片后，执行 `/sre:reload`。背景目录扫描完成后，在线玩家自动更新。背景 PNG 单张上限为 12 MiB、长宽各 4096 像素、总像素数 8,388,608。
+最多索引 512 张图。单张源文件最大 12 MiB，长宽各不超过 4096 像素，总像素不超过 8,388,608。主机将图片压缩为最长边不超过 1600 像素、大小不超过 1 MiB 的 JPEG。全屏背景和大厅圆盘按需下载并复用本地缓存。轮换页列表、详情和旧版投票卡片优先使用资源包中的 `assets/starrailexpress/textures/gui/maps/<id>.png`，缺失时复用同步背景，等待加载或无图时显示占位图。
 
-等待下载、缺图或单人游戏时，界面先尝试使用资源包里的缩略图，再使用程序生成的占位图。轮换页的列表和详情缩略图由资源包的 `assets/starrailexpress/textures/gui/maps/<id>.png` 提供。
+修改图片或投票配置后，执行 `/tmm:reload vote_map_config` 或 `/sre:reload`。两者都会重载注册表、刷新地图介绍缓存并重新扫描背景，在线玩家自动接收更新。后者还会重载自定义内容。

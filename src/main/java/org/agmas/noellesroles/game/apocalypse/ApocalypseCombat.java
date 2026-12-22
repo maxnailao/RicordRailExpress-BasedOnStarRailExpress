@@ -11,6 +11,7 @@ import io.wifi.starrailexpress.content.entity.PlayerBodyEntity;
 import io.wifi.starrailexpress.game.GameConstants;
 import io.wifi.starrailexpress.game.GameUtils;
 import io.wifi.starrailexpress.index.tag.TMMItemTags;
+import io.wifi.starrailexpress.network.packet.CustomParticleS2CPayload;
 import io.wifi.starrailexpress.rules.ArmorRules;
 import io.wifi.starrailexpress.util.ParticleFx;
 import io.wifi.starrailexpress.util.PlayerStaminaGetter;
@@ -24,6 +25,7 @@ import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.sounds.SoundEvents;
 import net.minecraft.sounds.SoundSource;
 import net.minecraft.tags.TagKey;
+import net.minecraft.util.Mth;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.InteractionResult;
 import net.minecraft.world.effect.MobEffects;
@@ -38,6 +40,7 @@ import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.SwordItem;
 import net.minecraft.world.level.ClipContext;
+import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.HitResult;
 import net.minecraft.world.phys.Vec3;
 import org.agmas.noellesroles.Noellesroles;
@@ -67,6 +70,7 @@ public final class ApocalypseCombat {
     private static final ResourceLocation STRIFE = Noellesroles.id("strife_greatsword");
     private static final ResourceLocation SCYTHE = Noellesroles.id("pale_scythe");
     private static final ResourceLocation KNIGHT_SPEED = Noellesroles.id("apocalypse_knight_speed");
+    private static final ResourceLocation PALE_RESISTANCE = Noellesroles.id("apocalypse_pale_knockback_resistance");
     private static final ResourceLocation SOULFIRE = Noellesroles.id("pale_soulfire");
     private static final TagKey<net.minecraft.world.item.Item> KNIVES =
             TagKey.create(Registries.ITEM, ResourceLocation.fromNamespaceAndPath("c", "tools/knife"));
@@ -119,6 +123,7 @@ public final class ApocalypseCombat {
     }
 
     void tick(ServerLevel level, Round round, List<ServerPlayer> alive) {
+        activeHooks.values().removeIf(Hook::tick);
         List<UUID> expired = new ArrayList<>();
         marks.forEach((id, mark) -> {
             if (level.getPlayerByUUID(id) != null && --mark.time <= 0) expired.add(id);
@@ -190,9 +195,20 @@ public final class ApocalypseCombat {
                 ? config().blackAuraStaminaRecovery : 1.0F;
     }
 
-    static void aura(ServerPlayer player, Knight knight) {
-        ParticleFx.sendCustom(player.serverLevel(), Noellesroles.id("apocalypse_aura"),
-                player.position(), 90, player.getId(), knight.ordinal(), (float) config().blackAuraRadius);
+    private static CustomParticleS2CPayload.Entry auraEffect(ServerPlayer player, Knight knight) {
+        return CustomParticleS2CPayload.Entry.at(Noellesroles.id("apocalypse_aura"), player.getX(), player.getY(),
+                player.getZ(), 90, player.getId(), knight.ordinal(), (float) config().blackAuraRadius);
+    }
+
+    static void showAwakening(ServerPlayer player, Knight knight) {
+        var pos = player.position();
+        var reveal = CustomParticleS2CPayload.Entry.at(Noellesroles.id("apocalypse_awakening"),
+                pos.x, pos.y, pos.z, 65, knight.ordinal());
+        ParticleFx.sendCustomBatch(player.serverLevel(), pos, List.of(reveal, auraEffect(player, knight)));
+    }
+
+    private static void aura(ServerPlayer player, Knight knight) {
+        ParticleFx.sendCustomBatch(player.serverLevel(), player.position(), List.of(auraEffect(player, knight)));
     }
 
     private static void showMist(ServerLevel level, Mist mist) {
@@ -309,7 +325,7 @@ public final class ApocalypseCombat {
                 int held = PelicanManager.getBelly(player.getUUID()).size();
                 yield List.of(line("black.status", LineState.INFO, 0, 0, held, p.digested, held == 0 ? 0 : seconds(p.digest)));
             }
-            case PALE -> List.of(line("pale.status", LineState.INFO, 0, 0, p.soulfire, round.bodies.size()));
+            case PALE -> List.of(line("pale.status", LineState.INFO, 0, 0, p.soulfire, p.harvestedSouls, round.bodies.size()));
         };
     }
 
@@ -354,6 +370,10 @@ public final class ApocalypseCombat {
             playAt(level, hitPos, SoundEvents.WARDEN_ROAR, 0.6F, 1.45F);
         }
         GameUtils.killPlayer(victim, true, attacker, knight == Knight.RED ? STRIFE : SCYTHE);
+        if (knight == Knight.PALE && !alive(victim)) {
+            attacker.addEffect(effect(MobEffects.MOVEMENT_SPEED, config.paleKillSpeedSeconds, 1));
+            attacker.playNotifySound(SoundEvents.SOUL_ESCAPE.value(), SoundSource.PLAYERS, 0.75F, 1.4F);
+        }
     }
 
     private static void slash(ServerPlayer attacker, Knight knight, Vec3 hit, boolean shieldBroken) {
@@ -448,6 +468,18 @@ public final class ApocalypseCombat {
     }
 
     static void applyKnightSpeed(ServerPlayer player) {
+        if (RoleUtils.getPlayerRole(player) == ModRoles.PALE_KNIGHT) {
+            var resistance = player.getAttribute(Attributes.KNOCKBACK_RESISTANCE);
+            double amount = config().paleKnockbackResistance;
+            if (resistance != null) {
+                var modifier = resistance.getModifier(PALE_RESISTANCE);
+                if (modifier == null || modifier.amount() != amount) {
+                    resistance.removeModifier(PALE_RESISTANCE);
+                    resistance.addTransientModifier(new AttributeModifier(PALE_RESISTANCE, amount,
+                            AttributeModifier.Operation.ADD_VALUE));
+                }
+            }
+        }
         var speed = player.getAttribute(Attributes.MOVEMENT_SPEED);
         if (speed == null) return;
         double bonus = config().knightBaseSpeedBonus;
@@ -461,23 +493,28 @@ public final class ApocalypseCombat {
     }
 
     static void clearKnightSpeed(ServerPlayer player, Progress p) {
+        var resistance = player.getAttribute(Attributes.KNOCKBACK_RESISTANCE);
+        if (resistance != null) resistance.removeModifier(PALE_RESISTANCE);
         var speed = player.getAttribute(Attributes.MOVEMENT_SPEED);
         if (speed != null) {
             speed.removeModifier(KNIGHT_SPEED);
             speed.removeModifier(SOULFIRE);
         }
         if (p != null) {
+            p.hookCooldown = 0;
             p.harvestedSouls = 0;
             p.soulfire = 0;
         }
     }
 
     void onDeath(ServerPlayer player, Progress p) {
+        interruptHooks(player, false);
         clearMark(player);
         clearKnightSpeed(player, p);
     }
 
     void clearHazards(ServerLevel level) {
+        interruptHooks(null, false);
         marks.clear();
         mists.clear();
         for (ServerPlayer player : level.players()) player.removeEffect(ModEffects.APOCALYPSE_HUNGER);
@@ -609,6 +646,226 @@ public final class ApocalypseCombat {
                         net.minecraft.core.registries.BuiltInRegistries.ITEM.getKey(stack.getItem()));
     }
 
+    private static final int LATCH_TICKS = 3, PULL_TICKS = 8;
+    private final Map<UUID, Hook> activeHooks = new HashMap<>();
+    private int nextHookId;
+
+    private static final class Hook {
+        final int id;
+        final ServerPlayer caster;
+        final ServerLevel level;
+        final Progress progress;
+        final Vec3 direction;
+        final double range;
+        Vec3 tip;
+        double distance;
+        ServerPlayer victim;
+        Vec3 lastPosition;
+        int age;
+        int blocked;
+
+        Hook(int id, ServerPlayer caster, Progress progress) {
+            this.id = id;
+            this.caster = caster;
+            this.progress = progress;
+            level = caster.serverLevel();
+            tip = caster.getEyePosition();
+            direction = caster.getLookAngle().normalize();
+            range = config().paleHookRange;
+        }
+
+        void send(HookPhase phase, int duration) {
+            boolean launch = phase == HookPhase.EXTEND;
+            boolean latch = phase == HookPhase.LATCH_PULL;
+            ParticleFx.sendCustom(level, Noellesroles.id("apocalypse_hook"), tip, duration,
+                    id, phase.ordinal(), caster.getId(), victim == null ? -1 : victim.getId(),
+                    launch ? (float) direction.x : latch ? LATCH_TICKS : 0,
+                    launch ? (float) direction.y : latch ? PULL_TICKS : 0,
+                    launch ? (float) direction.z : 0, launch ? (float) range : 0);
+        }
+
+        void cooldown(boolean hit) {
+            int full = reducedCooldown(config().paleHookCooldownSeconds, progress.soulfire);
+            progress.hookCooldown = hit ? full : Math.max(1, full / 2);
+        }
+
+        void finish(boolean chargeMiss) {
+            if (victim == null) {
+                if (chargeMiss) cooldown(false);
+                send(HookPhase.RETRACT_MISS, 8);
+            } else {
+                if (victim.level() == level) tip = chest(victim);
+                send(HookPhase.RELEASE_HIT, 7);
+            }
+        }
+
+        boolean tick() {
+            if (caster.isRemoved() || caster.level() != level || !alive(caster)
+                    || RoleUtils.getPlayerRole(caster) != ModRoles.PALE_KNIGHT) {
+                finish(false);
+                return true;
+            }
+            if (victim == null) return extend();
+            if (!validTarget(victim) || victim.distanceTo(caster) > range + 6) {
+                finish(false);
+                return true;
+            }
+            tip = chest(victim);
+            if (++age < LATCH_TICKS) {
+                hold();
+                return false;
+            }
+            return pull(age - LATCH_TICKS);
+        }
+
+        boolean validTarget(ServerPlayer target) {
+            return target != caster && !target.isRemoved() && target.level() == level && alive(target)
+                    && RoleUtils.getPlayerRole(target) != null && !PelicanManager.isStashed(target)
+                    && !ModEffects.isInAnyDomain(target) && !target.hasEffect(ModEffects.INVINCIBLE)
+                    && !target.hasEffect(ModEffects.SAFE_TIME);
+        }
+
+        boolean extend() {
+            double step = Math.min(HookPhase.STEP, range - distance);
+            var block = level.clip(new ClipContext(tip, tip.add(direction.scale(step)),
+                    ClipContext.Block.COLLIDER, ClipContext.Fluid.NONE, caster));
+            Vec3 end = block.getLocation();
+            var hit = ProjectileUtil.getEntityHitResult(level, caster, tip, end,
+                    new AABB(tip, end).inflate(0.65),
+                    entity -> entity instanceof ServerPlayer target && validTarget(target)
+                            && level.clip(new ClipContext(tip, chest(target), ClipContext.Block.COLLIDER,
+                                    ClipContext.Fluid.NONE, caster)).getType() == HitResult.Type.MISS
+                            && visible(caster, chest(target)), 0.65F);
+            if (hit != null) {
+                latch((ServerPlayer) hit.getEntity());
+                return false;
+            }
+            tip = end;
+            distance += step;
+            boolean wall = block.getType() == HitResult.Type.BLOCK;
+            if (!wall && distance < range) return false;
+            cooldown(false);
+            send(wall ? HookPhase.RETRACT_WALL : HookPhase.RETRACT_MISS, wall ? 7 : 8);
+            if (wall) playAt(level, tip, SoundEvents.CHAIN_BREAK, 0.85F, 1.35F);
+            else playAt(level, tip, SoundEvents.CHAIN_STEP, 0.70F, 1.25F);
+            return true;
+        }
+
+        void latch(ServerPlayer target) {
+            victim = target;
+            cooldown(true);
+            if (victim.isPassenger()) victim.stopRiding();
+            tip = chest(victim);
+            int slowTicks = Math.max(1, (int) Math.round(config().paleHookSlowSeconds * 20));
+            victim.addEffect(new MobEffectInstance(MobEffects.MOVEMENT_SLOWDOWN, slowTicks, 1));
+            victim.addEffect(effect(MobEffects.DARKNESS, config().paleHookDarknessSeconds, 0));
+            ReplayEventLog.recordPlayers("replay.event.apocalypse.pale_hook", caster, victim);
+            hold();
+            send(HookPhase.LATCH_PULL, LATCH_TICKS + PULL_TICKS + 4);
+            playAt(level, tip, SoundEvents.CHAIN_PLACE, 1.15F, 0.70F);
+            playAt(level, tip, SoundEvents.ANVIL_LAND, 0.35F, 1.65F);
+            playAt(level, tip, SoundEvents.SOUL_ESCAPE.value(), 0.95F, 1.15F);
+        }
+
+        void hold() {
+            victim.setDeltaMovement(0, Math.min(0, victim.getDeltaMovement().y), 0);
+            victim.hurtMarked = true;
+        }
+
+        Vec3 anchor() {
+            Vec3 base = caster.position();
+            Vec3 front = base.add(Vec3.directionFromRotation(0, caster.getYRot()).scale(1.85));
+            if (safe(front)) return front;
+            Vec3 toward = victim.position().subtract(base).multiply(1, 0, 1).normalize();
+            for (double d = 1.85; d >= 0.5; d -= 0.25) {
+                Vec3 candidate = base.add(toward.scale(d));
+                if (safe(candidate)) return candidate;
+            }
+            return base;
+        }
+
+        boolean safe(Vec3 point) {
+            return level.noCollision(victim, victim.getBoundingBox().move(point.subtract(victim.position())))
+                    && visible(caster, point.add(0, victim.getBbHeight() * 0.54, 0));
+        }
+
+        void brake(double factor) {
+            victim.setDeltaMovement(victim.getDeltaMovement().multiply(factor, 0, factor));
+            victim.hurtMarked = true;
+            victim.fallDistance = 0F;
+        }
+
+        boolean pull(int elapsed) {
+            Vec3 delta = anchor().subtract(victim.position());
+            double distance = delta.horizontalDistance();
+            boolean arrived = victim.distanceTo(caster) <= 2.35 && distance <= 1.15;
+            if (arrived || elapsed >= PULL_TICKS) {
+                brake(arrived ? 0.18 : 0.25);
+                finish(false);
+                return true;
+            }
+            blocked = lastPosition != null && lastPosition.distanceTo(victim.position()) < 0.12
+                    && !visible(caster, tip) ? blocked + 1 : 0;
+            if (blocked >= 3) {
+                brake(0.25);
+                finish(false);
+                return true;
+            }
+            lastPosition = victim.position();
+            if (elapsed == 0) playAt(level, tip, SoundEvents.CHAIN_STEP, 0.95F, 0.68F);
+            if (elapsed == 3) {
+                playAt(level, tip, SoundEvents.CHAIN_STEP, 0.80F, 1.05F);
+                playAt(level, tip, SoundEvents.SOUL_ESCAPE.value(), 0.65F, 1.45F);
+            }
+            double speed = Mth.clamp(distance / Math.max(1.8, (PULL_TICKS - elapsed) * 0.65), 0.48, 1.38);
+            Vec3 motion = delta.multiply(1, 0, 1).normalize().scale(Math.min(distance, speed));
+            double vy = delta.y >= 0 || victim.horizontalCollision
+                    ? Mth.clamp(delta.y * 0.28 + 0.14, 0.08, 0.34)
+                    : Mth.clamp(delta.y * 0.20, -0.25, 0.14);
+            victim.setDeltaMovement(motion.x, vy, motion.z);
+            victim.hurtMarked = true;
+            victim.fallDistance = 0F;
+            return false;
+        }
+    }
+
+    private static Vec3 chest(ServerPlayer player) {
+        return player.position().add(0, player.getBbHeight() * 0.54, 0);
+    }
+
+    void interruptHooks(ServerPlayer participant, boolean chargeMiss) {
+        activeHooks.values().removeIf(hook -> {
+            if (participant != null && hook.caster != participant && hook.victim != participant) return false;
+            if (hook.victim != null && hook.age >= LATCH_TICKS && hook.victim.level() == hook.level
+                    && !hook.victim.isRemoved() && hook.victim.isAlive()) {
+                hook.brake(0.25);
+            }
+            hook.finish(chargeMiss);
+            return true;
+        });
+    }
+
+    boolean hook(ServerPlayer player) {
+        if (!usable(player, Knight.PALE) || activeHooks.containsKey(player.getUUID())) return false;
+        ServerLevel level = player.serverLevel();
+        Progress p = round(level).progress(player);
+        if (cooling(player, p.hookCooldown)) return false;
+        // 单精度浮点数能精确表示的正整数范围内循环。
+        nextHookId = nextHookId % 0xFFFFFF + 1;
+        Hook hook = new Hook(nextHookId, player, p);
+        activeHooks.put(player.getUUID(), hook);
+        player.swing(InteractionHand.MAIN_HAND, true);
+        hook.send(HookPhase.EXTEND, Mth.ceil(hook.range / HookPhase.STEP) + 2);
+        playAt(level, hook.tip, SoundEvents.TRIDENT_THROW.value(), 0.85F, 0.72F);
+        playAt(level, hook.tip, SoundEvents.CHAIN_STEP, 0.95F, 0.80F);
+        return true;
+    }
+
+    private static boolean visible(ServerPlayer player, Vec3 point) {
+        return player.level().clip(new ClipContext(player.getEyePosition(), point, ClipContext.Block.COLLIDER,
+                ClipContext.Fluid.NONE, player)).getType() == HitResult.Type.MISS;
+    }
+
     boolean reap(ServerPlayer player) {
         if (!usable(player, Knight.PALE)) return false;
         Round round = round(player.serverLevel());
@@ -616,22 +873,22 @@ public final class ApocalypseCombat {
         Entity target = aim(player, config().paleReapRange,
                 entity -> entity instanceof PlayerBodyEntity body && round.bodies.contains(body)
                         && !body.isNonInteractable());
-        if (!(target instanceof PlayerBodyEntity body)) {
-            player.displayClientMessage(message("no_reap_body").withStyle(ChatFormatting.GRAY), true);
-            player.playNotifySound(SoundEvents.VILLAGER_NO, SoundSource.PLAYERS, 0.7F, 0.9F);
-            return false;
-        }
+        double range = config().paleReapAutoRange;
+        PlayerBodyEntity body = target instanceof PlayerBodyEntity aimed ? aimed : round.bodies.stream()
+                .filter(candidate -> !candidate.isRemoved() && !candidate.isNonInteractable()
+                        && player.distanceToSqr(candidate) <= range * range
+                        && visible(player, candidate.getBoundingBox().getCenter()))
+                .min(java.util.Comparator.comparingDouble(player::distanceToSqr)).orElse(null);
+        if (body == null) return soulburn(player, p, round);
         ReplayEventLog.record("replay.event.apocalypse.pale_reap",
                 ReplayEventLog.player(player), corpseOwner(player.serverLevel(), body));
         Vec3 corpsePos = body.position();
         body.discard();
         p.harvestedSouls = Math.min(config().paleMaximumSoulfire, p.harvestedSouls + 1);
-        int skillCooldown = reducedCooldown(config().paleReapCooldownSeconds, p.soulfire);
         p.weaponCooldown = weaponCooldown(player, Knight.PALE);
         grantTemporaryShield(player, config().temporaryShieldSeconds);
-        if (p.weaponCooldown == 0) {
-            player.addEffect(effect(MobEffects.MOVEMENT_SPEED, config().paleReapSpeedSeconds, 1));
-        } else {
+        player.addEffect(effect(MobEffects.MOVEMENT_SPEED, config().paleReapSpeedSeconds, 1));
+        if (p.weaponCooldown > 0) {
             p.weaponCooldown = Math.max(0, p.weaponCooldown - ticks(config().paleReapReductionSeconds));
             var cooldowns = player.getCooldowns();
             cooldowns.removeCooldown(ApocalypseItems.PALE_SCYTHE);
@@ -644,6 +901,33 @@ public final class ApocalypseCombat {
         playAt(player.serverLevel(), player.position(), SoundEvents.BEACON_POWER_SELECT, 1.0F, 1.25F);
         player.playNotifySound(SoundEvents.ENCHANTMENT_TABLE_USE, SoundSource.PLAYERS, 0.85F, 1.35F);
         round.bodies = bodies(player.serverLevel());
+        updateSoulfire(player, p, round);
+        p.queueSkillCooldown(Knight.PALE, reducedCooldown(config().paleReapCooldownSeconds, p.soulfire));
+        return true;
+    }
+
+    private boolean soulburn(ServerPlayer player, Progress p, Round round) {
+        if (p.harvestedSouls <= 0) {
+            player.displayClientMessage(message("no_reap_body_or_soul").withStyle(ChatFormatting.GRAY), true);
+            player.playNotifySound(SoundEvents.VILLAGER_NO, SoundSource.PLAYERS, 0.7F, 0.9F);
+            return false;
+        }
+        int skillCooldown = reducedCooldown(config().paleReapCooldownSeconds, p.soulfire);
+        p.harvestedSouls--;
+        for (var debuff : List.of(MobEffects.MOVEMENT_SLOWDOWN, MobEffects.CONFUSION, MobEffects.BLINDNESS,
+                MobEffects.DARKNESS, MobEffects.WEAKNESS, ModEffects.TRIPWIRE_SLOW, ModEffects.VISION_FOG,
+                ModEffects.SHIJUEGANRAO, ModEffects.TINGJUEGANRAO)) {
+            player.removeEffect(debuff);
+        }
+        player.addEffect(effect(MobEffects.MOVEMENT_SPEED, config().paleSoulburnSpeedSeconds, 1));
+        grantTemporaryShield(player, config().temporaryShieldSeconds);
+        ServerLevel level = player.serverLevel();
+        Vec3 pos = player.position();
+        playAt(level, pos, SoundEvents.SOUL_ESCAPE.value(), 1F, 1.2F);
+        playAt(level, pos, SoundEvents.WITHER_AMBIENT, 0.75F, 1.65F);
+        playAt(level, pos, SoundEvents.BEACON_DEACTIVATE, 1F, 1.35F);
+        ParticleFx.sendCustom(level, Noellesroles.id("apocalypse_soulburn"), pos, 22, player.getId());
+        ReplayEventLog.recordPlayers("replay.event.apocalypse.pale_soulburn", player);
         updateSoulfire(player, p, round);
         p.queueSkillCooldown(Knight.PALE, skillCooldown);
         return true;

@@ -72,11 +72,34 @@ public final class ApocalypseConfig {
     public int paleMaximumSoulfire = 6;
     public double paleSpeedPerSoul = 0.04;
     public double paleCooldownReductionPerSoul = 0.06;
-    public int paleScytheCooldownSeconds = 24;
-    public int paleReapCooldownSeconds = 30;
-    public int paleReapReductionSeconds = 15;
-    public int paleReapSpeedSeconds = 6;
+    public double paleKnockbackResistance = 0.55;
+    public int paleKillSpeedSeconds = 3;
+    public int paleScytheCooldownSeconds = 16;
+    public int paleHookCooldownSeconds = 14;
+    public double paleHookRange = 12.0;
+    public double paleHookSlowSeconds = 2.5;
+    public int paleHookDarknessSeconds = 2;
+    public int paleReapCooldownSeconds = 26;
+    public int paleReapReductionSeconds = 10;
+    public int paleReapSpeedSeconds = 4;
     public double paleReapRange = 8.0;
+    public double paleReapAutoRange = 7.0;
+    public int paleSoulburnSpeedSeconds = 5;
+
+    void normalizePaleSettings() {
+        paleKnockbackResistance = positive(paleKnockbackResistance, 0.55);
+        paleHookRange = positive(paleHookRange, 12.0);
+        paleHookSlowSeconds = positive(paleHookSlowSeconds, 2.5);
+        paleReapAutoRange = positive(paleReapAutoRange, 7.0);
+        if (paleKillSpeedSeconds <= 0) paleKillSpeedSeconds = 3;
+        if (paleHookCooldownSeconds <= 0) paleHookCooldownSeconds = 14;
+        if (paleHookDarknessSeconds <= 0) paleHookDarknessSeconds = 2;
+        if (paleSoulburnSpeedSeconds <= 0) paleSoulburnSpeedSeconds = 5;
+    }
+
+    private static double positive(double value, double fallback) {
+        return Double.isFinite(value) && value > 0 ? value : fallback;
+    }
 
     public double ritualCorpseRange = 3.0;
     public int exposureSeconds = 6;

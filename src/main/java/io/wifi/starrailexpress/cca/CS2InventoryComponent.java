@@ -8,11 +8,13 @@ import net.minecraft.core.HolderLookup;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.ListTag;
 import net.minecraft.nbt.Tag;
+import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.entity.player.Player;
 import org.jetbrains.annotations.NotNull;
 import org.ladysnake.cca.api.v3.component.ComponentKey;
 import org.ladysnake.cca.api.v3.component.ComponentRegistry;
 import org.ladysnake.cca.api.v3.component.sync.AutoSyncedComponent;
+import org.ladysnake.cca.api.v3.component.tick.ServerTickingComponent;
 
 import java.util.*;
 import java.util.concurrent.ConcurrentHashMap;
@@ -24,12 +26,13 @@ import java.util.concurrent.ConcurrentHashMap;
  * </p>
  * <p>回退策略：整个文件删除即可，不影响其他模块。</p>
  */
-public class CS2InventoryComponent implements AutoSyncedComponent {
+public class CS2InventoryComponent implements AutoSyncedComponent, ServerTickingComponent {
 
     public static final ComponentKey<CS2InventoryComponent> KEY = ComponentRegistry.getOrCreate(
             SRE.id("cs2_inventory"), CS2InventoryComponent.class);
 
     private final Player player;
+    private boolean syncPending;
 
     /** 玩家拥有的箱子 {boxId: count} */
     private final Map<String, Integer> boxes = new ConcurrentHashMap<>();
@@ -48,7 +51,10 @@ public class CS2InventoryComponent implements AutoSyncedComponent {
     }
 
     public boolean ownsStickers(List<StickerPlacement> placements) {
-        return placements.stream().allMatch(p -> hasSticker(p.id()));
+        for (int i = 0; i < placements.size(); i++) {
+            if (!hasSticker(placements.get(i).id())) return false;
+        }
+        return true;
     }
 
     public boolean unlockSticker(String id) {
@@ -331,8 +337,22 @@ public class CS2InventoryComponent implements AutoSyncedComponent {
 
     // ── 同步 ──
 
+    @Override
+    public boolean shouldSyncWith(ServerPlayer recipient) {
+        return recipient == player;
+    }
+
+    // 一次开箱会连续扣箱子、钥匙、发放奖励并更新保底，只向本人发送本刻最终的仓库。
     public void sync() {
-        KEY.sync(this.player);
+        syncPending = true;
+    }
+
+    @Override
+    public void serverTick() {
+        if (syncPending) {
+            syncPending = false;
+            KEY.sync(player);
+        }
     }
 
     // ── NBT 持久化 ──

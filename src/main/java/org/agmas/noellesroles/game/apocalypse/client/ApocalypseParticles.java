@@ -13,6 +13,8 @@ import net.minecraft.world.entity.Entity;
 import net.minecraft.world.phys.Vec3;
 import org.agmas.noellesroles.Noellesroles;
 import org.agmas.noellesroles.client.MomentMusicClient;
+import org.agmas.noellesroles.game.apocalypse.HookPhase;
+import org.agmas.noellesroles.game.apocalypse.client.ApocalypseWorldRenderer.HookVisual;
 import org.agmas.noellesroles.game.apocalypse.client.ApocalypseWorldRenderer.Kind;
 import org.agmas.noellesroles.game.moment.MomentType;
 import org.joml.Vector3f;
@@ -137,6 +139,20 @@ final class ApocalypseParticles {
             ApocalypseWorldRenderer.add(level, Kind.DIGEST, origin, duration, 2, 0F, -1, null);
             animations.add(AnimatedFx.digest(origin));
             impactNear(origin, 24.0, 1.65F, 18);
+        });
+        CustomParticleHandlers.register(Noellesroles.id("apocalypse_hook"), (level, origin, duration, params) -> {
+            if (params.length != 8 || params[1] < 0 || params[1] >= HookPhase.values().length) return;
+            useLevel(level);
+            HookVisual hook = ApocalypseWorldRenderer.updateHook(origin, duration, params);
+            hookBurst(level, hook.phase(), origin);
+        });
+        CustomParticleHandlers.register(Noellesroles.id("apocalypse_soulburn"), (level, origin, duration, params) -> {
+            if (params.length < 1) return;
+            useLevel(level);
+            int id = (int) params[0];
+            ApocalypseWorldRenderer.add(level, Kind.SOULBURN, origin, duration, 3, 0F, id, origin);
+            animations.add(AnimatedFx.soulburn(origin, id, duration));
+            impactNear(origin, 14.0, 1.25F, 12);
         });
         CustomParticleHandlers.register(Noellesroles.id("apocalypse_reap"), (level, origin, duration, params) -> {
             useLevel(level);
@@ -391,6 +407,53 @@ final class ApocalypseParticles {
         level.addAlwaysVisibleParticle(particle, true, pos.x, pos.y, pos.z, dx, dy, dz);
     }
 
+    private static void hookBurst(ClientLevel level, HookPhase phase, Vec3 end) {
+        int count = switch (phase) {
+            case LATCH_PULL -> 18;
+            case RELEASE_HIT -> 16;
+            case RETRACT_WALL -> 14;
+            default -> 0;
+        };
+        if (phase == HookPhase.LATCH_PULL) impactNear(end, 14.0, 1.15F, 8);
+        for (int i = 0; i < count; i++) {
+            float angle = Mth.TWO_PI * i / count;
+            double x = Mth.cos(angle), z = Mth.sin(angle);
+            double y = level.random.nextDouble() - 0.5;
+            if (phase == HookPhase.RETRACT_WALL) {
+                ParticleOptions spark = i % 4 == 0 ? ParticleTypes.SMOKE
+                        : i % 2 == 0 ? ParticleTypes.END_ROD : ParticleTypes.SOUL_FIRE_FLAME;
+                spawn(level, spark, end, x * 0.18, y * 0.4, z * 0.18);
+            } else {
+                boolean latch = phase == HookPhase.LATCH_PULL;
+                ParticleOptions dust = latch ? KNIGHT_ACCENT[3] : KNIGHT_DUST[3];
+                spawn(level, i % 2 == 0 ? ParticleTypes.SOUL : dust,
+                        end.add(x * 0.42, latch ? 0 : y * 1.5, z * 0.42), x * 0.14, 0.08, z * 0.14);
+            }
+        }
+    }
+
+    static void tickHook(ClientLevel level, HookVisual hook, float age) {
+        if (hook.phase() == HookPhase.EXTEND) {
+            double distance = Math.max(0, age - 1) * HookPhase.STEP;
+            if (age <= 0 || distance >= hook.range()) return;
+            for (int i = 0; i < 3; i++) {
+                double offset = (i + level.random.nextDouble()) / 3 * Math.min(HookPhase.STEP, hook.range() - distance);
+                Vec3 point = hook.launch().add(hook.direction().scale(distance + offset));
+                spawn(level, i == 1 ? ParticleTypes.SOUL_FIRE_FLAME : ParticleTypes.WHITE_ASH, point, 0, -0.025, 0);
+            }
+        } else if (hook.phase() == HookPhase.LATCH_PULL && age >= hook.latch() && age < hook.latch() + hook.pull()) {
+            Vec3 hand = hook.origin(1F);
+            Vec3 chest = hook.tip(age, 1F, hand);
+            Vec3 velocity = hand.subtract(chest).normalize().scale(0.19);
+            for (int i = 0; i < 5; i++) {
+                Vec3 point = chest.lerp(hand, level.random.nextDouble() * 0.72)
+                        .add(0, level.random.nextDouble() * 0.36 - 0.18, 0);
+                spawn(level, i % 3 == 0 ? ParticleTypes.SOUL_FIRE_FLAME : KNIGHT_DUST[3],
+                        point, velocity.x, velocity.y + 0.04, velocity.z);
+            }
+        }
+    }
+
     private static void impactNear(Vec3 origin, double maxDist, float strength, int durationTicks) {
         var mc = net.minecraft.client.Minecraft.getInstance();
         if (mc.player == null) return;
@@ -450,6 +513,10 @@ final class ApocalypseParticles {
             return new AnimatedFx(Kind.DIGEST, origin, origin, 2, -1, 0F, false, 14);
         }
 
+        static AnimatedFx soulburn(Vec3 origin, int id, int duration) {
+            return new AnimatedFx(Kind.SOULBURN, origin, origin, 3, id, 0F, false, duration);
+        }
+
         static AnimatedFx reap(Vec3 from, Vec3 to) {
             return new AnimatedFx(Kind.REAP, from, to, 3, -1, 0F, false, 18);
         }
@@ -464,6 +531,7 @@ final class ApocalypseParticles {
                 case DEVOUR -> stepDevour(level, progress);
                 case DIGEST -> stepDigest(level, progress);
                 case REAP -> stepReap(level, progress);
+                case SOULBURN -> stepSoulburn(level, progress);
             }
             return ++tick < maxTicks;
         }
@@ -523,7 +591,7 @@ final class ApocalypseParticles {
             for (int i = 0; i < 5; i++) {
                 float t = i / 4F;
                 float a = baseRad + Mth.lerp(t, curStart, curStart + 0.55F);
-                double r = 1.45 + 0.35 * Mth.sin(t * Mth.PI);
+                double r = knight == 3 ? 2.15 + 0.55 * Mth.sin(t * Mth.PI) : 1.45 + 0.35 * Mth.sin(t * Mth.PI);
                 double yOff = 1.05 + (t - 0.5) * (knight == 1 ? 0.65 : -0.45);
                 Vec3 p = origin.add(Mth.cos(a) * r, yOff, Mth.sin(a) * r);
                 spawn(level, i % 2 == 0 ? KNIGHT_DUST[knight] : KNIGHT_ACCENT[knight], p, 0, 0.02, 0);
@@ -567,6 +635,22 @@ final class ApocalypseParticles {
                 float a = i * Mth.TWO_PI / 8 - tick * 0.25F;
                 spawn(level, i % 3 == 0 ? KNIGHT_ACCENT[2] : (i % 2 == 0 ? KNIGHT_DUST[2] : ParticleTypes.WITCH),
                         origin.add(Mth.cos(a) * r, 0.35 + progress * 1.4, Mth.sin(a) * r), 0, 0.05, 0);
+            }
+        }
+
+        private void stepSoulburn(ClientLevel level, float progress) {
+            Entity player = level.getEntity(entityId);
+            Vec3 base = player == null ? origin : player.position();
+            for (int i = 0; i < 4; i++) {
+                float angle = tick * 0.52F + i * Mth.HALF_PI;
+                Vec3 point = base.add(Mth.cos(angle) * 0.63, progress * 1.9 + 0.12, Mth.sin(angle) * 0.63);
+                spawn(level, i % 2 == 0 ? ParticleTypes.SOUL_FIRE_FLAME : ParticleTypes.SOUL, point, 0, 0.09, 0);
+            }
+            if (tick == 0) {
+                for (int i = 0; i < 24; i++) {
+                    float a = Mth.TWO_PI * i / 24;
+                    spawn(level, ParticleTypes.END_ROD, base.add(0, 0.24, 0), Mth.cos(a) * 0.26, 0.04, Mth.sin(a) * 0.26);
+                }
             }
         }
 

@@ -26,12 +26,14 @@ import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.Font;
 import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.client.multiplayer.ClientLevel;
+import net.minecraft.client.player.LocalPlayer;
 import net.minecraft.client.renderer.item.ItemProperties;
 import net.minecraft.network.chat.Component;
 import net.minecraft.network.chat.MutableComponent;
 import net.minecraft.network.chat.Style;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.sounds.SoundEvents;
+import net.minecraft.sounds.SoundSource;
 import net.minecraft.util.FormattedCharSequence;
 import net.minecraft.util.Mth;
 import net.minecraft.world.entity.Entity;
@@ -87,6 +89,7 @@ public final class ApocalypseClient {
     private static float ambient;
     private static ApocalypseCinematic cinematic;
     private static int bountyCooldown;
+    private static int paleHookCooldown;
     private static int bountyRemaining;
     private static long shakeStartTick = Long.MIN_VALUE / 2;
     private static int shakeDurationTicks = 0;
@@ -128,6 +131,7 @@ public final class ApocalypseClient {
             if (cinematic != null && cinematic.elapsed() >= ApocalypseCinematic.DURATION_MS) cinematic = null;
             if (snapshot != null && !snapshot.bountyPaused() && !client.isPaused()) {
                 if (bountyCooldown > 0) bountyCooldown--;
+                if (paleHookCooldown > 0) paleHookCooldown--;
                 if (bountyRemaining > 0) bountyRemaining--;
             }
         });
@@ -200,7 +204,7 @@ public final class ApocalypseClient {
         previousAmbient = ambient = 0F;
         Arrays.fill(previousKnightWeights, 0F);
         Arrays.fill(knightWeights, 0F);
-        bountyCooldown = bountyRemaining = 0;
+        paleHookCooldown = bountyCooldown = bountyRemaining = 0;
         cinematic = null;
         lastMainHandItem = null;
         ApocalypseBorderParticles.clear();
@@ -247,12 +251,40 @@ public final class ApocalypseClient {
         int ordinal = knightOrdinal(payload.knight());
         SRERole role = knightRole(payload.knight());
         if (ordinal < 0 || role == null) return;
+        if (client.player != null) playRevealSounds(client.player, payload);
         postAccent = SHADER_COLORS[ordinal];
         ApocalypseBorderParticles.onKnightAwakened(ordinal);
         cinematic = new ApocalypseCinematic(payload, role.getName(), knightFlagSprite(payload.knight()), ordinal, Util.getMillis());
         shakeStartTick = client.level.getGameTime();
         shakeDurationTicks = 28;
         shakePeakStrength = 2.6F + Mth.clamp(payload.stage() - 1, 0, 3) * 0.3F;
+    }
+
+    // 固定音效跟随演出包播放，停电与雷声的变化仍由服务端决定。
+    private static void playRevealSounds(LocalPlayer player, ApocalypseCinematicPayload payload) {
+        player.playNotifySound(SoundEvents.GLASS_BREAK, SoundSource.MASTER, 0.85F, 0.68F);
+        player.playNotifySound(SoundEvents.WITHER_SPAWN, SoundSource.MASTER, 0.50F, 0.78F);
+        switch (payload.knight()) {
+            case "white" -> {
+                player.playNotifySound(SoundEvents.ELDER_GUARDIAN_CURSE, SoundSource.MASTER, 0.62F, 0.70F);
+                player.playNotifySound(SoundEvents.BREWING_STAND_BREW, SoundSource.MASTER, 0.54F, 0.68F);
+            }
+            case "red" -> {
+                player.playNotifySound(SoundEvents.RAVAGER_ROAR, SoundSource.MASTER, 0.68F, 0.86F);
+                player.playNotifySound(SoundEvents.ANVIL_LAND, SoundSource.MASTER, 0.44F, 0.80F);
+                player.playNotifySound(SoundEvents.FIRECHARGE_USE, SoundSource.MASTER, 0.60F, 1.14F);
+            }
+            case "black" -> {
+                player.playNotifySound(SoundEvents.ENDER_DRAGON_GROWL, SoundSource.MASTER, 0.65F, 0.64F);
+                player.playNotifySound(SoundEvents.PORTAL_TRAVEL, SoundSource.MASTER, 0.34F, 0.62F);
+            }
+            case "pale" -> {
+                player.playNotifySound(SoundEvents.WARDEN_SONIC_BOOM, SoundSource.MASTER, 0.58F, 0.75F);
+                player.playNotifySound(SoundEvents.SOUL_ESCAPE.value(), SoundSource.MASTER, 0.74F, 0.85F);
+                player.playNotifySound(SoundEvents.WITHER_DEATH, SoundSource.MASTER, 0.44F, 1.12F);
+            }
+        }
+        player.playNotifySound(SoundEvents.BELL_RESONATE, SoundSource.MASTER, 0.85F, 0.65F + payload.stage() * 0.07F);
     }
 
     public static boolean wantsPostShader() {
@@ -374,6 +406,7 @@ public final class ApocalypseClient {
         }
         revealedMask = incoming.revealedMask();
         bountyCooldown = incoming.bountyCooldownTicks();
+        paleHookCooldown = incoming.secondaryCooldownTicks();
         bountyRemaining = incoming.bountyRemainingTicks();
         updateStatusBar();
 
@@ -478,6 +511,11 @@ public final class ApocalypseClient {
         return UniversalShieldHud.reservedTopY(graphics, client, bottom);
     }
 
+    private static boolean holdingPaleScythe(Minecraft client) {
+        return client.player != null && client.player.getMainHandItem().is(ApocalypseItems.PALE_SCYTHE)
+                && SREClient.getCachedPlayerRole() == ModRoles.PALE_KNIGHT;
+    }
+
     private static void renderWeaponCooldown(GuiGraphics graphics, Minecraft client, int bottomY) {
         if (client.player == null || client.screen != null || client.options.hideGui
                 || !SREClient.isPlayerAliveAndInSurvival() || AdvancedCameraDirector.shouldHideHudForCamera()) return;
@@ -486,6 +524,19 @@ public final class ApocalypseClient {
         if (item != ApocalypseItems.CONQUEST_BOW
                 && item != ApocalypseItems.STRIFE_GREATSWORD
                 && item != ApocalypseItems.PALE_SCYTHE) return;
+        if (holdingPaleScythe(client)) {
+            boolean ready = paleHookCooldown == 0;
+            Component hook = ready ? Component.translatable("apocalypse.hud.pale_hook_ready")
+                    : Component.translatable("apocalypse.hud.pale_hook_cooldown",
+                            String.format(Locale.ROOT, "%.1f", paleHookCooldown / 20F));
+            int right = graphics.guiWidth() - 6;
+            int left = right - client.font.width(hook) - 12;
+            int top = bottomY - client.font.lineHeight - 6;
+            graphics.fillGradient(left, top, right, bottomY, ready ? 0xCE176273 : 0xCC102936, 0xC2071823);
+            graphics.renderOutline(left, top, right - left, bottomY - top, ready ? 0xFFB6FAFF : SEAL_COLORS[3]);
+            graphics.drawString(client.font, hook, left + 6, top + 3, ready ? 0xFFDBFFFF : SEAL_COLORS[3], true);
+            bottomY = top - 4;
+        }
         var cooldowns = client.player.getCooldowns();
         if (!cooldowns.isOnCooldown(item)) return;
         var instance = cooldowns.cooldowns.get(item);
@@ -549,6 +600,7 @@ public final class ApocalypseClient {
                 skillHudTop -= client.font.lineHeight + 10;
                 skillHudTop -= client.font.lineHeight + 10;
             }
+            if (holdingPaleScythe(client)) skillHudTop -= client.font.lineHeight + 10;
             ApocalypseBorderParticles.render(graphics, client, revealedMask, ambientStrength(partial),
                     cinematicDockY(client) - 12, Math.max(8, skillHudTop));
         }

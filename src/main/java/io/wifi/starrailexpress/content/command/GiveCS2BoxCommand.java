@@ -1,6 +1,7 @@
 package io.wifi.starrailexpress.content.command;
 
 import com.mojang.brigadier.CommandDispatcher;
+import com.mojang.brigadier.arguments.IntegerArgumentType;
 import com.mojang.brigadier.arguments.StringArgumentType;
 import com.mojang.brigadier.suggestion.SuggestionProvider;
 import io.wifi.starrailexpress.cca.CS2InventoryComponent;
@@ -21,9 +22,9 @@ import java.util.Collection;
 import java.util.stream.Collectors;
 
 /**
- * /giveCS2box &lt;player&gt; box|key|skin|music|sticker &lt;id&gt;
+ * /giveCS2box &lt;player&gt; box|key|skin|music|sticker|shard &lt;id/数量&gt;
  * <p>
- * 给予玩家 CS2 仓库系统中的箱子、钥匙、皮肤、音乐盒或贴纸。sticker all 解锁全部贴纸。
+ * 给予玩家 CS2 仓库系统中的箱子、钥匙、皮肤、音乐盒、贴纸或神话碎片。sticker all 解锁全部贴纸。
  * 特殊分支: /giveCS2box &lt;player&gt; skin all 发放除帽子分类外的所有皮肤。
  * 仅 OP（权限等级≥2）可用。
  * </p>
@@ -123,6 +124,13 @@ public final class GiveCS2BoxCommand {
                                                 EntityArgument.getPlayers(ctx, "player"),
                                                 StringArgumentType.getString(ctx, "stickerId")))))
 
+                        // shard 子命令：发放神话碎片
+                        .then(Commands.literal("shard")
+                                .then(Commands.argument("count", IntegerArgumentType.integer(1, 1_000_000))
+                                        .executes(ctx -> giveShards(ctx.getSource(),
+                                                EntityArgument.getPlayers(ctx, "player"),
+                                                IntegerArgumentType.getInteger(ctx, "count")))))
+
                         // music 子命令
                         .then(Commands.literal("music")
                                 .then(Commands.argument("musicId", StringArgumentType.word())
@@ -194,6 +202,24 @@ public final class GiveCS2BoxCommand {
         };
         final String typeLabelFinal = typeLabel;
         source.sendSuccess(() -> Component.literal("§a[CS2] 已将 " + typeLabelFinal + " [" + id + "] 赠予 "
+                + targets.size() + " 名玩家"), true);
+        return targets.size();
+    }
+
+    private static int giveShards(CommandSourceStack source, Collection<ServerPlayer> targets, int count) {
+        if (count <= 0) {
+            source.sendFailure(Component.literal("§c神话碎片数量必须大于 0"));
+            return 0;
+        }
+        for (ServerPlayer target : targets) {
+            CS2InventoryComponent inv = CS2InventoryComponent.KEY.get(target);
+            inv.addMythicShards(count);
+            inv.sync();
+            target.displayClientMessage(
+                    Component.literal("§6[CS2] §a你获得了 神话碎片: §e" + count)
+                            .withStyle(ChatFormatting.GOLD), true);
+        }
+        source.sendSuccess(() -> Component.literal("§a[CS2] 已将神话碎片 [" + count + "] 赠予 "
                 + targets.size() + " 名玩家"), true);
         return targets.size();
     }

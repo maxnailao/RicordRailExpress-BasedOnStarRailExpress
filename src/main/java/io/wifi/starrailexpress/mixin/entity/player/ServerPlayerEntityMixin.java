@@ -78,6 +78,10 @@ public class ServerPlayerEntityMixin {
         }
         if (!self.getCooldowns().isOnCooldown(TMMItems.BAT) && mainhandItem.is(TMMItems.BAT)
                 && self.getAttackStrengthScale(0.75F) >= 1f) {
+            // 球棒击杀走本分支后 ci.cancel() 会跳过原版 ServerPlayer#attack → Player#attack，
+            // 而攻击冷却只有在 Player#attack 里才会 resetAttackStrengthTicker()。
+            // 不在这里手动重置的话，服务端攻速刻度会一直停在满值，后续每次点击都能无视冷却秒杀。
+            self.resetAttackStrengthTicker();
             if (target instanceof ServerPlayer playerTarget) {
                 GameUtils.killPlayer(playerTarget, true, self, GameConstants.DeathReasons.BAT);
             }

@@ -17,12 +17,18 @@ import net.fabricmc.fabric.api.client.networking.v1.ClientPlayConnectionEvents;
 import net.fabricmc.fabric.api.client.networking.v1.ClientPlayNetworking;
 import net.fabricmc.loader.api.FabricLoader;
 import net.minecraft.Util;
+import net.minecraft.client.Minecraft;
+import net.minecraft.client.renderer.texture.DynamicTexture;
+import net.minecraft.resources.ResourceLocation;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.StandardCopyOption;
 import java.nio.file.attribute.FileTime;
 import java.util.Comparator;
+import java.util.EnumMap;
+import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
 import java.util.Map;
 import java.util.Objects;
 import java.util.concurrent.CompletableFuture;
@@ -40,14 +46,22 @@ public final class MapBackgroundClient {
     private static String lastMapId;
     private static Asset lastAsset;
     private static int serial;
-    private static Selection selected;
+    // 服务端每位玩家只有一条传输通道，各用途独立解码，同一资源共享下载。
+    private static final Map<Kind, Selection> selections = new EnumMap<>(Kind.class);
+    private static final LinkedHashSet<Asset> requested = new LinkedHashSet<>();
+    private static final LinkedHashMap<Asset, Thumbnail> thumbnails = new LinkedHashMap<>(32, 0.75f, true);
+    private static final int MAX_THUMBNAILS = 48;
+
+    public record Thumbnail(ResourceLocation texture, int width, int height) {
+    }
+
     private static Download download;
 
     private MapBackgroundClient() {
     }
 
     private enum Kind {
-        TEXTURE, SHOWCASE
+        TEXTURE, SHOWCASE, THUMBNAIL
     }
 
     private enum State {
@@ -90,9 +104,11 @@ public final class MapBackgroundClient {
         ClientPlayNetworking.registerGlobalReceiver(Manifest.ID, (manifest, context) ->
                 receiveManifest(manifest.images()));
         ClientPlayNetworking.registerGlobalReceiver(Chunk.ID, (chunk, context) -> receiveChunk(chunk));
-        ClientTickEvents.END_CLIENT_TICK.register(client -> tickDownload());
+        ClientTickEvents.END_CLIENT_TICK.register(client -> {
+            tickDownload();
+            tickThumbnails();
+        });
         ClientPlayConnectionEvents.DISCONNECT.register((handler, client) -> client.execute(() -> {
-            clearSelection();
             download = null;
             receiveManifest(Map.of());
         }));
@@ -104,9 +120,13 @@ public final class MapBackgroundClient {
             lastMapId = null;
             lastAsset = null;
             manifestVersion++;
-            if (selected != null && !images.containsValue(selected.asset)) {
-                clearSelection();
+            for (Kind kind : Kind.values()) clear(kind);
+            requested.clear();
+            var textures = Minecraft.getInstance().getTextureManager();
+            for (Thumbnail thumbnail : thumbnails.values()) {
+                if (thumbnail != null) textures.release(thumbnail.texture());
             }
+            thumbnails.clear();
             if (download != null && !images.containsValue(download.asset)) {
                 download = null;
             }
@@ -126,29 +146,67 @@ public final class MapBackgroundClient {
     }
 
     public static NativeImage takeTexture(String mapId) {
-        return (NativeImage) take(mapId, Kind.TEXTURE);
+        return (NativeImage) take(asset(mapId), Kind.TEXTURE);
     }
 
     public static Image takeShowcase(String mapId) {
-        return (Image) take(mapId, Kind.SHOWCASE);
+        return (Image) take(asset(mapId), Kind.SHOWCASE);
+    }
+
+    public static Thumbnail thumbnail(String mapId) {
+        Asset asset = asset(mapId);
+        if (asset == null) return null;
+        if (!thumbnails.containsKey(asset)) requested.add(asset);
+        return thumbnails.get(asset);
+    }
+
+    private static void tickThumbnails() {
+        Selection active = selections.get(Kind.THUMBNAIL);
+        if (active == null && requested.isEmpty()) return;
+        Asset asset = active == null ? requested.getFirst() : active.asset;
+        NativeImage image = (NativeImage) take(asset, Kind.THUMBNAIL);
+        if (selections.get(Kind.THUMBNAIL).state != State.FINISHED) return;
+        requested.remove(asset);
+        clear(Kind.THUMBNAIL);
+        var textures = Minecraft.getInstance().getTextureManager();
+        if (thumbnails.size() >= MAX_THUMBNAILS) {
+            Thumbnail oldest = thumbnails.pollFirstEntry().getValue();
+            if (oldest != null) textures.release(oldest.texture());
+        }
+        // 失败也缓存，避免坏图反复占用下载通道。
+        Thumbnail thumbnail = null;
+        if (image != null) {
+            ResourceLocation id = textures.register("sre_map_thumbnail", new DynamicTexture(image));
+            thumbnail = new Thumbnail(id, image.getWidth(), image.getHeight());
+        }
+        thumbnails.put(asset, thumbnail);
     }
 
     public static void clearSelection() {
+        clear(Kind.TEXTURE);
+    }
+
+    public static void clearShowcase() {
+        clear(Kind.SHOWCASE);
+    }
+
+    private static void clear(Kind kind) {
+        Selection selected = selections.remove(kind);
         if (selected != null && selected.prepared != null) {
             selected.prepared.thenAccept(MapBackgroundClient::close);
         }
-        selected = null;
     }
 
-    private static AutoCloseable take(String mapId, Kind kind) {
-        Asset asset = asset(mapId);
+    private static AutoCloseable take(Asset asset, Kind kind) {
         if (asset == null) {
-            clearSelection();
+            clear(kind);
             return null;
         }
-        if (selected == null || !selected.asset.equals(asset) || selected.kind != kind) {
-            clearSelection();
+        Selection selected = selections.get(kind);
+        if (selected == null || !selected.asset.equals(asset)) {
+            clear(kind);
             selected = new Selection(asset, kind);
+            selections.put(kind, selected);
         }
         if (selected.state == State.START) {
             if (download != null && download.asset.equals(asset)) {
@@ -202,7 +260,8 @@ public final class MapBackgroundClient {
 
     private static void finishDownload(Download transfer, boolean valid) {
         download = null;
-        if (selected != null && selected.state == State.DOWNLOAD && selected.asset.equals(transfer.asset)) {
+        for (Selection selected : selections.values()) {
+            if (selected.state != State.DOWNLOAD || !selected.asset.equals(transfer.asset)) continue;
             if (valid) {
                 selected.prepare(transfer.bytes);
             } else {
@@ -268,6 +327,7 @@ public final class MapBackgroundClient {
                 MapBackgroundImage.validate(bytes);
             }
             AutoCloseable result = switch (selection.kind) {
+                case THUMBNAIL -> ConfigTexture.toNativeImage(MapBackgroundImage.decodeThumbnail(bytes));
                 case TEXTURE -> ConfigTexture.toNativeImage(MapBackgroundImage.decode(bytes));
                 case SHOWCASE -> MapPainter.prepareBackground(bytes);
             };

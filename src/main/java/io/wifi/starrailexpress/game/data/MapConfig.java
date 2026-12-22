@@ -16,6 +16,12 @@ public class MapConfig {
     public List<MapEntry> maps;
 
     public static class MapEntry {
+        public static final int MAX_ID_CHARS = 256;
+
+        public static boolean hasValidId(MapEntry entry) {
+            return entry != null && !entry.getId().isBlank() && entry.id.length() <= MAX_ID_CHARS;
+        }
+
         @SerializedName("id")
         public String id;
 

@@ -2051,7 +2051,7 @@ public class RoleShopHandler {
             ShopContent.customEntries.put(ModRoles.MONITOR.getIdentifier(), SHOP);
         }
 
-        // 死灵法师/纵火者/猫死灵法师/苍白骑士 商店 (共享列表)
+        // 死灵法师/纵火者/猫死灵法师 商店 (共享列表)
         {
             var NECROMANCER_SHOP = new ArrayList<ShopEntry>();
             NECROMANCER_SHOP.add(new ShopEntry(TMMItems.LOCKPICK.getDefaultInstance(), 100,
@@ -2066,7 +2066,10 @@ public class RoleShopHandler {
                     ShopEntry.Type.TOOL));
             ShopContent.customEntries.put(SERoles.ARSONIST.getIdentifier(), ARSONIST_SHOP);
             ShopContent.customEntries.put(BounsRoles.CAT_NECROMANCER.getIdentifier(), NECROMANCER_SHOP);
-            ShopContent.customEntries.put(ModRoles.PALE_KNIGHT.getIdentifier(), NECROMANCER_SHOP);
+            var PALE_KNIGHT_SHOP = new ArrayList<ShopEntry>();
+            PALE_KNIGHT_SHOP.add(new ShopEntry(TMMItems.LOCKPICK.getDefaultInstance(), 100, ShopEntry.Type.TOOL));
+            PALE_KNIGHT_SHOP.add(new ShopEntry(ModItems.SMOKE_GRENADE.getDefaultInstance(), 100, ShopEntry.Type.TOOL));
+            ShopContent.customEntries.put(ModRoles.PALE_KNIGHT.getIdentifier(), PALE_KNIGHT_SHOP);
 
             {
                 var CAT_KILLER_SHOP = new ArrayList<>(NECROMANCER_SHOP);
@@ -2556,8 +2559,10 @@ public class RoleShopHandler {
                         }
                         boolean success = comp.startFrenzy();
                         if (success) {
-                            // 狂野猎人开启后冷却 90 秒
-                            player.getCooldowns().addCooldown(TMMItems.PSYCHO_MODE, 90 * 20);
+                            // 狂野猎人开启后冷却（默认 90 秒）
+                            player.getCooldowns().addCooldown(TMMItems.PSYCHO_MODE,
+                                    Math.max(0, org.agmas.noellesroles.config.NoellesRolesConfig.HANDLER.instance()
+                                            .bloodhoundFrenzyCooldownSeconds) * 20);
                         }
                         return success;
                     }

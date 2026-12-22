@@ -10,8 +10,6 @@ import io.wifi.starrailexpress.content.mail.MailboxComponent;
 import io.wifi.starrailexpress.content.mail.OfflineMailService;
 import io.wifi.starrailexpress.content.musicbox.MusicBoxRegistry;
 import io.wifi.starrailexpress.content.sticker.StickerCatalog;
-import io.wifi.starrailexpress.content.sticker.StickerHelper;
-import io.wifi.starrailexpress.content.sticker.StickerPlacement;
 import io.wifi.starrailexpress.progression.ProgressionState.FactionCardType;
 import io.wifi.starrailexpress.util.ItemSkinManager;
 import net.minecraft.commands.CommandSourceStack;
@@ -54,18 +52,19 @@ import java.util.UUID;
  * <li>{@code --skin &lt;物品类型/皮肤名&gt; [数量]} {@code --cs2 skin} 的简写，如 {@code --skin knife/knife_anxing}</li>
  * <li>{@code --card &lt;killer|civilian|neutral|neutral_for_killer&gt; [数量]} 阵营职业卡（默认 1）</li>
  * <li>{@code --selfselect [数量]} 自选职业卡（默认 1）</li>
- * <li>{@code --sticker &lt;贴纸id&gt; [x] [y] [大小] [旋转]} 给<b>最近一次 --item</b> 的可贴武器加贴纸（最多 3 张）</li>
+ * <li>{@code --sticker &lt;贴纸id|all&gt;} 永久解锁贴纸，{@code all} 解锁全部</li>
+ * <li>{@code --shard &lt;数量&gt;} 神话碎片</li>
  * <li>{@code --days &lt;天数&gt;} 有效期，默认永不过期</li>
  * </ul>
  *
- * <p>金币、仓库物品、职业卡统一转成 {@code claimCommands}（因为仓库存的是 id 计数、不是 ItemStack），
- * 普通物品 / 带贴纸的武器走 {@code attachments}。
+ * <p>金币、仓库物品、职业卡、贴纸、神话碎片统一转成 {@code claimCommands}
+ * （因为仓库存的是 id / 计数、不是 ItemStack），普通物品走 {@code attachments}。
  *
  * <p>例子：
  * <pre>
  * /mail send Steve 补偿 服务器昨晚炸了，一点心意 --money 500 --cs2 skin hat/hat_ricord_xiaodangao
  * /mail send Alex 欢迎 送你一套 --item minecraft:diamond 3 --cs2 box hat_box --cs2 music triumph_01
- * /mail send Bob 礼物 送你一把贴纸刀 --item trainmurdermystery:knife --sticker star --sticker heart
+ * /mail send Bob 礼物 贴纸和碎片已到账 --sticker star --sticker heart --shard 150
  * /mail send Carol 补偿 一点职业卡 --card killer 2 --selfselect 1
  * </pre>
  */
@@ -86,12 +85,7 @@ public final class MailCommand {
             new SimpleCommandExceptionType(Component.literal(
                     "--card 的类型只能是 killer / civilian / neutral / neutral_for_killer"));
     private static final SimpleCommandExceptionType ERR_UNKNOWN_STICKER =
-            new SimpleCommandExceptionType(Component.literal("未知的贴纸 id"));
-    private static final SimpleCommandExceptionType ERR_STICKER_NO_ITEM =
-            new SimpleCommandExceptionType(Component.literal(
-                    "--sticker 需要紧跟在一条可贴武器的 --item 之后（刀 / 手枪 / 球棒）"));
-    private static final SimpleCommandExceptionType ERR_STICKER_LIMIT =
-            new SimpleCommandExceptionType(Component.literal("一件武器最多贴 3 张贴纸"));
+            new SimpleCommandExceptionType(Component.literal("未知的贴纸 id（可用 all 解锁全部贴纸）"));
     private static final SimpleCommandExceptionType ERR_NOTHING =
             new SimpleCommandExceptionType(Component.literal("邮件既没有正文也没有附件，已取消发送"));
 
@@ -123,6 +117,7 @@ public final class MailCommand {
                 ids.add("--card");
                 ids.add("--selfselect");
                 ids.add("--sticker");
+                ids.add("--shard");
                 ids.add("--days");
                 ids.add("--cs2 skin");
                 ids.add("--cs2 box");
@@ -135,6 +130,7 @@ public final class MailCommand {
                     }
                 }
                 // 贴纸
+                ids.add("--sticker all");
                 for (StickerCatalog.Sticker sticker : StickerCatalog.all()) {
                     ids.add("--sticker " + sticker.id());
                 }
@@ -212,10 +208,9 @@ public final class MailCommand {
         List<ItemStack> attachments = new ArrayList<>();
         List<String> commands = new ArrayList<>();
         int days = 0;
-        /** 最近一次 --item 加进来的物品；--sticker 会贴到它身上。 */
-        ItemStack stickerTarget = null;
-        int stickersOnTarget = 0;
-        int totalStickers = 0;
+        // 统计用（仅用于成功提示）
+        int stickerCount = 0;
+        int shardTotal = 0;
 
         String[] tok = flags.trim().isEmpty() ? new String[0] : flags.trim().split("\\s+");
         for (int i = 0; i < tok.length; i++) {
@@ -235,9 +230,6 @@ public final class MailCommand {
                     if (item == null || item == Items.AIR) throw ERR_NO_ITEM.create();
                     ItemStack stack = new ItemStack(item, Math.max(1, count));
                     attachments.add(stack);
-                    // 新物品成为后续 --sticker 的目标
-                    stickerTarget = stack;
-                    stickersOnTarget = 0;
                 }
                 case "--cs2" -> {
                     String type = readStr(tok, ++i, "--cs2").toLowerCase();
@@ -265,42 +257,28 @@ public final class MailCommand {
                     commands.add("sre:backpack grant selfselect " + clampCardCount(Math.max(1, count)) + " {player}");
                 }
                 case "--sticker" -> {
-                    if (stickerTarget == null || !StickerHelper.isStickerable(stickerTarget)) {
-                        throw ERR_STICKER_NO_ITEM.create();
+                    // 永久解锁贴纸（不是贴在武器上的那种装饰）；all 解锁全部
+                    String raw = readStr(tok, ++i, "--sticker");
+                    String id = raw.startsWith("sticker/") ? raw.substring("sticker/".length()) : raw;
+                    if ("all".equals(id)) {
+                        commands.add("giveCS2box {player} sticker all");
+                    } else {
+                        if (!StickerCatalog.isValid(id)) throw ERR_UNKNOWN_STICKER.create();
+                        commands.add("giveCS2box {player} sticker " + id);
                     }
-                    if (stickersOnTarget >= StickerPlacement.MAX_PER_ITEM) {
-                        throw ERR_STICKER_LIMIT.create();
+                    stickerCount++;
+                }
+                case "--shard" -> {
+                    String raw = readStr(tok, ++i, "--shard");
+                    int amount;
+                    try {
+                        amount = Integer.parseInt(raw);
+                    } catch (NumberFormatException e) {
+                        throw ERR_BAD_FLAG.create();
                     }
-                    String stickerId = readStr(tok, ++i, "--sticker");
-                    if (!StickerCatalog.isValid(stickerId)) throw ERR_UNKNOWN_STICKER.create();
-
-                    // 可选：[x] [y] [大小] [旋转]；不写就用按序错开的默认位置
-                    Float px = readOptionalFloat(tok, i + 1);
-                    if (px != null) i++;
-                    Float py = readOptionalFloat(tok, i + 1);
-                    if (py != null) i++;
-                    Float psize = readOptionalFloat(tok, i + 1);
-                    if (psize != null) i++;
-                    Float prot = readOptionalFloat(tok, i + 1);
-                    if (prot != null) i++;
-
-                    float defX = switch (stickersOnTarget) {
-                        case 0 -> 0.5F;
-                        case 1 -> 0.3F;
-                        default -> 0.7F;
-                    };
-                    StickerPlacement placement = new StickerPlacement(
-                            stickerId,
-                            px != null ? px : defX,
-                            py != null ? py : 0.5F,
-                            psize != null ? psize : 0.3F,
-                            prot != null ? prot : 0.0F).clamped();
-
-                    List<StickerPlacement> current = new ArrayList<>(StickerHelper.get(stickerTarget));
-                    current.add(placement);
-                    StickerHelper.set(stickerTarget, current);
-                    stickersOnTarget++;
-                    totalStickers++;
+                    if (amount <= 0 || amount > 1_000_000) throw ERR_BAD_FLAG.create();
+                    commands.add("giveCS2box {player} shard " + amount);
+                    shardTotal += amount;
                 }
                 default -> throw ERR_BAD_FLAG.create();
             }
@@ -412,7 +390,8 @@ public final class MailCommand {
         final int total = sentOnline + sentOffline;
         final int cmdCount = commands.size();
         final int itemCount = attachments.size();
-        final int stickerCount = totalStickers;
+        final int stickerFinal = stickerCount;
+        final int shardFinal = shardTotal;
         final boolean hasCards = commands.stream().anyMatch(c -> c.startsWith("sre:backpack grant"));
         final int validDays = days;
         final int offFail = failedOffline;
@@ -425,13 +404,14 @@ public final class MailCommand {
                         + (offFail > 0 ? "，§c离线失败 " + offFail + " 人§r" : "")
                         + (money > 0 ? " §a含金币" : "")
                         + (hasCards ? " §a含职业卡" : "")
+                        + (stickerFinal > 0 ? " §a含贴纸x" + stickerFinal : "")
+                        + (shardFinal > 0 ? " §a神话碎片x" + shardFinal : "")
                         + (cmdCount > 0 ? " §a领取指令x" + cmdCount : "")
                         + (itemCount > 0 ? " §a物品x" + itemCount : "")
-                        + (stickerCount > 0 ? " §a贴纸x" + stickerCount : "")
                         + (validDays > 0 ? " §7有效期 " + validDays + " 天" : "")
                         + (hasAttachments && offCount > 0
-                                ? "\n§e注意：物品附件（含贴纸）对离线玩家会丢失（邮箱 JSON 不存 ItemStack）；"
-                                        + "金币、皮肤与职业卡不受影响"
+                                ? "\n§e注意：物品附件对离线玩家会丢失（邮箱 JSON 不存 ItemStack）；"
+                                        + "金币、皮肤、贴纸、职业卡与神话碎片不受影响"
                                 : ""))
                 .withStyle(s -> s.withColor(0x00FF00)), true);
         return total;
@@ -535,16 +515,6 @@ public final class MailCommand {
             return Integer.parseInt(tok[idx]);
         } catch (NumberFormatException e) {
             return -1;
-        }
-    }
-
-    /** 下一个 token 是数字（含小数）就返回，否则 null 表示未指定；不会把旗标当成数字。 */
-    private static Float readOptionalFloat(String[] tok, int idx) {
-        if (idx >= tok.length || tok[idx].startsWith("--")) return null;
-        try {
-            return Float.parseFloat(tok[idx]);
-        } catch (NumberFormatException e) {
-            return null;
         }
     }
 
