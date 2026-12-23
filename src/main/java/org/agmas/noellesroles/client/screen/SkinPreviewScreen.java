@@ -134,6 +134,7 @@ public class SkinPreviewScreen extends Screen {
     private int stampColor = VintageTrainTicketTheme.STAMP_GREEN;
 
     private VintageTrainTicketTheme.TicketButton detailActionBtn;
+    private VintageTrainTicketTheme.TicketButton detailGunSoundBtn;
 
     public SkinPreviewScreen() {
         this(null, null);
@@ -190,12 +191,6 @@ public class SkinPreviewScreen extends Screen {
                 },
                 VintageTrainTicketTheme.ButtonStyle.BRASS));
 
-        var gunSoundBtn = TaczGunSoundBridge.createTicketButton(
-                ticketX + ticketW - 130, btnY, 62, 16);
-        if (gunSoundBtn != null) {
-            addRenderableWidget(gunSoundBtn);
-        }
-
         addRenderableWidget(new VintageTrainTicketTheme.TicketButton(
                 ticketX + ticketW - 62, btnY, 50, 16, Component.literal("关闭"),
                 b -> {
@@ -210,6 +205,12 @@ public class SkinPreviewScreen extends Screen {
                 b -> onDetailActionClicked(),
                 VintageTrainTicketTheme.ButtonStyle.PRIMARY);
         addRenderableWidget(detailActionBtn);
+
+        detailGunSoundBtn = TaczGunSoundBridge.createTicketButton(0, 0, 48, 16);
+        if (detailGunSoundBtn != null) {
+            detailGunSoundBtn.visible = false;
+            addRenderableWidget(detailGunSoundBtn);
+        }
 
         rebuildAllEntries();
         if (initialSkinId != null && !initialSkinId.isEmpty()) {
@@ -352,13 +353,34 @@ public class SkinPreviewScreen extends Screen {
     private void updateDetailButton() {
         if (detailActionBtn == null) return;
         Entry en = currentSelected();
+        if (detailGunSoundBtn != null) {
+            detailGunSoundBtn.visible = false;
+        }
         if (en == null) {
             detailActionBtn.visible = false;
             return;
         }
+        int btnY = detailY + detailH - 21;
+        int innerW = detailW - 12;
+        boolean showGunSound = detailGunSoundBtn != null
+                && "skin".equals(en.type)
+                && TaczGunSoundBridge.isTaczGunSkin(en.id);
+
         detailActionBtn.setX(detailX + 6);
-        detailActionBtn.setY(detailY + detailH - 21);
-        detailActionBtn.setWidth(detailW - 12);
+        detailActionBtn.setY(btnY);
+        if (showGunSound) {
+            int gap = 4;
+            int soundW = Math.min(54, Math.max(44, innerW * 42 / 100));
+            int actW = innerW - gap - soundW;
+            detailActionBtn.setWidth(actW);
+            detailGunSoundBtn.setX(detailX + 6 + actW + gap);
+            detailGunSoundBtn.setY(btnY);
+            detailGunSoundBtn.setWidth(soundW);
+            TaczGunSoundBridge.syncTicketButton(detailGunSoundBtn);
+            detailGunSoundBtn.active = detailGunSoundBtn.visible = true;
+        } else {
+            detailActionBtn.setWidth(innerW);
+        }
 
         if ("music".equals(en.type)) {
             boolean playing = isMusicPlaying(en.id);
@@ -372,7 +394,8 @@ public class SkinPreviewScreen extends Screen {
             boolean eq = isSkinEquipped(en.id);
             detailActionBtn.visible = true;
             detailActionBtn.active = true;
-            detailActionBtn.setMessage(Component.literal(eq ? "卸下该皮肤" : "立即装备"));
+            detailActionBtn.setMessage(Component.literal(showGunSound ? (eq ? "卸下" : "装备")
+                    : (eq ? "卸下该皮肤" : "立即装备")));
             detailActionBtn.setStyle(eq
                     ? VintageTrainTicketTheme.ButtonStyle.DANGER
                     : VintageTrainTicketTheme.ButtonStyle.PRIMARY);

@@ -220,12 +220,6 @@ public class CS2ShopScreen extends Screen {
             minecraft.setScreen(new CS2WarehouseScreen());
         }).pos(8, height - 30).size(60, 20).build());
 
-        // 枪声开关按钮（仅安装 TaCZ 皮肤扩展时显示）
-        Button gunSoundBtn = TaczGunSoundBridge.createVanillaButton(width - 156, height - 30, 82, 20);
-        if (gunSoundBtn != null) {
-            addRenderableWidget(gunSoundBtn);
-        }
-
         // 关闭按钮
         addRenderableWidget(Button.builder(Component.literal("关闭"), b -> {
             minecraft.setScreen(null);

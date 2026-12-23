@@ -420,6 +420,6 @@ public class DesertEagleItem extends SkinableItem implements HeldLikeRevolver {
 
     @Override
     public String getItemSkinType() {
-        return "revolver";
+        return "desert_eagle";
     }
 }

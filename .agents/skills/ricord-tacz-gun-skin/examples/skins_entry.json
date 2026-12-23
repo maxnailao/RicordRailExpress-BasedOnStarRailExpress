@@ -1,0 +1,9 @@
+{
+  "id": "revolver_example",
+  "type": "revolver",
+  "geo": "revolver_example",
+  "anim": "revolver_example",
+  "display": "revolver_example",
+  "thirdPerson": "node",
+  "shootSound": "tacz:example/example_shoot"
+}

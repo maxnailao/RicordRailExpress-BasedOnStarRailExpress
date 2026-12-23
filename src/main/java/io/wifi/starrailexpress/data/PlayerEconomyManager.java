@@ -150,14 +150,7 @@ public final class PlayerEconomyManager {
             io.wifi.starrailexpress.content.sticker.StickerHelper
                     .clearStickersForSkinType(player, normalizedType);
             if (player instanceof ServerPlayer server) {
-                var layout = io.wifi.starrailexpress.cca.SREPlayerSkinsComponent.KEY.get(server)
-                        .getStickerLayout(normalizedType + "/" + nextSkin);
-                for (var stack : server.getHandSlots()) {
-                    if (normalizedType.equals(io.wifi.starrailexpress.content.sticker.StickerHelper.stickerableType(stack))) {
-                        stack.set(io.wifi.starrailexpress.index.SREDataComponentTypes.SKIN, nextSkin);
-                        io.wifi.starrailexpress.content.sticker.StickerHelper.set(stack, layout);
-                    }
-                }
+                io.wifi.starrailexpress.util.ItemSkinManager.syncInventoryWeaponSkins(server, normalizedType);
             }
         }
         markDirty(player, entry);
@@ -460,6 +453,12 @@ public final class PlayerEconomyManager {
     }
 
     private static String itemType(ItemStack stack) {
+        if (stack.getItem() instanceof io.wifi.starrailexpress.content.item.SkinableItem skinable) {
+            String skinType = skinable.getItemSkinType();
+            if (skinType != null && !skinType.isBlank()) {
+                return skinType.toLowerCase(java.util.Locale.ROOT);
+            }
+        }
         return BuiltInRegistries.ITEM.getKey(stack.getItem()).getPath().toLowerCase(java.util.Locale.ROOT);
     }
 

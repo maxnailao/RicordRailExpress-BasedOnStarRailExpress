@@ -80,31 +80,17 @@ public abstract class SkinableItem extends Item {
 
     @Override
     public void inventoryTick(ItemStack itemStack, Level level, Entity entity, int i, boolean bl) {
-        if (!(entity instanceof Player player) || level.isClientSide()) {
+        if (level.isClientSide() || !(entity instanceof net.minecraft.server.level.ServerPlayer serverPlayer)) {
             return;
         }
-        // 装备皮肤仅 personalize "正拿在手上"的 stack（主手/副手）：
-        // 若对所有无组件 stack 写组件，背包里每把普通刀都会被打上爪子等 3D 皮肤，
-        // 在物品栏渲染成被压扁的 3D 模型（"所有刀被 3D 化"的根因）。
-        boolean held = itemStack == player.getMainHandItem() || itemStack == player.getOffhandItem();
-        if (itemStack.get(SREDataComponentTypes.SKIN) == null) {
-            if (held) {
-                String skin = ItemSkinManager.getEquippedSkin(player, itemStack);
-                if (skin != null) {
-                    itemStack.set(SREDataComponentTypes.SKIN, skin);
-                    if (!itemStack.has(SREDataComponentTypes.STICKERS)) {
-                        var layout = io.wifi.starrailexpress.cca.SREPlayerSkinsComponent.KEY.get(player)
-                                .getStickerLayout(getItemSkinType() + "/" + skin);
-                        if (!layout.isEmpty()) io.wifi.starrailexpress.content.sticker.StickerHelper.set(itemStack, layout);
-                    }
-                }
-            }
-        } else if (!held && "default".equals(ItemSkinManager.getEquippedSkin(player, itemStack))) {
-            // 历史污染清洗：旧版 inventoryTick 给所有 stack 打过组件。
-            // 仅当玩家当前未装备该类型皮肤时清除——与"普通刀应保持 2D 默认"的诉求一致；
-            // 若仍装备着皮肤，手持 stack 会重新打上组件，表现不受影响。
-            itemStack.remove(SREDataComponentTypes.SKIN);
+        // 快路径：绝大多数已上皮武器在此 1 次组件读取后直接返回（零 Map 查找开销）；
+        // 主上皮入口已由 Inventory#add / setItem / ExtraSlotComponent#setItem 0-tick 事件触发，
+        // 此处仅对绕过标准入包接口的无组件/"default" 武器做轻量兜底同步。
+        String cur = itemStack.get(SREDataComponentTypes.SKIN);
+        if (cur != null && !cur.isBlank() && !"default".equalsIgnoreCase(cur)) {
+            return;
         }
+        ItemSkinManager.applyEquippedSkinToStack(serverPlayer, itemStack, false);
     }
 
     /**

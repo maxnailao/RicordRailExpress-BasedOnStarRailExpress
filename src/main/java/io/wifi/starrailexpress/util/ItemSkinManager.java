@@ -1,7 +1,10 @@
 package io.wifi.starrailexpress.util;
 
+import io.wifi.starrailexpress.cca.ExtraSlotComponent;
 import io.wifi.starrailexpress.cca.SREPlayerSkinsComponent;
 import io.wifi.starrailexpress.content.item.Colors;
+import io.wifi.starrailexpress.content.item.SkinableItem;
+import io.wifi.starrailexpress.content.sticker.StickerHelper;
 import io.wifi.starrailexpress.data.PlayerEconomyManager;
 import io.wifi.starrailexpress.index.SREDataComponentTypes;
 import net.minecraft.core.registries.BuiltInRegistries;
@@ -10,6 +13,7 @@ import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
+import org.jetbrains.annotations.Nullable;
 
 import java.awt.*;
 import java.util.HashMap;
@@ -387,6 +391,7 @@ public class ItemSkinManager {
         // 同步更新 CCA 组件
         if (player instanceof ServerPlayer serverPlayer) {
             SREPlayerSkinsComponent.KEY.get(serverPlayer).setEquippedSkinForItemType(itemTypeName, skinName);
+            syncInventoryWeaponSkins(serverPlayer, itemTypeName);
         }
         // 帽子与背饰皮肤无物品载体，需通过实体数据同步给其他客户端
         PlayerHatSync.onSkinEquipped(player, itemTypeName, skinName);
@@ -394,14 +399,138 @@ public class ItemSkinManager {
     }
 
     /**
-     * 从物品堆栈获取物品类型名称
+     * 将玩家当前装备的皮肤与贴纸同步到指定武器物品栈（服务端权威入口）：
+     * <ul>
+     *   <li>{@code forceOverwrite = false}（玩家刚获得武器进入背包/额外槽时调用）：
+     *       仅对无皮肤或 {@code "default"} 的新武器写入玩家当前装备的皮肤与贴纸；
+     *       保留他人掉落武器上已有的非默认皮肤，不覆盖。</li>
+     *   <li>{@code forceOverwrite = true}（玩家在仓库/图鉴主动切换或卸下皮肤时调用）：
+     *       强制同步背包/副手/额外槽内所有同大类武器为最新皮肤；切回 {@code "default"} 时清空组件保持原版洁净。</li>
+     * </ul>
+     *
+     * @return 物品栈上的皮肤或贴纸组件是否发生变化
+     */
+    public static boolean applyEquippedSkinToStack(ServerPlayer player, ItemStack stack, boolean forceOverwrite) {
+        if (player == null || stack == null || stack.isEmpty() || !(stack.getItem() instanceof SkinableItem skinable)) {
+            return false;
+        }
+        String skinType = skinable.getItemSkinType();
+        if (skinType == null || skinType.isBlank()) {
+            return false;
+        }
+        String normalizedType = skinType.toLowerCase(Locale.ROOT);
+        String current = stack.get(SREDataComponentTypes.SKIN);
+        boolean hasCustomSkin = current != null && !current.isBlank() && !"default".equalsIgnoreCase(current);
+        if (!forceOverwrite && hasCustomSkin) {
+            return false;
+        }
+
+        String equipped = PlayerEconomyManager.getEquippedSkinForItemType(player, normalizedType);
+        if (equipped == null || equipped.isBlank()) {
+            equipped = "default";
+        }
+        boolean isDefault = "default".equalsIgnoreCase(equipped);
+
+        if (isDefault) {
+            boolean changed = false;
+            if (current != null) {
+                stack.remove(SREDataComponentTypes.SKIN);
+                changed = true;
+            }
+            if (forceOverwrite && stack.has(SREDataComponentTypes.STICKERS)) {
+                StickerHelper.clear(stack);
+                changed = true;
+            }
+            return changed;
+        }
+
+        boolean changed = false;
+        if (!equipped.equals(current)) {
+            stack.set(SREDataComponentTypes.SKIN, equipped);
+            changed = true;
+        }
+        if (forceOverwrite || !stack.has(SREDataComponentTypes.STICKERS)) {
+            var layout = SREPlayerSkinsComponent.KEY.get(player)
+                    .getStickerLayout(normalizedType + "/" + equipped);
+            if (!layout.isEmpty()) {
+                StickerHelper.set(stack, layout);
+                changed = true;
+            } else if (forceOverwrite && stack.has(SREDataComponentTypes.STICKERS)) {
+                StickerHelper.clear(stack);
+                changed = true;
+            }
+        }
+        return changed;
+    }
+
+    /**
+     * 刷新玩家整个背包（主背包 0..35、副手以及 {@link ExtraSlotComponent} 额外槽）内所有匹配大类的武器皮肤。
+     *
+     * @param onlySkinType 仅刷新指定大类（如 {@code "revolver"} / {@code "knife"}）；传 {@code null} 则刷新全部大类
+     */
+    public static void syncInventoryWeaponSkins(ServerPlayer player, @Nullable String onlySkinType) {
+        if (player == null) {
+            return;
+        }
+        String targetType = (onlySkinType == null || onlySkinType.isBlank())
+                ? null : PlayerEconomyManager.normalizeItemName(onlySkinType).toLowerCase(Locale.ROOT);
+
+        var inv = player.getInventory();
+        for (int i = 0; i < inv.items.size(); i++) {
+            ItemStack stack = inv.items.get(i);
+            if (matchesSkinType(stack, targetType)) {
+                applyEquippedSkinToStack(player, stack, true);
+            }
+        }
+        for (int i = 0; i < inv.offhand.size(); i++) {
+            ItemStack stack = inv.offhand.get(i);
+            if (matchesSkinType(stack, targetType)) {
+                applyEquippedSkinToStack(player, stack, true);
+            }
+        }
+        ExtraSlotComponent extra = ExtraSlotComponent.KEY.get(player);
+        if (extra != null && !extra.SLOTS.isEmpty()) {
+            boolean anyExtraChanged = false;
+            for (var entry : extra.SLOTS.entrySet()) {
+                ItemStack stack = entry.getValue();
+                if (matchesSkinType(stack, targetType) && applyEquippedSkinToStack(player, stack, true)) {
+                    extra.needSync.put(entry.getKey(), true);
+                    anyExtraChanged = true;
+                }
+            }
+            if (anyExtraChanged) {
+                extra.sync();
+            }
+        }
+    }
+
+    private static boolean matchesSkinType(ItemStack stack, @Nullable String targetType) {
+        if (stack == null || stack.isEmpty() || !(stack.getItem() instanceof SkinableItem skinable)) {
+            return false;
+        }
+        String type = skinable.getItemSkinType();
+        if (type == null || type.isBlank()) {
+            return false;
+        }
+        return targetType == null || targetType.equalsIgnoreCase(type);
+    }
+
+    /**
+     * 从物品堆栈获取物品皮肤大类名称（优先读取 {@link SkinableItem#getItemSkinType()}，
+     * 确保巡警手枪/警长左轮/制式左轮/跟踪者小刀等所有变体武器统一归入对应大类）。
      *
      * @param itemStack 物品堆栈
      * @return 物品类型名称
      */
     public static String getItemTypeName(ItemStack itemStack) {
         Item item = itemStack.getItem();
+        if (item instanceof SkinableItem skinable) {
+            String skinType = skinable.getItemSkinType();
+            if (skinType != null && !skinType.isBlank()) {
+                return skinType.toLowerCase(Locale.ROOT);
+            }
+        }
         String itemId = BuiltInRegistries.ITEM.getKey(item).getPath();
-        return itemId.toLowerCase();
+        return itemId.toLowerCase(Locale.ROOT);
     }
 }

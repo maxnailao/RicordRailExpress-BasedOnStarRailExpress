@@ -259,6 +259,11 @@ public class ExtraSlotComponent implements RoleComponent, ServerTickingComponent
     }
 
     public @NotNull void setItem(@NotNull ResourceLocation slot, @NotNull ItemStack itemStack) {
+        if (this.player instanceof ServerPlayer serverPlayer
+                && itemStack != null && !itemStack.isEmpty()
+                && itemStack.getItem() instanceof io.wifi.starrailexpress.content.item.SkinableItem) {
+            io.wifi.starrailexpress.util.ItemSkinManager.applyEquippedSkinToStack(serverPlayer, itemStack, false);
+        }
         this.SLOTS.put(slot, itemStack);
         needSync.put(slot, true);
         sync();

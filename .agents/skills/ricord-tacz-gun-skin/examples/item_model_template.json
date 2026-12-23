@@ -1,0 +1,14 @@
+{
+  "default_model": {
+    "parent": "item/generated",
+    "textures": {
+      "layer0": "starrailexpress:item/skins/revolver/revolver_example_icon"
+    }
+  },
+  "in_hand_model": {
+    "parent": "item/handheld",
+    "textures": {
+      "layer0": "starrailexpress:item/skins/revolver/revolver_example_icon"
+    }
+  }
+}

@@ -242,13 +242,7 @@ public class CS2WarehouseScreen extends Screen {
                 VintageTrainTicketTheme.ButtonStyle.BRASS);
         addRenderableWidget(backBtn);
 
-        gunSoundBtn = TaczGunSoundBridge.createTicketButton(
-                ticketX + ticketW - 74, btnY, 62, btnH);
-        if (gunSoundBtn != null) {
-            addRenderableWidget(gunSoundBtn);
-        }
-
-        // 右侧预览舱主操作按钮（装备/使用/开启箱子）与副按钮（音乐盒试听/查看奖池）
+        // 右侧预览舱主操作按钮（装备/使用/开启箱子）、副按钮（贴纸/试听/奖池）与 TaCZ 枪皮专属枪声开关
         previewEquipBtn = new VintageTrainTicketTheme.TicketButton(
                 0, 0, 92, 16, Component.literal("立即装备"),
                 b -> triggerPreviewPrimaryAction(),
@@ -260,6 +254,12 @@ public class CS2WarehouseScreen extends Screen {
                 b -> triggerPreviewSecondaryAction(),
                 VintageTrainTicketTheme.ButtonStyle.BRASS);
         addRenderableWidget(previewSecondaryBtn);
+
+        gunSoundBtn = TaczGunSoundBridge.createTicketButton(0, 0, 48, 16);
+        if (gunSoundBtn != null) {
+            gunSoundBtn.visible = false;
+            addRenderableWidget(gunSoundBtn);
+        }
 
         recomputeDynamicLayout();
         refreshItems();
@@ -400,9 +400,13 @@ public class CS2WarehouseScreen extends Screen {
         if (!ready) {
             previewEquipBtn.visible = false;
             previewSecondaryBtn.visible = false;
+            if (gunSoundBtn != null) gunSoundBtn.visible = false;
             return;
         }
 
+        if (gunSoundBtn != null) {
+            gunSoundBtn.visible = false;
+        }
         int btnY = previewY + previewH - 21;
         int innerW = previewW - 12;
 
@@ -501,7 +505,29 @@ public class CS2WarehouseScreen extends Screen {
                 case "knife", "bat", "revolver", "gun" -> true;
                 default -> false;
             };
-            if (editable) {
+            boolean showGunSound = gunSoundBtn != null
+                    && TaczGunSoundBridge.isTaczGunSkin(pt.itemType, pt.skinName);
+            if (editable && showGunSound) {
+                int gap = 3;
+                int equipW = (innerW - gap * 2) * 32 / 100;
+                int stickerW = (innerW - gap * 2) * 28 / 100;
+                int soundW = innerW - gap * 2 - equipW - stickerW;
+
+                previewEquipBtn.setWidth(equipW);
+
+                previewSecondaryBtn.setX(previewX + 6 + equipW + gap);
+                previewSecondaryBtn.setY(btnY);
+                previewSecondaryBtn.setWidth(stickerW);
+                previewSecondaryBtn.setMessage(Component.literal("贴纸"));
+                previewSecondaryBtn.setStyle(VintageTrainTicketTheme.ButtonStyle.BRASS);
+                previewSecondaryBtn.active = previewSecondaryBtn.visible = true;
+
+                gunSoundBtn.setX(previewX + 6 + equipW + gap + stickerW + gap);
+                gunSoundBtn.setY(btnY);
+                gunSoundBtn.setWidth(soundW);
+                TaczGunSoundBridge.syncTicketButton(gunSoundBtn);
+                gunSoundBtn.active = gunSoundBtn.visible = true;
+            } else if (editable) {
                 int split = (innerW - 4) / 2;
                 previewEquipBtn.setWidth(split);
                 previewSecondaryBtn.setX(previewX + 6 + split + 4);
@@ -510,8 +536,17 @@ public class CS2WarehouseScreen extends Screen {
                 previewSecondaryBtn.setMessage(Component.literal("贴纸"));
                 previewSecondaryBtn.setStyle(VintageTrainTicketTheme.ButtonStyle.BRASS);
                 previewSecondaryBtn.active = previewSecondaryBtn.visible = true;
+            } else if (showGunSound) {
+                int gap = 4;
+                int equipW = (innerW - gap) * 55 / 100;
+                previewEquipBtn.setWidth(equipW);
+                gunSoundBtn.setX(previewX + 6 + equipW + gap);
+                gunSoundBtn.setY(btnY);
+                gunSoundBtn.setWidth(innerW - equipW - gap);
+                TaczGunSoundBridge.syncTicketButton(gunSoundBtn);
+                gunSoundBtn.active = gunSoundBtn.visible = true;
             }
-            previewEquipBtn.setMessage(Component.literal(editable ? (equipped ? "卸下" : "装备")
+            previewEquipBtn.setMessage(Component.literal((editable || showGunSound) ? (equipped ? "卸下" : "装备")
                     : (equipped ? "卸下该皮肤" : "立即装备")));
             previewEquipBtn.setStyle(equipped
                     ? VintageTrainTicketTheme.ButtonStyle.DANGER
@@ -525,11 +560,6 @@ public class CS2WarehouseScreen extends Screen {
         int gap = 5;
         List<VintageTrainTicketTheme.TicketButton> visibleBtns = new ArrayList<>();
         shopBtn.visible = backBtn.visible = selectedCategory != Category.STICKERS;
-        if (gunSoundBtn != null) {
-            gunSoundBtn.visible = selectedCategory != Category.STICKERS;
-            gunSoundBtn.setX(ticketX + ticketW - 74);
-            gunSoundBtn.setY(btnY);
-        }
         visibleBtns.add(shopBtn);
 
         // 右侧预览舱已接管选中物品的使用/开启/装备按钮，底栏仅保留快捷开启(未选中箱子且在箱子栏时)与销毁/返回

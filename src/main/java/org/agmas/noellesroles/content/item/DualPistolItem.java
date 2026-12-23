@@ -163,6 +163,6 @@ public class DualPistolItem extends SkinableItem implements HeldLikeRevolver {
 
     @Override
     public String getItemSkinType() {
-        return "revolver"; // 继承左轮手枪的皮肤
+        return "dual_pistol";
     }
 }
