@@ -169,6 +169,7 @@ public class CS2WarehouseScreen extends Screen {
     private VintageTrainTicketTheme.TicketButton actionBtn;
     private VintageTrainTicketTheme.TicketButton destroyBtn;
     private VintageTrainTicketTheme.TicketButton backBtn;
+    private VintageTrainTicketTheme.TicketButton gunSoundBtn;
     private VintageTrainTicketTheme.TicketButton previewEquipBtn;
     private VintageTrainTicketTheme.TicketButton previewSecondaryBtn;
 
@@ -240,6 +241,12 @@ public class CS2WarehouseScreen extends Screen {
                 b -> minecraft.setScreen(new MenuHubScreen()),
                 VintageTrainTicketTheme.ButtonStyle.BRASS);
         addRenderableWidget(backBtn);
+
+        gunSoundBtn = TaczGunSoundBridge.createTicketButton(
+                ticketX + ticketW - 74, btnY, 62, btnH);
+        if (gunSoundBtn != null) {
+            addRenderableWidget(gunSoundBtn);
+        }
 
         // 右侧预览舱主操作按钮（装备/使用/开启箱子）与副按钮（音乐盒试听/查看奖池）
         previewEquipBtn = new VintageTrainTicketTheme.TicketButton(
@@ -518,6 +525,11 @@ public class CS2WarehouseScreen extends Screen {
         int gap = 5;
         List<VintageTrainTicketTheme.TicketButton> visibleBtns = new ArrayList<>();
         shopBtn.visible = backBtn.visible = selectedCategory != Category.STICKERS;
+        if (gunSoundBtn != null) {
+            gunSoundBtn.visible = selectedCategory != Category.STICKERS;
+            gunSoundBtn.setX(ticketX + ticketW - 74);
+            gunSoundBtn.setY(btnY);
+        }
         visibleBtns.add(shopBtn);
 
         // 右侧预览舱已接管选中物品的使用/开启/装备按钮，底栏仅保留快捷开启(未选中箱子且在箱子栏时)与销毁/返回

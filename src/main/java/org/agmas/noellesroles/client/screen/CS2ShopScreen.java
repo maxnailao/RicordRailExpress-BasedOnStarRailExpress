@@ -69,11 +69,12 @@ public class CS2ShopScreen extends Screen {
     private DailyDisplayItem hoveredDailyItem = null;
     private ShopDisplayItem hoveredMythItem = null;
 
-    /** 神话商店：内部形态/测试皮肤，不作为商品售卖 */
+    /** 神话商店：内部形态/测试/指令限定皮肤，不作为商品售卖 */
     private static final Set<String> MYTH_EXCLUDED = Set.of(
             "knife/knife_anxing_1", "knife/knife_anxing_2", "knife/knife_emozhidao_2",
             "revolver/revolver_shengxuan_1", "revolver/revolver_shengxuan_2",
             "revolver/revolver_jianshouzhe_1", "revolver/revolver_jianshouzhe_2",
+            "revolver/revolver_rsh12",
             "knife/testofknifeskin");
     private static final int MYTH_PRICE = CS2InventoryComponent.MYTHIC_SKIN_SHARD_PRICE;
 
@@ -218,6 +219,12 @@ public class CS2ShopScreen extends Screen {
         addRenderableWidget(Button.builder(Component.literal("< 仓库"), b -> {
             minecraft.setScreen(new CS2WarehouseScreen());
         }).pos(8, height - 30).size(60, 20).build());
+
+        // 枪声开关按钮（仅安装 TaCZ 皮肤扩展时显示）
+        Button gunSoundBtn = TaczGunSoundBridge.createVanillaButton(width - 156, height - 30, 82, 20);
+        if (gunSoundBtn != null) {
+            addRenderableWidget(gunSoundBtn);
+        }
 
         // 关闭按钮
         addRenderableWidget(Button.builder(Component.literal("关闭"), b -> {

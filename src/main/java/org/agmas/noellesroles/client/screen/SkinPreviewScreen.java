@@ -190,6 +190,12 @@ public class SkinPreviewScreen extends Screen {
                 },
                 VintageTrainTicketTheme.ButtonStyle.BRASS));
 
+        var gunSoundBtn = TaczGunSoundBridge.createTicketButton(
+                ticketX + ticketW - 130, btnY, 62, 16);
+        if (gunSoundBtn != null) {
+            addRenderableWidget(gunSoundBtn);
+        }
+
         addRenderableWidget(new VintageTrainTicketTheme.TicketButton(
                 ticketX + ticketW - 62, btnY, 50, 16, Component.literal("关闭"),
                 b -> {

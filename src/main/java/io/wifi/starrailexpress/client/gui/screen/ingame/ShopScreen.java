@@ -228,6 +228,12 @@ public class ShopScreen extends Screen {
                 b -> minecraft.setScreen(parent != null ? parent : new MenuHubScreen()),
                 VintageTrainTicketTheme.ButtonStyle.BRASS));
 
+        var gunSoundBtn = org.agmas.noellesroles.client.screen.TaczGunSoundBridge.createTicketButton(
+                ticketX + ticketW - 76, ticketY + ticketH - 24, 64, 16);
+        if (gunSoundBtn != null) {
+            addRenderableWidget(gunSoundBtn);
+        }
+
         ClientPlayNetworking.send(new BlackMarketSyncRequestC2SPayload());
         refreshMarketData();
         refreshMythData();

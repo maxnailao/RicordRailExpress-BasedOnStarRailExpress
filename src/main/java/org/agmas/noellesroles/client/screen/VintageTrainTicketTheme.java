@@ -376,6 +376,7 @@ public final class VintageTrainTicketTheme {
         if (player == null || x2 - x1 < 24 || y2 - y1 < 30) return;
 
         ItemStack savedMainHand = player.getMainHandItem().copy();
+        ItemStack savedOffHand = player.getOffhandItem().copy();
         float savedBodyRot = player.yBodyRot;
         float savedBodyRotO = player.yBodyRotO;
         float savedYRot = player.getYRot();
@@ -388,6 +389,8 @@ public final class VintageTrainTicketTheme {
         try {
             if (mainHandOverride != null) {
                 player.setItemSlot(EquipmentSlot.MAINHAND, mainHandOverride);
+                // 3D 武器皮肤预览期间清空副手，避免世界内副手杂物遮挡双手持枪姿势
+                player.setItemSlot(EquipmentSlot.OFFHAND, ItemStack.EMPTY);
             }
             HatFeatureRenderer.setPreviewHat(hatOverride);
             BackFeatureRenderer.setPreviewBack(backOverride);
@@ -422,6 +425,7 @@ public final class VintageTrainTicketTheme {
             g.disableScissor();
         } finally {
             player.setItemSlot(EquipmentSlot.MAINHAND, savedMainHand);
+            player.setItemSlot(EquipmentSlot.OFFHAND, savedOffHand);
             player.yBodyRot = savedBodyRot;
             player.yBodyRotO = savedBodyRotO;
             player.setYRot(savedYRot);

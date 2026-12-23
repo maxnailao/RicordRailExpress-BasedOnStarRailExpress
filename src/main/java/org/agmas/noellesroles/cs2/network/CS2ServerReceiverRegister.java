@@ -532,12 +532,24 @@ public class CS2ServerReceiverRegister {
 
     // ── 神话商店：购买（消耗神话碎片） ──
 
+    /** 神话商店服务端禁止兑换清单（内部形态 / 测试皮肤 / 指令限定皮肤） */
+    private static final java.util.Set<String> MYTH_SHOP_EXCLUDED = java.util.Set.of(
+            "knife/knife_anxing_1", "knife/knife_anxing_2", "knife/knife_emozhidao_2",
+            "revolver/revolver_shengxuan_1", "revolver/revolver_shengxuan_2",
+            "revolver/revolver_jianshouzhe_1", "revolver/revolver_jianshouzhe_2",
+            "revolver/revolver_rsh12",
+            "knife/testofknifeskin");
+
     private static void registerMythicShopBuy() {
         ServerPlayNetworking.registerGlobalReceiver(MythicShopBuyC2SPayload.ID, (payload, context) -> {
             ServerPlayer player = context.player();
             context.server().execute(() -> {
                 try {
                     String skinId = payload.skinId();
+                    if (skinId == null || MYTH_SHOP_EXCLUDED.contains(skinId)) {
+                        player.displayClientMessage(Component.literal("§c该皮肤暂未开放神话商店兑换"), true);
+                        return;
+                    }
                     String[] parts = skinId.split("/", 2);
                     if (parts.length < 2) return;
                     String itemType = parts[0];
