@@ -82,20 +82,33 @@ public class BackFeatureRenderer extends RenderLayer<AbstractClientPlayer, Playe
         }
 
         if (BACK_CAT_MAID.equalsIgnoreCase(back)) {
-            renderCatMaidOutfit(poseStack, bufferSource, light);
+            renderCatMaidOutfit(poseStack, bufferSource, light, player, limbSwing, limbSwingAmount, ageInTicks);
         }
     }
 
-    private void renderCatMaidOutfit(PoseStack poseStack, MultiBufferSource bufferSource, int light) {
+    private void renderCatMaidOutfit(
+            PoseStack poseStack,
+            MultiBufferSource bufferSource,
+            int light,
+            AbstractClientPlayer player,
+            float limbSwing,
+            float limbSwingAmount,
+            float ageInTicks
+    ) {
         PlayerModel<AbstractClientPlayer> parent = this.getParentModel();
         VertexConsumer vc = bufferSource.getBuffer(RenderType.entityCutoutNoCull(CatMaidOutfitModel.TEXTURE));
 
-        CatMaidOutfitModel.renderBone(poseStack, vc, light, OverlayTexture.NO_OVERLAY, parent.head,     CatMaidOutfitModel.HEAD);
-        CatMaidOutfitModel.renderBone(poseStack, vc, light, OverlayTexture.NO_OVERLAY, parent.body,     CatMaidOutfitModel.BODY);
-        CatMaidOutfitModel.renderBone(poseStack, vc, light, OverlayTexture.NO_OVERLAY, parent.leftArm,  CatMaidOutfitModel.LEFT_ARM);
-        CatMaidOutfitModel.renderBone(poseStack, vc, light, OverlayTexture.NO_OVERLAY, parent.rightArm, CatMaidOutfitModel.RIGHT_ARM);
-        CatMaidOutfitModel.renderBone(poseStack, vc, light, OverlayTexture.NO_OVERLAY, parent.leftLeg,  CatMaidOutfitModel.LEFT_LEG);
-        CatMaidOutfitModel.renderBone(poseStack, vc, light, OverlayTexture.NO_OVERLAY, parent.rightLeg, CatMaidOutfitModel.RIGHT_LEG);
+        CatMaidOutfitModel.renderAnimated(
+                poseStack,
+                vc,
+                light,
+                OverlayTexture.NO_OVERLAY,
+                parent,
+                limbSwing,
+                limbSwingAmount,
+                ageInTicks,
+                player.getId() * 1.37f
+        );
     }
 
     @Nullable
