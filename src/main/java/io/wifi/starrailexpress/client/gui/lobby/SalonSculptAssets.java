@@ -77,32 +77,32 @@ public final class SalonSculptAssets {
     };
 
     public enum Art {
-        WELL_FLOOR_ENAMEL(840, 840, 2),
-        WALL_INNER_REHAUT(1024, 160, 2),
-        WALL_OUTER_CASE(1024, 128, 2),
-        WATCH_BEZEL_GRAND(980, 980, 2),
-        WATCH_CROSS_BRIDGE(820, 820, 2),
-        WATCH_CROWN(148, 112, 3),
-        REPEATER_PUSHER(96, 64, 3),
-        HACKING_LEVER(108, 56, 3),
+        WELL_FLOOR_ENAMEL(840, 840, 1),
+        WALL_INNER_REHAUT(1024, 160, 1),
+        WALL_OUTER_CASE(1024, 128, 1),
+        WATCH_BEZEL_GRAND(980, 980, 1),
+        WATCH_CROSS_BRIDGE(820, 820, 1),
+        WATCH_CROWN(148, 112, 2),
+        REPEATER_PUSHER(96, 64, 2),
+        HACKING_LEVER(108, 56, 2),
         RESUME_ARC_CLASP(360, 96, 2),
-        SUBDIAL_FRAME(230, 230, 2),
-        MOONPHASE_DISC(180, 180, 2),
-        MOONPHASE_MASK(260, 144, 2),
-        GEAR_MAIN_36(340, 340, 2),
-        GEAR_SECOND_24(260, 260, 2),
-        GEAR_THIRD_18(200, 200, 2),
-        GEAR_FOURTH_16(230, 230, 2),
-        GEAR_ESCAPE_15(190, 190, 2),
-        TOURBILLON_OUTER(240, 240, 2),
-        TOURBILLON_BALANCE(180, 180, 2),
-        HAND_HOUR(40, 260, 2),
-        HAND_MINUTE(34, 340, 2),
-        HAND_SECOND(24, 370, 2),
-        HAND_RATTRAPANTE(36, 400, 2),
-        LOCK_CLASP(220, 136, 2),
+        SUBDIAL_FRAME(230, 230, 1),
+        MOONPHASE_DISC(180, 180, 1),
+        MOONPHASE_MASK(260, 144, 1),
+        GEAR_MAIN_36(340, 340, 1),
+        GEAR_SECOND_24(260, 260, 1),
+        GEAR_THIRD_18(200, 200, 1),
+        GEAR_FOURTH_16(230, 230, 1),
+        GEAR_ESCAPE_15(190, 190, 1),
+        TOURBILLON_OUTER(240, 240, 1),
+        TOURBILLON_BALANCE(180, 180, 1),
+        HAND_HOUR(40, 260, 1),
+        HAND_MINUTE(34, 340, 1),
+        HAND_SECOND(24, 370, 1),
+        HAND_RATTRAPANTE(36, 400, 1),
+        LOCK_CLASP(220, 136, 1),
         LEAVE_BUTTON(104, 104, 2),
-        LOUPE_RING(148, 148, 3);
+        LOUPE_RING(148, 148, 2);
 
         public final int width, height, oversample;
 
@@ -256,7 +256,7 @@ public final class SalonSculptAssets {
         if (FAILED.contains(art)) return null;
         BakedArt baked = CACHE.get(art);
         if (baked == null) {
-            baked = CinemaUiBridge.bakeSkija("horologium_v4/" + art.name().toLowerCase(Locale.ROOT),
+            baked = CinemaUiBridge.bakeSkija("horologium_v5/" + art.name().toLowerCase(Locale.ROOT),
                     art.width, art.height, art.oversample, canvas -> paint(canvas, art));
             if (baked == null) {
                 FAILED.add(art);
@@ -268,26 +268,25 @@ public final class SalonSculptAssets {
     }
 
     // ══════════════════════════════════════════════════════════════════
-    // 动态高清矢量铭牌烘焙（左主翼 / 右弧铭砖 / 乘客黄铜铭牌）
+    // 动态高清矢量铭牌烘焙（单状态烘焙 + GPU 悬停提亮，零首悬停烘焙卡顿）
     // ══════════════════════════════════════════════════════════════════
 
     @Nullable
-    public static ResourceLocation primaryWingTexture(MenuEntrySpec spec, String subtitle, boolean hovered) {
-        String key = "pwing:" + spec.id() + ":" + hovered + ":" + subtitle;
-        return getDynamic(key, 344, 134, 2, c -> paintPrimaryWing(c, spec, subtitle, hovered));
+    public static ResourceLocation primaryWingTexture(MenuEntrySpec spec, String subtitle) {
+        String key = "pwing:" + spec.id() + ":" + subtitle;
+        return getDynamic(key, 344, 134, 2, c -> paintPrimaryWing(c, spec, subtitle));
     }
 
     @Nullable
-    public static ResourceLocation secondaryTileTexture(MenuEntrySpec spec, String badgeText,
-                                                        boolean hovered, boolean locked) {
-        String key = "stile:" + spec.id() + ":" + hovered + ":" + locked + ":" + badgeText;
-        return getDynamic(key, 204, 124, 2, c -> paintSecondaryTile(c, spec, badgeText, hovered, locked));
+    public static ResourceLocation secondaryTileTexture(MenuEntrySpec spec, String badgeText, boolean locked) {
+        String key = "stile:" + spec.id() + ":" + locked + ":" + badgeText;
+        return getDynamic(key, 204, 124, 2, c -> paintSecondaryTile(c, spec, badgeText, locked));
     }
 
     @Nullable
-    public static ResourceLocation profilePlaqueTexture(String playerName, String statsLine, boolean hovered) {
-        String key = "profile:" + playerName + ":" + statsLine + ":" + hovered;
-        return getDynamic(key, 368, 114, 2, c -> paintProfilePlaque(c, playerName, statsLine, hovered));
+    public static ResourceLocation profilePlaqueTexture(String playerName, String statsLine) {
+        String key = "profile:" + playerName + ":" + statsLine;
+        return getDynamic(key, 368, 114, 2, c -> paintProfilePlaque(c, playerName, statsLine));
     }
 
     @Nullable
@@ -299,13 +298,13 @@ public final class SalonSculptAssets {
         if (DYNAMIC_FAILED.contains(key)) return null;
         BakedArt baked = DYNAMIC_CACHE.get(key);
         if (baked == null) {
-            if (DYNAMIC_CACHE.size() > 96) {
+            if (DYNAMIC_CACHE.size() > 64) {
                 for (BakedArt old : DYNAMIC_CACHE.values()) {
                     old.release(client);
                 }
                 DYNAMIC_CACHE.clear();
             }
-            String safeName = "horologium_v4/dyn_" + Integer.toHexString(key.hashCode());
+            String safeName = "horologium_v5/dyn_" + Integer.toHexString(key.hashCode());
             baked = CinemaUiBridge.bakeSkija(safeName, w, h, oversample, painter);
             if (baked == null) {
                 DYNAMIC_FAILED.add(key);
@@ -316,7 +315,7 @@ public final class SalonSculptAssets {
         return baked.textureId();
     }
 
-    private static void paintPrimaryWing(Canvas c, MenuEntrySpec spec, String subtitle, boolean hovered) {
+    private static void paintPrimaryWing(Canvas c, MenuEntrySpec spec, String subtitle) {
         ensureFonts();
         float w = 344F, h = 134F;
         int[] ramp = rampFor(spec.tone());
@@ -325,14 +324,13 @@ public final class SalonSculptAssets {
         Path shell = buildChamferedBox(4F, 4F, w - 4F, h - 4F, 14F, 26F, 26F, 14F);
         Path inner = buildChamferedBox(10F, 10F, w - 10F, h - 10F, 10F, 20F, 20F, 10F);
         try (Paint bg = new Paint().setAntiAlias(true).setShader(Shader.makeLinearGradient(0, 0, w, h,
-                hovered ? new int[]{0xF233251B, 0xF01C1624, 0xF4120F1A}
-                        : new int[]{0xE81B1624, 0xEA12101B, 0xEE0D0B14}, null));
-             Paint border = brassStroke(4, 4, w - 4, h - 4, hovered ? 3.2F : 2.0F, ramp);
-             Paint innerLine = strokePaint(hovered ? 0xAAFFF0BA : 0x4CD9A441, 1.2F);
+                new int[]{0xEC221B2B, 0xEE15121F, 0xF20F0C17}, null));
+             Paint border = brassStroke(4, 4, w - 4, h - 4, 2.5F, ramp);
+             Paint innerLine = strokePaint(0x6AD9A441, 1.2F);
              Paint accentBar = brassFill(14, 24, 22, h - 24, ramp);
              Paint sheen = new Paint().setAntiAlias(true).setShader(Shader.makeLinearGradient(
                      0, 0, w * 0.72F, h,
-                     new int[]{hovered ? 0x30FCE6A8 : 0x14FCE6A8, 0x00FCE6A8}, null))) {
+                     new int[]{0x20FCE6A8, 0x00FCE6A8}, null))) {
             c.drawPath(shell, bg);
             c.drawPath(shell, sheen);
             c.drawPath(shell, border);
@@ -343,22 +341,19 @@ public final class SalonSculptAssets {
             inner.close();
         }
         // 右侧双铆钉与红宝石微饰
-        drawRubyJewel(c, w - 26F, 26F, hovered ? 5.2F : 4.2F);
+        drawRubyJewel(c, w - 26F, 26F, 4.6F);
         drawBluedScrew(c, w - 26F, h - 26F, 3.6F);
 
         // 高清矢量排版：顶部英文编号 + 40px 粗体中文主标题 + 副标
         drawSkijaText(c, spec.code() + "  ·  " + spec.englishTag(), 38F, 36F, 18F, displayFont,
-                hovered ? 0xFFFFEAB0 : 0xCCD9A441, false);
-        drawSkijaText(c, spec.title(), 36F, 82F, 40F, cjkBold,
-                hovered ? 0xFFFFFBF0 : 0xFFF3EBDC, false);
+                0xE6E8BC68, false);
+        drawSkijaText(c, spec.title(), 36F, 82F, 40F, cjkBold, 0xFFFFF8EC, false);
         if (subtitle != null && !subtitle.isEmpty()) {
-            drawSkijaText(c, trimLabel(subtitle, 15), 38F, 112F, 17F, cjkRegular,
-                    hovered ? 0xFFEAD4A8 : 0xFFAFA294, false);
+            drawSkijaText(c, trimLabel(subtitle, 15), 38F, 112F, 17F, cjkRegular, 0xFFCFC0AC, false);
         }
     }
 
-    private static void paintSecondaryTile(Canvas c, MenuEntrySpec spec, String badgeText,
-                                           boolean hovered, boolean locked) {
+    private static void paintSecondaryTile(Canvas c, MenuEntrySpec spec, String badgeText, boolean locked) {
         ensureFonts();
         float w = 204F, h = 124F;
         int[] ramp = locked ? BLUED_STEEL_RAMP : rampFor(spec.tone());
@@ -366,11 +361,10 @@ public final class SalonSculptAssets {
         Path shell = buildChamferedBox(4F, 4F, w - 4F, h - 4F, 16F, 10F, 16F, 10F);
         Path inner = buildChamferedBox(10F, 10F, w - 10F, h - 10F, 12F, 7F, 12F, 7F);
         try (Paint bg = new Paint().setAntiAlias(true).setShader(Shader.makeLinearGradient(0, 0, w, h,
-                locked ? new int[]{0xEA171C2B, 0xEE0E111B}
-                        : (hovered ? new int[]{0xF236271C, 0xF21B1523}
-                        : new int[]{0xE61B1624, 0xEC100E18}), null));
-             Paint border = brassStroke(4, 4, w - 4, h - 4, hovered ? 3.0F : 1.8F, ramp);
-             Paint innerLine = strokePaint(hovered ? 0x88FFF0BA : 0x3ED9A441, 1.1F);
+                locked ? new int[]{0xEC181E2E, 0xF00F121D}
+                        : new int[]{0xEC221B2B, 0xF0120F1B}, null));
+             Paint border = brassStroke(4, 4, w - 4, h - 4, 2.3F, ramp);
+             Paint innerLine = strokePaint(0x5AD9A441, 1.1F);
              Paint topAccent = brassFill(24, 9, w - 24, 13, ramp)) {
             c.drawPath(shell, bg);
             c.drawPath(shell, border);
@@ -384,11 +378,11 @@ public final class SalonSculptAssets {
         drawBluedScrew(c, w - 18F, h - 18F, 2.8F);
 
         drawSkijaText(c, spec.code(), 22F, 38F, 16F, displayFont,
-                locked ? 0xFF8AA8D4 : (hovered ? 0xFFFFEAB0 : 0xBBD9A441), false);
+                locked ? 0xFF8AA8D4 : 0xDDE8BC68, false);
         drawSkijaText(c, spec.title(), 22F, 78F, 30F, cjkBold,
-                locked ? 0xFFB0BCD2 : (hovered ? 0xFFFFFBF0 : 0xFFF2EAD9), false);
+                locked ? 0xFFB5C1D6 : 0xFFFFF7EA, false);
         drawSkijaText(c, spec.englishTag(), 22F, 104F, 14F, displayFont,
-                locked ? 0x998AA8D4 : (hovered ? 0xFFDCC392 : 0x88B8A894), false);
+                locked ? 0xAA8AA8D4 : 0xAAC8B69F, false);
 
         // 右上角活体徽章（未读数 / 活动数 / 状态字）
         if (badgeText != null && !badgeText.isEmpty()) {
@@ -408,13 +402,13 @@ public final class SalonSculptAssets {
         }
     }
 
-    private static void paintProfilePlaque(Canvas c, String playerName, String statsLine, boolean hovered) {
+    private static void paintProfilePlaque(Canvas c, String playerName, String statsLine) {
         ensureFonts();
         float w = 368F, h = 114F;
         Path shell = buildChamferedBox(4F, 4F, w - 4F, h - 4F, 14F, 20F, 14F, 14F);
         try (Paint bg = new Paint().setAntiAlias(true).setShader(Shader.makeLinearGradient(0, 0, w, h,
-                hovered ? new int[]{0xEE31241B, 0xEE181320} : new int[]{0xE4191522, 0xEA100D17}, null));
-             Paint border = brassStroke(4, 4, w - 4, h - 4, hovered ? 2.6F : 1.8F, BRASS_RAMP);
+                new int[]{0xEA201A28, 0xEE120F1A}, null));
+             Paint border = brassStroke(4, 4, w - 4, h - 4, 2.2F, BRASS_RAMP);
              Paint avatarFrame = brassStroke(18, 18, 96, 96, 2.4F, BRASS_RAMP)) {
             c.drawPath(shell, bg);
             c.drawPath(shell, border);
@@ -423,12 +417,9 @@ public final class SalonSculptAssets {
             shell.close();
         }
         drawRubyJewel(c, w - 22F, 22F, 4.0F);
-        drawSkijaText(c, "PASSENGER DOSSIER", 112F, 34F, 14F, displayFont,
-                hovered ? 0xFFFFEAB0 : 0xBBD9A441, false);
-        drawSkijaText(c, trimLabel(playerName, 12), 112F, 68F, 28F, cjkBold,
-                hovered ? 0xFFFFFBF0 : 0xFFF3EBDC, false);
-        drawSkijaText(c, trimLabel(statsLine, 18), 112F, 96F, 16F, cjkRegular,
-                hovered ? 0xFFEAD4A8 : 0xFFAFA294, false);
+        drawSkijaText(c, "PASSENGER DOSSIER", 112F, 34F, 14F, displayFont, 0xDDE8BC68, false);
+        drawSkijaText(c, trimLabel(playerName, 12), 112F, 68F, 28F, cjkBold, 0xFFFFF7EA, false);
+        drawSkijaText(c, trimLabel(statsLine, 18), 112F, 96F, 16F, cjkRegular, 0xFFCFC0AC, false);
     }
 
     private static void drawSkijaText(Canvas c, String text, float x, float baselineY, float size,

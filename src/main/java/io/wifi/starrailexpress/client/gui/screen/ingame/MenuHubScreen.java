@@ -37,15 +37,11 @@ import net.minecraft.sounds.SoundEvent;
 import net.minecraft.sounds.SoundEvents;
 import net.minecraft.util.Mth;
 import org.agmas.noellesroles.client.screen.CS2WarehouseScreen;
-import org.agmas.noellesroles.client.screen.DialogNpcScreen;
 import org.agmas.noellesroles.client.screen.GameManagementScreen;
 import org.agmas.noellesroles.client.screen.LootInfoScreen;
 import org.agmas.noellesroles.client.screen.RoleIntroduceScreen;
 import org.agmas.noellesroles.client.screen.SkinPreviewScreen;
-import org.agmas.noellesroles.content.item.YurenYaDialogNpcItem;
-import org.agmas.noellesroles.dialog.DialogDataManager;
 import org.agmas.noellesroles.packet.Loot.LootPoolsInfoCheckC2SPacket;
-import org.agmas.noellesroles.packet.OpenDialogNpcScreenS2CPacket;
 import org.agmas.noellesroles.utils.lottery.LotteryManager;
 import org.jetbrains.annotations.Nullable;
 import org.joml.Matrix4f;
@@ -60,7 +56,7 @@ import java.util.Locale;
  * <p>
  * 集大成式纯 2D 多景深斜置瑞士大复杂机械仪：
  * <ul>
- *     <li><b>居中 90% 屏高深邃凹陷表井（6 层 2.5D 透视景深 + 96 段圆柱黄铜内影壁）</b>：
+ *     <li><b>居中 90% 屏高深邃凹陷表井（6 层 2.5D 透视景深 + 64 段圆柱黄铜内影壁）</b>：
  *     井底为午夜大明火珐琅星穹与日内瓦太阳纹（零静态地图背景），上方层层悬置 5 枚超大尺寸真齿比深井巨轮、
  *     12 点月相读秒窗 / 8 点动力储存扇形表 / 4 点悬停联动活体子盘、雕塑十字弧桥与 4Hz 双轴悬浮陀飞轮、
  *     精雕表圈、可手拨宝玑指针与烤蓝钢双追针；</li>
@@ -112,8 +108,25 @@ public final class MenuHubScreen extends Screen {
     private static final float POWER_CX = CX - 186.0F, POWER_CY = CY + 82.0F, POWER_D = 198.0F;
     private static final float EMBLEM_CX = CX + 186.0F, EMBLEM_CY = CY + 82.0F, EMBLEM_D = 198.0F;
 
+    private static final Art[] DEEP_GEAR_ARTS = {
+            Art.GEAR_MAIN_36, Art.GEAR_SECOND_24, Art.GEAR_THIRD_18, Art.GEAR_FOURTH_16, Art.GEAR_ESCAPE_15
+    };
+
     private final TourbillonWatchEngine watch = new TourbillonWatchEngine();
     private final FrameClock clock = new FrameClock();
+
+    // 复用投影与透视平面对象，彻底杜绝热路径每帧堆分配
+    private final HorologiumProjection proj = new HorologiumProjection();
+    private final Plane centerPlane = new Plane();
+    private final Plane floorPlane = new Plane();
+    private final Plane gearPlane = new Plane();
+    private final Plane subdialPlane = new Plane();
+    private final Plane bridgePlane = new Plane();
+    private final Plane bezelPlane = new Plane();
+    private final Plane clipPlane = new Plane();
+    private final Plane workPlane = new Plane();
+    private final Plane leavePlane = new Plane();
+    private final float[] gearDegsBuf = new float[5];
 
     private HorologiumTimeline timeline;
     private SalonLiveDataSnapshot snapshot;
@@ -327,17 +340,19 @@ public final class MenuHubScreen extends Screen {
         }
 
         boolean motion = CinemaUiBridge.motionEnabled();
+        SREClientConfig cfg = SREClientConfig.instance();
+        boolean ultraPerf = cfg != null && cfg.isUltraPerfMode();
         HorologiumTimeline.Frame frame = timeline.sample(nowMs);
         List<MenuEntrySpec> primaries = LobbyMenuRegistry.primaryEntries();
         List<MenuEntrySpec> secondaries = LobbyMenuRegistry.secondaryEntries();
         float maxScroll = maxRightScroll(secondaries.size());
 
-        // 构造当帧 2.5D 透视投影
-        HorologiumProjection proj = new HorologiumProjection(width, height, watch.yawDeg(), watch.pitchDeg(), !motion);
+        // 复用更新当帧 2.5D 透视投影（零每帧对象分配）
+        proj.configure(width, height, watch.yawDeg(), watch.pitchDeg(), !motion);
 
         // 纯鼠标 2.5D 精准命中测试（退场期间冻结交互）
         if (!timeline.isExiting()) {
-            updateHoverState(mouseX, mouseY, proj, frame, primaries, secondaries);
+            updateHoverState(mouseX, mouseY, frame, primaries, secondaries);
         } else {
             clearHoverState();
         }
@@ -365,7 +380,7 @@ public final class MenuHubScreen extends Screen {
         float readyRatio = snapshot.minPlayerCount() <= 0
                 ? 1.0F
                 : Mth.clamp(snapshot.readyCount() / (float) Math.max(1, snapshot.minPlayerCount()), 0.0F, 1.0F);
-        Plane centerPlane = Plane.disc(HorologiumProjection.DEPTH_BEZEL_HANDS, frame.discScale(), frame.discTiltDeg());
+        centerPlane.setDisc(HorologiumProjection.DEPTH_BEZEL_HANDS, frame.discScale(), frame.discTiltDeg());
         float centerScreenX = proj.projectX(CX, CY, centerPlane);
         float centerScreenY = proj.projectY(CX, CY, centerPlane);
         float wheelScreenR = OUTER_R * proj.scale() * frame.discScale();
@@ -382,22 +397,22 @@ public final class MenuHubScreen extends Screen {
                 : (loupeHolding && !timeline.isExiting() ? 1.0F : 0.0F);
 
         // 1. 深月夜暗角氛围底幕（零静态地图图）
-        renderAtmosphere(g, frame);
+        renderAtmosphere(g, frame, ultraPerf);
 
-        // 2. 居中 6 层深邃凹陷表井巨轮 + 96 段圆柱内/外壁 + 4 点悬停活体子盘
-        renderGrandHorologium(g, proj, frame, activeHoverSpec);
+        // 2. 居中 6 层深邃凹陷表井巨轮 + 64 段圆柱内/外壁 + 4 点悬停活体子盘（批量 GL 通道）
+        renderGrandHorologium(g, frame, activeHoverSpec, ultraPerf);
 
         // 3. 最前沿 2.5D 透视左弧 4 枚主铭翼 & 左下战绩/离开
-        renderLeftPrimaryWings(g, proj, frame, primaries);
+        renderLeftPrimaryWings(g, frame, primaries, ultraPerf);
 
         // 4. 最前沿 2.5D 透视右弧 2 列无限滚动铭砖矩阵 & 游标滚动轨
-        renderRightCurvedMatrix(g, proj, frame, secondaries, maxScroll);
+        renderRightCurvedMatrix(g, frame, secondaries, maxScroll, ultraPerf);
 
         // 5. 顶沿极简黄铜铭丝
         renderTopWhisper(g, frame);
 
         // 6. 满弦波 / 时停冰蓝涟漪 / 进子页星环穿屏转场 / 火星微粒
-        renderTemporalFx(g, proj, frame, centerScreenX, centerScreenY, wheelScreenR);
+        renderTemporalFx(g, frame, centerScreenX, centerScreenY, wheelScreenR, ultraPerf);
 
         // 7. 按住右键「制表师黄铜寸镜」
         if (loupeAlpha > 0.02F) {
@@ -409,7 +424,7 @@ public final class MenuHubScreen extends Screen {
     // 1. 深月夜暗角底幕（零静态地图背景，克制托起 2.5D 深井巨轮）
     // ══════════════════════════════════════════════════════════════════
 
-    private void renderAtmosphere(GuiGraphics g, HorologiumTimeline.Frame frame) {
+    private void renderAtmosphere(GuiGraphics g, HorologiumTimeline.Frame frame, boolean ultraPerf) {
         float a = frame.backdropAlpha();
         if (a <= 0.01F) return;
 
@@ -420,10 +435,12 @@ public final class MenuHubScreen extends Screen {
         CinemaUiBridge.putVGradient(bg, m, 0, 0, width, height, top, bot);
         CinemaUiBridge.finishBatch(bg, false);
 
-        int auraCol = watch.isTimeFrozen() ? 0xFF3E78C4 : (effectiveParticipating() ? 0xFF2E5448 : 0xFF6B4822);
-        CinemaUiBridge.fillRadialGlow(g, width * 0.5F, height * 0.52F, width * 0.44F, height * 0.46F,
-                SRETheme.withAlpha(auraCol, (0.24F + watch.overclockBlend() * 0.14F) * a),
-                SRETheme.withAlpha(auraCol, 0.0F), true);
+        if (!ultraPerf) {
+            int auraCol = watch.isTimeFrozen() ? 0xFF3E78C4 : (effectiveParticipating() ? 0xFF2E5448 : 0xFF6B4822);
+            CinemaUiBridge.fillRadialGlow(g, width * 0.5F, height * 0.52F, width * 0.44F, height * 0.46F,
+                    SRETheme.withAlpha(auraCol, (0.24F + watch.overclockBlend() * 0.14F) * a),
+                    SRETheme.withAlpha(auraCol, 0.0F), true);
+        }
         CinemaUiBridge.drawCinemaVignette(g, width, height, 0.75F * a);
 
         if (watch.freezeBlend() > 0.01F) {
@@ -432,11 +449,11 @@ public final class MenuHubScreen extends Screen {
     }
 
     // ══════════════════════════════════════════════════════════════════
-    // 2. 居中 6 层深井巨轮 + 96 段圆柱内/外壁 + 3 座复杂子盘
+    // 2. 居中 6 层深井巨轮 + 64 段圆柱内/外壁 + 3 座复杂子盘（单通道批处理）
     // ══════════════════════════════════════════════════════════════════
 
-    private void renderGrandHorologium(GuiGraphics g, HorologiumProjection proj,
-                                       HorologiumTimeline.Frame frame, @Nullable MenuEntrySpec activeHoverSpec) {
+    private void renderGrandHorologium(GuiGraphics g, HorologiumTimeline.Frame frame,
+                                       @Nullable MenuEntrySpec activeHoverSpec, boolean ultraPerf) {
         float discA = frame.discAlpha();
         if (discA <= 0.01F) return;
 
@@ -456,185 +473,262 @@ public final class MenuHubScreen extends Screen {
         int gearTint = watch.freezeBlend() > 0.05F
                 ? SRETheme.withAlpha(SRETheme.blendColors(0xFFFFFFFF, 0xFFB8DCFF, watch.freezeBlend() * 0.62F), wellA)
                 : wellTint;
-
-        Plane floorPlane = Plane.disc(HorologiumProjection.DEPTH_WELL_FLOOR, dScale, dTilt);
-        Plane gearPlane = Plane.disc(HorologiumProjection.DEPTH_DEEP_GEARS, dScale, dTilt);
-        Plane subdialPlane = Plane.disc(HorologiumProjection.DEPTH_SUBDIALS, dScale, dTilt);
-        Plane bridgePlane = Plane.disc(HorologiumProjection.DEPTH_BRIDGE_TOURB, dScale, dTilt);
-        Plane bezelPlane = Plane.disc(HorologiumProjection.DEPTH_BEZEL_HANDS, dScale, dTilt);
-
-        // === 表壳外侧壁（后半周） ===
-        proj.drawCylinderWall(g, SalonSculptAssets.textureId(Art.WALL_OUTER_CASE),
-                OUTER_R, HorologiumProjection.DEPTH_BEZEL_HANDS, HorologiumProjection.DEPTH_CASE_BASE,
-                dScale, dTilt, 180.0F, false, wellTint);
-
-        // === 第 1 层：表井井底（午夜大明火珐琅星穹 + 日内瓦太阳纹） ===
-        float floorSize = INNER_R * 2.08F;
-        proj.drawRotated(g, SalonSculptAssets.textureId(Art.WELL_FLOOR_ENAMEL),
-                wCx, wCy, floorSize, floorSize,
-                watch.gearMainDeg() * 0.04F, floorPlane, wellTint, 8, false);
-
-        // 井底氛围微光（翠金参战 / 琥珀待机 / 冰蓝凝固）
-        float floorScreenX = proj.projectX(wCx, wCy, floorPlane);
-        float floorScreenY = proj.projectY(wCx, wCy, floorPlane);
-        float floorScreenR = INNER_R * proj.scale() * dScale;
         int stateColor = watch.isTimeFrozen() ? 0xFF8CC8FF : (participating ? SRETheme.GREEN : SRETheme.AMBER);
-        CinemaUiBridge.fillRadialGlow(g, floorScreenX, floorScreenY, floorScreenR * 0.92F, floorScreenR * 0.85F,
-                SRETheme.withAlpha(stateColor, (0.14F + watch.overclockBlend() * 0.22F) * wellA),
-                SRETheme.withAlpha(stateColor, 0.0F), true);
 
-        // === 第 2 层（后半周）：96 段透视圆柱黄铜内影壁（Rehaut） ===
-        proj.drawCylinderWall(g, SalonSculptAssets.textureId(Art.WALL_INNER_REHAUT),
-                INNER_R, HorologiumProjection.DEPTH_BEZEL_HANDS, HorologiumProjection.DEPTH_WELL_FLOOR,
-                dScale, dTilt, 180.0F, true, wellTint);
+        floorPlane.setDisc(HorologiumProjection.DEPTH_WELL_FLOOR, dScale, dTilt);
+        gearPlane.setDisc(HorologiumProjection.DEPTH_DEEP_GEARS, dScale, dTilt);
+        subdialPlane.setDisc(HorologiumProjection.DEPTH_SUBDIALS, dScale, dTilt);
+        bridgePlane.setDisc(HorologiumProjection.DEPTH_BRIDGE_TOURB, dScale, dTilt);
+        bezelPlane.setDisc(HorologiumProjection.DEPTH_BEZEL_HANDS, dScale, dTilt);
 
-        // === 第 3 层：深井 5 枚超大尺寸真齿比主轮系 ===
-        Art[] gearArts = {Art.GEAR_MAIN_36, Art.GEAR_SECOND_24, Art.GEAR_THIRD_18, Art.GEAR_FOURTH_16, Art.GEAR_ESCAPE_15};
-        float[] gearDegs = {watch.gearMainDeg(), watch.gearSecondDeg(), watch.gearThirdDeg(),
-                watch.gearFourthDeg(), watch.gearEscapeDeg()};
-        for (int i = 0; i < gearArts.length; i++) {
-            float gx = wCx + TourbillonWatchEngine.DEEP_GEAR_LAYOUT[i][0] * INNER_R;
-            float gy = wCy + TourbillonWatchEngine.DEEP_GEAR_LAYOUT[i][1] * INNER_R;
-            float gd = TourbillonWatchEngine.DEEP_GEAR_LAYOUT[i][2] * INNER_R;
-            proj.drawRotated(g, SalonSculptAssets.textureId(gearArts[i]),
-                    gx, gy, gd, gd, gearDegs[i], gearPlane, gearTint, 4, false);
+        int discSubs = ultraPerf ? 1 : 4;
+        int bridgeSubs = ultraPerf ? 1 : 4;
+        int gearSubs = ultraPerf ? 1 : 2;
+        int detailSubs = ultraPerf ? 1 : 2;
+
+        float px = wCx - 186.0F;
+        float py = wCy + 82.0F;
+        float ex = wCx + 186.0F;
+        float ey = wCy + 82.0F;
+        float powerVal = watch.powerReserveNeedle();
+        int powerArcCol = watch.overclockBlend() > 0.25F ? 0xFF9CD4FF
+                : (powerVal >= 0.84F && participating ? SRETheme.GREEN : SRETheme.GILT);
+
+        // ── 通道 1：外侧后壁 → 珐琅井底 → 内影后壁 → 5 枚深井巨轮 → 8 点/4 点子盘底框与刻度弧 ──
+        proj.beginPass(g);
+        try {
+            if (!ultraPerf) {
+                proj.drawCylinderWall(g, SalonSculptAssets.textureId(Art.WALL_OUTER_CASE),
+                        OUTER_R, HorologiumProjection.DEPTH_BEZEL_HANDS, HorologiumProjection.DEPTH_CASE_BASE,
+                        dScale, dTilt, 180.0F, false, wellTint);
+            }
+
+            float floorSize = INNER_R * 2.08F;
+            proj.drawRotated(g, SalonSculptAssets.textureId(Art.WELL_FLOOR_ENAMEL),
+                    wCx, wCy, floorSize, floorSize,
+                    watch.gearMainDeg() * 0.04F, floorPlane, wellTint, discSubs, false);
+
+            proj.drawCylinderWall(g, SalonSculptAssets.textureId(Art.WALL_INNER_REHAUT),
+                    INNER_R, HorologiumProjection.DEPTH_BEZEL_HANDS, HorologiumProjection.DEPTH_WELL_FLOOR,
+                    dScale, dTilt, 180.0F, true, wellTint);
+
+            gearDegsBuf[0] = watch.gearMainDeg();
+            gearDegsBuf[1] = watch.gearSecondDeg();
+            gearDegsBuf[2] = watch.gearThirdDeg();
+            gearDegsBuf[3] = watch.gearFourthDeg();
+            gearDegsBuf[4] = watch.gearEscapeDeg();
+            for (int i = 0; i < DEEP_GEAR_ARTS.length; i++) {
+                float gx = wCx + TourbillonWatchEngine.DEEP_GEAR_LAYOUT[i][0] * INNER_R;
+                float gy = wCy + TourbillonWatchEngine.DEEP_GEAR_LAYOUT[i][1] * INNER_R;
+                float gd = TourbillonWatchEngine.DEEP_GEAR_LAYOUT[i][2] * INNER_R;
+                proj.drawRotated(g, SalonSculptAssets.textureId(DEEP_GEAR_ARTS[i]),
+                        gx, gy, gd, gd, gearDegsBuf[i], gearPlane, gearTint, gearSubs, false);
+            }
+
+            // 8 点动储子盘底框 + 弧带 + 指针
+            proj.drawBox(g, SalonSculptAssets.textureId(Art.SUBDIAL_FRAME),
+                    px - POWER_D * 0.5F, py - POWER_D * 0.5F, POWER_D, POWER_D,
+                    subdialPlane, wellTint, detailSubs, false);
+            proj.drawProjectedArc(g, px, py, 56.0F, 72.0F, 138.0F, 264.0F, subdialPlane,
+                    SRETheme.withAlpha(0x8814101D, wellA), 20, false);
+            if (powerVal > 0.02F) {
+                proj.drawProjectedArc(g, px, py, 58.0F, 70.0F, 138.0F, 264.0F * powerVal, subdialPlane,
+                        SRETheme.withAlpha(powerArcCol, 0.88F * wellA), 20, true);
+            }
+            float needleRad = (138.0F + 264.0F * powerVal) * Mth.DEG_TO_RAD;
+            proj.drawProjectedSegment(g, px, py,
+                    px + Mth.cos(needleRad) * 68.0F, py + Mth.sin(needleRad) * 68.0F,
+                    4.2F, subdialPlane, SRETheme.withAlpha(0xFFFFF5CE, wellA), false);
+
+            // 4 点悬停活体子盘底框 + 揭示光环
+            proj.drawBox(g, SalonSculptAssets.textureId(Art.SUBDIAL_FRAME),
+                    ex - EMBLEM_D * 0.5F, ey - EMBLEM_D * 0.5F, EMBLEM_D, EMBLEM_D,
+                    subdialPlane, wellTint, detailSubs, false);
+            if (activeHoverSpec != null) {
+                int accent = itemAccent(activeHoverSpec.id());
+                boolean locked = isSpecLocked(activeHoverSpec);
+                proj.drawProjectedArc(g, ex, ey, 72.0F, 79.0F, -90.0F, 360.0F * watch.emblemReveal(), subdialPlane,
+                        SRETheme.withAlpha(locked ? 0xFF8BB8E8 : accent, 0.78F * wellA), 24, true);
+            }
+        } finally {
+            proj.endPass();
         }
 
-        // === 第 4 层：深井三座高奢复杂子表盘 ===
-        renderMoonphaseSubdial(g, proj, subdialPlane, wCx, wCy, wellA);
-        renderPowerReserveSubdial(g, proj, subdialPlane, wCx, wCy, participating, wellA);
-        renderLiveHoverEmblemSubdial(g, proj, subdialPlane, wCx, wCy, activeHoverSpec, wellA);
-
-        // === 第 5 层：雕塑级十字镂空主弧桥 + 中央双轴悬浮陀飞轮 ===
-        float bridgeSize = INNER_R * 2.02F;
-        proj.drawBox(g, SalonSculptAssets.textureId(Art.WATCH_CROSS_BRIDGE),
-                wCx - bridgeSize * 0.5F, wCy - bridgeSize * 0.5F, bridgeSize, bridgeSize,
-                bridgePlane, wellTint, 6, false);
-
-        float tourbScreenX = proj.projectX(wCx, wCy, bridgePlane);
-        float tourbScreenY = proj.projectY(wCx, wCy, bridgePlane);
-        if (hoveredTourbillon || watch.overclockBlend() > 0.05F || frame.detailFlareAlpha() > 0.02F) {
-            float glowR = 138.0F * proj.scale() * dScale * (1.0F + watch.overclockBlend() * 0.45F + frame.detailFlareAlpha() * 0.85F);
-            int ocCol = (watch.overclockBlend() > 0.2F && !timeline.isEnteringDetail()) ? 0xFF9CD4FF : SRETheme.GILT;
-            CinemaUiBridge.fillRadialGlow(g, tourbScreenX, tourbScreenY, glowR, glowR,
-                    SRETheme.withAlpha(ocCol, (0.30F + watch.overclockBlend() * 0.40F + frame.detailFlareAlpha() * 0.55F) * discA),
-                    SRETheme.withAlpha(ocCol, 0.0F), true);
-        }
-        // 外公转笼 + 内 4Hz 往复高频摆轮（双轴同心悬浮陀飞轮！）
-        proj.drawRotated(g, SalonSculptAssets.textureId(Art.TOURBILLON_OUTER),
-                wCx, wCy, 224.0F, 224.0F, watch.tourbillonOuterDeg(), bridgePlane, gearTint, 4, false);
-        proj.drawRotated(g, SalonSculptAssets.textureId(Art.TOURBILLON_BALANCE),
-                wCx, wCy, 166.0F, 166.0F, watch.tourbillonBalanceDeg(), bridgePlane, gearTint, 4, false);
-
-        // === 圆柱内壁（前半周） & 外壳侧壁（前半周） ===
-        proj.drawCylinderWall(g, SalonSculptAssets.textureId(Art.WALL_INNER_REHAUT),
-                INNER_R, HorologiumProjection.DEPTH_BEZEL_HANDS, HorologiumProjection.DEPTH_WELL_FLOOR,
-                dScale, dTilt, 0.0F, true, wellTint);
-        proj.drawCylinderWall(g, SalonSculptAssets.textureId(Art.WALL_OUTER_CASE),
-                OUTER_R, HorologiumProjection.DEPTH_BEZEL_HANDS, HorologiumProjection.DEPTH_CASE_BASE,
-                dScale, dTilt, 0.0F, false, wellTint);
-
-        // === 第 6 层：外圈表壳、12 点表冠、10:30 止秒拨杆、1:30 报时推栓、6 点月牙返回弧与指针 ===
-        // 12 点滚花发条表冠
-        float crownY = CROWN_Y + ty + watch.crownPress() * 11.0F;
-        if (hoveredCrown || watch.isCrownHolding() || watch.crownGlow() > 0.35F) {
-            float csx = proj.projectX(CROWN_X + tx, crownY, bezelPlane);
-            float csy = proj.projectY(CROWN_X + tx, crownY, bezelPlane);
-            CinemaUiBridge.fillRadialGlow(g, csx, csy, 96.0F * proj.scale(), 72.0F * proj.scale(),
-                    SRETheme.withAlpha(stateColor, (hoveredCrown || watch.isCrownHolding() ? 0.52F : 0.24F) * discA),
+        // ── 井内非透视叠层：氛围微光 + 12 点月相裁剪盘 + 8 点就绪数字 + 4 点活体徽记 ──
+        if (!ultraPerf) {
+            float floorScreenX = proj.projectX(wCx, wCy, floorPlane);
+            float floorScreenY = proj.projectY(wCx, wCy, floorPlane);
+            float floorScreenR = INNER_R * proj.scale() * dScale;
+            CinemaUiBridge.fillRadialGlow(g, floorScreenX, floorScreenY, floorScreenR * 0.90F, floorScreenR * 0.84F,
+                    SRETheme.withAlpha(stateColor, (0.14F + watch.overclockBlend() * 0.20F) * wellA),
                     SRETheme.withAlpha(stateColor, 0.0F), true);
         }
-        proj.drawBox(g, SalonSculptAssets.textureId(Art.WATCH_CROWN),
-                CROWN_X + tx - CROWN_W * 0.5F, crownY - CROWN_H * 0.5F, CROWN_W, CROWN_H,
-                bezelPlane, discTint, 3, false);
 
-        // 10:30 烤蓝钢止秒拨杆（Chronostasis 子弹时间）
+        float moonX = wCx;
+        float moonY = wCy - 196.0F;
+        renderMoonphaseDiscScissored(g, moonX, moonY, wellTint, detailSubs);
+
+        int pTextX = Math.round(proj.projectX(px, py + 42.0F, subdialPlane));
+        int pTextY = Math.round(proj.projectY(px, py + 42.0F, subdialPlane)) - 4;
+        drawCentered(g, snapshot.readyCount() + "/" + Math.max(1, snapshot.minPlayerCount()),
+                pTextX, pTextY, SRETheme.withAlpha(powerArcCol, wellA));
+
+        renderLiveHoverEmblemOverlay(g, ex, ey, activeHoverSpec, wellA);
+
+        int countdown = -1;
+        float countdownRatio = 0.0F;
+        if (snapshot.mapVotingActive()) {
+            countdown = snapshot.mapVotingSeconds();
+            countdownRatio = Mth.clamp(countdown / 30.0F, 0.05F, 1.0F);
+        } else if (snapshot.autoStartActive() && snapshot.readyCount() >= Math.max(1, snapshot.minPlayerCount())) {
+            countdown = snapshot.autoStartSeconds();
+            countdownRatio = Mth.clamp(countdown / 20.0F, 0.05F, 1.0F);
+        }
+
+        float crownY = CROWN_Y + ty + watch.crownPress() * 11.0F;
         float levRad = LEVER_ANG_DEG * Mth.DEG_TO_RAD;
         float levCx = wCx + Mth.cos(levRad) * (OUTER_R + 22.0F);
         float levCy = wCy + Mth.sin(levRad) * (OUTER_R + 22.0F);
-        if (hoveredHackingLever || watch.isTimeFrozen()) {
-            float lsx = proj.projectX(levCx, levCy, bezelPlane);
-            float lsy = proj.projectY(levCx, levCy, bezelPlane);
-            CinemaUiBridge.fillRadialGlow(g, lsx, lsy, 58.0F * proj.scale(), 58.0F * proj.scale(),
-                    SRETheme.withAlpha(0xFF9CD4FF, (watch.isTimeFrozen() ? 0.56F : 0.34F) * discA),
-                    SRETheme.withAlpha(0xFF9CD4FF, 0.0F), true);
-        }
-        proj.drawRotated(g, SalonSculptAssets.textureId(Art.HACKING_LEVER),
-                levCx, levCy, 108.0F, 56.0F,
-                46.0F - (1.0F - watch.hackingLeverAnim()) * 16.0F, bezelPlane, discTint, 3, false);
-
-        // 1:30 报时推栓（三问钟鸣）
         float pushRad = PUSHER_ANG_DEG * Mth.DEG_TO_RAD;
         float pushOff = OUTER_R + 20.0F - watch.pusherPress() * 10.0F;
         float pushCx = wCx + Mth.cos(pushRad) * pushOff;
         float pushCy = wCy + Mth.sin(pushRad) * pushOff;
-        if (hoveredRepeaterPusher || watch.gongRingAlpha() > 0.15F) {
-            float psx = proj.projectX(pushCx, pushCy, bezelPlane);
-            float psy = proj.projectY(pushCx, pushCy, bezelPlane);
-            CinemaUiBridge.fillRadialGlow(g, psx, psy, 56.0F * proj.scale(), 56.0F * proj.scale(),
-                    SRETheme.withAlpha(SRETheme.GILT, 0.44F * discA),
-                    SRETheme.withAlpha(SRETheme.GILT, 0.0F), true);
-        }
-        proj.drawRotated(g, SalonSculptAssets.textureId(Art.REPEATER_PUSHER),
-                pushCx, pushCy, 96.0F, 64.0F, PUSHER_ANG_DEG, bezelPlane, discTint, 3, false);
-
-        // 精雕巨型外圈刻度表壳
-        float bezelSize = OUTER_R * 2.10F;
-        proj.drawBox(g, SalonSculptAssets.textureId(Art.WATCH_BEZEL_GRAND),
-                wCx - bezelSize * 0.5F, wCy - bezelSize * 0.5F, bezelSize, bezelSize,
-                bezelPlane, discTint, 8, false);
-
-        // 6 点内沿一体月牙合盖返回弧（Resume Arc）
         float resumeA = frame.chromeAlpha() * discA;
-        if (resumeA > 0.02F) {
-            int resTint = hoveredResumeArc
-                    ? SRETheme.withAlpha(0xFFFFF8DF, resumeA)
-                    : SRETheme.withAlpha(0xFFEAE2D4, 0.94F * resumeA);
-            if (hoveredResumeArc) {
+
+        // ── 通道 2：月相云框 → 十字弧桥 & 双轴陀飞轮 → 圆柱前壁 → 外圈表壳 & 机件 & 四指针 ──
+        proj.beginPass(g);
+        try {
+            proj.drawBox(g, SalonSculptAssets.textureId(Art.MOONPHASE_MASK),
+                    moonX - MOON_W * 0.5F, moonY - MOON_H * 0.5F, MOON_W, MOON_H,
+                    subdialPlane, wellTint, detailSubs, false);
+            if (countdown >= 0) {
+                proj.drawProjectedArc(g, moonX, moonY + MOON_H * 0.36F, MOON_W * 0.46F, MOON_W * 0.50F,
+                        -162.0F, 144.0F * countdownRatio, subdialPlane,
+                        SRETheme.withAlpha(SRETheme.AMBER, 0.92F * wellA), 20, true);
+            }
+
+            float bridgeSize = INNER_R * 2.02F;
+            proj.drawBox(g, SalonSculptAssets.textureId(Art.WATCH_CROSS_BRIDGE),
+                    wCx - bridgeSize * 0.5F, wCy - bridgeSize * 0.5F, bridgeSize, bridgeSize,
+                    bridgePlane, wellTint, bridgeSubs, false);
+
+            proj.drawRotated(g, SalonSculptAssets.textureId(Art.TOURBILLON_OUTER),
+                    wCx, wCy, 224.0F, 224.0F, watch.tourbillonOuterDeg(), bridgePlane, gearTint, gearSubs, false);
+            proj.drawRotated(g, SalonSculptAssets.textureId(Art.TOURBILLON_BALANCE),
+                    wCx, wCy, 166.0F, 166.0F, watch.tourbillonBalanceDeg(), bridgePlane, gearTint, gearSubs, false);
+
+            proj.drawCylinderWall(g, SalonSculptAssets.textureId(Art.WALL_INNER_REHAUT),
+                    INNER_R, HorologiumProjection.DEPTH_BEZEL_HANDS, HorologiumProjection.DEPTH_WELL_FLOOR,
+                    dScale, dTilt, 0.0F, true, wellTint);
+            if (!ultraPerf) {
+                proj.drawCylinderWall(g, SalonSculptAssets.textureId(Art.WALL_OUTER_CASE),
+                        OUTER_R, HorologiumProjection.DEPTH_BEZEL_HANDS, HorologiumProjection.DEPTH_CASE_BASE,
+                        dScale, dTilt, 0.0F, false, wellTint);
+            }
+
+            proj.drawBox(g, SalonSculptAssets.textureId(Art.WATCH_CROWN),
+                    CROWN_X + tx - CROWN_W * 0.5F, crownY - CROWN_H * 0.5F, CROWN_W, CROWN_H,
+                    bezelPlane, discTint, detailSubs, false);
+            proj.drawRotated(g, SalonSculptAssets.textureId(Art.HACKING_LEVER),
+                    levCx, levCy, 108.0F, 56.0F,
+                    46.0F - (1.0F - watch.hackingLeverAnim()) * 16.0F, bezelPlane, discTint, detailSubs, false);
+            proj.drawRotated(g, SalonSculptAssets.textureId(Art.REPEATER_PUSHER),
+                    pushCx, pushCy, 96.0F, 64.0F, PUSHER_ANG_DEG, bezelPlane, discTint, detailSubs, false);
+
+            float bezelSize = OUTER_R * 2.10F;
+            proj.drawBox(g, SalonSculptAssets.textureId(Art.WATCH_BEZEL_GRAND),
+                    wCx - bezelSize * 0.5F, wCy - bezelSize * 0.5F, bezelSize, bezelSize,
+                    bezelPlane, discTint, discSubs, false);
+
+            if (resumeA > 0.02F) {
+                int resTint = hoveredResumeArc
+                        ? SRETheme.withAlpha(0xFFFFF8DF, resumeA)
+                        : SRETheme.withAlpha(0xFFEAE2D4, 0.94F * resumeA);
+                proj.drawBox(g, SalonSculptAssets.textureId(Art.RESUME_ARC_CLASP),
+                        RESUME_X + tx - RESUME_W * 0.5F, RESUME_Y + ty - RESUME_H * 0.5F,
+                        RESUME_W, RESUME_H, bezelPlane, resTint, detailSubs, false);
+            }
+
+            if (watch.gongRingAlpha() > 0.01F) {
+                float vib = Mth.sin(watch.gongRingPhase()) * 3.8F * watch.gongRingAlpha();
+                proj.drawProjectedArc(g, wCx, wCy, INNER_R - 8.0F + vib, INNER_R + 2.0F + vib,
+                        152.0F, 306.0F, bezelPlane,
+                        SRETheme.withAlpha(0xFFB8E2FF, watch.gongRingAlpha() * 0.82F * discA), 48, true);
+            }
+            proj.drawProjectedArc(g, wCx, wCy, INNER_R - 4.0F, INNER_R + 2.0F, -90.0F,
+                    participating ? 360.0F : 145.0F, bezelPlane,
+                    SRETheme.withAlpha(stateColor, 0.36F * discA), 48, true);
+            if (watch.rattrapanteFocusBlend() > 0.04F) {
+                float aimMathDeg = watch.rattrapanteDeg() - 90.0F;
+                proj.drawProjectedArc(g, wCx, wCy, OUTER_R - 4.0F, OUTER_R + 14.0F,
+                        aimMathDeg - 13.0F, 26.0F, bezelPlane,
+                        SRETheme.withAlpha(0xFFB4E2FF, 0.88F * watch.rattrapanteFocusBlend() * discA), 16, true);
+            }
+
+            int hourTint = (hoveredHand == 2 || (watch.isHandDragging() && watch.isHandDraggingHour()))
+                    ? SRETheme.withAlpha(0xFFFFF6CC, discA) : discTint;
+            int minTint = (hoveredHand == 1 || (watch.isHandDragging() && !watch.isHandDraggingHour()))
+                    ? SRETheme.withAlpha(0xFFFFF6CC, discA) : discTint;
+            proj.drawRotated(g, SalonSculptAssets.textureId(Art.HAND_HOUR),
+                    wCx, wCy, 42.0F, 272.0F, watch.hourHandDeg(), bezelPlane, hourTint, 1, false);
+            proj.drawRotated(g, SalonSculptAssets.textureId(Art.HAND_MINUTE),
+                    wCx, wCy, 36.0F, 356.0F, watch.minuteHandDeg(), bezelPlane, minTint, 1, false);
+            proj.drawRotated(g, SalonSculptAssets.textureId(Art.HAND_SECOND),
+                    wCx, wCy, 24.0F, 386.0F, watch.secondHandDeg(), bezelPlane, discTint, 1, false);
+            int ratTint = SRETheme.withAlpha(0xFFFFFFFF, (0.80F + watch.rattrapanteFocusBlend() * 0.20F) * discA);
+            proj.drawRotated(g, SalonSculptAssets.textureId(Art.HAND_RATTRAPANTE),
+                    wCx, wCy, 38.0F, 418.0F, watch.rattrapanteDeg(), bezelPlane, ratTint, 1, false);
+        } finally {
+            proj.endPass();
+        }
+
+        // ── 通道后加法高光与精致文字 ──
+        if (countdown >= 0) {
+            int sx = Math.round(proj.projectX(moonX, moonY + MOON_H * 0.36F, subdialPlane));
+            int sy = Math.round(proj.projectY(moonX, moonY + MOON_H * 0.36F, subdialPlane)) - 6;
+            drawCentered(g, countdown <= 0 ? "发车" : (countdown + "s"), sx, sy, SRETheme.withAlpha(0xFFFFF4C8, wellA));
+        }
+
+        if (!ultraPerf) {
+            if (hoveredTourbillon || watch.overclockBlend() > 0.05F || frame.detailFlareAlpha() > 0.02F) {
+                float tourbScreenX = proj.projectX(wCx, wCy, bridgePlane);
+                float tourbScreenY = proj.projectY(wCx, wCy, bridgePlane);
+                float glowR = 138.0F * proj.scale() * dScale * (1.0F + watch.overclockBlend() * 0.45F + frame.detailFlareAlpha() * 0.85F);
+                int ocCol = (watch.overclockBlend() > 0.2F && !timeline.isEnteringDetail()) ? 0xFF9CD4FF : SRETheme.GILT;
+                CinemaUiBridge.fillRadialGlow(g, tourbScreenX, tourbScreenY, glowR, glowR,
+                        SRETheme.withAlpha(ocCol, (0.28F + watch.overclockBlend() * 0.38F + frame.detailFlareAlpha() * 0.55F) * discA),
+                        SRETheme.withAlpha(ocCol, 0.0F), true);
+            }
+            if (hoveredCrown || watch.isCrownHolding() || watch.crownGlow() > 0.35F) {
+                float csx = proj.projectX(CROWN_X + tx, crownY, bezelPlane);
+                float csy = proj.projectY(CROWN_X + tx, crownY, bezelPlane);
+                CinemaUiBridge.fillRadialGlow(g, csx, csy, 96.0F * proj.scale(), 72.0F * proj.scale(),
+                        SRETheme.withAlpha(stateColor, (hoveredCrown || watch.isCrownHolding() ? 0.46F : 0.22F) * discA),
+                        SRETheme.withAlpha(stateColor, 0.0F), true);
+            }
+            if (hoveredHackingLever || watch.isTimeFrozen()) {
+                float lsx = proj.projectX(levCx, levCy, bezelPlane);
+                float lsy = proj.projectY(levCx, levCy, bezelPlane);
+                CinemaUiBridge.fillRadialGlow(g, lsx, lsy, 58.0F * proj.scale(), 58.0F * proj.scale(),
+                        SRETheme.withAlpha(0xFF9CD4FF, (watch.isTimeFrozen() ? 0.52F : 0.32F) * discA),
+                        SRETheme.withAlpha(0xFF9CD4FF, 0.0F), true);
+            }
+            if (hoveredRepeaterPusher || watch.gongRingAlpha() > 0.15F) {
+                float psx = proj.projectX(pushCx, pushCy, bezelPlane);
+                float psy = proj.projectY(pushCx, pushCy, bezelPlane);
+                CinemaUiBridge.fillRadialGlow(g, psx, psy, 56.0F * proj.scale(), 56.0F * proj.scale(),
+                        SRETheme.withAlpha(SRETheme.GILT, 0.42F * discA),
+                        SRETheme.withAlpha(SRETheme.GILT, 0.0F), true);
+            }
+            if (hoveredResumeArc && resumeA > 0.02F) {
                 float rsx = proj.projectX(RESUME_X + tx, RESUME_Y + ty, bezelPlane);
                 float rsy = proj.projectY(RESUME_X + tx, RESUME_Y + ty, bezelPlane);
                 CinemaUiBridge.fillRadialGlow(g, rsx, rsy, 175.0F * proj.scale(), 54.0F * proj.scale(),
-                        SRETheme.withAlpha(SRETheme.GILT, 0.34F * resumeA),
+                        SRETheme.withAlpha(SRETheme.GILT, 0.32F * resumeA),
                         SRETheme.withAlpha(SRETheme.GILT, 0.0F), true);
             }
-            proj.drawBox(g, SalonSculptAssets.textureId(Art.RESUME_ARC_CLASP),
-                    RESUME_X + tx - RESUME_W * 0.5F, RESUME_Y + ty - RESUME_H * 0.5F,
-                    RESUME_W, RESUME_H, bezelPlane, resTint, 4, false);
         }
 
-        // 音簧驻波环 / 参战能量内环 / 双追针外沿瞄准游标弧
-        if (watch.gongRingAlpha() > 0.01F) {
-            float vib = Mth.sin(watch.gongRingPhase()) * 3.8F * watch.gongRingAlpha();
-            proj.drawProjectedArc(g, wCx, wCy, INNER_R - 8.0F + vib, INNER_R + 2.0F + vib,
-                    152.0F, 306.0F, bezelPlane,
-                    SRETheme.withAlpha(0xFFB8E2FF, watch.gongRingAlpha() * 0.82F * discA), 60, true);
-        }
-        proj.drawProjectedArc(g, wCx, wCy, INNER_R - 4.0F, INNER_R + 2.0F, -90.0F,
-                participating ? 360.0F : 145.0F, bezelPlane,
-                SRETheme.withAlpha(stateColor, 0.36F * discA), 60, true);
-        if (watch.rattrapanteFocusBlend() > 0.04F) {
-            float aimMathDeg = watch.rattrapanteDeg() - 90.0F;
-            proj.drawProjectedArc(g, wCx, wCy, OUTER_R - 4.0F, OUTER_R + 14.0F,
-                    aimMathDeg - 13.0F, 26.0F, bezelPlane,
-                    SRETheme.withAlpha(0xFFB4E2FF, 0.88F * watch.rattrapanteFocusBlend() * discA), 20, true);
-        }
-
-        // 宝玑时针 / 分针 / 秒针 / 烤蓝钢双追针（最高浮空层）
-        int hourTint = (hoveredHand == 2 || (watch.isHandDragging() && watch.isHandDraggingHour()))
-                ? SRETheme.withAlpha(0xFFFFF6CC, discA) : discTint;
-        int minTint = (hoveredHand == 1 || (watch.isHandDragging() && !watch.isHandDraggingHour()))
-                ? SRETheme.withAlpha(0xFFFFF6CC, discA) : discTint;
-        proj.drawRotated(g, SalonSculptAssets.textureId(Art.HAND_HOUR),
-                wCx, wCy, 42.0F, 272.0F, watch.hourHandDeg(), bezelPlane, hourTint, 2, false);
-        proj.drawRotated(g, SalonSculptAssets.textureId(Art.HAND_MINUTE),
-                wCx, wCy, 36.0F, 356.0F, watch.minuteHandDeg(), bezelPlane, minTint, 2, false);
-        proj.drawRotated(g, SalonSculptAssets.textureId(Art.HAND_SECOND),
-                wCx, wCy, 24.0F, 386.0F, watch.secondHandDeg(), bezelPlane, discTint, 2, false);
-        int ratTint = SRETheme.withAlpha(0xFFFFFFFF, (0.80F + watch.rattrapanteFocusBlend() * 0.20F) * discA);
-        proj.drawRotated(g, SalonSculptAssets.textureId(Art.HAND_RATTRAPANTE),
-                wCx, wCy, 38.0F, 418.0F, watch.rattrapanteDeg(), bezelPlane, ratTint, 2, false);
-
-        // 表冠旁状态小铭（空间足够时清晰提示参战/上弦状态）
         if (frame.chromeAlpha() > 0.1F) {
             String crownTag = watch.isTimeFrozen() ? "子弹时间 · 止秒凝固"
                     : (watch.isCrownHolding() && watch.windingReserve() > 0.05F
@@ -647,105 +741,44 @@ public final class MenuHubScreen extends Screen {
         }
     }
 
-    /** 12 点位：深井月相与投票/发车读秒天文星窗。 */
-    private void renderMoonphaseSubdial(GuiGraphics g, HorologiumProjection proj, Plane plane,
-                                        float wCx, float wCy, float alpha) {
-        float mx = wCx;
-        float my = wCy - 196.0F;
-        int white = SRETheme.withAlpha(0xFFFFFFFF, alpha);
-
-        // 用屏幕投影包围盒裁剪旋转月相盘，再覆上双云金框遮罩
-        float scX0 = proj.projectX(mx - MOON_W * 0.42F, my - MOON_H * 0.42F, plane);
-        float scY0 = proj.projectY(mx - MOON_W * 0.42F, my - MOON_H * 0.42F, plane);
-        float scX1 = proj.projectX(mx + MOON_W * 0.42F, my + MOON_H * 0.36F, plane);
-        float scY1 = proj.projectY(mx + MOON_W * 0.42F, my + MOON_H * 0.36F, plane);
+    /** 12 点位：裁剪绘制旋转月相盘。 */
+    private void renderMoonphaseDiscScissored(GuiGraphics g, float mx, float my, int whiteTint, int subs) {
+        float scX0 = proj.projectX(mx - MOON_W * 0.42F, my - MOON_H * 0.42F, subdialPlane);
+        float scY0 = proj.projectY(mx - MOON_W * 0.42F, my - MOON_H * 0.42F, subdialPlane);
+        float scX1 = proj.projectX(mx + MOON_W * 0.42F, my + MOON_H * 0.36F, subdialPlane);
+        float scY1 = proj.projectY(mx + MOON_W * 0.42F, my + MOON_H * 0.36F, subdialPlane);
         int x0 = Mth.clamp(Math.round(Math.min(scX0, scX1)), 0, width);
         int y0 = Mth.clamp(Math.round(Math.min(scY0, scY1)), 0, height);
         int x1 = Mth.clamp(Math.round(Math.max(scX0, scX1)), x0, width);
         int y1 = Mth.clamp(Math.round(Math.max(scY0, scY1)), y0, height);
-
         if (x1 > x0 && y1 > y0) {
             g.flush();
             g.enableScissor(x0, y0, x1, y1);
-            proj.drawRotated(g, SalonSculptAssets.textureId(Art.MOONPHASE_DISC),
-                    mx, my + MOON_H * 0.38F, MOON_W * 0.84F, MOON_W * 0.84F,
-                    watch.moonphaseDeg(), plane, white, 4, false);
+            proj.beginPass(g);
+            try {
+                proj.drawRotated(g, SalonSculptAssets.textureId(Art.MOONPHASE_DISC),
+                        mx, my + MOON_H * 0.38F, MOON_W * 0.84F, MOON_W * 0.84F,
+                        watch.moonphaseDeg(), subdialPlane, whiteTint, subs, false);
+            } finally {
+                proj.endPass();
+            }
             g.flush();
             g.disableScissor();
         }
-
-        proj.drawBox(g, SalonSculptAssets.textureId(Art.MOONPHASE_MASK),
-                mx - MOON_W * 0.5F, my - MOON_H * 0.5F, MOON_W, MOON_H,
-                plane, white, 4, false);
-
-        int countdown = -1;
-        float ratio = 0.0F;
-        if (snapshot.mapVotingActive()) {
-            countdown = snapshot.mapVotingSeconds();
-            ratio = Mth.clamp(countdown / 30.0F, 0.05F, 1.0F);
-        } else if (snapshot.autoStartActive() && snapshot.readyCount() >= Math.max(1, snapshot.minPlayerCount())) {
-            countdown = snapshot.autoStartSeconds();
-            ratio = Mth.clamp(countdown / 20.0F, 0.05F, 1.0F);
-        }
-        if (countdown >= 0) {
-            proj.drawProjectedArc(g, mx, my + MOON_H * 0.36F, MOON_W * 0.46F, MOON_W * 0.50F,
-                    -162.0F, 144.0F * ratio, plane, SRETheme.withAlpha(SRETheme.AMBER, 0.92F * alpha), 24, true);
-            int sx = Math.round(proj.projectX(mx, my + MOON_H * 0.36F, plane));
-            int sy = Math.round(proj.projectY(mx, my + MOON_H * 0.36F, plane)) - 6;
-            drawCentered(g, countdown <= 0 ? "发车" : (countdown + "s"), sx, sy, SRETheme.withAlpha(0xFFFFF4C8, alpha));
-        }
     }
 
-    /** 8 点位：发条动力储存子表盘（实时映射就绪人数比例 + 手搓上弦蓄能）。 */
-    private void renderPowerReserveSubdial(GuiGraphics g, HorologiumProjection proj, Plane plane,
-                                           float wCx, float wCy, boolean participating, float alpha) {
-        float px = wCx - 186.0F;
-        float py = wCy + 82.0F;
-        proj.drawBox(g, SalonSculptAssets.textureId(Art.SUBDIAL_FRAME),
-                px - POWER_D * 0.5F, py - POWER_D * 0.5F, POWER_D, POWER_D,
-                plane, SRETheme.withAlpha(0xFFFFFFFF, alpha), 4, false);
-
-        float val = watch.powerReserveNeedle();
-        int arcCol = watch.overclockBlend() > 0.25F ? 0xFF9CD4FF
-                : (val >= 0.84F && participating ? SRETheme.GREEN : SRETheme.GILT);
-        proj.drawProjectedArc(g, px, py, 56.0F, 72.0F, 138.0F, 264.0F, plane,
-                SRETheme.withAlpha(0x8814101D, alpha), 24, false);
-        if (val > 0.02F) {
-            proj.drawProjectedArc(g, px, py, 58.0F, 70.0F, 138.0F, 264.0F * val, plane,
-                    SRETheme.withAlpha(arcCol, 0.88F * alpha), 24, true);
-        }
-        float needleRad = (138.0F + 264.0F * val) * Mth.DEG_TO_RAD;
-        proj.drawProjectedSegment(g, px, py,
-                px + Mth.cos(needleRad) * 68.0F, py + Mth.sin(needleRad) * 68.0F,
-                4.2F, plane, SRETheme.withAlpha(0xFFFFF5CE, alpha), false);
-
-        int sx = Math.round(proj.projectX(px, py + 42.0F, plane));
-        int sy = Math.round(proj.projectY(px, py + 42.0F, plane)) - 4;
-        String readyTxt = snapshot.readyCount() + "/" + Math.max(1, snapshot.minPlayerCount());
-        drawCentered(g, readyTxt, sx, sy, SRETheme.withAlpha(arcCol, alpha));
-    }
-
-    /** 4 点位：悬停联动活体徽记子表盘（悬停左右翼任意入口时实时切出该功能的专属机械徽记！）。 */
-    private void renderLiveHoverEmblemSubdial(GuiGraphics g, HorologiumProjection proj, Plane plane,
-                                              float wCx, float wCy, @Nullable MenuEntrySpec activeSpec, float alpha) {
-        float ex = wCx + 186.0F;
-        float ey = wCy + 82.0F;
-        proj.drawBox(g, SalonSculptAssets.textureId(Art.SUBDIAL_FRAME),
-                ex - EMBLEM_D * 0.5F, ey - EMBLEM_D * 0.5F, EMBLEM_D, EMBLEM_D,
-                plane, SRETheme.withAlpha(0xFFFFFFFF, alpha), 4, false);
-
+    /** 4 点位：悬停联动活体徽记子盘内容叠层。 */
+    private void renderLiveHoverEmblemOverlay(GuiGraphics g, float ex, float ey,
+                                              @Nullable MenuEntrySpec activeSpec, float alpha) {
         float reveal = watch.emblemReveal();
         float ea = alpha * reveal;
-        int sx = Math.round(proj.projectX(ex, ey, plane));
-        int sy = Math.round(proj.projectY(ex, ey, plane));
-        float sc = proj.scale() * plane.scale();
+        int sx = Math.round(proj.projectX(ex, ey, subdialPlane));
+        int sy = Math.round(proj.projectY(ex, ey, subdialPlane));
+        float sc = proj.scale() * subdialPlane.scale();
 
         if (activeSpec != null) {
             int accent = itemAccent(activeSpec.id());
             boolean locked = isSpecLocked(activeSpec);
-            proj.drawProjectedArc(g, ex, ey, 72.0F, 79.0F, -90.0F, 360.0F * reveal, plane,
-                    SRETheme.withAlpha(locked ? 0xFF8BB8E8 : accent, 0.78F * alpha), 28, true);
-
             if (locked) {
                 int lw = Math.max(24, Math.round(112.0F * sc));
                 int lh = Math.max(16, Math.round(70.0F * sc));
@@ -776,19 +809,16 @@ public final class MenuHubScreen extends Screen {
                         UiSurface.switchTrack(g, sx - sw / 2, sy - sh / 2 - 6, sw, sh,
                                 snapshot.gameplayTipsEnabled(), tipsKnob, true);
                     }
-                    default -> {
-                        CinemaUiBridge.drawDiamond(g, sx, sy - 8, Math.max(4, Math.round(14.0F * sc)),
-                                SRETheme.withAlpha(accent, ea));
-                    }
+                    default -> CinemaUiBridge.drawDiamond(g, sx, sy - 8, Math.max(4, Math.round(14.0F * sc)),
+                            SRETheme.withAlpha(accent, ea));
                 }
             }
-            int labelY = Math.round(proj.projectY(ex, ey + 44.0F, plane)) - 4;
+            int labelY = Math.round(proj.projectY(ex, ey + 44.0F, subdialPlane)) - 4;
             drawCentered(g, clipText(activeSpec.title(), Math.max(36, Math.round(145.0F * sc))),
                     sx, labelY, SRETheme.withAlpha(0xFFFFF5D4, ea));
         } else {
-            // 默认静息态：展示实时路线与总对局状态
-            int topY = Math.round(proj.projectY(ex, ey - 16.0F, plane)) - 4;
-            int botY = Math.round(proj.projectY(ex, ey + 18.0F, plane)) - 4;
+            int topY = Math.round(proj.projectY(ex, ey - 16.0F, subdialPlane)) - 4;
+            int botY = Math.round(proj.projectY(ex, ey + 18.0F, subdialPlane)) - 4;
             drawCentered(g, clipText(snapshot.showcaseMapName(), Math.max(36, Math.round(148.0F * sc))),
                     sx, topY, SRETheme.withAlpha(SRETheme.GILT, alpha));
             drawCentered(g, "候车 " + snapshot.participatingCount() + " 人",
@@ -797,176 +827,245 @@ public final class MenuHubScreen extends Screen {
     }
 
     // ══════════════════════════════════════════════════════════════════
-    // 3. 左弧 4 枚高频主铭翼 & 左下战绩铭牌/红漆离开键（2.5D 透视浮升）
+    // 3. 左弧 4 枚高频主铭翼 & 左下战绩铭牌/红漆离开键（单通道批处理）
     // ══════════════════════════════════════════════════════════════════
 
-    private void renderLeftPrimaryWings(GuiGraphics g, HorologiumProjection proj,
-                                        HorologiumTimeline.Frame frame, List<MenuEntrySpec> primaries) {
+    private void renderLeftPrimaryWings(GuiGraphics g, HorologiumTimeline.Frame frame,
+                                        List<MenuEntrySpec> primaries, boolean ultraPerf) {
         float sheenP = frame.introSheenProgress();
-        for (int i = 0; i < primaries.size() && i < PRIMARY_CENTER_Y.length; i++) {
-            float a = frame.leftWingAlpha(i);
-            if (a <= 0.01F) continue;
-            MenuEntrySpec spec = primaries.get(i);
-            float hov = watch.primaryHover(i);
-            float liftDepth = HorologiumProjection.DEPTH_WINGS + hov * 24.0F;
-            float slideX = frame.leftWingSlideX(i) + hov * 10.0F;
-            Plane wingPlane = new Plane(liftDepth, 1.0F, 0.0F, slideX, -hov * 4.0F, true);
+        int cardSubs = ultraPerf ? 1 : 2;
 
-            float cx = primaryCenterX(i);
-            float cy = PRIMARY_CENTER_Y[i];
-            float x0 = cx - PRIMARY_W * 0.5F;
-            float y0 = cy - PRIMARY_H * 0.5F;
-
-            if (hov > 0.05F) {
-                float sx = proj.projectX(cx, cy, wingPlane);
-                float sy = proj.projectY(cx, cy, wingPlane);
+        // 悬停柔光放通道外统一先绘，避免打断投影批处理
+        if (!ultraPerf) {
+            for (int i = 0; i < primaries.size() && i < PRIMARY_CENTER_Y.length; i++) {
+                float a = frame.leftWingAlpha(i);
+                float hov = watch.primaryHover(i);
+                if (a <= 0.01F || hov <= 0.05F) continue;
+                MenuEntrySpec spec = primaries.get(i);
+                workPlane.set(HorologiumProjection.DEPTH_WINGS + hov * 24.0F, 1.0F, 0.0F,
+                        frame.leftWingSlideX(i) + hov * 10.0F, -hov * 4.0F, true);
+                float sx = proj.projectX(primaryCenterX(i), PRIMARY_CENTER_Y[i], workPlane);
+                float sy = proj.projectY(primaryCenterX(i), PRIMARY_CENTER_Y[i], workPlane);
                 int accent = itemAccent(spec.id());
                 CinemaUiBridge.fillRadialGlow(g, sx, sy, 210.0F * proj.scale(), 92.0F * proj.scale(),
                         SRETheme.withAlpha(accent, 0.24F * hov * a),
                         SRETheme.withAlpha(accent, 0.0F), true);
             }
-
-            String sub = itemSubtitle(spec.id());
-            ResourceLocation baseTex = SalonSculptAssets.primaryWingTexture(spec, sub, false);
-            proj.drawBox(g, baseTex, x0, y0, PRIMARY_W, PRIMARY_H, wingPlane,
-                    SRETheme.withAlpha(0xFFFFFFFF, a), 3, false);
-
-            if (hov > 0.02F) {
-                ResourceLocation hovTex = SalonSculptAssets.primaryWingTexture(spec, sub, true);
-                proj.drawBox(g, hovTex, x0, y0, PRIMARY_W, PRIMARY_H, wingPlane,
-                        SRETheme.withAlpha(0xFFFFFFFF, a * hov), 3, false);
-            }
-
-            // 职业卡已装备烫金火漆徽记
-            if (spec.widgetKind() == EntryWidgetKind.ROLE_CARD_SEAL && snapshot.activeRoleCardIndex() >= 0) {
-                int sx = Math.round(proj.projectX(x0 + PRIMARY_W - 58.0F, cy + 10.0F, wingPlane));
-                int sy = Math.round(proj.projectY(x0 + PRIMARY_W - 58.0F, cy + 10.0F, wingPlane));
-                int sz = Math.max(12, Math.round(42.0F * proj.scale()));
-                CinemaSculptAssets.draw(g, CinemaSculptAssets.Art.WAX_SEAL_GOLD,
-                        sx - sz / 2, sy - sz / 2, sz, sz, SRETheme.withAlpha(0xFFFFFFFF, a));
-            }
-
-            // 开屏鎏金反光掠过
-            if (sheenP >= 0.0F && sheenP <= 1.0F) {
-                float wave = 1.0F - Math.abs((sheenP * 1.4F - i * 0.14F) - 0.5F) * 3.0F;
-                if (wave > 0.02F) {
-                    proj.drawProjectedSegment(g, x0 + 20.0F, y0 + 14.0F, x0 + PRIMARY_W - 20.0F, y0 + 14.0F,
-                            5.0F, wingPlane, SRETheme.withAlpha(0xFFFFF4C8, wave * 0.65F * a), true);
-                }
-            }
         }
 
-        // 左下：红漆八角离开开关 & 乘客黄铜战绩铭牌
         float chromeA = frame.chromeAlpha();
+        String statsLine = "累计 " + snapshot.daysPlayed() + " 天 · 胜 " + snapshot.totalWins() + "/" + snapshot.totalGames() + " 局";
+
+        proj.beginPass(g);
+        try {
+            for (int i = 0; i < primaries.size() && i < PRIMARY_CENTER_Y.length; i++) {
+                float a = frame.leftWingAlpha(i);
+                if (a <= 0.01F) continue;
+                MenuEntrySpec spec = primaries.get(i);
+                float hov = watch.primaryHover(i);
+                workPlane.set(HorologiumProjection.DEPTH_WINGS + hov * 24.0F, 1.0F, 0.0F,
+                        frame.leftWingSlideX(i) + hov * 10.0F, -hov * 4.0F, true);
+
+                float cx = primaryCenterX(i);
+                float cy = PRIMARY_CENTER_Y[i];
+                float x0 = cx - PRIMARY_W * 0.5F;
+                float y0 = cy - PRIMARY_H * 0.5F;
+
+                String sub = itemSubtitle(spec.id());
+                ResourceLocation tex = SalonSculptAssets.primaryWingTexture(spec, sub);
+                int tint = SRETheme.withAlpha(SRETheme.blendColors(0xFFE4DDD0, 0xFFFFFFFF, hov), a);
+                proj.drawBox(g, tex, x0, y0, PRIMARY_W, PRIMARY_H, workPlane, tint, cardSubs, false);
+
+                // GPU 原生鎏金高光边（取代双份悬停纹理烘焙，丝滑零卡顿）
+                if (hov > 0.02F) {
+                    int rimCol = SRETheme.withAlpha(0xFFFFEAB0, hov * 0.72F * a);
+                    proj.drawProjectedSegment(g, x0 + 18.0F, y0 + 6.0F, x0 + PRIMARY_W - 28.0F, y0 + 6.0F,
+                            3.6F, workPlane, rimCol, true);
+                    proj.drawProjectedSegment(g, x0 + 18.0F, y0 + 22.0F, x0 + 18.0F, y0 + PRIMARY_H - 22.0F,
+                            5.2F, workPlane, rimCol, true);
+                }
+
+                if (sheenP >= 0.0F && sheenP <= 1.0F) {
+                    float wave = 1.0F - Math.abs((sheenP * 1.4F - i * 0.14F) - 0.5F) * 3.0F;
+                    if (wave > 0.02F) {
+                        proj.drawProjectedSegment(g, x0 + 20.0F, y0 + 14.0F, x0 + PRIMARY_W - 20.0F, y0 + 14.0F,
+                                5.0F, workPlane, SRETheme.withAlpha(0xFFFFF4C8, wave * 0.65F * a), true);
+                    }
+                }
+            }
+
+            if (chromeA > 0.01F) {
+                float slide = frame.leftWingSlideX(3);
+                leavePlane.set(HorologiumProjection.DEPTH_WINGS + (hoveredLeave ? 14.0F : 0.0F),
+                        1.0F, 0.0F, slide, 0.0F, true);
+                workPlane.set(HorologiumProjection.DEPTH_WINGS + (hoveredProfile ? 14.0F : 0.0F),
+                        1.0F, 0.0F, slide, 0.0F, true);
+
+                int leaveTint = hoveredLeave ? SRETheme.withAlpha(0xFFFFFFFF, chromeA)
+                        : SRETheme.withAlpha(0xFFE0D2D6, 0.92F * chromeA);
+                proj.drawBox(g, SalonSculptAssets.textureId(Art.LEAVE_BUTTON),
+                        LEAVE_X, LEAVE_Y, LEAVE_SIZE, LEAVE_SIZE, leavePlane, leaveTint, 1, false);
+
+                ResourceLocation profTex = SalonSculptAssets.profilePlaqueTexture(snapshot.playerName(), statsLine);
+                int profTint = hoveredProfile ? SRETheme.withAlpha(0xFFFFFFFF, chromeA)
+                        : SRETheme.withAlpha(0xFFE6DFD2, chromeA);
+                proj.drawBox(g, profTex, PROFILE_X, PROFILE_Y, PROFILE_W, PROFILE_H, workPlane, profTint, cardSubs, false);
+                if (hoveredProfile) {
+                    proj.drawProjectedSegment(g, PROFILE_X + 16.0F, PROFILE_Y + 6.0F,
+                            PROFILE_X + PROFILE_W - 22.0F, PROFILE_Y + 6.0F,
+                            3.2F, workPlane, SRETheme.withAlpha(0xFFFFEAB0, 0.72F * chromeA), true);
+                }
+            }
+        } finally {
+            proj.endPass();
+        }
+
+        // 2D 叠加件：职业卡烫金火漆 + 玩家 2D 头像
+        for (int i = 0; i < primaries.size() && i < PRIMARY_CENTER_Y.length; i++) {
+            MenuEntrySpec spec = primaries.get(i);
+            if (spec.widgetKind() != EntryWidgetKind.ROLE_CARD_SEAL || snapshot.activeRoleCardIndex() < 0) continue;
+            float a = frame.leftWingAlpha(i);
+            if (a <= 0.01F) continue;
+            float hov = watch.primaryHover(i);
+            workPlane.set(HorologiumProjection.DEPTH_WINGS + hov * 24.0F, 1.0F, 0.0F,
+                    frame.leftWingSlideX(i) + hov * 10.0F, -hov * 4.0F, true);
+            float x0 = primaryCenterX(i) - PRIMARY_W * 0.5F;
+            int sx = Math.round(proj.projectX(x0 + PRIMARY_W - 58.0F, PRIMARY_CENTER_Y[i] + 10.0F, workPlane));
+            int sy = Math.round(proj.projectY(x0 + PRIMARY_W - 58.0F, PRIMARY_CENTER_Y[i] + 10.0F, workPlane));
+            int sz = Math.max(12, Math.round(42.0F * proj.scale()));
+            CinemaSculptAssets.draw(g, CinemaSculptAssets.Art.WAX_SEAL_GOLD,
+                    sx - sz / 2, sy - sz / 2, sz, sz, SRETheme.withAlpha(0xFFFFFFFF, a));
+        }
+
         if (chromeA > 0.01F) {
             float slide = frame.leftWingSlideX(3);
-            Plane botPlane = new Plane(HorologiumProjection.DEPTH_WINGS + (hoveredProfile ? 14.0F : 0.0F),
+            workPlane.set(HorologiumProjection.DEPTH_WINGS + (hoveredProfile ? 14.0F : 0.0F),
                     1.0F, 0.0F, slide, 0.0F, true);
-            Plane leavePlane = new Plane(HorologiumProjection.DEPTH_WINGS + (hoveredLeave ? 14.0F : 0.0F),
-                    1.0F, 0.0F, slide, 0.0F, true);
-
-            int leaveTint = hoveredLeave ? SRETheme.withAlpha(0xFFFFFFFF, chromeA) : SRETheme.withAlpha(0xFFE0D2D6, 0.92F * chromeA);
-            proj.drawBox(g, SalonSculptAssets.textureId(Art.LEAVE_BUTTON),
-                    LEAVE_X, LEAVE_Y, LEAVE_SIZE, LEAVE_SIZE, leavePlane, leaveTint, 2, false);
-
-            String statsLine = "累计 " + snapshot.daysPlayed() + " 天 · 胜 " + snapshot.totalWins() + "/" + snapshot.totalGames() + " 局";
-            ResourceLocation profTex = SalonSculptAssets.profilePlaqueTexture(snapshot.playerName(), statsLine, hoveredProfile);
-            proj.drawBox(g, profTex, PROFILE_X, PROFILE_Y, PROFILE_W, PROFILE_H, botPlane,
-                    SRETheme.withAlpha(0xFFFFFFFF, chromeA), 3, false);
-
-            // 玩家 2D 头像精准嵌入铭牌左框内
-            int avX = Math.round(proj.projectX(PROFILE_X + 21.0F, PROFILE_Y + 21.0F, botPlane));
-            int avY = Math.round(proj.projectY(PROFILE_X + 21.0F, PROFILE_Y + 21.0F, botPlane));
-            int avX1 = Math.round(proj.projectX(PROFILE_X + 93.0F, PROFILE_Y + 93.0F, botPlane));
+            int avX = Math.round(proj.projectX(PROFILE_X + 21.0F, PROFILE_Y + 21.0F, workPlane));
+            int avY = Math.round(proj.projectY(PROFILE_X + 21.0F, PROFILE_Y + 21.0F, workPlane));
+            int avX1 = Math.round(proj.projectX(PROFILE_X + 93.0F, PROFILE_Y + 93.0F, workPlane));
             int avSize = Math.max(12, Math.abs(avX1 - avX));
             UiSurface.drawPlayerAvatar(g, snapshot.playerUuid(), avX, avY, avSize, chromeA, false);
         }
     }
 
     // ══════════════════════════════════════════════════════════════════
-    // 4. 右弧 2 列无限滚动铭砖矩阵（0 页签，滚轮顺弧滑动并咬合巨轮！）
+    // 4. 右弧 2 列无限滚动铭砖矩阵（单通道批处理，滚轮咬合深井巨轮！）
     // ══════════════════════════════════════════════════════════════════
 
-    private void renderRightCurvedMatrix(GuiGraphics g, HorologiumProjection proj,
-                                         HorologiumTimeline.Frame frame, List<MenuEntrySpec> secondaries,
-                                         float maxScroll) {
-        // 仅做纵向视口裁剪，杜绝子弹时间极端 yaw 视差下水平误裁
-        Plane clipPlane = Plane.at(HorologiumProjection.DEPTH_WINGS);
+    private void renderRightCurvedMatrix(GuiGraphics g, HorologiumTimeline.Frame frame,
+                                         List<MenuEntrySpec> secondaries, float maxScroll, boolean ultraPerf) {
+        clipPlane.setAt(HorologiumProjection.DEPTH_WINGS);
         int scTop = Mth.clamp(Math.round(proj.projectY(1620.0F, RIGHT_VIEW_TOP - 16.0F, clipPlane)), 0, height);
         int scBot = Mth.clamp(Math.round(proj.projectY(1620.0F, RIGHT_VIEW_BOTTOM + 16.0F, clipPlane)), scTop, height);
+        int cardSubs = ultraPerf ? 1 : 2;
+
         g.flush();
         g.enableScissor(0, scTop, width, Math.max(scTop + 1, scBot));
 
-        for (int i = 0; i < secondaries.size(); i++) {
-            float cy = secondaryTileCenterY(i);
-            if (cy < RIGHT_VIEW_TOP - TILE_H || cy > RIGHT_VIEW_BOTTOM + TILE_H) {
-                continue;
-            }
-            float edgeFade = 1.0F;
-            if (cy < RIGHT_VIEW_TOP + 46.0F) {
-                edgeFade = Mth.clamp((cy - (RIGHT_VIEW_TOP - 32.0F)) / 78.0F, 0.0F, 1.0F);
-            } else if (cy > RIGHT_VIEW_BOTTOM - 46.0F) {
-                edgeFade = Mth.clamp(((RIGHT_VIEW_BOTTOM + 32.0F) - cy) / 78.0F, 0.0F, 1.0F);
-            }
-            float a = frame.rightTileAlpha(i) * edgeFade;
-            if (a <= 0.02F) continue;
-
-            MenuEntrySpec spec = secondaries.get(i);
-            boolean locked = isSpecLocked(spec);
-            float hov = watch.secondaryHover(i);
-            float jolt = watch.secondaryLockJolt(i);
-            float shakeX = jolt > 0.01F ? Mth.sin(timeSec * 88.0F) * jolt * 14.0F : 0.0F;
-
-            int col = i % 2;
-            float x0 = secondaryRowLeftX(cy) + col * (TILE_W + TILE_COL_GAP);
-            float y0 = cy - TILE_H * 0.5F;
-            float liftDepth = HorologiumProjection.DEPTH_WINGS + hov * 22.0F;
-            float slideX = frame.rightTileSlideX(i) - hov * 8.0F + shakeX;
-            Plane tilePlane = new Plane(liftDepth, 1.0F, 0.0F, slideX, -hov * 3.0F, true);
-
-            if (hov > 0.05F) {
-                float sx = proj.projectX(x0 + TILE_W * 0.5F, cy, tilePlane);
-                float sy = proj.projectY(x0 + TILE_W * 0.5F, cy, tilePlane);
+        // 悬停柔光在进入批量通道前先绘
+        if (!ultraPerf) {
+            for (int i = 0; i < secondaries.size(); i++) {
+                float hov = watch.secondaryHover(i);
+                if (hov <= 0.05F) continue;
+                float cy = secondaryTileCenterY(i);
+                if (cy < RIGHT_VIEW_TOP - TILE_H || cy > RIGHT_VIEW_BOTTOM + TILE_H) continue;
+                float a = frame.rightTileAlpha(i) * rightTileEdgeFade(cy);
+                if (a <= 0.02F) continue;
+                MenuEntrySpec spec = secondaries.get(i);
+                boolean locked = isSpecLocked(spec);
+                int col = i % 2;
+                float x0 = secondaryRowLeftX(cy) + col * (TILE_W + TILE_COL_GAP);
+                workPlane.set(HorologiumProjection.DEPTH_WINGS + hov * 22.0F, 1.0F, 0.0F,
+                        frame.rightTileSlideX(i) - hov * 8.0F, -hov * 3.0F, true);
+                float sx = proj.projectX(x0 + TILE_W * 0.5F, cy, workPlane);
+                float sy = proj.projectY(x0 + TILE_W * 0.5F, cy, workPlane);
                 int accent = locked ? 0xFF8BB8E8 : itemAccent(spec.id());
                 CinemaUiBridge.fillRadialGlow(g, sx, sy, 130.0F * proj.scale(), 78.0F * proj.scale(),
                         SRETheme.withAlpha(accent, 0.24F * hov * a),
                         SRETheme.withAlpha(accent, 0.0F), true);
             }
+        }
 
-            String badge = secondaryBadgeText(spec);
-            ResourceLocation baseTex = SalonSculptAssets.secondaryTileTexture(spec, badge, false, locked);
-            proj.drawBox(g, baseTex, x0, y0, TILE_W, TILE_H, tilePlane,
-                    SRETheme.withAlpha(0xFFFFFFFF, a), 3, false);
+        // 单次 GL 通道绘制全部可见铭砖 + 悬停鎏金高光 + OP 烤蓝钢锁扣
+        proj.beginPass(g);
+        try {
+            for (int i = 0; i < secondaries.size(); i++) {
+                float cy = secondaryTileCenterY(i);
+                if (cy < RIGHT_VIEW_TOP - TILE_H || cy > RIGHT_VIEW_BOTTOM + TILE_H) continue;
+                float a = frame.rightTileAlpha(i) * rightTileEdgeFade(cy);
+                if (a <= 0.02F) continue;
 
-            if (hov > 0.02F) {
-                ResourceLocation hovTex = SalonSculptAssets.secondaryTileTexture(spec, badge, true, locked);
-                proj.drawBox(g, hovTex, x0, y0, TILE_W, TILE_H, tilePlane,
-                        SRETheme.withAlpha(0xFFFFFFFF, a * hov), 3, false);
+                MenuEntrySpec spec = secondaries.get(i);
+                boolean locked = isSpecLocked(spec);
+                float hov = watch.secondaryHover(i);
+                float jolt = watch.secondaryLockJolt(i);
+                float shakeX = jolt > 0.01F ? Mth.sin(timeSec * 88.0F) * jolt * 14.0F : 0.0F;
+
+                int col = i % 2;
+                float x0 = secondaryRowLeftX(cy) + col * (TILE_W + TILE_COL_GAP);
+                float y0 = cy - TILE_H * 0.5F;
+                workPlane.set(HorologiumProjection.DEPTH_WINGS + hov * 22.0F, 1.0F, 0.0F,
+                        frame.rightTileSlideX(i) - hov * 8.0F + shakeX, -hov * 3.0F, true);
+
+                String badge = secondaryBadgeText(spec);
+                ResourceLocation tex = SalonSculptAssets.secondaryTileTexture(spec, badge, locked);
+                int tint = SRETheme.withAlpha(SRETheme.blendColors(0xFFE4DDD0, 0xFFFFFFFF, hov), a);
+                proj.drawBox(g, tex, x0, y0, TILE_W, TILE_H, workPlane, tint, cardSubs, false);
+
+                if (hov > 0.02F) {
+                    int rimCol = SRETheme.withAlpha(locked ? 0xFF9CD4FF : 0xFFFFEAB0, hov * 0.72F * a);
+                    proj.drawProjectedSegment(g, x0 + 20.0F, y0 + 6.0F, x0 + TILE_W - 16.0F, y0 + 6.0F,
+                            3.4F, workPlane, rimCol, true);
+                    proj.drawProjectedSegment(g, x0 + 16.0F, y0 + TILE_H - 6.0F, x0 + TILE_W - 20.0F, y0 + TILE_H - 6.0F,
+                            2.4F, workPlane, rimCol, true);
+                }
+
+                if (locked) {
+                    int lockTint = jolt > 0.05F
+                            ? SRETheme.withAlpha(SRETheme.blendColors(0xFFFFFFFF, 0xFFFF9898, jolt), a)
+                            : SRETheme.withAlpha(0xFFFFFFFF, a);
+                    proj.drawBox(g, SalonSculptAssets.textureId(Art.LOCK_CLASP),
+                            x0 - 8.0F, y0 - 6.0F, TILE_W + 16.0F, TILE_H + 12.0F,
+                            workPlane, lockTint, 1, false);
+                }
             }
+        } finally {
+            proj.endPass();
+        }
 
-            // 特殊机械叠加件：概率 UP 真实 14×17 风动小旗 / 游戏提示实体拨闸 / OP 烤蓝钢物理锁扣
-            if (spec.widgetKind() == EntryWidgetKind.RATE_UP_FLAG) {
+        // 2D 活体叠加微件（仅对概率 UP 角色小旗 & 游戏提示实体开关执行）
+        for (int i = 0; i < secondaries.size(); i++) {
+            MenuEntrySpec spec = secondaries.get(i);
+            EntryWidgetKind kind = spec.widgetKind();
+            if (kind != EntryWidgetKind.RATE_UP_FLAG && kind != EntryWidgetKind.TOGGLE_TIPS) continue;
+            float cy = secondaryTileCenterY(i);
+            if (cy < RIGHT_VIEW_TOP - TILE_H || cy > RIGHT_VIEW_BOTTOM + TILE_H) continue;
+            float a = frame.rightTileAlpha(i) * rightTileEdgeFade(cy);
+            if (a <= 0.02F) continue;
+
+            float hov = watch.secondaryHover(i);
+            int col = i % 2;
+            float x0 = secondaryRowLeftX(cy) + col * (TILE_W + TILE_COL_GAP);
+            float y0 = cy - TILE_H * 0.5F;
+            workPlane.set(HorologiumProjection.DEPTH_WINGS + hov * 22.0F, 1.0F, 0.0F,
+                    frame.rightTileSlideX(i) - hov * 8.0F, -hov * 3.0F, true);
+
+            if (kind == EntryWidgetKind.RATE_UP_FLAG) {
                 ResourceLocation sprite = snapshot.rateUpRoleId() != null
                         ? RoleFlagRenderer.resolveRoleSpriteById(snapshot.rateUpRoleId())
                         : RoleFlagRenderer.resolveRoleSprite(null);
-                float fx = proj.projectX(x0 + TILE_W - 34.0F, y0 + 36.0F, tilePlane);
-                float fy = proj.projectY(x0 + TILE_W - 34.0F, y0 + 36.0F, tilePlane);
+                float fx = proj.projectX(x0 + TILE_W - 34.0F, y0 + 36.0F, workPlane);
+                float fy = proj.projectY(x0 + TILE_W - 34.0F, y0 + 36.0F, workPlane);
                 float sway = hov * Mth.sin(timeSec * 8.0F) * 2.0F;
                 RoleFlagRenderer.drawMiniCrestFlag(g, sprite, fx + sway, fy,
                         snapshot.hasRateUp() ? SRETheme.GILT : SRETheme.GOLD, a);
-            } else if (spec.widgetKind() == EntryWidgetKind.TOGGLE_TIPS) {
-                int sx = Math.round(proj.projectX(x0 + TILE_W - 64.0F, y0 + 28.0F, tilePlane));
-                int sy = Math.round(proj.projectY(x0 + TILE_W - 64.0F, y0 + 28.0F, tilePlane));
+            } else {
+                int sx = Math.round(proj.projectX(x0 + TILE_W - 64.0F, y0 + 28.0F, workPlane));
+                int sy = Math.round(proj.projectY(x0 + TILE_W - 64.0F, y0 + 28.0F, workPlane));
                 int sw = Math.max(18, Math.round(48.0F * proj.scale()));
                 int sh = Math.max(8, Math.round(20.0F * proj.scale()));
                 UiSurface.switchTrack(g, sx, sy, sw, sh, snapshot.gameplayTipsEnabled(), tipsKnob, hov > 0.25F);
-            } else if (locked) {
-                int lockTint = jolt > 0.05F
-                        ? SRETheme.withAlpha(SRETheme.blendColors(0xFFFFFFFF, 0xFFFF9898, jolt), a)
-                        : SRETheme.withAlpha(0xFFFFFFFF, a);
-                proj.drawBox(g, SalonSculptAssets.textureId(Art.LOCK_CLASP),
-                        x0 - 8.0F, y0 - 6.0F, TILE_W + 16.0F, TILE_H + 12.0F,
-                        tilePlane, lockTint, 2, false);
             }
         }
 
@@ -976,20 +1075,34 @@ public final class MenuHubScreen extends Screen {
         // 右缘极细黄铜游标滚动标尺（当存在可滚内容时自动显化，支持无限新增按钮！）
         float chromeA = frame.chromeAlpha();
         if (maxScroll > 1.0F && chromeA > 0.05F) {
-            Plane barPlane = Plane.at(HorologiumProjection.DEPTH_WINGS);
             float barX = 1894.0F;
             float topY = RIGHT_VIEW_TOP + 16.0F;
             float botY = RIGHT_VIEW_BOTTOM - 16.0F;
             float barH = botY - topY;
-            proj.drawProjectedSegment(g, barX, topY, barX, botY, 3.0F, barPlane,
-                    SRETheme.withAlpha(SRETheme.GOLD_DIM, 0.55F * chromeA), false);
             float viewH = RIGHT_VIEW_BOTTOM - RIGHT_VIEW_TOP;
             float thumbH = Math.max(64.0F, barH * (viewH / (viewH + maxScroll)));
             float ratio = Mth.clamp(watch.rightScroll() / maxScroll, 0.0F, 1.0F);
             float thumbTop = topY + ratio * (barH - thumbH);
-            proj.drawProjectedSegment(g, barX, thumbTop, barX, thumbTop + thumbH, 7.0F, barPlane,
-                    SRETheme.withAlpha(SRETheme.GILT, 0.92F * chromeA), true);
+            proj.beginPass(g);
+            try {
+                proj.drawProjectedSegment(g, barX, topY, barX, botY, 3.0F, clipPlane,
+                        SRETheme.withAlpha(SRETheme.GOLD_DIM, 0.55F * chromeA), false);
+                proj.drawProjectedSegment(g, barX, thumbTop, barX, thumbTop + thumbH, 7.0F, clipPlane,
+                        SRETheme.withAlpha(SRETheme.GILT, 0.92F * chromeA), true);
+            } finally {
+                proj.endPass();
+            }
         }
+    }
+
+    private static float rightTileEdgeFade(float cy) {
+        if (cy < RIGHT_VIEW_TOP + 46.0F) {
+            return Mth.clamp((cy - (RIGHT_VIEW_TOP - 32.0F)) / 78.0F, 0.0F, 1.0F);
+        }
+        if (cy > RIGHT_VIEW_BOTTOM - 46.0F) {
+            return Mth.clamp(((RIGHT_VIEW_BOTTOM + 32.0F) - cy) / 78.0F, 0.0F, 1.0F);
+        }
+        return 1.0F;
     }
 
     private String secondaryBadgeText(MenuEntrySpec spec) {
@@ -1039,39 +1152,45 @@ public final class MenuHubScreen extends Screen {
         }
     }
 
-    private void renderTemporalFx(GuiGraphics g, HorologiumProjection proj, HorologiumTimeline.Frame frame,
-                                  float centerScreenX, float centerScreenY, float wheelScreenR) {
-        BufferBuilder fx = CinemaUiBridge.beginQuads(g);
-        Matrix4f m = g.pose().last().pose();
-        float baseA = frame.discAlpha();
+    private void renderTemporalFx(GuiGraphics g, HorologiumTimeline.Frame frame,
+                                  float centerScreenX, float centerScreenY, float wheelScreenR, boolean ultraPerf) {
+        boolean hasWaves = watch.freezeWaveAlpha() > 0.02F || watch.windingWaveAlpha() > 0.02F
+                || frame.detailFlareAlpha() > 0.02F;
+        if (hasWaves || !ultraPerf) {
+            BufferBuilder fx = CinemaUiBridge.beginQuads(g);
+            Matrix4f m = g.pose().last().pose();
+            float baseA = frame.discAlpha();
 
-        if (watch.freezeWaveAlpha() > 0.02F) {
-            float rad = Mth.lerp(SRETheme.easeOutCubic(watch.freezeWaveProgress()), wheelScreenR * 0.25F,
-                    Math.max(width, height) * 0.86F);
-            int wCol = watch.isTimeFrozen() ? 0xFF9CD4FF : SRETheme.GILT;
-            CinemaUiBridge.putRing(fx, m, centerScreenX, centerScreenY, Math.max(1.0F, rad - 3.5F), rad,
-                    SRETheme.withAlpha(wCol, watch.freezeWaveAlpha() * 0.78F * baseA), 52);
+            if (watch.freezeWaveAlpha() > 0.02F) {
+                float rad = Mth.lerp(SRETheme.easeOutCubic(watch.freezeWaveProgress()), wheelScreenR * 0.25F,
+                        Math.max(width, height) * 0.86F);
+                int wCol = watch.isTimeFrozen() ? 0xFF9CD4FF : SRETheme.GILT;
+                CinemaUiBridge.putRing(fx, m, centerScreenX, centerScreenY, Math.max(1.0F, rad - 3.5F), rad,
+                        SRETheme.withAlpha(wCol, watch.freezeWaveAlpha() * 0.78F * baseA), 44);
+            }
+            if (watch.windingWaveAlpha() > 0.02F) {
+                float rad = Mth.lerp(SRETheme.easeOutCubic(watch.windingWaveProgress()), wheelScreenR * 0.30F, wheelScreenR * 1.45F);
+                CinemaUiBridge.putRing(fx, m, centerScreenX, centerScreenY, Math.max(1.0F, rad - 3.0F), rad,
+                        SRETheme.withAlpha(0xFFFFF2B8, watch.windingWaveAlpha() * 0.82F * baseA), 40);
+            }
+            if (frame.detailFlareAlpha() > 0.02F) {
+                float rad = Mth.lerp(1.0F - frame.detailFlareAlpha(), wheelScreenR * 0.18F, Math.max(width, height) * 0.72F);
+                CinemaUiBridge.putRing(fx, m, centerScreenX, centerScreenY, Math.max(1.0F, rad - 4.5F), rad,
+                        SRETheme.withAlpha(0xFFFFEAB0, frame.detailFlareAlpha() * 0.85F), 44);
+            }
+            if (!ultraPerf) {
+                for (int i = 0; i < TourbillonWatchEngine.MAX_SPARKS; i++) {
+                    float life = watch.sparkLife[i];
+                    if (life <= 0.0F) continue;
+                    float t = Mth.clamp(watch.sparkAge[i] / life, 0.0F, 1.0F);
+                    float a = (1.0F - t) * 0.90F * baseA;
+                    float s = 1.4F + (1.0F - t) * 1.7F;
+                    CinemaUiBridge.putDiamond(fx, m, watch.sparkX[i], watch.sparkY[i], s,
+                            SRETheme.withAlpha(watch.sparkColor[i], a));
+                }
+            }
+            CinemaUiBridge.finishBatch(fx, true);
         }
-        if (watch.windingWaveAlpha() > 0.02F) {
-            float rad = Mth.lerp(SRETheme.easeOutCubic(watch.windingWaveProgress()), wheelScreenR * 0.30F, wheelScreenR * 1.45F);
-            CinemaUiBridge.putRing(fx, m, centerScreenX, centerScreenY, Math.max(1.0F, rad - 3.0F), rad,
-                    SRETheme.withAlpha(0xFFFFF2B8, watch.windingWaveAlpha() * 0.82F * baseA), 48);
-        }
-        if (frame.detailFlareAlpha() > 0.02F) {
-            float rad = Mth.lerp(1.0F - frame.detailFlareAlpha(), wheelScreenR * 0.18F, Math.max(width, height) * 0.72F);
-            CinemaUiBridge.putRing(fx, m, centerScreenX, centerScreenY, Math.max(1.0F, rad - 4.5F), rad,
-                    SRETheme.withAlpha(0xFFFFEAB0, frame.detailFlareAlpha() * 0.85F), 52);
-        }
-        for (int i = 0; i < TourbillonWatchEngine.MAX_SPARKS; i++) {
-            float life = watch.sparkLife[i];
-            if (life <= 0.0F) continue;
-            float t = Mth.clamp(watch.sparkAge[i] / life, 0.0F, 1.0F);
-            float a = (1.0F - t) * 0.90F * baseA;
-            float s = 1.4F + (1.0F - t) * 1.7F;
-            CinemaUiBridge.putDiamond(fx, m, watch.sparkX[i], watch.sparkY[i], s,
-                    SRETheme.withAlpha(watch.sparkColor[i], a));
-        }
-        CinemaUiBridge.finishBatch(fx, true);
 
         // 进子页 340ms 穿屏收尾丝滑暗金幕帘
         float curtain = frame.detailCurtainAlpha();
@@ -1149,30 +1268,30 @@ public final class MenuHubScreen extends Screen {
         hoveredLeave = false;
     }
 
-    private void updateHoverState(int mx, int my, HorologiumProjection proj, HorologiumTimeline.Frame frame,
+    private void updateHoverState(int mx, int my, HorologiumTimeline.Frame frame,
                                   List<MenuEntrySpec> primaries, List<MenuEntrySpec> secondaries) {
         clearHoverState();
         float dScale = frame.discScale();
         float dTilt = frame.discTiltDeg();
-        Plane bezelPlane = Plane.disc(HorologiumProjection.DEPTH_BEZEL_HANDS, dScale, dTilt);
-        Plane subdialPlane = Plane.disc(HorologiumProjection.DEPTH_SUBDIALS, dScale, dTilt);
-        Plane bridgePlane = Plane.disc(HorologiumProjection.DEPTH_BRIDGE_TOURB, dScale, dTilt);
+        bezelPlane.setDisc(HorologiumProjection.DEPTH_BEZEL_HANDS, dScale, dTilt);
+        subdialPlane.setDisc(HorologiumProjection.DEPTH_SUBDIALS, dScale, dTilt);
+        bridgePlane.setDisc(HorologiumProjection.DEPTH_BRIDGE_TOURB, dScale, dTilt);
 
         // 1. 左弧 4 枚主铭翼
         for (int i = 0; i < primaries.size() && i < PRIMARY_CENTER_Y.length; i++) {
             float hov = watch.primaryHover(i);
-            Plane p = new Plane(HorologiumProjection.DEPTH_WINGS + hov * 24.0F, 1.0F, 0.0F,
+            workPlane.set(HorologiumProjection.DEPTH_WINGS + hov * 24.0F, 1.0F, 0.0F,
                     frame.leftWingSlideX(i) + hov * 10.0F, -hov * 4.0F, true);
             float cx = primaryCenterX(i);
             float cy = PRIMARY_CENTER_Y[i];
-            if (proj.containsBox(cx - PRIMARY_W * 0.5F, cy - PRIMARY_H * 0.5F, PRIMARY_W, PRIMARY_H, p, mx, my)) {
+            if (proj.containsBox(cx - PRIMARY_W * 0.5F, cy - PRIMARY_H * 0.5F, PRIMARY_W, PRIMARY_H, workPlane, mx, my)) {
                 hoveredPrimary = i;
                 return;
             }
         }
 
         // 2. 右弧 2 列无限滚动铭砖（仅视口内命中）
-        Plane clipPlane = Plane.at(HorologiumProjection.DEPTH_WINGS);
+        clipPlane.setAt(HorologiumProjection.DEPTH_WINGS);
         float scTop = proj.projectY(1620.0F, RIGHT_VIEW_TOP - 8.0F, clipPlane);
         float scBot = proj.projectY(1620.0F, RIGHT_VIEW_BOTTOM + 8.0F, clipPlane);
         if (my >= scTop && my <= scBot) {
@@ -1183,9 +1302,9 @@ public final class MenuHubScreen extends Screen {
                 int col = i % 2;
                 float x0 = secondaryRowLeftX(cy) + col * (TILE_W + TILE_COL_GAP);
                 float y0 = cy - TILE_H * 0.5F;
-                Plane p = new Plane(HorologiumProjection.DEPTH_WINGS + hov * 22.0F, 1.0F, 0.0F,
+                workPlane.set(HorologiumProjection.DEPTH_WINGS + hov * 22.0F, 1.0F, 0.0F,
                         frame.rightTileSlideX(i) - hov * 8.0F, -hov * 3.0F, true);
-                if (proj.containsBox(x0, y0, TILE_W, TILE_H, p, mx, my)) {
+                if (proj.containsBox(x0, y0, TILE_W, TILE_H, workPlane, mx, my)) {
                     hoveredSecondary = i;
                     return;
                 }
@@ -1193,12 +1312,11 @@ public final class MenuHubScreen extends Screen {
         }
 
         // 3. 左下离开键 & 乘客战绩铭牌
-        Plane botPlane = Plane.at(HorologiumProjection.DEPTH_WINGS);
-        if (proj.containsBox(LEAVE_X, LEAVE_Y, LEAVE_SIZE, LEAVE_SIZE, botPlane, mx, my)) {
+        if (proj.containsBox(LEAVE_X, LEAVE_Y, LEAVE_SIZE, LEAVE_SIZE, clipPlane, mx, my)) {
             hoveredLeave = true;
             return;
         }
-        if (proj.containsBox(PROFILE_X, PROFILE_Y, PROFILE_W, PROFILE_H, botPlane, mx, my)) {
+        if (proj.containsBox(PROFILE_X, PROFILE_Y, PROFILE_W, PROFILE_H, clipPlane, mx, my)) {
             hoveredProfile = true;
             return;
         }
@@ -1232,11 +1350,11 @@ public final class MenuHubScreen extends Screen {
             hoveredTourbillon = true;
             return;
         }
-        if (hitProjectedHand(mx, my, proj, bezelPlane, watch.minuteHandDeg(), 110.0F, 326.0F, 12.0F)) {
+        if (hitProjectedHand(mx, my, bezelPlane, watch.minuteHandDeg(), 110.0F, 326.0F, 12.0F)) {
             hoveredHand = 1;
             return;
         }
-        if (hitProjectedHand(mx, my, proj, bezelPlane, watch.hourHandDeg(), 100.0F, 224.0F, 13.0F)) {
+        if (hitProjectedHand(mx, my, bezelPlane, watch.hourHandDeg(), 100.0F, 224.0F, 13.0F)) {
             hoveredHand = 2;
             return;
         }
@@ -1249,7 +1367,7 @@ public final class MenuHubScreen extends Screen {
         }
     }
 
-    private boolean hitProjectedHand(float mx, float my, HorologiumProjection proj, Plane plane,
+    private boolean hitProjectedHand(float mx, float my, Plane plane,
                                      float clockDeg, float minR, float maxR, float screenTol) {
         float rad = (clockDeg - 90.0F) * Mth.DEG_TO_RAD;
         float x0 = proj.projectX(CX + Mth.cos(rad) * minR, CY + Mth.sin(rad) * minR, plane);
@@ -1281,8 +1399,8 @@ public final class MenuHubScreen extends Screen {
 
         List<MenuEntrySpec> primaries = LobbyMenuRegistry.primaryEntries();
         List<MenuEntrySpec> secondaries = LobbyMenuRegistry.secondaryEntries();
-        HorologiumProjection proj = new HorologiumProjection(width, height, watch.yawDeg(), watch.pitchDeg(), !CinemaUiBridge.motionEnabled());
-        Plane bezelPlane = Plane.disc(HorologiumProjection.DEPTH_BEZEL_HANDS, 1.0F, 0.0F);
+        proj.configure(width, height, watch.yawDeg(), watch.pitchDeg(), !CinemaUiBridge.motionEnabled());
+        bezelPlane.setDisc(HorologiumProjection.DEPTH_BEZEL_HANDS, 1.0F, 0.0F);
         float centerSX = proj.projectX(CX, CY, bezelPlane);
         float centerSY = proj.projectY(CX, CY, bezelPlane);
 
@@ -1348,8 +1466,8 @@ public final class MenuHubScreen extends Screen {
                 return true;
             }
             if (watch.isHandDragging()) {
-                HorologiumProjection proj = new HorologiumProjection(width, height, watch.yawDeg(), watch.pitchDeg(), !CinemaUiBridge.motionEnabled());
-                Plane bezelPlane = Plane.disc(HorologiumProjection.DEPTH_BEZEL_HANDS, 1.0F, 0.0F);
+                proj.configure(width, height, watch.yawDeg(), watch.pitchDeg(), !CinemaUiBridge.motionEnabled());
+                bezelPlane.setDisc(HorologiumProjection.DEPTH_BEZEL_HANDS, 1.0F, 0.0F);
                 watch.dragHand(proj.projectX(CX, CY, bezelPlane), proj.projectY(CX, CY, bezelPlane),
                         mouseX, mouseY, soundSink);
                 return true;
@@ -1440,7 +1558,7 @@ public final class MenuHubScreen extends Screen {
     }
 
     // ══════════════════════════════════════════════════════════════════
-    // 全部 20 项大厅功能路由（原位开关 0 关屏 / 跳转走 340ms 穿屏推镜！）
+    // 全部 19 项大厅功能路由（原位开关 0 关屏 / 跳转走 340ms 穿屏推镜！）
     // ══════════════════════════════════════════════════════════════════
 
     private void activate(String id, int secIndex, float clickX, float clickY) {
@@ -1508,13 +1626,9 @@ public final class MenuHubScreen extends Screen {
                     beginAnimatedDetail(() -> minecraft.setScreen(new PlayerStatsScreen(snapshot.playerUuid())));
                 }
             }
-            case "yuren_tutorial" -> {
-                playClick();
-                beginAnimatedDetail(this::openYurenYaTutorial);
-            }
             case "client_options" -> {
                 playClick();
-                beginAnimatedDetail(() -> minecraft.setScreen(SREClientConfig.HANDLER.generateGui().generateScreen(this)));
+                beginAnimatedDetail(() -> minecraft.setScreen(new ClientOptionsScreen(this)));
             }
             case "gameplay_tips" -> toggleGameplayTips();
             case "game_management" -> {
@@ -1562,23 +1676,6 @@ public final class MenuHubScreen extends Screen {
         minecraft.setScreen(new LootInfoScreen(0, 0, 0, this));
     }
 
-    private void openYurenYaTutorial() {
-        String raw = DialogDataManager.readBuiltinRaw(YurenYaDialogNpcItem.DIALOG_ID);
-        if (raw == null) return;
-        String name = "鱼仁吖";
-        String skin = "";
-        try {
-            com.google.gson.JsonElement element = com.google.gson.JsonParser.parseString(raw);
-            if (element.isJsonObject()) {
-                com.google.gson.JsonObject obj = element.getAsJsonObject();
-                if (obj.has("name")) name = obj.get("name").getAsString();
-                if (obj.has("skin")) skin = obj.get("skin").getAsString();
-            }
-        } catch (Exception ignored) {
-        }
-        minecraft.setScreen(new DialogNpcScreen(new OpenDialogNpcScreenS2CPacket(-1, name, skin, raw)));
-    }
-
     private void requestShowcaseMap() {
         if (MapIntroClientCache.isEmpty() && !MapIntroClientCache.isRefreshPending()
                 && minecraft.getConnection() != null) {
@@ -1624,8 +1721,7 @@ public final class MenuHubScreen extends Screen {
             case "role_introduce" -> "查阅全阵营职业与词条说明";
             case "map_rotation" -> "热门路线 · " + snapshot.showcaseMapName();
             case "player_stats" -> "累计 " + snapshot.daysPlayed() + " 天 · 胜 " + snapshot.totalWins() + "/" + snapshot.totalGames() + " 局";
-            case "yuren_tutorial" -> "新手乘车互动指南";
-            case "client_options" -> "调整界面动效与偏好设置";
+            case "client_options" -> "调整界面动效、性能与偏好设置";
             case "gameplay_tips" -> snapshot.gameplayTipsEnabled() ? "已开启局内操作提示" : "已关闭局内操作提示";
             case "game_management" -> "服务端房间与局势控制";
             case "role_rotation" -> "配置职业轮换名单";

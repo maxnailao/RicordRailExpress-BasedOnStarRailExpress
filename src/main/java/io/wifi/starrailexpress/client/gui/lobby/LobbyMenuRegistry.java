@@ -72,12 +72,11 @@ public final class LobbyMenuRegistry {
             new MenuEntrySpec("accessories", "09", "皮肤图鉴", "SKINS", MetalTone.BLUED_STEEL, EntryWidgetKind.STANDARD),
             new MenuEntrySpec("role_introduce", "10", "职业图鉴", "CODEX", MetalTone.BLUED_STEEL, EntryWidgetKind.STANDARD),
             new MenuEntrySpec("map_rotation", "11", "地图轮换", "ROUTES", MetalTone.BLUED_STEEL, EntryWidgetKind.STANDARD),
-            new MenuEntrySpec("yuren_tutorial", "12", "鱼仁教程", "GUIDE", MetalTone.ROSE_GOLD, EntryWidgetKind.STANDARD),
-            new MenuEntrySpec("client_options", "13", "界面选项", "OPTIONS", MetalTone.BRASS, EntryWidgetKind.STANDARD),
-            new MenuEntrySpec("gameplay_tips", "14", "游戏提示", "TIPS SWITCH", MetalTone.BRASS, EntryWidgetKind.TOGGLE_TIPS),
-            new MenuEntrySpec("game_management", "15", "游戏管理", "CONDUCTOR", MetalTone.ROSE_GOLD, EntryWidgetKind.ADMIN_LOCKED),
-            new MenuEntrySpec("role_rotation", "16", "职业轮换", "ROSTER", MetalTone.BLUED_STEEL, EntryWidgetKind.ADMIN_LOCKED),
-            new MenuEntrySpec("participation", "17", "参战队列", "BOARDING", MetalTone.BRASS, EntryWidgetKind.PARTICIPATION_STATE)
+            new MenuEntrySpec("client_options", "12", "界面选项", "OPTIONS", MetalTone.BRASS, EntryWidgetKind.STANDARD),
+            new MenuEntrySpec("gameplay_tips", "13", "游戏提示", "TIPS SWITCH", MetalTone.BRASS, EntryWidgetKind.TOGGLE_TIPS),
+            new MenuEntrySpec("game_management", "14", "游戏管理", "CONDUCTOR", MetalTone.ROSE_GOLD, EntryWidgetKind.ADMIN_LOCKED),
+            new MenuEntrySpec("role_rotation", "15", "职业轮换", "ROSTER", MetalTone.BLUED_STEEL, EntryWidgetKind.ADMIN_LOCKED),
+            new MenuEntrySpec("participation", "16", "参战队列", "BOARDING", MetalTone.BRASS, EntryWidgetKind.PARTICIPATION_STATE)
     );
 
     private LobbyMenuRegistry() {
