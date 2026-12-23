@@ -30,14 +30,14 @@ import java.util.EnumSet;
 import java.util.Locale;
 
 /**
- * <b>午夜大复杂怀表 · Calibre RRE-1924 Skija 3× 超采样雕塑库</b>。
+ * <b>午夜大复杂怀表 · 无限行星齿轮环 Skija 3× 超采样雕塑库</b>。
  *
  * <p>
- * 离屏烘焙并缓存整套瑞士高定大复杂功能猎人怀表组件：镂空外圈刻度表壳、滚花发条表冠与吊环、
- * 3 点钟猎人怀表黄铜合页铰链、9 点钟三问报时滑栓与一对微缩音锤、8 点钟烤蓝钢止秒拨片、
- * 午夜珐琅月相星盘与双云金框遮罩、5 枚不同齿数/金属色泽精密镂空齿轮（24/18/12/16 齿与 15 齿擒纵轮）、
- * 宝玑三臂陀飞轮笼框、红宝石弧桥、宝玑指针、防误触黄铜安全锁盖、月牙合盖弹扣与制表师黄铜寸镜。
- * 渲染期零 Skija 栅格化开销，支持 F3+T 自动释放重建，Skija 不可用时静默安全降级。
+ * 离屏烘焙并缓存全套瑞士天文怀表与行星功能齿轮零件：带外圈微啮合齿的镂空主表壳、
+ * 12 点滚花表冠、9 点三问滑栓与双音锤、8 点烤蓝钢止秒拨片、午夜珐琅月相盘与双云金框遮罩、
+ * 表芯 5 枚真齿比镂空齿轮、宝玑陀飞轮、宝玑指针与烤蓝钢双追针、3 种金属行星功能齿环、
+ * 劳斯莱斯式水平静止悬浮轴心盖、烤蓝钢机械锁死销钉、月牙合盖弹扣与制表师寸镜。
+ * 渲染期零 Skija 栅格化开销，支持 F3+T 自动释放重建。
  * </p>
  */
 @Environment(EnvType.CLIENT)
@@ -60,10 +60,10 @@ public final class SalonSculptAssets {
     };
 
     public enum Art {
-        WATCH_BEZEL(320, 320, 2),
+        WATCH_DRIVE_RING(332, 332, 2),
+        WATCH_BEZEL(332, 332, 2),
         WATCH_CROWN(108, 92, 3),
         WATCH_BRIDGE(280, 280, 2),
-        WATCH_HINGE(42, 74, 3),
         REPEATER_SLIDE(34, 84, 3),
         REPEATER_HAMMER(56, 36, 3),
         HACKING_LEVER(64, 34, 3),
@@ -78,7 +78,12 @@ public final class SalonSculptAssets {
         HAND_HOUR(24, 120, 3),
         HAND_MINUTE(20, 152, 3),
         HAND_SECOND(16, 164, 3),
-        SAFETY_GRILLE(132, 36, 3),
+        HAND_RATTRAPANTE(24, 176, 3),
+        SAT_GEAR_BRASS(140, 140, 3),
+        SAT_GEAR_ROSE(140, 140, 3),
+        SAT_GEAR_BLUE(140, 140, 3),
+        SAT_HUB_CAP(112, 112, 3),
+        SAT_LOCK_PIN(74, 36, 3),
         CLASP_BUTTON(184, 36, 3),
         LOUPE_RING(128, 128, 3);
 
@@ -141,18 +146,6 @@ public final class SalonSculptAssets {
         return true;
     }
 
-    public static boolean drawMirrored(GuiGraphics g, Art art, int x, int y, int w, int h, int color) {
-        if (art == null || w <= 0 || h <= 0 || (color >>> 24) == 0) {
-            return false;
-        }
-        BakedArt baked = get(art);
-        if (baked == null) {
-            return false;
-        }
-        baked.draw(g, x, y, w, h, color, true);
-        return true;
-    }
-
     public static boolean drawRotated(GuiGraphics g, Art art, float cx, float cy, float w, float h,
                                       float degrees, int color) {
         if (art == null || w <= 0.5F || h <= 0.5F || (color >>> 24) == 0) {
@@ -186,7 +179,7 @@ public final class SalonSculptAssets {
         }
         BakedArt baked = CACHE.get(art);
         if (baked == null) {
-            baked = CinemaUiBridge.bakeSkija("tourbillon_v2/" + art.name().toLowerCase(Locale.ROOT),
+            baked = CinemaUiBridge.bakeSkija("orrery_v3/" + art.name().toLowerCase(Locale.ROOT),
                     art.width, art.height, art.oversample, canvas -> paint(canvas, art));
             if (baked == null) {
                 FAILED.add(art);
@@ -199,10 +192,10 @@ public final class SalonSculptAssets {
 
     private static void paint(Canvas c, Art art) {
         switch (art) {
+            case WATCH_DRIVE_RING -> paintWatchDriveRing(c);
             case WATCH_BEZEL -> paintWatchBezel(c);
             case WATCH_CROWN -> paintWatchCrown(c);
             case WATCH_BRIDGE -> paintWatchBridge(c);
-            case WATCH_HINGE -> paintWatchHinge(c);
             case REPEATER_SLIDE -> paintRepeaterSlide(c);
             case REPEATER_HAMMER -> paintRepeaterHammer(c);
             case HACKING_LEVER -> paintHackingLever(c);
@@ -217,38 +210,79 @@ public final class SalonSculptAssets {
             case HAND_HOUR -> paintBreguetHand(c, 24F, 120F, 44F, 12F, BRASS_RAMP, 3.6F);
             case HAND_MINUTE -> paintBreguetHand(c, 20F, 152F, 60F, 14F, BRASS_RAMP, 2.7F);
             case HAND_SECOND -> paintSecondHand(c);
-            case SAFETY_GRILLE -> paintSafetyGrille(c);
+            case HAND_RATTRAPANTE -> paintRattrapanteHand(c);
+            case SAT_GEAR_BRASS -> paintSatelliteGear(c, 20, 6, BRASS_RAMP);
+            case SAT_GEAR_ROSE -> paintSatelliteGear(c, 18, 5, ROSE_GOLD_RAMP);
+            case SAT_GEAR_BLUE -> paintSatelliteGear(c, 16, 5, BLUED_STEEL_RAMP);
+            case SAT_HUB_CAP -> paintSatelliteHubCap(c);
+            case SAT_LOCK_PIN -> paintSatelliteLockPin(c);
             case CLASP_BUTTON -> paintClaspButton(c);
             case LOUPE_RING -> paintLoupeRing(c);
         }
     }
 
     // ══════════════════════════════════════════════════════════════════
-    // 1. 镂空大怀表精雕外圈表壳（含内圈烤蓝钢大教堂双音簧环）
+    // 1. 旋转 72 齿外啮合驱动齿环 & 固定正位镂空主表壳（刻度稳正、外齿真转！）
     // ══════════════════════════════════════════════════════════════════
 
+    private static void paintWatchDriveRing(Canvas c) {
+        float cx = 166F, cy = 166F;
+        try (PathBuilder pb = new PathBuilder();
+             Paint toothFill = brassFill(6, 6, 326, 326, BRASS_RAMP);
+             Paint toothRim = strokePaint(0x99FFF4CE, 0.95F)) {
+            int teeth = 72;
+            double step = Math.PI * 2.0 / teeth;
+            for (int i = 0; i < teeth; i++) {
+                double a0 = i * step;
+                double a1 = a0 + step * 0.22;
+                double a2 = a0 + step * 0.44;
+                double a3 = a0 + step * 0.66;
+                float rIn = 152F, rOut = 161F;
+                float x0 = cx + (float) Math.cos(a0) * rIn;
+                float y0 = cy + (float) Math.sin(a0) * rIn;
+                float x1 = cx + (float) Math.cos(a1) * rOut;
+                float y1 = cy + (float) Math.sin(a1) * rOut;
+                float x2 = cx + (float) Math.cos(a2) * rOut;
+                float y2 = cy + (float) Math.sin(a2) * rOut;
+                float x3 = cx + (float) Math.cos(a3) * rIn;
+                float y3 = cy + (float) Math.sin(a3) * rIn;
+                if (i == 0) pb.moveTo(x0, y0);
+                else pb.lineTo(x0, y0);
+                pb.lineTo(x1, y1).lineTo(x2, y2).lineTo(x3, y3);
+            }
+            pb.closePath();
+            try (Path p = pb.detach();
+                 Path hole = makeCirclePath(cx, cy, 144F);
+                 Path ring = Path.makeCombining(p, hole, PathOp.DIFFERENCE)) {
+                if (ring != null) {
+                    c.drawPath(ring, toothFill);
+                    c.drawPath(ring, toothRim);
+                }
+            }
+        }
+    }
+
     private static void paintWatchBezel(Canvas c) {
-        float cx = 160F, cy = 160F;
+        float cx = 166F, cy = 166F;
         // 外圈暗曜石台阶表环（中央 R < 118 完全透明镂空！）
         try (Paint caseRing = new Paint().setAntiAlias(true).setMode(PaintMode.STROKE).setStrokeWidth(26F)
-                .setShader(Shader.makeLinearGradient(16, 16, 304, 304, CASE_DARK_RAMP, null));
-             Paint outerBrass = brassStroke(8, 8, 312, 312, 3.6F, BRASS_RAMP);
-             Paint midBrass = brassStroke(20, 20, 300, 300, 1.8F, BRASS_RAMP);
-             Paint innerBrass = brassStroke(32, 32, 288, 288, 2.4F, BRASS_RAMP);
-             Paint gongSteel = brassStroke(38, 38, 282, 282, 1.7F, BLUED_STEEL_RAMP);
+                .setShader(Shader.makeLinearGradient(22, 22, 310, 310, CASE_DARK_RAMP, null));
+             Paint outerBrass = brassStroke(14, 14, 318, 318, 3.4F, BRASS_RAMP);
+             Paint midBrass = brassStroke(26, 26, 306, 306, 1.7F, BRASS_RAMP);
+             Paint innerBrass = brassStroke(38, 38, 294, 294, 2.4F, BRASS_RAMP);
+             Paint gongSteel = brassStroke(44, 44, 288, 288, 1.7F, BLUED_STEEL_RAMP);
              Paint chapterTrack = strokePaint(0x66D9A441, 1.0F)) {
             c.drawCircle(cx, cy, 134F, caseRing);
-            c.drawCircle(cx, cy, 148F, outerBrass);
+            c.drawCircle(cx, cy, 149F, outerBrass);
             c.drawCircle(cx, cy, 143F, midBrass);
             c.drawCircle(cx, cy, 121F, innerBrass);
             c.drawCircle(cx, cy, 126F, chapterTrack);
-            // 环绕表壳内壁的烤蓝钢大教堂双音簧（Cathedral Gongs，9 点音锤敲击于此）
-            c.drawArc(43F, 43F, 277F, 277F, 155F, 305F, false, gongSteel);
+            c.drawArc(49F, 49F, 283F, 283F, 155F, 305F, false, gongSteel);
         }
         // 60 枚精密火车轨式分钟分度刻度 + 12 枚主小时菱形时标
         try (Paint minorTick = strokePaint(0x88D9A441, 1.1F);
-             Paint majorTick = brassStroke(24, 24, 296, 296, 2.6F, BRASS_RAMP);
-             Paint jewelGold = brassFill(16, 16, 304, 304, BRASS_RAMP)) {
+             Paint majorTick = brassStroke(30, 30, 302, 302, 2.5F, BRASS_RAMP);
+             Paint jewelGold = brassFill(22, 22, 310, 310, BRASS_RAMP)) {
             for (int i = 0; i < 60; i++) {
                 float a = (float) (i * Math.PI * 2.0 / 60.0 - Math.PI * 0.5);
                 float ca = Mth.cos(a), sa = Mth.sin(a);
@@ -259,21 +293,20 @@ public final class SalonSculptAssets {
                 c.drawLine(cx + ca * r0, cy + sa * r0, cx + ca * r1, cy + sa * r1,
                         hour ? majorTick : minorTick);
                 if (quarter) {
-                    drawDiamondPath(c, cx + ca * 133F, cy + sa * 133F, 5.2F, jewelGold);
+                    drawDiamondPath(c, cx + ca * 133F, cy + sa * 133F, 5.0F, jewelGold);
                 } else if (hour) {
-                    c.drawCircle(cx + ca * 133F, cy + sa * 133F, 2.3F, jewelGold);
+                    c.drawCircle(cx + ca * 133F, cy + sa * 133F, 2.2F, jewelGold);
                 }
             }
         }
-        // 内沿微弱水晶玻璃折光环
         try (Paint crystal = strokePaint(0x38E6F2FF, 2.2F)) {
-            c.drawArc(42F, 42F, 278F, 278F, 200F, 68F, false, crystal);
-            c.drawArc(42F, 42F, 278F, 278F, 22F, 44F, false, crystal);
+            c.drawArc(48F, 48F, 284F, 284F, 200F, 68F, false, crystal);
+            c.drawArc(48F, 48F, 284F, 284F, 22F, 44F, false, crystal);
         }
     }
 
     // ══════════════════════════════════════════════════════════════════
-    // 2. 顶部实体滚花发条表冠与椭圆黄铜怀表吊环
+    // 2. 顶部表冠 / 弧桥 / 三问滑栓 / 音锤 / 止秒拨片 / 月相窗
     // ══════════════════════════════════════════════════════════════════
 
     private static void paintWatchCrown(Canvas c) {
@@ -298,10 +331,6 @@ public final class SalonSculptAssets {
             c.drawRRect(knob, crownRim);
         }
     }
-
-    // ══════════════════════════════════════════════════════════════════
-    // 3. 镂空机芯主夹板桥（Art-Deco 弧桥 + 红宝石轴承）
-    // ══════════════════════════════════════════════════════════════════
 
     private static void paintWatchBridge(Canvas c) {
         float cx = 140F, cy = 140F;
@@ -328,48 +357,14 @@ public final class SalonSculptAssets {
         drawRubyJewel(c, cx, 218F, 4.6F);
     }
 
-    // ══════════════════════════════════════════════════════════════════
-    // 4. 新增复杂机构：合页铰链 / 三问滑栓 / 音锤 / 止秒拨片 / 月相星盘
-    // ══════════════════════════════════════════════════════════════════
-
-    /** 3 点钟猎人怀表三段式滚筒黄铜合页铰链。 */
-    private static void paintWatchHinge(Canvas c) {
-        try (Paint plate = brassFill(4, 6, 38, 68, BRASS_RAMP);
-             Paint darkSlot = new Paint().setAntiAlias(true).setColor(0xCC18121B);
-             Paint rim = strokePaint(0xCCFCE5A6, 1.3F);
-             Paint joint = strokePaint(0xAA47290F, 1.5F)) {
-            // 左右合页基翼
-            c.drawRRect(RRect.makeLTRB(3F, 14F, 17F, 60F, 3F), plate);
-            c.drawRRect(RRect.makeLTRB(25F, 14F, 39F, 60F, 3F), plate);
-            c.drawRRect(RRect.makeLTRB(3F, 14F, 17F, 60F, 3F), rim);
-            c.drawRRect(RRect.makeLTRB(25F, 14F, 39F, 60F, 3F), rim);
-            // 中央三节圆柱销轴筒
-            c.drawRRect(RRect.makeLTRB(13F, 6F, 29F, 68F, 6F), darkSlot);
-            c.drawRRect(RRect.makeLTRB(14F, 8F, 28F, 25F, 4F), plate);
-            c.drawRRect(RRect.makeLTRB(14F, 28F, 28F, 46F, 4F), plate);
-            c.drawRRect(RRect.makeLTRB(14F, 49F, 28F, 66F, 4F), plate);
-            c.drawLine(14F, 26.5F, 28F, 26.5F, joint);
-            c.drawLine(14F, 47.5F, 28F, 47.5F, joint);
-            c.drawRRect(RRect.makeLTRB(14F, 8F, 28F, 66F, 4F), rim);
-        }
-        drawRubyJewel(c, 21F, 37F, 3.6F);
-        drawBluedScrew(c, 10F, 22F, 2.3F);
-        drawBluedScrew(c, 10F, 52F, 2.3F);
-        drawBluedScrew(c, 32F, 22F, 2.3F);
-        drawBluedScrew(c, 32F, 52F, 2.3F);
-    }
-
-    /** 9 点钟「三问报时推杆滑栓」（拉下松手驱动双音锤敲击大教堂音簧）。 */
     private static void paintRepeaterSlide(Canvas c) {
         try (Paint slotBg = new Paint().setAntiAlias(true).setColor(0xDD131018);
              Paint slotRim = brassStroke(8, 4, 30, 80, 1.6F, BRASS_RAMP);
              Paint body = brassFill(4, 14, 28, 70, BRASS_RAMP);
              Paint knurl = strokePaint(0xAA4E2F12, 1.5F);
              Paint hi = strokePaint(0xCCFFF4CE, 1.2F)) {
-            // 暗铜滑轨底座
             c.drawRRect(RRect.makeLTRB(14F, 6F, 29F, 78F, 6F), slotBg);
             c.drawRRect(RRect.makeLTRB(14F, 6F, 29F, 78F, 6F), slotRim);
-            // 凸出表壳的防滑波纹推钮
             RRect knob = RRect.makeLTRB(4F, 18F, 25F, 64F, 7F);
             c.drawRRect(knob, body);
             for (float y = 26F; y <= 56F; y += 5F) {
@@ -380,12 +375,10 @@ public final class SalonSculptAssets {
         drawRubyJewel(c, 14.5F, 41F, 3.4F);
     }
 
-    /** 瑞士三问微缩音锤（围绕中心枢轴摆动，右端圆锤头敲击烤蓝钢音簧）。 */
     private static void paintRepeaterHammer(Canvas c) {
         try (Paint arm = brassFill(4, 6, 52, 30, BRASS_RAMP);
              Paint rim = strokePaint(0xCCFFF5CF, 1.1F);
              Paint tip = brassFill(38, 6, 54, 26, ROSE_GOLD_RAMP)) {
-            // 锤柄（枢轴在中心 28, 18 偏左 18, 18，这里居中方便旋转）
             try (PathBuilder pb = new PathBuilder()) {
                 pb.moveTo(10F, 18F).lineTo(28F, 14F).lineTo(42F, 11F)
                         .lineTo(44F, 21F).lineTo(28F, 22F).lineTo(10F, 21F).closePath();
@@ -394,23 +387,19 @@ public final class SalonSculptAssets {
                     c.drawPath(p, rim);
                 }
             }
-            // 玫瑰金敲击锤头
             c.drawRRect(RRect.makeLTRB(40F, 8F, 52F, 24F, 4F), tip);
             c.drawRRect(RRect.makeLTRB(40F, 8F, 52F, 24F, 4F), rim);
-            // 尾部微配重圆盘
             c.drawCircle(11F, 19.5F, 4.5F, arm);
             c.drawCircle(11F, 19.5F, 4.5F, rim);
         }
         drawBluedScrew(c, 28F, 18F, 3.2F);
     }
 
-    /** 8 点钟「烤蓝钢止秒拨片」（外端微翘指拨头 + 纤长蓝钢止秒顶杆）。 */
     private static void paintHackingLever(Canvas c) {
         try (Paint steel = brassFill(4, 6, 60, 28, BLUED_STEEL_RAMP);
              Paint steelHi = strokePaint(0xCCBEE0FF, 1.1F);
              Paint brassTab = brassFill(4, 8, 22, 26, BRASS_RAMP);
              Paint brassRim = strokePaint(0xCCFCE5A6, 1.1F)) {
-            // 纤长蓝钢止秒杠杆臂（向右伸进表芯顶住摆轮）
             try (PathBuilder pb = new PathBuilder()) {
                 pb.moveTo(16F, 15F).lineTo(58F, 13.5F).lineTo(60F, 17F)
                         .lineTo(58F, 20.5F).lineTo(16F, 19F).closePath();
@@ -419,7 +408,6 @@ public final class SalonSculptAssets {
                     c.drawPath(p, steelHi);
                 }
             }
-            // 外端黄铜指拨小柄
             c.drawRRect(RRect.makeLTRB(4F, 9F, 20F, 25F, 6F), brassTab);
             c.drawRRect(RRect.makeLTRB(4F, 9F, 20F, 25F, 6F), brassRim);
         }
@@ -427,7 +415,6 @@ public final class SalonSculptAssets {
         drawBluedScrew(c, 12F, 17F, 2.2F);
     }
 
-    /** 午夜珐琅月相星象盘（深邃蓝金星盘 + 对称两轮鎏金月亮，绕中心转动）。 */
     private static void paintMoonphaseDisc(Canvas c) {
         float cx = 48F, cy = 48F;
         try (Paint enamel = new Paint().setAntiAlias(true)
@@ -439,18 +426,15 @@ public final class SalonSculptAssets {
              Paint starDim = new Paint().setAntiAlias(true).setColor(0x88B8D8FF)) {
             c.drawCircle(cx, cy, 44F, enamel);
             c.drawCircle(cx, cy, 44F, goldRim);
-            // 上下两轮对称鎏金明月（每转半圈完成一次盈亏周期）
             for (int sign : new int[]{-1, 1}) {
                 float my = cy + sign * 24F;
                 c.drawCircle(cx, my, 12.5F, moonGlow);
                 c.drawCircle(cx, my, 10.2F, moonFill);
-                // 精致月面微纹
                 try (Paint crater = new Paint().setAntiAlias(true).setColor(0x337A4D1D)) {
                     c.drawCircle(cx - 2.6F, my - 2.0F, 2.6F, crater);
                     c.drawCircle(cx + 3.2F, my + 2.4F, 1.9F, crater);
                 }
             }
-            // 星辰微点（分布在左右夜空象限）
             float[][] stars = {
                     {22, 34, 2.6F}, {28, 56, 1.8F}, {18, 48, 2.0F},
                     {74, 38, 2.5F}, {68, 58, 1.9F}, {78, 50, 1.7F},
@@ -462,9 +446,7 @@ public final class SalonSculptAssets {
         }
     }
 
-    /** 经典瑞士双云拱形月相镂空金框遮罩（露出上方月相，底部双云遮住下半圆）。 */
     private static void paintMoonphaseMask(Canvas c) {
-        // 半月外框减去中间经典双云月相视口
         Path outer;
         try (PathBuilder ob = new PathBuilder()) {
             ob.addOval(Rect.makeLTRB(4F, 4F, 100F, 100F));
@@ -509,71 +491,19 @@ public final class SalonSculptAssets {
                 }
             }
         }
-        // 左右双云铆钉金点
         drawRubyJewel(c, 13F, 44F, 2.4F);
         drawRubyJewel(c, 91F, 44F, 2.4F);
     }
 
     // ══════════════════════════════════════════════════════════════════
-    // 5. 真实钟表渐开线镂空齿轮族 & 15 齿棘爪擒纵轮
+    // 3. 表芯齿轮族、陀飞轮、宝玑指针与烤蓝钢双追针
     // ══════════════════════════════════════════════════════════════════
 
     private static void paintPrecisionGear(Canvas c, float size, int teeth, float outerR, float rootR,
                                            float innerRimR, float hubR, int spokes, int[] metalRamp, boolean rubyCenter) {
         float cx = size * 0.5F, cy = size * 0.5F;
-        Path gearOuter;
-        try (PathBuilder pb = new PathBuilder()) {
-            double step = Math.PI * 2.0 / teeth;
-            for (int i = 0; i < teeth; i++) {
-                double a0 = i * step;
-                double a1 = a0 + step * 0.16;
-                double a2 = a0 + step * 0.34;
-                double a3 = a0 + step * 0.52;
-                double a4 = a0 + step * 0.72;
-                float x0 = cx + (float) Math.cos(a0) * rootR;
-                float y0 = cy + (float) Math.sin(a0) * rootR;
-                float x1 = cx + (float) Math.cos(a1) * outerR;
-                float y1 = cy + (float) Math.sin(a1) * outerR;
-                float x2 = cx + (float) Math.cos(a2) * outerR;
-                float y2 = cy + (float) Math.sin(a2) * outerR;
-                float x3 = cx + (float) Math.cos(a3) * rootR;
-                float y3 = cy + (float) Math.sin(a3) * rootR;
-                float x4 = cx + (float) Math.cos(a4) * rootR;
-                float y4 = cy + (float) Math.sin(a4) * rootR;
-                if (i == 0) pb.moveTo(x0, y0);
-                else pb.lineTo(x0, y0);
-                pb.lineTo(x1, y1).lineTo(x2, y2).lineTo(x3, y3).lineTo(x4, y4);
-            }
-            pb.closePath();
-            gearOuter = pb.detach();
-        }
-        Path cutouts;
-        try (PathBuilder cb = new PathBuilder()) {
-            double spokeStep = Math.PI * 2.0 / spokes;
-            float halfSpokeAngle = Math.min(0.16F, 3.2F / Math.max(12F, innerRimR));
-            for (int s = 0; s < spokes; s++) {
-                double aStart = s * spokeStep + halfSpokeAngle;
-                double aEnd = (s + 1) * spokeStep - halfSpokeAngle;
-                if (aEnd <= aStart) continue;
-                int segs = 10;
-                for (int k = 0; k <= segs; k++) {
-                    double a = aStart + (aEnd - aStart) * k / segs;
-                    float px = cx + (float) Math.cos(a) * innerRimR;
-                    float py = cy + (float) Math.sin(a) * innerRimR;
-                    if (k == 0) cb.moveTo(px, py);
-                    else cb.lineTo(px, py);
-                }
-                for (int k = segs; k >= 0; k--) {
-                    double a = aStart + (aEnd - aStart) * k / segs;
-                    float px = cx + (float) Math.cos(a) * hubR;
-                    float py = cy + (float) Math.sin(a) * hubR;
-                    cb.lineTo(px, py);
-                }
-                cb.closePath();
-            }
-            cutouts = cb.detach();
-        }
-
+        Path gearOuter = buildGearOuterPath(cx, cy, teeth, outerR, rootR);
+        Path cutouts = buildSpokeCutoutsPath(cx, cy, innerRimR, hubR, spokes);
         try (Path wheel = Path.makeCombining(gearOuter, cutouts, PathOp.DIFFERENCE)) {
             gearOuter.close();
             cutouts.close();
@@ -597,7 +527,6 @@ public final class SalonSculptAssets {
         }
     }
 
-    /** 瑞士棘爪倾斜齿擒纵轮（15 齿锯齿斜棘）。 */
     private static void paintEscapementWheel(Canvas c) {
         float cx = 46F, cy = 46F;
         int teeth = 15;
@@ -636,10 +565,6 @@ public final class SalonSculptAssets {
         }
         drawRubyJewel(c, cx, cy, 4.8F);
     }
-
-    // ══════════════════════════════════════════════════════════════════
-    // 6. 宝玑三臂陀飞轮旋转笼框与经典宝玑指针
-    // ══════════════════════════════════════════════════════════════════
 
     private static void paintTourbillonCage(Canvas c) {
         float cx = 64F, cy = 64F;
@@ -703,33 +628,104 @@ public final class SalonSculptAssets {
         }
     }
 
-    // ══════════════════════════════════════════════════════════════════
-    // 7. 菜单机械外件：防误触黄铜安全锁盖 / 月牙合盖弹扣 / 制表师寸镜
-    // ══════════════════════════════════════════════════════════════════
-
-    /** 无管理员权限时盖在管理项上的半透明黄铜防误触栅格锁盖。 */
-    private static void paintSafetyGrille(Canvas c) {
-        try (Paint veil = new Paint().setAntiAlias(true).setColor(0x46130E16);
-             Paint rim = brassStroke(4, 3, 128, 33, 1.8F, BRASS_RAMP);
-             Paint bar = strokePaint(0x66C8933B, 1.4F);
-             Paint clasp = brassFill(104, 8, 126, 28, BRASS_RAMP);
-             Paint keyhole = new Paint().setAntiAlias(true).setColor(0xEE18111A)) {
-            RRect box = RRect.makeLTRB(3F, 3F, 129F, 33F, 4F);
-            c.drawRRect(box, veil);
-            for (float x = 14F; x < 104F; x += 14F) {
-                c.drawLine(x, 4F, x - 9F, 32F, bar);
+    /** 烤蓝钢双追针（Rattrapante）：鼠标悬停任意行星功能齿轮时实时弹射瞄准！ */
+    private static void paintRattrapanteHand(Canvas c) {
+        float cx = 12F, cy = 88F;
+        try (Paint shaft = brassStroke(8, 8, 16, 120, 2.2F, BLUED_STEEL_RAMP);
+             Paint tipGold = brassFill(6, 4, 18, 28, BRASS_RAMP);
+             Paint tailRing = brassStroke(7, 104, 17, 118, 1.8F, BLUED_STEEL_RAMP)) {
+            c.drawLine(cx, cy + 20F, cx, cy - 72F, shaft);
+            // 针尖镂空鎏金菱箭
+            try (PathBuilder tip = new PathBuilder()) {
+                tip.moveTo(cx, cy - 82F).lineTo(cx + 4.8F, cy - 68F)
+                        .lineTo(cx, cy - 71.5F).lineTo(cx - 4.8F, cy - 68F).closePath();
+                try (Path p = tip.detach()) {
+                    c.drawPath(p, tipGold);
+                }
             }
-            c.drawRRect(box, rim);
-            // 右侧锁扣与迷你钥匙孔
-            c.drawRRect(RRect.makeLTRB(106F, 8F, 125F, 28F, 4F), clasp);
-            c.drawCircle(115.5F, 16F, 2.8F, keyhole);
-            c.drawRect(Rect.makeLTRB(114.4F, 17F, 116.6F, 23F), keyhole);
+            // 尾部平衡圆环
+            c.drawCircle(cx, cy + 24F, 4.5F, tailRing);
         }
-        drawBluedScrew(c, 8F, 9F, 1.8F);
-        drawBluedScrew(c, 8F, 27F, 1.8F);
+        drawRubyJewel(c, cx, cy, 3.8F);
     }
 
-    /** 右下角「月牙合盖弹扣」（替代普通长方形返回按钮）。 */
+    // ══════════════════════════════════════════════════════════════════
+    // 4. 行星功能齿轮三件套：外啮合齿环 / 劳斯莱斯悬浮轴心盖 / 蓝钢锁死销钉
+    // ══════════════════════════════════════════════════════════════════
+
+    /** 行星功能齿轮外圈旋转齿环（中央镂空给水平静止悬浮轴心盖，露出精雕辐条与外齿！）。 */
+    private static void paintSatelliteGear(Canvas c, int teeth, int spokes, int[] ramp) {
+        float cx = 70F, cy = 70F;
+        Path outer = buildGearOuterPath(cx, cy, teeth, 66F, 57F);
+        Path cutouts = buildSpokeCutoutsPath(cx, cy, 48.5F, 30F, spokes);
+        try (Path wheel = Path.makeCombining(outer, cutouts, PathOp.DIFFERENCE)) {
+            outer.close();
+            cutouts.close();
+            if (wheel != null) {
+                try (Paint fill = brassFill(6, 6, 134, 134, ramp);
+                     Paint rim = strokePaint(0xBBFFF4CE, 1.2F)) {
+                    c.drawPath(wheel, fill);
+                    c.drawPath(wheel, rim);
+                }
+            }
+        }
+        // 外环精细同心车削亮环与齿根微槽
+        try (Paint groove = strokePaint(0x7736200D, 1.3F);
+             Paint innerHi = strokePaint(0x88FFF6D4, 1.0F)) {
+            c.drawCircle(cx, cy, 52.8F, groove);
+            c.drawCircle(cx, cy, 49.0F, innerHi);
+        }
+    }
+
+    /** 劳斯莱斯悬浮式水平静止宝石轴心盖（居中压在旋转齿环上，保障中文名刀刻般清晰不晕眼！）。 */
+    private static void paintSatelliteHubCap(Canvas c) {
+        float cx = 56F, cy = 56F;
+        try (Paint shadow = new Paint().setAntiAlias(true).setColor(0x8807060C);
+             Paint dial = new Paint().setAntiAlias(true)
+                     .setShader(Shader.makeRadialGradient(cx - 8F, cy - 10F, 52F,
+                             new int[]{0xF2241E2E, 0xF416121F, 0xF80D0A14}, new float[]{0F, 0.65F, 1F}));
+             Paint outerBrass = brassStroke(8, 8, 104, 104, 3.0F, BRASS_RAMP);
+             Paint innerHair = strokePaint(0x66D9A441, 1.0F);
+             Paint gloss = strokePaint(0x30FFFFFF, 1.6F)) {
+            c.drawCircle(cx, cy, 49.5F, shadow);
+            c.drawCircle(cx, cy, 46.5F, dial);
+            c.drawCircle(cx, cy, 46.5F, outerBrass);
+            c.drawCircle(cx, cy, 41.0F, innerHair);
+            c.drawArc(16F, 16F, 96F, 96F, 210F, 72F, false, gloss);
+        }
+        // 上下两颗微缩烤蓝钢定位螺钉
+        drawBluedScrew(c, cx, 14.5F, 2.3F);
+        drawBluedScrew(c, cx, 97.5F, 2.3F);
+    }
+
+    /** 无管理权限时楔入行星功能齿轮齿缝的「烤蓝钢机械锁死销钉」（齿牙被真实卡死不转！）。 */
+    private static void paintSatelliteLockPin(Canvas c) {
+        try (Paint pin = brassFill(6, 8, 66, 28, BLUED_STEEL_RAMP);
+             Paint pinHi = strokePaint(0xCCBEE0FF, 1.2F);
+             Paint collar = brassFill(38, 6, 56, 30, BRASS_RAMP);
+             Paint collarRim = strokePaint(0xCCFFF4CE, 1.1F)) {
+            // 左端楔入齿缝的尖楔插销
+            try (PathBuilder pb = new PathBuilder()) {
+                pb.moveTo(4F, 18F).lineTo(22F, 12F).lineTo(54F, 12F)
+                        .lineTo(54F, 24F).lineTo(22F, 24F).closePath();
+                try (Path p = pb.detach()) {
+                    c.drawPath(p, pin);
+                    c.drawPath(p, pinHi);
+                }
+            }
+            // 黄铜定位箍环与外端红宝石警戒拉头
+            c.drawRRect(RRect.makeLTRB(40F, 8F, 54F, 28F, 3F), collar);
+            c.drawRRect(RRect.makeLTRB(40F, 8F, 54F, 28F, 3F), collarRim);
+            c.drawCircle(61F, 18F, 7.5F, collar);
+            c.drawCircle(61F, 18F, 7.5F, collarRim);
+        }
+        drawRubyJewel(c, 61F, 18F, 4.6F);
+    }
+
+    // ══════════════════════════════════════════════════════════════════
+    // 5. 月牙合盖弹扣 & 制表师黄铜寸镜
+    // ══════════════════════════════════════════════════════════════════
+
     private static void paintClaspButton(Canvas c) {
         try (Paint base = new Paint().setAntiAlias(true)
                 .setShader(Shader.makeLinearGradient(4, 4, 180, 32, CASE_DARK_RAMP, null));
@@ -741,7 +737,6 @@ public final class SalonSculptAssets {
             c.drawRRect(shell, base);
             c.drawRRect(shell, outerRim);
             c.drawRRect(RRect.makeLTRB(8F, 7F, 176F, 29F, 11F), innerRim);
-            // 左侧黄铜月牙卡榫压片
             c.drawRRect(RRect.makeLTRB(8F, 7F, 28F, 29F, 10F), latch);
             c.drawLine(14F, 11F, 14F, 25F, knurl);
             c.drawLine(18F, 11F, 18F, 25F, knurl);
@@ -750,7 +745,6 @@ public final class SalonSculptAssets {
         drawRubyJewel(c, 167F, 18F, 3.2F);
     }
 
-    /** 右键「制表师黄铜寸镜」精雕镜圈（中央完全透明，带微米准星刻度与水晶反光）。 */
     private static void paintLoupeRing(Canvas c) {
         float cx = 64F, cy = 64F;
         try (Paint body = new Paint().setAntiAlias(true).setMode(PaintMode.STROKE).setStrokeWidth(9.5F)
@@ -762,7 +756,6 @@ public final class SalonSculptAssets {
             c.drawCircle(cx, cy, 55F, body);
             c.drawCircle(cx, cy, 60F, outerBrass);
             c.drawCircle(cx, cy, 50F, innerBrass);
-            // 精密微米十字准星（避让中心 14px，保持视野清晰）
             c.drawLine(cx - 46F, cy, cx - 14F, cy, reticle);
             c.drawLine(cx + 14F, cy, cx + 46F, cy, reticle);
             c.drawLine(cx, cy - 46F, cx, cy - 14F, reticle);
@@ -773,15 +766,77 @@ public final class SalonSculptAssets {
                 c.drawLine(cx + Mth.cos(a) * r0, cy + Mth.sin(a) * r0,
                         cx + Mth.cos(a) * 49.5F, cy + Mth.sin(a) * 49.5F, reticle);
             }
-            // 水晶镜片折光弧
             c.drawArc(18F, 18F, 110F, 110F, 210F, 55F, false, sheen);
         }
         drawRubyJewel(c, cx, 9F, 2.6F);
     }
 
     // ══════════════════════════════════════════════════════════════════
-    // 通用高光绘图工具
+    // 通用齿轮构造与高光工具
     // ══════════════════════════════════════════════════════════════════
+
+    private static Path buildGearOuterPath(float cx, float cy, int teeth, float outerR, float rootR) {
+        try (PathBuilder pb = new PathBuilder()) {
+            double step = Math.PI * 2.0 / teeth;
+            for (int i = 0; i < teeth; i++) {
+                double a0 = i * step;
+                double a1 = a0 + step * 0.16;
+                double a2 = a0 + step * 0.34;
+                double a3 = a0 + step * 0.52;
+                double a4 = a0 + step * 0.72;
+                float x0 = cx + (float) Math.cos(a0) * rootR;
+                float y0 = cy + (float) Math.sin(a0) * rootR;
+                float x1 = cx + (float) Math.cos(a1) * outerR;
+                float y1 = cy + (float) Math.sin(a1) * outerR;
+                float x2 = cx + (float) Math.cos(a2) * outerR;
+                float y2 = cy + (float) Math.sin(a2) * outerR;
+                float x3 = cx + (float) Math.cos(a3) * rootR;
+                float y3 = cy + (float) Math.sin(a3) * rootR;
+                float x4 = cx + (float) Math.cos(a4) * rootR;
+                float y4 = cy + (float) Math.sin(a4) * rootR;
+                if (i == 0) pb.moveTo(x0, y0);
+                else pb.lineTo(x0, y0);
+                pb.lineTo(x1, y1).lineTo(x2, y2).lineTo(x3, y3).lineTo(x4, y4);
+            }
+            pb.closePath();
+            return pb.detach();
+        }
+    }
+
+    private static Path buildSpokeCutoutsPath(float cx, float cy, float innerRimR, float hubR, int spokes) {
+        try (PathBuilder cb = new PathBuilder()) {
+            double spokeStep = Math.PI * 2.0 / spokes;
+            float halfSpokeAngle = Math.min(0.16F, 3.2F / Math.max(12F, innerRimR));
+            for (int s = 0; s < spokes; s++) {
+                double aStart = s * spokeStep + halfSpokeAngle;
+                double aEnd = (s + 1) * spokeStep - halfSpokeAngle;
+                if (aEnd <= aStart) continue;
+                int segs = 10;
+                for (int k = 0; k <= segs; k++) {
+                    double a = aStart + (aEnd - aStart) * k / segs;
+                    float px = cx + (float) Math.cos(a) * innerRimR;
+                    float py = cy + (float) Math.sin(a) * innerRimR;
+                    if (k == 0) cb.moveTo(px, py);
+                    else cb.lineTo(px, py);
+                }
+                for (int k = segs; k >= 0; k--) {
+                    double a = aStart + (aEnd - aStart) * k / segs;
+                    float px = cx + (float) Math.cos(a) * hubR;
+                    float py = cy + (float) Math.sin(a) * hubR;
+                    cb.lineTo(px, py);
+                }
+                cb.closePath();
+            }
+            return cb.detach();
+        }
+    }
+
+    private static Path makeCirclePath(float cx, float cy, float r) {
+        try (PathBuilder pb = new PathBuilder()) {
+            pb.addCircle(cx, cy, r);
+            return pb.detach();
+        }
+    }
 
     private static void drawRubyJewel(Canvas c, float cx, float cy, float r) {
         try (Paint setting = brassFill(cx - r * 1.4F, cy - r * 1.4F, cx + r * 1.4F, cy + r * 1.4F, BRASS_RAMP);
