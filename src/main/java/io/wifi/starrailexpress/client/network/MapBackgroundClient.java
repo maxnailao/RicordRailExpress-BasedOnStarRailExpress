@@ -2,9 +2,7 @@ package io.wifi.starrailexpress.client.network;
 
 import com.google.common.hash.Hashing;
 import com.mojang.blaze3d.platform.NativeImage;
-import io.github.humbleui.skija.Image;
 import io.wifi.starrailexpress.SRE;
-import io.wifi.starrailexpress.client.gui.endfield.render.skija.MapPainter;
 import io.wifi.starrailexpress.mapbackground.MapBackgroundImage;
 import io.wifi.starrailexpress.mapbackground.MapBackgroundNetwork;
 import io.wifi.starrailexpress.mapbackground.MapBackgroundNetwork.Asset;
@@ -61,7 +59,7 @@ public final class MapBackgroundClient {
     }
 
     private enum Kind {
-        TEXTURE, SHOWCASE, THUMBNAIL
+        TEXTURE, THUMBNAIL
     }
 
     private enum State {
@@ -149,10 +147,6 @@ public final class MapBackgroundClient {
         return (NativeImage) take(asset(mapId), Kind.TEXTURE);
     }
 
-    public static Image takeShowcase(String mapId) {
-        return (Image) take(asset(mapId), Kind.SHOWCASE);
-    }
-
     public static Thumbnail thumbnail(String mapId) {
         Asset asset = asset(mapId);
         if (asset == null) return null;
@@ -184,10 +178,6 @@ public final class MapBackgroundClient {
 
     public static void clearSelection() {
         clear(Kind.TEXTURE);
-    }
-
-    public static void clearShowcase() {
-        clear(Kind.SHOWCASE);
     }
 
     private static void clear(Kind kind) {
@@ -329,7 +319,6 @@ public final class MapBackgroundClient {
             AutoCloseable result = switch (selection.kind) {
                 case THUMBNAIL -> ConfigTexture.toNativeImage(MapBackgroundImage.decodeThumbnail(bytes));
                 case TEXTURE -> ConfigTexture.toNativeImage(MapBackgroundImage.decode(bytes));
-                case SHOWCASE -> MapPainter.prepareBackground(bytes);
             };
             if (result != null && received == null) {
                 updateCache(file, null);
