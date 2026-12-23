@@ -6,111 +6,88 @@ import net.fabricmc.api.Environment;
 import java.util.List;
 
 /**
- * <b>大厅「无限行星齿轮环」声明式菜单注册表</b>。
+ * <b>大厅「午夜天文深井巨轮」零页签无限拓展菜单注册表</b>。
  *
  * <p>
- * 为后续新增按钮与新分类提供零布局改动的拓展能力：
+ * 采用「左弧 4 枚高频主铭翼 + 右弧 2 列无限滚动铭砖矩阵」声明式架构：
  * <ul>
- *     <li>向任意 {@link GearGroupSpec} 追加一条 {@link MenuGearSpec}，当条目超过单屏 6 颗时，
- *     右侧行星齿轨将自动激活链轮滚轮/拖拽滚动与弧形进度齿条，绝不重叠；</li>
- *     <li>新增分类档位时，只需在 {@link #GROUPS} 中追加一组 {@link GearGroupSpec}，
- *     顶部机械变速滑槽将自动按组数均匀排布档位；</li>
- *     <li>通过 {@link GearWidgetKind} 选择内置机械模板（标准齿轮、拨闸开关、跳字红/金标、旗帜/火漆、物理销钉锁死），
- *     无需重复编写独立渲染代码。</li>
+ *     <li>{@link #PRIMARY_ENTRIES}：紧贴巨轮左弧的 4 枚头等高频主入口，按 {@code E} 后零翻页秒点；</li>
+ *     <li>{@link #SECONDARY_ENTRIES}：紧贴巨轮右弧的 2 列弧形精密铭砖矩阵，后续任意新增按钮
+ *     只需在此列表追加一行 {@link MenuEntrySpec}，右弧矩阵即自动顺巨轮弧线无限向下滚动拓展并联动深井齿轮，
+ *     <b>零布局修改、零重算坐标</b>；</li>
+ *     <li>每个入口自带 {@link EntryWidgetKind} 机械微件模板，供右弧铭砖与中央巨轮 4 点活体子盘联动显化。</li>
  * </ul>
  * </p>
  */
 @Environment(EnvType.CLIENT)
 public final class LobbyMenuRegistry {
 
-    /** 行星功能齿轮金属材质（决定 Skija 3× 齿环贴图与齿数传动比）。 */
-    public enum GearMetal {
-        BRASS(20),
-        ROSE_GOLD(18),
-        BLUED_STEEL(16);
-
-        public final int teeth;
-
-        GearMetal(int teeth) {
-            this.teeth = teeth;
-        }
+    /** 入口金属配色倾向（决定边框高光与 4 点活体子盘光韵）。 */
+    public enum MetalTone {
+        BRASS,
+        ROSE_GOLD,
+        BLUED_STEEL
     }
 
-    /** 即插即用机械齿轮模板，决定轴心盖内嵌的专属机械微件。 */
-    public enum GearWidgetKind {
+    /** 即插即用机械微件模板（同时作用于铭牌角标与中央 4 点悬停活体子盘）。 */
+    public enum EntryWidgetKind {
         STANDARD,
-        TOGGLE_TIPS,
+        ROLE_CARD_SEAL,
+        RATE_UP_FLAG,
         MAIL_BADGE,
         EVENT_BADGE,
-        RATE_UP_FLAG,
-        ROLE_CARD_SEAL,
+        TOGGLE_TIPS,
         PARTICIPATION_STATE,
         ADMIN_LOCKED
     }
 
-    /** 单颗行星功能齿轮注册项。 */
-    public record MenuGearSpec(
+    /** 单条大厅菜单入口注册项。 */
+    public record MenuEntrySpec(
             String id,
-            String shortTitle,
-            String fullTitle,
-            GearMetal metal,
-            GearWidgetKind widgetKind
+            String code,
+            String title,
+            String englishTag,
+            MetalTone tone,
+            EntryWidgetKind widgetKind
     ) {
     }
 
-    /** 一个机械变速档位分组（支持任意数量按钮，超过 6 颗自动启用链轮滚动）。 */
-    public record GearGroupSpec(
-            String roman,
-            String shortLabel,
-            String headline,
-            String subtitle,
-            List<MenuGearSpec> items
-    ) {
-    }
+    /** 左弧 4 枚头等高频主铭翼（默认 0 翻页直达）。 */
+    private static final List<MenuEntrySpec> PRIMARY_ENTRIES = List.of(
+            new MenuEntrySpec("role_cards", "01", "职业卡", "ROLE PASS", MetalTone.BRASS, EntryWidgetKind.ROLE_CARD_SEAL),
+            new MenuEntrySpec("warehouse", "02", "典藏仓库", "ARCHIVE VAULT", MetalTone.ROSE_GOLD, EntryWidgetKind.STANDARD),
+            new MenuEntrySpec("shop", "03", "票务商城", "TICKET EMPORIUM", MetalTone.BRASS, EntryWidgetKind.STANDARD),
+            new MenuEntrySpec("lottery", "04", "午夜抽奖", "MIDNIGHT WHEEL", MetalTone.ROSE_GOLD, EntryWidgetKind.STANDARD)
+    );
 
-    private static final List<GearGroupSpec> GROUPS = List.of(
-            new GearGroupSpec("I", "旅途", "I  ·  旅途核心", "VOYAGE ORRERY", List.of(
-                    new MenuGearSpec("role_cards", "职业卡", "职业卡", GearMetal.BRASS, GearWidgetKind.ROLE_CARD_SEAL),
-                    new MenuGearSpec("warehouse", "仓库", "典藏仓库", GearMetal.ROSE_GOLD, GearWidgetKind.STANDARD),
-                    new MenuGearSpec("shop", "商城", "票务商城", GearMetal.BRASS, GearWidgetKind.STANDARD),
-                    new MenuGearSpec("lottery", "抽奖", "午夜抽奖", GearMetal.ROSE_GOLD, GearWidgetKind.STANDARD),
-                    new MenuGearSpec("accessories", "皮肤", "皮肤图鉴", GearMetal.BLUED_STEEL, GearWidgetKind.STANDARD),
-                    new MenuGearSpec("role_rate_up", "概率UP", "概率 UP", GearMetal.BRASS, GearWidgetKind.RATE_UP_FLAG)
-            )),
-            new GearGroupSpec("II", "邮电", "II  ·  邮电与图鉴", "DISPATCH & ATLAS", List.of(
-                    new MenuGearSpec("mail", "邮箱", "列车邮箱", GearMetal.ROSE_GOLD, GearWidgetKind.MAIL_BADGE),
-                    new MenuGearSpec("events", "活动", "巡游活动", GearMetal.BRASS, GearWidgetKind.EVENT_BADGE),
-                    new MenuGearSpec("announcements", "公告", "特快公告", GearMetal.BRASS, GearWidgetKind.STANDARD),
-                    new MenuGearSpec("role_introduce", "图鉴", "职业图鉴", GearMetal.BLUED_STEEL, GearWidgetKind.STANDARD),
-                    new MenuGearSpec("map_rotation", "地图", "地图轮换", GearMetal.BLUED_STEEL, GearWidgetKind.STANDARD)
-            )),
-            new GearGroupSpec("III", "档案", "III  ·  档案与偏好", "DOSSIER & PREFS", List.of(
-                    new MenuGearSpec("player_stats", "战绩", "战绩统计", GearMetal.BLUED_STEEL, GearWidgetKind.STANDARD),
-                    new MenuGearSpec("yuren_tutorial", "教程", "鱼仁の教程！", GearMetal.ROSE_GOLD, GearWidgetKind.STANDARD),
-                    new MenuGearSpec("client_options", "选项", "客户端选项", GearMetal.BRASS, GearWidgetKind.STANDARD),
-                    new MenuGearSpec("gameplay_tips", "提示", "游戏提示", GearMetal.BRASS, GearWidgetKind.TOGGLE_TIPS)
-            )),
-            new GearGroupSpec("IV", "调度", "IV  ·  列车长专线", "CONDUCTOR DECK", List.of(
-                    new MenuGearSpec("game_management", "管理", "游戏管理", GearMetal.ROSE_GOLD, GearWidgetKind.ADMIN_LOCKED),
-                    new MenuGearSpec("role_rotation", "轮换", "职业轮换管理", GearMetal.BLUED_STEEL, GearWidgetKind.ADMIN_LOCKED),
-                    new MenuGearSpec("participation", "参战", "参加 / 退出本局", GearMetal.BRASS, GearWidgetKind.PARTICIPATION_STATE),
-                    new MenuGearSpec("disconnect", "离开", "离开大厅", GearMetal.ROSE_GOLD, GearWidgetKind.STANDARD)
-            ))
+    /**
+     * 右弧 2 列弧形无限滚动铭砖矩阵。
+     * <p>后续新增按钮只需直接在此追加 {@link MenuEntrySpec}，滚轮自动顺巨轮弧线延展，无需任何布局改动。</p>
+     */
+    private static final List<MenuEntrySpec> SECONDARY_ENTRIES = List.of(
+            new MenuEntrySpec("role_rate_up", "05", "概率 UP", "RATE UP", MetalTone.BRASS, EntryWidgetKind.RATE_UP_FLAG),
+            new MenuEntrySpec("mail", "06", "列车邮箱", "MAILBOX", MetalTone.ROSE_GOLD, EntryWidgetKind.MAIL_BADGE),
+            new MenuEntrySpec("events", "07", "巡游活动", "EVENTS", MetalTone.BRASS, EntryWidgetKind.EVENT_BADGE),
+            new MenuEntrySpec("announcements", "08", "特快公告", "BULLETIN", MetalTone.BRASS, EntryWidgetKind.STANDARD),
+            new MenuEntrySpec("accessories", "09", "皮肤图鉴", "SKINS", MetalTone.BLUED_STEEL, EntryWidgetKind.STANDARD),
+            new MenuEntrySpec("role_introduce", "10", "职业图鉴", "CODEX", MetalTone.BLUED_STEEL, EntryWidgetKind.STANDARD),
+            new MenuEntrySpec("map_rotation", "11", "地图轮换", "ROUTES", MetalTone.BLUED_STEEL, EntryWidgetKind.STANDARD),
+            new MenuEntrySpec("yuren_tutorial", "12", "鱼仁教程", "GUIDE", MetalTone.ROSE_GOLD, EntryWidgetKind.STANDARD),
+            new MenuEntrySpec("client_options", "13", "界面选项", "OPTIONS", MetalTone.BRASS, EntryWidgetKind.STANDARD),
+            new MenuEntrySpec("gameplay_tips", "14", "游戏提示", "TIPS SWITCH", MetalTone.BRASS, EntryWidgetKind.TOGGLE_TIPS),
+            new MenuEntrySpec("game_management", "15", "游戏管理", "CONDUCTOR", MetalTone.ROSE_GOLD, EntryWidgetKind.ADMIN_LOCKED),
+            new MenuEntrySpec("role_rotation", "16", "职业轮换", "ROSTER", MetalTone.BLUED_STEEL, EntryWidgetKind.ADMIN_LOCKED),
+            new MenuEntrySpec("participation", "17", "参战队列", "BOARDING", MetalTone.BRASS, EntryWidgetKind.PARTICIPATION_STATE)
     );
 
     private LobbyMenuRegistry() {
     }
 
-    public static List<GearGroupSpec> groups() {
-        return GROUPS;
+    public static List<MenuEntrySpec> primaryEntries() {
+        return PRIMARY_ENTRIES;
     }
 
-    public static int groupCount() {
-        return GROUPS.size();
-    }
-
-    public static GearGroupSpec group(int index) {
-        int clamped = Math.max(0, Math.min(GROUPS.size() - 1, index));
-        return GROUPS.get(clamped);
+    public static List<MenuEntrySpec> secondaryEntries() {
+        return SECONDARY_ENTRIES;
     }
 }
