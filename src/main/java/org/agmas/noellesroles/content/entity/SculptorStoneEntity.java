@@ -56,10 +56,15 @@ public class SculptorStoneEntity extends Entity {
         this.setDeltaMovement(Vec3.ZERO);
     }
 
-    /** 两格高的实体，挡路但不参与推挤。 */
+    /** 保留雕刻工具的选取范围，玩家可以直接穿过石料。 */
     @Override
     public boolean canBeCollidedWith() {
-        return true;
+        return false;
+    }
+
+    @Override
+    public boolean canBeHitByProjectile() {
+        return false;
     }
 
     @Override

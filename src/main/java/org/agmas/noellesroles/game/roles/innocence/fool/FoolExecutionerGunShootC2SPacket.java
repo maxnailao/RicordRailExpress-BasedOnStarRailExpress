@@ -15,6 +15,7 @@
 
 package org.agmas.noellesroles.game.roles.innocence.fool;
 
+import org.agmas.noellesroles.content.entity.SculptorStatueEntity;
 import org.agmas.noellesroles.content.entity.UndeadEntity;
 import io.wifi.starrailexpress.SRE;
 import io.wifi.starrailexpress.cca.SREGameWorldComponent;
@@ -70,6 +71,7 @@ public record FoolExecutionerGunShootC2SPacket(int targetId) implements CustomPa
                     1f + shooter.getRandom().nextFloat() * .1f - .05f);
 
             var aimed = shooter.serverLevel().getEntity(payload.targetId());
+            SculptorStatueEntity.destroyByGun(aimed, shooter, 70);
             if (UndeadEntity.destroyByGun(aimed, shooter, 70)) {
                 shooter.getCooldowns().removeCooldown(mainHandStack.getItem());
             } else {

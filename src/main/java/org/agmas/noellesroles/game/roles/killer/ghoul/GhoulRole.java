@@ -2,9 +2,9 @@ package org.agmas.noellesroles.game.roles.killer.ghoul;
 
 import io.wifi.starrailexpress.api.NormalRole;
 import io.wifi.starrailexpress.cca.SREGameWorldComponent;
+import io.wifi.starrailexpress.cca.SREPlayerShopComponent;
 import io.wifi.starrailexpress.content.entity.PlayerBodyEntity;
 import io.wifi.starrailexpress.content.gui.PlayerBodyEntityContainer;
-import io.wifi.starrailexpress.data.PlayerEconomyManager;
 import io.wifi.starrailexpress.game.GameUtils;
 import io.wifi.starrailexpress.index.TMMItems;
 import net.minecraft.ChatFormatting;
@@ -21,6 +21,7 @@ import net.minecraft.world.inventory.Slot;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
 import org.agmas.noellesroles.component.ModComponents;
+import org.agmas.noellesroles.game.economy.MoneyFlow;
 import org.agmas.noellesroles.init.ModItems;
 import org.agmas.noellesroles.utils.MCItemsUtils;
 
@@ -32,7 +33,7 @@ import java.util.UUID;
  * 技能同殡仪员，可以拾取尸体上的道具
  * - 最多拿取2个物品
  * - 对尸体使用技能后，尸体变为骨架，留下黑色粒子
- * - 获取尸体生前40%的金钱
+ * - 获得相当于死者局内商店余额40%的金币
  * - CD 30秒
  * - 不可拾取：保安盾、画板
  * - 拾取德林加、双截棍、处刑者手枪自动转化为左轮手枪
@@ -96,15 +97,15 @@ public class GhoulRole extends NormalRole {
                     }
                 }
 
-                // 获取尸体生前40%的金钱
+                // 搜尸奖励只按局内商店余额计算，不读写仓库金币。
                 UUID deadPlayerUuid = corpseEntity.getPlayerUuid();
                 if (deadPlayerUuid != null && player instanceof ServerPlayer serverPlayer) {
                     ServerPlayer deadPlayer = serverPlayer.server.getPlayerList().getPlayer(deadPlayerUuid);
                     if (deadPlayer != null) {
-                        int deadPlayerCoins = PlayerEconomyManager.getCoinNum(deadPlayer);
+                        int deadPlayerCoins = SREPlayerShopComponent.KEY.get(deadPlayer).balance;
                         int gainedCoins = (int) (deadPlayerCoins * 0.4);
                         if (gainedCoins > 0) {
-                            PlayerEconomyManager.addCoinNum(serverPlayer, gainedCoins);
+                            SREPlayerShopComponent.KEY.get(serverPlayer).addToBalance(gainedCoins, MoneyFlow.IncomeType.SKILL);
                             serverPlayer.displayClientMessage(
                                     Component.translatable("message.noellesroles.ghoul.coins_gained", gainedCoins)
                                             .withStyle(ChatFormatting.GOLD),

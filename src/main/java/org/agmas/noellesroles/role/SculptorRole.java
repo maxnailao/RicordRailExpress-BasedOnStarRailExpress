@@ -30,7 +30,11 @@ import org.agmas.noellesroles.packet.SculptorCarveOpenS2CPacket;
 import org.agmas.noellesroles.role_data.innocence.SculptorRoleData;
 
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
+import java.util.UUID;
+import java.util.WeakHashMap;
 
 /**
  * 雕刻家（Sculptor）—— 乘客阵营。
@@ -39,11 +43,11 @@ import java.util.List;
  * 职业逻辑集中在本类与 {@link SculptorRoleData}：
  * </p>
  * <ul>
- * <li>自带 3 点耐久的雕刻工具，商店可购买石料（100）和新的雕刻工具（150）；</li>
+ * <li>自带 3 点耐久的雕刻工具，商店可购买石料（175）和新的雕刻工具（150）；</li>
  * <li>盯着一名存活玩家 10 秒记录他的长相（见 RoleData）；</li>
  * <li>把石料放在地上（两格高），手持雕刻工具右键石料，从已记录长相中选择一个，
  * 石料变成该皮肤玩家外观的雕像假人；</li>
- * <li>雕像假人不可摧毁；被刀命中时刀正常掉耐久、不结算击杀奖励，并全服播报；</li>
+ * <li>全场同时最多两个假人，刀击或枪击一次即摧毁，仅通知雕刻者，不结算击杀奖励；</li>
  * <li>每局开始 / 结束时统一清理残留的石料和雕像。</li>
  * </ul>
  *
@@ -55,7 +59,10 @@ import java.util.List;
 public final class SculptorRole extends NormalRole {
 
     /** 石料售价（金币）。 */
-    public static final int STONE_PRICE = 100;
+    public static final int STONE_PRICE = 175;
+    private static final int MAX_STATUES = 2;
+    /** 本局假人 UUID 到雕刻者 UUID 的映射。区块暂时卸载时仍占名额，皮肤来源与雕刻者无关。 */
+    private static final Map<ServerLevel, Map<UUID, UUID>> STATUE_CREATORS = new WeakHashMap<>();
     /** 雕刻工具售价（金币）。 */
     public static final int TOOL_PRICE = 150;
     /** 雕刻交互距离（格）。 */
@@ -96,6 +103,7 @@ public final class SculptorRole extends NormalRole {
         if (level == null) {
             return;
         }
+        STATUE_CREATORS.remove(level);
         List<Entity> toRemove = new ArrayList<>();
         level.getAllEntities().forEach(entity -> {
             if (entity instanceof SculptorStoneEntity || entity instanceof SculptorStatueEntity) {
@@ -107,6 +115,28 @@ public final class SculptorRole extends NormalRole {
                 entity.discard();
             }
         }
+    }
+
+    public static UUID statueCreator(ServerLevel level, UUID statueId) {
+        Map<UUID, UUID> creators = STATUE_CREATORS.get(level);
+        return creators == null ? null : creators.get(statueId);
+    }
+
+    public static void forgetStatue(ServerLevel level, UUID statueId) {
+        Map<UUID, UUID> creators = STATUE_CREATORS.get(level);
+        if (creators != null) {
+            creators.remove(statueId);
+        }
+    }
+
+    private static boolean statueLimitReached(ServerPlayer player) {
+        Map<UUID, UUID> creators = STATUE_CREATORS.get(player.serverLevel());
+        if (creators == null || creators.size() < MAX_STATUES) {
+            return false;
+        }
+        player.displayClientMessage(Component.translatable("message.noellesroles.sculptor.statue_limit", MAX_STATUES)
+                .withStyle(ChatFormatting.RED), true);
+        return true;
     }
 
     // ==================== 身份判断 ====================
@@ -137,7 +167,7 @@ public final class SculptorRole extends NormalRole {
                     true);
             return;
         }
-        if (stone.distanceTo(player) > CARVE_RANGE + 1.0D) {
+        if (stone.distanceTo(player) > CARVE_RANGE + 1.0D || statueLimitReached(player)) {
             return;
         }
         ServerPlayNetworking.send(player, new SculptorCarveOpenS2CPacket(stone.getId()));
@@ -217,6 +247,10 @@ public final class SculptorRole extends NormalRole {
             return;
         }
 
+        // 选人期间其他雕刻家也可能完成雕刻，提交时必须在服务端再次检查。
+        if (statueLimitReached(player)) {
+            return;
+        }
         SculptorRoleData.Appearance appearance = appearances.get(appearanceIndex);
         double x = stone.getX();
         double y = stone.getY();
@@ -237,8 +271,14 @@ public final class SculptorRole extends NormalRole {
         statue.setYHeadRot(yaw);
         // 只写渲染用的主人快照：渲染器按 UUID 找该玩家皮肤，不建立真正的傀儡主从关系
         statue.setOwnerSnapshot(appearance.uuid(), appearance.name());
+        if (!player.serverLevel().addFreshEntity(statue)) {
+            player.displayClientMessage(Component.translatable("message.noellesroles.sculptor.carve_failed")
+                    .withStyle(ChatFormatting.RED), true);
+            return;
+        }
+        STATUE_CREATORS.computeIfAbsent(player.serverLevel(), level -> new HashMap<>())
+                .put(statue.getUUID(), player.getUUID());
         stone.discard();
-        player.serverLevel().addFreshEntity(statue);
 
         // 每次雕刻消耗 1 点工具耐久；耐久归零时工具会直接损坏
         tool.hurtAndBreak(1, player,

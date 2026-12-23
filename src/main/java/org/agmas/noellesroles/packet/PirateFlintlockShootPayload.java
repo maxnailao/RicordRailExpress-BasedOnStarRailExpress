@@ -1,5 +1,6 @@
 package org.agmas.noellesroles.packet;
 
+import org.agmas.noellesroles.content.entity.SculptorStatueEntity;
 import org.agmas.noellesroles.content.entity.UndeadEntity;
 import io.wifi.starrailexpress.cca.SREGameWorldComponent;
 import io.wifi.starrailexpress.game.GameConstants;
@@ -78,6 +79,7 @@ public record PirateFlintlockShootPayload(int target) implements CustomPacketPay
                 drone.shotByGun(player);
             }
 
+            SculptorStatueEntity.destroyByGun(targetEntity, player, range);
             boolean killedUndead = UndeadEntity.destroyByGun(targetEntity, player, range);
 
             // 处理命中玩家

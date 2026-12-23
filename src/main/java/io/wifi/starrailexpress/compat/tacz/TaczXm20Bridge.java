@@ -49,6 +49,7 @@ import net.minecraft.world.item.ItemStack;
 import org.agmas.noellesroles.component.ModComponents;
 import org.agmas.noellesroles.content.block.scene.TrainTargetBlock;
 import org.agmas.noellesroles.content.entity.IllusionDecoyEntity;
+import org.agmas.noellesroles.content.entity.SculptorStatueEntity;
 import org.agmas.noellesroles.content.entity.UndeadEntity;
 import org.agmas.noellesroles.game.roles.killer.ma_chen_xu.SackGhostActions;
 import org.agmas.noellesroles.game.roles.killer.snow_hunter.SnowHunterPlayerComponent;
@@ -374,6 +375,12 @@ final class TaczXm20Bridge {
             if (hitEntity instanceof CipherDroneEntity drone
                     && drone.distanceTo(player) < 200.0
                     && drone.shotByGun(player)) {
+                applyXm20HitCooldown(player, false);
+                event.setCanceled(true);
+                return;
+            }
+
+            if (SculptorStatueEntity.destroyByGun(hitEntity, player, 200)) {
                 applyXm20HitCooldown(player, false);
                 event.setCanceled(true);
                 return;

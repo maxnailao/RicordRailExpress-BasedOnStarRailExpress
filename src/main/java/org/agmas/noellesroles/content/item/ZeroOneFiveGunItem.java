@@ -1,5 +1,6 @@
 package org.agmas.noellesroles.content.item;
 
+import org.agmas.noellesroles.content.entity.SculptorStatueEntity;
 import org.agmas.noellesroles.content.entity.UndeadEntity;
 import org.agmas.noellesroles.game.roles.neutral.roulette_devil.RouletteDevilRole;
 
@@ -221,7 +222,9 @@ public class ZeroOneFiveGunItem extends SkinableItem {
         spawnBulletTrail(shooter, hitPos);
         
         // 如果目标仍然存活且在范围内，造成击杀
-        if (target instanceof UndeadEntity undead) {
+        if (target instanceof SculptorStatueEntity statue) {
+            statue.playerHurt(shooter, GameConstants.DeathReasons.PUPPETEER_GUN);
+        } else if (target instanceof UndeadEntity undead) {
             undead.shotByGun(shooter);
         } else if (target instanceof ServerPlayer victim && GameUtils.isPlayerAliveAndSurvival(victim)) {
             double distSq = shooter.distanceToSqr(victim);
@@ -329,7 +332,7 @@ public class ZeroOneFiveGunItem extends SkinableItem {
         HitResult hitResult = getGunTarget(shooter);
         if (hitResult instanceof EntityHitResult entityHitResult) {
             Entity entity = entityHitResult.getEntity();
-            if (UndeadEntity.isGunTarget(entity)) return entity;
+            if (entity instanceof SculptorStatueEntity || UndeadEntity.isGunTarget(entity)) return entity;
             if (entity instanceof ServerPlayer target && GameUtils.isPlayerAliveAndSurvival(target)) {
                 return target;
             }

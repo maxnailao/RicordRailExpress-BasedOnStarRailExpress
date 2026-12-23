@@ -1,5 +1,7 @@
 package org.agmas.noellesroles.content.entity;
 
+import io.wifi.starrailexpress.cca.SREGameWorldComponent;
+import io.wifi.starrailexpress.content.item.KnifeItem;
 import io.wifi.starrailexpress.game.GameConstants;
 import io.wifi.starrailexpress.game.KillerKnifeDurability;
 import net.fabricmc.fabric.api.networking.v1.ServerPlayNetworking;
@@ -9,42 +11,20 @@ import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.damagesource.DamageSource;
+import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.Level;
 
 import org.agmas.noellesroles.packet.BroadcastMessageS2CPacket;
+import org.agmas.noellesroles.role.SculptorRole;
 
 import java.util.UUID;
 
 /**
- * 雕刻家雕出来的「雕像假人」。
- *
- * <p>
- * 继承 {@link PuppeteerBodyEntity} 是为了直接复用「假玩家尸体」的既有能力：
- * </p>
- * <ul>
- * <li>玩家模型 + 玩家皮肤（渲染器按 {@code OWNER_UUID} 解析皮肤）；</li>
- * <li>刀目标检测（{@code PuppeteerBodyKnifeTargetMixin}）与刀命中包处理
- * （{@code PuppeteerBodyKnifePayloadMixin}）已经包含 {@code PuppeteerBodyEntity}；</li>
- * <li>玩家会与它发生碰撞，看起来就是一具站立的假人。</li>
- * </ul>
- *
- * <p>
- * 但这里把「被刀命中就死亡 / 通知傀儡师」改写成只播报、不死亡：
- * </p>
- * <ul>
- * <li>不会掉血、不会倒下、不会被任何伤害摧毁；</li>
- * <li>被刀命中时刀正常消耗耐久、进入刀冷却；</li>
- * <li>全服播报「玩家 xxx 用刀 击中了 雕像假人」；</li>
- * <li>不结算击杀奖励（它不是玩家）。</li>
- * </ul>
- *
- * <p>
- * 残局清理由 {@code SculptorRole.registerEvents()} 在开局 / 局末统一 discard；
- * 石料与雕像也都在 {@code EntityClearUtils#clearAllEntities} 的清理范围内。
- * </p>
+ * 雕像假人复用傀儡的外观和武器命中判定。皮肤 UUID 仅供渲染，受击消息只发给雕刻者。
+ * 一次有效刀击或枪击即移除假人，不进入玩家死亡或傀儡本体的结算流程。
  */
 public class SculptorStatueEntity extends PuppeteerBodyEntity {
 
@@ -75,14 +55,11 @@ public class SculptorStatueEntity extends PuppeteerBodyEntity {
 
     @Override
     public void tick() {
-        if (!this.level().isClientSide) {
-            // 局末 / 大厅里残留的雕像自动消失；区块卸载后再加载时也会在这里清掉
-            io.wifi.starrailexpress.cca.SREGameWorldComponent game =
-                    io.wifi.starrailexpress.cca.SREGameWorldComponent.KEY.get(this.level());
-            if (game == null || !game.isRunning()) {
-                this.discard();
-                return;
-            }
+        if (level() instanceof ServerLevel level && (!SREGameWorldComponent.KEY.get(level).isRunning()
+                || SculptorRole.statueCreator(level, getUUID()) == null)) {
+            // 上一局卸载的区块可能在本局才重新加载。
+            discard();
+            return;
         }
         super.tick();
         if (!this.level().isClientSide) {
@@ -91,66 +68,71 @@ public class SculptorStatueEntity extends PuppeteerBodyEntity {
         }
     }
 
-    /**
-     * 刀命中入口：只播报、不死亡。
-     *
-     * <p>
-     * {@code PuppeteerBodyKnifePayloadMixin} 对傀儡本体调用时传入的是
-     * {@link GameConstants.DeathReasons#PUPPETEER_KNIFE}，枪 / 爆炸则传其他死因。
-     * 这里只在刀类死因时播报并消耗刀的耐久，其余伤害静默无效。
-     * </p>
-     */
+    @Override
+    public void remove(RemovalReason reason) {
+        if (reason.shouldDestroy() && level() instanceof ServerLevel level) {
+            SculptorRole.forgetStatue(level, getUUID());
+        }
+        super.remove(reason);
+    }
+
+    /** 独立枪械在各自的射击流程中处理弹药和冷却，这里只判定射程与假人命中。 */
+    public static boolean destroyByGun(Entity target, Player shooter, double range) {
+        return target instanceof SculptorStatueEntity statue && statue.distanceToSqr(shooter) <= range * range
+                && statue.playerHurt(shooter, GameConstants.DeathReasons.PUPPETEER_GUN);
+    }
+
     @Override
     public boolean playerHurt(Player attacker, ResourceLocation deathReason) {
-        if (this.level().isClientSide || attacker == null) {
+        if (!(level() instanceof ServerLevel level) || isRemoved() || attacker == null
+                || attacker.level() != level || deathReason == null) {
             return false;
         }
-        boolean knifeHit = deathReason != null
-                && (GameConstants.DeathReasons.KNIFE.equals(deathReason)
-                        || GameConstants.DeathReasons.PUPPETEER_KNIFE.equals(deathReason)
-                        || deathReason.getPath().contains("knife")
-                        || deathReason.getPath().contains("cutlass"));
-        if (!knifeHit) {
-            return false;
+        String path = deathReason.getPath();
+        boolean gunHit = GameConstants.DeathReasons.PUPPETEER_GUN.equals(deathReason)
+                || GameConstants.DeathReasons.GUN_SHOT.equals(deathReason) || path.equals("gun_puppeteer_body");
+        if (!gunHit) {
+            if (!path.contains("knife") && !path.contains("cutlass")) {
+                return false;
+            }
+            // 飞刀发射后攻击者可能已切换物品。
+            if (!GameConstants.DeathReasons.THROWING_KNIFE.equals(deathReason) && !consumeKnifeUse(attacker)) {
+                return false;
+            }
         }
 
-        ItemStack knife = attacker.getMainHandItem();
-        boolean durabilityKnife = KillerKnifeDurability.isDurabilityModeEnabled(this.level())
-                && KillerKnifeDurability.isMarkedKnife(knife);
-        if (durabilityKnife && KillerKnifeDurability.isDepleted(knife)) {
-            attacker.displayClientMessage(
-                    Component.translatable("message.sre.knife.depleted")
-                            .withStyle(ChatFormatting.DARK_RED),
-                    true);
-            return false;
-        }
-
-        broadcastKnifeHit(attacker);
-
-        if (durabilityKnife && attacker instanceof ServerPlayer serverPlayer
-                && KillerKnifeDurability.consumeOne(knife, serverPlayer)) {
-            attacker.displayClientMessage(
-                    Component.translatable("message.sre.knife.broken")
-                            .withStyle(ChatFormatting.DARK_RED),
-                    true);
+        UUID creator = SculptorRole.statueCreator(level, getUUID());
+        discard();
+        if (creator != null && level.getPlayerByUUID(creator) instanceof ServerPlayer sculptor
+                && SculptorRole.isSculptor(sculptor)) {
+            Component message = Component.translatable(gunHit ? "message.noellesroles.sculptor.statue_shot"
+                    : "message.noellesroles.sculptor.statue_hit", attacker.getDisplayName());
+            ServerPlayNetworking.send(sculptor, new BroadcastMessageS2CPacket(message));
         }
         return true;
     }
 
-    private void broadcastKnifeHit(Player attacker) {
-        if (!(this.level() instanceof ServerLevel serverLevel) || serverLevel.getServer() == null) {
-            return;
+    private boolean consumeKnifeUse(Player attacker) {
+        ItemStack knife = attacker.getMainHandItem();
+        if (!(knife.getItem() instanceof KnifeItem) || attacker.getCooldowns().isOnCooldown(knife.getItem())) {
+            return false;
         }
-        Component message = Component.translatable("message.noellesroles.sculptor.statue_hit",
-                attacker.getDisplayName());
-        // 走模组的事件播报栏（BroadcasterHud），而不是聊天栏系统消息
-        BroadcastMessageS2CPacket packet = new BroadcastMessageS2CPacket(message);
-        for (ServerPlayer player : serverLevel.players()) {
-            ServerPlayNetworking.send(player, packet);
+        if (!KillerKnifeDurability.isDurabilityModeEnabled(level()) || !KillerKnifeDurability.isMarkedKnife(knife)) {
+            return true;
         }
+        if (KillerKnifeDurability.isDepleted(knife)) {
+            attacker.displayClientMessage(Component.translatable("message.sre.knife.depleted")
+                    .withStyle(ChatFormatting.DARK_RED), true);
+            return false;
+        }
+        if (attacker instanceof ServerPlayer serverPlayer && KillerKnifeDurability.consumeOne(knife, serverPlayer)) {
+            attacker.displayClientMessage(Component.translatable("message.sre.knife.broken")
+                    .withStyle(ChatFormatting.DARK_RED), true);
+        }
+        return true;
     }
 
-    /** 雕像不会被任何直接伤害摧毁（刀命中走 playerHurt 的专用分支）。 */
+    /** 武器命中走专用流程，其他伤害不生效。 */
     @Override
     public boolean hurt(DamageSource source, float amount) {
         return false;
@@ -163,7 +145,7 @@ public class SculptorStatueEntity extends PuppeteerBodyEntity {
 
     @Override
     public void kill() {
-        // 雕像不会被 /kill 或任何外部逻辑直接抹除，只能由局末清理 discard
+        // 仅通过武器命中和对局清理移除
     }
 
     @Override
