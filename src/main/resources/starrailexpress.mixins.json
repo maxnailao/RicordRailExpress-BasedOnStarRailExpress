@@ -157,6 +157,7 @@
     "compat.sodium_extra.SodiumExtraDisableOptionMixin",
     "compat.sodium_extra.SodiumExtraLoadedMixin",
     "compat.tacz.TaczKeyMappingConflictMixin",
+    "compat.tacz.TaczRsh12GunshotMixin",
     "compat.carpet.FixClientReturnCrash",
     "entity.player.LocalPlayerMixin",
     "gui.ScreenDrawableGetMixin",

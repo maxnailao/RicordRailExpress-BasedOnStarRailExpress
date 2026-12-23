@@ -39,6 +39,8 @@ import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.BlockHitResult;
 import net.minecraft.world.phys.Vec3;
 import org.agmas.noellesroles.Noellesroles;
+import org.agmas.noellesroles.content.entity.SculptorStatueEntity;
+import io.wifi.starrailexpress.game.GameConstants;
 import org.agmas.noellesroles.init.ModItems;
 import org.agmas.noellesroles.init.NRSounds;
 
@@ -210,6 +212,13 @@ public class ShortShotgunItem extends Item implements HeldLikeBat, TrainWeapon {
                             target.hurt(player.damageSources().playerAttack(player), 1.0F);
                             // 沿射击方向击退（knockback 内部取反，故传入 -aim）
                             target.knockback(0.5F, -aim.x, -aim.z);
+                        }
+                    }
+                    // 内外两段扇形均能命中假人。
+                    for (SculptorStatueEntity statue : world.getEntitiesOfClass(SculptorStatueEntity.class, tileBox)) {
+                        if (!processed.contains(statue.getId()) && canSeeTarget(world, player, statue)) {
+                            processed.add(statue.getId());
+                            statue.playerHurt(player, GameConstants.DeathReasons.PUPPETEER_GUN);
                         }
                     }
                     // 密客无人机：致命扇形内命中即击落（击退扇形内不额外处理）

@@ -1,5 +1,6 @@
 package org.agmas.noellesroles.packet;
 
+import org.agmas.noellesroles.content.entity.SculptorStatueEntity;
 import org.agmas.noellesroles.content.entity.UndeadEntity;
 import io.wifi.starrailexpress.cca.SREGameWorldComponent;
 import io.wifi.starrailexpress.game.GameConstants;
@@ -74,6 +75,7 @@ public record BanditRevolverShootPayload(int target) implements CustomPacketPayl
                     drone.shotByGun(player);
                 }
 
+                SculptorStatueEntity.destroyByGun(var6, player, 30);
                 boolean killedUndead = UndeadEntity.destroyByGun(var6, player, 30);
 
                 if (var6 instanceof Player target && target.distanceTo(player) < 30.0F) {

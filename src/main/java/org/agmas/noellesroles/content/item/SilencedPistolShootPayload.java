@@ -1,5 +1,6 @@
 package org.agmas.noellesroles.content.item;
 
+import org.agmas.noellesroles.content.entity.SculptorStatueEntity;
 import org.agmas.noellesroles.content.entity.UndeadEntity;
 import io.wifi.starrailexpress.SRE;
 import io.wifi.starrailexpress.cca.SREGameWorldComponent;
@@ -85,6 +86,7 @@ public record SilencedPistolShootPayload(Action action, int targetId) implements
             }
 
             Entity targetEntity = player.serverLevel().getEntity(targetId);
+            SculptorStatueEntity.destroyByGun(targetEntity, player, SilencedPistolItem.RANGE);
             boolean killedUndead = UndeadEntity.destroyByGun(targetEntity, player, SilencedPistolItem.RANGE);
             if (!killedUndead && !player.isCreative()) {
                 player.getCooldowns().addCooldown(mainHandStack.getItem(), 8 * 20);
