@@ -64,8 +64,14 @@ public final class SolariFlapBoard {
 
     /** 绘制上下黄铜导轨和独立翻牌，分格边界与主菜单等宽点击区对齐。 */
     public void render(GuiGraphics g, Font font, int x, int y, int width, int height, float alpha) {
+        render(g, font, x, y, width, height, alpha, 0, 0);
+    }
+
+    /** 支持在外部 Pose 平移（如鸣笛震动）下将裁剪矩形精准对齐到屏幕坐标系。 */
+    public void render(GuiGraphics g, Font font, int x, int y, int width, int height,
+                       float alpha, int scissorOffsetX, int scissorOffsetY) {
         // 原版文字会把极低的透明度当作没有传入透明度，导致淡入首帧闪白。
-        if (alpha < 0.02F || width <= 0 || height < 18 || cells.length == 0) return;
+        if (alpha < 0.03F || width <= 0 || height < 18 || cells.length == 0) return;
         int bottom = y + height;
         g.fill(x, y, x + width, bottom, SRETheme.withAlpha(SRETheme.OBSIDIAN_DEEP, alpha));
         g.fill(x, y, x + width, y + 1, SRETheme.withAlpha(SRETheme.GOLD_DIM, alpha));
@@ -103,10 +109,12 @@ public final class SolariFlapBoard {
                 boolean folding = p < 0.5F;
                 float stretch = Math.abs(Mth.cos(p * Mth.PI));
                 int edge = hinge + Math.round((folding ? top - hinge : end - hinge) * stretch);
-                drawLeaf(g, font, value, face, right, top, folding ? edge : hinge, hinge, 1F, alpha);
-                drawLeaf(g, font, old, face, right, folding ? hinge : edge, end, hinge, 1F, alpha);
+                drawLeaf(g, font, value, face, right, top, folding ? edge : hinge, hinge, 1F, alpha,
+                        scissorOffsetX, scissorOffsetY);
+                drawLeaf(g, font, old, face, right, folding ? hinge : edge, end, hinge, 1F, alpha,
+                        scissorOffsetX, scissorOffsetY);
                 drawLeaf(g, font, folding ? old : value, face, right, Math.min(edge, hinge),
-                        Math.max(edge, hinge), hinge, stretch, alpha);
+                        Math.max(edge, hinge), hinge, stretch, alpha, scissorOffsetX, scissorOffsetY);
                 float flash = Math.max(0F, 1F - Math.abs(p - 0.5F) * 7F);
                 if (flash > 0F) {
                     g.fill(face, hinge - 1, right, hinge + 1, SRETheme.withAlpha(SRETheme.GILT, alpha * flash * 0.65F));
@@ -131,10 +139,12 @@ public final class SolariFlapBoard {
     }
 
     private static void drawLeaf(GuiGraphics g, Font font, String text, int left, int right,
-                                 int top, int bottom, int hinge, float stretch, float alpha) {
+                                 int top, int bottom, int hinge, float stretch, float alpha,
+                                 int scissorOffsetX, int scissorOffsetY) {
         if (bottom <= top) return;
         metal(g, left, top, right, bottom, hinge, alpha);
-        g.enableScissor(left, top, right, bottom);
+        g.enableScissor(left + scissorOffsetX, top + scissorOffsetY,
+                right + scissorOffsetX, bottom + scissorOffsetY);
         g.pose().pushPose();
         try {
             // 缩放原点固定在铰链，裁剪框留在缩放前的屏幕坐标系。
