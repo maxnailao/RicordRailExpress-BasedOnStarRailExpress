@@ -2,6 +2,8 @@ package io.wifi.starrailexpress.client.gui.screen;
 
 import io.wifi.starrailexpress.backpack.BackpackState;
 import io.wifi.starrailexpress.client.data.ClientPlayerDataCache;
+import io.wifi.starrailexpress.client.ui.SRETheme;
+import io.wifi.starrailexpress.client.ui.UiSurface;
 import io.wifi.starrailexpress.progression.ProgressionState;
 import io.wifi.starrailexpress.progression.ProgressionState.FactionCardType;
 import net.minecraft.client.Minecraft;
@@ -114,7 +116,7 @@ public class ProgressionPassScreen extends Screen {
                     init();
                 }).accentBar(ModernButton.AccentSide.TOP)
                         .bounds(panelX + 24, tabY, tabW, 20)
-                        .accentColor(activeTab == 0 ? 0xFF3AA6FF : 0xFF2B3A55)
+                        .accentColor(activeTab == 0 ? SRETheme.GILT : SRETheme.BORDER)
                         .build());
         addRenderableWidget(
                 ModernButton.builder(Component.translatable("sre.pass.weekly"), btn -> {
@@ -122,7 +124,7 @@ public class ProgressionPassScreen extends Screen {
                     init();
                 }).accentBar(ModernButton.AccentSide.TOP)
                         .bounds(panelX + 24 + tabW + 8, tabY, tabW, 20)
-                        .accentColor(activeTab == 1 ? 0xFFFFD060 : 0xFF2B3A55)
+                        .accentColor(activeTab == 1 ? SRETheme.GOLD : SRETheme.BORDER)
                         .build());
         addRenderableWidget(
                 ModernButton.builder(Component.translatable("sre.pass.permanent"), btn -> {
@@ -130,13 +132,13 @@ public class ProgressionPassScreen extends Screen {
                     init();
                 }).accentBar(ModernButton.AccentSide.TOP)
                         .bounds(panelX + 24 + (tabW + 8) * 2, tabY, tabW, 20)
-                        .accentColor(activeTab == 2 ? 0xFFA98BFF : 0xFF2B3A55)
+                        .accentColor(activeTab == 2 ? SRETheme.AMBER : SRETheme.BORDER)
                         .build());
 
         // ---- 分页按钮 ----
         int pgY = questAreaY + questAreaH + 4;
         addRenderableWidget(
-                ModernButton.builder(Component.literal("◀"), btn -> {
+                ModernButton.builder(Component.literal("<"), btn -> {
                     if (activeTab == 0)
                         dailyPage = Math.max(0, dailyPage - 1);
                     else if (activeTab == 1)
@@ -144,9 +146,9 @@ public class ProgressionPassScreen extends Screen {
                     else
                         permanentPage = Math.max(0, permanentPage - 1);
                 }).accentBar(ModernButton.AccentSide.LEFT).bounds(panelX + panelW / 2 - 60, pgY, 48, 20)
-                        .accentColor(0xFF2B3A55).build());
+                        .accentColor(SRETheme.BORDER).build());
         addRenderableWidget(
-                ModernButton.builder(Component.literal("▶"), btn -> {
+                ModernButton.builder(Component.literal(">"), btn -> {
                     int total = activeTab == 0 ? progression.getActiveDailyQuests().size()
                             : activeTab == 1 ? progression.getActiveWeeklyQuests().size()
                                     : progression.getActivePermanentQuests().size();
@@ -158,7 +160,7 @@ public class ProgressionPassScreen extends Screen {
                     else
                         permanentPage = Math.min(pages - 1, permanentPage + 1);
                 }).accentBar(ModernButton.AccentSide.RIGHT).bounds(panelX + panelW / 2 + 12, pgY, 48, 20)
-                        .accentColor(0xFF2B3A55).build());
+                        .accentColor(SRETheme.BORDER).build());
 
         // ---- 阵营卡按钮 ----
         int bottomY = panelY + panelH - 38;
@@ -231,13 +233,13 @@ public class ProgressionPassScreen extends Screen {
         super.render(g, mouseX, mouseY, partialTick);
 
         // ---- 标题栏 ----
-        g.drawString(font, Component.translatable("sre.pass.name"), panelX + 24, panelY + 20,
-                applyAlpha(0xFFF4F7FF, animAlpha), false);
+        g.drawString(font, Component.translatable("sre.pass.name"), panelX + 24, panelY + 18,
+                applyAlpha(SRETheme.TITLE, animAlpha), true);
         g.drawString(font, "Lv." + progression.level
                 + "  "
                 + Component.translatable("sre.pass.exp_progress", progression.experience,
                         progression.getExperienceForNextLevel()).getString(),
-                panelX + 24, panelY + 34, applyAlpha(0xFF92B6E5, animAlpha), false);
+                panelX + 24, panelY + 33, applyAlpha(SRETheme.MUTED, animAlpha), false);
 
         // ---- 统计卡片 ----
         renderSummaryCards(g, panelX + 24, panelY + HDR_H);
@@ -256,7 +258,7 @@ public class ProgressionPassScreen extends Screen {
         }
         if (quests.isEmpty()) {
             g.drawString(font, Component.translatable("sre.no_quest"), panelX + 24 + 16, questAreaY + 16,
-                    applyAlpha(0xFF6A7D99, animAlpha), false);
+                    applyAlpha(SRETheme.MUTED, animAlpha), false);
         }
 
         // ---- 分页页码标签 ----
@@ -264,30 +266,19 @@ public class ProgressionPassScreen extends Screen {
         String pgLabel = (curPage + 1) + " / " + totalPages;
         int pgY = questAreaY + questAreaH + 4;
         g.drawString(font, pgLabel, panelX + panelW / 2 - font.width(pgLabel) / 2, pgY + 6,
-                applyAlpha(0xFF9BBAD4, animAlpha), false);
+                applyAlpha(SRETheme.GILT, animAlpha), false);
 
         // ---- 底部信息 ----
         int infoY = panelY + panelH - 62;
-        // 不保存这一项所以删了
-        // String activeCard = true
-        // ? Component.translatable("sre.pass.not_active").getString()
-        // : Component.translatable("sre.pass.faction." +
-        // progression.getActiveFactionCard().questKey,
-        // Component.translatable(progression.getActiveFactionCard().displayName)).getString();
-        // g.drawString(font, Component.translatable("sre.pass.active_card",
-        // activeCard).getString(), panelX + 24, infoY,
-        // applyAlpha(0xFFF7D791, animAlpha), false);
-
         long dailyRem = Math.max(0L, progression.lastQuestRefreshTime
                 + 24L * 60L * 60L * 1000L - System.currentTimeMillis());
         long weeklyRem = Math.max(0L, progression.lastWeeklyRefreshTime
                 + 7L * 24L * 60L * 60L * 1000L - System.currentTimeMillis());
         g.drawString(font, Component.translatable("sre.pass.daily_refresh", formatDuration(dailyRem)).getString(),
-                panelX + 24, infoY + 14, applyAlpha(0xFF86A3C5, animAlpha), false);
+                panelX + 24, infoY + 12, applyAlpha(SRETheme.MUTED, animAlpha), false);
         g.drawString(font, Component.translatable("sre.pass.weekly_refresh", formatDuration(weeklyRem)).getString(),
-                panelX + panelW / 2 + 8, infoY + 14, applyAlpha(0xFFB09FFF, animAlpha), false);
+                panelX + panelW / 2 + 8, infoY + 12, applyAlpha(SRETheme.GOLD_DIM, animAlpha), false);
 
-        // 对组件层加一个淡入/淡出遮罩，打开时从黑渐显，关闭时渐隐到黑。
         int overlayAlpha = 255 - animAlpha;
         if (overlayAlpha > 0) {
             g.fill(0, 0, width, height, (overlayAlpha << 24));
@@ -297,19 +288,15 @@ public class ProgressionPassScreen extends Screen {
     @Override
     public void renderBackground(GuiGraphics g, int mouseX, int mouseY, float partialTick) {
         float animVisibility = getAnimationVisibility();
-
         int animAlpha = Math.max(0, Math.min(255, (int) (animVisibility * 255.0f)));
 
-        // ---- 面板背景 ----
-        g.fillGradient(0, 0, width, height, applyAlpha(0xE0080C14, animAlpha), applyAlpha(0xF0121B2E, animAlpha));
-        g.fill(panelX, panelY, panelX + panelW, panelY + panelH, applyAlpha(0xD20C1018, animAlpha));
-        g.fill(panelX + 14, panelY + 14, panelX + panelW - 14, panelY + 16, applyAlpha(0xFF3AA6FF, animAlpha));
-        g.fill(panelX + 14, panelY + panelH - 14, panelX + panelW - 14, panelY + panelH - 12,
-                applyAlpha(0x6648D3FF, animAlpha));
-        renderProgressBar(g, panelX + 24, panelY + 52, panelW - 48, 10, animAlpha);
-        // ---- 任务列表背景 ----
-        g.fill(panelX + 24, questAreaY, panelX + panelW - 24, questAreaY + questAreaH,
-                applyAlpha(activeTab == 0 ? 0x8A111827 : 0x8A11211F, animAlpha));
+        UiSurface.backdrop(g, width, height);
+        UiSurface.obsidianPanel(g, panelX, panelY, panelW, panelH, SRETheme.GOLD, animVisibility);
+        UiSurface.brassRailDivider(g, panelX + 20, panelY + 46, panelW - 40, SRETheme.GOLD, animVisibility * 0.75F);
+        renderProgressBar(g, panelX + 24, panelY + 53, panelW - 48, 9, animAlpha);
+        UiSurface.card(g, panelX + 24, questAreaY, panelW - 48, questAreaH,
+                SRETheme.withAlpha(SRETheme.OBSIDIAN_DEEP, 0.76F * animVisibility),
+                SRETheme.withAlpha(SRETheme.BORDER, 0.75F * animVisibility), UiSurface.RADIUS_ROW);
     }
 
     // =========================================================================
@@ -317,59 +304,54 @@ public class ProgressionPassScreen extends Screen {
     // =========================================================================
 
     private void renderProgressBar(GuiGraphics g, int x, int y, int width, int height, int animAlpha) {
-        g.fill(x, y, x + width, y + height, applyAlpha(0x55334955, animAlpha));
-        int filled = (int) (width * (progression.experience
-                / (float) Math.max(1, progression.getExperienceForNextLevel())));
-        g.fill(x, y, x + filled, y + height, applyAlpha(0xFF47C1FF, animAlpha));
-        g.fill(x + filled, y, x + Math.min(width, filled + 20), y + height, applyAlpha(0xAA9BE2FF, animAlpha));
+        float ratio = progression.experience / (float) Math.max(1, progression.getExperienceForNextLevel());
+        UiSurface.progressRail(g, x, y, width, height, ratio, SRETheme.GOLD);
     }
 
     private void renderSummaryCards(GuiGraphics g, int startX, int y) {
         int cardW = (panelW - 72) / 3;
-        renderSummaryCard(g, startX, y, cardW, Component.translatable("sre.pass.total_exp").getString(),
-                String.valueOf(progression.totalExperience), 0xFF61D0FF);
-        renderSummaryCard(g, startX + cardW + 12, y, cardW, Component.translatable("sre.pass.coin_reward").getString(),
-                String.valueOf(progression.claimedCoinRewards), 0xFFFFD166);
-        renderSummaryCard(g, startX + cardW * 2 + 24, y, cardW,
-                Component.translatable("sre.pass.loot_count").getString(),
-                String.valueOf(progression.claimedLootRewards), 0xFFCDB4FF);
-    }
-
-    private void renderSummaryCard(GuiGraphics g, int x, int y, int w, String label, String value, int accent) {
-        g.fill(x, y, x + w, y + 36, 0xA5161D2C);
-        g.fill(x, y, x + 4, y + 36, accent);
-        g.drawString(font, label, x + 10, y + 6, 0xFF90A5C1, false);
-        g.drawString(font, value, x + 10, y + 18, 0xFFF5FAFF, false);
+        UiSurface.statPlaque(g, font, startX, y, cardW, 36,
+                Component.translatable("sre.pass.total_exp"),
+                String.valueOf(progression.totalExperience), SRETheme.GOLD);
+        UiSurface.statPlaque(g, font, startX + cardW + 12, y, cardW, 36,
+                Component.translatable("sre.pass.coin_reward"),
+                String.valueOf(progression.claimedCoinRewards), SRETheme.AMBER);
+        UiSurface.statPlaque(g, font, startX + cardW * 2 + 24, y, cardW, 36,
+                Component.translatable("sre.pass.loot_count"),
+                String.valueOf(progression.claimedLootRewards), SRETheme.GILT);
     }
 
     private void renderQuestRow(GuiGraphics g, int questX, int rowY, int questW,
             ProgressionState.PassQuest quest, int animAlpha) {
-        int innerX = questX + 12;
-        int innerW = questW - 24;
-        g.fill(innerX, rowY, innerX + innerW, rowY + ROW_H, applyAlpha(0x66192135, animAlpha));
+        int innerX = questX + 10;
+        int innerW = questW - 20;
+        int accent = quest.rewarded ? SRETheme.GREEN : SRETheme.GOLD;
+        UiSurface.card(g, innerX, rowY, innerW, ROW_H, SRETheme.CARD_BG,
+                quest.rewarded ? SRETheme.withAlpha(SRETheme.GREEN, 0.72F) : SRETheme.CARD_BORDER,
+                UiSurface.RADIUS_ROW);
+        g.fill(innerX + 1, rowY + 3, innerX + 3, rowY + ROW_H - 3, applyAlpha(accent, animAlpha));
 
-        // 右列：进度比 + 进度条（宽度自适应）
+        // 右列：进度比 + 黄铜进度轨
         int barW = Math.min(160, Math.max(50, innerW / 3));
-        int barX = innerX + innerW - barW - 8;
+        int barX = innerX + innerW - barW - 10;
         String frac = quest.progress + "/" + quest.target;
         int fracW = font.width(frac);
-        g.drawString(font, frac, barX - fracW - 6, rowY + 3, applyAlpha(0xFFE8EEF8, animAlpha), false);
-        g.fill(barX, rowY + 14, barX + barW, rowY + 19, applyAlpha(0x55384A66, animAlpha));
-        int barFilled = (int) (barW * (quest.progress / (float) Math.max(1, quest.target)));
-        g.fill(barX, rowY + 14, barX + barFilled, rowY + 19,
-                applyAlpha(quest.rewarded ? 0xFF3DE4A8 : 0xFF59A9FF, animAlpha));
+        g.drawString(font, frac, barX - fracW - 8, rowY + 14, applyAlpha(SRETheme.IVORY, animAlpha), false);
+        float ratio = quest.progress / (float) Math.max(1, quest.target);
+        UiSurface.progressRail(g, barX, rowY + 15, barW, 6, ratio, accent);
 
-        // 左列：标题 / 描述 / 奖励（紧凑格式）
-        int titleColor = quest.rewarded ? 0xFF7CFFC0 : 0xFFF3F7FF;
-        g.drawString(font, quest.title, innerX + 8, rowY + 3, applyAlpha(titleColor, animAlpha), false);
-        g.drawString(font, quest.description, innerX + 8, rowY + 13, applyAlpha(0xFF8FA7C4, animAlpha), false);
+        // 左列：标题 / 描述 / 奖励
+        int maxTextW = Math.max(60, barX - fracW - innerX - 24);
+        int titleColor = quest.rewarded ? SRETheme.GREEN : SRETheme.IVORY;
+        g.drawString(font, font.plainSubstrByWidth(quest.title, maxTextW), innerX + 10, rowY + 3, applyAlpha(titleColor, animAlpha), false);
+        g.drawString(font, font.plainSubstrByWidth(quest.description, maxTextW), innerX + 10, rowY + 14, applyAlpha(SRETheme.MUTED, animAlpha), false);
         String rwd = "+" + quest.rewardExperience + "exp  +" + quest.rewardCoins + "g"
                 + (quest.rewardLoot > 0 ? "  +" + quest.rewardLoot + "L" : "")
                 + (quest.rewardCard != FactionCardType.NONE
                         ? "  " + Component.translatable("sre.pass.faction." + quest.rewardCard.questKey,
                                 Component.translatable(quest.rewardCard.displayName)).getString()
                         : "");
-        g.drawString(font, rwd, innerX + 8, rowY + 23, applyAlpha(0xFFF7D27A, animAlpha), false);
+        g.drawString(font, font.plainSubstrByWidth(rwd, maxTextW), innerX + 10, rowY + 25, applyAlpha(SRETheme.GILT, animAlpha), false);
     }
 
     // =========================================================================

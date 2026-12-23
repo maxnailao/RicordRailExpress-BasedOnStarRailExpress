@@ -15,18 +15,23 @@
 
 package io.wifi.starrailexpress.content.vote.client;
 
+import com.mojang.blaze3d.vertex.BufferBuilder;
 import com.mojang.blaze3d.vertex.PoseStack;
-import com.mojang.math.Axis;
-import net.minecraft.ChatFormatting;
+import io.wifi.starrailexpress.client.gui.screen.mapui.MapUiGraphics;
+import io.wifi.starrailexpress.client.ui.SRETheme;
+import io.wifi.starrailexpress.client.ui.UiSurface;
+import net.exmo.sre.loading.CinemaUiBridge;
 import net.minecraft.client.gui.Font;
 import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.network.chat.Component;
 import net.minecraft.util.Mth;
-import io.wifi.starrailexpress.client.gui.screen.mapui.MapUiGraphics;
-import io.wifi.starrailexpress.client.ui.SRETheme;
-import io.wifi.starrailexpress.client.ui.UiSurface;
+import org.joml.Matrix4f;
 
-/** Shared visual frame for the mode/map voting journey. */
+/**
+ * <b>月夜列车 · Art-Deco 站台调度流程顶栏与共享剧场底幕</b>。
+ *
+ * <p>保留既有全部公开常量与方法签名，同时将顶栏升级为星轨铁路节点轨道与实时走针怀表倒计时。</p>
+ */
 public final class VoteFlowFrame {
     public static final int BG_TOP = SRETheme.SCREEN_TOP;
     public static final int BG_BOTTOM = SRETheme.SCREEN_BOTTOM;
@@ -40,44 +45,99 @@ public final class VoteFlowFrame {
     public static final int BLUE = SRETheme.BLUE;
     public static final int RED = SRETheme.RED;
 
-    private VoteFlowFrame() {}
+    private VoteFlowFrame() {
+    }
 
+    /** 午夜车站剧场底幕：深邃曜石夜空 + 穹顶暖琥珀月华 + 星轨细环 + 微光尘粒 + 影院暗角。 */
     public static void renderBackground(GuiGraphics g, int width, int height) {
-        UiSurface.backdrop(g, width, height);
-        int horizon = Math.max(44, height / 5);
-        g.fillGradient(0, horizon, width, height,
-                SRETheme.withAlpha(SRETheme.SURFACE_TOP, 0x00), SRETheme.withAlpha(SRETheme.BLACK, 0x55));
-        // 整屏只留这一处运动：沿地平线扫过的黄铜光点（同屏脉冲不超过 2 处）
-        float time = (System.currentTimeMillis() % 30_000L) / 1000.0F;
-        int signalX = Math.round((time * 32.0F) % Math.max(1, width + 120)) - 60;
-        for (int radius = 30; radius >= 6; radius -= 6) {
-            int glow = Math.max(2, 15 - radius / 3);
-            g.fill(signalX - radius, horizon - radius / 3, signalX + radius, horizon + radius / 3,
-                    withAlpha(GOLD, glow));
+        if (width <= 0 || height <= 0) {
+            return;
         }
+        g.fillGradient(0, 0, width, height, 0xFF0B0D16, 0xFF06070C);
+
+        float t = CinemaUiBridge.motionEnabled() ? CinemaUiBridge.continuousSeconds() : 0.0F;
+        // 顶部车站玻璃穹顶暖琥珀微光
+        CinemaUiBridge.fillRadialGlow(g, width * 0.62F, height * 0.14F, width * 0.44F, height * 0.36F,
+                0x2CD9A441, 0x00D9A441, true);
+        // 左侧地平微蓝月华
+        CinemaUiBridge.fillRadialGlow(g, width * 0.16F, height * 0.72F, width * 0.36F, height * 0.30F,
+                0x1A5A88B8, 0x005A88B8, true);
+
+        // 精致车站星盘底纹与水平铜轨
+        BufferBuilder buf = CinemaUiBridge.beginQuads(g);
+        Matrix4f m = g.pose().last().pose();
+        float cx = width * 0.72F;
+        float cy = height * 0.50F;
+        float r1 = Math.min(width, height) * 0.28F;
+        float r2 = Math.min(width, height) * 0.46F;
+        CinemaUiBridge.putRing(buf, m, cx, cy, r1 - 0.8F, r1, 0x18F3CF83, 64);
+        CinemaUiBridge.putRing(buf, m, cx, cy, r2 - 0.8F, r2, 0x10D9A441, 76);
+
+        // 缓慢漂移的午夜金尘微粒
+        for (int i = 0; i < 24; i++) {
+            float seed = i * 0.6180339F;
+            float phase = (t * (0.045F + (i % 5) * 0.012F) + seed * 11.3F) % 1.0F;
+            float px = ((seed * 19.7F + phase * 0.18F) % 1.0F) * width;
+            float py = ((seed * 13.1F + Mth.sin(t * 0.6F + i) * 0.018F) % 1.0F) * height;
+            float pr = 1.0F + (i % 3) * 0.55F;
+            CinemaUiBridge.putDiamond(buf, m, px, py, pr,
+                    SRETheme.withAlpha(i % 2 == 0 ? SRETheme.GILT : 0xFFE6ECF8, 0.16F + (i % 4) * 0.07F));
+        }
+        CinemaUiBridge.finishBatch(buf, true);
+
+        CinemaUiBridge.drawCinemaVignette(g, width, height, 0.78F);
     }
 
     public static Bounds layout(int width, int height) {
-        int w = Math.min(Math.max(1, width - 24), Mth.clamp((int) (width * 0.90F), 430, 960));
-        int h = Math.min(Math.max(1, height - 24), Mth.clamp((int) (height * 0.86F), 250, 520));
+        int w = Math.min(Math.max(1, width - 24), Mth.clamp((int) (width * 0.90F), 430, 980));
+        int h = Math.min(Math.max(1, height - 20), Mth.clamp((int) (height * 0.88F), 250, 540));
         return new Bounds((width - w) / 2, (height - h) / 2, w, h);
     }
 
+    /** 兼容既有 6 参签名，默认最大刻度 30 秒，调用方如有准确总时长可用 7 参重载。 */
     public static void renderProgress(GuiGraphics g, Font font, Bounds b, int activeStep, String modeLabel,
-            int seconds) {
-        int y = b.y + 8;
-        int left = b.x + 8;
-        int right = b.x + b.w - 8;
-        int segment = (right - left) / 3;
-        g.fill(left, y + 23, right, y + 24, SRETheme.withAlpha(SRETheme.CARD_BORDER, 0x40));
+                                      int seconds) {
+        renderProgress(g, font, b, activeStep, modeLabel, seconds, 30);
+    }
+
+    /**
+     * Art-Deco 铁路站点进度顶栏 + 右侧实时走针复古怀表倒计时。
+     */
+    public static void renderProgress(GuiGraphics g, Font font, Bounds b, int activeStep, String modeLabel,
+                                      int seconds, int maxSeconds) {
+        int y = b.y + 6;
+        int left = b.x + 10;
+        int watchReserve = seconds >= 0 ? 52 : 10;
+        int right = b.x + b.w - watchReserve;
+        int trackSpan = Math.max(120, right - left);
+        int railY = y + 24;
+
+        // 连续双轨暗铜底线
+        g.fill(left, railY, right, railY + 1, 0x448B6B3B);
+        g.fill(left, railY + 2, right, railY + 3, 0x225A452E);
+
+        int segment = trackSpan / 3;
+        // 已推进的鎏金进度轨
+        int litEnd = activeStep >= 2 ? right : Math.min(right, left + (activeStep + 1) * segment - 18);
+        g.fillGradient(left, railY, litEnd, railY + 2, SRETheme.GOLD, SRETheme.GILT);
+
         for (int i = 0; i < 3; i++) {
             int x = left + i * segment;
             boolean done = i < activeStep;
             boolean active = i == activeStep;
-            int color = done || active ? GOLD : MUTED;
-            g.drawString(font, "0" + (i + 1), x, y + 3, done || active ? GOLD_DIM : MUTED, false);
-            if (done || active) g.fill(x, y + 23, x + segment - 10, y + 24, color);
-            if (active) g.fill(x, y + 22, x + 4, y + 26, GOLD);
+            int nodeX = x + 6;
+
+            if (active) {
+                CinemaUiBridge.fillRadialGlow(g, nodeX, railY + 1, 22.0F, 12.0F,
+                        0x44F3CF83, 0x00F3CF83, true);
+            }
+            CinemaUiBridge.drawDiamond(g, nodeX, railY + 1, active ? 4 : 3,
+                    active ? SRETheme.GILT : (done ? SRETheme.GOLD : SRETheme.BRONZE));
+
+            String indexNum = "0" + (i + 1);
+            g.drawString(font, indexNum, x, y + 4,
+                    active ? SRETheme.GILT : (done ? SRETheme.GOLD_DIM : SRETheme.MUTED), false);
+
             Component label = switch (i) {
                 case 0 -> Component.translatable("gui.sre.vote_flow.mode");
                 case 1 -> Component.translatable("gui.sre.vote_flow.map");
@@ -86,23 +146,27 @@ public final class VoteFlowFrame {
             if (i == 0 && modeLabel != null && !modeLabel.isBlank() && activeStep > 0) {
                 label = Component.literal(modeLabel);
             }
-            g.drawString(font, MapUiGraphics.clip(font, label.getString(), segment - 30), x + 20, y + 3,
-                    active ? TEXT : color, false);
+            int labelColor = active ? SRETheme.IVORY : (done ? SRETheme.GOLD : SRETheme.MUTED);
+            g.drawString(font, MapUiGraphics.clip(font, label.getString(), Math.max(24, segment - 28)),
+                    x + 18, y + 4, labelColor, false);
         }
+
+        // 右侧复古黄铜实时走针怀表倒计时
         if (seconds >= 0) {
-            Component timer = Component.translatable("gui.sre.vote_flow.time", seconds)
-                    .withStyle(ChatFormatting.BOLD);
-            int color = seconds <= 10 ? RED : BLUE;
-            g.drawString(font, timer, right - font.width(timer), b.y + 40, color, false);
+            int watchSize = b.h < 300 ? 36 : 42;
+            float watchCx = b.x + b.w - watchSize * 0.5F - 6.0F;
+            float watchCy = b.y + watchSize * 0.5F + 2.0F;
+            UiSurface.drawPocketWatch(g, font, watchCx, watchCy, watchSize,
+                    seconds, Math.max(maxSeconds, Math.max(15, seconds)), 1.0F);
         }
     }
 
     public static void panel(GuiGraphics g, int x, int y, int w, int h, int alpha) {
-        UiSurface.card(g, x, y, w, h, withAlpha(PANEL_TOP, alpha), withAlpha(BORDER, alpha));
+        UiSurface.obsidianPanel(g, x, y, w, h, SRETheme.GOLD, Mth.clamp(alpha / 255.0F, 0.0F, 1.0F));
     }
 
     public static void scaledCentered(GuiGraphics g, Font font, Component text, float centerX, float y,
-            float scale, int color) {
+                                      float scale, int color) {
         PoseStack pose = g.pose();
         pose.pushPose();
         pose.translate(centerX, y, 0.0F);
@@ -117,10 +181,9 @@ public final class VoteFlowFrame {
     }
 
     public static float ease(float value) {
-        float t = Mth.clamp(value, 0.0F, 1.0F);
-        float f = 1.0F - t;
-        return 1.0F - f * f * f;
+        return SRETheme.easeOutCubic(value);
     }
 
-    public record Bounds(int x, int y, int w, int h) {}
+    public record Bounds(int x, int y, int w, int h) {
+    }
 }

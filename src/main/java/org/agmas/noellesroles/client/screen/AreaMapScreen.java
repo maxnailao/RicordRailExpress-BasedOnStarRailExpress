@@ -16,6 +16,7 @@
 package org.agmas.noellesroles.client.screen;
 
 import io.wifi.starrailexpress.client.ui.SRETheme;
+import io.wifi.starrailexpress.client.ui.UiSurface;
 import com.mojang.blaze3d.vertex.PoseStack;
 import com.mojang.math.Axis;
 import io.wifi.utils.client.betterrender.FakeGuiGraphics;
@@ -130,15 +131,13 @@ public class AreaMapScreen extends Screen {
 
     @Override
     public void renderBackground(GuiGraphics g, int mouseX, int mouseY, float partialTick) {
-        g.fillGradient(0, 0, width, height, BG_TOP, BG_BOTTOM);
-        // 画布面板
+        UiSurface.backdrop(g, width, height);
+        // 画布面板（保留中性深蓝灰底色，避免透明地图边缘染脏）
         g.fill(canvasX0, canvasY0, canvasX1, canvasY1, MAP_BACKGROUND);
         g.renderOutline(canvasX0, canvasY0, canvasX1 - canvasX0, canvasY1 - canvasY0, BORDER);
         g.fill(canvasX0 + 1, canvasY0 + 1, canvasX1 - 1, canvasY0 + 2, SRETheme.withAlpha(SRETheme.BRASS_BRIGHT, 0x33));
-        // 右侧面板
-        g.fillGradient(sideX0, sideY0, sideX1, sideY1, PANEL_TOP, PANEL_BOTTOM);
-        g.renderOutline(sideX0, sideY0, sideX1 - sideX0, sideY1 - sideY0, BORDER);
-        g.fill(sideX0 + 1, sideY0 + 1, sideX1 - 1, sideY0 + 2, SRETheme.withAlpha(SRETheme.BRASS_BRIGHT, 0x33));
+        // 右侧曜石黄铜面板
+        UiSurface.obsidianPanel(g, sideX0, sideY0, sideX1 - sideX0, sideY1 - sideY0, SRETheme.GOLD, 1.0F);
     }
 
     @Override
@@ -386,19 +385,15 @@ public class AreaMapScreen extends Screen {
             int trackH = listH;
             int thumbH = Math.max(18, (int) (trackH * (listH / (double) contentH)));
             int thumbY = catListY0 + (int) ((trackH - thumbH) * (catScroll / maxScroll));
-            g.fill(sideX1 - 4, catListY0, sideX1 - 2, catListY1, SRETheme.withAlpha(SRETheme.BRASS_BRIGHT, 0x22));
-            g.fill(sideX1 - 4, thumbY, sideX1 - 2, thumbY + thumbH, GOLD);
+            UiSurface.scrollbar(g, sideX1 - 6, catListY0, trackH, thumbY, thumbH, false);
         }
     }
 
     private void drawToggleButton(GuiGraphics g, int x, int y, int w, int h, Component label,
             boolean active, int mouseX, int mouseY) {
         boolean hover = isInRect(mouseX, mouseY, x, y, w, h);
-        int bg = active ? blendColors(SRETheme.SURFACE_TOP_SOFT, SRETheme.GOLD_DIM, 0.32f)
-                : hover ? 0x33FFFFFF : 0x22000000;
-        g.fill(x, y, x + w, y + h, bg);
-        g.renderOutline(x, y, w, h, active || hover ? GOLD : SRETheme.CARD_BORDER);
-        g.drawCenteredString(font, label, x + w / 2, y + (h - 8) / 2, active ? TEXT : MUTED);
+        UiSurface.controlCard(g, x, y, w, h, hover ? 0.9F : 0.0F, active, true, SRETheme.GOLD, 1.0F);
+        g.drawCenteredString(font, label, x + w / 2, y + (h - 8) / 2, active ? SRETheme.TITLE : (hover ? TEXT : MUTED));
     }
 
     // ==================== 交互 ====================

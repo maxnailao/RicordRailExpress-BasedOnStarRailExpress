@@ -1,6 +1,8 @@
 package io.wifi.starrailexpress.client.gui.screen;
 
 import io.wifi.starrailexpress.cca.SREPlayerSkinsComponent;
+import io.wifi.starrailexpress.client.ui.SRETheme;
+import io.wifi.starrailexpress.client.ui.UiSurface;
 import io.wifi.starrailexpress.index.TMMItems;
 import io.wifi.starrailexpress.network.UpdateNameTagSelectedPayload;
 import io.wifi.starrailexpress.network.UpdateSkinSelectedPayload;
@@ -73,14 +75,14 @@ public class SkinManagementScreen extends Screen {
     // 当前选中的帽子皮肤
     private String selectedHat = "default";
 
-    // 颜色定义
-    private static final int BACKGROUND_COLOR_TOP = 0xFF1A1A2E;
-    private static final int BACKGROUND_COLOR_BOTTOM = 0xFF16213E;
-    private static final int PANEL_COLOR = 0x90303030;
+    // 颜色定义（月夜列车 · 曜石黄铜体系）
+    private static final int BACKGROUND_COLOR_TOP = SRETheme.SCREEN_TOP;
+    private static final int BACKGROUND_COLOR_BOTTOM = SRETheme.SCREEN_BOTTOM;
+    private static final int PANEL_COLOR = SRETheme.SURFACE_TOP;
     private static final int MODEL_SCALE_DIVISOR = 3;
     private static final int MIN_CATEGORY_WIDTH = 52;
-    private static final int NAME_TAG_COLOR = 0xFFF5DFA8;
-    private static final int NAME_TAG_HINT_COLOR = 0xFF9FAABC;
+    private static final int NAME_TAG_COLOR = SRETheme.GILT;
+    private static final int NAME_TAG_HINT_COLOR = SRETheme.MUTED;
 
     // 右侧面板布局
     private int rightPanelX;
@@ -171,11 +173,11 @@ public class SkinManagementScreen extends Screen {
 
         addRenderableWidget(new SimplePanel(
                 titleX, marginTop, titleWidth, titleHeight,
-                PANEL_COLOR, 0xFF555555));
+                PANEL_COLOR, SRETheme.GOLD));
 
         addRenderableWidget(new CenteredText(
                 titleX + titleWidth / 2, marginTop + titleHeight / 2,
-                this.title, 0xFFFFFFFF));
+                this.title, SRETheme.TITLE));
     }
 
     private void initCategoryArea(int listX, int listWidth, int listTop, int categoryHeight, int categoryMarginT) {
@@ -466,18 +468,7 @@ public class SkinManagementScreen extends Screen {
 
     @Override
     public void renderBackground(GuiGraphics graphics, int mouseX, int mouseY, float partialTick) {
-        graphics.fillGradient(0, 0, width, height,
-                BACKGROUND_COLOR_TOP, BACKGROUND_COLOR_BOTTOM);
-
-        long time = System.currentTimeMillis();
-        for (int i = 0; i < 20; i++) {
-            float x = (float) ((time * 0.2 + i * 50) % width);
-            float y = (float) ((Math.sin(time * 0.001 + i) * 30 + height / 2) % height);
-            float size = 1 + (float) Math.sin(time * 0.002 + i);
-            int alpha = (int) (50 + 100 * Math.sin(time * 0.0005 + i));
-            int starColor = (alpha << 24) | 0xFFFFFF;
-            graphics.fill((int) x, (int) y, (int) (x + size), (int) (y + size), starColor);
-        }
+        UiSurface.backdrop(graphics, width, height);
     }
 
     private void renderPlayerPreview(GuiGraphics guiGraphics, int mouseX, int mouseY) {
@@ -659,48 +650,28 @@ public class SkinManagementScreen extends Screen {
 
         @Override
         public void renderWidget(GuiGraphics graphics, int mouseX, int mouseY, float partialTick) {
-            int backgroundColor, borderColor;
-            if (selected) {
-                backgroundColor = 0x8040AA40;
-                borderColor     = 0xFF00FF00;
-            } else if (isHoveredOrFocused()) {
-                backgroundColor = 0x804488CC;
-                borderColor     = 0xFF6688CC;
-            } else {
-                backgroundColor = 0x80404040;
-                borderColor     = 0xFF555555;
-            }
+            boolean hovered = isHoveredOrFocused();
+            UiSurface.controlCard(graphics, getX(), getY(), width, height,
+                    hovered ? 0.9F : 0.0F, selected, this.active, SRETheme.GOLD, this.alpha);
 
-            // Background
-            graphics.fill(getX(), getY(), getX() + width, getY() + height, backgroundColor);
-            // Border
-            graphics.fill(getX(),             getY(),              getX() + width,     getY() + 2,              borderColor);
-            graphics.fill(getX(),             getY() + height - 2, getX() + width,     getY() + height,         borderColor);
-            graphics.fill(getX(),             getY(),              getX() + 2,          getY() + height,         borderColor);
-            graphics.fill(getX() + width - 2, getY(),              getX() + width,     getY() + height,         borderColor);
+            var font = Minecraft.getInstance().font;
+            int textColor = selected ? SRETheme.GILT : (hovered ? SRETheme.IVORY : SRETheme.MUTED);
 
-            var font    = Minecraft.getInstance().font;
-            int textColor = selected ? 0xFF00FF00 : (isHoveredOrFocused() ? 0xFFFFFFFF : 0xFFCCCCCC);
-
-            // FIX: Centre the icon+label block as a unit, instead of anchoring from text centre.
-            // Layout: [icon 16px] [gap 3px] [text]  — all centred horizontally in the button.
-            int iconSize    = 16;
+            int iconSize = 16;
             int iconTextGap = 3;
-            int textWidth   = font.width(label);
-            int totalW      = iconSize + iconTextGap + textWidth;
-            // If content is wider than button, fall back to icon-only
+            int textWidth = font.width(label);
+            int totalW = iconSize + iconTextGap + textWidth;
             boolean showText = totalW + 4 <= width;
 
-            int contentW    = showText ? totalW : iconSize;
-            // FIX: vertical centre — icon is 16px tall, text baseline is ~8px from top of 8px text
-            int iconY  = getY() + (height - iconSize) / 2;
-            int textY  = getY() + (height - 8) / 2;
+            int contentW = showText ? totalW : iconSize;
+            int iconY = getY() + (height - iconSize) / 2;
+            int textY = getY() + (height - 8) / 2;
             int startX = getX() + (width - contentW) / 2;
 
             graphics.renderFakeItem(item, startX, iconY);
 
             if (showText) {
-                graphics.drawString(font, label, startX + iconSize + iconTextGap, textY, textColor);
+                graphics.drawString(font, label, startX + iconSize + iconTextGap, textY, textColor, false);
             }
         }
     }
@@ -719,11 +690,7 @@ public class SkinManagementScreen extends Screen {
 
         @Override
         public void renderWidget(GuiGraphics graphics, int mouseX, int mouseY, float partialTick) {
-            graphics.fill(getX(), getY(), getX() + width, getY() + height, backgroundColor);
-            graphics.fill(getX(), getY(),              getX() + width, getY() + 1,          borderColor);
-            graphics.fill(getX(), getY() + height - 1, getX() + width, getY() + height,     borderColor);
-            graphics.fill(getX(), getY(),              getX() + 1,      getY() + height,     borderColor);
-            graphics.fill(getX() + width - 1, getY(), getX() + width,  getY() + height,     borderColor);
+            UiSurface.obsidianPanel(graphics, getX(), getY(), width, height, SRETheme.GOLD, 1.0F);
         }
 
         @Override
@@ -773,11 +740,11 @@ public class SkinManagementScreen extends Screen {
 
         @Override
         public void renderWidget(GuiGraphics graphics, int mouseX, int mouseY, float partialTick) {
-            graphics.fill(getX(), getY(), getX() + width, getY() + height, 0x80404040);
+            UiSurface.card(graphics, getX(), getY(), width, height, SRETheme.CARD_BG, SRETheme.BORDER, UiSurface.RADIUS_ROW);
             graphics.renderFakeItem(item, getX() + 5, getY() + (height - 16) / 2);
             var font = Minecraft.getInstance().font;
             graphics.drawString(font, getMessage(),
-                    getX() + 25, getY() + (height - 8) / 2, 0xFFFFFF, false);
+                    getX() + 25, getY() + (height - 8) / 2, SRETheme.IVORY, false);
         }
 
         @Override

@@ -1,16 +1,16 @@
 package org.agmas.noellesroles.client.widget;
 
 import io.wifi.starrailexpress.api.SRERole;
+import io.wifi.starrailexpress.client.ui.RoleFlagRenderer;
+import io.wifi.starrailexpress.client.ui.SRETheme;
+import io.wifi.starrailexpress.client.ui.UiSurface;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.Font;
 import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.client.gui.components.Button;
-import net.minecraft.client.renderer.RenderType;
 import net.minecraft.network.chat.Component;
 import org.agmas.noellesroles.client.screen.RecorderScreen;
 import org.agmas.noellesroles.utils.RoleUtils;
-
-import java.awt.*;
 
 public class RecorderRoleWidget extends Button {
 
@@ -37,51 +37,26 @@ public class RecorderRoleWidget extends Button {
     @Override
     protected void renderWidget(GuiGraphics context, int mouseX, int mouseY, float delta) {
         Font textRenderer = Minecraft.getInstance().font;
+        int accent = (role != null && role.color() != 0) ? (0xFF000000 | (role.color() & 0x00FFFFFF)) : SRETheme.GOLD;
+        UiSurface.controlCard(context, getX(), getY(), buttonWidth, buttonHeight,
+                this.isHovered() ? 0.9F : 0.0F, false, this.active, accent, 1.0F);
+        context.fill(getX() + 1, getY() + 1, getX() + 3, getY() + buttonHeight - 1, accent);
 
-        // 获取角色颜色
-        Color roleColor = new Color(role.color());
-
-        // 背景颜色 - 使用角色颜色的暗化版本
-        int bgAlpha = this.isHovered() ? 200 : 150;
-        Color bgColor = new Color(
-                Math.max(0, roleColor.getRed() / 3),
-                Math.max(0, roleColor.getGreen() / 3),
-                Math.max(0, roleColor.getBlue() / 3),
-                bgAlpha);
-
-        // 绘制背景
-        context.fill(getX(), getY(), getX() + buttonWidth, getY() + buttonHeight, bgColor.getRGB());
-
-        // 边框颜色 - 使用角色颜色
-        Color borderColor = this.isHovered()
-                ? new Color(
-                        Math.min(255, roleColor.getRed() + 50),
-                        Math.min(255, roleColor.getGreen() + 50),
-                        Math.min(255, roleColor.getBlue() + 50))
-                : roleColor;
-
-        // 绘制边框
-        context.renderOutline(getX(), getY(), buttonWidth, buttonHeight, borderColor.getRGB());
-
-        // 绘制角色名称
         Component roleName = getRoleName(role);
-        int textWidth = textRenderer.width(roleName);
-        int textX = getX() + (buttonWidth - textWidth) / 2;
-        int textY = getY() + (buttonHeight - 8) / 2;
-
-        // 使用角色颜色绘制文字
-        context.drawString(textRenderer, roleName, textX, textY, role.color());
-
-        // 高亮效果
-        if (this.isHovered()) {
-            drawSlotHighlight(context, getX(), getY());
+        int textLeft = getX() + 6;
+        if (role != null && buttonWidth >= 74 && buttonHeight >= 22) {
+            RoleFlagRenderer.drawFramedFlag(context, RoleFlagRenderer.resolveRoleSprite(role),
+                    getX() + 5, getY() + (buttonHeight - 21) / 2, 1, accent, 1.0F, false);
+            textLeft = getX() + 26;
         }
-    }
-
-    private void drawSlotHighlight(GuiGraphics context, int x, int y) {
-        Color roleColor = new Color(role.color());
-        int color = new Color(roleColor.getRed(), roleColor.getGreen(), roleColor.getBlue(), 80).getRGB();
-        context.fillGradient(RenderType.guiOverlay(), x, y, x + buttonWidth, y + buttonHeight, color, color, 0);
+        int availW = Math.max(12, (getX() + buttonWidth - 5) - textLeft);
+        String shown = textRenderer.plainSubstrByWidth(roleName.getString(), availW);
+        int textX = role != null && buttonWidth >= 74 && buttonHeight >= 22
+                ? textLeft
+                : getX() + (buttonWidth - textRenderer.width(shown)) / 2;
+        int textY = getY() + (buttonHeight - textRenderer.lineHeight) / 2;
+        int textColor = this.isHovered() ? SRETheme.TITLE : SRETheme.blendColors(SRETheme.IVORY, accent, 0.35F);
+        context.drawString(textRenderer, shown, textX, textY, textColor, true);
     }
 
     @Override

@@ -22,7 +22,13 @@ import net.minecraft.client.Minecraft;
 import io.wifi.starrailexpress.api.SRERole;
 import io.wifi.starrailexpress.api.TMMRoles;
 import io.wifi.starrailexpress.client.gui.anim.GuiAnim;
+import io.wifi.starrailexpress.client.ui.CinemaSculptAssets;
+import io.wifi.starrailexpress.client.ui.ProceduralMapStage;
+import io.wifi.starrailexpress.client.ui.RoleFlagRenderer;
+import io.wifi.starrailexpress.client.ui.SRETheme;
+import io.wifi.starrailexpress.client.ui.UiSurface;
 import io.wifi.starrailexpress.index.SREBlocks;
+import net.exmo.sre.loading.CinemaUiBridge;
 import io.wifi.starrailexpress.index.TMMBlocks;
 import io.wifi.starrailexpress.client.gui.screen.maprotation.MapIntroDetail;
 import io.wifi.starrailexpress.network.MapDisplayInfo;
@@ -64,20 +70,23 @@ public class MapIntroduceScreen extends Screen {
     // 面板内部间距
     private static final int PANEL_PAD = PAD;
 
-    // 颜色方案
-    private static final int TEXT = 0xFFFFF4DC;
-    private static final int MUTED = 0xFF9E8B6E;
-    private static final int PANEL_OUTLINE = 0xFF8B6914;
-    private static final int PANEL_BG_TOP = 0xD81A1008;
-    private static final int PANEL_BG_BOTTOM = 0xD820140A;
-    private static final int PANEL_HIGHLIGHT = 0x22FFE8C0;
-    private static final int CARD_BORDER = 0xFF5A4530;
-    private static final int CARD_BG_LEFT = 0xFF1A1008;
-    private static final int CARD_BG_RIGHT = 0xFF120A04;
-    private static final int CARD_HOVER_GLOW = 0x25FFFFFF;
-    private static final int SCROLL_TRACK = 0xFF1A1008;
-    private static final int SCROLL_THUMB = 0xFF8B6914;
-    private static final int SCROLL_THUMB_HL = 0xFFC9A84C;
+    // 颜色方案（月夜列车 · 曜石黄铜体系）
+    private static final int TEXT = SRETheme.IVORY;
+    private static final int MUTED = SRETheme.MUTED;
+    private static final int PANEL_OUTLINE = SRETheme.BORDER;
+    private static final int PANEL_BG_TOP = SRETheme.SURFACE_TOP;
+    private static final int PANEL_BG_BOTTOM = SRETheme.SURFACE_BOTTOM;
+    private static final int PANEL_HIGHLIGHT = SRETheme.DECOR_LINE;
+    private static final int CARD_BORDER = SRETheme.CARD_BORDER;
+    private static final int CARD_BG_LEFT = SRETheme.CARD_BG_TOP;
+    private static final int CARD_BG_RIGHT = SRETheme.CARD_BG_BOTTOM;
+    private static final int CARD_HOVER_GLOW = 0x25F3CF83;
+    private static final int SCROLL_TRACK = SRETheme.SCROLL_TRACK;
+    private static final int SCROLL_THUMB = SRETheme.SCROLL_THUMB;
+    private static final int SCROLL_THUMB_HL = SRETheme.SCROLL_THUMB_HOVER;
+
+    private final ProceduralMapStage mapStage = new ProceduralMapStage();
+    private final CinemaUiBridge.FrameClock stageClock = new CinemaUiBridge.FrameClock();
 
     // ---------- 数据 ----------
     private final List<MapEntry> maps = new ArrayList<>();
@@ -196,13 +205,13 @@ public class MapIntroduceScreen extends Screen {
         boolean checked = MapIntroClientCache.isIncludeAll();
         boolean hovered = inside(mouseX, mouseY, labelX - 2, boxY - 3, labelW + boxSize + 8, boxSize + 6);
 
-        g.fill(boxX, boxY, boxX + boxSize, boxY + boxSize, 0xC0100A06);
-        g.renderOutline(boxX, boxY, boxSize, boxSize, hovered ? 0xFFF5E8C8 : 0xFF8B6914);
+        g.fill(boxX, boxY, boxX + boxSize, boxY + boxSize, SRETheme.OBSIDIAN_DEEP);
+        g.renderOutline(boxX, boxY, boxSize, boxSize, hovered ? SRETheme.GILT : SRETheme.BORDER);
         if (checked) {
-            g.fill(boxX + 2, boxY + 2, boxX + boxSize - 2, boxY + boxSize - 2, 0xFF3AF07A);
+            g.fill(boxX + 2, boxY + 2, boxX + boxSize - 2, boxY + boxSize - 2, SRETheme.GREEN);
         }
         g.drawString(font, Component.translatable("map_intro.show_all_maps"), labelX, boxY + 1,
-                hovered ? 0xFFF5E8C8 : MUTED, false);
+                hovered ? SRETheme.GILT : MUTED, false);
     }
 
     private boolean handleShowAllToggleClick(double mx, double my) {
@@ -380,8 +389,8 @@ public class MapIntroduceScreen extends Screen {
     // ========== 渲染 ==========
     @Override
     public void renderBackground(GuiGraphics graphics, int mouseX, int mouseY, float delta) {
-        drawPanelBg(graphics, leftX, panelY, leftW, panelH);
-        drawPanelBg(graphics, rightX, panelY, rightW, panelH);
+        UiSurface.obsidianPanel(graphics, leftX, panelY, leftW, panelH, SRETheme.GOLD, 0.94F);
+        UiSurface.obsidianPanel(graphics, rightX, panelY, rightW, panelH, SRETheme.GOLD, 0.94F);
     }
 
     @Override
@@ -389,13 +398,24 @@ public class MapIntroduceScreen extends Screen {
         float intro = openProgress();
         float slideY = openSlideY();
         int localMouseY = Math.round(mouseY - slideY);
+        float dt = stageClock.tick();
 
-        graphics.fillGradient(0, 0, width, height, 0xF018120A, 0xF0061018);
+        if (selected != null && selected.map != null) {
+            mapStage.setTarget(selected.map.id, selected.map.info, false);
+            float nmx = width > 0 ? (mouseX / (float) width - 0.5F) * 2.0F : 0.0F;
+            float nmy = height > 0 ? (mouseY / (float) height - 0.5F) * 2.0F : 0.0F;
+            mapStage.update(dt, nmx, nmy, 0.45F);
+            mapStage.renderStage(graphics, width, height, 0.64F, 1.0F);
+            graphics.fill(0, 0, width, height, 0x7A09080E);
+        } else {
+            UiSurface.backdrop(graphics, width, height);
+        }
+
         graphics.pose().pushPose();
         graphics.pose().translate(0.0f, slideY, 0.0f);
         super.render(graphics, mouseX, localMouseY, delta);
-        graphics.fillGradient(0, 0, width, panelY - 4, 0xBB000000, 0x00000000);
-        graphics.drawCenteredString(font, title, width / 2, 8, 0xF5E8C8);
+        graphics.drawCenteredString(font, title, width / 2, 10, SRETheme.TITLE);
+        UiSurface.brassRailDivider(graphics, width / 2 - 140, 24, 280, SRETheme.GOLD, 0.85F);
 
         if (intro > 0.08f) {
             renderCategoryBar(graphics, mouseX, localMouseY);
@@ -403,8 +423,8 @@ public class MapIntroduceScreen extends Screen {
             renderRightPanel(graphics, mouseX, localMouseY);
         }
 
-        graphics.drawCenteredString(font, Component.translatable("map_intro.hint").withStyle(ChatFormatting.GRAY),
-                width / 2, height - 24, MUTED);
+        graphics.drawCenteredString(font, Component.translatable("map_intro.hint"),
+                width / 2, height - 22, MUTED);
         graphics.pose().popPose();
 
         renderShowAllToggle(graphics, mouseX, localMouseY);
@@ -437,26 +457,12 @@ public class MapIntroduceScreen extends Screen {
             boolean hovered = !active && inside(mouseX, mouseY, curX, categoryBarY, tw, CATEGORY_BAR_H);
             int baseColor = TABS.get(i).color;
 
-            if (active) {
-                g.fillGradient(curX, categoryBarY, curX + tw, categoryBarY + CATEGORY_BAR_H,
-                        blendColors(0xFF1A1008, baseColor, 0.55f), blendColors(0xFF120A04, baseColor, 0.30f));
-                g.fill(curX, categoryBarY + CATEGORY_BAR_H - 2, curX + tw, categoryBarY + CATEGORY_BAR_H, baseColor);
-                g.fill(curX, categoryBarY, curX + 1, categoryBarY + CATEGORY_BAR_H,
-                        (baseColor & 0x00FFFFFF) | 0xAA000000);
-                g.fill(curX + tw - 1, categoryBarY, curX + tw, categoryBarY + CATEGORY_BAR_H,
-                        (baseColor & 0x00FFFFFF) | 0xAA000000);
-            } else if (hovered) {
-                g.fillGradient(curX, categoryBarY, curX + tw, categoryBarY + CATEGORY_BAR_H,
-                        blendColors(0xFF1A1008, baseColor, 0.25f), blendColors(0xFF120A04, baseColor, 0.12f));
-                g.renderOutline(curX, categoryBarY, tw, CATEGORY_BAR_H, (baseColor & 0x00FFFFFF) | 0x44000000);
-            } else {
-                g.fill(curX, categoryBarY, curX + tw, categoryBarY + CATEGORY_BAR_H, 0x331A1008);
-                g.renderOutline(curX, categoryBarY, tw, CATEGORY_BAR_H, 0x338B6914);
-            }
+            UiSurface.controlCard(g, curX, categoryBarY, tw, CATEGORY_BAR_H,
+                    hovered ? 0.85F : 0.0F, active, true, baseColor, 1.0F);
 
             String label = Component.translatable(TABS.get(i).labelKey).getString();
             String truncated = font.plainSubstrByWidth(label, tw - 4);
-            int textColor = active ? (baseColor | 0xFF000000) : hovered ? TEXT : MUTED;
+            int textColor = active ? SRETheme.GILT : hovered ? TEXT : MUTED;
             g.drawCenteredString(font, truncated, curX + tw / 2,
                     categoryBarY + (CATEGORY_BAR_H - font.lineHeight) / 2, textColor);
             curX += tw + 2;
@@ -488,47 +494,33 @@ public class MapIntroduceScreen extends Screen {
 
     private void renderCard(GuiGraphics g, Entry entry, int x, int y, int w, int h, boolean active, boolean hovered) {
         int rawColor = getEntryColor(entry);
-        int borderColor = active ? 0xFFD4AF37 : (hovered ? blendColors(CARD_BORDER, 0xFFC9A84C, 0.5f) : CARD_BORDER);
-        g.fill(x, y, x + w, y + h, borderColor);
+        UiSurface.controlCard(g, x, y, w, h, hovered ? 0.9F : 0.0F, active, true, rawColor, 1.0F);
 
-        int bgL = active ? 0xFF5A4520 : (hovered ? blendColors(CARD_BG_LEFT, 0xFF5A4520, 0.6f) : CARD_BG_LEFT);
-        int bgR = active ? 0xFF3A2A10 : (hovered ? blendColors(CARD_BG_RIGHT, 0xFF3A2A10, 0.6f) : CARD_BG_RIGHT);
-        g.fillGradient(x + 1, y + 1, x + w - 1, y + h - 1, bgL, bgR);
-        g.fill(x + 1, y + 1, x + w - 1, y + 2, active ? 0x44FFE8C0 : (hovered ? CARD_HOVER_GLOW : 0x10FFFFFF));
-
-        // 左侧竖线
-        int barW = 3;
-        g.fill(x + 1, y + 1, x + 1 + barW, y + h - 1, rawColor | 0xFF000000);
-
-        // 图标
-        int iconX = x + 1 + barW + 5;
+        int iconX = x + 7;
         int iconY = y + (h - ICON_SIZE) / 2;
-        g.fill(iconX, iconY, iconX + ICON_SIZE, iconY + ICON_SIZE,
-                blendColors(0xFF120A04, rawColor | 0xFF000000, 0.25f));
-        if (entry.item != null) {
+        UiSurface.card(g, iconX, iconY, ICON_SIZE, ICON_SIZE, SRETheme.OBSIDIAN_DEEP,
+                active ? SRETheme.GILT : SRETheme.BORDER, UiSurface.RADIUS_CHIP);
+        if (entry.map != null) {
+            ProceduralMapStage.StageTheme st = ProceduralMapStage.themeFor(entry.map.id, entry.map.info);
+            boolean drew = CinemaSculptAssets.draw(g, st.kind().crest,
+                    iconX + 2, iconY + 2, ICON_SIZE - 4, ICON_SIZE - 4, 0xFFFFFFFF);
+            if (!drew) {
+                g.renderItem(new ItemStack(Items.FILLED_MAP), iconX + 5, iconY + 5);
+            }
+        } else if (entry.item != null) {
             g.renderItem(new ItemStack(entry.item), iconX + 5, iconY + 5);
         } else {
-            // 默认图标：地图或书本
-            Item iconItem = entry.map != null ? Items.FILLED_MAP : Items.BOOK;
-            g.renderItem(new ItemStack(iconItem), iconX + 5, iconY + 5);
+            g.renderItem(new ItemStack(Items.BOOK), iconX + 5, iconY + 5);
         }
-        g.renderOutline(iconX, iconY, ICON_SIZE, ICON_SIZE,
-                blendColors(rawColor | 0xFF000000, 0xFFFFFFFF, 0.3f));
 
-        // 文字
-        int textX = iconX + ICON_SIZE + 5;
-        int textMaxW = x + w - textX - 4;
+        int textX = iconX + ICON_SIZE + 6;
+        int textMaxW = x + w - textX - 6;
         String name = entry.name.getString();
         String id = entry.id;
-        g.drawString(font, font.plainSubstrByWidth(name, textMaxW), textX, y + 5,
-                active ? 0xFFD4AF37 : (hovered ? TEXT : 0xFFE8D8B0), false);
-        g.drawString(font, font.plainSubstrByWidth(id, textMaxW), textX, y + 5 + font.lineHeight + 1,
+        g.drawString(font, font.plainSubstrByWidth(name, textMaxW), textX, y + 7,
+                active ? SRETheme.GILT : (hovered ? TEXT : SRETheme.BODY), false);
+        g.drawString(font, font.plainSubstrByWidth(id, textMaxW), textX, y + 7 + font.lineHeight + 2,
                 MUTED, false);
-
-        if (active) {
-            int indX = x + w - 4;
-            g.fill(indX, y + 3, indX + 3, y + h - 3, blendColors(rawColor | 0xFF000000, 0xFFFFFFFF, 0.7f));
-        }
     }
 
     private int getEntryColor(Entry entry) {
@@ -546,29 +538,44 @@ public class MapIntroduceScreen extends Screen {
 
     // 右侧面板
     private void renderRightPanel(GuiGraphics g, int mouseX, int mouseY) {
-        // Banner 背景
+        // Banner 背景（曜石黄铜 + 车站纹章 + 地图专属职业 1× 旗帜）
         if (selected != null) {
             int rawColor = getEntryColor(selected);
-            g.fillGradient(rightX + 1, panelY + 1, rightX + rightW / 2, panelY + BANNER_H,
-                    (rawColor & 0x00FFFFFF) | 0xCC000000, (rawColor & 0x00FFFFFF) | 0x44000000);
-            // 右半渐变透明
-            fillGradient2D(g, rightX + rightW / 2, panelY + 1, rightX + rightW - 1, panelY + BANNER_H,
-                    (rawColor & 0x00FFFFFF) | 0xCC000000, 0x00000000,
-                    (rawColor & 0x00FFFFFF) | 0x44000000, 0x00000000);
+            UiSurface.brassHeader(g, font, rightX + 1, panelY + 1, rightW - 2, BANNER_H,
+                    Component.empty(), null, rawColor);
 
             int iconSize = BANNER_H - 6;
-            int iconX = rightX + PANEL_PAD, iconY = panelY + 3;
-            g.fill(iconX, iconY, iconX + iconSize, iconY + iconSize,
-                    blendColors(0xFF120A04, rawColor | 0xFF000000, 0.3f));
-            Item iconItem = selected.item != null ? selected.item
-                    : (selected.map != null ? Items.FILLED_MAP : Items.BOOK);
-            g.renderItem(new ItemStack(iconItem), iconX + (iconSize - 16) / 2, iconY + (iconSize - 16) / 2);
-            g.renderOutline(iconX, iconY, iconSize, iconSize, (rawColor & 0x00FFFFFF) | 0xAA000000);
+            int iconX = rightX + PANEL_PAD + 2, iconY = panelY + 3;
+            UiSurface.card(g, iconX, iconY, iconSize, iconSize, SRETheme.OBSIDIAN_DEEP,
+                    SRETheme.GOLD, UiSurface.RADIUS_CHIP);
+            if (selected.map != null) {
+                ProceduralMapStage.StageTheme st = ProceduralMapStage.themeFor(selected.map.id, selected.map.info);
+                if (!CinemaSculptAssets.draw(g, st.kind().crest, iconX + 1, iconY + 1, iconSize - 2, iconSize - 2, 0xFFFFFFFF)) {
+                    g.renderItem(new ItemStack(Items.FILLED_MAP), iconX + (iconSize - 16) / 2, iconY + (iconSize - 16) / 2);
+                }
+            } else {
+                Item iconItem = selected.item != null ? selected.item : Items.BOOK;
+                g.renderItem(new ItemStack(iconItem), iconX + (iconSize - 16) / 2, iconY + (iconSize - 16) / 2);
+            }
 
-            Component nameText = selected.name;
-            g.drawString(font, nameText, iconX + iconSize + 5, panelY + (BANNER_H - font.lineHeight) / 2, TEXT, true);
+            int flagReserve = 8;
+            if (selected.map != null) {
+                List<SRERole> special = MapSpecialRoleLines.gatherRoles(selected.map.info);
+                int maxFlags = Math.min(special.size(), Math.max(0, (rightW - 140) / 21));
+                int fx = rightX + rightW - PANEL_PAD - maxFlags * 21;
+                for (int f = 0; f < maxFlags; f++) {
+                    SRERole r = special.get(f);
+                    int rc = r.color() != 0 ? (0xFF000000 | (r.color() & 0x00FFFFFF)) : SRETheme.GOLD;
+                    RoleFlagRenderer.drawFramedFlag(g, RoleFlagRenderer.resolveRoleSprite(r),
+                            fx + f * 21, panelY + 3, 1, rc, 1.0F, false);
+                }
+                flagReserve = maxFlags * 21 + 14;
+            }
+            int titleW = Math.max(40, rightW - (iconX - rightX + iconSize + 8) - flagReserve);
+            String titleStr = font.plainSubstrByWidth(selected.name.getString(), titleW);
+            g.drawString(font, titleStr, iconX + iconSize + 7, panelY + (BANNER_H - font.lineHeight) / 2, SRETheme.TITLE, true);
         } else {
-            g.drawCenteredString(font, Component.translatable("map_intro.loading").withStyle(ChatFormatting.GRAY),
+            g.drawCenteredString(font, Component.translatable("map_intro.loading"),
                     rightX + rightW / 2, panelY + panelH / 2, MUTED);
         }
 
@@ -594,17 +601,13 @@ public class MapIntroduceScreen extends Screen {
     // ========== 滚动条 ==========
     private void renderVScrollbar(GuiGraphics g, int x, int y, int h, int scroll, int maxScroll, int totalContentH,
             int mouseX, int mouseY, boolean dragging) {
-        g.fill(x, y, x + SCROLL_W, y + h, SCROLL_TRACK);
-        g.fill(x + 1, y + 1, x + SCROLL_W - 1, y + h - 1, 0x558B6914);
         if (maxScroll <= 0)
             return;
         float ratio = Math.min(1f, (float) h / Math.max(1, totalContentH));
         int thumbH = Math.max(SCROLL_MIN_THUMB, (int) (h * ratio));
         int thumbY = y + (int) ((h - thumbH) * ((float) scroll / maxScroll));
         boolean hl = dragging || inside(mouseX, mouseY, x, thumbY, SCROLL_W, thumbH);
-        g.fill(x, thumbY, x + SCROLL_W, thumbY + thumbH, hl ? SCROLL_THUMB_HL : SCROLL_THUMB);
-        g.fill(x + 1, thumbY + 1, x + SCROLL_W - 1, thumbY + thumbH - 1, hl ? 0xFFD4AF37 : 0xFFB8960C);
-        g.fill(x + 1, thumbY + 1, x + SCROLL_W - 1, thumbY + 3, 0x44FFFFFF);
+        UiSurface.scrollbar(g, x, y, h, thumbY, thumbH, hl);
     }
 
     // 二维渐变辅助（从 RoleIntroduceScreen 移植）

@@ -1,5 +1,7 @@
 package org.agmas.noellesroles.client.screen;
 
+import io.wifi.starrailexpress.client.ui.SRETheme;
+import io.wifi.starrailexpress.client.ui.UiSurface;
 import io.wifi.starrailexpress.index.SREDataComponentTypes;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphics;
@@ -90,8 +92,9 @@ public class ViewLotteryPoolScreen extends AbstractPixelScreen{
         }
         @Override
         protected void renderWidget(GuiGraphics guiGraphics, int i, int j, float f) {
-            // render BG
-            guiGraphics.fill(getX(), getY(), getX() + getWidth(), getY() + getHeight(), BG_COLOR.getRGB());
+            boolean hovered = i >= getX() && i < getX() + getWidth() && j >= getY() && j < getY() + getHeight();
+            UiSurface.card(guiGraphics, getX(), getY(), getWidth(), getHeight(),
+                    SRETheme.CARD_BG, hovered ? SRETheme.GILT : SRETheme.BORDER, UiSurface.RADIUS_CHIP);
             qualityBar.render(guiGraphics, i, j, f);
             // 传承品质：品质条时不时爆出红色光
             if (qualityIndex == LotteryManager.INHERIT_QUALITY_INDEX) {
@@ -221,19 +224,20 @@ public class ViewLotteryPoolScreen extends AbstractPixelScreen{
         addRenderableWidget(viewPoolBg);
     }
     @Override
+    public void renderBackground(GuiGraphics guiGraphics, int mouseX, int mouseY, float delta) {
+    }
+
+    @Override
     public void render(GuiGraphics guiGraphics, int mouseX, int mouseY, float delta) {
         if (LootInfoScreen.POOL_VIDEO.hasFrames()) {
-            // 全屏动态背景，与主界面播放同一帧序列
             LootInfoScreen.POOL_VIDEO.render(guiGraphics, this.width, this.height, delta);
-            // 轻压暗一层，保证物品卡与文字清晰
-            guiGraphics.fill(0, 0, this.width, this.height, 0x59000000);
+            guiGraphics.fill(0, 0, this.width, this.height, 0x8809080E);
         } else {
-            viewPoolBg.render(guiGraphics, mouseX, mouseY, delta);
+            UiSurface.backdrop(guiGraphics, this.width, this.height);
         }
         itemCards.render(guiGraphics, mouseX, mouseY, delta);
-        // 顶部居中显示"预览"标题（最后绘制，保证盖在所有元素之上）
-        guiGraphics.drawCenteredString(this.font, Component.literal("预览"),
-                this.width / 2, 4, 0xFFFFFFFF);
+        UiSurface.brassHeader(guiGraphics, this.font, 0, 0, this.width, 24,
+                Component.literal("奖池一览"), Component.literal("滚轮浏览 · ESC 返回"), SRETheme.GOLD);
     }
     @Override
     public boolean mouseScrolled(double mouseX, double mouseY, double horizontalAmound, double verticalAmound) {

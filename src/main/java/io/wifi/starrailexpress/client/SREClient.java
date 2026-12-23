@@ -970,6 +970,21 @@ public class SREClient implements ClientModInitializer {
                 RoundTextRenderer.lastRole.putAll(gameComponent.getRoles());
             }
         });
+        io.wifi.starrailexpress.client.gui.settlement.RoundSettlementClient.register();
+        MapLoadProgressClient.register();
+        net.fabricmc.fabric.api.resource.ResourceManagerHelper.get(net.minecraft.server.packs.PackType.CLIENT_RESOURCES)
+                .registerReloadListener(new net.fabricmc.fabric.api.resource.SimpleSynchronousResourceReloadListener() {
+                    @Override
+                    public ResourceLocation getFabricId() {
+                        return SRE.id("midnight_ui_assets");
+                    }
+
+                    @Override
+                    public void onResourceManagerReload(net.minecraft.server.packs.resources.ResourceManager manager) {
+                        io.wifi.starrailexpress.client.ui.CinemaSculptAssets.invalidate();
+                        io.wifi.starrailexpress.client.ui.RoleFlagRenderer.invalidate();
+                    }
+                });
         ClientPlayNetworking.registerGlobalReceiver(TaskCompletePayload.ID, new TaskCompletePayload.Receiver());
         ClientPlayNetworking.registerGlobalReceiver(PlayerStatsSyncPayload.ID, (payload, context) -> context.client()
                 .execute(() -> ClientPlayerStatsCache.update(payload.playerUuid(), payload.json())));

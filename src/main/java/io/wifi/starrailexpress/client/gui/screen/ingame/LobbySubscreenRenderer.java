@@ -1,57 +1,52 @@
 package io.wifi.starrailexpress.client.gui.screen.ingame;
 
+import io.wifi.starrailexpress.client.ui.SRETheme;
+import io.wifi.starrailexpress.client.ui.UiSurface;
 import net.minecraft.client.gui.Font;
 import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.network.chat.Component;
 
-/** Lightweight shared chrome for the lobby sub-screens. */
+/**
+ * 大厅子页共享外壳（月夜列车 · 曜石黄铜 Art-Deco 工艺）。
+ */
 public final class LobbySubscreenRenderer {
     private LobbySubscreenRenderer() {
     }
 
     public static void background(GuiGraphics g, int width, int height) {
-        g.fill(0, 0, width, height, LobbyUiTheme.BACKGROUND);
-        // A quiet technical grid gives every page the same depth without a texture or per-frame allocations.
-        int grid = 0x142B3A36;
-        for (int x = 0; x < width; x += 32) g.fill(x, 0, x + 1, height, grid);
-        for (int y = 0; y < height; y += 32) g.fill(0, y, width, y + 1, grid);
-        g.fill(0, 0, width, 2, LobbyUiTheme.ACCENT);
+        UiSurface.backdrop(g, width, height);
     }
 
     public static void panel(GuiGraphics g, int x, int y, int w, int h) {
         g.fill(x + 3, y + 4, x + w + 3, y + h + 4, 0x55000000);
-        g.fill(x, y, x + w, y + h, LobbyUiTheme.PANEL);
-        g.renderOutline(x, y, w, h, LobbyUiTheme.BORDER);
-        g.fill(x + 1, y + 1, x + w - 1, y + 2, 0x668F7A3E);
+        UiSurface.obsidianPanel(g, x, y, w, h, SRETheme.GOLD, 1.0F);
     }
 
     public static void header(GuiGraphics g, Font font, int x, int y, int w, String title, String status) {
-        g.fill(x, y, x + w, y + 30, 0xE9141D1D);
-        g.fill(x, y + 29, x + w, y + 30, LobbyUiTheme.ACCENT);
-        g.drawString(font, title, x + 12, y + 10, LobbyUiTheme.TEXT);
-        if (status != null && !status.isEmpty()) {
-            g.drawString(font, status, x + w - font.width(status) - 12, y + 10, LobbyUiTheme.TEXT_DIM);
-        }
+        UiSurface.brassHeader(g, font, x, y, w, 30,
+                title == null ? Component.empty() : Component.literal(title),
+                (status == null || status.isEmpty()) ? null : Component.literal(status),
+                SRETheme.GOLD);
     }
 
     public static void section(GuiGraphics g, Font font, int x, int y, int w, String title) {
-        g.fill(x, y, x + w, y + 1, 0xAA8B6914);
-        g.drawString(font, title, x + 4, y + 6, LobbyUiTheme.TEXT_DIM);
+        UiSurface.sectionTitle(g, font, x + 2, y + 4, Math.max(12, w - 4),
+                title == null ? Component.empty() : Component.literal(title),
+                SRETheme.GOLD);
     }
 
     public static void card(GuiGraphics g, int x, int y, int w, int h, boolean active, boolean hovered) {
-        int color = active ? 0x884B6E64 : (hovered ? 0x704B6E64 : LobbyUiTheme.CARD);
-        g.fill(x, y, x + w, y + h, color);
-        g.renderOutline(x, y, w, h, active ? LobbyUiTheme.ACCENT_BRIGHT : 0x668B9A8A);
-        if (active) g.fill(x, y, x + w, y + 2, LobbyUiTheme.ACCENT);
+        UiSurface.controlCard(g, x, y, w, h, hovered ? 0.85F : 0.0F, active, true, SRETheme.GOLD, 1.0F);
     }
 
     public static void divider(GuiGraphics g, int x, int y, int w) {
-        g.fill(x, y, x + w, y + 1, 0x668B6914);
+        UiSurface.brassRailDivider(g, x, y, w, SRETheme.GOLD, 0.78F);
     }
 
     public static void footer(GuiGraphics g, Font font, int x, int y, int w, String hint) {
         divider(g, x, y, w);
-        if (hint != null && !hint.isEmpty()) g.drawString(font, Component.literal(hint), x + 8, y + 9, LobbyUiTheme.TEXT_FAINT);
+        if (hint != null && !hint.isEmpty()) {
+            g.drawString(font, Component.literal(hint), x + 8, y + 9, LobbyUiTheme.TEXT_FAINT, false);
+        }
     }
 }

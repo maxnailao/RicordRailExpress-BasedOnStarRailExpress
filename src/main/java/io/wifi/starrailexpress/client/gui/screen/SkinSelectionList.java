@@ -1,6 +1,9 @@
 package io.wifi.starrailexpress.client.gui.screen;
 
+import io.wifi.starrailexpress.client.ui.SRETheme;
+import io.wifi.starrailexpress.client.ui.UiSurface;
 import io.wifi.starrailexpress.client.util.SkinAssetIndex;
+import net.exmo.sre.loading.CinemaUiBridge;
 import io.wifi.starrailexpress.cca.SREPlayerSkinsComponent;
 import io.wifi.starrailexpress.content.item.SkinableItem;
 import io.wifi.starrailexpress.index.SREDataComponentTypes;
@@ -37,12 +40,12 @@ public class SkinSelectionList extends ObjectSelectionList<SkinSelectionList.Ski
     private final List<String> availableSkins = new ArrayList<>();
     private final Consumer<String> onSkinSelected;
 
-    private static final int BACKGROUND_COLOR = 0xFF1E1E2E;
-    private static final int BORDER_COLOR = 0xFF444455;
-    private static final int HOVER_COLOR = 0xFF2A2A3A;
-    private static final int SELECTED_COLOR = 0xFF3A553A;
-    private static final int TEXT_COLOR = 0xFFFFFFFF;
-    private static final int TEXT_SECONDARY_COLOR = 0xFFAAAAAA;
+    private static final int BACKGROUND_COLOR = SRETheme.CARD_BG;
+    private static final int BORDER_COLOR = SRETheme.BORDER;
+    private static final int HOVER_COLOR = SRETheme.CARD_BG_HOVER;
+    private static final int SELECTED_COLOR = SRETheme.SELECTED_TOP;
+    private static final int TEXT_COLOR = SRETheme.IVORY;
+    private static final int TEXT_SECONDARY_COLOR = SRETheme.MUTED;
 
     /** Suffix appended when a string is truncated. */
     private static final String ELLIPSIS = "...";
@@ -169,14 +172,7 @@ public class SkinSelectionList extends ObjectSelectionList<SkinSelectionList.Ski
 
     @Override
     protected void renderListBackground(@NotNull GuiGraphics guiGraphics) {
-        int x0 = this.getX(), y0 = this.getY();
-        int x1 = x0 + this.width, y1 = y0 + this.height;
-
-        guiGraphics.fill(x0, y0, x1, y1, 0x80000000);
-        guiGraphics.fill(x0, y0, x1, y0 + 1, BORDER_COLOR);
-        guiGraphics.fill(x0, y1 - 1, x1, y1, BORDER_COLOR);
-        guiGraphics.fill(x0, y0, x0 + 1, y1, BORDER_COLOR);
-        guiGraphics.fill(x1 - 1, y0, x1, y1, BORDER_COLOR);
+        UiSurface.obsidianPanel(guiGraphics, this.getX(), this.getY(), this.width, this.height, SRETheme.GOLD, 0.94F);
     }
 
     @Override
@@ -276,29 +272,9 @@ public class SkinSelectionList extends ObjectSelectionList<SkinSelectionList.Ski
         }
 
         private void renderEntryBackground(GuiGraphics guiGraphics, int x, int y, int width, int height) {
-            int backgroundColor = !isUnlocked ? 0xFF151520
-                    : (isCurrent ? SELECTED_COLOR : BACKGROUND_COLOR);
-            if (hoverAnimation > 0)
-                backgroundColor = blendColors(backgroundColor, HOVER_COLOR, hoverAnimation);
-
-            guiGraphics.fill(x + 2, y + 2, x + width - 6, y + height - 2, backgroundColor);
-
-            int borderColor = !isUnlocked ? 0xFF333344
-                    : (isCurrent ? 0xFF55AA55 : BORDER_COLOR);
-            if (hoverAnimation > 0)
-                borderColor = blendColors(borderColor, 0xFF8888FF, hoverAnimation);
-
-            guiGraphics.fill(x, y, x + width - 4, y + 1, borderColor);
-            guiGraphics.fill(x, y + height - 1, x + width - 4, y + height, borderColor);
-            guiGraphics.fill(x, y, x + 1, y + height, borderColor);
-            guiGraphics.fill(x + width - 5, y, x + width - 4, y + height, borderColor);
-
-            if (hoverAnimation > 0 && isUnlocked) {
-                int glowAlpha = (int) (hoverAnimation * 30) << 24;
-                for (int i = 1; i <= 2; i++) {
-                    guiGraphics.fill(x - i, y - i, x + width + i, y + height + i, glowAlpha | 0xFFFFFF);
-                }
-            }
+            int accent = isCurrent ? SRETheme.GILT : (skinColor != 0 ? (0xFF000000 | (skinColor & 0x00FFFFFF)) : SRETheme.GOLD);
+            UiSurface.controlCard(guiGraphics, x + 2, y + 2, Math.max(8, width - 8), Math.max(8, height - 4),
+                    hoverAnimation, isCurrent, isUnlocked, accent, 1.0F);
         }
 
         private void renderSkinIcon(GuiGraphics guiGraphics, int x, int y, int height) {
@@ -306,20 +282,15 @@ public class SkinSelectionList extends ObjectSelectionList<SkinSelectionList.Ski
             int iconX = x + 8;
             int iconY = y + (height - iconSize) / 2;
 
-            int iconBgColor = skinColor;
-            if (isCurrent)
-                iconBgColor = blendColors(iconBgColor, 0xFF55FF55, 0.3f);
-
-            drawRoundedRect(guiGraphics, iconX, iconY, iconSize, iconSize, 0, iconBgColor);
+            int accent = isCurrent ? SRETheme.GILT : (skinColor != 0 ? (0xFF000000 | (skinColor & 0x00FFFFFF)) : SRETheme.BORDER);
+            UiSurface.card(guiGraphics, iconX, iconY, iconSize, iconSize,
+                    SRETheme.blendColors(SRETheme.OBSIDIAN_DEEP, accent, 0.22F), accent, UiSurface.RADIUS_CHIP);
 
             int textX = iconX + iconSize / 2 - 8;
             int textY = iconY + iconSize / 2 - 8;
             ItemStack skinedItem = itemType.copy();
             skinedItem.set(SREDataComponentTypes.SKIN, this.skinName);
             guiGraphics.renderFakeItem(skinedItem, textX, textY);
-
-            int borderColor = isCurrent ? 0xFF00FF00 : 0x80FFFFFF;
-            drawRoundedRectBorder(guiGraphics, iconX, iconY, iconSize, iconSize, 0, borderColor);
         }
 
         private void renderSkinInfo(GuiGraphics guiGraphics, int x, int y, int width, int height) {
@@ -365,13 +336,13 @@ public class SkinSelectionList extends ObjectSelectionList<SkinSelectionList.Ski
             Component idClipped = ellipsis(idText, maxTextW);
 
             // ── Render ───────────────────────────────────────────────────────
-            int nameColor = !isUnlocked ? 0xFF888888 : (isCurrent ? 0xFF55FF55 : TEXT_COLOR);
+            int nameColor = !isUnlocked ? SRETheme.MUTED : (isCurrent ? SRETheme.GILT : TEXT_COLOR);
             guiGraphics.drawString(Minecraft.getInstance().font, nameClipped, infoX, infoY, nameColor, false);
 
-            int descColor = !isUnlocked ? 0xFF666666 : TEXT_SECONDARY_COLOR;
+            int descColor = !isUnlocked ? 0xFF7B6B54 : TEXT_SECONDARY_COLOR;
             guiGraphics.drawString(Minecraft.getInstance().font, descClipped, infoX, infoY + 12, descColor, false);
 
-            guiGraphics.drawString(Minecraft.getInstance().font, idClipped, infoX, infoY + 24, 0xFF888888, false);
+            guiGraphics.drawString(Minecraft.getInstance().font, idClipped, infoX, infoY + 24, 0xFF7B6B54, false);
         }
 
         private void renderEquipStatus(GuiGraphics guiGraphics, int x, int y, int width, int height) {
@@ -381,52 +352,28 @@ public class SkinSelectionList extends ObjectSelectionList<SkinSelectionList.Ski
             int buttonY = y + (height - buttonHeight) / 2;
 
             if (!isUnlocked) {
-                int buttonColor = 0x80333333;
-                drawRoundedRect(guiGraphics, buttonX, buttonY, buttonWidth, buttonHeight, 0, buttonColor);
-                drawRoundedRectBorder(guiGraphics, buttonX, buttonY, buttonWidth, buttonHeight, 0, 0xFF555555);
-
+                UiSurface.controlCard(guiGraphics, buttonX, buttonY, buttonWidth, buttonHeight,
+                        0.0F, false, false, SRETheme.BORDER, 1.0F);
                 Component buttonText = Component.translatable("screen.sre.skins.locked_short");
-                int textColor = 0xFF888888;
                 int textX = buttonX + buttonWidth / 2 - Minecraft.getInstance().font.width(buttonText) / 2;
                 int textY = buttonY + (buttonHeight - 8) / 2;
-                guiGraphics.drawString(Minecraft.getInstance().font, buttonText, textX, textY, textColor, false);
-
-                int lockSize = 10;
-                int lockX = buttonX - lockSize - 5;
-                int lockY = buttonY + (buttonHeight - lockSize) / 2;
-                guiGraphics.fill(lockX, lockY, lockX + lockSize, lockY + lockSize, 0xFF555555);
-                var lockIcon = Component.literal("🔒").withStyle(ChatFormatting.GRAY);
-                var font = Minecraft.getInstance().font;
-                guiGraphics.drawCenteredString(font, lockIcon,
-                        lockX + lockSize / 2, lockY + lockSize / 2 - font.lineHeight / 2, 0xAAAAAA);
+                guiGraphics.drawString(Minecraft.getInstance().font, buttonText, textX, textY, SRETheme.MUTED, false);
                 return;
             }
 
-            int buttonColor = isCurrent ? 0x8055AA55 : 0x80404040;
-            if (hovered && !isCurrent)
-                buttonColor = 0x806688CC;
-            drawRoundedRect(guiGraphics, buttonX, buttonY, buttonWidth, buttonHeight, 0, buttonColor);
-
-            int borderColor = isCurrent ? 0xFF55FF55 : (hovered && !isCurrent ? 0xFF6688CC : 0xFF555555);
-            drawRoundedRectBorder(guiGraphics, buttonX, buttonY, buttonWidth, buttonHeight, 0, borderColor);
+            UiSurface.controlCard(guiGraphics, buttonX, buttonY, buttonWidth, buttonHeight,
+                    hovered && !isCurrent ? 1.0F : 0.0F, isCurrent, true, isCurrent ? SRETheme.GREEN : SRETheme.GOLD, 1.0F);
 
             Component buttonText = isCurrent
                     ? Component.translatable("screen.sre.skins.equipped")
                     : Component.translatable("screen.sre.skins.equip");
-            int textColor = isCurrent ? 0xFF00FF00 : 0xFFFFFFFF;
+            int textColor = isCurrent ? SRETheme.GREEN : (hovered ? SRETheme.GILT : SRETheme.IVORY);
             int textX = buttonX + buttonWidth / 2 - Minecraft.getInstance().font.width(buttonText) / 2;
             int textY = buttonY + (buttonHeight - 8) / 2;
             guiGraphics.drawString(Minecraft.getInstance().font, buttonText, textX, textY, textColor, false);
 
             if (isCurrent) {
-                int checkSize = 10;
-                int checkX = buttonX - checkSize - 5;
-                int checkY = buttonY + (buttonHeight - checkSize) / 2;
-                guiGraphics.fill(checkX, checkY, checkX + checkSize, checkY + checkSize, 0xFF00FF00);
-                var bingo = Component.literal("✔").withStyle(ChatFormatting.WHITE);
-                var font = Minecraft.getInstance().font;
-                guiGraphics.drawCenteredString(font, bingo,
-                        checkX + checkSize / 2, checkY + checkSize / 2 - font.lineHeight / 2, 0xFFFFFF);
+                CinemaUiBridge.drawDiamond(guiGraphics, buttonX - 10, buttonY + buttonHeight / 2, 3, SRETheme.GILT);
             }
         }
 

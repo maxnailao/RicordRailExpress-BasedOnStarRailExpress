@@ -13,7 +13,9 @@ import io.wifi.starrailexpress.index.TMMDescItems;
 import io.wifi.starrailexpress.util.ShopEntry;
 import net.minecraft.ChatFormatting;
 import io.wifi.starrailexpress.client.gui.HudMoodRenderer;
+import io.wifi.starrailexpress.client.ui.RoleFlagRenderer;
 import io.wifi.starrailexpress.client.ui.SRETheme;
+import io.wifi.starrailexpress.client.ui.UiSurface;
 import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.client.gui.components.EditBox;
 import net.minecraft.client.gui.screens.Screen;
@@ -1516,6 +1518,7 @@ public class RoleIntroduceScreen extends Screen {
                 selectCategory(selectedCategoryIndex);
             }
         }
+        UiSurface.backdrop(g, width, height);
         super.render(g, mouseX, mouseY, partialTick);
         renderLeftPanel(g, mouseX, mouseY);
         renderRightPanel(g, mouseX, mouseY);
@@ -1524,16 +1527,15 @@ public class RoleIntroduceScreen extends Screen {
         int catBarX = rightX + TOP_BAR_GAP;
         int catBarW = rightW - TOP_BAR_GAP;
         renderCategoryBar(g, mouseX, mouseY, catBarX, topBarY, catBarW, TOP_BAR_H);
-        g.fillGradient(0, 0, width, topBarY - 4, 0xBB000000, 0x00000000);
-        g.drawCenteredString(font, this.title, width / 2, 8, 0xF5E8C8);
+        g.drawCenteredString(font, this.title, width / 2, 8, SRETheme.TITLE);
         if (isSmall)
             g.drawCenteredString(font,
-                    Component.translatable("screen.roleintroduce.hint").withStyle(ChatFormatting.GRAY), width / 2,
-                    height - 15, 0x9E8B6E);
+                    Component.translatable("screen.roleintroduce.hint"), width / 2,
+                    height - 15, SRETheme.MUTED);
         else
             g.drawCenteredString(font,
-                    Component.translatable("screen.roleintroduce.hint").withStyle(ChatFormatting.GRAY), width / 2,
-                    height - 24, 0x9E8B6E);
+                    Component.translatable("screen.roleintroduce.hint"), width / 2,
+                    height - 24, SRETheme.MUTED);
         renderModeButtons(g, mouseX, mouseY, leftW - PANEL_PAD * 2);
     }
 
@@ -1618,22 +1620,9 @@ public class RoleIntroduceScreen extends Screen {
             boolean isActive = (mode == currentMode);
             boolean isHovered = !isActive && isInRect(mouseX, mouseY, curX, curY, btnW, btnH);
 
-            if (isActive) {
-                g.fillGradient(curX, curY, curX + btnW, curY + btnH,
-                        blendColors(0xFF1A1008, mode.color, 0.55f), blendColors(0xFF120A04, mode.color, 0.30f));
-                g.fill(curX, curY + btnH - 2, curX + btnW, curY + btnH, mode.color);
-                g.fill(curX, curY, curX + 1, curY + btnH, (mode.color & 0x00FFFFFF) | 0xAA000000);
-                g.fill(curX + btnW - 1, curY, curX + btnW, curY + btnH, (mode.color & 0x00FFFFFF) | 0xAA000000);
-            } else if (isHovered) {
-                g.fillGradient(curX, curY, curX + btnW, curY + btnH,
-                        blendColors(0xFF1A1008, mode.color, 0.25f), blendColors(0xFF120A04, mode.color, 0.12f));
-                g.renderOutline(curX, curY, btnW, btnH, (mode.color & 0x00FFFFFF) | 0x44000000);
-            } else {
-                g.fill(curX, curY, curX + btnW, curY + btnH, 0x551A1008);
-                g.renderOutline(curX, curY, btnW, btnH, 0x558B6914);
-            }
-
-            int textColor = isActive ? (mode.color | 0xFF000000) : isHovered ? 0xFFFFF4DC : 0xFF9E8B6E;
+            UiSurface.controlCard(g, curX, curY, btnW, btnH,
+                    isHovered ? 0.85F : 0.0F, isActive, true, mode.color, 1.0F);
+            int textColor = isActive ? SRETheme.TITLE : isHovered ? SRETheme.IVORY : SRETheme.MUTED;
             g.drawCenteredString(font, truncated, curX + btnW / 2, curY + (btnH - font.lineHeight) / 2, textColor);
             curX += btnW + MODE_GAP;
         }
@@ -1701,26 +1690,12 @@ public class RoleIntroduceScreen extends Screen {
             boolean hovered = !active && isInRect(mouseX, mouseY, curX, barY, tw, barH);
             int baseColor = CATEGORIES.get(i).activeColor;
 
-            if (active) {
-                g.fillGradient(curX, barY, curX + tw, barY + barH,
-                        blendColors(0xFF1A1008, baseColor, 0.50f), blendColors(0xFF120A04, baseColor, 0.28f));
-                g.fill(curX, barY + barH - 2, curX + tw, barY + barH, baseColor);
-                g.fill(curX, barY, curX + 1, barY + barH, (baseColor & 0x00FFFFFF) | 0xAA000000);
-                g.fill(curX + tw - 1, barY, curX + tw, barY + barH, (baseColor & 0x00FFFFFF) | 0xAA000000);
-                g.fill(curX + 1, barY, curX + tw - 1, barY + 1, (baseColor & 0x00FFFFFF) | 0x55000000);
-            } else if (hovered) {
-                g.fillGradient(curX, barY, curX + tw, barY + barH,
-                        blendColors(0xFF1A1008, baseColor, 0.22f), blendColors(0xFF120A04, baseColor, 0.10f));
-                g.fill(curX, barY + barH - 1, curX + tw, barY + barH, (baseColor & 0x00FFFFFF) | 0x66000000);
-                g.renderOutline(curX, barY, tw, barH, (baseColor & 0x00FFFFFF) | 0x44000000);
-            } else {
-                g.fill(curX, barY, curX + tw, barY + barH, 0x331A1008);
-                g.renderOutline(curX, barY, tw, barH, 0x338B6914);
-            }
+            UiSurface.controlCard(g, curX, barY, tw, barH,
+                    hovered ? 0.85F : 0.0F, active, true, baseColor, 1.0F);
 
             String label = Component.translatable(CATEGORIES.get(i).labelKey).getString();
             String truncated = font.plainSubstrByWidth(label, tw - 4);
-            int textColor = active ? (baseColor | 0xFF000000) : hovered ? 0xFFFFF4DC : 0xFF9E8B6E;
+            int textColor = active ? (baseColor | 0xFF000000) : hovered ? SRETheme.IVORY : SRETheme.MUTED;
             g.drawCenteredString(font, truncated, curX + tw / 2, barY + (barH - font.lineHeight) / 2, textColor);
             curX += tw + TAB_GAP;
         }
@@ -1729,66 +1704,58 @@ public class RoleIntroduceScreen extends Screen {
     private void renderListCard(GuiGraphics g, Object role, int x, int y, int w, int h, float hover, boolean selected) {
         int rawColor = RoleUtils.getRoleOrModifierColor(role);
         int roleColor = rawColor | 0xFF000000;
-        int outerBorder = selected ? 0xFFD4AF37
-                : (hover > 0.05f ? blendColors(0xFF5A4530, 0xFFC9A84C, hover) : 0xFF5A4530);
-        g.fill(x, y, x + w, y + h, outerBorder);
-
-        int bgL, bgR;
-        if (selected) {
-            bgL = 0xFF5A4520;
-            bgR = 0xFF3A2A10;
-        } else if (hover > 0.05f) {
-            bgL = blendColors(0xFF1A1008, 0xFF5A4520, hover);
-            bgR = blendColors(0xFF120A04, 0xFF3A2A10, hover);
-        } else {
-            bgL = 0xFF1A1008;
-            bgR = 0xFF120A04;
-        }
-        g.fillGradient(x + 1, y + 1, x + w - 1, y + h - 1, bgL, bgR);
-        g.fill(x + 1, y + 1, x + w - 1, y + 2, selected ? 0x44FFE8C0 : (hover > 0.05f ? 0x25FFFFFF : 0x10FFFFFF));
+        UiSurface.controlCard(g, x, y, w, h, hover, selected, true, roleColor, 1.0F);
 
         int barW = 3;
         g.fill(x + 1, y + 1, x + 1 + barW, y + h - 1, roleColor);
-        g.fillGradient(x + 1 + barW, y + 1, x + 1 + barW + 4, y + h - 1, (rawColor & 0x00FFFFFF) | 0x40000000,
+        g.fillGradient(x + 1 + barW, y + 1, x + 1 + barW + 4, y + h - 1, (rawColor & 0x00FFFFFF) | 0x38000000,
                 0x00000000);
 
         int iconX = x + 1 + barW + 5, iconY = y + (h - ICON_SIZE) / 2;
-        g.fill(iconX, iconY, iconX + ICON_SIZE, iconY + ICON_SIZE, blendColors(0xFF120A04, roleColor, 0.25f));
-        boolean iconOk = false;
-        if (role instanceof Item it) {
-            iconOk = true;
-            g.renderItem(it.getDefaultInstance(), iconX + 5, iconY + 5);
+        if (role instanceof SRERole sreRole) {
+            RoleFlagRenderer.drawFramedFlag(g, RoleFlagRenderer.resolveRoleSprite(sreRole),
+                    iconX + (ICON_SIZE - 18) / 2, iconY + (ICON_SIZE - 21) / 2, 1, roleColor, 1.0F, false);
         } else {
-            try {
-                g.blit(getTypeIcon(role), iconX, iconY, 0f, 0f, ICON_SIZE, ICON_SIZE, ICON_SIZE, ICON_SIZE);
+            g.fill(iconX, iconY, iconX + ICON_SIZE, iconY + ICON_SIZE,
+                    SRETheme.blendColors(SRETheme.OBSIDIAN_DEEP, roleColor, 0.22F));
+            boolean iconOk = false;
+            if (role instanceof Item it) {
                 iconOk = true;
-            } catch (Exception ignored) {
+                g.renderItem(it.getDefaultInstance(), iconX + 5, iconY + 5);
+            } else {
+                try {
+                    UiSurface.safeBlit(g, getTypeIcon(role), iconX, iconY, ICON_SIZE, ICON_SIZE,
+                            0f, 0f, ICON_SIZE, ICON_SIZE, ICON_SIZE, ICON_SIZE);
+                    iconOk = true;
+                } catch (Exception ignored) {
+                }
             }
+            if (!iconOk) {
+                g.fill(iconX, iconY, iconX + ICON_SIZE, iconY + ICON_SIZE,
+                        SRETheme.blendColors(SRETheme.OBSIDIAN, roleColor, 0.50F));
+                String initial = RoleUtils.getRoleOrModifierOrItemName(role).getString();
+                if (!initial.isEmpty())
+                    g.drawCenteredString(font,
+                            Component.literal(String.valueOf(initial.charAt(0)).toUpperCase())
+                                    .withStyle(ChatFormatting.BOLD),
+                            iconX + ICON_SIZE / 2, iconY + (ICON_SIZE - font.lineHeight) / 2, 0xFFFFFF);
+            }
+            g.renderOutline(iconX, iconY, ICON_SIZE, ICON_SIZE, SRETheme.withAlpha(roleColor, 0.65F));
         }
-        if (!iconOk) {
-            g.fill(iconX, iconY, iconX + ICON_SIZE, iconY + ICON_SIZE, blendColors(0xFF1A1008, roleColor, 0.55f));
-            String initial = RoleUtils.getRoleOrModifierOrItemName(role).getString();
-            if (!initial.isEmpty())
-                g.drawCenteredString(font,
-                        Component.literal(String.valueOf(initial.charAt(0)).toUpperCase())
-                                .withStyle(ChatFormatting.BOLD),
-                        iconX + ICON_SIZE / 2, iconY + (ICON_SIZE - font.lineHeight) / 2, 0xFFFFFF);
-        }
-        g.renderOutline(iconX, iconY, ICON_SIZE, ICON_SIZE, blendColors(roleColor, 0xFFFFFFFF, 0.3f));
 
         int textX = iconX + ICON_SIZE + 5, textMaxW = w - (textX - x) - 6;
         int badgeWidth = renderRateUpBadge(g, role, x + w - 6, y + 5);
         g.drawString(font,
                 font.plainSubstrByWidth(RoleUtils.getRoleOrModifierOrItemTypeName(role).getString(),
                         Math.max(0, textMaxW - badgeWidth)),
-                textX, y + 5, selected ? 0xFFD4AF37 : blendColors(0xFF9E8B6E, 0xFFC9A84C, hover), false);
+                textX, y + 5, selected ? SRETheme.GILT : blendColors(SRETheme.MUTED, SRETheme.GOLD, hover), false);
 
         int nameY = y + 5 + font.lineHeight + 1;
         List<FormattedCharSequence> nameLines = font.split(RoleUtils.getRoleOrModifierOrItemNameWithColor(role),
                 textMaxW);
         if (!nameLines.isEmpty())
             g.drawString(font, nameLines.get(0), textX, nameY,
-                    selected ? 0xFFF5E8C8 : (hover > 0.3f ? 0xFFFFF4DC : 0xFFE8D8B0), selected);
+                    selected ? SRETheme.TITLE : (hover > 0.3f ? SRETheme.IVORY : SRETheme.BODY), selected);
 
         Component subText = getCardSubText(role);
         if (subText != null) {
@@ -1802,12 +1769,11 @@ public class RoleIntroduceScreen extends Screen {
 
         if (selected) {
             int indX = x + w - 4;
-            g.fill(indX, y + 3, indX + 3, y + h - 3, blendColors(roleColor, 0xFFFFFFFF, 0.7f));
-            g.renderOutline(x - 1, y - 1, w + 2, h + 2, (rawColor & 0x00FFFFFF) | 0x55000000);
+            g.fill(indX, y + 3, indX + 3, y + h - 3, blendColors(roleColor, SRETheme.GILT, 0.55f));
         }
         if (isItemDisabled(role)) {
             g.fill(x + 1, y + 1, x + w - 1, y + h - 1, 0x88000000);
-            g.renderOutline(x, y, w, h, 0xFFCC3333);
+            g.renderOutline(x, y, w, h, SRETheme.SIGNAL);
         }
     }
 
@@ -1832,9 +1798,12 @@ public class RoleIntroduceScreen extends Screen {
             return 0;
         }
         Component label = Component.translatable("gui.sre.role_rate_up.badge", rate);
-        int width = font.width(label) + 6;
-        g.fill(right - width, y - 2, right, y + font.lineHeight + 2, 0xFF59421E);
-        g.drawString(font, label, right - width + 3, y, 0xFFF0CA70, false);
+        int width = font.width(label) + 8;
+        UiSurface.roundRect(g, right - width, y - 2, right, y + font.lineHeight + 2,
+                UiSurface.RADIUS_CHIP, SRETheme.blendColors(SRETheme.OBSIDIAN, SRETheme.GOLD, 0.24F));
+        UiSurface.roundBorder(g, right - width, y - 2, right, y + font.lineHeight + 2,
+                UiSurface.RADIUS_CHIP, 1, SRETheme.GOLD);
+        g.drawString(font, label, right - width + 4, y, SRETheme.GILT, false);
         return width + 4;
     }
 
@@ -1886,22 +1855,28 @@ public class RoleIntroduceScreen extends Screen {
 
         int bIconSize = BANNER_H - 6;
         int bIconX = rightX + PANEL_PAD, bIconY = panelY + 3;
-        g.fill(bIconX, bIconY, bIconX + bIconSize, bIconY + bIconSize,
-                blendColors(0xFF120A04, rawColor | 0xFF000000, 0.3f));
-        if (selectedRole instanceof Item it) {
-            g.renderItem(it.getDefaultInstance(), bIconX + (bIconSize - 16) / 2, bIconY + (bIconSize - 16) / 2);
+        if (selectedRole instanceof SRERole sreRole) {
+            RoleFlagRenderer.drawFramedFlag(g, RoleFlagRenderer.resolveRoleSprite(sreRole),
+                    bIconX + 1, panelY + 2, 1, rawColor | 0xFF000000, 1.0F, false);
         } else {
-            try {
-                g.blit(getTypeIcon(selectedRole), bIconX, bIconY, 0f, 0f, bIconSize, bIconSize, bIconSize, bIconSize);
-            } catch (Exception ignored) {
-                String s = RoleUtils.getRoleOrModifierOrItemName(selectedRole).getString();
-                if (!s.isEmpty())
-                    g.drawCenteredString(font,
-                            Component.literal(String.valueOf(s.charAt(0)).toUpperCase()).withStyle(ChatFormatting.BOLD),
-                            bIconX + bIconSize / 2, bIconY + (bIconSize - font.lineHeight) / 2, 0xFFFFFF);
+            g.fill(bIconX, bIconY, bIconX + bIconSize, bIconY + bIconSize,
+                    SRETheme.blendColors(SRETheme.OBSIDIAN_DEEP, rawColor | 0xFF000000, 0.28F));
+            if (selectedRole instanceof Item it) {
+                g.renderItem(it.getDefaultInstance(), bIconX + (bIconSize - 16) / 2, bIconY + (bIconSize - 16) / 2);
+            } else {
+                try {
+                    UiSurface.safeBlit(g, getTypeIcon(selectedRole), bIconX, bIconY, bIconSize, bIconSize,
+                            0f, 0f, bIconSize, bIconSize, bIconSize, bIconSize);
+                } catch (Exception ignored) {
+                    String s = RoleUtils.getRoleOrModifierOrItemName(selectedRole).getString();
+                    if (!s.isEmpty())
+                        g.drawCenteredString(font,
+                                Component.literal(String.valueOf(s.charAt(0)).toUpperCase()).withStyle(ChatFormatting.BOLD),
+                                bIconX + bIconSize / 2, bIconY + (bIconSize - font.lineHeight) / 2, 0xFFFFFF);
+                }
             }
+            g.renderOutline(bIconX, bIconY, bIconSize, bIconSize, SRETheme.withAlpha(rawColor | 0xFF000000, 0.72F));
         }
-        g.renderOutline(bIconX, bIconY, bIconSize, bIconSize, (rawColor & 0x00FFFFFF) | 0xAA000000);
 
         Component nameLine = Component.translatable("gui.roleintroduce.right.warp",
                 RoleUtils.getRoleOrModifierOrItemTypeName(selectedRole).withStyle(ChatFormatting.BOLD,
@@ -1964,26 +1939,12 @@ public class RoleIntroduceScreen extends Screen {
             boolean active = (i == activeTabIndex);
             boolean hovered = !active && isInRect(mouseX, mouseY, curX, barY, btnW, barH);
             int baseColor = tab.getColor();
-            if (active) {
-                g.fillGradient(curX, barY, curX + btnW, barY + barH,
-                        blendColors(0xFF1A1008, baseColor, 0.55f), blendColors(0xFF120A04, baseColor, 0.30f));
-                g.renderOutline(curX, barY, btnW, barH, 0x558B6914);
-                g.fill(curX, barY + barH - 2, curX + btnW, barY + barH, baseColor);
-            } else if (hovered) {
-                g.fillGradient(curX, barY, curX + btnW, barY + barH,
-                        blendColors(0xFF1A1008, baseColor, 0.25f), blendColors(0xFF120A04, baseColor, 0.12f));
-                g.renderOutline(curX, barY, btnW, barH, (baseColor & 0x00FFFFFF) | 0x44000000);
-            } else {
-                g.fill(curX, barY, curX + btnW, barY + barH, 0x551A1008);
-                g.renderOutline(curX, barY, btnW, barH, 0x558B6914);
-            }
-            // 1px 左右边框
-            g.fill(curX, barY, curX + 1, barY + barH, 0x55FFFFFF);
-            g.fill(curX + btnW - 1, barY, curX + btnW, barY + barH, 0x55FFFFFF);
+            UiSurface.controlCard(g, curX, barY, btnW, barH,
+                    hovered ? 0.85F : 0.0F, active, true, baseColor, 1.0F);
 
             Component title = tab.getTitle();
             Component truncated = substrByWidth(title, btnW - 4);
-            int textColor = active ? 0xFFFFF4DC : hovered ? 0xFFFFF4DC : 0xFF9E8B6E;
+            int textColor = active ? SRETheme.TITLE : hovered ? SRETheme.IVORY : SRETheme.MUTED;
             g.drawCenteredString(font, truncated, curX + btnW / 2, barY + (barH - font.lineHeight) / 2, textColor);
             curX += btnW + gap;
         }
@@ -2392,16 +2353,12 @@ public class RoleIntroduceScreen extends Screen {
     }
 
     private void drawPanelBg(GuiGraphics g, int x, int y, int w, int h) {
-        g.fillGradient(x, y, x + w, y + h, 0xD81A1008, 0xD820140A);
-        g.renderOutline(x, y, w, h, 0xFF8B6914);
-        g.fill(x + 1, y + 1, x + w - 1, y + 2, 0x22FFE8C0);
+        UiSurface.obsidianPanel(g, x, y, w, h, SRETheme.GOLD, 1.0F);
     }
 
     private void renderVScrollbar(GuiGraphics g, int x, int y, int h,
             int scrollOffset, int maxScroll, int totalContentH,
             int mouseX, int mouseY, boolean dragging) {
-        g.fill(x, y, x + SCROLL_W, y + h, 0xFF1A1008);
-        g.fill(x + 1, y + 1, x + SCROLL_W - 1, y + h - 1, 0x558B6914);
         if (maxScroll <= 0)
             return;
 
@@ -2409,14 +2366,10 @@ public class RoleIntroduceScreen extends Screen {
         int thumbH = Math.max(SCROLL_MIN_THUMB, (int) (h * ratio));
         int thumbY = y + (int) ((h - thumbH) * ((float) scrollOffset / maxScroll));
         boolean hl = dragging || isInRect(mouseX, mouseY, x, thumbY, SCROLL_W, thumbH);
-
-        g.fill(x, thumbY, x + SCROLL_W, thumbY + thumbH, hl ? 0xFFC9A84C : 0xFF8B6914);
-        g.fill(x + 1, thumbY + 1, x + SCROLL_W - 1, thumbY + thumbH - 1, hl ? 0xFFD4AF37 : 0xFFB8960C);
-        g.fill(x + 1, thumbY + 1, x + SCROLL_W - 1, thumbY + 3, 0x44FFFFFF);
+        UiSurface.scrollbar(g, x + Math.max(0, (SCROLL_W - UiSurface.SCROLL_WIDTH) / 2), y, h, thumbY, thumbH, hl);
     }
 
     @Override
     public void renderBackground(GuiGraphics g, int mouseX, int mouseY, float partialTick) {
-        super.renderBackground(g, mouseX, mouseY, partialTick);
     }
 }

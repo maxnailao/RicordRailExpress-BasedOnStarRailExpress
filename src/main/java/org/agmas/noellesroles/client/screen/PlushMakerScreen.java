@@ -1,5 +1,7 @@
 package org.agmas.noellesroles.client.screen;
 
+import io.wifi.starrailexpress.client.ui.SRETheme;
+import io.wifi.starrailexpress.client.ui.UiSurface;
 import net.fabricmc.fabric.api.client.networking.v1.ClientPlayNetworking;
 import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.client.gui.components.Button;
@@ -63,12 +65,18 @@ public class PlushMakerScreen extends Screen {
     }
 
     @Override
+    public void renderBackground(GuiGraphics graphics, int mouseX, int mouseY, float partialTick) {
+    }
+
+    @Override
     public void render(GuiGraphics graphics, int mouseX, int mouseY, float partialTick) {
-        this.renderBackground(graphics, mouseX, mouseY, partialTick);
-        graphics.drawCenteredString(this.font, this.title, this.width / 2, this.height / 2 - 56, 0xFFFFFF);
-        graphics.drawCenteredString(this.font,
-                Component.translatable("screen.noellesroles.plush_maker.tip"),
-                this.width / 2, this.height / 2 - 42, 0xA0A0A0);
+        UiSurface.backdrop(graphics, this.width, this.height);
+        int panelW = 248;
+        int panelH = 114;
+        int panelX = (this.width - panelW) / 2;
+        int panelY = this.height / 2 - 72;
+        UiSurface.modalFrame(graphics, this.font, panelX, panelY, panelW, panelH,
+                this.title, Component.translatable("screen.noellesroles.plush_maker.tip"), SRETheme.GOLD);
         super.render(graphics, mouseX, mouseY, partialTick);
     }
 

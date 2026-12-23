@@ -1,5 +1,7 @@
 package pro.fazeclan.river.stupid_express.client.gui;
 
+import io.wifi.starrailexpress.client.ui.SRETheme;
+import io.wifi.starrailexpress.client.ui.UiSurface;
 import net.fabricmc.fabric.api.client.networking.v1.ClientPlayNetworking;
 import net.minecraft.ChatFormatting;
 import net.minecraft.client.Minecraft;
@@ -74,55 +76,58 @@ public class SplitPersonalityChoiceScreen extends Screen {
     }
 
     @Override
+    public void renderBackground(GuiGraphics guiGraphics, int mouseX, int mouseY, float partialTick) {
+    }
+
+    @Override
     public void render(GuiGraphics guiGraphics, int mouseX, int mouseY, float partialTick) {
-        this.renderBackground(guiGraphics, mouseX, mouseY, partialTick);
+        UiSurface.midnightBackdrop(guiGraphics, this.width, this.height,
+                currentPlayerChoice == SplitPersonalityComponent.ChoiceType.SACRIFICE ? SRETheme.GREEN : SRETheme.SIGNAL);
+        int panelW = 264;
+        int panelH = 170;
+        int panelX = (this.width - panelW) / 2;
+        int panelY = this.height / 2 - 74;
+        Component subtitle = otherPlayer != null
+                ? Component.translatable("screen.stupid_express.split_personality.partner", otherPlayer.getName())
+                : null;
+        int accent = currentPlayerChoice == SplitPersonalityComponent.ChoiceType.SACRIFICE ? SRETheme.GREEN : SRETheme.SIGNAL;
+        UiSurface.modalFrame(guiGraphics, this.font, panelX, panelY, panelW, panelH, this.title, subtitle, accent);
 
-        guiGraphics.drawCenteredString(this.font, this.title, this.width / 2, this.height / 2 - 50, 0xFFFFFF);
-
-        // 显示配对玩家信息
-        if (otherPlayer != null) {
-            MutableComponent partnerInfo = Component.translatable("screen.stupid_express.split_personality.partner",
-                    otherPlayer.getName());
-            guiGraphics.drawCenteredString(this.font, (partnerInfo),
-                    this.width / 2, this.height / 2 - 35, 0xAAAAAA);
-        }
+        super.render(guiGraphics, mouseX, mouseY, partialTick);
 
         // 显示当前选择
         MutableComponent currentChoiceText = (currentPlayerChoice == SplitPersonalityComponent.ChoiceType.SACRIFICE
                 ? Component.translatable("hud.stupid_express.split_personality.choice_now",
                         Component
                                 .translatable("hud.stupid_express.split_personality.sacrifice")
-                                .withStyle(ChatFormatting.DARK_GREEN))
+                                .withStyle(ChatFormatting.GREEN))
                         .withStyle(ChatFormatting.WHITE)
                 : Component.translatable("hud.stupid_express.split_personality.choice_now",
                         Component.translatable("hud.stupid_express.split_personality.betray")
-                                .withStyle(ChatFormatting.DARK_RED))
+                                .withStyle(ChatFormatting.RED))
                         .withStyle(ChatFormatting.WHITE));
-        guiGraphics.drawCenteredString(this.font, (currentChoiceText),
-                this.width / 2, this.height / 2 + 30,
-                currentPlayerChoice == SplitPersonalityComponent.ChoiceType.SACRIFICE ? 0x00FF00 : 0xFF0000);
+        guiGraphics.drawCenteredString(this.font, currentChoiceText,
+                this.width / 2, this.height / 2 + 34, SRETheme.IVORY);
 
         // 显示状态信息
         MutableComponent statusText;
         int statusColor;
         if (component == null) {
             statusText = Component.translatable("hud.stupid_express.split_personality.notinit");
-            statusColor = 0xFF0000;
+            statusColor = SRETheme.SIGNAL;
         } else if (component.getMainPersonality() == null) {
             statusText = Component.translatable("hud.stupid_express.split_personality.notpartner");
-            statusColor = 0xFF0000;
+            statusColor = SRETheme.SIGNAL;
         } else if (component.isDeath()) {
             statusText = Component.translatable("screen.stupid_express.split_personality.choice.dead");
-            statusColor = 0xFF0000;
+            statusColor = SRETheme.SIGNAL;
         } else {
             statusText = Component.translatable("screen.stupid_express.split_personality.choice.available");
-            statusColor = 0x00FF00;
+            statusColor = SRETheme.GREEN;
         }
 
-        guiGraphics.drawCenteredString(this.font, (statusText),
-                this.width / 2, this.height / 2 + 50, statusColor);
-
-        super.render(guiGraphics, mouseX, mouseY, partialTick);
+        guiGraphics.drawCenteredString(this.font, statusText,
+                this.width / 2, this.height / 2 + 54, statusColor);
     }
 
     @Override

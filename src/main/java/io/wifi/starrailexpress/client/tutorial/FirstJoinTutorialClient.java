@@ -1,6 +1,8 @@
 package io.wifi.starrailexpress.client.tutorial;
 
 import io.wifi.starrailexpress.SRE;
+import io.wifi.starrailexpress.client.ui.SRETheme;
+import io.wifi.starrailexpress.client.ui.UiSurface;
 import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents;
 import net.fabricmc.fabric.api.client.networking.v1.ClientPlayConnectionEvents;
 import net.fabricmc.loader.api.FabricLoader;
@@ -183,11 +185,19 @@ public final class FirstJoinTutorialClient {
         }
 
         @Override
+        public void renderBackground(GuiGraphics graphics, int mouseX, int mouseY, float partialTick) {
+        }
+
+        @Override
         public void render(GuiGraphics graphics, int mouseX, int mouseY, float partialTick) {
-            renderBackground(graphics, mouseX, mouseY, partialTick);
-            graphics.drawCenteredString(font, title, width / 2, height / 2 - 42, 0xFFFFFF);
+            UiSurface.backdrop(graphics, width, height);
+            int pw = Math.min(340, width - 32);
+            int ph = 132;
+            int px = (width - pw) / 2;
+            int py = (height - ph) / 2;
+            UiSurface.modalFrame(graphics, font, px, py, pw, ph, title, null, SRETheme.GOLD);
             graphics.drawCenteredString(font, Component.translatable("first_join_tutorial.message"), width / 2,
-                    height / 2 - 15, 0xD8D8D8);
+                    py + 44, SRETheme.BODY);
             super.render(graphics, mouseX, mouseY, partialTick);
         }
 

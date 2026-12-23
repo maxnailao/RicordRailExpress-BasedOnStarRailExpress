@@ -1,6 +1,8 @@
 package org.agmas.noellesroles.client.screen;
 
 import io.wifi.starrailexpress.api.SRERole;
+import io.wifi.starrailexpress.client.ui.SRETheme;
+import io.wifi.starrailexpress.client.ui.UiSurface;
 import io.wifi.starrailexpress.client.util.PinYinUtils;
 import net.fabricmc.fabric.api.client.networking.v1.ClientPlayNetworking;
 import net.minecraft.ChatFormatting;
@@ -430,36 +432,43 @@ public class RecorderScreen extends Screen {
     }
 
     @Override
+    public void renderBackground(GuiGraphics context, int mouseX, int mouseY, float delta) {
+    }
+
+    @Override
     public void render(GuiGraphics context, int mouseX, int mouseY, float delta) {
-        // 渲染背景
-        renderBackground(context, mouseX, mouseY, delta);
-        super.render(context, mouseX, mouseY, delta);
+        UiSurface.backdrop(context, width, height);
+        int panelW = Math.min(width - 24, 444);
+        int panelH = Math.min(height - 24, 244);
+        int panelX = (width - panelW) / 2;
+        int panelY = Math.max(12, Math.min(18, (height - panelH) / 2));
+        UiSurface.obsidianPanel(context, panelX, panelY, panelW, panelH, SRETheme.GOLD, 0.96F);
+        UiSurface.brassRailDivider(context, panelX + 20, 56, panelW - 40, SRETheme.GOLD, 0.80F);
 
         // 渲染标题
         Component title;
         if (phase == 0) {
             title = Component.translatable("screen.noellesroles.recorder.select_player")
-                    .withStyle(ChatFormatting.GOLD, ChatFormatting.BOLD);
+                    .withStyle(ChatFormatting.BOLD);
         } else {
             title = Component.translatable("screen.noellesroles.recorder.select_role", selectedPlayerName)
-                    .withStyle(ChatFormatting.GOLD, ChatFormatting.BOLD);
+                    .withStyle(ChatFormatting.BOLD);
         }
 
-        context.drawCenteredString(font, title, width / 2, 30, 0xFFFFFF);
+        context.drawCenteredString(font, title, width / 2, 28, SRETheme.TITLE);
 
         // 渲染页码信息（仅在角色选择阶段）
         if (phase == 1 && roles.size() > ROLES_PER_PAGE) {
             Component pageInfo = Component.translatable("screen.noellesroles.conspirator.page_info",
-                    currentRolePage + 1, totalPages)
-                    .withStyle(ChatFormatting.YELLOW);
-            context.drawCenteredString(font, pageInfo, width / 2, 45, 0xFFFFFF);
+                    currentRolePage + 1, totalPages);
+            context.drawCenteredString(font, pageInfo, width / 2, 43, SRETheme.GILT);
         }
 
-        // 渲染提示
-        Component hint = Component.translatable("screen.noellesroles.recorder.hint")
-                .withStyle(ChatFormatting.GRAY);
-        context.drawCenteredString(font, hint, width / 2, height - 30, 0x888888);
+        super.render(context, mouseX, mouseY, delta);
 
+        // 渲染提示
+        Component hint = Component.translatable("screen.noellesroles.recorder.hint");
+        context.drawCenteredString(font, hint, width / 2, height - 26, SRETheme.MUTED);
     }
 
     @Override

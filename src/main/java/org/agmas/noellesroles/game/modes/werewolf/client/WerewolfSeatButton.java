@@ -1,5 +1,6 @@
 package org.agmas.noellesroles.game.modes.werewolf.client;
 
+import io.wifi.starrailexpress.client.ui.UiSurface;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.client.gui.components.Button;
@@ -81,9 +82,10 @@ public class WerewolfSeatButton extends Button {
 
         ResourceLocation skin = resolveSkin();
         if (skin != null && this.visible) {
-            // 头像绘制在按钮左侧（含帽层）
-            net.minecraft.client.gui.components.PlayerFaceRenderer.draw(
-                    graphics, skin, this.getX() + 2, this.getY() + (this.height - FACE_SIZE) / 2, FACE_SIZE);
+            int fx = this.getX() + 3;
+            int fy = this.getY() + (this.height - FACE_SIZE) / 2;
+            UiSurface.safeBlit(graphics, skin, fx, fy, FACE_SIZE, FACE_SIZE, 8.0F, 8.0F, 8, 8, 64, 64);
+            UiSurface.safeBlit(graphics, skin, fx, fy, FACE_SIZE, FACE_SIZE, 40.0F, 8.0F, 8, 8, 64, 64);
         }
     }
 }

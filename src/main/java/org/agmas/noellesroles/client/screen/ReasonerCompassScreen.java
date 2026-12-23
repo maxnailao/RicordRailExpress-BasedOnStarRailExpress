@@ -2,7 +2,11 @@ package org.agmas.noellesroles.client.screen;
 
 import io.wifi.starrailexpress.api.SRERole;
 import io.wifi.starrailexpress.cca.SREPlayerTaskComponent;
+import io.wifi.starrailexpress.client.ui.CinemaSculptAssets;
+import io.wifi.starrailexpress.client.ui.SRETheme;
+import io.wifi.starrailexpress.client.ui.UiSurface;
 import io.wifi.starrailexpress.game.GameConstants;
+import net.exmo.sre.loading.CinemaUiBridge;
 import net.fabricmc.fabric.api.client.networking.v1.ClientPlayNetworking;
 import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.client.gui.components.Button;
@@ -377,29 +381,26 @@ public class ReasonerCompassScreen extends Screen {
     private void drawPanel(GuiGraphics g) {
         int left = panelX();
         int top = panelY();
-        int right = left + PANEL_WIDTH;
-        int bottom = top + PANEL_HEIGHT;
         int cx = left + PANEL_WIDTH / 2;
         int cy = top + PANEL_HEIGHT / 2;
 
-        // 底色
-        g.fill(left, top, right, bottom, 0xEE140F1D);
-        g.fill(left + 4, top + 4, right - 4, bottom - 4, 0xAA211626);
+        UiSurface.backdrop(g, width, height);
+        UiSurface.obsidianPanel(g, left, top, PANEL_WIDTH, PANEL_HEIGHT, SRETheme.GOLD, 1.0F);
 
-        // 十字准星
-        g.hLine(cx - 92, cx + 92, cy, 0x77E8C872);
-        g.vLine(cx, cy - 92, cy + 92, 0x77E8C872);
-        for (int r = 70; r <= 88; r += 6) {
-            g.hLine(cx - r, cx + r, cy - r / 2, 0x44E8C872);
-            g.hLine(cx - r, cx + r, cy + r / 2, 0x44E8C872);
-            g.vLine(cx - r, cy - r / 2, cy + r / 2, 0x44E8C872);
-            g.vLine(cx + r, cy - r / 2, cy + r / 2, 0x44E8C872);
-        }
+        // 柔和星盘表盘水印
+        float angle = CinemaUiBridge.motionEnabled() ? CinemaUiBridge.continuousSeconds() * 5.0F : 0.0F;
+        CinemaSculptAssets.drawRotated(g, CinemaSculptAssets.Art.POCKET_WATCH_DIAL,
+                cx, cy + 8, 176.0F, 176.0F, angle, SRETheme.withAlpha(SRETheme.GOLD, 0.14F));
 
-        // 标题
-        g.drawCenteredString(font, title, cx, top + 16, 0xFFECCB79);
+        // 十字准星细铜线
+        g.hLine(cx - 88, cx + 88, cy + 8, SRETheme.withAlpha(SRETheme.GOLD, 0.22F));
+        g.vLine(cx, cy - 76, cy + 92, SRETheme.withAlpha(SRETheme.GOLD, 0.22F));
+
+        // 标题与黄铜分割轨
+        g.drawCenteredString(font, title, cx, top + 13, SRETheme.TITLE);
         g.drawCenteredString(font, Component.translatable("screen.noellesroles.reasoner.subtitle"),
-                cx, top + 31, 0xFFBBA86D);
+                cx, top + 27, SRETheme.MUTED);
+        UiSurface.brassRailDivider(g, left + 20, top + 40, PANEL_WIDTH - 40, SRETheme.GOLD, 0.85F);
     }
 
     // ───── 问题标签 ─────

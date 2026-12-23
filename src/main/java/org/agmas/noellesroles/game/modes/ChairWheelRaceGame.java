@@ -111,12 +111,14 @@ public class ChairWheelRaceGame extends GameMode {
     public void endGame(ServerLevel serverLevel, SREGameWorldComponent gameWorldComponent) {
         var roundComponent = SREGameRoundEndComponent.KEY.get(serverLevel);
         roundComponent.CustomWinnerID = "chiar_wheel_race";
-        // roundComponent
         var player = isWin.isEmpty() ? null : isWin.getFirst();
         roundComponent.CustomWinnerSubtitle = Component.translatable("game.win.star.chair_wheel_race.subtitle");
         roundComponent.CustomWinnerTitle = Component.translatable("game.win.star.chair_wheel_race",
                 player == null ? "滚木" : player.getScoreboardName());
-        roundComponent.setWinStatus(GameUtils.WinStatus.CUSTOM_COMPONENT);
+        roundComponent.setRoundEndData(serverLevel.players(), GameUtils.WinStatus.CUSTOM_COMPONENT);
+        if (player != null) {
+            roundComponent.setPlayerWin(player.getUUID(), true);
+        }
         roundComponent.sync();
         executeFunction(serverLevel.getServer().createCommandSourceStack(), "harpymodloader:chair_wheel_race/over");
         GameUtils.stopGame(serverLevel);

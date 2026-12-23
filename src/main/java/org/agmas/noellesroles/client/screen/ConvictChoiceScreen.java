@@ -1,5 +1,7 @@
 package org.agmas.noellesroles.client.screen;
 
+import io.wifi.starrailexpress.client.ui.SRETheme;
+import io.wifi.starrailexpress.client.ui.UiSurface;
 import net.fabricmc.fabric.api.client.networking.v1.ClientPlayNetworking;
 import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.client.gui.components.Button;
@@ -81,23 +83,27 @@ public class ConvictChoiceScreen extends Screen {
         int top = (height - PANEL_H) / 2;
         int cx = left + PANEL_W / 2;
 
-        // 面板底 + 描边
-        g.fill(left, top, left + PANEL_W, top + PANEL_H, 0xEE140F1D);
-        g.fill(left + 4, top + 4, left + PANEL_W - 4, top + PANEL_H - 4, 0xAA211626);
-        g.renderOutline(left, top, PANEL_W, PANEL_H, 0xFF8B6914);
+        int seconds = Math.max(0, secondsLeft);
+        int accent = seconds <= 10 ? SRETheme.SIGNAL : SRETheme.GOLD;
+        UiSurface.midnightBackdrop(g, width, height, accent);
+        UiSurface.obsidianPanel(g, left, top, PANEL_W, PANEL_H, accent, 1.0F);
 
         // 标题 + 副标题
-        g.drawCenteredString(font, title, cx, top + 20, 0xFFECCB79);
+        g.drawCenteredString(font, title, cx, top + 16, SRETheme.TITLE);
         g.drawCenteredString(font, Component.translatable("screen.noellesroles.convict_choice.subtitle"),
-                cx, top + 38, 0xFFBBA86D);
+                cx, top + 32, SRETheme.MUTED);
+        UiSurface.brassRailDivider(g, left + 20, top + 46, PANEL_W - 40, accent, 0.85F);
 
-        // 倒计时（临近结束闪烁变色，参照 RoleRotationScreen）
-        int seconds = Math.max(0, secondsLeft);
-        int color = seconds <= 10 ? (tickCounter % 20 < 10 ? 0xFFE06B65 : 0xFFFFA0A0)
-                : seconds <= 30 ? 0xFFFFAA33 : 0xFF5EB7D8;
+        // 倒计时（临近结束闪烁变色）
+        int color = seconds <= 10 ? (tickCounter % 20 < 10 ? SRETheme.SIGNAL : SRETheme.EMBER)
+                : seconds <= 30 ? SRETheme.AMBER : SRETheme.BLUE;
         Component timer = Component.translatable("screen.noellesroles.convict_choice.timer",
                 String.format("%d:%02d", seconds / 60, seconds % 60));
-        g.drawCenteredString(font, timer, cx, top + 58, color);
+        g.drawCenteredString(font, timer, cx, top + 56, color);
+        if (payload.secondsLeft() > 0) {
+            float frac = Math.max(0.0F, Math.min(1.0F, (float) seconds / payload.secondsLeft()));
+            UiSurface.progressRail(g, left + 60, top + 70, PANEL_W - 120, 4, frac, color);
+        }
 
         // 最上层：按钮
         super.render(g, mouseX, mouseY, partialTick);

@@ -15,6 +15,8 @@
 
 package org.agmas.noellesroles.client.screen;
 
+import io.wifi.starrailexpress.client.ui.SRETheme;
+import io.wifi.starrailexpress.client.ui.UiSurface;
 import net.fabricmc.fabric.api.client.networking.v1.ClientPlayNetworking;
 import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.client.gui.components.Button;
@@ -97,13 +99,22 @@ public class ConductorDoorSelectScreen extends Screen {
     }
 
     @Override
+    public void renderBackground(GuiGraphics graphics, int mouseX, int mouseY, float delta) {
+    }
+
+    @Override
     public void render(GuiGraphics graphics, int mouseX, int mouseY, float delta) {
-        renderBackground(graphics, mouseX, mouseY, delta);
+        UiSurface.backdrop(graphics, width, height);
+        int startY = height / 2 - (VISIBLE * (BUTTON_HEIGHT + GAP)) / 2;
+        int panelW = BUTTON_WIDTH + 48;
+        int panelH = VISIBLE * (BUTTON_HEIGHT + GAP) + 84;
+        int panelX = (width - panelW) / 2;
+        int panelY = Math.max(10, startY - 36);
+        UiSurface.modalFrame(graphics, font, panelX, panelY, panelW, panelH, title, null, SRETheme.GOLD);
         super.render(graphics, mouseX, mouseY, delta);
-        graphics.drawCenteredString(font, title, width / 2, 18, 0xFFE6C37A);
         if (doors.size() > VISIBLE) {
             Component hint = Component.translatable("screen.noellesroles.conductor.scroll_hint");
-            graphics.drawCenteredString(font, hint, width / 2, height - 28, 0xFFAAAAAA);
+            graphics.drawCenteredString(font, hint, width / 2, Math.min(height - 18, panelY + panelH + 6), SRETheme.MUTED);
         }
     }
 

@@ -8,6 +8,7 @@ import org.agmas.noellesroles.game.roles.neutral.roulette_devil.RouletteDevilRol
 
 import io.wifi.StarRailExpressID;
 import io.wifi.starrailexpress.SRE;
+import io.wifi.starrailexpress.network.original.MapLoadProgressPayload;
 import io.wifi.starrailexpress.SREConfig;
 import io.wifi.starrailexpress.api.*;
 import io.wifi.starrailexpress.cca.*;
@@ -575,6 +576,8 @@ public class GameUtils {
     public static void trueStartGame(ServerLevel world, GameMode gameMode, int time) {
         if (SRE.isLobby)
             return;
+        MapLoadProgressPayload.broadcast(world, AreasWorldComponent.KEY.get(world).mapName,
+                MapLoadProgressPayload.STAGE_ENTERING, 1, 2, true);
         // 新一局开始时强制清掉神父「天堂制造」序列。
         // 这是「本局开始」最确定的节点：若上一局的 session 残留（尤其 pendingOfficialEnd=true），
         // PriestHeavenManager.allowGameEnd 会在新一局开局后立刻返回 WinStatus.PASSENGERS，
@@ -601,6 +604,8 @@ public class GameUtils {
         if (playerCount >= gameMode.minPlayerCount) {
             game.setGameStatus(SREGameWorldComponent.GameStatus.STARTING);
         } else {
+            MapLoadProgressPayload.broadcast(world, AreasWorldComponent.KEY.get(world).mapName,
+                    MapLoadProgressPayload.STAGE_ENTERING, 0, 0, false);
             clearForcedReadyPlayers();
             for (ServerPlayer player : players) {
                 player.displayClientMessage(
@@ -644,6 +649,8 @@ public class GameUtils {
     }
 
     public static void initializeGame(ServerLevel serverWorld) {
+        MapLoadProgressPayload.broadcast(serverWorld, AreasWorldComponent.KEY.get(serverWorld).mapName,
+                MapLoadProgressPayload.STAGE_ENTERING, 2, 2, false);
         SecurityCameraChunkTickets.release(serverWorld);
         OnGameInitialized.EVENT.invoker().onGameInitialized(serverWorld);
         isGameStarted = false;
@@ -1159,6 +1166,8 @@ public class GameUtils {
     public static final Set<ChunkPos> chunksToClearEntities = new HashSet<>();
 
     public static void finalizeGame(ServerLevel world) {
+        MapLoadProgressPayload.broadcast(world, AreasWorldComponent.KEY.get(world).mapName,
+                MapLoadProgressPayload.STAGE_ENTERING, 0, 0, false);
         SREGameWorldComponent finalizeComponent = SREGameWorldComponent.KEY.get(world);
         if (finalizeComponent.getGameMode() instanceof TutorialGameMode tutorialMode) {
             // 新手教程使用轻量收尾：不写回放、不记战绩/排行榜，也不清除教程世界里的物品
@@ -1202,10 +1211,16 @@ public class GameUtils {
 
         gameComponent.getGameMode().recordWinStats(world, roundEnd, gameComponent);
         // 本局 MVP 判定与统计写入：必须在职业、击杀与本局统计清空之前完成。
+        Optional<UUID> mvpUuid = Optional.empty();
         try {
-            io.wifi.starrailexpress.stats.MvpRecorder.record(world, roundEnd, gameComponent);
-        } catch (RuntimeException exception) {
+            mvpUuid = Optional.ofNullable(io.wifi.starrailexpress.stats.MvpRecorder.record(world, roundEnd, gameComponent));
+        } catch (RuntimeException | LinkageError exception) {
             SRE.LOGGER.error("Unable to record round MVP", exception);
+        }
+        try {
+            io.wifi.starrailexpress.stats.RoundSettlementSnapshotBuilder.broadcast(world, roundEnd, gameComponent, mvpUuid);
+        } catch (RuntimeException | LinkageError exception) {
+            SRE.LOGGER.error("Unable to broadcast round settlement", exception);
         }
         // 对局结束：延迟几秒把这一局的数据推给网站（等统计落盘，见 LeaderboardPusher）
         io.wifi.starrailexpress.leaderboard.LeaderboardPusher.onGameEnded();

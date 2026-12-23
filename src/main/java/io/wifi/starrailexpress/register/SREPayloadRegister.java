@@ -34,6 +34,7 @@ public class SREPayloadRegister {
         io.wifi.starrailexpress.network.prob.Probability.types();
         SceneAssetNetwork.registerPayloadTypes();
         io.wifi.starrailexpress.mapbackground.MapBackgroundNetwork.register();
+        PayloadTypeRegistry.playS2C().register(RoundSettlementSnapshotPayload.ID, RoundSettlementSnapshotPayload.CODEC);
         PayloadTypeRegistry.playS2C().register(
                 io.wifi.starrailexpress.network.PatS2CPayload.ID,
                 io.wifi.starrailexpress.network.PatS2CPayload.CODEC);
@@ -212,6 +213,7 @@ public class SREPayloadRegister {
                 io.wifi.starrailexpress.network.OpenRoleRateUpScreenPayload.CODEC);
         PayloadTypeRegistry.playS2C().register(ShowSelectedMapUIPayload.ID, ShowSelectedMapUIPayload.CODEC);
         PayloadTypeRegistry.playS2C().register(MapVotingResultsPayload.TYPE, MapVotingResultsPayload.CODEC);
+        PayloadTypeRegistry.playS2C().register(MapLoadProgressPayload.ID, MapLoadProgressPayload.CODEC);
         PayloadTypeRegistry.playS2C().register(CloseUiPayload.ID, CloseUiPayload.CODEC);
         PayloadTypeRegistry.playS2C().register(PlayerDeathPayload.ID, PlayerDeathPayload.CODEC);
         PayloadTypeRegistry.playS2C().register(FourthRoomStatePayload.ID, FourthRoomStatePayload.CODEC);

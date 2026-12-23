@@ -1,19 +1,17 @@
 package org.agmas.noellesroles.client.widget;
 
+import io.wifi.starrailexpress.client.ui.SRETheme;
+import io.wifi.starrailexpress.client.ui.UiSurface;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.Font;
 import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.client.gui.components.Button;
-import net.minecraft.client.gui.components.PlayerFaceRenderer;
 import net.minecraft.client.multiplayer.PlayerInfo;
-import net.minecraft.client.renderer.RenderType;
 import net.minecraft.network.chat.Component;
 import net.minecraft.network.chat.Style;
 import org.agmas.noellesroles.client.screen.GuessRoleScreen;
 import org.jetbrains.annotations.NotNull;
 import org.jetbrains.annotations.Nullable;
-
-import java.awt.*;
 
 /**
  * 猜测身份玩家选择 Widget
@@ -55,16 +53,11 @@ public class GuessPlayerWidget extends Button {
 
     @Override
     protected void renderWidget(GuiGraphics context, int mouseX, int mouseY, float delta) {
-        // 绘制背景框
-        int bgColor = this.isHovered() ? new Color(100, 50, 150, 200).getRGB() : new Color(50, 25, 75, 150).getRGB();
-        context.fill(getX() - 2, getY() - 2, getX() + size + 2, getY() + size + 24, bgColor);
+        boolean hasGuess = !"???".equals(guessedRole);
+        UiSurface.controlCard(context, getX() - 3, getY() - 3, size + 6, size + 27,
+                this.isHovered() ? 0.9F : 0.0F, hasGuess, this.active, SRETheme.GOLD, 1.0F);
 
-        // 绘制边框
-        int borderColor = this.isHovered() ? new Color(150, 100, 200).getRGB() : new Color(75, 50, 100).getRGB();
-        context.renderOutline(getX() - 2, getY() - 2, size + 4, size + 26, borderColor);
-
-        // 绘制玩家皮肤头像
-        PlayerFaceRenderer.draw(context, player.getSkin(), getX(), getY(), size);
+        UiSurface.drawPlayerAvatar(context, player.getProfile().getId(), getX(), getY(), size, 1.0F, false);
 
         Font font = Minecraft.getInstance().font;
         int centerX = getX() + size / 2;
@@ -75,7 +68,7 @@ public class GuessPlayerWidget extends Button {
             Style style = titleComponent.getStyle();
             int titleColor = style.getColor() != null
                     ? ((style.getColor().getValue() & 0xFFFFFF) | 0xFF000000)
-                    : 0xFFFFFFFF;
+                    : SRETheme.IVORY;
             String rawTitle = titleComponent.getString().trim();
             float scale = 0.72f;
             int maxUnscaled = Math.round(maxCardTextWidth / scale);
@@ -97,12 +90,11 @@ public class GuessPlayerWidget extends Button {
         String fittedRole = fitText(font, guessedRole, maxCardTextWidth);
         Component roleText = Component.literal(fittedRole);
         int textWidth = font.width(roleText);
-        context.drawString(font, roleText, centerX - textWidth / 2, roleY, 0xFFFFFF, true);
+        context.drawString(font, roleText, centerX - textWidth / 2, roleY,
+                hasGuess ? SRETheme.TITLE : SRETheme.MUTED, true);
 
-        // 高亮效果 + 悬浮完整名称（含带颜色完整称号）
+        // 悬浮完整名称（含带颜色完整称号）
         if (this.isHovered()) {
-            drawShopSlotHighlight(context, getX(), getY(), 0);
-
             int tipWidth = font.width(tooltipDisplayName);
             context.renderTooltip(font, tooltipDisplayName,
                     getX() - 12 + (size - tipWidth) / 2, getY() - 2);
@@ -113,15 +105,10 @@ public class GuessPlayerWidget extends Button {
         if (text == null || text.isEmpty() || font.width(text) <= maxWidth) {
             return text == null ? "" : text;
         }
-        String ellipsis = "…";
+        String ellipsis = "...";
         int ellipsisW = font.width(ellipsis);
         String trimmed = font.plainSubstrByWidth(text, Math.max(0, maxWidth - ellipsisW));
         return trimmed + ellipsis;
-    }
-
-    private void drawShopSlotHighlight(GuiGraphics context, int x, int y, int z) {
-        int color = new Color(150, 100, 200, 100).getRGB();
-        context.fillGradient(RenderType.guiOverlay(), x, y, x + size, y + size, color, color, z);
     }
 
     @Override

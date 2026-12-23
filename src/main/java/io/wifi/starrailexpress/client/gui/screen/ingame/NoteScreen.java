@@ -3,6 +3,8 @@ package io.wifi.starrailexpress.client.gui.screen.ingame;
 import com.mojang.blaze3d.platform.Lighting;
 import io.wifi.starrailexpress.SRE;
 import io.wifi.starrailexpress.cca.SREPlayerNoteComponent;
+import io.wifi.starrailexpress.client.ui.SRETheme;
+import io.wifi.starrailexpress.client.ui.UiSurface;
 import io.wifi.starrailexpress.network.original.NoteEditPayload;
 import net.fabricmc.fabric.api.client.networking.v1.ClientPlayNetworking;
 import net.minecraft.client.gui.GuiGraphics;
@@ -72,16 +74,22 @@ public class NoteScreen extends Screen {
 
     @Override
     public void render(GuiGraphics context, int mouseX, int mouseY, float delta) {
+        UiSurface.backdrop(context, this.width, this.height);
+        int panelW = 240;
+        int panelH = Math.max(198, this.height / 4 + 150);
+        int panelX = (this.width - panelW) / 2;
+        int panelY = 24;
+        UiSurface.obsidianPanel(context, panelX, panelY, panelW, panelH, SRETheme.GOLD, 0.96F);
+        UiSurface.brassRailDivider(context, panelX + 18, 54, panelW - 36, SRETheme.GOLD, 0.85F);
         super.render(context, mouseX, mouseY, delta);
         Lighting.setupForFlatItems();
-        context.drawCenteredString(this.font, this.title, this.width / 2, 40, 16777215);
+        context.drawCenteredString(this.font, this.title, this.width / 2, 36, SRETheme.TITLE);
         this.renderSign(context);
         Lighting.setupFor3DItems();
     }
 
     @Override
     public void renderBackground(GuiGraphics context, int mouseX, int mouseY, float delta) {
-        this.renderTransparentBackground(context);
     }
 
     @Override
@@ -119,7 +127,7 @@ public class NoteScreen extends Screen {
         float scale = 8f;
         context.pose().scale(scale, scale, scale);
         context.pose().translate(-8, -4, 0);
-        context.blitSprite(SRE.watheId("gui/note"), 0, 0, 16, 16);
+        UiSurface.safeBlitSprite(context, SRE.watheId("gui/note"), 0, 0, 16, 16);
         context.pose().popPose();
         context.pose().translate(0, 45, 0);
         int i = DyeColor.BLACK.getTextColor();

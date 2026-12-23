@@ -4,6 +4,8 @@ import io.wifi.starrailexpress.announcement.AnnouncementEntry;
 import io.wifi.starrailexpress.announcement.client.AnnouncementClientCache;
 import io.wifi.starrailexpress.announcement.network.AnnouncementRequestC2SPayload;
 import io.wifi.starrailexpress.client.gui.endfield.menu.animation.PageTransition;
+import io.wifi.starrailexpress.client.ui.SRETheme;
+import io.wifi.starrailexpress.client.ui.UiSurface;
 import net.fabricmc.fabric.api.client.networking.v1.ClientPlayNetworking;
 import net.minecraft.ChatFormatting;
 import net.minecraft.client.gui.GuiGraphics;
@@ -28,9 +30,9 @@ import java.util.List;
 public class AnnouncementScreen extends Screen {
     private static final DateTimeFormatter DATE_FMT = DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm");
     private static final DateTimeFormatter CLOCK_FMT = DateTimeFormatter.ofPattern("HH:mm:ss");
-    private static final int TEXT_COLOR = 0xFFF5E8C8;
-    private static final int TEXT_DIM = 0xFF9E8B6E;
-    private static final int GOLD = 0xFFFFD24A;
+    private static final int TEXT_COLOR = SRETheme.IVORY;
+    private static final int TEXT_DIM = SRETheme.MUTED;
+    private static final int GOLD = SRETheme.GILT;
 
     private static final int ITEM_H = 26;
     private static final int LEFT_W = 150;
@@ -84,11 +86,10 @@ public class AnnouncementScreen extends Screen {
 
     private void renderContent(GuiGraphics g, int mouseX, int mouseY, float delta) {
         LobbySubscreenRenderer.background(g, width, height);
-        int headerH = 24;
+        int headerH = 30;
         LobbySubscreenRenderer.panel(g, panelX, panelY - headerH, panelW, panelH + headerH);
-        LobbySubscreenRenderer.header(g, font, panelX, panelY - headerH, panelW, "公告", null);
         String clock = LocalTime.now().format(CLOCK_FMT);
-        g.drawString(font, clock, panelX + panelW - font.width(clock) - 12, panelY - headerH + 10, TEXT_DIM);
+        LobbySubscreenRenderer.header(g, font, panelX + 1, panelY - headerH + 1, panelW - 2, "列车公告", clock);
 
         List<AnnouncementEntry> list = AnnouncementClientCache.get();
         // 左上角：公告数量
@@ -148,12 +149,15 @@ public class AnnouncementScreen extends Screen {
     }
 
     private void renderDetail(GuiGraphics g, int x, int y, int w, int h) {
-        LobbySubscreenRenderer.card(g, x, y, w, h, false, false);
+        UiSurface.card(g, x, y, w, h, SRETheme.CARD_BG, SRETheme.BORDER, UiSurface.RADIUS_ROW);
         AnnouncementEntry e = displayList.get(selectedIndex);
 
         // 顶部标题
-        g.drawString(font, clip(e.title(), w - 16), x + 8, y + 8, GOLD, false);
-        LobbySubscreenRenderer.divider(g, x + 8, y + 22, w - 16);
+        g.drawString(font, clip(e.title(), w - 56), x + 10, y + 9, GOLD, true);
+        UiSurface.brassRailDivider(g, x + 8, y + 24, w - 16, SRETheme.GOLD, 0.85F);
+        if (w >= 140 && h >= 80) {
+            UiSurface.drawWaxSeal(g, font, x + w - 24, y + 22, 28, "告", UiSurface.SealStyle.CRIMSON, 1.0F, 0.85F);
+        }
 
         // 正文（按换行标记 \n 分段，再按宽度自动换行，裁剪到详情区）
         int innerW = w - 16;

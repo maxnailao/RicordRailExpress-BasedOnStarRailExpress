@@ -1,6 +1,7 @@
 package org.agmas.noellesroles.client.roulette;
 
 import io.wifi.starrailexpress.client.ui.SRETheme;
+import io.wifi.starrailexpress.client.ui.UiSurface;
 import net.fabricmc.fabric.api.client.networking.v1.ClientPlayNetworking;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphics;
@@ -82,7 +83,7 @@ public final class RouletteScreen extends Screen {
     }
 
     @Override public void renderBackground(GuiGraphics g,int mouseX,int mouseY,float partial) {
-        layout(); g.fillGradient(0,0,width,height,SRETheme.withAlpha(SRETheme.SCREEN_TOP, 0xA0),SRETheme.withAlpha(SRETheme.SCREEN_BOTTOM, 0xA0)); panel(g,x,y,w,h);
+        layout(); UiSurface.midnightBackdrop(g,width,height,SRETheme.SIGNAL); UiSurface.obsidianPanel(g,x,y,w,h,SRETheme.GOLD,1.0F);
     }
 
     @Override public void render(GuiGraphics g,int mouseX,int mouseY,float partial) {
@@ -102,8 +103,7 @@ public final class RouletteScreen extends Screen {
             if (yy+row.height()<top || yy>bottom) continue;
             int i=row.index(); boolean over=mouseX>=x+10&&mouseX<x+w-12&&mouseY>=Math.max(top,yy)&&mouseY<Math.min(bottom,yy+row.height());
             hover[i]+=(over?1-hover[i]:-hover[i])*.22F;
-            g.fillGradient(x+10,yy,x+w-12,yy+row.height(),0xE022170D+(int)(hover[i]*20)*0x00010100,SRETheme.withAlpha(SRETheme.SCROLL_TRACK, 0xE0));
-            g.renderOutline(x+10,yy,w-22,row.height(),over?GOLD:SRETheme.CARD_BORDER);
+            UiSurface.controlCard(g,x+10,yy,w-22,row.height(),hover[i],false,true,SRETheme.GOLD,1.0F);
             RouletteItem kind=token==null?RouletteItem.values()[i]:choices.get(i).kind();
             g.renderItem(RouletteItems.stack(kind),x+17,yy+9);
             fitted(g,Component.translatable(kind.titleKey()),x+42,yy+7,w-90,TEXT);
@@ -121,12 +121,12 @@ public final class RouletteScreen extends Screen {
         if (maxScroll>0) {
             int track=bottom-top, thumb=Math.max(18,track*track/(track+maxScroll));
             int yy=top+(int)((track-thumb)*scroll/maxScroll);
-            g.fill(x+w-7,top,x+w-4,bottom,0x553B2C19); g.fill(x+w-7,yy,x+w-4,yy+thumb,GOLD);
+            UiSurface.scrollbar(g,x+w-8,top,track,yy,thumb,false);
         }
         boolean cancel=mouseX>=x+10&&mouseX<x+w-10&&mouseY>=y+h-26&&mouseY<y+h-7;
-        g.fill(x+10,y+h-26,x+w-10,y+h-7,cancel?0x88533D1C:0x88322315);
+        UiSurface.controlCard(g,x+10,y+h-26,w-20,19,cancel?0.9F:0.0F,false,true,SRETheme.SIGNAL,1.0F);
         Component label=Component.translatable(token==null?"roulette.ui.close":"roulette.ui.cancel");
-        g.drawString(font,label,x+(w-font.width(label))/2,y+h-20,cancel?GOLD:TEXT,false);
+        g.drawString(font,label,x+(w-font.width(label))/2,y+h-20,cancel?SRETheme.TITLE:TEXT,false);
     }
 
     @Override public boolean mouseClicked(double mouseX,double mouseY,int button) {

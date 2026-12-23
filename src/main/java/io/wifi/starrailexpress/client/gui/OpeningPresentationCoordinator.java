@@ -18,6 +18,7 @@ package io.wifi.starrailexpress.client.gui;
 import io.wifi.starrailexpress.client.gui.screen.MapSelectorScreen;
 import io.wifi.starrailexpress.client.gui.screen.MapVoteResultScreen;
 import io.wifi.starrailexpress.client.gui.screen.MapVoteScreen;
+import io.wifi.starrailexpress.client.ui.CinemaWorldTransition;
 import io.wifi.starrailexpress.client.gui.screen.gamemode.role_rotation.RoleRotationScreen;
 import io.wifi.starrailexpress.cca.SREGameWorldComponent;
 import io.wifi.starrailexpress.client.gui.screen.mapui.MapIntroClientCache;
@@ -194,6 +195,7 @@ public final class OpeningPresentationCoordinator {
         if (!voteGui)
             return;
         if (!rotationReady) {
+            CinemaWorldTransition.triggerArrivalHeadlampDissolve();
             client.setScreen(null);
             departure.clear();
             return;
@@ -213,10 +215,23 @@ public final class OpeningPresentationCoordinator {
     private static void renderCurtain(GuiGraphics graphics, float partialTick, boolean outgoingScreen) {
         if (!departure.isVisible())
             return;
-        int alpha = Math.round(255.0F * departure.opacity(partialTick));
+        float opacity = departure.opacity(partialTick);
+        int w = graphics.guiWidth();
+        int h = graphics.guiHeight();
         graphics.pose().pushPose();
         graphics.pose().translate(0, 0, 1000);
-        graphics.fill(0, 0, graphics.guiWidth(), graphics.guiHeight(), alpha << 24);
+        // 仅用于轮选交接的曜石黄铜车厢幕帘（绝不用于普通地图重置等待）
+        int topCol = io.wifi.starrailexpress.client.ui.SRETheme.withAlpha(0xFF0E0C15, opacity);
+        int botCol = io.wifi.starrailexpress.client.ui.SRETheme.withAlpha(0xFF06060B, opacity);
+        graphics.fillGradient(0, 0, w, h, topCol, botCol);
+        int seamAlpha = Math.round(opacity * 150.0F);
+        if (seamAlpha > 4) {
+            int midY = h / 2;
+            graphics.fill(w / 4, midY, w * 3 / 4, midY + 1,
+                    (seamAlpha << 24) | (io.wifi.starrailexpress.client.ui.SRETheme.GOLD & 0x00FFFFFF));
+            net.exmo.sre.loading.CinemaUiBridge.drawDiamond(graphics, w / 2, midY, 3,
+                    (seamAlpha << 24) | (io.wifi.starrailexpress.client.ui.SRETheme.GILT & 0x00FFFFFF));
+        }
         graphics.flush();
         graphics.pose().popPose();
         if (outgoingScreen) {
@@ -241,6 +256,7 @@ public final class OpeningPresentationCoordinator {
     }
 
     public static void clear() {
+        CinemaWorldTransition.clear();
         MapRuleIntroHud.clear();
         state = State.IDLE;
         departure.clear();

@@ -1,5 +1,7 @@
 package io.wifi.starrailexpress.client.gui.screen;
 
+import io.wifi.starrailexpress.client.ui.SRETheme;
+import io.wifi.starrailexpress.client.ui.UiSurface;
 import io.wifi.starrailexpress.content.item.AdmissionTicketItem;
 import io.wifi.starrailexpress.network.TicketPayload;
 import io.wifi.starrailexpress.util.ShopEntry;
@@ -53,17 +55,17 @@ public class TicketOfficeShopScreen extends Screen {
     }
 
     @Override
+    public void renderBackground(GuiGraphics g, int mouseX, int mouseY, float partialTick) {
+    }
+
+    @Override
     public void render(GuiGraphics g, int mouseX, int mouseY, float partialTick) {
-        super.render(g, mouseX, mouseY, partialTick);
+        UiSurface.backdrop(g, width, height);
         int l = left(), t = top();
 
         MinigameUI.panel(g, l, t, l + PANEL_W, t + PANEL_H, HEADER_H);
-        g.drawCenteredString(font, title, width / 2, t + 8, MinigameUI.WHITE);
+        g.drawCenteredString(font, title, width / 2, t + 8, SRETheme.TITLE);
 
-        int sepY = t + HEADER_H + 6;
-        g.fill(l + 20, sepY, l + PANEL_W - 20, sepY + 1, 0xFF3A4A60);
-
-        // 入场券图标（居中放大）
         int ticketX = l + PANEL_W / 2 - 12;
         int ticketY = t + 36;
         g.pose().pushPose();
@@ -75,20 +77,19 @@ public class TicketOfficeShopScreen extends Screen {
         g.drawCenteredString(font,
                 ticketName.isBlank() ? Component.translatable("item.starrailexpress.admission_ticket")
                         : Component.literal(ticketName),
-                width / 2, ticketY + 40, 0xFFFFFFFF);
+                width / 2, ticketY + 40, SRETheme.IVORY);
 
-        // 价格行：用翻译键渲染（含自定义字体货币图标）
         int priceY = t + 84;
         Component priceText = Component.translatable(currency.priceTranslationKey(), data.getInt("Price"));
         g.drawString(font, priceText, l + 28, priceY + 1, currency.color(), false);
 
-        // 使用次数
         int uses = data.getInt("Uses");
         Component useText = uses < 0
                 ? Component.translatable("tooltip.starrailexpress.admission_ticket.infinite")
                 : Component.translatable("tooltip.starrailexpress.admission_ticket.uses", uses);
-        g.drawString(font, useText, l + 28, t + 104, 0xFFA0B0C0, false);
+        g.drawString(font, useText, l + 28, t + 104, SRETheme.MUTED, false);
 
-        g.fill(l + 20, t + 116, l + PANEL_W - 20, t + 117, 0xFF3A4A60);
+        UiSurface.brassRailDivider(g, l + 20, t + 116, PANEL_W - 40, SRETheme.GOLD, 0.80F);
+        super.render(g, mouseX, mouseY, partialTick);
     }
 }

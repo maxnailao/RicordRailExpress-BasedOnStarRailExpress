@@ -107,12 +107,22 @@ public final class MapRuleIntroHud {
 
         Component masthead = Component.translatable("gui.sre.map_briefing.masthead")
                 .withStyle(ChatFormatting.BOLD);
-        drawScaled(g, masthead, left, y, 1.10F, VoteFlowFrame.withAlpha(VoteFlowFrame.GOLD_DIM, alpha));
+        int washW = Math.round(contentWidth) + 28;
+        int estH = Math.max(120, 92 + wrappedRules.size() * 24);
+        g.fillGradient(left - 14, y - 10, left + washW, y + estH,
+                VoteFlowFrame.withAlpha(0xFF0A0910, Math.round(fade * 145.0F)),
+                VoteFlowFrame.withAlpha(0xFF07070D, Math.round(fade * 110.0F)));
+        g.fill(left - 14, y - 8, left - 12, y + estH - 4,
+                VoteFlowFrame.withAlpha(VoteFlowFrame.GOLD, Math.round(fade * 220.0F)));
+
+        drawScaled(g, masthead, left, y, 1.05F, VoteFlowFrame.withAlpha(VoteFlowFrame.GOLD_DIM, alpha));
         Component mapName = Component.literal(mapName(mapId)).withStyle(ChatFormatting.BOLD);
-        drawScaled(g, mapName, left, y + 24, 1.65F, VoteFlowFrame.withAlpha(VoteFlowFrame.TEXT, alpha));
-        int ruleY = y + 55;
-        g.fill(left, ruleY - 8, left + Math.round(contentWidth * enter), ruleY - 6,
+        drawScaled(g, mapName, left, y + 20, 1.65F, VoteFlowFrame.withAlpha(VoteFlowFrame.TEXT, alpha));
+        int ruleY = y + 52;
+        g.fill(left, ruleY - 8, left + Math.round(contentWidth * enter), ruleY - 7,
                 VoteFlowFrame.withAlpha(VoteFlowFrame.GOLD, alpha));
+        net.exmo.sre.loading.CinemaUiBridge.drawDiamond(g, left + 2, ruleY - 8, 2,
+                VoteFlowFrame.withAlpha(io.wifi.starrailexpress.client.ui.SRETheme.GILT, alpha));
         int ruleIndex = 0;
         for (List<FormattedCharSequence> lines : wrappedRules) {
             float lineIn = VoteFlowFrame.ease((elapsed - 260.0F - ruleIndex * 90.0F) / 260.0F);

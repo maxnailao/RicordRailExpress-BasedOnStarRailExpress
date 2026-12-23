@@ -1,6 +1,8 @@
 package org.agmas.noellesroles.client.screen;
 
 import io.wifi.starrailexpress.client.gui.screen.ingame.LimitedHandledScreen;
+import io.wifi.starrailexpress.client.ui.SRETheme;
+import io.wifi.starrailexpress.client.ui.UiSurface;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.client.gui.components.Button;
@@ -18,7 +20,7 @@ public class CourierScreen extends Screen {
     private static final int GUI_W = 256, GUI_H = 210;
     private static final int LINE_TOP = 42;
     private static final int LINE_COUNT = 7;
-    private static final int MAX_CHARS = 36;
+    private static final int TEXT_WIDTH = GUI_W - 60;
 
     private final InteractionHand hand;
     private final String[] lines = new String[]{"", "", "", "", "", "", ""};
@@ -54,27 +56,21 @@ public class CourierScreen extends Screen {
                     s -> lines[currentRow] = s,
                     TextFieldHelper.createClipboardGetter(minecraft),
                     TextFieldHelper.createClipboardSetter(minecraft),
-                    s -> minecraft.font.width(s) <= MAX_CHARS * 6
+                    s -> minecraft.font.width(s) <= TEXT_WIDTH
             );
         }
 
-        effectBtn = new BlackTextBtn(cx + 22, cy + GUI_H - 68, 100, 20, getEffectLabel(), b -> cycleEffect());
+        effectBtn = Button.builder(getEffectLabel(), b -> cycleEffect())
+                .bounds(cx + 22, cy + GUI_H - 68, 100, 20).build();
         addRenderableWidget(effectBtn);
 
-        itemBtn = new BlackTextBtn(cx + GUI_W - 122, cy + GUI_H - 68, 100, 20,
-                Component.translatable("screen.noellesroles.courier.item_btn"), b -> showingItems = !showingItems);
+        itemBtn = Button.builder(Component.translatable("screen.noellesroles.courier.item_btn"), b -> showingItems = !showingItems)
+                .bounds(cx + GUI_W - 122, cy + GUI_H - 68, 100, 20).build();
         addRenderableWidget(itemBtn);
 
-        confirmBtn = new BlackTextBtn(cx + GUI_W / 2 - 40, cy + GUI_H - 30, 80, 20,
-                Component.translatable("screen.noellesroles.courier.confirm"), b -> confirmSend());
+        confirmBtn = Button.builder(Component.translatable("screen.noellesroles.courier.confirm"), b -> confirmSend())
+                .bounds(cx + GUI_W / 2 - 40, cy + GUI_H - 30, 80, 20).build();
         addRenderableWidget(confirmBtn);
-    }
-
-    private static class BlackTextBtn extends Button {
-        BlackTextBtn(int x, int y, int w, int h, Component msg, OnPress onPress) { super(x, y, w, h, msg, onPress, DEFAULT_NARRATION); }
-        @Override public void renderString(GuiGraphics g, net.minecraft.client.gui.Font font, int color) {
-            g.drawCenteredString(font, this.getMessage(), this.getX() + this.width / 2, this.getY() + (this.height - 8) / 2, 0x000000);
-        }
     }
 
     private Component getEffectLabel() {
@@ -136,9 +132,9 @@ public class CourierScreen extends Screen {
         // 点击行选择
         int cx = (width - GUI_W) / 2;
         int cy = (height - GUI_H) / 2;
-        int relY = (int) (my - cy - LINE_TOP);
+        int relY = (int) Math.floor(my - cy - LINE_TOP + font.lineHeight - 1);
         int clickedRow = relY / 14;
-        if (clickedRow >= 0 && clickedRow < LINE_COUNT && textField != null) {
+        if (!showingItems && mx >= cx + 36 && mx < cx + GUI_W - 24 && relY >= 0 && clickedRow < LINE_COUNT && textField != null) {
             currentRow = clickedRow;
             textField.setCursorToEnd();
         }
@@ -161,54 +157,60 @@ public class CourierScreen extends Screen {
     }
 
     @Override
+    public void renderBackground(@NotNull GuiGraphics g, int mouseX, int mouseY, float delta) {
+    }
+
+    @Override
     public void render(@NotNull GuiGraphics g, int mouseX, int mouseY, float delta) {
-        this.renderBackground(g, mouseX, mouseY, delta);
-        super.render(g, mouseX, mouseY, delta);
+        UiSurface.backdrop(g, width, height);
 
         int cx = (width - GUI_W) / 2;
         int cy = (height - GUI_H) / 2;
 
-        // 信纸背景
-        g.fill(cx, cy, cx + GUI_W, cy + GUI_H, 0xFFF5E6C8);
-        g.renderOutline(cx, cy, GUI_W, GUI_H, 0xFFA08060);
-        g.renderOutline(cx + 6, cy + 6, GUI_W - 12, GUI_H - 12, 0xFFC4A882);
+        UiSurface.obsidianPanel(g, cx, cy, GUI_W, GUI_H, SRETheme.GOLD, 1.0F);
+        g.drawCenteredString(font, title, cx + GUI_W / 2, cy + 12, SRETheme.TITLE);
+        UiSurface.brassRailDivider(g, cx + 16, cy + 25, GUI_W - 32, SRETheme.GOLD, 0.85F);
+        g.fill(cx + 28, cy + 30, cx + 29, cy + GUI_H - 74, SRETheme.withAlpha(SRETheme.SIGNAL, 0.55F));
 
-        g.drawCenteredString(font, Component.literal("\u2709  ").append(title), cx + GUI_W / 2, cy + 12, 0xFF5B3A1E);
-        g.fill(cx + 30, cy + 30, cx + 31, cy + GUI_H - 65, 0xFFCC8888);
-
-        // 横格线 + 文字（基线对齐横线，不超出内框）
+        // 横格线 + 文字
         for (int i = 0; i < LINE_COUNT; i++) {
             int lineY = cy + LINE_TOP + i * 14;
-            g.fill(cx + 38, lineY, cx + GUI_W - 38, lineY + 1, 0xFFD4C4A8);
+            g.fill(cx + 36, lineY, cx + GUI_W - 24, lineY + 1,
+                    currentRow == i ? SRETheme.withAlpha(SRETheme.GOLD, 0.72F) : SRETheme.ROW_SEPARATOR);
             int textY = lineY - font.lineHeight + 1;
-            g.drawString(font, lines[i], cx + 38, textY, currentRow == i ? 0xFF3B2312 : 0xFF5B3A1E);
+            g.drawString(font, lines[i], cx + 36, textY, currentRow == i ? SRETheme.IVORY : SRETheme.BODY, false);
         }
 
-        // 光标
-        if (textField != null && currentRow < LINE_COUNT) {
-            int cursorX = cx + 38 + font.width(lines[currentRow]);
+        // 鎏金闪烁光标
+        if (textField != null && currentRow < LINE_COUNT && (System.currentTimeMillis() / 420L) % 2 == 0) {
+            int cursorX = cx + 36 + font.width(lines[currentRow].substring(0, textField.getCursorPos()));
             int cursorLineY = cy + LINE_TOP + currentRow * 14;
-            g.fill(cursorX, cursorLineY - font.lineHeight + 1, cursorX + 1, cursorLineY, 0xFF000000);
+            g.fill(cursorX, cursorLineY - font.lineHeight + 1, cursorX + 1, cursorLineY, SRETheme.GILT);
         }
 
-        g.fill(cx + 20, cy + GUI_H - 70, cx + GUI_W - 20, cy + GUI_H - 69, 0xFFC4A882);
+        UiSurface.brassRailDivider(g, cx + 18, cy + GUI_H - 74, GUI_W - 36, SRETheme.GOLD, 0.65F);
 
-        // 物品选择
+        super.render(g, mouseX, mouseY, delta);
+
+        // 物品选择弹层（Z=+220 深度隔离）
         if (showingItems && minecraft != null && minecraft.player != null) {
+            g.flush();
+            g.pose().pushPose();
+            g.pose().translate(0.0F, 0.0F, 220.0F);
             int sx = cx + 25, sy = cy + GUI_H - 120;
-            g.fill(sx - 4, sy - 4, sx + 200, sy + 60, 0xFFF0E6D0);
-            g.renderOutline(sx - 4, sy - 4, 200, 60, 0xFFA08060);
-            g.drawString(font, Component.translatable("screen.noellesroles.courier.pick_item"), sx, sy - 14, 0xFF3B2312);
+            UiSurface.obsidianPanel(g, sx - 6, sy - 20, 204, 52, SRETheme.GOLD, 0.98F);
+            g.drawString(font, Component.translatable("screen.noellesroles.courier.pick_item"), sx, sy - 14, SRETheme.TITLE, false);
             for (int i = 0; i < 9; i++) {
                 ItemStack s = minecraft.player.getInventory().getItem(i);
                 if (isFilteredItem(s)) continue;
                 int ix = sx + i * 21;
-                g.fill(ix, sy, ix + 18, sy + 18, selectedItemSlot == i ? 0xFFAA8866 : 0xFF887766);
+                UiSurface.controlCard(g, ix, sy, 18, 18, 0.0F, selectedItemSlot == i, true, SRETheme.GOLD, 1.0F);
                 if (!s.isEmpty()) {
                     g.renderItem(s, ix + 1, sy + 1);
                     g.renderItemDecorations(font, s, ix + 1, sy + 1);
                 }
             }
+            g.pose().popPose();
         }
     }
 

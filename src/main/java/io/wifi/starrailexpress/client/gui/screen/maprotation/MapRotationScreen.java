@@ -16,9 +16,17 @@
 package io.wifi.starrailexpress.client.gui.screen.maprotation;
 
 import com.mojang.blaze3d.vertex.PoseStack;
+import io.wifi.starrailexpress.api.SRERole;
+import io.wifi.starrailexpress.client.gui.screen.MapSpecialRoleLines;
 import io.wifi.starrailexpress.client.gui.screen.mapui.MapBackdropRenderer;
 import io.wifi.starrailexpress.client.gui.screen.mapui.MapUiGraphics;
+import io.wifi.starrailexpress.client.ui.CinemaSculptAssets;
+import io.wifi.starrailexpress.client.ui.ProceduralMapStage;
+import io.wifi.starrailexpress.client.ui.RoleFlagRenderer;
+import io.wifi.starrailexpress.client.ui.SRETheme;
+import io.wifi.starrailexpress.client.ui.UiSurface;
 import io.wifi.starrailexpress.network.MapIntroRequestPayload;
+import net.exmo.sre.loading.CinemaUiBridge;
 import io.wifi.starrailexpress.network.MapDisplayInfo;
 import io.wifi.starrailexpress.network.MapIntroSyncPayload;
 import io.wifi.starrailexpress.network.MapRotationSyncPayload;
@@ -58,17 +66,17 @@ import static io.wifi.starrailexpress.client.gui.screen.mapui.MapUiGraphics.with
  */
 public class MapRotationScreen extends Screen {
 
-    // ---- 配色（与 MapVoteScreen 一致：冷灰基调 + 暗红强调） ----
-    private static final int TEXT = 0xFFE4E8EE;
-    private static final int TEXT_DIM = 0xFF8B939F;
-    private static final int TEXT_FAINT = 0xFF5C636D;
-    private static final int ACCENT = 0xFF9E2B2B;
-    private static final int ACCENT_BRIGHT = 0xFFC0392B;
-    private static final int GREEN = 0xFF72C17B;
-    private static final int PANEL = 0x99141820;
-    private static final int PANEL_DARK = 0xB30D1016;
-    private static final int DIVIDER = 0x20FFFFFF;
-    private static final int SELECT_BORDER = 0xFFF2F5F8;
+    // ---- 配色（月夜列车 · 曜石黄铜体系，零静态地图底图） ----
+    private static final int TEXT = SRETheme.IVORY;
+    private static final int TEXT_DIM = SRETheme.MUTED;
+    private static final int TEXT_FAINT = 0xFF7B6B54;
+    private static final int ACCENT = SRETheme.GOLD;
+    private static final int ACCENT_BRIGHT = SRETheme.GILT;
+    private static final int GREEN = SRETheme.GREEN;
+    private static final int PANEL = SRETheme.SURFACE_TOP;
+    private static final int PANEL_DARK = SRETheme.SURFACE_BOTTOM;
+    private static final int DIVIDER = SRETheme.ROW_SEPARATOR;
+    private static final int SELECT_BORDER = SRETheme.GILT;
 
     // ---- 布局 ----
     private static final int PAD = 24;
@@ -84,6 +92,9 @@ public class MapRotationScreen extends Screen {
     private static final int LINE_H = 11;
 
     private final MapBackdropRenderer backdrop = new MapBackdropRenderer();
+    private final ProceduralMapStage mapStage = new ProceduralMapStage();
+    private float lastMouseX;
+    private float lastMouseY;
 
     private final List<MapRow> allRows = new ArrayList<>();
     private final List<MapRow> visibleRows = new ArrayList<>();
@@ -268,11 +279,20 @@ public class MapRotationScreen extends Screen {
 
     @Override
     public void renderBackground(GuiGraphics g, int mouseX, int mouseY, float partialTick) {
-        backdrop.renderBackdrop(g);
+        if (selectedRow != null) {
+            mapStage.setTarget(selectedRow.id, selectedRow.info, false);
+        } else {
+            mapStage.setTarget(null, null, false);
+        }
+        mapStage.renderStage(g, width, height, 0.68F, 1.0F);
+        g.fill(0, 0, width, height, 0x6E09080E);
+        CinemaUiBridge.drawCinemaVignette(g, width, height, 0.62F);
     }
 
     @Override
     public void render(GuiGraphics g, int mouseX, int mouseY, float partialTick) {
+        this.lastMouseX = mouseX;
+        this.lastMouseY = mouseY;
         advanceAnimation();
         recalculateLayout();
         // 地图被停用后列表会变短，把滚动位置收回合法范围
@@ -294,6 +314,9 @@ public class MapRotationScreen extends Screen {
     private void advanceAnimation() {
         float dt = backdrop.advance(selectedRow == null ? null : selectedRow.id);
         introProgress = backdrop.introProgress();
+        float nmx = width > 0 ? (lastMouseX / (float) width - 0.5F) * 2.0F : 0.0F;
+        float nmy = height > 0 ? (lastMouseY / (float) height - 0.5F) * 2.0F : 0.0F;
+        mapStage.update(dt, nmx, nmy, 0.45F);
 
         listScroll = Mth.lerp(approachFactor(dt, 16.0f), listScroll, listScrollTarget);
         detailScroll = Mth.lerp(approachFactor(dt, 16.0f), detailScroll, detailScrollTarget);
@@ -350,22 +373,10 @@ public class MapRotationScreen extends Screen {
         toggleW = font.width(label) + 22;
         hoveredToggle = actionable && isInRect(mouseX, mouseY, toggleX, TABS_Y, toggleW, TAB_H);
 
-        int base;
-        if (!actionable) {
-            base = PANEL_DARK;
-        } else if (selectedRow.enabled) {
-            base = ACCENT;
-        } else {
-            base = mix(0xFF13301B, GREEN, 0.55f);
-        }
-        // 纯色半透明：hover 时只提高不透明度，不换色
-        int fillAlpha = (int) (alpha * (actionable ? (0.72f + 0.20f * toggleHoverAnim) : 0.45f));
-        g.fill(toggleX, TABS_Y, toggleX + toggleW, TABS_Y + TAB_H, withAlpha(base, fillAlpha));
-        drawRectBorder(g, toggleX, TABS_Y, toggleW, TAB_H, 1,
-                withAlpha(actionable ? (selectedRow.enabled ? ACCENT_BRIGHT : GREEN) : TEXT_FAINT,
-                        (int) (alpha * (0.55f + 0.35f * toggleHoverAnim))));
+        int accentColor = !actionable ? SRETheme.BORDER : (selectedRow.enabled ? SRETheme.SIGNAL : GREEN);
+        UiSurface.controlCard(g, toggleX, TABS_Y, toggleW, TAB_H, toggleHoverAnim, false, actionable, accentColor, reveal);
 
-        int textColor = actionable ? TEXT : TEXT_FAINT;
+        int textColor = actionable ? (hoveredToggle ? SRETheme.GILT : TEXT) : TEXT_FAINT;
         g.drawString(font, label, toggleX + 11, TABS_Y + (TAB_H - font.lineHeight) / 2 + 1,
                 withAlpha(textColor, alpha), false);
     }
@@ -392,16 +403,12 @@ public class MapRotationScreen extends Screen {
                 hoveredTab = i;
             }
 
-            g.fill(x, TABS_Y, x + w, TABS_Y + TAB_H, active
-                    ? withAlpha(mix(PANEL_DARK, ACCENT, 0.55f), (int) (alpha * 0.95f))
-                    : withAlpha(PANEL, (int) (alpha * (hover ? 0.9f : 0.6f))));
+            UiSurface.controlCard(g, x, TABS_Y, w, TAB_H, hover ? 0.85F : 0.0F, active, true, ACCENT, reveal);
             if (active) {
-                g.fill(x, TABS_Y + TAB_H - 2, x + w, TABS_Y + TAB_H, withAlpha(ACCENT_BRIGHT, alpha));
-            } else if (hover) {
-                g.fill(x, TABS_Y + TAB_H - 1, x + w, TABS_Y + TAB_H, withAlpha(TEXT_DIM, (int) (alpha * 0.6f)));
+                CinemaUiBridge.drawDiamond(g, x + w / 2, TABS_Y + TAB_H - 2, 2, SRETheme.GILT);
             }
             g.drawString(font, label, x + 10, TABS_Y + (TAB_H - font.lineHeight) / 2 + 1,
-                    withAlpha(active || hover ? TEXT : TEXT_DIM, alpha), false);
+                    withAlpha(active ? SRETheme.GILT : (hover ? TEXT : TEXT_DIM), alpha), false);
             x += w + 4;
         }
     }
@@ -455,32 +462,21 @@ public class MapRotationScreen extends Screen {
         float sel = easeOutCubic(row.selectAnim);
         boolean off = !row.enabled;
 
-        if (hov > 0.01f) {
-            g.enableScissor(x, Math.max(y, CONTENT_TOP), x + w, Math.min(y + h, listBottom));
-            int zoom = (int) (hov * 10.0f);
-            MapUiGraphics.drawThumbnail(g, font, row.id, x - zoom, y - zoom, w + zoom * 2, h + zoom * 2,
-                    hov * 0.85f * entrance, row.accent);
-            g.fillGradient(x, y, x + w, y + h,
-                    withAlpha(0x0B0E14, (int) (alpha * (0.30f + 0.30f * (1.0f - hov)))),
-                    withAlpha(0x0B0E14, (int) (alpha * 0.82f)));
-            g.disableScissor();
-        } else {
-            g.fill(x, y, x + w, y + ROW_H, withAlpha(PANEL, (int) (alpha * (0.42f + 0.25f * sel))));
-        }
+        ProceduralMapStage.StageTheme rowTheme = ProceduralMapStage.themeFor(row.id, row.info);
+        UiSurface.controlCard(g, x, y, w, h, hov, sel > 0.45F, !off, rowTheme.accentColor(), entrance);
 
-        if (sel > 0.01f) {
-            g.fill(x, y, x + 2, y + h, withAlpha(SELECT_BORDER, (int) (alpha * sel)));
-        } else if (hov > 0.01f) {
-            g.fill(x, y, x + 2, y + h, withAlpha(ACCENT_BRIGHT, (int) (alpha * hov)));
-        }
-
-        int dim = off ? (int) (alpha * 0.5f) : alpha;
-        g.drawString(font, String.format("%02d", index + 1), x + 10, y + 11,
+        int dim = off ? (int) (alpha * 0.55f) : alpha;
+        g.drawString(font, String.format("%02d", index + 1), x + 9, y + 11,
                 withAlpha(off ? TEXT_FAINT : mix(TEXT_FAINT, ACCENT_BRIGHT, Math.max(hov, sel)), dim), false);
+
+        if (hov > 0.05f) {
+            CinemaSculptAssets.draw(g, rowTheme.kind().crest, x + w - 42, y + h - 34, 30, 30,
+                    SRETheme.withAlpha(0xFFFFFFFF, hov * 0.55F * entrance));
+        }
 
         int pillW = 26;
         int nameW = w - 48 - pillW;
-        g.drawString(font, MapUiGraphics.clip(font, row.name.getString(), nameW), x + 38, y + 11,
+        g.drawString(font, MapUiGraphics.clip(font, row.name.getString(), nameW), x + 34, y + 11,
                 withAlpha(off ? TEXT_FAINT : mix(TEXT_DIM, TEXT, 0.55f + 0.45f * Math.max(hov, sel)), dim), false);
 
         // ON / OFF 状态标
@@ -488,12 +484,12 @@ public class MapRotationScreen extends Screen {
                 ? "gui.sre.map_rotation.state.on"
                 : "gui.sre.map_rotation.state.off");
         int pillX = x + w - 10 - font.width(pill);
-        g.drawString(font, pill, pillX, y + 11, withAlpha(row.enabled ? GREEN : ACCENT_BRIGHT, dim), false);
+        g.drawString(font, pill, pillX, y + 11, withAlpha(row.enabled ? GREEN : SRETheme.SIGNAL, dim), false);
 
         if (hov > 0.01f) {
             int descAlpha = (int) (alpha * Mth.clamp((hov - 0.25f) / 0.75f, 0.0f, 1.0f));
             if (descAlpha > 4) {
-                g.drawString(font, MapUiGraphics.clip(font, row.subtitle().getString(), w - 48), x + 38, y + 28,
+                g.drawString(font, MapUiGraphics.clip(font, row.subtitle().getString(), w - 80), x + 34, y + 28,
                         withAlpha(TEXT_DIM, descAlpha), false);
             }
         }
@@ -503,9 +499,7 @@ public class MapRotationScreen extends Screen {
         int top = CONTENT_TOP;
         int h = listBottom - top;
 
-        g.fillGradient(detailX, top, detailX + detailW, top + h, PANEL, PANEL_DARK);
-        drawRectBorder(g, detailX, top, detailW, h, 1, withAlpha(mix(PANEL_DARK, ACCENT, 0.5f), 220));
-        g.fill(detailX + 1, top + 1, detailX + detailW - 1, top + 2, 0x22FFE8C0);
+        UiSurface.obsidianPanel(g, detailX, top, detailW, h, SRETheme.GOLD, 0.94F);
 
         if (selectedRow == null) {
             g.drawString(font, Component.translatable("gui.sre.map_rotation.detail_placeholder"),
@@ -513,23 +507,44 @@ public class MapRotationScreen extends Screen {
             return;
         }
 
-        // 顶部缩略图 + 名称 + 状态
+        // 零贴图车站纹章头图 + 地图专属职业 1× 旗帜阵列
         int heroH = heroHeight();
-        g.enableScissor(detailX + 1, top + 2, detailX + detailW - 1, top + heroH);
-        MapUiGraphics.drawThumbnail(g, font, selectedRow.id, detailX + 1, top + 2, detailW - 2, heroH - 2,
-                1.0f, selectedRow.accent);
-        g.fillGradient(detailX + 1, top + heroH - 34, detailX + detailW - 1, top + heroH,
-                withAlpha(0x0B0E14, 0), withAlpha(0x0B0E14, 230));
-        g.disableScissor();
+        ProceduralMapStage.StageTheme st = ProceduralMapStage.themeFor(selectedRow.id, selectedRow.info);
+        g.fillGradient(detailX + 2, top + 2, detailX + detailW - 2, top + heroH,
+                SRETheme.withAlpha(st.skyTop(), 0.90F),
+                SRETheme.withAlpha(st.skyHorizon(), 0.72F));
+        CinemaUiBridge.fillRadialGlow(g, detailX + detailW * 0.5F, top + heroH * 0.48F,
+                detailW * 0.44F, heroH * 0.65F,
+                SRETheme.withAlpha(st.glowColor(), 0.22F), SRETheme.withAlpha(st.glowColor(), 0.0F), true);
+        int crestSize = Math.min(heroH - 18, 56);
+        if (crestSize >= 24) {
+            CinemaSculptAssets.draw(g, st.kind().crest,
+                    detailX + DETAIL_PAD, top + (heroH - 18 - crestSize) / 2 + 4, crestSize, crestSize, 0xFFFFFFFF);
+        }
 
-        g.drawString(font, MapUiGraphics.clip(font, selectedRow.name.getString(), detailW - 24 - 30),
-                detailX + DETAIL_PAD, top + heroH - 14,
-                selectedRow.enabled ? 0xFFFFFFFF : withAlpha(TEXT_DIM, 255), false);
+        List<SRERole> specialRoles = MapSpecialRoleLines.gatherRoles(selectedRow.info);
+        if (!specialRoles.isEmpty() && detailW > crestSize + 90) {
+            int maxFlags = Math.min(specialRoles.size(), Math.max(1, (detailW - crestSize - 56) / 22));
+            int flagX = detailX + detailW - DETAIL_PAD - maxFlags * 22;
+            int flagY = top + 10;
+            for (int f = 0; f < maxFlags; f++) {
+                SRERole role = specialRoles.get(f);
+                int rc = role.color() != 0 ? (0xFF000000 | (role.color() & 0x00FFFFFF)) : SRETheme.GOLD;
+                RoleFlagRenderer.drawFramedFlag(g, RoleFlagRenderer.resolveRoleSprite(role),
+                        flagX + f * 22, flagY, 1, rc, 1.0F, false);
+            }
+        }
+        UiSurface.brassRailDivider(g, detailX + 10, top + heroH, Math.max(16, detailW - 20), st.accentColor(), 0.9F);
+
+        int nameX = detailX + DETAIL_PAD + (crestSize >= 24 ? crestSize + 10 : 0);
+        g.drawString(font, MapUiGraphics.clip(font, selectedRow.name.getString(), Math.max(40, detailW - (nameX - detailX) - 44)),
+                nameX, top + heroH - 16,
+                selectedRow.enabled ? SRETheme.TITLE : TEXT_DIM, true);
         Component pill = Component.translatable(selectedRow.enabled
                 ? "gui.sre.map_rotation.state.on"
                 : "gui.sre.map_rotation.state.off");
-        g.drawString(font, pill, detailX + detailW - DETAIL_PAD - font.width(pill), top + heroH - 14,
-                selectedRow.enabled ? GREEN : ACCENT_BRIGHT, false);
+        g.drawString(font, pill, detailX + detailW - DETAIL_PAD - font.width(pill), top + heroH - 16,
+                selectedRow.enabled ? GREEN : SRETheme.SIGNAL, false);
 
         // 正文
         int bodyTop = top + heroH + 6;
@@ -573,11 +588,10 @@ public class MapRotationScreen extends Screen {
         if (contentH <= viewH || viewH <= 0) {
             return;
         }
-        g.fill(trackX, top, trackX + 3, bottom, withAlpha(0x000000, 90));
         int thumbH = Math.max(20, viewH * viewH / contentH);
         int maxScroll = contentH - viewH;
         int thumbY = top + (int) ((viewH - thumbH) * (scroll / maxScroll));
-        g.fill(trackX, thumbY, trackX + 3, thumbY + thumbH, withAlpha(ACCENT_BRIGHT, 210));
+        UiSurface.scrollbar(g, trackX - 2, top, viewH, thumbY, thumbH, false);
     }
 
     // ------------------------------------------------------------------

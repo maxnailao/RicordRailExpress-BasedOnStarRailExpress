@@ -1,5 +1,7 @@
 package org.agmas.noellesroles.client.screen;
 
+import io.wifi.starrailexpress.client.ui.SRETheme;
+import io.wifi.starrailexpress.client.ui.UiSurface;
 import io.wifi.starrailexpress.util.ShopEntry;
 import net.fabricmc.fabric.api.client.networking.v1.ClientPlayNetworking;
 import net.minecraft.client.Minecraft;
@@ -99,23 +101,25 @@ public class LotteryMachineGui extends AbstractPixelScreen {
     }
 
     @Override
+    public void renderBackground(GuiGraphics g, int mouseX, int mouseY, float partialTick) {
+    }
+
+    @Override
     public void render(@NonNull GuiGraphics g, int mouseX, int mouseY, float delta) {
-        this.renderBackground(g, mouseX, mouseY, delta);
-        super.render(g, mouseX, mouseY, delta);
         renderMachine(g, mouseX, mouseY, delta);
+        super.render(g, mouseX, mouseY, delta);
         if (this.messageTicks > 0 && !this.messageKey.isBlank()) {
             renderMessage(g);
         }
     }
 
     private void renderMachine(GuiGraphics g, int mouseX, int mouseY, float delta) {
-        g.fill(0, 0, this.width, this.height, 0xD0101010);
-        g.fill(this.left, this.top, this.left + PANEL_W, this.top + PANEL_H, 0xFF242A33);
-        g.fill(this.left + 3, this.top + 3, this.left + PANEL_W - 3, this.top + PANEL_H - 3, 0xFF313A46);
-        g.fill(this.left + 178, this.top + 10, this.left + 180, this.top + PANEL_H - 10, 0x80303A46);
+        UiSurface.backdrop(g, this.width, this.height);
+        UiSurface.obsidianPanel(g, this.left, this.top, PANEL_W, PANEL_H, SRETheme.GOLD, 1.0F);
+        g.fill(this.left + 178, this.top + 32, this.left + 179, this.top + PANEL_H - 12, SRETheme.ROW_SEPARATOR);
 
         Component title = Component.translatable("screen.noellesroles.lottery_machine");
-        g.drawString(this.font, title, this.left + 12, this.top + 10, 0xFFF2E7B6, false);
+        UiSurface.brassHeader(g, this.font, this.left + 1, this.top + 1, PANEL_W - 2, 26, title, null, SRETheme.GOLD);
         renderPrizeGrid(g, mouseX, mouseY);
         renderReel(g, delta);
         renderControls(g, mouseX, mouseY);
@@ -123,10 +127,10 @@ public class LotteryMachineGui extends AbstractPixelScreen {
 
     private void renderPrizeGrid(GuiGraphics g, int mouseX, int mouseY) {
         Component label = Component.translatable("screen.noellesroles.lottery.prize_pool");
-        g.drawString(this.font, label, this.left + 12, this.top + 28, 0xFFB8C6DC, false);
+        UiSurface.sectionTitle(g, this.font, this.left + 12, this.top + 32, 160, label, SRETheme.GOLD);
 
         int gridX = this.left + 14;
-        int gridY = this.top + 45;
+        int gridY = this.top + 47;
         int slot = 24;
         int gap = 6;
         int visible = Math.min(this.prizes.size(), 20);
@@ -135,8 +139,8 @@ public class LotteryMachineGui extends AbstractPixelScreen {
             int y = gridY + (i / GRID_COLUMNS) * (slot + gap);
             boolean hover = mouseX >= x && mouseX <= x + slot && mouseY >= y && mouseY <= y + slot;
             PrizeEntry prize = this.prizes.get(i);
-            g.fill(x, y, x + slot, y + slot, hover ? 0xFF62718A : 0xFF465264);
-            g.fill(x + 1, y + 1, x + slot - 1, y + slot - 1, 0xFF1C222B);
+            UiSurface.card(g, x, y, slot, slot, SRETheme.OBSIDIAN_DEEP,
+                    hover ? SRETheme.GILT : SRETheme.BORDER, UiSurface.RADIUS_CHIP);
             g.renderItem(prize.stack(), x + 4, y + 3);
             Component chanceText = Component.literal(formatChance(prize.weight()));
             float scale = 0.5f;
@@ -145,7 +149,7 @@ public class LotteryMachineGui extends AbstractPixelScreen {
             g.drawString(this.font, chanceText,
                     (int) ((x + slot / 2) / scale) - this.font.width(chanceText) / 2,
                     (int) ((y + slot + 1) / scale),
-                    0xFFF0D078,
+                    SRETheme.GILT,
                     false);
             g.pose().popPose();
             if (hover) {
@@ -157,7 +161,7 @@ public class LotteryMachineGui extends AbstractPixelScreen {
         }
         if (this.prizes.isEmpty()) {
             Component empty = Component.translatable("screen.noellesroles.lottery.empty_pool");
-            g.drawString(this.font, empty, gridX, gridY + 28, 0xFFDE7B7B, false);
+            g.drawString(this.font, empty, gridX, gridY + 28, SRETheme.RED, false);
         }
     }
 
@@ -166,13 +170,11 @@ public class LotteryMachineGui extends AbstractPixelScreen {
         int reelY = this.top + 36;
         int reelW = 86;
         int reelH = 76;
-        g.fill(reelX, reelY, reelX + reelW, reelY + reelH, 0xFF10151C);
-        g.fill(reelX + 3, reelY + 3, reelX + reelW - 3, reelY + reelH - 3, 0xFF1A2230);
-        g.renderOutline(reelX, reelY, reelW, reelH, 0xFFE8C96A);
+        UiSurface.obsidianPanel(g, reelX, reelY, reelW, reelH, SRETheme.GILT, 1.0F);
 
         if (this.prizes.isEmpty()) {
             Component q = Component.literal("?");
-            g.drawString(this.font, q, reelX + reelW / 2 - this.font.width(q) / 2, reelY + 33, 0xFF66758A, false);
+            g.drawString(this.font, q, reelX + reelW / 2 - this.font.width(q) / 2, reelY + 33, SRETheme.MUTED, false);
             return;
         }
 
@@ -190,27 +192,25 @@ public class LotteryMachineGui extends AbstractPixelScreen {
         g.renderItem(center, centerX, centerY);
         g.pose().popPose();
 
-        int sideAlpha = this.state == SpinState.SPINNING || this.state == SpinState.WAITING ? 0xAAFFFFFF : 0x77FFFFFF;
-        g.drawString(this.font, "<<<", reelX + 8, reelY + reelH / 2 - 4, sideAlpha, false);
-        g.drawString(this.font, ">>>", reelX + reelW - 25, reelY + reelH / 2 - 4, sideAlpha, false);
+        int sideAlpha = this.state == SpinState.SPINNING || this.state == SpinState.WAITING ? SRETheme.GILT : SRETheme.GOLD_DIM;
+        g.drawString(this.font, "<<", reelX + 10, reelY + reelH / 2 - 4, sideAlpha, false);
+        g.drawString(this.font, ">>", reelX + reelW - 22, reelY + reelH / 2 - 4, sideAlpha, false);
 
         if (this.state == SpinState.SPINNING || this.state == SpinState.WAITING) {
             int scanY = reelY + 7 + (this.spinTicks * 3) % (reelH - 14);
-            g.fill(reelX + 4, scanY, reelX + reelW - 4, scanY + 2, 0x88F6D365);
+            g.fill(reelX + 4, scanY, reelX + reelW - 4, scanY + 2, SRETheme.withAlpha(SRETheme.GILT, 0.55F));
         }
     }
 
     private void renderControls(GuiGraphics g, int mouseX, int mouseY) {
         ItemStack currencyIcon = this.drawCurrency.iconStack();
 
-        // 费用行：图标 + 金额
         int costIconX = this.left + 196;
         int costIconY = this.top + 122;
         g.renderItem(currencyIcon, costIconX, costIconY);
         Component costAmount = Component.translatable("screen.noellesroles.lottery.cost_amount", this.drawCost);
-        g.drawString(this.font, costAmount, costIconX + 18, this.top + 124, 0xFFD9E6F5, false);
+        g.drawString(this.font, costAmount, costIconX + 18, this.top + 124, SRETheme.IVORY, false);
 
-        // 余额行：图标 + 金额
         int balance = Minecraft.getInstance().player == null ? 0 : this.drawCurrency.getBalance(Minecraft.getInstance().player);
         int balIconX = this.left + 196;
         int balIconY = this.top + 137;
@@ -220,26 +220,22 @@ public class LotteryMachineGui extends AbstractPixelScreen {
 
         boolean active = isInside(mouseX, mouseY, this.drawButtonX, this.drawButtonY, this.drawButtonW, this.drawButtonH);
         boolean busy = this.state == SpinState.SPINNING || this.state == SpinState.WAITING;
-        int buttonColor = busy ? 0xFF59616D : active ? 0xFF9E7B31 : 0xFF7E632B;
-        g.fill(this.drawButtonX, this.drawButtonY, this.drawButtonX + this.drawButtonW,
-                this.drawButtonY + this.drawButtonH, buttonColor);
-        g.fill(this.drawButtonX + 2, this.drawButtonY + 2, this.drawButtonX + this.drawButtonW - 2,
-                this.drawButtonY + this.drawButtonH - 2, busy ? 0xFF3B424D : 0xFFE5B85A);
+        UiSurface.controlCard(g, this.drawButtonX, this.drawButtonY, this.drawButtonW, this.drawButtonH,
+                active && !busy ? 1.0F : 0.0F, !busy && active, !busy, SRETheme.GOLD, 1.0F);
         Component drawText = Component.translatable(busy ? "screen.noellesroles.lottery.drawing" : "screen.noellesroles.lottery.draw");
         g.drawString(this.font, drawText,
                 this.drawButtonX + this.drawButtonW / 2 - this.font.width(drawText) / 2,
-                this.drawButtonY + 10, busy ? 0xFFCAD1DD : 0xFF241A0A, false);
+                this.drawButtonY + 10, busy ? SRETheme.MUTED : (active ? SRETheme.GILT : SRETheme.IVORY), false);
     }
 
     private void renderMessage(GuiGraphics g) {
         Component message = Component.translatable(this.messageKey,
                 this.pendingResult.isEmpty() ? Component.empty() : this.pendingResult.getHoverName());
-        int w = this.font.width(message) + 18;
+        int w = this.font.width(message) + 22;
         int x = this.width / 2 - w / 2;
-        int y = this.top - 24;
-        g.fill(x, y, x + w, y + 18, 0xDD000000);
-        g.renderOutline(x, y, w, 18, 0xFFE8C96A);
-        g.drawString(this.font, message, x + 9, y + 5, 0xFFFFFFFF, false);
+        int y = this.top - 26;
+        UiSurface.obsidianPanel(g, x, y, w, 20, SRETheme.GOLD, 1.0F);
+        g.drawString(this.font, message, x + 11, y + 6, SRETheme.IVORY, false);
     }
 
     private ItemStack getReelStack() {

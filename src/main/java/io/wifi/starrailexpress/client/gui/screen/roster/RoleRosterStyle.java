@@ -1,44 +1,42 @@
 package io.wifi.starrailexpress.client.gui.screen.roster;
 
+import io.wifi.starrailexpress.client.ui.SRETheme;
+import io.wifi.starrailexpress.client.ui.UiSurface;
 import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.util.Mth;
 
 /**
- * 复用 exmo 标题界面风格的渲染辅助：暖色面板、金色描边、渐变背景与缓动 / 颜色插值。
+ * 职业名单页样式辅助（已统一收口至「月夜列车 · 曜石黄铜」体系）。
  */
 final class RoleRosterStyle {
-    // 颜色（与 StarRailExpressTitleScreen 保持一致的暖色调）
-    static final int PANEL_BG = 0x5A1A1008;
-    static final int PANEL_BORDER = 0xAA8B6914;
-    static final int ROW_BG = 0x52120A04;
-    static final int ROW_BG_HOVER = 0x7A1A1008;
-    static final int ROW_BORDER = 0xA020140A;
-    static final int TITLE = 0xE8D8B0;
-    static final int SUBTITLE = 0x9E8B6E;
-    static final int TEXT = 0xE8D5A8;
-    static final int TEXT_HOVER = 0xFFF4DC;
-    static final int ACCENT = 0xC9A84C;
-    static final int ACCENT_HOVER = 0xD4AF37;
-    static final int MUTED = 0xC8B898;
-    static final int ENABLED_GREEN = 0x8FE0A0;
-    static final int DISABLED_RED = 0xE08F8F;
+    static final int PANEL_BG = SRETheme.SURFACE_TOP;
+    static final int PANEL_BORDER = SRETheme.BORDER;
+    static final int ROW_BG = SRETheme.CARD_BG;
+    static final int ROW_BG_HOVER = SRETheme.CARD_BG_HOVER;
+    static final int ROW_BORDER = SRETheme.CARD_BORDER;
+    static final int TITLE = SRETheme.TITLE;
+    static final int SUBTITLE = SRETheme.MUTED;
+    static final int TEXT = SRETheme.IVORY;
+    static final int TEXT_HOVER = SRETheme.GILT;
+    static final int ACCENT = SRETheme.GOLD;
+    static final int ACCENT_HOVER = SRETheme.GILT;
+    static final int MUTED = SRETheme.MUTED;
+    static final int ENABLED_GREEN = SRETheme.GREEN;
+    static final int DISABLED_RED = SRETheme.RED;
 
     private RoleRosterStyle() {
     }
 
-    /** 暖色渐变背景叠加，铺在原版模糊背景之上。 */
     static void renderBackdrop(GuiGraphics g, int width, int height) {
-        g.fillGradient(0, 0, width, height, 0x66000000, 0xAA000010);
-        g.fillGradient(0, height / 4, width, height, 0x00000000, 0x228B6914);
+        UiSurface.backdrop(g, width, height);
     }
 
-    /** 带四边描边的面板。 */
     static void drawPanel(GuiGraphics g, int x, int y, int w, int h, int bg, int border) {
-        g.fill(x, y, x + w, y + h, bg);
-        g.fill(x, y, x + w, y + 1, border);
-        g.fill(x, y + h - 1, x + w, y + h, border);
-        g.fill(x, y, x + 1, y + h, border);
-        g.fill(x + w - 1, y, x + w, y + h, border);
+        if (w >= 90 && h >= 60 && bg == PANEL_BG) {
+            UiSurface.obsidianPanel(g, x, y, w, h, SRETheme.GOLD, 1.0F);
+            return;
+        }
+        UiSurface.card(g, x, y, w, h, bg, border, UiSurface.RADIUS_ROW);
     }
 
     static float easeOutCubic(float t) {

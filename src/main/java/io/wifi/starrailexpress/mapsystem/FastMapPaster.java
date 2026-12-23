@@ -265,7 +265,13 @@ public final class FastMapPaster {
             BlockPos targetOrigin,
             boolean showProgress,
             BiConsumer<PasteStats, Throwable> onComplete) {
-        return new QueuePasteServerTask(level, payload, targetOrigin, showProgress, onComplete);
+        return createQueuePasteTask(level, payload, targetOrigin, showProgress, onComplete, null);
+    }
+
+    static ServerTaskInfoClasses.ServerTaskInfo createQueuePasteTask(
+            ServerLevel level, MapBlockPayload payload, BlockPos targetOrigin, boolean showProgress,
+            BiConsumer<PasteStats, Throwable> onComplete, BiConsumer<Integer, Integer> onProgress) {
+        return new QueuePasteServerTask(level, payload, targetOrigin, showProgress, onComplete, onProgress);
     }
 
     /**
@@ -552,17 +558,20 @@ public final class FastMapPaster {
         private final BlockPos targetOrigin;
         private final boolean showProgress;
         private final BiConsumer<PasteStats, Throwable> onComplete;
+        private final BiConsumer<Integer, Integer> onProgress;
         private volatile PreparedPlan preparedPlan;
         private volatile Throwable prepareError;
         private PasteJob activeJob;
         private final CompletableFuture<PasteStats> jobFuture = new CompletableFuture<>();
 
         private QueuePasteServerTask(ServerLevel level, MapBlockPayload payload, BlockPos targetOrigin,
-                                     boolean showProgress, BiConsumer<PasteStats, Throwable> onComplete) {
+                                     boolean showProgress, BiConsumer<PasteStats, Throwable> onComplete,
+                                     BiConsumer<Integer, Integer> onProgress) {
             this.level = level;
             this.targetOrigin = targetOrigin;
             this.showProgress = showProgress;
             this.onComplete = onComplete;
+            this.onProgress = onProgress;
             MapAsyncExecutor.supplyAsync(() -> preparePlan(payload)).whenComplete((plan, err) -> {
                 if (err != null) {
                     this.prepareError = err;
@@ -585,7 +594,11 @@ public final class FastMapPaster {
             if (activeJob == null) {
                 activeJob = new PasteJob(level, preparedPlan, targetOrigin, showProgress, jobFuture);
             }
-            return activeJob.tick(server);
+            boolean finished = activeJob.tick(server);
+            if (!finished && onProgress != null && activeJob.tickCounter % 4 == 1) {
+                onProgress.accept(activeJob.chunkCursor, activeJob.targetChunks.size());
+            }
+            return finished;
         }
 
         @Override

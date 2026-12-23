@@ -1,5 +1,7 @@
 package org.agmas.noellesroles.client.screen;
 
+import io.wifi.starrailexpress.client.ui.SRETheme;
+import io.wifi.starrailexpress.client.ui.UiSurface;
 import io.wifi.starrailexpress.content.item.CocktailItem;
 import io.wifi.starrailexpress.util.SREItemUtils;
 import net.minecraft.ChatFormatting;
@@ -25,18 +27,23 @@ public class ChefStartGameScreen extends Screen {
     boolean hasItem = false;
 
     @Override
-    public void render(GuiGraphics context, int mouseX, int mouseY, float delta) {
-        // 渲染背景
-        renderBackground(context, mouseX, mouseY, delta);
-        super.render(context, mouseX, mouseY, delta);
+    public void renderBackground(GuiGraphics context, int mouseX, int mouseY, float delta) {
+    }
 
-        context.drawCenteredString(font, title, width / 2, height / 2 - 30, 0xFFFFFF);
+    @Override
+    public void render(GuiGraphics context, int mouseX, int mouseY, float delta) {
+        UiSurface.backdrop(context, width, height);
+        int panelW = 248;
+        int panelH = 122;
+        int panelX = (width - panelW) / 2;
+        int panelY = height / 2 - 54;
+        UiSurface.modalFrame(context, font, panelX, panelY, panelW, panelH, title, null, SRETheme.GOLD);
+        super.render(context, mouseX, mouseY, delta);
 
         // 渲染提示
         Component hint = textWidget2;
         if (!hasItem)
-            context.drawCenteredString(font, hint, width / 2, height / 2 + 30, 0x888888);
-
+            context.drawCenteredString(font, hint, width / 2, height / 2 + 32, SRETheme.SIGNAL);
     }
 
     @Override

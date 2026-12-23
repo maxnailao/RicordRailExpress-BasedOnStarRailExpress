@@ -1,6 +1,9 @@
 package org.agmas.noellesroles.client.screen;
 
+import io.wifi.starrailexpress.client.ui.SRETheme;
+import io.wifi.starrailexpress.client.ui.UiSurface;
 import io.wifi.starrailexpress.index.SREDataComponentTypes;
+import net.exmo.sre.loading.CinemaUiBridge;
 import net.fabricmc.fabric.api.client.networking.v1.ClientPlayNetworking;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphics;
@@ -406,8 +409,11 @@ public class LootScreen extends AbstractPixelScreen {
     @Override
     public void render(GuiGraphics guiGraphics, int mouseX, int mouseY, float delta)
     {
-        // 绘制暗色神秘背景增加惊喜感
-        guiGraphics.fill(0, 0, width, height, LobbyUiTheme.BACKGROUND);
+        // 月夜曜石剧场幕布 + 旋转星盘微光
+        UiSurface.backdrop(guiGraphics, width, height);
+        CinemaUiBridge.drawSpinningSprite(guiGraphics, CinemaUiBridge.SpriteId.OUTER_DIAL,
+                centerX, centerY, Math.min(width, height) * 3 / 4,
+                CinemaUiBridge.continuousSeconds() * 4.5F, SRETheme.withAlpha(SRETheme.GOLD, 0.14F));
         super.render(guiGraphics, mouseX, mouseY, delta);
         animations.forEach(animation -> animation.renderUpdate(delta));
         animations.removeIf(AbstractAnimation::isFinished);
@@ -516,15 +522,13 @@ public class LootScreen extends AbstractPixelScreen {
 
         if(isLooting)
         {
-            // 绘制当前卡片指针
-            int rectWidth = 4;
-            int rectHeight = 100;
-            // 绘制填充矩形（RGBA颜色）
-            guiGraphics.fill(
-                    centerX, centerY - rectHeight / 2 - cardSize * pixelSize / 2,
-                    centerX + rectWidth, centerY - rectHeight / 2 + rectHeight - cardSize * pixelSize / 2,
-                    0x80FF0000  // 半透明红色 (ARGB: 80=50%透明度)
-            );
+            // 月夜黄铜检票指针光束 + 顶部/底部菱形标针
+            int trackHalf = Math.max(48, cardSize * pixelSize / 2 + 24);
+            int topY = centerY - trackHalf - cardSize * pixelSize / 2 + cardSize * pixelSize / 2;
+            int botY = centerY + trackHalf;
+            guiGraphics.fill(centerX - 1, topY, centerX + 1, botY, SRETheme.withAlpha(SRETheme.GILT, 0.85F));
+            CinemaUiBridge.drawDiamond(guiGraphics, centerX, topY, 4, SRETheme.SIGNAL);
+            CinemaUiBridge.drawDiamond(guiGraphics, centerX, botY, 4, SRETheme.SIGNAL);
         }
     }
 
@@ -548,14 +552,8 @@ public class LootScreen extends AbstractPixelScreen {
 
     private void drawActionButton(GuiGraphics guiGraphics, int x, int y, int w, int h,
                                   Component label, boolean enabled, boolean hovered) {
-        int bg = !enabled ? 0x66304052 : hovered ? 0xFFE3C48C : 0xFF243547;
-        int border = !enabled ? 0x668D734A : 0xFFF7E7BE;
-        int textColor = !enabled ? 0x88F0E8D7 : hovered ? 0xFF1D2734 : 0xFFF0E8D7;
-        guiGraphics.fill(x, y, x + w, y + h, bg);
-        guiGraphics.fill(x, y, x + w, y + 1, border);
-        guiGraphics.fill(x, y + h - 1, x + w, y + h, border);
-        guiGraphics.fill(x, y, x + 1, y + h, border);
-        guiGraphics.fill(x + w - 1, y, x + w, y + h, border);
+        UiSurface.controlCard(guiGraphics, x, y, w, h, hovered ? 1.0F : 0.0F, false, enabled, SRETheme.GOLD, 1.0F);
+        int textColor = !enabled ? SRETheme.MUTED : (hovered ? SRETheme.GILT : SRETheme.IVORY);
         guiGraphics.drawString(font, label, x + (w - font.width(label)) / 2, y + (h - font.lineHeight) / 2 + 1,
                 textColor, false);
     }

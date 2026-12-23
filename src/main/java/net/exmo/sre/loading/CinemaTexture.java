@@ -62,12 +62,16 @@ record CinemaTexture(ResourceLocation id, int width, int height) {
     @SuppressWarnings("deprecation")
     void draw(GuiGraphics graphics, int x, int y, int w, int h, int color, boolean mirrored) {
         if (w <= 0 || h <= 0 || (color >>> 24) == 0) return;
+        // 先刷空 GuiGraphics 缓冲并关闭深度测试，避免 ModernUI 阴影文字(Z=+0.03)在同平面深度裁切穿洞
+        graphics.flush();
         float[] rgba = RenderSystem.getShaderColor();
         float r = rgba[0], g = rgba[1], b = rgba[2], a = rgba[3];
         boolean blend = glIsEnabled(GL_BLEND);
+        boolean depth = glIsEnabled(GL_DEPTH_TEST);
         int src = glGetInteger(GL_BLEND_SRC_RGB), dst = glGetInteger(GL_BLEND_DST_RGB);
         int srcAlpha = glGetInteger(GL_BLEND_SRC_ALPHA), dstAlpha = glGetInteger(GL_BLEND_DST_ALPHA);
         RenderSystem.enableBlend();
+        RenderSystem.disableDepthTest();
         RenderSystem.defaultBlendFunc();
         graphics.setColor((color >> 16 & 255) / 255F, (color >> 8 & 255) / 255F,
                 (color & 255) / 255F, (color >>> 24) / 255F);
@@ -77,6 +81,7 @@ record CinemaTexture(ResourceLocation id, int width, int height) {
             graphics.setColor(r, g, b, a);
             GlStateManager._blendFuncSeparate(src, dst, srcAlpha, dstAlpha);
             if (!blend) RenderSystem.disableBlend();
+            if (depth) RenderSystem.enableDepthTest();
         }
     }
 

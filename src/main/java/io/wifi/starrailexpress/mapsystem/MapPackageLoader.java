@@ -16,6 +16,7 @@
 package io.wifi.starrailexpress.mapsystem;
 
 import io.wifi.starrailexpress.SRE;
+import io.wifi.starrailexpress.network.original.MapLoadProgressPayload;
 import io.wifi.starrailexpress.api.GameMode;
 import io.wifi.starrailexpress.cca.AreasWorldComponent;
 import io.wifi.starrailexpress.cca.SREWorldBlackoutComponent;
@@ -244,12 +245,14 @@ public final class MapPackageLoader {
                 level, pkg.blocks(), origin, true, (stats, error) -> {
                     if (error != null) {
                         GameUtils.isStartingGame = false;
+                        MapLoadProgressPayload.broadcast(level, state.mapId(), MapLoadProgressPayload.STAGE_CHUNKS, 0, 0, false);
                         for (ServerPlayer player : level.players()) {
                             player.displayClientMessage(Component.translatable("sre.mapsystem.reset_failed", state.mapId())
                                     .withStyle(ChatFormatting.RED), false);
                         }
                         return;
                     }
+                    MapLoadProgressPayload.broadcast(level, state.mapId(), MapLoadProgressPayload.STAGE_CHUNKS, 1, 1, true);
                     MapPlacementRegistry.register(level.getServer(), level.dimension().location().toString(),
                             state.mapId(), origin, MapPlacementRegistry.computeWorldBounds(pkg.manifest(), origin),
                             false, true);
@@ -272,8 +275,14 @@ public final class MapPackageLoader {
                                     .withStyle(ChatFormatting.GREEN), true);
                         }
                     }
-                });
+                }, (current, total) -> MapLoadProgressPayload.broadcast(level, state.mapId(),
+                        MapLoadProgressPayload.STAGE_CHUNKS, current, total, true));
         GameUtils.serverTaskQueue.add(pasteTask);
+        // 与 PasteJob 一致，按落点跨越的区块数计量，包含未对齐的边缘。
+        int chunksX = ((origin.getX() + pkg.blocks().sizeX - 1) >> 4) - (origin.getX() >> 4) + 1;
+        int chunksZ = ((origin.getZ() + pkg.blocks().sizeZ - 1) >> 4) - (origin.getZ() >> 4) + 1;
+        MapLoadProgressPayload.broadcast(level, state.mapId(), MapLoadProgressPayload.STAGE_CHUNKS,
+                0, Math.max(1, chunksX * chunksZ), true);
         return true;
     }
 

@@ -1,10 +1,11 @@
 package org.agmas.noellesroles.client.screen;
 
 import io.wifi.starrailexpress.api.data.RoleData;
+import io.wifi.starrailexpress.client.ui.SRETheme;
+import io.wifi.starrailexpress.client.ui.UiSurface;
 import net.fabricmc.fabric.api.client.networking.v1.ClientPlayNetworking;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphics;
-import net.minecraft.client.gui.components.PlayerFaceRenderer;
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.client.multiplayer.PlayerInfo;
 import net.minecraft.client.resources.DefaultPlayerSkin;
@@ -81,24 +82,21 @@ public class SculptorCarveScreen extends Screen {
     }
 
     @Override
+    public void renderBackground(GuiGraphics graphics, int mouseX, int mouseY, float partialTick) {
+    }
+
+    @Override
     public void render(GuiGraphics graphics, int mouseX, int mouseY, float partialTick) {
-        renderBackground(graphics, mouseX, mouseY, partialTick);
+        UiSurface.backdrop(graphics, width, height);
 
         int gridW = COLUMNS * CELL_W;
         int left = gridLeft();
         int top = gridTop();
         int panelH = rows() * CELL_H + 66;
         int panelX = left - 18;
-        int panelY = 18;
-        graphics.fill(panelX, panelY, panelX + gridW + 36, panelY + panelH, 0xEE120F0C);
-        graphics.renderOutline(panelX, panelY, gridW + 36, panelH, 0xFF8B6914);
-        graphics.renderOutline(panelX + 3, panelY + 3, gridW + 30, panelH - 6, 0x553A2A16);
-
-        graphics.drawCenteredString(font, title, width / 2, 24, 0xFFE6C37A);
-        graphics.drawCenteredString(font,
-                Component.translatable("screen.noellesroles.sculptor_carve.hint")
-                        .withStyle(net.minecraft.ChatFormatting.GRAY),
-                width / 2, 36, 0xFF9A8A70);
+        int panelY = 14;
+        UiSurface.modalFrame(graphics, font, panelX, panelY, gridW + 36, panelH,
+                title, Component.translatable("screen.noellesroles.sculptor_carve.hint"), SRETheme.GOLD);
 
         if (entries.isEmpty()) {
             drawEmpty(graphics);
@@ -115,17 +113,17 @@ public class SculptorCarveScreen extends Screen {
             int y = top + row * CELL_H;
             boolean hover = i == hovered;
 
-            int bg = hover ? 0xCC6E4B28 : 0x99452D19;
-            graphics.fill(x + 2, y + 2, x + CELL_W - 2, y + CELL_H - 2, bg);
-            graphics.renderOutline(x + 2, y + 2, CELL_W - 4, CELL_H - 4, hover ? 0xFFE6C37A : 0xFF9B7346);
+            UiSurface.controlCard(graphics, x + 2, y + 2, CELL_W - 4, CELL_H - 4,
+                    hover ? 0.9F : 0.0F, false, true, SRETheme.GOLD, 1.0F);
 
             ResourceLocation skin = skinFor(appearance);
             int faceX = x + (CELL_W - FACE) / 2;
-            PlayerFaceRenderer.draw(graphics, skin, faceX, y + 4, FACE);
+            UiSurface.safeBlit(graphics, skin, faceX, y + 4, FACE, FACE, 8.0F, 8.0F, 8, 8, 64, 64);
+            UiSurface.safeBlit(graphics, skin, faceX, y + 4, FACE, FACE, 40.0F, 8.0F, 8, 8, 64, 64);
 
             String name = font.plainSubstrByWidth(appearance.name(), CELL_W - 8);
             graphics.drawCenteredString(font, Component.literal(name), x + CELL_W / 2,
-                    y + 4 + FACE + 2, hover ? 0xFFFFF2C8 : 0xFFE0D8C0);
+                    y + 4 + FACE + 2, hover ? SRETheme.TITLE : SRETheme.IVORY);
         }
 
         if (hovered >= 0) {

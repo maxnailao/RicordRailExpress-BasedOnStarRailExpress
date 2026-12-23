@@ -1,8 +1,8 @@
 package io.wifi.starrailexpress.client.gui.screen.roster;
 
-import com.mojang.blaze3d.platform.Window;
-import com.mojang.blaze3d.systems.RenderSystem;
 import io.wifi.starrailexpress.api.SRERole;
+import io.wifi.starrailexpress.client.ui.SRETheme;
+import io.wifi.starrailexpress.client.ui.UiSurface;
 import io.wifi.starrailexpress.roster.RoleRosterState;
 import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.client.gui.components.Button;
@@ -202,7 +202,7 @@ abstract class AbstractRoleRosterScreen extends Screen {
                 panelX + 16, panelY + 30, RoleRosterStyle.SUBTITLE, false);
 
         // 列表（裁剪 + 滚动）
-        enableScissor(panelX + 1, listTop, panelX + panelW - 1, listBottom);
+        g.enableScissor(panelX + 1, listTop, panelX + panelW - 1, listBottom);
         try {
             int y = listTop - (int) scroll;
             for (Entry entry : entries) {
@@ -212,7 +212,7 @@ abstract class AbstractRoleRosterScreen extends Screen {
                 y += ROW_H;
             }
         } finally {
-            RenderSystem.disableScissor();
+            g.disableScissor();
         }
 
         // 滚动条
@@ -228,11 +228,11 @@ abstract class AbstractRoleRosterScreen extends Screen {
                 && mouseY >= y && mouseY <= y + ROW_H - 3
                 && mouseY >= listTop && mouseY <= listBottom;
 
-        RoleRosterStyle.drawPanel(g, rowX, y, rowW, ROW_H - 3,
-                hovered ? RoleRosterStyle.ROW_BG_HOVER : RoleRosterStyle.ROW_BG, RoleRosterStyle.ROW_BORDER);
-
         int count = countOf(entry);
-        int nameColor = count > 0 ? (entry.color() == 0 ? RoleRosterStyle.TEXT : entry.color()) : 0x807060;
+        int accent = entry.color() == 0 ? SRETheme.GOLD : (0xFF000000 | (entry.color() & 0x00FFFFFF));
+        UiSurface.controlCard(g, rowX, y, rowW, ROW_H - 3,
+                hovered ? 0.85F : 0.0F, count > 0, true, accent, 1.0F);
+        int nameColor = count > 0 ? (entry.color() == 0 ? RoleRosterStyle.TEXT : accent) : RoleRosterStyle.MUTED;
         g.drawString(this.font, entry.name(), rowX + 8, y + 6, nameColor, false);
 
         if (editable()) {
@@ -267,12 +267,11 @@ abstract class AbstractRoleRosterScreen extends Screen {
         if (content <= viewport) {
             return;
         }
-        int barX = panelX + panelW - 5;
-        g.fill(barX, listTop, barX + 3, listBottom, 0x40FFE8C0);
+        int barX = panelX + panelW - 6;
         int thumbH = Math.max(20, (int) ((float) viewport / content * viewport));
         int maxScroll = content - viewport;
         int thumbY = listTop + (int) ((scroll / maxScroll) * (viewport - thumbH));
-        g.fill(barX, thumbY, barX + 3, thumbY + thumbH, 0x88C9A84C);
+        UiSurface.scrollbar(g, barX, listTop, viewport, thumbY, thumbH, false);
     }
 
     @Override
@@ -309,15 +308,5 @@ abstract class AbstractRoleRosterScreen extends Screen {
         } else {
             counts.put(entry.id(), next);
         }
-    }
-
-    private void enableScissor(int x0, int y0, int x1, int y1) {
-        Window w = this.minecraft.getWindow();
-        double scale = w.getGuiScale();
-        RenderSystem.enableScissor(
-                (int) (x0 * scale),
-                (int) (w.getScreenHeight() - y1 * scale),
-                (int) ((x1 - x0) * scale),
-                (int) ((y1 - y0) * scale));
     }
 }

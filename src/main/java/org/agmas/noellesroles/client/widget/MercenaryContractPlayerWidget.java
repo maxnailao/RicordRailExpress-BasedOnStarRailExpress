@@ -1,16 +1,15 @@
 package org.agmas.noellesroles.client.widget;
 
+import io.wifi.starrailexpress.client.ui.SRETheme;
+import io.wifi.starrailexpress.client.ui.UiSurface;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.Font;
 import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.client.gui.components.Button;
-import net.minecraft.client.gui.components.PlayerFaceRenderer;
-import net.minecraft.client.renderer.RenderType;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.ResourceLocation;
 import org.agmas.noellesroles.client.screen.MercenaryContractScreen;
 
-import java.awt.*;
 import java.util.UUID;
 
 public class MercenaryContractPlayerWidget extends Button {
@@ -39,26 +38,18 @@ public class MercenaryContractPlayerWidget extends Button {
 
     @Override
     protected void renderWidget(GuiGraphics context, int mouseX, int mouseY, float delta) {
-        int bgColor = this.isHovered() ? new Color(110, 75, 40, 210).getRGB() : new Color(65, 45, 25, 170).getRGB();
-        context.fill(getX() - 2, getY() - 2, getX() + size + 2, getY() + size + 2, bgColor);
-
-        int borderColor = this.isHovered() ? new Color(220, 180, 120).getRGB() : new Color(155, 115, 70).getRGB();
-        context.renderOutline(getX() - 2, getY() - 2, size + 4, size + 4, borderColor);
+        UiSurface.controlCard(context, getX() - 3, getY() - 3, size + 6, size + 6,
+                this.isHovered() ? 0.9F : 0.0F, false, this.active, SRETheme.GOLD, 1.0F);
 
         if (skinTexture != null) {
-            PlayerFaceRenderer.draw(context, skinTexture, getX(), getY(), size);
+            UiSurface.safeBlit(context, skinTexture, getX(), getY(), size, size, 8.0F, 8.0F, 8, 8, 64, 64);
+            UiSurface.safeBlit(context, skinTexture, getX(), getY(), size, size, 40.0F, 8.0F, 8, 8, 64, 64);
         }
 
         if (this.isHovered()) {
-            drawHighlight(context, getX(), getY(), 0);
             Font font = Minecraft.getInstance().font;
             context.renderTooltip(font, Component.literal(playerName), getX(), getY() - 12);
         }
-    }
-
-    private void drawHighlight(GuiGraphics context, int x, int y, int z) {
-        int color = new Color(255, 215, 120, 100).getRGB();
-        context.fillGradient(RenderType.guiOverlay(), x, y, x + size, y + size, color, color, z);
     }
 
     @Override

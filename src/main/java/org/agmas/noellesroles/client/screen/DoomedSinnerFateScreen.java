@@ -1,5 +1,8 @@
 package org.agmas.noellesroles.client.screen;
 
+import io.wifi.starrailexpress.client.ui.SRETheme;
+import io.wifi.starrailexpress.client.ui.UiSurface;
+import net.exmo.sre.loading.CinemaUiBridge;
 import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.client.gui.components.Button;
 import net.minecraft.client.gui.screens.Screen;
@@ -46,40 +49,42 @@ public class DoomedSinnerFateScreen extends Screen {
     }
 
     @Override
-    public void render(GuiGraphics g, int mouseX, int mouseY, float partialTick) {
-        super.render(g, mouseX, mouseY, partialTick);
+    public void renderBackground(GuiGraphics g, int mouseX, int mouseY, float partialTick) {
+    }
 
+    @Override
+    public void render(GuiGraphics g, int mouseX, int mouseY, float partialTick) {
         int left = panelX();
         int top = panelY();
-        int right = left + PANEL_WIDTH;
-        int bottom = top + PANEL_HEIGHT;
         int cx = left + PANEL_WIDTH / 2;
+        int accent = 0xFFB87AF2;
 
-        g.fill(left, top, right, bottom, 0xEE140F1D);
-        g.fill(left + 3, top + 3, right - 3, bottom - 3, 0xCC241433);
+        UiSurface.midnightBackdrop(g, width, height, accent);
+        UiSurface.modalFrame(g, font, left, top, PANEL_WIDTH, PANEL_HEIGHT,
+                title, Component.translatable("screen.noellesroles.doomed_sinner.target", targetName), accent);
 
-        g.drawCenteredString(font, title, cx, top + 12, 0xFFD08CFF);
-        g.drawCenteredString(font,
-                Component.translatable("screen.noellesroles.doomed_sinner.target", targetName),
-                cx, top + 28, 0xFFE0C8FF);
-
-        int y = top + 50;
+        int y = top + 52;
         if (killMethods.isEmpty()) {
             g.drawCenteredString(font,
                     Component.translatable("screen.noellesroles.doomed_sinner.no_kills"),
-                    cx, y + 10, 0xFFAAAAAA);
+                    cx, y + 14, SRETheme.MUTED);
         } else {
             for (int i = 0; i < killMethods.size(); i++) {
                 ResourceLocation reason = ResourceLocation.tryParse(killMethods.get(i));
                 Component reasonText = reason == null
                         ? Component.literal(killMethods.get(i))
                         : Component.translatable(DoomedSinnerPlayerComponent.deathReasonKey(reason));
+                UiSurface.card(g, left + 16, y - 4, PANEL_WIDTH - 32, ROW_HEIGHT - 4,
+                        SRETheme.CARD_BG, SRETheme.CARD_BORDER, UiSurface.RADIUS_ROW);
+                CinemaUiBridge.drawDiamond(g, left + 24, y + 5, 2, accent);
                 g.drawString(font,
                         Component.translatable("screen.noellesroles.doomed_sinner.kill_entry", i + 1, reasonText),
-                        left + 20, y, 0xFFEBDFFF);
+                        left + 32, y + 1, SRETheme.IVORY, false);
                 y += ROW_HEIGHT;
             }
         }
+
+        super.render(g, mouseX, mouseY, partialTick);
     }
 
     @Override

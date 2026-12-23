@@ -1,8 +1,9 @@
 package org.agmas.noellesroles.client.screen;
 
+import io.wifi.starrailexpress.client.ui.SRETheme;
+import io.wifi.starrailexpress.client.ui.UiSurface;
 import net.fabricmc.fabric.api.client.networking.v1.ClientPlayNetworking;
 import net.minecraft.client.gui.GuiGraphics;
-import net.minecraft.client.gui.components.PlayerFaceRenderer;
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.client.multiplayer.PlayerInfo;
 import net.minecraft.client.resources.DefaultPlayerSkin;
@@ -11,7 +12,6 @@ import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.InteractionHand;
 import org.agmas.noellesroles.packet.CourierMailSendC2SPacket;
 
-import java.awt.*;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
@@ -55,13 +55,24 @@ public class CourierPlayerSelectScreen extends Screen {
     }
 
     @Override
+    public void renderBackground(GuiGraphics g, int mouseX, int mouseY, float delta) {
+    }
+
+    @Override
     public void render(GuiGraphics g, int mouseX, int mouseY, float delta) {
-        renderBackground(g, mouseX, mouseY, delta);
-        g.drawCenteredString(font, title, width / 2, 15, 0xFFE6C37A);
+        UiSurface.backdrop(g, width, height);
 
         int size = 32, spacing = 8, cols = Math.min(8, Math.max(1, candidates.size()));
+        int rows = Math.max(1, (candidates.size() + 7) / 8);
         int totalW = cols * (size + spacing) - spacing;
+        int totalH = rows * (size + spacing) - spacing;
         int sx = (width - totalW) / 2, sy = 50;
+
+        int panelW = Math.max(220, totalW + 44);
+        int panelH = Math.max(110, totalH + 64);
+        int panelX = (width - panelW) / 2;
+        int panelY = 12;
+        UiSurface.modalFrame(g, font, panelX, panelY, panelW, panelH, title, null, SRETheme.GOLD);
 
         for (int i = 0; i < candidates.size(); i++) {
             int col = i % 8, row = i / 8;
@@ -69,13 +80,9 @@ public class CourierPlayerSelectScreen extends Screen {
             PlayerEntry e = candidates.get(i);
             boolean hover = mouseX >= x && mouseX <= x + size && mouseY >= y && mouseY <= y + size;
 
-            int bg = hover ? new Color(110, 75, 40, 210).getRGB() : new Color(65, 45, 25, 170).getRGB();
-            g.fill(x - 2, y - 2, x + size + 2, y + size + 2, bg);
-            g.renderOutline(x - 2, y - 2, size + 4, size + 4, hover ? 0xDDB478 : 0x9B7346);
-
-            if (e.skin != null) {
-                PlayerFaceRenderer.draw(g, e.skin, x, y, size);
-            }
+            UiSurface.controlCard(g, x - 3, y - 3, size + 6, size + 6,
+                    hover ? 0.9F : 0.0F, false, true, SRETheme.GOLD, 1.0F);
+            UiSurface.drawPlayerAvatar(g, e.uuid, x, y, size, 1.0F, false);
 
             if (hover) {
                 g.renderTooltip(font, Component.literal(e.name), x, y - 12);

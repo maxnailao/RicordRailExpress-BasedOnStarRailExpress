@@ -1,7 +1,10 @@
 package org.agmas.noellesroles.client.screen;
 
 import com.mojang.blaze3d.vertex.BufferUploader;
+import io.wifi.starrailexpress.client.ui.SRETheme;
+import io.wifi.starrailexpress.client.ui.UiSurface;
 import io.wifi.starrailexpress.client.util.PinYinUtils;
+import net.exmo.sre.loading.CinemaUiBridge;
 import net.minecraft.client.KeyMapping;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphics;
@@ -340,35 +343,34 @@ public class FilterSelectionScreen extends Screen {
 
     @Override
     public void renderBackground(GuiGraphics guiGraphics, int i, int j, float f) {
-        this.renderBlurredBackground(f);
-        this.renderMenuBackground(guiGraphics);
-
-        int panelX = (width - panelWidth) / 2;
-        int panelY = 30;
-        drawPanelBg(guiGraphics, panelX, panelY, panelWidth, panelHeight);
-
     }
 
     @Override
     public void render(GuiGraphics g, int mouseX, int mouseY, float partialTick) {
-        this.parent.render(g, mouseX, mouseY, partialTick);
+        this.parent.render(g, -1, -1, partialTick);
+        g.flush();
+        g.pose().pushPose();
+        g.pose().translate(0.0F, 0.0F, 220.0F);
+        g.fill(0, 0, width, height, 0xB808090F);
 
         int panelX = (width - panelWidth) / 2;
         int panelY = 30;
+        drawPanelBg(g, panelX, panelY, panelWidth, panelHeight);
         super.render(g, mouseX, mouseY, partialTick);
 
-        int titleY = panelY + 4;
-        g.drawCenteredString(font, titleComp, width / 2, titleY, 0xF5E8C8);
+        int titleY = panelY + 6;
+        g.drawCenteredString(font, titleComp, width / 2, titleY, SRETheme.TITLE);
 
         int subX = panelX + PANEL_PAD + 4;
         int subY = titleY + TITLE_HEIGHT + SUBTITLE_TOP_OFFSET;
         int subMaxW = usableWidth - PANEL_PAD * 2 - 8;
         for (FormattedCharSequence line : font.split(subtitleComp, subMaxW)) {
-            g.drawString(font, line, subX, subY, 0x9E8B6E);
+            g.drawString(font, line, subX, subY, SRETheme.MUTED, false);
             subY += font.lineHeight + 2;
         }
 
         renderList(g, mouseX, mouseY);
+        g.pose().popPose();
     }
 
     private void renderList(GuiGraphics g, int mouseX, int mouseY) {
@@ -392,48 +394,27 @@ public class FilterSelectionScreen extends Screen {
     }
 
     private void drawRow(GuiGraphics g, String id, int y, boolean selected, boolean hovered, boolean highlighted) {
-        int bgColor;
+        float hover = hovered ? 0.9F : (highlighted ? 0.6F : 0.0F);
+        UiSurface.controlCard(g, listX, y, listW, ROW_HEIGHT, hover, selected, true, SRETheme.GOLD, 1.0F);
 
-        if (selected && hovered)
-            bgColor = 0xFF7B7540;
-        else if (selected)
-            bgColor = 0xFF5A4520;
-        else if (highlighted)
-            bgColor = 0xFF4A3A20;
-        else if (hovered)
-            bgColor = 0xFF2A2A15;
-        else
-            bgColor = 0xFF1A1008;
-
-        g.fill(listX, y, listX + listW, y + ROW_HEIGHT, bgColor);
-        g.fill(listX, y + ROW_HEIGHT - 1, listX + listW, y + ROW_HEIGHT, 0x228B6914);
-
-        if (highlighted || hovered) {
-            g.renderOutline(listX, y, listW, ROW_HEIGHT, 0xCCD4AF37);
-        }
-
-        int checkX = listX + 4;
-        int checkY = y + (ROW_HEIGHT - 9) / 2;
+        int checkX = listX + 6;
+        int checkY = y + (ROW_HEIGHT - 10) / 2;
         drawCheckbox(g, checkX, checkY, selected);
 
         Component nameComp = options.get(id);
         int textX = checkX + 12 + 4;
-        int maxTextW = listW - (textX - listX) - 4;
+        int maxTextW = listW - (textX - listX) - 6;
         String display = font.plainSubstrByWidth(nameComp.getString(), maxTextW);
-        int textColor = selected ? 0xFFF5E8C8 : (highlighted ? 0xFFFFF4DC : (hovered ? 0xFFFFF4DC : 0xFFC8B78A));
-        g.drawString(font, display, textX, y + (ROW_HEIGHT - font.lineHeight) / 2, textColor);
+        int textColor = selected ? SRETheme.TITLE : (highlighted || hovered ? SRETheme.IVORY : SRETheme.BODY);
+        g.drawString(font, display, textX, y + (ROW_HEIGHT - font.lineHeight) / 2, textColor, false);
     }
 
     private void drawCheckbox(GuiGraphics g, int x, int y, boolean checked) {
         int size = 10;
+        UiSurface.roundRect(g, x, y, x + size, y + size, 2, SRETheme.OBSIDIAN_DEEP);
+        UiSurface.roundBorder(g, x, y, x + size, y + size, 2, 1, checked ? SRETheme.GILT : SRETheme.BORDER);
         if (checked) {
-            g.fill(x, y, x + size, y + size, 0xFF2A1A0A);
-            g.drawCenteredString(font, Component.literal("✔"), x + size / 2, y + size / 2 - font.lineHeight / 2,
-                    0xFFB8960C);
-            g.renderOutline(x, y, size, size, 0xFFB8960C);
-        } else {
-            g.fill(x, y, x + size, y + size, 0xFF2A1A0A);
-            g.renderOutline(x, y, size, size, 0xFF8B6914);
+            CinemaUiBridge.drawDiamond(g, x + size / 2, y + size / 2, 3, SRETheme.GILT);
         }
     }
 
@@ -507,16 +488,12 @@ public class FilterSelectionScreen extends Screen {
     }
 
     private void drawPanelBg(GuiGraphics g, int x, int y, int w, int h) {
-        g.fillGradient(x, y, x + w, y + h, 0xD81A1008, 0xD820140A);
-        g.renderOutline(x, y, w, h, 0xFF8B6914);
-        g.fill(x + 1, y + 1, x + w - 1, y + 2, 0x22FFE8C0);
+        UiSurface.obsidianPanel(g, x, y, w, h, SRETheme.GOLD, 1.0F);
     }
 
     private void renderVScrollbar(GuiGraphics g, int x, int y, int h,
             int scroll, int maxScroll, int totalContentH,
             int mouseX, int mouseY, boolean dragging) {
-        g.fill(x, y, x + SCROLL_W, y + h, 0xFF1A1008);
-        g.fill(x + 1, y + 1, x + SCROLL_W - 1, y + h - 1, 0x558B6914);
         if (maxScroll <= 0)
             return;
 
@@ -524,10 +501,7 @@ public class FilterSelectionScreen extends Screen {
         int thumbH = Math.max(SCROLL_MIN_THUMB, (int) (h * ratio));
         int thumbY = y + (int) ((h - thumbH) * ((float) scroll / maxScroll));
         boolean hl = dragging || isInRect(mouseX, mouseY, x, thumbY, SCROLL_W, thumbH);
-
-        g.fill(x, thumbY, x + SCROLL_W, thumbY + thumbH, hl ? 0xFFC9A84C : 0xFF8B6914);
-        g.fill(x + 1, thumbY + 1, x + SCROLL_W - 1, thumbY + thumbH - 1, hl ? 0xFFD4AF37 : 0xFFB8960C);
-        g.fill(x + 1, thumbY + 1, x + SCROLL_W - 1, thumbY + 3, 0x44FFFFFF);
+        UiSurface.scrollbar(g, x + Math.max(0, (SCROLL_W - UiSurface.SCROLL_WIDTH) / 2), y, h, thumbY, thumbH, hl);
     }
 
     // 自定义按钮
@@ -544,14 +518,9 @@ public class FilterSelectionScreen extends Screen {
         public void renderWidget(GuiGraphics g, int mouseX, int mouseY, float partialTick) {
             boolean hovered = active && isMouseOver(mouseX, mouseY);
             boolean focused = isFocused();
-            int bg = active ? (hovered ? 0xFF5A4520 : (focused ? 0xFF4A3A20 : 0xFF3A2A10)) : 0xFF1A1008;
-            int textColor = active ? (hovered ? 0xFFFFF4DC : (focused ? 0xFFFFF4DC : 0xFFC8B78A)) : 0x666666;
-            g.fill(getX(), getY(), getX() + width, getY() + height, bg);
-            if (focused) {
-                g.renderOutline(getX(), getY(), width, height, 0xCCD4AF37);
-            } else {
-                g.renderOutline(getX(), getY(), width, height, active ? 0xFF8B6914 : 0xFF5A4530);
-            }
+            UiSurface.controlCard(g, getX(), getY(), width, height,
+                    hovered ? 0.9F : (focused ? 0.55F : 0.0F), false, active, SRETheme.GOLD, 1.0F);
+            int textColor = active ? (hovered || focused ? SRETheme.TITLE : SRETheme.IVORY) : SRETheme.MUTED;
             g.drawCenteredString(font, getMessage(), getX() + width / 2, getY() + (height - font.lineHeight) / 2,
                     textColor);
         }

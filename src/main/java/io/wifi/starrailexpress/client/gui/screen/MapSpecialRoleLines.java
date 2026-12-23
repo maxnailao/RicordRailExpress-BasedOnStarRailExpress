@@ -77,6 +77,27 @@ public final class MapSpecialRoleLines {
         return lines;
     }
 
+    /** 收集该地图上所有不重复的地图专属职业实例（按展示顺序，供投票界面 2× 旗帜展架使用）。 */
+    public static List<SRERole> gatherRoles(MapDisplayInfo info) {
+        List<SRERole> result = new ArrayList<>();
+        if (info == null || info.features() == null) {
+            return result;
+        }
+        java.util.Set<net.minecraft.resources.ResourceLocation> seen = new java.util.HashSet<>();
+        for (SRERole.SpecialMapRoleMap category : DISPLAY_ORDER) {
+            if (!info.features().contains(category.name())) {
+                continue;
+            }
+            for (SRERole role : TMMRoles.ROLES.values()) {
+                if (role != null && role.getSpecialMapRole() == category && role.identifier() != null
+                        && seen.add(role.identifier())) {
+                    result.add(role);
+                }
+            }
+        }
+        return result;
+    }
+
     /** 收集该类别下所有职业的翻译名，以“/”连接。 */
     private static String gatherRoleNames(SRERole.SpecialMapRoleMap category) {
         List<String> names = new ArrayList<>();

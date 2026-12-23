@@ -1,5 +1,7 @@
 package org.agmas.noellesroles.client.screen;
 
+import io.wifi.starrailexpress.client.ui.SRETheme;
+import io.wifi.starrailexpress.client.ui.UiSurface;
 import net.fabricmc.fabric.api.client.networking.v1.ClientPlayNetworking;
 import net.minecraft.ChatFormatting;
 import net.minecraft.client.Minecraft;
@@ -123,29 +125,22 @@ public class BroadcasterScreen extends Screen {
     }
 
     @Override
+    public void renderBackground(GuiGraphics context, int mouseX, int mouseY, float delta) {
+    }
+
+    @Override
     public void render(GuiGraphics context, int mouseX, int mouseY, float delta) {
-        // 渲染背景
-        renderBackground(context, mouseX, mouseY, delta);
+        UiSurface.backdrop(context, width, height);
+        int panelW = 348;
+        int panelH = 148;
+        int panelX = (width - panelW) / 2;
+        int panelY = height / 2 - 76;
+        UiSurface.modalFrame(context, font, panelX, panelY, panelW, panelH,
+                Component.translatable("screen.noellesroles.broadcaster.title").withStyle(ChatFormatting.BOLD),
+                Component.translatable("screen.noellesroles.broadcaster.hint"),
+                SRETheme.BLUE);
 
         super.render(context, mouseX, mouseY, delta);
-        // 在super.render之后渲染文本，确保它在最上层
-        // 渲染标题
-        Component title = Component.translatable("screen.noellesroles.broadcaster.title")
-                .withStyle(ChatFormatting.AQUA, ChatFormatting.BOLD);
-        context.drawCenteredString(font, title, width / 2, 40, 0xFFFFFF);
-
-        // 渲染剩余次数提示
-        // Component usesText =
-        // Component.translatable("screen.noellesroles.broadcaster.remaining",
-        // remainingUses)
-        // .withStyle(remainingUses > 0 ? ChatFormatting.GREEN : ChatFormatting.RED);
-        // context.drawCenteredString(font, usesText, width / 2, 60, 0xFFFFFF);
-
-        // 渲染说明文本
-        Component hint = Component.translatable("screen.noellesroles.broadcaster.hint")
-                .withStyle(ChatFormatting.GRAY);
-        context.drawCenteredString(font, hint, width / 2, height / 2 - 30, 0x888888);
-
         messageField.render(context, mouseX, mouseY, delta);
     }
 
