@@ -587,7 +587,7 @@ public class ModEntities {
                     .build("sculptor_stone"));
 
     /**
-     * 雕刻家雕出的雕像假人：玩家外观、不可摧毁，但可以被刀命中（不结算击杀奖励）。
+     * 雕刻家的雕像假人：一次刀击或枪击即可摧毁，不结算击杀奖励。
      */
     public static final EntityType<SculptorStatueEntity> SCULPTOR_STATUE = Registry.register(
             BuiltInRegistries.ENTITY_TYPE,

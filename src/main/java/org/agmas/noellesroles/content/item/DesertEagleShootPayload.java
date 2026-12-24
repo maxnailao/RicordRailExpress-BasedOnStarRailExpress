@@ -1,5 +1,6 @@
 package org.agmas.noellesroles.content.item;
 
+import org.agmas.noellesroles.content.entity.SculptorStatueEntity;
 import org.agmas.noellesroles.content.entity.UndeadEntity;
 import io.wifi.starrailexpress.SRE;
 import io.wifi.starrailexpress.cca.SREGameWorldComponent;
@@ -89,6 +90,7 @@ public record DesertEagleShootPayload(Action action, int targetId, boolean isHea
             }
 
             Entity targetEntity = player.serverLevel().getEntity(targetId);
+            SculptorStatueEntity.destroyByGun(targetEntity, player, DesertEagleItem.RANGE);
             boolean killedUndead = UndeadEntity.destroyByGun(targetEntity, player, DesertEagleItem.RANGE);
             if (killedUndead) {
                 player.getCooldowns().removeCooldown(mainHandStack.getItem());

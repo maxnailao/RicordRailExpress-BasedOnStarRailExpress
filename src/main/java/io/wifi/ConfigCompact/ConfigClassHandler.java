@@ -4,6 +4,7 @@ import com.google.gson.*;
 import io.wifi.ConfigCompact.annotation.ConfigSync;
 import io.wifi.ConfigCompact.config_gui_provider.GenericEnumGuiProvider;
 import io.wifi.ConfigCompact.config_gui_provider.GenericMapGuiProvider;
+import io.wifi.ConfigCompact.config_gui_provider.SafeBoundedDiscreteGuiProvider;
 import io.wifi.ConfigCompact.network.SyncConfigPayload;
 import io.wifi.starrailexpress.SRE;
 import me.shedaniel.autoconfig.AutoConfig;
@@ -30,8 +31,8 @@ public class ConfigClassHandler<T extends ConfigData> {
 
     @Environment(EnvType.CLIENT)
     public static class GuiGenerator<T extends ConfigData> {
-        /** 已经注册过开发开关过滤器的配置类型，避免重复调用 generateScreen 时重复注册。 */
-        private static final java.util.HashSet<Class<?>> DEV_FILTER_REGISTERED = new java.util.HashSet<>();
+        /** 已经注册过自定义 GUI 提供器的配置类型，避免每次打开配置页重复追加 provider。 */
+        private static final java.util.HashSet<Class<?>> PROVIDERS_REGISTERED = new java.util.HashSet<>();
 
         private final Class<T> type;
 
@@ -41,23 +42,31 @@ public class ConfigClassHandler<T extends ConfigData> {
 
         // ✅ 可以安全引用 Screen，因为整个类已是 CLIENT-only
         public net.minecraft.client.gui.screens.Screen generateScreen(Screen parent) {
-            // SpawnInfoGuiProvider.register(AutoConfig.getGuiRegistry(type));
-            GenericMapGuiProvider.register(AutoConfig.getGuiRegistry(type));
-            GenericEnumGuiProvider.register(AutoConfig.getGuiRegistry(type));
-            registerDevOnlyFilter();
-            return AutoConfig.getConfigScreen(type, parent).get();
+            registerProvidersOnce();
+            try {
+                return AutoConfig.getConfigScreen(type, parent).get();
+            } catch (LinkageError | RuntimeException error) {
+                SRE.LOGGER.error("Failed to build AutoConfig screen for {}", type.getName(), error);
+                if (type == io.wifi.starrailexpress.SREClientConfig.class
+                        && !(parent instanceof io.wifi.starrailexpress.client.gui.screen.ingame.ClientOptionsScreen)) {
+                    return new io.wifi.starrailexpress.client.gui.screen.ingame.ClientOptionsScreen(parent);
+                }
+                return parent;
+            }
         }
 
         /**
-         * 把 {@code devTestMode} 这类开发专用字段从正式导出的客户端设置界面里隐藏。
-         * 开发环境返回 null，让 Cloth Config 的默认 boolean provider 正常生成开关；
-         * 非开发环境返回空列表，字段就不会出现在设置界面（但配置文件里的值仍然保留）。
+         * 统一只注册一次 Map、Enum、安全 BoundedDiscrete 与开发专用开关过滤器。
          */
-        private void registerDevOnlyFilter() {
-            if (!DEV_FILTER_REGISTERED.add(type)) {
+        private void registerProvidersOnce() {
+            if (!PROVIDERS_REGISTERED.add(type)) {
                 return;
             }
-            AutoConfig.getGuiRegistry(type).registerPredicateProvider((i18n, field, config, defaults, registry) -> {
+            var registry = AutoConfig.getGuiRegistry(type);
+            SafeBoundedDiscreteGuiProvider.register(registry);
+            GenericMapGuiProvider.register(registry);
+            GenericEnumGuiProvider.register(registry);
+            registry.registerPredicateProvider((i18n, field, config, defaults, access) -> {
                 if (!net.fabricmc.loader.api.FabricLoader.getInstance().isDevelopmentEnvironment()) {
                     return java.util.Collections.emptyList();
                 }

@@ -1,5 +1,6 @@
 package org.agmas.noellesroles.content.item;
 
+import org.agmas.noellesroles.content.entity.SculptorStatueEntity;
 import org.agmas.noellesroles.content.entity.UndeadEntity;
 import io.wifi.starrailexpress.SRE;
 import io.wifi.starrailexpress.index.TMMSounds;
@@ -52,6 +53,7 @@ public record ZeroOneFiveShootPayload(int target, boolean isAutoSecondShot) impl
             }
 
             Entity hitEntity = player.serverLevel().getEntity(payload.target());
+            SculptorStatueEntity.destroyByGun(hitEntity, player, 30);
             if (CuckooEggHandler.isEggInteraction(hitEntity) && hitEntity.distanceToSqr(player) < 30 * 30) {
                 CuckooEggHandler.tryBreakEggByAttacker(hitEntity, player);
             } else if (hitEntity instanceof org.agmas.noellesroles.game.roles.neutral.cipher.CipherDroneEntity drone

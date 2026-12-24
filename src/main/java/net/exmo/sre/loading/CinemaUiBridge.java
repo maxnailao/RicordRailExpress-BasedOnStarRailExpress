@@ -61,6 +61,10 @@ public final class CinemaUiBridge {
             return texture.height();
         }
 
+        public net.minecraft.resources.ResourceLocation textureId() {
+            return texture.id();
+        }
+
         public void draw(GuiGraphics graphics, int x, int y, int width, int height, int argbColor) {
             texture.draw(graphics, x, y, width, height, argbColor, false);
         }

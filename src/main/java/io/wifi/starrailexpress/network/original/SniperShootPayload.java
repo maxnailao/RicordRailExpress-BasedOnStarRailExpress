@@ -1,5 +1,6 @@
 package io.wifi.starrailexpress.network.original;
 
+import org.agmas.noellesroles.content.entity.SculptorStatueEntity;
 import org.agmas.noellesroles.content.entity.UndeadEntity;
 import io.wifi.starrailexpress.SRE;
 import io.wifi.starrailexpress.cca.SREGameWorldComponent;
@@ -119,6 +120,7 @@ public record SniperShootPayload(Action action, int targetOrShooterId, @Nullable
                         PacketTracker.sendToClient(tracking, new ShootMuzzleS2CPayload(player.getId()));
 
                     Entity hitEntity = player.serverLevel().getEntity(payload.targetOrShooterId());
+                    SculptorStatueEntity.destroyByGun(hitEntity, player, 200);
                     if (UndeadEntity.destroyByGun(hitEntity, player, 200)) {
                         // 客户端开枪时预先显示了冷却。
                         player.getCooldowns().removeCooldown(mainHandStack.getItem());

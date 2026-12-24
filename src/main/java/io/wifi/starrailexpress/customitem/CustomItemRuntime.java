@@ -15,6 +15,7 @@
 
 package io.wifi.starrailexpress.customitem;
 
+import org.agmas.noellesroles.content.entity.SculptorStatueEntity;
 import org.agmas.noellesroles.content.entity.UndeadEntity;
 import org.agmas.noellesroles.game.roles.neutral.roulette_devil.RouletteDevilRole;
 
@@ -922,7 +923,8 @@ public final class CustomItemRuntime {
         CustomItemLoader.executeCommands(data.shootCommands, shooter);
 
         // 射线是否允许穿过屏障：开启后与狙击枪一致，忽略屏障类方块继续向后命中
-        java.util.function.Predicate<Entity> gunTargets = entity -> RouletteDevilRole.canTarget(entity) && isValidTarget(shooter, entity);
+        java.util.function.Predicate<Entity> gunTargets = entity -> RouletteDevilRole.canTarget(entity)
+                && (entity instanceof SculptorStatueEntity || isValidTarget(shooter, entity));
         HitResult hit = data.tracerThroughBarrier
                 ? io.wifi.starrailexpress.util.SniperProjectileUtil.getSniperHitResult(shooter, gunTargets, data.gunRange)
                 : ProjectileUtil.getHitResultOnViewVector(shooter, gunTargets, data.gunRange);
@@ -941,6 +943,8 @@ public final class CustomItemRuntime {
             victim = target;
             handleGunHit(shooter, victim, stack, data, autoMode);
             applyDistanceRules(shooter, victim, data);
+        } else if (hit instanceof EntityHitResult statueHit && statueHit.getEntity() instanceof SculptorStatueEntity statue) {
+            statue.playerHurt(shooter, GameConstants.DeathReasons.PUPPETEER_GUN);
         } else if (hit instanceof EntityHitResult targetHit && targetHit.getEntity() instanceof UndeadEntity undead) {
             killedUndead = undead.shotByGun(shooter);
         } else if (hit instanceof EntityHitResult dummyHit

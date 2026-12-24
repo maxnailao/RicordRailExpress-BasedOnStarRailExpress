@@ -95,7 +95,7 @@ public abstract class SreFlatButtonMixin extends AbstractWidget {
             return false;
         }
         String name = screen.getClass().getName();
-        // 仅跳过保留原主题的界面（主标题 / Endfield 大厅圆盘 / 复古车票开箱商店仓库 / 对局背包）
+        // 仅跳过保留原主题的界面（主标题 / 午夜观景大厅主菜单 / 复古车票开箱商店仓库 / 对局背包）
         if (name.equals("net.exmo.sre.loading.StarRailExpressTitleScreen")
                 || name.equals("io.wifi.starrailexpress.client.gui.screen.ingame.MenuHubScreen")
                 || name.equals("io.wifi.starrailexpress.client.gui.screen.ingame.RoleCardScreen")
