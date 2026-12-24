@@ -163,6 +163,8 @@ public class CS2WarehouseScreen extends Screen {
 
     // ==================== 底部 & 预览区按钮 ====================
 
+    @org.jetbrains.annotations.Nullable
+    private final Screen parent;
     private VintageTrainTicketTheme.TicketButton catalogBtn;
     private VintageTrainTicketTheme.TicketButton shopBtn;
     private VintageTrainTicketTheme.TicketButton openBoxBtn;
@@ -174,7 +176,12 @@ public class CS2WarehouseScreen extends Screen {
     private VintageTrainTicketTheme.TicketButton previewSecondaryBtn;
 
     public CS2WarehouseScreen() {
+        this(null);
+    }
+
+    public CS2WarehouseScreen(@org.jetbrains.annotations.Nullable Screen parent) {
         super(Component.literal("复古列车 · 藏品仓库"));
+        this.parent = parent;
     }
 
     @Override
@@ -203,7 +210,7 @@ public class CS2WarehouseScreen extends Screen {
         catalogBtn = new VintageTrainTicketTheme.TicketButton(
                 ticketX + ticketW - 68, ticketY + 12, 54, 16,
                 Component.literal("皮肤图鉴"),
-                b -> minecraft.setScreen(new SkinPreviewScreen()),
+                b -> minecraft.setScreen(new SkinPreviewScreen(this)),
                 VintageTrainTicketTheme.ButtonStyle.BRASS);
         catalogBtn.setTooltip(Tooltip.create(Component.literal("查看全部皮肤与音乐盒图鉴（含未拥有项）")));
         addRenderableWidget(catalogBtn);
@@ -238,7 +245,7 @@ public class CS2WarehouseScreen extends Screen {
 
         backBtn = new VintageTrainTicketTheme.TicketButton(
                 0, btnY, 50, btnH, Component.literal("返回大厅"),
-                b -> minecraft.setScreen(new MenuHubScreen()),
+                b -> minecraft.setScreen(parent != null ? parent : new MenuHubScreen()),
                 VintageTrainTicketTheme.ButtonStyle.BRASS);
         addRenderableWidget(backBtn);
 
@@ -704,6 +711,9 @@ public class CS2WarehouseScreen extends Screen {
                 confirmed -> {
                     if (confirmed) {
                         sendCommand("sre:pass activate " + cardId);
+                        io.wifi.starrailexpress.client.gui.lobby.LobbyLiveSyncBus.notifyAction(
+                                "warehouse", "已启用「" + cardDisplayName + "」",
+                                io.wifi.starrailexpress.client.ui.SRETheme.GILT);
                     }
                     minecraft.setScreen(this);
                 },
@@ -2019,6 +2029,19 @@ public class CS2WarehouseScreen extends Screen {
             }
         }
         layoutBottomButtons();
+    }
+
+    @Override
+    public void onClose() {
+        if (stickerPanel != null) {
+            stickerPanel = null;
+            return;
+        }
+        if (minecraft != null && parent != null) {
+            minecraft.setScreen(parent);
+            return;
+        }
+        super.onClose();
     }
 
     @Override

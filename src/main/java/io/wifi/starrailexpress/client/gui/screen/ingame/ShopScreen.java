@@ -1251,9 +1251,21 @@ public class ShopScreen extends Screen {
         for (int i = 0; i < n; i++) {
             ClientPlayNetworking.send(new ShopBuyC2SPayload(c.type, c.id));
         }
+        io.wifi.starrailexpress.client.gui.lobby.LobbyLiveSyncBus.notifyAction(
+                "shop", "已购入「" + c.name + "」×" + n,
+                io.wifi.starrailexpress.client.ui.SRETheme.AMBER);
         if (n > 1) {
             tell("§a已提交购买 " + n + " 个「" + c.name + "」");
         }
+    }
+
+    @Override
+    public void onClose() {
+        if (minecraft != null && parent != null) {
+            minecraft.setScreen(parent);
+            return;
+        }
+        super.onClose();
     }
 
     @Override

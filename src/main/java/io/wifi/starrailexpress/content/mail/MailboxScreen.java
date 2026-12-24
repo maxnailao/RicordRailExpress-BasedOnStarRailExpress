@@ -86,12 +86,20 @@ public class MailboxScreen extends Screen {
     private String claimFeedbackText  = "";
     private int    claimFeedbackColor = ACCENT_GREEN;
 
+    @org.jetbrains.annotations.Nullable
+    private final Screen parent;
+
     // =========================================================================
     // 构造
     // =========================================================================
 
     public MailboxScreen() {
+        this(null);
+    }
+
+    public MailboxScreen(@org.jetbrains.annotations.Nullable Screen parent) {
         super(Component.translatable("gui.sre.mailbox.title"));
+        this.parent = parent;
         LocalPlayer player = Minecraft.getInstance().player;
         this.mailbox = MailboxComponent.KEY.get(player);
     }
@@ -169,9 +177,9 @@ public class MailboxScreen extends Screen {
         int btnH = 20;
         int btnY = fy + (FOOTER_H - btnH) / 2;
 
-        // 右上角：X 关闭邮箱并返回菜单（带 380ms 淡出）
+        // 右上角：X 关闭邮箱并返回菜单
         addRenderableWidget(ModernButton.builder(Component.literal("X"), btn -> transition.startReturn(
-                        () -> minecraft.execute(() -> minecraft.setScreen(new MenuHubScreen()))))
+                        () -> minecraft.execute(() -> minecraft.setScreen(parent != null ? parent : new MenuHubScreen()))))
                         .accentBar(ModernButton.AccentSide.TOP)
                         .bounds(this.width - 30, 6, 24, 18)
                         .accentColor(ACCENT_RED).build());
@@ -195,6 +203,9 @@ public class MailboxScreen extends Screen {
                     int count = mailbox.getClaimableCount();
                     NetworkHandler.sendToServer(MailClaimAllC2SPayload.INSTANCE);
                     if (count > 0) {
+                        io.wifi.starrailexpress.client.gui.lobby.LobbyLiveSyncBus.notifyAction(
+                                "mail", "已一键领取 " + count + " 封邮件附件",
+                                io.wifi.starrailexpress.client.ui.SRETheme.GILT);
                         showFeedback(Component.translatable("gui.sre.mailbox.feedback_claimed_all", count).getString(), ACCENT_GOLD);
                     }
                 }).accentBar(ModernButton.AccentSide.TOP)
@@ -626,6 +637,15 @@ public class MailboxScreen extends Screen {
             }
         }
         return super.keyPressed(keyCode, scanCode, modifiers);
+    }
+
+    @Override
+    public void onClose() {
+        if (minecraft != null && parent != null) {
+            transition.startReturn(() -> minecraft.setScreen(parent));
+            return;
+        }
+        super.onClose();
     }
 
     @Override

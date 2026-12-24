@@ -130,8 +130,16 @@ public class MapRotationScreen extends Screen {
     private int toggleX;
     private int toggleW;
 
+    @org.jetbrains.annotations.Nullable
+    private final Screen parent;
+
     public MapRotationScreen() {
+        this(null);
+    }
+
+    public MapRotationScreen(@org.jetbrains.annotations.Nullable Screen parent) {
         super(Component.translatable("gui.sre.map_rotation.logo"));
+        this.parent = parent;
     }
 
     // ------------------------------------------------------------------
@@ -711,6 +719,9 @@ public class MapRotationScreen extends Screen {
         }
         // 不做本地乐观更新：等服务端校验权限、写盘后广播回来再改 UI
         ClientPlayNetworking.send(new MapRotationTogglePayload(row.id, !row.enabled));
+        io.wifi.starrailexpress.client.gui.lobby.LobbyLiveSyncBus.notifyAction(
+                "map_rotation", "地图轮换池已调整",
+                io.wifi.starrailexpress.client.ui.SRETheme.BLUE);
     }
 
     private void playClick() {
@@ -729,6 +740,10 @@ public class MapRotationScreen extends Screen {
     public void onClose() {
         if (minecraft != null && minecraft.player != null) {
             minecraft.player.playSound(SoundEvents.UI_BUTTON_CLICK.value(), 0.2f, 0.8f);
+        }
+        if (minecraft != null && parent != null) {
+            minecraft.setScreen(parent);
+            return;
         }
         super.onClose();
     }

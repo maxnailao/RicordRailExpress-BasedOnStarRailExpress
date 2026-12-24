@@ -30,13 +30,20 @@ public class EventScreen extends Screen {
     private int mouseX, mouseY;
     /** 每帧重建的点击热区：{x, y, w, h, 活动下标} */
     private final List<int[]> hits = new ArrayList<>();
+    @org.jetbrains.annotations.Nullable
+    private final Screen parent;
     /** 详情弹窗活动（null = 未打开） */
     private EventEntry detail;
     /** 详情弹窗内每帧重建的“领取”热区：{x, y, w, h, 包下标} */
     private final List<int[]> detailClaimHits = new ArrayList<>();
 
     public EventScreen() {
+        this(null);
+    }
+
+    public EventScreen(@org.jetbrains.annotations.Nullable Screen parent) {
         super(Component.literal("活动"));
+        this.parent = parent;
     }
 
     @Override
@@ -297,6 +304,9 @@ public class EventScreen extends Screen {
                 if (mx >= hc[0] && mx < hc[0] + hc[2] && my >= hc[1] && my < hc[1] + hc[3]) {
                     EventClient.requestClaim(io.wifi.starrailexpress.event.EventManager
                             .packKey(detail.id(), hc[4]));
+                    io.wifi.starrailexpress.client.gui.lobby.LobbyLiveSyncBus.notifyAction(
+                            "events", "活动奖励已申领 · 巨轮同步",
+                            io.wifi.starrailexpress.client.ui.SRETheme.AMBER);
                     return true;
                 }
             }
@@ -414,13 +424,29 @@ public class EventScreen extends Screen {
     }
 
     @Override
+    public void onClose() {
+        if (detail != null) {
+            detail = null;
+            return;
+        }
+        if (minecraft != null && parent != null) {
+            minecraft.setScreen(parent);
+            return;
+        }
+        super.onClose();
+    }
+
+    @Override
     public boolean keyPressed(int keyCode, int scanCode, int modifiers) {
-        if (keyCode == 261) {
+        if (keyCode == 256 || keyCode == 261) {
             if (detail != null) {
                 detail = null;
                 return true;
             }
-            return super.keyPressed(keyCode, scanCode, modifiers);
+            if (keyCode == 256) {
+                onClose();
+                return true;
+            }
         }
         return super.keyPressed(keyCode, scanCode, modifiers);
     }

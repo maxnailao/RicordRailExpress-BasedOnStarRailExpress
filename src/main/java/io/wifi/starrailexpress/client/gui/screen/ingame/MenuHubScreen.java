@@ -5,6 +5,8 @@ import io.wifi.starrailexpress.SREClientConfig;
 import io.wifi.starrailexpress.client.gui.lobby.HorologiumProjection;
 import io.wifi.starrailexpress.client.gui.lobby.HorologiumProjection.Plane;
 import io.wifi.starrailexpress.client.gui.lobby.HorologiumTimeline;
+import io.wifi.starrailexpress.client.gui.lobby.HorologiumTransition;
+import io.wifi.starrailexpress.client.gui.lobby.LobbyLiveSyncBus;
 import io.wifi.starrailexpress.client.gui.lobby.LobbyMenuRegistry;
 import io.wifi.starrailexpress.client.gui.lobby.LobbyMenuRegistry.EntryWidgetKind;
 import io.wifi.starrailexpress.client.gui.lobby.LobbyMenuRegistry.MenuEntrySpec;
@@ -166,6 +168,13 @@ public final class MenuHubScreen extends Screen {
     private Boolean optimisticParticipating;
     private long optimisticUntilMs;
 
+    // 从子页归位后的双向同步回响提示与双追针短暂回锁
+    private String echoBannerText = "";
+    private int echoBannerColor = SRETheme.GILT;
+    private long echoBannerUntilMs;
+    private String returnAimEntryId = "";
+    private long returnAimUntilMs;
+
     private final TourbillonWatchEngine.HorologySoundSink soundSink = new TourbillonWatchEngine.HorologySoundSink() {
         @Override
         public void onEscapementTick(float pitchScale) {
@@ -229,11 +238,26 @@ public final class MenuHubScreen extends Screen {
         refreshSnapshot();
         tipsKnob = snapshot.gameplayTipsEnabled() ? 1.0F : 0.0F;
         boolean reduced = !CinemaUiBridge.motionEnabled();
-        if (!firstOpenDone || (timeline != null && timeline.isExiting())) {
+        long nowMs = System.currentTimeMillis();
+        LobbyLiveSyncBus.ReturnEcho echo = firstOpenDone ? LobbyLiveSyncBus.consumeReturnEcho(snapshot) : null;
+        if (echo != null) {
+            closeActionExecuted = false;
+            pendingExitAction = null;
+            timeline = HorologiumTimeline.forReturnFromDetail(nowMs, reduced);
+            watch.triggerReturnEcho(echo.stateChanged(), width * 0.5F, height * 0.515F,
+                    echo.accentColor(), !reduced, soundSink);
+            returnAimEntryId = echo.entryId();
+            returnAimUntilMs = nowMs + 950L;
+            if (echo.stateChanged() && !echo.message().isEmpty()) {
+                echoBannerText = echo.message();
+                echoBannerColor = echo.accentColor();
+                echoBannerUntilMs = nowMs + 2800L;
+            }
+        } else if (!firstOpenDone || (timeline != null && timeline.isExiting())) {
             firstOpenDone = true;
             closeActionExecuted = false;
             pendingExitAction = null;
-            timeline = new HorologiumTimeline(System.currentTimeMillis(), reduced);
+            timeline = new HorologiumTimeline(nowMs, reduced);
             watch.onOpen(!reduced, soundSink);
         } else {
             watch.resetInteraction();
@@ -373,6 +397,28 @@ public final class MenuHubScreen extends Screen {
             float tx = secondaryRowLeftX(ty) + (hoveredSecondary % 2) * (TILE_W + TILE_COL_GAP);
             aimClockDeg = (float) Math.toDegrees(Math.atan2(ty - CY, tx - CX)) + 90.0F;
             hasAim = true;
+        } else if (nowMs < returnAimUntilMs && !returnAimEntryId.isEmpty()) {
+            // 归位后 950ms 内双追针短暂回锁至刚才返回的模块，形成机械记忆回响
+            for (int i = 0; i < primaries.size() && i < PRIMARY_CENTER_Y.length; i++) {
+                if (primaries.get(i).id().equals(returnAimEntryId)) {
+                    float tx = primaryCenterX(i) + PRIMARY_W * 0.5F;
+                    float ty = PRIMARY_CENTER_Y[i];
+                    aimClockDeg = (float) Math.toDegrees(Math.atan2(ty - CY, tx - CX)) + 90.0F;
+                    hasAim = true;
+                    break;
+                }
+            }
+            if (!hasAim) {
+                for (int i = 0; i < secondaries.size(); i++) {
+                    if (secondaries.get(i).id().equals(returnAimEntryId)) {
+                        float ty = secondaryTileCenterY(i);
+                        float tx = secondaryRowLeftX(ty) + (i % 2) * (TILE_W + TILE_COL_GAP);
+                        aimClockDeg = (float) Math.toDegrees(Math.atan2(ty - CY, tx - CX)) + 90.0F;
+                        hasAim = true;
+                        break;
+                    }
+                }
+            }
         }
 
         float normX = width > 0 ? ((mouseX / (float) width) - 0.5F) * 2.0F : 0.0F;
@@ -408,8 +454,9 @@ public final class MenuHubScreen extends Screen {
         // 4. 最前沿 2.5D 透视右弧 2 列无限滚动铭砖矩阵 & 游标滚动轨
         renderRightCurvedMatrix(g, frame, secondaries, maxScroll, ultraPerf);
 
-        // 5. 顶沿极简黄铜铭丝
+        // 5. 顶沿极简黄铜铭丝与子页同步回响横幅
         renderTopWhisper(g, frame);
+        renderReturnEchoBanner(g, nowMs, frame.chromeAlpha());
 
         // 6. 满弦波 / 时停冰蓝涟漪 / 进子页星环穿屏转场 / 火星微粒
         renderTemporalFx(g, frame, centerScreenX, centerScreenY, wheelScreenR, ultraPerf);
@@ -1152,6 +1199,26 @@ public final class MenuHubScreen extends Screen {
         }
     }
 
+    /** 子页操作归位后的底部鎏金回响横幅（自动淡出，不遮挡表盘）。 */
+    private void renderReturnEchoBanner(GuiGraphics g, long nowMs, float chromeAlpha) {
+        if (chromeAlpha <= 0.05F || echoBannerText.isEmpty() || nowMs >= echoBannerUntilMs) {
+            return;
+        }
+        long remain = echoBannerUntilMs - nowMs;
+        float fade = remain < 480L ? Mth.clamp(remain / 480.0F, 0.0F, 1.0F) : 1.0F;
+        float alpha = chromeAlpha * fade;
+        if (alpha <= 0.04F) {
+            return;
+        }
+        int tw = font.width(echoBannerText) + 26;
+        int x0 = (width - tw) / 2;
+        int y0 = 26;
+        UiSurface.roundRect(g, x0, y0, x0 + tw, y0 + 18, 5, SRETheme.withAlpha(0xEE13101D, alpha));
+        UiSurface.roundBorder(g, x0, y0, x0 + tw, y0 + 18, 5, 1, SRETheme.withAlpha(echoBannerColor, 0.90F * alpha));
+        CinemaUiBridge.drawDiamond(g, x0 + 9, y0 + 9, 2, SRETheme.withAlpha(echoBannerColor, alpha));
+        drawText(g, echoBannerText, x0 + 16, y0 + 5, SRETheme.withAlpha(0xFFFFF6DC, alpha));
+    }
+
     private void renderTemporalFx(GuiGraphics g, HorologiumTimeline.Frame frame,
                                   float centerScreenX, float centerScreenY, float wheelScreenR, boolean ultraPerf) {
         boolean hasWaves = watch.freezeWaveAlpha() > 0.02F || watch.windingWaveAlpha() > 0.02F
@@ -1525,6 +1592,8 @@ public final class MenuHubScreen extends Screen {
 
     private void beginAnimatedClose() {
         if (timeline != null && timeline.isExiting()) return;
+        LobbyLiveSyncBus.endSession();
+        HorologiumTransition.clear();
         soundSink.onLidSnap(false);
         pendingExitAction = () -> minecraft.setScreen(null);
         if (timeline != null && CinemaUiBridge.motionEnabled()) {
@@ -1534,14 +1603,20 @@ public final class MenuHubScreen extends Screen {
         }
     }
 
-    private void beginAnimatedDetail(Runnable openTarget) {
+    private void beginAnimatedDetail(String entryId, Runnable openTarget) {
         if (timeline != null && timeline.isExiting()) return;
+        LobbyLiveSyncBus.beginSession(this, entryId, snapshot);
         watch.surgeForDetailEnter();
-        pendingExitAction = openTarget;
+        int accent = itemAccent(entryId);
+        Runnable wrapped = () -> {
+            HorologiumTransition.playIrisReveal(accent);
+            openTarget.run();
+        };
+        pendingExitAction = wrapped;
         if (timeline != null && CinemaUiBridge.motionEnabled()) {
             timeline.beginEnterDetail(System.currentTimeMillis());
         } else {
-            openTarget.run();
+            wrapped.run();
         }
     }
 
@@ -1577,64 +1652,64 @@ public final class MenuHubScreen extends Screen {
             }
             case "role_cards" -> {
                 playClick();
-                beginAnimatedDetail(() -> minecraft.setScreen(new RoleCardScreen(this)));
+                beginAnimatedDetail("role_cards", () -> minecraft.setScreen(new RoleCardScreen(this)));
             }
             case "warehouse" -> {
                 playClick();
-                beginAnimatedDetail(() -> minecraft.setScreen(new CS2WarehouseScreen()));
+                beginAnimatedDetail("warehouse", () -> minecraft.setScreen(new CS2WarehouseScreen(this)));
             }
             case "shop" -> {
                 playSound(SoundEvents.EXPERIENCE_ORB_PICKUP, 1.48F, 0.35F);
-                beginAnimatedDetail(() -> minecraft.setScreen(new ShopScreen(this)));
+                beginAnimatedDetail("shop", () -> minecraft.setScreen(new ShopScreen(this)));
             }
             case "lottery" -> {
                 playClick();
-                beginAnimatedDetail(this::openLottery);
+                beginAnimatedDetail("lottery", this::openLottery);
             }
             case "accessories" -> {
                 playClick();
-                beginAnimatedDetail(() -> minecraft.setScreen(new SkinPreviewScreen(this)));
+                beginAnimatedDetail("accessories", () -> minecraft.setScreen(new SkinPreviewScreen(this)));
             }
             case "role_rate_up" -> {
                 playClick();
-                beginAnimatedDetail(() -> minecraft.setScreen(
+                beginAnimatedDetail("role_rate_up", () -> minecraft.setScreen(
                         snapshot.operator() ? new RoleRateUpEditScreen(this) : new RoleRateUpViewScreen(this)));
             }
             case "mail" -> {
                 playClick();
-                beginAnimatedDetail(() -> minecraft.setScreen(new MailboxScreen()));
+                beginAnimatedDetail("mail", () -> minecraft.setScreen(new MailboxScreen(this)));
             }
             case "events" -> {
                 playClick();
-                beginAnimatedDetail(() -> minecraft.setScreen(new EventScreen()));
+                beginAnimatedDetail("events", () -> minecraft.setScreen(new EventScreen(this)));
             }
             case "announcements" -> {
                 playClick();
-                beginAnimatedDetail(() -> minecraft.setScreen(new AnnouncementScreen(this)));
+                beginAnimatedDetail("announcements", () -> minecraft.setScreen(new AnnouncementScreen(this)));
             }
             case "role_introduce" -> {
                 playClick();
-                beginAnimatedDetail(() -> minecraft.setScreen(new RoleIntroduceScreen(this)));
+                beginAnimatedDetail("role_introduce", () -> minecraft.setScreen(new RoleIntroduceScreen(this)));
             }
             case "map_rotation" -> {
                 playClick();
-                beginAnimatedDetail(() -> minecraft.setScreen(new MapRotationScreen()));
+                beginAnimatedDetail("map_rotation", () -> minecraft.setScreen(new MapRotationScreen(this)));
             }
             case "player_stats" -> {
                 if (snapshot.playerUuid() != null) {
                     playClick();
-                    beginAnimatedDetail(() -> minecraft.setScreen(new PlayerStatsScreen(snapshot.playerUuid())));
+                    beginAnimatedDetail("player_stats", () -> minecraft.setScreen(new PlayerStatsScreen(snapshot.playerUuid(), this)));
                 }
             }
             case "client_options" -> {
                 playClick();
-                beginAnimatedDetail(() -> minecraft.setScreen(new ClientOptionsScreen(this)));
+                beginAnimatedDetail("client_options", () -> minecraft.setScreen(new ClientOptionsScreen(this)));
             }
             case "gameplay_tips" -> toggleGameplayTips();
             case "game_management" -> {
                 if (snapshot.operator()) {
                     playClick();
-                    beginAnimatedDetail(() -> minecraft.setScreen(new GameManagementScreen(this)));
+                    beginAnimatedDetail("game_management", () -> minecraft.setScreen(new GameManagementScreen(this)));
                 } else {
                     triggerLockedFeedback(secIndex, clickX, clickY);
                 }
@@ -1642,7 +1717,7 @@ public final class MenuHubScreen extends Screen {
             case "role_rotation" -> {
                 if (snapshot.operator()) {
                     playClick();
-                    beginAnimatedDetail(() -> minecraft.setScreen(new RoleRosterEditScreen()));
+                    beginAnimatedDetail("role_rotation", () -> minecraft.setScreen(new RoleRosterEditScreen(this)));
                 } else {
                     triggerLockedFeedback(secIndex, clickX, clickY);
                 }

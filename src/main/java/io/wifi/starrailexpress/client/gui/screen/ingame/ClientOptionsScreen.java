@@ -1,6 +1,7 @@
 package io.wifi.starrailexpress.client.gui.screen.ingame;
 
 import io.wifi.starrailexpress.SREClientConfig;
+import io.wifi.starrailexpress.client.gui.lobby.LobbyLiveSyncBus;
 import io.wifi.starrailexpress.client.ui.SRETheme;
 import io.wifi.starrailexpress.client.ui.UiSurface;
 import net.exmo.sre.loading.CinemaUiBridge;
@@ -477,6 +478,7 @@ public final class ClientOptionsScreen extends Screen {
             SREClientConfig.HANDLER.save();
             rebuildCategories();
             flashStatus("已恢复默认客户端设置");
+            LobbyLiveSyncBus.notifyAction("client_options", "已恢复默认客户端设置", 0xFF9CD4FF);
             playClick(0.82F);
             return true;
         }
@@ -588,6 +590,7 @@ public final class ClientOptionsScreen extends Screen {
     private void saveAndNotify(String msg) {
         SREClientConfig.HANDLER.save();
         flashStatus(msg);
+        LobbyLiveSyncBus.notifyAction("client_options", msg, 0xFF9CD4FF);
     }
 
     private void flashStatus(String msg) {

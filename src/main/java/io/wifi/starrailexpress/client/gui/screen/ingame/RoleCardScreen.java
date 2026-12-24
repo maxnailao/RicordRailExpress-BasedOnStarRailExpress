@@ -240,6 +240,9 @@ public class RoleCardScreen extends Screen {
                 minecraft.player.connection.sendCommand("sre:pass cancel " + kind.type().questKey);
                 USED_KINDS.remove(index);
                 EXPECTED_COUNT_AFTER_USE.remove(index);
+                io.wifi.starrailexpress.client.gui.lobby.LobbyLiveSyncBus.notifyAction(
+                        "role_cards", "已取消职业卡：" + kind.name(),
+                        io.wifi.starrailexpress.client.ui.SRETheme.GOLD);
                 actionBar("§e已取消使用：" + kind.name() + "（卡片与今日次数已退回）");
             }
             return;
@@ -265,8 +268,20 @@ public class RoleCardScreen extends Screen {
             minecraft.player.connection.sendCommand("sre:pass activate " + kind.type().questKey);
             USED_KINDS.add(index);
             EXPECTED_COUNT_AFTER_USE.put(index, Math.max(0, before - 1));
+            io.wifi.starrailexpress.client.gui.lobby.LobbyLiveSyncBus.notifyAction(
+                    "role_cards", "已装填职业卡：" + kind.name(),
+                    io.wifi.starrailexpress.client.ui.SRETheme.GREEN);
             actionBar("§a已请求使用：" + kind.name());
         }
+    }
+
+    @Override
+    public void onClose() {
+        if (minecraft != null && parent != null) {
+            minecraft.setScreen(parent);
+            return;
+        }
+        super.onClose();
     }
 
     private void syncRoundTransition() {

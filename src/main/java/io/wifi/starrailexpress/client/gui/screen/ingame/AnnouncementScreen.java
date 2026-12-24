@@ -215,6 +215,15 @@ public class AnnouncementScreen extends Screen {
     }
 
     @Override
+    public void onClose() {
+        if (minecraft != null && parent != null) {
+            transition.startReturn(() -> minecraft.setScreen(parent));
+            return;
+        }
+        super.onClose();
+    }
+
+    @Override
     public boolean isPauseScreen() {
         return false;
     }

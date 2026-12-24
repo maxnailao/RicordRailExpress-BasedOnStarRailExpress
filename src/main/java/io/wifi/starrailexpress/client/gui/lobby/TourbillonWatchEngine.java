@@ -171,6 +171,27 @@ public final class TourbillonWatchEngine {
         gearExtraVel += 720.0F;
     }
 
+    /** 从子页返回主轮时注入归位回响脉冲（若子页发生实质变更则追加鎏金星环与钟鸣火花）。 */
+    public void triggerReturnEcho(boolean stateChanged, float centerX, float centerY,
+                                  int accentColor, boolean motion, HorologySoundSink sounds) {
+        resetInteraction();
+        if (!motion) {
+            return;
+        }
+        gearExtraVel = stateChanged ? -260.0F : -120.0F;
+        if (stateChanged) {
+            windingWaveProgress = 0.0F;
+            windingWaveAlpha = 0.92F;
+            watchTremor = Math.max(watchTremor, 0.24F);
+            burstSparks(centerX, centerY, 18, accentColor == 0 ? SRETheme.GILT : accentColor);
+            if (sounds != null) {
+                sounds.onWindingClick(0.95F);
+            }
+        } else if (sounds != null) {
+            sounds.onHoverDetent();
+        }
+    }
+
     public void update(float dt, boolean participating, float readyRatio,
                        float mouseNormX, float mouseNormY,
                        float maxRightScroll,
