@@ -14,6 +14,8 @@ public final class TaczGunSoundBridge {
     private static boolean resolved;
     private static Method isEnabledMethod;
     private static Method toggleMethod;
+    private static Method getModeMethod;
+    private static Method cycleModeMethod;
     private static Method isTaczGunSkin2Method;
     private static Method isTaczGunSkin1Method;
 
@@ -29,6 +31,11 @@ public final class TaczGunSoundBridge {
             Class<?> cls = Class.forName("com.tacz.guns.rreskin.RreSkinRegistry");
             isEnabledMethod = cls.getMethod("isGunSoundEnabled");
             toggleMethod = cls.getMethod("toggleGunSound");
+            try {
+                getModeMethod = cls.getMethod("getGunSoundMode");
+                cycleModeMethod = cls.getMethod("cycleGunSoundMode");
+            } catch (Throwable ignored) {
+            }
             try {
                 isTaczGunSkin2Method = cls.getMethod("isTaczGunSkin", String.class, String.class);
                 isTaczGunSkin1Method = cls.getMethod("isTaczGunSkin", String.class);
@@ -98,26 +105,68 @@ public final class TaczGunSoundBridge {
         }
     }
 
+    public static int getGunSoundMode() {
+        resolve();
+        if (getModeMethod != null) {
+            try {
+                Object res = getModeMethod.invoke(null);
+                if (res instanceof Integer i) {
+                    return Math.floorMod(i, 3);
+                }
+            } catch (Throwable ignored) {
+            }
+        }
+        return isGunSoundEnabled() ? 1 : 0;
+    }
+
+    public static int cycleGunSoundMode() {
+        resolve();
+        if (cycleModeMethod != null) {
+            try {
+                Object res = cycleModeMethod.invoke(null);
+                if (res instanceof Integer i) {
+                    return Math.floorMod(i, 3);
+                }
+            } catch (Throwable ignored) {
+            }
+        }
+        return toggleGunSound() ? 1 : 0;
+    }
+
+    public static Component compactLabel(int mode) {
+        return switch (Math.floorMod(mode, 3)) {
+            case 1 -> Component.literal("枪声:特殊");
+            case 2 -> Component.literal("枪声:原型");
+            default -> Component.literal("枪声:无");
+        };
+    }
+
     public static Component compactLabel(boolean enabled) {
-        return Component.literal(enabled ? "枪声:开" : "枪声:关");
+        return compactLabel(enabled ? 1 : 0);
+    }
+
+    public static Tooltip tooltip(int mode) {
+        return switch (Math.floorMod(mode, 3)) {
+            case 1 -> Tooltip.create(Component.literal("当前：特殊枪声（点击切换：无 → 特殊枪声 → 原型枪声）"));
+            case 2 -> Tooltip.create(Component.literal("当前：原型枪声（点击切换：无 → 特殊枪声 → 原型枪声）"));
+            default -> Tooltip.create(Component.literal("当前：无专属枪声，使用原版音效（点击切换：无 → 特殊枪声 → 原型枪声）"));
+        };
     }
 
     public static Tooltip tooltip(boolean enabled) {
-        return Tooltip.create(Component.literal(enabled
-                ? "当前已开启 TaCZ 枪皮专属枪声与换弹机械音效（点击关闭）"
-                : "当前已关闭 TaCZ 枪皮专属音效，将使用原版枪声（点击开启）"));
+        return tooltip(enabled ? 1 : 0);
     }
 
     public static void syncTicketButton(@Nullable VintageTrainTicketTheme.TicketButton btn) {
         if (btn == null) {
             return;
         }
-        boolean enabled = isGunSoundEnabled();
-        btn.setMessage(compactLabel(enabled));
-        btn.setStyle(enabled
-                ? VintageTrainTicketTheme.ButtonStyle.PRIMARY
-                : VintageTrainTicketTheme.ButtonStyle.BRASS);
-        btn.setTooltip(tooltip(enabled));
+        int mode = getGunSoundMode();
+        btn.setMessage(compactLabel(mode));
+        btn.setStyle(mode == 0
+                ? VintageTrainTicketTheme.ButtonStyle.BRASS
+                : VintageTrainTicketTheme.ButtonStyle.PRIMARY);
+        btn.setTooltip(tooltip(mode));
     }
 
     @Nullable
@@ -125,18 +174,18 @@ public final class TaczGunSoundBridge {
         if (!isAvailable()) {
             return null;
         }
-        boolean enabled = isGunSoundEnabled();
+        int mode = getGunSoundMode();
         VintageTrainTicketTheme.TicketButton btn = new VintageTrainTicketTheme.TicketButton(
                 x, y, w, h,
-                compactLabel(enabled),
+                compactLabel(mode),
                 b -> {
-                    toggleGunSound();
+                    cycleGunSoundMode();
                     if (b instanceof VintageTrainTicketTheme.TicketButton tb) {
                         syncTicketButton(tb);
                     }
                 },
-                enabled ? VintageTrainTicketTheme.ButtonStyle.PRIMARY : VintageTrainTicketTheme.ButtonStyle.BRASS);
-        btn.setTooltip(tooltip(enabled));
+                mode == 0 ? VintageTrainTicketTheme.ButtonStyle.BRASS : VintageTrainTicketTheme.ButtonStyle.PRIMARY);
+        btn.setTooltip(tooltip(mode));
         return btn;
     }
 }
