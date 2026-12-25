@@ -19,6 +19,7 @@ import org.agmas.noellesroles.game.modifier.rage.RageModifier;
 import org.agmas.noellesroles.game.modifier.taxed.TaxedModifier;
 import org.agmas.noellesroles.role.ModRoles;
 import org.agmas.noellesroles.role.TraitorAndModifiers;
+import pro.fazeclan.river.stupid_express.constants.SERoles;
 
 import java.awt.*;
 import java.util.HashSet;
@@ -163,6 +164,23 @@ public class NRModifiers {
             .setDefaultEnableNeededPlayerCount(12);
 
     /**
+     * 启示录：仅四位被选召的职业（毒师 / 敛财者 / 鹈鹕 / 死灵法师）可获得，默认 15% 逐人独立刷新，
+     * 允许多个、最低 12 人局生效、正常显示、无视每人修饰符上限。持有时激活天启命运任务。
+     */
+    public static SREModifier REVELATION = HMLModifiers.registerModifier(new SREModifier(
+            Noellesroles.id("revelation"),
+            0xE6B95E,
+            null,
+            null,
+            false,
+            false))
+            .setDefaultMax(4)
+            .setDefaultEnableChance(1500)
+            .setDefaultEnableNeededPlayerCount(12)
+            .setIgnorePerPlayerLimit(true)
+            .setRollPerCandidate(true);
+
+    /**
      * 初始化修饰符系统
      */
     public static void init() {
@@ -175,6 +193,15 @@ public class NRModifiers {
         // 神的使命：只关联钟表匠：神父由转职产生，不能进关联扩展/名单刷新
         GODS_MISSION.canOnlyBeAppliedTo = new HashSet<>(List.of(ModRoles.CLOCKMAKER));
         GODS_MISSION.addBothRelatedRole(ModRoles.CLOCKMAKER);
+        // 启示录：仅毒师 / 敛财者 / 鹈鹕 / 死灵法师可获得
+        REVELATION.canOnlyBeAppliedTo = new HashSet<>(List.of(
+                ModRoles.POISONER, ModRoles.ILIKEMONEY, ModRoles.PELICAN, SERoles.NECROMANCER));
+        REVELATION.addBothRelatedRole(
+                ModRoles.POISONER, ModRoles.ILIKEMONEY, ModRoles.PELICAN, SERoles.NECROMANCER);
+        ModRoles.WHITE_KNIGHT.addRelatedModifier(REVELATION);
+        ModRoles.RED_KNIGHT.addRelatedModifier(REVELATION);
+        ModRoles.BLACK_KNIGHT.addRelatedModifier(REVELATION);
+        ModRoles.PALE_KNIGHT.addRelatedModifier(REVELATION);
         FAKE_STEVE_REPLACED.addBothRelatedRole(ModRoles.FAKE_STEVE);
         ModRoles.PRIEST.addRelatedModifier(GODS_MISSION);
         excludeLeonFromAllModifiers();
@@ -291,6 +318,23 @@ public class NRModifiers {
                 worldModifierComponent.removeModifier(player.getUUID(), INTROVERTED);
                 worldModifierComponent.sync();
                 Noellesroles.LOGGER.info("Removed INTROVERTED modifier from coward player: " + player.getName().getString());
+            }
+        });
+
+        // 启示录双保险：仅允许四位被选召职业持有，误分配给其他职业时立即摘除
+        ModifierAssigned.EVENT.register((player, modifier) -> {
+            if (!REVELATION.equals(modifier)) {
+                return;
+            }
+            if (!(player instanceof ServerPlayer serverPlayer)) {
+                return;
+            }
+            var level = serverPlayer.serverLevel();
+            SRERole role = SREGameWorldComponent.KEY.get(level).getRole(serverPlayer);
+            if (role == null || REVELATION.canOnlyBeAppliedTo == null || !REVELATION.canOnlyBeAppliedTo.contains(role)) {
+                var worldModifierComponent = WorldModifierComponent.KEY.get(level);
+                worldModifierComponent.removeModifier(serverPlayer.getUUID(), REVELATION);
+                worldModifierComponent.sync();
             }
         });
     }

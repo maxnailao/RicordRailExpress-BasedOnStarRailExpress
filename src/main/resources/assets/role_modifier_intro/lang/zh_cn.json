@@ -443,6 +443,8 @@
   "info.screen.modifier.gods_mission.simple": "修饰符\n仅为钟表匠刷新（30%%）。\n只剩自己与一名平民时变为神父。",
   "info.screen.modifier.twisted_love": "修饰符\n仅爱慕者可获得，默认30%%概率。\n拥有此修饰符的爱慕者完成二阶段转化时，不会变成操纵师，而是变成病娇：保留原有爱慕对象与1/4金币，并在其他杀手眼中仍显示为爱慕者。",
   "info.screen.modifier.twisted_love.simple": "修饰符\n仅爱慕者刷新（30%%）。二阶段转化为病娇。",
+  "info.screen.modifier.revelation": "修饰符\n仅毒师、敛财者、鹈鹕、死灵法师可获得（最低12人局，每位被选召职业独立15%%概率，允许多个且无视每人修饰符上限）。\n持有时激活对应天启骑士的命运任务，完成试炼后可获得天启封印并自主揭印降临。\n当场上首位骑士揭印触发天启事件时，所有存活的被选召职业都将获得此修饰符（局内历史进度直接计入）；当场上已无存活骑士、天启平息时一并收回。",
+  "info.screen.modifier.revelation.simple": "修饰符\n仅毒师/敛财者/鹈鹕/死灵法师可获得（12人局，15%%）。\n激活天启命运任务，完成试炼可揭印化身天启骑士。",
   "info.screen.modifier.anti_newton.simple": "",
   "info.screen.modifier.corruption": "修饰符\n仅警卫和巡警可能获得。金币足够时，商店会出现腐化令。长按右键 1 秒焚毁警徽，成为黑警。\n原价 400 金币。每次小脑误杀减 75（最多两次），击杀非好人或成功使用手铐减 50，对局满两分钟仍存活减 25。",
   "info.screen.modifier.corruption.simple": "",

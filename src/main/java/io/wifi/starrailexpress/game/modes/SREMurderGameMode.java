@@ -291,7 +291,7 @@ public class SREMurderGameMode extends GameMode {
             if (Harpymodloader.FORCED_MODDED_MODIFIER.containsKey(mod)) {
                 for (ServerPlayer player : shuffledPlayers) {
                     if (Harpymodloader.FORCED_MODDED_MODIFIER.get(mod).contains(player.getUUID())) {
-                        if (getAssignedModifierCount(tempModifierAssignments,
+                        if (!mod.ignorePerPlayerLimit && getAssignedModifierCount(tempModifierAssignments,
                                 player.getUUID()) >= maxModifiersPerPlayer) {
                             continue;
                         }
@@ -313,7 +313,9 @@ public class SREMurderGameMode extends GameMode {
 
             if (m_max == -1 || m_max == 0)
                 continue;
-            if (m_max != -2) {
+            if (mod.rollPerCandidate) {
+                targetAssignments = m_max == -2 ? Integer.MAX_VALUE : m_max;
+            } else if (m_max != -2) {
                 targetAssignments = Math.min(targetAssignments, m_max);
             }
             if (playersAssigned >= targetAssignments) {
@@ -327,9 +329,17 @@ public class SREMurderGameMode extends GameMode {
             candidates.sort(Comparator.comparingInt(
                     player -> getAssignedModifierCount(tempModifierAssignments, player.getUUID())));
 
+            boolean rateUpTriggered = RoundRateUpPlan.isModifierTriggered(mod);
+            int candidateChance = mod.spawnInfo.enableChance;
             for (ServerPlayer player : candidates) {
                 if (playersAssigned >= targetAssignments) {
                     break;
+                }
+                if (mod.rollPerCandidate && !(rateUpTriggered && playersAssigned == 0)) {
+                    if (candidateChance <= 0 || (candidateChance < 10000
+                            && java.util.concurrent.ThreadLocalRandom.current().nextInt(10000) >= candidateChance)) {
+                        continue;
+                    }
                 }
                 // 临时存储，稍后统一添加
                 if (addModifierAssignment(tempModifierAssignments, player.getUUID(), mod)) {
@@ -384,7 +394,8 @@ public class SREMurderGameMode extends GameMode {
             SREGameWorldComponent gameWorldComponent, Map<UUID, List<SREModifier>> modifierAssignments,
             int maxModifiersPerPlayer) {
         UUID playerUuid = player.getUUID();
-        if (getAssignedModifierCount(modifierAssignments, playerUuid) >= maxModifiersPerPlayer) {
+        if (!modifier.ignorePerPlayerLimit
+                && getAssignedModifierCount(modifierAssignments, playerUuid) >= maxModifiersPerPlayer) {
             return false;
         }
         List<SREModifier> playerModifiers = modifierAssignments.get(playerUuid);
@@ -417,7 +428,12 @@ public class SREMurderGameMode extends GameMode {
 
     private static int getAssignedModifierCount(Map<UUID, List<SREModifier>> modifierAssignments, UUID playerUuid) {
         List<SREModifier> playerModifiers = modifierAssignments.get(playerUuid);
-        return playerModifiers == null ? 0 : playerModifiers.size();
+        if (playerModifiers == null) return 0;
+        int count = 0;
+        for (SREModifier modifier : playerModifiers) {
+            if (!modifier.ignorePerPlayerLimit) count++;
+        }
+        return count;
     }
 
     public static List<RoleInstance> getAllRoles(int killerCount, int vigilanteCount, int neutralsCount, int playerSize,

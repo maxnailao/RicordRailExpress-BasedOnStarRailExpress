@@ -36,6 +36,8 @@ public class SREModifier extends SREAbstractInfoClass {
     public int defaultNeedPlayerCount = 6;
     public int defaultMaxPlayerCount = -1;
     public boolean isOtherModeRole = false;
+    public boolean ignorePerPlayerLimit = false;
+    public boolean rollPerCandidate = false;
     public ArrayList<String> defaultSpawnMaps = new ArrayList<>();
 
     public final Set<SRERole> boundRoles = new HashSet<>();
@@ -328,6 +330,23 @@ public class SREModifier extends SREAbstractInfoClass {
     };
 
     /**
+     * 分配时是否无视每人修饰符数量上限，且不计入常规修饰符名额。
+     */
+    public SREModifier setIgnorePerPlayerLimit(boolean flag) {
+        this.ignorePerPlayerLimit = flag;
+        return this;
+    }
+
+    /**
+     * 是否在分配阶段按 {@code spawnInfo.enableChance} 对每个符合条件的候选人独立掷骰，
+     * 而非在 {@link #getRoundMaxCount} 中整局一次判定。
+     */
+    public SREModifier setRollPerCandidate(boolean flag) {
+        this.rollPerCandidate = flag;
+        return this;
+    }
+
+    /**
      * 生成设置
      * 
      * @param chance
@@ -420,7 +439,7 @@ public class SREModifier extends SREAbstractInfoClass {
             return -1;
         // 优先使用 spawnInfo（来自用户配置），若未设置则不回退。如果要设置默认的请设置canSetSpawnInfoInConfig为false
         int chance = this.spawnInfo.enableChance;
-        if (chance >= 0 && !RoundRateUpPlan.isModifierTriggered(this)) {
+        if (!this.rollPerCandidate && chance >= 0 && !RoundRateUpPlan.isModifierTriggered(this)) {
             int nchance = random.nextInt(0, 10000);
             if (nchance > chance) {
                 return 0;
