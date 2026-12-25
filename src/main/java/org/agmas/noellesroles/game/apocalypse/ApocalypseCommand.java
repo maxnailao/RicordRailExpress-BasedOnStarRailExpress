@@ -17,7 +17,7 @@ final class ApocalypseCommand {
             var seal = Commands.argument("player", EntityArgument.player()).executes(context -> {
                 ServerPlayer player = EntityArgument.getPlayer(context, "player");
                 Knight type = Knight.forRole(RoleUtils.getPlayerRole(player), false);
-                if (type != null && ApocalypseManager.issueSeal(player, type)) return 1;
+                if (type != null && ApocalypseManager.issueSeal(player, type, true)) return 1;
                 context.getSource().sendFailure(ApocalypseManager.message("invalid"));
                 return 0;
             });
@@ -28,7 +28,7 @@ final class ApocalypseCommand {
                     return 0;
                 }));
                 seal.then(Commands.literal(type.id()).executes(context -> {
-                    if (ApocalypseManager.issueSeal(EntityArgument.getPlayer(context, "player"), type)) return 1;
+                    if (ApocalypseManager.issueSeal(EntityArgument.getPlayer(context, "player"), type, true)) return 1;
                     context.getSource().sendFailure(ApocalypseManager.message("invalid"));
                     return 0;
                 }));

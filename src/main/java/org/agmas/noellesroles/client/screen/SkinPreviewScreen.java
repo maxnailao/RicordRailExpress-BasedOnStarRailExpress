@@ -907,6 +907,16 @@ public class SkinPreviewScreen extends Screen {
     }
 
     @Override
+    public void onClose() {
+        stopPreview();
+        if (minecraft != null && parent != null) {
+            minecraft.setScreen(parent);
+            return;
+        }
+        super.onClose();
+    }
+
+    @Override
     public boolean isPauseScreen() {
         return false;
     }

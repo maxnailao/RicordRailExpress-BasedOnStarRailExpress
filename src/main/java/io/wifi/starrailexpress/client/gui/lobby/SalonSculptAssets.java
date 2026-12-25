@@ -102,7 +102,11 @@ public final class SalonSculptAssets {
         HAND_RATTRAPANTE(36, 400, 1),
         LOCK_CLASP(220, 136, 1),
         LEAVE_BUTTON(104, 104, 2),
-        LOUPE_RING(148, 148, 2);
+        LOUPE_RING(148, 148, 2),
+        FLAG_MINI_FRAME(44, 52, 2),
+        SWITCH_TRACK_ON(56, 24, 2),
+        SWITCH_TRACK_OFF(56, 24, 2),
+        SWITCH_KNOB(20, 20, 2);
 
         public final int width, height, oversample;
 
@@ -471,6 +475,10 @@ public final class SalonSculptAssets {
             case LOCK_CLASP -> paintLockClasp(c);
             case LEAVE_BUTTON -> paintLeaveButton(c);
             case LOUPE_RING -> paintLoupeRing(c);
+            case FLAG_MINI_FRAME -> paintFlagMiniFrame(c);
+            case SWITCH_TRACK_ON -> paintSwitchTrack(c, true);
+            case SWITCH_TRACK_OFF -> paintSwitchTrack(c, false);
+            case SWITCH_KNOB -> paintSwitchKnob(c);
         }
     }
 
@@ -1180,6 +1188,57 @@ public final class SalonSculptAssets {
             try (Path p = pb.detach()) {
                 c.drawPath(p, paint);
             }
+        }
+    }
+
+    private static void paintFlagMiniFrame(Canvas c) {
+        float w = 44F, h = 52F;
+        RRect outer = RRect.makeLTRB(2F, 2F, w - 2F, h - 2F, 5F);
+        RRect inner = RRect.makeLTRB(4.5F, 4.5F, w - 4.5F, h - 4.5F, 3.5F);
+        try (Paint bg = new Paint().setAntiAlias(true).setShader(Shader.makeLinearGradient(0, 0, 0, h,
+                new int[]{0xEC1B1726, 0xF20D0B14}, null));
+             Paint border = brassStroke(2F, 2F, w - 2F, h - 2F, 2.0F, BRASS_RAMP);
+             Paint innerRim = strokePaint(0x55FCE6A8, 1.0F);
+             Paint topGlow = new Paint().setAntiAlias(true).setColor(0x99FCE6A8)) {
+            c.drawRRect(outer, bg);
+            c.drawRRect(outer, border);
+            c.drawRRect(inner, innerRim);
+            c.drawLine(7F, 4F, w - 7F, 4F, topGlow);
+        }
+    }
+
+    private static void paintSwitchTrack(Canvas c, boolean on) {
+        float w = 56F, h = 24F;
+        float r = (h - 4F) * 0.5F;
+        RRect track = RRect.makeLTRB(2F, 2F, w - 2F, h - 2F, r);
+        RRect recess = RRect.makeLTRB(4.5F, 4.5F, w - 4.5F, h - 4.5F, r - 2.5F);
+        int[] fillColors = on
+                ? new int[]{0xFF1F5D46, 0xFF2B8461, 0xFF1D543F}
+                : new int[]{0xFF14111D, 0xFF1C1726, 0xFF100D17};
+        int edgeColor = on ? 0xFFE3C172 : 0xFF6B5946;
+        try (Paint bg = new Paint().setAntiAlias(true).setShader(Shader.makeLinearGradient(0, 2F, 0, h - 2F,
+                fillColors, null));
+             Paint border = strokePaint(edgeColor, 1.8F);
+             Paint innerShadow = strokePaint(on ? 0x44FCE6A8 : 0x4406050A, 1.1F)) {
+            c.drawRRect(track, bg);
+            c.drawRRect(recess, innerShadow);
+            c.drawRRect(track, border);
+        }
+    }
+
+    private static void paintSwitchKnob(Canvas c) {
+        float cx = 10F, cy = 10F, r = 8.2F;
+        try (Paint shadow = new Paint().setAntiAlias(true).setColor(0x66050408);
+             Paint body = new Paint().setAntiAlias(true).setShader(Shader.makeRadialGradient(
+                     cx - 2.2F, cy - 2.4F, r * 1.45F,
+                     new int[]{0xFFFFFBF0, 0xFFF2DFB5, 0xFFB88D48},
+                     new float[]{0.0F, 0.58F, 1.0F}));
+             Paint rim = strokePaint(0xAA785525, 1.0F);
+             Paint spec = new Paint().setAntiAlias(true).setColor(0xCCFFFFFF)) {
+            c.drawCircle(cx, cy + 0.9F, r, shadow);
+            c.drawCircle(cx, cy, r, body);
+            c.drawCircle(cx, cy, r - 0.5F, rim);
+            c.drawCircle(cx - 2.3F, cy - 2.5F, 2.2F, spec);
         }
     }
 

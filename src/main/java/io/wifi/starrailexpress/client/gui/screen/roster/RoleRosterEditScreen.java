@@ -79,10 +79,17 @@ public class RoleRosterEditScreen extends net.minecraft.client.gui.screens.Scree
     private boolean draggingScrollbar;
     private double scrollbarDragOffset;
 
+    @org.jetbrains.annotations.Nullable
+    private final net.minecraft.client.gui.screens.Screen parent;
     private final PageTransition transition = new PageTransition();
 
     public RoleRosterEditScreen() {
+        this(null);
+    }
+
+    public RoleRosterEditScreen(@org.jetbrains.annotations.Nullable net.minecraft.client.gui.screens.Screen parent) {
         super(Component.translatable("gui.sre.role_roster.edit.title"));
+        this.parent = parent;
     }
 
     @Override
@@ -400,9 +407,21 @@ public class RoleRosterEditScreen extends net.minecraft.client.gui.screens.Scree
         g.fill(barX, thumbY, barX + SCROLLBAR_W - 1, thumbY + thumbH, 0x88C9A84C);
     }
 
+    @Override
+    public void onClose() {
+        if (minecraft != null && parent != null) {
+            transition.startReturn(() -> minecraft.setScreen(parent));
+            return;
+        }
+        super.onClose();
+    }
+
     private void save() {
         working.normalized();
         ClientPlayNetworking.send(new RoleRosterUpdatePayload("set", GSON.toJson(working)));
+        io.wifi.starrailexpress.client.gui.lobby.LobbyLiveSyncBus.notifyAction(
+                "role_rotation", "职业轮换名单已保存",
+                io.wifi.starrailexpress.client.ui.SRETheme.EMBER);
         this.onClose();
     }
 }

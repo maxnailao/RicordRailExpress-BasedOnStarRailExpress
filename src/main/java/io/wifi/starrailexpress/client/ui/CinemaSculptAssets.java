@@ -14,6 +14,7 @@ import net.fabricmc.api.EnvType;
 import net.fabricmc.api.Environment;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphics;
+import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.packs.resources.ResourceManager;
 import net.minecraft.util.Mth;
 import org.jetbrains.annotations.Nullable;
@@ -96,6 +97,15 @@ public final class CinemaSculptAssets {
         CACHE.clear();
         FAILED.clear();
         cachedManager = new WeakReference<>(null);
+    }
+
+    @Nullable
+    public static ResourceLocation textureId(@Nullable Art art) {
+        if (art == null) {
+            return null;
+        }
+        BakedArt baked = get(art);
+        return baked != null ? baked.textureId() : null;
     }
 
     public static boolean draw(GuiGraphics g, Art art, int x, int y, int w, int h, int color) {

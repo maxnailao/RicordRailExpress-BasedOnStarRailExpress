@@ -247,6 +247,7 @@ public class SREClient implements ClientModInitializer {
         io.wifi.starrailexpress.client.tutorial.FirstJoinTutorialClient.register();
         io.wifi.starrailexpress.network.prob.ProbabilityScreen.register();
         io.wifi.starrailexpress.client.gui.lobby.SalonSculptAssets.registerLifecycle();
+        io.wifi.starrailexpress.client.gui.lobby.LobbyQuickRailOverlay.register();
         SceneAssetClient.initialize();
         SceneAssetNetwork.registerClientReceivers();
         io.wifi.starrailexpress.client.network.MapBackgroundClient.register();

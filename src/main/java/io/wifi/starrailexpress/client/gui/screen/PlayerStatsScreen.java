@@ -46,9 +46,17 @@ public class PlayerStatsScreen extends Screen {
     /** 面板顶部到屏幕顶部留出的外边距 */
     private static final int PANEL_MARGIN_BOTTOM = 20;
 
+    @org.jetbrains.annotations.Nullable
+    private final Screen parent;
+
     public PlayerStatsScreen(UUID targetPlayerUuid) {
+        this(targetPlayerUuid, null);
+    }
+
+    public PlayerStatsScreen(UUID targetPlayerUuid, @org.jetbrains.annotations.Nullable Screen parent) {
         super(Component.translatable("screen." + SRE.MOD_ID + ".player_stats.title"));
         this.targetPlayerUuid = targetPlayerUuid;
+        this.parent = parent;
         this.stats = ClientPlayerStatsCache.getOrEmpty(targetPlayerUuid);
     }
 
@@ -99,11 +107,21 @@ public class PlayerStatsScreen extends Screen {
     public void render(GuiGraphics graphics, int mouseX, int mouseY, float delta) {
         UiSurface.backdrop(graphics, width, height);
         super.render(graphics, mouseX, mouseY, delta);
-        graphics.drawCenteredString(font, title, width / 2, 12, SRETheme.TITLE);
-        UiSurface.brassRailDivider(graphics, width / 2 - 120, 26, 240, SRETheme.GOLD, 0.85F);
+        int titleY = io.wifi.starrailexpress.client.gui.lobby.LobbyLiveSyncBus.isSessionActive() ? 16 : 12;
+        graphics.drawCenteredString(font, title, width / 2, titleY, SRETheme.TITLE);
+        UiSurface.brassRailDivider(graphics, width / 2 - 120, titleY + 13, 240, SRETheme.GOLD, 0.85F);
         renderTabBar(graphics, mouseX, mouseY);
         for (Renderable r : renderables)
             r.render(graphics, mouseX, mouseY, delta);
+    }
+
+    @Override
+    public void onClose() {
+        if (minecraft != null && parent != null) {
+            minecraft.setScreen(parent);
+            return;
+        }
+        super.onClose();
     }
 
     @Override

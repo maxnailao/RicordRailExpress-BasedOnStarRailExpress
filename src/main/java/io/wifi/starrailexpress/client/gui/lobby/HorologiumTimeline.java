@@ -16,17 +16,29 @@ import net.minecraft.util.Mth;
 public final class HorologiumTimeline {
 
     public static final float OPEN_DURATION_MS = 600.0F;
+    public static final float RETURN_DURATION_MS = 280.0F;
     public static final float DETAIL_DURATION_MS = 340.0F;
     public static final float CLOSE_DURATION_MS = 320.0F;
 
     private final long openedAtMs;
     private final boolean reducedMotion;
+    private final boolean fromDetail;
     private long exitStartMs = -1L;
     private boolean toDetail;
 
     public HorologiumTimeline(long nowMs, boolean reducedMotion) {
+        this(nowMs, reducedMotion, false);
+    }
+
+    private HorologiumTimeline(long nowMs, boolean reducedMotion, boolean fromDetail) {
         this.openedAtMs = nowMs;
         this.reducedMotion = reducedMotion;
+        this.fromDetail = fromDetail;
+    }
+
+    /** 从任意大厅子页返回主轮时使用的 280ms 反向收镜归位时间轴（利落零等待）。 */
+    public static HorologiumTimeline forReturnFromDetail(long nowMs, boolean reducedMotion) {
+        return new HorologiumTimeline(nowMs, reducedMotion, true);
     }
 
     public void beginClose(long nowMs) {
@@ -63,25 +75,31 @@ public final class HorologiumTimeline {
     }
 
     public Frame sample(long nowMs) {
-        float openMs = reducedMotion ? OPEN_DURATION_MS : Math.max(0.0F, nowMs - openedAtMs);
+        float openDur = fromDetail ? RETURN_DURATION_MS : OPEN_DURATION_MS;
+        float openMs = reducedMotion ? openDur : Math.max(0.0F, nowMs - openedAtMs);
         float exitMs = exitStartMs < 0L ? -1.0F : (reducedMotion ? 9999.0F : Math.max(0.0F, nowMs - exitStartMs));
-        return new Frame(openMs, exitMs, toDetail, reducedMotion);
+        return new Frame(openMs, exitMs, toDetail, reducedMotion, fromDetail);
     }
 
-    public record Frame(float openMs, float exitMs, boolean toDetail, boolean reducedMotion) {
+    public record Frame(float openMs, float exitMs, boolean toDetail, boolean reducedMotion, boolean fromDetail) {
 
         /** 整体暗角底幕透明度。 */
         public float backdropAlpha() {
             if (reducedMotion) return exitMs >= 0.0F && !toDetail ? 0.0F : 1.0F;
-            if (exitMs < 0.0F) return easeOutCubic(range(openMs, 0.0F, 260.0F));
+            if (exitMs < 0.0F) {
+                return fromDetail ? 1.0F : easeOutCubic(range(openMs, 0.0F, 260.0F));
+            }
             if (toDetail) return 1.0F;
             return 1.0F - easeInOut(range(exitMs, 0.0F, CLOSE_DURATION_MS));
         }
 
-        /** 巨轮主缩放：开屏 0.78→1.0；进子页先蓄力微张再 1.0→2.38 迎面推镜穿屏；关屏收缩 1.0→0.64。 */
+        /** 巨轮主缩放：首次开屏 0.78→1.0；子页归位 1.28→1.0；进子页 1.0→2.38 推镜穿屏；关屏 1.0→0.64。 */
         public float discScale() {
             if (reducedMotion) return 1.0F;
             if (exitMs < 0.0F) {
+                if (fromDetail) {
+                    return 1.28F - 0.28F * easeOutCubic(range(openMs, 0.0F, RETURN_DURATION_MS));
+                }
                 return 0.78F + 0.22F * easeOutCubic(range(openMs, 0.0F, 560.0F));
             }
             if (toDetail) {
@@ -93,10 +111,13 @@ public final class HorologiumTimeline {
             return 1.0F - 0.36F * shrink;
         }
 
-        /** 巨轮空间俯仰倾角（度）：开屏 40°→0° 翻正；关屏 0°→46° 倾仰退场。 */
+        /** 巨轮空间俯仰倾角（度）：首次开屏 40°→0°；子页归位 -6°→0°；关屏 0°→46°。 */
         public float discTiltDeg() {
             if (reducedMotion) return 0.0F;
             if (exitMs < 0.0F) {
+                if (fromDetail) {
+                    return -6.0F * (1.0F - easeOutCubic(range(openMs, 0.0F, RETURN_DURATION_MS)));
+                }
                 return 40.0F * (1.0F - easeInOut(range(openMs, 0.0F, 560.0F)));
             }
             if (toDetail) {
@@ -108,14 +129,17 @@ public final class HorologiumTimeline {
         /** 巨轮整体透明度。 */
         public float discAlpha() {
             if (reducedMotion) return exitMs >= 0.0F && !toDetail ? 0.0F : 1.0F;
-            if (exitMs < 0.0F) return easeOutCubic(range(openMs, 0.0F, 180.0F));
+            if (exitMs < 0.0F) {
+                return fromDetail ? easeOutCubic(range(openMs, 0.0F, 120.0F))
+                        : easeOutCubic(range(openMs, 0.0F, 180.0F));
+            }
             if (toDetail) return 1.0F;
             return 1.0F - easeInCubic(range(exitMs, 110.0F, CLOSE_DURATION_MS));
         }
 
         /** 深井内层显化度。 */
         public float wellAlpha() {
-            if (reducedMotion) return discAlpha();
+            if (reducedMotion || fromDetail) return discAlpha();
             if (exitMs < 0.0F) return easeOutCubic(range(openMs, 90.0F, 460.0F));
             return discAlpha();
         }
@@ -139,6 +163,10 @@ public final class HorologiumTimeline {
             if (exitMs >= 0.0F) {
                 return 1.0F - easeOutCubic(range(exitMs, 0.0F, toDetail ? 130.0F : 150.0F));
             }
+            if (fromDetail) {
+                float start = 40.0F + order * 24.0F;
+                return easeOutCubic(range(openMs, start, start + 180.0F));
+            }
             float start = 140.0F + order * 42.0F;
             return easeOutCubic(range(openMs, start, start + 250.0F));
         }
@@ -149,6 +177,10 @@ public final class HorologiumTimeline {
             if (exitMs >= 0.0F) {
                 float p = easeInCubic(range(exitMs, 0.0F, toDetail ? 140.0F : 160.0F));
                 return -140.0F * p;
+            }
+            if (fromDetail) {
+                float start = 40.0F + order * 24.0F;
+                return -72.0F * (1.0F - easeOutCubic(range(openMs, start, start + 190.0F)));
             }
             float start = 140.0F + order * 42.0F;
             return -145.0F * (1.0F - easeOutCubic(range(openMs, start, start + 260.0F)));
@@ -161,6 +193,10 @@ public final class HorologiumTimeline {
                 return 1.0F - easeOutCubic(range(exitMs, 0.0F, toDetail ? 130.0F : 150.0F));
             }
             int capped = Math.min(order, 9);
+            if (fromDetail) {
+                float start = 50.0F + capped * 16.0F;
+                return easeOutCubic(range(openMs, start, start + 170.0F));
+            }
             float start = 175.0F + capped * 28.0F;
             return easeOutCubic(range(openMs, start, start + 240.0F));
         }
@@ -173,6 +209,10 @@ public final class HorologiumTimeline {
                 return 140.0F * p;
             }
             int capped = Math.min(order, 9);
+            if (fromDetail) {
+                float start = 50.0F + capped * 16.0F;
+                return 72.0F * (1.0F - easeOutCubic(range(openMs, start, start + 180.0F)));
+            }
             float start = 175.0F + capped * 28.0F;
             return 145.0F * (1.0F - easeOutCubic(range(openMs, start, start + 250.0F)));
         }
@@ -183,12 +223,15 @@ public final class HorologiumTimeline {
             if (exitMs >= 0.0F) {
                 return 1.0F - easeOutCubic(range(exitMs, 0.0F, toDetail ? 130.0F : 160.0F));
             }
+            if (fromDetail) {
+                return easeOutCubic(range(openMs, 35.0F, 210.0F));
+            }
             return easeOutCubic(range(openMs, 160.0F, 430.0F));
         }
 
         /** 开屏掠过左右翼的拉丝鎏金反光进度（0..1，-1 表示结束）。 */
         public float introSheenProgress() {
-            if (reducedMotion || exitMs >= 0.0F) return -1.0F;
+            if (reducedMotion || exitMs >= 0.0F || fromDetail) return -1.0F;
             if (openMs < 260.0F || openMs > 780.0F) return -1.0F;
             return (openMs - 260.0F) / 520.0F;
         }

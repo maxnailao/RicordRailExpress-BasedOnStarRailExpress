@@ -128,6 +128,9 @@ abstract class AbstractRoleRateUpScreen extends Screen {
             });
             addButton(KEY + "save", right - third - 9, bottom - 27, third, () -> {
                 ClientPlayNetworking.send(new RoleRateUpUpdatePayload(GSON.toJson(working.normalized())));
+                io.wifi.starrailexpress.client.gui.lobby.LobbyLiveSyncBus.notifyAction(
+                        "role_rate_up", "概率 UP 方案已保存",
+                        io.wifi.starrailexpress.client.ui.SRETheme.AMBER);
                 onClose();
             });
             addButton("gui.cancel", left + 9, bottom - 27, third, this::onClose);
