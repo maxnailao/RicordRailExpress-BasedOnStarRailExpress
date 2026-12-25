@@ -430,6 +430,13 @@ public final class HorologiumProjection {
     /** 在指定 2.5D 透视平面上绕中心点旋转并绘制细分无畸变纹理（用于深井齿轮、指针、陀飞轮、月相盘）。 */
     public void drawRotated(GuiGraphics g, @Nullable ResourceLocation texId, float cx, float cy, float w, float h,
                             float degrees, Plane plane, int argb, int subdivisions, boolean additive) {
+        drawRotatedUv(g, texId, cx, cy, w, h, 0.0F, 0.0F, 1.0F, 1.0F, degrees, plane, argb, subdivisions, additive);
+    }
+
+    /** 在指定 2.5D 透视平面上绕中心点旋转并绘制自定义 UV 区域的细分无畸变纹理（用于图集精灵、职业旗帜）。 */
+    public void drawRotatedUv(GuiGraphics g, @Nullable ResourceLocation texId, float cx, float cy, float w, float h,
+                              float u0, float v0, float u1, float v1,
+                              float degrees, Plane plane, int argb, int subdivisions, boolean additive) {
         if (texId == null || w <= 0.5F || h <= 0.5F || (argb >>> 24) < 3) {
             return;
         }
@@ -446,14 +453,16 @@ public final class HorologiumProjection {
             for (int iy = 0; iy < subs; iy++) {
                 for (int ix = 0; ix < subs; ix++) {
                     for (int[] c : CORNERS) {
-                        float u = (ix + c[0]) / (float) subs;
-                        float v = (iy + c[1]) / (float) subs;
-                        float lx = (u - 0.5F) * w;
-                        float ly = (v - 0.5F) * h;
+                        float fx = (ix + c[0]) / (float) subs;
+                        float fy = (iy + c[1]) / (float) subs;
+                        float lx = (fx - 0.5F) * w;
+                        float ly = (fy - 0.5F) * h;
                         float wx = cx + lx * cos - ly * sin;
                         float wy = cy + lx * sin + ly * cos;
                         project(wx, wy, plane, tmp);
-                        buf.addVertex(m, tmp[0], tmp[1], 0.0F).setUv(u, v).setColor(argb);
+                        buf.addVertex(m, tmp[0], tmp[1], 0.0F)
+                                .setUv(Mth.lerp(fx, u0, u1), Mth.lerp(fy, v0, v1))
+                                .setColor(argb);
                     }
                 }
             }
