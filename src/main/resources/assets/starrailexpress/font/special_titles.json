@@ -6,6 +6,20 @@
       "ascent": 9,
       "height": 9,
       "chars": ["\uE790"]
+    },
+    {
+      "type": "bitmap",
+      "file": "starrailexpress:title/cheese.png",
+      "ascent": 9,
+      "height": 10,
+      "chars": ["\uE791"]
+    },
+    {
+      "type": "bitmap",
+      "file": "starrailexpress:title/huajiya.png",
+      "ascent": 9,
+      "height": 10,
+      "chars": ["\uE792"]
     }
   ]
 }
