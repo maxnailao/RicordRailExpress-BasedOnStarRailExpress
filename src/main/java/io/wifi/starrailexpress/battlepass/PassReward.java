@@ -182,7 +182,7 @@ public final class PassReward {
     public String validate() {
         normalized();
         if ("shard".equals(type) || "mythic_shard".equals(type) || "mythic_shards".equals(type)) {
-            return "神话碎片为极度稀缺资产，禁止在赛季通行证中配置或发放";
+            return "神话碎片为极度稀缺资产，禁止在子夜航迹中配置或发放";
         }
         if (!ALL_TYPES.contains(type)) {
             return "未知奖励类型: " + type;

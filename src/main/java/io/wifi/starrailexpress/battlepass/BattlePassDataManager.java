@@ -127,14 +127,14 @@ public final class BattlePassDataManager {
         markDirty(player, entry);
 
         if (lvAfter > lvBefore) {
-            sendToast(player, "通行证升级", "Lv." + lvAfter + " · " + season.title,
-                    "获得 +" + effective + " XP（" + reason + "），前往通行证领奖", season.accentColorArgb());
+            sendToast(player, "子夜航迹升级", "Lv." + lvAfter + " · " + season.title,
+                    "获得 +" + effective + " XP（" + reason + "），前往子夜航迹领奖", season.accentColorArgb());
             player.sendSystemMessage(Component.literal(
-                    "[赛季通行证] 恭喜升至 Lv." + lvAfter + "！打开大厅「赛季通行证」领取奖励。")
+                    "[子夜航迹] 恭喜升至 Lv." + lvAfter + "！打开大厅「子夜航迹」领取奖励。")
                     .withStyle(ChatFormatting.GOLD));
         } else if (ovAfter > ovBefore) {
             sendToast(player, "满级循环达成", "循环里程 +" + (ovAfter - ovBefore),
-                    "可在通行证轨程末端领取循环补给包", 0xFFF4C95D);
+                    "可在子夜航迹轨程末端领取循环补给包", 0xFFF4C95D);
         }
         return effective;
     }
@@ -148,7 +148,7 @@ public final class BattlePassDataManager {
         int clamped = Math.max(0, Math.min(season.maxLevel, targetLevel));
         entry.state.totalSeasonXp = clamped * Math.max(100, season.xpPerLevel);
         markDirty(player, entry);
-        sendToast(player, "通行证等级调整", "当前 Lv." + clamped, "由管理员设定", season.accentColorArgb());
+        sendToast(player, "航迹等级调整", "当前 Lv." + clamped, "由管理员设定", season.accentColorArgb());
     }
 
     /** 有效对局 MVP 额外发放曜金券（受每周 MVP 上限约束），返回实际发放枚数。 */
@@ -252,7 +252,7 @@ public final class BattlePassDataManager {
             return;
         }
         if (premium && !entry.state.premiumUnlocked) {
-            notifyError(player, "尚未解锁本赛季进阶通行证");
+            notifyError(player, "尚未解锁本赛季鎏金航迹");
             return;
         }
         BattlePassSeasonConfig.TierConfig tier = season.getTier(level);
@@ -280,7 +280,7 @@ public final class BattlePassDataManager {
             granted.add("迷雾暴击：" + mistCritLabel);
         }
         markDirty(player, entry);
-        sendToast(player, (premium ? "进阶轨 Lv." : "免费轨 Lv.") + level,
+        sendToast(player, (premium ? "鎏金航迹 Lv." : "免费航迹 Lv.") + level,
                 mistCritLabel.isEmpty() ? "检票领奖成功" : "检票暴击触发！",
                 String.join(" / ", granted), mistCritLabel.isEmpty() ? (premium ? 0xFFF4C95D : 0xFFD4AF37) : 0xFFC882F5);
     }
@@ -298,7 +298,7 @@ public final class BattlePassDataManager {
             return;
         }
         if (premium && !entry.state.premiumUnlocked) {
-            notifyError(player, "尚未解锁本赛季进阶通行证");
+            notifyError(player, "尚未解锁本赛季鎏金航迹");
             return;
         }
         BattlePassSeasonConfig.TierConfig tier = season.getTier(level);
@@ -695,7 +695,7 @@ public final class BattlePassDataManager {
         String detail = "共领取 " + claimedSlots + " 项奖励"
                 + (skippedForCap > 0 ? "（另有 " + skippedForCap + " 项因职业卡满仓已保留）" : "");
         sendToast(player, "一键领取完成", season.title, detail, 0xFFF4C95D);
-        player.sendSystemMessage(Component.literal("[赛季通行证] " + detail + "："
+        player.sendSystemMessage(Component.literal("[子夜航迹] " + detail + "："
                 + String.join("、", summary.size() > 8 ? summary.subList(0, 8) : summary)
                 + (summary.size() > 8 ? " 等共 " + summary.size() + " 条" : ""))
                 .withStyle(ChatFormatting.GOLD));
@@ -708,7 +708,7 @@ public final class BattlePassDataManager {
         BattlePassSeasonConfig season = BattlePassConfigManager.getActiveSeason();
 
         if (entry.state.premiumUnlocked) {
-            notifyError(player, "你已解锁本赛季进阶通行证");
+            notifyError(player, "你已解锁本赛季鎏金航迹");
             return;
         }
         int price = Math.max(0, season.premiumPriceVouchers);
@@ -718,9 +718,9 @@ public final class BattlePassDataManager {
         }
         entry.state.premiumUnlocked = true;
         markDirty(player, entry);
-        sendToast(player, "进阶通行证已解锁", season.title,
-                "已开通头等沙龙进阶轨，可补领当前等级前全部进阶奖励", 0xFFF4C95D);
-        player.sendSystemMessage(Component.literal("[赛季通行证] 成功解锁「" + season.title + "」进阶通行证！")
+        sendToast(player, "鎏金航迹已解锁", season.title,
+                "已开通鎏金航迹，可补领当前等级前全部鎏金车票奖励", 0xFFF4C95D);
+        player.sendSystemMessage(Component.literal("[子夜航迹] 成功解锁「" + season.title + "」鎏金航迹！")
                 .withStyle(ChatFormatting.GOLD));
     }
 
@@ -734,8 +734,8 @@ public final class BattlePassDataManager {
         }
         entry.state.premiumUnlocked = true;
         markDirty(player, entry);
-        sendToast(player, "进阶通行证已授权", season.title, "已为你开通本赛季进阶轨", 0xFFF4C95D);
-        player.sendSystemMessage(Component.literal("[赛季通行证] 你已获授权解锁「" + season.title + "」进阶通行证！")
+        sendToast(player, "鎏金航迹已授权", season.title, "已为你开通本赛季鎏金航迹", 0xFFF4C95D);
+        player.sendSystemMessage(Component.literal("[子夜航迹] 你已获授权解锁「" + season.title + "」鎏金航迹！")
                 .withStyle(ChatFormatting.GOLD));
         SRE.LOGGER.info("[BattlePass] Admin unlocked premium for {} (source={})",
                 player.getGameProfile().getName(), source);
@@ -755,11 +755,11 @@ public final class BattlePassDataManager {
         }
         int curLv = season.levelForTotalXp(entry.state.totalSeasonXp);
         if (curLv < offer.requireLevel) {
-            notifyError(player, "需达到通行证 Lv." + offer.requireLevel + " 才可兑换");
+            notifyError(player, "需达到子夜航迹 Lv." + offer.requireLevel + " 才可兑换");
             return;
         }
         if (offer.requirePremium && !entry.state.premiumUnlocked) {
-            notifyError(player, "需先解锁本赛季进阶通行证才可兑换");
+            notifyError(player, "需先解锁本赛季鎏金航迹才可兑换");
             return;
         }
         int bought = entry.state.shopPurchased.getOrDefault(offer.id, 0);
@@ -791,7 +791,7 @@ public final class BattlePassDataManager {
         Entry entry = getEntry(player.getUUID());
         BattlePassPlayerState.PendingMailBundle bundle = entry.state.pendingMailBundles.get(bundleId);
         if (bundle == null || bundle.rewards.isEmpty()) {
-            player.sendSystemMessage(Component.literal("[赛季通行证] 该补发奖励包已领取或不存在。")
+            player.sendSystemMessage(Component.literal("[子夜航迹] 该补发奖励包已领取或不存在。")
                     .withStyle(ChatFormatting.YELLOW));
             return false;
         }
@@ -810,7 +810,7 @@ public final class BattlePassDataManager {
             entry.state.pendingMailBundles.remove(bundleId);
             markDirty(player, entry);
             player.sendSystemMessage(Component.literal(
-                    "[赛季通行证] 已领取「" + bundle.seasonTitle + "」赛季末补发奖励共 " + granted.size() + " 项！")
+                    "[子夜航迹] 已领取「" + bundle.seasonTitle + "」赛季末补发奖励共 " + granted.size() + " 项！")
                     .withStyle(ChatFormatting.GOLD));
             return true;
         }
@@ -826,7 +826,7 @@ public final class BattlePassDataManager {
         }
         Mail retryMail = new Mail(
                 UUID.randomUUID(),
-                "赛季通行证结算处",
+                "子夜航迹结算处",
                 "【补发提醒】" + bundle.seasonTitle + " 剩余职业卡奖励",
                 body.toString(),
                 List.of(),
@@ -835,7 +835,7 @@ public final class BattlePassDataManager {
                 0L);
         MailboxComponent.KEY.get(player).sendMail(retryMail);
         player.sendSystemMessage(Component.literal(
-                "[赛季通行证] 已发放 " + granted.size() + " 项补发奖励；另有 " + remaining.size()
+                "[子夜航迹] 已发放 " + granted.size() + " 项补发奖励；另有 " + remaining.size()
                         + " 项因职业卡满仓已重新投递至列车邮箱，腾出空间后即可继续领取。")
                 .withStyle(ChatFormatting.YELLOW));
         return true;
@@ -957,7 +957,7 @@ public final class BattlePassDataManager {
 
         Mail mail = new Mail(
                 UUID.randomUUID(),
-                "赛季通行证结算处",
+                "子夜航迹结算处",
                 "【赛季补发】" + oldCfg.title + " 未领取奖励",
                 body.toString(),
                 List.of(),
@@ -966,7 +966,7 @@ public final class BattlePassDataManager {
                 0L);
         MailboxComponent.KEY.get(player).sendMail(mail);
         player.sendSystemMessage(Component.literal(
-                "[赛季通行证] 上期赛季「" + oldCfg.title + "」已结束，您有 " + unclaimed.size()
+                "[子夜航迹] 上期赛季「" + oldCfg.title + "」已结束，您有 " + unclaimed.size()
                         + " 项未领取的奖励已自动发送至列车邮箱，请前往查收！")
                 .withStyle(ChatFormatting.GOLD));
     }
@@ -1157,7 +1157,7 @@ public final class BattlePassDataManager {
 
     private static void notifyError(ServerPlayer player, String msg) {
         if (player == null) return;
-        player.displayClientMessage(Component.literal("[赛季通行证] " + msg).withStyle(ChatFormatting.RED), false);
+        player.displayClientMessage(Component.literal("[子夜航迹] " + msg).withStyle(ChatFormatting.RED), false);
         sendToast(player, "提示", "无法完成操作", msg, 0xFFD85A5A);
     }
 

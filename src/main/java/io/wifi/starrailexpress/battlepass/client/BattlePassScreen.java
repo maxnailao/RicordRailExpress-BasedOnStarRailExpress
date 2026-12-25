@@ -116,7 +116,7 @@ public class BattlePassScreen extends Screen {
     }
 
     public BattlePassScreen(@Nullable Screen parent) {
-        super(Component.literal("赛季通行证"));
+        super(Component.literal("子夜航迹"));
         this.parent = parent;
     }
 
@@ -229,7 +229,7 @@ public class BattlePassScreen extends Screen {
 
         // 3. 主内容
         if (!global.enabled) {
-            g.drawCenteredString(font, "服务器当前已暂停赛季通行证系统", panelX + panelW / 2, contentY + contentH / 2 - 6, SRETheme.MUTED);
+            g.drawCenteredString(font, "服务器当前已暂停子夜航迹系统", panelX + panelW / 2, contentY + contentH / 2 - 6, SRETheme.MUTED);
         } else {
             switch (activeTab) {
                 case TAB_TRACK -> renderTrackTab(g, cfg, state, accent, mouseX, mouseY);
@@ -374,13 +374,13 @@ public class BattlePassScreen extends Screen {
         rightX -= premW;
         if (state.premiumUnlocked) {
             UiSurface.card(g, rightX, sy + 8, premW, 20, 0xEE261C0E, 0xFFF4C95D, UiSurface.RADIUS_ROW);
-            g.drawCenteredString(font, "头等进阶轨", rightX + premW / 2, sy + 14, 0xFFF4C95D);
+            g.drawCenteredString(font, "鎏金航迹", rightX + premW / 2, sy + 14, 0xFFF4C95D);
         } else {
-            drawActionBtn(g, rightX, sy + 8, premW, 20, "解锁进阶(" + cfg.premiumPriceVouchers + "券)",
+            drawActionBtn(g, rightX, sy + 8, premW, 20, "解锁鎏金(" + cfg.premiumPriceVouchers + "券)",
                     0xFFF4C95D, true, mx, my, () -> {
                         playClick();
                         confirmModalKey = "premium";
-                    }, "花费曜金券开通进阶轨，立即可补领全部已达等级的进阶奖励");
+                    }, "花费曜金券开通鎏金航迹，立即可补领全部已达等级的鎏金奖励");
         }
         // 曜金券胶囊置于右下方，绝不遮挡车厢
         String vTxt = "曜金券 " + voucher.balance;
@@ -461,7 +461,7 @@ public class BattlePassScreen extends Screen {
         g.drawCenteredString(font, "车票", contentX + leftLabelW / 2, freeY + rowH / 2 + 3, SRETheme.MUTED);
 
         UiSurface.card(g, contentX, premY, leftLabelW, rowH, 0xCC21180E, 0xFFF4C95D, UiSurface.RADIUS_ROW);
-        g.drawCenteredString(font, "进阶", contentX + leftLabelW / 2, premY + rowH / 2 - 9, 0xFFF4C95D);
+        g.drawCenteredString(font, "鎏金", contentX + leftLabelW / 2, premY + rowH / 2 - 9, 0xFFF4C95D);
         g.drawCenteredString(font, state.premiumUnlocked ? "已开" : "待锁",
                 contentX + leftLabelW / 2, premY + rowH / 2 + 3,
                 state.premiumUnlocked ? SRETheme.GREEN : 0xFFE3A84B);
@@ -521,7 +521,7 @@ public class BattlePassScreen extends Screen {
                             } else {
                                 triggerPunchFx(cx + colW * 0.5F, premY + rowH * 0.5F, 0xFFD86B);
                                 BattlePassClientCache.claimPremium(lv);
-                                LobbyLiveSyncBus.notifyAction("battle_pass", "已检票领取 Lv." + lv + " 进阶车票", 0xFFF4C95D);
+                                LobbyLiveSyncBus.notifyAction("battle_pass", "已检票领取 Lv." + lv + " 鎏金车票", 0xFFF4C95D);
                             }
                         });
             } else {
@@ -625,7 +625,7 @@ public class BattlePassScreen extends Screen {
             statusBg = 0xCC245E42;
             statusFg = 0xFFD9FFE8;
         } else if (lockedPremium) {
-            statusText = reached ? "解锁可领" : "进阶专属";
+            statusText = reached ? "解锁可领" : "鎏金专属";
             statusBg = 0xCC3B2B14;
             statusFg = 0xFFF4D488;
         } else if (canClaim) {
@@ -958,13 +958,13 @@ public class BattlePassScreen extends Screen {
 
                 List<String> tags = new ArrayList<>();
                 if (offer.requireLevel > 0) tags.add("需Lv." + offer.requireLevel);
-                if (offer.requirePremium) tags.add("需进阶轨");
+                if (offer.requirePremium) tags.add("需鎏金航迹");
                 tags.add(offer.limitPerPlayer > 0 ? ("限购 " + bought + "/" + offer.limitPerPlayer) : "不限购");
                 g.drawString(font, font.plainSubstrByWidth(String.join(" · ", tags), cardW - 16), cx + 8, cy + 52, SRETheme.GILT, false);
 
                 String btnLabel = soldOut ? "已兑完"
                         : (!lvOk ? ("需 Lv." + offer.requireLevel)
-                        : (!premOk ? "需解锁进阶轨"
+                        : (!premOk ? "需解锁鎏金航迹"
                         : (!enough ? ("曜金券不足 (" + offer.costVouchers + ")")
                         : ("兑换 · " + offer.costVouchers + " 曜金券"))));
 
@@ -1053,7 +1053,7 @@ public class BattlePassScreen extends Screen {
             BattlePassSeasonConfig.TierConfig tier = cfg.getTier(dossierLevel);
             List<PassReward> baseRewards = tier == null ? List.of() : (dossierPremium ? tier.premium : tier.free);
 
-            g.drawCenteredString(font, "午夜机密案卷 · Lv." + dossierLevel + (dossierPremium ? " 进阶" : " 免费") + " 三选一拆封",
+            g.drawCenteredString(font, "午夜机密案卷 · Lv." + dossierLevel + (dossierPremium ? " 鎏金" : " 免费") + " 三选一拆封",
                     mx0 + mw / 2, my0 + 14, 0xFFF4C95D);
 
             StringBuilder baseTxt = new StringBuilder("100% 必得保底主奖：");
@@ -1164,12 +1164,12 @@ public class BattlePassScreen extends Screen {
                         if (PassReward.TYPE_VOUCHER.equals(r.type)) totalPremVoucher += r.amount;
                     }
                 }
-                g.drawCenteredString(font, "解锁头等沙龙 · 进阶通行证", mx0 + mw / 2, my0 + 16, 0xFFF4C95D);
+                g.drawCenteredString(font, "解锁头等沙龙 · 鎏金航迹", mx0 + mw / 2, my0 + 16, 0xFFF4C95D);
                 g.drawCenteredString(font, "花费 " + cfg.premiumPriceVouchers + " 曜金券（当前余额 " + voucher.balance + "）",
                         mx0 + mw / 2, my0 + 38, SRETheme.IVORY);
-                g.drawCenteredString(font, "解锁后立即补领 Lv.1~" + curLv + " 共 " + retroCount + " 级进阶车票",
+                g.drawCenteredString(font, "解锁后立即补领 Lv.1~" + curLv + " 共 " + retroCount + " 级鎏金车票",
                         mx0 + mw / 2, my0 + 56, 0xFF8BE5B5);
-                g.drawCenteredString(font, "进阶轨打满共回血 " + totalPremVoucher + " 枚曜金券",
+                g.drawCenteredString(font, "鎏金航迹打满共回血 " + totalPremVoucher + " 枚曜金券",
                         mx0 + mw / 2, my0 + 74, SRETheme.GILT);
 
                 boolean enough = voucher.balance >= cfg.premiumPriceVouchers;
@@ -1178,7 +1178,7 @@ public class BattlePassScreen extends Screen {
                             triggerPunchFx(mx0 + mw * 0.5F, my0 + mh * 0.5F, 0xF4C95D);
                             confirmModalKey = null;
                             BattlePassClientCache.buyPremium();
-                            LobbyLiveSyncBus.notifyAction("battle_pass", "已解锁本赛季进阶通行证", 0xFFF4C95D);
+                            LobbyLiveSyncBus.notifyAction("battle_pass", "已解锁本赛季鎏金航迹", 0xFFF4C95D);
                         });
                 drawModalBtn(g, mx0 + mw - 148, my0 + mh - 36, 114, 22, "取消", SRETheme.BORDER, true, mx, my, () -> {
                     playClick();
@@ -1241,7 +1241,7 @@ public class BattlePassScreen extends Screen {
                 claimable > 0 ? 0xFFF4C95D : SRETheme.BORDER, claimable > 0, mx, my, () -> {
                     triggerPunchFx(claimAllFxX, y + 10.0F, 0xF4C95D);
                     BattlePassClientCache.claimAll();
-                    LobbyLiveSyncBus.notifyAction("battle_pass", "已一键检票领取通行证奖励", 0xFFF4C95D);
+                    LobbyLiveSyncBus.notifyAction("battle_pass", "已一键检票领取子夜航迹奖励", 0xFFF4C95D);
                 }, "一键领取全部已解锁的双轨车票、道岔支线礼、满级循环与周常活跃礼");
 
         if (activeTab == TAB_TRACK) {
@@ -1257,7 +1257,7 @@ public class BattlePassScreen extends Screen {
                     () -> { playClick(); trackScrollCol = Math.max(0, trackScrollCol - visibleCols); }, "向前翻页");
             rightX -= 6; rightX -= 62;
             drawActionBtn(g, rightX, y, 62, 21, "当前站", accent, true, mx, my,
-                    () -> { playClick(); jumpToCurrentLevel(); }, "快速定位至当前通行证等级");
+                    () -> { playClick(); jumpToCurrentLevel(); }, "快速定位至当前航迹等级");
         }
 
         String hint = hoverFooterHint.isEmpty()

@@ -77,7 +77,7 @@ public final class BattlePassServerNetwork {
     private static void handleAdminAction(ServerPlayer admin, MinecraftServer server, PassAdminActionC2SPayload payload) {
         if (admin == null || payload == null) return;
         if (!admin.hasPermissions(2)) {
-            BattlePassDataManager.sendToast(admin, "权限不足", "禁止操作", "仅 OP（权限等级 >= 2）可编辑赛季通行证", 0xFFD85A5A);
+            BattlePassDataManager.sendToast(admin, "权限不足", "禁止操作", "仅 OP（权限等级 >= 2）可编辑子夜航迹", 0xFFD85A5A);
             return;
         }
         String activeId = BattlePassConfigManager.getActiveSeason().seasonId;
@@ -232,15 +232,15 @@ public final class BattlePassServerNetwork {
                 if (num <= 0) { msg = "经验必须大于 0"; err = true; }
                 else {
                     BattlePassDataManager.addExperience(target, num, false, "管理员发放");
-                    msg = "已向 " + target.getGameProfile().getName() + " 发放 " + num + " 通行证经验";
+                    msg = "已向 " + target.getGameProfile().getName() + " 发放 " + num + " 航迹经验";
                 }
             }
             case PassAdminActionC2SPayload.ACT_PLAYER_UNLOCK_PREMIUM -> {
                 boolean unlocked = BattlePassDataManager.grantPremiumByAdmin(
                         target, "admin_editor:" + admin.getGameProfile().getName());
                 msg = unlocked
-                        ? ("已为 " + target.getGameProfile().getName() + " 解锁本赛季进阶轨")
-                        : (target.getGameProfile().getName() + " 已经解锁过本赛季进阶轨");
+                        ? ("已为 " + target.getGameProfile().getName() + " 解锁本赛季鎏金航迹")
+                        : (target.getGameProfile().getName() + " 已经解锁过本赛季鎏金航迹");
                 err = !unlocked;
             }
             case PassAdminActionC2SPayload.ACT_PLAYER_RESET_PACT -> {

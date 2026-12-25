@@ -37,7 +37,7 @@ public final class PassToastHud {
     public static void push(PassToastS2CPayload payload) {
         if (payload == null) return;
         TOASTS.add(new ToastItem(
-                payload.badge() == null ? "通行证" : payload.badge(),
+                payload.badge() == null ? "子夜航迹" : payload.badge(),
                 payload.title() == null ? "" : payload.title(),
                 payload.detail() == null ? "" : payload.detail(),
                 payload.accentColor() & 0x00FFFFFF,

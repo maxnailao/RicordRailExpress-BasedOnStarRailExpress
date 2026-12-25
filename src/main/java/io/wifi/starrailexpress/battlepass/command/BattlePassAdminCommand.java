@@ -31,7 +31,7 @@ public final class BattlePassAdminCommand {
                         .executes(ctx -> {
                             BattlePassConfigManager.reloadAndBroadcast(ctx.getSource().getServer());
                             ctx.getSource().sendSuccess(() -> Component.literal(
-                                    "[赛季通行证] 已热重载硬盘配置并同步全服，当前赛季："
+                                    "[子夜航迹] 已热重载硬盘配置并同步全服，当前赛季："
                                             + BattlePassConfigManager.getActiveSeason().seasonId)
                                     .withStyle(ChatFormatting.GREEN), true);
                             return 1;
@@ -42,11 +42,11 @@ public final class BattlePassAdminCommand {
                                     String sid = StringArgumentType.getString(ctx, "seasonId");
                                     boolean ok = BattlePassConfigManager.switchActiveSeason(sid, ctx.getSource().getServer());
                                     if (!ok) {
-                                        ctx.getSource().sendFailure(Component.literal("[赛季通行证] 找不到赛季：" + sid));
+                                        ctx.getSource().sendFailure(Component.literal("[子夜航迹] 找不到赛季：" + sid));
                                         return 0;
                                     }
                                     ctx.getSource().sendSuccess(() -> Component.literal(
-                                            "[赛季通行证] 已切换生效赛季为 " + sid + "，在线玩家未领奖励已发送至列车邮箱")
+                                            "[子夜航迹] 已切换生效赛季为 " + sid + "，在线玩家未领奖励已发送至列车邮箱")
                                             .withStyle(ChatFormatting.GOLD), true);
                                     return 1;
                                 })))
@@ -62,7 +62,7 @@ public final class BattlePassAdminCommand {
                                     }
                                     final int fCnt = cnt;
                                     ctx.getSource().sendSuccess(() -> Component.literal(
-                                            "[赛季通行证] 已为 " + fCnt + " 名玩家解锁当期进阶通行证")
+                                            "[子夜航迹] 已为 " + fCnt + " 名玩家解锁当期鎏金航迹")
                                             .withStyle(ChatFormatting.GOLD), true);
                                     return fCnt;
                                 })))
@@ -76,7 +76,7 @@ public final class BattlePassAdminCommand {
                                                 BattlePassDataManager.addExperience(p, amount, false, "管理员指令");
                                             }
                                             ctx.getSource().sendSuccess(() -> Component.literal(
-                                                    "[赛季通行证] 已向 " + targets.size() + " 名玩家发放 " + amount + " 通行证经验")
+                                                    "[子夜航迹] 已向 " + targets.size() + " 名玩家发放 " + amount + " 航迹经验")
                                                     .withStyle(ChatFormatting.GREEN), true);
                                             return targets.size();
                                         }))))
@@ -90,7 +90,7 @@ public final class BattlePassAdminCommand {
                                                 BattlePassDataManager.setLevelByAdmin(p, lv);
                                             }
                                             ctx.getSource().sendSuccess(() -> Component.literal(
-                                                    "[赛季通行证] 已将 " + targets.size() + " 名玩家的通行证等级设为 Lv." + lv)
+                                                    "[子夜航迹] 已将 " + targets.size() + " 名玩家的航迹等级设为 Lv." + lv)
                                                     .withStyle(ChatFormatting.GREEN), true);
                                             return targets.size();
                                         }))))
@@ -125,11 +125,11 @@ public final class BattlePassAdminCommand {
                 id, title.isBlank() ? ("赛季 · " + id) : title, "标准 50 级赛季骨架");
         List<String> errs = BattlePassConfigManager.saveSeason(cfg, source.getServer());
         if (!errs.isEmpty()) {
-            source.sendFailure(Component.literal("[赛季通行证] 生成失败：" + String.join("；", errs)));
+            source.sendFailure(Component.literal("[子夜航迹] 生成失败：" + String.join("；", errs)));
             return 0;
         }
         source.sendSuccess(() -> Component.literal(
-                "[赛季通行证] 已生成 50 级标准赛季配置：config/sre_pass/seasons/" + id + ".json")
+                "[子夜航迹] 已生成 50 级标准赛季配置：config/sre_pass/seasons/" + id + ".json")
                 .withStyle(ChatFormatting.GOLD), true);
         return 1;
     }

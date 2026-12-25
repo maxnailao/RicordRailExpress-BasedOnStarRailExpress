@@ -180,7 +180,7 @@ public final class PassMatchTracker {
                 boolean afk = isPlayerAfk(player);
                 if (afk) {
                     player.sendSystemMessage(Component.literal(
-                            "[赛季通行证] 检测到本局处于挂机状态，本局通行证经验与任务进度不予结算。")
+                            "[子夜航迹] 检测到本局处于挂机状态，本局航迹经验与案卷进度不予结算。")
                             .withStyle(ChatFormatting.YELLOW));
                     continue;
                 }
@@ -276,7 +276,7 @@ public final class PassMatchTracker {
                 if (gainedXp > 0 || mvpVoucher > 0 || pactOutcome.hadPact()) {
                     String extraCapNote = (rawXp > gainedXp && global.dailyMatchXpCap > 0)
                             ? "（已达今日对局 XP 上限 " + global.dailyMatchXpCap + "）" : "";
-                    String summary = "[赛季通行证] 本局结算：+" + gainedXp + " XP"
+                    String summary = "[子夜航迹] 本局结算：+" + gainedXp + " XP"
                             + (mvpVoucher > 0 ? ("，MVP 曜金券 +" + mvpVoucher) : "")
                             + extraCapNote
                             + (breakdown.isEmpty() ? "" : " [" + String.join(" / ", breakdown) + "]")
@@ -303,7 +303,7 @@ public final class PassMatchTracker {
     private static void notifySkipped(ServerLevel level, String reason) {
         for (ServerPlayer p : level.players()) {
             if (ROUND_RESULTS.containsKey(p.getUUID())) {
-                p.sendSystemMessage(Component.literal("[赛季通行证] 本局未计入通行证进度：" + reason)
+                p.sendSystemMessage(Component.literal("[子夜航迹] 本局未计入航迹进度：" + reason)
                         .withStyle(ChatFormatting.GRAY));
             }
         }

@@ -86,7 +86,7 @@ public class BattlePassAdminScreen extends Screen {
     }
 
     public BattlePassAdminScreen(@Nullable Screen parent, BattlePassClientCache.AdminSnapshot initial) {
-        super(Component.literal("赛季通行证 · 管理员编辑器"));
+        super(Component.literal("子夜航迹 · 管理员编辑器"));
         this.parent = parent;
         this.snapshot = initial;
         this.draftSeason = cloneSeason(initial.selectedSeason());
@@ -189,7 +189,7 @@ public class BattlePassAdminScreen extends Screen {
         wmVoucherBox = addInput(rightX + 282, bodyY + 2, 44, 15, "25", String.valueOf(curWmV));
 
         qIdBox = addInput(rightX + 42, formY + 4, col - 46, 16, "任务ID", "q_custom_1");
-        qTitleBox = addInput(rightX + col + 44, formY + 4, col - 48, 16, "标题", "新通行证任务");
+        qTitleBox = addInput(rightX + col + 44, formY + 4, col - 48, 16, "标题", "新航迹案卷任务");
         qKeyBox = addInput(rightX + col * 2 + 46, formY + 4, Math.max(40, col - 46), 16, "子键(可选)", "");
         qDescBox = addInput(rightX + 42, formY + 26, rightW - 188, 16, "任务说明", "完成指定对局目标");
         qTargetBox = addInput(rightX + 42, formY + 48, 48, 16, "目标数", "3");
@@ -263,7 +263,7 @@ public class BattlePassAdminScreen extends Screen {
         LobbySubscreenRenderer.background(g, width, height);
         UiSurface.obsidianPanel(g, panelX, panelY, panelW, panelH, 0xFF7CAEE8, 1.0F);
         LobbySubscreenRenderer.header(g, font, panelX + 1, panelY + 1, panelW - 2,
-                "赛季通行证 V2 · 零代码可视化编辑器", "编辑对象：" + draftSeason.seasonId);
+                "子夜航迹 · 零代码可视化编辑器", "编辑对象：" + draftSeason.seasonId);
 
         drawBtn(g, panelX + panelW - 26, panelY + 5, 20, 20, "X", SRETheme.SIGNAL, true, mouseX, mouseY, this::onClose);
 
@@ -397,7 +397,7 @@ public class BattlePassAdminScreen extends Screen {
         g.drawString(font, "结束日", x1, fy + 88, SRETheme.IVORY, false);
         g.drawString(font, "总级数", x1, fy + 114, SRETheme.IVORY, false);
         g.drawString(font, "每级XP", x1 + 110, fy + 114, SRETheme.IVORY, false);
-        g.drawString(font, "进阶券", x1, fy + 136, SRETheme.IVORY, false);
+        g.drawString(font, "鎏金券", x1, fy + 136, SRETheme.IVORY, false);
         g.drawString(font, "循环XP", x1 + 110, fy + 136, SRETheme.IVORY, false);
         g.drawString(font, "循环轮数", x1, fy + 158, SRETheme.IVORY, false);
 
@@ -474,7 +474,7 @@ public class BattlePassAdminScreen extends Screen {
         renderIconRewardColumn(g, rightX, midY, colW, midH,
                 "Lv." + editLevel + " 免费车票奖励", tier.free, SRETheme.GOLD, mx, my);
         renderIconRewardColumn(g, rightX + colW + 10, midY, colW, midH,
-                "Lv." + editLevel + " 进阶车票奖励", tier.premium, 0xFFF4C95D, mx, my);
+                "Lv." + editLevel + " 鎏金车票奖励", tier.premium, 0xFFF4C95D, mx, my);
 
         // 底部：当前车段的三线道岔附加礼（暗影快线 / 守夜专线 / 迷雾支线）
         int segIdx = BattlePassSeasonConfig.segmentOfLevel(editLevel);
@@ -768,7 +768,7 @@ public class BattlePassAdminScreen extends Screen {
         g.drawString(font, "需Lv", exX + 194, fy + 63, SRETheme.IVORY, false);
 
         drawBtn(g, exX + 8, fy + 82, 118, 18,
-                offerRequirePremium ? "要求解锁进阶轨：是" : "要求解锁进阶轨：否",
+                offerRequirePremium ? "要求解锁鎏金航迹：是" : "要求解锁鎏金航迹：否",
                 offerRequirePremium ? 0xFFF4C95D : SRETheme.BORDER, true, mx, my, () -> {
                     playClick();
                     offerRequirePremium = !offerRequirePremium;
@@ -846,9 +846,9 @@ public class BattlePassAdminScreen extends Screen {
                 () -> sendPlayerOp(PassAdminActionC2SPayload.ACT_PLAYER_VOUCHER_GIVE));
         drawBtn(g, rightX + 122, by, 104, 24, "- 扣除曜金券", SRETheme.SIGNAL, true, mx, my,
                 () -> sendPlayerOp(PassAdminActionC2SPayload.ACT_PLAYER_VOUCHER_TAKE));
-        drawBtn(g, rightX + 232, by, 114, 24, "+ 发放通行证XP", 0xFF5CE09A, true, mx, my,
+        drawBtn(g, rightX + 232, by, 114, 24, "+ 发放航迹XP", 0xFF5CE09A, true, mx, my,
                 () -> sendPlayerOp(PassAdminActionC2SPayload.ACT_PLAYER_ADD_XP));
-        drawBtn(g, rightX + 12, by + 32, 134, 24, "授权解锁进阶通行证", 0xFFF4C95D, true, mx, my,
+        drawBtn(g, rightX + 12, by + 32, 134, 24, "授权解锁鎏金航迹", 0xFFF4C95D, true, mx, my,
                 () -> sendPlayerOp(PassAdminActionC2SPayload.ACT_PLAYER_UNLOCK_PREMIUM));
         drawBtn(g, rightX + 152, by + 32, 134, 24, "重置今日火漆密约", 0xFFE05A5A, true, mx, my,
                 () -> sendPlayerOp(PassAdminActionC2SPayload.ACT_PLAYER_RESET_PACT));

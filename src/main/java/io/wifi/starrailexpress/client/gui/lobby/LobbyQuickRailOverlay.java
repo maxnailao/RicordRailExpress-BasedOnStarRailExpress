@@ -56,7 +56,7 @@ public final class LobbyQuickRailOverlay {
     ));
 
     private static final WorkflowGroup FLOW_CHRONICLE = new WorkflowGroup("动态流", List.of(
-            new RailItem("battle_pass", "通行证"),
+            new RailItem("battle_pass", "子夜航迹"),
             new RailItem("mail", "列车邮箱"),
             new RailItem("events", "巡游活动"),
             new RailItem("announcements", "特快公告"),

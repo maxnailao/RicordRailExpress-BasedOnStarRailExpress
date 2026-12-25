@@ -66,7 +66,7 @@ public final class LobbyMenuRegistry {
      * <p>后续新增按钮只需直接在此追加 {@link MenuEntrySpec}，滚轮自动顺巨轮弧线延展，无需任何布局改动。</p>
      */
     private static final List<MenuEntrySpec> SECONDARY_ENTRIES = List.of(
-            new MenuEntrySpec("battle_pass", "05", "赛季通行证", "SEASON PASS", MetalTone.BRASS, EntryWidgetKind.PASS_BADGE),
+            new MenuEntrySpec("battle_pass", "05", "子夜航迹", "MIDNIGHT MERIDIAN", MetalTone.BRASS, EntryWidgetKind.PASS_BADGE),
             new MenuEntrySpec("role_rate_up", "06", "概率 UP", "RATE UP", MetalTone.BRASS, EntryWidgetKind.RATE_UP_FLAG),
             new MenuEntrySpec("mail", "07", "列车邮箱", "MAILBOX", MetalTone.ROSE_GOLD, EntryWidgetKind.MAIL_BADGE),
             new MenuEntrySpec("events", "08", "巡游活动", "EVENTS", MetalTone.BRASS, EntryWidgetKind.EVENT_BADGE),

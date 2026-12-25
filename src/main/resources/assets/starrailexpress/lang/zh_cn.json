@@ -4154,7 +4154,7 @@
   "gui.sre.settlement.award.sole_survivor": "孤胆生还",
   "gui.sre.settlement.auto_close": "%s 秒后自动收起（滚轮、点击或按住 Tab 暂停）",
   "gui.sre.settlement.auto_close_paused": "已暂停自动收起 · 按 ESC 或点击关闭",
-  "gui.sre.battlepass.title": "赛季通行证",
+  "gui.sre.battlepass.title": "子夜航迹",
   "gui.sre.battlepass.voucher": "曜金券",
-  "gui.sre.battlepass.admin_editor": "赛季通行证 · 管理员编辑器"
+  "gui.sre.battlepass.admin_editor": "子夜航迹 · 管理员编辑器"
 }

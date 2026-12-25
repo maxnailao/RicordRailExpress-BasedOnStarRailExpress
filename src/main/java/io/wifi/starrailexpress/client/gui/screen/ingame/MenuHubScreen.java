@@ -880,7 +880,7 @@ public final class MenuHubScreen extends Screen {
                     case PASS_BADGE -> {
                         int lv = io.wifi.starrailexpress.battlepass.client.BattlePassClientCache.currentLevel();
                         int claimable = io.wifi.starrailexpress.battlepass.client.BattlePassClientCache.claimableCount();
-                        String line = claimable > 0 ? ("Lv." + lv + " · " + claimable + "项可领") : ("Lv." + lv + " · 曜金通行");
+                        String line = claimable > 0 ? ("Lv." + lv + " · " + claimable + "项可领") : ("Lv." + lv + " · 子夜航迹");
                         drawCenteredF(g, line, sx, sy - 10.0F,
                                 SRETheme.withAlpha(claimable > 0 ? SRETheme.SIGNAL : 0xFFF4C95D, ea));
                     }
