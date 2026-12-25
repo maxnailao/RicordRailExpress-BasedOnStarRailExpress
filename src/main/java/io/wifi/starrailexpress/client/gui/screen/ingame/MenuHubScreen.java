@@ -877,6 +877,13 @@ public final class MenuHubScreen extends Screen {
                         drawCenteredF(g, unread > 0 ? (unread + " 封未读") : "收件箱清空", sx, sy - 10.0F,
                                 SRETheme.withAlpha(unread > 0 ? SRETheme.SIGNAL : SRETheme.GILT, ea));
                     }
+                    case PASS_BADGE -> {
+                        int lv = io.wifi.starrailexpress.battlepass.client.BattlePassClientCache.currentLevel();
+                        int claimable = io.wifi.starrailexpress.battlepass.client.BattlePassClientCache.claimableCount();
+                        String line = claimable > 0 ? ("Lv." + lv + " · " + claimable + "项可领") : ("Lv." + lv + " · 曜金通行");
+                        drawCenteredF(g, line, sx, sy - 10.0F,
+                                SRETheme.withAlpha(claimable > 0 ? SRETheme.SIGNAL : 0xFFF4C95D, ea));
+                    }
                     case RATE_UP_FLAG, ROLE_CARD_SEAL, TOGGLE_TIPS -> {
                     }
                     default -> {
@@ -1203,6 +1210,14 @@ public final class MenuHubScreen extends Screen {
 
     private String secondaryBadgeText(MenuEntrySpec spec) {
         return switch (spec.widgetKind()) {
+            case PASS_BADGE -> {
+                int claimable = io.wifi.starrailexpress.battlepass.client.BattlePassClientCache.claimableCount();
+                if (claimable > 0) {
+                    yield (claimable > 99 ? "99+" : claimable) + "可领";
+                }
+                int lv = io.wifi.starrailexpress.battlepass.client.BattlePassClientCache.currentLevel();
+                yield "Lv." + lv;
+            }
             case MAIL_BADGE -> {
                 int n = snapshot.unreadMailCount() > 0 ? snapshot.unreadMailCount() : snapshot.claimableMailCount();
                 yield n > 0 ? (n > 99 ? "99+" : String.valueOf(n)) : "";
@@ -1702,6 +1717,11 @@ public final class MenuHubScreen extends Screen {
             case "role_cards" -> {
                 playClick();
                 beginAnimatedDetail("role_cards", () -> minecraft.setScreen(new RoleCardScreen(this)));
+            }
+            case "battle_pass" -> {
+                playClick();
+                beginAnimatedDetail("battle_pass", () -> minecraft.setScreen(
+                        new io.wifi.starrailexpress.battlepass.client.BattlePassScreen(this)));
             }
             case "warehouse" -> {
                 playClick();
