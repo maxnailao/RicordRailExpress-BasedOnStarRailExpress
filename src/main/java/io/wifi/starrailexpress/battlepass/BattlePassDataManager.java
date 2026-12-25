@@ -4,6 +4,7 @@ import com.google.gson.Gson;
 import com.google.gson.GsonBuilder;
 import io.wifi.starrailexpress.SRE;
 import io.wifi.starrailexpress.SREConfig;
+import io.wifi.starrailexpress.battlepass.network.PassDossierRevealS2CPayload;
 import io.wifi.starrailexpress.battlepass.network.PassToastS2CPayload;
 import io.wifi.starrailexpress.content.mail.Mail;
 import io.wifi.starrailexpress.content.mail.MailboxComponent;
@@ -274,9 +275,273 @@ public final class BattlePassDataManager {
         claimedSet.add(level);
         List<String> granted = PassRewardGrantService.grantAll(
                 player, rewards, "battle_pass:" + season.seasonId + ":lv" + level + (premium ? ":prem" : ":free"));
+        String mistCritLabel = maybeTriggerMistCrit(player, entry.state, level);
+        if (!mistCritLabel.isEmpty()) {
+            granted.add("迷雾暴击：" + mistCritLabel);
+        }
         markDirty(player, entry);
         sendToast(player, (premium ? "进阶轨 Lv." : "免费轨 Lv.") + level,
-                "领取成功", String.join(" / ", granted), premium ? 0xFFF4C95D : 0xFFD4AF37);
+                mistCritLabel.isEmpty() ? "检票领奖成功" : "检票暴击触发！",
+                String.join(" / ", granted), mistCritLabel.isEmpty() ? (premium ? 0xFFF4C95D : 0xFFD4AF37) : 0xFFC882F5);
+    }
+
+    /** V2 密室火漆三选一案卷拆封（100% 必得保底主奖 + 服务端掷骰惊喜加码）。 */
+    public static void openSealedDossier(ServerPlayer player, int level, boolean premium, int pickedIndex) {
+        if (player == null || !BattlePassConfigManager.getGlobal().enabled) return;
+        Entry entry = getEntry(player.getUUID());
+        ensureSeasonAndTasksUpToDate(player, entry);
+        BattlePassSeasonConfig season = BattlePassConfigManager.getActiveSeason();
+
+        int curLv = season.levelForTotalXp(entry.state.totalSeasonXp);
+        if (level < 1 || level > curLv) {
+            notifyError(player, "尚未达到 Lv." + level + "，无法拆封机密案卷");
+            return;
+        }
+        if (premium && !entry.state.premiumUnlocked) {
+            notifyError(player, "尚未解锁本赛季进阶通行证");
+            return;
+        }
+        BattlePassSeasonConfig.TierConfig tier = season.getTier(level);
+        if (tier == null) return;
+        List<PassReward> baseRewards = premium ? tier.premium : tier.free;
+        if (baseRewards.isEmpty()) {
+            notifyError(player, "该等级此轨道暂无案卷奖励");
+            return;
+        }
+        var claimedSet = premium ? entry.state.claimedPremiumLevels : entry.state.claimedFreeLevels;
+        if (claimedSet.contains(level)) {
+            notifyError(player, "该机密案卷已拆封领取");
+            return;
+        }
+
+        // 从加码池抽取 3 份候选放进 3 封信封
+        List<PassReward> pool = new ArrayList<>();
+        for (PassReward r : season.dossierBonusPool) {
+            if (r != null && r.validate() == null) pool.add(r.copy());
+        }
+        if (pool.isEmpty()) {
+            pool.add(PassReward.voucher(15));
+            pool.add(PassReward.draw(2));
+            pool.add(PassReward.coin(300));
+        }
+        Random rng = new Random(System.nanoTime() ^ player.getUUID().getMostSignificantBits() ^ level);
+        Collections.shuffle(pool, rng);
+        List<PassReward> three = new ArrayList<>(3);
+        for (int i = 0; i < 3; i++) {
+            three.add(pool.get(i % pool.size()).copy());
+        }
+        int safePick = Math.max(0, Math.min(2, pickedIndex));
+        PassReward pickedBonus = three.get(safePick);
+
+        List<PassReward> combined = new ArrayList<>(baseRewards);
+        combined.add(pickedBonus);
+        PassRewardGrantService.CheckResult check = PassRewardGrantService.canGrantAll(player, combined);
+        if (!check.ok()) {
+            // 若仅因为随机加码抽到职业卡导致满仓，则退化为检查保底并改发金币加码，确保玩家绝不卡住
+            PassRewardGrantService.CheckResult baseCheck = PassRewardGrantService.canGrantAll(player, baseRewards);
+            if (!baseCheck.ok()) {
+                notifyError(player, baseCheck.reason());
+                return;
+            }
+            pickedBonus = PassReward.coin(320);
+            three.set(safePick, pickedBonus);
+        }
+
+        claimedSet.add(level);
+        List<String> baseGranted = PassRewardGrantService.grantAll(
+                player, baseRewards, "battle_pass:dossier:" + season.seasonId + ":lv" + level);
+        List<String> bonusGranted = PassRewardGrantService.grantAll(
+                player, List.of(pickedBonus), "battle_pass:dossier_bonus:" + season.seasonId + ":lv" + level);
+        String mistCrit = maybeTriggerMistCrit(player, entry.state, level);
+        markDirty(player, entry);
+
+        String other0 = three.get((safePick + 1) % 3).label();
+        String other1 = three.get((safePick + 2) % 3).label();
+        String baseStr = String.join(" / ", baseGranted);
+        String bonusStr = bonusGranted.isEmpty() ? pickedBonus.label() : bonusGranted.get(0);
+
+        ServerPlayNetworking.send(player, new PassDossierRevealS2CPayload(
+                level, premium, safePick, baseStr, bonusStr, other0, other1, !mistCrit.isEmpty(), mistCrit));
+        sendToast(player, "密室案卷破蜡 Lv." + level, "保底 + 惊喜加码",
+                bonusStr + (mistCrit.isEmpty() ? "" : (" + 迷雾暴击 " + mistCrit)), 0xFFF4C95D);
+    }
+
+    /** V2 铁道道岔抉择：为指定 10 级车段选定轨路（在未领取该段道岔礼前可自由切换，已领则锁定）。 */
+    public static void selectSegmentBranch(ServerPlayer player, int segmentIndex, String branch) {
+        if (player == null || !BattlePassConfigManager.getGlobal().enabled) return;
+        Entry entry = getEntry(player.getUUID());
+        ensureSeasonAndTasksUpToDate(player, entry);
+        BattlePassSeasonConfig season = BattlePassConfigManager.getActiveSeason();
+
+        int segCount = Math.max(1, (season.maxLevel + 9) / 10);
+        if (segmentIndex < 0 || segmentIndex >= segCount) {
+            notifyError(player, "无效的车段编号");
+            return;
+        }
+        String norm = branch == null ? "" : branch.trim().toLowerCase(Locale.ROOT);
+        if (!BattlePassSeasonConfig.ALL_BRANCHES.contains(norm)) {
+            notifyError(player, "无效的道岔轨路：" + branch);
+            return;
+        }
+        if (entry.state.claimedSegmentBranches.contains(segmentIndex)) {
+            notifyError(player, "该车段道岔专属礼已领取，轨路已锁定");
+            return;
+        }
+        entry.state.segmentBranches.put(segmentIndex, norm);
+        markDirty(player, entry);
+        String segName = season.getSegmentBranch(segmentIndex).carriageName;
+        sendToast(player, "黄铜道岔已扳动", segName + " -> " + BattlePassSeasonConfig.branchChineseName(norm),
+                BattlePassSeasonConfig.branchDesc(norm), BattlePassSeasonConfig.branchColor(norm));
+    }
+
+    /** V2 领取指定车段的道岔专属支线礼（达到该车段第 5 级解锁）。 */
+    public static void claimSegmentBranch(ServerPlayer player, int segmentIndex) {
+        if (player == null || !BattlePassConfigManager.getGlobal().enabled) return;
+        Entry entry = getEntry(player.getUUID());
+        ensureSeasonAndTasksUpToDate(player, entry);
+        BattlePassSeasonConfig season = BattlePassConfigManager.getActiveSeason();
+
+        if (!entry.state.canClaimSegmentBranch(season, segmentIndex)) {
+            int unlockLv = Math.min(season.maxLevel, segmentIndex * 10 + 5);
+            notifyError(player, "请先选择本车段道岔并达到 Lv." + unlockLv + "（或已领取）");
+            return;
+        }
+        String chosen = entry.state.branchForSegment(segmentIndex);
+        List<PassReward> rewards = season.getSegmentBranch(segmentIndex).rewardsForBranch(chosen);
+        PassRewardGrantService.CheckResult check = PassRewardGrantService.canGrantAll(player, rewards);
+        if (!check.ok()) {
+            notifyError(player, check.reason());
+            return;
+        }
+        entry.state.claimedSegmentBranches.add(segmentIndex);
+        List<String> granted = PassRewardGrantService.grantAll(
+                player, rewards, "battle_pass:branch:" + season.seasonId + ":seg" + segmentIndex + ":" + chosen);
+        markDirty(player, entry);
+        sendToast(player, "道岔支线礼 · " + BattlePassSeasonConfig.branchChineseName(chosen),
+                season.getSegmentBranch(segmentIndex).carriageName,
+                String.join(" / ", granted), BattlePassSeasonConfig.branchColor(chosen));
+    }
+
+    /** V2 签署午夜火漆密约（每日限次，带入下一场有效对局自动核验）。 */
+    public static void signMidnightPact(ServerPlayer player, String objectiveId, boolean risky) {
+        if (player == null || !BattlePassConfigManager.getGlobal().enabled) return;
+        Entry entry = getEntry(player.getUUID());
+        ensureSeasonAndTasksUpToDate(player, entry);
+        BattlePassGlobalConfig global = BattlePassConfigManager.getGlobal();
+
+        if (!BattlePassSeasonConfig.ALL_PACTS.contains(objectiveId)) {
+            notifyError(player, "无效的密约目标");
+            return;
+        }
+        if (entry.state.hasActivePact()) {
+            notifyError(player, "你已有一份生效中的火漆密约「"
+                    + BattlePassSeasonConfig.pactChineseName(entry.state.activePactObjective) + "」，请先完成一场有效对局");
+            return;
+        }
+        if (global.dailyPactLimit > 0 && entry.state.pactsUsedToday >= global.dailyPactLimit) {
+            notifyError(player, "今日午夜火漆密约次数已用完（" + global.dailyPactLimit + "/" + global.dailyPactLimit + "）");
+            return;
+        }
+        entry.state.pactsUsedToday++;
+        entry.state.activePactObjective = objectiveId;
+        entry.state.activePactRisky = risky;
+        markDirty(player, entry);
+
+        String sealName = risky ? "猩红豪赌火漆 (" + global.riskyPactXpMult + "x)" : "金蜡稳健火漆 (" + global.safePactXpMult + "x)";
+        sendToast(player, "火漆密约已落印", BattlePassSeasonConfig.pactChineseName(objectiveId),
+                sealName + " · 下一场有效对局自动核验", risky ? 0xFFE05A5A : 0xFFF4C95D);
+    }
+
+    /** V2 对局结算后核验并消费玩家的午夜火漆密约；返回额外倍率与结案反馈。 */
+    public static PactOutcome settleMidnightPact(ServerPlayer player, int baseRawXp, boolean survived,
+                                                 boolean winner, int validKills, int trainTasks,
+                                                 boolean isMvp, boolean friendlyFirePenalty) {
+        if (player == null) return PactOutcome.NONE;
+        Entry entry = getEntry(player.getUUID());
+        ensureSeasonAndTasksUpToDate(player, entry);
+        if (!entry.state.hasActivePact()) return PactOutcome.NONE;
+
+        BattlePassGlobalConfig global = BattlePassConfigManager.getGlobal();
+        String obj = entry.state.activePactObjective;
+        boolean risky = entry.state.activePactRisky;
+        boolean succeeded = switch (obj) {
+            case BattlePassSeasonConfig.PACT_SURVIVE_CLEAN -> survived && !friendlyFirePenalty;
+            case BattlePassSeasonConfig.PACT_KILL_AND_WIN -> winner && validKills >= 1;
+            case BattlePassSeasonConfig.PACT_TASKS_3 -> trainTasks >= 3;
+            case BattlePassSeasonConfig.PACT_MVP_OR_DOUBLE -> isMvp || validKills >= 2;
+            default -> false;
+        };
+
+        entry.state.activePactObjective = "";
+        entry.state.activePactRisky = false;
+
+        if (succeeded) {
+            float mult = risky ? global.riskyPactXpMult : global.safePactXpMult;
+            int bonusXp = Math.max(0, Math.round(baseRawXp * (mult - 1.0F)));
+            int voucherBonus = risky ? global.riskyPactVoucherBonus : global.safePactVoucherBonus;
+            int drawBonus = risky ? global.riskyPactDrawBonus : 0;
+
+            if (bonusXp > 0) {
+                addExperience(player, bonusXp, false, "午夜密约达成：" + BattlePassSeasonConfig.pactChineseName(obj));
+            }
+            if (voucherBonus > 0) {
+                GildedVoucherManager.add(player, voucherBonus, "battle_pass:pact:" + obj);
+            }
+            if (drawBonus > 0) {
+                PlayerEconomyManager.addLootChance(player, drawBonus);
+            }
+            String summary = "达成「" + BattlePassSeasonConfig.pactChineseName(obj) + "」("
+                    + (risky ? "猩红豪赌" : "金蜡稳健") + ")：+" + bonusXp + " XP"
+                    + (voucherBonus > 0 ? (" / +" + voucherBonus + " 曜金券") : "")
+                    + (drawBonus > 0 ? (" / +" + drawBonus + " 抽奖") : "");
+            entry.state.lastPactSummary = summary;
+            markDirty(player, entry);
+            sendToast(player, "火漆密约破印达成！", BattlePassSeasonConfig.pactChineseName(obj),
+                    summary, risky ? 0xFFE05A5A : 0xFFF4C95D);
+            return new PactOutcome(true, true, summary);
+        } else {
+            String summary = "未达成「" + BattlePassSeasonConfig.pactChineseName(obj) + "」("
+                    + (risky ? "猩红豪赌落空" : "金蜡稳健无损") + ")";
+            entry.state.lastPactSummary = summary;
+            markDirty(player, entry);
+            sendToast(player, "火漆密约结案", BattlePassSeasonConfig.pactChineseName(obj),
+                    summary, 0xFF9C8F7A);
+            return new PactOutcome(true, false, summary);
+        }
+    }
+
+    public record PactOutcome(boolean hadPact, boolean succeeded, String summary) {
+        public static final PactOutcome NONE = new PactOutcome(false, false, "");
+    }
+
+    public static void resetDailyPactByAdmin(ServerPlayer player) {
+        if (player == null) return;
+        Entry entry = getEntry(player.getUUID());
+        ensureSeasonAndTasksUpToDate(player, entry);
+        entry.state.pactsUsedToday = 0;
+        entry.state.activePactObjective = "";
+        entry.state.activePactRisky = false;
+        markDirty(player, entry);
+    }
+
+    /** 迷雾支线专属效果：领该车段奖励时有概率触发暴击加码（不含神话碎片）。 */
+    private static String maybeTriggerMistCrit(ServerPlayer player, BattlePassPlayerState state, int level) {
+        int segIdx = BattlePassSeasonConfig.segmentOfLevel(level);
+        if (!BattlePassSeasonConfig.BRANCH_MIST.equals(state.branchForSegment(segIdx))) {
+            return "";
+        }
+        int chance = BattlePassConfigManager.getGlobal().mistBranchCritChancePercent;
+        if (chance <= 0) return "";
+        Random rng = new Random(System.nanoTime() ^ player.getUUID().getLeastSignificantBits() ^ level);
+        if (rng.nextInt(100) >= chance) return "";
+        int roll = rng.nextInt(3);
+        PassReward crit = switch (roll) {
+            case 0 -> PassReward.voucher(10);
+            case 1 -> PassReward.draw(1);
+            default -> PassReward.coin(180);
+        };
+        List<String> out = PassRewardGrantService.grantAll(player, List.of(crit), "battle_pass:mist_crit:lv" + level);
+        return out.isEmpty() ? "" : out.get(0);
     }
 
     public static void claimOverflow(ServerPlayer player) {
@@ -385,6 +650,22 @@ public final class BattlePassDataManager {
             summary.addAll(PassRewardGrantService.grantAll(
                     player, r, "battle_pass:" + season.seasonId + ":overflow" + nextRound));
             claimedSlots++;
+        }
+
+        // 一键全领同时领取已解锁且已选道岔的车段支线礼
+        int segCount = Math.max(1, (season.maxLevel + 9) / 10);
+        for (int s = 0; s < segCount; s++) {
+            if (!entry.state.canClaimSegmentBranch(season, s)) continue;
+            String chosen = entry.state.branchForSegment(s);
+            List<PassReward> br = season.getSegmentBranch(s).rewardsForBranch(chosen);
+            if (PassRewardGrantService.canGrantAll(player, br).ok()) {
+                entry.state.claimedSegmentBranches.add(s);
+                summary.addAll(PassRewardGrantService.grantAll(
+                        player, br, "battle_pass:branch:" + season.seasonId + ":seg" + s + ":" + chosen));
+                claimedSlots++;
+            } else {
+                skippedForCap++;
+            }
         }
 
         if (entry.state.canClaimWeeklyMilestone(season)) {
@@ -580,6 +861,11 @@ public final class BattlePassDataManager {
 
         // 2. 每日刷新（本地时区 yyyy-MM-dd）
         String today = LocalDate.now().format(DateTimeFormatter.ISO_LOCAL_DATE);
+        if (!today.equals(entry.state.pactDate)) {
+            entry.state.pactDate = today;
+            entry.state.pactsUsedToday = 0;
+            changed = true;
+        }
         if (!today.equals(entry.state.dailyDate) || entry.state.dailyQuests.isEmpty()) {
             entry.state.dailyDate = today;
             entry.state.dailyMatchXpEarned = 0;

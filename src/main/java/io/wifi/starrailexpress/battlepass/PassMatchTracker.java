@@ -39,6 +39,7 @@ public final class PassMatchTracker {
     private static final Set<UUID> PARTICIPANTS = ConcurrentHashMap.newKeySet();
     private static final Set<UUID> DISCONNECTED = ConcurrentHashMap.newKeySet();
     private static final Map<UUID, Integer> VALID_KILLS = new ConcurrentHashMap<>();
+    private static final Set<UUID> FRIENDLY_FIRE = ConcurrentHashMap.newKeySet();
     private static final Map<UUID, Integer> TRAIN_TASKS = new ConcurrentHashMap<>();
     private static final Map<UUID, Integer> MEETING_ACTIONS = new ConcurrentHashMap<>();
     private static final Map<UUID, RoundResult> ROUND_RESULTS = new ConcurrentHashMap<>();
@@ -97,6 +98,8 @@ public final class PassMatchTracker {
 
         if (isValidFactionKill(killerRole, victimRole)) {
             VALID_KILLS.merge(killer.getUUID(), 1, Integer::sum);
+        } else if (killerRole.isInnocent() && victimRole.isInnocent()) {
+            FRIENDLY_FIRE.add(killer.getUUID());
         }
     }
 
@@ -229,6 +232,11 @@ public final class PassMatchTracker {
                         : 0;
                 int mvpVoucher = isMvp ? BattlePassDataManager.grantMvpVouchers(player) : 0;
 
+                // V2 核验午夜火漆密约（对局高光心理赌约）
+                BattlePassDataManager.PactOutcome pactOutcome = BattlePassDataManager.settleMidnightPact(
+                        player, rawXp, res.alive(), res.winner(), kills, tasks, isMvp,
+                        FRIENDLY_FIRE.contains(uuid));
+
                 // 推进通行证任务进度
                 if (!hadDisconnect) {
                     BattlePassDataManager.recordQuestProgress(player, BattlePassSeasonConfig.OBJ_PLAY_MATCH, "", 1);
@@ -265,13 +273,14 @@ public final class PassMatchTracker {
                     BattlePassDataManager.recordQuestProgress(player, BattlePassSeasonConfig.OBJ_EARN_MVP, "", 1);
                 }
 
-                if (gainedXp > 0 || mvpVoucher > 0) {
+                if (gainedXp > 0 || mvpVoucher > 0 || pactOutcome.hadPact()) {
                     String extraCapNote = (rawXp > gainedXp && global.dailyMatchXpCap > 0)
                             ? "（已达今日对局 XP 上限 " + global.dailyMatchXpCap + "）" : "";
                     String summary = "[赛季通行证] 本局结算：+" + gainedXp + " XP"
                             + (mvpVoucher > 0 ? ("，MVP 曜金券 +" + mvpVoucher) : "")
                             + extraCapNote
-                            + (breakdown.isEmpty() ? "" : " [" + String.join(" / ", breakdown) + "]");
+                            + (breakdown.isEmpty() ? "" : " [" + String.join(" / ", breakdown) + "]")
+                            + (pactOutcome.hadPact() ? (" | 密约：" + pactOutcome.summary()) : "");
                     player.sendSystemMessage(Component.literal(summary).withStyle(ChatFormatting.GOLD));
                 }
             }
@@ -307,6 +316,7 @@ public final class PassMatchTracker {
         PARTICIPANTS.clear();
         DISCONNECTED.clear();
         VALID_KILLS.clear();
+        FRIENDLY_FIRE.clear();
         TRAIN_TASKS.clear();
         MEETING_ACTIONS.clear();
         ROUND_RESULTS.clear();

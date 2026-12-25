@@ -9,21 +9,29 @@ import java.util.Map;
 import java.util.Set;
 
 /**
- * 玩家个人赛季通行证持久化状态（Gson POJO，客户端/服务端共用）。
+ * 玩家个人赛季通行证持久化状态（V2：新增铁道道岔选择、车段支线领奖记录与午夜火漆密约状态）。
  */
 public final class BattlePassPlayerState {
-    /** 当前归属的赛季 ID */
     public String seasonId = "";
-    /** 本赛季累计总经验（等级与满级循环数均由其确定性计算） */
     public int totalSeasonXp = 0;
-    /** 是否已解锁本赛季进阶轨 */
     public boolean premiumUnlocked = false;
-    /** 已领取免费轨的等级集合（1..maxLevel） */
     public Set<Integer> claimedFreeLevels = new HashSet<>();
-    /** 已领取进阶轨的等级集合（1..maxLevel） */
     public Set<Integer> claimedPremiumLevels = new HashSet<>();
-    /** 已领取满级循环里程的次数 */
     public int overflowClaimedCount = 0;
+
+    // ── V2 铁道道岔抉择（segmentIndex -> shadow|vigil|mist）与已领车段支线礼集合 ──
+    public Map<Integer, String> segmentBranches = new HashMap<>();
+    public Set<Integer> claimedSegmentBranches = new HashSet<>();
+
+    // ── V2 午夜火漆密约（对局高光心理赌约） ──
+    public String pactDate = "";
+    public int pactsUsedToday = 0;
+    /** 当前已签署等待下一场有效对局核验的密约目标（空串 = 未签） */
+    public String activePactObjective = "";
+    /** true = 猩红火漆豪赌 (2.5x)，false = 金蜡稳健 (1.6x) */
+    public boolean activePactRisky = false;
+    /** 上一次密约结案简报 */
+    public String lastPactSummary = "";
 
     // ── 每日防刷与每日任务 ──
     public String dailyDate = "";
@@ -42,7 +50,7 @@ public final class BattlePassPlayerState {
     // ── 赛季兑换阁个人已购次数 {offerId -> count} ──
     public Map<String, Integer> shopPurchased = new HashMap<>();
 
-    // ── 赛季末未领奖励邮箱补发包（bundleId -> 待核销奖励包；跨赛季保留至玩家领完） ──
+    // ── 赛季末未领奖励邮箱补发包（跨赛季保留至玩家核销） ──
     public Map<String, PendingMailBundle> pendingMailBundles = new LinkedHashMap<>();
 
     public long version = 0L;
@@ -123,6 +131,14 @@ public final class BattlePassPlayerState {
         if (claimedFreeLevels == null) claimedFreeLevels = new HashSet<>();
         if (claimedPremiumLevels == null) claimedPremiumLevels = new HashSet<>();
         overflowClaimedCount = Math.max(0, overflowClaimedCount);
+
+        if (segmentBranches == null) segmentBranches = new HashMap<>();
+        if (claimedSegmentBranches == null) claimedSegmentBranches = new HashSet<>();
+        if (pactDate == null) pactDate = "";
+        pactsUsedToday = Math.max(0, pactsUsedToday);
+        if (activePactObjective == null) activePactObjective = "";
+        if (lastPactSummary == null) lastPactSummary = "";
+
         if (dailyDate == null) dailyDate = "";
         dailyMatchXpEarned = Math.max(0, dailyMatchXpEarned);
         if (dailyQuests == null) dailyQuests = new ArrayList<>();
@@ -147,7 +163,22 @@ public final class BattlePassPlayerState {
         return this;
     }
 
-    /** 计算玩家在指定赛季配置下当前有多少个可领取项目（供大厅红点与一键领取按钮计数）。 */
+    public String branchForSegment(int segIdx) {
+        return segmentBranches.getOrDefault(segIdx, "");
+    }
+
+    /** 检查某车段（每 10 级一段，达到该段第 5 级即 seg*10+5 即可领该车段道岔礼）是否可领。 */
+    public boolean canClaimSegmentBranch(BattlePassSeasonConfig cfg, int segIdx) {
+        if (cfg == null || claimedSegmentBranches.contains(segIdx)) return false;
+        String chosen = branchForSegment(segIdx);
+        if (chosen.isEmpty()) return false;
+        int unlockLv = Math.min(cfg.maxLevel, segIdx * 10 + 5);
+        int curLv = cfg.levelForTotalXp(totalSeasonXp);
+        if (curLv < unlockLv) return false;
+        return !cfg.getSegmentBranch(segIdx).rewardsForBranch(chosen).isEmpty();
+    }
+
+    /** 计算当前所有可领项总数（双轨 + 满级循环 + 周常活跃礼 + 车段道岔支线礼）。 */
     public int countClaimable(BattlePassSeasonConfig cfg) {
         if (cfg == null) return 0;
         int curLv = cfg.levelForTotalXp(totalSeasonXp);
@@ -155,20 +186,18 @@ public final class BattlePassPlayerState {
         for (int lv = 1; lv <= curLv; lv++) {
             BattlePassSeasonConfig.TierConfig tier = cfg.getTier(lv);
             if (tier == null) continue;
-            if (!tier.free.isEmpty() && !claimedFreeLevels.contains(lv)) {
-                count++;
-            }
-            if (premiumUnlocked && !tier.premium.isEmpty() && !claimedPremiumLevels.contains(lv)) {
-                count++;
-            }
+            if (!tier.free.isEmpty() && !claimedFreeLevels.contains(lv)) count++;
+            if (premiumUnlocked && !tier.premium.isEmpty() && !claimedPremiumLevels.contains(lv)) count++;
+        }
+        int segCount = Math.max(1, (cfg.maxLevel + 9) / 10);
+        for (int s = 0; s < segCount; s++) {
+            if (canClaimSegmentBranch(cfg, s)) count++;
         }
         int overflowEarned = cfg.overflowEarnedForTotalXp(totalSeasonXp);
         if (overflowEarned > overflowClaimedCount) {
             count += (overflowEarned - overflowClaimedCount);
         }
-        if (canClaimWeeklyMilestone(cfg)) {
-            count++;
-        }
+        if (canClaimWeeklyMilestone(cfg)) count++;
         return count;
     }
 
@@ -185,7 +214,10 @@ public final class BattlePassPlayerState {
         return countCompletedWeeklyQuests() >= cfg.weeklyMilestone.requiredWeeklyCount;
     }
 
-    /** 切换赛季时清空赛季周期字段（保留 pendingMailBundles 供邮箱补发核销）。 */
+    public boolean hasActivePact() {
+        return activePactObjective != null && !activePactObjective.isBlank();
+    }
+
     public void resetForSeason(String newSeasonId) {
         this.seasonId = newSeasonId == null ? "" : newSeasonId;
         this.totalSeasonXp = 0;
@@ -193,6 +225,13 @@ public final class BattlePassPlayerState {
         this.claimedFreeLevels.clear();
         this.claimedPremiumLevels.clear();
         this.overflowClaimedCount = 0;
+        this.segmentBranches.clear();
+        this.claimedSegmentBranches.clear();
+        this.pactDate = "";
+        this.pactsUsedToday = 0;
+        this.activePactObjective = "";
+        this.activePactRisky = false;
+        this.lastPactSummary = "";
         this.dailyDate = "";
         this.dailyMatchXpEarned = 0;
         this.dailyQuests.clear();

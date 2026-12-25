@@ -2,7 +2,7 @@ package io.wifi.starrailexpress.battlepass;
 
 /**
  * 赛季通行证全局配置（落盘于 {@code config/sre_pass/global.json}）。
- * 所有防刷阈值设为 {@code 0} 即关闭该项约束，方便亲友小服或测试环境灵活放宽。
+ * 所有防刷阈值设为 {@code 0} 即关闭该项约束。
  */
 public final class BattlePassGlobalConfig {
     /** 通行证系统总开关 */
@@ -13,15 +13,10 @@ public final class BattlePassGlobalConfig {
     public boolean autoSeasonSwitch = true;
 
     // ── 防刷与有效对局门槛（设为 0 即不限制） ──
-    /** 最低开局参战人数 */
     public int minPlayers = 4;
-    /** 最低对局有效时长（秒） */
     public int minDurationSeconds = 60;
-    /** 每日纯对局自然产出经验软上限（不影响任务经验） */
     public int dailyMatchXpCap = 1200;
-    /** 每周通过有效对局 MVP 获取曜金券上限 */
     public int weeklyMvpVoucherCap = 30;
-    /** 单场有效对局获评 MVP 额外奖励的曜金券数 */
     public int mvpVoucherPerMatch = 3;
 
     // ── 对局自然产出经验基准 ──
@@ -37,6 +32,22 @@ public final class BattlePassGlobalConfig {
     // ── 每日/每周随机抽取任务数 ──
     public int dailyQuestCount = 3;
     public int weeklyQuestCount = 5;
+
+    // ── V2 创意机制参数：午夜火漆密约 & 迷雾支线暴击 ──
+    /** 每日可免费签署的午夜火漆密约次数 */
+    public int dailyPactLimit = 2;
+    /** 金蜡稳健密约达成时的经验倍率 */
+    public float safePactXpMult = 1.6F;
+    /** 金蜡稳健密约达成时的额外曜金券 */
+    public int safePactVoucherBonus = 5;
+    /** 猩红豪赌密约达成时的经验倍率 */
+    public float riskyPactXpMult = 2.5F;
+    /** 猩红豪赌密约达成时的额外曜金券 */
+    public int riskyPactVoucherBonus = 15;
+    /** 猩红豪赌密约达成时的额外抽奖次数 */
+    public int riskyPactDrawBonus = 1;
+    /** 迷雾支线每次检票领奖触发暴击加码的概率（百分比，默认 25） */
+    public int mistBranchCritChancePercent = 25;
 
     public static BattlePassGlobalConfig createDefault() {
         return new BattlePassGlobalConfig().normalized();
@@ -65,6 +76,14 @@ public final class BattlePassGlobalConfig {
 
         dailyQuestCount = Math.max(1, Math.min(10, dailyQuestCount));
         weeklyQuestCount = Math.max(1, Math.min(12, weeklyQuestCount));
+
+        dailyPactLimit = Math.max(0, Math.min(10, dailyPactLimit));
+        safePactXpMult = Math.max(1.0F, Math.min(5.0F, safePactXpMult));
+        safePactVoucherBonus = Math.max(0, safePactVoucherBonus);
+        riskyPactXpMult = Math.max(1.0F, Math.min(8.0F, riskyPactXpMult));
+        riskyPactVoucherBonus = Math.max(0, riskyPactVoucherBonus);
+        riskyPactDrawBonus = Math.max(0, riskyPactDrawBonus);
+        mistBranchCritChancePercent = Math.max(0, Math.min(100, mistBranchCritChancePercent));
         return this;
     }
 
@@ -88,6 +107,13 @@ public final class BattlePassGlobalConfig {
         c.xpMvpBonus = this.xpMvpBonus;
         c.dailyQuestCount = this.dailyQuestCount;
         c.weeklyQuestCount = this.weeklyQuestCount;
+        c.dailyPactLimit = this.dailyPactLimit;
+        c.safePactXpMult = this.safePactXpMult;
+        c.safePactVoucherBonus = this.safePactVoucherBonus;
+        c.riskyPactXpMult = this.riskyPactXpMult;
+        c.riskyPactVoucherBonus = this.riskyPactVoucherBonus;
+        c.riskyPactDrawBonus = this.riskyPactDrawBonus;
+        c.mistBranchCritChancePercent = this.mistBranchCritChancePercent;
         return c.normalized();
     }
 }

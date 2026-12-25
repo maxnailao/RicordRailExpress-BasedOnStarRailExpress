@@ -29,6 +29,7 @@ public final class BattlePassServerNetwork {
         typesRegistered = true;
         PayloadTypeRegistry.playS2C().register(PassSeasonConfigS2CPayload.ID, PassSeasonConfigS2CPayload.CODEC);
         PayloadTypeRegistry.playS2C().register(PassToastS2CPayload.ID, PassToastS2CPayload.CODEC);
+        PayloadTypeRegistry.playS2C().register(PassDossierRevealS2CPayload.ID, PassDossierRevealS2CPayload.CODEC);
         PayloadTypeRegistry.playS2C().register(PassAdminDataS2CPayload.ID, PassAdminDataS2CPayload.CODEC);
         PayloadTypeRegistry.playC2S().register(PassActionC2SPayload.ID, PassActionC2SPayload.CODEC);
         PayloadTypeRegistry.playC2S().register(PassAdminActionC2SPayload.ID, PassAdminActionC2SPayload.CODEC);
@@ -56,6 +57,18 @@ public final class BattlePassServerNetwork {
             case PassActionC2SPayload.ACT_BUY_PREMIUM -> BattlePassDataManager.buyPremiumWithVouchers(player);
             case PassActionC2SPayload.ACT_CLAIM_WEEKLY_MILESTONE -> BattlePassDataManager.claimWeeklyMilestone(player);
             case PassActionC2SPayload.ACT_BUY_EXCHANGE -> BattlePassDataManager.buyExchangeOffer(player, payload.strParam());
+            case PassActionC2SPayload.ACT_SELECT_BRANCH -> BattlePassDataManager.selectSegmentBranch(player, payload.intParam(), payload.strParam());
+            case PassActionC2SPayload.ACT_CLAIM_BRANCH -> BattlePassDataManager.claimSegmentBranch(player, payload.intParam());
+            case PassActionC2SPayload.ACT_SIGN_PACT -> BattlePassDataManager.signMidnightPact(player, payload.strParam(), payload.intParam() != 0);
+            case PassActionC2SPayload.ACT_OPEN_DOSSIER -> {
+                String[] parts = payload.strParam().split(":");
+                boolean prem = parts.length > 0 && "premium".equalsIgnoreCase(parts[0]);
+                int picked = 0;
+                if (parts.length > 1) {
+                    try { picked = Integer.parseInt(parts[1]); } catch (NumberFormatException ignored) {}
+                }
+                BattlePassDataManager.openSealedDossier(player, payload.intParam(), prem, picked);
+            }
             default -> {
             }
         }
@@ -169,7 +182,8 @@ public final class BattlePassServerNetwork {
             case PassAdminActionC2SPayload.ACT_PLAYER_VOUCHER_GIVE,
                  PassAdminActionC2SPayload.ACT_PLAYER_VOUCHER_TAKE,
                  PassAdminActionC2SPayload.ACT_PLAYER_ADD_XP,
-                 PassAdminActionC2SPayload.ACT_PLAYER_UNLOCK_PREMIUM ->
+                 PassAdminActionC2SPayload.ACT_PLAYER_UNLOCK_PREMIUM,
+                 PassAdminActionC2SPayload.ACT_PLAYER_RESET_PACT ->
                     handlePlayerOps(admin, server, payload, activeId);
 
             default -> {
@@ -228,6 +242,10 @@ public final class BattlePassServerNetwork {
                         ? ("已为 " + target.getGameProfile().getName() + " 解锁本赛季进阶轨")
                         : (target.getGameProfile().getName() + " 已经解锁过本赛季进阶轨");
                 err = !unlocked;
+            }
+            case PassAdminActionC2SPayload.ACT_PLAYER_RESET_PACT -> {
+                BattlePassDataManager.resetDailyPactByAdmin(target);
+                msg = "已重置 " + target.getGameProfile().getName() + " 的今日午夜火漆密约次数";
             }
             default -> { msg = "未知操作"; err = true; }
         }

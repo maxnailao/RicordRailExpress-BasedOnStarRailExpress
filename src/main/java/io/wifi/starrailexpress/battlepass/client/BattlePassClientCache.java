@@ -14,6 +14,7 @@ import io.wifi.starrailexpress.battlepass.GildedVoucherState;
 import io.wifi.starrailexpress.battlepass.network.PassActionC2SPayload;
 import io.wifi.starrailexpress.battlepass.network.PassAdminActionC2SPayload;
 import io.wifi.starrailexpress.battlepass.network.PassAdminDataS2CPayload;
+import io.wifi.starrailexpress.battlepass.network.PassDossierRevealS2CPayload;
 import io.wifi.starrailexpress.client.data.ClientPlayerDataCache;
 import net.fabricmc.api.EnvType;
 import net.fabricmc.api.Environment;
@@ -23,11 +24,13 @@ import net.minecraft.client.Minecraft;
 import java.lang.reflect.Type;
 import java.time.Duration;
 import java.util.ArrayList;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.UUID;
 
 /**
- * 赛季通行证客户端状态缓存与发包入口。
+ * 赛季通行证客户端状态缓存与发包入口（V2：扩展道岔、密约、三选一火漆案卷与服内资产中文名目录）。
  */
 @Environment(EnvType.CLIENT)
 public final class BattlePassClientCache {
@@ -39,19 +42,21 @@ public final class BattlePassClientCache {
             BattlePassSeasonConfig.createStandard50Skeleton("s1_midnight_express", "第一赛季 · 午夜特快", "曜石黄铜启程篇");
     private static volatile BattlePassGlobalConfig globalConfig = BattlePassGlobalConfig.createDefault();
     private static volatile boolean synced = false;
-
-    // 管理员编辑器最近一次下发的数据快照
     private static volatile AdminSnapshot lastAdminSnapshot = null;
+    private static volatile PassDossierRevealS2CPayload lastDossierReveal = null;
 
     public record AssetCatalog(
             List<String> boxes,
+            Map<String, String> boxNames,
             List<String> stickers,
             List<String> musicBoxes,
             List<String> titles,
+            Map<String, String> titleNames,
+            Map<String, Integer> titleColors,
             List<String> onlinePlayers
     ) {
         public static AssetCatalog empty() {
-            return new AssetCatalog(List.of(), List.of(), List.of(), List.of(), List.of());
+            return new AssetCatalog(List.of(), Map.of(), List.of(), List.of(), List.of(), Map.of(), Map.of(), List.of());
         }
     }
 
@@ -72,24 +77,21 @@ public final class BattlePassClientCache {
     public static void clear() {
         synced = false;
         lastAdminSnapshot = null;
+        lastDossierReveal = null;
     }
 
     public static void updateConfig(String seasonJson, String globalJson) {
         if (seasonJson != null && !seasonJson.isBlank()) {
             try {
                 BattlePassSeasonConfig cfg = GSON.fromJson(seasonJson, BattlePassSeasonConfig.class);
-                if (cfg != null) {
-                    activeSeason = cfg.normalized();
-                }
+                if (cfg != null) activeSeason = cfg.normalized();
             } catch (Exception ignored) {
             }
         }
         if (globalJson != null && !globalJson.isBlank()) {
             try {
                 BattlePassGlobalConfig g = GSON.fromJson(globalJson, BattlePassGlobalConfig.class);
-                if (g != null) {
-                    globalConfig = g.normalized();
-                }
+                if (g != null) globalConfig = g.normalized();
             } catch (Exception ignored) {
             }
         }
@@ -125,15 +127,43 @@ public final class BattlePassClientCache {
         return snap;
     }
 
+    public static void onDossierReveal(PassDossierRevealS2CPayload reveal) {
+        lastDossierReveal = reveal;
+    }
+
+    public static PassDossierRevealS2CPayload lastDossierReveal() {
+        return lastDossierReveal;
+    }
+
     private static AssetCatalog parseCatalog(String json) {
         if (json == null || json.isBlank()) return AssetCatalog.empty();
         try {
             JsonObject root = JsonParser.parseString(json).getAsJsonObject();
+            Map<String, String> boxNames = new LinkedHashMap<>();
+            if (root.has("boxNames") && root.get("boxNames").isJsonObject()) {
+                for (var e : root.getAsJsonObject("boxNames").entrySet()) {
+                    if (e.getValue().isJsonPrimitive()) boxNames.put(e.getKey(), e.getValue().getAsString());
+                }
+            }
+            Map<String, String> titleNames = new LinkedHashMap<>();
+            Map<String, Integer> titleColors = new LinkedHashMap<>();
+            if (root.has("titleMeta") && root.get("titleMeta").isJsonObject()) {
+                for (var e : root.getAsJsonObject("titleMeta").entrySet()) {
+                    if (e.getValue().isJsonObject()) {
+                        JsonObject m = e.getValue().getAsJsonObject();
+                        if (m.has("text")) titleNames.put(e.getKey(), m.get("text").getAsString());
+                        if (m.has("rgb")) titleColors.put(e.getKey(), m.get("rgb").getAsInt());
+                    }
+                }
+            }
             return new AssetCatalog(
                     readStrArray(root, "boxes"),
+                    boxNames,
                     readStrArray(root, "stickers"),
                     readStrArray(root, "musicBoxes"),
                     readStrArray(root, "titles"),
+                    titleNames,
+                    titleColors,
                     readStrArray(root, "onlinePlayers")
             );
         } catch (Exception e) {
@@ -213,6 +243,22 @@ public final class BattlePassClientCache {
 
     public static void claimPremium(int level) {
         sendAction(PassActionC2SPayload.ACT_CLAIM_PREMIUM, level, "");
+    }
+
+    public static void openDossier(int level, boolean premium, int pickedEnvelope) {
+        sendAction(PassActionC2SPayload.ACT_OPEN_DOSSIER, level, (premium ? "premium:" : "free:") + pickedEnvelope);
+    }
+
+    public static void selectBranch(int segmentIndex, String branch) {
+        sendAction(PassActionC2SPayload.ACT_SELECT_BRANCH, segmentIndex, branch == null ? "" : branch);
+    }
+
+    public static void claimBranch(int segmentIndex) {
+        sendAction(PassActionC2SPayload.ACT_CLAIM_BRANCH, segmentIndex, "");
+    }
+
+    public static void signPact(String objectiveId, boolean risky) {
+        sendAction(PassActionC2SPayload.ACT_SIGN_PACT, risky ? 1 : 0, objectiveId == null ? "" : objectiveId);
     }
 
     public static void claimOverflow() {

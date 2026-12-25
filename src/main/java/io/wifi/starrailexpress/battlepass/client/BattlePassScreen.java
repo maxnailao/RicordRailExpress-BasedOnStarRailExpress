@@ -1,14 +1,18 @@
 package io.wifi.starrailexpress.battlepass.client;
 
+import com.mojang.blaze3d.vertex.BufferBuilder;
 import io.wifi.starrailexpress.battlepass.BattlePassGlobalConfig;
 import io.wifi.starrailexpress.battlepass.BattlePassPlayerState;
 import io.wifi.starrailexpress.battlepass.BattlePassSeasonConfig;
 import io.wifi.starrailexpress.battlepass.GildedVoucherState;
 import io.wifi.starrailexpress.battlepass.PassReward;
+import io.wifi.starrailexpress.battlepass.network.PassDossierRevealS2CPayload;
 import io.wifi.starrailexpress.client.gui.lobby.LobbyLiveSyncBus;
 import io.wifi.starrailexpress.client.gui.screen.ingame.LobbySubscreenRenderer;
+import io.wifi.starrailexpress.client.ui.CinemaSculptAssets;
 import io.wifi.starrailexpress.client.ui.SRETheme;
 import io.wifi.starrailexpress.client.ui.UiSurface;
+import net.exmo.sre.loading.CinemaUiBridge;
 import net.fabricmc.api.EnvType;
 import net.fabricmc.api.Environment;
 import net.minecraft.client.Minecraft;
@@ -17,25 +21,28 @@ import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.client.resources.sounds.SimpleSoundInstance;
 import net.minecraft.network.chat.Component;
 import net.minecraft.sounds.SoundEvents;
+import net.minecraft.util.Mth;
 import org.jetbrains.annotations.Nullable;
+import org.joml.Matrix4f;
 
 import java.time.Duration;
 import java.time.LocalDate;
 import java.time.ZoneId;
 import java.time.ZonedDateTime;
 import java.util.ArrayList;
+import java.util.Iterator;
 import java.util.List;
+import java.util.Random;
 
 /**
- * 玩家端赛季通行证全屏界面（纯 2D 月夜曜石黄铜风格 V5）。
- * <p>
- * 包含四个页签：
- * <ol>
- *     <li>赛季轨程：双轨横向卷轴（免费轨 + 头等沙龙进阶轨 + 满级循环里程）与一键全领；</li>
- *     <li>通行证任务：每日任务 / 每周任务（含周常活跃里程碑） / 赛季挑战；</li>
- *     <li>赛季兑换阁：使用曜金券兑换本赛季限定物品与高阶补给；</li>
- *     <li>规则与限额：当日对局 XP 上限、本周 MVP 曜金券上限、防刷门槛与邮箱补发说明。</li>
- * </ol>
+ * 玩家端赛季通行证 V2 全屏剧场界面（纯 2D 月夜曜石黄铜 + Skija 3× 超采样实体雕塑）。
+ * <ul>
+ *     <li>顶部「动态星海午夜特快」：5 节 Skija 黄金车厢随等级逐节亮灯，下方直连玩家自选道岔航线；</li>
+ *     <li>星轨车票页：每 10 级枢纽站可扳动黄铜道岔，双轨采用带真实物品图标的实体打孔火漆车票，领奖触发检票钳火花；</li>
+ *     <li>密室三选一火漆案卷：大里程碑站弹出三封滴蜡密封信封，亲手拆封保底主奖 + 惊喜加码；</li>
+ *     <li>悬疑案卷与密约页：左侧红线串联案卷任务，右侧每日签契「午夜火漆密约」带入下一场对局；</li>
+ *     <li>赛季兑换阁：展示礼包真实物品图标，二次确认防误购。</li>
+ * </ul>
  */
 @Environment(EnvType.CLIENT)
 public class BattlePassScreen extends Screen {
@@ -45,29 +52,62 @@ public class BattlePassScreen extends Screen {
     private static final int TAB_SHOP = 2;
     private static final int TAB_RULES = 3;
 
+    private static final CinemaUiBridge.SpriteId[] CARRIAGE_SPRITES = {
+            CinemaUiBridge.SpriteId.CAR_CABOOSE,
+            CinemaUiBridge.SpriteId.CAR_DISPATCH,
+            CinemaUiBridge.SpriteId.CAR_DINING,
+            CinemaUiBridge.SpriteId.CAR_SLEEPER,
+            CinemaUiBridge.SpriteId.CAR_LOCOMOTIVE
+    };
+
     @Nullable
     private final Screen parent;
 
     private int activeTab = TAB_TRACK;
-    private int questSubTab = 0; // 0=每日, 1=每周, 2=赛季
+    private int questSubTab = 0;
     private int trackScrollCol = 0;
     private int questScrollRow = 0;
     private int shopScrollRow = 0;
 
-    // 确认弹层：null = 无；"premium" = 确认解锁进阶轨；"exchange:<offerId>" = 确认兑换阁购买
-    @Nullable
-    private String confirmModalKey = null;
+    // 午夜火漆密约选择态
+    private int selectedPactIdx = 0;
+    private boolean selectedPactRisky = false;
 
-    // 当帧点击热区与悬停提示
+    // 弹层状态
+    @Nullable
+    private String confirmModalKey = null; // "premium" | "exchange:<id>"
+    private int dossierLevel = -1;
+    private boolean dossierPremium = false;
+    private boolean dossierWaitingServer = false;
+    @Nullable
+    private PassDossierRevealS2CPayload dossierReveal = null;
+
+    // 检票钳动画与火花粒子
+    private float punchFxX, punchFxY;
+    private long punchFxStartMs = 0L;
+    private final List<Spark> sparks = new ArrayList<>();
+    private final Random fxRng = new Random();
+
     private final List<HitBox> hitBoxes = new ArrayList<>();
     private String hoverFooterHint = "";
 
     private int panelX, panelY, panelW, panelH;
+    private int stageY, stageH;
     private int contentX, contentY, contentW, contentH;
 
     private record HitBox(int x, int y, int w, int h, Runnable action, String hint) {
         boolean contains(double mx, double my) {
             return mx >= x && mx < x + w && my >= y && my < y + h;
+        }
+    }
+
+    private static final class Spark {
+        float x, y, vx, vy, life, maxLife;
+        int rgb;
+
+        Spark(float x, float y, float vx, float vy, float maxLife, int rgb) {
+            this.x = x; this.y = y; this.vx = vx; this.vy = vy;
+            this.life = 0F; this.maxLife = maxLife; this.rgb = rgb;
         }
     }
 
@@ -80,18 +120,32 @@ public class BattlePassScreen extends Screen {
         this.parent = parent;
     }
 
+    /** 服务端回传三选一火漆案卷拆封结果时触发。 */
+    public void onDossierRevealed(PassDossierRevealS2CPayload payload) {
+        if (payload == null) return;
+        this.dossierLevel = payload.level();
+        this.dossierPremium = payload.premium();
+        this.dossierWaitingServer = false;
+        this.dossierReveal = payload;
+        spawnSparks(this.width * 0.5F, this.height * 0.46F, 26, 0xF4C95D);
+        playSound(SoundEvents.AMETHYST_BLOCK_CHIME, 1.35F, 0.55F);
+    }
+
     @Override
     protected void init() {
         super.init();
-        panelW = Math.min(760, Math.max(460, this.width - 28));
-        panelH = Math.min(440, Math.max(270, this.height - 34));
+        panelW = Math.min(780, Math.max(480, this.width - 22));
+        panelH = Math.min(454, Math.max(292, this.height - 24));
         panelX = (this.width - panelW) / 2;
-        panelY = (this.height - panelH) / 2 + 8;
+        panelY = (this.height - panelH) / 2 + 6;
+
+        stageY = panelY + 32;
+        stageH = 62;
 
         contentX = panelX + 14;
-        contentY = panelY + 104;
+        contentY = panelY + 124;
         contentW = panelW - 28;
-        contentH = panelH - 144;
+        contentH = panelH - 160;
 
         BattlePassClientCache.requestSync();
         jumpToCurrentLevel();
@@ -102,12 +156,15 @@ public class BattlePassScreen extends Screen {
         int curLv = BattlePassClientCache.currentLevel();
         int visibleCols = visibleTrackCols();
         int totalCols = cfg.maxLevel + (cfg.overflow != null && cfg.overflow.enabled ? 1 : 0);
-        int targetCol = Math.max(0, curLv - 2);
-        trackScrollCol = Math.max(0, Math.min(Math.max(0, totalCols - visibleCols), targetCol));
+        trackScrollCol = Math.max(0, Math.min(Math.max(0, totalCols - visibleCols), Math.max(0, curLv - 2)));
     }
 
     private int visibleTrackCols() {
-        return Math.max(4, Math.min(7, contentW / 104));
+        return Math.max(4, Math.min(6, contentW / 112));
+    }
+
+    private boolean hasAnyModal() {
+        return confirmModalKey != null || dossierLevel > 0;
     }
 
     @Override
@@ -117,11 +174,17 @@ public class BattlePassScreen extends Screen {
 
     @Override
     public void renderBackground(GuiGraphics g, int mouseX, int mouseY, float partialTick) {
-        // 空实现：阻断原版模糊遮罩
+        // 空实现：彻底阻断原版模糊遮罩
     }
 
     @Override
     public void onClose() {
+        if (dossierLevel > 0) {
+            dossierLevel = -1;
+            dossierReveal = null;
+            dossierWaitingServer = false;
+            return;
+        }
         if (confirmModalKey != null) {
             confirmModalKey = null;
             return;
@@ -152,24 +215,25 @@ public class BattlePassScreen extends Screen {
                 cfg.title + (cfg.subtitle.isEmpty() ? "" : ("  |  " + cfg.subtitle)),
                 BattlePassClientCache.remainingWindowText());
 
-        // 右上角关闭按钮
-        int closeX = panelX + panelW - 26;
-        int closeY = panelY + 5;
-        drawMiniBtn(g, closeX, closeY, 20, 20, "X", SRETheme.SIGNAL, mouseX, mouseY, this::onClose, "关闭页面");
+        // 角落黄铜雕花装饰
+        CinemaSculptAssets.draw(g, CinemaSculptAssets.Art.PANEL_CORNER_DECO, panelX + 2, panelY + panelH - 22, 20, 20, 0x88E5C068);
+        CinemaSculptAssets.draw(g, CinemaSculptAssets.Art.PANEL_CORNER_DECO, panelX + panelW - 22, panelY + panelH - 22, 20, 20, 0x88E5C068, true);
 
-        // 顶部状态条（等级、进度轨、曜金券、解锁进阶、管理员入口）
-        renderTopStatusBar(g, cfg, state, voucher, accent, mouseX, mouseY);
+        drawMiniBtn(g, panelX + panelW - 26, panelY + 5, 20, 20, "X", SRETheme.SIGNAL, mouseX, mouseY, this::onClose, "关闭页面");
 
-        // 页签栏
+        // 1. 顶部动态星海午夜特快 5 节车厢舞台
+        renderMidnightExpressStage(g, cfg, state, voucher, accent, mouseX, mouseY);
+
+        // 2. 页签导航
         renderTabBar(g, cfg, state, accent, mouseX, mouseY);
 
-        // 主内容区
+        // 3. 主内容
         if (!global.enabled) {
             g.drawCenteredString(font, "服务器当前已暂停赛季通行证系统", panelX + panelW / 2, contentY + contentH / 2 - 6, SRETheme.MUTED);
         } else {
             switch (activeTab) {
                 case TAB_TRACK -> renderTrackTab(g, cfg, state, accent, mouseX, mouseY);
-                case TAB_QUESTS -> renderQuestsTab(g, cfg, state, accent, mouseX, mouseY);
+                case TAB_QUESTS -> renderQuestsAndPactTab(g, cfg, global, state, accent, mouseX, mouseY);
                 case TAB_SHOP -> renderShopTab(g, cfg, state, voucher, accent, mouseX, mouseY);
                 case TAB_RULES -> renderRulesTab(g, cfg, global, state, voucher, accent);
                 default -> {
@@ -177,11 +241,16 @@ public class BattlePassScreen extends Screen {
             }
         }
 
-        // 底部栏
+        // 4. 底部操作栏
         renderFooterBar(g, cfg, state, accent, mouseX, mouseY);
 
-        // 确认弹层（抬高 Z 轴防 ModernUI 穿字）
-        if (confirmModalKey != null) {
+        // 5. 检票钳咬口特效 & 火花粒子
+        renderPunchFxAndSparks(g);
+
+        // 6. 弹层（高 Z 轴隔离防 ModernUI 穿字）
+        if (dossierLevel > 0) {
+            renderDossierModal(g, cfg, state, accent, mouseX, mouseY);
+        } else if (confirmModalKey != null) {
             renderConfirmModal(g, cfg, state, voucher, accent, mouseX, mouseY);
         }
 
@@ -189,112 +258,176 @@ public class BattlePassScreen extends Screen {
     }
 
     // =========================================================================
-    // 顶部状态条 & 页签栏
+    // 顶部动态星海午夜特快舞台（5 节 Skija 车厢逐段亮灯 + 航线道岔色轨）
     // =========================================================================
 
-    private void renderTopStatusBar(GuiGraphics g, BattlePassSeasonConfig cfg,
-                                    BattlePassPlayerState state, GildedVoucherState voucher,
-                                    int accent, int mx, int my) {
-        int y = panelY + 36;
-        int x = contentX;
+    private void renderMidnightExpressStage(GuiGraphics g, BattlePassSeasonConfig cfg,
+                                            BattlePassPlayerState state, GildedVoucherState voucher,
+                                            int accent, int mx, int my) {
+        int sx = contentX;
+        int sy = stageY;
+        int sw = contentW;
+        int sh = stageH;
+        float t = CinemaUiBridge.continuousSeconds();
+        boolean motion = CinemaUiBridge.motionEnabled();
 
+        // 午夜星幕渐变背景
+        UiSurface.card(g, sx, sy, sw, sh, 0xEE0B0A14, 0x995B4828, UiSurface.RADIUS_ROW);
+        g.enableScissor(sx + 1, sy + 1, sx + sw - 1, sy + sh - 1);
+        try {
+            // 流动星尘与高架铁轨光带
+            BufferBuilder q = CinemaUiBridge.beginQuads(g);
+            Matrix4f m = g.pose().last().pose();
+            CinemaUiBridge.putVGradient(q, m, sx + 1, sy + 1, sx + sw - 1, sy + sh - 1, 0xFF0A0D1E, 0xFF171122);
+            for (int i = 0; i < 24; i++) {
+                float speed = 10.0F + (i % 4) * 7.0F;
+                float px = sx + (((i * 67.0F) - (motion ? t * speed : 0.0F)) % sw + sw) % sw;
+                float py = sy + 5.0F + ((i * 23) % (sh - 26));
+                float tw = motion ? (0.45F + 0.55F * Mth.sin(t * 2.4F + i)) : 0.8F;
+                int starCol = SRETheme.withAlpha((i % 3 == 0) ? 0xFFFFE5A0 : 0xFFB8D4FF, tw * 0.72F);
+                CinemaUiBridge.putRect(q, m, px, py, px + 1.6F, py + 1.6F, starCol);
+            }
+            // 高架黄铜轨道与流动枕木
+            int railY = sy + sh - 14;
+            CinemaUiBridge.putRect(q, m, sx + 4, railY, sx + sw - 4, railY + 2, 0xAA9A7836);
+            float sleeperShift = motion ? ((t * 44.0F) % 14.0F) : 0.0F;
+            for (float rx = sx + 4 - sleeperShift; rx < sx + sw - 4; rx += 14.0F) {
+                CinemaUiBridge.putRect(q, m, rx, railY + 2, rx + 5.0F, railY + 4, 0x775E4925);
+            }
+            CinemaUiBridge.finishBatch(q, false);
+
+            // 5 节 Skija 黄金特快车厢（每满 10 级点亮 1 节，点击直接跳到该车段）
+            int curLv = cfg.levelForTotalXp(state.totalSeasonXp);
+            int trainW = Math.min(340, sw - 220);
+            if (trainW >= 180) {
+                int carGap = 2;
+                int carW = (trainW - carGap * 4) / 5;
+                int carH = 24;
+                int trainX = sx + 96;
+                int baseCarY = sy + sh - 38;
+
+                // 车头暖金前照灯径向光束
+                CinemaUiBridge.fillRadialGlow(g, trainX + trainW + 18, baseCarY + 13, 44, 15,
+                        0x55FFE08A, 0x00FFE08A, true);
+
+                for (int c = 0; c < 5; c++) {
+                    final int segIdx = c;
+                    int cx = trainX + c * (carW + carGap);
+                    float bob = motion ? Mth.sin(t * 4.5F + c * 0.75F) * 0.9F : 0.0F;
+                    int cy = Math.round(baseCarY + bob);
+                    int segStartLv = c * 10 + 1;
+                    boolean lit = curLv >= segStartLv;
+                    String branch = state.branchForSegment(c);
+                    int branchCol = BattlePassSeasonConfig.branchColor(branch);
+
+                    int tint = lit ? 0xFFFFFFFF : 0x66706A82;
+                    CinemaUiBridge.drawSprite(g, CARRIAGE_SPRITES[c], cx, cy, carW, carH, tint);
+
+                    // 车厢下方道岔色航线段
+                    int segBarColor = lit ? branchCol : 0x44504A60;
+                    g.fill(cx + 2, railY - 1, cx + carW - 2, railY + 2, segBarColor);
+
+                    boolean hov = !hasAnyModal() && mx >= cx && mx < cx + carW && my >= cy && my < railY + 6;
+                    if (hov) {
+                        g.renderOutline(cx - 1, cy - 1, carW + 2, carH + 2, 0xCCFFE599);
+                        hoverFooterHint = "点击跳转 " + cfg.getSegmentBranch(c).carriageName
+                                + " · 当前道岔：" + BattlePassSeasonConfig.branchChineseName(branch);
+                    }
+                    if (!hasAnyModal()) {
+                        hitBoxes.add(new HitBox(cx, cy, carW, carH + 10, () -> {
+                            playClick();
+                            activeTab = TAB_TRACK;
+                            int maxS = Math.max(0, cfg.maxLevel + (cfg.overflow.enabled ? 1 : 0) - visibleTrackCols());
+                            trackScrollCol = Math.max(0, Math.min(maxS, segIdx * 10));
+                        }, ""));
+                    }
+                }
+            }
+        } finally {
+            g.disableScissor();
+        }
+
+        // 左侧等级印章（压在舞台左侧）
         int curLv = cfg.levelForTotalXp(state.totalSeasonXp);
         boolean isMax = curLv >= cfg.maxLevel;
         int stepCur = cfg.xpIntoCurrentStep(state.totalSeasonXp);
         int stepMax = cfg.xpStepDenominator(state.totalSeasonXp);
 
-        // 等级徽章
-        int badgeW = 86;
-        UiSurface.card(g, x, y, badgeW, 34, SRETheme.OBSIDIAN_DEEP, accent, UiSurface.RADIUS_ROW);
-        String lvText = isMax ? ("Lv." + curLv + " MAX") : ("Lv." + curLv + " / " + cfg.maxLevel);
-        g.drawCenteredString(font, lvText, x + badgeW / 2, y + 6, accent);
-        String trackTag = state.premiumUnlocked ? "头等进阶轨" : "免费基础轨";
-        g.drawCenteredString(font, trackTag, x + badgeW / 2, y + 19,
-                state.premiumUnlocked ? 0xFFF4C95D : SRETheme.MUTED);
+        UiSurface.card(g, sx + 6, sy + 6, 84, sh - 12, 0xEE181322, accent, UiSurface.RADIUS_ROW);
+        g.drawCenteredString(font, isMax ? ("Lv." + curLv + " MAX") : ("Lv." + curLv + "/" + cfg.maxLevel),
+                sx + 48, sy + 12, accent);
+        UiSurface.progressRail(g, sx + 12, sy + 26, 72, 6, stepCur / (float) Math.max(1, stepMax), accent);
+        g.drawCenteredString(font, stepCur + "/" + stepMax, sx + 48, sy + 36, SRETheme.MUTED);
 
-        // 右侧操作区：OP 编辑按钮 + 进阶解锁/状态 + 曜金券胶囊
-        int rightCursor = panelX + panelW - 14;
+        // 右侧操作簇：曜金券余额 + 进阶轨状态 + OP 赛季编辑
+        int rightX = sx + sw - 6;
         boolean isOp = minecraft != null && minecraft.player != null && minecraft.player.hasPermissions(2);
         if (isOp) {
-            int opW = 68;
-            rightCursor -= opW;
-            drawActionBtn(g, rightCursor, y + 6, opW, 22, "赛季编辑", 0xFF7CAEE8, true, mx, my,
-                    () -> {
-                        playClick();
-                        BattlePassClientCache.openAdminEditor();
-                    }, "打开管理员全功能赛季编辑器");
-            rightCursor -= 6;
+            rightX -= 64;
+            drawActionBtn(g, rightX, sy + 8, 64, 20, "赛季编辑", 0xFF7CAEE8, true, mx, my, () -> {
+                playClick();
+                BattlePassClientCache.openAdminEditor();
+            }, "打开零代码图标货架与全功能管理员编辑器");
+            rightX -= 5;
         }
-
-        // 进阶轨解锁按钮 / 已解锁标识
-        int premW = state.premiumUnlocked ? 84 : 114;
-        rightCursor -= premW;
+        int premW = state.premiumUnlocked ? 76 : 108;
+        rightX -= premW;
         if (state.premiumUnlocked) {
-            UiSurface.card(g, rightCursor, y + 6, premW, 22, 0xCC241C10, 0xFFF4C95D, UiSurface.RADIUS_ROW);
-            g.drawCenteredString(font, "进阶轨已开通", rightCursor + premW / 2, y + 13, 0xFFF4C95D);
+            UiSurface.card(g, rightX, sy + 8, premW, 20, 0xEE261C0E, 0xFFF4C95D, UiSurface.RADIUS_ROW);
+            g.drawCenteredString(font, "头等进阶轨", rightX + premW / 2, sy + 14, 0xFFF4C95D);
         } else {
-            String buyLabel = "解锁进阶 (" + cfg.premiumPriceVouchers + "券)";
-            drawActionBtn(g, rightCursor, y + 6, premW, 22, buyLabel, 0xFFF4C95D, true, mx, my,
-                    () -> {
+            drawActionBtn(g, rightX, sy + 8, premW, 20, "解锁进阶(" + cfg.premiumPriceVouchers + "券)",
+                    0xFFF4C95D, true, mx, my, () -> {
                         playClick();
                         confirmModalKey = "premium";
-                    }, "花费曜金券解锁本赛季进阶轨，可补领此前所有进阶奖励");
+                    }, "花费曜金券开通进阶轨，立即可补领全部已达等级的进阶奖励");
         }
-        rightCursor -= 6;
-
-        // 曜金券余额胶囊
-        String voucherText = "曜金券: " + voucher.balance;
-        int vW = Math.max(82, font.width(voucherText) + 18);
-        rightCursor -= vW;
-        UiSurface.card(g, rightCursor, y + 6, vW, 22, 0xDD1A150E, 0xFFF4C95D, UiSurface.RADIUS_ROW);
-        g.drawCenteredString(font, voucherText, rightCursor + vW / 2, y + 13, 0xFFF4C95D);
-
-        // 中间经验条
-        int barX = x + badgeW + 10;
-        int barW = Math.max(70, rightCursor - barX - 10);
-        String expLabel = isMax
-                ? ("满级循环进度 " + stepCur + " / " + stepMax + " XP  (已获 "
-                + cfg.overflowEarnedForTotalXp(state.totalSeasonXp) + " 轮)")
-                : ("升级经验 " + stepCur + " / " + stepMax + " XP  (总计 " + state.totalSeasonXp + ")");
-        g.drawString(font, font.plainSubstrByWidth(expLabel, barW), barX, y + 5, SRETheme.IVORY, false);
-        float ratio = stepCur / (float) Math.max(1, stepMax);
-        UiSurface.progressRail(g, barX, y + 19, barW, 9, ratio, accent);
+        // 曜金券胶囊置于右下方，绝不遮挡车厢
+        String vTxt = "曜金券 " + voucher.balance;
+        int vW = Math.max(96, font.width(vTxt) + 28);
+        int vx = sx + sw - vW - 6;
+        int vy = sy + 33;
+        UiSurface.card(g, vx, vy, vW, 21, 0xEE1A140C, 0xFFF4C95D, UiSurface.RADIUS_ROW);
+        PassRewardIconRenderer.drawIcon(g, font, PassReward.voucher(1), vx + 4, vy + 2, 16, false);
+        g.drawString(font, vTxt, vx + 24, vy + 7, 0xFFF4C95D, false);
     }
 
     private void renderTabBar(GuiGraphics g, BattlePassSeasonConfig cfg,
                               BattlePassPlayerState state, int accent, int mx, int my) {
-        int y = panelY + 76;
+        int y = stageY + stageH + 4;
         int claimable = state.countClaimable(cfg);
-        boolean weeklyReady = state.canClaimWeeklyMilestone(cfg);
+        boolean pactReady = !state.hasActivePact()
+                && (BattlePassClientCache.global().dailyPactLimit == 0
+                || state.pactsUsedToday < BattlePassClientCache.global().dailyPactLimit);
         String[] labels = {
-                claimable > 0 ? ("赛季轨程 (" + claimable + ")") : "赛季轨程",
-                weeklyReady ? "通行证任务 (可领礼)" : "通行证任务",
+                claimable > 0 ? ("星轨车票 (" + claimable + "可领)") : "星轨车票",
+                pactReady ? "悬疑案卷与密约 (可签)" : "悬疑案卷与密约",
                 "赛季兑换阁",
                 "规则与限额"
         };
         int gap = 6;
-        int tabW = Math.min(132, (contentW - gap * 3) / 4);
+        int tabW = Math.min(148, (contentW - gap * 3) / 4);
         for (int i = 0; i < labels.length; i++) {
             final int idx = i;
             int tx = contentX + i * (tabW + gap);
             boolean active = activeTab == i;
-            boolean hov = confirmModalKey == null && mx >= tx && mx < tx + tabW && my >= y && my < y + 22;
-            UiSurface.controlCard(g, tx, y, tabW, 22, hov ? 0.9F : 0.0F, active, true,
+            boolean hov = !hasAnyModal() && mx >= tx && mx < tx + tabW && my >= y && my < y + 21;
+            UiSurface.controlCard(g, tx, y, tabW, 21, hov ? 0.9F : 0.0F, active, true,
                     active ? accent : SRETheme.BORDER, 1.0F);
             g.drawCenteredString(font, labels[i], tx + tabW / 2, y + 7,
                     active ? 0xFFFFF4CC : (hov ? SRETheme.IVORY : SRETheme.MUTED));
-            if (confirmModalKey == null) {
-                hitBoxes.add(new HitBox(tx, y, tabW, 22, () -> {
+            if (!hasAnyModal()) {
+                hitBoxes.add(new HitBox(tx, y, tabW, 21, () -> {
                     playClick();
                     activeTab = idx;
                 }, ""));
             }
         }
-        UiSurface.brassRailDivider(g, contentX, y + 25, contentW, accent, 0.55F);
+        UiSurface.brassRailDivider(g, contentX, y + 24, contentW, accent, 0.55F);
     }
 
     // =========================================================================
-    // Tab 1 · 赛季轨程（双轨横向卷轴）
+    // Tab 1 · 星轨车票（黄铜道岔抉择条 + 实体打孔火漆车票双轨）
     // =========================================================================
 
     private void renderTrackTab(GuiGraphics g, BattlePassSeasonConfig cfg,
@@ -305,30 +438,35 @@ public class BattlePassScreen extends Screen {
         int maxScroll = Math.max(0, totalCols - visibleCols);
         trackScrollCol = Math.max(0, Math.min(maxScroll, trackScrollCol));
 
-        int leftLabelW = 54;
+        // 顶部：当前浏览车段的「黄铜道岔抉择条」
+        int focusSeg = BattlePassSeasonConfig.segmentOfLevel(Math.min(cfg.maxLevel, trackScrollCol + 1));
+        renderSegmentBranchBar(g, cfg, state, focusSeg, contentX, contentY, contentW, 28, mx, my);
+
+        int gridTop = contentY + 34;
+        int gridH = contentH - 34;
+        int leftLabelW = 48;
         int areaX = contentX + leftLabelW + 6;
         int areaW = contentW - leftLabelW - 6;
         int gap = 6;
         int colW = (areaW - gap * (visibleCols - 1)) / visibleCols;
 
-        int headerY = contentY + 2;
-        int freeY = contentY + 28;
-        int rowH = Math.max(76, (contentH - 36) / 2);
-        int premY = freeY + rowH + 8;
+        int headerY = gridTop;
+        int freeY = gridTop + 22;
+        int rowH = Math.max(76, (gridH - 28) / 2);
+        int premY = freeY + rowH + 6;
 
-        // 左侧轨道标识牌
-        UiSurface.card(g, contentX, freeY, leftLabelW, rowH, 0xCC15121F, SRETheme.BORDER, UiSurface.RADIUS_ROW);
-        g.drawCenteredString(font, "免费轨", contentX + leftLabelW / 2, freeY + rowH / 2 - 10, SRETheme.IVORY);
-        g.drawCenteredString(font, "普通车厢", contentX + leftLabelW / 2, freeY + rowH / 2 + 2, SRETheme.MUTED);
+        // 左侧轨道铭牌
+        UiSurface.card(g, contentX, freeY, leftLabelW, rowH, 0xCC14111E, SRETheme.BORDER, UiSurface.RADIUS_ROW);
+        g.drawCenteredString(font, "免费", contentX + leftLabelW / 2, freeY + rowH / 2 - 9, SRETheme.IVORY);
+        g.drawCenteredString(font, "车票", contentX + leftLabelW / 2, freeY + rowH / 2 + 3, SRETheme.MUTED);
 
-        UiSurface.card(g, contentX, premY, leftLabelW, rowH, 0xCC211810, 0xFFF4C95D, UiSurface.RADIUS_ROW);
-        g.drawCenteredString(font, "进阶轨", contentX + leftLabelW / 2, premY + rowH / 2 - 10, 0xFFF4C95D);
-        g.drawCenteredString(font, state.premiumUnlocked ? "已开通" : "待解锁",
-                contentX + leftLabelW / 2, premY + rowH / 2 + 2,
+        UiSurface.card(g, contentX, premY, leftLabelW, rowH, 0xCC21180E, 0xFFF4C95D, UiSurface.RADIUS_ROW);
+        g.drawCenteredString(font, "进阶", contentX + leftLabelW / 2, premY + rowH / 2 - 9, 0xFFF4C95D);
+        g.drawCenteredString(font, state.premiumUnlocked ? "已开" : "待锁",
+                contentX + leftLabelW / 2, premY + rowH / 2 + 3,
                 state.premiumUnlocked ? SRETheme.GREEN : 0xFFE3A84B);
 
-        // 顶部连接线
-        g.fill(areaX, headerY + 11, areaX + areaW, headerY + 13, 0x668A7340);
+        g.fill(areaX, headerY + 9, areaX + areaW, headerY + 11, 0x668A7340);
 
         int curLv = cfg.levelForTotalXp(state.totalSeasonXp);
         int ovEarned = cfg.overflowEarnedForTotalXp(state.totalSeasonXp);
@@ -343,235 +481,300 @@ public class BattlePassScreen extends Screen {
                 BattlePassSeasonConfig.TierConfig tier = cfg.getTier(lv);
                 boolean reached = lv <= curLv;
                 boolean milestone = tier != null && tier.milestone;
+                boolean dossier = tier != null && tier.sealedDossier;
+                int segCol = BattlePassSeasonConfig.branchColor(state.branchForSegment(BattlePassSeasonConfig.segmentOfLevel(lv)));
 
-                // 等级头节点
-                int headBg = reached ? (milestone ? 0xEE3C2C10 : 0xDD272014) : 0xCC12101B;
-                int headBorder = reached ? (milestone ? 0xFFFFD86B : accent) : SRETheme.BORDER;
-                UiSurface.card(g, cx, headerY, colW, 22, headBg, headBorder, UiSurface.RADIUS_ROW);
-                g.drawCenteredString(font, (milestone ? "里程 Lv." : "Lv.") + lv,
-                        cx + colW / 2, headerY + 7, reached ? 0xFFFFF4CC : SRETheme.MUTED);
+                int headBg = reached ? (dossier ? 0xEE3C181C : (milestone ? 0xEE3B2B0F : 0xDD251E14)) : 0xCC12101B;
+                int headBorder = reached ? (dossier ? 0xFFE05A5A : segCol) : SRETheme.BORDER;
+                UiSurface.card(g, cx, headerY, colW, 18, headBg, headBorder, UiSurface.RADIUS_ROW);
+                String lvTitle = dossier ? ("案卷 Lv." + lv) : ("Lv." + lv);
+                g.drawCenteredString(font, lvTitle, cx + colW / 2, headerY + 5,
+                        reached ? (dossier ? 0xFFFFD4D4 : 0xFFFFF4CC) : SRETheme.MUTED);
 
-                // 免费轨槽位
                 List<PassReward> freeRewards = tier == null ? List.of() : tier.free;
                 boolean freeClaimed = state.claimedFreeLevels.contains(lv);
                 boolean freeCanClaim = reached && !freeClaimed && !freeRewards.isEmpty();
-                renderRewardSlot(g, cx, freeY, colW, rowH, freeRewards,
-                        reached, freeClaimed, freeCanClaim, false, milestone, mx, my,
-                        () -> {
-                            playClick();
-                            BattlePassClientCache.claimFree(lv);
-                            LobbyLiveSyncBus.notifyAction("battle_pass", "已领取 Lv." + lv + " 免费轨奖励", accent);
+                renderTicketCardSlot(g, cx, freeY, colW, rowH, freeRewards,
+                        reached, freeClaimed, freeCanClaim, false, dossier, mx, my, () -> {
+                            if (dossier) {
+                                playClick();
+                                openDossierModal(lv, false);
+                            } else {
+                                triggerPunchFx(cx + colW * 0.5F, freeY + rowH * 0.5F, 0xF4C95D);
+                                BattlePassClientCache.claimFree(lv);
+                                LobbyLiveSyncBus.notifyAction("battle_pass", "已检票领取 Lv." + lv + " 免费车票", accent);
+                            }
                         });
 
-                // 进阶轨槽位
                 List<PassReward> premRewards = tier == null ? List.of() : tier.premium;
                 boolean premClaimed = state.claimedPremiumLevels.contains(lv);
                 boolean premLocked = !state.premiumUnlocked;
                 boolean premCanClaim = reached && !premLocked && !premClaimed && !premRewards.isEmpty();
-                renderRewardSlot(g, cx, premY, colW, rowH, premRewards,
-                        reached, premClaimed, premCanClaim, premLocked, milestone, mx, my,
-                        () -> {
-                            playClick();
+                renderTicketCardSlot(g, cx, premY, colW, rowH, premRewards,
+                        reached, premClaimed, premCanClaim, premLocked, dossier, mx, my, () -> {
                             if (premLocked) {
+                                playClick();
                                 confirmModalKey = "premium";
+                            } else if (dossier) {
+                                playClick();
+                                openDossierModal(lv, true);
                             } else {
+                                triggerPunchFx(cx + colW * 0.5F, premY + rowH * 0.5F, 0xFFD86B);
                                 BattlePassClientCache.claimPremium(lv);
-                                LobbyLiveSyncBus.notifyAction("battle_pass", "已领取 Lv." + lv + " 进阶轨奖励", 0xFFF4C95D);
+                                LobbyLiveSyncBus.notifyAction("battle_pass", "已检票领取 Lv." + lv + " 进阶车票", 0xFFF4C95D);
                             }
                         });
             } else {
-                // 满级循环里程专属列
-                UiSurface.card(g, cx, headerY, colW, 22, 0xEE33230E, 0xFFF4C95D, UiSurface.RADIUS_ROW);
-                g.drawCenteredString(font, "满级循环", cx + colW / 2, headerY + 7, 0xFFF4C95D);
-
-                int nextRound = state.overflowClaimedCount + 1;
-                boolean canClaimOv = ovEarned > state.overflowClaimedCount;
-                int fullH = rowH * 2 + 8;
-                boolean hov = confirmModalKey == null && mx >= cx && mx < cx + colW && my >= freeY && my < freeY + fullH;
-                UiSurface.card(g, cx, freeY, colW, fullH,
-                        canClaimOv ? 0xDD2A2010 : 0xCC15121F,
-                        canClaimOv ? (hov ? 0xFFFFE599 : 0xFFF4C95D) : SRETheme.BORDER,
-                        UiSurface.RADIUS_ROW);
-
-                g.drawCenteredString(font, "循环补给包", cx + colW / 2, freeY + 12, 0xFFF4C95D);
-                String roundStat = "已领 " + state.overflowClaimedCount + " / 已获 " + ovEarned
-                        + (cfg.overflow.maxClaims > 0 ? (" (限" + cfg.overflow.maxClaims + ")") : "");
-                g.drawCenteredString(font, font.plainSubstrByWidth(roundStat, colW - 8),
-                        cx + colW / 2, freeY + 28, SRETheme.IVORY);
-                g.drawCenteredString(font, "每 +" + cfg.overflow.xpStep + " XP",
-                        cx + colW / 2, freeY + 42, SRETheme.MUTED);
-
-                List<PassReward> preview = cfg.rewardsForOverflowRound(nextRound);
-                int py = freeY + 60;
-                for (int rIdx = 0; rIdx < Math.min(4, preview.size()); rIdx++) {
-                    PassReward r = preview.get(rIdx);
-                    g.drawCenteredString(font, font.plainSubstrByWidth(r.label(), colW - 10),
-                            cx + colW / 2, py, r.accentColor());
-                    py += 13;
-                }
-                if (!cfg.overflow.everyFifthBonusRewards.isEmpty()) {
-                    g.drawCenteredString(font, "逢5轮额外追赠", cx + colW / 2, freeY + fullH - 36, 0xFF6CD6A4);
-                }
-                String btnText = canClaimOv ? ("领取第" + nextRound + "轮") : "满级后解锁";
-                int statusBg = canClaimOv ? 0xFFD4A438 : 0x55302B3D;
-                g.fill(cx + 6, freeY + fullH - 22, cx + colW - 6, freeY + fullH - 6, statusBg);
-                g.drawCenteredString(font, btnText, cx + colW / 2, freeY + fullH - 18,
-                        canClaimOv ? 0xFF140F18 : SRETheme.MUTED);
-
-                if (confirmModalKey == null && canClaimOv) {
-                    hitBoxes.add(new HitBox(cx, freeY, colW, fullH, () -> {
-                        playClick();
-                        BattlePassClientCache.claimOverflow();
-                    }, "点击领取第 " + nextRound + " 轮满级循环补给包"));
-                }
+                renderOverflowColumn(g, cfg, state, ovEarned, cx, headerY, freeY, colW, rowH * 2 + 6, mx, my);
             }
         }
     }
 
-    private void renderRewardSlot(GuiGraphics g, int x, int y, int w, int h,
-                                  List<PassReward> rewards, boolean reached,
-                                  boolean claimed, boolean canClaim, boolean lockedPremium,
-                                  boolean milestone, int mx, int my, Runnable onClick) {
-        boolean hov = confirmModalKey == null && mx >= x && mx < x + w && my >= y && my < y + h;
-        int bg = claimed ? 0xBB101714 : (canClaim ? 0xDD282012 : (lockedPremium ? 0xBB15121B : 0xCC161321));
-        int border = canClaim ? (hov ? 0xFFFFE596 : 0xFFF4C95D)
-                : (claimed ? 0x9949A878 : (milestone ? 0xAA8E7334 : SRETheme.BORDER));
-        UiSurface.card(g, x, y, w, h, bg, border, UiSurface.RADIUS_ROW);
+    /** 渲染当前车段的「黄铜道岔抉择条」：可切换三条铁轨，并领取该车段支线礼。 */
+    private void renderSegmentBranchBar(GuiGraphics g, BattlePassSeasonConfig cfg,
+                                        BattlePassPlayerState state, int segIdx,
+                                        int x, int y, int w, int h, int mx, int my) {
+        BattlePassSeasonConfig.SegmentBranchConfig segCfg = cfg.getSegmentBranch(segIdx);
+        String chosen = state.branchForSegment(segIdx);
+        boolean claimed = state.claimedSegmentBranches.contains(segIdx);
+        boolean canClaim = state.canClaimSegmentBranch(cfg, segIdx);
+        int unlockLv = Math.min(cfg.maxLevel, segIdx * 10 + 5);
+
+        UiSurface.card(g, x, y, w, h, 0xDD15121F,
+                chosen.isEmpty() ? SRETheme.GOLD : BattlePassSeasonConfig.branchColor(chosen), UiSurface.RADIUS_ROW);
+        g.drawString(font, segCfg.carriageName, x + 8, y + 10, 0xFFFFF4CC, false);
+
+        int bx = x + Math.min(138, font.width(segCfg.carriageName) + 18);
+        for (String br : BattlePassSeasonConfig.ALL_BRANCHES) {
+            boolean isSel = br.equals(chosen);
+            int brCol = BattlePassSeasonConfig.branchColor(br);
+            String label = (isSel ? "[已选]" : "") + BattlePassSeasonConfig.branchChineseName(br);
+            int bw = Math.max(66, font.width(label) + 12);
+            boolean enabled = !claimed;
+            drawActionBtn(g, bx, y + 4, bw, 20, label, isSel ? brCol : SRETheme.BORDER, enabled, mx, my, () -> {
+                playClick();
+                BattlePassClientCache.selectBranch(segIdx, br);
+            }, BattlePassSeasonConfig.branchChineseName(br) + "：" + BattlePassSeasonConfig.branchDesc(br));
+            bx += bw + 4;
+        }
+
+        // 右侧展示选中支线的奖励图标 + 领取按钮
+        List<PassReward> brRewards = segCfg.rewardsForBranch(chosen);
+        int claimW = 86;
+        int claimX = x + w - claimW - 6;
+        String claimLabel = claimed ? "支线已领" : (canClaim ? "领支线礼" : (chosen.isEmpty() ? "先扳道岔" : ("Lv." + unlockLv + "可领")));
+        drawActionBtn(g, claimX, y + 4, claimW, 20, claimLabel,
+                canClaim ? BattlePassSeasonConfig.branchColor(chosen) : SRETheme.BORDER, canClaim, mx, my, () -> {
+                    triggerPunchFx(claimX + claimW * 0.5F, y + 14.0F, BattlePassSeasonConfig.branchColor(chosen) & 0xFFFFFF);
+                    BattlePassClientCache.claimBranch(segIdx);
+                }, "达到 Lv." + unlockLv + " 可领取所选道岔的专属车段补给");
+
+        int iconX = claimX - 24;
+        for (int i = brRewards.size() - 1; i >= 0 && iconX > bx + 4; i--) {
+            PassRewardIconRenderer.drawIcon(g, font, brRewards.get(i), iconX, y + 4, 20, true);
+            iconX -= 22;
+        }
+    }
+
+    /** 实体硬卡车票槽位（未领为完整车票+脉动火漆，已领为月牙打孔车票，正中绘制真实物品图标）。 */
+    private void renderTicketCardSlot(GuiGraphics g, int x, int y, int w, int h,
+                                      List<PassReward> rewards, boolean reached,
+                                      boolean claimed, boolean canClaim, boolean lockedPremium,
+                                      boolean isDossier, int mx, int my, Runnable onClick) {
+        boolean hov = !hasAnyModal() && mx >= x && mx < x + w && my >= y && my < y + h;
+        CinemaSculptAssets.Art ticketArt = claimed
+                ? CinemaSculptAssets.Art.TICKET_CARD_PUNCHED
+                : CinemaSculptAssets.Art.TICKET_CARD;
+        int ticketTint = claimed ? 0xAA88B89A
+                : (canClaim ? (hov ? 0xFFFFFFFF : 0xFFEFE3C2)
+                : (lockedPremium ? 0x88998878 : 0xBB968CA8));
+
+        if (!CinemaSculptAssets.draw(g, ticketArt, x, y, w, h, ticketTint)) {
+            UiSurface.card(g, x, y, w, h, 0xCC161321, canClaim ? 0xFFF4C95D : SRETheme.BORDER, UiSurface.RADIUS_ROW);
+        }
+        if (hov && (canClaim || lockedPremium)) {
+            g.renderOutline(x, y, w, h, isDossier ? 0xFFE05A5A : 0xFFFFE599);
+        }
 
         if (rewards.isEmpty()) {
             g.drawCenteredString(font, "-", x + w / 2, y + h / 2 - 4, SRETheme.MUTED);
             return;
         }
 
-        // 顶部主奖励色条
-        int leadColor = rewards.get(0).accentColor();
-        g.fill(x + 2, y + 2, x + w - 2, y + 4, lockedPremium ? SRETheme.withAlpha(leadColor, 0.45F) : leadColor);
-
-        // 展示最多 3 行奖励
-        int textY = y + 10;
-        int maxLines = Math.max(1, (h - 32) / 12);
-        for (int i = 0; i < Math.min(maxLines, rewards.size()); i++) {
-            PassReward r = rewards.get(i);
-            String line = font.plainSubstrByWidth(r.label(), w - 10);
-            int color = claimed ? SRETheme.MUTED : (lockedPremium ? SRETheme.withAlpha(r.accentColor(), 0.72F) : r.accentColor());
-            g.drawCenteredString(font, line, x + w / 2, textY, color);
-            textY += 12;
-        }
-        if (rewards.size() > maxLines) {
-            g.drawCenteredString(font, "+" + (rewards.size() - maxLines) + " 项", x + w / 2, textY, SRETheme.MUTED);
+        // 正中绘制 1~2 个真实物品图标
+        int showCount = Math.min(2, rewards.size());
+        int iconSize = showCount == 1 ? 24 : 20;
+        int totalIconW = showCount * iconSize + (showCount - 1) * 6;
+        int ix = x + (w - totalIconW) / 2;
+        int iy = y + 10;
+        for (int i = 0; i < showCount; i++) {
+            PassRewardIconRenderer.drawIcon(g, font, rewards.get(i), ix + i * (iconSize + 6), iy, iconSize, true);
         }
 
-        // 底部状态条
-        int footY = y + h - 18;
+        // 主奖励中文友好名
+        String leadName = PassRewardIconRenderer.friendlyName(rewards.get(0), null);
+        if (rewards.size() > 1) leadName = leadName + " 等" + rewards.size() + "项";
+        g.drawCenteredString(font, font.plainSubstrByWidth(leadName, w - 12),
+                x + w / 2, y + h - 30, claimed ? 0xFF9AB8A6 : 0xFF2B2016);
+
+        // 底部状态标签
         String statusText;
-        int statusBg;
-        int statusFg;
+        int statusBg, statusFg;
         if (claimed) {
-            statusText = "已领取";
-            statusBg = 0x55296B4A;
-            statusFg = 0xFF8BE5B5;
+            statusText = "已检票";
+            statusBg = 0xCC245E42;
+            statusFg = 0xFFD9FFE8;
         } else if (lockedPremium) {
             statusText = reached ? "解锁可领" : "进阶专属";
-            statusBg = 0x663B2C16;
-            statusFg = 0xFFD9B266;
+            statusBg = 0xCC3B2B14;
+            statusFg = 0xFFF4D488;
         } else if (canClaim) {
-            statusText = "点击领取";
-            statusBg = hov ? 0xFFF4C95D : 0xFFD4A438;
-            statusFg = 0xFF140F18;
+            statusText = isDossier ? "破蜡三选一" : "检票领取";
+            statusBg = isDossier ? 0xDD9E2634 : 0xDDC99228;
+            statusFg = 0xFFFFFFFF;
         } else {
-            statusText = "未达成";
-            statusBg = 0x44262233;
-            statusFg = SRETheme.MUTED;
+            statusText = isDossier ? "密室案卷" : "未抵达";
+            statusBg = 0x99242030;
+            statusFg = 0xFFD8D0E0;
         }
-        g.fill(x + 5, footY, x + w - 5, footY + 13, statusBg);
-        g.drawCenteredString(font, statusText, x + w / 2, footY + 3, statusFg);
+        g.fill(x + 7, y + h - 18, x + w - 7, y + h - 5, statusBg);
+        g.drawCenteredString(font, statusText, x + w / 2, y + h - 15, statusFg);
 
-        StringBuilder fullDesc = new StringBuilder();
+        // 右上角脉动滴蜡火漆印（可领态 / 密室案卷站）
+        if (!claimed && (canClaim || isDossier)) {
+            float pulse = CinemaUiBridge.motionEnabled()
+                    ? (0.85F + 0.15F * Mth.sin(CinemaUiBridge.continuousSeconds() * 5.0F + x)) : 1.0F;
+            CinemaSculptAssets.Art seal = isDossier
+                    ? CinemaSculptAssets.Art.WAX_SEAL_CRIMSON
+                    : CinemaSculptAssets.Art.WAX_SEAL_GOLD;
+            int sealSize = Math.round(18 * pulse);
+            CinemaSculptAssets.draw(g, seal, x + w - sealSize - 3, y + 3, sealSize, sealSize,
+                    canClaim ? 0xFFFFFFFF : 0x88CCCCCC);
+        }
+
+        StringBuilder desc = new StringBuilder();
         for (PassReward r : rewards) {
-            if (!fullDesc.isEmpty()) fullDesc.append("  |  ");
-            fullDesc.append(r.label());
+            if (!desc.isEmpty()) desc.append("  |  ");
+            desc.append(PassRewardIconRenderer.friendlyName(r, null));
         }
-        if (hov) {
-            hoverFooterHint = fullDesc.toString();
+        if (isDossier) desc.append("  [密室案卷：三选一额外惊喜加码]");
+        if (hov) hoverFooterHint = desc.toString();
+        if (!hasAnyModal() && (canClaim || lockedPremium)) {
+            hitBoxes.add(new HitBox(x, y, w, h, onClick, desc.toString()));
         }
-        if (confirmModalKey == null && (canClaim || lockedPremium)) {
-            hitBoxes.add(new HitBox(x, y, w, h, onClick, fullDesc.toString()));
+    }
+
+    private void renderOverflowColumn(GuiGraphics g, BattlePassSeasonConfig cfg, BattlePassPlayerState state,
+                                      int ovEarned, int cx, int headerY, int freeY, int colW, int fullH, int mx, int my) {
+        UiSurface.card(g, cx, headerY, colW, 18, 0xEE33230E, 0xFFF4C95D, UiSurface.RADIUS_ROW);
+        g.drawCenteredString(font, "满级循环", cx + colW / 2, headerY + 5, 0xFFF4C95D);
+
+        int nextRound = state.overflowClaimedCount + 1;
+        boolean canClaimOv = ovEarned > state.overflowClaimedCount;
+        boolean hov = !hasAnyModal() && mx >= cx && mx < cx + colW && my >= freeY && my < freeY + fullH;
+        UiSurface.card(g, cx, freeY, colW, fullH,
+                canClaimOv ? 0xDD2B2010 : 0xCC15121F,
+                canClaimOv ? (hov ? 0xFFFFE599 : 0xFFF4C95D) : SRETheme.BORDER,
+                UiSurface.RADIUS_ROW);
+
+        g.drawCenteredString(font, "循环补给包", cx + colW / 2, freeY + 10, 0xFFF4C95D);
+        g.drawCenteredString(font, "已领 " + state.overflowClaimedCount + "/" + ovEarned,
+                cx + colW / 2, freeY + 24, SRETheme.IVORY);
+        g.drawCenteredString(font, "每 +" + cfg.overflow.xpStep + " XP", cx + colW / 2, freeY + 37, SRETheme.MUTED);
+
+        List<PassReward> preview = cfg.rewardsForOverflowRound(nextRound);
+        int py = freeY + 54;
+        for (int i = 0; i < Math.min(3, preview.size()); i++) {
+            PassReward r = preview.get(i);
+            PassRewardIconRenderer.drawIcon(g, font, r, cx + 10, py, 18, false);
+            g.drawString(font, font.plainSubstrByWidth(PassRewardIconRenderer.friendlyName(r, null), colW - 34),
+                    cx + 32, py + 5, r.accentColor(), false);
+            py += 22;
+        }
+        g.drawCenteredString(font, "逢5轮额外追赠", cx + colW / 2, freeY + fullH - 34, 0xFF6CD6A4);
+        String btnText = canClaimOv ? ("检票第" + nextRound + "轮") : "满级后开启";
+        g.fill(cx + 6, freeY + fullH - 20, cx + colW - 6, freeY + fullH - 5, canClaimOv ? 0xFFD4A438 : 0x55302B3D);
+        g.drawCenteredString(font, btnText, cx + colW / 2, freeY + fullH - 17, canClaimOv ? 0xFF140F18 : SRETheme.MUTED);
+
+        if (!hasAnyModal() && canClaimOv) {
+            hitBoxes.add(new HitBox(cx, freeY, colW, fullH, () -> {
+                triggerPunchFx(cx + colW * 0.5F, freeY + fullH * 0.5F, 0xF4C95D);
+                BattlePassClientCache.claimOverflow();
+            }, "领取第 " + nextRound + " 轮满级循环补给包"));
         }
     }
 
     // =========================================================================
-    // Tab 2 · 通行证任务（每日 / 每周 + 活跃礼 / 赛季挑战）
+    // Tab 2 · 悬疑案卷与红线签契板（左：任务案卷 / 右：午夜火漆密约）
     // =========================================================================
 
-    private void renderQuestsTab(GuiGraphics g, BattlePassSeasonConfig cfg,
-                                 BattlePassPlayerState state, int accent, int mx, int my) {
-        int subY = contentY;
-        String[] subs = {
-                "每日任务 (" + countDone(state.dailyQuests) + "/" + state.dailyQuests.size() + ")",
-                "每周任务 (" + countDone(state.weeklyQuests) + "/" + state.weeklyQuests.size() + ")",
-                "赛季挑战 (" + countDone(state.seasonQuests) + "/" + state.seasonQuests.size() + ")"
-        };
-        int subW = 136;
-        for (int i = 0; i < subs.length; i++) {
-            final int idx = i;
-            int sx = contentX + i * (subW + 6);
-            boolean active = questSubTab == i;
-            drawActionBtn(g, sx, subY, subW, 20, subs[i], active ? accent : SRETheme.BORDER, true, mx, my, () -> {
-                playClick();
-                questSubTab = idx;
-                questScrollRow = 0;
-            }, "");
-        }
-        // 右侧刷新倒计时
-        String cdText = questSubTab == 0 ? ("今日刷新剩余: " + untilMidnightText())
-                : (questSubTab == 1 ? ("本周周期: " + (state.weeklyKey.isEmpty() ? "--" : state.weeklyKey))
-                : "全赛季常驻累计");
-        g.drawString(font, cdText, contentX + contentW - font.width(cdText), subY + 6, SRETheme.MUTED, false);
+    private void renderQuestsAndPactTab(GuiGraphics g, BattlePassSeasonConfig cfg,
+                                        BattlePassGlobalConfig global, BattlePassPlayerState state,
+                                        int accent, int mx, int my) {
+        int leftW = (int) (contentW * 0.61F);
+        int rightX = contentX + leftW + 10;
+        int rightW = contentW - leftW - 10;
 
-        int listY = subY + 26;
-        // 每周子页显示周常活跃里程碑横幅
+        // 左侧线索案卷板
+        UiSurface.card(g, contentX, contentY, leftW, contentH, 0xCC12101A, 0x886E5835, UiSurface.RADIUS_ROW);
+        CinemaSculptAssets.draw(g, CinemaSculptAssets.Art.BRASS_PAPERCLIP, contentX + 6, contentY - 4, 14, 24, 0xFFE8C678);
+
+        int subY = contentY + 6;
+        String[] subs = {
+                "每日(" + countDone(state.dailyQuests) + "/" + state.dailyQuests.size() + ")",
+                "每周(" + countDone(state.weeklyQuests) + "/" + state.weeklyQuests.size() + ")",
+                "赛季(" + countDone(state.seasonQuests) + "/" + state.seasonQuests.size() + ")"
+        };
+        int sw = (leftW - 44) / 3;
+        for (int i = 0; i < 3; i++) {
+            final int idx = i;
+            drawActionBtn(g, contentX + 24 + i * (sw + 4), subY, sw, 18, subs[i],
+                    questSubTab == i ? accent : SRETheme.BORDER, true, mx, my, () -> {
+                        playClick();
+                        questSubTab = idx;
+                        questScrollRow = 0;
+                    }, "");
+        }
+
+        int listY = subY + 24;
         if (questSubTab == 1 && cfg.weeklyMilestone != null) {
-            int mh = 34;
+            int mh = 32;
             int doneW = state.countCompletedWeeklyQuests();
             int reqW = cfg.weeklyMilestone.requiredWeeklyCount;
             boolean ready = state.canClaimWeeklyMilestone(cfg);
             boolean claimed = state.weeklyMilestoneClaimed;
-            UiSurface.card(g, contentX, listY, contentW, mh, 0xDD1F1910,
+            UiSurface.card(g, contentX + 8, listY, leftW - 16, mh, 0xDD221910,
                     ready ? 0xFFF4C95D : accent, UiSurface.RADIUS_ROW);
-
-            StringBuilder rewardDesc = new StringBuilder();
-            if (cfg.weeklyMilestone.bonusXp > 0) rewardDesc.append("+").append(cfg.weeklyMilestone.bonusXp).append(" XP");
-            for (PassReward r : cfg.weeklyMilestone.rewards) {
-                if (!rewardDesc.isEmpty()) rewardDesc.append("  ");
-                rewardDesc.append(r.label());
-            }
-            g.drawString(font, "周常活跃里程碑 (" + doneW + "/" + reqW + ")  奖励: " + rewardDesc,
-                    contentX + 10, listY + 6, 0xFFF4C95D, false);
-            UiSurface.progressRail(g, contentX + 10, listY + 21, contentW - 130, 6,
+            g.drawString(font, "周常活跃礼 (" + doneW + "/" + reqW + ")  +" + cfg.weeklyMilestone.bonusXp + "XP +25券",
+                    contentX + 14, listY + 5, 0xFFF4C95D, false);
+            UiSurface.progressRail(g, contentX + 14, listY + 19, leftW - 116, 6,
                     doneW / (float) Math.max(1, reqW), 0xFFF4C95D);
-
-            String btnTxt = claimed ? "本周已领" : (ready ? "领取活跃礼" : "待达成");
-            drawActionBtn(g, contentX + contentW - 104, listY + 6, 94, 22, btnTxt,
+            final int wmBtnY = listY + 16;
+            drawActionBtn(g, contentX + leftW - 88, listY + 6, 74, 20,
+                    claimed ? "已领" : (ready ? "领取活跃礼" : "待达成"),
                     ready ? 0xFFF4C95D : SRETheme.BORDER, ready, mx, my, () -> {
-                        playClick();
+                        triggerPunchFx(contentX + leftW - 50, wmBtnY, 0xF4C95D);
                         BattlePassClientCache.claimWeeklyMilestone();
-                    }, "完成周常活跃里程碑即可领取曜金券与经验");
+                    }, "完成每周活跃里程碑领取曜金券与额外经验");
             listY += mh + 6;
         }
 
         List<BattlePassPlayerState.QuestProgress> list = questSubTab == 0 ? state.dailyQuests
                 : (questSubTab == 1 ? state.weeklyQuests : state.seasonQuests);
-
-        int availH = (contentY + contentH) - listY;
-        int rowH = 38;
+        int availH = (contentY + contentH - 18) - listY;
+        int rowH = 36;
         int stride = rowH + 5;
         int perPage = Math.max(1, availH / stride);
-        int maxScroll = Math.max(0, list.size() - perPage);
-        questScrollRow = Math.max(0, Math.min(maxScroll, questScrollRow));
+        questScrollRow = Math.max(0, Math.min(Math.max(0, list.size() - perPage), questScrollRow));
 
-        if (list.isEmpty()) {
-            g.drawCenteredString(font, "当前周期暂无任务", contentX + contentW / 2, listY + 24, SRETheme.MUTED);
-            return;
+        // 暗红线索丝线串联任务卡片
+        if (list.size() >= 2) {
+            BufferBuilder line = CinemaUiBridge.beginQuads(g);
+            Matrix4f m = g.pose().last().pose();
+            int lineX = contentX + 15;
+            CinemaUiBridge.putStrokeSegment(line, m, lineX, listY + 12, lineX,
+                    listY + Math.min(perPage, list.size()) * stride - 16, 1.4F, 0x88B8323A);
+            CinemaUiBridge.finishBatch(line, false);
         }
 
         for (int i = 0; i < perPage; i++) {
@@ -579,35 +782,123 @@ public class BattlePassScreen extends Screen {
             if (idx >= list.size()) break;
             BattlePassPlayerState.QuestProgress q = list.get(idx);
             int ry = listY + i * stride;
-            int rowAccent = q.completed ? SRETheme.GREEN : accent;
-            UiSurface.card(g, contentX, ry, contentW, rowH, SRETheme.CARD_BG,
+            UiSurface.card(g, contentX + 22, ry, leftW - 30, rowH, SRETheme.CARD_BG,
                     q.completed ? 0x9948B87E : SRETheme.CARD_BORDER, UiSurface.RADIUS_ROW);
-            g.fill(contentX + 1, ry + 3, contentX + 4, ry + rowH - 3, rowAccent);
+            CinemaUiBridge.drawDiamond(g, contentX + 15, ry + rowH / 2, 3, q.completed ? 0xFF6CD6A4 : 0xFFD03842);
 
-            int barW = Math.min(165, Math.max(70, contentW / 4));
-            int barX = contentX + contentW - barW - 12;
-            String frac = q.completed ? "已完成" : (q.progress + " / " + q.target);
-            g.drawString(font, frac, barX - font.width(frac) - 10, ry + 15,
-                    q.completed ? SRETheme.GREEN : SRETheme.IVORY, false);
-            UiSurface.progressRail(g, barX, ry + 16, barW, 6, q.progress / (float) Math.max(1, q.target), rowAccent);
+            int barW = Math.min(100, Math.max(54, (leftW - 30) / 4));
+            int barX = contentX + leftW - barW - 14;
+            String frac = q.completed ? "结案" : (q.progress + "/" + q.target);
+            g.drawString(font, frac, barX - font.width(frac) - 6, ry + 14, q.completed ? SRETheme.GREEN : SRETheme.IVORY, false);
+            UiSurface.progressRail(g, barX, ry + 15, barW, 5, q.progress / (float) Math.max(1, q.target),
+                    q.completed ? SRETheme.GREEN : accent);
 
-            int maxTextW = Math.max(80, barX - font.width(frac) - contentX - 24);
-            g.drawString(font, font.plainSubstrByWidth(q.title, maxTextW), contentX + 12, ry + 4,
-                    q.completed ? SRETheme.GREEN : SRETheme.IVORY, false);
-            g.drawString(font, font.plainSubstrByWidth(q.description, maxTextW), contentX + 12, ry + 15,
-                    SRETheme.MUTED, false);
+            int textW = Math.max(70, barX - font.width(frac) - (contentX + 34));
+            g.drawString(font, font.plainSubstrByWidth(q.title, textW), contentX + 28, ry + 4,
+                    q.completed ? SRETheme.GREEN : 0xFFFFF4CC, false);
+            g.drawString(font, font.plainSubstrByWidth(q.description, textW), contentX + 28, ry + 15, SRETheme.MUTED, false);
+            String rw = "+" + q.rewardXp + "XP"
+                    + (q.rewardVouchers > 0 ? (" +" + q.rewardVouchers + "券") : "")
+                    + (q.rewardCoins > 0 ? (" +" + q.rewardCoins + "金") : "");
+            g.drawString(font, font.plainSubstrByWidth(rw, textW), contentX + 28, ry + 25, 0xFFF4C95D, false);
+        }
+        String cd = questSubTab == 0 ? ("每日刷新剩余: " + untilMidnightText())
+                : (questSubTab == 1 ? ("当前周期: " + state.weeklyKey) : "全赛季常驻累计");
+        g.drawString(font, cd, contentX + 12, contentY + contentH - 13, SRETheme.MUTED, false);
 
-            List<String> rw = new ArrayList<>();
-            if (q.rewardXp > 0) rw.add("+" + q.rewardXp + " XP");
-            if (q.rewardVouchers > 0) rw.add("+" + q.rewardVouchers + " 曜金券");
-            if (q.rewardCoins > 0) rw.add("+" + q.rewardCoins + " 金币");
-            g.drawString(font, font.plainSubstrByWidth("奖励: " + String.join("  ", rw), maxTextW),
-                    contentX + 12, ry + 26, 0xFFF4C95D, false);
+        // 右侧：午夜火漆密约签契台
+        renderMidnightPactBoard(g, global, state, rightX, contentY, rightW, contentH, mx, my);
+    }
+
+    private void renderMidnightPactBoard(GuiGraphics g, BattlePassGlobalConfig global,
+                                         BattlePassPlayerState state, int x, int y, int w, int h, int mx, int my) {
+        boolean hasPact = state.hasActivePact();
+        int border = hasPact ? (state.activePactRisky ? 0xFFE05A5A : 0xFFF4C95D) : 0xAA8E7334;
+        UiSurface.card(g, x, y, w, h, 0xDD1A141E, border, UiSurface.RADIUS_ROW);
+
+        String limTxt = global.dailyPactLimit > 0
+                ? ("今日 " + state.pactsUsedToday + "/" + global.dailyPactLimit)
+                : ("今日已签 " + state.pactsUsedToday);
+        g.drawString(font, "午夜火漆密约", x + 10, y + 8, 0xFFF4C95D, false);
+        g.drawString(font, limTxt, x + w - font.width(limTxt) - 10, y + 8, SRETheme.MUTED, false);
+        UiSurface.brassRailDivider(g, x + 8, y + 20, w - 16, border, 0.55F);
+
+        if (hasPact) {
+            // 展示已落印的生效密约
+            CinemaSculptAssets.Art seal = state.activePactRisky
+                    ? CinemaSculptAssets.Art.WAX_SEAL_CRIMSON
+                    : CinemaSculptAssets.Art.WAX_SEAL_GOLD;
+            CinemaSculptAssets.draw(g, seal, x + (w - 52) / 2, y + 30, 52, 52, 0xFFFFFFFF);
+            g.drawCenteredString(font, "密约已落印 · 待下局核验", x + w / 2, y + 88,
+                    state.activePactRisky ? 0xFFFF8C8C : 0xFFF4C95D);
+            g.drawCenteredString(font, BattlePassSeasonConfig.pactChineseName(state.activePactObjective),
+                    x + w / 2, y + 104, 0xFFFFF4CC);
+            String desc = BattlePassSeasonConfig.pactDesc(state.activePactObjective);
+            int dy = y + 120;
+            for (var seq : font.split(Component.literal(desc), w - 24)) {
+                g.drawCenteredString(font, seq, x + w / 2, dy, SRETheme.MUTED);
+                dy += 11;
+            }
+            String rewardInfo = state.activePactRisky
+                    ? ("猩红豪赌：XP x" + global.riskyPactXpMult + " + " + global.riskyPactVoucherBonus + "券 + " + global.riskyPactDrawBonus + "抽")
+                    : ("金蜡稳健：XP x" + global.safePactXpMult + " + " + global.safePactVoucherBonus + "券 (失败无损)");
+            g.drawCenteredString(font, font.plainSubstrByWidth(rewardInfo, w - 16), x + w / 2, dy + 8, 0xFF7AF0AD);
+        } else {
+            // 挑选 4 项密约目标
+            int py = y + 26;
+            for (int i = 0; i < BattlePassSeasonConfig.ALL_PACTS.size(); i++) {
+                final int idx = i;
+                String pid = BattlePassSeasonConfig.ALL_PACTS.get(i);
+                boolean sel = selectedPactIdx == i;
+                int bh = 28;
+                boolean hov = !hasAnyModal() && mx >= x + 8 && mx < x + w - 8 && my >= py && my < py + bh;
+                UiSurface.controlCard(g, x + 8, py, w - 16, bh, hov ? 0.9F : 0.0F, sel, true,
+                        sel ? 0xFFF4C95D : SRETheme.BORDER, 1.0F);
+                g.drawString(font, BattlePassSeasonConfig.pactChineseName(pid), x + 14, py + 4,
+                        sel ? 0xFFFFF4CC : SRETheme.IVORY, false);
+                g.drawString(font, font.plainSubstrByWidth(BattlePassSeasonConfig.pactDesc(pid), w - 28),
+                        x + 14, py + 15, SRETheme.MUTED, false);
+                if (!hasAnyModal()) {
+                    hitBoxes.add(new HitBox(x + 8, py, w - 16, bh, () -> {
+                        playClick();
+                        selectedPactIdx = idx;
+                    }, "选择此项作为下一场有效对局的高光挑战"));
+                }
+                py += bh + 4;
+            }
+
+            // 火漆档位切换：金蜡稳健 vs 猩红豪赌
+            int tierY = py + 2;
+            int halfW = (w - 20) / 2;
+            drawActionBtn(g, x + 8, tierY, halfW, 20, "金蜡 " + global.safePactXpMult + "x +" + global.safePactVoucherBonus + "券",
+                    !selectedPactRisky ? 0xFFF4C95D : SRETheme.BORDER, true, mx, my, () -> {
+                        playClick();
+                        selectedPactRisky = false;
+                    }, "稳健密约：达成获倍率与曜金券，失败无损");
+            drawActionBtn(g, x + 12 + halfW, tierY, halfW, 20, "猩红 " + global.riskyPactXpMult + "x +" + global.riskyPactVoucherBonus + "券",
+                    selectedPactRisky ? 0xFFE05A5A : SRETheme.BORDER, true, mx, my, () -> {
+                        playClick();
+                        selectedPactRisky = true;
+                    }, "豪赌密约：高额倍率与额外抽奖次数，挑战极限操作");
+
+            boolean canSign = global.dailyPactLimit == 0 || state.pactsUsedToday < global.dailyPactLimit;
+            drawActionBtn(g, x + 8, tierY + 24, w - 16, 22,
+                    canSign ? (selectedPactRisky ? "落下猩红火漆 · 签契" : "落下金蜡火漆 · 签契") : "今日密约次数已用完",
+                    canSign ? (selectedPactRisky ? 0xFFE05A5A : 0xFFF4C95D) : SRETheme.BORDER, canSign, mx, my, () -> {
+                        String pid = BattlePassSeasonConfig.ALL_PACTS.get(selectedPactIdx % BattlePassSeasonConfig.ALL_PACTS.size());
+                        triggerPunchFx(x + w * 0.5F, tierY + 35.0F, selectedPactRisky ? 0xE05A5A : 0xF4C95D);
+                        BattlePassClientCache.signPact(pid, selectedPactRisky);
+                    }, "签契后不影响局内数值平衡，下一场有效对局结算自动核验");
+        }
+
+        if (!state.lastPactSummary.isEmpty()) {
+            g.drawString(font, font.plainSubstrByWidth("上局: " + state.lastPactSummary, w - 16),
+                    x + 8, y + h - 14, SRETheme.MUTED, false);
         }
     }
 
     // =========================================================================
-    // Tab 3 · 赛季兑换阁
+    // Tab 3 · 赛季兑换阁（展示真实礼包物品图标）
     // =========================================================================
 
     private void renderShopTab(GuiGraphics g, BattlePassSeasonConfig cfg,
@@ -621,7 +912,7 @@ public class BattlePassScreen extends Screen {
         int cols = contentW >= 580 ? 3 : 2;
         int gap = 8;
         int cardW = (contentW - gap * (cols - 1)) / cols;
-        int cardH = 92;
+        int cardH = 104;
         int rowsVisible = Math.max(1, contentH / (cardH + gap));
         int totalRows = (offers.size() + cols - 1) / cols;
         shopScrollRow = Math.max(0, Math.min(Math.max(0, totalRows - rowsVisible), shopScrollRow));
@@ -647,34 +938,35 @@ public class BattlePassScreen extends Screen {
                 UiSurface.card(g, cx, cy, cardW, cardH, SRETheme.CARD_BG,
                         canBuy ? accent : SRETheme.CARD_BORDER, UiSurface.RADIUS_ROW);
 
-                g.drawString(font, font.plainSubstrByWidth(offer.name, cardW - 14),
-                        cx + 8, cy + 7, 0xFFFFF4CC, false);
-                g.drawString(font, font.plainSubstrByWidth(offer.description, cardW - 14),
-                        cx + 8, cy + 19, SRETheme.MUTED, false);
+                // 左侧物品图标簇（最多横排 3 个真实物品图标）
+                int iconCount = Math.min(3, offer.rewards.size());
+                for (int k = 0; k < iconCount; k++) {
+                    PassRewardIconRenderer.drawIcon(g, font, offer.rewards.get(k), cx + 8 + k * 24, cy + 7, 22, true);
+                }
+
+                int textX = cx + 10 + iconCount * 24;
+                int textW = Math.max(40, cx + cardW - textX - 8);
+                g.drawString(font, font.plainSubstrByWidth(offer.name, textW), textX, cy + 8, 0xFFFFF4CC, false);
+                g.drawString(font, font.plainSubstrByWidth(offer.description, textW), textX, cy + 20, SRETheme.MUTED, false);
 
                 StringBuilder rwStr = new StringBuilder();
                 for (PassReward rw : offer.rewards) {
                     if (!rwStr.isEmpty()) rwStr.append(" + ");
-                    rwStr.append(rw.label());
+                    rwStr.append(PassRewardIconRenderer.friendlyName(rw, null));
                 }
-                g.drawString(font, font.plainSubstrByWidth("含: " + rwStr, cardW - 14),
-                        cx + 8, cy + 32, 0xFF8BE5B5, false);
+                g.drawString(font, font.plainSubstrByWidth("内含: " + rwStr, cardW - 16), cx + 8, cy + 36, 0xFF8BE5B5, false);
 
-                // 门槛与限购信息
                 List<String> tags = new ArrayList<>();
                 if (offer.requireLevel > 0) tags.add("需Lv." + offer.requireLevel);
                 if (offer.requirePremium) tags.add("需进阶轨");
-                if (offer.limitPerPlayer > 0) tags.add("限购 " + bought + "/" + offer.limitPerPlayer);
-                else tags.add("不限购");
-                g.drawString(font, font.plainSubstrByWidth(String.join(" · ", tags), cardW - 14),
-                        cx + 8, cy + 47, SRETheme.GILT, false);
+                tags.add(offer.limitPerPlayer > 0 ? ("限购 " + bought + "/" + offer.limitPerPlayer) : "不限购");
+                g.drawString(font, font.plainSubstrByWidth(String.join(" · ", tags), cardW - 16), cx + 8, cy + 52, SRETheme.GILT, false);
 
-                String btnLabel;
-                if (soldOut) btnLabel = "已兑完";
-                else if (!lvOk) btnLabel = "需 Lv." + offer.requireLevel;
-                else if (!premOk) btnLabel = "需解锁进阶轨";
-                else if (!enough) btnLabel = "曜金券不足 (" + offer.costVouchers + ")";
-                else btnLabel = "兑换 · " + offer.costVouchers + " 曜金券";
+                String btnLabel = soldOut ? "已兑完"
+                        : (!lvOk ? ("需 Lv." + offer.requireLevel)
+                        : (!premOk ? "需解锁进阶轨"
+                        : (!enough ? ("曜金券不足 (" + offer.costVouchers + ")")
+                        : ("兑换 · " + offer.costVouchers + " 曜金券"))));
 
                 drawActionBtn(g, cx + 8, cy + cardH - 26, cardW - 16, 19, btnLabel,
                         canBuy ? 0xFFF4C95D : SRETheme.BORDER, canBuy, mx, my, () -> {
@@ -694,106 +986,158 @@ public class BattlePassScreen extends Screen {
                                 GildedVoucherState voucher, int accent) {
         int cardW = (contentW - 18) / 4;
         int y = contentY;
-        UiSurface.statPlaque(g, font, contentX, y, cardW, 40,
+        UiSurface.statPlaque(g, font, contentX, y, cardW, 38,
                 Component.literal("今日对局 XP"),
-                state.dailyMatchXpEarned + (global.dailyMatchXpCap > 0 ? ("/" + global.dailyMatchXpCap) : "/不限"),
-                accent);
-        UiSurface.statPlaque(g, font, contentX + cardW + 6, y, cardW, 40,
+                state.dailyMatchXpEarned + (global.dailyMatchXpCap > 0 ? ("/" + global.dailyMatchXpCap) : "/不限"), accent);
+        UiSurface.statPlaque(g, font, contentX + cardW + 6, y, cardW, 38,
                 Component.literal("本周 MVP 曜金券"),
-                state.weeklyMvpVouchersEarned + (global.weeklyMvpVoucherCap > 0 ? ("/" + global.weeklyMvpVoucherCap) : "/不限"),
-                0xFFF4C95D);
-        UiSurface.statPlaque(g, font, contentX + (cardW + 6) * 2, y, cardW, 40,
-                Component.literal("有效对局门槛"),
-                (global.minPlayers > 0 ? (global.minPlayers + "人/") : "不限人/")
-                        + (global.minDurationSeconds > 0 ? (global.minDurationSeconds + "秒") : "不限时"),
-                0xFF68B6E8);
-        UiSurface.statPlaque(g, font, contentX + (cardW + 6) * 3, y, cardW, 40,
-                Component.literal("曜金券总计"),
-                "余" + voucher.balance + " / 累获" + voucher.totalEarned,
-                0xFF6CD6A4);
+                state.weeklyMvpVouchersEarned + (global.weeklyMvpVoucherCap > 0 ? ("/" + global.weeklyMvpVoucherCap) : "/不限"), 0xFFF4C95D);
+        UiSurface.statPlaque(g, font, contentX + (cardW + 6) * 2, y, cardW, 38,
+                Component.literal("今日火漆密约"),
+                state.pactsUsedToday + (global.dailyPactLimit > 0 ? ("/" + global.dailyPactLimit) : "/不限"), 0xFFE05A5A);
+        UiSurface.statPlaque(g, font, contentX + (cardW + 6) * 3, y, cardW, 38,
+                Component.literal("曜金券账户"),
+                "余" + voucher.balance + " / 累" + voucher.totalEarned, 0xFF6CD6A4);
 
-        int boxY = y + 48;
-        int boxH = contentH - 50;
+        int boxY = y + 44;
+        int boxH = contentH - 46;
         UiSurface.card(g, contentX, boxY, contentW, boxH, SRETheme.OBSIDIAN_DEEP, SRETheme.BORDER, UiSurface.RADIUS_ROW);
 
         String[] lines = {
-                "【1. 对局自然产出】有效对局结算：完赛 +" + global.xpMatchFinish
-                        + " / 胜利 +" + global.xpMatchWin
-                        + " / 存活 +" + global.xpMatchSurvive
-                        + " / 有效阵营击杀 +" + global.xpValidKill + "(单局限" + global.xpValidKillCapPerMatch + ")"
-                        + " / 列车任务 +" + global.xpTrainTask + "(单局限" + global.xpTrainTaskCapPerMatch + ")"
-                        + " / MVP +" + global.xpMvpBonus + " XP 与 +" + global.mvpVoucherPerMatch + " 曜金券。",
-                "【2. 防刷守卫】仅统计有效阵营击杀（排除同阵营误杀与自杀）；挂机或中途退局不计完赛奖励。任务经验不受每日对局上限限制。",
-                "【3. 曜金券获取途径】① 通行证免费轨与进阶轨节点返还（打满进阶轨可续杯下期）；② 周常活跃里程碑、赛季挑战与有效对局 MVP；③ 巡游活动、列车邮件与管理员发放。",
-                "【4. 满级循环里程】达到 Lv." + cfg.maxLevel + " 后每满 " + cfg.overflow.xpStep
-                        + " XP 即可在轨程末端领取循环补给包（逢 5 轮额外追赠奖励），单赛季上限 "
-                        + (cfg.overflow.maxClaims > 0 ? (cfg.overflow.maxClaims + " 轮") : "无上限") + "。",
-                "【5. 赛季末自动补发】赛季切换时，所有已解锁但忘记领取的双轨与循环奖励，均会自动打包发送至你的【列车邮箱】，跨赛季离线登录也不会丢失。",
-                "【6. 职业卡容量保护】若某级包含阵营卡/自选卡且你的仓库已达上限，一键全领会自动保留该项为未领状态，绝不会吞卡。"
+                "【1. 铁道道岔抉择】每 10 级车段可在「暗影快线 / 守夜专线 / 迷雾支线」间亲手扳动道岔，达该段第 5 级解锁专属支线礼；选择迷雾支线更有 "
+                        + global.mistBranchCritChancePercent + "% 概率触发检票暴击加码。",
+                "【2. 午夜火漆密约】每日免费签 " + global.dailyPactLimit + " 次个人高光挑战带入下一场有效对局（不影响局内公平）：金蜡稳健 "
+                        + global.safePactXpMult + "x XP+" + global.safePactVoucherBonus + "券；猩红豪赌 "
+                        + global.riskyPactXpMult + "x XP+" + global.riskyPactVoucherBonus + "券+" + global.riskyPactDrawBonus + "抽。",
+                "【3. 密室三选一火漆案卷】大里程碑站领取时弹出三封密封火漆信封，100% 必得保底主奖，再叠加服务端掷骰的惊喜加码。",
+                "【4. 对局防刷与有效门槛】最低 " + global.minPlayers + " 人且持续 " + global.minDurationSeconds
+                        + " 秒才结算对局 XP 与任务；仅统计有效阵营击杀，挂机/逃跑不计完赛。",
+                "【5. 赛季末自动邮寄】切期时所有已解锁但忘领的奖励自动打包发送至你的【列车邮箱】，离线跨多季上线也不会丢。"
         };
-        int ty = boxY + 10;
-        int maxW = contentW - 24;
+        int ty = boxY + 8;
+        int maxW = contentW - 22;
         for (String line : lines) {
             for (var seq : font.split(Component.literal(line), maxW)) {
                 if (ty + 11 > boxY + boxH - 6) break;
-                g.drawString(font, seq, contentX + 12, ty, SRETheme.IVORY, false);
-                ty += 12;
+                g.drawString(font, seq, contentX + 11, ty, SRETheme.IVORY, false);
+                ty += 11;
             }
-            ty += 4;
+            ty += 3;
         }
     }
 
     // =========================================================================
-    // 底部操作条 & 确认弹层
+    // 密室三选一火漆案卷拆封弹层 & 确认弹层
     // =========================================================================
 
-    private void renderFooterBar(GuiGraphics g, BattlePassSeasonConfig cfg,
-                                 BattlePassPlayerState state, int accent, int mx, int my) {
-        int y = panelY + panelH - 32;
-        UiSurface.brassRailDivider(g, contentX, y - 5, contentW, accent, 0.55F);
+    private void openDossierModal(int level, boolean premium) {
+        this.dossierLevel = level;
+        this.dossierPremium = premium;
+        this.dossierWaitingServer = false;
+        this.dossierReveal = null;
+    }
 
-        int claimable = state.countClaimable(cfg);
-        int rightX = contentX + contentW;
+    private void renderDossierModal(GuiGraphics g, BattlePassSeasonConfig cfg,
+                                    BattlePassPlayerState state, int accent, int mx, int my) {
+        g.flush();
+        g.pose().pushPose();
+        g.pose().translate(0.0F, 0.0F, 260.0F);
+        try {
+            g.fill(0, 0, width, height, 0xD408060F);
+            int mw = 420;
+            int mh = 234;
+            int mx0 = (width - mw) / 2;
+            int my0 = (height - mh) / 2;
+            UiSurface.obsidianPanel(g, mx0, my0, mw, mh, 0xFFE05A5A, 1.0F);
 
-        // 一键全领按钮
-        int claimAllW = 112;
-        rightX -= claimAllW;
-        drawActionBtn(g, rightX, y, claimAllW, 22,
-                claimable > 0 ? ("一键领取 (" + claimable + ")") : "暂无可领奖励",
-                claimable > 0 ? 0xFFF4C95D : SRETheme.BORDER, claimable > 0, mx, my, () -> {
+            BattlePassSeasonConfig.TierConfig tier = cfg.getTier(dossierLevel);
+            List<PassReward> baseRewards = tier == null ? List.of() : (dossierPremium ? tier.premium : tier.free);
+
+            g.drawCenteredString(font, "午夜机密案卷 · Lv." + dossierLevel + (dossierPremium ? " 进阶" : " 免费") + " 三选一拆封",
+                    mx0 + mw / 2, my0 + 14, 0xFFF4C95D);
+
+            StringBuilder baseTxt = new StringBuilder("100% 必得保底主奖：");
+            for (int i = 0; i < baseRewards.size(); i++) {
+                if (i > 0) baseTxt.append(" + ");
+                baseTxt.append(PassRewardIconRenderer.friendlyName(baseRewards.get(i), null));
+            }
+            g.drawCenteredString(font, font.plainSubstrByWidth(baseTxt.toString(), mw - 24),
+                    mx0 + mw / 2, my0 + 30, 0xFF8BE5B5);
+
+            // 3 封滴蜡密封信封
+            int envW = 114;
+            int envH = 118;
+            int envGap = 16;
+            int startX = mx0 + (mw - (envW * 3 + envGap * 2)) / 2;
+            int envY = my0 + 50;
+            CinemaSculptAssets.Art[] seals = {
+                    CinemaSculptAssets.Art.WAX_SEAL_CRIMSON,
+                    CinemaSculptAssets.Art.WAX_SEAL_GOLD,
+                    CinemaSculptAssets.Art.WAX_SEAL_SILVER
+            };
+            String[] envNames = {"案卷甲 · 猩红印", "案卷乙 · 鎏金印", "案卷丙 · 秘银印"};
+
+            for (int i = 0; i < 3; i++) {
+                final int envIdx = i;
+                int ex = startX + i * (envW + envGap);
+                boolean revealed = dossierReveal != null;
+                boolean isPicked = revealed && dossierReveal.pickedIndex() == i;
+                boolean hov = !revealed && !dossierWaitingServer
+                        && mx >= ex && mx < ex + envW && my >= envY && my < envY + envH;
+
+                int cardBg = isPicked ? 0xEE2B2010 : (revealed ? 0xBB14121E : (hov ? 0xEE231B2C : 0xDD171321));
+                int cardBorder = isPicked ? 0xFFFFD86B : (hov ? 0xFFF4C95D : SRETheme.BORDER);
+                UiSurface.card(g, ex, envY, envW, envH, cardBg, cardBorder, UiSurface.RADIUS_ROW);
+
+                if (!revealed) {
+                    CinemaSculptAssets.draw(g, seals[i], ex + (envW - 44) / 2, envY + 20, 44, 44, 0xFFFFFFFF);
+                    g.drawCenteredString(font, envNames[i], ex + envW / 2, envY + 74, hov ? 0xFFFFF4CC : SRETheme.IVORY);
+                    g.drawCenteredString(font, dossierWaitingServer ? "检票拆封中..." : "点击破蜡拆封",
+                            ex + envW / 2, envY + 92, hov ? 0xFFF4C95D : SRETheme.MUTED);
+                    if (!dossierWaitingServer) {
+                        hitBoxes.add(new HitBox(ex, envY, envW, envH, () -> {
+                            dossierWaitingServer = true;
+                            triggerPunchFx(ex + envW * 0.5F, envY + envH * 0.45F, 0xF4C95D);
+                            BattlePassClientCache.openDossier(dossierLevel, dossierPremium, envIdx);
+                        }, ""));
+                    }
+                } else {
+                    String bonusLabel;
+                    if (isPicked) {
+                        bonusLabel = dossierReveal.pickedBonusLabel();
+                    } else {
+                        int offset = (i - dossierReveal.pickedIndex() + 3) % 3;
+                        bonusLabel = offset == 1 ? dossierReveal.otherBonus0() : dossierReveal.otherBonus1();
+                    }
+                    g.drawCenteredString(font, isPicked ? "已拆获惊喜加码" : "擦肩而过",
+                            ex + envW / 2, envY + 18, isPicked ? 0xFFF4C95D : SRETheme.MUTED);
+                    g.drawCenteredString(font, font.plainSubstrByWidth(bonusLabel, envW - 12),
+                            ex + envW / 2, envY + 52, isPicked ? 0xFF7AF0AD : 0xFFA69DB4);
+                    if (isPicked && dossierReveal.mistCrit()) {
+                        g.drawCenteredString(font, "迷雾暴击!", ex + envW / 2, envY + 78, 0xFFC882F5);
+                        g.drawCenteredString(font, font.plainSubstrByWidth(dossierReveal.mistCritLabel(), envW - 10),
+                                ex + envW / 2, envY + 92, 0xFFE3B8FF);
+                    }
+                }
+            }
+
+            if (dossierReveal != null) {
+                g.drawCenteredString(font, font.plainSubstrByWidth("已全部入账：" + dossierReveal.baseSummary()
+                        + " + " + dossierReveal.pickedBonusLabel(), mw - 24), mx0 + mw / 2, my0 + mh - 52, 0xFFFFF4CC);
+                drawModalBtn(g, mx0 + (mw - 120) / 2, my0 + mh - 32, 120, 22, "收下并继续", 0xFFF4C95D, true, mx, my, () -> {
                     playClick();
-                    BattlePassClientCache.claimAll();
-                    LobbyLiveSyncBus.notifyAction("battle_pass", "已一键领取赛季通行证奖励", 0xFFF4C95D);
-                }, "一次性领取全部已解锁的双轨奖励、循环包与周常活跃礼");
-
-        // 轨程页附加翻页与定位控件
-        if (activeTab == TAB_TRACK) {
-            int visibleCols = visibleTrackCols();
-            int totalCols = cfg.maxLevel + (cfg.overflow != null && cfg.overflow.enabled ? 1 : 0);
-            int maxScroll = Math.max(0, totalCols - visibleCols);
-
-            rightX -= 6;
-            rightX -= 26;
-            drawActionBtn(g, rightX, y, 26, 22, ">", accent, trackScrollCol < maxScroll, mx, my,
-                    () -> { playClick(); trackScrollCol = Math.min(maxScroll, trackScrollCol + visibleCols); }, "向后翻页");
-
-            rightX -= 4;
-            rightX -= 26;
-            drawActionBtn(g, rightX, y, 26, 22, "<", accent, trackScrollCol > 0, mx, my,
-                    () -> { playClick(); trackScrollCol = Math.max(0, trackScrollCol - visibleCols); }, "向前翻页");
-
-            rightX -= 6;
-            rightX -= 68;
-            drawActionBtn(g, rightX, y, 68, 22, "定位当前", accent, true, mx, my,
-                    () -> { playClick(); jumpToCurrentLevel(); }, "快速定位至当前通行证等级");
+                    dossierLevel = -1;
+                    dossierReveal = null;
+                });
+            } else {
+                drawModalBtn(g, mx0 + (mw - 100) / 2, my0 + mh - 32, 100, 22, "稍后再拆", SRETheme.BORDER, !dossierWaitingServer, mx, my, () -> {
+                    playClick();
+                    dossierLevel = -1;
+                });
+            }
+        } finally {
+            g.pose().popPose();
         }
-
-        String hint = hoverFooterHint.isEmpty()
-                ? "提示：支持鼠标滚轮滚动浏览 · 赛季末未领奖励自动邮寄列车邮箱"
-                : hoverFooterHint;
-        int maxHintW = Math.max(60, rightX - contentX - 10);
-        g.drawString(font, font.plainSubstrByWidth(hint, maxHintW), contentX, y + 7,
-                hoverFooterHint.isEmpty() ? SRETheme.MUTED : 0xFFFFE599, false);
     }
 
     private void renderConfirmModal(GuiGraphics g, BattlePassSeasonConfig cfg,
@@ -804,8 +1148,8 @@ public class BattlePassScreen extends Screen {
         g.pose().translate(0.0F, 0.0F, 260.0F);
         try {
             g.fill(0, 0, width, height, 0xCC090810);
-            int mw = 310;
-            int mh = 152;
+            int mw = 320;
+            int mh = 154;
             int mx0 = (width - mw) / 2;
             int my0 = (height - mh) / 2;
             UiSurface.obsidianPanel(g, mx0, my0, mw, mh, 0xFFF4C95D, 1.0F);
@@ -821,26 +1165,26 @@ public class BattlePassScreen extends Screen {
                     }
                 }
                 g.drawCenteredString(font, "解锁头等沙龙 · 进阶通行证", mx0 + mw / 2, my0 + 16, 0xFFF4C95D);
-                g.drawCenteredString(font, "花费 " + cfg.premiumPriceVouchers + " 枚曜金券（当前余额 " + voucher.balance + "）",
+                g.drawCenteredString(font, "花费 " + cfg.premiumPriceVouchers + " 曜金券（当前余额 " + voucher.balance + "）",
                         mx0 + mw / 2, my0 + 38, SRETheme.IVORY);
-                g.drawCenteredString(font, "解锁后立即补领 Lv.1~" + curLv + " 共 " + retroCount + " 级进阶奖励",
+                g.drawCenteredString(font, "解锁后立即补领 Lv.1~" + curLv + " 共 " + retroCount + " 级进阶车票",
                         mx0 + mw / 2, my0 + 56, 0xFF8BE5B5);
-                g.drawCenteredString(font, "本季进阶轨打满累计可回血 " + totalPremVoucher + " 枚曜金券",
+                g.drawCenteredString(font, "进阶轨打满共回血 " + totalPremVoucher + " 枚曜金券",
                         mx0 + mw / 2, my0 + 74, SRETheme.GILT);
 
                 boolean enough = voucher.balance >= cfg.premiumPriceVouchers;
-                drawModalBtn(g, mx0 + 34, my0 + mh - 36, 110, 22,
+                drawModalBtn(g, mx0 + 34, my0 + mh - 36, 114, 22,
                         enough ? "确认解锁" : "曜金券不足", enough ? 0xFFF4C95D : SRETheme.BORDER, enough, mx, my, () -> {
-                            playClick();
+                            triggerPunchFx(mx0 + mw * 0.5F, my0 + mh * 0.5F, 0xF4C95D);
                             confirmModalKey = null;
                             BattlePassClientCache.buyPremium();
                             LobbyLiveSyncBus.notifyAction("battle_pass", "已解锁本赛季进阶通行证", 0xFFF4C95D);
                         });
-                drawModalBtn(g, mx0 + mw - 144, my0 + mh - 36, 110, 22, "取消", SRETheme.BORDER, true, mx, my, () -> {
+                drawModalBtn(g, mx0 + mw - 148, my0 + mh - 36, 114, 22, "取消", SRETheme.BORDER, true, mx, my, () -> {
                     playClick();
                     confirmModalKey = null;
                 });
-            } else if (confirmModalKey.startsWith("exchange:")) {
+            } else if (confirmModalKey != null && confirmModalKey.startsWith("exchange:")) {
                 String offerId = confirmModalKey.substring("exchange:".length());
                 BattlePassSeasonConfig.ExchangeOffer offer = cfg.getOffer(offerId);
                 if (offer == null) {
@@ -854,20 +1198,20 @@ public class BattlePassScreen extends Screen {
                 StringBuilder rw = new StringBuilder();
                 for (PassReward r : offer.rewards) {
                     if (!rw.isEmpty()) rw.append(" + ");
-                    rw.append(r.label());
+                    rw.append(PassRewardIconRenderer.friendlyName(r, null));
                 }
                 g.drawCenteredString(font, font.plainSubstrByWidth("获得: " + rw, mw - 24),
                         mx0 + mw / 2, my0 + 78, 0xFF8BE5B5);
 
                 boolean enough = voucher.balance >= offer.costVouchers;
-                drawModalBtn(g, mx0 + 34, my0 + mh - 36, 110, 22, "确认兑换",
+                drawModalBtn(g, mx0 + 34, my0 + mh - 36, 114, 22, "确认兑换",
                         enough ? 0xFFF4C95D : SRETheme.BORDER, enough, mx, my, () -> {
-                            playClick();
+                            triggerPunchFx(mx0 + mw * 0.5F, my0 + mh * 0.5F, 0xF4C95D);
                             confirmModalKey = null;
                             BattlePassClientCache.buyExchange(offer.id);
                             LobbyLiveSyncBus.notifyAction("battle_pass", "赛季兑换阁已兑换：" + offer.name, 0xFFF4C95D);
                         });
-                drawModalBtn(g, mx0 + mw - 144, my0 + mh - 36, 110, 22, "取消", SRETheme.BORDER, true, mx, my, () -> {
+                drawModalBtn(g, mx0 + mw - 148, my0 + mh - 36, 114, 22, "取消", SRETheme.BORDER, true, mx, my, () -> {
                     playClick();
                     confirmModalKey = null;
                 });
@@ -878,7 +1222,104 @@ public class BattlePassScreen extends Screen {
     }
 
     // =========================================================================
-    // 输入处理
+    // 底部操作栏 & 检票钳火花特效
+    // =========================================================================
+
+    private void renderFooterBar(GuiGraphics g, BattlePassSeasonConfig cfg,
+                                 BattlePassPlayerState state, int accent, int mx, int my) {
+        int y = panelY + panelH - 30;
+        UiSurface.brassRailDivider(g, contentX, y - 5, contentW, accent, 0.55F);
+
+        int claimable = state.countClaimable(cfg);
+        int rightX = contentX + contentW;
+
+        int claimAllW = 112;
+        rightX -= claimAllW;
+        final int claimAllFxX = rightX + claimAllW / 2;
+        drawActionBtn(g, rightX, y, claimAllW, 21,
+                claimable > 0 ? ("一键检票 (" + claimable + ")") : "暂无可领车票",
+                claimable > 0 ? 0xFFF4C95D : SRETheme.BORDER, claimable > 0, mx, my, () -> {
+                    triggerPunchFx(claimAllFxX, y + 10.0F, 0xF4C95D);
+                    BattlePassClientCache.claimAll();
+                    LobbyLiveSyncBus.notifyAction("battle_pass", "已一键检票领取通行证奖励", 0xFFF4C95D);
+                }, "一键领取全部已解锁的双轨车票、道岔支线礼、满级循环与周常活跃礼");
+
+        if (activeTab == TAB_TRACK) {
+            int visibleCols = visibleTrackCols();
+            int totalCols = cfg.maxLevel + (cfg.overflow != null && cfg.overflow.enabled ? 1 : 0);
+            int maxScroll = Math.max(0, totalCols - visibleCols);
+
+            rightX -= 6; rightX -= 24;
+            drawActionBtn(g, rightX, y, 24, 21, ">", accent, trackScrollCol < maxScroll, mx, my,
+                    () -> { playClick(); trackScrollCol = Math.min(maxScroll, trackScrollCol + visibleCols); }, "向后翻页");
+            rightX -= 4; rightX -= 24;
+            drawActionBtn(g, rightX, y, 24, 21, "<", accent, trackScrollCol > 0, mx, my,
+                    () -> { playClick(); trackScrollCol = Math.max(0, trackScrollCol - visibleCols); }, "向前翻页");
+            rightX -= 6; rightX -= 62;
+            drawActionBtn(g, rightX, y, 62, 21, "当前站", accent, true, mx, my,
+                    () -> { playClick(); jumpToCurrentLevel(); }, "快速定位至当前通行证等级");
+        }
+
+        String hint = hoverFooterHint.isEmpty()
+                ? "点击上方车厢快跳车段 · 滚轮翻阅车票 · 赛季末未领奖励自动邮寄列车邮箱"
+                : hoverFooterHint;
+        int maxHintW = Math.max(60, rightX - contentX - 10);
+        g.drawString(font, font.plainSubstrByWidth(hint, maxHintW), contentX, y + 6,
+                hoverFooterHint.isEmpty() ? SRETheme.MUTED : 0xFFFFE599, false);
+    }
+
+    private void triggerPunchFx(float cx, float cy, int rgb) {
+        this.punchFxX = cx;
+        this.punchFxY = cy;
+        this.punchFxStartMs = System.currentTimeMillis();
+        spawnSparks(cx, cy, 18, rgb);
+        playSound(SoundEvents.UI_BUTTON_CLICK.value(), 1.38F, 0.55F);
+        playSound(SoundEvents.EXPERIENCE_ORB_PICKUP, 1.25F, 0.35F);
+    }
+
+    private void spawnSparks(float cx, float cy, int count, int rgb) {
+        for (int i = 0; i < count; i++) {
+            float angle = fxRng.nextFloat() * (float) (Math.PI * 2.0);
+            float spd = 1.2F + fxRng.nextFloat() * 3.8F;
+            sparks.add(new Spark(cx, cy, Mth.cos(angle) * spd, Mth.sin(angle) * spd - 0.8F,
+                    18.0F + fxRng.nextFloat() * 14.0F, rgb));
+        }
+    }
+
+    private void renderPunchFxAndSparks(GuiGraphics g) {
+        long age = System.currentTimeMillis() - punchFxStartMs;
+        if (punchFxStartMs > 0L && age < 380L) {
+            float p = age / 380.0F;
+            float alpha = 1.0F - p;
+            int col = SRETheme.withAlpha(0xFFFFFFFF, alpha);
+            float angle = -28.0F + p * 34.0F;
+            CinemaSculptAssets.drawRotated(g, CinemaSculptAssets.Art.TICKET_PUNCHER_JAW,
+                    punchFxX, punchFxY - 6.0F * p, 48.0F, 34.0F, angle, col);
+        }
+        if (sparks.isEmpty()) return;
+        BufferBuilder buf = CinemaUiBridge.beginQuads(g);
+        Matrix4f m = g.pose().last().pose();
+        Iterator<Spark> it = sparks.iterator();
+        while (it.hasNext()) {
+            Spark s = it.next();
+            s.x += s.vx;
+            s.y += s.vy;
+            s.vy += 0.12F;
+            s.life += 1.0F;
+            if (s.life >= s.maxLife) {
+                it.remove();
+                continue;
+            }
+            float a = 1.0F - (s.life / s.maxLife);
+            int c = (Mth.clamp((int) (a * 255.0F), 0, 255) << 24) | (s.rgb & 0xFFFFFF);
+            float r = 1.2F + 1.4F * a;
+            CinemaUiBridge.putDiamond(buf, m, s.x, s.y, r, c);
+        }
+        CinemaUiBridge.finishBatch(buf, true);
+    }
+
+    // =========================================================================
+    // 输入与工具
     // =========================================================================
 
     @Override
@@ -896,14 +1337,13 @@ public class BattlePassScreen extends Screen {
 
     @Override
     public boolean mouseScrolled(double mouseX, double mouseY, double scrollX, double scrollY) {
-        if (confirmModalKey != null) return true;
+        if (hasAnyModal()) return true;
         int dir = scrollY > 0 ? -1 : (scrollY < 0 ? 1 : 0);
         if (dir == 0) return false;
         if (activeTab == TAB_TRACK) {
             BattlePassSeasonConfig cfg = BattlePassClientCache.season();
             int totalCols = cfg.maxLevel + (cfg.overflow != null && cfg.overflow.enabled ? 1 : 0);
-            int maxScroll = Math.max(0, totalCols - visibleTrackCols());
-            trackScrollCol = Math.max(0, Math.min(maxScroll, trackScrollCol + dir * 2));
+            trackScrollCol = Math.max(0, Math.min(Math.max(0, totalCols - visibleTrackCols()), trackScrollCol + dir * 2));
             return true;
         }
         if (activeTab == TAB_QUESTS) {
@@ -917,20 +1357,14 @@ public class BattlePassScreen extends Screen {
         return super.mouseScrolled(mouseX, mouseY, scrollX, scrollY);
     }
 
-    // =========================================================================
-    // 控件绘制与辅助
-    // =========================================================================
-
     private void drawActionBtn(GuiGraphics g, int x, int y, int w, int h, String text,
                                int accent, boolean enabled, int mx, int my, Runnable action, String hint) {
-        boolean hov = confirmModalKey == null && enabled && mx >= x && mx < x + w && my >= y && my < y + h;
+        boolean hov = !hasAnyModal() && enabled && mx >= x && mx < x + w && my >= y && my < y + h;
         UiSurface.controlCard(g, x, y, w, h, hov ? 1.0F : 0.0F, false, enabled, accent, 1.0F);
-        g.drawCenteredString(font, font.plainSubstrByWidth(text, w - 8), x + w / 2, y + (h - 8) / 2,
+        g.drawCenteredString(font, font.plainSubstrByWidth(text, w - 6), x + w / 2, y + (h - 8) / 2,
                 enabled ? (hov ? 0xFFFFF4CC : SRETheme.IVORY) : SRETheme.MUTED);
-        if (hov && hint != null && !hint.isEmpty()) {
-            hoverFooterHint = hint;
-        }
-        if (confirmModalKey == null && enabled) {
+        if (hov && hint != null && !hint.isEmpty()) hoverFooterHint = hint;
+        if (!hasAnyModal() && enabled) {
             hitBoxes.add(new HitBox(x, y, w, h, action, hint == null ? "" : hint));
         }
     }
@@ -941,26 +1375,20 @@ public class BattlePassScreen extends Screen {
         UiSurface.controlCard(g, x, y, w, h, hov ? 1.0F : 0.0F, false, enabled, accent, 1.0F);
         g.drawCenteredString(font, text, x + w / 2, y + (h - 8) / 2,
                 enabled ? (hov ? 0xFFFFF4CC : SRETheme.IVORY) : SRETheme.MUTED);
-        if (enabled) {
-            hitBoxes.add(new HitBox(x, y, w, h, action, ""));
-        }
+        if (enabled) hitBoxes.add(new HitBox(x, y, w, h, action, ""));
     }
 
     private void drawMiniBtn(GuiGraphics g, int x, int y, int w, int h, String text,
                              int accent, int mx, int my, Runnable action, String hint) {
-        boolean hov = confirmModalKey == null && mx >= x && mx < x + w && my >= y && my < y + h;
+        boolean hov = !hasAnyModal() && mx >= x && mx < x + w && my >= y && my < y + h;
         UiSurface.controlCard(g, x, y, w, h, hov ? 1.0F : 0.0F, false, true, accent, 1.0F);
         g.drawCenteredString(font, text, x + w / 2, y + (h - 8) / 2, hov ? 0xFFFFD8D8 : SRETheme.MUTED);
-        if (confirmModalKey == null) {
-            hitBoxes.add(new HitBox(x, y, w, h, action, hint));
-        }
+        if (!hasAnyModal()) hitBoxes.add(new HitBox(x, y, w, h, action, hint));
     }
 
     private static int countDone(List<BattlePassPlayerState.QuestProgress> list) {
         int n = 0;
-        for (var q : list) {
-            if (q != null && q.completed) n++;
-        }
+        for (var q : list) if (q != null && q.completed) n++;
         return n;
     }
 
@@ -972,7 +1400,10 @@ public class BattlePassScreen extends Screen {
     }
 
     private void playClick() {
-        Minecraft mc = Minecraft.getInstance();
-        mc.getSoundManager().play(SimpleSoundInstance.forUI(SoundEvents.UI_BUTTON_CLICK.value(), 1.05F, 0.45F));
+        playSound(SoundEvents.UI_BUTTON_CLICK.value(), 1.08F, 0.42F);
+    }
+
+    private void playSound(net.minecraft.sounds.SoundEvent ev, float pitch, float vol) {
+        Minecraft.getInstance().getSoundManager().play(SimpleSoundInstance.forUI(ev, pitch, vol));
     }
 }

@@ -16,10 +16,10 @@ import java.util.Locale;
 import java.util.Map;
 
 /**
- * 单个赛季的完整通行证定义（落盘于 {@code config/sre_pass/seasons/<seasonId>.json}）。
- * 服务端/客户端共用，无任何客户端类依赖。
+ * 单个赛季的完整通行证定义（V2：支持铁道道岔三线支线、密室火漆三选一案卷、午夜密约；严禁神话碎片）。
  */
 public final class BattlePassSeasonConfig {
+    // ── 任务目标类型 ──
     public static final String OBJ_PLAY_MATCH = "PLAY_MATCH";
     public static final String OBJ_WIN_MATCH = "WIN_MATCH";
     public static final String OBJ_SURVIVE_MATCH = "SURVIVE_MATCH";
@@ -37,25 +37,38 @@ public final class BattlePassSeasonConfig {
             OBJ_REPORT_OR_MEETING, OBJ_EARN_MVP
     );
 
+    // ── V2 铁道道岔三条轨路 ──
+    public static final String BRANCH_SHADOW = "shadow";
+    public static final String BRANCH_VIGIL = "vigil";
+    public static final String BRANCH_MIST = "mist";
+    public static final List<String> ALL_BRANCHES = List.of(BRANCH_SHADOW, BRANCH_VIGIL, BRANCH_MIST);
+
+    // ── V2 午夜火漆密约目标 ──
+    public static final String PACT_SURVIVE_CLEAN = "SURVIVE_CLEAN";
+    public static final String PACT_KILL_AND_WIN = "KILL_AND_WIN";
+    public static final String PACT_TASKS_3 = "TASKS_3";
+    public static final String PACT_MVP_OR_DOUBLE = "MVP_OR_DOUBLE";
+    public static final List<String> ALL_PACTS = List.of(
+            PACT_SURVIVE_CLEAN, PACT_KILL_AND_WIN, PACT_TASKS_3, PACT_MVP_OR_DOUBLE
+    );
+
     public String seasonId = "s1_midnight_express";
     public String title = "第一赛季 · 午夜特快";
     public String subtitle = "曜石黄铜启程篇";
-    /** 主题强调色十六进制（如 #D4AF37） */
     public String accentColor = "#D4AF37";
-    /** 开始时间（ISO-8601 或 yyyy-MM-dd，留空表示不限开始时间） */
     public String startAt = "";
-    /** 结束时间（ISO-8601 或 yyyy-MM-dd，留空表示不自动过期） */
     public String endAt = "";
-    /** 总级数（默认 50） */
     public int maxLevel = 50;
-    /** 默认每级所需经验（默认 1000） */
     public int xpPerLevel = 1000;
-    /** 解锁进阶轨所需曜金券数量（默认 600） */
     public int premiumPriceVouchers = 600;
 
     public OverflowConfig overflow = new OverflowConfig();
     public WeeklyMilestoneConfig weeklyMilestone = new WeeklyMilestoneConfig();
     public List<TierConfig> tiers = new ArrayList<>();
+    /** 5 大车段道岔配置（每 10 级为一段：段 0 = Lv.1~10 ... 段 4 = Lv.41~50） */
+    public List<SegmentBranchConfig> segmentBranches = new ArrayList<>();
+    /** 密室火漆三选一案卷额外惊喜加码池（无神话碎片） */
+    public List<PassReward> dossierBonusPool = new ArrayList<>();
     public List<QuestTemplate> dailyQuestPool = new ArrayList<>();
     public List<QuestTemplate> weeklyQuestPool = new ArrayList<>();
     public List<QuestTemplate> seasonQuests = new ArrayList<>();
@@ -63,13 +76,9 @@ public final class BattlePassSeasonConfig {
 
     public static final class OverflowConfig {
         public boolean enabled = true;
-        /** 满级后每满多少经验可领 1 次循环补给包 */
         public int xpStep = 1000;
-        /** 单赛季最多可领循环次数（0 表示无上限） */
         public int maxClaims = 30;
-        /** 基础循环补给包奖励 */
         public List<PassReward> baseRewards = new ArrayList<>();
-        /** 每逢第 5 轮额外追加的奖励（如曜金券） */
         public List<PassReward> everyFifthBonusRewards = new ArrayList<>();
 
         public OverflowConfig normalized() {
@@ -86,11 +95,8 @@ public final class BattlePassSeasonConfig {
     }
 
     public static final class WeeklyMilestoneConfig {
-        /** 本周完成几个周常任务即可领取周常活跃礼 */
         public int requiredWeeklyCount = 4;
-        /** 额外赠送的通行证经验 */
         public int bonusXp = 500;
-        /** 周常活跃礼奖励（默认 25 曜金券） */
         public List<PassReward> rewards = new ArrayList<>();
 
         public WeeklyMilestoneConfig normalized() {
@@ -103,19 +109,69 @@ public final class BattlePassSeasonConfig {
         }
     }
 
+    /** 单个 10 级车段的铁道道岔支线配置。 */
+    public static final class SegmentBranchConfig {
+        /** 车段编号（0..4，每段涵盖 10 级） */
+        public int segmentIndex = 0;
+        /** 车厢段名称（如 守车段 / 调度段 / 餐车段 / 卧铺段 / 头等机车段） */
+        public String carriageName = "守车段";
+        /** 选择暗影快线在该段中点/终点触发的额外支线礼 */
+        public List<PassReward> shadowBonus = new ArrayList<>();
+        /** 选择守夜专线在该段触发的额外支线礼 */
+        public List<PassReward> vigilBonus = new ArrayList<>();
+        /** 选择迷雾支线在该段触发的额外支线礼（另带 25% 检票暴击） */
+        public List<PassReward> mistBonus = new ArrayList<>();
+
+        public SegmentBranchConfig() {
+        }
+
+        public SegmentBranchConfig(int segmentIndex, String carriageName) {
+            this.segmentIndex = segmentIndex;
+            this.carriageName = carriageName;
+        }
+
+        public List<PassReward> rewardsForBranch(String branch) {
+            return switch (branch == null ? "" : branch.toLowerCase(Locale.ROOT)) {
+                case BRANCH_SHADOW -> shadowBonus;
+                case BRANCH_VIGIL -> vigilBonus;
+                case BRANCH_MIST -> mistBonus;
+                default -> List.of();
+            };
+        }
+
+        public SegmentBranchConfig normalized() {
+            segmentIndex = Math.max(0, segmentIndex);
+            if (carriageName == null || carriageName.isBlank()) {
+                carriageName = defaultCarriageName(segmentIndex);
+            }
+            if (shadowBonus == null) shadowBonus = new ArrayList<>();
+            if (vigilBonus == null) vigilBonus = new ArrayList<>();
+            if (mistBonus == null) mistBonus = new ArrayList<>();
+            shadowBonus.removeIf(r -> r == null);
+            vigilBonus.removeIf(r -> r == null);
+            mistBonus.removeIf(r -> r == null);
+            shadowBonus.forEach(PassReward::normalized);
+            vigilBonus.forEach(PassReward::normalized);
+            mistBonus.forEach(PassReward::normalized);
+            return this;
+        }
+    }
+
     public static final class TierConfig {
         public int level = 1;
-        /** 是否作为大里程碑加宽高亮展示 */
         public boolean milestone = false;
+        /** 是否为「密室火漆三选一案卷站」（点击领取时弹出三封滴蜡信封拆封） */
+        public boolean sealedDossier = false;
         public List<PassReward> free = new ArrayList<>();
         public List<PassReward> premium = new ArrayList<>();
 
         public TierConfig() {
         }
 
-        public TierConfig(int level, boolean milestone) {
+        public TierConfig(int level, boolean milestone, boolean sealedDossier) {
             this.level = level;
             this.milestone = milestone;
+            this.sealedDossier = sealedDossier;
         }
 
         public TierConfig normalized() {
@@ -135,7 +191,6 @@ public final class BattlePassSeasonConfig {
         public String title = "默认任务";
         public String description = "完成指定对局目标";
         public String objectiveType = OBJ_PLAY_MATCH;
-        /** 可选子键，如 PLAY_FACTION 时的 killer / civilian / neutral */
         public String objectiveKey = "";
         public int target = 1;
         public int rewardXp = 200;
@@ -179,11 +234,8 @@ public final class BattlePassSeasonConfig {
         public String name = "赛季兑换礼";
         public String description = "";
         public int costVouchers = 100;
-        /** 每名玩家本赛季限购次数（0 表示不限） */
         public int limitPerPlayer = 1;
-        /** 最低通行证等级要求（0 表示无要求） */
         public int requireLevel = 0;
-        /** 是否要求已解锁当期进阶轨 */
         public boolean requirePremium = false;
         public List<PassReward> rewards = new ArrayList<>();
 
@@ -237,10 +289,37 @@ public final class BattlePassSeasonConfig {
             if (existing != null) {
                 rebuilt.add(existing);
             } else {
-                rebuilt.add(new TierConfig(lv, lv % 10 == 0 || lv == maxLevel));
+                boolean isTen = (lv % 10 == 0 || lv == maxLevel);
+                rebuilt.add(new TierConfig(lv, isTen, isTen));
             }
         }
         tiers = rebuilt;
+
+        // 规范化车段道岔（每 10 级一段）
+        int segCount = Math.max(1, (maxLevel + 9) / 10);
+        if (segmentBranches == null) segmentBranches = new ArrayList<>();
+        Map<Integer, SegmentBranchConfig> segMap = new LinkedHashMap<>();
+        for (SegmentBranchConfig sb : segmentBranches) {
+            if (sb == null) continue;
+            sb.normalized();
+            if (sb.segmentIndex >= 0 && sb.segmentIndex < segCount) {
+                segMap.put(sb.segmentIndex, sb);
+            }
+        }
+        List<SegmentBranchConfig> rebuiltSegs = new ArrayList<>(segCount);
+        for (int i = 0; i < segCount; i++) {
+            SegmentBranchConfig ex = segMap.get(i);
+            rebuiltSegs.add(ex != null ? ex : defaultSegmentBranch(i));
+        }
+        segmentBranches = rebuiltSegs;
+
+        // 规范化密室加码池
+        if (dossierBonusPool == null) dossierBonusPool = new ArrayList<>();
+        dossierBonusPool.removeIf(r -> r == null);
+        dossierBonusPool.forEach(PassReward::normalized);
+        if (dossierBonusPool.isEmpty()) {
+            dossierBonusPool.addAll(defaultDossierBonuses());
+        }
 
         if (dailyQuestPool == null) dailyQuestPool = new ArrayList<>();
         dailyQuestPool.removeIf(q -> q == null);
@@ -266,13 +345,22 @@ public final class BattlePassSeasonConfig {
         return cleaned.isEmpty() ? "s1_midnight_express" : cleaned;
     }
 
-    /** 根据累计赛季总经验计算当前通行证等级（0..maxLevel）。 */
+    public static int segmentOfLevel(int level) {
+        return Math.max(0, (Math.max(1, level) - 1) / 10);
+    }
+
+    public SegmentBranchConfig getSegmentBranch(int segmentIndex) {
+        if (segmentIndex < 0 || segmentIndex >= segmentBranches.size()) {
+            return defaultSegmentBranch(Math.max(0, segmentIndex));
+        }
+        return segmentBranches.get(segmentIndex);
+    }
+
     public int levelForTotalXp(int totalSeasonXp) {
         if (totalSeasonXp <= 0) return 0;
         return Math.min(maxLevel, totalSeasonXp / Math.max(100, xpPerLevel));
     }
 
-    /** 当前等级内的经验进度（0..xpPerLevel-1；满级后返回循环包内进度）。 */
     public int xpIntoCurrentStep(int totalSeasonXp) {
         int clamped = Math.max(0, totalSeasonXp);
         int maxBaseXp = maxLevel * Math.max(100, xpPerLevel);
@@ -290,7 +378,6 @@ public final class BattlePassSeasonConfig {
         return extra % step;
     }
 
-    /** 当前进度条分母（未满级为 xpPerLevel，满级为 overflow.xpStep）。 */
     public int xpStepDenominator(int totalSeasonXp) {
         int maxBaseXp = maxLevel * Math.max(100, xpPerLevel);
         if (totalSeasonXp < maxBaseXp || overflow == null || !overflow.enabled) {
@@ -299,7 +386,6 @@ public final class BattlePassSeasonConfig {
         return Math.max(100, overflow.xpStep);
     }
 
-    /** 根据累计赛季总经验计算已解锁的满级循环里程总次数。 */
     public int overflowEarnedForTotalXp(int totalSeasonXp) {
         if (overflow == null || !overflow.enabled) return 0;
         int maxBaseXp = maxLevel * Math.max(100, xpPerLevel);
@@ -308,17 +394,12 @@ public final class BattlePassSeasonConfig {
         return overflow.maxClaims > 0 ? Math.min(overflow.maxClaims, raw) : raw;
     }
 
-    /** 获取第 roundIndex（从 1 开始）次满级循环补给包的全部奖励。 */
     public List<PassReward> rewardsForOverflowRound(int roundIndex) {
         List<PassReward> out = new ArrayList<>();
         if (overflow == null) return out;
-        for (PassReward r : overflow.baseRewards) {
-            out.add(r.copy());
-        }
+        for (PassReward r : overflow.baseRewards) out.add(r.copy());
         if (roundIndex > 0 && roundIndex % 5 == 0) {
-            for (PassReward r : overflow.everyFifthBonusRewards) {
-                out.add(r.copy());
-            }
+            for (PassReward r : overflow.everyFifthBonusRewards) out.add(r.copy());
         }
         return out;
     }
@@ -341,12 +422,10 @@ public final class BattlePassSeasonConfig {
         return null;
     }
 
-    /** 解析起始时间毫秒（未填或解析失败返回 0）。 */
     public long startEpochMs() {
         return parseTimeMs(startAt, false);
     }
 
-    /** 解析结束时间毫秒（未填或解析失败返回 0）。 */
     public long endEpochMs() {
         return parseTimeMs(endAt, true);
     }
@@ -368,18 +447,14 @@ public final class BattlePassSeasonConfig {
         try {
             String hex = accentColor == null ? "" : accentColor.trim();
             if (hex.startsWith("#")) hex = hex.substring(1);
-            if (hex.length() == 6) {
-                return 0xFF000000 | Integer.parseInt(hex, 16);
-            }
-            if (hex.length() == 8) {
-                return (int) Long.parseLong(hex, 16);
-            }
+            if (hex.length() == 6) return 0xFF000000 | Integer.parseInt(hex, 16);
+            if (hex.length() == 8) return (int) Long.parseLong(hex, 16);
         } catch (Exception ignored) {
         }
         return 0xFFD4AF37;
     }
 
-    /** 全面配置校验，返回全部中文错误列表（空列表代表通过）。 */
+    /** 全面校验（严格禁止任何神话碎片混入任何配置位）。 */
     public List<String> validate() {
         normalized();
         List<String> errors = new ArrayList<>();
@@ -387,67 +462,115 @@ public final class BattlePassSeasonConfig {
         if (title.isBlank()) errors.add("赛季名称不能为空");
         long s = startEpochMs();
         long e = endEpochMs();
-        if (!startAt.isBlank() && s <= 0L) errors.add("开始时间格式无效（推荐 yyyy-MM-dd 或 ISO-8601）");
-        if (!endAt.isBlank() && e <= 0L) errors.add("结束时间格式无效（推荐 yyyy-MM-dd 或 ISO-8601）");
+        if (!startAt.isBlank() && s <= 0L) errors.add("开始时间格式无效（推荐 yyyy-MM-dd）");
+        if (!endAt.isBlank() && e <= 0L) errors.add("结束时间格式无效（推荐 yyyy-MM-dd）");
         if (s > 0L && e > 0L && e <= s) errors.add("结束时间必须晚于开始时间");
 
         for (TierConfig tier : tiers) {
-            for (PassReward r : tier.free) {
-                String err = r.validate();
-                if (err != null) errors.add("Lv." + tier.level + " 免费轨：" + err);
-            }
-            for (PassReward r : tier.premium) {
-                String err = r.validate();
-                if (err != null) errors.add("Lv." + tier.level + " 进阶轨：" + err);
-            }
+            validateRewardList(tier.free, "Lv." + tier.level + " 免费轨", errors);
+            validateRewardList(tier.premium, "Lv." + tier.level + " 进阶轨", errors);
         }
-        for (PassReward r : overflow.baseRewards) {
-            String err = r.validate();
-            if (err != null) errors.add("满级循环基础奖励：" + err);
+        for (SegmentBranchConfig sb : segmentBranches) {
+            validateRewardList(sb.shadowBonus, sb.carriageName + "暗影快线", errors);
+            validateRewardList(sb.vigilBonus, sb.carriageName + "守夜专线", errors);
+            validateRewardList(sb.mistBonus, sb.carriageName + "迷雾支线", errors);
         }
-        for (PassReward r : overflow.everyFifthBonusRewards) {
-            String err = r.validate();
-            if (err != null) errors.add("满级循环每5轮追加奖励：" + err);
-        }
-        for (PassReward r : weeklyMilestone.rewards) {
-            String err = r.validate();
-            if (err != null) errors.add("周常活跃里程碑奖励：" + err);
-        }
+        validateRewardList(dossierBonusPool, "密室案卷加码池", errors);
+        validateRewardList(overflow.baseRewards, "满级循环基础奖励", errors);
+        validateRewardList(overflow.everyFifthBonusRewards, "满级循环每5轮追加奖励", errors);
+        validateRewardList(weeklyMilestone.rewards, "周常活跃里程碑奖励", errors);
         for (ExchangeOffer offer : exchangeShop) {
             if (offer.rewards.isEmpty()) {
                 errors.add("兑换阁商品「" + offer.name + "」至少需要 1 项奖励");
             }
-            for (PassReward r : offer.rewards) {
-                String err = r.validate();
-                if (err != null) errors.add("兑换阁「" + offer.name + "」：" + err);
-            }
+            validateRewardList(offer.rewards, "兑换阁「" + offer.name + "」", errors);
         }
         return errors;
+    }
+
+    private static void validateRewardList(List<PassReward> list, String where, List<String> errors) {
+        if (list == null) return;
+        for (PassReward r : list) {
+            String err = r.validate();
+            if (err != null) errors.add(where + "：" + err);
+        }
     }
 
     private static long parseTimeMs(String raw, boolean endOfDay) {
         if (raw == null || raw.isBlank()) return 0L;
         String t = raw.trim();
-        try {
-            return OffsetDateTime.parse(t).toInstant().toEpochMilli();
-        } catch (Exception ignored) {
-        }
-        try {
-            return Instant.parse(t).toEpochMilli();
-        } catch (Exception ignored) {
-        }
+        try { return OffsetDateTime.parse(t).toInstant().toEpochMilli(); } catch (Exception ignored) {}
+        try { return Instant.parse(t).toEpochMilli(); } catch (Exception ignored) {}
         try {
             LocalDate d = LocalDate.parse(t, DateTimeFormatter.ISO_LOCAL_DATE);
             ZonedDateTime zdt = endOfDay
                     ? d.atTime(23, 59, 59).atZone(ZoneId.systemDefault())
                     : d.atStartOfDay(ZoneId.systemDefault());
             return zdt.toInstant().toEpochMilli();
-        } catch (Exception ignored) {
-        }
+        } catch (Exception ignored) {}
         return 0L;
     }
 
-    /** 任务目标类型的中文显示名。 */
+    // ====================== 中文文案辅助 ======================
+
+    public static String defaultCarriageName(int segIdx) {
+        return switch (segIdx) {
+            case 0 -> "I · 守车段 (Lv.1-10)";
+            case 1 -> "II · 调度段 (Lv.11-20)";
+            case 2 -> "III · 餐车段 (Lv.21-30)";
+            case 3 -> "IV · 卧铺段 (Lv.31-40)";
+            case 4 -> "V · 头等机车段 (Lv.41-50)";
+            default -> "第 " + (segIdx + 1) + " 车段";
+        };
+    }
+
+    public static String branchChineseName(String branch) {
+        return switch (branch == null ? "" : branch.toLowerCase(Locale.ROOT)) {
+            case BRANCH_SHADOW -> "暗影快线";
+            case BRANCH_VIGIL -> "守夜专线";
+            case BRANCH_MIST -> "迷雾支线";
+            default -> "未扳道岔";
+        };
+    }
+
+    public static String branchDesc(String branch) {
+        return switch (branch == null ? "" : branch.toLowerCase(Locale.ROOT)) {
+            case BRANCH_SHADOW -> "杀手卡与高额金币倾向";
+            case BRANCH_VIGIL -> "平民/自选卡与稳健抽奖倾向";
+            case BRANCH_MIST -> "中立卡 + 25%检票暴击加码";
+            default -> "点击扳动本车段黄铜道岔";
+        };
+    }
+
+    public static int branchColor(String branch) {
+        return switch (branch == null ? "" : branch.toLowerCase(Locale.ROOT)) {
+            case BRANCH_SHADOW -> 0xFFE05A5A;
+            case BRANCH_VIGIL -> 0xFF5FB0F0;
+            case BRANCH_MIST -> 0xFFC882F5;
+            default -> 0xFFD4AF37;
+        };
+    }
+
+    public static String pactChineseName(String pactId) {
+        return switch (pactId == null ? "" : pactId) {
+            case PACT_SURVIVE_CLEAN -> "完美脱身";
+            case PACT_KILL_AND_WIN -> "铁面裁决";
+            case PACT_TASKS_3 -> "金牌乘务";
+            case PACT_MVP_OR_DOUBLE -> "暗夜焦点";
+            default -> "未签密约";
+        };
+    }
+
+    public static String pactDesc(String pactId) {
+        return switch (pactId == null ? "" : pactId) {
+            case PACT_SURVIVE_CLEAN -> "本局无好人误杀且存活至对局结束";
+            case PACT_KILL_AND_WIN -> "本局完成至少 1 次有效阵营击杀并获胜";
+            case PACT_TASKS_3 -> "本局累计完成至少 3 个局内列车任务";
+            case PACT_MVP_OR_DOUBLE -> "本局获得 MVP 或完成至少 2 次有效阵营击杀";
+            default -> "在下方挑选一项个人高光挑战并盖章";
+        };
+    }
+
     public static String objectiveChineseName(String obj) {
         return switch (obj == null ? "" : obj) {
             case OBJ_PLAY_MATCH -> "完成有效对局";
@@ -463,17 +586,30 @@ public final class BattlePassSeasonConfig {
         };
     }
 
-    // ====================== 一键生成标准 50 级赛季骨架 ======================
+    private static SegmentBranchConfig defaultSegmentBranch(int segIdx) {
+        SegmentBranchConfig sb = new SegmentBranchConfig(segIdx, defaultCarriageName(segIdx));
+        sb.shadowBonus.add(PassReward.factionCard(FactionCardType.KILLER, 1));
+        sb.shadowBonus.add(PassReward.coin(220 + segIdx * 40));
+        sb.vigilBonus.add(segIdx >= 2 ? PassReward.selfSelectCard(1) : PassReward.factionCard(FactionCardType.CIVILIAN, 1));
+        sb.vigilBonus.add(PassReward.draw(2));
+        sb.mistBonus.add(PassReward.factionCard(FactionCardType.NEUTRAL, 1));
+        sb.mistBonus.add(PassReward.voucher(15));
+        return sb;
+    }
 
-    /**
-     * 生成一套数值完全对齐设计规范的标准 50 级赛季骨架：
-     * <ul>
-     *     <li>进阶轨解锁价 600 曜金券；</li>
-     *     <li>免费轨合计返还 200 曜金券（Lv.10/20/30/40/50 各 40）；</li>
-     *     <li>进阶轨合计回血 500 曜金券（双轨打满共返 700，支持续杯 + 100 盈余）；</li>
-     *     <li>附带完整每日/每周/赛季任务池、周常活跃礼、满级循环包与赛季兑换阁样例。</li>
-     * </ul>
-     */
+    private static List<PassReward> defaultDossierBonuses() {
+        return List.of(
+                PassReward.voucher(15),
+                PassReward.voucher(25),
+                PassReward.draw(2),
+                PassReward.draw(3),
+                PassReward.coin(320),
+                PassReward.selfSelectCard(1)
+        );
+    }
+
+    // ====================== 一键生成标准 50 级赛季骨架（彻底不含神话碎片） ======================
+
     public static BattlePassSeasonConfig createStandard50Skeleton(String seasonId, String title, String subtitle) {
         BattlePassSeasonConfig cfg = new BattlePassSeasonConfig();
         cfg.seasonId = sanitizeSeasonId(seasonId);
@@ -488,15 +624,15 @@ public final class BattlePassSeasonConfig {
         cfg.xpPerLevel = 1000;
         cfg.premiumPriceVouchers = 600;
 
-        // 满级循环里程
+        // 满级循环里程（不含神话碎片）
         cfg.overflow = new OverflowConfig();
         cfg.overflow.enabled = true;
         cfg.overflow.xpStep = 1000;
         cfg.overflow.maxClaims = 30;
-        cfg.overflow.baseRewards.add(PassReward.coin(150));
+        cfg.overflow.baseRewards.add(PassReward.coin(180));
         cfg.overflow.baseRewards.add(PassReward.draw(1));
         cfg.overflow.everyFifthBonusRewards.add(PassReward.voucher(15));
-        cfg.overflow.everyFifthBonusRewards.add(PassReward.shard(5));
+        cfg.overflow.everyFifthBonusRewards.add(PassReward.draw(2));
 
         // 周常活跃里程碑
         cfg.weeklyMilestone = new WeeklyMilestoneConfig();
@@ -504,7 +640,7 @@ public final class BattlePassSeasonConfig {
         cfg.weeklyMilestone.bonusXp = 500;
         cfg.weeklyMilestone.rewards.add(PassReward.voucher(25));
 
-        // 50 级双轨阶梯（免费轨返 200 曜金券，进阶轨返 500 曜金券）
+        // 50 级双轨阶梯（免费轨返 200 曜金券，进阶轨返 500 曜金券，0 神话碎片；每 10 级为密室火漆三选一案卷站）
         Map<Integer, Integer> premiumVoucherNodes = Map.ofEntries(
                 Map.entry(5, 40),
                 Map.entry(10, 50),
@@ -519,47 +655,48 @@ public final class BattlePassSeasonConfig {
         );
         cfg.tiers = new ArrayList<>(50);
         for (int lv = 1; lv <= 50; lv++) {
-            boolean milestone = (lv % 10 == 0 || lv == 1 || lv == 25 || lv == 50);
-            TierConfig tier = new TierConfig(lv, milestone);
+            boolean isDossier = (lv % 10 == 0);
+            boolean milestone = (isDossier || lv == 1 || lv == 25);
+            TierConfig tier = new TierConfig(lv, milestone, isDossier);
 
-            // 免费轨
+            // 免费轨（绝不含神话碎片）
             if (lv % 10 == 0) {
                 tier.free.add(PassReward.voucher(40));
                 if (lv == 50) {
                     tier.free.add(PassReward.selfSelectCard(1));
                     tier.free.add(PassReward.draw(3));
                 } else {
-                    tier.free.add(PassReward.draw(1));
+                    tier.free.add(PassReward.draw(2));
                 }
             } else if (lv % 5 == 0) {
                 tier.free.add(PassReward.draw(1));
-                tier.free.add(PassReward.coin(120 + lv * 4));
+                tier.free.add(PassReward.coin(140 + lv * 4));
             } else if (lv == 3 || lv == 17 || lv == 33) {
                 tier.free.add(PassReward.factionCard(FactionCardType.CIVILIAN, 1));
             } else if (lv == 12 || lv == 28 || lv == 42) {
                 tier.free.add(PassReward.factionCard(FactionCardType.NEUTRAL, 1));
             } else if (lv % 4 == 0) {
-                tier.free.add(PassReward.shard(5));
+                tier.free.add(PassReward.draw(1));
             } else {
-                tier.free.add(PassReward.coin(80 + lv * 3));
+                tier.free.add(PassReward.coin(90 + lv * 3));
             }
 
-            // 进阶轨
+            // 进阶轨（绝不含神话碎片）
             Integer pv = premiumVoucherNodes.get(lv);
             if (pv != null) {
                 tier.premium.add(PassReward.voucher(pv));
                 if (lv == 50) {
                     tier.premium.add(PassReward.selfSelectCard(2));
-                    tier.premium.add(PassReward.shard(45));
-                    tier.premium.add(PassReward.draw(5));
+                    tier.premium.add(PassReward.draw(6));
+                    tier.premium.add(PassReward.coin(1200));
                 } else if (lv == 25) {
                     tier.premium.add(PassReward.selfSelectCard(1));
-                    tier.premium.add(PassReward.shard(20));
+                    tier.premium.add(PassReward.draw(3));
                 } else if (lv % 10 == 0) {
-                    tier.premium.add(PassReward.draw(2));
-                    tier.premium.add(PassReward.shard(15));
+                    tier.premium.add(PassReward.draw(3));
+                    tier.premium.add(PassReward.coin(400));
                 } else {
-                    tier.premium.add(PassReward.coin(200 + lv * 5));
+                    tier.premium.add(PassReward.coin(220 + lv * 5));
                 }
             } else if (lv == 1) {
                 tier.premium.add(PassReward.factionCard(FactionCardType.KILLER, 1));
@@ -569,16 +706,26 @@ public final class BattlePassSeasonConfig {
             } else if (lv == 14 || lv == 34) {
                 tier.premium.add(PassReward.selfSelectCard(1));
             } else if (lv % 3 == 0) {
-                tier.premium.add(PassReward.draw(1));
-                tier.premium.add(PassReward.coin(150 + lv * 4));
-            } else if (lv % 2 == 0) {
-                tier.premium.add(PassReward.shard(8));
-            } else {
+                tier.premium.add(PassReward.draw(2));
                 tier.premium.add(PassReward.coin(180 + lv * 4));
+            } else if (lv % 2 == 0) {
+                tier.premium.add(PassReward.draw(1));
+                tier.premium.add(PassReward.coin(160 + lv * 3));
+            } else {
+                tier.premium.add(PassReward.coin(200 + lv * 4));
             }
 
             cfg.tiers.add(tier);
         }
+
+        // 5 大车段三线道岔附加礼
+        cfg.segmentBranches = new ArrayList<>();
+        for (int i = 0; i < 5; i++) {
+            cfg.segmentBranches.add(defaultSegmentBranch(i));
+        }
+
+        // 密室火漆案卷惊喜加码池
+        cfg.dossierBonusPool = new ArrayList<>(defaultDossierBonuses());
 
         // 每日任务池
         cfg.dailyQuestPool = new ArrayList<>(List.of(
@@ -611,7 +758,7 @@ public final class BattlePassSeasonConfig {
                 new QuestTemplate("s_mvp_8", "午夜之星", "本赛季累计获得 8 次有效对局 MVP", OBJ_EARN_MVP, "", 8, 1200, 15, 500)
         ));
 
-        // 赛季兑换阁样例
+        // 赛季兑换阁样例（彻底不含神话碎片）
         ExchangeOffer offer1 = new ExchangeOffer();
         offer1.id = "ex_self_select_pack";
         offer1.name = "特快自选职业卡礼盒";
@@ -623,24 +770,25 @@ public final class BattlePassSeasonConfig {
         offer1.rewards.add(PassReward.selfSelectCard(2));
 
         ExchangeOffer offer2 = new ExchangeOffer();
-        offer2.id = "ex_mythic_shards_bundle";
-        offer2.name = "曜金神话碎片补给";
-        offer2.description = "兑换 50 枚神话碎片，助力直购神话外观";
-        offer2.costVouchers = 180;
-        offer2.limitPerPlayer = 2;
-        offer2.requireLevel = 20;
+        offer2.id = "ex_midnight_draws";
+        offer2.name = "午夜十连抽奖券";
+        offer2.description = "一次性获得 10 次午夜轮盘抽奖机会";
+        offer2.costVouchers = 150;
+        offer2.limitPerPlayer = 3;
+        offer2.requireLevel = 15;
         offer2.requirePremium = false;
-        offer2.rewards.add(PassReward.shard(50));
+        offer2.rewards.add(PassReward.draw(10));
 
         ExchangeOffer offer3 = new ExchangeOffer();
-        offer3.id = "ex_midnight_draws";
-        offer3.name = "午夜十连抽奖券";
-        offer3.description = "一次性获得 10 次午夜轮盘抽奖机会";
-        offer3.costVouchers = 150;
+        offer3.id = "ex_express_treasury";
+        offer3.name = "头等金库补给箱";
+        offer3.description = "1500 场外金币 + 3 次午夜抽奖，赛季限兑 3 次";
+        offer3.costVouchers = 110;
         offer3.limitPerPlayer = 3;
-        offer3.requireLevel = 15;
+        offer3.requireLevel = 5;
         offer3.requirePremium = false;
-        offer3.rewards.add(PassReward.draw(10));
+        offer3.rewards.add(PassReward.coin(1500));
+        offer3.rewards.add(PassReward.draw(3));
 
         ExchangeOffer offer4 = new ExchangeOffer();
         offer4.id = "ex_first_class_cards";
@@ -659,7 +807,6 @@ public final class BattlePassSeasonConfig {
         return cfg.normalized();
     }
 
-    /** 赛季列表简报（用于管理员编辑器左栏展示）。 */
     public record SeasonSummary(String seasonId, String title, String startAt, String endAt, int maxLevel, boolean active) {
     }
 

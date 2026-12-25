@@ -1,6 +1,7 @@
 package io.wifi.starrailexpress.battlepass.client;
 
 import io.wifi.starrailexpress.battlepass.network.PassAdminDataS2CPayload;
+import io.wifi.starrailexpress.battlepass.network.PassDossierRevealS2CPayload;
 import io.wifi.starrailexpress.battlepass.network.PassSeasonConfigS2CPayload;
 import io.wifi.starrailexpress.battlepass.network.PassToastS2CPayload;
 import net.fabricmc.api.EnvType;
@@ -29,6 +30,14 @@ public final class BattlePassClientNetwork {
 
         ClientPlayNetworking.registerGlobalReceiver(PassToastS2CPayload.ID, (payload, ctx) ->
                 ctx.client().execute(() -> PassToastHud.push(payload)));
+
+        ClientPlayNetworking.registerGlobalReceiver(PassDossierRevealS2CPayload.ID, (payload, ctx) ->
+                ctx.client().execute(() -> {
+                    BattlePassClientCache.onDossierReveal(payload);
+                    if (ctx.client().screen instanceof BattlePassScreen passScreen) {
+                        passScreen.onDossierRevealed(payload);
+                    }
+                }));
 
         ClientPlayNetworking.registerGlobalReceiver(PassAdminDataS2CPayload.ID, (payload, ctx) ->
                 ctx.client().execute(() -> {

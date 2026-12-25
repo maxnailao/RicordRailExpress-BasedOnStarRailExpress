@@ -6,29 +6,13 @@ import java.util.List;
 import java.util.Locale;
 
 /**
- * 赛季通行证统一奖励条目（覆盖 13 类资产，服务端/客户端共用，无客户端类依赖）。
+ * 赛季通行证统一奖励条目（12 类资产，服务端/客户端共用，无客户端类依赖）。
  * <p>
- * 支持的 {@link #type} 取值：
- * <ul>
- *     <li>{@code coin} - 场外金币（{@code amount}）</li>
- *     <li>{@code voucher} - 曜金券（{@code amount}）</li>
- *     <li>{@code shard} - 神话碎片（{@code amount}）</li>
- *     <li>{@code draw} - 午夜抽奖次数（{@code amount}）</li>
- *     <li>{@code box} - CS2 箱子（{@code id}, {@code amount}）</li>
- *     <li>{@code key} - CS2 钥匙（{@code id}, {@code amount}）</li>
- *     <li>{@code skin} - CS2/武器外观皮肤（{@code itemType}, {@code skinName}，支持 {@code duplicateCoins}）</li>
- *     <li>{@code sticker} - 武器贴纸（{@code id}，已拥有时按 {@code fallbackCoins}/{@code fallbackVouchers} 折算）</li>
- *     <li>{@code musicbox} - 音乐盒（{@code id}, {@code amount}）</li>
- *     <li>{@code faction_card} - 阵营职业卡（{@code cardType}: killer/civilian/neutral/neutral_for_killer, {@code amount}）</li>
- *     <li>{@code self_select_card} - 自选职业卡（{@code amount}）</li>
- *     <li>{@code title} - 称号（{@code id}，已拥有时按 {@code fallbackCoins}/{@code fallbackVouchers} 折算）</li>
- *     <li>{@code command} - 自定义服务端指令（{@code command}, {@code displayName}）</li>
- * </ul>
+ * <b>重要约束</b>：神话碎片（{@code shard}）定位为极度稀缺资产，严格禁止在通行证中配置或发放。
  */
 public final class PassReward {
     public static final String TYPE_COIN = "coin";
     public static final String TYPE_VOUCHER = "voucher";
-    public static final String TYPE_SHARD = "shard";
     public static final String TYPE_DRAW = "draw";
     public static final String TYPE_BOX = "box";
     public static final String TYPE_KEY = "key";
@@ -41,8 +25,8 @@ public final class PassReward {
     public static final String TYPE_COMMAND = "command";
 
     public static final List<String> ALL_TYPES = List.of(
-            TYPE_COIN, TYPE_VOUCHER, TYPE_SHARD, TYPE_DRAW,
-            TYPE_BOX, TYPE_KEY, TYPE_SKIN, TYPE_STICKER, TYPE_MUSICBOX,
+            TYPE_VOUCHER, TYPE_COIN, TYPE_DRAW,
+            TYPE_SKIN, TYPE_BOX, TYPE_KEY, TYPE_STICKER, TYPE_MUSICBOX,
             TYPE_FACTION_CARD, TYPE_SELF_SELECT_CARD, TYPE_TITLE, TYPE_COMMAND
     );
 
@@ -79,13 +63,6 @@ public final class PassReward {
     public static PassReward voucher(int amount) {
         PassReward r = new PassReward();
         r.type = TYPE_VOUCHER;
-        r.amount = Math.max(1, amount);
-        return r;
-    }
-
-    public static PassReward shard(int amount) {
-        PassReward r = new PassReward();
-        r.type = TYPE_SHARD;
         r.amount = Math.max(1, amount);
         return r;
     }
@@ -204,6 +181,9 @@ public final class PassReward {
     /** 基础结构合法性校验，返回 null 表示通过，否则返回中文错误原因。 */
     public String validate() {
         normalized();
+        if ("shard".equals(type) || "mythic_shard".equals(type) || "mythic_shards".equals(type)) {
+            return "神话碎片为极度稀缺资产，禁止在赛季通行证中配置或发放";
+        }
         if (!ALL_TYPES.contains(type)) {
             return "未知奖励类型: " + type;
         }
@@ -229,11 +209,10 @@ public final class PassReward {
         return switch (type == null ? "" : type) {
             case TYPE_COIN -> "金币 x" + amount;
             case TYPE_VOUCHER -> "曜金券 x" + amount;
-            case TYPE_SHARD -> "神话碎片 x" + amount;
-            case TYPE_DRAW -> "抽奖次数 x" + amount;
+            case TYPE_DRAW -> "抽奖 x" + amount;
             case TYPE_BOX -> "箱子[" + id + "] x" + amount;
             case TYPE_KEY -> "钥匙[" + id + "] x" + amount;
-            case TYPE_SKIN -> "皮肤[" + itemType + "/" + skinName + "]";
+            case TYPE_SKIN -> skinName + " (" + skinTypeChinese(itemType) + ")";
             case TYPE_STICKER -> "贴纸[" + id + "]";
             case TYPE_MUSICBOX -> "音乐盒[" + id + "] x" + amount;
             case TYPE_FACTION_CARD -> factionCardLabel(cardType) + " x" + amount;
@@ -249,7 +228,6 @@ public final class PassReward {
         return switch (type == null ? "" : type) {
             case TYPE_COIN -> "场外金币";
             case TYPE_VOUCHER -> "曜金券";
-            case TYPE_SHARD -> "神话碎片";
             case TYPE_DRAW -> "抽奖次数";
             case TYPE_BOX -> "典藏箱子";
             case TYPE_KEY -> "箱子钥匙";
@@ -264,12 +242,25 @@ public final class PassReward {
         };
     }
 
+    public static String skinTypeChinese(String itemType) {
+        return switch (itemType == null ? "" : itemType.toLowerCase(Locale.ROOT)) {
+            case "revolver" -> "左轮";
+            case "knife" -> "小刀";
+            case "bat" -> "球棒";
+            case "grenade" -> "手雷";
+            case "hat" -> "帽子";
+            case "back" -> "背饰";
+            case "bow" -> "弓";
+            case "crossbow" -> "弩";
+            default -> itemType == null ? "外观" : itemType;
+        };
+    }
+
     /** 对应推荐强调色（ARGB，契合月夜曜石黄铜色盘）。 */
     public int accentColor() {
         return switch (type == null ? "" : type) {
             case TYPE_VOUCHER -> 0xFFF4C95D;
             case TYPE_COIN -> 0xFFE5B454;
-            case TYPE_SHARD -> 0xFFE6667A;
             case TYPE_DRAW -> 0xFFB88CFF;
             case TYPE_BOX, TYPE_KEY -> 0xFF68B6E8;
             case TYPE_SKIN -> 0xFFFF9654;
@@ -282,15 +273,15 @@ public final class PassReward {
         };
     }
 
-    private boolean isStackableAmount() {
+    public boolean isStackableAmount() {
         return switch (type == null ? "" : type) {
-            case TYPE_COIN, TYPE_VOUCHER, TYPE_SHARD, TYPE_DRAW,
+            case TYPE_COIN, TYPE_VOUCHER, TYPE_DRAW,
                     TYPE_BOX, TYPE_KEY, TYPE_MUSICBOX, TYPE_FACTION_CARD, TYPE_SELF_SELECT_CARD -> true;
             default -> false;
         };
     }
 
-    private static String factionCardLabel(String key) {
+    public static String factionCardLabel(String key) {
         FactionCardType t = FactionCardType.fromString(key);
         return switch (t) {
             case KILLER -> "杀手卡";

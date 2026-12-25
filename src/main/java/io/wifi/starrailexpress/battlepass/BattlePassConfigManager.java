@@ -284,13 +284,16 @@ public final class BattlePassConfigManager {
     private static String buildAssetCatalogJson(MinecraftServer server) {
         JsonObject root = new JsonObject();
         JsonArray boxes = new JsonArray();
+        JsonObject boxNames = new JsonObject();
         try {
             for (CS2BoxConfig b : CS2BoxManager.getInstance().getAllBoxes()) {
                 boxes.add(b.getBoxId());
+                boxNames.addProperty(b.getBoxId(), b.getBoxName() == null ? b.getBoxId() : b.getBoxName());
             }
         } catch (Exception ignored) {
         }
         root.add("boxes", boxes);
+        root.add("boxNames", boxNames);
 
         JsonArray stickers = new JsonArray();
         try {
@@ -311,18 +314,28 @@ public final class BattlePassConfigManager {
         root.add("musicBoxes", musicBoxes);
 
         JsonArray titles = new JsonArray();
+        JsonObject titleMeta = new JsonObject();
         try {
             for (var st : SpecialTitles.all()) {
                 titles.add(st.id());
+                JsonObject m = new JsonObject();
+                m.addProperty("text", st.asTitle().displayText());
+                m.addProperty("rgb", st.asTitle().rgb());
+                titleMeta.add(st.id(), m);
             }
             if (server != null) {
                 for (var t : TitleSavedData.get(server).all()) {
                     titles.add(t.id());
+                    JsonObject m = new JsonObject();
+                    m.addProperty("text", t.displayText());
+                    m.addProperty("rgb", t.rgb());
+                    titleMeta.add(t.id(), m);
                 }
             }
         } catch (Exception ignored) {
         }
         root.add("titles", titles);
+        root.add("titleMeta", titleMeta);
 
         JsonArray players = new JsonArray();
         if (server != null) {

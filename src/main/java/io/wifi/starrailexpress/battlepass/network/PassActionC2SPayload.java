@@ -20,6 +20,10 @@ public record PassActionC2SPayload(String action, int intParam, String strParam)
     public static final String ACT_BUY_PREMIUM = "buy_premium";
     public static final String ACT_CLAIM_WEEKLY_MILESTONE = "claim_weekly_milestone";
     public static final String ACT_BUY_EXCHANGE = "buy_exchange";
+    public static final String ACT_SELECT_BRANCH = "select_branch";
+    public static final String ACT_CLAIM_BRANCH = "claim_branch";
+    public static final String ACT_SIGN_PACT = "sign_pact";
+    public static final String ACT_OPEN_DOSSIER = "open_dossier";
 
     public static final StreamCodec<FriendlyByteBuf, PassActionC2SPayload> CODEC = StreamCodec.of(
             (buf, p) -> {

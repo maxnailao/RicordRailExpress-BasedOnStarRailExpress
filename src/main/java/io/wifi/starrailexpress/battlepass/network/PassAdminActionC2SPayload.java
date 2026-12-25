@@ -27,6 +27,7 @@ public record PassAdminActionC2SPayload(String action, String arg1, String arg2,
     public static final String ACT_PLAYER_VOUCHER_TAKE = "player_voucher_take";
     public static final String ACT_PLAYER_ADD_XP = "player_add_xp";
     public static final String ACT_PLAYER_UNLOCK_PREMIUM = "player_unlock_premium";
+    public static final String ACT_PLAYER_RESET_PACT = "player_reset_pact";
 
     public static final StreamCodec<FriendlyByteBuf, PassAdminActionC2SPayload> CODEC = StreamCodec.of(
             (buf, p) -> {

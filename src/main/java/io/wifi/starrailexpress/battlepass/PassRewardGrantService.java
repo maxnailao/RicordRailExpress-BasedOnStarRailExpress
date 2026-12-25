@@ -18,10 +18,7 @@ import java.util.List;
 import java.util.Map;
 
 /**
- * 通行证全品类（13 类）统一奖励发放器。
- * <p>
- * 负责领奖前的容量预检（防止职业卡/自选卡爆仓吞卡）、重复唯一资产折算（贴纸/称号），
- * 以及服务端自定义指令执行与日志留痕。
+ * 通行证全品类（12 类）统一奖励发放器（严禁发放神话碎片）。
  */
 public final class PassRewardGrantService {
 
@@ -38,9 +35,7 @@ public final class PassRewardGrantService {
     private PassRewardGrantService() {
     }
 
-    /**
-     * 预检这组奖励是否可以完整发放（重点检查职业卡与自选卡仓库上限，避免只发一半或吞卡）。
-     */
+    /** 预检职业卡与自选卡仓容上限，绝不吞卡或只发一半。 */
     public static CheckResult canGrantAll(ServerPlayer player, List<PassReward> rewards) {
         if (player == null) return CheckResult.fail("玩家不存在");
         if (rewards == null || rewards.isEmpty()) return CheckResult.pass();
@@ -77,10 +72,6 @@ public final class PassRewardGrantService {
         return CheckResult.pass();
     }
 
-    /**
-     * 正式发放奖励列表，返回实际发放的可读摘要条目。
-     * 调用前应先通过 {@link #canGrantAll} 检查，或在强制补发路径下调用。
-     */
     public static List<String> grantAll(ServerPlayer player, List<PassReward> rewards, String source) {
         List<String> granted = new ArrayList<>();
         if (player == null || rewards == null || rewards.isEmpty()) {
@@ -98,6 +89,11 @@ public final class PassRewardGrantService {
     }
 
     private static String grantOne(ServerPlayer player, PassReward r, String source) {
+        if ("shard".equals(r.type) || "mythic_shard".equals(r.type) || "mythic_shards".equals(r.type)) {
+            SRE.LOGGER.warn("[BattlePass] Blocked forbidden shard reward for {} ({})",
+                    player.getGameProfile().getName(), source);
+            return null;
+        }
         try {
             return switch (r.type) {
                 case PassReward.TYPE_COIN -> {
@@ -106,10 +102,6 @@ public final class PassRewardGrantService {
                 }
                 case PassReward.TYPE_VOUCHER -> {
                     GildedVoucherManager.add(player, r.amount, source);
-                    yield r.label();
-                }
-                case PassReward.TYPE_SHARD -> {
-                    CS2InventoryComponent.KEY.get(player).addMythicShards(r.amount);
                     yield r.label();
                 }
                 case PassReward.TYPE_DRAW -> {
