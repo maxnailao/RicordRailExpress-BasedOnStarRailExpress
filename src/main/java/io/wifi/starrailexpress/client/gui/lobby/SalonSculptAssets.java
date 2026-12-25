@@ -388,9 +388,10 @@ public final class SalonSculptAssets {
         drawSkijaText(c, spec.englishTag(), 22F, 104F, 14F, displayFont,
                 locked ? 0xAA8AA8D4 : 0xAAC8B69F, false);
 
-        // 右上角活体徽章（未读数 / 活动数 / 状态字）
+        // 右上角活体徽章（未读数 / 活动数 / 通行证可领 / 状态字）
         if (badgeText != null && !badgeText.isEmpty()) {
-            boolean red = spec.widgetKind() == LobbyMenuRegistry.EntryWidgetKind.MAIL_BADGE;
+            boolean red = spec.widgetKind() == LobbyMenuRegistry.EntryWidgetKind.MAIL_BADGE
+                    || (spec.widgetKind() == LobbyMenuRegistry.EntryWidgetKind.PASS_BADGE && badgeText.contains("可领"));
             boolean green = badgeText.equals("开启") || badgeText.equals("满弦");
             int pillBg = red ? 0xFFD1283F : (green ? 0xFF288257 : 0xFFC69138);
             int pillText = red || green ? 0xFFFFFFFF : 0xFF140F18;

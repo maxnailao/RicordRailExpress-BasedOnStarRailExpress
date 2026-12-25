@@ -54,6 +54,9 @@ import java.util.UUID;
  * <li>{@code --selfselect [数量]} 自选职业卡（默认 1）</li>
  * <li>{@code --sticker &lt;贴纸id|all&gt;} 永久解锁贴纸，{@code all} 解锁全部</li>
  * <li>{@code --shard &lt;数量&gt;} 神话碎片</li>
+ * <li>{@code --voucher &lt;数量&gt;} 曜金券（子夜航迹独立高阶货币），领取时执行 {@code /sre:voucher give}</li>
+ * <li>{@code --passxp &lt;数量&gt;} 子夜航迹经验，领取时执行 {@code /sre:passadmin addxp}</li>
+ * <li>{@code --passpremium} 解锁当期鎏金航迹，领取时执行 {@code /sre:passadmin unlock}</li>
  * <li>{@code --days &lt;天数&gt;} 有效期，默认永不过期</li>
  * </ul>
  *
@@ -118,6 +121,9 @@ public final class MailCommand {
                 ids.add("--selfselect");
                 ids.add("--sticker");
                 ids.add("--shard");
+                ids.add("--voucher");
+                ids.add("--passxp");
+                ids.add("--passpremium");
                 ids.add("--days");
                 ids.add("--cs2 skin");
                 ids.add("--cs2 box");
@@ -211,6 +217,9 @@ public final class MailCommand {
         // 统计用（仅用于成功提示）
         int stickerCount = 0;
         int shardTotal = 0;
+        int voucherTotal = 0;
+        int passXpTotal = 0;
+        boolean hasPassPremium = false;
 
         String[] tok = flags.trim().isEmpty() ? new String[0] : flags.trim().split("\\s+");
         for (int i = 0; i < tok.length; i++) {
@@ -279,6 +288,22 @@ public final class MailCommand {
                     if (amount <= 0 || amount > 1_000_000) throw ERR_BAD_FLAG.create();
                     commands.add("giveCS2box {player} shard " + amount);
                     shardTotal += amount;
+                }
+                case "--voucher" -> {
+                    int amount = readInt(tok, ++i, "--voucher");
+                    if (amount <= 0 || amount > 1_000_000) throw ERR_BAD_FLAG.create();
+                    commands.add("sre:voucher give {player} " + amount);
+                    voucherTotal += amount;
+                }
+                case "--passxp" -> {
+                    int amount = readInt(tok, ++i, "--passxp");
+                    if (amount <= 0 || amount > 1_000_000) throw ERR_BAD_FLAG.create();
+                    commands.add("sre:passadmin addxp {player} " + amount);
+                    passXpTotal += amount;
+                }
+                case "--passpremium" -> {
+                    commands.add("sre:passadmin unlock {player}");
+                    hasPassPremium = true;
                 }
                 default -> throw ERR_BAD_FLAG.create();
             }
@@ -392,6 +417,9 @@ public final class MailCommand {
         final int itemCount = attachments.size();
         final int stickerFinal = stickerCount;
         final int shardFinal = shardTotal;
+        final int voucherFinal = voucherTotal;
+        final int passXpFinal = passXpTotal;
+        final boolean passPremFinal = hasPassPremium;
         final boolean hasCards = commands.stream().anyMatch(c -> c.startsWith("sre:backpack grant"));
         final int validDays = days;
         final int offFail = failedOffline;
@@ -403,6 +431,9 @@ public final class MailCommand {
                         + (offCount > 0 ? "，离线 " + offCount + " 人" : "")
                         + (offFail > 0 ? "，§c离线失败 " + offFail + " 人§r" : "")
                         + (money > 0 ? " §a含金币" : "")
+                        + (voucherFinal > 0 ? " §6曜金券x" + voucherFinal : "")
+                        + (passXpFinal > 0 ? " §b航迹XPx" + passXpFinal : "")
+                        + (passPremFinal ? " §6含鎏金航迹" : "")
                         + (hasCards ? " §a含职业卡" : "")
                         + (stickerFinal > 0 ? " §a含贴纸x" + stickerFinal : "")
                         + (shardFinal > 0 ? " §a神话碎片x" + shardFinal : "")
@@ -411,7 +442,7 @@ public final class MailCommand {
                         + (validDays > 0 ? " §7有效期 " + validDays + " 天" : "")
                         + (hasAttachments && offCount > 0
                                 ? "\n§e注意：物品附件对离线玩家会丢失（邮箱 JSON 不存 ItemStack）；"
-                                        + "金币、皮肤、贴纸、职业卡与神话碎片不受影响"
+                                        + "金币、曜金券、子夜航迹奖励、皮肤、贴纸、职业卡与神话碎片不受影响"
                                 : ""))
                 .withStyle(s -> s.withColor(0x00FF00)), true);
         return total;

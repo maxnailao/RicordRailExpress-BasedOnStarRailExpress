@@ -248,6 +248,7 @@ public class SREClient implements ClientModInitializer {
         io.wifi.starrailexpress.network.prob.ProbabilityScreen.register();
         io.wifi.starrailexpress.client.gui.lobby.SalonSculptAssets.registerLifecycle();
         io.wifi.starrailexpress.client.gui.lobby.LobbyQuickRailOverlay.register();
+        io.wifi.starrailexpress.battlepass.client.BattlePassClientNetwork.register();
         SceneAssetClient.initialize();
         SceneAssetNetwork.registerClientReceivers();
         io.wifi.starrailexpress.client.network.MapBackgroundClient.register();
@@ -1073,7 +1074,8 @@ public class SREClient implements ClientModInitializer {
             });
         });
         ClientPlayNetworking.registerGlobalReceiver(OpenProgressionScreenPayload.ID, (payload, context) -> {
-            context.client().execute(() -> context.client().setScreen(new ProgressionPassScreen()));
+            context.client().execute(() -> context.client().setScreen(
+                    new io.wifi.starrailexpress.battlepass.client.BattlePassScreen()));
         });
         ClientPlayNetworking.registerGlobalReceiver(io.wifi.starrailexpress.network.OpenBackpackScreenPayload.ID,
                 (payload, context) -> context.client().execute(() -> context.client()

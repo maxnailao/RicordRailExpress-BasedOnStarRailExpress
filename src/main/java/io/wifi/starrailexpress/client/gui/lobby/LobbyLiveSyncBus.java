@@ -261,6 +261,7 @@ public final class LobbyLiveSyncBus {
     public static String entryIdForScreen(@Nullable Screen screen) {
         if (screen == null) return null;
         if (screen instanceof RoleCardScreen) return "role_cards";
+        if (screen instanceof io.wifi.starrailexpress.battlepass.client.BattlePassScreen) return "battle_pass";
         if (screen instanceof CS2WarehouseScreen) return "warehouse";
         if (screen instanceof ShopScreen) return "shop";
         if (screen instanceof LootInfoScreen) return "lottery";
@@ -326,6 +327,7 @@ public final class LobbyLiveSyncBus {
     private static Screen createScreenFor(String id, @Nullable Screen parent, SalonLiveDataSnapshot snap) {
         return switch (id) {
             case "role_cards" -> new RoleCardScreen(parent);
+            case "battle_pass" -> new io.wifi.starrailexpress.battlepass.client.BattlePassScreen(parent);
             case "warehouse" -> new CS2WarehouseScreen(parent);
             case "shop" -> new ShopScreen(parent);
             case "lottery" -> {
@@ -353,6 +355,7 @@ public final class LobbyLiveSyncBus {
         if (id == null) return SRETheme.GOLD;
         return switch (id) {
             case "role_cards" -> SRETheme.GREEN;
+            case "battle_pass" -> 0xFFF4C95D;
             case "warehouse", "role_rate_up" -> SRETheme.GILT;
             case "shop", "events" -> SRETheme.AMBER;
             case "lottery", "game_management", "role_rotation" -> SRETheme.EMBER;

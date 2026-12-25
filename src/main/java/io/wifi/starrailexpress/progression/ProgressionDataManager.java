@@ -58,6 +58,7 @@ public final class ProgressionDataManager {
     }
 
     public static void onRoundQuestFinished(ServerPlayer player, String questName) {
+        io.wifi.starrailexpress.battlepass.PassMatchTracker.onTrainTaskFinished(player);
         if (!SREConfig.instance().enableProgressionSystem) {
             return;
         }
@@ -85,6 +86,7 @@ public final class ProgressionDataManager {
     }
 
     public static void onRoundSettled(ServerPlayer player, SRERole role, boolean isWinner) {
+        io.wifi.starrailexpress.battlepass.PassMatchTracker.recordPlayerRoundResult(player, role, isWinner);
         grantExperience(player, isWinner ? 85 : 25);
         if (isWinner) {
             PlayerEconomyManager.addCoinNum(player, 20);
@@ -103,16 +105,19 @@ public final class ProgressionDataManager {
 
     /** 报告尸体（紧急会议）：给予少量经验。 */
     public static void onReportBody(ServerPlayer player) {
+        io.wifi.starrailexpress.battlepass.PassMatchTracker.onMeetingInteraction(player);
         grantExperience(player, 10);
     }
 
     /** 摇铃 / 紧急按钮召开会议：给予少量经验。 */
     public static void onCallMeeting(ServerPlayer player) {
+        io.wifi.starrailexpress.battlepass.PassMatchTracker.onMeetingInteraction(player);
         grantExperience(player, 15);
     }
 
     /** 参与投票：给予少量经验。 */
     public static void onCastVote(ServerPlayer player) {
+        io.wifi.starrailexpress.battlepass.PassMatchTracker.onMeetingInteraction(player);
         grantExperience(player, 5);
     }
 

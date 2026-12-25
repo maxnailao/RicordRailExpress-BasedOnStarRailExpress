@@ -73,6 +73,18 @@ public final class ClientPlayerDataCache {
         return read(playerUuid, "backpack", BackpackState.class, BackpackState.createDefault());
     }
 
+    public static io.wifi.starrailexpress.battlepass.GildedVoucherState voucher(UUID playerUuid) {
+        return read(playerUuid, io.wifi.starrailexpress.battlepass.GildedVoucherManager.PART,
+                io.wifi.starrailexpress.battlepass.GildedVoucherState.class,
+                io.wifi.starrailexpress.battlepass.GildedVoucherState.createDefault());
+    }
+
+    public static io.wifi.starrailexpress.battlepass.BattlePassPlayerState battlePass(UUID playerUuid) {
+        return read(playerUuid, io.wifi.starrailexpress.battlepass.BattlePassDataManager.PART,
+                io.wifi.starrailexpress.battlepass.BattlePassPlayerState.class,
+                io.wifi.starrailexpress.battlepass.BattlePassPlayerState.createDefault()).normalized();
+    }
+
     public static void clear() {
         PARTS.clear();
     }

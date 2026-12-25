@@ -31,6 +31,7 @@ public class SREPayloadRegister {
             return;
         }
         registered = true;
+        io.wifi.starrailexpress.battlepass.network.BattlePassServerNetwork.registerPayloadTypes();
         io.wifi.starrailexpress.network.prob.Probability.types();
         SceneAssetNetwork.registerPayloadTypes();
         io.wifi.starrailexpress.mapbackground.MapBackgroundNetwork.register();

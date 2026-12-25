@@ -56,6 +56,7 @@ public final class LobbyQuickRailOverlay {
     ));
 
     private static final WorkflowGroup FLOW_CHRONICLE = new WorkflowGroup("动态流", List.of(
+            new RailItem("battle_pass", "子夜航迹"),
             new RailItem("mail", "列车邮箱"),
             new RailItem("events", "巡游活动"),
             new RailItem("announcements", "特快公告"),
@@ -146,7 +147,7 @@ public final class LobbyQuickRailOverlay {
         return switch (entryId) {
             case "role_cards", "role_rate_up", "role_introduce", "map_rotation" -> FLOW_PREP;
             case "warehouse", "shop", "lottery", "accessories" -> FLOW_VAULT;
-            case "mail", "events", "announcements", "player_stats" -> FLOW_CHRONICLE;
+            case "battle_pass", "mail", "events", "announcements", "player_stats" -> FLOW_CHRONICLE;
             case "game_management", "role_rotation" -> isOp ? FLOW_CONDUCTOR : FLOW_PREP;
             case "client_options" -> FLOW_CONSOLE;
             default -> FLOW_PREP;
@@ -360,6 +361,10 @@ public final class LobbyQuickRailOverlay {
     }
 
     private static String itemLabelWithBadge(RailItem item, SalonLiveDataSnapshot snap) {
+        if ("battle_pass".equals(item.id())) {
+            int n = io.wifi.starrailexpress.battlepass.client.BattlePassClientCache.claimableCount();
+            if (n > 0) return item.label() + "(" + Math.min(99, n) + ")";
+        }
         if ("mail".equals(item.id()) && snap.unreadMailCount() > 0) {
             return item.label() + "(" + Math.min(99, snap.unreadMailCount()) + ")";
         }

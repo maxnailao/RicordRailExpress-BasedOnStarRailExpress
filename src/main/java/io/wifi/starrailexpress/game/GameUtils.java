@@ -1491,6 +1491,7 @@ public class GameUtils {
                 }
                 ProgressionDataManager.onRoundSettled(player, playerRole, isWinner);
             }
+            io.wifi.starrailexpress.battlepass.PassMatchTracker.flushMatchSettlement(world, gameComponent);
         }
     }
 
