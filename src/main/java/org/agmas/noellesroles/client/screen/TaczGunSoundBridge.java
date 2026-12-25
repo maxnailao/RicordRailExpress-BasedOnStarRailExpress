@@ -61,7 +61,8 @@ public final class TaczGunSoundBridge {
             }
         }
         return ("revolver".equalsIgnoreCase(itemType) || "gun".equalsIgnoreCase(itemType))
-                && "revolver_rsh12".equalsIgnoreCase(skinName);
+                && ("revolver_rsh12".equalsIgnoreCase(skinName)
+                        || "revolver_desert_eagle".equalsIgnoreCase(skinName));
     }
 
     public static boolean isTaczGunSkin(@Nullable String fullSkinId) {

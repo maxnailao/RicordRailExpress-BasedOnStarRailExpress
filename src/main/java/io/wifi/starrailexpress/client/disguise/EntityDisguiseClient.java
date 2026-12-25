@@ -38,6 +38,7 @@ public final class EntityDisguiseClient {
     }
 
     public static void registerClient() {
+        PlayerModelOverride.register(SkeletonPlayerModel.OVERRIDE);
         ClientPlayNetworking.registerGlobalReceiver(EntityDisguiseSyncPayload.ID,
                 (payload, context) -> context.client().execute(() -> apply(payload)));
         EntityDisguiseHud.register();

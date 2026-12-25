@@ -15,51 +15,99 @@
 
 package io.wifi.starrailexpress.mixin.client.entity;
 
-import org.agmas.noellesroles.client.PandaDisguiseRenderer;
+import com.llamalad7.mixinextras.injector.wrapmethod.WrapMethod;
+import com.llamalad7.mixinextras.injector.wrapoperation.Operation;
 import com.mojang.blaze3d.vertex.PoseStack;
-
 import io.wifi.starrailexpress.client.disguise.EntityDisguiseRenderer;
+import io.wifi.starrailexpress.client.disguise.PlayerModelOverride;
+import net.minecraft.client.model.PlayerModel;
 import net.minecraft.client.player.AbstractClientPlayer;
 import net.minecraft.client.renderer.MultiBufferSource;
+import net.minecraft.client.renderer.entity.EntityRendererProvider;
+import net.minecraft.client.renderer.entity.LivingEntityRenderer;
 import net.minecraft.client.renderer.entity.player.PlayerRenderer;
+import net.minecraft.resources.ResourceLocation;
+import org.agmas.noellesroles.client.PandaDisguiseRenderer;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
+import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 
 /**
- * 伪装中的玩家不再走玩家渲染器：本帧交给 {@link EntityDisguiseRenderer} 用目标实体的渲染器绘制。
- * <p>
- * 取消整个 {@code render} 而不是只换皮肤，所以名牌、帽子、身份玩偶、手持物这些附属渲染
- * 也会一起消失，不会出现「一头牛顶着玩家名牌」。
- * <p>
- * 另外接住第一人称的两条手臂：原版的 {@code ItemInHandRenderer.renderPlayerArm} 就是把手臂绘制
- * 委托给这两个 public 方法的，所以在这里换成目标实体的手臂即可，位姿由原版保证。
+ * 玩家外观/伪装统一渲染入口：
+ * <ol>
+ *   <li>优先检查 {@link PlayerModelOverride}（如骷髅等需要保留完整玩家动画与饰品层的人形外观）：
+ *       仅在渲染期间临时替换 {@code this.model} 与贴图，原版持枪/饰品/武器皮肤/特效全部自动生效；</li>
+ *   <li>其余非人形或通用实体伪装（牛、羊、方块、黑白熊等）交给对应伪装渲染器接管整个 {@code render}。</li>
+ * </ol>
  */
-@Mixin(PlayerRenderer.class)
-public abstract class DisguisedPlayerRenderMixin {
+@Mixin(value = PlayerRenderer.class, priority = 500)
+public abstract class DisguisedPlayerRenderMixin
+        extends LivingEntityRenderer<AbstractClientPlayer, PlayerModel<AbstractClientPlayer>> {
 
-    @Inject(method = "render(Lnet/minecraft/client/player/AbstractClientPlayer;FFLcom/mojang/blaze3d/vertex/PoseStack;Lnet/minecraft/client/renderer/MultiBufferSource;I)V", at = @At("HEAD"), cancellable = true)
+    protected DisguisedPlayerRenderMixin(EntityRendererProvider.Context context,
+            PlayerModel<AbstractClientPlayer> entityModel, float shadowRadius) {
+        super(context, entityModel, shadowRadius);
+    }
+
+    @WrapMethod(method = "render(Lnet/minecraft/client/player/AbstractClientPlayer;FFLcom/mojang/blaze3d/vertex/PoseStack;Lnet/minecraft/client/renderer/MultiBufferSource;I)V")
     private void sre$renderEntityDisguise(AbstractClientPlayer player, float yaw, float tickDelta,
-            PoseStack poseStack, MultiBufferSource bufferSource, int packedLight, CallbackInfo ci) {
-        if (PandaDisguiseRenderer.render(player, yaw, tickDelta, poseStack, bufferSource, packedLight)
-                || EntityDisguiseRenderer.render(player, yaw, tickDelta, poseStack, bufferSource, packedLight)) {
+            PoseStack poseStack, MultiBufferSource bufferSource, int packedLight, Operation<Void> original) {
+        if (PandaDisguiseRenderer.render(player, yaw, tickDelta, poseStack, bufferSource, packedLight)) {
+            return;
+        }
+        PlayerModelOverride override = PlayerModelOverride.resolve(player);
+        if (override != null) {
+            PlayerModel<AbstractClientPlayer> saved = this.model;
+            this.model = override.getModel(player);
+            try {
+                original.call(player, yaw, tickDelta, poseStack, bufferSource, packedLight);
+            } finally {
+                this.model = saved;
+            }
+            return;
+        }
+        if (EntityDisguiseRenderer.render(player, yaw, tickDelta, poseStack, bufferSource, packedLight)) {
+            return;
+        }
+        original.call(player, yaw, tickDelta, poseStack, bufferSource, packedLight);
+    }
+
+    @Inject(method = "getTextureLocation(Lnet/minecraft/client/player/AbstractClientPlayer;)Lnet/minecraft/resources/ResourceLocation;",
+            at = @At("HEAD"), cancellable = true)
+    private void sre$overrideModelTexture(AbstractClientPlayer player, CallbackInfoReturnable<ResourceLocation> cir) {
+        PlayerModelOverride override = PlayerModelOverride.resolve(player);
+        if (override != null) {
+            cir.setReturnValue(override.getTexture(player));
+        }
+    }
+
+    @Inject(method = "renderRightHand(Lcom/mojang/blaze3d/vertex/PoseStack;Lnet/minecraft/client/renderer/MultiBufferSource;ILnet/minecraft/client/player/AbstractClientPlayer;)V",
+            at = @At("HEAD"), cancellable = true)
+    private void sre$renderDisguisedRightHand(PoseStack poseStack, MultiBufferSource bufferSource, int packedLight,
+            AbstractClientPlayer player, CallbackInfo ci) {
+        PlayerModelOverride override = PlayerModelOverride.resolve(player);
+        if (override != null) {
+            override.renderFirstPersonHand(player, true, poseStack, bufferSource, packedLight);
+            ci.cancel();
+            return;
+        }
+        if (EntityDisguiseRenderer.renderFirstPersonHand(player, true, poseStack, bufferSource, packedLight)) {
             ci.cancel();
         }
     }
 
-    @Inject(method = "renderRightHand(Lcom/mojang/blaze3d/vertex/PoseStack;Lnet/minecraft/client/renderer/MultiBufferSource;ILnet/minecraft/client/player/AbstractClientPlayer;)V", at = @At("HEAD"), cancellable = true)
-    private void sre$renderDisguisedRightHand(PoseStack poseStack, MultiBufferSource bufferSource, int packedLight,
-            AbstractClientPlayer player, CallbackInfo ci) {
-        // TODO 诊断：临时禁用右臂取消，验证第一人称手臂消失是否由这里造成
-        // if (EntityDisguiseRenderer.renderFirstPersonHand(player, true, poseStack, bufferSource, packedLight)) {
-        //     ci.cancel();
-        // }
-    }
-
-    @Inject(method = "renderLeftHand(Lcom/mojang/blaze3d/vertex/PoseStack;Lnet/minecraft/client/renderer/MultiBufferSource;ILnet/minecraft/client/player/AbstractClientPlayer;)V", at = @At("HEAD"), cancellable = true)
+    @Inject(method = "renderLeftHand(Lcom/mojang/blaze3d/vertex/PoseStack;Lnet/minecraft/client/renderer/MultiBufferSource;ILnet/minecraft/client/player/AbstractClientPlayer;)V",
+            at = @At("HEAD"), cancellable = true)
     private void sre$renderDisguisedLeftHand(PoseStack poseStack, MultiBufferSource bufferSource, int packedLight,
             AbstractClientPlayer player, CallbackInfo ci) {
+        PlayerModelOverride override = PlayerModelOverride.resolve(player);
+        if (override != null) {
+            override.renderFirstPersonHand(player, false, poseStack, bufferSource, packedLight);
+            ci.cancel();
+            return;
+        }
         if (EntityDisguiseRenderer.renderFirstPersonHand(player, false, poseStack, bufferSource, packedLight)) {
             ci.cancel();
         }
