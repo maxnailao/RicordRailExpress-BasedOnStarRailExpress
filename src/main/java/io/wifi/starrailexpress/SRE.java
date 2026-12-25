@@ -109,6 +109,9 @@ public class SRE extends StarRailExpressID implements ModInitializer {
         io.wifi.starrailexpress.morph.MorphManager.registerEvents();
         io.wifi.starrailexpress.disguise.EntityDisguiseManager.registerEvents();
         ProgressionDataManager.registerEvents();
+        io.wifi.starrailexpress.battlepass.GildedVoucherManager.registerEvents();
+        io.wifi.starrailexpress.battlepass.BattlePassDataManager.registerEvents();
+        io.wifi.starrailexpress.battlepass.PassMatchTracker.registerEvents();
         io.wifi.starrailexpress.backpack.BackpackManager.registerEvents();
         io.wifi.starrailexpress.roster.RoleRosterManager.registerEvents();
         io.wifi.starrailexpress.rateup.RoleRateUpManager.registerEvents();
@@ -133,6 +136,9 @@ public class SRE extends StarRailExpressID implements ModInitializer {
         // 活动系统初始化
         io.wifi.starrailexpress.event.EventManager.getInstance()
                 .init(java.nio.file.Paths.get("config"));
+
+        // 赛季通行证系统配置初始化
+        io.wifi.starrailexpress.battlepass.BattlePassConfigManager.init();
 
     }
 

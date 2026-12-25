@@ -45,6 +45,7 @@ public class SREReceiverRegister {
                         () -> TutorialEventHooks.onInstinctEnabled(context.player())));
 
         io.wifi.starrailexpress.network.prob.Probability.receivers();
+        io.wifi.starrailexpress.battlepass.network.BattlePassServerNetwork.registerServerReceivers();
         SceneAssetNetwork.registerServerReceivers();
         io.wifi.starrailexpress.mapbackground.MapBackgroundServer.register();
         io.wifi.starrailexpress.mapsystem.editor.MapEditorNetwork.registerServerReceivers();

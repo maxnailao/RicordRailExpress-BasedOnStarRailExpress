@@ -84,6 +84,8 @@ public class SRECommandRegister {
             FourthRoomCommand.register(dispatcher);
             ReloadMapConfigCommand.register(dispatcher);
             ProgressionCommand.register(dispatcher);
+            io.wifi.starrailexpress.battlepass.command.VoucherCommand.register(dispatcher);
+            io.wifi.starrailexpress.battlepass.command.BattlePassAdminCommand.register(dispatcher);
             io.wifi.starrailexpress.content.command.MailCommand.register(dispatcher);
             io.wifi.starrailexpress.content.command.XiaoNaoBoardCommand.register(dispatcher);
             BackpackCommand.register(dispatcher);

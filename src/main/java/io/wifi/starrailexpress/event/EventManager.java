@@ -229,6 +229,10 @@ public class EventManager {
                 String val = tok.substring(c + 1).trim();
                 switch (key) {
                     case "coin" -> PlayerEconomyManager.addCoinNum(p, Integer.parseInt(val));
+                    case "voucher" -> io.wifi.starrailexpress.battlepass.GildedVoucherManager.add(
+                            p, Integer.parseInt(val), "event");
+                    case "pass_xp" -> io.wifi.starrailexpress.battlepass.BattlePassDataManager.addExperience(
+                            p, Integer.parseInt(val), false, "巡游活动");
                     case "shard" -> CS2InventoryComponent.KEY.get(p).addMythicShards(Integer.parseInt(val));
                     case "draw" -> PlayerEconomyManager.addLootChance(p, Integer.parseInt(val));
                     case "skin" -> {
