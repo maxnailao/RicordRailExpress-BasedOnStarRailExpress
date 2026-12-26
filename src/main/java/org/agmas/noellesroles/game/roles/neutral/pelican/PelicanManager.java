@@ -477,6 +477,16 @@ public final class PelicanManager {
         return player != null && pelicanByStashed.containsKey(player.getUUID());
     }
 
+    public static boolean isStashedAlive(ServerPlayer player) {
+        UUID targetId = player.getUUID();
+        UUID ownerId = pelicanByStashed.get(targetId);
+        if (ownerId == null || !player.isAlive() || stashedDead.contains(targetId) || isDigested(player)) return false;
+        var belly = stashedByPelican.get(ownerId);
+        if (belly == null || !belly.contains(targetId)) return false;
+        var owner = player.serverLevel().getPlayerByUUID(ownerId);
+        return owner != null && owner.isAlive() && isBellyRole(owner) && GameUtils.isPlayerAliveAndSurvival(owner);
+    }
+
     /** 鹈鹕本人及腹中被吞玩家不接入其他职业专属频道，避免信息串线。 */
     public static boolean isExcludedFromOtherRoleChannels(Player player, SREGameWorldComponent gameWorld) {
         if (player == null) return false;

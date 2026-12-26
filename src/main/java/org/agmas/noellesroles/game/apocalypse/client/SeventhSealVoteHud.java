@@ -289,7 +289,7 @@ public final class SeventhSealVoteHud {
         hitPower = 0;
         stampTime = -1;
         SeventhSealFinaleRenderer.reset();
-        if (next != Phase.BATTLE) ApocalypseBorderParticles.clear();
+        ApocalypseBorderParticles.clear();
         if (next == Phase.BATTLE) {
             ApocalypseWorldRenderer.clearSeventh();
             ApocalypseParticles.clearSeventh();
@@ -297,7 +297,7 @@ public final class SeventhSealVoteHud {
         }
         start = previous = Util.getMillis();
         phaseSeconds = next == Phase.SILENCE ? 15 : Math.max(.05f, ticks / 20f);
-        if (next == Phase.ASHES || next == Phase.BATTLE)
+        if (next == Phase.ASHES)
             ApocalypseBorderParticles.triggerPresetSurge(ApocalypseBorderParticles.SEVENTH_ASHES);
         duration = next == Phase.SILENCE ? 15 : Math.max(1,(ticks + 19) / 20);
         seconds = -1;
@@ -427,7 +427,6 @@ public final class SeventhSealVoteHud {
         int w = g.guiWidth(), h = g.guiHeight();
         long now = Util.getMillis();
         if (battle()) {
-            ApocalypseBorderParticles.renderSeventhSeal(g,mc,false,.58f);
             try (var v=ApocalypseVector2D.begin(g,false)) {
                 double x=w*.5, y=h-51;
                 v.quad(x-77,y-9,x+77,y-9,x+69,y+9,x-69,y+9,0xf3451622,0xef100d18);

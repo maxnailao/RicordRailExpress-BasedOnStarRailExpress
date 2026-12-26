@@ -66,6 +66,8 @@ public final class SeventhSealManager {
     private Phase phase = Phase.CLEAR;
     private int remaining, elapsed, struck;
     private boolean priorFreeze, priorSkills, resolved;
+    private boolean timeoutTriggered;
+    private boolean overtimeGranted;
     private Era era;
 
     private SeventhSealManager(ServerLevel level) {
@@ -155,7 +157,12 @@ public final class SeventhSealManager {
         var game = GAMES.get(level);
         boolean ending = proposed != WinStatus.NONE && proposed != WinStatus.NOT_MODIFY;
         if (isActiveOrResolved(level)) {
-            if (game.phase == Phase.BUFFER && ending) game.open();
+            if (game.phase == Phase.BUFFER) {
+                if (proposed == WinStatus.TIME && game.timeoutTriggered) return true;
+                if (ending && proposed != WinStatus.TIME) game.open();
+            }
+            if (game.phase == Phase.CLEAR && game.resolved && proposed == WinStatus.TIME
+                    && game.timeoutTriggered && !game.overtimeGranted) return true;
             return game.locked();
         }
         return proposed == WinStatus.TIME && hasLivingBloodJudge(level)
@@ -176,6 +183,7 @@ public final class SeventhSealManager {
         if (!active(level)) return false;
         var game = GAMES.computeIfAbsent(level, SeventhSealManager::new);
         if (game.resolved || game.phase != Phase.CLEAR) return false;
+        game.timeoutTriggered = "timeout".equals(reason);
         var data = ApocalypseChronicleSavedData.get(level);
         data.changeAct(level, ApocalypseChronicleSavedData.Act.ACT_3_SEVENTH_SEAL);
         stopDuality(level);
@@ -238,6 +246,7 @@ public final class SeventhSealManager {
             }
         });
         if (total() == 0 && observers.isEmpty()) {
+            timeoutTriggered = false;
             era = Era.ASHES;
             resolved = true;
             enter(Phase.CLEAR, 0);
@@ -346,6 +355,12 @@ public final class SeventhSealManager {
             }
             case ASHES -> {
                 resolved = true;
+                var time = SREGameTimeComponent.KEY.get(level);
+                if (!overtimeGranted && (timeoutTriggered || time.getTime() <= 0)) {
+                    time.setTime(1800);
+                    overtimeGranted = true;
+                    timeoutTriggered = false;
+                }
                 thaw();
                 enter(Phase.CLEAR, 0);
                 // 下一次正常胜负检查先行，只有仍在场的对局才进入血战。
@@ -447,6 +462,8 @@ public final class SeventhSealManager {
         var game = GAMES.remove(level);
         if (game == null) return false;
         publish();
+        game.timeoutTriggered = false;
+        game.overtimeGranted = false;
         if (game.locked()) game.thaw();
         game.enter(Phase.CLEAR, 0);
         return true;

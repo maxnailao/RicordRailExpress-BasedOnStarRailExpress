@@ -20,7 +20,7 @@ uniform float AshCurl;
 uniform float SilenceAmount;
 uniform float CrackAmount;
 uniform float FinaleProgress;
-uniform float Time;
+uniform float Elapsed;
 
 in vec2 texCoord;
 out vec4 fragColor;
@@ -66,8 +66,8 @@ float starField(vec2 p, float scale, float drift) {
     if (h < 0.72) return 0.0;
     vec2 center = vec2(fract(h * 17.3) - 0.5, fract(h * 31.7) - 0.5) * 0.56;
     float d = length(f - center);
-    float twinkle = 0.55 + 0.45 * sin(Time * (1.4 + h * 2.6) + h * 41.0 + drift);
-    return smoothstep(0.095, 0.012, d) * twinkle * (0.45 + 0.55 * h);
+    float breath = 0.58 + 0.04 * sin(Elapsed * (TWO_PI / 12.0) + h * 41.0 + drift);
+    return (1.0 - smoothstep(0.012, 0.095, d)) * breath * (0.45 + 0.55 * h);
 }
 
 void main() {
@@ -144,7 +144,7 @@ void main() {
         if (totalW > 0.001) {
             float invSum = 1.0 / totalW;
             globalW = kw * invSum;
-            float baseSpin = Time * 0.05;
+            float baseSpin = Elapsed * 0.05;
             float aW = baseSpin;
             float aR = baseSpin + (kw.x * invSum) * TWO_PI;
             float aB = baseSpin + ((kw.x + kw.y) * invSum) * TWO_PI;
@@ -208,7 +208,7 @@ void main() {
     if (ActMode == 1.0) {
         // 第二幕：光暗双极割裂 + 圣域柔和金光 + 四号角天象与热浪
         vec3 scene = color;
-        float spin = Time * 0.095;
+        float spin = Elapsed * 0.095;
         float pole = dot(unitDir, vec2(cos(spin), sin(spin))) * smoothstep(0.05, 0.58, radial);
         vec2 weights = ActTwoWeights * exp(vec2(pole, -pole) * 2.45);
         float ratio = weights.y / max(0.0001, weights.x + weights.y);
@@ -220,7 +220,7 @@ void main() {
         float strength = clamp(dot(ActTwoWeights, vec2(2.6)), 0.0, 1.0);
         // 双极对峙斜切微光带
         float dualPresence = smoothstep(0.01, 0.18, ActTwoWeights.x * ActTwoWeights.y * 40.0);
-        float riftBand = ridge(delta.x * 0.85 - delta.y * 0.32 + 0.05 * sin(delta.y * 7.0 + Time * 1.4), 0.08);
+        float riftBand = ridge(delta.x * 0.85 - delta.y * 0.32 + 0.05 * sin(delta.y * 7.0 + Elapsed * 1.4), 0.08);
         vec3 graded = color * (0.68 + 0.50 * dye) + dye * (0.18 * shadowMask + 0.14 * zone);
         color = mix(color, graded, strength * (0.14 + 0.36 * zone));
         color += mix(sun, blood, step(0.0, delta.x)) * riftBand * dualPresence * rim * 0.16;
@@ -234,33 +234,33 @@ void main() {
         // 圣域内温暖神圣柔光与高光微光晕
         if (SanctuaryInside > 0.001) {
             vec3 warmHalo = scene * vec3(1.02, 0.99, 0.92) + sun * (0.05 + 0.14 * border);
-            float softRays = pow(0.5 + 0.5 * cos(8.0 * theta - Time * 0.35), 4.0) * rim;
+            float softRays = pow(0.5 + 0.5 * cos(8.0 * theta - Elapsed * 0.35), 4.0) * rim;
             warmHalo += vec3(1.0, 0.90, 0.64) * softRays * 0.09;
             color = mix(color, warmHalo, SanctuaryInside * 0.84);
         }
 
         // 第一号角静止焦灼热浪卷边
         if (AshCurl > 0.001) {
-            vec2 hazeUv = uv + vec2(sin(uv.y * 42.0 + Time * 5.0), cos(uv.x * 36.0 - Time * 4.0)) * 0.0022 * AshCurl * border * DistortionScale;
+            vec2 hazeUv = uv + vec2(sin(uv.y * 42.0 + Elapsed * 5.0), cos(uv.x * 36.0 - Elapsed * 4.0)) * 0.0022 * AshCurl * border * DistortionScale;
             color = mix(color, texture(DiffuseSampler, clamp(hazeUv, 0.0, 1.0)).rgb, AshCurl * border * 0.55);
-            float curl = frame.x * frame.y + 0.018 * sin(uv.x * 82.0 + Time * 3.2) + 0.012 * sin(uv.y * 136.0 - Time * 2.4);
+            float curl = frame.x * frame.y + 0.018 * sin(uv.x * 82.0 + Elapsed * 3.2) + 0.012 * sin(uv.y * 136.0 - Elapsed * 2.4);
             float seam = curl - 1.03 + 0.40 * AshCurl;
             color = mix(color, vec3(0.05, 0.022, 0.018), smoothstep(-0.01, 0.09, seam) * AshCurl * 0.90);
-            color += vec3(1.0, 0.34, 0.05) * AshCurl * ridge(seam, 0.014) * (0.62 + 0.28 * sin(Time * 5.5 + theta * 61.0));
+            color += vec3(1.0, 0.34, 0.05) * AshCurl * ridge(seam, 0.014) * (0.62 + 0.28 * sin(Elapsed * 5.5 + theta * 61.0));
         }
 
         // 第四号角日月三分晦暗：边缘暗紫日蚀震颤
         float dim = DimAmount * danger;
         color *= 1.0 - dim * (0.31 + 0.16 * border);
-        color += vec3(0.28, 0.09, 0.54) * dim * border * (0.36 + 0.16 * sin(theta * 6.0 - Time * 1.4));
+        color += vec3(0.28, 0.09, 0.54) * dim * border * (0.36 + 0.16 * sin(theta * 6.0 - Elapsed * 1.4));
         if (dim > 0.0) color = max(scene * (0.68 - 0.15 * border), color);
     } else if (ActMode == 2.0) {
         // 第三幕：天上寂静（银蓝时空静止 + 玩家蓄力色温偏倾） & 灰烬裂镜（物理碎镜折射 + 熔岩雷痕）
         vec3 silver = mix(prism(uv, direction * 0.0018 * border), vec3(lum), 0.56);
         silver *= mix(vec3(0.72, 0.85, 1.10), vec3(1.04, 1.03, 1.01), smoothstep(0.10, 0.86, lum));
         // 寂静空中悬浮微尘星光
-        float dust = starField(delta + vec2(0.0, Time * 0.006), 11.0, 0.0) * 0.32
-                   + starField(delta - vec2(Time * 0.004, 0.0), 19.0, 2.4) * 0.22;
+        float dust = starField(delta, 11.0, 0.0) * 0.12
+                   + starField(delta, 19.0, 2.4) * 0.08;
         // 复用 OmenBalance 作为玩家蓄力落印时的情感色温引力（正=破晓金，负=封缄红）
         float lean = clamp(OmenBalance, -1.0, 1.0);
         vec3 tiltCol = lean >= 0.0 ? vec3(1.0, 0.84, 0.46) : vec3(0.95, 0.16, 0.22);
@@ -300,7 +300,7 @@ void main() {
             vec2 glassUv = clamp(0.5 + shardDelta / metric + shift, 0.0, 1.0);
             vec3 glassSample = prism(glassUv, (shift + direction * 0.004) * 0.55);
             // 碎镜高光斜面反射
-            float facetGlint = smoothstep(0.65, 1.0, sin(shardId * 3.1 + Time * 2.2)) * 0.14 * reveal;
+            float facetGlint = smoothstep(0.65, 1.0, sin(shardId * 3.1 + Elapsed * 2.2)) * 0.14 * reveal;
             color = mix(color, glassSample + vec3(0.95, 0.35, 0.25) * facetGlint, 0.68 * reveal);
             color *= 1.0 - 0.45 * rim * reveal;
             // 熔岩血红裂缝 + 白热玻璃切缘
@@ -322,11 +322,11 @@ void main() {
 
         vec3 pearl = vec3(1.0, 0.945, 0.82);
         vec3 warmGold = vec3(1.0, 0.80, 0.42);
-        vec3 iris = 0.66 + 0.34 * cos(vec3(0.0, 2.1, 4.2) + radial * 21.0 - Time * 2.6);
+        vec3 iris = 0.66 + 0.34 * cos(vec3(0.0, 2.1, 4.2) + radial * 21.0 - Elapsed * 2.6);
 
         // 18 束多层旋转体积上帝射线
-        float raysA = pow(0.5 + 0.5 * cos(18.0 * theta - Time * 0.78), 6.0) * exp(-radial * 1.35);
-        float raysB = pow(0.5 + 0.5 * cos(11.0 * theta + Time * 0.46), 4.0) * exp(-radial * 1.95);
+        float raysA = pow(0.5 + 0.5 * cos(18.0 * theta - Elapsed * 0.78), 6.0) * exp(-radial * 1.35);
+        float raysB = pow(0.5 + 0.5 * cos(11.0 * theta + Elapsed * 0.46), 4.0) * exp(-radial * 1.95);
         float rays = raysA * 0.72 + raysB * 0.48;
 
         // 电影级水平变形镜头光晕（Anamorphic Lens Flare）
@@ -350,15 +350,15 @@ void main() {
         color += warmGold * anamorphicSub * 0.34 + mix(pearl, iris, 0.32) * anamorphicMain * 0.62;
         color = mix(color, pearl, mix(halo, 0.84, closing));
     } else if (ActMode == 4.0) {
-        // 灰烬血战：底部熔炉热浪空气扭曲 + 灼热余烬暗角 + 心跳脉动
-        float heatMask = (1.0 - smoothstep(0.0, 0.28, uv.y));
-        vec2 heatUv = uv + vec2(sin(uv.y * 55.0 - Time * 7.0 + uv.x * 12.0), 0.0) * 0.0024 * heatMask * DistortionScale;
-        vec3 heated = texture(DiffuseSampler, clamp(heatUv, 0.0, 1.0)).rgb;
-        float beat = pow(0.5 + 0.5 * sin(Time * 2.4), 6.0);
-        color = mix(heated, vec3(0.16, 0.015, 0.032), 0.04 + (0.58 + 0.10 * beat) * border);
-        float emberWave = (0.16 + 0.065 * sin(Time * 2.1 + uv.x * 11.0)) * heatMask;
-        float sparks = starField(vec2(uv.x * aspect, uv.y - Time * 0.14), 18.0, 1.3) * (1.0 - smoothstep(0.0, 0.65, uv.y));
-        color += vec3(1.0, 0.32, 0.06) * emberWave + vec3(1.0, 0.54, 0.14) * sparks * 0.75;
+        float outer = smoothstep(0.74, 1.0, max(frame.x, frame.y));
+        float breath = sin(Elapsed * (TWO_PI / 6.0));
+        float heatMask = (1.0 - smoothstep(0.0, 0.16, uv.y)) * smoothstep(0.70, 0.80, frame.y);
+        float wave = sin(uv.x * 9.0 + uv.y * 6.0 - Elapsed * (TWO_PI / 8.0));
+        float offset = wave * 0.0008 * heatMask * clamp(DistortionScale, 0.0, 1.0);
+        vec2 heatUv = clamp(uv + vec2(offset, 0.0), 0.0, 1.0);
+        color = texture(DiffuseSampler, heatUv).rgb;
+        color = mix(color, vec3(0.18, 0.018, 0.026), outer * (0.21 + 0.008 * breath));
+        color += vec3(0.065, 0.019, 0.007) * heatMask * (1.0 + 0.04 * wave);
     } else if (ActMode == 5.0) {
         // 换幕与轮回：深邃星空视差场 + 双色极光帘 + 透视中心圣光射线 + 棱镜爆裂波
         float spin = FinaleProgress * 2.1;

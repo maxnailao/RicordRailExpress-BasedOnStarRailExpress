@@ -353,20 +353,20 @@ public final class ApocalypseManager {
         ModifierAssigned.EVENT.invoker().assignModifier(player, modifier);
     }
 
-    static int judgementWinQuota(Round round) {
-        int base = round == null ? 0 : Math.max(1, round.startingCount - 1);
-        return Math.max(config().judgementWinMinKills, (int) Math.ceil(base * config().judgementWinKillPercent));
+    static boolean hasLivingBloodJudge(ServerLevel level) {
+        return firstLivingBloodJudge(level) != null;
     }
 
-    static boolean hasLivingBloodJudge(ServerLevel level) {
-        for (var p : level.players()) {
+    static ServerPlayer firstLivingBloodJudge(ServerLevel level) {
+        for (var player : level.players()) {
             try {
-                if (alive(p) && RoleUtils.getPlayerRole(p) == ModRoles.BLOOD_JUDGE) return true;
+                if (player.isAlive() && alive(player) && RoleUtils.getPlayerRole(player) == ModRoles.BLOOD_JUDGE)
+                    return player;
             } catch (RuntimeException | LinkageError error) {
-                Noellesroles.LOGGER.warn("Cannot check judge {}", p.getUUID(), error);
+                Noellesroles.LOGGER.warn("Cannot check judge {}", player.getUUID(), error);
             }
         }
-        return false;
+        return null;
     }
 
     static void onAct1SealsCompleted(ServerLevel level) {

@@ -1,7 +1,11 @@
 package org.agmas.noellesroles.game.apocalypse;
 
+import io.wifi.starrailexpress.cca.SREGameWorldComponent;
 import io.wifi.starrailexpress.game.GameUtils.WinStatus;
+import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
+import org.agmas.noellesroles.Noellesroles;
+import org.agmas.noellesroles.game.roles.neutral.pelican.PelicanManager;
 import org.agmas.noellesroles.role.ModRoles;
 import org.agmas.noellesroles.utils.RoleUtils;
 
@@ -14,22 +18,33 @@ public final class BloodJudgeRole extends ApocalypseKnightRole implements Custom
         setCanSeeTime(true);
     }
 
-    @Override
-    public WinStatus checkWin(ServerPlayer player, WinStatus status) {
-        if (!ApocalypseManager.alive(player)) return WinStatus.NOT_MODIFY;
-        var level = player.serverLevel();
-        var round = ApocalypseManager.currentRound(level);
-        boolean quotaMet = round != null && round.progress(player).dual.judgeKills >= ApocalypseManager.judgementWinQuota(round);
-        boolean fullWipe = true;
+    public static boolean isValidTarget(ServerLevel level, ServerPlayer judge, ServerPlayer other) {
+        if (other == null || other == judge || !other.isAlive()) return false;
+        var roles = SREGameWorldComponent.KEY.get(level).getRoles();
+        if (!roles.containsKey(other.getUUID())) return false;
+        if (!ApocalypseManager.alive(other) && !PelicanManager.isStashedAlive(other)) return false;
+        var role = RoleUtils.getPlayerRole(other);
+        return role != ModRoles.ZHUIMU && role != ModRoles.PIGE;
+    }
+
+    public static int countRemainingTargets(ServerLevel level, ServerPlayer judge) {
+        int remaining = 0;
         for (var other : level.players()) {
-            if (other == player || !ApocalypseManager.alive(other)) continue;
-            var role = RoleUtils.getPlayerRole(other);
-            if (role != ModRoles.ZHUIMU && role != ModRoles.PIGE) {
-                fullWipe = false;
-                break;
+            try {
+                if (isValidTarget(level, judge, other)) remaining++;
+            } catch (RuntimeException | LinkageError error) {
+                Noellesroles.LOGGER.warn("Cannot check judgement target {}", other.getUUID(), error);
             }
         }
-        if (quotaMet || fullWipe) {
+        return remaining;
+    }
+
+    @Override
+    public WinStatus checkWin(ServerPlayer player, WinStatus status) {
+        if (!player.isAlive() || !ApocalypseManager.alive(player)) return WinStatus.NOT_MODIFY;
+        var level = player.serverLevel();
+        if (countRemainingTargets(level, player) == 0) {
+            var round = ApocalypseManager.currentRound(level);
             if (round != null) {
                 round.judgeDirectVictory = true;
                 round.winningJudge = player.getUUID();

@@ -25,6 +25,6 @@
     {"name":"SilenceAmount","type":"float","count":1,"values":[0]},
     {"name":"CrackAmount","type":"float","count":1,"values":[0]},
     {"name": "FinaleProgress", "type": "float", "count": 1, "values": [0]},
-    {"name": "Time", "type": "float", "count": 1, "values": [0]}
+    {"name": "Elapsed", "type": "float", "count": 1, "values": [0]}
   ]
 }

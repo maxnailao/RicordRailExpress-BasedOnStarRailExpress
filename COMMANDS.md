@@ -87,10 +87,10 @@
 | --- | --- |
 | 第一幕 | 铭刻四印，或累计觉醒 6 次且铭刻至少三印后，标记待换幕。本局结算后进入第二幕，结算界面关闭后播放换幕演出。 |
 | 第二幕 | 铭刻两印即达标。血月裁决官存活时镇压第七印，否则当局立即进入破印缓冲。 |
-| 裁决官独赢 | 本人存活，击杀数达到 `max(judgementWinMinKills, ceil(max(1, 开局人数 − 1) × judgementWinKillPercent))`，或清场。默认至少 3 人且达到其余开局人数的一半，向上取整。第二幕已达标时独赢跳过盲投，结算后以余烬纪元封卷并开启新轮回。 |
-| 第七印 | 第二幕达标后，裁决官被击杀或到时未胜，触发破印缓冲（`seventhSealDefeatBufferSeconds`，默认 10 秒）。缓冲中再次判定胜负会提前开启。无镇压时和手动 `seventh_seal buffer` 使用 `seventhSealBufferSeconds`，默认 20 秒。 |
+| 裁决官独赢 | 本人存活且本局其他有效目标全部死亡才获胜，不要求亲手击杀。坠木、皮革嘎的和非参赛者不计；其他裁决官、被吞但仍存活的参赛者照常计入。复活会增加剩余人数，不重复触发已出现的末三人提示。第二幕已达标时独赢跳过盲投，结算后以余烬纪元封卷并开启新轮回。 |
+| 第七印 | 第二幕达标后，裁决官被击杀或到时未胜，触发破印缓冲（`seventhSealDefeatBufferSeconds`，默认 10 秒）。重复超时不会跳过缓冲，其他胜负条件成立时提前开启。无镇压时和手动 `seventh_seal buffer` 使用 `seventhSealBufferSeconds`，默认 20 秒。 |
 
-寂静持续 15 秒，按住左键 1 秒揭印，右键 1 秒维持，超时视为维持。默认落印锁定，`seventhSealAllowChangeVote` 设为 true 可改票。严格过半揭印则全员获胜，否则献祭揭印者，余下玩家继续对局。
+寂静持续 15 秒，按住左键 1 秒揭印，右键 1 秒维持，超时视为维持。默认落印锁定，`seventhSealAllowChangeVote` 设为 true 可改票。严格过半揭印则全员获胜，否则献祭揭印者，余下玩家继续对局。因超时开印或解冻时已无剩余时间，灰烬血战一次性获得 90 秒；否则沿用原剩余时间。加时耗尽按正常超时规则结算。
 
 以下均接在 `/sre:apocalypse` 后。印名为 `white`、`red`、`black`、`pale`、`soul`、`judgement`，前四印属于第一幕，后两印属于第二幕。布尔参数用 `true` 或 `false`。单人测试可用 `@s` 指向自己。
 
@@ -120,7 +120,7 @@
 | `preview buffer [seconds]` | 松动倒计时、七芒星裂纹与最后三声钟鸣，5 至 30 秒，默认 10 秒 |
 | `preview silence [observer]`、`preview silence_flow` | 15 秒盲投或观测者灰卡。流程预览中落印 1.2 秒后开始 3 秒揭晓，左键接破晓，右键接灰烬 |
 | `preview dawn [reveals] [total]`、`preview ashes [reveals] [total]` | 默认分别为 4/6、2/6。揭印数 0 至 100，总数 1 至 100，自动将揭印数限制到对应结果。可试 `dawn 7 12`、`ashes 0 6`、`ashes 3 8` |
-| `preview battle` | 10 秒灰烬血战暗角、火星和冷却提示 |
+| `preview battle` | 10 秒灰烬血战暗角、底部热浪和冷却提示 |
 
 #### 编年史与实局
 
@@ -143,7 +143,7 @@
 | `trial corpse [ashen]` | 在脚下生成供守墓和瞄准测试的真实尸体。传 true 标为灰化，无法复苏 |
 | `trumpet <1\|2\|3\|4\|off> [balance]`、`trumpet balance <value>` | 切换或关闭号角，或仅调整天平（-100 至 100），已有号角时保留倒计时，无号角时启动一号角 |
 | `trumpet trigger <tide\|eclipse\|ash>` | 切至对应号角并触发潮汐、暗日或执行者的焦枯卷边 |
-| `seventh_seal buffer [seconds]` | 开始真实缓冲，默认使用配置，指定时 3 至 60 秒。胜负提前出现时立即进入寂静 |
+| `seventh_seal buffer [seconds]` | 开始真实缓冲，默认使用配置，指定时 3 至 60 秒。非超时胜负条件成立时立即进入寂静 |
 | `seventh_seal`、`seventh_seal open [simReveal] [simKeep]` | 跳过缓冲并开始真实投票。额外揭印票、维持票各 0 至 100，默认均为 0。模拟票参与多数判定和天雷演出，仅真实玩家可被献祭 |
 | `seventh_seal skip`、`seventh_seal observer <player>`、`seventh_seal stop` | 下一刻推进阶段，缓冲或寂静中将目标移出投票池，或停止并恢复对局。快进不免除献祭，停止不撤销已发生的击杀 |
 | `status`、`reset` | 查看已揭印种类数及存活宿主数，或结束本世界天启时刻并恢复本局已觉醒玩家的原职业 |

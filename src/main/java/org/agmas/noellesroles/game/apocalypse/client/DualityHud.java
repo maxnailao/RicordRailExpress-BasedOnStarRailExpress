@@ -7,6 +7,7 @@ import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.network.chat.Component;
+import net.minecraft.sounds.SoundEvents;
 import net.minecraft.util.Mth;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.player.Player;
@@ -21,6 +22,9 @@ public final class DualityHud {
     static final int[] COLORS = {0, 0xFF7A38, 0x7E1022, 0x8DB34A, 0x2B1B3D};
     static final int[] LIGHT = {0, 0xFFC07A, 0xB23A48, 0xC9D98A, 0x6B4FA0};
     private static final String BAR = "apocalypse_moment";
+    private static final int JUDGE_NOTICE_MS = 2400;
+    private static int lowestJudgeRemaining = 4;
+    private static long judgeNoticeUntil;
     private static CompoundTag state = new CompoundTag();
     private static final Set<Integer> protectedIds = new HashSet<>();
     private static final Map<Integer, Long> bells = new HashMap<>();
@@ -98,6 +102,8 @@ public final class DualityHud {
         number = previous = strikes = 0;
         pointer = mode = warmth = burn = 0;
         changed = dimChange = flash = gavel = expiry = lastFrame = 0;
+        lowestJudgeRemaining = 4;
+        judgeNoticeUntil = 0;
     }
 
     static boolean previewing() { return live != null; }
@@ -337,10 +343,27 @@ public final class DualityHud {
         }
     }
 
+    private static void updateJudgeNotice(long now) {
+        int remaining = state.getInt("judgeRemaining");
+        if (!state.getBoolean("judgePresent") || remaining <= 0
+                || !state.contains("gun") && !state.getBoolean("judgeSuppressed")) {
+            judgeNoticeUntil = 0;
+            return;
+        }
+        if (remaining < lowestJudgeRemaining) {
+            lowestJudgeRemaining = remaining;
+            judgeNoticeUntil = now + JUDGE_NOTICE_MS;
+            ApocalypseSounds.ui(SoundEvents.IRON_TRAPDOOR_CLOSE, .65f, .48f);
+        } else if (remaining > lowestJudgeRemaining) {
+            judgeNoticeUntil = 0;
+        }
+    }
+
     static void tick(Minecraft mc) {
         long now = Util.getMillis();
         ApocalypseSounds.tick(now);
         if (previewing() && now >= expiry) clearPreview();
+        if (!previewing()) updateJudgeNotice(now);
         if (previewing() && mc.player != null && mc.level != null) {
             int age = (int)(now - previewStart);
             switch (scene) {
@@ -426,6 +449,26 @@ public final class DualityHud {
         g.fill(x-92, 18, x-92 + Math.round(184 * Mth.clamp(fraction, 0, 1)), 19, tint(color, 1));
     }
 
+    private static void drawJudgeSeals(GuiGraphics graphics, int center, int top, int remaining, long now) {
+        if (remaining < 1 || remaining > 3) return;
+        float pulse = remaining == 1 ? Mth.sin(now % 1800 * Mth.TWO_PI / 1800) : 0;
+        try (var pen = ApocalypseVector2D.begin(graphics, false)) {
+            for (int slot = -1; slot <= 1; slot++) {
+                int left = center + slot * 12;
+                boolean lit = slot == 0 || remaining == 3 || remaining == 2 && slot == 1;
+                if (!lit) {
+                    pen.ring(left, top, 3.5, .7, 0, Mth.TWO_PI, 16, 0xFF65434B);
+                    continue;
+                }
+                float size = 3.8f + .4f * pulse;
+                pen.radialGlow(left, top, size * 1.7, tint(0xFF2039, .55f + .2f * pulse));
+                pen.disc(left, top, size, 0xFFFF4151, 0xFF991128);
+                pen.ring(left, top, size, .6, 0, Mth.TWO_PI, 20, 0xFFFF6670);
+                pen.starPolygon(left, top, size * .56, 0, 4, 1, .5, 0xFFFFD3A3);
+            }
+        }
+    }
+
     static void render(GuiGraphics g, Minecraft mc, int bottom) {
         if (mc.level == null || mc.player == null || mc.options.hideGui || mc.screen != null) return;
         long now = Util.getMillis();
@@ -446,14 +489,21 @@ public final class DualityHud {
                 v.edgeFrameGlow(w,h,9,tint(0x357AFF,intensity));
             }
         }
-        String quota = state.getInt("judgeKills")+"/"+state.getInt("judgeTarget");
+        int remaining = state.getInt("judgeRemaining");
         int belowBar = y+(number==0 ? 3 : now-changed<2500 ? 38 : 19);
         if (state.getBoolean("judgeSuppressed")) {
             panel(g,x-101,belowBar,x+101,belowBar+14,0xD22A43,.92f);
-            Component suppressedLine = text("judge_progress", state.getInt("judgeKills"), state.getInt("judgeTarget"))
+            Component suppressedLine = text("judge_remaining", remaining)
                     .copy().append(" · ").append(text("judge_suppressed"));
             drawLabel(g,mc.font,suppressedLine,x,belowBar+3,.86f,194,0xFFFFDA88);
             belowBar+=17;
+        }
+        if (!previewing() && now < judgeNoticeUntil && remaining == lowestJudgeRemaining) {
+            long left = judgeNoticeUntil - now;
+            float alpha = Mth.clamp(Math.min((JUDGE_NOTICE_MS - left) / 160f, left / 360f), 0, 1);
+            panel(g, x-101, belowBar, x+101, belowBar+14, 0xB01C32, alpha);
+            drawLabel(g, mc.font, text("judge_last_" + remaining), x, belowBar+3, .9f, 194, tint(0xFFFFB3A4, alpha));
+            belowBar += 17;
         }
         ApocalypseBeaconHud.render(g, mc, belowBar, bottom-35);
         float pulse = .55f + .4f*Mth.sin(now%1000*Mth.TWO_PI/1000);
@@ -534,16 +584,16 @@ public final class DualityHud {
                 try (var v=ApocalypseVector2D.begin(g,true)) {
                     v.feather(right-120,top+21,15,-1.1,tint(0xFFF6E0,mode));
                 }
+                drawLabel(g, mc.font, text("revive", state.getInt("revive")), right-72, top+5, .86f, 69, 0xFFD8DCE6);
+                drawLabel(g, mc.font, text("zone", state.getInt("zone")), right-72, top+18, .86f, 90, 0xFFFFE3A3);
             } else {
                 emblem(g,right-116,top+15,7,12,0,0xFFC81E32,0xFF2E7BFF);
-                if (state.getInt("judgeTarget")>0)
-                    drawLabel(g,mc.font,Component.literal(quota),right-19,top+5,.86f,31,0xFFFFCB87);
+                drawLabel(g, mc.font, text("judge_remaining", remaining), right-74, top+5, .86f, 67, 0xFFFFCB87);
+                drawJudgeSeals(g, right-21, top+9, remaining, now);
+                int cooldown = io.wifi.starrailexpress.cca.SREAbilityPlayerComponent.KEY.get(mc.player).getCooldown();
+                drawLabel(g, mc.font, text("court", (cooldown+19)/20), right-82, top+18, .82f, 50, 0xFFD8DCE6);
+                drawLabel(g, mc.font, text("gun", state.getInt("gun")), right-29, top+18, .82f, 50, 0xFF74AAFF);
             }
-            drawLabel(g,mc.font,soul ? text("revive",state.getInt("revive")) :
-                    text("court",(io.wifi.starrailexpress.cca.SREAbilityPlayerComponent.KEY.get(mc.player).getCooldown()+19)/20),
-                    right-72,top+5,.86f,69,0xFFD8DCE6);
-            drawLabel(g,mc.font,soul ? text("zone",state.getInt("zone")) : text("gun",state.getInt("gun")),
-                    right-72,top+18,.86f,90,soul ? 0xFFFFE3A3 : 0xFF74AAFF);
         }
         lastFrame = now;
     }

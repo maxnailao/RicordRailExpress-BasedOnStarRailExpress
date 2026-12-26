@@ -3,7 +3,6 @@ package org.agmas.noellesroles.client;
 import io.wifi.starrailexpress.SREClientConfig;
 import io.wifi.starrailexpress.client.PostProcessor;
 import io.wifi.starrailexpress.client.SREClient;
-import net.minecraft.Util;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.player.LocalPlayer;
 import net.minecraft.util.Mth;
@@ -17,6 +16,7 @@ import org.agmas.noellesroles.role.ModRoles;
 import java.util.function.BooleanSupplier;
 
 public class TimeStopShader {
+    private static final long APOCALYPSE_CLOCK_START = System.nanoTime();
     public static TimeStopShader instance = new TimeStopShader();
     private PostProcessor m_post;
     private long lastApocalypseFrame = -1;
@@ -400,6 +400,7 @@ public class TimeStopShader {
         if (effect == null) return false;
         // Both existing GameRenderer hooks run the shared post processor in the same world frame.
         lastApocalypseFrame = frame;
+        float elapsed = (float) (((System.nanoTime() - APOCALYPSE_CLOCK_START) * 1.0e-9) % 86400.0);
         float partialTick = Minecraft.getInstance().getTimer().getGameTimeDeltaPartialTick(false);
         float progress = ApocalypseClient.shockProgress();
         float decay = 1F - progress;
@@ -436,7 +437,7 @@ public class TimeStopShader {
             effect.safeGetUniform("CrackAmount").set(0F);
             effect.safeGetUniform("KnightWeights").set(0F, 0F, 0F, 0F);
             effect.safeGetUniform("SealCount").set(1F);
-            effect.safeGetUniform("Time").set((Util.getMillis() % 900_000L) / 1000F);
+            effect.safeGetUniform("Elapsed").set(elapsed);
             return true;
         }
         float mode = SeventhSealVoteHud.mode();
@@ -460,7 +461,7 @@ public class TimeStopShader {
                 (color & 255) / 255F);
         effect.safeGetUniform("KnightWeights").set(wWhite, wRed, wBlack, wPale);
         effect.safeGetUniform("SealCount").set(sealPower > 0.001F ? sealPower : (float) ApocalypseClient.sealCount());
-        effect.safeGetUniform("Time").set((Util.getMillis() % 900_000L) / 1000F);
+        effect.safeGetUniform("Elapsed").set(elapsed);
         return true;
     }
 
