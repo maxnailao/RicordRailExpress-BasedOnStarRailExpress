@@ -101,7 +101,7 @@ public final class DualityHud {
     }
 
     static boolean previewing() { return live != null; }
-    static int mask() { return previewKnight < 0 ? ApocalypseClient.revealedMask() : 1 << previewKnight; }
+    static int mask() { return scene.equals("rift_duel") ? 48 : previewKnight < 0 ? ApocalypseClient.revealedMask() : 1 << previewKnight; }
     static int number() { return number; }
     static boolean tidePulse() { return number == 2 && state.getBoolean("tide"); }
     static boolean sanctuary() { return state.getBoolean("safe"); }
@@ -211,6 +211,11 @@ public final class DualityHud {
         if (next > 0) {
             ApocalypseBorderParticles.triggerPresetSurge(ApocalypseBorderParticles.TRUMPET_1+next-1);
             ApocalypseSounds.play("trumpet"+next, null);
+            var mc = Minecraft.getInstance();
+            if (mc.level != null && mc.player != null) {
+                ApocalypseWorldRenderer.add(mc.level, ApocalypseWorldRenderer.Kind.TRUMPET_WAVE,
+                        mc.player.position(), 44, 4, next, mc.player.getId(), null);
+            }
         }
         else StatusBarHUD.getInstance().removeStatusBar(BAR);
     }
@@ -231,7 +236,7 @@ public final class DualityHud {
         previous = number = 0;
         StatusBarHUD.getInstance().removeStatusBar(BAR);
         expiry = now + switch (event) {
-            case "rift_soul", "rift_judge", "rift_1", "rift_2", "rift_3", "rift_4" -> 12000;
+            case "rift_duel", "rift_soul", "rift_judge", "rift_1", "rift_2", "rift_3", "rift_4" -> 12000;
             case "sanctuary" -> 12000;
             case "mourning", "trail" -> 4000;
             case "ash_curl" -> 6000;

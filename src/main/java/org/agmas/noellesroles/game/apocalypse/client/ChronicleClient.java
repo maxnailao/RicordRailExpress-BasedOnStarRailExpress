@@ -35,6 +35,8 @@ public final class ChronicleClient {
     private static ClientLevel level;
     static ApocalypseChronicleSavedData snapshot;
     private static Event event;
+    private static ApocalypseChronicleSyncPayload pendingTransition;
+    private static boolean settlementOpened;
     private static long started, queuedAt, pausedAt;
     private static boolean waitingForSettlement, sawSettlement;
     private static String loosenReason;
@@ -57,7 +59,10 @@ public final class ChronicleClient {
     public static void register() {
         ClientPlayNetworking.registerGlobalReceiver(ApocalypseChronicleSyncPayload.ID,
                 (packet, context) -> context.client().execute(() -> accept(context.client(), packet)));
-        ClientPlayConnectionEvents.DISCONNECT.register((handler, client) -> useLevel(null));
+        ClientPlayConnectionEvents.DISCONNECT.register((handler, client) -> {
+            pendingTransition = null;
+            useLevel(null);
+        });
         ClientTickEvents.END_CLIENT_TICK.register(client -> {
             useLevel(client.level);
             updateClock(client);
@@ -69,6 +74,15 @@ public final class ChronicleClient {
     }
 
     private static void updateClock(Minecraft mc) {
+        if (pendingTransition != null) {
+            if (mc.screen instanceof io.wifi.starrailexpress.client.gui.settlement.RoundSettlementScreen)
+                settlementOpened = true;
+            else if (settlementOpened && visible() && !RoundSettlementClient.isHandlingCurrentEnd()) {
+                var pending = pendingTransition;
+                pendingTransition = null;
+                accept(mc, pending);
+            }
+        }
         if (event == null) return;
         long now = Util.getMillis();
         boolean settlementActive = RoundSettlementClient.isHandlingCurrentEnd()
@@ -144,6 +158,15 @@ public final class ChronicleClient {
         useLevel(client.level);
         Event next = packet.event();
         var tag = packet.snapshot() == null ? new net.minecraft.nbt.CompoundTag() : packet.snapshot();
+        // 测试指令可能早于开局，独立保存，避免被开局清理或普通换幕超时逻辑取消。
+        if (tag.getBoolean("waitForScreen")) {
+            var queued = tag.copy();
+            queued.remove("waitForScreen");
+            queued.putBoolean("afterSettlement", false);
+            pendingTransition = ApocalypseChronicleSyncPayload.effect(next, queued);
+            settlementOpened = client.screen instanceof io.wifi.starrailexpress.client.gui.settlement.RoundSettlementScreen;
+            return;
+        }
         boolean test = tag.getBoolean("preview");
         switch (next) {
             case SYNC -> snapshot = ApocalypseChronicleSavedData.decode(tag);
@@ -322,6 +345,7 @@ public final class ChronicleClient {
         float alpha = opacity(t);
         if (loosening()) { loosen(g, t, alpha); return; }
         int w = g.guiWidth(), h = g.guiHeight();
+        if (w <= 0 || h <= 0) return;
         float scale = Math.min(w / 360f, h / 250f);
         backdrop(g, t, alpha);
         g.pose().pushPose();
@@ -386,12 +410,16 @@ public final class ChronicleClient {
     private static void dial(GuiGraphics g, float t, float alpha) {
         int color = event == Event.TRANSITION ? SILVER : primaryColor();
         try (var v = ApocalypseVector2D.begin(g, true)) {
-            v.ring(0, 0, 97, .6, t * .05, Mth.TWO_PI, 96, tint(color, .29f * alpha));
-            v.ring(0, 0, 88, .35, -t * .05, Mth.TWO_PI, 96, tint(color, .2f * alpha));
+            for (int layer=0; layer<3; layer++) {
+                double roll=layer*1.04+t*(layer==1 ? -.19 : .12);
+                double tilt=.72+layer*.25+.09*Math.sin(t*.48+layer);
+                double r=103-layer*11;
+                int ink=tint(layer==1 ? secondaryColor() : color,alpha*.54f);
+                v.tiltedRing(0,0,r,tilt,roll,1,0,Math.TAU,96,ink,true);
+                v.tiltedTicks(0,0,r,tilt,roll,t*(layer+1)*.22,96,8,7,.8,ink);
+            }
             for (int i = 0; i < 96; i++) {
                 double a = t * .063 + i * Math.PI / 48;
-                v.glowLine(95 * Math.cos(a), 95 * Math.sin(a), a, i % 8 == 0 ? -10 : -3, .52,
-                        tint(color, alpha * (i % 8 == 0 ? .67f : .28f)));
                 double r = 32 + (i * 73 % 149);
                 v.shard(r * Math.cos(a), r * .58 * Math.sin(a), 1 + i % 3, a,
                         tint(color, alpha * (.32f + .3f * Mth.sin(t * 2 + i))));
@@ -416,37 +444,46 @@ public final class ChronicleClient {
             if (a < .01f) continue;
             float u = (i - 1.5f) * 64, h = -49 + u * u * .0036f;
             float angle = (i < 2 ? i == 0 ? 3 : 5 : i == 2 ? 7 : 1) * Mth.PI / 4;
-            float tx = 66 * Mth.cos(angle), ty = 66 * Mth.sin(angle);
+            float tx = 48 * Mth.cos(angle), ty = 48 * Mth.sin(angle);
             float p = archive ? smooth((t - 1.6f - i * .32f) / .65f) : 0;
-            float x = Mth.lerp(p, u, tx), y = Mth.lerp(p, h, ty) - 19 * Mth.sin(p * Mth.PI);
-            float r = (21 - 7 * p) * (.7f + .3f * light);
+            float fold = archive ? smooth((t-3.15f)/.5f) : 0;
+            a *= 1-fold;
+            if (a < .01f) continue;
+            float x = Mth.lerp(p, u, tx)*(1-fold), y = (Mth.lerp(p, h, ty) - 19*Mth.sin(p*Mth.PI))*(1-fold);
+            float r = (21 - 7 * p) * (.7f + .3f * light) * (1-fold);
             int color = net.minecraft.util.FastColor.ARGB32.lerp(p, ApocalypseClient.SEAL_COLORS[i], SILVER);
-            int rim = tint(archive ? SILVER : 0xE9AF62, a);
+            boolean scorched = event == Event.CYCLE_ASHES;
+            if (!archive) color = scorched ? 0xC33324 : GOLD;
+            int rim = tint(archive ? SILVER : scorched ? 0xF25735 : 0xE9AF62, a);
             try (var v = ApocalypseVector2D.begin(g, false)) {
                 if (p > 0 && p < 1) {
                     double px = x, py = y;
                     for (int j = 1; j <= 18; j++) {
                         float q = Mth.lerp(j / 18f, p, Math.max(0, p - .44f));
                         float nx = Mth.lerp(q, u, tx), ny = Mth.lerp(q, h, ty) - 19 * Mth.sin(q * Mth.PI);
-                        v.glowSegment(px, py, nx, ny, 1.1, rim);
+                        float trail=a*(1-j/19f);
+                        v.glowSegment(px,py,nx,ny,7,tint(color,trail*.42f));
+                        v.glowSegment(px,py,nx,ny,1.7,tint(GOLD,trail));
                         if (j % 2 == 0) v.ring(nx, ny, 1.4, .55, 0, Mth.TWO_PI, 8, rim);
                         px = nx;
                         py = ny;
                     }
                 }
                 v.radialGlow(x, y, r * 2, tint(color, a * (.63f + .25f * Mth.sin(t * 5 + i))));
-                v.quad(x, y-r, x+r, y, x, y+r, x-r, y, tint(0x44394A, a), tint(0x070915, a));
-                v.starPolygon(x, y, r, 0, 4, 1, 1.3, rim);
-                v.starPolygon(x, y, r - 3, 0, 4, 1, .6, tint(color, a));
-                v.starPolygon(x, y-r, 4 + 2 * Mth.sin(t*6), t, 4, 1, .75, tint(PEARL, a));
-                if (p > 0) v.glowRing(x, y, r + 5 * (1-p), 1, 0, Mth.TWO_PI, 36, tint(SILVER, p*a));
-                if (!archive) for (int j = -4; j <= 4; j++) {
+                double height=r*(1.72-.55*p);
+                v.archWindow(x,y,r,height,rim,tint(color,.58f*a),tint(scorched?0x260710:0x0a0c21,a));
+                for (int side=-1;side<=1;side+=2) {
+                    v.glowSegment(x+side*r*.72,y-height*.52,x+side*r*.72,y+height,.8,rim);
+                    v.glowSegment(x+side*r*.72,y+height*.65,x,y+height*.32,.7,tint(color,a));
+                }
+                v.octagram(x,y-height,6+2*Mth.sin(t*4+i),t*.24,tint(GOLD,a));
+                for (int j = -4; j <= 4; j++) {
                     double flame = (t*1.8 + j*.37 + 3) % 1;
                     v.feather(x + j*3, y - r*.42 - flame*22, 10, -1.5 + j*.09,
                             tint(color, a*(1-(float)flame)));
                 }
             }
-            flag(g, i, x, y, 1 - .23f * p, a);
+            flag(g, i, x, y, (1 - .23f * p)*(1-fold), a);
             if (archive) {
                 var knight = ApocalypseManager.Knight.values()[i];
                 String name = transitionCarriers.get(knight);
@@ -455,7 +492,7 @@ public final class ChronicleClient {
                     if (entry != null) name = entry.carrierName();
                 }
                 if (name != null && !name.isBlank()) drawLabel(g, Minecraft.getInstance().font, Component.literal(name),
-                        x, y + r + 4, .85f, 59, tint(PEARL, a * (1-p)));
+                        x, y + r*1.72f + 4, .85f, 59, tint(GOLD, a * (1-p)));
             }
         }
     }
@@ -468,23 +505,37 @@ public final class ChronicleClient {
                 v.glowRing(0, 118, 167, .8, -2.27, 1.4, 72, tint(SILVER, old * (1-ring) * .65f));
                 if (ring > 0) {
                     int ink = tint(SILVER, old * ring);
-                    v.glowRing(0, 0, 66 * ring, 1.3, 0, Mth.TWO_PI, 72, ink);
-                    v.ring(0, 0, 61 * ring, .7, 0, Mth.TWO_PI, 72, ink);
+                    v.tiltedRing(0,0,66*ring,.72,t*.3,1.3,0,Math.TAU,72,ink,true);
+                    v.tiltedRing(0,0,61*ring,-.72,-t*.3,.8,0,Math.TAU,72,ink,false);
                     for (int i = 0; i < 12; i++) {
                         double a = Math.PI * i / 6;
                         v.shard(66*ring*Math.cos(a), 66*ring*Math.sin(a), 12, a, ink);
                     }
                 }
-                float surge = smooth((t - 3.25f) / .4f);
-                if (surge > 0) {
-                    for (int i = 0; i < 8; i++)
-                        v.glowRing(0, 0, 6 + i * 3, 1.6, i + t*10, 3.5, 32, tint(i%2==0 ? GOLD : RED, old*surge));
-                    cracks(v, 8, 83 * surge, old, false);
-                }
             }
             thrones(g, t, old, true);
+            if (t >= 3.15f) {
+                float surge = smooth((t-3.15f)/.5f);
+                double halfHeight = g.guiHeight()*.5 / Math.min(g.guiWidth()/360f,g.guiHeight()/250f);
+                try (var v=ApocalypseVector2D.begin(g,true)) {
+                    for (int side=-1;side<=1;side+=2) {
+                        int ink=tint(side<0?GOLD:RED,old);
+                        v.tiltedRing(0,0,8+126*(1-surge),1.16,side*.55,2,0,Math.TAU,84,ink,true);
+                        for (int dir=-1;dir<=1;dir+=2) {
+                            double x=side*surge*9,y=0;
+                            for (int i=1;i<=24;i++) {
+                                double u=surge*(side*(9-i*.32)+Math.sin(i*17.3+dir)*5);
+                                double z=dir*halfHeight*surge*i/24;
+                                v.glowSegment(x,y,u,z,5,tint(side<0?GOLD:RED,old*.36f));
+                                v.glowSegment(x,y,u,z,1.6,ink);
+                                x=u; y=z;
+                            }
+                        }
+                    }
+                }
+            }
         }
-        burst(g, t - 3.65f, alpha, 28);
+        burst(g, t - 3.65f, alpha);
         if (t < 4.1f) return;
         float dt = t - 4.1f, rise = smooth(dt / .72f), lift = smooth((t - 5.4f) / 1.1f);
         float scaleY = -18 + 54 * (1 - rise) - 28 * lift;
@@ -504,18 +555,25 @@ public final class ChronicleClient {
             float y = scaleY + (float)(d * r * Math.sin(tilt)) + r * .44f;
             int i = d < 0 ? 4 : 5;
             float ink = a * smooth((dt - .18f) / .56f);
-            try (var v = ApocalypseVector2D.begin(g, true)) {
+            try (var v = ApocalypseVector2D.begin(g, false)) {
                 if (d < 0) {
-                    for (int side : new int[]{-1, 1}) for (int j = 0; j < 5; j++)
-                        v.feather(u + side*(12+j), y + j*2, 18-j*2, -1.57+side*(.8+j*.13), tint(GOLD, ink));
+                    for (int side=-1;side<=1;side+=2)
+                        v.seraphWing(u+side*7,y,56*rise,side,Math.sin(t*3),tint(GOLD,ink),tint(PEARL,ink));
                 } else {
-                    v.radialGlow(u, y, 24, tint(RED, ink*.7f));
-                    v.glowRing(u, y, 11, 2.5, t, 4.2, 36, tint(RED, ink));
+                    v.eclipseOrb(u,y,17,t,tint(0x14061a,ink),tint(RED,ink),tint(BLUE,ink));
+                    for (int side=-1;side<=1;side+=2) {
+                        double x=u+side*21,z=y-19;
+                        for (int j=1;j<=9;j++) {
+                            double nx=u+side*(21+4*Math.sin(j*11+Math.floor(t*15))),ny=y-19+j*4;
+                            v.glowSegment(x,z,nx,ny,1.1,tint(side<0?BLUE:RED,ink));
+                            x=nx; z=ny;
+                        }
+                    }
                 }
             }
             if (i == 5) {
                 try (var v = ApocalypseVector2D.begin(g, true)) {
-                    v.sawGear(u, y, 16, dt * .8, tint(RED, ink), tint(BLUE, ink));
+                    v.sawGear(u, y, 22, dt * .8, tint(RED, ink), tint(BLUE, ink));
                 }
             } else emblem(g, i, u, y, 16, ink);
             flag(g, i, u, y, .64f, ink);
@@ -536,12 +594,21 @@ public final class ChronicleClient {
         }
     }
 
-    private static void burst(GuiGraphics g, float dt, float alpha, int count) {
+    private static void burst(GuiGraphics g, float dt, float alpha) {
         if (dt < 0 || dt >= 2.2f) return;
-        boolean dawn = count == 64, ashes = count == 36;
+        boolean dawn = event == Event.CYCLE_DAWN, ashes = event == Event.CYCLE_ASHES;
+        int count = dawn ? 72 : ashes ? 54 : 48;
         float a = alpha * (1 - smooth((dt - .45f) / 1.75f));
         float flash = alpha * (1 - smooth(dt / .82f));
         try (var v = ApocalypseVector2D.begin(g, true)) {
+            double scale=Math.min(g.guiWidth()/360.,g.guiHeight()/250.);
+            double w=g.guiWidth()*.5/scale,h=g.guiHeight()*.5/scale;
+            float shock=alpha*(1-smooth(dt/.14f));
+            int veil=tint(ashes?RED:PEARL,shock*.66f);
+            v.quad(-w,-h,w,-h,w,h,-w,h,veil,veil);
+            v.lensFlare(0,0,w,15,tint(ashes?RED:GOLD,flash),tint(PEARL,flash));
+            if (ashes) for (int i=0;i<12;i++)
+                v.tiltedRing(0,0,28+dt*(60+i*5),.81,i*.13,4,i*.54+dt,.38,12,tint(i%2==0?RED:0xff7221,flash),true);
             v.godRays(0, 0, 160, dt*.4, 18, tint(primaryColor(), flash));
             v.radialGlow(0, 0, 88, tint(PEARL, flash));
             if (dawn) for (int j = 0; j < 7; j++)
@@ -552,7 +619,8 @@ public final class ChronicleClient {
                 double r = (45 + i*31%148) * (1 - Math.exp(-dt * (dawn ? 1.6 : 3)));
                 double x = r*Math.cos(angle), y = .72*r*Math.sin(angle) + (ashes ? 52 : dawn ? 13 : 6)*dt*dt;
                 int ink = tint(ashes ? (i%2==0 ? 0xFF6524 : 0xB71323) : i%3==0 ? SILVER : i%3==1 ? RED : GOLD, a);
-                if (dawn) v.feather(x, y, 7 + i%10, angle + dt*2, tint(i%3==0 ? PEARL : GOLD, a));
+                if (dawn || !ashes && i%4==0)
+                    v.feather(x,y,7+i%10,angle+dt*2,tint(dawn && i%3==0 ? Mth.hsvToRgb(i/72f,.44f,1) : GOLD,a));
                 else {
                     v.glowLine(x, y, angle, -20*(1-dt*.4), .75, ink);
                     v.shard(x, y, 7 + i%12, angle + dt*(i%6-3), ink);
@@ -575,7 +643,21 @@ public final class ChronicleClient {
             }
             float center = old * (1 - smooth((t - 2.4f) * 4));
             try (var v = ApocalypseVector2D.begin(g, true)) {
-                v.glowRing(0, 0, 64, .6, t, Mth.TWO_PI, 72, tint(primaryColor(), old*.6f));
+                v.tiltedRing(0,0,69,.98,t*.44,1.4,0,Math.TAU,80,tint(primaryColor(),old*.72f),true);
+                if (dawn) {
+                    v.starPolygon(0,0,42,-Math.PI/2,7,3,1.1,tint(GOLD,center));
+                    for (int i=0;i<7;i++) {
+                        double a=i*Math.TAU/7-Math.PI/2;
+                        v.octagram(42*Math.cos(a),42*Math.sin(a),5,t,tint(PEARL,center*smooth(t*4-i)));
+                    }
+                } else if (t>1.8f) {
+                    double x=0,y=0;
+                    for (int i=1;i<=16;i++) {
+                        double nx=10*Math.sin(i*13+Math.floor(t*21)),ny=-i*9;
+                        v.glowSegment(x,y,nx,ny,3,tint(RED,center));
+                        x=nx; y=ny;
+                    }
+                }
                 v.radialGlow(0, 0, 59, tint(primaryColor(), center*(.45f+.15f*Mth.sin(5*t))));
                 if (dawn) v.godRays(0, 0, 55, t*.3, 14, tint(PEARL, center));
             }
@@ -590,7 +672,7 @@ public final class ChronicleClient {
                 g.pose().popPose();
             }
         }
-        burst(g, t - 2.4f, alpha, dawn ? 64 : 36);
+        burst(g, t - 2.4f, alpha);
         if (t >= 4.3f) {
             try (var v = ApocalypseVector2D.begin(g, true)) {
                 v.glowRing(0, 118, 167, 1, -2.27, 1.4, 72, tint(dawn ? GOLD : RED, alpha * smooth((t-4.3f)*3)));
@@ -608,6 +690,7 @@ public final class ChronicleClient {
         var title = duel ? label("transition") : label("cycle_heading", nextCycle);
         String sub = duel ? "transition.sub" : event == Event.CYCLE_DAWN ? "cycle_dawn.sub" : "cycle_ashes.sub";
         try (var v = ApocalypseVector2D.begin(g, false)) {
+            v.lensFlare(0,20,177,7,tint(gold,.64f*a),tint(PEARL,a));
             v.quad(-154, 20, 154, 20, 144, 84, -144, 84, tint(0x0B0C1A, .84f*a), tint(0x17121D, .93f*a));
             for (int d : new int[]{-1, 1}) {
                 v.glowSegment(0, 20, d*154, 20, .65, tint(gold, a));
@@ -624,12 +707,14 @@ public final class ChronicleClient {
         float scale = Math.min(g.guiWidth() / 360f, g.guiHeight() / 250f);
         int x = Math.round(g.guiWidth() * .5f + (300*smooth((dt-.1f)/1.45f)-150)*scale);
         int top = Math.round(g.guiHeight() * .5f + y*scale);
-        int width = Math.round(9*scale);
-        g.enableScissor(x-width, top, x+width, top + Math.round(21*scale));
-        try {
-            drawLabel(g, font, title, 0, y, 1.9f, 267, tint(SeventhSealVoteHud.rainbow(dt*.2f), a));
-        } finally {
-            g.disableScissor();
+        for (int i=-2;i<=2;i++) {
+            int left=x+Math.round(i*6*scale);
+            g.enableScissor(left,top,x+Math.round((i+1)*6*scale),top+Math.round(21*scale));
+            try {
+                drawLabel(g,font,title,0,y,1.9f,267,tint(Mth.hsvToRgb((i+2)/6f,.38f,1),a));
+            } finally {
+                g.disableScissor();
+            }
         }
     }
 

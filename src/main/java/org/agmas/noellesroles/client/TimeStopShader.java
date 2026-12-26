@@ -439,11 +439,12 @@ public class TimeStopShader {
             effect.safeGetUniform("Time").set((Util.getMillis() % 900_000L) / 1000F);
             return true;
         }
-        effect.safeGetUniform("ActMode").set(SeventhSealVoteHud.mode() > 0 ? SeventhSealVoteHud.mode() : omen > 0 || DualityHud.active() ? 1F : 0F);
+        float mode = SeventhSealVoteHud.mode();
+        effect.safeGetUniform("ActMode").set(mode > 0 ? mode : omen > 0 || DualityHud.active() ? 1F : 0F);
         effect.safeGetUniform("ActTwoWeights").set(Math.max(omen,DualityHud.weight(16)),Math.max(omen,DualityHud.weight(32)));
         effect.safeGetUniform("TrumpetColor").set(DualityHud.color(16),DualityHud.color(8),DualityHud.color(0));
         effect.safeGetUniform("TrumpetStrength").set(DualityHud.strength());
-        effect.safeGetUniform("OmenBalance").set(DualityHud.balance());
+        effect.safeGetUniform("OmenBalance").set(mode == 2F ? SeventhSealVoteHud.voteTilt() : DualityHud.balance());
         effect.safeGetUniform("SanctuaryInside").set(DualityHud.warmth());
         effect.safeGetUniform("DimAmount").set(DualityHud.dim());
         effect.safeGetUniform("AshCurl").set(DualityHud.burn());

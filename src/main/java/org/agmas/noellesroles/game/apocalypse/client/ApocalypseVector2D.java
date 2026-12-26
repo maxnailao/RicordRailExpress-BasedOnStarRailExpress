@@ -100,6 +100,168 @@ final class ApocalypseVector2D implements AutoCloseable {
         band(x,y,r-width*.16,r+width*.16,start,sweep,steps,core(c),core(c));
     }
 
+    /** 3D 倾斜透视星环投影：按俯仰倾角 tilt 与方位角 roll 投影出带近亮远暗景深的立体椭圆星环。 */
+    void tiltedRing(double cx, double cy, double r, double tilt, double roll, double width,
+                    double start, double sweep, int steps, int c, boolean glow) {
+        double cosT = cos(tilt), sinT = sin(tilt);
+        double cosR = cos(roll), sinR = sin(roll);
+        double px = 0, py = 0, pz = 0;
+        for (int i = 0; i <= steps; i++) {
+            double a = start + sweep * i / steps;
+            double lx = cos(a) * r;
+            double ly = sin(a) * r * cosT;
+            double lz = sin(a) * sinT; // -1 (远端) ~ +1 (近端)
+            double persp = 1.0 / (1.0 - lz * 0.22);
+            double rx = (lx * cosR - ly * sinR) * persp + cx;
+            double ry = (lx * sinR + ly * cosR) * persp + cy;
+            if (i > 0) {
+                double depth = clamp(0.55 + 0.45 * ((pz + lz) * 0.5), 0.22, 1.0);
+                double w = width * (0.72 + 0.48 * depth);
+                int col = fade(c, depth);
+                if (glow) glowSegment(px, py, rx, ry, w, col);
+                else segment(px, py, rx, ry, w, col);
+            }
+            px = rx;
+            py = ry;
+            pz = lz;
+        }
+    }
+
+    /** 3D 倾斜星环上的刻度/符文节点。 */
+    void tiltedTicks(double cx, double cy, double r, double tilt, double roll, double phase,
+                     int count, int majorEvery, double tickLen, double width, int c) {
+        double cosT = cos(tilt), sinT = sin(tilt);
+        double cosR = cos(roll), sinR = sin(roll);
+        for (int i = 0; i < count; i++) {
+            double a = phase + TAU * i / count;
+            boolean major = majorEvery > 0 && i % majorEvery == 0;
+            double rIn = r - (major ? tickLen : tickLen * 0.42);
+            double ca = cos(a), sa = sin(a);
+            double lz = sa * sinT;
+            double persp = 1.0 / (1.0 - lz * 0.22);
+            double lx1 = ca * r, ly1 = sa * r * cosT;
+            double lx2 = ca * rIn, ly2 = sa * rIn * cosT;
+            double x1 = (lx1 * cosR - ly1 * sinR) * persp + cx;
+            double y1 = (lx1 * sinR + ly1 * cosR) * persp + cy;
+            double x2 = (lx2 * cosR - ly2 * sinR) * persp + cx;
+            double y2 = (lx2 * sinR + ly2 * cosR) * persp + cy;
+            double depth = clamp(0.55 + 0.45 * lz, 0.2, 1.0);
+            glowSegment(x1, y1, x2, y2, width * (major ? 1.25 : 0.72), fade(c, depth * (major ? 0.95 : 0.48)));
+        }
+    }
+
+    /** 电影变形宽银幕水平光晕条（Anamorphic Lens Flare）+ 星芒核心。 */
+    void lensFlare(double x, double y, double halfSpan, double height, int c, int coreColor) {
+        quad(x - halfSpan, y - height * 0.16, x, y - height, x, y + height, x - halfSpan, y + height * 0.16, fade(c, 0), c);
+        quad(x, y - height, x + halfSpan, y - height * 0.16, x + halfSpan, y + height * 0.16, x, y + height, c, fade(c, 0));
+        double inner = halfSpan * 0.52, ih = height * 0.28;
+        quad(x - inner, y, x, y - ih, x, y + ih, x - inner, y, fade(coreColor, 0), coreColor);
+        quad(x, y - ih, x + inner, y, x + inner, y, x, y + ih, coreColor, fade(coreColor, 0));
+        radialGlow(x, y, height * 2.8, c);
+        radialGlow(x, y, height * 1.15, coreColor);
+    }
+
+    /** 饱满多层光弧炽天使羽翼（dir = -1 左翼 / +1 右翼）。 */
+    void seraphWing(double x, double y, double span, int dir, double breath, int primary, int tipColor) {
+        for (int layer = 0; layer < 2; layer++) {
+            int plumes = layer == 0 ? 9 : 6;
+            double layerScale = layer == 0 ? 1.0 : 0.70;
+            double yOff = layer == 0 ? 0 : span * 0.14;
+            for (int i = 0; i < plumes; i++) {
+                double f = i / (double) (plumes - 1);
+                double len = span * layerScale * (1.06 - 0.56 * f);
+                double spread = -0.78 + f * 1.38 + breath * (0.08 - 0.04 * f);
+                double ang = dir > 0 ? spread : PI - spread;
+                double rootX = x + dir * span * 0.06 * f;
+                double rootY = y + yOff + span * 0.08 * f;
+                double ctrlX = rootX + cos(ang - dir * 0.24) * len * 0.56;
+                double ctrlY = rootY + sin(ang - dir * 0.24) * len * 0.56 - span * 0.10 * (1 - f);
+                double tipX = rootX + cos(ang) * len;
+                double tipY = rootY + sin(ang) * len;
+                double px = rootX, py = rootY, pnx = 0, pny = 0;
+                int segs = 10;
+                int col = layer == 0 ? primary : tipColor;
+                for (int s = 1; s <= segs; s++) {
+                    double t = s / (double) segs;
+                    double u = 1 - t;
+                    double nx = u * u * rootX + 2 * u * t * ctrlX + t * t * tipX;
+                    double ny = u * u * rootY + 2 * u * t * ctrlY + t * t * tipY;
+                    double dx = nx - px, dy = ny - py;
+                    double d = max(0.001, hypot(dx, dy));
+                    double w = len * (0.085 - 0.025 * f) * sin(t * PI);
+                    double ox = -dy / d * w, oy = dx / d * w;
+                    int nearC = fade(core(col), 0.75 * (1 - 0.35 * t));
+                    int edgeC = fade(col, 0.06);
+                    quad(px, py, nx, ny, nx + ox, ny + oy, px + pnx, py + pny, nearC, edgeC);
+                    quad(px, py, nx, ny, nx - ox, ny - oy, px - pnx, py - pny, nearC, edgeC);
+                    segment(px, py, nx, ny, max(0.45, len * 0.011 * (1 - 0.5 * t)), fade(core(col), 0.9 - 0.45 * t));
+                    px = nx;
+                    py = ny;
+                    pnx = ox;
+                    pny = oy;
+                }
+            }
+        }
+    }
+
+    /** 哥特圣殿彩绘玻璃拱门碑牌。 */
+    void archWindow(double cx, double cy, double halfW, double halfH, int rim, int topFill, int bottomFill) {
+        double archY = cy - halfH * 0.42;
+        quad(cx - halfW, archY, cx + halfW, archY, cx + halfW, cy + halfH, cx - halfW, cy + halfH, topFill, bottomFill);
+        int segs = 14;
+        for (int i = 0; i < segs; i++) {
+            double t0 = i / (double) segs, t1 = (i + 1) / (double) segs;
+            double x0 = cx - halfW + 2 * halfW * t0;
+            double x1 = cx - halfW + 2 * halfW * t1;
+            double y0 = archY - (halfH * 0.58) * pow(sin(t0 * PI), 0.72);
+            double y1 = archY - (halfH * 0.58) * pow(sin(t1 * PI), 0.72);
+            quad(cx, archY, cx, archY, x1, y1, x0, y0, topFill, fade(topFill, 0.92));
+            glowSegment(x0, y0, x1, y1, 1.15, rim);
+        }
+        glowSegment(cx - halfW, archY, cx - halfW, cy + halfH, 1.0, rim);
+        glowSegment(cx + halfW, archY, cx + halfW, cy + halfH, 1.0, rim);
+        glowSegment(cx - halfW, cy + halfH, cx + halfW, cy + halfH, 1.15, rim);
+        segment(cx - halfW + 2.5, archY + 1, cx + halfW - 2.5, archY + 1, 0.55, fade(rim, 0.55));
+    }
+
+    /** 悬垂立体锻铁锁链（带交替锁环与可选电弧高光）。 */
+    void chainStrand(double x0, double y0, double x1, double y1, double sag, double linkSize,
+                     int ironColor, int highlight, double phase) {
+        double dist = max(1.0, hypot(x1 - x0, y1 - y0));
+        int count = max(3, (int) (dist / (linkSize * 1.35)));
+        for (int i = 0; i < count; i++) {
+            double t0 = i / (double) count, t1 = (i + 1) / (double) count, tm = (t0 + t1) * 0.5;
+            double ax = x0 + (x1 - x0) * t0, ay = y0 + (y1 - y0) * t0 + sin(t0 * PI) * sag;
+            double bx = x0 + (x1 - x0) * t1, by = y0 + (y1 - y0) * t1 + sin(t1 * PI) * sag;
+            double mx = (ax + bx) * 0.5, my = (ay + by) * 0.5;
+            double ang = atan2(by - ay, bx - ax);
+            double ca = cos(ang), sa = sin(ang);
+            double halfL = linkSize * 0.72;
+            double halfW = (i % 2 == 0) ? linkSize * 0.36 : linkSize * 0.14;
+            double nx = -sa * halfW, ny = ca * halfW;
+            double ex = ca * halfL, ey = sa * halfL;
+            segment(mx - ex - nx, my - ey - ny, mx + ex - nx, my + ey - ny, linkSize * 0.16, ironColor);
+            segment(mx - ex + nx, my - ey + ny, mx + ex + nx, my + ey + ny, linkSize * 0.16, ironColor);
+            segment(mx - ex - nx, my - ey - ny, mx - ex + nx, my - ey + ny, linkSize * 0.16, ironColor);
+            segment(mx + ex - nx, my + ey - ny, mx + ex + nx, my + ey + ny, linkSize * 0.16, ironColor);
+            double spark = sin(tm * 18 - phase * 6);
+            if (highlight != 0 && spark > 0.65) {
+                glowSegment(ax, ay, bx, by, linkSize * 0.12, fade(highlight, (spark - 0.65) / 0.35));
+            }
+        }
+    }
+
+    /** 立体日蚀/血月核心天体（带暗核、日冕燃环与倾斜双行星环）。 */
+    void eclipseOrb(double x, double y, double r, double t, int coreDark, int coronaColor, int ringAccent) {
+        radialGlow(x, y, r * 2.25, fade(coronaColor, 0.42));
+        tiltedRing(x, y, r * 1.55, 1.15, -0.34 + 0.04 * sin(t * 0.6), 1.4, PI, PI, 48, fade(ringAccent, 0.48), true);
+        disc(x, y, r, coreDark, fade(coreDark, 0.96));
+        glowRing(x, y, r * 1.03, r * 0.075, 0, TAU, 72, coronaColor);
+        ring(x, y, r * 0.99, r * 0.03, 0, TAU, 72, core(coronaColor));
+        tiltedRing(x, y, r * 1.55, 1.15, -0.34 + 0.04 * sin(t * 0.6), 1.6, 0, PI, 48, ringAccent, true);
+        tiltedRing(x, y, r * 1.32, 1.08, 0.42 - 0.05 * cos(t * 0.5), 1.1, 0, PI, 40, fade(coronaColor, 0.72), true);
+    }
+
     void segment(double x, double y, double u, double v, double width, int c) {
         double f = .5/max(.0001,hypot(u-x,v-y)), a = (y-v)*f, b = (u-x)*f;
         quad(x-a*width,y-b*width,u-a*width,v-b*width,u+a*width,v+b*width,x+a*width,y+b*width,c,c);
@@ -201,6 +363,15 @@ final class ApocalypseVector2D implements AutoCloseable {
             double u=x0+side*r*cos(tilt+side*split), v=y0+side*r*sin(tilt+side*split);
             quad(x0,y0,u,v,u,v+r*.105,x0,y0+r*.105,light,bronze);
             glowSegment(x0,y0,u,v,r*.024,gold);
+            if (split > 0.02) {
+                // 断口崩裂火花与灼热截面
+                radialGlow(x0, y0 + r * 0.05, r * 0.22 * (1 - split * 0.6), fade(0xffff9a44, 1 - split * 0.7));
+                for (int s = 0; s < 4; s++) {
+                    double sa = side * (0.4 + s * 0.45) + split * 2.1;
+                    shard(x0 + cos(sa) * r * 0.26 * split, y0 + sin(sa) * r * 0.26 * split,
+                            r * 0.09, sa, fade(0xffffd88a, 1 - split));
+                }
+            }
             for (int j=1;j<8;j++) {
                 double f=j/8.;
                 disc(x0+(u-x0)*f,y0+(v-y0)*f+r*.058,r*.024,light,bronze);

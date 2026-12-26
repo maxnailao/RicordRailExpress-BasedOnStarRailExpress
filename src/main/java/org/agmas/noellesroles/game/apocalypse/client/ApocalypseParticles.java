@@ -177,17 +177,15 @@ final class ApocalypseParticles {
 
         ClientTickEvents.END_CLIENT_TICK.register(client -> {
             if (!SeventhSealVoteHud.locked()) DualityHud.tick(client);
-            if (!DualityHud.previewing() && !SeventhSealVoteHud.cinematic() && (SREClient.gameComponent == null || !SREClient.gameComponent.isRunning())) {
+            if (!DualityHud.previewing() && !SeventhSealVoteHud.cinematic() && !SeventhSealVoteHud.battle() && (SREClient.gameComponent == null || !SREClient.gameComponent.isRunning())) {
                 useLevel(null);
                 return;
             }
             useLevel(client.level);
             if (client.level != null && !client.isPaused()) {
                 ApocalypseWorldRenderer.tick(client.level);
-                if (!SeventhSealVoteHud.silentVote()) {
-                    tick(client.level);
-                    seventhAtmosphere(client);
-                }
+                if (!SeventhSealVoteHud.silentVote()) tick(client.level);
+                seventhAtmosphere(client);
             }
         });
     }
@@ -474,6 +472,7 @@ final class ApocalypseParticles {
 
     private static final List<net.minecraft.client.particle.Particle> seventh = new ArrayList<>();
     private static final ParticleOptions PEARL_DUST = dust(0xfff9ef);
+    private static final ParticleOptions EMBER_DUST = dust(0x94182a);
     private static final ParticleOptions SUN_DUST = dust(0xffcc62);
 
     static void clearSeventh() {
@@ -483,7 +482,15 @@ final class ApocalypseParticles {
 
     private static void emit(ParticleOptions type,Vec3 pos,double x,double y,double z) {
         var particle=Minecraft.getInstance().particleEngine.createParticle(type,pos.x,pos.y,pos.z,x,y,z);
-        if (particle!=null) seventh.add(particle);
+        if (particle != null) {
+            // 原版粒子工厂会给静止星尘附加随机初速。
+            if (type == PEARL_DUST || type == SUN_DUST || type == EMBER_DUST || type == ParticleTypes.END_ROD
+                    || type == ParticleTypes.ASH && y < 0) {
+                particle.setParticleSpeed(x,y,z);
+                if (type != ParticleTypes.ASH) particle.setLifetime(36);
+            }
+            seventh.add(particle);
+        }
     }
 
     static void smoke(Vec3 pos) {
@@ -505,16 +512,32 @@ final class ApocalypseParticles {
 
     private static void seventhAtmosphere(Minecraft mc) {
         if (!seventh.isEmpty()) seventh.removeIf(p -> !p.isAlive());
-        if (mc.player==null || !SeventhSealVoteHud.dawn() && !SeventhSealVoteHud.ashes()) return;
-        var rng=mc.level.random;
-        boolean dawn=SeventhSealVoteHud.dawn();
-        int count=dawn && SeventhSealVoteHud.age()>=4.5f?18:4;
-        for (int i=0;i<count;i++) {
-            float a=rng.nextFloat()*Mth.TWO_PI;
-            double r=2+14*rng.nextDouble();
-            Vec3 pos=mc.player.position().add(r*Mth.cos(a),rng.nextDouble()*(dawn?23:3),r*Mth.sin(a));
-            if (dawn) emit(i%3==0?ParticleTypes.END_ROD:i%2==0?SUN_DUST:PEARL_DUST,pos,0,-.085,0);
-            else emit(i%2==0?ParticleTypes.ASH:ParticleTypes.FLAME,pos,0,.045,0);
+        boolean still = SeventhSealVoteHud.silentVote() || SeventhSealVoteHud.revealing();
+        boolean dawn = SeventhSealVoteHud.dawn(), battle = SeventhSealVoteHud.battle();
+        if (mc.player == null || !(still || dawn || battle || SeventhSealVoteHud.ashes())) return;
+        var rng = mc.level.random;
+        boolean snow = dawn && SeventhSealVoteHud.age() >= 4.5f;
+        int count = still ? 7 : snow ? 18 : dawn ? 5 : battle ? 2 : 10;
+        Vec3 eye = mc.player.getEyePosition();
+        Vec3 look = mc.player.getLookAngle();
+        for (int i=0; i<count; i++) {
+            float a = rng.nextFloat()*Mth.TWO_PI;
+            double radius = 3.5 + 12.5*rng.nextDouble();
+            double height = still ? rng.nextDouble()*Math.sqrt(256-radius*radius)
+                    : dawn ? rng.nextDouble()*(snow ? 32 : 19) : 5+10*rng.nextDouble();
+            Vec3 pos = mc.player.position().add(radius*Mth.cos(a),height,radius*Mth.sin(a));
+            if (still) {
+                Vec3 toPos = pos.subtract(eye);
+                if (toPos.lengthSqr() < 25 && toPos.normalize().dot(look) > .78) continue;
+                emit(i%3==0 ? ParticleTypes.END_ROD : PEARL_DUST,pos,0,-.001,0);
+                if (i==0 && height>.42) for (int j=1;j<=3;j++) emit(PEARL_DUST,pos.add(0,-j*.14,0),0,-.001,0);
+            } else if (dawn) {
+                emit(!snow ? SUN_DUST : i%3==0 ? ParticleTypes.END_ROD : i%2==0 ? SUN_DUST : PEARL_DUST,
+                        pos,snow ? .04*Mth.cos(a) : 0,snow ? -.085 : .055,0);
+            } else {
+                emit(rng.nextInt(24)==0 ? ParticleTypes.FLAME : i%3==1 ? EMBER_DUST : ParticleTypes.ASH,
+                        pos,.012,-.062,0);
+            }
         }
     }
 

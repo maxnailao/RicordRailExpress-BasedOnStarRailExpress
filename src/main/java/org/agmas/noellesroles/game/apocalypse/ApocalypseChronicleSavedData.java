@@ -105,8 +105,29 @@ public final class ApocalypseChronicleSavedData extends SavedData {
         sync(level);
     }
 
+    enum Playback {
+        SILENT, NOW, ROUND_END, NEXT_SCREEN;
+
+        CompoundTag tag() {
+            var tag = new CompoundTag();
+            tag.putBoolean("afterSettlement", this == ROUND_END || this == NEXT_SCREEN);
+            if (this == NEXT_SCREEN) tag.putBoolean("waitForScreen", true);
+            return tag;
+        }
+    }
+
     void forceFinishCycle(ServerLevel level, Era era) {
-        completeCycle(level, era, false);
+        forceFinishCycle(level, era, Playback.NOW);
+    }
+
+    void forceFinishCycle(ServerLevel level, Era era, Playback playback) {
+        SeventhSealManager.clear(level);
+        completeCycle(level, era, playback);
+    }
+
+    void transitionToDuality(ServerLevel level, Playback playback) {
+        changeActSilent(level, ACT_2_DUALITY);
+        announceTransition(level, cycleNumber, Map.copyOf(inscribedSeals), playback);
     }
 
     private void evaluate(ServerLevel level) {
@@ -120,7 +141,7 @@ public final class ApocalypseChronicleSavedData extends SavedData {
     void settle(ServerLevel level, boolean afterSettlement) {
         if (!pendingActTransition || currentAct != ACT_1_HORSEMEN) return;
         changeActSilent(level, ACT_2_DUALITY);
-        if (afterSettlement) announceTransition(level, cycleNumber, Map.copyOf(inscribedSeals), true);
+        if (afterSettlement) announceTransition(level, cycleNumber, Map.copyOf(inscribedSeals), Playback.ROUND_END);
     }
 
     public boolean seventhSealReady() {
@@ -145,8 +166,17 @@ public final class ApocalypseChronicleSavedData extends SavedData {
 
     void changeAct(ServerLevel level, Act next, boolean forceEffect) {
         changeActSilent(level, next);
-        if (forceEffect && next == ACT_2_DUALITY)
-            announceTransition(level, cycleNumber, Map.copyOf(inscribedSeals), false);
+        if (!forceEffect) return;
+        switch (next) {
+            case ACT_1_HORSEMEN -> {
+                var last = history.isEmpty() ? null : history.getFirst();
+                announceCycle(level, last == null ? Era.DAWN : last.era(),
+                        last == null ? cycleNumber : last.cycle(), cycleNumber,
+                        last == null ? Map.copyOf(inscribedSeals) : last.seals(), Playback.NOW);
+            }
+            case ACT_2_DUALITY -> announceTransition(level, cycleNumber, Map.copyOf(inscribedSeals), Playback.NOW);
+            case ACT_3_SEVENTH_SEAL -> ApocalypseChronicleSyncPayload.effect(Event.SEVENTH_LOOSEN).broadcast(level);
+        }
     }
 
     void changeActSilent(ServerLevel level, Act next) {
@@ -165,17 +195,17 @@ public final class ApocalypseChronicleSavedData extends SavedData {
 
     public void finishCycle(ServerLevel level, Era era, boolean afterSettlement) {
         if (currentAct != ACT_3_SEVENTH_SEAL && !seventhSealReady()) return;
-        completeCycle(level, era, afterSettlement);
+        completeCycle(level, era, afterSettlement ? Playback.ROUND_END : Playback.NOW);
     }
 
-    private void completeCycle(ServerLevel level, Era era, boolean afterSettlement) {
+    private void completeCycle(ServerLevel level, Era era, Playback playback) {
         Map<Knight, InscriptionRecord> sealsSnapshot = Map.copyOf(inscribedSeals);
         int finishedCycle = cycleNumber;
         history.addFirst(new CycleRecord(finishedCycle, era, sealsSnapshot, System.currentTimeMillis()));
         if (history.size() > 20) history.removeLast();
         cycleNumber++;
         restart(level);
-        announceCycle(level, era, finishedCycle, cycleNumber, sealsSnapshot, afterSettlement);
+        if (playback != Playback.SILENT) announceCycle(level, era, finishedCycle, cycleNumber, sealsSnapshot, playback);
     }
 
     void reset(ServerLevel level) {
@@ -195,25 +225,23 @@ public final class ApocalypseChronicleSavedData extends SavedData {
     }
 
     private void announceTransition(ServerLevel level, int cycle,
-            Map<Knight, InscriptionRecord> sealsSnapshot, boolean afterSettlement) {
+            Map<Knight, InscriptionRecord> sealsSnapshot, Playback playback) {
         level.getServer().getPlayerList().broadcastSystemMessage(message("chronicle.transition")
                 .append(" · ").append(message("chronicle.transition.sub")).withColor(0x87BFFF), false);
-        CompoundTag tag = new CompoundTag();
-        tag.putBoolean("afterSettlement", afterSettlement);
+        CompoundTag tag = playback.tag();
         tag.put("seals", writeSeals(sealsSnapshot));
         tag.putInt("cycle", cycle);
         ApocalypseChronicleSyncPayload.effect(Event.TRANSITION, tag).broadcast(level);
     }
 
     private void announceCycle(ServerLevel level, Era era, int finishedCycle, int nextCycle,
-            Map<Knight, InscriptionRecord> sealsSnapshot, boolean afterSettlement) {
+            Map<Knight, InscriptionRecord> sealsSnapshot, Playback playback) {
         boolean dawn = era == Era.DAWN;
         String subKey = dawn ? "chronicle.cycle_dawn.sub" : "chronicle.cycle_ashes.sub";
         level.getServer().getPlayerList().broadcastSystemMessage(
                 message("chronicle.cycle_heading", nextCycle)
                         .append(" · ").append(message(subKey)).withColor(dawn ? 0xFFE6A3 : 0xFF845A), false);
-        CompoundTag tag = new CompoundTag();
-        tag.putBoolean("afterSettlement", afterSettlement);
+        CompoundTag tag = playback.tag();
         tag.put("seals", writeSeals(sealsSnapshot));
         tag.putInt("finishedCycle", finishedCycle);
         tag.putInt("nextCycle", nextCycle);

@@ -5342,6 +5342,8 @@
   "message.noellesroles.apocalypse.debug.trumpet": "Trumpet %s · Balance %s",
   "message.noellesroles.apocalypse.debug.balance": "Balance set to %s.",
   "message.noellesroles.apocalypse.debug.weather": "Trumpet effect triggered · %s",
+  "message.noellesroles.apocalypse.debug.transition": "Started transition %s for all players.",
+  "message.noellesroles.apocalypse.debug.transition_pending": "Switched to %s. The transition will play when the next settlement screen closes.",
   "message.noellesroles.apocalypse.debug.phase": "This action is unavailable in the current Seventh Seal phase.",
   "message.noellesroles.apocalypse.debug.open": "Seventh Seal opened · Simulated votes to reveal %s · To keep %s",
   "message.noellesroles.apocalypse.debug.buffer": "The Seventh Seal will loosen for %s seconds.",

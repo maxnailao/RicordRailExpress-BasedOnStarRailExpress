@@ -26,7 +26,8 @@ import java.util.Map;
 
 public final class ApocalypseWorldRenderer {
     enum Kind { AWAKENING, SLASH, PULSE, DEVOUR, DIGEST, REAP, RAGE, SOULBURN,
-        MOURNING, PRESSURE, WAVE, REVIVE, BREAK, SANCTUARY, SOUL_RING, TRACER, SHATTER, JUDGE_EXECUTE, GAVEL, CHAIN_BOLT, CHAIN_BIND, SACRIFICE_BOLT, DAWN_PILLAR, DAWN_DOMINION }
+        MOURNING, PRESSURE, WAVE, REVIVE, BREAK, SANCTUARY, SOUL_RING, TRACER, SHATTER, JUDGE_EXECUTE, GAVEL, CHAIN_BOLT, CHAIN_BIND,
+        TRUMPET_WAVE, SILENCE_DOME, VOW_ASCEND, ASHES_ECLIPSE, SACRIFICE_BOLT, DAWN_PILLAR, DAWN_DOMINION }
 
     private static final int WHITE = 0xFFF7FDFF;
     private static final int GOLD = 0xFFFFCC68;
@@ -53,7 +54,7 @@ public final class ApocalypseWorldRenderer {
                     .createCompositeState(false));
 
     // AFTER_TRANSLUCENT runs after the shared world consumers have been flushed.
-    private static final MultiBufferSource.BufferSource BUFFER = MultiBufferSource.immediate(new ByteBufferBuilder(16_384));
+    private static final MultiBufferSource.BufferSource BUFFER = MultiBufferSource.immediate(new ByteBufferBuilder(65_536));
 
     private static final List<Effect> effects = new ArrayList<>();
     private static final Map<Vec3, Zone> mists = new HashMap<>();
@@ -81,21 +82,39 @@ public final class ApocalypseWorldRenderer {
         effects.clear();
         mists.clear();
         famineAuras.clear();
+        sanctuaries.clear();
         ApocalypseRifts.clear();
         world = level;
     }
 
     // 服务端冻结世界时仍按演出时钟推进，避免校时包把圣阵退回到破印前。
     private static boolean seventh(Kind kind) {
-        return kind==Kind.DAWN_DOMINION || kind==Kind.DAWN_PILLAR || kind==Kind.SACRIFICE_BOLT;
+        return kind == Kind.DAWN_DOMINION || kind == Kind.DAWN_PILLAR || kind == Kind.SACRIFICE_BOLT
+                || kind == Kind.SILENCE_DOME || kind == Kind.VOW_ASCEND || kind == Kind.ASHES_ECLIPSE;
+    }
+
+    private static boolean protectedDome(Kind kind) {
+        return kind == Kind.DAWN_DOMINION || kind == Kind.SILENCE_DOME || kind == Kind.ASHES_ECLIPSE;
     }
 
     private static float elapsed(Effect e,long ticks,float partial) {
         return seventh(e.kind) ? (net.minecraft.Util.getMillis()-e.start)/50f : ticks-e.start+partial;
     }
 
+    private static final List<Vec3> sanctuaries = new ArrayList<>();
+
+    static boolean isInsideSanctuary(Vec3 pos) {
+        double radius = DualityHud.radius();
+        double r2 = radius * radius;
+        for (Vec3 center : sanctuaries) {
+            double dx = pos.x - center.x, dz = pos.z - center.z, dy = pos.y - center.y;
+            if (dx * dx + dz * dz <= r2 && dy >= -2.0 && dy <= 6.5) return true;
+        }
+        return false;
+    }
+
     static void tick(ClientLevel level) {
-        ApocalypseRifts.tick(level);
+        sanctuaries.clear();
         long time = level.getGameTime();
         decals.removeIf(d -> time-d.start>=100);
         hooks.values().removeIf(hook -> time >= hook.start + hook.duration);
@@ -107,6 +126,9 @@ public final class ApocalypseWorldRenderer {
             if (e.kind==Kind.SACRIFICE_BOLT && elapsed(e,time,0)<22) ApocalypseParticles.smoke(e.origin);
         }
         effects.removeIf(effect -> elapsed(effect,time,0) >= effect.duration());
+        for (Effect e : effects)
+            if (e.kind == Kind.SANCTUARY && e.preview == DualityHud.previewing()) sanctuaries.add(e.origin);
+        ApocalypseRifts.tick(level);
         mists.values().removeIf(zone -> time >= zone.until());
         famineAuras.values().removeIf(zone -> time >= zone.until());
     }
@@ -126,12 +148,16 @@ public final class ApocalypseWorldRenderer {
     }
 
     private static void reserveEffect() {
-        if (effects.size()+hooks.size()+mists.size()+famineAuras.size() < 24) return;
-        if (effects.size()>1 && effects.getFirst().kind==Kind.DAWN_DOMINION) effects.remove(1);
-        else if (!effects.isEmpty() && effects.getFirst().kind!=Kind.DAWN_DOMINION) effects.removeFirst();
-        else if (!mists.isEmpty()) mists.remove(mists.keySet().iterator().next());
+        if (effects.size() + hooks.size() + mists.size() + famineAuras.size() < 48) return;
+        for (int i = 0; i < effects.size(); i++) {
+            if (!protectedDome(effects.get(i).kind)) {
+                effects.remove(i);
+                return;
+            }
+        }
+        if (!mists.isEmpty()) mists.remove(mists.keySet().iterator().next());
         else if (!famineAuras.isEmpty()) famineAuras.remove(famineAuras.keySet().iterator().next());
-        else hooks.remove(hooks.keySet().iterator().next());
+        else if (!hooks.isEmpty()) hooks.remove(hooks.keySet().iterator().next());
     }
 
     static void mist(ClientLevel level, Vec3 origin, int duration, float radius) {
@@ -198,7 +224,8 @@ public final class ApocalypseWorldRenderer {
             if (age < 0 || age >= effect.duration()) continue;
             Vec3 origin = follows(effect.kind())
                     ? follow(effect.entityId(), partial, effect.origin()) : effect.origin();
-            if (origin.distanceToSqr(camera) > 88 * 88) continue;
+            double maxDist = protectedDome(effect.kind()) ? 160 * 160 : 96 * 96;
+            if (origin.distanceToSqr(camera) > maxDist) continue;
             matrices.pushPose();
             try {
                 moveToCamera(matrices, origin, camera);
@@ -443,7 +470,7 @@ public final class ApocalypseWorldRenderer {
                 case RELEASE_HIT -> point;
                 case RETRACT_WALL, RETRACT_MISS -> {
                     float delay = phase == HookPhase.RETRACT_MISS ? 2 : 0;
-                    float t = Mth.clamp((age - delay) / (duration - delay), 0F, 1F);
+                    float t = Mth.clamp((age - delay) / Math.max(1, duration - delay), 0F, 1F);
                     yield point.add(0, -0.095 * Math.min(delay, age), 0).lerp(origin, t * t * (3 - 2 * t));
                 }
             };
@@ -494,7 +521,7 @@ public final class ApocalypseWorldRenderer {
             boolean flying = hook.phase == HookPhase.EXTEND;
             boolean caught = hook.phase == HookPhase.LATCH_PULL;
             boolean release = hook.phase == HookPhase.RELEASE_HIT;
-            float life = age / hook.duration;
+            float life = age / Math.max(1, hook.duration);
             float fade = release ? (1 - life) * (1 - life) : 1;
             double reel = caught ? Math.max(0, age - hook.latch) * 1.35 : 0;
             int count = Mth.clamp(Mth.ceil(length / 0.38), 1, 128);
@@ -530,7 +557,7 @@ public final class ApocalypseWorldRenderer {
             if (camera.distanceToSqr(end) > 0.16) claw(end, axis, radial, fade);
             if (caught || release) {
                 double radius = release ? 0.62 + life * 0.83
-                        : 0.62 + 0.53 * Math.pow(Math.max(0, 1 - age / hook.latch), 3);
+                        : 0.62 + 0.53 * Math.pow(Math.max(0, 1 - age / Math.max(1, hook.latch)), 3);
                 for (int sign = -1; sign <= 1; sign += 2) {
                     shackle(end, sign, radius, release ? life : 0, fade);
                     if (caught && glow) strand(end, right.scale(sign), age);
@@ -802,436 +829,816 @@ public final class ApocalypseWorldRenderer {
         }
     }
 
+    /** 圣魂使徒三层六翼丰盈炽天使光翼（主翼/副翼/尾羽，饱满羽面渐变与舒展呼吸）。 */
     private static void wings(Mesh m, Vec3 cam, float yaw, float age, float open, float alpha) {
-        float breath=Mth.sin(age*.18f), facing=-yaw*Mth.DEG_TO_RAD;
-        for (int side=-1; side<=1; side+=2) {
-            for (int i=0;i<12;i++) {
-                boolean upper=i<7;
-                double f=upper ? i/6. : (i-7)/4.;
-                double rise=age*.014+.09*breath;
-                Vec3 root=new Vec3(side*.18,1.36+rise,-.17).yRot(facing);
-                double span=(upper ? 3.2-.76*f : 2.39-1.26*f)*open;
-                double y=upper ? 3.86-2.17*f : 1.59-1.36*f;
-                Vec3 tip=new Vec3(side*span,y+rise+.25*breath,-.82-.36*breath-f*.38).yRot(facing);
-                Vec3 ctrl=new Vec3(side*span*.56,(upper ? 3.42 : 2.04)-f*.52+rise,-.11).yRot(facing);
-                Vec3 prev=root, width=Vec3.ZERO;
-                for (int j=1;j<=10;j++) {
-                    float t=j*.1f;
-                    Vec3 point=bezier(root,ctrl,tip,t);
-                    Vec3 across=new Vec3(.09*side*(y-1.4),-.205,.095).scale(Mth.sin(t*Mth.PI)*open).yRot(facing);
-                    for (int d=-1;d<=1;d+=2)
-                        m.quad(prev,point,point.add(across.scale(d)),prev.add(width.scale(d)),
-                                CREAM,upper ? SUN : 0xFFB77A,.53f*alpha,.025f*alpha);
-                    m.beam(prev,point,cam,.016*(1-.68*t),CREAM,alpha);
-                    width=across;
-                    prev=point;
+        float breath = Mth.sin(age * .16f), facing = -yaw * Mth.DEG_TO_RAD;
+        for (int side = -1; side <= 1; side += 2) {
+            for (int tier = 0; tier < 3; tier++) {
+                int count = tier == 0 ? 9 : tier == 1 ? 7 : 5;
+                double baseSpan = tier == 0 ? 4.65 : tier == 1 ? 3.25 : 2.35;
+                double baseY = tier == 0 ? 1.55 : tier == 1 ? 1.25 : 0.95;
+                double zSweep = tier == 0 ? -.75 : tier == 1 ? -1.15 : -.95;
+                for (int i = 0; i < count; i++) {
+                    double f = i / (double) Math.max(1, count - 1);
+                    double rise = age * .012 + .11 * breath;
+                    Vec3 root = new Vec3(side * (.20 + tier * .06), baseY + rise, -.16 - tier * .08).yRot(facing);
+                    double span = (baseSpan - f * baseSpan * .44) * open;
+                    double tipY = tier == 0 ? (4.65 - 2.35 * f) : tier == 1 ? (2.85 - 1.95 * f) : (1.15 - 1.15 * f);
+                    Vec3 tip = new Vec3(side * span, tipY + rise + .32 * breath * (1 - f * .4),
+                            zSweep - .42 * breath - f * .48).yRot(facing);
+                    Vec3 ctrl = new Vec3(side * span * .56, (baseY + tipY) * .56 + .55 - f * .42 + rise,
+                            -.08 - tier * .12).yRot(facing);
+                    Vec3 prev = root, prevW = Vec3.ZERO;
+                    int tipCol = tier == 0 ? SUN : tier == 1 ? 0xFFC57B : 0xFFE8B0;
+                    for (int j = 1; j <= 10; j++) {
+                        float t = j * .1f;
+                        Vec3 point = bezier(root, ctrl, tip, t);
+                        double featherW = (tier == 0 ? .28 : .21) * Mth.sin(t * Mth.PI) * open;
+                        Vec3 across = new Vec3(.08 * side * (tipY - 1.2), -featherW, .11 * featherW * 3).yRot(facing);
+                        for (int d = -1; d <= 1; d += 2)
+                            m.quad(prev, point, point.add(across.scale(d)), prev.add(prevW.scale(d)),
+                                    CREAM, tipCol, (.62f - tier * .10f) * alpha, .03f * alpha);
+                        m.beam(prev, point, cam, (.024 - tier * .004) * (1 - .62 * t), CREAM, alpha);
+                        prevW = across;
+                        prev = point;
+                    }
                 }
             }
         }
     }
 
-    private static void orb(Mesh m, Vec3 center, double r, int ink, float alpha) {
-        for (int i=0;i<6;i++) {
-            float a=i*Mth.PI/6, b=(i+1)*Mth.PI/6;
-            m.wall(center,r*Mth.sin(a),r*Mth.sin(b),-r*Mth.cos(a),r*(Mth.cos(a)-Mth.cos(b)),
-                    0,16,ink,alpha*.46f,alpha*.46f);
+    /** 智天使三轴嵌套旋转神圣光轮（Ophanim Rings）。 */
+    private static void ophanimRings(Mesh m, Vec3 cam, Vec3 center, double radius, float age, float alpha) {
+        Vec3[] axesU = { new Vec3(1, 0, 0), new Vec3(.707, .5, .5).normalize(), new Vec3(.5, -.5, .707).normalize() };
+        Vec3[] axesV = { new Vec3(0, 0, 1), new Vec3(-.5, .866, 0).normalize(), new Vec3(-.707, .5, .5).normalize() };
+        for (int k = 0; k < 3; k++) {
+            double r = radius * (1.0 - k * .14);
+            float spin = age * (k == 1 ? -.075f : .055f + k * .02f);
+            Vec3 u = axesU[k], v = axesV[k].subtract(u.scale(axesV[k].dot(u))).normalize();
+            int col = k == 0 ? SUN : k == 1 ? CREAM : 0xFFE09E;
+            Vec3 prev = center.add(radial(u, v, spin).scale(r));
+            for (int i = 1; i <= 36; i++) {
+                float a = spin + i * Mth.TWO_PI / 36;
+                Vec3 next = center.add(radial(u, v, a).scale(r));
+                m.beam(prev, next, cam, .042 - k * .006, col, alpha * .86f);
+                if (i % 6 == 0) m.beam(next.add(0, -.12, 0), next.add(0, .12, 0), cam, .035, WHITE, alpha);
+                prev = next;
+            }
         }
-        m.wall(center,r*.36,0,0,r*.81,0,12,WHITE,alpha,.18f*alpha);
-        m.wall(center,0,r*.36,-r*.81,r*.81,0,12,WHITE,.18f*alpha,alpha);
+    }
+
+    private static void orb(Mesh m, Vec3 center, double r, int ink, float alpha) {
+        for (int i = 0; i < 6; i++) {
+            float a = i * Mth.PI / 6, b = (i + 1) * Mth.PI / 6;
+            m.wall(center, r * Mth.sin(a), r * Mth.sin(b), -r * Mth.cos(a), r * (Mth.cos(a) - Mth.cos(b)),
+                    0, 16, ink, alpha * .46f, alpha * .46f);
+        }
+        m.wall(center, r * .36, 0, 0, r * .81, 0, 12, WHITE, alpha, .18f * alpha);
+        m.wall(center, 0, r * .36, -r * .81, r * .81, 0, 12, WHITE, .18f * alpha, alpha);
     }
 
     private static void dualAwakening(Mesh m, Effect e, Vec3 cam, float age, float turn, float fade) {
-        boolean soul=e.knight==4;
-        int ink=soul ? SUN : RED;
-        float open=Mth.sin(Math.min(1,age/16)*Mth.HALF_PI);
-        double h=18*(1-Math.exp(-age*.42));
-        m.wall(Vec3.ZERO,1.08,.36,0,h,turn,12,ink,.31f*fade,0);
-        m.wall(Vec3.ZERO,.64,.19,0,h,-2*turn,8,soul ? 0xFFBD85 : RED,.47f*fade,.04f*fade);
-        m.wall(Vec3.ZERO,.235,.04,0,h,turn,12,CREAM,.91f*fade,.12f*fade);
-        if (age<22) {
-            float f=age/22;
-            double r=8.5*(1-(1-f)*(1-f));
-            shock(m,r,ink,soul ? CREAM : BLUE,1-f);
-            if (!soul) for (int i=0;i<48;i++) {
-                float a=i*Mth.PI/24;
-                electric(m,cam,polar(r,.5+.33*Mth.sin(i*17+age),a),
-                        polar(r,.5+.33*Mth.sin((i+1)*17+age),a+Mth.PI/24),1-f);
+        boolean soul = e.knight == 4;
+        int ink = soul ? SUN : RED;
+        float open = Mth.sin(Math.min(1, age / 15f) * Mth.HALF_PI);
+        double h = (soul ? 32 : 34) * (1 - Math.exp(-age * .38));
+        // 宏伟三层通天光柱
+        m.wall(Vec3.ZERO, 1.55, .48, 0, h, turn, 16, ink, .34f * fade, 0);
+        m.wall(Vec3.ZERO, .86, .24, 0, h, -2 * turn, 12, soul ? 0xFFBD85 : BLUE, .46f * fade, .06f * fade);
+        m.wall(Vec3.ZERO, .32, .05, 0, h, turn, 12, CREAM, .94f * fade, .16f * fade);
+        // 沿光柱双螺旋升腾光带
+        for (int strand = 0; strand < 2; strand++) {
+            Vec3 prev = polar(1.15, 0, strand * Mth.PI + turn * 2.5f);
+            for (int i = 1; i <= 40; i++) {
+                float f = i / 40f;
+                Vec3 next = polar(1.15 * (1 - f * .58), h * f, strand * Mth.PI + turn * 2.5f + f * 15f);
+                m.beam(prev, next, cam, .055 * (1 - f * .5), strand == 0 ? (soul ? CREAM : BLUE) : ink, fade * (1 - f * .7f));
+                prev = next;
+            }
+        }
+        if (age < 26) {
+            float f = age / 26f;
+            double r = 14.5 * (1 - (1 - f) * (1 - f));
+            shock(m, r, ink, soul ? CREAM : BLUE, 1 - f);
+            shock(m, r * .68, soul ? CREAM : BLUE, WHITE, (1 - f) * .8f);
+            if (!soul) for (int i = 0; i < 48; i++) {
+                float a = i * Mth.PI / 24;
+                electric(m, cam, polar(r, .6 + .45 * Mth.sin(i * 17 + age), a),
+                        polar(r, .6 + .45 * Mth.sin((i + 1) * 17 + age), a + Mth.PI / 24), 1 - f);
             }
         }
         if (soul) {
-            octagram(m,2.65*open,turn,fade);
-            octagram(m,2.13*open,-turn,fade);
-            arc(m,2.8*open,.08,1,turn,SUN,fade);
-            orbitMarks(m,2.98*open,.12,turn,16,CREAM,fade);
-            wings(m,cam,e.angleOrRadius,age,open,fade*open);
+            // 直径 7 格双层圣典玫瑰窗地阵 + 12 道圣射线
+            double r = 3.55 * open;
+            octagram(m, r, turn, fade);
+            octagram(m, r * .78, -turn, fade);
+            arc(m, r * 1.06, .08, 1, turn, SUN, fade);
+            arc(m, r * .55, .10, 1, -turn * 1.5f, CREAM, fade * .85f);
+            orbitMarks(m, r * 1.12, .12, turn, 24, CREAM, fade);
+            for (int i = 0; i < 12; i++) {
+                float a = turn + i * Mth.TWO_PI / 12;
+                m.flatLine(polar(r * .55, .09, a), polar(r * 1.06, .09, a), .04, i % 2 == 0 ? CREAM : SUN, fade * .75f);
+            }
+            wings(m, cam, e.angleOrRadius, age, open, fade * open);
+            ophanimRings(m, cam, new Vec3(0, 3.85, 0), 1.65 * open, age, fade * open);
         } else {
-            for (int i=0;i<4;i++) bolt(m,cam,new Vec3(0,h,0),Vec3.ZERO,(int)age/2+i*97,true,
-                    i*Mth.HALF_PI+age*.25f,fade);
-            float step=(int)(age/6)*Mth.PI/6;
-            gear(m,2.74,step,RED,fade);
-            gear(m,2.13,-step+Mth.PI/12,BLUE,fade);
+            // 6 道高空分叉血雷 + 直径 7.5 格律法齿轮血月地阵 + 8 座审判铁桩虚影 + 身后巨型血月机械钟表轮
+            for (int i = 0; i < 6; i++) {
+                float a = i * Mth.TWO_PI / 6 + age * .18f;
+                bolt(m, cam, polar(2.6, h, a), polar(2.2 * open, 0, a), (int) age / 2 + i * 97, true, a, fade);
+            }
+            float step = (int) (age / 5) * Mth.PI / 6;
+            gear(m, 3.85 * open, step, RED, fade);
+            gear(m, 2.95 * open, -step + Mth.PI / 12, BLUE, fade);
+            arc(m, 4.15 * open, .09, 1, -turn, RED, fade * .85f);
+            // 8 根拔地而起的审判铁桩与向心锁链光束
+            for (int i = 0; i < 8; i++) {
+                float a = i * Mth.PI / 4 + .2f;
+                Vec3 pillarBase = polar(3.65 * open, 0, a);
+                double ph = 3.2 * open;
+                m.wall(pillarBase, .18, .05, 0, ph, a, 4, i % 2 == 0 ? RED : BLUE, .65f * fade, .12f * fade);
+                m.beam(pillarBase.add(0, ph * .82, 0), new Vec3(0, 1.3, 0), cam, .028, i % 2 == 0 ? BLUE : RED, .72f * fade);
+            }
+            // 身后直径 5.2 格倾斜巨型血月机械钟表光轮
+            float facing = -e.angleOrRadius * Mth.DEG_TO_RAD;
+            Vec3 back = new Vec3(0, 2.75, -1.25).yRot(facing);
+            Vec3 right = new Vec3(1, 0, 0).yRot(facing);
+            Vec3 upTilt = new Vec3(0, .94, .34).yRot(facing);
+            double wheelR = 2.6 * open;
+            Vec3 prev = back.add(radial(right, upTilt, 0).scale(wheelR));
+            for (int i = 1; i <= 48; i++) {
+                float a = i * Mth.TWO_PI / 48;
+                Vec3 next = back.add(radial(right, upTilt, a).scale(wheelR));
+                m.beam(prev, next, cam, .075, RED, fade * .88f);
+                if (i % 4 == 0) {
+                    Vec3 in = back.add(radial(right, upTilt, a).scale(wheelR * .78));
+                    m.beam(in, next, cam, .042, i % 8 == 0 ? WHITE : BLUE, fade * .92f);
+                }
+                prev = next;
+            }
+            // 机械钟表双指针咔哒旋转
+            m.beam(back, back.add(radial(right, upTilt, step).scale(wheelR * .74)), cam, .06, WHITE, fade);
+            m.beam(back, back.add(radial(right, upTilt, -step * 2).scale(wheelR * .52)), cam, .045, BLUE, fade);
         }
+    }
+
+    /** 四号角全图级 3D 灾变大浪 */
+    private static void trumpetWave(Mesh m, Vec3 cam, int horn, float age, float life, float fade) {
+        float eased = 1 - (1 - life) * (1 - life);
+        int colMain = switch (horn) {
+            case 1 -> 0xFF6B28;
+            case 2 -> RED;
+            case 3 -> 0x76FF9E;
+            default -> 0x7A38CC;
+        };
+        int colSub = switch (horn) {
+            case 1 -> 0xFFD080;
+            case 2 -> 0xFF8899;
+            case 3 -> CREAM;
+            default -> BLUE;
+        };
+        double r = horn == 4 ? 32.0 * (1 - eased * .88) : 1.5 + 29.0 * eased;
+        double wallH = horn == 2 ? 3.8 : horn == 1 ? 3.2 : 2.6;
+        m.wall(Vec3.ZERO, r, r + (horn == 4 ? -1.4 : 1.6), 0, wallH * fade, age * .04f, 56, colMain, .58f * fade, 0);
+        m.ring(Vec3.ZERO, r, .55, .12, age * .03f, 56, colSub, .92f * fade);
+        m.ring(Vec3.ZERO, r * .88, .22, .16, -age * .03f, 48, colMain, .68f * fade);
+        for (int i = 0; i < 16; i++) {
+            float a = i * Mth.TWO_PI / 16 + age * .04f;
+            Vec3 p = polar(r, .2, a);
+            m.beam(p, p.add(0, (wallH + 1.5 + .8 * Mth.sin(i * 3 + age * .3f)) * fade, 0), cam, .09, colSub, .72f * fade);
+        }
+    }
+
+    /** 第三幕·天上寂静 3D 苍穹银白审判穹顶（悬于高空，玩家自由抬头仰望可见巨型静止星仪、7 道银白星瀑与巨型天平！） */
+    private static void silenceDome(Mesh m, Vec3 cam, float age, float fade) {
+        float open = Mth.clamp(age / 16f, 0f, 1f);
+        float a = fade * open;
+        if (a <= .005f) return;
+        float slow = age * .004f;
+        double outerR = 23.5 * (0.7 + 0.3 * open);
+        int silver = 0xD8E6FF;
+        // 双层巨型静止星仪主环
+        m.ring(Vec3.ZERO, outerR, .26, 0, slow, 72, silver, .72f * a);
+        m.ring(Vec3.ZERO, outerR - 2.6, .16, .35, -slow * 1.2f, 72, GOLD, .52f * a);
+        for (int i = 0; i < 48; i++) {
+            float ang = slow + i * Mth.TWO_PI / 48;
+            boolean major = i % 6 == 0;
+            m.flatLine(polar(outerR, .05, ang), polar(outerR - (major ? 2.4 : .9), .05, ang),
+                    major ? .14 : .06, major ? WHITE : silver, (major ? .85f : .42f) * a);
+        }
+        // 苍穹七芒星圣纹
+        for (int i = 0; i < 7; i++) {
+            float ang = -slow + i * Mth.TWO_PI / 7;
+            Vec3 u = polar(outerR - 3.2, .15, ang);
+            Vec3 v = polar(outerR - 3.2, .15, ang + 3 * Mth.TWO_PI / 7);
+            m.beam(u, v, cam, .14, silver, .42f * a);
+            // 7 道垂落苍穹的静止银白星瀑光幕
+            m.wall(u, .42, .08, -22, 22, ang, 6, silver, .04f * a, .32f * a);
+        }
+        // 穹顶中心巨型 3D 审判天平（跨度 14 格，在蓄力投票或揭晓时随重力倾斜！）
+        double tilt = SeventhSealVoteHud.domeScaleTilt();
+        Vec3 pivot = new Vec3(0, -1.5, 0);
+        Vec3 leftArm = new Vec3(-7.2 * Math.cos(tilt), -1.5 - 7.2 * Math.sin(tilt), 0);
+        Vec3 rightArm = new Vec3(7.2 * Math.cos(tilt), -1.5 + 7.2 * Math.sin(tilt), 0);
+        m.beam(new Vec3(0, 3.8, 0), new Vec3(0, -4.5, 0), cam, .22, GOLD, .78f * a);
+        m.beam(leftArm, rightArm, cam, .24, WHITE, .92f * a);
+        orb(m, pivot, .72, WHITE, .90f * a);
+        // 左盘（破晓圣金）与右盘（封缄猩红）
+        for (int s = -1; s <= 1; s += 2) {
+            Vec3 tip = s < 0 ? leftArm : rightArm;
+            Vec3 pan = tip.add(0, -4.4, 0);
+            int col = s < 0 ? GOLD : RED;
+            for (int k = 0; k < 3; k++) {
+                Vec3 rim = pan.add(polar(2.1, 0, k * Mth.TWO_PI / 3 + slow * 3));
+                m.beam(tip, rim, cam, .07, silver, .70f * a);
+            }
+            m.ring(pan, 2.2, .22, 0, slow * 2, 32, col, .90f * a);
+            m.wall(pan, 2.2, 1.4, -.55, .55, 0, 24, col, .42f * a, .75f * a);
+            orb(m, pan.add(0, .6, 0), .55, col, .85f * a);
+        }
+    }
+
+    /** 玩家落印瞬间冲天飞入高空巨天平的灵魂契石光束 */
+    private static void vowAscend(Mesh m, Vec3 cam, Effect e, float age, float life, float fade) {
+        boolean lightVow = e.angleOrRadius > 0.5f;
+        int mainCol = lightVow ? GOLD : RED;
+        int accentCol = lightVow ? WHITE : 0xFF7B44;
+        double topY = 38.0 * Mth.clamp(life * 2.2f, 0f, 1f);
+        m.wall(Vec3.ZERO, .55 * fade, .18 * fade, 0, topY, age * .22f, 12, mainCol, .62f * fade, .18f * fade);
+        m.wall(Vec3.ZERO, .18 * fade, .06 * fade, 0, topY, -age * .3f, 8, accentCol, .95f * fade, .32f * fade);
+        // 冲天而起的棱晶核心
+        Vec3 orbPos = new Vec3(0, topY * 0.92, 0);
+        orb(m, orbPos, .42 * fade, accentCol, fade);
+        if (age < 16) shock(m, 4.5 * (age / 16f), mainCol, accentCol, 1 - age / 16f);
+    }
+
+    /** 第三幕·灰烬终局苍穹奇观：高空裂解流血的巨型破碎血蚀日 + 24 道燃烧陨石火雨 */
+    private static void ashesEclipse(Mesh m, Vec3 cam, float age, float fade) {
+        float open = Mth.clamp(age / 12f, 0f, 1f);
+        float a = fade * open;
+        if (a <= .005f) return;
+        double r = 16.5;
+        float turn = age * .014f;
+        // 暗红燃烧断环日冕（多段碎裂旋转）
+        for (int seg = 0; seg < 7; seg++) {
+            float ang = turn + seg * Mth.TWO_PI / 7;
+            double drift = 1.2 + .5 * Mth.sin(age * .12f + seg * 2.1f);
+            Vec3 u = polar(r + drift, .4 * Mth.sin(seg * 3 + age * .08f), ang);
+            Vec3 v = polar(r + drift, .4 * Mth.sin((seg + 1) * 3 + age * .08f), ang + .66f);
+            m.beam(u, v, cam, .85, RED, .92f * a);
+            m.beam(u, v, cam, .26, 0xFF8C42, a);
+            // 向外裂开的血红暗雷触须
+            Vec3 tip = polar(r + drift + 7.5, -2.5 - (seg % 3) * 1.4, ang + .33f);
+            lightning(m, cam, u.lerp(v, .5), tip, .14, .76f * a);
+        }
+        // 内部崩碎星核
+        m.ring(Vec3.ZERO, r * .72, .45, 0, -turn * 1.5f, 48, 0xFF421C, .82f * a);
+        m.ring(Vec3.ZERO, r * 1.28, .22, 0, turn * .7f, 64, RED, .55f * a);
+        // 24 颗斜坠燃烧陨石火雨（从穹顶划向大地！）
+        for (int i = 0; i < 24; i++) {
+            double cycle = ((age * .038 + i * .29) % 1.0);
+            float ang = i * 2.39996f + turn;
+            double rad = 8 + (i % 7) * 5.2;
+            Vec3 head = polar(rad, -cycle * 34.0, ang).add(cycle * 9.0, 0, cycle * 4.5);
+            Vec3 tail = head.add(-2.4, 6.2, -1.2);
+            float mf = (float) Math.sin(cycle * Math.PI) * a;
+            m.beam(head, tail, cam, .32, RED, .58f * mf);
+            m.beam(head, head.lerp(tail, .45), cam, .14, 0xFFB04A, mf);
+            orb(m, head, .34, 0xFFE3A0, mf);
+        }
+    }
+
+    static void ensureSilenceDome(ClientLevel level, Vec3 center) {
+        useLevel(level);
+        if (effects.stream().noneMatch(e -> e.kind == Kind.SILENCE_DOME))
+            add(level, Kind.SILENCE_DOME, center, 400, 4, 0, -1, null);
     }
 
     static void clearSeventh() {
         effects.removeIf(e -> seventh(e.kind));
     }
 
+    /** 第三幕·破晓创世 3D 苍穹圣殿奇观（锚定于玩家上方 22 格：52 格多层立体机械星仪 → 创世白昼太阳 → 72 格双层彩虹日晕 + 12 对 34 格苍穹炽天使巨翼 + 62 格地平线金色黎明海浪！） */
     private static void dominion(Mesh m, Vec3 cam, float age, float fade) {
-        float turn=age*.012f, p=Math.min(1,age/90), burst=Math.max(0,age-90);
-        float a=fade*Math.min(1,age/12)*Math.max(0,1-burst/28);
-        if (a>0) {
-            for (int d=-1;d<=1;d+=2) {
-                double r=d>0?18:14.8;
-                m.ring(Vec3.ZERO,r,.12,d*.22,d*turn,48,GOLD,a);
-                m.wall(Vec3.ZERO,r,r-.16,d*.22,.66,d*turn,48,CREAM,.38f*a,0);
-                for (int i=0;i<48;i++) {
-                    float b=d*turn+i*Mth.TWO_PI/48;
-                    Vec3 u=polar(r-.42,d*.22,b);
-                    m.flatLine(u,polar(r-.42,d*.22,b+.093f),.09,WHITE,.83f*a);
-                    m.flatLine(u,polar(r-.94,d*.22,b+.026f),.06,GOLD,a);
+        float turn = age * .014f;
+        float p = Math.min(1, age / 90f);
+        float burst = Math.max(0, age - 90f);
+        float preFade = fade * Math.min(1, age / 10f) * Math.max(0, 1 - burst / 38f);
+        if (preFade > 0.005f) {
+            // 直径 52 格双层水平星仪 + 倾斜立体浑天巨环
+            for (int d = -1; d <= 1; d += 2) {
+                double r = d > 0 ? 26.0 : 21.0;
+                m.ring(Vec3.ZERO, r, .24, d * .35, d * turn, 72, GOLD, preFade);
+                m.wall(Vec3.ZERO, r, r - .35, d * .35, 1.25, d * turn, 72, CREAM, .42f * preFade, 0);
+                for (int i = 0; i < 72; i++) {
+                    float b = d * turn + i * Mth.TWO_PI / 72;
+                    boolean major = i % 6 == 0;
+                    Vec3 u = polar(r - .6, d * .35, b);
+                    m.flatLine(u, polar(r - (major ? 2.4 : 1.15), d * .35, b), major ? .16 : .08, major ? WHITE : GOLD, preFade);
                 }
             }
-            for (int i=0;i<24;i++) {
-                Vec3 c=polar(16.2,0,turn+i*Mth.TWO_PI/24);
-                m.wall(c,0,.33,-.62,.62,turn,4,GOLD,0,a);
-                m.wall(c,.33,0,0,.62,turn,4,WHITE,a,0);
+            // 两条大倾角立体交叉浑天星轨（让抬头与平视均有惊人 3D 体积感）
+            ophanimRings(m, cam, Vec3.ZERO, 24.5, age * .42f, preFade * .75f);
+            // 12 座环绕圣穹的 12 格悬浮圣殿尖塔柱
+            for (int i = 0; i < 12; i++) {
+                float b = turn * .7f + i * Mth.TWO_PI / 12;
+                Vec3 c = polar(23.5, 0, b);
+                m.wall(c, 0, .62, -5.8, 5.8, turn, 4, GOLD, .08f * preFade, .85f * preFade);
+                m.wall(c, .62, 0, 0, 6.2, turn, 4, WHITE, .92f * preFade, .10f * preFade);
+                m.beam(c.add(0, -6.5, 0), c.add(0, 7.0, 0), cam, .14, CREAM, .65f * preFade);
             }
-            for (int i=0;i<7;i++) {
-                float b=-turn+i*Mth.TWO_PI/7;
-                Vec3 u=polar(14,.18,b), v=polar(14,.18,b+3*Mth.TWO_PI/7);
-                m.flatLine(u,v,.45,GOLD,.23f*a);
-                m.beam(u,v,cam,.16,GOLD,.64f*a);
-                m.flatLine(u,v,.075,WHITE,a);
+            // 巨型苍穹七芒星阵
+            for (int i = 0; i < 7; i++) {
+                float b = -turn + i * Mth.TWO_PI / 7;
+                Vec3 u = polar(20.0, .25, b), v = polar(20.0, .25, b + 3 * Mth.TWO_PI / 7);
+                m.flatLine(u, v, .62, GOLD, .28f * preFade);
+                m.beam(u, v, cam, .24, GOLD, .72f * preFade);
+                m.flatLine(u, v, .11, WHITE, preFade);
             }
-            if (age<90) for (int i=0;i<6;i++) {
-                float b=i*Mth.TWO_PI/6+p+6*p*p*p;
-                Vec3 c=polar(16-13.5*p*p,.6*Mth.sin(3*b),b);
-                int ink=ApocalypseClient.SEAL_COLORS[i];
-                m.wall(c,.61,.2,-6,12,b,8,ink,.08f*a,.46f*a);
-                m.beam(c.add(0,-5,0),c.add(0,6,0),cam,.11,ink,a);
-                m.wall(c,0,.84,-1.55,1.55,b*3,4,ink,.2f*a,a);
-                m.wall(c,.84,0,0,1.55,b*3,4,i==5?BLUE:WHITE,a,.35f*a);
-                m.ring(c,1.2,.085,0,b,6,ink,a);
+            // 6 枚巨型实色流光封印水晶从外轨螺旋汇聚中心
+            if (age < 92) {
+                for (int i = 0; i < 6; i++) {
+                    float b = i * Mth.TWO_PI / 6 + p * 1.4f + 6.5f * p * p * p;
+                    double rad = 24.0 * (1.0 - p * p * 0.92);
+                    Vec3 c = polar(rad, 1.1 * Mth.sin(3 * b), b);
+                    int ink = ApocalypseClient.SEAL_COLORS[i];
+                    // 流光星河尾迹
+                    Vec3 prev = c;
+                    for (int t = 1; t <= 10; t++) {
+                        float bt = b - t * .11f;
+                        double rt = rad + t * .42 * (1 - p * .5);
+                        Vec3 nt = polar(rt, 1.1 * Mth.sin(3 * bt), bt);
+                        m.beam(prev, nt, cam, .24 * (1 - t / 11f), ink, preFade * (1 - t / 11f));
+                        prev = nt;
+                    }
+                    m.wall(c, .95, .28, -9, 18, b, 8, ink, .12f * preFade, .58f * preFade);
+                    m.wall(c, 0, 1.25, -2.4, 2.4, b * 3, 4, ink, .25f * preFade, preFade);
+                    m.wall(c, 1.25, 0, 0, 2.4, b * 3, 4, i == 5 ? BLUE : WHITE, preFade, .45f * preFade);
+                    m.ring(c, 1.85, .14, 0, b, 6, ink, preFade);
+                }
             }
+            // 中心逐渐膨胀炽热的创世白昼太阳核
+            double sunR = 1.6 + 4.8 * p * p;
+            orb(m, Vec3.ZERO, sunR, WHITE, preFade * (0.55f + 0.45f * p));
+            orb(m, Vec3.ZERO, sunR * 1.38, GOLD, preFade * 0.55f);
         }
-        if (age<90) return;
-        float wave=Math.min(1,burst/24);
-        shock(m,24*wave,GOLD,WHITE,1-wave);
-        m.wall(Vec3.ZERO,1.75,.42,-16,44,turn,24,GOLD,.23f*fade,.04f*fade);
-        m.wall(Vec3.ZERO,.45,.22,-16,44,-turn,12,WHITE,.8f*fade,.25f*fade);
-        for (int i=0;i<14;i++) {
-            float b=i*Mth.TWO_PI/14+turn*.25f;
-            Vec3 tip=polar(19,5+4*(i%2),b);
-            m.quad(Vec3.ZERO,Vec3.ZERO,tip.add(polar(2,2,b+1.57f)),tip,CREAM,GOLD,.37f*fade,0);
-            m.beam(Vec3.ZERO,tip,cam,.09,CREAM,.55f*fade);
-            m.wall(tip,.48,.06,-20,24,b,6,GOLD,.24f*fade,0);
+
+        if (age < 90) return;
+
+        // ===== 4.5s 第七印破晓 · 宇宙级创世奇观爆发 =====
+        float wave = Math.min(1, burst / 28f);
+        float slowGrow = Math.min(1, burst / 65f);
+        // 双层天顶创世冲击波 + 地平线 62 格金色黎明海浪（在 y = -21.5 地面高度横扫整个列车地图！）
+        shock(m, 38 * wave, GOLD, WHITE, 1 - wave);
+        shock(m, 26 * wave, 0xFFB8F0, WHITE, (1 - wave) * .85f);
+        double groundR = 6.0 + 58.0 * (1 - (1 - slowGrow) * (1 - slowGrow));
+        float groundFade = fade * (1 - slowGrow * .55f);
+        m.ring(new Vec3(0, -21.5, 0), groundR, 2.4, .2, turn * .3f, 72, GOLD, .78f * groundFade);
+        m.wall(new Vec3(0, -21.5, 0), groundR, groundR + 2.2, 0, 5.5 * groundFade, 0, 72, CREAM, .46f * groundFade, 0);
+
+        // 中心 64 格通天创世白昼光瀑核心 + 耀眼日冕球
+        m.wall(Vec3.ZERO, 3.2, .75, -24, 64, turn, 24, GOLD, .32f * fade, .06f * fade);
+        m.wall(Vec3.ZERO, 1.15, .36, -24, 64, -turn, 16, WHITE, .92f * fade, .32f * fade);
+        orb(m, Vec3.ZERO, 4.6 + 2.2 * slowGrow, WHITE, fade * .95f);
+        orb(m, Vec3.ZERO, 6.8 + 3.4 * slowGrow, GOLD, fade * .48f);
+
+        // 直径 72 格双层七彩日晕圣环
+        for (int ringIdx = 0; ringIdx < 7; ringIdx++) {
+            double haloR = 26.0 + ringIdx * 1.6 + slowGrow * 10.0;
+            int rainbowCol = 0xFF000000 | Mth.hsvToRgb((ringIdx / 7f + age * .004f) % 1f, .42f, 1f);
+            m.ring(Vec3.ZERO, haloR, .42, .4 * (ringIdx - 3), turn * (ringIdx % 2 == 0 ? .35f : -.28f), 72, rainbowCol, .62f * fade);
+        }
+
+        // 12 对横跨天际的 34 格巨型 3D 炽天使羽翼环抱整个苍穹！
+        float wingSpread = Mth.sin(Math.min(1, burst / 22f) * Mth.HALF_PI);
+        for (int i = 0; i < 12; i++) {
+            float b = i * Mth.TWO_PI / 12 + turn * .22f;
+            double reach = 34.0 * wingSpread;
+            Vec3 root = polar(4.2, -1.0, b);
+            Vec3 mid = polar(reach * .55, 6.5 + 2.5 * (i % 2) + 1.5 * Mth.sin(age * .08f + i), b);
+            Vec3 tip = polar(reach, 1.5 + 3.5 * (i % 2), b + .14f);
+            Vec3 sideDir = polar(1, 0, b + Mth.HALF_PI);
+            Vec3 prev = root;
+            for (int j = 1; j <= 8; j++) {
+                float t = j / 8f;
+                Vec3 pt = bezier(root, mid, tip, t);
+                double w = 3.2 * Mth.sin(t * Mth.PI) * wingSpread;
+                m.quad(prev, pt, pt.add(sideDir.scale(w)), prev.add(sideDir.scale(w * .85)),
+                        WHITE, i % 2 == 0 ? GOLD : 0xFFE6B5, .52f * fade, .04f * fade);
+                m.quad(prev, pt, pt.add(sideDir.scale(-w)), prev.add(sideDir.scale(-w * .85)),
+                        WHITE, i % 2 == 0 ? GOLD : 0xFFE6B5, .52f * fade, .04f * fade);
+                m.beam(prev, pt, cam, .24 * (1 - t * .5), WHITE, .85f * fade);
+                prev = pt;
+            }
+            // 每道羽翼末端垂落金色圣瀑光幕
+            m.wall(tip, .85, .12, -26, 28, b, 6, GOLD, .28f * fade, 0);
         }
     }
 
-    private static void pillar(Mesh m,float age,float turn,float fade) {
-        double h=34*Math.min(1,age/6);
-        m.wall(Vec3.ZERO,.85,.25,0,h,turn,12,GOLD,.23f*fade,.025f*fade);
-        m.wall(Vec3.ZERO,.47,.16,0,h,-turn,10,CREAM,.37f*fade,.08f*fade);
-        m.wall(Vec3.ZERO,.17,.04,0,h,turn,8,WHITE,.89f*fade,.24f*fade);
-        for (int d=0;d<2;d++) {
-            Vec3 prev=polar(.84,0,d*Mth.PI-turn*2);
-            for (int i=1;i<=48;i++) {
-                Vec3 next=polar(.84-i*.009,h*i/48,d*Mth.PI-turn*2+i*.36f);
-                m.flatLine(prev,next,.041,d==0?WHITE:GOLD,fade*(1-i/55f));
-                prev=next;
+    /** 48 格通天破晓圣柱 */
+    private static void pillar(Mesh m, float age, float turn, float fade) {
+        double h = 48 * Math.min(1, age / 7f);
+        m.wall(Vec3.ZERO, 1.15, .34, 0, h, turn, 14, GOLD, .28f * fade, .03f * fade);
+        m.wall(Vec3.ZERO, .62, .20, 0, h, -turn, 10, CREAM, .44f * fade, .10f * fade);
+        m.wall(Vec3.ZERO, .24, .05, 0, h, turn, 8, WHITE, .94f * fade, .28f * fade);
+        for (int d = 0; d < 2; d++) {
+            Vec3 prev = polar(1.12, 0, d * Mth.PI - turn * 2.2f);
+            for (int i = 1; i <= 56; i++) {
+                Vec3 next = polar(1.12 - i * .011, h * i / 56, d * Mth.PI - turn * 2.2f + i * .34f);
+                m.flatLine(prev, next, .055, d == 0 ? WHITE : GOLD, fade * (1 - i / 62f));
+                prev = next;
             }
         }
-        octagram(m,1.78,turn,fade);
-        octagram(m,1.31,-turn,fade);
-        if (age<20) shock(m,age*.25,GOLD,WHITE,1-age/20);
+        octagram(m, 2.35, turn, fade);
+        octagram(m, 1.68, -turn, fade);
+        if (age < 24) shock(m, age * .42, GOLD, WHITE, 1 - age / 24f);
     }
 
-    private static void lightning(Mesh m,Vec3 cam,Vec3 from,Vec3 to,double width,float alpha) {
-        m.beam(from,to,cam,width*4,RED,.38f*alpha);
-        m.beam(from,to,cam,width*1.9,0xff6121,.83f*alpha);
-        m.beam(from,to,cam,width,WHITE,alpha);
+    private static void lightning(Mesh m, Vec3 cam, Vec3 from, Vec3 to, double width, float alpha) {
+        m.beam(from, to, cam, width * 4.2, RED, .42f * alpha);
+        m.beam(from, to, cam, width * 2.0, 0xff6121, .86f * alpha);
+        m.beam(from, to, cam, width, WHITE, alpha);
     }
 
-    private static void sacrifice(Mesh m,Effect e,Vec3 cam,float age,float life,float fade) {
-        float arc=Math.max(0,1-age/12);
-        if (arc>0) {
-            var random=new java.util.Random(e.origin.hashCode()+(int)age/2);
-            Vec3 prev=Vec3.ZERO;
-            for (int i=1;i<=28;i++) {
-                Vec3 next=new Vec3(random.nextDouble()-.5,i,random.nextDouble()-.5);
-                lightning(m,cam,prev,next,.085,arc);
-                if (i%7==0 && i<28) {
-                    Vec3 branch=next;
-                    float a=random.nextFloat()*Mth.TWO_PI;
-                    for (int j=0;j<8;j++) {
-                        Vec3 tip=branch.add(polar(.62,-.7,a+random.nextFloat()*2-1));
-                        lightning(m,cam,branch,tip,.042,arc*(1-j/9f));
-                        branch=tip;
+    /** 58 格灭世天罚血雷 + 3 道螺旋暗紫副电弧 + 12 格双层熔岩地面冲击波 + 18 格焦黑烟柱 + 16 块悬浮旋转熔岩碎岩 */
+    private static void sacrifice(Mesh m, Effect e, Vec3 cam, float age, float life, float fade) {
+        float arc = Math.max(0, 1 - age / 15f);
+        if (arc > 0) {
+            var random = new java.util.Random(e.origin.hashCode() + (int) age / 2);
+            Vec3 prev = Vec3.ZERO;
+            for (int i = 1; i <= 36; i++) {
+                double y = i * (58.0 / 36.0);
+                Vec3 next = new Vec3((random.nextDouble() - .5) * 1.45, y, (random.nextDouble() - .5) * 1.45);
+                lightning(m, cam, prev, next, .13, arc);
+                if (i % 6 == 0 && i < 34) {
+                    Vec3 branch = next;
+                    float a = random.nextFloat() * Mth.TWO_PI;
+                    for (int j = 0; j < 7; j++) {
+                        Vec3 tip = branch.add(polar(.85, -1.1, a + random.nextFloat() * 1.8f - .9f));
+                        lightning(m, cam, branch, tip, .055, arc * (1 - j / 8f));
+                        branch = tip;
                     }
                 }
-                prev=next;
+                prev = next;
+            }
+            // 3 道螺旋缠绕的暗紫/血红副电弧
+            for (int s = 0; s < 3; s++) {
+                Vec3 sp = Vec3.ZERO;
+                for (int i = 1; i <= 24; i++) {
+                    float f = i / 24f;
+                    float ang = s * Mth.TWO_PI / 3 + age * .35f + f * 12f;
+                    Vec3 sn = polar(.95 + .85 * f, f * 44.0, ang);
+                    m.beam(sp, sn, cam, .08, s == 0 ? 0xB829FF : RED, .72f * arc * (1 - f * .4f));
+                    sp = sn;
+                }
             }
         }
-        shock(m,6*life,RED,0xff6820,fade);
-        shock(m,3.7*life,0xff441c,WHITE,fade);
-        for (int i=0;i<8;i++) {
-            float b=i*Mth.PI/4;
-            Vec3 c=polar((3+i%3)*life,.14+(8+i%4)*life*(1-life),b);
-            Vec3 u=polar(.28*Mth.cos(age*.34f+i),.28*Mth.sin(age*.34f+i),b);
-            Vec3 v=polar(.095,0,b+Mth.HALF_PI);
-            m.quad(c.subtract(u),c.add(v),c.add(u),c.subtract(v),0xff3716,0x340615,fade,fade);
-            m.beam(c.add(v),c.add(u),cam,.028,0xff814a,fade);
+        // 双层 12 格熔岩地面冲击环 + 焦黑地面烙印十字阵
+        shock(m, 12.5 * life, RED, 0xff6820, fade);
+        shock(m, 7.6 * life, 0xff441c, WHITE, fade);
+        gear(m, 3.2 * Math.min(1, life * 2.5f), age * .09f, RED, fade * .85f);
+        // 16 块冲天弹射旋转的赤红熔岩碎岩
+        for (int i = 0; i < 16; i++) {
+            float b = i * Mth.TWO_PI / 16 + .2f;
+            Vec3 c = polar((4.8 + i % 4 * 1.6) * life, .22 + (11.5 + i % 5 * 1.8) * life * (1 - life), b);
+            Vec3 u = polar(.42 * Mth.cos(age * .36f + i), .42 * Mth.sin(age * .36f + i), b);
+            Vec3 v = polar(.15, 0, b + Mth.HALF_PI);
+            m.quad(c.subtract(u), c.add(v), c.add(u), c.subtract(v), 0xff4218, 0x260510, fade, fade);
+            m.beam(c.add(v), c.add(u), cam, .042, 0xff944d, fade);
         }
-        m.wall(Vec3.ZERO,.71,.16,0,7,age*.13f,16,RED,.51f*fade,0);
+        // 18 格焦黑血红翻涌柱
+        m.wall(Vec3.ZERO, 1.35, .32, 0, 18, age * .15f, 16, RED, .62f * fade, 0);
+        m.wall(Vec3.ZERO, .55, .12, 0, 22, -age * .22f, 12, 0xff8030, .75f * fade, 0);
     }
 
     private static void dual(Mesh m, Effect e, Vec3 cam, float age, float life, float partial) {
-        float fade = Math.min(1,(1-life)*3), turn = age*.045f;
+        float fade = Math.min(1, (1 - life) * 3), turn = age * .045f;
         switch (e.kind) {
-            case AWAKENING -> dualAwakening(m,e,cam,age,turn,fade);
+            case AWAKENING -> dualAwakening(m, e, cam, age, turn, fade);
+            case TRUMPET_WAVE -> trumpetWave(m, cam, Math.round(e.angleOrRadius), age, life, fade);
+            case SILENCE_DOME -> silenceDome(m, cam, age, fade);
+            case VOW_ASCEND -> vowAscend(m, cam, e, age, life, fade);
+            case ASHES_ECLIPSE -> ashesEclipse(m, cam, age, fade);
             case PRESSURE -> {
-                float pulse=(age%28)/28;
-                for (int i=0;i<16;i++) {
-                    float a=turn+i*Mth.PI/8;
-                    int ink=i%2==0 ? RED : BLUE;
-                    double y=1.06+.22*Mth.sin(a);
-                    Vec3 at=polar(.76,y,a), tip=polar(.94,y+.12,a+.15f);
-                    m.quad(at,polar(.76,y,a+.39f),polar(.9,y+.11,a+.32f),tip,0x341625,ink,fade,fade);
-                    m.beam(at,polar(.76,1.06+.22*Mth.sin(a+.393f),a+.393f),cam,.046,ink,fade);
-                    if (i%2==0) for (int j=0;j<6;j++) {
-                        Vec3 link=at.add(0,-j*.11,0);
-                        m.beam(link,link.add(0,-.09,0),cam,.025,0x433D54,fade*(1-j/7f));
+                float pulse = (age % 28) / 28;
+                for (int i = 0; i < 16; i++) {
+                    float a = turn + i * Mth.PI / 8;
+                    int ink = i % 2 == 0 ? RED : BLUE;
+                    double y = 1.06 + .22 * Mth.sin(a);
+                    Vec3 at = polar(.76, y, a), tip = polar(.94, y + .12, a + .15f);
+                    m.quad(at, polar(.76, y, a + .39f), polar(.9, y + .11, a + .32f), tip, 0x341625, ink, fade, fade);
+                    m.beam(at, polar(.76, 1.06 + .22 * Mth.sin(a + .393f), a + .393f), cam, .046, ink, fade);
+                    if (i % 2 == 0) for (int j = 0; j < 6; j++) {
+                        Vec3 link = at.add(0, -j * .11, 0);
+                        m.beam(link, link.add(0, -.09, 0), cam, .025, 0x433D54, fade * (1 - j / 7f));
                     }
                 }
-                shock(m,1.28*pulse,RED,BLUE,.46f*fade*(1-pulse));
+                shock(m, 1.28 * pulse, RED, BLUE, .46f * fade * (1 - pulse));
             }
             case MOURNING -> {
-                octagram(m,.73,turn,.54f);
-                octagram(m,.57,-turn,life);
-                arc(m,.83,.14,life,-Mth.HALF_PI,SUN,1);
-                arc(m,.89,.11,life,-Mth.HALF_PI,CREAM,.63f);
-                Vec3 soul=new Vec3(0,.82+.08*Mth.sin(age*.14f),0);
-                orb(m,soul,.105+.094*life,CREAM,fade);
-                Vec3 chest=follow(e.entityId,partial,e.origin).subtract(e.origin).add(0,1.25,0);
-                for (int i=0;i<6;i++) {
-                    float t=(age/32+i/6f)%1;
-                    Vec3 at=bezier(soul,polar(.78,1.78,i*2.4f),chest,t);
-                    m.beam(at,at.add(.04,.1,0),cam,.026,SUN,Mth.sin(t*Mth.PI));
+                octagram(m, .78, turn, .60f);
+                octagram(m, .60, -turn, life);
+                arc(m, .90, .14, life, -Mth.HALF_PI, SUN, 1);
+                arc(m, .96, .11, life, -Mth.HALF_PI, CREAM, .68f);
+                Vec3 soul = new Vec3(0, .86 + .10 * Mth.sin(age * .14f), 0);
+                orb(m, soul, .12 + .11 * life, CREAM, fade);
+                Vec3 chest = follow(e.entityId, partial, e.origin).subtract(e.origin).add(0, 1.25, 0);
+                for (int i = 0; i < 6; i++) {
+                    float t = (age / 32 + i / 6f) % 1;
+                    Vec3 at = bezier(soul, polar(.84, 1.85, i * 2.4f), chest, t);
+                    m.beam(at, at.add(.04, .12, 0), cam, .028, SUN, Mth.sin(t * Mth.PI));
                 }
             }
             case WAVE -> {
-                for (int j=0;j<3;j++) {
-                    float f=Math.max(0,life-j*.09f), opacity=(1-life*life)*(1-j*.22f);
-                    double r=.5+6*f;
-                    Vec3 last=null, crest=null;
-                    for (int i=0;i<=40;i++) {
-                        float t=i/40f, a=(90+e.angleOrRadius-37.5f+75*t)*Mth.DEG_TO_RAD;
-                        float swell=Mth.sin(t*Mth.PI);
-                        Vec3 foot=polar(r,.09,a);
-                        Vec3 top=polar(r-.27,.28+swell*(1.36+.24*Mth.sin(t*22-age)),a);
-                        if (i>0) {
-                            m.quad(last,foot,top,crest,SUN,CREAM,.09f*opacity,swell*.49f*opacity);
-                            m.beam(crest,top,cam,.14,SUN,.36f*swell*opacity);
-                            m.beam(crest,top,cam,.065,CREAM,swell*opacity);
-                            m.quad(crest,top,top.add(0,.4,0),crest.add(0,.4,0),SUN,SUN,.36f*opacity,0);
+                for (int j = 0; j < 3; j++) {
+                    float f = Math.max(0, life - j * .09f), opacity = (1 - life * life) * (1 - j * .22f);
+                    double r = .5 + 6.4 * f;
+                    Vec3 last = null, crest = null;
+                    for (int i = 0; i <= 40; i++) {
+                        float t = i / 40f, a = (90 + e.angleOrRadius - 39f + 78 * t) * Mth.DEG_TO_RAD;
+                        float swell = Mth.sin(t * Mth.PI);
+                        Vec3 foot = polar(r, .09, a);
+                        Vec3 top = polar(r - .28, .32 + swell * (1.52 + .26 * Mth.sin(t * 22 - age)), a);
+                        if (i > 0) {
+                            m.quad(last, foot, top, crest, SUN, CREAM, .12f * opacity, swell * .54f * opacity);
+                            m.beam(crest, top, cam, .16, SUN, .40f * swell * opacity);
+                            m.beam(crest, top, cam, .072, CREAM, swell * opacity);
+                            m.quad(crest, top, top.add(0, .46, 0), crest.add(0, .46, 0), SUN, SUN, .40f * opacity, 0);
                         }
-                        if (i%5==0 && j==0) {
-                            Vec3 sparkle=top.add(0,(age*.09+i*.13)%1,0);
-                            m.beam(sparkle.add(0,-.23,0),sparkle.add(0,.23,0),cam,.024,WHITE,swell*opacity);
-                            m.beam(sparkle.subtract(polar(.16,0,a+1.57f)),sparkle.add(polar(.16,0,a+1.57f)),cam,.025,WHITE,swell*opacity);
+                        if (i % 5 == 0 && j == 0) {
+                            Vec3 sparkle = top.add(0, (age * .09 + i * .13) % 1, 0);
+                            m.beam(sparkle.add(0, -.25, 0), sparkle.add(0, .25, 0), cam, .026, WHITE, swell * opacity);
+                            m.beam(sparkle.subtract(polar(.18, 0, a + 1.57f)), sparkle.add(polar(.18, 0, a + 1.57f)), cam, .026, WHITE, swell * opacity);
                         }
-                        last=foot;
-                        crest=top;
+                        last = foot;
+                        crest = top;
                     }
                 }
             }
             case REVIVE -> {
-                octagram(m,1.05,turn,.82f);
-                octagram(m,.84,-turn,.7f);
-                arc(m,1.26,.09,life,-Mth.HALF_PI,CREAM,1);
-                m.wall(Vec3.ZERO,.48,.16,0,14,turn,16,SUN,.5f,0);
-                m.wall(Vec3.ZERO,.14,.05,0,14,-turn,12,CREAM,.86f,.04f);
-                Vec3 hand=follow(e.entityId,partial,e.origin).subtract(e.origin).add(.28,1.12,0);
-                for (int i=0;i<6;i++) {
-                    float a=i*Mth.PI/3+turn;
-                    Vec3 ctrl=polar(1.23,2.02+.58*Mth.sin(a),a);
-                    Vec3 prev=Vec3.ZERO;
-                    for (int j=1;j<=24;j++) {
-                        float t=j/24f;
-                        Vec3 next=bezier(Vec3.ZERO,ctrl,hand,t);
-                        float pulse=(age/21+i/6f+1-t)%1;
-                        m.beam(prev,next,cam,.014+.017*(1-pulse),i%2==0 ? SUN : CREAM,.15f+.84f*(1-pulse)*(1-pulse));
-                        prev=next;
-                    }
-                    if (i%2!=0) continue;
-                    prev=polar(.48,0,a);
-                    for (int j=1;j<=48;j++) {
-                        float t=j/48f;
-                        Vec3 next=polar(.48-.29*t,14*t,a+t*14+turn*3);
-                        m.beam(prev,next,cam,.026,SUN,.78f*(1-t));
-                        prev=next;
+                // 24 格圣殿光瀑 + 双层法阵 + 随读条张开环抱遗体的半透明圣光双翼！
+                octagram(m, 1.38, turn, .88f);
+                octagram(m, 1.05, -turn, .76f);
+                arc(m, 1.55, .09, life, -Mth.HALF_PI, CREAM, 1);
+                m.wall(Vec3.ZERO, .62, .20, 0, 24, turn, 16, SUN, .54f, 0);
+                m.wall(Vec3.ZERO, .19, .06, 0, 24, -turn, 12, CREAM, .92f, .06f);
+                // 环抱遗体舒展的立体圣光双翼
+                float wingOpen = 0.25f + 0.75f * life;
+                for (int side = -1; side <= 1; side += 2) {
+                    for (int k = 0; k < 6; k++) {
+                        double kf = k / 5.0;
+                        Vec3 root = new Vec3(side * .28, .45 + kf * .35, 0);
+                        Vec3 ctrl = new Vec3(side * (1.1 + wingOpen * 1.15 - kf * .25), 1.45 + wingOpen * .9 - kf * .32, .35 * (1 - life));
+                        Vec3 tip = new Vec3(side * (1.45 + wingOpen * 1.45 - kf * .45), 2.55 - kf * 1.25 + .2 * Mth.sin(age * .2f + k), -.45 * wingOpen);
+                        Vec3 prev = root;
+                        for (int s = 1; s <= 8; s++) {
+                            float st = s / 8f;
+                            Vec3 pt = bezier(root, ctrl, tip, st);
+                            m.beam(prev, pt, cam, .055 * Mth.sin(st * Mth.PI) * wingOpen, k % 2 == 0 ? CREAM : SUN, (.45f + .5f * life));
+                            prev = pt;
+                        }
                     }
                 }
-                orb(m,hand,.1+.21*life,CREAM,.85f);
+                Vec3 hand = follow(e.entityId, partial, e.origin).subtract(e.origin).add(.28, 1.12, 0);
+                for (int i = 0; i < 6; i++) {
+                    float a = i * Mth.PI / 3 + turn;
+                    Vec3 ctrl = polar(1.42, 2.25 + .62 * Mth.sin(a), a);
+                    Vec3 prev = Vec3.ZERO;
+                    for (int j = 1; j <= 24; j++) {
+                        float t = j / 24f;
+                        Vec3 next = bezier(Vec3.ZERO, ctrl, hand, t);
+                        float pulse = (age / 21 + i / 6f + 1 - t) % 1;
+                        m.beam(prev, next, cam, .016 + .020 * (1 - pulse), i % 2 == 0 ? SUN : CREAM, .18f + .82f * (1 - pulse) * (1 - pulse));
+                        prev = next;
+                    }
+                    if (i % 2 != 0) continue;
+                    prev = polar(.62, 0, a);
+                    for (int j = 1; j <= 48; j++) {
+                        float t = j / 48f;
+                        Vec3 next = polar(.62 - .38 * t, 24 * t, a + t * 16 + turn * 3);
+                        m.beam(prev, next, cam, .032, SUN, .82f * (1 - t));
+                        prev = next;
+                    }
+                }
+                orb(m, hand, .12 + .24 * life, CREAM, .90f);
             }
             case BREAK -> {
-                float f=1-life;
-                arc(m,1.2,.07,e.angleOrRadius*f,0,0x8C93A3,fade);
-                m.wall(Vec3.ZERO,.32,.73,0,1.45*f,turn,18,SUN,f,0);
-                m.wall(Vec3.ZERO,.61,.14,1.45+life*4,10,turn,18,CREAM,f,0);
-                Vec3 pivot=new Vec3(0,1.46,0);
-                m.ring(pivot,life*3,.18,0,turn,40,CREAM,f);
-                for (int i=0;i<18;i++) {
-                    float a=i*2.4f;
-                    Vec3 point=polar(life*(1+i%4*.56),1.46+life*(1+i%3)-3*life*life,a);
-                    Vec3 tip=point.add(polar(.24,.21*Mth.sin(age+i),a+age*.49f));
-                    Vec3 side=polar(.075,.05,a+age*.49f+1.57f);
-                    m.quad(point,point.add(side),tip,point.subtract(side),SUN,CREAM,f,f*.46f);
-                    m.beam(point,tip,cam,.018,WHITE,f);
-                    m.beam(point,point.subtract(polar(.38,.16-life*.52,a)),cam,.024,SUN,f*.5f);
-                    m.beam(pivot,pivot.add(polar(1.52,Mth.sin(i*7)*1.2,a)),cam,.034,CREAM,f*f);
+                // 复苏折断：光翼碎成 28 片暗银飞羽与崩裂光环四散炸飞！
+                float f = 1 - life;
+                arc(m, 1.45, .07, e.angleOrRadius * f, 0, 0x8C93A3, fade);
+                m.wall(Vec3.ZERO, .42, .92, 0, 1.8 * f, turn, 18, SUN, f, 0);
+                m.wall(Vec3.ZERO, .75, .16, 1.8 + life * 5, 14, turn, 18, CREAM, f, 0);
+                Vec3 pivot = new Vec3(0, 1.65, 0);
+                m.ring(pivot, life * 4.2, .22, 0, turn, 40, CREAM, f);
+                for (int i = 0; i < 28; i++) {
+                    float a = i * 2.39996f;
+                    Vec3 point = polar(life * (1.2 + i % 5 * .65), 1.65 + life * (1.2 + i % 4 * .7) - 3.4 * life * life, a);
+                    Vec3 tip = point.add(polar(.32, .26 * Mth.sin(age + i), a + age * .52f));
+                    Vec3 side = polar(.095, .06, a + age * .52f + 1.57f);
+                    m.quad(point, point.add(side), tip, point.subtract(side), i % 3 == 0 ? 0xA8B0C4 : SUN, CREAM, f, f * .48f);
+                    m.beam(point, tip, cam, .022, WHITE, f);
+                    m.beam(pivot, pivot.add(polar(1.9, Mth.sin(i * 7) * 1.4, a)), cam, .038, CREAM, f * f);
                 }
             }
             case SOUL_RING -> {
-                float a=fade*(life>.85 ? .55f+.4f*Mth.cos(age*.6f) : 1);
-                m.ring(Vec3.ZERO,.61,.052,.04,turn,40,SUN,a);
-                m.ring(Vec3.ZERO,.48,.023,.09,-turn,32,CREAM,a);
-                for (int i=0;i<3;i++) {
-                    float angle=age*Mth.TWO_PI/40+i*Mth.TWO_PI/3;
-                    double y=.49+.28*Mth.sin(angle*2);
-                    orb(m,polar(.56,y,angle),.055,CREAM,a);
-                    for (int j=0;j<7;j++)
-                        m.beam(polar(.56,y, angle-j*.08f),polar(.56,y,angle-(j+1)*.08f),cam,.017,SUN,a*(1-j/7f));
+                float a = fade * (life > .85 ? .55f + .4f * Mth.cos(age * .6f) : 1);
+                m.ring(Vec3.ZERO, .68, .058, .04, turn, 40, SUN, a);
+                m.ring(Vec3.ZERO, .52, .028, .09, -turn, 32, CREAM, a);
+                for (int i = 0; i < 3; i++) {
+                    float angle = age * Mth.TWO_PI / 40 + i * Mth.TWO_PI / 3;
+                    double y = .52 + .32 * Mth.sin(angle * 2);
+                    orb(m, polar(.62, y, angle), .065, CREAM, a);
+                    for (int j = 0; j < 7; j++)
+                        m.beam(polar(.62, y, angle - j * .08f), polar(.62, y, angle - (j + 1) * .08f), cam, .020, SUN, a * (1 - j / 7f));
                 }
-                if (age<18) {
-                    float t=age/18;
-                    shock(m,5*t,SUN,CREAM,1-t);
-                    for (int i=0;i<10;i++) {
-                        float u=i*Mth.PI/10, v=(i+1)*Mth.PI/10;
-                        m.wall(Vec3.ZERO,.65*Mth.sin(u)*(1-t),.65*Mth.sin(v)*(1-t),
-                                .19*i,.19,turn,24,CREAM,1-t,(1-t)*.68f);
+                if (age < 20) {
+                    float t = age / 20f;
+                    shock(m, 6.2 * t, SUN, CREAM, 1 - t);
+                    for (int i = 0; i < 10; i++) {
+                        float u = i * Mth.PI / 10, v = (i + 1) * Mth.PI / 10;
+                        m.wall(Vec3.ZERO, .75 * Mth.sin(u) * (1 - t), .75 * Mth.sin(v) * (1 - t),
+                                .21 * i, .21, turn, 24, CREAM, 1 - t, (1 - t) * .72f);
                     }
                 }
             }
             case SANCTUARY -> {
-                double radius=DualityHud.radius();
-                float a=life>.833f ? (1-life)*6*(.6f+.4f*Mth.sin(age*.7f)) : 1;
-                octagram(m,radius-.68,turn*.12f,a);
-                for (int j=0;j<2;j++) {
-                    double r=radius-j*.83;
-                    m.ring(Vec3.ZERO,r,.075,.07,turn,48,SUN,a);
-                    orbitMarks(m,r-.1,.1,j==0 ? turn : -turn,24,CREAM,.67f*a);
+                // 宏伟大教堂圣殿结界：8 座 4.2 格光柱 + 柱顶两两哥特光弧拱门 + 顶部通透穹顶肋拱！
+                double radius = DualityHud.radius();
+                float a = life > .833f ? (1 - life) * 6 * (.6f + .4f * Mth.sin(age * .7f)) : 1;
+                double pillarH = 4.25;
+                double domeTop = pillarH + 2.15;
+                octagram(m, radius - .68, turn * .12f, a);
+                for (int j = 0; j < 2; j++) {
+                    double r = radius - j * .86;
+                    m.ring(Vec3.ZERO, r, .085, .07, turn, 56, SUN, a);
+                    orbitMarks(m, r - .1, .1, j == 0 ? turn : -turn, 24, CREAM, .72f * a);
                 }
-                for (int i=0;i<16;i++) {
-                    float b=i*Mth.PI/8, light=.28f+.72f*(float)Math.pow(.5+.5*Mth.cos(b-age*.16f),12);
-                    Vec3 p=polar(radius-.41,.11,b);
-                    m.ring(p,.23,.065,0,b,4,CREAM,a*light);
-                    m.flatLine(p,polar(radius-.09,.12,b),.05,SUN,a*light);
-                    if (i%2==0) {
-                        m.wall(p,.19,.11,0,1.8,b,6,SUN,.44f*a,.1f*a);
-                        m.wall(p,.065,.018,0,1.8,b,4,CREAM,.74f*a,.21f*a);
-                        orb(m,p.add(0,1.8,0),.085,CREAM,a*light);
+                // 顶部穹顶圣光玫瑰环
+                Vec3 zenith = new Vec3(0, domeTop, 0);
+                m.ring(zenith, radius * .24, .09, 0, -turn * .4f, 32, CREAM, .72f * a);
+                orb(m, zenith, .24, CREAM, .85f * a);
+
+                for (int i = 0; i < 16; i++) {
+                    float b = i * Mth.PI / 8, light = .32f + .68f * (float) Math.pow(.5 + .5 * Mth.cos(b - age * .16f), 10);
+                    Vec3 p = polar(radius - .41, .11, b);
+                    m.ring(p, .25, .068, 0, b, 4, CREAM, a * light);
+                    m.flatLine(p, polar(radius - .09, .12, b), .055, SUN, a * light);
+                    if (i % 2 == 0) {
+                        // 4.25 格圣殿光柱与顶端圣灯
+                        m.wall(p, .22, .12, 0, pillarH, b, 6, SUN, .46f * a, .14f * a);
+                        m.wall(p, .075, .022, 0, pillarH, b, 4, CREAM, .78f * a, .28f * a);
+                        Vec3 cap = p.add(0, pillarH, 0);
+                        orb(m, cap, .12, CREAM, a * light);
+
+                        // 柱顶向相邻光柱连接的哥特光弧拱门
+                        float nb = (i + 2) * Mth.PI / 8;
+                        Vec3 nextCap = polar(radius - .41, .11 + pillarH, nb);
+                        Vec3 archApex = polar(radius - .48, pillarH + 1.15, (b + nb) * .5f);
+                        Vec3 prev = cap;
+                        for (int s = 1; s <= 8; s++) {
+                            float st = s / 8f;
+                            Vec3 pt = bezier(cap, archApex, nextCap, st);
+                            m.beam(prev, pt, cam, .036, SUN, .58f * a);
+                            m.quad(prev, pt, pt.add(0, -.55, 0), prev.add(0, -.55, 0), CREAM, SUN, .14f * a, 0);
+                            prev = pt;
+                        }
+
+                        // 柱顶向圣殿穹顶中心汇聚的通透哥特肋拱
+                        Vec3 ribCtrl = polar(radius * .48, domeTop + .45, b);
+                        prev = cap;
+                        for (int s = 1; s <= 8; s++) {
+                            float st = s / 8f;
+                            Vec3 pt = bezier(cap, ribCtrl, zenith, st);
+                            m.beam(prev, pt, cam, .026, CREAM, .38f * a);
+                            prev = pt;
+                        }
                     }
                 }
-                m.wall(Vec3.ZERO,radius,radius,0,1.86,0,48,SUN,(.22f+.07f*Mth.sin(age*.11f))*a,0);
+                m.wall(Vec3.ZERO, radius, radius, 0, 2.2, 0, 56, SUN, (.24f + .08f * Mth.sin(age * .11f)) * a, 0);
             }
             case TRACER -> judgementBeam(m, cam, e.target, age, life);
             case SHATTER -> {
-                Vec3 axis=e.target, u=axis.cross(Math.abs(axis.y)>.9 ? new Vec3(1,0,0) : UP).normalize();
-                Vec3 v=axis.cross(u);
-                for (int i=0;i<56;i++) {
-                    float a=i*Mth.PI/28+turn,b=a+Mth.PI/28;
-                    Vec3 d=u.scale(Mth.cos(a)).add(v.scale(Mth.sin(a)));
-                    Vec3 n=u.scale(Mth.cos(b)).add(v.scale(Mth.sin(b)));
-                    double r=.16+1.65*life;
-                    m.beam(d.scale(r),n.scale(r),cam,.038,BLUE,fade);
-                    m.beam(d.scale(.74*r),n.scale(.74*r),cam,.026,RED,fade);
-                    if (i%4!=0) continue;
-                    Vec3 at=d.scale(r*(1+i%3*.28)).subtract(axis.scale(.32*life));
-                    Vec3 side=axis.cross(d).scale(.1), tip=d.scale(.26);
-                    m.quad(at.subtract(tip),at.add(side),at.add(tip),at.subtract(side),BLUE,WHITE,fade,.7f*fade);
-                    Vec3 bend=d.scale(.54*r).add(side);
-                    m.beam(Vec3.ZERO,bend,cam,.019,BLUE,fade);
-                    m.beam(bend,at,cam,.012,WHITE,fade);
+                Vec3 axis = e.target.lengthSqr() < 1e-8 ? UP : e.target.normalize();
+                Vec3 u = axis.cross(Math.abs(axis.y) > .9 ? new Vec3(1, 0, 0) : UP).normalize();
+                Vec3 v = axis.cross(u);
+                for (int i = 0; i < 56; i++) {
+                    float a = i * Mth.PI / 28 + turn, b = a + Mth.PI / 28;
+                    Vec3 d = u.scale(Mth.cos(a)).add(v.scale(Mth.sin(a)));
+                    Vec3 n = u.scale(Mth.cos(b)).add(v.scale(Mth.sin(b)));
+                    double r = .18 + 1.85 * life;
+                    m.beam(d.scale(r), n.scale(r), cam, .042, BLUE, fade);
+                    m.beam(d.scale(.74 * r), n.scale(.74 * r), cam, .028, RED, fade);
+                    if (i % 4 != 0) continue;
+                    Vec3 at = d.scale(r * (1 + i % 3 * .28)).subtract(axis.scale(.36 * life));
+                    Vec3 side = axis.cross(d).scale(.11), tip = d.scale(.29);
+                    m.quad(at.subtract(tip), at.add(side), at.add(tip), at.subtract(side), BLUE, WHITE, fade, .74f * fade);
+                    Vec3 bend = d.scale(.54 * r).add(side);
+                    m.beam(Vec3.ZERO, bend, cam, .022, BLUE, fade);
+                    m.beam(bend, at, cam, .014, WHITE, fade);
                 }
             }
             case JUDGE_EXECUTE -> {
-                float drop=Math.min(1,age/10);
-                if (age>0 && age<16) bolt(m,cam,UP.scale(16),UP.scale(16*(1-drop)),(int)age,false,turn,Math.min(1,(16-age)/6));
-                double r=2.2*drop;
-                m.ring(Vec3.ZERO,.83*r,.095,.055,turn,56,RED,fade);
-                for (int i=0;i<24;i++) {
-                    float a=i*Mth.PI/12+turn*2;
-                    int ink=i%2==0 ? RED : BLUE;
-                    Vec3 tip=polar(r,.09,a+.23f);
-                    m.quad(polar(.81*r,.07,a),polar(.81*r,.07,a+.22f),tip,tip,ink,WHITE,fade,fade);
+                // 32 格天罚血雷 + 立体交叉猩红裁决巨斩 + 地面 8 道冲出锁链虚影
+                float drop = Math.min(1, age / 8f);
+                if (age > 0 && age < 18) bolt(m, cam, UP.scale(32), UP.scale(32 * (1 - drop)), (int) age, false, turn, Math.min(1, (18 - age) / 6f));
+                double r = 3.1 * drop;
+                m.ring(Vec3.ZERO, .84 * r, .14, .06, turn, 56, RED, fade);
+                m.ring(Vec3.ZERO, 1.05 * r, .08, .08, -turn, 56, BLUE, fade * .85f);
+                for (int i = 0; i < 24; i++) {
+                    float a = i * Mth.PI / 12 + turn * 2;
+                    int ink = i % 2 == 0 ? RED : BLUE;
+                    Vec3 tip = polar(r, .12, a + .23f);
+                    m.quad(polar(.80 * r, .07, a), polar(.80 * r, .07, a + .22f), tip, tip, ink, WHITE, fade, fade);
                 }
-                float slash=Mth.clamp((age-8)/4,0,1);
-                Vec3 right=UP.cross(cam);
-                right = right.lengthSqr() < 0.01 ? new Vec3(1,0,0) : right.normalize();
-                for (int side=-1;side<=1;side+=2) {
-                    Vec3 d=right.scale(1.38).add(0,side*.98,0).scale(slash);
-                    Vec3 chest=UP.scale(1.17);
-                    m.beam(chest.subtract(d),chest.add(d),cam,.139,RED,fade);
-                    m.beam(chest.subtract(d),chest.add(d),cam,.042,WHITE,fade);
+                // 地面 8 道拉魂锁链光束
+                for (int i = 0; i < 8; i++) {
+                    float a = i * Mth.PI / 4 + .18f;
+                    m.beam(polar(r * .95, .05, a), new Vec3(0, 1.25, 0), cam, .036, i % 2 == 0 ? RED : BLUE, fade * .85f);
                 }
+                float slash = Mth.clamp((age - 6) / 4f, 0, 1);
+                Vec3 right = UP.cross(cam);
+                right = right.lengthSqr() < 0.01 ? new Vec3(1, 0, 0) : right.normalize();
+                for (int side = -1; side <= 1; side += 2) {
+                    Vec3 d = right.scale(2.15).add(0, side * 1.48, 0).scale(slash);
+                    Vec3 chest = UP.scale(1.22);
+                    m.beam(chest.subtract(d), chest.add(d), cam, .22, RED, fade);
+                    m.beam(chest.subtract(d), chest.add(d), cam, .065, WHITE, fade);
+                }
+                if (age < 16) shock(m, 6.5 * (age / 16f), RED, BLUE, 1 - age / 16f);
             }
             case GAVEL -> {
-                if (age<18) shock(m,14*age/18,RED,BLUE,1-age/18);
-                Entity caster=world.getEntity(e.entityId);
-                Vec3 pivot=caster==null ? new Vec3(0,3.21,0)
-                        : caster.getEyePosition(partial).add(caster.getViewVector(partial).scale(2.4))
-                                .add(0,1.1,0).subtract(e.origin);
-                for (int i=0;i<3;i++) {
-                    Vec3 base=pivot.add(polar(1.65,-1.7,turn+i*2.094f));
-                    bolt(m,cam,base.add(0,5,0),base,i*67+(int)age/2,false,turn,.55f*fade);
+                // 血月开庭：4.2 格高空巨型审判天平 + 血红玫瑰法庭轮 + 三次律法重槌虚影砸落冲击波！
+                if (age < 22) shock(m, 18 * age / 22f, RED, BLUE, 1 - age / 22f);
+                Entity caster = world.getEntity(e.entityId);
+                Vec3 pivot = caster == null ? new Vec3(0, 4.4, 0)
+                        : caster.getEyePosition(partial).add(caster.getViewVector(partial).scale(2.8))
+                                .add(0, 1.85, 0).subtract(e.origin);
+                for (int i = 0; i < 4; i++) {
+                    Vec3 base = pivot.add(polar(2.45, -2.4, turn + i * Mth.HALF_PI));
+                    bolt(m, cam, base.add(0, 8.5, 0), base, i * 67 + (int) age / 2, false, turn, .62f * fade);
                 }
-                Vec3 right=UP.cross(cam.subtract(pivot)).normalize();
-                if (right.lengthSqr()<.01) right=new Vec3(1,0,0);
-                Vec3 rear=pivot.subtract(cam.subtract(pivot).normalize().scale(.29));
-                for (int i=0;i<48;i++) {
-                    float a=turn+i*Mth.PI/24,b=a+Mth.PI/24;
-                    Vec3 u=right.scale(Mth.cos(a)).add(UP.scale(Mth.sin(a)));
-                    Vec3 v=right.scale(Mth.cos(b)).add(UP.scale(Mth.sin(b)));
-                    m.quad(rear.add(u.scale(.84)),rear.add(v.scale(.84)),rear.add(v),rear.add(u),RED,RED,0,.61f*fade);
-                    m.beam(rear.add(u),rear.add(v),cam,.026,RED,fade);
-                    if (i%4==0) m.beam(rear.add(u),rear.add(u.scale(1.13)),cam,.024,RED,fade);
+                Vec3 right = UP.cross(cam.subtract(pivot)).normalize();
+                if (right.lengthSqr() < .01) right = new Vec3(1, 0, 0);
+                Vec3 rear = pivot.subtract(cam.subtract(pivot).normalize().scale(.42));
+                // 背后直径 3.6 格血红法庭玫瑰光轮
+                for (int i = 0; i < 48; i++) {
+                    float a = turn + i * Mth.PI / 24, b = a + Mth.PI / 24;
+                    Vec3 u = right.scale(Mth.cos(a)).add(UP.scale(Mth.sin(a)));
+                    Vec3 v = right.scale(Mth.cos(b)).add(UP.scale(Mth.sin(b)));
+                    m.quad(rear.add(u.scale(1.52)), rear.add(v.scale(1.52)), rear.add(v.scale(1.85)), rear.add(u.scale(1.85)),
+                            RED, RED, 0, .68f * fade);
+                    m.beam(rear.add(u.scale(1.85)), rear.add(v.scale(1.85)), cam, .042, RED, fade);
+                    if (i % 4 == 0) m.beam(rear.add(u.scale(1.85)), rear.add(u.scale(2.18)), cam, .035, i % 8 == 0 ? WHITE : BLUE, fade);
                 }
-                double tilt=.12+.54*Math.cos(age*.45)*Math.exp(-age*.14);
-                m.wall(pivot,.094,.036,-.97,1.19,turn,8,0xFFD6B0,.78f*fade,.45f*fade);
-                m.ring(pivot,.37,.26,-.96,turn,16,RED,fade);
-                orb(m,pivot,.138,CREAM,fade);
-                for (int side=-1;side<=1;side+=2) {
-                    Vec3 edge=pivot.add(right.scale(1.1*side*Math.cos(tilt))).add(0,side*Math.sin(tilt),0);
-                    int ink=side<0 ? RED : BLUE;
-                    m.beam(pivot,edge,cam,.065,ink,fade);
-                    m.beam(pivot.add(0,.042,0),edge.add(0,.042,0),cam,.018,WHITE,fade);
-                    orb(m,edge,.087,ink,fade);
-                    m.wall(edge,.14,.34,-.77,.18,0,24,ink,.41f*fade,.87f*fade);
-                    m.ring(edge,.35,.047,-.59,turn,24,WHITE,fade);
-                    m.ring(edge,.26,.048,-.74,turn,24,ink,fade);
-                    for (int i=0;i<3;i++) m.beam(edge,edge.add(polar(.34,-.59,i*2.094f+turn)),cam,.013,CREAM,fade);
+                // 4.2 格跨度巨型金属血月审判天平
+                double tilt = .12 + .58 * Math.cos(age * .45) * Math.exp(-age * .13);
+                m.wall(pivot, .14, .055, -1.65, 2.0, turn, 8, 0xFFD6B0, .82f * fade, .52f * fade);
+                m.ring(pivot, .58, .36, -1.62, turn, 20, RED, fade);
+                orb(m, pivot, .24, CREAM, fade);
+                for (int side = -1; side <= 1; side += 2) {
+                    Vec3 edge = pivot.add(right.scale(2.1 * side * Math.cos(tilt))).add(0, 1.7 * side * Math.sin(tilt), 0);
+                    int ink = side < 0 ? RED : BLUE;
+                    m.beam(pivot, edge, cam, .11, ink, fade);
+                    m.beam(pivot.add(0, .06, 0), edge.add(0, .06, 0), cam, .032, WHITE, fade);
+                    orb(m, edge, .14, ink, fade);
+                    m.wall(edge, .24, .58, -1.25, .28, 0, 24, ink, .48f * fade, .92f * fade);
+                    m.ring(edge, .58, .07, -.98, turn, 24, WHITE, fade);
+                    m.ring(edge, .42, .07, -1.22, turn, 24, ink, fade);
+                    for (int i = 0; i < 3; i++) m.beam(edge, edge.add(polar(.56, -.98, i * 2.094f + turn)), cam, .022, CREAM, fade);
+                }
+                // 伴随三次槌音的巨型「律法重槌」砸落光影
+                for (int strike = 0; strike < 3; strike++) {
+                    float st = age - strike * 4.2f;
+                    if (st < 0 || st > 8f) continue;
+                    float slam = Math.min(1, st / 2.2f);
+                    float sf = (1 - st / 8f) * fade;
+                    Vec3 gavelHead = pivot.add(0, 2.6 - 1.5 * slam, 0);
+                    m.beam(gavelHead.subtract(right.scale(.68)), gavelHead.add(right.scale(.68)), cam, .32, RED, sf * .85f);
+                    m.beam(gavelHead.subtract(right.scale(.62)), gavelHead.add(right.scale(.62)), cam, .11, WHITE, sf);
+                    if (st >= 2.0f) {
+                        double ringR = .5 + (st - 2.0f) * 1.15;
+                        m.ring(pivot.add(0, .9, 0), ringR, .14, 0, turn, 32, strike % 2 == 0 ? RED : BLUE, sf);
+                    }
                 }
             }
-            case DAWN_DOMINION -> dominion(m,cam,age,fade);
-            case DAWN_PILLAR -> pillar(m,age,turn,fade);
-            case SACRIFICE_BOLT -> sacrifice(m,e,cam,age,life,fade);
+            case DAWN_DOMINION -> dominion(m, cam, age, fade);
+            case DAWN_PILLAR -> pillar(m, age, turn, fade);
+            case SACRIFICE_BOLT -> sacrifice(m, e, cam, age, life, fade);
             case CHAIN_BOLT -> {
-                bolt(m,cam,new Vec3(3,10,-1),Vec3.ZERO,(int)age/2,false,turn,fade);
-                shock(m,2.75*life,BLUE,WHITE,fade);
-                gear(m,1.48,turn,RED,fade);
+                bolt(m, cam, new Vec3(3.5, 16, -1.2), Vec3.ZERO, (int) age / 2, false, turn, fade);
+                shock(m, 3.6 * life, BLUE, WHITE, fade);
+                gear(m, 1.95, turn, RED, fade);
             }
             case CHAIN_BIND -> {
-                for (int sign=-1;sign<=1;sign+=2) {
-                    Vec3 last=null;
-                    for (int i=0;i<=24;i++) {
-                        float a=i*Mth.PI/12;
-                        double r=.58+.04*Mth.sin(13*i+age);
-                        Vec3 at=new Vec3(r*Mth.cos(a),.96+sign*.643*r*Mth.sin(a),.766*r*Mth.sin(a));
-                        float pulse=.5f+.5f*Mth.cos(a*2-sign*age*.74f);
-                        if (last!=null && pulse>.61f) electric(m,cam,last,at,fade*pulse*.56f);
-                        last=at;
+                for (int sign = -1; sign <= 1; sign += 2) {
+                    Vec3 last = null;
+                    for (int i = 0; i <= 24; i++) {
+                        float a = i * Mth.PI / 12;
+                        double r = .58 + .04 * Mth.sin(13 * i + age);
+                        Vec3 at = new Vec3(r * Mth.cos(a), .96 + sign * .643 * r * Mth.sin(a), .766 * r * Mth.sin(a));
+                        float pulse = .5f + .5f * Mth.cos(a * 2 - sign * age * .74f);
+                        if (last != null && pulse > .61f) electric(m, cam, last, at, fade * pulse * .56f);
+                        last = at;
                     }
                 }
             }
@@ -1346,12 +1753,19 @@ public final class ApocalypseWorldRenderer {
         }
 
         void beam(Vec3 from, Vec3 to, Vec3 camera, double width, int color, float alpha) {
-            Vec3 side = to.subtract(from).cross(camera.subtract(from)).normalize().scale(width);
+            Vec3 direction = to.subtract(from);
+            if (direction.lengthSqr() < 1e-8 || alpha <= 0 || width <= 0) return;
+            Vec3 side = direction.cross(camera.subtract(from));
+            if (side.lengthSqr() < 1e-8)
+                side = direction.cross(direction.horizontalDistanceSqr() < 1e-8 ? new Vec3(1, 0, 0) : UP);
+            side = side.normalize().scale(width);
             quad(from.subtract(side), to.subtract(side), to.add(side), from.add(side), color, color, alpha, alpha);
         }
 
         void flatLine(Vec3 from, Vec3 to, double width, int color, float alpha) {
-            Vec3 offset = to.subtract(from).cross(new Vec3(0, 1, 0)).normalize().scale(width);
+            Vec3 direction = to.subtract(from);
+            if (direction.horizontalDistanceSqr() < 1e-8) return;
+            Vec3 offset = direction.cross(UP).normalize().scale(width);
             quad(from.subtract(offset), to.subtract(offset), to.add(offset), from.add(offset), color, color, alpha, alpha);
         }
 

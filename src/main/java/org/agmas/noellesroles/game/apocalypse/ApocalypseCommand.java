@@ -14,6 +14,7 @@ import net.minecraft.network.chat.Component;
 import net.minecraft.server.level.ServerPlayer;
 import org.agmas.noellesroles.game.apocalypse.ApocalypseChronicleSavedData.Act;
 import org.agmas.noellesroles.game.apocalypse.ApocalypseChronicleSavedData.Era;
+import org.agmas.noellesroles.game.apocalypse.ApocalypseChronicleSavedData.Playback;
 import org.agmas.noellesroles.game.apocalypse.ApocalypseChronicleSyncPayload.Event;
 import org.agmas.noellesroles.utils.RoleUtils;
 
@@ -51,6 +52,15 @@ final class ApocalypseCommand {
                         ? summary(c.getSource()) : fail(c.getSource(), "missing")));
             }
             var act = literal("act");
+            act.then(literal("next").executes(c -> nextAct(c, true))
+                    .then(argument("playEffect", BoolArgumentType.bool()).executes(c -> nextAct(c, flag(c, "playEffect")))));
+            var transition = literal("transition");
+            for (String target : List.of("act2", "act3", "cycle_dawn", "cycle_ashes")) {
+                var branch = literal(target).executes(c -> transition(c, target, false));
+                if (!target.equals("act3")) branch.then(argument("afterSettlement", BoolArgumentType.bool())
+                        .executes(c -> transition(c, target, flag(c, "afterSettlement"))));
+                transition.then(branch);
+            }
             for (Act next : Act.values()) {
                 act.then(literal(Integer.toString(next.ordinal() + 1)).executes(c -> change(c, next, false))
                         .then(argument("playEffect", BoolArgumentType.bool()).executes(c -> change(c, next, flag(c, "playEffect")))));
@@ -65,7 +75,6 @@ final class ApocalypseCommand {
                 }));
                 finish.then(literal(key).executes(c -> {
                     var level = c.getSource().getLevel();
-                    SeventhSealManager.clear(level);
                     data(c).forceFinishCycle(level, era);
                     return summary(c.getSource());
                 }));
@@ -86,7 +95,7 @@ final class ApocalypseCommand {
                         return summary(c.getSource());
                     })));
             dispatcher.register(literal("sre:apocalypse").requires(source -> source.hasPermission(2))
-                    .then(chronicle).then(act).then(inscribe).then(previews()).then(trumpets()).then(seventh()).then(trials())
+                    .then(chronicle).then(act).then(transition).then(inscribe).then(previews()).then(trumpets()).then(seventh()).then(trials())
                     .then(literal("cycle").then(finish).then(literal("reset").executes(c -> {
                         data(c).reset(c.getSource().getLevel());
                         return summary(c.getSource());
@@ -108,7 +117,7 @@ final class ApocalypseCommand {
     private static LiteralArgumentBuilder<CommandSourceStack> previews() {
         var root = literal("preview");
         var rift = literal("rift").executes(c -> preview(c, Event.DUALITY, "rift_soul", 0, 0));
-        for (String variant : List.of("soul", "judge", "1", "2", "3", "4")) {
+        for (String variant : List.of("soul", "judge", "duel", "1", "2", "3", "4")) {
             rift.then(literal(variant).executes(c -> preview(c, Event.DUALITY, "rift_" + variant, 0, 0)));
         }
         root.then(rift);
@@ -275,9 +284,36 @@ final class ApocalypseCommand {
         return ok(c, ashen ? "ashen" : "corpse");
     }
 
+    private static int nextAct(CommandContext<CommandSourceStack> c, boolean effect) {
+        return switch (data(c).currentAct()) {
+            case ACT_1_HORSEMEN -> change(c, Act.ACT_2_DUALITY, effect);
+            case ACT_2_DUALITY -> change(c, Act.ACT_3_SEVENTH_SEAL, effect);
+            case ACT_3_SEVENTH_SEAL -> {
+                var level = c.getSource().getLevel();
+                if (effect) data(c).forceFinishCycle(level, Era.DAWN);
+                else data(c).forceFinishCycle(level, Era.DAWN, Playback.SILENT);
+                yield summary(c.getSource());
+            }
+        };
+    }
+
+    private static int transition(CommandContext<CommandSourceStack> c, String target, boolean deferred) {
+        var level = c.getSource().getLevel();
+        var playback = deferred ? Playback.NEXT_SCREEN : Playback.NOW;
+        switch (target) {
+            case "act2" -> data(c).transitionToDuality(level, playback);
+            case "act3" -> {
+                if (SeventhSealManager.active(level)) return buffer(c, 10);
+                data(c).changeAct(level, Act.ACT_3_SEVENTH_SEAL, true);
+            }
+            default -> data(c).forceFinishCycle(level, target.equals("cycle_dawn") ? Era.DAWN : Era.ASHES, playback);
+        }
+        return ok(c, deferred ? "transition_pending" : "transition", target);
+    }
+
     private static int change(CommandContext<CommandSourceStack> c, Act act, boolean effect) {
         var level = c.getSource().getLevel();
-        if (act == Act.ACT_3_SEVENTH_SEAL && effect && running(level)) return buffer(c, 20);
+        if (act == Act.ACT_3_SEVENTH_SEAL && effect && SeventhSealManager.active(level)) return buffer(c, 20);
         data(c).changeAct(level, act, effect);
         return summary(c.getSource());
     }

@@ -107,7 +107,7 @@
 | `preview cycle`、`preview cycle_dawn`、`preview cycle_ashes` | 按最近历史选择纪元（无历史默认破晓），或指定破晓、灰烬轮回 |
 | `preview omen` | 2.5 秒未揭印预兆 |
 | `preview white_awaken`、`preview red_awaken`、`preview black_awaken`、`preview pale_awaken` | 四骑士觉醒、旗帜停靠、光柱与边框 |
-| `preview rift [soul\|judge\|1\|2\|3\|4]` | 在脚下触发六向觉醒地裂，随后预览 12 秒动态裂隙。可选圣魂、血月或第 1 至 4 号角，`preview stop` 清除。仅客户端显示，不改变方块 |
+| `preview rift [soul\|judge\|duel\|1\|2\|3\|4]` | 八向觉醒地裂和 12 秒地面、空中裂隙。默认圣魂，`judge` 为血月，`duel` 为双印对峙（最多 14 条常驻地裂、6 道空裂），数字对应四段号角。仅自己可见，`preview stop` 清除 |
 | `preview soul_awaken`、`preview judge_awaken` | 第五印、第六印觉醒 |
 | `preview mourning`、`preview pressure`、`preview chime`、`preview stamp` | 守墓默哀 4 秒、威压警灯与警笛 5 秒、风铃凝印、钢印震响 |
 | `preview wave`、`preview cleanse`、`preview sanctuary` | 灵波、净化圣柱、祭坛圣域 |
@@ -130,7 +130,11 @@
 | `inscribe <seal> [carrierName]`、`chronicle uninscribe <seal>` | 补录或撤回铭刻，不增加觉醒次数。默认使用执行者名字，含空格的名字加双引号 |
 | `chronicle set_count <count>` | 设置本幕觉醒次数（0 至 99），重新判定换幕 |
 | `chronicle history add <dawn\|ashes>` | 插入一条模拟历史，列表保留最近 20 轮 |
-| `act <1\|2\|3> [playEffect]` | 切幕保留铭刻。第一幕进入第二幕正常播放演出，`act 2 true` 可强制重播，`act 3 true` 在对局中进入 20 秒缓冲 |
+| `act <1\|2\|3> [playEffect]` | 保留铭刻，默认静默。传 true 时，第一幕按最近纪元重播轮回（无历史用破晓，不推进轮次），第二幕强制重播换幕，第三幕在对局中进入 20 秒缓冲，在大厅播放 4.5 秒松动过场 |
+| `act next [playEffect]` | 默认播放，按一、二、三幕顺序推进。第三幕转第一幕会按破晓结算并开始新轮回，传 false 仍写入历史 |
+| `transition act2 [afterSettlement]` | 保留已有铭刻并切入第二幕，无需集齐四印。默认立即向全服播放，true 等下次结算屏关闭后播放 |
+| `transition act3` | 对局中进入 10 秒破印缓冲，大厅切至第三幕并播放 4.5 秒松动过场 |
+| `transition <cycle_dawn\|cycle_ashes> [afterSettlement]` | 按破晓或灰烬立即完成轮回、写入历史并返回第一幕。true 只延迟演出至下次结算屏关闭，默认立即播放 |
 | `cycle finish <dawn\|ashes>`、`cycle reset` | 按指定纪元结算、写入历史并广播轮回，或清空历史和铭刻回到第 1 轮第一幕 |
 | `trigger <player> <seal> [record] [force]` | 立即觉醒，默认记录且不强制。强制时可切幕、从其他骑士转职、使用创造模式。例如 `trigger @s judgement false true` |
 | `seal <player> [seal] [force]` | 按职业推断印名或指定印记，补发修饰符和封印。强制时切幕、转为对应宿主并清除旧封印，允许创造模式 |

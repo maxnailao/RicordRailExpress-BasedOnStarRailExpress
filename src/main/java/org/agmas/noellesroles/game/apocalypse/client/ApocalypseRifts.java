@@ -4,28 +4,50 @@ import net.minecraft.client.Minecraft;
 import net.minecraft.client.multiplayer.ClientLevel;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.particles.ParticleTypes;
+import net.minecraft.sounds.SoundEvents;
 import net.minecraft.util.Mth;
+import net.minecraft.world.level.ClipContext;
+import net.minecraft.world.phys.HitResult;
+import net.minecraft.client.player.LocalPlayer;
 import net.minecraft.world.phys.Vec3;
 
 import java.util.ArrayList;
 import java.util.List;
 
+/**
+ * 第二幕地面深渊与半空次元裂口。
+ * 暗曜石深渊底层 + 翻卷熔光/圣光幕墙 + 悬浮自转立体碎岩八面体 + 跃动电弧 + 四号角专属异象联动。
+ */
 final class ApocalypseRifts {
-    private static final int TEAR = 10;
-    private static final int CLOSE = 24;
-    private static final int AWAKEN_DURATION = 160;
-    private static final int MAX_AMBIENT = 6;
-    private static final int MAX_AWAKEN_RIFTS = 24;
+    private static final int TEAR = 12;
+    private static final int CLOSE = 26;
+    private static final int AWAKEN_DURATION = 190;
+    private static final int MAX_AWAKEN_RIFTS = 32;
     private static final List<Rift> rifts = new ArrayList<>();
-    private static long nextAmbient;
+    private static final List<AerialTear> tears = new ArrayList<>();
+    private static long nextAmbient, nextTear, nextHum;
+    private static int groundSerial, airSerial;
+    private static boolean touching;
 
-    private record Piece(Vec3 start, Vec3 end, float progress) {}
-    private record Rift(List<Piece> pieces, long start, int duration, int knight, boolean ambient, boolean preview) {
-        float opening(float age, Piece piece) {
-            return smooth((age - piece.progress * 8) / 2) * smooth((duration - age) / CLOSE);
+    private static final class Stitch {
+        float amount;
+
+        void update(Vec3 point) {
+            amount = ApocalypseWorldRenderer.isInsideSanctuary(point) ? Math.min(1, amount + .125f) : 0;
         }
     }
-    private record Palette(int seam, int flare, int tip) {}
+
+    private record AerialTear(Vec3 center, Vec3 axis, Vec3 side, double span, long start,
+                              int knight, boolean preview, Stitch stitch) {}
+
+    private record Piece(Vec3 start, Vec3 end, float progress, float widthSeed, Stitch stitch) {}
+    private record Rift(List<Piece> pieces, long start, int duration, int knight, boolean ambient, boolean preview) {
+        float opening(float age, Piece piece) {
+            // 逐段由内向外高速撕裂蔓延，形成震波裂地感
+            return smooth((age - piece.progress * 11f) / 2.6f) * smooth((duration - age) / CLOSE);
+        }
+    }
+    private record Palette(int seam, int flare, int tip, int spark) {}
 
     private ApocalypseRifts() {}
 
@@ -35,65 +57,168 @@ final class ApocalypseRifts {
         return DualityHud.active() || rifts.stream().anyMatch(r -> !r.ambient && !r.preview);
     }
 
-    static boolean hasRifts() { return !rifts.isEmpty(); }
+    static boolean hasRifts() { return !rifts.isEmpty() || !tears.isEmpty(); }
 
     static void clear() {
         rifts.clear();
+        tears.clear();
+        nextHum = nextTear = 0;
+        touching = false;
         nextAmbient = 0;
     }
 
     static void clearPreview() {
         rifts.removeIf(Rift::preview);
+        tears.removeIf(AerialTear::preview);
+        nextTear = 0;
         nextAmbient = 0;
     }
 
+    /** 觉醒 8 向 9~13 格大地震裂爆发 */
     static void awaken(ClientLevel level, Vec3 feet, int knight, float yaw) {
         if (knight != 4 && knight != 5) return;
         double heading = Math.toRadians(yaw);
-        for (int i = 0; i < 6; i++) {
-            double angle = heading + i * Math.PI / 3 + (level.random.nextDouble() - .5) * .24;
-            create(level, feet, angle, 6 + level.random.nextDouble() * 2, AWAKEN_DURATION, knight, false);
+        for (int i = 0; i < 8; i++) {
+            double angle = heading + i * Math.PI / 4 + (level.random.nextDouble() - .5) * .22;
+            create(level, feet, angle, 9 + level.random.nextDouble() * 4, AWAKEN_DURATION, duel() && i % 2 == 1 ? 9 - knight : knight, false);
         }
     }
 
     static void tick(ClientLevel level) {
         long time = level.getGameTime();
         boolean visible = visible();
-        rifts.removeIf(rift -> time - rift.start >= rift.duration || rift.ambient && (!visible || !DualityHud.active() && !DualityHud.riftPreview()));
-        if (!visible) {
-            nextAmbient = 0;
-            return;
-        }
         var player = Minecraft.getInstance().player;
         if (player == null) return;
+        boolean preview = DualityHud.previewing();
+        boolean ambient = visible && (preview ? DualityHud.riftPreview() : DualityHud.active());
+        boolean duel = duel();
+        int groundLimit = duel ? 14 : 8, airLimit = duel ? 6 : 3;
+        rifts.removeIf(r -> time - r.start >= r.duration || r.ambient && (!ambient || r.preview != preview
+                || r.pieces.getFirst().start.distanceToSqr(player.position()) > 26 * 26));
+        tears.removeIf(t -> !ambient || t.preview != preview || time - t.start >= 320
+                || t.center.distanceToSqr(player.position()) > 22 * 22);
+        if (!visible) {
+            touching = false;
+            nextAmbient = nextTear = 0;
+            return;
+        }
         long ambientCount = rifts.stream().filter(Rift::ambient).count();
-        if ((DualityHud.previewing() ? DualityHud.riftPreview() : DualityHud.active()) && time >= nextAmbient && ambientCount < MAX_AMBIENT) {
+        while (ambientCount > groundLimit) {
+            rifts.remove(rifts.stream().filter(Rift::ambient).findFirst().orElseThrow());
+            ambientCount--;
+        }
+        while (tears.size() > airLimit) tears.removeFirst();
+        if (ambient && time >= nextTear && tears.size() < airLimit) {
+            nextTear = time + (spawnTear(level, player, time) ? 10 : 4);
+        }
+        if (ambient && time >= nextAmbient && ambientCount < groundLimit) {
             var rng = level.random;
             double forward = Math.toRadians(player.getYRot() + 90);
             for (int attempt = 0; attempt < 6; attempt++) {
                 double side = rng.nextBoolean() ? 1 : -1;
-                double angle = forward + side * (.64 + rng.nextDouble() * 1.5);
-                double length = 2.7 + rng.nextDouble() * 3.2;
-                double minDistance = 5.5;
-                double maxDistance = 20 - length;
-                double distance = minDistance + rng.nextDouble() * (maxDistance - minDistance);
+                double angle = forward + side * (.52 + rng.nextDouble() * 1.6);
+                double length = 4.2 + rng.nextDouble() * 4.4;
+                double minDistance = 4.8;
+                double maxDistance = 22 - length;
+                double distance = minDistance + rng.nextDouble() * Math.max(1.0, maxDistance - minDistance);
                 Vec3 offset = new Vec3(Math.cos(angle) * distance, 0, Math.sin(angle) * distance);
                 Vec3 start = player.position().add(offset);
-                double tangent = angle + side * (.2 + rng.nextDouble() * .57);
-                int duration = TEAR + 220 + rng.nextInt(81) + CLOSE;
-                if (create(level, start, tangent, length, duration, -1, true)) break;
+                double tangent = angle + side * (.22 + rng.nextDouble() * .62);
+                int duration = TEAR + 240 + rng.nextInt(90) + CLOSE;
+                if (create(level, start, tangent, length, duration, groundSerial % 2 + 4, true)) {
+                    groundSerial++;
+                    break;
+                }
             }
-            nextAmbient = time + (ambientCount == 0 ? 12 : 36) + level.random.nextInt(12);
+            nextAmbient = time + (duel ? 5 : 9) + level.random.nextInt(4);
         }
 
+        updateContact(level, player, time);
         for (Rift rift : rifts) {
-            if (rift.preview != DualityHud.previewing() || (time - rift.start) % 3 != 0) continue;
+            if (rift.preview != DualityHud.previewing() || (time - rift.start) % 2 != 0) continue;
             Piece piece = rift.pieces.get(level.random.nextInt(rift.pieces.size()));
             float age = time - rift.start;
-            if (rift.opening(age, piece) < .25f) continue;
+            if (rift.opening(age, piece) < .22f) continue;
             Vec3 point = piece.start.lerp(piece.end, level.random.nextDouble());
-            emit(level, point, palette(rift), rift.knight);
+            if (piece.stitch.amount == 0) emit(level, point, palette(rift.knight, rift.ambient), rift.knight);
         }
+    }
+
+    private static boolean duel() {
+        return (DualityHud.mask() & 48) == 48;
+    }
+
+    private static boolean spawnTear(ClientLevel level, LocalPlayer player, long time) {
+        var random = level.random;
+        Vec3 eye = player.getEyePosition();
+        double heading = Math.toRadians(player.getYRot() + 90);
+        for (int i = 0; i < 12; i++) {
+            // 狭长车厢优先尝试后方与近侧，避免所有候选都落在墙后。
+            double angle = heading + (random.nextBoolean() ? 1 : -1)
+                    * (i < 3 ? Math.PI - random.nextDouble() * .34 : .42 + random.nextDouble() * 2.7);
+            double distance = 4.5 + random.nextDouble() * (i < 4 ? 4 : 13.5);
+            Vec3 radial = new Vec3(Math.cos(angle), 0, Math.sin(angle));
+            Vec3 center = player.position().add(radial.scale(distance)).add(0, 1.7 + (i < 4 ? .55 : 2.1) * random.nextDouble(), 0);
+            if (player.getLookAngle().dot(center.subtract(eye).normalize()) > .915
+                    || !level.hasChunkAt(BlockPos.containing(center)) ||
+                    tears.stream().anyMatch(t -> t.center.distanceToSqr(center) < 6.25)) continue;
+            double tilt = Math.toRadians(random.nextDouble() * 64 - 32);
+            Vec3 tangent = new Vec3(-radial.z, 0, radial.x);
+            Vec3 axis = tangent.scale(Math.sin(tilt)).add(0, Math.cos(tilt), 0);
+            Vec3 side = tangent.scale(Math.cos(tilt)).add(0, -Math.sin(tilt), 0);
+            double span = (1.2 + random.nextDouble() * 1.4) / axis.y;
+            if (!level.getBlockState(BlockPos.containing(center)).isAir()
+                    || !level.getBlockState(BlockPos.containing(center.add(0, .7, 0))).isAir()
+                    || !level.getBlockState(BlockPos.containing(center.add(0, -.7, 0))).isAir()) continue;
+            boolean clear = true;
+            for (int j = -4; j <= 4; j++) {
+                Vec3 p = center.add(axis.scale(j * span / 8));
+                if (!level.getBlockState(BlockPos.containing(p)).isAir()) {
+                    clear = false;
+                    break;
+                }
+            }
+            if (!clear || level.clip(new ClipContext(eye, center, ClipContext.Block.COLLIDER,
+                    ClipContext.Fluid.NONE, player)).getType() != HitResult.Type.MISS) continue;
+            tears.add(new AerialTear(center, axis, side, span, time, 4 + airSerial++ % 2,
+                    DualityHud.previewing(), new Stitch()));
+            return true;
+        }
+        return false;
+    }
+
+    private static void updateContact(ClientLevel level, LocalPlayer player, long time) {
+        Vec3 feet = player.position();
+        boolean near = false, gold = false;
+        for (AerialTear tear : tears) {
+            tear.stitch.update(tear.center);
+            Vec3 delta = tear.center.subtract(feet);
+            if (tear.span >= 1.8 && delta.horizontalDistanceSqr() < 3.2 * 3.2 && Math.abs(delta.y) < 4.5) {
+                near = true;
+                gold = tear.stitch.amount > 0 || warm(tear.knight, true);
+            }
+        }
+        for (Rift r : rifts) {
+            if (r.preview != DualityHud.previewing()) continue;
+            for (Piece p : r.pieces) {
+                p.stitch.update(p.start);
+                if (!near && feet.distanceToSqr(p.start) < .26 * .26 && r.opening(time - r.start, p) > .4f) {
+                    near = true;
+                    gold = p.stitch.amount > 0 || warm(r.knight, r.ambient);
+                }
+            }
+        }
+        if (near && !touching && time >= nextHum) {
+            nextHum = time + 70;
+            if (gold || DualityHud.sanctuary()) player.playSound(SoundEvents.AMETHYST_BLOCK_CHIME, .14f, .56f);
+            else player.playSound(SoundEvents.BEACON_AMBIENT, .12f, .64f);
+            for (int j = 0; j < 4; j++) {
+                double a = j * Math.PI / 2;
+                ApocalypseParticles.spawn(level, ParticleTypes.END_ROD, feet.add(0, .08, 0),
+                        Math.cos(a) * .045, .04 + j * .009, Math.sin(a) * .045);
+            }
+        }
+        touching = near;
     }
 
     private static boolean create(ClientLevel level, Vec3 origin, double angle, double length, int duration,
@@ -103,25 +228,25 @@ final class ApocalypseRifts {
         if (root == null) return false;
         Vec3 along = new Vec3(Math.cos(angle), 0, Math.sin(angle));
         Vec3 side = new Vec3(-along.z, 0, along.x);
-        int segments = 6 + rng.nextInt(4);
-        int branches = 1 + rng.nextInt(3);
+        int segments = 8 + rng.nextInt(5);
+        int branches = 2 + rng.nextInt(3);
         int branchAt = 1 + rng.nextInt(2);
         List<Piece> pieces = new ArrayList<>();
         Vec3 previous = root;
         for (int i = 1; i <= segments; i++) {
             float progress = (float) i / segments;
-            double offset = (i % 2 == 0 ? -1 : 1) * (.05 + rng.nextDouble() * .36);
+            double offset = (i % 2 == 0 ? -1 : 1) * (.08 + rng.nextDouble() * .48);
             Vec3 target = root.add(along.scale(length * progress)).add(side.scale(offset));
-            previous = trace(level, pieces, previous, target, progress);
+            previous = trace(level, pieces, previous, target, progress, 1.0f);
             if (previous == null) break;
             if (i == branchAt && branches > 0) {
                 double sign = i % 2 == 0 ? -1 : 1;
-                Vec3 fork = previous.add(along.scale(.35 + rng.nextDouble() * .3)).add(side.scale(sign * .35));
-                Vec3 elbow = trace(level, pieces, previous, fork, progress);
+                Vec3 fork = previous.add(along.scale(.45 + rng.nextDouble() * .45)).add(side.scale(sign * (.45 + rng.nextDouble() * .35)));
+                Vec3 elbow = trace(level, pieces, previous, fork, progress, 0.72f);
                 if (elbow != null) {
-                    Vec3 tip = elbow.add(along.scale(.25 + rng.nextDouble() * .5))
-                            .add(side.scale(sign * (.24 + rng.nextDouble() * .4)));
-                    trace(level, pieces, elbow, tip, progress);
+                    Vec3 tip = elbow.add(along.scale(.35 + rng.nextDouble() * .65))
+                            .add(side.scale(sign * (.35 + rng.nextDouble() * .55)));
+                    trace(level, pieces, elbow, tip, progress + 0.08f, 0.52f);
                 }
                 branchAt += 2;
                 branches--;
@@ -135,15 +260,15 @@ final class ApocalypseRifts {
         return true;
     }
 
-    private static Vec3 trace(ClientLevel level, List<Piece> pieces, Vec3 start, Vec3 end, float progress) {
-        int samples = Math.max(1, Mth.ceil(end.subtract(start).horizontalDistance() / .16));
+    private static Vec3 trace(ClientLevel level, List<Piece> pieces, Vec3 start, Vec3 end, float progress, float widthScale) {
+        int samples = Math.max(1, Mth.ceil(end.subtract(start).horizontalDistance() / .22));
         Vec3 previous = start;
         for (int i = 1; i <= samples; i++) {
             Vec3 point = start.lerp(end, (double) i / samples);
             Vec3 next = ground(level, new Vec3(point.x, previous.y, point.z));
             if (next == null) return null;
-            if (Math.abs(next.y - previous.y) < .045) {
-                pieces.add(new Piece(previous, next, progress + (float) i / samples * .1f));
+            if (Math.abs(next.y - previous.y) < .055) {
+                pieces.add(new Piece(previous, next, progress + (float) i / samples * .09f, widthScale, new Stitch()));
             }
             previous = next;
         }
@@ -163,7 +288,7 @@ final class ApocalypseRifts {
             for (var box : block.getCollisionShape(level, pos).toAabbs()) {
                 if (point.x < blockX + box.minX || point.x > blockX + box.maxX
                         || point.z < blockZ + box.minZ || point.z > blockZ + box.maxZ) continue;
-                double top = y + box.maxY + .035;
+                double top = y + box.maxY + .032;
                 double delta = Math.abs(top - point.y);
                 if (delta >= closest || delta > 2) continue;
                 var clearance = new net.minecraft.world.phys.AABB(point.x - .012, top, point.z - .012,
@@ -178,47 +303,197 @@ final class ApocalypseRifts {
 
     static void render(ApocalypseWorldRenderer.Mesh mesh, Vec3 camera, long tick, float partial, boolean light) {
         if (!visible()) return;
+        int horn = DualityHud.number();
+        boolean tide = DualityHud.tidePulse();
+        Vec3 view = Vec3.directionFromRotation(Minecraft.getInstance().gameRenderer.getMainCamera().getXRot(),
+                Minecraft.getInstance().gameRenderer.getMainCamera().getYRot());
+        for (AerialTear tear : tears)
+            if (tear.preview == DualityHud.previewing()) renderTear(mesh, tear, camera, view, tick - tear.start + partial, light);
         for (Rift rift : rifts) {
             if (rift.preview != DualityHud.previewing()) continue;
             float age = tick - rift.start + partial;
-            Palette colors = palette(rift);
-            boolean tide = DualityHud.tidePulse();
+            Palette base = palette(rift.knight, rift.ambient);
             for (int i = 0; i < rift.pieces.size(); i++) {
                 Piece piece = rift.pieces.get(i);
                 float fade = rift.opening(age, piece);
                 if (fade <= .001f) continue;
+                float repair = piece.stitch.amount;
+                Palette colors = mend(base, repair);
                 Vec3 a = piece.start.subtract(camera), b = piece.end.subtract(camera);
                 Vec3 along = b.subtract(a);
                 if (along.horizontalDistanceSqr() < 1e-6) continue;
                 Vec3 side = new Vec3(along.z, 0, -along.x).normalize();
-                double width = (.044 + .027 * Math.sin(i * 2.8)) * fade;
+                // 尺度放大 ×3：真正宽阔的深渊地裂，两端自然收尖
+                double taper = Math.sin(Math.min(1.0, piece.progress) * Math.PI * 0.85 + 0.15);
+                double width = (.12 + .075 * Math.sin(i * 2.4)) * piece.widthSeed * (0.45 + 0.55 * taper) * fade * (1 - .65 * repair);
+
                 if (!light) {
-                    strip(mesh, a, b, side.scale(width * 2.5), 0x100A10, .88f * fade);
+                    // 暗曜石深渊底层 + 焦黑锯齿外沿
+                    strip(mesh, a, b, side.scale(width * 2.85), 0x160C18, .66f * fade);
+                    strip(mesh, a.add(0, .002, 0), b.add(0, .002, 0), side.scale(width * 1.48), 0x050307, .96f * fade);
+                    // 悬浮自转的暗曜石立体碎岩片（每 5 段悬浮一枚）
+                    if (repair == 0 && i % 5 == 2 && piece.widthSeed > 0.65f) {
+                        double lift = .24 + .72 * ((age * .025 + i * .37) % 1.0);
+                        double rockFade = Math.sin(((age * .025 + i * .37) % 1.0) * Math.PI) * fade;
+                        Vec3 mid = a.lerp(b, .5).add(side.scale(Math.sin(i * 4.1) * width * 1.1)).add(0, lift, 0);
+                        double sz = .075 + .045 * (i % 3);
+                        float rot = age * .09f + i;
+                        Vec3 rx = new Vec3(Math.cos(rot) * sz, 0, Math.sin(rot) * sz);
+                        Vec3 rz = new Vec3(-Math.sin(rot) * sz, 0, Math.cos(rot) * sz);
+                        Vec3 top = mid.add(0, sz * 1.3, 0), bottom = mid.add(0, -sz * 1.1, 0);
+                    Vec3[] rim = { mid.add(rx), mid.add(rz), mid.subtract(rx), mid.subtract(rz) };
+                    float opacity = (float) (.92 * rockFade);
+                    for (int face = 0; face < 4; face++) {
+                        Vec3 from = rim[face], to = rim[(face + 1) % 4];
+                        int shade = face % 2 == 0 ? 0x392642 : 0x1B1020;
+                        mesh.quad(from, to, top, top, shade, 0x56394F, opacity, opacity);
+                        mesh.quad(to, from, bottom, bottom, shade, 0x0A060E, opacity, opacity);
+                    }
+                    }
                     continue;
                 }
-                float pulse = (float) (.54 + .46 * Math.sin(age * (tide ? .46 : .19) - i * .28));
-                if (tide) pulse = 1;
-                Vec3 seam = side.scale(width * (tide ? 1.35 : .64));
-                strip(mesh, a.add(0, .003, 0), b.add(0, .003, 0), seam, colors.seam, fade);
-                Vec3 crownA = a.add(side.scale(width * Math.sin(i * 1.9)))
-                        .add(0, (tide ? .88 : .13 + .17 * pulse) * fade, 0);
-                Vec3 crownB = b.add(side.scale(width * Math.sin((i + 1) * 1.9)))
-                        .add(0, (.10 + .22 * (1 - pulse)) * fade, 0);
-                mesh.quad(a, b, crownB, crownA, colors.flare, colors.tip, (tide ? .95f : .22f + .33f * pulse) * fade, 0);
-                if ((DualityHud.number() == 4 || DualityHud.number() == 0 && !warm(rift))
-                        && Math.cos(i * .45 - age * .65) > .45) {
-                    Vec3 sparkA = a.add(0, .035 + .024 * Math.sin(i * 7), 0);
-                    Vec3 sparkB = b.add(0, .035 + .024 * Math.sin((i + 1) * 7), 0);
-                    strip(mesh, sparkA, sparkB, side.scale(.018 * fade), 0x569FFF, fade);
+
+                // 发光层：内芯熔流 + 双侧翻卷热浪光幕 + 血潮 2.2 格间歇泉 + 跃动电弧 + 悬浮碎岩灼边
+                float pulse = (float) (.56 + .44 * Math.sin(age * (tide ? .52 : .22) - i * .30));
+                if (tide) pulse = 1f;
+                if (horn == 4 && repair == 0) pulse = .5f + .5f * Mth.sin(age * 1.4f + i);
+                if (repair > 0) pulse = .35f;
+                // 开裂前锋瞬时爆闪
+                float frontFlash = Mth.clamp(1.0f - Math.abs(age - piece.progress * 11f - 1.5f) / 3.5f, 0f, 1f);
+
+                Vec3 seam = side.scale(width * (tide ? 1.25 : .74));
+                strip(mesh, a.add(0, .005, 0), b.add(0, .005, 0), seam, colors.seam, Math.min(1f, fade * (.88f + .4f * frontFlash)));
+                strip(mesh, a.add(0, .008, 0), b.add(0, .008, 0), seam.scale(0.36), colors.tip, Math.min(1f, fade * (0.95f + frontFlash)));
+
+                // 双侧立体翻卷上升光幕（高 0.36 ~ 0.92 格，血潮脉冲期暴涨至 2.2 格！）
+                double curtainH = (1 - .88 * repair) * (tide ? 2.2 : (.34 + .46 * pulse + .55 * frontFlash)) * piece.widthSeed * fade;
+                for (int s = -1; s <= 1; s += 2) {
+                    Vec3 footA = a.add(side.scale(width * 0.42 * s));
+                    Vec3 footB = b.add(side.scale(width * 0.42 * s));
+                    Vec3 topA = footA.add(side.scale(width * (0.95 * s + 0.35 * Math.sin(i * 1.8 + age * .15)))).add(0, curtainH, 0);
+                    Vec3 topB = footB.add(side.scale(width * (0.95 * s + 0.35 * Math.sin((i + 1) * 1.8 + age * .15)))).add(0, curtainH * (.85 + .25 * (1 - pulse)), 0);
+                    mesh.quad(footA, footB, topB, topA, colors.flare, colors.tip,
+                            (tide ? .64f : .34f + .36f * pulse) * fade * (1 - .7f * repair), 0);
                 }
-                if (tide && i % 3 == 0) {
-                    double lift = ((age * .085 + i * .31) % 1 + 1) % 1;
-                    Vec3 spray = a.lerp(b, .5).add(side.scale(.16 * lift)).add(0, lift * .8, 0);
-                    mesh.quad(spray.subtract(seam), spray.add(seam), spray.add(seam).add(0, .085, 0),
-                            spray.subtract(seam).add(0, .085, 0), colors.tip, colors.seam,
-                            (float) (fade * pulse * (1 - lift)), 0);
+
+                // 跃动电弧 / 圣金丝线
+                if (repair > 0 && i % 4 == 0) {
+                    star(mesh, a.add(0, .09, 0), side, .105, fade * repair);
+                } else if (repair == 0 && (horn == 4 || Math.cos(i * .52 - age * .68) > .32)) {
+                    Vec3 sparkA = a.add(side.scale(width * .55 * Math.sin(i * 5 + age * .4))).add(0, .08 + .07 * Math.sin(i * 7 + age * .5), 0);
+                    Vec3 sparkB = b.add(side.scale(width * .55 * Math.sin((i + 1) * 5 + age * .4))).add(0, .08 + .07 * Math.sin((i + 1) * 7 + age * .5), 0);
+                    mesh.beam(sparkA, sparkB, Vec3.ZERO, .024 * fade, colors.spark, fade * .95f);
+                }
+
+                // 悬浮碎岩的灼热光环点缀
+                if (repair == 0 && i % 5 == 2 && piece.widthSeed > 0.65f) {
+                    double frac = (age * .025 + i * .37) % 1.0;
+                    double lift = .24 + .72 * frac;
+                    float rockFade = (float) (Math.sin(frac * Math.PI) * fade);
+                    Vec3 mid = a.lerp(b, .5).add(side.scale(Math.sin(i * 4.1) * width * 1.1)).add(0, lift, 0);
+                    mesh.ring(mid, .11, .035, 0, age * .12f + i, 6, colors.tip, rockFade * .85f);
+                }
+
+                if (repair == 0 && horn == 3 && i % 5 == 0) {
+                    Vec3 bank = side.scale(.42);
+                    Vec3 mist = a.add(0, .16 + .12 * pulse, 0);
+                    mesh.quad(mist.subtract(bank), mist.add(bank), mist.add(bank).add(0, .64, 0),
+                            mist.subtract(bank).add(0, .64, 0), colors.flare, colors.tip, .26f * fade, 0);
+                }
+
+                // 血潮喷溅光泉柱
+                if (repair == 0 && (tide || horn == 1) && i % 4 == 0) {
+                    double lift = ((age * .09 + i * .31) % 1 + 1) % 1;
+                    Vec3 spray = a.lerp(b, .5).add(side.scale(.24 * lift * (i % 8 == 0 ? 1 : -1))).add(0, lift * (tide ? 1.9 : 1.05), 0);
+                    mesh.quad(spray.subtract(seam.scale(.7)), spray.add(seam.scale(.7)),
+                            spray.add(seam.scale(.7)).add(0, .18, 0), spray.subtract(seam.scale(.7)).add(0, .18, 0),
+                            colors.tip, colors.flare, (float) (fade * pulse * (1 - lift)), 0);
                 }
             }
+        }
+    }
+
+    private static final Palette GOLD = new Palette(0xFFF6D4, 0xFFCA66, 0xFFFDF2, 0xFFE699);
+
+    private static Palette mend(Palette p, float f) {
+        if (f <= 0) return p;
+        if (f >= 1) return GOLD;
+        return new Palette(mix(p.seam, GOLD.seam, f), mix(p.flare, GOLD.flare, f),
+                mix(p.tip, GOLD.tip, f), mix(p.spark, GOLD.spark, f));
+    }
+
+    private static int mix(int a, int b, float f) {
+        return Mth.lerpInt(f, a >> 16, b >> 16) << 16
+                | Mth.lerpInt(f, a >> 8 & 255, b >> 8 & 255) << 8 | Mth.lerpInt(f, a & 255, b & 255);
+    }
+
+    private static void star(ApocalypseWorldRenderer.Mesh m, Vec3 p, Vec3 side, double r, float alpha) {
+        m.beam(p.add(0, -r, 0), p.add(0, r, 0), Vec3.ZERO, r * .12, GOLD.tip, alpha);
+        m.beam(p.subtract(side.scale(.7 * r)), p.add(side.scale(.7 * r)), Vec3.ZERO, r * .10, GOLD.seam, alpha);
+    }
+
+    private static void renderTear(ApocalypseWorldRenderer.Mesh m, AerialTear tear, Vec3 camera,
+                                   Vec3 view, float age, boolean light) {
+        Vec3 center = tear.center.subtract(camera);
+        double distance = center.length();
+        if (distance < 1.5) return;
+        float fade = smooth(age / TEAR) * smooth((320 - age) / CLOSE)
+                * smooth((float) ((distance - 1.5) / 2))
+                * smooth((float) ((.976 - view.dot(center) / distance) / .065));
+        if (fade <= .001f) return;
+        float repair = tear.stitch.amount;
+        int horn = repair > 0 ? 0 : DualityHud.number();
+        Palette p = mend(palette(tear.knight, true), repair);
+        double t = age * .09 + tear.start % 113;
+        double width = (.155 + .025 * Math.sin(t)) * fade * (1 - .65 * repair);
+        double shake = (horn == 4 ? .085 : .021) * (1 - repair);
+        Vec3 bottom = center.subtract(tear.axis.scale(tear.span * .5));
+        Vec3 left = bottom, right = bottom;
+        for (int i = 1; i <= 16; i++) {
+            double h = i / 16.0, taper = Math.sin(Math.PI * h);
+            double jitter = .108 * Math.sin(i * 2.57 + tear.start % 31) + shake * Math.sin(i * 4 + t * 5);
+            Vec3 spine = bottom.add(tear.axis.scale(h * tear.span)).add(tear.side.scale(jitter * taper));
+            Vec3 edge = tear.side.scale(width * taper * (1 + .29 * Math.sin(i * 5.3)));
+            Vec3 a = spine.subtract(edge), b = spine.add(edge);
+            if (!light) {
+                m.quad(left, right, b, a, 0x080310, 0x020105, .94f * fade, .94f * fade);
+            } else {
+                double flame = .036 + .018 * (1 - repair) * Math.sin(5 * t + i);
+                m.beam(left, a, Vec3.ZERO, flame, p.flare, fade * .62f);
+                m.beam(right, b, Vec3.ZERO, flame, p.spark, fade * .62f);
+                m.beam(left, a, Vec3.ZERO, .012, p.seam, fade);
+                m.beam(right, b, Vec3.ZERO, .011, p.tip, fade);
+                if (i % 4 == 0 && i < 16)
+                    star(m, spine, tear.side, .045 + .025 * Math.sin(t + i), fade);
+                if (repair == 0 && (horn == 4 || Math.sin(t * 3 + i * 2) > .68)) {
+                    Vec3 elbow = spine.add(tear.axis.scale(.07 * Math.cos(i + t * 6)));
+                    m.beam(left, elbow, Vec3.ZERO, .009, p.spark, fade);
+                    m.beam(elbow, b, Vec3.ZERO, .009, p.tip, fade);
+                    m.beam(right, a, Vec3.ZERO, .006, p.seam, fade * .7f);
+                }
+            }
+            left = a;
+            right = b;
+        }
+        if (!light || repair > 0) return;
+        for (int i = 0; i < 14; i++) {
+            double f = (age * (horn == 1 ? .042 : .012) + i * .381) % 1;
+            double s = (i % 2 == 0 ? 1 : -1) * (.14 + f * .58);
+            Vec3 c = center.add(tear.axis.scale(.38 * tear.span * Math.sin(i * 7.1)))
+                    .add(tear.side.scale(s)).add(0, f * (horn == 1 ? .95 : .38), 0);
+            float alpha = (float) Math.sin(f * Math.PI) * fade;
+            if (horn == 2 || horn == 3) {
+                double radius = (.12 + .22 * f) * (DualityHud.tidePulse() ? 1.45 : 1);
+                Vec3 across = tear.side.scale(radius);
+                m.quad(c.subtract(across), c.add(across), c.add(across).add(0, radius, 0),
+                        c.subtract(across).add(0, radius, 0), p.flare, p.seam, .23f * alpha, 0);
+            }
+            double size = horn == 3 ? .024 : .045;
+            Vec3 axis = tear.axis.scale(size * (horn == 1 ? 2 : 1));
+            Vec3 side = tear.side.scale(size * Math.cos(t + i) * .65);
+            m.quad(c.subtract(axis), c.add(side), c.add(axis), c.subtract(side),
+                    p.flare, p.tip, alpha * (horn == 2 ? .24f : .84f), 0);
+            if (horn == 3) m.beam(c, c.add(0, .038, 0), Vec3.ZERO, .015, p.spark, alpha);
         }
     }
 
@@ -226,39 +501,38 @@ final class ApocalypseRifts {
         mesh.quad(a.add(side), b.add(side), b.subtract(side), a.subtract(side), color, color, alpha, alpha);
     }
 
-    private static Palette palette(Rift rift) {
+    private static Palette palette(int knight, boolean ambient) {
         return switch (DualityHud.number()) {
-            case 1 -> new Palette(0xFFAE57, 0xF04D1E, 0xFFD3A1);
-            case 2 -> new Palette(0xFF575D, 0x990D2D, 0xFFB4AA);
-            case 3 -> new Palette(0xB6E977, 0x438A54, 0x54FFD4);
-            case 4 -> new Palette(0xA795FF, 0x4948B6, 0xEC4161);
-            default -> warm(rift)
-                    ? new Palette(0xFFF6D4, 0xFFC669, 0xFFFDF0)
-                    : new Palette(0xD83A54, 0x6F162B, 0x5A9FFF);
+            case 1 -> new Palette(0xFFB45E, 0xF24A1B, 0xFFE2AE, 0xFF7B28);
+            case 2 -> new Palette(0xFF4F5C, 0x9C0B2C, 0xFFC0B4, 0xFF2244);
+            case 3 -> new Palette(0xB8F07A, 0x3D8F54, 0x62FFD8, 0xA8FF72);
+            case 4 -> new Palette(0xAF9CFF, 0x4E46BC, 0xF24468, 0x63A6FF);
+            default -> warm(knight, ambient)
+                    ? GOLD
+                    : new Palette(0xE03652, 0x7A142C, 0x6AA8FF, 0x4D94FF);
         };
     }
 
-    private static boolean warm(Rift rift) {
-        if (DualityHud.sanctuary()) return true;
-        if (rift.knight != -1) return rift.knight == 4;
-        return DualityHud.balance() > 0 || DualityHud.balance() == 0 && (DualityHud.mask() & 32) == 0;
+    private static boolean warm(int knight, boolean ambient) {
+        if (!ambient || duel()) return knight == 4;
+        return (DualityHud.mask() & 48) == 0 ? DualityHud.balance() >= 0 : (DualityHud.mask() & 16) != 0;
     }
 
     private static void emit(ClientLevel level, Vec3 point, Palette colors, int knight) {
         int horn = DualityHud.number();
-        double x = level.random.nextGaussian() * .045, z = level.random.nextGaussian() * .045;
-        double up = .08 + level.random.nextDouble() * .11;
+        double x = level.random.nextGaussian() * .055, z = level.random.nextGaussian() * .055;
+        double up = .10 + level.random.nextDouble() * .14;
         var type = switch (horn) {
-            case 1 -> ParticleTypes.SMALL_FLAME;
+            case 1 -> ParticleTypes.FLAME;
             case 2 -> ParticleTypes.FALLING_LAVA;
             case 3 -> ParticleTypes.SPORE_BLOSSOM_AIR;
             case 4 -> ParticleTypes.WITCH;
             default -> colors.seam == 0xFFF6D4 ? ParticleTypes.END_ROD
-                    : level.random.nextBoolean() ? ParticleTypes.SMOKE : ParticleTypes.SOUL_FIRE_FLAME;
+                    : level.random.nextBoolean() ? ParticleTypes.LARGE_SMOKE : ParticleTypes.SOUL_FIRE_FLAME;
         };
-        ApocalypseParticles.spawn(level, type, point.add(0, .04, 0), x, up, z);
+        ApocalypseParticles.spawn(level, type, point.add(0, .06, 0), x, up, z);
         if (horn != 0 || knight == 5 || colors.seam != 0xFFF6D4)
-            ApocalypseParticles.spawn(level, ApocalypseParticles.dust(colors.tip), point.add(0, .12, 0), -x, up, -z);
+            ApocalypseParticles.spawn(level, ApocalypseParticles.dust(colors.tip), point.add(0, .16, 0), -x, up, -z);
     }
 
     private static float smooth(float value) {

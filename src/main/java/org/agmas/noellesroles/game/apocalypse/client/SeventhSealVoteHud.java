@@ -40,7 +40,9 @@ public final class SeventhSealVoteHud {
     private static SeventhSealRevealS2CPacket result;
     private static int n, k, seconds, duration;
     private static long start, previous, nextBeat, nextHum;
-    private static float left, right;
+    private static float left, right, balance;
+    private static double revealTilt;
+    private static long skyStart;
     private static boolean preview, released, flow;
 
     public static void register() {
@@ -72,9 +74,37 @@ public final class SeventhSealVoteHud {
     public static boolean locked() { return !preview && cinematic(); }
     public static float volume() { return phase == Phase.SILENCE ? 1-silence() : 0; }
     public static boolean cinematic() { return phase != Phase.CLEAR && phase != Phase.BUFFER && phase != Phase.BATTLE; }
+    public static float voteTilt() {
+        return silentVote() ? balance : 0;
+    }
+
+    static boolean revealing() { return phase == Phase.REVEAL; }
+    static double screenTilt() { return revealTilt; }
+    static void setRevealTilt(double tilt) { revealTilt = tilt; }
+
+    public static double domeScaleTilt() {
+        // 屏幕向下为正，世界坐标向上为正。
+        return revealing() ? -revealTilt : .14 * voteTilt();
+    }
+
+    private static boolean ownsView() {
+        return level != null && level == Minecraft.getInstance().level
+                && !AdvancedCameraDirector.shouldOverride() && !PriestHeavenClient.isOverheadCamera();
+    }
+
+    public static float ashSkyStrength() {
+        if (!(battle() || ashes()) || !ownsView()) return 0;
+        return battle() ? .58f : .92f * smooth(age() / .65f);
+    }
+
+    public static float silentSkyStrength() {
+        return (silentVote() || revealing()) && ownsView()
+                ? .78f * smooth((Util.getMillis() - skyStart) / 750f) : 0;
+    }
+
     static boolean battle() { return phase == Phase.BATTLE; }
     private static Vec3 eye;
-    private static float yaw, pitch, stampTime, hitTime, hitPower;
+    private static float yaw, pitch, eyeHeight, stampTime, hitTime, hitPower;
     private static final List<SimpleSoundInstance> sounds = new ArrayList<>();
 
     static boolean silentVote() { return phase == Phase.SILENCE; }
@@ -86,17 +116,15 @@ public final class SeventhSealVoteHud {
     }
 
     public static boolean controlsLens() {
-        return (phase == Phase.REVEAL || dawn() || ashes()) && level == Minecraft.getInstance().level
-                && level != null && !AdvancedCameraDirector.shouldOverride() && !PriestHeavenClient.isOverheadCamera();
+        return (phase == Phase.REVEAL || dawn() || ashes()) && ownsView();
     }
 
     public static boolean controlsFov() {
-        return cinematic() && level == Minecraft.getInstance().level
-                && level != null && !AdvancedCameraDirector.shouldOverride() && !PriestHeavenClient.isOverheadCamera();
+        return cinematic() && ownsView();
     }
 
     public static boolean isCameraDetached() { return eye != null && dawn() && controlsLens(); }
-    public static float sunrise() { return dawn() && level == Minecraft.getInstance().level ? smooth(age()/7) : 0; }
+    public static float sunrise() { return dawn() && ownsView() ? smooth(age()/7) : 0; }
 
     static void impact(float power) {
         hitTime = age();
@@ -109,13 +137,18 @@ public final class SeventhSealVoteHud {
     }
 
     public static void camera(Camera camera) {
+        if (revealing() && result != null) setRevealTilt(SeventhSealFinaleRenderer.weigh(result, age()));
         if (!controlsLens()) return;
         float t = age();
         if (dawn() && eye != null) {
-            float p = smooth(t/9.5f), facing = yaw+50*p, a = facing*Mth.DEG_TO_RAD;
-            camera.setPosition(eye.add(2.6*p*Mth.sin(a), 15.5*p, -2.6*p*Mth.cos(a)));
-            camera.setRotation(facing, t < 3.2f ? Mth.lerp(smooth(t/3.2f),pitch,-22f)
-                    : Mth.lerp(smooth((t-3.2f)/5.3f),-22f,68f));
+            float first = smooth(t / 1.8f), gather = smooth((t - 1.8f) / 2.7f);
+            float burst = smooth((t - 4.5f) / 3), rise = smooth((t - 7.5f) / 2);
+            float radius = 3.6f*first + 3.9f*gather + 5*burst;
+            float height = (3.8f-eyeHeight)*first + 10.2f*gather + 7.5f*burst + 5*rise;
+            float facing = yaw + 14*first + 48*gather + 34*burst + 18*rise;
+            float a = facing*Mth.DEG_TO_RAD;
+            camera.setPosition(eye.add(radius*Mth.sin(a), height, -radius*Mth.cos(a)));
+            camera.setRotation(facing, Mth.lerp(first, pitch, -42f) + 26*gather + 38*burst - 32*rise);
         } else if (pulse(t)>0 && !SREClientConfig.instance().disableScreenShake) {
             float dt = t-hitTime;
             camera.setRotation(camera.getYRot()+pulse(t)*Mth.sin(dt*83),
@@ -170,7 +203,7 @@ public final class SeventhSealVoteHud {
         ApocalypseParticles.clearSeventh();
         ApocalypseBorderParticles.clear();
         eye = null;
-        yaw = pitch = hitPower = 0;
+        yaw = pitch = eyeHeight = hitPower = balance = 0;
         preview = flow = false;
         level = null;
         result = null;
@@ -237,7 +270,7 @@ public final class SeventhSealVoteHud {
             }
             begin(state.phase(), state.ticks());
         }
-        if (own != state.own() && state.phase() == Phase.SILENCE && stamped(state.own())) stamp();
+        if (own != state.own() && state.phase() == Phase.SILENCE && stamped(state.own())) stamp(state.own());
         own = state.own();
     }
 
@@ -249,7 +282,9 @@ public final class SeventhSealVoteHud {
                 sound(SoundEvents.GLASS_BREAK, .6f, .65f);
             }
         }
+        boolean continuing = silentVote() && next == Phase.REVEAL;
         phase = next;
+        balance = left = right = 0;
         eye = null;
         hitPower = 0;
         stampTime = -1;
@@ -272,19 +307,30 @@ public final class SeventhSealVoteHud {
         if (phase == Phase.BUFFER) StatusBarHUD.getInstance().addStatusBar(BAR,
                 text("buffer", duration).getString(), () -> 1 - buffer(), ticks * 50L + 1000, true);
         if (phase == Phase.SILENCE) start -= Math.max(0, 300 - ticks)*50L;
+        var local = Minecraft.getInstance().player;
+        if ((silentVote() || revealing()) && local != null) {
+            if (!continuing) skyStart = start;
+            ApocalypseWorldRenderer.ensureSilenceDome(level, local.position().add(0,24,0));
+        }
+        if (dawn() || ashes()) {
+            ApocalypseWorldRenderer.clearSeventh();
+            ApocalypseParticles.clearSeventh();
+        }
         if (phase == Phase.DAWN) {
-            var player = Minecraft.getInstance().player;
-            if (player != null) {
-                eye = player.getEyePosition();
-                yaw = player.getYRot();
-                pitch = player.getXRot();
+            if (local != null) {
+                eye = local.getEyePosition();
+                eyeHeight = (float)(eye.y - local.getY());
+                yaw = local.getYRot();
+                pitch = local.getXRot();
                 ApocalypseWorldRenderer.add(level, ApocalypseWorldRenderer.Kind.DAWN_DOMINION,
-                        player.position().add(0,11.5,0),190,4,0,-1,null);
+                        local.position().add(0,22,0),190,4,0,-1,null);
             }
             sound(SoundEvents.BELL_BLOCK, .86f, .76f);
             sound(SoundEvents.BEACON_ACTIVATE, .72f, .52f);
         }
         if (phase == Phase.ASHES) {
+            if (local != null) ApocalypseWorldRenderer.add(level, ApocalypseWorldRenderer.Kind.ASHES_ECLIPSE,
+                    local.position().add(0,26,0),140,5,0,-1,null);
             impact(3.55f);
             sound(SoundEvents.CHAIN_BREAK, .75f, .78f);
             sound(SoundEvents.GLASS_BREAK, .5f, .8f);
@@ -309,7 +355,15 @@ public final class SeventhSealVoteHud {
     }
 
     private static boolean stamped(Choice c) { return c == Choice.REVEAL || c == Choice.KEEP_SEAL; }
-    private static void stamp() {
+    private static void stamp(Choice choice) {
+        var player = Minecraft.getInstance().player;
+        if (player != null) {
+            boolean light = choice == Choice.REVEAL;
+            float angle = player.getYRot() * Mth.DEG_TO_RAD;
+            Vec3 pos = player.position().add(-2.6*Mth.sin(angle),0,2.6*Mth.cos(angle));
+            ApocalypseWorldRenderer.add(level, ApocalypseWorldRenderer.Kind.VOW_ASCEND, pos,32,
+                    light ? 4 : 5, light ? 1f : 0f,-1,null);
+        }
         stampTime = age();
         sound(SoundEvents.CANDLE_EXTINGUISH, .8f, .7f);
         sound(SoundEvents.BOOK_PUT, .68f, .7f);
@@ -318,6 +372,8 @@ public final class SeventhSealVoteHud {
     private static void hold(Minecraft mc, long now, float t) {
         float dt = Math.min(.1f, (now - previous) / 1000f);
         previous = now;
+        float target = left + right > 0 ? left - right : own == Choice.REVEAL ? .35f : own == Choice.KEEP_SEAL ? -.35f : 0;
+        balance = Mth.lerp(1 - (float)exp(-dt*22), balance, target);
         if (flow && stamped(own) || own == Choice.OBSERVER || t < .6f || mc.screen != null || !mc.isWindowActive()) {
             left = right = 0;
             released = false;
@@ -332,7 +388,7 @@ public final class SeventhSealVoteHud {
         if (left < 1 && right < 1) return;
         if (preview) {
             own = left >= 1 ? Choice.REVEAL : Choice.KEEP_SEAL;
-            stamp();
+            stamp(own);
         } else ClientPlayNetworking.send(new SeventhSealVoteC2SPacket(left >= 1));
         left = right = 0;
         released = false;
@@ -360,7 +416,12 @@ public final class SeventhSealVoteHud {
     private static void render(GuiGraphics g) {
         var mc = Minecraft.getInstance();
         if (phase == Phase.CLEAR || mc.level == null || level != mc.level) return;
+        if (g.guiWidth() <= 0 || g.guiHeight() <= 0) return;
         advance();
+        if (silentVote() && (mc.screen != null || mc.options.hideGui)) {
+            left = right = balance = 0;
+            released = false;
+        }
         if (phase == Phase.CLEAR || mc.options.hideGui || mc.screen != null) return;
         float t = age();
         int w = g.guiWidth(), h = g.guiHeight();
@@ -428,7 +489,7 @@ public final class SeventhSealVoteHud {
         var pose = g.pose();
         pose.pushPose();
         pose.translate(w*.5f,h*.5f,300);
-        float scale = Math.min(w/320f,h/360f);
+        float scale = Math.min(w/344f,h/360f);
         pose.scale(scale,scale,1);
         if (phase == Phase.SILENCE) {
             hold(mc, now, t);
@@ -449,7 +510,11 @@ public final class SeventhSealVoteHud {
                 card(g,true,a,t);
                 card(g,false,a,t);
                 if (stamped(own)) label(g,text("locked"),0,88,1,280,tint(PEARL,a));
+                pose.pushPose();
+                pose.translate(0,31,0);
+                pose.scale(.82f,.82f,1);
                 hourglass(g,t,a,sec);
+                pose.popPose();
             }
         } else if (result != null || dawn()) SeventhSealFinaleRenderer.draw(g,phase,result,t,w/scale,h/scale);
         pose.popPose();
@@ -532,27 +597,22 @@ public final class SeventhSealVoteHud {
         float size=1+.05f*lift;
         var pose=g.pose();
         pose.pushPose();
-        pose.translate(light?-84:84,picked?2+4*(1-smooth(elapsed/.28f)):-3*lift,0);
+        pose.translate(light?-112:112,picked?2+4*(1-smooth(elapsed/.28f)):-3*lift,0);
         pose.scale(size,size,1);
         int ink=fade(observer?0xffc4cbdc:light?0xff392441:PEARL,alpha);
         int rim=fade(observer?0xffadbad4:light?0xffc58a39:0xffec5728,alpha);
         int shine=fade(observer?PEARL:light?rainbow(0):0xffa72036,alpha);
         int metal=fade(observer?0xff9198ad:0xffedc27a,alpha);
         try (var v=ApocalypseVector2D.begin(g,false)) {
-            v.quad(-63,-78,63,-78,63,78,-63,78,fade(observer?0xff394254:light?0xfffff6df:0xff30172e,alpha),
+            v.archWindow(0,0,50,74,rim,fade(observer?0xff394254:light?0xfffff6df:0xff511421,alpha),
                     fade(observer?0xff11131e:light?0xffc5bedf:0xff090812,alpha));
-            v.radialGlow(0,0,64,fade(shine,.47+.19*sin(t*2)+.32*lift));
+            v.radialGlow(0,0,53,fade(shine,.35+.16*sin(t*2)+.32*lift));
             for (int d=-1;d<=1;d+=2) {
-                v.glowSegment(-63,d*78,63,d*78,2+2*lift,rim);
-                v.glowSegment(d*63,-78,d*63,78,2+2*lift,rim);
-                v.glowSegment(-59,d*74,59,d*74,1.4,shine);
-                v.glowSegment(d*59,-74,d*59,74,1.4,shine);
-                v.radialGlow(d*61,67*sin(t*d),14+lift*10,shine);
-                v.glowSegment(-43,d*40,43,d*40,1.2,fade(rim,.76));
-                for (int e=-1;e<=1;e+=2) {
-                    v.disc(d*55,e*70,5,metal,rim);
-                    v.octagram(d*55,e*70,7,t*.16,metal);
-                }
+                v.glowSegment(d*46,-30,d*46,71,1.2+lift,rim);
+                v.radialGlow(d*46,20+47*sin(t*d),11+lift*9,light?metal:shine);
+                v.glowSegment(-39,d*39,39,d*39,1.2,fade(rim,.76));
+                if (!light) v.chainStrand(d*37,-38,d*43,70,3,5,metal,rim,t);
+                v.octagram(d*44,69,4,t*.16,metal);
             }
             v.glowRing(0,0,28,1.4,0,TAU,80,rim);
             for (int i=0;i<36;i++) {
@@ -571,14 +631,14 @@ public final class SeventhSealVoteHud {
                 }
             }
             if (picked) wax(v,light,elapsed);
-            if (dim>0) v.quad(-65,-80,65,-80,65,80,-65,80,fade(0xff000000,.65*dim),fade(0xff000000,.65*dim));
+            if (dim>0) v.archWindow(0,0,50,74,0,fade(0xff000000,.65*dim),fade(0xff000000,.65*dim));
         }
         String key=light?"light":"dark";
         ink=fade(ink,1-.65*dim);
-        label(g,text(key),0,-63,1.17f,105,ink);
-        label(g,text(key+"_sub"),0,-50,.86f,104,ink);
-        label(g,text(key+"_rule"),0,46,.9f,110,ink);
-        label(g,text(key+"_risk"),0,58,.9f,110,ink);
+        label(g,text(key),0,-60,1.1f,56,ink);
+        label(g,text(key+"_sub"),0,-48,.82f,74,ink);
+        label(g,text(key+"_rule"),0,46,.9f,78,ink);
+        label(g,text(key+"_risk"),0,58,.9f,78,ink);
         if (!observer && !stamped(own)) label(g,text(key+"_hold"),0,88,1,120,fade(PEARL,alpha));
         pose.popPose();
     }
