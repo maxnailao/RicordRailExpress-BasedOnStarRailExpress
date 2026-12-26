@@ -112,6 +112,7 @@ public class SRE extends StarRailExpressID implements ModInitializer {
         io.wifi.starrailexpress.battlepass.GildedVoucherManager.registerEvents();
         io.wifi.starrailexpress.battlepass.BattlePassDataManager.registerEvents();
         io.wifi.starrailexpress.battlepass.PassMatchTracker.registerEvents();
+        io.wifi.starrailexpress.content.mail.OfflineMailService.registerEvents();
         io.wifi.starrailexpress.backpack.BackpackManager.registerEvents();
         io.wifi.starrailexpress.roster.RoleRosterManager.registerEvents();
         io.wifi.starrailexpress.rateup.RoleRateUpManager.registerEvents();

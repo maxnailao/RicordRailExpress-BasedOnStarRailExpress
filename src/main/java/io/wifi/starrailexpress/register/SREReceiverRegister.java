@@ -246,6 +246,10 @@ public class SREReceiverRegister {
                                 .handle(context.player())));
 
         // Mailbox receivers
+        ServerPlayNetworking.registerGlobalReceiver(io.wifi.starrailexpress.content.mail.MailAdminActionC2SPayload.ID,
+                (payload, context) -> context.server().execute(() ->
+                        io.wifi.starrailexpress.content.mail.MailAdminServerNetwork.handleAction(
+                                context.player(), context.server(), payload)));
         ServerPlayNetworking.registerGlobalReceiver(io.wifi.starrailexpress.content.mail.MailClaimC2SPayload.ID,
                 new io.wifi.starrailexpress.content.mail.MailClaimC2SPayload.Receiver());
         ServerPlayNetworking.registerGlobalReceiver(io.wifi.starrailexpress.content.mail.MailDeleteC2SPayload.ID,

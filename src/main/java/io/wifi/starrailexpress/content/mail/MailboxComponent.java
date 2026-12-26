@@ -120,12 +120,21 @@ public class MailboxComponent implements AutoSyncedComponent, ServerTickingCompo
         }
     }
 
-    /** 领取邮件附件 & 执行指令 */
+    /** 领取邮件附件、结构化奖励并执行兼容指令 */
     public boolean claimMail(UUID mailId) {
         if (!(player instanceof ServerPlayer serverPlayer)) return false;
         for (Mail m : mails) {
             if (m.id.equals(mailId) && !m.claimed && m.hasRewards() && !m.isExpired()) {
-                // 发放附件
+                // 先预检结构化奖励（如职业卡仓容上限），满仓时绝不吞卡或标记已领取
+                if (!m.rewards.isEmpty()) {
+                    var check = MailRewardGrantService.canGrantAll(serverPlayer, m.rewards);
+                    if (!check.ok()) {
+                        serverPlayer.displayClientMessage(Component.literal("[列车邮箱] " + check.reason())
+                                .withStyle(ChatFormatting.RED), false);
+                        return false;
+                    }
+                }
+                // 1. 发放实体物品附件
                 for (ItemStack stack : m.attachments) {
                     ItemStack copy = stack.copy();
                     if (!serverPlayer.getInventory().add(copy)) {
@@ -133,11 +142,24 @@ public class MailboxComponent implements AutoSyncedComponent, ServerTickingCompo
                         serverPlayer.drop(copy, false);
                     }
                 }
-                // 执行指令
-                executeClaimCommands(serverPlayer, m.claimCommands);
+                // 2. 发放结构化奖励
+                List<String> grantedLabels = List.of();
+                if (!m.rewards.isEmpty()) {
+                    grantedLabels = MailRewardGrantService.grantAll(serverPlayer, m.rewards, "mail:" + m.id);
+                }
+                // 3. 执行历史兼容指令（如通行证跨季补发 _claimmail）
+                if (!m.claimCommands.isEmpty()) {
+                    executeClaimCommands(serverPlayer, m.claimCommands);
+                }
                 m.claimed = true;
                 m.read = true;
                 markDirty();
+                sync();
+                if (!grantedLabels.isEmpty()) {
+                    serverPlayer.displayClientMessage(Component.literal(
+                                    "[列车邮箱] 已领取「" + m.title + "」：" + String.join("、", grantedLabels))
+                            .withStyle(ChatFormatting.GOLD), false);
+                }
                 return true;
             }
         }
@@ -148,12 +170,15 @@ public class MailboxComponent implements AutoSyncedComponent, ServerTickingCompo
     public int claimAll() {
         if (!(player instanceof ServerPlayer)) return 0;
         int count = 0;
-        for (Mail m : mails) {
+        for (Mail m : new ArrayList<>(mails)) {
             if (!m.claimed && m.hasRewards() && !m.isExpired()) {
                 if (claimMail(m.id)) {
                     count++;
                 }
             }
+        }
+        if (count > 0) {
+            sync();
         }
         return count;
     }
@@ -164,6 +189,21 @@ public class MailboxComponent implements AutoSyncedComponent, ServerTickingCompo
         while (it.hasNext()) {
             Mail m = it.next();
             if (m.id.equals(mailId) && m.canDelete()) {
+                it.remove();
+                markDirty();
+                sync();
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /** 管理员强制删除指定邮件（忽略是否已领取） */
+    public boolean forceDeleteMail(UUID mailId) {
+        Iterator<Mail> it = mails.iterator();
+        while (it.hasNext()) {
+            Mail m = it.next();
+            if (m.id.equals(mailId)) {
                 it.remove();
                 markDirty();
                 return true;
@@ -183,7 +223,10 @@ public class MailboxComponent implements AutoSyncedComponent, ServerTickingCompo
                 count++;
             }
         }
-        if (count > 0) markDirty();
+        if (count > 0) {
+            markDirty();
+            sync();
+        }
         return count;
     }
 

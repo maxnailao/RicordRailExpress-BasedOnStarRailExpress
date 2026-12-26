@@ -33,8 +33,10 @@ public record MailDeleteAllReadC2SPayload() implements CustomPacketPayload {
         @Override
         public void receive(@NotNull MailDeleteAllReadC2SPayload payload,
                             ServerPlayNetworking.@NotNull Context context) {
-            MailboxComponent mailbox = MailboxComponent.KEY.get(context.player());
-            mailbox.deleteAllClaimed();
+            context.server().execute(() -> {
+                MailboxComponent mailbox = MailboxComponent.KEY.get(context.player());
+                mailbox.deleteAllClaimed();
+            });
         }
     }
 }

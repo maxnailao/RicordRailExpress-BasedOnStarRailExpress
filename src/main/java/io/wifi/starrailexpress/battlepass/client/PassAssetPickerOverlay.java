@@ -3,6 +3,7 @@ package io.wifi.starrailexpress.battlepass.client;
 import io.wifi.starrailexpress.battlepass.PassReward;
 import io.wifi.starrailexpress.client.ui.SRETheme;
 import io.wifi.starrailexpress.client.ui.UiSurface;
+import io.wifi.starrailexpress.content.mail.MailRewardGrantService;
 import io.wifi.starrailexpress.content.musicbox.MusicBox;
 import io.wifi.starrailexpress.content.musicbox.MusicBoxRegistry;
 import io.wifi.starrailexpress.content.sticker.StickerCatalog;
@@ -47,6 +48,7 @@ public final class PassAssetPickerOverlay {
     };
     private static final int[] QUICK_AMOUNTS = {1, 2, 5, 10, 50, 100, 200, 500};
 
+    private final boolean mailExtraMode;
     private boolean open = false;
     private String headerTitle = "从图标货架挑选奖励";
     private int category = 0;
@@ -75,6 +77,15 @@ public final class PassAssetPickerOverlay {
     }
 
     public PassAssetPickerOverlay(Font font) {
+        this(font, false);
+    }
+
+    /**
+     * @param mailExtraMode 仅邮件发件台传 {@code true}，开放神话碎片/航迹经验/鎏金航迹等邮件专属奖励；
+     *                      赛季通行证编辑器固定传 {@code false}，严格禁止神话碎片进入通行证。
+     */
+    public PassAssetPickerOverlay(Font font, boolean mailExtraMode) {
+        this.mailExtraMode = mailExtraMode;
         this.searchBox = new EditBox(font, 0, 0, 160, 16, Component.literal("搜索物品名或ID"));
         this.searchBox.setHint(Component.literal("搜索中文名或ID..."));
         this.searchBox.setMaxLength(64);
@@ -270,6 +281,12 @@ public final class PassAssetPickerOverlay {
                     PassReward chosen = entry.template.copy();
                     if (chosen.isStackableAmount()) {
                         chosen.amount = Math.max(1, amount);
+                    } else if (PassReward.TYPE_COMMAND.equals(chosen.type) && chosen.command != null) {
+                        if (chosen.command.startsWith(MailRewardGrantService.MAIL_CMD_SHARD)) {
+                            chosen = MailRewardGrantService.mailShard(Math.max(1, amount));
+                        } else if (chosen.command.startsWith(MailRewardGrantService.MAIL_CMD_PASS_XP)) {
+                            chosen = MailRewardGrantService.mailPassXp(Math.max(1, amount));
+                        }
                     }
                     chosen.normalized();
                     if (onPick != null) {
@@ -317,6 +334,11 @@ public final class PassAssetPickerOverlay {
                 addIfMatch(list, q, PassReward.voucher(1), "曜金券", "高阶独立货币", "曜金券 voucher");
                 addIfMatch(list, q, PassReward.coin(1), "场外金币", "票务通用货币", "金币 coin");
                 addIfMatch(list, q, PassReward.draw(1), "午夜抽奖次数", "轮盘抽卡机会", "抽奖 draw loot");
+                if (mailExtraMode) {
+                    addIfMatch(list, q, MailRewardGrantService.mailShard(1), "神话碎片", "邮件特供稀缺", "神话碎片 shard mythic");
+                    addIfMatch(list, q, MailRewardGrantService.mailPassXp(100), "子夜航迹经验", "直接提升通行证", "经验 passxp xp 通行证 航迹");
+                    addIfMatch(list, q, MailRewardGrantService.mailPassPremium(), "解锁鎏金航迹", "开通当期进阶轨", "鎏金航迹 premium 通行证");
+                }
             }
             case 1 -> {
                 String filter = SKIN_FILTERS[skinFilterIdx % SKIN_FILTERS.length];

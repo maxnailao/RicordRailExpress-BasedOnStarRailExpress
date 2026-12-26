@@ -188,15 +188,34 @@ public final class PassReward {
             return "未知奖励类型: " + type;
         }
         return switch (type) {
-            case TYPE_BOX, TYPE_KEY, TYPE_STICKER, TYPE_MUSICBOX, TYPE_TITLE ->
+            case TYPE_BOX -> {
+                if (id.isEmpty()) yield "奖励类型 box 缺少资产 id";
+                if (!org.agmas.noellesroles.cs2.crate.CrateRegistry.isValidBoxId(id)) {
+                    yield "未知或已废弃的箱子 id: " + id;
+                }
+                yield null;
+            }
+            case TYPE_KEY -> {
+                if (id.isEmpty()) yield "奖励类型 key 缺少资产 id";
+                if (!org.agmas.noellesroles.cs2.crate.CrateRegistry.isValidKeyId(id)) {
+                    yield "未知或已废弃的钥匙 id: " + id;
+                }
+                yield null;
+            }
+            case TYPE_STICKER, TYPE_MUSICBOX, TYPE_TITLE ->
                     id.isEmpty() ? ("奖励类型 " + type + " 缺少资产 id") : null;
             case TYPE_SKIN ->
                     (itemType.isEmpty() || skinName.isEmpty()) ? "皮肤奖励必须同时填写 itemType 与 skinName" : null;
             case TYPE_FACTION_CARD ->
                     FactionCardType.fromString(cardType) == FactionCardType.NONE
                             ? ("无效的阵营卡类型: " + cardType) : null;
-            case TYPE_COMMAND ->
-                    command.isEmpty() ? "自定义指令奖励缺少 command" : null;
+            case TYPE_COMMAND -> {
+                if (command.isEmpty()) yield "自定义指令奖励缺少 command";
+                if (command.startsWith("@mail:") || command.toLowerCase(Locale.ROOT).contains("shard")) {
+                    yield "神话碎片及邮件专属指令禁止配置在子夜航迹中";
+                }
+                yield null;
+            }
             default -> null;
         };
     }
@@ -210,8 +229,12 @@ public final class PassReward {
             case TYPE_COIN -> "金币 x" + amount;
             case TYPE_VOUCHER -> "曜金券 x" + amount;
             case TYPE_DRAW -> "抽奖 x" + amount;
-            case TYPE_BOX -> "箱子[" + id + "] x" + amount;
-            case TYPE_KEY -> "钥匙[" + id + "] x" + amount;
+            case TYPE_BOX -> (org.agmas.noellesroles.cs2.crate.CrateRegistry.isValidBoxId(id)
+                    ? org.agmas.noellesroles.cs2.crate.CrateRegistry.boxDisplayName(id)
+                    : "箱子[" + id + "]") + " x" + amount;
+            case TYPE_KEY -> (org.agmas.noellesroles.cs2.crate.CrateRegistry.isValidKeyId(id)
+                    ? org.agmas.noellesroles.cs2.crate.CrateRegistry.keyDisplayName(id)
+                    : "钥匙[" + id + "]") + " x" + amount;
             case TYPE_SKIN -> skinName + " (" + skinTypeChinese(itemType) + ")";
             case TYPE_STICKER -> "贴纸[" + id + "]";
             case TYPE_MUSICBOX -> "音乐盒[" + id + "] x" + amount;

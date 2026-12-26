@@ -1109,6 +1109,20 @@ public class SREClient implements ClientModInitializer {
                     context.client().execute(() -> context.client().setScreen(
                             new io.wifi.starrailexpress.content.mail.MailboxScreen()));
                 });
+        ClientPlayNetworking.registerGlobalReceiver(
+                io.wifi.starrailexpress.content.mail.MailAdminDataS2CPayload.ID, (payload, context) -> {
+                    context.client().execute(() -> {
+                        var snap = io.wifi.starrailexpress.content.mail.MailAdminClientCache.update(payload);
+                        if (context.client().screen instanceof io.wifi.starrailexpress.content.mail.MailAdminScreen adminScreen) {
+                            adminScreen.applySnapshot(snap);
+                        } else if (payload.openScreen()) {
+                            context.client().setScreen(
+                                    new io.wifi.starrailexpress.content.mail.MailAdminScreen(context.client().screen, snap));
+                        }
+                    });
+                });
+        ClientPlayConnectionEvents.DISCONNECT.register((handler, client) ->
+                io.wifi.starrailexpress.content.mail.MailAdminClientCache.clear());
         // ClientPlayNetworking.registerGlobalReceiver(
         // io.wifi.starrailexpress.network.OpenRoleUnlockScreenPayload.ID, (payload,
         // context) -> {

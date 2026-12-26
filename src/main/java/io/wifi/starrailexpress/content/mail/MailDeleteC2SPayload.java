@@ -35,8 +35,10 @@ public record MailDeleteC2SPayload(UUID mailId) implements CustomPacketPayload {
         @Override
         public void receive(@NotNull MailDeleteC2SPayload payload,
                             ServerPlayNetworking.@NotNull Context context) {
-            MailboxComponent mailbox = MailboxComponent.KEY.get(context.player());
-            mailbox.deleteMail(payload.mailId());
+            context.server().execute(() -> {
+                MailboxComponent mailbox = MailboxComponent.KEY.get(context.player());
+                mailbox.deleteMail(payload.mailId());
+            });
         }
     }
 }
