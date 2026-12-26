@@ -63,7 +63,8 @@ public class MythicQuotaAdminScreen extends Screen {
     private final Screen parent;
     private AdminTab currentTab;
 
-    // ── Tab 1: 各箱子独立每周 1% 配额状态 ──
+    // ── Tab 1: 各箱子独立每周配额与动态红皮概率状态 ──
+    private double dropChance = WeeklyMythicQuotaManager.DEFAULT_DROP_CHANCE;
     private final LinkedHashMap<String, Integer> crateQuotas = new LinkedHashMap<>();
     private final LinkedHashMap<String, Integer> crateUsed = new LinkedHashMap<>();
     private String selectedQuotaCrateId = "wooden_crate";
@@ -91,6 +92,7 @@ public class MythicQuotaAdminScreen extends Screen {
     private static final int GAP = 5;
 
     private EditBox numberBox;
+    private EditBox chanceBox;
     private EditBox searchBox;
     private String lastSearch = "";
 
@@ -122,6 +124,9 @@ public class MythicQuotaAdminScreen extends Screen {
 
     public void applySync(MythicAdminSyncS2CPayload payload) {
         this.weekKey = payload.weekKey() != null && !payload.weekKey().isEmpty() ? payload.weekKey() : "--";
+        if (!Double.isNaN(payload.dropChance()) && !Double.isInfinite(payload.dropChance())) {
+            this.dropChance = Mth.clamp(payload.dropChance(), 0.0, 1.0);
+        }
         this.resetUsedQueued = false;
         this.crateQuotas.clear();
         this.crateUsed.clear();
@@ -138,8 +143,13 @@ public class MythicQuotaAdminScreen extends Screen {
         if (payload.poolIds() != null) {
             this.selectedPool.addAll(payload.poolIds());
         }
-        if (currentTab == AdminTab.QUOTA_POOL && this.numberBox != null) {
-            this.numberBox.setValue(String.valueOf(currentCrateQuota()));
+        if (currentTab == AdminTab.QUOTA_POOL) {
+            if (this.numberBox != null) {
+                this.numberBox.setValue(String.valueOf(currentCrateQuota()));
+            }
+            if (this.chanceBox != null) {
+                this.chanceBox.setValue(formatPercentNumber(this.dropChance));
+            }
         }
         if (payload.feedback() != null && !payload.feedback().isEmpty()) {
             showToast(payload.feedback());
@@ -225,7 +235,8 @@ public class MythicQuotaAdminScreen extends Screen {
         int topTabW = (innerW - topGap * 2) / 3;
         addRenderableWidget(new VintageTrainTicketTheme.TicketButton(
                 innerX, tabY, topTabW, 18,
-                Component.literal((currentTab == AdminTab.QUOTA_POOL ? "✦ " : "") + "当期1%配额(" + selectedPool.size() + ")"),
+                Component.literal((currentTab == AdminTab.QUOTA_POOL ? "✦ " : "")
+                        + "当期" + formatPercentLabel(dropChance) + "配额(" + selectedPool.size() + ")"),
                 b -> switchTab(AdminTab.QUOTA_POOL),
                 currentTab == AdminTab.QUOTA_POOL
                         ? VintageTrainTicketTheme.ButtonStyle.PRIMARY
@@ -254,6 +265,7 @@ public class MythicQuotaAdminScreen extends Screen {
         // ── 功能参数行 ──
         int ctrlY = (currentTab == AdminTab.QUOTA_POOL) ? (panelY + 85) : (panelY + 62);
         numberBox = null;
+        chanceBox = null;
         if (currentTab == AdminTab.QUOTA_POOL) {
             addRenderableWidget(new VintageTrainTicketTheme.TicketButton(
                     innerX + 92, ctrlY, 28, 18, Component.literal("-5"),
@@ -292,12 +304,48 @@ public class MythicQuotaAdminScreen extends Screen {
                     innerX + 348, ctrlY, 76, 18, Component.literal("重置已出数"),
                     b -> {
                         resetUsedQueued = true;
-                        for (String bid : CrateRegistry.allBoxIds()) {
-                            crateUsed.put(bid, 0);
+                        for (CrateDefinition def : CrateRegistry.mythicBonusCrates()) {
+                            crateUsed.put(def.id(), 0);
                         }
                         showToast("已标记清零全箱本周已出数，点击「保存并生效」提交");
                     },
                     VintageTrainTicketTheme.ButtonStyle.DANGER));
+
+            // ── 第二行：动态红皮概率(%) ──
+            int chanceY = ctrlY + 21;
+            addRenderableWidget(new VintageTrainTicketTheme.TicketButton(
+                    innerX + 92, chanceY, 34, 18, Component.literal("-1%"),
+                    b -> stepChancePercent(-1.0), VintageTrainTicketTheme.ButtonStyle.BRASS));
+            addRenderableWidget(new VintageTrainTicketTheme.TicketButton(
+                    innerX + 129, chanceY, 40, 18, Component.literal("-0.5%"),
+                    b -> stepChancePercent(-0.5), VintageTrainTicketTheme.ButtonStyle.BRASS));
+            addRenderableWidget(new VintageTrainTicketTheme.TicketButton(
+                    innerX + 172, chanceY, 40, 18, Component.literal("-0.1%"),
+                    b -> stepChancePercent(-0.1), VintageTrainTicketTheme.ButtonStyle.BRASS));
+
+            chanceBox = new EditBox(font, innerX + 215, chanceY + 1, 48, 16, Component.literal("红皮概率%"));
+            chanceBox.setMaxLength(6);
+            chanceBox.setFilter(s -> s.isEmpty() || s.matches("\\d{0,3}(\\.\\d{0,2})?"));
+            chanceBox.setValue(formatPercentNumber(dropChance));
+            addRenderableWidget(chanceBox);
+
+            addRenderableWidget(new VintageTrainTicketTheme.TicketButton(
+                    innerX + 266, chanceY, 40, 18, Component.literal("+0.1%"),
+                    b -> stepChancePercent(0.1), VintageTrainTicketTheme.ButtonStyle.BRASS));
+            addRenderableWidget(new VintageTrainTicketTheme.TicketButton(
+                    innerX + 309, chanceY, 40, 18, Component.literal("+0.5%"),
+                    b -> stepChancePercent(0.5), VintageTrainTicketTheme.ButtonStyle.BRASS));
+            addRenderableWidget(new VintageTrainTicketTheme.TicketButton(
+                    innerX + 352, chanceY, 34, 18, Component.literal("+1%"),
+                    b -> stepChancePercent(1.0), VintageTrainTicketTheme.ButtonStyle.BRASS));
+            addRenderableWidget(new VintageTrainTicketTheme.TicketButton(
+                    innerX + 392, chanceY, 58, 18, Component.literal("恢复1%"),
+                    b -> {
+                        dropChance = WeeklyMythicQuotaManager.DEFAULT_DROP_CHANCE;
+                        if (chanceBox != null) chanceBox.setValue(formatPercentNumber(dropChance));
+                        showToast("红皮概率已重置为 1.0%（点击保存生效）");
+                    },
+                    VintageTrainTicketTheme.ButtonStyle.BRASS));
         } else if (currentTab == AdminTab.MYTHIC_SHOP) {
             addRenderableWidget(new VintageTrainTicketTheme.TicketButton(
                     innerX + 94, ctrlY, 32, 18, Component.literal("-50"),
@@ -340,7 +388,7 @@ public class MythicQuotaAdminScreen extends Screen {
                 VintageTrainTicketTheme.ButtonStyle.BRASS));
 
         // ── 搜索栏 + 分类筛选按钮 ──
-        int filterY = ctrlY + 23;
+        int filterY = (currentTab == AdminTab.QUOTA_POOL) ? (ctrlY + 44) : (ctrlY + 23);
         searchBox = new EditBox(font, innerX, filterY + 1, 134, 16, Component.literal("搜索名称/ID"));
         searchBox.setHint(Component.literal("搜索饰品/皮肤..."));
         searchBox.setValue(lastSearch);
@@ -474,25 +522,61 @@ public class MythicQuotaAdminScreen extends Screen {
         }
     }
 
+    private void stepChancePercent(double deltaPercent) {
+        flushNumberBox();
+        double nextPct = Mth.clamp(dropChance * 100.0 + deltaPercent, 0.0, 100.0);
+        dropChance = Math.round(nextPct * 100.0) / 10000.0;
+        if (chanceBox != null) {
+            chanceBox.setValue(formatPercentNumber(dropChance));
+        }
+    }
+
+    private static String formatPercentNumber(double ratio) {
+        double pct = Mth.clamp(ratio, 0.0, 1.0) * 100.0;
+        if (Math.abs(pct * 10.0 - Math.round(pct * 10.0)) < 1e-4) {
+            return String.format(Locale.ROOT, "%.1f", pct);
+        }
+        return String.format(Locale.ROOT, "%.2f", pct);
+    }
+
+    private static String formatPercentLabel(double ratio) {
+        return formatPercentNumber(ratio) + "%";
+    }
+
     private void flushNumberBox() {
-        if (numberBox == null) return;
-        String raw = numberBox.getValue().trim();
-        if (raw.isEmpty()) return;
-        try {
-            int parsed = Integer.parseInt(raw);
-            if (currentTab == AdminTab.QUOTA_POOL) {
-                crateQuotas.put(selectedQuotaCrateId, Mth.clamp(parsed, 0, 9999));
-            } else if (currentTab == AdminTab.MYTHIC_SHOP) {
-                defaultShopPrice = Mth.clamp(parsed, 1, 999_999);
+        if (numberBox != null) {
+            String raw = numberBox.getValue().trim();
+            if (!raw.isEmpty()) {
+                try {
+                    int parsed = Integer.parseInt(raw);
+                    if (currentTab == AdminTab.QUOTA_POOL) {
+                        crateQuotas.put(selectedQuotaCrateId, Mth.clamp(parsed, 0, 9999));
+                    } else if (currentTab == AdminTab.MYTHIC_SHOP) {
+                        defaultShopPrice = Mth.clamp(parsed, 1, 999_999);
+                    }
+                } catch (NumberFormatException ignored) {
+                }
             }
-        } catch (NumberFormatException ignored) {
+        }
+        if (chanceBox != null && currentTab == AdminTab.QUOTA_POOL) {
+            String rawChance = chanceBox.getValue().trim();
+            if (!rawChance.isEmpty()) {
+                try {
+                    double pct = Double.parseDouble(rawChance);
+                    if (!Double.isNaN(pct) && !Double.isInfinite(pct)) {
+                        double clampedPct = Mth.clamp(pct, 0.0, 100.0);
+                        dropChance = Math.round(clampedPct * 100.0) / 10000.0;
+                    }
+                } catch (NumberFormatException ignored) {
+                }
+            }
         }
     }
 
     private void saveQuotaConfig() {
         flushNumberBox();
         ClientPlayNetworking.send(new MythicAdminSaveC2SPayload(
-                new LinkedHashMap<>(crateQuotas), resetUsedQueued, new ArrayList<>(selectedPool)));
+                dropChance, new LinkedHashMap<>(crateQuotas), resetUsedQueued, new ArrayList<>(selectedPool)));
         resetUsedQueued = false;
     }
 
@@ -601,11 +685,12 @@ public class MythicQuotaAdminScreen extends Screen {
             int selUsed = currentCrateUsed();
             int selRem = Math.max(0, selQuota - selUsed);
             String crateCn = CrateRegistry.boxDisplayName(selectedQuotaCrateId);
-            String statusLine = "周期 " + weekKey + " · 箱子独立配额制 · 当前选中【" + crateCn
-                    + "】剩余 " + selRem + "/" + selQuota + " · 当期池 " + selectedPool.size() + " 项";
+            String statusLine = "周期 " + weekKey + " · 红皮概率 " + formatPercentLabel(dropChance)
+                    + " · 【" + crateCn + "】剩余 " + selRem + "/" + selQuota + " · 池 " + selectedPool.size() + " 项";
             g.drawCenteredString(font, statusLine, cx, panelY + 46, VintageTrainTicketTheme.INK_MUTED);
             renderCrateQuotaStrip(g, mouseX, mouseY);
             g.drawString(font, crateCn + "配额:", innerX, panelY + 90, VintageTrainTicketTheme.INK_DARK, false);
+            g.drawString(font, "红皮概率(%):", innerX, panelY + 111, VintageTrainTicketTheme.STAMP_CRIMSON, false);
         } else if (currentTab == AdminTab.MYTHIC_SHOP) {
             String statusLine = "当前已上架 " + shopCatalog.size()
                     + " 件商品  ·  点击商品上架/改价（点价格套用上方输入价，-/+ 微调）";

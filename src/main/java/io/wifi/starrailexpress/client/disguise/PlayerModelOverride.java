@@ -9,11 +9,15 @@ import net.minecraft.client.model.geom.ModelPart;
 import net.minecraft.client.player.AbstractClientPlayer;
 import net.minecraft.client.renderer.MultiBufferSource;
 import net.minecraft.client.renderer.RenderType;
+import net.minecraft.client.renderer.entity.layers.CapeLayer;
+import net.minecraft.client.renderer.entity.layers.Deadmau5EarsLayer;
+import net.minecraft.client.renderer.entity.layers.RenderLayer;
 import net.minecraft.client.renderer.texture.OverlayTexture;
 import net.minecraft.resources.ResourceLocation;
 import org.jetbrains.annotations.Nullable;
 
 import java.util.List;
+import java.util.Locale;
 import java.util.concurrent.CopyOnWriteArrayList;
 
 /**
@@ -43,6 +47,33 @@ public interface PlayerModelOverride {
      * 返回该外观对应的实体贴图（替代玩家皮肤贴图）。
      */
     ResourceLocation getTexture(AbstractClientPlayer player);
+
+    /**
+     * 是否隐藏玩家皮肤的第二层外层部位（hat / jacket / sleeves / pants）及第三方 3D 皮肤外层。
+     * <p>
+     * 骷髅等 64×32 模型没有玩家皮肤外层；若不禁用，3D Skin Layers 等客户端模组在近处 LOD 距离内
+     * 会继续按玩家皮肤网格渲染 4×12×4 的立体袖套/裤腿/外套并套用骷髅贴图，导致近处四肢变粗、胸口发实。
+     */
+    default boolean hideOuterPlayerLayers() {
+        return true;
+    }
+
+    /**
+     * 判断该 {@link RenderLayer} 在当前模型替换下是否应当跳过渲染。
+     * 仅跳过玩家皮肤外层/披风/耳朵类图层，保留帽子、背饰、手持物品、手铐、C4 等全部功能与饰品层。
+     */
+    default boolean shouldSkipRenderLayer(AbstractClientPlayer player, @Nullable RenderLayer<?, ?> layer) {
+        if (!hideOuterPlayerLayers() || layer == null) {
+            return false;
+        }
+        if (layer instanceof CapeLayer || layer instanceof Deadmau5EarsLayer) {
+            return true;
+        }
+        String className = layer.getClass().getName().toLowerCase(Locale.ROOT);
+        return className.contains("skinlayer")
+                || className.contains("bodylayerfeaturerenderer")
+                || className.contains("headlayerfeaturerenderer");
+    }
 
     /**
      * 渲染第一人称手臂；默认直接绘制对应模型的手臂骨骼，实现类可按需覆写以微调对齐偏移。

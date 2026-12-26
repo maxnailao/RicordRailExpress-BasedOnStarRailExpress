@@ -20,6 +20,20 @@
       "ascent": 9,
       "height": 10,
       "chars": ["\uE792"]
+    },
+    {
+      "type": "bitmap",
+      "file": "starrailexpress:title/danhuangpai.png",
+      "ascent": 9,
+      "height": 9,
+      "chars": ["\uE793"]
+    },
+    {
+      "type": "bitmap",
+      "file": "starrailexpress:title/fulawa.png",
+      "ascent": 9,
+      "height": 10,
+      "chars": ["\uE794"]
     }
   ]
 }

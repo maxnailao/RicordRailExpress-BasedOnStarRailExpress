@@ -56,10 +56,22 @@ public final class SpecialTitles {
             "huajiya", "华吉亚", "DC143C", false,
             SRE.id("textures/title/huajiya.png"), '\uE792');
 
+    /** 蛋黄派：暖金琥珀边底板 + 鸡蛋图标 + 蛋黄派徽章，字形 \uE793 */
+    public static final SpecialTitle DANHUANGPAI = new SpecialTitle(
+            "danhuangpai", "蛋黄派", "FFC83D", false,
+            SRE.id("textures/title/danhuangpai.png"), '\uE793');
+
+    /** 芙拉瓦：淡粉天蓝边框 + 蓝耳机与蓝花徽章，字形 \uE794 */
+    public static final SpecialTitle FULAWA = new SpecialTitle(
+            "fulawa", "芙拉瓦", "FFB7E2", false,
+            SRE.id("textures/title/fulawa.png"), '\uE794');
+
     static {
         register(QI_ZUI);
         register(CHEESE);
         register(HUAJIYA);
+        register(DANHUANGPAI);
+        register(FULAWA);
     }
 
     private SpecialTitles() {

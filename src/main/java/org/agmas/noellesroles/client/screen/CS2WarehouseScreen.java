@@ -946,6 +946,12 @@ public class CS2WarehouseScreen extends Screen {
         if (selectedCategory == Category.ALL || selectedCategory == Category.TITLE) {
             var titleComp = io.wifi.starrailexpress.content.title.TitlePlayerComponent.KEY.get(player);
             for (String titleId : titleComp.getOwned()) {
+                var special = io.wifi.starrailexpress.content.title.SpecialTitles.get(titleId);
+                if (special != null) {
+                    items.add(new WarehouseItem("title", titleId,
+                            special.asTitle().displayText(), "特殊徽章称号", 1, 5, isFav.apply("title", titleId)));
+                    continue;
+                }
                 var title = io.wifi.starrailexpress.content.title.TitleClientCache.get(titleId);
                 if (title == null) {
                     items.add(new WarehouseItem("title", titleId, titleId, "", 1, 0, false));
@@ -1409,12 +1415,26 @@ public class CS2WarehouseScreen extends Screen {
             case "selfselect" -> VintageTrainTicketTheme.drawCardTexture(
                     g, VintageTrainTicketTheme.CARD_TEX_SELFSELECT, iconX - 3, iconY - 3, 22);
             case "title" -> {
-                var title = io.wifi.starrailexpress.content.title.TitleClientCache.get(item.id);
-                if (title != null) {
-                    String t = VintageTrainTicketTheme.clampText(font, title.displayText(), cardW - 8);
-                    g.drawCenteredString(font, t, x + cardW / 2, iconY + 4, title.rgb() | 0xFF000000);
+                var special = io.wifi.starrailexpress.content.title.SpecialTitles.get(item.id);
+                if (special != null) {
+                    Component badge = special.badge();
+                    int bw = Math.max(1, font.width(badge));
+                    float sc = Math.min(1.05f, (cardW - 8.0f) / bw);
+                    float drawW = bw * sc;
+                    float drawH = font.lineHeight * sc;
+                    g.pose().pushPose();
+                    g.pose().translate(x + (cardW - drawW) / 2.0f, iconY + (16.0f - drawH) / 2.0f + 1.0f, 0.0f);
+                    g.pose().scale(sc, sc, 1.0f);
+                    g.drawString(font, badge, 0, 0, 0xFFFFFFFF, false);
+                    g.pose().popPose();
                 } else {
-                    g.renderFakeItem(new ItemStack(Items.NAME_TAG), iconX, iconY);
+                    var title = io.wifi.starrailexpress.content.title.TitleClientCache.get(item.id);
+                    if (title != null) {
+                        String t = VintageTrainTicketTheme.clampText(font, title.displayText(), cardW - 8);
+                        g.drawCenteredString(font, t, x + cardW / 2, iconY + 4, title.rgb() | 0xFF000000);
+                    } else {
+                        g.renderFakeItem(new ItemStack(Items.NAME_TAG), iconX, iconY);
+                    }
                 }
             }
         }
@@ -1591,13 +1611,40 @@ public class CS2WarehouseScreen extends Screen {
                             g, stageCx, stageCy - (playing ? 4 : 0), discR, timeSec, playing);
                 }
                 case "title" -> {
-                    var titleObj = io.wifi.starrailexpress.content.title.TitleClientCache.get(selectedItem.id);
-                    String tText = titleObj != null ? titleObj.displayText() : selectedItem.displayName;
-                    int tRgb = titleObj != null ? titleObj.rgb() : 0xE8CA89;
-                    int pw = Math.max(48, stageW - 14);
-                    int ph = 24;
-                    VintageTrainTicketTheme.drawVintageTitlePlaque(
-                            g, font, stageCx - pw / 2, stageCy - ph / 2 + floatY / 2, pw, ph, tText, tRgb, timeSec);
+                    var special = io.wifi.starrailexpress.content.title.SpecialTitles.get(selectedItem.id);
+                    String pName = (minecraft != null && minecraft.player != null)
+                            ? minecraft.player.getName().getString() : "乘客";
+                    if (special != null) {
+                        VintageTrainTicketTheme.drawSpecialTitleShowcase(
+                                g, font, stageX, stageY, stageW, stageH, special, pName, floatY, timeSec);
+                    } else {
+                        var titleObj = io.wifi.starrailexpress.content.title.TitleClientCache.get(selectedItem.id);
+                        String tText = titleObj != null ? titleObj.displayText() : selectedItem.displayName;
+                        int tRgb = titleObj != null ? titleObj.rgb() : 0xE8CA89;
+                        int pw = Math.max(48, stageW - 14);
+                        int ph = 24;
+                        int plaqueY = stageCy - ph / 2 - 8 + floatY / 2;
+                        VintageTrainTicketTheme.drawVintageTitlePlaque(
+                                g, font, stageCx - pw / 2, plaqueY, pw, ph, tText, tRgb, timeSec);
+
+                        // 普通称号也顺带展示局内名牌拼装效果
+                        int pillY = plaqueY + ph + 10;
+                        if (titleObj != null && pillY + 16 <= stageY + stageH - 2) {
+                            Component preview = titleObj.suffix()
+                                    ? Component.literal(pName).append(titleObj.spacedComponent())
+                                    : titleObj.spacedComponent().append(Component.literal(pName));
+                            int rw = Math.max(1, font.width(preview));
+                            float sc = Math.min(1.0f, (stageW - 18.0f) / rw);
+                            int pillW = Math.min(stageW - 10, Math.round(rw * sc) + 12);
+                            g.fill(stageCx - pillW / 2, pillY, stageCx + pillW / 2, pillY + 15, 0xA8111116);
+                            g.pose().pushPose();
+                            g.pose().translate(stageCx - (rw * sc) / 2.0f,
+                                    pillY + (15.0f - font.lineHeight * sc) / 2.0f + 0.5f, 0.0f);
+                            g.pose().scale(sc, sc, 1.0f);
+                            g.drawString(font, preview, 0, 0, 0xFFFFFFFF, true);
+                            g.pose().popPose();
+                        }
+                    }
                 }
                 default -> { }
             }
@@ -1648,7 +1695,13 @@ public class CS2WarehouseScreen extends Screen {
                 case "music" -> isPreviewMusicPlaying(selectedItem.id)
                         ? "♪ 正在试听 MVP 片段..."
                         : (isItemCurrentlyEquipped(selectedItem) ? "● 当前已装备 · 可试听" : "○ 未装备 · 点击试听");
-                case "title" -> isItemCurrentlyEquipped(selectedItem) ? "● 当前已佩戴称号" : "○ 未佩戴称号";
+                case "title" -> {
+                    boolean isSpec = io.wifi.starrailexpress.content.title.SpecialTitles.get(selectedItem.id) != null;
+                    boolean eq = isItemCurrentlyEquipped(selectedItem);
+                    yield isSpec
+                            ? (eq ? "● 当前已佩戴 · 特殊徽章" : "○ 未佩戴 · 特殊徽章")
+                            : (eq ? "● 当前已佩戴称号" : "○ 未佩戴称号");
+                }
                 default -> "持有 x" + selectedItem.count;
             };
             int subColor = switch (selectedItem.type) {

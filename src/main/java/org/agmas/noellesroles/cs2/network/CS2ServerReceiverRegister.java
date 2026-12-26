@@ -591,6 +591,7 @@ public class CS2ServerReceiverRegister {
                 var mgr = org.agmas.noellesroles.cs2.crate.WeeklyMythicQuotaManager.getInstance();
                 ServerPlayNetworking.send(player, new MythicAdminSyncS2CPayload(
                         payload.openScreen(),
+                        mgr.dropChance(),
                         mgr.allCrateQuotas(),
                         mgr.allCrateUsedThisWeek(),
                         mgr.currentWeekKey(),
@@ -650,14 +651,16 @@ public class CS2ServerReceiverRegister {
                     return;
                 }
                 var mgr = org.agmas.noellesroles.cs2.crate.WeeklyMythicQuotaManager.getInstance();
-                mgr.updateConfig(payload.crateQuotas(), payload.resetUsed(), payload.poolIds());
+                mgr.updateConfig(payload.dropChance(), payload.crateQuotas(), payload.resetUsed(), payload.poolIds());
+                String pct = String.format(java.util.Locale.ROOT, "%.2f%%", mgr.dropChance() * 100.0);
                 ServerPlayNetworking.send(player, new MythicAdminSyncS2CPayload(
                         false,
+                        mgr.dropChance(),
                         mgr.allCrateQuotas(),
                         mgr.allCrateUsedThisWeek(),
                         mgr.currentWeekKey(),
                         mgr.currentPool(),
-                        "各箱独立配额与当期池已保存（奖池 " + mgr.currentPool().size() + " 项）"));
+                        "已保存：红皮概率 " + pct + " · 当期池 " + mgr.currentPool().size() + " 项"));
                 Noellesroles.LOGGER.info("[CrateMythic] Admin {} saved per-crate mythic quota config",
                         player.getName().getString());
             });

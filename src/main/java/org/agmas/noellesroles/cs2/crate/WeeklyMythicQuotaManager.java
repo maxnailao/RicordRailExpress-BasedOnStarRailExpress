@@ -177,8 +177,13 @@ public final class WeeklyMythicQuotaManager implements MythicQuotaService {
     }
 
     @Override
-    public synchronized void updateConfig(Map<String, Integer> newCrateQuotas, boolean resetUsed, List<String> poolIds) {
+    public synchronized void updateConfig(double newDropChance, Map<String, Integer> newCrateQuotas,
+                                          boolean resetUsed, List<String> poolIds) {
         ensureCurrentWeek();
+        if (!Double.isNaN(newDropChance) && !Double.isInfinite(newDropChance)) {
+            double clamped = Math.max(0.0, Math.min(1.0, newDropChance));
+            this.dropChance = Math.round(clamped * 10000.0) / 10000.0;
+        }
         if (newCrateQuotas != null) {
             for (CrateDefinition def : CrateRegistry.mythicBonusCrates()) {
                 String boxId = def.id();
@@ -207,8 +212,8 @@ public final class WeeklyMythicQuotaManager implements MythicQuotaService {
             this.currentPool.addAll(dedup);
         }
         saveAsync();
-        Noellesroles.LOGGER.info("[CrateMythic] Config updated: quotas={}, poolSize={}",
-                crateQuotas, currentPool.size());
+        Noellesroles.LOGGER.info("[CrateMythic] Config updated: dropChance={}%, quotas={}, poolSize={}",
+                String.format(Locale.ROOT, "%.2f", this.dropChance * 100.0), crateQuotas, currentPool.size());
     }
 
     @Override

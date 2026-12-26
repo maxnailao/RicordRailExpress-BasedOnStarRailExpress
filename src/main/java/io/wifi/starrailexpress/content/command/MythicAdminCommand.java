@@ -1,6 +1,7 @@
 package io.wifi.starrailexpress.content.command;
 
 import com.mojang.brigadier.CommandDispatcher;
+import com.mojang.brigadier.arguments.DoubleArgumentType;
 import net.fabricmc.fabric.api.networking.v1.ServerPlayNetworking;
 import net.minecraft.ChatFormatting;
 import net.minecraft.commands.CommandSourceStack;
@@ -32,6 +33,10 @@ public final class MythicAdminCommand {
                         .executes(ctx -> openGui(ctx.getSource())))
                 .then(Commands.literal("status")
                         .executes(ctx -> showStatus(ctx.getSource())))
+                .then(Commands.literal("chance")
+                        .then(Commands.argument("percent", DoubleArgumentType.doubleArg(0.0, 100.0))
+                                .executes(ctx -> setChance(ctx.getSource(),
+                                        DoubleArgumentType.getDouble(ctx, "percent")))))
                 .then(Commands.literal("reload")
                         .executes(ctx -> reloadAll(ctx.getSource()))));
     }
@@ -48,7 +53,16 @@ public final class MythicAdminCommand {
         ServerPlayNetworking.send(player, new org.agmas.noellesroles.cs2.network.RedstonePoolSyncS2CPayload(
                 org.agmas.noellesroles.cs2.crate.RedstoneCratePoolManager.getInstance().currentPool(), ""));
         ServerPlayNetworking.send(player, new MythicAdminSyncS2CPayload(
-                true, mgr.allCrateQuotas(), mgr.allCrateUsedThisWeek(), mgr.currentWeekKey(), mgr.currentPool(), ""));
+                true, mgr.dropChance(), mgr.allCrateQuotas(), mgr.allCrateUsedThisWeek(), mgr.currentWeekKey(), mgr.currentPool(), ""));
+        return 1;
+    }
+
+    private static int setChance(CommandSourceStack source, double percent) {
+        WeeklyMythicQuotaManager mgr = WeeklyMythicQuotaManager.getInstance();
+        double ratio = Math.max(0.0, Math.min(1.0, percent / 100.0));
+        mgr.updateConfig(ratio, mgr.allCrateQuotas(), false, mgr.currentPool());
+        String fmt = String.format(java.util.Locale.ROOT, "%.2f%%", mgr.dropChance() * 100.0);
+        source.sendSuccess(() -> Component.literal("§a[神话配额] 已将开箱当期红皮触发概率调整为 §e" + fmt + "§a 并立即生效"), true);
         return 1;
     }
 

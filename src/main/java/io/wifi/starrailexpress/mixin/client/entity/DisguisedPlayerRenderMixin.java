@@ -74,6 +74,19 @@ public abstract class DisguisedPlayerRenderMixin
         original.call(player, yaw, tickDelta, poseStack, bufferSource, packedLight);
     }
 
+    @Inject(method = "setModelProperties(Lnet/minecraft/client/player/AbstractClientPlayer;)V", at = @At("TAIL"))
+    private void sre$hideOuterLayersForModelOverride(AbstractClientPlayer player, CallbackInfo ci) {
+        PlayerModelOverride override = PlayerModelOverride.resolve(player);
+        if (override != null && override.hideOuterPlayerLayers()) {
+            this.model.hat.visible = false;
+            this.model.jacket.visible = false;
+            this.model.leftPants.visible = false;
+            this.model.rightPants.visible = false;
+            this.model.leftSleeve.visible = false;
+            this.model.rightSleeve.visible = false;
+        }
+    }
+
     @Inject(method = "getTextureLocation(Lnet/minecraft/client/player/AbstractClientPlayer;)Lnet/minecraft/resources/ResourceLocation;",
             at = @At("HEAD"), cancellable = true)
     private void sre$overrideModelTexture(AbstractClientPlayer player, CallbackInfoReturnable<ResourceLocation> cir) {

@@ -15,6 +15,7 @@ import java.util.Map;
  */
 public record MythicAdminSyncS2CPayload(
         boolean openScreen,
+        double dropChance,
         Map<String, Integer> crateQuotas,
         Map<String, Integer> crateUsed,
         String weekKey,
@@ -29,6 +30,7 @@ public record MythicAdminSyncS2CPayload(
             StreamCodec.ofMember(
                     (payload, buf) -> {
                         buf.writeBoolean(payload.openScreen);
+                        buf.writeDouble(payload.dropChance);
                         Map<String, Integer> quotas = payload.crateQuotas != null ? payload.crateQuotas : Map.of();
                         buf.writeVarInt(quotas.size());
                         for (Map.Entry<String, Integer> e : quotas.entrySet()) {
@@ -51,6 +53,7 @@ public record MythicAdminSyncS2CPayload(
                     },
                     buf -> {
                         boolean open = buf.readBoolean();
+                        double chance = buf.readDouble();
                         int qSize = Math.max(0, Math.min(256, buf.readVarInt()));
                         Map<String, Integer> quotas = new LinkedHashMap<>();
                         for (int i = 0; i < qSize; i++) {
@@ -68,7 +71,7 @@ public record MythicAdminSyncS2CPayload(
                             ids.add(buf.readUtf(128));
                         }
                         String fb = buf.readUtf(128);
-                        return new MythicAdminSyncS2CPayload(open, quotas, used, week, ids, fb);
+                        return new MythicAdminSyncS2CPayload(open, chance, quotas, used, week, ids, fb);
                     });
 
     @Override

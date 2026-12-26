@@ -137,13 +137,15 @@ public class DualGunnerPlayerComponent implements RoleComponent, ServerTickingCo
 
         if (!(player.level() instanceof ServerLevel serverLevel)) return;
 
-        // 入场提示循环播报：双枪客存活期间每 60s 向全体玩家播报一次
-        long gameTime = serverLevel.getGameTime();
-        if (nextEntryBroadcastTime < 0L) {
-            nextEntryBroadcastTime = gameTime + ENTRY_BROADCAST_INTERVAL;
-        } else if (gameTime >= nextEntryBroadcastTime) {
-            broadcastEntry(serverLevel);
-            nextEntryBroadcastTime = gameTime + ENTRY_BROADCAST_INTERVAL;
+        // 入场提示循环播报：安全时间结束后才开始计时，存活期间每 60s 向全体玩家播报一次
+        if (!player.hasEffect(org.agmas.noellesroles.init.ModEffects.SAFE_TIME)) {
+            long gameTime = serverLevel.getGameTime();
+            if (nextEntryBroadcastTime < 0L) {
+                nextEntryBroadcastTime = gameTime + ENTRY_BROADCAST_INTERVAL;
+            } else if (gameTime >= nextEntryBroadcastTime) {
+                broadcastEntry(serverLevel);
+                nextEntryBroadcastTime = gameTime + ENTRY_BROADCAST_INTERVAL;
+            }
         }
 
         // 强制保持黄油手修饰符

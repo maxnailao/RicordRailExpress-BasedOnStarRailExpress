@@ -253,6 +253,7 @@ public final class SRESkinRegistry {
         registerSkin(SkinTypes.HAT, "hat_ricord_huangguan", QualityColor.EPIC);
         // 传说（金色）
         registerSkin(SkinTypes.HAT, "hat_ricord_yuhuang", QualityColor.LEGENDARY);
+        registerSkin(SkinTypes.HAT, "hat_ricord_elaina_witch", QualityColor.LEGENDARY);
 
         // ═══════════════════════════════════════════════════════════════════
         // BOW（弓）皮肤

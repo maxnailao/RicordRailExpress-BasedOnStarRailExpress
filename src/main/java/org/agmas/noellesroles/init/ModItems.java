@@ -1180,6 +1180,11 @@ public class ModItems {
             new Item(new Item.Properties().stacksTo(1)),
             "ricord_yuhuang", RICORD_ACCESSORIES_GROUP);
 
+    /** 伊雷娜的魔女帽（传说金色帽子） */
+    public static final Item RICORD_ELAINA_WITCH = register(
+            new Item(new Item.Properties().stacksTo(1)),
+            "ricord_elaina_witch", RICORD_ACCESSORIES_GROUP);
+
     /**
      * 沙漠之鹰
      * - 左键开火，R键换弹

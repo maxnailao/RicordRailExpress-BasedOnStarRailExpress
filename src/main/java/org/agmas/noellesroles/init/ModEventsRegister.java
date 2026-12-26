@@ -2493,6 +2493,19 @@ public class ModEventsRegister {
                     hasKidnapper = true;
                 }
             }
+            final boolean fHasRecorder = hasRecorder;
+            final boolean fHasCandlebearer = hasCandlebearer;
+            final boolean fHasRaven = hasRaven;
+            final boolean fHasBee = hasBee;
+            final boolean fHasArsonist = hasArsonist;
+            final boolean fHasCuckoo = hasCuckoo;
+            final boolean fHasPelican = hasPelican;
+            final boolean fHasNianShou = hasNianShou;
+            final boolean fHasCorruptCop = hasCorruptCop;
+            final boolean fHasDualGunner = hasDualGunner;
+            final boolean fHasConvict = hasConvict;
+            final boolean fHasKidnapper = hasKidnapper;
+
             if (hasDio) {
                 GameUtils.serverAsynTaskLists.add(new ServerTaskInfoClasses.SchedulerTask(20 * 8, () -> {
                     all_players.forEach((p) -> {
@@ -2501,65 +2514,6 @@ public class ModEventsRegister {
                         }
                     });
                 }));
-            }
-            if (hasRecorder) {
-                all_players.forEach((p) -> {
-                    if (p != null) {
-                        BroadcastCommand.BroadcastMessage(p, Component
-                                .translatable("message.noellesroles.recorder.entry").withStyle(ChatFormatting.YELLOW));
-                    }
-                });
-            }
-            if (hasCandlebearer) {
-                all_players.forEach((p) -> {
-                    if (p != null) {
-                        BroadcastCommand.BroadcastMessage(p, Component
-                                .translatable("message.noellesroles.candlebearer.entry")
-                                .withStyle(ChatFormatting.YELLOW));
-                    }
-                });
-            }
-            if (hasRaven) {
-                all_players.forEach((p) -> {
-                    if (p != null) {
-                        BroadcastCommand.BroadcastMessage(p, Component
-                                .translatable("message.noellesroles.raven.entry")
-                                .withStyle(ChatFormatting.YELLOW));
-                    }
-                });
-            }
-            if (hasBee) {
-                all_players.forEach((p) -> {
-                    if (p != null) {
-                        p.playNotifySound(SoundEvents.BEE_LOOP, SoundSource.MASTER, 0.5F, 1.0f);
-                        BroadcastCommand.BroadcastMessage(p, Component
-                                .translatable("message.noellesroles.bee.entry").withStyle(ChatFormatting.YELLOW));
-                    }
-                });
-            }
-            if (hasArsonist) {
-                all_players.forEach((p) -> {
-                    if (p != null) {
-                        BroadcastCommand.BroadcastMessage(p, Component
-                                .translatable("message.noellesroles.arsonist.entry").withStyle(ChatFormatting.YELLOW));
-                    }
-                });
-            }
-            if (hasCuckoo) {
-                all_players.forEach((p) -> {
-                    if (p != null) {
-                        BroadcastCommand.BroadcastMessage(p, Component
-                                .translatable("message.noellesroles.cuckoo.entry").withStyle(ChatFormatting.YELLOW));
-                    }
-                });
-            }
-            if (hasPelican) {
-                all_players.forEach((p) -> {
-                    if (p != null) {
-                        BroadcastCommand.BroadcastMessage(p, Component
-                                .translatable("message.noellesroles.pelican.entry").withStyle(ChatFormatting.YELLOW));
-                    }
-                });
             }
             if (hasGodfather) {
                 GameUtils.serverAsynTaskLists.add(new ServerTaskInfoClasses.SchedulerTask(20 * 6, () -> {
@@ -2570,52 +2524,134 @@ public class ModEventsRegister {
                     });
                 }));
             }
-            if (hasNianShou && !nianShouFirecrackersDistributedThisGame) {
-                nianShouFirecrackersDistributedThisGame = true;
-                for (var player : all_players) {
-                    // 给每个玩家4个鞭炮
-                    ItemStack firecrackerStack = new ItemStack(TMMItems.FIRECRACKER);
-                    firecrackerStack.set(DataComponents.MAX_STACK_SIZE, 4);
-                    firecrackerStack.setCount(4);
-                    player.getInventory().add(firecrackerStack);
 
-                    // 发送提示消息
-                    BroadcastCommand.BroadcastMessage(player, Component
-                            .translatable("message.noellesroles.nianshou.firecrackers_distributed")
-                            .withStyle(net.minecraft.ChatFormatting.GOLD));
+            Runnable neutralEntryBroadcasts = () -> {
+                SREGameWorldComponent liveGameWorld = SREGameWorldComponent.KEY.get(serverLevel);
+                if (liveGameWorld == null || !liveGameWorld.isRunning()) {
+                    return;
                 }
-            }
-            if (hasCorruptCop) {
-                all_players.forEach((p) -> {
-                    if (p != null) {
-                        BroadcastCommand.BroadcastMessage(p, Component
-                                .translatable("message.noellesroles.corrupt_cop.entry").withStyle(ChatFormatting.YELLOW));
+                final var livePlayers = serverLevel.players();
+                if (fHasRecorder) {
+                    livePlayers.forEach((p) -> {
+                        if (p != null) {
+                            BroadcastCommand.BroadcastMessage(p, Component
+                                    .translatable("message.noellesroles.recorder.entry").withStyle(ChatFormatting.YELLOW));
+                        }
+                    });
+                }
+                if (fHasCandlebearer) {
+                    livePlayers.forEach((p) -> {
+                        if (p != null) {
+                            BroadcastCommand.BroadcastMessage(p, Component
+                                    .translatable("message.noellesroles.candlebearer.entry")
+                                    .withStyle(ChatFormatting.YELLOW));
+                        }
+                    });
+                }
+                if (fHasRaven) {
+                    livePlayers.forEach((p) -> {
+                        if (p != null) {
+                            BroadcastCommand.BroadcastMessage(p, Component
+                                    .translatable("message.noellesroles.raven.entry")
+                                    .withStyle(ChatFormatting.YELLOW));
+                        }
+                    });
+                }
+                if (fHasBee) {
+                    livePlayers.forEach((p) -> {
+                        if (p != null) {
+                            p.playNotifySound(SoundEvents.BEE_LOOP, SoundSource.MASTER, 0.5F, 1.0f);
+                            BroadcastCommand.BroadcastMessage(p, Component
+                                    .translatable("message.noellesroles.bee.entry").withStyle(ChatFormatting.YELLOW));
+                        }
+                    });
+                }
+                if (fHasArsonist) {
+                    livePlayers.forEach((p) -> {
+                        if (p != null) {
+                            BroadcastCommand.BroadcastMessage(p, Component
+                                    .translatable("message.noellesroles.arsonist.entry").withStyle(ChatFormatting.YELLOW));
+                        }
+                    });
+                }
+                if (fHasCuckoo) {
+                    livePlayers.forEach((p) -> {
+                        if (p != null) {
+                            BroadcastCommand.BroadcastMessage(p, Component
+                                    .translatable("message.noellesroles.cuckoo.entry").withStyle(ChatFormatting.YELLOW));
+                        }
+                    });
+                }
+                if (fHasPelican) {
+                    livePlayers.forEach((p) -> {
+                        if (p != null) {
+                            BroadcastCommand.BroadcastMessage(p, Component
+                                    .translatable("message.noellesroles.pelican.entry").withStyle(ChatFormatting.YELLOW));
+                        }
+                    });
+                }
+                if (fHasNianShou && !nianShouFirecrackersDistributedThisGame) {
+                    nianShouFirecrackersDistributedThisGame = true;
+                    for (var player : livePlayers) {
+                        // 给每个玩家4个鞭炮
+                        ItemStack firecrackerStack = new ItemStack(TMMItems.FIRECRACKER);
+                        firecrackerStack.set(DataComponents.MAX_STACK_SIZE, 4);
+                        firecrackerStack.setCount(4);
+                        player.getInventory().add(firecrackerStack);
+
+                        // 发送提示消息
+                        BroadcastCommand.BroadcastMessage(player, Component
+                                .translatable("message.noellesroles.nianshou.firecrackers_distributed")
+                                .withStyle(net.minecraft.ChatFormatting.GOLD));
                     }
-                });
-            }
-            if (hasDualGunner) {
-                all_players.forEach((p) -> {
-                    if (p != null) {
-                        BroadcastCommand.BroadcastMessage(p, Component
-                                .translatable("message.noellesroles.dual_gunner.entry").withStyle(ChatFormatting.YELLOW));
-                    }
-                });
-            }
-            if (hasConvict) {
-                all_players.forEach((p) -> {
-                    if (p != null) {
-                        BroadcastCommand.BroadcastMessage(p, Component
-                                .translatable("message.noellesroles.convict.entry").withStyle(ChatFormatting.YELLOW));
-                    }
-                });
-            }
-            if (hasKidnapper) {
-                all_players.forEach((p) -> {
-                    if (p != null) {
-                        BroadcastCommand.BroadcastMessage(p, Component
-                                .translatable("message.noellesroles.kidnapper.entry").withStyle(ChatFormatting.YELLOW));
-                    }
-                });
+                }
+                if (fHasCorruptCop) {
+                    livePlayers.forEach((p) -> {
+                        if (p != null) {
+                            BroadcastCommand.BroadcastMessage(p, Component
+                                    .translatable("message.noellesroles.corrupt_cop.entry").withStyle(ChatFormatting.YELLOW));
+                        }
+                    });
+                }
+                if (fHasDualGunner) {
+                    livePlayers.forEach((p) -> {
+                        if (p != null) {
+                            BroadcastCommand.BroadcastMessage(p, Component
+                                    .translatable("message.noellesroles.dual_gunner.entry").withStyle(ChatFormatting.YELLOW));
+                        }
+                    });
+                }
+                if (fHasConvict) {
+                    livePlayers.forEach((p) -> {
+                        if (p != null) {
+                            BroadcastCommand.BroadcastMessage(p, Component
+                                    .translatable("message.noellesroles.convict.entry").withStyle(ChatFormatting.YELLOW));
+                        }
+                    });
+                }
+                if (fHasKidnapper) {
+                    livePlayers.forEach((p) -> {
+                        if (p != null) {
+                            BroadcastCommand.BroadcastMessage(p, Component
+                                    .translatable("message.noellesroles.kidnapper.entry").withStyle(ChatFormatting.YELLOW));
+                        }
+                    });
+                }
+            };
+
+            // 轮选模式（含不可见轮选、单选轮选）在选人结束后立即触发 OnGameTrueStarted，此时才刚进入 30s 安全时间；
+            // 因此将中立开局播报延后到安全时间（safeTimeCooldown，默认 30s）结束后再播报，与普通谋杀模式保持一致。
+            var currentGameMode = gameWorldComponent.getGameMode();
+            boolean isRoleRotationMode = currentGameMode instanceof io.wifi.starrailexpress.game.modes.funny.SRERoleRotationGameMode
+                    || currentGameMode instanceof io.wifi.starrailexpress.game.modes.funny.SRERoleRotationSingleSelectGameMode;
+            int neutralBroadcastDelayTicks = isRoleRotationMode
+                    ? Math.max(0, io.wifi.starrailexpress.SREConfig.instance().safeTimeCooldown * 20)
+                    : 0;
+            if (neutralBroadcastDelayTicks > 0) {
+                GameUtils.serverAsynTaskLists.add(
+                        new ServerTaskInfoClasses.SchedulerTask(neutralBroadcastDelayTicks, neutralEntryBroadcasts));
+            } else {
+                neutralEntryBroadcasts.run();
             }
         });
         // 监听玩家死亡事件 - 用于激活复仇者能力、斗士反制、跟踪者免疫和操纵师死亡判定
