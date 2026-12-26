@@ -47,6 +47,7 @@ public class CorruptCopWinChecker {
 
             // 黑警独赢：除坠木/皮革嘎的外只剩黑警自己时直接自定义胜利
             if (alivePlayerCount == 1) {
+                if (org.agmas.noellesroles.game.apocalypse.SeventhSealManager.intercept(serverLevel, WinStatus.CUSTOM)) return WinStatus.NONE;
                 RoleUtils.customWinnerWin(serverLevel, "corrupt_cop", ModRoles.CORRUPT_COP.color());
                 return WinStatus.CUSTOM;
             }

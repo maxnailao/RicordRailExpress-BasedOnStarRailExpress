@@ -26,7 +26,7 @@ import java.util.Map;
 
 public final class ApocalypseWorldRenderer {
     enum Kind { AWAKENING, SLASH, PULSE, DEVOUR, DIGEST, REAP, RAGE, SOULBURN,
-        MOURNING, PRESSURE, WAVE, REVIVE, BREAK, SANCTUARY, SOUL_RING, TRACER, GAVEL, CHAIN_BOLT, CHAIN_BIND }
+        MOURNING, PRESSURE, WAVE, REVIVE, BREAK, SANCTUARY, SOUL_RING, TRACER, GAVEL, CHAIN_BOLT, CHAIN_BIND, SACRIFICE_BOLT, DAWN_PILLAR }
 
     private static final int WHITE = 0xFFF7FDFF;
     private static final int GOLD = 0xFFFFCC68;
@@ -79,7 +79,8 @@ public final class ApocalypseWorldRenderer {
         long time = level.getGameTime();
         hooks.values().removeIf(hook -> time >= hook.start + hook.duration);
         for (HookVisual hook : hooks.values()) ApocalypseParticles.tickHook(level, hook, time - hook.start);
-        if (DualityHud.paused()) effects.replaceAll(e -> e.knight < 4 ? e :
+        if (DualityHud.paused() || SeventhSealVoteHud.locked()) effects.replaceAll(e ->
+                e.knight < 4 || e.kind == Kind.SACRIFICE_BOLT || e.kind == Kind.DAWN_PILLAR ? e :
                 new Effect(e.kind,e.origin,e.start+1,e.duration,e.knight,e.angleOrRadius,e.entityId,e.target));
         effects.removeIf(effect -> time >= effect.start() + effect.duration());
         mists.values().removeIf(zone -> time >= zone.until());
@@ -118,7 +119,7 @@ public final class ApocalypseWorldRenderer {
 
     private static void render(WorldRenderContext context) {
         if (world == null || world != context.world() || context.matrixStack() == null
-                || !DualityHud.previewing() && (SREClient.gameComponent == null || !SREClient.gameComponent.isRunning())
+                || !DualityHud.previewing() && !SeventhSealVoteHud.cinematic() && (SREClient.gameComponent == null || !SREClient.gameComponent.isRunning())
                 || hooks.isEmpty() && effects.isEmpty() && mists.isEmpty() && famineAuras.isEmpty()) return;
         Vec3 camera = context.camera().getPosition();
         PoseStack matrices = context.matrixStack();
@@ -803,6 +804,25 @@ public final class ApocalypseWorldRenderer {
                     m.wall(edge,.18,.32,-.65,.15,0,20,ink,.8f*fade,.4f*fade);
                     for (int i=0;i<3;i++) m.beam(edge,edge.add(polar(.32,-.5,i*2.094f)),cam,.012,ink,fade);
                 }
+            }
+            case DAWN_PILLAR -> {
+                float open = Math.min(1, age/14)*fade;
+                m.wall(Vec3.ZERO,.48,.15,0,17*open,turn,32,0xFFFFCD79,.38f*open,.03f*open);
+                m.beam(Vec3.ZERO,new Vec3(0,18*open,0),cam,.28,0xFFFFF3C6,.86f*open);
+                octagram(m,1.2*open,turn,open);
+            }
+            case SACRIFICE_BOLT -> {
+                float arc = Mth.clamp(1-age/8,0,1);
+                Vec3 prev = Vec3.ZERO;
+                for (int i=1;i<=18;i++) {
+                    Vec3 next = new Vec3(.55*Mth.sin(i*17.1f+(int)age),i*.76,.4*Mth.cos(i*31.7f));
+                    m.beam(prev,next,cam,.19,0xFFFF6A2A,arc);
+                    m.beam(prev,next,cam,.10,0xFF8A111D,arc);
+                    prev=next;
+                    float a = turn+i*1.17f;
+                    m.beam(polar(.40,i*.25,a),polar(.42,i*.25+.14,a+.6f),cam,.065,0xFFFF1138,fade);
+                }
+                m.wall(Vec3.ZERO,.47,.19,0,6,turn,24,0xFFCA122B,.43f*fade,0);
             }
             case CHAIN_BOLT -> {
                 bolt(m,cam,new Vec3(3,6,-1),Vec3.ZERO,(int)age/2,fade);

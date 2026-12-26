@@ -5,6 +5,14 @@
   "compatibilityLevel": "JAVA_21",
   "plugin": "org.agmas.noellesroles.client.NRMixinPlugin",
   "mixins": [
+    "game.SeventhWorldMixin",
+    "game.SeventhPlayerMixin",
+    "game.SeventhInputMixin",
+    "game.SeventhResultMixin",
+    "game.SeventhCustomMixin",
+    "game.SeventhExecutionMixin",
+    "game.SeventhCooldownMixin",
+    "game.SeventhOutcomeMixin",
     "roles.ma_chen_xu.GhostArtInventoryMixin",
     "roles.ma_chen_xu.GhostArtContainerMixin",
     "roles.ma_chen_xu.GhostArtDropMixin",
@@ -120,6 +128,10 @@
     "defaultRequire": 1
   },
   "client": [
+    "client.SeventhFovMixin",
+    "client.SeventhMotionMixin",
+    "client.SeventhClickMixin",
+    "client.SeventhSoundMixin",
     "client.LocalPlayerSoundBlockMixin",
     "client.EmbalmerPalettePlayerRenderMixin",
     "client.RouletteCameraMixin",

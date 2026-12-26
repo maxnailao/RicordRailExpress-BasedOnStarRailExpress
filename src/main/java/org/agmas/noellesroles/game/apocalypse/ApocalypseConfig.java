@@ -8,6 +8,8 @@ public final class ApocalypseConfig {
     public int act2FallbackAwakenings = 3;
     public float act2HostWeightBoost = 2.5F;
     public boolean act2AmbientOmenEnabled = true;
+    public boolean seventhSealAllowChangeVote = false;
+    public boolean seventhSealTitlesEnabled = true;
     public int seventhSealBufferSeconds = 20;
     public int seventhSealRecoverySeconds = 180;
 

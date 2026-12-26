@@ -49,6 +49,11 @@ public final class ApocalypseChronicleSavedData extends SavedData {
     }
 
     void beginRound(ServerLevel level) {
+        if (seventhSealReady()) onSixSeals(level);
+        else if (pendingSeventhSeal && currentAct == ACT_3_SEVENTH_SEAL
+                && io.wifi.starrailexpress.cca.SREGameWorldComponent.KEY.get(level).getGameMode()
+                        instanceof io.wifi.starrailexpress.game.modes.SREMurderGameMode)
+            SeventhSealManager.recover(level);
         roundIndex++;
         setDirty();
         if (currentAct == ACT_2_DUALITY) {
@@ -77,11 +82,8 @@ public final class ApocalypseChronicleSavedData extends SavedData {
         return true;
     }
 
-    // 第七印的同局缓冲从此处接管。
     private void onSixSeals(ServerLevel level) {
-        ApocalypseManager.broadcast(level, ApocalypseManager.message("complete"),
-                net.minecraft.sounds.SoundEvents.BELL_BLOCK, 0.5F);
-        org.agmas.noellesroles.utils.ReplayEventLog.record("message.noellesroles.apocalypse.complete");
+        if (beginSeventhSeal(level)) SeventhSealManager.loosen(level);
     }
 
     private void evaluate(ServerLevel level) {
@@ -120,6 +122,7 @@ public final class ApocalypseChronicleSavedData extends SavedData {
 
     void changeAct(ServerLevel level, Act next) {
         if (next == currentAct) return;
+        if (currentAct == ACT_3_SEVENTH_SEAL) SeventhSealManager.clear(level);
         boolean transition = currentAct == ACT_1_HORSEMEN && next == ACT_2_DUALITY;
         currentAct = next;
         actAwakeningCount = 0;
@@ -127,6 +130,25 @@ public final class ApocalypseChronicleSavedData extends SavedData {
         ApocalypseManager.onActChanged(level);
         sync(level);
         if (transition) announce(level, Event.TRANSITION, "transition");
+    }
+
+    private final Map<UUID, Set<String>> pendingTitles = new HashMap<>();
+
+    void reward(UUID id, String title) {
+        pendingTitles.computeIfAbsent(id, ignored -> new HashSet<>()).add(title);
+        setDirty();
+    }
+
+    void deliver(ServerPlayer player) {
+        var titles = pendingTitles.get(player.getUUID());
+        if (titles == null) return;
+        var component = io.wifi.starrailexpress.content.title.TitlePlayerComponent.KEY.get(player);
+        for (var id : titles) {
+            if (component.grant(id)) player.sendSystemMessage(message("seventh.reward",
+                    message("seventh.title." + id)));
+        }
+        pendingTitles.remove(player.getUUID());
+        setDirty();
     }
 
     public void finishCycle(ServerLevel level, Era era) {
@@ -139,6 +161,7 @@ public final class ApocalypseChronicleSavedData extends SavedData {
     }
 
     void reset(ServerLevel level) {
+        SeventhSealManager.clear(level);
         history.clear();
         cycleNumber = 1;
         restart(level);
@@ -193,7 +216,13 @@ public final class ApocalypseChronicleSavedData extends SavedData {
 
     @Override
     public CompoundTag save(CompoundTag tag, HolderLookup.Provider provider) {
-        return encode(tag);
+        // 仅磁盘快照携带崩服补开标记，在线同步不暴露待发奖励。
+        encode(tag);
+        if (currentAct == ACT_3_SEVENTH_SEAL) tag.putBoolean("pendingSeventhSeal", true);
+        CompoundTag rewards = new CompoundTag();
+        pendingTitles.forEach((id, titles) -> rewards.putString(id.toString(), String.join(",", titles)));
+        tag.put("pendingTitles", rewards);
+        return tag;
     }
 
     private CompoundTag encode(CompoundTag tag) {
@@ -219,6 +248,10 @@ public final class ApocalypseChronicleSavedData extends SavedData {
 
     public static ApocalypseChronicleSavedData decode(CompoundTag tag) {
         var data = new ApocalypseChronicleSavedData();
+        var rewards = tag.getCompound("pendingTitles");
+        for (var id : rewards.getAllKeys()) {
+            data.pendingTitles.put(UUID.fromString(id), new HashSet<>(Arrays.asList(rewards.getString(id).split(","))));
+        }
         data.cycleNumber = Math.max(1, tag.getInt("cycleNumber"));
         data.currentAct = Act.valueOf(tag.getString("currentAct"));
         data.roundIndex = tag.getInt("roundIndex");

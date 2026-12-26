@@ -16,7 +16,7 @@ public record ApocalypseChronicleSyncPayload(Event event, CompoundTag snapshot) 
     public static final StreamCodec<FriendlyByteBuf, ApocalypseChronicleSyncPayload> CODEC =
             StreamCodec.ofMember(ApocalypseChronicleSyncPayload::write, ApocalypseChronicleSyncPayload::read);
 
-    public enum Event { SYNC, TRANSITION, CYCLE, OMEN, CLEAR, DUALITY }
+    public enum Event { SYNC, TRANSITION, CYCLE, OMEN, CLEAR, DUALITY, SILENCE, DAWN, ASHES }
 
     private void write(FriendlyByteBuf buf) {
         buf.writeEnum(event);

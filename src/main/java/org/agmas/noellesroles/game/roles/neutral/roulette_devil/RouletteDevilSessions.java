@@ -179,7 +179,7 @@ public final class RouletteDevilSessions {
             }
             keepSanHigh(other);
             // 会议期间对局暂停：不推进相位、不判定入场，也不在会议里把玩家送回列车。
-            if (meeting) { pause(s); continue; }
+            if (meeting || org.agmas.noellesroles.game.apocalypse.SeventhSealManager.frozen(demon.level())) { pause(s); continue; }
             if (s.paused) resume(s);
             if (!s.entered && s.room.level.getGameTime() >= s.enterAt) {
                 try {

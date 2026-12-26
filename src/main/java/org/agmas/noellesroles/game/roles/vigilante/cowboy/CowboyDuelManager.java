@@ -1323,6 +1323,7 @@ public final class CowboyDuelManager {
     }
 
     private static void tickAll(MinecraftServer server) {
+        if (server.getAllLevels().iterator().hasNext() && org.agmas.noellesroles.game.apocalypse.SeventhSealManager.anyFrozen(server)) return;
         for (ServerPlayer player : server.getPlayerList().getPlayers()) {
             CowboyPlayerComponent comp = CowboyPlayerComponent.KEY.maybeGet(player).orElse(null);
             if (comp != null && (comp.duelCooldownTicks > 0 || comp.cigarCooldownTicks > 0)) {

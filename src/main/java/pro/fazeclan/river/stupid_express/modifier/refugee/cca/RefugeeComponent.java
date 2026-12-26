@@ -497,7 +497,7 @@ public class RefugeeComponent implements AutoSyncedComponent, ServerTickingCompo
      */
     private void restorePlayerAfterLooseEnd(ServerPlayer player, SREGameWorldComponent gameWorldComponent,
             WorldModifierComponent worldModifierComponent, HashMap<UUID, PlayerBodyEntity> bodies) {
-        if (SackGhostItems.isFinalDeath(player)) return;
+        if (SackGhostItems.isFinalDeath(player) || org.agmas.noellesroles.game.apocalypse.SeventhSealManager.ashen(player.level(), player.getUUID())) return;
         var ppc = SREPlayerPsychoComponent.KEY.get(player);
         if (ppc.psychoTicks > 0) {
             ppc.stopPsychoAndRefreshPsychoCount(false);
@@ -564,6 +564,18 @@ public class RefugeeComponent implements AutoSyncedComponent, ServerTickingCompo
      */
     public void onLooseEndDeath(Player who, ResourceLocation deathReason) {
         if (!(who instanceof ServerPlayer sp)) {
+            return;
+        }
+        if (org.agmas.noellesroles.game.apocalypse.SeventhSealManager.BETRAYED.equals(deathReason)) {
+            pendingRevivals.removeIf(r -> r.uuid.equals(who.getUUID()));
+            removePlayerSnapshot(who.getUUID());
+            if (isAnyRevivals && !hasOtherLooseEndAlive(who)) {
+                reset();
+                gameWorldComponent(sp.serverLevel()).enableSkillsAndSync();
+                for (var viewer : sp.serverLevel().players()) {
+                    ServerPlayNetworking.send(viewer, new RemoveStatusBarPayload("loose_end"));
+                }
+            }
             return;
         }
         // 先清空亡命徒背包：回溯以玩家快照 + 区域快照为准，死亡时掉到地上的散件

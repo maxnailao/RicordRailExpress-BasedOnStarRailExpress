@@ -228,7 +228,8 @@ public final class DualityCombat {
     }
 
     private static boolean ash(PlayerBodyEntity body) {
-        return body.getTags().contains("seventh_seal_ash");
+        return body.getTags().contains("seventh_seal_ash")
+                || SeventhSealManager.ashen(body.level(), body.getPlayerUuid());
     }
 
     static PlayerBodyEntity aimedBody(ServerPlayer player) {
@@ -261,7 +262,11 @@ public final class DualityCombat {
             return true;
         }
         var shop = SREPlayerShopComponent.KEY.get(p);
-        if (s.reviveCd > 0 || s.reviveCount >= c.reviveLimit || shop.balance < c.reviveCost || ash(body)
+        if (ash(body)) {
+            p.displayClientMessage(message("seventh.ash"), true);
+            return false;
+        }
+        if (s.reviveCd > 0 || s.reviveCount >= c.reviveLimit || shop.balance < c.reviveCost
                 || !canRevive(p, body)) return false;
         shop.spendCoins(c.reviveCost, MoneyFlow.ExpenseType.SKILL);
         s.origin = p.position();
@@ -415,9 +420,10 @@ public final class DualityCombat {
         if (s.silence > 0 && --s.silence == 0)
             fx(p, "release", p.position(), 1, p.getId());
         if (s.sight > 0) s.sight--;
-        if (s.gunCd > 0) s.gunCd--;
-        if (s.reviveCd > 0) s.reviveCd--;
-        if (s.sanctuaryCd > 0) s.sanctuaryCd--;
+        int step = SeventhSealManager.cooldownStep(p.level());
+        s.gunCd = Math.max(0, s.gunCd - step);
+        s.reviveCd = Math.max(0, s.reviveCd - step);
+        s.sanctuaryCd = Math.max(0, s.sanctuaryCd - step);
         if (s.corpse != null) revive(p, s, r);
         if (alive(p) && RoleUtils.getPlayerRole(p) == Knight.JUDGEMENT.role()) nightVision(p);
         if (s.strike == null || --s.delay > 0) return;

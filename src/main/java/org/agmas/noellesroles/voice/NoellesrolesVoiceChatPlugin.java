@@ -62,6 +62,8 @@ public class NoellesrolesVoiceChatPlugin implements VoicechatPlugin {
     if (!(receiverConnection.getPlayer().getPlayer() instanceof Player receiverPlayer))
       return false;
 
+    var speakers = org.agmas.noellesroles.game.apocalypse.SeventhSealManager.speakers();
+    if (speakers.contains(senderPlayer.getUUID()) && speakers.contains(receiverPlayer.getUUID())) return false;
     // 鹈鹕语音隔离：被吞噬的玩家只能与鹈鹕和肚子里的其他玩家语音
     if (PelicanManager.shouldCancelVoice(senderPlayer.getUUID(), receiverPlayer.getUUID())) {
       return true;
@@ -179,6 +181,17 @@ public class NoellesrolesVoiceChatPlugin implements VoicechatPlugin {
       if (vcplayer != null) {
         var vctplayer = vcplayer.getPlayer();
         if (vctplayer instanceof ServerPlayer player) {
+            var voters = org.agmas.noellesroles.game.apocalypse.SeventhSealManager.speakers();
+            if (voters.contains(player.getUUID())) {
+              event.cancel();
+              var packet = event.getPacket().staticSoundPacketBuilder().build();
+              for (UUID id : voters) {
+                if (id.equals(player.getUUID())) continue;
+                var listener = api.getConnectionOf(id);
+                if (listener != null && listener.isConnected()) api.sendStaticSoundPacketTo(listener, packet);
+              }
+              return;
+            }
             // 沉默语音只依赖玩家本身，必须排在一刀切转发之前，否则会出现“先转发再静音”的绕过。
             if (player.hasEffect(ModEffects.VOICE_SILENCE)) {
               event.cancel();

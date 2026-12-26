@@ -68,6 +68,7 @@ public class TrainVoicePlugin implements VoicechatPlugin {
         registration.registerEvent(de.maxhenkel.voicechat.api.events.MicrophonePacketEvent.class, event -> {
             VoicechatConnection sender = event.getSenderConnection();
             if (sender != null && sender.getPlayer() != null
+                    && !org.agmas.noellesroles.game.apocalypse.SeventhSealManager.speakers().contains(sender.getPlayer().getUuid())
                     && net.exmo.sre.meeting.MeetingManager.isVoiceMuted(sender.getPlayer().getUuid())) {
                 event.cancel();
             }

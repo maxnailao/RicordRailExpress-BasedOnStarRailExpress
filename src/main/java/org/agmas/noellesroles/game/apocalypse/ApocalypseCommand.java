@@ -53,9 +53,11 @@ final class ApocalypseCommand {
                 }));
             }
             var preview = Commands.literal("preview");
-            for (Event event : new Event[]{Event.TRANSITION, Event.CYCLE, Event.OMEN}) {
+            for (Event event : new Event[]{Event.TRANSITION, Event.CYCLE, Event.OMEN, Event.SILENCE, Event.DAWN, Event.ASHES}) {
                 preview.then(Commands.literal(event.name().toLowerCase(Locale.ROOT)).executes(c -> {
                     ApocalypseChronicleSyncPayload.effect(event).send(c.getSource().getPlayerOrException());
+                    if (event.ordinal() >= Event.SILENCE.ordinal()) c.getSource().sendSuccess(
+                            () -> ApocalypseManager.message("seventh.preview." + event.name().toLowerCase(Locale.ROOT)), false);
                     return 1;
                 }));
             }
@@ -77,6 +79,11 @@ final class ApocalypseCommand {
             }
             dispatcher.register(Commands.literal("sre:apocalypse").requires(source -> source.hasPermission(2))
                     .then(Commands.literal("chronicle").executes(c -> summary(c.getSource())))
+                    .then(Commands.literal("seventh_seal").executes(c -> {
+                        if (SeventhSealManager.force(c.getSource().getLevel())) return 1;
+                        c.getSource().sendFailure(ApocalypseManager.message("seventh.unavailable"));
+                        return 0;
+                    }))
                     .then(trumpet).then(act).then(inscribe).then(preview)
                     .then(Commands.literal("cycle").then(Commands.literal("reset").executes(c -> {
                         var level = c.getSource().getLevel();

@@ -24,6 +24,7 @@ public final class BloodJudgeRole extends ApocalypseKnightRole implements Custom
                 return status == WinStatus.KILLERS || status == WinStatus.PASSENGERS
                         ? WinStatus.NONE : WinStatus.NOT_MODIFY;
         }
+        if (SeventhSealManager.intercept(player.serverLevel(), WinStatus.CUSTOM)) return WinStatus.NONE;
         RoleUtils.customWinnerWin(player.serverLevel(), identifier().getPath(), color());
         return WinStatus.CUSTOM;
     }

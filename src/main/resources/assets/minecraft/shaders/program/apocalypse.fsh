@@ -171,8 +171,24 @@ void main() {
         float floorLight = 1.0 - (0.30 + 0.15 * border);
         color = max(scene * floorLight, color * (1.0 - DimAmount * (1.0 - floorLight)));
     } else if (ActMode == 2.0) {
-        color = mix(base.rgb, vec3(dot(base.rgb, vec3(0.2126, 0.7152, 0.0722))), SilenceAmount);
-        color *= 1.0 - CrackAmount * rim;
+        color = mix(base.rgb, vec3(dot(base.rgb, vec3(0.2126, 0.7152, 0.0722))), 0.60 * SilenceAmount);
+        if (CrackAmount > 0.0) {
+            float a = atan(delta.y, delta.x + 0.00001);
+            float vein = abs(sin(5.0*a + 0.23*sin(44.0*distCenter) + 0.1*sin(100.0*distCenter)));
+            float split = (1.0-smoothstep(0.0,0.013,vein*distCenter))
+                        * (1.0-smoothstep(CrackAmount,CrackAmount+0.04,radial));
+            color = mix(color, vec3(0.54,0.067,0.114), split*CrackAmount);
+            color *= 1.0-0.42*rim*CrackAmount;
+        }
+    } else if (ActMode == 3.0) {
+        float warm = 1.0 - SilenceAmount;
+        vec3 pearl = vec3(1.0,0.95,0.83) + 0.07*cos(vec3(0.0,2.1,4.2)+Time+radial*8.0);
+        color = mix(base.rgb, vec3(dot(base.rgb,vec3(0.2126,0.7152,0.0722))), SilenceAmount*0.60);
+        color = mix(color,pearl,warm*(0.11+0.22*edge));
+    } else if (ActMode == 4.0) {
+        float border = smoothstep(0.67,1.0,2.0*max(abs(uv.x-0.5),abs(uv.y-0.5)));
+        color = mix(base.rgb, vec3(0.18,0.035,0.045), border*0.56);
+        color += vec3(1.0,0.32,0.09)*border*border*(0.08+0.04*sin(Time*2.0+uv.x*19.0));
     }
     fragColor = vec4(clamp(color, 0.0, 1.0), 1.0);
 }

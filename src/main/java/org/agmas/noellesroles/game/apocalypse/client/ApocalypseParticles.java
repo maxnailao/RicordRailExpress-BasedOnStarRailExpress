@@ -169,15 +169,15 @@ final class ApocalypseParticles {
         });
 
         ClientTickEvents.END_CLIENT_TICK.register(client -> {
-            DualityHud.tick(client);
-            if (!DualityHud.previewing() && (SREClient.gameComponent == null || !SREClient.gameComponent.isRunning())) {
+            if (!SeventhSealVoteHud.locked()) DualityHud.tick(client);
+            if (!DualityHud.previewing() && !SeventhSealVoteHud.cinematic() && (SREClient.gameComponent == null || !SREClient.gameComponent.isRunning())) {
                 useLevel(null);
                 return;
             }
             useLevel(client.level);
             if (client.level != null && !client.isPaused()) {
                 ApocalypseWorldRenderer.tick(client.level);
-                tick(client.level);
+                if (!SeventhSealVoteHud.cinematic()) tick(client.level);
             }
         });
     }

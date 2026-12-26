@@ -14,6 +14,7 @@ public final class BlackKnightRole extends ApocalypseKnightRole implements Custo
     @Override
     public WinStatus checkWin(ServerPlayer player, WinStatus status) {
         if (ApocalypseManager.blackVictory(player)) {
+            if (SeventhSealManager.intercept(player.serverLevel(), WinStatus.CUSTOM)) return WinStatus.NONE;
             RoleUtils.customWinnerWin(player.serverLevel(), identifier().getPath(), color());
             return WinStatus.CUSTOM;
         }

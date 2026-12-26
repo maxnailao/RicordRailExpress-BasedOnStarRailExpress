@@ -215,6 +215,7 @@ public final class ApocalypseManager {
     private ApocalypseManager() {}
 
     public static void register() {
+        SeventhSealManager.register();
         ApocalypseSyncPayload.register();
         ApocalypseCommand.register();
         RoleSkill.register(Knight.SOUL.role(), skill("soul", DualityCombat::soul).noCastCCA(true).showOnHud(false).build());
@@ -245,6 +246,7 @@ public final class ApocalypseManager {
             if (!(victim instanceof ServerPlayer player)) return;
             clearSeals(player);
             if (body == null) return;
+            if (SeventhSealManager.BETRAYED.equals(reason)) body.addTag("seventh_seal_ash");
             var corpse = body.getComponent().getCorpseInventory();
             boolean changed = false;
             for (int slot = 0; slot < corpse.getContainerSize(); slot++) {
@@ -263,6 +265,7 @@ public final class ApocalypseManager {
                         case NONE, NOT_MODIFY, NO_PLAYER -> false;
                         default -> true;
                     };
+            SeventhSealManager.end(level, settled);
             clear(level);
             ApocalypseChronicleSyncPayload.effect(Event.CLEAR).broadcast(level);
             var data = ApocalypseChronicleSavedData.get(level);
@@ -411,7 +414,7 @@ public final class ApocalypseManager {
     // 世界末尾才顺延会让只剩一刻的护盾先被组件清除。
     private static void tickShieldPause(ServerLevel level) {
         Round round = ROUNDS.get(level);
-        if (round == null || !running(level)) return;
+        if (round == null || !running(level) || SeventhSealManager.frozen(level)) return;
         boolean paused = paused(level);
         boolean syncPause = paused != round.lastPaused || level.getGameTime() % 20 == 0;
         if (!paused && !round.lastPaused) return;
@@ -434,6 +437,7 @@ public final class ApocalypseManager {
     }
 
     private static void tick(ServerLevel level) {
+        if (SeventhSealManager.frozen(level)) return;
         if (!running(level)) return;
         Round round = ROUNDS.get(level);
         if (round == null) return;
@@ -476,7 +480,8 @@ public final class ApocalypseManager {
             // 先推进旧冷却，避免本 tick 刚命中或收链就少算一帧。
             for (ServerPlayer knight : knights) {
                 Progress progress = round.progress.get(knight.getUUID());
-                if (progress != null && progress.hookCooldown > 0) progress.hookCooldown--;
+                if (progress != null && progress.hookCooldown > 0) progress.hookCooldown = Math.max(0,
+                        progress.hookCooldown - SeventhSealManager.cooldownStep(level));
             }
             round.combat.tick(level, round, alive);
         }
@@ -506,7 +511,8 @@ public final class ApocalypseManager {
             }
             if (knight != null && !paused && playerAlive) {
                 if (progress.exposure > 0) progress.exposure--;
-                if (progress.bountyCooldown > 0) progress.bountyCooldown--;
+                if (progress.bountyCooldown > 0) progress.bountyCooldown = Math.max(0,
+                        progress.bountyCooldown - SeventhSealManager.cooldownStep(level));
                 round.combat.tickKnight(player, knight, progress, round);
             }
             viewers.add(new StatusViewer(player, playerAlive, knight, host, progress, previous));

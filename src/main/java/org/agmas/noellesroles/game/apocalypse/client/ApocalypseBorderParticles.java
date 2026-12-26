@@ -96,7 +96,8 @@ final class ApocalypseBorderParticles {
 
     static void render(GuiGraphics graphics, Minecraft client, int revealedMask, float ambientOpacity,
                        int statusHudBottom, int skillHudTop) {
-        if (DualityHud.active()) {
+        if (SeventhSealVoteHud.battle()) return;
+        if (DualityHud.active() || SeventhSealVoteHud.buffer() > 0) {
             dualBorder(graphics, DualityHud.mask(), DualityHud.number());
             return;
         }
@@ -168,6 +169,10 @@ final class ApocalypseBorderParticles {
     /**
      * Pure linear-gradient silk rim backing + 4-corner convergence glow (100% noise-free, zero jitter).
      */
+    static void embers(GuiGraphics g) {
+        dualBorder(g, 0, 0);
+    }
+
     private static void dualBorder(GuiGraphics g, int mask, int n) {
         int w = g.guiWidth(), h = g.guiHeight();
         long now = Util.getMillis();
@@ -176,7 +181,16 @@ final class ApocalypseBorderParticles {
             float t = (now+i*907L)%3000/3000f;
             float u = (i*73%101)/101f;
             int alpha = Math.round(160*Mth.sin(t*Mth.PI))<<24;
-            if (i%3==0 && (mask&16)!=0) {
+            if (SeventhSealVoteHud.battle() || i < count * SeventhSealVoteHud.buffer()) {
+                int rgb = SeventhSealVoteHud.battle() ? (i%3==0 ? 0x8A111D : 0xFF6A2A)
+                        : SeventhSealVoteHud.rainbow(u) & 0xFFFFFF;
+                float x = w*u + 5*Mth.sin(t*6+i), y = h-65*t;
+                if (i%3==0) {
+                    x = (i%2==0 ? 0 : w)+(i%2==0 ? 1 : -1)*14*t;
+                    y = (h+60)*u-60*t;
+                }
+                ApocalypseCinematic.diamond(g,x,y,1.1f,t*4,alpha|rgb);
+            } else if (i%3==0 && (mask&16)!=0) {
                 float x = u*w+5*Mth.sin(t*7), y = h-42*t;
                 ApocalypseCinematic.line(g,x,y,x+3,y-5,1,alpha|0xF4C860);
                 ApocalypseCinematic.line(g,x,y,x+4,y-3,1,alpha|0xFFE3A3);

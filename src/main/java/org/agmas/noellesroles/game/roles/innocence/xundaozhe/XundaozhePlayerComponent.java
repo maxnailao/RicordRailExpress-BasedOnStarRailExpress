@@ -193,6 +193,10 @@ public class XundaozhePlayerComponent implements RoleComponent, ServerTickingCom
 
         // 获取尸体对应的玩家
         UUID targetUuid = body.getPlayerUuid();
+        if (body.getTags().contains("seventh_seal_ash") || org.agmas.noellesroles.game.apocalypse.SeventhSealManager.ashen(serverPlayer.level(), targetUuid)) {
+            serverPlayer.displayClientMessage(Component.translatable("message.noellesroles.apocalypse.seventh.ash"), true);
+            return false;
+        }
         if (targetUuid == null) {
             return false;
         }
@@ -259,6 +263,10 @@ public class XundaozhePlayerComponent implements RoleComponent, ServerTickingCom
         if (revivalTarget == null) return;
 
         ServerLevel serverLevel = martyr.serverLevel();
+        if (org.agmas.noellesroles.game.apocalypse.SeventhSealManager.ashen(serverLevel, revivalTarget)) {
+            cancelRevival("message.noellesroles.apocalypse.seventh.ash");
+            return;
+        }
         ServerPlayer targetPlayer = (ServerPlayer) serverLevel.getPlayerByUUID(revivalTarget);
 
         if (targetPlayer == null) {

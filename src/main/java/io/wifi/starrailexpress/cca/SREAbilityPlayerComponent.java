@@ -337,6 +337,7 @@ public class SREAbilityPlayerComponent
 
     @Override
     public void serverTick() {
+        int step = org.agmas.noellesroles.game.apocalypse.SeventhSealManager.cooldownStep(player.level());
         boolean unifiedStateChanged = false;
         // 不要每 tick 同步：客户端在 clientTick() 里会自行递减冷却/持续时间，
         // 这里只需"每秒一次"（20 tick）对齐，以及在冷却归零时补一次，
@@ -344,7 +345,7 @@ public class SREAbilityPlayerComponent
         // 属纯浪费且会放大服务器 CPU 与 GC 压力。
         boolean shouldSync = false;
         if (this.cooldown > 0) {
-            this.cooldown--;
+            this.cooldown = Math.max(0, this.cooldown - step);
 
             if (this.cooldown % 20 == 0 || this.cooldown == 0) {
                 shouldSync = true;
@@ -360,7 +361,7 @@ public class SREAbilityPlayerComponent
         if (!skillStates.isEmpty()) {
             for (SkillState state : skillStates.values()) {
                 if (state.cooldown > 0) {
-                    state.cooldown--;
+                    state.cooldown = Math.max(0, state.cooldown - step);
                     unifiedStateChanged = true;
                 }
             }

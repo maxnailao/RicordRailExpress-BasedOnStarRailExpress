@@ -246,7 +246,8 @@ public final class MomentManager {
      */
     public static boolean isPaused(ServerLevel level, MomentType type) {
         State state = STATES.get(level);
-        return state != null && state.desperado && type != MomentType.DESPERADO;
+        return org.agmas.noellesroles.game.apocalypse.SeventhSealManager.frozen(level)
+                || state != null && state.desperado && type != MomentType.DESPERADO;
     }
 
     // ==================== 进度记录（内存、暂停感知、开销 O(活动时刻数)） ====================
@@ -268,6 +269,7 @@ public final class MomentManager {
 
     /** 每 world tick 推进活动时刻进度；亡命徒期间的其它时刻不推进（即暂停）。 */
     public static void tick(ServerLevel level) {
+        if (org.agmas.noellesroles.game.apocalypse.SeventhSealManager.frozen(level)) return;
         State state = STATES.get(level);
         if (state == null || state.order.isEmpty() || SREGameTimeComponent.KEY.get(level).isTimeFrozen()) {
             return;
@@ -314,6 +316,11 @@ public final class MomentManager {
         }
         state.currentMusic = resolved;
         broadcastMusic(level, resolved);
+    }
+
+    public static void silence(ServerLevel level, boolean muted) {
+        State state = STATES.get(level);
+        if (state != null) broadcastMusic(level, muted ? null : state.currentMusic);
     }
 
     private static void broadcastMusic(ServerLevel level, MomentType type) {

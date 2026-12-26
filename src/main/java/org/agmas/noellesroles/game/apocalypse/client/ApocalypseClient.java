@@ -129,7 +129,7 @@ public final class ApocalypseClient {
             ambient = Mth.lerp(0.18F, ambient, target);
             if (Math.abs(target - ambient) < 0.001F) ambient = target;
             if (cinematic != null && cinematic.elapsed() >= ApocalypseCinematic.DURATION_MS) cinematic = null;
-            if (snapshot != null && !snapshot.bountyPaused() && !client.isPaused()) {
+            if (snapshot != null && !snapshot.bountyPaused() && !client.isPaused() && !SeventhSealVoteHud.locked()) {
                 if (bountyCooldown > 0) bountyCooldown--;
                 if (paleHookCooldown > 0) paleHookCooldown--;
                 if (bountyRemaining > 0) bountyRemaining--;
@@ -301,7 +301,7 @@ public final class ApocalypseClient {
     }
 
     public static boolean wantsPostShader() {
-        if (DualityHud.active() || ChronicleClient.omenStrength() > 0) return true;
+        if (SeventhSealVoteHud.mode() != 0 || DualityHud.active() || ChronicleClient.omenStrength() > 0) return true;
         Minecraft client = Minecraft.getInstance();
         return client.level != null && client.level == syncedLevel && client.player != null
                 && SREClient.gameComponent != null && SREClient.gameComponent.isRunning()
@@ -602,6 +602,7 @@ public final class ApocalypseClient {
     }
 
     private static void render(GuiGraphics graphics) {
+        if (SeventhSealVoteHud.cinematic()) return;
         Minecraft client = Minecraft.getInstance();
         int bottomRightY = bottomRightAnchorY(graphics, client);
         ApocalypseSyncPayload state = snapshot;

@@ -29,7 +29,7 @@ public record PlayerStatsBeforeRefugee(Vec3 pos, int money, ListTag inventory, V
     // 期间死亡的其它玩家会复活，玩家物品栏、金币、位置重置到亡命徒复活的时刻
     public static void RegisterDeathEvent() {
         (OnPlayerDeath.EVENT).register((victim, deathReason) -> {
-            if (PelicanManager.isDigested(victim)) {
+            if (org.agmas.noellesroles.game.apocalypse.SeventhSealManager.BETRAYED.equals(deathReason) || PelicanManager.isDigested(victim)) {
                 return;
             }
             var level = victim.level();

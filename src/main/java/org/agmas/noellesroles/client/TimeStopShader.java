@@ -10,6 +10,7 @@ import net.minecraft.util.Mth;
 import net.minecraft.world.effect.MobEffectInstance;
 import org.agmas.noellesroles.game.apocalypse.client.ApocalypseClient;
 import org.agmas.noellesroles.game.apocalypse.client.DualityHud;
+import org.agmas.noellesroles.game.apocalypse.client.SeventhSealVoteHud;
 import org.agmas.noellesroles.init.ModEffects;
 import org.agmas.noellesroles.role.ModRoles;
 
@@ -409,7 +410,7 @@ public class TimeStopShader {
         float wPale = ApocalypseClient.knightWeight(3, partialTick);
         float sealPower = wWhite + wRed + wBlack + wPale;
         float omen = org.agmas.noellesroles.game.apocalypse.client.ChronicleClient.omenStrength();
-        effect.safeGetUniform("ActMode").set(omen > 0 || DualityHud.active() ? 1F : 0F);
+        effect.safeGetUniform("ActMode").set(SeventhSealVoteHud.mode() > 0 ? SeventhSealVoteHud.mode() : omen > 0 || DualityHud.active() ? 1F : 0F);
         effect.safeGetUniform("ActTwoWeights").set(Math.max(omen,DualityHud.weight(16)),Math.max(omen,DualityHud.weight(32)));
         effect.safeGetUniform("TrumpetColor").set(DualityHud.color(16),DualityHud.color(8),DualityHud.color(0));
         effect.safeGetUniform("TrumpetStrength").set(DualityHud.strength());
@@ -417,8 +418,8 @@ public class TimeStopShader {
         effect.safeGetUniform("SanctuaryInside").set(DualityHud.warmth());
         effect.safeGetUniform("DimAmount").set(DualityHud.dim());
         effect.safeGetUniform("AshCurl").set(DualityHud.burn());
-        effect.safeGetUniform("SilenceAmount").set(0F);
-        effect.safeGetUniform("CrackAmount").set(0F);
+        effect.safeGetUniform("SilenceAmount").set(SeventhSealVoteHud.silence());
+        effect.safeGetUniform("CrackAmount").set(SeventhSealVoteHud.crack());
         effect.safeGetUniform("AmbientStrength").set(ApocalypseClient.ambientStrength(partialTick));
         effect.safeGetUniform("ShockProgress").set(progress < 1F ? progress : 0F);
         effect.safeGetUniform("ShockStrength").set(decay * decay);

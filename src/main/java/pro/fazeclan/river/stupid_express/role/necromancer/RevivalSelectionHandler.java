@@ -95,6 +95,10 @@ public class RevivalSelectionHandler {
                 return InteractionResult.PASS;
             }
 
+            if (org.agmas.noellesroles.game.apocalypse.SeventhSealManager.ashen(serverLevel, revived.getUUID())) {
+                player.displayClientMessage(Component.translatable("message.noellesroles.apocalypse.seventh.ash"), true);
+                return InteractionResult.FAIL;
+            }
             if (!revived.isSpectator()) {
                 return InteractionResult.PASS;
             }
@@ -189,6 +193,10 @@ public class RevivalSelectionHandler {
                 return InteractionResult.PASS;
             }
 
+            if (org.agmas.noellesroles.game.apocalypse.SeventhSealManager.ashen(serverLevel, revived.getUUID())) {
+                player.displayClientMessage(Component.translatable("message.noellesroles.apocalypse.seventh.ash"), true);
+                return InteractionResult.FAIL;
+            }
             if (!revived.isSpectator()) {
                 return InteractionResult.PASS;
             }

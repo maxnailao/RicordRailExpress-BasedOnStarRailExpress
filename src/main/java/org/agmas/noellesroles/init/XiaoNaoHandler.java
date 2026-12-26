@@ -28,6 +28,7 @@ public class XiaoNaoHandler {
         TeamKillViolationHandler.registerEvent();
         CorruptionTracker.register();
         OnTeammateKilledTeammate.EVENT.register((victim, killer, isInnocent, deathReason) -> {
+            if (org.agmas.noellesroles.game.apocalypse.SeventhSealManager.BETRAYED.equals(deathReason)) return;
             if (GameUtils.isPlayerAliveAndSurvival(killer)) {
                 if (isInnocent) {
                     // 千面人伪装成其他职业期间不触发小脑惩罚：

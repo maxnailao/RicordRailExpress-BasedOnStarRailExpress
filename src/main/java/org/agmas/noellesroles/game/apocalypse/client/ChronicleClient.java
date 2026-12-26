@@ -57,6 +57,11 @@ public final class ChronicleClient {
 
     private static void accept(Minecraft client, ApocalypseChronicleSyncPayload packet) {
         useLevel(client.level);
+        if (packet.event() == Event.CLEAR) SeventhSealVoteHud.clear();
+        if (packet.event() == Event.DAWN || packet.event() == Event.ASHES || packet.event() == Event.SILENCE) {
+            SeventhSealVoteHud.preview(packet.event());
+            return;
+        }
         if (packet.event() == Event.DUALITY) {
             DualityHud.accept(client, packet.snapshot());
             return;

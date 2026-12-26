@@ -163,7 +163,8 @@ public class StatusBarHUD {
             return;
 
         Minecraft mc = Minecraft.getInstance();
-        if (mc.options.hideGui || mc.screen != null)
+        if (mc.options.hideGui || mc.screen != null
+                || org.agmas.noellesroles.game.apocalypse.client.SeventhSealVoteHud.cinematic())
             return;
 
         // 仅在游戏真正运行时渲染，和体力条一致
@@ -234,7 +235,7 @@ public class StatusBarHUD {
         // 计算颜色（绿色到红色的渐变）
         int colorIndex = (int) (progressRatio * (PROGRESS_COLORS.length - 1));
         colorIndex = Mth.clamp(colorIndex, 0, PROGRESS_COLORS.length - 1);
-        int progressColor = PROGRESS_COLORS[colorIndex];
+        int progressColor = statusBars.get("seventh_seal_buffer") == bar ? 0xFFF7F4FF : PROGRESS_COLORS[colorIndex];
 
         // 应用透明度
         int bgColor = applyAlpha(BACKGROUND_COLOR, alpha);

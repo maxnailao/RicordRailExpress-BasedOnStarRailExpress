@@ -32,6 +32,15 @@ public class SREPayloadRegister {
         }
         registered = true;
         PayloadTypeRegistry.playS2C().register(
+                org.agmas.noellesroles.game.apocalypse.SeventhSealRevealS2CPacket.ID,
+                org.agmas.noellesroles.game.apocalypse.SeventhSealRevealS2CPacket.CODEC);
+        PayloadTypeRegistry.playC2S().register(
+                org.agmas.noellesroles.game.apocalypse.SeventhSealVoteC2SPacket.ID,
+                org.agmas.noellesroles.game.apocalypse.SeventhSealVoteC2SPacket.CODEC);
+        PayloadTypeRegistry.playS2C().register(
+                org.agmas.noellesroles.game.apocalypse.SeventhSealStateS2CPacket.ID,
+                org.agmas.noellesroles.game.apocalypse.SeventhSealStateS2CPacket.CODEC);
+        PayloadTypeRegistry.playS2C().register(
                 org.agmas.noellesroles.game.apocalypse.ApocalypseChronicleSyncPayload.ID,
                 org.agmas.noellesroles.game.apocalypse.ApocalypseChronicleSyncPayload.CODEC);
         io.wifi.starrailexpress.battlepass.network.BattlePassServerNetwork.registerPayloadTypes();
