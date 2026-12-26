@@ -52,6 +52,7 @@ public final class CrateRegistry {
             int defaultBoxShopPrice,
             int defaultKeyShopPrice,
             int defaultSellPrice,
+            boolean grantsMythicShardOnOpen,
             CratePoolProvider poolProvider
     ) implements CrateDefinition {
         @Override
@@ -73,56 +74,56 @@ public final class CrateRegistry {
                 "wooden_crate", "木质箱子", "wooden_key", "木质钥匙",
                 QualityColor.COMMON.ordinal(), 0xFFB8926A,
                 () -> Items.CHEST, () -> Items.STICK,
-                false, 0, 0, 15,
+                false, 0, 0, 15, true,
                 () -> collectSkinsForQuality(QualityColor.COMMON.ordinal())));
 
         register(new StandardCrate(
                 "emerald_crate", "绿宝石箱子", "emerald_key", "绿宝石钥匙",
                 QualityColor.UNCOMMON.ordinal(), 0xFF34C769,
                 () -> Items.EMERALD_BLOCK, () -> Items.EMERALD,
-                false, 0, 0, 25,
+                false, 0, 0, 25, true,
                 () -> collectSkinsForQuality(QualityColor.UNCOMMON.ordinal())));
 
         register(new StandardCrate(
                 "lapis_crate", "青金石箱子", "lapis_key", "青金石钥匙",
                 QualityColor.RARE.ordinal(), 0xFF4B84F0,
                 () -> Items.LAPIS_BLOCK, () -> Items.LAPIS_LAZULI,
-                false, 0, 0, 40,
+                false, 0, 0, 40, true,
                 () -> collectSkinsForQuality(QualityColor.RARE.ordinal())));
 
         register(new StandardCrate(
                 "amethyst_crate", "紫金箱子", "amethyst_key", "紫金钥匙",
                 QualityColor.EPIC.ordinal(), 0xFFA95CFF,
                 () -> Items.AMETHYST_BLOCK, () -> Items.AMETHYST_SHARD,
-                false, 0, 0, 80,
+                false, 0, 0, 80, true,
                 () -> collectSkinsForQuality(QualityColor.EPIC.ordinal())));
 
         register(new StandardCrate(
                 "gold_crate", "黄金箱子", "gold_key", "黄金钥匙",
                 QualityColor.LEGENDARY.ordinal(), 0xFFFFB833,
                 () -> Items.GOLD_BLOCK, () -> Items.GOLD_INGOT,
-                false, 0, 0, 150,
+                false, 0, 0, 150, true,
                 CrateRegistry::collectGoldCrateEntries));
 
         register(new StandardCrate(
                 "redstone_crate", "红石箱子", "redstone_key", "红石钥匙",
                 QualityColor.UNBELIEVABLE.ordinal(), 0xFFE83E3E,
                 () -> Items.REDSTONE_BLOCK, () -> Items.REDSTONE,
-                false, 0, 0, 300,
+                false, 0, 0, 300, true,
                 CrateRegistry::collectRedstoneCrateEntries));
 
         register(new StandardCrate(
                 "music_crate", "音乐盒箱子", "music_key", "音乐盒钥匙",
                 QualityColor.RARE.ordinal(), 0xFF46B8B0,
                 () -> Items.JUKEBOX, () -> Items.MUSIC_DISC_CAT,
-                true, 100, 100, 25,
+                true, 100, 100, 25, false,
                 CrateRegistry::collectMusicCrateEntries));
 
         register(new StandardCrate(
                 "sticker_crate", "贴纸箱子", "sticker_key", "贴纸钥匙",
                 QualityColor.RARE.ordinal(), 0xFFD68C45,
                 () -> Items.ITEM_FRAME, () -> Items.NAME_TAG,
-                false, 0, 0, 25,
+                false, 0, 0, 25, true,
                 CrateRegistry::collectStickerCrateEntries));
     }
 
@@ -206,6 +207,11 @@ public final class CrateRegistry {
     public static ItemStack keyIconStack(String keyId) {
         CrateDefinition def = byKeyId(keyId);
         return new ItemStack(def != null ? def.keyIcon() : Items.TRIPWIRE_HOOK);
+    }
+
+    public static boolean grantsMythicShardOnOpen(String boxId) {
+        CrateDefinition def = byBoxId(boxId);
+        return def != null && def.grantsMythicShardOnOpen();
     }
 
     // ── 物品筛选规则 ──

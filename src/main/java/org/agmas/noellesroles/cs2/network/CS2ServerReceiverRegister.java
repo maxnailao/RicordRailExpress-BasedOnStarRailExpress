@@ -99,12 +99,14 @@ public class CS2ServerReceiverRegister {
                         List<Integer> qualities = new ArrayList<>();
                         List<String> skinIds = new ArrayList<>();
                         List<Boolean> dups = new ArrayList<>();
+                        int shardsGained = 0;
                         for (int i = 0; i < count; i++) {
                             CS2BoxManager.BoxRollResult r = boxManager.openBox(boxId, player);
                             if (r == null) break;
                             qualities.add(r.quality);
                             skinIds.add(r.skinId);
                             dups.add(r.isDuplicate);
+                            if (r.shardGranted) shardsGained++;
                         }
                         if (qualities.isEmpty()) {
                             ServerPlayNetworking.send(player, new OpenBoxBatchResultS2CPayload(
@@ -113,8 +115,10 @@ public class CS2ServerReceiverRegister {
                         }
                         ServerPlayNetworking.send(player,
                                 new OpenBoxBatchResultS2CPayload(true, qualities, skinIds, dups));
-                        player.displayClientMessage(
-                                Component.literal("§d开箱获得 +" + qualities.size() + " 枚神话碎片"), true);
+                        if (shardsGained > 0) {
+                            player.displayClientMessage(
+                                    Component.literal("§d开箱获得 +" + shardsGained + " 枚神话碎片"), true);
+                        }
                         Noellesroles.LOGGER.info("[CS2Box] {} batch-opened {} boxes of '{}' (got {})",
                                 player.getName().getString(), count, boxId, qualities.size());
                         return;

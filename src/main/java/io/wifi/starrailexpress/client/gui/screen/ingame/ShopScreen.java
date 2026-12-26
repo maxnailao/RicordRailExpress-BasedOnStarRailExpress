@@ -720,7 +720,7 @@ public class ShopScreen extends Screen {
 
         int shards = minecraft.player != null
                 ? CS2InventoryComponent.KEY.get(minecraft.player).getMythicShards() : 0;
-        g.drawString(font, "✦ 持有神话碎片: " + shards + "  ·  每开 1 个箱子固定获得 1 枚碎片",
+        g.drawString(font, "✦ 持有神话碎片: " + shards + "  ·  每开 1 箱获 1 碎片（不含音乐盒箱）",
                 cx, cy + 2, SHARD_PLUM, false);
 
         int gy = cy + 16;

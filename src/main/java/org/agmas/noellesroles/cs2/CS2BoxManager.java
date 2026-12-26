@@ -84,16 +84,19 @@ public class CS2BoxManager {
         public final boolean isDuplicate;
         /** 是否由 1% 每周配额当期神话饰品触发 */
         public final boolean mythicBonus;
+        /** 本次开箱是否发放了神话碎片（音乐盒箱子不发放） */
+        public final boolean shardGranted;
 
         public BoxRollResult(int quality, String skinId, boolean isDuplicate) {
-            this(quality, skinId, isDuplicate, false);
+            this(quality, skinId, isDuplicate, false, false);
         }
 
-        public BoxRollResult(int quality, String skinId, boolean isDuplicate, boolean mythicBonus) {
+        public BoxRollResult(int quality, String skinId, boolean isDuplicate, boolean mythicBonus, boolean shardGranted) {
             this.quality = quality;
             this.skinId = skinId;
             this.isDuplicate = isDuplicate;
             this.mythicBonus = mythicBonus;
+            this.shardGranted = shardGranted;
         }
     }
 
@@ -245,11 +248,14 @@ public class CS2BoxManager {
         Noellesroles.LOGGER.info("[CS2Box] Player {} opened crate '{}', got: quality={}, reward={}, dup={}, mythicBonus={}",
                 player.getName().getString(), boxId, trueQuality, rewardId, isDuplicate, mythicBonus);
 
-        // ── 5) 每打开 1 个箱子固定获得 1 枚神话碎片 ──
-        inv.addMythicShards(1);
+        // ── 5) 开箱发放 1 枚神话碎片（音乐盒箱子不计入、不发放） ──
+        boolean grantShard = CrateRegistry.grantsMythicShardOnOpen(boxId);
+        if (grantShard) {
+            inv.addMythicShards(1);
+        }
         inv.sync();
 
-        return new BoxRollResult(trueQuality, rewardId, isDuplicate, mythicBonus);
+        return new BoxRollResult(trueQuality, rewardId, isDuplicate, mythicBonus, grantShard);
     }
 
     private void broadcastMythicAnnouncement(ServerPlayer winner, String rewardId, String crateName) {

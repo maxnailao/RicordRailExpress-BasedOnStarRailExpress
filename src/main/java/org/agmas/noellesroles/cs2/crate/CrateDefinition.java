@@ -51,6 +51,11 @@ public interface CrateDefinition {
     /** 默认快速出售价格 */
     int defaultSellPrice();
 
+    /** 开启该箱子时是否发放 1 枚神话碎片（音乐盒箱子不发放） */
+    default boolean grantsMythicShardOnOpen() {
+        return true;
+    }
+
     /** 动态奖池提供器 */
     CratePoolProvider poolProvider();
 
