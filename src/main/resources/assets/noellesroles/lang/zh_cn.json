@@ -22,7 +22,7 @@
   "message.noellesroles.apocalypse.seventh.sacrifice": "%s 因信任而被献祭",
   "message.noellesroles.apocalypse.seventh.list": "第七印 · 献祭名单　%s",
   "message.noellesroles.apocalypse.seventh.ash": "灰化尸体无法复苏",
-  "message.noellesroles.apocalypse.seventh.battle": "灰烬血战 · 冷却 -25%",
+  "message.noellesroles.apocalypse.seventh.battle": "灰烬血战 · 冷却 -25%%",
   "message.noellesroles.apocalypse.seventh.cycle_dawn": "第 %s 轮 · 破晓纪元",
   "message.noellesroles.apocalypse.seventh.cycle_ashes": "第 %s 轮 · 灰烬纪元",
   "message.noellesroles.apocalypse.seventh.reward": "获得纪念称号「%s」",
@@ -5855,6 +5855,7 @@
   "message.noellesroles.apocalypse.marked": "你已被刻下天启疫印，请尽快寻找解毒途径！",
   "message.noellesroles.apocalypse.no_infected": "场上暂无中毒或染疫目标，无法发动灾厄宣告。",
   "message.noellesroles.apocalypse.no_devour_target": "前方没有可吞噬的玩家、武器或真实尸体。",
+  "message.noellesroles.apocalypse.no_reap_body": "瞄准范围内没有可收取的真实尸体。",
   "message.noellesroles.apocalypse.no_reap_body_or_soul": "附近没有可收取的真实尸体，且暂无可燃烧的永久魂火。",
   "apocalypse.cinematic.stage.1": "— 天启 · 第一印已揭 —",
   "apocalypse.cinematic.stage.2": "— 天启 · 第二印已揭 —",
@@ -6334,5 +6335,12 @@
   "replay.event.apocalypse.trumpet": "号角 %s · 天平 %s",
   "replay.event.apocalypse.tide": "血海潮汐显罪",
   "announcement.star.role.noellesroles.fifth_seal_soul": "圣魂使徒",
-  "announcement.star.role.noellesroles.sixth_seal_judgement": "血月裁决官"
+  "announcement.star.role.noellesroles.sixth_seal_judgement": "血月裁决官",
+  "item.noellesroles.apocalypse_seal_soul.desc": "右键捏碎，觉醒为圣魂使徒",
+  "item.noellesroles.apocalypse_seal_judgement.desc": "右键捏碎，觉醒为血月裁决官",
+  "item.noellesroles.soul_lantern.desc": "魂焰灵波 · 右键击退并净化前方 6.5 格内所有人，显形 3 秒，冷却 14 秒",
+  "item.noellesroles.judgement_revolver.desc": "射程 15 格，冷却 12 秒。击杀有罪者返还 4 秒冷却并加速。",
+  "message.noellesroles.apocalypse.triggered_recorded": "已激活 %1$s · 已记入编年史 · 第 %2$s 幕铭刻 %3$s/%4$s",
+  "message.noellesroles.apocalypse.triggered_unrecorded": "已激活 %1$s · 未记入编年史 · 第 %2$s 幕铭刻 %3$s/%4$s",
+  "message.noellesroles.apocalypse.transition_pending": "，本局结算后将进入第二幕。"
 }

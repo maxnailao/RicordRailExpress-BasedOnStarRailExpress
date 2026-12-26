@@ -22,7 +22,7 @@
   "message.noellesroles.apocalypse.seventh.sacrifice": "%s paid the price of trust",
   "message.noellesroles.apocalypse.seventh.list": "Sacrificed to the Seventh Seal · %s",
   "message.noellesroles.apocalypse.seventh.ash": "Ashen bodies cannot be revived",
-  "message.noellesroles.apocalypse.seventh.battle": "Battle of Ashes · Cooldowns −25%",
+  "message.noellesroles.apocalypse.seventh.battle": "Battle of Ashes · Cooldowns -25%%",
   "message.noellesroles.apocalypse.seventh.cycle_dawn": "Cycle %s · Age of Dawn",
   "message.noellesroles.apocalypse.seventh.cycle_ashes": "Cycle %s · Age of Ashes",
   "message.noellesroles.apocalypse.seventh.reward": "Commemorative title earned · %s",
@@ -5867,5 +5867,17 @@
   "replay.event.apocalypse.trumpet": "Trumpet %s · Balance %s",
   "replay.event.apocalypse.tide": "The tide revealed guilt",
   "announcement.star.role.noellesroles.fifth_seal_soul": "Soul Apostle",
-  "announcement.star.role.noellesroles.sixth_seal_judgement": "Blood Moon Judge"
+  "announcement.star.role.noellesroles.sixth_seal_judgement": "Blood Moon Judge",
+  "item.noellesroles.apocalypse_seal_soul.desc": "Use to awaken as the Soul Apostle",
+  "item.noellesroles.apocalypse_seal_judgement.desc": "Use to awaken as the Blood Moon Judge",
+  "item.noellesroles.soul_lantern.desc": "Repel and cleanse everyone in a 6.5-block cone. Reveals for 3s. Cooldown 14s.",
+  "item.noellesroles.judgement_revolver.desc": "Range 15 blocks. Cooldown 12s. Killing the guilty refunds 4s and grants Speed II.",
+  "message.noellesroles.apocalypse.triggered_recorded": "%1$s awakened · Recorded in the Chronicle · Act %2$s seals %3$s/%4$s",
+  "message.noellesroles.apocalypse.triggered_unrecorded": "%1$s awakened · Skipped in the Chronicle · Act %2$s seals %3$s/%4$s",
+  "message.noellesroles.apocalypse.transition_pending": " · Act II begins after this round settles.",
+  "apocalypse.hud.pale_hook_cooldown": "Right-click · Soul Hook %ss",
+  "apocalypse.hud.pale_hook_ready": "Right-click · Soul Hook ready",
+  "replay.event.apocalypse.pale_hook": "§b⛓§r %1$s caught %2$s with Soul Hook",
+  "replay.event.apocalypse.pale_soulburn": "§b🔥§r %s unleashed Soulburn",
+  "message.noellesroles.apocalypse.no_reap_body_or_soul": "No real body nearby to reap and no permanent soul fire to burn."
 }

@@ -24,6 +24,7 @@ public final class DualityHud {
     private static CompoundTag state = new CompoundTag();
     private static final Set<Integer> protectedIds = new HashSet<>();
     private static final Map<Integer, Long> bells = new HashMap<>();
+    private static final Map<Integer, Long> lastBell = new HashMap<>();
     private static final Map<Integer, Vec3> sources = new HashMap<>();
     private static long changed, dimChange, flash, gavel, expiry, lastFrame;
     private static int number, previous, strikes, previewKnight = -1;
@@ -34,13 +35,15 @@ public final class DualityHud {
     private static ApocalypseCinematic preview;
     private static Vec3 previewPosition;
     private static long previewFinish;
-    private static boolean previewChain;
+    private static boolean previewChain, previewBreak;
 
     static void clear() {
         if (number != 0) StatusBarHUD.getInstance().removeStatusBar(BAR);
         state = new CompoundTag();
         protectedIds.clear();
         bells.clear();
+        lastBell.clear();
+        ApocalypseSounds.clear();
         sources.clear();
         ApocalypseBeaconHud.clear();
         radius = 7;
@@ -127,10 +130,12 @@ public final class DualityHud {
                 ApocalypseBeaconHud.add(id, event, pos, duration);
                 ApocalypseSounds.play(event, pos);
                 if (event.equals("bell")) {
-                    bells.put(id, now + duration*25L);
+                    bells.put(id, now + duration*50L/3);
+                    lastBell.put(id,now + duration*100L/3);
                     sources.put(id, pos);
                 } else {
                     bells.remove(id);
+                    lastBell.remove(id);
                     sources.remove(id);
                 }
             }
@@ -142,7 +147,10 @@ public final class DualityHud {
         previous = number;
         number = next;
         changed = Util.getMillis();
-        if (next > 0) ApocalypseSounds.play("trumpet"+next, null);
+        if (next > 0) {
+            ApocalypseBorderParticles.triggerPresetSurge(ApocalypseBorderParticles.TRUMPET_1+next-1);
+            ApocalypseSounds.play("trumpet"+next, null);
+        }
         else StatusBarHUD.getInstance().removeStatusBar(BAR);
     }
 
@@ -169,24 +177,36 @@ public final class DualityHud {
             preview = ApocalypseClient.preview(new ApocalypseCinematicPayload(name, previewKnight+1, mask(), ""), previewKnight);
             ApocalypseParticles.dual(mc.level, "awaken", pos, 65, new float[]{id, previewKnight, player.getYRot()});
             ApocalypseSounds.play(event, null);
+            ApocalypseBorderParticles.onKnightAwakened(previewKnight);
+        } else if (event.equals("wave")) {
+            ApocalypseParticles.dual(mc.level,event,player.position(),7,new float[]{player.getYRot()});
+        } else if (event.equals("tracer")) {
+            Vec3 ray = player.getLookAngle().scale(7);
+            ApocalypseParticles.dual(mc.level,event,player.getEyePosition().add(.3,-.34,0),6,
+                    new float[]{(float)ray.x,(float)ray.y,(float)ray.z,1});
         } else {
+            previewBreak = event.equals("revive_break");
+            if (previewBreak) event = "revive";
             int duration = event.equals("revive") ? 70 : event.equals("sanctuary") ? 240 : 40;
             ApocalypseParticles.dual(mc.level, event, pos, duration, new float[]{id, 7});
             if (event.equals("gavel") || event.equals("revive")) {
                 previewPosition = pos;
                 previewChain = event.equals("gavel");
-                previewFinish = now + (previewChain ? 200 : 3500);
+                previewFinish = now + (previewChain ? 200 : previewBreak ? 1850 : 3500);
                 if (previewChain) gavel(now);
             }
             if (event.equals("revive")) {
                 ApocalypseBeaconHud.add(id, "bell", pos, duration);
                 ApocalypseSounds.play("bell", pos);
+                ApocalypseSounds.after(1167,pos,net.minecraft.sounds.SoundEvents.BELL_BLOCK,.88f,.6f);
+                if (!previewBreak) ApocalypseSounds.after(2333,pos,net.minecraft.sounds.SoundEvents.BELL_BLOCK,1.14f,.65f);
             }
         }
     }
 
     static void tick(Minecraft mc) {
         long now = Util.getMillis();
+        ApocalypseSounds.tick(now);
         if (expiry > 0 && now >= expiry) {
             expiry = 0;
             previewKnight = -1;
@@ -197,9 +217,14 @@ public final class DualityHud {
             previous = number;
         }
         if (previewPosition != null && now >= previewFinish && mc.player != null && mc.level != null) {
-            ApocalypseParticles.dual(mc.level, previewChain ? "chain" : "ring", previewPosition,
-                    previewChain ? 60 : 30, new float[]{-1, mc.player.getId()});
-            if (!previewChain) ApocalypseSounds.play("risen", previewPosition);
+            int id = mc.player.getId();
+            ApocalypseParticles.dual(mc.level, previewChain ? "chain" : previewBreak ? "break" : "ring", previewPosition,
+                    previewChain ? 60 : previewBreak ? 12 : 30, previewBreak ? new float[]{id,.53f} : new float[]{-1,id});
+            if (!previewChain) {
+                String cue = previewBreak ? "broken" : "risen";
+                ApocalypseSounds.play(cue, previewPosition);
+                ApocalypseBeaconHud.add(id,cue,previewPosition,16);
+            }
             previewPosition = null;
         }
         if (strikes > 0 && now >= gavel + (3-strikes)*210L) {
@@ -208,6 +233,12 @@ public final class DualityHud {
         }
         bells.entrySet().removeIf(e -> {
             if (now < e.getValue()) return false;
+            Long next = lastBell.remove(e.getKey());
+            if (next != null) {
+                ApocalypseSounds.play("bell",sources.get(e.getKey()));
+                e.setValue(next);
+                return false;
+            }
             ApocalypseSounds.play("bell", sources.remove(e.getKey()));
             return true;
         });
@@ -222,63 +253,87 @@ public final class DualityHud {
 
     private static float approach(float x, float y, float step) { return x + Mth.clamp(y-x, -step, step); }
 
+    private static void panel(GuiGraphics g,int left,int top,int right,int bottom,int ink,float alpha) {
+        g.fillGradient(left,top,right,bottom,tint(0x252337,.95f*alpha),tint(0x090913,.93f*alpha));
+        try (var v=ApocalypseVector2D.begin(g,false)) {
+            int edge=tint(ink,.83f*alpha);
+            v.segment(left,top,right,top,.72,edge);
+            v.segment(left,bottom,right,bottom,.56,tint(0xA2ACC6,.57f*alpha));
+            for (int side=-1;side<=1;side+=2) {
+                int x=side<0 ? left : right;
+                v.segment(x,top,x,bottom,.6,tint(0xA2ACC6,.55f*alpha));
+                v.shard(x,top,5,side<0 ? 0 : Mth.PI,edge);
+            }
+        }
+    }
+
     static void render(GuiGraphics g, Minecraft mc, int bottom) {
         if (mc.level == null || mc.player == null || mc.options.hideGui || mc.screen != null) return;
         long now = Util.getMillis();
         int w = g.guiWidth(), h = g.guiHeight(), x = w/2, y = StatusBarHUD.getInstance().getOccupiedBottomEdge();
         if (preview != null) preview.render(g, mc.font, y+40);
         if (now-flash < 400) emblem(g,x,h/2,9,8,0,0xFFF4C860,0xFFFFF6E0);
-        ApocalypseBeaconHud.render(g, mc);
+        ApocalypseBeaconHud.render(g, mc, y+(number>0 ? 38 : 0), bottom-35);
         float pulse = .55f + .4f*Mth.sin(now%1000*Mth.TWO_PI/1000);
         long age = now-changed;
         if (number > 0) {
             pointer += (balance()-pointer)*.15f;
             int top = y+3;
-            g.fill(x-70,top,x,top+3,0xB0F4C860);
-            g.fill(x,top,x+70,top+3,0xB0C81E32);
-            for (int dx : new int[]{-18,18}) g.fill(x+dx,top-1,x+dx+1,top+4,0xFF8C93A3);
-            diamond(g,x,top+1,1,Mth.PI/4,0xFFD8DCE6);
-            diamond(g,x-pointer*.7f,top+1,1.8f,Mth.PI/4,0xFFFFFFFF);
+            panel(g,x-75,top-2,x+75,top+5,0x989BB6,.84f);
+            try (var v=ApocalypseVector2D.begin(g,true)) {
+                v.glowSegment(x-70,top+1,x,top+1,.9,0xC0F4C860);
+                v.glowSegment(x,top+1,x+70,top+1,.9,0xC0C81E32);
+                for (int dx=-18;dx<=18;dx+=18) v.segment(x+dx,top-1,x+dx,top+4,.64,0xFFB5BDD6);
+                v.radialGlow(x-pointer*.7,top+1,5,0xBBD8DCE6);
+                v.starPolygon(x-pointer*.7,top+1,2.8,0,4,1,.72,0xFFFFFFFF);
+            }
             if (Math.abs(balance()) > 25) {
                 boolean gold = balance() > 0;
                 int end = x+(gold ? -70 : 70), color = gold ? 0xF4C860 : 0xC81E32;
-                g.fill(end-6,top-1,end+6,top+4,tint(color,pulse));
+                try (var v=ApocalypseVector2D.begin(g,true)) {
+                    v.radialGlow(end,top+1,8,tint(color,pulse));
+                }
                 if (age >= 2500) drawLabel(g,mc.font,text(gold ? "light" : "blood"),end,top+5,.67f,80,tint(color,.7f+.3f*pulse));
             }
             if (age < 2500) {
                 float a = Math.min(1,(2500-age)/400f);
-                g.fill(x-107,y+10,x+107,y+35,tint(0x100D17,.8f*a));
+                panel(g,x-107,y+10,x+107,y+35,LIGHT[number],a);
                 drawLabel(g,mc.font,text("title"+number),x,y+12,1,200,tint(LIGHT[number],a));
                 drawLabel(g,mc.font,text("rule"+number),x,y+24,.8f,203,tint(0xD8DCE6,a));
-                if (age < 800) for (int i=-20;i<20;i++) {
-                    float px = (w+90)*age/800f-30;
-                    line(g,px-i*i*.13f,h*(i+20)/40f,px-(i+1)*(i+1)*.13f,h*(i+21)/40f,2,tint(COLORS[number],.55f));
-                }
-                if (number == 3 && age < 1200) {
-                    float f = age/1200f;
-                    for (int i=0;i<24;i++) diamond(g,w*(1-f)+i*3,h*f-i*2,3-i*.11f,.7f,tint(0xC9D98A,1-i/24f));
+                try (var v=ApocalypseVector2D.begin(g,true)) {
+                    if (age<800) v.sweepingWave((w+135)*age/800f,h,64,tint(COLORS[number],.37f));
+                    if (number==3 && age<1200) {
+                        float f=age/1200f, u=w*(1-f), z=h*f;
+                        v.quad(u-3,z-4,u+3,z+4,u+w*.28,z-h*.28,u+w*.28,z-h*.28,0xCD9BF562,0x0043AE55);
+                        v.radialGlow(u,z,16,0xAA8BD862);
+                        v.shard(u,z,8,2.58,0xFFE4FFB3);
+                    }
                 }
             }
         }
         boolean chained = state.getInt("silence") > 0;
         if (chained || state.getBoolean("tide") || state.getBoolean("guilt")) {
             int color = chained ? 0x2E7BFF : 0x7E1022;
-            for (int i=0;i<48;i++) {
-                int dx = chained ? (int)(Math.sin(i*68+now/40)*4+5) : (int)(pulse*12);
-                int c = tint(color,.3f+pulse*.4f);
-                g.fill(i*w/48,dx,(i+1)*w/48,dx+3,c);
-                g.fill(i*w/48,h-dx-3,(i+1)*w/48,h-dx,c);
-                g.fill(dx,i*h/48,dx+3,(i+1)*h/48,c);
-                g.fill(w-dx-3,i*h/48,w-dx,(i+1)*h/48,c);
+            try (var v=ApocalypseVector2D.begin(g,true)) {
+                v.edgeFrameGlow(w,h,13+8*pulse,tint(color,.34f+.42f*pulse));
+                for (int side=-1;side<=1;side+=2) {
+                    int u=side<0 ? 8 : w-8;
+                    v.glowSegment(u,h-24,u,h-9,.85,tint(color,.86f));
+                    v.glowSegment(u,h-9,u-side*23,h-9,.85,tint(color,.86f));
+                    v.shard(u-side*6,h-14,6,side<0 ? -.74 : -2.4,tint(color,pulse));
+                }
             }
-            if (chained || state.getBoolean("guilt")) g.drawCenteredString(mc.font,
-                    chained ? text("silence",state.getInt("silence")) : text("guilt"),x,h-54,0xFF000000|color);
+            if (chained || state.getBoolean("guilt")) {
+                int center=state.contains("charges") || state.contains("gun") ? Math.min(x,w-199) : x;
+                panel(g,center-59,h-58,center+59,h-43,color,.91f);
+                drawLabel(g,mc.font,chained ? text("silence",state.getInt("silence")) : text("guilt"),
+                        center,h-55,.94f,112,chained ? 0xFF9DC8FF : 0xFFFF9FA6);
+            }
         }
         if (state.contains("charges") || state.contains("gun")) {
             boolean soul = state.contains("charges");
             int right = w-7, top = bottom-35;
-            g.fill(right-126,top,right,top+31,0xCB17131F);
-            g.fill(right-126,top,right,top+1,0xFF8C93A3);
+            panel(g,right-126,top,right,top+31,soul ? 0xF4C860 : 0x609AFF,1);
             if (soul) {
                 for (int i=0;i<3;i++) {
                     int c = i<state.getInt("charges") ? 0xFFF4C860 : 0xFF554F57;
@@ -287,7 +342,9 @@ public final class DualityHud {
                 mode = approach(mode,state.getBoolean("aim") ? 1 : 0,Math.min(1,(now-lastFrame)/150f));
                 int c = tint(0xFFE3A3,1-mode);
                 emblem(g,right-116,top+15,7,8,0,c,c);
-                g.fill(right-118,top+7,right-114,top+23,tint(0xFFF6E0,mode));
+                try (var v=ApocalypseVector2D.begin(g,true)) {
+                    v.feather(right-120,top+21,15,-1.1,tint(0xFFF6E0,mode));
+                }
             } else emblem(g,right-116,top+15,7,12,0,0xFFC81E32,0xFF2E7BFF);
             drawLabel(g,mc.font,soul ? text("revive",state.getInt("revive")) :
                     text("court",(io.wifi.starrailexpress.cca.SREAbilityPlayerComponent.KEY.get(mc.player).getCooldown()+19)/20),

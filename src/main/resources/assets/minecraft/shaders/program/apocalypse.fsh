@@ -19,12 +19,37 @@ uniform float DimAmount;
 uniform float AshCurl;
 uniform float SilenceAmount;
 uniform float CrackAmount;
+uniform float FinaleProgress;
 uniform float Time;
 
 in vec2 texCoord;
 out vec4 fragColor;
 
 const float TWO_PI = 6.2831853;
+
+vec3 prism(vec2 at, vec2 offset) {
+    return vec3(texture(DiffuseSampler, clamp(at+offset,0.0,1.0)).r,
+                texture(DiffuseSampler, clamp(at,0.0,1.0)).g,
+                texture(DiffuseSampler, clamp(at-offset,0.0,1.0)).b);
+}
+
+float ridge(float d, float width) {
+    float t = d / width;
+    return exp(-t*t);
+}
+
+// 折线在主干的局部坐标中生成，分叉起点与主干共享同一个折点。
+float jag(float x, float seed) {
+    float t = x * 37.0;
+    return mix(sin(floor(t)*23.73+seed),sin((floor(t)+1.0)*23.73+seed),fract(t))
+           * min(0.013, max(0.0, x)*0.13);
+}
+
+float fracture(vec2 p, vec2 axis, float seed, float extent) {
+    float x = dot(p,axis);
+    float y = dot(p,vec2(-axis.y,axis.x));
+    return max(abs(y-jag(x,seed)),max(-x,x-extent));
+}
 
 void main() {
     vec2 uv = texCoord;
@@ -64,8 +89,14 @@ void main() {
             texture(DiffuseSampler, clamp(displaced - fringe, 0.0, 1.0)).b
         );
         color = mix(color, refracted, smoothstep(0.07, 0.30, radial) * ring);
-        if (ActMode == 1.0 && AccentColor.g < 0.2 && AccentColor.b < 0.3)
-            color += vec3(46,123,255)/255.0 * ShockStrength * ring * smoothstep(0.0,0.05,phase);
+        if (ActMode == 1.0) {
+            bool judge = AccentColor.g < 0.35;
+            vec3 halo = judge ? vec3(.12,.43,1.) : vec3(1.,.65,.31);
+            vec3 heat = judge ? vec3(1.,.05,.12) : vec3(1.,.93,.72);
+            color = mix(color,prism(displaced,fringe*2.2),ring*ShockStrength*.75);
+            color += ShockStrength*(heat*.46*core + halo*.62*ridge(phase-.052,.026)
+                     + heat*.18*ridge(phase+.045,.1));
+        }
         float flash = (1.0 - smoothstep(0.0, 0.50, ShockProgress)) * (0.32 + 0.68 * edge);
         color += AccentColor * ShockStrength * (0.34 * flash + 0.62 * core * smoothstep(0.10, 0.34, radial));
         color = mix(color, (color - 0.5) * 1.22 + 0.5, ShockStrength * edge * 0.60);
@@ -152,43 +183,85 @@ void main() {
         color += rimTint * rim * (0.06 + 0.09 * ambNorm);
     }
 
+    vec2 frame = abs(uv*2.0-1.0);
+    float border = smoothstep(.52,1.0,max(frame.x,frame.y));
+    float theta = atan(delta.y,delta.x+.000001);
+    float lum = dot(color,vec3(.2126,.7152,.0722));
+    float p = FinaleProgress;
     if (ActMode == 1.0) {
-        float border = smoothstep(0.74, 1.0, 2.0 * max(abs(uv.x - 0.5), abs(uv.y - 0.5)));
-        float sector = smoothstep(0.47, 0.53, uv.x);
-        vec3 dye = mix(vec3(244, 200, 96), vec3(200, 30, 50), sector) / 255.0;
-        float weight = mix(ActTwoWeights.x, ActTwoWeights.y, sector);
         vec3 scene = color;
-        color += (1.0 - color) * dye * border * weight;
-        float tint = TrumpetStrength * (0.06 + 0.24 * border) * (1.0 - SanctuaryInside);
-        color = mix(color, TrumpetColor, tint);
-        color += vec3(1.0,0.55,0.18) * border * max(OmenBalance,0.0) * 0.0002;
-        color = mix(color, vec3(1.0,0.89,0.64), 0.08 * SanctuaryInside);
-        vec2 corner = abs(uv * 2.0 - 1.0);
-        float curl = corner.x * corner.y + 0.014 * sin(uv.x * 87.0 + uv.y * 111.0 + Time);
-        float fold = smoothstep(1.0 - 0.38 * AshCurl, 1.06 - 0.16 * AshCurl, curl);
-        color = mix(color, vec3(0.067,0.04,0.03), fold * AshCurl * 0.8);
-        color += vec3(1.0,0.32,0.06) * smoothstep(0.9,1.0,AshCurl) * fold * (1.0-fold);
-        float floorLight = 1.0 - (0.30 + 0.15 * border);
-        color = max(scene * floorLight, color * (1.0 - DimAmount * (1.0 - floorLight)));
+        float spin = Time*.085;
+        float pole = dot(unitDir,vec2(cos(spin),sin(spin)))*smoothstep(.06,.55,radial);
+        vec2 weights = ActTwoWeights*exp(vec2(pole,-pole)*2.3);
+        float ratio = weights.y/max(.0001,weights.x+weights.y);
+        vec3 sun = vec3(1.,.78,.38);
+        vec3 blood = mix(vec3(.88,.08,.16),vec3(.16,.46,1.),.5+.45*sin(theta*2.0-spin*3.0));
+        vec3 dye = mix(sun,blood,ratio);
+        float shadowMask = pow(max(.0001,1.-lum),1.6);
+        float zone = max(edge,border);
+        float strength = clamp(dot(ActTwoWeights,vec2(2.5)),0.,1.);
+        vec3 graded = color*(.67+.53*dye)+dye*(.18*shadowMask+.12*zone);
+        color = mix(color,graded,strength*(.13+.36*zone));
+        float danger = 1.-SanctuaryInside;
+        vec3 omen = color*(.61+.64*TrumpetColor)+TrumpetColor*(.27*shadowMask+.16*zone);
+        color = mix(color,omen,TrumpetStrength*danger*(.08+.24*zone));
+        float lean = clamp(OmenBalance*.014,-1.,1.);
+        color += mix(vec3(.94,.043,.09),sun,step(0.,lean))*abs(lean)*zone*.23*danger;
+        color = mix(color,scene*vec3(1.,.98,.93)+sun*(.04+.11*border),SanctuaryInside*.82);
+        float curl = frame.x*frame.y+.016*sin(uv.x*82.+Time*3.)+.011*sin(uv.y*136.-Time*2.);
+        float seam = curl-1.03+.39*AshCurl;
+        color = mix(color,vec3(.055,.026,.021),smoothstep(-.01,.09,seam)*AshCurl*.88);
+        color += vec3(1.,.31,.045)*AshCurl*ridge(seam,.014)*(.58+.24*sin(Time*5.+theta*61.));
+        float dim = DimAmount*danger;
+        color *= 1.-dim*(.30+.15*border);
+        color += vec3(.25,.09,.48)*dim*border*(.32+.15*sin(theta*6.-Time));
+        if (dim > 0.) color = max(scene*(.70-.15*border),color);
     } else if (ActMode == 2.0) {
-        color = mix(base.rgb, vec3(dot(base.rgb, vec3(0.2126, 0.7152, 0.0722))), 0.60 * SilenceAmount);
-        if (CrackAmount > 0.0) {
-            float a = atan(delta.y, delta.x + 0.00001);
-            float vein = abs(sin(5.0*a + 0.23*sin(44.0*distCenter) + 0.1*sin(100.0*distCenter)));
-            float split = (1.0-smoothstep(0.0,0.013,vein*distCenter))
-                        * (1.0-smoothstep(CrackAmount,CrackAmount+0.04,radial));
-            color = mix(color, vec3(0.54,0.067,0.114), split*CrackAmount);
-            color *= 1.0-0.42*rim*CrackAmount;
+        vec3 silver = mix(prism(uv,direction*.0014*border),vec3(lum),.53);
+        silver *= mix(vec3(.74,.86,1.08),vec3(1.03,1.02,1.),smoothstep(.1,.85,lum));
+        color = mix(color,silver*(1.-.29*edge)+vec3(.017,.025,.044)*border,SilenceAmount);
+        if (CrackAmount > 0.) {
+            float d = 2.;
+            for (int i=0; i<7; ++i) {
+                float seed = float(i)*11.36;
+                float a = float(i)*TWO_PI/7.+.17*sin(seed);
+                vec2 axis = vec2(cos(a),sin(a));
+                d = min(d,fracture(delta,axis,seed,2.));
+                for (int j=0; j<2; ++j) {
+                    if (i==6 && j==1) break;
+                    float x = .12+.19*float(j)+.061*cos(seed);
+                    vec2 root = axis*x+vec2(-axis.y,axis.x)*jag(x,seed);
+                    float b = a+(.66+.24*cos(seed))*(j==0 ? 1. : -1.);
+                    d = min(d,fracture(delta-root,vec2(cos(b),sin(b)),seed+3.,.37+.11*sin(seed)));
+                }
+            }
+            float shard = floor((theta/TWO_PI+.5)*14.);
+            float reveal = (1.-smoothstep(CrackAmount,CrackAmount+.05,radial))*CrackAmount;
+            vec2 shift = vec2(cos(shard*13.),sin(shard*7.))*.009*reveal;
+            color = mix(color,prism(uv+shift,shift*.16),.54*reveal);
+            color *= 1.-.42*rim*reveal;
+            color += reveal*(vec3(.88,.055,.017)*ridge(d,.009)
+                         + vec3(1.,.83,.58)*ridge(d,1.25/OutSize.y));
+            color += vec3(.74,.043,.018)*ridge(radial-CrackAmount,.085)*(1.-smoothstep(.085,.16,p));
         }
     } else if (ActMode == 3.0) {
-        float warm = 1.0 - SilenceAmount;
-        vec3 pearl = vec3(1.0,0.95,0.83) + 0.07*cos(vec3(0.0,2.1,4.2)+Time+radial*8.0);
-        color = mix(base.rgb, vec3(dot(base.rgb,vec3(0.2126,0.7152,0.0722))), SilenceAmount*0.60);
-        color = mix(color,pearl,warm*(0.11+0.22*edge));
+        float wave = ridge(radial-(p-.45)*6.,.06)*smoothstep(.435,.46,p);
+        float rot = .029*sin(p*3.14159)*DistortionScale;
+        vec2 lifted = mat2(cos(rot),sin(rot),-sin(rot),cos(rot))*delta;
+        vec2 at = .5+lifted*(1.-.086*p)/metric+direction*.023*wave*DistortionScale;
+        vec3 pearl = vec3(1.,.927,.79);
+        vec3 iris = .68+.32*cos(vec3(0.,2.1,4.2)+radial*19.-Time*2.);
+        float rays = pow(.5+.5*cos(14.*theta-Time*1.28),5.)*exp(-radial*1.8);
+        color = prism(at,direction*wave*.012*DistortionScale);
+        color = mix(color,vec3(lum)*vec3(.87,.94,1.),SilenceAmount*.46);
+        color = mix(color,iris,.67*wave);
+        float sun = ridge(distCenter,.045+.21*p)+.44*ridge(distCenter,.31+.25*p);
+        color = mix(color,pearl,clamp((sun+.63*rays)*smoothstep(.04,.65,p),0.,.94));
+        color = mix(color,pearl,.85*smoothstep(.76,1.,p));
     } else if (ActMode == 4.0) {
-        float border = smoothstep(0.67,1.0,2.0*max(abs(uv.x-0.5),abs(uv.y-0.5)));
-        color = mix(base.rgb, vec3(0.18,0.035,0.045), border*0.56);
-        color += vec3(1.0,0.32,0.09)*border*border*(0.08+0.04*sin(Time*2.0+uv.x*19.0));
+        color = mix(base.rgb,vec3(.15,.016,.032),.034+.62*border);
+        float ember = (.14+.047*sin(Time*1.6+uv.x*9.))*(1.-smoothstep(0.,.19,uv.y));
+        color += vec3(1.,.31,.06)*ember;
     }
     fragColor = vec4(clamp(color, 0.0, 1.0), 1.0);
 }

@@ -30,13 +30,15 @@ final class ApocalypseParticles {
             new DustParticleOptions(new Vector3f(0.56F, 0.96F, 0.52F), 1.35F), // White: plague emerald-white
             new DustParticleOptions(new Vector3f(0.96F, 0.18F, 0.18F), 1.35F), // Red: war crimson
             new DustParticleOptions(new Vector3f(0.55F, 0.20F, 0.85F), 1.40F), // Black: famine void-purple
-            new DustParticleOptions(new Vector3f(0.45F, 0.90F, 0.96F), 1.35F)  // Pale: death spectral cyan
+            new DustParticleOptions(new Vector3f(0.45F, 0.90F, 0.96F), 1.35F), // Pale: death spectral cyan
+            dust(0xF4C860), dust(0xC81E32)
     };
     private static final ParticleOptions[] KNIGHT_ACCENT = {
             new DustParticleOptions(new Vector3f(0.92F, 1.00F, 0.94F), 1.15F), // White crown ivory
             new DustParticleOptions(new Vector3f(1.00F, 0.76F, 0.24F), 1.20F), // Red war gold
             new DustParticleOptions(new Vector3f(0.98F, 0.80F, 0.36F), 1.15F), // Black gluttony gold
-            new DustParticleOptions(new Vector3f(0.88F, 0.98F, 1.00F), 1.15F)  // Pale bone white
+            new DustParticleOptions(new Vector3f(0.88F, 0.98F, 1.00F), 1.15F), // Pale bone white
+            dust(0xFFF6E0), dust(0x2E7BFF)
     };
     private static final ParticleOptions PLAGUE_MARK_DUST =
             new DustParticleOptions(new Vector3f(0.32F, 0.92F, 0.36F), 1.15F);
@@ -191,7 +193,15 @@ final class ApocalypseParticles {
         if (mc.player == null || mc.player.distanceToSqr(pos)>88*88) return;
         int id = (int)p[0];
         ApocalypseSounds.play(event,pos);
-        if (event.equals("release")) return;
+        if (event.equals("release")) {
+            for (int i=0; i<24; i++) {
+                float a = i*Mth.TWO_PI/24;
+                spawn(level,i%3 == 0 ? KNIGHT_ACCENT[5] : ParticleTypes.ELECTRIC_SPARK,
+                        pos.add(.48*Mth.cos(a),.94+.23*Mth.sin(2*a),.48*Mth.sin(a)),
+                        .18*Mth.cos(a),level.random.nextGaussian()*.1,.18*Mth.sin(a));
+            }
+            return;
+        }
         if (event.equals("cleanse")) {
             for (int i=0;i<8;i++) level.addParticle(ParticleTypes.END_ROD,pos.x+level.random.nextGaussian()*.22,
                     pos.y+.65+level.random.nextDouble(),pos.z+level.random.nextGaussian()*.22,0,.07,0);
@@ -208,7 +218,7 @@ final class ApocalypseParticles {
             for (int i=0;i<24;i++) level.addParticle(dust(0xFFE3A3),pos.x,pos.y+.3,pos.z,
                     level.random.nextGaussian()*.14,.12,level.random.nextGaussian()*.14);
         }
-        if (event.equals("chain")) ApocalypseWorldRenderer.add(level,Kind.CHAIN_BOLT,pos,4,5,0,id,null);
+        if (event.equals("chain")) ApocalypseWorldRenderer.add(level,Kind.CHAIN_BOLT,pos,10,5,0,id,null);
         if (event.equals("tracer") && p[3]>0) ApocalypseSounds.play("pierce",pos.add(p[0],p[1],p[2]));
         if (event.equals("awaken") || event.equals("trail") || event.equals("smoke") || event.equals("mourning")
                 || event.equals("sanctuary") || event.equals("ring")) {
@@ -235,6 +245,27 @@ final class ApocalypseParticles {
             case AWAKENING -> p[2];
             default -> 0;
         };
+        if ((kind==Kind.AWAKENING || kind==Kind.WAVE) && animations.size()>=24) animations.removeFirst();
+        switch (kind) {
+            case AWAKENING -> {
+                if (!DualityHud.previewing()) track(level,auras,id,90,knight);
+                animations.add(AnimatedFx.awakening(pos,knight,40));
+                impactNear(pos,26,2.8f,24);
+            }
+            case WAVE -> {
+                animations.add(new AnimatedFx(kind,pos,pos,4,id,angle,false,duration));
+                impactNear(pos,9,.48f,6);
+            }
+            case TRACER -> {
+                Vec3 ray = new Vec3(p[0],p[1],p[2]);
+                for (int i=1; i<=24; i++)
+                    spawn(level,ParticleTypes.ELECTRIC_SPARK,pos.add(ray.scale(i/24d)),0,.02,0);
+                if (angle > 0) impactNear(pos.add(ray),18,2.1f,9);
+            }
+            case CHAIN_BIND -> impactNear(pos,20,2.4f,11);
+            case GAVEL -> impactNear(pos,22,1.45f,13);
+            case SOUL_RING -> impactNear(pos,13,1.3f,10);
+        }
         ApocalypseWorldRenderer.add(level,kind,pos,duration,knight,angle,id,
                 kind==Kind.TRACER ? new Vec3(p[0],p[1],p[2]) : null);
     }
@@ -264,7 +295,16 @@ final class ApocalypseParticles {
                     case "smoke" -> dust(0x8DB34A);
                     default -> dust(0xF4C860);
                 };
-                double r = m.event.equals("sanctuary") ? 6 : m.event.equals("wave") ? age*.85 : .42;
+                if (m.event.equals("sanctuary")) {
+                    for (int j=0; j<8; j++) {
+                        float a = j*Mth.PI/4+age*.036f;
+                        double radius = DualityHud.radius()-.15;
+                        spawn(level,j%2==0 ? type : ParticleTypes.END_ROD,
+                                pos.add(radius*Mth.cos(a),.08,radius*Mth.sin(a)),0,.085,0);
+                    }
+                    continue;
+                }
+                double r = .42;
                 Vec3 start = pos.add((rng.nextDouble()*2-1)*r,rng.nextDouble()*(m.event.equals("smoke") ? .14 : 1.6),
                         (rng.nextDouble()*2-1)*r);
                 Vec3 velocity = m.event.equals("mourning") && e!=null ? e.getEyePosition().subtract(start).scale(.09)
@@ -323,7 +363,9 @@ final class ApocalypseParticles {
         // Multi-frame animations tick every frame for smooth visuals
         for (Iterator<AnimatedFx> it = animations.iterator(); it.hasNext(); ) {
             AnimatedFx fx = it.next();
-            if (!fx.step(level)) {
+            var viewer = Minecraft.getInstance().player;
+            boolean far = fx.knight >= 4 && viewer != null && viewer.distanceToSqr(fx.origin) > 88*88;
+            if (far || !fx.step(level)) {
                 it.remove();
             }
         }
@@ -339,6 +381,18 @@ final class ApocalypseParticles {
                 if (knight == null || !knight.isAlive() || knight.isSpectator()) continue;
                 int k = entry.getValue().knight();
                 Vec3 base = knight.position();
+                if (k >= 4) {
+                    if (Minecraft.getInstance().player == null || Minecraft.getInstance().player.distanceToSqr(base)>88*88) continue;
+                    for (int i=0; i<6; i++) {
+                        double h = ((time%120)*(k==4 ? .025 : .075)+i%3*.48)%1.5;
+                        float a = (float)(time%1200)*(k==4 ? .05236f : .27227f)+(float)h*2+i/3*Mth.PI;
+                        Vec3 at = base.add(.71*Mth.cos(a),h+.15,.71*Mth.sin(a));
+                        spawn(level,i<3 ? KNIGHT_DUST[k] : KNIGHT_ACCENT[k],at,0,.029,0);
+                        if (i==0 || i==4) spawn(level,k==4 ? ParticleTypes.END_ROD :
+                                i==0 ? ParticleTypes.CRIMSON_SPORE : ParticleTypes.ELECTRIC_SPARK,at,0,.047,0);
+                    }
+                    continue;
+                }
                 for (int i = 0; i < 4; i++) {
                     float angle = time * 0.20F + i * Mth.HALF_PI;
                     double r = 0.85;
@@ -631,6 +685,14 @@ final class ApocalypseParticles {
         boolean step(ClientLevel level) {
             float progress = (float) tick / Math.max(1, maxTicks);
             switch (kind) {
+                case WAVE -> {
+                    for (int i=0; i<10; i++) {
+                        float a = (90+paramA-37.5f+75*(i+level.random.nextFloat())/10)*Mth.DEG_TO_RAD;
+                        double radius = .5+6*progress;
+                        spawn(level,ParticleTypes.END_ROD,origin.add(radius*Mth.cos(a),.28+level.random.nextDouble(),radius*Mth.sin(a)),
+                                .16*Mth.cos(a),.035,.16*Mth.sin(a));
+                    }
+                }
                 case AWAKENING -> stepAwakening(level, progress);
                 case PULSE -> stepPulse(level, progress);
                 case SLASH -> stepSlash(level, progress);
@@ -644,7 +706,7 @@ final class ApocalypseParticles {
         }
 
         private void stepAwakening(ClientLevel level, float progress) {
-            double height = progress * 10.5;
+            double height = progress * (knight >= 4 ? 18 : 10.5);
             for (int arm = 0; arm < 2; arm++) {
                 float angle = tick * 0.42F + arm * Mth.PI;
                 double radius = 1.2 - progress * 0.4;
@@ -801,6 +863,8 @@ final class ApocalypseParticles {
                 case 0 -> ParticleTypes.WITCH;
                 case 1 -> ParticleTypes.FLAME;
                 case 2 -> ParticleTypes.PORTAL;
+                case 4 -> ParticleTypes.END_ROD;
+                case 5 -> ParticleTypes.ELECTRIC_SPARK;
                 default -> ParticleTypes.SOUL_FIRE_FLAME;
             };
         }

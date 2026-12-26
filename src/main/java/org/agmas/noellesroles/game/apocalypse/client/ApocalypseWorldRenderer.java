@@ -643,32 +643,41 @@ public final class ApocalypseWorldRenderer {
         for (var e : effects) {
             boolean bind = e.kind == Kind.CHAIN_BIND;
             if (!bind && !(e.kind == Kind.AWAKENING && e.knight == 5)) continue;
-            float age = ticks - e.start + partial;
+            float age = ticks-e.start+partial;
             Vec3 origin = bind ? follow(e.entityId,partial,e.origin) : e.origin;
-            if (origin.distanceToSqr(camera) > 88*88 || age >= e.duration) continue;
+            if (origin.distanceToSqr(camera)>88*88 || age<0 || age>=e.duration) continue;
             poses.pushPose();
-            moveToCamera(poses,origin,camera);
-            Mesh m = new Mesh(poses.last(), BUFFER.getBuffer(DARK_SOLID));
-            double radius = bind ? .5 : .45 + 2.3*Math.max(0,1-age/12);
-            float turn = age*.035f;
-            for (int i=0;i<24;i++) {
-                float a = turn+i*Mth.TWO_PI/24, b = a+Mth.TWO_PI/24;
-                double y = bind ? .92+.09*Math.sin(a*2) : .21;
-                Vec3 left = polar(radius,y,a), right = polar(radius,y,b);
-                for (int sign : new int[]{-1,1}) {
-                    Vec3 mid = polar(radius+.035*sign,y+sign*(i%2==0 ? .065 : .025),(a+b)/2);
-                    m.beam(left,mid,camera.subtract(origin),.027,0x2A2730,.95f);
-                    m.beam(mid,right,camera.subtract(origin),.027,0x2A2730,.95f);
+            try {
+                moveToCamera(poses,origin,camera);
+                Mesh m = new Mesh(poses.last(), BUFFER.getBuffer(DARK_SOLID));
+                ChainMesh chain = new ChainMesh(m,camera.subtract(origin),false);
+                float fade = Math.min(1,(e.duration-age)/6);
+                if (bind) {
+                    for (int sign=-1; sign<=1; sign+=2)
+                        chain.shackle(new Vec3(0,.96,0),sign,.58,Math.max(0,1-fade),fade);
+                } else {
+                    double r = .68 + 2.36*Math.exp(-age*.16);
+                    int n = 2*Mth.clamp(Mth.ceil(r*7),8,24);
+                    for (int i=0; i<n; i++) {
+                        float a = age*.062f+Mth.TWO_PI*i/n;
+                        chain.link(polar(r,.28,a),polar(1,0,a+Mth.HALF_PI),UP,i,16*r/n,fade);
+                    }
                 }
+            } finally {
+                poses.popPose();
             }
-            poses.popPose();
         }
     }
 
     private static void arc(Mesh m, double radius, double y, float fraction, float turn, int color, float alpha) {
-        for (int i=0;i<40*fraction;i++) {
-            float a = turn+i*Mth.TWO_PI/40;
-            m.flatLine(polar(radius,y,a),polar(radius,y,a+Mth.TWO_PI/40),.026,color,alpha);
+        int steps = Mth.ceil(48*fraction);
+        for (int i=0; i<steps; i++) {
+            float a = turn+Mth.TWO_PI*fraction*i/steps;
+            float b = turn+Mth.TWO_PI*fraction*(i+1)/steps;
+            Vec3 u = polar(radius,y,a), v = polar(radius,y,b);
+            m.flatLine(u,v,.085,color,.32f*alpha);
+            m.flatLine(u,v,.032,color,alpha);
+            m.flatLine(u,v,.012,WHITE,alpha);
         }
     }
 
@@ -676,133 +685,344 @@ public final class ApocalypseWorldRenderer {
         for (int i=0;i<2;i++) m.ring(Vec3.ZERO,radius,.065,.045,turn+i*Mth.PI/4,4,SUN,alpha);
     }
 
-    private static void bolt(Mesh m, Vec3 cam, Vec3 start, Vec3 end, int seed, float alpha) {
+    private static void shock(Mesh m, double radius, int ink, int accent, float alpha) {
+        m.ring(Vec3.ZERO,radius,.48,.085,0,48,ink,.52f*alpha);
+        m.ring(Vec3.ZERO,radius,.064,.11,0,48,accent,alpha);
+        m.ring(Vec3.ZERO,radius*.84,.14,.055,0,48,ink,alpha);
+        m.wall(Vec3.ZERO,radius,radius-.24,.08,1.35,0,48,ink,.51f*alpha,0);
+    }
+
+    private static void gear(Mesh m, double r, float turn, int ink, float alpha) {
+        m.ring(Vec3.ZERO,r*.8,.13,.085,turn,48,ink,alpha);
+        for (int i=0; i<12; i++) {
+            float a=turn+i*Mth.PI/6;
+            Vec3 tip=polar(r,.16,a+.36f), root=polar(.78*r,.08,a);
+            m.quad(root,polar(.79*r,.08,a+.47f),tip,tip,ink,WHITE,.24f*alpha,alpha);
+            m.flatLine(root,tip,.035,ink,alpha);
+        }
+    }
+
+    private static void electric(Mesh m, Vec3 cam, Vec3 from, Vec3 to, float alpha) {
+        m.beam(from,to,cam,.104,RED,.24f*alpha);
+        m.beam(from,to,cam,.055,BLUE,.87f*alpha);
+        m.beam(from,to,cam,.017,WHITE,alpha);
+    }
+
+    private static void bolt(Mesh m, Vec3 cam, Vec3 start, Vec3 end, int seed, boolean spiral, float spin, float alpha) {
         var rng = new java.util.Random(seed);
         Vec3 last = start;
-        for (int i=1;i<=16;i++) {
-            Vec3 next = start.lerp(end,i/16d);
-            if (i<16) next = next.add(rng.nextDouble()*.56-.28,0,rng.nextDouble()*.56-.28);
-            m.beam(last,next,cam,.063,BLUE,.55f*alpha);
-            m.beam(last,next,cam,.022,RED,alpha);
-            last = next;
+        for (int i=1;i<=32;i++) {
+            float f=i/32f, a=spin+f*Mth.TWO_PI*1.6f;
+            Vec3 next = start.lerp(end,f);
+            if (i<32) {
+                if (spiral) next=next.add(polar(.81+.25*f,0,a));
+                next=next.add(rng.nextDouble()*.54-.27,0,rng.nextDouble()*.54-.27);
+            }
+            electric(m,cam,last,next,alpha);
+            if (i%7==3) {
+                Vec3 branch=next;
+                for (int j=0;j<4;j++) {
+                    Vec3 fork=branch.add(polar(.24,-.31,a+rng.nextFloat()*1.4f));
+                    electric(m,cam,branch,fork,alpha*(4-j)*.17f);
+                    branch=fork;
+                }
+            }
+            last=next;
+        }
+    }
+
+    private static void wings(Mesh m, Vec3 cam, float yaw, float age, float open, float alpha) {
+        float breath=Mth.sin(age*.18f), facing=-yaw*Mth.DEG_TO_RAD;
+        for (int side=-1; side<=1; side+=2) {
+            for (int i=0;i<12;i++) {
+                boolean upper=i<7;
+                double f=upper ? i/6. : (i-7)/4.;
+                double rise=age*.014+.09*breath;
+                Vec3 root=new Vec3(side*.18,1.36+rise,-.17).yRot(facing);
+                double span=(upper ? 3.2-.76*f : 2.39-1.26*f)*open;
+                double y=upper ? 3.86-2.17*f : 1.59-1.36*f;
+                Vec3 tip=new Vec3(side*span,y+rise+.25*breath,-.82-.36*breath-f*.38).yRot(facing);
+                Vec3 ctrl=new Vec3(side*span*.56,(upper ? 3.42 : 2.04)-f*.52+rise,-.11).yRot(facing);
+                Vec3 prev=root, width=Vec3.ZERO;
+                for (int j=1;j<=10;j++) {
+                    float t=j*.1f;
+                    Vec3 point=bezier(root,ctrl,tip,t);
+                    Vec3 across=new Vec3(.09*side*(y-1.4),-.205,.095).scale(Mth.sin(t*Mth.PI)*open).yRot(facing);
+                    for (int d=-1;d<=1;d+=2)
+                        m.quad(prev,point,point.add(across.scale(d)),prev.add(width.scale(d)),
+                                CREAM,upper ? SUN : 0xFFB77A,.53f*alpha,.025f*alpha);
+                    m.beam(prev,point,cam,.016*(1-.68*t),CREAM,alpha);
+                    width=across;
+                    prev=point;
+                }
+            }
+        }
+    }
+
+    private static void orb(Mesh m, Vec3 center, double r, int ink, float alpha) {
+        for (int i=0;i<6;i++) {
+            float a=i*Mth.PI/6, b=(i+1)*Mth.PI/6;
+            m.wall(center,r*Mth.sin(a),r*Mth.sin(b),-r*Mth.cos(a),r*(Mth.cos(a)-Mth.cos(b)),
+                    0,16,ink,alpha*.46f,alpha*.46f);
+        }
+        m.wall(center,r*.36,0,0,r*.81,0,12,WHITE,alpha,.18f*alpha);
+        m.wall(center,0,r*.36,-r*.81,r*.81,0,12,WHITE,.18f*alpha,alpha);
+    }
+
+    private static void dualAwakening(Mesh m, Effect e, Vec3 cam, float age, float turn, float fade) {
+        boolean soul=e.knight==4;
+        int ink=soul ? SUN : RED;
+        float open=Mth.sin(Math.min(1,age/16)*Mth.HALF_PI);
+        double h=18*(1-Math.exp(-age*.42));
+        m.wall(Vec3.ZERO,1.08,.36,0,h,turn,12,ink,.31f*fade,0);
+        m.wall(Vec3.ZERO,.64,.19,0,h,-2*turn,8,soul ? 0xFFBD85 : RED,.47f*fade,.04f*fade);
+        m.wall(Vec3.ZERO,.235,.04,0,h,turn,12,CREAM,.91f*fade,.12f*fade);
+        if (age<22) {
+            float f=age/22;
+            double r=8.5*(1-(1-f)*(1-f));
+            shock(m,r,ink,soul ? CREAM : BLUE,1-f);
+            if (!soul) for (int i=0;i<48;i++) {
+                float a=i*Mth.PI/24;
+                electric(m,cam,polar(r,.5+.33*Mth.sin(i*17+age),a),
+                        polar(r,.5+.33*Mth.sin((i+1)*17+age),a+Mth.PI/24),1-f);
+            }
+        }
+        if (soul) {
+            octagram(m,2.65*open,turn,fade);
+            octagram(m,2.13*open,-turn,fade);
+            arc(m,2.8*open,.08,1,turn,SUN,fade);
+            orbitMarks(m,2.98*open,.12,turn,16,CREAM,fade);
+            wings(m,cam,e.angleOrRadius,age,open,fade*open);
+        } else {
+            for (int i=0;i<4;i++) bolt(m,cam,new Vec3(0,h,0),Vec3.ZERO,(int)age/2+i*97,true,
+                    i*Mth.HALF_PI+age*.25f,fade);
+            float step=(int)(age/6)*Mth.PI/6;
+            gear(m,2.74,step,RED,fade);
+            gear(m,2.13,-step+Mth.PI/12,BLUE,fade);
         }
     }
 
     private static void dual(Mesh m, Effect e, Vec3 cam, float age, float life, float partial) {
         float fade = Math.min(1,(1-life)*3), turn = age*.045f;
         switch (e.kind) {
-            case AWAKENING -> {
-                boolean soul = e.knight == 4;
-                int color = soul ? SUN : RED;
-                float open = Mth.sin(Math.min(1,age/16)*Mth.HALF_PI);
-                m.wall(Vec3.ZERO,.55,.22,0,14,0,32,color,.44f*fade,.08f*fade);
-                m.wall(Vec3.ZERO,.21,.08,0,14,0,24,soul ? CREAM : RED,.85f*fade,0);
-                if (soul) {
-                    octagram(m,1.25+1.35*open,turn,fade);
-                    octagram(m,1.25+open,-turn,fade);
-                    for (int side : new int[]{-1,1}) for (int i=0;i<9;i++) {
-                        float a = (float)Math.toRadians(-e.angleOrRadius);
-                        Vec3 root = new Vec3(.18*side,1.4,-.25).yRot(a);
-                        Vec3 tip = new Vec3(side*open*(2.2-i*.135),2.75-i*.24+age*.018,-.65).yRot(a);
-                        m.beam(root,tip,cam,.055,i%2==0 ? CREAM : SUN,fade*open);
-                        m.flatLine(root,tip,.065,SUN,fade*.6f);
+            case AWAKENING -> dualAwakening(m,e,cam,age,turn,fade);
+            case PRESSURE -> {
+                Vec3 lamp=new Vec3(0,2.24,0);
+                for (int i=0;i<2;i++) {
+                    int ink=i==0 ? RED : BLUE;
+                    float a=turn*8+i*Mth.PI;
+                    orb(m,lamp.add(polar(.105,0,a)),.125,ink,fade);
+                    for (int j=0;j<12;j++) {
+                        float b=j*Mth.PI/6;
+                        Vec3 tip=lamp.add(polar(1.65,0,a));
+                        Vec3 u=tip.add(polar(.58*Mth.cos(b),.32*Mth.sin(b),a+Mth.HALF_PI));
+                        b+=Mth.PI/6;
+                        Vec3 v=tip.add(polar(.58*Mth.cos(b),.32*Mth.sin(b),a+Mth.HALF_PI));
+                        m.quad(lamp,lamp,u,v,ink,ink,.26f*fade,0);
                     }
-                } else {
-                    for (int i=0;i<3;i++) bolt(m,cam,polar(.55,0,i*2+turn),polar(.55,14,i*2-turn),
-                            (int)age/2+17*i,fade);
-                    for (int i=0;i<24;i++) {
-                        float a = i*Mth.PI/12+(int)(age/6)*Mth.PI/6;
-                        m.flatLine(polar(i%2==0 ? 2.4 : 1.8,.08,a),
-                                polar(i%2==0 ? 1.8 : 2.4,.08,a+Mth.PI/12),.055,i<12 ? RED : BLUE,fade);
-                    }
+                    float pulse=(age/24+i*.5f)%1;
+                    m.ring(lamp,1.36*pulse,.067,0,a,36,ink,fade*(1-pulse));
                 }
             }
-            case PRESSURE -> {
-                for (int i=0;i<2;i++) m.flatLine(new Vec3(0,2.2,0),polar(.85,2.2,turn*7+i*Mth.PI),.09,i==0 ? RED : BLUE,1);
+            case MOURNING -> {
+                octagram(m,.73,turn,.54f);
+                octagram(m,.57,-turn,life);
+                arc(m,.83,.14,life,-Mth.HALF_PI,SUN,1);
+                arc(m,.89,.11,life,-Mth.HALF_PI,CREAM,.63f);
+                Vec3 soul=new Vec3(0,.82+.08*Mth.sin(age*.14f),0);
+                orb(m,soul,.105+.094*life,CREAM,fade);
+                Vec3 chest=follow(e.entityId,partial,e.origin).subtract(e.origin).add(0,1.25,0);
+                for (int i=0;i<6;i++) {
+                    float t=(age/32+i/6f)%1;
+                    Vec3 at=bezier(soul,polar(.78,1.78,i*2.4f),chest,t);
+                    m.beam(at,at.add(.04,.1,0),cam,.026,SUN,Mth.sin(t*Mth.PI));
+                }
             }
-            case MOURNING -> arc(m,.6,.4,life,0,SUN,1);
             case WAVE -> {
                 for (int j=0;j<3;j++) {
-                    double radius = .5 + 6*Math.max(0,life-j*.085);
-                    for (int i=0;i<24;i++) {
-                        float a = (float)Math.toRadians(90+e.angleOrRadius-37.5+75*i/24d);
-                        var l = polar(radius,.15,a);
-                        var r = polar(radius,.15,a+(float)Math.toRadians(75/24d));
-                        m.quad(l,r,r.add(0,1.45,0),l.add(0,1.45,0),SUN,CREAM,.65f,0);
-                        if (life>.8 && i%3==0) m.beam(l,l.add(0,.2,0),cam,.04,CREAM,1);
+                    float f=Math.max(0,life-j*.09f), opacity=(1-life*life)*(1-j*.22f);
+                    double r=.5+6*f;
+                    Vec3 last=null, crest=null;
+                    for (int i=0;i<=40;i++) {
+                        float t=i/40f, a=(90+e.angleOrRadius-37.5f+75*t)*Mth.DEG_TO_RAD;
+                        float swell=Mth.sin(t*Mth.PI);
+                        Vec3 foot=polar(r,.09,a);
+                        Vec3 top=polar(r-.27,.28+swell*(1.36+.24*Mth.sin(t*22-age)),a);
+                        if (i>0) {
+                            m.quad(last,foot,top,crest,SUN,CREAM,.09f*opacity,swell*.49f*opacity);
+                            m.beam(crest,top,cam,.043,CREAM,swell*opacity);
+                            m.quad(crest,top,top.add(0,.4,0),crest.add(0,.4,0),SUN,SUN,.36f*opacity,0);
+                        }
+                        if (i%5==0 && j==0) {
+                            m.beam(top.add(0,-.23,0),top.add(0,.23,0),cam,.024,WHITE,swell*opacity);
+                            m.beam(top.subtract(polar(.16,0,a+1.57f)),top.add(polar(.16,0,a+1.57f)),cam,.025,WHITE,swell*opacity);
+                        }
+                        last=foot;
+                        crest=top;
                     }
                 }
             }
             case REVIVE -> {
-                octagram(m,1,turn,.85f);
-                arc(m,1.2,.07,life,0,CREAM,1);
-                m.wall(Vec3.ZERO,.12,.12,0,12,0,24,SUN,.72f,.12f);
-                var hand = follow(e.entityId,partial,e.origin).subtract(e.origin).add(.28,1.12,0);
-                for (int i=0;i<3;i++) {
-                    var mote = bezier(Vec3.ZERO,new Vec3(.8,2.8,.4),hand,(age/23+i/3f)%1);
-                    m.beam(mote,mote.add(0,.14,0),cam,.055,CREAM,1);
+                octagram(m,1.05,turn,.82f);
+                octagram(m,.84,-turn,.7f);
+                arc(m,1.26,.09,life,-Mth.HALF_PI,CREAM,1);
+                m.wall(Vec3.ZERO,.48,.16,0,14,turn,16,SUN,.5f,0);
+                m.wall(Vec3.ZERO,.14,.05,0,14,-turn,12,CREAM,.86f,.04f);
+                Vec3 hand=follow(e.entityId,partial,e.origin).subtract(e.origin).add(.28,1.12,0);
+                for (int i=0;i<6;i++) {
+                    float a=i*Mth.PI/3+turn;
+                    Vec3 ctrl=polar(1.23,2.02+.58*Mth.sin(a),a);
+                    Vec3 prev=Vec3.ZERO;
+                    for (int j=1;j<=24;j++) {
+                        float t=j/24f;
+                        Vec3 next=bezier(Vec3.ZERO,ctrl,hand,t);
+                        float pulse=(age/21+i/6f+1-t)%1;
+                        m.beam(prev,next,cam,.014+.017*(1-pulse),i%2==0 ? SUN : CREAM,.15f+.84f*(1-pulse)*(1-pulse));
+                        prev=next;
+                    }
+                    if (i%2!=0) continue;
+                    prev=polar(.48,0,a);
+                    for (int j=1;j<=48;j++) {
+                        float t=j/48f;
+                        Vec3 next=polar(.48-.29*t,14*t,a+t*14+turn*3);
+                        m.beam(prev,next,cam,.026,SUN,.78f*(1-t));
+                        prev=next;
+                    }
                 }
-                m.ring(hand,.3,.09,0,0,20,SUN,life);
+                orb(m,hand,.1+.21*life,CREAM,.85f);
             }
             case BREAK -> {
-                arc(m,1.2,.07,e.angleOrRadius*(1-life),0,0x8C93A3,fade);
-                for (int i=0;i<12;i++) {
-                    var point = polar(life*(1+i%3),Math.max(0,i-8*life*life),i*2.4f);
-                    m.beam(point,point.add(.12,.38,0),cam,.06,SUN,1-life);
+                float f=1-life;
+                arc(m,1.2,.07,e.angleOrRadius*f,0,0x8C93A3,fade);
+                m.wall(Vec3.ZERO,.32,.73,0,1.45*f,turn,18,SUN,f,0);
+                m.wall(Vec3.ZERO,.61,.14,1.45+life*4,10,turn,18,CREAM,f,0);
+                Vec3 pivot=new Vec3(0,1.46,0);
+                m.ring(pivot,life*3,.18,0,turn,40,CREAM,f);
+                for (int i=0;i<18;i++) {
+                    float a=i*2.4f;
+                    Vec3 point=polar(life*(1+i%4*.56),1.46+life*(1+i%3)-3*life*life,a);
+                    Vec3 tip=point.add(polar(.24,.21*Mth.sin(age+i),a+age*.49f));
+                    Vec3 side=polar(.075,.05,a+age*.49f+1.57f);
+                    m.quad(point,point.add(side),tip,point.subtract(side),SUN,CREAM,f,f*.46f);
+                    m.beam(point,tip,cam,.018,WHITE,f);
+                    m.beam(point,point.subtract(polar(.38,.16-life*.52,a)),cam,.024,SUN,f*.5f);
+                    m.beam(pivot,pivot.add(polar(1.52,Mth.sin(i*7)*1.2,a)),cam,.034,CREAM,f*f);
                 }
             }
             case SOUL_RING -> {
-                float a = life>.85 ? .55f+.4f*Mth.cos(age*.6f) : 1;
-                arc(m,.6,.04,1,turn,SUN,a);
+                float a=fade*(life>.85 ? .55f+.4f*Mth.cos(age*.6f) : 1);
+                m.ring(Vec3.ZERO,.61,.052,.04,turn,40,SUN,a);
+                m.ring(Vec3.ZERO,.48,.023,.09,-turn,32,CREAM,a);
                 for (int i=0;i<3;i++) {
-                    var v = polar(.53,1,age*Mth.TWO_PI/40+i*Mth.TWO_PI/3);
-                    m.beam(v,v.add(0,.09,0),cam,.045,CREAM,a);
+                    float angle=age*Mth.TWO_PI/40+i*Mth.TWO_PI/3;
+                    double y=.49+.28*Mth.sin(angle*2);
+                    orb(m,polar(.56,y,angle),.055,CREAM,a);
+                    for (int j=0;j<7;j++)
+                        m.beam(polar(.56,y, angle-j*.08f),polar(.56,y,angle-(j+1)*.08f),cam,.017,SUN,a*(1-j/7f));
                 }
-                if (age<10) {
-                    arc(m,.4*age,.1,1,0,SUN,1-age/10);
-                    m.wall(Vec3.ZERO,.46,.32,0,1.9,0,24,CREAM,1-age/10,0);
+                if (age<18) {
+                    float t=age/18;
+                    shock(m,5*t,SUN,CREAM,1-t);
+                    for (int i=0;i<10;i++) {
+                        float u=i*Mth.PI/10, v=(i+1)*Mth.PI/10;
+                        m.wall(Vec3.ZERO,.65*Mth.sin(u)*(1-t),.65*Mth.sin(v)*(1-t),
+                                .19*i,.19,turn,24,CREAM,1-t,(1-t)*.68f);
+                    }
                 }
             }
             case SANCTUARY -> {
-                double radius = DualityHud.radius();
-                float a = life>.833f ? (1-life)*6*(.6f+.4f*Mth.sin(age*.7f)) : 1;
-                octagram(m,radius,0,a);
-                arc(m,radius,.05,1,0,SUN,a);
-                orbitMarks(m,radius-.55,.1,0,16,SUN,.55f*a);
-                m.flatLine(polar(radius-.55,.11,(int)(age*.4)*Mth.PI/8),polar(radius-.25,.11,(int)(age*.4)*Mth.PI/8),.08,CREAM,a);
-                m.wall(Vec3.ZERO,radius,radius,0,1.2,0,40,SUN,.18f*a,.07f*a);
-                orbitMarks(m,radius,1.2+age%15/30,turn,16,CREAM,a*.6f);
+                double radius=DualityHud.radius();
+                float a=life>.833f ? (1-life)*6*(.6f+.4f*Mth.sin(age*.7f)) : 1;
+                octagram(m,radius-.68,turn*.12f,a);
+                for (int j=0;j<2;j++) {
+                    double r=radius-j*.83;
+                    m.ring(Vec3.ZERO,r,.075,.07,turn,48,SUN,a);
+                    orbitMarks(m,r-.1,.1,j==0 ? turn : -turn,24,CREAM,.67f*a);
+                }
+                for (int i=0;i<16;i++) {
+                    float b=i*Mth.PI/8, light=.28f+.72f*(float)Math.pow(.5+.5*Mth.cos(b-age*.16f),12);
+                    Vec3 p=polar(radius-.41,.11,b);
+                    m.ring(p,.23,.065,0,b,4,CREAM,a*light);
+                    m.flatLine(p,polar(radius-.09,.12,b),.05,SUN,a*light);
+                    if (i%2==0) {
+                        m.wall(p,.19,.11,0,1.8,b,6,SUN,.44f*a,.1f*a);
+                        m.wall(p,.065,.018,0,1.8,b,4,CREAM,.74f*a,.21f*a);
+                        orb(m,p.add(0,1.8,0),.085,CREAM,a*light);
+                    }
+                }
+                m.wall(Vec3.ZERO,radius,radius,0,1.86,0,48,SUN,(.22f+.07f*Mth.sin(age*.11f))*a,0);
             }
             case TRACER -> {
-                Vec3 end = e.target, axis = end.normalize();
-                Vec3 u = axis.cross(Math.abs(axis.y)>.9 ? new Vec3(1,0,0) : new Vec3(0,1,0)).normalize();
-                Vec3 v = axis.cross(u);
-                m.beam(Vec3.ZERO,end,cam,.02,RED,1-life);
-                m.beam(Vec3.ZERO,new Vec3(0,.18,0),cam,.14,BLUE,fade);
-                Vec3 last = Vec3.ZERO;
-                for (int i=1;i<=48;i++) {
-                    float a = i*Mth.PI/4;
-                    Vec3 pt = end.scale(i/48d).add(u.scale(.09*Mth.cos(a))).add(v.scale(.09*Mth.sin(a)));
-                    m.beam(last,pt,cam,.012,BLUE,fade);
-                    last = pt;
+                Vec3 end=e.target, axis=end.normalize();
+                Vec3 u=axis.cross(Math.abs(axis.y)>.9 ? new Vec3(1,0,0) : UP).normalize();
+                Vec3 v=axis.cross(u);
+                m.beam(Vec3.ZERO,end,cam,.102,RED,.39f*fade);
+                m.beam(Vec3.ZERO,end,cam,.033,0xFF3452,fade);
+                m.beam(Vec3.ZERO,end,cam,.009,WHITE,fade);
+                for (int side=-1;side<=1;side+=2) {
+                    Vec3 prev=Vec3.ZERO;
+                    for (int i=1;i<=48;i++) {
+                        float a=i*Mth.PI/4+age*.45f;
+                        double r=side*(.09+.026*Mth.sin(i*13+age));
+                        Vec3 point=end.scale(i/48.).add(u.scale(r*Mth.cos(a))).add(v.scale(r*Mth.sin(a)));
+                        m.beam(prev,point,cam,.018,BLUE,fade);
+                        prev=point;
+                    }
                 }
-                if (e.angleOrRadius>0) for (int i=0;i<8;i++) {
-                    var d = u.scale(Mth.cos(i*Mth.PI/4)).add(v.scale(Mth.sin(i*Mth.PI/4)));
-                    m.beam(end,end.add(d.scale(.65)),cam,.035,RED,fade);
-                    m.beam(end.add(d.scale(life)),end.add(d.scale(life+.15)),cam,.055,BLUE,fade);
+                for (int i=0;i<40;i++) {
+                    float a=i*Mth.PI/20,b=a+Mth.PI/20;
+                    Vec3 d=u.scale(Mth.cos(a)).add(v.scale(Mth.sin(a)));
+                    Vec3 next=u.scale(Mth.cos(b)).add(v.scale(Mth.sin(b)));
+                    double r=.11+.52*life;
+                    m.beam(d.scale(r),next.scale(r),cam,.029,BLUE,fade);
+                    if (i%5==0) m.beam(Vec3.ZERO,d.scale(.51),cam,.025,WHITE,fade);
+                    if (e.angleOrRadius<=0) continue;
+                    r=.18+life*1.34;
+                    m.beam(end.add(d.scale(r)),end.add(next.scale(r)),cam,.045,BLUE,fade);
+                    if (i%5==0) {
+                        Vec3 tip=end.add(d.scale((i%10==0 ? 1.55 : 1.1)*(.52+life)));
+                        Vec3 side=axis.cross(d).scale(.16);
+                        m.quad(end.subtract(side),end.add(side),tip,tip,RED,RED,fade,0);
+                        m.beam(end,tip,cam,.039,0xFF2844,fade);
+                    }
+                }
+                if (e.angleOrRadius>0) for (int i=0;i<12;i++) {
+                    float a=i*Mth.PI/6+turn;
+                    Vec3 d=u.scale(Mth.cos(a)).add(v.scale(Mth.sin(a)));
+                    Vec3 at=end.add(d.scale(life*(1.1+i%3*.36))).subtract(axis.scale(life*(i%4)*.18));
+                    Vec3 side=axis.cross(d).scale(.093), tip=at.add(d.scale(.36));
+                    m.quad(at,at.add(side),tip,at.subtract(side),BLUE,0x79D7FF,fade,.23f*fade);
+                    m.beam(at,tip,cam,.016,WHITE,fade);
                 }
             }
             case GAVEL -> {
-                arc(m,14*Math.min(1,age/13),.05,1,0,RED,1-life);
-                double tilt = .25+.6*Math.cos(age*.38)*Math.exp(-age*.2);
-                var pivot = new Vec3(0,2.9,0);
-                m.beam(pivot,pivot.add(0,-.8,0),cam,.05,0xD8DCE6,fade);
-                for (int s : new int[]{-1,1}) {
-                    var edge = pivot.add(.8*s,s*tilt,0);
-                    int ink = s<0 ? RED : BLUE;
-                    m.beam(pivot,edge,cam,.045,ink,fade);
-                    m.wall(edge,.18,.32,-.65,.15,0,20,ink,.8f*fade,.4f*fade);
-                    for (int i=0;i<3;i++) m.beam(edge,edge.add(polar(.32,-.5,i*2.094f)),cam,.012,ink,fade);
+                if (age<18) shock(m,14*age/18,RED,BLUE,1-age/18);
+                Vec3 pivot=new Vec3(0,3.21,0);
+                Vec3 right=UP.cross(cam).normalize();
+                if (right.lengthSqr()<.01) right=new Vec3(1,0,0);
+                Vec3 rear=pivot.subtract(cam.normalize().scale(.29));
+                for (int i=0;i<48;i++) {
+                    float a=turn+i*Mth.PI/24,b=a+Mth.PI/24;
+                    Vec3 u=right.scale(Mth.cos(a)).add(UP.scale(Mth.sin(a)));
+                    Vec3 v=right.scale(Mth.cos(b)).add(UP.scale(Mth.sin(b)));
+                    m.quad(rear.add(u.scale(.84)),rear.add(v.scale(.84)),rear.add(v),rear.add(u),RED,RED,0,.61f*fade);
+                    m.beam(rear.add(u),rear.add(v),cam,.026,RED,fade);
+                    if (i%4==0) m.beam(rear.add(u),rear.add(u.scale(1.13)),cam,.024,RED,fade);
+                }
+                double tilt=.12+.54*Math.cos(age*.45)*Math.exp(-age*.14);
+                m.wall(pivot,.094,.036,-.97,1.19,turn,8,0xFFD6B0,.78f*fade,.45f*fade);
+                m.ring(pivot,.37,.26,-.96,turn,16,RED,fade);
+                orb(m,pivot,.138,CREAM,fade);
+                for (int side=-1;side<=1;side+=2) {
+                    Vec3 edge=pivot.add(right.scale(1.1*side*Math.cos(tilt))).add(0,side*Math.sin(tilt),0);
+                    int ink=side<0 ? RED : BLUE;
+                    m.beam(pivot,edge,cam,.065,ink,fade);
+                    m.beam(pivot.add(0,.042,0),edge.add(0,.042,0),cam,.018,WHITE,fade);
+                    orb(m,edge,.087,ink,fade);
+                    m.wall(edge,.14,.34,-.77,.18,0,24,ink,.41f*fade,.87f*fade);
+                    m.ring(edge,.35,.047,-.59,turn,24,WHITE,fade);
+                    m.ring(edge,.26,.048,-.74,turn,24,ink,fade);
+                    for (int i=0;i<3;i++) m.beam(edge,edge.add(polar(.34,-.59,i*2.094f+turn)),cam,.013,CREAM,fade);
                 }
             }
             case DAWN_PILLAR -> {
@@ -825,10 +1045,23 @@ public final class ApocalypseWorldRenderer {
                 m.wall(Vec3.ZERO,.47,.19,0,6,turn,24,0xFFCA122B,.43f*fade,0);
             }
             case CHAIN_BOLT -> {
-                bolt(m,cam,new Vec3(3,6,-1),Vec3.ZERO,(int)age/2,fade);
-                m.wall(Vec3.ZERO,.42,.28,0,2,0,20,WHITE,fade,0);
+                bolt(m,cam,new Vec3(3,10,-1),Vec3.ZERO,(int)age/2,false,turn,fade);
+                shock(m,2.75*life,BLUE,WHITE,fade);
+                gear(m,1.48,turn,RED,fade);
             }
-            case CHAIN_BIND -> arc(m,.51,.92,1,turn,BLUE,.2f*fade);
+            case CHAIN_BIND -> {
+                for (int sign=-1;sign<=1;sign+=2) {
+                    Vec3 last=null;
+                    for (int i=0;i<=24;i++) {
+                        float a=i*Mth.PI/12;
+                        double r=.58+.04*Mth.sin(13*i+age);
+                        Vec3 at=new Vec3(r*Mth.cos(a),.96+sign*.643*r*Mth.sin(a),.766*r*Mth.sin(a));
+                        float pulse=.5f+.5f*Mth.cos(a*2-sign*age*.74f);
+                        if (last!=null && pulse>.61f) electric(m,cam,last,at,fade*pulse*.56f);
+                        last=at;
+                    }
+                }
+            }
             default -> {}
         }
     }

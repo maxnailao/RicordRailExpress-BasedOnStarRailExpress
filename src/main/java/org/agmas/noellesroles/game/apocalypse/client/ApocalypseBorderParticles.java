@@ -87,21 +87,36 @@ final class ApocalypseBorderParticles {
         lastHeight = 0;
     }
 
-    static void onKnightAwakened(int knightOrdinal) {
-        if (knightOrdinal < 0 || knightOrdinal > 3) return;
-        surgeStrength = 1.0F;
-        surgeKnight = knightOrdinal;
-        pendingSurges |= 1 << knightOrdinal;
+    static final int SOUL = 5, JUDGE = 6, TRUMPET_1 = 7, TRUMPET_2 = 8, TRUMPET_3 = 9,
+            TRUMPET_4 = 10, SEVENTH_DAWN = 11, SEVENTH_ASHES = 12;
+    private static final int[] PRIMARY = {0xF4C860,0xC81E32,0xFF7024,0x761326,0x82BA55,0x6336A1,0xFFF6EF,0x941624};
+    private static final int[] SECONDARY = {0xFFE4BC,0x2E7BFF,0xFFC376,0xD74758,0xE0F296,0xBB90EF,0xFFF6EF,0xFF7229};
+
+    static void onKnightAwakened(int ordinal) {
+        if (ordinal >= 0 && ordinal <= 5) triggerPresetSurge(ordinal < 4 ? ordinal : ordinal+1);
+    }
+
+    static void triggerPresetSurge(int preset) {
+        surgeStrength = 1;
+        surgeKnight = preset;
+        pendingSurges |= 1 << preset;
     }
 
     static void render(GuiGraphics graphics, Minecraft client, int revealedMask, float ambientOpacity,
                        int statusHudBottom, int skillHudTop) {
         if (SeventhSealVoteHud.battle()) return;
-        if (DualityHud.active() || SeventhSealVoteHud.buffer() > 0) {
-            dualBorder(graphics, DualityHud.mask(), DualityHud.number());
-            return;
-        }
+        if (SeventhSealVoteHud.buffer() > 0) return;
         int mask = revealedMask & 15;
+        if (DualityHud.active()) {
+            mask = (DualityHud.mask() & 48) << 1;
+            if (DualityHud.number() > 0) mask |= 1 << (TRUMPET_1 + DualityHud.number()-1);
+            ambientOpacity = .72f;
+        }
+        renderMask(graphics,client,mask,ambientOpacity,statusHudBottom,skillHudTop);
+    }
+
+    private static void renderMask(GuiGraphics graphics, Minecraft client, int mask, float ambientOpacity,
+                                   int statusHudBottom, int skillHudTop) {
         if (mask == 0 || ambientOpacity <= 0.01F) return;
         int width = graphics.guiWidth();
         int height = graphics.guiHeight();
@@ -137,86 +152,48 @@ final class ApocalypseBorderParticles {
 
         // Flush pending GUI batches so our noise-free silk rim glow sits cleanly underneath all particles
         graphics.flush();
-        drawSilkRimGlow(graphics, width, height, band, mask, sealCount, globalAlpha);
-
-        if (PARTICLES.isEmpty()) {
+        try {
+            drawSilkRimGlow(graphics,width,height,band,mask,sealCount,globalAlpha);
+            if (PARTICLES.isEmpty()) return;
+            RenderSystem.enableBlend();
+            RenderSystem.defaultBlendFunc();
+            drawPass(graphics,width,height,band,globalAlpha,false,statusHudBottom,skillHudTop);
+            graphics.flush();
+            RenderSystem.blendFuncSeparate(
+                    GlStateManager.SourceFactor.SRC_ALPHA, GlStateManager.DestFactor.ONE,
+                    GlStateManager.SourceFactor.ONE, GlStateManager.DestFactor.ZERO);
+            drawPass(graphics,width,height,band,globalAlpha,true,statusHudBottom,skillHudTop);
+        } finally {
             graphics.flush();
             RenderSystem.defaultBlendFunc();
-            graphics.setColor(1F, 1F, 1F, 1F);
+            RenderSystem.enableCull();
+            graphics.setColor(1,1,1,1);
             RenderSystem.disableBlend();
-            return;
         }
-
-        RenderSystem.enableBlend();
-
-        // Pass 1: Background & core alpha-blended particles (edge mist, void smoke, potion swirls, phantom souls)
-        RenderSystem.defaultBlendFunc();
-        drawPass(graphics, width, height, band, globalAlpha, false, statusHudBottom, skillHudTop);
-
-        // Pass 2: Luminous additive particles + curved pixel trails (flames, embers, spores, soul fire, runes, gold glints)
-        graphics.flush();
-        RenderSystem.blendFuncSeparate(
-                GlStateManager.SourceFactor.SRC_ALPHA, GlStateManager.DestFactor.ONE,
-                GlStateManager.SourceFactor.ONE, GlStateManager.DestFactor.ZERO);
-        drawPass(graphics, width, height, band, globalAlpha, true, statusHudBottom, skillHudTop);
-
-        graphics.flush();
-        RenderSystem.defaultBlendFunc();
-        graphics.setColor(1F, 1F, 1F, 1F);
-        RenderSystem.disableBlend();
     }
 
-    /**
-     * Pure linear-gradient silk rim backing + 4-corner convergence glow (100% noise-free, zero jitter).
-     */
     static void embers(GuiGraphics g) {
-        dualBorder(g, 0, 0);
+        renderSeventhSeal(g,Minecraft.getInstance(),false,.56f);
     }
 
-    private static void dualBorder(GuiGraphics g, int mask, int n) {
-        int w = g.guiWidth(), h = g.guiHeight();
-        long now = Util.getMillis();
-        int count = TARGET_COUNTS[Math.max(1,Integer.bitCount(mask&48))];
-        for (int i=0;i<count;i++) {
-            float t = (now+i*907L)%3000/3000f;
-            float u = (i*73%101)/101f;
-            int alpha = Math.round(160*Mth.sin(t*Mth.PI))<<24;
-            if (SeventhSealVoteHud.battle() || i < count * SeventhSealVoteHud.buffer()) {
-                int rgb = SeventhSealVoteHud.battle() ? (i%3==0 ? 0x8A111D : 0xFF6A2A)
-                        : SeventhSealVoteHud.rainbow(u) & 0xFFFFFF;
-                float x = w*u + 5*Mth.sin(t*6+i), y = h-65*t;
-                if (i%3==0) {
-                    x = (i%2==0 ? 0 : w)+(i%2==0 ? 1 : -1)*14*t;
-                    y = (h+60)*u-60*t;
-                }
-                ApocalypseCinematic.diamond(g,x,y,1.1f,t*4,alpha|rgb);
-            } else if (i%3==0 && (mask&16)!=0) {
-                float x = u*w+5*Mth.sin(t*7), y = h-42*t;
-                ApocalypseCinematic.line(g,x,y,x+3,y-5,1,alpha|0xF4C860);
-                ApocalypseCinematic.line(g,x,y,x+4,y-3,1,alpha|0xFFE3A3);
-            } else if (i%3==1 && (mask&32)!=0) {
-                int side = i%2==0 ? 1 : -1;
-                float x = (side>0 ? 0 : w)+side*(u*38+60*t), y = 55*t;
-                ApocalypseCinematic.line(g,x,y,x+side*8,y+10,1,alpha|(i%2==0 ? 0xC81E32 : 0x2E7BFF));
-            } else if (n!=0) {
-                float x = w*u, y = h-23*t;
-                if (n==2) y=h-5-5*Mth.sin(t*6+u*10);
-                if (n==3) y=30*t;
-                if (n==4) {
-                    float r = 55-27*t;
-                    x = (i%2==0 ? 0 : w)+(i%2==0 ? 1 : -1)*r*Mth.cos(u*Mth.HALF_PI);
-                    y = (i%4<2 ? 0 : h)+(i%4<2 ? 1 : -1)*r*Mth.sin(u*Mth.HALF_PI);
-                }
-                ApocalypseCinematic.diamond(g,x,y,n==4 ? 2 : .8f,t*4,alpha|DualityHud.LIGHT[n]);
-            }
-        }
+    static void renderSeventhSeal(GuiGraphics g, Minecraft client, boolean dawn, float intensity) {
+        renderMask(g,client,1 << (dawn ? SEVENTH_DAWN : SEVENTH_ASHES),intensity*.72f,
+                io.wifi.starrailexpress.client.StatusBarHUD.getInstance().getOccupiedBottomEdge()+24,
+                Math.max(8,g.guiHeight()-102));
     }
+
+    private static int silkColor(int preset, float phase) {
+        int index = preset-SOUL;
+        int light = preset == SEVENTH_DAWN ? Mth.hsvToRgb((phase*.12f)%1,.35f,1) : SECONDARY[index];
+        return blendRgb(PRIMARY[index],light,.5f+.5f*Mth.cos(phase));
+    }
+
 
     private static void drawSilkRimGlow(GuiGraphics graphics, int width, int height, float band,
                                         int mask, int sealCount, float globalAlpha) {
         int[] cornerColors = resolveCornerColors(mask, sealCount);
         float surgeBoost = surgeStrength;
-        int surgeRgb = surgeKnight >= 0 && surgeKnight < 4 ? KNIGHT_RIM_COLORS[surgeKnight] : cornerColors[0];
+        int surgeRgb = surgeKnight >= 0 && surgeKnight < 4 ? KNIGHT_RIM_COLORS[surgeKnight] : surgeKnight >= SOUL ? silkColor(surgeKnight,rimPhase) : cornerColors[0];
 
         float rimDepth = band * (0.86F + 0.06F * (sealCount - 1) / 3F);
         float baseEdgeAlpha = (0.14F + 0.03F * (sealCount - 1) + 0.14F * surgeBoost) * globalAlpha;
@@ -278,6 +255,17 @@ final class ApocalypseBorderParticles {
     }
 
     private static int[] resolveCornerColors(int mask, int sealCount) {
+        if (mask >= 1 << SOUL) {
+            int[] corners = new int[4];
+            for (int i=0; i<4; i++) {
+                int key = pickSeedKnight(mask,sealCount,i);
+                float phase = rimPhase*3 + i*Mth.PI;
+                int rgb = silkColor(key,phase);
+                int dominant = 31-Integer.numberOfLeadingZeros(mask);
+                corners[i] = dominant >= TRUMPET_1 ? blendRgb(rgb,silkColor(dominant,phase),.55f) : rgb;
+            }
+            return corners;
+        }
         int[] active = new int[4];
         int count = 0;
         for (int i = 0; i < 4; i++) {
@@ -371,7 +359,7 @@ final class ApocalypseBorderParticles {
     }
 
     private static void emitSurges(int width, int height, float band) {
-        for (int knight = 0; knight < 4; knight++) {
+        for (int knight = 0; knight <= SEVENTH_ASHES; knight++) {
             if ((pendingSurges & (1 << knight)) == 0) continue;
             for (Edge edge : EDGES) {
                 for (int i = 0; i < SURGE_PARTICLES_PER_EDGE; i++) {
@@ -422,7 +410,7 @@ final class ApocalypseBorderParticles {
         float inside = p.outward ? nearestEdge : Math.max(nearestEdge, depth);
         alpha *= smoothstep(0F, p.outward ? 0.10F : 0.24F, age);
         alpha *= 1F - smoothstep(0.55F, p.innerLimit, (inside + radius * 0.8F) / band);
-        if (inside + radius > band * 1.12F) {
+        if (p.knight != SEVENTH_DAWN && inside + radius > band * 1.12F) {
             alpha *= 1F - smoothstep(band * 1.12F, band * 1.18F, inside + radius);
         }
         if (p.outward) alpha *= smoothstep(-radius - 5F, radius * 0.45F, depth);
@@ -461,13 +449,16 @@ final class ApocalypseBorderParticles {
     private static BorderParticle spawnParticle(int knight, int width, int height, float band) {
         Edge edge = pickEdge(knight, width, height);
         float across = RNG.nextFloat();
-        if (knight == 4 && RNG.nextFloat() < 0.35F) {
+        if (knight == 4 && RNG.nextFloat() < .35f || knight == JUDGE || knight == TRUMPET_4) {
             across = across < 0.5F ? across * 0.36F : 1F - (1F - across) * 0.36F;
         }
         return createParticle(knight, pickLayer(knight), edge, across, width, height, band, 1F);
     }
 
     private static Edge pickEdge(int knight, int width, int height) {
+        if (knight == JUDGE || knight == TRUMPET_3) return Edge.TOP;
+        if (knight == TRUMPET_4) return RNG.nextBoolean() ? Edge.TOP : Edge.BOTTOM;
+        if (knight >= SOUL && RNG.nextFloat() < .82f) return Edge.BOTTOM;
         float top = width * (knight == 1 ? 0.72F : 1F);
         float bottom = width * (knight == 1 ? 1.18F : knight == 3 ? 0.82F : 1F);
         float side = height * (knight == 1 ? 1.1F : 1F);
@@ -495,7 +486,8 @@ final class ApocalypseBorderParticles {
             case 1 -> configureRed(p, layer);
             case 2 -> configureBlack(p, layer);
             case 3 -> configurePale(p, layer);
-            default -> configureApocalypseGold(p, layer);
+            case 4 -> configureApocalypseGold(p, layer);
+            default -> configurePreset(p, layer);
         }
 
         float depth = p.outward ? band * range(0.48F, 0.92F) : range(-2F, 8F);
@@ -506,6 +498,18 @@ final class ApocalypseBorderParticles {
         float normalSpeed = direction * p.speed * surgeSpeed * band / 32F;
         p.velocityX = normalSpeed * (edge.inX * Mth.cos(scatter) - edge.inY * Mth.sin(scatter));
         p.velocityY = normalSpeed * (edge.inY * Mth.cos(scatter) + edge.inX * Mth.sin(scatter));
+        if (knight >= SOUL && surgeSpeed == 1) {
+            if (knight == JUDGE || knight == TRUMPET_4)
+                p.velocityX = (across < .5f ? 1 : -1)*normalSpeed*.86f;
+            if (knight == TRUMPET_2) {
+                p.swayY = range(3,6);
+                p.velocityX = range(-18,18);
+            }
+            if (knight == SEVENTH_DAWN && edge == Edge.BOTTOM) {
+                p.innerLimit = height/band;
+                p.velocityY = -height*.44f;
+            }
+        }
         p.drag = switch (knight) {
             case 0 -> range(0.7F, 1.05F);
             case 1 -> range(0.4F, 0.65F);
@@ -519,7 +523,7 @@ final class ApocalypseBorderParticles {
             default -> range(0.4F, 1.4F);
         };
         p.swayX = -edge.inY * sway;
-        p.swayY = edge.inX * sway;
+        p.swayY += edge.inX * sway;
         p.driftY = switch (knight) {
             case 0 -> -range(0.6F, 1.8F);
             case 1 -> -range(4F, 8F) * band / 32F;
@@ -527,6 +531,35 @@ final class ApocalypseBorderParticles {
             default -> 0F;
         };
         return p;
+    }
+
+    private static void configurePreset(BorderParticle p, int layer) {
+        boolean mist = layer == 0;
+        boolean fine = layer == 2;
+        int preset = p.knight;
+        p.frames = switch (preset) {
+            case JUDGE -> mist ? RED_HAZE : fine ? GOLD_GLINT : RNG.nextBoolean() ? RED_SPARK : RED_TRIAL;
+            case TRUMPET_1, SEVENTH_ASHES -> mist && preset == SEVENTH_ASHES ? RED_HAZE
+                    : fine ? RED_SPARK : RNG.nextBoolean() ? RED_FLAME : RED_LAVA;
+            case TRUMPET_2 -> mist ? WHITE_MIST : fine ? WHITE_SPELL : WHITE_EFFECT;
+            case TRUMPET_3 -> fine ? WHITE_GLITTER : WHITE_SPELL;
+            case TRUMPET_4 -> mist ? BLACK_SMOKE : fine ? BLACK_GLYPH : PALE_SOUL;
+            default -> mist && preset == SOUL ? WHITE_MIST : fine ? GOLD_GLINT : RNG.nextBoolean() ? PALE_GLOW : GOLD_SPARK;
+        };
+        if (p.frames == BLACK_GLYPH) p.staticFrameIndex = RNG.nextInt(BLACK_GLYPH.length);
+        p.setColor(silkColor(preset,p.phase+rimPhase));
+        p.size = mist ? range(12,21) : fine ? range(4,7) : range(7,12);
+        p.speed = switch (preset) {
+            case JUDGE, SEVENTH_ASHES -> range(38,67);
+            case TRUMPET_2, TRUMPET_3, SOUL -> range(9,19);
+            default -> range(18,35);
+        };
+        p.baseAlpha = mist ? .26f : preset == SEVENTH_DAWN ? .56f : .86f;
+        p.additive = p.hasTrail = !mist;
+        p.lifetime = range(2,4);
+        p.waveFreq = range(1.3f,3);
+        p.angularSpeed = range(-1,1);
+        p.scaleEnd = fine ? .45f : 1.35f;
     }
 
     private static void configureWhite(BorderParticle p, int layer) {
@@ -760,7 +793,7 @@ final class ApocalypseBorderParticles {
         if (sealCount == 4 && idx % 9 == 0) return 4;
         int count = Integer.bitCount(mask);
         int pick = idx % Math.max(1, count);
-        for (int i = 0; i < 4; i++) {
+        for (int i = 0; i <= SEVENTH_ASHES; i++) {
             if ((mask & (1 << i)) != 0) {
                 if (pick == 0) return i;
                 pick--;
@@ -770,16 +803,16 @@ final class ApocalypseBorderParticles {
     }
 
     private static int pickBalancedKnight(int mask, int sealCount) {
-        int[] counts = new int[5];
+        int[] counts = new int[SEVENTH_ASHES+1];
         for (BorderParticle p : PARTICLES) {
-            if (p.knight >= 0 && p.knight < 5) counts[p.knight]++;
+            if (p.knight >= 0 && p.knight < counts.length) counts[p.knight]++;
         }
         if (sealCount == 4 && counts[4] < FOUR_SEAL_GLINT_TARGET && RNG.nextFloat() < 0.25F) {
             return 4;
         }
         int bestKnight = -1;
         int bestScore = Integer.MAX_VALUE;
-        for (int i = 0; i < 4; i++) {
+        for (int i = 0; i < counts.length; i++) {
             if ((mask & (1 << i)) == 0) continue;
             int score = counts[i] * 4 + RNG.nextInt(4);
             if (score < bestScore) {

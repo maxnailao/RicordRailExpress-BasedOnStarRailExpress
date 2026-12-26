@@ -27,7 +27,7 @@ final class ApocalypseCommand {
             var inscribe = Commands.literal("inscribe");
             for (Knight type : Knight.values()) {
                 trigger.then(Commands.literal(type.id())
-                        .executes(c -> apply(c.getSource(), EntityArgument.getPlayer(c, "player"), type, true, false))
+                        .executes(c -> apply(c.getSource(), EntityArgument.getPlayer(c, "player"), type, true, true))
                         .then(Commands.argument("record", BoolArgumentType.bool()).executes(c ->
                                 apply(c.getSource(), EntityArgument.getPlayer(c, "player"), type, true,
                                         BoolArgumentType.getBool(c, "record")))));
@@ -61,7 +61,7 @@ final class ApocalypseCommand {
                     return 1;
                 }));
             }
-            for (String name : new String[]{"soul_awaken", "judge_awaken", "revive", "sanctuary", "gavel",
+            for (String name : new String[]{"soul_awaken", "judge_awaken", "revive", "sanctuary", "gavel", "wave", "tracer", "revive_break",
                     "trumpet1", "trumpet2", "trumpet3", "trumpet4"}) {
                 preview.then(Commands.literal(name).executes(c -> {
                     DualityCombat.signal(c.getSource().getPlayerOrException(), name);
@@ -108,7 +108,18 @@ final class ApocalypseCommand {
 
     private static int apply(CommandSourceStack source, ServerPlayer player, Knight seal, boolean trigger, boolean record) {
         if (seal != null && (trigger ? ApocalypseManager.reveal(player, seal, true, record)
-                : ApocalypseManager.issueSeal(player, seal, true))) return 1;
+                : ApocalypseManager.issueSeal(player, seal, true))) {
+            if (trigger) {
+                var data = ApocalypseChronicleSavedData.get(player.serverLevel());
+                var feedback = ApocalypseManager.message(record ? "triggered_recorded" : "triggered_unrecorded",
+                        seal.role().getName(), seal.act.ordinal() + 1, data.count(seal.act),
+                        seal.act == Act.ACT_1_HORSEMEN ? ApocalypseManager.config().act1RequiredSeals
+                                : ApocalypseManager.config().act2RequiredSeals);
+                if (data.pendingActTransition()) feedback.append(ApocalypseManager.message("transition_pending"));
+                source.sendSuccess(() -> feedback, false);
+            }
+            return 1;
+        }
         source.sendFailure(ApocalypseManager.message("invalid"));
         return 0;
     }

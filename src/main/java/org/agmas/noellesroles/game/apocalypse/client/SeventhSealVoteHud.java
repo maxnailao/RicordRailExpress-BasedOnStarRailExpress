@@ -63,6 +63,11 @@ public final class SeventhSealVoteHud {
     public static float volume() { return phase == Phase.SILENCE ? 1-silence() : 0; }
     public static boolean cinematic() { return phase != Phase.CLEAR && phase != Phase.BUFFER && phase != Phase.BATTLE; }
     static boolean battle() { return phase == Phase.BATTLE; }
+    private static boolean dawnBurst;
+    private static float phaseSeconds = 1;
+    public static float finaleProgress() {
+        return phase == Phase.CLEAR ? 0 : unit(age() / phaseSeconds);
+    }
     static float buffer() { return phase == Phase.BUFFER ? unit(age() / duration) : 0; }
     static float age() { return (Util.getMillis() - start) / 1000f; }
     static float unit(float value) { return Mth.clamp(value, 0, 1); }
@@ -147,7 +152,12 @@ public final class SeventhSealVoteHud {
             }
         }
         phase = next;
+        dawnBurst = false;
         start = previous = Util.getMillis();
+        phaseSeconds = next == Phase.SILENCE ? 15 : Math.max(.05f, ticks / 20f);
+        if (next == Phase.DAWN || next == Phase.BUFFER || next == Phase.ASHES || next == Phase.BATTLE)
+            ApocalypseBorderParticles.triggerPresetSurge(next == Phase.DAWN || next == Phase.BUFFER
+                    ? ApocalypseBorderParticles.SEVENTH_DAWN : ApocalypseBorderParticles.SEVENTH_ASHES);
         duration = (ticks + 19) / 20;
         seconds = -1;
         released = false;
@@ -213,7 +223,7 @@ public final class SeventhSealVoteHud {
             case BATTLE -> 5f;
             default -> 15f;
         }) {
-            if (phase == Phase.REVEAL) begin(result.era() == Era.DAWN ? Phase.DAWN : Phase.ASHES, 190);
+            if (phase == Phase.REVEAL) begin(result.era() == Era.DAWN ? Phase.DAWN : Phase.ASHES, result.era() == Era.DAWN ? 190 : 70);
             else if (phase == Phase.ASHES) begin(Phase.BATTLE, 100);
             else clear();
             return;
@@ -225,6 +235,7 @@ public final class SeventhSealVoteHud {
         }
         int sec = Math.max(0, Mth.ceil(duration - t));
         if (phase == Phase.BUFFER) {
+            ApocalypseBorderParticles.renderSeventhSeal(g,mc,true,.28f+.55f*buffer());
             if (sec != seconds) {
                 seconds = sec;
                 if (sec == duration || sec == 10 || sec > 0 && sec <= 3)
@@ -239,6 +250,12 @@ public final class SeventhSealVoteHud {
             }
             return;
         }
+        if (phase == Phase.DAWN && !dawnBurst && finaleProgress() >= .45f) {
+            dawnBurst = true;
+            ApocalypseBorderParticles.triggerPresetSurge(ApocalypseBorderParticles.SEVENTH_DAWN);
+        }
+        if (phase == Phase.DAWN || phase == Phase.ASHES)
+            ApocalypseBorderParticles.renderSeventhSeal(g, mc, phase == Phase.DAWN, .7f);
         float bars = phase == Phase.DAWN ? 1-unit(t/4.5f) : silence();
         int inset = Math.round(.09f*h*bars);
         g.fill(0,0,w,inset,0xFF07060C);

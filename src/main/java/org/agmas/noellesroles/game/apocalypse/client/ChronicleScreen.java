@@ -90,12 +90,19 @@ public final class ChronicleScreen extends Screen {
     }
 
     private void seals(GuiGraphics g, ApocalypseChronicleSavedData data) {
-        for (int i = 0; i < 96; i++) {
-            float a = Mth.PI * i / 96, b = a + Mth.PI / 96;
-            line(g, 165 + 123 * Mth.cos(a), 210 - 142 * Mth.sin(a),
-                    165 + 123 * Mth.cos(b), 210 - 142 * Mth.sin(b), 1, 0xFF695237);
-            if (i % 3 == 0) diamond(g, 165 + 129 * Mth.cos(a), 210 - 149 * Mth.sin(a),
-                    i % 12 == 0 ? 1.6F : 0.8F, Mth.PI / 4, SRETheme.MUTED);
+        var poses=g.pose();
+        poses.pushPose();
+        poses.translate(165,210,0);
+        poses.scale(1,142f/123,1);
+        try (var v=ApocalypseVector2D.begin(g,false)) {
+            v.glowRing(0,0,123,.8,Mth.PI,Mth.PI,144,0x99695237);
+            v.ring(0,0,126,.4,Mth.PI,Mth.PI,144,0x775B492F);
+            for (int i=0;i<=32;i++) {
+                double a=Mth.PI*i/32;
+                v.shard(129*Math.cos(a),-129*Math.sin(a),i%4==0 ? 4 : 2,-a,SRETheme.MUTED);
+            }
+        } finally {
+            poses.popPose();
         }
         for (var seal : Knight.values()) {
             int i = seal.ordinal(), x = X[i], y = Y[i], radius = i < 4 ? 12 : 18;
@@ -112,26 +119,32 @@ public final class ChronicleScreen extends Screen {
         seat(g, 165, 63, 19, data.currentAct() == Act.ACT_3_SEVENTH_SEAL);
         emblem(g, 6, 165, 63, 15, data.currentAct() == Act.ACT_3_SEVENTH_SEAL ? 1 : 0.38F);
         int cracks = data.currentAct() == Act.ACT_2_DUALITY ? data.count(Act.ACT_2_DUALITY) : 0;
-        for (int i = 0; i < cracks; i++) {
-            int d = i == 0 ? 1 : -1;
-            line(g, 165 + 9 * d, 63 - 16 * d, 165 + 3 * d, 63 - 7 * d, 1, SILVER);
-            line(g, 165 + 3 * d, 63 - 7 * d, 165 + 7 * d, 63 - 6 * d, 1, SILVER);
-            line(g, 165 + 7 * d, 63 - 6 * d, 165, 63, 1, SILVER);
+        try (var v=ApocalypseVector2D.begin(g,true)) {
+            for (int i=0;i<cracks;i++) {
+                int d=i==0 ? 1 : -1;
+                v.glowSegment(165+9*d,63-16*d,165+3*d,63-7*d,.84,SILVER);
+                v.glowSegment(165+3*d,63-7*d,165+7*d,63-6*d,.72,SILVER);
+                v.glowSegment(165+7*d,63-6*d,165,63,.62,SILVER);
+                v.glowSegment(165+3*d,63-7*d,165-d,63-11*d,.48,DARK);
+            }
         }
         drawLabel(g, font, label("seventh"), 165, 87, 0.9F, 66, DARK);
-        diamond(g, 165, 180, 18, Mth.PI / 4, 0xFF665034);
-        diamond(g, 165, 180, 17, Mth.PI / 4, SRETheme.OBSIDIAN);
+        try (var v=ApocalypseVector2D.begin(g,false)) {
+            v.disc(165,180,21,0xFF392D22,SRETheme.OBSIDIAN);
+            v.starPolygon(165,180,24,0,4,1,.9,SRETheme.BRASS);
+            v.glowRing(165,180,16,.62,0,Mth.TWO_PI,72,0xACCB9C60);
+        }
         drawLabel(g, font, Component.literal("I".repeat(data.currentAct().ordinal() + 1)), 165, 174, 1.4F, 28, SRETheme.GILT);
         drawLabel(g, font, label("count", data.actAwakeningCount()), 165, 216, 1, 136, SILVER);
     }
 
     private static void seat(GuiGraphics g, int x, int y, int radius, boolean lit) {
-        for (int i = -radius; i <= radius; i++) {
-            int dx = Math.round(Mth.sqrt(radius * radius - i * i));
-            g.fill(x - dx, y + i, x + dx + 1, y + i + 1, lit ? 0xFF282332 : 0xFF0B0C14);
-            int rim = lit ? SRETheme.GILT : 0xFF54493F;
-            g.fill(x - dx, y + i, x - dx + 1, y + i + 1, rim);
-            g.fill(x + dx, y + i, x + dx + 1, y + i + 1, rim);
+        try (var v=ApocalypseVector2D.begin(g,false)) {
+            int rim=lit ? SRETheme.GILT : 0xFF54493F;
+            v.radialGlow(x,y,radius*1.55,lit ? 0x7DDD9752 : 0x65202233);
+            v.disc(x,y,radius,lit ? 0xFF382C3C : 0xFF1B1C26,0xFF090914);
+            v.glowRing(x,y,radius,.81,0,Mth.TWO_PI,72,rim);
+            v.ring(x,y,radius-2,.45,0,Mth.TWO_PI,64,ApocalypseVector2D.fade(rim,.48));
         }
     }
 
@@ -145,11 +158,10 @@ public final class ChronicleScreen extends Screen {
             g.fill(342, y, 538, y + 24, i % 2 == 0 ? 0xFF20202B : 0xFF191923);
             boolean dawn = record.era() == Era.DAWN;
             if (dawn) emblem(g, 6, 355, y + 12, 8, 1);
-            else for (int j = 0; j < 16; j++) {
-                if (j % 5 == 0) continue;
-                float a = j * Mth.PI / 8, b = a + Mth.PI / 8;
-                line(g, 355 + 7 * Mth.cos(a), y + 12 + 7 * Mth.sin(a),
-                        355 + 7 * Mth.cos(b), y + 12 + 7 * Mth.sin(b), 2, 0xFF8A111D);
+            else try (var v=ApocalypseVector2D.begin(g,true)) {
+                for (int j=0;j<4;j++)
+                    v.glowRing(355,y+12,7,1.12,j*Mth.HALF_PI,1.23,16,0xFF8A111D);
+                v.shard(355,y+13,5,-1.19,0xFFFF8055);
             }
             drawLabel(g, font, label(dawn ? "dawn" : "ashes", record.cycle()), 407, y + 3, 0.95F, 81,
                     dawn ? 0xFFF7F4FF : 0xFFFF8055);

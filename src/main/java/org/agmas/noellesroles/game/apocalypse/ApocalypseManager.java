@@ -165,7 +165,7 @@ public final class ApocalypseManager {
         boolean lastPaused;
         final TrumpetOmenManager omen = new TrumpetOmenManager();
         final ApocalypseCombat combat = new ApocalypseCombat();
-        boolean startingTeamsCaptured;
+        boolean initialized, startingTeamsCaptured;
         int startingCount;
         long ticks;
         int initialDuration;
@@ -228,14 +228,18 @@ public final class ApocalypseManager {
                 skill("black", BlackKnightRole::devour).cooldownTicks(ticks(config().blackDevourCooldownSeconds)).build(),
                 skill("release", BlackKnightRole::release).shifted(true).noCastCCA(true).build());
         OnRoleSkillUse.AFTER.register(ApocalypseManager::applySkillCooldown);
-        OnGameInitialized.EVENT.register(ApocalypseManager::clear);
+        OnGameInitialized.EVENT.register(level -> {
+            clear(level);
+            Round round = round(level);
+            round.initialized = true;
+            var results = SREGameRoundEndComponent.KEY.get(level).players;
+            round.previousResult = results.isEmpty() ? null : results.getFirst();
+        });
         OnGameTrueStarted.EVENT.register(level -> {
             Round round = round(level);
             if (round.startingTeamsCaptured) return;
             captureTeams(level, round);
             round.initialDuration = SREGameTimeComponent.KEY.get(level).getResetTime();
-            var results = SREGameRoundEndComponent.KEY.get(level).players;
-            round.previousResult = results.isEmpty() ? null : results.getFirst();
             ApocalypseChronicleSavedData.get(level).beginRound(level);
         });
         ServerPlayConnectionEvents.JOIN.register((handler, sender, server) ->
@@ -260,7 +264,7 @@ public final class ApocalypseManager {
             Round round = currentRound(level);
             var result = SREGameRoundEndComponent.KEY.get(level);
             // 胜负枚举跨局保留，只有本局 setRoundEndData 重新创建的名单才代表实际结算。
-            boolean settled = round != null && round.startingTeamsCaptured && !result.players.isEmpty()
+            boolean settled = round != null && round.initialized && !result.players.isEmpty()
                     && result.players.getFirst() != round.previousResult && switch (result.getWinStatus()) {
                         case NONE, NOT_MODIFY, NO_PLAYER -> false;
                         default -> true;
@@ -1127,9 +1131,10 @@ public final class ApocalypseManager {
             revokeAllRevelations(level, round, false);
         }
         clear(level);
-        if (running(level) && round != null && round.startingTeamsCaptured) {
+        if (running(level) && round != null && round.initialized) {
             Round fresh = round(level);
-            captureTeams(level, fresh);
+            fresh.initialized = true;
+            if (round.startingTeamsCaptured) captureTeams(level, fresh);
             fresh.initialDuration = round.initialDuration;
             fresh.previousResult = round.previousResult;
             fresh.omenCount = round.omenCount;

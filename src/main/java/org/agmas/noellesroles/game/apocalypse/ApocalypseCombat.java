@@ -212,7 +212,7 @@ public final class ApocalypseCombat {
     }
 
     private static void aura(ServerPlayer player, Knight knight) {
-        if (knight.ordinal() < 4) ParticleFx.sendCustomBatch(player.serverLevel(), player.position(), List.of(auraEffect(player, knight)));
+        ParticleFx.sendCustomBatch(player.serverLevel(), player.position(), List.of(auraEffect(player, knight)));
     }
 
     private static void showMist(ServerLevel level, Mist mist) {

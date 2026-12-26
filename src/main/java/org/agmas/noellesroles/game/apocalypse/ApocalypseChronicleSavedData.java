@@ -49,6 +49,7 @@ public final class ApocalypseChronicleSavedData extends SavedData {
     }
 
     void beginRound(ServerLevel level) {
+        settle(level);
         if (seventhSealReady()) onSixSeals(level);
         else if (pendingSeventhSeal && currentAct == ACT_3_SEVENTH_SEAL
                 && io.wifi.starrailexpress.cca.SREGameWorldComponent.KEY.get(level).getGameMode()
@@ -78,6 +79,7 @@ public final class ApocalypseChronicleSavedData extends SavedData {
                 Math.max(1, roundIndex))) != null) return false;
         if (seal.act == currentAct) evaluate(level);
         else sync(level);
+        if (!ApocalypseManager.running(level)) settle(level);
         if (!ready && seventhSealReady()) onSixSeals(level);
         return true;
     }

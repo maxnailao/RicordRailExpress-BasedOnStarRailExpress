@@ -146,38 +146,55 @@ public final class ChronicleClient {
         else cycle(g, t, alpha, rise);
         String key = event == Event.TRANSITION ? "transition" : "cycle";
         float title = alpha * smooth((t - 4.6F) / 0.35F);
-        drawLabel(g, client.font, label(key), 0, 42, 1.55F, 290, tint(SILVER, title));
-        drawLabel(g, client.font, label(key + ".sub"), 0, 62, 1, 285, tint(0xB4BDD0, title));
+        if (title>0) {
+            drawLabel(g,client.font,label(key),0,42,1.55F,290,tint(SILVER,title));
+            drawLabel(g,client.font,label(key+".sub"),0,62,1,285,tint(0xB4BDD0,title));
+            float scan=320*smooth((t-4.6f)/1.55f)-160;
+            int cx=g.guiWidth()/2+Math.round(scan*scale);
+            g.enableScissor(cx-7,Math.round(y+40*scale),cx+7,Math.round(y+75*scale));
+            try {
+                drawLabel(g,client.font,label(key),0,42,1.55F,290,tint(0xFFF4D7,title));
+                drawLabel(g,client.font,label(key+".sub"),0,62,1,285,tint(0xFFF4D7,title));
+            } finally {
+                g.disableScissor();
+            }
+        }
         pose.popPose();
     }
 
     private static void transition(GuiGraphics g, float t, float alpha, float rise) {
         float stone = alpha * smooth((t - 1.2F) * 3);
-        for (int i = 0; i < 40; i++) {
-            float a = i * Mth.TWO_PI / 40, b = a + 0.146F;
-            float shift = (i < 10 || i >= 30 ? 1 : -1) * rise * 24;
-            line(g, shift + 54 * Mth.cos(a), 10 + 17 * Mth.sin(a), shift + 54 * Mth.cos(b),
-                    10 + 17 * Mth.sin(b), 4, tint(i % 2 == 0 ? 0x393846 : 0x454654, stone));
-            line(g, shift + 54 * Mth.cos(a), 8 + 17 * Mth.sin(a), shift + 54 * Mth.cos(b),
-                    8 + 17 * Mth.sin(b), 1, tint(DARK, stone));
+        try (var v=ApocalypseVector2D.begin(g,false)) {
+            for (int i=0;i<40;i++) {
+                float a=i*Mth.TWO_PI/40, b=a+.149f;
+                float shift=(i<10 || i>=30 ? 1 : -1)*rise*24;
+                double x=shift+54*Math.cos(a), y=10+17*Math.sin(a);
+                double u=shift+54*Math.cos(b), z=10+17*Math.sin(b);
+                v.quad(x,y-3,u,z-3,u,z+4,x,y+4,tint(i%2==0 ? 0x78788B : 0x5E6078,stone),tint(0x171421,stone));
+                v.segment(x,y-3,u,z-3,.62,tint(SILVER,stone*.6f));
+            }
+            for (int i=0;i<4;i++) {
+                float light=smooth((t-.25f*i)/.45f);
+                float down=smooth((t-1.2f-.3f*i)/.7f);
+                float x=(i-1.5f)*30+Math.signum(i-1.5f)*rise*24;
+                float y=Mth.lerp(down,3-31*light,i==0 || i==3 ? 18 : 25);
+                int ink=tint(net.minecraft.util.FastColor.ARGB32.lerp(down,ApocalypseClient.SEAL_COLORS[i],SILVER),alpha*light);
+                v.radialGlow(x,y,13-down*5,ink);
+                v.starPolygon(x,y,8-down*4,0,4,1,1,ink);
+                v.shard(x,y,6-down*3,-Mth.HALF_PI,ink);
+            }
         }
-        for (int i = 0; i < 4; i++) {
-            float light = smooth((t - 0.25F * i) / 0.45F);
-            float down = smooth((t - 1.2F - 0.3F * i) / 0.7F);
-            float x = (i - 1.5F) * 30 + Math.signum(i - 1.5F) * rise * 24;
-            float y = Mth.lerp(down, 3 - 31 * light, i == 0 || i == 3 ? 18 : 25);
-            int color = net.minecraft.util.FastColor.ARGB32.lerp(down, ApocalypseClient.SEAL_COLORS[i], SILVER);
-            diamond(g, x, y, 7 - down * 3, Mth.PI / 4, tint(color, alpha * light));
-            diamond(g, x, y, 3 - down, Mth.PI / 4, tint(0x24222D, alpha * light));
+        if (rise<=0) return;
+        float swing=10*Mth.sin((t-2.8f)*4*Mth.PI/1.8f)*(1-rise);
+        float y=9-29*rise;
+        try (var v=ApocalypseVector2D.begin(g,true)) {
+            int flash=tint(0xFFD495,alpha*4*rise*(1-rise));
+            v.godRays(0,8,86,t*.6,16,flash);
+            v.radialGlow(0,8,55,flash);
+            v.metallicScale(0,y,35,-swing/35,0,tint(0xEBC788,alpha*rise),tint(BLUE,alpha*rise));
         }
-        if (rise <= 0) return;
-        float swing = 10 * Mth.sin((t - 2.8F) * 4 * Mth.PI / 1.8F) * (1 - rise);
-        float y = 9 - 29 * rise;
-        line(g, -36, y + swing, 36, y - swing, 1, tint(SILVER, alpha * rise));
-        line(g, 0, y - 5, 0, y + 12, 1, tint(SILVER, alpha * rise));
-        diamond(g, 0, y, 3, Mth.PI / 4, tint(SILVER, alpha * rise));
-        emblem(g, 4, -55, y + swing, 17, alpha * rise);
-        emblem(g, 5, 55, y - swing, 17, alpha * rise);
+        emblem(g,4,-55,y+swing,17,alpha*rise);
+        emblem(g,5,55,y-swing,17,alpha*rise);
     }
 
     private static void cycle(GuiGraphics g, float t, float alpha, float rise) {
@@ -187,28 +204,32 @@ public final class ChronicleClient {
         }
         float split = smooth((t - 2.4F) / 1.1F);
         emblem(g, 6, 0, 0, 18, alpha * (1 - split));
-        for (int i = 0; i < 7; i++) {
-            float a = Mth.TWO_PI * i / 7;
-            diamond(g, 52 * split * Mth.cos(a), 42 * split * Mth.sin(a), 3, a + t,
-                    tint(0xF7F4FF, alpha * 4 * split * (1 - split)));
+        try (var v=ApocalypseVector2D.begin(g,true)) {
+            float burst=alpha*4*split*(1-split);
+            v.radialGlow(0,0,52,tint(SILVER,burst));
+            v.godRays(0,0,78,t*.4,14,tint(0xFFF1DA,burst));
+            for (int i=0;i<7;i++) {
+                float a=Mth.TWO_PI*i/7;
+                int ink=tint(Mth.hsvToRgb(i/7f,.43f,1),burst);
+                v.glowRing(0,0,split*48,1.3,a,.78,16,ink);
+                v.shard(52*split*Mth.cos(a),42*split*Mth.sin(a),14,a+t,ink);
+            }
         }
         for (int i = 0; i < 4; i++) emblem(g, i, (i - 1.5F) * 33, 0, 12, alpha * rise);
     }
 
     static void emblem(GuiGraphics g, int index, float x, float y, float radius, float alpha) {
         int color = index == 6 ? 0xFFF7F4FF : ApocalypseClient.SEAL_COLORS[index];
-        if (index < 4) {
-            diamond(g, x, y, radius * 0.7F, Mth.PI / 4, tint(color, alpha));
-            diamond(g, x, y, radius * 0.37F, Mth.PI / 4, tint(0x151524, alpha));
-            return;
-        }
-        int n = index == 5 ? 24 : index == 4 ? 16 : 14;
-        for (int i = 0; i < n; i++) {
-            float a = Mth.TWO_PI * i / n - Mth.HALF_PI, b = a + Mth.TWO_PI / n;
-            float inner = radius * (index == 5 ? 0.74F : 0.43F);
-            float r = i % 2 == 0 ? radius : inner, s = i % 2 == 0 ? inner : radius;
-            line(g, x + r * Mth.cos(a), y + r * Mth.sin(a), x + s * Mth.cos(b), y + s * Mth.sin(b),
-                    1, tint(index == 5 && i >= 12 ? BLUE : color, alpha));
+        try (var v=ApocalypseVector2D.begin(g,true)) {
+            int ink=tint(color,alpha);
+            v.radialGlow(x,y,radius*1.35,tint(color,alpha*.33f));
+            if (index<4) {
+                v.starPolygon(x,y,radius,0,4,1,.8,ink);
+                v.starPolygon(x,y,radius*.63,-Mth.HALF_PI,index+3,1,.56,ink);
+                v.shard(x,y,radius*.45,-Mth.HALF_PI,ink);
+            } else if (index==4) v.octagram(x,y,radius,0,ink);
+            else if (index==5) v.sawGear(x,y,radius,0,ink,tint(BLUE,alpha));
+            else v.starPolygon(x,y,radius,-Mth.HALF_PI,7,3,.74,ink);
         }
     }
 }

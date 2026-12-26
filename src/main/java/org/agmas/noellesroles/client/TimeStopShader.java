@@ -419,6 +419,8 @@ public class TimeStopShader {
         effect.safeGetUniform("DimAmount").set(DualityHud.dim());
         effect.safeGetUniform("AshCurl").set(DualityHud.burn());
         effect.safeGetUniform("SilenceAmount").set(SeventhSealVoteHud.silence());
+        var finale = effect.safeGetUniform("FinaleProgress");
+        if (finale != null) finale.set(SeventhSealVoteHud.finaleProgress());
         effect.safeGetUniform("CrackAmount").set(SeventhSealVoteHud.crack());
         effect.safeGetUniform("AmbientStrength").set(ApocalypseClient.ambientStrength(partialTick));
         effect.safeGetUniform("ShockProgress").set(progress < 1F ? progress : 0F);

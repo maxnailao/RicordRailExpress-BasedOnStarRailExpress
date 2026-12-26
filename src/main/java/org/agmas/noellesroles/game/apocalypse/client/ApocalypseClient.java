@@ -154,6 +154,7 @@ public final class ApocalypseClient {
             list.add(Component.translatable(item.getDescriptionId() + ".tooltip").withColor(0xD8DCE6));
         if (item == ApocalypseItems.CONQUEST_BOW
                 || item == ApocalypseItems.STRIFE_GREATSWORD
+                || item == ApocalypseItems.SOUL_LANTERN || item == ApocalypseItems.JUDGEMENT_REVOLVER
                 || item == ApocalypseItems.PALE_SCYTHE) {
             addWeaponCooldownTooltip(item, list);
         }
@@ -619,7 +620,8 @@ public final class ApocalypseClient {
             }
             if (holdingPaleScythe(client)) skillHudTop -= client.font.lineHeight + 10;
             ApocalypseBorderParticles.render(graphics, client, revealedMask, ambientStrength(partial),
-                    cinematicDockY(client) - 12, Math.max(8, skillHudTop));
+                    DualityHud.active() ? StatusBarHUD.getInstance().getOccupiedBottomEdge()+78
+                            : cinematicDockY(client) - 12, Math.max(8, skillHudTop));
         }
         DualityHud.render(graphics, client, bottomRightY);
         renderDistantMarks(graphics, client);
