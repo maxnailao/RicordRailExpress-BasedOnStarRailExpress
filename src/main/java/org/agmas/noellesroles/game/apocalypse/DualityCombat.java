@@ -47,12 +47,12 @@ public final class DualityCombat {
 
     static final class State {
         final Set<UUID> mourned = new HashSet<>();
+        final Deque<UUID> strikes = new ArrayDeque<>();
         int kills, reviveCount, reviveCd, sanctuaryCd, sight, gold, silence, gunCd;
         boolean qualifiedVictim, qualifiedKill, triggered, ascendedResonance;
         PlayerBodyEntity ritual, corpse;
         Vec3 origin;
         int remaining;
-        UUID strike;
         int delay;
     }
 
@@ -74,8 +74,13 @@ public final class DualityCombat {
     }
 
     static void signal(ServerPlayer player, String event) {
+        signal(player, event, null);
+    }
+
+    static void signal(ServerPlayer player, String event, java.util.function.Consumer<CompoundTag> extra) {
         var tag = new CompoundTag();
         tag.putString("event", event);
+        if (extra != null) extra.accept(tag);
         packet(tag).send(player);
     }
 
@@ -205,6 +210,11 @@ public final class DualityCombat {
         if (!inventory.add(stack) && !stack.isEmpty()) {
             player.drop(inventory.removeItemNoUpdate(inventory.selected), false, false);
             inventory.setItem(inventory.selected, stack);
+        }
+        if (knight == Knight.JUDGEMENT && !io.wifi.starrailexpress.util.SREItemUtils.hasItem(player,
+                io.wifi.starrailexpress.index.TMMItems.CROWBAR)) {
+            var crowbar = new ItemStack(io.wifi.starrailexpress.index.TMMItems.CROWBAR);
+            if (!inventory.add(crowbar) && !crowbar.isEmpty()) player.drop(crowbar, false, false);
         }
     }
 
@@ -367,26 +377,32 @@ public final class DualityCombat {
     }
 
     private static void shoot(ServerPlayer p, Item gun, Round r) {
-        int cooldown = ticks(config().judgementCooldownSeconds) - (r.omen.blood() ? 20 : 0);
-        var hit = ProjectileUtil.getHitResultOnViewVector(p, e -> e instanceof ServerPlayer v && alive(v), 15);
+        var c = config();
+        int cooldown = Math.max(40, ticks(c.judgementCooldownSeconds) - (r.omen.judgeDominant() ? 20 : 0));
+        var hit = ProjectileUtil.getHitResultOnViewVector(p, e -> e instanceof ServerPlayer v && alive(v), c.judgementRange);
         var start = p.getEyePosition().add(p.getLookAngle().scale(.4));
         var end = hit.getLocation();
         boolean pierced = false;
         if (hit instanceof EntityHitResult entity && entity.getEntity() instanceof ServerPlayer victim) {
             boolean guilty = guilty(victim, r);
             var armor = SREArmorPlayerComponent.KEY.get(victim);
-            if (guilty && armor.getArmor() > 0) {
+            if (armor.getArmor() > 0) {
                 pierced = true;
                 armor.removeArmor();
                 SRE.REPLAY_MANAGER.breakArmor(victim.getUUID());
                 OnShieldBroken.EVENT.invoker().onShieldBroken(victim, p);
             }
             int before = r.progress(p).dual.kills;
-            if (!pierced || armor.getArmor() == 0)
+            if (!pierced || armor.getArmor() == 0) {
                 GameUtils.killPlayer(victim, true, p, Noellesroles.id("judgement_revolver"));
+            } else {
+                // 命中多层盾未能直接击杀时冷却减半，避免陷入长空窗
+                cooldown = Math.max(40, cooldown / 2);
+            }
             if (guilty && r.progress(p).dual.kills > before) {
-                cooldown -= 80;
+                cooldown = Math.max(60, cooldown - ticks(c.judgementKillCooldownReductionSeconds));
                 p.addEffect(new MobEffectInstance(MobEffects.MOVEMENT_SPEED, 80, 1, false, false));
+                ApocalypseCombat.grantCappedTemporaryShield(p, c.judgementMaxTemporaryShields, c.temporaryShieldSeconds);
                 r.omen.push(-20);
                 fx(p, "trail", p.position(), 80, p.getId());
             }
@@ -399,20 +415,52 @@ public final class DualityCombat {
 
     static boolean court(ServerPlayer p) {
         if (!usable(p, Knight.JUDGEMENT) || controlled(p)) return false;
+        var c = config();
         var r = round(p.serverLevel());
-        var s = r.progress(p).dual;
-        s.sight = 160;
-        var target = p.serverLevel().players().stream().filter(v -> v != p && alive(v) && p.distanceToSqr(v) <= 196
-                && p.getLookAngle().dot(v.getEyePosition().subtract(p.getEyePosition()).normalize()) >= .82
-                && p.hasLineOfSight(v)).min(Comparator.comparing((ServerPlayer v) -> !guilty(v, r))
-                        .thenComparingDouble(v -> p.distanceToSqr(v))).orElse(null);
-        s.strike = target == null ? null : target.getUUID();
+        var progress = r.progress(p);
+        var s = progress.dual;
+        s.sight = 200;
+        double coneRangeSq = c.courtRange * c.courtRange;
+        double nearRangeSq = c.courtPerimeterRange * c.courtPerimeterRange;
+        Vec3 eye = p.getEyePosition();
+        Vec3 look = p.getLookAngle();
+        var targets = p.serverLevel().players().stream()
+                .filter(v -> v != p && alive(v) && !r.omen.inside(v))
+                .filter(v -> {
+                    double distSq = p.distanceToSqr(v);
+                    if (distSq <= nearRangeSq) return true;
+                    if (distSq > coneRangeSq) return false;
+                    return look.dot(v.getEyePosition().subtract(eye).normalize()) >= 0.45;
+                })
+                .sorted(Comparator.comparing((ServerPlayer v) -> !guilty(v, r))
+                        .thenComparingDouble(p::distanceToSqr))
+                .limit(Math.max(1, c.courtMaxTargets))
+                .toList();
+        s.strikes.clear();
+        for (var v : targets) s.strikes.addLast(v.getUUID());
         s.delay = 4;
-        SREArmorPlayerComponent.KEY.get(p).addTimedArmor(1, 500, true);
+        ApocalypseCombat.grantCappedTemporaryShield(p, c.judgementMaxTemporaryShields, c.temporaryShieldSeconds);
+        progress.queueSkillCooldown(Knight.JUDGEMENT, ticks(c.courtCooldownSeconds));
         r.omen.push(-35);
         fx(p, "gavel", p.position(), 40, p.getId());
         announce(p, "court", p.position(), 40);
         return true;
+    }
+
+    static void applyCourtSilence(ServerPlayer target, Round r, int silenceTicks) {
+        int ticks = Math.max(20, silenceTicks);
+        r.progress(target).dual.silence = Math.max(r.progress(target).dual.silence, ticks);
+        r.combat.interruptHooks(target, true);
+        interrupt(target);
+        target.stopUsingItem();
+        var ability = SREAbilityPlayerComponent.KEY.get(target);
+        var casting = ability.getCastingSkill();
+        if (casting != null) ability.stopCasting(casting);
+        target.addEffect(new MobEffectInstance(MobEffects.MOVEMENT_SLOWDOWN, Math.max(20, ticks - 10), 1, false, false));
+        target.addEffect(new MobEffectInstance(ModEffects.SKILL_BANED, ticks, 0, false, false));
+        target.addEffect(new MobEffectInstance(ModEffects.USED_BANED, ticks, 0, false, false));
+        fx(target, "chain", target.position(), ticks, target.getId());
+        log(target, "chain");
     }
 
     static void tick(ServerPlayer p, State s, Round r) {
@@ -426,21 +474,11 @@ public final class DualityCombat {
         s.sanctuaryCd = Math.max(0, s.sanctuaryCd - step);
         if (s.corpse != null) revive(p, s, r);
         if (alive(p) && RoleUtils.getPlayerRole(p) == Knight.JUDGEMENT.role()) nightVision(p);
-        if (s.strike == null || --s.delay > 0) return;
-        var target = findPlayer(p.serverLevel(), s.strike);
-        s.strike = null;
+        if (s.strikes.isEmpty() || --s.delay > 0) return;
+        UUID nextId = s.strikes.pollFirst();
+        s.delay = s.strikes.isEmpty() ? 0 : 2;
+        var target = nextId == null ? null : findPlayer(p.serverLevel(), nextId);
         if (!alive(target) || !alive(p)) return;
-        r.progress(target).dual.silence = 60;
-        r.combat.interruptHooks(target, true);
-        interrupt(target);
-        target.stopUsingItem();
-        var ability = SREAbilityPlayerComponent.KEY.get(target);
-        var casting = ability.getCastingSkill();
-        if (casting != null) ability.stopCasting(casting);
-        target.addEffect(new MobEffectInstance(MobEffects.MOVEMENT_SLOWDOWN, 50, 1, false, false));
-        target.addEffect(new MobEffectInstance(ModEffects.SKILL_BANED, 60, 0, false, false));
-        target.addEffect(new MobEffectInstance(ModEffects.USED_BANED, 60, 0, false, false));
-        fx(p, "chain", target.position(), 60, target.getId());
-        log(target, "chain");
+        applyCourtSilence(target, r, config().courtSilenceTicks);
     }
 }

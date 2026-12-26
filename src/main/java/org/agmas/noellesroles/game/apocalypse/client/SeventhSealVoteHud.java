@@ -41,7 +41,7 @@ public final class SeventhSealVoteHud {
     private static int n, k, seconds, duration;
     private static long start, previous, nextBeat, nextHum;
     private static float left, right;
-    private static boolean preview, released;
+    private static boolean preview, released, flow;
 
     public static void register() {
         ClientPlayNetworking.registerGlobalReceiver(SeventhSealStateS2CPacket.ID,
@@ -171,7 +171,7 @@ public final class SeventhSealVoteHud {
         ApocalypseBorderParticles.clear();
         eye = null;
         yaw = pitch = hitPower = 0;
-        preview = false;
+        preview = flow = false;
         level = null;
         result = null;
         own = Choice.OBSERVER;
@@ -179,33 +179,49 @@ public final class SeventhSealVoteHud {
         SeventhSealFinaleRenderer.reset();
     }
 
-    static void preview(Event event) {
+    static void clearPreview() {
+        if (preview) clear();
+    }
+
+    static void preview(Event event, net.minecraft.nbt.CompoundTag tag) {
         var mc = Minecraft.getInstance();
         if (mc.player == null || !preview && phase != Phase.CLEAR) return;
         clear();
         level = mc.level;
         preview = true;
-        n = 6;
-        k = 4;
-        if (event == Event.SILENCE) {
-            own = Choice.UNDECIDED;
-            begin(Phase.SILENCE, 300);
-        } else {
-            boolean dawn = event == Event.DAWN;
-            var targets = new ArrayList<Vec3>();
-            if (!dawn) for (int i=0;i<4;i++) {
-                float a = (mc.player.getYRot()+((i*3)%4-1.5f)*17)*Mth.DEG_TO_RAD;
-                double r = 5+(i*3%5);
-                targets.add(mc.player.position().add(-r*Mth.sin(a),0,r*Mth.cos(a)));
+        n = tag.contains("total") ? tag.getInt("total") : 6;
+        k = n / 2 + 1;
+        switch (event) {
+            case SILENCE -> {
+                flow = tag.getString("event").equals("silence_flow");
+                own = tag.getString("event").equals("observer") ? Choice.OBSERVER : Choice.UNDECIDED;
+                begin(Phase.SILENCE, 300);
             }
-            result = new SeventhSealRevealS2CPacket(List.of(true, false, dawn, true, dawn, false),
-                    dawn ? 4 : 2, n, k, dawn ? Era.DAWN : Era.ASHES,
-                    targets);
-            begin(Phase.REVEAL, 60);
+            case BUFFER -> begin(Phase.BUFFER, tag.getInt("seconds") * 20);
+            case BATTLE -> begin(Phase.BATTLE, 200);
+            default -> previewReveal(tag.contains("reveals") ? tag.getInt("reveals") : event == Event.DAWN ? 4 : 2);
         }
     }
 
+    private static void previewReveal(int r) {
+        var player = Minecraft.getInstance().player;
+        if (player == null) { clear(); return; }
+        var targets = new ArrayList<Vec3>();
+        var stones = new ArrayList<Boolean>();
+        for (int i = 0; i < n; i++) stones.add(i < r);
+        java.util.Collections.shuffle(stones);
+        if (r < k) for (int i = 0; i < r; i++) {
+            float a = (player.getYRot() + (i * 37 % 83 - 41)) * Mth.DEG_TO_RAD;
+            double distance = 5 + i * 3 % 5;
+            targets.add(player.position().add(-distance * Mth.sin(a), 0, distance * Mth.cos(a)));
+        }
+        result = new SeventhSealRevealS2CPacket(stones, r, n, k, r >= k ? Era.DAWN : Era.ASHES, targets);
+        begin(Phase.REVEAL, 60);
+    }
+
     private static void accept(SeventhSealStateS2CPacket state) {
+        if (state.phase() == Phase.SILENCE && (phase != Phase.SILENCE || preview)) ChronicleClient.stopAll();
+        if (state.phase() == Phase.CLEAR) ChronicleClient.stopLoosen();
         if (preview || level != Minecraft.getInstance().level) clear();
         if (state.phase() == Phase.CLEAR) { clear(); return; }
         level = Minecraft.getInstance().level;
@@ -300,7 +316,7 @@ public final class SeventhSealVoteHud {
     private static void hold(Minecraft mc, long now, float t) {
         float dt = Math.min(.1f, (now - previous) / 1000f);
         previous = now;
-        if (own == Choice.OBSERVER || t < .6f || mc.screen != null || !mc.isWindowActive()) {
+        if (flow && stamped(own) || own == Choice.OBSERVER || t < .6f || mc.screen != null || !mc.isWindowActive()) {
             left = right = 0;
             released = false;
             return;
@@ -322,8 +338,15 @@ public final class SeventhSealVoteHud {
 
     private static void advance() {
         float t = age();
+        if (flow && phase == Phase.SILENCE && stamped(own)) {
+            if (t >= stampTime + 1.2f) previewReveal(own == Choice.REVEAL ? 4 : 2);
+            return;
+        }
         if (preview && t >= phaseSeconds) {
-            if (phase == Phase.REVEAL) begin(result.era() == Era.DAWN ? Phase.DAWN : Phase.ASHES, result.era() == Era.DAWN ? 190 : 70);
+            if (phase == Phase.REVEAL) {
+                if (result.era() == Era.DAWN) begin(Phase.DAWN, 190);
+                else begin(Phase.ASHES, result.r() == 0 ? 12 : Math.max(70, 14 + result.r() * 12 / 5));
+            }
             else if (phase == Phase.ASHES) begin(Phase.BATTLE, 100);
             else clear();
             return;
@@ -336,7 +359,7 @@ public final class SeventhSealVoteHud {
         var mc = Minecraft.getInstance();
         if (phase == Phase.CLEAR || mc.level == null || level != mc.level) return;
         advance();
-        if (phase == Phase.CLEAR) return;
+        if (phase == Phase.CLEAR || mc.options.hideGui || mc.screen != null) return;
         float t = age();
         int w = g.guiWidth(), h = g.guiHeight();
         long now = Util.getMillis();
@@ -365,14 +388,20 @@ public final class SeventhSealVoteHud {
                 }
                 StatusBarHUD.getInstance().updateStatusBar(BAR, text("buffer", sec).getString(), 1-buffer());
             }
+            if (ChronicleClient.loosening()) return;
             int y = StatusBarHUD.getInstance().getOccupiedBottomEdge() + 13;
+            if (preview && (io.wifi.starrailexpress.client.SREClient.gameComponent == null
+                    || !io.wifi.starrailexpress.client.SREClient.gameComponent.isRunning())) {
+                DualityHud.previewBar(g, text("buffer", sec), 1-buffer(), PEARL);
+                y += 24;
+            }
             try (var v=ApocalypseVector2D.begin(g,false)) {
                 double x=w*.5;
                 v.radialGlow(x,y,19,fade(PEARL,.43+buffer()*.4));
                 v.starPolygon(x,y,10,t*.2,7,3,1.3,rainbow(0));
-                for (int i=0;i<4 && i<=t/5;i++) {
+                for (int i=0;i<4 && i<=buffer()*4;i++) {
                     double a=i*PI/2+.3, u=x+5*cos(a), b=y+5*sin(a);
-                    int c=fade(rainbow(i*.2f),.38+.4*buffer()+.6*(1-unit((t%5)/.7f)));
+                    int c=fade(rainbow(i*.2f),.38+.4*buffer()+.6*(1-unit((t%(duration/4f))/.7f)));
                     v.glowSegment(x,y,u,b,1.3,c);
                     v.glowLine(u,b,a-.68,7+buffer()*3,1.6,c);
                 }

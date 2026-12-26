@@ -1122,8 +1122,9 @@ public class ModEventsRegister {
                 if (gameWorldComponent.isRole(victim, ModRoles.JESTER)
                         && !gameWorldComponent.isRole(killer, ModRoles.JESTER)
                         && (gameWorldComponent.isInnocent(killer)
-                                // 黑警为中立阵营，特例允许其击杀触发小丑精神爆发
-                                || gameWorldComponent.isRole(killer, ModRoles.CORRUPT_COP))) {
+                                // 黑警与血月裁决官为中立阵营，特例允许其击杀触发小丑精神爆发
+                                || gameWorldComponent.isRole(killer, ModRoles.CORRUPT_COP)
+                                || gameWorldComponent.isRole(killer, ModRoles.BLOOD_JUDGE))) {
                     SREPlayerPsychoComponent component = SREPlayerPsychoComponent.KEY.get(victim);
                     if (component.getPsychoTicks() <= 0) {
                         component.startPsycho();
@@ -1193,8 +1194,9 @@ public class ModEventsRegister {
             ItemStack mainHandStack = player.getMainHandItem();
             if (!mainHandStack.is(TMMItems.DERRINGER) && gameWorldComponent.isRole(target, ModRoles.WATCHER)) {
                 if (WatcherPlayerComponent.KEY.get(target).isInCalmStance()) {
-                    // 如果射击者是黑警，不强制掉落
-                    if (gameWorldComponent.isRole(player, ModRoles.CORRUPT_COP)) {
+                    // 如果射击者是黑警或血月裁决官，不强制掉落
+                    if (gameWorldComponent.isRole(player, ModRoles.CORRUPT_COP)
+                            || gameWorldComponent.isRole(player, ModRoles.BLOOD_JUDGE)) {
                         return TrueFalseResult.PASS;
                     }
                     return TrueFalseResult.TRUE;
@@ -1202,10 +1204,11 @@ public class ModEventsRegister {
             }
             return TrueFalseResult.PASS;
         });
-        // 黑警：自己的枪不掉
+        // 黑警与血月裁决官：自己的枪不掉
         AllowShootRevolverDrop.EVENT.register((player, target) -> {
             var gameWorldComponent = SREGameWorldComponent.KEY.get(player.level());
-            if (gameWorldComponent != null && gameWorldComponent.isRole(player, ModRoles.CORRUPT_COP)) {
+            if (gameWorldComponent != null && (gameWorldComponent.isRole(player, ModRoles.CORRUPT_COP)
+                    || gameWorldComponent.isRole(player, ModRoles.BLOOD_JUDGE))) {
                 return TrueFalseResult.FALSE;
             }
             return TrueFalseResult.PASS;

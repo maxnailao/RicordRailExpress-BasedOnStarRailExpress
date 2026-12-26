@@ -75,10 +75,17 @@ public enum MomentType {
             new Cue(SoundEvents.WITHER_SPAWN, SoundSource.PLAYERS, 0.5F, 1.15F),
             0.85F, SoundSource.MASTER, 10, 20),
     FINAL_DUEL_YUAI_SIFENG("yuai_sifeng", NRSounds.FINAL_DUEL_YUAI_SIFENG, null, 0.9F, SoundSource.MASTER, 10, 20, true),
-    FINAL_DUEL_YUAI_DJ("yuai_dj", NRSounds.FINAL_DUEL_YUAI_DJ, null, 0.9F, SoundSource.MASTER, 10, 20, true);
+    FINAL_DUEL_YUAI_DJ("yuai_dj", NRSounds.FINAL_DUEL_YUAI_DJ, null, 0.9F, SoundSource.MASTER, 10, 20, true),
+    /** 第二幕天启时刻（圣魂使徒 / 血月裁决官专属配乐）。 */
+    APOCALYPSE_DUALITY("apocalypse_duality", NRSounds.APOCALYPSE_DUALITY_MOMENT,
+            new Cue(SoundEvents.WITHER_SPAWN, SoundSource.MASTER, 0.85F, 0.62F), 0.85F, SoundSource.MASTER, 15, 25);
 
     public boolean isFinalDuel() {
         return this == FINAL_DUEL_YUAI_SIFENG || this == FINAL_DUEL_YUAI_DJ;
+    }
+
+    public boolean isApocalypse() {
+        return this == APOCALYPSE || this == APOCALYPSE_DUALITY;
     }
 
     /**

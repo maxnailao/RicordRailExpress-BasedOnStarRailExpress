@@ -26,14 +26,12 @@ import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.Font;
 import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.client.multiplayer.ClientLevel;
-import net.minecraft.client.player.LocalPlayer;
 import net.minecraft.client.renderer.item.ItemProperties;
 import net.minecraft.network.chat.Component;
 import net.minecraft.network.chat.MutableComponent;
 import net.minecraft.network.chat.Style;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.sounds.SoundEvents;
-import net.minecraft.sounds.SoundSource;
 import net.minecraft.util.FormattedCharSequence;
 import net.minecraft.util.Mth;
 import net.minecraft.world.entity.Entity;
@@ -251,13 +249,35 @@ public final class ApocalypseClient {
     }
 
     static ApocalypseCinematic preview(ApocalypseCinematicPayload payload, int ordinal) {
-        postAccent = SHADER_COLORS[ordinal];
         return new ApocalypseCinematic(payload, knightRole(payload.knight()).getName(),
                 knightFlagSprite(payload.knight()), ordinal, Util.getMillis());
     }
 
+    public static void previewActOne(String knightId) {
+        var mc = Minecraft.getInstance();
+        int ordinal = knightOrdinal(knightId);
+        if (ordinal < 0 || ordinal >= 4 || mc.player == null || mc.level == null) return;
+        var payload = new ApocalypseCinematicPayload(knightId, ordinal + 1, 1 << ordinal, mc.player.getScoreboardName());
+        DualityHud.beginAwakening(payload, ordinal);
+        var point = mc.player.position().add(net.minecraft.world.phys.Vec3.directionFromRotation(0, mc.player.getYRot()).scale(4));
+        ApocalypseParticles.previewAwakening(mc.level, point, ordinal);
+        ApocalypseBorderParticles.onKnightAwakened(ordinal);
+        playRevealSounds(payload);
+        ApocalypseSounds.ui(SoundEvents.LIGHTNING_BOLT_THUNDER, .5f + .1f * payload.stage(), .85f);
+        triggerImpactShake(2.6f + .3f * ordinal, 28);
+    }
+
+    static void clearPreview() {
+        shakeDurationTicks = 0;
+        shakePeakStrength = 0;
+        ApocalypseBorderParticles.clear();
+        ApocalypseParticles.clearPreview();
+        ApocalypseSounds.clearPreview();
+    }
+
     private static void startCinematic(Minecraft client, ApocalypseCinematicPayload payload) {
         if (client.level == null) return;
+        if (DualityHud.previewing()) DualityHud.clearPreview();
         if (syncedLevel != client.level) clear(client.level);
         syncedLevel = client.level;
         revealedMask = payload.revealedMask();
@@ -266,7 +286,7 @@ public final class ApocalypseClient {
         SRERole role = knightRole(payload.knight());
         if (ordinal < 0 || role == null) return;
         if (ordinal >= 4) ApocalypseSounds.play(ordinal == 4 ? "soul_awaken" : "judge_awaken", null);
-        else if (client.player != null) playRevealSounds(client.player, payload);
+        else if (client.player != null) playRevealSounds(payload);
         postAccent = SHADER_COLORS[ordinal];
         ApocalypseBorderParticles.onKnightAwakened(ordinal);
         cinematic = new ApocalypseCinematic(payload, role.getName(), knightFlagSprite(payload.knight()), ordinal, Util.getMillis());
@@ -276,34 +296,34 @@ public final class ApocalypseClient {
     }
 
     // 固定音效跟随演出包播放，停电与雷声的变化仍由服务端决定。
-    private static void playRevealSounds(LocalPlayer player, ApocalypseCinematicPayload payload) {
-        player.playNotifySound(SoundEvents.GLASS_BREAK, SoundSource.MASTER, 0.85F, 0.68F);
-        player.playNotifySound(SoundEvents.WITHER_SPAWN, SoundSource.MASTER, 0.50F, 0.78F);
+    private static void playRevealSounds(ApocalypseCinematicPayload payload) {
+        ApocalypseSounds.ui(SoundEvents.GLASS_BREAK, 0.68F, 0.85F);
+        ApocalypseSounds.ui(SoundEvents.WITHER_SPAWN, 0.78F, 0.50F);
         switch (payload.knight()) {
             case "white" -> {
-                player.playNotifySound(SoundEvents.ELDER_GUARDIAN_CURSE, SoundSource.MASTER, 0.62F, 0.70F);
-                player.playNotifySound(SoundEvents.BREWING_STAND_BREW, SoundSource.MASTER, 0.54F, 0.68F);
+                ApocalypseSounds.ui(SoundEvents.ELDER_GUARDIAN_CURSE, 0.70F, 0.62F);
+                ApocalypseSounds.ui(SoundEvents.BREWING_STAND_BREW, 0.68F, 0.54F);
             }
             case "red" -> {
-                player.playNotifySound(SoundEvents.RAVAGER_ROAR, SoundSource.MASTER, 0.68F, 0.86F);
-                player.playNotifySound(SoundEvents.ANVIL_LAND, SoundSource.MASTER, 0.44F, 0.80F);
-                player.playNotifySound(SoundEvents.FIRECHARGE_USE, SoundSource.MASTER, 0.60F, 1.14F);
+                ApocalypseSounds.ui(SoundEvents.RAVAGER_ROAR, 0.86F, 0.68F);
+                ApocalypseSounds.ui(SoundEvents.ANVIL_LAND, 0.80F, 0.44F);
+                ApocalypseSounds.ui(SoundEvents.FIRECHARGE_USE, 1.14F, 0.60F);
             }
             case "black" -> {
-                player.playNotifySound(SoundEvents.ENDER_DRAGON_GROWL, SoundSource.MASTER, 0.65F, 0.64F);
-                player.playNotifySound(SoundEvents.PORTAL_TRAVEL, SoundSource.MASTER, 0.34F, 0.62F);
+                ApocalypseSounds.ui(SoundEvents.ENDER_DRAGON_GROWL, 0.64F, 0.65F);
+                ApocalypseSounds.ui(SoundEvents.PORTAL_TRAVEL, 0.62F, 0.34F);
             }
             case "pale" -> {
-                player.playNotifySound(SoundEvents.WARDEN_SONIC_BOOM, SoundSource.MASTER, 0.58F, 0.75F);
-                player.playNotifySound(SoundEvents.SOUL_ESCAPE.value(), SoundSource.MASTER, 0.74F, 0.85F);
-                player.playNotifySound(SoundEvents.WITHER_DEATH, SoundSource.MASTER, 0.44F, 1.12F);
+                ApocalypseSounds.ui(SoundEvents.WARDEN_SONIC_BOOM, 0.75F, 0.58F);
+                ApocalypseSounds.ui(SoundEvents.SOUL_ESCAPE.value(), 0.85F, 0.74F);
+                ApocalypseSounds.ui(SoundEvents.WITHER_DEATH, 1.12F, 0.44F);
             }
         }
-        player.playNotifySound(SoundEvents.BELL_RESONATE, SoundSource.MASTER, 0.85F, 0.65F + payload.stage() * 0.07F);
+        ApocalypseSounds.ui(SoundEvents.BELL_RESONATE, 0.65F + payload.stage() * 0.07F, 0.85F);
     }
 
     public static boolean wantsPostShader() {
-        if (SeventhSealVoteHud.mode() != 0 || DualityHud.active() || ChronicleClient.omenStrength() > 0) return true;
+        if (SeventhSealVoteHud.mode() != 0 || DualityHud.active() || ChronicleClient.wantsPostShader() || DualityHud.previewing()) return true;
         Minecraft client = Minecraft.getInstance();
         return client.level != null && client.level == syncedLevel && client.player != null
                 && SREClient.gameComponent != null && SREClient.gameComponent.isRunning()
@@ -315,10 +335,12 @@ public final class ApocalypseClient {
     }
 
     public static float ambientStrength(float partialTick) {
+        if (DualityHud.previewKnight() >= 0) return .72f;
         return Mth.lerp(Mth.clamp(partialTick, 0F, 1F), previousAmbient, ambient);
     }
 
     public static float knightWeight(int ordinal, float partialTick) {
+        if (DualityHud.previewKnight() >= 0) return ordinal == DualityHud.previewKnight() ? 1 : 0;
         if (ordinal < 0 || ordinal >= 4) return 0F;
         return Mth.lerp(Mth.clamp(partialTick, 0F, 1F), previousKnightWeights[ordinal], knightWeights[ordinal]);
     }
@@ -330,6 +352,7 @@ public final class ApocalypseClient {
     }
 
     public static int postAccent() {
+        if (DualityHud.previewKnight() >= 0) return SHADER_COLORS[DualityHud.previewKnight()];
         return postAccent != 0 ? postAccent : SHADER_COLORS[0];
     }
 
@@ -386,8 +409,13 @@ public final class ApocalypseClient {
         }
     }
 
+    static void restoreStatusBar() {
+        lastStatusBarMask = 0;
+        updateStatusBar();
+    }
+
     private static void updateStatusBar() {
-        if ((revealedMask & 48) != 0) return;
+        if (DualityHud.previewing() || (revealedMask & 48) != 0) return;
         int count = Integer.bitCount(revealedMask);
         if (count <= 0) {
             if (lastStatusBarMask != 0) {
@@ -620,13 +648,14 @@ public final class ApocalypseClient {
                 skillHudTop -= client.font.lineHeight + 10;
             }
             if (holdingPaleScythe(client)) skillHudTop -= client.font.lineHeight + 10;
-            ApocalypseBorderParticles.render(graphics, client, revealedMask, ambientStrength(partial),
+            ApocalypseBorderParticles.render(graphics, client, DualityHud.mask(), ambientStrength(partial),
                     DualityHud.active() ? StatusBarHUD.getInstance().getOccupiedBottomEdge()+78
                             : cinematicDockY(client) - 12, Math.max(8, skillHudTop));
         }
         DualityHud.render(graphics, client, bottomRightY);
         renderDistantMarks(graphics, client);
-        if (cinematic != null && client.level == syncedLevel && !client.options.hideGui) {
+        if (cinematic != null && client.level == syncedLevel && client.screen == null && !client.options.hideGui
+                && !DualityHud.previewing() && !ChronicleClient.isShaderActive()) {
             cinematic.render(graphics, client.font, DualityHud.active() ? StatusBarHUD.getInstance().getOccupiedBottomEdge()+40 : cinematicDockY(client));
         }
 
@@ -797,7 +826,7 @@ public final class ApocalypseClient {
         };
     }
 
-    private static ResourceLocation knightFlagSprite(String knight) {
+    static ResourceLocation knightFlagSprite(String knight) {
         return switch (knight) {
             case "white" -> Noellesroles.id("hud/mood_white_knight_pestilence");
             case "red" -> Noellesroles.id("hud/mood_red_knight_strife");

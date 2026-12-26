@@ -8,10 +8,28 @@ import net.minecraft.sounds.SoundSource;
 import net.minecraft.world.phys.Vec3;
 
 final class ApocalypseSounds {
-    private record Echo(long at, Vec3 pos, SoundEvent sound, float pitch, float volume) {}
+    private record Echo(long at, Vec3 pos, SoundEvent sound, float pitch, float volume, boolean preview) {}
     private static final java.util.List<Echo> echoes = new java.util.ArrayList<>();
 
-    static void clear() { echoes.clear(); }
+    private static final java.util.List<SimpleSoundInstance> previews = new java.util.ArrayList<>();
+
+    static void clearPreview() {
+        var manager = Minecraft.getInstance().getSoundManager();
+        previews.forEach(manager::stop);
+        previews.clear();
+        echoes.removeIf(Echo::preview);
+    }
+
+    static void clear() {
+        clearPreview();
+        echoes.clear();
+    }
+
+    static void ui(SoundEvent event, float pitch, float volume) {
+        var instance = SimpleSoundInstance.forUI(event, pitch, volume);
+        if (DualityHud.previewing()) previews.add(instance);
+        Minecraft.getInstance().getSoundManager().play(instance);
+    }
 
     static void tick(long now) {
         echoes.removeIf(e -> {
@@ -22,7 +40,7 @@ final class ApocalypseSounds {
     }
 
     static void after(int ms, Vec3 pos, SoundEvent sound, float pitch, float volume) {
-        echoes.add(new Echo(net.minecraft.Util.getMillis()+ms,pos,sound,pitch,volume));
+        echoes.add(new Echo(net.minecraft.Util.getMillis()+ms,pos,sound,pitch,volume,DualityHud.previewing()));
     }
 
     static void play(String key, Vec3 position) {
@@ -44,7 +62,7 @@ final class ApocalypseSounds {
             case "chime" -> sound(null, SoundEvents.AMETHYST_BLOCK_CHIME, 1.5f, .6f);
             case "stamp" -> {
                 sound(null,SoundEvents.ANVIL_PLACE,.5f,.6f);
-                after(80,null,SoundEvents.DEEPSLATE_PLACE,.65f,.46f);
+                after(80,null,SoundEvents.CHAIN_PLACE,.65f,.46f);
             }
             case "gavel" -> {
                 sound(position,SoundEvents.ANVIL_LAND,.56f,.75f);
@@ -118,7 +136,7 @@ final class ApocalypseSounds {
 
     private static void sound(Vec3 pos, SoundEvent event, float pitch, float volume) {
         var mc = Minecraft.getInstance();
-        if (pos == null) mc.getSoundManager().play(SimpleSoundInstance.forUI(event, pitch, Math.min(.8f,volume)));
+        if (pos == null || DualityHud.previewing()) ui(event, pitch, Math.min(.8f,volume));
         else if (mc.level != null) mc.level.playLocalSound(pos.x, pos.y, pos.z, event, SoundSource.MASTER, volume, pitch, false);
     }
 }

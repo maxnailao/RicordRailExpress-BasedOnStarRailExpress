@@ -75,8 +75,9 @@ public class XiaoNaoHandler {
                         return;
                     }
 
-                    //检查是否是黑警击杀，黑警击杀不算误杀
-                    if (gameWorldComponent.isRole(killer, ModRoles.CORRUPT_COP)) {
+                    //检查是否是黑警或血月裁决官击杀，不算误杀
+                    if (gameWorldComponent.isRole(killer, ModRoles.CORRUPT_COP)
+                            || gameWorldComponent.isRole(killer, ModRoles.BLOOD_JUDGE)) {
                         return;
                     }
                     // 小脑(误杀)惩罚写这里

@@ -85,19 +85,57 @@
 
 第二幕达标后同局缓冲 20 秒（`seventhSealBufferSeconds`），出现胜负判定则提前开启。异常中断后下一局 180 秒补开（`seventhSealRecoverySeconds`）。寂静持续 15 秒，按住左键 1 秒揭印，右键 1 秒维持，超时视为维持。默认落印锁定，`seventhSealAllowChangeVote` 设为 true 可改票。严格过半揭印则全员获胜，否则献祭揭印者，余下玩家继续对局。纪念称号由 `seventhSealTitlesEnabled` 控制，默认开启。
 
+以下均接在 `/sre:apocalypse` 后。印名为 `white`、`red`、`black`、`pale`、`soul`、`judgement`，前四印属于第一幕，后两印属于第二幕。布尔参数用 `true` 或 `false`。单人测试可用 `@s` 指向自己。
+
+#### 本地预览
+
+大厅和对局中均可使用。每次只向执行者发送一种预览，不写入对局和编年史。三段 8 秒全屏演出开始 0.55 秒后可长按空格 0.85 秒跳过，打开菜单或隐藏界面时不绘制换幕。
+
 | 子命令 | 用途 |
 | --- | --- |
-| `chronicle` | 查看轮次、幕次、六印铭刻者与本幕觉醒次数。大厅主菜单右弧的「启示录编年史」可浏览最近 20 轮 |
-| `act <1\|2\|3>` | 立即换幕，保留本轮铭刻并重置本幕计数 |
-| `inscribe <seal>` | 以执行者名义补录未铭刻的印，不增加觉醒次数。印名为 white、red、black、pale、soul、judgement |
-| `trigger <player> <seal> [record]` | 强制觉醒当前幕已开放的骑士。默认记入编年史，传 false 可跳过记录 |
-| `seal <player> [seal]` | 为当前幕存活宿主补发启示录和封印。省略印名时按职业推导。第二幕使用 soul 或 judgement |
-| `cycle reset` | 清空全部纪元和铭刻，回到第 1 轮第一幕 |
-| `trumpet <1\|2\|3\|4\|off> [balance]` | 对局内切换号角或关闭，天平范围 -100 至 100 |
-| `seventh_seal` | 在正在进行的对局中直接开启第七印，跳过缓冲。会正式结算、颁发称号并轮回，同局只能开启一次 |
-| `preview <event>` | 单人预览，不改对局或编年史。可用 transition、cycle、omen、soul_awaken、judge_awaken、wave、revive、revive_break、sanctuary、tracer、gavel、trumpet1 至 trumpet4、silence（寂静）、dawn（破晓）、ashes（灰烬） |
-| `status` | 查看已揭封印种类数与存活宿主数 |
-| `reset` | 结束本世界的天启时刻，恢复本局已觉醒玩家的原职业并清理天启状态 |
+| `preview stop` | 停止预览并清理声画效果 |
+| `preview transition`、`preview loosen` | 第一幕转第二幕的 8 秒仪式、第二幕转第三幕的 3.2 秒顶部过场 |
+| `preview cycle`、`preview cycle_dawn`、`preview cycle_ashes` | 按最近历史选择纪元（无历史默认破晓），或指定破晓、灰烬轮回 |
+| `preview omen` | 2.5 秒未揭印预兆 |
+| `preview white_awaken`、`preview red_awaken`、`preview black_awaken`、`preview pale_awaken` | 四骑士觉醒、旗帜停靠、光柱与边框 |
+| `preview soul_awaken`、`preview judge_awaken` | 第五印、第六印觉醒 |
+| `preview mourning`、`preview pressure`、`preview chime`、`preview stamp` | 守墓默哀 4 秒、威压警灯与警笛 5 秒、风铃凝印、钢印震响 |
+| `preview wave`、`preview cleanse`、`preview sanctuary` | 灵波、净化圣柱、祭坛圣域 |
+| `preview revive`、`preview revive_break` | 灵魂复苏成功或中断 |
+| `preview tracer`、`preview tracer_pierce`、`preview gavel` | 普通弹道、破盾弹道、开庭落槌 |
+| `preview chain`、`preview trail`、`preview smoke` | 雷链与 3.5 秒静默、解链火花，加速残影 4 秒，苦星绿烟 |
+| `preview beacon <bell\|siren\|risen\|broken>` | 右前方 20 格的方位信标与距离，持续 5 秒 |
+| `preview trumpet <1\|2\|3\|4> [balance]` | 10 秒号角、天平与滤镜。天平 -100 至 100，默认 0。兼容 `preview trumpet1` 至 `preview trumpet4` |
+| `preview ash_curl`、`preview tide`、`preview eclipse` | 6 秒焦枯卷边、1 秒潮汐预警加 4 秒显罪、0.5 秒闪烁加 4 秒暗日和 0.6 秒恢复 |
+| `preview buffer [seconds]` | 松动倒计时、七芒星裂纹与最后三声钟鸣，5 至 30 秒，默认 10 秒 |
+| `preview silence [observer]`、`preview silence_flow` | 15 秒盲投或观测者灰卡。流程预览中落印 1.2 秒后开始 3 秒揭晓，左键接破晓，右键接灰烬 |
+| `preview dawn [reveals] [total]`、`preview ashes [reveals] [total]` | 默认分别为 4/6、2/6。揭印数 0 至 100，总数 1 至 100，自动将揭印数限制到对应结果。可试 `dawn 7 12`、`ashes 0 6`、`ashes 3 8` |
+| `preview battle` | 10 秒灰烬血战暗角、火星和冷却提示 |
+
+#### 编年史与实局
+
+| 子命令 | 用途 |
+| --- | --- |
+| `chronicle`、`chronicle open` | 查看轮次、幕次、觉醒次数、待换幕、补开状态、历史轮数及六印名单，或打开编年史 |
+| `inscribe <seal> [carrierName]`、`chronicle uninscribe <seal>` | 补录或撤回铭刻，不增加觉醒次数。默认使用执行者名字，含空格的名字加双引号 |
+| `chronicle set_count <count>` | 设置本幕觉醒次数（0 至 99），重新判定换幕 |
+| `chronicle history add <dawn\|ashes>` | 插入一条模拟历史，列表保留最近 20 轮 |
+| `chronicle pending_seventh <true\|false>` | 切换下一局补开标记，开启时进入第三幕 |
+| `act <1\|2\|3> [playEffect]` | 切幕保留铭刻。第一幕进入第二幕正常播放演出，`act 2 true` 可强制重播，`act 3 true` 在对局中进入 20 秒缓冲 |
+| `cycle finish <dawn\|ashes>`、`cycle reset` | 按指定纪元结算、写入历史并广播轮回，或清空历史和铭刻回到第 1 轮第一幕 |
+| `trigger <player> <seal> [record] [force]` | 立即觉醒，默认记录且不强制。强制时可切幕、从其他骑士转职、使用创造模式。例如 `trigger @s judgement false true` |
+| `seal <player> [seal] [force]` | 按职业推断印名或指定印记，补发修饰符和封印。强制时切幕、转为对应宿主并清除旧封印，允许创造模式 |
+| `trial grant <player>`、`trial deaths <count>` | 赋予启示录并刷新试炼卡，或设置本局阵亡数 |
+| `trial guilty <player> <kills>`、`trial silence <player> [seconds]` | 设置罪人判定击杀数，或施加真实雷裁静默（1 至 60 秒，默认 4 秒） |
+| `trial corpse [ashen]` | 在脚下生成供守墓和瞄准测试的真实尸体。传 true 标为灰化，无法复苏 |
+| `trumpet <1\|2\|3\|4\|off> [balance]`、`trumpet balance <value>` | 切换或关闭号角，或仅调整天平（-100 至 100），已有号角时保留倒计时，无号角时启动一号角 |
+| `trumpet trigger <tide\|eclipse\|ash>` | 切至对应号角并触发潮汐、暗日或执行者的焦枯卷边 |
+| `seventh_seal buffer [seconds]` | 开始真实缓冲，默认使用配置，指定时 3 至 60 秒。胜负提前出现时立即进入寂静 |
+| `seventh_seal`、`seventh_seal open [simReveal] [simKeep]` | 跳过缓冲并开始真实投票。额外揭印票、维持票各 0 至 100，默认均为 0。模拟票参与多数判定和天雷演出，仅真实玩家可被献祭或获称号 |
+| `seventh_seal skip`、`seventh_seal observer <player>`、`seventh_seal stop` | 下一刻推进阶段，缓冲或寂静中将目标移出投票池，或停止并恢复对局。快进不免除献祭，停止不撤销已发生的击杀 |
+| `status`、`reset` | 查看已揭印种类数及存活宿主数，或结束本世界天启时刻并恢复本局已觉醒玩家的原职业 |
+
+单人实测时，`seventh_seal open 2 0` 可确保一名真人参与时破晓胜出。`seventh_seal open 3 4` 时自己维持会出现三道模拟天雷，自己揭印则为 4/8，触发真实献祭。血战仅在献祭后对局仍未分出胜负时开始。
 
 ### `sre:fake_steve <next|event|spawn|replace>`
 

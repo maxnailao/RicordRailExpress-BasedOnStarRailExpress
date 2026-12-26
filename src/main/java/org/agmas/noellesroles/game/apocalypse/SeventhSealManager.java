@@ -57,6 +57,8 @@ public final class SeventhSealManager {
 
     private final ServerLevel level;
     private final Map<UUID, Choice> votes = new HashMap<>();
+    private final Map<UUID, Choice> simVotes = new HashMap<>();
+    private final Set<UUID> observers = new HashSet<>();
     private final List<UUID> sacrifices = new ArrayList<>();
     private final Set<UUID> ash = new HashSet<>();
     private final List<String> names = new ArrayList<>();
@@ -111,7 +113,7 @@ public final class SeventhSealManager {
         if (game != null) game.sendState(p);
     }
 
-    private static boolean active(ServerLevel world) {
+    static boolean active(ServerLevel world) {
         return SREGameWorldComponent.KEY.get(world).getGameStatus() == SREGameWorldComponent.GameStatus.ACTIVE;
     }
 
@@ -159,12 +161,22 @@ public final class SeventhSealManager {
             ApocalypseChronicleSavedData.get(level).interruptSeventhSeal(level);
             return;
         }
+        buffer(level, config().seventhSealBufferSeconds);
+    }
+
+    static boolean buffer(ServerLevel level, int seconds) {
+        if (!active(level)) return false;
         var game = GAMES.computeIfAbsent(level, SeventhSealManager::new);
-        if (game.resolved || game.phase != Phase.CLEAR) return;
+        if (game.resolved || game.phase != Phase.CLEAR) return false;
+        var data = ApocalypseChronicleSavedData.get(level);
+        data.changeAct(level, ApocalypseChronicleSavedData.Act.ACT_3_SEVENTH_SEAL);
+        data.resumeSeventhSeal(level);
         level.getServer().getPlayerList().broadcastSystemMessage(message("seventh.loosen"), false);
-        game.enter(Phase.BUFFER, ticks(config().seventhSealBufferSeconds));
+        game.enter(Phase.BUFFER, ticks(seconds));
+        ApocalypseChronicleSyncPayload.effect(ApocalypseChronicleSyncPayload.Event.SEVENTH_LOOSEN).broadcast(level);
         log("loosen");
         level.getServer().overworld().getDataStorage().save();
+        return true;
     }
 
     static void recover(ServerLevel level) {
@@ -175,11 +187,30 @@ public final class SeventhSealManager {
                 - (int) SREGameTimeComponent.KEY.get(level).getTicksFromGameStart());
     }
 
-    static boolean force(ServerLevel level) {
+    static boolean skip(ServerLevel level) {
+        var game = GAMES.get(level);
+        if (game == null || game.resolved || game.remaining <= 0) return false;
+        game.remaining = 1;
+        return true;
+    }
+
+    static boolean observer(ServerPlayer player) {
+        var game = GAMES.get(player.serverLevel());
+        if (game == null || game.phase != Phase.SILENCE && game.phase != Phase.BUFFER) return false;
+        game.observers.add(player.getUUID());
+        game.votes.remove(player.getUUID());
+        publish();
+        game.each(game::sendState);
+        return true;
+    }
+
+    static boolean force(ServerLevel level, int reveal, int keep) {
         if (!active(level)) return false;
         var game = GAMES.computeIfAbsent(level, SeventhSealManager::new);
         if (game.locked() || game.resolved) return false;
         ApocalypseChronicleSavedData.get(level).changeAct(level, ApocalypseChronicleSavedData.Act.ACT_3_SEVENTH_SEAL);
+        for (int i = 0; i < reveal + keep; i++)
+            game.simVotes.put(UUID.randomUUID(), i < reveal ? Choice.REVEAL : Choice.KEEP_SEAL);
         game.open();
         return true;
     }
@@ -188,13 +219,13 @@ public final class SeventhSealManager {
         ApocalypseChronicleSavedData.get(level).resumeSeventhSeal(level);
         var roles = SREGameWorldComponent.KEY.get(level).getRoles();
         each(p -> {
-            if (roles.containsKey(p.getUUID()) && (!GameUtils.isPlayerEliminated(p) || PelicanManager.isStashed(p))) {
+            if (!observers.contains(p.getUUID()) && roles.containsKey(p.getUUID()) && (!GameUtils.isPlayerEliminated(p) || PelicanManager.isStashed(p))) {
                 votes.put(p.getUUID(), Choice.UNDECIDED);
                 p.stopUsingItem();
                 p.setDeltaMovement(Vec3.ZERO);
             }
         });
-        if (votes.isEmpty()) {
+        if (total() == 0 && observers.isEmpty()) {
             era = Era.ASHES;
             resolved = true;
             enter(Phase.CLEAR, 0);
@@ -208,11 +239,15 @@ public final class SeventhSealManager {
         priorFreeze = time.levelGameTimeFrozen;
         time.setLevelGameTimeFrozen(true);
         enter(Phase.SILENCE, 300);
-        log("silence", votes.size(), threshold());
+        log("silence", total(), threshold());
+    }
+
+    private int total() {
+        return votes.size() + simVotes.size();
     }
 
     private int threshold() {
-        return Math.floorDiv(votes.size(), 2) + 1;
+        return Math.floorDiv(total(), 2) + 1;
     }
 
     private void vote(ServerPlayer player, boolean reveal) {
@@ -225,19 +260,27 @@ public final class SeventhSealManager {
 
     private void reveal() {
         var stones = new ArrayList<Boolean>();
-        votes.forEach((id, choice) -> {
+        var pool = new HashMap<>(votes);
+        pool.putAll(simVotes);
+        pool.forEach((id, choice) -> {
             stones.add(choice == Choice.REVEAL);
             if (choice == Choice.REVEAL) sacrifices.add(id);
         });
         Collections.shuffle(stones);
         Collections.shuffle(sacrifices);
-        int r = sacrifices.size(), n = votes.size();
+        int r = sacrifices.size(), n = total();
         era = 2 * r > n ? Era.DAWN : Era.ASHES;
         var bolts = new ArrayList<Vec3>();
         if (era == Era.ASHES) {
             for (var id : sacrifices) {
                 var p = findPlayer(level, id);
                 if (p != null) bolts.add(p.position());
+                else if (simVotes.containsKey(id) && !level.players().isEmpty()) {
+                    var anchor = level.players().getFirst();
+                    double a = Math.toRadians(anchor.getYRot() + level.random.nextDouble() * 100 - 50);
+                    double distance = 4 + level.random.nextDouble() * 5;
+                    bolts.add(anchor.position().add(-Math.sin(a) * distance, 0, Math.cos(a) * distance));
+                }
             }
         }
         var packet = new SeventhSealRevealS2CPacket(stones, r, n, threshold(), era, bolts);
@@ -252,7 +295,7 @@ public final class SeventhSealManager {
             return;
         }
         if (resolved) {
-            if (phase == Phase.CLEAR && !votes.isEmpty()) {
+            if (phase == Phase.CLEAR && (total() > 0 || !observers.isEmpty())) {
                 enter(Phase.BATTLE, 0);
                 log("battle");
             }
@@ -262,7 +305,7 @@ public final class SeventhSealManager {
         elapsed++;
         if (phase == Phase.SILENCE && elapsed == 12) MomentManager.silence(level, true);
         if (phase == Phase.ASHES) {
-            while (struck < sacrifices.size() && elapsed * 50 >= 600 + struck * 120) {
+            while (struck < sacrifices.size() && (remaining == 1 || elapsed * 50 >= 600 + struck * 120)) {
                 sacrifice(sacrifices.get(struck++));
             }
             if (elapsed == Math.max(44, 12 + ((sacrifices.size()-1)*12+4)/5) && !names.isEmpty())
@@ -275,7 +318,7 @@ public final class SeventhSealManager {
             case REVEAL -> {
                 if (era == Era.DAWN) enter(Phase.DAWN, 190);
                 else {
-                    announce(sacrifices.isEmpty() ? "none" : "closed", sacrifices.size(), votes.size());
+                    announce(sacrifices.isEmpty() ? "none" : "closed", sacrifices.size(), total());
                     enter(Phase.ASHES, sacrifices.isEmpty() ? 12 : Math.max(70, 14 + sacrifices.size() * 12 / 5));
                 }
             }
@@ -296,6 +339,7 @@ public final class SeventhSealManager {
     }
 
     private void sacrifice(UUID id) {
+        if (simVotes.containsKey(id)) return;
         var p = findPlayer(level, id);
         if (p == null) return;
         try {
@@ -332,7 +376,7 @@ public final class SeventhSealManager {
 
     private void sendState(ServerPlayer p) {
         var own = phase == Phase.SILENCE ? votes.getOrDefault(p.getUUID(), Choice.OBSERVER) : Choice.OBSERVER;
-        send(p, new SeventhSealStateS2CPacket(phase, remaining, votes.size(), threshold(), own));
+        send(p, new SeventhSealStateS2CPacket(phase, remaining, total(), threshold(), own));
     }
 
     private static void send(ServerPlayer p, CustomPacketPayload packet) {
@@ -398,11 +442,12 @@ public final class SeventhSealManager {
         level.getServer().overworld().getDataStorage().save();
     }
 
-    static void clear(ServerLevel level) {
+    static boolean clear(ServerLevel level) {
         var game = GAMES.remove(level);
-        if (game == null) return;
+        if (game == null) return false;
         publish();
         if (game.locked()) game.thaw();
         game.enter(Phase.CLEAR, 0);
+        return true;
     }
 }

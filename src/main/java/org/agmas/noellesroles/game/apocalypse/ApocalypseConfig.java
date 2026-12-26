@@ -128,7 +128,13 @@ public final class ApocalypseConfig {
     public int judgeResonanceKills = 2, judgeResonancePercent = 75, judgeResonanceSeconds = 5;
     public int reviveCost = 150, reviveLimit = 3, reviveCooldownSeconds = 55, reviveTicks = 70;
     public int sanctuaryCooldownSeconds = 45, sanctuarySeconds = 12, waveCooldownSeconds = 14;
-    public int courtCooldownSeconds = 38, judgementCooldownSeconds = 12, trumpetSeconds = 50;
+    public int courtCooldownSeconds = 26, courtMaxTargets = 3, courtSilenceTicks = 70;
+    public double courtRange = 16.0, courtPerimeterRange = 10.0;
+    public int judgementCooldownSeconds = 8, judgementKillCooldownReductionSeconds = 4;
+    public double judgementRange = 28.0;
+    public int judgementAwakeningShields = 3, judgementMaxTemporaryShields = 2;
+    public double judgementBaseSpeedBonus = 0.12, judgementDominanceSpeedBonus = 0.04, judgementKnockbackResistance = 0.35;
+    public int trumpetSeconds = 50;
     public int exposureSeconds = 6;
     public int awakeningShieldLayers = 2;
     public double knightBaseSpeedBonus = 0.08;

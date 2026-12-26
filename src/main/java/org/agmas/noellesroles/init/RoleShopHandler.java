@@ -3699,8 +3699,12 @@ public class RoleShopHandler {
             CORRUPT_COP_SHOP.add(new ShopEntry(ModItems.HANDCUFFS.getDefaultInstance(), 250, ShopEntry.Type.TOOL));
             // 撬棍 - 25金币（处决时刻期间撬棍冷却另算，见 CorruptCopTime.BLACKOUT_CROWBAR_COOLDOWN_TICKS）
             CORRUPT_COP_SHOP.add(new ShopEntry(TMMItems.CROWBAR.getDefaultInstance(), 25, ShopEntry.Type.TOOL));
-            ShopContent.customEntries.put(ModRoles.BLOOD_JUDGE.identifier(), CORRUPT_COP_SHOP);
             ShopContent.customEntries.put(ModRoles.CORRUPT_COP_ID, CORRUPT_COP_SHOP);
+            // 血月裁决官自带绯狱裁决枪与撬棍，商店移除普通左轮避免武器混淆
+            var BLOOD_JUDGE_SHOP = new ArrayList<ShopEntry>();
+            BLOOD_JUDGE_SHOP.add(new ShopEntry(ModItems.HANDCUFFS.getDefaultInstance(), 250, ShopEntry.Type.TOOL));
+            BLOOD_JUDGE_SHOP.add(new ShopEntry(TMMItems.CROWBAR.getDefaultInstance(), 25, ShopEntry.Type.TOOL));
+            ShopContent.customEntries.put(ModRoles.BLOOD_JUDGE.identifier(), BLOOD_JUDGE_SHOP);
         }
         // 绑匪商店
         {

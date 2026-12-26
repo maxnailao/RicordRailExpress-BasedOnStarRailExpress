@@ -11,6 +11,7 @@ public class NRSounds {
     public static final SoundEvent FINAL_DUEL_YUAI_DJ = registrar.create("noellesroles.final_duel_yuai_dj");
     public static final SoundEvent ARSONIST = registrar.create("noellesroles.arsonist");
     public static final SoundEvent APOCALYPSE_MOMENT = registrar.create("music.apocalypse_moment");
+    public static final SoundEvent APOCALYPSE_DUALITY_MOMENT = registrar.create("music.apocalypse_duality_moment");
     public static final SoundEvent GAMBER_DEATH = registrar.create("noellesroles.gamber_died");
     public static final SoundEvent MUSIC_CLOCK = registrar.create("noellesroles.clock");
     public static final SoundEvent GONGXI_FACAI = registrar.create("noellesroles.gongxifacai");

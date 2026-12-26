@@ -410,6 +410,35 @@ public class TimeStopShader {
         float wPale = ApocalypseClient.knightWeight(3, partialTick);
         float sealPower = wWhite + wRed + wBlack + wPale;
         float omen = org.agmas.noellesroles.game.apocalypse.client.ChronicleClient.omenStrength();
+        boolean transition = SeventhSealVoteHud.mode() == 0
+                && org.agmas.noellesroles.game.apocalypse.client.ChronicleClient.isShaderActive();
+        if (transition) {
+            float tShock = org.agmas.noellesroles.game.apocalypse.client.ChronicleClient.shockProgress();
+            float tDecay = 1F - tShock;
+            int pri = org.agmas.noellesroles.game.apocalypse.client.ChronicleClient.primaryColor();
+            int sec = org.agmas.noellesroles.game.apocalypse.client.ChronicleClient.secondaryColor();
+            effect.safeGetUniform("ActMode").set(5F);
+            effect.safeGetUniform("SilenceAmount").set(org.agmas.noellesroles.game.apocalypse.client.ChronicleClient.backdropStrength());
+            var finale = effect.safeGetUniform("FinaleProgress");
+            if (finale != null) finale.set(org.agmas.noellesroles.game.apocalypse.client.ChronicleClient.timelineProgress());
+            effect.safeGetUniform("AccentColor").set((pri >> 16 & 255) / 255F, (pri >> 8 & 255) / 255F, (pri & 255) / 255F);
+            effect.safeGetUniform("TrumpetColor").set((sec >> 16 & 255) / 255F, (sec >> 8 & 255) / 255F, (sec & 255) / 255F);
+            effect.safeGetUniform("ShockProgress").set(tShock < 1F ? tShock : 0F);
+            effect.safeGetUniform("ShockStrength").set(tShock < 1F ? tDecay * tDecay * 0.92F : 0F);
+            effect.safeGetUniform("DistortionScale").set(SREClientConfig.instance().disableScreenShake ? 0.16F : 1F);
+            effect.safeGetUniform("AmbientStrength").set(0F);
+            effect.safeGetUniform("TrumpetStrength").set(0F);
+            effect.safeGetUniform("ActTwoWeights").set(0F, 0F);
+            effect.safeGetUniform("OmenBalance").set(0F);
+            effect.safeGetUniform("SanctuaryInside").set(0F);
+            effect.safeGetUniform("DimAmount").set(0F);
+            effect.safeGetUniform("AshCurl").set(0F);
+            effect.safeGetUniform("CrackAmount").set(0F);
+            effect.safeGetUniform("KnightWeights").set(0F, 0F, 0F, 0F);
+            effect.safeGetUniform("SealCount").set(1F);
+            effect.safeGetUniform("Time").set((Util.getMillis() % 900_000L) / 1000F);
+            return true;
+        }
         effect.safeGetUniform("ActMode").set(SeventhSealVoteHud.mode() > 0 ? SeventhSealVoteHud.mode() : omen > 0 || DualityHud.active() ? 1F : 0F);
         effect.safeGetUniform("ActTwoWeights").set(Math.max(omen,DualityHud.weight(16)),Math.max(omen,DualityHud.weight(32)));
         effect.safeGetUniform("TrumpetColor").set(DualityHud.color(16),DualityHud.color(8),DualityHud.color(0));

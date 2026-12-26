@@ -90,7 +90,7 @@ public final class ApocalypseWorldRenderer {
         for (HookVisual hook : hooks.values()) ApocalypseParticles.tickHook(level, hook, time - hook.start);
         if (DualityHud.paused() || SeventhSealVoteHud.silentVote()) effects.replaceAll(e ->
                 e.knight < 4 || seventh(e.kind) ? e :
-                new Effect(e.kind,e.origin,e.start+1,e.duration,e.knight,e.angleOrRadius,e.entityId,e.target));
+                new Effect(e.kind,e.origin,e.start+1,e.duration,e.knight,e.angleOrRadius,e.entityId,e.target,e.preview));
         if (SeventhSealVoteHud.ashes()) for (var e : effects) {
             if (e.kind==Kind.SACRIFICE_BOLT && elapsed(e,time,0)<22) ApocalypseParticles.smoke(e.origin);
         }
@@ -104,7 +104,11 @@ public final class ApocalypseWorldRenderer {
         useLevel(level);
         reserveEffect();
         effects.add(new Effect(kind, origin, seventh(kind) ? net.minecraft.Util.getMillis() : level.getGameTime(), Math.max(1, duration),
-                knight, angleOrRadius, entityId, target));
+                knight, angleOrRadius, entityId, target, DualityHud.previewing()));
+    }
+
+    static void clearPreview() {
+        effects.removeIf(Effect::preview);
     }
 
     private static void reserveEffect() {
@@ -1235,7 +1239,7 @@ public final class ApocalypseWorldRenderer {
     }
 
     private record Effect(Kind kind, Vec3 origin, long start, int duration, int knight, float angleOrRadius,
-                          int entityId, Vec3 target) { }
+                          int entityId, Vec3 target, boolean preview) { }
 
     private record Zone(long until, float radius) { }
 }

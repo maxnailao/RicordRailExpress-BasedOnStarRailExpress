@@ -71,6 +71,8 @@ public final class ApocalypseCombat {
     private static final ResourceLocation SCYTHE = Noellesroles.id("pale_scythe");
     private static final ResourceLocation KNIGHT_SPEED = Noellesroles.id("apocalypse_knight_speed");
     private static final ResourceLocation PALE_RESISTANCE = Noellesroles.id("apocalypse_pale_knockback_resistance");
+    private static final ResourceLocation JUDGE_RESISTANCE = Noellesroles.id("apocalypse_judge_knockback_resistance");
+    private static final ResourceLocation JUDGE_DOMINANCE = Noellesroles.id("apocalypse_judge_dominance_speed");
     private static final ResourceLocation SOULFIRE = Noellesroles.id("pale_soulfire");
     private static final TagKey<net.minecraft.world.item.Item> KNIVES =
             TagKey.create(Registries.ITEM, ResourceLocation.fromNamespaceAndPath("c", "tools/knife"));
@@ -239,7 +241,7 @@ public final class ApocalypseCombat {
     }
 
     void tickKnight(ServerPlayer player, Knight knight, Progress p, Round round) {
-        applyKnightSpeed(player);
+        applyKnightSpeed(player, round);
         if (round.ticks % 75 == 0) aura(player, knight);
         switch (knight) {
             case BLACK -> tickDigestion(player, p);
@@ -473,36 +475,66 @@ public final class ApocalypseCombat {
     }
 
     static void applyKnightSpeed(ServerPlayer player) {
-        if (RoleUtils.getPlayerRole(player) == ModRoles.PALE_KNIGHT) {
-            var resistance = player.getAttribute(Attributes.KNOCKBACK_RESISTANCE);
-            double amount = config().paleKnockbackResistance;
-            if (resistance != null) {
+        applyKnightSpeed(player, currentRound(player.serverLevel()));
+    }
+
+    static void applyKnightSpeed(ServerPlayer player, Round round) {
+        var role = RoleUtils.getPlayerRole(player);
+        var resistance = player.getAttribute(Attributes.KNOCKBACK_RESISTANCE);
+        if (resistance != null) {
+            if (role == ModRoles.PALE_KNIGHT) {
+                double amount = config().paleKnockbackResistance;
                 var modifier = resistance.getModifier(PALE_RESISTANCE);
                 if (modifier == null || modifier.amount() != amount) {
                     resistance.removeModifier(PALE_RESISTANCE);
                     resistance.addTransientModifier(new AttributeModifier(PALE_RESISTANCE, amount,
                             AttributeModifier.Operation.ADD_VALUE));
                 }
+            } else if (role == ModRoles.BLOOD_JUDGE) {
+                double amount = config().judgementKnockbackResistance;
+                var modifier = resistance.getModifier(JUDGE_RESISTANCE);
+                if (modifier == null || modifier.amount() != amount) {
+                    resistance.removeModifier(JUDGE_RESISTANCE);
+                    resistance.addTransientModifier(new AttributeModifier(JUDGE_RESISTANCE, amount,
+                            AttributeModifier.Operation.ADD_VALUE));
+                }
             }
         }
         var speed = player.getAttribute(Attributes.MOVEMENT_SPEED);
         if (speed == null) return;
-        double bonus = config().knightBaseSpeedBonus;
+        double bonus = role == ModRoles.BLOOD_JUDGE ? config().judgementBaseSpeedBonus : config().knightBaseSpeedBonus;
         var current = speed.getModifier(KNIGHT_SPEED);
-        if (current != null && current.amount() == bonus) return;
-        speed.removeModifier(KNIGHT_SPEED);
-        if (bonus != 0) {
-            speed.addTransientModifier(new AttributeModifier(KNIGHT_SPEED, bonus,
-                    AttributeModifier.Operation.ADD_MULTIPLIED_TOTAL));
+        if (current == null || current.amount() != bonus) {
+            speed.removeModifier(KNIGHT_SPEED);
+            if (bonus != 0) {
+                speed.addTransientModifier(new AttributeModifier(KNIGHT_SPEED, bonus,
+                        AttributeModifier.Operation.ADD_MULTIPLIED_TOTAL));
+            }
+        }
+        double dominance = role == ModRoles.BLOOD_JUDGE && round != null && round.omen.judgeDominant()
+                ? config().judgementDominanceSpeedBonus : 0.0;
+        var domMod = speed.getModifier(JUDGE_DOMINANCE);
+        if (dominance > 0.0) {
+            if (domMod == null || domMod.amount() != dominance) {
+                speed.removeModifier(JUDGE_DOMINANCE);
+                speed.addTransientModifier(new AttributeModifier(JUDGE_DOMINANCE, dominance,
+                        AttributeModifier.Operation.ADD_MULTIPLIED_TOTAL));
+            }
+        } else if (domMod != null) {
+            speed.removeModifier(JUDGE_DOMINANCE);
         }
     }
 
     static void clearKnightSpeed(ServerPlayer player, Progress p) {
         var resistance = player.getAttribute(Attributes.KNOCKBACK_RESISTANCE);
-        if (resistance != null) resistance.removeModifier(PALE_RESISTANCE);
+        if (resistance != null) {
+            resistance.removeModifier(PALE_RESISTANCE);
+            resistance.removeModifier(JUDGE_RESISTANCE);
+        }
         var speed = player.getAttribute(Attributes.MOVEMENT_SPEED);
         if (speed != null) {
             speed.removeModifier(KNIGHT_SPEED);
+            speed.removeModifier(JUDGE_DOMINANCE);
             speed.removeModifier(SOULFIRE);
         }
         if (p != null) {
@@ -971,8 +1003,16 @@ public final class ApocalypseCombat {
         SREArmorPlayerComponent.KEY.get(player).addArmor();
     }
 
-    static void grantAwakeningShield(ServerPlayer player) {
-        SREArmorPlayerComponent.KEY.get(player).addArmor(config().awakeningShieldLayers);
+    static void grantAwakeningShield(ServerPlayer player, Knight knight) {
+        int layers = knight == Knight.JUDGEMENT ? config().judgementAwakeningShields : config().awakeningShieldLayers;
+        SREArmorPlayerComponent.KEY.get(player).addArmor(layers);
+    }
+
+    static void grantCappedTemporaryShield(ServerPlayer player, int maxTimed, int durationSeconds) {
+        var armor = SREArmorPlayerComponent.KEY.get(player);
+        if (armor.getTimedArmorCount() < Math.max(1, maxTimed)) {
+            armor.addTimedArmor(1, ticks(durationSeconds), true);
+        }
     }
 
     private static void grantTemporaryShield(ServerPlayer player, int durationSeconds) {

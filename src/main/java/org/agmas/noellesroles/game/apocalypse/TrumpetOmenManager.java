@@ -84,7 +84,7 @@ public final class TrumpetOmenManager {
         var r = currentRound(level);
         if (r != null) for (var progress : r.progress.values()) {
             progress.dual.silence = progress.dual.gold = progress.dual.sight = 0;
-            progress.dual.strike = null;
+            progress.dual.strikes.clear();
         }
         sent.clear();
     }
@@ -101,9 +101,48 @@ public final class TrumpetOmenManager {
     }
 
     void push(float amount) { omenBalance = Math.clamp(omenBalance + amount, -100f, 100f); }
+    void setBalance(float value) { omenBalance = Math.clamp(value, -100f, 100f); }
     boolean active() { return number != 0; }
     boolean blood() { return omenBalance < -25; }
+    boolean judgeDominant() { return blood() || (!players.isEmpty() && players.size() <= 4); }
     private float strength() { return blood() ? 1.3f : omenBalance > 25 ? .5f : 1; }
+
+    static boolean debugBalance(ServerLevel level, int balance) {
+        if (!running(level)) return false;
+        var omen = round(level).omen;
+        if (omen.number == 0) omen.start(level, 1, balance);
+        else omen.setBalance(balance);
+        return true;
+    }
+
+    static boolean debugTrigger(ServerLevel level, ServerPlayer actor, String kind) {
+        if (!running(level)) return false;
+        var r = round(level);
+        var omen = r.omen;
+        switch (kind) {
+            case "tide" -> {
+                if (omen.number != 2) omen.start(level, 2, omen.omenBalance);
+                omen.tide = 20;
+                return true;
+            }
+            case "eclipse" -> {
+                if (omen.number != 4) omen.start(level, 4, omen.omenBalance);
+                omen.eclipse = 102;
+                return true;
+            }
+            case "ash" -> {
+                if (omen.number != 1) omen.start(level, 1, omen.omenBalance);
+                if (actor != null) {
+                    omen.anchors.put(actor.getUUID(), actor.position());
+                    omen.stationary.put(actor.getUUID(), 100);
+                }
+                return true;
+            }
+            default -> {
+                return false;
+            }
+        }
+    }
 
     public static float bitterness(Player player) {
         if (!(player instanceof ServerPlayer p)) return 0;
@@ -211,16 +250,42 @@ public final class TrumpetOmenManager {
         }
     }
 
+    private static boolean hiddenFromEsp(ServerPlayer target) {
+        var role = RoleUtils.getPlayerRole(target);
+        if (role == org.agmas.noellesroles.role.ModRoles.ZHUIMU
+                || role == org.agmas.noellesroles.role.ModRoles.PIGE) return true;
+        if (role == org.agmas.noellesroles.role.ModRoles.MUNAIYI_DESERT) {
+            var mummy = org.agmas.noellesroles.game.roles.neutral.munaiyi_desert.MunaiyiDesertPlayerComponent.KEY
+                    .maybeGet(target).orElse(null);
+            if (mummy != null && !mummy.isRevealed()) return true;
+        }
+        var hide = org.agmas.noellesroles.game.roles.innocence.duomaomao_meimeihide.DuomaomaoMeimeiHidePlayerComponent.KEY
+                .maybeGet(target).orElse(null);
+        if (hide != null && hide.isHiding()) return true;
+        var tegong = org.agmas.noellesroles.component.ModComponents.TEGONG.maybeGet(target).orElse(null);
+        return tegong != null && tegong.skillActive;
+    }
+
     void highlights(ServerPlayer viewer, Knight own, Round r, BiConsumer<Entity, Integer> mark) {
-        boolean sight = own == Knight.JUDGEMENT && r.progress(viewer).dual.sight > 0;
+        boolean judge = own == Knight.JUDGEMENT;
         for (var p : players) {
             if (viewer == p || inside(p)) continue;
             var state = r.progress(p).dual;
-            if (state.gold > 0) mark.accept(p, 0xFFF4C860);
-            else if (sight && DualityCombat.guilty(p, r)) {
-                boolean blue = state.kills == 0 || CorruptionTracker.hasRealGun(p) && r.ticks / 10 % 2 == 1;
-                mark.accept(p, blue ? 0xFF2E7BFF : 0xFFC81E32);
-            } else if (exposed.contains(p.getUUID())) mark.accept(p, 0xFF7E1022);
+            if (state.gold > 0) {
+                mark.accept(p, 0xFFF4C860);
+            } else if (judge && !hiddenFromEsp(p)) {
+                if (DualityCombat.guilty(p, r)) {
+                    boolean armed = CorruptionTracker.hasRealGun(p);
+                    int color = armed
+                            ? (r.ticks / 6 % 2 == 0 ? 0xFF2E7BFF : 0xFFFF243C)
+                            : (r.ticks / 8 % 2 == 0 ? 0xFFFF243C : 0xFFFF6828);
+                    mark.accept(p, color);
+                } else {
+                    mark.accept(p, 0xFFA82838);
+                }
+            } else if (exposed.contains(p.getUUID())) {
+                mark.accept(p, 0xFF7E1022);
+            }
         }
     }
 }

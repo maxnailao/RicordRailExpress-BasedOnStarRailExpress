@@ -187,7 +187,23 @@ final class ApocalypseParticles {
         });
     }
 
-    private record Motes(String event, Vec3 origin, int id, long start, int duration) {}
+    static void previewAwakening(ClientLevel level, Vec3 pos, int knight) {
+        useLevel(level);
+        ApocalypseWorldRenderer.add(level, Kind.AWAKENING, pos, 65, knight, 0, -1, null);
+        animations.add(AnimatedFx.awakening(pos, knight, 40));
+    }
+
+    private static final List<net.minecraft.client.particle.Particle> previewParticles = new ArrayList<>();
+
+    static void clearPreview() {
+        ApocalypseWorldRenderer.clearPreview();
+        animations.removeIf(f -> f.preview);
+        motes.removeIf(Motes::preview);
+        previewParticles.forEach(net.minecraft.client.particle.Particle::remove);
+        previewParticles.clear();
+    }
+
+    private record Motes(String event, Vec3 origin, int id, long start, int duration, boolean preview) {}
     private static final List<Motes> motes = new ArrayList<>();
 
     static void dual(ClientLevel level, String event, Vec3 pos, int duration, float[] p) {
@@ -206,8 +222,8 @@ final class ApocalypseParticles {
             return;
         }
         if (event.equals("cleanse")) {
-            for (int i=0;i<8;i++) level.addParticle(ParticleTypes.END_ROD,pos.x+level.random.nextGaussian()*.22,
-                    pos.y+.65+level.random.nextDouble(),pos.z+level.random.nextGaussian()*.22,0,.07,0);
+            for (int i=0;i<8;i++) spawn(level,ParticleTypes.END_ROD,pos.add(level.random.nextGaussian()*.22,
+                    .65+level.random.nextDouble(),level.random.nextGaussian()*.22),0,.07,0);
             return;
         }
         if (event.equals("cancel")) {
@@ -218,7 +234,7 @@ final class ApocalypseParticles {
         if (event.equals("break")) ApocalypseWorldRenderer.cancel(id,false);
         if (event.equals("ring")) {
             ApocalypseWorldRenderer.cancel((int)p[1],false);
-            for (int i=0;i<24;i++) level.addParticle(dust(0xFFE3A3),pos.x,pos.y+.3,pos.z,
+            for (int i=0;i<24;i++) spawn(level,dust(0xFFE3A3),pos.add(0,.3,0),
                     level.random.nextGaussian()*.14,.12,level.random.nextGaussian()*.14);
         }
         if (event.equals("chain")) ApocalypseWorldRenderer.add(level,Kind.CHAIN_BOLT,pos,10,5,0,id,null);
@@ -227,7 +243,7 @@ final class ApocalypseParticles {
                 || event.equals("sanctuary") || event.equals("ring")) {
             if (motes.size()>=24) motes.removeFirst();
             motes.add(new Motes(event.equals("awaken") ? p[1]==4 ? "soul" : "judge" : event,
-                    pos,id,level.getGameTime(),Math.min(duration,event.equals("awaken") ? 40 : duration)));
+                    pos,id,level.getGameTime(),Math.min(duration,event.equals("awaken") ? 40 : duration), DualityHud.previewing()));
         }
         Kind kind = switch (event) {
             case "awaken" -> Kind.AWAKENING;
@@ -312,7 +328,7 @@ final class ApocalypseParticles {
                         (rng.nextDouble()*2-1)*r);
                 Vec3 velocity = m.event.equals("mourning") && e!=null ? e.getEyePosition().subtract(start).scale(.09)
                         : new Vec3(0,.055,0);
-                level.addParticle(type,start.x,start.y,start.z,velocity.x,velocity.y,velocity.z);
+                spawn(level,type,start,velocity.x,velocity.y,velocity.z);
             }
         }
         int n = DualityHud.number();
@@ -320,7 +336,7 @@ final class ApocalypseParticles {
         for (int i=0;i<2;i++) {
             Vec3 p = self.position().add(rng.nextDouble()*14-7,n==2 ? .12 : rng.nextDouble()*4,rng.nextDouble()*14-7);
             var type = n==1 && i==1 ? ParticleTypes.ASH : dust(DualityHud.COLORS[n]);
-            level.addParticle(type,p.x,p.y,p.z,.01,n==1 ? .045 : n==2 ? 0 : -.03,.01);
+            spawn(level,type,p,.01,n==1 ? .045 : n==2 ? 0 : -.03,.01);
         }
     }
 
@@ -614,7 +630,10 @@ final class ApocalypseParticles {
     }
 
     private static void spawn(ClientLevel level, ParticleOptions particle, Vec3 pos, double dx, double dy, double dz) {
-        level.addAlwaysVisibleParticle(particle, true, pos.x, pos.y, pos.z, dx, dy, dz);
+        if (DualityHud.previewing()) {
+            var fx = Minecraft.getInstance().particleEngine.createParticle(particle, pos.x, pos.y, pos.z, dx, dy, dz);
+            if (fx != null) previewParticles.add(fx);
+        } else level.addAlwaysVisibleParticle(particle, true, pos.x, pos.y, pos.z, dx, dy, dz);
     }
 
     private static void hookBurst(ClientLevel level, HookPhase phase, Vec3 end) {
@@ -678,6 +697,7 @@ final class ApocalypseParticles {
     private record Mist(long until, float radius) { }
 
     private static final class AnimatedFx {
+        final boolean preview = DualityHud.previewing();
         final Kind kind;
         final Vec3 origin;
         final Vec3 target;

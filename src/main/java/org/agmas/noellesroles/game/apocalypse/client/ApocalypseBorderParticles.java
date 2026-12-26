@@ -106,7 +106,8 @@ final class ApocalypseBorderParticles {
                        int statusHudBottom, int skillHudTop) {
         if (SeventhSealVoteHud.battle()) return;
         if (SeventhSealVoteHud.buffer() > 0) return;
-        int mask = revealedMask & 15;
+        int previewKnight = DualityHud.previewKnight();
+        int mask = (previewKnight >= 0 && previewKnight < 4 ? (1 << previewKnight) : revealedMask) & 15;
         if (DualityHud.active()) {
             mask = (DualityHud.mask() & 48) << 1;
             if (DualityHud.number() > 0) mask |= 1 << (TRUMPET_1 + DualityHud.number()-1);
@@ -180,6 +181,11 @@ final class ApocalypseBorderParticles {
         renderMask(g,client,1 << (dawn ? SEVENTH_DAWN : SEVENTH_ASHES),intensity*.72f,
                 io.wifi.starrailexpress.client.StatusBarHUD.getInstance().getOccupiedBottomEdge()+24,
                 Math.max(8,g.guiHeight()-102));
+    }
+
+    static void renderTransition(GuiGraphics g, Minecraft client, int mask, float intensity) {
+        if (mask == 0 || intensity <= 0.01F) return;
+        renderMask(g, client, mask, intensity * 0.72F, 0, g.guiHeight());
     }
 
     private static int silkColor(int preset, float phase) {

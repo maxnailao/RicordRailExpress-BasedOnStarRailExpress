@@ -15,6 +15,8 @@ final class ApocalypseBeaconHud {
     private record Beacon(String kind, Vec3 position, long end) {}
     private static final Map<Integer, Beacon> active = new HashMap<>();
 
+    static void removePreview() { active.remove(-1); }
+
     static void clear() { active.clear(); }
 
     static void add(int id, String kind, Vec3 position, int duration) {
