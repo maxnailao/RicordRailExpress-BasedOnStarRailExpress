@@ -166,13 +166,14 @@ public final class MapStatusBarRuntime {
         if (level.isClientSide || !(user instanceof ServerPlayer player)) {
             return;
         }
+        float benefit = org.agmas.noellesroles.game.apocalypse.TrumpetOmenManager.benefit(player);
         if (isDrink(stack)) {
             int amount = stack.is(ModItems.A_BOTTLE_OF_WATER) ? 4 : 2;
-            add(player, MapStatusBarType.THIRST, amount);
+            add(player, MapStatusBarType.THIRST, Math.round(amount * benefit));
         }
         FoodProperties food = stack.get(DataComponents.FOOD);
         if (food != null) {
-            add(player, MapStatusBarType.HUNGER, Math.max(1, food.nutrition()));
+            add(player, MapStatusBarType.HUNGER, Math.round(Math.max(1, food.nutrition()) * benefit));
         }
     }
 

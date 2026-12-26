@@ -139,7 +139,7 @@ public class ChefFoodItem extends Item {
                     var mm = SREPlayerMoodComponent.KEY.maybeGet(livingEntity).orElse(null);
                     if (mm != null) {
                         float nowMood = mm.getMood();
-                        nowMood += (duration / 20);
+                        nowMood += (duration / 20) * org.agmas.noellesroles.game.apocalypse.TrumpetOmenManager.benefit(mm.getPlayer());
                         if (nowMood >= 1)
                             nowMood = 1;
                         mm.setMood(nowMood);

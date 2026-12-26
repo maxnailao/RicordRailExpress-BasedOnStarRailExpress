@@ -11,7 +11,6 @@ import io.wifi.starrailexpress.api.replay.GameReplayUtils;
 import io.wifi.starrailexpress.cca.SREGameRoundEndComponent;
 import io.wifi.starrailexpress.cca.SREGameWorldComponent;
 import io.wifi.starrailexpress.cca.SREPlayerPsychoComponent;
-import io.wifi.starrailexpress.client.SREClient;
 import io.wifi.starrailexpress.content.block.SmallDoorBlock;
 import io.wifi.starrailexpress.content.entity.NoteEntity;
 import io.wifi.starrailexpress.content.item.StandardRevolverItem;
@@ -452,10 +451,10 @@ public class ModEventsRegister {
                 doctorAlive = true;
             } else if (gameWorldComponent.isRole(player, ModRoles.CONSPIRATOR)) {
                 CONSPIRATOR_alive = true;
-            } else if (gameWorldComponent.isRole(player, ModRoles.XUNDAOZHE)) {
+            } else if (gameWorldComponent.isRole(player, ModRoles.XUNDAOZHE) || gameWorldComponent.isRole(player, ModRoles.SOUL_APOSTLE)) {
                 XUNDAOZHE_alive = true;
             }
-            if (doctorAlive || CONSPIRATOR_alive || XUNDAOZHE_alive) {
+            if (CONSPIRATOR_alive || XUNDAOZHE_alive) {
                 break;
             }
         }
@@ -2769,8 +2768,8 @@ public class ModEventsRegister {
         ChatHudRules.canUseChatHud.add((role -> role.getIdentifier()
                 .equals(ModRoles.INSANE_KILLER_ID)));
         ChatHudRules.canUseChatHudPlayer.add(player -> {
-            return SREClient.gameComponent != null && SREClient.gameComponent.isRunning()
-                    && SREClient.gameComponent.getGameMode() instanceof ChairWheelRaceGame;
+            var game = SREGameWorldComponent.KEY.get(player.level());
+            return game.isRunning() && game.getGameMode() instanceof ChairWheelRaceGame;
         });
         RoleVisibilityRules.canUseOtherPerson.add((role -> role.getIdentifier()
                 .equals(TMMRoles.DISCOVERY_CIVILIAN.getIdentifier())));

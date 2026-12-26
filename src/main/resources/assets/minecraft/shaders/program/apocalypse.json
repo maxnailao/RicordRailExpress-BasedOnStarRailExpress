@@ -20,6 +20,7 @@
     {"name":"TrumpetStrength","type":"float","count":1,"values":[0]},
     {"name":"OmenBalance","type":"float","count":1,"values":[0]},
     {"name":"SanctuaryInside","type":"float","count":1,"values":[0]},
+    {"name":"AshCurl","type":"float","count":1,"values":[0]},
     {"name":"DimAmount","type":"float","count":1,"values":[0]},
     {"name":"SilenceAmount","type":"float","count":1,"values":[0]},
     {"name":"CrackAmount","type":"float","count":1,"values":[0]},

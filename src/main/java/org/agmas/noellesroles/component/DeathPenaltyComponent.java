@@ -89,7 +89,7 @@ public class DeathPenaltyComponent implements RoleComponent, ServerTickingCompon
                             && GameUtils.isPlayerAliveAndSurvival(p)) {
                         CONSPIRATOR_alive = true;
                     }
-                    if (gameWorldComponent.isRole(p, ModRoles.XUNDAOZHE)
+                    if ((gameWorldComponent.isRole(p, ModRoles.XUNDAOZHE) || gameWorldComponent.isRole(p, ModRoles.SOUL_APOSTLE))
                             && GameUtils.isPlayerAliveAndSurvival(p)) {
                         XUNDAOZHE_alive = true;
                     }

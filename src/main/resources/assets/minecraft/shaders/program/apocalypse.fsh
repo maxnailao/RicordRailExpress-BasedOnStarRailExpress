@@ -16,6 +16,7 @@ uniform float TrumpetStrength;
 uniform float OmenBalance;
 uniform float SanctuaryInside;
 uniform float DimAmount;
+uniform float AshCurl;
 uniform float SilenceAmount;
 uniform float CrackAmount;
 uniform float Time;
@@ -63,13 +64,15 @@ void main() {
             texture(DiffuseSampler, clamp(displaced - fringe, 0.0, 1.0)).b
         );
         color = mix(color, refracted, smoothstep(0.07, 0.30, radial) * ring);
+        if (ActMode == 1.0 && AccentColor.g < 0.2 && AccentColor.b < 0.3)
+            color += vec3(46,123,255)/255.0 * ShockStrength * ring * smoothstep(0.0,0.05,phase);
         float flash = (1.0 - smoothstep(0.0, 0.50, ShockProgress)) * (0.32 + 0.68 * edge);
         color += AccentColor * ShockStrength * (0.34 * flash + 0.62 * core * smoothstep(0.10, 0.34, radial));
         color = mix(color, (color - 0.5) * 1.22 + 0.5, ShockStrength * edge * 0.60);
     }
 
     // 2. Clean, rock-steady multi-knight cinematic tint (zero procedural noise/blobs/twitching)
-    if (amb > 0.001) {
+    if (ActMode == 0.0 && amb > 0.001) {
         vec3 cWhitePri = vec3(0.32, 0.90, 0.44);
         vec3 cWhiteShd = vec3(0.05, 0.19, 0.10);
 
@@ -154,10 +157,19 @@ void main() {
         float sector = smoothstep(0.47, 0.53, uv.x);
         vec3 dye = mix(vec3(244, 200, 96), vec3(200, 30, 50), sector) / 255.0;
         float weight = mix(ActTwoWeights.x, ActTwoWeights.y, sector);
-        color = base.rgb + (1.0 - base.rgb) * dye * border * weight;
-        color = mix(color, TrumpetColor, TrumpetStrength * border * (1.0 - SanctuaryInside));
-        color *= 1.0 - DimAmount * (0.30 + 0.15 * border) * (1.0 - SanctuaryInside);
-        color += OmenBalance * 0.0001 * border * vec3(1.0, 0.5, 0.0);
+        vec3 scene = color;
+        color += (1.0 - color) * dye * border * weight;
+        float tint = TrumpetStrength * (0.06 + 0.24 * border) * (1.0 - SanctuaryInside);
+        color = mix(color, TrumpetColor, tint);
+        color += vec3(1.0,0.55,0.18) * border * max(OmenBalance,0.0) * 0.0002;
+        color = mix(color, vec3(1.0,0.89,0.64), 0.08 * SanctuaryInside);
+        vec2 corner = abs(uv * 2.0 - 1.0);
+        float curl = corner.x * corner.y + 0.014 * sin(uv.x * 87.0 + uv.y * 111.0 + Time);
+        float fold = smoothstep(1.0 - 0.38 * AshCurl, 1.06 - 0.16 * AshCurl, curl);
+        color = mix(color, vec3(0.067,0.04,0.03), fold * AshCurl * 0.8);
+        color += vec3(1.0,0.32,0.06) * smoothstep(0.9,1.0,AshCurl) * fold * (1.0-fold);
+        float floorLight = 1.0 - (0.30 + 0.15 * border);
+        color = max(scene * floorLight, color * (1.0 - DimAmount * (1.0 - floorLight)));
     } else if (ActMode == 2.0) {
         color = mix(base.rgb, vec3(dot(base.rgb, vec3(0.2126, 0.7152, 0.0722))), SilenceAmount);
         color *= 1.0 - CrackAmount * rim;

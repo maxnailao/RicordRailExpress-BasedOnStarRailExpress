@@ -864,12 +864,18 @@ public class LimitedInventoryScreen extends LimitedHandledScreen<InventoryMenu> 
                         DynamicShopComponent.itemId(liveEntry.stack()),
                         basePrice);
             }
+            int ordinary = effectivePrice;
+            effectivePrice = org.agmas.noellesroles.game.apocalypse.TrumpetOmenManager.price(ordinary, org.agmas.noellesroles.game.apocalypse.client.DualityHud.bitterness());
             MutableComponent price = Component.literal(effectivePrice + "\uE781");
             int displayX = this.getX() - 4 - this.screen.font.width(price) / 2;
             int displayY = this.getY() - 9;
             List<Component> renders = new ArrayList<>();
 
-            if (effectivePrice < basePrice) {
+            if (ordinary != effectivePrice) {
+                price = Component.literal(String.valueOf(ordinary)).withStyle(net.minecraft.ChatFormatting.STRIKETHROUGH)
+                        .append(Component.literal(" ").withStyle(net.minecraft.ChatFormatting.RESET))
+                        .append(price.withStyle(style -> style.withStrikethrough(false).withColor(net.minecraft.ChatFormatting.GREEN)));
+            } else if (effectivePrice < basePrice) {
                 displayY -= 12;
                 renders.add(Component.translatable("gui.starrailexpress.shop.discount",
                         100 - (int) ((double) effectivePrice / (double) basePrice * 100.0))

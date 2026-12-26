@@ -202,13 +202,17 @@ public final class ApocalypseCombat {
 
     static void showAwakening(ServerPlayer player, Knight knight) {
         var pos = player.position();
+        if (knight.ordinal() >= 4) {
+            DualityCombat.fx(player, "awaken", pos, 65, player.getId(), knight.ordinal(), player.getYRot());
+            return;
+        }
         var reveal = CustomParticleS2CPayload.Entry.at(Noellesroles.id("apocalypse_awakening"),
                 pos.x, pos.y, pos.z, 65, knight.ordinal());
         ParticleFx.sendCustomBatch(player.serverLevel(), pos, List.of(reveal, auraEffect(player, knight)));
     }
 
     private static void aura(ServerPlayer player, Knight knight) {
-        ParticleFx.sendCustomBatch(player.serverLevel(), player.position(), List.of(auraEffect(player, knight)));
+        if (knight.ordinal() < 4) ParticleFx.sendCustomBatch(player.serverLevel(), player.position(), List.of(auraEffect(player, knight)));
     }
 
     private static void showMist(ServerLevel level, Mist mist) {

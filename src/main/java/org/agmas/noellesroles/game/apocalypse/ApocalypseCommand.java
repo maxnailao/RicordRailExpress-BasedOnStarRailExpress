@@ -59,9 +59,25 @@ final class ApocalypseCommand {
                     return 1;
                 }));
             }
+            for (String name : new String[]{"soul_awaken", "judge_awaken", "revive", "sanctuary", "gavel",
+                    "trumpet1", "trumpet2", "trumpet3", "trumpet4"}) {
+                preview.then(Commands.literal(name).executes(c -> {
+                    DualityCombat.signal(c.getSource().getPlayerOrException(), name);
+                    return 1;
+                }));
+            }
+            var trumpet = Commands.literal("trumpet");
+            for (int i = 0; i <= 4; i++) {
+                int number = i;
+                trumpet.then(Commands.literal(i == 0 ? "off" : Integer.toString(i))
+                        .executes(c -> TrumpetOmenManager.debug(c.getSource().getLevel(), number, 0))
+                        .then(Commands.argument("balance", com.mojang.brigadier.arguments.IntegerArgumentType.integer(-100, 100))
+                                .executes(c -> TrumpetOmenManager.debug(c.getSource().getLevel(), number,
+                                        com.mojang.brigadier.arguments.IntegerArgumentType.getInteger(c, "balance")))));
+            }
             dispatcher.register(Commands.literal("sre:apocalypse").requires(source -> source.hasPermission(2))
                     .then(Commands.literal("chronicle").executes(c -> summary(c.getSource())))
-                    .then(act).then(inscribe).then(preview)
+                    .then(trumpet).then(act).then(inscribe).then(preview)
                     .then(Commands.literal("cycle").then(Commands.literal("reset").executes(c -> {
                         var level = c.getSource().getLevel();
                         ApocalypseChronicleSavedData.get(level).reset(level);
@@ -84,10 +100,6 @@ final class ApocalypseCommand {
     }
 
     private static int apply(CommandSourceStack source, ServerPlayer player, Knight seal, boolean trigger, boolean record) {
-        if (seal != null && seal.act == Act.ACT_2_DUALITY) {
-            source.sendFailure(ApocalypseManager.message("chronicle.unavailable"));
-            return 0;
-        }
         if (seal != null && (trigger ? ApocalypseManager.reveal(player, seal, true, record)
                 : ApocalypseManager.issueSeal(player, seal, true))) return 1;
         source.sendFailure(ApocalypseManager.message("invalid"));

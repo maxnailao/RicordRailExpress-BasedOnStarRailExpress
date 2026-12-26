@@ -117,7 +117,7 @@ public class CorruptCopTime {
      * @return 是否成功激活
      */
     public boolean activate(long currentTime) {
-        if (active) return false;
+        if (active || RoleUtils.getPlayerRole(player) == ModRoles.BLOOD_JUDGE) return false;
         if (hasBeenTriggered) return false; // 每局只能触发一次
         if (!(player instanceof ServerPlayer serverPlayer)) return false;
         ServerLevel level = serverPlayer.serverLevel();
@@ -280,7 +280,7 @@ public class CorruptCopTime {
         SREWorldBlackoutComponent blackoutComponent = SREWorldBlackoutComponent.KEY.get(serverWorld);
 
         // 触发熄灯事件，持续 100 ticks（5秒）
-        blackoutComponent.triggerBlackout(true, 100);
+        ownsBlackout = !blackoutComponent.isBlackoutActive() && blackoutComponent.triggerBlackout(true, 100);
     }
 
     /**
@@ -306,6 +306,16 @@ public class CorruptCopTime {
      * 结束黑警时刻
      */
     public void end() {
+        end(false);
+    }
+
+    private boolean ownsBlackout;
+
+    public void handOverToJudge() {
+        if (active) end(true);
+    }
+
+    private void end(boolean awakening) {
         if (!active) return;
 
         active = false;
@@ -324,6 +334,11 @@ public class CorruptCopTime {
         // 收掉进度条
         broadcastProgressBar(false);
 
+        if (awakening) {
+            if (ownsBlackout && player.level().getGameTime() - startTime < 100)
+                SREWorldBlackoutComponent.KEY.get(player.level()).reset();
+            return;
+        }
         // 检查是否击杀所有玩家
         checkAndHandleEndGame();
 

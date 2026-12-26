@@ -25,7 +25,8 @@ import java.util.List;
 import java.util.Map;
 
 public final class ApocalypseWorldRenderer {
-    enum Kind { AWAKENING, SLASH, PULSE, DEVOUR, DIGEST, REAP, RAGE, SOULBURN }
+    enum Kind { AWAKENING, SLASH, PULSE, DEVOUR, DIGEST, REAP, RAGE, SOULBURN,
+        MOURNING, PRESSURE, WAVE, REVIVE, BREAK, SANCTUARY, SOUL_RING, TRACER, GAVEL, CHAIN_BOLT, CHAIN_BIND }
 
     private static final int WHITE = 0xFFF7FDFF;
     private static final int GOLD = 0xFFFFCC68;
@@ -78,6 +79,8 @@ public final class ApocalypseWorldRenderer {
         long time = level.getGameTime();
         hooks.values().removeIf(hook -> time >= hook.start + hook.duration);
         for (HookVisual hook : hooks.values()) ApocalypseParticles.tickHook(level, hook, time - hook.start);
+        if (DualityHud.paused()) effects.replaceAll(e -> e.knight < 4 ? e :
+                new Effect(e.kind,e.origin,e.start+1,e.duration,e.knight,e.angleOrRadius,e.entityId,e.target));
         effects.removeIf(effect -> time >= effect.start() + effect.duration());
         mists.values().removeIf(zone -> time >= zone.until());
         famineAuras.values().removeIf(zone -> time >= zone.until());
@@ -86,25 +89,36 @@ public final class ApocalypseWorldRenderer {
     static void add(ClientLevel level, Kind kind, Vec3 origin, int duration,
                     int knight, float angleOrRadius, int entityId, Vec3 target) {
         useLevel(level);
+        reserveEffect();
         effects.add(new Effect(kind, origin, level.getGameTime(), Math.max(1, duration),
                 knight, angleOrRadius, entityId, target));
     }
 
+    private static void reserveEffect() {
+        if (effects.size()+hooks.size()+mists.size()+famineAuras.size() < 24) return;
+        if (!effects.isEmpty()) effects.removeFirst();
+        else if (!mists.isEmpty()) mists.remove(mists.keySet().iterator().next());
+        else if (!famineAuras.isEmpty()) famineAuras.remove(famineAuras.keySet().iterator().next());
+        else hooks.remove(hooks.keySet().iterator().next());
+    }
+
     static void mist(ClientLevel level, Vec3 origin, int duration, float radius) {
         useLevel(level);
+        if (duration > 0 && !mists.containsKey(origin)) reserveEffect();
         if (duration > 0) mists.put(origin, new Zone(level.getGameTime() + duration, radius));
         else mists.remove(origin);
     }
 
     static void famineAura(ClientLevel level, int entityId, int duration, float radius) {
         useLevel(level);
+        if (duration > 0 && !famineAuras.containsKey(entityId)) reserveEffect();
         if (duration > 0) famineAuras.put(entityId, new Zone(level.getGameTime() + duration, radius));
         else famineAuras.remove(entityId);
     }
 
     private static void render(WorldRenderContext context) {
         if (world == null || world != context.world() || context.matrixStack() == null
-                || SREClient.gameComponent == null || !SREClient.gameComponent.isRunning()
+                || !DualityHud.previewing() && (SREClient.gameComponent == null || !SREClient.gameComponent.isRunning())
                 || hooks.isEmpty() && effects.isEmpty() && mists.isEmpty() && famineAuras.isEmpty()) return;
         Vec3 camera = context.camera().getPosition();
         PoseStack matrices = context.matrixStack();
@@ -112,6 +126,7 @@ public final class ApocalypseWorldRenderer {
         long ticks = world.getGameTime();
         float rotation = (ticks % 4800 + partial) * (Mth.TWO_PI / 120F);
         renderHooks(matrices, camera, partial, DARK_SOLID);
+        darkChains(matrices, camera, ticks, partial);
         BUFFER.endBatch(DARK_SOLID);
         renderHooks(matrices, camera, partial, GLOW);
         var vertices = BUFFER.getBuffer(GLOW);
@@ -119,7 +134,7 @@ public final class ApocalypseWorldRenderer {
         for (Effect effect : effects) {
             float age = ticks - effect.start() + partial;
             if (age < 0 || age >= effect.duration()) continue;
-            Vec3 origin = effect.kind() == Kind.RAGE || effect.kind() == Kind.SOULBURN
+            Vec3 origin = follows(effect.kind())
                     ? follow(effect.entityId(), partial, effect.origin()) : effect.origin();
             if (origin.distanceToSqr(camera) > 88 * 88) continue;
             matrices.pushPose();
@@ -128,7 +143,8 @@ public final class ApocalypseWorldRenderer {
                 mesh.pose = matrices.last();
                 float life = age / effect.duration();
                 int color = theme(effect.knight());
-                switch (effect.kind()) {
+                if (effect.knight() >= 4) dual(mesh, effect, camera.subtract(origin), age, life, partial);
+                else switch (effect.kind()) {
                     case AWAKENING -> awakening(mesh, effect.knight(), color, age, life);
                     case SLASH -> slash(mesh, effect, color, life);
                     case PULSE -> pulse(mesh, effect.angleOrRadius(), color, life);
@@ -371,6 +387,7 @@ public final class ApocalypseWorldRenderer {
                 launch || prior == null ? point : prior.launch, point,
                 launch ? new Vec3(params[4], params[5], params[6]) : Vec3.ZERO,
                 params[7], params[4], params[5], world.getGameTime(), duration);
+        if (prior == null) reserveEffect();
         hooks.put(id, hook);
         return hook;
     }
@@ -608,6 +625,192 @@ public final class ApocalypseWorldRenderer {
 
     private static Vec3 bezier(Vec3 a, Vec3 b, Vec3 c, float t) {
         return a.lerp(b, t).lerp(b.lerp(c, t), t);
+    }
+
+    static void cancel(int id, boolean trial) {
+        effects.removeIf(e -> e.entityId == id && (trial ? e.kind == Kind.PRESSURE || e.kind == Kind.MOURNING : e.kind == Kind.REVIVE));
+    }
+
+    private static boolean follows(Kind kind) {
+        return kind == Kind.RAGE || kind == Kind.SOULBURN || kind == Kind.SOUL_RING
+                || kind == Kind.CHAIN_BIND || kind == Kind.PRESSURE;
+    }
+
+    private static final int SUN = 0xF4C860, CREAM = 0xFFF6E0, RED = 0xC81E32, BLUE = 0x2E7BFF;
+
+    private static void darkChains(PoseStack poses, Vec3 camera, long ticks, float partial) {
+        for (var e : effects) {
+            boolean bind = e.kind == Kind.CHAIN_BIND;
+            if (!bind && !(e.kind == Kind.AWAKENING && e.knight == 5)) continue;
+            float age = ticks - e.start + partial;
+            Vec3 origin = bind ? follow(e.entityId,partial,e.origin) : e.origin;
+            if (origin.distanceToSqr(camera) > 88*88 || age >= e.duration) continue;
+            poses.pushPose();
+            moveToCamera(poses,origin,camera);
+            Mesh m = new Mesh(poses.last(), BUFFER.getBuffer(DARK_SOLID));
+            double radius = bind ? .5 : .45 + 2.3*Math.max(0,1-age/12);
+            float turn = age*.035f;
+            for (int i=0;i<24;i++) {
+                float a = turn+i*Mth.TWO_PI/24, b = a+Mth.TWO_PI/24;
+                double y = bind ? .92+.09*Math.sin(a*2) : .21;
+                Vec3 left = polar(radius,y,a), right = polar(radius,y,b);
+                for (int sign : new int[]{-1,1}) {
+                    Vec3 mid = polar(radius+.035*sign,y+sign*(i%2==0 ? .065 : .025),(a+b)/2);
+                    m.beam(left,mid,camera.subtract(origin),.027,0x2A2730,.95f);
+                    m.beam(mid,right,camera.subtract(origin),.027,0x2A2730,.95f);
+                }
+            }
+            poses.popPose();
+        }
+    }
+
+    private static void arc(Mesh m, double radius, double y, float fraction, float turn, int color, float alpha) {
+        for (int i=0;i<40*fraction;i++) {
+            float a = turn+i*Mth.TWO_PI/40;
+            m.flatLine(polar(radius,y,a),polar(radius,y,a+Mth.TWO_PI/40),.026,color,alpha);
+        }
+    }
+
+    private static void octagram(Mesh m, double radius, float turn, float alpha) {
+        for (int i=0;i<2;i++) m.ring(Vec3.ZERO,radius,.065,.045,turn+i*Mth.PI/4,4,SUN,alpha);
+    }
+
+    private static void bolt(Mesh m, Vec3 cam, Vec3 start, Vec3 end, int seed, float alpha) {
+        var rng = new java.util.Random(seed);
+        Vec3 last = start;
+        for (int i=1;i<=16;i++) {
+            Vec3 next = start.lerp(end,i/16d);
+            if (i<16) next = next.add(rng.nextDouble()*.56-.28,0,rng.nextDouble()*.56-.28);
+            m.beam(last,next,cam,.063,BLUE,.55f*alpha);
+            m.beam(last,next,cam,.022,RED,alpha);
+            last = next;
+        }
+    }
+
+    private static void dual(Mesh m, Effect e, Vec3 cam, float age, float life, float partial) {
+        float fade = Math.min(1,(1-life)*3), turn = age*.045f;
+        switch (e.kind) {
+            case AWAKENING -> {
+                boolean soul = e.knight == 4;
+                int color = soul ? SUN : RED;
+                float open = Mth.sin(Math.min(1,age/16)*Mth.HALF_PI);
+                m.wall(Vec3.ZERO,.55,.22,0,14,0,32,color,.44f*fade,.08f*fade);
+                m.wall(Vec3.ZERO,.21,.08,0,14,0,24,soul ? CREAM : RED,.85f*fade,0);
+                if (soul) {
+                    octagram(m,1.25+1.35*open,turn,fade);
+                    octagram(m,1.25+open,-turn,fade);
+                    for (int side : new int[]{-1,1}) for (int i=0;i<9;i++) {
+                        float a = (float)Math.toRadians(-e.angleOrRadius);
+                        Vec3 root = new Vec3(.18*side,1.4,-.25).yRot(a);
+                        Vec3 tip = new Vec3(side*open*(2.2-i*.135),2.75-i*.24+age*.018,-.65).yRot(a);
+                        m.beam(root,tip,cam,.055,i%2==0 ? CREAM : SUN,fade*open);
+                        m.flatLine(root,tip,.065,SUN,fade*.6f);
+                    }
+                } else {
+                    for (int i=0;i<3;i++) bolt(m,cam,polar(.55,0,i*2+turn),polar(.55,14,i*2-turn),
+                            (int)age/2+17*i,fade);
+                    for (int i=0;i<24;i++) {
+                        float a = i*Mth.PI/12+(int)(age/6)*Mth.PI/6;
+                        m.flatLine(polar(i%2==0 ? 2.4 : 1.8,.08,a),
+                                polar(i%2==0 ? 1.8 : 2.4,.08,a+Mth.PI/12),.055,i<12 ? RED : BLUE,fade);
+                    }
+                }
+            }
+            case PRESSURE -> {
+                for (int i=0;i<2;i++) m.flatLine(new Vec3(0,2.2,0),polar(.85,2.2,turn*7+i*Mth.PI),.09,i==0 ? RED : BLUE,1);
+            }
+            case MOURNING -> arc(m,.6,.4,life,0,SUN,1);
+            case WAVE -> {
+                for (int j=0;j<3;j++) {
+                    double radius = .5 + 6*Math.max(0,life-j*.085);
+                    for (int i=0;i<24;i++) {
+                        float a = (float)Math.toRadians(90+e.angleOrRadius-37.5+75*i/24d);
+                        var l = polar(radius,.15,a);
+                        var r = polar(radius,.15,a+(float)Math.toRadians(75/24d));
+                        m.quad(l,r,r.add(0,1.45,0),l.add(0,1.45,0),SUN,CREAM,.65f,0);
+                        if (life>.8 && i%3==0) m.beam(l,l.add(0,.2,0),cam,.04,CREAM,1);
+                    }
+                }
+            }
+            case REVIVE -> {
+                octagram(m,1,turn,.85f);
+                arc(m,1.2,.07,life,0,CREAM,1);
+                m.wall(Vec3.ZERO,.12,.12,0,12,0,24,SUN,.72f,.12f);
+                var hand = follow(e.entityId,partial,e.origin).subtract(e.origin).add(.28,1.12,0);
+                for (int i=0;i<3;i++) {
+                    var mote = bezier(Vec3.ZERO,new Vec3(.8,2.8,.4),hand,(age/23+i/3f)%1);
+                    m.beam(mote,mote.add(0,.14,0),cam,.055,CREAM,1);
+                }
+                m.ring(hand,.3,.09,0,0,20,SUN,life);
+            }
+            case BREAK -> {
+                arc(m,1.2,.07,e.angleOrRadius*(1-life),0,0x8C93A3,fade);
+                for (int i=0;i<12;i++) {
+                    var point = polar(life*(1+i%3),Math.max(0,i-8*life*life),i*2.4f);
+                    m.beam(point,point.add(.12,.38,0),cam,.06,SUN,1-life);
+                }
+            }
+            case SOUL_RING -> {
+                float a = life>.85 ? .55f+.4f*Mth.cos(age*.6f) : 1;
+                arc(m,.6,.04,1,turn,SUN,a);
+                for (int i=0;i<3;i++) {
+                    var v = polar(.53,1,age*Mth.TWO_PI/40+i*Mth.TWO_PI/3);
+                    m.beam(v,v.add(0,.09,0),cam,.045,CREAM,a);
+                }
+                if (age<10) {
+                    arc(m,.4*age,.1,1,0,SUN,1-age/10);
+                    m.wall(Vec3.ZERO,.46,.32,0,1.9,0,24,CREAM,1-age/10,0);
+                }
+            }
+            case SANCTUARY -> {
+                double radius = DualityHud.radius();
+                float a = life>.833f ? (1-life)*6*(.6f+.4f*Mth.sin(age*.7f)) : 1;
+                octagram(m,radius,0,a);
+                arc(m,radius,.05,1,0,SUN,a);
+                orbitMarks(m,radius-.55,.1,0,16,SUN,.55f*a);
+                m.flatLine(polar(radius-.55,.11,(int)(age*.4)*Mth.PI/8),polar(radius-.25,.11,(int)(age*.4)*Mth.PI/8),.08,CREAM,a);
+                m.wall(Vec3.ZERO,radius,radius,0,1.2,0,40,SUN,.18f*a,.07f*a);
+                orbitMarks(m,radius,1.2+age%15/30,turn,16,CREAM,a*.6f);
+            }
+            case TRACER -> {
+                Vec3 end = e.target, axis = end.normalize();
+                Vec3 u = axis.cross(Math.abs(axis.y)>.9 ? new Vec3(1,0,0) : new Vec3(0,1,0)).normalize();
+                Vec3 v = axis.cross(u);
+                m.beam(Vec3.ZERO,end,cam,.02,RED,1-life);
+                m.beam(Vec3.ZERO,new Vec3(0,.18,0),cam,.14,BLUE,fade);
+                Vec3 last = Vec3.ZERO;
+                for (int i=1;i<=48;i++) {
+                    float a = i*Mth.PI/4;
+                    Vec3 pt = end.scale(i/48d).add(u.scale(.09*Mth.cos(a))).add(v.scale(.09*Mth.sin(a)));
+                    m.beam(last,pt,cam,.012,BLUE,fade);
+                    last = pt;
+                }
+                if (e.angleOrRadius>0) for (int i=0;i<8;i++) {
+                    var d = u.scale(Mth.cos(i*Mth.PI/4)).add(v.scale(Mth.sin(i*Mth.PI/4)));
+                    m.beam(end,end.add(d.scale(.65)),cam,.035,RED,fade);
+                    m.beam(end.add(d.scale(life)),end.add(d.scale(life+.15)),cam,.055,BLUE,fade);
+                }
+            }
+            case GAVEL -> {
+                arc(m,14*Math.min(1,age/13),.05,1,0,RED,1-life);
+                double tilt = .25+.6*Math.cos(age*.38)*Math.exp(-age*.2);
+                var pivot = new Vec3(0,2.9,0);
+                m.beam(pivot,pivot.add(0,-.8,0),cam,.05,0xD8DCE6,fade);
+                for (int s : new int[]{-1,1}) {
+                    var edge = pivot.add(.8*s,s*tilt,0);
+                    int ink = s<0 ? RED : BLUE;
+                    m.beam(pivot,edge,cam,.045,ink,fade);
+                    m.wall(edge,.18,.32,-.65,.15,0,20,ink,.8f*fade,.4f*fade);
+                    for (int i=0;i<3;i++) m.beam(edge,edge.add(polar(.32,-.5,i*2.094f)),cam,.012,ink,fade);
+                }
+            }
+            case CHAIN_BOLT -> {
+                bolt(m,cam,new Vec3(3,6,-1),Vec3.ZERO,(int)age/2,fade);
+                m.wall(Vec3.ZERO,.42,.28,0,2,0,20,WHITE,fade,0);
+            }
+            case CHAIN_BIND -> arc(m,.51,.92,1,turn,BLUE,.2f*fade);
+            default -> {}
+        }
     }
 
     private static int theme(int knight) {

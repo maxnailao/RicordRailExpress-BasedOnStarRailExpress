@@ -204,6 +204,8 @@ public class NRModifiers {
         ModRoles.RED_KNIGHT.addRelatedModifier(REVELATION);
         ModRoles.BLACK_KNIGHT.addRelatedModifier(REVELATION);
         ModRoles.PALE_KNIGHT.addRelatedModifier(REVELATION);
+        ModRoles.SOUL_APOSTLE.addRelatedModifier(REVELATION);
+        ModRoles.BLOOD_JUDGE.addRelatedModifier(REVELATION);
         FAKE_STEVE_REPLACED.addBothRelatedRole(ModRoles.FAKE_STEVE);
         ModRoles.PRIEST.addRelatedModifier(GODS_MISSION);
         excludeLeonFromAllModifiers();
@@ -323,7 +325,7 @@ public class NRModifiers {
             }
         });
 
-        // 启示录双保险：仅允许四位被选召职业持有，误分配给其他职业时立即摘除
+        // 启示录双保险：仅允许当前幕宿主持有，误分配给其他职业时立即摘除
         ModifierAssigned.EVENT.register((player, modifier) -> {
             if (!REVELATION.equals(modifier)) {
                 return;

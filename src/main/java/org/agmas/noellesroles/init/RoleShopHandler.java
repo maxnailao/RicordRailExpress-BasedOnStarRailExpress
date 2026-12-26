@@ -3699,6 +3699,7 @@ public class RoleShopHandler {
             CORRUPT_COP_SHOP.add(new ShopEntry(ModItems.HANDCUFFS.getDefaultInstance(), 250, ShopEntry.Type.TOOL));
             // 撬棍 - 25金币（处决时刻期间撬棍冷却另算，见 CorruptCopTime.BLACKOUT_CROWBAR_COOLDOWN_TICKS）
             CORRUPT_COP_SHOP.add(new ShopEntry(TMMItems.CROWBAR.getDefaultInstance(), 25, ShopEntry.Type.TOOL));
+            ShopContent.customEntries.put(ModRoles.BLOOD_JUDGE.identifier(), CORRUPT_COP_SHOP);
             ShopContent.customEntries.put(ModRoles.CORRUPT_COP_ID, CORRUPT_COP_SHOP);
         }
         // 绑匪商店

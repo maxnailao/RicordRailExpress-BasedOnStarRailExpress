@@ -1896,6 +1896,11 @@ public class SREClient implements ClientModInitializer {
     }
 
     public static int getInstinctHighlight(Entity target) {
+        if (org.agmas.noellesroles.game.apocalypse.client.DualityHud.blocked(target)) return -1;
+        if (org.agmas.noellesroles.game.apocalypse.client.DualityHud.active()) {
+            int mark = org.agmas.noellesroles.game.apocalypse.client.ApocalypseClient.highlightColor(target, false);
+            if (mark != -1) return mark;
+        }
         Minecraft client = Minecraft.getInstance();
         if (client == null || client.player == null || gameComponent == null) {
             return -1;

@@ -18,7 +18,7 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 @Mixin(AbstractContainerMenu.class)
 public abstract class PortableScannerMenuDropMixin {
     private static boolean noellesroles$isBound(ItemStack stack) {
-        return ApocalypseItems.isSeal(stack) || stack.is(org.agmas.noellesroles.init.ModItems.CORRUPT_BADGE);
+        return ApocalypseItems.isSeal(stack) || stack.is(ApocalypseItems.SOUL_LANTERN) || stack.is(org.agmas.noellesroles.init.ModItems.CORRUPT_BADGE);
     }
 
     @Inject(method = "clicked", at = @At("HEAD"), cancellable = true)

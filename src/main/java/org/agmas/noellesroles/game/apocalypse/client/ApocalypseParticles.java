@@ -54,6 +54,11 @@ final class ApocalypseParticles {
     private ApocalypseParticles() { }
 
     static void register() {
+        for (String event : List.of("awaken","mourning","pressure","cancel","wave","revive","break",
+                "ring","sanctuary","tracer","trail","chain","gavel","smoke","release","cleanse")) {
+            CustomParticleHandlers.register(Noellesroles.id("dual_"+event),
+                    (level, pos, duration, params) -> dual(level,event,pos,duration,params));
+        }
         CustomParticleHandlers.register(Noellesroles.id("apocalypse_aura"), (level, origin, duration, params) -> {
             if (params.length >= 2) {
                 int entityId = (int) params[0];
@@ -164,7 +169,8 @@ final class ApocalypseParticles {
         });
 
         ClientTickEvents.END_CLIENT_TICK.register(client -> {
-            if (SREClient.gameComponent == null || !SREClient.gameComponent.isRunning()) {
+            DualityHud.tick(client);
+            if (!DualityHud.previewing() && (SREClient.gameComponent == null || !SREClient.gameComponent.isRunning())) {
                 useLevel(null);
                 return;
             }
@@ -174,6 +180,105 @@ final class ApocalypseParticles {
                 tick(client.level);
             }
         });
+    }
+
+    private record Motes(String event, Vec3 origin, int id, long start, int duration) {}
+    private static final List<Motes> motes = new ArrayList<>();
+
+    static void dual(ClientLevel level, String event, Vec3 pos, int duration, float[] p) {
+        useLevel(level);
+        var mc = Minecraft.getInstance();
+        if (mc.player == null || mc.player.distanceToSqr(pos)>88*88) return;
+        int id = (int)p[0];
+        ApocalypseSounds.play(event,pos);
+        if (event.equals("release")) return;
+        if (event.equals("cleanse")) {
+            for (int i=0;i<8;i++) level.addParticle(ParticleTypes.END_ROD,pos.x+level.random.nextGaussian()*.22,
+                    pos.y+.65+level.random.nextDouble(),pos.z+level.random.nextGaussian()*.22,0,.07,0);
+            return;
+        }
+        if (event.equals("cancel")) {
+            ApocalypseWorldRenderer.cancel(id,true);
+            motes.removeIf(m -> m.id == id && m.event.equals("mourning"));
+            return;
+        }
+        if (event.equals("break")) ApocalypseWorldRenderer.cancel(id,false);
+        if (event.equals("ring")) {
+            ApocalypseWorldRenderer.cancel((int)p[1],false);
+            for (int i=0;i<24;i++) level.addParticle(dust(0xFFE3A3),pos.x,pos.y+.3,pos.z,
+                    level.random.nextGaussian()*.14,.12,level.random.nextGaussian()*.14);
+        }
+        if (event.equals("chain")) ApocalypseWorldRenderer.add(level,Kind.CHAIN_BOLT,pos,4,5,0,id,null);
+        if (event.equals("tracer") && p[3]>0) ApocalypseSounds.play("pierce",pos.add(p[0],p[1],p[2]));
+        if (event.equals("awaken") || event.equals("trail") || event.equals("smoke") || event.equals("mourning")
+                || event.equals("sanctuary") || event.equals("ring")) {
+            if (motes.size()>=24) motes.removeFirst();
+            motes.add(new Motes(event.equals("awaken") ? p[1]==4 ? "soul" : "judge" : event,
+                    pos,id,level.getGameTime(),Math.min(duration,event.equals("awaken") ? 40 : duration)));
+        }
+        Kind kind = switch (event) {
+            case "awaken" -> Kind.AWAKENING;
+            case "ring" -> Kind.SOUL_RING;
+            case "chain" -> Kind.CHAIN_BIND;
+            case "smoke","trail" -> null;
+            default -> Kind.valueOf(event.toUpperCase(java.util.Locale.ROOT));
+        };
+        if (kind == null) return;
+        int knight = event.equals("awaken") ? (int)p[1] : switch (kind) {
+            case GAVEL, TRACER, PRESSURE, CHAIN_BIND -> 5;
+            default -> 4;
+        };
+        float angle = switch (kind) {
+            case WAVE -> p[0];
+            case TRACER -> p[3];
+            case BREAK -> p[1];
+            case AWAKENING -> p[2];
+            default -> 0;
+        };
+        ApocalypseWorldRenderer.add(level,kind,pos,duration,knight,angle,id,
+                kind==Kind.TRACER ? new Vec3(p[0],p[1],p[2]) : null);
+    }
+
+    private static ParticleOptions dust(int rgb) {
+        return new DustParticleOptions(new Vector3f((rgb>>16&255)/255f,(rgb>>8&255)/255f,(rgb&255)/255f),.83f);
+    }
+
+    private static void dualAtmosphere(ClientLevel level,long time) {
+        var self = Minecraft.getInstance().player;
+        if (self == null) return;
+        var rng = level.random;
+        motes.removeIf(m -> time-m.start>=m.duration);
+        for (var m : motes) {
+            var e = level.getEntity(m.id);
+            var pos = m.origin;
+            if (e!=null && (m.event.equals("trail") || m.event.equals("ring"))) pos = e.position();
+            if (self.distanceToSqr(pos)>88*88) continue;
+            long age = time-m.start;
+            if (m.event.equals("mourning") && age%12!=0 || m.event.equals("sanctuary") && age%5!=0
+                    || m.event.equals("ring") && age>=10) continue;
+            int count = m.event.equals("ring") ? 6 : m.event.equals("soul") ? 2 : 1;
+            for (int i=0;i<count;i++) {
+                var type = switch (m.event) {
+                    case "soul" -> ParticleTypes.END_ROD;
+                    case "judge","trail" -> age%4==0 ? ParticleTypes.ELECTRIC_SPARK : dust(0xC81E32);
+                    case "smoke" -> dust(0x8DB34A);
+                    default -> dust(0xF4C860);
+                };
+                double r = m.event.equals("sanctuary") ? 6 : m.event.equals("wave") ? age*.85 : .42;
+                Vec3 start = pos.add((rng.nextDouble()*2-1)*r,rng.nextDouble()*(m.event.equals("smoke") ? .14 : 1.6),
+                        (rng.nextDouble()*2-1)*r);
+                Vec3 velocity = m.event.equals("mourning") && e!=null ? e.getEyePosition().subtract(start).scale(.09)
+                        : new Vec3(0,.055,0);
+                level.addParticle(type,start.x,start.y,start.z,velocity.x,velocity.y,velocity.z);
+            }
+        }
+        int n = DualityHud.number();
+        if (n==0 || n==4) return;
+        for (int i=0;i<2;i++) {
+            Vec3 p = self.position().add(rng.nextDouble()*14-7,n==2 ? .12 : rng.nextDouble()*4,rng.nextDouble()*14-7);
+            var type = n==1 && i==1 ? ParticleTypes.ASH : dust(DualityHud.COLORS[n]);
+            level.addParticle(type,p.x,p.y,p.z,.01,n==1 ? .045 : n==2 ? 0 : -.03,.01);
+        }
     }
 
     private static int knightIndex(float value) {
@@ -202,6 +307,7 @@ final class ApocalypseParticles {
             bounties.clear();
             mists.clear();
             animations.clear();
+            motes.clear();
             effectLevel = level;
         }
     }
@@ -223,7 +329,8 @@ final class ApocalypseParticles {
         }
 
         // World-space Nether-biome-style vanilla atmospheric particles for all revealed Horsemen
-        tickAmbientAtmosphere(level, time);
+        dualAtmosphere(level,time);
+        if (!DualityHud.active()) tickAmbientAtmosphere(level, time);
 
         // Knight persistent auras (every 3 ticks)
         if (time % 3 == 0) {

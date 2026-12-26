@@ -31,7 +31,7 @@ final class ApocalypseCinematic {
         this.knight = knight;
         this.startedAt = startedAt;
         accent = ApocalypseClient.SEAL_COLORS[knight];
-        heading = Component.translatable("apocalypse.cinematic.stage." + Mth.clamp(event.stage(), 1, 4));
+        heading = Component.translatable("apocalypse.cinematic.stage." + Mth.clamp(event.stage(), 1, 6));
         motto = Component.translatable("apocalypse.cinematic.motto." + event.knight());
     }
 
@@ -82,11 +82,11 @@ final class ApocalypseCinematic {
             graphics.enableScissor(glintX - 6, (int) nameY - 1,
                     glintX + 7, Mth.ceil(nameY + font.lineHeight * nameScale + 1));
             drawLabel(graphics, font, name, labelX, nameY, nameScale, availableWidth,
-                    tint(0xFFFFF3DA, visibility * Mth.sin(sweep * Mth.PI)));
+                    tint(knight == 4 ? 0xFFFFF6E0 : 0xFFFFF3DA, visibility * Mth.sin(sweep * Mth.PI)));
             graphics.disableScissor();
         }
         drawLabel(graphics, font, heading, labelX, Mth.lerp(dock, burstY + 51F * layoutScale, dockY + 15),
-                Mth.lerp(dock, layoutScale, 0.78F), Math.max(20F, textWidth), tint(GOLD, visibility));
+                Mth.lerp(dock, layoutScale, 0.78F), Math.max(20F, textWidth), tint(knight >= 4 ? 0xD8DCE6 : GOLD, visibility));
         if (ornament > 0.02F) {
             drawLabel(graphics, font, motto, centerX, burstY + 65F * layoutScale, layoutScale,
                     centerX * 2F - 24F, tint(0xFFFFECE0, ornament));
@@ -102,8 +102,8 @@ final class ApocalypseCinematic {
         graphics.fillGradient(x - 3, y - 2, end + 3, y + 5, tint(accent, opacity * 0.03F), tint(accent, opacity * 0.17F));
         graphics.fillGradient(x + 2, y + 1, end - 2, bottom - 1, tint(0xFF201625, opacity * 0.94F),
                 tint(0xFF100D17, opacity * 0.84F));
-        int trim = tint(accent, opacity * 0.76F);
-        int inner = tint(accent, opacity * 0.28F);
+        int trim = tint(knight >= 4 ? 0xD8DCE6 : accent, opacity * 0.76F);
+        int inner = tint(knight >= 4 ? 0x8C93A3 : accent, opacity * 0.28F);
         graphics.fill(x + 5, y, end - 5, y + 1, trim);
         graphics.fill(x + 5, bottom - 1, end - 5, bottom, trim);
         graphics.fill(x + 12, y + 2, end - 12, y + 3, inner);
@@ -125,6 +125,23 @@ final class ApocalypseCinematic {
         int rim = tint(accent, opacity * 0.74F);
         int glow = tint(accent, opacity * 0.23F);
         switch (knight) {
+            case 4 -> {
+                emblem(graphics,0,0,31,8,rotation*.45f,rim,rim);
+                emblem(graphics,0,0,24,8,-rotation*.45f,tint(0xFFE3A3,opacity),rim);
+            }
+            case 5 -> {
+                int blue = tint(0x2E7BFF,opacity);
+                emblem(graphics,0,0,34,12,(time/300)*Mth.PI/6,rim,blue);
+                float tilt = 14*Mth.cos(time*.012f)*Math.max(0,1-time/1300f);
+                line(graphics,-24,tilt,24,-tilt,2,tint(0xD8DCE6,opacity));
+                for (int side : new int[]{-1,1}) {
+                    float u = side*23, v = -tilt*side;
+                    int ink = side < 0 ? rim : blue;
+                    line(graphics,u,v,u-5,v+10,1,ink);
+                    line(graphics,u,v,u+5,v+10,1,ink);
+                    line(graphics,u-5,v+10,u+5,v+10,1,ink);
+                }
+            }
             case 0 -> {
                 polygon(graphics, 6, 31F, rotation, rim);
                 polygon(graphics, 6, 25F, -rotation, glow);
@@ -154,6 +171,20 @@ final class ApocalypseCinematic {
     }
 
     private void drawShards(GuiGraphics graphics, float x, float y, float scale, long time, float opacity) {
+        if (knight >= 4) {
+            float t = unit(time/1450f);
+            for (int i=0;i<12;i++) {
+                float a = i*Mth.PI/6, f = Mth.sin(t*Mth.PI/2);
+                float px = x+scale*(Mth.cos(a)*(18+48*f)+(knight==5 ? 120*t-60 : 0));
+                float py = y+scale*(Mth.sin(a)*40*f+(knight==5 ? 100*t-50 : -54*t));
+                int c = tint(knight==4 ? 0xFFE3A3 : i%2==0 ? 0xC81E32 : 0x2E7BFF,opacity*(1-t));
+                float dy = knight==4 ? -7 : 8;
+                line(graphics,px,py,px+5,py+dy,2,c);
+                line(graphics,px+5,py+dy,px+1,py+dy*.35f,1,c);
+                if (knight==4) line(graphics,px+2,py-3,px+6,py-4,1,c);
+            }
+            return;
+        }
         float split = unit((time - 150F) / 400F);
         if (split >= 1F) return;
         float flight = 1F - (1F - split) * (1F - split);
@@ -168,6 +199,27 @@ final class ApocalypseCinematic {
     }
 
     private void drawSeals(GuiGraphics graphics, float x, float y, float scale, long time, float dock, int dockY, float opacity) {
+        if (knight >= 4) {
+            float cy = Mth.lerp(dock,y-40*scale,dockY+30);
+            for (int i=0;i<4;i++) diamond(graphics,x+(i<2 ? i-4 : i+1)*10,cy,2.2f,Mth.PI/4,
+                    tint(SRETheme.blendColors(ApocalypseClient.SEAL_COLORS[i],0xFF8C93A3,.6f),opacity));
+            for (int i=4;i<6;i++) {
+                float cx = x+(i==4 ? -14 : 14);
+                float a = opacity*((event.revealedMask() & 1<<i)!=0 ? 1 : .3f);
+                int ink = tint(ApocalypseClient.SEAL_COLORS[i],a);
+                emblem(graphics,cx,cy,5,i==4 ? 8 : 12,0,ink,i==4 ? ink : tint(0x2E7BFF,a));
+                if (i==knight && time<600) star(graphics,cx,cy,13,2,tint(ink,a*Mth.sin(time*Mth.PI/600)));
+            }
+            var pose = graphics.pose();
+            pose.pushPose();
+            pose.translate(x,cy-2,0);
+            int muted = tint(0x8C93A3,opacity);
+            polygon(graphics,7,4,-Mth.PI/2,muted);
+            line(graphics,0,-4,-1,0,1,muted);
+            line(graphics,-1,0,2,3,1,muted);
+            pose.popPose();
+            return;
+        }
         float spread = ease(unit((time - 70F) / 420F));
         for (int index = 0; index < 4; index++) {
             float slot = index - 1.5F;
@@ -206,6 +258,15 @@ final class ApocalypseCinematic {
         pose.scale(fitted, fitted, 1F);
         graphics.drawCenteredString(font, text, 0, 0, color);
         pose.popPose();
+    }
+
+    static void emblem(GuiGraphics g, float x, float y, float radius, int count, float angle, int first, int second) {
+        for (int i=0;i<count*2;i++) {
+            float a = angle+i*Mth.PI/count, b = a+Mth.PI/count;
+            float inner = radius*(count==8 ? .48f : .78f);
+            float from = i%2==0 ? radius : inner, to = i%2==0 ? inner : radius;
+            line(g,x+Mth.cos(a)*from,y+Mth.sin(a)*from,x+Mth.cos(b)*to,y+Mth.sin(b)*to,1,i<count ? first : second);
+        }
     }
 
     private static void polygon(GuiGraphics graphics, int sides, float radius, float angle, int color) {

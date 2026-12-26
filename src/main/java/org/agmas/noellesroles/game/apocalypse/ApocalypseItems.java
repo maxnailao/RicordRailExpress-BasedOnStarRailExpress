@@ -34,6 +34,10 @@ public final class ApocalypseItems {
     private static final Item WHITE_SEAL = registerSeal(Knight.WHITE);
     private static final Item RED_SEAL = registerSeal(Knight.RED);
     private static final Item BLACK_SEAL = registerSeal(Knight.BLACK);
+    private static final Item SOUL_SEAL = registerSeal(Knight.SOUL);
+    private static final Item JUDGEMENT_SEAL = registerSeal(Knight.JUDGEMENT);
+    public static final Item SOUL_LANTERN = ModItems.register(new Relic(Knight.SOUL), "soul_lantern");
+    public static final Item JUDGEMENT_REVOLVER = ModItems.register(new Relic(Knight.JUDGEMENT), "judgement_revolver");
     private static final Item PALE_SEAL = registerSeal(Knight.PALE);
     public static final Item CONQUEST_BOW = ModItems.register(new ConquestBow(), "conquest_bow");
     public static final Item PESTILENCE_ARROW = ModItems.register(new Item(new Item.Properties()), "pestilence_arrow");
@@ -43,7 +47,7 @@ public final class ApocalypseItems {
     private ApocalypseItems() {}
 
     public static void initialize() {
-        for (Knight knight : Knight.HORSEMEN) TMMItems.INVISIBLE_ITEMS.add(seal(knight));
+        for (Knight knight : Knight.values()) TMMItems.INVISIBLE_ITEMS.add(seal(knight));
         // 原版会在进入 Item.use 前拦截冷却中的镰刀，右键独立计时。
         UseItemCallback.EVENT.register((player, level, hand) -> {
             ItemStack held = player.getItemInHand(hand);
@@ -74,7 +78,8 @@ public final class ApocalypseItems {
             case RED -> RED_SEAL;
             case BLACK -> BLACK_SEAL;
             case PALE -> PALE_SEAL;
-            case SOUL, JUDGEMENT -> throw new IllegalArgumentException(knight.id());
+            case SOUL -> SOUL_SEAL;
+            case JUDGEMENT -> JUDGEMENT_SEAL;
         };
     }
 
@@ -85,6 +90,23 @@ public final class ApocalypseItems {
     static void giveWeapon(ServerPlayer player, ItemStack stack) {
         player.getInventory().add(stack);
         if (!stack.isEmpty()) player.drop(stack, false, false);
+    }
+
+    private static final class Relic extends Item {
+        private final Knight knight;
+
+        Relic(Knight knight) {
+            super(new Properties().stacksTo(1));
+            this.knight = knight;
+        }
+
+        @Override
+        public InteractionResultHolder<ItemStack> use(Level level, Player player, InteractionHand hand) {
+            var stack = player.getItemInHand(hand);
+            if (player instanceof ServerPlayer owner && !DualityCombat.use(owner, knight, this))
+                return InteractionResultHolder.fail(stack);
+            return InteractionResultHolder.sidedSuccess(stack, level.isClientSide);
+        }
     }
 
     private static final class Seal extends Item {

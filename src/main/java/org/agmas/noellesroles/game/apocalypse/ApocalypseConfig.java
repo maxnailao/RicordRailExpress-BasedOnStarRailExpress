@@ -120,6 +120,13 @@ public final class ApocalypseConfig {
     }
 
     public double ritualCorpseRange = 3.0;
+    public int soulDeaths = 3, soulGold = 300, soulBodies = 2, soulTrialSeconds = 4;
+    public int soulResonanceDeaths = 2, soulResonanceGold = 200, soulResonanceSeconds = 3;
+    public int judgeKills = 3, judgeSurvivorPercent = 60, judgeTrialSeconds = 10;
+    public int judgeResonanceKills = 2, judgeResonancePercent = 75, judgeResonanceSeconds = 5;
+    public int reviveCost = 150, reviveLimit = 3, reviveCooldownSeconds = 55, reviveTicks = 70;
+    public int sanctuaryCooldownSeconds = 45, sanctuarySeconds = 12, waveCooldownSeconds = 14;
+    public int courtCooldownSeconds = 38, judgementCooldownSeconds = 12, trumpetSeconds = 50;
     public int exposureSeconds = 6;
     public int awakeningShieldLayers = 2;
     public double knightBaseSpeedBonus = 0.08;

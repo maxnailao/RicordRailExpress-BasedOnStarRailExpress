@@ -73,6 +73,8 @@ public final class RoleTransitionRules {
             Map.entry(ModRoles.WHITE_KNIGHT.identifier(), knight(0x73F57A)),
             Map.entry(ModRoles.RED_KNIGHT.identifier(), knight(0xFF3833)),
             Map.entry(ModRoles.BLACK_KNIGHT.identifier(), knight(0xA34DFF)),
+            Map.entry(ModRoles.SOUL_APOSTLE.identifier(), knight(0xF4C860)),
+            Map.entry(ModRoles.BLOOD_JUDGE.identifier(), knight(0xC81E32)),
             Map.entry(ModRoles.PALE_KNIGHT.identifier(), knight(0x70F2FF)),
             Map.entry(RedHouseRoles.REMILIA_BLOOD_SERVANT_ID, CORRUPTION_NORMAL),
             Map.entry(ModRoles.MAFIOSO_ID, CORRUPTION_NORMAL),

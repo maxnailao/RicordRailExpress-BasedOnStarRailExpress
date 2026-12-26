@@ -63,7 +63,8 @@ public record GunShootPayload(int target) implements CustomPacketPayload {
         @Override
         public void receive(@NotNull GunShootPayload payload, ServerPlayNetworking.@NotNull Context context) {
             ServerPlayer player = context.player();
-            if (!SackGhostActions.allowAttack(player)) return;
+            if (!SackGhostActions.allowAttack(player)
+                    || org.agmas.noellesroles.game.apocalypse.DualityCombat.silenced(player)) return;
             if (io.wifi.starrailexpress.anticheat.ClickAntiCheat.isLocked(player)) {
                 return;
             }

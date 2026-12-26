@@ -3,7 +3,6 @@ package io.wifi.starrailexpress.cca;
 import io.wifi.starrailexpress.SRE;
 import io.wifi.starrailexpress.api.RoleComponent;
 import io.wifi.starrailexpress.api.SREGameModes;
-import io.wifi.starrailexpress.client.SREClient;
 import io.wifi.starrailexpress.content.block.ToiletBlock;
 import io.wifi.starrailexpress.content.block.entity.SeatEntity;
 import io.wifi.starrailexpress.game.GameConstants;
@@ -129,8 +128,6 @@ public class SREPlayerTaskComponent implements RoleComponent, ServerTickingCompo
         if (playerMoodComponent == null) {
             playerMoodComponent = SREPlayerMoodComponent.KEY.get(player);
         }
-        if (!SREGameWorldComponent.KEY.get(this.player.level()).isRunning() || !SREClient.isPlayerAliveAndInSurvival())
-            return;
     }
 
     @Override
@@ -242,6 +239,8 @@ public class SREPlayerTaskComponent implements RoleComponent, ServerTickingCompo
                 if (this.parallelTaskGenerated) {
                     moodGain += GameConstants.PARALLEL_TASK_COMPLETION_BONUS;
                 }
+                if (task instanceof EatTask || task instanceof DrinkTask)
+                    moodGain *= org.agmas.noellesroles.game.apocalypse.TrumpetOmenManager.benefit(player);
                 this.playerMoodComponent.addMood(moodGain);
                 if (this.player instanceof ServerPlayer tempPlayer)
                     ServerPlayNetworking.send(tempPlayer, new TaskCompletePayload());

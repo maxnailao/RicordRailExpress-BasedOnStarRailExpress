@@ -467,18 +467,21 @@ public final class CakeMakerComponent implements RoleComponent, ServerTickingCom
         eater.addEffect(new MobEffectInstance(MobEffects.MOVEMENT_SPEED, SPEED_DURATION_TICKS, 0));
         eater.addEffect(new MobEffectInstance(ModEffects.INFINITE_STAMINA, SPEED_DURATION_TICKS, 0, false, false, false));
 
-        // Restore 30 % mood
+        float benefit = org.agmas.noellesroles.game.apocalypse.TrumpetOmenManager.benefit(eater);
+        org.agmas.noellesroles.game.apocalypse.TrumpetOmenManager.consumed(eater);
         var mood = SREPlayerMoodComponent.KEY.get(eater);
-        mood.setMood(Math.min(1.0F, mood.getMood() + MOOD_RESTORE_PCT / 100.0F));
+        mood.setMood(Math.min(1.0F, mood.getMood() + MOOD_RESTORE_PCT / 100.0F * benefit));
 
         // Restore sprint stamina to full (capped to player's max sprint time)
         int maxSprint = SREGameWorldComponent.KEY.get(eater.level()).getRole(eater).getMaxSprintTime(eater);
-        ((PlayerStaminaGetter) eater).starrailexpress$setStamina(maxSprint);
+        var stamina = (PlayerStaminaGetter) eater;
+        float current = stamina.starrailexpress$getStamina();
+        stamina.starrailexpress$setStamina(current + (maxSprint - current) * benefit);
 
         // Fill whichever MapStatusBar is active for the current scene
-        MapStatusBarRuntime.addWarmth(eater, STATUS_BAR_MAX);
-        MapStatusBarRuntime.addThirst(eater, STATUS_BAR_MAX);
-        MapStatusBarRuntime.addHunger(eater, STATUS_BAR_MAX);
+        MapStatusBarRuntime.addWarmth(eater, Math.round(STATUS_BAR_MAX * benefit));
+        MapStatusBarRuntime.addThirst(eater, Math.round(STATUS_BAR_MAX * benefit));
+        MapStatusBarRuntime.addHunger(eater, Math.round(STATUS_BAR_MAX * benefit));
 
         // Advance bites; update display entity block state
         cake.bites++;

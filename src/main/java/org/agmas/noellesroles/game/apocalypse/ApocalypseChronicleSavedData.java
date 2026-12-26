@@ -59,18 +59,29 @@ public final class ApocalypseChronicleSavedData extends SavedData {
 
     public void recordAwakening(ServerLevel level, Knight seal, ServerPlayer player) {
         if (seal.act != currentAct) return;
+        boolean ready = seventhSealReady();
         actAwakeningCount++;
         inscribedSeals.putIfAbsent(seal, new InscriptionRecord(player.getUUID(), player.getScoreboardName(),
                 System.currentTimeMillis(), Math.max(1, roundIndex)));
         evaluate(level);
+        if (!ready && seventhSealReady()) onSixSeals(level);
     }
 
     boolean inscribe(ServerLevel level, Knight seal, UUID id, String name) {
+        boolean ready = seventhSealReady();
         if (inscribedSeals.putIfAbsent(seal, new InscriptionRecord(id, name, System.currentTimeMillis(),
                 Math.max(1, roundIndex))) != null) return false;
         if (seal.act == currentAct) evaluate(level);
         else sync(level);
+        if (!ready && seventhSealReady()) onSixSeals(level);
         return true;
+    }
+
+    // 第七印的同局缓冲从此处接管。
+    private void onSixSeals(ServerLevel level) {
+        ApocalypseManager.broadcast(level, ApocalypseManager.message("complete"),
+                net.minecraft.sounds.SoundEvents.BELL_BLOCK, 0.5F);
+        org.agmas.noellesroles.utils.ReplayEventLog.record("message.noellesroles.apocalypse.complete");
     }
 
     private void evaluate(ServerLevel level) {

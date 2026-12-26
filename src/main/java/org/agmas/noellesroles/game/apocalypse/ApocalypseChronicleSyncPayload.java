@@ -16,16 +16,16 @@ public record ApocalypseChronicleSyncPayload(Event event, CompoundTag snapshot) 
     public static final StreamCodec<FriendlyByteBuf, ApocalypseChronicleSyncPayload> CODEC =
             StreamCodec.ofMember(ApocalypseChronicleSyncPayload::write, ApocalypseChronicleSyncPayload::read);
 
-    public enum Event { SYNC, TRANSITION, CYCLE, OMEN, CLEAR }
+    public enum Event { SYNC, TRANSITION, CYCLE, OMEN, CLEAR, DUALITY }
 
     private void write(FriendlyByteBuf buf) {
         buf.writeEnum(event);
-        if (event == Event.SYNC) buf.writeNbt(snapshot);
+        if (event == Event.SYNC || event == Event.DUALITY) buf.writeNbt(snapshot);
     }
 
     private static ApocalypseChronicleSyncPayload read(FriendlyByteBuf buf) {
         Event event = buf.readEnum(Event.class);
-        return new ApocalypseChronicleSyncPayload(event, event == Event.SYNC ? buf.readNbt() : null);
+        return new ApocalypseChronicleSyncPayload(event, event == Event.SYNC || event == Event.DUALITY ? buf.readNbt() : null);
     }
 
     public static ApocalypseChronicleSyncPayload effect(Event event) {

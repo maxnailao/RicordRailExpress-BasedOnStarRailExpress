@@ -8,7 +8,6 @@ import io.wifi.starrailexpress.cca.SREGameWorldComponent;
 import io.wifi.starrailexpress.cca.SREPlayerMoodComponent;
 import io.wifi.starrailexpress.cca.SREPlayerPoisonComponent;
 import io.wifi.starrailexpress.cca.SREPlayerPsychoComponent;
-import io.wifi.starrailexpress.client.gui.RoleAnnouncementTexts;
 import io.wifi.starrailexpress.content.entity.PlayerBodyEntity;
 import io.wifi.starrailexpress.game.GameUtils;
 import io.wifi.starrailexpress.index.TMMItems;
@@ -119,7 +118,6 @@ import pro.fazeclan.river.stupid_express.constants.SERoles;
 
 import java.awt.*;
 import java.util.ArrayList;
-import java.util.HashMap;
 import java.util.List;
 
 /**
@@ -3656,7 +3654,6 @@ public class ModRoles {
 
     // ==================== 其他变量定义 ====================
     public static ArrayList<SRERole> SHOW_MONEY_ROLES = new ArrayList<>();
-    public static HashMap<SRERole, RoleAnnouncementTexts.RoleAnnouncementText> roleRoleAnnouncementTextHashMap = new HashMap<>();
 
     // ==================== 咒术师 ====================
     public static SRERole WARLOCK = TMMRoles.registerRole(new NormalRole(
@@ -5028,9 +5025,13 @@ public class ModRoles {
     public static final SRERole WHITE_KNIGHT = TMMRoles.registerRole(new org.agmas.noellesroles.game.apocalypse.WhiteKnightRole());
     public static final SRERole RED_KNIGHT = TMMRoles.registerRole(new org.agmas.noellesroles.game.apocalypse.RedKnightRole());
     public static final SRERole BLACK_KNIGHT = TMMRoles.registerRole(new org.agmas.noellesroles.game.apocalypse.BlackKnightRole());
+    public static final SRERole SOUL_APOSTLE = TMMRoles.registerRole(new org.agmas.noellesroles.game.apocalypse.SoulApostleRole());
+    public static final SRERole BLOOD_JUDGE = TMMRoles.registerRole(new org.agmas.noellesroles.game.apocalypse.BloodJudgeRole());
     public static final SRERole PALE_KNIGHT = TMMRoles.registerRole(new org.agmas.noellesroles.game.apocalypse.PaleKnightRole());
 
     public static void init() {
+        SOUL_APOSTLE.addBothRelatedRole(XUNDAOZHE);
+        BLOOD_JUDGE.addBothRelatedRole(CORRUPT_COP);
         WHITE_KNIGHT.addBothRelatedRole(POISONER);
         RED_KNIGHT.addBothRelatedRole(ILIKEMONEY);
         BLACK_KNIGHT.addBothRelatedRole(PELICAN);

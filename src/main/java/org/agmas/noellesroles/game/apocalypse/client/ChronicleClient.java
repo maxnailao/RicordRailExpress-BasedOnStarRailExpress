@@ -52,10 +52,15 @@ public final class ChronicleClient {
         level = next;
         snapshot = null;
         event = null;
+        DualityHud.clear();
     }
 
     private static void accept(Minecraft client, ApocalypseChronicleSyncPayload packet) {
         useLevel(client.level);
+        if (packet.event() == Event.DUALITY) {
+            DualityHud.accept(client, packet.snapshot());
+            return;
+        }
         if (packet.event() == Event.SYNC) {
             snapshot = ApocalypseChronicleSavedData.decode(packet.snapshot());
             return;

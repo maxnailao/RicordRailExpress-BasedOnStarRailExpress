@@ -329,6 +329,10 @@ public class XundaozhePlayerComponent implements RoleComponent, ServerTickingCom
 
         // 处理复活进度
         if (isReviving && revivalTarget != null) {
+            if (player.hasEffect(org.agmas.noellesroles.init.ModEffects.SKILL_BANED)) {
+                cancelRevival(null);
+                return;
+            }
             // 检查殉道者是否还存活
             if (!GameUtils.isPlayerAliveAndSurvival(player)) {
                 cancelRevival(null);

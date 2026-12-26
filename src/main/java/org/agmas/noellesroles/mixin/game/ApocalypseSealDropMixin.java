@@ -12,6 +12,6 @@ abstract class ApocalypseSealDropMixin {
     @Inject(method = "drop(Z)Z", at = @At("HEAD"), cancellable = true)
     private void noellesroles$keepPersonalSeal(boolean all, CallbackInfoReturnable<Boolean> cir) {
         var stack = ((ServerPlayer) (Object) this).getMainHandItem();
-        if (ApocalypseItems.isSeal(stack) || stack.is(org.agmas.noellesroles.init.ModItems.CORRUPT_BADGE)) cir.setReturnValue(false);
+        if (ApocalypseItems.isSeal(stack) || stack.is(ApocalypseItems.SOUL_LANTERN) || stack.is(org.agmas.noellesroles.init.ModItems.CORRUPT_BADGE)) cir.setReturnValue(false);
     }
 }

@@ -96,6 +96,10 @@ final class ApocalypseBorderParticles {
 
     static void render(GuiGraphics graphics, Minecraft client, int revealedMask, float ambientOpacity,
                        int statusHudBottom, int skillHudTop) {
+        if (DualityHud.active()) {
+            dualBorder(graphics, DualityHud.mask(), DualityHud.number());
+            return;
+        }
         int mask = revealedMask & 15;
         if (mask == 0 || ambientOpacity <= 0.01F) return;
         int width = graphics.guiWidth();
@@ -164,6 +168,36 @@ final class ApocalypseBorderParticles {
     /**
      * Pure linear-gradient silk rim backing + 4-corner convergence glow (100% noise-free, zero jitter).
      */
+    private static void dualBorder(GuiGraphics g, int mask, int n) {
+        int w = g.guiWidth(), h = g.guiHeight();
+        long now = Util.getMillis();
+        int count = TARGET_COUNTS[Math.max(1,Integer.bitCount(mask&48))];
+        for (int i=0;i<count;i++) {
+            float t = (now+i*907L)%3000/3000f;
+            float u = (i*73%101)/101f;
+            int alpha = Math.round(160*Mth.sin(t*Mth.PI))<<24;
+            if (i%3==0 && (mask&16)!=0) {
+                float x = u*w+5*Mth.sin(t*7), y = h-42*t;
+                ApocalypseCinematic.line(g,x,y,x+3,y-5,1,alpha|0xF4C860);
+                ApocalypseCinematic.line(g,x,y,x+4,y-3,1,alpha|0xFFE3A3);
+            } else if (i%3==1 && (mask&32)!=0) {
+                int side = i%2==0 ? 1 : -1;
+                float x = (side>0 ? 0 : w)+side*(u*38+60*t), y = 55*t;
+                ApocalypseCinematic.line(g,x,y,x+side*8,y+10,1,alpha|(i%2==0 ? 0xC81E32 : 0x2E7BFF));
+            } else if (n!=0) {
+                float x = w*u, y = h-23*t;
+                if (n==2) y=h-5-5*Mth.sin(t*6+u*10);
+                if (n==3) y=30*t;
+                if (n==4) {
+                    float r = 55-27*t;
+                    x = (i%2==0 ? 0 : w)+(i%2==0 ? 1 : -1)*r*Mth.cos(u*Mth.HALF_PI);
+                    y = (i%4<2 ? 0 : h)+(i%4<2 ? 1 : -1)*r*Mth.sin(u*Mth.HALF_PI);
+                }
+                ApocalypseCinematic.diamond(g,x,y,n==4 ? 2 : .8f,t*4,alpha|DualityHud.LIGHT[n]);
+            }
+        }
+    }
+
     private static void drawSilkRimGlow(GuiGraphics graphics, int width, int height, float band,
                                         int mask, int sealCount, float globalAlpha) {
         int[] cornerColors = resolveCornerColors(mask, sealCount);

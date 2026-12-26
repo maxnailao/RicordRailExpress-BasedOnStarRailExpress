@@ -70,7 +70,7 @@ public final class ApocalypseClient {
     private static final String STATUS_BAR_ID = "apocalypse_moment";
     private static final Field STATUS_BARS = statusBarsField();
     static final int[] SEAL_COLORS = { 0xFF73F57A, 0xFFFF3833, 0xFFA34DFF, 0xFF70F2FF, 0xFFF4C860, 0xFFC81E32 };
-    private static final int[] SHADER_COLORS = { 0xFF3CE05A, 0xFFF5291F, 0xFF7D24D6, 0xFF2EC8E6 };
+    private static final int[] SHADER_COLORS = { 0xFF3CE05A, 0xFFF5291F, 0xFF7D24D6, 0xFF2EC8E6, 0xFFF4C860, 0xFFC81E32 };
     private static final float[] AMBIENT_LEVELS = { 0F, 0.72F, 0.84F, 0.96F, 1.08F };
 
     private static final Map<String, Long> flashes = new HashMap<>();
@@ -147,6 +147,11 @@ public final class ApocalypseClient {
     private static void appendItemTooltips(ItemStack stack, Item.TooltipContext context,
             net.minecraft.world.item.TooltipFlag flag, List<Component> list) {
         Item item = stack.getItem();
+        if (DualityHud.bitterness() > 0 && (stack.getUseAnimation() == net.minecraft.world.item.UseAnim.EAT
+                || stack.getUseAnimation() == net.minecraft.world.item.UseAnim.DRINK || stack.is(net.minecraft.world.item.Items.CAKE)))
+            list.add(Component.translatable("apocalypse.dual.bitter").withColor(0x8DB34A));
+        if (item == ApocalypseItems.SOUL_LANTERN || item == ApocalypseItems.JUDGEMENT_REVOLVER)
+            list.add(Component.translatable(item.getDescriptionId() + ".tooltip").withColor(0xD8DCE6));
         if (item == ApocalypseItems.CONQUEST_BOW
                 || item == ApocalypseItems.STRIFE_GREATSWORD
                 || item == ApocalypseItems.PALE_SCYTHE) {
@@ -195,6 +200,7 @@ public final class ApocalypseClient {
     }
 
     private static void clear(ClientLevel effectLevel) {
+        if (effectLevel == null || syncedLevel != null) DualityHud.clear();
         syncedLevel = null;
         snapshot = null;
         flashes.clear();
@@ -242,6 +248,12 @@ public final class ApocalypseClient {
         }
     }
 
+    static ApocalypseCinematic preview(ApocalypseCinematicPayload payload, int ordinal) {
+        postAccent = SHADER_COLORS[ordinal];
+        return new ApocalypseCinematic(payload, knightRole(payload.knight()).getName(),
+                knightFlagSprite(payload.knight()), ordinal, Util.getMillis());
+    }
+
     private static void startCinematic(Minecraft client, ApocalypseCinematicPayload payload) {
         if (client.level == null) return;
         if (syncedLevel != client.level) clear(client.level);
@@ -251,7 +263,8 @@ public final class ApocalypseClient {
         int ordinal = knightOrdinal(payload.knight());
         SRERole role = knightRole(payload.knight());
         if (ordinal < 0 || role == null) return;
-        if (client.player != null) playRevealSounds(client.player, payload);
+        if (ordinal >= 4) ApocalypseSounds.play(ordinal == 4 ? "soul_awaken" : "judge_awaken", null);
+        else if (client.player != null) playRevealSounds(client.player, payload);
         postAccent = SHADER_COLORS[ordinal];
         ApocalypseBorderParticles.onKnightAwakened(ordinal);
         cinematic = new ApocalypseCinematic(payload, role.getName(), knightFlagSprite(payload.knight()), ordinal, Util.getMillis());
@@ -288,7 +301,7 @@ public final class ApocalypseClient {
     }
 
     public static boolean wantsPostShader() {
-        if (ChronicleClient.omenStrength() > 0) return true;
+        if (DualityHud.active() || ChronicleClient.omenStrength() > 0) return true;
         Minecraft client = Minecraft.getInstance();
         return client.level != null && client.level == syncedLevel && client.player != null
                 && SREClient.gameComponent != null && SREClient.gameComponent.isRunning()
@@ -309,6 +322,7 @@ public final class ApocalypseClient {
     }
 
     public static float shockProgress() {
+        if (DualityHud.previewing()) return DualityHud.previewShock();
         return cinematic == null || MomentMusicClient.current() == MomentType.DESPERADO
                 ? 1F : Mth.clamp(cinematic.elapsed() / 760F, 0F, 1F);
     }
@@ -371,6 +385,7 @@ public final class ApocalypseClient {
     }
 
     private static void updateStatusBar() {
+        if ((revealedMask & 48) != 0) return;
         int count = Integer.bitCount(revealedMask);
         if (count <= 0) {
             if (lastStatusBarMask != 0) {
@@ -452,7 +467,7 @@ public final class ApocalypseClient {
             appendNotice(notice, Component.translatable("apocalypse.hud.resonance_notice"));
         }
         if (incoming.stage() == Stage.SEALED && (!sameKnight || previous.stage() != Stage.SEALED)) {
-            client.player.playSound(SoundEvents.BELL_BLOCK, 0.85F, 0.55F);
+            if (knightOrdinal(incoming.knight()) < 4) client.player.playSound(SoundEvents.BELL_BLOCK, 0.8F, 0.55F);
             appendNotice(notice, sealedText(incoming));
         }
         if (!notice.getSiblings().isEmpty()) {
@@ -471,7 +486,7 @@ public final class ApocalypseClient {
         return left.key().replace("_resonance", "").equals(right.key().replace("_resonance", ""));
     }
 
-    private static int highlightColor(Entity target, boolean instinct) {
+    public static int highlightColor(Entity target, boolean instinct) {
         if (target.level() != syncedLevel || SREClient.gameComponent == null || !SREClient.gameComponent.isRunning()) {
             return -1;
         }
@@ -591,9 +606,9 @@ public final class ApocalypseClient {
         int bottomRightY = bottomRightAnchorY(graphics, client);
         ApocalypseSyncPayload state = snapshot;
         boolean showCard = state != null && state.stage() != Stage.HIDDEN && canShow(client, state);
-        if (client.level != null && client.level == syncedLevel && !client.options.hideGui
+        if (client.level != null && (client.level == syncedLevel || DualityHud.previewing()) && !client.options.hideGui
                 && client.screen == null && !AdvancedCameraDirector.shouldHideHudForCamera()
-                && SREClient.gameComponent != null && SREClient.gameComponent.isRunning()
+                && (DualityHud.previewing() || SREClient.gameComponent != null && SREClient.gameComponent.isRunning())
                 && MomentMusicClient.current() != MomentType.DESPERADO) {
             float partial = client.getTimer().getGameTimeDeltaPartialTick(false);
             int skillHudTop = SREClient.isPlayerAliveAndInSurvival() ? bottomRightY : graphics.guiHeight() - 20;
@@ -605,12 +620,14 @@ public final class ApocalypseClient {
             ApocalypseBorderParticles.render(graphics, client, revealedMask, ambientStrength(partial),
                     cinematicDockY(client) - 12, Math.max(8, skillHudTop));
         }
+        DualityHud.render(graphics, client, bottomRightY);
         renderDistantMarks(graphics, client);
         if (cinematic != null && client.level == syncedLevel && !client.options.hideGui) {
-            cinematic.render(graphics, client.font, cinematicDockY(client));
+            cinematic.render(graphics, client.font, DualityHud.active() ? StatusBarHUD.getInstance().getOccupiedBottomEdge()+40 : cinematicDockY(client));
         }
 
         if (showCard && state.stage() == Stage.KNIGHT) {
+            if (knightOrdinal(state.knight()) >= 4) return;
             bottomRightY = renderKnightStatus(graphics, client.font, state, bottomRightY - 4);
         }
         renderWeaponCooldown(graphics, client, bottomRightY - 4);
@@ -758,6 +775,8 @@ public final class ApocalypseClient {
             case "red" -> ModRoles.RED_KNIGHT;
             case "black" -> ModRoles.BLACK_KNIGHT;
             case "pale" -> ModRoles.PALE_KNIGHT;
+            case "soul" -> ModRoles.SOUL_APOSTLE;
+            case "judgement" -> ModRoles.BLOOD_JUDGE;
             default -> null;
         };
     }
@@ -768,6 +787,8 @@ public final class ApocalypseClient {
             case "red" -> ModRoles.ILIKEMONEY;
             case "black" -> ModRoles.PELICAN;
             case "pale" -> SERoles.NECROMANCER;
+            case "soul" -> ModRoles.XUNDAOZHE;
+            case "judgement" -> ModRoles.CORRUPT_COP;
             default -> null;
         };
     }
@@ -778,6 +799,8 @@ public final class ApocalypseClient {
             case "red" -> Noellesroles.id("hud/mood_red_knight_strife");
             case "black" -> Noellesroles.id("hud/mood_black_knight_famine");
             case "pale" -> Noellesroles.id("hud/mood_pale_knight_death");
+            case "soul" -> Noellesroles.id("hud/mood_fifth_seal_soul");
+            case "judgement" -> Noellesroles.id("hud/mood_sixth_seal_judgement");
             default -> null;
         };
     }
@@ -788,6 +811,8 @@ public final class ApocalypseClient {
             case "red" -> 1;
             case "black" -> 2;
             case "pale" -> 3;
+            case "soul" -> 4;
+            case "judgement" -> 5;
             default -> -1;
         };
     }
@@ -798,6 +823,8 @@ public final class ApocalypseClient {
             case "red" -> 0xFFF77B76;
             case "black" -> 0xFFC8A2DB;
             case "pale" -> 0xFF9CCBE9;
+            case "soul" -> 0xFFF4C860;
+            case "judgement" -> 0xFFC81E32;
             default -> SRETheme.TITLE;
         };
     }

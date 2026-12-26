@@ -161,7 +161,8 @@ public class DynamicShopComponent implements RoleComponent {
 
     /** 便捷方法：根据商店条目的物品与基础价格计算实际价格。 / Convenience: resolve a {@link ShopEntry}'s effective price. */
     public int effectivePrice(@NotNull ShopEntry entry) {
-        return effectivePrice(itemId(entry.stack()), entry.price());
+        return org.agmas.noellesroles.game.apocalypse.TrumpetOmenManager.price(effectivePrice(itemId(entry.stack()), entry.price()),
+                org.agmas.noellesroles.game.apocalypse.TrumpetOmenManager.bitterness(player));
     }
 
     // ------------------------------------------------------------------
