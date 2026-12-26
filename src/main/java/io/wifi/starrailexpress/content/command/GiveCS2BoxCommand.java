@@ -65,6 +65,9 @@ public final class GiveCS2BoxCommand {
                                 continue; // 暂不开放加入仓库，仅通过 /sre:back 或 /maid 指令穿脱
                             }
                             skinIds.add(fullId);
+                            if ("back/nachoneko_newoutfit".equals(fullId)) {
+                                skinIds.add("/cheeseoutfit/back/nachoneko_newoutfit");
+                            }
                         }
                     }
                 }
@@ -141,10 +144,23 @@ public final class GiveCS2BoxCommand {
                                                 StringArgumentType.getString(ctx, "musicId")))))));
     }
 
+    private static String normalizeSkinId(String raw) {
+        if (raw == null) return "";
+        String s = raw.trim();
+        if (s.startsWith("/cheeseoutfit/")) {
+            return s.substring("/cheeseoutfit/".length());
+        }
+        if (s.startsWith("cheeseoutfit/")) {
+            return s.substring("cheeseoutfit/".length());
+        }
+        return s;
+    }
+
     private static int execute(CommandSourceStack source,
                                Collection<ServerPlayer> targets,
                                String type,
-                               String id) {
+                               String rawId) {
+        final String id = "skin".equals(type) ? normalizeSkinId(rawId) : rawId;
         if ("skin".equals(type) && "back/back_cat_maid".equals(id)) {
             source.sendFailure(Component.literal("§c猫耳黑白女仆装暂不加入仓库，请使用 /maid <玩家> on|off 或 /sre:back equip|unequip <玩家> 控制穿脱"));
             return 0;

@@ -15,6 +15,7 @@ import net.minecraft.client.renderer.RenderType;
 import net.minecraft.client.renderer.entity.RenderLayerParent;
 import net.minecraft.client.renderer.entity.layers.RenderLayer;
 import net.minecraft.client.renderer.texture.OverlayTexture;
+import net.minecraft.client.resources.PlayerSkin;
 import net.minecraft.resources.ResourceLocation;
 import org.jetbrains.annotations.Nullable;
 
@@ -29,6 +30,8 @@ public class BackFeatureRenderer extends RenderLayer<AbstractClientPlayer, Playe
 
     /** 猫耳黑白女仆装背饰 ID（与 SRESkinRegistry 注册名一致） */
     public static final String BACK_CAT_MAID = "back_cat_maid";
+    /** 甘城新衣神话背饰 ID（逻辑别名 /cheeseoutfit/back/nachoneko_newoutfit） */
+    public static final String BACK_NACHONEKO_NEWOUTFIT = "nachoneko_newoutfit";
 
     /** 诊断用：每个玩家每种背饰只记录一次渲染 */
     private static final java.util.Set<String> RENDER_LOGGED = new java.util.HashSet<>();
@@ -81,9 +84,25 @@ public class BackFeatureRenderer extends RenderLayer<AbstractClientPlayer, Playe
                     back, player.getName().getString());
         }
 
-        if (BACK_CAT_MAID.equalsIgnoreCase(back)) {
+        String normalized = normalizeBackKey(back);
+        if (BACK_CAT_MAID.equalsIgnoreCase(normalized)) {
             renderCatMaidOutfit(poseStack, bufferSource, light, player, limbSwing, limbSwingAmount, ageInTicks);
+        } else if (BACK_NACHONEKO_NEWOUTFIT.equalsIgnoreCase(normalized)) {
+            renderNachonekoNewOutfit(poseStack, bufferSource, light, player, limbSwing, limbSwingAmount, ageInTicks);
         }
+    }
+
+    private static String normalizeBackKey(String raw) {
+        String s = raw.trim();
+        if (s.startsWith("/cheeseoutfit/")) {
+            s = s.substring("/cheeseoutfit/".length());
+        } else if (s.startsWith("cheeseoutfit/")) {
+            s = s.substring("cheeseoutfit/".length());
+        }
+        if (s.startsWith("back/")) {
+            s = s.substring("back/".length());
+        }
+        return s;
     }
 
     private void renderCatMaidOutfit(
@@ -108,6 +127,33 @@ public class BackFeatureRenderer extends RenderLayer<AbstractClientPlayer, Playe
                 limbSwingAmount,
                 ageInTicks,
                 player.getId() * 1.37f
+        );
+    }
+
+    private void renderNachonekoNewOutfit(
+            PoseStack poseStack,
+            MultiBufferSource bufferSource,
+            int light,
+            AbstractClientPlayer player,
+            float limbSwing,
+            float limbSwingAmount,
+            float ageInTicks
+    ) {
+        PlayerModel<AbstractClientPlayer> parent = this.getParentModel();
+        VertexConsumer vc = bufferSource.getBuffer(RenderType.entityCutoutNoCull(NachonekoNewOutfitModel.TEXTURE));
+        boolean slimArms = player.getSkin().model() == PlayerSkin.Model.SLIM;
+
+        NachonekoNewOutfitModel.renderAnimated(
+                poseStack,
+                vc,
+                light,
+                OverlayTexture.NO_OVERLAY,
+                parent,
+                limbSwing,
+                limbSwingAmount,
+                ageInTicks,
+                player.getId() * 1.73f,
+                slimArms
         );
     }
 

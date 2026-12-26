@@ -238,6 +238,8 @@ public final class CS2SkinInfo {
         // ═══════════════════════════════════════════════════════════════════
         register("back/back_cat_maid", "猫耳黑白女仆装",
                 "传说背饰（仅限指令获取）：白粉猫耳与黑边蕾丝头饰搭配黑白女仆短裙、白色长袜与黑色玛丽珍鞋，分骨骼随动作自然贴合");
+        register("back/nachoneko_newoutfit", "猫猫饰品",
+                "神话背饰（仅限指令获取 · /cheeseoutfit/back/nachoneko_newoutfit）：银灰白粉动态猫耳、蓝猫豆豆发卡与动态高翘灰白猫尾");
     }
 
     /** 全部已注册皮肤 id（"type/name"），供活动配置选择器循环使用 */

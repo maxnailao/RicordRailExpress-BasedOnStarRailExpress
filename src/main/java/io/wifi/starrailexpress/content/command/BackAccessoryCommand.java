@@ -3,6 +3,8 @@ package io.wifi.starrailexpress.content.command;
 import com.mojang.brigadier.CommandDispatcher;
 import com.mojang.brigadier.arguments.StringArgumentType;
 import com.mojang.brigadier.suggestion.SuggestionProvider;
+import io.wifi.starrailexpress.cca.CS2InventoryComponent;
+import io.wifi.starrailexpress.cca.SREPlayerSkinsComponent;
 import io.wifi.starrailexpress.util.ItemSkinManager;
 import io.wifi.starrailexpress.util.PlayerBackSync;
 import net.minecraft.ChatFormatting;
@@ -31,6 +33,7 @@ import java.util.HashMap;
 public final class BackAccessoryCommand {
 
     public static final String DEFAULT_BACK_ID = "back_cat_maid";
+    public static final String NACHONEKO_BACK_ID = "nachoneko_newoutfit";
 
     private BackAccessoryCommand() {}
 
@@ -94,13 +97,50 @@ public final class BackAccessoryCommand {
                         .then(Commands.literal("off")
                                 .executes(ctx -> unequip(ctx.getSource(),
                                         EntityArgument.getPlayers(ctx, "targets"))))));
+
+        // 猫猫饰品专属发放指令（仅发放到仓库并解锁，不直接强制穿戴）：
+        //   /cheeseoutfit back nachoneko_newoutfit [targets]
+        dispatcher.register(Commands.literal("cheeseoutfit")
+                .requires(source -> source.hasPermission(2))
+                .then(Commands.literal("back")
+                        .then(Commands.literal(NACHONEKO_BACK_ID)
+                                .executes(ctx -> grantBackToWarehouse(ctx.getSource(),
+                                        java.util.List.of(ctx.getSource().getPlayerOrException()),
+                                        NACHONEKO_BACK_ID))
+                                .then(Commands.argument("targets", EntityArgument.players())
+                                        .executes(ctx -> grantBackToWarehouse(ctx.getSource(),
+                                                EntityArgument.getPlayers(ctx, "targets"),
+                                                NACHONEKO_BACK_ID))))));
+    }
+
+    private static int grantBackToWarehouse(CommandSourceStack source, Collection<ServerPlayer> targets, String backId) {
+        String fullId = ItemSkinManager.SkinTypes.BACK + "/" + backId;
+        String displayName = CS2SkinInfo.getName(fullId);
+        for (ServerPlayer target : targets) {
+            CS2InventoryComponent inv = CS2InventoryComponent.KEY.get(target);
+            inv.addSkin(fullId, 1);
+            ItemSkinManager.unlockSkinForItemType(target, ItemSkinManager.SkinTypes.BACK, backId);
+            SREPlayerSkinsComponent.KEY.get(target).syncSkinsToClient();
+            target.displayClientMessage(
+                    Component.literal("§c[神话背饰] §a你获得了 §e" + displayName + " §7(/cheeseoutfit/" + fullId + ")，可在仓库「背饰」中穿戴")
+                            .withStyle(ChatFormatting.GOLD), true);
+        }
+        source.sendSuccess(() -> Component.literal(
+                "§a已将神话背饰 [" + displayName + "] (/cheeseoutfit/" + fullId + ") 发放到 " + targets.size() + " 名玩家的仓库"), true);
+        return targets.size();
     }
 
     private static String normalizeBackId(String raw) {
         if (raw == null || raw.isBlank()) {
             return DEFAULT_BACK_ID;
         }
-        return raw.startsWith("back/") ? raw.substring("back/".length()) : raw;
+        String s = raw.trim();
+        if (s.startsWith("/cheeseoutfit/")) {
+            s = s.substring("/cheeseoutfit/".length());
+        } else if (s.startsWith("cheeseoutfit/")) {
+            s = s.substring("cheeseoutfit/".length());
+        }
+        return s.startsWith("back/") ? s.substring("back/".length()) : s;
     }
 
     private static int equip(CommandSourceStack source, Collection<ServerPlayer> targets, String rawBackId) {
