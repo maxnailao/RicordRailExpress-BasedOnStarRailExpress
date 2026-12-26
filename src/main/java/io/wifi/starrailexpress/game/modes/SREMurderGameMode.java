@@ -291,6 +291,9 @@ public class SREMurderGameMode extends GameMode {
             if (Harpymodloader.FORCED_MODDED_MODIFIER.containsKey(mod)) {
                 for (ServerPlayer player : shuffledPlayers) {
                     if (Harpymodloader.FORCED_MODDED_MODIFIER.get(mod).contains(player.getUUID())) {
+                        if (mod == org.agmas.noellesroles.game.modifier.NRModifiers.REVELATION
+                                && !org.agmas.noellesroles.game.apocalypse.ApocalypseManager.isActiveActHost(
+                                        player.serverLevel(), gameWorldComponent.getRole(player))) continue;
                         if (!mod.ignorePerPlayerLimit && getAssignedModifierCount(tempModifierAssignments,
                                 player.getUUID()) >= maxModifiersPerPlayer) {
                             continue;
@@ -406,6 +409,8 @@ public class SREMurderGameMode extends GameMode {
         }
 
         var role = gameWorldComponent.getRole(player);
+        if (modifier == org.agmas.noellesroles.game.modifier.NRModifiers.REVELATION
+                && !org.agmas.noellesroles.game.apocalypse.ApocalypseManager.isActiveActHost(player.serverLevel(), role)) return false;
         if (!modifier.allowsRoleTeam(role)) return false;
         if (modifier.canOnlyBeAppliedTo != null && !modifier.canOnlyBeAppliedTo.isEmpty() && role != null
                 && !modifier.canOnlyBeAppliedTo.contains(role)) {

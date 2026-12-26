@@ -438,6 +438,8 @@ public class InitModRolesMax {
 
     public static void registerDynamic() {
         GameInitializeEvent.EVENT.register((serverLevel, gameWorldComponent, players) -> {
+            Harpymodloader.clearRoleWeight(ModRoles.XUNDAOZHE_ID);
+            Harpymodloader.clearRoleWeight(ModRoles.CORRUPT_COP_ID);
             // 从配置应用角色概率
             applyRoleChanceFromConfig();
 
@@ -613,6 +615,17 @@ public class InitModRolesMax {
             applyTriggeredSpecialPools(serverLevel, gameWorldComponent, players, currentMap, config);
             Harpymodloader.setRoleMaximum(ModRoles.SINGER_ID, 0);
             Harpymodloader.setRoleMaximum(ModRoles.SUPERSTAR_ID, 0);
+            for (SRERole host : List.of(ModRoles.XUNDAOZHE, ModRoles.CORRUPT_COP)) {
+                if (!org.agmas.noellesroles.game.apocalypse.ApocalypseManager.isActiveActHost(serverLevel, host)
+                        || SREDisableManager.isRoleDisabled(host) || host.spawnInfo.enableChance == 0
+                        || host.spawnInfo.maxSpawn == 0) continue;
+                int maximum = Harpymodloader.ROLE_MAX.getOrDefault(host.identifier(), 1);
+                if (maximum <= 0 || gameWorldComponent.getRoles().values().stream().filter(host::equals).count() >= maximum) continue;
+                float base = HarpyModLoaderConfig.HANDLER.instance().useCustomRoleWeights
+                        ? ModdedWeights.getRoleWeight(host) : 1F;
+                float boost = org.agmas.noellesroles.game.apocalypse.ApocalypseManager.config().act2HostWeightBoost;
+                if (base > 0 && boost > 1) Harpymodloader.setRoleWeight(host, base * boost);
+            }
             RoleRateUpManager.broadcastRoundAnnouncement(serverLevel, players);
         });
     }

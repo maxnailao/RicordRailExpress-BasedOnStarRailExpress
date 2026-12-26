@@ -1,5 +1,11 @@
 package org.agmas.noellesroles.game.apocalypse;
 
+import com.mojang.brigadier.arguments.BoolArgumentType;
+import net.minecraft.commands.CommandSourceStack;
+import org.agmas.noellesroles.game.apocalypse.ApocalypseChronicleSavedData.Act;
+import org.agmas.noellesroles.game.apocalypse.ApocalypseChronicleSyncPayload.Event;
+import java.util.UUID;
+import java.util.Locale;
 import net.fabricmc.fabric.api.command.v2.CommandRegistrationCallback;
 import net.minecraft.commands.Commands;
 import net.minecraft.commands.arguments.EntityArgument;
@@ -16,24 +22,51 @@ final class ApocalypseCommand {
             var trigger = Commands.argument("player", EntityArgument.player());
             var seal = Commands.argument("player", EntityArgument.player()).executes(context -> {
                 ServerPlayer player = EntityArgument.getPlayer(context, "player");
-                Knight type = Knight.forRole(RoleUtils.getPlayerRole(player), false);
-                if (type != null && ApocalypseManager.issueSeal(player, type, true)) return 1;
-                context.getSource().sendFailure(ApocalypseManager.message("invalid"));
-                return 0;
+                return apply(context.getSource(), player, Knight.forRole(RoleUtils.getPlayerRole(player), false), false, false);
             });
+            var inscribe = Commands.literal("inscribe");
             for (Knight type : Knight.values()) {
-                trigger.then(Commands.literal(type.id()).executes(context -> {
-                    if (ApocalypseManager.reveal(EntityArgument.getPlayer(context, "player"), type, true)) return 1;
-                    context.getSource().sendFailure(ApocalypseManager.message("invalid"));
-                    return 0;
+                trigger.then(Commands.literal(type.id())
+                        .executes(c -> apply(c.getSource(), EntityArgument.getPlayer(c, "player"), type, true, false))
+                        .then(Commands.argument("record", BoolArgumentType.bool()).executes(c ->
+                                apply(c.getSource(), EntityArgument.getPlayer(c, "player"), type, true,
+                                        BoolArgumentType.getBool(c, "record")))));
+                seal.then(Commands.literal(type.id()).executes(c ->
+                        apply(c.getSource(), EntityArgument.getPlayer(c, "player"), type, false, false)));
+                inscribe.then(Commands.literal(type.id()).executes(c -> {
+                    var source = c.getSource();
+                    var level = source.getLevel();
+                    UUID id = source.getEntity() == null ? new UUID(0, 0) : source.getEntity().getUUID();
+                    if (!ApocalypseChronicleSavedData.get(level).inscribe(level, type, id, source.getTextName())) {
+                        source.sendFailure(ApocalypseManager.message("chronicle.duplicate"));
+                        return 0;
+                    }
+                    return summary(source);
                 }));
-                seal.then(Commands.literal(type.id()).executes(context -> {
-                    if (ApocalypseManager.issueSeal(EntityArgument.getPlayer(context, "player"), type, true)) return 1;
-                    context.getSource().sendFailure(ApocalypseManager.message("invalid"));
-                    return 0;
+            }
+            var act = Commands.literal("act");
+            for (Act next : Act.values()) {
+                act.then(Commands.literal(Integer.toString(next.ordinal() + 1)).executes(c -> {
+                    var level = c.getSource().getLevel();
+                    ApocalypseChronicleSavedData.get(level).changeAct(level, next);
+                    return summary(c.getSource());
+                }));
+            }
+            var preview = Commands.literal("preview");
+            for (Event event : new Event[]{Event.TRANSITION, Event.CYCLE, Event.OMEN}) {
+                preview.then(Commands.literal(event.name().toLowerCase(Locale.ROOT)).executes(c -> {
+                    ApocalypseChronicleSyncPayload.effect(event).send(c.getSource().getPlayerOrException());
+                    return 1;
                 }));
             }
             dispatcher.register(Commands.literal("sre:apocalypse").requires(source -> source.hasPermission(2))
+                    .then(Commands.literal("chronicle").executes(c -> summary(c.getSource())))
+                    .then(act).then(inscribe).then(preview)
+                    .then(Commands.literal("cycle").then(Commands.literal("reset").executes(c -> {
+                        var level = c.getSource().getLevel();
+                        ApocalypseChronicleSavedData.get(level).reset(level);
+                        return summary(c.getSource());
+                    })))
                     .then(Commands.literal("trigger").then(trigger))
                     .then(Commands.literal("seal").then(seal))
                     .then(Commands.literal("status").executes(context -> {
@@ -48,5 +81,29 @@ final class ApocalypseCommand {
                         return 1;
                     })));
         });
+    }
+
+    private static int apply(CommandSourceStack source, ServerPlayer player, Knight seal, boolean trigger, boolean record) {
+        if (seal != null && seal.act == Act.ACT_2_DUALITY) {
+            source.sendFailure(ApocalypseManager.message("chronicle.unavailable"));
+            return 0;
+        }
+        if (seal != null && (trigger ? ApocalypseManager.reveal(player, seal, true, record)
+                : ApocalypseManager.issueSeal(player, seal, true))) return 1;
+        source.sendFailure(ApocalypseManager.message("invalid"));
+        return 0;
+    }
+
+    private static int summary(CommandSourceStack source) {
+        var data = ApocalypseChronicleSavedData.get(source.getLevel());
+        var text = ApocalypseManager.message("chronicle.heading", data.cycleNumber(), data.currentAct().ordinal() + 1)
+                .append(" · ").append(ApocalypseManager.message("chronicle.count", data.actAwakeningCount()));
+        for (Knight seal : Knight.values()) {
+            var entry = data.inscription(seal);
+            text.append("\n").append(ApocalypseManager.message("chronicle." + seal.id()))
+                    .append("  ").append(entry == null ? "—" : entry.carrierName());
+        }
+        source.sendSuccess(() -> text, false);
+        return 1;
     }
 }

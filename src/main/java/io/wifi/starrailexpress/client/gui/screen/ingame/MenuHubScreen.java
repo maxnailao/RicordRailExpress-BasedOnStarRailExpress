@@ -1718,6 +1718,11 @@ public final class MenuHubScreen extends Screen {
                 playClick();
                 beginAnimatedDetail("role_cards", () -> minecraft.setScreen(new RoleCardScreen(this)));
             }
+            case "chronicle" -> {
+                playClick();
+                beginAnimatedDetail("chronicle", () -> minecraft.setScreen(
+                        new org.agmas.noellesroles.game.apocalypse.client.ChronicleScreen(this)));
+            }
             case "battle_pass" -> {
                 playClick();
                 beginAnimatedDetail("battle_pass", () -> minecraft.setScreen(
@@ -1870,6 +1875,7 @@ public final class MenuHubScreen extends Screen {
             case "game_management" -> "服务端房间与局势控制";
             case "role_rotation" -> "配置职业轮换名单";
             case "participation" -> effectiveParticipating() ? "已加入发车队列（可点表冠切换）" : "处于站台休整态（可点表冠加入）";
+            case "chronicle" -> Component.translatable("message.noellesroles.apocalypse.chronicle.title").getString();
             case "disconnect" -> "收起主菜单返回大厅";
             default -> "";
         };

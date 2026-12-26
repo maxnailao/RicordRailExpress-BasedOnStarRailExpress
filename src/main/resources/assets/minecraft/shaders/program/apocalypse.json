@@ -14,6 +14,15 @@
     {"name": "AccentColor", "type": "float", "count": 3, "values": [0.45, 0.96, 0.48]},
     {"name": "KnightWeights", "type": "float", "count": 4, "values": [0, 0, 0, 0]},
     {"name": "SealCount", "type": "float", "count": 1, "values": [1]},
+    {"name":"ActMode","type":"float","count":1,"values":[0]},
+    {"name":"ActTwoWeights","type":"float","count":2,"values":[0,0]},
+    {"name":"TrumpetColor","type":"float","count":3,"values":[0,0,0]},
+    {"name":"TrumpetStrength","type":"float","count":1,"values":[0]},
+    {"name":"OmenBalance","type":"float","count":1,"values":[0]},
+    {"name":"SanctuaryInside","type":"float","count":1,"values":[0]},
+    {"name":"DimAmount","type":"float","count":1,"values":[0]},
+    {"name":"SilenceAmount","type":"float","count":1,"values":[0]},
+    {"name":"CrackAmount","type":"float","count":1,"values":[0]},
     {"name": "Time", "type": "float", "count": 1, "values": [0]}
   ]
 }

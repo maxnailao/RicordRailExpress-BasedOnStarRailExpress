@@ -43,7 +43,7 @@ public final class ApocalypseItems {
     private ApocalypseItems() {}
 
     public static void initialize() {
-        for (Knight knight : Knight.values()) TMMItems.INVISIBLE_ITEMS.add(seal(knight));
+        for (Knight knight : Knight.HORSEMEN) TMMItems.INVISIBLE_ITEMS.add(seal(knight));
         // 原版会在进入 Item.use 前拦截冷却中的镰刀，右键独立计时。
         UseItemCallback.EVENT.register((player, level, hand) -> {
             ItemStack held = player.getItemInHand(hand);
@@ -74,6 +74,7 @@ public final class ApocalypseItems {
             case RED -> RED_SEAL;
             case BLACK -> BLACK_SEAL;
             case PALE -> PALE_SEAL;
+            case SOUL, JUDGEMENT -> throw new IllegalArgumentException(knight.id());
         };
     }
 

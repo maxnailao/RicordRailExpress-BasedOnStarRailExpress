@@ -1,0 +1,226 @@
+package org.agmas.noellesroles.game.apocalypse;
+
+import net.minecraft.core.HolderLookup;
+import net.minecraft.nbt.CompoundTag;
+import net.minecraft.nbt.ListTag;
+import net.minecraft.nbt.Tag;
+import net.minecraft.server.level.ServerLevel;
+import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.world.level.saveddata.SavedData;
+import org.agmas.noellesroles.game.apocalypse.ApocalypseChronicleSyncPayload.Event;
+import org.agmas.noellesroles.game.apocalypse.ApocalypseManager.Knight;
+
+import java.util.*;
+
+import static org.agmas.noellesroles.game.apocalypse.ApocalypseChronicleSavedData.Act.*;
+import static org.agmas.noellesroles.game.apocalypse.ApocalypseManager.message;
+
+public final class ApocalypseChronicleSavedData extends SavedData {
+    public enum Act { ACT_1_HORSEMEN, ACT_2_DUALITY, ACT_3_SEVENTH_SEAL }
+    public enum Era { DAWN, ASHES }
+    public record InscriptionRecord(UUID carrierUuid, String carrierName, long timestamp, int roundIndex) {}
+    public record CycleRecord(int cycle, Era era, Map<Knight, InscriptionRecord> seals, long finishedAt) {}
+
+    private static final Factory<ApocalypseChronicleSavedData> FACTORY = new Factory<>(
+            ApocalypseChronicleSavedData::new, (tag, provider) -> decode(tag), null);
+    private int cycleNumber = 1;
+    private Act currentAct = ACT_1_HORSEMEN;
+    private int roundIndex;
+    private int actAwakeningCount;
+    private boolean pendingActTransition;
+    private boolean pendingSeventhSeal;
+    private final Map<Knight, InscriptionRecord> inscribedSeals = new EnumMap<>(Knight.class);
+    private final List<CycleRecord> history = new ArrayList<>();
+
+    public static ApocalypseChronicleSavedData get(ServerLevel level) {
+        return level.getServer().overworld().getDataStorage().computeIfAbsent(FACTORY,
+                "noellesroles_apocalypse_chronicle");
+    }
+
+    public int cycleNumber() { return cycleNumber; }
+    public Act currentAct() { return currentAct; }
+    public int actAwakeningCount() { return actAwakeningCount; }
+    public boolean pendingActTransition() { return pendingActTransition; }
+    public boolean pendingSeventhSeal() { return pendingSeventhSeal; }
+    public List<CycleRecord> history() { return Collections.unmodifiableList(history); }
+    public InscriptionRecord inscription(Knight seal) { return inscribedSeals.get(seal); }
+    public int count(Act act) {
+        return (int) inscribedSeals.keySet().stream().filter(k -> k.act == act).count();
+    }
+
+    void beginRound(ServerLevel level) {
+        roundIndex++;
+        setDirty();
+        if (currentAct == ACT_2_DUALITY) {
+            level.getServer().getPlayerList().broadcastSystemMessage(
+                    message("chronicle.start", count(currentAct)).withColor(0x8C93A3), false);
+        }
+    }
+
+    public void recordAwakening(ServerLevel level, Knight seal, ServerPlayer player) {
+        if (seal.act != currentAct) return;
+        actAwakeningCount++;
+        inscribedSeals.putIfAbsent(seal, new InscriptionRecord(player.getUUID(), player.getScoreboardName(),
+                System.currentTimeMillis(), Math.max(1, roundIndex)));
+        evaluate(level);
+    }
+
+    boolean inscribe(ServerLevel level, Knight seal, UUID id, String name) {
+        if (inscribedSeals.putIfAbsent(seal, new InscriptionRecord(id, name, System.currentTimeMillis(),
+                Math.max(1, roundIndex))) != null) return false;
+        if (seal.act == currentAct) evaluate(level);
+        else sync(level);
+        return true;
+    }
+
+    private void evaluate(ServerLevel level) {
+        if (currentAct == ACT_1_HORSEMEN && ApocalypseManager.config()
+                .firstActComplete(count(currentAct), actAwakeningCount)) {
+            pendingActTransition = true;
+        }
+        sync(level);
+    }
+
+    void settle(ServerLevel level) {
+        if (pendingActTransition && currentAct == ACT_1_HORSEMEN) changeAct(level, ACT_2_DUALITY);
+    }
+
+    public boolean seventhSealReady() {
+        return currentAct == ACT_2_DUALITY && ApocalypseManager.config()
+                .secondActComplete(count(currentAct), actAwakeningCount);
+    }
+
+    public boolean beginSeventhSeal(ServerLevel level) {
+        if (!seventhSealReady()) return false;
+        changeAct(level, ACT_3_SEVENTH_SEAL);
+        return true;
+    }
+
+    public void interruptSeventhSeal(ServerLevel level) {
+        if (currentAct != ACT_3_SEVENTH_SEAL) return;
+        pendingSeventhSeal = true;
+        sync(level);
+    }
+
+    public void resumeSeventhSeal(ServerLevel level) {
+        pendingSeventhSeal = false;
+        sync(level);
+    }
+
+    void changeAct(ServerLevel level, Act next) {
+        if (next == currentAct) return;
+        boolean transition = currentAct == ACT_1_HORSEMEN && next == ACT_2_DUALITY;
+        currentAct = next;
+        actAwakeningCount = 0;
+        pendingActTransition = pendingSeventhSeal = false;
+        ApocalypseManager.onActChanged(level);
+        sync(level);
+        if (transition) announce(level, Event.TRANSITION, "transition");
+    }
+
+    public void finishCycle(ServerLevel level, Era era) {
+        if (currentAct != ACT_3_SEVENTH_SEAL) return;
+        history.addFirst(new CycleRecord(cycleNumber, era, Map.copyOf(inscribedSeals), System.currentTimeMillis()));
+        if (history.size() > 20) history.removeLast();
+        cycleNumber++;
+        restart(level);
+        announce(level, Event.CYCLE, "cycle");
+    }
+
+    void reset(ServerLevel level) {
+        history.clear();
+        cycleNumber = 1;
+        restart(level);
+    }
+
+    private void restart(ServerLevel level) {
+        currentAct = ACT_1_HORSEMEN;
+        roundIndex = actAwakeningCount = 0;
+        pendingActTransition = pendingSeventhSeal = false;
+        inscribedSeals.clear();
+        ApocalypseManager.onActChanged(level);
+        sync(level);
+    }
+
+    private void announce(ServerLevel level, Event event, String key) {
+        level.getServer().getPlayerList().broadcastSystemMessage(message("chronicle." + key)
+                .append(" · ").append(message("chronicle." + key + ".sub")).withColor(0x87BFFF), false);
+        ApocalypseChronicleSyncPayload.effect(event).broadcast(level);
+    }
+
+    ApocalypseChronicleSyncPayload packet() {
+        return new ApocalypseChronicleSyncPayload(Event.SYNC, encode(new CompoundTag()));
+    }
+
+    private void sync(ServerLevel level) {
+        setDirty();
+        packet().broadcast(level);
+    }
+
+    private static CompoundTag writeSeals(Map<Knight, InscriptionRecord> seals) {
+        CompoundTag result = new CompoundTag();
+        seals.forEach((seal, record) -> {
+            CompoundTag entry = new CompoundTag();
+            entry.putUUID("carrierUuid", record.carrierUuid());
+            entry.putString("carrierName", record.carrierName());
+            entry.putLong("timestamp", record.timestamp());
+            entry.putInt("roundIndex", record.roundIndex());
+            result.put(seal.name(), entry);
+        });
+        return result;
+    }
+
+    private static Map<Knight, InscriptionRecord> readSeals(CompoundTag tag) {
+        var seals = new EnumMap<Knight, InscriptionRecord>(Knight.class);
+        for (Knight seal : Knight.values()) {
+            CompoundTag entry = tag.getCompound(seal.name());
+            if (entry.hasUUID("carrierUuid")) seals.put(seal, new InscriptionRecord(entry.getUUID("carrierUuid"),
+                    entry.getString("carrierName"), entry.getLong("timestamp"), entry.getInt("roundIndex")));
+        }
+        return seals;
+    }
+
+    @Override
+    public CompoundTag save(CompoundTag tag, HolderLookup.Provider provider) {
+        return encode(tag);
+    }
+
+    private CompoundTag encode(CompoundTag tag) {
+        tag.putInt("cycleNumber", cycleNumber);
+        tag.putString("currentAct", currentAct.name());
+        tag.putInt("roundIndex", roundIndex);
+        tag.putInt("actAwakeningCount", actAwakeningCount);
+        tag.putBoolean("pendingActTransition", pendingActTransition);
+        tag.putBoolean("pendingSeventhSeal", pendingSeventhSeal);
+        tag.put("inscribedSeals", writeSeals(inscribedSeals));
+        ListTag list = new ListTag();
+        for (var cycle : history) {
+            CompoundTag entry = new CompoundTag();
+            entry.putInt("cycle", cycle.cycle());
+            entry.putString("era", cycle.era().name());
+            entry.put("seals", writeSeals(cycle.seals()));
+            entry.putLong("finishedAt", cycle.finishedAt());
+            list.add(entry);
+        }
+        tag.put("history", list);
+        return tag;
+    }
+
+    public static ApocalypseChronicleSavedData decode(CompoundTag tag) {
+        var data = new ApocalypseChronicleSavedData();
+        data.cycleNumber = Math.max(1, tag.getInt("cycleNumber"));
+        data.currentAct = Act.valueOf(tag.getString("currentAct"));
+        data.roundIndex = tag.getInt("roundIndex");
+        data.actAwakeningCount = tag.getInt("actAwakeningCount");
+        data.pendingActTransition = tag.getBoolean("pendingActTransition");
+        data.pendingSeventhSeal = tag.getBoolean("pendingSeventhSeal");
+        data.inscribedSeals.putAll(readSeals(tag.getCompound("inscribedSeals")));
+        var list = tag.getList("history", Tag.TAG_COMPOUND);
+        for (int i = 0; i < Math.min(20, list.size()); i++) {
+            var entry = list.getCompound(i);
+            data.history.add(new CycleRecord(entry.getInt("cycle"), Era.valueOf(entry.getString("era")),
+                    Map.copyOf(readSeals(entry.getCompound("seals"))), entry.getLong("finishedAt")));
+        }
+        return data;
+    }
+}

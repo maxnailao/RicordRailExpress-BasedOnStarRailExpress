@@ -71,14 +71,25 @@ import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
 
+import io.wifi.starrailexpress.cca.SREGameRoundEndComponent;
+import io.wifi.starrailexpress.cca.SREGameTimeComponent;
+import org.agmas.noellesroles.game.apocalypse.ApocalypseChronicleSavedData.Act;
+import org.agmas.noellesroles.game.apocalypse.ApocalypseChronicleSyncPayload.Event;
+
 public final class ApocalypseManager {
-    enum Knight {
-        WHITE, RED, BLACK, PALE;
+    public enum Knight {
+        WHITE(Act.ACT_1_HORSEMEN), RED(Act.ACT_1_HORSEMEN), BLACK(Act.ACT_1_HORSEMEN), PALE(Act.ACT_1_HORSEMEN),
+        SOUL(Act.ACT_2_DUALITY), JUDGEMENT(Act.ACT_2_DUALITY);
+
+        static final List<Knight> HORSEMEN = List.of(WHITE, RED, BLACK, PALE);
+        public final Act act;
+
+        Knight(Act act) { this.act = act; }
 
         private static final Knight[] ALL = values();
         private final String id = name().toLowerCase(Locale.ROOT);
 
-        String id() {
+        public String id() {
             return id;
         }
 
@@ -88,6 +99,8 @@ public final class ApocalypseManager {
                 case RED -> ModRoles.ILIKEMONEY;
                 case BLACK -> ModRoles.PELICAN;
                 case PALE -> SERoles.NECROMANCER;
+                case SOUL -> ModRoles.XUNDAOZHE;
+                case JUDGEMENT -> ModRoles.CORRUPT_COP;
             };
         }
 
@@ -97,6 +110,7 @@ public final class ApocalypseManager {
                 case RED -> ModRoles.RED_KNIGHT;
                 case BLACK -> ModRoles.BLACK_KNIGHT;
                 case PALE -> ModRoles.PALE_KNIGHT;
+                case SOUL, JUDGEMENT -> null;
             };
         }
 
@@ -152,6 +166,10 @@ public final class ApocalypseManager {
         boolean startingTeamsCaptured;
         int startingCount;
         long ticks;
+        int initialDuration;
+        int omenCount;
+        boolean everRevealed;
+        SREGameRoundEndComponent.RoundEndData previousResult;
         List<PlayerBodyEntity> bodies = List.of();
 
         Progress progress(ServerPlayer player) {
@@ -205,7 +223,17 @@ public final class ApocalypseManager {
                 skill("release", BlackKnightRole::release).shifted(true).noCastCCA(true).build());
         OnRoleSkillUse.AFTER.register(ApocalypseManager::applySkillCooldown);
         OnGameInitialized.EVENT.register(ApocalypseManager::clear);
-        OnGameTrueStarted.EVENT.register(level -> captureTeams(level, round(level)));
+        OnGameTrueStarted.EVENT.register(level -> {
+            Round round = round(level);
+            if (round.startingTeamsCaptured) return;
+            captureTeams(level, round);
+            round.initialDuration = SREGameTimeComponent.KEY.get(level).getResetTime();
+            var results = SREGameRoundEndComponent.KEY.get(level).players;
+            round.previousResult = results.isEmpty() ? null : results.getFirst();
+            ApocalypseChronicleSavedData.get(level).beginRound(level);
+        });
+        ServerPlayConnectionEvents.JOIN.register((handler, sender, server) ->
+                ApocalypseChronicleSavedData.get(handler.player.serverLevel()).packet().send(handler.player));
         ModdedRoleRemoved.EVENT.register(ApocalypseManager::onRoleRemoved);
         ModifierRemoved.EVENT.register(ApocalypseManager::onModifierRemoved);
         io.wifi.starrailexpress.event.OnDeathWithBody.EVENT.register((victim, killer, reason, body) -> {
@@ -221,7 +249,21 @@ public final class ApocalypseManager {
             }
             if (changed) body.getComponent().sync();
         });
-        OnGameEnd.EVENT.register((level, component) -> clear(level));
+        OnGameEnd.EVENT.register((level, component) -> {
+            Round round = currentRound(level);
+            var result = SREGameRoundEndComponent.KEY.get(level);
+            // 胜负枚举跨局保留，只有本局 setRoundEndData 重新创建的名单才代表实际结算。
+            boolean settled = round != null && round.startingTeamsCaptured && !result.players.isEmpty()
+                    && result.players.getFirst() != round.previousResult && switch (result.getWinStatus()) {
+                        case NONE, NOT_MODIFY, NO_PLAYER -> false;
+                        default -> true;
+                    };
+            clear(level);
+            ApocalypseChronicleSyncPayload.effect(Event.CLEAR).broadcast(level);
+            var data = ApocalypseChronicleSavedData.get(level);
+            if (settled) data.settle(level);
+            else data.interruptSeventhSeal(level);
+        });
         OnPlayerDeathWithKiller.EVENT.register(ApocalypseManager::beforeDeath);
         OnPlayerDeathWithKiller.FINAL_EVENT.register(ApocalypseManager::afterDeath);
         ServerTickEvents.START_WORLD_TICK.register(ApocalypseManager::tickShieldPause);
@@ -232,6 +274,7 @@ public final class ApocalypseManager {
         ServerEntityWorldChangeEvents.AFTER_PLAYER_CHANGE_WORLD.register((player, origin, destination) -> {
             forgetSync(player, origin);
             forgetSync(player, destination);
+            ApocalypseChronicleSavedData.get(destination).packet().send(player);
         });
         ApocalypseCombat.register();
     }
@@ -268,7 +311,35 @@ public final class ApocalypseManager {
                 context -> ability.test(context.player())).announceToSelf(false).showOnHud(true);
     }
 
-    static ApocalypseConfig config() {
+    public static boolean isActiveActHost(ServerLevel level, SRERole role) {
+        Knight seal = Knight.forRole(role, false);
+        return seal != null && seal.act == ApocalypseChronicleSavedData.get(level).currentAct();
+    }
+
+    public static void onCorruptCopAscended(ServerPlayer player) {
+        var level = player.serverLevel();
+        var modifier = NRModifiers.REVELATION;
+        if (!isActiveActHost(level, RoleUtils.getPlayerRole(player)) || hasRevelation(player)
+                || org.agmas.harpymodloader.SREDisableManager.isModifierDisabled(modifier)) return;
+        var modifiers = WorldModifierComponent.KEY.get(level);
+        int max = org.agmas.harpymodloader.Harpymodloader.MODIFIER_MAX.getOrDefault(modifier.identifier(), 0);
+        if (round(level).revealed.stream().noneMatch(seal -> seal.act == Act.ACT_2_DUALITY)) {
+            if (max != -2 && (max <= 0 || level.players().stream()
+                    .filter(p -> modifiers.isModifier(p, modifier)).count() >= max)) return;
+            if (player.getRandom().nextInt(10000) >= modifier.spawnInfo.enableChance) return;
+        }
+        modifiers.addModifier(player.getUUID(), modifier, true);
+        ModifierAssigned.EVENT.invoker().assignModifier(player, modifier);
+    }
+
+    static void onActChanged(ServerLevel level) {
+        for (ServerLevel world : level.getServer().getAllLevels()) {
+            Round round = currentRound(world);
+            if (round != null || running(world)) revokeAllRevelations(world, round, false);
+        }
+    }
+
+    public static ApocalypseConfig config() {
         var settings = NoellesRolesConfig.instance().apocalypse;
         settings.normalizePaleSettings();
         return settings;
@@ -360,6 +431,15 @@ public final class ApocalypseManager {
         if (round == null) return;
         boolean paused = paused(level);
         if (!paused) round.ticks++;
+        if (round.initialDuration > 0 && !round.everRevealed && round.omenCount < 2
+                && SREGameWorldComponent.KEY.get(level).getGameStatus() == SREGameWorldComponent.GameStatus.ACTIVE
+                && ApocalypseChronicleSavedData.get(level).currentAct() == Act.ACT_2_DUALITY) {
+            long elapsed = SREGameTimeComponent.KEY.get(level).getTicksFromGameStart();
+            if (elapsed * 4 >= (2L + round.omenCount) * round.initialDuration) {
+                round.omenCount++;
+                if (config().act2AmbientOmenEnabled) ApocalypseChronicleSyncPayload.effect(Event.OMEN).broadcast(level);
+            }
+        }
         List<ServerPlayer> alive = level.players().stream().filter(ApocalypseManager::alive).toList();
         List<ServerPlayer> knights = alive.stream()
                 .filter(player -> player.isAlive() && Knight.forRole(RoleUtils.getPlayerRole(player), true) != null)
@@ -403,6 +483,7 @@ public final class ApocalypseManager {
             }
             Knight host = playerAlive && knight == null && hasRevelation(player)
                     ? Knight.forRole(role, false) : null;
+            if (host != null && host.act != Act.ACT_1_HORSEMEN) host = null;
             var previous = round.sent.get(player.getUUID());
             if (!momentEnded && host == null && !combatActive && previous == null) continue;
             Progress progress = host != null || knight != null ? round.progress(player) : null;
@@ -628,7 +709,7 @@ public final class ApocalypseManager {
     }
 
     static boolean hasRevelation(ServerPlayer player) {
-        return player != null
+        return player != null && isActiveActHost(player.serverLevel(), RoleUtils.getPlayerRole(player))
                 && WorldModifierComponent.KEY.get(player.serverLevel()).isModifier(player, NRModifiers.REVELATION);
     }
 
@@ -637,7 +718,7 @@ public final class ApocalypseManager {
         List<ServerPlayer> newlyGranted = new ArrayList<>();
         for (ServerPlayer other : level.players()) {
             if (other == awakener || !alive(other)) continue;
-            if (Knight.forRole(RoleUtils.getPlayerRole(other), false) == null) continue;
+            if (!isActiveActHost(level, RoleUtils.getPlayerRole(other))) continue;
             if (modifiers.isModifier(other, NRModifiers.REVELATION)) continue;
             modifiers.addModifier(other.getUUID(), NRModifiers.REVELATION, false);
             newlyGranted.add(other);
@@ -655,24 +736,32 @@ public final class ApocalypseManager {
         WorldModifierComponent modifiers = WorldModifierComponent.KEY.get(level);
         List<ServerPlayer> revoked = new ArrayList<>();
         for (ServerPlayer player : level.players()) {
-            boolean hadModifier = modifiers.isModifier(player, NRModifiers.REVELATION);
-            if (hadModifier) {
-                modifiers.removeModifier(player.getUUID(), NRModifiers.REVELATION, false);
-                revoked.add(player);
-            }
-            Progress progress = round == null ? null : round.progress.get(player.getUUID());
-            if (hadModifier || (progress != null && (progress.sealed || progress.trial > 0))) {
-                clearRevelationProgress(player, progress);
+            try {
+                boolean hadModifier = modifiers.isModifier(player, NRModifiers.REVELATION);
+                if (hadModifier) {
+                    modifiers.removeModifier(player.getUUID(), NRModifiers.REVELATION, false);
+                    revoked.add(player);
+                }
+                Progress progress = round == null ? null : round.progress.get(player.getUUID());
+                if (hadModifier || (progress != null && (progress.sealed || progress.trial > 0))) {
+                    clearRevelationProgress(player, progress);
+                }
+            } catch (RuntimeException | LinkageError error) {
+                Noellesroles.LOGGER.warn("Cannot revoke revelation for {}", player.getUUID(), error);
             }
         }
         if (revoked.isEmpty()) return;
         modifiers.sync();
         Component notice = message("revelation_revoked").withStyle(ChatFormatting.GRAY);
         for (ServerPlayer player : revoked) {
-            ModifierRemoved.EVENT.invoker().removeModifier(player, NRModifiers.REVELATION);
-            if (notify && alive(player)) {
-                player.displayClientMessage(notice, true);
-                player.sendSystemMessage(notice);
+            try {
+                ModifierRemoved.EVENT.invoker().removeModifier(player, NRModifiers.REVELATION);
+                if (notify && alive(player)) {
+                    player.displayClientMessage(notice, true);
+                    player.sendSystemMessage(notice);
+                }
+            } catch (RuntimeException | LinkageError error) {
+                Noellesroles.LOGGER.warn("Cannot revoke revelation for {}", player.getUUID(), error);
             }
         }
     }
@@ -697,8 +786,8 @@ public final class ApocalypseManager {
     }
 
     static boolean issueSeal(ServerPlayer player, Knight knight, boolean forced) {
-        if (!running(player.serverLevel()) || !alive(player)
-                || RoleUtils.getPlayerRole(player) != knight.host()) return false;
+        if (knight.act != Act.ACT_1_HORSEMEN || !isActiveActHost(player.serverLevel(), knight.host())
+                || !running(player.serverLevel()) || !alive(player) || RoleUtils.getPlayerRole(player) != knight.host()) return false;
         if (!forced && !hasRevelation(player)) return false;
         if (forced && !hasRevelation(player)) {
             WorldModifierComponent modifiers = WorldModifierComponent.KEY.get(player.serverLevel());
@@ -716,6 +805,11 @@ public final class ApocalypseManager {
     }
 
     static boolean reveal(ServerPlayer player, Knight knight, boolean forced) {
+        return reveal(player, knight, forced, !forced);
+    }
+
+    static boolean reveal(ServerPlayer player, Knight knight, boolean forced, boolean record) {
+        if (knight.act != Act.ACT_1_HORSEMEN || !isActiveActHost(player.serverLevel(), knight.host())) return false;
         ServerLevel level = player.serverLevel();
         if ((!alive(player) && !(forced && player.isCreative() && player.isAlive()))
                 || !running(level) || paused(level)) return false;
@@ -779,6 +873,8 @@ public final class ApocalypseManager {
                 Noellesroles.LOGGER.warn("Cannot send apocalypse reveal to {}", viewer.getUUID(), error);
             }
         }
+        round.everRevealed = true;
+        if (record) ApocalypseChronicleSavedData.get(level).recordAwakening(level, knight, player);
         return true;
     }
 
@@ -938,7 +1034,7 @@ public final class ApocalypseManager {
     }
 
     static void clearSeals(ServerPlayer player) {
-        for (Knight knight : Knight.values()) RoleUtils.clearAllSatisfiedItems(player, ApocalypseItems.seal(knight));
+        for (Knight knight : Knight.HORSEMEN) RoleUtils.clearAllSatisfiedItems(player, ApocalypseItems.seal(knight));
     }
 
     static void clear(ServerLevel level) {
@@ -978,7 +1074,14 @@ public final class ApocalypseManager {
             revokeAllRevelations(level, round, false);
         }
         clear(level);
-        if (running(level)) captureTeams(level, round(level));
+        if (running(level) && round != null && round.startingTeamsCaptured) {
+            Round fresh = round(level);
+            captureTeams(level, fresh);
+            fresh.initialDuration = round.initialDuration;
+            fresh.previousResult = round.previousResult;
+            fresh.omenCount = round.omenCount;
+            fresh.everRevealed = round.everRevealed;
+        }
     }
 
     static int revealed(ServerLevel level) {

@@ -1,6 +1,24 @@
 package org.agmas.noellesroles.game.apocalypse;
 
 public final class ApocalypseConfig {
+    public int act1RequiredSeals = 4;
+    public int act1FallbackAwakenings = 6;
+    public int act1FallbackSeals = 3;
+    public int act2RequiredSeals = 2;
+    public int act2FallbackAwakenings = 3;
+    public float act2HostWeightBoost = 2.5F;
+    public boolean act2AmbientOmenEnabled = true;
+    public int seventhSealBufferSeconds = 20;
+    public int seventhSealRecoverySeconds = 180;
+
+    boolean firstActComplete(int seals, int awakenings) {
+        return seals >= act1RequiredSeals || (awakenings >= act1FallbackAwakenings && seals >= act1FallbackSeals);
+    }
+
+    boolean secondActComplete(int seals, int awakenings) {
+        return seals >= act2RequiredSeals || awakenings >= act2FallbackAwakenings;
+    }
+
     public int whiteKills = 3;
     public int whiteResonanceKills = 1;
     public int whiteSimultaneousPoison = 2;

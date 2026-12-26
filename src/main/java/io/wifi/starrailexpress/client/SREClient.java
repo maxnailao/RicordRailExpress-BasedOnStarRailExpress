@@ -249,6 +249,7 @@ public class SREClient implements ClientModInitializer {
         io.wifi.starrailexpress.client.gui.lobby.SalonSculptAssets.registerLifecycle();
         io.wifi.starrailexpress.client.gui.lobby.LobbyQuickRailOverlay.register();
         io.wifi.starrailexpress.battlepass.client.BattlePassClientNetwork.register();
+        org.agmas.noellesroles.game.apocalypse.client.ChronicleClient.register();
         SceneAssetClient.initialize();
         SceneAssetNetwork.registerClientReceivers();
         io.wifi.starrailexpress.client.network.MapBackgroundClient.register();

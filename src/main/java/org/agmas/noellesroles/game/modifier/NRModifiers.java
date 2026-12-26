@@ -164,7 +164,7 @@ public class NRModifiers {
             .setDefaultEnableNeededPlayerCount(12);
 
     /**
-     * 启示录：仅四位被选召的职业（毒师 / 敛财者 / 鹈鹕 / 死灵法师）可获得，默认 15% 逐人独立刷新，
+     * 启示录：按当前幕次筛选六位宿主，默认 15% 逐人独立刷新，
      * 允许多个、最低 12 人局生效、正常显示、无视每人修饰符上限。持有时激活天启命运任务。
      */
     public static SREModifier REVELATION = HMLModifiers.registerModifier(new SREModifier(
@@ -193,11 +193,13 @@ public class NRModifiers {
         // 神的使命：只关联钟表匠：神父由转职产生，不能进关联扩展/名单刷新
         GODS_MISSION.canOnlyBeAppliedTo = new HashSet<>(List.of(ModRoles.CLOCKMAKER));
         GODS_MISSION.addBothRelatedRole(ModRoles.CLOCKMAKER);
-        // 启示录：仅毒师 / 敛财者 / 鹈鹕 / 死灵法师可获得
+        // 启示录：图鉴展示全部宿主，实际发放按幕次过滤
         REVELATION.canOnlyBeAppliedTo = new HashSet<>(List.of(
-                ModRoles.POISONER, ModRoles.ILIKEMONEY, ModRoles.PELICAN, SERoles.NECROMANCER));
+                ModRoles.POISONER, ModRoles.ILIKEMONEY, ModRoles.PELICAN, SERoles.NECROMANCER,
+                ModRoles.XUNDAOZHE, ModRoles.CORRUPT_COP));
         REVELATION.addBothRelatedRole(
-                ModRoles.POISONER, ModRoles.ILIKEMONEY, ModRoles.PELICAN, SERoles.NECROMANCER);
+                ModRoles.POISONER, ModRoles.ILIKEMONEY, ModRoles.PELICAN, SERoles.NECROMANCER,
+                ModRoles.XUNDAOZHE, ModRoles.CORRUPT_COP);
         ModRoles.WHITE_KNIGHT.addRelatedModifier(REVELATION);
         ModRoles.RED_KNIGHT.addRelatedModifier(REVELATION);
         ModRoles.BLACK_KNIGHT.addRelatedModifier(REVELATION);
@@ -331,7 +333,7 @@ public class NRModifiers {
             }
             var level = serverPlayer.serverLevel();
             SRERole role = SREGameWorldComponent.KEY.get(level).getRole(serverPlayer);
-            if (role == null || REVELATION.canOnlyBeAppliedTo == null || !REVELATION.canOnlyBeAppliedTo.contains(role)) {
+            if (!org.agmas.noellesroles.game.apocalypse.ApocalypseManager.isActiveActHost(level, role)) {
                 var worldModifierComponent = WorldModifierComponent.KEY.get(level);
                 worldModifierComponent.removeModifier(serverPlayer.getUUID(), REVELATION);
                 worldModifierComponent.sync();

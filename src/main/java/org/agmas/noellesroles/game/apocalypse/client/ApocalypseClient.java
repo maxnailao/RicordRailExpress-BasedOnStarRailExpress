@@ -69,7 +69,7 @@ public final class ApocalypseClient {
     private static final int FLASH_MILLIS = 1500;
     private static final String STATUS_BAR_ID = "apocalypse_moment";
     private static final Field STATUS_BARS = statusBarsField();
-    static final int[] SEAL_COLORS = { 0xFF73F57A, 0xFFFF3833, 0xFFA34DFF, 0xFF70F2FF };
+    static final int[] SEAL_COLORS = { 0xFF73F57A, 0xFFFF3833, 0xFFA34DFF, 0xFF70F2FF, 0xFFF4C860, 0xFFC81E32 };
     private static final int[] SHADER_COLORS = { 0xFF3CE05A, 0xFFF5291F, 0xFF7D24D6, 0xFF2EC8E6 };
     private static final float[] AMBIENT_LEVELS = { 0F, 0.72F, 0.84F, 0.96F, 1.08F };
 
@@ -288,6 +288,7 @@ public final class ApocalypseClient {
     }
 
     public static boolean wantsPostShader() {
+        if (ChronicleClient.omenStrength() > 0) return true;
         Minecraft client = Minecraft.getInstance();
         return client.level != null && client.level == syncedLevel && client.player != null
                 && SREClient.gameComponent != null && SREClient.gameComponent.isRunning()

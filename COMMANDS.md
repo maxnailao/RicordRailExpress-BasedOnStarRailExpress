@@ -81,12 +81,17 @@
 
 ### `sre:apocalypse`
 
-权限等级 2。觉醒门槛、花费与冷却可在 `config/noellesroles.json` 的 `apocalypse` 中配置。
+权限等级 2。换幕阈值、第二幕宿主权重倍率、未揭印预兆开关、觉醒门槛、花费与冷却均在 `config/noellesroles.json` 的 `apocalypse` 中配置。
 
 | 子命令 | 用途 |
 | --- | --- |
-| `trigger <player> <white\|red\|black\|pale>` | 让局内存活目标直接觉醒为指定骑士 |
-| `seal <player> [white\|red\|black\|pale]` | 让局内存活宿主获得对应封印。省略颜色时按当前职业发放 |
+| `chronicle` | 查看轮次、幕次、六印铭刻者与本幕觉醒次数。大厅主菜单右弧的「启示录编年史」可浏览最近 20 轮 |
+| `act <1\|2\|3>` | 立即换幕，保留本轮铭刻并重置本幕计数 |
+| `inscribe <seal>` | 以执行者名义补录未铭刻的印，不增加觉醒次数。印名为 white、red、black、pale、soul、judgement |
+| `trigger <player> <seal> [record]` | 强制觉醒当前幕已开放的骑士。默认不记入编年史，传 true 才记入 |
+| `seal <player> [seal]` | 为当前幕存活宿主补发启示录和封印。省略印名时按职业推导。五、六印暂仅支持补录 |
+| `cycle reset` | 清空全部纪元和铭刻，回到第 1 轮第一幕 |
+| `preview <transition\|cycle\|omen>` | 仅本人播放换幕、轮回或预兆，不修改进度 |
 | `status` | 查看已揭封印种类数与存活宿主数 |
 | `reset` | 结束本世界的天启时刻，恢复本局已觉醒玩家的原职业并清理天启状态 |
 

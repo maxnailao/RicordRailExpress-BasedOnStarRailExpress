@@ -163,6 +163,7 @@ public final class CorruptionTracker {
         var level = player.serverLevel();
         WorldModifierComponent.KEY.get(level).removeModifier(player.getUUID(), TraitorAndModifiers.CORRUPTION);
         RoleUtils.changeRole(player, ModRoles.CORRUPT_COP);
+        org.agmas.noellesroles.game.apocalypse.ApocalypseManager.onCorruptCopAscended(player);
         if (!armed) SREPlayerShopComponent.KEY.get(player).addToBalance(100);
         ParticleFx.sendCustom(level, ASCEND, player.position(), 48, player.getYRot());
         level.playSound(null, player.blockPosition(), SoundEvents.CHAIN_BREAK, SoundSource.PLAYERS, 1F, .65F);

@@ -31,6 +31,9 @@ public class SREPayloadRegister {
             return;
         }
         registered = true;
+        PayloadTypeRegistry.playS2C().register(
+                org.agmas.noellesroles.game.apocalypse.ApocalypseChronicleSyncPayload.ID,
+                org.agmas.noellesroles.game.apocalypse.ApocalypseChronicleSyncPayload.CODEC);
         io.wifi.starrailexpress.battlepass.network.BattlePassServerNetwork.registerPayloadTypes();
         io.wifi.starrailexpress.network.prob.Probability.types();
         SceneAssetNetwork.registerPayloadTypes();

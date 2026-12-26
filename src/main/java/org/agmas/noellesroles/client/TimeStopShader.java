@@ -407,6 +407,16 @@ public class TimeStopShader {
         float wBlack = ApocalypseClient.knightWeight(2, partialTick);
         float wPale = ApocalypseClient.knightWeight(3, partialTick);
         float sealPower = wWhite + wRed + wBlack + wPale;
+        float omen = org.agmas.noellesroles.game.apocalypse.client.ChronicleClient.omenStrength();
+        effect.safeGetUniform("ActMode").set(omen > 0F ? 1F : 0F);
+        effect.safeGetUniform("ActTwoWeights").set(omen, omen);
+        effect.safeGetUniform("TrumpetColor").set(0F, 0F, 0F);
+        effect.safeGetUniform("TrumpetStrength").set(0F);
+        effect.safeGetUniform("OmenBalance").set(0F);
+        effect.safeGetUniform("SanctuaryInside").set(0F);
+        effect.safeGetUniform("DimAmount").set(0F);
+        effect.safeGetUniform("SilenceAmount").set(0F);
+        effect.safeGetUniform("CrackAmount").set(0F);
         effect.safeGetUniform("AmbientStrength").set(ApocalypseClient.ambientStrength(partialTick));
         effect.safeGetUniform("ShockProgress").set(progress < 1F ? progress : 0F);
         effect.safeGetUniform("ShockStrength").set(decay * decay);

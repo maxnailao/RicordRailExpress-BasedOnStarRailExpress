@@ -78,7 +78,8 @@ public final class LobbyMenuRegistry {
             new MenuEntrySpec("gameplay_tips", "14", "游戏提示", "TIPS SWITCH", MetalTone.BRASS, EntryWidgetKind.TOGGLE_TIPS),
             new MenuEntrySpec("game_management", "15", "游戏管理", "CONDUCTOR", MetalTone.ROSE_GOLD, EntryWidgetKind.ADMIN_LOCKED),
             new MenuEntrySpec("role_rotation", "16", "职业轮换", "ROSTER", MetalTone.BLUED_STEEL, EntryWidgetKind.ADMIN_LOCKED),
-            new MenuEntrySpec("participation", "17", "参战队列", "BOARDING", MetalTone.BRASS, EntryWidgetKind.PARTICIPATION_STATE)
+            new MenuEntrySpec("participation", "17", "参战队列", "BOARDING", MetalTone.BRASS, EntryWidgetKind.PARTICIPATION_STATE),
+            new MenuEntrySpec("chronicle", "18", "启示录编年史", "CHRONICLE", MetalTone.BRASS, EntryWidgetKind.STANDARD)
     );
 
     private LobbyMenuRegistry() {

@@ -9,6 +9,15 @@ uniform float DistortionScale;
 uniform vec3 AccentColor;
 uniform vec4 KnightWeights;
 uniform float SealCount;
+uniform float ActMode;
+uniform vec2 ActTwoWeights;
+uniform vec3 TrumpetColor;
+uniform float TrumpetStrength;
+uniform float OmenBalance;
+uniform float SanctuaryInside;
+uniform float DimAmount;
+uniform float SilenceAmount;
+uniform float CrackAmount;
 uniform float Time;
 
 in vec2 texCoord;
@@ -140,5 +149,18 @@ void main() {
         color += rimTint * rim * (0.06 + 0.09 * ambNorm);
     }
 
+    if (ActMode == 1.0) {
+        float border = smoothstep(0.74, 1.0, 2.0 * max(abs(uv.x - 0.5), abs(uv.y - 0.5)));
+        float sector = smoothstep(0.47, 0.53, uv.x);
+        vec3 dye = mix(vec3(244, 200, 96), vec3(200, 30, 50), sector) / 255.0;
+        float weight = mix(ActTwoWeights.x, ActTwoWeights.y, sector);
+        color = base.rgb + (1.0 - base.rgb) * dye * border * weight;
+        color = mix(color, TrumpetColor, TrumpetStrength * border * (1.0 - SanctuaryInside));
+        color *= 1.0 - DimAmount * (0.30 + 0.15 * border) * (1.0 - SanctuaryInside);
+        color += OmenBalance * 0.0001 * border * vec3(1.0, 0.5, 0.0);
+    } else if (ActMode == 2.0) {
+        color = mix(base.rgb, vec3(dot(base.rgb, vec3(0.2126, 0.7152, 0.0722))), SilenceAmount);
+        color *= 1.0 - CrackAmount * rim;
+    }
     fragColor = vec4(clamp(color, 0.0, 1.0), 1.0);
 }

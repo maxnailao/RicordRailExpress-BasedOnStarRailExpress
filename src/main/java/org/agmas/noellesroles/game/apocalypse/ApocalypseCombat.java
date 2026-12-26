@@ -313,6 +313,7 @@ public final class ApocalypseCombat {
 
     List<Line> status(ServerPlayer player, Knight knight, Progress p, Round round) {
         return switch (knight) {
+            case SOUL, JUDGEMENT -> List.of();
             case WHITE -> List.of(line("white.status", LineState.INFO, 0, 0,
                     marks.values().stream().filter(mark -> mark.owner.equals(player.getUUID())).count(),
                     mists.stream().filter(mist -> mist.owner.equals(player.getUUID())).count()));

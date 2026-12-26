@@ -196,7 +196,7 @@ final class ApocalypseCinematic {
         pose.popPose();
     }
 
-    private static void drawLabel(GuiGraphics graphics, Font font, Component text, float x, float y,
+    static void drawLabel(GuiGraphics graphics, Font font, Component text, float x, float y,
             float scale, float maxWidth, int color) {
         if ((color >>> 24) < 8) return;
         float fitted = Math.min(scale, maxWidth / Math.max(1, font.width(text)));
@@ -227,7 +227,7 @@ final class ApocalypseCinematic {
         }
     }
 
-    private static void diamond(GuiGraphics graphics, float x, float y, float size, float rotation, int color) {
+    static void diamond(GuiGraphics graphics, float x, float y, float size, float rotation, int color) {
         var pose = graphics.pose();
         pose.pushPose();
         pose.translate(x, y, 0F);
@@ -237,7 +237,7 @@ final class ApocalypseCinematic {
         pose.popPose();
     }
 
-    private static void line(GuiGraphics graphics, float x1, float y1, float x2, float y2, int width, int color) {
+    static void line(GuiGraphics graphics, float x1, float y1, float x2, float y2, int width, int color) {
         var pose = graphics.pose();
         pose.pushPose();
         pose.translate(x1, y1, 0F);
@@ -247,7 +247,7 @@ final class ApocalypseCinematic {
         pose.popPose();
     }
 
-    private static int tint(int rgb, float opacity) {
+    static int tint(int rgb, float opacity) {
         return (Math.round(unit(opacity) * 255F) << 24) | (rgb & 0xFFFFFF);
     }
 
