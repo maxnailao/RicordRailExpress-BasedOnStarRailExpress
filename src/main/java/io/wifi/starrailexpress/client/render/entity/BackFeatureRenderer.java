@@ -116,6 +116,7 @@ public class BackFeatureRenderer extends RenderLayer<AbstractClientPlayer, Playe
     ) {
         PlayerModel<AbstractClientPlayer> parent = this.getParentModel();
         VertexConsumer vc = bufferSource.getBuffer(RenderType.entityCutoutNoCull(CatMaidOutfitModel.TEXTURE));
+        boolean slimArms = player.getSkin().model() == PlayerSkin.Model.SLIM;
 
         CatMaidOutfitModel.renderAnimated(
                 poseStack,
@@ -126,7 +127,8 @@ public class BackFeatureRenderer extends RenderLayer<AbstractClientPlayer, Playe
                 limbSwing,
                 limbSwingAmount,
                 ageInTicks,
-                player.getId() * 1.37f
+                player.getId() * 1.37f,
+                slimArms
         );
     }
 
