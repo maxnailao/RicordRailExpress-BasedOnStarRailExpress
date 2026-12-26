@@ -35,8 +35,10 @@ public record MailClaimC2SPayload(UUID mailId) implements CustomPacketPayload {
         @Override
         public void receive(@NotNull MailClaimC2SPayload payload,
                             ServerPlayNetworking.@NotNull Context context) {
-            MailboxComponent mailbox = MailboxComponent.KEY.get(context.player());
-            mailbox.claimMail(payload.mailId());
+            context.server().execute(() -> {
+                MailboxComponent mailbox = MailboxComponent.KEY.get(context.player());
+                mailbox.claimMail(payload.mailId());
+            });
         }
     }
 }

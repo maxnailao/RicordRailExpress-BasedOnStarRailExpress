@@ -135,7 +135,7 @@ public final class BattlePassClientCache {
         return lastDossierReveal;
     }
 
-    private static AssetCatalog parseCatalog(String json) {
+    public static AssetCatalog parseCatalog(String json) {
         if (json == null || json.isBlank()) return AssetCatalog.empty();
         try {
             JsonObject root = JsonParser.parseString(json).getAsJsonObject();

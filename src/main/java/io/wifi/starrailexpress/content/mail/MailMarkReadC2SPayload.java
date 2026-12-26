@@ -35,8 +35,11 @@ public record MailMarkReadC2SPayload(UUID mailId) implements CustomPacketPayload
         @Override
         public void receive(@NotNull MailMarkReadC2SPayload payload,
                             ServerPlayNetworking.@NotNull Context context) {
-            MailboxComponent mailbox = MailboxComponent.KEY.get(context.player());
-            mailbox.markRead(payload.mailId());
+            context.server().execute(() -> {
+                MailboxComponent mailbox = MailboxComponent.KEY.get(context.player());
+                mailbox.markRead(payload.mailId());
+                mailbox.sync();
+            });
         }
     }
 }

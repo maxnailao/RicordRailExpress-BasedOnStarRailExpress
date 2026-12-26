@@ -1,5 +1,8 @@
 package io.wifi.starrailexpress.content.mail;
 
+import io.wifi.starrailexpress.battlepass.PassReward;
+import io.wifi.starrailexpress.battlepass.client.BattlePassClientCache;
+import io.wifi.starrailexpress.battlepass.client.PassRewardIconRenderer;
 import io.wifi.starrailexpress.client.ui.SRETheme;
 import io.wifi.starrailexpress.client.ui.UiSurface;
 import io.wifi.starrailexpress.network.NetworkHandler;
@@ -67,6 +70,7 @@ public class MailboxScreen extends Screen {
     private List<Mail> cachedMails = new ArrayList<>();
     private int selectedIdx = -1;
     private int page = 0;
+    private int lastMailFingerprint = 0;
 
     // ── 布局缓存 ─────────────────────────────────────────────────────────────
     private int panelX, panelY, panelW, panelH;
@@ -139,9 +143,20 @@ public class MailboxScreen extends Screen {
         clearWidgets();
         computeLayout();
         refreshMails();
+        lastMailFingerprint = computeMailFingerprint();
         clampSelectionAndPage();
         initButtons();
         transition.beginCrtOnce(minecraft);
+    }
+
+    private int computeMailFingerprint() {
+        int h = 1;
+        for (Mail m : mailbox.getMails()) {
+            h = 31 * h + m.id.hashCode();
+            h = 31 * h + (m.read ? 1 : 0);
+            h = 31 * h + (m.claimed ? 2 : 0);
+        }
+        return h;
     }
 
     private void refreshMails() {
@@ -177,7 +192,14 @@ public class MailboxScreen extends Screen {
         int btnH = 20;
         int btnY = fy + (FOOTER_H - btnH) / 2;
 
-        // 右上角：X 关闭邮箱并返回菜单
+        // 右上角：OP 专属「发件管理」直达零代码发件台 + X 关闭邮箱并返回菜单
+        boolean isOp = minecraft != null && minecraft.player != null && minecraft.player.hasPermissions(2);
+        if (isOp) {
+            addRenderableWidget(ModernButton.builder(Component.literal("发件管理"), btn -> MailAdminClientCache.requestOpen())
+                    .accentBar(ModernButton.AccentSide.TOP)
+                    .bounds(this.width - 102, 6, 68, 18)
+                    .accentColor(0xFF7CAEE8).build());
+        }
         addRenderableWidget(ModernButton.builder(Component.literal("X"), btn -> transition.startReturn(
                         () -> minecraft.execute(() -> minecraft.setScreen(parent != null ? parent : new MenuHubScreen()))))
                         .accentBar(ModernButton.AccentSide.TOP)
@@ -238,10 +260,7 @@ public class MailboxScreen extends Screen {
                 addRenderableWidget(
                         ModernButton.builder(Component.translatable("gui.sre.mailbox.claim"), btn -> {
                             NetworkHandler.sendToServer(new MailClaimC2SPayload(sel.id));
-                            sel.claimed = true;
-                            sel.read    = true;
                             showFeedback(Component.translatable("gui.sre.mailbox.feedback_claimed").getString(), ACCENT_GREEN);
-                            init();
                         }).accentBar(ModernButton.AccentSide.TOP)
                                 .bounds(rbx, btnY, 80, btnH)
                                 .accentColor(ACCENT_GOLD).build());
@@ -276,6 +295,14 @@ public class MailboxScreen extends Screen {
         if (openTick   < OPEN_TICKS)   openTick++;
         if (selectTick < SELECT_TICKS)  selectTick++;
         if (claimFeedbackTimer > 0)     claimFeedbackTimer--;
+
+        int fp = computeMailFingerprint();
+        if (fp != lastMailFingerprint) {
+            lastMailFingerprint = fp;
+            refreshMails();
+            clampSelectionAndPage();
+            initButtons();
+        }
     }
 
     // =========================================================================
@@ -492,9 +519,10 @@ public class MailboxScreen extends Screen {
         g.fill(rx + 6, cy + 18, rx + rw - 6, cy + 19, withAlpha(DIVIDER_COLOR, ease));
 
         // 正文（自动换行）
+        boolean hasRewardArea = sel.hasRewards();
         int maxTW  = rw - 18;
         int lineY  = cy + 24;
-        int maxBodyY = cy + ch - (sel.attachments.isEmpty() ? 8 : 72);
+        int maxBodyY = cy + ch - (hasRewardArea ? 82 : 8);
         for (String line : wrapText(sel.content, maxTW)) {
             if (lineY + 10 > maxBodyY) {
                 g.drawString(font, "\u2026", rx + 8, lineY, withAlpha(TEXT_DIM, ease));
@@ -504,37 +532,78 @@ public class MailboxScreen extends Screen {
             lineY += 11;
         }
 
-        // 附件区（曜石黄铜卡槽 + 滴蜡火漆印记）
-        if (!sel.attachments.isEmpty()) {
-            int attachY = cy + ch - 72;
+        // 附件区（统一展示结构化奖励 PassReward + 背包 ItemStack + 历史指令礼，带真实图标与悬停提示）
+        if (hasRewardArea) {
+            int attachY = cy + ch - 82;
             UiSurface.brassRailDivider(g, rx + 8, attachY, rw - 16, ACCENT_GOLD, ease * 0.85F);
             UiSurface.sectionTitle(g, font, rx + 8, attachY + 5, rw - 16,
                     Component.translatable("gui.sre.mailbox.attachments"), ACCENT_GOLD);
 
-            int itemX = rx + 10, itemY = attachY + 20;
-            int maxItems = Math.min(sel.attachments.size(), 12);
-            for (int i = 0; i < maxItems; i++) {
-                ItemStack stack = sel.attachments.get(i);
-                int ix = itemX + (i % 10) * 24;
-                int iy = itemY + (i / 10) * 24;
-                boolean itemHov = mx >= ix && mx < ix + 20 && my >= iy && my < iy + 20;
-                UiSurface.card(g, ix, iy, 20, 20, SRETheme.OBSIDIAN_DEEP,
+            int itemX = rx + 10, itemY = attachY + 21;
+            int slotStep = 26;
+            int cols = Math.max(1, (rw - 76) / slotStep);
+            int maxSlots = cols * 2;
+            int slotIdx = 0;
+
+            BattlePassClientCache.AssetCatalog catalog = BattlePassClientCache.lastAdminSnapshot() != null
+                    ? BattlePassClientCache.lastAdminSnapshot().catalog()
+                    : (MailAdminClientCache.lastSnapshot() != null ? MailAdminClientCache.lastSnapshot().catalog() : null);
+
+            // 1) 结构化奖励（职业卡、金币、曜金券、皮肤、箱子、钥匙、贴纸、音乐盒、称号、碎片等）
+            for (PassReward rwReward : sel.rewards) {
+                if (slotIdx >= maxSlots) break;
+                int ix = itemX + (slotIdx % cols) * slotStep;
+                int iy = itemY + (slotIdx / cols) * slotStep;
+                boolean hov = mx >= ix && mx < ix + 22 && my >= iy && my < iy + 22;
+                int qAccent = PassRewardIconRenderer.qualityAccent(rwReward);
+                UiSurface.card(g, ix, iy, 22, 22, SRETheme.OBSIDIAN_DEEP,
+                        hov ? 0xFFFFE599 : qAccent, UiSurface.RADIUS_CHIP);
+                PassRewardIconRenderer.drawIcon(g, font, rwReward, ix + 1, iy + 1, 20, true);
+                if (hov) {
+                    g.renderTooltip(font, Component.literal(PassRewardIconRenderer.friendlyName(rwReward, catalog)), mx, my);
+                }
+                slotIdx++;
+            }
+
+            // 2) 实体背包 ItemStack 附件
+            for (ItemStack stack : sel.attachments) {
+                if (slotIdx >= maxSlots) break;
+                int ix = itemX + (slotIdx % cols) * slotStep;
+                int iy = itemY + (slotIdx / cols) * slotStep;
+                boolean itemHov = mx >= ix && mx < ix + 22 && my >= iy && my < iy + 22;
+                UiSurface.card(g, ix, iy, 22, 22, SRETheme.OBSIDIAN_DEEP,
                         itemHov ? SRETheme.GILT : SRETheme.BORDER, UiSurface.RADIUS_CHIP);
-                g.renderItem(stack, ix + 2, iy + 2);
-                g.renderItemDecorations(font, stack, ix + 2, iy + 2);
+                g.renderItem(stack, ix + 3, iy + 3);
+                g.renderItemDecorations(font, stack, ix + 3, iy + 3);
                 if (itemHov) {
                     g.renderTooltip(font, stack, mx, my);
                 }
+                slotIdx++;
             }
-            if (sel.attachments.size() > 12) {
-                g.drawString(font, "+" + (sel.attachments.size() - 12),
-                        itemX + 10 * 24, itemY + 6, withAlpha(TEXT_GRAY, ease));
+
+            // 3) 仅有历史指令（如旧邮件或通行证跨季补发包）
+            if (sel.rewards.isEmpty() && sel.attachments.isEmpty() && !sel.claimCommands.isEmpty()) {
+                int ix = itemX;
+                int iy = itemY;
+                boolean hov = mx >= ix && mx < ix + 140 && my >= iy && my < iy + 22;
+                UiSurface.card(g, ix, iy, 140, 22, SRETheme.OBSIDIAN_DEEP,
+                        hov ? 0xFFFFE599 : ACCENT_GOLD, UiSurface.RADIUS_CHIP);
+                g.drawString(font, "系统结算礼包 x" + sel.claimCommands.size(), ix + 8, iy + 7, TEXT_WHITE, false);
+                if (hov) {
+                    g.renderTooltip(font, Component.literal("点击下方「领取」按钮即可自动入账"), mx, my);
+                }
+            }
+
+            int totalItems = sel.rewards.size() + sel.attachments.size();
+            if (totalItems > maxSlots) {
+                g.drawString(font, "+" + (totalItems - maxSlots),
+                        itemX + cols * slotStep, itemY + 6, withAlpha(TEXT_GRAY, ease));
             }
             if (rw >= 160) {
                 UiSurface.SealStyle sealStyle = sel.claimed ? UiSurface.SealStyle.SILVER
                         : (sel.isExpired() ? UiSurface.SealStyle.SILVER : UiSurface.SealStyle.CRIMSON);
                 String sealLabel = sel.claimed ? "已签收" : (sel.isExpired() ? "过期" : "附件");
-                UiSurface.drawWaxSeal(g, font, rx + rw - 28, attachY + 34, 34, sealLabel, sealStyle, 1.0F, ease * 0.88F);
+                UiSurface.drawWaxSeal(g, font, rx + rw - 28, attachY + 42, 34, sealLabel, sealStyle, 1.0F, ease * 0.88F);
             }
         }
     }

@@ -33,8 +33,10 @@ public record MailClaimAllC2SPayload() implements CustomPacketPayload {
         @Override
         public void receive(@NotNull MailClaimAllC2SPayload payload,
                             ServerPlayNetworking.@NotNull Context context) {
-            MailboxComponent mailbox = MailboxComponent.KEY.get(context.player());
-            mailbox.claimAll();
+            context.server().execute(() -> {
+                MailboxComponent mailbox = MailboxComponent.KEY.get(context.player());
+                mailbox.claimAll();
+            });
         }
     }
 }

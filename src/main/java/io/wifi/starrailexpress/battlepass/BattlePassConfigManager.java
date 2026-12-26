@@ -281,7 +281,7 @@ public final class BattlePassConfigManager {
                 feedback == null ? "" : feedback, error));
     }
 
-    private static String buildAssetCatalogJson(MinecraftServer server) {
+    public static String buildAssetCatalogJson(MinecraftServer server) {
         JsonObject root = new JsonObject();
         JsonArray boxes = new JsonArray();
         JsonObject boxNames = new JsonObject();
