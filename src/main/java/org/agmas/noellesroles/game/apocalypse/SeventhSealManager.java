@@ -1,7 +1,6 @@
 package org.agmas.noellesroles.game.apocalypse;
 
 import io.wifi.starrailexpress.cca.*;
-import io.wifi.starrailexpress.content.title.SpecialTitles;
 import io.wifi.starrailexpress.event.*;
 import io.wifi.starrailexpress.game.GameUtils;
 import io.wifi.starrailexpress.game.GameUtils.WinStatus;
@@ -23,6 +22,7 @@ import org.agmas.noellesroles.Noellesroles;
 import org.agmas.noellesroles.game.apocalypse.ApocalypseChronicleSavedData.Era;
 import org.agmas.noellesroles.game.apocalypse.SeventhSealStateS2CPacket.*;
 import org.agmas.noellesroles.game.moment.MomentManager;
+import org.agmas.noellesroles.game.moment.MomentType;
 import org.agmas.noellesroles.game.roles.neutral.pelican.PelicanManager;
 import org.agmas.noellesroles.game.roles.neutral.roulette_devil.RouletteDevilSessions;
 import org.agmas.noellesroles.utils.ReplayEventLog;
@@ -98,7 +98,6 @@ public final class SeventhSealManager {
             }
         });
         ServerPlayConnectionEvents.JOIN.register((handler, sender, server) -> {
-            ApocalypseChronicleSavedData.get(handler.player.serverLevel()).deliver(handler.player);
             sync(handler.player);
         });
         ServerEntityWorldChangeEvents.AFTER_PLAYER_CHANGE_WORLD.register((p, from, to) -> sync(p));
@@ -159,13 +158,9 @@ public final class SeventhSealManager {
             if (game.phase == Phase.BUFFER && ending) game.open();
             return game.locked();
         }
-        if (!ending || proposed == WinStatus.CUSTOM || !ApocalypseChronicleSavedData.get(level).seventhSealReady())
-            return false;
-        var round = currentRound(level);
-        boolean timeout = proposed == WinStatus.TIME;
-        if ((round != null && round.sixthSealWaitMatchEnd) || (timeout && hasLivingBloodJudge(level)))
-            return loosenFromJudgeDefeat(level, timeout ? "timeout" : "match_end");
-        return false;
+        return proposed == WinStatus.TIME && hasLivingBloodJudge(level)
+                && ApocalypseChronicleSavedData.get(level).seventhSealReady()
+                && loosenFromJudgeDefeat(level, "timeout");
     }
 
     static boolean loosenFromJudgeDefeat(ServerLevel level, String reason) {
@@ -183,7 +178,7 @@ public final class SeventhSealManager {
         if (game.resolved || game.phase != Phase.CLEAR) return false;
         var data = ApocalypseChronicleSavedData.get(level);
         data.changeAct(level, ApocalypseChronicleSavedData.Act.ACT_3_SEVENTH_SEAL);
-        data.resumeSeventhSeal(level);
+        stopDuality(level);
         String key = "killed".equals(reason) ? "seventh.judge_fallen"
                 : "timeout".equals(reason) ? "seventh.judge_timeout" : "seventh.loosen";
         level.getServer().getPlayerList().broadcastSystemMessage(message(key, seconds), false);
@@ -197,12 +192,11 @@ public final class SeventhSealManager {
         return true;
     }
 
-    static void recover(ServerLevel level) {
-        if (GAMES.containsKey(level)) return;
-        var game = new SeventhSealManager(level);
-        GAMES.put(level, game);
-        game.remaining = Math.max(1, ticks(config().seventhSealRecoverySeconds)
-                - (int) SREGameTimeComponent.KEY.get(level).getTicksFromGameStart());
+    private static void stopDuality(ServerLevel level) {
+        var round = currentRound(level);
+        if (round == null) return;
+        round.omen.stop(level);
+        MomentManager.end(level, MomentType.APOCALYPSE_DUALITY);
     }
 
     static boolean skip(ServerLevel level) {
@@ -234,7 +228,7 @@ public final class SeventhSealManager {
     }
 
     private void open() {
-        ApocalypseChronicleSavedData.get(level).resumeSeventhSeal(level);
+        stopDuality(level);
         var roles = SREGameWorldComponent.KEY.get(level).getRoles();
         each(p -> {
             if (!observers.contains(p.getUUID()) && roles.containsKey(p.getUUID()) && (!GameUtils.isPlayerEliminated(p) || PelicanManager.isStashed(p))) {
@@ -289,11 +283,15 @@ public final class SeventhSealManager {
         int r = sacrifices.size(), n = total();
         era = 2 * r > n ? Era.DAWN : Era.ASHES;
         var bolts = new ArrayList<Vec3>();
+        var sacrificeNames = new ArrayList<String>();
         if (era == Era.ASHES) {
             for (var id : sacrifices) {
                 var p = findPlayer(level, id);
-                if (p != null) bolts.add(p.position());
-                else if (simVotes.containsKey(id) && !level.players().isEmpty()) {
+                if (p != null) {
+                    bolts.add(p.position());
+                    sacrificeNames.add(p.getScoreboardName());
+                } else if (simVotes.containsKey(id) && !level.players().isEmpty()) {
+                    sacrificeNames.add("旅人 #" + (bolts.size() + 1));
                     var anchor = level.players().getFirst();
                     double a = Math.toRadians(anchor.getYRot() + level.random.nextDouble() * 100 - 50);
                     double distance = 4 + level.random.nextDouble() * 5;
@@ -301,7 +299,7 @@ public final class SeventhSealManager {
                 }
             }
         }
-        var packet = new SeventhSealRevealS2CPacket(stones, r, n, threshold(), era, bolts);
+        var packet = new SeventhSealRevealS2CPacket(stones, r, n, threshold(), era, bolts, sacrificeNames);
         enter(Phase.REVEAL, 60);
         each(p -> send(p, packet));
         log("reveal", r, n);
@@ -319,7 +317,7 @@ public final class SeventhSealManager {
             }
             return;
         }
-        if (phase == Phase.CLEAR && SREGameTimeComponent.KEY.get(level).isTimeFrozen()) return;
+        if (phase == Phase.CLEAR) return;
         elapsed++;
         if (phase == Phase.SILENCE && elapsed == 12) MomentManager.silence(level, true);
         if (phase == Phase.ASHES) {
@@ -331,13 +329,13 @@ public final class SeventhSealManager {
         }
         if (--remaining > 0) return;
         switch (phase) {
-            case CLEAR, BUFFER -> open();
+            case BUFFER -> open();
             case SILENCE -> reveal();
             case REVEAL -> {
                 if (era == Era.DAWN) enter(Phase.DAWN, 190);
                 else {
                     announce(sacrifices.isEmpty() ? "none" : "closed", sacrifices.size(), total());
-                    enter(Phase.ASHES, sacrifices.isEmpty() ? 12 : Math.max(70, 14 + sacrifices.size() * 12 / 5));
+                    enter(Phase.ASHES, Math.max(70, 14 + sacrifices.size() * 12 / 5));
                 }
             }
             case DAWN -> {
@@ -429,49 +427,19 @@ public final class SeventhSealManager {
             return false;
         }
         boolean dawn = game.era == Era.DAWN;
-        if (config().seventhSealTitlesEnabled) {
-            rewardCarriers(data, game.era);
-            for (var id : game.votes.keySet()) {
-                if (dawn || game.votes.get(id) != Choice.REVEAL)
-                    data.reward(id, (dawn ? SpecialTitles.DAWN : SpecialTitles.SURVIVOR).id());
-            }
-        }
         var key = dawn ? "cycle_dawn" : "cycle_ashes";
         game.announce(key, data.cycleNumber());
         log(key, data.cycleNumber());
         data.finishCycle(level, game.era, true);
-        deliverAndSave(level, data);
+        level.getServer().overworld().getDataStorage().save();
         return true;
     }
 
     static void finishJudgeVictory(ServerLevel level, ApocalypseChronicleSavedData data, UUID winner) {
-        if (config().seventhSealTitlesEnabled) {
-            rewardCarriers(data, Era.ASHES);
-            data.reward(winner, SpecialTitles.ASHES.id());
-        }
         level.getServer().getPlayerList().broadcastSystemMessage(
                 message("seventh.judge_ashes_cycle", data.cycleNumber()).withColor(0xFF7048), false);
         log("judge_ashes_cycle", data.cycleNumber());
         data.finishCycle(level, Era.ASHES, true);
-        deliverAndSave(level, data);
-    }
-
-    private static void rewardCarriers(ApocalypseChronicleSavedData data, Era era) {
-        for (var seal : Knight.values()) {
-            var record = data.inscription(seal);
-            if (record != null && !record.carrierUuid().equals(new UUID(0, 0)))
-                data.reward(record.carrierUuid(), (era == Era.DAWN ? SpecialTitles.DAWN : SpecialTitles.ASHES).id());
-        }
-    }
-
-    private static void deliverAndSave(ServerLevel level, ApocalypseChronicleSavedData data) {
-        for (var p : level.getServer().getPlayerList().getPlayers()) {
-            try {
-                data.deliver(p);
-            } catch (RuntimeException | LinkageError error) {
-                Noellesroles.LOGGER.warn("Seventh seal award deferred for {}", p.getUUID(), error);
-            }
-        }
         level.getServer().overworld().getDataStorage().save();
     }
 

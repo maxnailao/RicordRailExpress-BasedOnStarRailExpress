@@ -10,6 +10,11 @@ import net.minecraft.core.particles.ParticleOptions;
 import net.minecraft.core.particles.ParticleTypes;
 import net.minecraft.util.Mth;
 import net.minecraft.world.entity.Entity;
+import net.minecraft.world.entity.HumanoidArm;
+import net.minecraft.world.entity.player.Player;
+import io.wifi.starrailexpress.util.MatrixParticleManager;
+import org.agmas.noellesroles.game.apocalypse.ApocalypseItems;
+import org.agmas.noellesroles.gunfx.GunTracers;
 import net.minecraft.world.phys.Vec3;
 import org.agmas.noellesroles.Noellesroles;
 import org.agmas.noellesroles.client.MomentMusicClient;
@@ -272,6 +277,7 @@ final class ApocalypseParticles {
             case AWAKENING -> {
                 if (!DualityHud.previewing()) track(level,auras,id,90,knight);
                 animations.add(AnimatedFx.awakening(pos,knight,40));
+                ApocalypseRifts.awaken(level, pos, knight, angle);
                 impactNear(pos,26,2.8f,24);
             }
             case WAVE -> {
@@ -293,21 +299,30 @@ final class ApocalypseParticles {
         Vec3 end = start.add(p[0],p[1],p[2]);
         Entity shooter = shooterId >= 0 ? level.getEntity(shooterId) : null;
         Vec3 muzzle = start;
-        if (shooter != null) {
+        if (shooter instanceof Player player) {
             float partial = mc.getTimer().getGameTimeDeltaPartialTick(false);
-            Vec3 eye = shooter.getEyePosition(partial);
-            Vec3 view = end.subtract(eye).normalize();
+            Vec3 eye = player.getEyePosition(partial);
+            Vec3 view = end.subtract(start).normalize();
             Vec3 side = view.cross(new Vec3(0,1,0)).normalize();
-            if (side.lengthSqr()<.001) side = Vec3.directionFromRotation(0,shooter.getYRot()+90);
+            if (side.lengthSqr()<.001) side = Vec3.directionFromRotation(0,player.getYRot()+90);
             Vec3 camUp = side.cross(view).normalize();
-            muzzle = shooter == mc.player && mc.options.getCameraType().isFirstPerson()
-                    ? eye.add(view.scale(.58)).add(side.scale(.22)).add(camUp.scale(-.17))
-                    : shooter.getPosition(partial).add(0,shooter.getBbHeight()*.78,0).add(side.scale(.32)).add(view.scale(.55));
+            boolean rightHand = player.getMainArm() == HumanoidArm.RIGHT;
+            if (!player.getMainHandItem().is(ApocalypseItems.JUDGEMENT_REVOLVER)
+                    && player.getOffhandItem().is(ApocalypseItems.JUDGEMENT_REVOLVER)) rightHand = !rightHand;
+            int handSign = rightHand ? 1 : -1;
+            if (player == mc.player && mc.options.getCameraType().isFirstPerson()) {
+                muzzle = eye.add(view.scale(.68)).add(side.scale(.31 * handSign)).add(camUp.scale(-.21));
+            } else {
+                Vec3 captured = MatrixParticleManager.muzzlePosForPlayer$peek(player);
+                muzzle = captured != null && captured.distanceToSqr(player.position()) < 6.25
+                        ? captured.add(view.scale(.28))
+                        : player.getPosition(partial).add(0,player.getBbHeight()*.78,0)
+                                .add(side.scale(.32 * handSign)).add(view.scale(.55));
+            }
         }
         Vec3 ray = end.subtract(muzzle);
         ApocalypseSounds.play("tracer",muzzle);
-        if (shooter == mc.player) ApocalypseClient.triggerImpactShake(.85f,6);
-        else impactNear(muzzle,18,.48f,6);
+        if (shooter != mc.player) impactNear(muzzle,18,.48f,6);
         ApocalypseWorldRenderer.add(level,Kind.TRACER,muzzle,17,5,0,shooterId,ray);
         if (hitType==1 || pierced) {
             ApocalypseSounds.play("pierce",end);
@@ -317,13 +332,22 @@ final class ApocalypseParticles {
             if (shooter==mc.player) ApocalypseClient.triggerImpactShake(2.2f,11);
             else impactNear(end,18,2.2f,11);
         }
-        if (hitType==0) {
-            Vec3 step = ray.normalize().scale(.48);
+        if (hitType==0 || hitType==4) {
+            Vec3 step = end.subtract(start).normalize().scale(.28);
             var hit = surface(level,end.subtract(step),end.add(step));
             if (hit.getType()!=net.minecraft.world.phys.HitResult.Type.BLOCK) return;
             Vec3 normal = Vec3.atLowerCornerOf(hit.getDirection().getNormal());
             end = hit.getLocation().add(normal.scale(.012));
-            ApocalypseWorldRenderer.scorch(level,end,normal);
+            var state = level.getBlockState(hit.getBlockPos());
+            boolean glass = hitType == 4 || GunTracers.isGlassLike(state);
+            ApocalypseWorldRenderer.scorch(level,end,normal,glass);
+            if (glass) {
+                hitType = 4;
+                var shard = new net.minecraft.core.particles.BlockParticleOption(ParticleTypes.BLOCK, state);
+                for (int i=0; i<9; i++)
+                    spawn(level, shard, end, level.random.nextGaussian()*.09, level.random.nextDouble()*.16,
+                            level.random.nextGaussian()*.09);
+            }
         } else if (hitType==3) {
             var floor = surface(level,end.add(0,.1,0),end.add(0,-2.4,0));
             Vec3 ground = floor.getType()==net.minecraft.world.phys.HitResult.Type.BLOCK
@@ -357,7 +381,7 @@ final class ApocalypseParticles {
         });
     }
 
-    private static ParticleOptions dust(int rgb) {
+    static ParticleOptions dust(int rgb) {
         return new DustParticleOptions(new Vector3f((rgb>>16&255)/255f,(rgb>>8&255)/255f,(rgb&255)/255f),.83f);
     }
 
@@ -706,7 +730,7 @@ final class ApocalypseParticles {
         }
     }
 
-    private static void spawn(ClientLevel level, ParticleOptions particle, Vec3 pos, double dx, double dy, double dz) {
+    static void spawn(ClientLevel level, ParticleOptions particle, Vec3 pos, double dx, double dy, double dz) {
         if (DualityHud.previewing()) {
             var fx = Minecraft.getInstance().particleEngine.createParticle(particle, pos.x, pos.y, pos.z, dx, dy, dz);
             if (fx != null) previewParticles.add(fx);

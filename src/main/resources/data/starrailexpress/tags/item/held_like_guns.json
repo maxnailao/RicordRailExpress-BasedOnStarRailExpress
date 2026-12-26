@@ -1,6 +1,7 @@
 {
   "replace": false,
   "values": [
+    "noellesroles:judgement_revolver",
     "#starrailexpress:guns"
   ]
 }

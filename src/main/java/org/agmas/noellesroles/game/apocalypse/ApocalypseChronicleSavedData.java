@@ -28,7 +28,6 @@ public final class ApocalypseChronicleSavedData extends SavedData {
     private int roundIndex;
     private int actAwakeningCount;
     private boolean pendingActTransition;
-    private boolean pendingSeventhSeal;
     private final Map<Knight, InscriptionRecord> inscribedSeals = new EnumMap<>(Knight.class);
     private final List<CycleRecord> history = new ArrayList<>();
 
@@ -41,7 +40,6 @@ public final class ApocalypseChronicleSavedData extends SavedData {
     public Act currentAct() { return currentAct; }
     public int actAwakeningCount() { return actAwakeningCount; }
     public boolean pendingActTransition() { return pendingActTransition; }
-    public boolean pendingSeventhSeal() { return pendingSeventhSeal; }
     public List<CycleRecord> history() { return Collections.unmodifiableList(history); }
     public InscriptionRecord inscription(Knight seal) { return inscribedSeals.get(seal); }
     public int count(Act act) {
@@ -50,13 +48,12 @@ public final class ApocalypseChronicleSavedData extends SavedData {
 
     void beginRound(ServerLevel level) {
         if (pendingActTransition && currentAct == ACT_1_HORSEMEN) changeActSilent(level, ACT_2_DUALITY);
-        if (seventhSealReady()) ApocalypseManager.onRoundStartSixSeals(level);
-        else if (pendingSeventhSeal && currentAct == ACT_3_SEVENTH_SEAL
-                && io.wifi.starrailexpress.cca.SREGameWorldComponent.KEY.get(level).getGameMode()
-                        instanceof io.wifi.starrailexpress.game.modes.SREMurderGameMode)
-            SeventhSealManager.recover(level);
         roundIndex++;
         setDirty();
+        if (currentAct == ACT_3_SEVENTH_SEAL) {
+            interruptSeventhSeal(level);
+            return;
+        }
         if (currentAct == ACT_2_DUALITY) {
             level.getServer().getPlayerList().broadcastSystemMessage(
                     message("chronicle.start", count(currentAct)).withColor(0x8C93A3), false);
@@ -101,17 +98,6 @@ public final class ApocalypseChronicleSavedData extends SavedData {
         sync(level);
     }
 
-    void setPendingSeventhSeal(ServerLevel level, boolean pending) {
-        if (pending && currentAct != ACT_3_SEVENTH_SEAL) {
-            currentAct = ACT_3_SEVENTH_SEAL;
-            actAwakeningCount = 0;
-            pendingActTransition = false;
-            ApocalypseManager.onActChanged(level);
-        }
-        pendingSeventhSeal = pending;
-        sync(level);
-    }
-
     void addSimulatedHistory(ServerLevel level, Era era) {
         var sample = inscribedSeals.isEmpty() ? Map.<Knight, InscriptionRecord>of() : Map.copyOf(inscribedSeals);
         history.addFirst(new CycleRecord(Math.max(1, history.size() + 1), era, sample, System.currentTimeMillis()));
@@ -150,13 +136,7 @@ public final class ApocalypseChronicleSavedData extends SavedData {
 
     public void interruptSeventhSeal(ServerLevel level) {
         if (currentAct != ACT_3_SEVENTH_SEAL) return;
-        pendingSeventhSeal = true;
-        sync(level);
-    }
-
-    public void resumeSeventhSeal(ServerLevel level) {
-        pendingSeventhSeal = false;
-        sync(level);
+        changeActSilent(level, ACT_2_DUALITY);
     }
 
     void changeAct(ServerLevel level, Act next) {
@@ -174,28 +154,9 @@ public final class ApocalypseChronicleSavedData extends SavedData {
         if (currentAct == ACT_3_SEVENTH_SEAL && next != ACT_3_SEVENTH_SEAL) SeventhSealManager.clear(level);
         currentAct = next;
         actAwakeningCount = 0;
-        pendingActTransition = pendingSeventhSeal = false;
+        pendingActTransition = false;
         ApocalypseManager.onActChanged(level);
         sync(level);
-    }
-
-    private final Map<UUID, Set<String>> pendingTitles = new HashMap<>();
-
-    void reward(UUID id, String title) {
-        pendingTitles.computeIfAbsent(id, ignored -> new HashSet<>()).add(title);
-        setDirty();
-    }
-
-    void deliver(ServerPlayer player) {
-        var titles = pendingTitles.get(player.getUUID());
-        if (titles == null) return;
-        var component = io.wifi.starrailexpress.content.title.TitlePlayerComponent.KEY.get(player);
-        for (var id : titles) {
-            if (component.grant(id)) player.sendSystemMessage(message("seventh.reward",
-                    message("seventh.title." + id)));
-        }
-        pendingTitles.remove(player.getUUID());
-        setDirty();
     }
 
     public void finishCycle(ServerLevel level, Era era) {
@@ -227,7 +188,7 @@ public final class ApocalypseChronicleSavedData extends SavedData {
     private void restart(ServerLevel level) {
         currentAct = ACT_1_HORSEMEN;
         roundIndex = actAwakeningCount = 0;
-        pendingActTransition = pendingSeventhSeal = false;
+        pendingActTransition = false;
         inscribedSeals.clear();
         ApocalypseManager.onActChanged(level);
         sync(level);
@@ -294,12 +255,7 @@ public final class ApocalypseChronicleSavedData extends SavedData {
 
     @Override
     public CompoundTag save(CompoundTag tag, HolderLookup.Provider provider) {
-        // 仅磁盘快照携带崩服补开标记，在线同步不暴露待发奖励。
         encode(tag);
-        if (currentAct == ACT_3_SEVENTH_SEAL) tag.putBoolean("pendingSeventhSeal", true);
-        CompoundTag rewards = new CompoundTag();
-        pendingTitles.forEach((id, titles) -> rewards.putString(id.toString(), String.join(",", titles)));
-        tag.put("pendingTitles", rewards);
         return tag;
     }
 
@@ -309,7 +265,6 @@ public final class ApocalypseChronicleSavedData extends SavedData {
         tag.putInt("roundIndex", roundIndex);
         tag.putInt("actAwakeningCount", actAwakeningCount);
         tag.putBoolean("pendingActTransition", pendingActTransition);
-        tag.putBoolean("pendingSeventhSeal", pendingSeventhSeal);
         tag.put("inscribedSeals", writeSeals(inscribedSeals));
         ListTag list = new ListTag();
         for (var cycle : history) {
@@ -326,16 +281,11 @@ public final class ApocalypseChronicleSavedData extends SavedData {
 
     public static ApocalypseChronicleSavedData decode(CompoundTag tag) {
         var data = new ApocalypseChronicleSavedData();
-        var rewards = tag.getCompound("pendingTitles");
-        for (var id : rewards.getAllKeys()) {
-            data.pendingTitles.put(UUID.fromString(id), new HashSet<>(Arrays.asList(rewards.getString(id).split(","))));
-        }
         data.cycleNumber = Math.max(1, tag.getInt("cycleNumber"));
         data.currentAct = Act.valueOf(tag.getString("currentAct"));
         data.roundIndex = tag.getInt("roundIndex");
         data.actAwakeningCount = tag.getInt("actAwakeningCount");
         data.pendingActTransition = tag.getBoolean("pendingActTransition");
-        data.pendingSeventhSeal = tag.getBoolean("pendingSeventhSeal");
         data.inscribedSeals.putAll(readSeals(tag.getCompound("inscribedSeals")));
         var list = tag.getList("history", Tag.TAG_COMPOUND);
         for (int i = 0; i < Math.min(20, list.size()); i++) {

@@ -169,7 +169,6 @@ public final class ApocalypseManager {
         int startingCount;
         boolean judgeDirectVictory;
         UUID winningJudge;
-        boolean sixthSealWaitMatchEnd;
         long ticks;
         int initialDuration;
         int omenCount;
@@ -375,21 +374,12 @@ public final class ApocalypseManager {
     }
 
     static void onSixSealsCompleted(ServerLevel level) {
-        if (!running(level)) {
-            ApocalypseChronicleSavedData.get(level).interruptSeventhSeal(level);
-            return;
-        }
-        if (SeventhSealManager.isActiveOrResolved(level)) return;
+        if (!running(level) || SeventhSealManager.isActiveOrResolved(level)) return;
         if (hasLivingBloodJudge(level)) {
             broadcast(level, message("seventh.suppressed_by_judge").withColor(0xFF8C78), SoundEvents.BELL_RESONATE, 0.58F);
         } else {
-            round(level).sixthSealWaitMatchEnd = true;
-            broadcast(level, message("seventh.ready_on_end").withColor(0xFFE6A3), SoundEvents.BELL_RESONATE, 0.76F);
+            SeventhSealManager.buffer(level, config().seventhSealBufferSeconds);
         }
-    }
-
-    static void onRoundStartSixSeals(ServerLevel level) {
-        round(level).sixthSealWaitMatchEnd = true;
     }
 
     static void onActChanged(ServerLevel level) {

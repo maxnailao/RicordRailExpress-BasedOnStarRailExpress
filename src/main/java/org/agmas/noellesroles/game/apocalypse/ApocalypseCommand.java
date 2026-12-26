@@ -17,6 +17,7 @@ import org.agmas.noellesroles.game.apocalypse.ApocalypseChronicleSavedData.Era;
 import org.agmas.noellesroles.game.apocalypse.ApocalypseChronicleSyncPayload.Event;
 import org.agmas.noellesroles.utils.RoleUtils;
 
+import java.util.List;
 import java.util.Locale;
 import java.util.UUID;
 
@@ -77,10 +78,6 @@ final class ApocalypseCommand {
                         ApocalypseChronicleSyncPayload.effect(Event.OPEN_CHRONICLE).send(player);
                         return 1;
                     }))
-                    .then(literal("pending_seventh").then(argument("pending", BoolArgumentType.bool()).executes(c -> {
-                        data(c).setPendingSeventhSeal(c.getSource().getLevel(), flag(c, "pending"));
-                        return summary(c.getSource());
-                    })))
                     .then(literal("set_count").then(argument("count", integer(0, 99)).executes(c -> {
                         var level = c.getSource().getLevel();
                         var data = data(c);
@@ -110,6 +107,11 @@ final class ApocalypseCommand {
 
     private static LiteralArgumentBuilder<CommandSourceStack> previews() {
         var root = literal("preview");
+        var rift = literal("rift").executes(c -> preview(c, Event.DUALITY, "rift_soul", 0, 0));
+        for (String variant : List.of("soul", "judge", "1", "2", "3", "4")) {
+            rift.then(literal(variant).executes(c -> preview(c, Event.DUALITY, "rift_" + variant, 0, 0)));
+        }
+        root.then(rift);
         root.then(literal("loosen_judge").executes(c -> preview(c, Event.SEVENTH_LOOSEN, "loosen_judge", 10, 0)));
         for (Event e : new Event[]{Event.TRANSITION, Event.CYCLE, Event.CYCLE_DAWN, Event.CYCLE_ASHES,
                 Event.OMEN, Event.SEVENTH_LOOSEN, Event.STOP_PREVIEW, Event.BATTLE}) {
@@ -171,7 +173,12 @@ final class ApocalypseCommand {
                 .then(literal("buffer").executes(c -> buffer(c, config().seventhSealBufferSeconds))
                         .then(argument("seconds", integer(3, 60)).executes(c -> buffer(c, getInteger(c, "seconds")))))
                 .then(literal("skip").executes(c -> phase(c, SeventhSealManager.skip(c.getSource().getLevel()), "skip")))
-                .then(literal("stop").executes(c -> phase(c, SeventhSealManager.clear(c.getSource().getLevel()), "stop")))
+                .then(literal("stop").executes(c -> {
+                    var level = c.getSource().getLevel();
+                    boolean stopped = SeventhSealManager.clear(level);
+                    if (stopped) data(c).interruptSeventhSeal(level);
+                    return phase(c, stopped, "stop");
+                }))
                 .then(literal("observer").then(argument("player", EntityArgument.player()).executes(c ->
                         phase(c, SeventhSealManager.observer(target(c)), "observer", target(c).getName()))));
     }
@@ -341,8 +348,7 @@ final class ApocalypseCommand {
     private static int summary(CommandSourceStack source) {
         var data = ApocalypseChronicleSavedData.get(source.getLevel());
         var text = message("chronicle.heading", data.cycleNumber(), data.currentAct().ordinal() + 1)
-                .append(" · ").append(message("chronicle.count", data.actAwakeningCount()))
-                .append("\n").append(message("debug.pending", data.pendingActTransition(), data.pendingSeventhSeal(), data.history().size()));
+                .append(" · ").append(message("chronicle.count", data.actAwakeningCount()));
         for (Knight seal : Knight.values()) {
             var entry = data.inscription(seal);
             text.append("\n").append(message("chronicle." + seal.id()))

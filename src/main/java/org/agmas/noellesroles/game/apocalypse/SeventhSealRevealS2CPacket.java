@@ -8,7 +8,7 @@ import java.util.List;
 import net.minecraft.world.phys.Vec3;
 
 public record SeventhSealRevealS2CPacket(List<Boolean> stones, int r, int n, int k,
-        ApocalypseChronicleSavedData.Era era, List<Vec3> bolts) implements CustomPacketPayload {
+        ApocalypseChronicleSavedData.Era era, List<Vec3> bolts, List<String> sacrificeNames) implements CustomPacketPayload {
     public static final Type<SeventhSealRevealS2CPacket> ID = new Type<>(Noellesroles.id("seventh_seal_reveal"));
     public static final StreamCodec<FriendlyByteBuf, SeventhSealRevealS2CPacket> CODEC =
             StreamCodec.ofMember(SeventhSealRevealS2CPacket::write, SeventhSealRevealS2CPacket::read);
@@ -20,12 +20,13 @@ public record SeventhSealRevealS2CPacket(List<Boolean> stones, int r, int n, int
         b.writeVarInt(k);
         b.writeEnum(era);
         b.writeCollection(bolts, FriendlyByteBuf::writeVec3);
+        b.writeCollection(sacrificeNames, FriendlyByteBuf::writeUtf);
     }
 
     private static SeventhSealRevealS2CPacket read(FriendlyByteBuf b) {
         return new SeventhSealRevealS2CPacket(b.readList(FriendlyByteBuf::readBoolean),
                 b.readVarInt(), b.readVarInt(), b.readVarInt(), b.readEnum(ApocalypseChronicleSavedData.Era.class),
-                b.readList(FriendlyByteBuf::readVec3));
+                b.readList(FriendlyByteBuf::readVec3), b.readList(FriendlyByteBuf::readUtf));
     }
 
     @Override public Type<? extends CustomPacketPayload> type() { return ID; }

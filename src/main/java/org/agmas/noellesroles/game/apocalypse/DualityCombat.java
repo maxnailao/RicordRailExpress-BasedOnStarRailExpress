@@ -20,6 +20,10 @@ import net.minecraft.world.entity.projectile.ProjectileUtil;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.phys.EntityHitResult;
+import net.minecraft.world.phys.HitResult;
+import net.minecraft.world.phys.BlockHitResult;
+import net.minecraft.world.level.ClipContext;
+import org.agmas.noellesroles.gunfx.GunTracers;
 import net.minecraft.world.phys.Vec3;
 import org.agmas.noellesroles.Noellesroles;
 import org.agmas.noellesroles.game.apocalypse.ApocalypseSyncPayload.Line;
@@ -62,7 +66,9 @@ public final class DualityCombat {
         net.fabricmc.fabric.api.event.player.AttackEntityCallback.EVENT.register((p, level, hand, target, hit) ->
                 silenced(p) ? net.minecraft.world.InteractionResult.FAIL : net.minecraft.world.InteractionResult.PASS);
         net.fabricmc.fabric.api.event.player.UseItemCallback.EVENT.register((p, level, hand) ->
-                silenced(p) ? net.minecraft.world.InteractionResultHolder.fail(p.getItemInHand(hand))
+                silenced(p) || (RoleUtils.getPlayerRole(p) == Knight.SOUL.role()
+                        && CorruptionTracker.isRealGun(p.getItemInHand(hand)))
+                        ? net.minecraft.world.InteractionResultHolder.fail(p.getItemInHand(hand))
                         : net.minecraft.world.InteractionResultHolder.pass(p.getItemInHand(hand)));
         OnShieldBroken.EVENT.register((victim, killer) -> interrupt(victim));
         ServerLivingEntityEvents.AFTER_DAMAGE.register((entity, source, amount, taken, blocked) -> {
@@ -374,15 +380,38 @@ public final class DualityCombat {
     }
 
     static boolean guilty(ServerPlayer p, Round r) {
-        return r.progress(p).dual.kills > 0 || CorruptionTracker.hasRealGun(p);
+        var role = RoleUtils.getPlayerRole(p);
+        boolean isKillerTeam = role != null && SREGameWorldComponent.KEY.get(p.level()).isKillerTeamRole(role);
+        return isKillerTeam || r.progress(p).dual.kills > 0 || CorruptionTracker.hasRealGun(p);
+    }
+
+    public static HitResult judgementTarget(Player shooter, double range) {
+        var level = shooter.level();
+        Vec3 eye = shooter.getEyePosition();
+        Vec3 end = eye.add(shooter.getViewVector(1).scale(range));
+        var wall = level.clip(new ClipContext(eye, end, ClipContext.Block.COLLIDER, ClipContext.Fluid.NONE, shooter) {
+            @Override
+            public net.minecraft.world.phys.shapes.VoxelShape getBlockShape(
+                    net.minecraft.world.level.block.state.BlockState state,
+                    net.minecraft.world.level.BlockGetter world, net.minecraft.core.BlockPos pos) {
+                return GunTracers.isBarrierBlock(level, pos) ? net.minecraft.world.phys.shapes.Shapes.empty()
+                        : super.getBlockShape(state, world, pos);
+            }
+        });
+        var target = ProjectileUtil.getEntityHitResult(shooter, eye, wall.getLocation(),
+                shooter.getBoundingBox().expandTowards(wall.getLocation().subtract(eye)).inflate(1),
+                e -> e instanceof Player player && GameUtils.isPlayerAliveAndSurvival(player),
+                eye.distanceToSqr(wall.getLocation()));
+        return target == null ? wall : target;
     }
 
     private static void shoot(ServerPlayer p, Item gun, Round r) {
         var c = config();
         int cooldown = Math.max(40, ticks(c.judgementCooldownSeconds) - (r.omen.judgeDominant() ? 20 : 0));
-        var hit = ProjectileUtil.getHitResultOnViewVector(p, e -> e instanceof ServerPlayer v && alive(v), c.judgementRange);
+        var hit = judgementTarget(p, c.judgementRange);
         var start = p.getEyePosition();
-        int hitType = 0;
+        int hitType = hit instanceof BlockHitResult block && hit.getType() == HitResult.Type.BLOCK
+                && GunTracers.isGlassLike(p.level().getBlockState(block.getBlockPos())) ? 4 : 0;
         var end = hit.getLocation();
         boolean pierced = false;
         if (hit instanceof EntityHitResult entity && entity.getEntity() instanceof ServerPlayer victim) {

@@ -58,14 +58,14 @@ public final class ApocalypseWorldRenderer {
     private static final List<Effect> effects = new ArrayList<>();
     private static final Map<Vec3, Zone> mists = new HashMap<>();
     private static final Map<Integer, Zone> famineAuras = new HashMap<>();
-    private record ScorchDecal(Vec3 at, Vec3 normal, long start, boolean preview) {}
+    private record ScorchDecal(Vec3 at, Vec3 normal, long start, boolean preview, boolean glass) {}
     private static final List<ScorchDecal> decals = new ArrayList<>();
     private static ClientLevel world;
 
-    static void scorch(ClientLevel level, Vec3 at, Vec3 normal) {
+    static void scorch(ClientLevel level, Vec3 at, Vec3 normal, boolean glass) {
         useLevel(level);
         if (decals.size()>=24) decals.removeFirst();
-        decals.add(new ScorchDecal(at,normal,level.getGameTime(),DualityHud.previewing()));
+        decals.add(new ScorchDecal(at,normal,level.getGameTime(),DualityHud.previewing(),glass));
     }
 
     private ApocalypseWorldRenderer() { }
@@ -81,6 +81,7 @@ public final class ApocalypseWorldRenderer {
         effects.clear();
         mists.clear();
         famineAuras.clear();
+        ApocalypseRifts.clear();
         world = level;
     }
 
@@ -94,6 +95,7 @@ public final class ApocalypseWorldRenderer {
     }
 
     static void tick(ClientLevel level) {
+        ApocalypseRifts.tick(level);
         long time = level.getGameTime();
         decals.removeIf(d -> time-d.start>=100);
         hooks.values().removeIf(hook -> time >= hook.start + hook.duration);
@@ -118,6 +120,7 @@ public final class ApocalypseWorldRenderer {
     }
 
     static void clearPreview() {
+        ApocalypseRifts.clearPreview();
         effects.removeIf(Effect::preview);
         decals.removeIf(ScorchDecal::preview);
     }
@@ -148,7 +151,7 @@ public final class ApocalypseWorldRenderer {
     private static void render(WorldRenderContext context) {
         if (world == null || world != context.world() || context.matrixStack() == null
                 || !DualityHud.previewing() && !SeventhSealVoteHud.cinematic() && (SREClient.gameComponent == null || !SREClient.gameComponent.isRunning())
-                || decals.isEmpty() && hooks.isEmpty() && effects.isEmpty() && mists.isEmpty() && famineAuras.isEmpty()) return;
+                || decals.isEmpty() && hooks.isEmpty() && effects.isEmpty() && mists.isEmpty() && famineAuras.isEmpty() && !ApocalypseRifts.hasRifts()) return;
         Vec3 camera = context.camera().getPosition();
         PoseStack matrices = context.matrixStack();
         float partial = context.tickCounter().getGameTimeDeltaPartialTick(false);
@@ -164,6 +167,10 @@ public final class ApocalypseWorldRenderer {
                 Vec3 v = d.normal.cross(u);
                 float life = (ticks+partial-d.start)/100f;
                 float fade = Math.min(1,4*(1-life)), heat = (1-life)*(1-life);
+                if (d.glass) {
+                    glassImpact(dark, center, u, v, fade, heat);
+                    continue;
+                }
                 for (int i=0;i<16;i++) {
                     float a=i*Mth.PI/8, b=a+Mth.PI/8;
                     Vec3 dir=u.scale(Mth.cos(a)).add(v.scale(Mth.sin(a)));
@@ -179,10 +186,13 @@ public final class ApocalypseWorldRenderer {
                 }
             }
         }
+        if (ApocalypseRifts.hasRifts()) ApocalypseRifts.render(
+                new Mesh(matrices.last(), BUFFER.getBuffer(DARK_SOLID)), camera, ticks, partial, false);
         BUFFER.endBatch(DARK_SOLID);
         renderHooks(matrices, camera, partial, GLOW);
         var vertices = BUFFER.getBuffer(GLOW);
         var mesh = new Mesh(matrices.last(), vertices);
+        ApocalypseRifts.render(mesh, camera, ticks, partial, true);
         for (Effect effect : effects) {
             float age = elapsed(effect,ticks,partial);
             if (age < 0 || age >= effect.duration()) continue;
@@ -1126,45 +1136,7 @@ public final class ApocalypseWorldRenderer {
                 }
                 m.wall(Vec3.ZERO,radius,radius,0,1.86,0,48,SUN,(.22f+.07f*Mth.sin(age*.11f))*a,0);
             }
-            case TRACER -> {
-                Vec3 end=e.target, axis=end.normalize();
-                Vec3 u=axis.cross(Math.abs(axis.y)>.9 ? new Vec3(1,0,0) : UP).normalize(), v=axis.cross(u);
-                float head=Math.min(1,.15f+.85f*age/1.5f), tail=Mth.clamp((age-1)/4.5f,0,1);
-                Vec3 front=end.scale(head);
-                float vapor=(1-life)*(1-life)*(1-life);
-                double width=.024+.071*life*life*(3-2*life);
-                m.beam(Vec3.ZERO,front,cam,width*1.8,BLUE,.55f*vapor);
-                m.beam(Vec3.ZERO,front,cam,width,0xFA1459,vapor);
-                if (age<5.5f) {
-                    float flash=1-age/5.5f;
-                    Vec3 back=end.scale(tail);
-                    m.beam(back,front,cam,.078,0xFF1252,flash);
-                    m.beam(back,front,cam,.033,GOLD,flash);
-                    m.beam(back,front,cam,.014,WHITE,flash);
-                    orb(m,front,.047,WHITE,flash);
-                    for (int i=0;i<32;i++) {
-                        float a=i*Mth.PI/16,b=a+Mth.PI/16;
-                        Vec3 d=u.scale(Mth.cos(a)).add(v.scale(Mth.sin(a)));
-                        Vec3 n=u.scale(Mth.cos(b)).add(v.scale(Mth.sin(b)));
-                        for (int j=0;j<2;j++) {
-                            Vec3 c=axis.scale(.55+.6*j);
-                            double r=(.11+.047*age)*(1+j*.35);
-                            m.beam(c.add(d.scale(r)),c.add(n.scale(r)),cam,.014,j==0 ? BLUE : 0xFF8692,flash);
-                        }
-                        if (i%4==0) m.beam(Vec3.ZERO,d.scale(.19*flash),cam,.017,WHITE,flash);
-                    }
-                }
-                if (age<7) {
-                    var rng=new java.util.Random(e.start*31+(int)(age*2));
-                    Vec3 previous=Vec3.ZERO;
-                    for (int i=1;i<=28;i++) {
-                        Vec3 point=front.scale(i/28.);
-                        if (i<28) point=point.add(u.scale(rng.nextGaussian()*.084)).add(v.scale(rng.nextGaussian()*.084));
-                        m.beam(previous,point,cam,.019,BLUE,1-age/7);
-                        previous=point;
-                    }
-                }
-            }
+            case TRACER -> judgementBeam(m, cam, e.target, age, life);
             case SHATTER -> {
                 Vec3 axis=e.target, u=axis.cross(Math.abs(axis.y)>.9 ? new Vec3(1,0,0) : UP).normalize();
                 Vec3 v=axis.cross(u);
@@ -1267,11 +1239,83 @@ public final class ApocalypseWorldRenderer {
         }
     }
 
+    private static Vec3 radial(Vec3 u, Vec3 v, double angle) {
+        return u.scale(Math.cos(angle)).add(v.scale(Math.sin(angle)));
+    }
+
+    private static void glassImpact(Mesh m, Vec3 center, Vec3 u, Vec3 v, float fade, float heat) {
+        for (int i=0; i<32; i++) {
+            double angle = i*Math.PI/16;
+            Vec3 dir = radial(u,v,angle), next = radial(u,v,angle+Math.PI/16);
+            m.quad(center,center,center.add(dir.scale(.065)),center.add(next.scale(.065)),
+                    WHITE,0xB6DEFF,fade,.28f*fade);
+            for (int j=0; j<2; j++) {
+                if ((i+3*j)%7 < 2) continue;
+                double radius = .085 + .065*j;
+                Vec3 a = center.add(dir.scale(radius+.012*Math.sin(i*5)));
+                Vec3 b = center.add(next.scale(radius+.012*Math.sin((i+1)*5)));
+                m.beam(a,b,Vec3.ZERO,.004,0xDCF2FF,.68f*fade);
+                m.beam(a,b,Vec3.ZERO,.009,j==0 ? BLUE : RED,.36f*heat);
+            }
+            if (i%4 != 0) continue;
+            Vec3 prev = center;
+            for (int j=1; j<=5; j++) {
+                Vec3 point = center.add(radial(u,v,angle+.14*Math.sin(i+j*4))
+                        .scale(j*(.044+.012*Math.cos(i))));
+                m.beam(prev,point,Vec3.ZERO,.009-.0013*j,0xE6F7FF,fade);
+                prev = point;
+            }
+        }
+    }
+
+    private static void judgementBeam(Mesh m, Vec3 cam, Vec3 end, float age, float life) {
+        double length = end.length();
+        if (length < .001) return;
+        Vec3 axis = end.normalize();
+        Vec3 u = axis.cross(Math.abs(axis.y)>.9 ? new Vec3(1,0,0) : UP).normalize(), v = axis.cross(u);
+        Vec3 side = axis.cross(cam).normalize();
+        if (side.lengthSqr()<.001) side = u;
+        float flash = Math.max(0,1-age/6);
+        tracerLayer(m,end,side,.068+.13*life,0xFA1459,.62f*(1-life)*(1-life));
+        if (flash <= 0) return;
+        tracerLayer(m,end,side,.033,0xFF7425,flash);
+        tracerLayer(m,end,side,.013,0xFFFFF4,flash);
+        int steps = Mth.clamp((int)Math.ceil(length*6),8,180);
+        for (int j=0; j<2; j++) {
+            int color = j==0 ? BLUE : 0xFF174D;
+            Vec3 prev = Vec3.ZERO;
+            for (int i=1; i<=steps; i++) {
+                double t = (double)i/steps, distance = t*length;
+                double angle = distance*4.6 + age*2.4 + j*Math.PI;
+                double radius = (.064+.025*Math.sin(i*13+age*8))*Math.min(1,distance/.42);
+                Vec3 point = i==steps ? end : end.scale(t).add(radial(u,v,angle).scale(radius));
+                m.beam(prev,point,cam,.009,color,flash*(float)Math.min(1,(distance-length/steps)/.42));
+                prev = point;
+            }
+            double offset = length*(j==0 ? .22 : .48);
+            if (offset < 1.6) continue;
+            Vec3 center = axis.scale(offset);
+            double radius = .12 + age*.046;
+            for (int i=0; i<32; i++) {
+                Vec3 a = center.add(radial(u,v,i*Math.PI/16).scale(radius));
+                Vec3 b = center.add(radial(u,v,(i+1)*Math.PI/16).scale(radius));
+                m.beam(a,b,cam,.012,color,flash);
+            }
+        }
+    }
+
+    private static void tracerLayer(Mesh m, Vec3 end, Vec3 side, double width, int color, float alpha) {
+        Vec3 edge = side.scale(width);
+        Vec3 ramp = end.normalize().scale(Math.min(.42,end.length()));
+        m.quad(edge.scale(-1),edge,ramp.add(edge),ramp.subtract(edge),color,color,0,alpha);
+        m.quad(ramp.subtract(edge),ramp.add(edge),end.add(edge),end.subtract(edge),color,color,alpha,alpha);
+    }
+
     private static int theme(int knight) {
         return ApocalypseClient.SEAL_COLORS[knight];
     }
 
-    private static final class Mesh {
+    static final class Mesh {
         private PoseStack.Pose pose;
         private final VertexConsumer vertices;
 

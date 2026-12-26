@@ -6,6 +6,9 @@ import io.wifi.starrailexpress.api.RolePassive;
 import io.wifi.starrailexpress.api.RoleSkill;
 import io.wifi.starrailexpress.api.SRERole;
 import io.wifi.starrailexpress.client.SREClient;
+import io.wifi.starrailexpress.client.particle.HandParticle;
+import io.wifi.starrailexpress.client.render.TMMRenderLayers;
+import org.agmas.noellesroles.game.apocalypse.DualityCombat;
 import io.wifi.starrailexpress.client.StatusBarHUD;
 import io.wifi.starrailexpress.client.gui.OpeningPresentationCoordinator;
 import io.wifi.starrailexpress.client.ui.SRETheme;
@@ -96,7 +99,25 @@ public final class ApocalypseClient {
 
     private ApocalypseClient() { }
 
+    private static void judgementFlash(int color, float size, float alpha) {
+        SREClient.handParticleManager.spawn(new HandParticle()
+                .setTexture(io.wifi.StarRailExpressID.watheId("textures/particle/gunshot.png"))
+                .setPos(.10F, .27F, -.21F).setMaxAge(3).setSize(size)
+                .setVelocity(0, 0, 0).setLight(15, 15)
+                .setColor(new java.awt.Color(color)).setAlpha(alpha, 0)
+                .setRenderLayer(TMMRenderLayers::additive));
+    }
+
     public static void register() {
+        ApocalypseItems.clientJudgementShotHook = (player, hand) -> {
+            var target = DualityCombat.judgementTarget(player, 28);
+            player.setXRot(player.getXRot() - 3.6F);
+            judgementFlash(0xFF163C, .36F, 1F);
+            judgementFlash(0x69BDFF, .54F, .48F);
+            if (target instanceof net.minecraft.world.phys.EntityHitResult)
+                io.wifi.starrailexpress.compat.CrosshairaddonsCompat.arrowHit();
+            triggerImpactShake(.75F, 5);
+        };
         ItemProperties.register(ApocalypseItems.CONQUEST_BOW, ResourceLocation.withDefaultNamespace("pull"),
                 (stack, level, entity, seed) -> entity == null || entity.getUseItem() != stack
                         ? 0F : (stack.getUseDuration(entity) - entity.getUseItemRemainingTicks()) / 20F);

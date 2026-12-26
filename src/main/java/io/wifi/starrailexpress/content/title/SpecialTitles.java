@@ -46,21 +46,8 @@ public final class SpecialTitles {
             "qi_zui", "祇罪", "B01A1A", false,
             SRE.id("textures/title/qi_zui.png"), '\uE790');
 
-    public static final SpecialTitle DAWN = new SpecialTitle(
-            "dawn_keeper", "破晓执印者", "F7F4FF", false,
-            SRE.id("textures/title/dawn_keeper.png"), '\uE791');
-    public static final SpecialTitle ASHES = new SpecialTitle(
-            "ash_keeper", "灰烬执印者", "FF6A2A", false,
-            SRE.id("textures/title/ash_keeper.png"), '\uE792');
-    public static final SpecialTitle SURVIVOR = new SpecialTitle(
-            "ash_survivor", "灰烬幸存者", "E9B28E", false,
-            SRE.id("textures/title/ash_survivor.png"), '\uE793');
-
     static {
         register(QI_ZUI);
-        register(DAWN);
-        register(ASHES);
-        register(SURVIVOR);
     }
 
     private SpecialTitles() {

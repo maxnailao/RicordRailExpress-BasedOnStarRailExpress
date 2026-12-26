@@ -28,6 +28,7 @@ import net.minecraft.world.phys.EntityHitResult;
 import org.agmas.noellesroles.game.apocalypse.ApocalypseManager.Knight;
 import org.agmas.noellesroles.game.apocalypse.ApocalypseManager.Round;
 import org.agmas.noellesroles.init.ModItems;
+import org.agmas.noellesroles.init.ModEffects;
 import org.agmas.noellesroles.utils.RoleUtils;
 
 public final class ApocalypseItems {
@@ -37,7 +38,7 @@ public final class ApocalypseItems {
     private static final Item SOUL_SEAL = registerSeal(Knight.SOUL);
     private static final Item JUDGEMENT_SEAL = registerSeal(Knight.JUDGEMENT);
     public static final Item SOUL_LANTERN = ModItems.register(new Relic(Knight.SOUL), "soul_lantern");
-    public static final Item JUDGEMENT_REVOLVER = ModItems.register(new Relic(Knight.JUDGEMENT), "judgement_revolver");
+    public static final Item JUDGEMENT_REVOLVER = ModItems.register(new JudgementRevolver(), "judgement_revolver");
     private static final Item PALE_SEAL = registerSeal(Knight.PALE);
     public static final Item CONQUEST_BOW = ModItems.register(new ConquestBow(), "conquest_bow");
     public static final Item PESTILENCE_ARROW = ModItems.register(new Item(new Item.Properties()), "pestilence_arrow");
@@ -90,6 +91,33 @@ public final class ApocalypseItems {
     static void giveWeapon(ServerPlayer player, ItemStack stack) {
         player.getInventory().add(stack);
         if (!stack.isEmpty()) player.drop(stack, false, false);
+    }
+
+    public static volatile java.util.function.BiConsumer<Player, InteractionHand> clientJudgementShotHook;
+
+    private static final class JudgementRevolver extends Item
+            implements io.wifi.starrailexpress.content.item.api.SREItemProperties.HeldLikeRevolver {
+        JudgementRevolver() {
+            super(new Properties().stacksTo(1));
+        }
+
+        @Override
+        public InteractionResultHolder<ItemStack> use(Level level, Player player, InteractionHand hand) {
+            var stack = player.getItemInHand(hand);
+            if (!level.isClientSide) {
+                if (!(player instanceof ServerPlayer owner) || !DualityCombat.use(owner, Knight.JUDGEMENT, this))
+                    return InteractionResultHolder.fail(stack);
+            } else if (player.isAlive() && !player.isSpectator()
+                    && RoleUtils.getPlayerRole(player) == ModRoles.BLOOD_JUDGE
+                    && io.wifi.starrailexpress.cca.SREGameWorldComponent.KEY.get(level).isRunning()
+                    && io.wifi.starrailexpress.cca.SREGameWorldComponent.KEY.get(level).isSkillAvailable
+                    && !player.getCooldowns().isOnCooldown(this)
+                    && !player.hasEffect(ModEffects.USED_BANED) && !player.hasEffect(ModEffects.SKILL_BANED)) {
+                var hook = clientJudgementShotHook;
+                if (hook != null) hook.accept(player, hand);
+            }
+            return InteractionResultHolder.consume(stack);
+        }
     }
 
     private static final class Relic extends Item {

@@ -103,6 +103,9 @@ public final class DualityHud {
     static boolean previewing() { return live != null; }
     static int mask() { return previewKnight < 0 ? ApocalypseClient.revealedMask() : 1 << previewKnight; }
     static int number() { return number; }
+    static boolean tidePulse() { return number == 2 && state.getBoolean("tide"); }
+    static boolean sanctuary() { return state.getBoolean("safe"); }
+    static boolean riftPreview() { return live != null && scene.startsWith("rift_"); }
     static boolean paused() { return state.getBoolean("paused"); }
     public static boolean active() { return (mask() & 48) != 0 || number > 0; }
     public static float balance() { return state.getFloat("balance"); }
@@ -219,6 +222,7 @@ public final class DualityHud {
     }
 
     private static void beginPreview(String event, long now) {
+        if (riftPreview()) clearPreview();
         ChronicleClient.stopAll();
         live = state;
         state = new CompoundTag();
@@ -227,6 +231,7 @@ public final class DualityHud {
         previous = number = 0;
         StatusBarHUD.getInstance().removeStatusBar(BAR);
         expiry = now + switch (event) {
+            case "rift_soul", "rift_judge", "rift_1", "rift_2", "rift_3", "rift_4" -> 12000;
             case "sanctuary" -> 12000;
             case "mourning", "trail" -> 4000;
             case "ash_curl" -> 6000;
@@ -247,11 +252,24 @@ public final class DualityHud {
             return;
         }
         long now = Util.getMillis();
+        if (event.startsWith("rift_") && previewing()) clearPreview();
         beginPreview(event, now);
         var player = mc.player;
         var pos = player.position().add(Vec3.directionFromRotation(0,player.getYRot()).scale(4));
         int id = player.getId();
-        if (event.startsWith("beacon_") || event.equals("pressure")) {
+        if (riftPreview()) {
+            char variant = event.charAt(5);
+            if (variant >= '1' && variant <= '4') {
+                number = previous = variant - '0';
+                state.putInt("number", number);
+                changed = now - 3000;
+            }
+            previewKnight = variant == 'j' || variant == '2' || variant == '4' ? 5 : 4;
+            String name = previewKnight == 4 ? "soul" : "judgement";
+            preview = ApocalypseClient.preview(new ApocalypseCinematicPayload(name, previewKnight + 1, mask(), ""), previewKnight);
+            ApocalypseParticles.dual(mc.level, "awaken", player.position(), 65, new float[]{id, previewKnight, player.getYRot()});
+            ApocalypseSounds.play(previewKnight == 4 ? "soul_awaken" : "judge_awaken", null);
+        } else if (event.startsWith("beacon_") || event.equals("pressure")) {
             String kind = event.equals("pressure") ? "siren" : event.substring(7);
             var beacon = player.position().add(Vec3.directionFromRotation(0, player.getYRot() + 65).scale(20));
             ApocalypseBeaconHud.add(-1, kind, beacon, 100);
@@ -327,11 +345,12 @@ public final class DualityHud {
                         ApocalypseParticles.dual(mc.level, "release", mc.player.position(), 1, new float[]{mc.player.getId()});
                     state.putInt("silence", left);
                 }
+                case "rift_2" -> state.putBoolean("tide", age % 3600 < 750);
                 case "tide" -> {
                     state.putBoolean("tide", age < 1000);
                     state.putBoolean("guilt", age >= 1000);
                 }
-                case "eclipse" -> {
+                case "rift_4", "eclipse" -> {
                     state.putInt("eclipse", age < 500 ? 3 : age < 4500 ? 2 : 1);
                     dimChange = previewStart + (age < 500 ? 0 : age < 4500 ? 500 : 4500);
                 }

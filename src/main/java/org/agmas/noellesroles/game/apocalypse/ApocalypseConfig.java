@@ -5,23 +5,20 @@ public final class ApocalypseConfig {
     public int act1FallbackAwakenings = 6;
     public int act1FallbackSeals = 3;
     public int act2RequiredSeals = 2;
-    public int act2FallbackAwakenings = 3;
     public float act2HostWeightBoost = 2.5F;
     public boolean act2AmbientOmenEnabled = true;
     public boolean seventhSealAllowChangeVote = false;
-    public boolean seventhSealTitlesEnabled = true;
     public int judgementWinMinKills = 3;
     public float judgementWinKillPercent = 0.5F;
     public int seventhSealDefeatBufferSeconds = 10;
     public int seventhSealBufferSeconds = 20;
-    public int seventhSealRecoverySeconds = 180;
 
     boolean firstActComplete(int seals, int awakenings) {
         return seals >= act1RequiredSeals || (awakenings >= act1FallbackAwakenings && seals >= act1FallbackSeals);
     }
 
     boolean secondActComplete(int seals, int awakenings) {
-        return seals >= act2RequiredSeals || awakenings >= act2FallbackAwakenings;
+        return seals >= act2RequiredSeals;
     }
 
     public int whiteKills = 3;

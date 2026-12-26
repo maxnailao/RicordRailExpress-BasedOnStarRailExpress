@@ -207,6 +207,7 @@ public final class SeventhSealVoteHud {
         var player = Minecraft.getInstance().player;
         if (player == null) { clear(); return; }
         var targets = new ArrayList<Vec3>();
+        var sacrificeNames = new ArrayList<String>();
         var stones = new ArrayList<Boolean>();
         for (int i = 0; i < n; i++) stones.add(i < r);
         java.util.Collections.shuffle(stones);
@@ -214,8 +215,9 @@ public final class SeventhSealVoteHud {
             float a = (player.getYRot() + (i * 37 % 83 - 41)) * Mth.DEG_TO_RAD;
             double distance = 5 + i * 3 % 5;
             targets.add(player.position().add(-distance * Mth.sin(a), 0, distance * Mth.cos(a)));
+            sacrificeNames.add("旅人 #" + (i + 1));
         }
-        result = new SeventhSealRevealS2CPacket(stones, r, n, k, r >= k ? Era.DAWN : Era.ASHES, targets);
+        result = new SeventhSealRevealS2CPacket(stones, r, n, k, r >= k ? Era.DAWN : Era.ASHES, targets, sacrificeNames);
         begin(Phase.REVEAL, 60);
     }
 
@@ -290,14 +292,6 @@ public final class SeventhSealVoteHud {
         }
     }
 
-    static void drawThreshold(GuiGraphics g, Component threshold, int color, double opacity) {
-        try (var v=ApocalypseVector2D.begin(g,false)) {
-            v.quad(-129,-4,-69,-4,-72,14,-126,14,fade(0xFF11131F,opacity),fade(0xFF28142D,opacity));
-            v.glowSegment(-127,-4,-71,-4,.8,color);
-        }
-        label(g,threshold,-99,1,.88f,52,color);
-    }
-
     static Component text(String key, Object... args) {
         return Component.translatable("message.noellesroles.apocalypse.seventh." + key, args);
     }
@@ -353,7 +347,7 @@ public final class SeventhSealVoteHud {
         if (preview && t >= phaseSeconds) {
             if (phase == Phase.REVEAL) {
                 if (result.era() == Era.DAWN) begin(Phase.DAWN, 190);
-                else begin(Phase.ASHES, result.r() == 0 ? 12 : Math.max(70, 14 + result.r() * 12 / 5));
+                else begin(Phase.ASHES, Math.max(70, 14 + result.r() * 12 / 5));
             }
             else if (phase == Phase.ASHES) begin(Phase.BATTLE, 100);
             else clear();

@@ -10,6 +10,7 @@ import io.wifi.starrailexpress.client.gui.screen.mapui.MapIntroClientCache;
 import io.wifi.starrailexpress.client.gui.screen.mapui.MapUiGraphics;
 import io.wifi.starrailexpress.client.ui.CinemaSculptAssets;
 import io.wifi.starrailexpress.client.ui.RoleFlagRenderer;
+import org.agmas.noellesroles.game.apocalypse.client.ApocalypseTheater;
 import io.wifi.starrailexpress.client.ui.SRETheme;
 import io.wifi.starrailexpress.client.ui.UiSurface;
 import io.wifi.starrailexpress.content.vote.client.VoteModePresentation;
@@ -118,6 +119,8 @@ public final class RoundSettlementScreen extends Screen {
     private int factionAccent = SRETheme.GOLD;
     private int factionGlow = SRETheme.GILT;
     private ResourceLocation winFlagSprite;
+    private ApocalypseTheater theater;
+    private float landingTime = -1;
     private boolean localPlayerWon;
     private boolean localPlayerParticipated;
     @Nullable
@@ -314,7 +317,9 @@ public final class RoundSettlementScreen extends Screen {
                 SRETheme.withAlpha(factionGlow, (0.24F - deskT * 0.08F) * pulse * exitVis),
                 factionGlow & 0x00FFFFFF, true);
 
-        // 全屏唯一的远景星盘水印
+        if (theater != null) theater.backdrop(g, CinemaUiBridge.motionEnabled() ? ambientTime : 0,
+                exitVis * (1 - .7f * deskT));
+
         float spin = CinemaUiBridge.motionEnabled() ? ambientTime * 5.2F : 0.0F;
         int dial = Mth.clamp(Math.min(width, height) - 36, 150, 300);
         CinemaUiBridge.drawSpinningSprite(g, SpriteId.OUTER_DIAL, width / 2, height / 2,
@@ -361,11 +366,23 @@ public final class RoundSettlementScreen extends Screen {
                     SRETheme.withAlpha(factionAccent, 0.75F * headerT * exitVis), SRETheme.withAlpha(SRETheme.GILT, 0.35F * headerT * exitVis));
         }
 
+        if (theater == ApocalypseTheater.JUDGE && headerT * exitVis > .04f) {
+            int y = L.headerY + L.headerH - 2;
+            g.fillGradient(L.pad + 4, y, width - L.pad - 4, y + 3,
+                    SRETheme.withAlpha(0xffff2944, headerT * exitVis),
+                    SRETheme.withAlpha(0xff397dff, headerT * exitVis));
+        }
+
         // --- A. 唯一胜方旗帜 ---
         int heroFlagScale = height < 290 ? 3 : 4;
         float heroPennantH = (RoleFlagRenderer.BASE_WIDTH * heroFlagScale) * 1.82F * (144.0F / 96.0F);
         float heroRodY = Math.max(24.0F, height * 0.14F) - (1.0F - Mth.clamp(drop, 0.0F, 1.12F)) * 78.0F;
         float heroCy = heroRodY + heroPennantH * 0.5F;
+
+        if (theater != null && CinemaUiBridge.motionEnabled() && headerT < 1) {
+            if (landingTime < 0 && drop >= .98f) landingTime = timeline;
+            if (landingTime >= 0) theater.landing(g, cx, heroCy, (timeline - landingTime) / .86f, exitVis * (1 - headerT));
+        }
 
         float dockFlagCx = L.pad + 22.0F;
         float dockFlagCy = L.headerY + L.headerH * 0.5F;
@@ -1225,6 +1242,9 @@ public final class RoundSettlementScreen extends Screen {
             this.headlineText = fallbackHeadline(winStatus);
         }
 
+        theater = winStatus == GameUtils.WinStatus.CUSTOM || winStatus == GameUtils.WinStatus.CUSTOM_COMPONENT
+                ? ApocalypseTheater.forWinner(snapshot.customWinnerId()) : null;
+        landingTime = -1;
         this.winFlagSprite = RoleFlagRenderer.resolveWinStatusSprite(winStatus, snapshot.customWinnerId());
         if ((snapshot.customWinnerColor() & 0x00FFFFFF) != 0
                 && (winStatus == GameUtils.WinStatus.CUSTOM || winStatus == GameUtils.WinStatus.CUSTOM_COMPONENT)) {
