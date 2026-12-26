@@ -128,10 +128,17 @@ public class CS2BoxConfigParser {
             List<String> epicSkins = getStringList(obj, "epic_skins");
             List<String> legendarySkins = getStringList(obj, "legendary_skins");
             List<String> unbelievableSkins = getStringList(obj, "unbelievable_skins");
+            double mythicBonusChance = getDoubleOrDefault(obj, "mythic_bonus_chance", 0.0);
+            int mythicBonusQuota = obj.has("mythic_bonus_quota") && obj.get("mythic_bonus_quota").isJsonPrimitive()
+                    ? obj.get("mythic_bonus_quota").getAsInt() : 0;
+            int mythicBonusUsed = obj.has("mythic_bonus_used") && obj.get("mythic_bonus_used").isJsonPrimitive()
+                    ? obj.get("mythic_bonus_used").getAsInt() : 0;
+            List<String> mythicBonusSkins = getStringList(obj, "mythic_bonus_skins");
             return new CS2BoxConfig(boxId, boxName, keyName,
                     common, uncommon, rare, epic, legendary, unbelievable,
                     commonSkins, uncommonSkins, rareSkins, epicSkins,
-                    legendarySkins, unbelievableSkins);
+                    legendarySkins, unbelievableSkins,
+                    mythicBonusChance, mythicBonusQuota, mythicBonusUsed, mythicBonusSkins);
         } catch (Exception e) {
             Noellesroles.LOGGER.error("[CS2Box] Failed to parse box config from JSON: {}", boxId, e);
             return null;
@@ -139,9 +146,18 @@ public class CS2BoxConfigParser {
     }
 
     /**
-     * 将内存中的 {@link CS2BoxConfig} 序列化为标准 JSON（供箱子奖池预览网络同步使用，不直接读磁盘路径）。
+     * 将内存中的 {@link CS2BoxConfig} 序列化为标准 JSON（不含当期 1% 神话附加信息）。
      */
     public static String toJson(CS2BoxConfig config) {
+        return toPreviewJson(config, 0.0, 0, 0, List.of());
+    }
+
+    /**
+     * 将内存中的 {@link CS2BoxConfig} 连同当前周期 1% 当期神话配额信息一并序列化为预览 JSON。
+     */
+    public static String toPreviewJson(CS2BoxConfig config, double mythicBonusChance,
+                                       int mythicBonusQuota, int mythicBonusUsed,
+                                       List<String> mythicBonusSkins) {
         JsonObject obj = new JsonObject();
         obj.addProperty("box_name", config.getBoxName());
         obj.addProperty("key_name", config.getKeyName() != null ? config.getKeyName() : "");
@@ -157,6 +173,10 @@ public class CS2BoxConfigParser {
         obj.add("epic_skins", toJsonArray(config.getEpicSkins()));
         obj.add("legendary_skins", toJsonArray(config.getLegendarySkins()));
         obj.add("unbelievable_skins", toJsonArray(config.getUnbelievableSkins()));
+        obj.addProperty("mythic_bonus_chance", mythicBonusChance);
+        obj.addProperty("mythic_bonus_quota", mythicBonusQuota);
+        obj.addProperty("mythic_bonus_used", mythicBonusUsed);
+        obj.add("mythic_bonus_skins", toJsonArray(mythicBonusSkins));
         return GSON.toJson(obj);
     }
 

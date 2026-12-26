@@ -481,6 +481,23 @@ public class SREPayloadRegister {
         PayloadTypeRegistry.playC2S().register(
                 org.agmas.noellesroles.cs2.network.MythicShopAdminSaveC2SPayload.ID,
                 org.agmas.noellesroles.cs2.network.MythicShopAdminSaveC2SPayload.CODEC);
+        // CS2 红石箱子自定义奖池管理员配置
+        PayloadTypeRegistry.playS2C().register(
+                org.agmas.noellesroles.cs2.network.RedstonePoolSyncS2CPayload.ID,
+                org.agmas.noellesroles.cs2.network.RedstonePoolSyncS2CPayload.CODEC);
+        PayloadTypeRegistry.playC2S().register(
+                org.agmas.noellesroles.cs2.network.RedstonePoolAdminSaveC2SPayload.ID,
+                org.agmas.noellesroles.cs2.network.RedstonePoolAdminSaveC2SPayload.CODEC);
+        // CS2 世界围观开箱小动画（抱箱摆弄 + 开箱连续弹出展示）
+        PayloadTypeRegistry.playC2S().register(
+                org.agmas.noellesroles.cs2.network.CrateInspectStateC2SPayload.ID,
+                org.agmas.noellesroles.cs2.network.CrateInspectStateC2SPayload.CODEC);
+        PayloadTypeRegistry.playS2C().register(
+                org.agmas.noellesroles.cs2.network.CrateInspectStateS2CPayload.ID,
+                org.agmas.noellesroles.cs2.network.CrateInspectStateS2CPayload.CODEC);
+        PayloadTypeRegistry.playS2C().register(
+                org.agmas.noellesroles.cs2.network.CrateOpenShowcaseS2CPayload.ID,
+                org.agmas.noellesroles.cs2.network.CrateOpenShowcaseS2CPayload.CODEC);
 
         // 自定义形状粒子（服务端只发 id + 原点 + 时长 + 参数，形状由客户端生成）
         PayloadTypeRegistry.playS2C().register(

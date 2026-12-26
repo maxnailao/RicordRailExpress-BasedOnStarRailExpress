@@ -697,7 +697,7 @@ public class CS2ShopScreen extends Screen {
 
     private void renderMythTab(GuiGraphics guiGraphics, int mouseX, int mouseY) {
         guiGraphics.drawCenteredString(font,
-                "神话商店 · 每开 1 箱获 1 神话碎片（不含音乐盒箱）", width / 2, listStartY - 10, 0xFFCC66FF);
+                "神话商店 · 每开 1 箱获 1 神话碎片（不含音乐盒/贴纸箱）", width / 2, listStartY - 10, 0xFFCC66FF);
         if (mythItems.isEmpty()) {
             guiGraphics.drawCenteredString(font, "神话商店暂未上架商品", width / 2, height / 2, TEXT_DIM);
             return;

@@ -59,6 +59,7 @@ public class CS2OpenCountScreen extends Screen {
     @Override
     protected void init() {
         super.init();
+        org.agmas.noellesroles.client.crate.CrateShowcaseClient.setLocalInspectingBox(boxId);
         openAnim = 0.0f;
         maxCount = computeMaxCount();
         count = Math.max(1, Math.min(count, Math.max(1, maxCount)));

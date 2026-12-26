@@ -36,12 +36,31 @@ public class CS2BoxConfig {
     private final List<String> legendarySkins;
     private final List<String> unbelievableSkins;
 
+    /** 当期 1% 神话饰品附加信息（供箱子奖池预览展示） */
+    private final double mythicBonusChance;
+    private final int mythicBonusQuota;
+    private final int mythicBonusUsed;
+    private final List<String> mythicBonusSkins;
+
     public CS2BoxConfig(String boxId, String boxName, String keyName,
                         double common, double uncommon, double rare,
                         double epic, double legendary, double unbelievable,
                         List<String> commonSkins, List<String> uncommonSkins,
                         List<String> rareSkins, List<String> epicSkins,
                         List<String> legendarySkins, List<String> unbelievableSkins) {
+        this(boxId, boxName, keyName, common, uncommon, rare, epic, legendary, unbelievable,
+                commonSkins, uncommonSkins, rareSkins, epicSkins, legendarySkins, unbelievableSkins,
+                0.0, 0, 0, List.of());
+    }
+
+    public CS2BoxConfig(String boxId, String boxName, String keyName,
+                        double common, double uncommon, double rare,
+                        double epic, double legendary, double unbelievable,
+                        List<String> commonSkins, List<String> uncommonSkins,
+                        List<String> rareSkins, List<String> epicSkins,
+                        List<String> legendarySkins, List<String> unbelievableSkins,
+                        double mythicBonusChance, int mythicBonusQuota, int mythicBonusUsed,
+                        List<String> mythicBonusSkins) {
         this.boxId = boxId;
         this.boxName = boxName;
         this.keyName = keyName;
@@ -57,6 +76,10 @@ public class CS2BoxConfig {
         this.epicSkins = epicSkins != null ? epicSkins : new ArrayList<>();
         this.legendarySkins = legendarySkins != null ? legendarySkins : new ArrayList<>();
         this.unbelievableSkins = unbelievableSkins != null ? unbelievableSkins : new ArrayList<>();
+        this.mythicBonusChance = Math.max(0.0, mythicBonusChance);
+        this.mythicBonusQuota = Math.max(0, mythicBonusQuota);
+        this.mythicBonusUsed = Math.max(0, mythicBonusUsed);
+        this.mythicBonusSkins = mythicBonusSkins != null ? new ArrayList<>(mythicBonusSkins) : new ArrayList<>();
     }
 
     public String getBoxId() { return boxId; }
@@ -76,6 +99,11 @@ public class CS2BoxConfig {
     public List<String> getEpicSkins() { return epicSkins; }
     public List<String> getLegendarySkins() { return legendarySkins; }
     public List<String> getUnbelievableSkins() { return unbelievableSkins; }
+
+    public double getMythicBonusChance() { return mythicBonusChance; }
+    public int getMythicBonusQuota() { return mythicBonusQuota; }
+    public int getMythicBonusUsed() { return mythicBonusUsed; }
+    public List<String> getMythicBonusSkins() { return mythicBonusSkins; }
 
     /**
      * 获取品质等级对应的概率列表（按品质从低到高排列）

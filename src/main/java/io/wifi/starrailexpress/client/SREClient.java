@@ -256,6 +256,7 @@ public class SREClient implements ClientModInitializer {
         io.wifi.starrailexpress.client.CustomAreaParticleClient.register();
         DevTestAutoJoin.register();
         io.wifi.starrailexpress.client.pat.PatAnimClient.register();
+        org.agmas.noellesroles.client.crate.CrateShowcaseClient.register();
         io.wifi.starrailexpress.client.CustomThrowableDefuseHud.register();
         GameplayTipHud.register();
         ClientScheduler.init();
@@ -1648,6 +1649,16 @@ public class SREClient implements ClientModInitializer {
                         shop.onMythicShopSync();
                     } else if (mc.screen instanceof org.agmas.noellesroles.client.screen.CS2ShopScreen oldShop) {
                         oldShop.refreshData();
+                    }
+                }));
+
+        // 红石箱子奖池管理员 GUI 同步接收器
+        ClientPlayNetworking.registerGlobalReceiver(
+                org.agmas.noellesroles.cs2.network.RedstonePoolSyncS2CPayload.ID,
+                (payload, context) -> context.client().execute(() -> {
+                    var mc = context.client();
+                    if (mc.screen instanceof org.agmas.noellesroles.client.screen.MythicQuotaAdminScreen adminScreen) {
+                        adminScreen.applyRedstonePoolSync(payload);
                     }
                 }));
 

@@ -563,6 +563,8 @@ public class CS2WarehouseScreen extends Screen {
     }
 
     private void layoutBottomButtons() {
+        org.agmas.noellesroles.client.crate.CrateShowcaseClient.setLocalInspectingBox(
+                selectedItem != null && "box".equals(selectedItem.type) ? selectedItem.id : "");
         int btnY = ticketY + ticketH - 24;
         int gap = 5;
         List<VintageTrainTicketTheme.TicketButton> visibleBtns = new ArrayList<>();
@@ -1704,7 +1706,7 @@ public class CS2WarehouseScreen extends Screen {
         var player = Minecraft.getInstance().player;
         if (player != null) {
             CS2InventoryComponent inv = CS2InventoryComponent.KEY.get(player);
-            String shardHint = "✦ 开箱获 1 神话碎片（不含音乐盒箱） · 持有 " + inv.getMythicShards();
+            String shardHint = "✦ 开箱获 1 神话碎片（不含音乐盒/贴纸箱） · 持有 " + inv.getMythicShards();
             g.drawString(font, shardHint, ticketX + 14, ticketY + ticketH - 20, VintageTrainTicketTheme.INK_MUTED, false);
         }
     }

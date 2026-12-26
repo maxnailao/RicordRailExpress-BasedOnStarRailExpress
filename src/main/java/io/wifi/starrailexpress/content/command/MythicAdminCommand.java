@@ -45,24 +45,38 @@ public final class MythicAdminCommand {
         WeeklyMythicQuotaManager mgr = WeeklyMythicQuotaManager.getInstance();
         ServerPlayNetworking.send(player, new org.agmas.noellesroles.cs2.network.MythicShopSyncS2CPayload(
                 org.agmas.noellesroles.cs2.crate.MythicShopManager.getInstance().entries(), ""));
+        ServerPlayNetworking.send(player, new org.agmas.noellesroles.cs2.network.RedstonePoolSyncS2CPayload(
+                org.agmas.noellesroles.cs2.crate.RedstoneCratePoolManager.getInstance().currentPool(), ""));
         ServerPlayNetworking.send(player, new MythicAdminSyncS2CPayload(
-                true, mgr.weeklyQuota(), mgr.usedThisWeek(), mgr.currentWeekKey(), mgr.currentPool(), ""));
+                true, mgr.allCrateQuotas(), mgr.allCrateUsedThisWeek(), mgr.currentWeekKey(), mgr.currentPool(), ""));
         return 1;
     }
 
     private static int showStatus(CommandSourceStack source) {
         WeeklyMythicQuotaManager mgr = WeeklyMythicQuotaManager.getInstance();
         int shopCount = org.agmas.noellesroles.cs2.crate.MythicShopManager.getInstance().entries().size();
-        source.sendSuccess(() -> Component.literal(
-                "§6[神话配额] §f周期: §e" + mgr.currentWeekKey()
-                        + " §f| 本周已出: §c" + mgr.usedThisWeek() + "/" + mgr.weeklyQuota()
-                        + " §f| 概率: §a" + String.format("%.1f%%", mgr.dropChance() * 100.0)
-                        + " §f| 当期饰品池: §b" + mgr.currentPool().size() + " 项"
-                        + " §f| 神话商店上架: §d" + shopCount + " 项"), false);
+        int redstoneCount = org.agmas.noellesroles.cs2.crate.RedstoneCratePoolManager.getInstance().currentPool().size();
+        StringBuilder sb = new StringBuilder();
+        sb.append("§6[神话配额] §f周期: §e").append(mgr.currentWeekKey())
+                .append(" §f| 概率: §a").append(String.format("%.1f%%", mgr.dropChance() * 100.0))
+                .append(" §f| 当期饰品池: §b").append(mgr.currentPool().size()).append(" 项")
+                .append(" §f| 神话商店: §d").append(shopCount).append(" 项")
+                .append(" §f| 红石箱池: §c").append(redstoneCount).append(" 项\n§7各箱本周剩余配额: ");
+        boolean first = true;
+        for (var def : org.agmas.noellesroles.cs2.crate.CrateRegistry.all()) {
+            if (!first) sb.append(" §8| ");
+            first = false;
+            int rem = mgr.remainingThisWeek(def.id());
+            int q = mgr.weeklyQuota(def.id());
+            sb.append("§f").append(def.displayName()).append(" §e").append(rem).append("/").append(q);
+        }
+        final String msg = sb.toString();
+        source.sendSuccess(() -> Component.literal(msg), false);
         return 1;
     }
 
     private static int reloadAll(CommandSourceStack source) {
+        org.agmas.noellesroles.cs2.crate.RedstoneCratePoolManager.getInstance().reload();
         CS2BoxManager.getInstance().reload();
         WeeklyMythicQuotaManager.getInstance().reload();
         var shopMgr = org.agmas.noellesroles.cs2.crate.MythicShopManager.getInstance();
@@ -77,7 +91,7 @@ public final class MythicAdminCommand {
                         new org.agmas.noellesroles.cs2.network.MythicShopSyncS2CPayload(latestShop, ""));
             }
         }
-        source.sendSuccess(() -> Component.literal("已重载箱子奖池、商店、神话货架与当期神话配额配置")
+        source.sendSuccess(() -> Component.literal("已重载箱子奖池、红石箱子池、商店、神话货架与当期神话配额配置")
                 .withStyle(ChatFormatting.GREEN), true);
         return 1;
     }

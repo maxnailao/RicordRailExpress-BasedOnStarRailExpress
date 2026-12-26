@@ -147,11 +147,11 @@ public final class MythicDropAnnounceOverlay {
         Font font = mc.font;
         int screenW = mc.getWindow().getGuiScaledWidth();
 
-        String header = "✦ 恭喜！全服神话饰品出货 ✦";
-        String body = "恭喜 " + current.playerName + " 抽出【" + current.rewardDisplayName + "】";
-        String sub = current.crateDisplayName != null && !current.crateDisplayName.isEmpty()
-                ? "来自 " + current.crateDisplayName + " · 1% 神话奇迹"
-                : "神话奇迹降临";
+        String header = "✦ 恭喜！全服神话出货 ✦";
+        String crateLabel = (current.crateDisplayName != null && !current.crateDisplayName.isEmpty())
+                ? current.crateDisplayName : "补给箱";
+        String body = "恭喜 " + current.playerName + " 从 " + crateLabel + " 开出了【" + current.rewardDisplayName + "】";
+        String sub = "神话奇迹降临 · 全服同贺";
 
         int textW = Math.max(font.width(header), Math.max(font.width(body), font.width(sub)));
         int bannerW = Math.min(screenW - 24, Math.max(250, textW + 64));

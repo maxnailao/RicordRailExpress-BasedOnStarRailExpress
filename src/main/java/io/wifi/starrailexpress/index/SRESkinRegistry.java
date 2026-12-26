@@ -262,8 +262,8 @@ public final class SRESkinRegistry {
         // ═══════════════════════════════════════════════════════════════════
         // BACK（背饰）皮肤
         // ═══════════════════════════════════════════════════════════════════
-        // 猫耳黑白女仆装（传说品质，仅限指令穿脱：/maid <玩家> on|off）
-        registerSkin(SkinTypes.BACK, "back_cat_maid", QualityColor.LEGENDARY);
+        // 猫耳黑白女仆装（神话品质）
+        registerSkin(SkinTypes.BACK, "back_cat_maid", QualityColor.UNBELIEVABLE);
         // 猫猫饰品（神话品质，无掉落/商店获取方式，仅限指令获取：/cheeseoutfit/back/nachoneko_newoutfit）
         registerSkin(SkinTypes.BACK, "nachoneko_newoutfit", QualityColor.UNBELIEVABLE);
 

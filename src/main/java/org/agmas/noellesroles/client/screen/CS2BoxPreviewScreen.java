@@ -1,14 +1,10 @@
 package org.agmas.noellesroles.client.screen;
 
-import io.wifi.starrailexpress.index.SREDataComponentTypes;
-import io.wifi.starrailexpress.index.TMMItems;
 import net.minecraft.ChatFormatting;
 import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.network.chat.Component;
-import net.minecraft.util.Mth;
 import net.minecraft.world.item.ItemStack;
-import net.minecraft.world.item.Items;
 import org.agmas.noellesroles.cs2.CS2BoxConfig;
 import org.agmas.noellesroles.cs2.CS2SkinInfo;
 import org.agmas.noellesroles.utils.Pair;
@@ -17,7 +13,7 @@ import java.util.ArrayList;
 import java.util.List;
 
 /**
- * 复古列车 · 补给箱奖池检视车票界面。
+ * 复古列车 · 补给箱奖池检视车票界面（含当期 1% 神话饰品与精确单件概率展示）。
  */
 public class CS2BoxPreviewScreen extends Screen {
 
@@ -27,6 +23,10 @@ public class CS2BoxPreviewScreen extends Screen {
     private final List<PoolEntry> entries = new ArrayList<>();
     private int scrollOffset = 0;
     private PoolEntry hoveredEntry = null;
+
+    private boolean hasMythicBonusPool = false;
+    private boolean mythicQuotaAvailable = false;
+    private double effectiveMythicBonusProb = 0.0;
 
     private int panelX, panelY, panelW, panelH;
     private int gridX, gridY, gridW, gridH;
@@ -44,6 +44,7 @@ public class CS2BoxPreviewScreen extends Screen {
     @Override
     protected void init() {
         super.init();
+        org.agmas.noellesroles.client.crate.CrateShowcaseClient.setLocalInspectingBox(config.getBoxId());
         panelW = Math.min(width - 24, 560);
         panelH = Math.min(height - 20, 340);
         if (panelW < 280) panelW = Math.max(240, width - 8);
@@ -58,14 +59,40 @@ public class CS2BoxPreviewScreen extends Screen {
         cols = Math.max(1, (gridW - 8) / (cardW + cardGap));
 
         entries.clear();
+
+        List<String> bonusSkins = config.getMythicBonusSkins();
+        hasMythicBonusPool = bonusSkins != null && !bonusSkins.isEmpty() && config.getMythicBonusChance() > 0.0;
+        mythicQuotaAvailable = hasMythicBonusPool
+                && config.getMythicBonusQuota() > 0
+                && config.getMythicBonusUsed() < config.getMythicBonusQuota();
+        effectiveMythicBonusProb = mythicQuotaAvailable ? config.getMythicBonusChance() : 0.0;
+        double normalScale = Math.max(0.0, 1.0 - effectiveMythicBonusProb);
+
+        // 1) 置顶展示当期 1% 神话饰品
+        if (hasMythicBonusPool) {
+            double eachBonusProb = effectiveMythicBonusProb / bonusSkins.size();
+            for (String skinId : bonusSkins) {
+                entries.add(new PoolEntry(skinId, 5, eachBonusProb, true));
+            }
+        }
+
+        // 2) 常规奖池条目（按剩余概率等比缩放并计算真实单件概率）
         List<Pair<Double, List<String>>> allGroups = config.getAllQualityGroups();
+        double totalGroupProb = 0.0;
+        for (Pair<Double, List<String>> group : allGroups) {
+            if (group.second != null && !group.second.isEmpty() && group.first > 0) {
+                totalGroupProb += group.first;
+            }
+        }
+        if (totalGroupProb <= 0.0) totalGroupProb = 1.0;
+
         for (int q = 0; q < allGroups.size(); q++) {
             Pair<Double, List<String>> group = allGroups.get(q);
-            if (group.second != null && !group.second.isEmpty()) {
+            if (group.second != null && !group.second.isEmpty() && group.first > 0) {
+                double groupRealProb = (group.first / totalGroupProb) * normalScale;
+                double eachProb = groupRealProb / group.second.size();
                 for (String skinId : group.second) {
-                    // 开箱先抽品质，再从该品质的列表等概率抽取一项。
-                    double probability = skinId.startsWith("sticker/") ? group.first / group.second.size() : group.first;
-                    entries.add(new PoolEntry(skinId, q, probability));
+                    entries.add(new PoolEntry(skinId, q, eachProb, false));
                 }
             }
         }
@@ -97,9 +124,24 @@ public class CS2BoxPreviewScreen extends Screen {
         String keyLabel = (keyId != null && !keyId.isEmpty())
                 ? org.agmas.noellesroles.client.data.CS2ClientBoxCache.getKeyDisplayName(keyId)
                 : "";
+        String bonusStatus;
+        if (hasMythicBonusPool) {
+            int remaining = Math.max(0, config.getMythicBonusQuota() - config.getMythicBonusUsed());
+            if (mythicQuotaAvailable) {
+                bonusStatus = String.format("当期神话 %.1f%%（本箱本周剩余配额 %d/%d）",
+                        config.getMythicBonusChance() * 100.0, remaining, config.getMythicBonusQuota());
+            } else {
+                bonusStatus = String.format("当期神话（本箱本周配额已满 %d/%d）",
+                        config.getMythicBonusUsed(), config.getMythicBonusQuota());
+            }
+        } else if (!org.agmas.noellesroles.cs2.crate.CrateRegistry.supportsMythicBonusPool(config.getBoxId())) {
+            bonusStatus = "专属神话奖池（不含当期 1% 神话池）";
+        } else {
+            bonusStatus = "当期未配置额外神话池";
+        }
         String keyInfo = !keyLabel.isEmpty()
-                ? "所需钥匙: " + keyLabel + "  ·  额外 1% 概率出当期神话饰品"
-                : "无需钥匙  ·  额外 1% 概率出当期神话饰品";
+                ? "所需钥匙: " + keyLabel + "  ·  " + bonusStatus
+                : "无需钥匙  ·  " + bonusStatus;
         g.drawCenteredString(font, keyInfo, cx, panelY + 26, VintageTrainTicketTheme.INK_MUTED);
 
         renderProbabilityBar(g);
@@ -121,20 +163,56 @@ public class CS2BoxPreviewScreen extends Screen {
         int barH = 9;
 
         g.fill(barX - 1, barY - 1, barX + barW + 1, barY + barH + 1, VintageTrainTicketTheme.BRASS_DARK);
-        int x = barX;
+
+        int bonusSegW = 0;
+        if (hasMythicBonusPool && mythicQuotaAvailable) {
+            bonusSegW = Math.min(54, Math.max(38, (int) Math.round(barW * effectiveMythicBonusProb)));
+        }
+        int normalBarW = Math.max(1, barW - bonusSegW);
+        double normalScale = Math.max(0.0, 1.0 - effectiveMythicBonusProb);
+
         List<Pair<Double, List<String>>> allGroups = config.getAllQualityGroups();
+        double totalGroupProb = 0.0;
+        for (Pair<Double, List<String>> group : allGroups) {
+            if (group.second != null && !group.second.isEmpty() && group.first > 0) {
+                totalGroupProb += group.first;
+            }
+        }
+        if (totalGroupProb <= 0.0) totalGroupProb = 1.0;
+
+        int x = barX;
+        int drawnGroups = 0;
+        int activeGroups = 0;
+        for (Pair<Double, List<String>> group : allGroups) {
+            if (group.second != null && !group.second.isEmpty() && group.first > 0) activeGroups++;
+        }
+
         for (int q = 0; q < allGroups.size(); q++) {
             Pair<Double, List<String>> group = allGroups.get(q);
-            if (group.second == null || group.second.isEmpty()) continue;
-            int segW = Math.max(3, (int) (group.first * barW));
-            if (x + segW > barX + barW) segW = barX + barW - x;
+            if (group.second == null || group.second.isEmpty() || group.first <= 0) continue;
+            drawnGroups++;
+            double ratio = group.first / totalGroupProb;
+            int segW = (drawnGroups == activeGroups)
+                    ? (barX + normalBarW - x)
+                    : Math.max(3, (int) Math.round(ratio * normalBarW));
+            if (x + segW > barX + normalBarW) segW = barX + normalBarW - x;
             int qc = VintageTrainTicketTheme.qualityColor(q);
             g.fill(x, barY, x + segW, barY + barH, qc);
             if (segW > 28) {
-                String pct = String.format("%.1f%%", group.first * 100);
+                String pct = String.format("%.1f%%", ratio * normalScale * 100.0);
                 g.drawString(font, pct, x + (segW - font.width(pct)) / 2, barY + barH + 2, qc, false);
             }
             x += segW;
+        }
+
+        if (bonusSegW > 0) {
+            int bx = barX + normalBarW;
+            int mythicCol = 0xFFE83E3E;
+            g.fill(bx, barY, bx + bonusSegW, barY + barH, mythicCol);
+            // 鎏金分隔线
+            g.fill(bx, barY, bx + 1, barY + barH, 0xFFFFD86B);
+            String pct = String.format("%.1f%%", effectiveMythicBonusProb * 100.0);
+            g.drawString(font, pct, bx + (bonusSegW - font.width(pct)) / 2, barY + barH + 2, mythicCol, false);
         }
     }
 
@@ -162,14 +240,25 @@ public class CS2BoxPreviewScreen extends Screen {
                     && mouseX >= x && mouseX < x + cardW && mouseY >= y && mouseY < y + cardH;
             if (hovered) hoveredEntry = entry;
 
-            int qc = VintageTrainTicketTheme.qualityColor(entry.quality);
-            VintageTrainTicketTheme.drawTicketCard(g, x, y, cardW, cardH, qc, true, false, hovered, hovered ? 1f : 0f);
+            int qc = entry.mythicBonus ? 0xFFE83E3E : VintageTrainTicketTheme.qualityColor(entry.quality);
+            VintageTrainTicketTheme.drawTicketCard(g, x, y, cardW, cardH, qc, true, entry.mythicBonus, hovered, hovered ? 1f : 0f);
 
             int lift = hovered ? 1 : 0;
-            renderSkinIcon(g, entry, x + (cardW - 16) / 2, y + 10 - lift);
+            renderSkinIcon(g, entry, x + (cardW - 16) / 2, y + 14 - lift);
             String name = VintageTrainTicketTheme.clampText(font, CS2SkinInfo.getName(entry.skinId), cardW - 6);
-            g.drawString(font, name, x + (cardW - font.width(name)) / 2, y + cardH - 20 - lift,
+            g.drawString(font, name, x + (cardW - font.width(name)) / 2, y + cardH - 18 - lift,
                     VintageTrainTicketTheme.INK_DARK, false);
+
+            // 当期 1% 神话饰品顶部角标
+            if (entry.mythicBonus) {
+                String tag = mythicQuotaAvailable ? "当期1%" : "已满额";
+                int tagBg = mythicQuotaAvailable ? 0xE6C62828 : 0xCC666666;
+                int tw = font.width(tag) + 4;
+                int tx = x + (cardW - tw) / 2;
+                int ty = y + 2;
+                g.fill(tx, ty, tx + tw, ty + 10, tagBg);
+                g.drawString(font, tag, tx + 2, ty + 1, 0xFFFFF3C4, false);
+            }
         }
 
         g.disableScissor();
@@ -204,10 +293,25 @@ public class CS2BoxPreviewScreen extends Screen {
         if (!desc.isEmpty()) {
             tooltip.add(Component.literal(desc).withStyle(ChatFormatting.DARK_GRAY));
         }
-        tooltip.add(Component.literal("品质: " + VintageTrainTicketTheme.qualityName(hoveredEntry.quality))
-                .withStyle(ChatFormatting.GOLD));
-        tooltip.add(Component.literal(String.format("基础概率: %.2f%%", hoveredEntry.probability * 100))
-                .withStyle(ChatFormatting.GRAY));
+        if (hoveredEntry.mythicBonus) {
+            tooltip.add(Component.literal("✦ 当期限定神话饰品（全箱通用 1.0%）")
+                    .withStyle(ChatFormatting.RED));
+            int remaining = Math.max(0, config.getMythicBonusQuota() - config.getMythicBonusUsed());
+            if (mythicQuotaAvailable) {
+                tooltip.add(Component.literal(String.format("单件出货概率: %.2f%%", hoveredEntry.probability * 100.0))
+                        .withStyle(ChatFormatting.GOLD));
+                tooltip.add(Component.literal("本箱本周剩余配额: " + remaining + " / " + config.getMythicBonusQuota())
+                        .withStyle(ChatFormatting.YELLOW));
+            } else {
+                tooltip.add(Component.literal("本箱本周配额已耗尽，下周自动重置")
+                        .withStyle(ChatFormatting.GRAY));
+            }
+        } else {
+            tooltip.add(Component.literal("品质: " + VintageTrainTicketTheme.qualityName(hoveredEntry.quality))
+                    .withStyle(ChatFormatting.GOLD));
+            tooltip.add(Component.literal(String.format("单件基础概率: %.2f%%", hoveredEntry.probability * 100.0))
+                    .withStyle(ChatFormatting.GRAY));
+        }
         g.renderComponentTooltip(font, tooltip, mouseX, mouseY);
     }
 
@@ -226,11 +330,13 @@ public class CS2BoxPreviewScreen extends Screen {
         final String skinId;
         final int quality;
         final double probability;
+        final boolean mythicBonus;
 
-        PoolEntry(String skinId, int quality, double probability) {
+        PoolEntry(String skinId, int quality, double probability, boolean mythicBonus) {
             this.skinId = skinId;
             this.quality = quality;
             this.probability = probability;
+            this.mythicBonus = mythicBonus;
         }
     }
 }

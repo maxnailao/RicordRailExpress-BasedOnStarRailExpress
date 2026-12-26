@@ -219,6 +219,8 @@ public class SRE extends StarRailExpressID implements ModInitializer {
     private void initCS2System() {
         java.nio.file.Path configDir = net.fabricmc.loader.api.FabricLoader.getInstance()
                 .getGameDir().resolve("config");
+        // 红石箱子自定义奖池初始化（需在 CS2BoxManager.reload() 之前）
+        org.agmas.noellesroles.cs2.crate.RedstoneCratePoolManager.getInstance();
         // 箱子配置加载（基于 CrateRegistry 动态构建 8 类标准箱子）
         org.agmas.noellesroles.cs2.CS2BoxManager.getInstance().reload();
         // 当期神话饰品每周配额初始化

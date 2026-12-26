@@ -53,6 +53,7 @@ public final class CrateRegistry {
             int defaultKeyShopPrice,
             int defaultSellPrice,
             boolean grantsMythicShardOnOpen,
+            boolean supportsMythicBonusPool,
             CratePoolProvider poolProvider
     ) implements CrateDefinition {
         @Override
@@ -74,56 +75,56 @@ public final class CrateRegistry {
                 "wooden_crate", "木质箱子", "wooden_key", "木质钥匙",
                 QualityColor.COMMON.ordinal(), 0xFFB8926A,
                 () -> Items.CHEST, () -> Items.STICK,
-                false, 0, 0, 15, true,
+                false, 0, 0, 15, true, true,
                 () -> collectSkinsForQuality(QualityColor.COMMON.ordinal())));
 
         register(new StandardCrate(
                 "emerald_crate", "绿宝石箱子", "emerald_key", "绿宝石钥匙",
                 QualityColor.UNCOMMON.ordinal(), 0xFF34C769,
                 () -> Items.EMERALD_BLOCK, () -> Items.EMERALD,
-                false, 0, 0, 25, true,
+                false, 0, 0, 25, true, true,
                 () -> collectSkinsForQuality(QualityColor.UNCOMMON.ordinal())));
 
         register(new StandardCrate(
                 "lapis_crate", "青金石箱子", "lapis_key", "青金石钥匙",
                 QualityColor.RARE.ordinal(), 0xFF4B84F0,
                 () -> Items.LAPIS_BLOCK, () -> Items.LAPIS_LAZULI,
-                false, 0, 0, 40, true,
+                false, 0, 0, 40, true, true,
                 () -> collectSkinsForQuality(QualityColor.RARE.ordinal())));
 
         register(new StandardCrate(
                 "amethyst_crate", "紫金箱子", "amethyst_key", "紫金钥匙",
                 QualityColor.EPIC.ordinal(), 0xFFA95CFF,
                 () -> Items.AMETHYST_BLOCK, () -> Items.AMETHYST_SHARD,
-                false, 0, 0, 80, true,
+                false, 0, 0, 80, true, true,
                 () -> collectSkinsForQuality(QualityColor.EPIC.ordinal())));
 
         register(new StandardCrate(
                 "gold_crate", "黄金箱子", "gold_key", "黄金钥匙",
                 QualityColor.LEGENDARY.ordinal(), 0xFFFFB833,
                 () -> Items.GOLD_BLOCK, () -> Items.GOLD_INGOT,
-                false, 0, 0, 150, true,
+                false, 0, 0, 150, true, true,
                 CrateRegistry::collectGoldCrateEntries));
 
         register(new StandardCrate(
                 "redstone_crate", "红石箱子", "redstone_key", "红石钥匙",
                 QualityColor.UNBELIEVABLE.ordinal(), 0xFFE83E3E,
                 () -> Items.REDSTONE_BLOCK, () -> Items.REDSTONE,
-                false, 0, 0, 300, true,
+                false, 0, 0, 300, true, false,
                 CrateRegistry::collectRedstoneCrateEntries));
 
         register(new StandardCrate(
                 "music_crate", "音乐盒箱子", "music_key", "音乐盒钥匙",
                 QualityColor.RARE.ordinal(), 0xFF46B8B0,
                 () -> Items.JUKEBOX, () -> Items.MUSIC_DISC_CAT,
-                true, 100, 100, 25, false,
+                true, 100, 100, 25, false, true,
                 CrateRegistry::collectMusicCrateEntries));
 
         register(new StandardCrate(
                 "sticker_crate", "贴纸箱子", "sticker_key", "贴纸钥匙",
                 QualityColor.RARE.ordinal(), 0xFFD68C45,
                 () -> Items.ITEM_FRAME, () -> Items.NAME_TAG,
-                false, 0, 0, 25, true,
+                false, 0, 0, 25, false, true,
                 CrateRegistry::collectStickerCrateEntries));
     }
 
@@ -214,6 +215,21 @@ public final class CrateRegistry {
         return def != null && def.grantsMythicShardOnOpen();
     }
 
+    public static boolean supportsMythicBonusPool(String boxId) {
+        CrateDefinition def = byBoxId(boxId);
+        return def != null && def.supportsMythicBonusPool();
+    }
+
+    public static List<CrateDefinition> mythicBonusCrates() {
+        List<CrateDefinition> out = new ArrayList<>();
+        for (CrateDefinition def : BY_BOX_ID.values()) {
+            if (def.supportsMythicBonusPool()) {
+                out.add(def);
+            }
+        }
+        return Collections.unmodifiableList(out);
+    }
+
     // ── 物品筛选规则 ──
 
     /**
@@ -287,7 +303,6 @@ public final class CrateRegistry {
     /**
      * 黄金箱子（传说）：
      * - 包含所有非玩偶传说皮肤；
-     * - 包含猫耳黑白女仆装（{@code back/back_cat_maid}）；
      * - 任何非玩偶神话帽子一并归为传说品质放入黄金箱子。
      */
     private static List<CrateRewardEntry> collectGoldCrateEntries() {
@@ -314,14 +329,12 @@ public final class CrateRegistry {
     }
 
     /**
-     * 红石箱子（神话）：
+     * 红石箱子（神话）默认皮肤列表：
      * - 仅收录神话（{@code UNBELIEVABLE}）品质；
-     * - 排除传承 4 款（{@code LEGACY}）；
-     * - 排除 RSH12 / 沙鹰（TaCZ 动画皮）、猫猫饰品（{@code back/nachoneko_newoutfit}）、
-     *   所有帽子（神话帽归入黄金箱子）与内部双形态变体。
+     * - 排除传承 4 款（{@code LEGACY}）、RSH12 / 沙鹰、猫猫饰品、所有帽子与内部双形态变体。
      */
-    private static List<CrateRewardEntry> collectRedstoneCrateEntries() {
-        List<CrateRewardEntry> out = new ArrayList<>();
+    public static List<String> defaultRedstonePool() {
+        List<String> out = new ArrayList<>();
         int mythic = QualityColor.UNBELIEVABLE.ordinal();
 
         for (Map.Entry<String, HashMap<String, ItemSkinManager.Skin>> typeEntry : ItemSkinManager.getSkins().entrySet()) {
@@ -335,8 +348,24 @@ public final class CrateRegistry {
                 if (skin == null) continue;
                 int quality = ItemSkinManager.qualityFromColor(skin.getColor());
                 if (quality == mythic) {
-                    out.add(new CrateRewardEntry(itemType + "/" + skinName, mythic));
+                    out.add(itemType + "/" + skinName);
                 }
+            }
+        }
+        return out;
+    }
+
+    /**
+     * 红石箱子（神话）：优先从 {@link RedstoneCratePoolManager} 读取管理员 GUI 自定义奖池，
+     * 首次未配置时自动使用 {@link #defaultRedstonePool()}。
+     */
+    private static List<CrateRewardEntry> collectRedstoneCrateEntries() {
+        List<CrateRewardEntry> out = new ArrayList<>();
+        int mythic = QualityColor.UNBELIEVABLE.ordinal();
+        List<String> configured = RedstoneCratePoolManager.getInstance().currentPool();
+        for (String id : configured) {
+            if (id != null && !id.isBlank()) {
+                out.add(new CrateRewardEntry(id, mythic));
             }
         }
         return out;
@@ -370,11 +399,7 @@ public final class CrateRegistry {
      * 默认的当期 1% 神话饰品候选池（管理员可在后台 GUI 自由增删任何饰品/皮肤）。
      */
     public static List<String> defaultFeaturedMythicPool() {
-        List<String> defaults = new ArrayList<>();
-        for (CrateRewardEntry entry : collectRedstoneCrateEntries()) {
-            defaults.add(entry.rewardId());
-        }
-        return defaults;
+        return defaultRedstonePool();
     }
 
     /**

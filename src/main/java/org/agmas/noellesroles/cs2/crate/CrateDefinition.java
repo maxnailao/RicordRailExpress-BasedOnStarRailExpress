@@ -51,8 +51,13 @@ public interface CrateDefinition {
     /** 默认快速出售价格 */
     int defaultSellPrice();
 
-    /** 开启该箱子时是否发放 1 枚神话碎片（音乐盒箱子不发放） */
+    /** 开启该箱子时是否发放 1 枚神话碎片（音乐盒箱子与贴纸箱子不发放） */
     default boolean grantsMythicShardOnOpen() {
+        return true;
+    }
+
+    /** 开启该箱子时是否参与额外 1% 当期神话饰品池（红石箱子自带专属神话池，不参与） */
+    default boolean supportsMythicBonusPool() {
         return true;
     }
 

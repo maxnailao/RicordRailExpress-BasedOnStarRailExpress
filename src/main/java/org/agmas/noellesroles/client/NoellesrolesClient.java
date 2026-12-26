@@ -363,6 +363,8 @@ public class NoellesrolesClient implements ClientModInitializer {
                         registrationHelper.register(new HandCuffsFeatureRenderer(pr));
                         // 欧拉一拳：持有时手臂呈金色包裹（第三人称）
                         registrationHelper.register(new OraGoldArmFeatureRenderer(pr));
+                        // 仓库选中补给箱/开箱时的胸前捧箱展示层（第三人称）
+                        registrationHelper.register(new org.agmas.noellesroles.client.crate.CrateHoldFeatureRenderer(pr));
                     }
                 });
 

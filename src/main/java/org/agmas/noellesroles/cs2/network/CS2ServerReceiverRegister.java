@@ -42,6 +42,9 @@ public class CS2ServerReceiverRegister {
     /** 上次成功切换皮肤的时间（毫秒），退服时移除。 */
     private static final Map<UUID, Long> lastEquipAt = new ConcurrentHashMap<>();
 
+    /** 当前正在仓库/预览界面抱着箱子摆弄的玩家状态 {playerUuid: boxId} */
+    private static final Map<UUID, String> inspectingCrates = new ConcurrentHashMap<>();
+
     public static void registerAll() {
         registerOpenBox();
         registerShopBuy();
@@ -60,10 +63,21 @@ public class CS2ServerReceiverRegister {
         registerToggleFavorite();
         registerMythicShopBuy();
         registerMythicAdminReceivers();
+        registerCrateInspectState();
 
-        // 退服时清掉换肤冷却记录，避免 UUID 常驻
-        ServerPlayConnectionEvents.DISCONNECT.register((handler, server) ->
-                lastEquipAt.remove(handler.player.getUUID()));
+        // 退服时清掉换肤冷却与抱箱状态，避免 UUID 常驻
+        ServerPlayConnectionEvents.DISCONNECT.register((handler, server) -> {
+            UUID id = handler.player.getUUID();
+            lastEquipAt.remove(id);
+            if (inspectingCrates.remove(id) != null && server != null) {
+                CrateInspectStateS2CPayload clearPayload = new CrateInspectStateS2CPayload(id, "");
+                for (ServerPlayer online : server.getPlayerList().getPlayers()) {
+                    if (!online.getUUID().equals(id)) {
+                        ServerPlayNetworking.send(online, clearPayload);
+                    }
+                }
+            }
+        });
     }
 
     // ── 开箱 ──
@@ -115,6 +129,15 @@ public class CS2ServerReceiverRegister {
                         }
                         ServerPlayNetworking.send(player,
                                 new OpenBoxBatchResultS2CPayload(true, qualities, skinIds, dups));
+                        // 广播世界开箱连续弹出围观动画（连续开箱则连续弹出，上限 24 个展示条目避免刷屏）
+                        List<CrateOpenShowcaseS2CPayload.ShowcaseDrop> showcaseDrops = new ArrayList<>();
+                        int maxVisual = Math.min(skinIds.size(), 24);
+                        for (int i = 0; i < maxVisual; i++) {
+                            String sid = skinIds.get(i);
+                            showcaseDrops.add(new CrateOpenShowcaseS2CPayload.ShowcaseDrop(
+                                    sid, qualities.get(i), CS2SkinInfo.getName(sid)));
+                        }
+                        broadcastCrateShowcase(player, boxId, showcaseDrops);
                         if (shardsGained > 0) {
                             player.displayClientMessage(
                                     Component.literal("§d开箱获得 +" + shardsGained + " 枚神话碎片"), true);
@@ -148,6 +171,10 @@ public class CS2ServerReceiverRegister {
                     ServerPlayNetworking.send(player, new OpenBoxResultS2CPayload(
                             true, result.quality, result.skinId, result.isDuplicate,
                             endCardIdx, cardQualities, cardSkinIds));
+                    // 广播世界开箱弹出围观动画
+                    broadcastCrateShowcase(player, boxId, List.of(
+                            new CrateOpenShowcaseS2CPayload.ShowcaseDrop(
+                                    result.skinId, result.quality, CS2SkinInfo.getName(result.skinId))));
 
                     Noellesroles.LOGGER.info("[CS2Box] Sent result to {}: quality={}, skin={}",
                             player.getName().getString(), result.quality, result.skinId);
@@ -504,10 +531,51 @@ public class CS2ServerReceiverRegister {
                             Component.literal("§c该箱子配置不存在或已下架").withStyle(ChatFormatting.RED), true);
                     return;
                 }
-                String json = CS2BoxConfigParser.toJson(cfg);
+                boolean bonusSupported = org.agmas.noellesroles.cs2.crate.CrateRegistry.supportsMythicBonusPool(boxId);
+                var quotaMgr = org.agmas.noellesroles.cs2.crate.WeeklyMythicQuotaManager.getInstance();
+                String json = CS2BoxConfigParser.toPreviewJson(
+                        cfg,
+                        bonusSupported ? quotaMgr.dropChance() : 0.0,
+                        bonusSupported ? quotaMgr.weeklyQuota(boxId) : 0,
+                        bonusSupported ? quotaMgr.usedThisWeek(boxId) : 0,
+                        bonusSupported ? quotaMgr.currentPool() : java.util.List.of());
                 ServerPlayNetworking.send(player, new BoxPreviewS2CPayload(json));
             });
         });
+    }
+
+    // ── 世界围观开箱动画：抱箱摆弄状态同步 + 开箱连续弹出广播 ──
+
+    private static void registerCrateInspectState() {
+        ServerPlayNetworking.registerGlobalReceiver(CrateInspectStateC2SPayload.ID, (payload, context) -> {
+            ServerPlayer player = context.player();
+            context.server().execute(() -> {
+                String rawBox = payload.boxId() != null ? payload.boxId().trim() : "";
+                String safeBox = (!rawBox.isEmpty() && org.agmas.noellesroles.cs2.crate.CrateRegistry.isValidBoxId(rawBox))
+                        ? rawBox : "";
+                UUID uuid = player.getUUID();
+                String prev = inspectingCrates.getOrDefault(uuid, "");
+                if (safeBox.equals(prev)) return;
+                if (safeBox.isEmpty()) {
+                    inspectingCrates.remove(uuid);
+                } else {
+                    inspectingCrates.put(uuid, safeBox);
+                }
+                CrateInspectStateS2CPayload sync = new CrateInspectStateS2CPayload(uuid, safeBox);
+                for (ServerPlayer viewer : player.serverLevel().players()) {
+                    ServerPlayNetworking.send(viewer, sync);
+                }
+            });
+        });
+    }
+
+    private static void broadcastCrateShowcase(ServerPlayer opener, String boxId,
+                                               List<CrateOpenShowcaseS2CPayload.ShowcaseDrop> drops) {
+        if (drops == null || drops.isEmpty()) return;
+        CrateOpenShowcaseS2CPayload payload = new CrateOpenShowcaseS2CPayload(opener.getUUID(), boxId, drops);
+        for (ServerPlayer viewer : opener.serverLevel().players()) {
+            ServerPlayNetworking.send(viewer, payload);
+        }
     }
 
     // ── 当期神话饰品每周配额管理员 GUI 网络接收器（OP>=2） ──
@@ -523,13 +591,34 @@ public class CS2ServerReceiverRegister {
                 var mgr = org.agmas.noellesroles.cs2.crate.WeeklyMythicQuotaManager.getInstance();
                 ServerPlayNetworking.send(player, new MythicAdminSyncS2CPayload(
                         payload.openScreen(),
-                        mgr.weeklyQuota(),
-                        mgr.usedThisWeek(),
+                        mgr.allCrateQuotas(),
+                        mgr.allCrateUsedThisWeek(),
                         mgr.currentWeekKey(),
                         mgr.currentPool(),
                         ""));
                 ServerPlayNetworking.send(player, new MythicShopSyncS2CPayload(
                         org.agmas.noellesroles.cs2.crate.MythicShopManager.getInstance().entries(), ""));
+                ServerPlayNetworking.send(player, new RedstonePoolSyncS2CPayload(
+                        org.agmas.noellesroles.cs2.crate.RedstoneCratePoolManager.getInstance().currentPool(), ""));
+            });
+        });
+
+        ServerPlayNetworking.registerGlobalReceiver(RedstonePoolAdminSaveC2SPayload.ID, (payload, context) -> {
+            ServerPlayer player = context.player();
+            context.server().execute(() -> {
+                if (!player.hasPermissions(2)) {
+                    player.displayClientMessage(Component.literal("§c需要管理员权限才能修改红石箱子奖池"), true);
+                    return;
+                }
+                var poolMgr = org.agmas.noellesroles.cs2.crate.RedstoneCratePoolManager.getInstance();
+                poolMgr.replacePool(payload.poolIds());
+                // 立即刷新内存箱子配置，确保开箱与奖池预览实时生效
+                CS2BoxManager.getInstance().reload();
+                var latest = poolMgr.currentPool();
+                ServerPlayNetworking.send(player, new RedstonePoolSyncS2CPayload(
+                        latest, "红石箱子奖池已保存并热生效（共 " + latest.size() + " 项）"));
+                Noellesroles.LOGGER.info("[RedstonePool] Admin {} updated redstone_crate pool ({} items)",
+                        player.getName().getString(), latest.size());
             });
         });
 
@@ -561,16 +650,15 @@ public class CS2ServerReceiverRegister {
                     return;
                 }
                 var mgr = org.agmas.noellesroles.cs2.crate.WeeklyMythicQuotaManager.getInstance();
-                mgr.updateConfig(payload.weeklyQuota(), payload.resetUsed(), payload.poolIds());
+                mgr.updateConfig(payload.crateQuotas(), payload.resetUsed(), payload.poolIds());
                 ServerPlayNetworking.send(player, new MythicAdminSyncS2CPayload(
                         false,
-                        mgr.weeklyQuota(),
-                        mgr.usedThisWeek(),
+                        mgr.allCrateQuotas(),
+                        mgr.allCrateUsedThisWeek(),
                         mgr.currentWeekKey(),
                         mgr.currentPool(),
-                        "配置已保存（本周 " + mgr.usedThisWeek() + "/" + mgr.weeklyQuota()
-                                + " · 奖池 " + mgr.currentPool().size() + " 项）"));
-                Noellesroles.LOGGER.info("[CrateMythic] Admin {} saved mythic quota config",
+                        "各箱独立配额与当期池已保存（奖池 " + mgr.currentPool().size() + " 项）"));
+                Noellesroles.LOGGER.info("[CrateMythic] Admin {} saved per-crate mythic quota config",
                         player.getName().getString());
             });
         });

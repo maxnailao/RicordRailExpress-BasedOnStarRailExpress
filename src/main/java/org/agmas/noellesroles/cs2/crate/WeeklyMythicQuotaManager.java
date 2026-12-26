@@ -17,10 +17,10 @@ import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 
 /**
- * {@link MythicQuotaService} 的默认持久化实现。
+ * {@link MythicQuotaService} 的默认持久化实现（箱子独立配额制）。
  * <p>
  * 配置文件位于 {@code <gameDir>/config/sre_crate_mythic.json}，
- * 按 ISO 周自动重置本周已出计数，写盘采用后台单线程异步执行避免阻塞服务端主线程。
+ * 每个箱子独立记录每周配额与本周已出次数，跨 ISO 自然周自动全部重置。
  * </p>
  */
 public final class WeeklyMythicQuotaManager implements MythicQuotaService {
@@ -39,16 +39,20 @@ public final class WeeklyMythicQuotaManager implements MythicQuotaService {
 
     private final Path configFile;
     private double dropChance = DEFAULT_DROP_CHANCE;
-    private int weeklyQuota = DEFAULT_WEEKLY_QUOTA;
     private String currentWeekKey = computeIsoWeekKey();
-    private int usedThisWeek = 0;
+    /** 每个箱子独立的每周配额上限 {boxId: quota} */
+    private final LinkedHashMap<String, Integer> crateQuotas = new LinkedHashMap<>();
+    /** 每个箱子独立的本周已出次数 {boxId: used} */
+    private final LinkedHashMap<String, Integer> crateUsedThisWeek = new LinkedHashMap<>();
     private final List<String> currentPool = new ArrayList<>();
 
     private static final class PersistedData {
         double dropChance = DEFAULT_DROP_CHANCE;
-        int weeklyQuota = DEFAULT_WEEKLY_QUOTA;
+        /** 兼容旧版单全局配额字段 */
+        Integer weeklyQuota;
         String currentWeekKey = "";
-        int usedThisWeek = 0;
+        Map<String, Integer> crateQuotas = new LinkedHashMap<>();
+        Map<String, Integer> crateUsedThisWeek = new LinkedHashMap<>();
         List<String> currentPool = new ArrayList<>();
     }
 
@@ -73,13 +77,23 @@ public final class WeeklyMythicQuotaManager implements MythicQuotaService {
         return String.format(Locale.ROOT, "%04d-W%02d", weekYear, weekNum);
     }
 
+    private void ensureAllCrateEntries(int fallbackQuota) {
+        int safeDefault = Math.max(0, Math.min(9999, fallbackQuota));
+        for (CrateDefinition def : CrateRegistry.mythicBonusCrates()) {
+            crateQuotas.putIfAbsent(def.id(), safeDefault);
+            crateUsedThisWeek.putIfAbsent(def.id(), 0);
+        }
+    }
+
     private synchronized void ensureCurrentWeek() {
         String nowKey = computeIsoWeekKey();
         if (!nowKey.equals(currentWeekKey)) {
-            Noellesroles.LOGGER.info("[CrateMythic] New ISO week {} (was {}), resetting weekly mythic count from {} to 0",
-                    nowKey, currentWeekKey, usedThisWeek);
+            Noellesroles.LOGGER.info("[CrateMythic] New ISO week {} (was {}), resetting per-crate weekly mythic counts",
+                    nowKey, currentWeekKey);
             currentWeekKey = nowKey;
-            usedThisWeek = 0;
+            for (String boxId : CrateRegistry.allBoxIds()) {
+                crateUsedThisWeek.put(boxId, 0);
+            }
             saveAsync();
         }
     }
@@ -90,15 +104,39 @@ public final class WeeklyMythicQuotaManager implements MythicQuotaService {
     }
 
     @Override
-    public synchronized int weeklyQuota() {
+    public synchronized int weeklyQuota(String boxId) {
         ensureCurrentWeek();
-        return weeklyQuota;
+        if (boxId == null || !CrateRegistry.supportsMythicBonusPool(boxId)) return 0;
+        return crateQuotas.getOrDefault(boxId, DEFAULT_WEEKLY_QUOTA);
     }
 
     @Override
-    public synchronized int usedThisWeek() {
+    public synchronized int usedThisWeek(String boxId) {
         ensureCurrentWeek();
-        return usedThisWeek;
+        if (boxId == null || !CrateRegistry.supportsMythicBonusPool(boxId)) return 0;
+        return crateUsedThisWeek.getOrDefault(boxId, 0);
+    }
+
+    @Override
+    public synchronized Map<String, Integer> allCrateQuotas() {
+        ensureCurrentWeek();
+        ensureAllCrateEntries(DEFAULT_WEEKLY_QUOTA);
+        LinkedHashMap<String, Integer> ordered = new LinkedHashMap<>();
+        for (CrateDefinition def : CrateRegistry.mythicBonusCrates()) {
+            ordered.put(def.id(), crateQuotas.getOrDefault(def.id(), DEFAULT_WEEKLY_QUOTA));
+        }
+        return Collections.unmodifiableMap(ordered);
+    }
+
+    @Override
+    public synchronized Map<String, Integer> allCrateUsedThisWeek() {
+        ensureCurrentWeek();
+        ensureAllCrateEntries(DEFAULT_WEEKLY_QUOTA);
+        LinkedHashMap<String, Integer> ordered = new LinkedHashMap<>();
+        for (CrateDefinition def : CrateRegistry.mythicBonusCrates()) {
+            ordered.put(def.id(), crateUsedThisWeek.getOrDefault(def.id(), 0));
+        }
+        return Collections.unmodifiableMap(ordered);
     }
 
     @Override
@@ -113,9 +151,14 @@ public final class WeeklyMythicQuotaManager implements MythicQuotaService {
     }
 
     @Override
-    public synchronized Optional<String> tryRollMythicBonus(ServerPlayer player, RandomSource random) {
+    public synchronized Optional<String> tryRollMythicBonus(String boxId, ServerPlayer player, RandomSource random) {
         ensureCurrentWeek();
-        if (weeklyQuota <= 0 || usedThisWeek >= weeklyQuota) {
+        if (boxId == null || !CrateRegistry.supportsMythicBonusPool(boxId)) {
+            return Optional.empty();
+        }
+        int quota = crateQuotas.getOrDefault(boxId, DEFAULT_WEEKLY_QUOTA);
+        int used = crateUsedThisWeek.getOrDefault(boxId, 0);
+        if (quota <= 0 || used >= quota) {
             return Optional.empty();
         }
         if (currentPool.isEmpty() || dropChance <= 0.0) {
@@ -125,19 +168,31 @@ public final class WeeklyMythicQuotaManager implements MythicQuotaService {
             return Optional.empty();
         }
         String picked = currentPool.get(random.nextInt(currentPool.size()));
-        usedThisWeek++;
+        int nextUsed = used + 1;
+        crateUsedThisWeek.put(boxId, nextUsed);
         saveAsync();
-        Noellesroles.LOGGER.info("[CrateMythic] Player {} triggered 1% mythic bonus -> {} (week {}, used {}/{})",
-                player.getName().getString(), picked, currentWeekKey, usedThisWeek, weeklyQuota);
+        Noellesroles.LOGGER.info("[CrateMythic] Player {} triggered 1% mythic bonus from '{}' -> {} (week {}, used {}/{})",
+                player.getName().getString(), boxId, picked, currentWeekKey, nextUsed, quota);
         return Optional.of(picked);
     }
 
     @Override
-    public synchronized void updateConfig(int newWeeklyQuota, boolean resetUsed, List<String> poolIds) {
+    public synchronized void updateConfig(Map<String, Integer> newCrateQuotas, boolean resetUsed, List<String> poolIds) {
         ensureCurrentWeek();
-        this.weeklyQuota = Math.max(0, Math.min(9999, newWeeklyQuota));
+        if (newCrateQuotas != null) {
+            for (CrateDefinition def : CrateRegistry.mythicBonusCrates()) {
+                String boxId = def.id();
+                if (newCrateQuotas.containsKey(boxId)) {
+                    int val = newCrateQuotas.get(boxId);
+                    crateQuotas.put(boxId, Math.max(0, Math.min(9999, val)));
+                }
+            }
+        }
+        ensureAllCrateEntries(DEFAULT_WEEKLY_QUOTA);
         if (resetUsed) {
-            this.usedThisWeek = 0;
+            for (CrateDefinition def : CrateRegistry.mythicBonusCrates()) {
+                crateUsedThisWeek.put(def.id(), 0);
+            }
         }
         this.currentPool.clear();
         if (poolIds != null) {
@@ -152,23 +207,25 @@ public final class WeeklyMythicQuotaManager implements MythicQuotaService {
             this.currentPool.addAll(dedup);
         }
         saveAsync();
-        Noellesroles.LOGGER.info("[CrateMythic] Config updated: quota={}, used={}, poolSize={}",
-                weeklyQuota, usedThisWeek, currentPool.size());
+        Noellesroles.LOGGER.info("[CrateMythic] Config updated: quotas={}, poolSize={}",
+                crateQuotas, currentPool.size());
     }
 
     @Override
     public synchronized void reload() {
         String nowKey = computeIsoWeekKey();
+        crateQuotas.clear();
+        crateUsedThisWeek.clear();
+        currentPool.clear();
+
         if (!Files.exists(configFile)) {
             this.dropChance = DEFAULT_DROP_CHANCE;
-            this.weeklyQuota = DEFAULT_WEEKLY_QUOTA;
             this.currentWeekKey = nowKey;
-            this.usedThisWeek = 0;
-            this.currentPool.clear();
+            ensureAllCrateEntries(DEFAULT_WEEKLY_QUOTA);
             this.currentPool.addAll(CrateRegistry.defaultFeaturedMythicPool());
             saveAsync();
-            Noellesroles.LOGGER.info("[CrateMythic] Created default mythic quota config ({} items, quota={})",
-                    currentPool.size(), weeklyQuota);
+            Noellesroles.LOGGER.info("[CrateMythic] Created default per-crate mythic quota config ({} items)",
+                    currentPool.size());
             return;
         }
         try {
@@ -179,11 +236,30 @@ public final class WeeklyMythicQuotaManager implements MythicQuotaService {
             }
             this.dropChance = data.dropChance > 0.0 && data.dropChance <= 1.0
                     ? data.dropChance : DEFAULT_DROP_CHANCE;
-            this.weeklyQuota = Math.max(0, data.weeklyQuota);
+            int legacyFallback = data.weeklyQuota != null ? Math.max(0, data.weeklyQuota) : DEFAULT_WEEKLY_QUOTA;
             this.currentWeekKey = (data.currentWeekKey == null || data.currentWeekKey.isBlank())
                     ? nowKey : data.currentWeekKey;
-            this.usedThisWeek = Math.max(0, data.usedThisWeek);
-            this.currentPool.clear();
+
+            boolean needSave = false;
+            if (data.crateQuotas != null && !data.crateQuotas.isEmpty()) {
+                for (Map.Entry<String, Integer> e : data.crateQuotas.entrySet()) {
+                    if (CrateRegistry.isValidBoxId(e.getKey()) && e.getValue() != null) {
+                        crateQuotas.put(e.getKey(), Math.max(0, Math.min(9999, e.getValue())));
+                    }
+                }
+            } else {
+                // 从旧版单一全局配额自动迁移到箱子独立配额
+                needSave = true;
+            }
+            if (data.crateUsedThisWeek != null) {
+                for (Map.Entry<String, Integer> e : data.crateUsedThisWeek.entrySet()) {
+                    if (CrateRegistry.isValidBoxId(e.getKey()) && e.getValue() != null) {
+                        crateUsedThisWeek.put(e.getKey(), Math.max(0, e.getValue()));
+                    }
+                }
+            }
+            ensureAllCrateEntries(legacyFallback);
+
             if (data.currentPool != null) {
                 for (String id : data.currentPool) {
                     if (id != null && !id.isBlank() && id.contains("/")) {
@@ -193,22 +269,28 @@ public final class WeeklyMythicQuotaManager implements MythicQuotaService {
             }
             if (!nowKey.equals(this.currentWeekKey)) {
                 this.currentWeekKey = nowKey;
-                this.usedThisWeek = 0;
+                for (String boxId : CrateRegistry.allBoxIds()) {
+                    crateUsedThisWeek.put(boxId, 0);
+                }
+                needSave = true;
+            }
+            if (needSave) {
                 saveAsync();
             }
-            Noellesroles.LOGGER.info("[CrateMythic] Loaded mythic quota config: week={}, used={}/{}, poolSize={}",
-                    currentWeekKey, usedThisWeek, weeklyQuota, currentPool.size());
+            Noellesroles.LOGGER.info("[CrateMythic] Loaded per-crate mythic quota config: week={}, quotas={}, poolSize={}",
+                    currentWeekKey, crateQuotas, currentPool.size());
         } catch (Exception e) {
             Noellesroles.LOGGER.error("[CrateMythic] Failed to load {}", configFile, e);
+            ensureAllCrateEntries(DEFAULT_WEEKLY_QUOTA);
         }
     }
 
     private void saveAsync() {
         PersistedData snapshot = new PersistedData();
         snapshot.dropChance = this.dropChance;
-        snapshot.weeklyQuota = this.weeklyQuota;
         snapshot.currentWeekKey = this.currentWeekKey;
-        snapshot.usedThisWeek = this.usedThisWeek;
+        snapshot.crateQuotas = new LinkedHashMap<>(this.crateQuotas);
+        snapshot.crateUsedThisWeek = new LinkedHashMap<>(this.crateUsedThisWeek);
         snapshot.currentPool = new ArrayList<>(this.currentPool);
         final String json = GSON.toJson(snapshot);
         final Path target = this.configFile;

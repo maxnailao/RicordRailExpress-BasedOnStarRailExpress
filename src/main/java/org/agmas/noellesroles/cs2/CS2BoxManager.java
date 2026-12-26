@@ -161,9 +161,9 @@ public class CS2BoxManager {
         RandomSource random = player.getRandom();
         int mythicQuality = QualityColor.UNBELIEVABLE.ordinal();
 
-        // ── 1) 每种箱子均有 1% 概率触发当期神话饰品（受每周全服配额限制） ──
+        // ── 1) 每种箱子均有 1% 概率触发当期神话饰品（按箱子独立每周配额限制） ──
         MythicQuotaService quotaService = WeeklyMythicQuotaManager.getInstance();
-        Optional<String> bonusMythic = quotaService.tryRollMythicBonus(player, random);
+        Optional<String> bonusMythic = quotaService.tryRollMythicBonus(boxId, player, random);
 
         int trueQuality;
         String rewardId;
@@ -240,8 +240,8 @@ public class CS2BoxManager {
                     + refund + " 货币"), true);
         }
 
-        // ── 4) 抽出神话饰品时全服顶部彩带横幅通报（持续 3 秒） ──
-        if (mythicBonus || trueQuality == mythicQuality) {
+        // ── 4) 抽出神话饰品或红石箱子出货时全服顶部彩带横幅通报（持续 3 秒，播报 xx 从 xx 开出了 xx） ──
+        if (mythicBonus || trueQuality == mythicQuality || "redstone_crate".equals(boxId)) {
             broadcastMythicAnnouncement(player, rewardId, config.getBoxName());
         }
 
@@ -262,10 +262,14 @@ public class CS2BoxManager {
         if (winner.getServer() == null) return;
         String playerName = winner.getName().getString();
         String rewardName = CS2SkinInfo.getName(rewardId);
+        String safeCrate = (crateName != null && !crateName.isEmpty()) ? crateName : "补给箱";
         MythicDropAnnounceS2CPayload payload = new MythicDropAnnounceS2CPayload(
-                playerName, rewardId, rewardName, crateName != null ? crateName : "");
+                playerName, rewardId, rewardName, safeCrate);
+        Component chatMsg = Component.literal(
+                "§6[全服公告] §e恭喜 §f" + playerName + " §e从 §c" + safeCrate + " §e开出了 §c【" + rewardName + "】§e！");
         for (ServerPlayer online : winner.getServer().getPlayerList().getPlayers()) {
             ServerPlayNetworking.send(online, payload);
+            online.sendSystemMessage(chatMsg);
         }
     }
 
@@ -293,7 +297,9 @@ public class CS2BoxManager {
         if (config == null) return new ArrayList<>();
 
         List<Pair<Double, List<String>>> qualityGroups = config.getQualityListGroup();
-        List<String> mythicPreviewPool = WeeklyMythicQuotaManager.getInstance().currentPool();
+        List<String> mythicPreviewPool = CrateRegistry.supportsMythicBonusPool(boxId)
+                ? WeeklyMythicQuotaManager.getInstance().currentPool()
+                : List.of();
         List<Pair<Integer, String>> cards = new ArrayList<>();
 
         for (int i = 0; i < cardCount; i++) {
