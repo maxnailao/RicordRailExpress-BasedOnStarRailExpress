@@ -23,11 +23,8 @@ import net.minecraft.client.resources.sounds.SimpleSoundInstance;
 import net.minecraft.sounds.SoundEvents;
 import org.agmas.noellesroles.client.screen.CS2WarehouseScreen;
 import org.agmas.noellesroles.client.screen.GameManagementScreen;
-import org.agmas.noellesroles.client.screen.LootInfoScreen;
 import org.agmas.noellesroles.client.screen.RoleIntroduceScreen;
 import org.agmas.noellesroles.client.screen.SkinPreviewScreen;
-import org.agmas.noellesroles.packet.Loot.LootPoolsInfoCheckC2SPacket;
-import org.agmas.noellesroles.utils.lottery.LotteryManager;
 import org.jetbrains.annotations.Nullable;
 
 import java.lang.ref.WeakReference;
@@ -264,7 +261,6 @@ public final class LobbyLiveSyncBus {
         if (screen instanceof io.wifi.starrailexpress.battlepass.client.BattlePassScreen) return "battle_pass";
         if (screen instanceof CS2WarehouseScreen) return "warehouse";
         if (screen instanceof ShopScreen) return "shop";
-        if (screen instanceof LootInfoScreen) return "lottery";
         if (screen instanceof SkinPreviewScreen) return "accessories";
         if (screen instanceof RoleRateUpEditScreen || screen instanceof RoleRateUpViewScreen) return "role_rate_up";
         if (screen instanceof MailboxScreen) return "mail";
@@ -330,12 +326,6 @@ public final class LobbyLiveSyncBus {
             case "battle_pass" -> new io.wifi.starrailexpress.battlepass.client.BattlePassScreen(parent);
             case "warehouse" -> new CS2WarehouseScreen(parent);
             case "shop" -> new ShopScreen(parent);
-            case "lottery" -> {
-                if (LotteryManager.getInstance().getLotteryPools().isEmpty()) {
-                    ClientPlayNetworking.send(new LootPoolsInfoCheckC2SPacket());
-                }
-                yield new LootInfoScreen(0, 0, 0, parent);
-            }
             case "accessories" -> new SkinPreviewScreen(parent);
             case "role_rate_up" -> snap.operator() ? new RoleRateUpEditScreen(parent) : new RoleRateUpViewScreen(parent);
             case "mail" -> new MailboxScreen(parent);
@@ -358,7 +348,7 @@ public final class LobbyLiveSyncBus {
             case "battle_pass" -> 0xFFF4C95D;
             case "warehouse", "role_rate_up" -> SRETheme.GILT;
             case "shop", "events" -> SRETheme.AMBER;
-            case "lottery", "game_management", "role_rotation" -> SRETheme.EMBER;
+            case "game_management", "role_rotation" -> SRETheme.EMBER;
             case "accessories", "map_rotation", "player_stats", "client_options" -> SRETheme.BLUE;
             case "mail" -> SRETheme.SIGNAL;
             default -> SRETheme.GOLD;

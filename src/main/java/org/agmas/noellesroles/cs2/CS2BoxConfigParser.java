@@ -138,6 +138,38 @@ public class CS2BoxConfigParser {
         }
     }
 
+    /**
+     * 将内存中的 {@link CS2BoxConfig} 序列化为标准 JSON（供箱子奖池预览网络同步使用，不直接读磁盘路径）。
+     */
+    public static String toJson(CS2BoxConfig config) {
+        JsonObject obj = new JsonObject();
+        obj.addProperty("box_name", config.getBoxName());
+        obj.addProperty("key_name", config.getKeyName() != null ? config.getKeyName() : "");
+        obj.addProperty("common", config.getCommon());
+        obj.addProperty("uncommon", config.getUncommon());
+        obj.addProperty("rare", config.getRare());
+        obj.addProperty("epic", config.getEpic());
+        obj.addProperty("legendary", config.getLegendary());
+        obj.addProperty("unbelievable", config.getUnbelievable());
+        obj.add("common_skins", toJsonArray(config.getCommonSkins()));
+        obj.add("uncommon_skins", toJsonArray(config.getUncommonSkins()));
+        obj.add("rare_skins", toJsonArray(config.getRareSkins()));
+        obj.add("epic_skins", toJsonArray(config.getEpicSkins()));
+        obj.add("legendary_skins", toJsonArray(config.getLegendarySkins()));
+        obj.add("unbelievable_skins", toJsonArray(config.getUnbelievableSkins()));
+        return GSON.toJson(obj);
+    }
+
+    private static JsonArray toJsonArray(List<String> list) {
+        JsonArray arr = new JsonArray();
+        if (list != null) {
+            for (String s : list) {
+                arr.add(s);
+            }
+        }
+        return arr;
+    }
+
     private static String getStringOrDefault(JsonObject obj, String key, String defaultValue) {
         if (obj.has(key) && obj.get(key).isJsonPrimitive()) {
             return obj.get(key).getAsString();

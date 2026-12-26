@@ -113,12 +113,11 @@ public class ShopScreen extends Screen {
     private int sellPage = 0;
     private final List<ListableItem> sellableItems = new ArrayList<>();
 
-    // ── 神话商城 ──
+    // ── 神话商城（由管理员 GUI 动态上架与定价，登录/修改时全服热同步） ──
     private static final int MYTH_PER_PAGE = 5;
     private static final int MYTH_COLS = 5;
-    private static final int MYTH_PRICE = CS2InventoryComponent.MYTHIC_SKIN_SHARD_PRICE;
     private int mythPage = 0;
-    private final List<String> mythSkins = new ArrayList<>();
+    private final List<org.agmas.noellesroles.cs2.crate.MythicShopEntry> mythEntries = new ArrayList<>();
 
     // ── 每日商店 ──
     private static final int DAILY_PER_PAGE = 8;
@@ -702,12 +701,13 @@ public class ShopScreen extends Screen {
 
     // ───────────────────────── 神话商城 ─────────────────────────
 
+    public void onMythicShopSync() {
+        refreshMythData();
+    }
+
     private void refreshMythData() {
-        mythSkins.clear();
-        try {
-            mythSkins.addAll(CS2ShopScreen.buildMythSkinIds());
-        } catch (Exception ignored) {
-        }
+        mythEntries.clear();
+        mythEntries.addAll(org.agmas.noellesroles.client.data.MythicShopClientCache.entries());
         clampPages();
     }
 
@@ -720,7 +720,7 @@ public class ShopScreen extends Screen {
 
         int shards = minecraft.player != null
                 ? CS2InventoryComponent.KEY.get(minecraft.player).getMythicShards() : 0;
-        g.drawString(font, "✦ 持有神话碎片: " + shards + "  ·  每件神话藏品 " + MYTH_PRICE + " 碎片",
+        g.drawString(font, "✦ 持有神话碎片: " + shards + "  ·  每开 1 个箱子固定获得 1 枚碎片",
                 cx, cy + 2, SHARD_PLUM, false);
 
         int gy = cy + 16;
@@ -728,17 +728,21 @@ public class ShopScreen extends Screen {
         int cellW = (cw - gap * (MYTH_COLS - 1)) / MYTH_COLS;
         int cellH = Math.max(76, py - 4 - gy);
 
-        if (mythSkins.isEmpty()) {
-            g.drawCenteredString(font, "暂无可兑换的神话皮肤", contentX + contentW / 2, gy + 32, VintageTrainTicketTheme.INK_MUTED);
+        if (mythEntries.isEmpty()) {
+            g.drawCenteredString(font, "神话商店暂未上架商品", contentX + contentW / 2, gy + 32, VintageTrainTicketTheme.INK_MUTED);
         } else {
             int start = mythPage * MYTH_PER_PAGE;
             for (int i = 0; i < MYTH_PER_PAGE; i++) {
                 int idx = start + i;
-                if (idx >= mythSkins.size()) break;
-                String skinId = mythSkins.get(idx);
+                if (idx >= mythEntries.size()) break;
+                var entry = mythEntries.get(idx);
+                String skinId = entry.skinId();
+                int price = entry.shardPrice();
+                int q = skinQuality(skinId);
+                int qCol = q >= 0 ? VintageTrainTicketTheme.qualityColor(q) : 0xFFB83E35;
                 int ix = cx + i * (cellW + gap), iy = gy;
                 boolean hov = mouseX >= ix && mouseX < ix + cellW && mouseY >= iy && mouseY < iy + cellH;
-                VintageTrainTicketTheme.drawTicketCard(g, ix, iy, cellW, cellH, 0xFFB83E35, true, false, hov, hov ? 0.7f : 0f);
+                VintageTrainTicketTheme.drawTicketCard(g, ix, iy, cellW, cellH, qCol, true, false, hov, hov ? 0.7f : 0f);
 
                 g.drawCenteredString(font, truncate(CS2SkinInfo.getName(skinId), cellW - 6),
                         ix + cellW / 2, iy + 5, VintageTrainTicketTheme.INK_DARK);
@@ -750,8 +754,8 @@ public class ShopScreen extends Screen {
                 int iconSize = Math.max(16, boxS - 8);
                 drawSafeSkinIcon(g, skinId, bx + (boxS - iconSize) / 2, by + (boxS - iconSize) / 2, iconSize);
 
-                g.drawCenteredString(font, MYTH_PRICE + " 碎片", ix + cellW / 2, iy + cellH - 31, SHARD_PLUM);
-                boolean canBuy = shards >= MYTH_PRICE;
+                g.drawCenteredString(font, price + " 碎片", ix + cellW / 2, iy + cellH - 31, SHARD_PLUM);
+                boolean canBuy = shards >= price;
                 drawActionPill(g, ix + 5, iy + cellH - 19, cellW - 10, 15, "兑换",
                         0xFF825396, canBuy, mouseX, mouseY);
                 if (canBuy) {
@@ -760,14 +764,20 @@ public class ShopScreen extends Screen {
             }
         }
         renderPagination(g, mouseX, mouseY, cx, py, cw, mythPage,
-                pageCount(mythSkins.size(), MYTH_PER_PAGE), "my");
+                pageCount(mythEntries.size(), MYTH_PER_PAGE), "my");
     }
 
     private void buyMyth(String skinId) {
         if (minecraft.player == null) return;
+        var opt = org.agmas.noellesroles.client.data.MythicShopClientCache.findBySkinId(skinId);
+        if (opt.isEmpty()) {
+            tell("§c该商品已下架");
+            return;
+        }
+        int price = opt.get().shardPrice();
         int shards = CS2InventoryComponent.KEY.get(minecraft.player).getMythicShards();
-        if (shards < MYTH_PRICE) {
-            tell("§c神话碎片不足，需要 " + MYTH_PRICE + " 枚");
+        if (shards < price) {
+            tell("§c神话碎片不足，需要 " + price + " 枚");
             return;
         }
         ClientPlayNetworking.send(new MythicShopBuyC2SPayload(skinId));
@@ -914,8 +924,8 @@ public class ShopScreen extends Screen {
             return;
         }
         ItemStack stack = switch (type) {
-            case "box" -> new ItemStack(Items.CHEST);
-            case "key" -> new ItemStack(Items.TRIPWIRE_HOOK);
+            case "box" -> org.agmas.noellesroles.cs2.crate.CrateRegistry.boxIconStack(id);
+            case "key" -> org.agmas.noellesroles.cs2.crate.CrateRegistry.keyIconStack(id);
             case "musicbox", "music" -> new ItemStack(Items.MUSIC_DISC_13);
             default -> new ItemStack(Items.NAME_TAG);
         };
@@ -959,7 +969,7 @@ public class ShopScreen extends Screen {
     private void clampPages() {
         marketPage = Mth.clamp(marketPage, 0, pageCount(marketRows.size()) - 1);
         listPage = Mth.clamp(listPage, 0, pageCount(listableItems.size()) - 1);
-        mythPage = Mth.clamp(mythPage, 0, pageCount(mythSkins.size(), MYTH_PER_PAGE) - 1);
+        mythPage = Mth.clamp(mythPage, 0, pageCount(mythEntries.size(), MYTH_PER_PAGE) - 1);
         dailyPage = Mth.clamp(dailyPage, 0, pageCount(dailyRows.size()) - 1);
         sellPage = Mth.clamp(sellPage, 0, pageCount(sellableItems.size()) - 1);
     }

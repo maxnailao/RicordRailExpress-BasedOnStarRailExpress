@@ -93,9 +93,13 @@ public class CS2BoxPreviewScreen extends Screen {
 
         int cx = panelX + panelW / 2;
         g.drawCenteredString(font, "补给箱奖池 · " + config.getBoxName(), cx, panelY + 14, VintageTrainTicketTheme.INK_DARK);
-        String keyInfo = (config.getKeyName() != null && !config.getKeyName().isEmpty())
-                ? "所需钥匙: " + config.getKeyName().replace('_', ' ')
-                : "无需钥匙 · 可直接拆封";
+        String keyId = config.getKeyName();
+        String keyLabel = (keyId != null && !keyId.isEmpty())
+                ? org.agmas.noellesroles.client.data.CS2ClientBoxCache.getKeyDisplayName(keyId)
+                : "";
+        String keyInfo = !keyLabel.isEmpty()
+                ? "所需钥匙: " + keyLabel + "  ·  额外 1% 概率出当期神话饰品"
+                : "无需钥匙  ·  额外 1% 概率出当期神话饰品";
         g.drawCenteredString(font, keyInfo, cx, panelY + 26, VintageTrainTicketTheme.INK_MUTED);
 
         renderProbabilityBar(g);

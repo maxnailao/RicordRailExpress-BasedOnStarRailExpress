@@ -3,6 +3,7 @@ package io.wifi.starrailexpress.cca;
 import io.wifi.starrailexpress.SRE;
 import io.wifi.starrailexpress.content.sticker.StickerCatalog;
 import io.wifi.starrailexpress.content.sticker.StickerPlacement;
+import org.agmas.noellesroles.cs2.crate.CrateRegistry;
 import net.minecraft.nbt.StringTag;
 import net.minecraft.core.HolderLookup;
 import net.minecraft.nbt.CompoundTag;
@@ -80,11 +81,8 @@ public class CS2InventoryComponent implements AutoSyncedComponent, ServerTicking
     /** 箱子掉落累积概率（百分比，初始10，每次未掉落+5） */
     private int boxDropChance = 10;
 
-    /** 神话碎片数量（背包右上角展示，不作为皮肤入包） */
+    /** 神话碎片数量（每开 1 个箱子获得 1 枚，用于神话商店兑换） */
     private int mythicShards = 0;
-
-    /** 开箱保底计数器：每开一次 +1，达到 {@link #PITY_THRESHOLD} 或未达时 2% 提前命中会获得碎片并归零 */
-    private int boxPityCounter = 0;
 
     /**
      * 收藏的物品键（{@code type/id}，如 {@code hat/hat_ricord_t7}、{@code box/hat_box}）。
@@ -139,7 +137,7 @@ public class CS2InventoryComponent implements AutoSyncedComponent, ServerTicking
     }
 
     public void addBox(String boxId, int count) {
-        if (count <= 0) return;
+        if (count <= 0 || !CrateRegistry.isValidBoxId(boxId)) return;
         boxes.merge(boxId, count, Integer::sum);
         sync();
     }
@@ -168,9 +166,49 @@ public class CS2InventoryComponent implements AutoSyncedComponent, ServerTicking
     }
 
     public void addKey(String keyId, int count) {
-        if (count <= 0) return;
+        if (count <= 0 || !CrateRegistry.isValidKeyId(keyId)) return;
         keys.merge(keyId, count, Integer::sum);
         sync();
+    }
+
+    /**
+     * 销毁所有已废弃的旧箱子、旧钥匙及其收藏记录。
+     *
+     * @return 被清理的旧条目总数
+     */
+    public int purgeLegacyCratesAndKeys() {
+        int removed = 0;
+        var boxIt = boxes.entrySet().iterator();
+        while (boxIt.hasNext()) {
+            var e = boxIt.next();
+            if (!CrateRegistry.isValidBoxId(e.getKey()) || e.getValue() == null || e.getValue() <= 0) {
+                boxIt.remove();
+                removed++;
+            }
+        }
+        var keyIt = keys.entrySet().iterator();
+        while (keyIt.hasNext()) {
+            var e = keyIt.next();
+            if (!CrateRegistry.isValidKeyId(e.getKey()) || e.getValue() == null || e.getValue() <= 0) {
+                keyIt.remove();
+                removed++;
+            }
+        }
+        var favIt = favorites.iterator();
+        while (favIt.hasNext()) {
+            String fav = favIt.next();
+            if (fav.startsWith("box/") && !CrateRegistry.isValidBoxId(fav.substring(4))) {
+                favIt.remove();
+                removed++;
+            } else if (fav.startsWith("key/") && !CrateRegistry.isValidKeyId(fav.substring(4))) {
+                favIt.remove();
+                removed++;
+            }
+        }
+        if (removed > 0) {
+            sync();
+        }
+        return removed;
     }
 
     public boolean removeKey(String keyId, int count) {
@@ -290,15 +328,9 @@ public class CS2InventoryComponent implements AutoSyncedComponent, ServerTicking
         this.boxDropChance = 10;
     }
 
-    // ── 神话碎片 / 开箱保底 ──
+    // ── 神话碎片 ──
 
-    /** 保底触发阈值：累计开箱达到该次数必得 150 枚神话碎片 */
-    public static final int PITY_THRESHOLD = 80;
-
-    /** 未达保底时，每次开箱提前命中神话碎片的概率（百分比） */
-    public static final int LUCKY_SHARD_CHANCE_PERCENT = 2;
-
-    /** 神话商店购买一款神话皮肤所需神话碎片 */
+    /** 神话商店默认参考售价（具体商品与价格由管理员 GUI 动态配置） */
     public static final int MYTHIC_SKIN_SHARD_PRICE = 150;
 
     /** 出售一款神话品质皮肤获得的神话碎片 */
@@ -321,18 +353,6 @@ public class CS2InventoryComponent implements AutoSyncedComponent, ServerTicking
         if (this.mythicShards < count) return false;
         this.mythicShards -= count;
         return true;
-    }
-
-    public int getBoxPityCounter() {
-        return boxPityCounter;
-    }
-
-    public void increaseBoxPityCounter(int delta) {
-        this.boxPityCounter = Math.max(0, this.boxPityCounter + delta);
-    }
-
-    public void resetBoxPityCounter() {
-        this.boxPityCounter = 0;
     }
 
     // ── 同步 ──
@@ -392,7 +412,6 @@ public class CS2InventoryComponent implements AutoSyncedComponent, ServerTicking
 
         tag.putInt("BoxDropChance", boxDropChance);
         tag.putInt("MythicShards", mythicShards);
-        tag.putInt("BoxPityCounter", boxPityCounter);
 
         // 收藏（用字符串列表，顺序无关）
         net.minecraft.nbt.ListTag favTag = new net.minecraft.nbt.ListTag();
@@ -408,7 +427,10 @@ public class CS2InventoryComponent implements AutoSyncedComponent, ServerTicking
         if (tag.contains("Boxes", Tag.TAG_COMPOUND)) {
             CompoundTag boxesTag = tag.getCompound("Boxes");
             for (String key : boxesTag.getAllKeys()) {
-                boxes.put(key, boxesTag.getInt(key));
+                int count = boxesTag.getInt(key);
+                if (count > 0 && CrateRegistry.isValidBoxId(key)) {
+                    boxes.put(key, count);
+                }
             }
         }
 
@@ -416,7 +438,10 @@ public class CS2InventoryComponent implements AutoSyncedComponent, ServerTicking
         if (tag.contains("Keys", Tag.TAG_COMPOUND)) {
             CompoundTag keysTag = tag.getCompound("Keys");
             for (String key : keysTag.getAllKeys()) {
-                keys.put(key, keysTag.getInt(key));
+                int count = keysTag.getInt(key);
+                if (count > 0 && CrateRegistry.isValidKeyId(key)) {
+                    keys.put(key, count);
+                }
             }
         }
 
@@ -443,16 +468,16 @@ public class CS2InventoryComponent implements AutoSyncedComponent, ServerTicking
 
         boxDropChance = tag.contains("BoxDropChance") ? tag.getInt("BoxDropChance") : 10;
         mythicShards = tag.contains("MythicShards") ? tag.getInt("MythicShards") : 0;
-        boxPityCounter = tag.contains("BoxPityCounter") ? tag.getInt("BoxPityCounter") : 0;
 
         favorites.clear();
         if (tag.contains("Favorites", Tag.TAG_LIST)) {
             net.minecraft.nbt.ListTag favTag = tag.getList("Favorites", Tag.TAG_STRING);
             for (int i = 0; i < favTag.size(); i++) {
                 String key = favTag.getString(i);
-                if (!key.isEmpty()) {
-                    favorites.add(key);
-                }
+                if (key.isEmpty()) continue;
+                if (key.startsWith("box/") && !CrateRegistry.isValidBoxId(key.substring(4))) continue;
+                if (key.startsWith("key/") && !CrateRegistry.isValidKeyId(key.substring(4))) continue;
+                favorites.add(key);
             }
         }
     }

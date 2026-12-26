@@ -109,12 +109,18 @@ public final class PassRewardGrantService {
                     yield r.label();
                 }
                 case PassReward.TYPE_BOX -> {
-                    if (r.id.isEmpty()) yield null;
+                    if (r.id.isEmpty() || !org.agmas.noellesroles.cs2.crate.CrateRegistry.isValidBoxId(r.id)) {
+                        SRE.LOGGER.warn("[BattlePass] Unknown or legacy box id '{}' in reward ({})", r.id, source);
+                        yield null;
+                    }
                     CS2InventoryComponent.KEY.get(player).addBox(r.id, r.amount);
                     yield r.label();
                 }
                 case PassReward.TYPE_KEY -> {
-                    if (r.id.isEmpty()) yield null;
+                    if (r.id.isEmpty() || !org.agmas.noellesroles.cs2.crate.CrateRegistry.isValidKeyId(r.id)) {
+                        SRE.LOGGER.warn("[BattlePass] Unknown or legacy key id '{}' in reward ({})", r.id, source);
+                        yield null;
+                    }
                     CS2InventoryComponent.KEY.get(player).addKey(r.id, r.amount);
                     yield r.label();
                 }

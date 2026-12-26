@@ -10,6 +10,7 @@ import io.wifi.starrailexpress.content.sticker.StickerCatalog;
 import io.wifi.starrailexpress.util.ItemSkinManager;
 import org.agmas.noellesroles.cs2.CS2BoxConfig;
 import org.agmas.noellesroles.cs2.CS2BoxManager;
+import org.agmas.noellesroles.cs2.crate.CrateRegistry;
 import net.minecraft.ChatFormatting;
 import net.minecraft.commands.CommandSourceStack;
 import net.minecraft.commands.Commands;
@@ -37,19 +38,14 @@ public final class GiveCS2BoxCommand {
     /** 箱子 ID 自动补全 */
     private static final SuggestionProvider<CommandSourceStack> BOX_ID_SUGGESTIONS =
             (context, builder) -> SharedSuggestionProvider.suggest(
-                    CS2BoxManager.getInstance().getBoxIds(),
+                    CrateRegistry.allBoxIds(),
                     builder);
 
-    /** 钥匙 ID 自动补全（从所有箱子配置的 keyName 提取） */
+    /** 钥匙 ID 自动补全 */
     private static final SuggestionProvider<CommandSourceStack> KEY_ID_SUGGESTIONS =
-            (context, builder) -> {
-                var keyIds = CS2BoxManager.getInstance().getAllBoxes().stream()
-                        .map(CS2BoxConfig::getKeyName)
-                        .filter(k -> k != null && !k.isEmpty())
-                        .distinct()
-                        .collect(Collectors.toList());
-                return SharedSuggestionProvider.suggest(keyIds, builder);
-            };
+            (context, builder) -> SharedSuggestionProvider.suggest(
+                    CrateRegistry.allKeyIds(),
+                    builder);
 
     /** 皮肤 ID 自动补全（格式: itemType/skinName，另支持 all 发放全部） */
     private static final SuggestionProvider<CommandSourceStack> SKIN_ID_SUGGESTIONS =
@@ -61,9 +57,6 @@ public final class GiveCS2BoxCommand {
                     for (String skinName : entry.getValue().keySet()) {
                         if (!"default".equals(skinName)) {
                             String fullId = itemType + "/" + skinName;
-                            if ("back/back_cat_maid".equals(fullId)) {
-                                continue; // 暂不开放加入仓库，仅通过 /sre:back 或 /maid 指令穿脱
-                            }
                             skinIds.add(fullId);
                             if ("back/nachoneko_newoutfit".equals(fullId)) {
                                 skinIds.add("/cheeseoutfit/back/nachoneko_newoutfit");
@@ -85,23 +78,37 @@ public final class GiveCS2BoxCommand {
                 .requires(source -> source.hasPermission(2))
                 .then(Commands.argument("player", EntityArgument.players())
 
-                        // box 子命令
+                        // box 子命令：/giveCS2box <player> box <boxId> [count]
                         .then(Commands.literal("box")
-                                .then(Commands.argument("boxId", StringArgumentType.greedyString())
+                                .then(Commands.argument("boxId", StringArgumentType.word())
                                         .suggests(BOX_ID_SUGGESTIONS)
                                         .executes(ctx -> execute(ctx.getSource(),
                                                 EntityArgument.getPlayers(ctx, "player"),
                                                 "box",
-                                                StringArgumentType.getString(ctx, "boxId")))))
+                                                StringArgumentType.getString(ctx, "boxId"),
+                                                1))
+                                        .then(Commands.argument("count", IntegerArgumentType.integer(1, 9999))
+                                                .executes(ctx -> execute(ctx.getSource(),
+                                                        EntityArgument.getPlayers(ctx, "player"),
+                                                        "box",
+                                                        StringArgumentType.getString(ctx, "boxId"),
+                                                        IntegerArgumentType.getInteger(ctx, "count"))))))
 
-                        // key 子命令
+                        // key 子命令：/giveCS2box <player> key <keyId> [count]
                         .then(Commands.literal("key")
                                 .then(Commands.argument("keyId", StringArgumentType.word())
                                         .suggests(KEY_ID_SUGGESTIONS)
                                         .executes(ctx -> execute(ctx.getSource(),
                                                 EntityArgument.getPlayers(ctx, "player"),
                                                 "key",
-                                                StringArgumentType.getString(ctx, "keyId")))))
+                                                StringArgumentType.getString(ctx, "keyId"),
+                                                1))
+                                        .then(Commands.argument("count", IntegerArgumentType.integer(1, 9999))
+                                                .executes(ctx -> execute(ctx.getSource(),
+                                                        EntityArgument.getPlayers(ctx, "player"),
+                                                        "key",
+                                                        StringArgumentType.getString(ctx, "keyId"),
+                                                        IntegerArgumentType.getInteger(ctx, "count"))))))
     
                         // skin 子命令（greedyString 支持 knife/skinName 格式，无需引号）
                         .then(Commands.literal("skin")
@@ -160,29 +167,45 @@ public final class GiveCS2BoxCommand {
                                Collection<ServerPlayer> targets,
                                String type,
                                String rawId) {
+        return execute(source, targets, type, rawId, 1);
+    }
+
+    private static int execute(CommandSourceStack source,
+                               Collection<ServerPlayer> targets,
+                               String type,
+                               String rawId,
+                               int count) {
+        final int amount = Math.max(1, count);
         final String id = "skin".equals(type) ? normalizeSkinId(rawId) : rawId;
-        if ("skin".equals(type) && "back/back_cat_maid".equals(id)) {
-            source.sendFailure(Component.literal("§c猫耳黑白女仆装暂不加入仓库，请使用 /maid <玩家> on|off 或 /sre:back equip|unequip <玩家> 控制穿脱"));
-            return 0;
-        }
-        // 验证 ID 是否存在
+        // 严格校验箱子与钥匙 ID
         if ("box".equals(type)) {
-            CS2BoxConfig config = CS2BoxManager.getInstance().getBox(id);
-            if (config == null) {
+            if (!CrateRegistry.isValidBoxId(id)) {
                 source.sendFailure(Component.literal("§c未知的箱子 ID: " + id
-                        + "。可用箱子: " + CS2BoxManager.getInstance().getBoxIds()));
+                        + "。可用箱子: " + CrateRegistry.allBoxIds()));
+                return 0;
+            }
+        } else if ("key".equals(type)) {
+            if (!CrateRegistry.isValidKeyId(id)) {
+                source.sendFailure(Component.literal("§c未知的钥匙 ID: " + id
+                        + "。可用钥匙: " + CrateRegistry.allKeyIds()));
                 return 0;
             }
         }
 
+        String displayName = switch (type) {
+            case "box" -> CrateRegistry.boxDisplayName(id);
+            case "key" -> CrateRegistry.keyDisplayName(id);
+            default -> id;
+        };
+
         for (ServerPlayer target : targets) {
             CS2InventoryComponent inv = CS2InventoryComponent.KEY.get(target);
             if ("box".equals(type)) {
-                inv.addBox(id, 1);
+                inv.addBox(id, amount);
             } else if ("key".equals(type)) {
-                inv.addKey(id, 1);
+                inv.addKey(id, amount);
             } else if ("skin".equals(type)) {
-                inv.addSkin(id, 1);
+                inv.addSkin(id, amount);
                 // 同时解锁皮肤（双系统：PlayerEconomyManager + CCA 组件，避免皮肤界面装备校验被拒）
                 String[] parts = id.split("/");
                 if (parts.length >= 2) {
@@ -190,7 +213,7 @@ public final class GiveCS2BoxCommand {
                     io.wifi.starrailexpress.cca.SREPlayerSkinsComponent.KEY.get(target).syncSkinsToClient();
                 }
             } else if ("music".equals(type)) {
-                inv.addMusicBox(id, 1);
+                inv.addMusicBox(id, amount);
                 // 同时添加到 MusicBoxPlayerComponent
                 io.wifi.starrailexpress.content.musicbox.MusicBoxPlayerComponent musicComp =
                         io.wifi.starrailexpress.content.musicbox.MusicBoxPlayerComponent.KEY.get(target);
@@ -204,8 +227,9 @@ public final class GiveCS2BoxCommand {
                 case "music" -> "音乐盒";
                 default -> type;
             };
+            String qtySuffix = amount > 1 ? " x" + amount : "";
             target.displayClientMessage(
-                    Component.literal("§6[CS2] §a你获得了 " + typeLabel + ": §e" + id)
+                    Component.literal("§6[CS2] §a你获得了 " + typeLabel + ": §e" + displayName + qtySuffix)
                             .withStyle(ChatFormatting.GOLD), true);
         }
 
@@ -217,8 +241,9 @@ public final class GiveCS2BoxCommand {
             default -> type;
         };
         final String typeLabelFinal = typeLabel;
-        source.sendSuccess(() -> Component.literal("§a[CS2] 已将 " + typeLabelFinal + " [" + id + "] 赠予 "
-                + targets.size() + " 名玩家"), true);
+        final String qtySuffixFinal = amount > 1 ? " x" + amount : "";
+        source.sendSuccess(() -> Component.literal("§a[CS2] 已将 " + typeLabelFinal + " [" + displayName + "]"
+                + qtySuffixFinal + " 赠予 " + targets.size() + " 名玩家"), true);
         return targets.size();
     }
 

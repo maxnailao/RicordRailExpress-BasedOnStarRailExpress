@@ -59,6 +59,7 @@ public class CS2ServerReceiverRegister {
         registerDestroyItem();
         registerToggleFavorite();
         registerMythicShopBuy();
+        registerMythicAdminReceivers();
 
         // 退服时清掉换肤冷却记录，避免 UUID 常驻
         ServerPlayConnectionEvents.DISCONNECT.register((handler, server) ->
@@ -112,6 +113,8 @@ public class CS2ServerReceiverRegister {
                         }
                         ServerPlayNetworking.send(player,
                                 new OpenBoxBatchResultS2CPayload(true, qualities, skinIds, dups));
+                        player.displayClientMessage(
+                                Component.literal("§d开箱获得 +" + qualities.size() + " 枚神话碎片"), true);
                         Noellesroles.LOGGER.info("[CS2Box] {} batch-opened {} boxes of '{}' (got {})",
                                 player.getName().getString(), count, boxId, qualities.size());
                         return;
@@ -187,7 +190,15 @@ public class CS2ServerReceiverRegister {
                     return;
                 }
 
-                // 扣款
+                // 扣款并校验箱子/钥匙合法性
+                if ("box".equals(itemType) && !org.agmas.noellesroles.cs2.crate.CrateRegistry.isValidBoxId(itemId)) {
+                    player.displayClientMessage(Component.literal("§c该箱子已下架或无效"), true);
+                    return;
+                }
+                if ("key".equals(itemType) && !org.agmas.noellesroles.cs2.crate.CrateRegistry.isValidKeyId(itemId)) {
+                    player.displayClientMessage(Component.literal("§c该钥匙已下架或无效"), true);
+                    return;
+                }
                 PlayerEconomyManager.addCoinNum(player, -shopItem.price);
 
                 // 发放物品
@@ -483,19 +494,80 @@ public class CS2ServerReceiverRegister {
             ServerPlayer player = context.player();
             context.server().execute(() -> {
                 String boxId = payload.boxId();
-                // 读取原始 JSON 文件发送给客户端（使用游戏目录绝对路径）
-                java.nio.file.Path configFile = net.fabricmc.loader.api.FabricLoader.getInstance()
-                        .getGameDir().resolve("CS2_box").resolve(boxId + ".json");
-                if (!java.nio.file.Files.exists(configFile)) {
-                    Noellesroles.LOGGER.warn("[CS2Box] Box config file not found: {}", configFile);
+                CS2BoxConfig cfg = CS2BoxManager.getInstance().getBox(boxId);
+                if (cfg == null) {
+                    player.displayClientMessage(
+                            Component.literal("§c该箱子配置不存在或已下架").withStyle(ChatFormatting.RED), true);
                     return;
                 }
-                try {
-                    String json = java.nio.file.Files.readString(configFile);
-                    ServerPlayNetworking.send(player, new BoxPreviewS2CPayload(json));
-                } catch (java.io.IOException e) {
-                    Noellesroles.LOGGER.error("[CS2Box] Failed to read box config: {}", configFile, e);
+                String json = CS2BoxConfigParser.toJson(cfg);
+                ServerPlayNetworking.send(player, new BoxPreviewS2CPayload(json));
+            });
+        });
+    }
+
+    // ── 当期神话饰品每周配额管理员 GUI 网络接收器（OP>=2） ──
+
+    private static void registerMythicAdminReceivers() {
+        ServerPlayNetworking.registerGlobalReceiver(MythicAdminSyncRequestC2SPayload.ID, (payload, context) -> {
+            ServerPlayer player = context.player();
+            context.server().execute(() -> {
+                if (!player.hasPermissions(2)) {
+                    player.displayClientMessage(Component.literal("§c需要管理员权限才能访问神话配额配置"), true);
+                    return;
                 }
+                var mgr = org.agmas.noellesroles.cs2.crate.WeeklyMythicQuotaManager.getInstance();
+                ServerPlayNetworking.send(player, new MythicAdminSyncS2CPayload(
+                        payload.openScreen(),
+                        mgr.weeklyQuota(),
+                        mgr.usedThisWeek(),
+                        mgr.currentWeekKey(),
+                        mgr.currentPool(),
+                        ""));
+                ServerPlayNetworking.send(player, new MythicShopSyncS2CPayload(
+                        org.agmas.noellesroles.cs2.crate.MythicShopManager.getInstance().entries(), ""));
+            });
+        });
+
+        ServerPlayNetworking.registerGlobalReceiver(MythicShopAdminSaveC2SPayload.ID, (payload, context) -> {
+            ServerPlayer player = context.player();
+            context.server().execute(() -> {
+                if (!player.hasPermissions(2)) {
+                    player.displayClientMessage(Component.literal("§c需要管理员权限才能修改神话商店"), true);
+                    return;
+                }
+                var shopMgr = org.agmas.noellesroles.cs2.crate.MythicShopManager.getInstance();
+                shopMgr.replaceEntries(payload.entries());
+                var latest = shopMgr.entries();
+                String adminMsg = "神话商店已保存并同步全服（共 " + latest.size() + " 件上架商品）";
+                for (ServerPlayer online : context.server().getPlayerList().getPlayers()) {
+                    ServerPlayNetworking.send(online, new MythicShopSyncS2CPayload(
+                            latest, online == player ? adminMsg : ""));
+                }
+                Noellesroles.LOGGER.info("[MythicShop] Admin {} updated mythic shop ({} items)",
+                        player.getName().getString(), latest.size());
+            });
+        });
+
+        ServerPlayNetworking.registerGlobalReceiver(MythicAdminSaveC2SPayload.ID, (payload, context) -> {
+            ServerPlayer player = context.player();
+            context.server().execute(() -> {
+                if (!player.hasPermissions(2)) {
+                    player.displayClientMessage(Component.literal("§c需要管理员权限才能修改神话配额配置"), true);
+                    return;
+                }
+                var mgr = org.agmas.noellesroles.cs2.crate.WeeklyMythicQuotaManager.getInstance();
+                mgr.updateConfig(payload.weeklyQuota(), payload.resetUsed(), payload.poolIds());
+                ServerPlayNetworking.send(player, new MythicAdminSyncS2CPayload(
+                        false,
+                        mgr.weeklyQuota(),
+                        mgr.usedThisWeek(),
+                        mgr.currentWeekKey(),
+                        mgr.currentPool(),
+                        "配置已保存（本周 " + mgr.usedThisWeek() + "/" + mgr.weeklyQuota()
+                                + " · 奖池 " + mgr.currentPool().size() + " 项）"));
+                Noellesroles.LOGGER.info("[CrateMythic] Admin {} saved mythic quota config",
+                        player.getName().getString());
             });
         });
     }
@@ -530,15 +602,7 @@ public class CS2ServerReceiverRegister {
         });
     }
 
-    // ── 神话商店：购买（消耗神话碎片） ──
-
-    /** 神话商店服务端禁止兑换清单（内部形态 / 测试皮肤 / 指令限定皮肤） */
-    private static final java.util.Set<String> MYTH_SHOP_EXCLUDED = java.util.Set.of(
-            "knife/knife_anxing_1", "knife/knife_anxing_2", "knife/knife_emozhidao_2",
-            "revolver/revolver_shengxuan_1", "revolver/revolver_shengxuan_2",
-            "revolver/revolver_jianshouzhe_1", "revolver/revolver_jianshouzhe_2",
-            "revolver/revolver_rsh12", "revolver/revolver_desert_eagle",
-            "knife/testofknifeskin");
+    // ── 神话商店：购买（消耗神话碎片，按管理员动态货架校验与定价） ──
 
     private static void registerMythicShopBuy() {
         ServerPlayNetworking.registerGlobalReceiver(MythicShopBuyC2SPayload.ID, (payload, context) -> {
@@ -546,8 +610,14 @@ public class CS2ServerReceiverRegister {
             context.server().execute(() -> {
                 try {
                     String skinId = payload.skinId();
-                    if (skinId == null || MYTH_SHOP_EXCLUDED.contains(skinId)) {
-                        player.displayClientMessage(Component.literal("§c该皮肤暂未开放神话商店兑换"), true);
+                    if (skinId == null || skinId.isBlank()) {
+                        player.displayClientMessage(Component.literal("§c非法的神话商店商品"), true);
+                        return;
+                    }
+                    var optEntry = org.agmas.noellesroles.cs2.crate.MythicShopManager.getInstance()
+                            .findBySkinId(skinId);
+                    if (optEntry.isEmpty()) {
+                        player.displayClientMessage(Component.literal("§c该商品暂未在神话商店上架"), true);
                         return;
                     }
                     String[] parts = skinId.split("/", 2);
@@ -555,23 +625,13 @@ public class CS2ServerReceiverRegister {
                     String itemType = parts[0];
                     String skinName = parts[1];
 
-                    // 校验：必须是神话(不可思议)品质皮肤
-                    int color = ItemSkinManager.getColorFromName(itemType, skinName);
-                    if (ItemSkinManager.qualityFromColor(color) != 5) {
-                        player.displayClientMessage(Component.literal("§c非法的神话商店商品"), true);
-                        return;
-                    }
-
                     CS2InventoryComponent inv = CS2InventoryComponent.KEY.get(player);
-                    // 仅当仓库中实际持有该神话皮肤（数量 > 0）才视为已拥有；
-                    // 不能用永久解锁集合判断——出售只扣数量、不撤销永久解锁，
-                    // 否则卖光后再次兑换会被误判为"已拥有"而永久无法再买。
                     if (inv.getSkinCount(skinId) > 0) {
-                        player.displayClientMessage(Component.literal("§c你已拥有该神话皮肤"), true);
+                        player.displayClientMessage(Component.literal("§c你已拥有该商品"), true);
                         return;
                     }
 
-                    int price = CS2InventoryComponent.MYTHIC_SKIN_SHARD_PRICE;
+                    int price = optEntry.get().shardPrice();
                     if (inv.getMythicShards() < price) {
                         player.displayClientMessage(
                                 Component.literal("§c神话碎片不足，需要 " + price + " 神话碎片"), true);
@@ -588,7 +648,7 @@ public class CS2ServerReceiverRegister {
                     inv.sync();
 
                     player.displayClientMessage(
-                            Component.literal("§a神话商店兑换成功: " + skinName.replace('_', ' ')
+                            Component.literal("§a神话商店兑换成功: " + CS2SkinInfo.getName(skinId)
                                     + " (-" + price + " 神话碎片)"), true);
                     Noellesroles.LOGGER.info("[CS2MythicShop] {} bought {} for {} shards",
                             player.getName().getString(), skinId, price);

@@ -51,12 +51,10 @@ import org.agmas.noellesroles.game.roles.neutral.puppeteer.PuppeteerPlayerCompon
 import org.agmas.noellesroles.init.ModItems;
 import org.agmas.noellesroles.packet.GreatDetectiveRevealC2SPacket;
 import org.agmas.noellesroles.packet.VeteranRollS2CPacket;
-import org.agmas.noellesroles.packet.Loot.*;
 import org.agmas.noellesroles.role.BounsRoles;
 import org.agmas.noellesroles.role.ModRoles;
 import org.agmas.noellesroles.role_data.innocence.GreatDetectiveRoleData;
 import org.agmas.noellesroles.utils.Pair;
-import org.agmas.noellesroles.utils.lottery.LotteryManager;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -922,145 +920,6 @@ public class RiceReceiverRegister {
                     }
                 }
             }
-        });
-
-        // 处理卡池信息请求包：返回缺失的卡池
-        ServerPlayNetworking.registerGlobalReceiver(LOOT_POOLS_INFO_REQUEST_PACKET, (payload, context) -> {
-            List<LotteryManager.LotteryPool> missingPools = new ArrayList<>();
-            for (int poolID : payload.poolIds()) {
-                LotteryManager.LotteryPool lotteryPool = LotteryManager.getInstance().getLotteryPool(poolID);
-                if (lotteryPool != null)
-                    missingPools.add(lotteryPool);
-            }
-            ServerPlayNetworking.send(context.player(), new LootPoolsInfoS2CPacket(missingPools));
-        });
-
-        ServerPlayNetworking.registerGlobalReceiver(LOOT_POOLS_INFO_CHECK_CLIENT_PACKET, (payload, context) -> {
-            ServerPlayNetworking.send(context.player(), new LootPoolsInfoCheckS2CPacket(
-                    LotteryManager.getInstance().getPoolIDs()));
-        });
-
-        // 处理抽奖请求包
-        ServerPlayNetworking.registerGlobalReceiver(LOOT_REQUIRE_PACKET, (payload, context) -> {
-            ServerPlayer player = context.player();
-            if (player == null)
-                return;
-            LotteryManager.LotteryPool pool = LotteryManager.getInstance().getLotteryPool(payload.poolID());
-            if (pool == null) {
-                player.sendSystemMessage(Component.translatable("message.noellesroles.loot.limit", payload.poolID()));
-                return;
-            }
-            // 抽数不足：通知客户端在抽奖页弹出提示
-            if (!LotteryManager.getInstance().canRoll(player)) {
-                ServerPlayNetworking.send(player, new LootFailNoticeS2CPacket(payload.poolID(), 0));
-                return;
-            }
-            boolean[] newSkin = new boolean[1];
-            Pair<Integer, Integer> rollID = pool.rollOnce(player, newSkin);
-            if (rollID.first != -1) {
-                ServerPlayNetworking.send(player,
-                        new LootResultS2CPacket(payload.poolID(), rollID.first, rollID.second, newSkin[0]));
-                // 抽一次减一次抽奖机会
-                LotteryManager.getInstance().addOrDegreeLotteryChance(player, -1);
-                // 抽奖后立即同步硬币/抽数/保底，回到抽奖主页时实时刷新
-                ServerPlayNetworking.send(player, new LootDataRefreshS2CPacket(
-                        ItemSkinManager.getCoinNum(player), ItemSkinManager.getLootChance(player),
-                        org.agmas.noellesroles.utils.lottery.LotteryRecordStorage.getInstance()
-                                .getPlayerLotteryRecord(player.getUUID()).getPityCount()));
-            }
-        });
-
-        // 处理十连抽请求包
-        ServerPlayNetworking.registerGlobalReceiver(LOOT_MULTI_REQUIRE_PACKET, (payload, context) -> {
-            ServerPlayer player = context.player();
-            if (player == null)
-                return;
-            int count = payload.count();
-            if (count < 1 || count > 10)
-                return;
-            LotteryManager.LotteryPool pool = LotteryManager.getInstance().getLotteryPool(payload.poolID());
-            if (pool == null) {
-                player.sendSystemMessage(Component.translatable("message.noellesroles.loot.limit", payload.poolID()));
-                return;
-            }
-            // 十连要求抽数充足：不足则整单拒绝并通知客户端弹出提示
-            if (ItemSkinManager.getLootChance(player) < count) {
-                ServerPlayNetworking.send(player, new LootFailNoticeS2CPacket(payload.poolID(), 0));
-                return;
-            }
-            java.util.List<int[]> results = new java.util.ArrayList<>();
-            for (int i = 0; i < count; ++i) {
-                if (!LotteryManager.getInstance().canRoll(player))
-                    break;
-                boolean[] newSkin = new boolean[1];
-                Pair<Integer, Integer> rollID = pool.rollOnce(player, newSkin);
-                if (rollID.first != -1) {
-                    results.add(new int[]{rollID.first, rollID.second, newSkin[0] ? 1 : 0});
-                    LotteryManager.getInstance().addOrDegreeLotteryChance(player, -1);
-                }
-            }
-            if (!results.isEmpty()) {
-                ServerPlayNetworking.send(player, new LootMultiResultS2CPacket(payload.poolID(), results));
-                // 十连后同步剩余抽数、累计折币收益与保底进度
-                ServerPlayNetworking.send(player, new LootDataRefreshS2CPacket(
-                        ItemSkinManager.getCoinNum(player), ItemSkinManager.getLootChance(player),
-                        org.agmas.noellesroles.utils.lottery.LotteryRecordStorage.getInstance()
-                                .getPlayerLotteryRecord(player.getUUID()).getPityCount()));
-            } else {
-                ServerPlayNetworking.send(player, new LootFailNoticeS2CPacket(payload.poolID(), 0));
-            }
-        });
-
-        // 处理购买抽数请求包：500 硬币/抽，服务端校验扣款
-        ServerPlayNetworking.registerGlobalReceiver(org.agmas.noellesroles.packet.Loot.LootBuyChanceC2SPacket.ID,
-                (payload, context) -> {
-                    ServerPlayer player = context.player();
-                    if (player == null)
-                        return;
-                    int count = payload.count();
-                    if (count < 1 || count > 10)
-                        return;
-                    int cost = LotteryManager.LOTTERY_CHANCE_COIN_COST * count;
-                    int coin = ItemSkinManager.getCoinNum(player);
-                    if (coin < cost) {
-                        player.sendSystemMessage(Component.literal("硬币不足：购买 " + count + " 抽需要 " + cost
-                                + " 硬币，当前仅有 " + coin + " 硬币"));
-                        return;
-                    }
-                    ItemSkinManager.addCoinNum(player, -cost);
-                    LotteryManager.getInstance().addOrDegreeLotteryChance(player, count);
-                    ServerPlayNetworking.send(player, new LootDataRefreshS2CPacket(
-                            ItemSkinManager.getCoinNum(player), ItemSkinManager.getLootChance(player),
-                            org.agmas.noellesroles.utils.lottery.LotteryRecordStorage.getInstance()
-                                    .getPlayerLotteryRecord(player.getUUID()).getPityCount()));
-                });
-
-        // 处理抽奖结果快速出售请求包：仅允许出售抽奖后窗口期内新解锁的皮肤，价格以服务端重算为准
-        ServerPlayNetworking.registerGlobalReceiver(org.agmas.noellesroles.packet.Loot.LootSellC2SPacket.ID,
-                (payload, context) -> {
-                    ServerPlayer player = context.player();
-                    if (player == null)
-                        return;
-                    int total = LotteryManager.getInstance()
-                            .sellLootResults(player, payload.poolID(), payload.results());
-                    if (total > 0)
-                        player.sendSystemMessage(Component.literal("快速出售成功，获得 " + total + " 硬币！"));
-                    else
-                        player.sendSystemMessage(Component.literal("本次抽奖没有可出售的皮肤"));
-                    ServerPlayNetworking.send(player, new LootDataRefreshS2CPacket(
-                            ItemSkinManager.getCoinNum(player), ItemSkinManager.getLootChance(player),
-                            org.agmas.noellesroles.utils.lottery.LotteryRecordStorage.getInstance()
-                                    .getPlayerLotteryRecord(player.getUUID()).getPityCount()));
-                });
-
-        // 处理更新抽卡数据请求包
-        ServerPlayNetworking.registerGlobalReceiver(LOOT_DATA_REFRESH_CLIENT_PACKET, (payload, context) -> {
-            ServerPlayer p = context.player();
-            ServerPlayNetworking.send(p, new LootDataRefreshS2CPacket(
-                    ItemSkinManager.getCoinNum(p), ItemSkinManager.getLootChance(p),
-                    org.agmas.noellesroles.utils.lottery.LotteryRecordStorage.getInstance()
-                            .getPlayerLotteryRecord(p.getUUID()).getPityCount())
-            );
         });
     }
 

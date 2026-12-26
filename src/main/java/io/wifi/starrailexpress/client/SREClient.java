@@ -1508,7 +1508,10 @@ public class SREClient implements ClientModInitializer {
                         if (context.client().player != null) {
                             StringBuilder msg = new StringBuilder("§a[掉落] ");
                             if (!payload.droppedBoxId().isEmpty()) {
-                                msg.append("§e获得箱子: §6").append(payload.droppedBoxId()).append(" ");
+                                String boxDisplay = org.agmas.noellesroles.client.data.CS2ClientBoxCache
+                                        .getBoxName(payload.droppedBoxId());
+                                if (boxDisplay.isEmpty()) boxDisplay = payload.droppedBoxId();
+                                msg.append("§e获得箱子: §6").append(boxDisplay).append(" ");
                             }
                             if (payload.currencyGained() > 0) {
                                 msg.append("§b获得货币: §d").append(payload.currencyGained());
@@ -1605,8 +1608,48 @@ public class SREClient implements ClientModInitializer {
                 io.wifi.starrailexpress.content.title.network.TitleCatalogS2CPayload.ID,
                 (payload, context) -> context.client().execute(() ->
                         io.wifi.starrailexpress.content.title.TitleClientCache.setAll(payload.titles())));
-        ClientPlayConnectionEvents.DISCONNECT.register((handler, client) ->
-                io.wifi.starrailexpress.content.title.TitleClientCache.clear());
+        ClientPlayConnectionEvents.DISCONNECT.register((handler, client) -> {
+            io.wifi.starrailexpress.content.title.TitleClientCache.clear();
+            org.agmas.noellesroles.client.data.CS2ClientBoxCache.clear();
+            org.agmas.noellesroles.client.data.MythicShopClientCache.clear();
+            org.agmas.noellesroles.client.hud.MythicDropAnnounceOverlay.clear();
+        });
+
+        // 全服神话饰品出货顶部彩带横幅（持续 3 秒）
+        org.agmas.noellesroles.client.hud.MythicDropAnnounceOverlay.register();
+        ClientPlayNetworking.registerGlobalReceiver(
+                org.agmas.noellesroles.cs2.network.MythicDropAnnounceS2CPayload.ID,
+                (payload, context) -> context.client().execute(() ->
+                        org.agmas.noellesroles.client.hud.MythicDropAnnounceOverlay.enqueue(payload)));
+
+        // 神话商店动态货架同步接收器
+        ClientPlayNetworking.registerGlobalReceiver(
+                org.agmas.noellesroles.cs2.network.MythicShopSyncS2CPayload.ID,
+                (payload, context) -> context.client().execute(() -> {
+                    org.agmas.noellesroles.client.data.MythicShopClientCache.set(payload.entries());
+                    var mc = context.client();
+                    if (mc.screen instanceof org.agmas.noellesroles.client.screen.MythicQuotaAdminScreen adminScreen) {
+                        adminScreen.applyShopSync(payload);
+                    } else if (mc.screen instanceof io.wifi.starrailexpress.client.gui.screen.ingame.ShopScreen shop) {
+                        shop.onMythicShopSync();
+                    } else if (mc.screen instanceof org.agmas.noellesroles.client.screen.CS2ShopScreen oldShop) {
+                        oldShop.refreshData();
+                    }
+                }));
+
+        // 当期神话饰品每周配额管理员 GUI 同步接收器
+        ClientPlayNetworking.registerGlobalReceiver(
+                org.agmas.noellesroles.cs2.network.MythicAdminSyncS2CPayload.ID,
+                (payload, context) -> context.client().execute(() -> {
+                    var mc = context.client();
+                    if (mc.screen instanceof org.agmas.noellesroles.client.screen.MythicQuotaAdminScreen adminScreen) {
+                        adminScreen.applySync(payload);
+                    } else if (payload.openScreen()) {
+                        var screen = new org.agmas.noellesroles.client.screen.MythicQuotaAdminScreen(mc.screen);
+                        mc.setScreen(screen);
+                        screen.applySync(payload);
+                    }
+                }));
 
         // CS2 商店配置同步接收器（登录时服务端推送）
         ClientPlayNetworking.registerGlobalReceiver(

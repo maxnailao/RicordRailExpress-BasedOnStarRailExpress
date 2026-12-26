@@ -18,7 +18,6 @@ import org.agmas.noellesroles.packet.*;
 import org.agmas.noellesroles.game.minigame.roulette.RouletteNetworking;
 import org.agmas.noellesroles.game.minigame.roulette.RouletteSupply;
 import org.agmas.noellesroles.game.roles.neutral.roulette_devil.RouletteDevilSessions;
-import org.agmas.noellesroles.packet.Loot.*;
 
 public class ModPackets {
     // ==================== 网络包ID定义 ====================
@@ -275,19 +274,6 @@ public class ModPackets {
         // 鹈鹕肚内炸弹倒计时全场广播（S2C）
         PayloadTypeRegistry.playS2C().register(org.agmas.noellesroles.packet.PelicanBombCountdownS2CPacket.ID,
                 org.agmas.noellesroles.packet.PelicanBombCountdownS2CPacket.CODEC);
-
-        // 注册抽奖网络包
-        PayloadTypeRegistry.playS2C().register(LootResultS2CPacket.ID, LootResultS2CPacket.CODEC);
-        PayloadTypeRegistry.playS2C().register(LootMultiResultS2CPacket.ID, LootMultiResultS2CPacket.CODEC);
-        PayloadTypeRegistry.playS2C().register(LootPoolsInfoCheckS2CPacket.ID, LootPoolsInfoCheckS2CPacket.CODEC);
-        PayloadTypeRegistry.playS2C().register(LootPoolsInfoS2CPacket.ID, LootPoolsInfoS2CPacket.CODEC);
-        // 注册抽奖失败通知包
-        PayloadTypeRegistry.playS2C().register(LootFailNoticeS2CPacket.ID, LootFailNoticeS2CPacket.CODEC);
-
-        // 自定义职业同步
-
-        // 注册抽奖数据刷新网络包
-        PayloadTypeRegistry.playS2C().register(LootDataRefreshS2CPacket.ID, LootDataRefreshS2CPacket.CODEC);
 
         // 注册物品展示 ui网络包
         PayloadTypeRegistry.playS2C().register(DisplayItemS2CPacket.ID, DisplayItemS2CPacket.CODEC);

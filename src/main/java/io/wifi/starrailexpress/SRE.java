@@ -216,21 +216,31 @@ public class SRE extends StarRailExpressID implements ModInitializer {
      * CS2 开箱系统初始化
      */
     private void initCS2System() {
-        // 箱子配置加载
-        org.agmas.noellesroles.cs2.CS2BoxManager.getInstance();
-        // 商店配置加载
+        java.nio.file.Path configDir = net.fabricmc.loader.api.FabricLoader.getInstance()
+                .getGameDir().resolve("config");
+        // 箱子配置加载（基于 CrateRegistry 动态构建 8 类标准箱子）
+        org.agmas.noellesroles.cs2.CS2BoxManager.getInstance().reload();
+        // 当期神话饰品每周配额初始化
+        org.agmas.noellesroles.cs2.crate.WeeklyMythicQuotaManager.getInstance();
+        // 神话商店动态货架初始化
+        org.agmas.noellesroles.cs2.crate.MythicShopManager.getInstance();
+        // 商店配置加载（自动迁移旧配置，默认仅上架音乐盒箱子与音乐盒钥匙各 100）
         org.agmas.noellesroles.cs2.ShopConfig.getInstance().load(
-                java.nio.file.Paths.get("config", "shopprice.json"));
+                configDir.resolve("shopprice.json"));
         // 黑市系统初始化
-        org.agmas.noellesroles.cs2.CS2BlackMarketManager.getInstance().init(
-                java.nio.file.Paths.get("config"));
+        org.agmas.noellesroles.cs2.CS2BlackMarketManager.getInstance().init(configDir);
         // 每日商店初始化
-        org.agmas.noellesroles.cs2.DailyShopManager.getInstance().init(
-                java.nio.file.Paths.get("config"));
-        // 玩家上线时通知黑市离线收入（需手动领取）+ 同步箱子名称配置
+        org.agmas.noellesroles.cs2.DailyShopManager.getInstance().init(configDir);
+        // 玩家上线时清理旧箱子/旧钥匙 + 通知黑市离线收入 + 同步箱子与商店配置
         ServerPlayConnectionEvents.JOIN.register((handler, sender, server) -> {
             server.execute(() -> {
                 var player = handler.getPlayer();
+                int purged = io.wifi.starrailexpress.cca.CS2InventoryComponent.KEY.get(player)
+                        .purgeLegacyCratesAndKeys();
+                if (purged > 0) {
+                    LOGGER.info("[CS2] Purged {} legacy crate/key entries from {}",
+                            purged, player.getName().getString());
+                }
                 int pending = org.agmas.noellesroles.cs2.CS2BlackMarketManager.getInstance()
                         .getPendingCoins(player.getUUID().toString());
                 if (pending > 0) {
@@ -260,17 +270,24 @@ public class SRE extends StarRailExpressID implements ModInitializer {
                     LOGGER.warn("[CS2] Failed to sync box config to player {}", player.getName().getString(), e);
                 }
 
-                // 同步商店配置到客户端
+                // 同步商店配置到客户端（直接发送已校验的内存配置）
                 try {
-                    java.nio.file.Path shopFile = java.nio.file.Paths.get("config", "shopprice.json");
-                    if (java.nio.file.Files.exists(shopFile)) {
-                        String shopJson = java.nio.file.Files.readString(shopFile);
-                        net.fabricmc.fabric.api.networking.v1.ServerPlayNetworking.send(
-                                player,
-                                new org.agmas.noellesroles.cs2.network.ShopConfigSyncS2CPayload(shopJson));
-                    }
+                    String shopJson = org.agmas.noellesroles.cs2.ShopConfig.getInstance().toJsonString();
+                    net.fabricmc.fabric.api.networking.v1.ServerPlayNetworking.send(
+                            player,
+                            new org.agmas.noellesroles.cs2.network.ShopConfigSyncS2CPayload(shopJson));
                 } catch (Exception e) {
                     LOGGER.warn("[CS2] Failed to sync shop config to player {}", player.getName().getString(), e);
+                }
+
+                // 同步神话商店动态货架到客户端
+                try {
+                    var mythicEntries = org.agmas.noellesroles.cs2.crate.MythicShopManager.getInstance().entries();
+                    net.fabricmc.fabric.api.networking.v1.ServerPlayNetworking.send(
+                            player,
+                            new org.agmas.noellesroles.cs2.network.MythicShopSyncS2CPayload(mythicEntries, ""));
+                } catch (Exception e) {
+                    LOGGER.warn("[CS2] Failed to sync mythic shop to player {}", player.getName().getString(), e);
                 }
             });
         });

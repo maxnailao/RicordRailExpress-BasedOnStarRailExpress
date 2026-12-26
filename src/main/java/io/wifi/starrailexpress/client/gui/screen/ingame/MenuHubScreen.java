@@ -41,11 +41,8 @@ import net.minecraft.sounds.SoundEvents;
 import net.minecraft.util.Mth;
 import org.agmas.noellesroles.client.screen.CS2WarehouseScreen;
 import org.agmas.noellesroles.client.screen.GameManagementScreen;
-import org.agmas.noellesroles.client.screen.LootInfoScreen;
 import org.agmas.noellesroles.client.screen.RoleIntroduceScreen;
 import org.agmas.noellesroles.client.screen.SkinPreviewScreen;
-import org.agmas.noellesroles.packet.Loot.LootPoolsInfoCheckC2SPacket;
-import org.agmas.noellesroles.utils.lottery.LotteryManager;
 import org.jetbrains.annotations.Nullable;
 import org.joml.Matrix4f;
 import org.lwjgl.glfw.GLFW;
@@ -1731,10 +1728,6 @@ public final class MenuHubScreen extends Screen {
                 playSound(SoundEvents.EXPERIENCE_ORB_PICKUP, 1.48F, 0.35F);
                 beginAnimatedDetail("shop", () -> minecraft.setScreen(new ShopScreen(this)));
             }
-            case "lottery" -> {
-                playClick();
-                beginAnimatedDetail("lottery", this::openLottery);
-            }
             case "accessories" -> {
                 playClick();
                 beginAnimatedDetail("accessories", () -> minecraft.setScreen(new SkinPreviewScreen(this)));
@@ -1813,13 +1806,6 @@ public final class MenuHubScreen extends Screen {
         playSound(SoundEvents.LEVER_CLICK, config.gameplayTipsEnabled ? 1.25F : 0.85F, 0.55F);
     }
 
-    private void openLottery() {
-        if (LotteryManager.getInstance().getLotteryPools().isEmpty()) {
-            ClientPlayNetworking.send(new LootPoolsInfoCheckC2SPacket());
-        }
-        minecraft.setScreen(new LootInfoScreen(0, 0, 0, this));
-    }
-
     private void requestShowcaseMap() {
         if (MapIntroClientCache.isEmpty() && !MapIntroClientCache.isRefreshPending()
                 && minecraft.getConnection() != null) {
@@ -1841,7 +1827,7 @@ public final class MenuHubScreen extends Screen {
             case "role_cards" -> snapshot.activeRoleCardIndex() >= 0 ? SRETheme.GREEN : SRETheme.GOLD;
             case "warehouse", "role_rate_up" -> SRETheme.GILT;
             case "shop", "events" -> SRETheme.AMBER;
-            case "lottery", "disconnect" -> SRETheme.EMBER;
+            case "disconnect" -> SRETheme.EMBER;
             case "accessories", "map_rotation", "player_stats" -> SRETheme.BLUE;
             case "mail" -> snapshot.unreadMailCount() > 0 ? SRETheme.SIGNAL : SRETheme.GOLD;
             case "gameplay_tips" -> snapshot.gameplayTipsEnabled() ? SRETheme.GREEN : SRETheme.MUTED;
@@ -1856,7 +1842,6 @@ public final class MenuHubScreen extends Screen {
             case "role_cards" -> snapshot.activeRoleCardLabel();
             case "warehouse" -> "箱库、钥匙与典藏物品";
             case "shop" -> "头等列车票务商行";
-            case "lottery" -> "午夜命运轮盘";
             case "accessories" -> "全套外观与武器图鉴";
             case "role_rate_up" -> snapshot.rateUpLabel();
             case "mail" -> snapshot.unreadMailCount() > 0 ? ("有 " + snapshot.unreadMailCount() + " 封未读来信") : "列车邮电收件箱";

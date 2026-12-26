@@ -58,7 +58,7 @@ public final class LobbyMenuRegistry {
             new MenuEntrySpec("role_cards", "01", "职业卡", "ROLE PASS", MetalTone.BRASS, EntryWidgetKind.ROLE_CARD_SEAL),
             new MenuEntrySpec("warehouse", "02", "典藏仓库", "ARCHIVE VAULT", MetalTone.ROSE_GOLD, EntryWidgetKind.STANDARD),
             new MenuEntrySpec("shop", "03", "票务商城", "TICKET EMPORIUM", MetalTone.BRASS, EntryWidgetKind.STANDARD),
-            new MenuEntrySpec("lottery", "04", "午夜抽奖", "MIDNIGHT WHEEL", MetalTone.ROSE_GOLD, EntryWidgetKind.STANDARD)
+            new MenuEntrySpec("battle_pass", "04", "子夜航迹", "MIDNIGHT MERIDIAN", MetalTone.ROSE_GOLD, EntryWidgetKind.PASS_BADGE)
     );
 
     /**
@@ -66,19 +66,18 @@ public final class LobbyMenuRegistry {
      * <p>后续新增按钮只需直接在此追加 {@link MenuEntrySpec}，滚轮自动顺巨轮弧线延展，无需任何布局改动。</p>
      */
     private static final List<MenuEntrySpec> SECONDARY_ENTRIES = List.of(
-            new MenuEntrySpec("battle_pass", "05", "子夜航迹", "MIDNIGHT MERIDIAN", MetalTone.BRASS, EntryWidgetKind.PASS_BADGE),
-            new MenuEntrySpec("role_rate_up", "06", "概率 UP", "RATE UP", MetalTone.BRASS, EntryWidgetKind.RATE_UP_FLAG),
-            new MenuEntrySpec("mail", "07", "列车邮箱", "MAILBOX", MetalTone.ROSE_GOLD, EntryWidgetKind.MAIL_BADGE),
-            new MenuEntrySpec("events", "08", "巡游活动", "EVENTS", MetalTone.BRASS, EntryWidgetKind.EVENT_BADGE),
-            new MenuEntrySpec("announcements", "09", "特快公告", "BULLETIN", MetalTone.BRASS, EntryWidgetKind.STANDARD),
-            new MenuEntrySpec("accessories", "10", "皮肤图鉴", "SKINS", MetalTone.BLUED_STEEL, EntryWidgetKind.STANDARD),
-            new MenuEntrySpec("role_introduce", "11", "职业图鉴", "CODEX", MetalTone.BLUED_STEEL, EntryWidgetKind.STANDARD),
-            new MenuEntrySpec("map_rotation", "12", "地图轮换", "ROUTES", MetalTone.BLUED_STEEL, EntryWidgetKind.STANDARD),
-            new MenuEntrySpec("client_options", "13", "界面选项", "OPTIONS", MetalTone.BRASS, EntryWidgetKind.STANDARD),
-            new MenuEntrySpec("gameplay_tips", "14", "游戏提示", "TIPS SWITCH", MetalTone.BRASS, EntryWidgetKind.TOGGLE_TIPS),
-            new MenuEntrySpec("game_management", "15", "游戏管理", "CONDUCTOR", MetalTone.ROSE_GOLD, EntryWidgetKind.ADMIN_LOCKED),
-            new MenuEntrySpec("role_rotation", "16", "职业轮换", "ROSTER", MetalTone.BLUED_STEEL, EntryWidgetKind.ADMIN_LOCKED),
-            new MenuEntrySpec("participation", "17", "参战队列", "BOARDING", MetalTone.BRASS, EntryWidgetKind.PARTICIPATION_STATE)
+            new MenuEntrySpec("role_rate_up", "05", "概率 UP", "RATE UP", MetalTone.BRASS, EntryWidgetKind.RATE_UP_FLAG),
+            new MenuEntrySpec("mail", "06", "列车邮箱", "MAILBOX", MetalTone.ROSE_GOLD, EntryWidgetKind.MAIL_BADGE),
+            new MenuEntrySpec("events", "07", "巡游活动", "EVENTS", MetalTone.BRASS, EntryWidgetKind.EVENT_BADGE),
+            new MenuEntrySpec("announcements", "08", "特快公告", "BULLETIN", MetalTone.BRASS, EntryWidgetKind.STANDARD),
+            new MenuEntrySpec("accessories", "09", "皮肤图鉴", "SKINS", MetalTone.BLUED_STEEL, EntryWidgetKind.STANDARD),
+            new MenuEntrySpec("role_introduce", "10", "职业图鉴", "CODEX", MetalTone.BLUED_STEEL, EntryWidgetKind.STANDARD),
+            new MenuEntrySpec("map_rotation", "11", "地图轮换", "ROUTES", MetalTone.BLUED_STEEL, EntryWidgetKind.STANDARD),
+            new MenuEntrySpec("client_options", "12", "界面选项", "OPTIONS", MetalTone.BRASS, EntryWidgetKind.STANDARD),
+            new MenuEntrySpec("gameplay_tips", "13", "游戏提示", "TIPS SWITCH", MetalTone.BRASS, EntryWidgetKind.TOGGLE_TIPS),
+            new MenuEntrySpec("game_management", "14", "游戏管理", "CONDUCTOR", MetalTone.ROSE_GOLD, EntryWidgetKind.ADMIN_LOCKED),
+            new MenuEntrySpec("role_rotation", "15", "职业轮换", "ROSTER", MetalTone.BLUED_STEEL, EntryWidgetKind.ADMIN_LOCKED),
+            new MenuEntrySpec("participation", "16", "参战队列", "BOARDING", MetalTone.BRASS, EntryWidgetKind.PARTICIPATION_STATE)
     );
 
     private LobbyMenuRegistry() {

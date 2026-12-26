@@ -898,9 +898,11 @@ public class CS2WarehouseScreen extends Screen {
             for (Map.Entry<String, Integer> entry : inv.getBoxes().entrySet()) {
                 if (entry.getValue() == null || entry.getValue() <= 0) continue;
                 String boxId = entry.getKey();
+                if (!org.agmas.noellesroles.cs2.crate.CrateRegistry.isValidBoxId(boxId)) continue;
                 String cachedName = org.agmas.noellesroles.client.data.CS2ClientBoxCache.getBoxName(boxId);
                 String name = !cachedName.isEmpty() ? cachedName : formatBoxId(boxId);
-                items.add(new WarehouseItem("box", boxId, name, "", entry.getValue(), 0, isFav.apply("box", boxId)));
+                int q = org.agmas.noellesroles.cs2.crate.CrateRegistry.primaryQualityForBox(boxId);
+                items.add(new WarehouseItem("box", boxId, name, "", entry.getValue(), q, isFav.apply("box", boxId)));
             }
         }
 
@@ -908,9 +910,13 @@ public class CS2WarehouseScreen extends Screen {
         if (selectedCategory == Category.ALL || selectedCategory == Category.BOXES) {
             for (Map.Entry<String, Integer> entry : inv.getKeys().entrySet()) {
                 if (entry.getValue() == null || entry.getValue() <= 0) continue;
-                items.add(new WarehouseItem("key", entry.getKey(),
-                        resolveKeyDisplayName(entry.getKey()), "", entry.getValue(), 0,
-                        isFav.apply("key", entry.getKey())));
+                String keyId = entry.getKey();
+                if (!org.agmas.noellesroles.cs2.crate.CrateRegistry.isValidKeyId(keyId)) continue;
+                String matchingBox = org.agmas.noellesroles.cs2.crate.CrateRegistry.boxIdForKey(keyId);
+                int q = org.agmas.noellesroles.cs2.crate.CrateRegistry.primaryQualityForBox(matchingBox);
+                items.add(new WarehouseItem("key", keyId,
+                        resolveKeyDisplayName(keyId), "", entry.getValue(), q,
+                        isFav.apply("key", keyId)));
             }
         }
 
@@ -918,7 +924,6 @@ public class CS2WarehouseScreen extends Screen {
         if (isSkinCategory(selectedCategory)) {
             for (Map.Entry<String, Integer> entry : inv.getSkins().entrySet()) {
                 String skinId = entry.getKey();
-                if ("back/back_cat_maid".equals(skinId)) continue; // 暂不开放入库，仅由指令穿脱
                 int count = entry.getValue() == null ? 0 : entry.getValue();
                 if (count <= 0) continue;
                 String[] parts = skinId.split("/");
@@ -1377,8 +1382,8 @@ public class CS2WarehouseScreen extends Screen {
         int iconY = y + 8;
 
         switch (item.type) {
-            case "box" -> g.renderFakeItem(new ItemStack(Items.CHEST), iconX, iconY);
-            case "key" -> g.renderFakeItem(new ItemStack(Items.TRIPWIRE_HOOK), iconX, iconY);
+            case "box" -> g.renderFakeItem(org.agmas.noellesroles.cs2.crate.CrateRegistry.boxIconStack(item.id), iconX, iconY);
+            case "key" -> g.renderFakeItem(org.agmas.noellesroles.cs2.crate.CrateRegistry.keyIconStack(item.id), iconX, iconY);
             case "skin" -> {
                 ItemStack skinStack = VintageTrainTicketTheme.resolveSafeSkinStack(item.id);
                 if (skinStack != null) {
@@ -1471,9 +1476,6 @@ public class CS2WarehouseScreen extends Screen {
             return new PreviewTarget(catType, "default", defaultName, 0, false, true);
         }
         String skinId = catType + "/" + equipped;
-        if ("back/back_cat_maid".equals(skinId)) {
-            return new PreviewTarget(catType, "default", "未佩戴背饰", 0, false, true);
-        }
         boolean owned = CS2InventoryComponent.KEY.get(minecraft.player).hasSkin(skinId);
         return new PreviewTarget(catType, equipped, CS2SkinInfo.getName(skinId),
                 getSkinQuality(catType, equipped), owned, true);
@@ -1570,8 +1572,8 @@ public class CS2WarehouseScreen extends Screen {
                 }
                 case "box", "key" -> {
                     ItemStack bigStack = "box".equals(selectedItem.type)
-                            ? new ItemStack(Items.CHEST)
-                            : new ItemStack(Items.TRIPWIRE_HOOK);
+                            ? org.agmas.noellesroles.cs2.crate.CrateRegistry.boxIconStack(selectedItem.id)
+                            : org.agmas.noellesroles.cs2.crate.CrateRegistry.keyIconStack(selectedItem.id);
                     float sc = Math.min(3.2f, Math.max(2.0f, (Math.min(stageW, stageH) - 24) / 16.0f));
                     int sz = Math.round(16 * sc);
                     g.pose().pushPose();
@@ -1702,8 +1704,8 @@ public class CS2WarehouseScreen extends Screen {
         var player = Minecraft.getInstance().player;
         if (player != null) {
             CS2InventoryComponent inv = CS2InventoryComponent.KEY.get(player);
-            String pity = "保底 " + inv.getBoxPityCounter() + "/" + CS2InventoryComponent.PITY_THRESHOLD;
-            g.drawString(font, pity, ticketX + 14, ticketY + ticketH - 20, VintageTrainTicketTheme.INK_MUTED, false);
+            String shardHint = "✦ 开箱必得 1 神话碎片  ·  持有 " + inv.getMythicShards();
+            g.drawString(font, shardHint, ticketX + 14, ticketY + ticketH - 20, VintageTrainTicketTheme.INK_MUTED, false);
         }
     }
 
@@ -2135,6 +2137,9 @@ public class CS2WarehouseScreen extends Screen {
 
     private static String resolveKeyDisplayName(String keyId) {
         if (keyId == null || keyId.isEmpty()) return "";
+        if (org.agmas.noellesroles.cs2.crate.CrateRegistry.isValidKeyId(keyId)) {
+            return org.agmas.noellesroles.cs2.crate.CrateRegistry.keyDisplayName(keyId);
+        }
         try {
             for (org.agmas.noellesroles.cs2.ShopConfig.ShopItem item
                     : org.agmas.noellesroles.cs2.ShopConfig.getInstance().getShopItems()) {
@@ -2144,17 +2149,8 @@ public class CS2WarehouseScreen extends Screen {
             }
         } catch (Throwable ignored) {
         }
-        try {
-            for (String boxId : org.agmas.noellesroles.cs2.CS2BoxManager.getInstance().getBoxIds()) {
-                var cfg = org.agmas.noellesroles.cs2.CS2BoxManager.getInstance().getBox(boxId);
-                if (cfg == null || !keyId.equals(cfg.getKeyName())) continue;
-                String boxName = org.agmas.noellesroles.client.data.CS2ClientBoxCache.getBoxName(boxId);
-                if (boxName == null || boxName.isEmpty()) boxName = cfg.getBoxName();
-                if (boxName != null && !boxName.isEmpty()) return boxName + "钥匙";
-            }
-        } catch (Throwable ignored) {
-        }
-        return keyId.replace('_', ' ');
+        String cached = org.agmas.noellesroles.client.data.CS2ClientBoxCache.getKeyDisplayName(keyId);
+        return !cached.isEmpty() ? cached : keyId.replace('_', ' ');
     }
 
     private static class WarehouseItem {

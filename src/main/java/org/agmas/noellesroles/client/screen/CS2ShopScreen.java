@@ -12,8 +12,6 @@ import net.minecraft.client.gui.components.Button;
 import net.minecraft.client.gui.components.EditBox;
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.network.chat.Component;
-import org.agmas.noellesroles.cs2.CS2BoxConfig;
-import org.agmas.noellesroles.cs2.CS2BoxManager;
 import org.agmas.noellesroles.cs2.CS2SkinInfo;
 import org.agmas.noellesroles.cs2.ShopConfig;
 import org.agmas.noellesroles.cs2.network.*;
@@ -240,19 +238,18 @@ public class CS2ShopScreen extends Screen {
             buyItems.add(new ShopDisplayItem(item.name, item.type, item.id, item.price, -1));
         }
 
-        // 神话商店商品：注册表中所有神话(不可思议)品质皮肤，固定神话碎片定价
-        for (var entry : ItemSkinManager.getSkins().entrySet()) {
-            String itemType = entry.getKey();
-            for (var se : entry.getValue().entrySet()) {
-                String skinName = se.getKey();
-                if ("default".equalsIgnoreCase(skinName)) continue;
-                String skinId = itemType + "/" + skinName;
-                if (MYTH_EXCLUDED.contains(skinId)) continue;
-                if (ItemSkinManager.qualityFromColor(se.getValue().getColor()) == 5) {
-                    mythItems.add(new ShopDisplayItem(
-                            CS2SkinInfo.getName(skinId), "skin", skinId, MYTH_PRICE, 5));
-                }
+        // 神话商店商品：由服务端同步的动态货架驱动（管理员 GUI 可手动上架与定价）
+        for (var e : org.agmas.noellesroles.client.data.MythicShopClientCache.entries()) {
+            String skinId = e.skinId();
+            int q = 5;
+            String[] parts = skinId.split("/", 2);
+            if (parts.length == 2) {
+                int c = ItemSkinManager.getColorFromName(parts[0], parts[1]);
+                int resolved = ItemSkinManager.qualityFromColor(c);
+                if (resolved >= 0) q = resolved;
             }
+            mythItems.add(new ShopDisplayItem(
+                    CS2SkinInfo.getName(skinId), "skin", skinId, e.shardPrice(), q));
         }
 
         // 出售物品（从玩家仓库实时构建，含数量与售价/神话碎片）
@@ -700,9 +697,9 @@ public class CS2ShopScreen extends Screen {
 
     private void renderMythTab(GuiGraphics guiGraphics, int mouseX, int mouseY) {
         guiGraphics.drawCenteredString(font,
-                "神话商店 · 使用神话碎片兑换神话品质皮肤", width / 2, listStartY - 10, 0xFFCC66FF);
+                "神话商店 · 每开 1 箱获 1 神话碎片，兑换管理员上架藏品", width / 2, listStartY - 10, 0xFFCC66FF);
         if (mythItems.isEmpty()) {
-            guiGraphics.drawCenteredString(font, "暂无神话皮肤", width / 2, height / 2, TEXT_DIM);
+            guiGraphics.drawCenteredString(font, "神话商店暂未上架商品", width / 2, height / 2, TEXT_DIM);
             return;
         }
         for (int i = scrollOffset; i < mythItems.size(); i++) {
@@ -715,11 +712,11 @@ public class CS2ShopScreen extends Screen {
 
             int bg = hovered ? CARD_HOVER : CARD_BG;
             guiGraphics.fill(20, y, width - 20, y + itemHeight - 2, bg);
-            // 神话品质色条
-            guiGraphics.fill(20, y, 23, y + itemHeight - 2, QUALITY_COLORS[5]);
+            int qIdx = Math.max(0, Math.min(QUALITY_COLORS.length - 1, item.quality));
+            guiGraphics.fill(20, y, 23, y + itemHeight - 2, QUALITY_COLORS[qIdx]);
 
             guiGraphics.drawString(font, item.name, 30, y + 6, TEXT_COLOR, false);
-            guiGraphics.drawString(font, "[" + QUALITY_NAMES[5] + "]", 30, y + 20, QUALITY_TEXT_COLORS[5], false);
+            guiGraphics.drawString(font, "[" + QUALITY_NAMES[qIdx] + "]", 30, y + 20, QUALITY_TEXT_COLORS[qIdx], false);
             guiGraphics.drawString(font, item.price + " 神话碎片", width - 160, y + 10, 0xFFCC66FF, false);
 
             if (hovered) {

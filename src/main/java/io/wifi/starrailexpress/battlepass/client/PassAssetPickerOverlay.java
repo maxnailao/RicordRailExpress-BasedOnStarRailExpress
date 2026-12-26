@@ -20,8 +20,8 @@ import net.minecraft.client.gui.components.EditBox;
 import net.minecraft.client.resources.sounds.SimpleSoundInstance;
 import net.minecraft.network.chat.Component;
 import net.minecraft.sounds.SoundEvents;
-import org.agmas.noellesroles.cs2.CS2BoxConfig;
-import org.agmas.noellesroles.cs2.CS2BoxManager;
+import org.agmas.noellesroles.cs2.crate.CrateDefinition;
+import org.agmas.noellesroles.cs2.crate.CrateRegistry;
 
 import java.util.ArrayList;
 import java.util.Comparator;
@@ -338,18 +338,13 @@ public final class PassAssetPickerOverlay {
                 }
             }
             case 2 -> {
-                Set<String> boxIds = new LinkedHashSet<>(catalog.boxes());
-                try {
-                    for (CS2BoxConfig b : CS2BoxManager.getInstance().getAllBoxes()) {
-                        boxIds.add(b.getBoxId());
-                    }
-                } catch (Exception ignored) {
-                }
-                for (String bid : boxIds) {
-                    String cn = PassRewardIconRenderer.resolveBoxName(bid, catalog);
+                for (CrateDefinition def : CrateRegistry.all()) {
+                    String bid = def.id();
+                    String cn = def.displayName();
                     addIfMatch(list, q, PassReward.box(bid, 1), cn, "典藏箱子", bid + " " + cn + " 箱子 box");
-                    String keyId = bid + "_key";
-                    addIfMatch(list, q, PassReward.key(keyId, 1), cn + "钥匙", "配套钥匙", keyId + " " + cn + " 钥匙 key");
+                    String keyId = def.keyId();
+                    String keyCn = def.keyDisplayName();
+                    addIfMatch(list, q, PassReward.key(keyId, 1), keyCn, "配套钥匙", keyId + " " + keyCn + " 钥匙 key");
                 }
             }
             case 3 -> {

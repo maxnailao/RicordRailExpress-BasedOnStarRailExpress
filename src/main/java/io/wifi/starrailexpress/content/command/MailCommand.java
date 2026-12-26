@@ -149,18 +149,12 @@ public final class MailCommand {
                         }
                     }
                 }
-                // 箱子 / 钥匙
-                var mgr = CS2BoxManager.getInstance();
-                if (mgr != null) {
-                    for (String boxId : mgr.getBoxIds()) {
-                        ids.add("--cs2 box " + boxId);
-                    }
-                    for (CS2BoxConfig cfg : mgr.getAllBoxes()) {
-                        String key = cfg.getKeyName();
-                        if (key != null && !key.isEmpty()) {
-                            ids.add("--cs2 key " + key);
-                        }
-                    }
+                // 箱子 / 钥匙（统一从 CrateRegistry 获取）
+                for (String boxId : org.agmas.noellesroles.cs2.crate.CrateRegistry.allBoxIds()) {
+                    ids.add("--cs2 box " + boxId);
+                }
+                for (String keyId : org.agmas.noellesroles.cs2.crate.CrateRegistry.allKeyIds()) {
+                    ids.add("--cs2 key " + keyId);
                 }
                 // 音乐盒
                 for (var mb : MusicBoxRegistry.getAll()) {
@@ -494,17 +488,12 @@ public final class MailCommand {
 
     /** 校验仓库物品 id 是否真实存在，避免发出去一封领不到东西的邮件 */
     private static boolean isKnownCs2Id(String sub, String id) {
-        var mgr = CS2BoxManager.getInstance();
         switch (sub) {
             case "box" -> {
-                return mgr != null && mgr.getBoxIds().contains(id);
+                return org.agmas.noellesroles.cs2.crate.CrateRegistry.isValidBoxId(id);
             }
             case "key" -> {
-                if (mgr == null) return false;
-                for (CS2BoxConfig cfg : mgr.getAllBoxes()) {
-                    if (id.equals(cfg.getKeyName())) return true;
-                }
-                return false;
+                return org.agmas.noellesroles.cs2.crate.CrateRegistry.isValidKeyId(id);
             }
             case "music" -> {
                 return MusicBoxRegistry.get(id) != null;

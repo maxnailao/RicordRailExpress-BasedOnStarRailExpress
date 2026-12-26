@@ -102,10 +102,8 @@ import org.agmas.noellesroles.content.item.*;
 import org.agmas.noellesroles.game.roles.killer.insane_killer.InsaneKillerPlayerComponent;
 import org.agmas.noellesroles.init.*;
 import org.agmas.noellesroles.packet.*;
-import org.agmas.noellesroles.packet.Loot.*;
 import org.agmas.noellesroles.game.roles.neutral.cipher.CipherPlayerComponent;
 import org.agmas.noellesroles.role.ModRoles;
-import org.agmas.noellesroles.utils.lottery.LotteryManager;
 import org.joml.Vector3f;
 import org.lwjgl.glfw.GLFW;
 import org.slf4j.LoggerFactory;
@@ -1217,33 +1215,6 @@ public class NoellesrolesClient implements ClientModInitializer {
                 }
             });
         });
-        // 注册抽奖网络包处理：接收服务器抽奖结果后播放抽奖动画
-        ClientPlayNetworking.registerGlobalReceiver(LootResultS2CPacket.ID, (payload, context) -> {
-            final var client = context.client();
-            client.execute(() -> {
-                if (client.player != null) {
-                    if (client.screen instanceof LootInfoScreen screen) {
-                        screen.setLotteryChance(screen.getLotteryChance() - 1);
-                    }
-                    client.setScreen(
-                            new LootScreen(payload.poolID(), payload.quality(), payload.ansID(),
-                                    payload.newSkin(), client.screen));
-                }
-            });
-        });
-        // 注册五连抽网络包处理：接收服务器五连抽结果后播放五连抽动画
-        ClientPlayNetworking.registerGlobalReceiver(LootMultiResultS2CPacket.ID, (payload, context) -> {
-            final var client = context.client();
-            client.execute(() -> {
-                if (client.player != null) {
-                    if (client.screen instanceof LootInfoScreen screen) {
-                        screen.setLotteryChance(screen.getLotteryChance() - payload.results().size());
-                    }
-                    client.setScreen(
-                            new LootMultiScreen(payload.poolID(), payload.results(), Minecraft.getInstance().screen));
-                }
-            });
-        });
         // 鹈鹕肚内炸弹倒计时：服务端每秒刷新，客户端按时间戳自衰减显示（丢包也能自行消失）
         ClientPlayNetworking.registerGlobalReceiver(
                 org.agmas.noellesroles.packet.PelicanBombCountdownS2CPacket.ID,
@@ -1251,65 +1222,6 @@ public class NoellesrolesClient implements ClientModInitializer {
                     PELICAN_BOMB_COUNTDOWN = payload.secondsLeft();
                     PELICAN_BOMB_COUNTDOWN_AT = System.currentTimeMillis();
                 });
-        // 注册抽奖失败通知包处理：抽数不足时在抽奖页弹出提示
-        ClientPlayNetworking.registerGlobalReceiver(org.agmas.noellesroles.packet.Loot.LootFailNoticeS2CPacket.ID,
-                (payload, context) -> {
-                    final var client = context.client();
-                    client.execute(() -> {
-                        String msg = payload.reasonCode() == 0 ? "未达成抽数条件" : "抽奖失败";
-                        if (client.screen instanceof LootInfoScreen screen)
-                            screen.showLootPopup(msg);
-                        else if (client.player != null)
-                            client.player.displayClientMessage(Component.literal(msg), true);
-                    });
-                });
-        // 检查卡池信息是否缺失，如果不缺失则打开卡池界面，否则请求
-        ClientPlayNetworking.registerGlobalReceiver(LootPoolsInfoCheckS2CPacket.ID, (payload, context) -> {
-            final var client = context.client();
-            client.execute(() -> {
-                List<Integer> requestPoolIDs = new ArrayList<>();
-                for (Integer poolID : payload.poolIDs()) {
-                    if (LotteryManager.getInstance().getLotteryPool(poolID) == null)
-                        requestPoolIDs.add(poolID);
-                }
-                if (requestPoolIDs.isEmpty() && client.player != null)
-                    LootScreenUtils.openLootInfoScreen(client);
-                else {
-                    // 缺失卡池信息，向服务器请求缺失的卡池信息
-                    ClientPlayNetworking.send(new LootPoolsInfoRequestC2SPacket(requestPoolIDs));
-                }
-            });
-        });
-        // 注册抽奖界面网络包处理：接收并保存服务器卡池信息并显示界面
-        ClientPlayNetworking.registerGlobalReceiver(LootPoolsInfoS2CPacket.ID, (payload, context) -> {
-            for (LotteryManager.LotteryPool lotteryPool : payload.pools()) {
-                if (LotteryManager.getInstance().getLotteryPool(lotteryPool.getPoolID()) == null)
-                    LotteryManager.getInstance().addLotteryPool(lotteryPool);
-                else
-                    LotteryManager.getInstance().setLotteryPoolByID(lotteryPool.getPoolID(), lotteryPool);
-            }
-            // 将卡池按 id大小排序
-            LotteryManager.getInstance().sortPools();
-            final var client = context.client();
-            client.execute(() -> {
-                if (client.player != null)
-                    LootScreenUtils.openLootInfoScreen(client);
-            });
-        });
-
-        // 处理服务器抽奖数据更新包
-        ClientPlayNetworking.registerGlobalReceiver(LootDataRefreshS2CPacket.ID, (payload, context) -> {
-            final var client = context.client();
-            client.execute(() -> {
-                LootClientDataCache.update(payload.coinNumber(), payload.lootChance(), payload.pityCount());
-                Minecraft minecraft = Minecraft.getInstance();
-                if (minecraft.screen instanceof LootInfoScreen screen) {
-                    screen.setCoinNumber(payload.coinNumber());
-                    screen.setLotteryChance(payload.lootChance());
-                    screen.setPityCount(payload.pityCount());
-                }
-            });
-        });
 
         OnRoundStartWelcomeTimmer.EVENT.register((player, timer) -> {
             if (timer == 1) {
@@ -1576,7 +1488,6 @@ public class NoellesrolesClient implements ClientModInitializer {
             io.wifi.starrailexpress.client.data.ClientRoleRateUpCache.clear();
             // 厨师：断线时清掉客户端残留的盘子
             ClientChefTrayManager.clearAll();
-            LotteryManager.clearPoolsIfInitialized();
         }));
         //
         ClientTickEvents.END_WORLD_TICK.register((client) -> {

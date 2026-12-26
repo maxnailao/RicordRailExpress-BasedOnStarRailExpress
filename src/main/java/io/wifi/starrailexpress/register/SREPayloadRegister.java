@@ -457,6 +457,27 @@ public class SREPayloadRegister {
                 org.agmas.noellesroles.cs2.network.MythicShopBuyC2SPayload.ID,
                 org.agmas.noellesroles.cs2.network.MythicShopBuyC2SPayload.CODEC);
 
+        // CS2 1% 当期神话饰品全服通报 & 管理员每周配额配置网络包
+        PayloadTypeRegistry.playS2C().register(
+                org.agmas.noellesroles.cs2.network.MythicDropAnnounceS2CPayload.ID,
+                org.agmas.noellesroles.cs2.network.MythicDropAnnounceS2CPayload.CODEC);
+        PayloadTypeRegistry.playC2S().register(
+                org.agmas.noellesroles.cs2.network.MythicAdminSyncRequestC2SPayload.ID,
+                org.agmas.noellesroles.cs2.network.MythicAdminSyncRequestC2SPayload.CODEC);
+        PayloadTypeRegistry.playS2C().register(
+                org.agmas.noellesroles.cs2.network.MythicAdminSyncS2CPayload.ID,
+                org.agmas.noellesroles.cs2.network.MythicAdminSyncS2CPayload.CODEC);
+        PayloadTypeRegistry.playC2S().register(
+                org.agmas.noellesroles.cs2.network.MythicAdminSaveC2SPayload.ID,
+                org.agmas.noellesroles.cs2.network.MythicAdminSaveC2SPayload.CODEC);
+        // CS2 神话商店动态货架同步与管理员保存
+        PayloadTypeRegistry.playS2C().register(
+                org.agmas.noellesroles.cs2.network.MythicShopSyncS2CPayload.ID,
+                org.agmas.noellesroles.cs2.network.MythicShopSyncS2CPayload.CODEC);
+        PayloadTypeRegistry.playC2S().register(
+                org.agmas.noellesroles.cs2.network.MythicShopAdminSaveC2SPayload.ID,
+                org.agmas.noellesroles.cs2.network.MythicShopAdminSaveC2SPayload.CODEC);
+
         // 自定义形状粒子（服务端只发 id + 原点 + 时长 + 参数，形状由客户端生成）
         PayloadTypeRegistry.playS2C().register(
                 io.wifi.starrailexpress.network.packet.CustomParticleS2CPayload.ID,

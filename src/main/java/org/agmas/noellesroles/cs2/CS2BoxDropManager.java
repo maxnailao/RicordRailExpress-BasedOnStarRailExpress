@@ -57,20 +57,7 @@ public class CS2BoxDropManager {
     }
 
     private static void processBoxDrops(ServerLevel world, SREGameWorldComponent gameComponent) {
-        CS2BoxManager boxManager = CS2BoxManager.getInstance();
-        Collection<CS2BoxConfig> allBoxes = boxManager.getAllBoxes();
-        boolean hasBoxConfigs = !allBoxes.isEmpty();
-
-        // 构建可用箱子列表（仅在有配置时）
-        List<String> availableBoxIds = new ArrayList<>();
-        if (hasBoxConfigs) {
-            for (CS2BoxConfig config : allBoxes) {
-                availableBoxIds.add(config.getBoxId());
-            }
-        } else {
-            Noellesroles.LOGGER.info("[CS2Drop] No box configs loaded, skipping box drops (currency rewards still active)");
-        }
-
+        // 新版箱子暂不开放对局随机掉落获取方式，仅保留 MVP 评定与对局货币奖励。
         // 确定 MVP（使用积分制）
         UUID mvpUuid = CS2MvpScoreManager.getMvp(world, gameComponent);
 
@@ -95,31 +82,7 @@ public class CS2BoxDropManager {
             boolean isMvp = player.getUUID().equals(mvpUuid);
             String droppedBoxId = null;
 
-            // 箱子掉落判定（仅在有箱子配置时）
-            if (hasBoxConfigs) {
-                CS2InventoryComponent inv = CS2InventoryComponent.KEY.get(player);
-                int dropChance = inv.getBoxDropChance();
-                if (isMvp) {
-                    dropChance += MVP_BONUS;
-                }
-
-                if (random.nextInt(100) < dropChance) {
-                    // 掉落成功
-                    droppedBoxId = availableBoxIds.get(random.nextInt(availableBoxIds.size()));
-                    inv.addBox(droppedBoxId, 1);
-                    inv.resetBoxDropChance();
-
-                    player.displayClientMessage(
-                            Component.literal("🎁 你获得了一个箱子: " + boxManager.getBox(droppedBoxId).getBoxName())
-                                    .withStyle(ChatFormatting.GOLD), true);
-                } else {
-                    // 未掉落，概率累加
-                    inv.addBoxDropChance(MISS_INCREMENT);
-                }
-                inv.sync();
-            }
-
-            // 货币掉落（始终执行，不依赖箱子配置）
+            // 货币掉落（始终执行）
             int currency = random.nextInt(CURRENCY_MIN, CURRENCY_MAX + 1);
             if (isMvp) {
                 currency += MVP_CURRENCY_BONUS;
@@ -129,7 +92,7 @@ public class CS2BoxDropManager {
             // 发送掉落通知到客户端
             ServerPlayNetworking.send(player,
                     new BoxDropS2CPayload(
-                            droppedBoxId != null ? droppedBoxId : "",
+                            "",
                             currency,
                             isMvp));
 

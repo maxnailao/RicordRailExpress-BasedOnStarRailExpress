@@ -20,8 +20,7 @@ import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
 import org.agmas.noellesroles.client.screen.VintageTrainTicketTheme;
-import org.agmas.noellesroles.cs2.CS2BoxConfig;
-import org.agmas.noellesroles.cs2.CS2BoxManager;
+import org.agmas.noellesroles.cs2.crate.CrateRegistry;
 import org.jetbrains.annotations.Nullable;
 
 import java.util.Locale;
@@ -63,8 +62,8 @@ public final class PassRewardIconRenderer {
                     g.renderFakeItem(STACK_DRAW, itemX, itemY);
                 }
             }
-            case PassReward.TYPE_BOX -> g.renderFakeItem(STACK_BOX, itemX, itemY);
-            case PassReward.TYPE_KEY -> g.renderFakeItem(STACK_KEY, itemX, itemY);
+            case PassReward.TYPE_BOX -> g.renderFakeItem(CrateRegistry.boxIconStack(r.id), itemX, itemY);
+            case PassReward.TYPE_KEY -> g.renderFakeItem(CrateRegistry.keyIconStack(r.id), itemX, itemY);
             case PassReward.TYPE_SKIN -> {
                 String fullId = r.itemType + "/" + r.skinName;
                 ItemStack skinStack = VintageTrainTicketTheme.resolveSafeSkinStack(fullId);
@@ -155,21 +154,20 @@ public final class PassRewardIconRenderer {
 
     public static String resolveBoxName(String boxId, @Nullable BattlePassClientCache.AssetCatalog catalog) {
         if (boxId == null || boxId.isBlank()) return "箱子";
+        if (CrateRegistry.isValidBoxId(boxId)) {
+            return CrateRegistry.boxDisplayName(boxId);
+        }
         if (catalog != null && catalog.boxNames().containsKey(boxId)) {
             return catalog.boxNames().get(boxId);
-        }
-        try {
-            CS2BoxConfig cfg = CS2BoxManager.getInstance().getBox(boxId);
-            if (cfg != null && cfg.getBoxName() != null && !cfg.getBoxName().isBlank()) {
-                return cfg.getBoxName();
-            }
-        } catch (Exception ignored) {
         }
         return boxId;
     }
 
     public static String resolveKeyName(String keyId, @Nullable BattlePassClientCache.AssetCatalog catalog) {
         if (keyId == null || keyId.isBlank()) return "钥匙";
+        if (CrateRegistry.isValidKeyId(keyId)) {
+            return CrateRegistry.keyDisplayName(keyId);
+        }
         String base = keyId.endsWith("_key") ? keyId.substring(0, keyId.length() - 4) : keyId;
         String boxName = resolveBoxName(base, catalog);
         return boxName.equals(base) ? (keyId + "钥匙") : (boxName + "钥匙");
