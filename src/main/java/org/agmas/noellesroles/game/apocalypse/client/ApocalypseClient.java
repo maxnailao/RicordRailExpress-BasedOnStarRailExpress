@@ -202,6 +202,7 @@ public final class ApocalypseClient {
 
     private static void clear(ClientLevel effectLevel) {
         if (effectLevel == null || syncedLevel != null) DualityHud.clear();
+        if (syncedLevel != null) SeventhSealVoteHud.endGame();
         syncedLevel = null;
         snapshot = null;
         flashes.clear();

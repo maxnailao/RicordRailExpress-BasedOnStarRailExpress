@@ -256,8 +256,9 @@ void main() {
         color = mix(color,vec3(lum)*vec3(.87,.94,1.),SilenceAmount*.46);
         color = mix(color,iris,.67*wave);
         float sun = ridge(distCenter,.045+.21*p)+.44*ridge(distCenter,.31+.25*p);
-        color = mix(color,pearl,clamp((sun+.63*rays)*smoothstep(.04,.65,p),0.,.94));
-        color = mix(color,pearl,.85*smoothstep(.76,1.,p));
+        float closing = smoothstep(.78,1.,p);
+        float halo = clamp((.48*sun+.46*rays)*smoothstep(.04,.65,p),0.,.64);
+        color = mix(color,pearl,mix(halo,.765,closing));
     } else if (ActMode == 4.0) {
         color = mix(base.rgb,vec3(.15,.016,.032),.034+.62*border);
         float ember = (.14+.047*sin(Time*1.6+uv.x*9.))*(1.-smoothstep(0.,.19,uv.y));

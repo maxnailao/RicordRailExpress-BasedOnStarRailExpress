@@ -129,6 +129,9 @@
   },
   "client": [
     "client.SeventhFovMixin",
+    "client.SeventhSealCameraMixin",
+    "client.SeventhSealHandMixin",
+    "client.SeventhSealSkyMixin",
     "client.SeventhMotionMixin",
     "client.SeventhClickMixin",
     "client.SeventhSoundMixin",

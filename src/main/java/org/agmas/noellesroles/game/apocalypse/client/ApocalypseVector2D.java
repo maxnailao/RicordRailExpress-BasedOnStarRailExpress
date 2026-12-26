@@ -197,14 +197,19 @@ final class ApocalypseVector2D implements AutoCloseable {
         }
         for (int side=-1; side<=1; side+=2) {
             int ink=side<0 ? gold : blue;
-            double shift=side*split*r*.48, x0=x+shift, y0=y+split*r*.4;
+            double shift=side*split*r*.48, x0=x+shift, y0=y+(split*.4+split*split)*r;
             double u=x0+side*r*cos(tilt+side*split), v=y0+side*r*sin(tilt+side*split);
             quad(x0,y0,u,v,u,v+r*.105,x0,y0+r*.105,light,bronze);
             glowSegment(x0,y0,u,v,r*.024,gold);
+            for (int j=1;j<8;j++) {
+                double f=j/8.;
+                disc(x0+(u-x0)*f,y0+(v-y0)*f+r*.058,r*.024,light,bronze);
+            }
+            quad(u-r*.28,v+r*.65,u+r*.28,v+r*.65,u+r*.13,v+r*.76,u-r*.13,v+r*.76,light,bronze);
             radialGlow(u,v,r*.14,ink);
             for (int i=-1; i<=1; i++) {
                 double h=v+r*(.64+.06*(1-abs(i)));
-                segment(u,v,u+i*r*.28,h,.65,light);
+                segment(u,v,u+i*r*.28,h,r*.012,light);
                 for (int j=1; j<6; j++) disc(u+i*r*.28*j/6,v+(h-v)*j/6,r*.021,light,bronze);
             }
             for (int i=0; i<2; i++)

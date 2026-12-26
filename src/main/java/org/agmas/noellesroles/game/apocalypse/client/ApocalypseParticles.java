@@ -179,7 +179,10 @@ final class ApocalypseParticles {
             useLevel(client.level);
             if (client.level != null && !client.isPaused()) {
                 ApocalypseWorldRenderer.tick(client.level);
-                if (!SeventhSealVoteHud.cinematic()) tick(client.level);
+                if (!SeventhSealVoteHud.silentVote()) {
+                    tick(client.level);
+                    seventhAtmosphere(client);
+                }
             }
         });
     }
@@ -349,6 +352,52 @@ final class ApocalypseParticles {
             animations.clear();
             motes.clear();
             effectLevel = level;
+        }
+    }
+
+    private static final List<net.minecraft.client.particle.Particle> seventh = new ArrayList<>();
+    private static final ParticleOptions PEARL_DUST = dust(0xfff9ef);
+    private static final ParticleOptions SUN_DUST = dust(0xffcc62);
+
+    static void clearSeventh() {
+        seventh.forEach(net.minecraft.client.particle.Particle::remove);
+        seventh.clear();
+    }
+
+    private static void emit(ParticleOptions type,Vec3 pos,double x,double y,double z) {
+        var particle=Minecraft.getInstance().particleEngine.createParticle(type,pos.x,pos.y,pos.z,x,y,z);
+        if (particle!=null) seventh.add(particle);
+    }
+
+    static void smoke(Vec3 pos) {
+        emit(ParticleTypes.LARGE_SMOKE,pos.add(0,.27,0),0,.18,0);
+        emit(ParticleTypes.SMOKE,pos.add(0,.72,0),0,.24,0);
+    }
+
+    static void strike(Vec3 pos) {
+        for (int i=0;i<32;i++) {
+            float a=i*2.4f;
+            emit(switch (i%4) {
+                case 0 -> ParticleTypes.FLAME;
+                case 1 -> ParticleTypes.ASH;
+                case 2 -> ParticleTypes.LAVA;
+                default -> ParticleTypes.LARGE_SMOKE;
+            },pos.add(.43*Mth.cos(a),.14,.43*Mth.sin(a)),.09*Mth.cos(a),.13,.09*Mth.sin(a));
+        }
+    }
+
+    private static void seventhAtmosphere(Minecraft mc) {
+        if (!seventh.isEmpty()) seventh.removeIf(p -> !p.isAlive());
+        if (mc.player==null || !SeventhSealVoteHud.dawn() && !SeventhSealVoteHud.ashes()) return;
+        var rng=mc.level.random;
+        boolean dawn=SeventhSealVoteHud.dawn();
+        int count=dawn && SeventhSealVoteHud.age()>=4.5f?18:4;
+        for (int i=0;i<count;i++) {
+            float a=rng.nextFloat()*Mth.TWO_PI;
+            double r=2+14*rng.nextDouble();
+            Vec3 pos=mc.player.position().add(r*Mth.cos(a),rng.nextDouble()*(dawn?23:3),r*Mth.sin(a));
+            if (dawn) emit(i%3==0?ParticleTypes.END_ROD:i%2==0?SUN_DUST:PEARL_DUST,pos,0,-.085,0);
+            else emit(i%2==0?ParticleTypes.ASH:ParticleTypes.FLAME,pos,0,.045,0);
         }
     }
 

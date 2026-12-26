@@ -90,12 +90,12 @@
 | `chronicle` | 查看轮次、幕次、六印铭刻者与本幕觉醒次数。大厅主菜单右弧的「启示录编年史」可浏览最近 20 轮 |
 | `act <1\|2\|3>` | 立即换幕，保留本轮铭刻并重置本幕计数 |
 | `inscribe <seal>` | 以执行者名义补录未铭刻的印，不增加觉醒次数。印名为 white、red、black、pale、soul、judgement |
-| `trigger <player> <seal> [record]` | 强制觉醒当前幕已开放的骑士。默认不记入编年史，传 true 才记入 |
+| `trigger <player> <seal> [record]` | 强制觉醒当前幕已开放的骑士。默认记入编年史，传 false 可跳过记录 |
 | `seal <player> [seal]` | 为当前幕存活宿主补发启示录和封印。省略印名时按职业推导。第二幕使用 soul 或 judgement |
 | `cycle reset` | 清空全部纪元和铭刻，回到第 1 轮第一幕 |
 | `trumpet <1\|2\|3\|4\|off> [balance]` | 对局内切换号角或关闭，天平范围 -100 至 100 |
 | `seventh_seal` | 在正在进行的对局中直接开启第七印，跳过缓冲。会正式结算、颁发称号并轮回，同局只能开启一次 |
-| `preview <event>` | 单人预览，不改对局或编年史。可用 transition、cycle、omen、soul_awaken、judge_awaken、revive、sanctuary、gavel、trumpet1 至 trumpet4、silence（寂静）、dawn（破晓）、ashes（灰烬） |
+| `preview <event>` | 单人预览，不改对局或编年史。可用 transition、cycle、omen、soul_awaken、judge_awaken、wave、revive、revive_break、sanctuary、tracer、gavel、trumpet1 至 trumpet4、silence（寂静）、dawn（破晓）、ashes（灰烬） |
 | `status` | 查看已揭封印种类数与存活宿主数 |
 | `reset` | 结束本世界的天启时刻，恢复本局已觉醒玩家的原职业并清理天启状态 |
 

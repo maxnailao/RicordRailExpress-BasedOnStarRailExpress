@@ -16,7 +16,7 @@ import org.spongepowered.asm.mixin.injection.callback.*;
 abstract class SeventhFovMixin {
     @Inject(method = "getFov", at = @At("RETURN"), cancellable = true)
     private void seventh$focus(CallbackInfoReturnable<Double> cir) {
-        if (SeventhSealVoteHud.cinematic()) cir.setReturnValue(cir.getReturnValue() * SeventhSealVoteHud.fov());
+        if (SeventhSealVoteHud.controlsFov()) cir.setReturnValue(cir.getReturnValue() * SeventhSealVoteHud.fov());
     }
 }
 

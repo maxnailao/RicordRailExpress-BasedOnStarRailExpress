@@ -26,7 +26,7 @@ import java.util.Map;
 
 public final class ApocalypseWorldRenderer {
     enum Kind { AWAKENING, SLASH, PULSE, DEVOUR, DIGEST, REAP, RAGE, SOULBURN,
-        MOURNING, PRESSURE, WAVE, REVIVE, BREAK, SANCTUARY, SOUL_RING, TRACER, GAVEL, CHAIN_BOLT, CHAIN_BIND, SACRIFICE_BOLT, DAWN_PILLAR }
+        MOURNING, PRESSURE, WAVE, REVIVE, BREAK, SANCTUARY, SOUL_RING, TRACER, GAVEL, CHAIN_BOLT, CHAIN_BIND, SACRIFICE_BOLT, DAWN_PILLAR, DAWN_DOMINION }
 
     private static final int WHITE = 0xFFF7FDFF;
     private static final int GOLD = 0xFFFFCC68;
@@ -75,14 +75,26 @@ public final class ApocalypseWorldRenderer {
         world = level;
     }
 
+    // 服务端冻结世界时仍按演出时钟推进，避免校时包把圣阵退回到破印前。
+    private static boolean seventh(Kind kind) {
+        return kind==Kind.DAWN_DOMINION || kind==Kind.DAWN_PILLAR || kind==Kind.SACRIFICE_BOLT;
+    }
+
+    private static float elapsed(Effect e,long ticks,float partial) {
+        return seventh(e.kind) ? (net.minecraft.Util.getMillis()-e.start)/50f : ticks-e.start+partial;
+    }
+
     static void tick(ClientLevel level) {
         long time = level.getGameTime();
         hooks.values().removeIf(hook -> time >= hook.start + hook.duration);
         for (HookVisual hook : hooks.values()) ApocalypseParticles.tickHook(level, hook, time - hook.start);
-        if (DualityHud.paused() || SeventhSealVoteHud.locked()) effects.replaceAll(e ->
-                e.knight < 4 || e.kind == Kind.SACRIFICE_BOLT || e.kind == Kind.DAWN_PILLAR ? e :
+        if (DualityHud.paused() || SeventhSealVoteHud.silentVote()) effects.replaceAll(e ->
+                e.knight < 4 || seventh(e.kind) ? e :
                 new Effect(e.kind,e.origin,e.start+1,e.duration,e.knight,e.angleOrRadius,e.entityId,e.target));
-        effects.removeIf(effect -> time >= effect.start() + effect.duration());
+        if (SeventhSealVoteHud.ashes()) for (var e : effects) {
+            if (e.kind==Kind.SACRIFICE_BOLT && elapsed(e,time,0)<22) ApocalypseParticles.smoke(e.origin);
+        }
+        effects.removeIf(effect -> elapsed(effect,time,0) >= effect.duration());
         mists.values().removeIf(zone -> time >= zone.until());
         famineAuras.values().removeIf(zone -> time >= zone.until());
     }
@@ -91,13 +103,14 @@ public final class ApocalypseWorldRenderer {
                     int knight, float angleOrRadius, int entityId, Vec3 target) {
         useLevel(level);
         reserveEffect();
-        effects.add(new Effect(kind, origin, level.getGameTime(), Math.max(1, duration),
+        effects.add(new Effect(kind, origin, seventh(kind) ? net.minecraft.Util.getMillis() : level.getGameTime(), Math.max(1, duration),
                 knight, angleOrRadius, entityId, target));
     }
 
     private static void reserveEffect() {
         if (effects.size()+hooks.size()+mists.size()+famineAuras.size() < 24) return;
-        if (!effects.isEmpty()) effects.removeFirst();
+        if (effects.size()>1 && effects.getFirst().kind==Kind.DAWN_DOMINION) effects.remove(1);
+        else if (!effects.isEmpty() && effects.getFirst().kind!=Kind.DAWN_DOMINION) effects.removeFirst();
         else if (!mists.isEmpty()) mists.remove(mists.keySet().iterator().next());
         else if (!famineAuras.isEmpty()) famineAuras.remove(famineAuras.keySet().iterator().next());
         else hooks.remove(hooks.keySet().iterator().next());
@@ -133,7 +146,7 @@ public final class ApocalypseWorldRenderer {
         var vertices = BUFFER.getBuffer(GLOW);
         var mesh = new Mesh(matrices.last(), vertices);
         for (Effect effect : effects) {
-            float age = ticks - effect.start() + partial;
+            float age = elapsed(effect,ticks,partial);
             if (age < 0 || age >= effect.duration()) continue;
             Vec3 origin = follows(effect.kind())
                     ? follow(effect.entityId(), partial, effect.origin()) : effect.origin();
@@ -802,6 +815,119 @@ public final class ApocalypseWorldRenderer {
         }
     }
 
+    static void clearSeventh() {
+        effects.removeIf(e -> seventh(e.kind));
+    }
+
+    private static void dominion(Mesh m, Vec3 cam, float age, float fade) {
+        float turn=age*.012f, p=Math.min(1,age/90), burst=Math.max(0,age-90);
+        float a=fade*Math.min(1,age/12)*Math.max(0,1-burst/28);
+        if (a>0) {
+            for (int d=-1;d<=1;d+=2) {
+                double r=d>0?18:14.8;
+                m.ring(Vec3.ZERO,r,.12,d*.22,d*turn,48,GOLD,a);
+                m.wall(Vec3.ZERO,r,r-.16,d*.22,.66,d*turn,48,CREAM,.38f*a,0);
+                for (int i=0;i<48;i++) {
+                    float b=d*turn+i*Mth.TWO_PI/48;
+                    Vec3 u=polar(r-.42,d*.22,b);
+                    m.flatLine(u,polar(r-.42,d*.22,b+.093f),.09,WHITE,.83f*a);
+                    m.flatLine(u,polar(r-.94,d*.22,b+.026f),.06,GOLD,a);
+                }
+            }
+            for (int i=0;i<24;i++) {
+                Vec3 c=polar(16.2,0,turn+i*Mth.TWO_PI/24);
+                m.wall(c,0,.33,-.62,.62,turn,4,GOLD,0,a);
+                m.wall(c,.33,0,0,.62,turn,4,WHITE,a,0);
+            }
+            for (int i=0;i<7;i++) {
+                float b=-turn+i*Mth.TWO_PI/7;
+                Vec3 u=polar(14,.18,b), v=polar(14,.18,b+3*Mth.TWO_PI/7);
+                m.flatLine(u,v,.45,GOLD,.23f*a);
+                m.beam(u,v,cam,.16,GOLD,.64f*a);
+                m.flatLine(u,v,.075,WHITE,a);
+            }
+            if (age<90) for (int i=0;i<6;i++) {
+                float b=i*Mth.TWO_PI/6+p+6*p*p*p;
+                Vec3 c=polar(16-13.5*p*p,.6*Mth.sin(3*b),b);
+                int ink=ApocalypseClient.SEAL_COLORS[i];
+                m.wall(c,.61,.2,-6,12,b,8,ink,.08f*a,.46f*a);
+                m.beam(c.add(0,-5,0),c.add(0,6,0),cam,.11,ink,a);
+                m.wall(c,0,.84,-1.55,1.55,b*3,4,ink,.2f*a,a);
+                m.wall(c,.84,0,0,1.55,b*3,4,i==5?BLUE:WHITE,a,.35f*a);
+                m.ring(c,1.2,.085,0,b,6,ink,a);
+            }
+        }
+        if (age<90) return;
+        float wave=Math.min(1,burst/24);
+        shock(m,24*wave,GOLD,WHITE,1-wave);
+        m.wall(Vec3.ZERO,1.75,.42,-16,44,turn,24,GOLD,.23f*fade,.04f*fade);
+        m.wall(Vec3.ZERO,.45,.22,-16,44,-turn,12,WHITE,.8f*fade,.25f*fade);
+        for (int i=0;i<14;i++) {
+            float b=i*Mth.TWO_PI/14+turn*.25f;
+            Vec3 tip=polar(19,5+4*(i%2),b);
+            m.quad(Vec3.ZERO,Vec3.ZERO,tip.add(polar(2,2,b+1.57f)),tip,CREAM,GOLD,.37f*fade,0);
+            m.beam(Vec3.ZERO,tip,cam,.09,CREAM,.55f*fade);
+            m.wall(tip,.48,.06,-20,24,b,6,GOLD,.24f*fade,0);
+        }
+    }
+
+    private static void pillar(Mesh m,float age,float turn,float fade) {
+        double h=34*Math.min(1,age/6);
+        m.wall(Vec3.ZERO,.85,.25,0,h,turn,12,GOLD,.23f*fade,.025f*fade);
+        m.wall(Vec3.ZERO,.47,.16,0,h,-turn,10,CREAM,.37f*fade,.08f*fade);
+        m.wall(Vec3.ZERO,.17,.04,0,h,turn,8,WHITE,.89f*fade,.24f*fade);
+        for (int d=0;d<2;d++) {
+            Vec3 prev=polar(.84,0,d*Mth.PI-turn*2);
+            for (int i=1;i<=48;i++) {
+                Vec3 next=polar(.84-i*.009,h*i/48,d*Mth.PI-turn*2+i*.36f);
+                m.flatLine(prev,next,.041,d==0?WHITE:GOLD,fade*(1-i/55f));
+                prev=next;
+            }
+        }
+        octagram(m,1.78,turn,fade);
+        octagram(m,1.31,-turn,fade);
+        if (age<20) shock(m,age*.25,GOLD,WHITE,1-age/20);
+    }
+
+    private static void lightning(Mesh m,Vec3 cam,Vec3 from,Vec3 to,double width,float alpha) {
+        m.beam(from,to,cam,width*4,RED,.38f*alpha);
+        m.beam(from,to,cam,width*1.9,0xff6121,.83f*alpha);
+        m.beam(from,to,cam,width,WHITE,alpha);
+    }
+
+    private static void sacrifice(Mesh m,Effect e,Vec3 cam,float age,float life,float fade) {
+        float arc=Math.max(0,1-age/12);
+        if (arc>0) {
+            var random=new java.util.Random(e.origin.hashCode()+(int)age/2);
+            Vec3 prev=Vec3.ZERO;
+            for (int i=1;i<=28;i++) {
+                Vec3 next=new Vec3(random.nextDouble()-.5,i,random.nextDouble()-.5);
+                lightning(m,cam,prev,next,.085,arc);
+                if (i%7==0 && i<28) {
+                    Vec3 branch=next;
+                    float a=random.nextFloat()*Mth.TWO_PI;
+                    for (int j=0;j<8;j++) {
+                        Vec3 tip=branch.add(polar(.62,-.7,a+random.nextFloat()*2-1));
+                        lightning(m,cam,branch,tip,.042,arc*(1-j/9f));
+                        branch=tip;
+                    }
+                }
+                prev=next;
+            }
+        }
+        shock(m,6*life,RED,0xff6820,fade);
+        shock(m,3.7*life,0xff441c,WHITE,fade);
+        for (int i=0;i<8;i++) {
+            float b=i*Mth.PI/4;
+            Vec3 c=polar((3+i%3)*life,.14+(8+i%4)*life*(1-life),b);
+            Vec3 u=polar(.28*Mth.cos(age*.34f+i),.28*Mth.sin(age*.34f+i),b);
+            Vec3 v=polar(.095,0,b+Mth.HALF_PI);
+            m.quad(c.subtract(u),c.add(v),c.add(u),c.subtract(v),0xff3716,0x340615,fade,fade);
+            m.beam(c.add(v),c.add(u),cam,.028,0xff814a,fade);
+        }
+        m.wall(Vec3.ZERO,.71,.16,0,7,age*.13f,16,RED,.51f*fade,0);
+    }
+
     private static void dual(Mesh m, Effect e, Vec3 cam, float age, float life, float partial) {
         float fade = Math.min(1,(1-life)*3), turn = age*.045f;
         switch (e.kind) {
@@ -1025,25 +1151,9 @@ public final class ApocalypseWorldRenderer {
                     for (int i=0;i<3;i++) m.beam(edge,edge.add(polar(.34,-.59,i*2.094f+turn)),cam,.013,CREAM,fade);
                 }
             }
-            case DAWN_PILLAR -> {
-                float open = Math.min(1, age/14)*fade;
-                m.wall(Vec3.ZERO,.48,.15,0,17*open,turn,32,0xFFFFCD79,.38f*open,.03f*open);
-                m.beam(Vec3.ZERO,new Vec3(0,18*open,0),cam,.28,0xFFFFF3C6,.86f*open);
-                octagram(m,1.2*open,turn,open);
-            }
-            case SACRIFICE_BOLT -> {
-                float arc = Mth.clamp(1-age/8,0,1);
-                Vec3 prev = Vec3.ZERO;
-                for (int i=1;i<=18;i++) {
-                    Vec3 next = new Vec3(.55*Mth.sin(i*17.1f+(int)age),i*.76,.4*Mth.cos(i*31.7f));
-                    m.beam(prev,next,cam,.19,0xFFFF6A2A,arc);
-                    m.beam(prev,next,cam,.10,0xFF8A111D,arc);
-                    prev=next;
-                    float a = turn+i*1.17f;
-                    m.beam(polar(.40,i*.25,a),polar(.42,i*.25+.14,a+.6f),cam,.065,0xFFFF1138,fade);
-                }
-                m.wall(Vec3.ZERO,.47,.19,0,6,turn,24,0xFFCA122B,.43f*fade,0);
-            }
+            case DAWN_DOMINION -> dominion(m,cam,age,fade);
+            case DAWN_PILLAR -> pillar(m,age,turn,fade);
+            case SACRIFICE_BOLT -> sacrifice(m,e,cam,age,life,fade);
             case CHAIN_BOLT -> {
                 bolt(m,cam,new Vec3(3,10,-1),Vec3.ZERO,(int)age/2,false,turn,fade);
                 shock(m,2.75*life,BLUE,WHITE,fade);
