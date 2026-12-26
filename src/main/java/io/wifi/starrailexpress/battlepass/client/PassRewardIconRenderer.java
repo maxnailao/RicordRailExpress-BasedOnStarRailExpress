@@ -4,6 +4,7 @@ import io.wifi.starrailexpress.battlepass.PassReward;
 import io.wifi.starrailexpress.client.ui.CinemaSculptAssets;
 import io.wifi.starrailexpress.client.ui.SRETheme;
 import io.wifi.starrailexpress.client.ui.UiSurface;
+import io.wifi.starrailexpress.content.mail.MailRewardGrantService;
 import io.wifi.starrailexpress.content.musicbox.MusicBox;
 import io.wifi.starrailexpress.content.musicbox.MusicBoxRegistry;
 import io.wifi.starrailexpress.content.sticker.StickerCatalog;
@@ -41,6 +42,8 @@ public final class PassRewardIconRenderer {
     private static final ItemStack STACK_MUSIC = new ItemStack(Items.MUSIC_DISC_13);
     private static final ItemStack STACK_TITLE = new ItemStack(Items.NAME_TAG);
     private static final ItemStack STACK_CMD = new ItemStack(Items.COMMAND_BLOCK);
+    private static final ItemStack STACK_SHARD = new ItemStack(Items.PRISMARINE_SHARD);
+    private static final ItemStack STACK_PASS_XP = new ItemStack(Items.EXPERIENCE_BOTTLE);
 
     private PassRewardIconRenderer() {
     }
@@ -100,12 +103,35 @@ public final class PassRewardIconRenderer {
                 String clipped = font.plainSubstrByWidth(tText, Math.max(10, size - 4));
                 g.drawCenteredString(font, clipped, x + size / 2, y + (size - 8) / 2, color);
             }
-            case PassReward.TYPE_COMMAND -> g.renderFakeItem(STACK_CMD, itemX, itemY);
+            case PassReward.TYPE_COMMAND -> {
+                if (r.command != null && r.command.startsWith(MailRewardGrantService.MAIL_CMD_SHARD)) {
+                    g.renderFakeItem(STACK_SHARD, itemX, itemY);
+                } else if (r.command != null && r.command.startsWith(MailRewardGrantService.MAIL_CMD_PASS_XP)) {
+                    g.renderFakeItem(STACK_PASS_XP, itemX, itemY);
+                } else if (MailRewardGrantService.MAIL_CMD_PASS_PREMIUM.equals(r.command)) {
+                    if (!CinemaSculptAssets.draw(g, CinemaSculptAssets.Art.WAX_SEAL_GOLD, x, y, size, size, 0xFFFFE599)) {
+                        g.renderFakeItem(STACK_VOUCHER, itemX, itemY);
+                    }
+                } else {
+                    g.renderFakeItem(STACK_CMD, itemX, itemY);
+                }
+            }
             default -> g.renderFakeItem(STACK_COIN, itemX, itemY);
         }
 
-        if (showCount && r.isStackableAmount() && r.amount > 1) {
-            String cnt = "x" + r.amount;
+        int displayCount = r.amount;
+        boolean stackable = r.isStackableAmount();
+        if (PassReward.TYPE_COMMAND.equals(r.type) && r.command != null) {
+            if (r.command.startsWith(MailRewardGrantService.MAIL_CMD_SHARD)) {
+                displayCount = MailRewardGrantService.parseMailSpecialAmount(r, MailRewardGrantService.MAIL_CMD_SHARD);
+                stackable = true;
+            } else if (r.command.startsWith(MailRewardGrantService.MAIL_CMD_PASS_XP)) {
+                displayCount = MailRewardGrantService.parseMailSpecialAmount(r, MailRewardGrantService.MAIL_CMD_PASS_XP);
+                stackable = true;
+            }
+        }
+        if (showCount && stackable && displayCount > 1) {
+            String cnt = "x" + displayCount;
             int cw = font.width(cnt);
             int bx = x + size - cw + 2;
             int by = y + size - 8;
@@ -117,6 +143,19 @@ public final class PassRewardIconRenderer {
     /** 解析人类友好的中文展示名（优先翻译与服内配置名称，绝不把裸 ID 扔给玩家）。 */
     public static String friendlyName(PassReward r, @Nullable BattlePassClientCache.AssetCatalog catalog) {
         if (r == null) return "";
+        if (PassReward.TYPE_COMMAND.equals(r.type) && r.command != null) {
+            if (r.command.startsWith(MailRewardGrantService.MAIL_CMD_SHARD)) {
+                int amt = MailRewardGrantService.parseMailSpecialAmount(r, MailRewardGrantService.MAIL_CMD_SHARD);
+                return "神话碎片 x" + amt;
+            }
+            if (r.command.startsWith(MailRewardGrantService.MAIL_CMD_PASS_XP)) {
+                int amt = MailRewardGrantService.parseMailSpecialAmount(r, MailRewardGrantService.MAIL_CMD_PASS_XP);
+                return "子夜航迹经验 +" + amt;
+            }
+            if (MailRewardGrantService.MAIL_CMD_PASS_PREMIUM.equals(r.command)) {
+                return "解锁当期鎏金航迹";
+            }
+        }
         if (r.displayName != null && !r.displayName.isBlank()) {
             return r.amount > 1 && r.isStackableAmount() ? (r.displayName + " x" + r.amount) : r.displayName;
         }
@@ -139,6 +178,11 @@ public final class PassRewardIconRenderer {
 
     public static int qualityAccent(PassReward r) {
         if (r == null) return SRETheme.GOLD;
+        if (PassReward.TYPE_COMMAND.equals(r.type) && r.command != null) {
+            if (r.command.startsWith(MailRewardGrantService.MAIL_CMD_SHARD)) return 0xFFFF66B2;
+            if (r.command.startsWith(MailRewardGrantService.MAIL_CMD_PASS_XP)) return 0xFF68D6FF;
+            if (MailRewardGrantService.MAIL_CMD_PASS_PREMIUM.equals(r.command)) return 0xFFF4C95D;
+        }
         if (PassReward.TYPE_SKIN.equals(r.type)) {
             int col = ItemSkinManager.getColorFromName(r.itemType, r.skinName);
             if (col != -1) return col | 0xFF000000;

@@ -277,6 +277,10 @@ public class SREPayloadRegister {
         // Mailbox
         PayloadTypeRegistry.playS2C().register(io.wifi.starrailexpress.content.mail.OpenMailboxScreenPayload.ID,
                 io.wifi.starrailexpress.content.mail.OpenMailboxScreenPayload.CODEC);
+        PayloadTypeRegistry.playS2C().register(io.wifi.starrailexpress.content.mail.MailAdminDataS2CPayload.ID,
+                io.wifi.starrailexpress.content.mail.MailAdminDataS2CPayload.CODEC);
+        PayloadTypeRegistry.playC2S().register(io.wifi.starrailexpress.content.mail.MailAdminActionC2SPayload.ID,
+                io.wifi.starrailexpress.content.mail.MailAdminActionC2SPayload.CODEC);
         PayloadTypeRegistry.playC2S().register(io.wifi.starrailexpress.content.mail.MailClaimC2SPayload.ID,
                 io.wifi.starrailexpress.content.mail.MailClaimC2SPayload.CODEC);
         PayloadTypeRegistry.playC2S().register(io.wifi.starrailexpress.content.mail.MailDeleteC2SPayload.ID,
