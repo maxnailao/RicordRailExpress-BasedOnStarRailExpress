@@ -154,7 +154,6 @@ final class SeventhSealFinaleRenderer {
             }
             if (split==0) {
                 v.glowSegment(-133,21,-65,21,2.2,mark);
-                v.glowRing(-99,5,14,1.3,0,TAU,48,mark);
                 if (crossed>=0 && t-crossed<.55) {
                     double f=(t-crossed)/.55;
                     v.octagram(-99,21,12+35*f,t,fade(gold,1-f));
@@ -163,7 +162,7 @@ final class SeventhSealFinaleRenderer {
             }
         }
         if (split>0) return;
-        label(g,Component.literal("K "+vote.k()),-99,1,.88f,24,mark);
+        drawThreshold(g, text("threshold_short", vote.k()), mark, opacity);
         if (t>=2.4f) label(g,Component.literal(vote.r()+" / "+n),0,104,1.62f,120,silver);
     }
 

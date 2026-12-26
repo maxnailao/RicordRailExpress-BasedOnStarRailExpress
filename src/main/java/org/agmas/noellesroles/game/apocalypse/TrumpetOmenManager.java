@@ -197,6 +197,20 @@ public final class TrumpetOmenManager {
                 else if (eclipse > 0) eclipse--;
             }
         }
+        int judgeKills = -1, judgeTarget = 0;
+        boolean judgeSuppressed = false;
+        for (var judge : live) {
+            try {
+                if (RoleUtils.getPlayerRole(judge) != Knight.JUDGEMENT.role()) continue;
+                judgeKills = r.progress(judge).dual.judgeKills;
+                judgeTarget = judgementWinQuota(r);
+                judgeSuppressed = ApocalypseChronicleSavedData.get(level).seventhSealReady()
+                        && !SeventhSealManager.isActiveOrResolved(level);
+                break;
+            } catch (RuntimeException | LinkageError error) {
+                Noellesroles.LOGGER.warn("Cannot read judge progress {}", judge.getUUID(), error);
+            }
+        }
         var hidden = live.stream().filter(this::inside).mapToInt(Entity::getId).toArray();
         for (var p : level.players()) {
             try {
@@ -219,6 +233,11 @@ public final class TrumpetOmenManager {
                 }
                 var tag = new CompoundTag();
                 tag.putString("event", "state");
+                if (judgeTarget > 0) {
+                    tag.putInt("judgeKills", judgeKills);
+                    tag.putInt("judgeTarget", judgeTarget);
+                    tag.putBoolean("judgeSuppressed", judgeSuppressed);
+                }
                 tag.putInt("number", number);
                 tag.putInt("segment", segment);
                 tag.putInt("total", ticks(config().trumpetSeconds));

@@ -48,6 +48,7 @@ public final class DualityCombat {
     static final class State {
         final Set<UUID> mourned = new HashSet<>();
         final Deque<UUID> strikes = new ArrayDeque<>();
+        int judgeKills;
         int kills, reviveCount, reviveCd, sanctuaryCd, sight, gold, silence, gunCd;
         boolean qualifiedVictim, qualifiedKill, triggered, ascendedResonance;
         PlayerBodyEntity ritual, corpse;
@@ -380,7 +381,8 @@ public final class DualityCombat {
         var c = config();
         int cooldown = Math.max(40, ticks(c.judgementCooldownSeconds) - (r.omen.judgeDominant() ? 20 : 0));
         var hit = ProjectileUtil.getHitResultOnViewVector(p, e -> e instanceof ServerPlayer v && alive(v), c.judgementRange);
-        var start = p.getEyePosition().add(p.getLookAngle().scale(.4));
+        var start = p.getEyePosition();
+        int hitType = 0;
         var end = hit.getLocation();
         boolean pierced = false;
         if (hit instanceof EntityHitResult entity && entity.getEntity() instanceof ServerPlayer victim) {
@@ -399,6 +401,8 @@ public final class DualityCombat {
                 // 命中多层盾未能直接击杀时冷却减半，避免陷入长空窗
                 cooldown = Math.max(40, cooldown / 2);
             }
+            if (!alive(victim) || r.progress(p).dual.kills > before) hitType = guilty ? 3 : 2;
+            else if (pierced) hitType = 1;
             if (guilty && r.progress(p).dual.kills > before) {
                 cooldown = Math.max(60, cooldown - ticks(c.judgementKillCooldownReductionSeconds));
                 p.addEffect(new MobEffectInstance(MobEffects.MOVEMENT_SPEED, 80, 1, false, false));
@@ -409,7 +413,8 @@ public final class DualityCombat {
         }
         r.progress(p).dual.gunCd = cooldown;
         p.getCooldowns().addCooldown(gun, cooldown);
-        fx(p, "tracer", start, 6, (float)(end.x-start.x), (float)(end.y-start.y), (float)(end.z-start.z), pierced ? 1 : 0);
+        fx(p, "tracer", start, 17, (float) (end.x - start.x), (float) (end.y - start.y),
+                (float) (end.z - start.z), (float) hitType, (float) p.getId(), pierced ? 1F : 0F);
         log(p, "shot");
     }
 

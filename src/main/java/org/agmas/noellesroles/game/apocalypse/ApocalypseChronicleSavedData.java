@@ -49,8 +49,8 @@ public final class ApocalypseChronicleSavedData extends SavedData {
     }
 
     void beginRound(ServerLevel level) {
-        settle(level);
-        if (seventhSealReady()) onSixSeals(level);
+        if (pendingActTransition && currentAct == ACT_1_HORSEMEN) changeActSilent(level, ACT_2_DUALITY);
+        if (seventhSealReady()) ApocalypseManager.onRoundStartSixSeals(level);
         else if (pendingSeventhSeal && currentAct == ACT_3_SEVENTH_SEAL
                 && io.wifi.starrailexpress.cca.SREGameWorldComponent.KEY.get(level).getGameMode()
                         instanceof io.wifi.starrailexpress.game.modes.SREMurderGameMode)
@@ -65,22 +65,22 @@ public final class ApocalypseChronicleSavedData extends SavedData {
 
     public void recordAwakening(ServerLevel level, Knight seal, ServerPlayer player) {
         if (seal.act != currentAct) return;
-        boolean ready = seventhSealReady();
+        boolean wasPending = pendingActTransition;
+        boolean wasReady = seventhSealReady();
         actAwakeningCount++;
         inscribedSeals.putIfAbsent(seal, new InscriptionRecord(player.getUUID(), player.getScoreboardName(),
                 System.currentTimeMillis(), Math.max(1, roundIndex)));
         evaluate(level);
-        if (!ready && seventhSealReady()) onSixSeals(level);
+        if (!wasPending && pendingActTransition && currentAct == ACT_1_HORSEMEN)
+            ApocalypseManager.onAct1SealsCompleted(level);
+        if (!wasReady && seventhSealReady()) ApocalypseManager.onSixSealsCompleted(level);
     }
 
     boolean inscribe(ServerLevel level, Knight seal, UUID id, String name) {
-        boolean ready = seventhSealReady();
         if (inscribedSeals.putIfAbsent(seal, new InscriptionRecord(id, name, System.currentTimeMillis(),
                 Math.max(1, roundIndex))) != null) return false;
         if (seal.act == currentAct) evaluate(level);
         else sync(level);
-        if (!ApocalypseManager.running(level)) settle(level);
-        if (!ready && seventhSealReady()) onSixSeals(level);
         return true;
     }
 
@@ -99,7 +99,6 @@ public final class ApocalypseChronicleSavedData extends SavedData {
             pendingActTransition = ApocalypseManager.config().firstActComplete(count(currentAct), actAwakeningCount);
         }
         sync(level);
-        if (!ApocalypseManager.running(level)) settle(level);
     }
 
     void setPendingSeventhSeal(ServerLevel level, boolean pending) {
@@ -121,16 +120,7 @@ public final class ApocalypseChronicleSavedData extends SavedData {
     }
 
     void forceFinishCycle(ServerLevel level, Era era) {
-        int finishedCycle = cycleNumber;
-        history.addFirst(new CycleRecord(finishedCycle, era, Map.copyOf(inscribedSeals), System.currentTimeMillis()));
-        if (history.size() > 20) history.removeLast();
-        cycleNumber++;
-        restart(level);
-        announceCycle(level, era, finishedCycle, cycleNumber);
-    }
-
-    private void onSixSeals(ServerLevel level) {
-        if (beginSeventhSeal(level)) SeventhSealManager.loosen(level);
+        completeCycle(level, era, false);
     }
 
     private void evaluate(ServerLevel level) {
@@ -141,8 +131,10 @@ public final class ApocalypseChronicleSavedData extends SavedData {
         sync(level);
     }
 
-    void settle(ServerLevel level) {
-        if (pendingActTransition && currentAct == ACT_1_HORSEMEN) changeAct(level, ACT_2_DUALITY);
+    void settle(ServerLevel level, boolean afterSettlement) {
+        if (!pendingActTransition || currentAct != ACT_1_HORSEMEN) return;
+        changeActSilent(level, ACT_2_DUALITY);
+        if (afterSettlement) announceTransition(level, cycleNumber, Map.copyOf(inscribedSeals), true);
     }
 
     public boolean seventhSealReady() {
@@ -172,15 +164,19 @@ public final class ApocalypseChronicleSavedData extends SavedData {
     }
 
     void changeAct(ServerLevel level, Act next, boolean forceEffect) {
-        if (next == currentAct && !forceEffect) return;
+        changeActSilent(level, next);
+        if (forceEffect && next == ACT_2_DUALITY)
+            announceTransition(level, cycleNumber, Map.copyOf(inscribedSeals), false);
+    }
+
+    void changeActSilent(ServerLevel level, Act next) {
+        if (next == currentAct) return;
         if (currentAct == ACT_3_SEVENTH_SEAL && next != ACT_3_SEVENTH_SEAL) SeventhSealManager.clear(level);
-        boolean transition = (currentAct == ACT_1_HORSEMEN || forceEffect) && next == ACT_2_DUALITY;
         currentAct = next;
         actAwakeningCount = 0;
         pendingActTransition = pendingSeventhSeal = false;
         ApocalypseManager.onActChanged(level);
         sync(level);
-        if (transition) announceTransition(level, cycleNumber);
     }
 
     private final Map<UUID, Set<String>> pendingTitles = new HashMap<>();
@@ -203,13 +199,22 @@ public final class ApocalypseChronicleSavedData extends SavedData {
     }
 
     public void finishCycle(ServerLevel level, Era era) {
-        if (currentAct != ACT_3_SEVENTH_SEAL) return;
+        finishCycle(level, era, true);
+    }
+
+    public void finishCycle(ServerLevel level, Era era, boolean afterSettlement) {
+        if (currentAct != ACT_3_SEVENTH_SEAL && !seventhSealReady()) return;
+        completeCycle(level, era, afterSettlement);
+    }
+
+    private void completeCycle(ServerLevel level, Era era, boolean afterSettlement) {
+        Map<Knight, InscriptionRecord> sealsSnapshot = Map.copyOf(inscribedSeals);
         int finishedCycle = cycleNumber;
-        history.addFirst(new CycleRecord(finishedCycle, era, Map.copyOf(inscribedSeals), System.currentTimeMillis()));
+        history.addFirst(new CycleRecord(finishedCycle, era, sealsSnapshot, System.currentTimeMillis()));
         if (history.size() > 20) history.removeLast();
         cycleNumber++;
         restart(level);
-        announceCycle(level, era, finishedCycle, cycleNumber);
+        announceCycle(level, era, finishedCycle, cycleNumber, sealsSnapshot, afterSettlement);
     }
 
     void reset(ServerLevel level) {
@@ -228,21 +233,27 @@ public final class ApocalypseChronicleSavedData extends SavedData {
         sync(level);
     }
 
-    private void announceTransition(ServerLevel level, int cycle) {
+    private void announceTransition(ServerLevel level, int cycle,
+            Map<Knight, InscriptionRecord> sealsSnapshot, boolean afterSettlement) {
         level.getServer().getPlayerList().broadcastSystemMessage(message("chronicle.transition")
                 .append(" · ").append(message("chronicle.transition.sub")).withColor(0x87BFFF), false);
         CompoundTag tag = new CompoundTag();
+        tag.putBoolean("afterSettlement", afterSettlement);
+        tag.put("seals", writeSeals(sealsSnapshot));
         tag.putInt("cycle", cycle);
         ApocalypseChronicleSyncPayload.effect(Event.TRANSITION, tag).broadcast(level);
     }
 
-    private void announceCycle(ServerLevel level, Era era, int finishedCycle, int nextCycle) {
+    private void announceCycle(ServerLevel level, Era era, int finishedCycle, int nextCycle,
+            Map<Knight, InscriptionRecord> sealsSnapshot, boolean afterSettlement) {
         boolean dawn = era == Era.DAWN;
         String subKey = dawn ? "chronicle.cycle_dawn.sub" : "chronicle.cycle_ashes.sub";
         level.getServer().getPlayerList().broadcastSystemMessage(
                 message("chronicle.cycle_heading", nextCycle)
                         .append(" · ").append(message(subKey)).withColor(dawn ? 0xFFE6A3 : 0xFF845A), false);
         CompoundTag tag = new CompoundTag();
+        tag.putBoolean("afterSettlement", afterSettlement);
+        tag.put("seals", writeSeals(sealsSnapshot));
         tag.putInt("finishedCycle", finishedCycle);
         tag.putInt("nextCycle", nextCycle);
         tag.putBoolean("dawn", dawn);

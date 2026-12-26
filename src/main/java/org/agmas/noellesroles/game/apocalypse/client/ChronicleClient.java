@@ -9,6 +9,11 @@ import net.fabricmc.fabric.api.client.rendering.v1.HudRenderCallback;
 import org.lwjgl.glfw.GLFW;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.EnumMap;
+import java.util.Map;
+import io.wifi.starrailexpress.client.SREClient;
+import io.wifi.starrailexpress.cca.SREGameWorldComponent.GameStatus;
+import io.wifi.starrailexpress.index.TMMSounds;
 import net.minecraft.Util;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphics;
@@ -31,7 +36,12 @@ public final class ChronicleClient {
     private static ClientLevel level;
     static ApocalypseChronicleSavedData snapshot;
     private static Event event;
-    private static long started;
+    private static long started, queuedAt, pausedAt;
+    private static boolean waitingForSettlement, sawSettlement;
+    private static String loosenReason;
+    private static int loosenSeconds;
+    private static final Map<ApocalypseManager.Knight, String> transitionCarriers =
+            new EnumMap<>(ApocalypseManager.Knight.class);
     private static long previous, skipping;
     private static float skipCharge, lastCue;
     private static boolean preview;
@@ -51,15 +61,45 @@ public final class ChronicleClient {
         ClientPlayConnectionEvents.DISCONNECT.register((handler, client) -> useLevel(null));
         ClientTickEvents.END_CLIENT_TICK.register(client -> {
             useLevel(client.level);
-            if (started != 0 && (age() >= duration() || skipFade() <= 0)) stop();
-            if (!visible()) {
-                skipCharge = 0;
-                if (started != 0) lastCue = age();
-            }
+            updateClock(client);
         });
         HudRenderCallback.EVENT.register((g, delta) -> {
-            if (event != null && visible()) render(g);
+            updateClock(Minecraft.getInstance());
+            if (started != 0 && pausedAt == 0 && visible()) render(g);
         });
+    }
+
+    private static void updateClock(Minecraft mc) {
+        if (event == null) return;
+        long now = Util.getMillis();
+        boolean settlementActive = RoundSettlementClient.isHandlingCurrentEnd()
+                || mc.screen instanceof io.wifi.starrailexpress.client.gui.settlement.RoundSettlementScreen;
+        if (waitingForSettlement) {
+            sawSettlement |= settlementActive;
+            var status = SREClient.gameComponent == null ? null : SREClient.gameComponent.getGameStatus();
+            if (now - queuedAt >= 2500L && (status == GameStatus.STARTING || status == GameStatus.ACTIVE)) {
+                stop();
+                return;
+            }
+            if (status != GameStatus.INACTIVE || settlementActive || !visible()
+                    || !sawSettlement && now - queuedAt < 1800L) return;
+            waitingForSettlement = false;
+        }
+        if (!visible() || !preview && settlementActive) {
+            if (started != 0 && pausedAt == 0) pausedAt = now;
+            return;
+        }
+        if (pausedAt != 0) {
+            started += now - pausedAt;
+            if (skipping != 0) skipping += now - pausedAt;
+            previous = now;
+            pausedAt = 0;
+        }
+        if (started == 0) {
+            started = previous = now;
+            if (event == Event.OMEN) sound(SoundEvents.RAID_HORN.value(), .6f, .35f);
+        }
+        if (age() >= duration() || skipFade() <= 0) stop();
     }
 
     private static boolean visible() {
@@ -89,6 +129,9 @@ public final class ChronicleClient {
         if (event != null) ApocalypseBorderParticles.clear();
         if (skipping != 0) ApocalypseClient.clearPreview();
         event = null;
+        transitionCarriers.clear();
+        waitingForSettlement = sawSettlement = false;
+        pausedAt = queuedAt = 0;
         started = skipping = previous = 0;
         lastCue = -1;
         skipCharge = 0;
@@ -134,6 +177,24 @@ public final class ChronicleClient {
                 nextCycle = tag.contains("nextCycle") ? tag.getInt("nextCycle") : cycle + 1;
                 event = next;
                 preview = test;
+                boolean afterSettlement = !test && tag.getBoolean("afterSettlement");
+                if (next == Event.SEVENTH_LOOSEN) {
+                    loosenReason = tag.getString("reason");
+                    loosenSeconds = tag.getInt("seconds");
+                } else if (next == Event.TRANSITION || next == Event.CYCLE_DAWN || next == Event.CYCLE_ASHES) {
+                    var seals = tag.getCompound("seals");
+                    for (var knight : ApocalypseManager.Knight.values()) {
+                        String name = seals.getCompound(knight.name()).getString("carrierName");
+                        if (name.isBlank() && snapshot != null && snapshot.inscription(knight) != null)
+                            name = snapshot.inscription(knight).carrierName();
+                        if (!name.isBlank()) transitionCarriers.put(knight, name);
+                    }
+                    if (afterSettlement) {
+                        queuedAt = Util.getMillis();
+                        sawSettlement = false;
+                        waitingForSettlement = true;
+                    }
+                }
             }
         }
     }
@@ -147,12 +208,12 @@ public final class ChronicleClient {
         return t * t * (3 - 2 * t);
     }
 
-    private static float age() { return started == 0 ? 0 : (Util.getMillis() - started) / 1000f; }
-    private static float duration() { return event == Event.OMEN ? 2.5f : loosening() ? 3.2f : 8; }
-    private static float impact() { return loosening() ? 1.05f : event == Event.TRANSITION ? 3.65f : 2.4f; }
-    private static float skipFade() { return skipping == 0 ? 1 : 1 - smooth((Util.getMillis() - skipping) / 350f); }
+    private static float age() { return started == 0 ? 0 : ((pausedAt == 0 ? Util.getMillis() : pausedAt) - started) / 1000f; }
+    private static float duration() { return event == Event.OMEN ? 2.5f : loosening() ? 4.5f : 8.4f; }
+    private static float impact() { return loosening() ? 1.05f : event == Event.TRANSITION ? 3.55f : 2.85f; }
+    private static float skipFade() { return skipping == 0 ? 1 : 1 - smooth(((pausedAt == 0 ? Util.getMillis() : pausedAt) - skipping) / 350f); }
     private static float opacity(float t) {
-        return smooth(t * 4) * smooth((duration() - t) / (loosening() ? .5f : .75f)) * skipFade();
+        return smooth(t / .35f) * smooth((duration() - t) / (loosening() ? .5f : .75f)) * skipFade();
     }
 
     public static float omenStrength() {
@@ -163,7 +224,7 @@ public final class ChronicleClient {
 
     public static boolean wantsPostShader() { return omenStrength() > 0 || isShaderActive(); }
     public static boolean isShaderActive() {
-        return event != null && event != Event.OMEN && started != 0 && visible() && age() < duration()
+        return !waitingForSettlement && pausedAt == 0 && event != null && event != Event.OMEN && started != 0 && visible() && age() < duration()
                 && (!loosening() || shockProgress() < 1);
     }
     public static float shockProgress() {
@@ -190,7 +251,7 @@ public final class ChronicleClient {
             this.pitch = pitch;
             this.volume = gain = volume;
         }
-        @Override public void tick() { volume = gain * skipFade(); }
+        @Override public void tick() { volume = pausedAt == 0 ? gain * skipFade() : 0; }
     }
 
     private static void sound(SoundEvent sound, float pitch, float volume) {
@@ -203,54 +264,29 @@ public final class ChronicleClient {
 
     private static void cues(float t) {
         boolean transition = event == Event.TRANSITION, dawn = event == Event.CYCLE_DAWN;
-        if (!loosening() && crossed(t, 0)) sound(SoundEvents.BELL_RESONATE, .52f, .7f);
-        for (int i = 0; i < 4; i++) {
-            if (!loosening() && crossed(t, (transition ? .08f : 4.3f) + .32f * i))
-                sound(SoundEvents.AMETHYST_BLOCK_CHIME, .72f + i * .14f, .72f);
-            if (transition && crossed(t, 2.25f + .32f * i)) {
-                sound(SoundEvents.CHAIN_PLACE, .85f + i * .1f, .55f);
-                sound(SoundEvents.BELL_BLOCK, .56f, .28f);
-            }
-        }
-        if (dawn && crossed(t, .35f)) sound(SoundEvents.AMETHYST_BLOCK_RESONATE, 1.3f, .6f);
+        if (crossed(t, .12f)) sound(SoundEvents.BELL_RESONATE, .58f, .54f);
+        if (!loosening() && crossed(t, .4f)) sound(TMMSounds.UI_PIANO_STINGER, .92f, .58f);
+        if (!loosening() && crossed(t, 1.7f))
+            sound(dawn ? SoundEvents.BEACON_ACTIVATE : SoundEvents.WARDEN_HEARTBEAT, .72f, .48f);
         if (crossed(t, impact())) {
             ApocalypseClient.triggerImpactShake(loosening() ? .55f : dawn ? .85f : 1.6f, 12);
-            if (loosening()) {
-                sound(SoundEvents.BELL_RESONATE, .55f, .7f);
-                sound(SoundEvents.LIGHTNING_BOLT_THUNDER, .65f, .45f);
-            } else if (transition) {
-                sound(SoundEvents.GLASS_BREAK, .68f, .8f);
-                sound(SoundEvents.BEACON_ACTIVATE, .63f, .6f);
-                for (float pitch : new float[]{.72f, 1.08f})
-                    sound(SoundEvents.GOAT_HORN_SOUND_VARIANTS.get(1).value(), pitch, .42f);
-            } else if (dawn) {
-                sound(SoundEvents.BEACON_ACTIVATE, 1.18f, .55f);
-                sound(SoundEvents.TOTEM_USE, 1.1f, .42f);
-            } else {
-                sound(SoundEvents.CHAIN_BREAK, .65f, .7f);
-                sound(SoundEvents.GLASS_BREAK, .55f, .65f);
-                sound(SoundEvents.ANVIL_LAND, .5f, .55f);
-                sound(SoundEvents.WARDEN_HEARTBEAT, .62f, .8f);
-            }
+            sound(dawn ? SoundEvents.BELL_RESONATE : SoundEvents.CHAIN_BREAK, .72f, .68f);
+            sound(event == Event.CYCLE_ASHES ? SoundEvents.ANVIL_LAND : SoundEvents.BEACON_ACTIVATE,
+                    dawn ? 1.16f : .58f, .53f);
             if (transition) {
                 triggerPresetSurge(SOUL);
                 triggerPresetSurge(JUDGE);
             } else triggerPresetSurge(dawn || loosening() ? SEVENTH_DAWN : SEVENTH_ASHES);
         }
-        if (transition || dawn) for (int i = 0; i < 3; i++)
-            if (crossed(t, (transition ? 5.2f : 2.4f) + .08f * i))
-                sound(SoundEvents.AMETHYST_BLOCK_RESONATE, .8f * (float)Math.pow(1.25, i), .7f);
+        if (!loosening() && crossed(t, reveal())) sound(TMMSounds.UI_PIANO, dawn ? 1.08f : .88f, .65f);
         lastCue = t;
     }
+
+    private static float reveal() { return event == Event.TRANSITION ? 4.25f : 4.05f; }
 
     private static void render(GuiGraphics g) {
         var mc = Minecraft.getInstance();
         long now = Util.getMillis();
-        if (started == 0) {
-            if (!preview && RoundSettlementClient.isHandlingCurrentEnd()) return;
-            started = previous = now;
-            if (event == Event.OMEN) sound(SoundEvents.RAID_HORN.value(), .6f, .35f);
-        }
         float t = age(), dt = Math.min(.1f, (now - previous) / 1000f);
         previous = now;
         if (t >= duration() || skipFade() == 0) { stop(); return; }
@@ -272,18 +308,17 @@ public final class ChronicleClient {
         g.pose().pushPose();
         g.pose().translate(w * .5f, h * .5f, 300);
         g.pose().scale(scale, scale, 1);
-        dial(g, t, alpha);
-        if (event == Event.TRANSITION) transition(g, t, alpha);
-        else cycle(g, t, alpha);
+        stage(g, t, alpha);
         g.pose().popPose();
         bars(g, t, alpha);
-        if (t < .55f) return;
-        dt = Math.min(dt, t - .55f);
         if (skipping == 0) {
             boolean held = mc.screen == null && mc.isWindowActive()
                     && GLFW.glfwGetKey(mc.getWindow().getWindow(), GLFW.GLFW_KEY_SPACE) == GLFW.GLFW_PRESS;
             skipCharge = Mth.clamp(skipCharge + (held ? dt / .85f : -dt * 4.5f), 0, 1);
-            if (skipCharge >= 1) skipping = now;
+            if (skipCharge >= 1) {
+                skipping = now;
+                ApocalypseSounds.ui(SoundEvents.BELL_BLOCK, 1.65f, .45f);
+            }
         }
         Component hint = label("skip_hold");
         float x = w - 28 - mc.font.width(hint) * .82f, y = h * .955f;
@@ -304,9 +339,9 @@ public final class ChronicleClient {
                     tint(duel ? 0x141A31 : dawn ? 0x35243A : 0x340F1B, .58f * alpha),
                     tint(duel ? 0x07091A : dawn ? 0x1E1522 : 0x15060D, .86f * alpha));
         }
-        int mask = duel ? t < 3.65f ? 15 : (1 << SOUL) | (1 << JUDGE)
+        int mask = duel ? t < impact() ? 15 : (1 << SOUL) | (1 << JUDGE)
                 : 1 << (dawn ? SEVENTH_DAWN : SEVENTH_ASHES);
-        float fade = duel && t < 3.65f ? 1 - .86f * smooth((t - 1.6f) / 2) : 1;
+        float fade = duel && t < impact() ? 1 - .86f * smooth((t - 1.6f) / 2) : 1;
         ApocalypseBorderParticles.renderTransition(g, Minecraft.getInstance(), mask, alpha * fade);
     }
 
@@ -316,29 +351,13 @@ public final class ChronicleClient {
             for (int d = -1; d <= 1; d += 2) {
                 double edge = d < 0 ? 0 : h, y = edge - d * h * .09;
                 int c = event == Event.CYCLE_ASHES ? 0xFF7432 : event == Event.CYCLE_DAWN
-                        ? SeventhSealVoteHud.rainbow(.3f) : GOLD;
+                        ? PEARL : GOLD;
                 v.quad(0, edge, w, edge, w, y, 0, y, tint(0x04040B, alpha), tint(0x0D0C16, .96f * alpha));
                 v.segment(0, y, w, y, .7, tint(c, .76f * alpha));
                 double x = w * (.5 + .49 * d * Math.sin(t * 1.7));
                 v.glowSegment(x - 24, y, x + 24, y, 1, tint(c, .55f * alpha));
                 v.radialGlow(x, y, 7, tint(c, alpha));
                 v.shard(x, y, 11, 0, tint(PEARL, alpha));
-            }
-        }
-    }
-
-    private static void dial(GuiGraphics g, float t, float alpha) {
-        int color = event == Event.TRANSITION ? SILVER : primaryColor();
-        try (var v = ApocalypseVector2D.begin(g, true)) {
-            v.ring(0, 0, 97, .6, t * .05, Mth.TWO_PI, 96, tint(color, .29f * alpha));
-            v.ring(0, 0, 88, .35, -t * .05, Mth.TWO_PI, 96, tint(color, .2f * alpha));
-            for (int i = 0; i < 96; i++) {
-                double a = t * .063 + i * Math.PI / 48;
-                v.glowLine(95 * Math.cos(a), 95 * Math.sin(a), a, i % 8 == 0 ? -10 : -3, .52,
-                        tint(color, alpha * (i % 8 == 0 ? .67f : .28f)));
-                double r = 32 + (i * 73 % 149);
-                v.shard(r * Math.cos(a), r * .58 * Math.sin(a), 1 + i % 3, a,
-                        tint(color, alpha * (.32f + .3f * Mth.sin(t * 2 + i))));
             }
         }
     }
@@ -354,110 +373,6 @@ public final class ChronicleClient {
         g.pose().popPose();
     }
 
-    private static void thrones(GuiGraphics g, float t, float alpha, boolean archive) {
-        for (int i = 0; i < 4; i++) {
-            float light = smooth((t - i * .32f) / .52f), a = alpha * light;
-            if (a < .01f) continue;
-            float u = (i - 1.5f) * 64, h = -49 + u * u * .0036f;
-            float angle = (i < 2 ? i == 0 ? 3 : 5 : i == 2 ? 7 : 1) * Mth.PI / 4;
-            float tx = 66 * Mth.cos(angle), ty = 66 * Mth.sin(angle);
-            float p = archive ? smooth((t - 1.6f - i * .32f) / .65f) : 0;
-            float x = Mth.lerp(p, u, tx), y = Mth.lerp(p, h, ty) - 19 * Mth.sin(p * Mth.PI);
-            float r = (21 - 7 * p) * (.7f + .3f * light);
-            int color = net.minecraft.util.FastColor.ARGB32.lerp(p, ApocalypseClient.SEAL_COLORS[i], SILVER);
-            int rim = tint(archive ? SILVER : 0xE9AF62, a);
-            try (var v = ApocalypseVector2D.begin(g, false)) {
-                if (p > 0 && p < 1) {
-                    double px = x, py = y;
-                    for (int j = 1; j <= 18; j++) {
-                        float q = Mth.lerp(j / 18f, p, 1);
-                        float nx = Mth.lerp(q, u, tx), ny = Mth.lerp(q, h, ty) - 19 * Mth.sin(q * Mth.PI);
-                        v.glowSegment(px, py, nx, ny, 1.1, rim);
-                        if (j % 2 == 0) v.ring(nx, ny, 1.4, .55, 0, Mth.TWO_PI, 8, rim);
-                        px = nx;
-                        py = ny;
-                    }
-                }
-                v.radialGlow(x, y, r * 2, tint(color, a * (.63f + .25f * Mth.sin(t * 5 + i))));
-                v.quad(x, y-r, x+r, y, x, y+r, x-r, y, tint(0x44394A, a), tint(0x070915, a));
-                v.starPolygon(x, y, r, 0, 4, 1, 1.3, rim);
-                v.starPolygon(x, y, r - 3, 0, 4, 1, .6, tint(color, a));
-                v.starPolygon(x, y-r, 4 + 2 * Mth.sin(t*6), t, 4, 1, .75, tint(PEARL, a));
-                if (p > 0) v.glowRing(x, y, r + 5 * (1-p), 1, 0, Mth.TWO_PI, 36, tint(SILVER, p*a));
-                if (!archive) for (int j = -4; j <= 4; j++) {
-                    double flame = (t*1.8 + j*.37 + 3) % 1;
-                    v.feather(x + j*3, y - r*.42 - flame*22, 10, -1.5 + j*.09,
-                            tint(color, a*(1-(float)flame)));
-                }
-            }
-            flag(g, i, x, y, 1 - .23f * p, a);
-            if (archive && snapshot != null) {
-                var entry = snapshot.inscription(ApocalypseManager.Knight.values()[i]);
-                if (entry != null) drawLabel(g, Minecraft.getInstance().font, Component.literal(entry.carrierName()),
-                        x, y + r + 4, .85f, 59, tint(PEARL, a * (1-p)));
-            }
-        }
-    }
-
-    private static void transition(GuiGraphics g, float t, float alpha) {
-        float old = alpha * (1 - smooth((t - 3.65f) / .31f));
-        if (old > 0) {
-            float ring = smooth((t - 1.6f) / .6f);
-            try (var v = ApocalypseVector2D.begin(g, true)) {
-                v.glowRing(0, 118, 167, .8, -2.27, 1.4, 72, tint(SILVER, old * (1-ring) * .65f));
-                if (ring > 0) {
-                    int ink = tint(SILVER, old * ring);
-                    v.glowRing(0, 0, 66 * ring, 1.3, 0, Mth.TWO_PI, 72, ink);
-                    v.ring(0, 0, 61 * ring, .7, 0, Mth.TWO_PI, 72, ink);
-                    for (int i = 0; i < 12; i++) {
-                        double a = Math.PI * i / 6;
-                        v.shard(66*ring*Math.cos(a), 66*ring*Math.sin(a), 12, a, ink);
-                    }
-                }
-                float surge = smooth((t - 3.25f) / .4f);
-                if (surge > 0) {
-                    for (int i = 0; i < 8; i++)
-                        v.glowRing(0, 0, 6 + i * 3, 1.6, i + t*10, 3.5, 32, tint(i%2==0 ? GOLD : RED, old*surge));
-                    cracks(v, 8, 83 * surge, old, false);
-                }
-            }
-            thrones(g, t, old, true);
-        }
-        burst(g, t - 3.65f, alpha, 28);
-        if (t < 4.1f) return;
-        float dt = t - 4.1f, rise = smooth(dt / .72f), lift = smooth((t - 5.4f) / 1.1f);
-        float scaleY = -18 + 54 * (1 - rise) - 28 * lift;
-        float a = alpha * rise * (1 - .56f * lift);
-        double tilt = t >= 5.2f ? 0 : .34 * Math.sin(11.424 * dt) * Math.exp(-2.7 * dt);
-        float r = 76;
-        try (var v = ApocalypseVector2D.begin(g, false)) {
-            for (int i = -9; i <= 9; i++)
-                v.glowSegment(i*9, -100, i*8, 64, 1.5, tint(i < 0 ? GOLD : RED, a*(1-rise)*.66f));
-            v.metallicScale(0, scaleY, r, tilt, 0, tint(GOLD, a), tint(BLUE, a));
-            float flash = alpha * (1 - smooth(Math.abs(t - 5.2f) / .48f));
-            v.godRays(0, scaleY, 64, t, 18, tint(RED, flash));
-            v.radialGlow(0, scaleY, 38, tint(GOLD, flash));
-        }
-        for (int d = -1; d <= 1; d += 2) {
-            float u = (float)(d * r * Math.cos(tilt));
-            float y = scaleY + (float)(d * r * Math.sin(tilt)) + r * .44f;
-            int i = d < 0 ? 4 : 5;
-            float ink = a * smooth((dt - .18f) / .56f);
-            try (var v = ApocalypseVector2D.begin(g, true)) {
-                if (d < 0) {
-                    for (int side : new int[]{-1, 1}) for (int j = 0; j < 5; j++)
-                        v.feather(u + side*(12+j), y + j*2, 18-j*2, -1.57+side*(.8+j*.13), tint(GOLD, ink));
-                } else {
-                    v.radialGlow(u, y, 24, tint(RED, ink*.7f));
-                    v.glowRing(u, y, 11, 2.5, t, 4.2, 36, tint(RED, ink));
-                }
-            }
-            emblem(g, i, u, y, 16, ink);
-            flag(g, i, u, y, .64f, ink);
-        }
-        chapter(g, t - 5.4f, alpha, true);
-    }
-
     private static void cracks(ApocalypseVector2D v, int count, double radius, float a, boolean blood) {
         for (int i = 0; i < count; i++) {
             double x = 0, y = 0;
@@ -471,145 +386,144 @@ public final class ChronicleClient {
         }
     }
 
-    private static void burst(GuiGraphics g, float dt, float alpha, int count) {
-        if (dt < 0 || dt >= 2.2f) return;
-        boolean dawn = count == 64, ashes = count == 36;
-        float a = alpha * (1 - smooth((dt - .45f) / 1.75f));
-        float flash = alpha * (1 - smooth(dt / .82f));
-        try (var v = ApocalypseVector2D.begin(g, true)) {
-            v.godRays(0, 0, 160, dt*.4, 18, tint(primaryColor(), flash));
-            v.radialGlow(0, 0, 88, tint(PEARL, flash));
-            if (dawn) for (int j = 0; j < 7; j++)
-                v.glowRing(0, 0, 8 + dt*(53+j*16), 1.5, 0, Mth.TWO_PI, 72,
-                        tint(Mth.hsvToRgb(j/7f, .34f, 1), a));
-            for (int i = 0; i < count; i++) {
-                double angle = i*2.39996 + (dawn ? dt * (1 + i%4*.23) : 0);
-                double r = (45 + i*31%148) * (1 - Math.exp(-dt * (dawn ? 1.6 : 3)));
-                double x = r*Math.cos(angle), y = .72*r*Math.sin(angle) + (ashes ? 52 : dawn ? 13 : 6)*dt*dt;
-                int ink = tint(ashes ? (i%2==0 ? 0xFF6524 : 0xB71323) : i%3==0 ? SILVER : i%3==1 ? RED : GOLD, a);
-                if (dawn) v.feather(x, y, 7 + i%10, angle + dt*2, tint(i%3==0 ? PEARL : GOLD, a));
-                else {
-                    v.glowLine(x, y, angle, -20*(1-dt*.4), .75, ink);
-                    v.shard(x, y, 7 + i%12, angle + dt*(i%6-3), ink);
-                    if (ashes) v.radialGlow(x, y, 6, tint(0xFF7722, .62f*a));
-                }
-            }
-        }
-    }
-
-    private static void cycle(GuiGraphics g, float t, float alpha) {
-        boolean dawn = event == Event.CYCLE_DAWN;
-        float old = alpha * (1 - smooth((t - 2.4f) / .82f));
-        if (old > 0) {
-            drawLabel(g, Minecraft.getInstance().font, label(dawn ? "cycle_dawn.kicker" : "cycle_ashes.kicker", cycle),
-                    0, -91, .93f, 290, tint(dawn ? GOLD : 0xFF8252, old));
-            for (int i = 0; i < 6; i++) {
-                float angle = i * Mth.TWO_PI / 6 + (dawn ? .38f*t : .03f*Mth.sin(32*t + i));
-                float r = 64 + 32 * smooth((t - 2.4f) * 1.5f);
-                emblem(g, i, r*Mth.cos(angle), r*Mth.sin(angle), 12, old * (dawn ? 1 : .54f));
-            }
-            float center = old * (1 - smooth((t - 2.4f) * 4));
-            try (var v = ApocalypseVector2D.begin(g, true)) {
-                v.glowRing(0, 0, 64, .6, t, Mth.TWO_PI, 72, tint(primaryColor(), old*.6f));
-                v.radialGlow(0, 0, 59, tint(primaryColor(), center*(.45f+.15f*Mth.sin(5*t))));
-                if (dawn) v.godRays(0, 0, 55, t*.3, 14, tint(PEARL, center));
-            }
-            if (dawn) emblem(g, 6, 0, 0, 30, center);
-            else {
-                g.pose().pushPose();
-                g.pose().scale(1.85f, 1.85f, 1);
-                try (var v = ApocalypseVector2D.begin(g, false)) {
-                    SeventhSealVoteHud.lock(v, 0, 0, tint(0xA5372D, center), tint(0x170B13, center));
-                    cracks(v, 7, 10 + 32*smooth((t-2.18f)*4), center*(.71f+.28f*Mth.sin(t*15)), true);
-                }
-                g.pose().popPose();
-            }
-        }
-        burst(g, t - 2.4f, alpha, dawn ? 64 : 36);
-        if (t >= 4.3f) {
-            try (var v = ApocalypseVector2D.begin(g, true)) {
-                v.glowRing(0, 118, 167, 1, -2.27, 1.4, 72, tint(dawn ? GOLD : RED, alpha * smooth((t-4.3f)*3)));
-            }
-            thrones(g, t - 4.3f, alpha, false);
-            chapter(g, t - 5.8f, alpha, false);
-        }
-    }
-
-    private static void chapter(GuiGraphics g, float dt, float alpha, boolean duel) {
-        if (dt < 0) return;
-        float a = alpha * smooth(dt * 6);
-        int gold = event == Event.CYCLE_ASHES ? 0xFF8751 : GOLD;
+    private static void stage(GuiGraphics g, float t, float alpha) {
+        boolean duel = event == Event.TRANSITION, dawn = event == Event.CYCLE_DAWN;
+        int metal = dawn || duel ? GOLD : 0xFF8247;
+        float old = alpha * (1 - smooth((t - impact()) / .32f));
+        float dt = t - reveal(), rise = smooth(dt / .65f), a = alpha * rise;
         var font = Minecraft.getInstance().font;
-        var title = duel ? label("transition") : label("cycle_heading", nextCycle);
-        String sub = duel ? "transition.sub" : event == Event.CYCLE_DAWN ? "cycle_dawn.sub" : "cycle_ashes.sub";
-        try (var v = ApocalypseVector2D.begin(g, false)) {
-            v.quad(-154, 20, 154, 20, 144, 84, -144, 84, tint(0x0B0C1A, .84f*a), tint(0x17121D, .93f*a));
-            for (int d : new int[]{-1, 1}) {
-                v.glowSegment(0, 20, d*154, 20, .65, tint(gold, a));
-                v.glowSegment(0, 84, d*144, 84, .65, tint(gold, a));
-                v.starPolygon(d*147, 51, 6, dt, 4, 1, .95, tint(PEARL, a));
-                for (int i = 0; i < 5; i++) v.feather(d*(151+i), 55-i*3, 15-i, -1.57+d*(1+i*.12), tint(gold, a));
+        g.pose().pushPose();
+        g.pose().translate(0, -34, 0);
+        try (var v = ApocalypseVector2D.begin(g, true)) {
+            for (int r : new int[]{51, 57})
+                v.ring(0,0,r,.53,0,Mth.TWO_PI,80,tint(metal,.22f*alpha));
+            v.ring(0,0,45,.65,t*.38,5.3,72,tint(PEARL,.18f*alpha));
+            for (int i=0;i<12;i++) {
+                double b=i*Math.PI/6;
+                v.segment(51*Math.cos(b),51*Math.sin(b),59*Math.cos(b),59*Math.sin(b),
+                        i%3==0 ? 1.2 : .72,tint(metal,.28f*alpha));
             }
         }
-        if (duel) drawLabel(g, font, label("act2_kicker", cycle), 0, 26, .86f, 256, tint(gold, a));
-        float y = duel ? 41 : 34;
-        drawLabel(g, font, title, 0, y, 1.9f, 267, tint(duel ? 0xFFF7E8 : gold, a));
-        drawLabel(g, font, label(sub), 0, y+25, 1.05f, 270, tint(0xE4DEDC, a*smooth((dt-.1f)*5)));
-        // 1.21.1 的裁剪框使用屏幕坐标，不跟随姿态矩阵。
-        float scale = Math.min(g.guiWidth() / 360f, g.guiHeight() / 250f);
-        int x = Math.round(g.guiWidth() * .5f + (300*smooth((dt-.1f)/1.45f)-150)*scale);
-        int top = Math.round(g.guiHeight() * .5f + y*scale);
-        int width = Math.round(9*scale);
-        g.enableScissor(x-width, top, x+width, top + Math.round(21*scale));
-        try {
-            drawLabel(g, font, title, 0, y, 1.9f, 267, tint(SeventhSealVoteHud.rainbow(dt*.2f), a));
-        } finally {
-            g.disableScissor();
+        if (old > 0) {
+            Component kicker = label(duel ? "act1_kicker" : dawn ? "cycle_dawn.kicker" : "cycle_ashes.kicker", cycle);
+            drawLabel(g,font,kicker,0,duel ? -57 : 77,1.14f,280,tint(metal,old));
+            float pull = duel ? smooth((t-1.7f)/1.45f) : 0;
+            for (int i=0;i<(duel ? 4 : 6);i++) {
+                float b = i*Mth.PI/3 + .066f*(t-1.5f);
+                float x = duel ? (i-1.5f)*76*(1-pull) : 116*Mth.cos(b);
+                float y = duel ? (x*x*.0014f-10)*(1-pull) : 53*Mth.sin(b);
+                float ink = old*(1-smooth(pull*3.6f));
+                float half = 35*(1-pull);
+                try (var v=ApocalypseVector2D.begin(g,false)) {
+                    if (duel) v.glowSegment((i-1.5)*76,0,x,y,.7,
+                            tint(GOLD,pull*old*(1-smooth((t-3.15f)/.4f))));
+                    v.quad(x-half,y-14,x+half,y-14,x+half,y+21,x-half,y+21,
+                            tint(0x191523,ink),tint(0x090811,ink));
+                    for (int h : new int[]{-14,21}) v.segment(x-half,y+h,x+half,y+h,.75,tint(metal,ink));
+                    v.radialGlow(x,y-3,15,tint(metal,old*.28f));
+                }
+                flag(g,i,x,y-3,1-pull,old*(1-pull));
+                String name = transitionCarriers.get(ApocalypseManager.Knight.values()[i]);
+                if (name != null && ink>.03f) drawLabel(g,font,Component.literal(name),x,y+9,.9f,62*(1-pull),tint(PEARL,ink));
+            }
+            float core = old*(duel ? pull : 1);
+            try (var v=ApocalypseVector2D.begin(g,true)) {
+                v.radialGlow(0,0,40,tint(metal,.42f*core));
+                v.glowRing(0,0,24,.9,t,Mth.TWO_PI,56,tint(metal,core));
+                if (duel) v.starPolygon(0,0,21,t,8,3,.9,tint(GOLD,core));
+                else if (dawn) v.starPolygon(0,0,23,-Mth.HALF_PI,7,3,1.2,tint(PEARL,core));
+                else SeventhSealVoteHud.lock(v,0,0,tint(metal,core),tint(0x341016,core));
+                float crack = smooth((t-(duel ? 3.15f : 2.45f))/.4f);
+                if (!dawn) cracks(v,7,12+39*crack,core*(duel ? crack : .6f+.4f*crack),!duel);
+            }
+        }
+        float burst = (t-impact())/(reveal()-impact()+.35f);
+        if (burst>=0 && burst<1) {
+            float f=1-(1-burst)*(1-burst), light=alpha*(1-burst);
+            try (var v=ApocalypseVector2D.begin(g,true)) {
+                v.glowRing(0,0,150*f,1.3,0,Mth.TWO_PI,84,tint(metal,light));
+                for (int i=0;i<20;i++) {
+                    int side=i%2==0 ? -1 : 1;
+                    double x=side*f*(36+13*(i/2)), y=42*Math.sin(i*4.1)*f;
+                    if (dawn || duel && side<0)
+                        v.feather(x,y-(dawn ? 77 : 24)*f,14+i%6,-1.3+side*f,tint(i%3==0 ? PEARL : GOLD,light));
+                    else {
+                        if (!duel) {
+                            y+=85*f;
+                            v.radialGlow(x,y-12,17,tint(0x592226,light*.6f));
+                        }
+                        v.shard(x,y,16+i%7,duel ? y/85 : 1.35,tint(duel && i%4==1 ? BLUE : RED,light));
+                    }
+                }
+            }
+        }
+        if (dt>=0) {
+            g.pose().translate(0,12*(1-rise),0);
+            try (var v=ApocalypseVector2D.begin(g,true)) {
+                if (duel) {
+                    v.glowSegment(-68,0,68,0,1,tint(GOLD,a));
+                    v.starPolygon(0,0,10,t,4,1,.85,tint(PEARL,a));
+                    for (int i=0;i<6;i++) v.feather(-92-i*4,11-i*4,30-i*2,3.4+i*.1,tint(GOLD,a*.8f));
+                    v.octagram(-68,0,34,t*.36,tint(GOLD,a));
+                    v.sawGear(68,0,35,-t*.7,tint(RED,a),tint(BLUE,a));
+                } else {
+                    if (dawn) v.godRays(0,0,53,t*.18,16,tint(GOLD,a*.65f));
+                    else v.sawGear(0,0,43,t*.17,tint(0xA14132,a),tint(0x958583,a));
+                    v.glowRing(0,0,37,1.3,0,Mth.TWO_PI,64,tint(metal,a));
+                    v.starPolygon(0,0,23,-t*.3,8,3,1,tint(metal,a));
+                    for (int i=0;i<4;i++) {
+                        double b=i*Math.PI/2+t*.15;
+                        v.starPolygon(37*Math.cos(b),37*Math.sin(b),9,b,i+3,1,1.3,tint(metal,a));
+                    }
+                }
+            }
+            if (duel) {
+                flag(g,4,-68,0,1,a);
+                flag(g,5,68,0,1,a);
+            }
+        }
+        g.pose().popPose();
+        if (dt<0) return;
+        float glint = 300*smooth((dt-.55f)/1.7f)-150;
+        try (var v=ApocalypseVector2D.begin(g,false)) {
+            v.quad(-151,38,151,38,144,86,-144,86,tint(0x100E1B,.96f*a),tint(0x22171C,.91f*a));
+            for (int y : new int[]{38,86}) {
+                v.glowSegment(-146,y,146,y,.8,tint(metal,a));
+                v.radialGlow(glint,y,12,tint(PEARL,a*.62f));
+            }
+        }
+        Component title = duel ? label("transition") : label("cycle_heading", nextCycle);
+        drawLabel(g,font,title,0,45,1.78f,274,tint(metal,a));
+        drawLabel(g,font,label(duel ? "transition.sub" : dawn ? "cycle_dawn.sub" : "cycle_ashes.sub"),
+                0,69,.98f,272,tint(PEARL,a));
+        try (var v=ApocalypseVector2D.begin(g,true)) {
+            v.radialGlow(glint,53,21,tint(dawn ? 0xCAE7FF : 0xFFEBC6,a*.32f));
         }
     }
 
     private static void loosen(GuiGraphics g, float t, float alpha) {
         float edge = StatusBarHUD.getInstance().getOccupiedBottomEdge();
-        float scale = Math.min(1, Math.min(g.guiWidth()/270f, (g.guiHeight()*.5f - edge - 10)/79f));
-        if (scale <= .15f) return;
-        float collision = smooth((t-.48f)/.57f);
-        float flash = 1 - smooth(Math.abs(t - 1.05f)/.57f);
-        if (t >= 1.05f) ApocalypseBorderParticles.renderTransition(g, Minecraft.getInstance(), 1 << SEVENTH_DAWN, flash*.73f);
+        float scale = Math.min(1,Math.min(g.guiWidth()/300f,(g.guiHeight()*.5f-edge-12)/56));
+        if (scale<=0) return;
+        float split = smooth((t-.82f)/.42f);
         g.pose().pushPose();
-        g.pose().translate(g.guiWidth()*.5, edge + 34*scale, 300);
-        g.pose().scale(scale, scale, 1);
-        int rainbow = SeventhSealVoteHud.rainbow(.12f);
-        try (var v = ApocalypseVector2D.begin(g, true)) {
-            v.radialGlow(0, 0, 29, tint(PEARL, alpha*(.25f+.65f*flash)));
-            v.glowRing(0, 0, 16, .75, t, Mth.TWO_PI, 48, tint(SILVER, alpha));
-            v.starPolygon(0, 0, 14, -Mth.HALF_PI, 7, 3, 1.3, tint(0x999EB5, alpha));
-            if (t < 1.05f) {
-                v.glowRing(0, 92, 115, .83, -2.42, 1.7, 64, tint(SILVER, alpha*(1-collision)));
-            } else {
-                int c = tint(rainbow, alpha);
-                v.glowSegment(4,-14,-3,-2,1.5,c);
-                v.glowSegment(-3,-2,3,1,1.4,c);
-                v.glowSegment(3,1,-5,14,1.5,c);
-            }
+        g.pose().translate(g.guiWidth()*.5,edge+30*scale,300);
+        g.pose().scale(scale,scale,1);
+        try (var v=ApocalypseVector2D.begin(g,false)) {
+            v.quad(-145,-22,145,-22,138,22,-138,22,tint(0x120E21,.97f*alpha),tint(0x410F20,.94f*alpha));
+            for (int y : new int[]{-22,22}) v.glowSegment(-140,y,140,y,1,tint(PEARL,alpha));
+            v.starPolygon(-113,0,17,t*.45,7,3,1.3,tint(PEARL,alpha));
+            v.glowSegment(-108,-18,-117,1,2*split,tint(RED,alpha));
+            v.glowSegment(-117,1,-110,18,2*split,tint(RED,alpha));
         }
-        if (t < 1.05f) for (int i = 0; i < 6; i++) {
-            float q = (i < 4 ? (i-1.5f)*.52f : (i-4.5f)*.78f)*(1-collision);
-            float r = i < 4 ? 115 : 81;
-            emblem(g, i, r*Mth.sin(q), r*(1-Mth.cos(q)) - (i<4 ? 23 : 5)*(1-collision),
-                    i < 4 ? 6 : 9, alpha*smooth((t-i*.08f)*6)*(1-collision));
-        }
-        if (t > 1.05f) {
-            float a = alpha * smooth((t-1.05f)*4);
-            double x = 114*smooth((t-1.05f)*4);
-            try (var v = ApocalypseVector2D.begin(g, false)) {
-                v.quad(-x,18,x,18,x-6,44,6-x,44,tint(0x080C20,.82f*a),tint(0x211A27,.55f*a));
-                v.glowSegment(-x,18,x,18,.8,tint(rainbow,a));
-                v.radialGlow(x*(2*smooth(t-1.25f)-1),18,9,tint(PEARL,a));
-            }
-            var font = Minecraft.getInstance().font;
-            drawLabel(g,font,label("loosen"),0,21,1.07f,210,tint(PEARL,a));
-            drawLabel(g,font,label("loosen.sub"),0,33,.85f,200,tint(SILVER,a));
-        }
+        var font=Minecraft.getInstance().font;
+        String key = "killed".equals(loosenReason) ? "loosen_judge"
+                : "timeout".equals(loosenReason) ? "loosen_timeout" : "loosen";
+        drawLabel(g,font,label(key),15,-14,1.38f,218,tint(PEARL,alpha));
+        Component sub = loosenSeconds > 0
+                ? Component.translatable("message.noellesroles.apocalypse.seventh.buffer", Math.max(0, loosenSeconds - (int) t))
+                : label(key + ".sub");
+        drawLabel(g,font,sub,15,5,1,215,tint(GOLD,alpha));
         g.pose().popPose();
     }
 

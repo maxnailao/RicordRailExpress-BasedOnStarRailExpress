@@ -167,6 +167,9 @@ public final class ApocalypseManager {
         final ApocalypseCombat combat = new ApocalypseCombat();
         boolean initialized, startingTeamsCaptured;
         int startingCount;
+        boolean judgeDirectVictory;
+        UUID winningJudge;
+        boolean sixthSealWaitMatchEnd;
         long ticks;
         int initialDuration;
         int omenCount;
@@ -271,10 +274,13 @@ public final class ApocalypseManager {
                     };
             // 先收掉本局界面，避免清理包覆盖随后发出的轮回演出。
             ApocalypseChronicleSyncPayload.effect(Event.CLEAR).broadcast(level);
-            SeventhSealManager.end(level, settled);
+            boolean seventhHandled = SeventhSealManager.end(level, settled);
             clear(level);
+            if (seventhHandled) return;
             var data = ApocalypseChronicleSavedData.get(level);
-            if (settled) data.settle(level);
+            if (settled && round != null && round.judgeDirectVictory && data.seventhSealReady()) {
+                SeventhSealManager.finishJudgeVictory(level, data, round.winningJudge);
+            } else if (settled) data.settle(level, true);
             else data.interruptSeventhSeal(level);
         });
         OnPlayerDeathWithKiller.EVENT.register(ApocalypseManager::beforeDeath);
@@ -346,6 +352,44 @@ public final class ApocalypseManager {
         else round(level).progress(player).dual.ascendedResonance = true;
         modifiers.addModifier(player.getUUID(), modifier, true);
         ModifierAssigned.EVENT.invoker().assignModifier(player, modifier);
+    }
+
+    static int judgementWinQuota(Round round) {
+        int base = round == null ? 0 : Math.max(1, round.startingCount - 1);
+        return Math.max(config().judgementWinMinKills, (int) Math.ceil(base * config().judgementWinKillPercent));
+    }
+
+    static boolean hasLivingBloodJudge(ServerLevel level) {
+        for (var p : level.players()) {
+            try {
+                if (alive(p) && RoleUtils.getPlayerRole(p) == ModRoles.BLOOD_JUDGE) return true;
+            } catch (RuntimeException | LinkageError error) {
+                Noellesroles.LOGGER.warn("Cannot check judge {}", p.getUUID(), error);
+            }
+        }
+        return false;
+    }
+
+    static void onAct1SealsCompleted(ServerLevel level) {
+        broadcast(level, message("chronicle.act1_ready").withColor(0xFFE6A3), SoundEvents.BELL_RESONATE, 0.72F);
+    }
+
+    static void onSixSealsCompleted(ServerLevel level) {
+        if (!running(level)) {
+            ApocalypseChronicleSavedData.get(level).interruptSeventhSeal(level);
+            return;
+        }
+        if (SeventhSealManager.isActiveOrResolved(level)) return;
+        if (hasLivingBloodJudge(level)) {
+            broadcast(level, message("seventh.suppressed_by_judge").withColor(0xFF8C78), SoundEvents.BELL_RESONATE, 0.58F);
+        } else {
+            round(level).sixthSealWaitMatchEnd = true;
+            broadcast(level, message("seventh.ready_on_end").withColor(0xFFE6A3), SoundEvents.BELL_RESONATE, 0.76F);
+        }
+    }
+
+    static void onRoundStartSixSeals(ServerLevel level) {
+        round(level).sixthSealWaitMatchEnd = true;
     }
 
     static void onActChanged(ServerLevel level) {
@@ -1111,7 +1155,14 @@ public final class ApocalypseManager {
         if (killer instanceof ServerPlayer attacker && attacker != player) {
             var state = round.progress(attacker).dual;
             state.kills++;
+            if (RoleUtils.getPlayerRole(attacker) == ModRoles.BLOOD_JUDGE) state.judgeKills++;
             state.qualifiedKill |= round.progress(player).dual.qualifiedVictim;
+        }
+        var level = player.serverLevel();
+        if (RoleUtils.getPlayerRole(player) == ModRoles.BLOOD_JUDGE && !hasLivingBloodJudge(level)
+                && ApocalypseChronicleSavedData.get(level).seventhSealReady()
+                && !SeventhSealManager.isActiveOrResolved(level)) {
+            SeventhSealManager.loosenFromJudgeDefeat(level, "killed");
         }
         if (reason.equals(GameConstants.DeathReasons.POISON) && killer instanceof ServerPlayer poisoner
                 && RoleUtils.getPlayerRole(poisoner) == ModRoles.POISONER) {

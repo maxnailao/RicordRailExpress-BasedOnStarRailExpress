@@ -16,16 +16,34 @@ public final class BloodJudgeRole extends ApocalypseKnightRole implements Custom
 
     @Override
     public WinStatus checkWin(ServerPlayer player, WinStatus status) {
-        if (status == WinStatus.TIME || !ApocalypseManager.alive(player)) return WinStatus.NOT_MODIFY;
-        for (var other : player.serverLevel().players()) {
+        if (!ApocalypseManager.alive(player)) return WinStatus.NOT_MODIFY;
+        var level = player.serverLevel();
+        var round = ApocalypseManager.currentRound(level);
+        boolean quotaMet = round != null && round.progress(player).dual.judgeKills >= ApocalypseManager.judgementWinQuota(round);
+        boolean fullWipe = true;
+        for (var other : level.players()) {
             if (other == player || !ApocalypseManager.alive(other)) continue;
             var role = RoleUtils.getPlayerRole(other);
-            if (role != ModRoles.ZHUIMU && role != ModRoles.PIGE)
-                return status == WinStatus.KILLERS || status == WinStatus.PASSENGERS
-                        ? WinStatus.NONE : WinStatus.NOT_MODIFY;
+            if (role != ModRoles.ZHUIMU && role != ModRoles.PIGE) {
+                fullWipe = false;
+                break;
+            }
         }
-        if (SeventhSealManager.intercept(player.serverLevel(), WinStatus.CUSTOM)) return WinStatus.NONE;
-        RoleUtils.customWinnerWin(player.serverLevel(), identifier().getPath(), color());
-        return WinStatus.CUSTOM;
+        if (quotaMet || fullWipe) {
+            if (round != null) {
+                round.judgeDirectVictory = true;
+                round.winningJudge = player.getUUID();
+            }
+            RoleUtils.customWinnerWin(level, identifier().getPath(), color());
+            return WinStatus.CUSTOM;
+        }
+        if (status == WinStatus.TIME) {
+            if (ApocalypseChronicleSavedData.get(level).seventhSealReady()
+                    && !SeventhSealManager.isActiveOrResolved(level)
+                    && SeventhSealManager.loosenFromJudgeDefeat(level, "timeout")) return WinStatus.NONE;
+            return WinStatus.NOT_MODIFY;
+        }
+        return status == WinStatus.KILLERS || status == WinStatus.PASSENGERS
+                ? WinStatus.NONE : WinStatus.NOT_MODIFY;
     }
 }

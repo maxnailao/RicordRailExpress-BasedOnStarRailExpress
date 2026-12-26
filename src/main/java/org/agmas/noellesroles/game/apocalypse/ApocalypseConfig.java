@@ -10,6 +10,9 @@ public final class ApocalypseConfig {
     public boolean act2AmbientOmenEnabled = true;
     public boolean seventhSealAllowChangeVote = false;
     public boolean seventhSealTitlesEnabled = true;
+    public int judgementWinMinKills = 3;
+    public float judgementWinKillPercent = 0.5F;
+    public int seventhSealDefeatBufferSeconds = 10;
     public int seventhSealBufferSeconds = 20;
     public int seventhSealRecoverySeconds = 180;
 

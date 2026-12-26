@@ -86,7 +86,6 @@ final class ApocalypseCommand {
                         var data = data(c);
                         int count = getInteger(c, "count");
                         data.setAwakeningCount(level, count);
-                        if (data.beginSeventhSeal(level)) SeventhSealManager.loosen(level);
                         return summary(c.getSource());
                     })));
             dispatcher.register(literal("sre:apocalypse").requires(source -> source.hasPermission(2))
@@ -111,13 +110,14 @@ final class ApocalypseCommand {
 
     private static LiteralArgumentBuilder<CommandSourceStack> previews() {
         var root = literal("preview");
+        root.then(literal("loosen_judge").executes(c -> preview(c, Event.SEVENTH_LOOSEN, "loosen_judge", 10, 0)));
         for (Event e : new Event[]{Event.TRANSITION, Event.CYCLE, Event.CYCLE_DAWN, Event.CYCLE_ASHES,
                 Event.OMEN, Event.SEVENTH_LOOSEN, Event.STOP_PREVIEW, Event.BATTLE}) {
             String key = e == Event.SEVENTH_LOOSEN ? "loosen" : e == Event.STOP_PREVIEW ? "stop" : e.name().toLowerCase(Locale.ROOT);
             root.then(literal(key).executes(c -> preview(c, e, key, 0, 0)));
         }
         for (String name : ("white_awaken red_awaken black_awaken pale_awaken soul_awaken judge_awaken wave "
-                + "revive revive_break sanctuary tracer tracer_pierce gavel mourning pressure chime stamp cleanse "
+                + "revive revive_break sanctuary tracer tracer_pierce tracer_kill act2_scene gavel mourning pressure chime stamp cleanse "
                 + "chain trail smoke ash_curl tide eclipse trumpet1 trumpet2 trumpet3 trumpet4").split(" "))
             root.then(literal(name).executes(c -> preview(c, Event.DUALITY, name, 0, 0)));
         var beacon = literal("beacon");
@@ -148,7 +148,10 @@ final class ApocalypseCommand {
         var tag = new CompoundTag();
         tag.putBoolean("preview", true);
         tag.putString("event", name);
-        if (total > 0) {
+        if ("loosen_judge".equals(name)) {
+            tag.putString("reason", "killed");
+            tag.putInt("seconds", value);
+        } else if (total > 0) {
             int r = event == Event.DAWN ? Math.clamp(value, total / 2 + 1, total) : Math.min(value, total / 2);
             tag.putInt("reveals", r);
             tag.putInt("total", total);
@@ -299,7 +302,7 @@ final class ApocalypseCommand {
         if (!force && !trigger && role != seal.host()) return fail(source, "host", seal.host().getName());
         if (!trigger && !force && round(level).progress(p).sealed) return fail(source, "sealed");
         if (force) {
-            data.changeAct(level, seal.act);
+            data.changeActSilent(level, seal.act);
             if (!trigger || role == null) prepareHost(p, seal);
         } else if (role == null) return fail(source, "role");
         if (!trigger) return issueSeal(p, seal, true) ? ok(c, "seal", p.getName(), seal.role().getName())

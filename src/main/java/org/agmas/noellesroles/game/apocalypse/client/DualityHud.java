@@ -49,7 +49,16 @@ public final class DualityHud {
         preview = ApocalypseClient.preview(payload, ordinal);
     }
 
+    private static boolean act2ScenePreview;
+    private static long executionUntil;
+
+    public static void toggleAct2ScenePreview() { act2ScenePreview = !act2ScenePreview; }
+    public static boolean isAct2ScenePreview() { return act2ScenePreview; }
+    static void executionPulse() { executionUntil = Util.getMillis()+480; }
+
     static void clearPreview() {
+        act2ScenePreview = false;
+        executionUntil = 0;
         if (live == null) return;
         var saved = live;
         live = null;
@@ -229,6 +238,10 @@ public final class DualityHud {
     static void preview(Minecraft mc, CompoundTag tag) {
         if (mc.player == null || mc.level == null) return;
         String event = tag.getString("event");
+        if (event.equals("act2_scene")) {
+            toggleAct2ScenePreview();
+            return;
+        }
         if (event.matches("(white|red|black|pale)_awaken")) {
             ApocalypseClient.previewActOne(event.substring(0, event.indexOf('_')));
             return;
@@ -278,8 +291,9 @@ public final class DualityHud {
             ApocalypseParticles.dual(mc.level,event,player.position(),7,new float[]{player.getYRot()});
         } else if (event.startsWith("tracer")) {
             Vec3 ray = player.getLookAngle().scale(7);
-            ApocalypseParticles.dual(mc.level,"tracer",player.getEyePosition().add(.3,-.34,0),6,
-                    new float[]{(float)ray.x,(float)ray.y,(float)ray.z,event.equals("tracer_pierce") ? 1 : 0});
+            ApocalypseParticles.dual(mc.level,"tracer",player.getEyePosition(),17,
+                    new float[]{(float)ray.x,(float)ray.y,(float)ray.z,
+                            event.equals("tracer_kill") ? 3 : event.equals("tracer_pierce") ? 1 : 0,id,0});
         } else {
             previewBreak = event.equals("revive_break");
             if (previewBreak) event = "revive";
@@ -401,7 +415,23 @@ public final class DualityHud {
             if (scene.equals("stamp")) ChronicleClient.emblem(g, 5, x, h/2f, 14, 1);
             else emblem(g,x,h/2,9,8,0,0xFFF4C860,0xFFFFF6E0);
         }
-        ApocalypseBeaconHud.render(g, mc, y+(number>0 ? 38 : 0), bottom-35);
+        if (executionUntil>now) {
+            float intensity=(executionUntil-now)/480f;
+            try (var v=ApocalypseVector2D.begin(g,true)) {
+                v.edgeFrameGlow(w,h,32,tint(0xAC0E36,intensity));
+                v.edgeFrameGlow(w,h,9,tint(0x357AFF,intensity));
+            }
+        }
+        String quota = state.getInt("judgeKills")+"/"+state.getInt("judgeTarget");
+        int belowBar = y+(number==0 ? 3 : now-changed<2500 ? 38 : 19);
+        if (state.getBoolean("judgeSuppressed")) {
+            panel(g,x-101,belowBar,x+101,belowBar+14,0xD22A43,.92f);
+            Component suppressedLine = text("judge_progress", state.getInt("judgeKills"), state.getInt("judgeTarget"))
+                    .copy().append(" · ").append(text("judge_suppressed"));
+            drawLabel(g,mc.font,suppressedLine,x,belowBar+3,.86f,194,0xFFFFDA88);
+            belowBar+=17;
+        }
+        ApocalypseBeaconHud.render(g, mc, belowBar, bottom-35);
         float pulse = .55f + .4f*Mth.sin(now%1000*Mth.TWO_PI/1000);
         long age = now-changed;
         if (number > 0) {
@@ -480,7 +510,11 @@ public final class DualityHud {
                 try (var v=ApocalypseVector2D.begin(g,true)) {
                     v.feather(right-120,top+21,15,-1.1,tint(0xFFF6E0,mode));
                 }
-            } else emblem(g,right-116,top+15,7,12,0,0xFFC81E32,0xFF2E7BFF);
+            } else {
+                emblem(g,right-116,top+15,7,12,0,0xFFC81E32,0xFF2E7BFF);
+                if (state.getInt("judgeTarget")>0)
+                    drawLabel(g,mc.font,Component.literal(quota),right-19,top+5,.86f,31,0xFFFFCB87);
+            }
             drawLabel(g,mc.font,soul ? text("revive",state.getInt("revive")) :
                     text("court",(io.wifi.starrailexpress.cca.SREAbilityPlayerComponent.KEY.get(mc.player).getCooldown()+19)/20),
                     right-72,top+5,.86f,69,0xFFD8DCE6);

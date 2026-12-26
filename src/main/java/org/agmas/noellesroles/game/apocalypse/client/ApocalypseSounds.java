@@ -102,9 +102,14 @@ final class ApocalypseSounds {
                 after(285,position,SoundEvents.GOAT_HORN_SOUND_VARIANTS.get(1).value(),1.62f,.21f);
             }
             case "tracer" -> {
-                sound(position,SoundEvents.CROSSBOW_SHOOT,.8f,.7f);
-                sound(position,SoundEvents.FIREWORK_ROCKET_BLAST,.73f,.53f);
-                after(85,position,SoundEvents.LIGHTNING_BOLT_IMPACT,1.74f,.35f);
+                sound(position,io.wifi.starrailexpress.index.TMMSounds.ITEM_REVOLVER_XUEYU_SHOOT,.86f,.95f);
+                sound(position,org.agmas.noellesroles.init.NRSounds.DESERT_EAGLE_SHOOT,.78f,.55f);
+                after(45,position,SoundEvents.LIGHTNING_BOLT_IMPACT,1.65f,.32f);
+            }
+            case "judge_execute" -> {
+                sound(position,io.wifi.starrailexpress.index.TMMSounds.ITEM_REVOLVER_XUEYU_KILL,.92f,.85f);
+                sound(position,SoundEvents.ANVIL_LAND,.58f,.45f);
+                sound(position,SoundEvents.LIGHTNING_BOLT_THUNDER,1.15f,.45f);
             }
             case "pierce" -> {
                 after(120,position,SoundEvents.GLASS_BREAK,1.46f,.5f);

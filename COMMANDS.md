@@ -83,18 +83,27 @@
 
 权限等级 2。换幕阈值、第二幕宿主权重倍率、未揭印预兆开关、觉醒门槛、花费与冷却均在 `config/noellesroles.json` 的 `apocalypse` 中配置。
 
-第二幕达标后同局缓冲 20 秒（`seventhSealBufferSeconds`），出现胜负判定则提前开启。异常中断后下一局 180 秒补开（`seventhSealRecoverySeconds`）。寂静持续 15 秒，按住左键 1 秒揭印，右键 1 秒维持，超时视为维持。默认落印锁定，`seventhSealAllowChangeVote` 设为 true 可改票。严格过半揭印则全员获胜，否则献祭揭印者，余下玩家继续对局。纪念称号由 `seventhSealTitlesEnabled` 控制，默认开启。
+| 阶段 | 默认规则 |
+| --- | --- |
+| 第一幕 | 铭刻四印，或累计觉醒 6 次且铭刻至少三印后，标记待换幕。本局结算后进入第二幕，结算界面关闭后播放换幕演出。 |
+| 第二幕 | 铭刻两印或本幕累计觉醒 3 次即达标。血月裁决官存活时镇压第七印，无人镇压时等到本局即将分出胜负再触发。 |
+| 裁决官独赢 | 本人存活，击杀数达到 `max(judgementWinMinKills, ceil(max(1, 开局人数 − 1) × judgementWinKillPercent))`，或清场。默认至少 3 人且达到其余开局人数的一半，向上取整。第二幕已达标时独赢跳过盲投，结算后以余烬纪元封卷并开启新轮回。 |
+| 第七印 | 第二幕达标后，裁决官被击杀或到时未胜，触发破印缓冲（`seventhSealDefeatBufferSeconds`，默认 10 秒）。无镇压时的终局触发也使用该缓冲。缓冲中再次判定胜负会提前开启。手动 `seventh_seal buffer` 使用 `seventhSealBufferSeconds`，默认 20 秒。异常中断后下一局 180 秒补开（`seventhSealRecoverySeconds`）。 |
+
+寂静持续 15 秒，按住左键 1 秒揭印，右键 1 秒维持，超时视为维持。默认落印锁定，`seventhSealAllowChangeVote` 设为 true 可改票。严格过半揭印则全员获胜，否则献祭揭印者，余下玩家继续对局。纪念称号由 `seventhSealTitlesEnabled` 控制，默认开启。
 
 以下均接在 `/sre:apocalypse` 后。印名为 `white`、`red`、`black`、`pale`、`soul`、`judgement`，前四印属于第一幕，后两印属于第二幕。布尔参数用 `true` 或 `false`。单人测试可用 `@s` 指向自己。
 
 #### 本地预览
 
-大厅和对局中均可使用。每次只向执行者发送一种预览，不写入对局和编年史。三段 8 秒全屏演出开始 0.55 秒后可长按空格 0.85 秒跳过，打开菜单或隐藏界面时不绘制换幕。
+大厅和对局中均可使用。每次只向执行者发送一种预览，不写入对局和编年史。换幕及轮回演出持续 8.4 秒，可长按空格 0.85 秒跳过，打开菜单或隐藏界面时不绘制换幕。
 
 | 子命令 | 用途 |
 | --- | --- |
 | `preview stop` | 停止预览并清理声画效果 |
-| `preview transition`、`preview loosen` | 第一幕转第二幕的 8 秒仪式、第二幕转第三幕的 3.2 秒顶部过场 |
+| `preview transition`、`preview loosen` | 第一幕转第二幕的仪式、第二幕转第三幕的 4.5 秒顶部过场 |
+| `preview loosen_judge` | 预览血月裁决官陨落后的第七印松动提示，带 10 秒倒计时参数 |
+| `preview act2_scene` | 开关第二幕天象，在当前位置上方生成客户端星盘。靠近抬头或走到正下方触发低语，冷却 45 秒。再次执行关闭预览，正常幕次效果仍然生效 |
 | `preview cycle`、`preview cycle_dawn`、`preview cycle_ashes` | 按最近历史选择纪元（无历史默认破晓），或指定破晓、灰烬轮回 |
 | `preview omen` | 2.5 秒未揭印预兆 |
 | `preview white_awaken`、`preview red_awaken`、`preview black_awaken`、`preview pale_awaken` | 四骑士觉醒、旗帜停靠、光柱与边框 |
@@ -102,7 +111,7 @@
 | `preview mourning`、`preview pressure`、`preview chime`、`preview stamp` | 守墓默哀 4 秒、威压警灯与警笛 5 秒、风铃凝印、钢印震响 |
 | `preview wave`、`preview cleanse`、`preview sanctuary` | 灵波、净化圣柱、祭坛圣域 |
 | `preview revive`、`preview revive_break` | 灵魂复苏成功或中断 |
-| `preview tracer`、`preview tracer_pierce`、`preview gavel` | 普通弹道、破盾弹道、开庭落槌 |
+| `preview tracer`、`preview tracer_pierce`、`preview tracer_kill`、`preview gavel` | 普通弹道、破盾弹道、击杀弹道、开庭落槌 |
 | `preview chain`、`preview trail`、`preview smoke` | 雷链与 3.5 秒静默、解链火花，加速残影 4 秒，苦星绿烟 |
 | `preview beacon <bell\|siren\|risen\|broken>` | 右前方 20 格的方位信标与距离，持续 5 秒 |
 | `preview trumpet <1\|2\|3\|4> [balance]` | 10 秒号角、天平与滤镜。天平 -100 至 100，默认 0。兼容 `preview trumpet1` 至 `preview trumpet4` |

@@ -264,16 +264,19 @@ void main() {
         float ember = (.14+.047*sin(Time*1.6+uv.x*9.))*(1.-smoothstep(0.,.19,uv.y));
         color += vec3(1.,.31,.06)*ember;
     } else if (ActMode == 5.0) {
-        // 换幕电影级全屏星穹暗幕与双极光晕（零噪声色块，保持中心构图清晰通透）
-        float vig = smoothstep(0.14, 1.05, radial);
-        float spin = Time * 0.14;
-        float pole = dot(unitDir, vec2(cos(spin), sin(spin))) * smoothstep(0.08, 0.72, radial);
-        vec3 duelGlow = mix(AccentColor, TrumpetColor, clamp(0.5 + 0.5 * pole, 0.0, 1.0));
-        vec3 nightScene = mix(color, vec3(lum) * mix(vec3(0.76, 0.84, 1.02), duelGlow, 0.35), SilenceAmount * 0.56);
-        nightScene *= 1.0 - SilenceAmount * (0.28 + 0.48 * vig);
-        float rays = pow(0.5 + 0.5 * cos(12.0 * theta - Time * 0.55), 6.0) * exp(-radial * 2.1);
-        float climax = sin(clamp(FinaleProgress, 0.0, 1.0) * 3.14159);
-        color = nightScene + duelGlow * SilenceAmount * (0.12 * rim + 0.14 * rays * climax);
+        float spin = FinaleProgress * 1.8;
+        float pole = smoothstep(-0.45, 0.45, delta.x + 0.08 * sin(delta.y * 5.0 + spin));
+        vec3 sky = mix(AccentColor, TrumpetColor, pole);
+        float veil = exp(-4.0 * abs(delta.y + 0.14 * sin(delta.x * 4.0 + spin)));
+        float rays = pow(0.5 + 0.5 * cos(12.0 * theta - spin), 17.0);
+        vec3 velvet = color * (0.34 - 0.23 * rim) + sky * (0.055 + 0.13 * veil
+                + 0.085 * rays * smoothstep(0.04, 0.3, radial) * (1.0 - rim));
+        color = mix(color, velvet, SilenceAmount);
+        float front = radial - mix(0.06, 1.15, ShockProgress);
+        vec3 fringeLight = vec3(ridge(front - 0.009, 0.014), ridge(front, 0.014), ridge(front + 0.009, 0.014));
+        color += ShockStrength * (0.46 * fringeLight + sky * 0.42 * ridge(front, 0.057));
+        if (AccentColor.g > 0.6 && TrumpetColor.b > 0.8)
+            color += ShockStrength * vec3(0.53, 0.37, 0.18) * (1.0 - rim);
     }
     fragColor = vec4(clamp(color, 0.0, 1.0), 1.0);
 }

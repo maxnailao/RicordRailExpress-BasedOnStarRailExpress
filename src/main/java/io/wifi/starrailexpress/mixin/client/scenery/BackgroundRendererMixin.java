@@ -1,6 +1,7 @@
 package io.wifi.starrailexpress.mixin.client.scenery;
 
 import org.agmas.noellesroles.client.StormClient;
+import org.agmas.noellesroles.game.apocalypse.client.Act2WorldEasterEgg;
 import com.llamalad7.mixinextras.injector.wrapoperation.Operation;
 import com.llamalad7.mixinextras.injector.wrapoperation.WrapOperation;
 import com.llamalad7.mixinextras.sugar.Local;
@@ -49,7 +50,16 @@ public class BackgroundRendererMixin {
         var player = Minecraft.getInstance().player;
         float sand = StormClient.sand() * .78f;
         float snow = StormClient.snow() * .90f;
-        if (player == null || (sand == 0 && snow == 0) || player.hasEffect(ModEffects.BLINDNESS_SICKNESS)) return;
+        if (player == null || player.hasEffect(ModEffects.BLINDNESS_SICKNESS)) return;
+        if (sand == 0 && snow == 0) {
+            float twilight = Act2WorldEasterEgg.fogTintStrength();
+            if (twilight <= 0) return;
+            fogRed = Mth.lerp(twilight, fogRed, .72f);
+            fogGreen = Mth.lerp(twilight, fogGreen, .43f);
+            fogBlue = Mth.lerp(twilight, fogBlue, .24f);
+            RenderSystem.clearColor(fogRed, fogGreen, fogBlue, 0);
+            return;
+        }
         fogRed = Mth.lerp(sand, Mth.lerp(snow, fogRed, .78f), .83f);
         fogGreen = Mth.lerp(sand, Mth.lerp(snow, fogGreen, .85f), .64f);
         fogBlue = Mth.lerp(sand, Mth.lerp(snow, fogBlue, .95f), .39f);

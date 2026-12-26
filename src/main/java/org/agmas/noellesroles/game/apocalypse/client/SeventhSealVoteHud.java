@@ -290,6 +290,14 @@ public final class SeventhSealVoteHud {
         }
     }
 
+    static void drawThreshold(GuiGraphics g, Component threshold, int color, double opacity) {
+        try (var v=ApocalypseVector2D.begin(g,false)) {
+            v.quad(-129,-4,-69,-4,-72,14,-126,14,fade(0xFF11131F,opacity),fade(0xFF28142D,opacity));
+            v.glowSegment(-127,-4,-71,-4,.8,color);
+        }
+        label(g,threshold,-99,1,.88f,52,color);
+    }
+
     static Component text(String key, Object... args) {
         return Component.translatable("message.noellesroles.apocalypse.seventh." + key, args);
     }

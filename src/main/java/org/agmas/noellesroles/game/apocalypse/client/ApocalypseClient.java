@@ -140,6 +140,7 @@ public final class ApocalypseClient {
         ClientHeldItemSwitchEvent.EVENT.register(ApocalypseClient::onHeldItemSwitch);
         ApocalypseWorldRenderer.register();
         ApocalypseParticles.register();
+        Act2WorldEasterEgg.register();
     }
 
     private static void appendItemTooltips(ItemStack stack, Item.TooltipContext context,
@@ -188,7 +189,16 @@ public final class ApocalypseClient {
         boolean changed = item != lastMainHandItem;
         lastMainHandItem = item;
         // 装了 Dynamic Surroundings 时由 data/dsurround/tags/item/effects/{swords,bows}.json 统一发声，避免双重切出音效
-        if (!changed || mainHand.isEmpty() || FabricLoader.getInstance().isModLoaded("dsurround")) return;
+        if (!changed || mainHand.isEmpty()) return;
+        if (item == ApocalypseItems.JUDGEMENT_REVOLVER) {
+            player.playSound(TMMSounds.ITEM_REVOLVER_CLICK,.8f,.85f);
+            return;
+        }
+        if (item == ApocalypseItems.SOUL_LANTERN) {
+            player.playSound(SoundEvents.BELL_RESONATE,.35f,1.45f);
+            return;
+        }
+        if (FabricLoader.getInstance().isModLoaded("dsurround")) return;
         if (item == ApocalypseItems.STRIFE_GREATSWORD) {
             player.playSound(TMMSounds.ITEM_KNIFE_PREPARE, 0.7F, 0.78F);
         } else if (item == ApocalypseItems.PALE_SCYTHE) {
@@ -567,7 +577,8 @@ public final class ApocalypseClient {
                 || !SREClient.isPlayerAliveAndInSurvival() || AdvancedCameraDirector.shouldHideHudForCamera()) return;
         var held = client.player.getMainHandItem();
         Item item = held.getItem();
-        if (item != ApocalypseItems.CONQUEST_BOW
+        if (item != ApocalypseItems.JUDGEMENT_REVOLVER && item != ApocalypseItems.SOUL_LANTERN
+                && item != ApocalypseItems.CONQUEST_BOW
                 && item != ApocalypseItems.STRIFE_GREATSWORD
                 && item != ApocalypseItems.PALE_SCYTHE) return;
         if (holdingPaleScythe(client)) {
@@ -596,10 +607,14 @@ public final class ApocalypseClient {
         int height = client.font.lineHeight + 6;
         int x = graphics.guiWidth() - width - 6;
         int y = Math.max(8, bottomY - height);
-        int accent = item == ApocalypseItems.CONQUEST_BOW ? 0xFF73F57A
+        int accent = item == ApocalypseItems.JUDGEMENT_REVOLVER ? 0xFFFF5068
+                : item == ApocalypseItems.SOUL_LANTERN ? 0xFFFFDA82
+                : item == ApocalypseItems.CONQUEST_BOW ? 0xFF73F57A
                 : (item == ApocalypseItems.STRIFE_GREATSWORD ? 0xFFFF6E66 : 0xFFFFCD82);
         graphics.fillGradient(x, y, x + width, y + height, 0xCC2A141A, 0xB8180C12);
         graphics.fill(x, y, x + 2, y + height, accent);
+        if (item == ApocalypseItems.JUDGEMENT_REVOLVER)
+            graphics.fill(x+width-2,y,x+width,y+height,0xFF478AFF);
         graphics.drawString(client.font, text, x + 6, y + 3, accent, true);
     }
 
@@ -660,8 +675,8 @@ public final class ApocalypseClient {
         }
 
         if (showCard && state.stage() == Stage.KNIGHT) {
-            if (knightOrdinal(state.knight()) >= 4) return;
-            bottomRightY = renderKnightStatus(graphics, client.font, state, bottomRightY - 4);
+            if (knightOrdinal(state.knight()) >= 4) bottomRightY -= 36;
+            else bottomRightY = renderKnightStatus(graphics, client.font, state, bottomRightY - 4);
         }
         renderWeaponCooldown(graphics, client, bottomRightY - 4);
 

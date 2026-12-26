@@ -99,34 +99,21 @@ final class ApocalypseCinematic {
         int end = center + halfWidth;
         int y = Math.round(top);
         int bottom = y + DOCK_HEIGHT;
-        graphics.fillGradient(x - 3, y - 2, end + 3, y + 5, tint(accent, opacity * 0.03F), tint(accent, opacity * 0.17F));
-        graphics.fillGradient(x + 2, y + 1, end - 2, bottom - 1, tint(0xFF201625, opacity * 0.94F),
-                tint(0xFF100D17, opacity * 0.84F));
+        try (var v=ApocalypseVector2D.begin(graphics,false)) {
+            v.quad(x+2,y,end-2,y,end-2,bottom,x+2,bottom,tint(0x201625,opacity*.94f),tint(0x100D17,opacity*.84f));
+        }
         int trim = tint(knight >= 4 ? 0xD8DCE6 : accent, opacity * 0.76F);
         int inner = tint(knight >= 4 ? 0x8C93A3 : accent, opacity * 0.28F);
-        if (knight >= 4) {
-            try (var v=ApocalypseVector2D.begin(graphics,true)) {
-                v.segment(x+5,y,end-5,y,.74,trim);
-                v.segment(x+5,bottom,end-5,bottom,.74,trim);
-                for (int side=-1;side<=1;side+=2) {
-                    int edge=center+side*(halfWidth-2);
-                    v.segment(edge,y+4,edge,bottom-4,.7,inner);
-                    v.glowSegment(edge,y+4,edge-side*4,y,.86,trim);
-                    v.glowSegment(edge,bottom-4,edge-side*4,bottom,.86,trim);
-                    v.shard(edge-side*8,y+2,12,side<0 ? 0 : Mth.PI,tint(accent,opacity));
-                }
+        try (var v=ApocalypseVector2D.begin(graphics,true)) {
+            v.segment(x+5,y,end-5,y,.74,trim);
+            v.segment(x+5,bottom,end-5,bottom,.74,trim);
+            for (int side=-1;side<=1;side+=2) {
+                int edge=center+side*(halfWidth-2);
+                v.segment(edge,y+4,edge,bottom-4,.7,inner);
+                v.glowSegment(edge,y+4,edge-side*4,y,.86,trim);
+                v.glowSegment(edge,bottom-4,edge-side*4,bottom,.86,trim);
+                v.shard(edge-side*8,y+2,12,side<0 ? 0 : Mth.PI,tint(accent,opacity));
             }
-            return;
-        }
-        graphics.fill(x + 5, y, end - 5, y + 1, trim);
-        graphics.fill(x + 5, bottom - 1, end - 5, bottom, trim);
-        graphics.fill(x + 12, y + 2, end - 12, y + 3, inner);
-        graphics.fill(x + 12, bottom - 3, end - 12, bottom - 2, inner);
-        for (int side = -1; side <= 1; side += 2) {
-            int edge = center + side * halfWidth - side * 2;
-            line(graphics, edge, y + 4, edge - side * 4, y, 1, trim);
-            line(graphics, edge, bottom - 5, edge - side * 4, bottom - 1, 1, trim);
-            line(graphics, edge, y + 4, edge, bottom - 5, 1, inner);
         }
     }
 
@@ -155,29 +142,27 @@ final class ApocalypseCinematic {
                     }
                 }
             }
-            case 0 -> {
-                polygon(graphics, 6, 31F, rotation, rim);
-                polygon(graphics, 6, 25F, -rotation, glow);
-                polygon(graphics, 3, 28F, -rotation, rim);
-                polygon(graphics, 3, 28F, -rotation + Mth.PI, rim);
-            }
-            case 1 -> {
-                float slide = 14F * (1F - ease(unit(time / 380F)));
-                line(graphics, -37, 19 + slide, 37, -19 + slide, 5, glow);
-                line(graphics, -37, 19 + slide, 37, -19 + slide, 1, rim);
-                line(graphics, -33, -22 - slide, 34, 20 - slide, 4, glow);
-                line(graphics, -33, -22 - slide, 34, 20 - slide, 1, tint(GOLD, opacity * 0.74F));
-            }
-            case 2 -> {
-                float pull = 10F * (1F - ease(unit(time / 490F)));
-                polygon(graphics, 14, 29F + pull, rotation, rim);
-                polygon(graphics, 10, 25F + pull, -rotation, glow);
-            }
-            case 3 -> {
-                polygon(graphics, 4, 29F, rotation * 0.4F, glow);
-                star(graphics, 0, 0, 33, 5, rim);
-                line(graphics, -16, 15, 16, -15, 1, glow);
-                line(graphics, -16, -15, 16, 15, 1, glow);
+            default -> {
+                try (var v=ApocalypseVector2D.begin(graphics,true)) {
+                    v.radialGlow(0,0,49,glow);
+                    v.glowRing(0,0,33,.74,rotation,Mth.TWO_PI,72,rim);
+                    switch (knight) {
+                        case 0 -> {
+                            v.starPolygon(0,0,30,rotation,6,2,.94,rim);
+                            v.starPolygon(0,0,25,-rotation,6,1,.77,rim);
+                        }
+                        case 1 -> {
+                            float slide=14*(1-ease(unit(time/380f)));
+                            v.glowSegment(-37,19+slide,37,-19+slide,1.6,rim);
+                            v.glowSegment(-33,-22-slide,34,20-slide,1.3,tint(GOLD,opacity));
+                        }
+                        case 2 -> v.starPolygon(0,0,26+10*(1-ease(unit(time/490f))),rotation,13,5,.78,rim);
+                        case 3 -> {
+                            v.starPolygon(0,0,30,rotation*.4,4,1,.9,rim);
+                            v.godRays(0,0,36,-rotation*.25,8,rim);
+                        }
+                    }
+                }
             }
         }
         pose.popPose();
@@ -207,8 +192,9 @@ final class ApocalypseCinematic {
             float radius = (18F + flight * (33F + index % 3 * 9F)) * scale;
             float px = x + Mth.cos(angle) * radius;
             float py = y + Mth.sin(angle) * radius * 0.72F + flight * flight * 8F;
-            diamond(graphics, px, py, (5F + index % 3) * scale * (1F - split * 0.55F),
-                    angle + flight * (2F + index % 2), tint(index % 3 == 0 ? GOLD : accent, opacity * (1F - split)));
+            try (var v=ApocalypseVector2D.begin(graphics,true)) {
+                v.shard(px,py,(10+index%3)*scale,angle+flight,tint(index%3==0 ? GOLD : accent,opacity*(1-split)));
+            }
         }
     }
 
@@ -244,10 +230,11 @@ final class ApocalypseCinematic {
             boolean lit = (event.revealedMask() & (1 << index)) != 0;
             int color = lit ? ApocalypseClient.SEAL_COLORS[index] : 0xFF524756;
             float flare = index == knight ? 1F - unit(Math.abs(time - 320F) / 260F) : 0F;
-            if (flare > 0F) star(graphics, atX, atY, 5F + flare * 10F, 2F, tint(color, opacity * flare));
-            diamond(graphics, atX, atY, size + 2F, Mth.PI / 4F, tint(color, opacity * 0.30F));
-            diamond(graphics, atX, atY, size, Mth.PI / 4F, tint(color, opacity));
-            if (lit) diamond(graphics, atX, atY, size * 0.46F, Mth.PI / 4F, tint(GOLD, opacity * 0.76F));
+            try (var v=ApocalypseVector2D.begin(graphics,true)) {
+                v.radialGlow(atX,atY,size+10*flare,tint(color,opacity*(.3f+.7f*flare)));
+                v.starPolygon(atX,atY,size,0,4,1,.9,tint(color,opacity));
+                if (lit) v.shard(atX,atY,size,-Mth.HALF_PI,tint(GOLD,opacity));
+            }
         }
     }
 
@@ -279,25 +266,6 @@ final class ApocalypseCinematic {
         try (var v=ApocalypseVector2D.begin(g,true)) {
             if (count==8) v.octagram(x,y,radius,angle,first);
             else v.sawGear(x,y,radius,angle,first,second);
-        }
-    }
-
-    private static void polygon(GuiGraphics graphics, int sides, float radius, float angle, int color) {
-        for (int i = 0; i < sides; i++) {
-            float a = angle + i * Mth.TWO_PI / sides;
-            float b = angle + (i + 1) * Mth.TWO_PI / sides;
-            line(graphics, Mth.cos(a) * radius, Mth.sin(a) * radius, Mth.cos(b) * radius, Mth.sin(b) * radius, 1, color);
-        }
-    }
-
-    private static void star(GuiGraphics graphics, float x, float y, float radius, float inner, int color) {
-        for (int i = 0; i < 8; i++) {
-            float a = i * Mth.PI / 4F;
-            float b = (i + 1) * Mth.PI / 4F;
-            float from = i % 2 == 0 ? radius : inner;
-            float to = i % 2 == 0 ? inner : radius;
-            line(graphics, x + Mth.cos(a) * from, y + Mth.sin(a) * from,
-                    x + Mth.cos(b) * to, y + Mth.sin(b) * to, 1, color);
         }
     }
 

@@ -210,6 +210,11 @@ final class ApocalypseParticles {
         useLevel(level);
         var mc = Minecraft.getInstance();
         if (mc.player == null || mc.player.distanceToSqr(pos)>88*88) return;
+        if (event.equals("tracer")) {
+            if (p.length >= 3) tracer(level, pos, p);
+            return;
+        }
+        if (event.equals("wave")) duration = Math.max(14, duration);
         int id = (int)p[0];
         ApocalypseSounds.play(event,pos);
         if (event.equals("release")) {
@@ -238,7 +243,6 @@ final class ApocalypseParticles {
                     level.random.nextGaussian()*.14,.12,level.random.nextGaussian()*.14);
         }
         if (event.equals("chain")) ApocalypseWorldRenderer.add(level,Kind.CHAIN_BOLT,pos,10,5,0,id,null);
-        if (event.equals("tracer") && p[3]>0) ApocalypseSounds.play("pierce",pos.add(p[0],p[1],p[2]));
         if (event.equals("awaken") || event.equals("trail") || event.equals("smoke") || event.equals("mourning")
                 || event.equals("sanctuary") || event.equals("ring")) {
             if (motes.size()>=24) motes.removeFirst();
@@ -254,12 +258,11 @@ final class ApocalypseParticles {
         };
         if (kind == null) return;
         int knight = event.equals("awaken") ? (int)p[1] : switch (kind) {
-            case GAVEL, TRACER, PRESSURE, CHAIN_BIND -> 5;
+            case GAVEL, PRESSURE, CHAIN_BIND -> 5;
             default -> 4;
         };
         float angle = switch (kind) {
             case WAVE -> p[0];
-            case TRACER -> p[3];
             case BREAK -> p[1];
             case AWAKENING -> p[2];
             default -> 0;
@@ -275,18 +278,83 @@ final class ApocalypseParticles {
                 animations.add(new AnimatedFx(kind,pos,pos,4,id,angle,false,duration));
                 impactNear(pos,9,.48f,6);
             }
-            case TRACER -> {
-                Vec3 ray = new Vec3(p[0],p[1],p[2]);
-                for (int i=1; i<=24; i++)
-                    spawn(level,ParticleTypes.ELECTRIC_SPARK,pos.add(ray.scale(i/24d)),0,.02,0);
-                if (angle > 0) impactNear(pos.add(ray),18,2.1f,9);
-            }
             case CHAIN_BIND -> impactNear(pos,20,2.4f,11);
             case GAVEL -> impactNear(pos,22,1.45f,13);
             case SOUL_RING -> impactNear(pos,13,1.3f,10);
         }
-        ApocalypseWorldRenderer.add(level,kind,pos,duration,knight,angle,id,
-                kind==Kind.TRACER ? new Vec3(p[0],p[1],p[2]) : null);
+        ApocalypseWorldRenderer.add(level,kind,pos,duration,knight,angle,id,null);
+    }
+
+    private static void tracer(ClientLevel level, Vec3 start, float[] p) {
+        var mc = Minecraft.getInstance();
+        int hitType = p.length > 3 ? (int)p[3] : 0;
+        int shooterId = p.length > 4 ? (int)p[4] : -1;
+        boolean pierced = p.length > 5 && p[5] > .5f;
+        Vec3 end = start.add(p[0],p[1],p[2]);
+        Entity shooter = shooterId >= 0 ? level.getEntity(shooterId) : null;
+        Vec3 muzzle = start;
+        if (shooter != null) {
+            float partial = mc.getTimer().getGameTimeDeltaPartialTick(false);
+            Vec3 eye = shooter.getEyePosition(partial);
+            Vec3 view = end.subtract(eye).normalize();
+            Vec3 side = view.cross(new Vec3(0,1,0)).normalize();
+            if (side.lengthSqr()<.001) side = Vec3.directionFromRotation(0,shooter.getYRot()+90);
+            Vec3 camUp = side.cross(view).normalize();
+            muzzle = shooter == mc.player && mc.options.getCameraType().isFirstPerson()
+                    ? eye.add(view.scale(.58)).add(side.scale(.22)).add(camUp.scale(-.17))
+                    : shooter.getPosition(partial).add(0,shooter.getBbHeight()*.78,0).add(side.scale(.32)).add(view.scale(.55));
+        }
+        Vec3 ray = end.subtract(muzzle);
+        ApocalypseSounds.play("tracer",muzzle);
+        if (shooter == mc.player) ApocalypseClient.triggerImpactShake(.85f,6);
+        else impactNear(muzzle,18,.48f,6);
+        ApocalypseWorldRenderer.add(level,Kind.TRACER,muzzle,17,5,0,shooterId,ray);
+        if (hitType==1 || pierced) {
+            ApocalypseSounds.play("pierce",end);
+            ApocalypseWorldRenderer.add(level,Kind.SHATTER,end,17,5,0,-1,ray.normalize());
+        }
+        if (hitType==1 || hitType==3 || pierced) {
+            if (shooter==mc.player) ApocalypseClient.triggerImpactShake(2.2f,11);
+            else impactNear(end,18,2.2f,11);
+        }
+        if (hitType==0) {
+            Vec3 step = ray.normalize().scale(.48);
+            var hit = surface(level,end.subtract(step),end.add(step));
+            if (hit.getType()!=net.minecraft.world.phys.HitResult.Type.BLOCK) return;
+            Vec3 normal = Vec3.atLowerCornerOf(hit.getDirection().getNormal());
+            end = hit.getLocation().add(normal.scale(.012));
+            ApocalypseWorldRenderer.scorch(level,end,normal);
+        } else if (hitType==3) {
+            var floor = surface(level,end.add(0,.1,0),end.add(0,-2.4,0));
+            Vec3 ground = floor.getType()==net.minecraft.world.phys.HitResult.Type.BLOCK
+                    ? floor.getLocation() : end.add(0,-1.2,0);
+            ApocalypseWorldRenderer.add(level,Kind.JUDGE_EXECUTE,ground,28,5,0,-1,null);
+            ApocalypseSounds.play("judge_execute",end);
+            if (shooter==mc.player) DualityHud.executionPulse();
+        }
+        for (int i=0;i<(hitType==3 ? 44 : 16);i++) {
+            ParticleOptions particle = switch (i%4) {
+                case 0 -> hitType==0 ? ParticleTypes.FLAME : dust(0xCF152B);
+                case 1 -> hitType==3 ? ParticleTypes.SOUL_FIRE_FLAME : ParticleTypes.ELECTRIC_SPARK;
+                case 2 -> hitType==3 ? ParticleTypes.CRIMSON_SPORE : ParticleTypes.ELECTRIC_SPARK;
+                default -> ParticleTypes.ELECTRIC_SPARK;
+            };
+            spawn(level,particle,end,level.random.nextGaussian()*.14,level.random.nextDouble()*.24,
+                    level.random.nextGaussian()*.14);
+        }
+    }
+
+    private static net.minecraft.world.phys.BlockHitResult surface(ClientLevel level, Vec3 from, Vec3 to) {
+        return level.clip(new net.minecraft.world.level.ClipContext(from,to,
+                net.minecraft.world.level.ClipContext.Block.COLLIDER,net.minecraft.world.level.ClipContext.Fluid.NONE,
+                Minecraft.getInstance().player) {
+            @Override public net.minecraft.world.phys.shapes.VoxelShape getBlockShape(
+                    net.minecraft.world.level.block.state.BlockState state, net.minecraft.world.level.BlockGetter reader,
+                    net.minecraft.core.BlockPos pos) {
+                return state.is(net.minecraft.world.level.block.Blocks.BARRIER)
+                        ? net.minecraft.world.phys.shapes.Shapes.empty() : super.getBlockShape(state,reader,pos);
+            }
+        });
     }
 
     private static ParticleOptions dust(int rgb) {
@@ -332,11 +400,20 @@ final class ApocalypseParticles {
             }
         }
         int n = DualityHud.number();
-        if (n==0 || n==4) return;
-        for (int i=0;i<2;i++) {
-            Vec3 p = self.position().add(rng.nextDouble()*14-7,n==2 ? .12 : rng.nextDouble()*4,rng.nextDouble()*14-7);
-            var type = n==1 && i==1 ? ParticleTypes.ASH : dust(DualityHud.COLORS[n]);
-            spawn(level,type,p,.01,n==1 ? .045 : n==2 ? 0 : -.03,.01);
+        if (n<1 || n>4) return;
+        for (int i=0;i<6;i++) {
+            float angle = rng.nextFloat()*Mth.TWO_PI;
+            double radius = 4.3 + rng.nextDouble()*3.7;
+            boolean bright = i%3==0;
+            Vec3 p = self.position().add(radius*Mth.cos(angle),n==2 ? (bright ? 1.6 : .18) : rng.nextDouble()*4,
+                    radius*Mth.sin(angle));
+            ParticleOptions type = switch (n) {
+                case 1 -> bright ? ParticleTypes.SMALL_FLAME : ParticleTypes.WHITE_ASH;
+                case 2 -> bright ? dust(0xE91A30) : dust(0x85132C);
+                case 3 -> bright ? ParticleTypes.ASH : dust(0x83B84B);
+                default -> bright ? dust(0xBFC8E1) : dust(0x53287D);
+            };
+            spawn(level,type,p,.01,n==1 ? .055 : n==2 && bright ? -.12 : .008,.01);
         }
     }
 
