@@ -16,7 +16,6 @@
 package io.wifi.starrailexpress.client.ui;
 
 import com.mojang.blaze3d.systems.RenderSystem;
-import com.mojang.blaze3d.vertex.BufferBuilder;
 import io.wifi.starrailexpress.client.util.ClientSkinCache;
 import io.wifi.utils.client.betterrender.FakeGuiGraphics;
 import net.exmo.sre.loading.CinemaUiBridge;
@@ -467,13 +466,12 @@ public final class UiSurface {
         int cx = x + w / 2;
         int fade = Math.max(8, Math.min(48, w / 4));
         g.fill(x + fade, y, x + w - fade, y + 1, SRETheme.withAlpha(accent, 0.46F * alpha));
-        BufferBuilder buf = CinemaUiBridge.beginQuads(g);
+        var buf = CinemaUiBridge.quads(g, false);
         Matrix4f m = g.pose().last().pose();
         int edge0 = SRETheme.withAlpha(accent, 0.0F);
         int edge1 = SRETheme.withAlpha(accent, 0.46F * alpha);
         CinemaUiBridge.putHGradient(buf, m, x, y, x + fade, y + 1, edge0, edge1);
         CinemaUiBridge.putHGradient(buf, m, x + w - fade, y, x + w, y + 1, edge1, edge0);
-        CinemaUiBridge.finishBatch(buf, false);
         CinemaUiBridge.drawDiamond(g, cx, y, 2, SRETheme.withAlpha(SRETheme.GILT, 0.92F * alpha));
     }
 
@@ -521,11 +519,10 @@ public final class UiSurface {
         int lineStart = x + 16 + font.width(txt);
         int lineEnd = x + w;
         if (lineEnd > lineStart + 10) {
-            BufferBuilder buf = CinemaUiBridge.beginQuads(g);
+            var buf = CinemaUiBridge.quads(g, false);
             Matrix4f m = g.pose().last().pose();
             CinemaUiBridge.putHGradient(buf, m, lineStart, y + 4, lineEnd, y + 5,
                     SRETheme.withAlpha(accent, 0.42F), SRETheme.withAlpha(accent, 0.0F));
-            CinemaUiBridge.finishBatch(buf, false);
         }
     }
 
@@ -683,7 +680,7 @@ public final class UiSurface {
         }
 
         // OpenGL 剩余时间发光弧环 + 走针
-        BufferBuilder buf = CinemaUiBridge.beginQuads(g);
+        var buf = CinemaUiBridge.quads(g, false);
         Matrix4f m = g.pose().last().pose();
         if (progress > 0.005F) {
             CinemaUiBridge.putArc(buf, m, cx, dialCy, dialR * 0.74F, dialR * 0.87F,
@@ -696,7 +693,6 @@ public final class UiSurface {
                 Math.max(1.2F, size * 0.028F), SRETheme.withAlpha(urgent ? SRETheme.EMBER : SRETheme.GILT, alpha));
         CinemaUiBridge.putDiamond(buf, m, cx, dialCy, Math.max(1.8F, size * 0.042F),
                 SRETheme.withAlpha(SRETheme.SIGNAL, alpha));
-        CinemaUiBridge.finishBatch(buf, false);
 
         // 表盘居中清晰剩余秒数
         if (font != null) {
@@ -772,11 +768,10 @@ public final class UiSurface {
 
         if (dead) {
             g.fill(x, y, x + size, y + size, SRETheme.withAlpha(0xFF141822, 0.28F * alpha));
-            BufferBuilder buf = CinemaUiBridge.beginQuads(g);
+            var buf = CinemaUiBridge.quads(g, false);
             Matrix4f m = g.pose().last().pose();
             CinemaUiBridge.putStrokeSegment(buf, m, x + 2, y + size - 2, x + size - 2, y + 2,
                     Math.max(1.25F, size * 0.075F), SRETheme.withAlpha(SRETheme.SIGNAL, 0.82F * alpha));
-            CinemaUiBridge.finishBatch(buf, false);
         }
     }
 

@@ -9,7 +9,6 @@ import net.minecraft.util.Mth;
 import org.jetbrains.annotations.Nullable;
 import org.joml.Matrix4f;
 
-
 /**
  * <b>午夜天文深井巨轮 · 纯 2D 多景深 2.5D 透视投影与 64 段圆柱内壁渲染引擎</b>。
  *
@@ -17,8 +16,7 @@ import org.joml.Matrix4f;
  * 完全基于纯 2D 数学顶点投影（不引入任何 3D 模型或实体舞台），在 {@code 1920×1080} 逻辑画布上
  * 驱动 6 层景深平面（井底 {@code -152} → 深井齿轮 {@code -108} → 复杂子盘 {@code -58} → 弧桥陀飞轮 {@code -16}
  * → 表圈指针 {@code +18} → 左右弧翼 {@code +48..+72}），并无缝渲染 64 段透视圆柱黄铜内影壁与表壳侧壁。
- * 支持 {@link #beginPass(GuiGraphics)} / {@link #endPass()} 单次 GL 状态批处理与零堆分配热路径，
- * 在光影（Iris + Sodium）与 ModernUI 环境下消除每帧数百次 {@code glGet*} 管线阻塞并保证深度隔离安全。
+ * 在投影通道内按材质复用游戏的顶点缓冲，裁剪和即时绘制前须结束当前批次。
  * </p>
  */
 public final class HorologiumProjection {

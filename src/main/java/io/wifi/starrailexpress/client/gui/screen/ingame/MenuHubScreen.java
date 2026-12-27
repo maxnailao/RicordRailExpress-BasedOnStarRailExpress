@@ -1,6 +1,5 @@
 package io.wifi.starrailexpress.client.gui.screen.ingame;
 
-import com.mojang.blaze3d.vertex.BufferBuilder;
 import io.wifi.starrailexpress.SREClientConfig;
 import io.wifi.starrailexpress.client.gui.lobby.HorologiumProjection;
 import io.wifi.starrailexpress.client.gui.lobby.HorologiumProjection.Plane;
@@ -482,12 +481,11 @@ public final class MenuHubScreen extends Screen {
         float a = frame.backdropAlpha();
         if (a <= 0.01F) return;
 
-        BufferBuilder bg = CinemaUiBridge.beginQuads(g);
+        var bg = CinemaUiBridge.quads(g, false);
         Matrix4f m = g.pose().last().pose();
         int top = SRETheme.withAlpha(0xFF070912, 0.72F * a);
         int bot = SRETheme.withAlpha(0xFF05060C, 0.86F * a);
         CinemaUiBridge.putVGradient(bg, m, 0, 0, width, height, top, bot);
-        CinemaUiBridge.finishBatch(bg, false);
 
         if (!ultraPerf) {
             int auraCol = watch.isTimeFrozen() ? 0xFF3E78C4 : (effectiveParticipating() ? 0xFF2E5448 : 0xFF6B4822);
@@ -792,10 +790,9 @@ public final class MenuHubScreen extends Screen {
                     : (participating ? "满弦 · 准点登车" : "卸弦 · 暂留站台"));
             float csx = proj.projectX(CROWN_X + 106.0F, crownY + 4.0F, bezelPlane);
             float csy = proj.projectY(CROWN_X + 106.0F, crownY + 4.0F, bezelPlane) - 4.0F;
-            BufferBuilder dia = CinemaUiBridge.beginQuads(g);
+            var dia = CinemaUiBridge.quads(g, false);
             CinemaUiBridge.putDiamond(dia, g.pose().last().pose(), csx - 8.0F, csy + 4.0F, 3.0F,
                     SRETheme.withAlpha(stateColor, frame.chromeAlpha()));
-            CinemaUiBridge.finishBatch(dia, false);
             drawTextF(g, crownTag, csx, csy, SRETheme.withAlpha(hoveredCrown ? SRETheme.GILT : stateColor, frame.chromeAlpha()));
         }
     }
@@ -888,10 +885,9 @@ public final class MenuHubScreen extends Screen {
                     }
                     default -> {
                         int accent = itemAccent(activeSpec.id());
-                        BufferBuilder dia = CinemaUiBridge.beginQuads(g);
+                        var dia = CinemaUiBridge.quads(g, false);
                         CinemaUiBridge.putDiamond(dia, g.pose().last().pose(), sx, sy - 8.0F,
                                 Math.max(4.0F, 14.0F * sc), SRETheme.withAlpha(accent, ea));
-                        CinemaUiBridge.finishBatch(dia, false);
                     }
                 }
             }
@@ -1258,13 +1254,12 @@ public final class MenuHubScreen extends Screen {
         String clipped = clipText(route, maxW);
         drawText(g, clipped, width - font.width(clipped) - 18, y, SRETheme.withAlpha(SRETheme.IVORY, 0.80F * a));
 
-        BufferBuilder line = CinemaUiBridge.beginQuads(g);
+        var line = CinemaUiBridge.quads(g, false);
         Matrix4f m = g.pose().last().pose();
         int mid = SRETheme.withAlpha(SRETheme.GOLD_DIM, 0.42F * a);
         int zero = SRETheme.withAlpha(SRETheme.GOLD_DIM, 0.0F);
         CinemaUiBridge.putHGradient(line, m, leftX, y + 11, width * 0.5F, y + 12, zero, mid);
         CinemaUiBridge.putHGradient(line, m, width * 0.5F, y + 11, width - 18, y + 12, mid, zero);
-        CinemaUiBridge.finishBatch(line, false);
 
         if (width >= 680) {
             String hint = watch.isTimeFrozen()
@@ -1299,7 +1294,7 @@ public final class MenuHubScreen extends Screen {
         boolean hasWaves = watch.freezeWaveAlpha() > 0.02F || watch.windingWaveAlpha() > 0.02F
                 || frame.detailFlareAlpha() > 0.02F;
         if (hasWaves || !ultraPerf) {
-            BufferBuilder fx = CinemaUiBridge.beginQuads(g);
+            var fx = CinemaUiBridge.quads(g, true);
             Matrix4f m = g.pose().last().pose();
             float baseA = frame.discAlpha();
 
@@ -1331,7 +1326,6 @@ public final class MenuHubScreen extends Screen {
                             SRETheme.withAlpha(watch.sparkColor[i], a));
                 }
             }
-            CinemaUiBridge.finishBatch(fx, true);
         }
 
         // 进子页 340ms 穿屏收尾丝滑暗金幕帘

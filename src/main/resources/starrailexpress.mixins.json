@@ -142,6 +142,8 @@
     "client.self.NoteItemMixin",
     "client.ui.InGameHudMixin",
     "client.ui.SreFlatButtonMixin",
+    "client.ui.CinemaBoundaryMixin$BufferAccess",
+    "client.ui.CinemaBoundaryMixin",
     "client.ui.ItemCooldownOverlayMixin",
     "client.ui.RenderEffectMixin",
     "client.ui.SpectatorQuickGameMenu",

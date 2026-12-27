@@ -15,7 +15,6 @@
 
 package io.wifi.starrailexpress.content.vote.client;
 
-import com.mojang.blaze3d.vertex.BufferBuilder;
 import io.wifi.starrailexpress.api.SRERole;
 import io.wifi.starrailexpress.api.TMMRoles;
 import io.wifi.starrailexpress.client.gui.screen.mapui.MapUiGraphics;
@@ -231,7 +230,7 @@ public final class GameModeVoteScreen extends Screen {
         arcScroll = SRETheme.approach(arcScroll, arcScrollTarget, dt, 14.0F);
 
         // 1. 巨型双轨黄铜弧形机壳刻度盘
-        BufferBuilder dial = CinemaUiBridge.beginQuads(g);
+        var dial = CinemaUiBridge.quads(g, false);
         Matrix4f m = g.pose().last().pose();
         CinemaUiBridge.putArc(dial, m, pivotX, pivotY, innerR, arcR + 4.0F,
                 -spreadDeg - 6.0F, (spreadDeg + 6.0F) * 2.0F,
@@ -253,7 +252,6 @@ public final class GameModeVoteScreen extends Screen {
                     (t % 4 == 0) ? 1.2F : 0.7F,
                     SRETheme.withAlpha(t % 4 == 0 ? SRETheme.GILT : SRETheme.BRONZE, 0.55F * intro));
         }
-        CinemaUiBridge.finishBatch(dial, false);
 
         // 统计总票数与领跑项
         int totalVotes = 0;
@@ -400,7 +398,7 @@ public final class GameModeVoteScreen extends Screen {
         float midX = pivotX + Mth.cos(lRad) * (arcR * 0.62F);
         float midY = pivotY + Mth.sin(lRad) * (arcR * 0.62F);
 
-        BufferBuilder lever = CinemaUiBridge.beginQuads(g);
+        var lever = CinemaUiBridge.quads(g, false);
         CinemaUiBridge.putStrokeSegment(lever, m, pivotX, pivotY + 3.0F, tipX, tipY + 3.0F, 5.5F,
                 SRETheme.withAlpha(0xFF050408, 0.65F * intro));
         CinemaUiBridge.putStrokeSegment(lever, m, pivotX, pivotY, tipX, tipY, 4.2F,
@@ -409,12 +407,11 @@ public final class GameModeVoteScreen extends Screen {
                 SRETheme.withAlpha(SRETheme.GILT, 0.95F * intro));
         CinemaUiBridge.putDiamond(lever, m, tipX, tipY, 6.2F, SRETheme.withAlpha(SRETheme.GILT, intro));
         CinemaUiBridge.putDiamond(lever, m, tipX, tipY, 3.0F, SRETheme.withAlpha(SRETheme.SIGNAL, intro));
-        CinemaUiBridge.finishBatch(lever, false);
 
         // 拉闸瞬间从轴心方向喷出的压缩蒸汽云团
         float steamT = (System.currentTimeMillis() - stampAt) / 680.0F;
         if (stampAt > 0L && steamT >= 0.0F && steamT < 1.0F && CinemaUiBridge.motionEnabled()) {
-            BufferBuilder puffs = CinemaUiBridge.beginTriangles(g);
+            var puffs = CinemaUiBridge.triangles(g, true);
             float ease = SRETheme.easeOutCubic(steamT);
             float fade = (1.0F - steamT) * (1.0F - steamT);
             for (int i = 0, puffCount = Math.round(6 * clock.densityScale()); i < puffCount; i++) {
@@ -426,7 +423,6 @@ public final class GameModeVoteScreen extends Screen {
                 CinemaUiBridge.putRadialGlow(puffs, m, sx, sy, r, r * 0.72F,
                         SRETheme.withAlpha(0xFFFFEED0, 0.28F * fade), 0x00FFEED0, 14);
             }
-            CinemaUiBridge.finishBatch(puffs, true);
         }
     }
 
@@ -620,10 +616,9 @@ public final class GameModeVoteScreen extends Screen {
         float fade = 1.0F - p;
         CinemaUiBridge.fillRadialGlow(g, px, py, 24.0F, 20.0F,
                 SRETheme.withAlpha(0xFFFFEAB0, 0.85F * fade), 0x00FFEAB0, true);
-        BufferBuilder buf = CinemaUiBridge.beginQuads(g);
+        var buf = CinemaUiBridge.quads(g, true);
         Matrix4f m = g.pose().last().pose();
         CinemaUiBridge.putDiamond(buf, m, px, py, 4.5F, SRETheme.withAlpha(SRETheme.IVORY, fade));
-        CinemaUiBridge.finishBatch(buf, true);
     }
 
     private void renderCompactTelegraph(GuiGraphics g, int mouseX, int mouseY, VoteFlowFrame.Bounds b,
@@ -668,7 +663,7 @@ public final class GameModeVoteScreen extends Screen {
     }
 
     private static void renderStampSparks(GuiGraphics g, float cx, float cy, float t) {
-        BufferBuilder buf = CinemaUiBridge.beginQuads(g);
+        var buf = CinemaUiBridge.quads(g, true);
         Matrix4f m = g.pose().last().pose();
         float ease = SRETheme.easeOutCubic(t);
         float alpha = 1.0F - t;
@@ -681,7 +676,6 @@ public final class GameModeVoteScreen extends Screen {
                     sx - Mth.cos(a) * (6.5F * alpha), sy - Mth.sin(a) * (6.5F * alpha),
                     1.25F, SRETheme.withAlpha(i % 2 == 0 ? SRETheme.GILT : SRETheme.EMBER, alpha * 0.92F));
         }
-        CinemaUiBridge.finishBatch(buf, true);
     }
 
     private enum ModeArchetype {

@@ -1,7 +1,6 @@
 package io.wifi.starrailexpress.client.ui;
 
 import net.exmo.sre.loading.CinemaLayer;
-import com.mojang.blaze3d.vertex.BufferBuilder;
 import io.wifi.starrailexpress.api.SRERole;
 import io.wifi.starrailexpress.api.TMMRoles;
 import io.wifi.starrailexpress.client.gui.HudMoodRenderer;
@@ -262,12 +261,11 @@ public final class RoleFlagRenderer {
             drawSpriteTinted(g, sprite, -flagW / 2, -flagH / 2, flagW, flagH,
                     0.56F, 0.60F, 0.68F, alpha * 0.86F);
             // 克制的绯红斜墨划痕（不遮死整张图）
-            BufferBuilder buf = CinemaUiBridge.beginQuads(g);
+            var buf = CinemaUiBridge.quads(g, false);
             Matrix4f m = pose.last().pose();
             float r = flagW * 0.52F;
             CinemaUiBridge.putStrokeSegment(buf, m, -r, -r * 0.9F, r, r * 0.9F,
                     Math.max(1.4F, s * 0.9F), SRETheme.withAlpha(SRETheme.SIGNAL, alpha * 0.85F));
-            CinemaUiBridge.finishBatch(buf, false);
         } else {
             drawSprite(g, sprite, -flagW / 2, -flagH / 2, flagW, flagH, alpha);
         }
@@ -356,11 +354,10 @@ public final class RoleFlagRenderer {
 
         if (dead) {
             drawSpriteTinted(g, sprite, x + pad, y + pad, fw, fh, 0.56F, 0.60F, 0.68F, alpha * 0.85F);
-            BufferBuilder buf = CinemaUiBridge.beginQuads(g);
+            var buf = CinemaUiBridge.quads(g, false);
             Matrix4f m = g.pose().last().pose();
             CinemaUiBridge.putStrokeSegment(buf, m, x + 2, y + 2, x + bw - 2, y + bh - 2,
                     1.3F, SRETheme.withAlpha(SRETheme.SIGNAL, alpha * 0.85F));
-            CinemaUiBridge.finishBatch(buf, false);
         } else {
             drawSprite(g, sprite, x + pad, y + pad, fw, fh, alpha);
         }

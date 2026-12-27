@@ -6,7 +6,6 @@
  */
 package io.wifi.starrailexpress.client.gui.screen;
 
-import com.mojang.blaze3d.vertex.BufferBuilder;
 import io.wifi.starrailexpress.SREClientConfig;
 import io.wifi.starrailexpress.api.SRERole;
 import io.wifi.starrailexpress.cca.MapVotingComponent;
@@ -158,7 +157,7 @@ public class MapVoteScreen extends Screen {
     }
 
     private void requestMapIntrosIfEmpty() {
-        if (!hasMissingIntros() || introRequestAttempts >= INTRO_REQUEST_MAX_ATTEMPTS
+        if (minecraft.getConnection() == null || !hasMissingIntros() || introRequestAttempts >= INTRO_REQUEST_MAX_ATTEMPTS
                 || MapIntroClientCache.isRefreshPending()) {
             return;
         }
@@ -413,7 +412,7 @@ public class MapVoteScreen extends Screen {
         // 漂浮的微弱午夜金尘
         if (CinemaUiBridge.fast()) return;
         float t = CinemaUiBridge.motionEnabled() ? CinemaUiBridge.continuousSeconds() : 0.0F;
-        BufferBuilder dust = CinemaUiBridge.beginQuads(g);
+        var dust = CinemaUiBridge.quads(g, true);
         Matrix4f m = g.pose().last().pose();
         for (int i = 0, count = Math.round(20 * clock.densityScale()); i < count; i++) {
             float seed = i * 0.6180339F;
@@ -422,7 +421,6 @@ public class MapVoteScreen extends Screen {
             CinemaUiBridge.putDiamond(dust, m, px, py, 1.1F + (i % 2) * 0.5F,
                     SRETheme.withAlpha(SRETheme.GILT, (0.14F + (i % 4) * 0.05F) * alpha));
         }
-        CinemaUiBridge.finishBatch(dust, true);
         CinemaUiBridge.drawCinemaVignette(g, width, height, 0.72F * alpha);
     }
 
@@ -483,7 +481,7 @@ public class MapVoteScreen extends Screen {
                 0x00D9A441, true);
 
         // 1. 绘制加权扇区：投票期随实时票数弹性伸缩，开奖期严格读取冻结快照杜绝落点偏移！
-        BufferBuilder wheel = CinemaUiBridge.beginQuads(g);
+        var wheel = CinemaUiBridge.quads(g, false);
         Matrix4f m = g.pose().last().pose();
         float innerR = r * 0.28F;
         float curAngle = wheelAngleDeg;
@@ -527,7 +525,6 @@ public class MapVoteScreen extends Screen {
         CinemaUiBridge.putRing(wheel, m, cx, cy, r + 2.2F, r + 3.4F, SRETheme.withAlpha(SRETheme.GILT, 0.80F * alpha), 56);
         CinemaUiBridge.putRing(wheel, m, cx, cy, 0.0F, innerR, SRETheme.withAlpha(0xFF120F17, 0.96F * alpha), 32);
         CinemaUiBridge.putRing(wheel, m, cx, cy, innerR - 1.8F, innerR + 1.0F, SRETheme.withAlpha(SRETheme.GILT, alpha), 32);
-        CinemaUiBridge.finishBatch(wheel, false);
 
         // 中心命运纹章或开奖期大字提示
         int centerCrest = Math.round(innerR * 1.45F);
@@ -541,12 +538,11 @@ public class MapVoteScreen extends Screen {
         pose.pushPose();
         pose.translate(cx, cy - r - 4.0F, 0.0F);
         pose.mulPose(new Quaternionf().rotationZ(clapDeg * Mth.DEG_TO_RAD));
-        BufferBuilder ptr = CinemaUiBridge.beginTriangles(g);
+        var ptr = CinemaUiBridge.triangles(g, false);
         Matrix4f pm = pose.last().pose();
         int pGold = SRETheme.withAlpha(SRETheme.GILT, alpha);
         int pRed = SRETheme.withAlpha(SRETheme.SIGNAL, alpha);
         CinemaUiBridge.putTriangle(ptr, pm, -6.5F, -4.0F, pGold, 6.5F, -4.0F, pGold, 0.0F, 14.0F, pRed);
-        CinemaUiBridge.finishBatch(ptr, false);
         pose.popPose();
 
         // 3. 转盘左右两侧简洁信息标（绝不挤到卡片上！）
@@ -754,13 +750,12 @@ public class MapVoteScreen extends Screen {
             if (hover > 0.12F && scaleX > 0.45F && CinemaUiBridge.motionEnabled()) {
                 float relX = Mth.clamp((mouseX - cx) / Math.max(20.0F, w * 0.5F), -1.0F, 1.0F);
                 float gx = x + iw * (0.5F + relX * 0.42F);
-                BufferBuilder glint = CinemaUiBridge.beginQuads(g);
+                var glint = CinemaUiBridge.quads(g, true);
                 Matrix4f gm = pose.last().pose();
                 int c0 = SRETheme.withAlpha(0xFFFFF2C8, 0.22F * hover * alpha);
                 int c1 = 0x00FFF2C8;
                 CinemaUiBridge.putQuad(glint, gm, gx - 16, y + 8, c1, gx, y + 8, c0,
                         gx - 18, y + ih - 4, c0, gx - 34, y + ih - 4, c1);
-                CinemaUiBridge.finishBatch(glint, true);
             }
 
             if (backSide) {
@@ -827,7 +822,7 @@ public class MapVoteScreen extends Screen {
 
         int chips = Math.min(7, Math.max(0, votes));
         if (chips > 0) {
-            BufferBuilder cb = CinemaUiBridge.beginQuads(g);
+            var cb = CinemaUiBridge.quads(g, false);
             Matrix4f m = g.pose().last().pose();
             int chipBaseX = x + 12;
             int chipBaseY = footY + 13;
@@ -838,7 +833,6 @@ public class MapVoteScreen extends Screen {
                 CinemaUiBridge.putRect(cb, m, chipBaseX, cy, chipBaseX + 12.0F, cy + 0.8F,
                         SRETheme.withAlpha(0xFF4F3416, alpha));
             }
-            CinemaUiBridge.finishBatch(cb, false);
         }
         String pctStr = pct + "%";
         g.drawString(font, pctStr, x + w - 8 - font.width(pctStr), footY + 4,
@@ -1070,7 +1064,7 @@ public class MapVoteScreen extends Screen {
             float pt = (sec - TICKET_PUNCH_AT) / 0.67F;
             float punchX = tx + tw - 4.0F;
             float punchY = ty + th * 0.50F;
-            BufferBuilder chips = CinemaUiBridge.beginQuads(g);
+            var chips = CinemaUiBridge.quads(g, true);
             Matrix4f m = g.pose().last().pose();
             for (int i = 0; i < 10; i++) {
                 float dx = (14.0F + i * 7.0F) * pt + Mth.sin(pt * 9.0F + i * 1.4F) * 6.0F;
@@ -1078,7 +1072,6 @@ public class MapVoteScreen extends Screen {
                 CinemaUiBridge.putDiamond(chips, m, punchX + dx, punchY + dy, 2.2F * (1.0F - pt * 0.45F),
                         SRETheme.withAlpha(i % 2 == 0 ? SRETheme.IVORY : SRETheme.GILT, 1.0F - pt));
             }
-            CinemaUiBridge.finishBatch(chips, true);
         }
 
         // 绯红滴蜡火漆盖印
@@ -1144,7 +1137,7 @@ public class MapVoteScreen extends Screen {
         if (flyingChips.isEmpty()) {
             return;
         }
-        BufferBuilder buf = CinemaUiBridge.beginQuads(g);
+        var buf = CinemaUiBridge.quads(g, true);
         Matrix4f m = g.pose().last().pose();
         for (FlyingChip c : flyingChips) {
             float u = SRETheme.easeInOutCubic(Mth.clamp(c.t, 0.0F, 1.0F));
@@ -1154,7 +1147,6 @@ public class MapVoteScreen extends Screen {
             CinemaUiBridge.putRing(buf, m, px, py, 0.0F, 6.5F, SRETheme.withAlpha(c.color, 0.90F * fade), 14);
             CinemaUiBridge.putRing(buf, m, px, py, 4.5F, 6.8F, SRETheme.withAlpha(SRETheme.GILT, fade), 14);
         }
-        CinemaUiBridge.finishBatch(buf, true);
     }
 
     // ==================== 交互输入（左键举印砸票 / 右键 180° 翻面 / C 暗匣） ====================

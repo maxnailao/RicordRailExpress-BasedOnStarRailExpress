@@ -1,6 +1,5 @@
 package io.wifi.starrailexpress.client.gui.lobby;
 
-import com.mojang.blaze3d.vertex.BufferBuilder;
 import io.wifi.starrailexpress.SREClientConfig;
 import io.wifi.starrailexpress.client.ui.SRETheme;
 import net.exmo.sre.loading.CinemaUiBridge;
@@ -122,13 +121,12 @@ public final class HorologiumTransition {
         float r = Mth.lerp(ease, minR, maxR);
         float ringA = Mth.sin(ease * Mth.PI) * 0.72F;
         if (ringA > 0.015F) {
-            BufferBuilder fx = CinemaUiBridge.beginQuads(g);
+            var fx = CinemaUiBridge.quads(g, true);
             Matrix4f m = g.pose().last().pose();
             CinemaUiBridge.putRing(fx, m, cx, cy, Math.max(1.0F, r - 2.6F), r,
                     SRETheme.withAlpha(accentColor, ringA), 44);
             CinemaUiBridge.putRing(fx, m, cx, cy, Math.max(1.0F, r * 0.92F - 1.2F), r * 0.92F,
                     SRETheme.withAlpha(0xFFFFF2C8, ringA * 0.45F), 36);
-            CinemaUiBridge.finishBatch(fx, true);
         }
     }
 
@@ -141,7 +139,7 @@ public final class HorologiumTransition {
         if (alpha <= 0.01F) {
             return;
         }
-        BufferBuilder fx = CinemaUiBridge.beginQuads(g);
+        var fx = CinemaUiBridge.quads(g, true);
         Matrix4f m = g.pose().last().pose();
         int zero = SRETheme.withAlpha(accentColor, 0.0F);
         int peak = SRETheme.withAlpha(accentColor, alpha);
@@ -151,6 +149,5 @@ public final class HorologiumTransition {
         int linePeak = SRETheme.withAlpha(0xFFFFF0BE, inv * 0.85F);
         CinemaUiBridge.putHGradient(fx, m, 0, 0, width * 0.5F, 2, zero, linePeak);
         CinemaUiBridge.putHGradient(fx, m, width * 0.5F, 0, width, 2, linePeak, zero);
-        CinemaUiBridge.finishBatch(fx, true);
     }
 }

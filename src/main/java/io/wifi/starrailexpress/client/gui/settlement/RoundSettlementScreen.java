@@ -1,6 +1,5 @@
 package io.wifi.starrailexpress.client.gui.settlement;
 
-import com.mojang.blaze3d.vertex.BufferBuilder;
 import io.wifi.starrailexpress.api.SRERole;
 import io.wifi.starrailexpress.api.TMMRoles;
 import io.wifi.starrailexpress.cca.SREGameRoundEndComponent;
@@ -337,7 +336,7 @@ public final class RoundSettlementScreen extends Screen {
                 dial, spin, SRETheme.withAlpha(factionAccent, 0.12F * (1.0F - deskT * 0.40F) * exitVis));
 
         // 阵营叙事微粒
-        BufferBuilder buf = CinemaUiBridge.beginQuads(g);
+        var buf = CinemaUiBridge.quads(g, true);
         Matrix4f m = g.pose().last().pose();
         boolean killerRise = (winStatus == GameUtils.WinStatus.KILLERS || winStatus == GameUtils.WinStatus.LOOSE_END);
         boolean loversDance = (winStatus == GameUtils.WinStatus.LOVERS);
@@ -356,7 +355,6 @@ public final class RoundSettlementScreen extends Screen {
                         SRETheme.withAlpha(0xFFFFD8F5, pAlpha * 0.85F));
             }
         }
-        CinemaUiBridge.finishBatch(buf, true);
 
         CinemaUiBridge.drawCinemaVignette(g, width, height, 0.78F * exitVis);
     }
@@ -488,12 +486,11 @@ public final class RoundSettlementScreen extends Screen {
 
             float rippleT = (timeline - stampTime) / 0.60F;
             if (rippleT >= 0.0F && rippleT < 1.0F && headerT < 0.2F && CinemaUiBridge.motionEnabled()) {
-                BufferBuilder rip = CinemaUiBridge.beginQuads(g);
+                var rip = CinemaUiBridge.quads(g, true);
                 Matrix4f m = g.pose().last().pose();
                 float r = 24.0F + SRETheme.easeOutCubic(rippleT) * 52.0F;
                 CinemaUiBridge.putRing(rip, m, sx, sy, r - 2.0F, r,
                         SRETheme.withAlpha(localPlayerWon ? SRETheme.GILT : 0xFFAAB8CC, (1.0F - rippleT) * 0.72F * exitVis), 32);
-                CinemaUiBridge.finishBatch(rip, true);
             }
         }
 
@@ -545,9 +542,9 @@ public final class RoundSettlementScreen extends Screen {
 
         // 体积舞台聚光灯（中心特写时耀眼摇曳，落桌后温柔收拢成暖色台灯晕）
         float spotStrength = mvpInT * (1.0F - deskT * 0.78F);
-        if (spotStrength > 0.03F) {
+        if (!CinemaUiBridge.fast() && spotStrength > 0.03F) {
             float sway = CinemaUiBridge.motionEnabled() ? Mth.sin(ambientTime * 1.15F) * 14.0F : 0.0F;
-            BufferBuilder beam = CinemaUiBridge.beginQuads(g);
+            var beam = CinemaUiBridge.quads(g, true);
             Matrix4f m = g.pose().last().pose();
             int cTop = SRETheme.withAlpha(0xFFFFE5A6, 0.20F * spotStrength);
             int cBot = 0x00FFE5A6;
@@ -556,7 +553,6 @@ public final class RoundSettlementScreen extends Screen {
                     curCx + 28.0F + sway, L.headerY + L.headerH, cTop,
                     curCx + curW * 0.72F, curCy + curH * 0.78F, cBot,
                     curCx - curW * 0.72F, curCy + curH * 0.78F, cBot);
-            CinemaUiBridge.finishBatch(beam, true);
         }
 
         // 绘制斜置《午夜特快号外》拍立得剪报主体
@@ -748,13 +744,12 @@ public final class RoundSettlementScreen extends Screen {
 
         // 从上方 MVP 证物席连下的精致红金侦探丝线！
         if (mvpEntry != null) {
-            BufferBuilder thread = CinemaUiBridge.beginQuads(g);
+            var thread = CinemaUiBridge.quads(g, false);
             Matrix4f m = g.pose().last().pose();
             CinemaUiBridge.putStrokeSegment(thread, m,
                     L.mvpX + L.mvpW * 0.5F, L.mvpY + L.mvpH - 2.0F,
                     x + 24.0F, y + 26.0F, 1.2F, SRETheme.withAlpha(SRETheme.SIGNAL, 0.65F * deskT));
             CinemaUiBridge.putDiamond(thread, m, x + 24.0F, y + 26.0F, 2.6F, SRETheme.withAlpha(SRETheme.GILT, deskT));
-            CinemaUiBridge.finishBatch(thread, false);
         }
 
         int maxMedals = Math.min(3, Math.max(1, (h - 26) / 38));
@@ -922,6 +917,8 @@ public final class RoundSettlementScreen extends Screen {
         g.fill(railX, y, railX + 1, y + listH, SRETheme.withAlpha(SRETheme.GOLD, 0.42F * alpha));
 
         float flow = CinemaUiBridge.motionEnabled() ? (ambientTime * 1.4F) % 1.0F : 0.5F;
+        int bx = railX + 12;
+        int bw = Math.max(64, listW - (bx - x));
         int first = Math.max(0, (Math.round(scrollY) - 4) / rowH - 1);
         int end = Math.min(events.size(), (Math.round(scrollY) + listH + 4) / rowH + 1);
         for (int i = first; i < end; i++) {
@@ -942,17 +939,14 @@ public final class RoundSettlementScreen extends Screen {
             CinemaUiBridge.drawDiamond(g, railX, ry + 15, hov ? 4 : 3, SRETheme.withAlpha(lampCol, alpha));
 
             // 右侧复古电报对峙条
-            int bx = railX + 12;
-            int bw = Math.max(64, listW - (bx - x));
             UiSurface.controlCard(g, bx, ry + 2, bw, rowH - 5, hov ? 1.0F : 0.0F, false, true, lampCol, alpha * 0.90F);
 
             int tx = bx + 8;
             int rightLimit = bx + bw - 8;
             boolean hasActor = !ev.actorRoleId().isBlank();
             boolean hasTarget = !ev.targetRoleId().isBlank();
-            boolean lethal = ev.eventType().toLowerCase(Locale.ROOT).contains("kill")
-                    || ev.eventType().toLowerCase(Locale.ROOT).contains("death")
-                    || ev.eventType().toLowerCase(Locale.ROOT).contains("elimin");
+            String eventType = ev.eventType().toLowerCase(Locale.ROOT);
+            boolean lethal = eventType.contains("kill") || eventType.contains("death") || eventType.contains("elimin");
 
             if (hasActor) {
                 RoleFlagRenderer.drawFramedFlag(g, RoleFlagRenderer.resolveRoleSpriteById(ev.actorRoleId()),
@@ -973,8 +967,8 @@ public final class RoundSettlementScreen extends Screen {
         if (!CinemaUiBridge.fast()) {
             var line = CinemaUiBridge.quads(g, true);
             var m = g.pose().last().pose();
-            int left = railX + 20 + 23;
-            int right = railX + 12 + Math.max(64, listW - 58) - 8 - 25;
+            int left = bx + 8 + 23;
+            int right = bx + bw - 8 - 25;
             for (int i = first; i < end && right > left + 16; i++) {
                 TimelineEntry ev = events.get(i);
                 if (ev.actorRoleId().isBlank() || ev.targetRoleId().isBlank()) continue;
@@ -1012,7 +1006,7 @@ public final class RoundSettlementScreen extends Screen {
         int baseLineY = y + h - 8;
         int peakH = Math.max(12, h - 24);
 
-        BufferBuilder ecg = CinemaUiBridge.beginQuads(g);
+        var ecg = CinemaUiBridge.quads(g, true);
         Matrix4f m = g.pose().last().pose();
         // 基线微刻
         CinemaUiBridge.putRect(ecg, m, gx, baseLineY, gx + gw, baseLineY + 0.8F, SRETheme.withAlpha(SRETheme.BORDER, 0.45F * alpha));
@@ -1039,7 +1033,6 @@ public final class RoundSettlementScreen extends Screen {
                     SRETheme.withAlpha(SRETheme.GILT, 0.65F * alpha));
             CinemaUiBridge.putDiamond(ecg, m, hx, hy, 4.0F, SRETheme.withAlpha(SRETheme.IVORY, alpha));
         }
-        CinemaUiBridge.finishBatch(ecg, true);
     }
 
     // ══════════════════════════════════════════════════════════════════

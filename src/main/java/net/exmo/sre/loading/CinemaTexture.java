@@ -117,7 +117,6 @@ record CinemaTexture(ResourceLocation id, int width, int height, CinemaLayer lay
     }
 
     void release(Minecraft client) {
-
         if (client != null) {
             client.getTextureManager().release(id);
         }

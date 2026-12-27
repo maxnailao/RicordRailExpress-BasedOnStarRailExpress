@@ -50,9 +50,11 @@ final class CinemaVectorAssets {
     private static final EnumSet<Sprite> FAILED = EnumSet.noneOf(Sprite.class);
     private static volatile boolean dirty;
 
+    private static final Sprite[] CARS = {Sprite.CAR_CABOOSE, Sprite.CAR_DISPATCH, Sprite.CAR_DINING,
+            Sprite.CAR_SLEEPER, Sprite.CAR_LOCOMOTIVE};
+    private static final int CAR_STRIDE = TrainCarriageArt.HEIGHT + 2;
     private static final Sprite[] PREWARM_ORDER = {
-            Sprite.CAR_LOCOMOTIVE, Sprite.CAR_SLEEPER, Sprite.CAR_DINING,
-            Sprite.CAR_DISPATCH, Sprite.CAR_CABOOSE,
+            Sprite.CAR_CABOOSE,
             Sprite.OUTER_DIAL, Sprite.INNER_DIAL, Sprite.ARC, Sprite.PUNCH
     };
 
@@ -76,9 +78,17 @@ final class CinemaVectorAssets {
 
     static boolean draw(GuiGraphics graphics, Sprite sprite, int x, int y, int width, int height, int color, boolean mirrored) {
         if (width <= 0 || height <= 0 || (color >>> 24) == 0) return false;
-        CinemaTexture texture = texture(sprite);
+        int row = sprite.ordinal() - Sprite.CAR_CABOOSE.ordinal();
+        CinemaTexture texture = texture(row >= 0 ? Sprite.CAR_CABOOSE : sprite);
         if (texture == null) return false;
-        texture.draw(graphics, x, y, width, height, color, mirrored);
+        if (row < 0) {
+            texture.draw(graphics, x, y, width, height, color, mirrored);
+        } else {
+            float top = row * CAR_STRIDE + 1;
+            float totalHeight = CAR_STRIDE * CARS.length;
+            texture.drawUv(graphics, x, y, x + width, y + height, mirrored ? 1 : 0, top / totalHeight,
+                    mirrored ? 0 : 1, (top + sprite.height) / totalHeight, color);
+        }
         return true;
     }
 
@@ -94,11 +104,25 @@ final class CinemaVectorAssets {
         CinemaTexture texture = CACHE.get(sprite);
         if (texture == null) {
             try {
-                texture = CinemaTexture.bake(client, "art/" + sprite.name().toLowerCase(java.util.Locale.ROOT),
-                        sprite.width * sprite.scale, sprite.height * sprite.scale, canvas -> {
-                            canvas.scale(sprite.scale, sprite.scale);
-                            paint(canvas, sprite);
-                        });
+                if (sprite == Sprite.CAR_CABOOSE) {
+                    texture = CinemaTexture.bake(client, "art/train_cars", sprite.width * sprite.scale,
+                            CAR_STRIDE * CARS.length * sprite.scale, canvas -> {
+                                canvas.scale(sprite.scale, sprite.scale);
+                                for (int i = 0; i < CARS.length; i++) {
+                                    canvas.save();
+                                    canvas.translate(0, i * CAR_STRIDE + 1);
+                                    canvas.clipRect(Rect.makeWH(sprite.width, sprite.height));
+                                    paint(canvas, CARS[i]);
+                                    canvas.restore();
+                                }
+                            });
+                } else {
+                    texture = CinemaTexture.bake(client, "art/" + sprite.name().toLowerCase(java.util.Locale.ROOT),
+                            sprite.width * sprite.scale, sprite.height * sprite.scale, canvas -> {
+                                canvas.scale(sprite.scale, sprite.scale);
+                                paint(canvas, sprite);
+                            });
+                }
                 CACHE.put(sprite, texture);
             } catch (RuntimeException | LinkageError error) {
                 FAILED.add(sprite);

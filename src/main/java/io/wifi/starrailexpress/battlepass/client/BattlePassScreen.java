@@ -1,6 +1,5 @@
 package io.wifi.starrailexpress.battlepass.client;
 
-import com.mojang.blaze3d.vertex.BufferBuilder;
 import io.wifi.starrailexpress.battlepass.BattlePassGlobalConfig;
 import io.wifi.starrailexpress.battlepass.BattlePassPlayerState;
 import io.wifi.starrailexpress.battlepass.BattlePassSeasonConfig;
@@ -336,7 +335,7 @@ public class BattlePassScreen extends Screen {
         g.enableScissor(sx + 1, sy + 1, sx + sw - 1, sy + sh - 1);
         try {
             // 流动星尘与高架铁轨光带
-            BufferBuilder q = CinemaUiBridge.beginQuads(g);
+            var q = CinemaUiBridge.quads(g, false);
             Matrix4f m = g.pose().last().pose();
             CinemaUiBridge.putVGradient(q, m, sx + 1, sy + 1, sx + sw - 1, sy + sh - 1, 0xFF0A0D1E, 0xFF171122);
             int starRange = Math.max(10, sh - 18);
@@ -356,7 +355,6 @@ public class BattlePassScreen extends Screen {
             for (float rx = sx + 4 - sleeperShift; rx < sx + sw - 4; rx += 14.0F) {
                 CinemaUiBridge.putRect(q, m, rx, railY + 2, rx + 5.0F, railY + 4, 0x775E4925);
             }
-            CinemaUiBridge.finishBatch(q, false);
 
             int curLv = cfg.levelForTotalXp(state.totalSeasonXp);
             int trainW = Math.min(340, trainAvailW);
@@ -940,7 +938,7 @@ public class BattlePassScreen extends Screen {
         int visibleCount = Math.min(perPage, Math.max(0, list.size() - questScrollRow));
         // 暗红线索丝线串联任务卡片
         if (visibleCount >= 2) {
-            BufferBuilder line = CinemaUiBridge.beginQuads(g);
+            var line = CinemaUiBridge.quads(g, false);
             Matrix4f m = g.pose().last().pose();
             int lineX = contentX + 14;
             int lineStartY = listY + rowH / 2;
@@ -948,7 +946,6 @@ public class BattlePassScreen extends Screen {
             if (lineEndY > lineStartY) {
                 CinemaUiBridge.putStrokeSegment(line, m, lineX, lineStartY, lineX, lineEndY, 1.4F, 0x88B8323A);
             }
-            CinemaUiBridge.finishBatch(line, false);
         }
 
         for (int i = 0; i < perPage; i++) {
@@ -1602,7 +1599,7 @@ public class BattlePassScreen extends Screen {
                     punchFxX, punchFxY - 6.0F * p, 48.0F, 34.0F, angle, col);
         }
         if (sparks.isEmpty()) return;
-        BufferBuilder buf = CinemaUiBridge.beginQuads(g);
+        var buf = CinemaUiBridge.quads(g, true);
         Matrix4f m = g.pose().last().pose();
         Iterator<Spark> it = sparks.iterator();
         while (it.hasNext()) {
@@ -1620,7 +1617,6 @@ public class BattlePassScreen extends Screen {
             float r = 1.2F + 1.4F * a;
             CinemaUiBridge.putDiamond(buf, m, s.x, s.y, r, c);
         }
-        CinemaUiBridge.finishBatch(buf, true);
     }
 
     // =========================================================================

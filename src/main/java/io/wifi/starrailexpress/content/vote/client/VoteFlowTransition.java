@@ -15,7 +15,6 @@
 
 package io.wifi.starrailexpress.content.vote.client;
 
-import com.mojang.blaze3d.vertex.BufferBuilder;
 import io.wifi.starrailexpress.client.ui.SRETheme;
 import net.exmo.sre.loading.CinemaUiBridge;
 import net.minecraft.client.gui.GuiGraphics;
@@ -71,7 +70,7 @@ public final class VoteFlowTransition {
 
         // 1. 窗外飞驰而过的站台月光与暖灯速度线（拉开瞬间从窗缝透出）
         if (t > 0.06F) {
-            BufferBuilder streaks = CinemaUiBridge.beginQuads(g);
+            var streaks = CinemaUiBridge.quads(g, true);
             Matrix4f m = g.pose().last().pose();
             float streakAlpha = Mth.sin(t * Mth.PI) * 0.55F;
             for (int i = 0; i < 14; i++) {
@@ -83,11 +82,10 @@ public final class VoteFlowTransition {
                 CinemaUiBridge.putStrokeSegment(streaks, m, sx, sy, sx + len, sy, 1.4F,
                         SRETheme.withAlpha(col, streakAlpha * (0.45F + (i % 3) * 0.18F)));
             }
-            CinemaUiBridge.finishBatch(streaks, true);
         }
 
         // 2. 左右两片多层折痕深红曜石天鹅绒窗帘 + 金丝滚边
-        BufferBuilder velvet = CinemaUiBridge.beginQuads(g);
+        var velvet = CinemaUiBridge.quads(g, false);
         Matrix4f m = g.pose().last().pose();
         int segs = 12;
         float dy = height / (float) segs;
@@ -129,7 +127,6 @@ public final class VoteFlowTransition {
         }
         // 顶部黄铜帘杆
         CinemaUiBridge.putRect(velvet, m, 0, 0, width, 3.0F, SRETheme.withAlpha(SRETheme.GOLD, 0.72F * fade));
-        CinemaUiBridge.finishBatch(velvet, false);
 
         // 3. 中央暖金晨光绽放与「下一站」剧场铭文
         float bloom = Mth.sin(Mth.clamp(t * 1.15F, 0.0F, 1.0F) * Mth.PI);

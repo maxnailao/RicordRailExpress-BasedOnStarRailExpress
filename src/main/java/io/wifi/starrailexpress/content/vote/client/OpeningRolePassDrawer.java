@@ -16,7 +16,6 @@
 package io.wifi.starrailexpress.content.vote.client;
 
 import com.mojang.blaze3d.systems.RenderSystem;
-import com.mojang.blaze3d.vertex.BufferBuilder;
 import io.wifi.starrailexpress.SREConfig;
 import io.wifi.starrailexpress.api.GameMode;
 import io.wifi.starrailexpress.api.SREGameModes;
@@ -455,7 +454,7 @@ public final class OpeningRolePassDrawer {
         // 咬口夹紧火星（插卡落定瞬间 0.45s）
         float sparkT = (System.currentTimeMillis() - slotClampSparkAt) / 450.0F;
         if (sparkT >= 0.0F && sparkT < 1.0F && CinemaUiBridge.motionEnabled()) {
-            BufferBuilder sp = CinemaUiBridge.beginQuads(g);
+            var sp = CinemaUiBridge.quads(g, true);
             Matrix4f m = g.pose().last().pose();
             float alpha = 1.0F - sparkT;
             for (int i = 0; i < 10; i++) {
@@ -467,7 +466,6 @@ public final class OpeningRolePassDrawer {
                         sx - Mth.cos(a) * 5.5F * alpha, sy - Mth.sin(a) * 5.5F * alpha,
                         1.2F, SRETheme.withAlpha(i % 2 == 0 ? SRETheme.GILT : SRETheme.EMBER, alpha));
             }
-            CinemaUiBridge.finishBatch(sp, true);
         }
     }
 
@@ -689,14 +687,13 @@ public final class OpeningRolePassDrawer {
         if (hover > 0.15F && CinemaUiBridge.motionEnabled()) {
             float sweep = ((t * 1.4F + kind.index * 0.25F) % 1.8F) - 0.3F;
             if (sweep >= 0.0F && sweep <= 1.0F) {
-                BufferBuilder glint = CinemaUiBridge.beginQuads(g);
+                var glint = CinemaUiBridge.quads(g, true);
                 Matrix4f m = pose.last().pose();
                 float gx = Mth.lerp(sweep, x, x + iw);
                 int c0 = SRETheme.withAlpha(0xFFFFF0C4, 0.24F * hover * alpha);
                 int c1 = 0x00FFF0C4;
                 CinemaUiBridge.putQuad(glint, m, gx - 14, y + 4, c1, gx, y + 4, c0,
                         gx - 18, y + ih - 4, c0, gx - 32, y + ih - 4, c1);
-                CinemaUiBridge.finishBatch(glint, true);
             }
         }
 

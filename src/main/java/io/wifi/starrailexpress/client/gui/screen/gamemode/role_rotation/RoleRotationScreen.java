@@ -419,7 +419,7 @@ public class RoleRotationScreen extends Screen {
         if (!CinemaUiBridge.fast() && (hoveredCardIndex >= 0 || canChoose)) {
             int spotIdx = hoveredCardIndex >= 0 ? hoveredCardIndex : 1;
             float targetX = detailX + spotIdx * (cardW + cardGap) + cardW * 0.5F;
-            com.mojang.blaze3d.vertex.BufferBuilder beam = CinemaUiBridge.beginQuads(g);
+            var beam = CinemaUiBridge.quads(g, true);
             org.joml.Matrix4f m = g.pose().last().pose();
             int cTop = SRETheme.withAlpha(0xFFFFE5A6, 0.14F);
             int cBot = 0x00FFE5A6;
@@ -428,7 +428,6 @@ public class RoleRotationScreen extends Screen {
                     rightX + rightW * 0.5F + 22.0F, rightY + 46.0F, cTop,
                     targetX + cardW * 0.85F, cardY + CARD_H + 18.0F, cBot,
                     targetX - cardW * 0.85F, cardY + CARD_H + 18.0F, cBot);
-            CinemaUiBridge.finishBatch(beam, true);
         }
 
         // 先画未悬停牌，再画悬停牌保证浮起塔罗牌永远在最上层

@@ -15,7 +15,6 @@
 
 package io.wifi.starrailexpress.content.vote.client;
 
-import com.mojang.blaze3d.vertex.BufferBuilder;
 import com.mojang.blaze3d.vertex.PoseStack;
 import io.wifi.starrailexpress.client.gui.screen.mapui.MapUiGraphics;
 import io.wifi.starrailexpress.client.ui.SRETheme;
@@ -55,6 +54,7 @@ public final class VoteFlowFrame {
         }
         g.fillGradient(0, 0, width, height, 0xFF0B0D16, 0xFF06070C);
 
+        if (CinemaUiBridge.fast()) return;
         float t = CinemaUiBridge.motionEnabled() ? CinemaUiBridge.continuousSeconds() : 0.0F;
         // 顶部车站玻璃穹顶暖琥珀微光
         CinemaUiBridge.fillRadialGlow(g, width * 0.62F, height * 0.14F, width * 0.44F, height * 0.36F,
@@ -64,7 +64,7 @@ public final class VoteFlowFrame {
                 0x1A5A88B8, 0x005A88B8, true);
 
         // 精致车站星盘底纹与水平铜轨
-        BufferBuilder buf = CinemaUiBridge.beginQuads(g);
+        var buf = CinemaUiBridge.quads(g, true);
         Matrix4f m = g.pose().last().pose();
         float cx = width * 0.72F;
         float cy = height * 0.50F;
@@ -74,7 +74,9 @@ public final class VoteFlowFrame {
         CinemaUiBridge.putRing(buf, m, cx, cy, r2 - 0.8F, r2, 0x10D9A441, 76);
 
         // 缓慢漂移的午夜金尘微粒
-        for (int i = 0; i < 24; i++) {
+        int fps = net.minecraft.client.Minecraft.getInstance().getFps();
+        int dust = fps > 0 && fps < 45 ? Math.round(24 * Math.max(.45F, fps / 45F)) : 24;
+        for (int i = 0; i < dust; i++) {
             float seed = i * 0.6180339F;
             float phase = (t * (0.045F + (i % 5) * 0.012F) + seed * 11.3F) % 1.0F;
             float px = ((seed * 19.7F + phase * 0.18F) % 1.0F) * width;
@@ -83,7 +85,6 @@ public final class VoteFlowFrame {
             CinemaUiBridge.putDiamond(buf, m, px, py, pr,
                     SRETheme.withAlpha(i % 2 == 0 ? SRETheme.GILT : 0xFFE6ECF8, 0.16F + (i % 4) * 0.07F));
         }
-        CinemaUiBridge.finishBatch(buf, true);
 
         CinemaUiBridge.drawCinemaVignette(g, width, height, 0.78F);
     }
