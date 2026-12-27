@@ -958,7 +958,7 @@ public class InitModRolesMax {
     /**
      * 从配置应用角色概率设置
      */
-    private static void applyRoleChanceFromConfig() {
+    public static void applyRoleChanceFromConfig() {
         NoellesRolesConfig config = NoellesRolesConfig.HANDLER.instance();
 
         for (var entry : HMLModifiers.snapshot()) {

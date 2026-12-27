@@ -866,6 +866,11 @@ public final class VintageTrainTicketTheme {
      */
     private static final java.util.Map<String, ItemStack> SAFE_SKIN_STACK_CACHE = new java.util.concurrent.ConcurrentHashMap<>();
 
+    /** 资源重载（F3+T / 切换资源包）时清空安全图标缓存，避免残留旧的缺失回退结果。 */
+    public static void clearSafeSkinStackCache() {
+        SAFE_SKIN_STACK_CACHE.clear();
+    }
+
     public static boolean drawStickerReward(GuiGraphics g, String id, int x, int y, int size) {
         if (id == null || !id.startsWith("sticker/")) return false;
         var texture = io.wifi.starrailexpress.content.sticker.StickerCatalog.texture(id.substring("sticker/".length()));
@@ -909,23 +914,33 @@ public final class VintageTrainTicketTheme {
         if (stack != null && !"hat".equals(type) && !"back".equals(type) && !skinName.isEmpty()) {
             stack.set(SREDataComponentTypes.SKIN, skinName);
         }
-        if (SAFE_SKIN_STACK_CACHE.size() < 512) {
+        Minecraft mc = Minecraft.getInstance();
+        boolean modelReady = mc != null && mc.getItemRenderer() != null && mc.getModelManager() != null;
+        if (modelReady && SAFE_SKIN_STACK_CACHE.size() < 512) {
             SAFE_SKIN_STACK_CACHE.put(skinId, stack == null ? ItemStack.EMPTY : stack);
         }
         return stack;
     }
 
-    /** 检查物品是否存在有效的非缺失烘焙模型（防止客户端渲染出紫黑格方块）。 */
+    /** 检查物品是否存在有效的非缺失烘焙模型及贴图（防止客户端渲染出紫黑格方块）。 */
     public static boolean hasValidItemModel(ItemStack stack) {
         if (stack == null || stack.isEmpty()) return false;
         Minecraft mc = Minecraft.getInstance();
         if (mc == null || mc.getItemRenderer() == null || mc.getModelManager() == null) {
-            return true;
+            return false;
         }
         try {
             BakedModel model = mc.getItemRenderer().getModel(stack, null, null, 0);
             BakedModel missing = mc.getModelManager().getMissingModel();
-            return model != null && model != missing;
+            if (model == null || model == missing) {
+                return false;
+            }
+            var particle = model.getParticleIcon();
+            if (particle != null && net.minecraft.client.renderer.texture.MissingTextureAtlasSprite.getLocation()
+                    .equals(particle.contents().name())) {
+                return false;
+            }
+            return true;
         } catch (Throwable ignored) {
             return false;
         }
