@@ -400,7 +400,6 @@ public class TetrisMinigameScreen extends Screen {
 
     @Override
     public void render(GuiGraphics g, int mouseX, int mouseY, float partialTick) {
-        renderBackground(g, mouseX, mouseY, partialTick);
         super.render(g, mouseX, mouseY, partialTick);
 
         // 面板背景
@@ -553,5 +552,9 @@ public class TetrisMinigameScreen extends Screen {
             g.drawString(this.font, h, sx, sy, 0x888888);
             sy += 11;
         }
+    }
+    @Override
+    public void renderBackground(GuiGraphics g, int mouseX, int mouseY, float partialTick) {
+        MinigameUI.dim(g, width, height);
     }
 }

@@ -1,5 +1,6 @@
 package io.wifi.starrailexpress.client.gui.screen;
 
+import net.exmo.sre.loading.CinemaUiBridge;
 import io.wifi.starrailexpress.client.ui.SRETheme;
 import io.wifi.starrailexpress.client.ui.UiSurface;
 import net.minecraft.client.gui.GuiGraphics;
@@ -27,7 +28,7 @@ public final class MinigameUI {
 
     /** 屏幕暗化背景（月夜曜石剧场幕布）。 */
     public static void dim(GuiGraphics g, int width, int height) {
-        UiSurface.backdrop(g, width, height);
+        g.fillGradient(0, 0, width, height, 0x88060910, 0xAD100D11);
     }
 
     /** 圆角实心矩形。 */
@@ -42,10 +43,12 @@ public final class MinigameUI {
 
     /** 面板柔和投影。 */
     public static void shadow(GuiGraphics g, int x1, int y1, int x2, int y2, int r) {
-        for (int i = 5; i >= 1; i--) {
-            int a = 0x07 + i * 4;
-            roundRect(g, x1 - i, y1 + i + 1, x2 + i, y2 + i + 2, r + i, (a << 24));
-        }
+        var buf = CinemaUiBridge.quads(g);
+        var m = g.pose().last().pose();
+        CinemaUiBridge.putVGradient(buf, m, x1, y1 - 2, x2, y1, 0, 0x24000000);
+        CinemaUiBridge.putVGradient(buf, m, x1, y2, x2, y2 + 7, 0x54000000, 0);
+        CinemaUiBridge.putHGradient(buf, m, x1 - 5, y1, x1, y2, 0, 0x34000000);
+        CinemaUiBridge.putHGradient(buf, m, x2, y1, x2 + 5, y2, 0x34000000, 0);
     }
 
     /** 绘制带标题栏的曜石黄铜 Art-Deco 面板，返回标题栏高度。 */
@@ -62,26 +65,14 @@ public final class MinigameUI {
     }
 
     public static void filledCircle(GuiGraphics g, int cx, int cy, int r, int color) {
-        for (int y = -r; y <= r; y++) {
-            int half = (int) Math.sqrt((double) r * r - (double) y * y);
-            g.fill(cx - half, cy + y, cx + half + 1, cy + y + 1, color);
-        }
+        ring(g, cx, cy, r, r + 1, color);
     }
 
     public static void ring(GuiGraphics g, int cx, int cy, int r, int thickness, int color) {
-        for (int y = -r; y <= r; y++) {
-            int outer = (int) Math.sqrt((double) r * r - (double) y * y);
-            int innerR = Math.max(0, r - thickness);
-            int inner = Math.abs(y) <= innerR ? (int) Math.sqrt((double) innerR * innerR - (double) y * y) : -1;
-            if (inner < 0) {
-                g.fill(cx - outer, cy + y, cx + outer + 1, cy + y + 1, color);
-            } else {
-                g.fill(cx - outer, cy + y, cx - inner, cy + y + 1, color);
-                g.fill(cx + inner + 1, cy + y, cx + outer + 1, cy + y + 1, color);
-            }
-        }
+        if (r < 0 || thickness <= 0) return;
+        CinemaUiBridge.putRing(CinemaUiBridge.quads(g), g.pose().last().pose(), cx + 0.5F, cy + 0.5F,
+                Math.max(0, r + 0.5F - thickness), r + 0.5F, color, Math.clamp(4 * r, 12, 64));
     }
-
     /** 黄铜进度条。 */
     public static void progressBar(GuiGraphics g, int x, int y, int w, int h, float value, int color) {
         UiSurface.progressRail(g, x, y, w, h, value, color == BLUE ? SRETheme.GOLD : color);

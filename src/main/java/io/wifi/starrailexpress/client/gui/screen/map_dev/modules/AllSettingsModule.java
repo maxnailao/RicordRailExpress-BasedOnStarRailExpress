@@ -1134,9 +1134,8 @@ public class AllSettingsModule implements TabModule {
 
         @Override
         public void render(GuiGraphics guiGraphics, int mouseX, int mouseY, float partialTick) {
-            renderBackground(guiGraphics, mouseX, mouseY, partialTick);
-            guiGraphics.drawCenteredString(font, title, width / 2, height / 2 - 60, 0xFFFFFF);
             super.render(guiGraphics, mouseX, mouseY, partialTick);
+            guiGraphics.drawCenteredString(font, title, width / 2, height / 2 - 60, 0xFFFFFF);
         }
 
         @Override
@@ -1299,9 +1298,8 @@ public class AllSettingsModule implements TabModule {
 
         @Override
         public void render(GuiGraphics g, int mouseX, int mouseY, float partial) {
-            renderBackground(g, mouseX, mouseY, partial);
-            g.drawCenteredString(font, title, width / 2, 12, 0xFFFFFF);
             super.render(g, mouseX, mouseY, partial);
+            g.drawCenteredString(font, title, width / 2, 12, 0xFFFFFF);
         }
 
         @Override

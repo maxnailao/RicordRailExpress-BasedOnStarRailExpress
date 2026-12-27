@@ -138,6 +138,11 @@ public final class CinemaSculptAssets {
     }
 
     @Nullable
+    static void corners(GuiGraphics g, float x, float y, float w, float h, int size, int color) {
+        BakedArt art = get(Art.PANEL_CORNER_DECO);
+        if (art != null) CinemaUiBridge.corners(art, g, x, y, w, h, size, color);
+    }
+
     private static BakedArt get(Art art) {
         Minecraft client = Minecraft.getInstance();
         if (client == null) {

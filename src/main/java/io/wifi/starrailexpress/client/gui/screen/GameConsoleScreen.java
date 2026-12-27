@@ -81,7 +81,6 @@ public class GameConsoleScreen extends Screen {
 
     @Override
     public void render(GuiGraphics g, int mouseX, int mouseY, float partialTick) {
-        this.renderBackground(g, mouseX, mouseY, partialTick);
         super.render(g, mouseX, mouseY, partialTick);
 
         List<QuestMinigame> allGames = GameConsoleGames.getAvailable();

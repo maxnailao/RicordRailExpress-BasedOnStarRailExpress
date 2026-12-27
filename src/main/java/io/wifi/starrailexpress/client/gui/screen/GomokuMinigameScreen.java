@@ -139,7 +139,6 @@ public class GomokuMinigameScreen extends Screen {
 
     @Override
     public void render(GuiGraphics g, int mouseX, int mouseY, float partialTick) {
-        this.renderBackground(g, mouseX, mouseY, partialTick);
         super.render(g, mouseX, mouseY, partialTick);
 
         int centerX = this.width / 2;
@@ -328,5 +327,9 @@ public class GomokuMinigameScreen extends Screen {
         if (Math.abs(dx) > snapDist || Math.abs(dy) > snapDist) return null;
 
         return new int[]{row, col};
+    }
+    @Override
+    public void renderBackground(GuiGraphics g, int mouseX, int mouseY, float partialTick) {
+        MinigameUI.dim(g, width, height);
     }
 }

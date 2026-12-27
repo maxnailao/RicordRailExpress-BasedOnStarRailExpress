@@ -842,7 +842,7 @@ public class SimpleQuestMinigameScreen extends Screen {
 
     @Override
     public void render(GuiGraphics g, int mouseX, int mouseY, float partialTick) {
-        renderBackground(g, mouseX, mouseY, partialTick);
+
         hoverX = mouseX;
         hoverY = mouseY;
         int left = panelLeft();

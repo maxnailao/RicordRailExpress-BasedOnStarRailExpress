@@ -118,7 +118,7 @@ public class MathMinigameScreen extends Screen {
 
     @Override
     public void render(GuiGraphics guiGraphics, int mouseX, int mouseY, float partialTick) {
-        renderBackground(guiGraphics, mouseX, mouseY, partialTick);
+
 
         // 居中圆角卡片作为题面背板
         int cardW = 260;

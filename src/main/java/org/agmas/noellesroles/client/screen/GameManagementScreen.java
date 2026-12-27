@@ -525,7 +525,6 @@ public class GameManagementScreen extends Screen {
     }
 
     private void renderWithTransition(GuiGraphics g, int mouseX, int mouseY, float partialTick) {
-        renderBackground(g, mouseX, mouseY, partialTick);
         super.render(g, mouseX, mouseY, partialTick);
 
         drawPanelBg(g, panelX, panelY, panelW, panelH);

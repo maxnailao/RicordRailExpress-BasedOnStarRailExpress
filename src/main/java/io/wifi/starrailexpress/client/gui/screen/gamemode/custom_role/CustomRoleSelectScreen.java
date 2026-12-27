@@ -276,7 +276,7 @@ public class CustomRoleSelectScreen extends Screen {
 
     @Override
     public void render(GuiGraphics guiGraphics, int mouseX, int mouseY, float partialTick) {
-        renderBackground(guiGraphics, mouseX, mouseY, partialTick);
+        drawBackdrop(guiGraphics, mouseX, mouseY, partialTick);
 
         if (minecraft == null || minecraft.player == null || !minecraft.player.hasEffect(ModEffects.SAFE_TIME)) {
             onClose();
@@ -309,8 +309,7 @@ public class CustomRoleSelectScreen extends Screen {
         guiGraphics.drawCenteredString(font, hint, width / 2, height - 18, SRETheme.MUTED);
     }
 
-    @Override
-    public void renderBackground(GuiGraphics guiGraphics, int mouseX, int mouseY, float partialTick) {
+    private void drawBackdrop(GuiGraphics guiGraphics, int mouseX, int mouseY, float partialTick) {
         VoteFlowFrame.renderBackground(guiGraphics, width, height);
     }
 
@@ -480,5 +479,10 @@ public class CustomRoleSelectScreen extends Screen {
             }
         }
         refreshRoleSelection();
+    }
+
+    @Override
+    public void renderBackground(GuiGraphics g, int mouseX, int mouseY, float delta) {
+        // The backdrop is drawn before the custom content.
     }
 }

@@ -86,7 +86,6 @@ public class HurricaneDeviceConfigScreen extends Screen {
 
     @Override
     public void render(@NotNull GuiGraphics g, int mouseX, int mouseY, float delta) {
-        renderBackground(g, mouseX, mouseY, delta);
         super.render(g, mouseX, mouseY, delta);
         int centerX = width / 2;
         int y = height / 2 - 72;

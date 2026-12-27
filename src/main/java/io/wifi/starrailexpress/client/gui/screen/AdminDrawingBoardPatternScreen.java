@@ -117,7 +117,7 @@ public class AdminDrawingBoardPatternScreen extends Screen {
 
     @Override
     public void render(GuiGraphics graphics, int mouseX, int mouseY, float delta) {
-        renderBackground(graphics, mouseX, mouseY, delta);
+        super.renderBackground(graphics, mouseX, mouseY, delta);
 
         graphics.drawCenteredString(font, title, width / 2, 8, 0xFFFFFF);
 
@@ -177,5 +177,10 @@ public class AdminDrawingBoardPatternScreen extends Screen {
     @Override
     public boolean isPauseScreen() {
         return false;
+    }
+
+    @Override
+    public void renderBackground(GuiGraphics g, int mouseX, int mouseY, float delta) {
+        // The backdrop is drawn before the custom content.
     }
 }

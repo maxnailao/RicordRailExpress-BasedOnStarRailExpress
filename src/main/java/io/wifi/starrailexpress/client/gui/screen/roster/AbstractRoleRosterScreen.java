@@ -184,7 +184,7 @@ abstract class AbstractRoleRosterScreen extends Screen {
 
     @Override
     public void render(GuiGraphics g, int mouseX, int mouseY, float delta) {
-        this.renderBackground(g, mouseX, mouseY, delta);
+
         RoleRosterStyle.renderBackdrop(g, this.width, this.height);
 
         // 主面板

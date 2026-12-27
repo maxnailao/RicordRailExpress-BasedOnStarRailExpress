@@ -102,11 +102,16 @@ public class CommandMacroEditorScreen extends Screen {
 
     @Override
     public void render(GuiGraphics guiGraphics, int mouseX, int mouseY, float partialTick) {
-        renderBackground(guiGraphics, mouseX, mouseY, partialTick);
+        super.renderBackground(guiGraphics, mouseX, mouseY, partialTick);
         guiGraphics.drawString(this.font, "脚本名称", 20, 20, 0xFFFFFF);
         guiGraphics.drawString(this.font, "分组", 210, 20, 0xFFFFFF);
         guiGraphics.drawString(this.font, "命令(可填 /tp 等)", 20, 50, 0xAAAAAA);
         guiGraphics.drawString(this.font, "间隔ms", 330, 50, 0xAAAAAA);
         super.render(guiGraphics, mouseX, mouseY, partialTick);
+    }
+
+    @Override
+    public void renderBackground(GuiGraphics g, int mouseX, int mouseY, float delta) {
+        // The backdrop is drawn before the custom content.
     }
 }

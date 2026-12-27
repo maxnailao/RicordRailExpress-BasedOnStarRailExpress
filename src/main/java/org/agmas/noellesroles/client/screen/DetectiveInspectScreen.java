@@ -44,7 +44,6 @@ public class DetectiveInspectScreen extends AbstractContainerScreen<DetectiveIns
     @Override
     public void render(GuiGraphics context, int mouseX, int mouseY, float delta) {
         // 渲染背景
-        this.renderBackground(context, mouseX, mouseY, delta);
         super.render(context, mouseX, mouseY, delta);
         // 渲染物品提示
         this.renderTooltip(context, mouseX, mouseY);

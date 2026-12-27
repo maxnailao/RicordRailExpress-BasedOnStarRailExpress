@@ -250,7 +250,7 @@ public class MathSolverScreen extends Screen {
     @Override
     public void render(GuiGraphics guiGraphics, int mouseX, int mouseY, float partialTick) {
         // 渲染渐变背景
-        renderBackground(guiGraphics, mouseX, mouseY, partialTick);
+        drawBackdrop(guiGraphics, mouseX, mouseY, partialTick);
 
         // 绘制标题背景
         // int titleBgY = 20;
@@ -317,8 +317,7 @@ public class MathSolverScreen extends Screen {
 
     }
 
-    @Override
-    public void renderBackground(GuiGraphics guiGraphics, int mouseX, int mouseY, float partialTick) {
+    private void drawBackdrop(GuiGraphics guiGraphics, int mouseX, int mouseY, float partialTick) {
 
         // // 创建更现代化的渐变背景
         int topColor = 0x521A1A2E; // 深蓝色
@@ -392,5 +391,10 @@ public class MathSolverScreen extends Screen {
         // }
 
         return super.keyPressed(keyCode, scanCode, modifiers);
+    }
+
+    @Override
+    public void renderBackground(GuiGraphics g, int mouseX, int mouseY, float delta) {
+        // The backdrop is drawn before the custom content.
     }
 }

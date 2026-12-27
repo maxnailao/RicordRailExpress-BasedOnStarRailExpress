@@ -179,7 +179,6 @@ public class XiangqiMinigameScreen extends Screen {
 
     @Override
     public void render(GuiGraphics g, int mouseX, int mouseY, float partialTick) {
-        renderBackground(g, mouseX, mouseY, partialTick);
         super.render(g, mouseX, mouseY, partialTick);
 
         int cx = this.width / 2, cy = this.height / 2;
@@ -467,5 +466,9 @@ public class XiangqiMinigameScreen extends Screen {
             selRow = lr; selCol = lc;
         }
         return true;
+    }
+    @Override
+    public void renderBackground(GuiGraphics g, int mouseX, int mouseY, float partialTick) {
+        MinigameUI.dim(g, width, height);
     }
 }

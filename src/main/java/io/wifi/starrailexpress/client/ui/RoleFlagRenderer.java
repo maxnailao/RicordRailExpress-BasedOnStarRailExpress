@@ -1,6 +1,6 @@
 package io.wifi.starrailexpress.client.ui;
 
-import com.mojang.blaze3d.systems.RenderSystem;
+import net.exmo.sre.loading.CinemaLayer;
 import com.mojang.blaze3d.vertex.BufferBuilder;
 import io.wifi.starrailexpress.api.SRERole;
 import io.wifi.starrailexpress.api.TMMRoles;
@@ -42,6 +42,8 @@ public final class RoleFlagRenderer {
     public static final int BASE_WIDTH = 14;
     public static final int BASE_HEIGHT = 17;
 
+    private static final Map<String, ResourceLocation> BY_ID = new HashMap<>();
+    private static CinemaLayer atlasLayer;
     private static final Map<ResourceLocation, Boolean> EXISTS_CACHE = new HashMap<>();
     private static WeakReference<ResourceManager> cachedManager = new WeakReference<>(null);
 
@@ -50,6 +52,8 @@ public final class RoleFlagRenderer {
 
     /** 响应客户端资源重载（F3+T），清空旗帜精灵存在性缓存以便重新发现材质包更新。 */
     public static void invalidate() {
+        BY_ID.clear();
+        atlasLayer = null;
         EXISTS_CACHE.clear();
         cachedManager = new WeakReference<>(null);
     }
@@ -81,6 +85,15 @@ public final class RoleFlagRenderer {
         if (rawId == null || rawId.isBlank()) {
             return HudMoodRenderer.MOOD_HAPPY;
         }
+        ResourceLocation cached = BY_ID.get(rawId);
+        if (cached != null) return cached;
+        ResourceLocation sprite = lookupSprite(rawId);
+        if (BY_ID.size() >= 1024) BY_ID.clear();
+        BY_ID.put(rawId, sprite);
+        return sprite;
+    }
+
+    private static ResourceLocation lookupSprite(String rawId) {
         String trimmed = rawId.trim();
         ResourceLocation parsed = ResourceLocation.tryParse(trimmed);
         if (parsed != null) {
@@ -180,17 +193,19 @@ public final class RoleFlagRenderer {
         if (sprite == null || w <= 0 || h <= 0 || alpha <= 0.01F) {
             return;
         }
-        g.flush();
-        RenderSystem.disableDepthTest();
-        RenderSystem.enableBlend();
-        RenderSystem.defaultBlendFunc();
-        RenderSystem.setShaderColor(r, gr, b, Mth.clamp(alpha, 0.0F, 1.0F));
-        try {
-            g.blitSprite(sprite, x, y, w, h);
-        } finally {
-            RenderSystem.setShaderColor(1.0F, 1.0F, 1.0F, 1.0F);
-            RenderSystem.enableDepthTest();
-        }
+        var icon = Minecraft.getInstance().getGuiSprites().getSprite(sprite);
+        if (atlasLayer == null) atlasLayer = new CinemaLayer(icon.atlasLocation());
+        var buf = g.bufferSource().getBuffer(atlasLayer);
+        var m = g.pose().last().pose();
+        int color = (channel(alpha) << 24) | (channel(r) << 16) | (channel(gr) << 8) | channel(b);
+        buf.addVertex(m, x, y, 0).setUv(icon.getU0(), icon.getV0()).setColor(color);
+        buf.addVertex(m, x, y + h, 0).setUv(icon.getU0(), icon.getV1()).setColor(color);
+        buf.addVertex(m, x + w, y + h, 0).setUv(icon.getU1(), icon.getV1()).setColor(color);
+        buf.addVertex(m, x + w, y, 0).setUv(icon.getU1(), icon.getV0()).setColor(color);
+    }
+
+    private static int channel(float value) {
+        return Math.round(255 * Mth.clamp(value, 0, 1));
     }
 
     /**

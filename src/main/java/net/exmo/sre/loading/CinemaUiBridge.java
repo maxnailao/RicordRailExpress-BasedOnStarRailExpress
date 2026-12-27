@@ -270,7 +270,7 @@ public final class CinemaUiBridge {
     }
 
     public static void drawCinemaVignette(GuiGraphics g, int width, int height, float alpha) {
-        LoadingFx.drawVignette(g, width, height, alpha);
+        if (!fast()) LoadingFx.drawVignette(g, width, height, alpha);
     }
 
     public static BufferBuilder beginQuads(GuiGraphics g) {

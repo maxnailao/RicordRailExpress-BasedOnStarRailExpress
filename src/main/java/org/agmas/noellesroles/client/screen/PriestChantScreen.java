@@ -62,7 +62,7 @@ public class PriestChantScreen extends Screen {
             this.onClose();
             return;
         }
-        this.renderBackground(graphics, mouseX, mouseY, partialTick);
+
         UiSurface.obsidianPanel(graphics, this.panelX, this.panelY, this.panelWidth, this.panelHeight, SRETheme.GOLD, 0.78F);
         UiSurface.brassRailDivider(graphics, this.panelX + 18, this.panelY + 26, this.panelWidth - 36, SRETheme.GOLD, 0.85F);
 

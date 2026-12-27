@@ -300,7 +300,6 @@ public class MusicBoxScreen extends Screen {
 
     @Override
     public void render(GuiGraphics graphics, int mouseX, int mouseY, float partialTick) {
-        renderBackground(graphics, mouseX, mouseY, partialTick);
         super.render(graphics, mouseX, mouseY, partialTick);
         // 显示抽奖结果（3秒内显示）
         if (lotteryResultMsg != null && System.currentTimeMillis() - lotteryResultTime < 3000) {

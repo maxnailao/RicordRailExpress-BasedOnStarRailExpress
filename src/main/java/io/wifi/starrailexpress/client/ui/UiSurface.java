@@ -87,6 +87,11 @@ public final class UiSurface {
         }
         r = Math.min(r, Math.min(h / 2, (x2 - x1) / 2));
         for (int row = 0; row < h; row++) {
+            if (row == r && h > 2 * r) {
+                g.fill(x1, y1 + r, x2, y2 - r, color);
+                row = h - r - 1;
+                continue;
+            }
             int inset = cornerInset(row, h, r);
             g.fill(x1 + inset, y1 + row, x2 - inset, y1 + row + 1, color);
         }
@@ -107,25 +112,31 @@ public final class UiSurface {
         r = Math.min(r, Math.min(h / 2, w / 2));
         for (int row = 0; row < h; row++) {
             int inset = cornerInset(row, h, r);
+            int straight = Math.max(r + 1, thickness);
             int yy = y1 + row;
+            int bottom = yy + 1;
+            if (row == straight && h > 2 * straight) {
+                bottom = y2 - straight;
+                row = h - straight - 1;
+            }
             int rowLeft = x1 + inset;
             int rowRight = x2 - inset;
             if (rowRight <= rowLeft) {
                 continue;
             }
             if (row < thickness || row >= h - thickness) {
-                g.fill(rowLeft, yy, rowRight, yy + 1, color);
+                g.fill(rowLeft, yy, rowRight, bottom, color);
             } else {
                 int prevInset = cornerInset(row - 1, h, r);
                 int nextInset = cornerInset(row + 1, h, r);
                 int span = Math.max(thickness, Math.max(prevInset, nextInset) - inset);
                 int leftEnd = Math.min(rowRight, rowLeft + span);
                 int rightStart = Math.max(rowLeft, rowRight - span);
-                g.fill(rowLeft, yy, leftEnd, yy + 1, color);
+                g.fill(rowLeft, yy, leftEnd, bottom, color);
                 if (rightStart > leftEnd) {
-                    g.fill(rightStart, yy, rowRight, yy + 1, color);
+                    g.fill(rightStart, yy, rowRight, bottom, color);
                 } else if (rightStart < rowRight) {
-                    g.fill(leftEnd, yy, rowRight, yy + 1, color);
+                    g.fill(leftEnd, yy, rowRight, bottom, color);
                 }
             }
         }
@@ -142,23 +153,26 @@ public final class UiSurface {
         roundRect(g, x, y, x + diameter, y + diameter, diameter / 2, color);
     }
 
+    private static final int[][] CORNERS = new int[129][];
+
     private static int cornerInset(int row, int height, int r) {
-        if (r <= 0) {
-            return 0;
-        }
-        if (r * 2 >= height) {
-            double rad = height / 2.0;
-            double dy = (row + 0.5) - rad;
-            double dx = Math.sqrt(Math.max(0.0, rad * rad - dy * dy));
-            return Math.max(0, (int) Math.round(rad - dx));
-        }
         int edge = Math.min(row, height - 1 - row);
-        if (edge >= r) {
-            return 0;
+        if (edge >= r) return 0;
+        int diameter = Math.min(height, r * 2);
+        if (diameter >= CORNERS.length) return insetAt(edge, diameter);
+        int[] table = CORNERS[diameter];
+        if (table == null) {
+            table = new int[r];
+            for (int i = 0; i < r; i++) table[i] = insetAt(i, diameter);
+            CORNERS[diameter] = table;
         }
-        double dy = r - (edge + 0.5);
-        double dx = Math.sqrt(Math.max(0.0, (double) r * r - dy * dy));
-        return Math.max(0, r - (int) Math.round(dx));
+        return table[edge];
+    }
+
+    private static int insetAt(int edge, int diameter) {
+        double radius = diameter * 0.5;
+        double dy = radius - edge - 0.5;
+        return (int) Math.round(radius - Math.sqrt(radius * radius - dy * dy));
     }
 
     public static void card(FakeGuiGraphics g, int x, int y, int w, int h, int fill, int border, int radius) {
@@ -186,6 +200,11 @@ public final class UiSurface {
         }
         r = Math.min(r, Math.min(h / 2, (x2 - x1) / 2));
         for (int row = 0; row < h; row++) {
+            if (row == r && h > 2 * r) {
+                g.fill(x1, y1 + r, x2, y2 - r, color);
+                row = h - r - 1;
+                continue;
+            }
             int inset = cornerInset(row, h, r);
             g.fill(x1 + inset, y1 + row, x2 - inset, y1 + row + 1, color);
         }
@@ -206,25 +225,31 @@ public final class UiSurface {
         r = Math.min(r, Math.min(h / 2, w / 2));
         for (int row = 0; row < h; row++) {
             int inset = cornerInset(row, h, r);
+            int straight = Math.max(r + 1, thickness);
             int yy = y1 + row;
+            int bottom = yy + 1;
+            if (row == straight && h > 2 * straight) {
+                bottom = y2 - straight;
+                row = h - straight - 1;
+            }
             int rowLeft = x1 + inset;
             int rowRight = x2 - inset;
             if (rowRight <= rowLeft) {
                 continue;
             }
             if (row < thickness || row >= h - thickness) {
-                g.fill(rowLeft, yy, rowRight, yy + 1, color);
+                g.fill(rowLeft, yy, rowRight, bottom, color);
             } else {
                 int prevInset = cornerInset(row - 1, h, r);
                 int nextInset = cornerInset(row + 1, h, r);
                 int span = Math.max(thickness, Math.max(prevInset, nextInset) - inset);
                 int leftEnd = Math.min(rowRight, rowLeft + span);
                 int rightStart = Math.max(rowLeft, rowRight - span);
-                g.fill(rowLeft, yy, leftEnd, yy + 1, color);
+                g.fill(rowLeft, yy, leftEnd, bottom, color);
                 if (rightStart > leftEnd) {
-                    g.fill(rightStart, yy, rowRight, yy + 1, color);
+                    g.fill(rightStart, yy, rowRight, bottom, color);
                 } else if (rightStart < rowRight) {
-                    g.fill(leftEnd, yy, rowRight, yy + 1, color);
+                    g.fill(leftEnd, yy, rowRight, bottom, color);
                 }
             }
         }
@@ -334,15 +359,9 @@ public final class UiSurface {
         if (cornerSize <= 4 || (color >>> 24) == 0) {
             return;
         }
-        float half = cornerSize * 0.5F;
-        CinemaSculptAssets.drawRotated(g, CinemaSculptAssets.Art.PANEL_CORNER_DECO,
-                x + half - 0.5F, y + half - 0.5F, cornerSize, cornerSize, 0.0F, color);
-        CinemaSculptAssets.drawRotated(g, CinemaSculptAssets.Art.PANEL_CORNER_DECO,
-                x + w - half + 0.5F, y + half - 0.5F, cornerSize, cornerSize, 90.0F, color);
-        CinemaSculptAssets.drawRotated(g, CinemaSculptAssets.Art.PANEL_CORNER_DECO,
-                x + w - half + 0.5F, y + h - half + 0.5F, cornerSize, cornerSize, 180.0F, color);
-        CinemaSculptAssets.drawRotated(g, CinemaSculptAssets.Art.PANEL_CORNER_DECO,
-                x + half - 0.5F, y + h - half + 0.5F, cornerSize, cornerSize, 270.0F, color);
+        if (!CinemaUiBridge.fast()) {
+            CinemaSculptAssets.corners(g, x - 0.5F, y - 0.5F, w + 1, h + 1, cornerSize, color);
+        }
     }
 
     /**
