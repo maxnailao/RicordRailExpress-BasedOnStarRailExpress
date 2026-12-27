@@ -12,7 +12,6 @@ import io.wifi.starrailexpress.event.OnGameEnd;
 import io.wifi.starrailexpress.game.GameUtils;
 import io.wifi.starrailexpress.game.ServerTaskInfoClasses;
 import io.wifi.starrailexpress.util.ShopEntry;
-import net.fabricmc.api.EnvType;
 import net.fabricmc.loader.api.FabricLoader;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.resources.ResourceLocation;
@@ -110,11 +109,9 @@ public class CustomRoleLoader {
         SRE.LOGGER.info("[CustomRole] Loaded {} custom roles", config.roles.size());
     }
 
-    /**
-     * 客户端重载自定义职业（从本地 config 目录读取）
-     * 在收到服务端同步包并写入本地文件后调用
-     */
-    public static void reloadClient() {
+    public static void removeClientCache() {
+        initialCooldownMap.clear();
+        gameEndCommandsByRoleId.clear();
         // 清除旧的客户端注册的自定义职业（包括技能注册，避免 re-register 抛异常）
         List<String> toRemove = new ArrayList<>();
         for (var entry : TMMRoles.ROLES.entrySet()) {
@@ -135,8 +132,11 @@ public class CustomRoleLoader {
         instinctMaxRanges.clear();
         instinctSameColor.clear();
 
-        // 从客户端本地 config 目录加载（网络同步写入的）
-        CustomRoleConfig config = CustomRoleConfig.loadFromDefaultPath();
+    }
+
+    /** 在客户端发布已解析的配置，不访问本地编辑文件。 */
+    public static void reloadClient(CustomRoleConfig config) {
+        removeClientCache();
         for (CustomRoleData data : config.roles) {
             try {
                 SRERole role = createRole(data);
@@ -152,7 +152,7 @@ public class CustomRoleLoader {
                 } catch (Throwable ignored) {
                 }
             } catch (Exception e) {
-                SRE.LOGGER.error("[CustomRole-Client] Failed to register: {}", data.englishId, e);
+                throw new IllegalStateException("Failed to register role " + data.englishId, e);
             }
         }
 
@@ -163,43 +163,11 @@ public class CustomRoleLoader {
         }
 
         postInit();
-        SRE.LOGGER.info("[CustomRole-Client] Reloaded {} custom roles from local config", config.roles.size());
+        SRE.LOGGER.info("[CustomRole-Client] Reloaded {} custom roles", config.roles.size());
     }
 
     public static CustomRoleData getCustomRoleData(String englishId) {
-        var result = loadedRoles.get(englishId);
-        if (result != null)
-            return result;
-        // 回退：尝试从 world 存档加载（服务端）
-        try {
-            if (io.wifi.starrailexpress.SRE.SERVER != null) {
-                var cfg = CustomRoleConfig.loadPreferWorldPath(io.wifi.starrailexpress.SRE.SERVER);
-                var found = cfg.findRole(englishId);
-                if (found != null)
-                    return found;
-            }
-        } catch (Exception ignored) {
-        }
-
-        if (FabricLoader.getInstance().getEnvironmentType().equals(EnvType.CLIENT)) {
-            // 客户端回退：尝试从本地 config 目录（网络同步写入的）
-            try {
-                var cfg = CustomRoleConfig.loadFromDefaultPath();
-                var found = cfg.findRole(englishId);
-                if (found != null)
-                    return found;
-            } catch (Exception ignored) {
-            }
-            // 最终回退：尝试从客户端内存中的网络同步数据
-            try {
-                var cd = io.wifi.starrailexpress.client.network.CustomRoleClientNetwork.getSyncedRole(englishId);
-                if (cd != null)
-                    return cd;
-            } catch (Throwable ignored) {
-            }
-        }
-
-        return null;
+        return loadedRoles.get(englishId);
     }
 
     public static SRERole getRegisteredRole(String englishId) {
@@ -457,9 +425,7 @@ public class CustomRoleLoader {
      * 后期处理：设置互斥、绑定生成、地图限制等
      */
     public static void postInit() {
-        CustomRoleConfig config = CustomRoleConfig.getInstance();
-
-        for (CustomRoleData data : config.roles) {
+        for (CustomRoleData data : loadedRoles.values()) {
             SRERole role = registeredRoles.get(data.englishId);
             if (role == null)
                 continue;
@@ -510,12 +476,11 @@ public class CustomRoleLoader {
     private static void registerMapRestrictionHandler() {
         org.agmas.harpymodloader.events.GameInitializeEvent.EVENT
                 .register((serverLevel, gameWorldComponent, players) -> {
-                    CustomRoleConfig config = CustomRoleConfig.getInstance();
 
                     // 获取当前地图ID
                     final String currentMap = getCurrentMapName(serverLevel);
 
-                    for (CustomRoleData data : config.roles) {
+                    for (CustomRoleData data : loadedRoles.values()) {
                         if (data.mapRestrictedTo == null || data.mapRestrictedTo.isEmpty()) {
                             continue; // 没有地图限制，所有地图都可以刷新
                         }

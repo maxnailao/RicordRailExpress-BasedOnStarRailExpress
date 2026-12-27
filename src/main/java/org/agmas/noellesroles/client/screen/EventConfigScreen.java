@@ -571,8 +571,8 @@ public class EventConfigScreen extends Screen {
             setFeedback("请先填写活动标题", 0xFFCC4444);
             return;
         }
-        if (!start.isEmpty() && !end.isEmpty() && end.compareTo(start) <= 0) {
-            setFeedback("结束日期必须晚于开始日期", 0xFFCC4444);
+        if (!io.wifi.starrailexpress.event.EventEntry.validPeriod(start, end)) {
+            setFeedback(Component.translatable("sre.event.invalid_dates").getString(), 0xFFCC4444);
             return;
         }
         int nPack = Math.max(packConds.size(), packRewards.size());

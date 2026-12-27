@@ -16,7 +16,7 @@ public class ClientScheduler {
    public static class ScheduledTask {
       private int ticksLeft;
       private final Runnable action;
-      private boolean cancelled = false;
+      private volatile boolean cancelled = false;
 
       public ScheduledTask(int delayTicks, Runnable action) {
          this.ticksLeft = delayTicks;
@@ -40,7 +40,19 @@ public class ClientScheduler {
    }
 
    public static void init() {
-      ClientTickEvents.END_WORLD_TICK
-            .register((client) -> TASKS.removeIf(ScheduledTask::tick));
+      ClientTickEvents.END_WORLD_TICK.register(world -> tickTasks());
+      net.fabricmc.fabric.api.client.networking.v1.ClientPlayConnectionEvents.DISCONNECT
+            .register((handler, client) -> TASKS.clear());
+   }
+
+   static void tickTasks() {
+      // 快照遍历，先摘除到期任务。回调可安全安排下个 tick 的任务。
+      for (ScheduledTask task : TASKS) {
+         if (task.cancelled || task.ticksLeft <= 1) {
+            if (TASKS.remove(task)) task.tick();
+         } else {
+            task.ticksLeft--;
+         }
+      }
    }
 }

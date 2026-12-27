@@ -10,7 +10,7 @@ import net.minecraft.world.effect.MobEffectInstance;
 import net.minecraft.world.effect.MobEffects;
 import net.minecraft.world.entity.player.Player;
 import org.agmas.noellesroles.component.ModComponents;
-import org.agmas.noellesroles.init.ModEffects;
+import org.agmas.noellesroles.init.FootstepVanishEffectSync;
 import org.jetbrains.annotations.NotNull;
 import org.ladysnake.cca.api.v3.component.tick.ServerTickingComponent;
 
@@ -78,25 +78,7 @@ public class TegongPlayerComponent implements RoleComponent, ServerTickingCompon
                 true     // showIcon = true
         ));
 
-        // 施加静默潜行效果（10秒，隐藏移动粒子，由 FootstepVanishEffectSync 自动广播给所有客户端）
-        serverPlayer.addEffect(new MobEffectInstance(
-                ModEffects.JINGMOQIANXING,
-                SKILL_DURATION_TICKS,
-                0,
-                false,   // ambient
-                false,   // showParticles = false
-                true     // showIcon = true
-        ));
-
-        // 施加静步效果（10秒，屏蔽脚步声，由 FootstepVanishEffectSync 自动广播给所有客户端）
-        serverPlayer.addEffect(new MobEffectInstance(
-                ModEffects.JINGBU,
-                SKILL_DURATION_TICKS,
-                0,
-                false,   // ambient
-                false,   // showParticles = false
-                true     // showIcon = true
-        ));
+        FootstepVanishEffectSync.applySilentStep(serverPlayer, SKILL_DURATION_TICKS);
 
         sync();
         return true;
@@ -127,8 +109,7 @@ public class TegongPlayerComponent implements RoleComponent, ServerTickingCompon
 
         if (player instanceof ServerPlayer serverPlayer) {
             serverPlayer.removeEffect(MobEffects.MOVEMENT_SPEED);
-            serverPlayer.removeEffect(ModEffects.JINGMOQIANXING);
-            serverPlayer.removeEffect(ModEffects.JINGBU);
+            FootstepVanishEffectSync.removeSilentStep(serverPlayer);
         }
 
         sync();

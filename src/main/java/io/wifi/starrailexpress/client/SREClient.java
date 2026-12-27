@@ -122,13 +122,12 @@ import org.spongepowered.include.com.google.gson.JsonSyntaxException;
 import pro.fazeclan.river.stupid_express.modifier.refugee.cca.RefugeeComponent;
 
 import java.util.*;
-import java.util.concurrent.ConcurrentHashMap;
 import java.util.function.Predicate;
 
 import static org.agmas.noellesroles.init.ModEventsRegister.canThrowItems;
 
 public class SREClient implements ClientModInitializer {
-    private static float soundLevel = 0f;
+    private static float lastFadeVolume = Float.NaN;
     public static boolean hasCustomSkinLoaderAndNeedToWarn = false;
     public static HPManager handParticleManager;
     public static Map<Player, Vec3> particleMap;
@@ -162,7 +161,6 @@ public class SREClient implements ClientModInitializer {
     private static SRERole cachedPlayerRole;
     public static boolean hideLocalMainHandItemInLayer = false;
     public static boolean hideLocalOffHandItemInLayer = false;
-    public static final Map<UUID, Boolean> PLAYER_PSYCHO_CACHE = new ConcurrentHashMap<>();
     public static boolean localPlayerPsychoActive = false;
     private static ItemStack prevMainHandSnapshot = ItemStack.EMPTY;
     private static ItemStack prevOffHandSnapshot = ItemStack.EMPTY;
@@ -264,6 +262,9 @@ public class SREClient implements ClientModInitializer {
         GameplayTipHud.register();
         ClientScheduler.init();
         ClientSkinCache.init();
+        var bloodDust = new net.minecraft.core.particles.DustParticleOptions(new org.joml.Vector3f(0.45F, 0.02F, 0.02F), 0.9F);
+        io.wifi.starrailexpress.client.particle.CustomParticleHandlers.register(SREGameWorldComponent.BLOOD_TRAIL,
+                (level, pos, duration, params) -> level.addParticle(bloodDust, pos.x, pos.y, pos.z, 0, 0, 0));
         io.wifi.starrailexpress.client.serverlist.ServerDirectoryService.init();
         io.wifi.rhythm.client.RhythmMapManager.registerEvents();
         ClientConfigEvents.register();
@@ -284,6 +285,7 @@ public class SREClient implements ClientModInitializer {
         // Custom Baked Models
         ModelLoadingPlugin.register(new GeneralModelLoadingPlugin());
         // 自定义列车物品「模型地址」指向的模型（资源包里没被引用的模型默认不会烘焙）
+        io.wifi.starrailexpress.client.model.CustomItemModelPlugin.registerRefresh();
         ModelLoadingPlugin.register(new io.wifi.starrailexpress.client.model.CustomItemModelPlugin());
         // Register particle factories
         TMMParticles.registerFactories();
@@ -524,6 +526,8 @@ public class SREClient implements ClientModInitializer {
             areaComponent = null;
             trainComponent = null;
             moodComponent = null;
+            localPlayerPsychoActive = false;
+            lastFadeVolume = Float.NaN;
             io.wifi.starrailexpress.anticheat.ClickAntiCheatClient.clear();
             StormClient.clear();
         }));
@@ -598,15 +602,10 @@ public class SREClient implements ClientModInitializer {
                 return;
             }
             final LocalPlayer player = Minecraft.getInstance().player;
-            {
-                boolean keycode = Minecraft.getInstance().options.keyShift.consumeClick();
-                if (keycode) {
-                    if (SecurityCameraClientState.isInSecurityMode()) {
-                        ClientPlayNetworking.send(new SecurityCameraExitRequestPayload());
-                        SecurityCameraClientState.exit();
-                        Minecraft.getInstance().options.setCameraType(CameraType.FIRST_PERSON);
-                    }
-                }
+            if (SecurityCameraClientState.isInSecurityMode() && Minecraft.getInstance().options.keyShift.consumeClick()) {
+                ClientPlayNetworking.send(new SecurityCameraExitRequestPayload());
+                SecurityCameraClientState.exit();
+                Minecraft.getInstance().options.setCameraType(CameraType.FIRST_PERSON);
             }
 
             prevInstinctLightLevel = instinctLightLevel;
@@ -645,12 +644,13 @@ public class SREClient implements ClientModInitializer {
 
             // Fade sound with game start / stop fade
             SREGameWorldComponent component = SREGameWorldComponent.KEY.get(clientWorld);
-            if (component.getFade() > 0) {
-                Minecraft.getInstance().getSoundManager().updateSourceVolume(SoundSource.MASTER,
-                        Mth.map(component.getFade(), 0, GameConstants.FADE_TIME, soundLevel, 0));
-            } else {
-                Minecraft.getInstance().getSoundManager().updateSourceVolume(SoundSource.MASTER, soundLevel);
-                soundLevel = Minecraft.getInstance().options.getSoundSourceVolume(SoundSource.MASTER);
+            Minecraft mc = Minecraft.getInstance();
+            float master = mc.options.getSoundSourceVolume(SoundSource.MASTER);
+            float volume = component.getFade() > 0
+                    ? Mth.map(component.getFade(), 0, GameConstants.FADE_TIME, master, 0) : master;
+            if (lastFadeVolume != volume) {
+                mc.getSoundManager().updateSourceVolume(SoundSource.MASTER, volume);
+                lastFadeVolume = volume;
             }
 
             if (player != null) {
@@ -678,7 +678,6 @@ public class SREClient implements ClientModInitializer {
             cached_player = player;
             if (player == null) {
                 localPlayerPsychoActive = false;
-                PLAYER_PSYCHO_CACHE.clear();
                 prevMainHandSnapshot = ItemStack.EMPTY;
                 prevOffHandSnapshot = ItemStack.EMPTY;
                 prevSelectedHotbarSlot = -1;
@@ -695,17 +694,6 @@ public class SREClient implements ClientModInitializer {
                 localPlayerPsychoActive = SREPlayerPsychoComponent.KEY.get(player).getPsychoTicks() > 0
                         || io.wifi.starrailexpress.util.PlayerPsychoSync.isBloodhoundFrenzy(player)
                         || player.hasEffect(org.agmas.noellesroles.init.ModEffects.BLOODHOUND_FRENZY);
-                PLAYER_PSYCHO_CACHE.put(player.getUUID(), localPlayerPsychoActive);
-                if (client.level != null) {
-                    for (Player levelPlayer : client.level.players()) {
-                        PLAYER_PSYCHO_CACHE.put(levelPlayer.getUUID(),
-                                SREPlayerPsychoComponent.KEY.get(levelPlayer).getPsychoTicks() > 0
-                                        || io.wifi.starrailexpress.util.PlayerPsychoSync
-                                                .isBloodhoundFrenzy(levelPlayer)
-                                        || levelPlayer.hasEffect(
-                                                org.agmas.noellesroles.init.ModEffects.BLOODHOUND_FRENZY));
-                    }
-                }
                 ItemStack mainHand = player.getMainHandItem();
                 ItemStack offHand = player.getOffhandItem();
                 int selectedHotbarSlot = player.getInventory().selected;
@@ -749,12 +737,8 @@ public class SREClient implements ClientModInitializer {
         ClientPlayNetworking.registerGlobalReceiver(
                 io.wifi.starrailexpress.shop.network.ShopPriceHandshakeS2CPayload.TYPE, (payload, context) -> {
                     String hash = payload.hash();
-                    context.client().execute(() -> {
-                        if (!io.wifi.starrailexpress.shop.client.ShopPriceClientCache.handleHandshake(hash)) {
-                            ClientPlayNetworking
-                                    .send(new io.wifi.starrailexpress.shop.network.ShopPriceRequestC2SPayload(hash));
-                        }
-                    });
+                    context.client().execute(() ->
+                            io.wifi.starrailexpress.shop.client.ShopPriceClientCache.handleHandshake(hash));
                 });
         ClientPlayNetworking.registerGlobalReceiver(
                 io.wifi.starrailexpress.shop.network.ShopPriceDataS2CPayload.TYPE, (payload, context) -> {
@@ -2166,6 +2150,7 @@ public class SREClient implements ClientModInitializer {
         io.wifi.starrailexpress.customitem.CustomItemRuntime.clearAll();
         // 同步会话状态（已应用哈希 / 未收完的分块）；磁盘缓存不动
         io.wifi.starrailexpress.client.network.ContentSyncClient.clearSession();
+        io.wifi.starrailexpress.shop.client.ShopPriceClientCache.clearSession();
     }
 }
 

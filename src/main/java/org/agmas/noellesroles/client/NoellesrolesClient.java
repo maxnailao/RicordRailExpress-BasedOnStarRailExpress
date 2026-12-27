@@ -169,7 +169,7 @@ public class NoellesrolesClient implements ClientModInitializer {
     private static org.agmas.noellesroles.game.roles.neutral.cipher.CipherDroneEntity cachedCipherDrone = null;
     public static Map<UUID, UUID> SHUFFLED_PLAYER_ENTRIES_CACHE = Maps.newHashMap();
     public static Map<UUID, UUID> JEB_SHUFFLED_PLAYER_ENTRIES_CACHE = Maps.newHashMap();
-    public static int jebShuffleTime = 0;
+    public static int jebShuffleTime = NoellesrolesClient.JEB_SHUFFLE_INTERVAL_TICKS;
     public static final int JEB_SHUFFLE_INTERVAL_TICKS = 20 * 5;
     public static ArrayList<BroadcastMessageInfo> currentBroadcastMessage = new ArrayList<>();
     public static BloodMain bloodMain = new BloodMain();
@@ -189,16 +189,15 @@ public class NoellesrolesClient implements ClientModInitializer {
             return;
         }
 
-        List<UUID> candidates = new ArrayList<>(ClientSkinCache.PLAYER_ENTRIES_CACHE.keySet());
-        if (candidates.isEmpty()) {
-            JEB_SHUFFLED_PLAYER_ENTRIES_CACHE.clear();
-            return;
-        }
-
+        List<UUID> candidates = null;
         Set<UUID> activeJebPlayers = new HashSet<>();
         for (var player : localPlayer.level().players()) {
             if (!worldModifiers.isModifier(player, SEModifiers.JEB_)) {
                 continue;
+            }
+            if (candidates == null) {
+                candidates = new ArrayList<>(ClientSkinCache.PLAYER_ENTRIES_CACHE.keySet());
+                if (candidates.isEmpty()) break;
             }
             UUID playerId = player.getUUID();
             activeJebPlayers.add(playerId);
@@ -1484,6 +1483,10 @@ public class NoellesrolesClient implements ClientModInitializer {
         // DISCONNECT 可能在 Netty IO 线程触发，切回主线程清理渲染/界面共用状态
         ClientPlayConnectionEvents.DISCONNECT.register((handler, client) -> client.execute(() -> {
             // 加入游戏清空信息
+            JEB_SHUFFLED_PLAYER_ENTRIES_CACHE.clear();
+            SHUFFLED_PLAYER_ENTRIES_CACHE.clear();
+            jebShuffleTime = JEB_SHUFFLE_INTERVAL_TICKS;
+            insanityTime = 0;
             currentBroadcastMessage.clear();
             ClientVoteCache.clear();
             RoleManageConfigUI.RoleEnableStatus.clear();
@@ -1635,7 +1638,7 @@ public class NoellesrolesClient implements ClientModInitializer {
 
             // jeb_ modifier: refresh only jeb_ players' skin targets every 5 seconds.
             jebShuffleTime++;
-            if (jebShuffleTime >= JEB_SHUFFLE_INTERVAL_TICKS || JEB_SHUFFLED_PLAYER_ENTRIES_CACHE.isEmpty()) {
+            if (jebShuffleTime >= JEB_SHUFFLE_INTERVAL_TICKS) {
                 jebShuffleTime = 0;
                 refreshJebShuffledCache(client.player);
             }
@@ -1716,20 +1719,22 @@ public class NoellesrolesClient implements ClientModInitializer {
                 foolMeetingPauseHandled = false;
             }
 
-            if (!isPlayerInAdventureMode(client.player))
-                return;
-            insanityTime++;
-            if (insanityTime >= 20 * 6) {
+            boolean adventure = isPlayerInAdventureMode(client.player);
+            if (!adventure || SREClient.moodComponent == null || !SREClient.moodComponent.isLowerThanDepressed()
+                    || !org.agmas.noellesroles.ConfigWorldComponent.KEY.get(client.player.level()).insaneSeesMorphs) {
                 insanityTime = 0;
-                List<UUID> keys = new ArrayList<UUID>(ClientSkinCache.PLAYER_ENTRIES_CACHE.keySet());
-                List<UUID> originalkeys = new ArrayList<UUID>(ClientSkinCache.PLAYER_ENTRIES_CACHE.keySet());
+                if (!SHUFFLED_PLAYER_ENTRIES_CACHE.isEmpty()) SHUFFLED_PLAYER_ENTRIES_CACHE.clear();
+            } else if (insanityTime-- <= 0) {
+                insanityTime = 20 * 6 - 1;
+                List<UUID> keys = new ArrayList<>(ClientSkinCache.PLAYER_ENTRIES_CACHE.keySet());
                 Collections.shuffle(keys);
+                SHUFFLED_PLAYER_ENTRIES_CACHE.clear();
                 int i = 0;
-                for (UUID o : originalkeys) {
-                    SHUFFLED_PLAYER_ENTRIES_CACHE.put(o, keys.get(i));
-                    i++;
+                for (UUID id : ClientSkinCache.PLAYER_ENTRIES_CACHE.keySet()) {
+                    SHUFFLED_PLAYER_ENTRIES_CACHE.put(id, keys.get(i++));
                 }
             }
+            if (!adventure) return;
 
             handleStalkerContinuousInput(client);
 

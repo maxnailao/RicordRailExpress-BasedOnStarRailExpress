@@ -119,29 +119,29 @@ public class CustomModifierScreen extends CustomEditorScreen {
             }
             return;
         }
-        CustomModifierConfig config = CustomModifierConfig.getInstance();
+        CustomModifierConfig config = CustomModifierConfig.loadPreferWorldPath(minecraft.getSingleplayerServer());
         if (!originalEnglishId.isBlank()) {
             config.removeModifier(originalEnglishId);
         }
         config.removeModifier(data.englishId);
         config.addModifier(data);
-        config.savePreferWorldPath(minecraft.getSingleplayerServer());
-
-        try {
-            config.saveToDefaultPath();
-            CustomModifierLoader.reloadClient();
-        } catch (Exception ignored) {
-        }
         var server = minecraft.getSingleplayerServer();
-        if (server != null) {
-            server.execute(() -> {
-                try {
-                    // 走重载命令的路径：除了重建服务端索引，还会给在线客户端重新握手
-                    CustomModifierReloadCommand.reload(server);
-                } catch (Exception ignored) {
-                }
-            });
+        if (!config.savePreferWorldPath(server)) {
+            minecraft.gui.getChat().addMessage(Component.translatable("sre.custom_content.save_failed"));
+            return;
         }
+        if (server == null) {
+            minecraft.gui.getChat().addMessage(Component.translatable("sre.custom_content.saved_local"));
+            onClose();
+            return;
+        }
+        server.execute(() -> {
+            try {
+                // 走重载命令的路径：除了重建服务端索引，还会给在线客户端重新握手
+                CustomModifierReloadCommand.reload(server);
+            } catch (Exception ignored) {
+            }
+        });
         if (minecraft.player != null) {
             minecraft.player.displayClientMessage(
                     Component.translatable(PREFIX + ".saved", data.englishId), false);
@@ -151,8 +151,6 @@ public class CustomModifierScreen extends CustomEditorScreen {
 
     @Override
     protected void onOpenManage() {
-        CustomModifierConfig config = CustomModifierConfig.getInstance();
-        config.savePreferWorldPath(minecraft.getSingleplayerServer());
         minecraft.setScreen(new CustomModifierManageScreen(() -> new CustomModifierScreen()));
     }
 

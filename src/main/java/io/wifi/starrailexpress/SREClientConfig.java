@@ -196,6 +196,8 @@ public class SREClientConfig implements ConfigData {
     public boolean blockInteractionHint = true; // 准心右侧显示本模组可交互方块的右键提示
 
     public boolean enableSecurityCameraHUD = true; // 启用安全摄像头HUD显示
+    @ConfigEntry.Gui.Tooltip
+    public boolean enableSecurityMonitorFeed = false; // 实时小窗需要额外渲染整个世界
     public boolean welcome_voice = false;
 
     @ConfigEntry.Gui.Excluded

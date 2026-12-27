@@ -43,19 +43,46 @@ import java.util.Map;
  */
 public final class LoopingMirrorClientScene {
     private static final int BLOCK_FLAGS = Block.UPDATE_CLIENTS | Block.UPDATE_KNOWN_SHAPE;
-    private static final int REHASH_INTERVAL = 20;
+    private static final int UPDATE_INTERVAL = 20;
 
     private final ClientLevel level;
     private final LoopingMirrorLoop loop;
     private final Map<BlockPos, BlockState> overwritten = new HashMap<>();
     private final Int2ObjectMap<Entity> copiesA = new Int2ObjectOpenHashMap<>();
     private final Int2ObjectMap<Entity> copiesB = new Int2ObjectOpenHashMap<>();
-    private long sourceHash = Long.MIN_VALUE;
-    private int rehashCountdown = 0;
+    private boolean rebuild = true;
+    private final java.util.Set<BlockPos> changes = new java.util.HashSet<>();
+    private final net.minecraft.world.phys.AABB[] sources;
+
+    void blockChanged(BlockPos pos) {
+        if (rebuild) return;
+        for (int i = 0; i < 2; i++) {
+            if (sources[i].contains(pos.getX() + 0.5, pos.getY() + 0.5, pos.getZ() + 0.5)) {
+                changes.add(pos.immutable());
+                if (changes.size() > 128) rebuild = true;
+                break;
+            }
+        }
+    }
+
+    void chunkChanged(net.minecraft.world.level.ChunkPos chunk) {
+        for (var box : sources) {
+            if (box.maxX > chunk.getMinBlockX() && box.minX <= chunk.getMaxBlockX()
+                    && box.maxZ > chunk.getMinBlockZ() && box.minZ <= chunk.getMaxBlockZ()) {
+                rebuild = true;
+                return;
+            }
+        }
+    }
+
+    private int updateCountdown = 0;
 
     public LoopingMirrorClientScene(ClientLevel level, LoopingMirrorLoop loop) {
         this.level = level;
         this.loop = loop;
+        this.sources = new net.minecraft.world.phys.AABB[] {
+                loop.planeA().interiorBox(loop.copyDepth()), loop.planeB().interiorBox(loop.copyDepth()),
+                loop.planeA().behindBox(loop.copyDepth()), loop.planeB().behindBox(loop.copyDepth()) };
     }
 
     public LoopingMirrorLoop loop() {
@@ -63,12 +90,17 @@ public final class LoopingMirrorClientScene {
     }
 
     public void tick() {
-        if (--rehashCountdown <= 0) {
-            rehashCountdown = REHASH_INTERVAL;
-            long hash = computeSourceHash();
-            if (hash != sourceHash) {
+        if (updateCountdown > 0) updateCountdown--;
+        if (updateCountdown == 0 && (rebuild || !changes.isEmpty())) {
+            updateCountdown = UPDATE_INTERVAL;
+            if (rebuild) {
                 rebuildBlocks();
-                sourceHash = hash;
+                changes.clear();
+                rebuild = false;
+            } else {
+                var pending = java.util.List.copyOf(changes);
+                changes.clear();
+                for (BlockPos pos : pending) updateSource(pos);
             }
         }
         updateEntities(loop.planeA(), loop.planeB(), copiesA);
@@ -99,67 +131,69 @@ public final class LoopingMirrorClientScene {
         for (int k = 1; k <= depth; k++) {
             for (int u = dest.uMin(); u <= dest.uMax(); u++) {
                 for (int v = dest.vMin(); v <= dest.vMax(); v++) {
-                    BlockPos target = dest.behind(k, u, v);
-                    if (!level.hasChunkAt(target)) {
-                        continue;
-                    }
-                    BlockState current = level.getBlockState(target);
-                    if (current.getBlock() instanceof LoopingMirrorBlock) {
-                        continue;
-                    }
-                    Vec3 targetCenter = Vec3.atCenterOf(target);
-                    if (source.n(targetCenter) < 0.0D && source.containsUV(targetCenter, 0.0D)) {
-                        continue;
-                    }
-                    int su = source.mapU(u, dest);
-                    int sv = source.mapV(v, dest);
-                    BlockPos srcPos = source.interior(k, su, sv);
-                    if (!level.hasChunkAt(srcPos)) {
-                        continue;
-                    }
-                    BlockState state = level.getBlockState(srcPos);
-                    if (state.getBlock() instanceof LoopingMirrorBlock) {
-                        continue;
-                    }
-                    overwritten.putIfAbsent(target, current);
-                    if (current != state) {
-                        level.setBlock(target, state, BLOCK_FLAGS, 0);
-                    }
+                    copyOne(source, dest, k, u, v);
                 }
             }
         }
     }
 
+    private void copyOne(LoopingMirrorPlane source, LoopingMirrorPlane dest, int k, int u, int v) {
+        BlockPos target = dest.behind(k, u, v);
+        if (!level.hasChunkAt(target)) {
+            return;
+        }
+        BlockState current = level.getBlockState(target);
+        if (current.getBlock() instanceof LoopingMirrorBlock) {
+            return;
+        }
+        Vec3 targetCenter = Vec3.atCenterOf(target);
+        if (source.n(targetCenter) < 0.0D && source.containsUV(targetCenter, 0.0D)) {
+            return;
+        }
+        int su = source.mapU(u, dest);
+        int sv = source.mapV(v, dest);
+        BlockPos srcPos = source.interior(k, su, sv);
+        if (!level.hasChunkAt(srcPos)) {
+            return;
+        }
+        BlockState state = level.getBlockState(srcPos);
+        if (state.getBlock() instanceof LoopingMirrorBlock) {
+            BlockState original = overwritten.remove(target);
+            if (original != null && current != original) level.setBlock(target, original, BLOCK_FLAGS, 0);
+            return;
+        }
+        overwritten.putIfAbsent(target, current);
+        if (current != state) {
+            level.setBlock(target, state, BLOCK_FLAGS, 0);
+        }
+    }
+
     private void restoreBlocks() {
         for (Map.Entry<BlockPos, BlockState> entry : overwritten.entrySet()) {
-            if (level.hasChunkAt(entry.getKey())) {
+            if (level.hasChunkAt(entry.getKey()) && level.getBlockState(entry.getKey()) != entry.getValue()) {
                 level.setBlock(entry.getKey(), entry.getValue(), BLOCK_FLAGS, 0);
             }
         }
         overwritten.clear();
     }
 
-    private long computeSourceHash() {
-        long hash = 1125899906842597L;
-        hash = hashSide(hash, loop.planeA());
-        hash = hashSide(hash, loop.planeB());
-        return hash;
+    private void updateSource(BlockPos pos) {
+        Vec3 center = Vec3.atCenterOf(pos);
+        if (sources[0].contains(center)) copyChanged(loop.planeA(), loop.planeB(), pos, center);
+        if (sources[1].contains(center)) copyChanged(loop.planeB(), loop.planeA(), pos, center);
     }
 
-    private long hashSide(long hash, LoopingMirrorPlane plane) {
-        int depth = loop.copyDepth();
-        for (int k = 1; k <= depth; k++) {
-            for (int u = plane.uMin(); u <= plane.uMax(); u++) {
-                for (int v = plane.vMin(); v <= plane.vMax(); v++) {
-                    BlockPos source = plane.interior(k, u, v);
-                    int id = level.hasChunkAt(source)
-                            ? System.identityHashCode(level.getBlockState(source))
-                            : 0;
-                    hash = hash * 31L + id;
-                }
+    // 两个镜面可能尺寸不同，一个源方块可能对应零个或多个目标。
+    private void copyChanged(LoopingMirrorPlane source, LoopingMirrorPlane dest, BlockPos pos, Vec3 center) {
+        int k = Math.abs(source.axis().choose(pos.getX(), pos.getY(), pos.getZ()) - source.inwardLayer());
+        int su = (int) Math.floor(source.uCoord(center));
+        int sv = (int) Math.floor(source.vCoord(center));
+        for (int u = dest.uMin(); u <= dest.uMax(); u++) {
+            if (source.mapU(u, dest) != su) continue;
+            for (int v = dest.vMin(); v <= dest.vMax(); v++) {
+                if (source.mapV(v, dest) == sv) copyOne(source, dest, k, u, v);
             }
         }
-        return hash;
     }
 
     private void updateEntities(LoopingMirrorPlane source, LoopingMirrorPlane dest, Int2ObjectMap<Entity> copies) {

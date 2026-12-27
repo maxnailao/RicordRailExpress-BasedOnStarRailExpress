@@ -186,6 +186,10 @@ public final class ClientOptionsScreen extends Screen {
                 () -> cfg.showDisguiseHud, v -> cfg.showDisguiseHud = v));
         hud.add(OptionRow.toggle("启用安全摄像头 HUD", "查看监控时叠加车站监控边框与状态信息",
                 () -> cfg.enableSecurityCameraHUD, v -> cfg.enableSecurityCameraHUD = v));
+        String feedKey = "text.autoconfig.starrailexpress-client.option.enableSecurityMonitorFeed";
+        hud.add(OptionRow.toggle(Component.translatable(feedKey).getString(),
+                Component.translatable(feedKey + ".@Tooltip").getString(),
+                () -> cfg.enableSecurityMonitorFeed, v -> cfg.enableSecurityMonitorFeed = v));
         hud.add(OptionRow.toggle("增强聊天栏渲染", "优化局内多频道聊天消息的层次与可读性",
                 () -> cfg.enhancedChatHud, v -> cfg.enhancedChatHud = v));
         hud.add(OptionRow.toggle("快捷栏上方显示冷却时间", "在物品槽上方以文字/进度提示技能或武器冷却",

@@ -24,7 +24,7 @@ public final class AssassinRole extends NormalRole {
 
     @Override
     public List<ShopEntry> getShopEntries() {
-        return List.of(new ShopEntry(ModItems.THROWING_KNIFE.getDefaultInstance(), 65, ShopEntry.Type.WEAPON));
+        return List.of(new ShopEntry(ModItems.THROWING_KNIFE.getDefaultInstance(), 100, ShopEntry.Type.WEAPON));
     }
 
     @Override

@@ -23,6 +23,11 @@ import org.slf4j.LoggerFactory;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.nio.file.StandardCopyOption;
+import java.nio.file.AtomicMoveNotSupportedException;
+import java.util.concurrent.CompletableFuture;
+import io.wifi.starrailexpress.battlepass.BattlePassDataManager;
+import io.wifi.starrailexpress.battlepass.GildedVoucherManager;
 import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.HashMap;
@@ -45,6 +50,14 @@ public class EventManager {
     private Path dataFile;
     private Path imageDir;
     private Path progressFile;
+    private final java.util.Set<String> dirtyPlayers = new java.util.HashSet<>();
+    // 只由串行写入任务访问；每次仅复制有变动的玩家。
+    private final Map<String, Map<String, PackProgress>> savedProgress = new HashMap<>();
+    private boolean progressDirty;
+    private LocalDate lastDay = LocalDate.now();
+    private int dateCountdown;
+    private CompletableFuture<Boolean> pendingWrite;
+    private int retryTicks;
 
     private EventManager() {}
 
@@ -53,7 +66,10 @@ public class EventManager {
         return instance;
     }
 
-    public void init(Path configDir) {
+    public synchronized void init(Path configDir) {
+        flushProgress(true);
+        savedProgress.clear();
+        dirtyPlayers.clear();
         Path base = configDir.resolve("sre_events");
         this.dataFile = base.resolve("events.json");
         this.imageDir = base.resolve("images");
@@ -65,6 +81,7 @@ public class EventManager {
         }
         load();
         loadProgress();
+        dirtyPlayers.addAll(progress.keySet());
         LOGGER.info("[Event] Loaded {} events", entries.size());
     }
 
@@ -104,24 +121,14 @@ public class EventManager {
                 m.keySet().removeIf(k -> k.startsWith(id + "#"));
             }
             save();
-            saveProgress();
+            dirtyPlayers.addAll(progress.keySet());
+            progressDirty = true;
             broadcastAll(server);
         }
         return removed;
     }
 
     // ── 击杀条件与进度 ──
-
-    /** 当前日期是否在活动起止窗口内（起止空则不限制；解析失败视为期内） */
-    private static boolean inPeriod(EventEntry e) {
-        LocalDate now = LocalDate.now();
-        try {
-            if (!e.startDate().isEmpty() && now.isBefore(LocalDate.parse(e.startDate().trim()))) return false;
-            if (!e.endDate().isEmpty() && now.isAfter(LocalDate.parse(e.endDate().trim()))) return false;
-        } catch (Exception ignored) {
-        }
-        return true;
-    }
 
     /** 任务包进度键：活动id#包下标 */
     public static String packKey(String eventId, int idx) {
@@ -134,10 +141,9 @@ public class EventManager {
         String roleId = currentRoleId(killer);
         String weapon = weaponTypeOf(reason);
         for (EventEntry e : new ArrayList<>(entries)) {
-            if (!inPeriod(e)) continue;
+            if (!e.activeOn(LocalDate.now())) continue;
             List<EventPack> packs = EventPack.parse(e.condition(), e.rewards());
             Map<String, PackProgress> mine = progress.computeIfAbsent(uuid, k -> new HashMap<>());
-            boolean changed = false;
             for (int i = 0; i < packs.size(); i++) {
                 EventPack pack = packs.get(i);
                 List<EventCondition> conds = pack.parsedConditions();
@@ -150,27 +156,23 @@ public class EventManager {
                 PackProgress p = mine.computeIfAbsent(key, k -> PackProgress.ofSize(conds.size()));
                 p.counts = resizeCounts(p.counts, conds.size());
                 if (p.claimed) continue;
+                boolean changed = false;
                 for (int j = 0; j < conds.size(); j++) {
                     EventCondition c = conds.get(j);
                     if (c.countable() && matches(c, roleId, weapon) && p.counts[j] < c.target()) {
                         p.counts[j]++;
+                        changed = true;
+                        dirtyPlayers.add(uuid);
+                        progressDirty = true;
                     }
                 }
-                boolean done = true;
-                for (int j = 0; j < conds.size(); j++) {
-                    EventCondition c = conds.get(j);
-                    if (c.countable() && p.counts[j] < c.target()) { done = false; break; }
+                if (!changed) continue;
+                boolean done = completed(conds, p.counts);
+                if (done && grantRewards(killer, pack.rewards(), p)) {
+                    notifyClaim(killer, "活动「" + e.title() + "」任务" + (i + 1) + "完成，奖励已发放", false);
                 }
-                if (done) {
-                    p.claimed = true;
-                    grantRewards(killer, String.join(";", pack.rewards()));
-                    killer.displayClientMessage(Component.literal("活动「" + e.title()
-                            + "」任务" + (i + 1) + "完成，奖励已发放").withStyle(ChatFormatting.GREEN), false);
-                    changed = true;
-                }
-                sendProgress(killer, key, p.counts, p.claimed, false);
+                sendProgress(killer, key, p.counts, p.claimed, done && !p.claimed);
             }
-            if (changed) saveProgress();
         }
     }
 
@@ -217,40 +219,85 @@ public class EventManager {
         return arr;
     }
 
-    private void grantRewards(ServerPlayer p, String rewards) {
-        if (rewards == null || rewards.isEmpty()) return;
-        for (String raw : rewards.split(";")) {
-            String tok = raw.trim();
-            if (tok.isEmpty()) continue;
-            try {
-                int c = tok.indexOf(':');
-                if (c <= 0) continue; // 旧自由文本不发奖
-                String key = tok.substring(0, c).trim();
-                String val = tok.substring(c + 1).trim();
-                switch (key) {
-                    case "coin" -> PlayerEconomyManager.addCoinNum(p, Integer.parseInt(val));
-                    case "voucher" -> io.wifi.starrailexpress.battlepass.GildedVoucherManager.add(
-                            p, Integer.parseInt(val), "event");
-                    case "pass_xp" -> io.wifi.starrailexpress.battlepass.BattlePassDataManager.addExperience(
-                            p, Integer.parseInt(val), false, "巡游活动");
-                    case "shard" -> CS2InventoryComponent.KEY.get(p).addMythicShards(Integer.parseInt(val));
-                    case "draw" -> PlayerEconomyManager.addLootChance(p, Integer.parseInt(val));
-                    case "skin" -> {
-                        int s = val.indexOf('/');
-                        if (s > 0) {
-                            ItemSkinManager.unlockSkinForItemType(p, val.substring(0, s), val.substring(s + 1));
-                        }
-                    }
-                    default -> {
-                    }
+    private static boolean completed(List<EventCondition> conditions, int[] counts) {
+        if (counts.length != conditions.size()) return false;
+        for (int i = 0; i < counts.length; i++) {
+            EventCondition c = conditions.get(i);
+            if (!c.countable() || counts[i] < c.target()) return false;
+        }
+        return true;
+    }
+
+    private record Reward(String type, int amount, String item, String skin) {
+        static Reward parse(String token) {
+            int colon = token.indexOf(':');
+            if (colon <= 0) throw new IllegalArgumentException(token);
+            String type = token.substring(0, colon).trim();
+            String value = token.substring(colon + 1).trim();
+            if ("skin".equals(type)) {
+                String[] parts = value.split("/", 2);
+                if (parts.length != 2 || !ItemSkinManager.getSkins(parts[0]).containsKey(parts[1])) {
+                    throw new IllegalArgumentException(token);
                 }
-            } catch (Exception ex) {
-                LOGGER.warn("[Event] 发放奖励片段失败: {}", tok, ex);
+                return new Reward(type, 0, parts[0], parts[1]);
             }
+            int amount = Integer.parseInt(value);
+            if (amount <= 0 || !List.of("coin", "draw", "shard", "voucher", "pass_xp").contains(type)) {
+                throw new IllegalArgumentException(token);
+            }
+            return new Reward(type, amount, null, null);
+        }
+
+        boolean grant(ServerPlayer player) {
+            switch (type) {
+                case "coin" -> {
+                    Math.addExact(PlayerEconomyManager.getCoinNum(player), amount);
+                    PlayerEconomyManager.addCoinNum(player, amount);
+                }
+                case "draw" -> {
+                    Math.addExact(PlayerEconomyManager.getLootChance(player), amount);
+                    PlayerEconomyManager.addLootChance(player, amount);
+                }
+                case "shard" -> {
+                    var inventory = CS2InventoryComponent.KEY.get(player);
+                    Math.addExact(inventory.getMythicShards(), amount);
+                    inventory.addMythicShards(amount);
+                }
+                case "voucher" -> { return GildedVoucherManager.add(player, amount, "event"); }
+                case "pass_xp" -> { return BattlePassDataManager.addExperience(player, amount, false, "巡游活动") == amount; }
+                case "skin" -> {
+                    ItemSkinManager.unlockSkinForItemType(player, item, skin);
+                    return PlayerEconomyManager.isSkinUnlockedForItemType(player, item, skin);
+                }
+                default -> { return false; }
+            }
+            return true;
         }
     }
 
-    /** 领取无条件任务包奖励：条件必须为空、奖励非空、每玩家每包仅一次 */
+    private boolean grantRewards(ServerPlayer player, List<String> tokens, PackProgress state) {
+        try {
+            if (tokens.isEmpty()) throw new IllegalArgumentException("Empty rewards");
+            List<Reward> rewards = tokens.stream().map(Reward::parse).toList();
+            while (state.grantedRewards < rewards.size()) {
+                Reward reward = rewards.get(state.grantedRewards);
+                if (!reward.grant(player)) throw new IllegalStateException("Failed reward " + reward.type());
+                state.grantedRewards++;
+                dirtyPlayers.add(player.getUUID().toString());
+                progressDirty = true;
+            }
+            state.claimed = true;
+            dirtyPlayers.add(player.getUUID().toString());
+            progressDirty = true;
+            return true;
+        } catch (RuntimeException ex) {
+            LOGGER.warn("[Event] Reward {} failed for {}: {}", state.grantedRewards, player.getUUID(), ex.toString());
+            player.displayClientMessage(Component.translatable("sre.event.reward_pending").withStyle(ChatFormatting.RED), false);
+            return false;
+        }
+    }
+
+    /** 领取无条件任务包，或重试已完成但尚未全部发放的奖励。 */
     public synchronized void claim(ServerPlayer p, String packKey) {
         int hash = packKey.lastIndexOf('#');
         if (hash < 0) {
@@ -270,19 +317,25 @@ public class EventManager {
             if (t.id().equals(eventId)) { e = t; break; }
         }
         if (e == null) { notifyClaim(p, "领取失败：活动不存在或已结束", true); return; }
-        if (!inPeriod(e)) { notifyClaim(p, "领取失败：当前不在活动期内", true); return; }
+        if (!e.activeOn(LocalDate.now())) { notifyClaim(p, "领取失败：当前不在活动期内", true); return; }
         List<EventPack> packs = EventPack.parse(e.condition(), e.rewards());
         if (idx < 0 || idx >= packs.size()) { notifyClaim(p, "领取失败：任务不存在", true); return; }
         EventPack pack = packs.get(idx);
-        if (!pack.conditions().isEmpty()) { notifyClaim(p, "该任务需完成条件后自动发放", true); return; }
+        packKey = packKey(eventId, idx);
         if (pack.rewards().isEmpty()) { notifyClaim(p, "该任务没有奖励", true); return; }
         String uuid = p.getUUID().toString();
         Map<String, PackProgress> mine = progress.computeIfAbsent(uuid, k -> new HashMap<>());
-        PackProgress pr = mine.computeIfAbsent(packKey, k -> PackProgress.ofSize(0));
+        PackProgress pr = mine.get(packKey);
+        if (!pack.conditions().isEmpty() && (pr == null || !completed(pack.parsedConditions(), pr.counts))) {
+            p.displayClientMessage(Component.translatable("sre.event.incomplete").withStyle(ChatFormatting.RED), false);
+            return;
+        }
+        if (pr == null) {
+            pr = PackProgress.ofSize(0);
+            mine.put(packKey, pr);
+        }
         if (pr.claimed) { notifyClaim(p, "奖励已经领取过了", true); return; }
-        pr.claimed = true;
-        grantRewards(p, String.join(";", pack.rewards()));
-        saveProgress();
+        if (!grantRewards(p, pack.rewards(), pr)) return;
         sendProgress(p, packKey, pr.counts, true, false);
         notifyClaim(p, "活动「" + e.title() + "」奖励已领取", false);
     }
@@ -310,10 +363,11 @@ public class EventManager {
                 }
                 if (!trackable && !manual) continue;
                 if (manual) {
-                    sendProgress(p, key, new int[0], claimed, !claimed);
+                sendProgress(p, key, new int[0], claimed, !claimed && e.activeOn(LocalDate.now()));
                 } else {
                     int[] counts = pr == null ? new int[conds.size()] : resizeCounts(pr.counts, conds.size());
-                    sendProgress(p, key, counts, claimed, false);
+                sendProgress(p, key, counts, claimed, !claimed && !pack.rewards().isEmpty()
+                        && completed(conds, counts) && e.activeOn(LocalDate.now()));
                 }
             }
         }
@@ -360,13 +414,24 @@ public class EventManager {
 
     // ── 同步 ──
 
+    void tick(MinecraftServer server) {
+        flushProgress(false);
+        if (--dateCountdown > 0) return;
+        dateCountdown = 100;
+        LocalDate today = LocalDate.now();
+        if (!today.equals(lastDay)) {
+            lastDay = today;
+            if (!entries.isEmpty()) broadcastAll(server);
+        }
+    }
+
     public void syncToPlayer(ServerPlayer player) {
-        ServerPlayNetworking.send(player, new EventSyncS2CPayload(toJson()));
+        ServerPlayNetworking.send(player, new EventSyncS2CPayload(toJson(true)));
         sendProgresses(player);
     }
 
     public void broadcastAll(MinecraftServer server) {
-        String json = toJson();
+        String json = toJson(true);
         for (ServerPlayer p : server.getPlayerList().getPlayers()) {
             ServerPlayNetworking.send(p, new EventSyncS2CPayload(json));
             sendProgresses(p);
@@ -375,11 +440,13 @@ public class EventManager {
 
     // ── 序列化 ──
 
-    private String toJson() {
+    private String toJson(boolean sync) {
+        String serverDay = sync ? LocalDate.now().toString() : null;
         JsonArray arr = new JsonArray();
         for (EventEntry e : entries) {
             JsonObject o = new JsonObject();
             o.addProperty("id", e.id());
+            if (sync) o.addProperty("serverDay", serverDay);
             o.addProperty("title", e.title());
             o.addProperty("content", e.content());
             o.addProperty("rewards", e.rewards());
@@ -433,7 +500,8 @@ public class EventManager {
                         JsonArray a = v.getAsJsonArray();
                         int cnt = a.size() > 0 ? a.get(0).getAsInt() : 0;
                         boolean claimed = a.size() > 1 && a.get(1).getAsInt() == 1;
-                        m.put(key, new PackProgress(claimed, false, new int[]{cnt}));
+                        String normalized = key.contains("#") ? key : packKey(key, 0);
+                        m.putIfAbsent(normalized, new PackProgress(claimed, false, new int[]{cnt}));
                     } else if (v.isJsonObject()) {
                         JsonObject o = v.getAsJsonObject();
                         boolean claimed = o.has("claimed") && o.get("claimed").getAsBoolean();
@@ -441,7 +509,9 @@ public class EventManager {
                         JsonArray ca = o.has("counts") ? o.getAsJsonArray("counts") : new JsonArray();
                         int[] counts = new int[ca.size()];
                         for (int i = 0; i < ca.size(); i++) counts[i] = ca.get(i).getAsInt();
-                        m.put(key, new PackProgress(claimed, claimable, counts));
+                        PackProgress state = new PackProgress(claimed, claimable, counts);
+                        if (o.has("grantedRewards")) state.grantedRewards = o.get("grantedRewards").getAsInt();
+                        m.put(key, state);
                     }
                 }
                 progress.put(uuid, m);
@@ -451,28 +521,50 @@ public class EventManager {
         }
     }
 
-    private void saveProgress() {
+    /** 每次最多一个后台写入。只有停服才等待未完成的写入。 */
+    synchronized void flushProgress(boolean stopping) {
         if (progressFile == null) return;
-        try {
-            Files.createDirectories(progressFile.getParent());
-            JsonObject root = new JsonObject();
-            for (Map.Entry<String, Map<String, PackProgress>> ue : progress.entrySet()) {
-                JsonObject um = new JsonObject();
-                for (Map.Entry<String, PackProgress> ke : ue.getValue().entrySet()) {
-                    PackProgress p = ke.getValue();
-                    JsonObject po = new JsonObject();
-                    po.addProperty("claimed", p.claimed);
-                    po.addProperty("claimable", p.claimable);
-                    JsonArray ca = new JsonArray();
-                    for (int v : p.counts) ca.add(v);
-                    po.add("counts", ca);
-                    um.add(ke.getKey(), po);
-                }
-                root.add(ue.getKey(), um);
+        if (pendingWrite != null) {
+            if (!stopping && !pendingWrite.isDone()) return;
+            if (!pendingWrite.join()) {
+                progressDirty = true;
+                retryTicks = 100;
             }
-            Files.writeString(progressFile, GSON.toJson(root));
-        } catch (IOException e) {
+            pendingWrite = null;
+        }
+        if (!progressDirty || (!stopping && retryTicks-- > 0)) return;
+        Map<String, Map<String, PackProgress>> snapshot = new HashMap<>();
+        dirtyPlayers.forEach(uuid -> {
+            var packs = progress.get(uuid);
+            Map<String, PackProgress> copy = new HashMap<>();
+            packs.forEach((key, value) -> copy.put(key, value.snapshot()));
+            snapshot.put(uuid, copy);
+        });
+        dirtyPlayers.clear();
+        progressDirty = false;
+        Path file = progressFile;
+        if (stopping) {
+            progressDirty = !writeSnapshot(file, snapshot);
+        } else {
+            pendingWrite = CompletableFuture.supplyAsync(() -> writeSnapshot(file, snapshot), net.minecraft.Util.ioPool());
+        }
+    }
+
+    private boolean writeSnapshot(Path file, Map<String, Map<String, PackProgress>> changes) {
+        savedProgress.putAll(changes);
+        try {
+            Files.createDirectories(file.getParent());
+            Path tmp = file.resolveSibling(file.getFileName() + ".tmp");
+            Files.writeString(tmp, GSON.toJson(savedProgress));
+            try {
+                Files.move(tmp, file, StandardCopyOption.REPLACE_EXISTING, StandardCopyOption.ATOMIC_MOVE);
+            } catch (AtomicMoveNotSupportedException ex) {
+                Files.move(tmp, file, StandardCopyOption.REPLACE_EXISTING);
+            }
+            return true;
+        } catch (Exception e) {
             LOGGER.error("[Event] Failed to save progress", e);
+            return false;
         }
     }
 
@@ -484,7 +576,7 @@ public class EventManager {
         if (dataFile == null) return;
         try {
             Files.createDirectories(dataFile.getParent());
-            Files.writeString(dataFile, toJson());
+            Files.writeString(dataFile, toJson(false));
         } catch (IOException e) {
             LOGGER.error("[Event] Failed to save data", e);
         }

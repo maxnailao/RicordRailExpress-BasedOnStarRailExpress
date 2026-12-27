@@ -63,6 +63,10 @@ public final class ShopPriceSyncServer {
             return;
         }
         ShopPriceTable table = current();
+        if (!table.hash().equals(requestedHash)) {
+            ServerPlayNetworking.send(player, new ShopPriceHandshakeS2CPayload(table.hash()));
+            return;
+        }
         ServerPlayNetworking.send(player, new ShopPriceDataS2CPayload(table.hash(), table.toBytes()));
     }
 }

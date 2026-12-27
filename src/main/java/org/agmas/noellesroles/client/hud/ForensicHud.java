@@ -88,7 +88,8 @@ public class ForensicHud {
             if (cfg == null || !cfg.enableForensicEvidence) {
                 return;
             }
-            if (!cfg.forensicShowWeaponCategory && !cfg.forensicShowCorpseFacing) {
+            if (!cfg.forensicShowWeaponCategory && !cfg.forensicShowCorpseFacing
+                    && !cfg.forensicShowDragMark && !cfg.forensicShowDeathOrder) {
                 return;
             }
 

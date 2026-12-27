@@ -15,61 +15,49 @@
 
 package io.wifi.starrailexpress.client.network;
 
-import io.wifi.starrailexpress.SRE;
 import io.wifi.starrailexpress.customblock.CustomBlockConfig;
 import io.wifi.starrailexpress.customblock.CustomBlockLoader;
 import io.wifi.starrailexpress.synccontent.ContentChannel;
 import net.fabricmc.api.EnvType;
 import net.fabricmc.api.Environment;
-import net.fabricmc.loader.api.FabricLoader;
 
-import java.nio.charset.StandardCharsets;
-import java.nio.file.Files;
-import java.nio.file.Path;
 
 /**
  * 自定义方块客户端网络处理。
  *
  * <p>
- * 只负责「内容拿到之后怎么办」：写一份 config 目录副本（单机 / 编辑器本地读取用）并重载本地索引。
+ * 只负责「内容拿到之后怎么办」：解析并重载本地索引。
  * 传输（握手 / 压缩 / 磁盘缓存）统一由 {@link ContentSyncClient} 负责，这里不再有自己的分块协议。
  */
 @Environment(EnvType.CLIENT)
 public class CustomBlockClientNetwork {
 
     public static void register() {
-        ContentSyncClient.registerChannel(ContentChannel.CUSTOM_BLOCK, CustomBlockClientNetwork::applyJson);
+        ContentSyncClient.registerChannel(ContentChannel.CUSTOM_BLOCK, CustomBlockClientNetwork::prepare);
     }
 
     /** 应用服务端下发的配置内容。 */
-    private static void applyJson(String json) {
-        writeToLocalConfig(json);
-        if (!ContentSyncClient.usesLocalServer()) {
-            CustomBlockLoader.reloadClient();
+    private static Runnable prepare(String json) {
+        var config = ContentSyncClient.parseConfig(json, "blocks", CustomBlockConfig.class, CustomBlockConfig::new);
+        var ids = new java.util.HashSet<String>();
+        for (var data : config.blocks) {
+            data.sanitize();
+            String id = data.id;
+            if (id == null || id.isBlank() || !ids.add(id)) {
+                throw new IllegalArgumentException("Invalid or duplicate block id: " + id);
+            }
         }
-        io.wifi.starrailexpress.client.render.block.CustomBlockAppearance.clearCache();
+        return () -> {
+            if (!ContentSyncClient.usesLocalServer()) CustomBlockLoader.reloadClient(config);
+            io.wifi.starrailexpress.client.render.block.CustomBlockAppearance.clearCache();
+            io.wifi.starrailexpress.client.render.item.CustomBlockItemRenderer.clearCache();
+        };
     }
 
-    private static void writeToLocalConfig(String json) {
-        try {
-            Path configDir = FabricLoader.getInstance().getConfigDir();
-            Files.createDirectories(configDir);
-            Files.writeString(configDir.resolve(CustomBlockConfig.FILE_NAME),
-                    json == null ? "" : json, StandardCharsets.UTF_8);
-        } catch (Exception e) {
-            SRE.LOGGER.warn("[CustomBlock-Client] Failed to write local config copy", e);
-        }
-    }
-
-    /** 断开连接时清理本地索引与副本文件（磁盘缓存保留在 ContentSyncClient 里）。 */
     public static void clearCache() {
         if (!ContentSyncClient.usesLocalServer()) {
             CustomBlockLoader.removeClientCache();
         }
         io.wifi.starrailexpress.client.render.block.CustomBlockAppearance.clearCache();
-        try {
-            Files.deleteIfExists(FabricLoader.getInstance().getConfigDir().resolve(CustomBlockConfig.FILE_NAME));
-        } catch (Exception ignored) {
-        }
     }
 }

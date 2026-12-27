@@ -4817,7 +4817,7 @@
   "hud.noellesroles.kidnapped.escape_cd": "Escaping in:%ss",
   "message.noellesroles.kidnapped.escape_need_lockpick": "Escaping needs a lockpick!",
   "hud.noellesroles.kidnapped.escape_need_lockpick": "Escaping ready: Missing lockpick",
-  "hud.noellesroles.kidnapped.escape_ready": "Escaping...",
+  "hud.noellesroles.kidnapped.escape_ready": "Picking lock... %ss remaining",
   "message.noellesroles.kidnapped.escape_ready_hint": "Time's up! The main hand takes out the lockpick and squats to escape",
   "message.noellesroles.kidnapped.entry": "The rope made a sound in the dark .....",
   "message.noellesroles.kidnapped.neutral_rescue_hint": "You are a neutral role with no teammates: after %s seconds any player can untie you (you can still look around, switch hotbar slots and buy from the shop while tied up)",

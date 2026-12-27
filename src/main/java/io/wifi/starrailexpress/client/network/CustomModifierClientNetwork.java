@@ -15,21 +15,13 @@
 
 package io.wifi.starrailexpress.client.network;
 
-import com.google.gson.Gson;
-import com.google.gson.GsonBuilder;
-import com.google.gson.JsonObject;
-import io.wifi.starrailexpress.SRE;
 import io.wifi.starrailexpress.custommodifier.CustomModifierConfig;
 import io.wifi.starrailexpress.custommodifier.CustomModifierData;
 import io.wifi.starrailexpress.custommodifier.CustomModifierLoader;
 import io.wifi.starrailexpress.synccontent.ContentChannel;
 import net.fabricmc.api.EnvType;
 import net.fabricmc.api.Environment;
-import net.fabricmc.loader.api.FabricLoader;
 
-import java.nio.charset.StandardCharsets;
-import java.nio.file.Files;
-import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
 
@@ -37,56 +29,37 @@ import java.util.List;
  * 自定义修饰符客户端处理。
  *
  * <p>
- * 传输由 {@link ContentSyncClient} 统一负责，这里只做「内容到手之后」的解析、落盘与重载。
+ * 传输由 {@link ContentSyncClient} 统一负责，这里只做「内容到手之后」的解析与重载。
  */
 @Environment(EnvType.CLIENT)
 public class CustomModifierClientNetwork {
 
-    private static final Gson GSON = new GsonBuilder().create();
-
     private static String syncedJson = null;
-    private static final List<CustomModifierData> syncedModifiers = new ArrayList<>();
+    private static List<CustomModifierData> syncedModifiers = new ArrayList<>();
 
     public static void register() {
-        ContentSyncClient.registerChannel(ContentChannel.CUSTOM_MODIFIER, CustomModifierClientNetwork::applyJson);
+        ContentSyncClient.registerChannel(ContentChannel.CUSTOM_MODIFIER, CustomModifierClientNetwork::prepare);
     }
 
     /** 应用服务端下发的完整配置内容。 */
-    private static void applyJson(String fullJson) {
-        syncedJson = fullJson;
-        syncedModifiers.clear();
-        try {
-            JsonObject root = GSON.fromJson(fullJson, JsonObject.class);
-            if (root != null && root.has("modifiers")) {
-                for (var element : root.getAsJsonArray("modifiers")) {
-                    CustomModifierData data = GSON.fromJson(element, CustomModifierData.class);
-                    if (data != null && data.englishId != null) {
-                        syncedModifiers.add(data);
-                    }
-                }
+    private static Runnable prepare(String json) {
+        var config = ContentSyncClient.parseConfig(json, "modifiers", CustomModifierConfig.class, CustomModifierConfig::new);
+        var ids = new java.util.HashSet<String>();
+        for (var data : config.modifiers) {
+            String id = data.englishId;
+            if (id == null || id.isBlank() || !ids.add(id)) {
+                throw new IllegalArgumentException("Invalid or duplicate modifier id: " + id);
             }
-            writeToLocalConfig(fullJson);
-            if (!ContentSyncClient.usesLocalServer()) {
-                CustomModifierLoader.reloadClient();
-            }
+        }
+        return () -> {
+            if (!ContentSyncClient.usesLocalServer()) CustomModifierLoader.reloadClient(config);
             var level = net.minecraft.client.Minecraft.getInstance().level;
             if (level != null) {
                 org.agmas.harpymodloader.component.WorldModifierComponent.KEY.get(level).refreshCustomModifiers();
             }
-        } catch (Exception e) {
-            SRE.LOGGER.error("[CustomModifier-Client] Failed to apply synced content", e);
-        }
-    }
-
-    private static void writeToLocalConfig(String json) {
-        try {
-            Path configDir = FabricLoader.getInstance().getConfigDir();
-            Files.createDirectories(configDir);
-            Files.writeString(configDir.resolve(CustomModifierConfig.FILE_NAME),
-                    json == null ? "" : json, StandardCharsets.UTF_8);
-        } catch (Exception e) {
-            SRE.LOGGER.warn("[CustomModifier-Client] Failed to write local config copy", e);
-        }
+            syncedModifiers = List.copyOf(config.modifiers);
+            syncedJson = json;
+        };
     }
 
     public static String getSyncedJson() {
@@ -110,16 +83,12 @@ public class CustomModifierClientNetwork {
         return syncedJson != null;
     }
 
-    /** 清理缓存（离开服务器时），并删除本地副本（磁盘缓存保留在 ContentSyncClient 里）。 */
+    /** 清理本次连接的内存状态，保留编辑文件和同步缓存。 */
     public static void clearCache() {
         syncedJson = null;
-        syncedModifiers.clear();
+        syncedModifiers = List.of();
         if (!ContentSyncClient.usesLocalServer()) {
             CustomModifierLoader.removeClientCache();
-        }
-        try {
-            Files.deleteIfExists(FabricLoader.getInstance().getConfigDir().resolve(CustomModifierConfig.FILE_NAME));
-        } catch (Exception ignored) {
         }
     }
 }

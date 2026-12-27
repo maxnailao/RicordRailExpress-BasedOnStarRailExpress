@@ -141,6 +141,23 @@ public class SecurityCameraHUD {
         int x = 10; // 左上角
         int y = 10;
 
+        Font font = Minecraft.getInstance().font;
+        String camId;
+        if (reporterMode) {
+            int count = ReporterTerminalClient.targetCount();
+            camId = count > 0 ? (ReporterTerminalClient.targetNumber() + "/" + count) : "-";
+        } else {
+            int id = SecurityCameraClientState.getCurrentCameraId();
+            camId = id >= 0 ? String.valueOf(id + 1) : "UNKNOWN";
+        }
+        String camNumber = "CAM " + camId;
+        String timeString = getCurrentTimeString();
+        if (!SecurityMonitorFeedRenderer.draw(guiGraphics, x + 2, y + 2, feedWidth - 4, feedHeight - 4)) {
+            guiGraphics.drawString(font, camNumber, x, y, 0xFF55FFFF, true);
+            guiGraphics.drawString(font, timeString, x, y + 11, 0xFFAAAAAA, true);
+            return;
+        }
+
         // 绘制摄像头画面区域的边框
         int borderColor = shouldBlink ? 0xFFFF0000 : 0xFF00FF00;
         guiGraphics.fill(x, y, x + feedWidth, y + 2, borderColor); // 顶边框
@@ -148,13 +165,7 @@ public class SecurityCameraHUD {
         guiGraphics.fill(x, y + feedHeight - 2, x + feedWidth, y + feedHeight, borderColor); // 底边框
         guiGraphics.fill(x + feedWidth - 2, y, x + feedWidth, y + feedHeight, borderColor); // 右边框
 
-        if (!SecurityMonitorFeedRenderer.draw(guiGraphics, x + 2, y + 2, feedWidth - 4, feedHeight - 4)) {
-            guiGraphics.fill(x + 2, y + 2, x + feedWidth - 2, y + feedHeight - 2, 0xFF111111);
-        }
-
         // 绘制画面标题
-        Minecraft minecraft = Minecraft.getInstance();
-        Font font = minecraft.font;
         String feedTitle = reporterMode ? "REPORTER FEED" : "SECURITY MONITOR";
         int titleWidth = font.width(feedTitle);
         int titleX = x + (feedWidth - titleWidth) / 2;
@@ -164,17 +175,6 @@ public class SecurityCameraHUD {
                 0xFFFFFFFF, false);
 
         // 绘制摄像头编号 / 目标序号
-        String camId;
-        if (reporterMode) {
-            int count = ReporterTerminalClient.targetCount();
-            camId = count > 0 ? (ReporterTerminalClient.targetNumber() + "/" + count) : "-";
-        } else {
-            camId = "UNKNOWN";
-            if (SecurityCameraClientState.getCurrentCameraId() >= 0) {
-                camId = String.valueOf(SecurityCameraClientState.getCurrentCameraId() + 1);
-            }
-        }
-        String camNumber = "CAM " + camId;
         int numberWidth = font.width(camNumber);
         int numberX = x + (feedWidth - numberWidth) / 2;
         int numberY = y + 20;
@@ -183,7 +183,6 @@ public class SecurityCameraHUD {
                 0xFFFFFFFF, false);
 
         // 绘制时间戳
-        String timeString = getCurrentTimeString();
         int timeWidth = font.width(timeString);
         int timeX = x + (feedWidth - timeWidth) / 2;
         int timeY = y + feedHeight - 15;

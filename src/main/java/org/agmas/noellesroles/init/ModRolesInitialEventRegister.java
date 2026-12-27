@@ -1191,7 +1191,7 @@ public class ModRolesInitialEventRegister {
                             return comp.wither();
                         }).cooldownTicks(munaiyiConfig.munaiyiWitherCooldown * 20).showOnHud(true).build());
 
-        // 点灯人技能注册：隐身，消耗1次效果，最多5次
+        // 秉烛人组件管理可补充的隐身次数，5 是储存上限，不能再限制整局使用次数。
         RoleSkill.register(ModRoles.CANDLE_BEARER, RoleSkill.skill(
                 SRE.id("candlebearer_invisibility"),
                 "skill.noellesroles.candlebearer.invisibility",
@@ -1201,7 +1201,7 @@ public class ModRolesInitialEventRegister {
                     if (comp == null)
                         return false;
                     return comp.useAbility();
-                }).charges(5).build());
+                }).build());
 
         // 破魔师技能注册：沉默50格外非杀手玩家，冷却130秒
         RoleSkill.register(ModRoles.SPELLBREAKER, RoleSkill.skill(

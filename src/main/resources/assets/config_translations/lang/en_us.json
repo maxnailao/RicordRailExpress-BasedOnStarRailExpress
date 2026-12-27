@@ -20,6 +20,8 @@
   "text.autoconfig.starrailexpress-client.option.devTestMode": "Test Mode",
   "text.autoconfig.starrailexpress-client.option.devTestMode.@Tooltip": "Visible in development environments only. When enabled, the game automatically opens the singleplayer world aaaabakacanyuecat on startup.",
   "text.autoconfig.starrailexpress-client.option.enableSecurityCameraHUD": "Enable Security Monitor HUD",
+  "text.autoconfig.starrailexpress-client.option.enableSecurityMonitorFeed": "Monitor and reporter live preview",
+  "text.autoconfig.starrailexpress-client.option.enableSecurityMonitorFeed.@Tooltip": "Rendering a second view can cause stutter. Disabled with shaders or Ultra Performance Mode.",
   "text.autoconfig.starrailexpress-client.option.disableStaminaBarSmoothing": "Disable Stamina Bar Smoothing",
   "text.autoconfig.starrailexpress-client.option.disableScreenShake": "Disable Screen Shake",
   "text.autoconfig.starrailexpress-client.option.enableMovingScenes": "Enable Moving Map Scenes",

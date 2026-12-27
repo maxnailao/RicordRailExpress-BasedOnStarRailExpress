@@ -87,10 +87,8 @@ public class CustomBlockManageScreen extends CustomContentManageScreen<CustomBlo
     }
 
     @Override
-    protected void saveConfig(MinecraftServer server) {
-        if (config != null) {
-            config.savePreferWorldPath(server);
-        }
+    protected boolean saveConfig(MinecraftServer server) {
+        return config != null && config.savePreferWorldPath(server);
     }
 
     @Override

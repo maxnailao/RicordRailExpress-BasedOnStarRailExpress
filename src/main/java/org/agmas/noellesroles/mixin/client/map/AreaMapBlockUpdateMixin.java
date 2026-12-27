@@ -23,6 +23,7 @@ public abstract class AreaMapBlockUpdateMixin {
                                            CallbackInfoReturnable<BlockState> cir) {
         if (level instanceof ClientLevel client && cir.getReturnValue() != null && cir.getReturnValue() != state) {
             AreaMapManager.invalidateColumn(client, pos);
+            org.agmas.noellesroles.client.LoopingMirrorClientScenes.blockChanged(client, pos);
         }
     }
 }

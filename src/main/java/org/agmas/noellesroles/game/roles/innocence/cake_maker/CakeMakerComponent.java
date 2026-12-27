@@ -452,7 +452,7 @@ public final class CakeMakerComponent implements RoleComponent, ServerTickingCom
      * Restores stamina, mood, status bars, and grants Speed I plus infinite stamina. Cooldown: 30 s per player.
      */
     public boolean eat(Entity clickedEntity, ServerPlayer eater) {
-        if (eatCooldowns.getOrDefault(eater.getUUID(), 0) > 0) {
+        if (eater.isSpectator() || eatCooldowns.getOrDefault(eater.getUUID(), 0) > 0) {
             return false;
         }
         // Look up the cake by the interaction entity

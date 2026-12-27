@@ -1,5 +1,8 @@
 package io.wifi.starrailexpress.event;
 
+import java.time.LocalDate;
+import java.time.format.DateTimeParseException;
+
 /**
  * 活动条目。
  *
@@ -16,4 +19,23 @@ package io.wifi.starrailexpress.event;
 public record EventEntry(String id, String title, String content, String rewards, String condition,
                          String startDate, String endDate, boolean featured,
                          String imageId, long createdAt) {
+    public static boolean validPeriod(String start, String end) {
+        return matchesPeriod(start, end, null);
+    }
+
+    public boolean activeOn(LocalDate day) {
+        return matchesPeriod(startDate, endDate, day);
+    }
+
+    private static boolean matchesPeriod(String start, String end, LocalDate day) {
+        try {
+            LocalDate from = start == null || start.isBlank() ? null : LocalDate.parse(start.trim());
+            LocalDate to = end == null || end.isBlank() ? null : LocalDate.parse(end.trim());
+            if (from != null && to != null && !to.isAfter(from)) return false;
+            return day == null || ((from == null || !day.isBefore(from)) && (to == null || !day.isAfter(to)));
+        } catch (DateTimeParseException ex) {
+            return false;
+        }
+    }
+
 }
