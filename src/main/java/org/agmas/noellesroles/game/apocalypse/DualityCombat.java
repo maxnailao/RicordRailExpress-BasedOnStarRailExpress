@@ -74,6 +74,10 @@ public final class DualityCombat {
         }
     }
 
+    public static boolean soulCannotShoot(Player player, ItemStack stack) {
+        return CorruptionTracker.isRealGun(stack) && RoleUtils.getPlayerRole(player) == Knight.SOUL.role();
+    }
+
     static void register() {
         io.wifi.starrailexpress.event.OnRoleSkillUse.BEFORE.register((p, role) -> !silenced(p));
         net.fabricmc.fabric.api.event.player.AttackEntityCallback.EVENT.register((p, level, hand, target, hit) ->
@@ -83,9 +87,8 @@ public final class DualityCombat {
         net.fabricmc.fabric.api.event.player.UseItemCallback.EVENT.register((p, level, hand) -> {
             var stack = p.getItemInHand(hand);
             boolean blocked = silenced(p)
-                    || (disarmed(p) && (CorruptionTracker.isRealGun(stack)
-                            || stack.is(io.wifi.starrailexpress.index.TMMItems.GRENADE)))
-                    || (RoleUtils.getPlayerRole(p) == Knight.SOUL.role() && CorruptionTracker.isRealGun(stack));
+                    || soulCannotShoot(p, stack)
+                    || ((CorruptionTracker.isRealGun(stack) || stack.is(io.wifi.starrailexpress.index.TMMItems.GRENADE)) && disarmed(p));
             return blocked ? net.minecraft.world.InteractionResultHolder.fail(stack)
                     : net.minecraft.world.InteractionResultHolder.pass(stack);
         });
@@ -463,7 +466,8 @@ public final class DualityCombat {
     public static boolean disarmed(Player player) {
         if (!(player instanceof ServerPlayer judge) || !SeventhSealManager.isBuffering(judge.serverLevel())) return false;
         var current = currentRound(judge.serverLevel());
-        return current != null && current.progress(judge).dual.judgeBufferDisarmed
+        var progress = current == null ? null : current.progress.get(judge.getUUID());
+        return progress != null && progress.dual.judgeBufferDisarmed
                 && RoleUtils.getPlayerRole(judge) == Knight.JUDGEMENT.role();
     }
 

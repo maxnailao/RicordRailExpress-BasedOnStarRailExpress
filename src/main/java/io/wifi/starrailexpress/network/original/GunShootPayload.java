@@ -65,7 +65,8 @@ public record GunShootPayload(int target) implements CustomPacketPayload {
             ServerPlayer player = context.player();
             if (!SackGhostActions.allowAttack(player)
                     || org.agmas.noellesroles.game.apocalypse.DualityCombat.silenced(player)
-                    || org.agmas.noellesroles.game.apocalypse.DualityCombat.disarmed(player)) return;
+                    || org.agmas.noellesroles.game.apocalypse.DualityCombat.disarmed(player)
+                    || org.agmas.noellesroles.game.apocalypse.DualityCombat.soulCannotShoot(player, player.getMainHandItem())) return;
             if (io.wifi.starrailexpress.anticheat.ClickAntiCheat.isLocked(player)) {
                 return;
             }
@@ -100,10 +101,6 @@ public record GunShootPayload(int target) implements CustomPacketPayload {
             boolean hasShengxuanSkin = ShengxuanSkinHandler.hasShengxuanSkinEquipped(player, mainHandStack);
             boolean hasJianshouzheSkin = io.wifi.starrailexpress.util.JianshouzheSkinHandler.hasJianshouzheSkinEquipped(player, mainHandStack);
             boolean hasXueyuSkin = io.wifi.starrailexpress.util.XueyujihaiSkinHandler.hasSkinEquipped(player, mainHandStack);
-            io.wifi.starrailexpress.SRE.LOGGER.info("[圣宣] 玩家 {} 射击，持有物品: {}, 圣宣皮肤判定: {}",
-                    player.getName().getString(),
-                    net.minecraft.core.registries.BuiltInRegistries.ITEM.getKey(mainHandStack.getItem()),
-                    hasShengxuanSkin);
             if (!hasShengxuanSkin && !hasJianshouzheSkin && !hasXueyuSkin) {
                 player.level().playSound(null, player.getX(), player.getEyeY(), player.getZ(),
                         TMMSounds.ITEM_REVOLVER_CLICK, SoundSource.PLAYERS, 0.5f,
