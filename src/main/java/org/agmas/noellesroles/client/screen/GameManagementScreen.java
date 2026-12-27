@@ -334,6 +334,19 @@ public class GameManagementScreen extends Screen {
         // ── 分类：管理员后台（发放货币/称号/角色卡，打开交互界面而非发送命令）──
         Category admin = new Category("screen.game_manage.category.admin", 0xFFCC8833);
         admin.section("screen.game_manage.section.admin_panel", 0xFFCC8833)
+                .add(Entry.openScreen(Component.literal("✦ 神话配额与神话商店管理 (GUI)"), 0xFFE84A4A,
+                        parent -> {
+                            var mc = net.minecraft.client.Minecraft.getInstance();
+                            if (mc.player == null || !mc.player.hasPermissions(2)) {
+                                if (mc.player != null) {
+                                    mc.player.displayClientMessage(
+                                            Component.literal("需要管理权限才能进入神话配额配置")
+                                                    .withStyle(ChatFormatting.RED), false);
+                                }
+                                return parent;
+                            }
+                            return new MythicQuotaAdminScreen(parent);
+                        }))
                 .add(Entry.openScreen(Component.literal("概率与池管理 (职业/修饰符/地图)"), 0xFF42D9BA,
                         parent -> io.wifi.starrailexpress.network.prob.ProbabilityScreen.create(parent, 0)))
                 .add(Entry.openScreen("screen.game_manage.btn.admin_panel", 0xFFCC8833,

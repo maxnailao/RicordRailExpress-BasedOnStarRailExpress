@@ -117,6 +117,7 @@ public class SRECommandRegister {
             io.wifi.starrailexpress.customcontent.CustomContentCommands.register(dispatcher, registryAccess);
             io.wifi.starrailexpress.content.command.GiveMusicBoxCommand.register(dispatcher);
             io.wifi.starrailexpress.content.command.GiveCS2BoxCommand.register(dispatcher);
+            io.wifi.starrailexpress.content.command.MythicAdminCommand.register(dispatcher);
             io.wifi.starrailexpress.content.command.GiveCoinCommand.register(dispatcher);
             io.wifi.starrailexpress.content.command.GiveShardCommand.register(dispatcher);
             // 称号管理（管理员发放 / 收回 / 列举）

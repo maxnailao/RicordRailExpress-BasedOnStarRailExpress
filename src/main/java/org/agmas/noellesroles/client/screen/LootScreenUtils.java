@@ -63,16 +63,6 @@ public class LootScreenUtils {
     public static ResourceLocation getCoinResourceLocation() {
         return StarRailExpressID.watheId("textures/font/coin.png");
     }
-    public static void openLootInfoScreen(Minecraft environment) {
-        if (environment != null) {
-            if (environment.screen instanceof LootInfoScreen) {
-                Screen screen = environment.screen;
-                environment.setScreen(screen);
-            }
-            else
-                environment.setScreen(new LootInfoScreen());
-        }
-    }
     public static void renderPixelScaleSkinItem(int x, int y, int pixelSize, GuiGraphics guiGraphics,
                                                 @NotNull ItemStack itemType, String skinName) {
         ItemStack skinItem = itemType.copy();

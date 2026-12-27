@@ -84,6 +84,11 @@ public interface TMMSounds {
     SoundEvent LAOWU5 = registrar.create("cat.laowu5");
     SoundEvent LAOWU6 = registrar.create("cat.laowu6");
 
+    // 老吴围巾专属音效（受击随机哈气 + 死亡/击杀私播老吴）
+    SoundEvent HAT_LAOWU_SCARF_HISS1 = registrar.create("hat.laowu_scarf.hiss1");
+    SoundEvent HAT_LAOWU_SCARF_HISS2 = registrar.create("hat.laowu_scarf.hiss2");
+    SoundEvent HAT_LAOWU_SCARF_HURT = registrar.create("hat.laowu_scarf.hurt");
+
     // 职业专属音效
     /** Dream 开启疯狂模式（巨幕面具狂暴）的专属音效，音源 {@code sounds/role/dream.ogg}。 */
     SoundEvent ROLE_DREAM_PSYCHO = registrar.create("role.dream.psycho");

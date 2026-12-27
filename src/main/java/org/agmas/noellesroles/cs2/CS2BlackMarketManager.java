@@ -219,6 +219,7 @@ public class CS2BlackMarketManager {
 
         // 验证物品所有权
         if ("box".equals(itemType)) {
+            if (!org.agmas.noellesroles.cs2.crate.CrateRegistry.isValidBoxId(itemId)) return false;
             if (inv.getBoxCount(itemId) <= 0) return false;
             inv.removeBox(itemId, 1);
         } else if ("skin".equals(itemType)) {
@@ -415,9 +416,23 @@ public class CS2BlackMarketManager {
                 BlackMarketData data = GSON.fromJson(json, BlackMarketData.class);
                 if (data != null) {
                     listings.clear();
-                    if (data.listings != null) listings.addAll(data.listings);
+                    boolean purged = false;
+                    if (data.listings != null) {
+                        for (MarketListing ml : data.listings) {
+                            if (ml != null && "box".equals(ml.itemType)
+                                    && !org.agmas.noellesroles.cs2.crate.CrateRegistry.isValidBoxId(ml.itemId)) {
+                                purged = true;
+                                continue;
+                            }
+                            if (ml != null) listings.add(ml);
+                        }
+                    }
                     pendingCoins.clear();
                     if (data.pendingCoins != null) pendingCoins.putAll(data.pendingCoins);
+                    if (purged) {
+                        save();
+                        Noellesroles.LOGGER.info("[CS2Market] Purged legacy crate listings during load");
+                    }
                     Noellesroles.LOGGER.info("[CS2Market] Loaded {} listings, {} pending",
                             listings.size(), pendingCoins.size());
                     return;

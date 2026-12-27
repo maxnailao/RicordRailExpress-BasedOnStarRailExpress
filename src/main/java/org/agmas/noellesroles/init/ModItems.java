@@ -988,6 +988,13 @@ public class ModItems {
             "back_cat_maid", RICORD_ACCESSORIES_GROUP);
 
     /**
+     * 瑞科德背饰 - 猫猫饰品（神话背饰，无获取方式，仅限指令获取：/cheeseoutfit/back/nachoneko_newoutfit）
+     */
+    public static final Item BACK_NACHONEKO_NEWOUTFIT = register(
+            new Item(new Item.Properties().stacksTo(1)),
+            "nachoneko_newoutfit", RICORD_ACCESSORIES_GROUP);
+
+    /**
      * 瑞科德饰品 - 厨师帽（帽子，可在 CS2 仓库穿戴）
      */
     public static final Item RICORD_CHUSHIMAO = register(
@@ -1172,6 +1179,16 @@ public class ModItems {
     public static final Item RICORD_YUHUANG = register(
             new Item(new Item.Properties().stacksTo(1)),
             "ricord_yuhuang", RICORD_ACCESSORIES_GROUP);
+
+    /** 伊雷娜的魔女帽（传说金色帽子） */
+    public static final Item RICORD_ELAINA_WITCH = register(
+            new Item(new Item.Properties().stacksTo(1)),
+            "ricord_elaina_witch", RICORD_ACCESSORIES_GROUP);
+
+    /** 老吴围巾（神话帽子） */
+    public static final Item RICORD_LAOWU_SCARF = register(
+            new Item(new Item.Properties().stacksTo(1)),
+            "ricord_laowu_scarf", RICORD_ACCESSORIES_GROUP);
 
     /**
      * 沙漠之鹰

@@ -4,8 +4,10 @@ import com.llamalad7.mixinextras.injector.wrapoperation.Operation;
 import com.llamalad7.mixinextras.injector.wrapoperation.WrapOperation;
 import com.mojang.blaze3d.vertex.PoseStack;
 import io.wifi.starrailexpress.cca.SREPlayerPsychoComponent;
+import io.wifi.starrailexpress.client.disguise.PlayerModelOverride;
 import net.exmo.sre.planecrash.client.PlaneCrashClientEffects;
 import net.minecraft.client.model.EntityModel;
+import net.minecraft.client.player.AbstractClientPlayer;
 import net.minecraft.client.renderer.MultiBufferSource;
 import net.minecraft.client.renderer.entity.EntityRenderer;
 import net.minecraft.client.renderer.entity.EntityRendererProvider;
@@ -38,6 +40,12 @@ public abstract class LivingEntityRendererMixin<T extends LivingEntity, M extend
             float headYaw,
             float headPitch, Operation<Void> original,
             T livingEntity) {
+        if (livingEntity instanceof AbstractClientPlayer clientPlayer) {
+            PlayerModelOverride override = PlayerModelOverride.resolve(clientPlayer);
+            if (override != null && override.shouldSkipRenderLayer(clientPlayer, instance)) {
+                return;
+            }
+        }
         boolean isPsycho = livingEntity instanceof Player player
                 && (SREPlayerPsychoComponent.KEY.get(player).getPsychoTicks() > 0
                         || io.wifi.starrailexpress.util.PlayerPsychoSync.isBloodhoundFrenzy(player)

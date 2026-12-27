@@ -171,6 +171,8 @@ public final class CS2SkinInfo {
         register("hat/hat_ricord_shibingmao", "士兵帽", "瑞科德饰品：制式士兵帽，帽檐压得很低");
         register("hat/hat_ricord_huangguan", "皇冠", "瑞科德饰品：镶嵌宝石的皇冠，比王冠更沉一些");
         register("hat/hat_ricord_yuhuang", "玉皇大帝头冠", "瑞科德饰品：珠帘垂落的帝王头冠，戴上便是天庭之主");
+        register("hat/hat_ricord_elaina_witch", "伊雷娜的魔女帽", "瑞科德饰品：灰之魔女伊雷娜同款宽檐紫罗兰魔女帽，点缀樱花粉双层缎带与金色星环挂饰");
+        register("hat/hat_ricord_laowu_scarf", "老吴围巾", "受到原版伤害时会哈气，造成击杀时会向击杀者老吴，自己死亡时也会向自己老吴。作者：奶酪");
         // 特殊玩偶帽
         registerHat("justacheese", "cheese");
         registerHat("spbgcp", "spbgcp");
@@ -237,7 +239,9 @@ public final class CS2SkinInfo {
         // BACK（背饰）
         // ═══════════════════════════════════════════════════════════════════
         register("back/back_cat_maid", "猫耳黑白女仆装",
-                "传说背饰（仅限指令获取）：白粉猫耳与黑边蕾丝头饰搭配黑白女仆短裙、白色长袜与黑色玛丽珍鞋，分骨骼随动作自然贴合");
+                "神话背饰：白粉猫耳与黑边蕾丝头饰搭配黑白女仆短裙、白色长袜与黑色玛丽珍鞋，分骨骼随动作自然贴合");
+        register("back/nachoneko_newoutfit", "猫猫饰品",
+                "神话背饰（仅限指令获取 · /cheeseoutfit/back/nachoneko_newoutfit）：银灰白粉动态猫耳、蓝猫豆豆发卡与动态高翘灰白猫尾");
     }
 
     /** 全部已注册皮肤 id（"type/name"），供活动配置选择器循环使用 */
@@ -265,6 +269,11 @@ public final class CS2SkinInfo {
         if (skinId.startsWith("sticker/")) {
             return io.wifi.starrailexpress.content.sticker.StickerCatalog
                     .displayName(skinId.substring("sticker/".length())).getString();
+        }
+        if (skinId.startsWith("musicbox/")) {
+            var mb = io.wifi.starrailexpress.content.musicbox.MusicBoxRegistry
+                    .get(skinId.substring("musicbox/".length()));
+            if (mb != null) return mb.displayName().getString();
         }
         String name = NAMES.get(skinId);
         if (name != null) return name;

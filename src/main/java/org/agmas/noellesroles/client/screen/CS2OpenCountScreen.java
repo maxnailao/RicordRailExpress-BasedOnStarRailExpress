@@ -59,6 +59,7 @@ public class CS2OpenCountScreen extends Screen {
     @Override
     protected void init() {
         super.init();
+        org.agmas.noellesroles.client.crate.CrateShowcaseClient.setLocalInspectingBox(boxId);
         openAnim = 0.0f;
         maxCount = computeMaxCount();
         count = Math.max(1, Math.min(count, Math.max(1, maxCount)));
@@ -192,7 +193,7 @@ public class CS2OpenCountScreen extends Screen {
         g.pose().pushPose();
         g.pose().translate(centerX - 16, py + 37 + floatY, 0);
         g.pose().scale(2.0f, 2.0f, 1.0f);
-        g.renderFakeItem(new ItemStack(Items.CHEST), 0, 0);
+        g.renderFakeItem(org.agmas.noellesroles.cs2.crate.CrateRegistry.boxIconStack(boxId), 0, 0);
         g.pose().popPose();
 
         String name = VintageTrainTicketTheme.clampText(font,
@@ -205,7 +206,8 @@ public class CS2OpenCountScreen extends Screen {
             CS2InventoryComponent inv = CS2InventoryComponent.KEY.get(p);
             String held = "持有箱子 x" + inv.getBoxCount(boxId);
             if (keyName != null && !keyName.isEmpty()) {
-                held += "  ·  钥匙 x" + inv.getKeyCount(keyName);
+                String keyCn = CS2ClientBoxCache.getKeyDisplayName(keyName);
+                held += "  ·  " + keyCn + " x" + inv.getKeyCount(keyName);
             }
             g.drawCenteredString(font, held, centerX, py + 92, VintageTrainTicketTheme.INK_MUTED);
             g.drawCenteredString(font, "可开启上限: " + maxCount + "（1 个触发滚轮动效）",

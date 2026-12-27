@@ -350,6 +350,85 @@ public final class VintageTrainTicketTheme {
     }
 
     /**
+     * 绘制特殊徽章称号大图展示框 + 下方「局内名牌」真实佩戴效果预览。
+     * <p>
+     * 复用 {@link io.wifi.starrailexpress.content.title.SpecialTitle#badge()} 位图字体字形，
+     * 自动保持每枚特殊称号 PNG 的原始纵横比，后续新增特殊称号无需改任何 UI 代码。
+     * </p>
+     */
+    public static void drawSpecialTitleShowcase(
+            GuiGraphics g, Font font, int stageX, int stageY, int stageW, int stageH,
+            io.wifi.starrailexpress.content.title.SpecialTitle special,
+            String playerName, int floatY, float timeSec) {
+        int cx = stageX + stageW / 2;
+        int cy = stageY + stageH / 2;
+        int pw = Math.max(54, stageW - 12);
+        int ph = 32;
+        int px = cx - pw / 2;
+        int py = cy - ph / 2 - 12 + floatY / 2;
+
+        int accent = (special.asTitle().rgb() & 0x00FFFFFF) | 0xFF000000;
+        float pulse = 0.65f + 0.35f * Mth.sin(timeSec * 3.2f);
+
+        // 1. 徽章大图复古展台框
+        g.fill(px - 1, py - 1, px + pw + 1, py + ph + 1, withAlpha(accent, (int) (55 + pulse * 40)));
+        g.fillGradient(px, py, px + pw, py + ph, 0xFF35261A, 0xFF1F160F);
+        drawOutline(g, px, py, pw, ph, BRASS_BRIGHT);
+        drawOutline(g, px + 2, py + 2, pw - 4, ph - 4, withAlpha(accent, 180));
+        drawDiamondLamp(g, px + 7, py + ph / 2, 2, LAMP_AMBER, pulse);
+        drawDiamondLamp(g, px + pw - 8, py + ph / 2, 2, LAMP_AMBER, pulse);
+
+        Component badge = special.badge();
+        int rawW = Math.max(1, font.width(badge));
+        float maxScaleW = (pw - 22.0f) / rawW;
+        float badgeScale = Mth.clamp(Math.min(2.0f, maxScaleW), 0.75f, 2.0f);
+        float drawW = rawW * badgeScale;
+        float drawH = font.lineHeight * badgeScale;
+
+        g.pose().pushPose();
+        g.pose().translate(cx - drawW / 2.0f, py + (ph - drawH) / 2.0f + 1.0f, 0.0f);
+        g.pose().scale(badgeScale, badgeScale, 1.0f);
+        g.drawString(font, badge, 0, 0, 0xFFFFFFFF, false);
+        g.pose().popPose();
+
+        // 2. 下方「局内头顶/聊天名牌」实装佩戴效果预览
+        String safeName = (playerName != null && !playerName.isEmpty()) ? playerName : "乘客";
+        Component namePreview = special.suffix()
+                ? Component.literal(safeName).append(special.spacedBadge())
+                : special.spacedBadge().append(Component.literal(safeName));
+
+        int pillY = py + ph + 10;
+        if (pillY + 18 <= stageY + stageH - 2) {
+            int rawPreviewW = Math.max(1, font.width(namePreview));
+            float pScale = Math.min(1.0f, (stageW - 18.0f) / rawPreviewW);
+            int pillW = Math.min(stageW - 10, Math.round(rawPreviewW * pScale) + 12);
+            int pillH = 16;
+            int pillX = cx - pillW / 2;
+
+            g.fill(pillX, pillY, pillX + pillW, pillY + pillH, 0xB8111116);
+            drawOutline(g, pillX, pillY, pillW, pillH, 0x66CFA75E);
+
+            g.pose().pushPose();
+            g.pose().translate(cx - (rawPreviewW * pScale) / 2.0f,
+                    pillY + (pillH - font.lineHeight * pScale) / 2.0f + 0.5f, 0.0f);
+            g.pose().scale(pScale, pScale, 1.0f);
+            g.drawString(font, namePreview, 0, 0, 0xFFFFFFFF, true);
+            g.pose().popPose();
+
+            if (pillY + pillH + 10 <= stageY + stageH) {
+                g.pose().pushPose();
+                g.pose().scale(0.75f, 0.75f, 1.0f);
+                String hint = "✦ 局内名牌预览 · 特殊徽章";
+                g.drawString(font, hint,
+                        (int) ((cx - font.width(hint) * 0.375f) / 0.75f),
+                        (int) ((pillY + pillH + 3) / 0.75f),
+                        0xCCDFC89D, false);
+                g.pose().popPose();
+            }
+        }
+    }
+
+    /**
      * 360° 鼠标可自由拖拽旋转的 3D 玩家实时预览渲染器。
      * <p>
      * 支持任意角度偏航（yawDeg 0~360° 无上限）与俯仰（pitchDeg -38°~+38°），

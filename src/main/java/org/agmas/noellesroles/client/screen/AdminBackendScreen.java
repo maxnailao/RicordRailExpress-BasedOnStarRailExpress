@@ -351,6 +351,10 @@ public class AdminBackendScreen extends Screen {
                 () -> Component.literal(showAnnList ? "收起 ▴" : "选择公告 ▾"),
                 () -> { showAnnList = !showAnnList; showTargets = false; showSkinList = false; showTitleList = false; annListScroll = 0; },
                 () -> true, BLUE));
+        buttons.add(new UiButton(cx + 290, y - 3, 114, 16,
+                () -> Component.literal("✦ 神话配额与商店"),
+                () -> this.minecraft.setScreen(new MythicQuotaAdminScreen(this)),
+                () -> true, RED));
         annDropX = cx;
         annDropY = y + 16;
         y += 24;

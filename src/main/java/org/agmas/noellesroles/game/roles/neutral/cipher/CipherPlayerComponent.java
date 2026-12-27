@@ -21,7 +21,6 @@ import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.phys.Vec3;
 import org.agmas.noellesroles.Noellesroles;
 import org.agmas.noellesroles.packet.*;
-import org.agmas.noellesroles.packet.Loot.*;
 import org.agmas.noellesroles.game.roles.neutral.cipher.CipherPlayerComponent;
 import org.agmas.noellesroles.component.ModComponents;
 import org.agmas.noellesroles.game.c4.C4Detonation;

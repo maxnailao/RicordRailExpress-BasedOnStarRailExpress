@@ -356,7 +356,9 @@ public class CS2CaseOpeningScreen extends Screen {
                     stripY + cardH - 14, VintageTrainTicketTheme.INK_DARK, false);
         }
 
-        // 左右温暖暗角遮罩，聚焦中央指针
+        // 左右温暖暗角遮罩，聚焦中央指针（抬高 Z 轴，确保压在 3D 物品图标之上）
+        g.pose().pushPose();
+        g.pose().translate(0.0f, 0.0f, 220.0f);
         int vigW = Math.min(64, viewportW / 4);
         for (int s = 0; s < vigW; s += 2) {
             float ratio = 1.0f - (s / (float) vigW);
@@ -365,11 +367,15 @@ public class CS2CaseOpeningScreen extends Screen {
             g.fill(viewportX + s, viewportY, viewportX + s + 2, viewportY + viewportH, col);
             g.fill(viewportX + viewportW - s - 2, viewportY, viewportX + viewportW - s, viewportY + viewportH, col);
         }
+        g.pose().popPose();
 
         g.disableScissor();
 
-        // 中央黄铜检票指针（过卡时产生机械摆动）
+        // 中央黄铜检票指针（过卡时产生机械摆动，抬高 Z 轴确保始终位于滚动卡片与 3D 物品前方）
+        g.pose().pushPose();
+        g.pose().translate(0.0f, 0.0f, 230.0f);
         renderBrassPointer(g);
+        g.pose().popPose();
 
         // 视窗外黄铜描边
         VintageTrainTicketTheme.drawOutline(g, viewportX, viewportY, viewportW, viewportH,
@@ -408,6 +414,12 @@ public class CS2CaseOpeningScreen extends Screen {
     }
 
     private void renderRevealCeremony(GuiGraphics g, long nowMs, float timeSec) {
+        // 先冲刷底景滚轮缓冲，再将整个揭晓仪式层抬高到 Z=+320，
+        // 彻底避免底景滚轮中的 3D 物品模型（默认渲染在 Z=150）穿透前景签收凭证弹窗与文字
+        g.flush();
+        g.pose().pushPose();
+        g.pose().translate(0.0f, 0.0f, 320.0f);
+
         float elapsed = (nowMs - doneAtMs) / 1000.0f;
         float overlayAlpha = Mth.clamp(elapsed / 0.35f, 0f, 1f);
         int qColor = VintageTrainTicketTheme.qualityColor(resultQuality);
@@ -500,6 +512,8 @@ public class CS2CaseOpeningScreen extends Screen {
             VintageTrainTicketTheme.drawPostmark(g, font, x + cw - 30, y + 32, 20,
                     stampMain, "EXPRESS", VintageTrainTicketTheme.withAlpha(stampCol, stampAlpha), stampScale);
         }
+
+        g.pose().popPose();
     }
 
     private static void drawRectHalo(GuiGraphics g, int cx, int cy, int r, int color) {

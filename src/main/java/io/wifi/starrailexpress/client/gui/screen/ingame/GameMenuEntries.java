@@ -19,10 +19,7 @@ import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.network.chat.Component;
 import org.agmas.noellesroles.client.screen.GameManagementScreen;
 import org.agmas.noellesroles.client.screen.GuessRoleScreen;
-import org.agmas.noellesroles.client.screen.LootInfoScreen;
 import org.agmas.noellesroles.client.screen.RoleIntroduceScreen;
-import org.agmas.noellesroles.packet.Loot.LootPoolsInfoCheckC2SPacket;
-import org.agmas.noellesroles.utils.lottery.LotteryManager;
 
 import java.util.ArrayList;
 import java.util.function.Consumer;
@@ -66,13 +63,6 @@ public class GameMenuEntries {
         entries.add(new MenuEntry(Component.translatable("screen.limited_inventory.menu.introduction"), (btn) -> {
             var role = SREGameWorldComponent.KEY.get(minecraft.level).getRole(minecraft.player);
             minecraft.setScreen(new RoleIntroduceScreen(parent, role));
-            toggleViewMenu.accept(false);
-        }));
-        // 抽卡页面
-        entries.add(new MenuEntry(Component.translatable("screen.limited_inventory.menu.loot_screen"), (btn) -> {
-            if (LotteryManager.getInstance().getLotteryPools().isEmpty())
-                ClientPlayNetworking.send(new LootPoolsInfoCheckC2SPacket());
-            minecraft.setScreen(new LootInfoScreen(0, 0, 0, parent));
             toggleViewMenu.accept(false);
         }));
         // 职业猜测

@@ -26,6 +26,12 @@ public final class CatMaidOutfitModel {
     private static final float SKIRT_LEFT_OX = 0.265625f, SKIRT_LEFT_OY = -0.046875f, SKIRT_LEFT_OZ = 0.0f;
     private static final float SKIRT_RIGHT_OX = -0.265625f, SKIRT_RIGHT_OY = -0.046875f, SKIRT_RIGHT_OZ = 0.0f;
 
+    // Classic (4px wide) arm adaptation: anchor inner armpit edge (±1.34px = ±0.08375 blocks)
+    // and widen outward by 1.275x so the 3px Slim sleeves wrap 4px Classic arms (+ outer sleeve layer) cleanly.
+    private static final float LEFT_ARM_INNER_ANCHOR_X = -0.08375f;
+    private static final float RIGHT_ARM_INNER_ANCHOR_X = 0.08375f;
+    private static final float CLASSIC_ARM_SCALE_X = 1.275f;
+
     private CatMaidOutfitModel() {}
 
     private static void emitQuads(
@@ -72,8 +78,48 @@ public final class CatMaidOutfitModel {
         poseStack.popPose();
     }
 
+    private static void renderArmBone(
+            PoseStack poseStack,
+            VertexConsumer consumer,
+            int packedLight,
+            int packedOverlay,
+            ModelPart parentBone,
+            float[] quads,
+            boolean slimArms,
+            float innerAnchorX
+    ) {
+        if (quads.length == 0) return;
+        poseStack.pushPose();
+        parentBone.translateAndRotate(poseStack);
+        if (!slimArms) {
+            poseStack.translate(innerAnchorX, 0.0f, 0.0f);
+            poseStack.scale(CLASSIC_ARM_SCALE_X, 1.0f, 1.0f);
+            poseStack.translate(-innerAnchorX, 0.0f, 0.0f);
+        }
+        emitQuads(poseStack, consumer, packedLight, packedOverlay, quads);
+        poseStack.popPose();
+    }
+
     /**
-     * Renders the complete animated 10-bone Cat Maid Outfit:
+     * Renders the complete animated 15-bone Cat Maid Outfit (defaults to Slim/Alex arms).
+     */
+    public static void renderAnimated(
+            PoseStack poseStack,
+            VertexConsumer consumer,
+            int packedLight,
+            int packedOverlay,
+            PlayerModel<?> parent,
+            float limbSwing,
+            float limbSwingAmount,
+            float ageInTicks,
+            float phaseSeed
+    ) {
+        renderAnimated(poseStack, consumer, packedLight, packedOverlay, parent,
+                limbSwing, limbSwingAmount, ageInTicks, phaseSeed, true);
+    }
+
+    /**
+     * Renders the complete animated 15-bone Cat Maid Outfit with automatic Slim (3px) / Classic (4px) arm fitting:
      * - Cat ears sway gently left/right, bounce with movement, and occasionally do an asymmetric cute twitch.
      * - 2-segment curled cat tail sways smoothly left/right with natural phase lag (idle + lively walking wag).
      */
@@ -86,7 +132,8 @@ public final class CatMaidOutfitModel {
             float limbSwing,
             float limbSwingAmount,
             float ageInTicks,
-            float phaseSeed
+            float phaseSeed,
+            boolean slimArms
     ) {
         float timeSec = ageInTicks * 0.05f;
         float move = Mth.clamp(limbSwingAmount, 0.0f, 1.0f);
@@ -242,8 +289,8 @@ public final class CatMaidOutfitModel {
         poseStack.popPose();
 
         // --- 4. Limbs (Sleeves, Cuffs, White Socks & Mary Jane Shoes) ---
-        renderBone(poseStack, consumer, packedLight, packedOverlay, parent.leftArm, LEFT_ARM);
-        renderBone(poseStack, consumer, packedLight, packedOverlay, parent.rightArm, RIGHT_ARM);
+        renderArmBone(poseStack, consumer, packedLight, packedOverlay, parent.leftArm, LEFT_ARM, slimArms, LEFT_ARM_INNER_ANCHOR_X);
+        renderArmBone(poseStack, consumer, packedLight, packedOverlay, parent.rightArm, RIGHT_ARM, slimArms, RIGHT_ARM_INNER_ANCHOR_X);
         renderBone(poseStack, consumer, packedLight, packedOverlay, parent.leftLeg, LEFT_LEG);
         renderBone(poseStack, consumer, packedLight, packedOverlay, parent.rightLeg, RIGHT_LEG);
     }

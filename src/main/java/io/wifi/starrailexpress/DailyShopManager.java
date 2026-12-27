@@ -47,7 +47,7 @@ public class DailyShopManager {
             "knife/knife_emozhidao_2",
             "revolver/revolver_shengxuan_1", "revolver/revolver_shengxuan_2",
             "revolver/revolver_rsh12", "revolver/revolver_desert_eagle",
-            "back/back_cat_maid");
+            "back/back_cat_maid", "back/nachoneko_newoutfit");
 
     private static final Gson GSON = new GsonBuilder().setPrettyPrinting().create();
 

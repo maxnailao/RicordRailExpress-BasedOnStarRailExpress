@@ -2,6 +2,8 @@ package org.agmas.noellesroles.cs2;
 
 import com.google.gson.*;
 import org.agmas.noellesroles.Noellesroles;
+import org.agmas.noellesroles.cs2.crate.CrateDefinition;
+import org.agmas.noellesroles.cs2.crate.CrateRegistry;
 
 import java.io.IOException;
 import java.nio.file.Files;
@@ -10,8 +12,14 @@ import java.util.*;
 
 /**
  * CS2 商店配置和解析器
+ * <p>
+ * 默认商城仅上架「音乐盒箱子」与「音乐盒钥匙」（售价各 100），
+ * 其余箱子与钥匙暂不放入商城；同时自动清理旧配置中已废弃的箱子/钥匙条目。
+ * </p>
  */
 public class ShopConfig {
+
+    private static final Gson PRETTY_GSON = new GsonBuilder().setPrettyPrinting().create();
 
     /** 商品项 */
     public static class ShopItem {
@@ -36,16 +44,13 @@ public class ShopConfig {
         public int epicSkinPrice = 150;
         public int legendarySkinPrice = 500;
         public int unbelievableSkinPrice = 2000;
-        /** 传承(LEGACY, 品质索引 6)皮肤出售价：最高档，扩展 7 档品质时必须补上，否则落入 default 被贱卖成普通价 */
+        /** 传承(LEGACY, 品质索引 6)皮肤出售价 */
         public int legacySkinPrice = 10000;
         /** 箱子出售价格 {boxId: price} */
-        public Map<String, Integer> boxPrices = new HashMap<>();
-        /** 音乐盒出售价格（统一价格，因为音乐盒没有品质） */
+        public Map<String, Integer> boxPrices = new LinkedHashMap<>();
+        /** 音乐盒出售价格 */
         public int musicBoxSellPrice = 30;
 
-        /**
-         * 根据品质获取皮肤出售价格
-         */
         public int getSkinPriceByQuality(int quality) {
             return switch (quality) {
                 case 0 -> commonSkinPrice;
@@ -60,14 +65,9 @@ public class ShopConfig {
         }
     }
 
-    // ── 单例 ──
-
     private static ShopConfig instance;
 
-    /** 购买商品列表 */
     private final List<ShopItem> shopItems = new ArrayList<>();
-
-    /** 出售价格配置 */
     private final SellPriceConfig sellPriceConfig = new SellPriceConfig();
 
     private ShopConfig() {}
@@ -88,66 +88,30 @@ public class ShopConfig {
     }
 
     /**
-     * 加载商店配置
+     * 加载商店配置；若包含旧版已废弃的箱子/钥匙条目，自动迁移为新版默认配置并落盘。
      */
     public void load(Path configFile) {
         shopItems.clear();
+        resetDefaultSellPrices();
 
         if (!Files.exists(configFile)) {
-            createDefaultConfig(configFile);
+            applyDefaultInMemory();
+            writeCurrentToFile(configFile);
             return;
         }
 
         try {
             String json = Files.readString(configFile);
-            JsonObject root = JsonParser.parseString(json).getAsJsonObject();
-
-            // 解析购买商品
-            if (root.has("shopprice")) {
-                JsonObject shopObj = root.getAsJsonObject("shopprice");
-                for (String key : shopObj.keySet()) {
-                    JsonObject item = shopObj.getAsJsonObject(key);
-                    String name = item.has("name") ? item.get("name").getAsString() : "";
-                    String type = item.has("type") ? item.get("type").getAsString() : "";
-                    String id = item.has("id") ? item.get("id").getAsString() : "";
-                    int price = item.has("price") ? item.get("price").getAsInt() : 0;
-                    if (!type.isEmpty() && !id.isEmpty()) {
-                        shopItems.add(new ShopItem(name, type, id, price));
-                    }
-                }
+            boolean hadLegacyEntries = parseIntoMemory(json);
+            if (hadLegacyEntries || shopItems.isEmpty()) {
+                Noellesroles.LOGGER.info("[CS2Shop] Detected legacy or empty shop config, migrating to canonical music_crate/music_key defaults");
+                applyDefaultShopItemsOnly();
+                writeCurrentToFile(configFile);
             }
-
-            // 解析出售价格
-            if (root.has("sellprice")) {
-                JsonObject sellObj = root.getAsJsonObject("sellprice");
-                if (sellObj.has("common_skinsprice"))
-                    sellPriceConfig.commonSkinPrice = sellObj.get("common_skinsprice").getAsInt();
-                if (sellObj.has("uncommon_skinsprice"))
-                    sellPriceConfig.uncommonSkinPrice = sellObj.get("uncommon_skinsprice").getAsInt();
-                if (sellObj.has("rare_skinsprice"))
-                    sellPriceConfig.rareSkinPrice = sellObj.get("rare_skinsprice").getAsInt();
-                if (sellObj.has("epic_skinsprice"))
-                    sellPriceConfig.epicSkinPrice = sellObj.get("epic_skinsprice").getAsInt();
-                if (sellObj.has("legendary_skinsprice"))
-                    sellPriceConfig.legendarySkinPrice = sellObj.get("legendary_skinsprice").getAsInt();
-                if (sellObj.has("unbelievable_skinsprice"))
-                    sellPriceConfig.unbelievableSkinPrice = sellObj.get("unbelievable_skinsprice").getAsInt();
-                if (sellObj.has("legacy_skinsprice"))
-                    sellPriceConfig.legacySkinPrice = sellObj.get("legacy_skinsprice").getAsInt();
-                if (sellObj.has("box_price")) {
-                    JsonObject boxPrices = sellObj.getAsJsonObject("box_price");
-                    for (String boxId : boxPrices.keySet()) {
-                        sellPriceConfig.boxPrices.put(boxId, boxPrices.get(boxId).getAsInt());
-                    }
-                }
-                if (sellObj.has("musicbox_price"))
-                    sellPriceConfig.musicBoxSellPrice = sellObj.get("musicbox_price").getAsInt();
-            }
-
             Noellesroles.LOGGER.info("[CS2Shop] Loaded {} shop items", shopItems.size());
-
         } catch (Exception e) {
-            Noellesroles.LOGGER.error("[CS2Shop] Failed to load shop config", e);
+            Noellesroles.LOGGER.error("[CS2Shop] Failed to load shop config, applying defaults", e);
+            applyDefaultInMemory();
         }
     }
 
@@ -156,126 +120,138 @@ public class ShopConfig {
      */
     public void loadFromJson(String json) {
         shopItems.clear();
+        resetDefaultSellPrices();
         try {
-            JsonObject root = JsonParser.parseString(json).getAsJsonObject();
-            if (root.has("shopprice")) {
-                JsonObject shopObj = root.getAsJsonObject("shopprice");
-                for (String key : shopObj.keySet()) {
-                    JsonObject item = shopObj.getAsJsonObject(key);
-                    String name = item.has("name") ? item.get("name").getAsString() : "";
-                    String type = item.has("type") ? item.get("type").getAsString() : "";
-                    String id = item.has("id") ? item.get("id").getAsString() : "";
-                    int price = item.has("price") ? item.get("price").getAsInt() : 0;
-                    if (!type.isEmpty() && !id.isEmpty()) {
-                        shopItems.add(new ShopItem(name, type, id, price));
-                    }
-                }
-            }
-            if (root.has("sellprice")) {
-                JsonObject sellObj = root.getAsJsonObject("sellprice");
-                if (sellObj.has("common_skinsprice"))
-                    sellPriceConfig.commonSkinPrice = sellObj.get("common_skinsprice").getAsInt();
-                if (sellObj.has("uncommon_skinsprice"))
-                    sellPriceConfig.uncommonSkinPrice = sellObj.get("uncommon_skinsprice").getAsInt();
-                if (sellObj.has("rare_skinsprice"))
-                    sellPriceConfig.rareSkinPrice = sellObj.get("rare_skinsprice").getAsInt();
-                if (sellObj.has("epic_skinsprice"))
-                    sellPriceConfig.epicSkinPrice = sellObj.get("epic_skinsprice").getAsInt();
-                if (sellObj.has("legendary_skinsprice"))
-                    sellPriceConfig.legendarySkinPrice = sellObj.get("legendary_skinsprice").getAsInt();
-                if (sellObj.has("unbelievable_skinsprice"))
-                    sellPriceConfig.unbelievableSkinPrice = sellObj.get("unbelievable_skinsprice").getAsInt();
-                if (sellObj.has("legacy_skinsprice"))
-                    sellPriceConfig.legacySkinPrice = sellObj.get("legacy_skinsprice").getAsInt();
-                if (sellObj.has("box_price")) {
-                    JsonObject boxPrices = sellObj.getAsJsonObject("box_price");
-                    for (String boxId : boxPrices.keySet()) {
-                        sellPriceConfig.boxPrices.put(boxId, boxPrices.get(boxId).getAsInt());
-                    }
-                }
-                if (sellObj.has("musicbox_price"))
-                    sellPriceConfig.musicBoxSellPrice = sellObj.get("musicbox_price").getAsInt();
-            }
+            parseIntoMemory(json);
         } catch (Exception e) {
             Noellesroles.LOGGER.error("[CS2Shop] Failed to parse shop config from JSON", e);
         }
     }
 
-    private void createDefaultConfig(Path configFile) {
+    /**
+     * 将当前内存中的有效配置序列化为 JSON（供服务端登录同步给客户端）。
+     */
+    public String toJsonString() {
+        JsonObject root = new JsonObject();
+
+        JsonObject shopprice = new JsonObject();
+        int idx = 1;
+        for (ShopItem it : shopItems) {
+            JsonObject obj = new JsonObject();
+            obj.addProperty("name", it.name);
+            obj.addProperty("type", it.type);
+            obj.addProperty("id", it.id);
+            obj.addProperty("price", it.price);
+            shopprice.add(String.valueOf(idx++), obj);
+        }
+        root.add("shopprice", shopprice);
+
+        JsonObject sellprice = new JsonObject();
+        sellprice.addProperty("common_skinsprice", sellPriceConfig.commonSkinPrice);
+        sellprice.addProperty("uncommon_skinsprice", sellPriceConfig.uncommonSkinPrice);
+        sellprice.addProperty("rare_skinsprice", sellPriceConfig.rareSkinPrice);
+        sellprice.addProperty("epic_skinsprice", sellPriceConfig.epicSkinPrice);
+        sellprice.addProperty("legendary_skinsprice", sellPriceConfig.legendarySkinPrice);
+        sellprice.addProperty("unbelievable_skinsprice", sellPriceConfig.unbelievableSkinPrice);
+        sellprice.addProperty("legacy_skinsprice", sellPriceConfig.legacySkinPrice);
+        JsonObject boxPrice = new JsonObject();
+        for (Map.Entry<String, Integer> e : sellPriceConfig.boxPrices.entrySet()) {
+            boxPrice.addProperty(e.getKey(), e.getValue());
+        }
+        sellprice.add("box_price", boxPrice);
+        sellprice.addProperty("musicbox_price", sellPriceConfig.musicBoxSellPrice);
+        root.add("sellprice", sellprice);
+
+        return PRETTY_GSON.toJson(root);
+    }
+
+    private boolean parseIntoMemory(String json) {
+        boolean hadLegacy = false;
+        JsonObject root = JsonParser.parseString(json).getAsJsonObject();
+
+        if (root.has("shopprice") && root.get("shopprice").isJsonObject()) {
+            JsonObject shopObj = root.getAsJsonObject("shopprice");
+            for (String key : shopObj.keySet()) {
+                JsonObject item = shopObj.getAsJsonObject(key);
+                String name = item.has("name") ? item.get("name").getAsString() : "";
+                String type = item.has("type") ? item.get("type").getAsString() : "";
+                String id = item.has("id") ? item.get("id").getAsString() : "";
+                int price = item.has("price") ? item.get("price").getAsInt() : 0;
+                if (type.isEmpty() || id.isEmpty()) continue;
+                if ("box".equals(type) && !CrateRegistry.isValidBoxId(id)) {
+                    hadLegacy = true;
+                    continue;
+                }
+                if ("key".equals(type) && !CrateRegistry.isValidKeyId(id)) {
+                    hadLegacy = true;
+                    continue;
+                }
+                shopItems.add(new ShopItem(name, type, id, price));
+            }
+        }
+
+        if (root.has("sellprice") && root.get("sellprice").isJsonObject()) {
+            JsonObject sellObj = root.getAsJsonObject("sellprice");
+            if (sellObj.has("common_skinsprice"))
+                sellPriceConfig.commonSkinPrice = sellObj.get("common_skinsprice").getAsInt();
+            if (sellObj.has("uncommon_skinsprice"))
+                sellPriceConfig.uncommonSkinPrice = sellObj.get("uncommon_skinsprice").getAsInt();
+            if (sellObj.has("rare_skinsprice"))
+                sellPriceConfig.rareSkinPrice = sellObj.get("rare_skinsprice").getAsInt();
+            if (sellObj.has("epic_skinsprice"))
+                sellPriceConfig.epicSkinPrice = sellObj.get("epic_skinsprice").getAsInt();
+            if (sellObj.has("legendary_skinsprice"))
+                sellPriceConfig.legendarySkinPrice = sellObj.get("legendary_skinsprice").getAsInt();
+            if (sellObj.has("unbelievable_skinsprice"))
+                sellPriceConfig.unbelievableSkinPrice = sellObj.get("unbelievable_skinsprice").getAsInt();
+            if (sellObj.has("legacy_skinsprice"))
+                sellPriceConfig.legacySkinPrice = sellObj.get("legacy_skinsprice").getAsInt();
+            if (sellObj.has("box_price") && sellObj.get("box_price").isJsonObject()) {
+                JsonObject boxPrices = sellObj.getAsJsonObject("box_price");
+                for (String boxId : boxPrices.keySet()) {
+                    if (CrateRegistry.isValidBoxId(boxId)) {
+                        sellPriceConfig.boxPrices.put(boxId, boxPrices.get(boxId).getAsInt());
+                    } else {
+                        hadLegacy = true;
+                    }
+                }
+            }
+            if (sellObj.has("musicbox_price"))
+                sellPriceConfig.musicBoxSellPrice = sellObj.get("musicbox_price").getAsInt();
+        }
+        return hadLegacy;
+    }
+
+    private void resetDefaultSellPrices() {
+        sellPriceConfig.boxPrices.clear();
+        for (CrateDefinition def : CrateRegistry.all()) {
+            sellPriceConfig.boxPrices.put(def.id(), def.defaultSellPrice());
+        }
+    }
+
+    private void applyDefaultShopItemsOnly() {
+        shopItems.clear();
+        for (CrateDefinition def : CrateRegistry.all()) {
+            if (!def.defaultShopPurchasable()) continue;
+            shopItems.add(new ShopItem(def.displayName(), "box", def.id(), def.defaultBoxShopPrice()));
+            shopItems.add(new ShopItem(def.keyDisplayName(), "key", def.keyId(), def.defaultKeyShopPrice()));
+        }
+    }
+
+    private void applyDefaultInMemory() {
+        resetDefaultSellPrices();
+        applyDefaultShopItemsOnly();
+    }
+
+    private void writeCurrentToFile(Path configFile) {
         try {
-            Files.createDirectories(configFile.getParent());
-            JsonObject root = new JsonObject();
-
-            JsonObject shopprice = new JsonObject();
-            JsonObject item1 = new JsonObject();
-            item1.addProperty("name", "武器箱I");
-            item1.addProperty("type", "box");
-            item1.addProperty("id", "weapon_case_1");
-            item1.addProperty("price", 100);
-            shopprice.add("1", item1);
-
-            JsonObject item2 = new JsonObject();
-            item2.addProperty("name", "武器箱钥匙");
-            item2.addProperty("type", "key");
-            item2.addProperty("id", "weapon_key_1");
-            item2.addProperty("price", 50);
-            shopprice.add("2", item2);
-
-            JsonObject item3 = new JsonObject();
-            item3.addProperty("name", "帽子饰品箱");
-            item3.addProperty("type", "box");
-            item3.addProperty("id", "hat_box");
-            item3.addProperty("price", 100);
-            shopprice.add("3", item3);
-
-            JsonObject item4 = new JsonObject();
-            item4.addProperty("name", "帽子饰品箱钥匙");
-            item4.addProperty("type", "key");
-            item4.addProperty("id", "hat_key");
-            item4.addProperty("price", 100);
-            shopprice.add("4", item4);
-
-            // 音乐盒箱及其钥匙。
-            // 注意：这里必须和 CS2_box/music_box.json 的 key_name 对齐（music_key），
-            // 否则开箱会提示"缺钥匙"。早期版本漏了这两项，新服务器就会出现
-            // "有音乐盒箱配置、但商店里买不到也不到钥匙"的情况。
-            JsonObject item5 = new JsonObject();
-            item5.addProperty("name", "音乐盒箱");
-            item5.addProperty("type", "box");
-            item5.addProperty("id", "music_box");
-            item5.addProperty("price", 100);
-            shopprice.add("5", item5);
-
-            JsonObject item6 = new JsonObject();
-            item6.addProperty("name", "音乐盒箱钥匙");
-            item6.addProperty("type", "key");
-            item6.addProperty("id", "music_key");
-            item6.addProperty("price", 50);
-            shopprice.add("6", item6);
-
-            root.add("shopprice", shopprice);
-
-            JsonObject sellprice = new JsonObject();
-            sellprice.addProperty("common_skinsprice", 5);
-            sellprice.addProperty("uncommon_skinsprice", 15);
-            sellprice.addProperty("rare_skinsprice", 50);
-            sellprice.addProperty("epic_skinsprice", 150);
-            sellprice.addProperty("legendary_skinsprice", 500);
-            sellprice.addProperty("unbelievable_skinsprice", 2000);
-            sellprice.addProperty("legacy_skinsprice", 10000);
-            JsonObject boxPrice = new JsonObject();
-            boxPrice.addProperty("weapon_case_1", 20);
-            boxPrice.addProperty("hat_box", 20);
-            boxPrice.addProperty("music_box", 20);
-            sellprice.add("box_price", boxPrice);
-            sellprice.addProperty("musicbox_price", 30);
-            root.add("sellprice", sellprice);
-
-            Gson gson = new GsonBuilder().setPrettyPrinting().create();
-            Files.writeString(configFile, gson.toJson(root));
-            Noellesroles.LOGGER.info("[CS2Shop] Created default shop config: {}", configFile);
+            if (configFile.getParent() != null) {
+                Files.createDirectories(configFile.getParent());
+            }
+            Files.writeString(configFile, toJsonString());
+            Noellesroles.LOGGER.info("[CS2Shop] Wrote shop config: {}", configFile);
         } catch (IOException e) {
-            Noellesroles.LOGGER.error("[CS2Shop] Failed to create default shop config", e);
+            Noellesroles.LOGGER.error("[CS2Shop] Failed to write shop config: {}", configFile, e);
         }
     }
 }

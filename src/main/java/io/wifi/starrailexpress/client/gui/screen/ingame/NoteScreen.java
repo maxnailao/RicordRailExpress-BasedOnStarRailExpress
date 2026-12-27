@@ -9,25 +9,33 @@ import io.wifi.starrailexpress.network.original.NoteEditPayload;
 import net.fabricmc.fabric.api.client.networking.v1.ClientPlayNetworking;
 import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.client.gui.components.Button;
-import net.minecraft.client.gui.font.TextFieldHelper;
+import net.minecraft.client.gui.components.EditBox;
 import net.minecraft.client.gui.screens.Screen;
-import net.minecraft.client.renderer.RenderType;
 import net.minecraft.network.chat.CommonComponents;
 import net.minecraft.network.chat.Component;
 import net.minecraft.util.CommonColors;
 import net.minecraft.world.item.DyeColor;
 import org.jetbrains.annotations.NotNull;
-import org.jetbrains.annotations.Nullable;
 import org.joml.Vector3f;
 import org.lwjgl.glfw.GLFW;
 
 import java.util.Arrays;
 
+/**
+ * 便签编辑界面。
+ * <p>
+ * 4 行输入均由原版 {@link EditBox} 承载（通过 {@code addWidget} 注册并保持焦点），
+ * 使 IMBlocker / IngameIME / ModernUI 及系统中文输入法能够正常解锁并在对应行位置弹出候选窗；
+ * 视觉上仍保留原有的羊皮纸便签居中黑字渲染与单行 90px 宽度限制。
+ */
 public class NoteScreen extends Screen {
-    private final String[] text = new String[]{"", "", "", ""};
-    private int currentRow;
+    private static final int ROW_COUNT = 4;
+    private static final int MAX_LINE_WIDTH = 90;
 
-    private @Nullable TextFieldHelper selectionManager;
+    private final String[] text = new String[]{"", "", "", ""};
+    private final EditBox[] rowBoxes = new EditBox[ROW_COUNT];
+    private int currentRow = 0;
+    private boolean initializedFromComponent = false;
 
     public NoteScreen() {
         super(Component.literal("Edit Note"));
@@ -35,41 +43,117 @@ public class NoteScreen extends Screen {
 
     @Override
     protected void init() {
-        this.addRenderableWidget(Button.builder(Component.translatable("sre.gui.reset"), button -> this.resetEditing()).bounds(this.width / 2 - 100, this.height / 4 + 144, 98, 20).build());
-        this.addRenderableWidget(Button.builder(CommonComponents.GUI_DONE, button -> this.finishEditing()).bounds(this.width / 2 + 2, this.height / 4 + 144, 98, 20).build());
-        if (this.minecraft == null) return;
-        this.selectionManager = new TextFieldHelper(
-                () -> this.text[this.currentRow],
-                this::setCurrentRowMessage,
-                TextFieldHelper.createClipboardGetter(this.minecraft),
-                TextFieldHelper.createClipboardSetter(this.minecraft),
-                string -> this.minecraft.font.width(string) <= 90
-        );
-        if (this.minecraft.player == null) return;
-        SREPlayerNoteComponent component = SREPlayerNoteComponent.KEY.get(this.minecraft.player);
-        System.arraycopy(component.text, 0, this.text, 0, Math.min(component.text.length, this.text.length));
+        if (!this.initializedFromComponent && this.minecraft != null && this.minecraft.player != null) {
+            SREPlayerNoteComponent component = SREPlayerNoteComponent.KEY.get(this.minecraft.player);
+            for (int i = 0; i < ROW_COUNT; i++) {
+                String line = i < component.text.length && component.text[i] != null ? component.text[i] : "";
+                this.text[i] = line;
+            }
+            this.initializedFromComponent = true;
+        }
+
+        int baseX = this.width / 2 - 48;
+        int baseY = 114;
+        for (int row = 0; row < ROW_COUNT; row++) {
+            final int rowIndex = row;
+            EditBox box = new EditBox(this.font, baseX, baseY + row * 10, 96, 10, Component.literal("Note Line " + (row + 1)));
+            box.setBordered(false);
+            box.setMaxLength(64);
+            box.setFilter(s -> this.font.width(s) <= MAX_LINE_WIDTH);
+            box.setValue(this.text[row] != null ? this.text[row] : "");
+            box.moveCursorToEnd(false);
+            box.setResponder(value -> this.setRowMessage(rowIndex, value));
+            this.rowBoxes[row] = box;
+            this.addWidget(box);
+        }
+
+        this.addRenderableWidget(Button.builder(Component.translatable("sre.gui.reset"), button -> this.resetEditing())
+                .bounds(this.width / 2 - 100, this.height / 4 + 144, 98, 20).build());
+        this.addRenderableWidget(Button.builder(CommonComponents.GUI_DONE, button -> this.finishEditing())
+                .bounds(this.width / 2 + 2, this.height / 4 + 144, 98, 20).build());
+
+        this.focusRow(this.currentRow, true);
+        if (this.rowBoxes[this.currentRow] != null) {
+            this.setInitialFocus(this.rowBoxes[this.currentRow]);
+        }
+    }
+
+    private void focusRow(int row, boolean moveCursorToEnd) {
+        this.currentRow = row & 3;
+        for (int i = 0; i < ROW_COUNT; i++) {
+            if (this.rowBoxes[i] != null) {
+                this.rowBoxes[i].setFocused(i == this.currentRow);
+            }
+        }
+        EditBox active = this.rowBoxes[this.currentRow];
+        if (active != null) {
+            this.setFocused(active);
+            if (moveCursorToEnd) {
+                active.moveCursorToEnd(false);
+            }
+        }
+    }
+
+    private EditBox getActiveBox() {
+        return this.rowBoxes[this.currentRow];
+    }
+
+    @Override
+    public boolean mouseClicked(double mouseX, double mouseY, int button) {
+        for (int row = 0; row < ROW_COUNT; row++) {
+            EditBox box = this.rowBoxes[row];
+            if (box != null && box.isMouseOver(mouseX, mouseY)) {
+                this.focusRow(row, false);
+                box.mouseClicked(mouseX, mouseY, button);
+                return true;
+            }
+        }
+        boolean handled = super.mouseClicked(mouseX, mouseY, button);
+        // 点击空白区域时保持当前行 EditBox 焦点，防止 IMBlocker 重新锁住中文输入法
+        if (!handled && this.getActiveBox() != null) {
+            this.focusRow(this.currentRow, false);
+        }
+        return handled;
     }
 
     @Override
     public boolean keyPressed(int keyCode, int scanCode, int modifiers) {
-        if (this.selectionManager == null) return false;
+        if (keyCode == GLFW.GLFW_KEY_ESCAPE) {
+            return super.keyPressed(keyCode, scanCode, modifiers);
+        }
         if (keyCode == GLFW.GLFW_KEY_UP) {
-            this.currentRow = this.currentRow - 1 & 3;
-            this.selectionManager.setCursorToEnd();
+            this.focusRow(this.currentRow - 1, true);
             return true;
         }
-        if (keyCode == GLFW.GLFW_KEY_DOWN || keyCode == GLFW.GLFW_KEY_ENTER || keyCode == GLFW.GLFW_KEY_KP_ENTER) {
-            this.currentRow = this.currentRow + 1 & 3;
-            this.selectionManager.setCursorToEnd();
+        if (keyCode == GLFW.GLFW_KEY_DOWN || keyCode == GLFW.GLFW_KEY_ENTER
+                || keyCode == GLFW.GLFW_KEY_KP_ENTER || keyCode == GLFW.GLFW_KEY_TAB) {
+            this.focusRow(this.currentRow + 1, true);
             return true;
         }
-        return this.selectionManager.keyPressed(keyCode) || super.keyPressed(keyCode, scanCode, modifiers);
+        EditBox active = this.getActiveBox();
+        if (active != null) {
+            if (this.getFocused() != active) {
+                this.focusRow(this.currentRow, false);
+            }
+            if (active.keyPressed(keyCode, scanCode, modifiers)) {
+                return true;
+            }
+        }
+        return super.keyPressed(keyCode, scanCode, modifiers);
     }
 
     @Override
     public boolean charTyped(char chr, int modifiers) {
-        if (this.selectionManager != null) this.selectionManager.charTyped(chr);
-        return true;
+        EditBox active = this.getActiveBox();
+        if (active != null) {
+            if (this.getFocused() != active) {
+                this.focusRow(this.currentRow, false);
+            }
+            if (active.charTyped(chr, modifiers)) {
+                return true;
+            }
+        }
+        return super.charTyped(chr, modifiers);
     }
 
     @Override
@@ -119,7 +203,9 @@ public class NoteScreen extends Screen {
     }
 
     private void renderSignText(@NotNull GuiGraphics context) {
-        if (this.minecraft == null || this.minecraft.player == null || this.selectionManager == null) return;
+        if (this.minecraft == null || this.minecraft.player == null) return;
+        EditBox active = this.getActiveBox();
+        if (active == null) return;
         context.pose().translate(0.0F, 0.0F, 4.0F);
         Vector3f vector3f = this.getTextScale();
         context.pose().scale(vector3f.x(), vector3f.y(), vector3f.z());
@@ -130,50 +216,48 @@ public class NoteScreen extends Screen {
         UiSurface.safeBlitSprite(context, SRE.watheId("gui/note"), 0, 0, 16, 16);
         context.pose().popPose();
         context.pose().translate(0, 45, 0);
-        int i = DyeColor.BLACK.getTextColor();
-        boolean bl = this.minecraft != null && this.minecraft.player != null && this.minecraft.player.tickCount / 6 % 2 == 0;
-        int j = this.selectionManager.getCursorPos();
-        int k = this.selectionManager.getSelectionPos();
-        int l = 4 * 10 / 2;
-        int m = this.currentRow * 10 - l;
-        for (int n = 0; n < this.text.length; n++) {
-            String string = this.text[n];
-            if (string == null) continue;
-            if (this.font.isBidirectional()) string = this.font.bidirectionalShaping(string);
-            int o = -this.font.width(string) / 2;
-            context.drawString(this.font, string, o, n * 10 - l, i, false);
-            if (n != this.currentRow || j < 0 || !bl) continue;
-            int p = this.font.width(string.substring(0, Math.min(j, string.length())));
-            int q = p - this.font.width(string) / 2;
-            if (j >= string.length()) context.drawString(this.font, "_", q, m, i, false);
-        }
-        for (int nx = 0; nx < this.text.length; nx++) {
-            String string = this.text[nx];
-            if (string == null || nx != this.currentRow || j < 0) continue;
-            int o = this.font.width(string.substring(0, Math.min(j, string.length())));
-            int p = o - this.font.width(string) / 2;
-            if (bl && j < string.length()) context.fill(p, m - 1, p + 1, m + 10, CommonColors.BLACK | i);
-            if (k == j) continue;
-            int q = Math.min(j, k);
-            int r = Math.max(j, k);
-            int s = this.font.width(string.substring(0, q)) - this.font.width(string) / 2;
-            int t = this.font.width(string.substring(0, r)) - this.font.width(string) / 2;
-            int u = Math.min(s, t);
-            int v = Math.max(s, t);
-            context.fill(RenderType.guiTextHighlight(), u, m, v, m + 10, CommonColors.BLUE);
+        int textColor = DyeColor.BLACK.getTextColor();
+        boolean blink = this.minecraft.player.tickCount / 6 % 2 == 0;
+        int cursorPos = active.getCursorPosition();
+        int halfHeight = ROW_COUNT * 10 / 2;
+        int activeY = this.currentRow * 10 - halfHeight;
+        for (int row = 0; row < ROW_COUNT; row++) {
+            String line = this.text[row];
+            if (line == null) continue;
+            String display = this.font.isBidirectional() ? this.font.bidirectionalShaping(line) : line;
+            int lineX = -this.font.width(display) / 2;
+            context.drawString(this.font, display, lineX, row * 10 - halfHeight, textColor, false);
+            if (row != this.currentRow || cursorPos < 0 || !blink) continue;
+            int clampedCursor = Math.min(cursorPos, line.length());
+            int cursorOffset = this.font.width(line.substring(0, clampedCursor));
+            int cursorX = cursorOffset - this.font.width(line) / 2;
+            if (clampedCursor >= line.length()) {
+                context.drawString(this.font, "_", cursorX, activeY, textColor, false);
+            } else {
+                context.fill(cursorX, activeY - 1, cursorX + 1, activeY + 10, CommonColors.BLACK | textColor);
+            }
         }
     }
 
-    private void setCurrentRowMessage(String message) {
-        this.text[this.currentRow] = message;
+    private void setRowMessage(int row, String message) {
+        this.text[row] = message != null ? message : "";
+        this.syncNoteComponent();
+    }
+
+    private void syncNoteComponent() {
         if (this.minecraft == null || this.minecraft.player == null) return;
         SREPlayerNoteComponent.KEY.get(this.minecraft.player).setNote(this.text[0], this.text[1], this.text[2], this.text[3]);
     }
 
     private void resetEditing() {
-        if (this.minecraft == null || this.minecraft.player == null) return;
         Arrays.fill(this.text, "");
-        SREPlayerNoteComponent.KEY.get(this.minecraft.player).setNote(this.text[0], this.text[1], this.text[2], this.text[3]);
+        for (int row = 0; row < ROW_COUNT; row++) {
+            if (this.rowBoxes[row] != null) {
+                this.rowBoxes[row].setValue("");
+            }
+        }
+        this.syncNoteComponent();
+        this.focusRow(0, true);
     }
 
     private void finishEditing() {

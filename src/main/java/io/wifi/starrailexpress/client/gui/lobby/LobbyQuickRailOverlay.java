@@ -51,7 +51,6 @@ public final class LobbyQuickRailOverlay {
     private static final WorkflowGroup FLOW_VAULT = new WorkflowGroup("资产流", List.of(
             new RailItem("warehouse", "典藏仓库"),
             new RailItem("shop", "票务商城"),
-            new RailItem("lottery", "午夜抽奖"),
             new RailItem("accessories", "皮肤图鉴")
     ));
 
@@ -146,7 +145,7 @@ public final class LobbyQuickRailOverlay {
     private static WorkflowGroup groupFor(String entryId, boolean isOp) {
         return switch (entryId) {
             case "role_cards", "role_rate_up", "role_introduce", "map_rotation" -> FLOW_PREP;
-            case "warehouse", "shop", "lottery", "accessories" -> FLOW_VAULT;
+            case "warehouse", "shop", "accessories" -> FLOW_VAULT;
             case "battle_pass", "mail", "events", "announcements", "player_stats" -> FLOW_CHRONICLE;
             case "game_management", "role_rotation" -> isOp ? FLOW_CONDUCTOR : FLOW_PREP;
             case "client_options" -> FLOW_CONSOLE;

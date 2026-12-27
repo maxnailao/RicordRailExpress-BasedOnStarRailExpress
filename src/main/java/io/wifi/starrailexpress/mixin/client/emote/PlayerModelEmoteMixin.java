@@ -40,6 +40,12 @@ public abstract class PlayerModelEmoteMixin extends HumanoidModel<LivingEntity> 
         }
         EmoteClientState.Entry entry = EmoteClientState.get(entity.getId());
         if (entry == null) {
+            PlayerModel<?> self = (PlayerModel<?>) (Object) this;
+            if (org.agmas.noellesroles.client.crate.CrateShowcaseClient.applyPlayerPose(entity, self, ageInTicks)) {
+                this.hat.copyFrom(this.head);
+                self.leftSleeve.copyFrom(this.leftArm);
+                self.rightSleeve.copyFrom(this.rightArm);
+            }
             return;
         }
         // ageInTicks - tickCount ≈ partialTick，保证动画平滑

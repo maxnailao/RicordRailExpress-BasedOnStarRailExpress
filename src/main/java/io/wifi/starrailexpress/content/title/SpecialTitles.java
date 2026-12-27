@@ -46,8 +46,32 @@ public final class SpecialTitles {
             "qi_zui", "祇罪", "B01A1A", false,
             SRE.id("textures/title/qi_zui.png"), '\uE790');
 
+    /** 奶酪：冰蓝高光底板 + 三眼彩虹猫 + 经典奶酪徽章，字形 \uE791 */
+    public static final SpecialTitle CHEESE = new SpecialTitle(
+            "cheese", "奶酪", "55FFFF", false,
+            SRE.id("textures/title/cheese.png"), '\uE791');
+
+    /** 华吉亚：暗黑银红刀光框 + 决心红心 + Chara 笑脸徽章，字形 \uE792 */
+    public static final SpecialTitle HUAJIYA = new SpecialTitle(
+            "huajiya", "华吉亚", "DC143C", false,
+            SRE.id("textures/title/huajiya.png"), '\uE792');
+
+    /** 蛋黄派：暖金琥珀边底板 + 鸡蛋图标 + 蛋黄派徽章，字形 \uE793 */
+    public static final SpecialTitle DANHUANGPAI = new SpecialTitle(
+            "danhuangpai", "蛋黄派", "FFC83D", false,
+            SRE.id("textures/title/danhuangpai.png"), '\uE793');
+
+    /** 芙拉瓦：淡粉天蓝边框 + 蓝耳机与蓝花徽章，字形 \uE794 */
+    public static final SpecialTitle FULAWA = new SpecialTitle(
+            "fulawa", "芙拉瓦", "FFB7E2", false,
+            SRE.id("textures/title/fulawa.png"), '\uE794');
+
     static {
         register(QI_ZUI);
+        register(CHEESE);
+        register(HUAJIYA);
+        register(DANHUANGPAI);
+        register(FULAWA);
     }
 
     private SpecialTitles() {
