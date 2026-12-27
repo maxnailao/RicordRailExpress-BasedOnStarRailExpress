@@ -240,8 +240,7 @@ public class MailAdminScreen extends Screen {
         LobbySubscreenRenderer.background(g, logicalWidth, logicalHeight);
         UiSurface.obsidianPanel(g, panelX, panelY, panelW, panelH, SRETheme.GILT, 1.0F);
         LobbySubscreenRenderer.header(g, font, panelX + 1, panelY + 1, panelW - 2,
-                "列车邮政局 · 零代码发件管理",
-                "支持单个/多选离线玩家 · 点击图标选职业卡与全品类奖励");
+                "列车邮政局 · 发件管理", null);
 
         drawBtn(g, panelX + panelW - 92, panelY + 5, 60, 20, "刷新名册", 0xFF7CAEE8, true, mouseX, mouseY, () -> {
             playClick();
@@ -425,7 +424,6 @@ public class MailAdminScreen extends Screen {
                 playClick();
                 recipientSummary = null;
                 selectedPlayers.clear();
-                recipientSummary = null;
                 manualTargets.clear();
             });
         }
@@ -654,9 +652,7 @@ public class MailAdminScreen extends Screen {
             sendMode = MODE_SELECTED;
             recipientSummary = null;
             selectedPlayers.clear();
-            recipientSummary = null;
             manualTargets.clear();
-            recipientSummary = null;
             selectedPlayers.put(snapshot.inspectedUuid(), snapshot.inspectedName());
             activeTab = TAB_COMPOSE;
             rebuildWidgetsForTab();
