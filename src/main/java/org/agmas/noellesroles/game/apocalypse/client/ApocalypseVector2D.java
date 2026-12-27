@@ -174,54 +174,36 @@ final class ApocalypseVector2D implements AutoCloseable {
                 double ang = dir > 0 ? spread : PI - spread;
                 double rootX = x + dir * span * 0.06 * f;
                 double rootY = y + yOff + span * 0.08 * f;
-                double ctrlX = rootX + cos(ang - dir * 0.24) * len * 0.56;
-                double ctrlY = rootY + sin(ang - dir * 0.24) * len * 0.56 - span * 0.10 * (1 - f);
-                double tipX = rootX + cos(ang) * len;
-                double tipY = rootY + sin(ang) * len;
-                double px = rootX, py = rootY, pnx = 0, pny = 0;
-                int segs = 10;
-                int col = layer == 0 ? primary : tipColor;
-                for (int s = 1; s <= segs; s++) {
-                    double t = s / (double) segs;
-                    double u = 1 - t;
-                    double nx = u * u * rootX + 2 * u * t * ctrlX + t * t * tipX;
-                    double ny = u * u * rootY + 2 * u * t * ctrlY + t * t * tipY;
-                    double dx = nx - px, dy = ny - py;
-                    double d = max(0.001, hypot(dx, dy));
-                    double w = len * (0.085 - 0.025 * f) * sin(t * PI);
-                    double ox = -dy / d * w, oy = dx / d * w;
-                    int nearC = fade(core(col), 0.75 * (1 - 0.35 * t));
-                    int edgeC = fade(col, 0.06);
-                    quad(px, py, nx, ny, nx + ox, ny + oy, px + pnx, py + pny, nearC, edgeC);
-                    quad(px, py, nx, ny, nx - ox, ny - oy, px - pnx, py - pny, nearC, edgeC);
-                    segment(px, py, nx, ny, max(0.45, len * 0.011 * (1 - 0.5 * t)), fade(core(col), 0.9 - 0.45 * t));
-                    px = nx;
-                    py = ny;
-                    pnx = ox;
-                    pny = oy;
-                }
+                int color = layer == 0 ? primary : tipColor;
+                broadPlume(rootX,rootY,len,ang,fade(color,.78),-dir);
             }
         }
     }
 
     /** 哥特圣殿彩绘玻璃拱门碑牌。 */
     void archWindow(double cx, double cy, double halfW, double halfH, int rim, int topFill, int bottomFill) {
-        double archY = cy - halfH * 0.42;
-        quad(cx - halfW, archY, cx + halfW, archY, cx + halfW, cy + halfH, cx - halfW, cy + halfH, topFill, bottomFill);
-        int segs = 14;
-        for (int i = 0; i < segs; i++) {
-            double t0 = i / (double) segs, t1 = (i + 1) / (double) segs;
-            double x0 = cx - halfW + 2 * halfW * t0;
-            double x1 = cx - halfW + 2 * halfW * t1;
-            double y0 = archY - (halfH * 0.58) * pow(sin(t0 * PI), 0.72);
-            double y1 = archY - (halfH * 0.58) * pow(sin(t1 * PI), 0.72);
-            quad(cx, archY, cx, archY, x1, y1, x0, y0, topFill, fade(topFill, 0.92));
-            glowSegment(x0, y0, x1, y1, 1.15, rim);
+        double spring = cy - halfH * .35, floor = cy + halfH;
+        int stone = (rim & 0xff000000) | 0x100f20;
+        radialGlow(cx, spring, halfW * 1.95, fade(topFill, .68));
+        quad(cx-halfW,spring,cx+halfW,spring,cx+halfW,floor,cx-halfW,floor,topFill,bottomFill);
+        for (int side = -1; side <= 1; side += 2) {
+            double edge = cx + side * halfW, prevX = edge, prevY = spring;
+            for (int step = 1; step <= 12; step++) {
+                double phase = step / 12., nextX = edge - side * halfW * phase * phase;
+                double nextY = spring - halfH * .65 * phase;
+                quad(cx,spring,cx,spring,prevX,prevY,nextX,nextY,topFill,fade(rim,.29));
+                segment(prevX,prevY,nextX,nextY,4,stone);
+                segment(prevX,prevY-1,nextX,nextY-1,1.65,rim);
+                prevX = nextX;
+                prevY = nextY;
+            }
+            segment(edge,spring,edge,floor,4,stone);
+            segment(edge+side,spring,edge+side,floor,1.65,rim);
         }
-        glowSegment(cx - halfW, archY, cx - halfW, cy + halfH, 1.0, rim);
-        glowSegment(cx + halfW, archY, cx + halfW, cy + halfH, 1.0, rim);
-        glowSegment(cx - halfW, cy + halfH, cx + halfW, cy + halfH, 1.15, rim);
-        segment(cx - halfW + 2.5, archY + 1, cx + halfW - 2.5, archY + 1, 0.55, fade(rim, 0.55));
+        softLightVeil(cx,spring-halfH*.32,cx,floor,halfW*.88,fade(rim,.52),fade(topFill,0));
+        segment(cx-halfW,floor,cx+halfW,floor,3,stone);
+        segment(cx-halfW,floor+1,cx+halfW,floor+1,1.6,rim);
+        diamondStar(cx,cy-halfH,min(7,halfW*.27),min(10,halfW*.44),0,core(rim),rim);
     }
 
     /** 悬垂立体锻铁锁链（带交替锁环与可选电弧高光）。 */
@@ -240,10 +222,13 @@ final class ApocalypseVector2D implements AutoCloseable {
             double halfW = (i % 2 == 0) ? linkSize * 0.36 : linkSize * 0.14;
             double nx = -sa * halfW, ny = ca * halfW;
             double ex = ca * halfL, ey = sa * halfL;
-            segment(mx - ex - nx, my - ey - ny, mx + ex - nx, my + ey - ny, linkSize * 0.16, ironColor);
-            segment(mx - ex + nx, my - ey + ny, mx + ex + nx, my + ey + ny, linkSize * 0.16, ironColor);
-            segment(mx - ex - nx, my - ey - ny, mx - ex + nx, my - ey + ny, linkSize * 0.16, ironColor);
-            segment(mx + ex - nx, my + ey - ny, mx + ex + nx, my + ey + ny, linkSize * 0.16, ironColor);
+            int shadow = (ironColor & 0xff000000) | 0x141322;
+            quad(mx-ex-nx,my-ey-ny,mx+ex-nx,my+ey-ny,mx+ex+nx,my+ey+ny,mx-ex+nx,my-ey+ny,ironColor,shadow);
+            double gauge = max(1,linkSize*.24);
+            segment(mx-ex-nx,my-ey-ny,mx+ex-nx,my+ey-ny,gauge,core(ironColor));
+            segment(mx-ex+nx,my-ey+ny,mx+ex+nx,my+ey+ny,gauge,ironColor);
+            segment(mx-ex-nx,my-ey-ny,mx-ex+nx,my-ey+ny,gauge,ironColor);
+            segment(mx+ex-nx,my+ey-ny,mx+ex+nx,my+ey+ny,gauge,shadow);
             double spark = sin(tm * 18 - phase * 6);
             if (highlight != 0 && spark > 0.65) {
                 glowSegment(ax, ay, bx, by, linkSize * 0.12, fade(highlight, (spark - 0.65) / 0.35));
@@ -293,14 +278,18 @@ final class ApocalypseVector2D implements AutoCloseable {
     }
 
     void sawGear(double x, double y, double r, double turn, int red, int blue) {
-        for (int i=0; i<12; i++) {
-            double t=turn+i*PI/6, tip=t+.38;
-            int c=i%2==0 ? red : blue;
-            glowRing(x,y,r*.79,.8,t,PI/6,8,c);
-            double a=x+r*cos(tip), b=y+r*sin(tip);
-            quad(a,b,a,b,x+r*.72*cos(t+.49),y+r*.72*sin(t+.49),x+r*.72*cos(t),y+r*.72*sin(t),c,fade(c,0));
-            glowSegment(x+r*.79*cos(t),y+r*.79*sin(t),a,b,max(.55,r*.025),c);
-            glowSegment(a,b,x+r*.79*cos(t+.49),y+r*.79*sin(t+.49),.55,c);
+        int iron = (red & 0xff000000) | 0x181322;
+        band(x,y,r*.55,r*.81,0,TAU,60,iron,(blue & 0xff000000) | 0x40374b);
+        for (int tooth = 0; tooth < 12; tooth++) {
+            double start = turn + tooth * PI/6, tip = start + .37;
+            int metal = tooth%2 == 0 ? red : blue;
+            double rootX = x+r*.77*cos(start), rootY = y+r*.77*sin(start);
+            double tipX = x+r*cos(tip), tipY = y+r*sin(tip);
+            double endX = x+r*.78*cos(start+.49), endY = y+r*.78*sin(start+.49);
+            quad(rootX,rootY,endX,endY,tipX,tipY,x+r*.97*cos(tip-.12),y+r*.97*sin(tip-.12),iron,metal);
+            segment(rootX,rootY,tipX,tipY,max(.8,r*.058),metal);
+            segment(tipX,tipY,endX,endY,max(.7,r*.04),core(metal));
+            ring(x,y,r*.61,r*.076,start,PI/6,5,metal);
         }
     }
 
@@ -312,17 +301,141 @@ final class ApocalypseVector2D implements AutoCloseable {
     }
 
     void feather(double x, double y, double size, double angle, int c) {
-        double u=cos(angle)*size, v=sin(angle)*size;
-        for (int i=0; i<12; i++) {
-            double a=i/12., b=(i+1)/12., h=sin(a*PI), k=sin(b*PI);
-            double ax=x+a*u-.11*h*v, ay=y+a*v+.11*h*u, bx=x+b*u-.11*k*v, by=y+b*v+.11*k*u;
-            for (int side=-1; side<=1; side+=2) {
-                double w=side*.17;
-                quad(ax,ay,bx,by,bx-(v*w+.09*u)*k,by+(u*w-.09*v)*k,
-                        ax-(v*w+.09*u)*h,ay+(u*w-.09*v)*h,c,fade(c,.04));
+        broadPlume(x,y,size,angle,c);
+    }
+
+    void broadPlume(double x, double y, double size, double angle, int color) {
+        broadPlume(x,y,size,angle,color,1);
+    }
+
+    private void broadPlume(double x, double y, double size, double angle, int color, int curve) {
+        double alongX = cos(angle)*size, alongY = sin(angle)*size;
+        double prevX = x, prevY = y, prevWidth = 0;
+        for (int step = 1; step <= 14; step++) {
+            double phase = step/14., wave = sin(phase*PI), bend = curve*.19*wave;
+            double nextX = x+phase*alongX-bend*alongY, nextY = y+phase*alongY+bend*alongX;
+            double width = wave*(.29-.13*phase);
+            for (int side = -1; side <= 1; side += 2) {
+                double outer = curve*(side < 0 ? -.83 : 1.18);
+                double dx = -alongY*outer, dy = alongX*outer;
+                double leftX = prevX+dx*prevWidth*.34, leftY = prevY+dy*prevWidth*.34;
+                double rightX = nextX+dx*width*.34, rightY = nextY+dy*width*.34;
+                quad(prevX,prevY,nextX,nextY,rightX,rightY,leftX,leftY,core(color),fade(color,.78));
+                quad(leftX,leftY,rightX,rightY,nextX+dx*width,nextY+dy*width,
+                        prevX+dx*prevWidth,prevY+dy*prevWidth,fade(color,.78),fade(color,0));
             }
-            segment(ax,ay,bx,by,.55,fade(core(c),1-a*.6));
+            prevX = nextX;
+            prevY = nextY;
+            prevWidth = width;
         }
+    }
+
+    void diamondStar(double x, double y, double rx, double ry, double angle, int coreColor, int glowColor) {
+        band(x,y,0,max(rx,ry)*1.7,0,TAU,12,fade(glowColor,.64),fade(glowColor,0));
+        double dx = cos(angle)*rx, dy = sin(angle)*rx, upX = -sin(angle)*ry, upY = cos(angle)*ry;
+        for (int side = -1; side <= 1; side += 2) {
+            for (int end = -1; end <= 1; end += 2) {
+                quad(x,y,x+side*dx,y+side*dy,x+.23*(side*dx+end*upX),y+.23*(side*dy+end*upY),
+                        x+end*upX,y+end*upY,coreColor,glowColor);
+            }
+        }
+    }
+
+    void curvedEnergyArc(double x0, double y0, double cx, double cy, double x1, double y1,
+                         double width, int color, double pulsePhase) {
+        double prevX = x0, prevY = y0, prevAngle = atan2(cy-y0,cx-x0);
+        for (int step = 1; step <= 24; step++) {
+            double phase = step/24., rest = 1-phase;
+            double nextX = rest*rest*x0+2*rest*phase*cx+phase*phase*x1;
+            double nextY = rest*rest*y0+2*rest*phase*cy+phase*phase*y1;
+            double angle = atan2(rest*(cy-y0)+phase*(y1-cy),rest*(cx-x0)+phase*(x1-cx));
+            for (int side = -1; side <= 1; side += 2) {
+                double dx = -sin(angle)*width*side, dy = cos(angle)*width*side;
+                double ox = -sin(prevAngle)*width*side, oy = cos(prevAngle)*width*side;
+                quad(prevX,prevY,nextX,nextY,nextX+dx*.58,nextY+dy*.58,prevX+ox*.58,prevY+oy*.58,core(color),color);
+                quad(prevX+ox*.58,prevY+oy*.58,nextX+dx*.58,nextY+dy*.58,nextX+dx*3,nextY+dy*3,
+                        prevX+ox*3,prevY+oy*3,fade(color,.46),fade(color,0));
+            }
+            prevX = nextX;
+            prevY = nextY;
+            prevAngle = angle;
+        }
+        double phase = pulsePhase-floor(pulsePhase), rest = 1-phase;
+        int light = fade(color,sin(phase*PI));
+        diamondStar(rest*rest*x0+2*rest*phase*cx+phase*phase*x1,rest*rest*y0+2*rest*phase*cy+phase*phase*y1,
+                width*2,width*3.2,0,core(light),light);
+    }
+
+    void orbitalRibbon(double cx, double cy, double radius, double width, double tilt, double roll,
+                       double start, double sweep, int color) {
+        double axisX=cos(roll), axisY=sin(roll), depth=cos(tilt);
+        double lastX=0, lastY=0;
+        for (int step=0;step<=80;step++) {
+            double angle=start+sweep*step/80;
+            double dx=cos(angle)*axisX-sin(angle)*depth*axisY;
+            double dy=cos(angle)*axisY+sin(angle)*depth*axisX;
+            if (step>0) {
+                int light=fade(color,.69+.28*sin(angle));
+                for (int side=-1;side<=1;side+=2) {
+                    double edge=radius+width*side;
+                    quad(cx+lastX*radius,cy+lastY*radius,cx+dx*radius,cy+dy*radius,
+                            cx+dx*edge,cy+dy*edge,cx+lastX*edge,cy+lastY*edge,light,fade(light,0));
+                }
+            }
+            lastX=dx;
+            lastY=dy;
+        }
+    }
+
+    void softLightVeil(double x0, double y0, double x1, double y1, double height, int topColor, int bottomColor) {
+        double scale = height/max(.001,hypot(x1-x0,y1-y0));
+        double dx = (y0-y1)*scale, dy = (x1-x0)*scale;
+        for (int strip = -8; strip < 8; strip++) {
+            double start = strip/8., end = (strip+1)/8.;
+            double first = pow(cos(start*PI/2),2), last = pow(cos(end*PI/2),2);
+            vertex(x0+dx*start*.6,y0+dy*start*.6,fade(topColor,first));
+            vertex(x0+dx*end*.6,y0+dy*end*.6,fade(topColor,last));
+            vertex(x1+dx*end,y1+dy*end,fade(bottomColor,last));
+            vertex(x1+dx*start,y1+dy*start,fade(bottomColor,first));
+        }
+    }
+
+    void beveledPlate(double cx, double cy, double halfW, double halfH, double chamfer,
+                      int rimColor, int topFill, int botFill) {
+        double cut = min(chamfer,min(halfW,halfH)), left = cx-halfW, right = cx+halfW;
+        double top = cy-halfH, bottom = cy+halfH;
+        float blend = (float)(cut/(2*halfH));
+        int upper = net.minecraft.util.FastColor.ARGB32.lerp(blend,topFill,botFill);
+        int lower = net.minecraft.util.FastColor.ARGB32.lerp(blend,botFill,topFill);
+        quad(left+cut,top,right-cut,top,right,top+cut,left,top+cut,topFill,upper);
+        quad(left,top+cut,right,top+cut,right,bottom-cut,left,bottom-cut,upper,lower);
+        quad(left,bottom-cut,right,bottom-cut,right-cut,bottom,left+cut,bottom,lower,botFill);
+        segment(left+cut,top,right-cut,top,1.5,rimColor);
+        segment(left+cut,bottom,right-cut,bottom,1.5,fade(rimColor,.74));
+        for (int side = -1; side <= 1; side += 2) {
+            double edge = cx+side*halfW;
+            segment(edge-side*cut,top,edge,top+cut,2,core(rimColor));
+            segment(edge,top+cut,edge,bottom-cut,1.35,fade(rimColor,.64));
+            segment(edge,bottom-cut,edge-side*cut,bottom,2,rimColor);
+        }
+    }
+
+    void waxSeal(double cx, double cy, double r, double turn, int baseColor, int rimColor, int coreColor) {
+        int shadow = (baseColor & 0xff000000) | 0x160914;
+        disc(cx,cy+r*.17,r*1.1,shadow,fade(shadow,0));
+        double prevX = cx+r*cos(turn), prevY = cy+r*sin(turn);
+        for (int step = 1; step <= 72; step++) {
+            double angle = turn+step*TAU/72, edge = r*(1+.064*sin(12*(angle-turn)));
+            double nextX = cx+edge*cos(angle), nextY = cy+edge*sin(angle);
+            quad(cx,cy,cx,cy,prevX,prevY,nextX,nextY,shadow,baseColor);
+            segment(prevX,prevY,nextX,nextY,r*.108,fade(rimColor,.6-.33*sin(angle+.45)));
+            prevX = nextX;
+            prevY = nextY;
+        }
+        ring(cx,cy,r*.77,r*.16,0,TAU,48,shadow);
+        ring(cx,cy,r*.81,r*.065,0,TAU,48,rimColor);
+        ring(cx,cy,r*.68,r*.07,turn+PI,PI,24,coreColor);
+        diamondStar(cx,cy,r*.45,r*.59,turn,coreColor,rimColor);
     }
 
     void shard(double x, double y, double size, double angle, int c) {

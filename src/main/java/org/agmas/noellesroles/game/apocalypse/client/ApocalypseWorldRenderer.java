@@ -1074,7 +1074,7 @@ public final class ApocalypseWorldRenderer {
 
     /** 第三幕·灰烬终局苍穹奇观：高空裂解流血的巨型破碎血蚀日 + 24 道燃烧陨石火雨 */
     private static void ashesEclipse(Mesh m, Vec3 cam, float age, float fade) {
-        float open = Mth.clamp(age / 12f, 0f, 1f);
+        float open = Mth.clamp(age / 36f, 0f, 1f);
         float a = fade * open;
         if (a <= .005f) return;
         double r = 16.5;
@@ -1121,8 +1121,8 @@ public final class ApocalypseWorldRenderer {
     /** 第三幕·破晓创世 3D 苍穹圣殿奇观（锚定于玩家上方 22 格：52 格多层立体机械星仪 → 创世白昼太阳 → 72 格双层彩虹日晕 + 12 对 34 格苍穹炽天使巨翼 + 62 格地平线金色黎明海浪！） */
     private static void dominion(Mesh m, Vec3 cam, float age, float fade) {
         float turn = age * .014f;
-        float p = Math.min(1, age / 90f);
-        float burst = Math.max(0, age - 90f);
+        float p = Math.min(1, age / 70f);
+        float burst = Math.max(0, age - 70f);
         float preFade = fade * Math.min(1, age / 10f) * Math.max(0, 1 - burst / 38f);
         if (preFade > 0.005f) {
             // 直径 52 格双层水平星仪 + 倾斜立体浑天巨环
@@ -1156,7 +1156,7 @@ public final class ApocalypseWorldRenderer {
                 m.flatLine(u, v, .11, WHITE, preFade);
             }
             // 6 枚巨型实色流光封印水晶从外轨螺旋汇聚中心
-            if (age < 92) {
+            if (age < 72) {
                 for (int i = 0; i < 6; i++) {
                     float b = i * Mth.TWO_PI / 6 + p * 1.4f + 6.5f * p * p * p;
                     double rad = 24.0 * (1.0 - p * p * 0.92);
@@ -1183,11 +1183,11 @@ public final class ApocalypseWorldRenderer {
             orb(m, Vec3.ZERO, sunR * 1.38, GOLD, preFade * 0.55f);
         }
 
-        if (age < 90) return;
+        if (age < 70) return;
 
-        // ===== 4.5s 第七印破晓 · 宇宙级创世奇观爆发 =====
+        // ===== 3.5s 第七印破晓 · 宇宙级创世奇观爆发 =====
         float wave = Math.min(1, burst / 28f);
-        float slowGrow = Math.min(1, burst / 65f);
+        float slowGrow = Math.min(1, burst / 94f);
         // 双层天顶创世冲击波 + 地平线 62 格金色黎明海浪（在 y = -21.5 地面高度横扫整个列车地图！）
         shock(m, 38 * wave, GOLD, WHITE, 1 - wave);
         shock(m, 26 * wave, 0xFFB8F0, WHITE, (1 - wave) * .85f);

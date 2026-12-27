@@ -120,7 +120,7 @@ public final class RoundSettlementScreen extends Screen {
     private int factionGlow = SRETheme.GILT;
     private ResourceLocation winFlagSprite;
     private ApocalypseTheater theater;
-    private float landingTime = -1;
+    private boolean spaceHeld;
     private boolean localPlayerWon;
     private boolean localPlayerParticipated;
     @Nullable
@@ -150,6 +150,7 @@ public final class RoundSettlementScreen extends Screen {
     @Override
     protected void init() {
         super.init();
+        spaceHeld = GLFW.glfwGetKey(minecraft.getWindow().getWindow(), GLFW.GLFW_KEY_SPACE) == GLFW.GLFW_PRESS;
         rebuildDerivedData();
         if (!CinemaUiBridge.motionEnabled()) {
             // 低动效直达案卷终态，同时保持 14 秒自动关闭倒计时正常运转
@@ -164,12 +165,16 @@ public final class RoundSettlementScreen extends Screen {
         playEndPianoOnce();
     }
 
+    private float apocalypseOffset() {
+        return theater == null ? 0.0F : 5.50F - T_HEADER_MORPH_START;
+    }
+
     private float deskStartTime() {
-        return mvpEntry != null ? T_DESK_WITH_MVP_START : T_DESK_NO_MVP_START;
+        return apocalypseOffset() + (mvpEntry != null ? T_DESK_WITH_MVP_START : T_DESK_NO_MVP_START);
     }
 
     private float deskEndTime() {
-        return mvpEntry != null ? T_DESK_WITH_MVP_END : T_DESK_NO_MVP_END;
+        return apocalypseOffset() + (mvpEntry != null ? T_DESK_WITH_MVP_END : T_DESK_NO_MVP_END);
     }
 
     private void playEndPianoOnce() {
@@ -216,8 +221,9 @@ public final class RoundSettlementScreen extends Screen {
         float exitVis = closing ? (1.0F - SRETheme.easeOutCubic(Mth.clamp(closeElapsed / EXIT_DISSOLVE_SECONDS, 0.0F, 1.0F))) : 1.0F;
 
         // 计算连续时间轴的 3 组平滑插值进度（零硬切！）
-        float headerT = smoothRange(timeline, T_HEADER_MORPH_START, T_HEADER_MORPH_END);
-        float mvpInT = mvpEntry != null ? smoothRange(timeline, T_MVP_ENTER_START, T_MVP_ENTER_END) : 0.0F;
+        float standardTime = timeline - apocalypseOffset();
+        float headerT = smoothRange(standardTime, T_HEADER_MORPH_START, T_HEADER_MORPH_END);
+        float mvpInT = mvpEntry != null ? smoothRange(standardTime, T_MVP_ENTER_START, T_MVP_ENTER_END) : 0.0F;
         float deskT = smoothRange(timeline, deskStartTime(), deskEndTime());
 
         // 计算全屏严格防碰撞的数学网格布局
@@ -279,7 +285,7 @@ public final class RoundSettlementScreen extends Screen {
         if (timeline < endT) {
             float rate = fastForwarding ? 6.5F : 1.0F;
             timeline = Math.min(endT, timeline + dt * rate);
-            if (mvpEntry != null && !mvpChimePlayed && timeline >= T_MVP_ENTER_START + 0.05F) {
+            if (mvpEntry != null && !mvpChimePlayed && timeline >= apocalypseOffset() + T_MVP_ENTER_START + 0.05F) {
                 mvpChimePlayed = true;
                 playClick(1.16F);
             }
@@ -309,6 +315,10 @@ public final class RoundSettlementScreen extends Screen {
     private void renderTheaterBackdrop(GuiGraphics g, float headerT, float deskT, float exitVis) {
         int topCol = SRETheme.withAlpha(SRETheme.blendColors(0xFF0A0911, factionAccent, 0.14F * (1.0F - deskT * 0.45F)), exitVis);
         int botCol = SRETheme.withAlpha(0xFF05050A, exitVis);
+        if (theater != null) {
+            topCol = SRETheme.withAlpha(topCol, .64F * exitVis);
+            botCol = SRETheme.withAlpha(botCol, .78F * exitVis);
+        }
         g.fillGradient(0, 0, width, height, topCol, botCol);
 
         float pulse = CinemaUiBridge.motionEnabled() ? (0.88F + 0.12F * Mth.sin(ambientTime * 1.4F)) : 1.0F;
@@ -317,7 +327,7 @@ public final class RoundSettlementScreen extends Screen {
                 SRETheme.withAlpha(factionGlow, (0.24F - deskT * 0.08F) * pulse * exitVis),
                 factionGlow & 0x00FFFFFF, true);
 
-        if (theater != null) theater.backdrop(g, CinemaUiBridge.motionEnabled() ? ambientTime : 0,
+        if (theater != null) theater.backdrop(g, timeline,
                 exitVis * (1 - .7f * deskT));
 
         float spin = CinemaUiBridge.motionEnabled() ? ambientTime * 5.2F : 0.0F;
@@ -380,8 +390,7 @@ public final class RoundSettlementScreen extends Screen {
         float heroCy = heroRodY + heroPennantH * 0.5F;
 
         if (theater != null && CinemaUiBridge.motionEnabled() && headerT < 1) {
-            if (landingTime < 0 && drop >= .98f) landingTime = timeline;
-            if (landingTime >= 0) theater.landing(g, cx, heroCy, (timeline - landingTime) / .86f, exitVis * (1 - headerT));
+            theater.landing(g, cx, heroCy, (timeline - 2.35F) / 1.25F, exitVis * (1 - headerT));
         }
 
         float dockFlagCx = L.pad + 22.0F;
@@ -411,7 +420,8 @@ public final class RoundSettlementScreen extends Screen {
         }
 
         // --- B. 唯一胜负宣言标题（真实 CJK 1.4x 行距：46px 报头里主标题 y+7，副标题 y+31，彻底不重叠！） ---
-        float textIn = SRETheme.easeOutCubic(Mth.clamp((timeline - 0.22F) / 0.44F, 0.0F, 1.0F));
+        float textIn = theater == null ? SRETheme.easeOutCubic(Mth.clamp((timeline - 0.22F) / 0.44F, 0.0F, 1.0F))
+                : smoothRange(timeline, 1.5F, 2.25F);
         float heroTitleY = Math.min(height - 96.0F, heroRodY + heroPennantH + 22.0F);
         int heroFontPx = width >= 540 ? 26 : 20;
         int dockFontPx = 14;
@@ -428,7 +438,8 @@ public final class RoundSettlementScreen extends Screen {
             g.enableScissor(Math.round(cx) - revealHalf, drawY - 12, Math.round(cx) + revealHalf, drawY + Math.round(drawPx * 1.5F) + 22);
             CinemaUiBridge.drawHeadline(g, headlineText, Math.round(cx), drawY, drawPx, width - 64,
                     SRETheme.withAlpha(SRETheme.IVORY, heroAlpha), false);
-            float glintT = Mth.clamp((timeline - 0.52F) / 0.80F, 0.0F, 1.0F);
+            float glintT = theater == null ? Mth.clamp((timeline - 0.52F) / 0.80F, 0.0F, 1.0F)
+                    : smoothRange(timeline, 2.35F, 3.60F);
             if (glintT > 0.01F && glintT < 0.99F) {
                 CinemaUiBridge.drawHeadlineGlint(g, headlineText, Math.round(cx), drawY, drawPx,
                         width - 64, glintT, heroAlpha * 0.88F);
@@ -452,7 +463,8 @@ public final class RoundSettlementScreen extends Screen {
         }
 
         // --- C. 唯一命运火漆印 ---
-        if (timeline >= 0.46F) {
+        float stampTime = theater == null ? 0.46F : 2.35F;
+        if (timeline >= stampTime) {
             float sealImpact = CinemaUiBridge.motionEnabled() ? sealImpactSpring.step(1.0F, dt) : 1.0F;
             float heroSealX = Math.min(width - 54.0F, cx + Math.max(108.0F, width * 0.22F));
             float heroSealY = Math.min(heroTitleY - 26.0F, heroCy + 10.0F);
@@ -473,7 +485,7 @@ public final class RoundSettlementScreen extends Screen {
                     : (localPlayerWon ? UiSurface.SealStyle.GOLD : UiSurface.SealStyle.SILVER);
             UiSurface.drawWaxSeal(g, font, sx, sy, size, sealLabel, style, impactScale, Mth.clamp(sealImpact, 0.0F, 1.0F) * exitVis);
 
-            float rippleT = (timeline - 0.46F) / 0.60F;
+            float rippleT = (timeline - stampTime) / 0.60F;
             if (rippleT >= 0.0F && rippleT < 1.0F && headerT < 0.2F && CinemaUiBridge.motionEnabled()) {
                 BufferBuilder rip = CinemaUiBridge.beginQuads(g);
                 Matrix4f m = g.pose().last().pose();
@@ -621,8 +633,8 @@ public final class RoundSettlementScreen extends Screen {
             // 复古打字机逐字敲击姓名（真实 CJK 1.4x 行距，杜绝与下方职业名相撞！）
             String fullName = mvpEntry.name();
             String shownName = fullName;
-            if (CinemaUiBridge.motionEnabled() && deskT < 0.05F && timeline < 2.85F) {
-                int chars = Mth.clamp((int) ((timeline - 1.98F) * 26.0F), 1, fullName.length());
+            if (CinemaUiBridge.motionEnabled() && deskT < 0.05F && timeline < apocalypseOffset() + 2.85F) {
+                int chars = Mth.clamp((int) ((timeline - apocalypseOffset() - 1.98F) * 26.0F), 1, fullName.length());
                 shownName = fullName.substring(0, chars);
             }
             int nameSize = ih >= 142 ? 15 : 12;
@@ -1116,16 +1128,20 @@ public final class RoundSettlementScreen extends Screen {
     // 交互控制（丝滑 6.5× 加速滑行快进，零瞬切！）
     // ══════════════════════════════════════════════════════════════════
 
+    private void fastForward() {
+        if (fastForwarding) return;
+        fastForwarding = true;
+        playClick(1.18F);
+    }
+
     @Override
     public boolean mouseClicked(double mouseX, double mouseY, int button) {
+        if (timeline < deskEndTime()) {
+            fastForward();
+            return true;
+        }
         if (button != 0) {
             return super.mouseClicked(mouseX, mouseY, button);
-        }
-        if (timeline < deskEndTime() - 0.02F) {
-            fastForwarding = true;
-            autoClosePaused = true;
-            playClick(1.18F);
-            return true;
         }
         autoClosePaused = true;
         if (isInside(mouseX, mouseY, tabCastX, tabCastY, tabCastW, tabCastH)) {
@@ -1173,19 +1189,21 @@ public final class RoundSettlementScreen extends Screen {
             beginSmoothClose();
             return true;
         }
-        if (keyCode == GLFW.GLFW_KEY_SPACE || keyCode == GLFW.GLFW_KEY_ENTER || keyCode == GLFW.GLFW_KEY_KP_ENTER) {
-            if (timeline < deskEndTime() - 0.02F) {
-                fastForwarding = true;
-                autoClosePaused = true;
-                playClick(1.18F);
-                return true;
-            }
+        if (keyCode == GLFW.GLFW_KEY_SPACE) {
+            if (spaceHeld) return true;
+            spaceHeld = true;
+        }
+        if (timeline < deskEndTime() && (keyCode == GLFW.GLFW_KEY_SPACE
+                || keyCode == GLFW.GLFW_KEY_ENTER || keyCode == GLFW.GLFW_KEY_KP_ENTER)) {
+            fastForward();
+            return true;
         }
         return super.keyPressed(keyCode, scanCode, modifiers);
     }
 
     @Override
     public boolean keyReleased(int keyCode, int scanCode, int modifiers) {
+        if (keyCode == GLFW.GLFW_KEY_SPACE) spaceHeld = false;
         if (keyCode == GLFW.GLFW_KEY_TAB
                 || (minecraft != null && minecraft.options != null && minecraft.options.keyPlayerList.matches(keyCode, scanCode))) {
             tabKeyHeld = false;
@@ -1244,7 +1262,6 @@ public final class RoundSettlementScreen extends Screen {
 
         theater = winStatus == GameUtils.WinStatus.CUSTOM || winStatus == GameUtils.WinStatus.CUSTOM_COMPONENT
                 ? ApocalypseTheater.forWinner(snapshot.customWinnerId()) : null;
-        landingTime = -1;
         this.winFlagSprite = RoleFlagRenderer.resolveWinStatusSprite(winStatus, snapshot.customWinnerId());
         if ((snapshot.customWinnerColor() & 0x00FFFFFF) != 0
                 && (winStatus == GameUtils.WinStatus.CUSTOM || winStatus == GameUtils.WinStatus.CUSTOM_COMPONENT)) {

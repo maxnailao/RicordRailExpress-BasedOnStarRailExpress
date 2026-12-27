@@ -94,12 +94,13 @@ public final class SeventhSealVoteHud {
 
     public static float ashSkyStrength() {
         if (!(battle() || ashes()) || !ownsView()) return 0;
-        return battle() ? .58f : .92f * smooth(age() / .65f);
+        return battle() ? .58f : (.92f - .34f * smooth((age()-5.6f)/max(.1f,phaseSeconds-5.6f))) * smooth(age()/1.8f);
     }
 
     public static float silentSkyStrength() {
-        return (silentVote() || revealing()) && ownsView()
-                ? .78f * smooth((Util.getMillis() - skyStart) / 750f) : 0;
+        if (!ownsView()) return 0;
+        if (ashes() || dawn()) return .78f * (1-smooth(age()/1.8f));
+        return silentVote() || revealing() ? .78f * smooth((Util.getMillis() - skyStart) / 750f) : 0;
     }
 
     static boolean battle() { return phase == Phase.BATTLE; }
@@ -124,7 +125,7 @@ public final class SeventhSealVoteHud {
     }
 
     public static boolean isCameraDetached() { return eye != null && dawn() && controlsLens(); }
-    public static float sunrise() { return dawn() && ownsView() ? smooth(age()/7) : 0; }
+    public static float sunrise() { return dawn() && ownsView() ? smooth(age()/14f) : 0; }
 
     static void impact(float power) {
         hitTime = age();
@@ -141,15 +142,21 @@ public final class SeventhSealVoteHud {
         if (!controlsLens()) return;
         float t = age();
         if (dawn() && eye != null) {
-            float first = smooth(t / 1.8f), gather = smooth((t - 1.8f) / 2.7f);
-            float burst = smooth((t - 4.5f) / 3), rise = smooth((t - 7.5f) / 2);
+            float first = smooth(t / 1.45f), gather = smooth((t - 1.45f) / 2.05f);
+            float burst = smooth((t - 3.5f) / 4.7f), rise = smooth((t - 8.2f) / 5.8f);
             float radius = 3.6f*first + 3.9f*gather + 5*burst;
             float height = (3.8f-eyeHeight)*first + 10.2f*gather + 7.5f*burst + 5*rise;
             float facing = yaw + 14*first + 48*gather + 34*burst + 18*rise;
             float a = facing*Mth.DEG_TO_RAD;
             camera.setPosition(eye.add(radius*Mth.sin(a), height, -radius*Mth.cos(a)));
             camera.setRotation(facing, Mth.lerp(first, pitch, -42f) + 26*gather + 38*burst - 32*rise);
-        } else if (pulse(t)>0 && !SREClientConfig.instance().disableScreenShake) {
+        } else {
+            if (ashes()) {
+                float drift = smooth(t/1.8f) * (1-smooth((t-5.6f)/max(.1f,phaseSeconds-5.6f)));
+                camera.setRotation(camera.getYRot()+drift*6*Mth.sin(t*.84f),
+                        Mth.lerp(drift,camera.getXRot(),-22f+9f*smooth((t-1.8f)/3.8f)));
+            }
+            if (pulse(t)<=0 || SREClientConfig.instance().disableScreenShake) return;
             float dt = t-hitTime;
             camera.setRotation(camera.getYRot()+pulse(t)*Mth.sin(dt*83),
                     camera.getXRot()+pulse(t)*.74f*Mth.cos(dt*69));
@@ -162,7 +169,7 @@ public final class SeventhSealVoteHud {
     private static float phaseSeconds = 1;
     public static float finaleProgress() {
         float t = age();
-        if (dawn()) return t < 4.5f ? t*.1f : .45f+.55f*unit((t-4.5f)/5);
+        if (dawn()) return t < 3.5f ? .45f*t/3.5f : .45f+.55f*unit((t-3.5f)/10.5f);
         return phase == Phase.CLEAR ? 0 : unit(t / phaseSeconds);
     }
     static float buffer() { return phase == Phase.BUFFER ? unit(age() / duration) : 0; }
@@ -173,8 +180,8 @@ public final class SeventhSealVoteHud {
         return switch (phase) {
             case SILENCE -> unit(age() / .6f);
             case REVEAL -> 1;
-            case DAWN -> 1 - unit((age() - 4.5f) / 1.5f);
-            case ASHES -> 1 - unit((age() - 2.2f) / 1.3f);
+            case DAWN -> 1 - unit((age() - 3.5f) / 2.2f);
+            case ASHES -> 1 - unit((age() - 5.6f) / 2.4f);
             default -> 0;
         };
     }
@@ -182,7 +189,7 @@ public final class SeventhSealVoteHud {
     public static float fov() {
         float t = age();
         float base = 1-.05f*silence()*(phase == Phase.REVEAL ? smooth(t/.55f) : 1);
-        if (dawn()) return base+.16f*smooth((t-4.43f)/.17f)*(1-smooth((t-4.6f)/1.65f));
+        if (dawn()) return base+.16f*smooth((t-3.43f)/.17f)*(1-smooth((t-3.6f)/2.3f));
         return base-.047f*pulse(t)*Mth.cos((t-hitTime)*22);
     }
     static int rainbow(float offset) {
@@ -251,7 +258,7 @@ public final class SeventhSealVoteHud {
             sacrificeNames.add("旅人 #" + (i + 1));
         }
         result = new SeventhSealRevealS2CPacket(stones, r, n, k, r >= k ? Era.DAWN : Era.ASHES, targets, sacrificeNames);
-        begin(Phase.REVEAL, 60);
+        begin(Phase.REVEAL, Phase.REVEAL_TICKS);
     }
 
     private static void accept(SeventhSealStateS2CPacket state) {
@@ -323,14 +330,14 @@ public final class SeventhSealVoteHud {
                 yaw = local.getYRot();
                 pitch = local.getXRot();
                 ApocalypseWorldRenderer.add(level, ApocalypseWorldRenderer.Kind.DAWN_DOMINION,
-                        local.position().add(0,22,0),190,4,0,-1,null);
+                        local.position().add(0,22,0),Phase.DAWN_TICKS,4,0,-1,null);
             }
             sound(SoundEvents.BELL_BLOCK, .86f, .76f);
             sound(SoundEvents.BEACON_ACTIVATE, .72f, .52f);
         }
         if (phase == Phase.ASHES) {
             if (local != null) ApocalypseWorldRenderer.add(level, ApocalypseWorldRenderer.Kind.ASHES_ECLIPSE,
-                    local.position().add(0,26,0),140,5,0,-1,null);
+                    local.position().add(0,26,0),165,5,0,-1,null);
             impact(3.55f);
             sound(SoundEvents.CHAIN_BREAK, .75f, .78f);
             sound(SoundEvents.GLASS_BREAK, .5f, .8f);
@@ -402,8 +409,8 @@ public final class SeventhSealVoteHud {
         }
         if (preview && t >= phaseSeconds) {
             if (phase == Phase.REVEAL) {
-                if (result.era() == Era.DAWN) begin(Phase.DAWN, 190);
-                else begin(Phase.ASHES, Math.max(70, 14 + result.r() * 12 / 5));
+                if (result.era() == Era.DAWN) begin(Phase.DAWN, Phase.DAWN_TICKS);
+                else begin(Phase.ASHES, Phase.ashesTicks(result.r()));
             }
             else if (phase == Phase.ASHES) begin(Phase.BATTLE, 100);
             else clear();
@@ -471,7 +478,7 @@ public final class SeventhSealVoteHud {
             return;
         }
         if (dawn() || ashes()) {
-            ApocalypseBorderParticles.renderSeventhSeal(g,mc,dawn(),dawn()?smooth((t-1.2f)/3.3f):.85f);
+            ApocalypseBorderParticles.renderSeventhSeal(g,mc,dawn(),dawn()?smooth((t-.8f)/2.7f):.85f);
             if (ashes()) try (var v=ApocalypseVector2D.begin(g,true)) {
                 v.edgeFrameGlow(w,h,h*.23,fade(0xffff1b11,pulse(t)*.27));
             }

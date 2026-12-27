@@ -31,7 +31,7 @@ final class SeventhSealFinaleRenderer {
     }
 
     private static float landing(int i,int n) {
-        return .56f+1.84f*i/max(1,n-1);
+        return .45f+2.75f*i/max(1,n-1);
     }
 
     private static void chord() {
@@ -54,19 +54,19 @@ final class SeventhSealFinaleRenderer {
             }
 
             if (landed!=previousLanded) setRevealTilt(weigh(vote,t));
-            if (t>=2.4f && cue==0) {
+            if (t>=3.6f && cue==0) {
                 cue++;
                 impact(2.45f);
                 sound(SoundEvents.ANVIL_LAND,.65f,.68f);
                 sound(SoundEvents.IRON_GOLEM_DAMAGE,.56f,.57f);
             }
         } else if (phase==Phase.DAWN) {
-            while (cue<2 && t>=1.5f*(cue+1)) {
+            while (cue<2 && t>=1.15f*(cue+1)) {
                 cue++;
                 sound(SoundEvents.BELL_RESONATE,1+cue*.32f,.73f);
                 sound(SoundEvents.BEACON_ACTIVATE,.83f+cue*.26f,.46f);
             }
-            if (t>=4.5f && cue==2) {
+            if (t>=3.5f && cue==2) {
                 cue++;
                 ApocalypseBorderParticles.triggerPresetSurge(ApocalypseBorderParticles.SEVENTH_DAWN);
                 sound(SoundEvents.BELL_BLOCK,1.7f,.78f);
@@ -76,7 +76,7 @@ final class SeventhSealFinaleRenderer {
                 pillars(level,preview);
             }
         } else if (phase==Phase.ASHES) {
-            while (bolts<vote.bolts().size() && t>=.6f+bolts*.12f) {
+            while (bolts<vote.bolts().size() && t>=Phase.strikeTick(bolts,vote.bolts().size())/20f) {
                 Vec3 pos=vote.bolts().get(bolts++);
                 ApocalypseWorldRenderer.add(level,ApocalypseWorldRenderer.Kind.SACRIFICE_BOLT,pos,26,5,0,-1,null);
                 ApocalypseParticles.strike(pos);
@@ -86,7 +86,7 @@ final class SeventhSealFinaleRenderer {
                 sound(SoundEvents.LIGHTNING_BOLT_THUNDER,.63f+.08f*(bolts%4),.6f);
                 sound(SoundEvents.LIGHTNING_BOLT_IMPACT,1.13f,.54f);
             }
-            if (t>=2.2f && cue==0) {
+            if (t>=5.6f && cue==0) {
                 cue++;
                 impact(2.8f);
                 sound(SoundEvents.GLASS_BREAK,1.32f,.69f);
@@ -111,7 +111,7 @@ final class SeventhSealFinaleRenderer {
             for (int i=0;i<6;i++) points.add(center.add(7.5*cos(i*PI/3),0,7.5*sin(i*PI/3)));
         }
         points.stream().sorted(Comparator.comparingDouble(center::distanceToSqr)).limit(23)
-                .forEach(pos -> ApocalypseWorldRenderer.add(level,ApocalypseWorldRenderer.Kind.DAWN_PILLAR,pos,100,4,0,-1,null));
+                .forEach(pos -> ApocalypseWorldRenderer.add(level,ApocalypseWorldRenderer.Kind.DAWN_PILLAR,pos,195,4,0,-1,null));
     }
 
     static void draw(GuiGraphics g,Phase phase,SeventhSealRevealS2CPacket vote,float t,float w,float h) {
@@ -140,7 +140,7 @@ final class SeventhSealFinaleRenderer {
             if (light) r++; else dark++;
             wobble+=(light?-1:1)*.085*sin(27*dt)*exp(-8*dt);
         }
-        float slam=smooth((t-2.4f)/.19f);
+        float slam=smooth((t-3.6f)/.19f);
         return Mth.lerp((double)slam,(dark-r)*.12/max(n,1)+Mth.clamp(wobble,-.18,.18),vote.era()==Era.DAWN?-.21:.21);
     }
 
@@ -182,7 +182,7 @@ final class SeventhSealFinaleRenderer {
                     double f=(t-crossed)/.55;
                     v.octagram(-99,21,12+35*f,t,fade(gold,1-f));
                 }
-                if (t>=2.4f) v.radialGlow(0,111,47,fade(mark,.5));
+                if (t>=3.6f) v.radialGlow(0,111,47,fade(mark,.5));
             }
         }
         if (split>0) return;
@@ -194,7 +194,7 @@ final class SeventhSealFinaleRenderer {
         label(g,text("count_open",r),-91,-109,1.1f,96,silver);
         label(g,text("count_keep",dark),91,-109,1.1f,96,fade(0xffffb186,opacity));
         label(g,text("threshold_short",vote.k()),0,-149,.88f,108,mark);
-        if (t>=2.4f) verdictStamp(g,vote,t,opacity);
+        if (t>=3.6f) verdictStamp(g,vote,t,opacity);
     }
 
     private static void plaque(ApocalypseVector2D v,double x,double y,double width,double height,int rim,int top,int bottom) {
@@ -208,7 +208,7 @@ final class SeventhSealFinaleRenderer {
     }
 
     private static void verdictStamp(GuiGraphics g,SeventhSealRevealS2CPacket vote,float t,float opacity) {
-        float elapsed=t-2.4f;
+        float elapsed=t-3.6f;
         boolean dawn=vote.era()==Era.DAWN;
         int rim=fade(dawn?GOLD:COAL,opacity);
         double hit=smooth(elapsed/.15f), decay=1-smooth(elapsed/.58f);
@@ -253,30 +253,44 @@ final class SeventhSealFinaleRenderer {
     }
 
     private static void wheel(ApocalypseVector2D v,float t) {
-        float p=unit((t-1.5f)/3), open=smooth(p*5)*(1-smooth((p-.84f)/.16f));
+        float p=unit((t-.45f)/3.05f), open=smooth(p*5)*(1-smooth((p-.84f)/.16f));
         for (int side=-1;side<=1;side+=2) {
             double roll=side*(.31+p*.79), radius=(110+side*12)*(1-.52*p*p*p);
             int ink=fade(side<0?GOLD:PEARL,.46*open);
-            v.tiltedRing(0,0,radius,1.04,roll,1,0,TAU,96,ink,true);
-            v.tiltedTicks(0,0,radius,1.04,roll,side*p*3,72,6,8,.8,ink);
+            v.tiltedRing(0,0,radius,1.04,roll,2.4,0,TAU,96,ink,true);
+            v.tiltedTicks(0,0,radius,1.04,roll,side*p*3,48,6,8,1.5,ink);
         }
+        double orbit=102*(1-smooth(p));
+        for (int seal=0;seal<6;seal++) {
+            double angle=seal*TAU/6+p*(1.4+3.6*p);
+            int ink=fade(ApocalypseClient.SEAL_COLORS[seal],smooth(p*6));
+            double x=orbit*cos(angle), y=orbit*.69*sin(angle);
+            v.diamondStar(x,y,6+3*p,10+5*p,angle,fade(PEARL,smooth(p*6)),ink);
+            v.radialGlow(x,y,18+11*p,fade(ink,.6));
+        }
+        v.radialGlow(0,0,22+61*p,fade(GOLD,p*p));
     }
 
     private static void redemption(GuiGraphics g,SeventhSealRevealS2CPacket vote,float t,float w,float h) {
-        if (t<.65f && vote!=null) scale(g,vote,3,0,1-smooth(t/.65f));
-        float dt=t-4.5f;
+        if (t<.65f && vote!=null) scale(g,vote,5,0,1-smooth(t/.65f));
+        float dt=t-3.5f;
         try (var v=ApocalypseVector2D.begin(g,true)) {
-            if (t<1.5f) {
-                v.radialGlow(0,-8,54+19*sin(t*8)+t*54,fade(GOLD,.48*(1-t/1.5)));
-                v.glowRing(0,-8,16+t*83,2,0,TAU,96,fade(PEARL,1-t/1.5));
+            if (t<.45f) {
+                v.radialGlow(0,-8,54+19*sin(t*8)+t*54,fade(GOLD,.48*(1-t/.45)));
+                v.glowRing(0,-8,16+t*83,2,0,TAU,96,fade(PEARL,1-t/.45));
             } else if (dt<0) wheel(v,t);
             else {
                 float flash=1-smooth(dt/.62f);
+                if (dt<1.8f) {
+                    float wave=smooth(dt/1.8f);
+                    v.godRays(0,0,h,dt*.26,14,fade(GOLD,.47*(1-wave)));
+                    v.glowRing(0,0,13+h*.66*sqrt(wave),5,0,TAU,96,fade(PEARL,.85*(1-wave)));
+                }
                 v.lensFlare(0,0,w*.55,18,fade(GOLD,flash),fade(PEARL,flash));
             }
         }
-        if (dt>=0 && dt<3) {
-            float alpha=smooth(dt/.38f)*smooth((3-dt)/.35f);
+        if (dt>=0 && dt<4.7f) {
+            float alpha=smooth(dt/.38f)*smooth((4.7f-dt)/.62f);
             Component title=text("dawn_title");
             float width=min(264,w*.8f);
             int gold=fade(GOLD,alpha), pearl=fade(PEARL,alpha);
@@ -293,7 +307,7 @@ final class SeventhSealFinaleRenderer {
                 label(g,title,side*.85f,-76,2.26f,width-12,fade(gold,.28));
             label(g,title,0,-76,2.26f,width-12,fade(0xffffffff,alpha));
             if (vote!=null) label(g,text("dawn_sub",vote.r(),vote.n()),0,-44,1.04f,width*.86f,gold);
-            int dx=round((smooth((dt-.36f)/1.96f)-.5f)*(width+56));
+            int dx=round((smooth((dt-.52f)/3.1f)-.5f)*(width+56));
             float scale=g.guiWidth()/w;
             int cx=g.guiWidth()/2;
             for (int i=-2;i<=2;i++) {
@@ -306,32 +320,35 @@ final class SeventhSealFinaleRenderer {
                 }
             }
         }
-        if (dt>=3) try (var v=ApocalypseVector2D.begin(g,false)) {
-            float f=smooth((dt-3)/2);
-            float alpha=smooth((dt-3)/.3f);
-            for (int i=0;i<18;i++) {
-                double x=w*(i/17.-.5);
-                v.quad(x,-h/2,x+5,-h/2,x*1.4+18,h/2,x*1.4,h/2,fade(GOLD,.23*alpha),0);
+        if (t>=8.2f) try (var v=ApocalypseVector2D.begin(g,false)) {
+            float morning=t-8.2f, alpha=smooth(morning/1.1f), light=smooth(morning/5.8f);
+            v.godRays(0,-h*.52,h*1.5,t*.045,16,fade(GOLD,.39*alpha));
+            for (int beam=-3;beam<=3;beam++) {
+                double origin=w*(beam*.095+.035*sin(t*.51+beam));
+                v.softLightVeil(origin,-h*.6,origin*1.86,h*.54,w*.19,
+                        fade(beam%2==0?PEARL:GOLD,.42*alpha),fade(GOLD,0));
             }
-            for (int i=0;i<120;i++) {
-                double x=w*((i*.618034)%1-.5)+12*sin(i+t*2);
-                double y=h*((i*.38197+(dt-3)*(.14+i%6*.033))%1-.5);
-                v.feather(x,y,6+i%13,i+t*.84,fade(i%3==0?rainbow(i/120f):GOLD,.78*alpha));
+            for (int plume=0;plume<48;plume++) {
+                double drift=(plume*.38197+morning*(.063+plume%6*.012))%1;
+                double x=w*((plume*.618034)%1-.5)+18*sin(plume+t*.78);
+                double y=(h+84)*(drift-.5);
+                v.broadPlume(x,y,19+plume%24,plume+sin(t*.71+plume)*.85,
+                        fade(plume%3==0?rainbow(plume/48f):GOLD,.74*alpha*sin(PI*drift)));
             }
-            v.quad(-w/2,-h/2,w/2,-h/2,w/2,h/2,-w/2,h/2,fade(PEARL,.92*f),fade(0xfffff4d9,.81*f));
+            v.quad(-w/2,-h/2,w/2,-h/2,w/2,h/2,-w/2,h/2,fade(PEARL,.46*light),fade(0xfffff4d9,.13*light));
         }
     }
 
     private static void judgment(GuiGraphics g,SeventhSealRevealS2CPacket vote,float t,float w,float h) {
-        if (t<.6f) scale(g,vote,3,smooth(t/.6f),1-smooth(t/.6f));
+        if (t<.6f) scale(g,vote,5,smooth(t/.6f),1-smooth(t/.6f));
         try (var v=ApocalypseVector2D.begin(g,false)) {
             if (impactFlash>=0 && t-impactFlash<.14f) {
                 int flash=fade(0xffff1724,.35*(1-smooth((t-impactFlash)/.14f)));
                 v.quad(-w/2,-h/2,w/2,-h/2,w/2,h/2,-w/2,h/2,flash,flash);
             }
-            if (t<.6f || t>=2.2f && t<3.5f) {
-                boolean end=t>=2.2f;
-                double p=end?max(0,(t-2.2)/1.3):t/.6, reach=hypot(w,h)*.56;
+            if (t<.6f || t>=5.6f && t<8f) {
+                boolean end=t>=5.6f;
+                double p=end?max(0,(t-5.6)/2.4):t/.6, reach=hypot(w,h)*.56;
                 v.glowRing(0,0,reach*sqrt(p),6,0,TAU,96,fade(0xffe42216,1-p));
                 for (int i=0;i<(end?48:24);i++) {
                     double a=i*2.39996,r=reach*sqrt(p)*(.35+.65*(i%11)/10.);
@@ -347,20 +364,21 @@ final class SeventhSealFinaleRenderer {
                     for (int j=0;j<3;j++) v.shard(x+17*sin(i+j),y-31*j*p,5,a,fade(COAL,1-p));
                 }
             }
-            if (t>=.6f) {
-                double y=-97, r=36+3*pulse(t);
-                float alpha=smooth((t-.6f)/.23f);
+            if (t>0) {
+                float rise=smooth(t/1.8f);
+                double y=-56-41*rise, r=12+24*rise+3*pulse(t);
+                float alpha=rise*(1-smooth((t-5.6f)/2.4f));
                 int ember=fade(COAL,alpha), red=fade(0xffda2423,alpha);
                 v.radialGlow(0,y,63,fade(0xff750a14,.62*alpha));
                 v.eclipseOrb(0,y,r,t,fade(0xff160716,alpha),red,ember);
                 v.lensFlare(0,y+9,142,6,fade(red,.68),ember);
             }
         }
-        if (t>=.6f) battleBanner(g,vote,t,min(146,w*.46f));
+        if (t>=1.18f) battleBanner(g,vote,t,min(146,w*.46f));
     }
 
     private static void battleBanner(GuiGraphics g,SeventhSealRevealS2CPacket vote,float t,float width) {
-        float alpha=smooth((t-.6f)/.23f);
+        float alpha=smooth((t-1.18f)/.62f)*(1-smooth((t-6.85f)/1.15f));
         int ember=fade(COAL,alpha), red=fade(0xffd1382c,alpha), shadow=fade(0xff290b16,alpha);
         try (var v=ApocalypseVector2D.begin(g,false)) {
             for (int side=-1;side<=1;side+=2) {
@@ -371,11 +389,12 @@ final class SeventhSealFinaleRenderer {
             }
             plaque(v,0,3,width,40,ember,fade(0xff76222a,alpha),shadow);
             plaque(v,0,27,width*.82,10,red,fade(0xff621925,alpha),shadow);
-            for (int i=0;i<10;i++) {
-                double x=(i/9.-.5)*width*1.8;
-                double y=-35+(i%3)*1.4;
-                v.glowSegment(x,y,x+3*sin(i),y+4+i%4,1.15,fade(ember,.48+.35*sin(t*5+i)));
-                v.shard(x,y-5-i%5,4+i%6,-1.4,fade(red,.72));
+            v.beveledPlate(0,-37,width*.84,4,4,ember,fade(GOLD,alpha),shadow);
+            v.diamondStar(0,-37,11,9,0,fade(PEARL,alpha),ember);
+            for (int spark=0;spark<7;spark++) {
+                double drift=(t*.33+spark*.618)%1;
+                double x=(spark-3)*width*.23+4*sin(spark+t);
+                v.radialGlow(x,-40-17*drift,5+spark%3,fade(ember,.58*sin(PI*drift)));
             }
         }
         label(g,text("ashes_title"),0,-22,2.15f,width*1.81f,fade(0xffffd4a9,alpha));
@@ -415,7 +434,7 @@ final class SeventhSealFinaleRenderer {
                     fade(0xff1b0913,alpha));
             for (int i=0;i<names.size();i++) {
                 boolean struck=i<bolts;
-                double flash=struck?1-smooth((t-.6f-i*.12f)/.34f):0;
+                double flash=struck?1-smooth((t-Phase.strikeTick(i,names.size())/20f)/.34f):0;
                 int pin=fade(struck?0xffff4d44:0xff702135,alpha);
                 float pinX=starts[i]+5*scale, y=i<split?firstY:75;
                 if (flash>0) {

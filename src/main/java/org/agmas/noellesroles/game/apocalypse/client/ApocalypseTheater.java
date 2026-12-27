@@ -23,95 +23,85 @@ public enum ApocalypseTheater {
         };
     }
 
+    private static float ease(float time, float start, float end) {
+        float phase=Mth.clamp((time-start)/(end-start),0,1);
+        return phase*phase*(3-2*phase);
+    }
+
     public void backdrop(GuiGraphics g, float t, float alpha) {
         if (alpha <= 0) return;
-        double w=g.guiWidth(), h=g.guiHeight(), x=w/2, y=h*(this==DAWN?.19:.31), r=min(h*.25,w*.22);
-        if (this==JUDGE) try (var v=ApocalypseVector2D.begin(g,false)) {
-            v.eclipseOrb(x,y,r*.81,t,tint(0x0e0613,.8f*alpha),tint(color,.47f*alpha),tint(0x518bff,.31f*alpha));
-        }
-        try (var v=ApocalypseVector2D.begin(g,true)) {
-            if (this==DAWN) {
-                int gold=tint(color,.37f*alpha), pearl=tint(0xfff4dc,.24f*alpha);
-                v.godRays(x,y,h*.85,t*.06,16,tint(color,.10f*alpha));
-                v.lensFlare(x,y,w*.38,r*.085,gold,pearl);
-                for (int side=-1;side<=1;side+=2) {
-                    double radius=r*(.88+side*.12), roll=side*(.45+.12*t), tilt=.94+side*.23;
-                    v.tiltedRing(x,y,radius,tilt,roll,1.4,0,TAU,96,gold,true);
-                    v.tiltedTicks(x,y,radius,tilt,roll,t*side*.18,72,6,r*.12,.9,pearl);
-                    double span=w*(.29+.012*sin(t*1.55));
-                    v.seraphWing(x+side*w*.21,h*.47,span,side,sin(t*1.55),
-                            tint(color,.19f*alpha),tint(0xffefce,.12f*alpha));
-                    for (int i=0;i<6;i++) {
-                        double u=x+side*(.05+i*.056)*w, z=x+(u-x)*1.72;
-                        v.quad(u,0,u+5,0,z+24,h*.88,z,h*.88,tint(color,alpha*(.046f+.019f*Mth.sin(t+i))),0);
+        float arrival=ease(t,0,1.5f), opening=ease(t,1.5f,3.6f), settle=ease(t,3.6f,5.5f);
+        float pulse=1-ease(abs(t-2.35f),0,.83f);
+        alpha*=arrival*(1-.38f*settle);
+        double w=g.guiWidth(), h=g.guiHeight(), x=w*.5, y=h*((this==DAWN?.23:.34)-.075*settle);
+        double radius=min(h*.25,w*.22)*(.65+.35*arrival+.16*opening+.09*pulse);
+        try (var view=ApocalypseVector2D.begin(g,false)) {
+            view.radialGlow(x,y,radius*2.7,tint(color,alpha*(.33f+.22f*pulse)));
+            switch (this) {
+                case DAWN -> {
+                    int gold=tint(color,.71f*alpha), pearl=tint(0xfff4dc,.63f*alpha);
+                    view.godRays(x,y,h*1.26,t*.065,14,tint(color,alpha*(.24f+.3f*opening)));
+                    for (int side=-1;side<=1;side+=2) {
+                        double roll=side*(.45+.12*t), tilt=.94+side*.23;
+                        view.tiltedRing(x,y,radius*(1+side*.12),tilt,roll,3.2,0,TAU,84,gold,true);
+                        double root=x+side*radius*.48, spread=min(w*.39,h*.72)*(.56+.44*opening);
+                        view.seraphWing(root,y+radius*.62,spread,side,sin(t*1.55),
+                                tint(color,.46f*alpha),tint(0xfff1d1,.38f*alpha));
+                        view.softLightVeil(x+side*w*.09,-h*.1,x+side*w*(.36+.12*opening),h,w*.32,
+                                tint(color,alpha*.56f),tint(0xffebcd,0));
+                    }
+                    view.lensFlare(x,y,w*.38,radius*.105,gold,pearl);
+                    for (int plume=0;plume<28;plume++) {
+                        double phase=(plume*.618+t*(.053+.008*(plume%5)))%1;
+                        double px=w*((plume*.38197)%1)+16*sin(plume+t*.86);
+                        view.broadPlume(px,(h+70)*phase-35,17+plume%19,plume+sin(t*.74+plume),
+                                tint(plume%3==0?0xfff6dd:color,.64f*alpha*(float)sin(phase*PI)));
                     }
                 }
-            } else if (this==JUDGE) {
-                double step=floor(t*2), click=min(1,(t*2-step)*5);
-                v.sawGear(x,y,r*1.23,(step+click*click*(3-2*click))*PI/12,
-                        tint(color,.4f*alpha),tint(0x72acff,.32f*alpha));
-                for (int side=-1;side<=1;side+=2) {
-                    for (int row=0;row<2;row++) {
-                        double x0=x+side*w*.52, y0=h*(.02+.85*row), x1=x+side*r*.62, y1=y+r*(row-.5);
-                        double sag=r*(.09+.05*sin(3*t+row));
-                        int arc=tint(row==0?color:0x568fff,alpha*.42f);
-                        v.chainStrand(x0,y0,x1,y1,sag,max(4,r*.09),tint(0xa6a1be,.21f*alpha),arc,t*3);
-                        double px=x0,py=y0;
-                        for (int i=1;i<=32;i++) {
-                            double u=i/32., z=y0+(y1-y0)*u+sag*sin(u*PI)+3*sin(i*37+floor(t*13));
-                            double nx=x0+(x1-x0)*u;
-                            if ((u+t*.68+row*.5)%1<.21) v.glowSegment(px,py,nx,z,1.3,arc);
-                            px=nx; py=z;
+                case JUDGE -> {
+                    view.eclipseOrb(x,y,radius*.78,t,tint(0x0e0613,.87f*alpha),tint(color,.78f*alpha),tint(0x518bff,.66f*alpha));
+                    double step=floor(t*2), click=ease((float)(t*2-step),0,.32f);
+                    view.sawGear(x,y,radius*1.23,(step+click)*PI/12,tint(color,.7f*alpha),tint(0x72acff,.63f*alpha));
+                    for (int side=-1;side<=1;side+=2) {
+                        double edge=side<0?0:w;
+                        int primary=side<0?0x9f122f:0x2049bd, accent=side<0?0x498bff:color;
+                        view.softLightVeil(edge,-h*.08,edge-side*w*.06,h*1.14,w*.23,
+                                tint(primary,.78f*alpha),tint(accent,.41f*alpha));
+                        double drift=.5+.5*sin(t*1.36+side);
+                        view.softLightVeil(edge,h*(drift-.36),edge-side*w*.34,h*(drift+.23),radius*.36,
+                                tint(accent,.68f*alpha),tint(primary,0));
+                        for (int row=0;row<2;row++) {
+                            double startY=h*(.02+.85*row), endX=x+side*radius*.62, endY=y+radius*(row-.5);
+                            double sag=radius*(.09+.05*sin(2*t+row));
+                            view.chainStrand(edge,startY,endX,endY,sag,max(5,radius*.11),
+                                    tint(0x8c8aa4,.62f*alpha),tint(accent,alpha*.65f),t);
                         }
                     }
-                    double last = 0;
-                    for (int i = 1; i <= 42; i++) {
-                        double dx = 4 + 13 * Math.abs(Math.sin(i * 87.2 + t * 2));
-                        double edge = side < 0 ? 0 : w;
-                        float pulse = .18f + .15f * Mth.sin(t * 3 + i * .4f);
-                        v.glowSegment(edge - side * last, (i - 1) * h / 42, edge - side * dx, i * h / 42,
-                                .85, tint(Math.sin(t * 3 + i * .34) * side > 0 ? color : 0x468aff, alpha * pulse));
-                        last = dx;
+                }
+                case FAMINE -> {
+                    double roll=-.28+.09*sin(t*.65);
+                    for (int ring=0;ring<4;ring++) {
+                        int ink=tint(ring%2==0?color:0xffc671,alpha*(.74f-.09f*ring));
+                        view.orbitalRibbon(x,y,radius*(.77+.32*ring),radius*.37,1.08+ring*.072,roll,0,TAU,ink);
                     }
-                }
-            } else {
-                for (int i=0;i<4;i++) {
-                    double tilt=1.17+.07*i, roll=-.36+.17*i+.08*sin(t*.37+i);
-                    int ink=tint(i%2==0?color:0xffc671,alpha*(.47f-.06f*i));
-                    v.tiltedRing(x,y,r*(.81+i*.21),tilt,roll,2.6-i*.45,0,TAU,96,ink,true);
-                }
-                for (int i=0;i<96;i++) {
-                    double f=(i*.618034+t*.13)%1, a=i*2.4-f*f*9;
-                    double radius=r*(1.98-1.7*f), u=x+radius*cos(a), z=y+radius*.45*sin(a);
-                    v.shard(u,z,1.2+i%3,a,tint(0xffca77,alpha*.5f*(float)sin(f*PI)));
-                    if (i%6==0) for (int j=1;j<=12;j++) {
-                        double b=a+j*.09, d=radius*(1+j*.04);
-                        double nx=x+d*cos(b), ny=y+d*.45*sin(b);
-                        v.glowSegment(u,z,nx,ny,1.3,tint(0x8147df,alpha*.24f*(1-j/13f)));
-                        u=nx; z=ny;
+                    view.disc(x,y,radius*.59,tint(0x020109,alpha),tint(0x080212,.96f*alpha));
+                    view.glowRing(x,y,radius*.59,3.4,0,TAU,92,tint(color,.77f*alpha));
+                    view.orbitalRibbon(x,y,radius*1.19,radius*.24,1.28,roll,0,PI,tint(0xffc47b,.82f*alpha));
+                    for (int star=0;star<58;star++) {
+                        double phase=(star*.618034+t*.084)%1, angle=star*2.4-phase*phase*8;
+                        double orbit=radius*(2.1-1.54*phase), dx=orbit*cos(angle), dy=orbit*.43*sin(angle);
+                        double px=x+dx*cos(roll)-dy*sin(roll), py=y+dx*sin(roll)+dy*cos(roll);
+                        int ink=tint(star%3==0?0xffcb76:0xb685ff,alpha*(float)sin(phase*PI));
+                        view.diamondStar(px,py,1.7+star%3,3.4+star%4,angle,ink,ink);
                     }
                 }
             }
-            if (this!=FAMINE) for (int i = 0; i < 72; i++) {
-                double p = (i * .618 + t * (.043 + .009 * (i % 5))) % 1;
-                double px = (i * .381966 % 1) * w + Math.sin(i + p * 9) * 9;
-                double py = h * (1 - p);
-                int ink = tint(this == DAWN && i%3==1 ? Mth.hsvToRgb(i/72f,.42f,1) : color,
-                        alpha * .39f * (float)Math.sin(p * Math.PI));
-                if (this == DAWN && i % 6 == 0) v.feather(px, py, 8, t + i, ink);
-                else v.shard(px, py, 1.4 + i % 3, -1.6 + .4 * Math.sin(i + t), ink);
-            }
-        }
-        if (this==FAMINE) try (var v=ApocalypseVector2D.begin(g,false)) {
-            v.disc(x,y,r*.55,tint(0x020109,alpha),tint(0x080212,.93f*alpha));
-            v.glowRing(x,y,r*.55,2,0,TAU,96,tint(color,.51f*alpha));
-            v.tiltedRing(x,y,r*1.18,1.31,-.17,2,0,PI,64,tint(0xffcf86,.48f*alpha),true);
         }
     }
 
     public void landing(GuiGraphics g, float x, float y, float p, float alpha) {
         if (p < 0 || p >= 1) return;
-        try (var v = ApocalypseVector2D.begin(g, true)) {
+        try (var v = ApocalypseVector2D.begin(g, this!=JUDGE)) {
             double r = 26 + 86 * (1 - (1 - p) * (1 - p));
             int ink = tint(color, alpha * (1 - p));
             int gold=tint(0xffda87,alpha*(1-p));

@@ -26,6 +26,7 @@ import net.minecraft.sounds.SoundEvent;
 import net.minecraft.sounds.SoundEvents;
 import net.minecraft.util.Mth;
 import org.agmas.noellesroles.game.apocalypse.ApocalypseChronicleSavedData;
+import org.agmas.noellesroles.game.apocalypse.ApocalypseChronicleSavedData.Era;
 import org.agmas.noellesroles.game.apocalypse.ApocalypseChronicleSyncPayload;
 import org.agmas.noellesroles.game.apocalypse.ApocalypseChronicleSyncPayload.Event;
 
@@ -221,6 +222,25 @@ public final class ChronicleClient {
         }
     }
 
+    static boolean canReplay() {
+        return SREClient.gameComponent == null || !SREClient.gameComponent.isRunning();
+    }
+
+    public static void replayMemory(Event targetEvent, int recordCycle, Era era) {
+        if (!canReplay() || snapshot == null) return;
+        if (targetEvent == Event.CYCLE) {
+            targetEvent = era == Era.DAWN ? Event.CYCLE_DAWN : Event.CYCLE_ASHES;
+        }
+        if (targetEvent != Event.TRANSITION && targetEvent != Event.SEVENTH_LOOSEN
+                && targetEvent != Event.CYCLE_DAWN && targetEvent != Event.CYCLE_ASHES) return;
+        var client = Minecraft.getInstance();
+        client.setScreen(null);
+        var memory = new net.minecraft.nbt.CompoundTag();
+        memory.putBoolean("preview", true);
+        memory.putInt("cycle", recordCycle);
+        accept(client, ApocalypseChronicleSyncPayload.effect(targetEvent, memory));
+    }
+
     static Component label(String key, Object... args) {
         return Component.translatable("message.noellesroles.apocalypse.chronicle." + key, args);
     }
@@ -231,8 +251,8 @@ public final class ChronicleClient {
     }
 
     private static float age() { return started == 0 ? 0 : ((pausedAt == 0 ? Util.getMillis() : pausedAt) - started) / 1000f; }
-    private static float duration() { return event == Event.OMEN ? 2.5f : loosening() ? 4.5f : 8.4f; }
-    private static float impact() { return loosening() ? 1.05f : event == Event.TRANSITION ? 3.65f : 2.4f; }
+    private static float duration() { return event == Event.OMEN ? 2.5f : loosening() ? 6.5f : 10.0f; }
+    private static float impact() { return loosening() ? 1.45f : event == Event.TRANSITION ? 4.35f : 3.0f; }
     private static float skipFade() { return skipping == 0 ? 1 : 1 - smooth(((pausedAt == 0 ? Util.getMillis() : pausedAt) - skipping) / 350f); }
     private static float opacity(float t) {
         return smooth(t / .35f) * smooth((duration() - t) / (loosening() ? .5f : .75f)) * skipFade();
@@ -288,9 +308,9 @@ public final class ChronicleClient {
         boolean transition = event == Event.TRANSITION, dawn = event == Event.CYCLE_DAWN;
         if (!loosening() && crossed(t, 0)) sound(SoundEvents.BELL_RESONATE, .52f, .7f);
         for (int i = 0; i < 4; i++) {
-            if (!loosening() && crossed(t, (transition ? .08f : 4.3f) + .32f * i))
+            if (!loosening() && crossed(t, (transition ? .08f : 5.05f) + .39f * i))
                 sound(SoundEvents.AMETHYST_BLOCK_CHIME, .72f + i * .14f, .72f);
-            if (transition && crossed(t, 2.25f + .32f * i)) {
+            if (transition && crossed(t, 2.63f + .39f * i)) {
                 sound(SoundEvents.CHAIN_PLACE, .85f + i * .1f, .55f);
                 sound(SoundEvents.BELL_BLOCK, .56f, .28f);
             }
@@ -321,7 +341,7 @@ public final class ChronicleClient {
             } else triggerPresetSurge(dawn || loosening() ? SEVENTH_DAWN : SEVENTH_ASHES);
         }
         if (transition || dawn) for (int i = 0; i < 3; i++)
-            if (crossed(t, (transition ? 5.2f : 2.4f) + .08f * i))
+            if (crossed(t, (transition ? 6.15f : impact()) + .08f * i))
                 sound(SoundEvents.AMETHYST_BLOCK_RESONATE, .8f * (float)Math.pow(1.25, i), .7f);
         lastCue = t;
     }
@@ -343,7 +363,11 @@ public final class ChronicleClient {
         }
         if (skipping == 0) cues(t);
         float alpha = opacity(t);
-        if (loosening()) { loosen(g, t, alpha); return; }
+        if (loosening()) {
+            loosen(g, t, alpha);
+            if (preview) skipControl(g, mc, now, dt, alpha);
+            return;
+        }
         int w = g.guiWidth(), h = g.guiHeight();
         if (w <= 0 || h <= 0) return;
         float scale = Math.min(w / 360f, h / 250f);
@@ -356,6 +380,11 @@ public final class ChronicleClient {
         else cycle(g, t, alpha);
         g.pose().popPose();
         bars(g, t, alpha);
+        skipControl(g, mc, now, dt, alpha);
+    }
+
+    private static void skipControl(GuiGraphics g, Minecraft mc, long now, float dt, float alpha) {
+        int w = g.guiWidth(), h = g.guiHeight();
         if (skipping == 0) {
             boolean held = mc.screen == null && mc.isWindowActive()
                     && GLFW.glfwGetKey(mc.getWindow().getWindow(), GLFW.GLFW_KEY_SPACE) == GLFW.GLFW_PRESS;
@@ -384,9 +413,9 @@ public final class ChronicleClient {
                     tint(duel ? 0x141A31 : dawn ? 0x35243A : 0x340F1B, .58f * alpha),
                     tint(duel ? 0x07091A : dawn ? 0x1E1522 : 0x15060D, .86f * alpha));
         }
-        int mask = duel ? t < 3.65f ? 15 : (1 << SOUL) | (1 << JUDGE)
+        int mask = duel ? t < impact() ? 15 : (1 << SOUL) | (1 << JUDGE)
                 : 1 << (dawn ? SEVENTH_DAWN : SEVENTH_ASHES);
-        float fade = duel && t < 3.65f ? 1 - .86f * smooth((t - 1.6f) / 2) : 1;
+        float fade = duel && t < impact() ? 1 - .86f * smooth((t - 1.9f) / 2.45f) : 1;
         ApocalypseBorderParticles.renderTransition(g, Minecraft.getInstance(), mask, alpha * fade);
     }
 
@@ -415,8 +444,8 @@ public final class ChronicleClient {
                 double tilt=.72+layer*.25+.09*Math.sin(t*.48+layer);
                 double r=103-layer*11;
                 int ink=tint(layer==1 ? secondaryColor() : color,alpha*.54f);
-                v.tiltedRing(0,0,r,tilt,roll,1,0,Math.TAU,96,ink,true);
-                v.tiltedTicks(0,0,r,tilt,roll,t*(layer+1)*.22,96,8,7,.8,ink);
+                v.tiltedRing(0,0,r,tilt,roll,2.25,0,Math.TAU,96,ink,true);
+                v.tiltedTicks(0,0,r,tilt,roll,t*(layer+1)*.22,60,6,8,1.5,ink);
             }
             for (int i = 0; i < 96; i++) {
                 double a = t * .063 + i * Math.PI / 48;
@@ -440,13 +469,13 @@ public final class ChronicleClient {
 
     private static void thrones(GuiGraphics g, float t, float alpha, boolean archive) {
         for (int i = 0; i < 4; i++) {
-            float light = smooth((t - i * .32f) / .52f), a = alpha * light;
+            float light = smooth((t - i * .39f) / .64f), a = alpha * light;
             if (a < .01f) continue;
             float u = (i - 1.5f) * 64, h = -49 + u * u * .0036f;
             float angle = (i < 2 ? i == 0 ? 3 : 5 : i == 2 ? 7 : 1) * Mth.PI / 4;
             float tx = 48 * Mth.cos(angle), ty = 48 * Mth.sin(angle);
-            float p = archive ? smooth((t - 1.6f - i * .32f) / .65f) : 0;
-            float fold = archive ? smooth((t-3.15f)/.5f) : 0;
+            float p = archive ? smooth((t - 1.94f - i * .39f) / .69f) : 0;
+            float fold = archive ? smooth((t-3.75f)/.6f) : 0;
             a *= 1-fold;
             if (a < .01f) continue;
             float x = Mth.lerp(p, u, tx)*(1-fold), y = (Mth.lerp(p, h, ty) - 19*Mth.sin(p*Mth.PI))*(1-fold);
@@ -469,18 +498,14 @@ public final class ChronicleClient {
                         py = ny;
                     }
                 }
-                v.radialGlow(x, y, r * 2, tint(color, a * (.63f + .25f * Mth.sin(t * 5 + i))));
                 double height=r*(1.72-.55*p);
+                v.radialGlow(x,y-height*.35,r*2.6,tint(color,a*(.52f+.14f*Mth.sin(t*2+i))));
                 v.archWindow(x,y,r,height,rim,tint(color,.58f*a),tint(scorched?0x260710:0x0a0c21,a));
-                for (int side=-1;side<=1;side+=2) {
-                    v.glowSegment(x+side*r*.72,y-height*.52,x+side*r*.72,y+height,.8,rim);
-                    v.glowSegment(x+side*r*.72,y+height*.65,x,y+height*.32,.7,tint(color,a));
-                }
-                v.octagram(x,y-height,6+2*Mth.sin(t*4+i),t*.24,tint(GOLD,a));
-                for (int j = -4; j <= 4; j++) {
-                    double flame = (t*1.8 + j*.37 + 3) % 1;
-                    v.feather(x + j*3, y - r*.42 - flame*22, 10, -1.5 + j*.09,
-                            tint(color, a*(1-(float)flame)));
+                for (int star=0;star<4;star++) {
+                    double phase=(t*.33+star*.27+i*.18)%1;
+                    float shine=a*(float)Math.sin(Math.PI*phase);
+                    v.diamondStar(x+(star-1.5)*r*.49,y-height*(.59+.73*phase),1.6,2.9,0,
+                            tint(PEARL,shine),tint(color,shine));
                 }
             }
             flag(g, i, x, y, (1 - .23f * p)*(1-fold), a);
@@ -498,9 +523,9 @@ public final class ChronicleClient {
     }
 
     private static void transition(GuiGraphics g, float t, float alpha) {
-        float old = alpha * (1 - smooth((t - 3.65f) / .31f));
+        float old = alpha * (1 - smooth((t - impact()) / .31f));
         if (old > 0) {
-            float ring = smooth((t - 1.6f) / .6f);
+            float ring = smooth((t - 1.94f) / .7f);
             try (var v = ApocalypseVector2D.begin(g, true)) {
                 v.glowRing(0, 118, 167, .8, -2.27, 1.4, 72, tint(SILVER, old * (1-ring) * .65f));
                 if (ring > 0) {
@@ -514,39 +539,33 @@ public final class ChronicleClient {
                 }
             }
             thrones(g, t, old, true);
-            if (t >= 3.15f) {
-                float surge = smooth((t-3.15f)/.5f);
+            if (t >= 3.75f) {
+                float surge = smooth((t-3.75f)/.6f);
                 double halfHeight = g.guiHeight()*.5 / Math.min(g.guiWidth()/360f,g.guiHeight()/250f);
                 try (var v=ApocalypseVector2D.begin(g,true)) {
                     for (int side=-1;side<=1;side+=2) {
                         int ink=tint(side<0?GOLD:RED,old);
                         v.tiltedRing(0,0,8+126*(1-surge),1.16,side*.55,2,0,Math.TAU,84,ink,true);
-                        for (int dir=-1;dir<=1;dir+=2) {
-                            double x=side*surge*9,y=0;
-                            for (int i=1;i<=24;i++) {
-                                double u=surge*(side*(9-i*.32)+Math.sin(i*17.3+dir)*5);
-                                double z=dir*halfHeight*surge*i/24;
-                                v.glowSegment(x,y,u,z,5,tint(side<0?GOLD:RED,old*.36f));
-                                v.glowSegment(x,y,u,z,1.6,ink);
-                                x=u; y=z;
-                            }
-                        }
+                        v.softLightVeil(side*12,-halfHeight*surge,side*6,halfHeight*surge,
+                                21+surge*18,tint(side<0?GOLD:RED,old*.14f),ink);
                     }
                 }
             }
         }
-        burst(g, t - 3.65f, alpha);
-        if (t < 4.1f) return;
-        float dt = t - 4.1f, rise = smooth(dt / .72f), lift = smooth((t - 5.4f) / 1.1f);
+        burst(g, t - impact(), alpha);
+        if (t < 4.85f) return;
+        float dt = t - 4.85f, rise = smooth(dt / .94f), lift = smooth((t - 6.45f) / 1.1f);
         float scaleY = -18 + 54 * (1 - rise) - 28 * lift;
         float a = alpha * rise * (1 - .56f * lift);
-        double tilt = t >= 5.2f ? 0 : .34 * Math.sin(11.424 * dt) * Math.exp(-2.7 * dt);
+        double tilt = t >= 6.15f ? 0 : .34 * Math.sin(11.424 * dt) * Math.exp(-2.7 * dt);
         float r = 76;
         try (var v = ApocalypseVector2D.begin(g, false)) {
-            for (int i = -9; i <= 9; i++)
-                v.glowSegment(i*9, -100, i*8, 64, 1.5, tint(i < 0 ? GOLD : RED, a*(1-rise)*.66f));
+            for (int side=-1;side<=1;side+=2) {
+                v.softLightVeil(side*35,-124,side*81,97,104,tint(side<0?GOLD:RED,a*.45f),
+                        tint(side<0?PEARL:BLUE,a*.015f));
+            }
             v.metallicScale(0, scaleY, r, tilt, 0, tint(GOLD, a), tint(BLUE, a));
-            float flash = alpha * (1 - smooth(Math.abs(t - 5.2f) / .48f));
+            float flash = alpha * (1 - smooth(Math.abs(t - 6.15f) / .48f));
             v.godRays(0, scaleY, 64, t, 18, tint(RED, flash));
             v.radialGlow(0, scaleY, 38, tint(GOLD, flash));
         }
@@ -562,23 +581,22 @@ public final class ChronicleClient {
                 } else {
                     v.eclipseOrb(u,y,17,t,tint(0x14061a,ink),tint(RED,ink),tint(BLUE,ink));
                     for (int side=-1;side<=1;side+=2) {
-                        double x=u+side*21,z=y-19;
-                        for (int j=1;j<=9;j++) {
-                            double nx=u+side*(21+4*Math.sin(j*11+Math.floor(t*15))),ny=y-19+j*4;
-                            v.glowSegment(x,z,nx,ny,1.1,tint(side<0?BLUE:RED,ink));
-                            x=nx; z=ny;
+                        double turn=side*t*.72, radius=28+side*3;
+                        int arc=tint(side<0?0xa31532:0x3463dc,ink);
+                        v.glowRing(u,y,radius,3.6,turn,Math.PI*1.28,48,arc);
+                        for (int star=0;star<3;star++) {
+                            double angle=turn+star*1.4;
+                            v.diamondStar(u+radius*Math.cos(angle),y+radius*Math.sin(angle),2.1,3.6,angle,
+                                    tint(PEARL,ink),arc);
                         }
                     }
+                    v.sawGear(u,y,22,dt*.8,tint(RED,ink),tint(BLUE,ink));
                 }
             }
-            if (i == 5) {
-                try (var v = ApocalypseVector2D.begin(g, true)) {
-                    v.sawGear(u, y, 22, dt * .8, tint(RED, ink), tint(BLUE, ink));
-                }
-            } else emblem(g, i, u, y, 16, ink);
+            if (i==4) emblem(g,i,u,y,16,ink);
             flag(g, i, u, y, .64f, ink);
         }
-        chapter(g, t - 5.4f, alpha, true);
+        chapter(g, t - 6.45f, alpha, true);
     }
 
     private static void cracks(ApocalypseVector2D v, int count, double radius, float a, boolean blood) {
@@ -609,10 +627,10 @@ public final class ChronicleClient {
             v.lensFlare(0,0,w,15,tint(ashes?RED:GOLD,flash),tint(PEARL,flash));
             if (ashes) for (int i=0;i<12;i++)
                 v.tiltedRing(0,0,28+dt*(60+i*5),.81,i*.13,4,i*.54+dt,.38,12,tint(i%2==0?RED:0xff7221,flash),true);
-            v.godRays(0, 0, 160, dt*.4, 18, tint(primaryColor(), flash));
+            v.godRays(0, 0, 195, dt*.4, 12, tint(primaryColor(), flash));
             v.radialGlow(0, 0, 88, tint(PEARL, flash));
             if (dawn) for (int j = 0; j < 7; j++)
-                v.glowRing(0, 0, 8 + dt*(53+j*16), 1.5, 0, Mth.TWO_PI, 72,
+                v.glowRing(0, 0, 8 + dt*(53+j*16), 3.2, 0, Mth.TWO_PI, 72,
                         tint(Mth.hsvToRgb(j/7f, .34f, 1), a));
             for (int i = 0; i < count; i++) {
                 double angle = i*2.39996 + (dawn ? dt * (1 + i%4*.23) : 0);
@@ -622,7 +640,7 @@ public final class ChronicleClient {
                 if (dawn || !ashes && i%4==0)
                     v.feather(x,y,7+i%10,angle+dt*2,tint(dawn && i%3==0 ? Mth.hsvToRgb(i/72f,.44f,1) : GOLD,a));
                 else {
-                    v.glowLine(x, y, angle, -20*(1-dt*.4), .75, ink);
+                    v.glowLine(x, y, angle, -20*(1-dt*.4), 2.4, ink);
                     v.shard(x, y, 7 + i%12, angle + dt*(i%6-3), ink);
                     if (ashes) v.radialGlow(x, y, 6, tint(0xFF7722, .62f*a));
                 }
@@ -632,16 +650,16 @@ public final class ChronicleClient {
 
     private static void cycle(GuiGraphics g, float t, float alpha) {
         boolean dawn = event == Event.CYCLE_DAWN;
-        float old = alpha * (1 - smooth((t - 2.4f) / .82f));
+        float old = alpha * (1 - smooth((t - impact()) / .82f));
         if (old > 0) {
             drawLabel(g, Minecraft.getInstance().font, label(dawn ? "cycle_dawn.kicker" : "cycle_ashes.kicker", cycle),
                     0, -91, .93f, 290, tint(dawn ? GOLD : 0xFF8252, old));
             for (int i = 0; i < 6; i++) {
                 float angle = i * Mth.TWO_PI / 6 + (dawn ? .38f*t : .03f*Mth.sin(32*t + i));
-                float r = 64 + 32 * smooth((t - 2.4f) * 1.5f);
+                float r = 64 + 32 * smooth((t - impact()) * 1.5f);
                 emblem(g, i, r*Mth.cos(angle), r*Mth.sin(angle), 12, old * (dawn ? 1 : .54f));
             }
-            float center = old * (1 - smooth((t - 2.4f) * 4));
+            float center = old * (1 - smooth((t - impact()) * 4));
             try (var v = ApocalypseVector2D.begin(g, true)) {
                 v.tiltedRing(0,0,69,.98,t*.44,1.4,0,Math.TAU,80,tint(primaryColor(),old*.72f),true);
                 if (dawn) {
@@ -650,7 +668,7 @@ public final class ChronicleClient {
                         double a=i*Math.TAU/7-Math.PI/2;
                         v.octagram(42*Math.cos(a),42*Math.sin(a),5,t,tint(PEARL,center*smooth(t*4-i)));
                     }
-                } else if (t>1.8f) {
+                } else if (t>2.4f) {
                     double x=0,y=0;
                     for (int i=1;i<=16;i++) {
                         double nx=10*Math.sin(i*13+Math.floor(t*21)),ny=-i*9;
@@ -667,18 +685,18 @@ public final class ChronicleClient {
                 g.pose().scale(1.85f, 1.85f, 1);
                 try (var v = ApocalypseVector2D.begin(g, false)) {
                     SeventhSealVoteHud.lock(v, 0, 0, tint(0xA5372D, center), tint(0x170B13, center));
-                    cracks(v, 7, 10 + 32*smooth((t-2.18f)*4), center*(.71f+.28f*Mth.sin(t*15)), true);
+                    cracks(v, 7, 10 + 32*smooth((t-2.72f)*4), center*(.71f+.28f*Mth.sin(t*15)), true);
                 }
                 g.pose().popPose();
             }
         }
-        burst(g, t - 2.4f, alpha);
-        if (t >= 4.3f) {
+        burst(g, t - impact(), alpha);
+        if (t >= 5.05f) {
             try (var v = ApocalypseVector2D.begin(g, true)) {
-                v.glowRing(0, 118, 167, 1, -2.27, 1.4, 72, tint(dawn ? GOLD : RED, alpha * smooth((t-4.3f)*3)));
+                v.glowRing(0, 118, 167, 1, -2.27, 1.4, 72, tint(dawn ? GOLD : RED, alpha * smooth((t-5.05f)*3)));
             }
-            thrones(g, t - 4.3f, alpha, false);
-            chapter(g, t - 5.8f, alpha, false);
+            thrones(g, t - 5.05f, alpha, false);
+            chapter(g, t - 6.85f, alpha, false);
         }
     }
 
@@ -691,12 +709,10 @@ public final class ChronicleClient {
         String sub = duel ? "transition.sub" : event == Event.CYCLE_DAWN ? "cycle_dawn.sub" : "cycle_ashes.sub";
         try (var v = ApocalypseVector2D.begin(g, false)) {
             v.lensFlare(0,20,177,7,tint(gold,.64f*a),tint(PEARL,a));
-            v.quad(-154, 20, 154, 20, 144, 84, -144, 84, tint(0x0B0C1A, .84f*a), tint(0x17121D, .93f*a));
-            for (int d : new int[]{-1, 1}) {
-                v.glowSegment(0, 20, d*154, 20, .65, tint(gold, a));
-                v.glowSegment(0, 84, d*144, 84, .65, tint(gold, a));
-                v.starPolygon(d*147, 51, 6, dt, 4, 1, .95, tint(PEARL, a));
-                for (int i = 0; i < 5; i++) v.feather(d*(151+i), 55-i*3, 15-i, -1.57+d*(1+i*.12), tint(gold, a));
+            v.beveledPlate(0,52,154,32,12,tint(gold,a),tint(0x0B0C1A,.78f*a),tint(0x17121D,.87f*a));
+            for (int side=-1;side<=1;side+=2) {
+                v.beveledPlate(side*151,52,8,14,7,tint(gold,a),tint(0x73452a,a),tint(0x231727,a));
+                v.diamondStar(side*151,52,6,11,0,tint(PEARL,a),tint(gold,a));
             }
         }
         if (duel) drawLabel(g, font, label("act2_kicker", cycle), 0, 26, .86f, 256, tint(gold, a));
@@ -722,39 +738,39 @@ public final class ChronicleClient {
         float edge = StatusBarHUD.getInstance().getOccupiedBottomEdge();
         float scale = Math.min(1, Math.min(g.guiWidth()/270f, (g.guiHeight()*.5f - edge - 10)/79f));
         if (scale <= .15f) return;
-        float collision = smooth((t-.48f)/.57f);
-        float flash = 1 - smooth(Math.abs(t - 1.05f)/.57f);
-        if (t >= 1.05f) ApocalypseBorderParticles.renderTransition(g, Minecraft.getInstance(), 1 << SEVENTH_DAWN, flash*.73f);
+        float collision = smooth((t-.65f)/.8f);
+        float flash = 1 - smooth(Math.abs(t - impact())/.57f);
+        if (t >= impact()) ApocalypseBorderParticles.renderTransition(g, Minecraft.getInstance(), 1 << SEVENTH_DAWN, flash*.73f);
         g.pose().pushPose();
         g.pose().translate(g.guiWidth()*.5, edge + 34*scale, 300);
         g.pose().scale(scale, scale, 1);
         int rainbow = SeventhSealVoteHud.rainbow(.12f);
         try (var v = ApocalypseVector2D.begin(g, true)) {
             v.radialGlow(0, 0, 29, tint(PEARL, alpha*(.25f+.65f*flash)));
-            v.glowRing(0, 0, 16, .75, t, Mth.TWO_PI, 48, tint(SILVER, alpha));
+            v.glowRing(0, 0, 16, 1.9, t, Mth.TWO_PI, 48, tint(SILVER, alpha));
             v.starPolygon(0, 0, 14, -Mth.HALF_PI, 7, 3, 1.3, tint(0x999EB5, alpha));
-            if (t < 1.05f) {
-                v.glowRing(0, 92, 115, .83, -2.42, 1.7, 64, tint(SILVER, alpha*(1-collision)));
+            if (t < impact()) {
+                v.glowRing(0, 92, 115, 2.2, -2.42, 1.7, 64, tint(SILVER, alpha*(1-collision)));
             } else {
                 int c = tint(rainbow, alpha);
-                v.glowSegment(4,-14,-3,-2,1.5,c);
-                v.glowSegment(-3,-2,3,1,1.4,c);
-                v.glowSegment(3,1,-5,14,1.5,c);
+                v.glowSegment(4,-14,-3,-2,2.7,c);
+                v.glowSegment(-3,-2,3,1,2.4,c);
+                v.glowSegment(3,1,-5,14,2.7,c);
             }
         }
-        if (t < 1.05f) for (int i = 0; i < 6; i++) {
+        if (t < impact()) for (int i = 0; i < 6; i++) {
             float q = (i < 4 ? (i-1.5f)*.52f : (i-4.5f)*.78f)*(1-collision);
             float r = i < 4 ? 115 : 81;
             emblem(g, i, r*Mth.sin(q), r*(1-Mth.cos(q)) - (i<4 ? 23 : 5)*(1-collision),
                     i < 4 ? 6 : 9, alpha*smooth((t-i*.08f)*6)*(1-collision));
         }
-        if (t > 1.05f) {
-            float a = alpha * smooth((t-1.05f)*4);
-            double x = 114*smooth((t-1.05f)*4);
+        if (t > impact()) {
+            float a = alpha * smooth((t-impact())*4);
+            double x = 114*smooth((t-impact())*4);
             try (var v = ApocalypseVector2D.begin(g, false)) {
                 v.quad(-x,18,x,18,x-6,44,6-x,44,tint(0x080C20,.82f*a),tint(0x211A27,.55f*a));
-                v.glowSegment(-x,18,x,18,.8,tint(rainbow,a));
-                v.radialGlow(x*(2*smooth(t-1.25f)-1),18,9,tint(PEARL,a));
+                v.glowSegment(-x,18,x,18,1.8,tint(rainbow,a));
+                v.radialGlow(x*(2*smooth(t-impact()-.2f)-1),18,9,tint(PEARL,a));
             }
             var font = Minecraft.getInstance().font;
             String key = "killed".equals(loosenReason) ? "loosen_judge"
@@ -770,7 +786,7 @@ public final class ChronicleClient {
 
     static void emblem(GuiGraphics g, int index, float x, float y, float radius, float alpha) {
         int color = index == 6 ? 0xFFF7F4FF : ApocalypseClient.SEAL_COLORS[index];
-        try (var v=ApocalypseVector2D.begin(g,true)) {
+        try (var v=ApocalypseVector2D.begin(g,index!=5)) {
             int ink=tint(color,alpha);
             v.radialGlow(x,y,radius*1.35,tint(color,alpha*.33f));
             if (index<4) {

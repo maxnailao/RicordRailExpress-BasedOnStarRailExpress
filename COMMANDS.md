@@ -96,12 +96,12 @@
 
 #### 本地预览
 
-大厅和对局中均可使用。每次只向执行者发送一种预览，不写入对局和编年史。换幕及轮回演出持续 8.4 秒，可长按空格 0.85 秒跳过，打开菜单或隐藏界面时不绘制换幕。
+大厅和对局中均可使用。每次只向执行者发送一种预览，不写入对局和编年史。换幕及轮回演出持续 10 秒，可长按空格 0.85 秒跳过，打开菜单或隐藏界面时不绘制换幕。
 
 | 子命令 | 用途 |
 | --- | --- |
 | `preview stop` | 停止预览并清理声画效果 |
-| `preview transition`、`preview loosen` | 第一幕转第二幕的仪式、第二幕转第三幕的 4.5 秒顶部过场 |
+| `preview transition`、`preview loosen` | 第一幕转第二幕的仪式、第二幕转第三幕的 6.5 秒顶部过场 |
 | `preview loosen_judge` | 预览血月裁决官陨落后的第七印松动提示，带 10 秒倒计时参数 |
 | `preview act2_scene` | 开关第二幕天象，在当前位置上方生成客户端星盘。靠近抬头或走到正下方触发低语，冷却 45 秒。再次执行关闭预览，正常幕次效果仍然生效 |
 | `preview cycle`、`preview cycle_dawn`、`preview cycle_ashes` | 按最近历史选择纪元（无历史默认破晓），或指定破晓、灰烬轮回 |
@@ -118,11 +118,13 @@
 | `preview trumpet <1\|2\|3\|4> [balance]` | 10 秒号角、天平与滤镜。天平 -100 至 100，默认 0。兼容 `preview trumpet1` 至 `preview trumpet4` |
 | `preview ash_curl`、`preview tide`、`preview eclipse` | 6 秒焦枯卷边、1 秒潮汐预警加 4 秒显罪、0.5 秒闪烁加 4 秒暗日和 0.6 秒恢复 |
 | `preview buffer [seconds]` | 松动倒计时、七芒星裂纹与最后三声钟鸣，5 至 30 秒，默认 10 秒 |
-| `preview silence [observer]`、`preview silence_flow` | 15 秒盲投或观测者灰卡。流程预览中落印 1.2 秒后开始 3 秒揭晓，左键接破晓，右键接灰烬 |
-| `preview dawn [reveals] [total]`、`preview ashes [reveals] [total]` | 默认分别为 4/6、2/6。揭印数 0 至 100，总数 1 至 100，自动将揭印数限制到对应结果。可试 `dawn 7 12`、`ashes 0 6`、`ashes 3 8` |
+| `preview silence [observer]`、`preview silence_flow` | 15 秒盲投或观测者灰卡。流程预览中落印 1.2 秒后开始 5 秒揭晓，左键接破晓，右键接灰烬 |
+| `preview dawn [reveals] [total]`、`preview ashes [reveals] [total]` | 先揭晓 5 秒，再进入破晓（14 秒）或灰烬（至少 8 秒）。默认分别为 4/6、2/6。揭印数 0 至 100，总数 1 至 100，自动将揭印数限制到对应结果。可试 `dawn 7 12`、`ashes 0 6`、`ashes 3 8` |
 | `preview battle` | 10 秒灰烬血战暗角、底部热浪和冷却提示 |
 
 #### 编年史与实局
+
+编年史中，左右键切换封印，Tab 切换密卷与历代纪元。滚轮或拖拽浏览历史，点选纪元回溯，再次点选或点击「返回现世」退出回溯。大厅可用「重温映像」在本地重播已解锁的换幕、破印或历史纪元，长按空格跳过。
 
 | 子命令 | 用途 |
 | --- | --- |
@@ -130,10 +132,10 @@
 | `inscribe <seal> [carrierName]`、`chronicle uninscribe <seal>` | 补录或撤回铭刻，不增加觉醒次数。默认使用执行者名字，含空格的名字加双引号 |
 | `chronicle set_count <count>` | 设置本幕觉醒次数（0 至 99），重新判定换幕 |
 | `chronicle history add <dawn\|ashes>` | 插入一条模拟历史，列表保留最近 20 轮 |
-| `act <1\|2\|3> [playEffect]` | 保留铭刻，默认静默。传 true 时，第一幕按最近纪元重播轮回（无历史用破晓，不推进轮次），第二幕强制重播换幕，第三幕在对局中进入 20 秒缓冲，在大厅播放 4.5 秒松动过场 |
+| `act <1\|2\|3> [playEffect]` | 保留铭刻，默认静默。传 true 时，第一幕按最近纪元重播轮回（无历史用破晓，不推进轮次），第二幕强制重播换幕，第三幕在对局中进入 20 秒缓冲，在大厅播放 6.5 秒松动过场 |
 | `act next [playEffect]` | 默认播放，按一、二、三幕顺序推进。第三幕转第一幕会按破晓结算并开始新轮回，传 false 仍写入历史 |
 | `transition act2 [afterSettlement]` | 保留已有铭刻并切入第二幕，无需集齐四印。默认立即向全服播放，true 等下次结算屏关闭后播放 |
-| `transition act3` | 对局中进入 10 秒破印缓冲，大厅切至第三幕并播放 4.5 秒松动过场 |
+| `transition act3` | 对局中进入 10 秒破印缓冲，大厅切至第三幕并播放 6.5 秒松动过场 |
 | `transition <cycle_dawn\|cycle_ashes> [afterSettlement]` | 按破晓或灰烬立即完成轮回、写入历史并返回第一幕。true 只延迟演出至下次结算屏关闭，默认立即播放 |
 | `cycle finish <dawn\|ashes>`、`cycle reset` | 按指定纪元结算、写入历史并广播轮回，或清空历史和铭刻回到第 1 轮第一幕 |
 | `trigger <player> <seal> [record] [force]` | 立即觉醒，默认记录且不强制。强制时可切幕、从其他骑士转职、使用创造模式。例如 `trigger @s judgement false true` |

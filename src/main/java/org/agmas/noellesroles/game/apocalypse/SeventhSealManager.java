@@ -158,8 +158,11 @@ public final class SeventhSealManager {
         boolean ending = proposed != WinStatus.NONE && proposed != WinStatus.NOT_MODIFY;
         if (isActiveOrResolved(level)) {
             if (game.phase == Phase.BUFFER) {
-                if (proposed == WinStatus.TIME && game.timeoutTriggered) return true;
-                if (ending && proposed != WinStatus.TIME) game.open();
+                if (proposed == WinStatus.TIME) {
+                    game.timeoutTriggered = true;
+                    return true;
+                }
+                if (ending) game.open();
             }
             if (game.phase == Phase.CLEAR && game.resolved && proposed == WinStatus.TIME
                     && game.timeoutTriggered && !game.overtimeGranted) return true;
@@ -309,7 +312,7 @@ public final class SeventhSealManager {
             }
         }
         var packet = new SeventhSealRevealS2CPacket(stones, r, n, threshold(), era, bolts, sacrificeNames);
-        enter(Phase.REVEAL, 60);
+        enter(Phase.REVEAL, Phase.REVEAL_TICKS);
         each(p -> send(p, packet));
         log("reveal", r, n);
     }
@@ -330,10 +333,10 @@ public final class SeventhSealManager {
         elapsed++;
         if (phase == Phase.SILENCE && elapsed == 12) MomentManager.silence(level, true);
         if (phase == Phase.ASHES) {
-            while (struck < sacrifices.size() && (remaining == 1 || elapsed * 50 >= 600 + struck * 120)) {
+            while (struck < sacrifices.size() && (remaining == 1 || elapsed >= Phase.strikeTick(struck, sacrifices.size()))) {
                 sacrifice(sacrifices.get(struck++));
             }
-            if (elapsed == Math.max(44, 12 + ((sacrifices.size()-1)*12+4)/5) && !names.isEmpty())
+            if (elapsed == Phase.LAST_STRIKE && !names.isEmpty())
                 announce("list", String.join(", ", names));
         }
         if (--remaining > 0) return;
@@ -341,10 +344,10 @@ public final class SeventhSealManager {
             case BUFFER -> open();
             case SILENCE -> reveal();
             case REVEAL -> {
-                if (era == Era.DAWN) enter(Phase.DAWN, 190);
+                if (era == Era.DAWN) enter(Phase.DAWN, Phase.DAWN_TICKS);
                 else {
                     announce(sacrifices.isEmpty() ? "none" : "closed", sacrifices.size(), total());
-                    enter(Phase.ASHES, Math.max(70, 14 + sacrifices.size() * 12 / 5));
+                    enter(Phase.ASHES, Phase.ashesTicks(sacrifices.size()));
                 }
             }
             case DAWN -> {

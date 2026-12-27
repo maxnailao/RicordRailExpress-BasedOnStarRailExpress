@@ -14,6 +14,8 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 public abstract class SeventhSealSkyMixin {
     @Inject(method = "getSkyColor", at = @At("RETURN"), cancellable = true)
     private void seventh$sky(CallbackInfoReturnable<Vec3> cir) {
+        float silentSky = SeventhSealVoteHud.silentSkyStrength();
+        if (silentSky > 0) cir.setReturnValue(cir.getReturnValue().lerp(new Vec3(0.08, 0.13, 0.25), silentSky));
         float p = SeventhSealVoteHud.sunrise();
         if (p > 0) {
             // 三段式日出天色：紫金暮曙 → 炽橙朝霞 → 璀璨圣白晨曦
@@ -33,12 +35,7 @@ public abstract class SeventhSealSkyMixin {
             cir.setReturnValue(cir.getReturnValue().lerp(new Vec3(0.24, 0.032, 0.055), ashSky));
             return;
         }
-        float silentSky = SeventhSealVoteHud.silentSkyStrength();
-        if (silentSky > 0) {
-            // 天上寂静：银蓝星夜苍穹
-            cir.setReturnValue(cir.getReturnValue().lerp(new Vec3(0.08, 0.13, 0.25), silentSky));
-            return;
-        }
+        if (silentSky > 0) return;
         float twilight = Act2WorldEasterEgg.skyTintStrength();
         if (twilight > 0) {
             cir.setReturnValue(cir.getReturnValue().lerp(new Vec3(0.38, 0.10, 0.26), twilight));

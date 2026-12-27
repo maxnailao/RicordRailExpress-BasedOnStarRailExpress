@@ -516,7 +516,7 @@ final class ApocalypseParticles {
         boolean dawn = SeventhSealVoteHud.dawn(), battle = SeventhSealVoteHud.battle();
         if (mc.player == null || !(still || dawn || battle || SeventhSealVoteHud.ashes())) return;
         var rng = mc.level.random;
-        boolean snow = dawn && SeventhSealVoteHud.age() >= 4.5f;
+        boolean snow = dawn && SeventhSealVoteHud.age() >= 3.5f;
         int count = still ? 7 : snow ? 18 : dawn ? 5 : battle ? 2 : 10;
         Vec3 eye = mc.player.getEyePosition();
         Vec3 look = mc.player.getLookAngle();

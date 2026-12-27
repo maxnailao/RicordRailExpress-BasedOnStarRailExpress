@@ -6,7 +6,19 @@ import net.minecraft.network.protocol.common.custom.CustomPacketPayload;
 import org.agmas.noellesroles.Noellesroles;
 
 public record SeventhSealStateS2CPacket(Phase phase, int ticks, int n, int k, Choice own) implements CustomPacketPayload {
-    public enum Phase { CLEAR, BUFFER, SILENCE, REVEAL, DAWN, ASHES, BATTLE }
+    public enum Phase { CLEAR, BUFFER, SILENCE, REVEAL, DAWN, ASHES, BATTLE;
+
+        public static final int REVEAL_TICKS = 100, DAWN_TICKS = 280;
+        public static final int FIRST_STRIKE = 36, LAST_STRIKE = 112;
+
+        public static int ashesTicks(int sacrifices) {
+            return Math.max(160, 48 + sacrifices * 6);
+        }
+
+        public static int strikeTick(int index, int count) {
+            return FIRST_STRIKE + Math.round((LAST_STRIKE - FIRST_STRIKE) * index / (float) Math.max(1, count - 1));
+        }
+    }
     public enum Choice { OBSERVER, UNDECIDED, REVEAL, KEEP_SEAL }
     public static final Type<SeventhSealStateS2CPacket> ID = new Type<>(Noellesroles.id("seventh_seal_state"));
     public static final StreamCodec<FriendlyByteBuf, SeventhSealStateS2CPacket> CODEC =
