@@ -93,18 +93,19 @@ public final class CharaEraseChoiceScreen extends Screen {
         long elapsed = now - (chosen == 0 ? opened : chosen);
         boolean laugh = refused && elapsed >= 550 && CharaClientConfig.full();
         var image = laugh ? CharaSprite.CHARA_LAUGH : refused ? CharaSprite.CHARA_WEIRD : CharaSprite.CHARA_IDLE;
+        String plain = CharaFont.plain(line);
         int boxWidth = Math.min(410, width - 24);
-        int boxHeight = Math.max(58, font.wordWrapHeight(CharaFont.text(line), boxWidth - 24) + 20);
+        int boxHeight = Math.max(58, font.wordWrapHeight(CharaFont.text(plain), boxWidth - 24) + 20);
         int top = height - boxHeight - 48;
         float scale = Math.min(7F, (top - 16F) / image.height);
         if (laugh) scale *= 1 + 3 * Math.clamp((elapsed - 550) / 550F, 0, 1);
         image.draw(graphics, (int) (elapsed / 75 % image.frames), width / 2F, top / 2F, scale);
-        int count = Math.min(line.length(), (int) (elapsed / (chosen == 0 ? 22 : 8)));
-        if (count > typed) CharaDialogueOverlay.voice(line.charAt(count - 1), TXT_CHARA);
+        int count = Math.min(plain.length(), (int) (elapsed / (chosen == 0 ? 22 : 8)));
+        if (count > typed) CharaDialogueOverlay.voice(plain.charAt(count - 1), TXT_CHARA);
         typed = count;
         int left = (width - boxWidth) / 2;
         CharaSprite.box(graphics, left, top, boxWidth, boxHeight);
-        graphics.drawWordWrap(font, CharaFont.text(line.substring(0, count)), left + 12, top + 10, boxWidth - 24, -1);
+        graphics.drawWordWrap(font, CharaFont.rich(line, count), left + 12, top + 10, boxWidth - 24, -1);
         super.render(graphics, mouseX, mouseY, delta);
     }
 }

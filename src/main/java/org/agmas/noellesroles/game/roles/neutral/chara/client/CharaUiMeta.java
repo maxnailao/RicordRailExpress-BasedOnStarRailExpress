@@ -89,4 +89,61 @@ public final class CharaUiMeta {
         g.drawString(mc().font, line, left, y + 4, 0xFFFF475A);
         g.pose().popPose();
     }
+
+    public static boolean isCharaId(String id) {
+        return ModRoles.CHARA.identifier().toString().equals(id);
+    }
+
+    public static void onRateUpChange(String id, int oldRate, int newRate) {
+        if (!isCharaId(id) || oldRate == newRate) return;
+        if (newRate == 100) CharaDialogueOverlay.react("ui_rateup_max");
+        else if (newRate > oldRate) CharaDialogueOverlay.react("ui_rateup_up", newRate);
+        else if (newRate == 0) CharaDialogueOverlay.react("ui_rateup_remove");
+        else CharaDialogueOverlay.react("ui_rateup_down", newRate);
+    }
+
+    public static void onRateUpClear(boolean hadChara) {
+        if (hadChara) CharaDialogueOverlay.react("ui_rateup_remove");
+    }
+
+    public static void onRateUpToggle(boolean enabled, int charaRate) {
+        if (charaRate <= 0) return;
+        CharaDialogueOverlay.react(enabled ? "ui_rateup_up" : "ui_rateup_off", charaRate);
+    }
+
+    public static void onRateUpViewOpened(boolean enabled, int charaRate) {
+        if (enabled && charaRate > 0) CharaDialogueOverlay.react("ui_rateup_view", charaRate);
+    }
+
+    public static void onRosterToggle(String id, boolean enabled) {
+        if (!isCharaId(id)) return;
+        CharaDialogueOverlay.react(enabled ? "ui_roster_on" : "ui_roster_off");
+    }
+
+    public static void onRosterClear(boolean hadChara) {
+        if (hadChara) CharaDialogueOverlay.react("ui_roster_off");
+    }
+
+    public static void onRoleCardPick(SRERole role, boolean locked) {
+        if (role != ModRoles.CHARA) return;
+        CharaDialogueOverlay.react(locked ? "ui_select_locked" : "ui_select_pick");
+    }
+
+    public static void onRoleCardCancel(net.minecraft.resources.ResourceLocation previousRoleId) {
+        if (previousRoleId != null && previousRoleId.equals(ModRoles.CHARA.identifier())) {
+            CharaDialogueOverlay.react("ui_select_cancel");
+        }
+    }
+
+    public static void onCustomRolePick(SRERole role) {
+        if (role == ModRoles.CHARA) CharaDialogueOverlay.react("ui_select_pick");
+    }
+
+    public static void onGamblerPick(SRERole role) {
+        if (role == ModRoles.CHARA) CharaDialogueOverlay.react("ui_gambler_pick");
+    }
+
+    public static void onMailCleanseChoice(boolean confirmed) {
+        CharaDialogueOverlay.react(confirmed ? "ui_mail_burn" : "ui_mail_keep");
+    }
 }

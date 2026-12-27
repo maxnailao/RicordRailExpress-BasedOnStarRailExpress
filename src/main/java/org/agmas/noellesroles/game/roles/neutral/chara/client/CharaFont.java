@@ -18,6 +18,53 @@ public final class CharaFont {
         return Component.literal(raw).withStyle(style -> style.withFont(UT_FONT));
     }
 
+    public static String plain(String raw) {
+        if (raw == null || raw.indexOf('{') < 0) return raw == null ? "" : raw;
+        return raw.replace("{r}", "").replace("{/r}", "").replace("{y}", "").replace("{/y}", "");
+    }
+
+    public static MutableComponent rich(String raw, int visibleChars) {
+        if (raw == null || raw.isEmpty() || visibleChars == 0) return text("");
+        if (raw.indexOf('{') < 0) {
+            return text(visibleChars < 0 || visibleChars >= raw.length() ? raw : raw.substring(0, visibleChars));
+        }
+        var root = Component.empty().withStyle(style -> style.withFont(UT_FONT));
+        var chunk = new StringBuilder();
+        int tone = 0; // 0=default, 1=crimson, 2=gold
+        int shown = 0;
+        for (int i = 0; i < raw.length(); ) {
+            if (visibleChars >= 0 && shown >= visibleChars) break;
+            if (raw.startsWith("{r}", i)) {
+                flush(root, chunk, tone);
+                tone = 1;
+                i += 3;
+            } else if (raw.startsWith("{y}", i)) {
+                flush(root, chunk, tone);
+                tone = 2;
+                i += 3;
+            } else if (raw.startsWith("{/r}", i) || raw.startsWith("{/y}", i)) {
+                flush(root, chunk, tone);
+                tone = 0;
+                i += 4;
+            } else {
+                chunk.append(raw.charAt(i++));
+                shown++;
+            }
+        }
+        flush(root, chunk, tone);
+        return root;
+    }
+
+    private static void flush(MutableComponent root, StringBuilder chunk, int tone) {
+        if (chunk.isEmpty()) return;
+        var part = Component.literal(chunk.toString()).withStyle(style -> {
+            var styled = style.withFont(UT_FONT);
+            return tone == 1 ? styled.withColor(0xFF2135) : tone == 2 ? styled.withColor(0xFFE44D) : styled;
+        });
+        root.append(part);
+        chunk.setLength(0);
+    }
+
     public static MutableComponent style(Component component) {
         var result = component.plainCopy().setStyle(component.getStyle().withFont(UT_FONT));
         for (var child : component.getSiblings()) result.append(style(child));

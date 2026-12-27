@@ -226,6 +226,7 @@ public class CustomRoleSelectScreen extends Screen {
             return;
         }
         this.selectedRole = role;
+        CharaUiMeta.onCustomRolePick(role);
         ClientPlayNetworking.send(new GamblerSelectRoleC2SPacket(this.selectedRole.identifier()));
         onClose();
     }

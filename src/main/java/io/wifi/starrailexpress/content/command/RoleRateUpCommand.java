@@ -28,9 +28,19 @@ public final class RoleRateUpCommand {
                 .then(Commands.literal("edit").requires(source -> source.hasPermission(2))
                         .executes(ctx -> openScreen(ctx, true)))
                 .then(Commands.literal("enable").requires(source -> source.hasPermission(2))
-                        .executes(ctx -> update(ctx, () -> RoleRateUpManager.setEnabled(true), "enabled")))
+                        .executes(ctx -> {
+                            int charaRate = RoleRateUpManager.getState().rateForRole("noellesroles:chara");
+                            int res = update(ctx, () -> RoleRateUpManager.setEnabled(true), "enabled");
+                            if (charaRate > 0) reactChara(ctx, "ui_rateup_up", charaRate);
+                            return res;
+                        }))
                 .then(Commands.literal("disable").requires(source -> source.hasPermission(2))
-                        .executes(ctx -> update(ctx, () -> RoleRateUpManager.setEnabled(false), "disabled")))
+                        .executes(ctx -> {
+                            int charaRate = RoleRateUpManager.getState().rateForRole("noellesroles:chara");
+                            int res = update(ctx, () -> RoleRateUpManager.setEnabled(false), "disabled");
+                            if (charaRate > 0) reactChara(ctx, "ui_rateup_off", charaRate);
+                            return res;
+                        }))
                 .then(Commands.literal("announce").requires(source -> source.hasPermission(2))
                         .then(Commands.literal("on").executes(ctx -> update(ctx,
                                 () -> RoleRateUpManager.setAnnounceOnStart(true), "announce_on")))
@@ -46,9 +56,17 @@ public final class RoleRateUpCommand {
                                                         "commands.sre.rateup.ineligible"));
                                                 return 0;
                                             }
-                                            return update(ctx, () -> RoleRateUpManager.setRoleRate(
-                                                    role.identifier().toString(),
-                                                    IntegerArgumentType.getInteger(ctx, "percent")), "updated");
+                                            String roleId = role.identifier().toString();
+                                            int oldRate = RoleRateUpManager.getState().rateForRole(roleId);
+                                            int newRate = IntegerArgumentType.getInteger(ctx, "percent");
+                                            int res = update(ctx, () -> RoleRateUpManager.setRoleRate(roleId, newRate), "updated");
+                                            if ("noellesroles:chara".equals(roleId) && oldRate != newRate) {
+                                                if (newRate == 100) reactChara(ctx, "ui_rateup_max");
+                                                else if (newRate > oldRate) reactChara(ctx, "ui_rateup_up", newRate);
+                                                else if (newRate == 0) reactChara(ctx, "ui_rateup_remove");
+                                                else reactChara(ctx, "ui_rateup_down", newRate);
+                                            }
+                                            return res;
                                         }))))
                         .then(Commands.literal("modifier").then(Commands.argument("modifier", ModifierArgumentType.create())
                                 .then(Commands.argument("percent", IntegerArgumentType.integer(0, 100))
@@ -56,9 +74,9 @@ public final class RoleRateUpCommand {
                                                 ModifierArgumentType.getModifier(ctx, "modifier").identifier().toString(),
                                                 IntegerArgumentType.getInteger(ctx, "percent")), "updated"))))))
                 .then(Commands.literal("clear").requires(source -> source.hasPermission(2))
-                        .executes(ctx -> update(ctx, () -> RoleRateUpManager.clearAll(), "updated"))
-                        .then(Commands.literal("all").executes(ctx -> update(ctx, () -> RoleRateUpManager.clearAll(), "updated")))
-                        .then(Commands.literal("roles").executes(ctx -> update(ctx, () -> RoleRateUpManager.clearRoles(), "updated")))
+                        .executes(ctx -> clearWithChara(ctx, RoleRateUpManager::clearAll))
+                        .then(Commands.literal("all").executes(ctx -> clearWithChara(ctx, RoleRateUpManager::clearAll)))
+                        .then(Commands.literal("roles").executes(ctx -> clearWithChara(ctx, RoleRateUpManager::clearRoles)))
                         .then(Commands.literal("modifiers").executes(ctx -> update(ctx, () -> RoleRateUpManager.clearModifiers(), "updated"))))
                 .then(Commands.literal("reload").requires(source -> source.hasPermission(2))
                         .executes(ctx -> result(ctx, RoleRateUpManager.reloadFromDisk(), "reloaded"))));
@@ -94,6 +112,20 @@ public final class RoleRateUpCommand {
 
     private static Component toggle(boolean enabled) {
         return Component.translatable(enabled ? "options.on" : "options.off");
+    }
+
+    private static int clearWithChara(CommandContext<CommandSourceStack> ctx, Runnable action) {
+        boolean hadChara = RoleRateUpManager.getState().rateForRole("noellesroles:chara") > 0;
+        int res = update(ctx, action, "updated");
+        if (hadChara) reactChara(ctx, "ui_rateup_remove");
+        return res;
+    }
+
+    private static void reactChara(CommandContext<CommandSourceStack> ctx, String key, Object... args) {
+        var player = ctx.getSource().getPlayer();
+        if (player != null) {
+            org.agmas.noellesroles.game.roles.neutral.chara.CharaPackets.react(player, key, args);
+        }
     }
 
     private static int update(CommandContext<CommandSourceStack> ctx, Runnable action, String message) {

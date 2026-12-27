@@ -144,8 +144,10 @@ public class SelfSelectCardScreen extends Screen {
                     ticketX + ticketW / 2 + 10, btnY, 134, 19,
                     Component.literal("取消本局自选（退卡）"),
                     b -> {
+                        var prev = RoleCardScreen.getLastSelectedRoleId();
                         sendCommand("sre:pass cancel selfselect");
                         RoleCardScreen.clearSelfSelectRequested();
+                        org.agmas.noellesroles.game.roles.neutral.chara.client.CharaUiMeta.onRoleCardCancel(prev);
                         onClose();
                     },
                     VintageTrainTicketTheme.ButtonStyle.DANGER);
@@ -578,6 +580,7 @@ public class SelfSelectCardScreen extends Screen {
             if (inside(mouseX, mouseY, x, y, ROLE_CARD_W, ROLE_CARD_H)) {
                 SRERole role = selectableRoles.get(i);
                 if (isDisabled(role) || isClaimedByOther(role) || isPlayerCountGated(role)) {
+                    org.agmas.noellesroles.game.roles.neutral.chara.client.CharaUiMeta.onRoleCardPick(role, true);
                     return true;
                 }
                 if (minecraft != null && minecraft.player != null) {
@@ -589,6 +592,8 @@ public class SelfSelectCardScreen extends Screen {
                         RoleCardScreen.markSelfSelectRequested(bp.selfSelectCards);
                     }
                 }
+                RoleCardScreen.setLastSelectedRoleId(role.identifier());
+                org.agmas.noellesroles.game.roles.neutral.chara.client.CharaUiMeta.onRoleCardPick(role, false);
                 Minecraft.getInstance().getSoundManager().play(
                         SimpleSoundInstance.forUI(SoundEvents.EXPERIENCE_ORB_PICKUP, 1.2f));
                 sendCommand(civilianCard

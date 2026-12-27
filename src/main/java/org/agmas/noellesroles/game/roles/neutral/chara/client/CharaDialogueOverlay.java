@@ -36,7 +36,7 @@ final class CharaDialogueOverlay {
     private static final Set<String> seen = new HashSet<>();
     private static Line current, review;
     private static int anchor = -1, typed, letters, preview, stillTicks;
-    private static long start, lastVoice, nextAmbient, nextAttempt;
+    private static long start, lastVoice, nextAmbient, nextAttempt, nextUiReact;
     private static Vec3 rest;
     private static String farewell;
 
@@ -89,6 +89,10 @@ final class CharaDialogueOverlay {
                 args[0] = Component.literal(raw);
             }
         }
+        if (key.startsWith("ui_")) {
+            react(key, args);
+            return;
+        }
         if (key.startsWith("lobby_")) {
             queue.clear();
             current = null;
@@ -97,7 +101,8 @@ final class CharaDialogueOverlay {
     }
 
     private static boolean urgent(String key) {
-        return URGENT.contains(key) || key.startsWith("saved_") || key.startsWith("eat_") || key.startsWith("check.");
+        return URGENT.contains(key) || key.startsWith("saved_") || key.startsWith("check.")
+                || (key.startsWith("eat_") && !key.equals("eat_topped"));
     }
 
     private static void say(String key, Object... args) {
@@ -138,6 +143,22 @@ final class CharaDialogueOverlay {
         else queue.add(line);
     }
 
+    static void react(String key, Object... args) {
+        if (!CharaClientConfig.enabled()) return;
+        long now = Util.getMillis();
+        if (current != null && current.key.equals(key) && now < nextUiReact) return;
+        nextUiReact = now + 700;
+        queue.removeIf(queued -> queued.key.startsWith("ui_"));
+        begin(pick(key, args));
+    }
+
+    static void renderOverScreen(net.minecraft.client.gui.screens.Screen screen, GuiGraphics graphics) {
+        if (current == null || !CharaClientConfig.enabled()) return;
+        if (screen instanceof io.wifi.starrailexpress.client.gui.screen.ingame.LimitedInventoryScreen
+                || screen instanceof CharaEraseChoiceScreen
+                || screen instanceof org.agmas.noellesroles.client.screen.RoleIntroduceScreen) return;
+        renderAt(graphics, true);
+    }
     static void attempt(boolean mercy) {
         long now = Util.getMillis();
         if (now < nextAttempt || !CharaClientConfig.full()) return;
@@ -215,15 +236,20 @@ final class CharaDialogueOverlay {
     }
 
     private static int duration() {
+        int len = CharaFont.plain(current.message).length();
         if (current.key.equals("draw")) return 6000;
-        if (!queue.isEmpty() && queue.peek().key.equals(current.key)) return current.message.length() * 33 + 950;
-        return Math.max(4200, current.message.length() * 33 + 1400);
+        if (!queue.isEmpty() && queue.peek().key.equals(current.key)) return len * 33 + 950;
+        return Math.max(4200, len * 33 + 1400);
     }
 
     private static CharaSprite face(String key) {
         return switch (key) {
-            case "draw", "nemesis", "rival", "welcome" -> CHARA_HEAD;
-            case "fall", "judgement_start", "farewell" -> CHARA_WEIRD;
+            case "draw", "nemesis", "rival", "welcome",
+                    "ui_rateup_up", "ui_rateup_view", "ui_roster_on", "ui_select_pick", "ui_gambler_pick" -> CHARA_HEAD;
+            case "fall", "judgement_start", "farewell",
+                    "ui_rateup_down", "ui_rateup_remove", "ui_rateup_off", "ui_roster_off",
+                    "ui_select_cancel", "ui_select_locked", "ui_mail_burn" -> CHARA_WEIRD;
+            case "ui_rateup_max", "ui_mail_keep" -> CHARA_LAUGH;
             default -> null;
         };
     }
@@ -234,31 +260,36 @@ final class CharaDialogueOverlay {
     }
 
     static void render(GuiGraphics graphics) {
+        renderAt(graphics, false);
+    }
+
+    private static void renderAt(GuiGraphics graphics, boolean overScreen) {
         if (current == null) return;
         var font = Minecraft.getInstance().font;
         int screenWidth = graphics.guiWidth(), screenHeight = graphics.guiHeight();
         var portrait = face(current.key);
         int inset = portrait == null ? 9 : 36;
-        var message = CharaFont.text(current.message);
-        int width = Math.clamp(font.width(message) + inset + 12, 144, 244);
+        String plain = CharaFont.plain(current.message);
+        var measured = CharaFont.text(plain);
+        int width = Math.clamp(font.width(measured) + inset + 12, 144, overScreen ? 236 : 244);
         int textWidth = width - inset - 9;
-        int height = Math.max(40, font.wordWrapHeight(message, textWidth) + 16);
-        int limit = Math.min(screenHeight / 2 - 16, screenHeight - 84);
+        int height = Math.max(40, font.wordWrapHeight(measured, textWidth) + 16);
+        int limit = overScreen ? Math.min(screenHeight / 3, screenHeight - 24) : Math.min(screenHeight / 2 - 16, screenHeight - 84);
         if (limit < 16 || screenWidth < 24) return;
         long elapsed = Util.getMillis() - start;
         float scale = Math.min(1F, Math.min((limit - 8F) / height, (screenWidth - 16F) / width));
         float wide = width * scale, high = height * scale;
-        float left = 8 + (screenWidth - 16 - wide) * (anchor % 3) / 2;
-        float top = anchor < 3 ? 8 : limit - high;
+        float left = overScreen ? screenWidth - wide - 10 : 8 + (screenWidth - 16 - wide) * (anchor % 3) / 2;
+        float top = overScreen ? 8 : (anchor < 3 ? 8 : limit - high);
         int alpha = Math.clamp((int) ((duration() - elapsed) * .85F), 0, 255);
         if (alpha < 5) return;
-        int count = (int) Math.min(current.message.length(), elapsed / 33);
+        int count = (int) Math.min(plain.length(), elapsed / 33);
         SoundEvent sound = current.key.equals("miss") || current.key.equals("resolve") ? CharaSounds.TXT_JUDGE : portrait == null
                 ? CharaSounds.TXT_NARRATOR : CharaSounds.TXT_CHARA;
-        for (; typed < count; typed++) voice(current.message.charAt(typed), sound);
+        for (; typed < count; typed++) voice(plain.charAt(typed), sound);
         graphics.pose().pushPose();
         float zoom = opening(elapsed);
-        graphics.pose().translate(left + wide * (1 - zoom) / 2, top + high * (1 - zoom) / 2, 600);
+        graphics.pose().translate(left + wide * (1 - zoom) / 2, top + high * (1 - zoom) / 2, overScreen ? 900 : 600);
         graphics.pose().scale(scale * zoom, scale * zoom, 1);
         int white = alpha << 24 | 0xFFFFFF;
         graphics.fill(0, 0, width, height, white);
@@ -269,7 +300,7 @@ final class CharaDialogueOverlay {
             portrait.draw(graphics, (int) (elapsed / 115 % portrait.frames), 19, height / 2F, 1F);
             graphics.setColor(1, 1, 1, 1);
         }
-        graphics.drawWordWrap(font, CharaFont.text(current.message.substring(0, count)), inset, 8, textWidth, white);
+        graphics.drawWordWrap(font, CharaFont.rich(current.message, count), inset, 8, textWidth, white);
         graphics.pose().popPose();
     }
 }

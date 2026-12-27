@@ -11,15 +11,16 @@ public final class CharaIntroDialogue {
     private long opened, started;
     private String scene;
     private String[] options;
-    private int typed, hover = -1, left, top, width;
+    private int typed, hover = -1, left, top, width, turns;
     private float scale;
-    private boolean scribbled, erased;
+    private boolean scribbled;
 
     public void select(boolean selected) {
         if (!selected) {
             scale = 0;
             scene = null;
-            scribbled = erased = false;
+            scribbled = false;
+            turns = 0;
             options = null;
             return;
         }
@@ -83,16 +84,17 @@ public final class CharaIntroDialogue {
         if (index < 0) return false;
         String next = choice(index);
         CharaClientArchive.sound(CharaSounds.UI_SELECT);
-        if (next.equals("erase")) erased = true;
-        scribbled = !erased;
-        enter(next.equals("again") ? "open.again" : next);
+        scribbled = true;
+        turns++;
+        if (next.equals("again")) enter(turns >= 4 ? "open.persistent" : "open.again");
+        else enter(next);
         return true;
     }
 
     public void render(GuiGraphics graphics, int column, int row, int available, int height, int mouseX, int mouseY) {
         if (scene == null || height < 8 || available < 16) return;
         long now = Util.getMillis(), elapsed = now - started;
-        if (!erased && now - opened >= 4000) scribbled = true;
+        if (now - opened >= 4000) scribbled = true;
         float zoom = CharaDialogueOverlay.opening(elapsed);
         scale = Math.min((height - 4F) / HEIGHT, Math.min(1F, available / 260F)) * zoom;
         int logical = Math.round(available * zoom / scale);
@@ -104,8 +106,8 @@ public final class CharaIntroDialogue {
         hover = hot;
         var font = Minecraft.getInstance().font;
         var portrait = switch (scene) {
-            case "ink", "draw", "keep", "doubt", "open.eraser" -> CHARA_LAUGH;
-            case "file", "forget", "soul", "erase", "open.soul", "open.killer", "open.fallen" -> CHARA_WEIRD;
+            case "ink", "draw", "keep", "doubt", "erase", "open.eraser", "open.persistent" -> CHARA_LAUGH;
+            case "file", "forget", "soul", "quiet", "open.soul", "open.killer", "open.fallen" -> CHARA_WEIRD;
             default -> CHARA_HEAD;
         };
         graphics.pose().pushPose();
@@ -114,9 +116,10 @@ public final class CharaIntroDialogue {
         box(graphics, 0, 0, logical, HEIGHT);
         portrait.draw(graphics, (int) (elapsed / 115 % portrait.frames), 19, 20, .9F);
         String speech = line(scene);
-        int count = (int) Math.min(speech.length(), elapsed / 32);
-        for (; typed < count; typed++) CharaDialogueOverlay.voice(speech.charAt(typed), CharaSounds.TXT_CHARA);
-        graphics.drawWordWrap(font, CharaFont.text(speech.substring(0, count)), 37, 6, logical - 45, -1);
+        String plain = CharaFont.plain(speech);
+        int count = (int) Math.min(plain.length(), elapsed / 32);
+        for (; typed < count; typed++) CharaDialogueOverlay.voice(plain.charAt(typed), CharaSounds.TXT_CHARA);
+        graphics.drawWordWrap(font, CharaFont.rich(speech, count), 37, 6, logical - 45, -1);
         for (int index = 0; index < optionCount(); index++) {
             int optionTop = 39 + index * 12;
             if (index == hot) HEART.draw(graphics, 0, 15, optionTop + 4, .5F);

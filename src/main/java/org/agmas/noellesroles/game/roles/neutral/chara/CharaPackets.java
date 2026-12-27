@@ -60,6 +60,10 @@ public final class CharaPackets {
                 .withStyle(style -> style.withFont(Noellesroles.id("ut_pixel")).withColor(color)), true);
     }
 
+    public static void react(ServerPlayer player, String key, Object... args) {
+        if (player != null && !player.hasDisconnected()) say(player, key, args);
+    }
+
     static void say(ServerPlayer player, String key, Object... args) {
         if (switch (key) {
             case "guard", "unavailable", "need_spare", "no_shadow", "save_immune", "calm_target", "armed", "spent", "peace_spent", "interrupted", "loaded" -> true;

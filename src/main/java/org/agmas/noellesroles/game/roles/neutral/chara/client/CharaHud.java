@@ -199,6 +199,10 @@ public final class CharaHud {
             CharaCombatOverlay.render(graphics, client.font);
             if (preview != null && !preview.render(graphics, true)) preview = null;
         });
+        net.fabricmc.fabric.api.client.screen.v1.ScreenEvents.AFTER_INIT.register((client, screen, width, height) ->
+                net.fabricmc.fabric.api.client.screen.v1.ScreenEvents.afterRender(screen).register(
+                        (rendered, graphics, mouseX, mouseY, partialTick) ->
+                                CharaDialogueOverlay.renderOverScreen(rendered, graphics)));
     }
 
     private static void release() {

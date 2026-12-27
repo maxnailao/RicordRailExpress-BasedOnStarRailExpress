@@ -267,6 +267,7 @@ public class MailboxScreen extends Screen {
             addRenderableWidget(ModernButton.builder(CharaClientArchive.text("burn"), btn ->
                     minecraft.setScreen(new ConfirmScreen(confirmed -> {
                         if (confirmed && CharaClientArchive.isSoulless()) CharaClientArchive.cleanse();
+                        org.agmas.noellesroles.game.roles.neutral.chara.client.CharaUiMeta.onMailCleanseChoice(confirmed);
                         minecraft.setScreen(this);
                     }, CharaClientArchive.text("burn"), CharaClientArchive.text("confirm"))))
                     .bounds(rx() + 6, btnY, Math.min(180, rw() - 12), btnH).accentColor(ACCENT_RED).build());

@@ -1195,6 +1195,9 @@ public final class OpeningRolePassDrawer {
 
     private void selectSpecificRole(SRERole role, float originX, float originY) {
         if (role == null || SREDisableManager.isRoleDisabled(role) || isClaimedByOther(role) || isPlayerCountGated(role)) {
+            if (role != null) {
+                org.agmas.noellesroles.game.roles.neutral.chara.client.CharaUiMeta.onRoleCardPick(role, true);
+            }
             playSound(SoundEvents.VILLAGER_NO, 1.05F, 0.40F);
             return;
         }
@@ -1222,6 +1225,7 @@ public final class OpeningRolePassDrawer {
             }
             RoleCardScreen.setLastSelectedRoleId(role.identifier());
             sendCommand("sre:pass selfselect " + role.identifier());
+            org.agmas.noellesroles.game.roles.neutral.chara.client.CharaUiMeta.onRoleCardPick(role, false);
         }
         launchFlyCard(kindIndex, true, originX, originY);
         mode = Mode.DOCKED;
@@ -1236,7 +1240,9 @@ public final class OpeningRolePassDrawer {
             return;
         }
         PassKind kind = KINDS[activeIdx];
+        var prev = RoleCardScreen.getLastSelectedRoleId();
         cancelActiveCardSilent(activeIdx);
+        org.agmas.noellesroles.game.roles.neutral.chara.client.CharaUiMeta.onRoleCardCancel(prev);
         launchFlyCard(activeIdx, false, slotX + slotW * 0.5F + 64.0F, slotY - 64.0F);
         showToast("已弹簧退回 · " + kind.name + "（额度已返还）", SRETheme.GILT);
         playSound(SoundEvents.DISPENSER_DISPENSE, 1.35F, 0.45F);
