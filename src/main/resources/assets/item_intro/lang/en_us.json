@@ -1,4 +1,8 @@
 {
+  "item.noellesroles.chara_cut.desc.simple": "Lock the shop and defenses or silence the next bell.",
+  "item.noellesroles.chara_time_tear.desc.simple": "Rewind nearby players by 3s once per round.",
+  "item.noellesroles.chara_cut.desc": "Use within 10 blocks to lock the shop and defenses for 6s (35s cooldown). Use on air or a bell to silence the next bell twice per round (55s cooldown). Sneak and use to narrate.",
+  "item.noellesroles.chara_time_tear.desc": "Use to rewind other living players within 24 blocks by 3s. You and your knife cooldown stay unchanged. Once per round.",
   "item.noellesroles.chara_act.desc": "Use on a player within 4 blocks to restore sanity and grant a 2.5s shield. Cooldown 8s.",
   "item.noellesroles.chara_knife.desc": "Hold use for 1.5s to fall permanently, then charge and release to stab.",
   "item.noellesroles.chara_knife.real.desc": "Charge and release to stab. Pierce a single ordinary shield at LV 13.",

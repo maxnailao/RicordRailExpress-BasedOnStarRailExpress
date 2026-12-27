@@ -48,7 +48,7 @@ public final class CharaRole extends CustomWinnerRole {
     }
 
     static boolean blocked(ServerPlayer p) {
-        return MeetingManager.isActive(p.serverLevel()) || RefugeeComponent.KEY.get(p.level()).isAnyRevivals;
+        return CharaMeta.locked(p.level()) || MeetingManager.isActive(p.serverLevel()) || RefugeeComponent.KEY.get(p.level()).isAnyRevivals;
     }
 
     static boolean active(ServerPlayer p) {
@@ -73,7 +73,7 @@ public final class CharaRole extends CustomWinnerRole {
                 && !body.getTags().contains("noellesroles.chara_drained");
     }
 
-    private static void each(ServerLevel level, Consumer<ServerPlayer> action) {
+    static void each(ServerLevel level, Consumer<ServerPlayer> action) {
         for (var p : level.players()) {
             try {
                 action.accept(p);
@@ -90,6 +90,12 @@ public final class CharaRole extends CustomWinnerRole {
 
     public static void register() {
         CharaSave.register();
+        CharaMeta.register();
+        OnDeathWithBody.EVENT.register((victim, killer, reason, body) -> {
+            var d = data(killer);
+            if (d != null && d.level >= 7 && body != null && !body.getComponent().isAshen())
+                body.setDeathReason("noellesroles:chara_overwrite");
+        });
         RoleSkill.register(ModRoles.CHARA,
                 RoleSkill.skill(Noellesroles.id("chara_save"), "skill.noellesroles.chara.save",
                         ctx -> CharaSave.use(ctx.player(), ctx.player().isShiftKeyDown())).noCastCCA(true).build(),
@@ -135,6 +141,7 @@ public final class CharaRole extends CustomWinnerRole {
             if (!(killer instanceof ServerPlayer p) || victim == p) return;
             var d = data(p);
             if (d == null) return;
+            if (d.erased) return;
             d.kills++;
             d.fall(p);
             d.gain(p, 10);
@@ -177,8 +184,7 @@ public final class CharaRole extends CustomWinnerRole {
     }
 
     @Override public WinStatus checkWin(ServerPlayer p, WinStatus status) {
-        var d = data(p);
-        return d != null && d.level == 20 && GameUtils.isPlayerAliveAndSurvival(p)
-                ? WinStatus.CUSTOM : WinStatus.NOT_MODIFY;
+        // 只由终局计时器宣告独赢，常规判定不能抢先结束演出。
+        return CharaMeta.locked(p.level()) ? WinStatus.NONE : WinStatus.NOT_MODIFY;
     }
 }

@@ -27,15 +27,26 @@ public final class CharaHud {
 
     public static void register() {
         EntityRendererRegistry.register(ModEntities.SAVE_STAR, SaveStarEntityRenderer::new);
-        ClientPlayNetworking.registerGlobalReceiver(CharaPackets.State.ID, (packet, ctx) -> state = packet.data());
+        ClientPlayNetworking.registerGlobalReceiver(CharaPackets.State.ID, (packet, ctx) -> {
+            if (packet.data().contains("judgement")) CharaEffects.judgement(packet.data());
+            else state = packet.data();
+        });
         ClientPlayNetworking.registerGlobalReceiver(CharaPackets.Effect.ID,
-                (packet, ctx) -> CharaCombatOverlay.start(packet.scene()));
+                (packet, ctx) -> CharaEffects.play(packet.scene()));
+        net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientWorldEvents.AFTER_CLIENT_WORLD_CHANGE.register(
+                (client, world) -> {
+                    state = new CompoundTag();
+                    CharaEffects.play(CharaPackets.Scene.CLEAR);
+                    held = 0;
+                    target = -1;
+                });
         ClientPlayConnectionEvents.DISCONNECT.register((handler, client) -> {
             state = new CompoundTag();
-            CharaCombatOverlay.start(null);
+            CharaEffects.play(CharaPackets.Scene.CLEAR);
             held = 0;
         });
         ClientTickEvents.END_CLIENT_TICK.register(client -> {
+            CharaEffects.tick();
             if (client.player != null && client.screen == null && client.options.keyUse.isDown()
                     && client.hitResult instanceof EntityHitResult hit && hit.getEntity() instanceof SaveStarEntity star
                     && client.player.distanceToSqr(star) <= 9) {
@@ -51,6 +62,7 @@ public final class CharaHud {
             var client = Minecraft.getInstance();
             if (client.player == null || client.options.hideGui) return;
             render(graphics, client);
+            CharaEffects.render(graphics);
             CharaCombatOverlay.render(graphics, client.font);
         });
     }

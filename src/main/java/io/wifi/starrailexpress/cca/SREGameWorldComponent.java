@@ -1,5 +1,7 @@
 package io.wifi.starrailexpress.cca;
 
+import org.agmas.noellesroles.game.roles.neutral.chara.CharaMeta;
+
 import io.wifi.starrailexpress.SRE;
 import io.wifi.starrailexpress.api.GameMode;
 import io.wifi.starrailexpress.api.SREGameModes;
@@ -863,6 +865,7 @@ public class SREGameWorldComponent implements AutoSyncedComponent, ServerTicking
 
         {
             if (this.gameStatus == GameStatus.ACTIVE) {
+                if (CharaMeta.locked(serverWorld)) return;
                 for (ServerPlayer player : serverWorld.players()) {
                     if (!TimeRewind.isSmoothRewinding(player) && !GameUtils.isPlayerAliveAndSurvival(player) && isBound()
                             && !player.isCreative()) {
@@ -906,7 +909,7 @@ public class SREGameWorldComponent implements AutoSyncedComponent, ServerTicking
                 }
 
                 // run game loop logic
-                gameMode.tickServerGameLoop(serverWorld, this);
+                if (!CharaMeta.locked(serverWorld)) gameMode.tickServerGameLoop(serverWorld, this);
 
                 tickBlood(serverWorld);
             }

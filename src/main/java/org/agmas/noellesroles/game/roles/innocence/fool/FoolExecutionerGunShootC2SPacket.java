@@ -15,6 +15,8 @@
 
 package org.agmas.noellesroles.game.roles.innocence.fool;
 
+import org.agmas.noellesroles.game.roles.neutral.chara.CharaMeta;
+
 import org.agmas.noellesroles.content.entity.SculptorStatueEntity;
 import org.agmas.noellesroles.content.entity.UndeadEntity;
 import io.wifi.starrailexpress.SRE;
@@ -57,6 +59,7 @@ public record FoolExecutionerGunShootC2SPacket(int targetId) implements CustomPa
         public void receive(@NotNull FoolExecutionerGunShootC2SPacket payload,
                 ServerPlayNetworking.@NotNull Context context) {
             ServerPlayer shooter = context.player();
+            if (CharaMeta.fireBlocked(shooter)) return;
             if (!SackGhostActions.allowAttack(shooter)) return;
             ItemStack mainHandStack = shooter.getMainHandItem();
             if (!mainHandStack.is(ModItems.EXECUTIONER_GUN)) {
@@ -75,7 +78,7 @@ public record FoolExecutionerGunShootC2SPacket(int targetId) implements CustomPa
             if (UndeadEntity.destroyByGun(aimed, shooter, 70)) {
                 shooter.getCooldowns().removeCooldown(mainHandStack.getItem());
             } else {
-                shooter.getCooldowns().addCooldown(mainHandStack.getItem(), 5 * 20);
+                shooter.getCooldowns().addCooldown(mainHandStack.getItem(), CharaMeta.gunCooldown(shooter, 5 * 20));
             }
             ServerPlayer target = null;
             if (aimed instanceof ServerPlayer foundTarget && foundTarget.distanceTo(shooter) < 70.0) {

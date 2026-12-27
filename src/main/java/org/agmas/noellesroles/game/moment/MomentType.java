@@ -78,7 +78,9 @@ public enum MomentType {
     FINAL_DUEL_YUAI_DJ("yuai_dj", NRSounds.FINAL_DUEL_YUAI_DJ, null, 0.9F, SoundSource.MASTER, 10, 20, true),
     /** 第二幕天启时刻（圣魂使徒 / 血月裁决官专属配乐）。 */
     APOCALYPSE_DUALITY("apocalypse_duality", NRSounds.APOCALYPSE_DUALITY_MOMENT,
-            new Cue(SoundEvents.WITHER_SPAWN, SoundSource.MASTER, 0.85F, 0.62F), 0.85F, SoundSource.MASTER, 15, 25);
+            new Cue(SoundEvents.WITHER_SPAWN, SoundSource.MASTER, 0.85F, 0.62F), 0.85F, SoundSource.MASTER, 15, 25),
+    CHARA_JUDGEMENT("chara_judgement", org.agmas.noellesroles.game.roles.neutral.chara.CharaSounds.CHARA_JUDGEMENT,
+            null, 0.85F, SoundSource.MASTER, 10, 15);
 
     public boolean isFinalDuel() {
         return this == FINAL_DUEL_YUAI_SIFENG || this == FINAL_DUEL_YUAI_DJ;

@@ -1,5 +1,7 @@
 package org.agmas.noellesroles.packet;
 
+import org.agmas.noellesroles.game.roles.neutral.chara.CharaMeta;
+
 import org.agmas.noellesroles.content.entity.SculptorStatueEntity;
 import org.agmas.noellesroles.content.entity.UndeadEntity;
 import io.wifi.starrailexpress.cca.SREGameWorldComponent;
@@ -48,6 +50,7 @@ public record PirateFlintlockShootPayload(int target) implements CustomPacketPay
         public void receive(@NotNull PirateFlintlockShootPayload payload,
                 ServerPlayNetworking.@NotNull Context context) {
             ServerPlayer player = context.player();
+            if (CharaMeta.fireBlocked(player)) return;
             if (!SackGhostActions.allowAttack(player)) return;
             ItemStack mainHandStack = player.getMainHandItem();
 
@@ -132,7 +135,7 @@ public record PirateFlintlockShootPayload(int target) implements CustomPacketPay
 
             // 添加30秒冷却
             if (!killedUndead && !player.isCreative()) {
-                player.getCooldowns().addCooldown(ModItems.PIRATE_FLINTLOCK, 30 * 20);
+                player.getCooldowns().addCooldown(ModItems.PIRATE_FLINTLOCK, CharaMeta.gunCooldown(player, 30 * 20));
             }
         }
     }

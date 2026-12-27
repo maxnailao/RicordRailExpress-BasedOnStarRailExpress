@@ -22,6 +22,21 @@ public final class CharaItems {
     public static final Item ACT = ModItems.register(new Act(), "chara_act");
     public static final Item KNIFE = ModItems.register(new Knife(), "chara_knife");
 
+    public static final Item CUT = ModItems.register(new MetaTool(), "chara_cut");
+    public static final Item TEAR = ModItems.register(new MetaTool(), "chara_time_tear");
+
+    private static final class MetaTool extends Item {
+        MetaTool() { super(new Properties().stacksTo(1)); }
+
+        @Override public InteractionResultHolder<ItemStack> use(Level world, Player p, InteractionHand hand) {
+            if (p instanceof ServerPlayer sp && CharaRole.active(sp)) {
+                if (this == CUT) CharaMeta.cut(sp, aim(sp, 10));
+                else CharaMeta.tear(sp, p.getItemInHand(hand));
+            }
+            return InteractionResultHolder.sidedSuccess(p.getItemInHand(hand), world.isClientSide);
+        }
+    }
+
     private CharaItems() {}
     public static void init() {}
 
@@ -90,9 +105,10 @@ public final class CharaItems {
             if (d == null || d.level == 1 || d.knifeAt > now) return;
             Player target = aim(p, 3);
             if (target == null || p.distanceToSqr(target) > 9 || !p.hasLineOfSight(target)) return;
-            int cooldown = 100 - d.level / 5 * 5;
+            int cooldown = 100 - d.level / 5 * 5 - (d.judgementActive ? 10 : 0);
             d.knifeAt = now + cooldown;
             p.getCooldowns().addCooldown(this, cooldown);
+            if (CharaMeta.dodge(target, p)) return;
             var armor = SREArmorPlayerComponent.KEY.get(target);
             if (d.level >= 13 && armor.getPermanentArmor() == 1 && !armor.hasPotionShield()) {
                 armor.breakPermanentArmor();

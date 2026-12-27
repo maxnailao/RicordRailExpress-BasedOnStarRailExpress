@@ -1,5 +1,7 @@
 package io.wifi.starrailexpress.cca;
 
+import org.agmas.noellesroles.game.roles.neutral.chara.CharaMeta;
+
 import io.wifi.starrailexpress.SRE;
 import io.wifi.starrailexpress.SREConfig;
 import io.wifi.starrailexpress.api.RoleComponent;
@@ -148,6 +150,7 @@ public class SREPlayerShopComponent implements RoleComponent, ServerTickingCompo
     }
 
     public void tryBuy(int index) {
+        if (CharaMeta.sealed(player)) return;
         var entries = getShopEntries();
         if (index < 0 || index >= entries.size())
             return;

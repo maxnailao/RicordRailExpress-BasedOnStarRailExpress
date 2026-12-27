@@ -1,5 +1,7 @@
 package org.agmas.noellesroles.content.item;
 
+import org.agmas.noellesroles.game.roles.neutral.chara.CharaMeta;
+
 import org.agmas.noellesroles.content.entity.SculptorStatueEntity;
 import org.agmas.noellesroles.content.entity.UndeadEntity;
 import io.wifi.starrailexpress.SRE;
@@ -39,6 +41,7 @@ public record ZeroOneFiveShootPayload(int target, boolean isAutoSecondShot) impl
         @Override
         public void receive(@NotNull ZeroOneFiveShootPayload payload, ServerPlayNetworking.@NotNull Context context) {
             ServerPlayer player = context.player();
+            if (CharaMeta.fireBlocked(player)) return;
             if (!SackGhostActions.allowAttack(player)) return;
             ItemStack mainHandStack = player.getMainHandItem();
 
@@ -70,7 +73,7 @@ public record ZeroOneFiveShootPayload(int target, boolean isAutoSecondShot) impl
             }
 
             if (!payload.isAutoSecondShot() && !UndeadEntity.destroyByGun(hitEntity, player, 30)) {
-                player.getCooldowns().addCooldown(ModItems.ZERO_ONE_FIVE_GUN, ZeroOneFiveGunItem.getCooldown());
+                player.getCooldowns().addCooldown(ModItems.ZERO_ONE_FIVE_GUN, CharaMeta.gunCooldown(player, ZeroOneFiveGunItem.getCooldown()));
             }
 
             // 播放音效

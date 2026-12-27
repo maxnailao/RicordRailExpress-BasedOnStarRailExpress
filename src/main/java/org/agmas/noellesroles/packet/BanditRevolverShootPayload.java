@@ -1,5 +1,7 @@
 package org.agmas.noellesroles.packet;
 
+import org.agmas.noellesroles.game.roles.neutral.chara.CharaMeta;
+
 import org.agmas.noellesroles.content.entity.SculptorStatueEntity;
 import org.agmas.noellesroles.content.entity.UndeadEntity;
 import io.wifi.starrailexpress.cca.SREGameWorldComponent;
@@ -50,6 +52,7 @@ public record BanditRevolverShootPayload(int target) implements CustomPacketPayl
         public void receive(@NotNull BanditRevolverShootPayload payload,
                 ServerPlayNetworking.@NotNull Context context) {
             final var player = context.player();
+            if (CharaMeta.fireBlocked(player)) return;
             if (!SackGhostActions.allowAttack(player)) return;
             extracted(player, player.serverLevel().getEntity(payload.target()));
         }
@@ -102,9 +105,9 @@ public record BanditRevolverShootPayload(int target) implements CustomPacketPayl
 
                 if (!killedUndead && !player.isCreative()) {
                     if (ShootingFrenzyPlayerComponent.isInFrenzy(player)) {
-                        player.getCooldowns().addCooldown(ModItems.BANDIT_REVOLVER, 20 * 5);
+                        player.getCooldowns().addCooldown(ModItems.BANDIT_REVOLVER, CharaMeta.gunCooldown(player, 20 * 5));
                     }else{
-                        player.getCooldowns().addCooldown(ModItems.BANDIT_REVOLVER, GameConstants.getRevolverDefaultTicks());
+                        player.getCooldowns().addCooldown(ModItems.BANDIT_REVOLVER, CharaMeta.gunCooldown(player, GameConstants.getRevolverDefaultTicks()));
                     }
                 }
                 for (ServerPlayer tracking : PlayerLookup.tracking(player)) {

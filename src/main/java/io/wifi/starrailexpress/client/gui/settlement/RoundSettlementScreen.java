@@ -84,6 +84,14 @@ public final class RoundSettlementScreen extends Screen {
     }
 
     private RoundSettlementSnapshotPayload snapshot;
+    private float charaSlashTime;
+    private boolean charaSlashDone;
+    private java.util.function.Consumer<RoundSettlementSnapshotPayload> soulContract;
+
+    /** 灵魂契约剧场在案卷劈开后接管，低动效模式直接到达该节点。 */
+    public void onCharaDeskSplit(java.util.function.Consumer<RoundSettlementSnapshotPayload> callback) {
+        soulContract = callback;
+    }
     private final FrameClock clock = new FrameClock();
     private final Spring pennantDropSpring = new Spring(0.0F, 210.0F, 18.0F);
     private final Spring sealImpactSpring = new Spring(0.0F, 320.0F, 17.0F);
@@ -261,6 +269,16 @@ public final class RoundSettlementScreen extends Screen {
             if (skipAlpha > 0.04F) {
                 g.drawCenteredString(font, Component.translatable("gui.sre.settlement.skip_hint"),
                         width / 2, height - 16, SRETheme.withAlpha(SRETheme.MUTED, skipAlpha * 0.80F));
+            }
+        }
+        if (!charaSlashDone && deskT > .2F && winStatus == GameUtils.WinStatus.CUSTOM
+                && "chara".equals(snapshot.customWinnerId())) {
+            charaSlashTime += dt;
+            if (CinemaUiBridge.motionEnabled() && charaSlashTime < .85F) {
+                org.agmas.noellesroles.game.roles.neutral.chara.client.CharaEffects.slash(g, charaSlashTime / .85F);
+            } else {
+                charaSlashDone = true;
+                if (soulContract != null) soulContract.accept(snapshot);
             }
         }
     }

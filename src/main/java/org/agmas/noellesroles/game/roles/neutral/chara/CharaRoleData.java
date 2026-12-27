@@ -86,7 +86,9 @@ public final class CharaRoleData extends SimpleRoleData {
         souls = Math.min(threshold + 10, souls + amount);
         int next = souls >= threshold + 10 ? 20 : Math.min(19, 2 + souls * 17 / threshold);
         if (next > level) CharaRole.sound(p, CharaSounds.LEVEL_UP);
+        int previous = level;
         level = next;
+        if (next > previous) CharaMeta.advance(p, this, previous);
         publish();
     }
 
@@ -99,6 +101,7 @@ public final class CharaRoleData extends SimpleRoleData {
 
     @Override public void serverTick() {
         var p = (ServerPlayer) player;
+        if (cutButtonCooldown > 0) cutButtonCooldown--;
         if (CharaRole.data(p) != this || !GameUtils.isPlayerAliveAndSurvival(p) || CharaRole.blocked(p)) {
             clearStar();
             body = null;
@@ -137,9 +140,11 @@ public final class CharaRoleData extends SimpleRoleData {
 
     @Override public void clear() {
         body = null;
+        if (player instanceof ServerPlayer owner) CharaMeta.leave(owner.serverLevel(), owner);
         clearStar();
         if (player instanceof ServerPlayer p && !p.hasDisconnected()) {
-            p.getInventory().clearOrCountMatchingItems(s -> s.is(CharaItems.ACT) || s.is(CharaItems.KNIFE),
+            p.getInventory().clearOrCountMatchingItems(s -> s.is(CharaItems.ACT) || s.is(CharaItems.KNIFE)
+                    || s.is(CharaItems.CUT) || s.is(CharaItems.TEAR),
                     -1, p.inventoryMenu.getCraftSlots());
             ServerPlayNetworking.send(p, new CharaPackets.State(new CompoundTag()));
         }

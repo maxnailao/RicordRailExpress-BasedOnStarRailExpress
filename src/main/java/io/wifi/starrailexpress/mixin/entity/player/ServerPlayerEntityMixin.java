@@ -1,5 +1,7 @@
 package io.wifi.starrailexpress.mixin.entity.player;
 
+import org.agmas.noellesroles.game.roles.neutral.chara.CharaMeta;
+
 import com.llamalad7.mixinextras.injector.wrapoperation.Operation;
 import com.llamalad7.mixinextras.injector.wrapoperation.WrapOperation;
 import io.wifi.starrailexpress.SRE;
@@ -70,6 +72,10 @@ public class ServerPlayerEntityMixin {
             }
         }
         var mainhandItem = self.getMainHandItem();
+        if (CharaMeta.blockedTool(self, mainhandItem)) {
+            ci.cancel();
+            return;
+        }
         if (target instanceof io.wifi.starrailexpress.traindummy.TrainDummyEntity trainDummy
                 && io.wifi.starrailexpress.traindummy.TrainDummyWeapons.handleAttack(self, trainDummy, mainhandItem)) {
             CrosshairaddonsCompat.onAttack(target);

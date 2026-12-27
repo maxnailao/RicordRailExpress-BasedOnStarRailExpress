@@ -1,4 +1,8 @@
 {
+  "item.noellesroles.chara_cut.desc.simple": "封锁商店与防身道具，或斩断下次摇铃。",
+  "item.noellesroles.chara_time_tear.desc.simple": "每局一次，将附近其他玩家倒回 3 秒前。",
+  "item.noellesroles.chara_cut.desc": "右键锁定 10 格内玩家，封锁商店与防身道具 6 秒，冷却 35 秒。空放或对钟使用可斩断下次摇铃，冷却 55 秒，每局两次。潜行右键发送旁白。",
+  "item.noellesroles.chara_time_tear.desc": "右键将 24 格内其他存活玩家倒回 3 秒前。自身与真刀冷却不受影响，每局一次。",
   "item.noellesroles.chara_act.desc": "右键 4 格内的玩家，恢复少量理智并提供 2.5 秒临时盾。冷却 8 秒。",
   "item.noellesroles.chara_knife.desc": "长按右键 1.5 秒永久堕落，之后蓄力松开刺杀。",
   "item.noellesroles.chara_knife.real.desc": "蓄力松开刺杀，LV 13 起击穿单层普通盾。",

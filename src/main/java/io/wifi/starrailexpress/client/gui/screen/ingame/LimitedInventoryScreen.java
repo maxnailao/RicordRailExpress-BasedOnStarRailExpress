@@ -648,6 +648,7 @@ public class LimitedInventoryScreen extends LimitedHandledScreen<InventoryMenu> 
 
         this.drawMouseoverTooltip(context, mouseX, mouseY);
         StoreRenderer.renderHud(this.font, this.player, context, delta);
+        org.agmas.noellesroles.game.roles.neutral.chara.client.CharaEffects.cracks(context, true);
     }
 
     /**

@@ -1,5 +1,7 @@
 package org.agmas.noellesroles.content.item;
 
+import org.agmas.noellesroles.game.roles.neutral.chara.CharaMeta;
+
 import org.agmas.noellesroles.content.entity.SculptorStatueEntity;
 import org.agmas.noellesroles.content.entity.UndeadEntity;
 import io.wifi.starrailexpress.SRE;
@@ -59,6 +61,7 @@ public record DesertEagleShootPayload(Action action, int targetId, boolean isHea
         public void receive(@NotNull DesertEagleShootPayload payload,
                 ServerPlayNetworking.@NotNull Context context) {
             ServerPlayer player = context.player();
+            if (CharaMeta.fireBlocked(player)) return;
             if (SackGhostActions.itemsBlocked(player)) return;
             ItemStack mainHandStack = player.getMainHandItem();
 
@@ -95,7 +98,7 @@ public record DesertEagleShootPayload(Action action, int targetId, boolean isHea
             if (killedUndead) {
                 player.getCooldowns().removeCooldown(mainHandStack.getItem());
             } else if (!player.isCreative()) {
-                player.getCooldowns().addCooldown(mainHandStack.getItem(), DesertEagleItem.SHOOT_COOLDOWN);
+                player.getCooldowns().addCooldown(mainHandStack.getItem(), CharaMeta.gunCooldown(player, DesertEagleItem.SHOOT_COOLDOWN));
             }
 
             // 播放沙漠之鹰射击音效
@@ -203,7 +206,7 @@ public record DesertEagleShootPayload(Action action, int targetId, boolean isHea
 
             // 设置2.5秒换弹冷却（50 ticks）
             if (!player.isCreative()) {
-                player.getCooldowns().addCooldown(mainHandStack.getItem(), 50);
+                player.getCooldowns().addCooldown(mainHandStack.getItem(), CharaMeta.gunCooldown(player, 50));
             }
         }
     }

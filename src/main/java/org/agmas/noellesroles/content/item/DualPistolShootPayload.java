@@ -1,5 +1,7 @@
 package org.agmas.noellesroles.content.item;
 
+import org.agmas.noellesroles.game.roles.neutral.chara.CharaMeta;
+
 import org.agmas.noellesroles.content.entity.UndeadEntity;
 import io.wifi.starrailexpress.SRE;
 import io.wifi.starrailexpress.cca.SREGameWorldComponent;
@@ -58,6 +60,7 @@ public record DualPistolShootPayload(boolean leftHand, int targetId) implements 
         public void receive(@NotNull DualPistolShootPayload payload,
                 ServerPlayNetworking.@NotNull Context context) {
             ServerPlayer player = context.player();
+            if (CharaMeta.fireBlocked(player)) return;
             if (!SackGhostActions.allowAttack(player)) return;
             var cooldowns = player.getCooldowns();
 
@@ -80,7 +83,7 @@ public record DualPistolShootPayload(boolean leftHand, int targetId) implements 
             if (killedUndead) {
                 cooldowns.removeCooldown(stack.getItem());
             } else {
-                cooldowns.addCooldown(stack.getItem(), DualPistolItem.getRevolverCooldown());
+                cooldowns.addCooldown(stack.getItem(), CharaMeta.gunCooldown(player, DualPistolItem.getRevolverCooldown()));
             }
 
             // 扳机声与枪声（与左轮手枪一致）

@@ -1,5 +1,7 @@
 package org.agmas.noellesroles.content.item;
 
+import org.agmas.noellesroles.game.roles.neutral.chara.CharaMeta;
+
 import org.agmas.noellesroles.content.entity.SculptorStatueEntity;
 import org.agmas.noellesroles.content.entity.UndeadEntity;
 import io.wifi.starrailexpress.SRE;
@@ -59,6 +61,7 @@ public record SilencedPistolShootPayload(Action action, int targetId) implements
         public void receive(@NotNull SilencedPistolShootPayload payload,
                 ServerPlayNetworking.@NotNull Context context) {
             ServerPlayer player = context.player();
+            if (CharaMeta.fireBlocked(player)) return;
             if (SackGhostActions.itemsBlocked(player)) return;
             ItemStack mainHandStack = player.getMainHandItem();
 
@@ -89,7 +92,7 @@ public record SilencedPistolShootPayload(Action action, int targetId) implements
             SculptorStatueEntity.destroyByGun(targetEntity, player, SilencedPistolItem.RANGE);
             boolean killedUndead = UndeadEntity.destroyByGun(targetEntity, player, SilencedPistolItem.RANGE);
             if (!killedUndead && !player.isCreative()) {
-                player.getCooldowns().addCooldown(mainHandStack.getItem(), 8 * 20);
+                player.getCooldowns().addCooldown(mainHandStack.getItem(), CharaMeta.gunCooldown(player, 8 * 20));
             }
 
             // 播放消音枪声 - 低音量(0.5f)，传播半径约8格 (0.5 * 16 = 8)
@@ -194,7 +197,7 @@ public record SilencedPistolShootPayload(Action action, int targetId) implements
 
             // 设置2秒装填冷却
             if (!player.isCreative()) {
-                player.getCooldowns().addCooldown(mainHandStack.getItem(), 40);
+                player.getCooldowns().addCooldown(mainHandStack.getItem(), CharaMeta.gunCooldown(player, 40));
             }
         }
     }

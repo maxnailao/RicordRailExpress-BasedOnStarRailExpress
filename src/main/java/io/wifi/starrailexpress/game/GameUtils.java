@@ -1,5 +1,7 @@
 package io.wifi.starrailexpress.game;
 
+import org.agmas.noellesroles.game.roles.neutral.chara.CharaMeta;
+
 import io.wifi.starrailexpress.rateup.RoleRateUpManager;
 import pro.fazeclan.river.stupid_express.role.arsonist.ArsonistIntroManager;
 
@@ -616,6 +618,7 @@ public class GameUtils {
     }
 
     public static void stopGame(ServerLevel world) {
+        if (CharaMeta.locked(world)) return;
         SecurityCameraChunkTickets.release(world);
         RoleRateUpManager.clearRoundPlan();
         TimeRewind.cancelAllRewinds(world.getServer());
@@ -1166,6 +1169,7 @@ public class GameUtils {
     public static final Set<ChunkPos> chunksToClearEntities = new HashSet<>();
 
     public static void finalizeGame(ServerLevel world) {
+        if (CharaMeta.locked(world)) return;
         MapLoadProgressPayload.broadcast(world, AreasWorldComponent.KEY.get(world).mapName,
                 MapLoadProgressPayload.STAGE_ENTERING, 0, 0, false);
         SREGameWorldComponent finalizeComponent = SREGameWorldComponent.KEY.get(world);
@@ -1307,6 +1311,8 @@ public class GameUtils {
             return false;
         }
         WinStatus winStatus = roundEnd.getWinStatus();
+        if (winStatus == WinStatus.CUSTOM && "chara".equals(roundEnd.CustomWinnerID))
+            return roundEnd.CustomWinnerPlayers.contains(player.getUUID());
         boolean isLoversWin = winStatus == WinStatus.LOVERS;
         boolean isWinner = false;
         if (onlyOneWinner) {
@@ -1462,7 +1468,8 @@ public class GameUtils {
 
                 if (isWinner) {
                     roundEnd.setPlayerWin(player.getUUID(), isWinner);
-                    roundEnd.CustomWinnerPlayers.add(player.getUUID());
+                    if (!roundEnd.CustomWinnerPlayers.contains(player.getUUID()))
+                        roundEnd.CustomWinnerPlayers.add(player.getUUID());
                     stats.incrementTotalWins();
                     if (playerRole != null) {
                         stats.getOrCreateRoleStats(playerRole.identifier()).incrementWinsAsRole();
@@ -1738,6 +1745,7 @@ public class GameUtils {
         var gameMode = SREGameWorldComponent.KEY.get(victim.level()).getGameMode();
         if (gameMode == null)
             return;
+        if (CharaMeta.locked(victim.level())) return;
         forceDeath = forceDeath || org.agmas.noellesroles.game.fake_steve.FakeSteveDirector
                 .isForcedHuntAttack(_killer, victim);
         if (ArsonistIntroManager.blocksDeath(victim, _killer, deathReason, forceDeath)) return;
