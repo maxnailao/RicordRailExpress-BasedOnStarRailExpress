@@ -40,6 +40,9 @@ public final class PassAssetPickerOverlay {
     private static final String[] CATEGORIES = {
             "货币/抽卡", "外观皮肤", "箱子/钥匙", "武器贴纸", "音乐盒", "职业卡", "称号", "自定义指令"
     };
+    private static final String[] SHORT_CATEGORIES = {
+            "货币", "皮肤", "箱钥", "贴纸", "音乐盒", "职业卡", "称号", "指令"
+    };
     private static final String[] SKIN_FILTERS = {
             "all", "revolver", "knife", "hat", "back", "bat", "grenade"
     };
@@ -125,8 +128,10 @@ public final class PassAssetPickerOverlay {
         if (!open) return;
         hits.clear();
 
-        w = Math.min(640, Math.max(420, screenW - 44));
-        h = Math.min(370, Math.max(250, screenH - 40));
+        int marginX = screenW >= 500 ? 40 : 12;
+        int marginY = screenH >= 300 ? 36 : 12;
+        w = Math.min(640, screenW - marginX);
+        h = Math.min(370, Math.max(200, screenH - marginY));
         x0 = (screenW - w) / 2;
         y0 = (screenH - h) / 2;
 
@@ -137,7 +142,8 @@ public final class PassAssetPickerOverlay {
             g.fill(0, 0, screenW, screenH, 0xCC07060D);
             UiSurface.obsidianPanel(g, x0, y0, w, h, 0xFFF4C95D, 1.0F);
             g.fill(x0 + 1, y0 + 1, x0 + w - 1, y0 + 26, 0xDD1C1626);
-            g.drawString(font, headerTitle + "  (点击图标即刻添加，可连选多个)", x0 + 10, y0 + 9, 0xFFF4C95D, false);
+            String fullTitle = headerTitle + (w >= 460 ? "  (点击图标即刻添加，可连选多个)" : "");
+            g.drawString(font, font.plainSubstrByWidth(fullTitle, w - 74), x0 + 10, y0 + 9, 0xFFF4C95D, false);
 
             // 关闭按钮
             drawBtn(g, font, x0 + w - 58, y0 + 4, 52, 18, "完成关闭", 0xFF5CE09A, true, mx, my, this::close);
@@ -150,7 +156,7 @@ public final class PassAssetPickerOverlay {
                 final int idx = i;
                 int tx = x0 + 10 + i * (tabW + tabGap);
                 boolean active = category == i;
-                drawBtn(g, font, tx, tabY, tabW, 18, CATEGORIES[i], active ? 0xFFF4C95D : SRETheme.BORDER, true, mx, my, () -> {
+                drawBtn(g, font, tx, tabY, tabW, 18, tabW < 44 ? SHORT_CATEGORIES[i] : CATEGORIES[i], active ? 0xFFF4C95D : SRETheme.BORDER, true, mx, my, () -> {
                     playClick();
                     category = idx;
                     scrollRow = 0;
@@ -159,28 +165,30 @@ public final class PassAssetPickerOverlay {
                 });
             }
 
-            // 搜索框 + 皮肤子筛选
+            // 搜索框 + 皮肤子筛选（自适应宽度防右侧截断/重叠）
             int filterY = y0 + 52;
+            int searchW = category == 1 ? Math.min(150, w - 218) : Math.min(260, w - 20);
             searchBox.setX(x0 + 10);
             searchBox.setY(filterY);
-            searchBox.setWidth(category == 1 ? 150 : Math.min(260, w - 20));
+            searchBox.setWidth(searchW);
             if (category != 7) {
                 searchBox.render(g, mx, my, pt);
             }
 
             if (category == 1) {
-                int sx = x0 + 166;
+                int sx = x0 + 10 + searchW + 6;
+                int availChipW = (x0 + w - 10) - sx;
+                int chipGap = 2;
+                int sw = Math.min(36, (availChipW - chipGap * (SKIN_FILTERS.length - 1)) / SKIN_FILTERS.length);
                 for (int i = 0; i < SKIN_FILTERS.length; i++) {
                     final int idx = i;
-                    int sw = 36;
-                    if (sx + sw > x0 + w - 10) break;
                     drawBtn(g, font, sx, filterY, sw, 16, SKIN_FILTER_LABELS[i],
                             skinFilterIdx == i ? 0xFFFF9654 : SRETheme.BORDER, true, mx, my, () -> {
                                 playClick();
                                 skinFilterIdx = idx;
                                 scrollRow = 0;
                             });
-                    sx += sw + 3;
+                    sx += sw + chipGap;
                 }
             }
 
@@ -188,7 +196,7 @@ public final class PassAssetPickerOverlay {
             int gridH = h - 124;
 
             if (category == 7) {
-                renderCommandTab(g, font, x0 + 14, gridY + 8, w - 28, mx, my, pt);
+                renderCommandTab(g, font, x0 + 14, y0 + 58, w - 28, mx, my, pt);
             } else {
                 renderIconGrid(g, font, x0 + 10, gridY, w - 20, gridH, mx, my);
             }
@@ -198,8 +206,9 @@ public final class PassAssetPickerOverlay {
             UiSurface.brassRailDivider(g, x0 + 10, footY - 4, w - 20, SRETheme.GOLD, 0.55F);
 
             if (category != 7) {
-                g.drawString(font, "上架数量: " + amount, x0 + 10, footY + 5, 0xFFF4C95D, false);
-                int qx = x0 + 96;
+                String amtLabel = (w < 390 ? "数量 " : "上架数量: ") + amount;
+                g.drawString(font, amtLabel, x0 + 10, footY + 5, 0xFFF4C95D, false);
+                int qx = x0 + 10 + font.width(amtLabel) + 8;
                 drawBtn(g, font, qx, footY, 18, 17, "-", SRETheme.BORDER, amount > 1, mx, my, () -> {
                     playClick();
                     amount = Math.max(1, amount - 1);
@@ -210,20 +219,20 @@ public final class PassAssetPickerOverlay {
                     amount++;
                 });
                 qx += 24;
+                int quickStep = Math.min(31, (x0 + w - 10 - qx) / QUICK_AMOUNTS.length);
                 for (int q : QUICK_AMOUNTS) {
-                    if (qx + 32 > x0 + w - 10) break;
                     final int val = q;
-                    drawBtn(g, font, qx, footY, 30, 17, String.valueOf(q),
+                    drawBtn(g, font, qx, footY, quickStep - 2, 17, String.valueOf(q),
                             amount == q ? 0xFFF4C95D : SRETheme.BORDER, true, mx, my, () -> {
                                 playClick();
                                 amount = val;
                             });
-                    qx += 33;
+                    qx += quickStep;
                 }
             }
 
             String tip = lastAddedHint.isEmpty()
-                    ? "提示：无需记忆任何代码标签，直接点击上方物品图标即可加入（支持滚轮翻页）"
+                    ? (category == 7 ? "填写名称和指令后，点击确认添加。" : "点击图标添加奖励，滚轮翻页。")
                     : lastAddedHint;
             g.drawString(font, font.plainSubstrByWidth(tip, w - 20), x0 + 10, y0 + h - 18,
                     lastAddedHint.isEmpty() ? SRETheme.MUTED : 0xFF7AF0AD, false);
@@ -300,7 +309,7 @@ public final class PassAssetPickerOverlay {
     }
 
     private void renderCommandTab(GuiGraphics g, Font font, int x, int y, int cw, int mx, int my, float pt) {
-        g.drawString(font, "高级自定义指令奖励（普通皮肤/箱子/卡牌请直接使用前方图标货架）", x, y, SRETheme.MUTED, false);
+        g.drawString(font, font.plainSubstrByWidth("高级自定义指令奖励（普通皮肤/箱子/卡牌请直接使用前方图标货架）", cw), x, y, SRETheme.MUTED, false);
         g.drawString(font, "玩家展示名称：", x, y + 22, SRETheme.IVORY, false);
         cmdNameBox.setX(x + 88);
         cmdNameBox.setY(y + 18);

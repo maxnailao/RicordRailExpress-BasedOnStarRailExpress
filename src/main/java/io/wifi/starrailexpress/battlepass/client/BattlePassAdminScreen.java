@@ -44,6 +44,14 @@ public class BattlePassAdminScreen extends Screen {
     private BattlePassGlobalConfig draftGlobal;
 
     private int subTab = SUB_BASIC;
+    private boolean seasonsOnly;
+    private final RewardScroll freeScroll = new RewardScroll();
+    private final RewardScroll premiumScroll = new RewardScroll();
+    private final RewardScroll shadowScroll = new RewardScroll();
+    private final RewardScroll vigilScroll = new RewardScroll();
+    private final RewardScroll mistScroll = new RewardScroll();
+    private final RewardScroll packScroll = new RewardScroll();
+    private final List<RewardScroll> scrollAreas = new ArrayList<>();
     private int editLevel = 1;
     private int questPoolKind = 0;
     private int questObjIdx = 0;
@@ -60,8 +68,9 @@ public class BattlePassAdminScreen extends Screen {
 
     private PassAssetPickerOverlay picker;
 
+    private static final int SPLIT_PANEL_WIDTH = 434;
     private int panelX, panelY, panelW, panelH;
-    private int leftW, rightX, rightW, bodyY, bodyH;
+    private int leftW, rightX, rightW, bodyY, bodyH, statusY;
 
     private final List<HitBox> hitBoxes = new ArrayList<>();
 
@@ -123,23 +132,93 @@ public class BattlePassAdminScreen extends Screen {
         if (picker == null) {
             picker = new PassAssetPickerOverlay(font);
         }
-        panelW = Math.min(800, Math.max(540, this.width - 18));
-        panelH = Math.min(458, Math.max(300, this.height - 20));
+        int marginX = this.width >= 520 ? 14 : 6;
+        int marginY = this.height >= 280 ? 12 : 4;
+        panelW = Math.min(800, this.width - marginX * 2);
+        panelH = Math.min(458, Math.max(220, this.height - marginY * 2));
         panelX = (this.width - panelW) / 2;
         panelY = (this.height - panelH) / 2;
 
-        leftW = 148;
-        rightX = panelX + leftW + 14;
-        rightW = panelW - leftW - 22;
-        bodyY = panelY + 66;
-        bodyH = panelH - 100;
+        leftW = panelW >= 620 ? 148 : (panelW >= 500 ? 126 : 108);
+        // 窄窗口把赛季列表单独展开，给编辑区保留两列输入框的宽度。
+        if (panelW < SPLIT_PANEL_WIDTH) leftW = panelW - 12;
+        else seasonsOnly = false;
+        rightX = panelX + (panelW < SPLIT_PANEL_WIDTH ? 6 : leftW + 12);
+        rightW = panelX + panelW - 8 - rightX;
+        bodyY = panelY + 62;
+        statusY = panelY + panelH - 18;
+        bodyH = Math.max(120, (statusY - 7) - bodyY);
 
         rebuildWidgetsForTab();
     }
 
+    private int sidebarBtnH() {
+        return panelH >= 320 ? 17 : 15;
+    }
+
+    private int sidebarBotY() {
+        return statusY - 6;
+    }
+
+    private int sidebarBtn4Y() {
+        return sidebarBotY() - 4 - sidebarBtnH();
+    }
+
+    private int sidebarInputY() {
+        int bh = sidebarBtnH();
+        return sidebarBtn4Y() - (bh + 2) * 3 - 3 - bh;
+    }
+
+    private int basicRowStep() {
+        return bodyH >= 225 ? 21 : (bodyH >= 185 ? 18 : 15);
+    }
+
+    private int questFormH() {
+        return bodyH >= 210 ? 84 : 72;
+    }
+
+    private int shopSplitW() {
+        return Math.min(230, rightW * 2 / 5);
+    }
+
+    private int shopRowStep() {
+        return bodyH >= 220 ? 20 : (bodyH >= 160 ? 17 : 15);
+    }
+
+    // 绘制和滚轮命中共用同一块区域，防止滚动一列时另一列也跟着移动。
+    private final class RewardScroll {
+        private List<PassReward> items;
+        private int offset;
+        private int x, y, width, height;
+
+        int start(List<PassReward> list, int visible, int x, int y, int w, int h) {
+            if (items != list) offset = 0;
+            items = list;
+            offset = Math.clamp(offset, 0, Math.max(0, list.size() - visible));
+            if (list.size() > visible) {
+                this.x = x;
+                this.y = y;
+                this.width = w;
+                this.height = h;
+                scrollAreas.add(this);
+            }
+            return offset;
+        }
+
+        boolean contains(double mx, double my) {
+            return mx >= x && mx < x + width && my >= y && my < y + height;
+        }
+    }
+
     private void rebuildWidgetsForTab() {
         clearWidgets();
-        newSeasonIdBox = addInput(panelX + 10, panelY + panelH - 116, leftW - 8, 18, "新赛季ID", "s2_new_season");
+        hitBoxes.clear();
+        scrollAreas.clear();
+        if (panelW >= SPLIT_PANEL_WIDTH || seasonsOnly) {
+            newSeasonIdBox = addInput(panelX + 10, sidebarInputY(), leftW - 8, sidebarBtnH(), "新赛季ID",
+                    newSeasonIdBox == null ? "s2_new_season" : newSeasonIdBox.getValue());
+        }
+        if (seasonsOnly) return;
         switch (subTab) {
             case SUB_BASIC -> buildBasicInputs();
             case SUB_QUESTS -> buildQuestInputs();
@@ -151,75 +230,107 @@ public class BattlePassAdminScreen extends Screen {
     }
 
     private void buildBasicInputs() {
-        int colW = (rightW - 14) / 2;
+        int colW = (rightW - 10) / 2;
         int x1 = rightX;
-        int x2 = rightX + colW + 14;
-        int y = bodyY + 18;
+        int x2 = rightX + colW + 10;
+        int step = basicRowStep();
+        int boxH = Math.min(16, step - 3);
+        int y = bodyY + 15;
 
-        titleBox = addInput(x1 + 50, y, colW - 52, 16, "赛季标题", draftSeason.title);
-        subtitleBox = addInput(x1 + 50, y + 22, colW - 52, 16, "副标题", draftSeason.subtitle);
-        accentBox = addInput(x1 + 50, y + 44, colW - 52, 16, "#D4AF37", draftSeason.accentColor);
-        startAtBox = addInput(x1 + 50, y + 66, colW - 52, 16, "yyyy-MM-dd", draftSeason.startAt);
-        endAtBox = addInput(x1 + 50, y + 88, colW - 52, 16, "yyyy-MM-dd", draftSeason.endAt);
+        int lbl1 = 42;
+        titleBox = addInput(x1 + lbl1, y, colW - lbl1 - 2, boxH, "赛季标题", draftSeason.title);
+        subtitleBox = addInput(x1 + lbl1, y + step, colW - lbl1 - 2, boxH, "副标题", draftSeason.subtitle);
+        accentBox = addInput(x1 + lbl1, y + step * 2, colW - lbl1 - 2, boxH, "#D4AF37", draftSeason.accentColor);
+        startAtBox = addInput(x1 + lbl1, y + step * 3, colW - lbl1 - 2, boxH, "yyyy-MM-dd", draftSeason.startAt);
+        endAtBox = addInput(x1 + lbl1, y + step * 4, colW - lbl1 - 2, boxH, "yyyy-MM-dd", draftSeason.endAt);
 
-        maxLevelBox = addInput(x1 + 50, y + 114, 54, 16, "50", String.valueOf(draftSeason.maxLevel));
-        xpPerLevelBox = addInput(x1 + 158, y + 114, Math.max(46, colW - 160), 16, "1000", String.valueOf(draftSeason.xpPerLevel));
-        premPriceBox = addInput(x1 + 50, y + 136, 54, 16, "600", String.valueOf(draftSeason.premiumPriceVouchers));
-        ovStepBox = addInput(x1 + 158, y + 136, Math.max(46, colW - 160), 16, "1000", String.valueOf(draftSeason.overflow.xpStep));
-        ovMaxBox = addInput(x1 + 68, y + 158, 56, 16, "30", String.valueOf(draftSeason.overflow.maxClaims));
+        int half1 = (colW - 4) / 2;
+        int pLbl1 = 36;
+        maxLevelBox = addInput(x1 + pLbl1, y + step * 5, half1 - pLbl1 - 2, boxH, "50", String.valueOf(draftSeason.maxLevel));
+        xpPerLevelBox = addInput(x1 + half1 + 4 + pLbl1, y + step * 5, colW - (half1 + 4 + pLbl1) - 2, boxH, "1000", String.valueOf(draftSeason.xpPerLevel));
+        premPriceBox = addInput(x1 + pLbl1, y + step * 6, half1 - pLbl1 - 2, boxH, "600", String.valueOf(draftSeason.premiumPriceVouchers));
+        ovStepBox = addInput(x1 + half1 + 4 + pLbl1, y + step * 6, colW - (half1 + 4 + pLbl1) - 2, boxH, "1000", String.valueOf(draftSeason.overflow.xpStep));
+        int ovBoxW = Math.max(34, Math.min(46, colW / 4));
+        ovMaxBox = addInput(x1 + 42, y + step * 7, ovBoxW, boxH, "30", String.valueOf(draftSeason.overflow.maxClaims));
 
-        minPlayersBox = addInput(x2 + 84, y + 42, colW - 86, 16, "4", String.valueOf(draftGlobal.minPlayers));
-        minDurationBox = addInput(x2 + 84, y + 63, colW - 86, 16, "60", String.valueOf(draftGlobal.minDurationSeconds));
-        dailyCapBox = addInput(x2 + 84, y + 84, colW - 86, 16, "1200", String.valueOf(draftGlobal.dailyMatchXpCap));
-        weeklyMvpCapBox = addInput(x2 + 84, y + 105, colW - 86, 16, "30", String.valueOf(draftGlobal.weeklyMvpVoucherCap));
-        mvpVoucherBox = addInput(x2 + 84, y + 126, 48, 16, "3", String.valueOf(draftGlobal.mvpVoucherPerMatch));
-        dailyPactBox = addInput(x2 + 190, y + 126, Math.max(40, colW - 192), 16, "2", String.valueOf(draftGlobal.dailyPactLimit));
-        mistCritBox = addInput(x2 + 84, y + 147, colW - 86, 16, "25", String.valueOf(draftGlobal.mistBranchCritChancePercent));
+        int lbl2 = Math.min(68, Math.max(46, colW / 2 - 12));
+        minPlayersBox = addInput(x2 + lbl2, y + step, colW - lbl2 - 2, boxH, "4", String.valueOf(draftGlobal.minPlayers));
+        minDurationBox = addInput(x2 + lbl2, y + step * 2, colW - lbl2 - 2, boxH, "60", String.valueOf(draftGlobal.minDurationSeconds));
+        dailyCapBox = addInput(x2 + lbl2, y + step * 3, colW - lbl2 - 2, boxH, "1200", String.valueOf(draftGlobal.dailyMatchXpCap));
+        weeklyMvpCapBox = addInput(x2 + lbl2, y + step * 4, colW - lbl2 - 2, boxH, "30", String.valueOf(draftGlobal.weeklyMvpVoucherCap));
+        int half2 = (colW - 4) / 2;
+        int pLbl2 = 38;
+        mvpVoucherBox = addInput(x2 + pLbl2, y + step * 5, half2 - pLbl2 - 2, boxH, "3", String.valueOf(draftGlobal.mvpVoucherPerMatch));
+        dailyPactBox = addInput(x2 + half2 + 4 + 34, y + step * 5, colW - (half2 + 4 + 34) - 2, boxH, "2", String.valueOf(draftGlobal.dailyPactLimit));
+        mistCritBox = addInput(x2 + lbl2, y + step * 6, colW - lbl2 - 2, boxH, "25", String.valueOf(draftGlobal.mistBranchCritChancePercent));
     }
 
     private void buildQuestInputs() {
-        int formY = bodyY + bodyH - 110;
-        int col = (rightW - 12) / 3;
-        wmReqBox = addInput(rightX + 104, bodyY + 2, 34, 15, "4", String.valueOf(draftSeason.weeklyMilestone.requiredWeeklyCount));
-        wmXpBox = addInput(rightX + 184, bodyY + 2, 46, 15, "500", String.valueOf(draftSeason.weeklyMilestone.bonusXp));
         int curWmV = 0;
         for (PassReward r : draftSeason.weeklyMilestone.rewards) {
             if (PassReward.TYPE_VOUCHER.equals(r.type)) curWmV += r.amount;
         }
-        wmVoucherBox = addInput(rightX + 282, bodyY + 2, 44, 15, "25", String.valueOf(curWmV));
+        int wmAvail = rightW >= 440 ? (rightW - 182) : rightW;
+        int wmBox1 = Math.max(28, Math.min(34, (wmAvail - 130) / 3));
+        int wmBox2 = Math.max(36, Math.min(44, (wmAvail - 130) / 3));
+        wmReqBox = addInput(rightX + 56, bodyY + 1, wmBox1, 15, "4", String.valueOf(draftSeason.weeklyMilestone.requiredWeeklyCount));
+        wmXpBox = addInput(rightX + 56 + wmBox1 + 26, bodyY + 1, wmBox2, 15, "500", String.valueOf(draftSeason.weeklyMilestone.bonusXp));
+        wmVoucherBox = addInput(rightX + 56 + wmBox1 + 26 + wmBox2 + 24, bodyY + 1, wmBox1, 15, "25", String.valueOf(curWmV));
 
-        qIdBox = addInput(rightX + 42, formY + 4, col - 46, 16, "任务ID", "q_custom_1");
-        qTitleBox = addInput(rightX + col + 44, formY + 4, col - 48, 16, "标题", "新航迹案卷任务");
-        qKeyBox = addInput(rightX + col * 2 + 46, formY + 4, Math.max(40, col - 46), 16, "子键(可选)", "");
-        qDescBox = addInput(rightX + 42, formY + 26, rightW - 188, 16, "任务说明", "完成指定对局目标");
-        qTargetBox = addInput(rightX + 42, formY + 48, 48, 16, "目标数", "3");
-        qXpBox = addInput(rightX + 130, formY + 48, 56, 16, "XP", "200");
-        qVoucherBox = addInput(rightX + 234, formY + 48, 48, 16, "曜金券", "0");
-        qCoinBox = addInput(rightX + 322, formY + 48, 56, 16, "金币", "50");
+        int fH = questFormH();
+        int formY = bodyY + bodyH - fH;
+        int rowStep = fH >= 80 ? 20 : 17;
+        int boxH = Math.min(16, rowStep - 3);
+        int col = (rightW - 8) / 3;
+        qIdBox = addInput(rightX + 22, formY + 2, col - 24, boxH, "任务ID", "q_custom_1");
+        qTitleBox = addInput(rightX + col + 4 + 26, formY + 2, col - 28, boxH, "标题", "新航迹案卷任务");
+        qKeyBox = addInput(rightX + (col + 4) * 2 + 26, formY + 2, rightW - ((col + 4) * 2 + 26) - 2, boxH, "子键(可选)", "");
+
+        int typeBtnW = Math.min(132, Math.max(84, rightW / 3));
+        qDescBox = addInput(rightX + 26, formY + 2 + rowStep, Math.max(40, rightW - typeBtnW - 32), boxH, "任务说明", "完成指定对局目标");
+
+        int slotW = (rightW - 12) / 4;
+        int sLbl = 26;
+        qTargetBox = addInput(rightX + sLbl, formY + 2 + rowStep * 2, slotW - sLbl - 2, boxH, "目标", "3");
+        qXpBox = addInput(rightX + (slotW + 4) + 22, formY + 2 + rowStep * 2, slotW - 24, boxH, "XP", "200");
+        qVoucherBox = addInput(rightX + (slotW + 4) * 2 + 22, formY + 2 + rowStep * 2, slotW - 24, boxH, "券", "0");
+        qCoinBox = addInput(rightX + (slotW + 4) * 3 + 22, formY + 2 + rowStep * 2, rightW - ((slotW + 4) * 3 + 22) - 2, boxH, "金", "50");
     }
 
     private void buildShopInputs() {
         BattlePassSeasonConfig.ExchangeOffer cur = currentOffer();
-        int splitW = (int) (rightW * 0.44F);
-        int exX = rightX + splitW + 10;
-        int exW = rightW - splitW - 10;
-        int y = bodyY + 22;
+        if (cur == null) return;
+        int splitW = shopSplitW();
+        int exX = rightX + splitW + 8;
+        int exW = rightW - splitW - 8;
+        int step = shopRowStep();
+        int boxH = Math.min(16, step - 3);
+        int y = bodyY + 19;
 
-        offerRequirePremium = cur != null && cur.requirePremium;
-        exIdBox = addInput(exX + 44, y, exW - 48, 16, "商品ID", cur == null ? "" : cur.id);
-        exNameBox = addInput(exX + 44, y + 21, exW - 48, 16, "商品显示名称", cur == null ? "" : cur.name);
-        exDescBox = addInput(exX + 44, y + 42, exW - 48, 16, "商品介绍文案", cur == null ? "" : cur.description);
-        exCostBox = addInput(exX + 44, y + 63, 56, 16, "售价券", cur == null ? "100" : String.valueOf(cur.costVouchers));
-        exLimitBox = addInput(exX + 142, y + 63, 44, 16, "限购", cur == null ? "1" : String.valueOf(cur.limitPerPlayer));
-        exReqLvBox = addInput(exX + 228, y + 63, Math.max(40, exW - 232), 16, "需Lv", cur == null ? "0" : String.valueOf(cur.requireLevel));
+        offerRequirePremium = cur.requirePremium;
+        int lblW = 32;
+        exIdBox = addInput(exX + lblW, y, exW - lblW - 8, boxH, "商品ID", cur.id);
+        exNameBox = addInput(exX + lblW, y + step, exW - lblW - 8, boxH, "商品显示名称", cur.name);
+        exDescBox = addInput(exX + lblW, y + step * 2, exW - lblW - 8, boxH, "商品介绍文案", cur.description);
+
+        int row3Y = y + step * 3;
+        int innerW = exW - 14;
+        int slotW = (innerW - 8) / 3;
+        int sLbl = slotW < 62 ? 14 : 26;
+        exCostBox = addInput(exX + 7 + sLbl, row3Y, slotW - sLbl - 2, boxH, "券", String.valueOf(cur.costVouchers));
+        exLimitBox = addInput(exX + 7 + (slotW + 4) + sLbl, row3Y, slotW - sLbl - 2, boxH, "限", String.valueOf(cur.limitPerPlayer));
+        int lvBoxX = exX + 7 + (slotW + 4) * 2 + sLbl;
+        exReqLvBox = addInput(lvBoxX, row3Y, Math.max(24, (exX + exW - 7) - lvBoxX), boxH, "Lv", String.valueOf(cur.requireLevel));
     }
 
     private void buildOpsInputs() {
         String defaultPlayer = snapshot.catalog().onlinePlayers().isEmpty()
                 ? (minecraft != null && minecraft.player != null ? minecraft.player.getGameProfile().getName() : "")
                 : snapshot.catalog().onlinePlayers().get(0);
-        opPlayerBox = addInput(rightX + 68, bodyY + 28, 170, 18, "在线玩家名", defaultPlayer);
-        opNumBox = addInput(rightX + 68, bodyY + 56, 120, 18, "数量 / XP", "100");
+        int pickW = Math.min(104, Math.max(72, rightW / 4));
+        int playerBoxW = Math.min(170, Math.max(80, rightW - 76 - pickW - 12));
+        opPlayerBox = addInput(rightX + 64, bodyY + 26, playerBoxW, 18, "在线玩家名", defaultPlayer);
+        opNumBox = addInput(rightX + 64, bodyY + 52, Math.min(130, Math.max(80, playerBoxW)), 18, "数量 / XP", "100");
     }
 
     private EditBox addInput(int x, int y, int w, int h, String hint, String value) {
@@ -260,16 +371,41 @@ public class BattlePassAdminScreen extends Screen {
     @Override
     public void render(GuiGraphics g, int mouseX, int mouseY, float partialTick) {
         hitBoxes.clear();
+        scrollAreas.clear();
         LobbySubscreenRenderer.background(g, width, height);
         UiSurface.obsidianPanel(g, panelX, panelY, panelW, panelH, 0xFF7CAEE8, 1.0F);
-        LobbySubscreenRenderer.header(g, font, panelX + 1, panelY + 1, panelW - 2,
-                "子夜航迹 · 零代码可视化编辑器", "编辑对象：" + draftSeason.seasonId);
+        int closeX = panelX + panelW - 26;
+        String editTag = "编辑对象：" + draftSeason.seasonId;
+        int tagW = font.width(editTag);
+        int tagX = closeX - 8 - tagW - (panelW < SPLIT_PANEL_WIDTH ? 58 : 0);
+        int maxTitleW = Math.max(60, tagX - (panelX + 24) - 8);
+        String adminTitle = font.plainSubstrByWidth(maxTitleW < 130 ? "航迹编辑器" : "子夜航迹 · 赛季编辑器", maxTitleW);
+        LobbySubscreenRenderer.header(g, font, panelX + 1, panelY + 1, panelW - 2, adminTitle, null);
+        if (tagX > panelX + 90) {
+            g.drawString(font, editTag, tagX, panelY + 11, SRETheme.MUTED, false);
+        }
 
-        drawBtn(g, panelX + panelW - 26, panelY + 5, 20, 20, "X", SRETheme.SIGNAL, true, mouseX, mouseY, this::onClose);
+        drawBtn(g, closeX, panelY + 5, 20, 20, "X", SRETheme.SIGNAL, true, mouseX, mouseY, this::onClose);
 
-        renderSubTabs(g, mouseX, mouseY);
-        renderLeftSeasonSidebar(g, mouseX, mouseY);
+        if (panelW < SPLIT_PANEL_WIDTH) {
+            drawBtn(g, closeX - 58, panelY + 5, 54, 20, seasonsOnly ? "返回编辑" : "赛季列表",
+                    SRETheme.GOLD, true, mouseX, mouseY, () -> {
+                        if (!seasonsOnly) syncInputsToDraft();
+                        seasonsOnly = !seasonsOnly;
+                        rebuildWidgetsForTab();
+                    });
+        }
+        if (panelW >= SPLIT_PANEL_WIDTH || seasonsOnly) renderLeftSeasonSidebar(g, mouseX, mouseY);
+        if (!seasonsOnly) {
+            renderSubTabs(g, mouseX, mouseY);
+            renderEditorTab(g, mouseX, mouseY);
+        }
+        renderBottomStatus(g, mouseX, mouseY);
+        super.render(g, mouseX, mouseY, partialTick);
+        if (isPickerOpen()) picker.render(g, font, width, height, mouseX, mouseY, partialTick);
+    }
 
+    private void renderEditorTab(GuiGraphics g, int mouseX, int mouseY) {
         switch (subTab) {
             case SUB_BASIC -> renderBasicTab(g, mouseX, mouseY);
             case SUB_TIERS -> renderTiersAndBranchTab(g, mouseX, mouseY);
@@ -279,28 +415,22 @@ public class BattlePassAdminScreen extends Screen {
             default -> {
             }
         }
-
-        renderBottomStatus(g);
-        super.render(g, mouseX, mouseY, partialTick);
-
-        // 零代码可视化物品图标货架弹窗（Z=+300 最高层）
-        if (picker != null && picker.isOpen()) {
-            picker.render(g, font, width, height, mouseX, mouseY, partialTick);
-        }
     }
 
     private void renderSubTabs(GuiGraphics g, int mx, int my) {
-        int y = panelY + 36;
-        String[] tabs = {"1.基础防刷", "2.轨程与道岔", "3.任务周常", "4.赛季兑换阁", "5.玩家运营"};
-        int saveW = 104;
-        int avail = rightW - saveW - 8;
+        int y = panelY + 34;
+        String[] tabs = rightW >= 460
+                ? new String[]{"1.基础防刷", "2.轨程与道岔", "3.任务周常", "4.赛季兑换阁", "5.玩家运营"}
+                : new String[]{"基础", "轨程", "任务", "兑换阁", "运营"};
+        int saveW = rightW >= 460 ? 98 : 74;
+        int avail = rightW - saveW - 6;
         int gap = 3;
         int w = (avail - gap * 4) / 5;
         for (int i = 0; i < tabs.length; i++) {
             final int idx = i;
             int tx = rightX + i * (w + gap);
             boolean active = subTab == i;
-            drawBtn(g, tx, y, w, 22, tabs[i], active ? 0xFFF4C95D : SRETheme.BORDER, true, mx, my, () -> {
+            drawBtn(g, tx, y, w, 20, tabs[i], active ? 0xFFF4C95D : SRETheme.BORDER, true, mx, my, () -> {
                 syncInputsToDraft();
                 playClick();
                 subTab = idx;
@@ -308,39 +438,46 @@ public class BattlePassAdminScreen extends Screen {
                 rebuildWidgetsForTab();
             });
         }
-        drawBtn(g, panelX + panelW - saveW - 8, y, saveW, 22, "校验并保存赛季", 0xFF5CE09A, true, mx, my, this::saveCurrentSeason);
-        UiSurface.brassRailDivider(g, rightX, y + 25, rightW, SRETheme.GOLD, 0.55F);
+        drawBtn(g, rightX + rightW - saveW, y, saveW, 20,
+                rightW >= 460 ? "校验并保存赛季" : "校验保存", 0xFF5CE09A, true, mx, my, this::saveCurrentSeason);
+        UiSurface.brassRailDivider(g, rightX, y + 23, rightW, SRETheme.GOLD, 0.55F);
     }
 
     private void renderLeftSeasonSidebar(GuiGraphics g, int mx, int my) {
-        int x = panelX + 8;
-        int y = panelY + 36;
+        int x = panelX + 6;
+        int y = panelY + 34;
         int w = leftW;
-        int h = panelH - 66;
+        int botY = sidebarBotY();
+        int h = Math.max(100, botY - y);
         UiSurface.card(g, x, y, w, h, SRETheme.OBSIDIAN_DEEP, SRETheme.BORDER, UiSurface.RADIUS_ROW);
-        g.drawString(font, "全部赛季列表", x + 8, y + 6, SRETheme.GILT, false);
+        g.drawString(font, "全部赛季列表", x + 6, y + 5, SRETheme.GILT, false);
 
+        int bh = sidebarBtnH();
+        int inputY = sidebarInputY();
         List<BattlePassSeasonConfig.SeasonSummary> list = snapshot.summaries();
-        int listY = y + 20;
-        int listH = h - 134;
-        int rowH = 30;
-        int visible = Math.max(1, listH / (rowH + 3));
+        int listY = y + 18;
+        int listH = Math.max(26, (inputY - 4) - listY);
+        int rowH = listH >= 64 ? 28 : 22;
+        int visible = Math.max(1, listH / (rowH + 2));
         seasonListScroll = Math.max(0, Math.min(Math.max(0, list.size() - visible), seasonListScroll));
 
         for (int i = 0; i < visible; i++) {
             int idx = seasonListScroll + i;
             if (idx >= list.size()) break;
             BattlePassSeasonConfig.SeasonSummary s = list.get(idx);
-            int ry = listY + i * (rowH + 3);
+            int ry = listY + i * (rowH + 2);
+            if (ry + rowH > inputY - 2) break;
             boolean selected = s.seasonId().equals(draftSeason.seasonId);
             boolean hov = !isPickerOpen() && mx >= x + 4 && mx < x + w - 4 && my >= ry && my < ry + rowH;
             UiSurface.controlCard(g, x + 4, ry, w - 8, rowH, hov ? 0.9F : 0.0F, selected, true,
                     s.active() ? 0xFFF4C95D : SRETheme.BORDER, 1.0F);
-            String top = (s.active() ? "[当前] " : "") + s.seasonId();
-            g.drawString(font, font.plainSubstrByWidth(top, w - 16), x + 8, ry + 4,
+            String top = (s.active() ? "[当前]" : "") + s.seasonId();
+            g.drawString(font, font.plainSubstrByWidth(top, w - 14), x + 7, ry + 3,
                     s.active() ? 0xFFF4C95D : SRETheme.IVORY, false);
-            g.drawString(font, font.plainSubstrByWidth(s.title() + " (" + s.maxLevel() + "级)", w - 16),
-                    x + 8, ry + 16, SRETheme.MUTED, false);
+            if (rowH >= 26) {
+                g.drawString(font, font.plainSubstrByWidth(s.title() + "(" + s.maxLevel() + "级)", w - 14),
+                        x + 7, ry + 14, SRETheme.MUTED, false);
+            }
             if (!isPickerOpen()) {
                 hitBoxes.add(new HitBox(x + 4, ry, w - 8, rowH, () -> {
                     playClick();
@@ -349,30 +486,34 @@ public class BattlePassAdminScreen extends Screen {
             }
         }
 
-        int by = panelY + panelH - 94;
-        drawBtn(g, x + 2, by, w - 4, 18, "一键生成50级骨架", 0xFFF4C95D, true, mx, my, () -> {
+        int y4 = sidebarBtn4Y();
+        int y3 = y4 - bh - 2;
+        int y2 = y3 - bh - 2;
+        int y1 = y2 - bh - 2;
+        int halfW = (w - 10) / 2;
+        drawBtn(g, x + 4, y1, w - 8, bh, w >= 126 ? "一键生成50级骨架" : "生成50级骨架", 0xFFF4C95D, true, mx, my, () -> {
             playClick();
             String id = val(newSeasonIdBox);
             if (id.isEmpty()) { setLocalError("请先填写新赛季 ID"); return; }
             BattlePassClientCache.sendAdminAction(PassAdminActionC2SPayload.ACT_GENERATE_50, id, "", "");
         });
-        drawBtn(g, x + 2, by + 20, w - 4, 18, "复制选中赛季为新期", 0xFF68B6E8, true, mx, my, () -> {
+        drawBtn(g, x + 4, y2, w - 8, bh, w >= 126 ? "复制选中赛季为新期" : "复制为新期", 0xFF68B6E8, true, mx, my, () -> {
             playClick();
             String id = val(newSeasonIdBox);
             if (id.isEmpty()) { setLocalError("请先填写目标新赛季 ID"); return; }
             BattlePassClientCache.sendAdminAction(PassAdminActionC2SPayload.ACT_CLONE_SEASON, draftSeason.seasonId, id, "");
         });
-        drawBtn(g, x + 2, by + 40, (w - 8) / 2, 18, "建空白", SRETheme.BORDER, true, mx, my, () -> {
+        drawBtn(g, x + 4, y3, halfW, bh, "建空白", SRETheme.BORDER, true, mx, my, () -> {
             playClick();
             String id = val(newSeasonIdBox);
             if (id.isEmpty()) { setLocalError("请先填写新赛季 ID"); return; }
             BattlePassClientCache.sendAdminAction(PassAdminActionC2SPayload.ACT_CREATE_BLANK, id, "", "");
         });
-        drawBtn(g, x + 4 + (w - 8) / 2, by + 40, (w - 8) / 2, 18, "设为当前", 0xFF5CE09A, true, mx, my, () -> {
+        drawBtn(g, x + 6 + halfW, y3, w - 10 - halfW, bh, "设为当前", 0xFF5CE09A, true, mx, my, () -> {
             playClick();
             BattlePassClientCache.sendAdminAction(PassAdminActionC2SPayload.ACT_SWITCH_ACTIVE, draftSeason.seasonId, "", "");
         });
-        drawBtn(g, x + 2, by + 60, w - 4, 18, "重载硬盘 JSON 配置", SRETheme.GOLD, true, mx, my, () -> {
+        drawBtn(g, x + 4, y4, w - 8, bh, w >= 126 ? "重载硬盘 JSON 配置" : "重载硬盘配置", SRETheme.GOLD, true, mx, my, () -> {
             playClick();
             BattlePassClientCache.sendAdminAction(PassAdminActionC2SPayload.ACT_RELOAD_DISK, "", "", "");
         });
@@ -383,54 +524,68 @@ public class BattlePassAdminScreen extends Screen {
     // =========================================================================
 
     private void renderBasicTab(GuiGraphics g, int mx, int my) {
-        int colW = (rightW - 14) / 2;
+        int colW = (rightW - 10) / 2;
         int x1 = rightX;
-        int x2 = rightX + colW + 14;
+        int x2 = rightX + colW + 10;
         int y = bodyY;
+        int step = basicRowStep();
+        int boxH = Math.min(16, step - 3);
+        int fy = y + 15;
+        int textOff = Math.max(2, (boxH - 8) / 2);
 
-        g.drawString(font, "赛季基础参数（" + draftSeason.seasonId + "）", x1, y + 4, 0xFFF4C95D, false);
-        int fy = y + 22;
-        g.drawString(font, "标题", x1, fy, SRETheme.IVORY, false);
-        g.drawString(font, "副标题", x1, fy + 22, SRETheme.IVORY, false);
-        g.drawString(font, "主题色", x1, fy + 44, SRETheme.IVORY, false);
-        g.drawString(font, "开始日", x1, fy + 66, SRETheme.IVORY, false);
-        g.drawString(font, "结束日", x1, fy + 88, SRETheme.IVORY, false);
-        g.drawString(font, "总级数", x1, fy + 114, SRETheme.IVORY, false);
-        g.drawString(font, "每级XP", x1 + 110, fy + 114, SRETheme.IVORY, false);
-        g.drawString(font, "鎏金券", x1, fy + 136, SRETheme.IVORY, false);
-        g.drawString(font, "循环XP", x1 + 110, fy + 136, SRETheme.IVORY, false);
-        g.drawString(font, "循环轮数", x1, fy + 158, SRETheme.IVORY, false);
+        g.drawString(font, font.plainSubstrByWidth("赛季基础参数（" + draftSeason.seasonId + "）", colW),
+                x1, y + 3, 0xFFF4C95D, false);
+        g.drawString(font, "标题", x1, fy + textOff, SRETheme.IVORY, false);
+        g.drawString(font, "副标", x1, fy + step + textOff, SRETheme.IVORY, false);
+        g.drawString(font, "主题色", x1, fy + step * 2 + textOff, SRETheme.IVORY, false);
+        g.drawString(font, "开始日", x1, fy + step * 3 + textOff, SRETheme.IVORY, false);
+        g.drawString(font, "结束日", x1, fy + step * 4 + textOff, SRETheme.IVORY, false);
 
-        drawBtn(g, x1 + 132, fy + 154, Math.max(80, colW - 134), 20,
-                draftSeason.overflow.enabled ? "满级循环：开启" : "满级循环：关闭",
+        int half1 = (colW - 4) / 2;
+        g.drawString(font, "总级数", x1, fy + step * 5 + textOff, SRETheme.IVORY, false);
+        g.drawString(font, "每级XP", x1 + half1 + 4, fy + step * 5 + textOff, SRETheme.IVORY, false);
+        g.drawString(font, "鎏金券", x1, fy + step * 6 + textOff, SRETheme.IVORY, false);
+        g.drawString(font, "循环XP", x1 + half1 + 4, fy + step * 6 + textOff, SRETheme.IVORY, false);
+        g.drawString(font, "循环轮", x1, fy + step * 7 + textOff, SRETheme.IVORY, false);
+
+        int ovBoxW = Math.max(34, Math.min(46, colW / 4));
+        int ovBtnX = x1 + 42 + ovBoxW + 4;
+        int ovBtnW = x1 + colW - ovBtnX;
+        drawBtn(g, ovBtnX, fy + step * 7, ovBtnW, boxH + 1,
+                draftSeason.overflow.enabled ? "循环：开" : "循环：关",
                 draftSeason.overflow.enabled ? 0xFF5CE09A : SRETheme.BORDER, true, mx, my, () -> {
                     playClick();
                     draftSeason.overflow.enabled = !draftSeason.overflow.enabled;
                 });
 
-        g.drawString(font, "全局运营开关、防刷门槛与密约设置", x2, y + 4, 0xFF7CAEE8, false);
-        drawBtn(g, x2, fy - 2, colW / 2 - 3, 18,
+        g.drawString(font, font.plainSubstrByWidth("全局开关、防刷与密约设置", colW), x2, y + 3, 0xFF7CAEE8, false);
+        int togW = (colW - 4) / 2;
+        drawBtn(g, x2, fy, togW, boxH + 1,
                 draftGlobal.enabled ? "总开关：开" : "总开关：关",
                 draftGlobal.enabled ? 0xFF5CE09A : SRETheme.SIGNAL, true, mx, my, () -> {
                     playClick();
                     draftGlobal.enabled = !draftGlobal.enabled;
                 });
-        drawBtn(g, x2 + colW / 2 + 3, fy - 2, colW / 2 - 3, 18,
+        drawBtn(g, x2 + togW + 4, fy, colW - togW - 4, boxH + 1,
                 draftGlobal.autoSeasonSwitch ? "自动切期：开" : "自动切期：关",
                 draftGlobal.autoSeasonSwitch ? 0xFFF4C95D : SRETheme.BORDER, true, mx, my, () -> {
                     playClick();
                     draftGlobal.autoSeasonSwitch = !draftGlobal.autoSeasonSwitch;
                 });
 
-        g.drawString(font, "最低开局人数", x2, fy + 42, SRETheme.IVORY, false);
-        g.drawString(font, "最低时长(秒)", x2, fy + 63, SRETheme.IVORY, false);
-        g.drawString(font, "日对局XP上限", x2, fy + 84, SRETheme.IVORY, false);
-        g.drawString(font, "周MVP券上限", x2, fy + 105, SRETheme.IVORY, false);
-        g.drawString(font, "单MVP券", x2, fy + 126, SRETheme.IVORY, false);
-        g.drawString(font, "日密约", x2 + 142, fy + 126, 0xFFE05A5A, false);
-        g.drawString(font, "迷雾暴击%", x2, fy + 147, 0xFFC882F5, false);
+        int lbl2 = Math.min(68, Math.max(46, colW / 2 - 12));
+        g.drawString(font, font.plainSubstrByWidth("最低人数", lbl2 - 2), x2, fy + step + textOff, SRETheme.IVORY, false);
+        g.drawString(font, font.plainSubstrByWidth("最低时长(s)", lbl2 - 2), x2, fy + step * 2 + textOff, SRETheme.IVORY, false);
+        g.drawString(font, font.plainSubstrByWidth("日XP上限", lbl2 - 2), x2, fy + step * 3 + textOff, SRETheme.IVORY, false);
+        g.drawString(font, font.plainSubstrByWidth("周MVP上限", lbl2 - 2), x2, fy + step * 4 + textOff, SRETheme.IVORY, false);
+        int half2 = (colW - 4) / 2;
+        g.drawString(font, "单MVP", x2, fy + step * 5 + textOff, SRETheme.IVORY, false);
+        g.drawString(font, "日密约", x2 + half2 + 4, fy + step * 5 + textOff, 0xFFE05A5A, false);
+        g.drawString(font, font.plainSubstrByWidth("迷雾暴击%", lbl2 - 2), x2, fy + step * 6 + textOff, 0xFFC882F5, false);
 
-        drawBtn(g, x2, fy + 172, colW, 22, "保存全局规则与防刷参数", 0xFF7CAEE8, true, mx, my, this::saveGlobalConfig);
+        int saveGlobalY = Math.min(bodyY + bodyH - 18, fy + step * 7);
+        int saveGlobalH = Math.max(15, Math.min(20, (bodyY + bodyH) - saveGlobalY));
+        drawBtn(g, x2, saveGlobalY, colW, saveGlobalH, "保存全局规则与防刷参数", 0xFF7CAEE8, true, mx, my, this::saveGlobalConfig);
     }
 
     // =========================================================================
@@ -443,62 +598,82 @@ public class BattlePassAdminScreen extends Screen {
         BattlePassSeasonConfig.TierConfig tier = draftSeason.getTier(editLevel);
         if (tier == null) return;
 
-        // 顶部等级与属性控制栏
-        drawBtn(g, rightX, y, 26, 20, "-5", SRETheme.BORDER, editLevel > 1, mx, my,
+        boolean compactTop = rightW < 410;
+        int jumpW = compactTop ? 22 : 26;
+        int arrowW = compactTop ? 18 : 22;
+        int lvBoxW = compactTop ? 62 : 76;
+        int gap = 3;
+        int cx = rightX;
+        drawBtn(g, cx, y, jumpW, 19, "-5", SRETheme.BORDER, editLevel > 1, mx, my,
                 () -> { playClick(); editLevel = Math.max(1, editLevel - 5); });
-        drawBtn(g, rightX + 30, y, 22, 20, "<", SRETheme.GOLD, editLevel > 1, mx, my,
+        cx += jumpW + gap;
+        drawBtn(g, cx, y, arrowW, 19, "<", SRETheme.GOLD, editLevel > 1, mx, my,
                 () -> { playClick(); editLevel = Math.max(1, editLevel - 1); });
-        UiSurface.card(g, rightX + 56, y, 80, 20, SRETheme.OBSIDIAN_DEEP, 0xFFF4C95D, UiSurface.RADIUS_ROW);
-        g.drawCenteredString(font, "Lv." + editLevel + "/" + draftSeason.maxLevel, rightX + 96, y + 6, 0xFFF4C95D);
-        drawBtn(g, rightX + 140, y, 22, 20, ">", SRETheme.GOLD, editLevel < draftSeason.maxLevel, mx, my,
+        cx += arrowW + gap;
+        UiSurface.card(g, cx, y, lvBoxW, 19, SRETheme.OBSIDIAN_DEEP, 0xFFF4C95D, UiSurface.RADIUS_ROW);
+        g.drawCenteredString(font, "Lv." + editLevel + "/" + draftSeason.maxLevel, cx + lvBoxW / 2, y + 6, 0xFFF4C95D);
+        cx += lvBoxW + gap;
+        drawBtn(g, cx, y, arrowW, 19, ">", SRETheme.GOLD, editLevel < draftSeason.maxLevel, mx, my,
                 () -> { playClick(); editLevel = Math.min(draftSeason.maxLevel, editLevel + 1); });
-        drawBtn(g, rightX + 166, y, 26, 20, "+5", SRETheme.BORDER, editLevel < draftSeason.maxLevel, mx, my,
+        cx += arrowW + gap;
+        drawBtn(g, cx, y, jumpW, 19, "+5", SRETheme.BORDER, editLevel < draftSeason.maxLevel, mx, my,
                 () -> { playClick(); editLevel = Math.min(draftSeason.maxLevel, editLevel + 5); });
+        cx += jumpW + 5;
 
-        drawBtn(g, rightX + 198, y, 76, 20, tier.milestone ? "里程碑：是" : "里程碑：否",
+        int remW = Math.max(80, (rightX + rightW) - cx);
+        int msW = Math.min(76, (remW - gap) * 42 / 100);
+        int dosW = Math.min(110, remW - gap - msW);
+        drawBtn(g, cx, y, msW, 19, tier.milestone ? "里程碑：是" : "里程碑：否",
                 tier.milestone ? 0xFFF4C95D : SRETheme.BORDER, true, mx, my, () -> {
                     playClick();
                     tier.milestone = !tier.milestone;
                 });
-        drawBtn(g, rightX + 278, y, 108, 20, tier.sealedDossier ? "密室火漆案卷：是" : "密室火漆案卷：否",
+        drawBtn(g, cx + msW + gap, y, dosW, 19,
+                dosW >= 92 ? (tier.sealedDossier ? "密室火漆案卷：是" : "密室火漆案卷：否")
+                        : (tier.sealedDossier ? "火漆案卷：是" : "火漆案卷：否"),
                 tier.sealedDossier ? 0xFFE05A5A : SRETheme.BORDER, true, mx, my, () -> {
                     playClick();
                     tier.sealedDossier = !tier.sealedDossier;
                 });
 
-        // 中部左右两列：免费轨与进阶轨（均显示真实图标 + 一键点图标货架添加）
-        int midY = y + 26;
-        int midH = bodyH - 134;
-        int colW = (rightW - 10) / 2;
+        // 中部左右两列：免费轨与进阶轨
+        int brH = bodyH >= 240 ? 92 : (bodyH >= 185 ? 74 : 60);
+        int midY = y + 23;
+        int midH = Math.max(54, bodyH - 23 - brH - 5);
+        int colW = (rightW - 8) / 2;
 
         renderIconRewardColumn(g, rightX, midY, colW, midH,
-                "Lv." + editLevel + " 免费车票奖励", tier.free, SRETheme.GOLD, mx, my);
-        renderIconRewardColumn(g, rightX + colW + 10, midY, colW, midH,
-                "Lv." + editLevel + " 鎏金车票奖励", tier.premium, 0xFFF4C95D, mx, my);
+                "Lv." + editLevel + " 免费车票", tier.free, freeScroll, SRETheme.GOLD, mx, my);
+        renderIconRewardColumn(g, rightX + colW + 8, midY, colW, midH,
+                "Lv." + editLevel + " 鎏金车票", tier.premium, premiumScroll, 0xFFF4C95D, mx, my);
 
-        // 底部：当前车段的三线道岔附加礼（暗影快线 / 守夜专线 / 迷雾支线）
+        // 底部：当前车段的三线道岔附加礼
         int segIdx = BattlePassSeasonConfig.segmentOfLevel(editLevel);
         BattlePassSeasonConfig.SegmentBranchConfig segCfg = draftSeason.getSegmentBranch(segIdx);
-        int brY = midY + midH + 6;
-        int brH = bodyY + bodyH - brY;
-        UiSurface.card(g, rightX, brY, rightW, brH, 0xCC13101D, 0x886E5835, UiSurface.RADIUS_ROW);
-        g.drawString(font, "本车段道岔支线礼 · " + segCfg.carriageName + "（均点击物品图标直接添加）",
-                rightX + 8, brY + 5, 0xFFFFF4CC, false);
+        int brY = midY + midH + 5;
+        int actualBrH = Math.max(46, (bodyY + bodyH) - brY);
+        UiSurface.card(g, rightX, brY, rightW, actualBrH, 0xCC13101D, 0x886E5835, UiSurface.RADIUS_ROW);
+        g.drawString(font, font.plainSubstrByWidth("本车段道岔支线礼 · " + segCfg.carriageName + "（点击图标移除）", rightW - 14),
+                rightX + 7, brY + 4, 0xFFFFF4CC, false);
 
-        int bColW = (rightW - 24) / 3;
-        renderMiniBranchSlot(g, rightX + 6, brY + 18, bColW, brH - 22, "暗影快线",
-                segCfg.shadowBonus, BattlePassSeasonConfig.branchColor(BattlePassSeasonConfig.BRANCH_SHADOW), mx, my);
-        renderMiniBranchSlot(g, rightX + 12 + bColW, brY + 18, bColW, brH - 22, "守夜专线",
-                segCfg.vigilBonus, BattlePassSeasonConfig.branchColor(BattlePassSeasonConfig.BRANCH_VIGIL), mx, my);
-        renderMiniBranchSlot(g, rightX + 18 + bColW * 2, brY + 18, bColW, brH - 22, "迷雾支线",
-                segCfg.mistBonus, BattlePassSeasonConfig.branchColor(BattlePassSeasonConfig.BRANCH_MIST), mx, my);
+        int bColW = (rightW - 20) / 3;
+        int slotH = Math.max(26, actualBrH - 19);
+        renderMiniBranchSlot(g, rightX + 5, brY + 16, bColW, slotH, "暗影快线",
+                segCfg.shadowBonus, shadowScroll, BattlePassSeasonConfig.branchColor(BattlePassSeasonConfig.BRANCH_SHADOW), mx, my);
+        renderMiniBranchSlot(g, rightX + 10 + bColW, brY + 16, bColW, slotH, "守夜专线",
+                segCfg.vigilBonus, vigilScroll, BattlePassSeasonConfig.branchColor(BattlePassSeasonConfig.BRANCH_VIGIL), mx, my);
+        renderMiniBranchSlot(g, rightX + 15 + bColW * 2, brY + 16, rightW - 20 - bColW * 2, slotH, "迷雾支线",
+                segCfg.mistBonus, mistScroll, BattlePassSeasonConfig.branchColor(BattlePassSeasonConfig.BRANCH_MIST), mx, my);
     }
 
     private void renderIconRewardColumn(GuiGraphics g, int x, int y, int w, int h, String title,
-                                        List<PassReward> list, int accent, int mx, int my) {
+                                        List<PassReward> list, RewardScroll scroll, int accent, int mx, int my) {
         UiSurface.card(g, x, y, w, h, SRETheme.OBSIDIAN_DEEP, accent, UiSurface.RADIUS_ROW);
-        g.drawString(font, title + " (" + list.size() + ")", x + 8, y + 7, accent, false);
-        drawBtn(g, x + w - 98, y + 3, 92, 17, "+ 图标货架添加", 0xFF5CE09A, true, mx, my, () -> {
+        int addW = w >= 200 ? 86 : 54;
+        String addLabel = w >= 200 ? "+ 图标货架添加" : "+ 加物";
+        g.drawString(font, font.plainSubstrByWidth(title + "(" + list.size() + ")", Math.max(36, w - addW - 14)),
+                x + 6, y + 6, accent, false);
+        drawBtn(g, x + w - addW - 4, y + 3, addW, 16, addLabel, 0xFF5CE09A, true, mx, my, () -> {
             playClick();
             picker.open("添加到 " + title, snapshot.catalog(), rw -> {
                 list.add(rw);
@@ -506,32 +681,35 @@ public class BattlePassAdminScreen extends Screen {
             });
         });
 
-        int ry = y + 24;
-        for (int i = 0; i < list.size(); i++) {
-            if (ry + 24 > y + h - 4) break;
+        int ry = y + 22;
+        int visible = (h - 24) / 22;
+        int first = scroll.start(list, visible, x, y, w, h);
+        for (int i = first; i < Math.min(list.size(), first + visible); i++) {
             final int idx = i;
             PassReward r = list.get(i);
-            UiSurface.card(g, x + 5, ry, w - 10, 22, SRETheme.CARD_BG, SRETheme.CARD_BORDER, UiSurface.RADIUS_ROW);
-            PassRewardIconRenderer.drawIcon(g, font, r, x + 8, ry + 2, 18, false);
+            UiSurface.card(g, x + 5, ry, w - 10, 20, SRETheme.CARD_BG, SRETheme.CARD_BORDER, UiSurface.RADIUS_ROW);
+            PassRewardIconRenderer.drawIcon(g, font, r, x + 7, ry + 2, 16, false);
             String label = PassRewardIconRenderer.friendlyName(r, snapshot.catalog());
-            g.drawString(font, font.plainSubstrByWidth(label, w - 68), x + 30, ry + 7,
+            g.drawString(font, font.plainSubstrByWidth(label, Math.max(24, w - 62)), x + 26, ry + 6,
                     PassRewardIconRenderer.qualityAccent(r), false);
-            drawBtn(g, x + w - 34, ry + 3, 26, 16, "删", SRETheme.SIGNAL, true, mx, my, () -> {
+            drawBtn(g, x + w - 31, ry + 2, 24, 16, "删", SRETheme.SIGNAL, true, mx, my, () -> {
                 playClick();
                 list.remove(idx);
             });
-            ry += 25;
+            ry += 22;
         }
         if (list.isEmpty()) {
-            g.drawCenteredString(font, "暂无奖励 · 点右上角「+ 图标货架添加」", x + w / 2, y + h / 2, SRETheme.MUTED);
+            g.drawCenteredString(font, font.plainSubstrByWidth("暂无奖励 · 点右上角添加", w - 12),
+                    x + w / 2, y + h / 2, SRETheme.MUTED);
         }
     }
 
     private void renderMiniBranchSlot(GuiGraphics g, int x, int y, int w, int h, String name,
-                                      List<PassReward> list, int accent, int mx, int my) {
+                                      List<PassReward> list, RewardScroll scroll, int accent, int mx, int my) {
         UiSurface.card(g, x, y, w, h, SRETheme.CARD_BG, accent, UiSurface.RADIUS_ROW);
-        g.drawString(font, name, x + 6, y + 5, accent, false);
-        drawBtn(g, x + w - 42, y + 3, 38, 15, "+加物", 0xFF5CE09A, true, mx, my, () -> {
+        int addW = w >= 100 ? 36 : 28;
+        g.drawString(font, font.plainSubstrByWidth(name, Math.max(24, w - addW - 10)), x + 5, y + 4, accent, false);
+        drawBtn(g, x + w - addW - 3, y + 2, addW, 14, w >= 100 ? "+加物" : "+", 0xFF5CE09A, true, mx, my, () -> {
             playClick();
             picker.open("添加道岔礼：" + name, snapshot.catalog(), rw -> {
                 list.add(rw);
@@ -539,31 +717,33 @@ public class BattlePassAdminScreen extends Screen {
             });
         });
 
-        int ix = x + 6;
-        int iy = y + 22;
-        for (int i = 0; i < list.size(); i++) {
-            if (ix + 24 > x + w - 4) break;
+        int iconSize = h >= 44 ? 18 : 14;
+        int ix = x + 5;
+        int iy = y + 18;
+        int visible = (w - 5) / (iconSize + 4);
+        int first = scroll.start(list, visible, x, y, w, h);
+        for (int i = first; i < Math.min(list.size(), first + visible); i++) {
             final int idx = i;
             PassReward r = list.get(i);
-            PassRewardIconRenderer.drawIcon(g, font, r, ix, iy, 20, true);
-            boolean hov = !isPickerOpen() && mx >= ix && mx < ix + 20 && my >= iy && my < iy + 20;
+            PassRewardIconRenderer.drawIcon(g, font, r, ix, iy, iconSize, h >= 44);
+            boolean hov = !isPickerOpen() && mx >= ix && mx < ix + iconSize && my >= iy && my < iy + iconSize;
             if (hov) {
-                g.renderOutline(ix - 1, iy - 1, 22, 22, SRETheme.SIGNAL);
+                g.renderOutline(ix - 1, iy - 1, iconSize + 2, iconSize + 2, SRETheme.SIGNAL);
                 statusText = "点击图标移除：" + PassRewardIconRenderer.friendlyName(r, snapshot.catalog());
                 statusError = false;
             }
             if (!isPickerOpen()) {
-                hitBoxes.add(new HitBox(ix, iy, 20, 20, () -> {
+                hitBoxes.add(new HitBox(ix, iy, iconSize, iconSize, () -> {
                     playClick();
                     list.remove(idx);
                 }));
             }
-            ix += 24;
+            ix += iconSize + 4;
         }
         if (list.isEmpty()) {
-            g.drawString(font, "无支线礼", x + 6, iy + 6, SRETheme.MUTED, false);
-        } else {
-            g.drawString(font, font.plainSubstrByWidth("点击图标可移除", w - 12), x + 6, y + h - 12, SRETheme.MUTED, false);
+            g.drawString(font, "无支线礼", x + 5, iy + 3, SRETheme.MUTED, false);
+        } else if (h >= 54) {
+            g.drawString(font, font.plainSubstrByWidth("点击图标可移除", w - 10), x + 5, y + h - 11, SRETheme.MUTED, false);
         }
     }
 
@@ -573,26 +753,48 @@ public class BattlePassAdminScreen extends Screen {
 
     private void renderQuestsTab(GuiGraphics g, int mx, int my) {
         int y = bodyY;
-        g.drawString(font, "周常礼: 达标数", rightX, y + 5, 0xFFF4C95D, false);
-        g.drawString(font, "送XP", rightX + 146, y + 5, SRETheme.IVORY, false);
-        g.drawString(font, "送曜金券", rightX + 236, y + 5, 0xFFF4C95D, false);
+        int wmAvail = rightW >= 440 ? (rightW - 182) : rightW;
+        int wmBox1 = Math.max(28, Math.min(34, (wmAvail - 130) / 3));
+        int wmBox2 = Math.max(36, Math.min(44, (wmAvail - 130) / 3));
+        g.drawString(font, "周常达标", rightX, y + 4, 0xFFF4C95D, false);
+        g.drawString(font, "XP", rightX + 56 + wmBox1 + 6, y + 4, SRETheme.IVORY, false);
+        g.drawString(font, "券", rightX + 56 + wmBox1 + 26 + wmBox2 + 6, y + 4, 0xFFF4C95D, false);
 
         String[] poolNames = {"每日池", "每周池", "赛季挑战"};
-        for (int i = 0; i < 3; i++) {
-            final int idx = i;
-            drawBtn(g, rightX + 334 + i * 64, y, 60, 18, poolNames[i],
-                    questPoolKind == i ? 0xFFF4C95D : SRETheme.BORDER, true, mx, my, () -> {
-                        playClick();
-                        questPoolKind = idx;
-                        listScroll = 0;
-                    });
+        int listY;
+        if (rightW >= 440) {
+            int pBtnW = 56;
+            int pStartX = rightX + rightW - (pBtnW * 3 + 6);
+            for (int i = 0; i < 3; i++) {
+                final int idx = i;
+                drawBtn(g, pStartX + i * (pBtnW + 3), y, pBtnW, 17, poolNames[i],
+                        questPoolKind == i ? 0xFFF4C95D : SRETheme.BORDER, true, mx, my, () -> {
+                            playClick();
+                            questPoolKind = idx;
+                            listScroll = 0;
+                        });
+            }
+            listY = y + 21;
+        } else {
+            int pBtnW = (rightW - 6) / 3;
+            for (int i = 0; i < 3; i++) {
+                final int idx = i;
+                drawBtn(g, rightX + i * (pBtnW + 3), y + 19, pBtnW, 16, poolNames[i],
+                        questPoolKind == i ? 0xFFF4C95D : SRETheme.BORDER, true, mx, my, () -> {
+                            playClick();
+                            questPoolKind = idx;
+                            listScroll = 0;
+                        });
+            }
+            listY = y + 38;
         }
 
+        int fH = questFormH();
+        int formY = bodyY + bodyH - fH;
         List<BattlePassSeasonConfig.QuestTemplate> pool = currentQuestPool();
-        int listY = y + 24;
-        int listH = bodyH - 140;
-        int rowH = 22;
-        int visible = Math.max(1, listH / (rowH + 3));
+        int listH = Math.max(28, (formY - 4) - listY);
+        int rowH = 20;
+        int visible = Math.max(1, (listH - 6) / (rowH + 2));
         listScroll = Math.max(0, Math.min(Math.max(0, pool.size() - visible), listScroll));
 
         UiSurface.card(g, rightX, listY, rightW, listH, SRETheme.OBSIDIAN_DEEP, SRETheme.BORDER, UiSurface.RADIUS_ROW);
@@ -600,38 +802,46 @@ public class BattlePassAdminScreen extends Screen {
             int idx = listScroll + i;
             if (idx >= pool.size()) break;
             BattlePassSeasonConfig.QuestTemplate q = pool.get(idx);
-            int ry = listY + 4 + i * (rowH + 3);
-            UiSurface.card(g, rightX + 5, ry, rightW - 10, rowH, SRETheme.CARD_BG, SRETheme.CARD_BORDER, UiSurface.RADIUS_ROW);
+            int ry = listY + 3 + i * (rowH + 2);
+            if (ry + rowH > listY + listH - 2) break;
+            UiSurface.card(g, rightX + 4, ry, rightW - 8, rowH, SRETheme.CARD_BG, SRETheme.CARD_BORDER, UiSurface.RADIUS_ROW);
             String summary = q.title + " [" + BattlePassSeasonConfig.objectiveChineseName(q.objectiveType)
                     + " x" + q.target + "] +" + q.rewardXp + "XP"
                     + (q.rewardVouchers > 0 ? (" +" + q.rewardVouchers + "券") : "")
                     + (q.rewardCoins > 0 ? (" +" + q.rewardCoins + "金") : "");
-            g.drawString(font, font.plainSubstrByWidth(summary, rightW - 56), rightX + 10, ry + 7, SRETheme.IVORY, false);
-            drawBtn(g, rightX + rightW - 40, ry + 2, 30, 18, "删", SRETheme.SIGNAL, true, mx, my, () -> {
+            g.drawString(font, font.plainSubstrByWidth(summary, rightW - 50), rightX + 9, ry + 6, SRETheme.IVORY, false);
+            drawBtn(g, rightX + rightW - 36, ry + 2, 28, 16, "删", SRETheme.SIGNAL, true, mx, my, () -> {
                 playClick();
                 pool.remove(idx);
             });
         }
 
-        int formY = bodyY + bodyH - 110;
-        int col = (rightW - 12) / 3;
-        g.drawString(font, "ID", rightX, formY + 8, SRETheme.IVORY, false);
-        g.drawString(font, "标题", rightX + col + 4, formY + 8, SRETheme.IVORY, false);
-        g.drawString(font, "子键", rightX + col * 2 + 6, formY + 8, SRETheme.IVORY, false);
-        g.drawString(font, "说明", rightX, formY + 30, SRETheme.IVORY, false);
-        g.drawString(font, "目标", rightX, formY + 52, SRETheme.IVORY, false);
-        g.drawString(font, "XP", rightX + 102, formY + 52, SRETheme.IVORY, false);
-        g.drawString(font, "曜金券", rightX + 194, formY + 52, 0xFFF4C95D, false);
-        g.drawString(font, "金币", rightX + 290, formY + 52, SRETheme.IVORY, false);
+        int rowStep = fH >= 80 ? 20 : 17;
+        int boxH = Math.min(16, rowStep - 3);
+        int tOff = Math.max(2, (boxH - 8) / 2);
+        int col = (rightW - 8) / 3;
+        g.drawString(font, "ID", rightX, formY + 2 + tOff, SRETheme.IVORY, false);
+        g.drawString(font, "标题", rightX + col + 4, formY + 2 + tOff, SRETheme.IVORY, false);
+        g.drawString(font, "子键", rightX + (col + 4) * 2, formY + 2 + tOff, SRETheme.IVORY, false);
+        g.drawString(font, "说明", rightX, formY + 2 + rowStep + tOff, SRETheme.IVORY, false);
 
+        int slotW = (rightW - 12) / 4;
+        g.drawString(font, "目标", rightX, formY + 2 + rowStep * 2 + tOff, SRETheme.IVORY, false);
+        g.drawString(font, "XP", rightX + (slotW + 4), formY + 2 + rowStep * 2 + tOff, SRETheme.IVORY, false);
+        g.drawString(font, "券", rightX + (slotW + 4) * 2, formY + 2 + rowStep * 2 + tOff, 0xFFF4C95D, false);
+        g.drawString(font, "金", rightX + (slotW + 4) * 3, formY + 2 + rowStep * 2 + tOff, SRETheme.IVORY, false);
+
+        int typeBtnW = Math.min(132, Math.max(84, rightW / 3));
         String obj = BattlePassSeasonConfig.ALL_OBJECTIVES.get(questObjIdx % BattlePassSeasonConfig.ALL_OBJECTIVES.size());
-        drawBtn(g, rightX + rightW - 140, formY + 25, 140, 18,
-                "目标: " + BattlePassSeasonConfig.objectiveChineseName(obj), 0xFF68B6E8, true, mx, my, () -> {
+        drawBtn(g, rightX + rightW - typeBtnW, formY + 2 + rowStep, typeBtnW, boxH + 1,
+                "目标:" + BattlePassSeasonConfig.objectiveChineseName(obj), 0xFF68B6E8, true, mx, my, () -> {
                     playClick();
                     questObjIdx = (questObjIdx + 1) % BattlePassSeasonConfig.ALL_OBJECTIVES.size();
                 });
 
-        drawBtn(g, rightX, formY + 72, 134, 20, "+ 添加至当前任务池", 0xFF5CE09A, true, mx, my, () -> {
+        int addBtnY = formY + 2 + rowStep * 3;
+        int addBtnH = Math.max(15, Math.min(19, (bodyY + bodyH) - addBtnY));
+        drawBtn(g, rightX, addBtnY, Math.min(136, rightW), addBtnH, "+ 添加至当前任务池", 0xFF5CE09A, true, mx, my, () -> {
             BattlePassSeasonConfig.QuestTemplate tpl = new BattlePassSeasonConfig.QuestTemplate(
                     val(qIdBox), val(qTitleBox), val(qDescBox), obj, val(qKeyBox),
                     parseInt(qTargetBox, 1), parseInt(qXpBox, 200),
@@ -648,59 +858,65 @@ public class BattlePassAdminScreen extends Screen {
     // =========================================================================
 
     private void renderExchangeShopEditorTab(GuiGraphics g, int mx, int my) {
-        int splitW = (int) (rightW * 0.44F);
+        int splitW = shopSplitW();
         int leftX = rightX;
-        int exX = rightX + splitW + 10;
-        int exW = rightW - splitW - 10;
+        int exX = rightX + splitW + 8;
+        int exW = rightW - splitW - 8;
 
-        // ── 左半屏：全部已上架商品货架列表（支持点击载入编辑、上下排序、复制、删除、新建） ──
+        // ── 左半屏：全部已上架商品货架列表 ──
         UiSurface.card(g, leftX, bodyY, splitW, bodyH, SRETheme.OBSIDIAN_DEEP, SRETheme.GOLD, UiSurface.RADIUS_ROW);
-        g.drawString(font, "已上架商品 (" + draftSeason.exchangeShop.size() + ")", leftX + 8, bodyY + 6, 0xFFF4C95D, false);
-        drawBtn(g, leftX + splitW - 76, bodyY + 3, 72, 17, "+ 新建商品", 0xFF5CE09A, true, mx, my, () -> {
-            syncOfferInputsToSelected();
-            BattlePassSeasonConfig.ExchangeOffer created = new BattlePassSeasonConfig.ExchangeOffer();
-            created.id = "ex_offer_" + (draftSeason.exchangeShop.size() + 1);
-            created.name = "新兑换商品 #" + (draftSeason.exchangeShop.size() + 1);
-            created.description = "在右侧添加图标物品并修改价格";
-            created.costVouchers = 100;
-            created.limitPerPlayer = 1;
-            created.rewards.add(PassReward.draw(2));
-            created.normalized();
-            draftSeason.exchangeShop.add(created);
-            selectedOfferIdx = draftSeason.exchangeShop.size() - 1;
-            playClick();
-            rebuildWidgetsForTab();
-            setLocalOk("已新建商品，请在右侧点「+ 从图标货架添加物品」自由拼装礼包");
-        });
+        int newBtnW = splitW >= 180 ? 68 : 48;
+        g.drawString(font, font.plainSubstrByWidth("已上架 (" + draftSeason.exchangeShop.size() + ")", splitW - newBtnW - 12),
+                leftX + 6, bodyY + 6, 0xFFF4C95D, false);
+        drawBtn(g, leftX + splitW - newBtnW - 4, bodyY + 3, newBtnW, 16, splitW >= 180 ? "+ 新建商品" : "+新建",
+                0xFF5CE09A, true, mx, my, () -> {
+                    syncOfferInputsToSelected();
+                    BattlePassSeasonConfig.ExchangeOffer created = new BattlePassSeasonConfig.ExchangeOffer();
+                    created.id = "ex_offer_" + (draftSeason.exchangeShop.size() + 1);
+                    created.name = "新兑换商品 #" + (draftSeason.exchangeShop.size() + 1);
+                    created.description = "在右侧添加图标物品并修改价格";
+                    created.costVouchers = 100;
+                    created.limitPerPlayer = 1;
+                    created.rewards.add(PassReward.draw(2));
+                    created.normalized();
+                    draftSeason.exchangeShop.add(created);
+                    selectedOfferIdx = draftSeason.exchangeShop.size() - 1;
+                    playClick();
+                    rebuildWidgetsForTab();
+                    setLocalOk("已新建商品，请在右侧点「+ 图标货架添加」自由拼装礼包");
+                });
 
         List<BattlePassSeasonConfig.ExchangeOffer> offers = draftSeason.exchangeShop;
-        int rowH = 38;
-        int visible = Math.max(1, (bodyH - 26) / (rowH + 4));
+        int rowH = 36;
+        int visible = Math.max(1, (bodyH - 25) / (rowH + 3));
         listScroll = Math.max(0, Math.min(Math.max(0, offers.size() - visible), listScroll));
 
+        boolean tightList = splitW < 175;
+        int opColW = tightList ? 47 : 66;
         for (int i = 0; i < visible; i++) {
             int idx = listScroll + i;
             if (idx >= offers.size()) break;
             BattlePassSeasonConfig.ExchangeOffer o = offers.get(idx);
-            int ry = bodyY + 24 + i * (rowH + 4);
+            int ry = bodyY + 23 + i * (rowH + 3);
+            if (ry + rowH > bodyY + bodyH - 3) break;
             boolean sel = idx == selectedOfferIdx;
-            boolean hov = !isPickerOpen() && mx >= leftX + 5 && mx < leftX + splitW - 5 && my >= ry && my < ry + rowH;
-            UiSurface.controlCard(g, leftX + 5, ry, splitW - 10, rowH, hov ? 0.9F : 0.0F, sel, true,
+            boolean hov = !isPickerOpen() && mx >= leftX + 4 && mx < leftX + splitW - 4 && my >= ry && my < ry + rowH;
+            UiSurface.controlCard(g, leftX + 4, ry, splitW - 8, rowH, hov ? 0.9F : 0.0F, sel, true,
                     sel ? 0xFFF4C95D : SRETheme.CARD_BORDER, 1.0F);
 
             if (!o.rewards.isEmpty()) {
-                PassRewardIconRenderer.drawIcon(g, font, o.rewards.get(0), leftX + 9, ry + 8, 22, false);
+                PassRewardIconRenderer.drawIcon(g, font, o.rewards.get(0), leftX + 7, ry + 8, 20, false);
             }
-            int tx = leftX + 36;
-            int tw = Math.max(40, splitW - 114);
+            int tx = leftX + 31;
+            int bx = leftX + splitW - opColW - 5;
+            int tw = Math.max(24, bx - tx - 4);
             g.drawString(font, font.plainSubstrByWidth(o.name, tw), tx, ry + 5, sel ? 0xFFFFF4CC : SRETheme.IVORY, false);
-            String meta = o.costVouchers + "券 · " + o.rewards.size() + "件 · "
-                    + (o.limitPerPlayer > 0 ? ("限" + o.limitPerPlayer) : "不限");
+            String meta = o.costVouchers + "券·" + o.rewards.size() + "件";
             g.drawString(font, font.plainSubstrByWidth(meta, tw), tx, ry + 18, 0xFFF4C95D, false);
 
             // 点击卡片主体载入编辑
             if (!isPickerOpen()) {
-                hitBoxes.add(new HitBox(leftX + 5, ry, splitW - 82, rowH, () -> {
+                hitBoxes.add(new HitBox(leftX + 4, ry, Math.max(20, bx - (leftX + 4) - 2), rowH, () -> {
                     if (selectedOfferIdx != idx) {
                         syncOfferInputsToSelected();
                         selectedOfferIdx = idx;
@@ -710,9 +926,9 @@ public class BattlePassAdminScreen extends Screen {
                 }));
             }
 
-            // 操作微按钮：上移 / 下移 / 复制 / 删
-            int bx = leftX + splitW - 72;
-            drawBtn(g, bx, ry + 3, 16, 15, "^", SRETheme.BORDER, idx > 0, mx, my, () -> {
+            int mvW = tightList ? 14 : 16;
+            int actW = tightList ? 16 : 28;
+            drawBtn(g, bx, ry + 2, mvW, 15, "^", SRETheme.BORDER, idx > 0, mx, my, () -> {
                 syncOfferInputsToSelected();
                 var tmp = offers.get(idx - 1);
                 offers.set(idx - 1, offers.get(idx));
@@ -721,7 +937,7 @@ public class BattlePassAdminScreen extends Screen {
                 playClick();
                 rebuildWidgetsForTab();
             });
-            drawBtn(g, bx + 18, ry + 3, 16, 15, "v", SRETheme.BORDER, idx < offers.size() - 1, mx, my, () -> {
+            drawBtn(g, bx + mvW + 1, ry + 2, mvW, 15, "v", SRETheme.BORDER, idx < offers.size() - 1, mx, my, () -> {
                 syncOfferInputsToSelected();
                 var tmp = offers.get(idx + 1);
                 offers.set(idx + 1, offers.get(idx));
@@ -730,7 +946,7 @@ public class BattlePassAdminScreen extends Screen {
                 playClick();
                 rebuildWidgetsForTab();
             });
-            drawBtn(g, bx + 36, ry + 3, 30, 15, "复制", 0xFF68B6E8, true, mx, my, () -> {
+            drawBtn(g, bx + mvW * 2 + 3, ry + 2, actW, 15, tightList ? "复" : "复制", 0xFF68B6E8, true, mx, my, () -> {
                 syncOfferInputsToSelected();
                 BattlePassSeasonConfig.ExchangeOffer dup = GSON.fromJson(GSON.toJson(o), BattlePassSeasonConfig.ExchangeOffer.class);
                 dup.id = o.id + "_copy";
@@ -740,7 +956,7 @@ public class BattlePassAdminScreen extends Screen {
                 playClick();
                 rebuildWidgetsForTab();
             });
-            drawBtn(g, bx + 36, ry + 20, 30, 15, "删除", SRETheme.SIGNAL, true, mx, my, () -> {
+            drawBtn(g, bx + mvW * 2 + 3, ry + 19, actW, 15, tightList ? "删" : "删除", SRETheme.SIGNAL, true, mx, my, () -> {
                 offers.remove(idx);
                 selectedOfferIdx = offers.isEmpty() ? -1 : Math.min(idx, offers.size() - 1);
                 playClick();
@@ -752,67 +968,87 @@ public class BattlePassAdminScreen extends Screen {
         UiSurface.card(g, exX, bodyY, exW, bodyH, SRETheme.OBSIDIAN_DEEP, 0xFFF4C95D, UiSurface.RADIUS_ROW);
         BattlePassSeasonConfig.ExchangeOffer cur = currentOffer();
         if (cur == null) {
-            g.drawCenteredString(font, "请点击左侧任意已上架商品编辑，或点「+ 新建商品」", exX + exW / 2, bodyY + bodyH / 2, SRETheme.MUTED);
+            g.drawCenteredString(font, font.plainSubstrByWidth("点击左侧商品编辑，或点「+新建」", exW - 14),
+                    exX + exW / 2, bodyY + bodyH / 2, SRETheme.MUTED);
             return;
         }
 
-        g.drawString(font, "正在编辑商品 #" + (selectedOfferIdx + 1) + "（修改后点下方应用，最后点右上保存赛季）",
-                exX + 8, bodyY + 6, 0xFFF4C95D, false);
+        g.drawString(font, font.plainSubstrByWidth("正在编辑商品 #" + (selectedOfferIdx + 1) + "（修改后点下方应用）", exW - 14),
+                exX + 7, bodyY + 5, 0xFFF4C95D, false);
 
-        int fy = bodyY + 26;
-        g.drawString(font, "ID", exX + 8, fy, SRETheme.IVORY, false);
-        g.drawString(font, "名称", exX + 8, fy + 21, SRETheme.IVORY, false);
-        g.drawString(font, "描述", exX + 8, fy + 42, SRETheme.IVORY, false);
-        g.drawString(font, "售价券", exX + 8, fy + 63, 0xFFF4C95D, false);
-        g.drawString(font, "限购", exX + 108, fy + 63, SRETheme.IVORY, false);
-        g.drawString(font, "需Lv", exX + 194, fy + 63, SRETheme.IVORY, false);
+        int step = shopRowStep();
+        int boxH = Math.min(16, step - 3);
+        int tOff = Math.max(2, (boxH - 8) / 2);
+        int fy = bodyY + 19;
+        g.drawString(font, "ID", exX + 7, fy + tOff, SRETheme.IVORY, false);
+        g.drawString(font, "名称", exX + 7, fy + step + tOff, SRETheme.IVORY, false);
+        g.drawString(font, "描述", exX + 7, fy + step * 2 + tOff, SRETheme.IVORY, false);
 
-        drawBtn(g, exX + 8, fy + 82, 118, 18,
-                offerRequirePremium ? "要求解锁鎏金航迹：是" : "要求解锁鎏金航迹：否",
+        int innerW = exW - 14;
+        int slotW = (innerW - 8) / 3;
+        g.drawString(font, "券", exX + 7, fy + step * 3 + tOff, 0xFFF4C95D, false);
+        g.drawString(font, slotW < 62 ? "限" : "限购", exX + 7 + (slotW + 4), fy + step * 3 + tOff, SRETheme.IVORY, false);
+        g.drawString(font, slotW < 62 ? "级" : "需Lv", exX + 7 + (slotW + 4) * 2, fy + step * 3 + tOff, SRETheme.IVORY, false);
+
+        int btnRowY = fy + step * 4 + 1;
+        int b1W = Math.min(118, (innerW - 4) * 45 / 100);
+        int b2W = innerW - 4 - b1W;
+        drawBtn(g, exX + 7, btnRowY, b1W, 17,
+                b1W >= 100 ? (offerRequirePremium ? "需鎏金航迹：是" : "需鎏金航迹：否")
+                        : (offerRequirePremium ? "鎏金：是" : "鎏金：否"),
                 offerRequirePremium ? 0xFFF4C95D : SRETheme.BORDER, true, mx, my, () -> {
                     playClick();
                     offerRequirePremium = !offerRequirePremium;
                     cur.requirePremium = offerRequirePremium;
                 });
 
-        drawBtn(g, exX + 132, fy + 82, exW - 140, 18, "+ 从图标货架添加礼包物品", 0xFF5CE09A, true, mx, my, () -> {
-            syncOfferInputsToSelected();
-            playClick();
-            picker.open("添加物品到兑换阁商品：" + cur.name, snapshot.catalog(), rw -> {
-                cur.rewards.add(rw);
-                setLocalOk("已添加至商品礼包：" + PassRewardIconRenderer.friendlyName(rw, snapshot.catalog()));
-            });
-        });
+        drawBtn(g, exX + 7 + b1W + 4, btnRowY, b2W, 17,
+                b2W >= 112 ? "+ 图标货架添加物品" : "+ 加礼包物品", 0xFF5CE09A, true, mx, my, () -> {
+                    syncOfferInputsToSelected();
+                    playClick();
+                    picker.open("添加物品到兑换阁商品：" + cur.name, snapshot.catalog(), rw -> {
+                        cur.rewards.add(rw);
+                        setLocalOk("已添加至商品礼包：" + PassRewardIconRenderer.friendlyName(rw, snapshot.catalog()));
+                    });
+                });
 
         // 多奖励礼包图标区
-        int packY = fy + 106;
-        int packH = bodyY + bodyH - packY - 32;
-        UiSurface.card(g, exX + 8, packY, exW - 16, packH, SRETheme.CARD_BG, SRETheme.CARD_BORDER, UiSurface.RADIUS_ROW);
-        g.drawString(font, "礼包包含物品 (" + cur.rewards.size() + " 件，点击任意条目右侧可移除)",
-                exX + 14, packY + 5, SRETheme.GILT, false);
-
-        int iy = packY + 19;
-        for (int i = 0; i < cur.rewards.size(); i++) {
-            if (iy + 22 > packY + packH - 4) break;
+        int applyH = 18;
+        int applyY = bodyY + bodyH - applyH - 4;
+        int packY = btnRowY + 21;
+        int packH = applyY - packY - 3;
+        UiSurface.card(g, exX + 7, packY, exW - 14, packH, SRETheme.CARD_BG, SRETheme.CARD_BORDER, UiSurface.RADIUS_ROW);
+        int itemRowH = packH >= 60 ? 19 : 16;
+        boolean showHeading = packH >= 36;
+        int inset = showHeading ? 16 : 1;
+        int visibleItems = (packH - inset) / (itemRowH + 2);
+        int first = packScroll.start(cur.rewards, visibleItems, exX + 7, packY, exW - 14, packH);
+        if (showHeading) {
+            String label = "礼包物品 (" + cur.rewards.size() + " 件，右侧按钮可移除)";
+            g.drawString(font, font.plainSubstrByWidth(label, exW - 24), exX + 12, packY + 4, SRETheme.GILT, false);
+        }
+        int iy = packY + inset;
+        for (int i = first; i < Math.min(cur.rewards.size(), first + visibleItems); i++) {
             final int rIdx = i;
             PassReward rw = cur.rewards.get(i);
-            UiSurface.card(g, exX + 12, iy, exW - 24, 21, 0xCC14111E, SRETheme.BORDER, UiSurface.RADIUS_ROW);
-            PassRewardIconRenderer.drawIcon(g, font, rw, exX + 15, iy + 2, 17, false);
-            g.drawString(font, font.plainSubstrByWidth(PassRewardIconRenderer.friendlyName(rw, snapshot.catalog()), exW - 86),
-                    exX + 36, iy + 6, PassRewardIconRenderer.qualityAccent(rw), false);
-            drawBtn(g, exX + exW - 44, iy + 2, 26, 16, "移", SRETheme.SIGNAL, true, mx, my, () -> {
+            UiSurface.card(g, exX + 10, iy, exW - 20, itemRowH, 0xCC14111E, SRETheme.BORDER, UiSurface.RADIUS_ROW);
+            PassRewardIconRenderer.drawIcon(g, font, rw, exX + 12, iy + 1, itemRowH - 2, false);
+            g.drawString(font, font.plainSubstrByWidth(PassRewardIconRenderer.friendlyName(rw, snapshot.catalog()), Math.max(24, exW - 76)),
+                    exX + 16 + itemRowH, iy + (itemRowH - 8) / 2, PassRewardIconRenderer.qualityAccent(rw), false);
+            drawBtn(g, exX + exW - 38, iy + 1, 24, itemRowH - 2, "移", SRETheme.SIGNAL, true, mx, my, () -> {
                 playClick();
                 cur.rewards.remove(rIdx);
             });
-            iy += 23;
+            iy += itemRowH + 2;
         }
         if (cur.rewards.isEmpty()) {
-            g.drawCenteredString(font, "商品礼包为空，请点上方「+ 从图标货架添加礼包物品」",
-                    exX + exW / 2, packY + packH / 2, SRETheme.MUTED);
+            g.drawCenteredString(font, font.plainSubstrByWidth("商品礼包为空 · 点上方加物品", exW - 24),
+                    exX + exW / 2, packY + (inset + packH - 8) / 2, SRETheme.MUTED);
         }
 
         // 底部应用更新按钮
-        drawBtn(g, exX + 8, bodyY + bodyH - 26, exW - 16, 20, "应用修改到此商品（实时刷新左侧列表）",
+        drawBtn(g, exX + 7, applyY, exW - 14, applyH,
+                exW >= 220 ? "应用修改到此商品（实时刷新左侧列表）" : "应用修改到此商品",
                 0xFFF4C95D, true, mx, my, () -> {
                     syncOfferInputsToSelected();
                     playClick();
@@ -826,12 +1062,14 @@ public class BattlePassAdminScreen extends Screen {
 
     private void renderPlayerOpsTab(GuiGraphics g, int mx, int my) {
         UiSurface.card(g, rightX, bodyY, rightW, bodyH, SRETheme.OBSIDIAN_DEEP, 0xFF7CAEE8, UiSurface.RADIUS_ROW);
-        g.drawString(font, "在线玩家即时运营台（无需手敲命令，服务端权限校验后立刻生效）",
-                rightX + 12, bodyY + 10, 0xFF7CAEE8, false);
-        g.drawString(font, "目标玩家：", rightX + 12, bodyY + 33, SRETheme.IVORY, false);
-        g.drawString(font, "数量/经验：", rightX + 12, bodyY + 61, SRETheme.IVORY, false);
+        g.drawString(font, font.plainSubstrByWidth("在线玩家即时运营台（服务端权限校验后立刻生效）", rightW - 20),
+                rightX + 10, bodyY + 8, 0xFF7CAEE8, false);
+        g.drawString(font, "目标玩家:", rightX + 10, bodyY + 31, SRETheme.IVORY, false);
+        g.drawString(font, "数量/经验:", rightX + 10, bodyY + 57, SRETheme.IVORY, false);
 
-        drawBtn(g, rightX + 246, bodyY + 28, 108, 18, "切换在线玩家", 0xFF68B6E8,
+        int pickW = Math.min(104, Math.max(72, rightW / 4));
+        int playerBoxW = Math.min(170, Math.max(80, rightW - 76 - pickW - 12));
+        drawBtn(g, rightX + 64 + playerBoxW + 6, bodyY + 26, pickW, 18, "切换在线玩家", 0xFF68B6E8,
                 !snapshot.catalog().onlinePlayers().isEmpty(), mx, my, () -> {
                     List<String> ps = snapshot.catalog().onlinePlayers();
                     if (!ps.isEmpty() && opPlayerBox != null) {
@@ -841,27 +1079,37 @@ public class BattlePassAdminScreen extends Screen {
                     }
                 });
 
-        int by = bodyY + 92;
-        drawBtn(g, rightX + 12, by, 104, 24, "+ 发放曜金券", 0xFFF4C95D, true, mx, my,
+        int by = bodyY + 84;
+        int btnGap = 6;
+        int bw3 = Math.min(114, (rightW - 20 - btnGap * 2) / 3);
+        drawBtn(g, rightX + 10, by, bw3, 22, "+ 发放曜金券", 0xFFF4C95D, true, mx, my,
                 () -> sendPlayerOp(PassAdminActionC2SPayload.ACT_PLAYER_VOUCHER_GIVE));
-        drawBtn(g, rightX + 122, by, 104, 24, "- 扣除曜金券", SRETheme.SIGNAL, true, mx, my,
+        drawBtn(g, rightX + 10 + bw3 + btnGap, by, bw3, 22, "- 扣除曜金券", SRETheme.SIGNAL, true, mx, my,
                 () -> sendPlayerOp(PassAdminActionC2SPayload.ACT_PLAYER_VOUCHER_TAKE));
-        drawBtn(g, rightX + 232, by, 114, 24, "+ 发放航迹XP", 0xFF5CE09A, true, mx, my,
+        drawBtn(g, rightX + 10 + (bw3 + btnGap) * 2, by, bw3, 22, "+ 发放航迹XP", 0xFF5CE09A, true, mx, my,
                 () -> sendPlayerOp(PassAdminActionC2SPayload.ACT_PLAYER_ADD_XP));
-        drawBtn(g, rightX + 12, by + 32, 134, 24, "授权解锁鎏金航迹", 0xFFF4C95D, true, mx, my,
+
+        int bw2 = Math.min(138, (rightW - 20 - btnGap) / 2);
+        drawBtn(g, rightX + 10, by + 28, bw2, 22, "授权解锁鎏金航迹", 0xFFF4C95D, true, mx, my,
                 () -> sendPlayerOp(PassAdminActionC2SPayload.ACT_PLAYER_UNLOCK_PREMIUM));
-        drawBtn(g, rightX + 152, by + 32, 134, 24, "重置今日火漆密约", 0xFFE05A5A, true, mx, my,
+        drawBtn(g, rightX + 10 + bw2 + btnGap, by + 28, bw2, 22, "重置今日火漆密约", 0xFFE05A5A, true, mx, my,
                 () -> sendPlayerOp(PassAdminActionC2SPayload.ACT_PLAYER_RESET_PACT));
     }
 
-    private void renderBottomStatus(GuiGraphics g) {
-        int y = panelY + panelH - 22;
+    private void renderBottomStatus(GuiGraphics g, int mx, int my) {
+        int y = statusY;
         UiSurface.brassRailDivider(g, panelX + 10, y - 4, panelW - 20, SRETheme.GOLD, 0.45F);
         String msg = statusText.isEmpty()
-                ? "零代码上架提示：轨程、道岔与兑换阁均可直接点击「图标货架」选图标添加，无需手输代码标签。"
+                ? "点击图标添加奖励，保存赛季后生效。"
                 : statusText;
+        for (RewardScroll area : scrollAreas) {
+            if (area.contains(mx, my)) {
+                msg = "滚轮查看其余奖励 · " + msg;
+                break;
+            }
+        }
         int color = statusText.isEmpty() ? SRETheme.MUTED : (statusError ? 0xFFFF7A7A : 0xFF7AF0AD);
-        g.drawString(font, font.plainSubstrByWidth(msg, panelW - 24), panelX + 12, y + 2, color, false);
+        g.drawString(font, font.plainSubstrByWidth(msg, panelW - 24), panelX + 12, y + 1, color, false);
     }
 
     // =========================================================================
@@ -986,10 +1234,17 @@ public class BattlePassAdminScreen extends Screen {
         }
         int dir = scrollY > 0 ? -1 : (scrollY < 0 ? 1 : 0);
         if (dir == 0) return false;
-        if (mouseX < rightX) {
+        if (seasonsOnly || mouseX < rightX) {
             seasonListScroll = Math.max(0, seasonListScroll + dir);
             return true;
         }
+        for (RewardScroll area : scrollAreas) {
+            if (area.contains(mouseX, mouseY)) {
+                area.offset += dir;
+                return true;
+            }
+        }
+        if (subTab == SUB_SHOP && mouseX >= rightX + shopSplitW()) return false;
         listScroll = Math.max(0, listScroll + dir);
         return true;
     }
