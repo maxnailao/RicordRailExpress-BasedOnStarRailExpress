@@ -566,7 +566,7 @@ public class RefugeeComponent implements AutoSyncedComponent, ServerTickingCompo
         if (!(who instanceof ServerPlayer sp)) {
             return;
         }
-        if (org.agmas.noellesroles.game.apocalypse.SeventhSealManager.BETRAYED.equals(deathReason)) {
+        if (org.agmas.noellesroles.game.apocalypse.SeventhSealManager.isAshDeath(deathReason)) {
             pendingRevivals.removeIf(r -> r.uuid.equals(who.getUUID()));
             removePlayerSnapshot(who.getUUID());
             if (isAnyRevivals && !hasOtherLooseEndAlive(who)) {

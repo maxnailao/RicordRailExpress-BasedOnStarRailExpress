@@ -69,7 +69,7 @@ abstract class SeventhResultMixin {
     @Inject(method = "killPlayer(Lnet/minecraft/world/entity/player/Player;ZLnet/minecraft/world/entity/player/Player;Lnet/minecraft/resources/ResourceLocation;Z)V",
             at = @At("HEAD"), cancellable = true)
     private static void seventh$protect(Player p, boolean body, Player killer, ResourceLocation reason, boolean force, CallbackInfo ci) {
-        if (p != null && SeventhSealManager.frozen(p.level()) && !SeventhSealManager.BETRAYED.equals(reason)) ci.cancel();
+        if (p != null && SeventhSealManager.frozen(p.level()) && !SeventhSealManager.isAshDeath(reason)) ci.cancel();
     }
 
     // 个别职业在 AllowPlayerWin 之后还会覆写结果。
@@ -95,37 +95,37 @@ abstract class SeventhExecutionMixin {
     @Redirect(method = "killPlayer", at = @At(value = "INVOKE",
             target = "Lio/wifi/starrailexpress/api/SRERole;allowDeath(Lnet/minecraft/world/entity/player/Player;Lnet/minecraft/world/entity/player/Player;Lnet/minecraft/resources/ResourceLocation;Z)Z"))
     private boolean seventh$SRERoleallowDeath(SRERole hook, Player p, Player killer, ResourceLocation reason, boolean body) {
-        return SeventhSealManager.BETRAYED.equals(reason) || hook.allowDeath(p, killer, reason, body);
+        return SeventhSealManager.isAshDeath(reason) || hook.allowDeath(p, killer, reason, body);
     }
 
     @Redirect(method = "killPlayer", at = @At(value = "INVOKE",
             target = "Lio/wifi/starrailexpress/api/SRERole;afterShieldAllowDeath(Lnet/minecraft/world/entity/player/Player;Lnet/minecraft/world/entity/player/Player;Lnet/minecraft/resources/ResourceLocation;Z)Z"))
     private boolean seventh$SRERoleafterShieldAllowDeath(SRERole hook, Player p, Player killer, ResourceLocation reason, boolean body) {
-        return SeventhSealManager.BETRAYED.equals(reason) || hook.afterShieldAllowDeath(p, killer, reason, body);
+        return SeventhSealManager.isAshDeath(reason) || hook.afterShieldAllowDeath(p, killer, reason, body);
     }
 
     @Redirect(method = "killPlayer", at = @At(value = "INVOKE",
             target = "Lio/wifi/starrailexpress/event/AllowPlayerDeath;allowDeath(Lnet/minecraft/world/entity/player/Player;Lnet/minecraft/resources/ResourceLocation;)Z"))
     private boolean seventh$AllowPlayerDeathallowDeath(AllowPlayerDeath hook, Player p, ResourceLocation reason) {
-        return SeventhSealManager.BETRAYED.equals(reason) || hook.allowDeath(p, reason);
+        return SeventhSealManager.isAshDeath(reason) || hook.allowDeath(p, reason);
     }
 
     @Redirect(method = "killPlayer", at = @At(value = "INVOKE",
             target = "Lio/wifi/starrailexpress/event/AllowPlayerDeathWithKiller;allowDeath(Lnet/minecraft/world/entity/player/Player;Lnet/minecraft/world/entity/player/Player;Lnet/minecraft/resources/ResourceLocation;)Z"))
     private boolean seventh$AllowPlayerDeathWithKillerallowDeath(AllowPlayerDeathWithKiller hook, Player p, Player killer, ResourceLocation reason) {
-        return SeventhSealManager.BETRAYED.equals(reason) || hook.allowDeath(p, killer, reason);
+        return SeventhSealManager.isAshDeath(reason) || hook.allowDeath(p, killer, reason);
     }
 
     @Redirect(method = "killPlayer", at = @At(value = "INVOKE",
             target = "Lio/wifi/starrailexpress/event/AfterShieldAllowPlayerDeath;allowDeath(Lnet/minecraft/world/entity/player/Player;Lnet/minecraft/resources/ResourceLocation;)Z"))
     private boolean seventh$AfterShieldAllowPlayerDeathallowDeath(AfterShieldAllowPlayerDeath hook, Player p, ResourceLocation reason) {
-        return SeventhSealManager.BETRAYED.equals(reason) || hook.allowDeath(p, reason);
+        return SeventhSealManager.isAshDeath(reason) || hook.allowDeath(p, reason);
     }
 
     @Redirect(method = "killPlayer", at = @At(value = "INVOKE",
             target = "Lio/wifi/starrailexpress/event/AfterShieldAllowPlayerDeathWithKiller;allowDeath(Lnet/minecraft/world/entity/player/Player;Lnet/minecraft/world/entity/player/Player;Lnet/minecraft/resources/ResourceLocation;)Z"))
     private boolean seventh$AfterShieldAllowPlayerDeathWithKillerallowDeath(AfterShieldAllowPlayerDeathWithKiller hook, Player p, Player killer, ResourceLocation reason) {
-        return SeventhSealManager.BETRAYED.equals(reason) || hook.allowDeath(p, killer, reason);
+        return SeventhSealManager.isAshDeath(reason) || hook.allowDeath(p, killer, reason);
     }
 
 }

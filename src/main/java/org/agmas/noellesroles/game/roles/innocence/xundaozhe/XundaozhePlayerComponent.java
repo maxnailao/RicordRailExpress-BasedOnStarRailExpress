@@ -148,6 +148,11 @@ public class XundaozhePlayerComponent implements RoleComponent, ServerTickingCom
             return false;
         }
 
+        if (org.agmas.noellesroles.game.apocalypse.ApocalypseManager.isSoulTrialOrSealed(serverPlayer)) {
+            serverPlayer.displayClientMessage(Component.translatable("message.noellesroles.apocalypse.soul.trial_ready"), true);
+            return false;
+        }
+
         // 技能不可用检查
         if (!gameWorld.isSkillAvailable) {
             serverPlayer.displayClientMessage(
@@ -193,7 +198,8 @@ public class XundaozhePlayerComponent implements RoleComponent, ServerTickingCom
 
         // 获取尸体对应的玩家
         UUID targetUuid = body.getPlayerUuid();
-        if (body.getTags().contains("seventh_seal_ash") || org.agmas.noellesroles.game.apocalypse.SeventhSealManager.ashen(serverPlayer.level(), targetUuid)) {
+        if (body.getComponent().isAshen() || body.getTags().contains("seventh_seal_ash")
+                || org.agmas.noellesroles.game.apocalypse.SeventhSealManager.ashen(serverPlayer.level(), targetUuid)) {
             serverPlayer.displayClientMessage(Component.translatable("message.noellesroles.apocalypse.seventh.ash"), true);
             return false;
         }

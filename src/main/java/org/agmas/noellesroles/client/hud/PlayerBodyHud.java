@@ -327,6 +327,10 @@ public class PlayerBodyHud {
                 }
             }
             if (targetBody != null || targetFakeBody != null) {
+                if (targetBody != null && PlayerBodyEntityComponent.KEY.get(targetBody).isAshen()) {
+                    Component label = Component.translatable("hud.noellesroles.apocalypse.ashen_body");
+                    context.drawCenteredString(font, label, context.guiWidth() / 2, context.guiHeight() / 2 + 63, 0xFFE79557);
+                }
                 renderCoronerHud(font, player, context, tickCounter);
             }
         });

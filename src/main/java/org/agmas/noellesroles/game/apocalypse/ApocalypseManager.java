@@ -70,6 +70,8 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
+import java.util.function.Consumer;
+import java.util.function.Predicate;
 
 import io.wifi.starrailexpress.cca.SREGameRoundEndComponent;
 import io.wifi.starrailexpress.cca.SREGameTimeComponent;
@@ -77,6 +79,8 @@ import org.agmas.noellesroles.game.apocalypse.ApocalypseChronicleSavedData.Act;
 import org.agmas.noellesroles.game.apocalypse.ApocalypseChronicleSyncPayload.Event;
 
 public final class ApocalypseManager {
+    public static final ResourceLocation JUDGE_TIMEOUT = Noellesroles.id("blood_judge_timeout");
+
     public enum Knight {
         WHITE(Act.ACT_1_HORSEMEN), RED(Act.ACT_1_HORSEMEN), BLACK(Act.ACT_1_HORSEMEN), PALE(Act.ACT_1_HORSEMEN),
         SOUL(Act.ACT_2_DUALITY), JUDGEMENT(Act.ACT_2_DUALITY);
@@ -161,6 +165,7 @@ public final class ApocalypseManager {
         final Map<UUID, SentStatus> sent = new HashMap<>();
         final Set<UUID> doctors = new HashSet<>();
         final Set<UUID> sheriffs = new HashSet<>();
+        final Set<UUID> timeoutDeaths = new HashSet<>();
         final EnumSet<Knight> revealed = EnumSet.noneOf(Knight.class);
         boolean lastPaused;
         final TrumpetOmenManager omen = new TrumpetOmenManager();
@@ -175,6 +180,7 @@ public final class ApocalypseManager {
         boolean everRevealed;
         SREGameRoundEndComponent.RoundEndData previousResult;
         List<PlayerBodyEntity> bodies = List.of();
+        boolean bodiesDirty = true;
 
         Progress progress(ServerPlayer player) {
             return progress.computeIfAbsent(player.getUUID(), id -> new Progress());
@@ -252,7 +258,12 @@ public final class ApocalypseManager {
             if (!(victim instanceof ServerPlayer player)) return;
             clearSeals(player);
             if (body == null) return;
-            if (SeventhSealManager.BETRAYED.equals(reason)) body.addTag("seventh_seal_ash");
+            var current = currentRound(player.serverLevel());
+            if (current != null) current.bodiesDirty = true;
+            if (SeventhSealManager.isAshDeath(reason)) {
+                body.addTag("seventh_seal_ash");
+                body.getComponent().setAshen(true);
+            }
             var corpse = body.getComponent().getCorpseInventory();
             boolean changed = false;
             for (int slot = 0; slot < corpse.getContainerSize(); slot++) {
@@ -273,13 +284,19 @@ public final class ApocalypseManager {
                     };
             // 先收掉本局界面，避免清理包覆盖随后发出的轮回演出。
             ApocalypseChronicleSyncPayload.effect(Event.CLEAR).broadcast(level);
+            var data = ApocalypseChronicleSavedData.get(level);
+            boolean judgeWon = settled && ((round != null && round.judgeDirectVictory)
+                    || "sixth_seal_judgement".equals(result.CustomWinnerID));
+            if (judgeWon && (data.currentAct() == Act.ACT_2_DUALITY || data.currentAct() == Act.ACT_3_SEVENTH_SEAL)) {
+                SeventhSealManager.clear(level);
+                clear(level);
+                SeventhSealManager.finishJudgeVictory(level, data, round == null ? null : round.winningJudge);
+                return;
+            }
             boolean seventhHandled = SeventhSealManager.end(level, settled);
             clear(level);
             if (seventhHandled) return;
-            var data = ApocalypseChronicleSavedData.get(level);
-            if (settled && round != null && round.judgeDirectVictory && data.seventhSealReady()) {
-                SeventhSealManager.finishJudgeVictory(level, data, round.winningJudge);
-            } else if (settled) data.settle(level, true);
+            if (settled) data.settle(level, true);
             else data.interruptSeventhSeal(level);
         });
         OnPlayerDeathWithKiller.EVENT.register(ApocalypseManager::beforeDeath);
@@ -336,21 +353,52 @@ public final class ApocalypseManager {
         return seal != null && seal.act == ApocalypseChronicleSavedData.get(level).currentAct();
     }
 
+    public static int revelationSpawnChance(ServerLevel level, int defaultChance) {
+        return defaultChance > 0 && ApocalypseChronicleSavedData.get(level).currentAct() == Act.ACT_2_DUALITY
+                ? Math.max(defaultChance, config().act2RevelationChance) : defaultChance;
+    }
+
     public static void onCorruptCopAscended(ServerPlayer player) {
         var level = player.serverLevel();
         var modifier = NRModifiers.REVELATION;
-        if (!isActiveActHost(level, RoleUtils.getPlayerRole(player)) || hasRevelation(player)
+        int chance = revelationSpawnChance(level, modifier.spawnInfo.enableChance);
+        if (chance <= 0 || !isActiveActHost(level, RoleUtils.getPlayerRole(player)) || hasRevelation(player)
                 || org.agmas.harpymodloader.SREDisableManager.isModifierDisabled(modifier)) return;
         var modifiers = WorldModifierComponent.KEY.get(level);
         int max = org.agmas.harpymodloader.Harpymodloader.MODIFIER_MAX.getOrDefault(modifier.identifier(), 0);
         if (round(level).revealed.stream().noneMatch(seal -> seal.act == Act.ACT_2_DUALITY)) {
             if (max != -2 && (max <= 0 || level.players().stream()
-                    .filter(p -> modifiers.isModifier(p, modifier)).count() >= max)) return;
-            if (player.getRandom().nextInt(10000) >= modifier.spawnInfo.enableChance) return;
+                    .filter(checkedPlayer(other -> modifiers.isModifier(other, modifier))).count() >= max)) return;
+            if (player.getRandom().nextInt(10000) >= chance) return;
         }
         else round(level).progress(player).dual.ascendedResonance = true;
         modifiers.addModifier(player.getUUID(), modifier, true);
         ModifierAssigned.EVENT.invoker().assignModifier(player, modifier);
+    }
+
+    static void eachPlayer(ServerLevel level, Consumer<ServerPlayer> action) {
+        eachPlayer(level.players(), action);
+    }
+
+    static void eachPlayer(Iterable<ServerPlayer> players, Consumer<ServerPlayer> action) {
+        for (var player : players) {
+            try {
+                action.accept(player);
+            } catch (RuntimeException | LinkageError error) {
+                Noellesroles.LOGGER.warn("Apocalypse update failed for {}", player.getUUID(), error);
+            }
+        }
+    }
+
+    static Predicate<ServerPlayer> checkedPlayer(Predicate<ServerPlayer> condition) {
+        return player -> {
+            try {
+                return condition.test(player);
+            } catch (RuntimeException | LinkageError error) {
+                Noellesroles.LOGGER.warn("Cannot check apocalypse player {}", player.getUUID(), error);
+                return false;
+            }
+        };
     }
 
     static boolean hasLivingBloodJudge(ServerLevel level) {
@@ -460,21 +508,21 @@ public final class ApocalypseManager {
         boolean syncPause = paused != round.lastPaused || level.getGameTime() % 20 == 0;
         if (!paused && !round.lastPaused) return;
         round.lastPaused = paused;
-        for (ServerPlayer player : level.players()) {
+        eachPlayer(level, player -> {
             var armor = SREArmorPlayerComponent.KEY.get(player);
             if (paused && !armor.timedArmor.isEmpty()) {
                 Knight knight = Knight.forRole(RoleUtils.getPlayerRole(player), true);
                 if (knight != null && (alive(player) || player.isCreative() && player.isAlive()
                         && round.revealed.contains(knight))) {
                     ApocalypseCombat.pauseTimedShield(player, syncPause || !armor.isTimedArmorPaused());
-                    continue;
+                    return;
                 }
             }
             if (armor.isTimedArmorPaused()) {
                 armor.setTimedArmorPaused(false);
                 armor.sync();
             }
-        }
+        });
     }
 
     private static void tick(ServerLevel level) {
@@ -493,14 +541,20 @@ public final class ApocalypseManager {
                 if (config().act2AmbientOmenEnabled) ApocalypseChronicleSyncPayload.effect(Event.OMEN).broadcast(level);
             }
         }
-        List<ServerPlayer> alive = level.players().stream().filter(ApocalypseManager::alive).toList();
-        List<ServerPlayer> knights = alive.stream()
-                .filter(player -> player.isAlive() && Knight.forRole(RoleUtils.getPlayerRole(player), true) != null)
-                .toList();
+        if (!paused && round.revealed.contains(Knight.JUDGEMENT) && !SeventhSealManager.isActiveOrResolved(level)) {
+            eachPlayer(level, player -> DualityCombat.tickJudgement(player, round));
+        }
+        List<ServerPlayer> alive = new ArrayList<>();
+        List<ServerPlayer> knights = new ArrayList<>();
+        eachPlayer(level, player -> {
+            if (!alive(player)) return;
+            alive.add(player);
+            if (player.isAlive() && Knight.forRole(RoleUtils.getPlayerRole(player), true) != null) knights.add(player);
+        });
         boolean momentEnded = !paused && !round.revealed.isEmpty() && knights.isEmpty()
-                && level.players().stream().noneMatch(player -> player.isAlive()
+                && level.players().stream().noneMatch(checkedPlayer(player -> player.isAlive()
                         && (player.isCreative() || PelicanManager.isStashed(player))
-                        && round.revealed.contains(Knight.forRole(RoleUtils.getPlayerRole(player), true)));
+                        && round.revealed.contains(Knight.forRole(RoleUtils.getPlayerRole(player), true))));
         if (momentEnded) endMoment(level, round);
         // 单独注入雷裁时可能尚无号角，此时仍要推进静默与解链。
         if (!paused && !round.omen.active() && !round.revealed.contains(Knight.SOUL)
@@ -522,8 +576,11 @@ public final class ApocalypseManager {
         int revealedMask = revealedMask(round);
         boolean combatActive = revealedMask != 0 || !knights.isEmpty();
         boolean relevant = combatActive || round.omen.active() || alive.stream()
-                .anyMatch(p -> hasRevelation(p) && Knight.forRole(RoleUtils.getPlayerRole(p), false) != null);
-        if (relevant && level.getGameTime() % 10 == 0) round.bodies = bodies(level);
+                .anyMatch(checkedPlayer(ApocalypseManager::hasRevelation));
+        if (relevant && (round.bodiesDirty || level.getGameTime() % 10 == 0)) {
+            round.bodies = bodies(level);
+            round.bodiesDirty = false;
+        }
         if (paused || !combatActive) {
             round.combat.interruptHooks(null, paused);
         } else {
@@ -539,7 +596,7 @@ public final class ApocalypseManager {
         if (!momentEnded && !relevant && round.sent.isEmpty()) return;
         boolean refreshTimers = level.getGameTime() % 20 == 0;
         List<StatusViewer> viewers = new ArrayList<>();
-        for (ServerPlayer player : level.players()) {
+        eachPlayer(level, player -> {
             SRERole role = RoleUtils.getPlayerRole(player);
             boolean playerAlive = alive(player);
             Knight knight = Knight.forRole(role, true);
@@ -548,9 +605,8 @@ public final class ApocalypseManager {
             }
             Knight host = playerAlive && knight == null && hasRevelation(player)
                     ? Knight.forRole(role, false) : null;
-            if (host != null && !isActiveActHost(level, role)) host = null;
             var previous = round.sent.get(player.getUUID());
-            if (!momentEnded && host == null && !combatActive && !round.omen.active() && previous == null) continue;
+            if (!momentEnded && host == null && !combatActive && !round.omen.active() && previous == null) return;
             Progress progress = host != null || knight != null ? round.progress(player) : null;
             if (host != null && progress.host != host) {
                 resetTrial(progress);
@@ -566,50 +622,54 @@ public final class ApocalypseManager {
                 round.combat.tickKnight(player, knight, progress, round);
             }
             viewers.add(new StatusViewer(player, playerAlive, knight, host, progress, previous));
-        }
+        });
         if (viewers.isEmpty()) return;
 
         boolean refreshPositions = level.getGameTime() % 10 == 0;
         List<HighlightTarget> targets = highlightTargets(round, knights);
         for (StatusViewer viewer : viewers) {
             ServerPlayer player = viewer.player();
-            Knight knight = viewer.knight();
-            Knight host = viewer.host();
-            Progress progress = viewer.progress();
-            SentStatus previous = viewer.previous();
-            List<Line> lines = List.of();
-            Stage stage = Stage.HIDDEN;
-            boolean resonance = false;
-            if (host != null) {
-                resonance = host.act == Act.ACT_1_HORSEMEN ? !round.revealed.isEmpty()
-                        : round.revealed.contains(host == Knight.SOUL ? Knight.JUDGEMENT : Knight.SOUL)
-                        || host == Knight.JUDGEMENT && progress.dual.ascendedResonance;
-                if (!progress.sealed || progress.sealedLines.isEmpty()) {
-                    lines = trial(player, host, progress, round, alive, resonance, paused || progress.sealed);
-                    if (progress.sealed) progress.sealedLines = List.copyOf(lines);
-                } else {
-                    lines = progress.sealedLines;
+            try {
+                Knight knight = viewer.knight();
+                Knight host = viewer.host();
+                Progress progress = viewer.progress();
+                SentStatus previous = viewer.previous();
+                List<Line> lines = List.of();
+                Stage stage = Stage.HIDDEN;
+                boolean resonance = false;
+                if (host != null) {
+                    resonance = host.act == Act.ACT_1_HORSEMEN ? !round.revealed.isEmpty()
+                            : round.revealed.contains(host == Knight.SOUL ? Knight.JUDGEMENT : Knight.SOUL)
+                            || host == Knight.JUDGEMENT && progress.dual.ascendedResonance;
+                    if (!progress.sealed || progress.sealedLines.isEmpty()) {
+                        lines = trial(player, host, progress, round, alive, resonance, paused || progress.sealed);
+                        if (progress.sealed) progress.sealedLines = List.copyOf(lines);
+                    } else {
+                        lines = progress.sealedLines;
+                    }
+                    stage = progress.sealed ? Stage.SEALED : Stage.HOST;
+                } else if (knight != null) {
+                    stage = Stage.KNIGHT;
+                    lines = round.combat.status(player, knight, progress, round);
                 }
-                stage = progress.sealed ? Stage.SEALED : Stage.HOST;
-            } else if (knight != null) {
-                stage = Stage.KNIGHT;
-                lines = round.combat.status(player, knight, progress, round);
-            }
-            Knight display = knight == null ? host : knight;
-            List<Highlight> highlights = highlights(player, knight,
-                    round, targets, previous, refreshPositions);
-            boolean red = knight == Knight.RED;
-            var packet = new ApocalypseSyncPayload(display == null ? "" : display.id(), stage, resonance,
-                    revealedMask, lines, highlights, red ? progress.bountyCooldown : 0, red ? progress.bounty : null,
-                    red && progress.bounty != null ? progress.bountyTime : 0, (red || knight == Knight.PALE) && paused,
-                    knight == Knight.PALE ? progress.hookCooldown : 0);
-            if (!momentEnded && !packet.shouldSend(previous == null ? null : previous.packet(), refreshTimers)) continue;
-            if (!player.connection.isAcceptingMessages() || !ServerPlayNetworking.canSend(player, ApocalypseSyncPayload.ID)) continue;
-            ServerPlayNetworking.send(player, packet);
-            if (stage == Stage.HIDDEN && revealedMask == 0 && highlights.isEmpty()) {
-                round.sent.remove(player.getUUID());
-            } else {
-                round.sent.put(player.getUUID(), SentStatus.from(packet));
+                Knight display = knight == null ? host : knight;
+                List<Highlight> highlights = highlights(player, knight, host,
+                        round, targets, previous, refreshPositions);
+                boolean red = knight == Knight.RED;
+                var packet = new ApocalypseSyncPayload(display == null ? "" : display.id(), stage, resonance,
+                        revealedMask, lines, highlights, red ? progress.bountyCooldown : 0, red ? progress.bounty : null,
+                        red && progress.bounty != null ? progress.bountyTime : 0, (red || knight == Knight.PALE) && paused,
+                        knight == Knight.PALE ? progress.hookCooldown : 0);
+                if (!momentEnded && !packet.shouldSend(previous == null ? null : previous.packet(), refreshTimers)) continue;
+                if (!player.connection.isAcceptingMessages() || !ServerPlayNetworking.canSend(player, ApocalypseSyncPayload.ID)) continue;
+                ServerPlayNetworking.send(player, packet);
+                if (stage == Stage.HIDDEN && revealedMask == 0 && highlights.isEmpty()) {
+                    round.sent.remove(player.getUUID());
+                } else {
+                    round.sent.put(player.getUUID(), SentStatus.from(packet));
+                }
+            } catch (RuntimeException | LinkageError error) {
+                Noellesroles.LOGGER.warn("Cannot sync apocalypse status for {}", player.getUUID(), error);
             }
         }
     }
@@ -767,15 +827,15 @@ public final class ApocalypseManager {
     }
 
     static void broadcast(ServerLevel level, Component message, SoundEvent sound, float pitch) {
-        for (ServerPlayer player : level.players()) {
+        eachPlayer(level, player -> {
             player.displayClientMessage(message, true);
             player.sendSystemMessage(message);
-        }
+        });
         if (sound != null) sound(level, sound, pitch);
     }
 
     static void sound(ServerLevel level, SoundEvent sound, float pitch) {
-        for (ServerPlayer player : level.players()) player.playNotifySound(sound, SoundSource.MASTER, 0.8F, pitch);
+        eachPlayer(level, player -> player.playNotifySound(sound, SoundSource.MASTER, 0.8F, pitch));
     }
 
     static boolean hasRevelation(ServerPlayer player) {
@@ -783,23 +843,33 @@ public final class ApocalypseManager {
                 && WorldModifierComponent.KEY.get(player.serverLevel()).isModifier(player, NRModifiers.REVELATION);
     }
 
+    public static boolean isSoulTrialOrSealed(ServerPlayer player) {
+        var current = currentRound(player.serverLevel());
+        if (current == null || !player.isAlive() || !alive(player) || RoleUtils.getPlayerRole(player) != Knight.SOUL.host()
+                || !hasRevelation(player)) return false;
+        var progress = current.progress.get(player.getUUID());
+        return (progress != null && progress.sealed)
+                || DualityCombat.soulReady(player, current, current.revealed.contains(Knight.JUDGEMENT));
+    }
+
     private static void grantRevelationToChosenHosts(ServerLevel level, ServerPlayer awakener) {
+        if (NRModifiers.REVELATION.spawnInfo.enableChance <= 0) return;
         WorldModifierComponent modifiers = WorldModifierComponent.KEY.get(level);
         List<ServerPlayer> newlyGranted = new ArrayList<>();
-        for (ServerPlayer other : level.players()) {
-            if (other == awakener || !alive(other)) continue;
-            if (!isActiveActHost(level, RoleUtils.getPlayerRole(other))) continue;
-            if (modifiers.isModifier(other, NRModifiers.REVELATION)) continue;
+        eachPlayer(level, other -> {
+            if (other == awakener || !alive(other)) return;
+            if (!isActiveActHost(level, RoleUtils.getPlayerRole(other))) return;
+            if (modifiers.isModifier(other, NRModifiers.REVELATION)) return;
             modifiers.addModifier(other.getUUID(), NRModifiers.REVELATION, false);
             newlyGranted.add(other);
-        }
+        });
         if (newlyGranted.isEmpty()) return;
         modifiers.sync();
         Component notice = message("revelation_granted").withColor(NRModifiers.REVELATION.color());
-        for (ServerPlayer granted : newlyGranted) {
+        eachPlayer(newlyGranted, granted -> {
             ModifierAssigned.EVENT.invoker().assignModifier(granted, NRModifiers.REVELATION);
             granted.sendSystemMessage(notice);
-        }
+        });
     }
 
     private static void revokeAllRevelations(ServerLevel level, Round round, boolean notify) {
@@ -883,8 +953,8 @@ public final class ApocalypseManager {
             RoleUtils.changeRole(player, knight.host(), true, true, true);
         // 最后一名骑士回到宿主时先结束旧时刻，否则下一刻会撤回刚发出的新印。
         if (ApocalypseKnightRole.isKnight(prior) && !round.revealed.isEmpty()
-                && level.players().stream().noneMatch(p -> ApocalypseKnightRole.isKnight(RoleUtils.getPlayerRole(p))
-                    && (alive(p) || p.isCreative() || PelicanManager.isStashed(p)))) endMoment(level, round);
+                && level.players().stream().noneMatch(checkedPlayer(other -> ApocalypseKnightRole.isKnight(RoleUtils.getPlayerRole(other))
+                    && (alive(other) || other.isCreative() || PelicanManager.isStashed(other))))) endMoment(level, round);
         clearRevelationProgress(player, round.progress(player));
     }
 
@@ -940,6 +1010,7 @@ public final class ApocalypseManager {
         if (dual) DualityCombat.prepare(player, knight);
         RoleUtils.changeRole(player, knight.role(), true, true, !dual);
         if (dual) DualityCombat.equip(player, knight);
+        if (knight == Knight.JUDGEMENT) DualityCombat.startJudgement(player, progress.dual, round);
         knight.role().awaken(player);
         ApocalypseCombat.grantAwakeningShield(player, knight);
         ApocalypseCombat.applyKnightSpeed(player, round);
@@ -1015,30 +1086,30 @@ public final class ApocalypseManager {
     private static List<HighlightTarget> highlightTargets(Round round, List<ServerPlayer> knights) {
         if (knights.isEmpty()) return List.of();
         List<HighlightTarget> targets = new ArrayList<>(knights.size() + 1);
-        for (ServerPlayer target : knights) {
+        eachPlayer(knights, target -> {
             Progress progress = round.progress.get(target.getUUID());
             Knight knight = Knight.forRole(RoleUtils.getPlayerRole(target), true);
-            if (knight == null || progress == null) continue;
+            if (knight == null || progress == null) return;
             int color = 0xFF000000 | knight.role().color();
             boolean global = progress.exposure > 0;
-            if (knight.act == Act.ACT_2_DUALITY && !global) continue;
+            if (knight.act == Act.ACT_2_DUALITY && !global) return;
             if (knight == Knight.JUDGEMENT && round.ticks / 10 % 2 == 1) color = 0xFF2E7BFF;
             targets.add(new HighlightTarget(target, color, !global));
-        }
-        for (ServerPlayer owner : knights) {
-            if (RoleUtils.getPlayerRole(owner) != ModRoles.RED_KNIGHT) continue;
+        });
+        eachPlayer(knights, owner -> {
+            if (RoleUtils.getPlayerRole(owner) != ModRoles.RED_KNIGHT) return;
             Progress progress = round.progress.get(owner.getUUID());
-            if (progress == null || progress.bounty == null) continue;
+            if (progress == null || progress.bounty == null) return;
             ServerPlayer target = findPlayer(owner.serverLevel(), progress.bounty);
             if (alive(target) && (progress.bountyExposure > 0
                     || ApocalypseKnightRole.isKnight(RoleUtils.getPlayerRole(target)))) {
                 targets.add(new HighlightTarget(target, 0xFFFF353E, false));
             }
-        }
+        });
         return targets;
     }
 
-    private static List<Highlight> highlights(ServerPlayer viewer, Knight own, Round round,
+    private static List<Highlight> highlights(ServerPlayer viewer, Knight own, Knight host, Round round,
             List<HighlightTarget> targets, SentStatus previous, boolean refreshPositions) {
 
         Map<Integer, Highlight> marks = new LinkedHashMap<>();
@@ -1048,10 +1119,12 @@ public final class ApocalypseManager {
         }
         round.omen.highlights(viewer, own, round, (entity, color) -> marks.put(entity.getId(),
                 new HighlightTarget(entity, color, false).forViewer(viewer, previous, refreshPositions)));
-        if (own == Knight.PALE || own == Knight.SOUL) {
+        if (host == Knight.SOUL || own == Knight.PALE || own == Knight.SOUL) {
             for (PlayerBodyEntity body : round.bodies) {
+                if (host == Knight.SOUL && (!DualityCombat.prayable(body) || viewer.distanceToSqr(body) > 18 * 18)) continue;
                 if (!body.isRemoved()) {
-                    var target = new HighlightTarget(body, own == Knight.SOUL ? 0xFFFFE3A3 : 0xFFACE8BF, false);
+                    int color = host == Knight.SOUL ? 0xFFE8C87A : own == Knight.SOUL ? 0xFFFFE3A3 : 0xFFACE8BF;
+                    var target = new HighlightTarget(body, color, false);
                     marks.put(body.getId(), target.forViewer(viewer, previous, refreshPositions));
                 }
             }
@@ -1131,8 +1204,10 @@ public final class ApocalypseManager {
             resetTrial(progress);
         }
         if (killer instanceof ServerPlayer attacker && attacker != player) {
-            round.progress(player).dual.qualifiedVictim = SREGameWorldComponent.KEY.get(player.level()).isKillerTeamRole(RoleUtils.getPlayerRole(player))
-                    || org.agmas.noellesroles.game.roles.neutral.corruptcop.CorruptionTracker.hasRealGun(player);
+            var victimRole = RoleUtils.getPlayerRole(player);
+            var victimState = round.progress(player).dual;
+            victimState.guiltyVictim = DualityCombat.guilty(player, round);
+            victimState.qualifiedVictim = (victimRole != null && !victimRole.isInnocent()) || victimState.guiltyVictim;
             round.combat.resolveBounty(player, attacker, reason, round);
         }
     }
@@ -1145,7 +1220,10 @@ public final class ApocalypseManager {
         if (killer instanceof ServerPlayer attacker && attacker != player) {
             var state = round.progress(attacker).dual;
             state.kills++;
-            if (RoleUtils.getPlayerRole(attacker) == ModRoles.BLOOD_JUDGE) state.judgeKills++;
+            if (RoleUtils.getPlayerRole(attacker) == ModRoles.BLOOD_JUDGE) {
+                state.judgeKills++;
+                DualityCombat.completeWarrant(attacker, player, state, round);
+            }
             state.qualifiedKill |= round.progress(player).dual.qualifiedVictim;
         }
         var level = player.serverLevel();
@@ -1183,7 +1261,7 @@ public final class ApocalypseManager {
         if (round != null) {
             round.omen.stop(level);
             round.combat.interruptHooks(null, false);
-            for (ServerPlayer player : level.players()) {
+            eachPlayer(level, player -> {
                 clearSeals(player);
                 round.combat.cleanup(player, round);
                 Progress progress = round.progress.get(player.getUUID());
@@ -1195,7 +1273,7 @@ public final class ApocalypseManager {
                         && ServerPlayNetworking.canSend(player, ApocalypseSyncPayload.ID)) {
                     ServerPlayNetworking.send(player, new ApocalypseSyncPayload("", Stage.HIDDEN, false, List.of()));
                 }
-            }
+            });
         }
         MomentManager.end(level, MomentType.APOCALYPSE);
         MomentManager.end(level, MomentType.APOCALYPSE_DUALITY);
@@ -1204,9 +1282,9 @@ public final class ApocalypseManager {
     static void reset(ServerLevel level) {
         Round round = ROUNDS.get(level);
         if (round != null) {
-            for (ServerPlayer player : level.players()) {
+            eachPlayer(level, player -> {
                 Progress p = round.progress.get(player.getUUID());
-                if (p == null || p.originalRole == null || !ApocalypseKnightRole.isKnight(RoleUtils.getPlayerRole(player))) continue;
+                if (p == null || p.originalRole == null || !ApocalypseKnightRole.isKnight(RoleUtils.getPlayerRole(player))) return;
                 if (RoleUtils.getPlayerRole(player) == ModRoles.BLACK_KNIGHT) PelicanManager.onPelicanDeath(player);
                 DualityCombat.remove(player, p);
                 RoleUtils.clearAllSatisfiedItems(player, ApocalypseItems.CONQUEST_BOW);
@@ -1214,7 +1292,7 @@ public final class ApocalypseManager {
                 RoleUtils.clearAllSatisfiedItems(player, ApocalypseItems.STRIFE_GREATSWORD);
                 RoleUtils.clearAllSatisfiedItems(player, ApocalypseItems.PALE_SCYTHE);
                 RoleUtils.changeRole(player, p.originalRole, true, false, false, true);
-            }
+            });
             revokeAllRevelations(level, round, false);
         }
         clear(level);
@@ -1235,8 +1313,7 @@ public final class ApocalypseManager {
     }
 
     static long hosts(ServerLevel level) {
-        return level.players().stream().filter(ApocalypseManager::alive)
-                .filter(p -> hasRevelation(p) && Knight.forRole(RoleUtils.getPlayerRole(p), false) != null).count();
+        return level.players().stream().filter(checkedPlayer(player -> alive(player) && hasRevelation(player))).count();
     }
 
     static int blackTarget(ServerLevel level) {

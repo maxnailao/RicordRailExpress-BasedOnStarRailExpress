@@ -10,7 +10,6 @@ import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.phys.Vec3;
 import org.agmas.noellesroles.Noellesroles;
-import org.agmas.noellesroles.game.roles.neutral.corruptcop.CorruptionTracker;
 import org.agmas.noellesroles.utils.ReplayEventLog;
 import org.agmas.noellesroles.utils.RoleUtils;
 
@@ -46,7 +45,7 @@ public final class TrumpetOmenManager {
             omen.start(level, 0, 0);
             var tag = new CompoundTag();
             tag.putString("event", round(level).revealed.isEmpty() ? "stop" : "off");
-            for (var player : level.players()) DualityCombat.packet(tag).send(player);
+            eachPlayer(level, DualityCombat.packet(tag)::send);
         }
         else omen.start(level, number, balance);
         return 1;
@@ -75,7 +74,7 @@ public final class TrumpetOmenManager {
         if (number != 0 || !sent.isEmpty()) {
             var tag = new CompoundTag();
             tag.putString("event", "stop");
-            for (var p : level.players()) DualityCombat.packet(tag).send(p);
+            eachPlayer(level, DualityCombat.packet(tag)::send);
         }
         radius = 7;
         zones.clear();
@@ -85,6 +84,9 @@ public final class TrumpetOmenManager {
         if (r != null) for (var progress : r.progress.values()) {
             progress.dual.silence = progress.dual.gold = progress.dual.sight = 0;
             progress.dual.strikes.clear();
+            progress.dual.trialMark = progress.dual.contemptExpose = 0;
+            progress.dual.trialJudge = null;
+            progress.dual.contemptTriggered = false;
         }
         sent.clear();
     }
@@ -187,7 +189,9 @@ public final class TrumpetOmenManager {
                 if (--tide <= 0) {
                     tide = tideInterval = blood() ? 180 : 240;
                     reveal = Math.round(36 * strength());
-                    for (var p : live) if (!inside(p) && r.progress(p).dual.kills > 0) exposed.add(p.getUUID());
+                    eachPlayer(live, player -> {
+                        if (!inside(player) && r.progress(player).dual.kills > 0) exposed.add(player.getUUID());
+                    });
                     ReplayEventLog.record("replay.event.apocalypse.tide");
                 }
             }
@@ -197,13 +201,21 @@ public final class TrumpetOmenManager {
                 else if (eclipse > 0) eclipse--;
             }
         }
+        var warrants = new HashSet<UUID>();
+        if (r.revealed.contains(Knight.JUDGEMENT)) eachPlayer(level, judge -> {
+            if (!alive(judge) || RoleUtils.getPlayerRole(judge) != Knight.JUDGEMENT.role()) return;
+            var state = r.progress(judge).dual;
+            DualityCombat.refreshWarrant(level, judge, state, r);
+            if (state.warrantTarget != null) warrants.add(state.warrantTarget);
+        });
         var firstJudge = firstLivingBloodJudge(level);
+        var firstState = firstJudge == null ? null : r.progress(firstJudge).dual;
         boolean judgePresent = firstJudge != null;
         int judgeRemaining = judgePresent ? BloodJudgeRole.countRemainingTargets(level, firstJudge) : 0;
         int judgeKills = judgePresent ? r.progress(firstJudge).dual.judgeKills : 0;
         boolean judgeSuppressed = judgePresent && ApocalypseChronicleSavedData.get(level).seventhSealReady()
                 && !SeventhSealManager.isActiveOrResolved(level);
-        var hidden = live.stream().filter(this::inside).mapToInt(Entity::getId).toArray();
+        var hidden = live.stream().filter(checkedPlayer(this::inside)).mapToInt(Entity::getId).toArray();
         for (var p : level.players()) {
             try {
                 var role = RoleUtils.getPlayerRole(p);
@@ -231,6 +243,16 @@ public final class TrumpetOmenManager {
                         ? BloodJudgeRole.countRemainingTargets(level, p) : judgeRemaining);
                 tag.putInt("judgeKills", ownJudge ? s.judgeKills : judgeKills);
                 tag.putBoolean("judgeSuppressed", judgeSuppressed);
+                var judgeState = ownJudge ? s : firstState;
+                tag.putInt("judgeTimeLeft", judgeState == null ? 0 : seconds(judgeState.judgeTimeRemaining));
+                tag.putInt("judgeTimeTotal", judgeState == null ? 0 : seconds(judgeState.judgeTimeTotal));
+                tag.putBoolean("judgeDisarmed", judgeState != null && judgeState.judgeBufferDisarmed);
+                tag.putBoolean("isWarrant", warrants.contains(p.getUUID()));
+                tag.putInt("trialMark", seconds(s.trialMark));
+                if (ownJudge) {
+                    var target = s.warrantTarget == null ? null : findPlayer(level, s.warrantTarget);
+                    tag.putString("warrantName", target == null ? "" : target.getScoreboardName());
+                }
                 tag.putInt("number", number);
                 tag.putInt("segment", segment);
                 tag.putInt("total", ticks(config().trumpetSeconds));
@@ -280,23 +302,24 @@ public final class TrumpetOmenManager {
 
     void highlights(ServerPlayer viewer, Knight own, Round r, BiConsumer<Entity, Integer> mark) {
         boolean judge = own == Knight.JUDGEMENT;
-        for (var p : players) {
-            if (viewer == p || inside(p)) continue;
-            var state = r.progress(p).dual;
-            if (state.gold > 0) {
-                mark.accept(p, 0xFFF4C860);
-            } else if (judge && !hiddenFromEsp(p)) {
-                if (DualityCombat.guilty(p, r)) {
-                    boolean armed = CorruptionTracker.hasRealGun(p);
-                    int color = armed
-                            ? (r.ticks / 6 % 2 == 0 ? 0xFF2E7BFF : 0xFFFF243C)
-                            : (r.ticks / 8 % 2 == 0 ? 0xFFFF243C : 0xFFFF6828);
-                    mark.accept(p, color);
-                } else {
-                    mark.accept(p, 0xFFA82838);
+        UUID warrant = judge ? r.progress(viewer).dual.warrantTarget : null;
+        for (var target : players) {
+            try {
+                if (viewer == target || inside(target) || judge && hiddenFromEsp(target)) continue;
+                var state = r.progress(target).dual;
+                if (judge && target.getUUID().equals(warrant)) {
+                    mark.accept(target, r.ticks / 4 % 2 == 0 ? 0xFFFFD866 : 0xFFFF243C);
+                } else if (judge && (state.contemptExpose > 0 || DualityCombat.guilty(target, r))) {
+                    mark.accept(target, r.ticks / 6 % 2 == 0 ? 0xFF2E7BFF : 0xFFFF243C);
+                } else if (judge) {
+                    if (r.ticks % 80 < 30) mark.accept(target, 0xFFA82838);
+                } else if (state.gold > 0) {
+                    mark.accept(target, 0xFFF4C860);
+                } else if (exposed.contains(target.getUUID())) {
+                    mark.accept(target, 0xFF7E1022);
                 }
-            } else if (exposed.contains(p.getUUID())) {
-                mark.accept(p, 0xFF7E1022);
+            } catch (RuntimeException | LinkageError error) {
+                Noellesroles.LOGGER.warn("Cannot highlight duality target {}", target.getUUID(), error);
             }
         }
     }

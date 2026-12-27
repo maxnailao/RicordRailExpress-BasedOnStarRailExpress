@@ -300,6 +300,7 @@ final class ApocalypseRifts {
         int branchAt = 1 + rng.nextInt(2);
         List<Piece> pieces = new ArrayList<>();
         Vec3 previous = root;
+        List<Piece> forks = new ArrayList<>();
         for (int i = 1; i <= segments; i++) {
             float progress = (float) i / segments;
             double offset = (i % 2 == 0 ? -1 : 1) * (.08 + rng.nextDouble() * .48);
@@ -309,16 +310,17 @@ final class ApocalypseRifts {
             if (i == branchAt && branches > 0) {
                 double sign = i % 2 == 0 ? -1 : 1;
                 Vec3 fork = previous.add(along.scale(.45 + rng.nextDouble() * .45)).add(side.scale(sign * (.45 + rng.nextDouble() * .35)));
-                Vec3 elbow = trace(level, pieces, previous, fork, progress, 0.72f);
+                Vec3 elbow = trace(level, forks, previous, fork, progress, 0.72f);
                 if (elbow != null) {
                     Vec3 tip = elbow.add(along.scale(.35 + rng.nextDouble() * .65))
                             .add(side.scale(sign * (.35 + rng.nextDouble() * .55)));
-                    trace(level, pieces, elbow, tip, progress + 0.08f, 0.52f);
+                    trace(level, forks, elbow, tip, progress + 0.08f, 0.52f);
                 }
                 branchAt += 2;
                 branches--;
             }
         }
+        pieces.addAll(forks);
         if (pieces.isEmpty() || ambient && overlapsExistingRift(pieces, preview)) return false;
         if (!ambient) {
             tears.removeIf(tear -> tear.preview == preview && nearPath(tear.center, pieces, 2.4, true));
@@ -373,6 +375,21 @@ final class ApocalypseRifts {
         return surface;
     }
 
+    private static double halfWidth(Piece piece, int index, float fade) {
+        double taper = Math.sin(Math.min(1.0, piece.progress) * Math.PI * .85 + .15);
+        return (.16 + .038 * Math.sin(index * .86)) * piece.widthSeed * (.45 + .55 * taper)
+                * fade * (1 - .65 * piece.stitch.amount);
+    }
+
+    private static Vec3 join(Rift rift, int index, Vec3 normal, double width, float age) {
+        Piece current = rift.pieces.get(index), next = rift.pieces.get(index + 1);
+        if (current.end.distanceToSqr(next.start) > 1e-8) return null;
+        Vec3 delta = next.end.subtract(next.start);
+        Vec3 bisector = normal.add(new Vec3(delta.z, 0, -delta.x).normalize()).normalize();
+        double shared = (width + halfWidth(next, index + 1, rift.opening(age, next))) * .5;
+        return bisector.scale(shared / Math.max(1 / 1.6, bisector.dot(normal)));
+    }
+
     static void render(ApocalypseWorldRenderer.Mesh mesh, Vec3 camera, Frustum frustum, long tick, float partial, boolean light) {
         if (!visible()) return;
         int horn = DualityHud.number();
@@ -385,8 +402,12 @@ final class ApocalypseRifts {
             if (rift.preview != DualityHud.previewing() || frustum != null && !frustum.isVisible(rift.bounds)) continue;
             float age = tick - rift.start + partial;
             Palette base = palette(rift.knight, rift.ambient);
+            int ember = warm(rift.knight, rift.ambient) ? 0xE89B46 : 0xA3311D;
+            Vec3 joint = null;
             for (int i = 0; i < rift.pieces.size(); i++) {
                 Piece piece = rift.pieces.get(i);
+                Vec3 previousEdge = joint;
+                joint = null;
                 float fade = rift.opening(age, piece);
                 if (fade <= .001f) continue;
                 float repair = piece.stitch.amount;
@@ -398,13 +419,13 @@ final class ApocalypseRifts {
                 Vec3 along = b.subtract(a);
                 if (along.horizontalDistanceSqr() < 1e-6) continue;
                 Vec3 side = new Vec3(along.z, 0, -along.x).normalize();
-                // 尺度放大 ×3：真正宽阔的深渊地裂，两端自然收尖
-                double taper = Math.sin(Math.min(1.0, piece.progress) * Math.PI * 0.85 + 0.15);
-                double width = (.16 + .038 * Math.sin(i * .86)) * piece.widthSeed * (0.45 + 0.55 * taper) * fade * (1 - .65 * repair);
+                double width = halfWidth(piece, i, fade);
+                if (i + 1 < rift.pieces.size()) joint = join(rift, i, side, width, age);
+                Vec3 startEdge = previousEdge == null ? side.scale(width) : previousEdge;
+                Vec3 endEdge = joint == null ? side.scale(width) : joint;
 
                 if (!light) {
-                    Vec3 lipOffset = side.scale(width * 2);
-                    chasm(mesh, a, b, lipOffset, lipOffset, new Vec3(0, .052 * fade, 0), fade);
+                    chasm(mesh, a, b, startEdge.scale(2), endEdge.scale(2), new Vec3(0, .052, 0), fade, ember);
                     if (detailed && repair == 0 && i % 5 == 2 && piece.widthSeed > 0.65f) {
                         double lift = .24 + .72 * ((age * .025 + i * .37) % 1.0);
                         double rockFade = Math.sin(((age * .025 + i * .37) % 1.0) * Math.PI) * fade;
@@ -414,14 +435,15 @@ final class ApocalypseRifts {
                         Vec3 rx = new Vec3(Math.cos(rot) * sz, 0, Math.sin(rot) * sz);
                         Vec3 rz = new Vec3(-Math.sin(rot) * sz, 0, Math.cos(rot) * sz);
                         Vec3 top = mid.add(0, sz * 1.3, 0), bottom = mid.add(0, -sz * 1.1, 0);
-                    Vec3[] rim = { mid.add(rx), mid.add(rz), mid.subtract(rx), mid.subtract(rz) };
-                    float opacity = (float) (.92 * rockFade);
-                    for (int face = 0; face < 4; face++) {
-                        Vec3 from = rim[face], to = rim[(face + 1) % 4];
-                        int shade = face % 2 == 0 ? 0x593956 : 0x140D22;
-                        mesh.quad(from, to, top, top, shade, face == 1 ? 0xC58673 : 0x684D75, opacity, opacity);
-                        mesh.quad(to, from, bottom, bottom, shade, 0x0A060E, opacity, opacity);
-                    }
+                        Vec3[] rim = { mid.add(rx), mid.add(rz), mid.subtract(rx), mid.subtract(rz) };
+                        float opacity = (float) (.92 * rockFade);
+                        for (int face = 0; face < 4; face++) {
+                            Vec3 from = rim[face], to = rim[(face + 1) % 4];
+                            int shade = face % 2 == 0 ? 0x1B181C : 0x0F0D11;
+                            mesh.quad(from, to, top, top, shade, 0x2A2322, opacity, opacity);
+                            mesh.quad(to, from, bottom, bottom, shade, 0x0F0D11, opacity, opacity);
+                            mesh.flare(from, to, Vec3.ZERO, sz * .065, ember, ember, opacity * .52f);
+                        }
                     }
                     continue;
                 }
@@ -434,25 +456,26 @@ final class ApocalypseRifts {
                 // 开裂前锋瞬时爆闪
                 float frontFlash = Mth.clamp(1.0f - Math.abs(age - piece.progress * 11f - 1.5f) / 3.5f, 0f, 1f);
 
-                Vec3 seam = side.scale(width * (tide ? 1.25 : .74));
+                double seamScale = tide ? 1.25 : .74;
                 double curtainH = (1 - .88 * repair) * (tide ? 2.2 : (.38 + .42 * pulse + .55 * frontFlash)) * piece.widthSeed * fade;
                 float strength = fade * (1 - .7f * repair);
                 for (int sign = -1; sign <= 1; sign += 2) {
-                    Vec3 lip = side.scale(width * 1.28 * sign);
-                    Vec3 footA = a.add(lip).add(0, .036, 0), footB = b.add(lip).add(0, .036, 0);
-                    mesh.ribbon(footA, footB, seam, seam, colors.seam, colors.flare, fade * (.48f + .4f * frontFlash));
+                    Vec3 lip = startEdge.scale(1.28 * sign), lipEnd = endEdge.scale(1.28 * sign);
+                    Vec3 footA = a.add(lip).add(0, .036, 0), footB = b.add(lipEnd).add(0, .036, 0);
+                    mesh.ribbon(footA, footB, startEdge.scale(seamScale), endEdge.scale(seamScale),
+                            colors.seam, colors.flare, fade * (.48f + .4f * frontFlash));
                     if (!detailed) {
                         Vec3 rise = lip.scale(.32).add(0, curtainH, 0);
-                        mesh.quad(footA, footB, footB.add(rise), footA.add(rise), colors.flare, colors.tip, .36f * strength, 0);
+                        mesh.quad(footA, footB, footB.add(lipEnd.scale(.32)).add(0, curtainH, 0), footA.add(rise), colors.flare, colors.tip, .36f * strength, 0);
                         continue;
                     }
                     Vec3 roll = lip.scale(.65 + .42 * Math.sin(age * .13 - i * .34));
                     Vec3 midA = footA.add(roll).add(0, curtainH * .34, 0);
-                    Vec3 midB = footB.add(roll).add(0, curtainH * .34, 0);
+                    Vec3 midB = footB.add(lipEnd.scale(.65 + .42 * Math.sin(age * .13 - (i + 1) * .34))).add(0, curtainH * .34, 0);
                     Vec3 crest = lip.scale(-.45).add(0, curtainH, 0);
                     float glow = (.14f + .14f * pulse) * strength;
                     mesh.quad(footA, footB, midB, midA, colors.tip, colors.flare, .42f * strength, glow);
-                    mesh.quad(midA, midB, footB.add(crest), footA.add(crest), colors.flare, colors.spark, glow, 0);
+                    mesh.quad(midA, midB, footB.add(lipEnd.scale(-.45)).add(0, curtainH, 0), footA.add(crest), colors.flare, colors.spark, glow, 0);
                 }
                 if (repair > 0 && i % 4 == 0) star(mesh, a.add(0, .09, 0), side, .135, fade * repair);
 
@@ -461,7 +484,7 @@ final class ApocalypseRifts {
                     double lift = .24 + .72 * frac;
                     float rockFade = (float) (Math.sin(frac * Math.PI) * fade);
                     Vec3 mid = a.lerp(b, .5).add(side.scale(Math.sin(i * 4.1) * width * 1.1)).add(0, lift, 0);
-                    mesh.halo(mid.add(0, .07, 0), Vec3.ZERO, .24, colors.spark, rockFade * .36f);
+                    mesh.halo(mid.add(0, .07, 0), Vec3.ZERO, .24, ember, rockFade * .36f);
                 }
 
                 if (repair == 0 && horn == 3 && i % 5 == 0) {
@@ -475,6 +498,7 @@ final class ApocalypseRifts {
                 if (repair == 0 && (tide || horn == 1) && i % 4 == 0) {
                     double lift = ((age * .09 + i * .31) % 1 + 1) % 1;
                     Vec3 spray = a.lerp(b, .5).add(side.scale(.24 * lift * (i % 8 == 0 ? 1 : -1))).add(0, lift * (tide ? 1.9 : 1.05), 0);
+                    Vec3 seam = side.scale(width * seamScale);
                     mesh.quad(spray.subtract(seam.scale(.7)), spray.add(seam.scale(.7)),
                             spray.add(seam.scale(.7)).add(0, .18, 0), spray.subtract(seam.scale(.7)).add(0, .18, 0),
                             colors.tip, colors.flare, (float) (fade * pulse * (1 - lift)), 0);
@@ -517,6 +541,7 @@ final class ApocalypseRifts {
         float repair = tear.stitch.amount;
         int horn = repair > 0 ? 0 : DualityHud.number();
         Palette p = mend(palette(tear.knight, true), repair);
+        int ember = warm(tear.knight, true) ? 0xE89B46 : 0xA3311D;
         double t = age * .09 + tear.start % 113;
         double width = (.155 + .025 * Math.sin(t)) * fade * (1 - .65 * repair);
         double shake = (horn == 4 ? .085 : .021) * (1 - repair);
@@ -530,7 +555,7 @@ final class ApocalypseRifts {
             Vec3 spine = bottom.add(tear.axis.scale(h * tear.span)).add(tear.side.scale(jitter * taper));
             Vec3 edge = tear.side.scale(width * 1.62 * taper * (1 + .18 * Math.sin(i * 1.4)));
             if (!light) {
-                chasm(m, last, spine, lastEdge, edge, depth, fade);
+                chasm(m, last, spine, lastEdge, edge, depth, fade, ember);
             } else {
                 for (int sign = -1; sign <= 1; sign += 2) {
                     Vec3 from = last.add(lastEdge.scale(sign)).add(depth);
@@ -568,29 +593,30 @@ final class ApocalypseRifts {
     }
 
     private static void chasm(ApocalypseWorldRenderer.Mesh mesh, Vec3 start, Vec3 end, Vec3 startEdge,
-                              Vec3 endEdge, Vec3 depth, float fade) {
+                              Vec3 endEdge, Vec3 depth, float fade, int ember) {
+        int rimTint = mix(0x291F1A, ember, .17f);
         Vec3 innerA = startEdge.scale(.32), innerB = endEdge.scale(.32);
         mesh.quad(start.subtract(innerA), end.subtract(innerB), end.add(innerB), start.add(innerA),
-                0x010003, 0x000000, fade, fade);
+                0x050406, 0x050406, fade, fade);
         for (int sign = -1; sign <= 1; sign += 2) {
             Vec3 ledgeA = start.add(startEdge.scale(sign * .68)).add(depth.scale(.52));
             Vec3 ledgeB = end.add(endEdge.scale(sign * .68)).add(depth.scale(.52));
             mesh.quad(start.add(startEdge.scale(sign)).add(depth), end.add(endEdge.scale(sign)).add(depth),
-                    ledgeB, ledgeA, 0x140E15, 0x38213F, fade * .84f, fade);
+                    ledgeB, ledgeA, rimTint, 0x1E1818, 0.0f, fade);
             mesh.quad(ledgeA, ledgeB, end.add(innerB.scale(sign)), start.add(innerA.scale(sign)),
-                    0x25132F, 0x050209, fade, fade);
+                    0x1E1818, 0x141114, fade, fade);
         }
     }
 
     private static Palette palette(int knight, boolean ambient) {
         return switch (DualityHud.number()) {
             case 1 -> new Palette(0xFFB45E, 0xF24A1B, 0xFFE2AE, 0xFF7B28);
-            case 2 -> new Palette(0xFF4F5C, 0x9C0B2C, 0xFFC0B4, 0xFF2244);
+            case 2 -> new Palette(0xFF6247, 0x9C2114, 0xFFC0A4, 0xFF4324);
             case 3 -> new Palette(0xB8F07A, 0x3D8F54, 0x62FFD8, 0xA8FF72);
-            case 4 -> new Palette(0xAF9CFF, 0x4E46BC, 0xF24468, 0x63A6FF);
+            case 4 -> new Palette(0xFFCF86, 0xA53119, 0xFFE5CE, 0xFF9D57);
             default -> warm(knight, ambient)
                     ? GOLD
-                    : new Palette(0xE03652, 0x7A142C, 0x6AA8FF, 0x4D94FF);
+                    : new Palette(0xE04426, 0x7A2214, 0xFFB17D, 0xE96732);
         };
     }
 
@@ -607,9 +633,9 @@ final class ApocalypseRifts {
             case 1 -> ParticleTypes.FLAME;
             case 2 -> ParticleTypes.FALLING_LAVA;
             case 3 -> ParticleTypes.SPORE_BLOSSOM_AIR;
-            case 4 -> ParticleTypes.WITCH;
+            case 4 -> ParticleTypes.ELECTRIC_SPARK;
             default -> colors.seam == 0xFFF6D4 ? ParticleTypes.END_ROD
-                    : level.random.nextBoolean() ? ParticleTypes.LARGE_SMOKE : ParticleTypes.SOUL_FIRE_FLAME;
+                    : level.random.nextBoolean() ? ParticleTypes.LARGE_SMOKE : ParticleTypes.SMALL_FLAME;
         };
         ApocalypseParticles.spawn(level, type, point.add(0, .06, 0), x, up, z);
         if (horn != 0 || knight == 5 || colors.seam != 0xFFF6D4)

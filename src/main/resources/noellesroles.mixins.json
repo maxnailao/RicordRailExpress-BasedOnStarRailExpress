@@ -207,6 +207,7 @@
     "client.roles.cowboy.CowboyScreenMixin",
     "client.roles.cowboy.CowboyVisibilityMixin",
     "client.roles.manipulator.ManipulatorUseSuppressMixin",
+    "client.roles.apocalypse.AshenBodyRenderMixin",
     "client.roles.apocalypse.RedBountyInventoryMixin",
     "client.roles.monokuma.MonokumaInkShaderMixin",
     "client.roles.priest.PriestChantInputMixin",

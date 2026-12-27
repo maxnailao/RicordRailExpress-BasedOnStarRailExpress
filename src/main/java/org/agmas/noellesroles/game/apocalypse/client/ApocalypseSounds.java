@@ -10,6 +10,7 @@ import net.minecraft.world.phys.Vec3;
 final class ApocalypseSounds {
     private record Echo(long at, Vec3 pos, SoundEvent sound, float pitch, float volume, boolean preview) {}
     private static final java.util.List<Echo> echoes = new java.util.ArrayList<>();
+    private static final java.util.Map<String, Long> nextCue = new java.util.HashMap<>();
 
     private static final java.util.List<SimpleSoundInstance> previews = new java.util.ArrayList<>();
 
@@ -23,6 +24,7 @@ final class ApocalypseSounds {
     static void clear() {
         clearPreview();
         echoes.clear();
+        nextCue.clear();
     }
 
     static void ui(SoundEvent event, float pitch, float volume) {
@@ -44,6 +46,11 @@ final class ApocalypseSounds {
     }
 
     static void play(String key, Vec3 position) {
+        if (key.equals("chain") || key.equals("warrant") || key.equals("warrant_done") || key.equals("contempt")) {
+            long now = net.minecraft.Util.getMillis();
+            if (now < nextCue.getOrDefault(key, 0L)) return;
+            nextCue.put(key, now + 150);
+        }
         switch (key) {
             case "soul_awaken" -> {
                 sound(null, SoundEvents.BELL_RESONATE, .7f, .65f);
@@ -52,12 +59,15 @@ final class ApocalypseSounds {
                 after(330,null,SoundEvents.AMETHYST_BLOCK_CHIME,1.64f,.53f);
                 after(670,null,SoundEvents.BELL_RESONATE,1.35f,.28f);
             }
-            case "judge_awaken" -> {
-                sound(null, SoundEvents.ANVIL_LAND, .6f, .65f);
-                sound(null, SoundEvents.LIGHTNING_BOLT_THUNDER, .9f, .5f);
-                play("siren", null);
-                after(140,null,SoundEvents.CHAIN_PLACE,.66f,.6f);
-                after(360,null,SoundEvents.WITHER_AMBIENT,.57f,.37f);
+            case "judge_awaken", "siren" -> {
+                sound(position, SoundEvents.BELL_RESONATE, .58f, .50f);
+                after(145, position, SoundEvents.CHAIN_PLACE, .70f, .42f);
+            }
+            case "warrant" -> sound(position, SoundEvents.BELL_BLOCK, .58f, .26f);
+            case "warrant_done" -> sound(position, SoundEvents.AMETHYST_BLOCK_RESONATE, 1.16f, .45f);
+            case "contempt" -> {
+                sound(position, SoundEvents.CHAIN_PLACE, .92f, .42f);
+                sound(position, SoundEvents.LIGHTNING_BOLT_IMPACT, 1.48f, .14f);
             }
             case "chime" -> sound(null, SoundEvents.AMETHYST_BLOCK_CHIME, 1.5f, .6f);
             case "stamp" -> {
@@ -65,8 +75,8 @@ final class ApocalypseSounds {
                 after(80,null,SoundEvents.CHAIN_PLACE,.65f,.46f);
             }
             case "gavel" -> {
-                sound(position,SoundEvents.ANVIL_LAND,.56f,.75f);
-                after(210,position,SoundEvents.LIGHTNING_BOLT_THUNDER,.66f,.43f);
+                sound(position, SoundEvents.ANVIL_LAND, .52f, .48f);
+                after(180, position, SoundEvents.CHAIN_PLACE, .62f, .32f);
             }
             case "wave" -> {
                 after(135,position,SoundEvents.BELL_RESONATE,1.7f,.32f);
@@ -96,30 +106,21 @@ final class ApocalypseSounds {
                 after(420,position,SoundEvents.AMETHYST_BLOCK_RESONATE,1.52f,.36f);
             }
             case "hum" -> sound(null, SoundEvents.BEACON_AMBIENT, 1, .09f);
-            case "siren" -> {
-                sound(position, SoundEvents.GOAT_HORN_SOUND_VARIANTS.get(1).value(), 1.55f, .45f);
-                after(135,position,SoundEvents.GOAT_HORN_SOUND_VARIANTS.get(1).value(),1.18f,.34f);
-                after(285,position,SoundEvents.GOAT_HORN_SOUND_VARIANTS.get(1).value(),1.62f,.21f);
-            }
             case "tracer" -> {
-                sound(position,io.wifi.starrailexpress.index.TMMSounds.ITEM_REVOLVER_XUEYU_SHOOT,.86f,.95f);
-                sound(position,org.agmas.noellesroles.init.NRSounds.DESERT_EAGLE_SHOOT,.78f,.55f);
-                after(45,position,SoundEvents.LIGHTNING_BOLT_IMPACT,1.65f,.32f);
+                sound(position, io.wifi.starrailexpress.index.TMMSounds.ITEM_REVOLVER_XUEYU_SHOOT, .88f, .72f);
+                after(45, position, SoundEvents.LIGHTNING_BOLT_IMPACT, 1.65f, .18f);
             }
             case "judge_execute" -> {
-                sound(position,io.wifi.starrailexpress.index.TMMSounds.ITEM_REVOLVER_XUEYU_KILL,.92f,.85f);
-                sound(position,SoundEvents.ANVIL_LAND,.58f,.45f);
-                sound(position,SoundEvents.LIGHTNING_BOLT_THUNDER,1.15f,.45f);
+                sound(position, io.wifi.starrailexpress.index.TMMSounds.ITEM_REVOLVER_XUEYU_KILL, .92f, .65f);
+                sound(position, SoundEvents.ANVIL_LAND, .58f, .24f);
             }
             case "pierce" -> {
-                after(120,position,SoundEvents.GLASS_BREAK,1.46f,.5f);
-                sound(position, SoundEvents.SHIELD_BREAK, 1.2f, .65f);
-                sound(position, SoundEvents.ANVIL_PLACE, .65f, .4f);
+                sound(position, SoundEvents.SHIELD_BREAK, 1.2f, .50f);
+                after(120, position, SoundEvents.GLASS_BREAK, 1.46f, .28f);
             }
             case "chain" -> {
-                after(165,position,SoundEvents.CHAIN_BREAK,.62f,.59f);
-                sound(position, SoundEvents.CHAIN_PLACE, .8f, .75f);
-                sound(position, SoundEvents.LIGHTNING_BOLT_IMPACT, 1, .5f);
+                sound(position, SoundEvents.CHAIN_PLACE, .78f, .42f);
+                sound(position, SoundEvents.LIGHTNING_BOLT_IMPACT, 1.45f, .14f);
             }
             case "release" -> sound(position, SoundEvents.CHAIN_BREAK, 1.2f, .4f);
             case "tide" -> sound(null, SoundEvents.CONDUIT_AMBIENT, .55f, .6f);
@@ -141,7 +142,12 @@ final class ApocalypseSounds {
 
     private static void sound(Vec3 pos, SoundEvent event, float pitch, float volume) {
         var mc = Minecraft.getInstance();
-        if (pos == null || DualityHud.previewing()) ui(event, pitch, Math.min(.8f,volume));
-        else if (mc.level != null) mc.level.playLocalSound(pos.x, pos.y, pos.z, event, SoundSource.MASTER, volume, pitch, false);
+        if (pos == null) ui(event, pitch, Math.min(.8f, volume));
+        else if (mc.level != null) {
+            var instance = new SimpleSoundInstance(event, SoundSource.PLAYERS, volume, pitch,
+                    net.minecraft.client.resources.sounds.SoundInstance.createUnseededRandom(), pos.x, pos.y, pos.z);
+            if (DualityHud.previewing()) previews.add(instance);
+            mc.getSoundManager().play(instance);
+        }
     }
 }

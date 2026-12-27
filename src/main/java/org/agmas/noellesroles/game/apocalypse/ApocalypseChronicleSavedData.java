@@ -189,6 +189,11 @@ public final class ApocalypseChronicleSavedData extends SavedData {
         sync(level);
     }
 
+    public void finishJudgeCycle(ServerLevel level, boolean afterSettlement) {
+        if (currentAct != ACT_2_DUALITY && currentAct != ACT_3_SEVENTH_SEAL) return;
+        completeCycle(level, Era.ASHES, afterSettlement ? Playback.ROUND_END : Playback.NOW);
+    }
+
     public void finishCycle(ServerLevel level, Era era) {
         finishCycle(level, era, true);
     }

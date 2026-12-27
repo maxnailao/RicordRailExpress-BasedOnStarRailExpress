@@ -6,6 +6,7 @@ public final class ApocalypseConfig {
     public int act1FallbackSeals = 3;
     public int act2RequiredSeals = 2;
     public float act2HostWeightBoost = 2.5F;
+    public int act2RevelationChance = 3500;
     public boolean act2AmbientOmenEnabled = true;
     public boolean seventhSealAllowChangeVote = false;
     public int judgementWinMinKills = 3;
@@ -100,7 +101,7 @@ public final class ApocalypseConfig {
     public double paleHookSlowSeconds = 2.5;
     public int paleHookDarknessSeconds = 2;
     public int paleReapCooldownSeconds = 26;
-    public int paleReapReductionSeconds = 10;
+    public int paleReapReductionSeconds = 5;
     public int paleReapSpeedSeconds = 4;
     public double paleReapRange = 8.0;
     public double paleReapAutoRange = 7.0;
@@ -122,10 +123,17 @@ public final class ApocalypseConfig {
     }
 
     public double ritualCorpseRange = 3.0;
-    public int soulDeaths = 3, soulGold = 300, soulBodies = 2, soulTrialSeconds = 4;
-    public int soulResonanceDeaths = 2, soulResonanceGold = 200, soulResonanceSeconds = 3;
-    public int judgeKills = 3, judgeSurvivorPercent = 60, judgeTrialSeconds = 10;
-    public int judgeResonanceKills = 2, judgeResonancePercent = 75, judgeResonanceSeconds = 5;
+    public int soulDeaths = 2, soulGold = 150, soulBodies = 1, soulTrialSeconds = 3;
+    public int soulResonanceDeaths = 1, soulResonanceGold = 100, soulResonanceSeconds = 2;
+    public int soulFallbackTrialSeconds = 5, soulResonanceFallbackTrialSeconds = 3;
+    public int judgeKills = 2, judgeSurvivorPercent = 70, judgeTrialSeconds = 4;
+    public int judgeResonanceKills = 1, judgeResonancePercent = 85;
+    public double judgeResonanceSeconds = 2.5;
+    public int judgeBaseTimeSeconds = 90;
+    public int judgeTimePerTargetSeconds = 8;
+    public int judgeMinTimeSeconds = 110;
+    public int judgeMaxTimeSeconds = 180;
+    public int judgeWarrantKillBonusSeconds = 8;
     public int reviveCost = 150, reviveLimit = 3, reviveCooldownSeconds = 55, reviveTicks = 70;
     public int sanctuaryCooldownSeconds = 45, sanctuarySeconds = 12, waveCooldownSeconds = 14;
     public int courtCooldownSeconds = 26, courtMaxTargets = 3, courtSilenceTicks = 70;

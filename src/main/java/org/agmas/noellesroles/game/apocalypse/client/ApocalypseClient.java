@@ -696,7 +696,7 @@ public final class ApocalypseClient {
         }
 
         if (showCard && state.stage() == Stage.KNIGHT) {
-            if (knightOrdinal(state.knight()) >= 4) bottomRightY -= 36;
+            if (knightOrdinal(state.knight()) >= 4) bottomRightY -= DualityHud.cardHeight();
             else bottomRightY = renderKnightStatus(graphics, client.font, state, bottomRightY - 4);
         }
         renderWeaponCooldown(graphics, client, bottomRightY - 4);

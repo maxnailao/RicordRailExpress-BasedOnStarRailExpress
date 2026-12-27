@@ -8,6 +8,8 @@ import io.wifi.starrailexpress.game.GameUtils;
 import io.wifi.starrailexpress.util.ParticleFx;
 import net.fabricmc.fabric.api.entity.event.v1.ServerLivingEntityEvents;
 import net.minecraft.nbt.CompoundTag;
+import net.minecraft.network.chat.Component;
+import net.minecraft.server.level.ServerLevel;
 import net.minecraft.core.component.DataComponents;
 import net.minecraft.world.item.component.BundleContents;
 import net.minecraft.server.level.ServerPlayer;
@@ -29,6 +31,7 @@ import org.agmas.noellesroles.Noellesroles;
 import org.agmas.noellesroles.game.apocalypse.ApocalypseSyncPayload.Line;
 import org.agmas.noellesroles.game.apocalypse.ApocalypseSyncPayload.LineState;
 import org.agmas.noellesroles.game.economy.MoneyFlow;
+import org.agmas.noellesroles.game.roles.killer.ma_chen_xu.SackGhostItems;
 import org.agmas.noellesroles.game.roles.neutral.corruptcop.CorruptCopPlayerComponent;
 import org.agmas.noellesroles.game.roles.neutral.corruptcop.CorruptionTracker;
 import org.agmas.noellesroles.init.ModEffects;
@@ -53,18 +56,30 @@ public final class DualityCombat {
         final Set<UUID> mourned = new HashSet<>();
         final Deque<UUID> strikes = new ArrayDeque<>();
         int judgeKills;
+        int judgeTimeRemaining, judgeTimeTotal;
+        boolean judgeTimerActive, judgeBufferDisarmed;
+        UUID warrantTarget, trialJudge;
+        int trialMark, contemptExpose;
+        boolean contemptTriggered, guiltyVictim;
         int kills, reviveCount, reviveCd, sanctuaryCd, sight, gold, silence, gunCd;
         boolean qualifiedVictim, qualifiedKill, triggered, ascendedResonance;
         PlayerBodyEntity ritual, corpse;
         Vec3 origin;
         int remaining;
         int delay;
+
+        void stopTimer() {
+            judgeTimerActive = false;
+            judgeTimeRemaining = judgeTimeTotal = 0;
+        }
     }
 
     static void register() {
         io.wifi.starrailexpress.event.OnRoleSkillUse.BEFORE.register((p, role) -> !silenced(p));
         net.fabricmc.fabric.api.event.player.AttackEntityCallback.EVENT.register((p, level, hand, target, hit) ->
-                silenced(p) ? net.minecraft.world.InteractionResult.FAIL : net.minecraft.world.InteractionResult.PASS);
+                silenced(p) || disarmed(p) ? net.minecraft.world.InteractionResult.FAIL : net.minecraft.world.InteractionResult.PASS);
+        ServerLivingEntityEvents.ALLOW_DAMAGE.register((entity, source, amount) ->
+                !(source.getDirectEntity() instanceof ServerPlayer attacker) || !disarmed(attacker));
         net.fabricmc.fabric.api.event.player.UseItemCallback.EVENT.register((p, level, hand) ->
                 silenced(p) || (RoleUtils.getPlayerRole(p) == Knight.SOUL.role()
                         && CorruptionTracker.isRealGun(p.getItemInHand(hand)))
@@ -74,6 +89,19 @@ public final class DualityCombat {
         ServerLivingEntityEvents.AFTER_DAMAGE.register((entity, source, amount, taken, blocked) -> {
             if (entity instanceof ServerPlayer player && !blocked && taken > 0) interrupt(player);
         });
+    }
+
+    /**
+     * 躺倒后的躯干中心。模型躯干跨 0～12 像素，中心在 6/16；翻转 Y 并缩放后高度为
+     * (1.501 - 6/16) × 0.9375。末次绕 Y 旋转不改变此轴，绕 Z 正转 90° 将高度投到 -X，
+     * 抵消局部 +X 平移 1。绕 Y 转 90° - bodyYaw 后 +X 指向 (sin yaw, 0, -cos yaw)，
+     * 即朝向的反向。服务端使用生成时同步的实体 yaw，客户端与渲染器同取 yBodyRot。
+     */
+    public static Vec3 corpseVisualCenter(PlayerBodyEntity body) {
+        float yaw = body.level().isClientSide() ? body.yBodyRot : body.getYRot();
+        double torsoHeight = (1.501F - 6.0 / 16) * .9375;
+        Vec3 offset = Vec3.directionFromRotation(0, yaw).scale(torsoHeight - 1).add(0, .15, 0);
+        return body.position().add(offset.scale(body.getScale()));
     }
 
     static void fx(ServerPlayer owner, String kind, Vec3 pos, int duration, float... params) {
@@ -105,7 +133,7 @@ public final class DualityCombat {
         tag.putDouble("y", pos.y);
         tag.putDouble("z", pos.z);
         var payload = packet(tag);
-        for (var viewer : player.serverLevel().players()) payload.send(viewer);
+        eachPlayer(player.serverLevel(), payload::send);
         log(player, event);
     }
 
@@ -113,66 +141,93 @@ public final class DualityCombat {
         ReplayEventLog.record("replay.event.apocalypse." + event, ReplayEventLog.player(player));
     }
 
-    static List<Line> trial(ServerPlayer player, Knight knight, Progress p, Round r,
+    static boolean prayable(PlayerBodyEntity body) {
+        return !body.isRemoved() && !body.isNonInteractable() && !ash(body);
+    }
+
+    static boolean soulReady(ServerPlayer player, Round round, boolean resonance) {
+        var settings = config();
+        return round.omen.deaths >= (resonance ? settings.soulResonanceDeaths : settings.soulDeaths)
+                && SREPlayerShopComponent.KEY.get(player).balance >= (resonance ? settings.soulResonanceGold : settings.soulGold);
+    }
+
+    static List<Line> trial(ServerPlayer player, Knight knight, Progress progress, Round round,
                             List<ServerPlayer> live, boolean resonance, boolean frozen) {
-        var c = config();
-        var s = p.dual;
-        var lines = new ArrayList<Line>();
-        boolean soul = knight == Knight.SOUL;
-        int goal;
-        boolean advance;
-        int bodies = resonance ? 1 : c.soulBodies;
-        PlayerBodyEntity body = null;
-        if (soul) {
-            int deaths = resonance ? c.soulResonanceDeaths : c.soulDeaths;
-            int gold = resonance ? c.soulResonanceGold : c.soulGold;
-            int balance = SREPlayerShopComponent.KEY.get(player).balance;
-            goal = ticks(resonance ? c.soulResonanceSeconds : c.soulTrialSeconds);
-            lines.add(check("soul.deaths", r.omen.deaths >= deaths, r.omen.deaths, deaths));
-            lines.add(check("soul.gold", balance >= gold, balance, gold));
-            lines.add(check("soul.bodies", s.mourned.size() >= bodies, s.mourned.size(), bodies));
-            if (nearBody(player, r, Set.of())) {
-                double range = c.ritualCorpseRange;
-                body = r.bodies.stream().filter(b -> !b.isRemoved() && !b.isNonInteractable()
-                        && !s.mourned.contains(b.getUUID()) && player.distanceToSqr(b) <= range * range)
-                        .min(Comparator.comparingDouble(b -> b == s.ritual ? -1 : player.distanceToSqr(b))).orElse(null);
-            }
-            advance = r.omen.deaths >= deaths && balance >= gold;
-            if (!frozen && advance && s.mourned.size() >= bodies) issueSeal(player, knight);
-            advance &= body != null && !p.sealed;
-        } else {
-            int kills = resonance ? c.judgeResonanceKills : c.judgeKills;
-            int limit = resonance ? c.judgeResonancePercent : c.judgeSurvivorPercent;
-            goal = ticks(resonance ? c.judgeResonanceSeconds : c.judgeTrialSeconds);
-            boolean order = CorruptCopPlayerComponent.KEY.get(player).getCorruptCopTime().isHasBeenTriggered()
-                    || live.size() * 100 <= r.startingCount * limit
-                    || !resonance && !r.sheriffs.isEmpty() && live.stream().noneMatch(v -> r.sheriffs.contains(v.getUUID()));
-            lines.add(check("judgement.kills", s.kills >= kills, s.kills, kills));
-            if (!resonance) lines.add(check("judgement.armed", s.qualifiedKill));
-            lines.add(check(resonance ? "judgement.resonance" : "judgement.order", order, limit));
-            advance = order && s.kills >= kills && (resonance || s.qualifiedKill)
-                    && CorruptionTracker.isRealGun(player.getMainHandItem()) && !player.isShiftKeyDown() && !player.isInvisible();
-        }
+        if (knight == Knight.SOUL) return pray(player, progress, round, resonance, frozen);
+        var settings = config();
+        var state = progress.dual;
+        int kills = resonance ? settings.judgeResonanceKills : settings.judgeKills;
+        int limit = resonance ? settings.judgeResonancePercent : settings.judgeSurvivorPercent;
+        int goal = resonance ? Math.max(1, (int) Math.round(settings.judgeResonanceSeconds * 20))
+                : ticks(settings.judgeTrialSeconds);
+        var moment = CorruptCopPlayerComponent.KEY.get(player).getCorruptCopTime();
+        boolean triggered = moment.isActive() || moment.isHasBeenTriggered();
+        boolean order = triggered || resonance || live.size() * 100 <= round.startingCount * limit
+                || round.sheriffs.stream().anyMatch(id -> !alive(player.serverLevel().getPlayerByUUID(id)));
+        boolean ready = state.kills >= kills && state.qualifiedKill && order;
         if (!frozen) {
-            if (silenced(player)) advance = false;
-            if (!advance || body != s.ritual) cancelTrial(player, p);
-            if (advance) {
-                s.ritual = body;
-                if (++p.trial == 1) fx(player, soul ? "mourning" : "pressure",
-                        soul ? body.position() : player.position(), goal, player.getId());
-                if (soul && (p.trial == 1 || p.trial % 20 == 0))
-                    player.playNotifySound(SoundEvents.BEACON_AMBIENT, SoundSource.MASTER, .3f, .85f + .35f * p.trial / goal);
-                if (!soul && p.trial % 60 == 0) announce(player, "siren", player.position(), 12);
-                if (p.trial >= goal) {
-                    if (soul) s.mourned.add(body.getUUID());
-                    if (!soul || s.mourned.size() >= bodies) issueSeal(player, knight);
-                    if (!p.sealed && soul) cancelTrial(player, p);
+            if (ready && triggered) {
+                issueSeal(player, Knight.JUDGEMENT);
+            } else if (ready && CorruptionTracker.isRealGun(player.getMainHandItem())
+                    && !player.isInvisible() && !silenced(player)) {
+                if (++progress.trial == 1)
+                    player.playNotifySound(SoundEvents.BELL_RESONATE, SoundSource.MASTER, .45F, .55F);
+                if (progress.trial >= goal) issueSeal(player, Knight.JUDGEMENT);
+            } else {
+                progress.trial = Math.max(0, progress.trial - 2);
+            }
+        }
+        return List.of(check("judgement.kills", state.kills >= kills, state.kills, kills),
+                check("judgement.armed", state.qualifiedKill),
+                resonance ? check("judgement.resonance", true) : check("judgement.order", order, limit),
+                trialLine(triggered ? "judgement.instant" : "judgement.trial", progress, triggered ? 0 : goal));
+    }
+
+    private static List<Line> pray(ServerPlayer player, Progress progress, Round round, boolean resonance, boolean frozen) {
+        var settings = config();
+        var state = progress.dual;
+        int deaths = resonance ? settings.soulResonanceDeaths : settings.soulDeaths;
+        int gold = resonance ? settings.soulResonanceGold : settings.soulGold;
+        int balance = SREPlayerShopComponent.KEY.get(player).balance;
+        int required = resonance ? 1 : settings.soulBodies;
+        boolean fallback = round.bodies.stream().noneMatch(DualityCombat::prayable);
+        double range = settings.ritualCorpseRange;
+        var body = fallback ? null : round.bodies.stream().filter(DualityCombat::prayable)
+                .filter(candidate -> !state.mourned.contains(candidate.getUUID()) && player.distanceToSqr(candidate) <= range * range)
+                .min(Comparator.comparingDouble(candidate -> candidate == state.ritual ? -1 : player.distanceToSqr(candidate)))
+                .orElse(null);
+        int goal = fallback ? ticks(resonance ? settings.soulResonanceFallbackTrialSeconds : settings.soulFallbackTrialSeconds)
+                : ticks(resonance ? settings.soulResonanceSeconds : settings.soulTrialSeconds);
+        if (!frozen) {
+            boolean ready = soulReady(player, round, resonance);
+            boolean praying = ready && player.isShiftKeyDown() && !silenced(player)
+                    && (fallback ? player.getMainHandItem().isEmpty() : body != null);
+            if (!praying || body != state.ritual) cancelTrial(player, progress);
+            if (ready && state.mourned.size() >= required) {
+                issueSeal(player, Knight.SOUL);
+            } else if (praying) {
+                state.ritual = body;
+                if (++progress.trial == 1) fx(player, "mourning", fallback ? player.position() : corpseVisualCenter(body), goal, player.getId());
+                if (progress.trial == 1 || progress.trial % 20 == 0)
+                    player.playNotifySound(SoundEvents.BEACON_AMBIENT, SoundSource.MASTER, .3F, .85F + .35F * progress.trial / goal);
+                if (progress.trial >= goal) {
+                    if (!fallback) state.mourned.add(body.getUUID());
+                    if (fallback || state.mourned.size() >= required) issueSeal(player, Knight.SOUL);
+                    else cancelTrial(player, progress);
                 }
             }
         }
-        lines.add(line(knight.id() + ".trial", p.sealed ? LineState.COMPLETE : LineState.TRIAL,
-                p.sealed ? goal : Math.min(goal, p.trial / 5 * 5), goal));
+        var lines = new ArrayList<Line>();
+        lines.add(check("soul.deaths", round.omen.deaths >= deaths, round.omen.deaths, deaths));
+        lines.add(check("soul.gold", balance >= gold, balance, gold));
+        if (!fallback) lines.add(check("soul.bodies", state.mourned.size() >= required, state.mourned.size(), required));
+        lines.add(trialLine(fallback ? "soul.fallback" : "soul.trial", progress, goal));
         return lines;
+    }
+
+    private static Line trialLine(String key, Progress progress, int goal) {
+        return line(key, progress.sealed ? LineState.COMPLETE : LineState.TRIAL,
+                progress.sealed ? goal : Math.min(goal, progress.trial / 5 * 5), goal);
     }
 
     static void cancelTrial(ServerPlayer player, Progress p) {
@@ -232,6 +287,12 @@ public final class DualityCombat {
     }
 
     static void remove(ServerPlayer p, Progress progress) {
+        if (progress != null) {
+            progress.dual.stopTimer();
+            progress.dual.judgeBufferDisarmed = false;
+            progress.dual.warrantTarget = null;
+            progress.dual.strikes.clear();
+        }
         if (progress != null && progress.dual.corpse != null) interrupt(p);
         RoleUtils.clearAllSatisfiedItems(p, ApocalypseItems.SOUL_LANTERN);
         RoleUtils.clearAllSatisfiedItems(p, ApocalypseItems.JUDGEMENT_REVOLVER);
@@ -245,7 +306,7 @@ public final class DualityCombat {
     }
 
     private static boolean ash(PlayerBodyEntity body) {
-        return body.getTags().contains("seventh_seal_ash")
+        return body.getComponent().isAshen() || body.getTags().contains("seventh_seal_ash")
                 || SeventhSealManager.ashen(body.level(), body.getPlayerUuid());
     }
 
@@ -290,8 +351,9 @@ public final class DualityCombat {
         s.remaining = c.reviveTicks;
         s.corpse = body;
         s.reviveCd = ticks(c.reviveCooldownSeconds);
-        fx(p, "revive", body.position(), s.remaining, p.getId());
-        announce(p, "bell", body.position(), s.remaining);
+        Vec3 center = corpseVisualCenter(body);
+        fx(p, "revive", center, s.remaining, p.getId(), body.getYRot());
+        announce(p, "bell", center, s.remaining);
         return true;
     }
 
@@ -306,7 +368,7 @@ public final class DualityCombat {
         if (r == null || !r.progress.containsKey(p.getUUID())) return;
         var s = r.progress(p).dual;
         if (s.corpse == null) return;
-        var pos = s.corpse.position();
+        var pos = corpseVisualCenter(s.corpse);
         s.corpse = null;
         s.reviveCd = ticks(config().reviveCooldownSeconds) / 2;
         SREPlayerShopComponent.KEY.get(p).addToBalance(config().reviveCost / 2);
@@ -328,7 +390,7 @@ public final class DualityCombat {
             return;
         }
         target.setHealth(target.getMaxHealth());
-        var pos = s.corpse.position();
+        var pos = p.position();
         s.corpse.discard();
         s.corpse = null;
         s.reviveCount++;
@@ -341,7 +403,7 @@ public final class DualityCombat {
     }
 
     static boolean use(ServerPlayer p, Knight k, Item item) {
-        if (!usable(p, k) || p.hasEffect(ModEffects.USED_BANED) || p.getCooldowns().isOnCooldown(item)) return false;
+        if (!usable(p, k) || disarmed(p) || p.hasEffect(ModEffects.USED_BANED) || p.getCooldowns().isOnCooldown(item)) return false;
         var r = round(p.serverLevel());
         if (k == Knight.SOUL) {
             p.getCooldowns().addCooldown(item, ticks(config().waveCooldownSeconds));
@@ -377,6 +439,84 @@ public final class DualityCombat {
             log(p, "wave");
         } else shoot(p, item, r);
         return true;
+    }
+
+    private static boolean disarmed(Player player) {
+        if (!(player instanceof ServerPlayer judge) || !SeventhSealManager.isBuffering(judge.serverLevel())) return false;
+        var current = currentRound(judge.serverLevel());
+        return current != null && current.progress(judge).dual.judgeBufferDisarmed
+                && RoleUtils.getPlayerRole(judge) == Knight.JUDGEMENT.role();
+    }
+
+    static void startJudgement(ServerPlayer judge, State state, Round round) {
+        var level = judge.serverLevel();
+        state.judgeBufferDisarmed = false;
+        if (!SeventhSealManager.isActiveOrResolved(level)) {
+            var settings = config();
+            int targets = BloodJudgeRole.countRemainingTargets(level, judge);
+            int duration = Math.clamp(settings.judgeBaseTimeSeconds + targets * settings.judgeTimePerTargetSeconds,
+                    settings.judgeMinTimeSeconds, settings.judgeMaxTimeSeconds);
+            state.judgeTimeRemaining = state.judgeTimeTotal = ticks(duration);
+            state.judgeTimerActive = true;
+        }
+        refreshWarrant(level, judge, state, round);
+    }
+
+    static void tickJudgement(ServerPlayer judge, Round round) {
+        if (!judge.isAlive() || !alive(judge) || RoleUtils.getPlayerRole(judge) != Knight.JUDGEMENT.role()) return;
+        var level = judge.serverLevel();
+        var state = round.progress(judge).dual;
+        if (!state.judgeTimerActive || --state.judgeTimeRemaining > 0) return;
+        state.stopTimer();
+        if (BloodJudgeRole.countRemainingTargets(level, judge) == 0) return;
+        if (ApocalypseChronicleSavedData.get(level).seventhSealReady()) {
+            SeventhSealManager.loosenFromJudgeDefeat(level, "timeout");
+            return;
+        }
+        round.timeoutDeaths.add(judge.getUUID());
+        SackGhostItems.sealFinalDeath(judge);
+        GameUtils.forceKillPlayer(judge, true, null, JUDGE_TIMEOUT);
+        level.getServer().getPlayerList().broadcastSystemMessage(message("judge.backlash", judge.getScoreboardName()), false);
+    }
+
+    static void refreshWarrant(ServerLevel level, ServerPlayer judge, State state, Round round) {
+        if (state.warrantTarget != null && BloodJudgeRole.isValidTarget(level, judge, findPlayer(level, state.warrantTarget))) return;
+        state.warrantTarget = null;
+        var candidates = new ArrayList<ServerPlayer>();
+        var priority = new ArrayList<ServerPlayer>();
+        eachPlayer(level, other -> {
+            if (!BloodJudgeRole.isValidTarget(level, judge, other)) return;
+            candidates.add(other);
+            if (!round.omen.inside(other) && guilty(other, round)) priority.add(other);
+        });
+        if (candidates.isEmpty()) return;
+        var pool = priority.isEmpty() ? candidates : priority;
+        var chosen = pool.get(judge.getRandom().nextInt(pool.size()));
+        state.warrantTarget = chosen.getUUID();
+        signal(judge, "warrant");
+        judge.playNotifySound(SoundEvents.BELL_RESONATE, SoundSource.MASTER, .4F, .5F);
+        chosen.displayClientMessage(Component.translatable("apocalypse.dual.warrant_marked"), true);
+    }
+
+    static void completeWarrant(ServerPlayer judge, ServerPlayer victim, State state, Round round) {
+        if (!victim.getUUID().equals(state.warrantTarget)) return;
+        state.warrantTarget = null;
+        if (state.judgeTimerActive) {
+            state.judgeTimeRemaining = Math.min(state.judgeTimeTotal + ticks(30),
+                    state.judgeTimeRemaining + Math.max(0, config().judgeWarrantKillBonusSeconds) * 20);
+        }
+        if (!round.progress(victim).dual.guiltyVictim) {
+            if (state.gunCd > 60) {
+                state.gunCd = Math.max(60, state.gunCd - 50);
+                if (judge.getCooldowns().isOnCooldown(ApocalypseItems.JUDGEMENT_REVOLVER))
+                    judge.getCooldowns().addCooldown(ApocalypseItems.JUDGEMENT_REVOLVER, state.gunCd);
+            }
+            judge.addEffect(new MobEffectInstance(MobEffects.MOVEMENT_SPEED, 40, 0, false, false));
+        }
+        signal(judge, "warrant_done");
+        fx(judge, "warrant_done", victim.position(), 20, victim.getId());
+        judge.displayClientMessage(Component.translatable("apocalypse.dual.warrant_done", victim.getScoreboardName()), true);
+        refreshWarrant(judge.serverLevel(), judge, state, round);
     }
 
     static boolean guilty(ServerPlayer p, Round r) {
@@ -423,16 +563,19 @@ public final class DualityCombat {
                 SRE.REPLAY_MANAGER.breakArmor(victim.getUUID());
                 OnShieldBroken.EVENT.invoker().onShieldBroken(victim, p);
             }
-            int before = r.progress(p).dual.kills;
+            var shooter = r.progress(p).dual;
+            int before = shooter.kills;
             if (!pierced || armor.getArmor() == 0) {
+                shooter.gunCd = cooldown;
                 GameUtils.killPlayer(victim, true, p, Noellesroles.id("judgement_revolver"));
+                cooldown = shooter.gunCd;
             } else {
                 // 命中多层盾未能直接击杀时冷却减半，避免陷入长空窗
                 cooldown = Math.max(40, cooldown / 2);
             }
-            if (!alive(victim) || r.progress(p).dual.kills > before) hitType = guilty ? 3 : 2;
+            if (!alive(victim) || shooter.kills > before) hitType = guilty ? 3 : 2;
             else if (pierced) hitType = 1;
-            if (guilty && r.progress(p).dual.kills > before) {
+            if (guilty && shooter.kills > before) {
                 cooldown = Math.max(60, cooldown - ticks(c.judgementKillCooldownReductionSeconds));
                 p.addEffect(new MobEffectInstance(MobEffects.MOVEMENT_SPEED, 80, 1, false, false));
                 ApocalypseCombat.grantCappedTemporaryShield(p, c.judgementMaxTemporaryShields, c.temporaryShieldSeconds);
@@ -448,7 +591,7 @@ public final class DualityCombat {
     }
 
     static boolean court(ServerPlayer p) {
-        if (!usable(p, Knight.JUDGEMENT) || controlled(p)) return false;
+        if (!usable(p, Knight.JUDGEMENT) || disarmed(p) || controlled(p)) return false;
         var c = config();
         var r = round(p.serverLevel());
         var progress = r.progress(p);
@@ -458,18 +601,20 @@ public final class DualityCombat {
         double nearRangeSq = c.courtPerimeterRange * c.courtPerimeterRange;
         Vec3 eye = p.getEyePosition();
         Vec3 look = p.getLookAngle();
-        var targets = p.serverLevel().players().stream()
-                .filter(v -> v != p && alive(v) && !r.omen.inside(v))
-                .filter(v -> {
-                    double distSq = p.distanceToSqr(v);
-                    if (distSq <= nearRangeSq) return true;
-                    if (distSq > coneRangeSq) return false;
-                    return look.dot(v.getEyePosition().subtract(eye).normalize()) >= 0.45;
-                })
-                .sorted(Comparator.comparing((ServerPlayer v) -> !guilty(v, r))
+        var candidates = new ArrayList<ServerPlayer>();
+        var guiltyTargets = new HashSet<UUID>();
+        eachPlayer(p.serverLevel(), other -> {
+            if (other == p || !alive(other) || r.omen.inside(other)) return;
+            double distance = p.distanceToSqr(other);
+            if (distance > nearRangeSq && (distance > coneRangeSq
+                    || look.dot(other.getEyePosition().subtract(eye).normalize()) < .45)) return;
+            if (guilty(other, r)) guiltyTargets.add(other.getUUID());
+            candidates.add(other);
+        });
+        var targets = candidates.stream()
+                .sorted(Comparator.comparing((ServerPlayer target) -> !guiltyTargets.contains(target.getUUID()))
                         .thenComparingDouble(p::distanceToSqr))
-                .limit(Math.max(1, c.courtMaxTargets))
-                .toList();
+                .limit(Math.max(1, c.courtMaxTargets)).toList();
         s.strikes.clear();
         for (var v : targets) s.strikes.addLast(v.getUUID());
         s.delay = 4;
@@ -497,7 +642,30 @@ public final class DualityCombat {
         log(target, "chain");
     }
 
+    private static void tickTrialMark(ServerPlayer defendant, State state, Round round) {
+        if (state.contemptExpose > 0) state.contemptExpose--;
+        if (state.trialMark <= 0) return;
+        if (--state.trialMark == 0 || !alive(defendant)) {
+            state.trialMark = 0;
+            state.trialJudge = null;
+            state.contemptTriggered = false;
+            return;
+        }
+        if (state.contemptTriggered || round.omen.inside(defendant)) return;
+        var judge = findPlayer(defendant.serverLevel(), state.trialJudge);
+        if (!alive(judge) || RoleUtils.getPlayerRole(judge) != Knight.JUDGEMENT.role()
+                || defendant.distanceToSqr(judge) <= 10.0 * 10.0) return;
+        state.contemptTriggered = true;
+        state.contemptExpose = 40;
+        defendant.addEffect(new MobEffectInstance(ModEffects.MOVE_BANED, 24, 0, false, false));
+        fx(defendant, "contempt", defendant.position(), 24, defendant.getId());
+        var message = Component.translatable("apocalypse.dual.contempt", defendant.getScoreboardName());
+        defendant.displayClientMessage(message, true);
+        judge.displayClientMessage(message, true);
+    }
+
     static void tick(ServerPlayer p, State s, Round r) {
+        tickTrialMark(p, s, r);
         if (s.gold > 0) s.gold--;
         if (s.silence > 0 && --s.silence == 0)
             fx(p, "release", p.position(), 1, p.getId());
@@ -512,7 +680,11 @@ public final class DualityCombat {
         UUID nextId = s.strikes.pollFirst();
         s.delay = s.strikes.isEmpty() ? 0 : 2;
         var target = nextId == null ? null : findPlayer(p.serverLevel(), nextId);
-        if (!alive(target) || !alive(p)) return;
+        if (!alive(target) || !alive(p) || disarmed(p)) return;
         applyCourtSilence(target, r, config().courtSilenceTicks);
+        var targetState = r.progress(target).dual;
+        targetState.trialMark = Math.max(targetState.trialMark, 80);
+        targetState.trialJudge = p.getUUID();
+        targetState.contemptTriggered = false;
     }
 }

@@ -29,6 +29,7 @@ public class PlayerBodyEntityComponent implements RoleComponent, ServerTickingCo
     public ResourceLocation playerRole = TMMRoles.CIVILIAN.identifier();
     public boolean vultured = false;
     public boolean isFakeBody = false; // 葬仪伪造的尸体标记
+    public boolean ashen = false;
     public PlayerBodyEntity playerBodyEntity;
 
     private String ownerName;
@@ -45,6 +46,16 @@ public class PlayerBodyEntityComponent implements RoleComponent, ServerTickingCo
     // ---------- 物品容器访问 ----------
     public PlayerBodyEntityContainer getCorpseInventory() {
         return corpseInventory;
+    }
+
+    public boolean isAshen() {
+        return ashen || "noellesroles:seventh_seal_betrayed".equals(deathReason)
+                || "noellesroles:blood_judge_timeout".equals(deathReason);
+    }
+
+    public void setAshen(boolean ashen) {
+        this.ashen = ashen;
+        if (!playerBodyEntity.level().isClientSide) sync();
     }
 
     public String getOwnerName() {
@@ -113,6 +124,7 @@ public class PlayerBodyEntityComponent implements RoleComponent, ServerTickingCo
         this.playerRole = TMMRoles.CIVILIAN.identifier();
         this.vultured = false;
         this.isFakeBody = false;
+        this.ashen = false;
         this.killer = null;
         this.conspiratorEvidence = null;
         this.deathReason = "";
@@ -140,6 +152,7 @@ public class PlayerBodyEntityComponent implements RoleComponent, ServerTickingCo
         tag.putString("playerRole", playerRole.toString());
         tag.putBoolean("vultured", vultured);
         tag.putBoolean("isFakeBody", isFakeBody);
+        tag.putBoolean("ashen", ashen);
         if (killer != null) {
             tag.putUUID("Killer", killer);
         }
@@ -180,6 +193,7 @@ public class PlayerBodyEntityComponent implements RoleComponent, ServerTickingCo
             this.playerRole = TMMRoles.CIVILIAN.identifier();
         this.vultured = tag.getBoolean("vultured");
         this.isFakeBody = tag.getBoolean("isFakeBody");
+        this.ashen = tag.getBoolean("ashen");
 
         if (tag.hasUUID("Killer")) {
             killer = tag.getUUID("Killer");
@@ -230,6 +244,7 @@ public class PlayerBodyEntityComponent implements RoleComponent, ServerTickingCo
             tag.putString("playerRole", playerRole.toString());
         tag.putBoolean("vultured", vultured);
         tag.putBoolean("isFakeBody", isFakeBody);
+        tag.putBoolean("ashen", ashen);
         if (killer != null) {
             tag.putUUID("Killer", killer);
         }
@@ -249,6 +264,7 @@ public class PlayerBodyEntityComponent implements RoleComponent, ServerTickingCo
             this.playerRole = TMMRoles.DISCOVERY_CIVILIAN.identifier();
         this.vultured = tag.contains("vultured") && tag.getBoolean("vultured");
         this.isFakeBody = tag.contains("isFakeBody") && tag.getBoolean("isFakeBody");
+        this.ashen = tag.getBoolean("ashen");
         if (tag.hasUUID("Killer")) {
             killer = tag.getUUID("Killer");
         } else {
@@ -259,8 +275,7 @@ public class PlayerBodyEntityComponent implements RoleComponent, ServerTickingCo
         } else {
             conspiratorEvidence = null;
         }
-        if (tag.contains("DeathReason"))
-            deathReason = tag.getString("DeathReason");
+        deathReason = tag.getString("DeathReason");
     }
 
     @Override

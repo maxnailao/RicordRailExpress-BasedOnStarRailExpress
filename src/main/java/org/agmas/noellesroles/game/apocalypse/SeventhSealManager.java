@@ -86,7 +86,7 @@ public final class SeventhSealManager {
         OnRoleSkillUse.BEFORE.addPhaseOrdering(first, Event.DEFAULT_PHASE);
         OnRoleSkillUse.BEFORE.register(first, (p, role) -> !frozen(p.level()));
         ServerLivingEntityEvents.ALLOW_DAMAGE.register((entity, source, amount) -> !frozen(entity.level()));
-        ArmorRules.canStickArmor.add(info -> BETRAYED.equals(info.deathReason()));
+        ArmorRules.canStickArmor.add(info -> isAshDeath(info.deathReason()));
         ServerPlayNetworking.registerGlobalReceiver(SeventhSealVoteC2SPacket.ID, (packet, context) ->
                 context.server().execute(() -> {
                     var p = context.player();
@@ -109,7 +109,9 @@ public final class SeventhSealManager {
 
     private static void sync(ServerPlayer p) {
         var game = GAMES.get(p.serverLevel());
-        if (game != null) game.sendState(p);
+        if (game == null) return;
+        if (game.phase == Phase.BUFFER && game.timeoutTriggered) game.disarmJudge(p);
+        game.sendState(p);
     }
 
     static boolean active(ServerLevel world) {
@@ -133,9 +135,20 @@ public final class SeventhSealManager {
         };
     }
 
+    public static boolean isAshDeath(ResourceLocation reason) {
+        return BETRAYED.equals(reason) || JUDGE_TIMEOUT.equals(reason);
+    }
+
     public static boolean ashen(Level level, UUID id) {
-        var game = level instanceof ServerLevel s ? GAMES.get(s) : null;
-        return game != null && game.ash.contains(id);
+        if (!(level instanceof ServerLevel server) || id == null) return false;
+        var game = GAMES.get(server);
+        var current = currentRound(server);
+        return game != null && game.ash.contains(id) || current != null && current.timeoutDeaths.contains(id);
+    }
+
+    public static boolean isBuffering(ServerLevel level) {
+        var game = GAMES.get(level);
+        return game != null && game.phase == Phase.BUFFER;
     }
 
     public static int cooldownStep(Level level) {
@@ -162,6 +175,7 @@ public final class SeventhSealManager {
                     game.timeoutTriggered = true;
                     return true;
                 }
+                if (game.timeoutTriggered) return true;
                 if (ending) game.open();
             }
             if (game.phase == Phase.CLEAR && game.resolved && proposed == WinStatus.TIME
@@ -400,7 +414,23 @@ public final class SeventhSealManager {
         }
     }
 
+    private void disarmJudge(ServerPlayer player) {
+        var current = currentRound(level);
+        if (current != null && alive(player) && RoleUtils.getPlayerRole(player) == Knight.JUDGEMENT.role())
+            current.progress(player).dual.judgeBufferDisarmed = true;
+    }
+
     private void enter(Phase next, int duration) {
+        if (phase == Phase.BUFFER || next == Phase.BUFFER || next == Phase.SILENCE || next == Phase.CLEAR && resolved) {
+            var current = currentRound(level);
+            if (current != null) {
+                for (var progress : current.progress.values()) {
+                    progress.dual.stopTimer();
+                    progress.dual.judgeBufferDisarmed = false;
+                }
+                if (next == Phase.BUFFER && timeoutTriggered) each(this::disarmJudge);
+            }
+        }
         phase = next;
         publish();
         remaining = duration;
@@ -457,7 +487,7 @@ public final class SeventhSealManager {
         level.getServer().getPlayerList().broadcastSystemMessage(
                 message("seventh.judge_ashes_cycle", data.cycleNumber()).withColor(0xFF7048), false);
         log("judge_ashes_cycle", data.cycleNumber());
-        data.finishCycle(level, Era.ASHES, true);
+        data.finishJudgeCycle(level, true);
         level.getServer().overworld().getDataStorage().save();
     }
 

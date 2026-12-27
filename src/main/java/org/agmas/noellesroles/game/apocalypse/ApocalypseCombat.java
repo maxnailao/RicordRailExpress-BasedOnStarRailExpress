@@ -721,14 +721,13 @@ public final class ApocalypseCombat {
                     launch ? (float) direction.z : 0, launch ? (float) range : 0);
         }
 
-        void cooldown(boolean hit) {
-            int full = reducedCooldown(config().paleHookCooldownSeconds, progress.soulfire);
-            progress.hookCooldown = hit ? full : Math.max(1, full / 2);
+        void cooldown() {
+            progress.hookCooldown = ticks(config().paleHookCooldownSeconds);
         }
 
         void finish(boolean chargeMiss) {
             if (victim == null) {
-                if (chargeMiss) cooldown(false);
+                if (chargeMiss) cooldown();
                 send(HookPhase.RETRACT_MISS, 8);
             } else {
                 if (victim.level() == level) tip = chest(victim);
@@ -781,7 +780,7 @@ public final class ApocalypseCombat {
             distance += step;
             boolean wall = block.getType() == HitResult.Type.BLOCK;
             if (!wall && distance < range) return false;
-            cooldown(false);
+            cooldown();
             send(wall ? HookPhase.RETRACT_WALL : HookPhase.RETRACT_MISS, wall ? 7 : 8);
             if (wall) playAt(level, tip, SoundEvents.CHAIN_BREAK, 0.85F, 1.35F);
             else playAt(level, tip, SoundEvents.CHAIN_STEP, 0.70F, 1.25F);
@@ -790,7 +789,7 @@ public final class ApocalypseCombat {
 
         void latch(ServerPlayer target) {
             victim = target;
-            cooldown(true);
+            cooldown();
             if (victim.isPassenger()) victim.stopRiding();
             tip = chest(victim);
             int slowTicks = Math.max(1, (int) Math.round(config().paleHookSlowSeconds * 20));
@@ -923,7 +922,6 @@ public final class ApocalypseCombat {
         body.discard();
         p.harvestedSouls = Math.min(config().paleMaximumSoulfire, p.harvestedSouls + 1);
         p.weaponCooldown = weaponCooldown(player, Knight.PALE);
-        grantTemporaryShield(player, config().temporaryShieldSeconds);
         player.addEffect(effect(MobEffects.MOVEMENT_SPEED, config().paleReapSpeedSeconds, 1));
         if (p.weaponCooldown > 0) {
             p.weaponCooldown = Math.max(0, p.weaponCooldown - ticks(config().paleReapReductionSeconds));
@@ -957,7 +955,7 @@ public final class ApocalypseCombat {
             player.removeEffect(debuff);
         }
         player.addEffect(effect(MobEffects.MOVEMENT_SPEED, config().paleSoulburnSpeedSeconds, 1));
-        grantTemporaryShield(player, config().temporaryShieldSeconds);
+        grantCappedTemporaryShield(player, 1, config().temporaryShieldSeconds);
         ServerLevel level = player.serverLevel();
         Vec3 pos = player.position();
         playAt(level, pos, SoundEvents.SOUL_ESCAPE.value(), 1F, 1.2F);

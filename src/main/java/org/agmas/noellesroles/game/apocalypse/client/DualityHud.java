@@ -30,8 +30,8 @@ public final class DualityHud {
     private static final Map<Integer, Long> bells = new HashMap<>();
     private static final Map<Integer, Long> lastBell = new HashMap<>();
     private static final Map<Integer, Vec3> sources = new HashMap<>();
-    private static long changed, dimChange, flash, gavel, expiry, lastFrame;
-    private static int number, previous, strikes, previewKnight = -1;
+    private static long changed, dimChange, flash, expiry, lastFrame;
+    private static int number, previous, previewKnight = -1;
     private static float radius = 7;
     static float radius() { return radius; }
     static float previewShock() { return preview == null ? 1 : Math.min(1,preview.elapsed()/760f); }
@@ -67,11 +67,11 @@ public final class DualityHud {
         var saved = live;
         live = null;
         scene = "";
-        expiry = previewFinish = flash = gavel = 0;
+        expiry = previewFinish = flash = 0;
         previewKnight = -1;
         preview = null;
         previewPosition = null;
-        strikes = number = previous = 0;
+        number = previous = 0;
         pointer = burn = warmth = 0;
         StatusBarHUD.getInstance().removeStatusBar(BAR);
         ApocalypseBeaconHud.removePreview();
@@ -99,9 +99,9 @@ public final class DualityHud {
         preview = null;
         previewPosition = null;
         previewKnight = -1;
-        number = previous = strikes = 0;
+        number = previous = 0;
         pointer = mode = warmth = burn = 0;
-        changed = dimChange = flash = gavel = expiry = lastFrame = 0;
+        changed = dimChange = flash = expiry = lastFrame = 0;
         lowestJudgeRemaining = 4;
         judgeNoticeUntil = 0;
     }
@@ -186,7 +186,8 @@ public final class DualityHud {
                 if (event.equals("chime")) flash = now;
                 ApocalypseSounds.play(event, null);
             }
-            case "court" -> gavel(now);
+            case "court" -> ApocalypseClient.triggerImpactShake(.3f, 9);
+            case "warrant", "warrant_done" -> ApocalypseSounds.play(event, null);
             case "bell", "siren", "broken", "risen" -> {
                 ApocalypseBeaconHud.add(id, event, pos, duration);
                 ApocalypseSounds.play(event, pos);
@@ -224,12 +225,6 @@ public final class DualityHud {
             }
         }
         else StatusBarHUD.getInstance().removeStatusBar(BAR);
-    }
-
-    private static void gavel(long now) {
-        ApocalypseClient.triggerImpactShake(.3f, 9);
-        gavel = now;
-        strikes = 3;
     }
 
     private static void beginPreview(String event, long now) {
@@ -332,7 +327,7 @@ public final class DualityHud {
                 previewPosition = pos;
                 previewChain = event.equals("gavel");
                 previewFinish = now + (previewChain ? 200 : previewBreak ? 1850 : 3500);
-                if (previewChain) gavel(now);
+                if (previewChain) ApocalypseClient.triggerImpactShake(.3f, 9);
             }
             if (event.equals("revive")) {
                 ApocalypseBeaconHud.add(-1, "bell", pos, duration);
@@ -392,6 +387,7 @@ public final class DualityHud {
         }
         if (previewPosition != null && now >= previewFinish && mc.player != null && mc.level != null) {
             int id = mc.player.getId();
+            if (!previewChain && !previewBreak) previewPosition = mc.player.position();
             ApocalypseParticles.dual(mc.level, previewChain ? "chain" : previewBreak ? "break" : "ring", previewPosition,
                     previewChain ? 60 : previewBreak ? 12 : 30, previewBreak ? new float[]{id,.53f} : new float[]{-1,id});
             if (!previewChain) {
@@ -400,10 +396,6 @@ public final class DualityHud {
                 ApocalypseBeaconHud.add(-1,cue,previewPosition,16);
             }
             previewPosition = null;
-        }
-        if (strikes > 0 && now >= gavel + (3-strikes)*210L) {
-            ApocalypseSounds.play("stamp", null);
-            strikes--;
         }
         bells.entrySet().removeIf(e -> {
             if (now < e.getValue()) return false;
@@ -469,6 +461,41 @@ public final class DualityHud {
         }
     }
 
+    static int cardHeight() {
+        return state.contains("gun") && !state.getString("warrantName").isBlank() ? 51 : 36;
+    }
+
+    private static int judgeBanner(GuiGraphics graphics, Minecraft client, int top, long now, int remaining) {
+        if (SeventhSealVoteHud.mode() != 0 || !state.getBoolean("judgePresent")) return top;
+        int seconds = state.getInt("judgeTimeLeft");
+        boolean disarmed = state.getBoolean("judgeDisarmed");
+        boolean suppressed = state.getBoolean("judgeSuppressed");
+        if (!disarmed && seconds <= 0 && !suppressed) return top;
+        int center = graphics.guiWidth() / 2;
+        boolean urgent = !disarmed && seconds > 0 && seconds <= 15;
+        float pulse = urgent ? .86f + .14f * Mth.cos(now % 1000 * Mth.TWO_PI / 1000) : 1;
+        var label = Component.empty();
+        if (disarmed) label.append(text("disarmed"));
+        else {
+            if (seconds > 0) label.append(text("countdown", String.format(Locale.ROOT, "%02d:%02d", seconds / 60, seconds % 60)));
+            if (suppressed) {
+                if (seconds > 0) label.append(" · ");
+                label.append(text("judge_suppressed")).append(" · ").append(text("judge_remaining", remaining));
+            }
+        }
+        int half = Math.min(center - 8, Math.max(101, Math.min(142, client.font.width(label) / 2 + 8)));
+        panel(graphics, center - half, top, center + half, top + 15, 0xD22A43, .92f);
+        drawLabel(graphics, client.font, label, center, top + 3, .86f, half * 2 - 10,
+                tint(urgent || disarmed ? 0xFF9489 : 0xFFDA88, pulse));
+        if (!disarmed && seconds > 0) {
+            float fraction = Mth.clamp((float) seconds / Math.max(1, state.getInt("judgeTimeTotal")), 0, 1);
+            int left = center - half + 6, width = 2 * half - 12;
+            graphics.fill(left, top + 12, left + width, top + 13, 0x605D5060);
+            graphics.fill(left, top + 12, left + Math.round(width * fraction), top + 13, tint(0xFF624D, pulse));
+        }
+        return top + 18;
+    }
+
     static void render(GuiGraphics g, Minecraft mc, int bottom) {
         if (mc.level == null || mc.player == null || mc.options.hideGui || mc.screen != null) return;
         long now = Util.getMillis();
@@ -491,21 +518,33 @@ public final class DualityHud {
         }
         int remaining = state.getInt("judgeRemaining");
         int belowBar = y+(number==0 ? 3 : now-changed<2500 ? 38 : 19);
-        if (state.getBoolean("judgeSuppressed")) {
-            panel(g,x-101,belowBar,x+101,belowBar+14,0xD22A43,.92f);
-            Component suppressedLine = text("judge_remaining", remaining)
-                    .copy().append(" · ").append(text("judge_suppressed"));
-            drawLabel(g,mc.font,suppressedLine,x,belowBar+3,.86f,194,0xFFFFDA88);
-            belowBar+=17;
+        belowBar = judgeBanner(g, mc, belowBar, now, remaining);
+        boolean marked = state.getBoolean("isWarrant");
+        int trial = state.getInt("trialMark");
+        if (marked) {
+            float beat = .5f + .5f * Mth.sin(now % 1250 * Mth.TWO_PI / 1250);
+            try (var pen = ApocalypseVector2D.begin(g, true)) {
+                pen.edgeFrameGlow(w, h, 8 + 4 * beat, tint(0x980E23, .14f + .16f * beat));
+            }
         }
-        if (!previewing() && now < judgeNoticeUntil && remaining == lowestJudgeRemaining) {
+        if (marked || trial > 0) {
+            var message = Component.empty();
+            if (marked) message.append(text("warrant_locked"));
+            if (marked && trial > 0) message.append(" · ");
+            if (trial > 0) message.append(text("trial_warning", trial));
+            int half = Math.min(x - 8, Math.max(84, Math.min(142, mc.font.width(message) / 2 + 7)));
+            panel(g, x - half, belowBar, x + half, belowBar + 13, 0xAD3037, .85f);
+            drawLabel(g, mc.font, message, x, belowBar + 3, .84f, 2 * half - 8, 0xFFFFB9A3);
+            belowBar += 16;
+        }
+        if (belowBar + 14 < h / 2 - 10 && !previewing() && now < judgeNoticeUntil && remaining == lowestJudgeRemaining) {
             long left = judgeNoticeUntil - now;
             float alpha = Mth.clamp(Math.min((JUDGE_NOTICE_MS - left) / 160f, left / 360f), 0, 1);
             panel(g, x-101, belowBar, x+101, belowBar+14, 0xB01C32, alpha);
             drawLabel(g, mc.font, text("judge_last_" + remaining), x, belowBar+3, .9f, 194, tint(0xFFFFB3A4, alpha));
             belowBar += 17;
         }
-        ApocalypseBeaconHud.render(g, mc, belowBar, bottom-35);
+        ApocalypseBeaconHud.render(g, mc, belowBar, bottom-cardHeight()+1);
         float pulse = .55f + .4f*Mth.sin(now%1000*Mth.TWO_PI/1000);
         long age = now-changed;
         if (number > 0) {
@@ -587,6 +626,11 @@ public final class DualityHud {
                 drawLabel(g, mc.font, text("revive", state.getInt("revive")), right-72, top+5, .86f, 69, 0xFFD8DCE6);
                 drawLabel(g, mc.font, text("zone", state.getInt("zone")), right-72, top+18, .86f, 90, 0xFFFFE3A3);
             } else {
+                String target = state.getString("warrantName");
+                if (!target.isBlank()) {
+                    panel(g, right-126, top-15, right, top-2, 0xC81E32, .96f);
+                    drawLabel(g, mc.font, text("warrant_target", target), right-63, top-12, .86f, 116, 0xFFFFD38A);
+                }
                 emblem(g,right-116,top+15,7,12,0,0xFFC81E32,0xFF2E7BFF);
                 drawLabel(g, mc.font, text("judge_remaining", remaining), right-74, top+5, .86f, 67, 0xFFFFCB87);
                 drawJudgeSeals(g, right-21, top+9, remaining, now);

@@ -334,6 +334,11 @@ public class SREMurderGameMode extends GameMode {
 
             boolean rateUpTriggered = RoundRateUpPlan.isModifierTriggered(mod);
             int candidateChance = mod.spawnInfo.enableChance;
+            if (mod == org.agmas.noellesroles.game.modifier.NRModifiers.REVELATION) {
+                candidateChance = org.agmas.noellesroles.game.apocalypse.ApocalypseManager
+                        .revelationSpawnChance(serverWorld, candidateChance);
+                if (candidateChance <= 0) continue;
+            }
             for (ServerPlayer player : candidates) {
                 if (playersAssigned >= targetAssignments) {
                     break;

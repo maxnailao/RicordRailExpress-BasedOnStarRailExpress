@@ -32,7 +32,7 @@ import org.joml.Vector3f;
 import static java.lang.Math.*;
 
 /**
- * 第二幕世界级天象奇观、列车窗外末日铁道掠影、四段号角天灾奇观与大厅立体浑天仪。
+ * 第二幕高空交蚀、号角天象、室内微尘与大厅浑天仪。
  */
 @Environment(EnvType.CLIENT)
 public final class Act2WorldEasterEgg {
@@ -43,10 +43,9 @@ public final class Act2WorldEasterEgg {
     private static final MultiBufferSource.BufferSource BUFFER = MultiBufferSource.immediate(new ByteBufferBuilder(262144));
     private static ClientLevel world;
     private static boolean preview, running, outside;
-    private static float intensity, alignment, indoorFade;
-    private static int ticks, roundTicks, cooldown, nextTrail;
+    private static float intensity, alignment, skyVisibility;
+    private static int ticks, cooldown, nextThunder;
     private static Vec3 anchor, floor;
-    private static boolean altarOutside;
     private static double instrumentScale;
     private static int seals, sealMask;
     private static double skyTime;
@@ -55,14 +54,6 @@ public final class Act2WorldEasterEgg {
     private static final DustParticleOptions GOLD_DUST = new DustParticleOptions(new Vector3f(1f, .68f, .24f), .68f);
     private static final DustParticleOptions RED_DUST = new DustParticleOptions(new Vector3f(.72f, .07f, .16f), .64f);
     private static final DustParticleOptions BLUE_DUST = new DustParticleOptions(new Vector3f(.24f, .56f, 1f), .58f);
-    private static final Trail[] WINDOWS = new Trail[6];
-    private static final Obelisk[] OBELISKS = new Obelisk[4];
-    private static final Trail[] METEORS = new Trail[4];
-    private static Trail thunder, thunder2;
-
-    private record Trail(Vec3 origin, Vec3 direction, int start, boolean electric, boolean glint, int color) {}
-    private record Obelisk(Vec3 base, Vec3 velocity, int start, int duration, double height, boolean crimson, float tilt) {}
-
     public static void register() {
         ClientTickEvents.END_CLIENT_TICK.register(Act2WorldEasterEgg::tick);
         WorldRenderEvents.AFTER_TRANSLUCENT.register(Act2WorldEasterEgg::render);
@@ -76,12 +67,12 @@ public final class Act2WorldEasterEgg {
         var player = Minecraft.getInstance().player;
         if (!enabled() || intensity <= 0 || player == null || player.level() != world || suppressed()
                 || StormClient.inStorm() || player.hasEffect(ModEffects.BLINDNESS_SICKNESS)) return 0;
-        return .42f * intensity;
+        return .42f * intensity * skyVisibility;
     }
 
     public static float fogTintStrength() {
         var camera = Minecraft.getInstance().gameRenderer.getMainCamera();
-        return outside && camera.getFluidInCamera() == FogType.NONE && skyTintStrength() > 0 ? .26f * intensity : 0;
+        return camera.getFluidInCamera() == FogType.NONE ? skyTintStrength() * (.26f / .42f) : 0;
     }
 
     private static boolean enabled() {
@@ -95,14 +86,13 @@ public final class Act2WorldEasterEgg {
         if (world != mc.level || player == null) {
             world = mc.level;
             intensity = alignment = 0;
-            roundTicks = cooldown = ticks = nextTrail = 0;
+            cooldown = ticks = 0;
             clearScene();
             skyTime = 0;
         }
         if (world == null || player == null || mc.isPaused()) return;
         ticks++;
         running = SREClient.gameComponent != null && SREClient.gameComponent.isRunning();
-        roundTicks = running ? roundTicks + 1 : 0;
         boolean requested = DualityHud.isAct2ScenePreview();
         if (preview != requested) {
             preview = requested;
@@ -122,7 +112,6 @@ public final class Act2WorldEasterEgg {
             if (preview || data != null && data.inscription(knight) != null) sealMask |= 1 << knight.ordinal();
         }
         boolean dueling = DualityHud.active();
-        int horn = DualityHud.number();
         balance = Mth.lerp(.08f, balance, dueling ? Mth.clamp(DualityHud.balance() / 100f, -1, 1) : 0);
         intensity = Mth.lerp(.09f, intensity, dueling ? 1 : seals == 0 ? .72f : seals == 1 ? .88f : 1);
         alignment = Mth.lerp(dueling ? .1f : .045f, alignment, seals / 2f);
@@ -130,32 +119,22 @@ public final class Act2WorldEasterEgg {
         if (cooldown > 0) cooldown--;
         if (running && !preview) anchor = floor = null;
 
-        outside = world.canSeeSky(BlockPos.containing(player.getEyePosition()));
-        indoorFade = Mth.clamp(indoorFade + (outside ? -.125f : .1f), 0, 1);
-        if (outside && indoorFade == 0) java.util.Arrays.fill(OBELISKS, null);
-        var random = world.random;
-
-        // 苍穹流星雨（第一号角火流星频率剧增）
-        int meteorCadence = horn == 1 ? 8 : dueling ? 16 : 48;
-        if (outside && ticks % meteorCadence == 0) {
-            int slot = (ticks / meteorCadence) % METEORS.length;
-            int col = horn == 1 ? EMBER : horn == 3 ? WORMWOOD : (slot % 2 == 0 ? GOLD : RED);
-            METEORS[slot] = new Trail(
-                    player.position().add(-36 + random.nextInt(24), 48 + random.nextInt(14), random.nextInt(64) - 32),
-                    new Vec3(1.15, -.46, .28), ticks, dueling || horn == 1, true, col);
-        }
-
-        // 远方双叉巨雷（双极对峙或血月占优时轰鸣炸裂苍穹）
-        int thunderCadence = balance < -0.2f ? 22 : 34;
-        if ((dueling || preview) && ticks % thunderCadence == 0) {
-            double angle = random.nextDouble() * TAU;
-            Vec3 at = player.position().add(cos(angle) * 64, 4, sin(angle) * 64);
-            thunder = new Trail(at, Y, ticks, true, false, RED);
-            if (balance < -0.15f || horn == 2 || horn == 4) {
-                double a2 = angle + 0.55 + random.nextDouble() * 0.8;
-                thunder2 = new Trail(player.position().add(cos(a2) * 58, 6, sin(a2) * 58), Y, ticks + 3, true, false, BLUE);
+        BlockPos eye = BlockPos.containing(player.getEyePosition());
+        int open = 0;
+        if (openSky(eye)) {
+            for (var direction : net.minecraft.core.Direction.Plane.HORIZONTAL) {
+                if (openSky(eye.relative(direction, 2))) open++;
             }
-            player.playSound(SoundEvents.LIGHTNING_BOLT_THUNDER, .21f, balance > 0 ? 1.15f : .74f);
+        }
+        outside = open >= 3;
+        float target = open == 4 ? 1 : outside ? .45f : 0;
+        skyVisibility = Mth.lerp(target < skyVisibility ? .42f : .085f, skyVisibility, target);
+        var random = world.random;
+        if (!dueling && !preview) nextThunder = 0;
+        else if (ticks >= nextThunder) {
+            if (nextThunder != 0) player.playSound(SoundEvents.LIGHTNING_BOLT_THUNDER,
+                    outside ? .09f : .04f, balance > 0 ? .92f : .74f);
+            nextThunder = ticks + 260 + random.nextInt(101);
         }
 
         // 大厅浑天仪祭坛
@@ -168,7 +147,7 @@ public final class Act2WorldEasterEgg {
             }
             double distance = floor == null ? Double.POSITIVE_INFINITY
                     : floor.subtract(player.position()).horizontalDistance();
-            if (floor != null && cooldown == 0 && distance <= 9.5 && abs(floor.y - player.getY()) <= 5
+            if (anchor != null && cooldown == 0 && distance <= 9.5 && abs(floor.y - player.getY()) <= 5
                     && (player.getXRot() < -15 || distance <= 4.8)) {
                 cooldown = 900;
                 player.playSound(SoundEvents.BELL_RESONATE, .36f, .76f);
@@ -184,16 +163,14 @@ public final class Act2WorldEasterEgg {
                 particle(ticks % 6 == 0 ? BLUE_DUST : RED_DUST, spark.add(0, -.5 * instrumentScale, 0), 0, .012, 0);
             }
         }
-        if (running) roundAtmosphere(player);
+        if (!outside && ticks % 7 == 0) indoorDust(player);
     }
 
     private static void clearScene() {
-        indoorFade = 0;
+        outside = false;
+        skyVisibility = 0;
+        nextThunder = 0;
         anchor = floor = null;
-        thunder = thunder2 = null;
-        java.util.Arrays.fill(WINDOWS, null);
-        java.util.Arrays.fill(OBELISKS, null);
-        java.util.Arrays.fill(METEORS, null);
     }
 
     private static void placeAltar(Vec3 spawn) {
@@ -224,54 +201,23 @@ public final class Act2WorldEasterEgg {
         }
         double height = min(clamp((clearance + .04) * .56, 2.7, 5.1) - .04, clearance * .56);
         instrumentScale = min(1.18, min(height, clearance - height) / 1.85);
-        anchor = instrumentScale > .25 ? floor.add(0, height, 0) : null;
-        altarOutside = world.canSeeSky(BlockPos.containing(floor));
+        anchor = clearance >= 3.2 ? floor.add(0, height, 0) : null;
     }
 
-    private static void roundAtmosphere(net.minecraft.client.player.LocalPlayer player) {
+    private static boolean openSky(BlockPos pos) {
+        return world.canSeeSky(pos) && world.getHeight(net.minecraft.world.level.levelgen.Heightmap.Types.MOTION_BLOCKING,
+                pos.getX(), pos.getZ()) <= pos.getY();
+    }
+
+    private static void indoorDust(net.minecraft.client.player.LocalPlayer player) {
         var random = world.random;
-        Vec3 eye = player.getEyePosition();
-        Vec3 look = player.getLookAngle();
-        boolean bell = roundTicks == 1200 || roundTicks == 3000;
-        if (bell) player.playSound(SoundEvents.BELL_RESONATE, .20f, .56f);
-
-        // 列车窗外呼啸掠过的灵魂流光与绯红电弧
-        if (bell || ticks >= nextTrail) {
-            nextTrail = ticks + 3;
-            for (int i = 0; i < WINDOWS.length; i++) {
-                if (WINDOWS[i] != null && ticks - WINDOWS[i].start < 18) continue;
-                double angle = toRadians(player.getYRot()) + (i % 2 == 0 ? 1 : -1) * (.48 + (i / 2) * .42);
-                Vec3 side = new Vec3(-sin(angle), 0, cos(angle));
-                Vec3 at = eye.add(side.scale(12 + random.nextDouble() * 14)).add(0, outside ? .5 + random.nextDouble() * 5 : .25 + random.nextDouble() * 1.65, 0);
-                int col = i % 3 == 0 ? GOLD : i % 3 == 1 ? RED : BLUE;
-                WINDOWS[i] = new Trail(at, side.cross(Y).add(0, -.18, 0), WINDOWS[i] == null ? ticks + i * 3 : ticks, i % 2 == 1, true, col);
-            }
-        }
-
-        // 窗外高速视差掠过的巨型末日圣殿尖碑剪影（即使身处车厢室内也能从窗外感受到列车飞驰于末日荒原！）
-        if (!outside && ticks % 28 == 0) {
-            int slot = (ticks / 28) % OBELISKS.length;
-            double yaw = toRadians(player.getYRot());
-            Vec3 forward = new Vec3(-sin(yaw), 0, cos(yaw));
-            Vec3 right = new Vec3(cos(yaw), 0, sin(yaw));
-            int side = (slot % 2 == 0) ? 1 : -1;
-            double lateral = 20 + random.nextDouble() * 18;
-            Vec3 spawnPos = player.position().add(forward.scale(34)).add(right.scale(side * lateral)).add(0, -6, 0);
-            OBELISKS[slot] = new Obelisk(spawnPos, forward.scale(-1.55), ticks, 44,
-                    22 + random.nextDouble() * 14, side < 0 || balance < -0.1f, (random.nextFloat() - .5f) * 0.24f);
-        }
-
-        // 室内微尘星光粒子（柔和绕开视野中心）
-        for (int i = 0; i < 4; i++) {
-            double angle = random.nextDouble() * TAU;
-            double distance = 5.2 + random.nextDouble() * 9.5;
-            Vec3 delta = new Vec3(cos(angle) * distance, random.nextDouble() * 5.0 - 2.4, sin(angle) * distance);
-            if (delta.lengthSqr() > 210 || delta.lengthSqr() < 36 && delta.normalize().dot(look) > .65) continue;
-            Vec3 at = eye.add(delta);
-            if (world.getBlockState(BlockPos.containing(at)).isAir()) {
-                var pOpt = delta.y > 0.4 ? GOLD_DUST : (i % 3 == 0 ? BLUE_DUST : RED_DUST);
-                particle(pOpt, at, .012 * sin(angle), delta.y > 0 ? -.014 : .010, .012 * cos(angle));
-            }
+        double angle = random.nextDouble() * TAU;
+        double distance = 2.4 + random.nextDouble() * 3.6;
+        Vec3 delta = new Vec3(cos(angle) * distance, random.nextDouble() * 2.4 - 1.25, sin(angle) * distance);
+        if (delta.normalize().dot(player.getLookAngle()) > .78) return;
+        Vec3 at = player.getEyePosition().add(delta);
+        if (world.isEmptyBlock(BlockPos.containing(at))) {
+            particle(random.nextBoolean() ? GOLD_DUST : RED_DUST, at, .005 * sin(angle), .009, .005 * cos(angle));
         }
     }
 
@@ -284,9 +230,29 @@ public final class Act2WorldEasterEgg {
                 || context.matrixStack() == null || suppressed()) return;
         Vec3 camera = context.camera().getPosition();
         double t = ticks + context.tickCounter().getGameTimeDeltaPartialTick(false);
-        double celestialTime = skyTime + (t - ticks) * (DualityHud.active() ? 2.4 : 1.05);
-        int horn = DualityHud.number();
+        PoseStack matrices = context.matrixStack();
+        if (skyVisibility > .01f && context.camera().getFluidInCamera() == FogType.NONE) {
+            matrices.pushPose();
+            try {
+                matrices.scale(1.6f, 1.6f, 1.6f);
+                renderSky(matrices.last(), skyTime + (t - ticks) * (DualityHud.active() ? 2.4 : 1.05));
+            } finally {
+                matrices.popPose();
+            }
+        }
+        if (anchor == null || running && !preview || floor.distanceToSqr(camera) >= 110 * 110) return;
+        var ink = new Brush(matrices.last(), BUFFER.getBuffer(DARK_SOLID), intensity);
+        ink.armillaryAltar(anchor.subtract(camera), t, false);
+        BUFFER.endBatch(DARK_SOLID);
+        var light = new Brush(matrices.last(), BUFFER.getBuffer(GLOW), intensity);
+        light.altarFloor(floor.subtract(camera), t);
+        light.armillaryAltar(anchor.subtract(camera), t, true);
+        BUFFER.endBatch(GLOW);
+    }
 
+    private static void renderSky(PoseStack.Pose pose, double celestialTime) {
+        int horn = DualityHud.number();
+        float opacity = intensity * skyVisibility;
         double offset = 40 * (1 - alignment);
         Vec3 moon = new Vec3(-offset, 60, -offset);
         Vec3 sun = new Vec3(offset + 7.2 * alignment * alignment, 63 + 3.5 * alignment, offset);
@@ -297,56 +263,30 @@ public final class Act2WorldEasterEgg {
         if (sunHorizontal.dot(u) < 0) sunHorizontal = sunHorizontal.scale(-1);
         Vec3 sunVertical = sun.normalize().cross(sunHorizontal);
 
-        var pose = context.matrixStack().last();
-
-        // Pass 1: 圣日（位于血月之前/之后形成交蚀层次）
-        var light = new Brush(pose, BUFFER.getBuffer(GLOW));
+        var light = new Brush(pose, BUFFER.getBuffer(GLOW), opacity);
         light.sun(sun, sunHorizontal, sunVertical, celestialTime, horn);
         BUFFER.endBatch(GLOW);
 
-        // Pass 2: 血月暗核（遮挡太阳边缘形成震撼日蚀！）+ 窗外尖碑暗影轮廓
-        var ink = new Brush(pose, BUFFER.getBuffer(DARK_SOLID));
-        ink.disc(moon, u, moonVertical, 17.2, 0x13081F, seals >= 2 ? 1.05 / max(0.25, intensity) : 1.25);
+        var ink = new Brush(pose, BUFFER.getBuffer(DARK_SOLID), opacity);
+        ink.disc(moon, u, moonVertical, 17.2, 0x13081F, 1);
         ink.disc(moon, u, moonVertical, 14.8, 0x1E091A, 0.72);
         if (horn == 4) {
             // 第四号角日月三分晦暗：暗紫虚空噬咬片
             ink.disc(sun.add(sunHorizontal.scale(-5.5)), sunHorizontal, sunVertical, 11.2, 0x12061D, 0.95);
         }
-        boolean altar = floor != null && (!running || preview) && floor.distanceToSqr(camera) < 110 * 110;
-        if (altar && anchor != null) ink.armillaryAltar(anchor.subtract(camera), t, false);
         if (horn == 2) ink.bloodTideSky(celestialTime, false);
         if (horn == 3) ink.wormwoodComet(celestialTime, false);
         if (horn == 4) ink.eclipseFracture(moon, sun, u, moonVertical, celestialTime, false);
-        if (indoorFade < 1) for (Trail meteor : METEORS) ink.trail(meteor, camera, t, horn == 1 ? 26 : 36, false);
-        if (running && indoorFade > 0) {
-            for (Obelisk ob : OBELISKS) ink.obeliskShadow(ob, camera, t);
-        }
         BUFFER.endBatch(DARK_SOLID);
 
-        // Pass 3: 血月光冕与行星星环、3 层极光天幕、苍穹星盘、四号角奇观、流星、巨雷、窗外尖碑与大厅立体浑天仪
-        light = new Brush(pose, BUFFER.getBuffer(GLOW));
+        light = new Brush(pose, BUFFER.getBuffer(GLOW), opacity);
         light.sky(moon, sun, u, moonVertical, celestialTime, horn);
-        if (indoorFade < 1) {
-            for (Trail m : METEORS) light.trail(m, camera, t, horn == 1 ? 26 : 36, true);
-        }
-        light.thunder(thunder, camera, t);
-        light.thunder(thunder2, camera, t);
-        if (running) {
-            for (Trail trail : WINDOWS) light.trail(trail, camera, t, 18, true);
-            if (indoorFade > 0) for (Obelisk ob : OBELISKS) light.obeliskGlow(ob, camera, t);
-        }
-        if (altar) {
-            light.altarFloor(floor.subtract(camera), t);
-            if (anchor != null) light.armillaryAltar(anchor.subtract(camera), t, true);
-            if (altarOutside) light.landmarks(floor.subtract(camera), t);
-        }
         BUFFER.endBatch(GLOW);
     }
 
-    // 所有顶点均为相机相对坐标。只读深度，屋顶和车厢自然遮挡星体，透过车窗可一览苍穹巨象。
-    private record Brush(ApocalypseWorldRenderer.Mesh mesh) {
-        Brush(PoseStack.Pose pose, VertexConsumer vertices) {
-            this(new ApocalypseWorldRenderer.Mesh(pose, vertices));
+    private record Brush(ApocalypseWorldRenderer.Mesh mesh, float intensity) {
+        Brush(PoseStack.Pose pose, VertexConsumer vertices, float intensity) {
+            this(new ApocalypseWorldRenderer.Mesh(pose, vertices), intensity);
         }
 
         void point(Vec3 point, int color, double opacity) {
@@ -480,12 +420,12 @@ public final class Act2WorldEasterEgg {
             else if (horn == 3) wormwoodComet(t, true);
             else if (horn == 4) eclipseFracture(moon, sun, u, v, t, true);
 
-            if (outside || running) showers(top, t, horn);
+            starTrails(t, horn);
 
             // 环绕苍穹的双色银河星带（160 颗高低交错微光星芒）
             for (int i = 0; i < 160; i++) {
                 double a = i * TAU / 160 + t * .0006;
-                double h = 16 + 11 * sin(a * 2 + 0.4) + 5 * sin(i * 17.4);
+                double h = 27 + 9 * sin(a * 2 + 0.4) + 4 * sin(i * 17.4);
                 Vec3 star = radial(Y.scale(h), X, Z, 65 + 6 * cos(i * 9.1), a);
                 int col = i % 5 == 0 ? BLUE : (i % 2 == 0 ? GOLD : RED);
                 double tw = .36 + .44 * pow(.5 + .5 * sin(t * .05 + i * 1.7), 2);
@@ -557,7 +497,7 @@ public final class Act2WorldEasterEgg {
         void wormwoodComet(double time, boolean light) {
             double phase = time * .0038 % 1;
             double fade = min(1, min(phase, 1 - phase) * 12);
-            Vec3 head = new Vec3(-72 + 144 * phase, 56 - 20 * phase, -38 + 26 * sin(phase * PI));
+            Vec3 head = new Vec3(-72 + 144 * phase, 65 - 10 * phase, -38 + 26 * sin(phase * PI));
             Vec3 axis = new Vec3(-1, .28, -.16).normalize();
             Vec3 side = axis.cross(head).normalize();
             crystal(head, 3.45, 4.2, time * .032, WORMWOOD, fade, light);
@@ -629,103 +569,18 @@ public final class Act2WorldEasterEgg {
             }
         }
 
-        void showers(Vec3 top, double t, int horn) {
-            boolean dueling = DualityHud.active();
-            int count = horn == 1 ? 42 : dueling ? 32 : seals == 0 ? 10 : 18;
-            for (int i = 0; i < count; i++) {
-                double life = (t + i * 43) % 160 / 160;
-                Vec3 p = radial(top, X, Z, 12 + i % 14 * 3.8, i * 2.4)
-                        .add(-16 * life, -25 * life, -5.4 * life);
-                double glint = pow(sin(PI * life), .8) * .88;
-                Vec3 tip = p.add(2.3, 3.6, .8);
-                int c = horn == 1 ? EMBER : horn == 3 ? WORMWOOD : (i % 2 == 0 ? GOLD : RED);
-                glow(p, tip, horn == 1 ? .88 : .48, c, glint);
-                glow(p, p.lerp(tip, .42), .28, i % 2 == 0 ? PEARL : BLUE, glint);
+        void starTrails(double time, int horn) {
+            for (int index = 0; index < 6; index++) {
+                double phase = (time * .0011 + index * .38197) % 1;
+                double angle = index * TAU / 6 + phase * .64;
+                Vec3 center = Y.scale(55 + 3 * (index % 3));
+                double radius = 32 + 4 * index;
+                Vec3 head = radial(center, X, Z, radius, angle);
+                Vec3 tail = radial(center, X, Z, radius, angle - .095);
+                double alpha = .38 * sin(PI * phase);
+                glow(tail, head, .14, horn == 1 ? EMBER : index % 2 == 0 ? GOLD : RED, alpha);
+                glow(head.lerp(tail, .22), head, .085, PEARL, alpha);
             }
-        }
-
-        void thunder(Trail strike, Vec3 camera, double t) {
-            if (strike == null) return;
-            double f = (t - strike.start) / 16;
-            if (f < 0 || f >= 1) return;
-            Vec3 base = strike.origin.subtract(camera);
-            double flash = (1 - f) * (.66 + .34 * cos(f * 31));
-            Vec3 p = base;
-            for (int i = 1; i <= 10; i++) {
-                Vec3 q = base.add(2.6 * sin(i * 7.2 + strike.start), i * 5.2, 1.8 * cos(i * 5.4 + strike.start));
-                glow(p, q, 1.85, strike.color, flash * .65);
-                glow(p, q, .42, strike.color == BLUE ? PEARL : BLUE, flash * .92);
-                if (i == 4 || i == 7) {
-                    Vec3 fork = q.add(4.2 * cos(i * 3.1), -3.8, 3.6 * sin(i * 2.7));
-                    glow(q, fork, .75, strike.color, flash * .55);
-                }
-                p = q;
-            }
-        }
-
-        void trail(Trail trail, Vec3 camera, double time, int duration, boolean light) {
-            if (trail == null) return;
-            double phase = (time - trail.start) / duration;
-            if (phase < 0 || phase >= 1) return;
-            boolean meteor = duration > 18;
-            double size = meteor ? .82 : .23;
-            double alpha = sin(PI * phase) * (meteor ? 1 - indoorFade : .72);
-            Vec3 head = trail.origin.subtract(camera).add(trail.direction.scale((phase - .5) * duration * .75 + 10));
-            if (meteor) crystal(head, size, size * 1.24, time * .12, trail.color, alpha, light);
-            if (!light) return;
-            Vec3 side = head.cross(trail.direction).normalize();
-            Vec3 last = head, wing = side.scale(size * 1.58);
-            for (int step = 1; step <= 10; step++) {
-                double fraction = step / 10.0;
-                Vec3 point = head.subtract(trail.direction.scale(fraction * 11))
-                        .add(0, trail.electric ? .32 * sin(fraction * 8 + time * .24) * fraction : 0, 0);
-                Vec3 width = side.scale(size * 1.58 * (1 - fraction));
-                float glow = (float) (alpha * intensity * (1 - fraction));
-                mesh.ribbon(last, point, wing, width, trail.color, RED, glow);
-                if (trail.glint) mesh.ribbon(last, point, wing.scale(.42), width.scale(.42), PEARL, trail.color, glow * .84f);
-                last = point;
-                wing = width;
-            }
-        }
-
-        /** 窗外高速掠过的巨型末日圣殿尖碑暗影轮廓 */
-        void obeliskShadow(Obelisk ob, Vec3 camera, double t) {
-            if (ob == null) return;
-            double f = (t - ob.start) / ob.duration;
-            if (f < 0 || f >= 1) return;
-            double alpha = sin(PI * f) * 0.56 * indoorFade;
-            Vec3 base = ob.base.add(ob.velocity.scale(t - ob.start)).subtract(camera);
-            Vec3 top = base.add(ob.tilt * ob.height, ob.height, 0);
-            Vec3 side = base.cross(Y);
-            if (side.lengthSqr() < 1e-4) side = X;
-            side = side.normalize();
-            Vec3 ridge = base.subtract(base.normalize().scale(.95));
-            for (int sign = -1; sign <= 1; sign += 2) {
-                quad(base.add(side.scale(sign * 1.6)), ridge, top, top.add(side.scale(sign * .18)),
-                        sign < 0 ? 0x0C0713 : 0x32213C, 0x1A0B1D, alpha, alpha * .82);
-            }
-        }
-
-        /** 窗外巨型圣殿尖碑的符文燃边与顶端圣星 */
-        void obeliskGlow(Obelisk ob, Vec3 camera, double t) {
-            if (ob == null) return;
-            double f = (t - ob.start) / ob.duration;
-            if (f < 0 || f >= 1) return;
-            double alpha = sin(PI * f) * 0.78 * indoorFade;
-            Vec3 base = ob.base.add(ob.velocity.scale(t - ob.start)).subtract(camera);
-            Vec3 top = base.add(ob.tilt * ob.height, ob.height, 0);
-            Vec3 side = base.cross(Y);
-            if (side.lengthSqr() < 1e-4) side = X;
-            side = side.normalize();
-            int c = ob.crimson ? RED : GOLD;
-            glow(base.subtract(side.scale(1.6)), top.subtract(side.scale(0.18)), .76, c, alpha);
-            glow(base.add(side.scale(1.6)), top.add(side.scale(0.18)), .76, c, alpha);
-            // 尖碑中段悬浮光环
-            Vec3 mid = base.lerp(top, 0.62);
-            arc(mid, side, base.lengthSqr() < 1e-8 ? Y : base.cross(side).normalize(), 2.2, t * .04, TAU, .16, ob.crimson ? BLUE : PEARL, alpha * .8);
-            // 尖顶闪耀十字星
-            glow(top.add(0, -1.6, 0), top.add(0, 2.2, 0), .24, PEARL, alpha);
-            glow(top.subtract(side.scale(1.4)), top.add(side.scale(1.4)), .18, c, alpha);
         }
 
         /** 扩大的大厅启示录地面玫瑰星阵（半径 4.8 格） */
@@ -764,24 +619,6 @@ public final class Act2WorldEasterEgg {
                 arc(center, X, Z, .4 + f * 9.5, 0, TAU, .18, GOLD, (1 - f) * .92);
                 arc(center, X, Z, .2 + f * 7.6, 0, TAU, .12, RED, (1 - f) * .76);
                 arc(center, X, Z, .1 + f * 5.8, 0, TAU, .09, BLUE, (1 - f) * .64);
-            }
-        }
-
-        /** 大厅室外远景：6 座 34 格通天圣殿星碑柱 */
-        void landmarks(Vec3 center, double t) {
-            for (int i = 0; i < 6; i++) {
-                double angle = (i + .25) * TAU / 6;
-                Vec3 base = radial(center, X, Z, 26 + 10 * (i % 3), angle);
-                int color = i % 3 == 0 ? GOLD : i % 3 == 1 ? RED : BLUE;
-                for (int j = 0; j < 14; j++) {
-                    double f = j / 14.0;
-                    glow(base.add(0, j * 2.4, 0), base.add(0, (j + 1) * 2.4, 0),
-                            .46 * (1 - f) + .08, color, (1 - f) * .54);
-                }
-                Vec3 star = base.add(0, 18 + sin(t * .038 + i) * .8, 0);
-                arc(star, X, Z, 1.35, t * .02 + i, TAU, .09, color, .72);
-                glow(star.add(0, -1.1, 0), star.add(0, 1.1, 0), .18, PEARL, .92);
-                glow(star.add(X.scale(-.85)), star.add(X.scale(.85)), .14, color, .86);
             }
         }
 

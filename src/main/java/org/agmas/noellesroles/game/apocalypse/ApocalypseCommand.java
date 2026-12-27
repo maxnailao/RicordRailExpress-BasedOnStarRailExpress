@@ -278,7 +278,11 @@ final class ApocalypseCommand {
         body.getComponent().isFakeBody = false;
         body.getComponent().setOwnerName(p.getScoreboardName(), false);
         body.moveTo(p.getX(), p.getY(), p.getZ(), p.getYRot(), 0);
-        if (ashen) body.addTag("seventh_seal_ash");
+        if (ashen) {
+            body.addTag("seventh_seal_ash");
+            body.getComponent().setDeathReason(SeventhSealManager.BETRAYED.toString(), false);
+            body.getComponent().setAshen(true);
+        }
         if (!level.addFreshEntity(body)) return fail(c.getSource(), "spawn");
         round(level).bodies = bodies(level);
         return ok(c, ashen ? "ashen" : "corpse");
