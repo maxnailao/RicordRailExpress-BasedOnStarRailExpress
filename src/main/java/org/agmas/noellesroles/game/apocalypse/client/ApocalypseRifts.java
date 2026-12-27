@@ -44,7 +44,7 @@ final class ApocalypseRifts {
 
     private record Piece(Vec3 start, Vec3 end, float progress, float widthSeed, Stitch stitch, Vec3 side) {}
     private record Rift(List<Piece> pieces, long start, int duration, int knight, boolean ambient, boolean preview,
-                        AABB bounds) {
+                        AABB bounds, double[] widths, Vec3[] joins) {
         float opening(float age, Piece piece) {
             // 逐段由内向外高速撕裂蔓延，形成震波裂地感
             return smooth((age - piece.progress * 11f) / 2.6f) * smooth((duration - age) / CLOSE);
@@ -337,7 +337,21 @@ final class ApocalypseRifts {
         if (!ambient && rifts.stream().filter(rift -> !rift.ambient).count() >= MAX_AWAKEN_RIFTS) {
             rifts.remove(rifts.stream().filter(rift -> !rift.ambient).findFirst().orElseThrow());
         }
-        rifts.add(new Rift(List.copyOf(pieces), level.getGameTime(), duration, knight, ambient, preview, bounds(pieces)));
+        // 裂隙路径固定，暗部和发光层共用宽度系数与接缝方向。开合和修复仍逐帧计算。
+        double[] widths = new double[pieces.size()];
+        Vec3[] joins = new Vec3[pieces.size()];
+        for (int i = 0; i < pieces.size(); i++) {
+            Piece piece = pieces.get(i);
+            double taper = Math.sin(Math.min(1.0, piece.progress) * Math.PI * .85 + .15);
+            widths[i] = (.16 + .038 * Math.sin(i * .86)) * piece.widthSeed * (.45 + .55 * taper);
+            if (i + 1 == pieces.size()) break;
+            Piece next = pieces.get(i + 1);
+            if (piece.end.distanceToSqr(next.start) > 1e-8) continue;
+            Vec3 bisector = piece.side.add(next.side).normalize();
+            joins[i] = bisector.scale(.5 / Math.max(1 / 1.6, bisector.dot(piece.side)));
+        }
+        rifts.add(new Rift(List.copyOf(pieces), level.getGameTime(), duration, knight, ambient, preview,
+                bounds(pieces), widths, joins));
         return true;
     }
 
@@ -388,20 +402,6 @@ final class ApocalypseRifts {
         return surface;
     }
 
-    private static double halfWidth(Piece piece, int index, float fade) {
-        double taper = Math.sin(Math.min(1.0, piece.progress) * Math.PI * .85 + .15);
-        return (.16 + .038 * Math.sin(index * .86)) * piece.widthSeed * (.45 + .55 * taper)
-                * fade * (1 - .65 * piece.stitch.amount);
-    }
-
-    private static Vec3 join(Rift rift, int index, Vec3 normal, double width, float age) {
-        Piece current = rift.pieces.get(index), next = rift.pieces.get(index + 1);
-        if (current.end.distanceToSqr(next.start) > 1e-8) return null;
-        Vec3 bisector = normal.add(next.side).normalize();
-        double shared = (width + halfWidth(next, index + 1, rift.opening(age, next))) * .5;
-        return bisector.scale(shared / Math.max(1 / 1.6, bisector.dot(normal)));
-    }
-
     static void render(ApocalypseWorldRenderer.Mesh mesh, Vec3 camera, Frustum frustum, long tick, float partial, boolean light) {
         if (!hasRifts() || !visible()) return;
         boolean fast = net.exmo.sre.loading.CinemaUiBridge.fast();
@@ -428,13 +428,27 @@ final class ApocalypseRifts {
                 if (fade <= .001f) continue;
                 float repair = piece.stitch.amount;
                 Palette colors = mend(base, repair);
-                Vec3 a = piece.start.subtract(camera), b = piece.end.subtract(camera);
-                double distanceSqr = a.lengthSqr();
+                double distanceSqr = piece.start.distanceToSqr(camera);
                 if (distanceSqr > 48 * 48) continue;
                 boolean detailed = distanceSqr < detailRange * detailRange;
+                Vec3 a = piece.start.subtract(camera);
+                // 远处只合并已展开、同高同向的相邻采样段，保留地形断点和逐段接触检测。
+                if (distanceSqr > 36 && age >= 18 && repair == 0 && rift.joins[i] != null) {
+                    Piece next = rift.pieces.get(i + 1);
+                    if (next.stitch.amount == 0 && piece.start.y == piece.end.y && piece.end.y == next.end.y
+                            && piece.side.dot(next.side) > .99999 && piece.widthSeed == next.widthSeed) {
+                        piece = next;
+                        i++;
+                    }
+                }
+                Vec3 b = piece.end.subtract(camera);
                 Vec3 side = piece.side;
-                double width = halfWidth(piece, i, fade);
-                if (i + 1 < rift.pieces.size()) joint = join(rift, i, side, width, age);
+                double width = rift.widths[i] * fade * (1 - .65 * repair);
+                if (rift.joins[i] != null) {
+                    Piece next = rift.pieces.get(i + 1);
+                    double nextWidth = rift.widths[i + 1] * rift.opening(age, next) * (1 - .65 * next.stitch.amount);
+                    joint = rift.joins[i].scale(width + nextWidth);
+                }
                 Vec3 startEdge = previousEdge == null ? side.scale(width) : previousEdge;
                 Vec3 endEdge = joint == null ? side.scale(width) : joint;
 
@@ -463,8 +477,7 @@ final class ApocalypseRifts {
                 }
 
                 // 发光层：内芯熔流 + 双侧翻卷热浪光幕 + 血潮 2.2 格间歇泉 + 跃动电弧 + 悬浮碎岩灼边
-                float pulse = (float) (.56 + .44 * Math.sin(age * (tide ? .52 : .22) - i * .30));
-                if (tide) pulse = 1f;
+                float pulse = tide ? 1f : (float) (.56 + .44 * Math.sin(age * .22 - i * .30));
                 if (horn == 4 && repair == 0) pulse = .5f + .5f * Mth.sin(age * 1.4f + i);
                 if (repair > 0) pulse = .35f;
                 // 开裂前锋瞬时爆闪
@@ -473,6 +486,8 @@ final class ApocalypseRifts {
                 double seamScale = tide ? 1.25 : .74;
                 double curtainH = (1 - .88 * repair) * (tide ? 2.2 : (.38 + .42 * pulse + .55 * frontFlash)) * piece.widthSeed * fade;
                 float strength = fade * (1 - .7f * repair);
+                double rollStart = detailed ? .65 + .42 * Math.sin(age * .13 - i * .34) : 0;
+                double rollEnd = detailed ? .65 + .42 * Math.sin(age * .13 - (i + 1) * .34) : 0;
                 for (int sign = -1; sign <= 1; sign += 2) {
                     Vec3 lip = startEdge.scale(1.28 * sign), lipEnd = endEdge.scale(1.28 * sign);
                     Vec3 footA = a.add(lip).add(0, .036, 0), footB = b.add(lipEnd).add(0, .036, 0);
@@ -483,9 +498,9 @@ final class ApocalypseRifts {
                         mesh.quad(footA, footB, footB.add(lipEnd.scale(.32)).add(0, curtainH, 0), footA.add(rise), colors.flare, colors.tip, .36f * strength, 0);
                         continue;
                     }
-                    Vec3 roll = lip.scale(.65 + .42 * Math.sin(age * .13 - i * .34));
+                    Vec3 roll = lip.scale(rollStart);
                     Vec3 midA = footA.add(roll).add(0, curtainH * .34, 0);
-                    Vec3 midB = footB.add(lipEnd.scale(.65 + .42 * Math.sin(age * .13 - (i + 1) * .34))).add(0, curtainH * .34, 0);
+                    Vec3 midB = footB.add(lipEnd.scale(rollEnd)).add(0, curtainH * .34, 0);
                     Vec3 crest = lip.scale(-.45).add(0, curtainH, 0);
                     float glow = (.14f + .14f * pulse) * strength;
                     mesh.quad(footA, footB, midB, midA, colors.tip, colors.flare, .42f * strength, glow);
