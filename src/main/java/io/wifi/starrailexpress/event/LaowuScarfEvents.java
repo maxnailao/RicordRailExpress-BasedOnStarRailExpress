@@ -11,6 +11,7 @@ import net.fabricmc.fabric.api.networking.v1.ServerPlayConnectionEvents;
 import net.fabricmc.fabric.api.networking.v1.ServerPlayNetworking;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.network.protocol.game.ClientboundSoundEntityPacket;
+import net.minecraft.network.protocol.game.ClientboundSoundPacket;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.sounds.SoundEvent;
@@ -31,8 +32,8 @@ import java.util.concurrent.ConcurrentHashMap;
  * <ul>
  *     <li>原版受击（受到原版伤害，不含游戏内击杀/破盾；内置 5 秒冷却）：随机播放持续跟随佩戴者的
  *         「哈气1 / 哈气2」，并同步触发围巾橘猫哈气动画；</li>
- *     <li>游戏内死亡（{@link OnPlayerDeathWithKiller#FINAL_EVENT}，不含原版死亡）：仅向佩戴者本人私密播放跟随自身的「老吴」；</li>
- *     <li>游戏内击杀（{@link OnPlayerDeathWithKiller#FINAL_EVENT}，不含原版击杀）：仅向被击杀者本人私密播放跟随自身的「老吴」。</li>
+ *     <li>游戏内死亡（{@link OnPlayerDeathWithKiller#FINAL_EVENT}，不含原版死亡）：向佩戴者本人与附近旁观者播放「老吴」（活着的玩家听不到）；</li>
+ *     <li>游戏内击杀（{@link OnPlayerDeathWithKiller#FINAL_EVENT}，不含原版击杀）：向被击杀者本人与附近旁观者播放「老吴」（活着的玩家听不到）。</li>
  * </ul>
  */
 public final class LaowuScarfEvents {
@@ -110,15 +111,49 @@ public final class LaowuScarfEvents {
             return;
         }
 
-        // 仅向 serverVictim 单独发实体绑定音效包：其他玩家完全听不到，且音效跟随收听者移动
-        serverVictim.connection.send(new ClientboundSoundEntityPacket(
-                BuiltInRegistries.SOUND_EVENT.wrapAsHolder(TMMSounds.HAT_LAOWU_SCARF_HURT),
+        long seed = serverVictim.getRandom().nextLong();
+        var soundHolder = BuiltInRegistries.SOUND_EVENT.wrapAsHolder(TMMSounds.HAT_LAOWU_SCARF_HURT);
+        ClientboundSoundEntityPacket entityPacket = new ClientboundSoundEntityPacket(
+                soundHolder,
                 SoundSource.PLAYERS,
                 serverVictim,
                 1.0F,
                 1.0F,
-                serverVictim.getRandom().nextLong()
-        ));
+                seed
+        );
+        // 1. 发给目标本人（佩戴者死亡时为佩戴者；佩戴者击杀他人时为被击杀者），跟随其移动
+        serverVictim.connection.send(entityPacket);
+
+        // 2. 发给附近范围内的旁观者（活着的玩家完全听不到）
+        double range = TMMSounds.HAT_LAOWU_SCARF_HURT.getRange(1.0F);
+        double rangeSq = range * range;
+        Set<ServerPlayer> tracking = new HashSet<>(PlayerLookup.tracking(serverVictim));
+        ClientboundSoundPacket posPacket = null;
+        for (ServerPlayer other : serverVictim.serverLevel().players()) {
+            if (other == serverVictim || !other.isSpectator()) {
+                continue;
+            }
+            if (other.distanceToSqr(serverVictim) > rangeSq) {
+                continue;
+            }
+            if (tracking.contains(other)) {
+                other.connection.send(entityPacket);
+            } else {
+                if (posPacket == null) {
+                    posPacket = new ClientboundSoundPacket(
+                            soundHolder,
+                            SoundSource.PLAYERS,
+                            serverVictim.getX(),
+                            serverVictim.getY(),
+                            serverVictim.getZ(),
+                            1.0F,
+                            1.0F,
+                            seed
+                    );
+                }
+                other.connection.send(posPacket);
+            }
+        }
     }
 
     public static boolean isWearingLaowuScarf(Player player) {
