@@ -101,10 +101,12 @@ public class NiyajingshiPlayerComponent implements RoleComponent, ServerTickingC
                 && gameWorld.gameStatus == SREGameWorldComponent.GameStatus.ACTIVE
                 && gameWorld.isRole(player, ModRoles.NIYAJINGSHIBUSHIXIALE);
 
-        // 失明视野状态机：死亡（旁观）、游戏结束自动关闭；复活后自动恢复
-        boolean shouldBlind = isBlindRoleInGame && GameUtils.isPlayerAliveAndSurvival(sp);
-        if (BlindnessCompat.isBlind(player) != shouldBlind) {
-            BlindnessCompat.setBlind(player, shouldBlind);
+        // 失明视野状态机：未安装 blindness 模组时跳过（盲人视线不生效，其余被动正常）
+        if (BlindnessCompat.isLoaded()) {
+            boolean shouldBlind = isBlindRoleInGame && GameUtils.isPlayerAliveAndSurvival(sp);
+            if (BlindnessCompat.isBlind(player) != shouldBlind) {
+                BlindnessCompat.setBlind(player, shouldBlind);
+            }
         }
 
         if (!isBlindRoleInGame) return;

@@ -11,6 +11,7 @@ import java.util.Set;
 public class NRMixinPlugin implements IMixinConfigPlugin {
     private static final boolean IS_LAMBDYNLIGHTS_LOADED = FabricLoader.getInstance().isModLoaded("lambdynlights");
     private static final boolean IS_PRESENCE_FOOTSTEPS_LOADED = FabricLoader.getInstance().isModLoaded("presencefootsteps");
+    private static final boolean IS_BLINDNESS_LOADED = FabricLoader.getInstance().isModLoaded("blindness");
 
     public void onLoad(String mixinPackage) {
         System.out.println("Noelle's Roles: Mixin Plugin Loaded");
@@ -27,6 +28,9 @@ public class NRMixinPlugin implements IMixinConfigPlugin {
             return false;
         }
         if (mixinClassName.endsWith("PresenceFootstepsSoundBlockMixin") && !IS_PRESENCE_FOOTSTEPS_LOADED) {
+            return false;
+        }
+        if (mixinClassName.endsWith("TaskPointMaskCaptureMixin") && !IS_BLINDNESS_LOADED) {
             return false;
         }
         return true;
