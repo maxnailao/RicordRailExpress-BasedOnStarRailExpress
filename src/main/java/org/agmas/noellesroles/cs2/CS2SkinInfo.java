@@ -172,6 +172,7 @@ public final class CS2SkinInfo {
         register("hat/hat_ricord_huangguan", "皇冠", "瑞科德饰品：镶嵌宝石的皇冠，比王冠更沉一些");
         register("hat/hat_ricord_yuhuang", "玉皇大帝头冠", "瑞科德饰品：珠帘垂落的帝王头冠，戴上便是天庭之主");
         register("hat/hat_ricord_elaina_witch", "伊雷娜的魔女帽", "瑞科德饰品：灰之魔女伊雷娜同款宽檐紫罗兰魔女帽，点缀樱花粉双层缎带与金色星环挂饰");
+        register("hat/hat_ricord_laowu_scarf", "老吴围巾", "受到原版伤害时会哈气，造成击杀时会向击杀者老吴，自己死亡时也会向自己老吴。作者：奶酪");
         // 特殊玩偶帽
         registerHat("justacheese", "cheese");
         registerHat("spbgcp", "spbgcp");

@@ -81,6 +81,24 @@ public class HatFeatureRenderer extends RenderLayer<AbstractClientPlayer, Player
                     hat, player.getName().getString());
         }
 
+        if (io.wifi.starrailexpress.event.LaowuScarfEvents.HAT_SKIN.equals(hat)) {
+            float phaseSeed = (player.getUUID().hashCode() & 0xFFFF) * 0.001f;
+            float hissProgress = LaowuScarfAnimClient.getHissProgress(player.getId());
+            LaowuScarfModel.renderAnimated(
+                    poseStack,
+                    bufferSource.getBuffer(net.minecraft.client.renderer.RenderType.entityCutoutNoCull(LaowuScarfModel.TEXTURE)),
+                    light,
+                    net.minecraft.client.renderer.texture.OverlayTexture.NO_OVERLAY,
+                    this.getParentModel(),
+                    limbSwing,
+                    limbSwingAmount,
+                    ageInTicks,
+                    phaseSeed,
+                    hissProgress
+            );
+            return;
+        }
+
         poseStack.pushPose();
         this.getParentModel().getHead().translateAndRotate(poseStack);
         HatSkinRenderer.renderOnHead(hat, poseStack, bufferSource, light);

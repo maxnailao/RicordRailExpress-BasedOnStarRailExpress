@@ -1,0 +1,26 @@
+{
+  "hat.laowu_scarf.hiss1": {
+    "sounds": [
+      {
+        "name": "starrailexpress:hat/laowu_hiss_1",
+        "stream": false
+      }
+    ]
+  },
+  "hat.laowu_scarf.hiss2": {
+    "sounds": [
+      {
+        "name": "starrailexpress:hat/laowu_hiss_2",
+        "stream": false
+      }
+    ]
+  },
+  "hat.laowu_scarf.hurt": {
+    "sounds": [
+      {
+        "name": "starrailexpress:hat/laowu_hurt",
+        "stream": false
+      }
+    ]
+  }
+}
