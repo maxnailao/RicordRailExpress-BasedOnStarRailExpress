@@ -1,5 +1,6 @@
 package org.agmas.noellesroles.client;
 
+import io.wifi.starrailexpress.client.KnifeReleaseHandler;
 import io.wifi.starrailexpress.api.data.RoleData;
 import org.agmas.noellesroles.role_data.neutral.MonokumaRoleData;
 import com.google.common.collect.Maps;
@@ -242,6 +243,7 @@ public class NoellesrolesClient implements ClientModInitializer {
         org.agmas.noellesroles.client.transition.LooseEndCinematicClient.register();
         org.agmas.noellesroles.client.roulette.RouletteClient.register();
         RouletteDevilClient.register();
+        io.wifi.starrailexpress.content.item.KnifeItem.releaseHandler = KnifeReleaseHandler::release;
         org.agmas.noellesroles.game.roles.neutral.chara.client.CharaHud.register();
         IdentityScannerClient.register();
         net.fabricmc.fabric.api.client.networking.v1.ClientPlayConnectionEvents.DISCONNECT.register((handler, client) ->

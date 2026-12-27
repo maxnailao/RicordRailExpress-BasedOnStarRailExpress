@@ -46,6 +46,8 @@ public final class TrashCanProtection {
         if (stack == null || stack.isEmpty()) {
             return null;
         }
+        if (org.agmas.noellesroles.game.roles.neutral.chara.CharaItems.bound(stack))
+            return Component.translatable("message.noellesroles.chara.bound");
         if (isWeapon(stack)) {
             return Component.literal("§c这件武器不能扔进垃圾桶");
         }

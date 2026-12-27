@@ -15,6 +15,8 @@
 
 package org.agmas.noellesroles.content.item;
 
+import org.agmas.noellesroles.game.roles.neutral.chara.CharaMeta;
+import net.minecraft.server.level.ServerPlayer;
 import io.wifi.starrailexpress.content.item.api.SREItemProperties.HeldLikeBat;
 import io.wifi.starrailexpress.content.item.api.SREItemProperties.TrainWeapon;
 import io.wifi.starrailexpress.game.GameUtils;
@@ -101,8 +103,7 @@ public class ShortShotgunItem extends Item implements HeldLikeBat, TrainWeapon {
         }
 
         // 检查玩家状态：旁观者或已死亡时不发射，防止蓄力期间死亡仍能开枪
-        Player player = (Player) user;
-        if (player.isSpectator() || !player.isAlive()) {
+        if (!(user instanceof ServerPlayer player) || CharaMeta.fireBlocked(player) || player.isSpectator() || !player.isAlive()) {
             return;
         }
 
@@ -145,7 +146,7 @@ public class ShortShotgunItem extends Item implements HeldLikeBat, TrainWeapon {
             InteractionHand usedHand = player.getUsedItemHand();
             stack.hurtAndBreak(1, player,
                     usedHand == InteractionHand.MAIN_HAND ? EquipmentSlot.MAINHAND : EquipmentSlot.OFFHAND);
-            player.getCooldowns().addCooldown(ModItems.SHORT_SHOTGUN, 30 * 20);
+            player.getCooldowns().addCooldown(ModItems.SHORT_SHOTGUN, CharaMeta.gunCooldown(player, 30 * 20));
         }
     }
 

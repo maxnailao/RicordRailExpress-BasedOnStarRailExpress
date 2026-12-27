@@ -44,7 +44,7 @@ final class CharaWorldSlashRenderer {
     private static void render(WorldRenderContext context) {
         if (blades.isEmpty() || context.matrixStack() == null) return;
         long now = Util.getMillis();
-        blades.removeIf(blade -> now - blade.started >= (blade.line.burst() ? 350 : 650));
+        blades.removeIf(blade -> now - blade.started >= (blade.line.burst() ? 350 : 850));
         if (blades.isEmpty()) return;
         var output = Tesselator.getInstance().begin(VertexFormat.Mode.QUADS, DefaultVertexFormat.POSITION_COLOR);
         emit(context, output, now);
@@ -52,7 +52,7 @@ final class CharaWorldSlashRenderer {
         RenderSystem.defaultBlendFunc();
         RenderSystem.disableCull();
         RenderSystem.depthMask(false);
-        RenderSystem.disableDepthTest();
+        RenderSystem.enableDepthTest();
         try {
             RenderSystem.setShader(GameRenderer::getPositionColorShader);
             BufferUploader.drawWithShader(output.buildOrThrow());

@@ -21,7 +21,39 @@ public final class CharaPackets {
         @Override public Type<State> type() { return ID; }
     }
 
-    public enum Scene { FALL, SLASH, REFUSE, PEACE, CUT, MERCY, BLOCK, LOAD, MISS, ERASE, END_JUDGE, CLEAR, CONTRACT, PACIFIST_SOULLESS, CRASH }
+    public enum Scene { FALL, REFUSE, PEACE, CUT, LOAD, ERASE, END_JUDGE, CLEAR, CONTRACT, PACIFIST_SOULLESS }
+    public enum FxType { KNIFE_HIT, KNIFE_CRIT, BLOCK, MISS, REFUSE_3D, BOND, PULSE }
+    public enum Choice { CHECK, PROTECT, CALM, DRAW, CANCEL }
+
+    public record Action(Choice choice) implements CustomPacketPayload {
+        public static final Type<Action> ID = new Type<>(Noellesroles.id("chara_action"));
+        static final StreamCodec<FriendlyByteBuf, Action> CODEC = StreamCodec.of(
+                (buf, packet) -> buf.writeEnum(packet.choice), buf -> new Action(buf.readEnum(Choice.class)));
+        @Override public Type<Action> type() { return ID; }
+    }
+
+    public record WorldFx(FxType effect, Vec3 pos) implements CustomPacketPayload {
+        public static final Type<WorldFx> ID = new Type<>(Noellesroles.id("chara_world_fx"));
+        static final StreamCodec<FriendlyByteBuf, WorldFx> CODEC = StreamCodec.of(
+                (buf, packet) -> buf.writeEnum(packet.effect).writeVec3(packet.pos),
+                buf -> new WorldFx(buf.readEnum(FxType.class), buf.readVec3()));
+        @Override public Type<WorldFx> type() { return ID; }
+    }
+
+    static void fx(ServerPlayer source, FxType type, Vec3 pos) {
+        var packet = new WorldFx(type, pos);
+        CharaRole.each(source.serverLevel(), viewer -> {
+            if (viewer.position().distanceToSqr(pos) <= 576) ServerPlayNetworking.send(viewer, packet);
+        });
+    }
+
+    static void say(ServerPlayer player, String key, Object... args) {
+        var tag = new CompoundTag();
+        tag.putString("dialogue", key);
+        tag.putInt("argc", args.length);
+        for (int index = 0; index < args.length; index++) tag.putString("arg" + index, args[index].toString());
+        ServerPlayNetworking.send(player, new State(tag));
+    }
 
     public record Effect(Scene scene) implements CustomPacketPayload {
         public static final Type<Effect> ID = new Type<>(Noellesroles.id("chara_effect"));
@@ -30,20 +62,21 @@ public final class CharaPackets {
         @Override public Type<Effect> type() { return ID; }
     }
 
-    public record Slash(Vec3 start, Vec3 end, Vec3 offset, long impact, boolean burst) implements CustomPacketPayload {
+    public record Slash(Vec3 start, Vec3 end, Vec3 secondStart, Vec3 secondEnd, long impact, boolean burst) implements CustomPacketPayload {
         public static final Type<Slash> ID = new Type<>(Noellesroles.id("chara_slash"));
         static final StreamCodec<FriendlyByteBuf, Slash> CODEC = StreamCodec.of((buf, packet) -> {
             buf.writeVec3(packet.start);
             buf.writeVec3(packet.end);
-            buf.writeVec3(packet.offset);
+            buf.writeVec3(packet.secondStart);
+            buf.writeVec3(packet.secondEnd);
             buf.writeLong(packet.impact);
             buf.writeBoolean(packet.burst);
-        }, buf -> new Slash(buf.readVec3(), buf.readVec3(), buf.readVec3(), buf.readLong(), buf.readBoolean()));
+        }, buf -> new Slash(buf.readVec3(), buf.readVec3(), buf.readVec3(), buf.readVec3(), buf.readLong(), buf.readBoolean()));
         @Override public Type<Slash> type() { return ID; }
 
-        public int count() { return offset.lengthSqr() > 0 ? 2 : 1; }
-        public Vec3 from(int index) { return index == 0 ? start.add(offset) : start.subtract(offset); }
-        public Vec3 to(int index) { return index == 0 ? end.subtract(offset) : end.add(offset); }
+        public int count() { return !secondStart.equals(secondEnd) ? 2 : 1; }
+        public Vec3 from(int index) { return index == 0 ? start : secondStart; }
+        public Vec3 to(int index) { return index == 0 ? end : secondEnd; }
     }
 
     public record Hold(int entity) implements CustomPacketPayload {
@@ -81,6 +114,13 @@ public final class CharaPackets {
         PayloadTypeRegistry.playC2S().register(SoulRequest.ID, SoulRequest.CODEC);
         ServerPlayNetworking.registerGlobalReceiver(SoulRequest.ID, (msg, ctx) ->
                 CharaArchiveSavedData.get(ctx.player().serverLevel()).request(ctx.player(), msg.action));
+        PayloadTypeRegistry.playS2C().register(WorldFx.ID, WorldFx.CODEC);
+        PayloadTypeRegistry.playC2S().register(Action.ID, Action.CODEC);
+        ServerPlayNetworking.registerGlobalReceiver(Action.ID, (msg, ctx) -> {
+            var player = ctx.player();
+            var data = CharaRole.data(player);
+            if (data != null && data.level == 1 && CharaRole.active(player)) data.choose(player, msg.choice);
+        });
         PayloadTypeRegistry.playS2C().register(Slash.ID, Slash.CODEC);
         PayloadTypeRegistry.playS2C().register(State.ID, State.CODEC);
         PayloadTypeRegistry.playS2C().register(Effect.ID, Effect.CODEC);

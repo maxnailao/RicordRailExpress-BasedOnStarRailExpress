@@ -21,7 +21,9 @@
 | `/sre:chara status [player]` | 自查不限，查他人 2 | 查看形态、LV、存档星、抹除与被抹除次数、击杀 Chara、宿敌、无魂状态及时间戳（毫秒，0 为无记录） |
 | `/sre:chara set_lv <player> <1..20>` | 2 | 调整局内存活 Chara 的等级，补发阶梯道具。19 启动审判，20 触发真实独赢 |
 | `/sre:chara trigger judgement`、`/sre:chara trigger erase` | 2 | 对当前世界首位存活 Chara 执行上述 19 或 20 级效果 |
-| `/sre:chara preview block\|mercy\|miss\|refuse\|slash\|load\|contract\|crash\|pacifist_soulless` | 2 | 分别预览弹反、碎裂 MERCY、审判闪避、2.55 秒拒绝死亡、真刀处决、0.7 秒读档、契约、3 秒假断开和无魂真和平。预览签约不写档，假断开仅完整档显示 |
+| `/sre:chara preview block\|mercy\|miss\|refuse\|slash\|load\|contract\|dialogue\|pacifist_soulless` | 2 | 预览弹反、金心重组、审判闪避、1.55 秒拒绝死亡、暴击、读档、契约、随机可回怼对话或无魂真和平；预览不签约 |
+| `/sre:chara set_hope <player> <1..3>` | 2 | 调整存活 Frisk 的希望阶段，III 直接解锁 SAVE |
+| `/sre:chara pacify <player>` | 2 | 本局立即感化存活杀手，会实际影响对局胜负 |
 | `/sre:chara reset_soul [player]` | 自助不限，指定目标 2 | 净化灵魂并删除本地契约文件，保留战绩 |
 | `/sre:chara set_soul <player> <true\|false>` | 2 | 设为无魂并生成契约文件，或净化并删除文件 |
 

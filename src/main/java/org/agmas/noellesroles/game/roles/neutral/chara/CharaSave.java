@@ -51,8 +51,10 @@ final class CharaSave {
             long now = p.level().getGameTime();
             if (d == null || !GameUtils.isPlayerAliveAndSurvival(p) || d.rescueAt > now || !valid(p, d) || CharaRole.blocked(p)) return true;
             if (!restore(p, d)) return true;
-            d.rescueAt = now + 1200;
-            d.safeUntil = now + 51;
+            d.rescueAt = now + 1800;
+            SREAbilityPlayerComponent.KEY.get(p).setCooldown(600);
+            CharaPackets.fx(p, CharaPackets.FxType.REFUSE_3D, d.star.position().add(0, 1, 0));
+            d.safeUntil = now + 31;
             d.clearStar();
             CharaPackets.play(p, CharaPackets.Scene.REFUSE);
             return false;
@@ -60,13 +62,14 @@ final class CharaSave {
     }
 
     private static boolean valid(ServerPlayer p, CharaRoleData d) {
-        return d.star != null && !d.star.isRemoved() && d.star.level() == p.level() && d.snapshot != null;
+        return d.star != null && d.star.tickCount >= 20 && !d.star.isRemoved() && d.star.level() == p.level() && d.snapshot != null;
     }
 
     static boolean use(ServerPlayer p, boolean reset) {
         var d = CharaRole.data(p);
         var ability = SREAbilityPlayerComponent.KEY.get(p);
         if (d == null || !CharaRole.active(p) || ability.hasCooldown()) return false;
+        if (d.star != null && d.star.tickCount < 20) return false;
         if (d.level == 1 && (valid(p, d) || d.peaceSaved)) {
             CharaRole.tell(p, valid(p, d) ? "passive" : "peace_spent");
             return false;
@@ -76,7 +79,7 @@ final class CharaSave {
                 CharaRole.tell(p, "unavailable");
                 return false;
             }
-            ability.setCooldown(800);
+            ability.setCooldown(1100);
             CharaPackets.play(p, CharaPackets.Scene.LOAD);
             CharaRole.tell(p, "loaded");
             d.publish();
@@ -96,15 +99,26 @@ final class CharaSave {
             d.star = star;
             d.snapshot = snapshot;
             d.publish();
-            CharaRole.soundWorld(p, CharaSounds.SAVE);
-            CharaRole.tell(p, "saved");
-            if (d.level == 1) p.sendSystemMessage(net.minecraft.network.chat.Component.translatable("message.noellesroles.chara.passive"));
+            p.serverLevel().playSound(null, p.getX(), p.getY(), p.getZ(), CharaSounds.SAVE,
+                    net.minecraft.sounds.SoundSource.PLAYERS, 1F, 1F);
+            inspect(p);
             return true;
         } catch (RuntimeException | LinkageError e) {
             Noellesroles.LOGGER.warn("Chara SAVE {}", p.getUUID(), e);
             return false;
         } finally {
             d.capturing = false;
+        }
+    }
+
+    static void inspect(ServerPlayer owner) {
+        if (CharaRole.human(owner)) CharaPackets.say(owner, "passive");
+        else {
+            var count = new java.util.concurrent.atomic.AtomicInteger();
+            CharaRole.each(owner.serverLevel(), other -> {
+                if (other != owner && GameUtils.isPlayerAliveAndSurvival(other)) count.incrementAndGet();
+            });
+            CharaPackets.say(owner, "remaining", count.get());
         }
     }
 
@@ -118,7 +132,8 @@ final class CharaSave {
             if (remaining > 0) p.getCooldowns().addCooldown(CharaItems.KNIFE, remaining);
             if (d.slashCooldown > 0) p.getCooldowns().addCooldown(CharaItems.CUT, d.slashCooldown);
             if (d.actAt > p.level().getGameTime()) p.getCooldowns().addCooldown(CharaItems.ACT, (int) (d.actAt - p.level().getGameTime()));
-            CharaRole.soundWorld(p, CharaSounds.LOAD);
+            if (d.mercyAt > p.level().getGameTime()) p.getCooldowns().addCooldown(CharaItems.MERCY, (int) (d.mercyAt - p.level().getGameTime()));
+            d.equip();
             return true;
         } catch (RuntimeException | LinkageError e) {
             Noellesroles.LOGGER.warn("Chara LOAD {}", p.getUUID(), e);

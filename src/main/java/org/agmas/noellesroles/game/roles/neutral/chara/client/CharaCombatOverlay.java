@@ -22,12 +22,12 @@ final class CharaCombatOverlay {
 
     static void start(Scene next) {
         if (next != null && (scene == Scene.ERASE && age() < 5000
-                || scene == Scene.REFUSE && age() < 2550 && next != Scene.ERASE)) return;
+                || scene == Scene.REFUSE && age() < 1550 && next != Scene.ERASE)) return;
         scene = next;
         started = Util.getMillis();
         cue = 0;
         if (next == Scene.REFUSE) CharaClientArchive.sound(CharaSounds.HEART_CRACK);
-        if (next == Scene.LOAD) CharaClientArchive.sound(CharaSounds.TIME_TEAR);
+        if (next == Scene.LOAD) CharaClientArchive.sound(CharaSounds.LOAD);
     }
 
     private static int age() { return (int) (Util.getMillis() - started); }
@@ -37,8 +37,7 @@ final class CharaCombatOverlay {
         int elapsed = age();
         return switch (scene) {
             case ERASE -> impulse(elapsed - 700, 650);
-            case REFUSE -> impulse(elapsed - 1650, 320);
-            case BLOCK, MISS, SLASH -> impulse(elapsed, 240);
+            case REFUSE -> impulse(elapsed - 1000, 220);
             default -> 0;
         };
     }
@@ -51,16 +50,15 @@ final class CharaCombatOverlay {
         if (scene == null) return;
         int elapsed = age();
         if (scene == Scene.REFUSE) {
-            if (cue == 0 && elapsed >= 900) { cue++; CharaClientArchive.sound(CharaSounds.REVIVE_CHARGE); }
-            if (cue == 1 && elapsed >= 1650) { cue++; CharaClientArchive.sound(CharaSounds.REVIVE_BURST); }
-            if (cue == 2 && elapsed >= 2200) { cue++; CharaClientArchive.sound(CharaSounds.TIME_TEAR); }
+            if (cue == 0 && elapsed >= 545) { cue++; CharaClientArchive.sound(CharaSounds.REVIVE_CHARGE); }
+            else if (cue == 1 && elapsed >= 1000) { cue++; CharaClientArchive.sound(CharaSounds.REVIVE_BURST); }
+            else if (cue == 2 && elapsed >= 1340) { cue++; CharaClientArchive.sound(CharaSounds.TIME_TEAR); }
         }
         if (elapsed >= switch (scene) {
             case ERASE -> 5000;
-            case REFUSE -> 2550;
+            case REFUSE -> 1550;
             case PEACE -> 3400;
             case LOAD -> 700;
-            case BLOCK, MISS -> 850;
             default -> 1200;
         }) scene = null;
     }
@@ -69,7 +67,7 @@ final class CharaCombatOverlay {
         if (scene == null) return;
         int elapsed = age(), centerX = graphics.guiWidth() / 2, centerY = graphics.guiHeight() / 2;
         if (!CharaClientConfig.enabled()) {
-            if (scene == Scene.BLOCK || scene == Scene.MISS || scene == Scene.ERASE)
+            if (scene == Scene.ERASE)
                 graphics.drawCenteredString(font, scene.name(), centerX, centerY + 22, 0xFFFF2838);
             else if (scene == Scene.REFUSE || scene == Scene.PEACE || scene == Scene.FALL)
                 graphics.drawCenteredString(font, CharaClientArchive.text(scene.name().toLowerCase(java.util.Locale.ROOT)),
@@ -81,9 +79,6 @@ final class CharaCombatOverlay {
         switch (scene) {
             case REFUSE -> refuse(graphics, font, elapsed, centerX, centerY);
             case LOAD -> impact(graphics, centerX, centerY, elapsed / 700F);
-            case SLASH -> execute(graphics, elapsed, centerX, centerY);
-            case MISS, BLOCK -> defend(graphics, elapsed, centerX, centerY);
-            case MERCY, CUT -> mercy(graphics, elapsed, centerX, centerY);
             case ERASE -> erase(graphics, elapsed);
             case FALL, PEACE -> {
                 boolean peace = scene == Scene.PEACE;
@@ -103,7 +98,8 @@ final class CharaCombatOverlay {
     }
 
     private static void refuse(GuiGraphics graphics, Font font, int elapsed, int centerX, int centerY) {
-        int darkness = (int) (255 * Math.clamp((2550 - elapsed) / 350F, 0, 1));
+        elapsed = elapsed * 255 / 155;
+        int darkness = (int) (0xB8 * Math.clamp((2550 - elapsed) / 350F, 0, 1));
         graphics.fill(0, 0, graphics.guiWidth(), graphics.guiHeight(), darkness << 24);
         if (elapsed < 300) {
             float jitter = CharaClientConfig.full() ? (float) Math.sin(elapsed * .16) * 4 : 0;
@@ -146,48 +142,6 @@ final class CharaCombatOverlay {
         graphics.pose().mulPose(Axis.ZP.rotation((float) angle));
         HEART_SHARDS.draw(graphics, index, 0, 0, 1.6F);
         graphics.pose().popPose();
-    }
-
-    private static void execute(GuiGraphics graphics, int elapsed, int centerX, int centerY) {
-        if (elapsed < 330) SLICE.draw(graphics, elapsed / 55, centerX, centerY, 1.6F);
-        if (elapsed < 130) return;
-        float time = (elapsed - 130) / 1000F;
-        if (time < .18) HEART_BREAK.draw(graphics, 0, centerX, centerY + 14, 1.7F);
-        else for (int index = 0; index < 4; index++) {
-            float flight = time - .18F;
-            shard(graphics, index, centerX + (index - 1.5) * flight * 122,
-                    centerY + 14 + 420 * flight * flight - (index % 2 == 0 ? 230 : 145) * flight, flight * 16 + index);
-        }
-        graphics.setColor(1, .035F, .08F, Math.clamp((1200 - elapsed) / 230F, 0, 1));
-        float scale = Math.min(.88F, graphics.guiWidth() / 340F);
-        for (int index = 0; index < 9; index++) {
-            float phase = Math.max(0, time - index * .018F);
-            float jump = (float) (Math.abs(Math.sin(phase * 13)) * Math.exp(-phase * 4) * 37);
-            DMG_NUM.draw(graphics, 9, centerX + (index - 4) * 32 * scale, centerY - 25 - jump, scale);
-        }
-    }
-
-    private static void defend(GuiGraphics graphics, int elapsed, int centerX, int centerY) {
-        flash(graphics, impulse(elapsed - 55, 130) + (elapsed < 55 ? 1 : 0));
-        float time = Math.max(0, elapsed - 65) / 1000F;
-        float scale = 1 + (float) (Math.sin(time * 28) * Math.exp(-time * 8) * .45);
-        graphics.setColor(1, 1, 1, Math.clamp((850 - elapsed) / 210F, 0, 1));
-        if (scene == Scene.BLOCK) {
-            if (elapsed < 360) CharaEffects.slash(graphics, elapsed / 360F);
-            BLOCK.draw(graphics, 0, centerX, centerY, scale);
-        } else {
-            HEART_BLUE.draw(graphics, 0, centerX - 89, centerY, 1.35F);
-            SANS_BLUEEYE.draw(graphics, elapsed / 75 % 2, centerX + 84, centerY - 23, 1.45F);
-            DMG_MISS.draw(graphics, 0, centerX, centerY, scale);
-        }
-    }
-
-    private static void mercy(GuiGraphics graphics, int elapsed, int centerX, int centerY) {
-        int frame = Math.clamp((elapsed - 340) / 65, 0, 10);
-        float fall = Math.max(0, elapsed - 540) / 660F;
-        graphics.setColor(1, 1, 1, 1 - Math.min(1, fall));
-        (elapsed < 340 ? BTN_MERCY : BTN_MERCY_SHATTER).draw(graphics, frame, centerX, centerY + fall * fall * 80, 1.25F);
-        if (elapsed >= 150 && elapsed < 450) CharaEffects.slash(graphics, (elapsed - 150) / 300F);
     }
 
     private static void erase(GuiGraphics graphics, int elapsed) {

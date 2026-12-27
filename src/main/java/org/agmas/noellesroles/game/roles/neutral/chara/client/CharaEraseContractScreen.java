@@ -103,7 +103,7 @@ public final class CharaEraseContractScreen extends Screen {
         int count = (int) Math.min(line.length(), elapsed / 48);
         if (count > typed) {
             typed = count;
-            if (!Character.isWhitespace(line.charAt(count - 1))) sound(TXT_CHARA);
+            CharaDialogueOverlay.voice(line.charAt(count - 1), TXT_CHARA);
         }
         int boxWidth = Math.min(400, width - 20);
         int boxLeft = (width - boxWidth) / 2;

@@ -1,5 +1,6 @@
 package io.wifi.starrailexpress.mixin.client.ui;
 
+import org.agmas.noellesroles.game.roles.neutral.chara.client.CharaHud;
 import org.agmas.noellesroles.client.StormClient;
 import com.llamalad7.mixinextras.injector.wrapmethod.WrapMethod;
 import com.llamalad7.mixinextras.injector.wrapoperation.Operation;
@@ -46,6 +47,11 @@ public class InGameHudMixin {
     private static final ResourceLocation TMM_HOTBAR_TEXTURE = SRE.watheId("hud/hotbar");
     @Unique
     private static final ResourceLocation TMM_HOTBAR_SELECTION_TEXTURE = SRE.watheId("hud/hotbar_selection");
+
+    @Inject(method = "renderItemHotbar", at = @At("HEAD"), cancellable = true)
+    private void sre$utHotbar(GuiGraphics graphics, DeltaTracker delta, CallbackInfo callback) {
+        if (CharaHud.renderUtHotbar(graphics, delta)) callback.cancel();
+    }
 
     @Inject(method = "renderHotbarAndDecorations", at = @At("TAIL"))
     private void tmm$renderHud(GuiGraphics trueContext, DeltaTracker tickCounter, CallbackInfo ci) {

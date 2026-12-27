@@ -77,14 +77,14 @@ public final class CharaRole extends CustomWinnerRole {
 
     static void guard(ServerPlayer player) {
         var data = data(player);
-        if (data == null || data.level < 2 || !active(player)) return;
+        if (data == null || data.level < 2 || data.stabUntil != 0 || CharaMeta.disarmed(player) || !active(player)) return;
         long now = player.level().getGameTime();
         if (data.guardReady > now) {
             player.displayClientMessage(Component.translatable("hud.noellesroles.chara.block", (data.guardReady - now + 19) / 20), true);
             return;
         }
-        data.guardUntil = now + 16;
-        data.guardReady = now + 300;
+        data.guardUntil = now + 12;
+        data.guardReady = now + 500;
         data.stabUntil = 0;
         data.publish();
         tell(player, "guard");
@@ -97,48 +97,89 @@ public final class CharaRole extends CustomWinnerRole {
                 || !player.getMainHandItem().is(CharaItems.KNIFE) || !CharaItems.awakened(player.getMainHandItem())) return false;
         data.guardUntil = 0;
         data.publish();
-        attacker.addEffect(new MobEffectInstance(MobEffects.GLOWING, 40, 0, false, false));
-        var away = attacker.position().subtract(player.position()).normalize().scale(.65);
-        attacker.push(away.x, .18, away.z);
-        attacker.hurtMarked = true;
+        repel(player, attacker, 30);
         soundWorld(player, CharaSounds.BLOCK);
-        CharaPackets.play(player, CharaPackets.Scene.BLOCK);
-        if (attacker instanceof ServerPlayer shooter) CharaPackets.play(shooter, CharaPackets.Scene.BLOCK);
+        CharaPackets.fx(player, CharaPackets.FxType.BLOCK, player.getEyePosition().add(player.getLookAngle().scale(.85)));
         data.narrate(player, "slow", attacker.getScoreboardName());
         return true;
     }
 
-    @Override public boolean onUseKnifeHit(Player player, Player target) {
-        var stack = player.getMainHandItem();
-        if (!stack.is(CharaItems.KNIFE)) return true;
-        if (!(player instanceof ServerPlayer owner) || !active(owner) || !CharaItems.awakened(stack)
-                || target == owner || !GameUtils.isPlayerAliveAndSurvival(target) || !owner.hasLineOfSight(target)) return false;
-        var data = data(owner);
-        long now = owner.level().getGameTime();
-        if (data == null || data.level < 2 || data.stabUntil <= now || data.knifeAt > now) return false;
-        data.stabUntil = 0;
-        int cooldown = 100 - data.level / 5 * 5 - (data.judgementActive ? 10 : 0);
-        data.knifeAt = now + cooldown;
-        owner.getCooldowns().addCooldown(CharaItems.KNIFE, cooldown);
-        if (parry(target, owner) || CharaMeta.dodge(target, owner)) return false;
+    static void repel(Player victim, Player attacker, int duration) {
+        attacker.addEffect(new MobEffectInstance(MobEffects.GLOWING, duration, 0, false, false));
+        var away = attacker.position().subtract(victim.position()).normalize().scale(.65);
+        attacker.push(away.x, .18, away.z);
+        attacker.hurtMarked = true;
+    }
+
+    static boolean breakShield(Player target, ServerPlayer owner) {
         var armor = SREArmorPlayerComponent.KEY.get(target);
-        if (data.level >= 13 && armor.getArmor() == 1 && armor.getPermanentArmor() == 1 && !armor.hasPotionShield()) {
-            armor.breakPermanentArmor();
-            OnShieldBroken.EVENT.invoker().onShieldBroken(target, owner);
-            soundWorld(owner, CharaSounds.HEAVY_DAMAGE);
-        }
-        soundWorld(owner, CharaSounds.DAMAGE);
+        if (armor.getPermanentArmor() > 0) armor.setArmor(armor.getPermanentArmor() - 1, false);
+        else if (armor.getTimedArmorCount() > 0) armor.removeArmor();
+        else return false;
+        OnShieldBroken.EVENT.invoker().onShieldBroken(target, owner);
         return true;
     }
 
-    static void tell(ServerPlayer p, String key) {
-        p.displayClientMessage(Component.translatable("message.noellesroles.chara." + key)
-                .withStyle(ChatFormatting.RED), true);
+    public static boolean canStab(ServerPlayer owner, net.minecraft.world.entity.Entity target) {
+        var data = data(owner);
+        long now = owner.level().getGameTime();
+        return data != null && data.level > 1 && data.stabUntil > now && data.knifeAt <= now && active(owner)
+                && !CharaMeta.disarmed(owner) && target != null && target != owner && owner.hasLineOfSight(target)
+                && CharaItems.awakened(owner.getMainHandItem());
+    }
+
+    public static boolean knifeImpact(Player attacker, Player victim) {
+        var data = data(attacker);
+        return data != null && data.hitTick == attacker.level().getGameTime() && victim.getUUID().equals(data.hitTarget);
+    }
+
+    public static boolean strike(ServerPlayer owner, net.minecraft.world.entity.Entity target) {
+        var data = data(owner);
+        if (data == null) return false;
+        data.stabUntil = 0;
+        int base = GameConstants.ITEM_COOLDOWNS.getOrDefault(io.wifi.starrailexpress.index.TMMItems.KNIFE, 600);
+        int cooldown = Math.max(Math.round(base * .60F), Math.round(base * .75F) - data.level / 6 * 20);
+        boolean crit = data.crit;
+        if (target instanceof Player victim) {
+            if (parry(victim, owner) || CharaMeta.dodge(victim, owner)) {
+                data.knifeAt = owner.level().getGameTime() + 80;
+                return false;
+            }
+            if (CharaMeta.consumeVulnerable(owner.level(), victim)) crit = true;
+            data.hitTick = owner.level().getGameTime();
+            data.hitTarget = victim.getUUID();
+            if (crit) breakShield(victim, owner);
+        }
+        if (crit) cooldown = Math.max(240, cooldown - 100);
+        data.knifeAt = owner.level().getGameTime() + cooldown;
+        owner.getCooldowns().addCooldown(CharaItems.KNIFE, cooldown);
+        owner.serverLevel().playSound(null, target.getX(), target.getY(), target.getZ(), CharaSounds.DAMAGE,
+                SoundSource.PLAYERS, 1F, crit ? 1.08F : 1F);
+        CharaPackets.fx(owner, crit ? CharaPackets.FxType.KNIFE_CRIT : CharaPackets.FxType.KNIFE_HIT,
+                target.position().add(0, target.getBbHeight() * .6, 0));
+        if (crit) data.later(17, () -> CharaPackets.say(owner, "crit"));
+        return true;
+    }
+
+    @Override public boolean onUseKnifeHit(Player player, Player target) {
+        if (!player.getMainHandItem().is(CharaItems.KNIFE)) return true;
+        return player instanceof ServerPlayer owner && GameUtils.isPlayerAliveAndSurvival(target)
+                && canStab(owner, target) && strike(owner, target);
+    }
+
+    @Override public InteractionResult onDropItem(Player player, net.minecraft.world.item.ItemStack stack) {
+        return CharaItems.bound(stack) ? InteractionResult.FAIL : super.onDropItem(player, stack);
+    }
+
+    static void tell(ServerPlayer player, String key) {
+        CharaPackets.say(player, key);
     }
 
     static boolean canAbsorb(ServerPlayer p, PlayerBodyEntity body) {
         var c = body.getComponent();
-        return !body.isRemoved() && !body.isNonInteractable() && p.level() == body.level() && p.distanceToSqr(body) <= 9
+        var data = data(p);
+        return data != null && data.level > 1 && data.level < 19 && data.absorbedSouls < 30
+                && data.souls < data.threshold - 1 && !body.isRemoved() && !body.isNonInteractable() && p.level() == body.level() && p.distanceToSqr(body) <= 9
                 && !c.isFakeBody && !c.vultured && !c.isAshen() && !p.getUUID().equals(c.getKillerUuid())
                 && !body.getTags().contains("noellesroles.chara_drained");
     }
@@ -161,6 +202,7 @@ public final class CharaRole extends CustomWinnerRole {
     public static void register() {
         ServerLivingEntityEvents.ALLOW_DAMAGE.register((entity, source, amount) -> {
             if (!(entity instanceof ServerPlayer player) || !(source.getEntity() instanceof Player attacker)) return true;
+            if (CharaMeta.isPacified(player.level(), attacker)) return false;
             var data = data(player);
             if (data == null) return true;
             if (data.safeUntil > player.level().getGameTime()) return false;
@@ -175,8 +217,20 @@ public final class CharaRole extends CustomWinnerRole {
             };
             return !attack || !parry(victim, killer);
         });
-        CharaSave.register();
+        OnShieldBroken.EVENT.register((victim, attacker) -> {
+            if (!(attacker instanceof ServerPlayer owner) || !knifeImpact(owner, victim)) return;
+            var data = data(owner);
+            if (data.shieldTick == data.hitTick) return;
+            data.shieldTick = data.hitTick;
+            data.later(4, () -> {
+                if (victim.level() == owner.level() && GameUtils.isPlayerAliveAndSurvival(victim)) {
+                    sound(owner, CharaSounds.HEART_CRACK);
+                    if (victim instanceof ServerPlayer target) sound(target, CharaSounds.HEART_CRACK);
+                }
+            });
+        });
         CharaMeta.register();
+        CharaSave.register();
         ServerPlayConnectionEvents.JOIN.register((handler, sender, server) ->
                 CharaArchiveSavedData.get(server.overworld()).sync(handler.player, CharaPackets.SyncReason.JOIN));
         ServerPlayConnectionEvents.DISCONNECT.register((handler, server) ->
@@ -211,6 +265,7 @@ public final class CharaRole extends CustomWinnerRole {
         OnGameTrueStarted.EVENT.register(level -> each(level, p -> {
             var d = data(p);
             if (d != null) {
+                d.scaleToRound();
                 d.equip();
                 d.publish();
             }
@@ -218,6 +273,7 @@ public final class CharaRole extends CustomWinnerRole {
         OnGameEnd.EVENT.register((level, game) -> each(level, p -> {
             cleanup(p);
             var d = data(p);
+            if (d != null && d.level > 1 && !d.erased) CharaPackets.say(p, "defeat");
             if (d != null && peaceful(p, d, io.wifi.starrailexpress.cca.SREGameRoundEndComponent.KEY
                     .get(level).getWinStatus()) && !d.peaceShown) {
                 d.peaceShown = true;
@@ -228,6 +284,7 @@ public final class CharaRole extends CustomWinnerRole {
         ServerPlayConnectionEvents.DISCONNECT.register((handler, server) -> cleanup(handler.player));
         ServerEntityWorldChangeEvents.AFTER_PLAYER_CHANGE_WORLD.register((player, from, to) -> cleanup(player));
         AllowPlayerWin.EVENT.register((level, player, role, status, end, game) -> {
+            if (CharaMeta.deniedWin(level, player)) return TrueFalseResult.FALSE;
             if (!(role instanceof CharaRole)) return TrueFalseResult.PASS;
             var d = data(player);
             return d != null && (peaceful(player, d, status) || status == WinStatus.CUSTOM
@@ -250,18 +307,14 @@ public final class CharaRole extends CustomWinnerRole {
             if (d.erased) return;
             d.kills++;
             d.fall(p);
-            d.gain(p, rival ? 27 : 20);
-            d.narrate(p, "kill", victim.getScoreboardName(), d.level);
-            if (GameConstants.DeathReasons.KNIFE.equals(reason) && p.getMainHandItem().is(CharaItems.KNIFE)) {
-                each(p.serverLevel(), viewer -> {
-                    if (viewer == victim || viewer == p || viewer.distanceToSqr(victim) <= 64
-                            && viewer.hasLineOfSight(victim)) {
-                        CharaPackets.play(viewer, CharaPackets.Scene.SLASH);
-                    }
-                });
+            d.gain(p, rival ? 25 : 20);
+            if (!d.crit || !knifeImpact(p, victim)) {
+                int level = d.level;
+                d.later(17, () -> d.narrate(p, "kill", victim.getScoreboardName(), level));
             }
         });
         AttackEntityCallback.EVENT.register((p, world, hand, entity, hit) -> {
+            if (CharaMeta.isPacified(world, p) && entity instanceof Player) return InteractionResult.FAIL;
             if (entity instanceof SaveStarEntity star) {
                 if (p instanceof ServerPlayer sp) star.destroyByPlayer(sp);
                 return InteractionResult.SUCCESS;
@@ -269,9 +322,12 @@ public final class CharaRole extends CustomWinnerRole {
             return InteractionResult.PASS;
         });
         UseEntityCallback.EVENT.register((p, world, hand, entity, hit) -> {
-            if (entity instanceof SaveStarEntity) return InteractionResult.SUCCESS;
-            if (entity instanceof Player target && p.getItemInHand(hand).is(CharaItems.ACT)) {
-                if (p instanceof ServerPlayer sp) CharaItems.spare(sp, target);
+            if (entity instanceof SaveStarEntity star) {
+                if (p instanceof ServerPlayer owner && data(p) != null && data(p).star == star) CharaSave.inspect(owner);
+                return InteractionResult.SUCCESS;
+            }
+            if (entity instanceof Player && p.getItemInHand(hand).is(CharaItems.ACT)) {
+                if (p instanceof ServerPlayer sp) CharaItems.act(sp);
                 return InteractionResult.SUCCESS;
             }
             if (entity instanceof PlayerBodyEntity body && p.isShiftKeyDown() && data(p) != null) {
@@ -284,9 +340,8 @@ public final class CharaRole extends CustomWinnerRole {
     }
 
     private static boolean peaceful(ServerPlayer p, CharaRoleData d, WinStatus status) {
-        return status.isInnocentWin() && d.level == 1 && d.kills == 0 && d.spared.size() >= d.required
-                && SREGameWorldComponent.KEY.get(p.level()).getPlayerKills(p.getUUID()) == 0
-                && GameUtils.isPlayerAliveAndSurvival(p);
+        return status.isInnocentWin() && d.level == 1 && d.kills == 0 && (d.hopeStage >= 2 || d.pacified)
+                && SREGameWorldComponent.KEY.get(p.level()).getPlayerKills(p.getUUID()) == 0;
     }
 
     @Override public WinStatus checkWin(ServerPlayer p, WinStatus status) {

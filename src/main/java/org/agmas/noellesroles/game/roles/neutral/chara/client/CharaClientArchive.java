@@ -23,7 +23,6 @@ public final class CharaClientArchive {
 
     static void receive(CharaArchiveSyncS2C packet) {
         archive = packet.data();
-        CharaUiMeta.rememberSoul(isSoulless());
         switch (packet.reason()) {
             case JOIN -> {
                 offered = peace = false;

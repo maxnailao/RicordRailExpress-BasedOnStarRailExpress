@@ -34,16 +34,42 @@ public final class CharaCommand {
                 .then(argument("player", EntityArgument.player()).then(argument("lv", IntegerArgumentType.integer(1, 20))
                         .executes(ctx -> change(ctx.getSource(), EntityArgument.getPlayer(ctx, "player"),
                                 IntegerArgumentType.getInteger(ctx, "lv"))))));
-        var preview = literal("preview").requires(s -> s.hasPermission(2));
-        for (Scene scene : new Scene[]{Scene.CRASH, Scene.CONTRACT, Scene.SLASH, Scene.REFUSE,
-                Scene.BLOCK, Scene.MERCY, Scene.MISS, Scene.LOAD, Scene.PACIFIST_SOULLESS}) {
+        root.then(literal("set_hope").requires(source -> source.hasPermission(2))
+                .then(argument("player", EntityArgument.player()).then(argument("stage", IntegerArgumentType.integer(1, 3))
+                        .executes(ctx -> {
+                            var player = EntityArgument.getPlayer(ctx, "player");
+                            if (!CharaRole.human(player) || !GameUtils.isPlayerAliveAndSurvival(player)) return 0;
+                            CharaRole.data(player).setHope(player, IntegerArgumentType.getInteger(ctx, "stage"));
+                            return status(ctx.getSource(), player);
+                        }))));
+        root.then(literal("pacify").requires(source -> source.hasPermission(2))
+                .then(argument("player", EntityArgument.player()).executes(ctx -> {
+                    var target = EntityArgument.getPlayer(ctx, "player");
+                    return CharaMeta.pacify(target.serverLevel(), target, null) ? 1 : 0;
+                })));
+        var preview = literal("preview").requires(source -> source.hasPermission(2));
+        preview.then(literal("dialogue").executes(ctx -> {
+            var player = ctx.getSource().getPlayerOrException();
+            CharaPackets.say(player, java.util.List.of("idle", "crit", "whiff", "spare_killer").get(player.getRandom().nextInt(4)));
+            return 1;
+        }));
+        for (Scene scene : new Scene[]{Scene.CONTRACT, Scene.REFUSE, Scene.LOAD, Scene.PACIFIST_SOULLESS}) {
             preview.then(literal(scene.name().toLowerCase(java.util.Locale.ROOT)).executes(ctx -> {
-                ServerPlayer p = ctx.getSource().getPlayerOrException();
-                CharaPackets.play(p, scene);
-                if (scene == Scene.SLASH) CharaRole.sound(p, CharaSounds.SLASH);
-                if (scene == Scene.BLOCK) CharaRole.sound(p, CharaSounds.BLOCK);
-                if (scene == Scene.MERCY) CharaRole.sound(p, CharaSounds.CUT_BUTTON);
-                if (scene == Scene.MISS) CharaRole.sound(p, CharaSounds.JUDGE_EYEFLASH);
+                CharaPackets.play(ctx.getSource().getPlayerOrException(), scene);
+                return 1;
+            }));
+        }
+        for (String name : java.util.List.of("slash", "block", "miss", "mercy")) {
+            preview.then(literal(name).executes(ctx -> {
+                var player = ctx.getSource().getPlayerOrException();
+                var type = switch (name) {
+                    case "slash" -> CharaPackets.FxType.KNIFE_CRIT;
+                    case "block" -> CharaPackets.FxType.BLOCK;
+                    case "miss" -> CharaPackets.FxType.MISS;
+                    default -> CharaPackets.FxType.REFUSE_3D;
+                };
+                net.fabricmc.fabric.api.networking.v1.ServerPlayNetworking.send(player,
+                        new CharaPackets.WorldFx(type, player.getEyePosition().add(player.getLookAngle().scale(3))));
                 return 1;
             }));
         }

@@ -94,6 +94,7 @@
     "roles.priest.PriestInWallDamageMixin",
     "roles.poisoner.PoisonerNoPoisonMixin",
     "roles.puppeteer.PuppeteerBodyGunPayloadMixin",
+    "roles.chara.CharaShieldSoundMixin",
     "roles.puppeteer.PuppeteerBodyKnifePayloadMixin",
     "roles.courier.PigeonGunPayloadMixin",
     "roles.morphling.MorphlingDummyGunPayloadMixin",

@@ -19,7 +19,6 @@
     "client.OnResourcePackReload",
     "client.VolumeGetMixin",
     "client.WindowsTitleMixin",
-    "client.CharaPauseMixin",
     "client.side.ClientChunkCacheMixin",
     "client.side.DefaultChunkRendererMixin",
     "client.side.DefaultShaderInterfaceMixin",

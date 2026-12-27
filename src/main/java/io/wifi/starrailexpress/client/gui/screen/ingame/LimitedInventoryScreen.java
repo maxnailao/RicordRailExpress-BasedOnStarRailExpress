@@ -1,6 +1,7 @@
 package io.wifi.starrailexpress.client.gui.screen.ingame;
 
-import org.agmas.noellesroles.game.roles.neutral.chara.client.CharaUiMeta;
+import org.agmas.noellesroles.game.roles.neutral.chara.client.CharaEffects;
+import org.agmas.noellesroles.game.roles.neutral.chara.client.CharaHud;
 import java.util.ArrayList;
 import java.util.List;
 
@@ -443,8 +444,17 @@ public class LimitedInventoryScreen extends LimitedHandledScreen<InventoryMenu> 
         }
     }
 
+    public int rolePanelBottom() {
+        return shopWidgets.isEmpty() ? this.y - 5 : shopGridStartY - 12;
+    }
+
     private void refreshShopLayout() {
-        SHOP_MAX_ROWS_PER_PAGE = Math.max(1, Math.min((this.y - SHOP_TOP_SAFE_Y - 24) / SHOP_ITEM_SPACING_Y, 4));
+        int safeTop = SHOP_TOP_SAFE_Y;
+        if (CharaHud.visible() && !shopWidgets.isEmpty()) {
+            safeTop = 109;
+            this.y = Math.max(this.y, Math.min(height - 40, safeTop + SHOP_ITEM_SPACING_Y));
+        }
+        SHOP_MAX_ROWS_PER_PAGE = Math.max(1, Math.min((this.y - safeTop - 24) / SHOP_ITEM_SPACING_Y, 4));
         int count = shopWidgets.size();
         if (count <= 0) {
             shopTotalPages = 1;
@@ -477,7 +487,7 @@ public class LimitedInventoryScreen extends LimitedHandledScreen<InventoryMenu> 
             baseY += 6;
         }
         int offsetUp = (shopRowsOnCurrentPage) * SHOP_ITEM_SPACING_Y;
-        shopGridStartY = Math.max(SHOP_TOP_SAFE_Y, baseY - offsetUp);
+        shopGridStartY = Math.max(safeTop, baseY - offsetUp);
         for (int i = 0; i < count; i++) {
             var widget = shopWidgets.get(i);
             int globalRow = i / shopColumns;
@@ -649,8 +659,11 @@ public class LimitedInventoryScreen extends LimitedHandledScreen<InventoryMenu> 
 
         this.drawMouseoverTooltip(context, mouseX, mouseY);
         StoreRenderer.renderHud(this.font, this.player, context, delta);
-        org.agmas.noellesroles.game.roles.neutral.chara.client.CharaEffects.cracks(context, true);
-        CharaUiMeta.inventory(context);
+        for (int slot = 36; slot <= 44; slot++) {
+            var actual = getMenu().getSlot(slot);
+            CharaEffects.renderSealedSlots(context, actual.getItem(), this.x + getSlotRenderX(actual),
+                    this.y - getYOffset() + getSlotRenderY(actual), false);
+        }
     }
 
     /**
@@ -841,6 +854,7 @@ public class LimitedInventoryScreen extends LimitedHandledScreen<InventoryMenu> 
             context.blitSprite(entry.type().getTexture(), this.getX() - 7, this.getY() - 7, 30, 30);
 
             context.renderItem(this.entry.stack(), this.getX(), this.getY());
+            CharaEffects.renderSealedSlots(context, this.entry.stack(), getX(), getY(), true);
             if (this.isHovered()) {
                 this.screen.renderLimitedInventoryTooltip(context, this.entry.stack());
                 drawShopSlotHighlight(context, this.getX(), this.getY(), 0);

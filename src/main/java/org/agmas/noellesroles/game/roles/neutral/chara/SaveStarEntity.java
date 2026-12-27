@@ -43,11 +43,13 @@ public final class SaveStarEntity extends Entity implements GunTarget {
         if (level().isClientSide) return;
         var d = CharaRole.data(owner);
         if (d == null || d.star != this || owner.level() != level() || owner.hasDisconnected()
-                || !GameUtils.isGameRunning(owner) || CharaRole.blocked(owner)) {
+                || !GameUtils.isGameRunning(owner)) {
             if (d != null && d.star == this) d.clearStar();
             else discard();
             return;
         }
+        if (d.level >= 13 && tickCount % 8 == 0) owner.serverLevel().sendParticles(
+                net.minecraft.core.particles.DustParticleOptions.REDSTONE, getX(), getY() + .6, getZ(), 3, .12, .22, .12, 0);
         channels.values().removeIf(c -> tickCount - c.last > 3);
         if (tickCount % 80 == 0) {
             for (var p : level().players()) {
@@ -94,7 +96,9 @@ public final class SaveStarEntity extends Entity implements GunTarget {
     private boolean shatter() {
         var d = CharaRole.data(owner);
         if (d == null || d.star != this || isRemoved()) return false;
-        SREAbilityPlayerComponent.KEY.get(owner).setCooldown(1000);
+        SREAbilityPlayerComponent.KEY.get(owner).setCooldown(1500);
+        owner.addEffect(new net.minecraft.world.effect.MobEffectInstance(net.minecraft.world.effect.MobEffects.GLOWING, 100, 0));
+        owner.addEffect(new net.minecraft.world.effect.MobEffectInstance(net.minecraft.world.effect.MobEffects.MOVEMENT_SLOWDOWN, 100, 1));
         d.clearStar();
         CharaRole.tell(owner, "corrupt");
         CharaRole.sound(owner, CharaSounds.SAVE_CORRUPTED);

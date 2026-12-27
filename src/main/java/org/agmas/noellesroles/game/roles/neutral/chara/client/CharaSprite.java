@@ -22,7 +22,6 @@ public enum CharaSprite {
     HEART_BREAK("heart_break", 20, 16, 1),
     HEART_SHARDS("heart_shards", 10, 10, 4),
     HP_NAME("hp_name", 32, 20, 1),
-    QUITTING("quitting", 96, 20, 3),
     SANS_BLUEEYE("sans_blueeye", 34, 32, 2),
     SAVEPOINT("savepoint", 20, 20, 2),
     SLICE("slice", 26, 110, 6),
@@ -30,7 +29,7 @@ public enum CharaSprite {
     TARGET_CURSOR("target_cursor", 14, 128, 2);
 
     final ResourceLocation texture;
-    private final int width, height, frames;
+    final int width, height, frames;
 
     CharaSprite(String name, int width, int height, int frames) {
         texture = Noellesroles.id("textures/gui/chara/" + name + ".png");

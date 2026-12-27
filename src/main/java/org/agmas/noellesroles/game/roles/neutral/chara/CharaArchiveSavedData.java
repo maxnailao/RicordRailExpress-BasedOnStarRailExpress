@@ -5,10 +5,8 @@ import io.wifi.starrailexpress.cca.SREGameWorldComponent;
 import io.wifi.starrailexpress.game.GameUtils;
 import java.util.*;
 import net.fabricmc.fabric.api.networking.v1.ServerPlayNetworking;
-import net.minecraft.ChatFormatting;
 import net.minecraft.core.HolderLookup;
 import net.minecraft.nbt.CompoundTag;
-import net.minecraft.network.chat.Component;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.level.saveddata.SavedData;
@@ -124,7 +122,6 @@ public final class CharaArchiveSavedData extends SavedData {
             var tag = profile(id);
             if (!tag.getBoolean("soulless")) return;
             tag.putLong("lastTauntAt", System.currentTimeMillis());
-            CharaRole.sound(p, CharaSounds.TXT_CHARA);
             narrate(p, "missing", p.getScoreboardName());
         }
         setSoul(p, action == SoulAction.ACCEPT);
@@ -141,14 +138,7 @@ public final class CharaArchiveSavedData extends SavedData {
 
     private static void narrate(ServerPlayer p, String key, String name) {
         CharaRole.sound(p, CharaSounds.ENCOUNTER);
-        p.sendSystemMessage(Component.translatable("message.noellesroles.chara." + key, name)
-                .withStyle(ChatFormatting.RED));
-    }
-
-    private static void mark(ServerPlayer viewer, ServerPlayer target) {
-        var tag = new CompoundTag();
-        tag.putString("nemesis", target.getScoreboardName());
-        ServerPlayNetworking.send(viewer, new State(tag));
+        CharaPackets.say(p, key, name);
     }
 
     void encounter(ServerPlayer p, CharaRoleData d) {
@@ -160,10 +150,7 @@ public final class CharaArchiveSavedData extends SavedData {
             boolean rival = nemesis(p, id);
             if (!rival && (victims.getInt(id.toString()) < 2 || p.tickCount < d.nextMemory)) return;
             d.met.add(id);
-            if (rival) {
-                mark(p, other);
-                mark(other, p);
-            } else d.nextMemory = p.tickCount + 120;
+            if (!rival) d.nextMemory = p.tickCount + 120;
             d.narrate(p, rival ? "nemesis" : "memory", other.getScoreboardName());
             narrate(other, rival ? "rival" : "remember", p.getScoreboardName());
         });

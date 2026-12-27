@@ -1,5 +1,12 @@
 package org.agmas.noellesroles.game.roles.neutral.chara;
 
+import java.util.ArrayList;
+import java.util.Map;
+import java.util.LinkedHashMap;
+import java.util.HashMap;
+import java.util.PriorityQueue;
+import java.util.Comparator;
+import net.minecraft.world.item.Item;
 import io.wifi.starrailexpress.api.data.RoleDataContext;
 import io.wifi.starrailexpress.api.impl.SimpleRoleData;
 import io.wifi.starrailexpress.cca.SREAbilityPlayerComponent;
@@ -20,16 +27,28 @@ import net.minecraft.network.chat.Component;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.item.ItemStack;
 import org.agmas.noellesroles.api.time.TimeRewindSnapshot;
+import org.agmas.noellesroles.init.ModEffects;
 
 public final class CharaRoleData extends SimpleRoleData {
     final Set<UUID> spared = new HashSet<>();
     int required, kills, level = 1;
     final Set<UUID> met = new HashSet<>();
     int nextMemory;
-    // 以二十分之一魂为单位，精确表示 0.35 魂宿敌奖励和 0.4 魂吸收。
-    int souls, threshold;
+    int souls, threshold, absorbedSouls, hope, heroicDeeds, hopeStage = 1;
+    int judges, survivors, limit;
+    CharaPackets.Choice actMode = CharaPackets.Choice.CHECK;
+    final Map<String, String> checkedRecords = new LinkedHashMap<>();
+    final Set<UUID> foundBlood = new HashSet<>();
+    private final Set<UUID> seenBodies = new HashSet<>();
+    boolean flower, pacified, crit, idleShown;
+    long drawAgainUntil, chargeStartTick = -1, lastSlash = -10, confirmUntil, staggerUntil, mercyAt, bondEnd, startTick = -1;
+    ServerPlayer bond;
+    UUID hitTarget;
+    long hitTick = -1, shieldTick = -1;
+    private record Timed(long due, Runnable action) {}
+    private final PriorityQueue<Timed> events = new PriorityQueue<>(Comparator.comparingLong(Timed::due));
     boolean soulless, peaceSaved, judgementActive, erased, restoring;
-    long guardUntil, guardReady, stabUntil, narrationAt;
+    long guardUntil, guardReady, stabUntil;
     int slashCooldown;
     long rescueAt, safeUntil, knifeAt, actAt;
     SaveStarEntity star;
@@ -37,7 +56,8 @@ public final class CharaRoleData extends SimpleRoleData {
     boolean capturing, peaceShown;
     private PlayerBodyEntity body;
     private int channel;
-    private int spareCount;
+    private int spareCount, lastSelected;
+    private net.minecraft.world.phys.Vec3 lastFootstep;
 
     public CharaRoleData(RoleDataContext context) {
         super(context);
@@ -45,9 +65,11 @@ public final class CharaRoleData extends SimpleRoleData {
     }
 
     void scaleToRound() {
-        int n = SREGameWorldComponent.KEY.get(player.level()).getPlayerCount();
+        var game = SREGameWorldComponent.KEY.get(player.level());
+        int n = game.getStartingPlayerCount() > 0 ? game.getStartingPlayerCount() : game.getPlayerCount();
+        limit = Math.max(1, n / 5);
         required = Math.clamp((n * 45 + 99) / 100, 3, 7);
-        threshold = n <= 9 ? 80 : n <= 15 ? 110 : 130;
+        threshold = n <= 9 ? 100 : n <= 15 ? 140 : 170;
     }
 
     @Override public void init() {
@@ -58,54 +80,173 @@ public final class CharaRoleData extends SimpleRoleData {
     }
 
     void equip() {
-        var inventory = player.getInventory();
-        if (level == 1 && !inventory.contains(new ItemStack(CharaItems.ACT)))
-            player.addItem(new ItemStack(CharaItems.ACT));
-        if (!inventory.hasAnyMatching(stack -> stack.is(CharaItems.KNIFE))) {
-            ItemStack knife = new ItemStack(CharaItems.KNIFE);
-            if (level > 1) awaken(knife);
-            player.addItem(knife);
+        if (player instanceof ServerPlayer owner) organizeHotbar(owner);
+    }
+
+    public void organizeHotbar(ServerPlayer owner) {
+        if (!owner.containerMenu.getCarried().isEmpty()) return;
+        var inventory = owner.getInventory();
+        var items = inventory.items;
+        var planned = new ArrayList<>(items);
+        var bound = new HashMap<Item, ItemStack>();
+        var pending = new ArrayList<ItemStack>();
+        for (int slot = 0; slot < items.size(); slot++) {
+            var stack = items.get(slot);
+            if (stack.isEmpty()) continue;
+            if (CharaItems.bound(stack)) {
+                bound.putIfAbsent(stack.getItem(), stack);
+            } else if (slot == 0 || slot == 2 || slot == 8 || slot == 1 && !CharaItems.weapon(stack)) {
+                pending.add(stack);
+            } else continue;
+            planned.set(slot, ItemStack.EMPTY);
+        }
+        var knife = bound.computeIfAbsent(CharaItems.KNIFE, ItemStack::new);
+        if (CharaItems.awakened(knife) != (level > 1)) {
+            knife = knife.copy();
+            CustomData.update(DataComponents.CUSTOM_DATA, knife, tag -> tag.putBoolean("chara_awakened", level > 1));
+        }
+        planned.set(0, knife);
+        if (level == 1) {
+            planned.set(2, bound.computeIfAbsent(CharaItems.ACT, ItemStack::new));
+            var mercy = bound.computeIfAbsent(CharaItems.MERCY, ItemStack::new);
+            if (CharaItems.ready(mercy) != (hopeStage == 3)) {
+                mercy = mercy.copy();
+                CustomData.update(DataComponents.CUSTOM_DATA, mercy, tag -> tag.putBoolean("chara_save_ready", hopeStage == 3));
+            }
+            planned.set(8, mercy);
+        } else if (level >= 7) planned.set(2, bound.computeIfAbsent(CharaItems.CUT, ItemStack::new));
+        if (planned.get(1).isEmpty()) {
+            var weapon = pending.stream().filter(CharaItems::weapon).findFirst();
+            if (weapon.isPresent()) {
+                planned.set(1, weapon.get());
+                pending.remove(weapon.get());
+            } else {
+                for (int slot = 3; slot < planned.size(); slot++) {
+                    if (!CharaItems.weapon(planned.get(slot))) continue;
+                    planned.set(1, planned.set(slot, ItemStack.EMPTY));
+                    break;
+                }
+            }
+        }
+        for (int slot = 3; slot <= 7; slot++) {
+            if (!planned.get(slot).isEmpty()) continue;
+            if (!pending.isEmpty()) planned.set(slot, pending.removeFirst());
+            else for (int source = 9; source < planned.size(); source++) {
+                if (planned.get(source).isEmpty()) continue;
+                planned.set(slot, planned.set(source, ItemStack.EMPTY));
+                break;
+            }
+        }
+        for (int slot = 9; !pending.isEmpty() && slot < planned.size(); slot++) {
+            if (planned.get(slot).isEmpty()) planned.set(slot, pending.removeFirst());
+        }
+        boolean changed = false;
+        for (int slot = 0; slot < planned.size(); slot++) {
+            if (items.get(slot) == planned.get(slot)) continue;
+            inventory.setItem(slot, planned.get(slot));
+            changed = true;
+        }
+        if (changed) {
+            inventory.setChanged();
+            owner.containerMenu.broadcastChanges();
+        }
+        for (var overflow : pending) owner.drop(overflow, false);
+    }
+
+    void choose(ServerPlayer owner, CharaPackets.Choice choice) {
+        if (choice == CharaPackets.Choice.DRAW || choice == CharaPackets.Choice.CANCEL) {
+            if (confirmUntil <= owner.level().getGameTime()) return;
+            drawAgainUntil = confirmUntil = 0;
+            if (choice == CharaPackets.Choice.DRAW) fall(owner);
+        } else if (hopeStage >= 2 || choice == CharaPackets.Choice.CHECK) {
+            actMode = choice;
+            publish();
         }
     }
 
-    private static void awaken(ItemStack stack) {
-        CustomData.update(DataComponents.CUSTOM_DATA, stack, tag -> tag.putBoolean("chara_awakened", true));
+    void hope(ServerPlayer owner, int amount, boolean deed) {
+        if (deed) heroicDeeds++;
+        hope = Math.min(100, hope + amount);
+        int stage = spared.size() >= required && hope >= 100 && heroicDeeds > 0 ? 3 : spared.size() >= 3 ? 2 : 1;
+        if (stage > hopeStage) setHope(owner, stage);
+        else publish();
+    }
+
+    void setHope(ServerPlayer owner, int stage) {
+        hopeStage = stage;
+        if (stage == 1) actMode = CharaPackets.Choice.CHECK;
+        if (stage == 3) hope = 100;
+        equip();
+        publish();
+        later(8, () -> CharaPackets.say(owner, "hope" + stage));
     }
 
     void fall(ServerPlayer p) {
         if (level != 1) return;
         level = 2;
-        p.getInventory().clearOrCountMatchingItems(s -> s.is(CharaItems.ACT), -1, p.inventoryMenu.getCraftSlots());
-        for (int i = 0; i < p.getInventory().getContainerSize(); i++) {
-            var stack = p.getInventory().getItem(i);
-            if (stack.is(CharaItems.KNIFE)) awaken(stack);
-        }
-        CharaRole.sound(p, CharaSounds.HEART_CRACK);
-        CharaRole.sound(p, CharaSounds.HEART_SHATTER);
-        CharaRole.tell(p, "fall");
+        drawAgainUntil = confirmUntil = 0;
+        cancelBond(p);
+        CharaMeta.withdraw(p);
+        equip();
+        CharaRole.sound(p, CharaSounds.CUT_BUTTON);
         CharaPackets.play(p, CharaPackets.Scene.FALL);
+        CharaPackets.say(p, "fall");
         publish();
     }
 
     void gain(ServerPlayer p, int amount) {
-        souls = Math.min(threshold + 20, souls + amount);
-        int next = souls >= threshold + 20 ? 20 : Math.min(19, 2 + souls * 17 / threshold);
-        if (next > level) CharaRole.sound(p, CharaSounds.LEVEL_UP);
+        if (level >= 19) return;
+        souls = Math.min(threshold, souls + amount);
         int previous = level;
-        level = next;
-        if (next > previous) {
+        level = Math.min(19, 2 + souls * 17 / threshold);
+        if (level > previous) {
+            later(9, () -> CharaRole.sound(p, CharaSounds.LEVEL_UP));
             CharaMeta.advance(p, this, previous);
         }
         publish();
     }
 
+    void later(int ticks, Runnable action) {
+        events.add(new Timed(player.level().getGameTime() + ticks, action));
+    }
+
     void narrate(ServerPlayer owner, String key, Object... values) {
-        long now = owner.level().getGameTime();
-        if (now < narrationAt && !key.equals("slow")) return;
-        narrationAt = now + 60;
-        owner.sendSystemMessage(Component.translatable("message.noellesroles.chara." + key, values)
-                .withStyle(ChatFormatting.RED));
-        CharaRole.sound(owner, CharaSounds.TXT_CHARA);
+        CharaPackets.say(owner, key, values);
+    }
+
+    void cancelBond(ServerPlayer owner) {
+        if (bond == null) return;
+        bond = null;
+        flower = false;
+        mercyAt = owner.level().getGameTime() + 400;
+        owner.getCooldowns().addCooldown(CharaItems.MERCY, 400);
+        owner.stopUsingItem();
+        CharaPackets.say(owner, "interrupted");
+        publish();
+    }
+
+    private void tickBond(ServerPlayer owner, long now) {
+        if (bond == null) return;
+        if (level != 1 || owner.hasEffect(ModEffects.MOVE_BANED) || owner.hasEffect(ModEffects.SKILL_BANED)
+                || !CharaRole.active(owner) || !owner.isUsingItem() || owner.getInventory().selected != 8
+                || !owner.getUseItem().is(CharaItems.MERCY) || bond.level() != owner.level() || bond.hasDisconnected()
+                || !GameUtils.isPlayerAliveAndSurvival(bond) || owner.distanceToSqr(bond) > 42.25
+                || !SREGameWorldComponent.KEY.get(owner.level()).isKillerTeam(bond) || CharaMeta.isPacified(owner.level(), bond)) {
+            cancelBond(owner);
+            return;
+        }
+        if (now % 5 == 0) {
+            CharaPackets.fx(owner, CharaPackets.FxType.BOND, owner.position());
+            CharaPackets.fx(owner, CharaPackets.FxType.BOND, bond.position());
+        }
+        if (now >= bondEnd) {
+            var target = bond;
+            bond = null;
+            flower = false;
+            owner.stopUsingItem();
+            CharaMeta.pacify(owner.serverLevel(), target, owner);
+            publish();
+        }
     }
 
     void absorb(PlayerBodyEntity target) {
@@ -117,41 +258,90 @@ public final class CharaRoleData extends SimpleRoleData {
 
     @Override public void serverTick() {
         var p = (ServerPlayer) player;
+        long now = p.level().getGameTime();
         if (slashCooldown > 0) slashCooldown--;
-        if (CharaRole.data(p) != this || !GameUtils.isPlayerAliveAndSurvival(p) || CharaRole.blocked(p)) {
+        if (CharaRole.data(p) != this || !GameUtils.isPlayerAliveAndSurvival(p)) {
             guardUntil = stabUntil = 0;
+            events.clear();
+            bond = null;
             clearStar();
             body = null;
             return;
         }
-        if (guardUntil > p.level().getGameTime() && !p.getMainHandItem().is(CharaItems.KNIFE)) {
+        while (!events.isEmpty() && events.peek().due() <= now) events.remove().action().run();
+        if (SREGameWorldComponent.KEY.get(p.level()).getGameStatus() != SREGameWorldComponent.GameStatus.ACTIVE) return;
+        var inventory = p.getInventory();
+        if (level > 1 && inventory.selected == 8) {
+            inventory.selected = lastSelected;
+            p.connection.send(new net.minecraft.network.protocol.game.ClientboundSetCarriedItemPacket(lastSelected));
+        } else if (inventory.selected != 8) lastSelected = inventory.selected;
+        if (p.tickCount % 5 == 0 || level > 1 && !inventory.getItem(8).isEmpty()) organizeHotbar(p);
+        tickBond(p, now);
+        if (guardUntil != 0 && (now >= guardUntil || !p.getMainHandItem().is(CharaItems.KNIFE))) {
             guardUntil = 0;
+            staggerUntil = now + 24;
+            if (!p.getCooldowns().isOnCooldown(CharaItems.KNIFE)) p.getCooldowns().addCooldown(CharaItems.KNIFE, 24);
             publish();
         }
-        if (p.tickCount % 5 == 0 && CharaRole.active(p))
-            CharaArchiveSavedData.get(p.serverLevel()).encounter(p, this);
+        if (stabUntil != 0 && now >= stabUntil) {
+            stabUntil = 0;
+            knifeAt = now + 75;
+            later(17, () -> CharaPackets.say(p, "whiff"));
+        }
+        if (CharaRole.blocked(p)) {
+            body = null;
+            return;
+        }
         if (star != null && (star.isRemoved() || star.level() != p.level())) clearStar();
-        if (body != null) {
-            if (!p.isShiftKeyDown() || !CharaRole.canAbsorb(p, body) || !p.hasLineOfSight(body)) body = null;
-            else if (++channel >= 12) {
-                if (!body.addTag("noellesroles.chara_drained")) {
-                    body = null;
-                    return;
+        if (startTick < 0) startTick = now;
+        if (p.tickCount % 5 == 0 && CharaRole.active(p)) {
+            CharaArchiveSavedData.get(p.serverLevel()).encounter(p, this);
+            if (level == 1 && !idleShown && now - startTick >= 700 && p.getMainHandItem().is(CharaItems.KNIFE)) {
+                idleShown = true;
+                CharaPackets.say(p, "idle");
+            }
+            if (level > 1) {
+                for (var nearby : p.level().getEntitiesOfClass(PlayerBodyEntity.class, p.getBoundingBox().inflate(3))) {
+                    var id = nearby.getPlayerUuid();
+                    if (id == null || !CharaRole.canAbsorb(p, nearby) || !p.hasLineOfSight(nearby)) continue;
+                    if (seenBodies.add(id)) CharaPackets.say(p, "corpse");
+                    if (body == null && p.isShiftKeyDown()) absorb(nearby);
+                    break;
                 }
-                p.serverLevel().sendParticles(DustParticleOptions.REDSTONE, body.getX(), body.getY() + .3,
-                        body.getZ(), 12, .25, .2, .25, .02);
-                CharaRole.sound(p, CharaSounds.SOUL_ABSORB);
-                body = null;
-                int previous = level;
-                gain(p, 8);
-                if (level > previous) narrate(p, "level", level);
-            } else {
-                p.displayClientMessage(Component.translatable("hud.noellesroles.chara.absorb", channel * 100 / 12)
-                        .withStyle(ChatFormatting.RED), true);
             }
         }
-        if (p.tickCount % 20 == 0 && (rescueAt >= p.level().getGameTime() - 20
-                || SREAbilityPlayerComponent.KEY.get(p).hasCooldown())) publish();
+        if (level >= 13) {
+            if (now % 12 == 0) {
+                if (lastFootstep != null && lastFootstep.distanceToSqr(p.position()) > .0025)
+                    p.serverLevel().sendParticles(DustParticleOptions.REDSTONE, p.getX(), p.getY() + .03, p.getZ(), 2, .08, .02, .08, 0);
+                lastFootstep = p.position();
+            }
+            if (now % 80 == 0) CharaRole.each(p.serverLevel(), other -> {
+                if (other != p && other.distanceToSqr(p) <= 36 && GameUtils.isPlayerAliveAndSurvival(other))
+                    other.playNotifySound(net.minecraft.sounds.SoundEvents.WARDEN_HEARTBEAT,
+                            net.minecraft.sounds.SoundSource.PLAYERS, .16F, .72F);
+            });
+        }
+        if (body != null) {
+            if (!p.isShiftKeyDown() || !CharaRole.active(p) || !CharaRole.canAbsorb(p, body) || !p.hasLineOfSight(body)) body = null;
+            else {
+                if (channel == 0) p.serverLevel().playSound(null, body.blockPosition(), CharaSounds.SOUL_ABSORB,
+                        net.minecraft.sounds.SoundSource.PLAYERS, .8F, .7F);
+                if (channel % 4 == 0) p.serverLevel().sendParticles(DustParticleOptions.REDSTONE, body.getX(),
+                        body.getY() + .3, body.getZ(), 12, .25, .2, .25, .02);
+                p.displayClientMessage(Component.translatable("hud.noellesroles.chara.absorb", ++channel * 100 / 36)
+                        .withStyle(ChatFormatting.RED), true);
+                if (channel >= 36) {
+                    if (body.addTag("noellesroles.chara_drained")) {
+                        int amount = Math.min(5, threshold - 1 - souls);
+                        absorbedSouls += amount;
+                        gain(p, amount);
+                    }
+                    body = null;
+                }
+            }
+        }
+        if (p.tickCount % 20 == 0 && (rescueAt >= now - 20 || SREAbilityPlayerComponent.KEY.get(p).hasCooldown())) publish();
     }
 
     void clearStar() {
@@ -168,9 +358,7 @@ public final class CharaRoleData extends SimpleRoleData {
         if (player instanceof ServerPlayer owner) CharaMeta.leave(owner.serverLevel(), owner);
         clearStar();
         if (player instanceof ServerPlayer p && !p.hasDisconnected()) {
-            p.getInventory().clearOrCountMatchingItems(s -> s.is(CharaItems.ACT) || s.is(CharaItems.KNIFE)
-                    || s.is(CharaItems.CUT),
-                    -1, p.inventoryMenu.getCraftSlots());
+            p.getInventory().clearOrCountMatchingItems(CharaItems::bound, -1, p.inventoryMenu.getCraftSlots());
             ServerPlayNetworking.send(p, new CharaPackets.State(new CompoundTag()));
         }
     }
@@ -179,6 +367,19 @@ public final class CharaRoleData extends SimpleRoleData {
         if (!(player instanceof ServerPlayer p) || p.hasDisconnected()) return;
         var tag = new CompoundTag();
         writeToSyncNbt(tag, p.registryAccess());
+        tag.putInt("judges", judges);
+        tag.putInt("survivors", survivors);
+        tag.putInt("limit", limit);
+        var notes = new CompoundTag();
+        checkedRecords.forEach(notes::putString);
+        tag.put("notes", notes);
+        var forgiven = new CompoundTag();
+        for (var id : spared) {
+            var passenger = p.serverLevel().getPlayerByUUID(id);
+            if (passenger != null) forgiven.putBoolean(passenger.getScoreboardName(), true);
+        }
+        tag.put("forgiven", forgiven);
+        tag.putString("rival", CharaArchiveSavedData.get(p.serverLevel()).profile(p.getUUID()).getString("lastNemesisName"));
         tag.putBoolean("star", star != null);
         if (star != null) {
             tag.putDouble("starX", star.getX());
@@ -186,6 +387,9 @@ public final class CharaRoleData extends SimpleRoleData {
             tag.putDouble("starZ", star.getZ());
         }
         long now = p.level().getGameTime();
+        tag.putInt("bond", (int) (bond == null ? 0 : Math.max(0, bondEnd - now)));
+        tag.putInt("mercy", (int) Math.max(0, mercyAt - now));
+        tag.putInt("stagger", (int) Math.max(0, staggerUntil - now));
         tag.putInt("guard", (int) Math.max(0, guardUntil - now));
         tag.putInt("block", (int) Math.max(0, guardReady - now));
         tag.putInt("load", SREAbilityPlayerComponent.KEY.get(p).getCooldown());
@@ -194,6 +398,10 @@ public final class CharaRoleData extends SimpleRoleData {
     }
 
     @Override public void writeToSyncNbt(CompoundTag tag, HolderLookup.Provider lookup) {
+        tag.putInt("hope", hope);
+        tag.putInt("stage", hopeStage);
+        tag.putInt("deeds", heroicDeeds);
+        tag.putString("mode", actMode.name());
         tag.putInt("lv", level);
         tag.putInt("souls", souls);
         tag.putInt("threshold", threshold);
@@ -207,6 +415,14 @@ public final class CharaRoleData extends SimpleRoleData {
     }
 
     @Override public void readFromSyncNbt(CompoundTag tag, HolderLookup.Provider lookup) {
+        hope = tag.getInt("hope");
+        hopeStage = tag.getInt("stage");
+        heroicDeeds = tag.getInt("deeds");
+        actMode = switch (tag.getString("mode")) {
+            case "PROTECT" -> CharaPackets.Choice.PROTECT;
+            case "CALM" -> CharaPackets.Choice.CALM;
+            default -> CharaPackets.Choice.CHECK;
+        };
         level = tag.getInt("lv");
         souls = tag.getInt("souls");
         threshold = tag.getInt("threshold");

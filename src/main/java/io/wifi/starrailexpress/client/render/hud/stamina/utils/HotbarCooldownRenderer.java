@@ -1,5 +1,6 @@
 package io.wifi.starrailexpress.client.render.hud.stamina.utils;
 
+import org.agmas.noellesroles.game.roles.neutral.chara.client.CharaHud;
 import io.wifi.starrailexpress.SREClientConfig;
 import io.wifi.starrailexpress.client.hud.TrainBottomHudLayout;
 import net.minecraft.client.Minecraft;
@@ -31,7 +32,7 @@ public class HotbarCooldownRenderer {
     public static void render(GuiGraphics context, float delta) {
         Minecraft mc = Minecraft.getInstance();
         LocalPlayer player = mc.player;
-        if (player == null) return;
+        if (player == null || CharaHud.visible()) return;
 
         Font font = mc.font;
         ItemCooldowns cooldowns = player.getCooldowns();

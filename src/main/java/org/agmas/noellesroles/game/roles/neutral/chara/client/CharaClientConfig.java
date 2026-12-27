@@ -9,10 +9,7 @@ import org.agmas.noellesroles.Noellesroles;
 
 public final class CharaClientConfig {
     public enum CharaMetaIntensity {
-        FULL("完整体验"), SOFT("柔和模式"), COMPETITIVE("纯净竞技");
-
-        final String label;
-        CharaMetaIntensity(String label) { this.label = label; }
+        FULL, SOFT, COMPETITIVE
     }
 
     private record Settings(CharaMetaIntensity intensity) {}
@@ -32,14 +29,16 @@ public final class CharaClientConfig {
         return CharaMetaIntensity.FULL;
     }
 
-    public static String label() { return mode.label; }
+    public static String label() {
+        return net.minecraft.network.chat.Component.translatable("hud.noellesroles.chara.intensity."
+                + mode.name().toLowerCase(java.util.Locale.ROOT)).getString();
+    }
     public static boolean full() { return mode == CharaMetaIntensity.FULL; }
     public static boolean enabled() { return mode != CharaMetaIntensity.COMPETITIVE; }
 
     public static void cycle() {
         var modes = CharaMetaIntensity.values();
         mode = modes[(mode.ordinal() + 1) % modes.length];
-        CharaUiMeta.restore();
         try {
             Files.createDirectories(FILE.getParent());
             Files.writeString(FILE, JSON.toJson(new Settings(mode)));

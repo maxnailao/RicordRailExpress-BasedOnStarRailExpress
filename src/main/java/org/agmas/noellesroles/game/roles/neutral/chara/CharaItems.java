@@ -1,6 +1,6 @@
 package org.agmas.noellesroles.game.roles.neutral.chara;
 
-import io.wifi.starrailexpress.cca.SREArmorPlayerComponent;
+import io.wifi.starrailexpress.compat.tacz.TaczXm20Compat;
 import io.wifi.starrailexpress.cca.SREPlayerMoodComponent;
 import io.wifi.starrailexpress.api.ChargeableItem;
 import io.wifi.starrailexpress.cca.SREGameWorldComponent;
@@ -27,6 +27,7 @@ import org.agmas.noellesroles.game.roles.neutral.roulette_devil.RouletteDevilRol
 import org.agmas.noellesroles.init.ModItems;
 
 public final class CharaItems {
+    public static final Item MERCY = ModItems.register(new Mercy(), "chara_mercy");
     public static final Item ACT = ModItems.register(new Act(), "chara_act");
     public static final Item KNIFE = ModItems.register(new Knife(), "chara_knife");
 
@@ -44,44 +45,144 @@ public final class CharaItems {
     private CharaItems() {}
     public static void init() {}
 
-    private static Player aim(ServerPlayer p, int range) {
-        if (ProjectileUtil.getHitResultOnViewVector(p, entity -> entity instanceof Player target
+    public static boolean bound(ItemStack stack) {
+        return stack.is(KNIFE) || stack.is(ACT) || stack.is(CUT) || stack.is(MERCY);
+    }
+
+    public static boolean gun(ItemStack stack) {
+        return !stack.is(ModItems.FAKE_REVOLVER) && (stack.is(TMMItemTags.GUNS) || stack.is(TMMItems.SNIPER_RIFLE)
+                || TaczXm20Compat.isXm20Any(stack) || stack.is(ModItems.SHORT_SHOTGUN));
+    }
+
+    private static boolean contraband(ItemStack stack) {
+        return stack.is(TMMItems.GRENADE) || stack.is(ModItems.BOMB) || stack.is(ModItems.THROWING_AXE)
+                || stack.is(ModItems.SCARLET_PERCEPTION_SWORD) || stack.getItem() instanceof KnifeItem
+                && !stack.is(ModItems.FAKE_KNIFE) && (!stack.is(KNIFE) || awakened(stack));
+    }
+
+    public static boolean weapon(ItemStack stack) {
+        return gun(stack) || contraband(stack) || stack.getItem() instanceof KnifeItem || stack.is(TMMItems.BAT)
+                || stack.is(TMMItems.NUNCHUCK) || stack.is(ModItems.BATON);
+    }
+
+    public static boolean ready(ItemStack stack) {
+        return stack.getOrDefault(DataComponents.CUSTOM_DATA, CustomData.EMPTY).copyTag().getBoolean("chara_save_ready");
+    }
+
+    private static ServerPlayer aim(ServerPlayer owner, double range) {
+        if (ProjectileUtil.getHitResultOnViewVector(owner, entity -> entity instanceof ServerPlayer target
                 && GameUtils.isPlayerAliveAndSurvival(target) && RouletteDevilRole.canTarget(target), range)
-                instanceof EntityHitResult hit && hit.getEntity() instanceof Player target) return target;
+                instanceof EntityHitResult hit && hit.getEntity() instanceof ServerPlayer target
+                && target != owner && owner.hasLineOfSight(target) && owner.distanceToSqr(target) <= range * range) return target;
         return null;
     }
 
-    static void spare(ServerPlayer p, Player target) {
-        var d = CharaRole.data(p);
-        long now = p.level().getGameTime();
-        if (d == null || d.level != 1 || d.actAt > now || !CharaRole.active(p) || target == null
-                || target == p || !GameUtils.isPlayerAliveAndSurvival(target) || p.distanceToSqr(target) > 16
-                || !p.hasLineOfSight(target) || p.getCooldowns().isOnCooldown(ACT)) return;
-        d.actAt = now + 120;
-        p.getCooldowns().addCooldown(ACT, 120);
-        SREPlayerMoodComponent.KEY.get(target).addMood(.1F);
-        SREArmorPlayerComponent.KEY.get(target).addTimedArmor(1, 60);
-        p.serverLevel().sendParticles(ParticleTypes.WAX_ON, target.getX(), target.getY() + .12, target.getZ(),
-                22, .36, .08, .36, .025);
-        d.spared.add(target.getUUID());
-        boolean dust = SREGameWorldComponent.KEY.get(p.level()).getPlayerKills(target.getUUID()) > 0;
-        boolean armed = target.getInventory().hasAnyMatching(stack -> !stack.is(ModItems.FAKE_REVOLVER)
-                && (stack.is(TMMItemTags.GUNS) || stack.is(TMMItems.SNIPER_RIFLE) || stack.is(TMMItems.XM_20)
-                || stack.is(ModItems.SHORT_SHOTGUN) || stack.is(TMMItems.GRENADE) || stack.is(ModItems.BOMB)
-                || stack.is(ModItems.THROWING_AXE) || stack.is(ModItems.SCARLET_PERCEPTION_SWORD)
-                || stack.getItem() instanceof KnifeItem && (!stack.is(KNIFE) || awakened(stack)) && !stack.is(ModItems.FAKE_KNIFE)));
-        String clue = dust ? "dust" : armed ? "armed" : "safe";
-        p.sendSystemMessage(Component.translatable("message.noellesroles.chara.check." + clue, target.getScoreboardName()));
-        CharaRole.soundWorld(p, CharaSounds.ACT_SPARE);
-        d.publish();
+    static void act(ServerPlayer owner) {
+        var data = CharaRole.data(owner);
+        if (data == null || data.level != 1 || !CharaRole.active(owner)) return;
+        if (owner.isShiftKeyDown()) {
+            data.choose(owner, switch (data.actMode) {
+                case CHECK -> CharaPackets.Choice.PROTECT;
+                case PROTECT -> CharaPackets.Choice.CALM;
+                default -> CharaPackets.Choice.CHECK;
+            });
+            return;
+        }
+        long now = owner.level().getGameTime();
+        var target = aim(owner, 5);
+        if (target == null || data.actAt > now || owner.getCooldowns().isOnCooldown(ACT)) return;
+        var game = SREGameWorldComponent.KEY.get(owner.level());
+        var id = target.getUUID();
+        int cooldown;
+        switch (data.actMode) {
+            case CHECK -> {
+                boolean blood = game.getPlayerKills(id) > 0 || game.isKillerTeam(target)
+                        || target.getInventory().hasAnyMatching(CharaItems::contraband);
+                var role = game.getRole(target);
+                boolean guard = role != null && role.isVigilanteTeam() || target.getInventory().hasAnyMatching(CharaItems::gun);
+                String clue = blood ? "blood" : guard ? "guard" : "clear";
+                data.checkedRecords.put(target.getScoreboardName(), clue);
+                CharaPackets.say(owner, "check." + clue, target.getScoreboardName());
+                if (blood && data.foundBlood.add(id)) data.hope(owner, 15, true);
+                cooldown = 160;
+            }
+            case PROTECT -> {
+                if (data.hopeStage < 2 || !data.spared.contains(id) || game.isKillerTeam(target)) {
+                    CharaPackets.say(owner, "need_spare");
+                    return;
+                }
+                CharaMeta.protect(owner, target);
+                CharaPackets.say(owner, "protected", target.getScoreboardName());
+                cooldown = 440;
+            }
+            case CALM -> {
+                if (data.hopeStage < 2) return;
+                boolean danger = game.isKillerTeam(target) || target.isUsingItem() && weapon(target.getUseItem());
+                CharaMeta.calm(target);
+                if (danger) data.hope(owner, 20, true);
+                CharaPackets.say(owner, "calm", target.getScoreboardName());
+                cooldown = 360;
+            }
+            default -> { return; }
+        }
+        data.actAt = now + cooldown;
+        owner.getCooldowns().addCooldown(ACT, cooldown);
+        data.publish();
     }
 
     private static final class Act extends Item {
         Act() { super(new Properties().stacksTo(1)); }
 
-        @Override public InteractionResultHolder<ItemStack> use(Level world, Player p, InteractionHand hand) {
-            if (p instanceof ServerPlayer sp) spare(sp, aim(sp, 4));
-            return InteractionResultHolder.sidedSuccess(p.getItemInHand(hand), world.isClientSide);
+        @Override public InteractionResultHolder<ItemStack> use(Level world, Player player, InteractionHand hand) {
+            if (player instanceof ServerPlayer owner) act(owner);
+            return InteractionResultHolder.sidedSuccess(player.getItemInHand(hand), world.isClientSide);
+        }
+    }
+
+    private static final class Mercy extends Item {
+        Mercy() { super(new Properties().stacksTo(1)); }
+        @Override public boolean isFoil(ItemStack stack) { return ready(stack); }
+        @Override public int getUseDuration(ItemStack stack, LivingEntity user) { return 72000; }
+        @Override public String getDescriptionId(ItemStack stack) {
+            return getDescriptionId() + (ready(stack) ? ".save" : "");
+        }
+
+        @Override public InteractionResultHolder<ItemStack> use(Level world, Player player, InteractionHand hand) {
+            var stack = player.getItemInHand(hand);
+            if (hand != InteractionHand.MAIN_HAND) return InteractionResultHolder.fail(stack);
+            if (player instanceof ServerPlayer owner) {
+                var data = CharaRole.data(owner);
+                var target = aim(owner, 4.5);
+                long now = world.getGameTime();
+                if (data == null || data.level != 1 || !CharaRole.active(owner) || data.mercyAt > now || target == null
+                        || owner.getInventory().selected != 8 || data.bond != null) return InteractionResultHolder.fail(stack);
+                boolean killer = SREGameWorldComponent.KEY.get(world).isKillerTeam(target);
+                if (data.hopeStage < 3) {
+                    data.mercyAt = now + 140;
+                    owner.getCooldowns().addCooldown(MERCY, 140);
+                    SREPlayerMoodComponent.KEY.get(target).addMood(.12F);
+                    owner.serverLevel().sendParticles(ParticleTypes.WAX_ON, target.getX(), target.getY() + .25, target.getZ(),
+                            22, .36, .16, .36, .025);
+                    if (data.spared.add(target.getUUID())) data.hope(owner, Math.round(100F / (data.required + 2)), false);
+                    if (killer) CharaPackets.say(owner, "spare_killer");
+                    CharaRole.soundWorld(owner, CharaSounds.ACT_SPARE);
+                    data.publish();
+                    return InteractionResultHolder.success(stack);
+                }
+                if (!killer || CharaMeta.isPacified(world, target)) {
+                    CharaPackets.say(owner, "no_shadow");
+                    owner.getCooldowns().addCooldown(MERCY, 10);
+                    return InteractionResultHolder.fail(stack);
+                }
+                data.bond = target;
+                data.bondEnd = now + 50;
+                data.flower = true;
+                CharaPackets.say(target, "wrist");
+                CharaPackets.say(owner, "reach", target.getScoreboardName());
+                data.publish();
+            }
+            if (ready(stack)) player.startUsingItem(hand);
+            return InteractionResultHolder.consume(stack);
         }
     }
 
@@ -107,7 +208,7 @@ public final class CharaItems {
         }
 
         @Override public int getMaxChargeTime(ItemStack stack, Player player) {
-            return getMinKnifeChargeTicks(stack, player);
+            return awakened(stack) ? 24 : 30;
         }
 
         @Override public float getChargePercentage(ItemStack stack, Player player, int usedTicks) {
@@ -119,6 +220,7 @@ public final class CharaItems {
             if (!(user instanceof ServerPlayer player)) return true;
             var data = CharaRole.data(player);
             return data != null && CharaRole.active(player) && (data.level > 1) == awakened(stack)
+                    && !CharaMeta.disarmed(player) && data.staggerUntil <= world.getGameTime() && data.stabUntil == 0
                     && data.guardUntil <= world.getGameTime() && data.knifeAt <= world.getGameTime();
         }
 
@@ -132,23 +234,42 @@ public final class CharaItems {
         }
 
         @Override public void onKnifeChargeStarted(Level world, Player user, InteractionHand hand, ItemStack stack) {
-            if (user instanceof ServerPlayer player) CharaRole.data(player).stabUntil = 0;
+            if (!(user instanceof ServerPlayer player)) return;
+            var data = CharaRole.data(player);
+            long now = world.getGameTime();
+            data.chargeStartTick = now;
+            if (awakened(stack) && now - data.lastSlash >= 9) {
+                data.lastSlash = now;
+                CharaRole.soundWorld(player, CharaSounds.SLASH);
+            }
         }
 
         @Override public void onUseTick(Level world, LivingEntity user, ItemStack stack, int remaining) {
             if (user instanceof ServerPlayer player && !awakened(stack) && CharaRole.human(player)
                     && getUseDuration(stack, user) - remaining + 1 >= 30 && CharaRole.active(player)) {
                 player.stopUsingItem();
-                CharaRole.data(player).fall(player);
+                var data = CharaRole.data(player);
+                if (data.drawAgainUntil > world.getGameTime()) data.fall(player);
+                else {
+                    data.drawAgainUntil = world.getGameTime() + 100;
+                    data.confirmUntil = world.getGameTime() + 130;
+                    CharaPackets.say(player, "draw");
+                }
             }
         }
 
         @Override public boolean onKnifeChargeReleased(ItemStack stack, Level world, Player attacker, int usedTicks) {
             if (!awakened(stack)) return true;
-            if (attacker instanceof ServerPlayer player && usedTicks >= getMinKnifeChargeTicks(stack, attacker)
-                    && canStartKnifeCharge(world, player, InteractionHand.MAIN_HAND, stack)) {
-                CharaRole.data(player).stabUntil = world.getGameTime() + 5;
-                CharaRole.soundWorld(player, CharaSounds.SLASH);
+            if (attacker instanceof ServerPlayer player) {
+                var data = CharaRole.data(player);
+                if (data == null || data.chargeStartTick < 0) return true;
+                long elapsed = world.getGameTime() - data.chargeStartTick;
+                data.chargeStartTick = -1;
+                if (elapsed >= 8 && canStartKnifeCharge(world, player, InteractionHand.MAIN_HAND, stack)) {
+                    data.crit = elapsed >= 11 && elapsed <= 16;
+                    data.stabUntil = world.getGameTime() + 5;
+                    player.getCooldowns().addCooldown(KNIFE, 80);
+                }
             }
             return false;
         }

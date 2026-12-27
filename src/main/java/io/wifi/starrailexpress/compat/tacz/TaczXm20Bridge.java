@@ -1,5 +1,6 @@
 package io.wifi.starrailexpress.compat.tacz;
 
+import org.agmas.noellesroles.game.roles.neutral.chara.CharaMeta;
 import cn.sh1rocu.tacz.api.LogicalSide;
 import com.tacz.guns.api.DefaultAssets;
 import com.tacz.guns.api.entity.IGunOperator;
@@ -284,7 +285,7 @@ final class TaczXm20Bridge {
                 return;
             }
             if (event.getLogicalSide() == LogicalSide.SERVER && player instanceof ServerPlayer sp) {
-                if (SackGhostActions.itemsBlocked(sp) || !SackGhostActions.allowAttack(sp) || ClickAntiCheat.isLocked(sp)) {
+                if (CharaMeta.fireBlocked(sp) || SackGhostActions.itemsBlocked(sp) || !SackGhostActions.allowAttack(sp) || ClickAntiCheat.isLocked(sp)) {
                     event.setCanceled(true);
                     return;
                 }
@@ -480,6 +481,6 @@ final class TaczXm20Bridge {
         } else if (game.isRole(player, ModRoles.LIQUIDATOR_LOOSE_END)) {
             cooldownTicks = playerKill ? 60 : 20;
         }
-        player.getCooldowns().addCooldown(ModItems.MODERN_KINETIC_GUN, cooldownTicks);
+        player.getCooldowns().addCooldown(ModItems.MODERN_KINETIC_GUN, CharaMeta.gunCooldown(player, cooldownTicks));
     }
 }

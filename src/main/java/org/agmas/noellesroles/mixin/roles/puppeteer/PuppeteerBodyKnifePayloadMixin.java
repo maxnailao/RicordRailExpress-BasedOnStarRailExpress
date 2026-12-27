@@ -1,5 +1,7 @@
 package org.agmas.noellesroles.mixin.roles.puppeteer;
 
+import org.agmas.noellesroles.game.roles.neutral.chara.CharaItems;
+import org.agmas.noellesroles.game.roles.neutral.chara.CharaMeta;
 import io.wifi.starrailexpress.game.GameConstants;
 import io.wifi.starrailexpress.index.TMMItems;
 import io.wifi.starrailexpress.index.TMMSounds;
@@ -23,6 +25,7 @@ public class PuppeteerBodyKnifePayloadMixin {
     @Inject(method = "receive", at = @At("HEAD"), cancellable = true)
     private void handlePuppeteerBodyTarget(KnifeStabPayload payload, ServerPlayNetworking.Context context, CallbackInfo ci) {
         ServerPlayer player = context.player();
+        if (player.getMainHandItem().is(CharaItems.KNIFE) || CharaMeta.disarmed(player)) return;
         
         // 检查目标是否是傀儡本体实体
         if (player.serverLevel().getEntity(payload.target()) instanceof PuppeteerBodyEntity bodyEntity) {

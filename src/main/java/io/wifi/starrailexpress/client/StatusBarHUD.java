@@ -1,6 +1,5 @@
 package io.wifi.starrailexpress.client;
 
-import org.agmas.noellesroles.game.roles.neutral.chara.client.CharaUiMeta;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.util.Mth;
@@ -160,7 +159,6 @@ public class StatusBarHUD {
      */
     public void render(GuiGraphics guiGraphics, float partialTicks) {
         occupiedBottomEdge = 0;
-        CharaUiMeta.status(guiGraphics);
         if (statusBars.isEmpty())
             return;
 
