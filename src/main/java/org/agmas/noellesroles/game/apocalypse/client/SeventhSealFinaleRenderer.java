@@ -34,6 +34,21 @@ final class SeventhSealFinaleRenderer {
         return .45f+2.75f*i/max(1,n-1);
     }
 
+    // 重连只恢复已发生的计数，避免同一帧补播整段雷击和音效。
+    static void seek(Phase phase, SeventhSealRevealS2CPacket vote, float t) {
+        if (phase == Phase.REVEAL) {
+            while (landed < vote.n() && t >= landing(landed, vote.n())) {
+                if (vote.stones().get(landed++)) lights++;
+            }
+            if (t >= 3.6f) cue = 1;
+        } else if (phase == Phase.ASHES) {
+            while (bolts < vote.bolts().size() && t >= Phase.strikeTick(bolts, vote.bolts().size()) / 20f) bolts++;
+            if (t >= 5.6f) cue = 1;
+        } else if (phase == Phase.DAWN) {
+            cue = t >= 3.5f ? 3 : t >= 2.3f ? 2 : t >= 1.15f ? 1 : 0;
+        }
+    }
+
     private static void chord() {
         for (float pitch : new float[]{1,1.25f,1.5f})
             sound(SoundEvents.AMETHYST_BLOCK_CHIME,pitch,.54f);

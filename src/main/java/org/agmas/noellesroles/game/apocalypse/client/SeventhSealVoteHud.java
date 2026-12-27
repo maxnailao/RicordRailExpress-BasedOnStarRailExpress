@@ -50,14 +50,19 @@ public final class SeventhSealVoteHud {
                 (packet, ctx) -> ctx.client().execute(() -> accept(packet)));
         ClientPlayNetworking.registerGlobalReceiver(SeventhSealRevealS2CPacket.ID,
                 (packet, ctx) -> ctx.client().execute(() -> {
-                    if (phase == Phase.REVEAL) result = packet;
+                    if (!preview && (revealing() || ashes() || dawn())) {
+                        result = packet;
+                        if (ashes()) resume(Phase.ashesTicks(packet.r()));
+                        SeventhSealFinaleRenderer.seek(phase, packet, age());
+                    }
                 }));
         ClientPlayConnectionEvents.DISCONNECT.register((handler, client) -> clear());
         ClientTickEvents.START_CLIENT_TICK.register(mc -> {
             if (level != null && level != mc.level) clear();
             if (level != null) advance();
             if (cinematic() && age() < .75f) refreshAudio(mc);
-            if (battle() && !preview && mc.player != null && mc.level.getGameTime() % 3 == 0)
+            if (battle() && !preview && !mc.isPaused() && mc.player != null && mc.level != null
+                    && mc.level.getGameTime() % 3 == 0)
                 mc.player.getCooldowns().tick();
             if (!locked() || mc.player == null) return;
             for (var key : List.of(mc.options.keyAttack, mc.options.keyUse, mc.options.keyDrop,
@@ -71,6 +76,7 @@ public final class SeventhSealVoteHud {
         HudRenderCallback.EVENT.register((g, delta) -> render(g));
     }
 
+    static boolean active() { return phase != Phase.CLEAR && !preview; }
     public static boolean locked() { return !preview && cinematic(); }
     public static float volume() { return phase == Phase.SILENCE ? 1-silence() : 0; }
     public static boolean cinematic() { return phase != Phase.CLEAR && phase != Phase.BUFFER && phase != Phase.BATTLE; }
@@ -258,6 +264,7 @@ public final class SeventhSealVoteHud {
         var targets = new ArrayList<Vec3>();
         var sacrificeNames = new ArrayList<String>();
         var stones = new ArrayList<Boolean>();
+        r = Math.clamp(r, 0, n);
         for (int i = 0; i < n; i++) stones.add(i < r);
         java.util.Collections.shuffle(stones);
         if (r < k) for (int i = 0; i < r; i++) {
@@ -281,13 +288,20 @@ public final class SeventhSealVoteHud {
         if (phase != state.phase()) {
             if (state.phase() == Phase.SILENCE && state.own() != Choice.OBSERVER) {
                 var mc = Minecraft.getInstance();
-                if (mc.screen instanceof net.minecraft.client.gui.screens.inventory.AbstractContainerScreen<?>)
+                if (mc.player != null && mc.screen instanceof net.minecraft.client.gui.screens.inventory.AbstractContainerScreen<?>)
                     mc.player.closeContainer();
             }
             begin(state.phase(), state.ticks());
         }
         if (own != state.own() && state.phase() == Phase.SILENCE && stamped(state.own())) stamp(state.own());
         own = state.own();
+    }
+
+    private static void resume(int totalTicks) {
+        float total = totalTicks / 20f;
+        if (phaseSeconds >= total) return;
+        start -= Math.round((total - phaseSeconds) * 1000f);
+        phaseSeconds = total;
     }
 
     private static void begin(Phase next, int ticks) {
@@ -324,6 +338,8 @@ public final class SeventhSealVoteHud {
         if (phase == Phase.BUFFER) StatusBarHUD.getInstance().addStatusBar(BAR,
                 text("buffer", duration).getString(), () -> 1 - buffer(), ticks * 50L + 1000, true);
         if (phase == Phase.SILENCE) start -= Math.max(0, 300 - ticks)*50L;
+        if (revealing()) resume(Phase.REVEAL_TICKS);
+        if (dawn()) resume(Phase.DAWN_TICKS);
         var local = Minecraft.getInstance().player;
         if ((silentVote() || revealing()) && local != null) {
             if (!continuing) skyStart = start;

@@ -186,6 +186,7 @@ final class ApocalypseParticles {
             }
             useLevel(client.level);
             if (client.level != null && !client.isPaused()) {
+                if (!previewParticles.isEmpty()) previewParticles.removeIf(p -> !p.isAlive());
                 ApocalypseWorldRenderer.tick(client.level);
                 if (client.level.getGameTime() % 3 == 0) tickAshenBodies(client);
                 if (!SeventhSealVoteHud.silentVote()) tick(client.level);
@@ -486,6 +487,8 @@ final class ApocalypseParticles {
             animations.clear();
             motes.clear();
             ashenBodies = List.of();
+            previewParticles.clear();
+            clearSeventh();
             effectLevel = level;
         }
     }

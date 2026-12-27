@@ -63,14 +63,14 @@ public final class ApocalypseChronicleSavedData extends SavedData {
     public void recordAwakening(ServerLevel level, Knight seal, ServerPlayer player) {
         if (seal.act != currentAct) return;
         boolean wasPending = pendingActTransition;
-        boolean wasReady = seventhSealReady();
         actAwakeningCount++;
         inscribedSeals.putIfAbsent(seal, new InscriptionRecord(player.getUUID(), player.getScoreboardName(),
                 System.currentTimeMillis(), Math.max(1, roundIndex)));
         evaluate(level);
         if (!wasPending && pendingActTransition && currentAct == ACT_1_HORSEMEN)
             ApocalypseManager.onAct1SealsCompleted(level);
-        if (!wasReady && seventhSealReady()) ApocalypseManager.onSixSealsCompleted(level);
+        // 中断第七印后刻印仍保留，下次觉醒应重新检查开启条件。
+        if (seventhSealReady()) ApocalypseManager.onSixSealsCompleted(level);
     }
 
     boolean inscribe(ServerLevel level, Knight seal, UUID id, String name) {

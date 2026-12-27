@@ -69,6 +69,7 @@ public final class SeventhSealManager {
     private boolean timeoutTriggered;
     private boolean overtimeGranted;
     private Era era;
+    private SeventhSealRevealS2CPacket result;
 
     private SeventhSealManager(ServerLevel level) {
         this.level = level;
@@ -112,6 +113,7 @@ public final class SeventhSealManager {
         if (game == null) return;
         if (game.phase == Phase.BUFFER && game.timeoutTriggered) game.disarmJudge(p);
         game.sendState(p);
+        if (game.result != null && game.locked()) send(p, game.result);
     }
 
     static boolean active(ServerLevel world) {
@@ -172,7 +174,10 @@ public final class SeventhSealManager {
         if (isActiveOrResolved(level)) {
             if (game.phase == Phase.BUFFER) {
                 if (proposed == WinStatus.TIME) {
-                    game.timeoutTriggered = true;
+                    if (!game.timeoutTriggered) {
+                        game.timeoutTriggered = true;
+                        game.each(game::disarmJudge);
+                    }
                     return true;
                 }
                 if (game.timeoutTriggered) return true;
@@ -256,7 +261,8 @@ public final class SeventhSealManager {
         stopDuality(level);
         var roles = SREGameWorldComponent.KEY.get(level).getRoles();
         each(p -> {
-            if (!observers.contains(p.getUUID()) && roles.containsKey(p.getUUID()) && (!GameUtils.isPlayerEliminated(p) || PelicanManager.isStashed(p))) {
+            if (!observers.contains(p.getUUID()) && roles.containsKey(p.getUUID())
+                    && p.isAlive() && (!GameUtils.isPlayerEliminated(p) || PelicanManager.isStashedAlive(p))) {
                 votes.put(p.getUUID(), Choice.UNDECIDED);
                 p.stopUsingItem();
                 p.setDeltaMovement(Vec3.ZERO);
@@ -292,7 +298,9 @@ public final class SeventhSealManager {
         if (phase != Phase.SILENCE || remaining <= 0) return;
         var old = votes.get(player.getUUID());
         if (old == null || old != Choice.UNDECIDED && !config().seventhSealAllowChangeVote) return;
-        votes.put(player.getUUID(), reveal ? Choice.REVEAL : Choice.KEEP_SEAL);
+        var next = reveal ? Choice.REVEAL : Choice.KEEP_SEAL;
+        if (next == old || !player.connection.isAcceptingMessages() || findPlayer(level, player.getUUID()) != player) return;
+        votes.put(player.getUUID(), next);
         sendState(player);
     }
 
@@ -325,9 +333,9 @@ public final class SeventhSealManager {
                 }
             }
         }
-        var packet = new SeventhSealRevealS2CPacket(stones, r, n, threshold(), era, bolts, sacrificeNames);
+        result = new SeventhSealRevealS2CPacket(stones, r, n, threshold(), era, bolts, sacrificeNames);
         enter(Phase.REVEAL, Phase.REVEAL_TICKS);
-        each(p -> send(p, packet));
+        each(p -> send(p, result));
         log("reveal", r, n);
     }
 
@@ -444,7 +452,8 @@ public final class SeventhSealManager {
     }
 
     private static void send(ServerPlayer p, CustomPacketPayload packet) {
-        if (ServerPlayNetworking.canSend(p, packet.type())) ServerPlayNetworking.send(p, packet);
+        if (p.connection.isAcceptingMessages() && ServerPlayNetworking.canSend(p, packet.type()))
+            ServerPlayNetworking.send(p, packet);
     }
 
     private void each(Consumer<ServerPlayer> action) {

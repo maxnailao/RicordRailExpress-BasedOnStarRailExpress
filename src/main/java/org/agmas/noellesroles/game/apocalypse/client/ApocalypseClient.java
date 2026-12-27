@@ -132,7 +132,10 @@ public final class ApocalypseClient {
         ClientTickEvents.END_CLIENT_TICK.register(client -> {
             boolean running = SREClient.gameComponent != null && SREClient.gameComponent.isRunning();
             if (!running || syncedLevel != client.level) {
-                if (syncedLevel != null) clear(running ? client.level : null);
+                if (syncedLevel != null) {
+                    if (!running) SeventhSealVoteHud.endGame();
+                    clear(running ? client.level : null);
+                }
                 return;
             }
             previousAmbient = ambient;
@@ -231,7 +234,6 @@ public final class ApocalypseClient {
 
     private static void clear(ClientLevel effectLevel) {
         if (effectLevel == null || syncedLevel != null) DualityHud.clear();
-        if (syncedLevel != null) SeventhSealVoteHud.endGame();
         syncedLevel = null;
         snapshot = null;
         flashes.clear();
@@ -468,7 +470,8 @@ public final class ApocalypseClient {
             syncedLevel = client.level;
         }
         if (incoming.revealedMask() == 0 && revealedMask != 0) {
-            clear(null);
+            // 最后一名骑士退场时，第七印可能已进入缓冲、投票或决战。
+            clear(SeventhSealVoteHud.active() ? client.level : null);
             syncedLevel = client.level;
         }
         highlights.clear();
