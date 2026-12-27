@@ -52,6 +52,12 @@ public class MailAdminScreen extends Screen {
     private final Screen parent;
 
     private MailAdminClientCache.AdminSnapshot snapshot;
+    private float uiScale = 1;
+    private int logicalWidth, logicalHeight;
+    private int onlineCnt;
+    private String cachedSearch;
+    private List<MailAdminClientCache.PlayerEntry> searchResults;
+    private String recipientSummary;
     private int activeTab = TAB_COMPOSE;
 
     // ── 发件台草稿状态 ───────────────────────────────────────────────────────
@@ -101,6 +107,7 @@ public class MailAdminScreen extends Screen {
         super(Component.literal("列车邮政局 · 零代码发件管理后台"));
         this.parent = parent;
         this.snapshot = initial == null ? MailAdminClientCache.AdminSnapshot.empty() : initial;
+        refreshPlayers();
         this.statusText = this.snapshot.feedbackMessage();
         this.statusError = this.snapshot.feedbackError();
     }
@@ -108,6 +115,7 @@ public class MailAdminScreen extends Screen {
     public void applySnapshot(MailAdminClientCache.AdminSnapshot next) {
         if (next == null) return;
         this.snapshot = next;
+        refreshPlayers();
         if (next.feedbackMessage() != null && !next.feedbackMessage().isEmpty()) {
             this.statusText = next.feedbackMessage();
             this.statusError = next.feedbackError();
@@ -118,14 +126,18 @@ public class MailAdminScreen extends Screen {
 
     @Override
     protected void init() {
+        syncDraftFromInputs();
         super.init();
         if (picker == null) {
             picker = new PassAssetPickerOverlay(font, true);
         }
-        panelW = Math.min(820, Math.max(560, this.width - 18));
-        panelH = Math.min(460, Math.max(300, this.height - 20));
-        panelX = (this.width - panelW) / 2;
-        panelY = (this.height - panelH) / 2;
+        uiScale = Math.min(1F, Math.min(width / 580F, height / 380F));
+        logicalWidth = Math.round(width / uiScale);
+        logicalHeight = Math.round(height / uiScale);
+        panelW = Math.min(820, logicalWidth - 18);
+        panelH = Math.min(460, logicalHeight - 20);
+        panelX = (logicalWidth - panelW) / 2;
+        panelY = (logicalHeight - panelH) / 2;
 
         leftX = panelX + 8;
         leftW = Math.min(220, Math.max(176, (int) (panelW * 0.30F)));
@@ -209,10 +221,23 @@ public class MailAdminScreen extends Screen {
 
     @Override
     public void render(GuiGraphics g, int mouseX, int mouseY, float partialTick) {
+        g.pose().pushPose();
+        try {
+            g.pose().scale(uiScale, uiScale, 1);
+            renderPanel(g, (int) (mouseX / uiScale), (int) (mouseY / uiScale), partialTick);
+        } finally {
+            g.pose().popPose();
+        }
+        if (hoverTooltip != null && !isPickerOpen()) {
+            g.renderTooltip(font, Component.literal(hoverTooltip), mouseX, mouseY);
+        }
+    }
+
+    private void renderPanel(GuiGraphics g, int mouseX, int mouseY, float partialTick) {
         hitBoxes.clear();
         hoverTooltip = null;
 
-        LobbySubscreenRenderer.background(g, width, height);
+        LobbySubscreenRenderer.background(g, logicalWidth, logicalHeight);
         UiSurface.obsidianPanel(g, panelX, panelY, panelW, panelH, SRETheme.GILT, 1.0F);
         LobbySubscreenRenderer.header(g, font, panelX + 1, panelY + 1, panelW - 2,
                 "列车邮政局 · 零代码发件管理",
@@ -237,12 +262,8 @@ public class MailAdminScreen extends Screen {
         renderBottomStatusBar(g);
         super.render(g, mouseX, mouseY, partialTick);
 
-        if (hoverTooltip != null && !isPickerOpen()) {
-            g.renderTooltip(font, Component.literal(hoverTooltip), mouseX, mouseY);
-        }
-
         if (isPickerOpen()) {
-            picker.render(g, font, width, height, mouseX, mouseY, partialTick);
+            picker.render(g, font, logicalWidth, logicalHeight, mouseX, mouseY, partialTick);
         }
     }
 
@@ -272,7 +293,6 @@ public class MailAdminScreen extends Screen {
                     }
                 });
 
-        int onlineCnt = (int) snapshot.players().stream().filter(MailAdminClientCache.PlayerEntry::online).count();
         int totalCnt = snapshot.players().size();
         String stat = "已知玩家 " + totalCnt + " 人（在线 " + onlineCnt + " / 离线 " + Math.max(0, totalCnt - onlineCnt) + "）";
         g.drawString(font, stat, panelX + panelW - font.width(stat) - 10, y + 7, SRETheme.MUTED, false);
@@ -312,7 +332,6 @@ public class MailAdminScreen extends Screen {
 
         if (!MODE_SELECTED.equals(sendMode)) {
             int infoY = bodyY + 76;
-            int onlineCnt = (int) snapshot.players().stream().filter(MailAdminClientCache.PlayerEntry::online).count();
             int totalCnt = snapshot.players().size();
             UiSurface.card(g, leftX + 6, infoY, leftW - 12, 92, 0xCC1B1624,
                     MODE_EVERYONE_ALL.equals(sendMode) ? 0xFFFF9654 : 0xFF5CE09A, UiSurface.RADIUS_ROW);
@@ -340,8 +359,10 @@ public class MailAdminScreen extends Screen {
             // 如果刚好命中名册中某个玩家，直接勾选之；否则作为手动离线目标交服务端解析
             MailAdminClientCache.PlayerEntry exact = findPlayerByNameOrUuid(raw);
             if (exact != null) {
+                recipientSummary = null;
                 selectedPlayers.put(exact.uuid(), exact.name());
             } else {
+                recipientSummary = null;
                 manualTargets.add(raw);
             }
             playerSearchBox.setValue("");
@@ -383,8 +404,10 @@ public class MailAdminScreen extends Screen {
                     hitBoxes.add(new HitBox(leftX + 6, ry, leftW - 12, rowH, () -> {
                         playClick();
                         if (selectedPlayers.containsKey(p.uuid())) {
+                            recipientSummary = null;
                             selectedPlayers.remove(p.uuid());
                         } else {
+                            recipientSummary = null;
                             selectedPlayers.put(p.uuid(), p.name());
                         }
                     }));
@@ -400,18 +423,22 @@ public class MailAdminScreen extends Screen {
         if (count > 0) {
             drawBtn(g, leftX + leftW - 44, sumY + 1, 38, 14, "清空", SRETheme.SIGNAL, true, mx, my, () -> {
                 playClick();
+                recipientSummary = null;
                 selectedPlayers.clear();
+                recipientSummary = null;
                 manualTargets.clear();
             });
         }
-        List<String> chips = new ArrayList<>();
-        chips.addAll(selectedPlayers.values());
-        chips.addAll(manualTargets);
-        if (chips.isEmpty()) {
+        if (count == 0) {
             g.drawString(font, "点击上方在线或离线玩家即可选中", leftX + 6, sumY + 22, SRETheme.MUTED, false);
             g.drawString(font, "也支持上方搜索框输入名字点 +加入", leftX + 6, sumY + 36, SRETheme.MUTED, false);
         } else {
-            String line1 = String.join(", ", chips);
+            if (recipientSummary == null) {
+                List<String> chips = new ArrayList<>(selectedPlayers.values());
+                chips.addAll(manualTargets);
+                recipientSummary = String.join(", ", chips);
+            }
+            String line1 = recipientSummary;
             String clipped1 = font.plainSubstrByWidth(line1, leftW - 14);
             g.drawString(font, clipped1, leftX + 6, sumY + 22, SRETheme.IVORY, false);
             if (clipped1.length() < line1.length()) {
@@ -625,8 +652,11 @@ public class MailAdminScreen extends Screen {
         drawBtn(g, rightX + rightW - 190, bodyY + 5, 76, 18, "给TA写信", 0xFF5CE09A, true, mx, my, () -> {
             playClick();
             sendMode = MODE_SELECTED;
+            recipientSummary = null;
             selectedPlayers.clear();
+            recipientSummary = null;
             manualTargets.clear();
+            recipientSummary = null;
             selectedPlayers.put(snapshot.inspectedUuid(), snapshot.inspectedName());
             activeTab = TAB_COMPOSE;
             rebuildWidgetsForTab();
@@ -883,15 +913,26 @@ public class MailAdminScreen extends Screen {
         return targetStr + "  |  附件：" + draftRewards.size() + " 项  |  " + (d > 0 ? ("有效 " + d + " 天") : "永久有效");
     }
 
+    private void refreshPlayers() {
+        onlineCnt = (int) snapshot.players().stream().filter(MailAdminClientCache.PlayerEntry::online).count();
+        cachedSearch = null;
+        searchResults = null;
+    }
+
     private List<MailAdminClientCache.PlayerEntry> filteredPlayers() {
-        String q = playerSearchBox == null ? "" : playerSearchBox.getValue().trim().toLowerCase(Locale.ROOT);
+        String raw = playerSearchBox == null ? "" : playerSearchBox.getValue().trim();
+        if (raw.isEmpty()) return snapshot.players();
+        if (raw.equals(cachedSearch)) return searchResults;
+        String q = raw.toLowerCase(Locale.ROOT);
         List<MailAdminClientCache.PlayerEntry> out = new ArrayList<>();
         for (MailAdminClientCache.PlayerEntry p : snapshot.players()) {
-            if (q.isEmpty() || p.name().toLowerCase(Locale.ROOT).contains(q)
+            if (p.name().toLowerCase(Locale.ROOT).contains(q)
                     || p.uuid().toLowerCase(Locale.ROOT).contains(q)) {
                 out.add(p);
             }
         }
+        cachedSearch = raw;
+        searchResults = out;
         return out;
     }
 
@@ -916,6 +957,8 @@ public class MailAdminScreen extends Screen {
 
     @Override
     public boolean mouseClicked(double mx, double my, int button) {
+        mx /= uiScale;
+        my /= uiScale;
         if (isPickerOpen()) {
             return picker.mouseClicked(mx, my, button);
         }
@@ -935,6 +978,8 @@ public class MailAdminScreen extends Screen {
 
     @Override
     public boolean mouseScrolled(double mx, double my, double scrollX, double scrollY) {
+        mx /= uiScale;
+        my /= uiScale;
         if (isPickerOpen()) {
             return picker.mouseScrolled(mx, my, scrollY);
         }
@@ -954,6 +999,16 @@ public class MailAdminScreen extends Screen {
             return true;
         }
         return super.mouseScrolled(mx, my, scrollX, scrollY);
+    }
+
+    @Override
+    public boolean mouseDragged(double mx, double my, int button, double dx, double dy) {
+        return super.mouseDragged(mx / uiScale, my / uiScale, button, dx / uiScale, dy / uiScale);
+    }
+
+    @Override
+    public boolean mouseReleased(double mx, double my, int button) {
+        return super.mouseReleased(mx / uiScale, my / uiScale, button);
     }
 
     @Override

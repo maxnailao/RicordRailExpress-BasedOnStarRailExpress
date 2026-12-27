@@ -148,10 +148,22 @@ public final class MailAdminServerNetwork {
                 }
             }
         } else {
+            Map<UUID, OfflineMailService.KnownPlayer> byId = new LinkedHashMap<>();
+            Map<String, OfflineMailService.KnownPlayer> byName = new LinkedHashMap<>();
+            for (var known : OfflineMailService.allKnownPlayers(server)) {
+                byId.put(known.uuid(), known);
+                byName.putIfAbsent(known.name().toLowerCase(java.util.Locale.ROOT), known);
+            }
             if (req.targetUuids != null) {
                 for (String rawId : req.targetUuids) {
                     if (rawId == null || rawId.isBlank()) continue;
-                    OfflineMailService.KnownPlayer kp = OfflineMailService.resolvePlayer(server, rawId.trim());
+                    OfflineMailService.KnownPlayer kp;
+                    try {
+                        kp = byId.get(UUID.fromString(rawId.trim()));
+                    } catch (IllegalArgumentException invalidId) {
+                        kp = null;
+                    }
+                    if (kp == null) kp = OfflineMailService.resolvePlayer(server, rawId.trim());
                     if (kp != null) {
                         targets.put(kp.uuid(), kp);
                     } else {
@@ -165,7 +177,8 @@ public final class MailAdminServerNetwork {
                     for (String piece : raw.split("[,，\\s]+")) {
                         String one = piece.trim();
                         if (one.isEmpty()) continue;
-                        OfflineMailService.KnownPlayer kp = OfflineMailService.resolvePlayer(server, one);
+                        OfflineMailService.KnownPlayer kp = byName.get(one.toLowerCase(java.util.Locale.ROOT));
+                        if (kp == null) kp = OfflineMailService.resolvePlayer(server, one);
                         if (kp != null) {
                             targets.put(kp.uuid(), kp);
                         } else {
@@ -240,7 +253,7 @@ public final class MailAdminServerNetwork {
             String name = kp == null ? playerUuidStr : kp.name();
             boolean ok = OfflineMailService.adminDeleteMail(server, playerUuid, mailId);
             sendAdminSnapshot(admin, server, false, playerUuid.toString(), name,
-                    ok ? ("已删除 " + name + " 的 1 封邮件") : ("未找到该邮件或已被删除"), !ok);
+                    ok ? ("已删除 " + name + " 的 1 封邮件") : "未找到邮件或删除失败，请刷新后核对", !ok);
         } catch (Exception e) {
             sendAdminSnapshot(admin, server, false, "", "", "删除参数格式无效", true);
         }
@@ -253,7 +266,7 @@ public final class MailAdminServerNetwork {
             String name = kp == null ? playerUuidStr : kp.name();
             int removed = OfflineMailService.adminClearMailbox(server, playerUuid);
             sendAdminSnapshot(admin, server, false, playerUuid.toString(), name,
-                    "已清空玩家 " + name + " 共 " + removed + " 封邮件", false);
+                    removed < 0 ? "清空失败，请刷新后核对" : "已清空玩家 " + name + " 共 " + removed + " 封邮件", removed < 0);
         } catch (Exception e) {
             sendAdminSnapshot(admin, server, false, "", "", "清空参数格式无效", true);
         }

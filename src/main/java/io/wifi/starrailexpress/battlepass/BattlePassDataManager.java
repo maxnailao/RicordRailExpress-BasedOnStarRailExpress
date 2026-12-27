@@ -833,7 +833,10 @@ public final class BattlePassDataManager {
                 List.of("sre:passadmin _claimmail {player} " + newBundleId),
                 System.currentTimeMillis(),
                 0L);
-        MailboxComponent.KEY.get(player).sendMail(retryMail);
+        if (!MailboxComponent.KEY.get(player).sendMail(retryMail)) {
+            notifyDeferredSettlement(player, retryMail);
+            return true;
+        }
         player.sendSystemMessage(Component.literal(
                 "[子夜航迹] 已发放 " + granted.size() + " 项补发奖励；另有 " + remaining.size()
                         + " 项因职业卡满仓已重新投递至列车邮箱，腾出空间后即可继续领取。")
@@ -921,6 +924,12 @@ public final class BattlePassDataManager {
                 tier.premium.forEach(r -> unclaimed.add(r.copy()));
             }
         }
+        int segments = (oldCfg.maxLevel + 9) / 10;
+        for (int index = 0; index < segments; index++) {
+            if (!state.canClaimSegmentBranch(oldCfg, index)) continue;
+            oldCfg.getSegmentBranch(index).rewardsForBranch(state.branchForSegment(index))
+                    .forEach(reward -> unclaimed.add(reward.copy()));
+        }
         int ovEarned = oldCfg.overflowEarnedForTotalXp(state.totalSeasonXp);
         for (int round = state.overflowClaimedCount + 1; round <= ovEarned; round++) {
             unclaimed.addAll(oldCfg.rewardsForOverflowRound(round));
@@ -964,11 +973,21 @@ public final class BattlePassDataManager {
                 List.of("sre:passadmin _claimmail {player} " + bundleId),
                 System.currentTimeMillis(),
                 0L);
-        MailboxComponent.KEY.get(player).sendMail(mail);
+        if (!MailboxComponent.KEY.get(player).sendMail(mail)) {
+            notifyDeferredSettlement(player, mail);
+            return;
+        }
         player.sendSystemMessage(Component.literal(
                 "[子夜航迹] 上期赛季「" + oldCfg.title + "」已结束，您有 " + unclaimed.size()
                         + " 项未领取的奖励已自动发送至列车邮箱，请前往查收！")
                 .withStyle(ChatFormatting.GOLD));
+    }
+
+    private static void notifyDeferredSettlement(ServerPlayer player, Mail mail) {
+        boolean queued = io.wifi.starrailexpress.content.mail.OfflineMailService.queuePending(player.getUUID(), mail);
+        player.sendSystemMessage(Component.literal(queued
+                ? "[子夜航迹] 邮箱已满，请清理邮件后重新登录收取补发奖励。"
+                : "[子夜航迹] 补发奖励已保留，但邮件未能投递，请联系管理员。").withStyle(ChatFormatting.YELLOW));
     }
 
     private static List<BattlePassPlayerState.QuestProgress> pickQuests(

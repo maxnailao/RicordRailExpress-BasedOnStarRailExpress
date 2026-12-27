@@ -94,7 +94,7 @@ public final class OfflineMailService {
             ServerPlayer online = server.getPlayerList().getPlayer(playerUuid);
             if (online != null) {
                 MailboxComponent box = MailboxComponent.KEY.get(online);
-                box.sendMail(mail);
+                if (!box.sendMail(mail)) return false;
                 box.sync();
                 online.sendSystemMessage(Component.literal(
                         "[列车邮箱] 收到新邮件「" + mail.title + "」（来自 " + mail.sender + "），请前往大厅邮箱查收。")
@@ -112,12 +112,12 @@ public final class OfflineMailService {
      */
     public static synchronized boolean deliver(MinecraftServer server, UUID playerUuid, Mail mail) {
         if (playerUuid == null || mail == null) return false;
-        boolean localOk = appendToLocalPending(playerUuid, mail);
+        boolean localOk = queuePending(playerUuid, mail);
         boolean dbOk = false;
         if (MysqlPlayerDataStore.isAvailable()) {
             try {
                 Map<String, MysqlPlayerDataStore.SyncRecord> records =
-                        MysqlPlayerDataStore.loadBatchAsync(playerUuid, List.of(DB_KEY)).get();
+                        MysqlPlayerDataStore.loadBatchAsync(playerUuid, List.of(DB_KEY)).get(BLOCKING_TIMEOUT_MS, java.util.concurrent.TimeUnit.MILLISECONDS);
                 MysqlPlayerDataStore.SyncRecord record = records.get(DB_KEY);
                 JsonArray arr = parseArray(record == null ? null : record.payload());
                 if (!containsMailId(arr, mail.id)) {
@@ -143,6 +143,7 @@ public final class OfflineMailService {
         if (player == null) return 0;
         UUID uuid = player.getUUID();
         List<Mail> pending = readLocalPending(uuid);
+        if (pending == null) return 0;
         if (pending.isEmpty()) return 0;
 
         MailboxComponent box = MailboxComponent.KEY.get(player);
@@ -152,15 +153,19 @@ public final class OfflineMailService {
         }
 
         int added = 0;
+        List<Mail> remaining = new ArrayList<>();
         for (Mail m : pending) {
             if (m == null || m.isExpired() || existingIds.contains(m.id)) {
                 continue;
             }
-            box.sendMail(m);
+            if (!box.sendMail(m)) {
+                remaining.add(m);
+                continue;
+            }
             existingIds.add(m.id);
             added++;
         }
-        deleteLocalPendingFile(uuid);
+        if (remaining.size() != pending.size()) writeLocalPending(uuid, remaining);
         if (added > 0) {
             box.sync();
             player.sendSystemMessage(Component.literal(
@@ -183,7 +188,7 @@ public final class OfflineMailService {
         if (MysqlPlayerDataStore.isAvailable()) {
             try {
                 Map<String, MysqlPlayerDataStore.SyncRecord> records =
-                        MysqlPlayerDataStore.loadBatchAsync(playerUuid, List.of(DB_KEY)).get();
+                        MysqlPlayerDataStore.loadBatchAsync(playerUuid, List.of(DB_KEY)).get(BLOCKING_TIMEOUT_MS, java.util.concurrent.TimeUnit.MILLISECONDS);
                 MysqlPlayerDataStore.SyncRecord record = records.get(DB_KEY);
                 if (record != null && record.payload() != null) {
                     for (JsonElement e : parseArray(record.payload())) {
@@ -195,7 +200,8 @@ public final class OfflineMailService {
                 LOGGER.warn("读取离线 MySQL 邮箱失败: player={}", playerUuid, e);
             }
         }
-        for (Mail m : readLocalPending(playerUuid)) {
+        var pending = readLocalPending(playerUuid);
+        if (pending != null) for (Mail m : pending) {
             if (!m.isExpired()) merged.putIfAbsent(m.id, m);
         }
         return new ArrayList<>(merged.values());
@@ -215,14 +221,15 @@ public final class OfflineMailService {
         }
         boolean changed = false;
         List<Mail> pending = readLocalPending(playerUuid);
+        if (pending == null) return false;
         if (pending.removeIf(m -> mailId.equals(m.id))) {
-            writeLocalPending(playerUuid, pending);
+            if (!writeLocalPending(playerUuid, pending)) return false;
             changed = true;
         }
         if (MysqlPlayerDataStore.isAvailable()) {
             try {
                 Map<String, MysqlPlayerDataStore.SyncRecord> records =
-                        MysqlPlayerDataStore.loadBatchAsync(playerUuid, List.of(DB_KEY)).get();
+                        MysqlPlayerDataStore.loadBatchAsync(playerUuid, List.of(DB_KEY)).get(BLOCKING_TIMEOUT_MS, java.util.concurrent.TimeUnit.MILLISECONDS);
                 MysqlPlayerDataStore.SyncRecord record = records.get(DB_KEY);
                 if (record != null && record.payload() != null) {
                     JsonArray arr = parseArray(record.payload());
@@ -237,14 +244,14 @@ public final class OfflineMailService {
                         }
                     }
                     if (found) {
-                        MysqlPlayerDataStore.saveBatchForceBlocking(
+                        return MysqlPlayerDataStore.saveBatchForceBlocking(
                                 playerUuid, Map.of(DB_KEY, GSON.toJson(next)),
                                 System.currentTimeMillis(), BLOCKING_TIMEOUT_MS);
-                        changed = true;
                     }
                 }
             } catch (Exception e) {
                 LOGGER.warn("管理员删除离线 MySQL 邮件失败: player={}, mail={}", playerUuid, mailId, e);
+                return false;
             }
         }
         return changed;
@@ -264,17 +271,17 @@ public final class OfflineMailService {
             }
         }
         int count = peek(server, playerUuid).size();
-        deleteLocalPendingFile(playerUuid);
         if (MysqlPlayerDataStore.isAvailable()) {
             try {
-                MysqlPlayerDataStore.saveBatchForceBlocking(
+                if (!MysqlPlayerDataStore.saveBatchForceBlocking(
                         playerUuid, Map.of(DB_KEY, "[]"),
-                        System.currentTimeMillis(), BLOCKING_TIMEOUT_MS);
+                        System.currentTimeMillis(), BLOCKING_TIMEOUT_MS)) return -1;
             } catch (Exception e) {
                 LOGGER.warn("管理员清空离线 MySQL 邮箱失败: player={}", playerUuid, e);
+                return -1;
             }
         }
-        return count;
+        return deleteLocalPendingFile(playerUuid) ? count : -1;
     }
 
     // =========================================================================
@@ -307,7 +314,7 @@ public final class OfflineMailService {
             for (KnownPlayer kp : allKnownPlayers(server)) {
                 if (directUuid.equals(kp.uuid())) return kp;
             }
-            return new KnownPlayer(directUuid, trimmed.substring(0, 8), false, 0L);
+            return new KnownPlayer(directUuid, directUuid.toString().substring(0, 8), false, 0L);
         } catch (IllegalArgumentException ignored) {
         }
 
@@ -392,8 +399,9 @@ public final class OfflineMailService {
         return PENDING_DIR.resolve(uuid.toString() + ".json");
     }
 
-    private static boolean appendToLocalPending(UUID uuid, Mail mail) {
+    public static synchronized boolean queuePending(UUID uuid, Mail mail) {
         List<Mail> existing = readLocalPending(uuid);
+        if (existing == null) return false;
         boolean dup = existing.stream().anyMatch(m -> m.id.equals(mail.id));
         if (!dup) {
             existing.add(mail);
@@ -408,21 +416,18 @@ public final class OfflineMailService {
         try {
             String raw = Files.readString(file, StandardCharsets.UTF_8);
             for (JsonElement el : parseArray(raw)) {
-                try {
-                    out.add(Mail.fromJsonMeta(GSON.toJson(el)));
-                } catch (Exception ignored) {
-                }
+                out.add(Mail.fromJsonMeta(GSON.toJson(el)));
             }
-        } catch (IOException e) {
-            LOGGER.warn("读取本地离线待收邮件失败: {}", file, e);
+        } catch (IOException | RuntimeException e) {
+            LOGGER.warn("读取本地离线待收邮件失败，保留原文件: {}", file, e);
+            return null;
         }
         return out;
     }
 
     private static boolean writeLocalPending(UUID uuid, List<Mail> mails) {
         if (mails == null || mails.isEmpty()) {
-            deleteLocalPendingFile(uuid);
-            return true;
+            return deleteLocalPendingFile(uuid);
         }
         JsonArray arr = new JsonArray();
         for (Mail m : mails) {
@@ -433,10 +438,13 @@ public final class OfflineMailService {
         return writeAtomic(pendingFile(uuid), PRETTY_GSON.toJson(arr));
     }
 
-    private static void deleteLocalPendingFile(UUID uuid) {
+    private static boolean deleteLocalPendingFile(UUID uuid) {
         try {
             Files.deleteIfExists(pendingFile(uuid));
-        } catch (IOException ignored) {
+            return true;
+        } catch (IOException error) {
+            LOGGER.warn("无法清理待收邮件 {}", uuid, error);
+            return false;
         }
     }
 
@@ -527,9 +535,8 @@ public final class OfflineMailService {
             JsonArray arr = new JsonArray();
             arr.add(el);
             return arr;
-        } catch (Exception e) {
-            LOGGER.warn("邮箱 JSON 解析失败，将按空邮箱处理", e);
-            return new JsonArray();
+        } catch (RuntimeException error) {
+            throw new IllegalArgumentException("邮箱 JSON 解析失败，保留原始数据", error);
         }
     }
 

@@ -96,17 +96,17 @@ public class MailboxComponent implements AutoSyncedComponent, ServerTickingCompo
     }
 
     /** 发送一封新邮件给这个玩家（服务端调用） */
-    public void sendMail(Mail mail) {
+    public boolean sendMail(Mail mail) {
         if (mails.size() >= MAX_MAILS) {
             // 移除最早的已领取或过期邮件
             pruneOldest();
         }
         if (mails.size() >= MAX_MAILS) {
-            LOGGER.warn("Player {} mailbox full, dropping mail {}", player.getName().getString(), mail.id);
-            return;
+            return false;
         }
         mails.add(mail);
         markDirty();
+        return true;
     }
 
     /** 标记邮件为已读 */
@@ -122,6 +122,10 @@ public class MailboxComponent implements AutoSyncedComponent, ServerTickingCompo
 
     /** 领取邮件附件、结构化奖励并执行兼容指令 */
     public boolean claimMail(UUID mailId) {
+        return claimMail(mailId, true);
+    }
+
+    private boolean claimMail(UUID mailId, boolean syncNow) {
         if (!(player instanceof ServerPlayer serverPlayer)) return false;
         for (Mail m : mails) {
             if (m.id.equals(mailId) && !m.claimed && m.hasRewards() && !m.isExpired()) {
@@ -154,7 +158,7 @@ public class MailboxComponent implements AutoSyncedComponent, ServerTickingCompo
                 m.claimed = true;
                 m.read = true;
                 markDirty();
-                sync();
+                if (syncNow) sync();
                 if (!grantedLabels.isEmpty()) {
                     serverPlayer.displayClientMessage(Component.literal(
                                     "[列车邮箱] 已领取「" + m.title + "」：" + String.join("、", grantedLabels))
@@ -172,7 +176,7 @@ public class MailboxComponent implements AutoSyncedComponent, ServerTickingCompo
         int count = 0;
         for (Mail m : new ArrayList<>(mails)) {
             if (!m.claimed && m.hasRewards() && !m.isExpired()) {
-                if (claimMail(m.id)) {
+                if (claimMail(m.id, false)) {
                     count++;
                 }
             }
@@ -386,11 +390,11 @@ public class MailboxComponent implements AutoSyncedComponent, ServerTickingCompo
             loadFromDatabase();
         }
 
-        tickCounter++;
-        if (tickCounter >= SYNC_INTERVAL && dirty) {
+        if (dirty && ++tickCounter >= SYNC_INTERVAL) {
             tickCounter = 0;
             sync();
-            saveToDatabase();
+            if (MysqlPlayerDataStore.isAvailable()) saveToDatabase();
+            else dirty = false;
         }
     }
 

@@ -87,6 +87,8 @@ public class BattlePassScreen extends Screen {
     // 检票钳动画与火花粒子
     private float punchFxX, punchFxY;
     private long punchFxStartMs = 0L;
+    private final CinemaUiBridge.FrameClock clock = new CinemaUiBridge.FrameClock();
+    private float sparkStep;
     private final List<Spark> sparks = new ArrayList<>();
     private final Random fxRng = new Random();
 
@@ -216,6 +218,7 @@ public class BattlePassScreen extends Screen {
 
     @Override
     public void render(GuiGraphics g, int mouseX, int mouseY, float partialTick) {
+        sparkStep = clock.tick() * 60;
         hitBoxes.clear();
         hoverFooterHint = "";
 
@@ -337,7 +340,8 @@ public class BattlePassScreen extends Screen {
             Matrix4f m = g.pose().last().pose();
             CinemaUiBridge.putVGradient(q, m, sx + 1, sy + 1, sx + sw - 1, sy + sh - 1, 0xFF0A0D1E, 0xFF171122);
             int starRange = Math.max(10, sh - 18);
-            for (int i = 0; i < 24; i++) {
+            int stars = CinemaUiBridge.fast() ? 0 : Math.round(24 * clock.densityScale());
+            for (int i = 0; i < stars; i++) {
                 float speed = 10.0F + (i % 4) * 7.0F;
                 float px = sx + (((i * 67.0F) - (motion ? t * speed : 0.0F)) % sw + sw) % sw;
                 float py = sy + 4.0F + ((i * 23) % starRange);
@@ -1573,6 +1577,8 @@ public class BattlePassScreen extends Screen {
     }
 
     private void spawnSparks(float cx, float cy, int count, int rgb) {
+        if (!CinemaUiBridge.motionEnabled()) return;
+        count = Math.round(count * clock.densityScale());
         for (int i = 0; i < count; i++) {
             float angle = fxRng.nextFloat() * (float) (Math.PI * 2.0);
             float spd = 1.2F + fxRng.nextFloat() * 3.8F;
@@ -1582,6 +1588,10 @@ public class BattlePassScreen extends Screen {
     }
 
     private void renderPunchFxAndSparks(GuiGraphics g) {
+        if (!CinemaUiBridge.motionEnabled()) {
+            sparks.clear();
+            return;
+        }
         long age = System.currentTimeMillis() - punchFxStartMs;
         if (punchFxStartMs > 0L && age < 380L) {
             float p = age / 380.0F;
@@ -1597,10 +1607,10 @@ public class BattlePassScreen extends Screen {
         Iterator<Spark> it = sparks.iterator();
         while (it.hasNext()) {
             Spark s = it.next();
-            s.x += s.vx;
-            s.y += s.vy;
-            s.vy += 0.12F;
-            s.life += 1.0F;
+            s.x += s.vx * sparkStep;
+            s.y += (s.vy + 0.06F * (sparkStep - 1)) * sparkStep;
+            s.vy += 0.12F * sparkStep;
+            s.life += sparkStep;
             if (s.life >= s.maxLife) {
                 it.remove();
                 continue;
