@@ -66,6 +66,7 @@ public final class SkinAssetIndex {
         boolean wasInstalled = isInstalled();
         modelPaths = Set.copyOf(found);
         built = true;
+        org.agmas.noellesroles.client.screen.VintageTrainTicketTheme.clearSafeSkinStackCache();
 
         int skinCount = found.size();
         if (skinCount == 0) {

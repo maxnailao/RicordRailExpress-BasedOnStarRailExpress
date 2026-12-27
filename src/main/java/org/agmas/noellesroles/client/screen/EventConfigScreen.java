@@ -290,9 +290,8 @@ public class EventConfigScreen extends Screen {
         if (skinId.startsWith("revolver/") || skinId.startsWith("gun/")) return TMMItems.REVOLVER.getDefaultInstance();
         if (skinId.startsWith("bat/")) return TMMItems.BAT.getDefaultInstance();
         if (skinId.startsWith("grenade/")) return TMMItems.GRENADE.getDefaultInstance();
-        if (skinId.startsWith("hat/")) {
-            ItemStack icon = CS2SkinInfo.getIconStack(skinId);
-            return icon != null ? icon : new ItemStack(Items.LEATHER_HELMET);
+        if (skinId.startsWith("hat/") || skinId.startsWith("back/")) {
+            return VintageTrainTicketTheme.resolveSafeSkinStack(skinId);
         }
         if (skinId.startsWith("bow/")) return new ItemStack(Items.BOW);
         if (skinId.startsWith("crossbow/")) return new ItemStack(Items.CROSSBOW);
