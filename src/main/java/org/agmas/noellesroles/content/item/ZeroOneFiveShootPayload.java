@@ -56,9 +56,9 @@ public record ZeroOneFiveShootPayload(int target, boolean isAutoSecondShot) impl
             SculptorStatueEntity.destroyByGun(hitEntity, player, 30);
             if (CuckooEggHandler.isEggInteraction(hitEntity) && hitEntity.distanceToSqr(player) < 30 * 30) {
                 CuckooEggHandler.tryBreakEggByAttacker(hitEntity, player);
-            } else if (hitEntity instanceof org.agmas.noellesroles.game.roles.neutral.cipher.CipherDroneEntity drone
-                    && drone.distanceToSqr(player) < 30 * 30) {
-                drone.shotByGun(player);
+            } else if (hitEntity instanceof org.agmas.noellesroles.game.roles.neutral.chara.GunTarget gunTarget
+                    && gunTarget.distanceToSqr(player) < 30 * 30) {
+                gunTarget.shotByGun(player);
             } else if (hitEntity instanceof IllusionDecoyEntity illusionDecoy
                     && illusionDecoy.distanceToSqr(player) < 30 * 30) {
                 illusionDecoy.playerHurt(player);

@@ -109,8 +109,8 @@ public record GunShootPayload(int target) implements CustomPacketPayload {
 
             // 密客无人机：任意枪械命中即一击击落（本体无法打落自己的无人机）
             if (mainHandStack.is(TMMItemTags.GUNS)
-                    && targetEntity instanceof org.agmas.noellesroles.game.roles.neutral.cipher.CipherDroneEntity drone
-                    && drone.shotByGun(player)) {
+                    && targetEntity instanceof org.agmas.noellesroles.game.roles.neutral.chara.GunTarget gunTarget
+                    && targetEntity.distanceToSqr(player) < 30 * 30 && gunTarget.shotByGun(player)) {
                 playGunshotSound(player, hasXueyuSkin);
                 for (ServerPlayer tracking : PlayerLookup.tracking(player))
                     PacketTracker.sendToClient(tracking, new ShootMuzzleS2CPayload(player.getId()));
@@ -261,7 +261,8 @@ public record GunShootPayload(int target) implements CustomPacketPayload {
                     }
                 }
                 backfire = IsShootBackFire.EVENT.invoker().isShootBackFire(player, target);
-                boolean shouldDropRevolver = game.isInnocent(target) && !player.isCreative()
+                boolean shouldDropRevolver = (game.isInnocent(target) || org.agmas.noellesroles.game.roles.neutral.chara.CharaRole.human(target))
+                        && !player.isCreative()
                         && mainHandStack.is(TMMItemTags.GUNS) && !org.agmas.noellesroles.content.item.DesperadoGunItem.isDerringerWeapon(mainHandStack);
                 var dropresult = AllowShootRevolverDrop.EVENT.invoker().allowDrop(player, target);
                 if (dropresult.equals(TrueFalseResult.FALSE)) {

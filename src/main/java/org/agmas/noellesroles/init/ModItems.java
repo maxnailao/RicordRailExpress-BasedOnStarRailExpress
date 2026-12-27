@@ -1605,6 +1605,7 @@ public class ModItems {
 
     public static void init() {
         org.agmas.noellesroles.game.apocalypse.ApocalypseItems.initialize();
+        org.agmas.noellesroles.game.roles.neutral.chara.CharaItems.init();
         registrar.registerEntries();
         ((ExtinguisherItem) EXTINGUISHER).registerUseTracking();
         // 不再注册旧的 MISC_CREATIVE_GROUP 和 SAN_CREATIVE_GROUP，所有物品已分配到新分类标签页

@@ -77,7 +77,7 @@ public class BanditRevolverItem extends SkinableItem {
             if (entity instanceof org.agmas.noellesroles.content.entity.IllusionDecoyEntity) {
                 return true;
             }
-            if (entity instanceof org.agmas.noellesroles.game.roles.neutral.cipher.CipherDroneEntity) {
+            if (entity instanceof org.agmas.noellesroles.game.roles.neutral.chara.GunTarget) {
                 return true;
             }
             // 允许选中布谷鸟的蛋（交互实体）

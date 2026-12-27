@@ -103,9 +103,9 @@ public record SilencedPistolShootPayload(Action action, int targetId) implements
             PacketTracker.sendToClient(player, new ShootMuzzleS2CPayload(player.getId()));
 
             // 密客的无人机：一击击落（弹药/冷却/枪声/枪口火焰已在前段统一处理）
-            if (targetEntity instanceof org.agmas.noellesroles.game.roles.neutral.cipher.CipherDroneEntity drone
-                    && drone.distanceToSqr(player) < SilencedPistolItem.RANGE * SilencedPistolItem.RANGE
-                    && drone.shotByGun(player)) {
+            if (targetEntity instanceof org.agmas.noellesroles.game.roles.neutral.chara.GunTarget gunTarget
+                    && gunTarget.distanceToSqr(player) < SilencedPistolItem.RANGE * SilencedPistolItem.RANGE
+                    && gunTarget.shotByGun(player)) {
                 return;
             }
 
@@ -131,7 +131,7 @@ public record SilencedPistolShootPayload(Action action, int targetId) implements
                 }
                 backfire = IsShootBackFire.EVENT.invoker().isShootBackFire(player, target);
 
-                boolean shouldDropRevolver = game.isInnocent(target) && !player.isCreative()
+                boolean shouldDropRevolver = (game.isInnocent(target) || org.agmas.noellesroles.game.roles.neutral.chara.CharaRole.human(target)) && !player.isCreative()
                         && mainHandStack.is(TMMItemTags.GUNS);
                 var dropResult = AllowShootRevolverDrop.EVENT.invoker().allowDrop(player, target);
                 if (dropResult.equals(TrueFalseResult.FALSE)) {

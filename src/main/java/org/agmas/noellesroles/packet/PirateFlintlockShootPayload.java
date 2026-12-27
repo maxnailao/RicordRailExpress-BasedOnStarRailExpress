@@ -74,9 +74,9 @@ public record PirateFlintlockShootPayload(int target) implements CustomPacketPay
             }
 
             // 密客的无人机：燧发枪一击击落（枪声/30秒冷却/枪口闪光走后面的统一流程）
-            if (targetEntity instanceof org.agmas.noellesroles.game.roles.neutral.cipher.CipherDroneEntity drone
-                    && drone.distanceToSqr(player) < rangeSq) {
-                drone.shotByGun(player);
+            if (targetEntity instanceof org.agmas.noellesroles.game.roles.neutral.chara.GunTarget gunTarget
+                    && gunTarget.distanceToSqr(player) < rangeSq) {
+                gunTarget.shotByGun(player);
             }
 
             SculptorStatueEntity.destroyByGun(targetEntity, player, range);
@@ -100,7 +100,7 @@ public record PirateFlintlockShootPayload(int target) implements CustomPacketPay
                 GameUtils.killPlayer(target, true, player, GameConstants.DeathReasons.PIRATE_FLINTLOCK);
 
                 // 80%概率掉落左轮手枪（参考强盗手枪的掉落逻辑）
-                if (!player.isCreative() && !game.isRole(player, ModRoles.EXECUTIONER) && game.isInnocent(target)) {
+                if (!player.isCreative() && !game.isRole(player, ModRoles.EXECUTIONER) && (game.isInnocent(target) || org.agmas.noellesroles.game.roles.neutral.chara.CharaRole.human(target))) {
                     boolean shouldDrop = player.getRandom().nextFloat() <= 0.8F;
                     if (shouldDrop) {
                         if (player.getMainHandItem().is(TMMItemTags.GUNS)) {

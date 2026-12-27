@@ -96,9 +96,9 @@ public record DualPistolShootPayload(boolean leftHand, int targetId) implements 
                 PacketTracker.sendToClient(tracking, new ShootMuzzleS2CPayload(player.getId()));
             PacketTracker.sendToClient(player, new ShootMuzzleS2CPayload(player.getId()));
 
-            if (targetEntity instanceof org.agmas.noellesroles.game.roles.neutral.cipher.CipherDroneEntity drone
-                    && drone.distanceToSqr(player) < 22 * 22
-                    && drone.shotByGun(player)) {
+            if (targetEntity instanceof org.agmas.noellesroles.game.roles.neutral.chara.GunTarget gunTarget
+                    && gunTarget.distanceToSqr(player) < 22 * 22
+                    && gunTarget.shotByGun(player)) {
                 // 双枪：走各自既有枪声/冷却后直接结束本次结算
                 return;
             }
@@ -139,7 +139,7 @@ public record DualPistolShootPayload(boolean leftHand, int targetId) implements 
                 }
                 backfire = IsShootBackFire.EVENT.invoker().isShootBackFire(player, target);
 
-                boolean shouldDropRevolver = game.isInnocent(target) && !player.isCreative();
+                boolean shouldDropRevolver = (game.isInnocent(target) || org.agmas.noellesroles.game.roles.neutral.chara.CharaRole.human(target)) && !player.isCreative();
                 var dropResult = AllowShootRevolverDrop.EVENT.invoker().allowDrop(player, target);
                 if (dropResult.equals(TrueFalseResult.FALSE)) {
                     shouldDropRevolver = false;

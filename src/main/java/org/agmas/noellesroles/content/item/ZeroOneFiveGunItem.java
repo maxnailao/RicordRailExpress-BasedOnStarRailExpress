@@ -378,7 +378,7 @@ public class ZeroOneFiveGunItem extends SkinableItem {
                 return true;
             }
             // 允许选中密客的无人机
-            if (entity instanceof org.agmas.noellesroles.game.roles.neutral.cipher.CipherDroneEntity) {
+            if (entity instanceof org.agmas.noellesroles.game.roles.neutral.chara.GunTarget) {
                 return true;
             }
             return false;

@@ -1,0 +1,103 @@
+package org.agmas.noellesroles.game.roles.neutral.chara;
+
+import io.wifi.starrailexpress.cca.SREAbilityPlayerComponent;
+import io.wifi.starrailexpress.game.GameUtils;
+import java.util.HashMap;
+import java.util.Map;
+import java.util.UUID;
+import net.minecraft.nbt.CompoundTag;
+import net.minecraft.network.syncher.SynchedEntityData;
+import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.sounds.SoundEvents;
+import net.minecraft.sounds.SoundSource;
+import net.minecraft.world.damagesource.DamageSource;
+import net.minecraft.world.entity.Entity;
+import net.minecraft.world.entity.EntityType;
+import net.minecraft.world.entity.projectile.ProjectileUtil;
+import net.minecraft.world.level.Level;
+import net.minecraft.world.phys.EntityHitResult;
+
+public final class SaveStarEntity extends Entity implements GunTarget {
+    private record Channel(int start, int last) {}
+    private final Map<UUID, Channel> channels = new HashMap<>();
+    private ServerPlayer owner;
+
+    public SaveStarEntity(EntityType<? extends SaveStarEntity> type, Level level) {
+        super(type, level);
+        setNoGravity(true);
+    }
+
+    void place(ServerPlayer player) {
+        owner = player;
+        setPos(player.position());
+    }
+
+    @Override protected void defineSynchedData(SynchedEntityData.Builder builder) {}
+    @Override protected void readAdditionalSaveData(CompoundTag tag) {}
+    @Override protected void addAdditionalSaveData(CompoundTag tag) {}
+    @Override public boolean isPickable() { return true; }
+    @Override public boolean isPushable() { return false; }
+
+    @Override public void tick() {
+        super.tick();
+        if (level().isClientSide) return;
+        var d = CharaRole.data(owner);
+        if (d == null || d.star != this || owner.level() != level() || owner.hasDisconnected()
+                || !GameUtils.isGameRunning(owner) || CharaRole.blocked(owner)) {
+            if (d != null && d.star == this) d.clearStar();
+            else discard();
+            return;
+        }
+        channels.values().removeIf(c -> tickCount - c.last > 3);
+        if (tickCount % 80 == 0) {
+            for (var p : level().players()) {
+                if (p instanceof ServerPlayer listener && distanceToSqr(p) <= 64)
+                    listener.playNotifySound(SoundEvents.AMETHYST_BLOCK_CHIME, SoundSource.BLOCKS,
+                            .22F * (1 - distanceTo(p) / 9), 1.45F);
+            }
+        }
+    }
+
+    private boolean aiming(ServerPlayer p, double range) {
+        return !isRemoved() && p != owner && p.level() == level() && CharaRole.active(p)
+                && p.distanceToSqr(this) <= range * range && p.hasLineOfSight(this)
+                && ProjectileUtil.getHitResultOnViewVector(p, e -> e == this, range)
+                instanceof EntityHitResult hit && hit.getEntity() == this;
+    }
+
+    void release(ServerPlayer p) {
+        channels.remove(p.getUUID());
+    }
+
+    void hold(ServerPlayer p) {
+        if (!aiming(p, 3)) {
+            channels.remove(p.getUUID());
+            return;
+        }
+        var c = channels.computeIfAbsent(p.getUUID(), id -> new Channel(tickCount, tickCount));
+        if (tickCount - c.start >= 30) shatter();
+        else channels.put(p.getUUID(), new Channel(c.start, tickCount));
+    }
+
+    @Override public boolean shotByGun(ServerPlayer p) {
+        return aiming(p, 200) && shatter();
+    }
+
+    boolean destroyByPlayer(ServerPlayer p) {
+        return aiming(p, 3) && shatter();
+    }
+
+    @Override public boolean hurt(DamageSource source, float amount) {
+        return source.getEntity() instanceof ServerPlayer p && p != owner && CharaRole.active(p) && shatter();
+    }
+
+    private boolean shatter() {
+        var d = CharaRole.data(owner);
+        if (d == null || d.star != this || isRemoved()) return false;
+        SREAbilityPlayerComponent.KEY.get(owner).setCooldown(1000);
+        d.clearStar();
+        CharaRole.tell(owner, "corrupt");
+        CharaRole.sound(owner, CharaSounds.SAVE_CORRUPTED);
+        return true;
+    }
+}

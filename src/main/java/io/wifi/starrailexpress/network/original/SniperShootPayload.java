@@ -162,9 +162,9 @@ public record SniperShootPayload(Action action, int targetOrShooterId, @Nullable
                                 GameConstants.DeathReasons.SNIPER_RIFLE);
                     }
                     // 密客的无人机：狙击可一击击落（弹药/冷却/枪声/枪口火焰已在前面统一处理）
-                    if (hitEntity instanceof org.agmas.noellesroles.game.roles.neutral.cipher.CipherDroneEntity drone
-                            && drone.distanceTo(player) < 200.0
-                            && drone.shotByGun(player)) {
+                    if (hitEntity instanceof org.agmas.noellesroles.game.roles.neutral.chara.GunTarget gunTarget
+                            && gunTarget.distanceTo(player) < 200.0
+                            && gunTarget.shotByGun(player)) {
                         return;
                     }
                     // 检查是否是幻术师假人
@@ -193,7 +193,7 @@ public record SniperShootPayload(Action action, int targetOrShooterId, @Nullable
                             }
                         }
                         // 击杀逻辑 - 狙击枪对雪原猎手和亡命徒变体不掉落
-                        if (game.isInnocent(target) && !player.isCreative()) {
+                        if ((game.isInnocent(target) || org.agmas.noellesroles.game.roles.neutral.chara.CharaRole.human(target)) && !player.isCreative()) {
                             // 雪原猎手使用狙击枪射击时，不触发掉落
                             if (game.isRole(player, ModRoles.SNOW_HUNTER)) {
                                 // 这里什么都不做，直接继续执行击杀

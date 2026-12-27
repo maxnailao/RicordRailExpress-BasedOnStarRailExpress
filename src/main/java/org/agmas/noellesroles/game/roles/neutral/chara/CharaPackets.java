@@ -1,0 +1,56 @@
+package org.agmas.noellesroles.game.roles.neutral.chara;
+
+import net.fabricmc.fabric.api.networking.v1.PayloadTypeRegistry;
+import net.fabricmc.fabric.api.networking.v1.ServerPlayNetworking;
+import net.minecraft.nbt.CompoundTag;
+import net.minecraft.network.FriendlyByteBuf;
+import net.minecraft.network.codec.ByteBufCodecs;
+import net.minecraft.network.codec.StreamCodec;
+import net.minecraft.network.protocol.common.custom.CustomPacketPayload;
+import net.minecraft.server.level.ServerPlayer;
+import org.agmas.noellesroles.Noellesroles;
+
+public final class CharaPackets {
+    private CharaPackets() {}
+
+    public record State(CompoundTag data) implements CustomPacketPayload {
+        public static final Type<State> ID = new Type<>(Noellesroles.id("chara_state"));
+        static final StreamCodec<FriendlyByteBuf, State> CODEC = StreamCodec.composite(
+                ByteBufCodecs.COMPOUND_TAG, State::data, State::new);
+        @Override public Type<State> type() { return ID; }
+    }
+
+    public enum Scene { FALL, SLASH, REFUSE, PEACE }
+
+    public record Effect(Scene scene) implements CustomPacketPayload {
+        public static final Type<Effect> ID = new Type<>(Noellesroles.id("chara_effect"));
+        static final StreamCodec<FriendlyByteBuf, Effect> CODEC = StreamCodec.of(
+                (buf, packet) -> buf.writeEnum(packet.scene), buf -> new Effect(buf.readEnum(Scene.class)));
+        @Override public Type<Effect> type() { return ID; }
+    }
+
+    public record Hold(int entity) implements CustomPacketPayload {
+        public static final Type<Hold> ID = new Type<>(Noellesroles.id("chara_hold"));
+        static final StreamCodec<FriendlyByteBuf, Hold> CODEC = StreamCodec.composite(
+                ByteBufCodecs.VAR_INT, Hold::entity, Hold::new);
+        @Override public Type<Hold> type() { return ID; }
+    }
+
+    public static void register() {
+        PayloadTypeRegistry.playS2C().register(State.ID, State.CODEC);
+        PayloadTypeRegistry.playS2C().register(Effect.ID, Effect.CODEC);
+        PayloadTypeRegistry.playC2S().register(Hold.ID, Hold.CODEC);
+        ServerPlayNetworking.registerGlobalReceiver(Hold.ID, (msg, ctx) -> {
+            var player = ctx.player();
+            int id = msg.entity < 0 ? ~msg.entity : msg.entity;
+            if (player.serverLevel().getEntity(id) instanceof SaveStarEntity star) {
+                if (msg.entity < 0) star.release(player);
+                else star.hold(player);
+            }
+        });
+    }
+
+    static void play(ServerPlayer player, Scene scene) {
+        ServerPlayNetworking.send(player, new Effect(scene));
+    }
+}

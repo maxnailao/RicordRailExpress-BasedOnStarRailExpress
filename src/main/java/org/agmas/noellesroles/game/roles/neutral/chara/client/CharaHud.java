@@ -1,0 +1,94 @@
+package org.agmas.noellesroles.game.roles.neutral.chara.client;
+
+import io.wifi.starrailexpress.cca.SREGameWorldComponent;
+import io.wifi.starrailexpress.game.GameUtils;
+import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents;
+import net.fabricmc.fabric.api.client.networking.v1.ClientPlayConnectionEvents;
+import net.fabricmc.fabric.api.client.networking.v1.ClientPlayNetworking;
+import net.fabricmc.fabric.api.client.rendering.v1.EntityRendererRegistry;
+import net.fabricmc.fabric.api.client.rendering.v1.HudRenderCallback;
+import net.minecraft.client.Minecraft;
+import net.minecraft.client.gui.GuiGraphics;
+import net.minecraft.nbt.CompoundTag;
+import net.minecraft.network.chat.Component;
+import net.minecraft.world.phys.EntityHitResult;
+import org.agmas.noellesroles.game.roles.neutral.chara.CharaPackets;
+import org.agmas.noellesroles.game.roles.neutral.chara.CharaRole;
+import org.agmas.noellesroles.game.roles.neutral.chara.SaveStarEntity;
+import org.agmas.noellesroles.init.ModEntities;
+
+public final class CharaHud {
+    private static CompoundTag state = new CompoundTag();
+    private static int held, target = -1;
+
+    private CharaHud() {}
+
+    public static boolean isHuman() { return state.getInt("lv") <= 1; }
+
+    public static void register() {
+        EntityRendererRegistry.register(ModEntities.SAVE_STAR, SaveStarEntityRenderer::new);
+        ClientPlayNetworking.registerGlobalReceiver(CharaPackets.State.ID, (packet, ctx) -> state = packet.data());
+        ClientPlayNetworking.registerGlobalReceiver(CharaPackets.Effect.ID,
+                (packet, ctx) -> CharaCombatOverlay.start(packet.scene()));
+        ClientPlayConnectionEvents.DISCONNECT.register((handler, client) -> {
+            state = new CompoundTag();
+            CharaCombatOverlay.start(null);
+            held = 0;
+        });
+        ClientTickEvents.END_CLIENT_TICK.register(client -> {
+            if (client.player != null && client.screen == null && client.options.keyUse.isDown()
+                    && client.hitResult instanceof EntityHitResult hit && hit.getEntity() instanceof SaveStarEntity star
+                    && client.player.distanceToSqr(star) <= 9) {
+                if (target != star.getId()) release();
+                target = star.getId();
+                if (held++ % 2 == 0) ClientPlayNetworking.send(new CharaPackets.Hold(target));
+            } else release();
+            for (String key : new String[]{"load", "rescue"}) {
+                if (state.getInt(key) > 0) state.putInt(key, state.getInt(key) - 1);
+            }
+        });
+        HudRenderCallback.EVENT.register((graphics, delta) -> {
+            var client = Minecraft.getInstance();
+            if (client.player == null || client.options.hideGui) return;
+            render(graphics, client);
+            CharaCombatOverlay.render(graphics, client.font);
+        });
+    }
+
+    private static void release() {
+        if (held > 0 && ClientPlayNetworking.canSend(CharaPackets.Hold.ID))
+            ClientPlayNetworking.send(new CharaPackets.Hold(~target));
+        held = 0;
+    }
+
+    private static void render(GuiGraphics g, Minecraft mc) {
+        if (held > 0) {
+            int x = g.guiWidth() / 2, y = g.guiHeight() / 2 + 12;
+            g.fill(x - 31, y, x + 31, y + 5, 0xFF181210);
+            g.fill(x - 30, y + 1, x - 30 + Math.min(60, held * 2), y + 4, 0xFFFFCF31);
+        }
+        if (state.isEmpty() || !GameUtils.isGameRunning(mc.player) || mc.player.isSpectator()
+                || !(SREGameWorldComponent.KEY.get(mc.level).getRole(mc.player) instanceof CharaRole)) return;
+        int lv = state.getInt("lv"), souls = state.getInt("souls");
+        int goal = state.getInt("threshold") + (lv >= 19 ? 10 : 0);
+        int y = Math.max(42, g.guiHeight() / 2 - 30);
+        int accent = isHuman() ? 0xFFFFDF59 : 0xFFFF343C;
+        var title = text(isHuman() ? "human" : "fallen", lv);
+        var row = isHuman() ? text("spare", state.getInt("spared"), state.getInt("required"))
+                : text(state.getBoolean("star") ? "load" : "save", (state.getInt("load") + 19) / 20);
+        var detail = isHuman() ? text("act") : text("rescue", (state.getInt("rescue") + 19) / 20);
+        int width = Math.max(102, Math.max(mc.font.width(row), mc.font.width(detail)) + 12);
+        g.fill(5, y, 5 + width, y + 52, 0xFFFFFFFF);
+        g.fill(6, y + 1, 4 + width, y + 51, 0xF0000000);
+        g.drawString(mc.font, title, 11, y + 5, accent, false);
+        g.drawString(mc.font, text("exp", souls / 10.0, goal / 10.0), 11, y + 16, -1, false);
+        g.fill(11, y + 26, width - 1, y + 29, 0xFF50232A);
+        g.fill(11, y + 26, 11 + (width - 12) * souls / Math.max(1, goal), y + 29, accent);
+        g.drawString(mc.font, row, 11, y + 31, -1, false);
+        g.drawString(mc.font, detail, 11, y + 41, accent, false);
+    }
+
+    private static Component text(String key, Object... args) {
+        return Component.translatable("hud.noellesroles.chara." + key, args);
+    }
+}

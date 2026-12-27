@@ -108,7 +108,7 @@ public class StandardRevolverItem extends SkinableItem {
                             || entity instanceof PuppeteerBodyEntity
                             || entity instanceof org.agmas.noellesroles.content.entity.PigeonEntity
                             || entity instanceof org.agmas.noellesroles.content.entity.IllusionDecoyEntity
-                            || entity instanceof org.agmas.noellesroles.game.roles.neutral.cipher.CipherDroneEntity
+                            || entity instanceof org.agmas.noellesroles.game.roles.neutral.chara.GunTarget
                             || org.agmas.noellesroles.game.roles.neutral.cuckoo.CuckooEggHandler
                                     .isEggInteraction(entity);
                 }, 20f);

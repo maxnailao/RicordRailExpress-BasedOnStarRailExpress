@@ -133,7 +133,7 @@ public class SniperRifleItem extends Item implements HeldLikeRevolver {
                 entity -> entity instanceof SculptorStatueEntity || UndeadEntity.isGunTarget(entity)
                         || (entity instanceof Player player && GameUtils.isPlayerAliveAndSurvival(player))
                         || entity instanceof org.agmas.noellesroles.content.entity.IllusionDecoyEntity
-                        || entity instanceof org.agmas.noellesroles.game.roles.neutral.cipher.CipherDroneEntity
+                        || entity instanceof org.agmas.noellesroles.game.roles.neutral.chara.GunTarget
                         || org.agmas.noellesroles.game.roles.neutral.cuckoo.CuckooEggHandler
                                 .isEggInteraction(entity), 200F);
     }

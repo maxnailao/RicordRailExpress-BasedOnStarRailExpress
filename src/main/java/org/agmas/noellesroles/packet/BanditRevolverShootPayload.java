@@ -69,10 +69,10 @@ public record BanditRevolverShootPayload(int target) implements CustomPacketPayl
                     CuckooEggHandler.tryBreakEggByAttacker(var6, player);
                 }
 
-                if (var6 instanceof org.agmas.noellesroles.game.roles.neutral.cipher.CipherDroneEntity drone
-                        && drone.distanceTo(player) < 30.0F) {
+                if (var6 instanceof org.agmas.noellesroles.game.roles.neutral.chara.GunTarget gunTarget
+                        && gunTarget.distanceTo(player) < 30.0F) {
                     // 密客的无人机：匪徒左轮一击击落（后续枪声/冷却/枪口火焰走原有统一流程）
-                    drone.shotByGun(player);
+                    gunTarget.shotByGun(player);
                 }
 
                 SculptorStatueEntity.destroyByGun(var6, player, 30);
@@ -80,7 +80,7 @@ public record BanditRevolverShootPayload(int target) implements CustomPacketPayl
 
                 if (var6 instanceof Player target && target.distanceTo(player) < 30.0F) {
                     SREGameWorldComponent game = SREGameWorldComponent.KEY.get(player.level());
-                    if (!game.isRole(player, ModRoles.EXECUTIONER) && game.isInnocent(target)
+                    if (!game.isRole(player, ModRoles.EXECUTIONER) && (game.isInnocent(target) || org.agmas.noellesroles.game.roles.neutral.chara.CharaRole.human(target))
                             && !player.isCreative() && player.getRandom().nextFloat() <= 0.2F) {
                         player.setItemInHand(InteractionHand.MAIN_HAND, ItemStack.EMPTY);
                         ItemEntity item = player.drop(TMMItems.REVOLVER.getDefaultInstance(), false, false);
