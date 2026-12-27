@@ -39,6 +39,7 @@ public final class CharaClientConfig {
     public static void cycle() {
         var modes = CharaMetaIntensity.values();
         mode = modes[(mode.ordinal() + 1) % modes.length];
+        CharaDialogueOverlay.intensityChanged();
         try {
             Files.createDirectories(FILE.getParent());
             Files.writeString(FILE, JSON.toJson(new Settings(mode)));

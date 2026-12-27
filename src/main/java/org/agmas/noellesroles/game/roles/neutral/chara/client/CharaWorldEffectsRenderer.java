@@ -79,27 +79,30 @@ final class CharaWorldEffectsRenderer {
                 if (age < 360) {
                     poses.pushPose();
                     poses.mulPose(Axis.ZP.rotationDegrees(-48));
-                    sprite(poses, SLICE, (int) age / 60, 0, 0, 1.9F, -1);
+                    int frame = (int) age / 60;
+                    sprite(poses, SLICE, frame, -.035F, 0, 2.54F, 0xB4BF001B);
+                    sprite(poses, SLICE, frame, .035F, 0, 2.46F, 0xEFFF0024);
+                    sprite(poses, SLICE, frame, 0, 0, 2.28F, -1);
                     poses.popPose();
                 }
                 if (time >= 1) return;
                 boolean crit = packet.effect() == org.agmas.noellesroles.game.roles.neutral.chara.CharaPackets.FxType.KNIFE_CRIT;
-                float height = crit ? .41F : .27F;
+                float height = crit ? .49F : .29F;
                 float jump = 1.02F + 1.7F * time - 1.55F * time * time;
                 int count = crit ? 4 : 3;
-                for (int digit = 0; digit < count; digit++) sprite(poses, DMG_NUM, 9,
-                        (digit - (count - 1) * .5F) * height * .89F, jump, height, alpha | (crit ? 0xFF0027 : 0xFF4747));
+                for (int digit = 0; digit < count; digit++) {
+                    float left = (digit - (count - 1) * .5F) * height * .89F;
+                    float pixel = height / DMG_NUM.height;
+                    if (crit) sprite(poses, DMG_NUM, 9, left + pixel, jump - pixel, height, alpha | 0x030104);
+                    sprite(poses, DMG_NUM, 9, left, jump, height, alpha | (crit ? 0xFF0027 : 0xFF4747));
+                }
             }
             case BLOCK -> sprite(poses, BLOCK, 0, 0, .25F + time * .38F, .28F, alpha | 0xFFFFFF);
             case MISS -> {
                 sprite(poses, DMG_MISS, 0, 0, time * .4F, .34F, alpha | 0xFFFFFF);
                 if (age < 430) sprite(poses, SANS_BLUEEYE, (int) (age / 90 % 2), -.76F, .12F, .52F, -1);
             }
-            case PULSE -> {
-                RenderSystem.disableDepthTest();
-                sprite(poses, CHARA_IDLE, 0, 0, 0, 1.9F, alpha | 0xBC1228);
-                RenderSystem.enableDepthTest();
-            }
+            case PULSE -> sprite(poses, CHARA_IDLE, 0, 0, 0, 1.9F, alpha | 0xBC1228);
             case REFUSE_3D -> {
                 if (age < 220) sprite(poses, age < 100 ? HEART : HEART_BREAK, 0, 0, 0, .58F, -1);
                 else if (age < 1000) {

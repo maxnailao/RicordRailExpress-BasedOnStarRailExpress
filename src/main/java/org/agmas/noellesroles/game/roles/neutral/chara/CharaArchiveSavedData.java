@@ -52,6 +52,7 @@ public final class CharaArchiveSavedData extends SavedData {
             if (!key.equals("victims") && !key.equals("pendingNemesis")) tag.put(key, source.get(key).copy());
         }
         tag.putBoolean("lastRoundErased", lastRoundErased());
+        tag.putBoolean("lastEraser", lastRoundErased() && p.getScoreboardName().equals(lastEraserName()));
         ServerPlayNetworking.send(p, new CharaArchiveSyncS2C(tag, reason));
         var d = CharaRole.data(p);
         if (d != null) d.soulless = tag.getBoolean("soulless");

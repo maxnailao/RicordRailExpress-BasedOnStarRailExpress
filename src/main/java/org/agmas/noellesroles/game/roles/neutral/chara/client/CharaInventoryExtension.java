@@ -4,7 +4,6 @@ import io.wifi.starrailexpress.client.gui.screen.ingame.LimitedInventoryScreen;
 import io.wifi.starrailexpress.client.gui.screen.ingame.RoleInventoryScreenExtension;
 import java.util.ArrayList;
 import net.fabricmc.fabric.api.client.networking.v1.ClientPlayNetworking;
-import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.client.gui.components.AbstractWidget;
 import net.minecraft.client.gui.narration.NarrationElementOutput;
@@ -16,6 +15,7 @@ import org.agmas.noellesroles.game.roles.neutral.chara.CharaSounds;
 final class CharaInventoryExtension implements RoleInventoryScreenExtension {
     @Override public void onInventoryScreenInitTail(LimitedInventoryScreen screen) {
         screen.addRoleWidget(new Panel(screen));
+        CharaDialogueOverlay.notebook();
     }
 
     private static String label(String key, Object... args) {
@@ -28,7 +28,7 @@ final class CharaInventoryExtension implements RoleInventoryScreenExtension {
         private int page;
 
         Panel(LimitedInventoryScreen screen) {
-            super(0, 0, 304, 92, Component.literal("ACT"));
+            super(0, 0, 304, 92, CharaFont.text("ACT"));
             int bottom = screen.rolePanelBottom();
             scale = Math.min(1F, Math.min((screen.width - 16) / 304F, (bottom - 5) / 92F));
             setWidth(Math.round(304 * scale));
@@ -55,8 +55,7 @@ final class CharaInventoryExtension implements RoleInventoryScreenExtension {
         }
 
         private void line(GuiGraphics graphics, String value, int left, int top, int color, int width) {
-            var font = Minecraft.getInstance().font;
-            graphics.drawString(font, font.plainSubstrByWidth(value, width), left, top, color, false);
+            CharaFont.fit(graphics, value, left, top, width, color, false);
         }
 
         @Override protected void renderWidget(GuiGraphics graphics, int mouseX, int mouseY, float partial) {

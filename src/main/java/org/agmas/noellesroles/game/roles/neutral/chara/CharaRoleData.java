@@ -40,8 +40,8 @@ public final class CharaRoleData extends SimpleRoleData {
     final Map<String, String> checkedRecords = new LinkedHashMap<>();
     final Set<UUID> foundBlood = new HashSet<>();
     private final Set<UUID> seenBodies = new HashSet<>();
-    boolean flower, pacified, crit, idleShown;
-    long drawAgainUntil, chargeStartTick = -1, lastSlash = -10, confirmUntil, staggerUntil, mercyAt, bondEnd, startTick = -1;
+    boolean judgeLoss, flower, pacified, crit;
+    long chargeStartTick = -1, lastSlash = -10, confirmUntil, staggerUntil, mercyAt, bondEnd;
     ServerPlayer bond;
     UUID hitTarget;
     long hitTick = -1, shieldTick = -1;
@@ -153,12 +153,8 @@ public final class CharaRoleData extends SimpleRoleData {
         for (var overflow : pending) owner.drop(overflow, false);
     }
 
-    void choose(ServerPlayer owner, CharaPackets.Choice choice) {
-        if (choice == CharaPackets.Choice.DRAW || choice == CharaPackets.Choice.CANCEL) {
-            if (confirmUntil <= owner.level().getGameTime()) return;
-            drawAgainUntil = confirmUntil = 0;
-            if (choice == CharaPackets.Choice.DRAW) fall(owner);
-        } else if (hopeStage >= 2 || choice == CharaPackets.Choice.CHECK) {
+    void choose(CharaPackets.Choice choice) {
+        if (hopeStage >= 2 || choice == CharaPackets.Choice.CHECK) {
             actMode = choice;
             publish();
         }
@@ -184,7 +180,7 @@ public final class CharaRoleData extends SimpleRoleData {
     void fall(ServerPlayer p) {
         if (level != 1) return;
         level = 2;
-        drawAgainUntil = confirmUntil = 0;
+        confirmUntil = 0;
         cancelBond(p);
         CharaMeta.withdraw(p);
         equip();
@@ -293,13 +289,8 @@ public final class CharaRoleData extends SimpleRoleData {
             return;
         }
         if (star != null && (star.isRemoved() || star.level() != p.level())) clearStar();
-        if (startTick < 0) startTick = now;
         if (p.tickCount % 5 == 0 && CharaRole.active(p)) {
             CharaArchiveSavedData.get(p.serverLevel()).encounter(p, this);
-            if (level == 1 && !idleShown && now - startTick >= 700 && p.getMainHandItem().is(CharaItems.KNIFE)) {
-                idleShown = true;
-                CharaPackets.say(p, "idle");
-            }
             if (level > 1) {
                 for (var nearby : p.level().getEntitiesOfClass(PlayerBodyEntity.class, p.getBoundingBox().inflate(3))) {
                     var id = nearby.getPlayerUuid();
@@ -330,7 +321,7 @@ public final class CharaRoleData extends SimpleRoleData {
                 if (channel % 4 == 0) p.serverLevel().sendParticles(DustParticleOptions.REDSTONE, body.getX(),
                         body.getY() + .3, body.getZ(), 12, .25, .2, .25, .02);
                 p.displayClientMessage(Component.translatable("hud.noellesroles.chara.absorb", ++channel * 100 / 36)
-                        .withStyle(ChatFormatting.RED), true);
+                        .withStyle(ChatFormatting.RED).withStyle(style -> style.withFont(org.agmas.noellesroles.Noellesroles.id("ut_pixel"))), true);
                 if (channel >= 36) {
                     if (body.addTag("noellesroles.chara_drained")) {
                         int amount = Math.min(5, threshold - 1 - souls);

@@ -6,7 +6,6 @@ import net.minecraft.client.gui.components.Button;
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.client.resources.sounds.SimpleSoundInstance;
 import net.minecraft.client.sounds.SoundManager;
-import net.minecraft.network.chat.Component;
 import org.agmas.noellesroles.game.roles.neutral.chara.CharaPackets.SoulAction;
 import static org.agmas.noellesroles.game.roles.neutral.chara.CharaSounds.*;
 import static org.agmas.noellesroles.game.roles.neutral.chara.client.CharaClientArchive.*;
@@ -107,7 +106,7 @@ public final class CharaEraseContractScreen extends Screen {
         }
         int boxWidth = Math.min(400, width - 20);
         int boxLeft = (width - boxWidth) / 2;
-        int boxHeight = Math.max(54, font.wordWrapHeight(line, boxWidth - 24) + 18);
+        int boxHeight = Math.max(54, font.wordWrapHeight(CharaFont.text(line), boxWidth - 24) + 18);
         int boxTop = height - 50 - boxHeight;
         int scale = Math.clamp((boxTop - 8) / 29, 1, 7);
         long flash = elapsed - line.length() * 48L - 280;
@@ -115,7 +114,7 @@ public final class CharaEraseContractScreen extends Screen {
         if (!rebuke || flash < 230) {
             (rebuke ? CharaSprite.CHARA_WEIRD : CharaSprite.CHARA_IDLE).draw(g, 0, width / 2, boxTop / 2, scale);
             CharaSprite.box(g, boxLeft, boxTop, boxWidth, boxHeight);
-            g.drawWordWrap(font, Component.literal(line.substring(0, count)), boxLeft + 12, boxTop + 10, boxWidth - 24, -1);
+            g.drawWordWrap(font, CharaFont.text(line.substring(0, count)), boxLeft + 12, boxTop + 10, boxWidth - 24, -1);
         } else {
             if (typed == line.length()) {
                 sound(ERASE_SLASH);

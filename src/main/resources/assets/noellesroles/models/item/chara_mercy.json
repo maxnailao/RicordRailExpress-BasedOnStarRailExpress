@@ -1,6 +1,14 @@
 {
   "parent": "minecraft:item/generated",
   "textures": {
-    "layer0": "noellesroles:item/chara_act"
-  }
+    "layer0": "noellesroles:item/chara_mercy"
+  },
+  "overrides": [
+    {
+      "predicate": {
+        "noellesroles:save_ready": 1
+      },
+      "model": "noellesroles:item/chara_save"
+    }
+  ]
 }

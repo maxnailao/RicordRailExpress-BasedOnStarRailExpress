@@ -48,6 +48,8 @@ public final class CharaHud {
         CharaWorldEffectsRenderer.register();
         ClientPlayNetworking.registerGlobalReceiver(CharaPackets.WorldFx.ID, (packet, context) -> CharaWorldEffectsRenderer.add(packet));
         ItemTooltipCallback.EVENT.register(CharaHud::tooltip);
+        ItemProperties.register(CharaItems.MERCY, Noellesroles.id("save_ready"),
+                (stack, world, holder, seed) -> CharaItems.ready(stack) ? 1F : 0F);
         ItemProperties.register(CharaItems.KNIFE, Noellesroles.id("real_knife"), (stack, world, holder, seed) ->
                 CharaItems.awakened(stack) || holder instanceof net.minecraft.world.entity.player.Player p
                         && (CharaRole.fallen(p) || p == Minecraft.getInstance().player && !isHuman()
@@ -61,7 +63,11 @@ public final class CharaHud {
             else if (packet.data().contains("dialogue")) CharaDialogueOverlay.receive(packet.data());
             else {
                 state = packet.data();
-                if (state.isEmpty()) lastGroup = -1;
+                if (state.isEmpty()) {
+                    lastGroup = -1;
+                    lastItem = 3;
+                    shatteredAt = shakeUntil = 0;
+                }
             }
         });
         ClientPlayNetworking.registerGlobalReceiver(CharaPackets.Effect.ID,
@@ -115,7 +121,7 @@ public final class CharaHud {
             var client = Minecraft.getInstance();
             if (client.player == null || client.options.hideGui) return;
             render(graphics, client, delta.getGameTimeDeltaPartialTick(true));
-            CharaDialogueOverlay.render(graphics);
+            if (client.screen == null) CharaDialogueOverlay.render(graphics);
             CharaEffects.render(graphics);
             CharaCombatOverlay.render(graphics, client.font);
             if (preview != null && !preview.render(graphics, true)) preview = null;
@@ -130,15 +136,22 @@ public final class CharaHud {
 
     private static int lastGroup = -1;
     private static long hoverAt, shatteredAt, shakeUntil;
-    private static final int[] FIRST = {0, 2, 3, 8, 9};
-    private static final int[] WIDTH = {56, 52, 104, 56};
+    private static final int[] FIRST = {0, 2, 3, 8};
+    private static int lastItem = 3;
+    private static long expandedAt;
+    private static final int[] SHARD_X = {-39, -42, -24, -13, -2, 1, 45, 16, 30, 44, 2};
+    private static final int[] SHARD_Y = {0, 3, -1, -1, 2, -20, 0, 1, 2, -2, 20};
     private static final CharaSprite[] BUTTONS = {BTN_FIGHT, BTN_ACT, BTN_ITEM, BTN_MERCY};
 
     static CompoundTag state() { return state; }
 
     public static boolean visible() {
+        return !SREClient.shouldRenderVanillaHud() && SREClient.shouldUseTrainHud() && inRound();
+    }
+
+    static boolean inRound() {
         var player = Minecraft.getInstance().player;
-        return player != null && !state.isEmpty() && !SREClient.shouldRenderVanillaHud() && SREClient.shouldUseTrainHud()
+        return player != null && !state.isEmpty()
                 && !player.isSpectator() && SREGameWorldComponent.KEY.get(player.level()).getGameStatus() == SREGameWorldComponent.GameStatus.ACTIVE
                 && GameUtils.isPlayerAliveAndSurvival(player)
                 && SREGameWorldComponent.KEY.get(player.level()).getRole(player) instanceof CharaRole;
@@ -149,10 +162,21 @@ public final class CharaHud {
         shakeUntil = shatteredAt + 320;
     }
 
+    public static boolean rejectDrop(ItemStack stack) {
+        if (!CharaItems.bound(stack)) return false;
+        CharaDialogueOverlay.attempt(false);
+        return true;
+    }
+
+    public static void inventoryDialogue(GuiGraphics graphics) {
+        CharaDialogueOverlay.render(graphics);
+    }
+
     public static boolean rejectMercy() {
-        if (!visible() || isHuman()) return false;
+        if (!inRound() || isHuman()) return false;
         long now = Util.getMillis();
         if (now >= shakeUntil) playQuiet(CharaSounds.CUT_BUTTON);
+        CharaDialogueOverlay.attempt(true);
         shakeUntil = now + 160;
         return true;
     }
@@ -172,59 +196,121 @@ public final class CharaHud {
             playQuiet(CharaSounds.UI_HOVER);
             hoverAt = now + 80;
         }
+        if (group == 2) {
+            if (lastGroup != 2) expandedAt = now;
+            lastItem = selected;
+        }
         lastGroup = group;
-        float scale = Math.min(1F, (graphics.guiWidth() - 12) / 280F);
+        float scale = Math.min(1F, (graphics.guiWidth() - 8) / 244F);
         graphics.pose().pushPose();
-        graphics.pose().translate(graphics.guiWidth() / 2F - 140 * scale, graphics.guiHeight() - 54 * scale, 0);
+        graphics.pose().translate(Math.round((graphics.guiWidth() - 244 * scale) / 2), graphics.guiHeight() - 60 * scale, 0);
         graphics.pose().scale(scale, scale, 1);
-        graphics.fill(0, 0, 280, 12, 0xE0000000);
-        HEART.draw(graphics, 0, 6, 6, .55F);
+        graphics.fill(0, 0, 244, 12, 0xE0000000);
         int level = state.getInt("lv");
         String name = isHuman() ? "Frisk  HOPE " + "I".repeat(Math.clamp(state.getInt("stage"), 1, 3)) : "Chara  LV " + level;
-        graphics.drawString(client.font, name, 14, 2, -1, false);
+        CharaFont.fit(graphics, name, 2, 2, 82, -1, false);
         float progress = isHuman() ? state.getInt("hope") / 100F : (float) state.getInt("souls") / Math.max(1, state.getInt("threshold"));
         if (level == 19) progress = 1F - (float) (state.getInt("judges") + Math.max(0, state.getInt("survivors") - state.getInt("limit")))
                 / Math.max(1, 2 * SREGameWorldComponent.KEY.get(client.level).getStartingPlayerCount());
-        hp(graphics, 98, 1, 68, Math.clamp(progress, 0, 1));
-        String skill = state.getInt("stagger") > 0 ? text("stagger").getString() : isHuman() ? "SAVE " + seconds(state.getInt(state.getInt("stage") == 3 ? "mercy" : "load"))
-                : level >= 7 && selected == 2 ? "CUT " + seconds(state.getInt("slashCooldown"))
-                : "BLOCK " + seconds(state.getInt("block"));
-        String status = starLabel() + "  " + skill;
-        graphics.drawString(client.font, status, 277 - client.font.width(status), 2, 0xFFFFDA6A, false);
-        int left = 0;
-        for (int index = 0; index < 4; index++) {
+        hp(graphics, 88, 1, 68, Math.clamp(progress, 0, 1));
+        boolean cut = level >= 7 && selected == 2;
+        String skill = isHuman() ? "SAVE" : cut ? "CUT" : "BLK";
+        int cooldown = seconds(state.getInt(isHuman() ? (state.getInt("stage") == 3 ? "mercy" : "load") : cut ? "slashCooldown" : "block"));
+        if (cooldown > 0) skill += " " + cooldown + "s";
+        if (state.getInt("stagger") > 0) skill = text("stagger").getString();
+        CharaFont.fit(graphics, starLabel() + " " + skill, 160, 2, 82, 0xFFFFDA6A, true);
+        for (int index = 0; index < BUTTONS.length; index++) {
             boolean active = index == group, broken = index == 3 && !isHuman();
-            int width = WIDTH[index];
-            int shifted = left + (broken && now < shakeUntil ? (int) Math.round(Math.sin(now * .16) * 2) : 0);
-            int center = shifted + width / 2;
-            graphics.fill(shifted, 13, shifted + width, 36, broken ? 0xFF82222A : active ? 0xFFFFFF00 : -1);
-            graphics.fill(shifted + 1, 14, shifted + width - 1, 35, 0xFF000000);
-            int start = center - (FIRST[index + 1] - FIRST[index]) * 10;
-            for (int slot = FIRST[index]; slot < FIRST[index + 1]; slot++) {
-                int pos = start + (slot - FIRST[index]) * 20 + 2;
-                if (slot == selected) {
-                    graphics.fill(pos - 2, 14, pos + 18, 35, 0xFFFFAD18);
-                    graphics.fill(pos - 1, 15, pos + 17, 34, 0xFF382300);
-                }
-                var stack = inventory.getItem(slot);
-                graphics.renderItem(stack, pos, 16, slot);
-                graphics.renderItemDecorations(client.font, stack, pos, 16);
-                CharaEffects.renderSealedSlots(graphics, stack, pos, 16, false);
-            }
+            float center = 27.5F + index * 63;
+            if (broken && now < shakeUntil) center += Math.round(Math.sin(now * .16) * 2);
             if (broken) {
-                BTN_MERCY_SHATTER.draw(graphics, Math.clamp((int) ((now - shatteredAt) / 55), 0, 10), center, 45, .39F);
-                graphics.pose().pushPose();
-                graphics.pose().translate(center - 8, 16, 0);
-                CharaEffects.crack(graphics);
-                graphics.pose().popPose();
+                BTN_MERCY_BROKEN.draw(graphics, 0, center, 46.5F, .5F);
+                fragments(graphics, center, now);
             } else {
-                BUTTONS[index].draw(graphics, active ? 1 : 0, center + (active ? 4 : 0), 45, .38F);
-                if (active) HEART.draw(graphics, 0, center - 21, 45, .52F);
+                BUTTONS[index].draw(graphics, active ? 1 : 0, center, 46.5F, .5F);
+                if (active) HEART.draw(graphics, 0, center - 38.5F * .5F, 46.5F, .5F);
             }
-            left += width + 4;
+            int middle = Math.round(center);
+            if (index == 0 && !inventory.getItem(1).isEmpty()) {
+                slot(graphics, 0, middle - 10, -1);
+                slot(graphics, 1, middle + 10, -1);
+            } else if (index == 2 && active) {
+                float phase = Math.clamp((now - expandedAt) / 120F, 0, 1);
+                float spread = phase * phase * (3 - 2 * phase);
+                graphics.fill(middle - 1, 34, middle + 1, 37, 0xFFFFFF00);
+                for (int item = 3; item <= 7; item++) {
+                    if (item != selected) slot(graphics, item, middle + Math.round((item - 5) * 20 * spread), -1);
+                }
+                slot(graphics, selected, middle + Math.round((selected - 5) * 20 * spread), -1);
+            } else if (index == 2) {
+                int total = 0;
+                for (int item = 3; item <= 7; item++) {
+                    var stack = inventory.getItem(item);
+                    if (stack.isEmpty()) continue;
+                    if (inventory.getItem(lastItem).isEmpty()) lastItem = item;
+                    total += stack.getCount();
+                }
+                slot(graphics, lastItem, middle, total);
+            } else slot(graphics, FIRST[index], middle, -1);
         }
         graphics.pose().popPose();
         return true;
+    }
+
+    private static void slot(GuiGraphics graphics, int index, int middle, int preview) {
+        var client = Minecraft.getInstance();
+        var inventory = client.player.getInventory();
+        var stack = inventory.getItem(index);
+        boolean broken = index == 8 && !isHuman();
+        boolean selected = index == inventory.selected && !broken;
+        int left = middle - 9;
+        int edge = broken ? 0xFF862332 : selected ? 0xFFFFFF00 : index == 2 && stack.isEmpty() ? 0xFF514B47 : -1;
+        graphics.fill(left, 17, left + 18, 35, edge);
+        graphics.fill(left + 1, 18, left + 17, 34, selected ? 0xFF382300 : broken ? 0xFF210004 : 0xFF000000);
+        if (broken) {
+            graphics.pose().pushPose();
+            graphics.pose().translate(left + 1, 18, 0);
+            CharaEffects.crack(graphics);
+            graphics.pose().popPose();
+        } else if (!stack.isEmpty()) {
+            graphics.renderItem(stack, left + 1, 18, index);
+            graphics.renderItemDecorations(client.font, stack, left + 1, 18, "");
+            CharaEffects.renderSealedSlots(graphics, stack, left + 1, 18, false);
+        }
+        graphics.pose().pushPose();
+        graphics.pose().translate(left + 1, 18, 460);
+        graphics.pose().scale(.625F, .625F, 1);
+        graphics.drawString(client.font, CharaFont.text(Integer.toString(index + 1)), 0, 0, broken ? 0xFFA34048 : 0xFFE8DBBC);
+        int count = preview < 0 ? stack.getCount() : preview;
+        if (count > (preview < 0 ? 1 : 0)) {
+            var number = CharaFont.text(Integer.toString(count));
+            graphics.drawString(client.font, number, 26 - client.font.width(number), 17, -1);
+        }
+        int seconds = seconds(remaining(stack.getItem()));
+        if (seconds > 0) {
+            var label = CharaFont.text(Integer.toString(seconds));
+            graphics.drawString(client.font, label, 13 - client.font.width(label) / 2, 8, 0xFFFFD24E);
+        }
+        graphics.pose().popPose();
+    }
+
+    private static void fragments(GuiGraphics graphics, float center, long now) {
+        float time = (now - shatteredAt) / 950F;
+        if (shatteredAt == 0 || time < 0 || time >= 1) return;
+        com.mojang.blaze3d.systems.RenderSystem.enableBlend();
+        graphics.setColor(1, 1, 1, Math.min(1, (1 - time) * 3.5F));
+        for (int piece = 0; piece < BTN_MERCY_SHATTER.frames; piece++) {
+            float pivotX = SHARD_X[piece] * .5F, pivotY = SHARD_Y[piece] * .5F;
+            float direction = Math.signum(pivotX);
+            float drift = direction * (16 + piece * 13 % 31) * time;
+            float fall = (86 * time - 59 - piece * 17 % 42) * time;
+            graphics.pose().pushPose();
+            graphics.pose().translate(center + pivotX + drift, 46.5F + pivotY + fall, 300);
+            graphics.pose().mulPose(com.mojang.math.Axis.ZP.rotationDegrees(direction * time * (105 + piece * 31)));
+            BTN_MERCY_SHATTER.draw(graphics, piece, -pivotX, -pivotY, .5F);
+            graphics.pose().popPose();
+        }
+        graphics.setColor(1, 1, 1, 1);
     }
 
     static String starLabel() {
@@ -234,7 +320,7 @@ public final class CharaHud {
                 state.getDouble("starZ")).subtract(player.position());
         double relative = Math.toDegrees(Math.atan2(-delta.x, delta.z)) - player.getYRot();
         int index = Math.floorMod((int) Math.round(relative / 45), 8);
-        return "★" + "↑↗→↘↓↙←↖".substring(index, index + 1) + Math.round(delta.length()) + "m";
+        return "★" + CharaFont.DIRECTIONS.substring(index, index + 1) + Math.round(delta.length()) + "m";
     }
 
     private static void render(GuiGraphics graphics, Minecraft client, float partial) {
@@ -248,10 +334,22 @@ public final class CharaHud {
         if (!visible() || isHuman() || !client.player.getUseItem().is(CharaItems.KNIFE)) return;
         float ticks = client.player.getTicksUsingItem() + partial;
         int left = center - 84;
-        boolean crit = ticks >= 11 && ticks < 17;
-        TARGET_BAR.draw(graphics, 0, center, top + 18, .30F);
-        graphics.fill(left + 77, top + 2, left + 119, top + 35, crit ? 0xAAFFCE00 : 0x77BD0014);
-        graphics.fill(left + 77, top + 34, left + 119, top + 36, 0xFFFFCE10);
+        boolean crit = ticks >= 10 && ticks <= 14.5F;
+        TARGET_BAR.draw(graphics, 0, center, top + 18, 168F / TARGET_BAR.width);
+        int gold = crit ? 0xFFFFFAD6 : 0xD9F9CF69;
+        for (int side = -1; side <= 1; side += 2) {
+            int edge = center + side * 14;
+            graphics.fill(edge, top + 2, edge - side * 4, top + 3, gold);
+            graphics.fill(edge, top + 2, edge - side, top + 6, gold);
+            graphics.fill(edge, top + 33, edge - side * 4, top + 34, gold);
+            graphics.fill(edge, top + 30, edge - side, top + 34, gold);
+        }
+        float pulse = Math.max(0, 1 - Math.abs(ticks - 12) / 1.35F);
+        if (pulse > 0) {
+            int radius = Math.round(3 + 5 * pulse);
+            graphics.fill(center - radius, top + 17, center + radius, top + 19, (int) (220 * pulse) << 24 | 0xFFF4A5);
+            graphics.fill(center - 1, top, center + 1, top + 36, (int) (245 * pulse) << 24 | 0xFFFFFF);
+        }
         TARGET_CURSOR.draw(graphics, crit ? 1 : 0, left + Math.min(24F, ticks) * 7, top + 18, .30F);
     }
 
@@ -273,7 +371,7 @@ public final class CharaHud {
 
     private static void tooltip(ItemStack stack, Item.TooltipContext context, TooltipFlag flag, List<Component> list) {
         if (!CharaItems.bound(stack)) return;
-        var description = Component.translatable(stack.getDescriptionId() + ".desc").withColor(0xFFE7AB);
+        var description = CharaFont.style(Component.translatable(stack.getDescriptionId() + ".desc")).withColor(0xFFE7AB);
         var client = Minecraft.getInstance();
         for (var line : client.font.getSplitter().splitLines(description, 228, description.getStyle()))
             list.add(Component.literal(line.getString()).withColor(0xFFE7AB));
@@ -282,6 +380,7 @@ public final class CharaHud {
         if (stack.is(CharaItems.ACT)) list.add(text("mode", state.getString("mode")));
         int ticks = remaining(stack.getItem());
         if (ticks > 0) list.add(Component.translatable("tip.cooldown", seconds(ticks) + "s").withColor(0xFF5555));
+        list.replaceAll(CharaFont::style);
     }
 
     public static void guardPose(com.mojang.blaze3d.vertex.PoseStack poses, float partial) {
@@ -292,6 +391,6 @@ public final class CharaHud {
     }
 
     private static Component text(String key, Object... args) {
-        return Component.translatable("hud.noellesroles.chara." + key, args);
+        return CharaFont.style(Component.translatable("hud.noellesroles.chara." + key, args));
     }
 }

@@ -23,7 +23,7 @@ public final class CharaPackets {
 
     public enum Scene { FALL, REFUSE, PEACE, CUT, LOAD, ERASE, END_JUDGE, CLEAR, CONTRACT, PACIFIST_SOULLESS }
     public enum FxType { KNIFE_HIT, KNIFE_CRIT, BLOCK, MISS, REFUSE_3D, BOND, PULSE }
-    public enum Choice { CHECK, PROTECT, CALM, DRAW, CANCEL }
+    public enum Choice { CHECK, PROTECT, CALM }
 
     public record Action(Choice choice) implements CustomPacketPayload {
         public static final Type<Action> ID = new Type<>(Noellesroles.id("chara_action"));
@@ -48,6 +48,14 @@ public final class CharaPackets {
     }
 
     static void say(ServerPlayer player, String key, Object... args) {
+        if (switch (key) {
+            case "guard", "unavailable", "need_spare", "no_shadow", "armed", "spent", "peace_spent", "interrupted", "loaded" -> true;
+            default -> false;
+        }) {
+            player.displayClientMessage(net.minecraft.network.chat.Component.translatable("message.noellesroles.chara." + key, args)
+                    .withStyle(style -> style.withFont(Noellesroles.id("ut_pixel"))), true);
+            return;
+        }
         var tag = new CompoundTag();
         tag.putString("dialogue", key);
         tag.putInt("argc", args.length);
@@ -119,7 +127,7 @@ public final class CharaPackets {
         ServerPlayNetworking.registerGlobalReceiver(Action.ID, (msg, ctx) -> {
             var player = ctx.player();
             var data = CharaRole.data(player);
-            if (data != null && data.level == 1 && CharaRole.active(player)) data.choose(player, msg.choice);
+            if (data != null && data.level == 1 && CharaRole.active(player)) data.choose(msg.choice);
         });
         PayloadTypeRegistry.playS2C().register(Slash.ID, Slash.CODEC);
         PayloadTypeRegistry.playS2C().register(State.ID, State.CODEC);

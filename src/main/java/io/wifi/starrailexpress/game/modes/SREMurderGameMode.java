@@ -984,13 +984,14 @@ public class SREMurderGameMode extends GameMode {
             }
             if (!threat) winStatus = GameUtils.WinStatus.PASSENGERS;
         }
-        if (winStatus != GameUtils.WinStatus.NONE && CharaMeta.checkBeforeSettlement(serverWorld)) return;
+        if (CharaMeta.locked(serverWorld)) return;
 
         // check if out of time
         // 注意：亡命徒（含变体）在场时会把 winStatus 重置为 NONE 让游戏继续，
         // 因此超时判定必须放在亡命徒检查之前，避免覆盖掉亡命徒的拦截结果
         if (!SREGameTimeComponent.KEY.get(serverWorld).hasTime())
             winStatus = GameUtils.WinStatus.TIME;
+        else if (winStatus != GameUtils.WinStatus.NONE && CharaMeta.checkBeforeSettlement(serverWorld)) return;
 
         // 检查场上是否存在亡命徒（含屠夫、清算者等变体）
         if (winStatus != GameUtils.WinStatus.NONE) {

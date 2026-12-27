@@ -23,6 +23,7 @@ import io.wifi.starrailexpress.client.gui.screen.ingame.MenuHubScreen;
 import org.agmas.noellesroles.game.roles.neutral.chara.client.CharaClientConfig;
 import org.agmas.noellesroles.game.roles.neutral.chara.client.CharaClientArchive;
 import org.agmas.noellesroles.game.roles.neutral.chara.client.CharaSprite;
+import org.agmas.noellesroles.game.roles.neutral.chara.client.CharaFont;
 import net.minecraft.client.gui.screens.ConfirmScreen;
 import java.text.SimpleDateFormat;
 import java.util.ArrayList;
@@ -541,10 +542,10 @@ public class MailboxScreen extends Screen {
         if (sel == ghost) {
             CharaSprite.box(g, rx + 2, cy + 2, rw - 4, ch - 4);
             CharaSprite.CHARA_IDLE.draw(g, 0, rx + rw - 19, cy + 23, 1);
-            g.drawString(font, "Chara   9999-99-99", rx + 10, cy + 11, 0xFFFF3636, false);
-            var lines = wrapText(sel.content, rw - 44);
+            g.drawString(font, CharaFont.text("Chara   9999-99-99"), rx + 10, cy + 11, 0xFFFF3636, false);
+            var lines = font.split(CharaFont.text(sel.content), rw - 44);
             int row = cy + 30;
-            for (String line : lines) {
+            for (var line : lines) {
                 if (row + 10 > cy + ch - 6) break;
                 g.drawString(font, line, rx + 10, row, -1, false);
                 row += 11;

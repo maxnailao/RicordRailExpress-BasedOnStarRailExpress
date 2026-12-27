@@ -1,6 +1,7 @@
 package io.wifi.starrailexpress.client.gui.screen.ingame;
 
 import org.agmas.noellesroles.game.roles.neutral.chara.client.CharaEffects;
+import org.agmas.noellesroles.game.roles.neutral.chara.CharaItems;
 import org.agmas.noellesroles.game.roles.neutral.chara.client.CharaHud;
 import java.util.ArrayList;
 import java.util.List;
@@ -664,6 +665,7 @@ public class LimitedInventoryScreen extends LimitedHandledScreen<InventoryMenu> 
             CharaEffects.renderSealedSlots(context, actual.getItem(), this.x + getSlotRenderX(actual),
                     this.y - getYOffset() + getSlotRenderY(actual), false);
         }
+        CharaHud.inventoryDialogue(context);
     }
 
     /**
@@ -699,10 +701,29 @@ public class LimitedInventoryScreen extends LimitedHandledScreen<InventoryMenu> 
         }
     }
 
+    private ItemStack boundDrag = ItemStack.EMPTY;
+
+    @Override
+    public boolean keyPressed(int keyCode, int scanCode, int modifiers) {
+        if (focusedSlot != null && minecraft.options.keyDrop.matches(keyCode, scanCode)
+                && CharaHud.rejectDrop(focusedSlot.getItem())) return true;
+        return super.keyPressed(keyCode, scanCode, modifiers);
+    }
+
+    @Override
+    public boolean mouseReleased(double mouseX, double mouseY, int button) {
+        if (button == 0 && isInTrash(mouseX, mouseY)) CharaHud.rejectDrop(boundDrag);
+        boundDrag = ItemStack.EMPTY;
+        return super.mouseReleased(mouseX, mouseY, button);
+    }
+
     @Override
     public boolean mouseClicked(double mouseX, double mouseY, int button) {
+        boundDrag = button == 0 && focusedSlot != null && getMenu().getCarried().isEmpty()
+                && CharaItems.bound(focusedSlot.getItem()) ? focusedSlot.getItem() : ItemStack.EMPTY;
         if (button == 0 && isInTrash(mouseX, mouseY)) {
             ItemStack carried = this.getMenu().getCarried();
+            if (CharaHud.rejectDrop(carried)) return true;
             if (!carried.isEmpty()) {
                 // 受保护物品不允许销毁：直接提示，不弹确认框（服务端还会再拦一次）。
                 // 这里包一层 try：客户端物品类解析失败也不该让界面报错。

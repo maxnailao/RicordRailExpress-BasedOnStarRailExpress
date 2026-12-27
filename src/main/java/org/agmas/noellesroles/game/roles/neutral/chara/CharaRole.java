@@ -80,7 +80,8 @@ public final class CharaRole extends CustomWinnerRole {
         if (data == null || data.level < 2 || data.stabUntil != 0 || CharaMeta.disarmed(player) || !active(player)) return;
         long now = player.level().getGameTime();
         if (data.guardReady > now) {
-            player.displayClientMessage(Component.translatable("hud.noellesroles.chara.block", (data.guardReady - now + 19) / 20), true);
+            player.displayClientMessage(Component.translatable("hud.noellesroles.chara.block", (data.guardReady - now + 19) / 20)
+                    .withStyle(style -> style.withFont(Noellesroles.id("ut_pixel"))), true);
             return;
         }
         data.guardUntil = now + 12;
@@ -100,7 +101,7 @@ public final class CharaRole extends CustomWinnerRole {
         repel(player, attacker, 30);
         soundWorld(player, CharaSounds.BLOCK);
         CharaPackets.fx(player, CharaPackets.FxType.BLOCK, player.getEyePosition().add(player.getLookAngle().scale(.85)));
-        data.narrate(player, "slow", attacker.getScoreboardName());
+        data.narrate(player, "parry", attacker.getScoreboardName());
         return true;
     }
 
@@ -146,6 +147,7 @@ public final class CharaRole extends CustomWinnerRole {
                 return false;
             }
             if (CharaMeta.consumeVulnerable(owner.level(), victim)) crit = true;
+            data.crit = crit;
             data.hitTick = owner.level().getGameTime();
             data.hitTarget = victim.getUUID();
             if (crit) breakShield(victim, owner);
@@ -273,9 +275,14 @@ public final class CharaRole extends CustomWinnerRole {
         OnGameEnd.EVENT.register((level, game) -> each(level, p -> {
             cleanup(p);
             var d = data(p);
-            if (d != null && d.level > 1 && !d.erased) CharaPackets.say(p, "defeat");
-            if (d != null && peaceful(p, d, io.wifi.starrailexpress.cca.SREGameRoundEndComponent.KEY
-                    .get(level).getWinStatus()) && !d.peaceShown) {
+            if (d == null) return;
+            var end = io.wifi.starrailexpress.cca.SREGameRoundEndComponent.KEY.get(level);
+            boolean peace = peaceful(p, d, end.getWinStatus());
+            boolean erased = end.getWinStatus() == WinStatus.CUSTOM && "chara".equals(end.CustomWinnerID)
+                    && end.CustomWinnerPlayers.contains(p.getUUID());
+            CharaPackets.say(p, erased ? "lobby_win" : peace ? "lobby_peace" : d.judgeLoss ? "lobby_judge_loss"
+                    : d.level == 1 ? "lobby_peace_loss" : "lobby_loss");
+            if (peace && !d.peaceShown) {
                 d.peaceShown = true;
                 CharaPackets.play(p, CharaPackets.Scene.PEACE);
                 p.playNotifySound(CharaSounds.CHARA_PACIFIST_WIN, SoundSource.MUSIC, 1, 1);
@@ -309,8 +316,8 @@ public final class CharaRole extends CustomWinnerRole {
             d.fall(p);
             d.gain(p, rival ? 25 : 20);
             if (!d.crit || !knifeImpact(p, victim)) {
-                int level = d.level;
-                d.later(17, () -> d.narrate(p, "kill", victim.getScoreboardName(), level));
+                String stage = d.level < 7 ? "kill_early" : d.level < 13 ? "kill_mid" : "kill_late";
+                d.later(17, () -> d.narrate(p, stage, victim.getScoreboardName()));
             }
         });
         AttackEntityCallback.EVENT.register((p, world, hand, entity, hit) -> {
@@ -344,8 +351,32 @@ public final class CharaRole extends CustomWinnerRole {
                 && SREGameWorldComponent.KEY.get(p.level()).getPlayerKills(p.getUUID()) == 0;
     }
 
+    private static boolean lastSurvivor(ServerPlayer owner) {
+        for (var other : owner.serverLevel().players()) {
+            if (other == owner) continue;
+            try {
+                if (GameUtils.isPlayerAliveAndSurvival(other)) return false;
+            } catch (RuntimeException | LinkageError error) {
+                Noellesroles.LOGGER.warn("Chara 无法判定玩家存活状态 {}", other.getUUID(), error);
+                return false;
+            }
+        }
+        return true;
+    }
+
     @Override public WinStatus checkWin(ServerPlayer p, WinStatus status) {
-        // 只由终局计时器宣告独赢，常规判定不能抢先结束演出。
-        return CharaMeta.locked(p.level()) ? WinStatus.NONE : WinStatus.NOT_MODIFY;
+        if (CharaMeta.locked(p.level())) return WinStatus.NONE;
+        if (status == WinStatus.TIME || !fallen(p) || !GameUtils.isPlayerAliveAndSurvival(p)) return WinStatus.NOT_MODIFY;
+        if (status != WinStatus.KILLERS && status != WinStatus.PASSENGERS && status != WinStatus.NONE)
+            return WinStatus.NOT_MODIFY;
+        if (lastSurvivor(p)) {
+            var d = data(p);
+            int previous = d.level;
+            d.level = 20;
+            CharaMeta.advance(p, d, previous);
+            d.publish();
+            return WinStatus.NONE;
+        }
+        return status == WinStatus.NONE ? WinStatus.NOT_MODIFY : WinStatus.NONE;
     }
 }

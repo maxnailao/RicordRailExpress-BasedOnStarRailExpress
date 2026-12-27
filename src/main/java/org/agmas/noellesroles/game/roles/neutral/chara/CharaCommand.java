@@ -50,7 +50,7 @@ public final class CharaCommand {
         var preview = literal("preview").requires(source -> source.hasPermission(2));
         preview.then(literal("dialogue").executes(ctx -> {
             var player = ctx.getSource().getPlayerOrException();
-            CharaPackets.say(player, java.util.List.of("idle", "crit", "whiff", "spare_killer").get(player.getRandom().nextInt(4)));
+            CharaPackets.say(player, "preview");
             return 1;
         }));
         for (Scene scene : new Scene[]{Scene.CONTRACT, Scene.REFUSE, Scene.LOAD, Scene.PACIFIST_SOULLESS}) {
@@ -81,7 +81,8 @@ public final class CharaCommand {
     }
 
     private static Component text(String key, Object... args) {
-        return Component.translatable("message.noellesroles.chara." + key, args);
+        return Component.translatable("message.noellesroles.chara." + key, args)
+                .withStyle(style -> style.withFont(org.agmas.noellesroles.Noellesroles.id("ut_pixel")));
     }
 
     private static int soul(CommandSourceStack source, ServerPlayer p, boolean value) {

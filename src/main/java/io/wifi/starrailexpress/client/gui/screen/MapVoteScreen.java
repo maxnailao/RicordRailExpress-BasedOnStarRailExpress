@@ -792,8 +792,8 @@ public class MapVoteScreen extends Screen {
 
         // 站名（清晰截断居中，绝不溢出）
         int nameY = (crestY + crestSize + 24 <= footY) ? (crestY + crestSize + 4) : (y + 24);
-        String name = MapUiGraphics.clip(font, CharaUiMeta.map(g, card.name(), index, cards.size(), x, y, w, h), w - 12);
-        g.drawCenteredString(font, name, 0, nameY,
+        var stationName = CharaUiMeta.map(g, MapUiGraphics.clip(font, card.name(), w - 12), index, cards.size(), x, y, w, h);
+        g.drawCenteredString(font, stationName, 0, nameY,
                 SRETheme.withAlpha(voted ? SRETheme.GILT : (card.info.canSelect() ? SRETheme.IVORY : SRETheme.MUTED), alpha));
 
         // 容量与核心特征一行简标

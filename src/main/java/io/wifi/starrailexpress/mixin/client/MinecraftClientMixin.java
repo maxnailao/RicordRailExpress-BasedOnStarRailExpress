@@ -51,6 +51,11 @@ public class MinecraftClientMixin {
         return !Minecraft.getInstance().player.getItemInHand(hand).is(TMMItemTags.HELD_LIKE_GUNS_ITEMS);
     }
 
+    @WrapOperation(method = "handleKeybinds", at = @At(value = "INVOKE", target = "Lnet/minecraft/client/player/LocalPlayer;drop(Z)Z"))
+    private boolean sre$boundDrop(LocalPlayer player, boolean all, Operation<Boolean> original) {
+        return !CharaHud.rejectDrop(player.getMainHandItem()) && original.call(player, all);
+    }
+
     @WrapOperation(method = "handleKeybinds", at = @At(value = "FIELD", target = "Lnet/minecraft/world/entity/player/Inventory;selected:I"))
     private void tmm$invalid(@NotNull Inventory instance, int value, Operation<Void> original) {
         if (value == 8 && CharaHud.rejectMercy()) return;

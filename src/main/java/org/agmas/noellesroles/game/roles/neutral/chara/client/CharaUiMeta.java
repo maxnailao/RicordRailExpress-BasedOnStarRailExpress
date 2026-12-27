@@ -5,6 +5,7 @@ import io.wifi.starrailexpress.game.GameUtils;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.nbt.CompoundTag;
+import net.minecraft.network.chat.Component;
 import org.agmas.noellesroles.role.ModRoles;
 
 import static org.agmas.noellesroles.game.roles.neutral.chara.client.CharaClientConfig.*;
@@ -63,12 +64,12 @@ public final class CharaUiMeta {
         g.pose().popPose();
     }
 
-    public static String map(GuiGraphics g, String name, int index, int count, int x, int y, int w, int h) {
-        if (!enabled() || !CharaClientArchive.isLastRoundErased() || count == 0) return name;
-        if (index != Math.floorMod(id().hashCode(), count)) return name;
+    public static Component map(GuiGraphics g, String name, int index, int count, int x, int y, int w, int h) {
+        if (!enabled() || !CharaClientArchive.isLastRoundErased() || count == 0) return Component.literal(name);
+        if (index != Math.floorMod(id().hashCode(), count)) return Component.literal(name);
         cracks(g, x, y, w, h, 0x75950817);
         CharaSprite.HEART_BREAK.draw(g, 0, x + w - 13, y + 12, .85F);
-        return "THE VOID";
+        return CharaFont.text("THE VOID");
     }
 
     public static void role(GuiGraphics g, SRERole role, boolean focused, int x, int y, int w, int h) {
@@ -79,7 +80,7 @@ public final class CharaUiMeta {
         if (!focused) return;
         String memory = CharaClientArchive.isSoulless() ? "soul" : CharaClientArchive.wasErased() ? "void"
                 : CharaClientArchive.killedChara() ? "killer" : "new";
-        String line = CharaClientArchive.text("read." + memory, id()).getString();
+        var line = CharaClientArchive.text("read." + memory, id());
         int length = mc().font.width(line);
         int left = Math.max(4, Math.min(x + (w - length) / 2, g.guiWidth() - length - 4));
         g.pose().pushPose();

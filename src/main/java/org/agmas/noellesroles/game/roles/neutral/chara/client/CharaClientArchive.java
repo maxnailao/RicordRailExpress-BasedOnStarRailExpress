@@ -28,7 +28,10 @@ public final class CharaClientArchive {
                 offered = peace = false;
                 if (isSoulless() && CharaSoulFile.missing()) send(SoulAction.MISSING);
             }
-            case START -> offered = peace = false;
+            case START -> {
+                offered = peace = false;
+                CharaDialogueOverlay.resetRound();
+            }
             case OFFER -> offered = true;
             case WRITE, DELETE -> {
                 offered = false;
@@ -41,6 +44,7 @@ public final class CharaClientArchive {
 
     public static boolean isSoulless() { return archive.getBoolean("soulless"); }
     public static boolean isLastRoundErased() { return archive.getBoolean("lastRoundErased"); }
+    static boolean lastEraser() { return archive.getBoolean("lastEraser"); }
     static boolean wasErased() { return archive.getInt("victimErasedCount") > 0; }
     static boolean killedChara() { return archive.getInt("killedCharaCount") > 0; }
     public static boolean offered() { return offered; }
@@ -63,7 +67,7 @@ public final class CharaClientArchive {
     }
 
     public static Component text(String key, Object... args) {
-        return Component.translatable("message.noellesroles.chara." + key, args);
+        return CharaFont.style(Component.translatable("message.noellesroles.chara." + key, args));
     }
 
     public static String letter() {

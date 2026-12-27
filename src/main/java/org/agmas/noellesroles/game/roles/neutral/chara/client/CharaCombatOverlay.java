@@ -68,7 +68,7 @@ final class CharaCombatOverlay {
         int elapsed = age(), centerX = graphics.guiWidth() / 2, centerY = graphics.guiHeight() / 2;
         if (!CharaClientConfig.enabled()) {
             if (scene == Scene.ERASE)
-                graphics.drawCenteredString(font, scene.name(), centerX, centerY + 22, 0xFFFF2838);
+                graphics.drawCenteredString(font, CharaFont.text(scene.name()), centerX, centerY + 22, 0xFFFF2838);
             else if (scene == Scene.REFUSE || scene == Scene.PEACE || scene == Scene.FALL)
                 graphics.drawCenteredString(font, CharaClientArchive.text(scene.name().toLowerCase(java.util.Locale.ROOT)),
                         centerX, centerY + 24, -1);
@@ -115,7 +115,7 @@ final class CharaCombatOverlay {
             }
             String line = CharaClientArchive.text("refuse").getString();
             int count = Math.min(line.length(), (elapsed - 300) * line.length() / 580);
-            graphics.drawString(font, line.substring(0, count), centerX - font.width(line) / 2,
+            graphics.drawString(font, CharaFont.text(line.substring(0, count)), centerX - font.width(CharaFont.text(line)) / 2,
                     centerY + Math.min(77, centerY - 14), -1, false);
         } else if (elapsed < 2200) {
             impact(graphics, centerX, centerY, (elapsed - 1650) / 550F);

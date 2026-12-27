@@ -80,8 +80,27 @@ final class CharaWorldSlashRenderer {
                     ribbon(output, matrix, start, end, side.scale(.64 * size), 0x60FF001B);
                     ribbon(output, matrix, start, end, side.scale(.36 * size), 0xE0FF0013);
                     ribbon(output, matrix, start, end, side.scale(.18 * size), -1);
+                    double phase = age / 350;
+                    double radius = (.22 + .65 * Math.sin(Math.PI * phase)) * (1 - phase);
+                    var vertical = new Vec3(context.camera().getUpVector());
+                    var horizontal = new Vec3(context.camera().getLeftVector());
+                    for (int ray = 0; ray < 4; ray++) {
+                        double angle = ray * Math.PI / 4;
+                        var axis = vertical.scale(Math.cos(angle)).add(horizontal.scale(Math.sin(angle)));
+                        var span = axis.scale(radius * (ray % 2 == 0 ? 1 : .62));
+                        var normal = horizontal.scale(Math.cos(angle)).subtract(vertical.scale(Math.sin(angle)));
+                        ribbon(output, matrix, end.subtract(span), end.add(span), normal.scale(.065 * radius), 0xE5FF0025);
+                        ribbon(output, matrix, end.subtract(span.scale(.7)), end.add(span.scale(.7)), normal.scale(.022 * radius), 0xFFFFE2CE);
+                    }
                 } else {
                     double pulse = .085 + .035 * Math.sin(age * .032) + age / 9000;
+                    double gap = Math.pow(1 - age / 850, 2);
+                    for (int strand = 0; strand < 6; strand++) {
+                        var offset = side.scale((strand % 2 == 0 ? 1 : -1) * (.16 + strand * .055) * gap);
+                        var from = start.lerp(end, .05 + .08 * strand).add(offset);
+                        var to = start.lerp(end, .7 + .05 * strand).add(offset.scale(.18));
+                        ribbon(output, matrix, from, to, side.scale(.006), 0xC4FF103B);
+                    }
                     ribbon(output, matrix, start, end, side.scale(.058), 0x60FA0016);
                     ribbon(output, matrix, start, end, side.scale(.016), 0xFFFF0010);
                     var up = new Vec3(context.camera().getUpVector()).scale(pulse);

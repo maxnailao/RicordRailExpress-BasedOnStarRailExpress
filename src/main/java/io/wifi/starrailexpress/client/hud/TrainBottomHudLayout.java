@@ -69,7 +69,7 @@ public final class TrainBottomHudLayout {
 
     /** 从下往上第 {@code slot} 根状态条的中心线 Y（slot 0 = 最下面那根）。 */
     public static int barCenterY(GuiGraphics graphics, int slot) {
-        return graphics.guiHeight() - (CharaHud.visible() ? 60 : BASE_BAR_CENTER_FROM_BOTTOM) - Math.max(0, slot) * BAR_PITCH;
+        return graphics.guiHeight() - (CharaHud.visible() ? 72 : BASE_BAR_CENTER_FROM_BOTTOM) - Math.max(0, slot) * BAR_PITCH;
     }
 
     /** 从下往上第 {@code slot} 根状态条的顶边 Y（配合 {@link #BAR_HEIGHT} 使用 fill）。 */

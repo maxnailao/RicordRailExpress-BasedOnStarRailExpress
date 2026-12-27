@@ -208,7 +208,12 @@ public final class CharaMeta {
                 leave(handler.player.serverLevel(), handler.player));
         ServerEntityWorldChangeEvents.AFTER_PLAYER_CHANGE_WORLD.register((p, from, to) -> leave(from, p));
         OnPlayerDeathWithKiller.FINAL_EVENT.register((victim, killer, reason) -> {
-            if (victim instanceof ServerPlayer sp) leave(sp.serverLevel(), sp);
+            if (!(victim instanceof ServerPlayer sp)) return;
+            var round = ROUNDS.get(sp.level());
+            var data = data(sp);
+            if (data != null) data.judgeLoss = round != null && round.owner == sp && round.running
+                    && killer != null && round.judges.containsKey(killer.getUUID());
+            leave(sp.serverLevel(), sp);
         });
         UseItemCallback.EVENT.register((p, level, hand) -> {
             var stack = p.getItemInHand(hand);
@@ -506,6 +511,7 @@ public final class CharaMeta {
     }
 
     private void checkJudgement(ServerLevel level, CharaRoleData data) {
+        if (!SREGameTimeComponent.KEY.get(level).hasTime()) return;
         var game = SREGameWorldComponent.KEY.get(level);
         int oldJudges = data.judges, oldSurvivors = data.survivors;
         data.judges = data.survivors = 0;
@@ -531,7 +537,8 @@ public final class CharaMeta {
                 end.CustomWinnerPlayers.clear();
                 // 结算统计晚于职业组件清理，必须在锁定结束时记下唯一胜者。
                 end.CustomWinnerPlayers.add(owner.getUUID());
-                end.CustomWinnerTitle = Component.translatable("message.noellesroles.chara.erase");
+                end.CustomWinnerTitle = Component.translatable("message.noellesroles.chara.erase")
+                        .withStyle(style -> style.withFont(org.agmas.noellesroles.Noellesroles.id("ut_pixel")));
                 end.CustomWinnerSubtitle = null;
                 SREGameTimeComponent.KEY.get(level).setTimeFrozen(previouslyFrozen);
                 RoleUtils.customWinnerWin(level, "chara", ModRoles.CHARA.color());

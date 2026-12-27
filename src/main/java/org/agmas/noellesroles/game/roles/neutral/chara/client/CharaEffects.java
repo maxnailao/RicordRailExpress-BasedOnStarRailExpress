@@ -71,7 +71,7 @@ public final class CharaEffects {
         graphics.pose().pushPose();
         graphics.pose().translate(left, top, 450);
         crack(graphics);
-        graphics.drawString(Minecraft.getInstance().font, Integer.toString((cut + 19) / 20), 11, 8, 0xFFFFCCCA);
+        graphics.drawString(Minecraft.getInstance().font, CharaFont.text(Integer.toString((cut + 19) / 20)), 10, 8, 0xFFFFCCCA);
         graphics.pose().popPose();
     }
 

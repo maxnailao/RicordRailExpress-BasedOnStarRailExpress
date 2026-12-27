@@ -33,7 +33,15 @@ public final class CharaItems {
 
     public static final Item CUT = ModItems.register(new CrimsonSlash(), "chara_cut");
 
-    private static final class CrimsonSlash extends Item {
+    private abstract static class UtItem extends Item {
+        UtItem(Properties properties) { super(properties); }
+
+        @Override public Component getName(ItemStack stack) {
+            return super.getName(stack).copy().withStyle(style -> style.withFont(org.agmas.noellesroles.Noellesroles.id("ut_pixel")));
+        }
+    }
+
+    private static final class CrimsonSlash extends UtItem {
         CrimsonSlash() { super(new Properties().stacksTo(1)); }
 
         @Override public InteractionResultHolder<ItemStack> use(Level world, Player p, InteractionHand hand) {
@@ -81,7 +89,7 @@ public final class CharaItems {
         var data = CharaRole.data(owner);
         if (data == null || data.level != 1 || !CharaRole.active(owner)) return;
         if (owner.isShiftKeyDown()) {
-            data.choose(owner, switch (data.actMode) {
+            data.choose(switch (data.actMode) {
                 case CHECK -> CharaPackets.Choice.PROTECT;
                 case PROTECT -> CharaPackets.Choice.CALM;
                 default -> CharaPackets.Choice.CHECK;
@@ -130,7 +138,7 @@ public final class CharaItems {
         data.publish();
     }
 
-    private static final class Act extends Item {
+    private static final class Act extends UtItem {
         Act() { super(new Properties().stacksTo(1)); }
 
         @Override public InteractionResultHolder<ItemStack> use(Level world, Player player, InteractionHand hand) {
@@ -139,7 +147,7 @@ public final class CharaItems {
         }
     }
 
-    private static final class Mercy extends Item {
+    private static final class Mercy extends UtItem {
         Mercy() { super(new Properties().stacksTo(1)); }
         @Override public boolean isFoil(ItemStack stack) { return ready(stack); }
         @Override public int getUseDuration(ItemStack stack, LivingEntity user) { return 72000; }
@@ -196,7 +204,8 @@ public final class CharaItems {
         }
 
         @Override public Component getName(ItemStack stack) {
-            return Component.translatable(getDescriptionId(stack)).withStyle(awakened(stack) ? ChatFormatting.RED : ChatFormatting.GRAY);
+            return Component.translatable(getDescriptionId(stack)).withStyle(awakened(stack) ? ChatFormatting.RED : ChatFormatting.GRAY)
+                    .withStyle(style -> style.withFont(org.agmas.noellesroles.Noellesroles.id("ut_pixel")));
         }
 
         Knife() { super(new Properties().stacksTo(1)); }
@@ -244,17 +253,23 @@ public final class CharaItems {
             }
         }
 
+        @Override public int getUseDuration(ItemStack stack, LivingEntity user) {
+            return awakened(stack) ? super.getUseDuration(stack, user) : 72000;
+        }
+
         @Override public void onUseTick(Level world, LivingEntity user, ItemStack stack, int remaining) {
-            if (user instanceof ServerPlayer player && !awakened(stack) && CharaRole.human(player)
-                    && getUseDuration(stack, user) - remaining + 1 >= 30 && CharaRole.active(player)) {
+            if (!(user instanceof ServerPlayer player) || awakened(stack)) return;
+            int held = getUseDuration(stack, user) - remaining + 1;
+            if (held != 20 && held != 30) return;
+            var data = CharaRole.data(player);
+            if (data == null || data.level != 1 || !CharaRole.active(player)) return;
+            long now = world.getGameTime();
+            if (held == 20 && now <= data.confirmUntil && data.confirmUntil > 0) {
                 player.stopUsingItem();
-                var data = CharaRole.data(player);
-                if (data.drawAgainUntil > world.getGameTime()) data.fall(player);
-                else {
-                    data.drawAgainUntil = world.getGameTime() + 100;
-                    data.confirmUntil = world.getGameTime() + 130;
-                    CharaPackets.say(player, "draw");
-                }
+                data.fall(player);
+            } else if (held == 30) {
+                data.confirmUntil = now + 120;
+                CharaPackets.say(player, "draw");
             }
         }
 
@@ -266,7 +281,7 @@ public final class CharaItems {
                 long elapsed = world.getGameTime() - data.chargeStartTick;
                 data.chargeStartTick = -1;
                 if (elapsed >= 8 && canStartKnifeCharge(world, player, InteractionHand.MAIN_HAND, stack)) {
-                    data.crit = elapsed >= 11 && elapsed <= 16;
+                    data.crit = usedTicks >= 10 && usedTicks <= 14;
                     data.stabUntil = world.getGameTime() + 5;
                     player.getCooldowns().addCooldown(KNIFE, 80);
                 }

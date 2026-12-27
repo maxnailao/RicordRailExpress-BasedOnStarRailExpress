@@ -1,45 +1,158 @@
 package org.agmas.noellesroles.game.roles.neutral.chara.client;
 
+import io.wifi.starrailexpress.cca.SREGameWorldComponent;
+import io.wifi.starrailexpress.cca.SREWorldBlackoutComponent;
 import java.util.ArrayDeque;
+import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.HashSet;
+import java.util.Map;
 import java.util.Set;
 import java.util.concurrent.ThreadLocalRandom;
-import net.fabricmc.fabric.api.client.networking.v1.ClientPlayNetworking;
 import net.minecraft.Util;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphics;
+import net.minecraft.client.resources.language.I18n;
 import net.minecraft.client.resources.sounds.SimpleSoundInstance;
 import net.minecraft.nbt.CompoundTag;
-import net.minecraft.network.chat.Component;
 import net.minecraft.sounds.SoundEvent;
-import org.agmas.noellesroles.game.roles.neutral.chara.CharaPackets;
+import net.minecraft.world.phys.Vec3;
+import org.agmas.noellesroles.client.StormClient;
+import org.agmas.noellesroles.game.roles.neutral.chara.CharaItems;
 import org.agmas.noellesroles.game.roles.neutral.chara.CharaSounds;
-import org.lwjgl.glfw.GLFW;
 import static org.agmas.noellesroles.game.roles.neutral.chara.client.CharaSprite.*;
 
 final class CharaDialogueOverlay {
     private record Line(String key, String message) {}
+    private static final String[] PREVIEWS = {"idle", "crit", "whiff", "spare_killer", "storm", "miss", "corpse",
+            "blackout", "gun_pickup", "afk", "lobby_peace", "lobby_win", "hope3", "nobody"};
+    private static final Set<String> URGENT = Set.of("draw", "nobody", "wrist", "fall", "saved_self", "saved_killer");
     private static final ArrayDeque<Line> queue = new ArrayDeque<>();
-    private static final Set<String> choices = Set.of("draw", "crit", "whiff", "idle", "spare_killer");
-    private static final Set<String> urgent = Set.of("draw", "nobody", "wrist", "fall", "saved_self", "saved_killer", "defeat");
+    private static final ArrayDeque<String> recent = new ArrayDeque<>();
+    private static final Map<String, Long> ready = new HashMap<>();
+    private static final Set<String> seen = new HashSet<>();
     private static Line current, review;
-    private static int anchor = -1, typed, letters;
+    private static int anchor = -1, typed, letters, preview, drops, denials, stillTicks;
     private static long start, lastVoice;
-    private static boolean yesDown, noDown;
+    private static Vec3 rest;
+    private static String farewell;
 
-    static void clear() {
+    static void resetRound() {
         current = review = null;
         queue.clear();
+        ready.clear();
+        seen.clear();
+        drops = denials = stillTicks = 0;
+        rest = null;
+    }
+
+    static void clear() {
+        resetRound();
+        farewell = null;
+        recent.clear();
+    }
+
+    private static Line pick(String key, Object... args) {
+        var candidates = new ArrayList<String>();
+        for (int index = 0; I18n.exists("message.noellesroles.chara." + key + "." + index); index++)
+            candidates.add(key + "." + index);
+        String chosen = key;
+        if (!candidates.isEmpty()) {
+            for (String previous : recent) if (candidates.size() > 1) candidates.remove(previous);
+            chosen = candidates.get(ThreadLocalRandom.current().nextInt(candidates.size()));
+        }
+        recent.addFirst(chosen);
+        if (recent.size() > 3) recent.removeLast();
+        return new Line(key, CharaClientArchive.text(chosen, args).getString());
     }
 
     static void receive(CompoundTag tag) {
         String key = tag.getString("dialogue");
+        if (key.equals("preview")) {
+            queue.clear();
+            begin(pick(PREVIEWS[preview++ % PREVIEWS.length]));
+            return;
+        }
         Object[] args = new Object[tag.getInt("argc")];
         for (int index = 0; index < args.length; index++) args[index] = tag.getString("arg" + index);
-        var line = new Line(key, CharaClientArchive.text(key, args).getString());
-        if (key.equals("defeat")) { review = line; return; }
-        if (key.equals("fall")) queue.clear();
-        if (current == null || urgent.contains(key) && (!current.key.equals("draw") || key.equals("fall"))) begin(line);
-        else if (queue.size() < 4) queue.add(line);
+        if (key.startsWith("lobby_")) {
+            queue.clear();
+            current = null;
+            if (CharaClientConfig.full()) review = pick(key);
+        } else say(key, args);
+    }
+
+    private static void say(String key, Object... args) {
+        String group = key.startsWith("kill_") ? "kill" : key.equals("idle") ? "afk" : key;
+        int seconds = switch (group) {
+            case "kill" -> 18;
+            case "crit" -> 28;
+            case "whiff" -> 45;
+            case "parry" -> 25;
+            case "corpse" -> 35;
+            case "spare_killer" -> 30;
+            case "afk" -> 90;
+            default -> 0;
+        };
+        if (!CharaClientConfig.full() && (seconds > 0 || seen.contains(key))) return;
+        long now = Util.getMillis();
+        if (now < ready.getOrDefault(group, 0L)) return;
+        boolean urgent = URGENT.contains(key);
+        if (key.equals("fall") || key.equals("draw")) queue.clear();
+        if (current != null && !urgent && queue.size() >= 3) return;
+        if (seconds > 0) ready.put(group, now + seconds * 1000L);
+        var line = pick(key, args);
+        if (current == null || urgent && (!current.key.equals("draw") || key.equals("fall"))) begin(line);
+        else queue.add(line);
+    }
+
+    static void attempt(boolean mercy) {
+        if (!CharaClientConfig.full() || current != null && current.key.equals("draw")) return;
+        String key = mercy ? "mercy_spam" : "drop_roast";
+        int step = mercy ? denials : drops;
+        if (step == 3 && !seen.add(key)) return;
+        if (mercy) denials = Math.min(3, step + 1);
+        else drops = Math.min(3, step + 1);
+        var line = new Line(key, CharaClientArchive.text(key + "." + step).getString());
+        if (current != null && current.key.equals(key)) queue.add(line);
+        else begin(line);
+    }
+
+    static void intensityChanged() {
+        queue.clear();
+        current = null;
+        farewell = CharaClientConfig.full() ? "welcome" : "farewell";
+    }
+
+    static void notebook() {
+        if (!CharaHud.inRound() || !CharaClientConfig.full() || !seen.add("notebook")) return;
+        var note = pick(CharaHud.isHuman() ? "notes_frisk" : "notes_chara");
+        if (current != null && URGENT.contains(current.key)) queue.addFirst(note);
+        else begin(note);
+    }
+
+    private static void observe(Minecraft client) {
+        var player = client.player;
+        if (client.isPaused() || !CharaHud.inRound()) {
+            rest = null;
+            stillTicks = 0;
+            return;
+        }
+        if (!CharaClientConfig.full()) return;
+        if (SREWorldBlackoutComponent.KEY.get(player.level()).isBlackoutActive() && seen.add("blackout")) say("blackout");
+        if (StormClient.inStorm() && seen.add("storm")) say("storm");
+        if (!seen.contains("gun_pickup") && (CharaItems.gun(player.getMainHandItem())
+                || player.tickCount % 5 == 0 && player.getInventory().hasAnyMatching(CharaItems::gun))) {
+            seen.add("gun_pickup");
+            say("gun_pickup");
+        }
+        if (rest == null || rest.distanceToSqr(player.position()) > .16) {
+            rest = player.position();
+            stillTicks = 0;
+        } else if (++stillTicks >= 500 && Util.getMillis() >= ready.getOrDefault("afk", 0L)) {
+            say(CharaHud.isHuman() && player.getMainHandItem().is(CharaItems.KNIFE) ? "idle" : "afk");
+            stillTicks = 0;
+        }
     }
 
     private static void begin(Line line) {
@@ -47,8 +160,7 @@ final class CharaDialogueOverlay {
         start = Util.getMillis();
         typed = 0;
         if (line == null) return;
-        if (urgent.contains(line.key)) anchor = 2;
-        else anchor = (anchor + 1 + ThreadLocalRandom.current().nextInt(5)) % 6;
+        anchor = URGENT.contains(line.key) ? 1 : (anchor + 1 + ThreadLocalRandom.current().nextInt(5)) % 6;
     }
 
     static void voice(char letter, SoundEvent event) {
@@ -61,94 +173,79 @@ final class CharaDialogueOverlay {
 
     static void tick(Minecraft client) {
         if (client.player == null) return;
-        if (review != null && client.screen == null && !io.wifi.starrailexpress.game.GameUtils.isGameRunning(client.player)) {
-            queue.clear();
+        observe(client);
+        if (client.screen == null && farewell != null) {
+            begin(pick(farewell));
+            farewell = null;
+        } else if (review != null && client.screen == null && current == null
+                && SREGameWorldComponent.KEY.get(client.player.level()).getGameStatus() == SREGameWorldComponent.GameStatus.INACTIVE) {
             begin(review);
             review = null;
         }
-        long window = client.getWindow().getWindow();
-        boolean yes = GLFW.glfwGetKey(window, GLFW.GLFW_KEY_Y) == GLFW.GLFW_PRESS;
-        boolean no = GLFW.glfwGetKey(window, GLFW.GLFW_KEY_N) == GLFW.GLFW_PRESS;
-        boolean select = yes && !yesDown || no && !noDown;
-        yesDown = yes;
-        noDown = no;
-        if (current == null) return;
-        if (Util.getMillis() - start >= duration()) { begin(queue.poll()); return; }
-        if (client.screen != null || !select || !choices.contains(current.key)) return;
-        CharaClientArchive.sound(CharaSounds.UI_SELECT);
-        if (current.key.equals("draw")) {
-            ClientPlayNetworking.send(new CharaPackets.Action(yes ? CharaPackets.Choice.DRAW : CharaPackets.Choice.CANCEL));
-            begin(queue.poll());
-        } else {
-            String key = current.key + (yes ? ".yes" : ".no");
-            begin(new Line(key, CharaClientArchive.text(key).getString()));
-        }
+        if (current != null && Util.getMillis() - start >= duration()) begin(queue.poll());
     }
 
-    private static int duration() { return choices.contains(current.key) ? 6500 : 4600; }
+    private static int duration() {
+        if (current.key.equals("draw")) return 6000;
+        if (!queue.isEmpty() && queue.peek().key.equals(current.key)) return current.message.length() * 33 + 950;
+        return Math.max(4200, current.message.length() * 33 + 1400);
+    }
 
     private static CharaSprite face(String key) {
+        if (key.startsWith("check.")) return null;
         return switch (key) {
             case "miss", "resolve" -> SANS_BLUEEYE;
-            case "nobody", "remaining", "passive", "no_shadow" -> null;
-            case "hope1", "hope2", "hope3", "saved_self", "saved_killer", "reach", "wrist", "refused", "refused_self" -> HEART;
-            case "crit", "fall", "draw", "defeat", "corpse" -> CHARA_WEIRD;
+            case "nobody", "remaining", "passive", "notes_frisk", "saved", "calm", "protected" -> null;
+            case "hope1", "hope2", "hope3", "saved_self", "saved_killer", "reach", "wrist", "refused", "refused_self",
+                    "lobby_peace", "lobby_peace_loss" -> HEART;
+            case "kill_late", "whiff", "lobby_win", "mercy_spam" -> CHARA_LAUGH;
+            case "crit", "fall", "draw", "corpse", "spare_killer", "lobby_loss", "lobby_judge_loss", "blackout", "farewell" -> CHARA_WEIRD;
             default -> CHARA_HEAD;
         };
+    }
+
+    static float opening(long elapsed) {
+        float phase = Math.clamp(elapsed / 140F, 0, 1);
+        return 1 - .14F * (1 - phase) * (1 - phase);
     }
 
     static void render(GuiGraphics graphics) {
         if (current == null) return;
         var font = Minecraft.getInstance().font;
         int screenWidth = graphics.guiWidth(), screenHeight = graphics.guiHeight();
-        String key = current.key;
-        boolean options = choices.contains(key);
-        var portrait = face(key);
+        var portrait = face(current.key);
         int inset = portrait == null ? 9 : 36;
-        String yes = options ? "♥ [Y] " + CharaClientArchive.text(key + ".a").getString() : "";
-        String no = options ? "[N] " + CharaClientArchive.text(key + ".b").getString() : "";
-        int width = Math.min(screenWidth - 24, Math.max(Math.min(244, font.width(current.message) + inset + 12),
-                Math.max(144, font.width(yes) + font.width(no) + 32)));
+        var message = CharaFont.text(current.message);
+        int width = Math.clamp(font.width(message) + inset + 12, 144, 244);
         int textWidth = width - inset - 9;
-        int height = Math.max(38, font.wordWrapHeight(current.message, textWidth) + 16) + (options ? 14 : 0);
-        int topLimit = screenHeight / 2 - 18;
-        float scale = Math.min(1F, (topLimit - 12F) / height);
-        int wide = Math.round(width * scale), high = Math.round(height * scale);
-        int center = screenWidth / 2;
-        boolean side = anchor >= 3 && wide + 12 < center - 95;
-        int left = switch (anchor) {
-            case 0, 3 -> 12;
-            case 2 -> (screenWidth - wide) / 2;
-            default -> screenWidth - wide - 12;
-        };
-        int top = side ? (anchor == 5 ? screenHeight - 88 - high : (screenHeight - high) / 2)
-                : anchor >= 3 ? topLimit - high : 12;
-        top = Math.clamp(top, 12, Math.max(12, screenHeight - 74 - high));
+        int height = Math.max(40, font.wordWrapHeight(message, textWidth) + 16);
+        int limit = Math.min(screenHeight / 2 - 16, screenHeight - 84);
+        if (limit < 16 || screenWidth < 24) return;
         long elapsed = Util.getMillis() - start;
+        float scale = Math.min(1F, Math.min((limit - 8F) / height, (screenWidth - 16F) / width));
+        float wide = width * scale, high = height * scale;
+        float left = 8 + (screenWidth - 16 - wide) * (anchor % 3) / 2;
+        float top = anchor < 3 ? 8 : limit - high;
         int alpha = Math.clamp((int) ((duration() - elapsed) * .85F), 0, 255);
         if (alpha < 5) return;
         int count = (int) Math.min(current.message.length(), elapsed / 33);
-        if (typed < count) {
-            SoundEvent voice = portrait == SANS_BLUEEYE ? CharaSounds.TXT_JUDGE : portrait == HEART || portrait == null
-                    ? CharaSounds.TXT_NARRATOR : CharaSounds.TXT_CHARA;
-            for (; typed < count; typed++) voice(current.message.charAt(typed), voice);
-        }
+        SoundEvent sound = portrait == SANS_BLUEEYE ? CharaSounds.TXT_JUDGE : portrait == HEART || portrait == null
+                ? CharaSounds.TXT_NARRATOR : CharaSounds.TXT_CHARA;
+        for (; typed < count; typed++) voice(current.message.charAt(typed), sound);
         graphics.pose().pushPose();
-        graphics.pose().translate(left, top, 350);
-        graphics.pose().scale(scale, scale, 1);
+        float zoom = opening(elapsed);
+        graphics.pose().translate(left + wide * (1 - zoom) / 2, top + high * (1 - zoom) / 2, 600);
+        graphics.pose().scale(scale * zoom, scale * zoom, 1);
         int white = alpha << 24 | 0xFFFFFF;
         graphics.fill(0, 0, width, height, white);
         graphics.fill(2, 2, width - 2, height - 2, alpha << 24);
         if (portrait != null) {
+            com.mojang.blaze3d.systems.RenderSystem.enableBlend();
             graphics.setColor(1, 1, 1, alpha / 255F);
-            portrait.draw(graphics, 0, 19, (height - (options ? 14 : 0)) / 2F, portrait == SANS_BLUEEYE ? .68F : 1F);
+            portrait.draw(graphics, (int) (elapsed / 115 % portrait.frames), 19, height / 2F, portrait == SANS_BLUEEYE ? .68F : 1F);
             graphics.setColor(1, 1, 1, 1);
         }
-        graphics.drawWordWrap(font, Component.literal(current.message.substring(0, count)), inset, 8, textWidth, white);
-        if (options) {
-            graphics.drawString(font, yes, 10, height - 15, alpha << 24 | 0xFFDA28, false);
-            graphics.drawString(font, no, width - 10 - font.width(no), height - 15, white, false);
-        }
+        graphics.drawWordWrap(font, CharaFont.text(current.message.substring(0, count)), inset, 8, textWidth, white);
         graphics.pose().popPose();
     }
 }

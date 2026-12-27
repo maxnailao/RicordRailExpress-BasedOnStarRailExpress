@@ -45,7 +45,7 @@ public final class CharaPeace {
         if (t >= 4400) return false;
         g.fill(0, 0, w, h, t < 1950 && t / 85 % 2 == 0 ? 0xF5000000 : 0x98080000);
         if (preview) {
-            g.drawCenteredString(mc.font, mc.player.getScoreboardName(), w / 2, h / 2 + 47, -1);
+            g.drawCenteredString(mc.font, CharaFont.text(mc.player.getScoreboardName()), w / 2, h / 2 + 47, -1);
             cross(g, w / 2 - 60, h / 2 + 41, 120, 20);
         }
         cross(g, w / 4, h / 5, w / 2, h * 3 / 5);
