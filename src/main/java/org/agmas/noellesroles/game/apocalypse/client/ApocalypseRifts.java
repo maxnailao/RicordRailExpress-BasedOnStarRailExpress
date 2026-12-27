@@ -95,7 +95,13 @@ final class ApocalypseRifts {
         boolean preview = DualityHud.previewing();
         boolean ambient = visible && (preview ? DualityHud.riftPreview() : DualityHud.active());
         boolean duel = duel();
+        int fps = Minecraft.getInstance().getFps();
+        boolean reduced = net.exmo.sre.loading.CinemaUiBridge.fast() || fps > 0 && fps < 45;
         int groundLimit = duel ? 14 : 8, airLimit = duel ? 6 : 3;
+        if (reduced) {
+            groundLimit /= 2;
+            airLimit = (airLimit + 1) / 2;
+        }
         rifts.removeIf(r -> time - r.start >= r.duration || r.ambient && (!ambient || r.preview != preview
                 || r.pieces.getFirst().start.distanceToSqr(player.position()) > 26 * 26));
         tears.removeIf(t -> !ambient || t.preview != preview || time - t.start >= 320
@@ -118,7 +124,7 @@ final class ApocalypseRifts {
         if (ambient && time >= nextAmbient && ambientCount < groundLimit) {
             var rng = level.random;
             double forward = Math.toRadians(player.getYRot() + 90);
-            for (int attempt = 0; attempt < 10; attempt++) {
+            for (int attempt = 0; attempt < (reduced ? 3 : 10); attempt++) {
                 double side = rng.nextBoolean() ? 1 : -1;
                 double angle = forward + side * (.52 + rng.nextDouble() * 1.6);
                 double length = 4.2 + rng.nextDouble() * 4.4;
@@ -359,12 +365,14 @@ final class ApocalypseRifts {
         double closest = 2.001;
         Vec3 surface = null;
         int blockX = Mth.floor(point.x), blockZ = Mth.floor(point.z);
+        if (!level.hasChunkAt(pos.set(blockX, Mth.floor(point.y), blockZ))) return null;
         for (int y = Mth.floor(point.y + 2); y >= Mth.floor(point.y - 2) - 1; y--) {
             pos.set(blockX, y, blockZ);
-            if (!level.hasChunkAt(pos)) return null;
             var block = level.getBlockState(pos);
-            if (!block.getFluidState().isEmpty()) continue;
-            for (var box : block.getCollisionShape(level, pos).toAabbs()) {
+            if (block.isAir() || !block.getFluidState().isEmpty()) continue;
+            var shape = block.getCollisionShape(level, pos);
+            if (shape.isEmpty()) continue;
+            for (var box : shape.toAabbs()) {
                 if (point.x < blockX + box.minX || point.x > blockX + box.maxX
                         || point.z < blockZ + box.minZ || point.z > blockZ + box.maxZ) continue;
                 double top = y + box.maxY + .032;

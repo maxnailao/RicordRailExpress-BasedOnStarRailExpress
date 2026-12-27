@@ -25,6 +25,7 @@ public final class TrumpetOmenManager {
     private final Map<UUID, Integer> stationary = new HashMap<>();
     private final Map<UUID, CompoundTag> sent = new HashMap<>();
     private List<ServerPlayer> players = List.of();
+    private final List<ServerPlayer> publicMarks = new ArrayList<>();
     private final Set<UUID> exposed = new HashSet<>();
     private int number, elapsed, tide, tideInterval, reveal, eclipse;
     private int segment;
@@ -79,6 +80,7 @@ public final class TrumpetOmenManager {
         radius = 7;
         zones.clear();
         players = List.of();
+        publicMarks.clear();
         if (number > 0) start(level, 0, 0);
         var r = currentRound(level);
         if (r != null) for (var progress : r.progress.values()) {
@@ -216,6 +218,7 @@ public final class TrumpetOmenManager {
         boolean judgeSuppressed = judgePresent && ApocalypseChronicleSavedData.get(level).seventhSealReady()
                 && !SeventhSealManager.isActiveOrResolved(level);
         var hidden = live.stream().filter(checkedPlayer(this::inside)).mapToInt(Entity::getId).toArray();
+        publicMarks.clear();
         for (var p : level.players()) {
             try {
                 var role = RoleUtils.getPlayerRole(p);
@@ -235,6 +238,7 @@ public final class TrumpetOmenManager {
                         if (still >= 100 && still % 20 == 0) SREPlayerMoodComponent.KEY.get(p).addMood(-.015f * strength());
                     } else stationary.remove(p.getUUID());
                 }
+                if (!safe && (s.gold > 0 || exposed.contains(p.getUUID())) && alive(p)) publicMarks.add(p);
                 var tag = new CompoundTag();
                 tag.putString("event", "state");
                 boolean ownJudge = p.isAlive() && alive(p) && role == Knight.JUDGEMENT.role();
@@ -303,9 +307,9 @@ public final class TrumpetOmenManager {
     void highlights(ServerPlayer viewer, Knight own, Round r, BiConsumer<Entity, Integer> mark) {
         boolean judge = own == Knight.JUDGEMENT;
         UUID warrant = judge ? r.progress(viewer).dual.warrantTarget : null;
-        for (var target : players) {
+        for (var target : judge ? players : publicMarks) {
             try {
-                if (viewer == target || inside(target) || judge && hiddenFromEsp(target)) continue;
+                if (viewer == target || judge && (inside(target) || hiddenFromEsp(target))) continue;
                 var state = r.progress(target).dual;
                 if (judge && target.getUUID().equals(warrant)) {
                     mark.accept(target, r.ticks / 4 % 2 == 0 ? 0xFFFFD866 : 0xFFFF243C);

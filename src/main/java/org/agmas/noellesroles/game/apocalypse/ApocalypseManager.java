@@ -320,7 +320,7 @@ public final class ApocalypseManager {
             round.combat.interruptHooks(player, true);
             round.sent.remove(player.getUUID());
             round.omen.forget(player);
-            DualityCombat.interrupt(player);
+            DualityCombat.interrupt(player, round);
         }
     }
 
@@ -495,9 +495,12 @@ public final class ApocalypseManager {
     }
 
     static List<PlayerBodyEntity> bodies(ServerLevel level) {
-        return List.copyOf(level.getEntities(TMMEntities.PLAYER_BODY,
-                body -> !body.isRemoved() && body.getPlayerUuid() != null && !body.isCorrupted()
-                        && !PlayerBodyEntityComponent.KEY.get(body).isFakeBody));
+        return List.copyOf(level.getEntities(TMMEntities.PLAYER_BODY, ApocalypseManager::realBody));
+    }
+
+    static boolean realBody(PlayerBodyEntity body) {
+        return !body.isRemoved() && body.getPlayerUuid() != null && !body.isCorrupted()
+                && !PlayerBodyEntityComponent.KEY.get(body).isFakeBody;
     }
 
     // 世界末尾才顺延会让只剩一刻的护盾先被组件清除。
@@ -1232,7 +1235,7 @@ public final class ApocalypseManager {
                 && !SeventhSealManager.isActiveOrResolved(level)) {
             SeventhSealManager.loosenFromJudgeDefeat(level, "killed");
         }
-        if (reason.equals(GameConstants.DeathReasons.POISON) && killer instanceof ServerPlayer poisoner
+        if (GameConstants.DeathReasons.POISON.equals(reason) && killer instanceof ServerPlayer poisoner
                 && RoleUtils.getPlayerRole(poisoner) == ModRoles.POISONER) {
             Progress progress = round.progress(poisoner);
             progress.poisonKills.add(player.getUUID());

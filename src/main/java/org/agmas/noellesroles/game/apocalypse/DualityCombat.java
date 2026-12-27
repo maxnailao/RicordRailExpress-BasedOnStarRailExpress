@@ -6,6 +6,9 @@ import io.wifi.starrailexpress.content.entity.PlayerBodyEntity;
 import io.wifi.starrailexpress.event.OnShieldBroken;
 import io.wifi.starrailexpress.game.GameUtils;
 import io.wifi.starrailexpress.util.ParticleFx;
+import io.wifi.starrailexpress.index.TMMEntities;
+import net.minecraft.world.phys.AABB;
+import org.agmas.noellesroles.game.roles.neutral.pelican.PelicanManager;
 import net.fabricmc.fabric.api.entity.event.v1.ServerLivingEntityEvents;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.network.chat.Component;
@@ -337,7 +340,9 @@ public final class DualityCombat {
         var end = player.pick(4, 1, false).getLocation();
         PlayerBodyEntity target = null;
         double best = 16.01;
-        for (var b : bodies(player.serverLevel())) {
+        var bounds = new AABB(eye, end).inflate(.15);
+        for (var b : player.serverLevel().getEntities(TMMEntities.PLAYER_BODY,
+                bounds, ApocalypseManager::realBody)) {
             if (b.isNonInteractable()) continue;
             var hit = b.getBoundingBox().inflate(.15).clip(eye, end);
             if (hit.isPresent() && eye.distanceToSqr(hit.get()) < best) {
@@ -380,26 +385,33 @@ public final class DualityCombat {
     }
 
     private static boolean canRevive(ServerPlayer p, PlayerBodyEntity corpse) {
+        if (!realBody(corpse) || corpse.isNonInteractable() || ash(corpse)) return false;
         var target = findPlayer(p.serverLevel(), corpse.getPlayerUuid());
-        return !corpse.isRemoved() && !ash(corpse) && target != null && target.isSpectator();
+        return target != null && target.isSpectator() && !PelicanManager.isStashed(target);
     }
 
     static void interrupt(Player player) {
         if (!(player instanceof ServerPlayer p)) return;
-        var r = currentRound(p.serverLevel());
-        if (r == null || !r.progress.containsKey(p.getUUID())) return;
-        var s = r.progress(p).dual;
+        interrupt(p, currentRound(p.serverLevel()));
+    }
+
+    static void interrupt(ServerPlayer p, Round r) {
+        var progress = r == null ? null : r.progress.get(p.getUUID());
+        if (progress == null) return;
+        var s = progress.dual;
         if (s.corpse == null) return;
         var pos = corpseVisualCenter(s.corpse);
         s.corpse = null;
         s.reviveCd = ticks(config().reviveCooldownSeconds) / 2;
         SREPlayerShopComponent.KEY.get(p).addToBalance(config().reviveCost / 2);
-        fx(p, "break", pos, 12, p.getId(), 1f - (float) s.remaining / config().reviveTicks);
+        if (currentRound(p.serverLevel()) != r) return;
+        fx(p, "break", pos, 12, p.getId(), 1f - (float) s.remaining / Math.max(1, config().reviveTicks));
         announce(p, "broken", pos, 12);
     }
 
     private static void revive(ServerPlayer p, State s, Round r) {
-        if (!alive(p) || controlled(p) || s.silence > 0 || p.position().distanceToSqr(s.origin) > .0625
+        if (!alive(p) || RoleUtils.getPlayerRole(p) != Knight.SOUL.role() || controlled(p)
+                || s.silence > 0 || p.position().distanceToSqr(s.origin) > .0625
                 || !canRevive(p, s.corpse)) {
             interrupt(p);
             return;
@@ -477,9 +489,10 @@ public final class DualityCombat {
         if (!SeventhSealManager.isActiveOrResolved(level)) {
             var settings = config();
             int targets = BloodJudgeRole.countRemainingTargets(level, judge);
-            int duration = Math.clamp(settings.judgeBaseTimeSeconds + targets * settings.judgeTimePerTargetSeconds,
-                    settings.judgeMinTimeSeconds, settings.judgeMaxTimeSeconds);
-            state.judgeTimeRemaining = state.judgeTimeTotal = ticks(duration);
+            int minimum = Math.max(1, settings.judgeMinTimeSeconds);
+            int duration = Math.clamp(settings.judgeBaseTimeSeconds + (long) targets * settings.judgeTimePerTargetSeconds,
+                    minimum, Math.max(minimum, settings.judgeMaxTimeSeconds));
+            state.judgeTimeRemaining = state.judgeTimeTotal = ticks(Math.min(duration, Integer.MAX_VALUE / 20 - 31));
             state.judgeTimerActive = true;
         }
         refreshWarrant(level, judge, state, round);
@@ -703,7 +716,7 @@ public final class DualityCombat {
         UUID nextId = s.strikes.pollFirst();
         s.delay = s.strikes.isEmpty() ? 0 : 2;
         var target = nextId == null ? null : findPlayer(p.serverLevel(), nextId);
-        if (!alive(target) || !alive(p) || disarmed(p)) return;
+        if (!alive(target) || !alive(p) || disarmed(p) || RoleUtils.getPlayerRole(p) != Knight.JUDGEMENT.role()) return;
         applyCourtSilence(target, r, config().courtSilenceTicks);
         var targetState = r.progress(target).dual;
         targetState.trialMark = Math.max(targetState.trialMark, 80);
