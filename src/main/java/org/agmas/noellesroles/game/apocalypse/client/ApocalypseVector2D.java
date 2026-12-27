@@ -62,6 +62,11 @@ final class ApocalypseVector2D implements AutoCloseable {
         vertex(h,k,far);
     }
 
+    // 弦高约为 r * (扫角 / 分段数)² / 8；短弧无需沿用整圆的分段数。
+    private static int arcSteps(double radius, double sweep, int requested) {
+        return min(requested, max(2, (int) ceil(abs(sweep) * sqrt(max(1, radius)))));
+    }
+
     private void band(double x, double y, double inner, double outer, double start, double sweep,
                       int steps, int inside, int outside) {
         if (((inside | outside) >>> 24) == 0 || steps <= 0 || sweep == 0) return;
@@ -76,7 +81,7 @@ final class ApocalypseVector2D implements AutoCloseable {
     }
 
     void disc(double x, double y, double r, int center, int edge) {
-        band(x,y,0,r,0,TAU,clamp((int) ceil(2 * abs(r)),12,64),center,edge);
+        band(x,y,0,r,0,TAU,arcSteps(abs(r),TAU,64),center,edge);
     }
 
     void radialGlow(double x, double y, double r, int c) {
@@ -86,6 +91,7 @@ final class ApocalypseVector2D implements AutoCloseable {
     }
 
     void ring(double x, double y, double r, double width, double start, double sweep, int steps, int c) {
+        steps = arcSteps(abs(r),sweep,steps);
         double inner = max(0,r-width*.5), outer = r+width*.5;
         band(x,y,inner,outer,start,sweep,steps,c,c);
         if (fast) return;
@@ -94,6 +100,8 @@ final class ApocalypseVector2D implements AutoCloseable {
     }
 
     void glowRing(double x, double y, double r, double width, double start, double sweep, int steps, int c) {
+        if ((c >>> 24) == 0) return;
+        steps = arcSteps(abs(r),sweep,steps);
         if (fast) { ring(x,y,r,width,start,sweep,steps,c); return; }
         band(x,y,max(0,r-width*4),r,start,sweep,steps,fade(c,0),fade(c,.38));
         band(x,y,r,r+width*4,start,sweep,steps,fade(c,.38),fade(c,0));
@@ -104,6 +112,8 @@ final class ApocalypseVector2D implements AutoCloseable {
     /** 3D 倾斜透视星环投影：按俯仰倾角 tilt 与方位角 roll 投影出带近亮远暗景深的立体椭圆星环。 */
     void tiltedRing(double cx, double cy, double r, double tilt, double roll, double width,
                     double start, double sweep, int steps, int c, boolean glow) {
+        if ((c >>> 24) == 0 || sweep == 0) return;
+        steps = arcSteps(abs(r) * 2, sweep, steps);
         double cosT = cos(tilt), sinT = sin(tilt);
         double cosR = cos(roll), sinR = sin(roll);
         double px = 0, py = 0, pz = 0;
@@ -131,6 +141,7 @@ final class ApocalypseVector2D implements AutoCloseable {
     /** 3D 倾斜星环上的刻度/符文节点。 */
     void tiltedTicks(double cx, double cy, double r, double tilt, double roll, double phase,
                      int count, int majorEvery, double tickLen, double width, int c) {
+        if ((c >>> 24) == 0) return;
         double cosT = cos(tilt), sinT = sin(tilt);
         double cosR = cos(roll), sinR = sin(roll);
         for (int i = 0; i < count; i++) {
@@ -249,7 +260,12 @@ final class ApocalypseVector2D implements AutoCloseable {
     }
 
     void segment(double x, double y, double u, double v, double width, int c) {
-        double f = .5/max(.0001,hypot(u-x,v-y)), a = (y-v)*f, b = (u-x)*f;
+        if ((c >>> 24) == 0) return;
+        double f = .5/max(.0001,hypot(u-x,v-y));
+        stroke(x,y,u,v,width,c,(y-v)*f,(u-x)*f);
+    }
+
+    private void stroke(double x, double y, double u, double v, double width, int c, double a, double b) {
         quad(x-a*width,y-b*width,u-a*width,v-b*width,u+a*width,v+b*width,x+a*width,y+b*width,c,c);
         for (int i=-1; i<=1; i+=2) {
             double d = width*i, e = (width+.95)*i;
@@ -258,10 +274,11 @@ final class ApocalypseVector2D implements AutoCloseable {
     }
 
     void glowSegment(double x, double y, double u, double v, double width, int c) {
-        if (fast) { segment(x,y,u,v,width,c); return; }
-        segment(x,y,u,v,width*3.8,fade(c,.15));
-        segment(x,y,u,v,width,c);
-        segment(x,y,u,v,width*.27,fade(core(c),.68));
+        if ((c >>> 24) == 0) return;
+        double f = .5/max(.0001,hypot(u-x,v-y)), a = (y-v)*f, b = (u-x)*f;
+        if (!fast) stroke(x,y,u,v,width*3.8,fade(c,.15),a,b);
+        stroke(x,y,u,v,width,c,a,b);
+        if (!fast) stroke(x,y,u,v,width*.27,fade(core(c),.68),a,b);
     }
 
     void glowLine(double x, double y, double angle, double length, double width, int c) {
