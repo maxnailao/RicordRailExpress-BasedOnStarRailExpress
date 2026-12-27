@@ -25,10 +25,11 @@ import static org.agmas.noellesroles.game.roles.neutral.chara.client.CharaSprite
 
 final class CharaDialogueOverlay {
     private record Line(String key, String message) {}
-    private static final String[] PREVIEWS = {"idle", "crit", "whiff", "spare_killer", "storm", "miss", "corpse",
+    private static final String[] PREVIEWS = {"idle", "crit", "whiff", "spare_normal", "storm", "miss", "corpse",
             "blackout", "gun_pickup", "afk", "lobby_peace", "lobby_win", "hope3", "nobody"};
-    private static final Set<String> URGENT = Set.of("draw", "nobody", "wrist", "fall", "hurt_low",
-            "judgement_start", "hope2", "hope3", "nemesis", "rival", "resolve");
+    private static final Set<String> URGENT = Set.of("draw", "nobody", "wrist", "fall", "hurt_low", "passive",
+            "checked_alert", "struggle_break", "bond_broken", "woken_self", "woken_ally", "woken_frisk",
+            "protected", "calm", "spare_normal", "reach", "judgement_start", "hope2", "hope3", "nemesis", "rival", "resolve");
     private static final ArrayDeque<Line> queue = new ArrayDeque<>();
     private static final ArrayDeque<String> recent = new ArrayDeque<>();
     private static final Map<String, Long> ready = new HashMap<>();
@@ -96,7 +97,7 @@ final class CharaDialogueOverlay {
     }
 
     private static boolean urgent(String key) {
-        return URGENT.contains(key) || key.startsWith("eat_") && !key.equals("eat_topped") || key.startsWith("saved_");
+        return URGENT.contains(key) || key.startsWith("saved_") || key.startsWith("eat_") || key.startsWith("check.");
     }
 
     private static void say(String key, Object... args) {
@@ -112,7 +113,6 @@ final class CharaDialogueOverlay {
             case "whiff" -> 90;
             case "parry" -> 65;
             case "corpse" -> 80;
-            case "spare_killer" -> 70;
             case "afk" -> 150;
             default -> 0;
         };
@@ -133,7 +133,8 @@ final class CharaDialogueOverlay {
         if (seconds > 0) ready.put(group, now + seconds * 1000L);
         if (!group.equals("food_denied")) nextAmbient = now + 20_000;
         var line = pick(key, args);
-        if (current == null || urgent && (!current.key.equals("draw") || key.equals("fall"))) begin(line);
+        if (current != null && urgent(current.key) && (key.equals("hope2") || key.equals("hope3"))) queue.addFirst(line);
+        else if (current == null || urgent && (!current.key.equals("draw") || key.equals("fall"))) begin(line);
         else queue.add(line);
     }
 

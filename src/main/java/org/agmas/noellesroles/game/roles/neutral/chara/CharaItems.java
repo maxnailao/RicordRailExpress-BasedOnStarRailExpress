@@ -1,6 +1,8 @@
 package org.agmas.noellesroles.game.roles.neutral.chara;
 
 import io.wifi.starrailexpress.compat.tacz.TaczXm20Compat;
+import io.wifi.starrailexpress.cca.SREArmorPlayerComponent;
+import io.wifi.starrailexpress.cca.SREWeakArmorPlayerComponent;
 import io.wifi.starrailexpress.cca.SREPlayerMoodComponent;
 import io.wifi.starrailexpress.api.ChargeableItem;
 import io.wifi.starrailexpress.cca.SREGameWorldComponent;
@@ -99,23 +101,32 @@ public final class CharaItems {
         long now = owner.level().getGameTime();
         var target = aim(owner, 5);
         if (target == null || data.actAt > now || owner.getCooldowns().isOnCooldown(ACT)) return;
-        var game = SREGameWorldComponent.KEY.get(owner.level());
+        var level = owner.serverLevel();
         var id = target.getUUID();
         int cooldown;
         switch (data.actMode) {
             case CHECK -> {
-                boolean blood = game.getPlayerKills(id) > 0 || game.isKillerTeam(target)
-                        || target.getInventory().hasAnyMatching(CharaItems::contraband);
-                var role = game.getRole(target);
-                boolean guard = role != null && role.isVigilanteTeam() || target.getInventory().hasAnyMatching(CharaItems::gun);
-                String clue = blood ? "blood" : guard ? "guard" : "clear";
-                data.checkedRecords.put(target.getScoreboardName(), clue);
-                CharaPackets.say(owner, "check." + clue, target.getScoreboardName());
-                if (blood && data.foundBlood.add(id)) data.hope(owner, 15, true);
-                cooldown = 160;
+                boolean recentBlood = CharaMeta.hasRecentKill(level, id);
+                boolean recentCorpse = CharaMeta.hasRecentBody(level, id);
+                ItemStack main = target.getMainHandItem(), off = target.getOffhandItem();
+                boolean heldGun = gun(main) || gun(off);
+                boolean heldWeapon = !heldGun && (weapon(main) || weapon(off));
+                var armor = SREArmorPlayerComponent.KEY.get(target);
+                boolean armored = armor.getPermanentArmor() > 0 || armor.getTimedArmorCount() > 0
+                        || SREWeakArmorPlayerComponent.KEY.get(target).getWeakArmor() > 0
+                        || main.is(ModItems.RIOT_SHIELD) || off.is(ModItems.RIOT_SHIELD);
+                int atk = recentBlood ? 15 : heldGun || heldWeapon ? 10 : recentCorpse ? 8 : 1;
+                int def = armored ? 10 : heldGun ? 5 : 1;
+                String clue = recentBlood ? "blood" : heldGun || heldWeapon || recentCorpse ? "armed" : armored ? "guard" : "clear";
+                data.checkedRecords.put(target.getScoreboardName(), atk + ":" + def);
+                CharaPackets.say(owner, "check." + clue, target.getScoreboardName(), atk, def);
+                CharaPackets.say(target, "checked_alert");
+                CharaPackets.mark(target, owner, 80, 0xFFD84D);
+                if ((recentBlood || recentCorpse) && data.foundBlood.add(id)) data.hope(owner, 15, true);
+                cooldown = 500;
             }
             case PROTECT -> {
-                if (data.hopeStage < 2 || !data.spared.contains(id) || game.isKillerTeam(target)) {
+                if (data.hopeStage < 2 || !data.spared.contains(id)) {
                     CharaPackets.say(owner, "need_spare");
                     return;
                 }
@@ -125,7 +136,8 @@ public final class CharaItems {
             }
             case CALM -> {
                 if (data.hopeStage < 2) return;
-                boolean danger = game.isKillerTeam(target) || target.isUsingItem() && weapon(target.getUseItem());
+                boolean danger = target.isUsingItem() && weapon(target.getUseItem())
+                        || weapon(target.getMainHandItem()) || weapon(target.getOffhandItem());
                 CharaMeta.calm(target);
                 if (danger) data.hope(owner, 20, true);
                 CharaPackets.say(owner, "calm", target.getScoreboardName());
@@ -133,6 +145,7 @@ public final class CharaItems {
             }
             default -> { return; }
         }
+        CharaMeta.revealFriskTool(owner, 50);
         data.actAt = now + cooldown;
         owner.getCooldowns().addCooldown(ACT, cooldown);
         data.publish();
@@ -164,7 +177,6 @@ public final class CharaItems {
                 long now = world.getGameTime();
                 if (data == null || data.level != 1 || !CharaRole.active(owner) || data.mercyAt > now || target == null
                         || owner.getInventory().selected != 8 || data.bond != null) return InteractionResultHolder.fail(stack);
-                boolean killer = SREGameWorldComponent.KEY.get(world).isKillerTeam(target);
                 if (data.hopeStage < 3) {
                     data.mercyAt = now + 140;
                     owner.getCooldowns().addCooldown(MERCY, 140);
@@ -172,18 +184,27 @@ public final class CharaItems {
                     owner.serverLevel().sendParticles(ParticleTypes.WAX_ON, target.getX(), target.getY() + .25, target.getZ(),
                             22, .36, .16, .36, .025);
                     if (data.spared.add(target.getUUID())) data.hope(owner, Math.round(100F / (data.required + 2)), false);
-                    CharaPackets.say(owner, killer ? "spare_killer" : "spare_normal");
+                    CharaMeta.revealFriskTool(owner, 50);
+                    CharaPackets.say(owner, "spare_normal");
                     CharaRole.soundWorld(owner, CharaSounds.ACT_SPARE);
                     data.publish();
                     return InteractionResultHolder.success(stack);
                 }
-                if (!killer || CharaMeta.isPacified(world, target)) {
-                    CharaPackets.say(owner, "no_shadow");
-                    owner.getCooldowns().addCooldown(MERCY, 10);
+                boolean eligible = SREGameWorldComponent.KEY.get(world).isKillerTeam(target) && !CharaMeta.isPacified(world, target);
+                if (!eligible || CharaMeta.isSaveImmune(owner.serverLevel(), target.getUUID())) {
+                    CharaMeta.revealFriskTool(owner, 50);
+                    data.mercyAt = now + 400;
+                    owner.getCooldowns().addCooldown(MERCY, 400);
+                    CharaPackets.say(owner, eligible ? "save_immune" : "no_shadow");
+                    data.publish();
                     return InteractionResultHolder.fail(stack);
                 }
                 data.bond = target;
-                data.bondEnd = now + 50;
+                data.bondEnd = now + 90;
+                data.bondStruggle = 0;
+                data.bondTargetSneaking = target.isShiftKeyDown();
+                CharaMeta.revealFriskTool(owner, 95);
+                CharaPackets.mark(target, owner, 25, 0xFF4D4D);
                 CharaPackets.say(target, "wrist");
                 CharaPackets.say(owner, "reach", target.getScoreboardName());
                 data.publish();

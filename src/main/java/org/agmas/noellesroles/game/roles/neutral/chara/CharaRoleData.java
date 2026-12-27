@@ -26,7 +26,9 @@ import net.minecraft.nbt.CompoundTag;
 import net.minecraft.network.chat.Component;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.item.ItemStack;
-import org.agmas.noellesroles.api.time.TimeRewindSnapshot;
+import net.minecraft.sounds.SoundSource;
+import net.minecraft.world.effect.MobEffectInstance;
+import net.minecraft.world.effect.MobEffects;
 import org.agmas.noellesroles.init.ModEffects;
 
 public final class CharaRoleData extends SimpleRoleData {
@@ -44,6 +46,9 @@ public final class CharaRoleData extends SimpleRoleData {
     boolean judgeLoss, pacified, crit;
     long chargeStartTick = -1, lastSlash = -10, confirmUntil, staggerUntil, mercyAt, bondEnd;
     ServerPlayer bond;
+    int bondStruggle;
+    boolean bondTargetSneaking;
+    long saveExposedUntil = -1, loadLockUntil;
     UUID hitTarget;
     long hitTick = -1, shieldTick = -1;
     private record Timed(long due, Runnable action) {}
@@ -54,9 +59,6 @@ public final class CharaRoleData extends SimpleRoleData {
     long safeUntil, knifeAt, actAt;
     long healReadyAt;
     int healsUsed;
-    TimeRewindSnapshot snapshot;
-    boolean capturing, restoring;
-    long rescueAt;
     SaveStarEntity star;
     boolean peaceShown;
     private PlayerBodyEntity body;
@@ -199,10 +201,9 @@ public final class CharaRoleData extends SimpleRoleData {
 
     void fall(ServerPlayer p) {
         if (level != 1) return;
-        snapshot = null;
         changeLevel(2);
         confirmUntil = 0;
-        cancelBond(p);
+        cancelBond(p, false, null);
         CharaMeta.withdraw(p);
         equip();
         CharaRole.sound(p, CharaSounds.CUT_BUTTON);
@@ -231,13 +232,24 @@ public final class CharaRoleData extends SimpleRoleData {
         CharaPackets.say(owner, key, values);
     }
 
-    void cancelBond(ServerPlayer owner) {
-        if (bond == null) return;
+    private void clearBond(ServerPlayer owner) {
         bond = null;
-        mercyAt = owner.level().getGameTime() + 400;
-        owner.getCooldowns().addCooldown(CharaItems.MERCY, 400);
+        bondStruggle = 0;
+        bondTargetSneaking = false;
         owner.stopUsingItem();
-        CharaPackets.say(owner, "interrupted");
+    }
+
+    void cancelBond(ServerPlayer owner, boolean penalize, String messageKey) {
+        if (bond == null) return;
+        clearBond(owner);
+        if (!penalize) return;
+        long now = owner.level().getGameTime();
+        mercyAt = now + 1000;
+        owner.getCooldowns().addCooldown(CharaItems.MERCY, 1000);
+        staggerUntil = now + 50;
+        owner.addEffect(new MobEffectInstance(MobEffects.MOVEMENT_SLOWDOWN, 50, 1));
+        loadLockUntil = now + 100;
+        CharaPackets.say(owner, messageKey);
         publish();
     }
 
@@ -246,19 +258,42 @@ public final class CharaRoleData extends SimpleRoleData {
         if (level != 1 || owner.hasEffect(ModEffects.MOVE_BANED) || owner.hasEffect(ModEffects.SKILL_BANED)
                 || !CharaRole.active(owner) || !owner.isUsingItem() || owner.getInventory().selected != 8
                 || !owner.getUseItem().is(CharaItems.MERCY) || bond.level() != owner.level() || bond.hasDisconnected()
-                || !GameUtils.isPlayerAliveAndSurvival(bond) || owner.distanceToSqr(bond) > 42.25
+                || !GameUtils.isPlayerAliveAndSurvival(bond) || owner.distanceToSqr(bond) > 30.25 || !owner.hasLineOfSight(bond)
                 || !SREGameWorldComponent.KEY.get(owner.level()).isKillerTeam(bond) || CharaMeta.isPacified(owner.level(), bond)) {
-            cancelBond(owner);
+            cancelBond(owner, true, "interrupted");
+            return;
+        }
+        boolean sneaking = bond.isShiftKeyDown();
+        boolean struggle = sneaking && !bondTargetSneaking;
+        bondTargetSneaking = sneaking;
+        if (struggle) {
+            bondStruggle++;
+            bond.playNotifySound(CharaSounds.HEART_CRACK, SoundSource.PLAYERS, .7F, 1.25F);
+            owner.playNotifySound(CharaSounds.HEART_CRACK, SoundSource.PLAYERS, .7F, 1.25F);
+        }
+        if (struggle || now % 5 == 0)
+            CharaPackets.hud(bond, "save_warning", 0xFF4D4D, bondStruggle, 3);
+        if (bondStruggle >= 3) {
+            var target = bond;
+            CharaMeta.grantSaveImmunity(target, 400);
+            var away = owner.position().subtract(target.position()).multiply(1, 0, 1).normalize();
+            owner.push(away.x * .45, .15, away.z * .45);
+            owner.hurtMarked = true;
+            cancelBond(owner, true, "bond_broken");
+            CharaPackets.say(target, "struggle_break");
             return;
         }
         if (now % 5 == 0) {
+            owner.addEffect(new MobEffectInstance(MobEffects.MOVEMENT_SLOWDOWN, 15, 1));
+            owner.addEffect(new MobEffectInstance(MobEffects.GLOWING, 15, 0));
+            CharaMeta.revealFriskTool(owner, 20);
+            CharaPackets.mark(bond, owner, 20, 0xFF4D4D);
             CharaPackets.fx(owner, CharaPackets.FxType.BOND, owner.position());
-            CharaPackets.fx(owner, CharaPackets.FxType.BOND, bond.position());
+            CharaPackets.fx(bond, CharaPackets.FxType.BOND, bond.position());
         }
         if (now >= bondEnd) {
             var target = bond;
-            bond = null;
-            owner.stopUsingItem();
+            clearBond(owner);
             CharaMeta.pacify(owner.serverLevel(), target, owner);
             publish();
         }
@@ -278,12 +313,13 @@ public final class CharaRoleData extends SimpleRoleData {
         if (CharaRole.data(p) != this || !GameUtils.isPlayerAliveAndSurvival(p)) {
             guardUntil = stabUntil = 0;
             events.clear();
-            bond = null;
+            cancelBond(p, false, null);
             clearStar();
             body = null;
             return;
         }
         while (!events.isEmpty() && events.peek().due() <= now) events.remove().action().run();
+        tickBond(p, now);
         if (SREGameWorldComponent.KEY.get(p.level()).getGameStatus() != SREGameWorldComponent.GameStatus.ACTIVE) return;
         var inventory = p.getInventory();
         if (level > 1 && inventory.selected == 8) {
@@ -291,7 +327,6 @@ public final class CharaRoleData extends SimpleRoleData {
             p.connection.send(new net.minecraft.network.protocol.game.ClientboundSetCarriedItemPacket(lastSelected));
         } else if (inventory.selected != 8) lastSelected = inventory.selected;
         if (p.tickCount % 5 == 0 || level > 1 && !inventory.getItem(8).isEmpty()) organizeHotbar(p);
-        tickBond(p, now);
         if (guardUntil != 0 && (now >= guardUntil || !p.getMainHandItem().is(CharaItems.KNIFE))) {
             guardUntil = 0;
             staggerUntil = now + 24;
@@ -356,7 +391,6 @@ public final class CharaRoleData extends SimpleRoleData {
     }
 
     void clearStar() {
-        snapshot = null;
         if (star == null) return;
         var previous = star;
         star = null;

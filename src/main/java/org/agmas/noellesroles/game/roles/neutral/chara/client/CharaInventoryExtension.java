@@ -58,6 +58,27 @@ final class CharaInventoryExtension implements RoleInventoryScreenExtension {
             CharaFont.fit(graphics, value, left, top, width, color, false);
         }
 
+        private void reading(GuiGraphics graphics, String clue, int top) {
+            int divider = clue.indexOf(':');
+            if (divider > 0) {
+                try {
+                    int atk = Integer.parseInt(clue, 0, divider, 10);
+                    int def = Integer.parseInt(clue, divider + 1, clue.length(), 10);
+                    int color = atk >= 15 ? 0xFFFF5050 : atk >= 8 ? 0xFFFFBC45 : def >= 10 ? 0xFF7AD7FF : -1;
+                    line(graphics, "ATK " + atk + "  DEF " + def, 199, top, color, 81);
+                    return;
+                } catch (NumberFormatException ignored) {
+                    clue = "";
+                }
+            }
+            String text = switch (clue) {
+                case "guard" -> label("guard_label");
+                case "blood", "clear" -> label(clue);
+                default -> "—";
+            };
+            line(graphics, text, 199, top, clue.equals("blood") ? 0xFFFF5050 : -1, 81);
+        }
+
         @Override protected void renderWidget(GuiGraphics graphics, int mouseX, int mouseY, float partial) {
             var state = CharaHud.state();
             if (state.isEmpty()) return;
@@ -87,22 +108,19 @@ final class CharaInventoryExtension implements RoleInventoryScreenExtension {
                 for (int index = page * ROWS; index < Math.min(names.size(), (page + 1) * ROWS); index++) {
                     String name = names.get(index), clue = records.getString(name);
                     int top = 20 + index % ROWS * 11;
-                    line(graphics, name, 117, top, -1, 91);
-                    line(graphics, label(clue.equals("guard") ? "guard_label" : clue), 210, top, clue.equals("blood") ? 0xFFFF5050 : -1, 66);
+                    line(graphics, name, 117, top, -1, 79);
+                    reading(graphics, clue, top);
                     if (state.getCompound("forgiven").getBoolean(name)) CharaSprite.HEART.draw(graphics, 0, 286, top + 4, .5F);
                 }
                 line(graphics, label("growth", state.getInt("hope"), state.getInt("spared"), state.getInt("required"), state.getInt("deeds")), 8, 66, -1, 288);
+                String status = state.getBoolean("star") ? "star_passive" : state.getBoolean("peaceSaved") ? "spent" : "star_unused";
+                line(graphics, star + "  " + label(status), 8, 78, 0xFFFFDD78, 288);
             } else {
                 line(graphics, label("souls", state.getInt("lv"), state.getInt("souls") / 20F, state.getInt("threshold") / 20F), 9, 8, 0xFFFF4747, 288);
                 line(graphics, label("milestones"), 9, 22, -1, 288);
                 line(graphics, label("trial", state.getInt("judges"), state.getInt("limit")), 9, 36, 0xFFFFBC45, 288);
                 line(graphics, label("alive", state.getInt("survivors")), 9, 50, -1, 288);
                 line(graphics, label("rival", state.getString("rival").isEmpty() ? "—" : state.getString("rival")), 9, 64, 0xFFFF9090, 288);
-            }
-            if (CharaHud.isHuman()) {
-                String status = state.getBoolean("star") ? "star_passive" : state.getBoolean("peaceSaved") ? "star_spent" : "star_unused";
-                line(graphics, star + "  " + label(status), 8, 78, 0xFFFFDD78, 288);
-            } else {
                 line(graphics, star + "  " + label("load", (state.getInt("load") + 19) / 20), 8, 78, 0xFFFFDD78, 134);
                 int left = state.getInt("healsLeft"), seconds = (state.getInt("healCd") + 19) / 20;
                 String food = left == 0 ? label("food_limit") : seconds > 0

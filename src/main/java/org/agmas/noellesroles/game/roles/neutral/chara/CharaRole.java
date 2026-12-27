@@ -5,6 +5,8 @@ import io.wifi.starrailexpress.api.RoleSkill;
 import io.wifi.starrailexpress.api.data.RoleData;
 import io.wifi.starrailexpress.cca.SREGameWorldComponent;
 import io.wifi.starrailexpress.cca.SREArmorPlayerComponent;
+import io.wifi.starrailexpress.cca.SREWeakArmorPlayerComponent;
+import io.wifi.starrailexpress.cca.SREPlayerPsychoComponent;
 import net.fabricmc.fabric.api.entity.event.v1.ServerLivingEntityEvents;
 import net.minecraft.tags.DamageTypeTags;
 import net.minecraft.world.effect.MobEffectInstance;
@@ -81,9 +83,15 @@ public final class CharaRole extends CustomWinnerRole {
     private static boolean allowDeath(Player victim, Player killer, ResourceLocation reason) {
         if (!(victim instanceof ServerPlayer player) || bypassHealth(player, reason)) return true;
         var data = data(player);
-        if (data == null || data.level <= 1 || !GameUtils.isPlayerAliveAndSurvival(player)
+        if (data == null || !GameUtils.isPlayerAliveAndSurvival(player)
                 || SREGameWorldComponent.KEY.get(player.level()).getGameStatus() != SREGameWorldComponent.GameStatus.ACTIVE) return true;
         long now = player.level().getGameTime();
+        if (data.bond != null || now <= data.saveExposedUntil) {
+            data.cancelBond(player, true, "bond_broken");
+            data.hp = 0;
+            data.publish();
+            return true;
+        }
         if (now < data.safeUntil) return false;
         int damage = Math.max(12, Math.round(data.maxHp * .62F));
         data.hp = Math.max(0, data.hp - damage);
@@ -268,17 +276,36 @@ public final class CharaRole extends CustomWinnerRole {
 
     public static void register() {
         ServerLivingEntityEvents.ALLOW_DAMAGE.register((entity, source, amount) -> {
-            if (!(entity instanceof ServerPlayer player) || !(source.getEntity() instanceof Player attacker)) return true;
-            if (CharaMeta.isPacified(player.level(), attacker)) return false;
+            if (!(entity instanceof ServerPlayer player)) return true;
+            var attacker = source.getEntity();
+            if (attacker instanceof Player sourcePlayer && CharaMeta.isPacified(player.level(), sourcePlayer)) return false;
             var data = data(player);
             if (data == null) return true;
+            if (data.bond != null && attacker != player) {
+                if (attacker != null) data.saveExposedUntil = player.level().getGameTime() + 4;
+                data.cancelBond(player, true, "bond_broken");
+            }
+            if (!(attacker instanceof Player sourcePlayer)) return true;
             if (data.safeUntil > player.level().getGameTime()) return false;
-            return !(source.is(DamageTypeTags.IS_PROJECTILE) || attacker.getMainHandItem().getItem()
-                    instanceof io.wifi.starrailexpress.content.item.KnifeItem) || !parry(player, attacker);
+            return !(source.is(DamageTypeTags.IS_PROJECTILE) || sourcePlayer.getMainHandItem().getItem()
+                    instanceof io.wifi.starrailexpress.content.item.KnifeItem) || !parry(player, sourcePlayer);
         });
         AllowPlayerDeathWithKiller.EVENT.register((victim, killer, reason) -> {
-            if (bypassHealth(victim, reason)) return true;
             var data = data(victim);
+            if (victim instanceof ServerPlayer player && killer != null && killer != player && data != null
+                    && (data.bond != null || player.level().getGameTime() <= data.saveExposedUntil)) {
+                data.saveExposedUntil = player.level().getGameTime() + 4;
+                data.cancelBond(player, true, "bond_broken");
+                var armor = SREArmorPlayerComponent.KEY.get(player);
+                armor.breakPermanentArmor();
+                armor.clearTimedArmor();
+                var weak = SREWeakArmorPlayerComponent.KEY.get(player);
+                weak.removeWeakArmor(weak.getWeakArmor());
+                var psycho = SREPlayerPsychoComponent.KEY.get(player);
+                if (psycho.getArmour() > 0) psycho.setArmour(0);
+                return true;
+            }
+            if (bypassHealth(victim, reason)) return true;
             if (data != null && data.safeUntil > victim.level().getGameTime()) return false;
             boolean attack = switch (reason.getPath()) {
                 case "knife_stab", "ninja_knife_kill", "knife_puppeteer", "sniper_rifle", "short_shotgun", "execute" -> true;
@@ -300,7 +327,6 @@ public final class CharaRole extends CustomWinnerRole {
         });
         CharaMeta.register();
         AfterShieldAllowPlayerDeathWithKiller.EVENT.register(CharaRole::allowDeath);
-        CharaSave.register();
         ServerPlayConnectionEvents.JOIN.register((handler, sender, server) ->
                 CharaArchiveSavedData.get(server.overworld()).sync(handler.player, CharaPackets.SyncReason.JOIN));
         OnGameEnd.EVENT.register((level, game) -> {
@@ -357,7 +383,8 @@ public final class CharaRole extends CustomWinnerRole {
         ServerPlayConnectionEvents.DISCONNECT.register((handler, server) -> cleanup(handler.player));
         ServerEntityWorldChangeEvents.AFTER_PLAYER_CHANGE_WORLD.register((player, from, to) -> cleanup(player));
         AllowPlayerWin.EVENT.register((level, player, role, status, end, game) -> {
-            if (CharaMeta.deniedWin(level, player)) return TrueFalseResult.FALSE;
+            if (CharaMeta.wasPacified(level, player))
+                return status.isInnocentWin() ? TrueFalseResult.TRUE : TrueFalseResult.FALSE;
             if (!(role instanceof CharaRole)) return TrueFalseResult.PASS;
             var d = data(player);
             return d != null && (peaceful(player, d, status) || status == WinStatus.CUSTOM
@@ -367,6 +394,7 @@ public final class CharaRole extends CustomWinnerRole {
         OnPlayerDeathWithKiller.FINAL_EVENT.register((victim, killer, reason) -> {
             cleanup(victim);
             if (!(killer instanceof ServerPlayer p) || victim == p) return;
+            CharaMeta.markRecentKill(p.serverLevel(), p.getUUID(), 1200);
             var d = data(p);
             boolean rival = false;
             try {
@@ -395,6 +423,8 @@ public final class CharaRole extends CustomWinnerRole {
             return InteractionResult.PASS;
         });
         UseEntityCallback.EVENT.register((p, world, hand, entity, hit) -> {
+            if (entity instanceof PlayerBodyEntity && p instanceof ServerPlayer sp && GameUtils.isPlayerAliveAndSurvival(sp))
+                CharaMeta.markRecentBody(sp.serverLevel(), sp.getUUID(), 900);
             if (entity instanceof SaveStarEntity star) {
                 if (p instanceof ServerPlayer owner && data(p) != null && data(p).star == star) CharaSave.inspect(owner);
                 return InteractionResult.SUCCESS;

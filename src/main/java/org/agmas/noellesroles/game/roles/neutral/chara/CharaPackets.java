@@ -47,9 +47,22 @@ public final class CharaPackets {
         });
     }
 
+    static void mark(ServerPlayer viewer, ServerPlayer target, int ticks, int color) {
+        var tag = new CompoundTag();
+        tag.putString("markTarget", target.getStringUUID());
+        tag.putInt("markTicks", ticks);
+        tag.putInt("markColor", color);
+        ServerPlayNetworking.send(viewer, new State(tag));
+    }
+
+    static void hud(ServerPlayer player, String key, int color, Object... args) {
+        player.displayClientMessage(net.minecraft.network.chat.Component.translatable("hud.noellesroles.chara." + key, args)
+                .withStyle(style -> style.withFont(Noellesroles.id("ut_pixel")).withColor(color)), true);
+    }
+
     static void say(ServerPlayer player, String key, Object... args) {
         if (switch (key) {
-            case "guard", "unavailable", "need_spare", "no_shadow", "armed", "spent", "peace_spent", "interrupted", "loaded" -> true;
+            case "guard", "unavailable", "need_spare", "no_shadow", "save_immune", "calm_target", "armed", "spent", "peace_spent", "interrupted", "loaded" -> true;
             default -> false;
         }) {
             player.displayClientMessage(net.minecraft.network.chat.Component.translatable("message.noellesroles.chara." + key, args)

@@ -17,7 +17,16 @@ import net.fabricmc.fabric.api.client.item.v1.ItemTooltipCallback;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.TooltipFlag;
+import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
+import java.util.Map;
+import java.util.Set;
+import java.util.UUID;
+import net.minecraft.nbt.Tag;
+import net.minecraft.world.entity.player.Player;
+import io.wifi.starrailexpress.event.OnGetInstinctHighlight;
+import io.wifi.starrailexpress.util.ClientHighlightCache;
 import static org.agmas.noellesroles.game.roles.neutral.chara.client.CharaSprite.*;
 import net.minecraft.client.renderer.item.ItemProperties;
 import org.agmas.noellesroles.Noellesroles;
@@ -34,6 +43,33 @@ import org.agmas.noellesroles.init.ModEntities;
 public final class CharaHud {
     private static CompoundTag state = new CompoundTag();
     private static int held, target = -1;
+    private record Marked(long untilMillis, int color) {}
+    private static final Map<UUID, Marked> markedPlayers = new HashMap<>();
+    private static final Map<UUID, Long> revealedTools = new HashMap<>();
+    private static final Set<UUID> pacifiedAllies = new HashSet<>();
+
+    private static void clearMarks(Minecraft client) {
+        markedPlayers.clear();
+        revealedTools.clear();
+        pacifiedAllies.clear();
+        ClientHighlightCache.clearOnClient(client.player);
+    }
+
+    private static boolean receiveMarks(Minecraft client, CompoundTag tag) {
+        if (tag.contains("revealTool")) {
+            revealedTools.put(UUID.fromString(tag.getString("revealTool")), Util.getMillis() + tag.getInt("revealTicks") * 50L);
+            return true;
+        }
+        if (tag.contains("markTarget")) {
+            var targetId = UUID.fromString(tag.getString("markTarget"));
+            markedPlayers.put(targetId, new Marked(Util.getMillis() + tag.getInt("markTicks") * 50L, tag.getInt("markColor")));
+        } else if (tag.contains("pacifiedAllies")) {
+            pacifiedAllies.clear();
+            for (var id : tag.getList("pacifiedAllies", Tag.TAG_STRING)) pacifiedAllies.add(UUID.fromString(id.getAsString()));
+        } else return false;
+        ClientHighlightCache.clearOnClient(client.player);
+        return true;
+    }
 
     private CharaHud() {}
 
@@ -42,11 +78,24 @@ public final class CharaHud {
     private static CharaPeace preview;
 
     public static void register() {
+        OnGetInstinctHighlight.EVENT.register((entity, instinct) -> {
+            if (!(entity instanceof Player player)) return -1;
+            var marked = markedPlayers.get(player.getUUID());
+            if (marked != null && marked.untilMillis > Util.getMillis()) return marked.color;
+            var viewer = Minecraft.getInstance().player;
+            if (pacifiedAllies.contains(player.getUUID()) && viewer != null && viewer != player && SREClient.gameComponent != null
+                    && SREClient.gameComponent.isKillerTeam(viewer)) return 0x66D9FF;
+            return -1;
+        });
         io.wifi.starrailexpress.event.AllowItemShowInHand.EVENT.register((holder, stack, mainHand) -> {
             if (stack != null && (stack.is(CharaItems.ACT) || stack.is(CharaItems.MERCY))) {
                 var viewer = Minecraft.getInstance().player;
                 if (viewer != null && viewer != holder && SREClient.gameComponent != null
-                        && SREClient.gameComponent.isKillerTeam(viewer)) return ItemStack.EMPTY;
+                        && SREClient.gameComponent.isKillerTeam(viewer)) {
+                    boolean activeUse = holder.isUsingItem() && holder.getUseItem().is(stack.getItem());
+                    boolean revealed = revealedTools.getOrDefault(holder.getUUID(), 0L) > Util.getMillis();
+                    if (!activeUse && !revealed) return ItemStack.EMPTY;
+                }
             }
             return null;
         });
@@ -66,6 +115,7 @@ public final class CharaHud {
                 (packet, ctx) -> CharaClientArchive.receive(packet));
         EntityRendererRegistry.register(ModEntities.SAVE_STAR, SaveStarEntityRenderer::new);
         ClientPlayNetworking.registerGlobalReceiver(CharaPackets.State.ID, (packet, ctx) -> {
+            if (receiveMarks(ctx.client(), packet.data())) return;
             if (packet.data().contains("charaTier")) CharaUiMeta.atmosphere(packet.data());
             else if (packet.data().contains("judgement")) CharaEffects.judgement(packet.data());
             else if (packet.data().contains("dialogue")) CharaDialogueOverlay.receive(packet.data());
@@ -103,12 +153,14 @@ public final class CharaHud {
                 });
         net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientWorldEvents.AFTER_CLIENT_WORLD_CHANGE.register(
                 (client, world) -> {
+                    clearMarks(client);
                     state = new CompoundTag();
                     CharaEffects.play(CharaPackets.Scene.CLEAR);
                     held = 0;
                     target = -1;
                 });
         ClientPlayConnectionEvents.DISCONNECT.register((handler, client) -> {
+            clearMarks(client);
             CharaDialogueOverlay.clear();
             CharaClientArchive.clear();
             preview = null;
@@ -117,6 +169,9 @@ public final class CharaHud {
             held = 0;
         });
         ClientTickEvents.END_CLIENT_TICK.register(client -> {
+            long now = Util.getMillis();
+            if (markedPlayers.values().removeIf(mark -> mark.untilMillis <= now)) ClientHighlightCache.clearOnClient(client.player);
+            revealedTools.values().removeIf(until -> until <= now);
             CharaDialogueOverlay.tick(client);
             CharaEffects.tick();
             if (client.player != null && client.screen == null && client.options.keyUse.isDown()
@@ -348,7 +403,7 @@ public final class CharaHud {
         int bond = state.getInt("bond");
         if (held > 0 || bond > 0) {
             graphics.fill(center - 31, top, center + 31, top + 5, 0xFF181210);
-            int progress = held > 0 ? Math.min(60, held * 2) : (50 - bond) * 60 / 50;
+            int progress = held > 0 ? Math.min(60, held * 2) : Math.clamp((90 - bond) * 60 / 90, 0, 60);
             graphics.fill(center - 30, top + 1, center - 30 + progress, top + 4, 0xFFFFCF31);
         }
         if (!visible() || isHuman() || !client.player.getUseItem().is(CharaItems.KNIFE)) return;
