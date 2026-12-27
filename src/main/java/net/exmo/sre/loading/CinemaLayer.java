@@ -19,6 +19,10 @@ public final class CinemaLayer extends RenderType {
         this(VertexFormat.Mode.QUADS, false, texture);
     }
 
+    public CinemaLayer(ResourceLocation texture, boolean additive) {
+        this(VertexFormat.Mode.QUADS, additive, texture);
+    }
+
     private CinemaLayer(VertexFormat.Mode mode, boolean additive, ResourceLocation texture) {
         super("sre_cinema", texture == null ? DefaultVertexFormat.POSITION_COLOR : DefaultVertexFormat.POSITION_TEX_COLOR,
                 mode, 4096, false, false, () -> {

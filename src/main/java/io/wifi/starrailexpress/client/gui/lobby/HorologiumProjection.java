@@ -1,20 +1,14 @@
 package io.wifi.starrailexpress.client.gui.lobby;
 
-import com.mojang.blaze3d.platform.GlStateManager;
-import com.mojang.blaze3d.systems.RenderSystem;
-import com.mojang.blaze3d.vertex.BufferBuilder;
-import com.mojang.blaze3d.vertex.BufferUploader;
-import com.mojang.blaze3d.vertex.DefaultVertexFormat;
-import com.mojang.blaze3d.vertex.Tesselator;
-import com.mojang.blaze3d.vertex.VertexFormat;
+import net.exmo.sre.loading.CinemaLayer;
+import java.util.HashMap;
+import java.util.Map;
 import net.minecraft.client.gui.GuiGraphics;
-import net.minecraft.client.renderer.GameRenderer;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.util.Mth;
 import org.jetbrains.annotations.Nullable;
 import org.joml.Matrix4f;
 
-import static org.lwjgl.opengl.GL32C.*;
 
 /**
  * <b>午夜天文深井巨轮 · 纯 2D 多景深 2.5D 透视投影与 64 段圆柱内壁渲染引擎</b>。
@@ -51,9 +45,6 @@ public final class HorologiumProjection {
     private static final float[] WALL_COS = new float[WALL_SEGMENTS + 1];
     private static final float[] WALL_SIN = new float[WALL_SEGMENTS + 1];
 
-    private static final int SHADER_NONE = 0;
-    private static final int SHADER_TEX_COLOR = 1;
-    private static final int SHADER_COLOR = 2;
 
     static {
         for (int i = 0; i <= WALL_SEGMENTS; i++) {
@@ -161,17 +152,11 @@ public final class HorologiumProjection {
 
     // 单次 GL 状态批处理上下文
     private boolean inPass;
-    private boolean savedBlend;
-    private boolean savedDepth;
-    private boolean savedCull;
-    private int savedSrc;
-    private int savedDst;
-    private int savedSrcA;
-    private int savedDstA;
-    private boolean passAdditive;
-    private int passShaderMode = SHADER_NONE;
-    @Nullable
-    private ResourceLocation passTexId;
+    private GuiGraphics passGraphics;
+    private final Map<ResourceLocation, CinemaLayer> textures = new HashMap<>();
+    private final Map<ResourceLocation, CinemaLayer> lights = new HashMap<>();
+    private static final CinemaLayer SOLID = new CinemaLayer(null, false);
+    private static final CinemaLayer LIGHT = new CinemaLayer(null, true);
 
     public HorologiumProjection() {
     }
@@ -221,79 +206,40 @@ public final class HorologiumProjection {
         return offsetY + designY * scale;
     }
 
-    /**
-     * 开启一次批量透视渲染通道：仅刷新一次 {@code GuiGraphics} 缓冲并保存一次 GL 状态，
-     * 通道内所有透视绘制直接复用已设置的混合/深度/剔除状态，大幅消除光影管线下的 {@code glGet*} 同步卡顿。
-     */
     public void beginPass(GuiGraphics g) {
-        if (inPass) {
-            return;
-        }
+        if (inPass) return;
         g.flush();
-        savedBlend = glIsEnabled(GL_BLEND);
-        savedDepth = glIsEnabled(GL_DEPTH_TEST);
-        savedCull = glIsEnabled(GL_CULL_FACE);
-        savedSrc = glGetInteger(GL_BLEND_SRC_RGB);
-        savedDst = glGetInteger(GL_BLEND_DST_RGB);
-        savedSrcA = glGetInteger(GL_BLEND_SRC_ALPHA);
-        savedDstA = glGetInteger(GL_BLEND_DST_ALPHA);
-
-        RenderSystem.enableBlend();
-        RenderSystem.disableDepthTest();
-        RenderSystem.disableCull();
-        RenderSystem.defaultBlendFunc();
-
+        passGraphics = g;
         inPass = true;
-        passAdditive = false;
-        passShaderMode = SHADER_NONE;
-        passTexId = null;
     }
 
-    /** 结束批量透视渲染通道并恢复 GL 状态。 */
     public void endPass() {
-        if (!inPass) {
-            return;
-        }
+        if (!inPass) return;
         inPass = false;
-        passShaderMode = SHADER_NONE;
-        passTexId = null;
-        GlStateManager._blendFuncSeparate(savedSrc, savedDst, savedSrcA, savedDstA);
-        if (!savedBlend) RenderSystem.disableBlend();
-        if (savedDepth) RenderSystem.enableDepthTest();
-        if (savedCull) RenderSystem.enableCull();
+        passGraphics.flush();
+        passGraphics = null;
     }
 
-    private void applyBlendMode(boolean additive) {
-        if (passAdditive == additive) {
-            return;
-        }
-        passAdditive = additive;
-        if (additive) {
-            RenderSystem.blendFuncSeparate(GlStateManager.SourceFactor.SRC_ALPHA, GlStateManager.DestFactor.ONE,
-                    GlStateManager.SourceFactor.ONE, GlStateManager.DestFactor.ONE_MINUS_SRC_ALPHA);
-        } else {
-            RenderSystem.defaultBlendFunc();
-        }
+    // BufferSource keeps the current builder until the material or blend mode changes.
+    private CinemaLayer layer(ResourceLocation texture, boolean additive) {
+        var cache = additive ? lights : textures;
+        if (cache.size() >= 128) cache.clear();
+        return additive ? cache.computeIfAbsent(texture, id -> new CinemaLayer(id, true))
+                : cache.computeIfAbsent(texture, CinemaLayer::new);
     }
 
-    private void prepareTexState(ResourceLocation texId, boolean additive) {
-        applyBlendMode(additive);
-        if (passShaderMode != SHADER_TEX_COLOR) {
-            RenderSystem.setShader(GameRenderer::getPositionTexColorShader);
-            passShaderMode = SHADER_TEX_COLOR;
-        }
-        if (passTexId != texId && !texId.equals(passTexId)) {
-            RenderSystem.setShaderTexture(0, texId);
-            passTexId = texId;
-        }
+    public void drawPart(GuiGraphics g, SalonSculptAssets.Art art, float x, float y, float w, float h,
+                         Plane plane, int color, int subdivisions, boolean additive) {
+        var part = SalonSculptAssets.part(art);
+        if (part != null) drawBoxUv(g, part.id(), x, y, w, h, part.u0(), part.v0(), part.u1(), part.v1(),
+                plane, color, subdivisions, additive);
     }
 
-    private void prepareColorState(boolean additive) {
-        applyBlendMode(additive);
-        if (passShaderMode != SHADER_COLOR) {
-            RenderSystem.setShader(GameRenderer::getPositionColorShader);
-            passShaderMode = SHADER_COLOR;
-        }
+    public void rotatePart(GuiGraphics g, SalonSculptAssets.Art art, float x, float y, float w, float h,
+                           float degrees, Plane plane, int color, int subdivisions, boolean additive) {
+        var part = SalonSculptAssets.part(art);
+        if (part != null) drawRotatedUv(g, part.id(), x, y, w, h, part.u0(), part.v0(), part.u1(), part.v1(),
+                degrees, plane, color, subdivisions, additive);
     }
 
     /** 将 1920×1080 逻辑平面坐标投影至屏幕坐标。 */
@@ -406,8 +352,7 @@ public final class HorologiumProjection {
         boolean ownPass = !inPass;
         if (ownPass) beginPass(g);
         try {
-            prepareTexState(texId, additive);
-            BufferBuilder buf = Tesselator.getInstance().begin(VertexFormat.Mode.QUADS, DefaultVertexFormat.POSITION_TEX_COLOR);
+            var buf = g.bufferSource().getBuffer(layer(texId, additive));
             Matrix4f m = g.pose().last().pose();
             for (int iy = 0; iy < subs; iy++) {
                 for (int ix = 0; ix < subs; ix++) {
@@ -421,7 +366,6 @@ public final class HorologiumProjection {
                     }
                 }
             }
-            BufferUploader.drawWithShader(buf.buildOrThrow());
         } finally {
             if (ownPass) endPass();
         }
@@ -447,8 +391,7 @@ public final class HorologiumProjection {
         boolean ownPass = !inPass;
         if (ownPass) beginPass(g);
         try {
-            prepareTexState(texId, additive);
-            BufferBuilder buf = Tesselator.getInstance().begin(VertexFormat.Mode.QUADS, DefaultVertexFormat.POSITION_TEX_COLOR);
+            var buf = g.bufferSource().getBuffer(layer(texId, additive));
             Matrix4f m = g.pose().last().pose();
             for (int iy = 0; iy < subs; iy++) {
                 for (int ix = 0; ix < subs; ix++) {
@@ -466,7 +409,6 @@ public final class HorologiumProjection {
                     }
                 }
             }
-            BufferUploader.drawWithShader(buf.buildOrThrow());
         } finally {
             if (ownPass) endPass();
         }
@@ -490,10 +432,8 @@ public final class HorologiumProjection {
         boolean ownPass = !inPass;
         if (ownPass) beginPass(g);
         try {
-            prepareTexState(texId, false);
-            BufferBuilder buf = Tesselator.getInstance().begin(VertexFormat.Mode.QUADS, DefaultVertexFormat.POSITION_TEX_COLOR);
+            var buf = g.bufferSource().getBuffer(layer(texId, false));
             Matrix4f m = g.pose().last().pose();
-            int verts = 0;
             float sign = (halfAngle >= 90.0F) ? -1.0F : 1.0F;
             float segDeg = 180.0F / WALL_SEGMENTS;
             for (int seg = 0; seg < WALL_SEGMENTS; seg++) {
@@ -522,11 +462,7 @@ public final class HorologiumProjection {
                 for (int i = 0; i < 4; i++) {
                     buf.addVertex(m, wallPx[i], wallPy[i], 0.0F).setUv(wallPu[i], wallPv[i]).setColor(argb);
                 }
-                verts += 4;
-            }
-            if (verts > 0) {
-                BufferUploader.drawWithShader(buf.buildOrThrow());
-            }
+        }
         } finally {
             if (ownPass) endPass();
         }
@@ -545,8 +481,7 @@ public final class HorologiumProjection {
         boolean ownPass = !inPass;
         if (ownPass) beginPass(g);
         try {
-            prepareColorState(additive);
-            BufferBuilder buf = Tesselator.getInstance().begin(VertexFormat.Mode.QUADS, DefaultVertexFormat.POSITION_COLOR);
+            var buf = g.bufferSource().getBuffer(additive ? LIGHT : SOLID);
             Matrix4f m = g.pose().last().pose();
             for (int i = 0; i < steps; i++) {
                 float a0 = startRad + i * stepRad;
@@ -562,7 +497,6 @@ public final class HorologiumProjection {
                 buf.addVertex(m, p2[0], p2[1], 0.0F).setColor(argb);
                 buf.addVertex(m, p3[0], p3[1], 0.0F).setColor(argb);
             }
-            BufferUploader.drawWithShader(buf.buildOrThrow());
         } finally {
             if (ownPass) endPass();
         }
@@ -588,14 +522,12 @@ public final class HorologiumProjection {
         boolean ownPass = !inPass;
         if (ownPass) beginPass(g);
         try {
-            prepareColorState(additive);
-            BufferBuilder buf = Tesselator.getInstance().begin(VertexFormat.Mode.QUADS, DefaultVertexFormat.POSITION_COLOR);
+            var buf = g.bufferSource().getBuffer(additive ? LIGHT : SOLID);
             Matrix4f m = g.pose().last().pose();
             buf.addVertex(m, p0[0] - nx, p0[1] - ny, 0.0F).setColor(argb);
             buf.addVertex(m, p0[0] + nx, p0[1] + ny, 0.0F).setColor(argb);
             buf.addVertex(m, p1[0] + nx, p1[1] + ny, 0.0F).setColor(argb);
             buf.addVertex(m, p1[0] - nx, p1[1] - ny, 0.0F).setColor(argb);
-            BufferUploader.drawWithShader(buf.buildOrThrow());
         } finally {
             if (ownPass) endPass();
         }

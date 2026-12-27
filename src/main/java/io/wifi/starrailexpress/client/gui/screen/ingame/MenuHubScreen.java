@@ -535,8 +535,8 @@ public final class MenuHubScreen extends Screen {
         bridgePlane.setDisc(HorologiumProjection.DEPTH_BRIDGE_TOURB, dScale, dTilt);
         bezelPlane.setDisc(HorologiumProjection.DEPTH_BEZEL_HANDS, dScale, dTilt);
 
-        int discSubs = ultraPerf ? 1 : 4;
-        int bridgeSubs = ultraPerf ? 1 : 4;
+        int discSubs = ultraPerf ? 1 : 2;
+        int bridgeSubs = ultraPerf ? 1 : 2;
         int gearSubs = ultraPerf ? 1 : 2;
         int detailSubs = ultraPerf ? 1 : 2;
 
@@ -575,12 +575,12 @@ public final class MenuHubScreen extends Screen {
                 float gx = wCx + TourbillonWatchEngine.DEEP_GEAR_LAYOUT[i][0] * INNER_R;
                 float gy = wCy + TourbillonWatchEngine.DEEP_GEAR_LAYOUT[i][1] * INNER_R;
                 float gd = TourbillonWatchEngine.DEEP_GEAR_LAYOUT[i][2] * INNER_R;
-                proj.drawRotated(g, SalonSculptAssets.textureId(DEEP_GEAR_ARTS[i]),
+                proj.rotatePart(g, DEEP_GEAR_ARTS[i],
                         gx, gy, gd, gd, gearDegsBuf[i], gearPlane, gearTint, gearSubs, false);
             }
 
             // 8 点动储子盘底框 + 弧带 + 指针
-            proj.drawBox(g, SalonSculptAssets.textureId(Art.SUBDIAL_FRAME),
+            proj.drawPart(g, Art.SUBDIAL_FRAME,
                     px - POWER_D * 0.5F, py - POWER_D * 0.5F, POWER_D, POWER_D,
                     subdialPlane, wellTint, detailSubs, false);
             proj.drawProjectedArc(g, px, py, 56.0F, 72.0F, 138.0F, 264.0F, subdialPlane,
@@ -595,7 +595,7 @@ public final class MenuHubScreen extends Screen {
                     4.2F, subdialPlane, SRETheme.withAlpha(0xFFFFF5CE, wellA), false);
 
             // 4 点悬停活体子盘底框 + 揭示光环
-            proj.drawBox(g, SalonSculptAssets.textureId(Art.SUBDIAL_FRAME),
+            proj.drawPart(g, Art.SUBDIAL_FRAME,
                     ex - EMBLEM_D * 0.5F, ey - EMBLEM_D * 0.5F, EMBLEM_D, EMBLEM_D,
                     subdialPlane, wellTint, detailSubs, false);
             if (activeHoverSpec != null) {
@@ -668,9 +668,9 @@ public final class MenuHubScreen extends Screen {
                     wCx - bridgeSize * 0.5F, wCy - bridgeSize * 0.5F, bridgeSize, bridgeSize,
                     bridgePlane, wellTint, bridgeSubs, false);
 
-            proj.drawRotated(g, SalonSculptAssets.textureId(Art.TOURBILLON_OUTER),
+            proj.rotatePart(g, Art.TOURBILLON_OUTER,
                     wCx, wCy, 224.0F, 224.0F, watch.tourbillonOuterDeg(), bridgePlane, gearTint, gearSubs, false);
-            proj.drawRotated(g, SalonSculptAssets.textureId(Art.TOURBILLON_BALANCE),
+            proj.rotatePart(g, Art.TOURBILLON_BALANCE,
                     wCx, wCy, 166.0F, 166.0F, watch.tourbillonBalanceDeg(), bridgePlane, gearTint, gearSubs, false);
 
             proj.drawCylinderWall(g, SalonSculptAssets.textureId(Art.WALL_INNER_REHAUT),
@@ -682,13 +682,13 @@ public final class MenuHubScreen extends Screen {
                         dScale, dTilt, 0.0F, false, wellTint);
             }
 
-            proj.drawBox(g, SalonSculptAssets.textureId(Art.WATCH_CROWN),
+            proj.drawPart(g, Art.WATCH_CROWN,
                     CROWN_X + tx - CROWN_W * 0.5F, crownY - CROWN_H * 0.5F, CROWN_W, CROWN_H,
                     bezelPlane, discTint, detailSubs, false);
-            proj.drawRotated(g, SalonSculptAssets.textureId(Art.HACKING_LEVER),
+            proj.rotatePart(g, Art.HACKING_LEVER,
                     levCx, levCy, 108.0F, 56.0F,
                     46.0F - (1.0F - watch.hackingLeverAnim()) * 16.0F, bezelPlane, discTint, detailSubs, false);
-            proj.drawRotated(g, SalonSculptAssets.textureId(Art.REPEATER_PUSHER),
+            proj.rotatePart(g, Art.REPEATER_PUSHER,
                     pushCx, pushCy, 96.0F, 64.0F, PUSHER_ANG_DEG, bezelPlane, discTint, detailSubs, false);
 
             float bezelSize = OUTER_R * 2.10F;
@@ -725,14 +725,14 @@ public final class MenuHubScreen extends Screen {
                     ? SRETheme.withAlpha(0xFFFFF6CC, discA) : discTint;
             int minTint = (hoveredHand == 1 || (watch.isHandDragging() && !watch.isHandDraggingHour()))
                     ? SRETheme.withAlpha(0xFFFFF6CC, discA) : discTint;
-            proj.drawRotated(g, SalonSculptAssets.textureId(Art.HAND_HOUR),
+            proj.rotatePart(g, Art.HAND_HOUR,
                     wCx, wCy, 42.0F, 272.0F, watch.hourHandDeg(), bezelPlane, hourTint, 1, false);
-            proj.drawRotated(g, SalonSculptAssets.textureId(Art.HAND_MINUTE),
+            proj.rotatePart(g, Art.HAND_MINUTE,
                     wCx, wCy, 36.0F, 356.0F, watch.minuteHandDeg(), bezelPlane, minTint, 1, false);
-            proj.drawRotated(g, SalonSculptAssets.textureId(Art.HAND_SECOND),
+            proj.rotatePart(g, Art.HAND_SECOND,
                     wCx, wCy, 24.0F, 386.0F, watch.secondHandDeg(), bezelPlane, discTint, 1, false);
             int ratTint = SRETheme.withAlpha(0xFFFFFFFF, (0.80F + watch.rattrapanteFocusBlend() * 0.20F) * discA);
-            proj.drawRotated(g, SalonSculptAssets.textureId(Art.HAND_RATTRAPANTE),
+            proj.rotatePart(g, Art.HAND_RATTRAPANTE,
                     wCx, wCy, 38.0F, 418.0F, watch.rattrapanteDeg(), bezelPlane, ratTint, 1, false);
         } finally {
             proj.endPass();
@@ -838,7 +838,7 @@ public final class MenuHubScreen extends Screen {
         }
         boolean locked = isSpecLocked(activeSpec);
         if (locked) {
-            proj.drawBox(g, SalonSculptAssets.textureId(Art.LOCK_CLASP),
+            proj.drawPart(g, Art.LOCK_CLASP,
                     ex - 56.0F, ey - 41.0F, 112.0F, 70.0F, subdialPlane,
                     SRETheme.withAlpha(0xFFFFFFFF, ea), 1, false);
             return;
@@ -931,11 +931,11 @@ public final class MenuHubScreen extends Screen {
             return;
         }
         int tint = SRETheme.withAlpha(0xFFFFFFFF, alpha);
-        ResourceLocation frameTex = SalonSculptAssets.textureId(Art.FLAG_MINI_FRAME);
+        Art frameTex = Art.FLAG_MINI_FRAME;
         if (Math.abs(tiltDeg) > 0.05F) {
-            proj.drawRotated(g, frameTex, cx, cy, frameW, frameH, tiltDeg, plane, tint, 1, false);
+            proj.rotatePart(g, frameTex, cx, cy, frameW, frameH, tiltDeg, plane, tint, 1, false);
         } else {
-            proj.drawBox(g, frameTex, cx - frameW * 0.5F, cy - frameH * 0.5F, frameW, frameH, plane, tint, 1, false);
+            proj.drawPart(g, frameTex, cx - frameW * 0.5F, cy - frameH * 0.5F, frameW, frameH, plane, tint, 1, false);
         }
         if (minecraft != null) {
             TextureAtlasSprite atlasSprite = minecraft.getGuiSprites().getSprite(spriteId);
@@ -963,14 +963,14 @@ public final class MenuHubScreen extends Screen {
             return;
         }
         int trackTint = SRETheme.withAlpha(SRETheme.blendColors(0xFFE6DDD0, 0xFFFFFFFF, hov), alpha);
-        ResourceLocation trackTex = SalonSculptAssets.textureId(on ? Art.SWITCH_TRACK_ON : Art.SWITCH_TRACK_OFF);
-        proj.drawBox(g, trackTex, x0, y0, w, h, plane, trackTint, 1, false);
+        Art trackTex = on ? Art.SWITCH_TRACK_ON : Art.SWITCH_TRACK_OFF;
+        proj.drawPart(g, trackTex, x0, y0, w, h, plane, trackTint, 1, false);
         float knobSize = h * 0.84F;
         float pad = h * 0.14F;
         float travel = Math.max(0.0F, w - pad * 2.0F - knobSize);
         float kx = x0 + pad + Mth.clamp(knobProgress, 0.0F, 1.0F) * travel;
         float ky = y0 + (h - knobSize) * 0.5F;
-        proj.drawBox(g, SalonSculptAssets.textureId(Art.SWITCH_KNOB),
+        proj.drawPart(g, Art.SWITCH_KNOB,
                 kx, ky, knobSize, knobSize, plane, SRETheme.withAlpha(0xFFFFFFFF, alpha), 1, false);
     }
 
@@ -1020,9 +1020,10 @@ public final class MenuHubScreen extends Screen {
                 float y0 = cy - PRIMARY_H * 0.5F;
 
                 String sub = itemSubtitle(spec.id());
-                ResourceLocation tex = SalonSculptAssets.primaryWingTexture(spec, sub);
+                ResourceLocation tex = SalonSculptAssets.primaryWingTexture(spec);
                 int tint = SRETheme.withAlpha(SRETheme.blendColors(0xFFE4DDD0, 0xFFFFFFFF, hov), a);
                 proj.drawBox(g, tex, x0, y0, PRIMARY_W, PRIMARY_H, workPlane, tint, cardSubs, false);
+                plaqueText(g, sub, x0 + 38, y0 + 96, 17, 270, 0xFFCFC0AC, a);
 
                 // GPU 原生鎏金高光边（取代双份悬停纹理烘焙，丝滑零卡顿）
                 if (hov > 0.02F) {
@@ -1061,9 +1062,10 @@ public final class MenuHubScreen extends Screen {
                 proj.drawBox(g, SalonSculptAssets.textureId(Art.LEAVE_BUTTON),
                         LEAVE_X, LEAVE_Y, LEAVE_SIZE, LEAVE_SIZE, leavePlane, leaveTint, 1, false);
 
-                ResourceLocation profTex = SalonSculptAssets.profilePlaqueTexture(snapshot.playerName(), statsLine);
+                ResourceLocation profTex = SalonSculptAssets.profilePlaqueTexture(snapshot.playerName());
                 int profTint = SRETheme.withAlpha(SRETheme.blendColors(0xFFE6DFD2, 0xFFFFFFFF, profileHover), chromeA);
                 proj.drawBox(g, profTex, PROFILE_X, PROFILE_Y, PROFILE_W, PROFILE_H, workPlane, profTint, cardSubs, false);
+            plaqueText(g, statsLine, PROFILE_X + 112, PROFILE_Y + 81, 16, 238, 0xFFCFC0AC, chromeA);
                 if (profileHover > 0.02F) {
                     proj.drawProjectedSegment(g, PROFILE_X + 16.0F, PROFILE_Y + 6.0F,
                             PROFILE_X + PROFILE_W - 22.0F, PROFILE_Y + 6.0F,
@@ -1137,9 +1139,18 @@ public final class MenuHubScreen extends Screen {
                         frame.rightTileSlideX(i) - hov * 8.0F + shakeX, -hov * 3.0F, true);
 
                 String badge = secondaryBadgeText(spec);
-                ResourceLocation tex = SalonSculptAssets.secondaryTileTexture(spec, badge, locked);
+                ResourceLocation tex = SalonSculptAssets.secondaryTileTexture(spec, locked);
                 int tint = SRETheme.withAlpha(SRETheme.blendColors(0xFFE4DDD0, 0xFFFFFFFF, hov), a);
                 proj.drawBox(g, tex, x0, y0, TILE_W, TILE_H, workPlane, tint, cardSubs, false);
+                if (!badge.isEmpty()) {
+                    boolean red = spec.widgetKind() == EntryWidgetKind.MAIL_BADGE || badge.contains("可领");
+                    int bg = red ? 0xFFD1283F : badge.equals("满弦") ? 0xFF288257 : 0xFFC69138;
+                    float pw = Math.max(40, badge.length() * 15 + 20);
+                    float bx = x0 + TILE_W - 14 - pw;
+                    proj.drawPart(g, Art.BADGE, bx, y0 + 20, pw, 24, workPlane,
+                            SRETheme.withAlpha(bg, a), 1, false);
+                    plaqueText(g, badge, bx + 8, y0 + 24, 15, pw - 16, bg == 0xFFC69138 ? 0xFF140F18 : 0xFFFFFFFF, a);
+                }
 
                 if (hov > 0.02F) {
                     int rimCol = SRETheme.withAlpha(locked ? 0xFF9CD4FF : 0xFFFFEAB0, hov * 0.72F * a);
@@ -1153,7 +1164,7 @@ public final class MenuHubScreen extends Screen {
                     int lockTint = jolt > 0.05F
                             ? SRETheme.withAlpha(SRETheme.blendColors(0xFFFFFFFF, 0xFFFF9898, jolt), a)
                             : SRETheme.withAlpha(0xFFFFFFFF, a);
-                    proj.drawBox(g, SalonSculptAssets.textureId(Art.LOCK_CLASP),
+                    proj.drawPart(g, Art.LOCK_CLASP,
                             x0 - 8.0F, y0 - 6.0F, TILE_W + 16.0F, TILE_H + 12.0F,
                             workPlane, lockTint, 1, false);
                 } else if (spec.widgetKind() == EntryWidgetKind.RATE_UP_FLAG) {
@@ -1894,6 +1905,17 @@ public final class MenuHubScreen extends Screen {
     private void drawText(GuiGraphics g, String text, int x, int y, int argb) {
         if (text == null || text.isEmpty() || (argb >>> 24) < 6) return;
         g.drawString(font, text, x, y, argb, false);
+    }
+
+    private void plaqueText(GuiGraphics g, String text, float x, float y, float size, float maxWidth, int color, float alpha) {
+        if (text == null || text.isEmpty() || alpha < 0.025F) return;
+        float scale = proj.scale() * Math.min(size / 9F, maxWidth / Math.max(1, font.width(text)));
+        var pose = g.pose();
+        pose.pushPose();
+        pose.translate(proj.projectX(x, y, workPlane), proj.projectY(x, y, workPlane), 0);
+        pose.scale(scale, scale, 1);
+        g.drawString(font, text, 0, 0, SRETheme.withAlpha(color, alpha), false);
+        pose.popPose();
     }
 
     private void drawTextF(GuiGraphics g, String text, float x, float y, int argb) {

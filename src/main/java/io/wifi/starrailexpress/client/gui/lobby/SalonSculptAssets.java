@@ -106,7 +106,8 @@ public final class SalonSculptAssets {
         FLAG_MINI_FRAME(44, 52, 2),
         SWITCH_TRACK_ON(56, 24, 2),
         SWITCH_TRACK_OFF(56, 24, 2),
-        SWITCH_KNOB(20, 20, 2);
+        SWITCH_KNOB(20, 20, 2),
+        BADGE(64, 24, 2);
 
         public final int width, height, oversample;
 
@@ -115,6 +116,56 @@ public final class SalonSculptAssets {
             this.height = height;
             this.oversample = oversample;
         }
+    }
+
+    record Part(ResourceLocation id, float u0, float v0, float u1, float v1) {}
+    private static final EnumMap<Art, Part> PARTS = new EnumMap<>(Art.class);
+    private static final int ATLAS_HEIGHT = 940;
+    private static BakedArt mechanism;
+    private static boolean attemptedAtlas;
+
+    static Part part(Art art) {
+        checkResourceManager();
+        if (!attemptedAtlas) {
+            attemptedAtlas = true;
+            mechanism = CinemaUiBridge.bakeSkija("horologium_v5/mechanism", 1024, ATLAS_HEIGHT, 1, canvas -> {
+                place(canvas, Art.HAND_RATTRAPANTE, 2, 2);
+                place(canvas, Art.HAND_SECOND, 42, 2);
+                place(canvas, Art.GEAR_MAIN_36, 70, 2);
+                place(canvas, Art.HAND_MINUTE, 414, 2);
+                place(canvas, Art.GEAR_SECOND_24, 452, 2);
+                place(canvas, Art.HAND_HOUR, 716, 2);
+                place(canvas, Art.TOURBILLON_OUTER, 760, 2);
+                place(canvas, Art.SUBDIAL_FRAME, 2, 406);
+                place(canvas, Art.GEAR_FOURTH_16, 236, 406);
+                place(canvas, Art.WATCH_CROWN, 470, 406);
+                place(canvas, Art.GEAR_THIRD_18, 770, 406);
+                place(canvas, Art.GEAR_ESCAPE_15, 2, 640);
+                place(canvas, Art.TOURBILLON_BALANCE, 196, 640);
+                place(canvas, Art.LOCK_CLASP, 380, 640);
+                place(canvas, Art.REPEATER_PUSHER, 604, 640);
+                place(canvas, Art.HACKING_LEVER, 800, 640);
+                place(canvas, Art.FLAG_MINI_FRAME, 2, 834);
+                place(canvas, Art.SWITCH_TRACK_ON, 94, 834);
+                place(canvas, Art.SWITCH_TRACK_OFF, 210, 834);
+                place(canvas, Art.BADGE, 380, 834);
+                place(canvas, Art.SWITCH_KNOB, 326, 834);
+            });
+            if (mechanism == null) PARTS.clear();
+        }
+        return PARTS.get(art);
+    }
+
+    private static void place(Canvas canvas, Art art, int x, int y) {
+        int w = art.width * art.oversample, h = art.height * art.oversample;
+        canvas.save();
+        canvas.translate(x, y);
+        canvas.clipRect(Rect.makeWH(w, h));
+        canvas.scale(art.oversample, art.oversample);
+        paint(canvas, art);
+        canvas.restore();
+        PARTS.put(art, new Part(SRE.id("cinema/horologium_v5/mechanism"),
+                x / 1024F, y / (float) ATLAS_HEIGHT, (x + w) / 1024F, (y + h) / (float) ATLAS_HEIGHT));
     }
 
     private static final EnumMap<Art, BakedArt> CACHE = new EnumMap<>(Art.class);
@@ -160,6 +211,10 @@ public final class SalonSculptAssets {
         for (BakedArt art : CACHE.values()) {
             art.release(client);
         }
+        if (mechanism != null) mechanism.release(client);
+        mechanism = null;
+        attemptedAtlas = false;
+        PARTS.clear();
         CACHE.clear();
         FAILED.clear();
         for (BakedArt art : DYNAMIC_CACHE.values()) {
@@ -276,21 +331,21 @@ public final class SalonSculptAssets {
     // ══════════════════════════════════════════════════════════════════
 
     @Nullable
-    public static ResourceLocation primaryWingTexture(MenuEntrySpec spec, String subtitle) {
-        String key = "pwing:" + spec.id() + ":" + subtitle;
-        return getDynamic(key, 344, 134, 2, c -> paintPrimaryWing(c, spec, subtitle));
+    public static ResourceLocation primaryWingTexture(MenuEntrySpec spec) {
+        String key = "pwing:" + spec.id();
+        return getDynamic(key, 344, 134, 2, c -> paintPrimaryWing(c, spec));
     }
 
     @Nullable
-    public static ResourceLocation secondaryTileTexture(MenuEntrySpec spec, String badgeText, boolean locked) {
-        String key = "stile:" + spec.id() + ":" + locked + ":" + badgeText;
-        return getDynamic(key, 204, 124, 2, c -> paintSecondaryTile(c, spec, badgeText, locked));
+    public static ResourceLocation secondaryTileTexture(MenuEntrySpec spec, boolean locked) {
+        String key = "stile:" + spec.id() + ":" + locked;
+        return getDynamic(key, 204, 124, 2, c -> paintSecondaryTile(c, spec, locked));
     }
 
     @Nullable
-    public static ResourceLocation profilePlaqueTexture(String playerName, String statsLine) {
-        String key = "profile:" + playerName + ":" + statsLine;
-        return getDynamic(key, 368, 114, 2, c -> paintProfilePlaque(c, playerName, statsLine));
+    public static ResourceLocation profilePlaqueTexture(String playerName) {
+        String key = "profile:" + playerName;
+        return getDynamic(key, 368, 114, 2, c -> paintProfilePlaque(c, playerName));
     }
 
     @Nullable
@@ -319,7 +374,7 @@ public final class SalonSculptAssets {
         return baked.textureId();
     }
 
-    private static void paintPrimaryWing(Canvas c, MenuEntrySpec spec, String subtitle) {
+    private static void paintPrimaryWing(Canvas c, MenuEntrySpec spec) {
         ensureFonts();
         float w = 344F, h = 134F;
         int[] ramp = rampFor(spec.tone());
@@ -352,12 +407,9 @@ public final class SalonSculptAssets {
         drawSkijaText(c, spec.code() + "  ·  " + spec.englishTag(), 38F, 36F, 18F, displayFont,
                 0xE6E8BC68, false);
         drawSkijaText(c, spec.title(), 36F, 82F, 40F, cjkBold, 0xFFFFF8EC, false);
-        if (subtitle != null && !subtitle.isEmpty()) {
-            drawSkijaText(c, trimLabel(subtitle, 15), 38F, 112F, 17F, cjkRegular, 0xFFCFC0AC, false);
-        }
     }
 
-    private static void paintSecondaryTile(Canvas c, MenuEntrySpec spec, String badgeText, boolean locked) {
+    private static void paintSecondaryTile(Canvas c, MenuEntrySpec spec, boolean locked) {
         ensureFonts();
         float w = 204F, h = 124F;
         int[] ramp = locked ? BLUED_STEEL_RAMP : rampFor(spec.tone());
@@ -387,27 +439,9 @@ public final class SalonSculptAssets {
                 locked ? 0xFFB5C1D6 : 0xFFFFF7EA, false);
         drawSkijaText(c, spec.englishTag(), 22F, 104F, 14F, displayFont,
                 locked ? 0xAA8AA8D4 : 0xAAC8B69F, false);
-
-        // 右上角活体徽章（未读数 / 活动数 / 通行证可领 / 状态字）
-        if (badgeText != null && !badgeText.isEmpty()) {
-            boolean red = spec.widgetKind() == LobbyMenuRegistry.EntryWidgetKind.MAIL_BADGE
-                    || (spec.widgetKind() == LobbyMenuRegistry.EntryWidgetKind.PASS_BADGE && badgeText.contains("可领"));
-            boolean green = badgeText.equals("开启") || badgeText.equals("满弦");
-            int pillBg = red ? 0xFFD1283F : (green ? 0xFF288257 : 0xFFC69138);
-            int pillText = red || green ? 0xFFFFFFFF : 0xFF140F18;
-            float pw = Math.max(40F, badgeText.length() * 15F + 20F);
-            float px0 = w - pw - 14F;
-            try (Paint pb = new Paint().setAntiAlias(true).setColor(pillBg);
-                 Paint pr = strokePaint(0xCCFCE6A8, 1.3F)) {
-                RRect rr = RRect.makeLTRB(px0, 20F, px0 + pw, 44F, 12F);
-                c.drawRRect(rr, pb);
-                c.drawRRect(rr, pr);
-            }
-            drawSkijaText(c, badgeText, px0 + pw * 0.5F, 37F, 15F, cjkBold, pillText, true);
-        }
     }
 
-    private static void paintProfilePlaque(Canvas c, String playerName, String statsLine) {
+    private static void paintProfilePlaque(Canvas c, String playerName) {
         ensureFonts();
         float w = 368F, h = 114F;
         Path shell = buildChamferedBox(4F, 4F, w - 4F, h - 4F, 14F, 20F, 14F, 14F);
@@ -424,7 +458,6 @@ public final class SalonSculptAssets {
         drawRubyJewel(c, w - 22F, 22F, 4.0F);
         drawSkijaText(c, "PASSENGER DOSSIER", 112F, 34F, 14F, displayFont, 0xDDE8BC68, false);
         drawSkijaText(c, trimLabel(playerName, 12), 112F, 68F, 28F, cjkBold, 0xFFFFF7EA, false);
-        drawSkijaText(c, trimLabel(statsLine, 18), 112F, 96F, 16F, cjkRegular, 0xFFCFC0AC, false);
     }
 
     private static void drawSkijaText(Canvas c, String text, float x, float baselineY, float size,
@@ -477,6 +510,11 @@ public final class SalonSculptAssets {
             case LEAVE_BUTTON -> paintLeaveButton(c);
             case LOUPE_RING -> paintLoupeRing(c);
             case FLAG_MINI_FRAME -> paintFlagMiniFrame(c);
+            case BADGE -> {
+                try (Paint fill = new Paint().setAntiAlias(true).setColor(0xFFFFFFFF)) {
+                    c.drawRRect(RRect.makeLTRB(0, 0, 64, 24, 12), fill);
+                }
+            }
             case SWITCH_TRACK_ON -> paintSwitchTrack(c, true);
             case SWITCH_TRACK_OFF -> paintSwitchTrack(c, false);
             case SWITCH_KNOB -> paintSwitchKnob(c);
