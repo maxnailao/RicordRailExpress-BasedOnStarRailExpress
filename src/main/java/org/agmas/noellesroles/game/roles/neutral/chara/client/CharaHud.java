@@ -8,6 +8,9 @@ import net.fabricmc.fabric.api.client.networking.v1.ClientPlayNetworking;
 import net.fabricmc.fabric.api.client.rendering.v1.EntityRendererRegistry;
 import net.fabricmc.fabric.api.client.rendering.v1.HudRenderCallback;
 import net.minecraft.client.Minecraft;
+import net.minecraft.client.renderer.item.ItemProperties;
+import org.agmas.noellesroles.Noellesroles;
+import org.agmas.noellesroles.game.roles.neutral.chara.CharaItems;
 import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.network.chat.Component;
@@ -28,17 +31,25 @@ public final class CharaHud {
     private static CharaPeace preview;
 
     public static void register() {
+        ItemProperties.register(CharaItems.KNIFE, Noellesroles.id("real_knife"), (stack, world, holder, seed) ->
+                CharaItems.awakened(stack) || holder instanceof net.minecraft.world.entity.player.Player p
+                        && (CharaRole.fallen(p) || p == Minecraft.getInstance().player && !isHuman()
+                        && SREGameWorldComponent.KEY.get(p.level()).getRole(p) instanceof CharaRole) ? 1F : 0F);
         ClientPlayNetworking.registerGlobalReceiver(CharaPackets.CharaArchiveSyncS2C.ID,
                 (packet, ctx) -> CharaClientArchive.receive(packet));
         EntityRendererRegistry.register(ModEntities.SAVE_STAR, SaveStarEntityRenderer::new);
         ClientPlayNetworking.registerGlobalReceiver(CharaPackets.State.ID, (packet, ctx) -> {
-            if (packet.data().contains("judgement")) CharaEffects.judgement(packet.data());
+            if (packet.data().contains("charaTier")) CharaUiMeta.atmosphere(packet.data());
+            else if (packet.data().contains("judgement")) CharaEffects.judgement(packet.data());
             else if (packet.data().contains("nemesis")) CharaEffects.mark(packet.data().getString("nemesis"));
             else state = packet.data();
         });
         ClientPlayNetworking.registerGlobalReceiver(CharaPackets.Effect.ID,
                 (packet, ctx) -> {
+                    if (!CharaClientConfig.enabled() && (packet.scene() == CharaPackets.Scene.CONTRACT
+                            || packet.scene() == CharaPackets.Scene.PACIFIST_SOULLESS)) return;
                     switch (packet.scene()) {
+                        case CRASH -> CharaUiMeta.previewCrash();
                         case CONTRACT -> ctx.client().setScreen(new CharaEraseContractScreen(true));
                         case PACIFIST_SOULLESS -> {
                             preview = new CharaPeace();
@@ -67,6 +78,7 @@ public final class CharaHud {
             held = 0;
         });
         ClientTickEvents.END_CLIENT_TICK.register(client -> {
+            CharaUiMeta.tick(client);
             CharaEffects.tick();
             if (client.player != null && client.screen == null && client.options.keyUse.isDown()
                     && client.hitResult instanceof EntityHitResult hit && hit.getEntity() instanceof SaveStarEntity star

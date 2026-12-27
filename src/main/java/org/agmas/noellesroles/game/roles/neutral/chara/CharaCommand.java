@@ -35,7 +35,7 @@ public final class CharaCommand {
                         .executes(ctx -> change(ctx.getSource(), EntityArgument.getPlayer(ctx, "player"),
                                 IntegerArgumentType.getInteger(ctx, "lv"))))));
         var preview = literal("preview").requires(s -> s.hasPermission(2));
-        for (Scene scene : new Scene[]{Scene.CONTRACT, Scene.SLASH, Scene.REFUSE, Scene.PACIFIST_SOULLESS}) {
+        for (Scene scene : new Scene[]{Scene.CRASH, Scene.CONTRACT, Scene.SLASH, Scene.REFUSE, Scene.PACIFIST_SOULLESS}) {
             preview.then(literal(scene.name().toLowerCase(java.util.Locale.ROOT)).executes(ctx -> {
                 ServerPlayer p = ctx.getSource().getPlayerOrException();
                 CharaPackets.play(p, scene);

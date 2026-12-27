@@ -16,8 +16,6 @@ final class CharaCombatOverlay {
 
     static void start(Scene next) {
         if (scene == Scene.ERASE && next != null && Util.getMillis() - started < 5000) return;
-        if (scene == Scene.ERASE) net.minecraft.client.Minecraft.getInstance().updateTitle();
-        if (next == Scene.ERASE) net.minecraft.client.Minecraft.getInstance().getWindow().setTitle("=)  ERASE");
         scene = next;
         started = Util.getMillis();
     }
@@ -30,6 +28,13 @@ final class CharaCombatOverlay {
             return;
         }
         int w = g.guiWidth(), h = g.guiHeight(), x = w / 2, y = h / 2;
+        if (!CharaClientConfig.full()) {
+            if (scene == Scene.MISS || scene == Scene.LOAD || scene == Scene.ERASE)
+                g.drawCenteredString(font, scene.name(), x, y + 34, 0xFFFF2233);
+            else if (scene == Scene.FALL || scene == Scene.REFUSE || scene == Scene.PEACE)
+                g.drawCenteredString(font, CharaClientArchive.text(scene.name().toLowerCase(java.util.Locale.ROOT)), x, y + 34, 0xFFFF4455);
+            return;
+        }
         if (scene == Scene.ERASE || scene == Scene.LOAD || scene == Scene.MISS) {
             meta(g, font, t, w, h);
             return;

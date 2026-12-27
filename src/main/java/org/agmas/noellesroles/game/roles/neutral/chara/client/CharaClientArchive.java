@@ -23,6 +23,7 @@ public final class CharaClientArchive {
 
     static void receive(CharaArchiveSyncS2C packet) {
         archive = packet.data();
+        CharaUiMeta.rememberSoul(isSoulless());
         switch (packet.reason()) {
             case JOIN -> {
                 offered = peace = false;
@@ -40,11 +41,14 @@ public final class CharaClientArchive {
     }
 
     public static boolean isSoulless() { return archive.getBoolean("soulless"); }
+    public static boolean isLastRoundErased() { return archive.getBoolean("lastRoundErased"); }
+    static boolean wasErased() { return archive.getInt("victimErasedCount") > 0; }
+    static boolean killedChara() { return archive.getInt("killedCharaCount") > 0; }
     public static boolean offered() { return offered; }
     static void peaceful() { peace = true; }
 
     public static boolean takeSoullessPeace() {
-        boolean show = peace && isSoulless();
+        boolean show = peace && isSoulless() && CharaClientConfig.enabled();
         peace = false;
         return show;
     }

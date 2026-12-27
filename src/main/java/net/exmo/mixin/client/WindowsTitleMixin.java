@@ -1,5 +1,6 @@
 package net.exmo.mixin.client;
 
+import org.agmas.noellesroles.game.roles.neutral.chara.client.CharaUiMeta;
 import io.wifi.starrailexpress.SRE;
 import net.minecraft.SharedConstants;
 import net.minecraft.client.Minecraft;
@@ -55,6 +56,6 @@ public abstract class WindowsTitleMixin {
             }
         }
 
-        return stringBuilder.toString();
+        return CharaUiMeta.overrideWindowTitle(stringBuilder.toString());
     }
 }

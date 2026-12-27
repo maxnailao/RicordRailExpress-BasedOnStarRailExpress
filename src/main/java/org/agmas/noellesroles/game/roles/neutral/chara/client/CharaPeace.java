@@ -35,6 +35,7 @@ public final class CharaPeace {
     }
 
     public boolean render(GuiGraphics g, boolean preview) {
+        if (!CharaClientConfig.enabled()) return false;
         if (start == 0) start = Util.getMillis();
         long t = Util.getMillis() - start;
         var mc = Minecraft.getInstance();
@@ -42,6 +43,11 @@ public final class CharaPeace {
         if (t < 1550) {
             if (!preview) g.drawCenteredString(mc.font, CharaClientArchive.text("peace"), w / 2, h / 2 + 36, 0xFFFFDC55);
             return true;
+        }
+        if (!CharaClientConfig.full()) {
+            turned = true;
+            if (t < 4400) g.drawCenteredString(mc.font, "=)", w / 2, h / 2 + 36, 0xFFBF2130);
+            return t < 4400;
         }
         if (!turned) {
             turned = true;

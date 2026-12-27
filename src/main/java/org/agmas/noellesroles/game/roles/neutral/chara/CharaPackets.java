@@ -20,7 +20,7 @@ public final class CharaPackets {
         @Override public Type<State> type() { return ID; }
     }
 
-    public enum Scene { FALL, SLASH, REFUSE, PEACE, CUT, LOAD, MISS, ERASE, END_JUDGE, CLEAR, CONTRACT, PACIFIST_SOULLESS }
+    public enum Scene { FALL, SLASH, REFUSE, PEACE, CUT, LOAD, MISS, ERASE, END_JUDGE, CLEAR, CONTRACT, PACIFIST_SOULLESS, CRASH }
 
     public record Effect(Scene scene) implements CustomPacketPayload {
         public static final Type<Effect> ID = new Type<>(Noellesroles.id("chara_effect"));

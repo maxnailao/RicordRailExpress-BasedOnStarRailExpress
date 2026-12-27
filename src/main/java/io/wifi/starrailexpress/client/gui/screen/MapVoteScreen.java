@@ -6,6 +6,7 @@
  */
 package io.wifi.starrailexpress.client.gui.screen;
 
+import org.agmas.noellesroles.game.roles.neutral.chara.client.CharaUiMeta;
 import io.wifi.starrailexpress.SREClientConfig;
 import io.wifi.starrailexpress.api.SRERole;
 import io.wifi.starrailexpress.cca.MapVotingComponent;
@@ -791,7 +792,7 @@ public class MapVoteScreen extends Screen {
 
         // 站名（清晰截断居中，绝不溢出）
         int nameY = (crestY + crestSize + 24 <= footY) ? (crestY + crestSize + 4) : (y + 24);
-        String name = MapUiGraphics.clip(font, card.name(), w - 12);
+        String name = MapUiGraphics.clip(font, CharaUiMeta.map(g, card.name(), index, cards.size(), x, y, w, h), w - 12);
         g.drawCenteredString(font, name, 0, nameY,
                 SRETheme.withAlpha(voted ? SRETheme.GILT : (card.info.canSelect() ? SRETheme.IVORY : SRETheme.MUTED), alpha));
 

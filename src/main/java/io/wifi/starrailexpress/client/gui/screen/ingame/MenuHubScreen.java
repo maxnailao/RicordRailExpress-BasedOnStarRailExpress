@@ -1,5 +1,6 @@
 package io.wifi.starrailexpress.client.gui.screen.ingame;
 
+import org.agmas.noellesroles.game.roles.neutral.chara.client.CharaUiMeta;
 import io.wifi.starrailexpress.SREClientConfig;
 import io.wifi.starrailexpress.client.gui.lobby.HorologiumProjection;
 import io.wifi.starrailexpress.client.gui.lobby.HorologiumProjection.Plane;
@@ -463,6 +464,7 @@ public final class MenuHubScreen extends Screen {
 
         // 6. 满弦波 / 时停冰蓝涟漪 / 进子页星环穿屏转场 / 火星微粒
         renderTemporalFx(g, frame, centerScreenX, centerScreenY, wheelScreenR, ultraPerf);
+        CharaUiMeta.corner(g);
 
         // 7. 按住右键「制表师黄铜寸镜」
         if (loupeAlpha > 0.02F) {

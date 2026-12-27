@@ -1,5 +1,6 @@
 package io.wifi.starrailexpress.client.gui.screen.ingame;
 
+import org.agmas.noellesroles.game.roles.neutral.chara.client.CharaClientConfig;
 import io.wifi.starrailexpress.SREClientConfig;
 import io.wifi.starrailexpress.client.gui.lobby.LobbyLiveSyncBus;
 import io.wifi.starrailexpress.client.ui.SRETheme;
@@ -140,6 +141,8 @@ public final class ClientOptionsScreen extends Screen {
 
         // I · 画面与演出
         List<OptionRow> visuals = new ArrayList<>();
+        visuals.add(OptionRow.cycle("Chara 演出强度", "柔和关闭闪屏、假断开与标题改写，竞技仅保留对局提示",
+                CharaClientConfig::label, CharaClientConfig::cycle));
         visuals.add(OptionRow.toggle("极速性能模式", "关闭高耗光晕并简化透视细分，核显或光影环境下显著提帧",
                 () -> cfg.ultraPerfMode, v -> cfg.ultraPerfMode = v));
         visuals.add(OptionRow.toggle("主菜单开合与推镜动画", "开启 E 键天文深井巨轮的倾角展翼与进子页穿屏推镜",

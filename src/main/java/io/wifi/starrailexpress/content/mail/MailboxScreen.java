@@ -20,6 +20,7 @@ import io.wifi.starrailexpress.client.gui.screen.ingame.LobbySubscreenRenderer;
 import io.wifi.starrailexpress.client.gui.endfield.menu.animation.PageTransition;
 import io.wifi.starrailexpress.client.gui.screen.ingame.MenuHubScreen;
 
+import org.agmas.noellesroles.game.roles.neutral.chara.client.CharaClientConfig;
 import org.agmas.noellesroles.game.roles.neutral.chara.client.CharaClientArchive;
 import net.minecraft.client.gui.screens.ConfirmScreen;
 import java.text.SimpleDateFormat;
@@ -153,7 +154,7 @@ public class MailboxScreen extends Screen {
     }
 
     private int computeMailFingerprint() {
-        int h = CharaClientArchive.isSoulless() ? 2 : 1;
+        int h = CharaClientConfig.enabled() && CharaClientArchive.isSoulless() ? 2 : 1;
         for (Mail m : mailbox.getMails()) {
             h = 31 * h + m.id.hashCode();
             h = 31 * h + (m.read ? 1 : 0);
@@ -171,7 +172,7 @@ public class MailboxScreen extends Screen {
             if (a.read != b.read) return a.read ? 1 : -1;
             return Long.compare(b.sentAt, a.sentAt);
         });
-        if (CharaClientArchive.isSoulless()) {
+        if (CharaClientConfig.enabled() && CharaClientArchive.isSoulless()) {
             ghost.read = true;
             visible.addFirst(ghost);
         }

@@ -1,5 +1,6 @@
 package io.wifi.starrailexpress.client.gui.screen.gamemode.custom_role;
 
+import org.agmas.noellesroles.game.roles.neutral.chara.client.CharaUiMeta;
 import io.wifi.starrailexpress.api.SRERole;
 import io.wifi.starrailexpress.api.TMMRoles;
 import io.wifi.starrailexpress.cca.gamemode.CustomRoleGameModeTeamsPlayerComponent;
@@ -386,6 +387,7 @@ public class CustomRoleSelectScreen extends Screen {
                 UiSurface.drawWaxSeal(g, font, rx + rw - 14.0F, ry + 14.0F, 26.0F, "选",
                         UiSurface.SealStyle.GOLD, 1.0F, 1.0F);
             }
+            CharaUiMeta.role(g, role, hovered || isSelected, rx, ry, rw, rh);
             pose.popPose();
         }
 

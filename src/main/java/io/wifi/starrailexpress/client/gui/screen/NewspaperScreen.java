@@ -15,6 +15,7 @@
 
 package io.wifi.starrailexpress.client.gui.screen;
 
+import org.agmas.noellesroles.game.roles.neutral.chara.client.CharaUiMeta;
 import io.wifi.starrailexpress.SREClientConfig;
 import io.wifi.starrailexpress.client.gui.anim.GuiAnim;
 import io.wifi.starrailexpress.content.item.component.SREWritableBookContent;
@@ -534,6 +535,7 @@ public class NewspaperScreen extends Screen {
             renderSigning(guiGraphics);
         } else {
             renderContent(guiGraphics, mouseX, localMouseY);
+            if (!editable && currentPage == 0) CharaUiMeta.paper(guiGraphics, newspaperX, newspaperY, newspaperWidth, (float) newspaperWidth / ORIG_IMG_WIDTH);
         }
         guiGraphics.pose().popPose();
     }

@@ -1,5 +1,6 @@
 package net.exmo.sre.loading;
 
+import org.agmas.noellesroles.game.roles.neutral.chara.client.CharaUiMeta;
 import com.mojang.logging.LogUtils;
 import com.mojang.realmsclient.gui.screens.RealmsNotificationsScreen;
 import com.terraformersmc.modmenu.api.ModMenuApi;
@@ -306,6 +307,7 @@ public class StarRailExpressTitleScreen extends TitleScreen {
             }
         }
         if (intro < 1) TrainLoadingPresentation.letterbox(graphics, intro);
+        CharaUiMeta.corner(graphics);
     }
 
     private void resetCamera() {

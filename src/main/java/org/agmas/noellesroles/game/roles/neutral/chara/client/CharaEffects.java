@@ -22,6 +22,8 @@ public final class CharaEffects {
     private static boolean active, blue;
     private static Vec3 echo;
 
+    static boolean watched() { return cut > 0 || markTicks > 0 || active; }
+
     static void tick() {
         if (markTicks > 0) markTicks--;
         if (cut > 0) cut--;
@@ -47,17 +49,19 @@ public final class CharaEffects {
             pulse = 0;
             echo = null;
             if (scene == Scene.CLEAR) {
+                CharaUiMeta.reset();
                 markTicks = cut = 0;
                 CharaCombatOverlay.start(null);
             }
             return;
         }
+        if (scene == Scene.ERASE) CharaUiMeta.erase();
         if (scene == Scene.CUT) cut = 120;
         CharaCombatOverlay.start(scene);
     }
 
     static void render(GuiGraphics g) {
-        if (markTicks > 0) {
+        if (markTicks > 0 && CharaClientConfig.enabled()) {
             int alpha = Math.min(255, markTicks * 14);
             g.drawCenteredString(Minecraft.getInstance().font, rival, g.guiWidth() / 2, g.guiHeight() / 2 - 46,
                     alpha << 24 | 0xFF1831);
@@ -110,7 +114,7 @@ public final class CharaEffects {
     }
 
     public static float shake() {
-        if (io.wifi.starrailexpress.SREClientConfig.instance().disableScreenShake) return 0;
+        if (!CharaClientConfig.full() || io.wifi.starrailexpress.SREClientConfig.instance().disableScreenShake) return 0;
         return CharaCombatOverlay.shake();
     }
 

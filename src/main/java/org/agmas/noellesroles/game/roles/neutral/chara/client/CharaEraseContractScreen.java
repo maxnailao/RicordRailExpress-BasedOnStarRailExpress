@@ -96,7 +96,8 @@ public final class CharaEraseContractScreen extends Screen {
         long elapsed = Util.getMillis() - since;
         g.fill(0, 0, width, height, 0xFF000000);
         if (act == Act.SIGNED) {
-            CharaPeace.smile(g);
+            if (CharaClientConfig.full()) CharaPeace.smile(g);
+            else g.drawCenteredString(font, "=)", width / 2, height / 2, 0xFFCA1532);
             if (elapsed > 1050) onClose();
             return;
         }
@@ -119,7 +120,7 @@ public final class CharaEraseContractScreen extends Screen {
                     sound(ERASE_SLASH);
                     typed++;
                 }
-                if (flash < 470) CharaEffects.slash(g, flash / 470f);
+                if (CharaClientConfig.full() && flash < 470) CharaEffects.slash(g, flash / 470f);
                 else enter(Act.TRADE);
             }
         }

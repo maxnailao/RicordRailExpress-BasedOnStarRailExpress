@@ -41,6 +41,21 @@ public final class CharaMeta {
     private final Deque<Map<UUID, TimeRewindSnapshot>> history = new ArrayDeque<>();
     private ServerPlayer owner, restoring;
     private TimeRewindOptions sampleOptions;
+    private int publicTier;
+
+    private void sendAtmosphere(ServerPlayer player) {
+        var tag = new CompoundTag();
+        tag.putInt("charaTier", publicTier);
+        tag.putBoolean("bellCut", bells > 0);
+        ServerPlayNetworking.send(player, new CharaPackets.State(tag));
+    }
+
+    private void updateAtmosphere(ServerLevel level, int tier) {
+        if (tier == publicTier) return;
+        publicTier = tier;
+        each(level, this::sendAtmosphere);
+    }
+
     private int bells, pulse, duration, eraseEnd;
     private boolean armed, used, running, previouslyFrozen;
     private long narration, sampleAt;
@@ -51,6 +66,10 @@ public final class CharaMeta {
     }
 
     static void register() {
+        ServerPlayConnectionEvents.JOIN.register((handler, sender, server) -> {
+            var round = ROUNDS.get(handler.player.serverLevel());
+            if (round != null) round.sendAtmosphere(handler.player);
+        });
         OnGameStarted.EVENT.register(CharaMeta::reset);
         AllowPlayerDeathWithKiller.EVENT.register((victim, killer, reason) ->
                 GameUtils.isForcedDeathInProgress(victim) || !dodge(victim, killer));
@@ -130,6 +149,7 @@ public final class CharaMeta {
         var level = p.serverLevel();
         var round = ROUNDS.computeIfAbsent(level, ignored -> new CharaMeta());
         round.owner = p;
+        round.updateAtmosphere(level, d.level >= 13 ? 13 : 7);
         if (previous < 7 && !p.getInventory().hasAnyMatching(s -> s.is(CharaItems.CUT)))
             give(p, new ItemStack(CharaItems.CUT));
         if (previous < 13 && d.level >= 13 && !round.used && !p.getInventory().hasAnyMatching(s -> s.is(CharaItems.TEAR)))
@@ -208,6 +228,7 @@ public final class CharaMeta {
         if (round == null || !round.armed) return false;
         round.armed = false;
         round.bells++;
+        each(level, round::sendAtmosphere);
         each(level, p -> {
             tell(p, "nobody");
             sound(p, CharaSounds.CUT_BUTTON);
@@ -457,7 +478,10 @@ public final class CharaMeta {
 
     private static void reset(ServerLevel level) {
         var round = ROUNDS.remove(level);
-        if (round != null) round.stop(level);
+        if (round != null) {
+            round.bells = 0;
+            round.stop(level);
+        }
     }
 
     private void stop(ServerLevel level) {
@@ -472,6 +496,10 @@ public final class CharaMeta {
         cuts.clear();
         judges.clear();
         history.clear();
-        each(level, p -> CharaPackets.play(p, CharaPackets.Scene.CLEAR));
+        publicTier = 0;
+        each(level, p -> {
+            CharaPackets.play(p, CharaPackets.Scene.CLEAR);
+            sendAtmosphere(p);
+        });
     }
 }

@@ -4,6 +4,10 @@ import io.wifi.starrailexpress.cca.SREArmorPlayerComponent;
 import io.wifi.starrailexpress.cca.SREPlayerMoodComponent;
 import io.wifi.starrailexpress.game.GameConstants;
 import io.wifi.starrailexpress.game.GameUtils;
+import net.minecraft.ChatFormatting;
+import net.minecraft.core.component.DataComponents;
+import net.minecraft.network.chat.Component;
+import net.minecraft.world.item.component.CustomData;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.InteractionResultHolder;
@@ -72,7 +76,19 @@ public final class CharaItems {
         }
     }
 
+    public static boolean awakened(ItemStack stack) {
+        return stack.getOrDefault(DataComponents.CUSTOM_DATA, CustomData.EMPTY).copyTag().getBoolean("chara_awakened");
+    }
+
     private static final class Knife extends Item {
+        @Override public String getDescriptionId(ItemStack stack) {
+            return getDescriptionId() + (awakened(stack) ? ".real" : ".worn");
+        }
+
+        @Override public Component getName(ItemStack stack) {
+            return Component.translatable(getDescriptionId(stack)).withStyle(awakened(stack) ? ChatFormatting.RED : ChatFormatting.GRAY);
+        }
+
         Knife() { super(new Properties().stacksTo(1)); }
 
         @Override public int getUseDuration(ItemStack stack, LivingEntity user) { return 72000; }

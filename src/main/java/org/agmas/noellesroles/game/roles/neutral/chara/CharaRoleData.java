@@ -11,6 +11,7 @@ import java.util.Set;
 import java.util.UUID;
 import net.fabricmc.fabric.api.networking.v1.ServerPlayNetworking;
 import net.minecraft.ChatFormatting;
+import net.minecraft.world.item.component.CustomData;
 import net.minecraft.core.HolderLookup;
 import net.minecraft.core.component.DataComponents;
 import net.minecraft.core.particles.DustParticleOptions;
@@ -67,8 +68,7 @@ public final class CharaRoleData extends SimpleRoleData {
     }
 
     private static void awaken(ItemStack stack) {
-        stack.set(DataComponents.CUSTOM_NAME,
-                Component.translatable("item.noellesroles.chara_knife.real").withStyle(ChatFormatting.RED));
+        CustomData.update(DataComponents.CUSTOM_DATA, stack, tag -> tag.putBoolean("chara_awakened", true));
     }
 
     void fall(ServerPlayer p) {

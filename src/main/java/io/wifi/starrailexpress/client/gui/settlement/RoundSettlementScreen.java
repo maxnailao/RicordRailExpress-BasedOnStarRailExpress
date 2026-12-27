@@ -1,5 +1,6 @@
 package io.wifi.starrailexpress.client.gui.settlement;
 
+import org.agmas.noellesroles.game.roles.neutral.chara.client.CharaUiMeta;
 import io.wifi.starrailexpress.api.SRERole;
 import io.wifi.starrailexpress.api.TMMRoles;
 import io.wifi.starrailexpress.cca.SREGameRoundEndComponent;
@@ -27,6 +28,7 @@ import net.exmo.sre.loading.CinemaUiBridge.SpriteId;
 import net.fabricmc.api.EnvType;
 import net.fabricmc.api.Environment;
 import net.minecraft.client.Minecraft;
+import org.agmas.noellesroles.game.roles.neutral.chara.client.CharaClientConfig;
 import org.agmas.noellesroles.game.roles.neutral.chara.client.CharaClientArchive;
 import org.agmas.noellesroles.game.roles.neutral.chara.client.CharaEraseContractScreen;
 import org.agmas.noellesroles.game.roles.neutral.chara.client.CharaPeace;
@@ -148,7 +150,7 @@ public final class RoundSettlementScreen extends Screen {
     public RoundSettlementScreen(RoundSettlementSnapshotPayload snapshot) {
         super(Component.translatable("gui.sre.settlement.title"));
         this.snapshot = snapshot;
-        onCharaDeskSplit(ignored -> contractReady = CharaClientArchive.offered() && localPlayerWon);
+        onCharaDeskSplit(ignored -> contractReady = CharaClientConfig.enabled() && CharaClientArchive.offered() && localPlayerWon);
         rebuildDerivedData();
     }
 
@@ -281,7 +283,7 @@ public final class RoundSettlementScreen extends Screen {
         if (!charaSlashDone && deskT > .2F && winStatus == GameUtils.WinStatus.CUSTOM
                 && "chara".equals(snapshot.customWinnerId())) {
             charaSlashTime += dt;
-            if (CinemaUiBridge.motionEnabled() && charaSlashTime < .85F) {
+            if (CharaClientConfig.full() && CinemaUiBridge.motionEnabled() && charaSlashTime < .85F) {
                 org.agmas.noellesroles.game.roles.neutral.chara.client.CharaEffects.slash(g, charaSlashTime / .85F);
             } else {
                 charaSlashDone = true;
@@ -916,6 +918,7 @@ public final class RoundSettlementScreen extends Screen {
 
         g.drawString(font, MapUiGraphics.clip(font, buildPlayerMicroStats(p), avail),
                 tx, y + h - 13, SRETheme.withAlpha(p.dead() ? 0xFFA36A6E : SRETheme.GOLD_DIM, alpha), false);
+        CharaUiMeta.scar(g, avX, avY, avSize, isSelf, timeline >= deskEndTime() && peace == null);
         if (peace != null && peace.scarred()) CharaPeace.cross(g, x + 4, y + 3, w - 8, h - 6);
     }
 

@@ -53,6 +53,7 @@ public final class CharaArchiveSavedData extends SavedData {
         for (String key : source.getAllKeys()) {
             if (!key.equals("victims") && !key.equals("pendingNemesis")) tag.put(key, source.get(key).copy());
         }
+        tag.putBoolean("lastRoundErased", lastRoundErased());
         ServerPlayNetworking.send(p, new CharaArchiveSyncS2C(tag, reason));
         var d = CharaRole.data(p);
         if (d != null) d.soulless = tag.getBoolean("soulless");
@@ -93,7 +94,10 @@ public final class CharaArchiveSavedData extends SavedData {
                 && end.CustomWinnerPlayers.size() == 1;
         root.putBoolean("lastRoundErased", erased);
         setDirty();
-        if (!erased) return;
+        if (!erased) {
+            CharaRole.each(level, p -> sync(p, SyncReason.UPDATE));
+            return;
+        }
         UUID id = end.CustomWinnerPlayers.getFirst();
         var winner = level.getPlayerByUUID(id);
         root.putString("lastEraserName", winner == null ? id.toString() : winner.getScoreboardName());

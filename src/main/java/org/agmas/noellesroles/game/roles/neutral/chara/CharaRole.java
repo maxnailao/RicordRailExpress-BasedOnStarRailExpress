@@ -42,6 +42,11 @@ public final class CharaRole extends CustomWinnerRole {
                 ? RoleData.getNullable(CharaRoleData.class, p) : null;
     }
 
+    public static boolean fallen(Player player) {
+        var d = data(player);
+        return d != null && d.level >= 2;
+    }
+
     public static boolean human(Player target) {
         var d = data(target);
         return d != null && d.level == 1;
