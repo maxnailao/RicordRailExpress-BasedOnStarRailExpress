@@ -80,11 +80,15 @@ public final class DualityCombat {
                 silenced(p) || disarmed(p) ? net.minecraft.world.InteractionResult.FAIL : net.minecraft.world.InteractionResult.PASS);
         ServerLivingEntityEvents.ALLOW_DAMAGE.register((entity, source, amount) ->
                 !(source.getDirectEntity() instanceof ServerPlayer attacker) || !disarmed(attacker));
-        net.fabricmc.fabric.api.event.player.UseItemCallback.EVENT.register((p, level, hand) ->
-                silenced(p) || (RoleUtils.getPlayerRole(p) == Knight.SOUL.role()
-                        && CorruptionTracker.isRealGun(p.getItemInHand(hand)))
-                        ? net.minecraft.world.InteractionResultHolder.fail(p.getItemInHand(hand))
-                        : net.minecraft.world.InteractionResultHolder.pass(p.getItemInHand(hand)));
+        net.fabricmc.fabric.api.event.player.UseItemCallback.EVENT.register((p, level, hand) -> {
+            var stack = p.getItemInHand(hand);
+            boolean blocked = silenced(p)
+                    || (disarmed(p) && (CorruptionTracker.isRealGun(stack)
+                            || stack.is(io.wifi.starrailexpress.index.TMMItems.GRENADE)))
+                    || (RoleUtils.getPlayerRole(p) == Knight.SOUL.role() && CorruptionTracker.isRealGun(stack));
+            return blocked ? net.minecraft.world.InteractionResultHolder.fail(stack)
+                    : net.minecraft.world.InteractionResultHolder.pass(stack);
+        });
         OnShieldBroken.EVENT.register((victim, killer) -> interrupt(victim));
         ServerLivingEntityEvents.AFTER_DAMAGE.register((entity, source, amount, taken, blocked) -> {
             if (entity instanceof ServerPlayer player && !blocked && taken > 0) interrupt(player);
@@ -273,10 +277,25 @@ public final class DualityCombat {
             player.drop(inventory.removeItemNoUpdate(inventory.selected), false, false);
             inventory.setItem(inventory.selected, stack);
         }
-        if (knight == Knight.JUDGEMENT && !io.wifi.starrailexpress.util.SREItemUtils.hasItem(player,
-                io.wifi.starrailexpress.index.TMMItems.CROWBAR)) {
-            var crowbar = new ItemStack(io.wifi.starrailexpress.index.TMMItems.CROWBAR);
-            if (!inventory.add(crowbar) && !crowbar.isEmpty()) player.drop(crowbar, false, false);
+        if (knight == Knight.JUDGEMENT) {
+            if (!io.wifi.starrailexpress.util.SREItemUtils.hasItem(player,
+                    io.wifi.starrailexpress.index.TMMItems.CROWBAR)) {
+                var crowbar = new ItemStack(io.wifi.starrailexpress.index.TMMItems.CROWBAR);
+                if (!inventory.add(crowbar) && !crowbar.isEmpty()) player.drop(crowbar, false, false);
+            }
+            if (!io.wifi.starrailexpress.util.SREItemUtils.hasItem(player,
+                    org.agmas.noellesroles.init.ModItems.PATROLLER_REVOLVER)) {
+                var patroller = new ItemStack(org.agmas.noellesroles.init.ModItems.PATROLLER_REVOLVER);
+                if (!inventory.add(patroller) && !patroller.isEmpty()) player.drop(patroller, false, false);
+            }
+            if (!io.wifi.starrailexpress.util.SREItemUtils.hasItem(player,
+                    io.wifi.starrailexpress.index.TMMItems.GRENADE)) {
+                var grenade = new ItemStack(io.wifi.starrailexpress.index.TMMItems.GRENADE);
+                if (!inventory.add(grenade) && !grenade.isEmpty()) player.drop(grenade, false, false);
+            }
+            player.inventoryMenu.slotsChanged(inventory);
+            player.containerMenu.broadcastChanges();
+            player.inventoryMenu.broadcastChanges();
         }
     }
 
@@ -441,7 +460,7 @@ public final class DualityCombat {
         return true;
     }
 
-    private static boolean disarmed(Player player) {
+    public static boolean disarmed(Player player) {
         if (!(player instanceof ServerPlayer judge) || !SeventhSealManager.isBuffering(judge.serverLevel())) return false;
         var current = currentRound(judge.serverLevel());
         return current != null && current.progress(judge).dual.judgeBufferDisarmed
