@@ -40,9 +40,9 @@ final class ApocalypseRifts {
     }
 
     private record AerialTear(Vec3 center, Vec3 axis, Vec3 side, double span, long start,
-                              int knight, boolean preview, Stitch stitch) {}
+                              int knight, boolean preview, Stitch stitch, AABB bounds) {}
 
-    private record Piece(Vec3 start, Vec3 end, float progress, float widthSeed, Stitch stitch) {}
+    private record Piece(Vec3 start, Vec3 end, float progress, float widthSeed, Stitch stitch, Vec3 side) {}
     private record Rift(List<Piece> pieces, long start, int duration, int knight, boolean ambient, boolean preview,
                         AABB bounds) {
         float opening(float age, Piece piece) {
@@ -105,10 +105,11 @@ final class ApocalypseRifts {
             nextAmbient = nextTear = 0;
             return;
         }
-        long ambientCount = rifts.stream().filter(Rift::ambient).count();
-        while (ambientCount > groundLimit) {
-            rifts.remove(rifts.stream().filter(Rift::ambient).findFirst().orElseThrow());
-            ambientCount--;
+        int ambientCount = 0;
+        for (int i = rifts.size() - 1; i >= 0; --i) {
+            if (!rifts.get(i).ambient) continue;
+            if (ambientCount >= groundLimit) rifts.remove(i);
+            else ambientCount++;
         }
         while (tears.size() > airLimit) tears.removeFirst();
         if (ambient && time >= nextTear && tears.size() < airLimit) {
@@ -184,7 +185,7 @@ final class ApocalypseRifts {
             if (!clear || level.clip(new ClipContext(eye, center, ClipContext.Block.COLLIDER,
                     ClipContext.Fluid.NONE, player)).getType() != HitResult.Type.MISS) continue;
             tears.add(new AerialTear(center, axis, side, span, time, 4 + airSerial++ % 2,
-                    DualityHud.previewing(), new Stitch()));
+                    DualityHud.previewing(), new Stitch(), new AABB(center, center).inflate(span * .5 + 2)));
             return true;
         }
         return false;
@@ -342,7 +343,11 @@ final class ApocalypseRifts {
             Vec3 next = ground(level, new Vec3(point.x, previous.y, point.z));
             if (next == null) return null;
             if (Math.abs(next.y - previous.y) < .055) {
-                pieces.add(new Piece(previous, next, progress + (float) i / samples * .09f, widthScale, new Stitch()));
+                Vec3 delta = next.subtract(previous);
+                if (delta.horizontalDistanceSqr() >= 1e-6) {
+                    Vec3 side = new Vec3(delta.z, 0, -delta.x).normalize();
+                    pieces.add(new Piece(previous, next, progress + (float) i / samples * .09f, widthScale, new Stitch(), side));
+                }
             }
             previous = next;
         }
@@ -384,20 +389,23 @@ final class ApocalypseRifts {
     private static Vec3 join(Rift rift, int index, Vec3 normal, double width, float age) {
         Piece current = rift.pieces.get(index), next = rift.pieces.get(index + 1);
         if (current.end.distanceToSqr(next.start) > 1e-8) return null;
-        Vec3 delta = next.end.subtract(next.start);
-        Vec3 bisector = normal.add(new Vec3(delta.z, 0, -delta.x).normalize()).normalize();
+        Vec3 bisector = normal.add(next.side).normalize();
         double shared = (width + halfWidth(next, index + 1, rift.opening(age, next))) * .5;
         return bisector.scale(shared / Math.max(1 / 1.6, bisector.dot(normal)));
     }
 
     static void render(ApocalypseWorldRenderer.Mesh mesh, Vec3 camera, Frustum frustum, long tick, float partial, boolean light) {
-        if (!visible()) return;
+        if (!hasRifts() || !visible()) return;
+        boolean fast = net.exmo.sre.loading.CinemaUiBridge.fast();
+        int fps = Minecraft.getInstance().getFps();
+        int detailRange = fast ? 0 : fps > 0 && fps < 45 ? 10 : 18;
         int horn = DualityHud.number();
         boolean tide = DualityHud.tidePulse();
         Vec3 view = Vec3.directionFromRotation(Minecraft.getInstance().gameRenderer.getMainCamera().getXRot(),
                 Minecraft.getInstance().gameRenderer.getMainCamera().getYRot());
         for (AerialTear tear : tears)
-            if (tear.preview == DualityHud.previewing()) renderTear(mesh, tear, camera, view, tick - tear.start + partial, light);
+            if (tear.preview == DualityHud.previewing() && (frustum == null || frustum.isVisible(tear.bounds)))
+                renderTear(mesh, tear, camera, view, tick - tear.start + partial, light);
         for (Rift rift : rifts) {
             if (rift.preview != DualityHud.previewing() || frustum != null && !frustum.isVisible(rift.bounds)) continue;
             float age = tick - rift.start + partial;
@@ -415,10 +423,8 @@ final class ApocalypseRifts {
                 Vec3 a = piece.start.subtract(camera), b = piece.end.subtract(camera);
                 double distanceSqr = a.lengthSqr();
                 if (distanceSqr > 48 * 48) continue;
-                boolean detailed = distanceSqr < 18 * 18;
-                Vec3 along = b.subtract(a);
-                if (along.horizontalDistanceSqr() < 1e-6) continue;
-                Vec3 side = new Vec3(along.z, 0, -along.x).normalize();
+                boolean detailed = distanceSqr < detailRange * detailRange;
+                Vec3 side = piece.side;
                 double width = halfWidth(piece, i, fade);
                 if (i + 1 < rift.pieces.size()) joint = join(rift, i, side, width, age);
                 Vec3 startEdge = previousEdge == null ? side.scale(width) : previousEdge;
@@ -570,7 +576,7 @@ final class ApocalypseRifts {
             last = spine;
             lastEdge = edge;
         }
-        if (!light || repair > 0) return;
+        if (!light || repair > 0 || net.exmo.sre.loading.CinemaUiBridge.fast()) return;
         for (int i = 0; i < 14; i++) {
             double f = (age * (horn == 1 ? .042 : .012) + i * .381) % 1;
             double s = (i % 2 == 0 ? 1 : -1) * (.14 + f * .58);

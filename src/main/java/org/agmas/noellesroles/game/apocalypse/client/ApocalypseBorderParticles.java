@@ -7,7 +7,8 @@ import com.mojang.blaze3d.vertex.BufferUploader;
 import com.mojang.blaze3d.vertex.DefaultVertexFormat;
 import com.mojang.blaze3d.vertex.Tesselator;
 import com.mojang.blaze3d.vertex.VertexFormat;
-import com.mojang.math.Axis;
+import net.exmo.sre.loading.CinemaLayer;
+import net.exmo.sre.loading.CinemaUiBridge;
 import net.minecraft.Util;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphics;
@@ -58,6 +59,8 @@ final class ApocalypseBorderParticles {
     private static final ResourceLocation[] GOLD_GLINT = { single("glint") };
     private static final ResourceLocation[] GOLD_SPARK = seq("spark", 8);
 
+    private static final java.util.Map<ResourceLocation, CinemaLayer> NORMAL = new java.util.HashMap<>();
+    private static final java.util.Map<ResourceLocation, CinemaLayer> ADDITIVE = new java.util.HashMap<>();
     private static final List<BorderParticle> PARTICLES = new ArrayList<>(160);
     private static final Random RNG = new Random();
     private static final Edge[] EDGES = Edge.values();
@@ -138,14 +141,22 @@ final class ApocalypseBorderParticles {
         float band = borderBand(width, height);
         int sealCount = Mth.clamp(Integer.bitCount(mask), 1, 4);
         int targetCount = TARGET_COUNTS[sealCount] + (sealCount == 4 ? FOUR_SEAL_GLINT_TARGET : 0);
-
+        int fps = client.getFps();
+        if (fps > 0 && fps < 45) targetCount = Math.round(targetCount * Math.max(.45F, fps / 45F));
+        boolean fast = CinemaUiBridge.fast();
+        if (fast) {
+            PARTICLES.clear();
+            pendingSurges = 0;
+        }
         if (!client.isPaused()) {
             rimPhase += dt * 0.14F;
             surgeStrength *= (float) Math.exp(-dt * 2.9F);
             if (surgeStrength < 0.01F) surgeStrength = 0F;
-            stepParticles(dt, width, height, band, mask, sealCount);
-            refillParticles(dt, width, height, band, mask, sealCount, targetCount);
-            emitSurges(width, height, band);
+            if (!fast) {
+                stepParticles(dt, width, height, band, mask, sealCount);
+                refillParticles(dt, width, height, band, mask, sealCount, targetCount);
+                emitSurges(width, height, band);
+            }
         }
 
         float globalAlpha = Mth.clamp(ambientOpacity / 0.72F, 0F, 1F);
@@ -156,13 +167,7 @@ final class ApocalypseBorderParticles {
         try {
             drawSilkRimGlow(graphics,width,height,band,mask,sealCount,globalAlpha);
             if (PARTICLES.isEmpty()) return;
-            RenderSystem.enableBlend();
-            RenderSystem.defaultBlendFunc();
             drawPass(graphics,width,height,band,globalAlpha,false,statusHudBottom,skillHudTop);
-            graphics.flush();
-            RenderSystem.blendFuncSeparate(
-                    GlStateManager.SourceFactor.SRC_ALPHA, GlStateManager.DestFactor.ONE,
-                    GlStateManager.SourceFactor.ONE, GlStateManager.DestFactor.ZERO);
             drawPass(graphics,width,height,band,globalAlpha,true,statusHudBottom,skillHudTop);
         } finally {
             graphics.flush();
@@ -428,7 +433,17 @@ final class ApocalypseBorderParticles {
             alpha *= fadeAroundHud(x, y, radius, width - 256F, skillHudTop, width - 6F, height - 20F);
         }
         if (alpha <= 0.015F) return;
-        drawSprite(graphics, graphics.pose(), texture, x, y, p.angle + p.angularSpeed * age, size, p.r, p.g, p.b, alpha);
+        var layer = p.additive ? ADDITIVE.computeIfAbsent(texture, id -> new CinemaLayer(id, true))
+                : NORMAL.computeIfAbsent(texture, CinemaLayer::new);
+        float angle = p.angle + p.angularSpeed * age;
+        float dx = Mth.cos(angle) * size * .5F, dy = Mth.sin(angle) * size * .5F;
+        int color = (Math.round(Mth.clamp(alpha, 0, 1) * 255) << 24) | p.rgb;
+        var m = graphics.pose().last().pose();
+        var buf = graphics.bufferSource().getBuffer(layer);
+        buf.addVertex(m, x - dx + dy, y - dy - dx, 0).setUv(0, 0).setColor(color);
+        buf.addVertex(m, x - dx - dy, y - dy + dx, 0).setUv(0, 1).setColor(color);
+        buf.addVertex(m, x + dx - dy, y + dy + dx, 0).setUv(1, 1).setColor(color);
+        buf.addVertex(m, x + dx + dy, y + dy - dx, 0).setUv(1, 0).setColor(color);
     }
 
     private static float fadeAroundHud(float x, float y, float radius,
@@ -437,20 +452,6 @@ final class ApocalypseBorderParticles {
         return smoothstep(radius, radius + 5F, distance);
     }
 
-    private static void drawSprite(GuiGraphics graphics, com.mojang.blaze3d.vertex.PoseStack pose,
-                                   ResourceLocation texture, float x, float y, float angle, float drawSize,
-                                   float r, float g, float b, float alpha) {
-        pose.pushPose();
-        pose.translate(x, y, 0F);
-        if (angle != 0F) {
-            pose.mulPose(Axis.ZP.rotation(angle));
-        }
-        float unitScale = drawSize / 16F;
-        pose.scale(unitScale, unitScale, 1F);
-        graphics.setColor(r, g, b, alpha);
-        graphics.blit(texture, -8, -8, 0F, 0F, 16, 16, 16, 16);
-        pose.popPose();
-    }
 
     private static BorderParticle spawnParticle(int knight, int width, int height, float band) {
         Edge edge = pickEdge(knight, width, height);
@@ -931,9 +932,7 @@ final class ApocalypseBorderParticles {
         float angularSpeed;
         float phase;
         float waveFreq;
-        float r = 1F;
-        float g = 1F;
-        float b = 1F;
+        int rgb = 0xFFFFFF;
         float baseAlpha = 0.8F;
         boolean additive;
         boolean hasTrail;
@@ -969,9 +968,7 @@ final class ApocalypseBorderParticles {
         }
 
         void setColor(int rgb) {
-            r = ((rgb >> 16) & 255) / 255F;
-            g = ((rgb >> 8) & 255) / 255F;
-            b = (rgb & 255) / 255F;
+            this.rgb = rgb & 0xFFFFFF;
         }
 
         ResourceLocation frameTexture(float life) {

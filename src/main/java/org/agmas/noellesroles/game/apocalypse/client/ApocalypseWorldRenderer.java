@@ -196,6 +196,7 @@ public final class ApocalypseWorldRenderer {
         if (!decals.isEmpty()) {
             Mesh dark = new Mesh(matrices.last(),BUFFER.getBuffer(DARK_SOLID));
             for (var d : decals) {
+                if (d.at.distanceToSqr(camera) > 96 * 96) continue;
                 Vec3 center = d.at.subtract(camera);
                 Vec3 u = d.normal.cross(Math.abs(d.normal.y)>.9 ? new Vec3(1,0,0) : UP);
                 Vec3 v = d.normal.cross(u);
@@ -1886,23 +1887,21 @@ public final class ApocalypseWorldRenderer {
         }
 
         void ring(Vec3 center, double radius, double width, double y, float angle, int sides, int color, float alpha) {
-            double innerRadius = Math.max(0, radius - width);
-            for (int i = 0; i < sides; i++) {
-                float a = angle + i * Mth.TWO_PI / sides;
-                float b = angle + (i + 1) * Mth.TWO_PI / sides;
-                quad(center.add(polar(innerRadius, y, a)), center.add(polar(innerRadius, y, b)),
-                        center.add(polar(radius, y, b)), center.add(polar(radius, y, a)), color, color, alpha * 0.35F, alpha);
-            }
+            wall(center, Math.max(0, radius - width), radius, y, 0, angle, sides, color, alpha * .35F, alpha);
         }
 
         void wall(Vec3 center, double bottom, double top, double y, double height, float angle, int sides,
                   int color, float lowerAlpha, float upperAlpha) {
-            for (int i = 0; i < sides; i++) {
-                float a = angle + i * Mth.TWO_PI / sides;
-                float b = angle + (i + 1) * Mth.TWO_PI / sides;
-                quad(center.add(polar(bottom, y, a)), center.add(polar(bottom, y, b)),
-                        center.add(polar(top, y + height, b)), center.add(polar(top, y + height, a)),
-                        color, color, lowerAlpha, upperAlpha);
+            if (lowerAlpha <= 0 && upperAlpha <= 0) return;
+            Vec3 low = center.add(polar(bottom, y, angle));
+            Vec3 high = center.add(polar(top, y + height, angle));
+            for (int i = 1; i <= sides; i++) {
+                float b = angle + i * Mth.TWO_PI / sides;
+                Vec3 nextLow = center.add(polar(bottom, y, b));
+                Vec3 nextHigh = center.add(polar(top, y + height, b));
+                quad(low, nextLow, nextHigh, high, color, color, lowerAlpha, upperAlpha);
+                low = nextLow;
+                high = nextHigh;
             }
         }
 

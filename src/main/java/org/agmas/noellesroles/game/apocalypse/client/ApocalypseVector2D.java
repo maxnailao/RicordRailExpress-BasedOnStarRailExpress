@@ -12,7 +12,7 @@ import static java.lang.Math.*;
 /** 同一矩阵下的图形合并为一次提交。颜色用 ARGB，角度和扫角均用弧度。 */
 final class ApocalypseVector2D implements AutoCloseable {
     private static final double TAU = PI * 2;
-    private final GuiGraphics graphics;
+    private final boolean fast;
     private final Matrix4f matrix;
     private final BufferBuilder buffer;
 
@@ -21,7 +21,7 @@ final class ApocalypseVector2D implements AutoCloseable {
     }
 
     private ApocalypseVector2D(GuiGraphics g, boolean additive) {
-        graphics = g;
+        fast = net.exmo.sre.loading.CinemaUiBridge.fast();
         g.flush();
         g.setColor(1, 1, 1, 1);
         matrix = g.pose().last().pose();
@@ -34,9 +34,7 @@ final class ApocalypseVector2D implements AutoCloseable {
         buffer = Tesselator.getInstance().begin(VertexFormat.Mode.QUADS, DefaultVertexFormat.POSITION_COLOR);
     }
 
-    @Override public void close() { end(graphics); }
-
-    void end(GuiGraphics g) {
+    @Override public void close() {
         try {
             var mesh = buffer.build();
             if (mesh != null) BufferUploader.drawWithShader(mesh);
@@ -44,8 +42,6 @@ final class ApocalypseVector2D implements AutoCloseable {
             RenderSystem.defaultBlendFunc();
             RenderSystem.enableCull();
             RenderSystem.disableBlend();
-            g.setColor(1, 1, 1, 1);
-            g.flush();
         }
     }
 
@@ -68,9 +64,11 @@ final class ApocalypseVector2D implements AutoCloseable {
 
     private void band(double x, double y, double inner, double outer, double start, double sweep,
                       int steps, int inside, int outside) {
+        if (((inside | outside) >>> 24) == 0 || steps <= 0 || sweep == 0) return;
         double u = cos(start), v = sin(start);
+        double cs = cos(sweep / steps), sn = sin(sweep / steps);
         for (int i = 1; i <= steps; i++) {
-            double t = start + sweep * i / steps, a = cos(t), b = sin(t);
+            double a = u * cs - v * sn, b = v * cs + u * sn;
             quad(x+u*inner,y+v*inner,x+a*inner,y+b*inner,x+a*outer,y+b*outer,x+u*outer,y+v*outer,inside,outside);
             u = a;
             v = b;
@@ -78,10 +76,11 @@ final class ApocalypseVector2D implements AutoCloseable {
     }
 
     void disc(double x, double y, double r, int center, int edge) {
-        band(x,y,0,r,0,TAU,64,center,edge);
+        band(x,y,0,r,0,TAU,clamp((int) ceil(2 * abs(r)),12,64),center,edge);
     }
 
     void radialGlow(double x, double y, double r, int c) {
+        if (fast) return;
         disc(x,y,r,c,fade(c,0));
         disc(x,y,r*.42,fade(core(c),.6),fade(c,0));
     }
@@ -89,11 +88,13 @@ final class ApocalypseVector2D implements AutoCloseable {
     void ring(double x, double y, double r, double width, double start, double sweep, int steps, int c) {
         double inner = max(0,r-width*.5), outer = r+width*.5;
         band(x,y,inner,outer,start,sweep,steps,c,c);
+        if (fast) return;
         band(x,y,outer,outer+.45,start,sweep,steps,c,fade(c,0));
         band(x,y,max(0,inner-.45),inner,start,sweep,steps,fade(c,0),c);
     }
 
     void glowRing(double x, double y, double r, double width, double start, double sweep, int steps, int c) {
+        if (fast) { ring(x,y,r,width,start,sweep,steps,c); return; }
         band(x,y,max(0,r-width*4),r,start,sweep,steps,fade(c,0),fade(c,.38));
         band(x,y,r,r+width*4,start,sweep,steps,fade(c,.38),fade(c,0));
         ring(x,y,r,width,start,sweep,steps,c);
@@ -257,6 +258,7 @@ final class ApocalypseVector2D implements AutoCloseable {
     }
 
     void glowSegment(double x, double y, double u, double v, double width, int c) {
+        if (fast) { segment(x,y,u,v,width,c); return; }
         segment(x,y,u,v,width*3.8,fade(c,.15));
         segment(x,y,u,v,width,c);
         segment(x,y,u,v,width*.27,fade(core(c),.68));
