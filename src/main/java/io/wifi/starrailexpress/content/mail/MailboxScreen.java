@@ -22,6 +22,7 @@ import io.wifi.starrailexpress.client.gui.screen.ingame.MenuHubScreen;
 
 import org.agmas.noellesroles.game.roles.neutral.chara.client.CharaClientConfig;
 import org.agmas.noellesroles.game.roles.neutral.chara.client.CharaClientArchive;
+import org.agmas.noellesroles.game.roles.neutral.chara.client.CharaSprite;
 import net.minecraft.client.gui.screens.ConfirmScreen;
 import java.text.SimpleDateFormat;
 import java.util.ArrayList;
@@ -515,14 +516,7 @@ public class MailboxScreen extends Screen {
 
         // 附件菱形信号灯（无缺字风险）
         if (mail == ghost) {
-            int[] rows = {0b01100110, 0b11101111, 0b11110111, 0b11101111, 0b01110110, 0b00101000};
-            for (int i = 0; i < rows.length; i++) {
-                for (int j = 0; j < 8; j++) {
-                    if ((rows[i] & (1 << j)) == 0) continue;
-                    int px = x + w - 27 + 2 * j, py = y + 12 + i * 2;
-                    g.fill(px, py, px + 2, py + 2, withAlpha(0xFFD21027, ease));
-                }
-            }
+            CharaSprite.HEART_BREAK.draw(g, 0, x + w - 19, y + 18, .9F);
         } else if (mail.hasRewards()) {
             int bc = mail.claimed ? ACCENT_GREEN : ACCENT_GOLD;
             CinemaUiBridge.drawDiamond(g, x + w - 9, y + 9, 3, withAlpha(bc, ease));
@@ -544,8 +538,22 @@ public class MailboxScreen extends Screen {
             return;
         }
 
+        if (sel == ghost) {
+            CharaSprite.box(g, rx + 2, cy + 2, rw - 4, ch - 4);
+            CharaSprite.CHARA_IDLE.draw(g, 0, rx + rw - 19, cy + 23, 1);
+            g.drawString(font, "Chara   9999-99-99", rx + 10, cy + 11, 0xFFFF3636, false);
+            var lines = wrapText(sel.content, rw - 44);
+            int row = cy + 30;
+            for (String line : lines) {
+                if (row + 10 > cy + ch - 6) break;
+                g.drawString(font, line, rx + 10, row, -1, false);
+                row += 11;
+            }
+            return;
+        }
+
         // 发件人 + 时间
-        String meta = sel == ghost ? "9999-99-99" : sel.sender + "   " + DATE_LONG.format(new Date(sel.sentAt));
+        String meta = sel.sender + "   " + DATE_LONG.format(new Date(sel.sentAt));
         g.drawString(font, meta, rx + 8, cy + 6, withAlpha(TEXT_GRAY, ease));
 
         // 横向分隔线

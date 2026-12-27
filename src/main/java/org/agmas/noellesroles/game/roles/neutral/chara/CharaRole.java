@@ -4,6 +4,11 @@ import io.wifi.starrailexpress.api.CustomWinnerRole;
 import io.wifi.starrailexpress.api.RoleSkill;
 import io.wifi.starrailexpress.api.data.RoleData;
 import io.wifi.starrailexpress.cca.SREGameWorldComponent;
+import io.wifi.starrailexpress.cca.SREArmorPlayerComponent;
+import net.fabricmc.fabric.api.entity.event.v1.ServerLivingEntityEvents;
+import net.minecraft.tags.DamageTypeTags;
+import net.minecraft.world.effect.MobEffectInstance;
+import net.minecraft.world.effect.MobEffects;
 import io.wifi.starrailexpress.content.entity.PlayerBodyEntity;
 import io.wifi.starrailexpress.event.*;
 import io.wifi.starrailexpress.game.GameConstants;
@@ -66,6 +71,66 @@ public final class CharaRole extends CustomWinnerRole {
         p.playNotifySound(event, SoundSource.PLAYERS, 0.8F, 1F);
     }
 
+    static void soundWorld(ServerPlayer p, SoundEvent event) {
+        p.serverLevel().playSound(null, p.getX(), p.getY(), p.getZ(), event, SoundSource.PLAYERS, 1.15F, 1F);
+    }
+
+    static void guard(ServerPlayer player) {
+        var data = data(player);
+        if (data == null || data.level < 2 || !active(player)) return;
+        long now = player.level().getGameTime();
+        if (data.guardReady > now) {
+            player.displayClientMessage(Component.translatable("hud.noellesroles.chara.block", (data.guardReady - now + 19) / 20), true);
+            return;
+        }
+        data.guardUntil = now + 16;
+        data.guardReady = now + 300;
+        data.stabUntil = 0;
+        data.publish();
+        tell(player, "guard");
+    }
+
+    public static boolean parry(Player victim, Player attacker) {
+        if (!(victim instanceof ServerPlayer player) || attacker == null || attacker == player) return false;
+        var data = data(player);
+        if (data == null || data.guardUntil <= player.level().getGameTime() || !active(player)
+                || !player.getMainHandItem().is(CharaItems.KNIFE) || !CharaItems.awakened(player.getMainHandItem())) return false;
+        data.guardUntil = 0;
+        data.publish();
+        attacker.addEffect(new MobEffectInstance(MobEffects.GLOWING, 40, 0, false, false));
+        var away = attacker.position().subtract(player.position()).normalize().scale(.65);
+        attacker.push(away.x, .18, away.z);
+        attacker.hurtMarked = true;
+        soundWorld(player, CharaSounds.BLOCK);
+        CharaPackets.play(player, CharaPackets.Scene.BLOCK);
+        if (attacker instanceof ServerPlayer shooter) CharaPackets.play(shooter, CharaPackets.Scene.BLOCK);
+        data.narrate(player, "slow", attacker.getScoreboardName());
+        return true;
+    }
+
+    @Override public boolean onUseKnifeHit(Player player, Player target) {
+        var stack = player.getMainHandItem();
+        if (!stack.is(CharaItems.KNIFE)) return true;
+        if (!(player instanceof ServerPlayer owner) || !active(owner) || !CharaItems.awakened(stack)
+                || target == owner || !GameUtils.isPlayerAliveAndSurvival(target) || !owner.hasLineOfSight(target)) return false;
+        var data = data(owner);
+        long now = owner.level().getGameTime();
+        if (data == null || data.level < 2 || data.stabUntil <= now || data.knifeAt > now) return false;
+        data.stabUntil = 0;
+        int cooldown = 100 - data.level / 5 * 5 - (data.judgementActive ? 10 : 0);
+        data.knifeAt = now + cooldown;
+        owner.getCooldowns().addCooldown(CharaItems.KNIFE, cooldown);
+        if (parry(target, owner) || CharaMeta.dodge(target, owner)) return false;
+        var armor = SREArmorPlayerComponent.KEY.get(target);
+        if (data.level >= 13 && armor.getArmor() == 1 && armor.getPermanentArmor() == 1 && !armor.hasPotionShield()) {
+            armor.breakPermanentArmor();
+            OnShieldBroken.EVENT.invoker().onShieldBroken(target, owner);
+            soundWorld(owner, CharaSounds.HEAVY_DAMAGE);
+        }
+        soundWorld(owner, CharaSounds.DAMAGE);
+        return true;
+    }
+
     static void tell(ServerPlayer p, String key) {
         p.displayClientMessage(Component.translatable("message.noellesroles.chara." + key)
                 .withStyle(ChatFormatting.RED), true);
@@ -94,6 +159,22 @@ public final class CharaRole extends CustomWinnerRole {
     }
 
     public static void register() {
+        ServerLivingEntityEvents.ALLOW_DAMAGE.register((entity, source, amount) -> {
+            if (!(entity instanceof ServerPlayer player) || !(source.getEntity() instanceof Player attacker)) return true;
+            var data = data(player);
+            if (data == null) return true;
+            if (data.safeUntil > player.level().getGameTime()) return false;
+            return !(source.is(DamageTypeTags.IS_PROJECTILE) || attacker.getMainHandItem().getItem()
+                    instanceof io.wifi.starrailexpress.content.item.KnifeItem) || !parry(player, attacker);
+        });
+        AllowPlayerDeathWithKiller.EVENT.register((victim, killer, reason) -> {
+            if (reason == null || GameUtils.isForcedDeathInProgress(victim)) return true;
+            boolean attack = switch (reason.getPath()) {
+                case "knife_stab", "ninja_knife_kill", "knife_puppeteer", "sniper_rifle", "short_shotgun", "execute" -> true;
+                default -> reason.getPath().endsWith("_shot") || reason.equals(GameConstants.DeathReasons.ZERO_ONE_FIVE);
+            };
+            return !attack || !parry(victim, killer);
+        });
         CharaSave.register();
         CharaMeta.register();
         ServerPlayConnectionEvents.JOIN.register((handler, sender, server) ->
@@ -170,12 +251,12 @@ public final class CharaRole extends CustomWinnerRole {
             d.kills++;
             d.fall(p);
             d.gain(p, rival ? 27 : 20);
+            d.narrate(p, "kill", victim.getScoreboardName(), d.level);
             if (GameConstants.DeathReasons.KNIFE.equals(reason) && p.getMainHandItem().is(CharaItems.KNIFE)) {
                 each(p.serverLevel(), viewer -> {
                     if (viewer == victim || viewer == p || viewer.distanceToSqr(victim) <= 64
                             && viewer.hasLineOfSight(victim)) {
                         CharaPackets.play(viewer, CharaPackets.Scene.SLASH);
-                        sound(viewer, CharaSounds.SLASH);
                     }
                 });
             }
@@ -185,7 +266,7 @@ public final class CharaRole extends CustomWinnerRole {
                 if (p instanceof ServerPlayer sp) star.destroyByPlayer(sp);
                 return InteractionResult.SUCCESS;
             }
-            return p.getItemInHand(hand).is(CharaItems.KNIFE) ? InteractionResult.FAIL : InteractionResult.PASS;
+            return InteractionResult.PASS;
         });
         UseEntityCallback.EVENT.register((p, world, hand, entity, hit) -> {
             if (entity instanceof SaveStarEntity) return InteractionResult.SUCCESS;

@@ -133,6 +133,7 @@ public class ZeroOneFiveGunItem extends SkinableItem {
      * 处理命中逻辑
      */
     public static void onHit(ServerPlayer shooter, ServerPlayer target) {
+        if (org.agmas.noellesroles.game.roles.neutral.chara.CharaRole.parry(target, shooter)) return;
         UUID shooterUUID = shooter.getUUID();
         UUID targetUUID = target.getUUID();
         

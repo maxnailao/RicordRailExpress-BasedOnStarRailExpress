@@ -35,12 +35,15 @@ public final class CharaCommand {
                         .executes(ctx -> change(ctx.getSource(), EntityArgument.getPlayer(ctx, "player"),
                                 IntegerArgumentType.getInteger(ctx, "lv"))))));
         var preview = literal("preview").requires(s -> s.hasPermission(2));
-        for (Scene scene : new Scene[]{Scene.CRASH, Scene.CONTRACT, Scene.SLASH, Scene.REFUSE, Scene.PACIFIST_SOULLESS}) {
+        for (Scene scene : new Scene[]{Scene.CRASH, Scene.CONTRACT, Scene.SLASH, Scene.REFUSE,
+                Scene.BLOCK, Scene.MERCY, Scene.MISS, Scene.LOAD, Scene.PACIFIST_SOULLESS}) {
             preview.then(literal(scene.name().toLowerCase(java.util.Locale.ROOT)).executes(ctx -> {
                 ServerPlayer p = ctx.getSource().getPlayerOrException();
                 CharaPackets.play(p, scene);
                 if (scene == Scene.SLASH) CharaRole.sound(p, CharaSounds.SLASH);
-                if (scene == Scene.REFUSE) CharaRole.sound(p, CharaSounds.HEART_CRACK);
+                if (scene == Scene.BLOCK) CharaRole.sound(p, CharaSounds.BLOCK);
+                if (scene == Scene.MERCY) CharaRole.sound(p, CharaSounds.CUT_BUTTON);
+                if (scene == Scene.MISS) CharaRole.sound(p, CharaSounds.JUDGE_EYEFLASH);
                 return 1;
             }));
         }
@@ -86,7 +89,7 @@ public final class CharaCommand {
         var d = CharaRole.data(p);
         if (d == null || !GameUtils.isPlayerAliveAndSurvival(p) || CharaMeta.locked(p.level())
                 || SREGameWorldComponent.KEY.get(p.level()).getGameStatus() != SREGameWorldComponent.GameStatus.ACTIVE) {
-            source.sendFailure(text("unavailable"));
+            source.sendFailure(text("command_unavailable"));
             return 0;
         }
         CharaMeta.setLevel(p, d, lv);

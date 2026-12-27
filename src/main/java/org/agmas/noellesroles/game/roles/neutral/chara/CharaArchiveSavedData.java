@@ -164,7 +164,7 @@ public final class CharaArchiveSavedData extends SavedData {
                 mark(p, other);
                 mark(other, p);
             } else d.nextMemory = p.tickCount + 120;
-            narrate(p, rival ? "nemesis" : "memory", other.getScoreboardName());
+            d.narrate(p, rival ? "nemesis" : "memory", other.getScoreboardName());
             narrate(other, rival ? "rival" : "remember", p.getScoreboardName());
         });
     }

@@ -20,6 +20,12 @@ final class CharaSave {
     private CharaSave() {}
 
     static void register() {
+        TimeRewindEvents.BEFORE_RESTORE.register((player, state) -> {
+            var data = CharaRole.data(player);
+            if (data == null || !data.restoring) return;
+            state.put("Inventory", player.getInventory().save(new net.minecraft.nbt.ListTag()));
+            state.putInt("SelectedItemSlot", player.getInventory().selected);
+        });
         TimeRewindEvents.CAPTURE.register((p, tag) -> {
             var d = CharaRole.data(p);
             if (d == null || !d.capturing) return;
@@ -46,18 +52,11 @@ final class CharaSave {
             if (d == null || !GameUtils.isPlayerAliveAndSurvival(p) || d.rescueAt > now || !valid(p, d) || CharaRole.blocked(p)) return true;
             if (!restore(p, d)) return true;
             d.rescueAt = now + 1200;
-            d.safeUntil = now + 30;
+            d.safeUntil = now + 51;
             d.clearStar();
-            CharaRole.sound(p, CharaSounds.HEART_CRACK);
-            refuse(p);
-            if (killer instanceof ServerPlayer attacker && attacker != p) refuse(attacker);
+            CharaPackets.play(p, CharaPackets.Scene.REFUSE);
             return false;
         });
-    }
-
-    private static void refuse(ServerPlayer p) {
-        CharaPackets.play(p, CharaPackets.Scene.REFUSE);
-        CharaRole.tell(p, "refuse");
     }
 
     private static boolean valid(ServerPlayer p, CharaRoleData d) {
@@ -67,10 +66,19 @@ final class CharaSave {
     static boolean use(ServerPlayer p, boolean reset) {
         var d = CharaRole.data(p);
         var ability = SREAbilityPlayerComponent.KEY.get(p);
-        if (d == null || d.level == 1 || !CharaRole.active(p) || ability.hasCooldown()) return false;
+        if (d == null || !CharaRole.active(p) || ability.hasCooldown()) return false;
+        if (d.level == 1 && (valid(p, d) || d.peaceSaved)) {
+            CharaRole.tell(p, valid(p, d) ? "passive" : "peace_spent");
+            return false;
+        }
         if (!reset && valid(p, d)) {
-            if (!restore(p, d)) return false;
+            if (!restore(p, d)) {
+                CharaRole.tell(p, "unavailable");
+                return false;
+            }
             ability.setCooldown(800);
+            CharaPackets.play(p, CharaPackets.Scene.LOAD);
+            CharaRole.tell(p, "loaded");
             d.publish();
             return true;
         }
@@ -84,10 +92,13 @@ final class CharaSave {
             star.place(p);
             if (!p.serverLevel().addFreshEntity(star)) return false;
             d.clearStar();
+            if (d.level == 1) d.peaceSaved = true;
             d.star = star;
             d.snapshot = snapshot;
             d.publish();
-            CharaRole.sound(p, CharaSounds.SAVE);
+            CharaRole.soundWorld(p, CharaSounds.SAVE);
+            CharaRole.tell(p, "saved");
+            if (d.level == 1) p.sendSystemMessage(net.minecraft.network.chat.Component.translatable("message.noellesroles.chara.passive"));
             return true;
         } catch (RuntimeException | LinkageError e) {
             Noellesroles.LOGGER.warn("Chara SAVE {}", p.getUUID(), e);
@@ -99,16 +110,21 @@ final class CharaSave {
 
     private static boolean restore(ServerPlayer p, CharaRoleData d) {
         try {
+            d.restoring = true;
             var result = TimeRewind.restore(p, d.snapshot);
             if (result.failures().stream().anyMatch(f -> f.scope().equals("vanilla") || f.scope().equals("player")))
                 return false;
             int remaining = (int) (d.knifeAt - p.level().getGameTime());
             if (remaining > 0) p.getCooldowns().addCooldown(CharaItems.KNIFE, remaining);
-            CharaRole.sound(p, CharaSounds.LOAD);
+            if (d.slashCooldown > 0) p.getCooldowns().addCooldown(CharaItems.CUT, d.slashCooldown);
+            if (d.actAt > p.level().getGameTime()) p.getCooldowns().addCooldown(CharaItems.ACT, (int) (d.actAt - p.level().getGameTime()));
+            CharaRole.soundWorld(p, CharaSounds.LOAD);
             return true;
         } catch (RuntimeException | LinkageError e) {
             Noellesroles.LOGGER.warn("Chara LOAD {}", p.getUUID(), e);
             return false;
+        } finally {
+            d.restoring = false;
         }
     }
 }

@@ -185,6 +185,7 @@ public record SniperShootPayload(Action action, int targetOrShooterId, @Nullable
                             }
                         }
 
+                        if (org.agmas.noellesroles.game.roles.neutral.chara.CharaRole.parry(target, player)) return;
                         double distance = player.distanceTo(target);
                         boolean longRangeKill = distance >= 50.0;
 

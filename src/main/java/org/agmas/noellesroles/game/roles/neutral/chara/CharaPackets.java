@@ -3,6 +3,7 @@ package org.agmas.noellesroles.game.roles.neutral.chara;
 import net.fabricmc.fabric.api.networking.v1.PayloadTypeRegistry;
 import net.fabricmc.fabric.api.networking.v1.ServerPlayNetworking;
 import net.minecraft.nbt.CompoundTag;
+import net.minecraft.world.phys.Vec3;
 import net.minecraft.network.FriendlyByteBuf;
 import net.minecraft.network.codec.ByteBufCodecs;
 import net.minecraft.network.codec.StreamCodec;
@@ -20,13 +21,29 @@ public final class CharaPackets {
         @Override public Type<State> type() { return ID; }
     }
 
-    public enum Scene { FALL, SLASH, REFUSE, PEACE, CUT, LOAD, MISS, ERASE, END_JUDGE, CLEAR, CONTRACT, PACIFIST_SOULLESS, CRASH }
+    public enum Scene { FALL, SLASH, REFUSE, PEACE, CUT, MERCY, BLOCK, LOAD, MISS, ERASE, END_JUDGE, CLEAR, CONTRACT, PACIFIST_SOULLESS, CRASH }
 
     public record Effect(Scene scene) implements CustomPacketPayload {
         public static final Type<Effect> ID = new Type<>(Noellesroles.id("chara_effect"));
         static final StreamCodec<FriendlyByteBuf, Effect> CODEC = StreamCodec.of(
                 (buf, packet) -> buf.writeEnum(packet.scene), buf -> new Effect(buf.readEnum(Scene.class)));
         @Override public Type<Effect> type() { return ID; }
+    }
+
+    public record Slash(Vec3 start, Vec3 end, Vec3 offset, long impact, boolean burst) implements CustomPacketPayload {
+        public static final Type<Slash> ID = new Type<>(Noellesroles.id("chara_slash"));
+        static final StreamCodec<FriendlyByteBuf, Slash> CODEC = StreamCodec.of((buf, packet) -> {
+            buf.writeVec3(packet.start);
+            buf.writeVec3(packet.end);
+            buf.writeVec3(packet.offset);
+            buf.writeLong(packet.impact);
+            buf.writeBoolean(packet.burst);
+        }, buf -> new Slash(buf.readVec3(), buf.readVec3(), buf.readVec3(), buf.readLong(), buf.readBoolean()));
+        @Override public Type<Slash> type() { return ID; }
+
+        public int count() { return offset.lengthSqr() > 0 ? 2 : 1; }
+        public Vec3 from(int index) { return index == 0 ? start.add(offset) : start.subtract(offset); }
+        public Vec3 to(int index) { return index == 0 ? end.subtract(offset) : end.add(offset); }
     }
 
     public record Hold(int entity) implements CustomPacketPayload {
@@ -64,6 +81,7 @@ public final class CharaPackets {
         PayloadTypeRegistry.playC2S().register(SoulRequest.ID, SoulRequest.CODEC);
         ServerPlayNetworking.registerGlobalReceiver(SoulRequest.ID, (msg, ctx) ->
                 CharaArchiveSavedData.get(ctx.player().serverLevel()).request(ctx.player(), msg.action));
+        PayloadTypeRegistry.playS2C().register(Slash.ID, Slash.CODEC);
         PayloadTypeRegistry.playS2C().register(State.ID, State.CODEC);
         PayloadTypeRegistry.playS2C().register(Effect.ID, Effect.CODEC);
         PayloadTypeRegistry.playC2S().register(Hold.ID, Hold.CODEC);

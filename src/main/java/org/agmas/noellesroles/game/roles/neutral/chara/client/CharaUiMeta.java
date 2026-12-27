@@ -6,11 +6,12 @@ import java.util.concurrent.ThreadLocalRandom;
 import net.minecraft.Util;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphics;
+import net.exmo.sre.meeting.client.MeetingClientHandler;
 import net.minecraft.client.gui.components.Button;
+import net.minecraft.network.chat.contents.TranslatableContents;
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.client.resources.sounds.SimpleSoundInstance;
 import net.minecraft.nbt.CompoundTag;
-import net.minecraft.network.chat.contents.TranslatableContents;
 import org.agmas.noellesroles.game.roles.neutral.chara.CharaSounds;
 import org.agmas.noellesroles.role.ModRoles;
 
@@ -85,6 +86,7 @@ public final class CharaUiMeta {
 
     public static void status(GuiGraphics g) {
         if (tier < 7 || !running() || !flash(12500, 310)) return;
+        CharaSprite.HEART.draw(g, 0, g.guiWidth() / 2 + 45, 11, .5F);
         g.drawCenteredString(mc().font, "* 别躲了。", g.guiWidth() / 2 + 78, 7, INK);
     }
 
@@ -100,24 +102,29 @@ public final class CharaUiMeta {
     public static void meeting(GuiGraphics g, int x, int y, int w, int h) {
         if (!(bellCut || tier >= 13) || !running()) return;
         cracks(g, x, y, w, h, INK);
-        if (!flash(5100, 420)) return;
-        int cx = g.guiWidth() / 2, cy = g.guiHeight() - 64;
-        g.drawCenteredString(mc().font, "MERCY", cx, cy, 0xFFFFB42C);
-        for (int i = -8; i <= 8; i++) g.fill(cx + i, cy + 4 - i, cx + i + 2, cy + 6 - i, INK);
+        int[] skip = MeetingClientHandler.skipButtonRect();
+        int frame = 4 + (int) (Util.getMillis() / 140 % 5);
+        CharaSprite.BTN_MERCY_SHATTER.draw(g, frame, skip[0] + skip[2] + 28, skip[1] + skip[3] / 2, .45F);
     }
 
     public static void inventory(GuiGraphics g) {
-        if (running() && (tier >= 13 || CharaEffects.watched()) && flash(7300, 1200))
+        if (running() && (tier >= 13 || CharaEffects.watched()) && flash(7300, 1200)) {
+            CharaSprite.CHARA_HEAD.draw(g, 0, g.guiWidth() / 2 - 86, 10, .8F);
             g.drawCenteredString(mc().font, "* 你在找武器吗，" + id() + "？", g.guiWidth() / 2, 5, 0xBBD92339);
+        }
     }
 
     public static void note(GuiGraphics g, int x, int y) {
-        if (enabled() && (CharaClientArchive.isSoulless() || tier >= 13 && running()))
-            g.drawString(mc().font, "* 我看见了。", x + 8, y + 12, 0x65BD2334, false);
+        if (enabled() && (CharaClientArchive.isSoulless() || tier >= 13 && running())) {
+            CharaSprite.HEART.draw(g, 0, x + 12, y + 16, .5F);
+            g.drawString(mc().font, "* 我看见了。", x + 20, y + 12, 0x65BD2334, false);
+        }
     }
 
     public static void pause(GuiGraphics g, Screen screen) {
-        if (tier < 13 || !running() || !flash(4700, 620)) return;
+        if (tier < 13 || !running()) return;
+        quitting(g);
+        if (!flash(4700, 620)) return;
         for (var child : screen.children()) {
             if (!(child instanceof Button b) || !b.visible
                     || !(b.getMessage().getContents() instanceof TranslatableContents text)) continue;
@@ -133,10 +140,18 @@ public final class CharaUiMeta {
         }
     }
 
+    static void quitting(GuiGraphics graphics) {
+        CharaSprite.QUITTING.draw(graphics, (int) (Util.getMillis() / 240 % 3), 55, 17, 1);
+        for (int step = 0; step < 98; step++) {
+            int top = 26 - step / 5;
+            graphics.fill(6 + step, top, 7 + step, top + 2, INK);
+        }
+    }
+
     public static void scar(GuiGraphics g, int x, int y, int size, boolean self, boolean settled) {
         if (!self || !settled || !enabled() || !CharaClientArchive.isSoulless()) return;
         CharaPeace.cross(g, x, y, size, size);
-        g.drawString(mc().font, "=)", x + size - 6, y + size - 7, 0xC5FF192E, false);
+        CharaSprite.HEART_BREAK.draw(g, 0, x + size - 4, y + size - 4, .6F);
     }
 
     public static void stats(GuiGraphics g, int y) {
@@ -148,6 +163,7 @@ public final class CharaUiMeta {
         }
         int x = g.guiWidth() / 2;
         g.fill(x - 90, y - 1, x + 90, y + 10, 0xFF140D10);
+        CharaSprite.HEART_BREAK.draw(g, 0, x - 80, y + 4, .55F);
         g.drawCenteredString(mc().font, "LV 20 / 灵魂状态：已移交", x, y, INK);
     }
 
@@ -158,6 +174,7 @@ public final class CharaUiMeta {
         g.pose().translate(x, y, 1);
         g.pose().scale(scale, scale, 1);
         g.fill(46, 16, 254, 31, 0xFF28060B);
+        CharaSprite.CHARA_HEAD.draw(g, 0, 57, 23, .75F);
         g.drawCenteredString(mc().font, "* 本次列车共 0 名生还者。=)", 150, 19, 0xFFFF3343);
         g.pose().popPose();
     }
@@ -170,13 +187,16 @@ public final class CharaUiMeta {
             voidCard = ThreadLocalRandom.current().nextInt(count);
             mapUntil = now + 4700;
         }
-        return index == voidCard && mapUntil - now <= 350 ? "THE VOID" : name;
+        if (index != voidCard || mapUntil - now > 350) return name;
+        CharaSprite.HEART_BREAK.draw(g, 0, x + w - 13, y + 12, .85F);
+        return "THE VOID";
     }
 
     public static void role(GuiGraphics g, SRERole role, boolean focused, int x, int y, int w, int h) {
         if (!enabled() || role == null || role != ModRoles.CHARA) return;
         cracks(g, x, y, w, h, INK);
         g.fill(x + 6, y + h - 4, x + w - 6, y + h - 3, INK);
+        CharaSprite.CHARA_HEAD.draw(g, 0, x + w - 12, y + h - 11, .85F);
         if (!focused) return;
         String line = "* " + id() + (CharaClientArchive.isSoulless() ? "，你的灵魂还在我这里。"
                 : CharaClientArchive.wasErased() ? "，还记得被抹去的世界吗？"
@@ -193,6 +213,6 @@ public final class CharaUiMeta {
 
     public static void corner(GuiGraphics g) {
         if (enabled() && titleSoul && flash(29000, 510))
-            g.drawString(mc().font, "♥", 5, 5, 0x99D81125, false);
+            (Util.getMillis() / 29000 % 2 == 0 ? CharaSprite.HEART : CharaSprite.CHARA_HEAD).draw(g, 0, 16, 15, 1);
     }
 }

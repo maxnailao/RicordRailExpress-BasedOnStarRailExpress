@@ -54,6 +54,7 @@ public class DesertEagleKillSystem {
      * @param isHeadshot 是否为爆头（由客户端射线检测判定）
      */
     public static void processHit(ServerPlayer shooter, ServerPlayer target, boolean isHeadshot) {
+        if (org.agmas.noellesroles.game.roles.neutral.chara.CharaRole.parry(target, shooter)) return;
         if (isHeadshot) {
             // 爆头：直接击杀
             GameUtils.killPlayer(target, true, shooter, GameConstants.DeathReasons.DESERT_EAGLE);

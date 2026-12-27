@@ -405,6 +405,10 @@ final class TaczXm20Bridge {
                     return;
                 }
 
+                if (org.agmas.noellesroles.game.roles.neutral.chara.CharaRole.parry(target, player)) {
+                    applyXm20HitCooldown(player, true);
+                    return;
+                }
                 double distance = player.distanceTo(target);
                 if (distance >= 50.0) {
                     var armorComp = SREArmorPlayerComponent.KEY.get(target);

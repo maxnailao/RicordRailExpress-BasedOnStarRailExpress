@@ -21,19 +21,6 @@ public final class CharaPeace {
         }
     }
 
-    static void smile(GuiGraphics g) {
-        int x = g.guiWidth() / 2, y = g.guiHeight() / 2;
-        for (int dx : new int[]{-19, 19}) {
-            g.fill(x + dx - 5, y - 26, x + dx + 5, y - 9, 0x66880000);
-            g.fill(x + dx - 2, y - 23, x + dx + 2, y - 11, 0xFFFF061B);
-        }
-        g.pose().pushPose();
-        g.pose().translate(x, y, 0);
-        g.pose().scale(3, 3, 1);
-        g.drawCenteredString(Minecraft.getInstance().font, "=)", 0, 0, 0xFFFF081D);
-        g.pose().popPose();
-    }
-
     public boolean render(GuiGraphics g, boolean preview) {
         if (!CharaClientConfig.enabled()) return false;
         if (start == 0) start = Util.getMillis();
@@ -46,7 +33,7 @@ public final class CharaPeace {
         }
         if (!CharaClientConfig.full()) {
             turned = true;
-            if (t < 4400) g.drawCenteredString(mc.font, "=)", w / 2, h / 2 + 36, 0xFFBF2130);
+            if (t < 4400) cross(g, w / 2 - 62, h / 2 - 30, 124, 60);
             return t < 4400;
         }
         if (!turned) {
@@ -61,7 +48,8 @@ public final class CharaPeace {
             g.drawCenteredString(mc.font, mc.player.getScoreboardName(), w / 2, h / 2 + 47, -1);
             cross(g, w / 2 - 60, h / 2 + 41, 120, 20);
         }
-        if (t > 1850) smile(g);
+        cross(g, w / 4, h / 5, w / 2, h * 3 / 5);
+        if (t > 1850 && t < 2430) CharaSprite.CHARA_WEIRD.draw(g, 0, w / 2, h / 2, Math.min(7, h / 34));
         return true;
     }
 }

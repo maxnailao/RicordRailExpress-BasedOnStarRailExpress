@@ -67,7 +67,7 @@ public final class CharaEraseContractScreen extends Screen {
 
         Choice(int side, String key, OnPress action) {
             super(CharaEraseContractScreen.this.width / 2 + (side < 0 ? -146 : 6),
-                    CharaEraseContractScreen.this.height * 2 / 3, 140, 28, text(key), action, DEFAULT_NARRATION);
+                    CharaEraseContractScreen.this.height - 40, 140, 28, text(key), action, DEFAULT_NARRATION);
         }
 
         @Override public void playDownSound(SoundManager manager) { sound(UI_SELECT); }
@@ -79,7 +79,7 @@ public final class CharaEraseContractScreen extends Screen {
             int x = getX(), y = getY();
             g.renderOutline(x, y, width, height, -1);
             g.renderOutline(x + 1, y + 1, width - 2, height - 2, -1);
-            if (hot) g.drawString(font, "♥", x + 8, y + 10, 0xFFFF0018, false);
+            if (hot) CharaSprite.HEART.draw(g, 0, x + 12 + (int) (2 * Math.sin(Util.getMillis() / 95.0)), y + 14, .75F);
             g.drawCenteredString(font, getMessage(), x + width / 2 + 4, y + 10, -1);
         }
     }
@@ -96,8 +96,7 @@ public final class CharaEraseContractScreen extends Screen {
         long elapsed = Util.getMillis() - since;
         g.fill(0, 0, width, height, 0xFF000000);
         if (act == Act.SIGNED) {
-            if (CharaClientConfig.full()) CharaPeace.smile(g);
-            else g.drawCenteredString(font, "=)", width / 2, height / 2, 0xFFCA1532);
+            CharaSprite.CHARA_IDLE.draw(g, 0, width / 2, height / 2, Math.min(7, height / 32));
             if (elapsed > 1050) onClose();
             return;
         }
@@ -106,24 +105,30 @@ public final class CharaEraseContractScreen extends Screen {
             typed = count;
             if (!Character.isWhitespace(line.charAt(count - 1))) sound(TXT_CHARA);
         }
-        int scale = width >= 520 ? 2 : 1;
-        int wrap = Math.min(310, width / scale - 36);
-        g.pose().pushPose();
-        g.pose().scale(scale, scale, 1);
-        g.drawWordWrap(font, Component.literal(line.substring(0, count)),
-                (width / scale - wrap) / 2, height / scale / 3, wrap, -1);
-        g.pose().popPose();
-        if (act == Act.REBUKE) {
-            long flash = elapsed - line.length() * 48L - 280;
-            if (flash >= 0) {
-                if (typed == line.length()) {
-                    sound(ERASE_SLASH);
-                    typed++;
-                }
-                if (CharaClientConfig.full() && flash < 470) CharaEffects.slash(g, flash / 470f);
-                else enter(Act.TRADE);
+        int boxWidth = Math.min(400, width - 20);
+        int boxLeft = (width - boxWidth) / 2;
+        int boxHeight = Math.max(54, font.wordWrapHeight(line, boxWidth - 24) + 18);
+        int boxTop = height - 50 - boxHeight;
+        int scale = Math.clamp((boxTop - 8) / 29, 1, 7);
+        long flash = elapsed - line.length() * 48L - 280;
+        boolean rebuke = act == Act.REBUKE && CharaClientConfig.full() && flash >= 0;
+        if (!rebuke || flash < 230) {
+            (rebuke ? CharaSprite.CHARA_WEIRD : CharaSprite.CHARA_IDLE).draw(g, 0, width / 2, boxTop / 2, scale);
+            CharaSprite.box(g, boxLeft, boxTop, boxWidth, boxHeight);
+            g.drawWordWrap(font, Component.literal(line.substring(0, count)), boxLeft + 12, boxTop + 10, boxWidth - 24, -1);
+        } else {
+            if (typed == line.length()) {
+                sound(ERASE_SLASH);
+                typed++;
             }
+            float zoom = Math.min(1, (flash - 230) / 450F);
+            int shake = io.wifi.starrailexpress.SREClientConfig.instance().disableScreenShake ? 0 : (int) (6 * Math.sin(flash * .14));
+            float size = scale + zoom * zoom * height / 16F;
+            CharaSprite.CHARA_LAUGH.draw(g, (int) (flash / 85 % 3), width / 2 + shake, height / 2 + size * 6 - shake, size);
+            if (flash < 660) CharaEffects.slash(g, (flash - 230) / 430F);
+            if (flash >= 540) CharaCombatOverlay.flood(g, (int) flash - 540);
         }
+        if (act == Act.REBUKE && flash >= (CharaClientConfig.full() ? 1130 : 500)) enter(Act.TRADE);
         super.render(g, mx, my, delta);
     }
 }

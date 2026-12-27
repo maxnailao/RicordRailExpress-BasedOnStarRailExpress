@@ -25,6 +25,7 @@ public final class CharaEffects {
     static boolean watched() { return cut > 0 || markTicks > 0 || active; }
 
     static void tick() {
+        CharaCombatOverlay.tick();
         if (markTicks > 0) markTicks--;
         if (cut > 0) cut--;
         if (pulse > 0 && --pulse == 0) echo = null;
@@ -50,6 +51,7 @@ public final class CharaEffects {
             echo = null;
             if (scene == Scene.CLEAR) {
                 CharaUiMeta.reset();
+                CharaWorldSlashRenderer.clear();
                 markTicks = cut = 0;
                 CharaCombatOverlay.start(null);
             }
@@ -76,7 +78,7 @@ public final class CharaEffects {
                 g.fill(i, i, i + 1, h - i, color);
                 g.fill(w - i - 1, i, w - i, h - i, color);
             }
-            if (blue) g.drawCenteredString(Minecraft.getInstance().font, "♥", w / 2, h - 62, 0xFF51CFFF);
+            if (blue) CharaSprite.HEART_BLUE.draw(g, 0, w / 2, h - 62, 1);
             if (echo != null) {
                 var pos = AgentListenStepHandler.worldToScreen(echo.x, echo.y + 1, echo.z);
                 if (Float.isFinite(pos.x) && Float.isFinite(pos.y)) {
@@ -115,18 +117,14 @@ public final class CharaEffects {
 
     public static float shake() {
         if (!CharaClientConfig.full() || io.wifi.starrailexpress.SREClientConfig.instance().disableScreenShake) return 0;
-        return CharaCombatOverlay.shake();
+        return Math.max(CharaCombatOverlay.shake(), CharaWorldSlashRenderer.shake());
     }
 
-    public static void slash(GuiGraphics g, float t) {
-        int w = g.guiWidth(), h = g.guiHeight();
-        for (int x = 0; x < w * Math.min(1, t * 5); x += 2) {
-            float u = (float) x / w;
-            int y = (int) (h * (.69 - .38 * u)) + ((x / 12) % 3 - 1);
-            int size = (int) ((3 + 19 * Math.sin(u * Math.PI)) * (1 - t));
-            g.fill(x, y - size - 2, x + 2, y + size + 2, 0xFF370008);
-            g.fill(x, y - size, x + 2, y + size, 0xFFFF0025);
-            g.fill(x, y - size / 4, x + 2, y + size / 4 + 1, 0xFFFFCEB8);
-        }
+    public static void slash(GuiGraphics graphics, float progress) {
+        graphics.pose().pushPose();
+        graphics.pose().translate(graphics.guiWidth() / 2F, graphics.guiHeight() / 2F, 0);
+        graphics.pose().mulPose(com.mojang.math.Axis.ZP.rotationDegrees(54));
+        CharaSprite.SLICE.draw(graphics, (int) (progress * 6), 0, 0, Math.min(4, graphics.guiWidth() / 170F));
+        graphics.pose().popPose();
     }
 }

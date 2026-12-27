@@ -28,8 +28,9 @@ public final class CharaRoleData extends SimpleRoleData {
     int nextMemory;
     // 以二十分之一魂为单位，精确表示 0.35 魂宿敌奖励和 0.4 魂吸收。
     int souls, threshold;
-    boolean soulless, timeTearUsed, judgementActive, erased;
-    int cutButtonCooldown;
+    boolean soulless, peaceSaved, judgementActive, erased, restoring;
+    long guardUntil, guardReady, stabUntil, narrationAt;
+    int slashCooldown;
     long rescueAt, safeUntil, knifeAt, actAt;
     SaveStarEntity star;
     TimeRewindSnapshot snapshot;
@@ -92,8 +93,19 @@ public final class CharaRoleData extends SimpleRoleData {
         if (next > level) CharaRole.sound(p, CharaSounds.LEVEL_UP);
         int previous = level;
         level = next;
-        if (next > previous) CharaMeta.advance(p, this, previous);
+        if (next > previous) {
+            CharaMeta.advance(p, this, previous);
+        }
         publish();
+    }
+
+    void narrate(ServerPlayer owner, String key, Object... values) {
+        long now = owner.level().getGameTime();
+        if (now < narrationAt && !key.equals("slow")) return;
+        narrationAt = now + 60;
+        owner.sendSystemMessage(Component.translatable("message.noellesroles.chara." + key, values)
+                .withStyle(ChatFormatting.RED));
+        CharaRole.sound(owner, CharaSounds.TXT_CHARA);
     }
 
     void absorb(PlayerBodyEntity target) {
@@ -105,11 +117,16 @@ public final class CharaRoleData extends SimpleRoleData {
 
     @Override public void serverTick() {
         var p = (ServerPlayer) player;
-        if (cutButtonCooldown > 0) cutButtonCooldown--;
+        if (slashCooldown > 0) slashCooldown--;
         if (CharaRole.data(p) != this || !GameUtils.isPlayerAliveAndSurvival(p) || CharaRole.blocked(p)) {
+            guardUntil = stabUntil = 0;
             clearStar();
             body = null;
             return;
+        }
+        if (guardUntil > p.level().getGameTime() && !p.getMainHandItem().is(CharaItems.KNIFE)) {
+            guardUntil = 0;
+            publish();
         }
         if (p.tickCount % 5 == 0 && CharaRole.active(p))
             CharaArchiveSavedData.get(p.serverLevel()).encounter(p, this);
@@ -125,7 +142,9 @@ public final class CharaRoleData extends SimpleRoleData {
                         body.getZ(), 12, .25, .2, .25, .02);
                 CharaRole.sound(p, CharaSounds.SOUL_ABSORB);
                 body = null;
+                int previous = level;
                 gain(p, 8);
+                if (level > previous) narrate(p, "level", level);
             } else {
                 p.displayClientMessage(Component.translatable("hud.noellesroles.chara.absorb", channel * 100 / 12)
                         .withStyle(ChatFormatting.RED), true);
@@ -150,7 +169,7 @@ public final class CharaRoleData extends SimpleRoleData {
         clearStar();
         if (player instanceof ServerPlayer p && !p.hasDisconnected()) {
             p.getInventory().clearOrCountMatchingItems(s -> s.is(CharaItems.ACT) || s.is(CharaItems.KNIFE)
-                    || s.is(CharaItems.CUT) || s.is(CharaItems.TEAR),
+                    || s.is(CharaItems.CUT),
                     -1, p.inventoryMenu.getCraftSlots());
             ServerPlayNetworking.send(p, new CharaPackets.State(new CompoundTag()));
         }
@@ -161,6 +180,14 @@ public final class CharaRoleData extends SimpleRoleData {
         var tag = new CompoundTag();
         writeToSyncNbt(tag, p.registryAccess());
         tag.putBoolean("star", star != null);
+        if (star != null) {
+            tag.putDouble("starX", star.getX());
+            tag.putDouble("starY", star.getY());
+            tag.putDouble("starZ", star.getZ());
+        }
+        long now = p.level().getGameTime();
+        tag.putInt("guard", (int) Math.max(0, guardUntil - now));
+        tag.putInt("block", (int) Math.max(0, guardReady - now));
         tag.putInt("load", SREAbilityPlayerComponent.KEY.get(p).getCooldown());
         tag.putInt("rescue", (int) Math.max(0, rescueAt - p.level().getGameTime()));
         ServerPlayNetworking.send(p, new CharaPackets.State(tag));
@@ -173,8 +200,8 @@ public final class CharaRoleData extends SimpleRoleData {
         tag.putInt("spared", player.level().isClientSide ? spareCount : spared.size());
         tag.putInt("required", required);
         tag.putBoolean("soulless", soulless);
-        tag.putInt("cutButtonCooldown", cutButtonCooldown);
-        tag.putBoolean("timeTearUsed", timeTearUsed);
+        tag.putInt("slashCooldown", slashCooldown);
+        tag.putBoolean("peaceSaved", peaceSaved);
         tag.putBoolean("judgementActive", judgementActive);
         tag.putBoolean("erased", erased);
     }
@@ -186,8 +213,8 @@ public final class CharaRoleData extends SimpleRoleData {
         spareCount = tag.getInt("spared");
         required = tag.getInt("required");
         soulless = tag.getBoolean("soulless");
-        cutButtonCooldown = tag.getInt("cutButtonCooldown");
-        timeTearUsed = tag.getBoolean("timeTearUsed");
+        slashCooldown = tag.getInt("slashCooldown");
+        peaceSaved = tag.getBoolean("peaceSaved");
         judgementActive = tag.getBoolean("judgementActive");
         erased = tag.getBoolean("erased");
     }

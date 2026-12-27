@@ -8,6 +8,10 @@ import org.agmas.noellesroles.Noellesroles;
 public final class CharaSounds {
     private CharaSounds() {}
 
+    public static final SoundEvent REVIVE_CHARGE = register("chara.revive_charge");
+    public static final SoundEvent REVIVE_BURST = register("chara.revive_burst");
+    public static final SoundEvent BLOCK = register("chara.block");
+    public static final SoundEvent SLASH_WARN = register("chara.slash_warn");
     public static final SoundEvent SLASH = register("chara.slash");
     public static final SoundEvent DAMAGE = register("chara.damage");
     public static final SoundEvent HEAVY_DAMAGE = register("chara.heavy_damage");

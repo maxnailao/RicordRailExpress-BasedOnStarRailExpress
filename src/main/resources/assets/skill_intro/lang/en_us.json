@@ -1,6 +1,6 @@
 {
-  "skill.noellesroles.chara.save.desc": "After falling, SAVE here or LOAD (40s). Lethal damage consumes the star and grants 1.5s immunity (60s). Enemy destruction incurs a 50s cooldown.",
-  "skill.noellesroles.chara.reset.desc": "Sneak and use the skill to replace the star here.",
+  "skill.noellesroles.chara.save.desc": "Frisk may place one emergency SAVE. After falling, use again to LOAD (40s). A lethal hit consumes the star and grants 2.55s immunity (60s). Enemy destruction incurs a 50s cooldown.",
+  "skill.noellesroles.chara.reset.desc": "After falling, sneak and use the skill to replace the star here.",
   "skill.intro.role.accountant": "Press the skill-switch key (default Y) to toggle mode: Income and Expense.\nPress the skill key directly to spend 175 coins and trigger the skill\nIncome: press the skill key while aiming at a player to see that player's most recent income source.\nIncome sources are one of: passive income, quest income, player kill income, pickpocketing, stealing, plundering, skill income, passbook income, other income, no income \nIf that player has pickpocketed, stolen or plundered, that behavior is shown first \nExpense: mark a player, and 30s later you learn that player's coin spending channel.",
   "skill.intro.role.accountant.simple": "Press the skill-switch key to toggle mode: Income and Expense\nTriggering the skill costs 175 coins\nIncome: press the skill key while aiming at a player to see that player's most recent income source.\nPickpocketing, stealing and plundering are shown first.\nExpense: mark a player, and 30s later you learn that player's spending channel.",
   "skill.intro.role.admirer": "Use the skill to peek at the highlighted target and gain energy\nAt 90 you become the Manipulator.",
