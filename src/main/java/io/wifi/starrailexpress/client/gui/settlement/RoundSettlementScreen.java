@@ -330,6 +330,7 @@ public final class RoundSettlementScreen extends Screen {
         if (theater != null) theater.backdrop(g, timeline,
                 exitVis * (1 - .7f * deskT));
 
+        if (CinemaUiBridge.fast()) return;
         float spin = CinemaUiBridge.motionEnabled() ? ambientTime * 5.2F : 0.0F;
         int dial = Mth.clamp(Math.min(width, height) - 36, 150, 300);
         CinemaUiBridge.drawSpinningSprite(g, SpriteId.OUTER_DIAL, width / 2, height / 2,
@@ -340,7 +341,7 @@ public final class RoundSettlementScreen extends Screen {
         Matrix4f m = g.pose().last().pose();
         boolean killerRise = (winStatus == GameUtils.WinStatus.KILLERS || winStatus == GameUtils.WinStatus.LOOSE_END);
         boolean loversDance = (winStatus == GameUtils.WinStatus.LOVERS);
-        int count = 34;
+        int count = Math.round(34 * clock.densityScale());
         for (int i = 0; i < count; i++) {
             float seed = i * 0.6180339F;
             float phase = (ambientTime * (0.095F + (i % 6) * 0.024F) + seed * 11.7F) % 1.0F;
@@ -632,14 +633,16 @@ public final class RoundSettlementScreen extends Screen {
 
             // 复古打字机逐字敲击姓名（真实 CJK 1.4x 行距，杜绝与下方职业名相撞！）
             String fullName = mvpEntry.name();
-            String shownName = fullName;
-            if (CinemaUiBridge.motionEnabled() && deskT < 0.05F && timeline < apocalypseOffset() + 2.85F) {
-                int chars = Mth.clamp((int) ((timeline - apocalypseOffset() - 1.98F) * 26.0F), 1, fullName.length());
-                shownName = fullName.substring(0, chars);
-            }
-            int nameSize = ih >= 142 ? 15 : 12;
-            CinemaUiBridge.drawLeftText(g, shownName, infoX, innerTop + 3, nameSize, infoW,
+        int nameSize = ih >= 142 ? 15 : 12;
+        float reveal = CinemaUiBridge.motionEnabled() && deskT < 0.05F
+                ? Mth.clamp((timeline - apocalypseOffset() - 1.98F) * 26 / Math.max(1, fullName.length()), 0, 1) : 1;
+        if (reveal < 1) g.enableScissor(infoX, innerTop, infoX + Math.round(infoW * reveal), innerTop + nameSize + 7);
+        try {
+            CinemaUiBridge.drawLeftText(g, fullName, infoX, innerTop + 3, nameSize, infoW,
                     SRETheme.withAlpha(SRETheme.IVORY, mvpInT), true);
+        } finally {
+            if (reveal < 1) g.disableScissor();
+        }
 
             int roleY = innerTop + Math.round(nameSize * 1.42F) + 8;
             String roleLabel = roleDisplayName(mvpEntry.roleId());
@@ -919,7 +922,9 @@ public final class RoundSettlementScreen extends Screen {
         g.fill(railX, y, railX + 1, y + listH, SRETheme.withAlpha(SRETheme.GOLD, 0.42F * alpha));
 
         float flow = CinemaUiBridge.motionEnabled() ? (ambientTime * 1.4F) % 1.0F : 0.5F;
-        for (int i = 0; i < events.size(); i++) {
+        int first = Math.max(0, (Math.round(scrollY) - 4) / rowH - 1);
+        int end = Math.min(events.size(), (Math.round(scrollY) + listH + 4) / rowH + 1);
+        for (int i = first; i < end; i++) {
             int ry = y + i * rowH - Math.round(scrollY);
             if (ry + rowH < y - 4 || ry > y + listH + 4) {
                 continue;
@@ -961,21 +966,25 @@ public final class RoundSettlementScreen extends Screen {
                 rightLimit = targetX - 6;
             }
 
-            // 案情红金命运流光线（连接施动者与受害者双旗！）
-            if (hasActor && hasTarget && rightLimit > tx + 16) {
-                BufferBuilder line = CinemaUiBridge.beginQuads(g);
-                Matrix4f m = g.pose().last().pose();
-                float ly = ry + rowH - 7.5F;
-                CinemaUiBridge.putStrokeSegment(line, m, tx, ly, rightLimit, ly, 1.0F,
-                        SRETheme.withAlpha(lampCol, (hov ? 0.72F : 0.35F) * alpha));
-                float dotX = Mth.lerp((flow + i * 0.17F) % 1.0F, tx, rightLimit);
-                CinemaUiBridge.putDiamond(line, m, dotX, ly, 2.0F, SRETheme.withAlpha(SRETheme.GILT, alpha));
-                CinemaUiBridge.finishBatch(line, true);
-            }
-
             int avail = Math.max(30, rightLimit - tx);
             g.drawString(font, MapUiGraphics.clip(font, ev.summary(), avail),
                     tx, ry + 9, SRETheme.withAlpha(hov ? SRETheme.GILT : SRETheme.IVORY, alpha), false);
+        }
+        if (!CinemaUiBridge.fast()) {
+            var line = CinemaUiBridge.quads(g, true);
+            var m = g.pose().last().pose();
+            int left = railX + 20 + 23;
+            int right = railX + 12 + Math.max(64, listW - 58) - 8 - 25;
+            for (int i = first; i < end && right > left + 16; i++) {
+                TimelineEntry ev = events.get(i);
+                if (ev.actorRoleId().isBlank() || ev.targetRoleId().isBlank()) continue;
+                float ly = y + (i + 1) * rowH - Math.round(scrollY) - 7.5F;
+                int col = telegraphEventColor(ev.eventType());
+                CinemaUiBridge.putStrokeSegment(line, m, left, ly, right, ly, 1,
+                        SRETheme.withAlpha(col, (i == hoveredTimelineIndex ? 0.72F : 0.35F) * alpha));
+                float dot = Mth.lerp((flow + i * 0.17F) % 1, (float) left, right);
+                CinemaUiBridge.putDiamond(line, m, dot, ly, 2, SRETheme.withAlpha(SRETheme.GILT, alpha));
+            }
         }
         g.disableScissor();
 

@@ -13,6 +13,7 @@ import static org.lwjgl.opengl.GL11C.*;
 public final class CinemaLayer extends RenderType {
     static final CinemaLayer QUADS = new CinemaLayer(VertexFormat.Mode.QUADS, false, null);
     static final CinemaLayer TRIANGLES = new CinemaLayer(VertexFormat.Mode.TRIANGLES, false, null);
+    static final CinemaLayer ADDITIVE = new CinemaLayer(VertexFormat.Mode.QUADS, true, null);
     static final CinemaLayer LIGHT = new CinemaLayer(VertexFormat.Mode.TRIANGLES, true, null);
 
     public CinemaLayer(ResourceLocation texture) {

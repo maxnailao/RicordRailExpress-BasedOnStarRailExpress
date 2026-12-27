@@ -1,6 +1,6 @@
 package io.wifi.starrailexpress.client.ui;
 
-import com.mojang.blaze3d.vertex.BufferBuilder;
+import com.mojang.blaze3d.vertex.VertexConsumer;
 import io.wifi.starrailexpress.api.AreasSettingUtils.MapSpecialFeatures;
 import io.wifi.starrailexpress.network.MapDisplayInfo;
 import net.exmo.sre.loading.CinemaUiBridge;
@@ -75,6 +75,11 @@ public final class ProceduralMapStage {
             boolean rainStreaks) {
     }
 
+    private static final java.util.Map<String, ThemeEntry> THEMES = new java.util.HashMap<>();
+    private record ThemeEntry(MapDisplayInfo info, StageTheme theme) {}
+    private final float[] xs = new float[5];
+    private final CinemaUiBridge.FrameClock clock = new CinemaUiBridge.FrameClock();
+    private float density = 1;
     private StageTheme current = defaultTheme();
     private StageTheme target = defaultTheme();
     private float themeBlend = 1.0F;
@@ -90,6 +95,15 @@ public final class ProceduralMapStage {
 
     /** 根据 {@link MapDisplayInfo}（允许 null 或 random）精准推导动态舞台主题（彻底修复默认 canUnderWater=true 误判全变水图与占位绿染天）。 */
     public static StageTheme themeFor(@Nullable String mapId, @Nullable MapDisplayInfo info) {
+        ThemeEntry hit = THEMES.get(mapId);
+        if (hit != null && hit.info == info) return hit.theme;
+        StageTheme result = computeTheme(mapId, info);
+        if (THEMES.size() >= 256) THEMES.clear();
+        THEMES.put(mapId, new ThemeEntry(info, result));
+        return result;
+    }
+
+    private static StageTheme computeTheme(String mapId, MapDisplayInfo info) {
         if (info == null || "random".equalsIgnoreCase(mapId)) {
             return new StageTheme(BiomeKind.RANDOM, BiomeKind.RANDOM.skyTop, BiomeKind.RANDOM.skyHorizon,
                     BiomeKind.RANDOM.glowColor, BiomeKind.RANDOM.accentColor, false, false);
@@ -197,7 +211,7 @@ public final class ProceduralMapStage {
             this.themeBlend = 1.0F;
             return;
         }
-        if (next.kind != this.target.kind || next.accentColor != this.target.accentColor) {
+        if (!next.equals(target)) {
             this.current = blendedTheme();
             this.target = next;
             this.themeBlend = 0.0F;
@@ -210,6 +224,8 @@ public final class ProceduralMapStage {
 
     /** 推进动画时钟、鼠标轻微视差与主题交叉淡化。 */
     public void update(float dt, float normalizedMouseX, float normalizedMouseY, float speedMultiplier) {
+        clock.tick();
+        density = clock.densityScale();
         float safeDt = Mth.clamp(dt, 0.0F, 0.05F);
         if (CinemaUiBridge.motionEnabled()) {
             time += safeDt;
@@ -250,7 +266,7 @@ public final class ProceduralMapStage {
                 SRETheme.withAlpha(0xFFFFF6DE, 0.22F * alpha),
                 SRETheme.withAlpha(th.glowColor, 0.0F), true);
 
-        renderBiomeSkySpectacle(g, w, h, horizonY, beaconX, beaconY, px, th, alpha);
+        if (!CinemaUiBridge.fast()) renderBiomeSkySpectacle(g, w, h, horizonY, beaconX, beaconY, px, th, alpha);
 
         // 地平线微雾带
         CinemaUiBridge.fillRadialGlow(g, w * 0.52F, horizonY, w * 0.65F, h * 0.16F,
@@ -258,16 +274,16 @@ public final class ProceduralMapStage {
                 SRETheme.withAlpha(th.accentColor, 0.0F), true);
 
         // 3. 星轨铁道舆图底纹（复古星盘弧线 + 经纬刻线）
-        renderAtlasGrid(g, w, h, beaconX, beaconY, th.accentColor, alpha);
+        if (!CinemaUiBridge.fast()) renderAtlasGrid(g, w, h, beaconX, beaconY, th.accentColor, alpha);
 
         // 4. 双层视差动态地貌剪影（含深海水光/水母、经典图远景高架夜车、星渊浮桥）
         renderTerrainSilhouettes(g, w, h, horizonY, px, th, alpha);
 
         // 5. 实时气象与环境微粒
-        renderWeatherParticles(g, w, h, th, alpha);
+        if (!CinemaUiBridge.fast()) renderWeatherParticles(g, w, h, th, alpha);
 
         // 6. 观星车厢玻璃物理附着（暴风雪霜花 / 深海潜水舷窗焦散 / 沙暴热浪 / 坠机警示余光）
-        renderGlassClimateOverlay(g, w, h, th, alpha);
+        if (!CinemaUiBridge.fast()) renderGlassClimateOverlay(g, w, h, th, alpha);
 
         // 7. 柔和影院暗角
         CinemaUiBridge.drawCinemaVignette(g, w, h, 0.72F * alpha);
@@ -298,7 +314,7 @@ public final class ProceduralMapStage {
         int brass = SRETheme.withAlpha(SRETheme.blendColors(SRETheme.GOLD, th.accentColor, 0.25F), 0.36F * alpha);
         int darkRib = SRETheme.withAlpha(0xFF0A0910, 0.76F * alpha);
 
-        BufferBuilder buf = CinemaUiBridge.beginQuads(g);
+        var buf = CinemaUiBridge.quads(g, false);
         Matrix4f m = g.pose().last().pose();
         float cornerW = Mth.clamp(w * 0.075F, 26.0F, 72.0F);
         float cornerH = Mth.clamp(h * 0.11F, 26.0F, 64.0F);
@@ -310,21 +326,20 @@ public final class ProceduralMapStage {
         // 极细外沿框线
         CinemaUiBridge.putRect(buf, m, 0, 0, w, 1.5F, brass);
         CinemaUiBridge.putRect(buf, m, 0, h - 1.5F, w, h, SRETheme.withAlpha(SRETheme.BRONZE, 0.45F * alpha));
-        CinemaUiBridge.finishBatch(buf, false);
     }
 
     /**
      * <b>第三幕发车蒸汽气浪横涌</b>（{@code progress} 0→1 时白金蒸汽从底浪涌掀开再散去，彻底告别黑屏切场）。
      */
     public void renderVolumetricSteamSweep(GuiGraphics g, int w, int h, float progress, float alpha) {
-        if (progress <= 0.01F || progress >= 0.99F || alpha <= 0.01F) {
+        if (CinemaUiBridge.fast() || progress <= 0.01F || progress >= 0.99F || alpha <= 0.01F) {
             return;
         }
         float envelope = Mth.sin(progress * Mth.PI);
         float fade = envelope * envelope * alpha;
-        BufferBuilder tri = CinemaUiBridge.beginTriangles(g);
+        var tri = CinemaUiBridge.triangles(g, true);
         Matrix4f m = g.pose().last().pose();
-        int puffs = 18;
+        int puffs = Math.round(18 * density);
         for (int i = 0; i < puffs; i++) {
             float u = i / (float) (puffs - 1);
             float sweepX = u * (w + 180.0F) - 90.0F + (progress - 0.5F) * 140.0F * ((i % 2 == 0) ? 1.0F : -0.7F);
@@ -334,7 +349,6 @@ public final class ProceduralMapStage {
             int core = SRETheme.withAlpha((i % 3 == 0) ? 0xFFFFEED0 : 0xFFDCE6F2, 0.24F * fade);
             CinemaUiBridge.putRadialGlow(tri, m, sweepX, baseY, rx, ry, core, core & 0x00FFFFFF, 18);
         }
-        CinemaUiBridge.finishBatch(tri, true);
     }
 
     /**
@@ -358,30 +372,30 @@ public final class ProceduralMapStage {
         // 1. 高架石拱桥与双黄铜铁轨
         renderViaduct(g, w, h, railY, effectiveSpeed, alpha);
 
-        float[] xs = new float[5];
         for (int i = 0; i < 5; i++) {
             xs[i] = trainOffsetX + i * (carW + gap);
         }
         float carTopY = railY - carH * (99.0F / CAR_H);
 
         // 2. 车头体积探照光束与车尾绯红警示光锥
-        BufferBuilder beams = CinemaUiBridge.beginQuads(g);
-        drawCarTransform(g, xs[4], carTopY, carW, carH, m -> {
-            float reach = 300.0F + headlightSurge * 280.0F;
-            float intensity = (0.52F + headlightSurge * 0.44F) * alpha;
-            putLightCone(beams, m, HEAD_LAMP_X, HEAD_LAMP_Y, HEAD_LAMP_X + reach, 60.0F,
-                    6.0F, 56.0F + headlightSurge * 45.0F, 0xFFFFCB75, intensity);
-            putLightCone(beams, m, HEAD_LAMP_X, HEAD_LAMP_Y, HEAD_LAMP_X + reach * 0.62F, 56.0F,
-                    2.5F, 18.0F, 0xFFFFF5D4, intensity * 0.50F);
-        });
-        drawCarTransform(g, xs[0], carTopY, carW, carH, m -> {
-            putLightCone(beams, m, TAIL_LAMP_X, TAIL_LAMP_Y, -135.0F, 60.0F,
-                    4.5F, 38.0F, 0xFFFF3644, 0.38F * alpha);
-        });
-        CinemaUiBridge.finishBatch(beams, true);
+        if (!CinemaUiBridge.fast()) {
+            var beams = CinemaUiBridge.quads(g, true);
+            drawCarTransform(g, xs[4], carTopY, carW, carH, m -> {
+                float reach = 300.0F + headlightSurge * 280.0F;
+                float intensity = (0.52F + headlightSurge * 0.44F) * alpha;
+                putLightCone(beams, m, HEAD_LAMP_X, HEAD_LAMP_Y, HEAD_LAMP_X + reach, 60.0F,
+                        6.0F, 56.0F + headlightSurge * 45.0F, 0xFFFFCB75, intensity);
+                putLightCone(beams, m, HEAD_LAMP_X, HEAD_LAMP_Y, HEAD_LAMP_X + reach * 0.62F, 56.0F,
+                        2.5F, 18.0F, 0xFFFFF5D4, intensity * 0.50F);
+            });
+            drawCarTransform(g, xs[0], carTopY, carW, carH, m -> {
+                putLightCone(beams, m, TAIL_LAMP_X, TAIL_LAMP_Y, -135.0F, 60.0F,
+                        4.5F, 38.0F, 0xFFFF3644, 0.38F * alpha);
+            });
+        }
 
         // 3. 旋转辐条车轮 + 机车连杆 + 车窗内部暖色灯景
-        BufferBuilder under = CinemaUiBridge.beginQuads(g);
+        var under = CinemaUiBridge.quads(g, false);
         float wheelSpin = time * (6.0F + effectiveSpeed * 14.0F);
         for (int i = 0; i < 5; i++) {
             int idx = i;
@@ -393,7 +407,6 @@ public final class ProceduralMapStage {
                 drawWarmWindows(under, m, idx, alpha);
             });
         }
-        CinemaUiBridge.finishBatch(under, false);
 
         // 4. 5 节高精 Skija 3× Art-Deco 车厢主体（镂空窗洞透出暖光）
         int hullTint = SRETheme.withAlpha(0xFFFFFFFF, alpha);
@@ -412,7 +425,8 @@ public final class ProceduralMapStage {
         }
 
         // 5. 车窗斜向琥珀暖光柱洒向桥面
-        BufferBuilder shafts = CinemaUiBridge.beginQuads(g);
+        if (CinemaUiBridge.fast()) return;
+        var shafts = CinemaUiBridge.quads(g, true);
         for (int i = 0; i < 4; i++) {
             if (xs[i] + carW < -40 || xs[i] > w + 40) {
                 continue;
@@ -420,17 +434,16 @@ public final class ProceduralMapStage {
             int idx = i;
             drawCarTransform(g, xs[i], carTopY, carW, carH, m -> drawWindowShafts(shafts, m, idx, alpha));
         }
-        CinemaUiBridge.finishBatch(shafts, true);
 
         // 6. 烟囱蒸汽云团 + 车头车尾光晕 + 炽金火星
-        BufferBuilder halos = CinemaUiBridge.beginTriangles(g);
+        var halos = CinemaUiBridge.triangles(g, true);
         drawCarTransform(g, xs[4], carTopY, carW, carH, m -> {
             CinemaUiBridge.putRadialGlow(halos, m, HEAD_LAMP_X, HEAD_LAMP_Y,
                     30.0F + headlightSurge * 42.0F, 24.0F + headlightSurge * 32.0F,
                     SRETheme.withAlpha(0xFFFFF9E4, (0.68F + 0.30F * headlightSurge) * alpha),
                     0x00FFF9E4, 24);
             // 蒸汽羽烟
-            int puffCount = 16;
+            int puffCount = Math.round(16 * density);
             for (int i = 0; i < puffCount; i++) {
                 float age = (time * (0.65F + effectiveSpeed * 0.38F) + i / (float) puffCount) % 1.0F;
                 float sx = CHIMNEY_X - age * (90.0F + effectiveSpeed * 55.0F + (i % 4) * 12.0F);
@@ -444,13 +457,12 @@ public final class ProceduralMapStage {
         drawCarTransform(g, xs[0], carTopY, carW, carH, m -> CinemaUiBridge.putRadialGlow(halos, m,
                 TAIL_LAMP_X, TAIL_LAMP_Y, 22.0F, 17.0F,
                 SRETheme.withAlpha(0xFFFF3644, 0.50F * alpha), 0x00FF3644, 20));
-        CinemaUiBridge.finishBatch(halos, true);
 
         // 烟囱与轮轨火星
         if (effectiveSpeed > 0.2F) {
-            BufferBuilder sparks = CinemaUiBridge.beginQuads(g);
+            var sparks = CinemaUiBridge.quads(g, true);
             drawCarTransform(g, xs[4], carTopY, carW, carH, m -> {
-                for (int i = 0; i < 12; i++) {
+                for (int i = 0; i < Math.round(12 * density); i++) {
                     float age = (time * (1.15F + i * 0.03F) + i * 0.618F) % 1.0F;
                     float sx = CHIMNEY_X - age * (54.0F + effectiveSpeed * 42.0F + (i % 5) * 14.0F);
                     float sy = CHIMNEY_Y - age * (28.0F + (i % 4) * 9.0F);
@@ -458,7 +470,6 @@ public final class ProceduralMapStage {
                             0.95F, SRETheme.withAlpha(SRETheme.GILT, (1.0F - age) * 0.85F * alpha));
                 }
             });
-            CinemaUiBridge.finishBatch(sparks, true);
         }
 
         // 抵达世界前的暖金探照灯冲光（绝不使用纯黑幕布）
@@ -498,7 +509,7 @@ public final class ProceduralMapStage {
         CinemaUiBridge.fillRadialGlow(g, archX, railY - archH * 0.45F, 52.0F + p * 44.0F, archH * 0.75F,
                 SRETheme.withAlpha(0xFFFFE4A8, portalGlow * alpha), 0x00FFE4A8, true);
 
-        BufferBuilder buf = CinemaUiBridge.beginQuads(g);
+        var buf = CinemaUiBridge.quads(g, false);
         Matrix4f m = g.pose().last().pose();
         // 拱门柱与顶部冠饰
         CinemaUiBridge.putStrokeSegment(buf, m, archX, archTop, archX, railY + 4.0F, 3.0F,
@@ -525,7 +536,6 @@ public final class ProceduralMapStage {
         }
         // 当前进度脉冲领航点
         CinemaUiBridge.putDiamond(buf, m, litEnd, barY + 1.5F, 5.2F, SRETheme.withAlpha(SRETheme.IVORY, alpha));
-        CinemaUiBridge.finishBatch(buf, false);
 
         CinemaUiBridge.fillRadialGlow(g, litEnd, barY + 1.5F, 22.0F, 10.0F,
                 SRETheme.withAlpha(SRETheme.GILT, 0.65F * alpha), 0x00F3CF83, true);
@@ -539,7 +549,7 @@ public final class ProceduralMapStage {
         switch (th.kind) {
             case SNOW -> {
                 // 多层流动丝绸北极光帷幕
-                BufferBuilder aurora = CinemaUiBridge.beginQuads(g);
+                var aurora = CinemaUiBridge.quads(g, true);
                 for (int band = 0; band < 2; band++) {
                     int segs = 28;
                     int topCol = SRETheme.withAlpha(band == 0 ? 0xFF5AF2D6 : 0xFF7CB6FF, 0.0F);
@@ -560,11 +570,10 @@ public final class ProceduralMapStage {
                                 x1, y1 + 18.0F, topCol, x0, y0 + 18.0F, topCol);
                     }
                 }
-                CinemaUiBridge.finishBatch(aurora, true);
             }
             case SAND -> {
                 // 巨型荒漠琥珀弯月 + 地平热浪蜃景光带
-                BufferBuilder sky = CinemaUiBridge.beginQuads(g);
+                var sky = CinemaUiBridge.quads(g, true);
                 CinemaUiBridge.putRing(sky, m, beaconX, beaconY, 26.0F, 32.0F,
                         SRETheme.withAlpha(0xFFFFD898, 0.34F * alpha), 40);
                 CinemaUiBridge.putArc(sky, m, beaconX, beaconY, 18.0F, 26.0F, -120.0F, 180.0F,
@@ -574,11 +583,10 @@ public final class ProceduralMapStage {
                     CinemaUiBridge.putRect(sky, m, 0, ry, w, ry + 1.4F,
                             SRETheme.withAlpha(0xFFF3BA6B, (0.09F - i * 0.018F) * alpha));
                 }
-                CinemaUiBridge.finishBatch(sky, true);
             }
             case CRASH -> {
                 // 交叉扫射的猩红×鎏金应急探照光束 + 偶发递归分叉闪电
-                BufferBuilder beams = CinemaUiBridge.beginQuads(g);
+                var beams = CinemaUiBridge.quads(g, true);
                 float a1 = -1.18F + Mth.sin(time * 0.72F) * 0.34F;
                 float a2 = -1.96F + Mth.cos(time * 0.58F + 1.1F) * 0.36F;
                 putSearchlight(beams, m, w * 0.22F, horizonY + 18.0F, a1, h * 1.15F, 10.0F, 78.0F,
@@ -591,11 +599,8 @@ public final class ProceduralMapStage {
                     float flash = (1.0F - cycle / 0.18F) * alpha;
                     float lx = w * (0.28F + ((int) (time / 5.4F) * 0.37F) % 0.48F);
                     drawLightningBolt(beams, m, lx, 0.0F, lx + 24.0F, horizonY * 0.88F, flash);
-                    CinemaUiBridge.finishBatch(beams, true);
                     CinemaUiBridge.fillRadialGlow(g, lx, horizonY * 0.35F, w * 0.45F, h * 0.45F,
                             SRETheme.withAlpha(0xFFFFDDD8, 0.22F * flash), 0x00FFDDD8, true);
-                } else {
-                    CinemaUiBridge.finishBatch(beams, true);
                 }
             }
             case GRAVITY -> {
@@ -605,26 +610,24 @@ public final class ProceduralMapStage {
                 pose.translate(beaconX, beaconY, 0.0F);
                 pose.mulPose(new org.joml.Quaternionf().rotationZ(-22.0F * Mth.DEG_TO_RAD));
                 pose.scale(1.0F, 0.30F, 1.0F);
-                BufferBuilder ringBuf = CinemaUiBridge.beginQuads(g);
+                var ringBuf = CinemaUiBridge.quads(g, true);
                 Matrix4f rm = pose.last().pose();
                 float rOuter = Math.min(w, h) * 0.34F;
                 CinemaUiBridge.putRing(ringBuf, rm, 0, 0, rOuter - 5.0F, rOuter,
                         SRETheme.withAlpha(0xFFCBB2FF, 0.24F * alpha), 64);
                 CinemaUiBridge.putRing(ringBuf, rm, 0, 0, rOuter * 0.72F - 3.0F, rOuter * 0.72F,
                         SRETheme.withAlpha(0xFFF5D89B, 0.30F * alpha), 56);
-                CinemaUiBridge.finishBatch(ringBuf, true);
                 pose.popPose();
             }
             case EXPRESS -> {
                 // 巨型 Art-Deco 晕轮满月
-                BufferBuilder moon = CinemaUiBridge.beginQuads(g);
+                var moon = CinemaUiBridge.quads(g, true);
                 CinemaUiBridge.putRing(moon, m, beaconX, beaconY, 0.0F, 24.0F,
                         SRETheme.withAlpha(0xFFFFF5DC, 0.28F * alpha), 36);
                 CinemaUiBridge.putRing(moon, m, beaconX, beaconY, 24.5F, 26.2F,
                         SRETheme.withAlpha(SRETheme.GILT, 0.45F * alpha), 44);
                 CinemaUiBridge.putRing(moon, m, beaconX, beaconY, 35.0F, 36.0F,
                         SRETheme.withAlpha(SRETheme.GOLD, 0.18F * alpha), 48);
-                CinemaUiBridge.finishBatch(moon, true);
             }
             case RANDOM -> {
                 // 薛定谔车站：三层逆向旋转黄金浑天仪 + 极光/星环相位幽影
@@ -665,7 +668,7 @@ public final class ProceduralMapStage {
             }
             case OCEAN -> {
                 // 深海：潜水舷窗黄铜刻度圆弧 + 顶部青色水波焦散微光
-                BufferBuilder ocean = CinemaUiBridge.beginQuads(g);
+                var ocean = CinemaUiBridge.quads(g, true);
                 Matrix4f m = g.pose().last().pose();
                 float r = Math.max(w, h) * 0.56F;
                 CinemaUiBridge.putRing(ocean, m, w * 0.5F, h * 0.5F, r - 2.2F, r,
@@ -676,7 +679,6 @@ public final class ProceduralMapStage {
                             cx + 28.0F, 9.0F + (i % 2) * 5.0F, 1.4F,
                             SRETheme.withAlpha(0xFF8EF4FF, 0.18F * alpha));
                 }
-                CinemaUiBridge.finishBatch(ocean, true);
             }
             case SAND -> {
                 // 沙尘暴：底部窗沿沉聚与飘散的琥珀流沙光雾
@@ -688,7 +690,7 @@ public final class ProceduralMapStage {
         }
     }
 
-    private static void putSearchlight(BufferBuilder buf, Matrix4f m, float ox, float oy, float angleRad,
+    private static void putSearchlight(VertexConsumer buf, Matrix4f m, float ox, float oy, float angleRad,
                                        float length, float nearW, float farW, int nearCol) {
         float dx = Mth.cos(angleRad), dy = Mth.sin(angleRad);
         float nx = -dy, ny = dx;
@@ -701,7 +703,7 @@ public final class ProceduralMapStage {
                 ex - nx * farW, ey - ny * farW, farCol);
     }
 
-    private static void drawLightningBolt(BufferBuilder buf, Matrix4f m, float x0, float y0,
+    private static void drawLightningBolt(VertexConsumer buf, Matrix4f m, float x0, float y0,
                                           float x1, float y1, float alpha) {
         int colCore = SRETheme.withAlpha(0xFFFFF4EA, 0.92F * alpha);
         int colGlow = SRETheme.withAlpha(0xFFFF7A70, 0.45F * alpha);
@@ -725,7 +727,7 @@ public final class ProceduralMapStage {
     }
 
     private void renderAtlasGrid(GuiGraphics g, int w, int h, float cx, float cy, int accent, float alpha) {
-        BufferBuilder buf = CinemaUiBridge.beginQuads(g);
+        var buf = CinemaUiBridge.quads(g, true);
         Matrix4f m = g.pose().last().pose();
         int faintLine = SRETheme.withAlpha(accent, 0.09F * alpha);
         int ringLine = SRETheme.withAlpha(SRETheme.GILT, 0.11F * alpha);
@@ -751,12 +753,11 @@ public final class ProceduralMapStage {
             float y = h * (i * 0.22F);
             CinemaUiBridge.putRect(buf, m, 0, y, w, y + 0.65F, SRETheme.withAlpha(accent, 0.045F * alpha));
         }
-        CinemaUiBridge.finishBatch(buf, true);
     }
 
     private void renderTerrainSilhouettes(GuiGraphics g, int w, int h, float horizonY, float px,
                                           StageTheme th, float alpha) {
-        BufferBuilder tri = CinemaUiBridge.beginTriangles(g);
+        var tri = CinemaUiBridge.triangles(g, false);
         Matrix4f m = g.pose().last().pose();
         int farCol = SRETheme.withAlpha(SRETheme.blendColors(th.skyHorizon, 0xFF070910, 0.72F), 0.85F * alpha);
         int nearCol = SRETheme.withAlpha(0xFF080A11, 0.94F * alpha);
@@ -788,11 +789,11 @@ public final class ProceduralMapStage {
                 drawPineRidges(tri, m, w, horizonY + 12.0F, px * 0.55F, nearCol);
             }
         }
-        CinemaUiBridge.finishBatch(tri, false);
 
         // 水下地图独有：体积丁达尔水光束 + 缓慢漂游的半透明水母/海藻剪影
+        if (CinemaUiBridge.fast()) return;
         if (th.kind == BiomeKind.OCEAN) {
-            BufferBuilder rays = CinemaUiBridge.beginQuads(g);
+            var rays = CinemaUiBridge.quads(g, true);
             for (int i = 0; i < 6; i++) {
                 float rx = w * (0.10F + i * 0.16F) + Mth.sin(time * 0.52F + i * 1.7F) * 28.0F;
                 float topW = 20.0F + (i % 2) * 14.0F;
@@ -819,12 +820,11 @@ public final class ProceduralMapStage {
                             SRETheme.withAlpha(0xFF6CDCEB, 0.12F * alpha));
                 }
             }
-            CinemaUiBridge.finishBatch(rays, true);
         }
 
         // 低重力独有：半空漂浮的失重断桥拱残片
         if (th.kind == BiomeKind.GRAVITY) {
-            BufferBuilder shards = CinemaUiBridge.beginQuads(g);
+            var shards = CinemaUiBridge.quads(g, true);
             for (int i = 0; i < 4; i++) {
                 float sx = w * (0.18F + i * 0.21F) - px * 0.35F;
                 float sy = horizonY * (0.58F + (i % 2) * 0.16F) + Mth.sin(time * 0.8F + i * 1.8F) * 9.0F;
@@ -834,12 +834,11 @@ public final class ProceduralMapStage {
                 CinemaUiBridge.putRect(shards, m, sx, sy, sx + sw, sy + 1.2F,
                         SRETheme.withAlpha(0xFFD6BEFF, 0.42F * alpha));
             }
-            CinemaUiBridge.finishBatch(shards, true);
         }
 
         // 经典午夜特快独有：远山石拱高架桥上静静驶过的微缩暖灯夜车灯带！
         if (th.kind == BiomeKind.EXPRESS) {
-            BufferBuilder mini = CinemaUiBridge.beginQuads(g);
+            var mini = CinemaUiBridge.quads(g, true);
             float bridgeY = horizonY - 12.0F;
             CinemaUiBridge.putRect(mini, m, 0, bridgeY, w, bridgeY + 2.0F,
                     SRETheme.withAlpha(0xFF151722, 0.70F * alpha));
@@ -859,11 +858,10 @@ public final class ProceduralMapStage {
             // 微缩车头小探照光锥
             putLightCone(mini, m, tx + 110.0F, bridgeY - 3.0F, tx + 158.0F, bridgeY - 1.0F,
                     1.2F, 8.5F, 0xFFFFD885, 0.30F * alpha);
-            CinemaUiBridge.finishBatch(mini, true);
         }
     }
 
-    private void drawMountainLayer(BufferBuilder tri, Matrix4f m, int w, int h, float baseY,
+    private void drawMountainLayer(VertexConsumer tri, Matrix4f m, int w, int h, float baseY,
                                    float maxPeak, float step, float offsetX, int col, int seedMul) {
         for (float x = -step * 2; x < w + step * 2; x += step) {
             int idx = Math.round(x / step);
@@ -874,7 +872,7 @@ public final class ProceduralMapStage {
         }
     }
 
-    private void drawRollingWaveLayer(BufferBuilder tri, Matrix4f m, int w, int h, float baseY,
+    private void drawRollingWaveLayer(VertexConsumer tri, Matrix4f m, int w, int h, float baseY,
                                       float amp, float freq, float phase, int col) {
         int segs = 32;
         float dx = (float) w / segs;
@@ -888,7 +886,7 @@ public final class ProceduralMapStage {
         }
     }
 
-    private void drawPlanetArc(BufferBuilder tri, Matrix4f m, int w, int h, float horizonY, int col) {
+    private void drawPlanetArc(VertexConsumer tri, Matrix4f m, int w, int h, float horizonY, int col) {
         int segs = 36;
         float dx = (float) w / segs;
         for (int i = 0; i < segs; i++) {
@@ -901,7 +899,7 @@ public final class ProceduralMapStage {
         }
     }
 
-    private void drawPineRidges(BufferBuilder tri, Matrix4f m, int w, float baseY, float offsetX, int col) {
+    private void drawPineRidges(VertexConsumer tri, Matrix4f m, int w, float baseY, float offsetX, int col) {
         float step = 14.0F;
         float shift = (scrollDistance * 0.22F + offsetX) % (step * 23);
         for (int i = -24; i < w / step + 26; i++) {
@@ -918,9 +916,9 @@ public final class ProceduralMapStage {
     }
 
     private void renderWeatherParticles(GuiGraphics g, int w, int h, StageTheme th, float alpha) {
-        BufferBuilder buf = CinemaUiBridge.beginQuads(g);
+        var buf = CinemaUiBridge.quads(g, true);
         Matrix4f m = g.pose().last().pose();
-        int count = th.heavyStorm ? 54 : 34;
+        int count = Math.round((th.heavyStorm ? 54 : 34) * density);
 
         for (int i = 0; i < count; i++) {
             float seed = i * 0.6180339F;
@@ -978,7 +976,7 @@ public final class ProceduralMapStage {
         }
 
         if (th.rainStreaks) {
-            for (int i = 0; i < 28; i++) {
+            for (int i = 0; i < Math.round(28 * density); i++) {
                 float t = (time * 1.45F + i * 0.37F) % 1.0F;
                 float x = ((i * 0.293F) % 1.0F) * w;
                 float y = t * (h + 40) - 20;
@@ -986,11 +984,10 @@ public final class ProceduralMapStage {
                         SRETheme.withAlpha(0xFF9AC5E8, 0.20F * alpha));
             }
         }
-        CinemaUiBridge.finishBatch(buf, true);
     }
 
     private void renderViaduct(GuiGraphics g, int w, int h, int railY, float speed, float alpha) {
-        BufferBuilder stone = CinemaUiBridge.beginQuads(g);
+        var stone = CinemaUiBridge.quads(g, false);
         Matrix4f m = g.pose().last().pose();
         float stride = Math.max(58.0F, h * 0.36F);
         float offset = (scrollDistance * (0.6F + speed * 1.6F)) % stride;
@@ -1025,7 +1022,6 @@ public final class ProceduralMapStage {
                 SRETheme.withAlpha(0xFF7A5C2E, alpha), SRETheme.withAlpha(SRETheme.GILT, alpha));
         CinemaUiBridge.putRect(stone, m, 0, railY + 1.8F, w, railY + 2.5F,
                 SRETheme.withAlpha(0xFF8A6732, 0.62F * alpha));
-        CinemaUiBridge.finishBatch(stone, false);
     }
 
     private static void drawCarTransform(GuiGraphics g, float x, float y, float w, float h,
@@ -1041,7 +1037,7 @@ public final class ProceduralMapStage {
         }
     }
 
-    private static void drawWheels(BufferBuilder buf, Matrix4f m, boolean locomotive, float spin, float alpha) {
+    private static void drawWheels(VertexConsumer buf, Matrix4f m, boolean locomotive, float spin, float alpha) {
         if (locomotive) {
             drawWheel(buf, m, 38.0F, 7.0F, 8, spin, alpha);
             drawWheel(buf, m, 92.0F, 11.2F, 10, spin, alpha);
@@ -1064,11 +1060,11 @@ public final class ProceduralMapStage {
         }
     }
 
-    private static void drawWheel(BufferBuilder buf, Matrix4f m, float x, float radius, int spokes,
+    private static void drawWheel(VertexConsumer buf, Matrix4f m, float x, float radius, int spokes,
                                   float spin, float alpha) {
         float y = 99.0F - radius;
-        CinemaUiBridge.putRing(buf, m, x, y, 0.0F, radius, SRETheme.withAlpha(0xFF090A0F, alpha), 20);
-        CinemaUiBridge.putRing(buf, m, x, y, radius - 1.3F, radius, SRETheme.withAlpha(0xFFBA8C46, 0.85F * alpha), 20);
+        CinemaUiBridge.putRing(buf, m, x, y, 0.0F, radius, SRETheme.withAlpha(0xFF090A0F, alpha), 12);
+        CinemaUiBridge.putRing(buf, m, x, y, radius - 1.3F, radius, SRETheme.withAlpha(0xFFBA8C46, 0.85F * alpha), 12);
         for (int j = 0; j < spokes; j++) {
             float a = spin + j * (Mth.TWO_PI / spokes);
             CinemaUiBridge.putStrokeSegment(buf, m, x, y,
@@ -1078,7 +1074,7 @@ public final class ProceduralMapStage {
         CinemaUiBridge.putDiamond(buf, m, x, y, radius * 0.22F, SRETheme.withAlpha(SRETheme.GILT, alpha));
     }
 
-    private static void drawWarmWindows(BufferBuilder buf, Matrix4f m, int index, float alpha) {
+    private static void drawWarmWindows(VertexConsumer buf, Matrix4f m, int index, float alpha) {
         int upper = SRETheme.withAlpha(0xFFFFD885, alpha);
         int lower = SRETheme.withAlpha(0xFFE38E36, alpha);
         switch (index) {
@@ -1108,7 +1104,7 @@ public final class ProceduralMapStage {
         }
     }
 
-    private static void drawWindowShafts(BufferBuilder buf, Matrix4f m, int index, float alpha) {
+    private static void drawWindowShafts(VertexConsumer buf, Matrix4f m, int index, float alpha) {
         int c0 = SRETheme.withAlpha(0xFFFFC976, 0.14F * alpha);
         int c1 = 0x00FFC976;
         float start = index == 0 ? 60 : (index == 1 ? 24 : 21);
@@ -1123,7 +1119,7 @@ public final class ProceduralMapStage {
         }
     }
 
-    private static void putLightCone(BufferBuilder buf, Matrix4f m, float x, float y, float endX, float endY,
+    private static void putLightCone(VertexConsumer buf, Matrix4f m, float x, float y, float endX, float endY,
                                      float nearW, float farW, int rgb, float intensity) {
         float px = x, py = y, spread = nearW;
         int edge = rgb & 0x00FFFFFF;

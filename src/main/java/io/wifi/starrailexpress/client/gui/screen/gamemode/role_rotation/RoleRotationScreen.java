@@ -416,7 +416,7 @@ public class RoleRotationScreen extends Screen {
 
         // 右侧选角主舞台：斜射体积聚光束 + 4 张微弧斜置「命运塔罗牌」
         float t = CinemaUiBridge.motionEnabled() ? CinemaUiBridge.continuousSeconds() : 0.0F;
-        if (hoveredCardIndex >= 0 || canChoose) {
+        if (!CinemaUiBridge.fast() && (hoveredCardIndex >= 0 || canChoose)) {
             int spotIdx = hoveredCardIndex >= 0 ? hoveredCardIndex : 1;
             float targetX = detailX + spotIdx * (cardW + cardGap) + cardW * 0.5F;
             com.mojang.blaze3d.vertex.BufferBuilder beam = CinemaUiBridge.beginQuads(g);

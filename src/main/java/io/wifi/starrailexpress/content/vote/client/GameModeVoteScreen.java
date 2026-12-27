@@ -417,7 +417,7 @@ public final class GameModeVoteScreen extends Screen {
             BufferBuilder puffs = CinemaUiBridge.beginTriangles(g);
             float ease = SRETheme.easeOutCubic(steamT);
             float fade = (1.0F - steamT) * (1.0F - steamT);
-            for (int i = 0; i < 6; i++) {
+            for (int i = 0, puffCount = Math.round(6 * clock.densityScale()); i < puffCount; i++) {
                 float a = lRad + (i - 2.5F) * 0.16F;
                 float dist = (arcR * 0.55F) + ease * (76.0F + i * 12.0F);
                 float sx = pivotX + Mth.cos(a) * dist;

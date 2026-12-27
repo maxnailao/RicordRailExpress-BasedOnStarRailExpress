@@ -90,6 +90,7 @@ public final class CinemaSculptAssets {
 
     /** 响应客户端资源重载（F3+T），显式释放已烘焙动态纹理并清空失败缓存。 */
     public static void invalidate() {
+        io.wifi.starrailexpress.content.vote.client.OpeningRolePassDrawer.invalidatePeek();
         Minecraft client = Minecraft.getInstance();
         for (BakedArt b : CACHE.values()) {
             b.release(client);

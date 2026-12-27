@@ -31,6 +31,14 @@ public final class CinemaUiBridge {
         return g.bufferSource().getBuffer(CinemaLayer.QUADS);
     }
 
+    public static VertexConsumer quads(GuiGraphics g, boolean additive) {
+        return g.bufferSource().getBuffer(additive ? CinemaLayer.ADDITIVE : CinemaLayer.QUADS);
+    }
+
+    public static VertexConsumer triangles(GuiGraphics g, boolean additive) {
+        return g.bufferSource().getBuffer(additive ? CinemaLayer.LIGHT : CinemaLayer.TRIANGLES);
+    }
+
     public static void corners(BakedArt art, GuiGraphics g, float x, float y, float w, float h, float size, int color) {
         art.texture.drawFourRotatedCorners(g, x, y, w, h, size, color);
     }

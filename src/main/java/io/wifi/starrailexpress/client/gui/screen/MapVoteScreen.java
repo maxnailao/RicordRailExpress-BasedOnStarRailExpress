@@ -411,10 +411,11 @@ public class MapVoteScreen extends Screen {
         g.renderOutline(inset + 3, inset + 3, width - (inset + 3) * 2, height - (inset + 3) * 2, brassLine);
 
         // 漂浮的微弱午夜金尘
+        if (CinemaUiBridge.fast()) return;
         float t = CinemaUiBridge.motionEnabled() ? CinemaUiBridge.continuousSeconds() : 0.0F;
         BufferBuilder dust = CinemaUiBridge.beginQuads(g);
         Matrix4f m = g.pose().last().pose();
-        for (int i = 0; i < 20; i++) {
+        for (int i = 0, count = Math.round(20 * clock.densityScale()); i < count; i++) {
             float seed = i * 0.6180339F;
             float px = ((seed * 17.3F + t * 0.014F) % 1.0F) * width;
             float py = ((seed * 13.7F + Mth.sin(t * 0.55F + i) * 0.015F) % 1.0F) * height;

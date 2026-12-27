@@ -104,6 +104,12 @@ public final class OpeningRolePassDrawer {
         ROLE_INDEX
     }
 
+    private long nextDockCheck;
+    private int ownedMask;
+    private String ownedLabel = "";
+    private int lastTotal = -1;
+    private static CinemaUiBridge.BakedArt peek;
+    private static int bakedMask = -1;
     private Mode mode = Mode.DOCKED;
     private boolean pickerCivilianOnly;
     private int pickerFactionFilter = 0; // 0 = 全部
@@ -164,8 +170,6 @@ public final class OpeningRolePassDrawer {
 
     /** 查询玩家当前是否已在检票暗匣装填职业卡（供第三幕实体车票压印联名副印章）。 */
     public boolean hasEquippedPass() {
-        RoleCardScreen.syncRoundTransitionStatic();
-        RoleCardScreen.onBackpackSynced();
         return RoleCardScreen.activeUsedKindIndex() >= 0;
     }
 
@@ -211,6 +215,7 @@ public final class OpeningRolePassDrawer {
 
     public void closeDrawer() {
         mode = Mode.DOCKED;
+        nextDockCheck = 0;
         searchText = "";
         lastOpenVal = 0.0F;
         drawerSpring.snap(0.0F);
@@ -257,21 +262,42 @@ public final class OpeningRolePassDrawer {
     public void render(GuiGraphics g, Font font, int width, int height, int mouseX, int mouseY, float dt,
                        boolean modeSupportsCards, boolean isDepartureAct, @Nullable List<SRERole> specialRoles,
                        int remainingSeconds) {
-        RoleCardScreen.syncRoundTransitionStatic();
-        RoleCardScreen.onBackpackSynced();
+        long now = System.nanoTime();
+        boolean refresh = mode != Mode.DOCKED || now >= nextDockCheck;
+        if (refresh) {
+            nextDockCheck = now + 200_000_000L;
+            RoleCardScreen.syncRoundTransitionStatic();
+            int total = 0;
+            ownedMask = 0;
+            BackpackState bp = localBackpack();
+            for (int i = 0; bp != null && i < KINDS.length; i++) {
+                var type = KINDS[i].type;
+                int amount = type == null ? bp.selfSelectCards : bp.cards.getOrDefault(type, 0);
+                if (amount > 0) {
+                    total += amount;
+                    ownedMask |= 1 << i;
+                }
+            }
+            if (total != lastTotal) {
+                ownedLabel = "职业卡暗匣 (" + total + ")";
+                lastTotal = total;
+            }
+        }
         this.lastModeSupportsCards = modeSupportsCards;
         this.lastIsDepartureAct = isDepartureAct;
-        this.contextSpecialRoles.clear();
-        this.contextSpecialRoleIds.clear();
-        if (specialRoles != null) {
-            for (SRERole r : specialRoles) {
-                if (r != null && r.identifier() != null && contextSpecialRoleIds.add(r.identifier())) {
-                    contextSpecialRoles.add(r);
+        if (mode != Mode.DOCKED && !contextSpecialRoles.equals(specialRoles)) {
+            contextSpecialRoles.clear();
+            contextSpecialRoleIds.clear();
+            if (specialRoles != null) {
+                for (SRERole role : specialRoles) {
+                    if (role != null && role.identifier() != null && contextSpecialRoleIds.add(role.identifier())) {
+                        contextSpecialRoles.add(role);
+                    }
                 }
             }
         }
 
-        boolean locked = isRoundLocked();
+        boolean locked = refresh ? isRoundLocked() : lastLockedByRound;
         if (locked && !lastLockedByRound && mode != Mode.DOCKED) {
             mode = Mode.DOCKED;
             showToast("检票封箱 · 发车已锁定凭证", SRETheme.GILT);
@@ -326,7 +352,6 @@ public final class OpeningRolePassDrawer {
                                       boolean locked, boolean isDepartureAct) {
         float t = CinemaUiBridge.motionEnabled() ? CinemaUiBridge.continuousSeconds() : 0.0F;
         int activeIdx = RoleCardScreen.activeUsedKindIndex();
-        int totalOwned = totalOwnedCards();
         int liftY = Math.round(hover * 3.0F);
         int x = slotX;
         int y = slotY - liftY;
@@ -352,11 +377,11 @@ public final class OpeningRolePassDrawer {
                 RoleFlagRenderer.drawFramedFlag(g, chosenFlag, cardX + cardW - 6, cardY - 4, 1,
                         active.accentColor, 1.0F, false);
             }
-        } else {
+        } else if (!drawPeek(g, x + slotW / 2, y - Math.round(hover * 5))) {
             // 未装填：5 张扇形牌角微微探出插槽口，像等待抽出的塔罗手牌
             for (int i = 0; i < KINDS.length; i++) {
                 float u = (i - 2.0F);
-                int cnt = countOf(KINDS[i]);
+                int cnt = ownedMask & (1 << i);
                 float peekLift = hover * 5.0F + (cnt > 0 ? 3.0F : 0.0F);
                 float px = cx + u * 13.5F - 11.0F;
                 float py = y - 8.0F - peekLift + Math.abs(u) * 2.0F;
@@ -399,7 +424,7 @@ public final class OpeningRolePassDrawer {
                 g.drawString(font, MapUiGraphics.clip(font, sub, textMaxW),
                         textX, line2Y, isDepartureAct ? SRETheme.AMBER : SRETheme.MUTED, false);
             } else {
-                String title = isDepartureAct ? "终检窗口 - 职业卡" : ("职业卡暗匣 (" + totalOwned + ")");
+                String title = isDepartureAct ? "终检窗口 - 职业卡" : ownedLabel;
                 g.drawString(font, MapUiGraphics.clip(font, title, textMaxW),
                         textX, line1Y, hover > 0.2F ? SRETheme.GILT : SRETheme.IVORY, false);
                 String sub = !lastModeSupportsCards ? "该班次不支持(自动退)"
@@ -1295,12 +1320,45 @@ public final class OpeningRolePassDrawer {
         return kind.type == null ? bp.selfSelectCards : bp.cards.getOrDefault(kind.type, 0);
     }
 
-    private static int totalOwnedCards() {
-        int sum = 0;
-        for (PassKind k : KINDS) {
-            sum += Math.max(0, countOf(k));
+    public static void invalidatePeek() {
+        if (peek != null) peek.release(Minecraft.getInstance());
+        peek = null;
+        bakedMask = -1;
+    }
+
+    private boolean drawPeek(GuiGraphics g, int center, int y) {
+        if (bakedMask != ownedMask) {
+            invalidatePeek();
+            bakedMask = ownedMask;
+            peek = CinemaUiBridge.bakeSkija("vote/card_peek", 88, 36, 2, canvas -> {
+                var resources = Minecraft.getInstance().getResourceManager();
+                for (int i = 0; i < KINDS.length; i++) {
+                    int u = i - 2;
+                    boolean owned = (ownedMask & (1 << i)) != 0;
+                    float alpha = owned ? 0.94F : 0.40F;
+                    var id = VintageTrainTicketTheme.getFactionCardTexture(KINDS[i].key);
+                    try (var input = resources.open(id);
+                         var image = io.github.humbleui.skija.Image.makeFromEncoded(input.readAllBytes());
+                         var paint = new io.github.humbleui.skija.Paint().setAntiAlias(true)) {
+                        canvas.save();
+                        canvas.translate(44 + u * 13.5F, 18 + Math.abs(u) * 2 - (owned ? 3 : 0));
+                        canvas.rotate(u * 6.5F);
+                        canvas.drawRRect(io.github.humbleui.types.RRect.makeLTRB(-11, -11, 11, 11, 2),
+                                paint.setColor(SRETheme.withAlpha(KINDS[i].accentColor, 0.88F * alpha)));
+                        canvas.drawRRect(io.github.humbleui.types.RRect.makeLTRB(-10, -10, 10, 10, 1),
+                                paint.setColor(SRETheme.withAlpha(0xFF17121A, 0.96F * alpha)));
+                        canvas.drawImageRect(image, io.github.humbleui.types.Rect.makeLTRB(-9, -9, 9, 9),
+                                paint.setColor(SRETheme.withAlpha(0xFFFFFFFF, alpha)));
+                        canvas.restore();
+                    } catch (java.io.IOException error) {
+                        throw new java.io.UncheckedIOException(error);
+                    }
+                }
+            });
         }
-        return sum;
+        if (peek == null) return false;
+        peek.draw(g, center - 44, y - 15, 88, 36, -1);
+        return true;
     }
 
     private static int cooldownOf(PassKind kind) {
