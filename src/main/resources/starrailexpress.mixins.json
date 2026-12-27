@@ -71,6 +71,7 @@
     "client.CustomCuffPoseMixin",
     "client.CustomItemChargeAnimMixin",
     "client.texture.BreakingItemParticleMixin",
+    "client.texture.NativeImageAccessor",
     "client.texture.SpriteSourcesAccessor",
     "client.model.BlockElementRotationUnlockMixin",
     "client.ShenfaBowOverrideMixin",

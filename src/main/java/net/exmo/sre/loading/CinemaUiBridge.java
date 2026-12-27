@@ -1,6 +1,7 @@
 package net.exmo.sre.loading;
 
 import com.mojang.blaze3d.vertex.BufferBuilder;
+import com.mojang.blaze3d.vertex.VertexConsumer;
 import io.github.humbleui.skija.Canvas;
 import net.fabricmc.api.EnvType;
 import net.fabricmc.api.Environment;
@@ -21,6 +22,18 @@ import java.util.function.Consumer;
  */
 @Environment(EnvType.CLIENT)
 public final class CinemaUiBridge {
+
+    public static boolean fast() {
+        return io.wifi.starrailexpress.SREClientConfig.instance().ultraPerfMode;
+    }
+
+    public static VertexConsumer quads(GuiGraphics g) {
+        return g.bufferSource().getBuffer(CinemaLayer.QUADS);
+    }
+
+    public static void corners(BakedArt art, GuiGraphics g, float x, float y, float w, float h, float size, int color) {
+        art.texture.drawFourRotatedCorners(g, x, y, w, h, size, color);
+    }
 
     public enum SpriteId {
         OUTER_DIAL(CinemaVectorAssets.Sprite.OUTER_DIAL),
@@ -253,7 +266,7 @@ public final class CinemaUiBridge {
 
     public static void fillRadialGlow(GuiGraphics g, float cx, float cy, float rx, float ry,
                                       int centerColor, int edgeColor, boolean additive) {
-        LoadingFx.fillRadialGlow(g, cx, cy, rx, ry, centerColor, edgeColor, additive);
+        if (!fast()) LoadingFx.fillRadialGlow(g, cx, cy, rx, ry, centerColor, edgeColor, additive);
     }
 
     public static void drawCinemaVignette(GuiGraphics g, int width, int height, float alpha) {
@@ -272,7 +285,7 @@ public final class CinemaUiBridge {
         LoadingFx.finishBatch(buffer, additive);
     }
 
-    public static void putQuad(BufferBuilder buf, Matrix4f m,
+    public static void putQuad(VertexConsumer buf, Matrix4f m,
                                float x0, float y0, int c0,
                                float x1, float y1, int c1,
                                float x2, float y2, int c2,
@@ -280,46 +293,46 @@ public final class CinemaUiBridge {
         LoadingFx.putQuad(buf, m, x0, y0, c0, x1, y1, c1, x2, y2, c2, x3, y3, c3);
     }
 
-    public static void putRect(BufferBuilder buf, Matrix4f m, float x0, float y0, float x1, float y1, int color) {
+    public static void putRect(VertexConsumer buf, Matrix4f m, float x0, float y0, float x1, float y1, int color) {
         LoadingFx.putRect(buf, m, x0, y0, x1, y1, color);
     }
 
-    public static void putVGradient(BufferBuilder buf, Matrix4f m, float x0, float y0, float x1, float y1, int top, int bottom) {
+    public static void putVGradient(VertexConsumer buf, Matrix4f m, float x0, float y0, float x1, float y1, int top, int bottom) {
         LoadingFx.putVGradient(buf, m, x0, y0, x1, y1, top, bottom);
     }
 
-    public static void putHGradient(BufferBuilder buf, Matrix4f m, float x0, float y0, float x1, float y1, int left, int right) {
+    public static void putHGradient(VertexConsumer buf, Matrix4f m, float x0, float y0, float x1, float y1, int left, int right) {
         LoadingFx.putHGradient(buf, m, x0, y0, x1, y1, left, right);
     }
 
-    public static void putTriangle(BufferBuilder buf, Matrix4f m,
+    public static void putTriangle(VertexConsumer buf, Matrix4f m,
                                    float x0, float y0, int c0,
                                    float x1, float y1, int c1,
                                    float x2, float y2, int c2) {
         LoadingFx.putTriangle(buf, m, x0, y0, c0, x1, y1, c1, x2, y2, c2);
     }
 
-    public static void putRadialGlow(BufferBuilder triBuf, Matrix4f m, float cx, float cy, float rx, float ry,
+    public static void putRadialGlow(VertexConsumer triBuf, Matrix4f m, float cx, float cy, float rx, float ry,
                                      int centerColor, int edgeColor, int segments) {
         LoadingFx.putRadialGlow(triBuf, m, cx, cy, rx, ry, centerColor, edgeColor, segments);
     }
 
-    public static void putRing(BufferBuilder quadBuf, Matrix4f m, float cx, float cy, float innerR, float outerR,
+    public static void putRing(VertexConsumer quadBuf, Matrix4f m, float cx, float cy, float innerR, float outerR,
                                int color, int segments) {
         LoadingFx.putRing(quadBuf, m, cx, cy, innerR, outerR, color, segments);
     }
 
-    public static void putDiamond(BufferBuilder quadBuf, Matrix4f m, float cx, float cy, float radius, int color) {
+    public static void putDiamond(VertexConsumer quadBuf, Matrix4f m, float cx, float cy, float radius, int color) {
         LoadingFx.putDiamond(quadBuf, m, cx, cy, radius, color);
     }
 
-    public static void putStrokeSegment(BufferBuilder quadBuf, Matrix4f m, float x0, float y0, float x1, float y1,
+    public static void putStrokeSegment(VertexConsumer quadBuf, Matrix4f m, float x0, float y0, float x1, float y1,
                                         float thickness, int color) {
         LoadingFx.putStrokeSegment(quadBuf, m, x0, y0, x1, y1, thickness, color);
     }
 
     /** 绘制一段发光弧环（用于怀表表盘倒计时与站台得票占比弧环）。 */
-    public static void putArc(BufferBuilder quadBuf, Matrix4f m, float cx, float cy, float innerR, float outerR,
+    public static void putArc(VertexConsumer quadBuf, Matrix4f m, float cx, float cy, float innerR, float outerR,
                               float startDeg, float sweepDeg, int color, int segments) {
         if (outerR <= innerR || Math.abs(sweepDeg) < 0.5F || (color >>> 24) == 0) {
             return;

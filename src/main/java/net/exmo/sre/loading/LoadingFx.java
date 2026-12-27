@@ -7,11 +7,10 @@ import com.mojang.blaze3d.vertex.DefaultVertexFormat;
 import com.mojang.blaze3d.vertex.Tesselator;
 import com.mojang.blaze3d.vertex.VertexFormat;
 import net.minecraft.client.gui.GuiGraphics;
-import net.minecraft.client.renderer.GameRenderer;
 import net.minecraft.util.Mth;
 import org.joml.Matrix4f;
 
-import static org.lwjgl.opengl.GL32C.*;
+import com.mojang.blaze3d.vertex.VertexConsumer;
 
 final class LoadingFx {
     private LoadingFx() { }
@@ -124,34 +123,16 @@ final class LoadingFx {
         var mesh = buffer.build();
         if (mesh == null) return;
         var shader = RenderSystem.getShader();
-        int program = glGetInteger(GL_CURRENT_PROGRAM);
-        int vao = glGetInteger(GL_VERTEX_ARRAY_BINDING);
-        int arrayBuffer = glGetInteger(GL_ARRAY_BUFFER_BINDING);
-        int srcRgb = glGetInteger(GL_BLEND_SRC_RGB), dstRgb = glGetInteger(GL_BLEND_DST_RGB);
-        int srcAlpha = glGetInteger(GL_BLEND_SRC_ALPHA), dstAlpha = glGetInteger(GL_BLEND_DST_ALPHA);
-        boolean blend = glIsEnabled(GL_BLEND), depth = glIsEnabled(GL_DEPTH_TEST), cull = glIsEnabled(GL_CULL_FACE);
-        // Raw state changes leave Minecraft's cached enable flags and blend factors intact.
+        CinemaLayer.beginBlend(additive);
         try {
-            glEnable(GL_BLEND);
-            glDisable(GL_DEPTH_TEST);
-            glDisable(GL_CULL_FACE);
-            glBlendFuncSeparate(GL_SRC_ALPHA, additive ? GL_ONE : GL_ONE_MINUS_SRC_ALPHA, GL_ONE, GL_ONE_MINUS_SRC_ALPHA);
-            RenderSystem.setShader(GameRenderer::getPositionColorShader);
             BufferUploader.drawWithShader(mesh);
         } finally {
-            BufferUploader.reset();
-            glBindVertexArray(vao);
-            glBindBuffer(GL_ARRAY_BUFFER, arrayBuffer);
+            CinemaLayer.endBlend();
             RenderSystem.setShader(() -> shader);
-            glUseProgram(program);
-            glBlendFuncSeparate(srcRgb, dstRgb, srcAlpha, dstAlpha);
-            if (!blend) glDisable(GL_BLEND);
-            if (depth) glEnable(GL_DEPTH_TEST);
-            if (cull) glEnable(GL_CULL_FACE);
         }
     }
 
-    static void putQuad(BufferBuilder buf, Matrix4f m,
+    static void putQuad(VertexConsumer buf, Matrix4f m,
                         float x0, float y0, int c0,
                         float x1, float y1, int c1,
                         float x2, float y2, int c2,
@@ -162,12 +143,12 @@ final class LoadingFx {
         buf.addVertex(m, x3, y3, 0.0F).setColor(c3);
     }
 
-    static void putRect(BufferBuilder buf, Matrix4f m,
+    static void putRect(VertexConsumer buf, Matrix4f m,
                         float x0, float y0, float x1, float y1, int color) {
         putQuad(buf, m, x0, y0, color, x0, y1, color, x1, y1, color, x1, y0, color);
     }
 
-    static void putHGradient(BufferBuilder buf, Matrix4f m,
+    static void putHGradient(VertexConsumer buf, Matrix4f m,
                              float x0, float y0, float x1, float y1, int left, int right) {
         if (x1 <= x0 || y1 <= y0) {
             return;
@@ -175,7 +156,7 @@ final class LoadingFx {
         putQuad(buf, m, x0, y0, left, x0, y1, left, x1, y1, right, x1, y0, right);
     }
 
-    static void putVGradient(BufferBuilder buf, Matrix4f m,
+    static void putVGradient(VertexConsumer buf, Matrix4f m,
                              float x0, float y0, float x1, float y1, int top, int bottom) {
         if (x1 <= x0 || y1 <= y0) {
             return;
@@ -183,7 +164,7 @@ final class LoadingFx {
         putQuad(buf, m, x0, y0, top, x0, y1, bottom, x1, y1, bottom, x1, y0, top);
     }
 
-    static void putTriangle(BufferBuilder buf, Matrix4f m,
+    static void putTriangle(VertexConsumer buf, Matrix4f m,
                             float x0, float y0, int c0,
                             float x1, float y1, int c1,
                             float x2, float y2, int c2) {
@@ -192,7 +173,7 @@ final class LoadingFx {
         buf.addVertex(m, x2, y2, 0.0F).setColor(c2);
     }
 
-    static void putRadialGlow(BufferBuilder triBuf, Matrix4f m,
+    static void putRadialGlow(VertexConsumer triBuf, Matrix4f m,
                               float cx, float cy, float rx, float ry,
                               int centerColor, int edgeColor, int segments) {
         if (rx <= 0.5F || ry <= 0.5F) {
@@ -209,7 +190,7 @@ final class LoadingFx {
         }
     }
 
-    static void putRing(BufferBuilder quadBuf, Matrix4f m,
+    static void putRing(VertexConsumer quadBuf, Matrix4f m,
                         float cx, float cy, float innerR, float outerR,
                         int color, int segments) {
         if (outerR <= innerR || ((color >>> 24) & 0xFF) == 0) {
@@ -229,7 +210,7 @@ final class LoadingFx {
         }
     }
 
-    static void putDiamond(BufferBuilder quadBuf, Matrix4f m,
+    static void putDiamond(VertexConsumer quadBuf, Matrix4f m,
                            float cx, float cy, float radius, int color) {
         putQuad(quadBuf, m,
                 cx, cy - radius, color,
@@ -243,12 +224,11 @@ final class LoadingFx {
     static void fillRadialGlow(GuiGraphics g, float cx, float cy, float rx, float ry,
                                int centerColor, int edgeColor, boolean additive) {
         Matrix4f m = g.pose().last().pose();
-        BufferBuilder buf = beginTriangles(g);
+        var buf = g.bufferSource().getBuffer(additive ? CinemaLayer.LIGHT : CinemaLayer.TRIANGLES);
         putRadialGlow(buf, m, cx, cy, rx, ry, centerColor, edgeColor, 24);
-        finishBatch(buf, additive);
     }
 
-    static void putStrokeSegment(BufferBuilder buf, Matrix4f m,
+    static void putStrokeSegment(VertexConsumer buf, Matrix4f m,
                                  float x0, float y0, float x1, float y1,
                                  float thickness, int color) {
         float dx = x1 - x0;
@@ -271,7 +251,7 @@ final class LoadingFx {
             return;
         }
         Matrix4f m = g.pose().last().pose();
-        BufferBuilder buf = beginQuads(g);
+        var buf = g.bufferSource().getBuffer(CinemaLayer.QUADS);
         float topH = h * 0.28F;
         float botH = h * 0.42F;
         float sideW = w * 0.14F;
@@ -287,7 +267,6 @@ final class LoadingFx {
         // Subtle warm brass horizon glow at bottom
         putVGradient(buf, m, 0, h * 0.70F, w, h,
                 withAlpha(BRASS_WARM, 0.0F), withAlpha(BRASS_WARM, 0.09F * alpha));
-        finishBatch(buf, false);
     }
 
 }

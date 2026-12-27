@@ -24,8 +24,8 @@ import java.util.HashSet;
 import java.util.LinkedHashMap;
 
 public final class TitleTypographyAssets {
-    private static final int OVERSAMPLE = 3;
-    private static final int CACHE_LIMIT = 128;
+    private static int oversample(int size) { return size >= 24 ? 3 : 2; }
+    private static final int CACHE_LIMIT = 256;
     private static final LinkedHashMap<Label, CinemaTexture> CACHE = new LinkedHashMap<>(32, 0.75F, true);
     private static final HashSet<Label> MISSING = new HashSet<>();
     private static Typeface regular, bold, display;
@@ -62,15 +62,12 @@ public final class TitleTypographyAssets {
                       int width, float sweep, float alpha) {
         int band = Math.max(5, size * 2 / 3);
         int position = Math.round(center + (sweep - 0.5F) * (width + size * 2));
-        int step = Math.max(1, size / 12);
-        for (int y = 0; y < size; y += step) {
-            int x = position + (size / 2 - y) / 2;
-            graphics.enableScissor(x - band, top + y, x + band, top + Math.min(size, y + step));
-            try {
-                tracked(graphics, text, center, top, size, width, TrainLoadingPresentation.tint(0xFFFFC46B, alpha * 0.5F), true);
-            } finally {
-                graphics.disableScissor();
-            }
+        if (CinemaUiBridge.fast()) return;
+        graphics.enableScissor(position - band, top, position + band, top + size);
+        try {
+            tracked(graphics, text, center, top, size, width, TrainLoadingPresentation.tint(0xFFFFC46B, alpha * 0.5F), true);
+        } finally {
+            graphics.disableScissor();
         }
     }
 
@@ -93,8 +90,9 @@ public final class TitleTypographyAssets {
         String text = ChatFormatting.stripFormatting(input);
         if (text == null || text.isBlank()) return;
         Minecraft client = Minecraft.getInstance();
-        refresh(client);
-        if (regular != null || display != null || bold != null) {
+        boolean fast = CinemaUiBridge.fast();
+        if (!fast) refresh(client);
+        if (!fast && (regular != null || display != null || bold != null)) {
             try {
                 Label label = new Label(text, Math.max(5, size), headline, tracked);
                 CinemaTexture raster = CACHE.get(label);
@@ -109,7 +107,7 @@ public final class TitleTypographyAssets {
                     }
                 }
                 if (raster != null) {
-                    int width = Math.min(maxWidth, Math.max(1, Math.round(raster.width() / (float) OVERSAMPLE)));
+                    int width = Math.min(maxWidth, Math.max(1, Math.round(raster.width() / (float) oversample(label.size))));
                     int height = Math.max(1, Math.round((float) raster.height() * width / raster.width()));
                     raster.draw(graphics, anchor - Math.round(width * alignment), top + (size - height) / 2,
                             width, height, color);
@@ -162,7 +160,7 @@ public final class TitleTypographyAssets {
                 : label.headline ? bold : regular;
         if (face == null) face = regular;
         if (face == null) return null;
-        try (Font font = new Font(face, label.size * OVERSAMPLE).setEdging(FontEdging.ANTI_ALIAS).setSubpixel(true);
+        try (Font font = new Font(face, label.size * oversample(label.size)).setEdging(FontEdging.ANTI_ALIAS).setSubpixel(true);
              Paint paint = new Paint().setColor(0xFFFFFFFF).setAntiAlias(true)) {
             for (short glyph : font.getStringGlyphs(label.text)) if (glyph == 0) return null;
             var bounds = font.measureText(label.text);
@@ -172,7 +170,7 @@ public final class TitleTypographyAssets {
             float advance = 0;
             for (int i = 0; i < parts.length; i++) {
                 positions[i] = advance;
-                advance += font.measureTextWidth(parts[i]) + label.size * OVERSAMPLE * 0.10F;
+                advance += font.measureTextWidth(parts[i]) + label.size * oversample(label.size) * 0.10F;
             }
             float right = positions[parts.length - 1] + font.measureText(parts[parts.length - 1]).getRight();
             int width = Math.max(1, (int) Math.ceil(right - bounds.getLeft()) + 6);
