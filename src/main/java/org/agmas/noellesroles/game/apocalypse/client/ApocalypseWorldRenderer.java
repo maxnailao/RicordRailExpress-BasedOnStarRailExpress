@@ -34,7 +34,7 @@ public final class ApocalypseWorldRenderer {
     private static final int VOID = 0xFF482078;
     private static final int SEGMENTS = 40;
 
-    private static final RenderType DARK_SOLID = RenderType.create("apocalypse_dark_iron", DefaultVertexFormat.POSITION_COLOR,
+    static final RenderType DARK_SOLID = RenderType.create("apocalypse_dark_iron", DefaultVertexFormat.POSITION_COLOR,
             VertexFormat.Mode.QUADS, 16_384, false, false, RenderType.CompositeState.builder()
                     .setShaderState(RenderStateShard.POSITION_COLOR_SHADER)
                     .setTransparencyState(RenderStateShard.TRANSLUCENT_TRANSPARENCY)
@@ -44,7 +44,7 @@ public final class ApocalypseWorldRenderer {
                     .createCompositeState(false));
 
     // Reuse lightning's additive blend and keep depth testing without writing depth into other translucent effects.
-    private static final RenderType GLOW = RenderType.create("apocalypse_glow", DefaultVertexFormat.POSITION_COLOR,
+    static final RenderType GLOW = RenderType.create("apocalypse_glow", DefaultVertexFormat.POSITION_COLOR,
             VertexFormat.Mode.QUADS, 16_384, false, false, RenderType.CompositeState.builder()
                     .setShaderState(RenderStateShard.RENDERTYPE_LIGHTNING_SHADER)
                     .setTransparencyState(RenderStateShard.LIGHTNING_TRANSPARENCY)
@@ -97,8 +97,8 @@ public final class ApocalypseWorldRenderer {
         return kind == Kind.DAWN_DOMINION || kind == Kind.SILENCE_DOME || kind == Kind.ASHES_ECLIPSE;
     }
 
-    private static float elapsed(Effect e,long ticks,float partial) {
-        return seventh(e.kind) ? (net.minecraft.Util.getMillis()-e.start)/50f : ticks-e.start+partial;
+    private static float elapsed(Effect e, long ticks, float partial, long millis) {
+        return seventh(e.kind) ? (millis - e.start) / 50f : ticks-e.start+partial;
     }
 
     private static final List<Vec3> sanctuaries = new ArrayList<>();
@@ -116,6 +116,7 @@ public final class ApocalypseWorldRenderer {
     static void tick(ClientLevel level) {
         sanctuaries.clear();
         long time = level.getGameTime();
+        long millis = net.minecraft.Util.getMillis();
         decals.removeIf(d -> time-d.start>=100);
         hooks.values().removeIf(hook -> time >= hook.start + hook.duration);
         for (HookVisual hook : hooks.values()) ApocalypseParticles.tickHook(level, hook, time - hook.start);
@@ -123,9 +124,9 @@ public final class ApocalypseWorldRenderer {
                 e.knight < 4 || seventh(e.kind) ? e :
                 new Effect(e.kind,e.origin,e.start+1,e.duration,e.knight,e.angleOrRadius,e.entityId,e.target,e.preview));
         if (SeventhSealVoteHud.ashes()) for (var e : effects) {
-            if (e.kind==Kind.SACRIFICE_BOLT && elapsed(e,time,0)<22) ApocalypseParticles.smoke(e.origin);
+            if (e.kind==Kind.SACRIFICE_BOLT && elapsed(e, time, 0, millis)<22) ApocalypseParticles.smoke(e.origin);
         }
-        effects.removeIf(effect -> elapsed(effect,time,0) >= effect.duration());
+        effects.removeIf(effect -> elapsed(effect, time, 0, millis) >= effect.duration());
         for (Effect e : effects)
             if (e.kind == Kind.SANCTUARY && e.preview == DualityHud.previewing()) sanctuaries.add(e.origin);
         ApocalypseRifts.tick(level);
@@ -182,9 +183,11 @@ public final class ApocalypseWorldRenderer {
         PoseStack matrices = context.matrixStack();
         float partial = context.tickCounter().getGameTimeDeltaPartialTick(false);
         long ticks = world.getGameTime();
+        long millis = net.minecraft.Util.getMillis();
         float rotation = (ticks % 4800 + partial) * (Mth.TWO_PI / 120F);
         renderHooks(matrices, camera, partial, DARK_SOLID);
         darkChains(matrices, camera, ticks, partial);
+        renderEffects(new Mesh(matrices.last(), BUFFER.getBuffer(DARK_SOLID)), matrices, camera, ticks, partial, millis, false);
         if (!decals.isEmpty()) {
             Mesh dark = new Mesh(matrices.last(),BUFFER.getBuffer(DARK_SOLID));
             for (var d : decals) {
@@ -213,41 +216,13 @@ public final class ApocalypseWorldRenderer {
             }
         }
         if (ApocalypseRifts.hasRifts()) ApocalypseRifts.render(
-                new Mesh(matrices.last(), BUFFER.getBuffer(DARK_SOLID)), camera, ticks, partial, false);
+                new Mesh(matrices.last(), BUFFER.getBuffer(DARK_SOLID)), camera, context.frustum(), ticks, partial, false);
         BUFFER.endBatch(DARK_SOLID);
         renderHooks(matrices, camera, partial, GLOW);
         var vertices = BUFFER.getBuffer(GLOW);
         var mesh = new Mesh(matrices.last(), vertices);
-        ApocalypseRifts.render(mesh, camera, ticks, partial, true);
-        for (Effect effect : effects) {
-            float age = elapsed(effect,ticks,partial);
-            if (age < 0 || age >= effect.duration()) continue;
-            Vec3 origin = follows(effect.kind())
-                    ? follow(effect.entityId(), partial, effect.origin()) : effect.origin();
-            double maxDist = protectedDome(effect.kind()) ? 160 * 160 : 96 * 96;
-            if (origin.distanceToSqr(camera) > maxDist) continue;
-            matrices.pushPose();
-            try {
-                moveToCamera(matrices, origin, camera);
-                mesh.pose = matrices.last();
-                float life = age / effect.duration();
-                int color = theme(effect.knight());
-                if (effect.knight() >= 4) dual(mesh, effect, camera.subtract(origin), age, life, partial);
-                else switch (effect.kind()) {
-                    case AWAKENING -> awakening(mesh, effect.knight(), color, age, life);
-                    case SLASH -> slash(mesh, effect, color, life);
-                    case PULSE -> pulse(mesh, effect.angleOrRadius(), color, life);
-                    case DEVOUR -> devour(mesh, effect.angleOrRadius(), color, age, life);
-                    case DIGEST -> digest(mesh, color, life);
-                    case REAP -> reap(mesh, follow(effect.entityId(), partial, effect.target()).subtract(origin),
-                            camera.subtract(origin), color, life);
-                    case RAGE -> rage(mesh, color, age, life);
-                    case SOULBURN -> soulburn(mesh, color, age, life);
-                }
-            } finally {
-                matrices.popPose();
-            }
-        }
+        ApocalypseRifts.render(mesh, camera, context.frustum(), ticks, partial, true);
+        renderEffects(mesh, matrices, camera, ticks, partial, millis, true);
         for (var entry : mists.entrySet()) {
             Vec3 origin = entry.getKey();
             Zone zone = entry.getValue();
@@ -272,6 +247,51 @@ public final class ApocalypseWorldRenderer {
             matrices.popPose();
         }
         BUFFER.endBatch(GLOW);
+    }
+
+    private static void renderEffects(Mesh mesh, PoseStack matrices, Vec3 camera, long ticks, float partial, long millis, boolean light) {
+        for (Effect effect : effects) {
+            boolean layered = switch (effect.kind) {
+                case SILENCE_DOME, ASHES_ECLIPSE, PRESSURE, JUDGE_EXECUTE, GAVEL, CHAIN_BOLT, CHAIN_BIND -> true;
+                default -> false;
+            };
+            if (!light && !layered) continue;
+            float age = elapsed(effect, ticks, partial, millis);
+            if (age < 0 || age >= effect.duration()) continue;
+            Vec3 origin = follows(effect.kind())
+                    ? follow(effect.entityId(), partial, effect.origin()) : effect.origin();
+            double maxDist = protectedDome(effect.kind()) ? 160 * 160 : 96 * 96;
+            if (origin.distanceToSqr(camera) > maxDist) continue;
+            matrices.pushPose();
+            try {
+                moveToCamera(matrices, origin, camera);
+                mesh.pose = matrices.last();
+                float life = age / effect.duration();
+                int color = theme(effect.knight());
+                if (layered) {
+                Vec3 relative = camera.subtract(origin);
+                float fade = Math.min(1, (effect.duration - age) / (protectedDome(effect.kind) ? 12f : 6f));
+                switch (effect.kind) {
+                    case SILENCE_DOME -> silenceDome(mesh, relative, age, fade, light);
+                    case ASHES_ECLIPSE -> ashesEclipse(mesh, relative, age, fade, light);
+                    default -> judgement(mesh, effect, relative, age, life, partial, fade, light);
+                }
+            } else if (effect.knight() >= 4) dual(mesh, effect, camera.subtract(origin), age, life, partial);
+                else switch (effect.kind()) {
+                    case AWAKENING -> awakening(mesh, effect.knight(), color, age, life);
+                    case SLASH -> slash(mesh, effect, color, life);
+                    case PULSE -> pulse(mesh, effect.angleOrRadius(), color, life);
+                    case DEVOUR -> devour(mesh, effect.angleOrRadius(), color, age, life);
+                    case DIGEST -> digest(mesh, color, life);
+                    case REAP -> reap(mesh, follow(effect.entityId(), partial, effect.target()).subtract(origin),
+                            camera.subtract(origin), color, life);
+                    case RAGE -> rage(mesh, color, age, life);
+                    case SOULBURN -> soulburn(mesh, color, age, life);
+                }
+            } finally {
+                matrices.popPose();
+            }
+        }
     }
 
     private static Vec3 follow(int id, float partial, Vec3 fallback) {
@@ -566,6 +586,10 @@ public final class ApocalypseWorldRenderer {
         }
 
         void link(Vec3 center, Vec3 tangent, Vec3 side, int index, double scale, float fade) {
+            link(center, tangent, side, index, scale, fade, 0);
+        }
+
+        void link(Vec3 center, Vec3 tangent, Vec3 side, int index, double scale, float fade, int tint) {
             Vec3 axis = tangent.normalize();
             Vec3 normal = axis.cross(side).normalize();
             Vec3 span = (index & 1) == 0 ? normal.cross(axis) : normal;
@@ -574,10 +598,17 @@ public final class ApocalypseWorldRenderer {
             Vec3 a = center.subtract(half).subtract(width), b = center.add(half).subtract(width);
             Vec3 c = center.add(half).add(width), d = center.subtract(half).add(width);
             if (glow) {
+                if (tint != 0) {
+                    mesh.flare(a, b, camera, .092 * scale, tint, WHITE, .76f * fade);
+                    mesh.flare(c, d, camera, .083 * scale, tint, BLUE, .54f * fade);
+                    mesh.flare(b, c, camera, .064 * scale, WHITE, tint, .42f * fade);
+                    return;
+                }
                 mesh.beam(a, b, camera, 0.006 * scale, CYAN, 0.42F * fade);
                 mesh.beam(c, d, camera, 0.005 * scale, theme(3), 0.36F * fade);
                 return;
             }
+            if (tint != 0) scale *= 1.48;
             Vec3 depth = axis.cross(span).scale(0.027 * scale);
             Vec3 rim = span.scale(0.029 * scale), cap = axis.scale(0.029 * scale);
             bar(a, b, rim, depth, fade);
@@ -739,10 +770,9 @@ public final class ApocalypseWorldRenderer {
 
     private static void darkChains(PoseStack poses, Vec3 camera, long ticks, float partial) {
         for (var e : effects) {
-            boolean bind = e.kind == Kind.CHAIN_BIND;
-            if (!bind && !(e.kind == Kind.AWAKENING && e.knight == 5)) continue;
+            if (e.kind != Kind.AWAKENING || e.knight != 5) continue;
             float age = ticks-e.start+partial;
-            Vec3 origin = bind ? follow(e.entityId,partial,e.origin) : e.origin;
+            Vec3 origin = e.origin;
             if (origin.distanceToSqr(camera)>88*88 || age<0 || age>=e.duration) continue;
             poses.pushPose();
             try {
@@ -750,16 +780,11 @@ public final class ApocalypseWorldRenderer {
                 Mesh m = new Mesh(poses.last(), BUFFER.getBuffer(DARK_SOLID));
                 ChainMesh chain = new ChainMesh(m,camera.subtract(origin),false);
                 float fade = Math.min(1,(e.duration-age)/6);
-                if (bind) {
-                    for (int sign=-1; sign<=1; sign+=2)
-                        chain.shackle(new Vec3(0,.96,0),sign,.58,Math.max(0,1-fade),fade);
-                } else {
-                    double r = .68 + 2.36*Math.exp(-age*.16);
-                    int n = 2*Mth.clamp(Mth.ceil(r*7),8,24);
-                    for (int i=0; i<n; i++) {
-                        float a = age*.062f+Mth.TWO_PI*i/n;
-                        chain.link(polar(r,.28,a),polar(1,0,a+Mth.HALF_PI),UP,i,16*r/n,fade);
-                    }
+                double radius = .68 + 2.36 * Math.exp(-age * .16);
+                int count = 2 * Mth.clamp(Mth.ceil(radius * 7), 8, 24);
+                for (int index = 0; index < count; index++) {
+                    float angle = age * .062f + Mth.TWO_PI * index / count;
+                    chain.link(polar(radius, .28, angle), polar(1, 0, angle + Mth.HALF_PI), UP, index, 16 * radius / count, fade);
                 }
             } finally {
                 poses.popPose();
@@ -773,9 +798,9 @@ public final class ApocalypseWorldRenderer {
             float a = turn+Mth.TWO_PI*fraction*i/steps;
             float b = turn+Mth.TWO_PI*fraction*(i+1)/steps;
             Vec3 u = polar(radius,y,a), v = polar(radius,y,b);
-            m.flatLine(u,v,.085,color,.32f*alpha);
-            m.flatLine(u,v,.032,color,alpha);
-            m.flatLine(u,v,.012,WHITE,alpha);
+            Vec3 startWing = polar(.16, 0, a), endWing = polar(.16, 0, b);
+            m.ribbon(u, v, startWing, endWing, color, SUN, .68f * alpha);
+            m.ribbon(u, v, startWing.scale(.44), endWing.scale(.44), WHITE, color, alpha);
         }
     }
 
@@ -796,7 +821,7 @@ public final class ApocalypseWorldRenderer {
             float a=turn+i*Mth.PI/6;
             Vec3 tip=polar(r,.16,a+.36f), root=polar(.78*r,.08,a);
             m.quad(root,polar(.79*r,.08,a+.47f),tip,tip,ink,WHITE,.24f*alpha,alpha);
-            m.flatLine(root,tip,.035,ink,alpha);
+            m.ribbon(root, tip, polar(.18, 0, a + Mth.HALF_PI), Vec3.ZERO, ink, WHITE, alpha);
         }
     }
 
@@ -880,8 +905,8 @@ public final class ApocalypseWorldRenderer {
             for (int i = 1; i <= 36; i++) {
                 float a = spin + i * Mth.TWO_PI / 36;
                 Vec3 next = center.add(radial(u, v, a).scale(r));
-                m.beam(prev, next, cam, .042 - k * .006, col, alpha * .86f);
-                if (i % 6 == 0) m.beam(next.add(0, -.12, 0), next.add(0, .12, 0), cam, .035, WHITE, alpha);
+                m.flare(prev, next, cam, radius * .042, col, GOLD, alpha * .78f);
+                if (i % 6 == 0) m.halo(next, cam, radius * .079, WHITE, alpha);
                 prev = next;
             }
         }
@@ -1009,52 +1034,53 @@ public final class ApocalypseWorldRenderer {
         }
     }
 
-    /** 第三幕·天上寂静 3D 苍穹银白审判穹顶（悬于高空，玩家自由抬头仰望可见巨型静止星仪、7 道银白星瀑与巨型天平！） */
-    private static void silenceDome(Mesh m, Vec3 cam, float age, float fade) {
-        float open = Mth.clamp(age / 16f, 0f, 1f);
-        float a = fade * open;
-        if (a <= .005f) return;
-        float slow = age * .004f;
-        double outerR = 23.5 * (0.7 + 0.3 * open);
+    /** 第三幕·天上寂静 3D 苍穹银白审判穹顶（悬于高空，玩家自由抬头仰望可见旋转星盘、7 道银白星瀑与巨型天平！） */
+    private static void silenceDome(Mesh mesh, Vec3 camera, float age, float fade, boolean light) {
+        float alpha = fade * Math.min(1, age / 16);
+        float turn = age * .004f;
         int silver = 0xD8E6FF;
-        // 双层巨型静止星仪主环
-        m.ring(Vec3.ZERO, outerR, .26, 0, slow, 72, silver, .72f * a);
-        m.ring(Vec3.ZERO, outerR - 2.6, .16, .35, -slow * 1.2f, 72, GOLD, .52f * a);
-        for (int i = 0; i < 48; i++) {
-            float ang = slow + i * Mth.TWO_PI / 48;
-            boolean major = i % 6 == 0;
-            m.flatLine(polar(outerR, .05, ang), polar(outerR - (major ? 2.4 : .9), .05, ang),
-                    major ? .14 : .06, major ? WHITE : silver, (major ? .85f : .42f) * a);
+        if (light) {
+            mesh.ring(Vec3.ZERO, 23.5, 1.45, 0, turn, 64, silver, .45f * alpha);
+            mesh.ring(Vec3.ZERO, 20.9, .85, .35, -turn, 64, GOLD, .54f * alpha);
+            for (int index = 0; index < 7; index++) {
+                float angle = -turn + index * Mth.TWO_PI / 7;
+                Vec3 start = polar(20.3, .15, angle);
+                mesh.flare(start, polar(20.3, .15, angle + 3 * Mth.TWO_PI / 7), camera, .68, silver, GOLD, .32f * alpha);
+                mesh.wall(start, .82, .38, -22, 22, angle, 6, silver, 0, .32f * alpha);
+            }
         }
-        // 苍穹七芒星圣纹
-        for (int i = 0; i < 7; i++) {
-            float ang = -slow + i * Mth.TWO_PI / 7;
-            Vec3 u = polar(outerR - 3.2, .15, ang);
-            Vec3 v = polar(outerR - 3.2, .15, ang + 3 * Mth.TWO_PI / 7);
-            m.beam(u, v, cam, .14, silver, .42f * a);
-            // 7 道垂落苍穹的静止银白星瀑光幕
-            m.wall(u, .42, .08, -22, 22, ang, 6, silver, .04f * a, .32f * a);
-        }
-        // 穹顶中心巨型 3D 审判天平（跨度 14 格，在蓄力投票或揭晓时随重力倾斜！）
         double tilt = SeventhSealVoteHud.domeScaleTilt();
         Vec3 pivot = new Vec3(0, -1.5, 0);
-        Vec3 leftArm = new Vec3(-7.2 * Math.cos(tilt), -1.5 - 7.2 * Math.sin(tilt), 0);
-        Vec3 rightArm = new Vec3(7.2 * Math.cos(tilt), -1.5 + 7.2 * Math.sin(tilt), 0);
-        m.beam(new Vec3(0, 3.8, 0), new Vec3(0, -4.5, 0), cam, .22, GOLD, .78f * a);
-        m.beam(leftArm, rightArm, cam, .24, WHITE, .92f * a);
-        orb(m, pivot, .72, WHITE, .90f * a);
-        // 左盘（破晓圣金）与右盘（封缄猩红）
-        for (int s = -1; s <= 1; s += 2) {
-            Vec3 tip = s < 0 ? leftArm : rightArm;
-            Vec3 pan = tip.add(0, -4.4, 0);
-            int col = s < 0 ? GOLD : RED;
-            for (int k = 0; k < 3; k++) {
-                Vec3 rim = pan.add(polar(2.1, 0, k * Mth.TWO_PI / 3 + slow * 3));
-                m.beam(tip, rim, cam, .07, silver, .70f * a);
-            }
-            m.ring(pan, 2.2, .22, 0, slow * 2, 32, col, .90f * a);
-            m.wall(pan, 2.2, 1.4, -.55, .55, 0, 24, col, .42f * a, .75f * a);
-            orb(m, pan.add(0, .6, 0), .55, col, .85f * a);
+        forged(mesh, camera, UP.scale(3.8), UP.scale(-4.5), .53, GOLD, alpha, light);
+        if (light) mesh.halo(pivot, camera, 2.25, CREAM, .7f * alpha);
+        for (int sign = -1; sign <= 1; sign += 2) {
+            Vec3 tip = pivot.add(sign * 7.2 * Math.cos(tilt), sign * 7.2 * Math.sin(tilt), 0);
+            int tint = sign < 0 ? GOLD : silver;
+            forged(mesh, camera, pivot, tip, .52, tint, alpha, light);
+            pan(mesh, camera, tip, 1, tint, turn * 3, alpha, light);
+        }
+    }
+
+    private static void pan(Mesh mesh, Vec3 camera, Vec3 tip, double scale, int tint, float turn,
+                            float alpha, boolean light) {
+        Vec3 center = tip.add(0, -4.4 * scale, 0);
+        for (int index = 0; index < 3; index++) {
+            Vec3 rim = center.add(polar(2.1 * scale, 0, index * Mth.TWO_PI / 3 + turn));
+            forged(mesh, camera, tip, rim, .125 * scale, tint, alpha, light);
+        }
+        if (!light) {
+            mesh.wall(center, 0, 1.4 * scale, -1.25 * scale, .46 * scale, turn, 20, 0x110D1C, alpha, alpha);
+            mesh.wall(center, 1.4 * scale, 2.2 * scale, -.79 * scale, .79 * scale, turn, 20, 0x463348, alpha, alpha);
+            mesh.ring(center, 2.22 * scale, .42 * scale, 0, turn, 20, 0x100918, alpha);
+            return;
+        }
+        mesh.wall(center, 1.4 * scale, 2.2 * scale, -.79 * scale, .79 * scale, turn, 20, tint, 0, .62f * alpha);
+        mesh.ring(center, 2.34 * scale, .68 * scale, 0, turn, 24, tint, .75f * alpha);
+        mesh.halo(center, camera, 2.6 * scale, tint, .42f * alpha);
+        for (int index = 0; index < (scale < 1 ? 3 : 12); index++) {
+            float angle = index * 2.4f + turn * 2;
+            Vec3 star = center.add(polar((.55 + index % 5 * .31) * scale, (.58 + .47 * Mth.sin(angle * 3)) * scale, angle));
+            mesh.halo(star, camera, (.35 + .11 * (index % 3)) * scale, index % 3 == 0 ? WHITE : tint, .8f * alpha);
         }
     }
 
@@ -1073,38 +1099,64 @@ public final class ApocalypseWorldRenderer {
     }
 
     /** 第三幕·灰烬终局苍穹奇观：高空裂解流血的巨型破碎血蚀日 + 24 道燃烧陨石火雨 */
-    private static void ashesEclipse(Mesh m, Vec3 cam, float age, float fade) {
-        float open = Mth.clamp(age / 36f, 0f, 1f);
-        float a = fade * open;
-        if (a <= .005f) return;
-        double r = 16.5;
+    private static void ashesEclipse(Mesh mesh, Vec3 camera, float age, float fade, boolean light) {
+        float alpha = fade * Math.min(1, age / 32);
+        if (alpha < .005f) return;
         float turn = age * .014f;
-        // 暗红燃烧断环日冕（多段碎裂旋转）
-        for (int seg = 0; seg < 7; seg++) {
-            float ang = turn + seg * Mth.TWO_PI / 7;
-            double drift = 1.2 + .5 * Mth.sin(age * .12f + seg * 2.1f);
-            Vec3 u = polar(r + drift, .4 * Mth.sin(seg * 3 + age * .08f), ang);
-            Vec3 v = polar(r + drift, .4 * Mth.sin((seg + 1) * 3 + age * .08f), ang + .66f);
-            m.beam(u, v, cam, .85, RED, .92f * a);
-            m.beam(u, v, cam, .26, 0xFF8C42, a);
-            // 向外裂开的血红暗雷触须
-            Vec3 tip = polar(r + drift + 7.5, -2.5 - (seg % 3) * 1.4, ang + .33f);
-            lightning(m, cam, u.lerp(v, .5), tip, .14, .76f * a);
+        double radius = 14.2;
+        if (!light) {
+            for (int band = 0; band < 12; band++) {
+                float start = band * Mth.PI / 12, end = (band + 1) * Mth.PI / 12;
+                mesh.wall(Vec3.ZERO, radius * Mth.sin(start), radius * Mth.sin(end), radius * Mth.cos(start),
+                        radius * (Mth.cos(end) - Mth.cos(start)), turn * .28f, 40,
+                        band < 7 ? 0x250C1B : band < 10 ? 0x100716 : 0x04020A, alpha, alpha);
+            }
+            return;
         }
-        // 内部崩碎星核
-        m.ring(Vec3.ZERO, r * .72, .45, 0, -turn * 1.5f, 48, 0xFF421C, .82f * a);
-        m.ring(Vec3.ZERO, r * 1.28, .22, 0, turn * .7f, 64, RED, .55f * a);
-        // 24 颗斜坠燃烧陨石火雨（从穹顶划向大地！）
-        for (int i = 0; i < 24; i++) {
-            double cycle = ((age * .038 + i * .29) % 1.0);
-            float ang = i * 2.39996f + turn;
-            double rad = 8 + (i % 7) * 5.2;
-            Vec3 head = polar(rad, -cycle * 34.0, ang).add(cycle * 9.0, 0, cycle * 4.5);
-            Vec3 tail = head.add(-2.4, 6.2, -1.2);
-            float mf = (float) Math.sin(cycle * Math.PI) * a;
-            m.beam(head, tail, cam, .32, RED, .58f * mf);
-            m.beam(head, head.lerp(tail, .45), cam, .14, 0xFFB04A, mf);
-            orb(m, head, .34, 0xFFE3A0, mf);
+        Vec3 normal = camera.normalize();
+        Vec3 side = normal.cross(Math.abs(normal.y) > .95 ? new Vec3(1, 0, 0) : UP).normalize();
+        Vec3 vertical = normal.cross(side);
+        double distance = Math.max(radius + 1, camera.length());
+        double limb = radius / Math.sqrt(1 - radius * radius / (distance * distance));
+        for (int layer = 0; layer < 3; layer++) {
+            float spin = layer == 1 ? -turn : turn * (.5f + layer * .42f);
+            int color = layer == 0 ? 0xFF8536 : layer == 1 ? 0xFF3419 : RED;
+            Vec3 last = null, outer = null;
+            for (int index = 0; index <= 64; index++) {
+                double angle = spin + index * Math.TAU / 64;
+                double plume = 1.8 + layer * 2.8 + (1 + Math.sin(7 * angle - spin * 5)) * (1 + layer);
+                Vec3 base = radial(side, vertical, angle).scale(limb - .45 + layer * .35);
+                Vec3 crest = radial(side, vertical, angle + .05 * layer).scale(limb + plume);
+                if (last != null) mesh.quad(last, base, crest, outer, color, RED, alpha * (.78f - layer * .22f), 0);
+                last = base;
+                outer = crest;
+            }
+        }
+        for (int index = 0; index < 7; index++) {
+            double angle = turn * .38 + index * Math.TAU / 7;
+            Vec3 last = null;
+            for (int step = 0; step <= 6; step++) {
+                double fraction = step / 6.0;
+                double arc = .23 + fraction * 1.02 + .17 * Math.sin(index * 3.7) * (1 - fraction);
+                Vec3 direction = radial(side, vertical, angle + .12 * Math.sin(step * 2.3 + index + turn));
+                Vec3 point = normal.scale(radius * Math.cos(arc)).add(direction.scale(radius * Math.sin(arc)));
+                if (last != null) {
+                    mesh.flare(last, point, camera, 1.18 * fraction, RED, 0xFF4518, .68f * alpha);
+                    mesh.flare(last, point, camera, .42 * fraction, 0xFFB254, RED, alpha);
+                }
+                last = point;
+            }
+        }
+        for (int index = 0; index < 24; index++) {
+            double cycle = (age * .019 + index * .29) % 1;
+            Vec3 head = polar(21 + index % 7 * 4.6, 6 - cycle * 32, index * 2.39996f + turn * .25f)
+                    .add(cycle * 13, 0, cycle * 5);
+            Vec3 tail = head.add(-5.2, 12.8, -2);
+            float strength = (float) Math.sin(cycle * Math.PI) * alpha;
+            Vec3 wing = tail.subtract(head).cross(camera.subtract(head)).normalize();
+            mesh.ribbon(head, tail, wing.scale(1.35), Vec3.ZERO, RED, 0xFF5C19, .76f * strength);
+            mesh.ribbon(head, head.lerp(tail, .6), wing.scale(.59), Vec3.ZERO, 0xFFB04A, RED, strength);
+            mesh.halo(head, camera, 1.34, CREAM, strength);
         }
     }
 
@@ -1118,140 +1170,124 @@ public final class ApocalypseWorldRenderer {
         effects.removeIf(e -> seventh(e.kind));
     }
 
-    /** 第三幕·破晓创世 3D 苍穹圣殿奇观（锚定于玩家上方 22 格：52 格多层立体机械星仪 → 创世白昼太阳 → 72 格双层彩虹日晕 + 12 对 34 格苍穹炽天使巨翼 + 62 格地平线金色黎明海浪！） */
-    private static void dominion(Mesh m, Vec3 cam, float age, float fade) {
-        float turn = age * .014f;
-        float p = Math.min(1, age / 70f);
-        float burst = Math.max(0, age - 70f);
-        float preFade = fade * Math.min(1, age / 10f) * Math.max(0, 1 - burst / 38f);
-        if (preFade > 0.005f) {
-            // 直径 52 格双层水平星仪 + 倾斜立体浑天巨环
-            for (int d = -1; d <= 1; d += 2) {
-                double r = d > 0 ? 26.0 : 21.0;
-                m.ring(Vec3.ZERO, r, .24, d * .35, d * turn, 72, GOLD, preFade);
-                m.wall(Vec3.ZERO, r, r - .35, d * .35, 1.25, d * turn, 72, CREAM, .42f * preFade, 0);
-                for (int i = 0; i < 72; i++) {
-                    float b = d * turn + i * Mth.TWO_PI / 72;
-                    boolean major = i % 6 == 0;
-                    Vec3 u = polar(r - .6, d * .35, b);
-                    m.flatLine(u, polar(r - (major ? 2.4 : 1.15), d * .35, b), major ? .16 : .08, major ? WHITE : GOLD, preFade);
-                }
-            }
-            // 两条大倾角立体交叉浑天星轨（让抬头与平视均有惊人 3D 体积感）
-            ophanimRings(m, cam, Vec3.ZERO, 24.5, age * .42f, preFade * .75f);
-            // 12 座环绕圣穹的 12 格悬浮圣殿尖塔柱
-            for (int i = 0; i < 12; i++) {
-                float b = turn * .7f + i * Mth.TWO_PI / 12;
-                Vec3 c = polar(23.5, 0, b);
-                m.wall(c, 0, .62, -5.8, 5.8, turn, 4, GOLD, .08f * preFade, .85f * preFade);
-                m.wall(c, .62, 0, 0, 6.2, turn, 4, WHITE, .92f * preFade, .10f * preFade);
-                m.beam(c.add(0, -6.5, 0), c.add(0, 7.0, 0), cam, .14, CREAM, .65f * preFade);
-            }
-            // 巨型苍穹七芒星阵
-            for (int i = 0; i < 7; i++) {
-                float b = -turn + i * Mth.TWO_PI / 7;
-                Vec3 u = polar(20.0, .25, b), v = polar(20.0, .25, b + 3 * Mth.TWO_PI / 7);
-                m.flatLine(u, v, .62, GOLD, .28f * preFade);
-                m.beam(u, v, cam, .24, GOLD, .72f * preFade);
-                m.flatLine(u, v, .11, WHITE, preFade);
-            }
-            // 6 枚巨型实色流光封印水晶从外轨螺旋汇聚中心
-            if (age < 72) {
-                for (int i = 0; i < 6; i++) {
-                    float b = i * Mth.TWO_PI / 6 + p * 1.4f + 6.5f * p * p * p;
-                    double rad = 24.0 * (1.0 - p * p * 0.92);
-                    Vec3 c = polar(rad, 1.1 * Mth.sin(3 * b), b);
-                    int ink = ApocalypseClient.SEAL_COLORS[i];
-                    // 流光星河尾迹
-                    Vec3 prev = c;
-                    for (int t = 1; t <= 10; t++) {
-                        float bt = b - t * .11f;
-                        double rt = rad + t * .42 * (1 - p * .5);
-                        Vec3 nt = polar(rt, 1.1 * Mth.sin(3 * bt), bt);
-                        m.beam(prev, nt, cam, .24 * (1 - t / 11f), ink, preFade * (1 - t / 11f));
-                        prev = nt;
-                    }
-                    m.wall(c, .95, .28, -9, 18, b, 8, ink, .12f * preFade, .58f * preFade);
-                    m.wall(c, 0, 1.25, -2.4, 2.4, b * 3, 4, ink, .25f * preFade, preFade);
-                    m.wall(c, 1.25, 0, 0, 2.4, b * 3, 4, i == 5 ? BLUE : WHITE, preFade, .45f * preFade);
-                    m.ring(c, 1.85, .14, 0, b, 6, ink, preFade);
-                }
-            }
-            // 中心逐渐膨胀炽热的创世白昼太阳核
-            double sunR = 1.6 + 4.8 * p * p;
-            orb(m, Vec3.ZERO, sunR, WHITE, preFade * (0.55f + 0.45f * p));
-            orb(m, Vec3.ZERO, sunR * 1.38, GOLD, preFade * 0.55f);
-        }
-
-        if (age < 70) return;
-
-        // ===== 3.5s 第七印破晓 · 宇宙级创世奇观爆发 =====
-        float wave = Math.min(1, burst / 28f);
-        float slowGrow = Math.min(1, burst / 94f);
-        // 双层天顶创世冲击波 + 地平线 62 格金色黎明海浪（在 y = -21.5 地面高度横扫整个列车地图！）
-        shock(m, 38 * wave, GOLD, WHITE, 1 - wave);
-        shock(m, 26 * wave, 0xFFB8F0, WHITE, (1 - wave) * .85f);
-        double groundR = 6.0 + 58.0 * (1 - (1 - slowGrow) * (1 - slowGrow));
-        float groundFade = fade * (1 - slowGrow * .55f);
-        m.ring(new Vec3(0, -21.5, 0), groundR, 2.4, .2, turn * .3f, 72, GOLD, .78f * groundFade);
-        m.wall(new Vec3(0, -21.5, 0), groundR, groundR + 2.2, 0, 5.5 * groundFade, 0, 72, CREAM, .46f * groundFade, 0);
-
-        // 中心 64 格通天创世白昼光瀑核心 + 耀眼日冕球
-        m.wall(Vec3.ZERO, 3.2, .75, -24, 64, turn, 24, GOLD, .32f * fade, .06f * fade);
-        m.wall(Vec3.ZERO, 1.15, .36, -24, 64, -turn, 16, WHITE, .92f * fade, .32f * fade);
-        orb(m, Vec3.ZERO, 4.6 + 2.2 * slowGrow, WHITE, fade * .95f);
-        orb(m, Vec3.ZERO, 6.8 + 3.4 * slowGrow, GOLD, fade * .48f);
-
-        // 直径 72 格双层七彩日晕圣环
-        for (int ringIdx = 0; ringIdx < 7; ringIdx++) {
-            double haloR = 26.0 + ringIdx * 1.6 + slowGrow * 10.0;
-            int rainbowCol = 0xFF000000 | Mth.hsvToRgb((ringIdx / 7f + age * .004f) % 1f, .42f, 1f);
-            m.ring(Vec3.ZERO, haloR, .42, .4 * (ringIdx - 3), turn * (ringIdx % 2 == 0 ? .35f : -.28f), 72, rainbowCol, .62f * fade);
-        }
-
-        // 12 对横跨天际的 34 格巨型 3D 炽天使羽翼环抱整个苍穹！
-        float wingSpread = Mth.sin(Math.min(1, burst / 22f) * Mth.HALF_PI);
-        for (int i = 0; i < 12; i++) {
-            float b = i * Mth.TWO_PI / 12 + turn * .22f;
-            double reach = 34.0 * wingSpread;
-            Vec3 root = polar(4.2, -1.0, b);
-            Vec3 mid = polar(reach * .55, 6.5 + 2.5 * (i % 2) + 1.5 * Mth.sin(age * .08f + i), b);
-            Vec3 tip = polar(reach, 1.5 + 3.5 * (i % 2), b + .14f);
-            Vec3 sideDir = polar(1, 0, b + Mth.HALF_PI);
-            Vec3 prev = root;
-            for (int j = 1; j <= 8; j++) {
-                float t = j / 8f;
-                Vec3 pt = bezier(root, mid, tip, t);
-                double w = 3.2 * Mth.sin(t * Mth.PI) * wingSpread;
-                m.quad(prev, pt, pt.add(sideDir.scale(w)), prev.add(sideDir.scale(w * .85)),
-                        WHITE, i % 2 == 0 ? GOLD : 0xFFE6B5, .52f * fade, .04f * fade);
-                m.quad(prev, pt, pt.add(sideDir.scale(-w)), prev.add(sideDir.scale(-w * .85)),
-                        WHITE, i % 2 == 0 ? GOLD : 0xFFE6B5, .52f * fade, .04f * fade);
-                m.beam(prev, pt, cam, .24 * (1 - t * .5), WHITE, .85f * fade);
-                prev = pt;
-            }
-            // 每道羽翼末端垂落金色圣瀑光幕
-            m.wall(tip, .85, .12, -26, 28, b, 6, GOLD, .28f * fade, 0);
+    private static void feather(Mesh mesh, Vec3 root, Vec3 control, Vec3 tip, Vec3 wing, double width,
+                                int tint, float alpha, int steps) {
+        Vec3 side = wing.normalize().scale(width);
+        Vec3 fold = tip.subtract(root).cross(side).normalize().scale(width * .36);
+        Vec3 last = root, left = root, right = root;
+        for (int step = 1; step <= steps; step++) {
+            float fraction = (float) step / steps;
+            float swell = Mth.sin(fraction * Mth.PI);
+            Vec3 point = bezier(root, control, tip, fraction);
+            Vec3 ridge = point.add(fold.scale(swell));
+            Vec3 nextLeft = point.subtract(side.scale(swell));
+            Vec3 nextRight = point.add(side.scale(swell * .74));
+            mesh.quad(last, ridge, nextLeft, left, WHITE, tint, alpha, 0);
+            mesh.quad(last, ridge, nextRight, right, CREAM, tint, alpha * .82f, 0);
+            last = ridge;
+            left = nextLeft;
+            right = nextRight;
         }
     }
 
-    /** 48 格通天破晓圣柱 */
-    private static void pillar(Mesh m, float age, float turn, float fade) {
-        double h = 48 * Math.min(1, age / 7f);
-        m.wall(Vec3.ZERO, 1.15, .34, 0, h, turn, 14, GOLD, .28f * fade, .03f * fade);
-        m.wall(Vec3.ZERO, .62, .20, 0, h, -turn, 10, CREAM, .44f * fade, .10f * fade);
-        m.wall(Vec3.ZERO, .24, .05, 0, h, turn, 8, WHITE, .94f * fade, .28f * fade);
-        for (int d = 0; d < 2; d++) {
-            Vec3 prev = polar(1.12, 0, d * Mth.PI - turn * 2.2f);
-            for (int i = 1; i <= 56; i++) {
-                Vec3 next = polar(1.12 - i * .011, h * i / 56, d * Mth.PI - turn * 2.2f + i * .34f);
-                m.flatLine(prev, next, .055, d == 0 ? WHITE : GOLD, fade * (1 - i / 62f));
-                prev = next;
+    /** 第三幕·破晓创世 3D 苍穹圣殿奇观（锚定于玩家上方 22 格：52 格多层立体机械星仪 → 创世白昼太阳 → 72 格七彩日晕 + 12 对 34 格苍穹炽天使巨翼 + 62 格地平线金色黎明海浪！） */
+    private static void dominion(Mesh mesh, Vec3 camera, float age, float fade) {
+        float turn = age * .014f;
+        float gather = Mth.clamp(age / 70, 0, 1);
+        float bloom = SeventhSealVoteHud.smooth((age - 70) / 94);
+        float opening = Math.min(1, age / 10) * (1 - SeventhSealVoteHud.smooth((age - 70) / 32));
+        if (opening > 0) {
+            for (int sign = -1; sign <= 1; sign += 2) {
+                double radius = sign > 0 ? 26 : 21;
+                mesh.ring(Vec3.ZERO, radius, 1.35, sign * .35, sign * turn, 64, GOLD, .68f * opening);
+                mesh.wall(Vec3.ZERO, radius, radius - .82, sign * .35, 2.25, sign * turn, 64, CREAM, .42f * opening, 0);
+            }
+            ophanimRings(mesh, camera, Vec3.ZERO, 24.5, age * .42f, opening * .75f);
+            for (int index = 0; index < 12; index++) {
+                float angle = turn * .7f + index * Mth.TWO_PI / 12;
+                Vec3 center = polar(23.5, 0, angle);
+                mesh.wall(center, 0, .95, -5.8, 5.8, turn, 4, GOLD, .04f * opening, .82f * opening);
+                mesh.wall(center, .95, 0, 0, 6.2, turn, 4, WHITE, .82f * opening, 0);
+            }
+            for (int index = 0; index < 6; index++) {
+                float angle = index * Mth.TWO_PI / 6 + gather * 1.4f + 6.5f * gather * gather * gather;
+                double radius = 24 * (1 - gather * gather);
+                Vec3 center = polar(radius, (1 - gather) * 1.1 * Mth.sin(3 * angle), angle);
+                int color = ApocalypseClient.SEAL_COLORS[index];
+                Vec3 last = center;
+                for (int step = 1; step <= 10; step++) {
+                    float strength = 1 - step / 11f;
+                    Vec3 point = polar(radius + step * .46, center.y, angle - step * .11f);
+                    mesh.flare(last, point, camera, 1.25 * strength, color, GOLD, opening * strength);
+                    last = point;
+                }
+                mesh.wall(center, 0, 1.25, -2.4, 2.4, angle * 3, 4, color, .25f * opening, opening);
+                mesh.wall(center, 1.25, 0, 0, 2.4, angle * 3, 4, WHITE, opening, .45f * opening);
+                mesh.halo(center, camera, 3.6, color, opening * .65f);
             }
         }
-        octagram(m, 2.35, turn, fade);
-        octagram(m, 1.68, -turn, fade);
-        if (age < 24) shock(m, age * .42, GOLD, WHITE, 1 - age / 24f);
+        double sun = 1.6 + 4.8 * gather * gather + 1.6 * bloom;
+        orb(mesh, Vec3.ZERO, sun, WHITE, fade * (.42f + .42f * gather));
+        mesh.halo(Vec3.ZERO, camera, sun * 2.15, GOLD, .56f * fade);
+        if (age < 70) return;
+        float burst = age - 70;
+        float spread = Mth.sin(Math.min(1, burst / 94) * Mth.HALF_PI);
+        float strength = fade * Math.min(1, burst / 14);
+        if (burst < 28) shock(mesh, 38 * burst / 28, GOLD, WHITE, 1 - burst / 28);
+        mesh.wall(Vec3.ZERO, 3.2, .75, -24, 64, turn, 24, GOLD, .22f * strength, .03f * strength);
+        mesh.wall(Vec3.ZERO, 1.15, .36, -24, 64, -turn, 16, WHITE, .56f * strength, .2f * strength);
+        for (int index = 0; index < 7; index++) {
+            double radius = 12 + 14.4 * spread + index * 1.6;
+            int color = Mth.hsvToRgb((index / 7f + age * .002f) % 1, .48f, 1);
+            mesh.ring(Vec3.ZERO, radius, 1.72, .4 * (index - 3), turn * .3f, 64, color, .46f * strength);
+        }
+        for (int index = 0; index < 12; index++) {
+            float angle = index * Mth.TWO_PI / 12 + turn * .22f;
+            Vec3 side = polar(1, 0, angle + Mth.HALF_PI);
+            for (int sign = -1; sign <= 1; sign += 2) {
+                Vec3 root = polar(4.2, -1, angle);
+                Vec3 control = polar(5 + 14 * spread, 6.5 + 1.5 * Mth.sin(age * .08f + index), angle + sign * .05f);
+                Vec3 tip = polar(5 + 29 * spread, 2 + sign * 1.5, angle + sign * .19f);
+                feather(mesh, root, control, tip, side, 2.85 * spread, GOLD, .62f * strength, 8);
+                feather(mesh, root, control.add(0, -2, 0), root.lerp(tip, .82).add(0, -2.8, 0),
+                        side, 2.15 * spread, 0xFFBA66, .4f * strength, 7);
+            }
+        }
+        if (age < 164) return;
+        Vec3 ground = new Vec3(0, -21.85, 0);
+        float sweep = Mth.clamp((age - 164) / 116, 0, 1);
+        double front = 62 * (1 - (1 - sweep) * (1 - sweep));
+        for (int index = 0; index < 3; index++) {
+            double radius = front - index * 4.8;
+            if (radius <= 0) continue;
+            float crest = fade * (1 - index * .25f) * (float) Math.min(1, radius / 6);
+            mesh.ring(ground, radius, 3.8, .1, turn, 72, GOLD, .72f * crest);
+            mesh.wall(ground, radius, radius + 2, 0, 5.6 - index, turn, 72, CREAM, .46f * crest, 0);
+        }
+    }
+
+    private static void pillar(Mesh mesh, Vec3 camera, float age, float turn, float fade) {
+        double height = 48 * Math.min(1, age / 12);
+        float alpha = fade * (camera.horizontalDistanceSqr() < 1.44 ? .22f : 1);
+        mesh.wall(Vec3.ZERO, 1.15, .34, 0, height, turn, 14, GOLD, .25f * alpha, .03f * alpha);
+        mesh.wall(Vec3.ZERO, .62, .20, 0, height, -turn, 10, CREAM, .32f * alpha, .08f * alpha);
+        mesh.wall(Vec3.ZERO, .24, .05, 0, height, turn, 8, WHITE, .54f * alpha, .22f * alpha);
+        int count = camera.lengthSqr() > 48 * 48 ? 4 : 9;
+        for (int index = 0; index < count; index++) {
+            float phase = (age / 168 + index / (float) count) % 1;
+            float angle = turn + index * 2.4f + phase * Mth.TWO_PI;
+            float glow = Mth.sin(phase * Mth.PI) * alpha;
+            Vec3 soul = polar(.48 - phase * .28, phase * height, angle);
+            mesh.halo(soul, camera, .76, GOLD, .62f * glow);
+            mesh.halo(soul, camera, .31, WHITE, glow);
+            Vec3 root = polar(1.12 - phase * .45, phase * height, angle + 2);
+            Vec3 tip = polar(1.22 - phase * .45, phase * height + 1.35, angle + 2.85f);
+            feather(mesh, root, root.lerp(tip, .5).add(polar(.52, .18, angle + 2.4f)), tip,
+                    polar(1, 0, angle + .82f), .32, GOLD, glow, 4);
+        }
+        octagram(mesh, 2.35, turn, alpha);
+        octagram(mesh, 1.68, -turn, alpha);
+        if (age < 24) shock(mesh, age * .42, GOLD, WHITE, 1 - age / 24);
     }
 
     private static void lightning(Mesh m, Vec3 cam, Vec3 from, Vec3 to, double width, float alpha) {
@@ -1311,30 +1347,191 @@ public final class ApocalypseWorldRenderer {
         m.wall(Vec3.ZERO, .55, .12, 0, 22, -age * .22f, 12, 0xff8030, .75f * fade, 0);
     }
 
+    private static void forged(Mesh mesh, Vec3 camera, Vec3 start, Vec3 end, double width,
+                               int tint, float alpha, boolean light) {
+        Vec3 axis = end.subtract(start).normalize();
+        Vec3 side = axis.cross(camera.subtract(start));
+        if (side.lengthSqr() < 1e-6) side = axis.cross(Math.abs(axis.y) > .9 ? new Vec3(1, 0, 0) : UP);
+        side = side.normalize().scale(width);
+        Vec3 front = side.cross(axis).scale(.66);
+        for (int sign = -1; sign <= 1; sign += 2) {
+            Vec3 rim = side.scale(sign);
+            Vec3 from = start.add(rim), to = end.add(rim);
+            if (light) {
+                mesh.quad(from, to, to.add(rim.scale(1.8)), from.add(rim.scale(1.8)), tint, tint, .72f * alpha, 0);
+                mesh.quad(from, to, to.subtract(rim.scale(.54)), from.subtract(rim.scale(.54)),
+                        sign > 0 ? WHITE : tint, tint, .62f * alpha, 0);
+            } else {
+                mesh.quad(from, to, end.subtract(front), start.subtract(front), 0x291E37, 0x090713, alpha, alpha);
+                mesh.quad(from, to, end.add(front), start.add(front), 0x090613, sign > 0 ? 0x51435B : 0x21182C, alpha, alpha);
+            }
+        }
+    }
+
+    private static void judgement(Mesh mesh, Effect effect, Vec3 camera, float age, float life,
+                                  float partial, float fade, boolean light) {
+        float turn = age * .045f;
+        boolean local = camera.horizontalDistanceSqr() < .55 && camera.y < 2.2 && camera.y > 0;
+        ChainMesh chain = new ChainMesh(mesh, camera, light);
+        switch (effect.kind) {
+            case PRESSURE -> {
+                float pulse = age % 28 / 28;
+                for (int index = 0; index < 16; index++) {
+                    float angle = turn + index * Mth.PI / 8, next = angle + Mth.PI / 8;
+                    int tint = index % 2 == 0 ? RED : BLUE;
+                    Vec3 start = polar(.83, .94 + .15 * Mth.sin(angle), angle);
+                    Vec3 end = polar(.83, .94 + .15 * Mth.sin(next), next);
+                    Vec3 tooth = polar(1.04, start.y + .22, angle + .28f);
+                    float strength = local ? fade * .24f : fade;
+                    forged(mesh, camera, start, end, .094, tint, strength, light);
+                    mesh.quad(start, end, tooth, tooth, light ? tint : 0x0D0917, light ? WHITE : 0x48384D,
+                            light ? .06f * strength : strength, strength);
+                    if (index % 2 == 0) for (int link = 0; link < 3; link++)
+                        chain.link(start.add(0, -.16 - link * .21, 0), UP, polar(1, 0, angle), link, .64,
+                                strength * (1 - .2f * link), index % 4 == 0 ? RED : BLUE);
+                }
+                if (light) shock(mesh, 1.28 * pulse, RED, BLUE, .46f * fade * (1 - pulse));
+            }
+            case JUDGE_EXECUTE -> {
+                float drop = Math.min(1, age / 8);
+                if (age < 18) forged(mesh, camera, UP.scale(32), UP.scale(32 * (1 - drop)), .34,
+                        BLUE, fade * Math.min(1, (18 - age) / 6), light);
+                double radius = 3.1 * drop;
+                for (int index = 0; index < 24; index++) {
+                    float angle = index * Mth.PI / 12 + turn * 2;
+                    int tint = index % 2 == 0 ? RED : BLUE;
+                    Vec3 start = polar(.8 * radius, .09, angle), end = polar(.8 * radius, .09, angle + .255f);
+                    Vec3 tip = polar(radius, .28, angle + .34f);
+                    mesh.quad(start, end, tip, tip, light ? tint : 0x100C1A, light ? WHITE : 0x5B465B,
+                            light ? .08f * fade : fade, fade);
+                    forged(mesh, camera, start, end, .115 * drop, tint, fade, light);
+                }
+                Vec3 right = UP.cross(camera).normalize();
+                if (right.lengthSqr() < .01) right = new Vec3(1, 0, 0);
+                float slash = Mth.clamp((age - 6) / 4, 0, 1);
+                for (int sign = -1; sign <= 1; sign += 2) {
+                    Vec3 reach = right.scale(2.15).add(0, sign * 1.48, 0).scale(slash);
+                    Vec3 chest = UP.scale(1.22);
+                    if (!local) forged(mesh, camera, chest.subtract(reach), chest.add(reach), .19 * slash,
+                            sign < 0 ? RED : BLUE, fade, light);
+                }
+                if (light && age < 16) shock(mesh, 6.5 * age / 16, RED, BLUE, 1 - age / 16);
+            }
+            case GAVEL -> gavel(mesh, effect, camera, age, partial, turn, fade, light);
+            case CHAIN_BOLT -> {
+                Vec3 top = new Vec3(3.5, 16, -1.2);
+                Vec3 last = top;
+                for (int index = 1; index <= 24; index++) {
+                    float progress = index / 24f;
+                    Vec3 next = top.scale(1 - progress).add(polar(.44 * Mth.sin(progress * Mth.PI), 0, index * .68f + turn));
+                    chain.link(last.lerp(next, .5), last.subtract(next), new Vec3(1, 0, 0), index, 1.92, fade,
+                            index % 2 == 0 ? RED : BLUE);
+                    last = next;
+                }
+                if (light) {
+                    shock(mesh, 3.6 * life, BLUE, WHITE, fade);
+                    gear(mesh, 1.95, turn, RED, fade);
+                }
+            }
+            case CHAIN_BIND -> {
+                for (int sign = -1; sign <= 1; sign += 2) {
+                    Vec3 slope = new Vec3(0, sign * .643, .766), normal = new Vec3(0, .766, -sign * .643);
+                    for (int index = 0; index < 16; index++) {
+                        float angle = index * Mth.PI / 8 + sign * turn;
+                        Vec3 center = slope.scale(.58 * Mth.sin(angle)).add(.58 * Mth.cos(angle), .96, 0);
+                        Vec3 tangent = slope.scale(Mth.cos(angle)).add(-Mth.sin(angle), 0, 0);
+                        float pulse = .76f + .24f * Mth.cos(2 * angle - age * .38f);
+                        chain.link(center, tangent, normal, index, .72, fade * (local ? .16f : pulse), sign < 0 ? RED : BLUE);
+                    }
+                }
+            }
+            default -> { }
+        }
+    }
+
+    private static void gavel(Mesh mesh, Effect effect, Vec3 camera, float age, float partial,
+                              float turn, float fade, boolean light) {
+        Entity caster = world.getEntity(effect.entityId);
+        Vec3 pivot = caster == null ? new Vec3(0, 4.4, 0) : caster.getEyePosition(partial)
+                .add(caster.getViewVector(partial).scale(2.8)).add(0, 1.85, 0).subtract(effect.origin);
+        Vec3 right = UP.cross(camera.subtract(pivot)).normalize();
+        if (right.lengthSqr() < .01) right = new Vec3(1, 0, 0);
+        if (light && age < 22) shock(mesh, 18 * age / 22, RED, BLUE, 1 - age / 22);
+        for (int index = 0; index < 4; index++) {
+            Vec3 base = pivot.add(polar(2.45, -2.4, turn + index * Mth.HALF_PI));
+            forged(mesh, camera, base, base.add(0, 8.5, 0), .105, index % 2 == 0 ? RED : BLUE, fade * .62f, light);
+        }
+        double tilt = .12 + .58 * Math.cos(age * .45) * Math.exp(-age * .13);
+        forged(mesh, camera, pivot.add(0, -1.65, 0), pivot.add(0, .38, 0), .16, GOLD, fade, light);
+        for (int sign = -1; sign <= 1; sign += 2) {
+            Vec3 edge = pivot.add(right.scale(2.1 * sign * Math.cos(tilt))).add(0, 1.7 * sign * Math.sin(tilt), 0);
+            int tint = sign < 0 ? RED : BLUE;
+            forged(mesh, camera, pivot, edge, .14, tint, fade, light);
+            pan(mesh, camera, edge, .26, tint, turn, fade, light);
+        }
+        for (int strike = 0; strike < 3; strike++) {
+            float elapsed = age - strike * 4.2f;
+            if (elapsed < 0 || elapsed >= 8) continue;
+            float slam = Math.min(1, elapsed / 2.2f), strength = (1 - elapsed / 8) * fade;
+            Vec3 head = pivot.add(0, 2.6 - 1.5 * slam * slam, 0);
+            int tint = strike % 2 == 0 ? RED : BLUE;
+            forged(mesh, camera, head, head.add(right.scale(.42)).add(0, 1.5, 0), .12, GOLD, strength, light);
+            forged(mesh, camera, head.subtract(right.scale(.68)), head.add(right.scale(.68)), .38, tint, strength, light);
+            for (int sign = -1; sign <= 1; sign += 2)
+                forged(mesh, camera, head.add(right.scale(sign * .51)), head.add(right.scale(sign * .77)), .47, tint, strength, light);
+            if (light && elapsed >= 2) mesh.ring(pivot, .5 + (elapsed - 2) * 1.15, .44, .9, turn, 32, tint, strength);
+        }
+    }
+
+    private static void sanctuary(Mesh mesh, Vec3 camera, float age, float turn, float life) {
+        double radius = DualityHud.radius();
+        float alpha = Math.min(1, (1 - life) * 6);
+        Vec3 zenith = UP.scale(6.4);
+        octagram(mesh, radius - .68, turn * .12f, alpha);
+        mesh.ring(Vec3.ZERO, radius, .54, .07, turn, 56, SUN, .65f * alpha);
+        mesh.halo(zenith, camera, 1.65, CREAM, .7f * alpha);
+        for (int index = 0; index < 3; index++) {
+            float wave = (age / 78 + index / 3f) % 1;
+            mesh.ring(Vec3.ZERO, radius * wave, .68, .08, turn, 48, GOLD, .38f * alpha * Mth.sin(wave * Mth.PI));
+        }
+        for (int index = 0; index < 8; index++) {
+            float angle = index * Mth.PI / 4, next = angle + Mth.PI / 4;
+            Vec3 foot = polar(radius - .41, .11, angle), end = polar(radius - .41, .11, next);
+            Vec3 cap = foot.add(0, 4.25, 0), nextCap = end.add(0, 4.25, 0);
+            mesh.wall(foot, .32, .16, 0, 4.25, angle, 8, SUN, .42f * alpha, .15f * alpha);
+            mesh.wall(foot, .13, .07, 0, 4.25, angle, 6, CREAM, .62f * alpha, .22f * alpha);
+            mesh.halo(cap, camera, .62, CREAM, alpha);
+            mesh.quad(foot, end, nextCap, cap, SUN, CREAM, .084f * alpha, 0);
+            mesh.quad(foot, end, end.add(0, .82, 0), foot.add(0, .82, 0), GOLD, SUN, .16f * alpha, 0);
+            Vec3 apex = polar(radius - .48, 5.62, (angle + next) * .5f);
+            Vec3 last = cap;
+            for (int step = 1; step <= 10; step++) {
+                float fraction = step / 10f;
+                Vec3 start = fraction <= .5 ? cap : nextCap;
+                Vec3 point = bezier(start, start.add(0, .94, 0), apex, 2 * Math.min(fraction, 1 - fraction));
+                mesh.flare(last, point, camera, .27, CREAM, SUN, .54f * alpha);
+                mesh.quad(last, point, point.add(0, -.78, 0), last.add(0, -.78, 0), SUN, GOLD, .22f * alpha, 0);
+                last = point;
+            }
+            feather(mesh, cap, polar(radius * .48, 6.85, angle), zenith, polar(1, 0, angle + Mth.HALF_PI),
+                    .42, SUN, .28f * alpha, 7);
+            for (int plume = 0; plume < 3; plume++) {
+                float phase = (age / 92 + index * .38f + plume / 3f) % 1;
+                float spin = angle + .18f + plume * .2f + .12f * Mth.sin(phase * 8);
+                Vec3 root = polar(radius - 1.05 + .35 * Mth.sin(spin + age * .05f), 4.8 * (1 - phase), spin);
+                Vec3 side = polar(1, 0, spin + Mth.HALF_PI);
+                feather(mesh, root, root.add(side.scale(.34)).add(0, .3, 0), root.add(0, .81, 0),
+                        side, .19, SUN, .54f * alpha * Mth.sin(phase * Mth.PI), 4);
+            }
+        }
+    }
+
     private static void dual(Mesh m, Effect e, Vec3 cam, float age, float life, float partial) {
         float fade = Math.min(1, (1 - life) * 3), turn = age * .045f;
         switch (e.kind) {
             case AWAKENING -> dualAwakening(m, e, cam, age, turn, fade);
             case TRUMPET_WAVE -> trumpetWave(m, cam, Math.round(e.angleOrRadius), age, life, fade);
-            case SILENCE_DOME -> silenceDome(m, cam, age, fade);
             case VOW_ASCEND -> vowAscend(m, cam, e, age, life, fade);
-            case ASHES_ECLIPSE -> ashesEclipse(m, cam, age, fade);
-            case PRESSURE -> {
-                float pulse = (age % 28) / 28;
-                for (int i = 0; i < 16; i++) {
-                    float a = turn + i * Mth.PI / 8;
-                    int ink = i % 2 == 0 ? RED : BLUE;
-                    double y = 1.06 + .22 * Mth.sin(a);
-                    Vec3 at = polar(.76, y, a), tip = polar(.94, y + .12, a + .15f);
-                    m.quad(at, polar(.76, y, a + .39f), polar(.9, y + .11, a + .32f), tip, 0x341625, ink, fade, fade);
-                    m.beam(at, polar(.76, 1.06 + .22 * Mth.sin(a + .393f), a + .393f), cam, .046, ink, fade);
-                    if (i % 2 == 0) for (int j = 0; j < 6; j++) {
-                        Vec3 link = at.add(0, -j * .11, 0);
-                        m.beam(link, link.add(0, -.09, 0), cam, .025, 0x433D54, fade * (1 - j / 7f));
-                    }
-                }
-                shock(m, 1.28 * pulse, RED, BLUE, .46f * fade * (1 - pulse));
-            }
             case MOURNING -> {
                 octagram(m, .78, turn, .60f);
                 octagram(m, .60, -turn, life);
@@ -1383,20 +1580,19 @@ public final class ApocalypseWorldRenderer {
                 m.wall(Vec3.ZERO, .62, .20, 0, 24, turn, 16, SUN, .54f, 0);
                 m.wall(Vec3.ZERO, .19, .06, 0, 24, -turn, 12, CREAM, .92f, .06f);
                 // 环抱遗体舒展的立体圣光双翼
-                float wingOpen = 0.25f + 0.75f * life;
-                for (int side = -1; side <= 1; side += 2) {
-                    for (int k = 0; k < 6; k++) {
-                        double kf = k / 5.0;
-                        Vec3 root = new Vec3(side * .28, .45 + kf * .35, 0);
-                        Vec3 ctrl = new Vec3(side * (1.1 + wingOpen * 1.15 - kf * .25), 1.45 + wingOpen * .9 - kf * .32, .35 * (1 - life));
-                        Vec3 tip = new Vec3(side * (1.45 + wingOpen * 1.45 - kf * .45), 2.55 - kf * 1.25 + .2 * Mth.sin(age * .2f + k), -.45 * wingOpen);
-                        Vec3 prev = root;
-                        for (int s = 1; s <= 8; s++) {
-                            float st = s / 8f;
-                            Vec3 pt = bezier(root, ctrl, tip, st);
-                            m.beam(prev, pt, cam, .055 * Mth.sin(st * Mth.PI) * wingOpen, k % 2 == 0 ? CREAM : SUN, (.45f + .5f * life));
-                            prev = pt;
-                        }
+                float wingOpen = .18f + .82f * SeventhSealVoteHud.smooth(life);
+                for (int sign = -1; sign <= 1; sign += 2) {
+                    for (int index = 0; index < 6; index++) {
+                        double fan = index / 5.0;
+                        Vec3 root = new Vec3(sign * .28, .42 + fan * .22, .12);
+                        Vec3 control = new Vec3(sign * (1.05 + wingOpen - fan * .24),
+                                2.3 + .58 * wingOpen - fan * .92, .95 * (1 - wingOpen));
+                        Vec3 tip = new Vec3(sign * (1.05 + wingOpen * 1.98 - fan * .56),
+                                2.92 - fan * 2.05 + .14 * Mth.sin(age * .12f + index), 1.25 - 1.95 * wingOpen + fan * .44);
+                        Vec3 side = new Vec3(-sign * .38, 1, .62 - fan);
+                        feather(m, root, control, tip, side, .32 + .14 * wingOpen, SUN, .48f + .23f * life, 8);
+                        feather(m, root, control.add(0, -.25, -.2), root.lerp(tip, .82).add(0, -.29, -.22),
+                                side, .29, 0xFFAE48, .36f, 6);
                     }
                 }
                 Vec3 hand = follow(e.entityId, partial, e.origin).subtract(e.origin).add(.28, 1.12, 0);
@@ -1434,11 +1630,12 @@ public final class ApocalypseWorldRenderer {
                     float a = i * 2.39996f;
                     Vec3 point = polar(life * (1.2 + i % 5 * .65), 1.65 + life * (1.2 + i % 4 * .7) - 3.4 * life * life, a);
                     Vec3 tip = point.add(polar(.32, .26 * Mth.sin(age + i), a + age * .52f));
-                    Vec3 side = polar(.095, .06, a + age * .52f + 1.57f);
-                    m.quad(point, point.add(side), tip, point.subtract(side), i % 3 == 0 ? 0xA8B0C4 : SUN, CREAM, f, f * .48f);
-                    m.beam(point, tip, cam, .022, WHITE, f);
-                    m.beam(pivot, pivot.add(polar(1.9, Mth.sin(i * 7) * 1.4, a)), cam, .038, CREAM, f * f);
+                    Vec3 side = polar(.21, .12, a + age * .52f + 1.57f);
+                    feather(m, point, point.lerp(tip, .5).add(0, .22, 0), tip.add(0, .36, 0), side,
+                            .18, i % 3 == 0 ? 0xA8B0C4 : SUN, f, 4);
+                    if (i % 4 == 0) m.halo(point, cam, .48, CREAM, f * f);
                 }
+                m.halo(pivot, cam, 2.8, SUN, f * f * .55f);
             }
             case SOUL_RING -> {
                 float a = fade * (life > .85 ? .55f + .4f * Mth.cos(age * .6f) : 1);
@@ -1461,61 +1658,7 @@ public final class ApocalypseWorldRenderer {
                     }
                 }
             }
-            case SANCTUARY -> {
-                // 宏伟大教堂圣殿结界：8 座 4.2 格光柱 + 柱顶两两哥特光弧拱门 + 顶部通透穹顶肋拱！
-                double radius = DualityHud.radius();
-                float a = life > .833f ? (1 - life) * 6 * (.6f + .4f * Mth.sin(age * .7f)) : 1;
-                double pillarH = 4.25;
-                double domeTop = pillarH + 2.15;
-                octagram(m, radius - .68, turn * .12f, a);
-                for (int j = 0; j < 2; j++) {
-                    double r = radius - j * .86;
-                    m.ring(Vec3.ZERO, r, .085, .07, turn, 56, SUN, a);
-                    orbitMarks(m, r - .1, .1, j == 0 ? turn : -turn, 24, CREAM, .72f * a);
-                }
-                // 顶部穹顶圣光玫瑰环
-                Vec3 zenith = new Vec3(0, domeTop, 0);
-                m.ring(zenith, radius * .24, .09, 0, -turn * .4f, 32, CREAM, .72f * a);
-                orb(m, zenith, .24, CREAM, .85f * a);
-
-                for (int i = 0; i < 16; i++) {
-                    float b = i * Mth.PI / 8, light = .32f + .68f * (float) Math.pow(.5 + .5 * Mth.cos(b - age * .16f), 10);
-                    Vec3 p = polar(radius - .41, .11, b);
-                    m.ring(p, .25, .068, 0, b, 4, CREAM, a * light);
-                    m.flatLine(p, polar(radius - .09, .12, b), .055, SUN, a * light);
-                    if (i % 2 == 0) {
-                        // 4.25 格圣殿光柱与顶端圣灯
-                        m.wall(p, .22, .12, 0, pillarH, b, 6, SUN, .46f * a, .14f * a);
-                        m.wall(p, .075, .022, 0, pillarH, b, 4, CREAM, .78f * a, .28f * a);
-                        Vec3 cap = p.add(0, pillarH, 0);
-                        orb(m, cap, .12, CREAM, a * light);
-
-                        // 柱顶向相邻光柱连接的哥特光弧拱门
-                        float nb = (i + 2) * Mth.PI / 8;
-                        Vec3 nextCap = polar(radius - .41, .11 + pillarH, nb);
-                        Vec3 archApex = polar(radius - .48, pillarH + 1.15, (b + nb) * .5f);
-                        Vec3 prev = cap;
-                        for (int s = 1; s <= 8; s++) {
-                            float st = s / 8f;
-                            Vec3 pt = bezier(cap, archApex, nextCap, st);
-                            m.beam(prev, pt, cam, .036, SUN, .58f * a);
-                            m.quad(prev, pt, pt.add(0, -.55, 0), prev.add(0, -.55, 0), CREAM, SUN, .14f * a, 0);
-                            prev = pt;
-                        }
-
-                        // 柱顶向圣殿穹顶中心汇聚的通透哥特肋拱
-                        Vec3 ribCtrl = polar(radius * .48, domeTop + .45, b);
-                        prev = cap;
-                        for (int s = 1; s <= 8; s++) {
-                            float st = s / 8f;
-                            Vec3 pt = bezier(cap, ribCtrl, zenith, st);
-                            m.beam(prev, pt, cam, .026, CREAM, .38f * a);
-                            prev = pt;
-                        }
-                    }
-                }
-                m.wall(Vec3.ZERO, radius, radius, 0, 2.2, 0, 56, SUN, (.24f + .08f * Mth.sin(age * .11f)) * a, 0);
-            }
+            case SANCTUARY -> sanctuary(m, cam, age, turn, life);
             case TRACER -> judgementBeam(m, cam, e.target, age, life);
             case SHATTER -> {
                 Vec3 axis = e.target.lengthSqr() < 1e-8 ? UP : e.target.normalize();
@@ -1537,111 +1680,9 @@ public final class ApocalypseWorldRenderer {
                     m.beam(bend, at, cam, .014, WHITE, fade);
                 }
             }
-            case JUDGE_EXECUTE -> {
-                // 32 格天罚血雷 + 立体交叉猩红裁决巨斩 + 地面 8 道冲出锁链虚影
-                float drop = Math.min(1, age / 8f);
-                if (age > 0 && age < 18) bolt(m, cam, UP.scale(32), UP.scale(32 * (1 - drop)), (int) age, false, turn, Math.min(1, (18 - age) / 6f));
-                double r = 3.1 * drop;
-                m.ring(Vec3.ZERO, .84 * r, .14, .06, turn, 56, RED, fade);
-                m.ring(Vec3.ZERO, 1.05 * r, .08, .08, -turn, 56, BLUE, fade * .85f);
-                for (int i = 0; i < 24; i++) {
-                    float a = i * Mth.PI / 12 + turn * 2;
-                    int ink = i % 2 == 0 ? RED : BLUE;
-                    Vec3 tip = polar(r, .12, a + .23f);
-                    m.quad(polar(.80 * r, .07, a), polar(.80 * r, .07, a + .22f), tip, tip, ink, WHITE, fade, fade);
-                }
-                // 地面 8 道拉魂锁链光束
-                for (int i = 0; i < 8; i++) {
-                    float a = i * Mth.PI / 4 + .18f;
-                    m.beam(polar(r * .95, .05, a), new Vec3(0, 1.25, 0), cam, .036, i % 2 == 0 ? RED : BLUE, fade * .85f);
-                }
-                float slash = Mth.clamp((age - 6) / 4f, 0, 1);
-                Vec3 right = UP.cross(cam);
-                right = right.lengthSqr() < 0.01 ? new Vec3(1, 0, 0) : right.normalize();
-                for (int side = -1; side <= 1; side += 2) {
-                    Vec3 d = right.scale(2.15).add(0, side * 1.48, 0).scale(slash);
-                    Vec3 chest = UP.scale(1.22);
-                    m.beam(chest.subtract(d), chest.add(d), cam, .22, RED, fade);
-                    m.beam(chest.subtract(d), chest.add(d), cam, .065, WHITE, fade);
-                }
-                if (age < 16) shock(m, 6.5 * (age / 16f), RED, BLUE, 1 - age / 16f);
-            }
-            case GAVEL -> {
-                // 血月开庭：4.2 格高空巨型审判天平 + 血红玫瑰法庭轮 + 三次律法重槌虚影砸落冲击波！
-                if (age < 22) shock(m, 18 * age / 22f, RED, BLUE, 1 - age / 22f);
-                Entity caster = world.getEntity(e.entityId);
-                Vec3 pivot = caster == null ? new Vec3(0, 4.4, 0)
-                        : caster.getEyePosition(partial).add(caster.getViewVector(partial).scale(2.8))
-                                .add(0, 1.85, 0).subtract(e.origin);
-                for (int i = 0; i < 4; i++) {
-                    Vec3 base = pivot.add(polar(2.45, -2.4, turn + i * Mth.HALF_PI));
-                    bolt(m, cam, base.add(0, 8.5, 0), base, i * 67 + (int) age / 2, false, turn, .62f * fade);
-                }
-                Vec3 right = UP.cross(cam.subtract(pivot)).normalize();
-                if (right.lengthSqr() < .01) right = new Vec3(1, 0, 0);
-                Vec3 rear = pivot.subtract(cam.subtract(pivot).normalize().scale(.42));
-                // 背后直径 3.6 格血红法庭玫瑰光轮
-                for (int i = 0; i < 48; i++) {
-                    float a = turn + i * Mth.PI / 24, b = a + Mth.PI / 24;
-                    Vec3 u = right.scale(Mth.cos(a)).add(UP.scale(Mth.sin(a)));
-                    Vec3 v = right.scale(Mth.cos(b)).add(UP.scale(Mth.sin(b)));
-                    m.quad(rear.add(u.scale(1.52)), rear.add(v.scale(1.52)), rear.add(v.scale(1.85)), rear.add(u.scale(1.85)),
-                            RED, RED, 0, .68f * fade);
-                    m.beam(rear.add(u.scale(1.85)), rear.add(v.scale(1.85)), cam, .042, RED, fade);
-                    if (i % 4 == 0) m.beam(rear.add(u.scale(1.85)), rear.add(u.scale(2.18)), cam, .035, i % 8 == 0 ? WHITE : BLUE, fade);
-                }
-                // 4.2 格跨度巨型金属血月审判天平
-                double tilt = .12 + .58 * Math.cos(age * .45) * Math.exp(-age * .13);
-                m.wall(pivot, .14, .055, -1.65, 2.0, turn, 8, 0xFFD6B0, .82f * fade, .52f * fade);
-                m.ring(pivot, .58, .36, -1.62, turn, 20, RED, fade);
-                orb(m, pivot, .24, CREAM, fade);
-                for (int side = -1; side <= 1; side += 2) {
-                    Vec3 edge = pivot.add(right.scale(2.1 * side * Math.cos(tilt))).add(0, 1.7 * side * Math.sin(tilt), 0);
-                    int ink = side < 0 ? RED : BLUE;
-                    m.beam(pivot, edge, cam, .11, ink, fade);
-                    m.beam(pivot.add(0, .06, 0), edge.add(0, .06, 0), cam, .032, WHITE, fade);
-                    orb(m, edge, .14, ink, fade);
-                    m.wall(edge, .24, .58, -1.25, .28, 0, 24, ink, .48f * fade, .92f * fade);
-                    m.ring(edge, .58, .07, -.98, turn, 24, WHITE, fade);
-                    m.ring(edge, .42, .07, -1.22, turn, 24, ink, fade);
-                    for (int i = 0; i < 3; i++) m.beam(edge, edge.add(polar(.56, -.98, i * 2.094f + turn)), cam, .022, CREAM, fade);
-                }
-                // 伴随三次槌音的巨型「律法重槌」砸落光影
-                for (int strike = 0; strike < 3; strike++) {
-                    float st = age - strike * 4.2f;
-                    if (st < 0 || st > 8f) continue;
-                    float slam = Math.min(1, st / 2.2f);
-                    float sf = (1 - st / 8f) * fade;
-                    Vec3 gavelHead = pivot.add(0, 2.6 - 1.5 * slam, 0);
-                    m.beam(gavelHead.subtract(right.scale(.68)), gavelHead.add(right.scale(.68)), cam, .32, RED, sf * .85f);
-                    m.beam(gavelHead.subtract(right.scale(.62)), gavelHead.add(right.scale(.62)), cam, .11, WHITE, sf);
-                    if (st >= 2.0f) {
-                        double ringR = .5 + (st - 2.0f) * 1.15;
-                        m.ring(pivot.add(0, .9, 0), ringR, .14, 0, turn, 32, strike % 2 == 0 ? RED : BLUE, sf);
-                    }
-                }
-            }
-            case DAWN_DOMINION -> dominion(m, cam, age, fade);
-            case DAWN_PILLAR -> pillar(m, age, turn, fade);
+            case DAWN_DOMINION -> dominion(m, cam, age, Math.min(1, (e.duration - age) / 16));
+            case DAWN_PILLAR -> pillar(m, cam, age, turn, Math.min(1, (e.duration - age) / 14));
             case SACRIFICE_BOLT -> sacrifice(m, e, cam, age, life, fade);
-            case CHAIN_BOLT -> {
-                bolt(m, cam, new Vec3(3.5, 16, -1.2), Vec3.ZERO, (int) age / 2, false, turn, fade);
-                shock(m, 3.6 * life, BLUE, WHITE, fade);
-                gear(m, 1.95, turn, RED, fade);
-            }
-            case CHAIN_BIND -> {
-                for (int sign = -1; sign <= 1; sign += 2) {
-                    Vec3 last = null;
-                    for (int i = 0; i <= 24; i++) {
-                        float a = i * Mth.PI / 12;
-                        double r = .58 + .04 * Mth.sin(13 * i + age);
-                        Vec3 at = new Vec3(r * Mth.cos(a), .96 + sign * .643 * r * Mth.sin(a), .766 * r * Mth.sin(a));
-                        float pulse = .5f + .5f * Mth.cos(a * 2 - sign * age * .74f);
-                        if (last != null && pulse > .61f) electric(m, cam, last, at, fade * pulse * .56f);
-                        last = at;
-                    }
-                }
-            }
             default -> {}
         }
     }
@@ -1729,6 +1770,28 @@ public final class ApocalypseWorldRenderer {
         Mesh(PoseStack.Pose pose, VertexConsumer vertices) {
             this.pose = pose;
             this.vertices = vertices;
+        }
+
+        void ribbon(Vec3 start, Vec3 end, Vec3 startWing, Vec3 endWing, int ridge, int edge, float alpha) {
+            quad(start, end, end.add(endWing), start.add(startWing), ridge, edge, alpha, 0);
+            quad(start, end, end.subtract(endWing), start.subtract(startWing), ridge, edge, alpha, 0);
+        }
+
+        void flare(Vec3 start, Vec3 end, Vec3 camera, double width, int ridge, int edge, float alpha) {
+            Vec3 span = end.subtract(start).cross(camera.subtract(start)).normalize().scale(width);
+            ribbon(start, end, span, span, ridge, edge, alpha);
+        }
+
+        void halo(Vec3 center, Vec3 camera, double radius, int color, float alpha) {
+            Vec3 normal = camera.subtract(center).normalize();
+            Vec3 side = normal.cross(Math.abs(normal.y) > .95 ? new Vec3(1, 0, 0) : UP).normalize().scale(radius);
+            Vec3 vertical = normal.cross(side);
+            Vec3 last = center.add(side);
+            for (int index = 1; index <= 8; index++) {
+                Vec3 next = center.add(radial(side, vertical, index * Mth.PI / 4));
+                quad(center, center, last, next, color, color, alpha, 0);
+                last = next;
+            }
         }
 
         void ring(Vec3 center, double radius, double width, double y, float angle, int sides, int color, float alpha) {

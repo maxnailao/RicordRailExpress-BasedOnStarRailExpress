@@ -12,8 +12,6 @@ import net.fabricmc.fabric.api.client.rendering.v1.WorldRenderEvents;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.multiplayer.ClientLevel;
 import net.minecraft.client.renderer.MultiBufferSource;
-import net.minecraft.client.renderer.RenderStateShard;
-import net.minecraft.client.renderer.RenderType;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.particles.DustParticleOptions;
 import net.minecraft.core.particles.ParticleTypes;
@@ -24,7 +22,11 @@ import net.minecraft.world.level.material.FogType;
 import net.minecraft.world.phys.Vec3;
 import org.agmas.noellesroles.client.StormClient;
 import org.agmas.noellesroles.game.apocalypse.ApocalypseChronicleSavedData.Act;
+import org.agmas.noellesroles.game.apocalypse.ApocalypseManager.Knight;
 import org.agmas.noellesroles.init.ModEffects;
+
+import static org.agmas.noellesroles.game.apocalypse.client.ApocalypseWorldRenderer.DARK_SOLID;
+import static org.agmas.noellesroles.game.apocalypse.client.ApocalypseWorldRenderer.GLOW;
 import org.joml.Vector3f;
 
 import static java.lang.Math.*;
@@ -37,7 +39,7 @@ public final class Act2WorldEasterEgg {
     private static final int GOLD = 0xffca65, RED = 0xff244c, BLUE = 0x589cff, PEARL = 0xfff2c2,
             EMBER = 0xff6e2b, WORMWOOD = 0x76ff9e, ECLIPSE_PURPLE = 0x7e37cc;
     private static final Vec3 X = new Vec3(1, 0, 0), Y = new Vec3(0, 1, 0), Z = new Vec3(0, 0, 1);
-    private static final RenderType INK = layer(false), LIGHT = layer(true);
+    private static final Knight[] SEALS = Knight.values();
     private static final MultiBufferSource.BufferSource BUFFER = MultiBufferSource.immediate(new ByteBufferBuilder(262144));
     private static ClientLevel world;
     private static boolean preview, running, outside;
@@ -46,7 +48,7 @@ public final class Act2WorldEasterEgg {
     private static Vec3 anchor, floor;
     private static boolean altarOutside;
     private static double instrumentScale;
-    private static int seals;
+    private static int seals, sealMask;
     private static double skyTime;
     private static float balance;
 
@@ -60,16 +62,6 @@ public final class Act2WorldEasterEgg {
 
     private record Trail(Vec3 origin, Vec3 direction, int start, boolean electric, boolean glint, int color) {}
     private record Obelisk(Vec3 base, Vec3 velocity, int start, int duration, double height, boolean crimson, float tilt) {}
-
-    private static RenderType layer(boolean light) {
-        return RenderType.create(light ? "act2_light" : "act2_ink", DefaultVertexFormat.POSITION_COLOR,
-                VertexFormat.Mode.QUADS, 32768, false, false, RenderType.CompositeState.builder()
-                        .setShaderState(light ? RenderStateShard.RENDERTYPE_LIGHTNING_SHADER : RenderStateShard.POSITION_COLOR_SHADER)
-                        .setTransparencyState(light ? RenderStateShard.LIGHTNING_TRANSPARENCY : RenderStateShard.TRANSLUCENT_TRANSPARENCY)
-                        .setOutputState(RenderStateShard.WEATHER_TARGET)
-                        .setWriteMaskState(RenderStateShard.COLOR_WRITE)
-                        .setCullState(RenderStateShard.NO_CULL).createCompositeState(false));
-    }
 
     public static void register() {
         ClientTickEvents.END_CLIENT_TICK.register(Act2WorldEasterEgg::tick);
@@ -125,6 +117,10 @@ public final class Act2WorldEasterEgg {
         }
         var data = ChronicleClient.snapshot;
         seals = preview ? 2 : data == null ? 0 : min(2, data.count(Act.ACT_2_DUALITY));
+        sealMask = 0;
+        for (Knight knight : SEALS) {
+            if (preview || data != null && data.inscription(knight) != null) sealMask |= 1 << knight.ordinal();
+        }
         boolean dueling = DualityHud.active();
         int horn = DualityHud.number();
         balance = Mth.lerp(.08f, balance, dueling ? Mth.clamp(DualityHud.balance() / 100f, -1, 1) : 0);
@@ -304,70 +300,80 @@ public final class Act2WorldEasterEgg {
         var pose = context.matrixStack().last();
 
         // Pass 1: 圣日（位于血月之前/之后形成交蚀层次）
-        var light = new Brush(pose, BUFFER.getBuffer(LIGHT));
+        var light = new Brush(pose, BUFFER.getBuffer(GLOW));
         light.sun(sun, sunHorizontal, sunVertical, celestialTime, horn);
-        BUFFER.endBatch(LIGHT);
+        BUFFER.endBatch(GLOW);
 
         // Pass 2: 血月暗核（遮挡太阳边缘形成震撼日蚀！）+ 窗外尖碑暗影轮廓
-        var ink = new Brush(pose, BUFFER.getBuffer(INK));
+        var ink = new Brush(pose, BUFFER.getBuffer(DARK_SOLID));
         ink.disc(moon, u, moonVertical, 17.2, 0x13081F, seals >= 2 ? 1.05 / max(0.25, intensity) : 1.25);
         ink.disc(moon, u, moonVertical, 14.8, 0x1E091A, 0.72);
         if (horn == 4) {
             // 第四号角日月三分晦暗：暗紫虚空噬咬片
             ink.disc(sun.add(sunHorizontal.scale(-5.5)), sunHorizontal, sunVertical, 11.2, 0x12061D, 0.95);
         }
+        boolean altar = floor != null && (!running || preview) && floor.distanceToSqr(camera) < 110 * 110;
+        if (altar && anchor != null) ink.armillaryAltar(anchor.subtract(camera), t, false);
+        if (horn == 2) ink.bloodTideSky(celestialTime, false);
+        if (horn == 3) ink.wormwoodComet(celestialTime, false);
+        if (horn == 4) ink.eclipseFracture(moon, sun, u, moonVertical, celestialTime, false);
+        if (indoorFade < 1) for (Trail meteor : METEORS) ink.trail(meteor, camera, t, horn == 1 ? 26 : 36, false);
         if (running && indoorFade > 0) {
             for (Obelisk ob : OBELISKS) ink.obeliskShadow(ob, camera, t);
         }
-        BUFFER.endBatch(INK);
+        BUFFER.endBatch(DARK_SOLID);
 
         // Pass 3: 血月光冕与行星星环、3 层极光天幕、苍穹星盘、四号角奇观、流星、巨雷、窗外尖碑与大厅立体浑天仪
-        light = new Brush(pose, BUFFER.getBuffer(LIGHT));
+        light = new Brush(pose, BUFFER.getBuffer(GLOW));
         light.sky(moon, sun, u, moonVertical, celestialTime, horn);
-        if (outside) {
-            for (Trail m : METEORS) light.trail(m, camera, t, horn == 1 ? 26 : 36);
+        if (indoorFade < 1) {
+            for (Trail m : METEORS) light.trail(m, camera, t, horn == 1 ? 26 : 36, true);
         }
         light.thunder(thunder, camera, t);
         light.thunder(thunder2, camera, t);
         if (running) {
-            for (Trail trail : WINDOWS) light.trail(trail, camera, t, 18);
+            for (Trail trail : WINDOWS) light.trail(trail, camera, t, 18, true);
             if (indoorFade > 0) for (Obelisk ob : OBELISKS) light.obeliskGlow(ob, camera, t);
         }
-        if (floor != null && (!running || preview) && floor.distanceToSqr(camera) < 110 * 110) {
+        if (altar) {
             light.altarFloor(floor.subtract(camera), t);
-            if (anchor != null) light.armillaryAltar(anchor.subtract(camera), t);
+            if (anchor != null) light.armillaryAltar(anchor.subtract(camera), t, true);
             if (altarOutside) light.landmarks(floor.subtract(camera), t);
         }
-        BUFFER.endBatch(LIGHT);
+        BUFFER.endBatch(GLOW);
     }
 
     // 所有顶点均为相机相对坐标。只读深度，屋顶和车厢自然遮挡星体，透过车窗可一览苍穹巨象。
-    private record Brush(PoseStack.Pose pose, VertexConsumer vertices) {
-        void point(Vec3 p, int color, double opacity) {
-            vertices.addVertex(pose, (float) p.x, (float) p.y, (float) p.z)
-                    .setColor(color >> 16 & 255, color >> 8 & 255, color & 255,
-                            (int) (255 * clamp(opacity * intensity, 0, 1)));
+    private record Brush(ApocalypseWorldRenderer.Mesh mesh) {
+        Brush(PoseStack.Pose pose, VertexConsumer vertices) {
+            this(new ApocalypseWorldRenderer.Mesh(pose, vertices));
         }
 
-        void quad(Vec3 a, Vec3 b, Vec3 c, Vec3 d, int colA, int colB, double alphaA, double alphaB) {
-            point(a, colA, alphaA);
-            point(b, colA, alphaA);
-            point(c, colB, alphaB);
-            point(d, colB, alphaB);
+        void point(Vec3 point, int color, double opacity) {
+            mesh.vertex(point, color, (float) (opacity * intensity));
         }
 
-        void line(Vec3 a, Vec3 b, double width, int c, double alpha) {
-            Vec3 n = a.cross(b);
-            if (n.lengthSqr() < 1e-8) {
-                Vec3 dir = b.subtract(a);
-                n = dir.cross(abs(dir.y) > .9 ? X : Y);
+        void quad(Vec3 first, Vec3 second, Vec3 third, Vec3 fourth, int low, int high, double bottom, double top) {
+            mesh.quad(first, second, third, fourth, low, high, (float) (bottom * intensity), (float) (top * intensity));
+        }
+
+        void glow(Vec3 start, Vec3 end, double width, int color, double alpha) {
+            mesh.flare(start, end, Vec3.ZERO, width, color, color, (float) (alpha * intensity));
+        }
+
+        void crystal(Vec3 center, double radius, double height, double turn, int color, double alpha, boolean light) {
+            Vec3 top = center.add(0, height, 0), bottom = center.add(0, -height, 0);
+            Vec3 last = radial(center, X, Z, radius, turn);
+            for (int face = 1; face <= 4; face++) {
+                Vec3 next = radial(center, X, Z, radius, turn + face * PI / 2);
+                boolean lit = face % 2 == 0;
+                int base = light ? color : lit ? 0x4C3541 : 0x140D20;
+                double shade = alpha * (light ? lit ? .52 : .19 : 1);
+                quad(last, next, top, top, base, light ? PEARL : 0x785632, shade, light ? alpha * .12 : alpha);
+                quad(last, next, bottom, bottom, base, light ? color : 0x070410, shade * .78, light ? 0 : alpha);
+                last = next;
             }
-            if (n.lengthSqr() < 1e-8) return;
-            n = n.normalize().scale(width * .5);
-            point(a.add(n), c, alpha);
-            point(a.subtract(n), c, alpha);
-            point(b.subtract(n), c, alpha);
-            point(b.add(n), c, alpha);
+            if (light) mesh.halo(center, Vec3.ZERO, radius * 2.8, color, (float) (alpha * intensity * .46));
         }
 
         Vec3 radial(Vec3 center, Vec3 u, Vec3 v, double r, double a) {
@@ -386,13 +392,16 @@ public final class Act2WorldEasterEgg {
             }
         }
 
-        void arc(Vec3 o, Vec3 u, Vec3 v, double r, double angle, double sweep, double w, int c, double alpha) {
-            int steps = max(10, (int) ceil(sweep * r * .55 + sweep * 6));
-            Vec3 p = radial(o, u, v, r, angle);
-            for (int i = 1; i <= steps; i++) {
-                Vec3 q = radial(o, u, v, r, angle + sweep * i / steps);
-                line(p, q, w, c, alpha);
-                p = q;
+        void arc(Vec3 center, Vec3 axis, Vec3 vertical, double radius, double angle, double sweep,
+                 double width, int color, double alpha) {
+            int steps = clamp((int) ceil(sweep * (radius * .38 + 4)), 10, 64);
+            double span = max(width, min(1.12, radius * .052));
+            Vec3 last = radial(Vec3.ZERO, axis, vertical, 1, angle);
+            for (int step = 1; step <= steps; step++) {
+                Vec3 next = radial(Vec3.ZERO, axis, vertical, 1, angle + sweep * step / steps);
+                mesh.ribbon(center.add(last.scale(radius)), center.add(next.scale(radius)),
+                        last.scale(span), next.scale(span), color, color, (float) (alpha * intensity));
+                last = next;
             }
         }
 
@@ -422,7 +431,7 @@ public final class Act2WorldEasterEgg {
                     Vec3 wing = radial(Vec3.ZERO, u, v, 0.95, angle + PI * 0.5);
                     quad(a.subtract(wing), a.add(wing), b, b, PEARL, GOLD, .42 * dim, 0);
                 }
-                line(a, b, major ? .34 : mid ? .18 : .09, major ? PEARL : GOLD, (major ? .88 : .66) * dim);
+                glow(a, b, major ? .94 : mid ? .61 : .34, major ? PEARL : GOLD, (major ? .88 : .66) * dim);
             }
         }
 
@@ -455,9 +464,9 @@ public final class Act2WorldEasterEgg {
                 for (int i = 0; i < 72; i++) {
                     double angle = t * .0045 + i * TAU / 72;
                     boolean major = i % 6 == 0;
-                    line(radial(top, X, Z, domeR, angle),
+                    glow(radial(top, X, Z, domeR, angle),
                             radial(top, X, Z, major ? domeR - 3.8 : domeR - 1.4, angle),
-                            major ? .22 : .10, major ? PEARL : GOLD, major ? .82 : .50);
+                            major ? .66 : .35, major ? PEARL : GOLD, major ? .82 : .50);
                 }
             }
 
@@ -467,9 +476,9 @@ public final class Act2WorldEasterEgg {
             }
 
             // 四段号角专属世界级苍穹奇观
-            if (horn == 2) bloodTideSky(t);
-            else if (horn == 3) wormwoodComet(t);
-            else if (horn == 4) eclipseFracture(moon, sun, u, v, t);
+            if (horn == 2) bloodTideSky(t, true);
+            else if (horn == 3) wormwoodComet(t, true);
+            else if (horn == 4) eclipseFracture(moon, sun, u, v, t, true);
 
             if (outside || running) showers(top, t, horn);
 
@@ -481,10 +490,10 @@ public final class Act2WorldEasterEgg {
                 int col = i % 5 == 0 ? BLUE : (i % 2 == 0 ? GOLD : RED);
                 double tw = .36 + .44 * pow(.5 + .5 * sin(t * .05 + i * 1.7), 2);
                 double sz = .22 + .24 * abs(sin(i * 31));
-                line(star.add(0, -sz, 0), star.add(0, sz, 0), .13, col, tw);
+                glow(star.add(0, -sz, 0), star.add(0, sz, 0), .13, col, tw);
                 if (i % 7 == 0) {
                     Vec3 side = new Vec3(-sin(a), 0, cos(a)).scale(sz * 0.85);
-                    line(star.subtract(side), star.add(side), .10, PEARL, tw * 0.85);
+                    glow(star.subtract(side), star.add(side), .10, PEARL, tw * 0.85);
                 }
             }
         }
@@ -493,13 +502,15 @@ public final class Act2WorldEasterEgg {
             int color = layerIdx == 1 ? (red ? BLUE : PEARL) : (red ? RED : GOLD);
             int topColor = red ? 0x6729aa : PEARL;
             double strength = (red ? 1 - balance * .55 : 1 + balance * .55) * (layerIdx == 1 ? .22 : .36);
-            double height = layerIdx == 1 ? 20 : 16;
+            double height = layerIdx == 1 ? 24 : 19;
             for (int i = 0; i < 72; i++) {
                 double a = i / 72.0, b = (i + 1) / 72.0;
                 Vec3 p = auroraPoint(a, t, red, layerIdx);
                 Vec3 q = auroraPoint(b, t, red, layerIdx);
                 double pa = pow(sin(PI * a), 1.3) * strength;
                 double qa = pow(sin(PI * b), 1.3) * strength;
+                Vec3 fold = new Vec3(0, 5.6, red ? 4.2 : -4.2);
+                quad(p, q, q.add(fold), p.add(fold), layerIdx == 1 ? BLUE : PEARL, color, (pa + qa) * .29, 0);
                 point(p, color, pa);
                 point(q, color, qa);
                 point(q.add(0, height + 5 * cos(b * 22 + t * .026 + layerIdx), 0), topColor, 0);
@@ -520,52 +531,66 @@ public final class Act2WorldEasterEgg {
             return new Vec3(x, baseY + wave, zOff + 34 * sin(PI * f));
         }
 
-        /** 第二号角：苍穹倒悬血潮波幕 */
-        void bloodTideSky(double t) {
-            double surge = DualityHud.tidePulse() ? 1.0 : 0.45;
-            for (int i = 0; i < 64; i++) {
-                double a = i * TAU / 64, b = (i + 1) * TAU / 64;
-                double r = 56;
-                double waveA = 18 + 6 * sin(a * 6 - t * .08);
-                double waveB = 18 + 6 * sin(b * 6 - t * .08);
-                Vec3 p0 = radial(Y.scale(waveA), X, Z, r, a);
-                Vec3 q0 = radial(Y.scale(waveB), X, Z, r, b);
-                quad(p0, q0, q0.add(0, 14, 0), p0.add(0, 14, 0), RED, 0x3b0410, .42 * surge, 0);
+        void bloodTideSky(double time, boolean light) {
+            double surge = DualityHud.tidePulse() ? 1 : .52;
+            Vec3 last = null, lastCurl = null;
+            for (int step = 0; step <= 64; step++) {
+                double angle = step * TAU / 64;
+                double wave = 18 + 6 * sin(angle * 6 - time * .08);
+                Vec3 foot = radial(Y.scale(wave), X, Z, 56, angle);
+                Vec3 curl = radial(Y.scale(wave + 6), X, Z, 51 + 3 * sin(angle * 8 + time * .04), angle);
+                if (last != null) {
+                    if (light) {
+                        quad(last, foot, curl, lastCurl, 0xFF5360, RED, .45 * surge, .19 * surge);
+                        quad(lastCurl, curl, foot.add(0, 24, 0), last.add(0, 24, 0), RED, 0x690C30, .19 * surge, 0);
+                        quad(last, foot, foot.add(0, -5, 0), last.add(0, -5, 0), RED, 0x830529, .28 * surge, 0);
+                    } else {
+                        quad(last, foot, curl, lastCurl, 0x18041A, 0x5D102A, .56 * surge, .32 * surge);
+                        quad(lastCurl, curl, foot.add(0, 19, 0), last.add(0, 19, 0), 0x430E24, 0x170916, .32 * surge, 0);
+                    }
+                }
+                last = foot;
+                lastCurl = curl;
             }
         }
 
-        /** 第三号角：天际横跨 48 格的巨型苦艾彗星 */
-        void wormwoodComet(double t) {
-            double phase = (t * .0038) % 1.0;
+        void wormwoodComet(double time, boolean light) {
+            double phase = time * .0038 % 1;
+            double fade = min(1, min(phase, 1 - phase) * 12);
             Vec3 head = new Vec3(-72 + 144 * phase, 56 - 20 * phase, -38 + 26 * sin(phase * PI));
-            Vec3 tailDir = new Vec3(-1.0, .28, -.16).normalize();
-            Vec3 perp = tailDir.cross(Y).normalize();
-            // 核心翡翠慧头
-            disc(head, perp, Y, 3.2, 0xe8ffd8, .96);
-            arc(head, perp, Y, 4.4, 0, TAU, 1.4, WORMWOOD, .65);
-            // 48 格渐变双彗尾
-            Vec3 prev = head;
-            for (int i = 1; i <= 24; i++) {
-                double f = i / 24.0;
-                Vec3 cur = head.add(tailDir.scale(f * 48)).add(0, 2.2 * sin(f * 10 - t * .15), 0);
-                double w = (1.0 - f) * 3.4 + 0.25;
-                quad(prev.add(perp.scale(-w)), prev.add(perp.scale(w)),
-                        cur.add(perp.scale(w * .85)), cur.add(perp.scale(-w * .85)),
-                        WORMWOOD, GOLD, (1 - f) * .68, (1 - f) * .20);
-                line(prev, cur, (1 - f) * 1.1, 0xdcffc8, (1 - f) * .85);
-                prev = cur;
+            Vec3 axis = new Vec3(-1, .28, -.16).normalize();
+            Vec3 side = axis.cross(head).normalize();
+            crystal(head, 3.45, 4.2, time * .032, WORMWOOD, fade, light);
+            if (!light) return;
+            arc(head, side, head.normalize().cross(side), 4.4, 0, TAU, 1.65, WORMWOOD, .65 * fade);
+            Vec3 last = head, wing = side.scale(4.2);
+            for (int step = 1; step <= 24; step++) {
+                double fraction = step / 24.0;
+                Vec3 point = head.add(axis.scale(fraction * 48)).add(0, 2.2 * sin(fraction * 10 - time * .08) * fraction, 0);
+                Vec3 width = side.scale((1 - fraction) * 4.2);
+                float opacity = (float) (fade * intensity * (1 - fraction));
+                mesh.ribbon(last, point, wing, width, WORMWOOD, GOLD, opacity * .78f);
+                mesh.ribbon(last, point, wing.scale(.44), width.scale(.44), 0xDCFFC8, WORMWOOD, opacity);
+                last = point;
+                wing = width;
             }
         }
 
-        /** 第四号角：日月三分晦暗——双星边缘暗紫空间崩裂纹 */
-        void eclipseFracture(Vec3 moon, Vec3 sun, Vec3 u, Vec3 v, double t) {
-            for (int i = 0; i < 9; i++) {
-                double a = i * TAU / 9 + t * .004;
-                Vec3 start = radial(sun, u, v, 8.5, a);
-                Vec3 mid = radial(sun, u, v, 17.5, a + 0.14 * sin(t * .09 + i));
-                Vec3 end = radial(sun, u, v, 24.5, a - 0.08 * cos(t * .08 + i));
-                line(start, mid, .42, ECLIPSE_PURPLE, .85);
-                line(mid, end, .22, RED, .65);
+        void eclipseFracture(Vec3 moon, Vec3 sun, Vec3 axis, Vec3 vertical, double time, boolean light) {
+            for (int index = 0; index < 9; index++) {
+                double angle = index * TAU / 9 + time * .004;
+                Vec3 center = index % 2 == 0 ? sun : moon;
+                Vec3 start = radial(center, axis, vertical, 8.5, angle);
+                Vec3 mid = radial(center, axis, vertical, 17.5, angle + .14 * sin(time * .09 + index));
+                Vec3 end = radial(center, axis, vertical, 26, angle - .08 * cos(time * .08 + index));
+                Vec3 span = radial(Vec3.ZERO, axis, vertical, 1.18, angle + PI / 2);
+                for (int sign = -1; sign <= 1; sign += 2) {
+                    Vec3 edge = mid.add(span.scale(sign));
+                    if (light) {
+                        glow(start, edge, .73, ECLIPSE_PURPLE, .74);
+                        glow(edge, end, .88, sign > 0 ? RED : BLUE, .72);
+                    } else quad(start, mid, end, edge, 0x03010B, 0x271030, .95, .94);
+                }
             }
         }
 
@@ -576,14 +601,14 @@ public final class Act2WorldEasterEgg {
             for (int i = 0; i < 7; i++) {
                 double angle = turn + i * TAU / 7;
                 Vec3 p = radial(moon, u, v, 27, angle);
-                line(p, radial(moon, u, v, 27, angle + 3 * TAU / 7), .24,
+                glow(p, radial(moon, u, v, 27, angle + 3 * TAU / 7), .98,
                         i % 2 == 0 ? GOLD : RED, alpha * .58);
-                line(p, radial(moon, u, v, 29.5, angle), .28, PEARL, alpha * .88);
+                glow(p, radial(moon, u, v, 29.5, angle), .86, PEARL, alpha * .88);
             }
             // 钻石戒爆裂十字巨耀
             Vec3 diamond = radial(sun, u, v, 14.5, .96);
-            line(diamond.add(v.scale(-7.5)), diamond.add(v.scale(7.5)), .65, PEARL, alpha);
-            line(diamond.add(u.scale(-5.8)), diamond.add(u.scale(5.8)), .48, GOLD, alpha);
+            glow(diamond.add(v.scale(-7.5)), diamond.add(v.scale(7.5)), .65, PEARL, alpha);
+            glow(diamond.add(u.scale(-5.8)), diamond.add(u.scale(5.8)), .48, GOLD, alpha);
             arc(diamond, u, v, 2.6, 0, TAU, .42, GOLD, alpha * .90);
             // 垂落天际的 14 道淡金/绯红极光星柱幕
             for (int i = 0; i < 14; i++) {
@@ -599,8 +624,8 @@ public final class Act2WorldEasterEgg {
                 double angle = .25 + i * TAU / 9;
                 Vec3 rim = radial(moon, u, v, 17.5, angle);
                 Vec3 breakPoint = radial(moon, u, v, 20.6, angle + .11);
-                line(rim, breakPoint, .26, ECLIPSE_PURPLE, alpha);
-                line(breakPoint, radial(moon, u, v, 22.8, angle + .04), .16, RED, alpha * .85);
+                glow(rim, breakPoint, .86, ECLIPSE_PURPLE, alpha);
+                glow(breakPoint, radial(moon, u, v, 22.8, angle + .04), .64, RED, alpha * .85);
             }
         }
 
@@ -614,8 +639,8 @@ public final class Act2WorldEasterEgg {
                 double glint = pow(sin(PI * life), .8) * .88;
                 Vec3 tip = p.add(2.3, 3.6, .8);
                 int c = horn == 1 ? EMBER : horn == 3 ? WORMWOOD : (i % 2 == 0 ? GOLD : RED);
-                line(p, tip, .14, c, glint);
-                line(p, p.lerp(tip, .42), .09, i % 2 == 0 ? PEARL : BLUE, glint);
+                glow(p, tip, horn == 1 ? .88 : .48, c, glint);
+                glow(p, p.lerp(tip, .42), .28, i % 2 == 0 ? PEARL : BLUE, glint);
             }
         }
 
@@ -628,32 +653,38 @@ public final class Act2WorldEasterEgg {
             Vec3 p = base;
             for (int i = 1; i <= 10; i++) {
                 Vec3 q = base.add(2.6 * sin(i * 7.2 + strike.start), i * 5.2, 1.8 * cos(i * 5.4 + strike.start));
-                line(p, q, 1.85, strike.color, flash * .65);
-                line(p, q, .42, strike.color == BLUE ? PEARL : BLUE, flash * .92);
+                glow(p, q, 1.85, strike.color, flash * .65);
+                glow(p, q, .42, strike.color == BLUE ? PEARL : BLUE, flash * .92);
                 if (i == 4 || i == 7) {
                     Vec3 fork = q.add(4.2 * cos(i * 3.1), -3.8, 3.6 * sin(i * 2.7));
-                    line(q, fork, .75, strike.color, flash * .55);
+                    glow(q, fork, .75, strike.color, flash * .55);
                 }
                 p = q;
             }
         }
 
-        void trail(Trail trail, Vec3 camera, double t, int duration) {
+        void trail(Trail trail, Vec3 camera, double time, int duration, boolean light) {
             if (trail == null) return;
-            double f = (t - trail.start) / duration;
-            if (f < 0 || f >= 1) return;
-            Vec3 p = trail.origin.subtract(camera).add(trail.direction.scale((f - .5) * duration * .75));
-            for (int i = 0; i < 16; i++) {
-                Vec3 q = p.add(trail.direction.scale(.68))
-                        .add(0, trail.electric ? .18 * sin(i * 3.6) : .05 * cos(i * .55), 0);
-                double alpha = sin(PI * f) * i / 16;
-                line(p, q, .32, trail.color, alpha * .52);
-                line(p, q, .08, PEARL, alpha);
-                if (trail.glint && i % 2 == 0) {
-                    Vec3 spark = p.add(.25 * cos(i * 9.0), .28 * sin(i * 7.0), .20 * sin(i * 3.0));
-                    line(spark, spark.add(.08, .18, 0), .055, trail.color, alpha);
-                }
-                p = q;
+            double phase = (time - trail.start) / duration;
+            if (phase < 0 || phase >= 1) return;
+            boolean meteor = duration > 18;
+            double size = meteor ? .82 : .23;
+            double alpha = sin(PI * phase) * (meteor ? 1 - indoorFade : .72);
+            Vec3 head = trail.origin.subtract(camera).add(trail.direction.scale((phase - .5) * duration * .75 + 10));
+            if (meteor) crystal(head, size, size * 1.24, time * .12, trail.color, alpha, light);
+            if (!light) return;
+            Vec3 side = head.cross(trail.direction).normalize();
+            Vec3 last = head, wing = side.scale(size * 1.58);
+            for (int step = 1; step <= 10; step++) {
+                double fraction = step / 10.0;
+                Vec3 point = head.subtract(trail.direction.scale(fraction * 11))
+                        .add(0, trail.electric ? .32 * sin(fraction * 8 + time * .24) * fraction : 0, 0);
+                Vec3 width = side.scale(size * 1.58 * (1 - fraction));
+                float glow = (float) (alpha * intensity * (1 - fraction));
+                mesh.ribbon(last, point, wing, width, trail.color, RED, glow);
+                if (trail.glint) mesh.ribbon(last, point, wing.scale(.42), width.scale(.42), PEARL, trail.color, glow * .84f);
+                last = point;
+                wing = width;
             }
         }
 
@@ -668,9 +699,11 @@ public final class Act2WorldEasterEgg {
             Vec3 side = base.cross(Y);
             if (side.lengthSqr() < 1e-4) side = X;
             side = side.normalize();
-            quad(base.subtract(side.scale(1.6)), base.add(side.scale(1.6)),
-                    top.add(side.scale(0.18)), top.subtract(side.scale(0.18)),
-                    0x0c0713, 0x1a0b1d, alpha, alpha * 0.72);
+            Vec3 ridge = base.subtract(base.normalize().scale(.95));
+            for (int sign = -1; sign <= 1; sign += 2) {
+                quad(base.add(side.scale(sign * 1.6)), ridge, top, top.add(side.scale(sign * .18)),
+                        sign < 0 ? 0x0C0713 : 0x32213C, 0x1A0B1D, alpha, alpha * .82);
+            }
         }
 
         /** 窗外巨型圣殿尖碑的符文燃边与顶端圣星 */
@@ -685,14 +718,14 @@ public final class Act2WorldEasterEgg {
             if (side.lengthSqr() < 1e-4) side = X;
             side = side.normalize();
             int c = ob.crimson ? RED : GOLD;
-            line(base.subtract(side.scale(1.6)), top.subtract(side.scale(0.18)), .16, c, alpha);
-            line(base.add(side.scale(1.6)), top.add(side.scale(0.18)), .16, c, alpha);
+            glow(base.subtract(side.scale(1.6)), top.subtract(side.scale(0.18)), .76, c, alpha);
+            glow(base.add(side.scale(1.6)), top.add(side.scale(0.18)), .76, c, alpha);
             // 尖碑中段悬浮光环
             Vec3 mid = base.lerp(top, 0.62);
             arc(mid, side, base.lengthSqr() < 1e-8 ? Y : base.cross(side).normalize(), 2.2, t * .04, TAU, .16, ob.crimson ? BLUE : PEARL, alpha * .8);
             // 尖顶闪耀十字星
-            line(top.add(0, -1.6, 0), top.add(0, 2.2, 0), .24, PEARL, alpha);
-            line(top.subtract(side.scale(1.4)), top.add(side.scale(1.4)), .18, c, alpha);
+            glow(top.add(0, -1.6, 0), top.add(0, 2.2, 0), .24, PEARL, alpha);
+            glow(top.subtract(side.scale(1.4)), top.add(side.scale(1.4)), .18, c, alpha);
         }
 
         /** 扩大的大厅启示录地面玫瑰星阵（半径 4.8 格） */
@@ -703,7 +736,7 @@ public final class Act2WorldEasterEgg {
             arc(center, X, Z, 3.25, -turn, TAU, .055, PEARL, .58);
             for (int i = 0; i < 12; i++) {
                 double a = turn + i * TAU / 12;
-                line(radial(center, X, Z, 4.42, a), radial(center, X, Z, 4.85, a), .05, GOLD, .82);
+                glow(radial(center, X, Z, 4.42, a), radial(center, X, Z, 4.85, a), .05, GOLD, .82);
             }
             for (int i = 0; i < 8; i++) {
                 double angle = turn + i * TAU / 8;
@@ -711,17 +744,17 @@ public final class Act2WorldEasterEgg {
                 Vec3 left = radial(center, X, Z, 2.55, angle - .28);
                 Vec3 right = radial(center, X, Z, 2.55, angle + .28);
                 int color = i % 2 == 0 ? GOLD : RED;
-                line(center, left, .048, color, .84);
-                line(left, tip, .048, color, .84);
-                line(tip, right, .048, color, .84);
-                line(right, center, .048, color, .84);
+                glow(center, left, .16, color, .72);
+                glow(left, tip, .16, color, .72);
+                glow(tip, right, .16, color, .72);
+                glow(right, center, .16, color, .72);
                 if (i % 2 == 0) {
                     int seal = ApocalypseClient.SEAL_COLORS[i / 2];
                     arc(tip, X, Z, .42, angle, TAU, .055, seal, .95);
                     Vec3 point = radial(tip, X, Z, .34, angle);
                     for (int j = 1; j <= 4; j++) {
                         Vec3 next = radial(tip, X, Z, .34, angle + j * TAU / 4);
-                        line(point, next, .055, seal, .94);
+                        glow(point, next, .055, seal, .94);
                         point = next;
                     }
                 }
@@ -742,69 +775,64 @@ public final class Act2WorldEasterEgg {
                 int color = i % 3 == 0 ? GOLD : i % 3 == 1 ? RED : BLUE;
                 for (int j = 0; j < 14; j++) {
                     double f = j / 14.0;
-                    line(base.add(0, j * 2.4, 0), base.add(0, (j + 1) * 2.4, 0),
+                    glow(base.add(0, j * 2.4, 0), base.add(0, (j + 1) * 2.4, 0),
                             .46 * (1 - f) + .08, color, (1 - f) * .54);
                 }
                 Vec3 star = base.add(0, 18 + sin(t * .038 + i) * .8, 0);
                 arc(star, X, Z, 1.35, t * .02 + i, TAU, .09, color, .72);
-                line(star.add(0, -1.1, 0), star.add(0, 1.1, 0), .18, PEARL, .92);
-                line(star.add(X.scale(-.85)), star.add(X.scale(.85)), .14, color, .86);
+                glow(star.add(0, -1.1, 0), star.add(0, 1.1, 0), .18, PEARL, .92);
+                glow(star.add(X.scale(-.85)), star.add(X.scale(.85)), .14, color, .86);
             }
         }
 
-        /** 大厅三轴立体浑天仪（Armillary Sphere）+ 动态演化中心棱晶 + 四骑士八面体圣石 */
-        void armillaryAltar(Vec3 o, double t) {
-            double boost = cooldown > 820 ? 2.6 : 1.0;
-            double turn = t * .009 * boost;
-            double s = instrumentScale;
-            // 三轴正交大浑天环
-            Vec3 ax1 = new Vec3(cos(turn), 0, sin(turn));
-            Vec3 ax2 = new Vec3(-sin(turn), 0, cos(turn));
-            Vec3 tiltA = ax2.scale(.56).add(Y.scale(.83 * s)).normalize();
-            Vec3 tiltB = ax1.scale(.62).add(Y.scale(-.78 * s)).normalize();
-            arc(o, X, Z, 2.25, turn, TAU, .058, GOLD, .92);
-            arc(o, X, Z, 2.25, turn, TAU, .22, GOLD, .14);
-            arc(o, ax1, tiltA, 1.98, -turn * 1.2, TAU, .048, RED, .88);
-            arc(o, ax2, tiltB, 1.72, turn * 1.5, TAU, .042, BLUE, .88);
-            // 外环 48 刻度与垂落光帘
-            for (int i = 0; i < 48; i++) {
-                double a = turn + i * PI / 24;
-                Vec3 p = radial(o, X, Z, 2.25, a);
-                line(p, radial(o, X, Z, i % 4 == 0 ? 1.96 : 2.12, a), .038, GOLD, .84);
-                Vec3 foot = radial(o, X, Z, 1.56, a);
-                line(foot, foot.add(0, (-1.45 - .28 * sin(i + t * .045)) * s, 0), .19, GOLD, .045);
-                if (i % 12 != 0) continue;
-                int color = ApocalypseClient.SEAL_COLORS[i / 12];
-                Vec3 axis = new Vec3(-sin(a), 0, cos(a));
-                // 四骑士绕轨八面体圣石 + 向中心投射星光束
-                for (int j = 0; j < 4; j++) {
-                    Vec3 corner = radial(p, X, Z, .22, j * PI / 2 + turn * 2);
-                    line(corner, p.add(0, .66 * s, 0), .048, color, .96);
-                    line(corner, p.add(0, -.66 * s, 0), .048, color, .96);
+        void orbit(Vec3 center, Vec3 axis, Vec3 vertical, double radius, int tint, double alpha, boolean light) {
+            Vec3 last = axis;
+            Vec3 normal = axis.cross(vertical).normalize().scale(.046 * instrumentScale);
+            for (int step = 1; step <= 48; step++) {
+                Vec3 next = radial(Vec3.ZERO, axis, vertical, 1, step * TAU / 48);
+                Vec3 start = center.add(last.scale(radius)), end = center.add(next.scale(radius));
+                if (light) {
+                    mesh.ribbon(start, end, last.scale(.19), next.scale(.19), GOLD, tint, (float) (.65 * alpha * intensity));
+                    quad(start, end, end.add(normal.scale(3)), start.add(normal.scale(3)), PEARL, tint, .45 * alpha, 0);
+                } else {
+                    Vec3 inside = center.add(last.scale(radius - .14)), innerEnd = center.add(next.scale(radius - .14));
+                    quad(start, end, innerEnd, inside, 0x694329, 0x0D0917, alpha, alpha);
+                    quad(inside, innerEnd, innerEnd.subtract(normal), inside.subtract(normal), 0x2D2131, 0x080411, alpha, alpha);
                 }
-                arc(p, axis, Y.scale(s), .56, 0, TAU, .030, color, .72);
-                line(p, o, .022, color, .48);
+                last = next;
             }
-            // 中心悬浮旋转双核日蚀棱晶
-            Vec3 core = o.add(0, .24 * s * sin(t * .048), 0);
-            for (int j = 0; j < 6; j++) {
-                double a = turn * 2.2 + j * TAU / 6;
-                Vec3 v1 = radial(core, X, Z, .42, a);
-                Vec3 v2 = radial(core, X, Z, .42, a + TAU / 6);
-                int col = j % 2 == 0 ? GOLD : RED;
-                line(v1, core.add(0, .78 * s, 0), .046, col, .95);
-                line(v1, core.add(0, -.78 * s, 0), .046, col, .95);
-                line(v1, v2, .040, PEARL, .88);
+        }
+
+        void armillaryAltar(Vec3 center, double time, boolean light) {
+            double alpha = clamp((center.length() - .92) / 1.6, 0, 1);
+            if (alpha <= 0) return;
+            double turn = time * .009;
+            double scale = instrumentScale;
+            Vec3 axis = new Vec3(cos(turn), 0, sin(turn));
+            Vec3 side = new Vec3(-sin(turn), 0, cos(turn));
+            orbit(center, axis, side.scale(.98).add(Y.scale(.19 * scale)), 2.25, GOLD, alpha, light);
+            orbit(center, axis, side.scale(.56).add(Y.scale(.81 * scale)), 1.98, RED, alpha, light);
+            orbit(center, side, axis.scale(.62).add(Y.scale(-.78 * scale)), 1.72, BLUE, alpha, light);
+            for (int index = 0; index < SEALS.length; index++) {
+                double angle = turn + index * TAU / SEALS.length;
+                Vec3 stone = radial(center, axis, side, 2.27, angle).add(0, scale * (.42 * sin(angle)
+                        + .13 * cos(index * 2 + time * .043)), 0);
+                boolean opened = (sealMask & (1 << index)) != 0;
+                int tint = ApocalypseClient.SEAL_COLORS[index];
+                double strength = light ? opened ? .85 + .15 * sin(time * .062 + index) : .045 : .94;
+                crystal(stone, .27, .56 * scale, angle + time * .035, tint, strength * alpha, light);
+                if (light && opened) arc(stone, X, Z, .39, 0, TAU, .12, tint, .66 * alpha);
             }
-            arc(core, ax1, Y.scale(s), 1.38, 0, TAU, .052, PEARL, .82);
-            // 触发耳语时的共振星屑瀑布
-            if (cooldown > 820) {
-                for (int i = 0; i < 48; i++) {
-                    double f = (900 - cooldown + t - ticks - i * .45) / 56;
-                    if (f <= 0 || f >= 1) continue;
-                    Vec3 p = radial(o, X, Z, 1.1 + i % 8 * .44, i * 2.4 + f * .8).add(0, -1.65 * f, 0);
-                    line(p, p.add(.03, .16, 0), .055, i % 3 == 0 ? RED : i % 3 == 1 ? GOLD : BLUE, sin(PI * f));
-                }
+            double breath = .5 + .5 * sin(time * .048);
+            Vec3 core = center.add(0, (.24 * breath - .12) * scale, 0);
+            crystal(core, .58 + breath * .065, .95 * scale, turn * 2, GOLD, alpha * (light ? .46 : .93), light);
+            crystal(core, .32, .64 * scale, -turn * 3, PEARL, alpha * (light ? .63 + breath * .3 : .8), light);
+            if (!light || cooldown <= 820) return;
+            for (int index = 0; index < 36; index++) {
+                double phase = (900 - cooldown + time - ticks - index * .58) / 56;
+                if (phase <= 0 || phase >= 1) continue;
+                Vec3 point = radial(center, X, Z, 1.1 + index % 8 * .44, index * 2.4 + phase * .8).add(0, -1.65 * phase, 0);
+                glow(point, point.add(.09, .28, 0), .12, ApocalypseClient.SEAL_COLORS[index % 6], alpha * sin(PI * phase));
             }
         }
     }

@@ -105,6 +105,7 @@ public final class SeventhSealVoteHud {
 
     static boolean battle() { return phase == Phase.BATTLE; }
     private static Vec3 eye;
+    private static boolean fromReveal;
     private static float yaw, pitch, eyeHeight, stampTime, hitTime, hitPower;
     private static final List<SimpleSoundInstance> sounds = new ArrayList<>();
 
@@ -142,19 +143,27 @@ public final class SeventhSealVoteHud {
         if (!controlsLens()) return;
         float t = age();
         if (dawn() && eye != null) {
-            float first = smooth(t / 1.45f), gather = smooth((t - 1.45f) / 2.05f);
+            float gather = smooth(t / 3.5f);
             float burst = smooth((t - 3.5f) / 4.7f), rise = smooth((t - 8.2f) / 5.8f);
-            float radius = 3.6f*first + 3.9f*gather + 5*burst;
-            float height = (3.8f-eyeHeight)*first + 10.2f*gather + 7.5f*burst + 5*rise;
-            float facing = yaw + 14*first + 48*gather + 34*burst + 18*rise;
-            float a = facing*Mth.DEG_TO_RAD;
-            camera.setPosition(eye.add(radius*Mth.sin(a), height, -radius*Mth.cos(a)));
-            camera.setRotation(facing, Mth.lerp(first, pitch, -42f) + 26*gather + 38*burst - 32*rise);
+            float orbit = smooth(t / (Phase.DAWN_TICKS / 20f));
+            float radius = 8.2f * gather + 7.8f * burst - 3.4f * rise;
+            float height = (13.6f - eyeHeight) * gather + 6.4f * burst + 6.5f * rise;
+            float facing = yaw + 84 * orbit + 18 * gather + 12 * burst;
+            float angle = facing * Mth.DEG_TO_RAD;
+            camera.setPosition(eye.add(radius * Mth.sin(angle), height, -radius * Mth.cos(angle)));
+            camera.setRotation(facing, Mth.lerp(gather, pitch, -46f) + 37 * burst + 31 * rise);
         } else {
-            if (ashes()) {
-                float drift = smooth(t/1.8f) * (1-smooth((t-5.6f)/max(.1f,phaseSeconds-5.6f)));
-                camera.setRotation(camera.getYRot()+drift*6*Mth.sin(t*.84f),
-                        Mth.lerp(drift,camera.getXRot(),-22f+9f*smooth((t-1.8f)/3.8f)));
+            if (revealing()) {
+                float progress = smooth(t / (Phase.REVEAL_TICKS / 20f));
+                camera.setRotation(camera.getYRot() + 7 * Mth.sin(progress * Mth.PI),
+                        Mth.lerp(progress, camera.getXRot(), -63f));
+            } else if (ashes()) {
+                float progress = smooth(t / phaseSeconds);
+                float release = smooth((t - 5.6f) / max(.1f, phaseSeconds - 5.6f));
+                float lift = fromReveal ? 1 : smooth(t / 1.8f);
+                float drift = lift * (1 - release);
+                camera.setRotation(camera.getYRot() + 12 * drift * Mth.sin(progress * Mth.TWO_PI),
+                        Mth.lerp(drift, camera.getXRot(), -63f - 9 * Mth.sin(progress * Mth.PI) + 38 * progress));
             }
             if (pulse(t)<=0 || SREClientConfig.instance().disableScreenShake) return;
             float dt = t-hitTime;
@@ -290,6 +299,7 @@ public final class SeventhSealVoteHud {
             }
         }
         boolean continuing = silentVote() && next == Phase.REVEAL;
+        fromReveal = revealing() && ownsView();
         phase = next;
         balance = left = right = 0;
         eye = null;
@@ -328,7 +338,7 @@ public final class SeventhSealVoteHud {
                 eye = local.getEyePosition();
                 eyeHeight = (float)(eye.y - local.getY());
                 yaw = local.getYRot();
-                pitch = local.getXRot();
+                pitch = fromReveal ? -63f : local.getXRot();
                 ApocalypseWorldRenderer.add(level, ApocalypseWorldRenderer.Kind.DAWN_DOMINION,
                         local.position().add(0,22,0),Phase.DAWN_TICKS,4,0,-1,null);
             }
@@ -337,7 +347,7 @@ public final class SeventhSealVoteHud {
         }
         if (phase == Phase.ASHES) {
             if (local != null) ApocalypseWorldRenderer.add(level, ApocalypseWorldRenderer.Kind.ASHES_ECLIPSE,
-                    local.position().add(0,26,0),165,5,0,-1,null);
+                    local.position().add(0,26,0),Math.max(165, ticks + 5),5,0,-1,null);
             impact(3.55f);
             sound(SoundEvents.CHAIN_BREAK, .75f, .78f);
             sound(SoundEvents.GLASS_BREAK, .5f, .8f);
