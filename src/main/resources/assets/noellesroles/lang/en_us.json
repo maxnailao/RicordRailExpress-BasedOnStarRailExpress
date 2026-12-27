@@ -5987,5 +5987,11 @@
   "message.noellesroles.apocalypse.act2_whisper.0": "The sky splits into gold and blood. A lantern and a moon stir in the dark.",
   "message.noellesroles.apocalypse.act2_whisper.1": "If a gold feather touches your shoulder, keep still. Someone is following the lantern home.",
   "message.noellesroles.apocalypse.act2_whisper.2": "The Blood Moon pins your shadow to the glass, waiting for the gavel.",
-  "message.noellesroles.apocalypse.act2_whisper.3": "Listen. The hooves have fallen silent. The seventh chime still turns inside the astrolabe."
+  "message.noellesroles.apocalypse.act2_whisper.3": "Listen. The hooves have fallen silent. The seventh chime still turns inside the astrolabe.",
+  "hud.noellesroles.handcuffs.convict_hint": "Cannot break free",
+  "hud.noellesroles.handcuffs.struggle_hint": "Hold [Shift] to struggle free",
+  "hud.noellesroles.handcuffs.struggling": "Struggling against the chains... %s%%",
+  "hud.noellesroles.handcuffs.broke_free": "SNAP! You broke free from the handcuffs",
+  "hud.noellesroles.handcuffs.unlocked": "Handcuffs unlocked",
+  "hud.noellesroles.handcuffs.cuffed": "You are handcuffed"
 }

@@ -158,6 +158,8 @@
     "client.roles.jojo.OraFistPlayerModelMixin",
     "client.HandCuffsKeyBindingMixin",
     "client.HandCuffsPoseMixin",
+    "client.HandCuffsFirstPersonMixin",
+    "client.HandCuffsCameraMixin",
     "client.MunaiyiPoseMixin",
     "client.InstinctMixin",
     "client.LamBugFix",

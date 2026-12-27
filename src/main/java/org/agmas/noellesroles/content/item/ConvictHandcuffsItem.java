@@ -43,6 +43,9 @@ public class ConvictHandcuffsItem extends HandCuffsItem {
         }
         // putOffHandCuff 仅从额外槽移除并返回该 ItemStack；此处不回收 → 手铐消失
         HandCuffsItem.putOffHandCuff(player);
+        if (!player.level().isClientSide) {
+            HandCuffsItem.playUnlockSound(player.level(), player);
+        }
         return true;
     }
 

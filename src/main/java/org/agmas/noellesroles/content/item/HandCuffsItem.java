@@ -7,6 +7,8 @@ import net.minecraft.core.component.DataComponents;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.ResourceLocation;
+import net.minecraft.sounds.SoundEvents;
+import net.minecraft.sounds.SoundSource;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.InteractionResult;
 import net.minecraft.world.InteractionResultHolder;
@@ -40,6 +42,43 @@ public class HandCuffsItem extends Item {
 
     public static void putOnHandCuff(Player player, ItemStack stack) {
         ExtraSlotComponent.setSlot(player, SLOT_HANDCUFFS, stack);
+        if (!player.level().isClientSide) {
+            playLockSound(player.level(), player);
+        }
+    }
+
+    /** 服务端广播上铐瞬间的金属棘轮锁紧咔哒声 */
+    public static void playLockSound(Level level, Player target) {
+        level.playSound(null, target.getX(), target.getY() + 1.0, target.getZ(),
+                SoundEvents.IRON_TRAPDOOR_CLOSE, SoundSource.PLAYERS, 0.72F, 1.58F);
+        level.playSound(null, target.getX(), target.getY() + 1.0, target.getZ(),
+                SoundEvents.CHAIN_PLACE, SoundSource.PLAYERS, 0.85F, 1.32F);
+        level.playSound(null, target.getX(), target.getY() + 1.0, target.getZ(),
+                SoundEvents.TRIPWIRE_CLICK_ON, SoundSource.PLAYERS, 0.55F, 1.75F);
+    }
+
+    /** 服务端广播潜行挣扎时的铁链绷紧与棘轮咔哒声 */
+    public static void playStruggleSound(Level level, Player target, float progress) {
+        level.playSound(null, target.getX(), target.getY() + 1.0, target.getZ(),
+                SoundEvents.CHAIN_HIT, SoundSource.PLAYERS, 0.62F, 1.12F + progress * 0.35F);
+        level.playSound(null, target.getX(), target.getY() + 1.0, target.getZ(),
+                SoundEvents.TRIPWIRE_CLICK_ON, SoundSource.PLAYERS, 0.32F, 1.45F + progress * 0.25F);
+    }
+
+    /** 服务端广播暴力挣脱手铐瞬间的断裂与弹开声 */
+    public static void playBreakFreeSound(Level level, Player target) {
+        level.playSound(null, target.getX(), target.getY() + 1.0, target.getZ(),
+                SoundEvents.CHAIN_BREAK, SoundSource.PLAYERS, 0.90F, 1.15F);
+        level.playSound(null, target.getX(), target.getY() + 1.0, target.getZ(),
+                SoundEvents.IRON_TRAPDOOR_OPEN, SoundSource.PLAYERS, 0.75F, 1.50F);
+    }
+
+    /** 服务端广播钥匙解开手铐的清脆开锁声 */
+    public static void playUnlockSound(Level level, Player target) {
+        level.playSound(null, target.getX(), target.getY() + 1.0, target.getZ(),
+                SoundEvents.IRON_TRAPDOOR_OPEN, SoundSource.PLAYERS, 0.75F, 1.55F);
+        level.playSound(null, target.getX(), target.getY() + 1.0, target.getZ(),
+                SoundEvents.CHAIN_STEP, SoundSource.PLAYERS, 0.70F, 1.28F);
     }
 
     public static ItemStack getHandCuffItemStack(Player player) {
@@ -81,6 +120,9 @@ public class HandCuffsItem extends Item {
         ItemStack stack = putOffHandCuff(target);
         if (!stack.isEmpty()) {
             retriever.getInventory().add(stack);
+            if (!target.level().isClientSide) {
+                playUnlockSound(target.level(), target);
+            }
         }
         return true;
     }
@@ -114,7 +156,14 @@ public class HandCuffsItem extends Item {
                     }
 
                     if (!level.isClientSide && player.isShiftKeyDown() && level.getGameTime() % 20 == 0) {
+                        int maxDamage = Math.max(1, itemStack.getMaxDamage());
+                        int nextDamage = itemStack.getDamageValue() + 1;
                         ExtraSlotComponent.hurtAndBreak(player, itemStack, 1, SLOT_HANDCUFFS);
+                        if (nextDamage >= maxDamage) {
+                            playBreakFreeSound(level, player);
+                        } else {
+                            playStruggleSound(level, player, nextDamage / (float) maxDamage);
+                        }
                     }
                 }
             }

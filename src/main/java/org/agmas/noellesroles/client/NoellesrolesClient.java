@@ -693,6 +693,8 @@ public class NoellesrolesClient implements ClientModInitializer {
         });
         CommonClientHudRenderer.registerRenderersEvent();
         org.agmas.noellesroles.client.hud.VirtualHealthHud.register();
+        org.agmas.noellesroles.client.handcuffs.HandcuffsClientState.register();
+        org.agmas.noellesroles.client.handcuffs.HandcuffsHudRenderer.register();
         WorldRenderEvents.AFTER_TRANSLUCENT.register((renderContext) -> {
             TaskBlockOverlayRenderer.render(renderContext);
             TwoDimensionalTaskArrowRenderer.render(renderContext);

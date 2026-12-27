@@ -6453,5 +6453,11 @@
   "message.noellesroles.apocalypse.act2_whisper.0": "星穹已分金血两极——魂灯与血月正于暗处苏醒。",
   "message.noellesroles.apocalypse.act2_whisper.1": "若有金羽落在肩头，别回头。那是有人循灯归来。",
   "message.noellesroles.apocalypse.act2_whisper.2": "血月把你的影子钉在车窗上，等一声迟来的落槌。",
-  "message.noellesroles.apocalypse.act2_whisper.3": "听，四骑士的蹄声停了。第七道钟声还在星盘里。"
+  "message.noellesroles.apocalypse.act2_whisper.3": "听，四骑士的蹄声停了。第七道钟声还在星盘里。",
+  "hud.noellesroles.handcuffs.convict_hint": "无法挣脱",
+  "hud.noellesroles.handcuffs.struggle_hint": "长按 [Shift] 挣扎挣脱手铐",
+  "hud.noellesroles.handcuffs.struggling": "正在用力挣扎... %s%%",
+  "hud.noellesroles.handcuffs.broke_free": "咔哒！你挣脱了手铐",
+  "hud.noellesroles.handcuffs.unlocked": "手铐已解开",
+  "hud.noellesroles.handcuffs.cuffed": "你被铐住了"
 }

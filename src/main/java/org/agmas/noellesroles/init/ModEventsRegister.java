@@ -1549,6 +1549,9 @@ public class ModEventsRegister {
                     var fkit = HandCuffsItem.putOffHandCuff(target);
                     if (fkit == null)
                         return InteractionResult.FAIL;
+                    if (!level.isClientSide) {
+                        HandCuffsItem.playUnlockSound(level, target);
+                    }
                     RoleUtils.insertStackInFreeSlot(player, fkit.copy());
                     player.displayClientMessage(
                             Component.translatable("item.noellesroles.handcuffs.put_off", target.getName())

@@ -5633,5 +5633,11 @@
   "message.noellesroles.apocalypse.act2_whisper.0": "星穹已分金血兩極——魂燈與血月正於暗處甦醒。",
   "message.noellesroles.apocalypse.act2_whisper.1": "若有金羽落在肩頭，別回頭。那是有人循燈歸來。",
   "message.noellesroles.apocalypse.act2_whisper.2": "血月把你的影子釘在車窗上，等一聲遲來的落槌。",
-  "message.noellesroles.apocalypse.act2_whisper.3": "聽，四騎士的蹄聲停了。第七道鐘聲還在星盤裡。"
+  "message.noellesroles.apocalypse.act2_whisper.3": "聽，四騎士的蹄聲停了。第七道鐘聲還在星盤裡。",
+  "hud.noellesroles.handcuffs.convict_hint": "無法掙脫",
+  "hud.noellesroles.handcuffs.struggle_hint": "長按 [Shift] 掙扎掙脫手銬",
+  "hud.noellesroles.handcuffs.struggling": "正在用力掙扎... %s%%",
+  "hud.noellesroles.handcuffs.broke_free": "咔噠！你掙脫了手銬",
+  "hud.noellesroles.handcuffs.unlocked": "手銬已解開",
+  "hud.noellesroles.handcuffs.cuffed": "你被銬住了"
 }
