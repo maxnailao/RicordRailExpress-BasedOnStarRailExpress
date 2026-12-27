@@ -23,7 +23,9 @@ import org.agmas.noellesroles.api.time.TimeRewindSnapshot;
 public final class CharaRoleData extends SimpleRoleData {
     final Set<UUID> spared = new HashSet<>();
     int required, kills, level = 1;
-    // 以十分之一魂为单位，避免连续吸魂时错过整数门槛。
+    final Set<UUID> met = new HashSet<>();
+    int nextMemory;
+    // 以二十分之一魂为单位，精确表示 0.35 魂宿敌奖励和 0.4 魂吸收。
     int souls, threshold;
     boolean soulless, timeTearUsed, judgementActive, erased;
     int cutButtonCooldown;
@@ -43,10 +45,12 @@ public final class CharaRoleData extends SimpleRoleData {
     void scaleToRound() {
         int n = SREGameWorldComponent.KEY.get(player.level()).getPlayerCount();
         required = Math.clamp((n * 45 + 99) / 100, 3, 7);
-        threshold = n <= 9 ? 40 : n <= 15 ? 55 : 65;
+        threshold = n <= 9 ? 80 : n <= 15 ? 110 : 130;
     }
 
     @Override public void init() {
+        if (player instanceof ServerPlayer p)
+            soulless = CharaArchiveSavedData.get(p.serverLevel()).profile(p.getUUID()).getBoolean("soulless");
         equip();
         publish();
     }
@@ -83,8 +87,8 @@ public final class CharaRoleData extends SimpleRoleData {
     }
 
     void gain(ServerPlayer p, int amount) {
-        souls = Math.min(threshold + 10, souls + amount);
-        int next = souls >= threshold + 10 ? 20 : Math.min(19, 2 + souls * 17 / threshold);
+        souls = Math.min(threshold + 20, souls + amount);
+        int next = souls >= threshold + 20 ? 20 : Math.min(19, 2 + souls * 17 / threshold);
         if (next > level) CharaRole.sound(p, CharaSounds.LEVEL_UP);
         int previous = level;
         level = next;
@@ -107,6 +111,8 @@ public final class CharaRoleData extends SimpleRoleData {
             body = null;
             return;
         }
+        if (p.tickCount % 5 == 0 && CharaRole.active(p))
+            CharaArchiveSavedData.get(p.serverLevel()).encounter(p, this);
         if (star != null && (star.isRemoved() || star.level() != p.level())) clearStar();
         if (body != null) {
             if (!p.isShiftKeyDown() || !CharaRole.canAbsorb(p, body) || !p.hasLineOfSight(body)) body = null;
@@ -119,7 +125,7 @@ public final class CharaRoleData extends SimpleRoleData {
                         body.getZ(), 12, .25, .2, .25, .02);
                 CharaRole.sound(p, CharaSounds.SOUL_ABSORB);
                 body = null;
-                gain(p, 4);
+                gain(p, 8);
             } else {
                 p.displayClientMessage(Component.translatable("hud.noellesroles.chara.absorb", channel * 100 / 12)
                         .withStyle(ChatFormatting.RED), true);

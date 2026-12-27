@@ -20,6 +20,8 @@ import io.wifi.starrailexpress.client.gui.screen.ingame.LobbySubscreenRenderer;
 import io.wifi.starrailexpress.client.gui.endfield.menu.animation.PageTransition;
 import io.wifi.starrailexpress.client.gui.screen.ingame.MenuHubScreen;
 
+import org.agmas.noellesroles.game.roles.neutral.chara.client.CharaClientArchive;
+import net.minecraft.client.gui.screens.ConfirmScreen;
 import java.text.SimpleDateFormat;
 import java.util.ArrayList;
 import java.util.Date;
@@ -67,6 +69,7 @@ public class MailboxScreen extends Screen {
 
     // ── 数据 ────────────────────────────────────────────────────────────────
     private final MailboxComponent mailbox;
+    private final Mail ghost = new Mail(java.util.UUID.randomUUID(), "", "=)", "", List.of(), List.of(), 0, 0);
     private List<Mail> cachedMails = new ArrayList<>();
     private int selectedIdx = -1;
     private int page = 0;
@@ -150,7 +153,7 @@ public class MailboxScreen extends Screen {
     }
 
     private int computeMailFingerprint() {
-        int h = 1;
+        int h = CharaClientArchive.isSoulless() ? 2 : 1;
         for (Mail m : mailbox.getMails()) {
             h = 31 * h + m.id.hashCode();
             h = 31 * h + (m.read ? 1 : 0);
@@ -168,6 +171,10 @@ public class MailboxScreen extends Screen {
             if (a.read != b.read) return a.read ? 1 : -1;
             return Long.compare(b.sentAt, a.sentAt);
         });
+        if (CharaClientArchive.isSoulless()) {
+            ghost.read = true;
+            visible.addFirst(ghost);
+        }
         cachedMails = visible;
     }
 
@@ -253,6 +260,15 @@ public class MailboxScreen extends Screen {
 
         // ── 右侧底部：[Claim] [Delete] ─────────────────────────────────
         Mail sel = getSelectedMail();
+        if (sel == ghost) {
+            addRenderableWidget(ModernButton.builder(CharaClientArchive.text("burn"), btn ->
+                    minecraft.setScreen(new ConfirmScreen(confirmed -> {
+                        if (confirmed && CharaClientArchive.isSoulless()) CharaClientArchive.cleanse();
+                        minecraft.setScreen(this);
+                    }, CharaClientArchive.text("burn"), CharaClientArchive.text("confirm"))))
+                    .bounds(rx() + 6, btnY, Math.min(180, rw() - 12), btnH).accentColor(ACCENT_RED).build());
+            return;
+        }
         if (sel != null) {
             int rbx = rx() + 8;
 
@@ -299,7 +315,14 @@ public class MailboxScreen extends Screen {
         int fp = computeMailFingerprint();
         if (fp != lastMailFingerprint) {
             lastMailFingerprint = fp;
+            Mail previous = getSelectedMail();
             refreshMails();
+            if (previous != null) {
+                selectedIdx = -1;
+                for (int i = 0; i < cachedMails.size(); i++)
+                    if (previous.id.equals(cachedMails.get(i).id)) selectedIdx = i;
+            }
+            clearWidgets();
             clampSelectionAndPage();
             initButtons();
         }
@@ -485,12 +508,21 @@ public class MailboxScreen extends Screen {
         g.drawString(font, sender, x + 6, y + 15, withAlpha(TEXT_DIM, ease));
 
         // 时间
-        String dateStr = DATE_LONG.format(new Date(mail.sentAt));
+        String dateStr = mail == ghost ? "9999-99-99" : DATE_LONG.format(new Date(mail.sentAt));
         if (font.width(dateStr) > w - 18) dateStr = DATE_SHORT.format(new Date(mail.sentAt));
         g.drawString(font, dateStr, x + 6, y + 27, withAlpha(TEXT_DIM, ease));
 
         // 附件菱形信号灯（无缺字风险）
-        if (mail.hasRewards()) {
+        if (mail == ghost) {
+            int[] rows = {0b01100110, 0b11101111, 0b11110111, 0b11101111, 0b01110110, 0b00101000};
+            for (int i = 0; i < rows.length; i++) {
+                for (int j = 0; j < 8; j++) {
+                    if ((rows[i] & (1 << j)) == 0) continue;
+                    int px = x + w - 27 + 2 * j, py = y + 12 + i * 2;
+                    g.fill(px, py, px + 2, py + 2, withAlpha(0xFFD21027, ease));
+                }
+            }
+        } else if (mail.hasRewards()) {
             int bc = mail.claimed ? ACCENT_GREEN : ACCENT_GOLD;
             CinemaUiBridge.drawDiamond(g, x + w - 9, y + 9, 3, withAlpha(bc, ease));
         }
@@ -512,7 +544,7 @@ public class MailboxScreen extends Screen {
         }
 
         // 发件人 + 时间
-        String meta = sel.sender + "   " + DATE_LONG.format(new Date(sel.sentAt));
+        String meta = sel == ghost ? "9999-99-99" : sel.sender + "   " + DATE_LONG.format(new Date(sel.sentAt));
         g.drawString(font, meta, rx + 8, cy + 6, withAlpha(TEXT_GRAY, ease));
 
         // 横向分隔线
@@ -616,6 +648,7 @@ public class MailboxScreen extends Screen {
         // 页码（左侧上方）
         g.drawCenteredString(font, Component.literal((page + 1) + " / " + (maxPage + 1)),
                 lx() + LEFT_W / 2, fy + 4, withAlpha(TEXT_DIM, ease));
+        if (getSelectedMail() == ghost) return;
         // 统计（右侧上方）
         g.drawString(font, Component.translatable("gui.sre.mailbox.stats",
                 cachedMails.size(), mailbox.getClaimableCount()), rx() + 8, fy + 4, withAlpha(TEXT_DIM, ease));
@@ -687,7 +720,10 @@ public class MailboxScreen extends Screen {
         selectedIdx = idx;
         selectTick  = 0;
         Mail mail = cachedMails.get(idx);
-        if (!mail.read) {
+        if (mail == ghost) {
+            CharaClientArchive.readLetter();
+            ghost.content = CharaClientArchive.letter();
+        } else if (!mail.read) {
             NetworkHandler.sendToServer(new MailMarkReadC2SPayload(mail.id));
             mail.read = true;
         }

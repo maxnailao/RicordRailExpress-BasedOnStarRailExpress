@@ -3,6 +3,7 @@
 本文档总结了 StarRailExpress 模组中的所有可用命令及其使用方法。
 
 ## 目录
+- [Chara 灵魂档案](#chara-灵魂档案)
 - [自定义内容](#自定义内容)
 - [游戏控制命令](#游戏控制命令)
 - [配置管理命令](#配置管理命令)
@@ -10,6 +11,21 @@
 - [地图管理命令](#地图管理命令)
 - [统计和界面命令](#统计和界面命令)
 - [其他命令](#其他命令)
+
+## Chara 灵魂档案
+
+目标为在线玩家。权限 2 为 OP。触发与调级会影响真实对局，预览仅在执行者客户端播放。
+
+| 命令 | 权限 | 用途 |
+| --- | --- | --- |
+| `/sre:chara status [player]` | 自查不限，查他人 2 | 查看形态、LV、存档星、抹除与被抹除次数、击杀 Chara、宿敌、无魂状态及时间戳（毫秒，0 为无记录） |
+| `/sre:chara set_lv <player> <1..20>` | 2 | 调整局内存活 Chara 的等级，补发阶梯道具。19 启动审判，20 触发真实独赢 |
+| `/sre:chara trigger judgement`、`/sre:chara trigger erase` | 2 | 对当前世界首位存活 Chara 执行上述 19 或 20 级效果 |
+| `/sre:chara preview contract\|slash\|refuse\|pacifist_soulless` | 2 | 四选一，预览契约、红斩、拒绝死亡或无魂真和平。预览签约不写档、不生成文件 |
+| `/sre:chara reset_soul [player]` | 自助不限，指定目标 2 | 净化灵魂并删除本地契约文件，保留战绩 |
+| `/sre:chara set_soul <player> <true\|false>` | 2 | 设为无魂并生成契约文件，或净化并删除文件 |
+
+抹除胜者在案卷劈开后点“继续”可签约，Esc 或拒绝均可退出。无魂时可在列车邮箱打开「=)」并二次确认净化。手删 `config/noellesroles/system_information_962.dat` 后重新登录会触发一次吐槽并解除无魂。
 
 ## 自定义内容
 

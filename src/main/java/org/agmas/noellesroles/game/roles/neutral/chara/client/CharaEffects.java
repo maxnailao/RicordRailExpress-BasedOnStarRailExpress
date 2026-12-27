@@ -12,11 +12,18 @@ import org.agmas.noellesroles.game.roles.neutral.chara.CharaPackets.Scene;
 
 public final class CharaEffects {
     private static final String BAR = "chara_judgement";
-    private static int cut, pulse;
+    private static int cut, pulse, markTicks;
+    private static Component rival;
+
+    static void mark(String name) {
+        rival = CharaClientArchive.text("mark", name);
+        markTicks = 90;
+    }
     private static boolean active, blue;
     private static Vec3 echo;
 
     static void tick() {
+        if (markTicks > 0) markTicks--;
         if (cut > 0) cut--;
         if (pulse > 0 && --pulse == 0) echo = null;
     }
@@ -40,7 +47,7 @@ public final class CharaEffects {
             pulse = 0;
             echo = null;
             if (scene == Scene.CLEAR) {
-                cut = 0;
+                markTicks = cut = 0;
                 CharaCombatOverlay.start(null);
             }
             return;
@@ -50,6 +57,11 @@ public final class CharaEffects {
     }
 
     static void render(GuiGraphics g) {
+        if (markTicks > 0) {
+            int alpha = Math.min(255, markTicks * 14);
+            g.drawCenteredString(Minecraft.getInstance().font, rival, g.guiWidth() / 2, g.guiHeight() / 2 - 46,
+                    alpha << 24 | 0xFF1831);
+        }
         if (active) {
             int w = g.guiWidth(), h = g.guiHeight();
             int depth = Math.max(1, Math.min(w, h) / 10);

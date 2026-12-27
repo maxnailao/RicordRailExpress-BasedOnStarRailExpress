@@ -20,7 +20,7 @@ public final class CharaPackets {
         @Override public Type<State> type() { return ID; }
     }
 
-    public enum Scene { FALL, SLASH, REFUSE, PEACE, CUT, LOAD, MISS, ERASE, END_JUDGE, CLEAR }
+    public enum Scene { FALL, SLASH, REFUSE, PEACE, CUT, LOAD, MISS, ERASE, END_JUDGE, CLEAR, CONTRACT, PACIFIST_SOULLESS }
 
     public record Effect(Scene scene) implements CustomPacketPayload {
         public static final Type<Effect> ID = new Type<>(Noellesroles.id("chara_effect"));
@@ -36,7 +36,34 @@ public final class CharaPackets {
         @Override public Type<Hold> type() { return ID; }
     }
 
+    public enum SyncReason { JOIN, START, UPDATE, OFFER, WRITE, DELETE }
+    public enum SoulAction { ACCEPT, CLEANSE, MISSING }
+
+    public record CharaArchiveSyncS2C(CompoundTag data, SyncReason reason) implements CustomPacketPayload {
+        public static final Type<CharaArchiveSyncS2C> ID = new Type<>(Noellesroles.id("chara_archive"));
+        static final StreamCodec<FriendlyByteBuf, CharaArchiveSyncS2C> CODEC = StreamCodec.of(
+                (buf, packet) -> {
+                    buf.writeEnum(packet.reason);
+                    buf.writeNbt(packet.data);
+                }, buf -> {
+                    var reason = buf.readEnum(SyncReason.class);
+                    return new CharaArchiveSyncS2C(buf.readNbt(), reason);
+                });
+        @Override public Type<CharaArchiveSyncS2C> type() { return ID; }
+    }
+
+    public record SoulRequest(SoulAction action) implements CustomPacketPayload {
+        public static final Type<SoulRequest> ID = new Type<>(Noellesroles.id("chara_soul"));
+        static final StreamCodec<FriendlyByteBuf, SoulRequest> CODEC = StreamCodec.of(
+                (buf, packet) -> buf.writeEnum(packet.action), buf -> new SoulRequest(buf.readEnum(SoulAction.class)));
+        @Override public Type<SoulRequest> type() { return ID; }
+    }
+
     public static void register() {
+        PayloadTypeRegistry.playS2C().register(CharaArchiveSyncS2C.ID, CharaArchiveSyncS2C.CODEC);
+        PayloadTypeRegistry.playC2S().register(SoulRequest.ID, SoulRequest.CODEC);
+        ServerPlayNetworking.registerGlobalReceiver(SoulRequest.ID, (msg, ctx) ->
+                CharaArchiveSavedData.get(ctx.player().serverLevel()).request(ctx.player(), msg.action));
         PayloadTypeRegistry.playS2C().register(State.ID, State.CODEC);
         PayloadTypeRegistry.playS2C().register(Effect.ID, Effect.CODEC);
         PayloadTypeRegistry.playC2S().register(Hold.ID, Hold.CODEC);

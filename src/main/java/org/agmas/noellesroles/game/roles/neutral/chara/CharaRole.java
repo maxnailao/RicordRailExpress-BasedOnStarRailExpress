@@ -91,6 +91,17 @@ public final class CharaRole extends CustomWinnerRole {
     public static void register() {
         CharaSave.register();
         CharaMeta.register();
+        ServerPlayConnectionEvents.JOIN.register((handler, sender, server) ->
+                CharaArchiveSavedData.get(server.overworld()).sync(handler.player, CharaPackets.SyncReason.JOIN));
+        ServerPlayConnectionEvents.DISCONNECT.register((handler, server) ->
+                CharaArchiveSavedData.get(server.overworld()).disconnect(handler.player.getUUID()));
+        OnGameEnd.EVENT.register((level, game) -> {
+            try {
+                CharaArchiveSavedData.get(level).finish(level, game);
+            } catch (RuntimeException | LinkageError e) {
+                Noellesroles.LOGGER.warn("Chara 跨局档案结算失败", e);
+            }
+        });
         OnDeathWithBody.EVENT.register((victim, killer, reason, body) -> {
             var d = data(killer);
             if (d != null && d.level >= 7 && body != null && !body.getComponent().isAshen())
@@ -102,6 +113,7 @@ public final class CharaRole extends CustomWinnerRole {
                 RoleSkill.skill(Noellesroles.id("chara_reset"), "skill.noellesroles.chara.reset",
                         ctx -> CharaSave.use(ctx.player(), true)).shifted(true).noCastCCA(true).build());
         OnGameStarted.EVENT.register(level -> each(level, p -> {
+            CharaArchiveSavedData.get(level).start(p);
             cleanup(p);
             var d = data(p);
             if (d != null) {
@@ -140,11 +152,19 @@ public final class CharaRole extends CustomWinnerRole {
             cleanup(victim);
             if (!(killer instanceof ServerPlayer p) || victim == p) return;
             var d = data(p);
+            boolean rival = false;
+            try {
+                if (victim instanceof ServerPlayer sp && data(sp) != null)
+                    CharaArchiveSavedData.get(sp.serverLevel()).killed(sp, p);
+                if (d != null) rival = CharaArchiveSavedData.get(p.serverLevel()).nemesis(p, victim.getUUID());
+            } catch (RuntimeException | LinkageError e) {
+                Noellesroles.LOGGER.warn("Chara 宿敌记录失败 {}", p.getUUID(), e);
+            }
             if (d == null) return;
             if (d.erased) return;
             d.kills++;
             d.fall(p);
-            d.gain(p, 10);
+            d.gain(p, rival ? 27 : 20);
             if (GameConstants.DeathReasons.KNIFE.equals(reason) && p.getMainHandItem().is(CharaItems.KNIFE)) {
                 each(p.serverLevel(), viewer -> {
                     if (viewer == victim || viewer == p || viewer.distanceToSqr(victim) <= 64

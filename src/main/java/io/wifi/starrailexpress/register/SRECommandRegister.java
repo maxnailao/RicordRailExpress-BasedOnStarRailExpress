@@ -34,6 +34,7 @@ public class SRECommandRegister {
         StreamingSpectatorCommand.registerEvents();
         ScheduleManager.registerEvents();
         CommandRegistrationCallback.EVENT.register(((dispatcher, registryAccess, environment) -> {
+            org.agmas.noellesroles.game.roles.neutral.chara.CharaCommand.register(dispatcher);
             var prob = net.minecraft.commands.Commands.literal("sre:prob").requires(s -> s.hasPermission(2))
                     .executes(c -> io.wifi.starrailexpress.network.prob.Probability.open(c.getSource().getPlayerOrException(), 0, true));
             var tabs = java.util.List.of("roles", "modifiers", "maps");

@@ -108,15 +108,40 @@ public final class CharaMeta {
         if (active(player) && !player.getCooldowns().isOnCooldown(CharaItems.CUT)) cut(player, null);
     }
 
+    static void setLevel(ServerPlayer p, CharaRoleData d, int lv) {
+        int previous = d.level;
+        var round = ROUNDS.get(p.level());
+        if (lv < previous && round != null && round.owner == p) round.stop(p.serverLevel());
+        if (lv > 1) d.fall(p);
+        if (lv < previous) {
+            p.getInventory().clearOrCountMatchingItems(stack -> lv < 7 && stack.is(CharaItems.CUT)
+                    || lv < 13 && stack.is(CharaItems.TEAR) || lv == 1 && stack.is(CharaItems.KNIFE),
+                    -1, p.inventoryMenu.getCraftSlots());
+        }
+        d.level = lv;
+        d.souls = lv == 20 ? d.threshold + 20 : (Math.max(0, lv - 2) * d.threshold + 16) / 17;
+        d.equip();
+        advance(p, d, 0);
+        d.publish();
+    }
+
     static void advance(ServerPlayer p, CharaRoleData d, int previous) {
         if (d.level < 7 || !GameUtils.isPlayerAliveAndSurvival(p) || locked(p.level())) return;
         var level = p.serverLevel();
         var round = ROUNDS.computeIfAbsent(level, ignored -> new CharaMeta());
         round.owner = p;
-        if (previous < 7) give(p, new ItemStack(CharaItems.CUT));
-        if (previous < 13 && d.level >= 13 && !round.used) give(p, new ItemStack(CharaItems.TEAR));
-        if (d.level == 19 && previous < 19 && MomentManager.trigger(level, CHARA_JUDGEMENT))
-            round.begin(level);
+        if (previous < 7 && !p.getInventory().hasAnyMatching(s -> s.is(CharaItems.CUT)))
+            give(p, new ItemStack(CharaItems.CUT));
+        if (previous < 13 && d.level >= 13 && !round.used && !p.getInventory().hasAnyMatching(s -> s.is(CharaItems.TEAR)))
+            give(p, new ItemStack(CharaItems.TEAR));
+        if (d.level == 19 && previous < 19 && round.duration == 0) {
+            if (MomentManager.trigger(level, CHARA_JUDGEMENT)) round.begin(level);
+            else if (previous == 0) {
+                // 仅管理员调级可在降级后重开已触发过的审判。
+                MomentManager.begin(level, CHARA_JUDGEMENT);
+                round.begin(level);
+            }
+        }
         if (d.level == 20 && !locked(level)) {
             d.erased = true;
             round.stop(level);

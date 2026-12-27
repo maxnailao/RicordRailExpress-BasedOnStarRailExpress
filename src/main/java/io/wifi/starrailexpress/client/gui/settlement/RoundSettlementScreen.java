@@ -27,6 +27,9 @@ import net.exmo.sre.loading.CinemaUiBridge.SpriteId;
 import net.fabricmc.api.EnvType;
 import net.fabricmc.api.Environment;
 import net.minecraft.client.Minecraft;
+import org.agmas.noellesroles.game.roles.neutral.chara.client.CharaClientArchive;
+import org.agmas.noellesroles.game.roles.neutral.chara.client.CharaEraseContractScreen;
+import org.agmas.noellesroles.game.roles.neutral.chara.client.CharaPeace;
 import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.client.resources.sounds.SimpleSoundInstance;
@@ -84,6 +87,8 @@ public final class RoundSettlementScreen extends Screen {
     }
 
     private RoundSettlementSnapshotPayload snapshot;
+    private final CharaPeace peace = CharaClientArchive.takeSoullessPeace() ? new CharaPeace() : null;
+    private boolean contractReady;
     private float charaSlashTime;
     private boolean charaSlashDone;
     private java.util.function.Consumer<RoundSettlementSnapshotPayload> soulContract;
@@ -143,6 +148,7 @@ public final class RoundSettlementScreen extends Screen {
     public RoundSettlementScreen(RoundSettlementSnapshotPayload snapshot) {
         super(Component.translatable("gui.sre.settlement.title"));
         this.snapshot = snapshot;
+        onCharaDeskSplit(ignored -> contractReady = CharaClientArchive.offered() && localPlayerWon);
         rebuildDerivedData();
     }
 
@@ -271,6 +277,7 @@ public final class RoundSettlementScreen extends Screen {
                         width / 2, height - 16, SRETheme.withAlpha(SRETheme.MUTED, skipAlpha * 0.80F));
             }
         }
+        if (peace != null && deskT > .25F) peace.render(g, false);
         if (!charaSlashDone && deskT > .2F && winStatus == GameUtils.WinStatus.CUSTOM
                 && "chara".equals(snapshot.customWinnerId())) {
             charaSlashTime += dt;
@@ -521,7 +528,8 @@ public final class RoundSettlementScreen extends Screen {
             closeBtnY = L.headerY + (L.headerH - closeBtnH) / 2;
             boolean hovClose = isInside(mouseX, mouseY, closeBtnX, closeBtnY, closeBtnW, closeBtnH);
             drawMiniButton(g, closeBtnX, closeBtnY, closeBtnW, closeBtnH,
-                    Component.translatable("gui.sre.settlement.close").getString(),
+                    (contractReady ? CharaClientArchive.text("continue")
+                            : Component.translatable("gui.sre.settlement.close")).getString(),
                     false, hovClose, SRETheme.GOLD, btnAlpha);
         } else {
             closeBtnW = 0;
@@ -908,6 +916,7 @@ public final class RoundSettlementScreen extends Screen {
 
         g.drawString(font, MapUiGraphics.clip(font, buildPlayerMicroStats(p), avail),
                 tx, y + h - 13, SRETheme.withAlpha(p.dead() ? 0xFFA36A6E : SRETheme.GOLD_DIM, alpha), false);
+        if (peace != null && peace.scarred()) CharaPeace.cross(g, x + 4, y + 3, w - 8, h - 6);
     }
 
     /** 页签 ②：凶案红线电报轴（双方 1× 旗帜动态红金连线对峙）+ 底部「本局局势心电折线图」！ */
@@ -1182,7 +1191,8 @@ public final class RoundSettlementScreen extends Screen {
         }
         if (closeBtnW > 0 && isInside(mouseX, mouseY, closeBtnX, closeBtnY, closeBtnW, closeBtnH)) {
             playClick(0.95F);
-            beginSmoothClose();
+            if (contractReady && CharaClientArchive.offered()) minecraft.setScreen(new CharaEraseContractScreen(false));
+            else beginSmoothClose();
             return true;
         }
         return super.mouseClicked(mouseX, mouseY, button);

@@ -25,14 +25,33 @@ public final class CharaHud {
 
     public static boolean isHuman() { return state.getInt("lv") <= 1; }
 
+    private static CharaPeace preview;
+
     public static void register() {
+        ClientPlayNetworking.registerGlobalReceiver(CharaPackets.CharaArchiveSyncS2C.ID,
+                (packet, ctx) -> CharaClientArchive.receive(packet));
         EntityRendererRegistry.register(ModEntities.SAVE_STAR, SaveStarEntityRenderer::new);
         ClientPlayNetworking.registerGlobalReceiver(CharaPackets.State.ID, (packet, ctx) -> {
             if (packet.data().contains("judgement")) CharaEffects.judgement(packet.data());
+            else if (packet.data().contains("nemesis")) CharaEffects.mark(packet.data().getString("nemesis"));
             else state = packet.data();
         });
         ClientPlayNetworking.registerGlobalReceiver(CharaPackets.Effect.ID,
-                (packet, ctx) -> CharaEffects.play(packet.scene()));
+                (packet, ctx) -> {
+                    switch (packet.scene()) {
+                        case CONTRACT -> ctx.client().setScreen(new CharaEraseContractScreen(true));
+                        case PACIFIST_SOULLESS -> {
+                            preview = new CharaPeace();
+                            CharaCombatOverlay.start(CharaPackets.Scene.PEACE);
+                            CharaClientArchive.sound(org.agmas.noellesroles.game.roles.neutral.chara.CharaSounds.ACT_SPARE);
+                        }
+                        case PEACE -> {
+                            CharaClientArchive.peaceful();
+                            CharaEffects.play(packet.scene());
+                        }
+                        default -> CharaEffects.play(packet.scene());
+                    }
+                });
         net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientWorldEvents.AFTER_CLIENT_WORLD_CHANGE.register(
                 (client, world) -> {
                     state = new CompoundTag();
@@ -41,6 +60,8 @@ public final class CharaHud {
                     target = -1;
                 });
         ClientPlayConnectionEvents.DISCONNECT.register((handler, client) -> {
+            CharaClientArchive.clear();
+            preview = null;
             state = new CompoundTag();
             CharaEffects.play(CharaPackets.Scene.CLEAR);
             held = 0;
@@ -64,6 +85,7 @@ public final class CharaHud {
             render(graphics, client);
             CharaEffects.render(graphics);
             CharaCombatOverlay.render(graphics, client.font);
+            if (preview != null && !preview.render(graphics, true)) preview = null;
         });
     }
 
@@ -82,7 +104,7 @@ public final class CharaHud {
         if (state.isEmpty() || !GameUtils.isGameRunning(mc.player) || mc.player.isSpectator()
                 || !(SREGameWorldComponent.KEY.get(mc.level).getRole(mc.player) instanceof CharaRole)) return;
         int lv = state.getInt("lv"), souls = state.getInt("souls");
-        int goal = state.getInt("threshold") + (lv >= 19 ? 10 : 0);
+        int goal = state.getInt("threshold") + (lv >= 19 ? 20 : 0);
         int y = Math.max(42, g.guiHeight() / 2 - 30);
         int accent = isHuman() ? 0xFFFFDF59 : 0xFFFF343C;
         var title = text(isHuman() ? "human" : "fallen", lv);
@@ -93,7 +115,7 @@ public final class CharaHud {
         g.fill(5, y, 5 + width, y + 52, 0xFFFFFFFF);
         g.fill(6, y + 1, 4 + width, y + 51, 0xF0000000);
         g.drawString(mc.font, title, 11, y + 5, accent, false);
-        g.drawString(mc.font, text("exp", souls / 10.0, goal / 10.0), 11, y + 16, -1, false);
+        g.drawString(mc.font, text("exp", souls / 20.0, goal / 20.0), 11, y + 16, -1, false);
         g.fill(11, y + 26, width - 1, y + 29, 0xFF50232A);
         g.fill(11, y + 26, 11 + (width - 12) * souls / Math.max(1, goal), y + 29, accent);
         g.drawString(mc.font, row, 11, y + 31, -1, false);
