@@ -23,7 +23,6 @@ public enum CharaSprite {
     HEART_BREAK("heart_break", 20, 16, 1),
     HEART_SHARDS("heart_shards", 10, 10, 4),
     HP_NAME("hp_name", 32, 20, 1),
-    SANS_BLUEEYE("sans_blueeye", 34, 32, 2),
     SAVEPOINT("savepoint", 20, 20, 2),
     SLICE("slice", 26, 110, 6),
     TARGET_BAR("target_bar", 562, 128, 1),

@@ -91,8 +91,18 @@ public final class CharaEffects {
     public static void slash(GuiGraphics graphics, float progress) {
         graphics.pose().pushPose();
         graphics.pose().translate(graphics.guiWidth() / 2F, graphics.guiHeight() / 2F, 0);
-        graphics.pose().mulPose(com.mojang.math.Axis.ZP.rotationDegrees(54));
-        CharaSprite.SLICE.draw(graphics, (int) (progress * 6), 0, 0, Math.min(4, graphics.guiWidth() / 170F));
+        float diagonal = (float) Math.hypot(graphics.guiWidth(), graphics.guiHeight());
+        float angle = (float) Math.atan2(graphics.guiHeight(), graphics.guiWidth());
+        graphics.pose().mulPose(com.mojang.math.Axis.ZP.rotation(-angle));
+        int extent = Math.round(diagonal * .55F);
+        int edge = -extent + Math.round(2 * extent * Math.clamp((progress - .22F) / .48F, 0, 1));
+        int radius = Math.max(1, Math.round(9 * (1 - progress)));
+        graphics.fill(-extent, -radius, edge, radius, 0xFFFF0017);
+        graphics.fill(-extent, -1, edge, 1, -1);
+        graphics.pose().mulPose(com.mojang.math.Axis.ZP.rotationDegrees(90));
+        graphics.setColor(1, .04F, .08F, 1);
+        CharaSprite.SLICE.draw(graphics, (int) (progress * 6), 0, 0, diagonal / 90F);
+        graphics.setColor(1, 1, 1, 1);
         graphics.pose().popPose();
     }
 }

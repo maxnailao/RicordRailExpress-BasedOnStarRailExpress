@@ -14,13 +14,15 @@ import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.PotionItem;
 import net.minecraft.world.level.Level;
 import org.agmas.noellesroles.component.FoodDrinkGlowComponent;
+import org.agmas.noellesroles.content.item.ChefFoodItem;
+import org.agmas.noellesroles.game.roles.neutral.chara.CharaRole;
 import org.agmas.noellesroles.scene.MapStatusBarRuntime;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 
-@Mixin(Item.class)
+@Mixin({Item.class, PotionItem.class})
 public class FoodItemMixin {
 
     @Inject(method = "finishUsingItem", at = @At("HEAD"))
@@ -37,11 +39,13 @@ public class FoodItemMixin {
                 return;
             }
             if (stack.getItem() instanceof PotionItem || stack.getItem() instanceof HoneyBottleItem) {
+                CharaRole.onConsumeFood(p, stack, true);
                 SREPlayerMoodComponent.KEY.get(p).drinkCocktail();
                 FoodDrinkGlowComponent.playerDrink(p);
                 return;
             }
             if (stack.get(DataComponents.FOOD) != null) {
+                CharaRole.onConsumeFood(p, stack, stack.getItem() instanceof ChefFoodItem);
                 FoodDrinkGlowComponent.playerEat(p);
                 return;
             }

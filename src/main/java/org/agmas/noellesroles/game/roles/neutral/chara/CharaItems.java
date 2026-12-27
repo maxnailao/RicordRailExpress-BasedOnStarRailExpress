@@ -172,7 +172,7 @@ public final class CharaItems {
                     owner.serverLevel().sendParticles(ParticleTypes.WAX_ON, target.getX(), target.getY() + .25, target.getZ(),
                             22, .36, .16, .36, .025);
                     if (data.spared.add(target.getUUID())) data.hope(owner, Math.round(100F / (data.required + 2)), false);
-                    if (killer) CharaPackets.say(owner, "spare_killer");
+                    CharaPackets.say(owner, killer ? "spare_killer" : "spare_normal");
                     CharaRole.soundWorld(owner, CharaSounds.ACT_SPARE);
                     data.publish();
                     return InteractionResultHolder.success(stack);
@@ -184,7 +184,6 @@ public final class CharaItems {
                 }
                 data.bond = target;
                 data.bondEnd = now + 50;
-                data.flower = true;
                 CharaPackets.say(target, "wrist");
                 CharaPackets.say(owner, "reach", target.getScoreboardName());
                 data.publish();

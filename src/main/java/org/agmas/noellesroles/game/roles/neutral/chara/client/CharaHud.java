@@ -42,6 +42,14 @@ public final class CharaHud {
     private static CharaPeace preview;
 
     public static void register() {
+        io.wifi.starrailexpress.event.AllowItemShowInHand.EVENT.register((holder, stack, mainHand) -> {
+            if (stack != null && (stack.is(CharaItems.ACT) || stack.is(CharaItems.MERCY))) {
+                var viewer = Minecraft.getInstance().player;
+                if (viewer != null && viewer != holder && SREClient.gameComponent != null
+                        && SREClient.gameComponent.isKillerTeam(viewer)) return ItemStack.EMPTY;
+            }
+            return null;
+        });
         ModRoles.CHARA.setInventoryScreenExtensionFactory(CharaInventoryExtension::new);
         io.wifi.starrailexpress.client.gui.screen.ingame.LimitedInventoryScreen.NotAllowItemTakePredicates.add(CharaItems::bound);
         CharaWorldSlashRenderer.register();
@@ -62,21 +70,26 @@ public final class CharaHud {
             else if (packet.data().contains("judgement")) CharaEffects.judgement(packet.data());
             else if (packet.data().contains("dialogue")) CharaDialogueOverlay.receive(packet.data());
             else {
+                if (packet.data().contains("hp") && packet.data().getInt("hp") < state.getInt("hp"))
+                    hurtUntil = Util.getMillis() + 360;
                 state = packet.data();
                 if (state.isEmpty()) {
                     lastGroup = -1;
                     lastItem = 3;
-                    shatteredAt = shakeUntil = 0;
+                    shatteredAt = shakeUntil = hurtUntil = 0;
                 }
             }
         });
         ClientPlayNetworking.registerGlobalReceiver(CharaPackets.Effect.ID,
                 (packet, ctx) -> {
-                    if (!CharaClientConfig.enabled() && (packet.scene() == CharaPackets.Scene.CONTRACT
-                            || packet.scene() == CharaPackets.Scene.PACIFIST_SOULLESS)) return;
+                    if (ctx.client().screen instanceof CharaEraseChoiceScreen
+                            && (packet.scene() == CharaPackets.Scene.ERASE || packet.scene() == CharaPackets.Scene.CLEAR))
+                        ctx.client().setScreen(null);
                     switch (packet.scene()) {
-                        case CONTRACT -> ctx.client().setScreen(new CharaEraseContractScreen(true));
+                        case CHOICE, WAIT, CONTRACT -> ctx.client().setScreen(new CharaEraseChoiceScreen(
+                                packet.scene() == CharaPackets.Scene.CONTRACT, packet.scene() != CharaPackets.Scene.WAIT));
                         case PACIFIST_SOULLESS -> {
+                            if (!CharaClientConfig.enabled()) return;
                             preview = new CharaPeace();
                             CharaCombatOverlay.start(CharaPackets.Scene.PEACE);
                             CharaClientArchive.sound(org.agmas.noellesroles.game.roles.neutral.chara.CharaSounds.ACT_SPARE);
@@ -113,13 +126,18 @@ public final class CharaHud {
                 target = star.getId();
                 if (held++ % 2 == 0) ClientPlayNetworking.send(new CharaPackets.Hold(target));
             } else release();
-            for (String key : new String[]{"load", "rescue", "block", "guard", "slashCooldown", "mercy", "stagger", "bond"}) {
+            for (String key : new String[]{"load", "block", "guard", "slashCooldown", "mercy", "stagger", "bond", "healCd"}) {
                 if (state.getInt(key) > 0) state.putInt(key, state.getInt(key) - 1);
             }
         });
         HudRenderCallback.EVENT.register((graphics, delta) -> {
             var client = Minecraft.getInstance();
-            if (client.player == null || client.options.hideGui) return;
+            if (client.player == null) return;
+            if (CharaCombatOverlay.erasing()) {
+                CharaCombatOverlay.render(graphics, client.font);
+                return;
+            }
+            if (client.options.hideGui || client.screen instanceof CharaEraseChoiceScreen) return;
             render(graphics, client, delta.getGameTimeDeltaPartialTick(true));
             if (client.screen == null) CharaDialogueOverlay.render(graphics);
             CharaEffects.render(graphics);
@@ -135,7 +153,7 @@ public final class CharaHud {
     }
 
     private static int lastGroup = -1;
-    private static long hoverAt, shatteredAt, shakeUntil;
+    private static long hoverAt, shatteredAt, shakeUntil, hurtUntil;
     private static final int[] FIRST = {0, 2, 3, 8};
     private static int lastItem = 3;
     private static long expandedAt;
@@ -208,17 +226,19 @@ public final class CharaHud {
         graphics.fill(0, 0, 244, 12, 0xE0000000);
         int level = state.getInt("lv");
         String name = isHuman() ? "Frisk  HOPE " + "I".repeat(Math.clamp(state.getInt("stage"), 1, 3)) : "Chara  LV " + level;
-        CharaFont.fit(graphics, name, 2, 2, 82, -1, false);
+        CharaFont.fit(graphics, name, 2, 1, 70, -1, false);
         float progress = isHuman() ? state.getInt("hope") / 100F : (float) state.getInt("souls") / Math.max(1, state.getInt("threshold"));
         if (level == 19) progress = 1F - (float) (state.getInt("judges") + Math.max(0, state.getInt("survivors") - state.getInt("limit")))
                 / Math.max(1, 2 * SREGameWorldComponent.KEY.get(client.level).getStartingPlayerCount());
-        hp(graphics, 88, 1, 68, Math.clamp(progress, 0, 1));
+        graphics.fill(2, 10, 72, 11, 0xFF503C42);
+        graphics.fill(2, 10, 2 + Math.round(70 * Math.clamp(progress, 0, 1)), 11, isHuman() ? 0xFFFFDA6A : 0xFFFF3850);
+        hp(graphics, now);
         boolean cut = level >= 7 && selected == 2;
         String skill = isHuman() ? "SAVE" : cut ? "CUT" : "BLK";
         int cooldown = seconds(state.getInt(isHuman() ? (state.getInt("stage") == 3 ? "mercy" : "load") : cut ? "slashCooldown" : "block"));
         if (cooldown > 0) skill += " " + cooldown + "s";
         if (state.getInt("stagger") > 0) skill = text("stagger").getString();
-        CharaFont.fit(graphics, starLabel() + " " + skill, 160, 2, 82, 0xFFFFDA6A, true);
+        CharaFont.fit(graphics, starLabel() + " " + skill, 179, 2, 63, 0xFFFFDA6A, true);
         for (int index = 0; index < BUTTONS.length; index++) {
             boolean active = index == group, broken = index == 3 && !isHuman();
             float center = 27.5F + index * 63;
@@ -353,10 +373,28 @@ public final class CharaHud {
         TARGET_CURSOR.draw(graphics, crit ? 1 : 0, left + Math.min(24F, ticks) * 7, top + 18, .30F);
     }
 
-    private static void hp(GuiGraphics graphics, int left, int top, int width, float progress) {
-        HP_NAME.draw(graphics, 0, left + 8, top + 5, .5F);
-        graphics.fill(left + 20, top + 1, left + width, top + 9, 0xFF94000A);
-        graphics.fill(left + 20, top + 1, left + 20 + Math.round((width - 20) * progress), top + 9, 0xFFFFFF00);
+    private static void hp(GuiGraphics graphics, long now) {
+        int hp = state.getInt("hp"), maxHp = Math.max(1, state.getInt("maxHp"));
+        float ratio = (float) hp / maxHp;
+        float pulse = ratio < .4F ? .5F + .5F * (float) Math.sin(now * .012) : 0;
+        int channel = Math.round(255 - 210 * pulse);
+        int color = 0xFFFF0000 | channel << 8;
+        int shift = now < hurtUntil ? Math.round((float) Math.sin(now * .13) * 2) : 0;
+        HP_NAME.draw(graphics, 0, 84 + shift, 6, .5F);
+        graphics.fill(95 + shift, 2, 132 + shift, 10, 0xFF94000A);
+        graphics.fill(95 + shift, 2, 95 + shift + Math.round(37 * ratio), 10, color);
+        if (isHuman()) {
+            CharaFont.fit(graphics, hp + " / " + maxHp, 135, 2, 40, color | channel, false);
+            return;
+        }
+        int left = state.getInt("healsLeft"), cooldown = state.getInt("healCd");
+        String food = left == 0 ? " ×0" : cooldown > 0 ? " · " + seconds(cooldown) + "s" : " · " + left;
+        CharaFont.fit(graphics, hp + "/" + maxHp + food, 134, 2, 43, color | channel, false);
+        graphics.fill(95 + shift, 10, 132 + shift, 11, 0xFF573638);
+        if (left > 0) {
+            float ready = 1F - (float) cooldown / CharaRole.FOOD_HEAL_COOLDOWN;
+            graphics.fill(95 + shift, 10, 95 + shift + Math.round(37 * ready), 11, cooldown > 0 ? 0xFFAA702C : 0xFFFFDA6A);
+        }
     }
 
     private static int remaining(Item item) {

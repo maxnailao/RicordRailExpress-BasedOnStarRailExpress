@@ -1195,6 +1195,7 @@ public final class CustomItemRuntime {
         if (!ensureCanUse(player, data)) {
             return;
         }
+        org.agmas.noellesroles.game.roles.neutral.chara.CharaRole.onConsumeFood(player, stack, data.isDrink);
         if (data.isDrink) {
             SREPlayerMoodComponent.KEY.get(player).drinkCocktail();
             FoodDrinkGlowComponent.playerDrink(player);

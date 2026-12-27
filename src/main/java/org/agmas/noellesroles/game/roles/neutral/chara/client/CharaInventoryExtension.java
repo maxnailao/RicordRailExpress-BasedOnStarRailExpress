@@ -65,8 +65,7 @@ final class CharaInventoryExtension implements RoleInventoryScreenExtension {
             graphics.pose().translate(getX(), getY(), 0);
             graphics.pose().scale(scale, scale, 1);
             CharaSprite.box(graphics, 0, 0, 304, 92);
-            String star = CharaHud.starLabel() + "  " + label("load", (state.getInt("load") + 19) / 20)
-                    + "  " + label("rescue", (state.getInt("rescue") + 19) / 20);
+            String star = CharaHud.starLabel();
             if (CharaHud.isHuman()) {
                 for (int index = 0; index < 3; index++) {
                     var choice = CharaPackets.Choice.values()[index];
@@ -100,7 +99,16 @@ final class CharaInventoryExtension implements RoleInventoryScreenExtension {
                 line(graphics, label("alive", state.getInt("survivors")), 9, 50, -1, 288);
                 line(graphics, label("rival", state.getString("rival").isEmpty() ? "—" : state.getString("rival")), 9, 64, 0xFFFF9090, 288);
             }
-            line(graphics, star, 8, 78, 0xFFFFDD78, 288);
+            if (CharaHud.isHuman()) {
+                String status = state.getBoolean("star") ? "star_passive" : state.getBoolean("peaceSaved") ? "star_spent" : "star_unused";
+                line(graphics, star + "  " + label(status), 8, 78, 0xFFFFDD78, 288);
+            } else {
+                line(graphics, star + "  " + label("load", (state.getInt("load") + 19) / 20), 8, 78, 0xFFFFDD78, 134);
+                int left = state.getInt("healsLeft"), seconds = (state.getInt("healCd") + 19) / 20;
+                String food = left == 0 ? label("food_limit") : seconds > 0
+                        ? label("food_cooldown", left, seconds) : label("food_ready", left);
+                CharaFont.fit(graphics, food, 146, 78, 150, left == 0 ? 0xFFBB8888 : 0xFFFFBC45, true);
+            }
             graphics.pose().popPose();
         }
     }

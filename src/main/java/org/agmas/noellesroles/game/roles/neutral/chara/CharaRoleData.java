@@ -32,6 +32,7 @@ import org.agmas.noellesroles.init.ModEffects;
 public final class CharaRoleData extends SimpleRoleData {
     final Set<UUID> spared = new HashSet<>();
     int required, kills, level = 1;
+    int hp = 20, maxHp = 20;
     final Set<UUID> met = new HashSet<>();
     int nextMemory;
     int souls, threshold, absorbedSouls, hope, heroicDeeds, hopeStage = 1;
@@ -40,20 +41,24 @@ public final class CharaRoleData extends SimpleRoleData {
     final Map<String, String> checkedRecords = new LinkedHashMap<>();
     final Set<UUID> foundBlood = new HashSet<>();
     private final Set<UUID> seenBodies = new HashSet<>();
-    boolean judgeLoss, flower, pacified, crit;
+    boolean judgeLoss, pacified, crit;
     long chargeStartTick = -1, lastSlash = -10, confirmUntil, staggerUntil, mercyAt, bondEnd;
     ServerPlayer bond;
     UUID hitTarget;
     long hitTick = -1, shieldTick = -1;
     private record Timed(long due, Runnable action) {}
     private final PriorityQueue<Timed> events = new PriorityQueue<>(Comparator.comparingLong(Timed::due));
-    boolean soulless, peaceSaved, judgementActive, erased, restoring;
+    boolean soulless, peaceSaved, judgementActive, erased;
     long guardUntil, guardReady, stabUntil;
     int slashCooldown;
-    long rescueAt, safeUntil, knifeAt, actAt;
-    SaveStarEntity star;
+    long safeUntil, knifeAt, actAt;
+    long healReadyAt;
+    int healsUsed;
     TimeRewindSnapshot snapshot;
-    boolean capturing, peaceShown;
+    boolean capturing, restoring;
+    long rescueAt;
+    SaveStarEntity star;
+    boolean peaceShown;
     private PlayerBodyEntity body;
     private int channel;
     private int spareCount, lastSelected;
@@ -62,6 +67,21 @@ public final class CharaRoleData extends SimpleRoleData {
     public CharaRoleData(RoleDataContext context) {
         super(context);
         scaleToRound();
+    }
+
+    static int maxHp(int lv) {
+        return lv >= 20 ? 99 : 16 + 4 * Math.max(1, lv);
+    }
+
+    void changeLevel(int lv) {
+        level = lv;
+        if (lv == 1) {
+            hp = maxHp = 20;
+            return;
+        }
+        int next = maxHp(lv);
+        hp = hp <= 0 ? 0 : Math.clamp(Math.round((float) hp * next / Math.max(1, maxHp)), 1, next);
+        maxHp = next;
     }
 
     void scaleToRound() {
@@ -179,7 +199,8 @@ public final class CharaRoleData extends SimpleRoleData {
 
     void fall(ServerPlayer p) {
         if (level != 1) return;
-        level = 2;
+        snapshot = null;
+        changeLevel(2);
         confirmUntil = 0;
         cancelBond(p);
         CharaMeta.withdraw(p);
@@ -194,7 +215,7 @@ public final class CharaRoleData extends SimpleRoleData {
         if (level >= 19) return;
         souls = Math.min(threshold, souls + amount);
         int previous = level;
-        level = Math.min(19, 2 + souls * 17 / threshold);
+        changeLevel(Math.min(19, 2 + souls * 17 / threshold));
         if (level > previous) {
             later(9, () -> CharaRole.sound(p, CharaSounds.LEVEL_UP));
             CharaMeta.advance(p, this, previous);
@@ -213,7 +234,6 @@ public final class CharaRoleData extends SimpleRoleData {
     void cancelBond(ServerPlayer owner) {
         if (bond == null) return;
         bond = null;
-        flower = false;
         mercyAt = owner.level().getGameTime() + 400;
         owner.getCooldowns().addCooldown(CharaItems.MERCY, 400);
         owner.stopUsingItem();
@@ -238,7 +258,6 @@ public final class CharaRoleData extends SimpleRoleData {
         if (now >= bondEnd) {
             var target = bond;
             bond = null;
-            flower = false;
             owner.stopUsingItem();
             CharaMeta.pacify(owner.serverLevel(), target, owner);
             publish();
@@ -332,15 +351,16 @@ public final class CharaRoleData extends SimpleRoleData {
                 }
             }
         }
-        if (p.tickCount % 20 == 0 && (rescueAt >= now - 20 || SREAbilityPlayerComponent.KEY.get(p).hasCooldown())) publish();
+        if (now == healReadyAt || p.tickCount % 20 == 0
+                && (SREAbilityPlayerComponent.KEY.get(p).hasCooldown() || healReadyAt > now)) publish();
     }
 
     void clearStar() {
-        if (star == null && snapshot == null) return;
+        snapshot = null;
+        if (star == null) return;
         var previous = star;
         star = null;
-        snapshot = null;
-        if (previous != null) previous.discard();
+        previous.discard();
         publish();
     }
 
@@ -384,7 +404,8 @@ public final class CharaRoleData extends SimpleRoleData {
         tag.putInt("guard", (int) Math.max(0, guardUntil - now));
         tag.putInt("block", (int) Math.max(0, guardReady - now));
         tag.putInt("load", SREAbilityPlayerComponent.KEY.get(p).getCooldown());
-        tag.putInt("rescue", (int) Math.max(0, rescueAt - p.level().getGameTime()));
+        tag.putInt("healCd", (int) Math.max(0, healReadyAt - now));
+        tag.putInt("healsLeft", Math.max(0, CharaRole.FOOD_HEAL_MAX_USES - healsUsed));
         ServerPlayNetworking.send(p, new CharaPackets.State(tag));
     }
 
@@ -394,6 +415,8 @@ public final class CharaRoleData extends SimpleRoleData {
         tag.putInt("deeds", heroicDeeds);
         tag.putString("mode", actMode.name());
         tag.putInt("lv", level);
+        tag.putInt("hp", hp);
+        tag.putInt("maxHp", maxHp);
         tag.putInt("souls", souls);
         tag.putInt("threshold", threshold);
         tag.putInt("spared", player.level().isClientSide ? spareCount : spared.size());
@@ -415,6 +438,8 @@ public final class CharaRoleData extends SimpleRoleData {
             default -> CharaPackets.Choice.CHECK;
         };
         level = tag.getInt("lv");
+        hp = tag.getInt("hp");
+        maxHp = tag.getInt("maxHp");
         souls = tag.getInt("souls");
         threshold = tag.getInt("threshold");
         spareCount = tag.getInt("spared");

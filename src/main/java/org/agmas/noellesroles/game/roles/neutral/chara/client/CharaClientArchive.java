@@ -14,27 +14,25 @@ import org.agmas.noellesroles.game.roles.neutral.chara.CharaSounds;
 
 public final class CharaClientArchive {
     private static CompoundTag archive = new CompoundTag();
-    private static boolean offered, peace;
+    private static boolean peace;
 
     static void clear() {
         archive = new CompoundTag();
-        offered = peace = false;
+        peace = false;
     }
 
     static void receive(CharaArchiveSyncS2C packet) {
         archive = packet.data();
         switch (packet.reason()) {
             case JOIN -> {
-                offered = peace = false;
+                peace = false;
                 if (isSoulless() && CharaSoulFile.missing()) send(SoulAction.MISSING);
             }
             case START -> {
-                offered = peace = false;
+                peace = false;
                 CharaDialogueOverlay.resetRound();
             }
-            case OFFER -> offered = true;
             case WRITE, DELETE -> {
-                offered = false;
                 CharaSoulFile.update(isSoulless(), Minecraft.getInstance().player.getScoreboardName(),
                         archive.getLong("soulAcceptedAt"));
             }
@@ -47,7 +45,6 @@ public final class CharaClientArchive {
     static boolean lastEraser() { return archive.getBoolean("lastEraser"); }
     static boolean wasErased() { return archive.getInt("victimErasedCount") > 0; }
     static boolean killedChara() { return archive.getInt("killedCharaCount") > 0; }
-    public static boolean offered() { return offered; }
     static void peaceful() { peace = true; }
 
     public static boolean takeSoullessPeace() {

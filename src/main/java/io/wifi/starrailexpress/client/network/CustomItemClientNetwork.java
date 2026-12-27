@@ -19,6 +19,8 @@ import com.google.gson.Gson;
 import com.google.gson.GsonBuilder;
 import com.google.gson.JsonObject;
 import io.wifi.starrailexpress.SRE;
+import io.wifi.starrailexpress.client.StaminaRenderer;
+import io.wifi.starrailexpress.customitem.CustomItem;
 import io.wifi.starrailexpress.customitem.CustomItemConfig;
 import io.wifi.starrailexpress.customitem.CustomItemData;
 import io.wifi.starrailexpress.customitem.CustomItemLoader;
@@ -49,6 +51,7 @@ public class CustomItemClientNetwork {
     private static final List<CustomItemData> syncedItems = new ArrayList<>();
 
     public static void register() {
+        CustomItem.setChargeFlash(() -> StaminaRenderer.triggerScreenEdgeEffect(java.awt.Color.pink.getRGB(), 300L, 0.5f));
         ContentSyncClient.registerChannel(ContentChannel.CUSTOM_ITEM, CustomItemClientNetwork::applyJson);
     }
 

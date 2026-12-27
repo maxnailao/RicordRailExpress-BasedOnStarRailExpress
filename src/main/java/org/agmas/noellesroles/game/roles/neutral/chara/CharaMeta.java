@@ -121,17 +121,12 @@ public final class CharaMeta {
         if (!(victim instanceof ServerPlayer target) || GameUtils.isForcedDeathInProgress(target)
                 || !GameUtils.isPlayerAliveAndSurvival(target)) return false;
         var round = ROUNDS.get(target.level());
-        var own = data(target);
-        if (own != null && own.bond != null && own.flower && active(target)) {
-            own.flower = false;
-        } else {
-            if (round == null) return false;
-            var ward = round.wards.remove(target.getUUID());
-            if (ward == null || ward.until <= target.level().getGameTime() || !human(ward.owner)
-                    || ward.owner.hasDisconnected() || ward.owner.level() != target.level()) return false;
-            data(ward.owner).hope(ward.owner, 25, true);
-            CharaPackets.say(ward.owner, "refused", target.getScoreboardName());
-        }
+        if (round == null) return false;
+        var ward = round.wards.remove(target.getUUID());
+        if (ward == null || ward.until <= target.level().getGameTime() || !human(ward.owner)
+                || ward.owner.hasDisconnected() || ward.owner.level() != target.level()) return false;
+        data(ward.owner).hope(ward.owner, 25, true);
+        CharaPackets.say(ward.owner, "refused", target.getScoreboardName());
         if (killer != null && killer != target) CharaRole.repel(target, killer, 60);
         CharaPackets.say(target, "refused_self");
         CharaPackets.fx(target, CharaPackets.FxType.REFUSE_3D, target.position().add(0, 1, 0));
@@ -171,6 +166,9 @@ public final class CharaMeta {
         each(level, this::sendAtmosphere);
     }
 
+    private enum Finale { PHASE_CHOICE, PHASE_ERASE }
+    private Finale phase;
+    private final Map<UUID, Vec3> anchors = new HashMap<>();
     private int bells, pulse, duration, eraseEnd;
     private boolean armed, running, previouslyFrozen;
 
@@ -182,14 +180,18 @@ public final class CharaMeta {
     static void register() {
         ServerPlayConnectionEvents.JOIN.register((handler, sender, server) -> {
             var round = ROUNDS.get(handler.player.serverLevel());
-            if (round != null) round.sendAtmosphere(handler.player);
+            if (round != null) {
+                round.sendAtmosphere(handler.player);
+                if (round.phase == Finale.PHASE_CHOICE) CharaPackets.play(handler.player, CharaPackets.Scene.WAIT);
+                if (round.phase == Finale.PHASE_ERASE) CharaPackets.play(handler.player, CharaPackets.Scene.ERASE);
+            }
         });
         OnGameStarted.EVENT.register(level -> {
             LOST.remove(level);
             reset(level);
         });
         OnRoleSkillUse.BEFORE.register((player, role) -> !isPacified(player.level(), player));
-        AfterShieldAllowPlayerDeathWithKiller.EVENT.register((victim, killer, reason) -> !saveLife(victim, killer));
+        AfterShieldAllowPlayerDeathWithKiller.EVENT.register((victim, killer, reason) -> bypassHealth(victim, reason) || !saveLife(victim, killer));
         AllowPlayerDeathWithKiller.EVENT.register((victim, killer, reason) ->
                 GameUtils.isForcedDeathInProgress(victim) || (killer == null || !isPacified(victim.level(), killer)) && !dodge(victim, killer));
         OnGameEnd.EVENT.register((level, game) -> {
@@ -272,7 +274,7 @@ public final class CharaMeta {
                     || lv == 1 && stack.is(CharaItems.KNIFE),
                     -1, p.inventoryMenu.getCraftSlots());
         }
-        d.level = lv;
+        d.changeLevel(lv);
         d.souls = lv == 20 ? d.threshold + 20 : (Math.max(0, lv - 2) * d.threshold + 16) / 17;
         d.equip();
         advance(p, d, 0);
@@ -296,14 +298,33 @@ public final class CharaMeta {
         if (d.level == 20 && !locked(level)) {
             d.erased = true;
             round.stop(level);
-            round.eraseEnd = level.getServer().getTickCount() + 100;
+            round.phase = Finale.PHASE_CHOICE;
+            round.eraseEnd = level.getServer().getTickCount() + 120;
             round.previouslyFrozen = SREGameTimeComponent.KEY.get(level).timeFrozen;
             SREGameTimeComponent.KEY.get(level).setTimeFrozen(true);
             each(level, viewer -> {
-                sound(viewer, CharaSounds.ERASE_SLASH);
-                CharaPackets.play(viewer, CharaPackets.Scene.ERASE);
+                round.anchors.put(viewer.getUUID(), viewer.position());
+                CharaPackets.play(viewer, viewer == p ? CharaPackets.Scene.CHOICE : CharaPackets.Scene.WAIT);
             });
         }
+    }
+
+    static void chooseErase(ServerPlayer player) {
+        var round = ROUNDS.get(player.level());
+        if (round != null && round.owner == player && round.phase == Finale.PHASE_CHOICE)
+            round.startErase(player.serverLevel());
+    }
+
+    private void startErase(ServerLevel level) {
+        phase = Finale.PHASE_ERASE;
+        eraseEnd = level.getServer().getTickCount() + 64;
+        each(level, viewer -> CharaPackets.play(viewer, CharaPackets.Scene.ERASE));
+    }
+
+    private void unlock(ServerLevel level) {
+        phase = null;
+        anchors.clear();
+        SREGameTimeComponent.KEY.get(level).setTimeFrozen(previouslyFrozen);
     }
 
     static void cast(ServerPlayer player, boolean bell) {
@@ -415,6 +436,7 @@ public final class CharaMeta {
         var clock = SREGameTimeComponent.KEY.get(level);
         if (clock.getTime() < 1800) clock.setTime(1800);
         duration = clock.getTime();
+        CharaPackets.say(owner, "judgement_start");
         var game = SREGameWorldComponent.KEY.get(level);
         var officers = new ArrayList<ServerPlayer>();
         var others = new ArrayList<ServerPlayer>();
@@ -507,7 +529,7 @@ public final class CharaMeta {
     public static boolean locked(Level level) {
         if (!(level instanceof ServerLevel)) return false;
         var round = ROUNDS.get(level);
-        return round != null && round.eraseEnd != 0;
+        return round != null && round.phase != null;
     }
 
     private void checkJudgement(ServerLevel level, CharaRoleData data) {
@@ -522,17 +544,26 @@ public final class CharaMeta {
             if (!game.isKillerTeam(player)) data.survivors++;
         });
         if (data.judges == 0 && data.survivors <= data.limit && data.level == 19) {
-            data.level = 20;
+            data.changeLevel(20);
             advance(owner, data, 19);
             data.publish();
         } else if (oldJudges != data.judges || oldSurvivors != data.survivors || pulse == 10) data.publish();
     }
 
     private void tick(ServerLevel level) {
-        if (eraseEnd != 0) {
-            if (eraseEnd - level.getServer().getTickCount() == 86) each(level, viewer -> sound(viewer, CharaSounds.ERASE_BURST));
+        if (phase != null) {
+            each(level, viewer -> {
+                Vec3 anchor = anchors.computeIfAbsent(viewer.getUUID(), ignored -> viewer.position());
+                viewer.setDeltaMovement(Vec3.ZERO);
+                if (viewer.position().distanceToSqr(anchor) > .0001)
+                    viewer.teleportTo(anchor.x, anchor.y, anchor.z);
+            });
             if (level.getServer().getTickCount() - eraseEnd >= 0) {
-                eraseEnd = 0;
+                if (phase == Finale.PHASE_CHOICE) {
+                    startErase(level);
+                    return;
+                }
+                unlock(level);
                 var end = SREGameRoundEndComponent.KEY.get(level);
                 end.CustomWinnerPlayers.clear();
                 // 结算统计晚于职业组件清理，必须在锁定结束时记下唯一胜者。
@@ -540,7 +571,6 @@ public final class CharaMeta {
                 end.CustomWinnerTitle = Component.translatable("message.noellesroles.chara.erase")
                         .withStyle(style -> style.withFont(org.agmas.noellesroles.Noellesroles.id("ut_pixel")));
                 end.CustomWinnerSubtitle = null;
-                SREGameTimeComponent.KEY.get(level).setTimeFrozen(previouslyFrozen);
                 RoleUtils.customWinnerWin(level, "chara", ModRoles.CHARA.color());
             }
             return;
@@ -600,10 +630,7 @@ public final class CharaMeta {
     }
 
     private void stop(ServerLevel level) {
-        if (eraseEnd != 0) {
-            eraseEnd = 0;
-            SREGameTimeComponent.KEY.get(level).setTimeFrozen(previouslyFrozen);
-        }
+        if (phase != null) unlock(level);
         if (running) setRunning(level, false);
         if (duration > 0) MomentManager.end(level, CHARA_JUDGEMENT);
         duration = pulse = 0;

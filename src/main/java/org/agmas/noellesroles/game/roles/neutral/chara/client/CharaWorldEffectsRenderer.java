@@ -99,8 +99,9 @@ final class CharaWorldEffectsRenderer {
             }
             case BLOCK -> sprite(poses, BLOCK, 0, 0, .25F + time * .38F, .28F, alpha | 0xFFFFFF);
             case MISS -> {
+                if (age < 170) sprite(poses, DMG_MISS, 0, -.09F, time * .4F + .045F, .36F,
+                        (int) (190 * (1 - age / 170F)) << 24 | 0x87FFFF);
                 sprite(poses, DMG_MISS, 0, 0, time * .4F, .34F, alpha | 0xFFFFFF);
-                if (age < 430) sprite(poses, SANS_BLUEEYE, (int) (age / 90 % 2), -.76F, .12F, .52F, -1);
             }
             case PULSE -> sprite(poses, CHARA_IDLE, 0, 0, 0, 1.9F, alpha | 0xBC1228);
             case REFUSE_3D -> {

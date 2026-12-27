@@ -30,7 +30,8 @@ import net.fabricmc.api.Environment;
 import net.minecraft.client.Minecraft;
 import org.agmas.noellesroles.game.roles.neutral.chara.client.CharaClientConfig;
 import org.agmas.noellesroles.game.roles.neutral.chara.client.CharaClientArchive;
-import org.agmas.noellesroles.game.roles.neutral.chara.client.CharaEraseContractScreen;
+import org.agmas.noellesroles.game.roles.neutral.chara.client.CharaEffects;
+import org.agmas.noellesroles.game.roles.neutral.chara.client.CharaFont;
 import org.agmas.noellesroles.game.roles.neutral.chara.client.CharaPeace;
 import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.client.gui.screens.Screen;
@@ -90,15 +91,12 @@ public final class RoundSettlementScreen extends Screen {
 
     private RoundSettlementSnapshotPayload snapshot;
     private final CharaPeace peace = CharaClientArchive.takeSoullessPeace() ? new CharaPeace() : null;
-    private boolean contractReady;
     private float charaSlashTime;
-    private boolean charaSlashDone;
-    private java.util.function.Consumer<RoundSettlementSnapshotPayload> soulContract;
 
-    /** 灵魂契约剧场在案卷劈开后接管，低动效模式直接到达该节点。 */
-    public void onCharaDeskSplit(java.util.function.Consumer<RoundSettlementSnapshotPayload> callback) {
-        soulContract = callback;
+    private boolean erased() {
+        return winStatus == GameUtils.WinStatus.CUSTOM && "chara".equals(snapshot.customWinnerId());
     }
+
     private final FrameClock clock = new FrameClock();
     private final Spring pennantDropSpring = new Spring(0.0F, 210.0F, 18.0F);
     private final Spring sealImpactSpring = new Spring(0.0F, 320.0F, 17.0F);
@@ -150,7 +148,6 @@ public final class RoundSettlementScreen extends Screen {
     public RoundSettlementScreen(RoundSettlementSnapshotPayload snapshot) {
         super(Component.translatable("gui.sre.settlement.title"));
         this.snapshot = snapshot;
-        onCharaDeskSplit(ignored -> contractReady = CharaClientConfig.enabled() && CharaClientArchive.offered() && localPlayerWon);
         rebuildDerivedData();
     }
 
@@ -167,7 +164,7 @@ public final class RoundSettlementScreen extends Screen {
         super.init();
         spaceHeld = GLFW.glfwGetKey(minecraft.getWindow().getWindow(), GLFW.GLFW_KEY_SPACE) == GLFW.GLFW_PRESS;
         rebuildDerivedData();
-        if (!CinemaUiBridge.motionEnabled()) {
+        if (erased() || !CinemaUiBridge.motionEnabled()) {
             // 低动效直达案卷终态，同时保持 14 秒自动关闭倒计时正常运转
             timeline = deskEndTime();
             pennantDropSpring.snap(1.0F);
@@ -221,6 +218,8 @@ public final class RoundSettlementScreen extends Screen {
     public void render(GuiGraphics g, int mouseX, int mouseY, float partialTick) {
         float dt = clock.tick();
         ambientTime += dt;
+        if (erased()) charaSlashTime = CharaClientConfig.full() && CinemaUiBridge.motionEnabled()
+                ? Math.min(1.4F, charaSlashTime + dt) : 1.4F;
         if (closing) {
             closeElapsed += dt;
             if (!CinemaUiBridge.motionEnabled() || closeElapsed >= EXIT_DISSOLVE_SECONDS) {
@@ -245,7 +244,8 @@ public final class RoundSettlementScreen extends Screen {
         Layout L = computeLayout();
 
         // 1. 共享单星盘剧场底幕 + 阵营叙事粒子（退出期随 exitVis 丝滑消融透出 3D 大厅！）
-        renderTheaterBackdrop(g, headerT, deskT, exitVis);
+        if (!closing && erased() && charaSlashTime < 1.4F) g.fillGradient(0, 0, width, height, 0xFF050000, 0xFF480009);
+        else renderTheaterBackdrop(g, headerT, deskT, exitVis);
         super.render(g, mouseX, mouseY, partialTick);
 
         // 2. 顶部宽银幕天鹅绒暗边（随进入案卷桌温柔撤离）
@@ -280,16 +280,7 @@ public final class RoundSettlementScreen extends Screen {
             }
         }
         if (peace != null && deskT > .25F) peace.render(g, false);
-        if (!charaSlashDone && deskT > .2F && winStatus == GameUtils.WinStatus.CUSTOM
-                && "chara".equals(snapshot.customWinnerId())) {
-            charaSlashTime += dt;
-            if (CharaClientConfig.full() && CinemaUiBridge.motionEnabled() && charaSlashTime < .85F) {
-                org.agmas.noellesroles.game.roles.neutral.chara.client.CharaEffects.slash(g, charaSlashTime / .85F);
-            } else {
-                charaSlashDone = true;
-                if (soulContract != null) soulContract.accept(snapshot);
-            }
-        }
+        if (erased() && charaSlashTime < .62F) CharaEffects.slash(g, charaSlashTime / .62F);
     }
 
     private void beginSmoothClose() {
@@ -530,8 +521,7 @@ public final class RoundSettlementScreen extends Screen {
             closeBtnY = L.headerY + (L.headerH - closeBtnH) / 2;
             boolean hovClose = isInside(mouseX, mouseY, closeBtnX, closeBtnY, closeBtnW, closeBtnH);
             drawMiniButton(g, closeBtnX, closeBtnY, closeBtnW, closeBtnH,
-                    (contractReady ? CharaClientArchive.text("continue")
-                            : Component.translatable("gui.sre.settlement.close")).getString(),
+                    Component.translatable("gui.sre.settlement.close").getString(),
                     false, hovClose, SRETheme.GOLD, btnAlpha);
         } else {
             closeBtnW = 0;
@@ -911,7 +901,12 @@ public final class RoundSettlementScreen extends Screen {
         String prefix = p.winner() ? "[胜] " : "";
         String nameLine = prefix + p.name() + (isSelf ? " [你]" : "");
         int nameCol = isSelf ? SRETheme.GILT : (p.dead() ? SRETheme.MUTED : SRETheme.IVORY);
-        g.drawString(font, MapUiGraphics.clip(font, nameLine, avail), tx, y + 7, SRETheme.withAlpha(nameCol, alpha), false);
+        boolean overwritten = erased() && !p.winner() && charaSlashTime >= .28F && charaSlashTime < 1.4F;
+        if (overwritten && (charaSlashTime > .7F || (int) (charaSlashTime * 25) % 2 == 0)) {
+            g.drawString(font, CharaFont.text("999999"), tx, y + 7, 0xFFFF0019, false);
+        } else {
+            g.drawString(font, MapUiGraphics.clip(font, nameLine, avail), tx, y + 7, SRETheme.withAlpha(nameCol, alpha), false);
+        }
 
         g.drawString(font, MapUiGraphics.clip(font, roleDisplayName(p.roleId()), avail),
                 tx, y + 19, SRETheme.withAlpha(p.dead() ? SRETheme.blendColors(roleCol, 0xFF7D8594, 0.55F) : roleCol, alpha), false);
@@ -919,6 +914,11 @@ public final class RoundSettlementScreen extends Screen {
         g.drawString(font, MapUiGraphics.clip(font, buildPlayerMicroStats(p), avail),
                 tx, y + h - 13, SRETheme.withAlpha(p.dead() ? 0xFFA36A6E : SRETheme.GOLD_DIM, alpha), false);
         CharaUiMeta.scar(g, avX, avY, avSize, isSelf, timeline >= deskEndTime() && peace == null);
+        if (overwritten && charaSlashTime > .65F) {
+            float cover = smoothRange(charaSlashTime, .65F, .95F) * (1.0F - smoothRange(charaSlashTime, 1.05F, 1.4F));
+            CharaPeace.cross(g, x + 4, y + 3, w - 8, h - 6);
+            if (cover > 0.01F) g.fill(x, y, x + w, y + h, SRETheme.withAlpha(0xFF090002, .85F * cover));
+        }
         if (peace != null && peace.scarred()) CharaPeace.cross(g, x + 4, y + 3, w - 8, h - 6);
     }
 
@@ -1194,8 +1194,7 @@ public final class RoundSettlementScreen extends Screen {
         }
         if (closeBtnW > 0 && isInside(mouseX, mouseY, closeBtnX, closeBtnY, closeBtnW, closeBtnH)) {
             playClick(0.95F);
-            if (contractReady && CharaClientArchive.offered()) minecraft.setScreen(new CharaEraseContractScreen(false));
-            else beginSmoothClose();
+            beginSmoothClose();
             return true;
         }
         return super.mouseClicked(mouseX, mouseY, button);

@@ -701,26 +701,18 @@ public class LimitedInventoryScreen extends LimitedHandledScreen<InventoryMenu> 
         }
     }
 
-    private ItemStack boundDrag = ItemStack.EMPTY;
-
     @Override
     public boolean keyPressed(int keyCode, int scanCode, int modifiers) {
-        if (focusedSlot != null && minecraft.options.keyDrop.matches(keyCode, scanCode)
+        if (focusedSlot != null && minecraft.options.keyDrop.saveString().equals(
+                com.mojang.blaze3d.platform.InputConstants.getKey(keyCode, scanCode).getName())
                 && CharaHud.rejectDrop(focusedSlot.getItem())) return true;
         return super.keyPressed(keyCode, scanCode, modifiers);
     }
 
     @Override
-    public boolean mouseReleased(double mouseX, double mouseY, int button) {
-        if (button == 0 && isInTrash(mouseX, mouseY)) CharaHud.rejectDrop(boundDrag);
-        boundDrag = ItemStack.EMPTY;
-        return super.mouseReleased(mouseX, mouseY, button);
-    }
-
-    @Override
     public boolean mouseClicked(double mouseX, double mouseY, int button) {
-        boundDrag = button == 0 && focusedSlot != null && getMenu().getCarried().isEmpty()
-                && CharaItems.bound(focusedSlot.getItem()) ? focusedSlot.getItem() : ItemStack.EMPTY;
+        if (button == 0 && focusedSlot != null && getMenu().getCarried().isEmpty()
+                && CharaItems.bound(focusedSlot.getItem()) && CharaHud.rejectDrop(focusedSlot.getItem())) return true;
         if (button == 0 && isInTrash(mouseX, mouseY)) {
             ItemStack carried = this.getMenu().getCarried();
             if (CharaHud.rejectDrop(carried)) return true;

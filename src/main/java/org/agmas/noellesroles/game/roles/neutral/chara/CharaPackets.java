@@ -21,7 +21,7 @@ public final class CharaPackets {
         @Override public Type<State> type() { return ID; }
     }
 
-    public enum Scene { FALL, REFUSE, PEACE, CUT, LOAD, ERASE, END_JUDGE, CLEAR, CONTRACT, PACIFIST_SOULLESS }
+    public enum Scene { FALL, REFUSE, PEACE, CUT, LOAD, ERASE, END_JUDGE, CLEAR, CHOICE, WAIT, CONTRACT, PACIFIST_SOULLESS }
     public enum FxType { KNIFE_HIT, KNIFE_CRIT, BLOCK, MISS, REFUSE_3D, BOND, PULSE }
     public enum Choice { CHECK, PROTECT, CALM }
 
@@ -94,8 +94,8 @@ public final class CharaPackets {
         @Override public Type<Hold> type() { return ID; }
     }
 
-    public enum SyncReason { JOIN, START, UPDATE, OFFER, WRITE, DELETE }
-    public enum SoulAction { ACCEPT, CLEANSE, MISSING }
+    public enum SyncReason { JOIN, START, UPDATE, WRITE, DELETE }
+    public enum SoulAction { ADVANCE, CLEANSE, MISSING }
 
     public record CharaArchiveSyncS2C(CompoundTag data, SyncReason reason) implements CustomPacketPayload {
         public static final Type<CharaArchiveSyncS2C> ID = new Type<>(Noellesroles.id("chara_archive"));
@@ -120,8 +120,10 @@ public final class CharaPackets {
     public static void register() {
         PayloadTypeRegistry.playS2C().register(CharaArchiveSyncS2C.ID, CharaArchiveSyncS2C.CODEC);
         PayloadTypeRegistry.playC2S().register(SoulRequest.ID, SoulRequest.CODEC);
-        ServerPlayNetworking.registerGlobalReceiver(SoulRequest.ID, (msg, ctx) ->
-                CharaArchiveSavedData.get(ctx.player().serverLevel()).request(ctx.player(), msg.action));
+        ServerPlayNetworking.registerGlobalReceiver(SoulRequest.ID, (msg, ctx) -> {
+            if (msg.action == SoulAction.ADVANCE) CharaMeta.chooseErase(ctx.player());
+            else CharaArchiveSavedData.get(ctx.player().serverLevel()).request(ctx.player(), msg.action);
+        });
         PayloadTypeRegistry.playS2C().register(WorldFx.ID, WorldFx.CODEC);
         PayloadTypeRegistry.playC2S().register(Action.ID, Action.CODEC);
         ServerPlayNetworking.registerGlobalReceiver(Action.ID, (msg, ctx) -> {

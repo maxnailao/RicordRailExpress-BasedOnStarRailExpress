@@ -13,13 +13,13 @@ public final class CharaIntroDialogue {
     private String[] options;
     private int typed, hover = -1, left, top, width;
     private float scale;
-    private boolean scribbled;
+    private boolean scribbled, erased;
 
     public void select(boolean selected) {
         if (!selected) {
             scale = 0;
             scene = null;
-            scribbled = false;
+            scribbled = erased = false;
             options = null;
             return;
         }
@@ -83,7 +83,8 @@ public final class CharaIntroDialogue {
         if (index < 0) return false;
         String next = choice(index);
         CharaClientArchive.sound(CharaSounds.UI_SELECT);
-        scribbled = true;
+        if (next.equals("erase")) erased = true;
+        scribbled = !erased;
         enter(next.equals("again") ? "open.again" : next);
         return true;
     }
@@ -91,7 +92,7 @@ public final class CharaIntroDialogue {
     public void render(GuiGraphics graphics, int column, int row, int available, int height, int mouseX, int mouseY) {
         if (scene == null || height < 8 || available < 16) return;
         long now = Util.getMillis(), elapsed = now - started;
-        if (now - opened >= 4000) scribbled = true;
+        if (!erased && now - opened >= 4000) scribbled = true;
         float zoom = CharaDialogueOverlay.opening(elapsed);
         scale = Math.min((height - 4F) / HEIGHT, Math.min(1F, available / 260F)) * zoom;
         int logical = Math.round(available * zoom / scale);

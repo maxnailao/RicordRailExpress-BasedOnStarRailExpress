@@ -6,7 +6,10 @@ import com.mojang.blaze3d.vertex.DefaultVertexFormat;
 import com.mojang.blaze3d.vertex.Tesselator;
 import com.mojang.blaze3d.vertex.VertexFormat;
 import com.mojang.math.Axis;
+import java.util.concurrent.ThreadLocalRandom;
 import net.minecraft.Util;
+import net.minecraft.client.Minecraft;
+import net.minecraft.client.resources.sounds.SimpleSoundInstance;
 import net.minecraft.client.gui.Font;
 import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.client.renderer.GameRenderer;
@@ -19,10 +22,20 @@ final class CharaCombatOverlay {
     private static Scene scene;
     private static long started;
     private static int cue;
+    private static SimpleSoundInstance eraseSound;
+
+    private static void eraseCue(net.minecraft.sounds.SoundEvent event) {
+        var sounds = Minecraft.getInstance().getSoundManager();
+        if (eraseSound != null) sounds.stop(eraseSound);
+        eraseSound = event == null ? null : SimpleSoundInstance.forUI(event, 1F);
+        if (eraseSound != null) sounds.play(eraseSound);
+    }
 
     static void start(Scene next) {
-        if (next != null && (scene == Scene.ERASE && age() < 5000
+        if (next != null && (scene == Scene.ERASE && age() < 3200
                 || scene == Scene.REFUSE && age() < 1550 && next != Scene.ERASE)) return;
+        if (next == Scene.ERASE) eraseCue(CharaSounds.ERASE_SLASH);
+        else if (eraseSound != null) eraseCue(null);
         scene = next;
         started = Util.getMillis();
         cue = 0;
@@ -32,11 +45,13 @@ final class CharaCombatOverlay {
 
     private static int age() { return (int) (Util.getMillis() - started); }
 
+    static boolean erasing() { return scene == Scene.ERASE; }
+
     static float shake() {
         if (scene == null) return 0;
         int elapsed = age();
         return switch (scene) {
-            case ERASE -> impulse(elapsed - 700, 650);
+            case ERASE -> elapsed >= 650 && elapsed < 2450 ? .65F + ThreadLocalRandom.current().nextFloat() * .35F : 0;
             case REFUSE -> impulse(elapsed - 1000, 220);
             default -> 0;
         };
@@ -49,13 +64,17 @@ final class CharaCombatOverlay {
     static void tick() {
         if (scene == null) return;
         int elapsed = age();
+        if (scene == Scene.ERASE) {
+            if (cue == 0 && elapsed >= 650) { cue++; eraseCue(CharaSounds.ERASE_BURST); }
+            if (cue == 1 && elapsed >= 2450) { cue++; eraseCue(null); }
+        }
         if (scene == Scene.REFUSE) {
             if (cue == 0 && elapsed >= 545) { cue++; CharaClientArchive.sound(CharaSounds.REVIVE_CHARGE); }
             else if (cue == 1 && elapsed >= 1000) { cue++; CharaClientArchive.sound(CharaSounds.REVIVE_BURST); }
             else if (cue == 2 && elapsed >= 1340) { cue++; CharaClientArchive.sound(CharaSounds.TIME_TEAR); }
         }
         if (elapsed >= switch (scene) {
-            case ERASE -> 5000;
+            case ERASE -> 3200;
             case REFUSE -> 1550;
             case PEACE -> 3400;
             case LOAD -> 700;
@@ -66,10 +85,8 @@ final class CharaCombatOverlay {
     static void render(GuiGraphics graphics, Font font) {
         if (scene == null) return;
         int elapsed = age(), centerX = graphics.guiWidth() / 2, centerY = graphics.guiHeight() / 2;
-        if (!CharaClientConfig.enabled()) {
-            if (scene == Scene.ERASE)
-                graphics.drawCenteredString(font, CharaFont.text(scene.name()), centerX, centerY + 22, 0xFFFF2838);
-            else if (scene == Scene.REFUSE || scene == Scene.PEACE || scene == Scene.FALL)
+        if (!CharaClientConfig.enabled() && scene != Scene.ERASE) {
+            if (scene == Scene.REFUSE || scene == Scene.PEACE || scene == Scene.FALL)
                 graphics.drawCenteredString(font, CharaClientArchive.text(scene.name().toLowerCase(java.util.Locale.ROOT)),
                         centerX, centerY + 24, -1);
             return;
@@ -146,46 +163,59 @@ final class CharaCombatOverlay {
 
     private static void erase(GuiGraphics graphics, int elapsed) {
         int width = graphics.guiWidth(), height = graphics.guiHeight();
-        float length = (float) Math.hypot(width, height);
-        float angle = (float) Math.atan2(height, width);
-        float burst = impulse(elapsed - 700, 430);
-        int size = elapsed < 700 ? 1 : (int) (burst * 27);
-        for (int sign : new int[]{-1, 1}) {
-            graphics.pose().pushPose();
-            graphics.pose().translate(width / 2F, height / 2F, 0);
-            graphics.pose().mulPose(Axis.ZP.rotation(angle * sign));
-            int extent = (int) (length * .51 * Math.min(1, elapsed / 380F));
-            graphics.fill(-extent, -size, extent, size, 0xFFFF001C);
-            if (size > 1) graphics.fill(-extent, -size / 2, extent, size / 2, -1);
-            graphics.pose().popPose();
+        graphics.fill(0, 0, width, height, elapsed < 650 ? 0xEB000000 : 0xFF000000);
+        if (elapsed >= 2450) return;
+        if (elapsed < 650) {
+            float swing = elapsed < 405 ? elapsed / 2025F : .2F + .8F * (elapsed - 405) / 245F;
+            CharaEffects.slash(graphics, swing);
+            if (elapsed > 535 && CharaClientConfig.full()) flash(graphics, (elapsed - 535) / 115F);
+            return;
         }
-        if (elapsed < 700) return;
-        flash(graphics, burst * burst);
-        if (elapsed < 1100) CharaEffects.slash(graphics, (elapsed - 700) / 400F);
-        flood(graphics, elapsed - 700);
-    }
-
-    static void flood(GuiGraphics graphics, int elapsed) {
-        int width = graphics.guiWidth(), height = graphics.guiHeight();
-        int step = Math.max(18, width / 26);
-        int limit = Math.min(width + step, elapsed * width / 330);
+        boolean shake = CharaClientConfig.full() && !io.wifi.starrailexpress.SREClientConfig.instance().disableScreenShake;
+        var random = ThreadLocalRandom.current();
+        int step = Math.max(10, width / 37);
+        int offsetX = shake ? random.nextInt(-step, step + 1) : 0;
+        int offsetY = shake ? random.nextInt(-step, step + 1) : 0;
         graphics.flush();
         RenderSystem.enableBlend();
         RenderSystem.setShader(GameRenderer::getPositionTexColorShader);
         RenderSystem.setShaderTexture(0, DMG_NUM.texture);
         var matrix = graphics.pose().last().pose();
         var buffer = Tesselator.getInstance().begin(VertexFormat.Mode.QUADS, DefaultVertexFormat.POSITION_TEX_COLOR);
-        for (int top = -step; top < height; top += step) {
-            int shift = Math.floorMod(elapsed / 5 + top * 7 / 11, step);
-            for (int left = -step + shift; left < limit; left += step) {
-                int color = 0xFFFF0010;
-                buffer.addVertex(matrix, left, top, 0).setUv(.9F, 0).setColor(color);
-                buffer.addVertex(matrix, left, top + step, 0).setUv(.9F, 1).setColor(color);
-                buffer.addVertex(matrix, left + step, top + step, 0).setUv(1, 1).setColor(color);
-                buffer.addVertex(matrix, left + step, top, 0).setUv(1, 0).setColor(color);
+        for (int layer = 0; layer < 4; layer++) {
+            int size = switch (layer) {
+                case 0 -> step;
+                case 1 -> width / 11;
+                case 2 -> width / 8;
+                default -> width / 6;
+            };
+            int color = switch (layer) {
+                case 0 -> 0xFF97000A;
+                case 1 -> 0xFFCF0011;
+                case 2 -> 0xFFFF0018;
+                default -> 0xFFFF2027;
+            };
+            int origin = layer == 0 ? -2 * step : (width - 9 * size) / 2;
+            int first = layer == 0 ? -2 * step : height * (layer * 2 - 1) / 6 - size / 2;
+            int rows = layer == 0 ? height / step + 5 : 1;
+            int columns = layer == 0 ? width / step + 6 : 9;
+            int band = Math.max(3, size / 6);
+            for (int row = 0; row < rows; row++) {
+                for (int strip = 0; strip < size; strip += band) {
+                    int shift = shake && random.nextInt(5) == 0 ? random.nextInt(-step * 2, step * 2 + 1) : 0;
+                    int top = first + offsetY + row * size + strip;
+                    int bottom = top + Math.min(band, size - strip);
+                    float upper = (float) strip / size, lower = (float) (strip + bottom - top) / size;
+                    for (int column = 0; column < columns; column++) {
+                        int left = origin + offsetX + shift + column * size;
+                        buffer.addVertex(matrix, left, top, 0).setUv(.9F, upper).setColor(color);
+                        buffer.addVertex(matrix, left, bottom, 0).setUv(.9F, lower).setColor(color);
+                        buffer.addVertex(matrix, left + size, bottom, 0).setUv(1, lower).setColor(color);
+                        buffer.addVertex(matrix, left + size, top, 0).setUv(1, upper).setColor(color);
+                    }
+                }
             }
         }
         BufferUploader.drawWithShader(buffer.buildOrThrow());
-        RenderSystem.disableBlend();
     }
 }

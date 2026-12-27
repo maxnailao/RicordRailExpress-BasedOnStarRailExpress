@@ -23,6 +23,8 @@ import net.fabricmc.fabric.api.event.player.UseEntityCallback;
 import net.fabricmc.fabric.api.networking.v1.ServerPlayConnectionEvents;
 import net.minecraft.ChatFormatting;
 import net.minecraft.network.chat.Component;
+import net.minecraft.resources.ResourceLocation;
+import net.minecraft.world.item.ItemStack;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.sounds.SoundEvent;
@@ -65,6 +67,69 @@ public final class CharaRole extends CustomWinnerRole {
         var game = SREGameWorldComponent.KEY.get(p.level());
         return game.getGameStatus() == SREGameWorldComponent.GameStatus.ACTIVE && game.isSkillAvailable && GameUtils.isPlayerAliveAndSurvival(p)
                 && !blocked(p) && !p.hasEffect(ModEffects.SAFE_TIME) && !p.hasEffect(ModEffects.USED_BANED);
+    }
+
+    static boolean bypassHealth(Player victim, ResourceLocation reason) {
+        if (GameUtils.isForcedDeathInProgress(victim) || reason == null) return true;
+        return switch (reason.getPath()) {
+            case "meeting", "voted_out", "void", "out_of_world", "fell_out_of_train", "fall_damage",
+                    "disconnected", "timeout", "suicide" -> true;
+            default -> false;
+        };
+    }
+
+    private static boolean allowDeath(Player victim, Player killer, ResourceLocation reason) {
+        if (!(victim instanceof ServerPlayer player) || bypassHealth(player, reason)) return true;
+        var data = data(player);
+        if (data == null || data.level <= 1 || !GameUtils.isPlayerAliveAndSurvival(player)
+                || SREGameWorldComponent.KEY.get(player.level()).getGameStatus() != SREGameWorldComponent.GameStatus.ACTIVE) return true;
+        long now = player.level().getGameTime();
+        if (now < data.safeUntil) return false;
+        int damage = Math.max(12, Math.round(data.maxHp * .62F));
+        data.hp = Math.max(0, data.hp - damage);
+        data.publish();
+        if (data.hp == 0) return true;
+        data.safeUntil = now + 25;
+        var away = killer == null || killer == player ? player.getLookAngle().reverse()
+                : player.position().subtract(killer.position()).normalize();
+        player.push(away.x * .3, .12, away.z * .3);
+        player.hurtMarked = true;
+        sound(player, CharaSounds.HEART_CRACK);
+        CharaPackets.say(player, "hurt_low", data.hp);
+        return false;
+    }
+
+    private static final int FOOD_HEAL_NORMAL = 8;
+    private static final int FOOD_HEAL_RICH = 16;
+    public static final int FOOD_HEAL_COOLDOWN = 1200;
+    static final int FOOD_HEAL_MAX_USES = 3;
+
+    public static void onConsumeFood(ServerPlayer player, ItemStack stack, boolean rich) {
+        var data = data(player);
+        if (data == null || !GameUtils.isPlayerAliveAndSurvival(player) || CharaMeta.locked(player.level())
+                || SREGameWorldComponent.KEY.get(player.level()).getGameStatus() != SREGameWorldComponent.GameStatus.ACTIVE) return;
+        String itemJson = Component.Serializer.toJson(stack.getHoverName(), player.registryAccess());
+        if (data.level <= 1 || data.hp >= data.maxHp) {
+            player.playNotifySound(CharaSounds.ACT_SPARE, SoundSource.PLAYERS, .25F, 1F);
+            CharaPackets.say(player, "eat_topped", itemJson);
+            return;
+        }
+        if (data.healsUsed >= FOOD_HEAL_MAX_USES) {
+            CharaPackets.say(player, "eat_limit", itemJson);
+            return;
+        }
+        long now = player.level().getGameTime();
+        if (now < data.healReadyAt) {
+            CharaPackets.say(player, "eat_cooldown", itemJson, (int) ((data.healReadyAt - now + 19) / 20));
+            return;
+        }
+        int healed = Math.min(data.maxHp - data.hp, rich ? FOOD_HEAL_RICH : FOOD_HEAL_NORMAL);
+        data.hp += healed;
+        data.healsUsed++;
+        data.healReadyAt = now + FOOD_HEAL_COOLDOWN;
+        data.publish();
+        soundWorld(player, CharaSounds.ACT_SPARE);
+        CharaPackets.say(player, data.hp == data.maxHp ? "eat_full" : "eat_heal", itemJson, healed);
     }
 
     static void sound(ServerPlayer p, SoundEvent event) {
@@ -212,7 +277,9 @@ public final class CharaRole extends CustomWinnerRole {
                     instanceof io.wifi.starrailexpress.content.item.KnifeItem) || !parry(player, attacker);
         });
         AllowPlayerDeathWithKiller.EVENT.register((victim, killer, reason) -> {
-            if (reason == null || GameUtils.isForcedDeathInProgress(victim)) return true;
+            if (bypassHealth(victim, reason)) return true;
+            var data = data(victim);
+            if (data != null && data.safeUntil > victim.level().getGameTime()) return false;
             boolean attack = switch (reason.getPath()) {
                 case "knife_stab", "ninja_knife_kill", "knife_puppeteer", "sniper_rifle", "short_shotgun", "execute" -> true;
                 default -> reason.getPath().endsWith("_shot") || reason.equals(GameConstants.DeathReasons.ZERO_ONE_FIVE);
@@ -232,11 +299,10 @@ public final class CharaRole extends CustomWinnerRole {
             });
         });
         CharaMeta.register();
+        AfterShieldAllowPlayerDeathWithKiller.EVENT.register(CharaRole::allowDeath);
         CharaSave.register();
         ServerPlayConnectionEvents.JOIN.register((handler, sender, server) ->
                 CharaArchiveSavedData.get(server.overworld()).sync(handler.player, CharaPackets.SyncReason.JOIN));
-        ServerPlayConnectionEvents.DISCONNECT.register((handler, server) ->
-                CharaArchiveSavedData.get(server.overworld()).disconnect(handler.player.getUUID()));
         OnGameEnd.EVENT.register((level, game) -> {
             try {
                 CharaArchiveSavedData.get(level).finish(level, game);
@@ -372,7 +438,7 @@ public final class CharaRole extends CustomWinnerRole {
         if (lastSurvivor(p)) {
             var d = data(p);
             int previous = d.level;
-            d.level = 20;
+            d.changeLevel(20);
             CharaMeta.advance(p, d, previous);
             d.publish();
             return WinStatus.NONE;

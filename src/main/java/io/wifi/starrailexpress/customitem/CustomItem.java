@@ -16,7 +16,6 @@
 package io.wifi.starrailexpress.customitem;
 
 import io.wifi.starrailexpress.api.ChargeableItem;
-import io.wifi.starrailexpress.client.StaminaRenderer;
 import io.wifi.starrailexpress.content.item.api.SREItemProperties;
 import net.minecraft.network.chat.Component;
 import net.minecraft.server.level.ServerPlayer;
@@ -31,7 +30,6 @@ import net.minecraft.world.item.TooltipFlag;
 import net.minecraft.world.item.UseAnim;
 import net.minecraft.world.level.Level;
 
-import java.awt.Color;
 import java.util.List;
 
 /**
@@ -58,6 +56,12 @@ public class CustomItem extends Item implements SREItemProperties.LeftClickHurta
     private static final long ON_RELEASE_FLASH_INTERVAL = 40L;
     private static String lastOnReleaseFlashId = "";
     private static long lastOnReleaseFlashTick = Long.MIN_VALUE / 2;
+
+    private static Runnable chargeFlash;
+
+    public static void setChargeFlash(Runnable flash) {
+        chargeFlash = flash;
+    }
 
     public CustomItem(Properties properties) {
         super(properties);
@@ -301,8 +305,9 @@ public class CustomItem extends Item implements SREItemProperties.LeftClickHurta
             case FOOD -> {
                 if (data.consumeOnEat) {
                     // 原版路径：施加食物数值并消耗 1 个
+                    ItemStack consumed = stack.copyWithCount(1);
                     ItemStack result = super.finishUsingItem(stack, level, entity);
-                    CustomItemRuntime.onFoodConsumed(player, result, data);
+                    CustomItemRuntime.onFoodConsumed(player, consumed, data);
                     yield result;
                 }
                 // 不消耗：手动结算食物数值
@@ -396,7 +401,7 @@ public class CustomItem extends Item implements SREItemProperties.LeftClickHurta
             lastOnReleaseFlashId = data.id;
             lastOnReleaseFlashTick = now;
         }
-        StaminaRenderer.triggerScreenEdgeEffect(Color.pink.getRGB(), 300L, 0.5f);
+        if (player.level().isClientSide && chargeFlash != null) chargeFlash.run();
     }
 
     // ==================== 耐久条 ====================

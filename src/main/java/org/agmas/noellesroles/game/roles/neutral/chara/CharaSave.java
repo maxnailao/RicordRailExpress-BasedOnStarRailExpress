@@ -6,14 +6,17 @@ import io.wifi.starrailexpress.cca.SRERoleDataPlayerComponent;
 import io.wifi.starrailexpress.cca.SREWeakArmorPlayerComponent;
 import io.wifi.starrailexpress.cca.SREPlayerPsychoComponent;
 import io.wifi.starrailexpress.event.AfterShieldAllowPlayerDeathWithKiller;
-import io.wifi.starrailexpress.event.AllowPlayerDeathWithKiller;
 import io.wifi.starrailexpress.game.GameUtils;
+import net.minecraft.nbt.CompoundTag;
+import net.minecraft.nbt.ListTag;
 import net.minecraft.nbt.Tag;
 import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.sounds.SoundSource;
 import org.agmas.noellesroles.Noellesroles;
 import org.agmas.noellesroles.api.time.TimeRewind;
 import org.agmas.noellesroles.api.time.TimeRewindEvents;
 import org.agmas.noellesroles.api.time.TimeRewindOptions;
+import org.agmas.noellesroles.api.time.TimeRewindSnapshot;
 import org.agmas.noellesroles.init.ModEntities;
 
 final class CharaSave {
@@ -23,7 +26,7 @@ final class CharaSave {
         TimeRewindEvents.BEFORE_RESTORE.register((player, state) -> {
             var data = CharaRole.data(player);
             if (data == null || !data.restoring) return;
-            state.put("Inventory", player.getInventory().save(new net.minecraft.nbt.ListTag()));
+            state.put("Inventory", player.getInventory().save(new ListTag()));
             state.putInt("SelectedItemSlot", player.getInventory().selected);
         });
         TimeRewindEvents.CAPTURE.register((p, tag) -> {
@@ -35,80 +38,92 @@ final class CharaSave {
             tag.remove("noellesroles:time_rewind_camera");
             tag.remove("noellesroles:time_rewind_vehicle");
             tag.getList("active_effects", Tag.TAG_COMPOUND).removeIf(effect -> {
-                String id = ((net.minecraft.nbt.CompoundTag) effect).getString("id");
+                String id = ((CompoundTag) effect).getString("id");
                 return id.endsWith(":invincible") || id.endsWith(":safe_time")
                         || id.equals("minecraft:absorption") || id.equals("minecraft:resistance");
             });
         });
-        AllowPlayerDeathWithKiller.EVENT.register((victim, killer, reason) -> {
-            var d = CharaRole.data(victim);
-            return d == null || victim.level().getGameTime() >= d.safeUntil;
-        });
-        // 先让普通盾和弱盾结算，只在致命命中时消耗星体。
         AfterShieldAllowPlayerDeathWithKiller.EVENT.register((victim, killer, reason) -> {
-            if (!(victim instanceof ServerPlayer p) || GameUtils.isForcedDeathInProgress(p)) return true;
+            if (!(victim instanceof ServerPlayer p) || CharaRole.bypassHealth(p, reason)) return true;
             var d = CharaRole.data(p);
             long now = p.level().getGameTime();
-            if (d == null || !GameUtils.isPlayerAliveAndSurvival(p) || d.rescueAt > now || !valid(p, d) || CharaRole.blocked(p)) return true;
+            if (d == null || d.level != 1 || !GameUtils.isPlayerAliveAndSurvival(p) || d.rescueAt > now
+                    || !valid(p, d) || CharaRole.blocked(p)) return true;
+            var star = d.star;
             if (!restore(p, d)) return true;
             d.rescueAt = now + 1800;
             SREAbilityPlayerComponent.KEY.get(p).setCooldown(600);
-            CharaPackets.fx(p, CharaPackets.FxType.REFUSE_3D, d.star.position().add(0, 1, 0));
             d.safeUntil = now + 31;
-            d.clearStar();
+            CharaPackets.fx(p, CharaPackets.FxType.REFUSE_3D, star.position().add(0, 1, 0));
             CharaPackets.play(p, CharaPackets.Scene.REFUSE);
+            d.clearStar();
             return false;
         });
     }
 
     private static boolean valid(ServerPlayer p, CharaRoleData d) {
-        return d.star != null && d.star.tickCount >= 20 && !d.star.isRemoved() && d.star.level() == p.level() && d.snapshot != null;
+        return d.snapshot != null && d.star != null && d.star.tickCount >= 20
+                && !d.star.isRemoved() && d.star.level() == p.level();
     }
 
-    static boolean use(ServerPlayer p, boolean reset) {
-        var d = CharaRole.data(p);
-        var ability = SREAbilityPlayerComponent.KEY.get(p);
-        if (d == null || !CharaRole.active(p) || ability.hasCooldown()) return false;
-        if (d.star != null && d.star.tickCount < 20) return false;
-        if (d.level == 1 && (valid(p, d) || d.peaceSaved)) {
-            CharaRole.tell(p, valid(p, d) ? "passive" : "peace_spent");
-            return false;
-        }
-        if (!reset && valid(p, d)) {
-            if (!restore(p, d)) {
-                CharaRole.tell(p, "unavailable");
-                return false;
-            }
-            ability.setCooldown(1100);
-            CharaPackets.play(p, CharaPackets.Scene.LOAD);
-            CharaRole.tell(p, "loaded");
-            d.publish();
-            return true;
-        }
+    private static TimeRewindSnapshot capture(ServerPlayer player, CharaRoleData data) {
         try {
-            d.capturing = true;
+            data.capturing = true;
             var options = TimeRewindOptions.builder().excludeComponent(SREArmorPlayerComponent.KEY)
                     .excludeComponent(SREWeakArmorPlayerComponent.KEY).excludeComponent(SRERoleDataPlayerComponent.KEY)
                     .excludeComponent(SREPlayerPsychoComponent.KEY).excludeComponent(SREAbilityPlayerComponent.KEY).build();
-            var snapshot = TimeRewind.capture(p, options);
-            var star = new SaveStarEntity(ModEntities.SAVE_STAR, p.level());
-            star.place(p);
-            if (!p.serverLevel().addFreshEntity(star)) return false;
-            d.clearStar();
-            if (d.level == 1) d.peaceSaved = true;
-            d.star = star;
-            d.snapshot = snapshot;
-            d.publish();
-            p.serverLevel().playSound(null, p.getX(), p.getY(), p.getZ(), CharaSounds.SAVE,
-                    net.minecraft.sounds.SoundSource.PLAYERS, 1F, 1F);
-            inspect(p);
-            return true;
-        } catch (RuntimeException | LinkageError e) {
-            Noellesroles.LOGGER.warn("Chara SAVE {}", p.getUUID(), e);
-            return false;
+            return TimeRewind.capture(player, options);
+        } catch (RuntimeException | LinkageError exception) {
+            Noellesroles.LOGGER.warn("Chara SAVE {}", player.getUUID(), exception);
+            return null;
         } finally {
-            d.capturing = false;
+            data.capturing = false;
         }
+    }
+
+    static boolean use(ServerPlayer player, boolean reset) {
+        var data = CharaRole.data(player);
+        if (data == null || !CharaRole.active(player)) return false;
+        var star = data.star;
+        if (data.level == 1 && (star != null || data.peaceSaved)) {
+            CharaRole.tell(player, star != null && !star.isRemoved() ? "passive" : "peace_spent");
+            return false;
+        }
+        var ability = SREAbilityPlayerComponent.KEY.get(player);
+        if (ability.hasCooldown()) return false;
+        if (data.level >= 2 && star != null && !reset) {
+            if (star.isRemoved() || star.level() != player.level() || star.tickCount < 20
+                    || !player.level().noCollision(player, player.getBoundingBox().move(star.position().subtract(player.position())))) {
+                CharaRole.tell(player, "unavailable");
+                return false;
+            }
+            player.stopRiding();
+            player.teleportTo(star.getX(), star.getY(), star.getZ());
+            player.setDeltaMovement(net.minecraft.world.phys.Vec3.ZERO);
+            player.fallDistance = 0;
+            ability.setCooldown(900);
+            CharaPackets.play(player, CharaPackets.Scene.LOAD);
+            CharaRole.tell(player, "loaded");
+            data.publish();
+            return true;
+        }
+        TimeRewindSnapshot snapshot = null;
+        if (data.level == 1) {
+            snapshot = capture(player, data);
+            if (snapshot == null) return false;
+        }
+        var next = new SaveStarEntity(ModEntities.SAVE_STAR, player.level());
+        next.place(player);
+        if (!player.serverLevel().addFreshEntity(next)) return false;
+        data.clearStar();
+        if (data.level == 1) data.peaceSaved = true;
+        data.star = next;
+        data.snapshot = snapshot;
+        data.publish();
+        player.serverLevel().playSound(null, player.getX(), player.getY(), player.getZ(), CharaSounds.SAVE,
+                SoundSource.PLAYERS, 1F, 1F);
+        inspect(player);
+        return true;
     }
 
     static void inspect(ServerPlayer owner) {
@@ -128,11 +143,12 @@ final class CharaSave {
             var result = TimeRewind.restore(p, d.snapshot);
             if (result.failures().stream().anyMatch(f -> f.scope().equals("vanilla") || f.scope().equals("player")))
                 return false;
-            int remaining = (int) (d.knifeAt - p.level().getGameTime());
+            long now = p.level().getGameTime();
+            int remaining = (int) (d.knifeAt - now);
             if (remaining > 0) p.getCooldowns().addCooldown(CharaItems.KNIFE, remaining);
             if (d.slashCooldown > 0) p.getCooldowns().addCooldown(CharaItems.CUT, d.slashCooldown);
-            if (d.actAt > p.level().getGameTime()) p.getCooldowns().addCooldown(CharaItems.ACT, (int) (d.actAt - p.level().getGameTime()));
-            if (d.mercyAt > p.level().getGameTime()) p.getCooldowns().addCooldown(CharaItems.MERCY, (int) (d.mercyAt - p.level().getGameTime()));
+            if (d.actAt > now) p.getCooldowns().addCooldown(CharaItems.ACT, (int) (d.actAt - now));
+            if (d.mercyAt > now) p.getCooldowns().addCooldown(CharaItems.MERCY, (int) (d.mercyAt - now));
             d.equip();
             return true;
         } catch (RuntimeException | LinkageError e) {

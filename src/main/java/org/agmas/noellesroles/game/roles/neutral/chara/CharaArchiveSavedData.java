@@ -17,8 +17,6 @@ public final class CharaArchiveSavedData extends SavedData {
             () -> new CharaArchiveSavedData(new CompoundTag()), (tag, lookup) -> new CharaArchiveSavedData(tag), null);
     private final CompoundTag root;
     private final CompoundTag players;
-    // 签约资格只属于当前连接和本次结算，不随存档恢复。
-    private final Set<UUID> offers = new HashSet<>();
     private final Map<UUID, UUID> opponents = new HashMap<>();
 
     private CharaArchiveSavedData(CompoundTag tag) {
@@ -60,7 +58,6 @@ public final class CharaArchiveSavedData extends SavedData {
 
     void start(ServerPlayer p) {
         UUID id = p.getUUID();
-        offers.remove(id);
         opponents.remove(id);
         var tag = profile(id);
         if (tag.getBoolean("pendingNemesis") && tag.hasUUID("lastNemesisUuid")) opponents.put(id, tag.getUUID("lastNemesisUuid"));
@@ -68,8 +65,6 @@ public final class CharaArchiveSavedData extends SavedData {
         setDirty();
         sync(p, SyncReason.START);
     }
-
-    void disconnect(UUID id) { offers.remove(id); }
 
     boolean nemesis(ServerPlayer p, UUID other) {
         return other.equals(opponents.get(p.getUUID()));
@@ -112,24 +107,23 @@ public final class CharaArchiveSavedData extends SavedData {
             victims.putInt(key, victims.getInt(key) + 1);
         }
         tag.put("victims", victims);
-        offers.add(id);
-        CharaRole.each(level, p -> sync(p, p.getUUID().equals(id) ? SyncReason.OFFER : SyncReason.UPDATE));
+        tag.putBoolean("soulless", true);
+        tag.putLong("soulAcceptedAt", System.currentTimeMillis());
+        CharaRole.each(level, p -> sync(p, p.getUUID().equals(id) ? SyncReason.WRITE : SyncReason.UPDATE));
     }
 
     void request(ServerPlayer p, SoulAction action) {
         UUID id = p.getUUID();
-        if (action == SoulAction.ACCEPT && !offers.remove(id)) return;
         if (action == SoulAction.MISSING) {
             var tag = profile(id);
             if (!tag.getBoolean("soulless")) return;
             tag.putLong("lastTauntAt", System.currentTimeMillis());
             narrate(p, "missing", p.getScoreboardName());
         }
-        setSoul(p, action == SoulAction.ACCEPT);
+        setSoul(p, false);
     }
 
     void setSoul(ServerPlayer p, boolean value) {
-        offers.remove(p.getUUID());
         var tag = profile(p.getUUID());
         tag.putBoolean("soulless", value);
         tag.putLong("soulAcceptedAt", value ? System.currentTimeMillis() : 0);
