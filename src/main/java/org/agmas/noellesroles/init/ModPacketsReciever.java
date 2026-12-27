@@ -1,6 +1,7 @@
 package org.agmas.noellesroles.init;
 
 import io.wifi.starrailexpress.api.data.RoleData;
+import org.agmas.noellesroles.role_data.killer.AssassinRoleData;
 import org.agmas.noellesroles.role_data.neutral.MonokumaRoleData;
 import io.wifi.starrailexpress.SRE;
 import io.wifi.starrailexpress.api.RoleSkill;
@@ -777,6 +778,9 @@ public class ModPacketsReciever {
         return;
       ItemStack mainHandItem = player.getMainHandItem();
       if (mainHandItem.getItem() instanceof ThrowingKnife tk) {
+        // 丢弃键投掷允许绕过普通刺击长冷却，但不能绕过刺客的开局限制。
+        if (RoleData.test(AssassinRoleData.class, player, AssassinRoleData::isKnifeLocked))
+          return;
         ItemCooldowns cooldowns1 = player.getCooldowns();
         Map<Item, ItemCooldowns.CooldownInstance> cooldowns = cooldowns1.cooldowns;
         if (GameUtils.isPlayerAliveAndSurvival(player) && cooldowns1.isOnCooldown(tk)

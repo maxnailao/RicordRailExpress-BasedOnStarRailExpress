@@ -4,6 +4,7 @@ import com.mojang.blaze3d.vertex.PoseStack;
 import io.wifi.starrailexpress.api.RolePassive;
 import io.wifi.starrailexpress.api.RoleSkill;
 import io.wifi.starrailexpress.api.SRERole;
+import io.wifi.starrailexpress.api.data.RoleData;
 import io.wifi.starrailexpress.cca.SREAbilityPlayerComponent;
 import io.wifi.starrailexpress.client.SREClient;
 import io.wifi.starrailexpress.client.gui.OpeningPresentationCoordinator;
@@ -19,6 +20,7 @@ import org.agmas.noellesroles.client.transition.RoleTransitionClient;
 import org.agmas.noellesroles.game.roles.innocence.child.ChildPlayerComponent;
 import org.agmas.noellesroles.init.RoleInitialItems;
 import org.agmas.noellesroles.role.ModRoles;
+import org.agmas.noellesroles.role_data.killer.AssassinRoleData;
 
 import java.util.List;
 
@@ -148,7 +150,15 @@ public final class UnifiedSkillHud {
             boolean isReady = false;
             int color;
             int bg;
-            if (cooldown > 0) {
+            var assassin = role == ModRoles.ASSASSIN && ability != null
+                    ? RoleData.getNullable(AssassinRoleData.class, client.player) : null;
+            if (assassin != null && cooldown <= 0) {
+                stateText = Component.translatable(assassin.isActive()
+                        ? "hud.noellesroles.assassin.active" : "hud.noellesroles.assassin.idle",
+                        assassin.remainingSeconds());
+                color = assassin.isActive() ? FG_READY : CHARGE_FG;
+                bg = assassin.isActive() ? BG_READY : BG_EMPTY;
+            } else if (cooldown > 0) {
                 stateText = Component.translatable("hud.sre.skill.cooldown",
                         String.format("%.1f", cooldown / 20.0F));
                 color = FG_COOLDOWN;

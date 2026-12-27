@@ -26,6 +26,7 @@ import net.minecraft.world.entity.item.ItemEntity;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.Items;
 import org.agmas.harpymodloader.events.ModdedRoleAssigned;
+import org.agmas.noellesroles.role_data.killer.AssassinRoleData;
 import org.agmas.noellesroles.role_data.killer.MaChenXuRoleData;
 import org.agmas.noellesroles.game.roles.killer.ma_chen_xu.SackGhostItems;
 import org.agmas.noellesroles.ConfigWorldComponent;
@@ -682,6 +683,11 @@ public class ModRolesInitialEventRegister {
                         "skill.noellesroles.thousand_faces.disguise",
                         context -> ThousandFacesPlayerComponent.useDisguise(context.player()))
                         .cooldownSeconds(60).showOnHud(true).announceToSelf(false).build());
+
+        RoleSkill.register(ModRoles.ASSASSIN,
+                RoleSkill.skill(SRE.id("assassin_silent_step"), "skill.noellesroles.assassin.silent_step",
+                        context -> RoleData.test(AssassinRoleData.class, context.player(), AssassinRoleData::toggle))
+                        .cooldownTicks(0).showOnHud(true).build());
 
         // 荡索者·钩爪：G 键发射钩爪把自己拉过去；拉取中按跳跃借绳索惯性上荡（不断绳），再按 G 断开（保留动能甩出）
         RoleSkill.register(ModRoles.RECON_BOT,

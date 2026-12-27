@@ -197,6 +197,7 @@ public class ModRoles {
     // 西部牛仔角色 ID - 警长阵营
     public static final ResourceLocation NIUZAI_JUEDOUBA_ID = Noellesroles.id("niuzai_juedouba");
     public static final ResourceLocation GLITCH_ROBOT_ID = Noellesroles.id("glitch_robot");
+    public static final ResourceLocation ASSASSIN_ID = Noellesroles.id("assassin");
     // 荡索者（杀手阵营·钩爪）
     public static final ResourceLocation RECON_BOT_ID = Noellesroles.id("recon_bot");
     public static final ResourceLocation AVENGER_ID = Noellesroles.id("avenger");
@@ -1945,6 +1946,12 @@ public class ModRoles {
             }
                     .setComponentKey(ExecutionerPlayerComponent.KEY))
             .setDefaultMax(1);
+    /** 刺客（杀手阵营）：飞刀与可随时切换的静步。 */
+    public static final SRERole ASSASSIN = TMMRoles.registerRole(
+            new org.agmas.noellesroles.role.killer.AssassinRole(ASSASSIN_ID))
+            .setRoleData(org.agmas.noellesroles.role_data.killer.AssassinRoleData::new)
+            .setDefaultMax(1);
+
     /**
      * 荡索者（杀手阵营）
      * - 杀手透视（本能）+ 杀手心情条（真实心情，由杀手能力自带）

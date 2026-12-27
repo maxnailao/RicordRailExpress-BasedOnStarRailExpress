@@ -1,4 +1,9 @@
 {
+  "announcement.star.role.assassin": "刺客",
+  "announcement.star.goals.assassin": "用静步掩盖脚步声，配合杀手同伴消灭乘客。",
+  "skill.noellesroles.assassin.silent_step": "静步",
+  "hud.noellesroles.assassin.active": "开启 · 剩余 %s 秒",
+  "hud.noellesroles.assassin.idle": "关闭 · 可用 %s 秒",
   "message.noellesroles.apocalypse.seventh.ashes_sub": "%s 人沦为祭品 · 技能冷却 -25%%",
   "message.noellesroles.apocalypse.seventh.ashes_none": "无人揭印 · 技能冷却 -25%%",
   "message.noellesroles.apocalypse.seventh.ashes_title": "第七印闭合 · 灰烬血战",

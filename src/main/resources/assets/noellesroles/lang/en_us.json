@@ -1,4 +1,9 @@
 {
+  "announcement.star.role.assassin": "Assassin",
+  "announcement.star.goals.assassin": "Silence your footsteps and work with the other killers to eliminate the passengers.",
+  "skill.noellesroles.assassin.silent_step": "Silent Step",
+  "hud.noellesroles.assassin.active": "On · %s s left",
+  "hud.noellesroles.assassin.idle": "Off · %s s available",
   "message.noellesroles.apocalypse.seventh.ashes_sub": "%s sacrificed · Ability cooldowns -25%%",
   "message.noellesroles.apocalypse.seventh.ashes_none": "None unsealed · Ability cooldowns -25%%",
   "message.noellesroles.apocalypse.seventh.ashes_title": "Seal Closed · Battle of Ashes",
