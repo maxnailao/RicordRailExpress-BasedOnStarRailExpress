@@ -1,5 +1,9 @@
 package org.agmas.noellesroles.init;
 
+import org.agmas.noellesroles.game.roles.innocence.xiaohuanxiong.RaccoonRole;
+import org.agmas.noellesroles.game.roles.innocence.qiyidazhuan.PortalRoleData;
+import org.agmas.noellesroles.game.roles.innocence.zapi.ZapiRole;
+import org.agmas.noellesroles.game.roles.innocence.gunmugunmu.GunmuRoleData;
 import io.wifi.starrailexpress.SRE;
 import org.agmas.noellesroles.game.roles.innocence.penguin.PenguinRole;
 import io.wifi.starrailexpress.api.RolePassive;
@@ -687,6 +691,26 @@ public class ModRolesInitialEventRegister {
                         "skill.noellesroles.thousand_faces.disguise",
                         context -> ThousandFacesPlayerComponent.useDisguise(context.player()))
                         .cooldownSeconds(60).showOnHud(true).announceToSelf(false).build());
+
+        RoleSkill.register(ModRoles.XIAOHUANXIONG,
+                RoleSkill.skill(SRE.id("raccoon_report"), "skill.noellesroles.xiaohuanxiong",
+                        context -> RaccoonRole.query(context.player()))
+                        .cooldownTicks(0).showOnHud(true).announceToSelf(false).build());
+
+        RoleSkill.register(ModRoles.QIYIDAZHUAN,
+                RoleSkill.skill(PortalRoleData.SKILL, "skill.noellesroles.qiyidazhuan", PortalRoleData::activate)
+                        .cooldownSeconds(75).toggleable(true).showOnHud(true).announceToSelf(false).build());
+
+        RoleSkill.register(ModRoles.ZAPI,
+                RoleSkill.skill(SRE.id("zapi_mention"), "skill.noellesroles.zapi.mention", ZapiRole::mention)
+                        .cooldownTicks(0).showOnHud(true).build(),
+                RoleSkill.skill(SRE.id("zapi_mugs"), "skill.noellesroles.zapi.mugs", ZapiRole::mugs)
+                        .cooldownSeconds(120).showOnHud(true).build());
+
+        RoleSkill.register(ModRoles.GUNMUGUNMU,
+                RoleSkill.skill(SRE.id("gunmugunmu"), "skill.noellesroles.gunmugunmu",
+                        context -> RoleData.test(GunmuRoleData.class, context.player(), GunmuRoleData::cast))
+                        .cooldownTicks(0).showOnHud(true).build());
 
         RoleSkill.register(ModRoles.ASSASSIN,
                 RoleSkill.skill(SRE.id("assassin_silent_step"), "skill.noellesroles.assassin.silent_step",

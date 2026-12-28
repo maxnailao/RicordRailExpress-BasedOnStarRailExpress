@@ -1,5 +1,7 @@
 package org.agmas.noellesroles.client.hud;
 
+import org.agmas.noellesroles.game.roles.innocence.qiyidazhuan.PortalRoleData;
+import org.agmas.noellesroles.game.roles.innocence.gunmugunmu.GunmuRoleData;
 import com.mojang.blaze3d.vertex.PoseStack;
 import io.wifi.starrailexpress.api.RolePassive;
 import io.wifi.starrailexpress.api.RoleSkill;
@@ -153,7 +155,17 @@ public final class UnifiedSkillHud {
             int bg;
             var assassin = role == ModRoles.ASSASSIN && ability != null
                     ? RoleData.getNullable(AssassinRoleData.class, client.player) : null;
-            if (assassin != null && cooldown <= 0) {
+            int portalTicks = role == ModRoles.QIYIDAZHUAN ? PortalRoleData.remaining(client.player) : 0;
+            if (portalTicks > 0) {
+                stateText = Component.translatable("hud.noellesroles.qiyidazhuan.close", (portalTicks + 19) / 20);
+                color = 0xFFFFA240;
+                bg = BG_READY;
+            } else if (role == ModRoles.GUNMUGUNMU && cooldown <= 0) {
+                stateText = GunmuRoleData.status(client.player);
+                isReady = GunmuRoleData.ready(client.player);
+                color = isReady ? FG_READY : FG_COOLDOWN;
+                bg = isReady ? BG_READY : BG_COOLDOWN;
+            } else if (assassin != null && cooldown <= 0) {
                 stateText = Component.translatable(assassin.isActive()
                         ? "hud.noellesroles.assassin.active" : "hud.noellesroles.assassin.idle",
                         assassin.remainingSeconds());

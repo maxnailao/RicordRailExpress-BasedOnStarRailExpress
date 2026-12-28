@@ -1,5 +1,6 @@
 package org.agmas.noellesroles.init;
 
+import org.agmas.noellesroles.game.roles.innocence.zapi.ZapiVideoItem;
 import dev.doctor4t.ratatouille.util.registrar.ItemRegistrar;
 import io.wifi.starrailexpress.api.ChargeableItemRegistry;
 import io.wifi.starrailexpress.api.impl.KnifeChargeableItem;
@@ -806,6 +807,7 @@ public class ModItems {
     public static final Item FIRE_AXE = register(
             new FireAxeItem(new Item.Properties().stacksTo(1).durability(FireAxeItem.MAX_DURABILITY)),
             "fire_axe", WEAPONS_GROUP);
+    public static final Item ZAPI_VIDEO = register(new ZapiVideoItem(), "zapi_video", TOOLS_GROUP);
     public static final Item THROWING_KNIFE = register(
             new ThrowingKnife((new Item.Properties()).stacksTo(1)), "throwing_knife",
             WEAPONS_GROUP);

@@ -111,6 +111,15 @@ public final class AreaMapManager {
     public static int getSizeX() { return sizeX; }
     public static int getSizeZ() { return sizeZ; }
     public static int getStep() { return step; }
+
+    /** 只接受本次扫描中有地形的格子；返回该格实际取样的方块。 */
+    public static BlockPos sampledPosition(double cellX, double cellZ) {
+        int x = Mth.floor(cellX), z = Mth.floor(cellZ);
+        if (x < 0 || z < 0 || x >= sizeX || z >= sizeZ) return null;
+        int index = z * sizeX + x;
+        if (!sampled.get(index) || colors[index] == 0) return null;
+        return new BlockPos(originX + x * step, elevations[index], originZ + z * step);
+    }
     public static double worldToCellX(double worldX) { return (worldX - originX) / step; }
     public static double worldToCellZ(double worldZ) { return (worldZ - originZ) / step; }
 

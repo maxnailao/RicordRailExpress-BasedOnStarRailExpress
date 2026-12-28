@@ -39,6 +39,8 @@ public class MinecraftClientMixin {
         if (SRE.isLobby)
             return original;
         if (StormClient.blocksSight()) return false;
+        // 原版发光也会透墙，不能在本能高亮被屏蔽后回退到原版轮廓。
+        if (original && SREClient.hidesYandereOutline(entity)) return false;
         // 使用实时计算而非缓存，确保平民角色（如监护人/智力障碍患者）的高亮轮廓也能正确渲染
         if (SREClient.getInstinctHighlight(entity) != -1)
             return true;

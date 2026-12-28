@@ -116,6 +116,12 @@ public class ModEffects {
      */
     public static final Holder<MobEffect> TRIPWIRE_SLOW = register("tripwire_slow",
             new SimpleMobEffect(MobEffectCategory.HARMFUL, 0xB41E14));
+    public static final Holder<MobEffect> ZAPI_MUG = register("zapi_mug",
+            new SimpleMobEffect(MobEffectCategory.NEUTRAL, 0xF5AB31));
+    public static final Holder<MobEffect> ZAPI_STAMINA = register("zapi_stamina",
+            new SimpleMobEffect(MobEffectCategory.BENEFICIAL, 0xFFD25D));
+    public static final Holder<MobEffect> GUNMU_FORM = register("gunmu_form",
+            new SimpleMobEffect(MobEffectCategory.NEUTRAL, 0xC68046));
     public static final Holder<MobEffect> USED_BANED = register("used_baned",
             new SimpleMobEffect(MobEffectCategory.HARMFUL, 0xFFFFFF));
     public static final Holder<MobEffect> ONLY_NO_COLLIDE = register("only_no_collide",
@@ -720,6 +726,7 @@ public class ModEffects {
     public static float getStaminaCapacityMultiplier(LivingEntity entity) {
         int amp = getAmplifier(entity, STAMINA_BOOST);
         float capacity = amp < 0 ? 1f : 1f + 0.35f * (amp + 1);
+        if (entity.hasEffect(ZAPI_STAMINA)) capacity = Math.max(capacity, 2f);
         return entity instanceof Player player
                 ? capacity * MorticianBodyMakerPlayerComponent.KEY.get(player).funeralStaminaMultiplier()
                 : capacity;

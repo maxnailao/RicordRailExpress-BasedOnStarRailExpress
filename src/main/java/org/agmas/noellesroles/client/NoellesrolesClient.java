@@ -513,6 +513,8 @@ public class NoellesrolesClient implements ClientModInitializer {
         // 注册对话 NPC 实体渲染器
         EntityRendererRegistry.register(ModEntities.DIALOG_NPC,
                 org.agmas.noellesroles.client.renderer.DialogNpcEntityRenderer::new);
+        EntityRendererRegistry.register(ModEntities.ARCANE_GATE,
+                org.agmas.noellesroles.client.render.ArcaneGateRenderer::new);
         // 注册时空旅者传送门实体渲染器
         EntityRendererRegistry.register(ModEntities.RUIKE_PORTAL,
                 org.agmas.noellesroles.client.render.RuikePortalRenderer::new);
@@ -642,6 +644,8 @@ public class NoellesrolesClient implements ClientModInitializer {
         });
         ClientEmbalmerState.register();
         org.agmas.noellesroles.client.ClientEmbalmerPaletteState.register();
+        ModRoles.ZAPI.setInventoryScreenExtensionFactory(
+                org.agmas.noellesroles.client.rolescreen.ZapiRoleScreenExtension::new);
         ModRoles.EMBALMER.setInventoryScreenExtensionFactory(
                 org.agmas.noellesroles.client.rolescreen.EmbalmerRoleScreenExtension::new);
         ModRoles.WIZARD.setInventoryScreenExtensionFactory(

@@ -5,6 +5,7 @@ import io.wifi.starrailexpress.cca.SREArmorPlayerComponent;
 import io.wifi.starrailexpress.cca.SREGameWorldComponent;
 import io.wifi.starrailexpress.cca.SREPlayerPsychoComponent;
 import io.wifi.starrailexpress.content.entity.PlayerBodyEntity;
+import io.wifi.starrailexpress.content.entity.ShenfaArrowEntity;
 import io.wifi.starrailexpress.event.OnShieldBroken;
 import io.wifi.starrailexpress.game.GameUtils;
 import io.wifi.starrailexpress.util.ParticleFx;
@@ -125,7 +126,14 @@ public class ArrowMixin {
                     if (gameWorld.isRole(serverPlayer, ModRoles.POACHER)) {
                         // 盗猎者的普通箭/毒箭 - 直接击杀玩家，并立即销毁箭矢防止多杀
                         isHit = true;
+                        // 神罚皮肤手动创建箭实体，不携带发射武器。弩箭不触发弓冷却。
+                        var weapon = arrow.getWeaponItem();
+                        boolean fromBow = arrow instanceof ShenfaArrowEntity || (weapon != null && weapon.is(Items.BOW));
+                        boolean aliveBefore = GameUtils.isPlayerAliveAndSurvival(player);
                         GameUtils.killPlayer(player, true, serverPlayer, SRE.id("arrow"));
+                        if (fromBow && aliveBefore && player.isSpectator() && player != serverPlayer) {
+                            ModComponents.POACHER.get(serverPlayer).startBowKillCooldown();
+                        }
                         arrow.discard();
                         ci.cancel();
                         return;

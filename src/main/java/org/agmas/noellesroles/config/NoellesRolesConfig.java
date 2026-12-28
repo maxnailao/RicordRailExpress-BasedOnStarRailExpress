@@ -1082,7 +1082,7 @@ public class NoellesRolesConfig implements ConfigData {
     public int yandereKillIncomeStage1 = 25;
     /** 病娇 - 注视爱慕对象时每秒获得的金币 */
     public int yandereObserveCoinsPerSecond = 2;
-    /** 病娇 - 爱慕对象被他人杀死后原地哭泣的秒数（期间无敌、不能移动） */
+    /** 病娇 - 爱慕对象被他人杀死后哭泣的秒数（期间无敌、缓慢 I） */
     public int yandereCrySeconds = 10;
     /** 病娇 - 「回忆」技能引导秒数（期间无法移动） */
     public int yandereRecoverSeconds = 4;

@@ -1,5 +1,8 @@
 package org.agmas.noellesroles.init;
 
+import org.agmas.noellesroles.game.roles.innocence.xiaohuanxiong.RaccoonRole;
+import org.agmas.noellesroles.game.roles.innocence.zapi.ZapiRole;
+import org.agmas.noellesroles.game.roles.innocence.gunmugunmu.GunmuRole;
 import org.agmas.noellesroles.game.roles.neutral.pelican.PelicanManager;
 import org.agmas.noellesroles.game.chat.RoleChatPhases;
 import io.wifi.starrailexpress.SRE;
@@ -813,6 +816,9 @@ public class ModEventsRegister {
     public static final int TRACK_DISTANCE = 8;
 
     public static void registerEvents() {
+        GunmuRole.registerEvents();
+        ZapiRole.registerEvents();
+        RaccoonRole.registerEvents();
         // Cake Maker: ingredient input via right-click on smoker interaction entity
         UseEntityCallback.EVENT.register((player, world, hand, entity, hitResult) -> {
             if (world.isClientSide || hand != InteractionHand.MAIN_HAND)

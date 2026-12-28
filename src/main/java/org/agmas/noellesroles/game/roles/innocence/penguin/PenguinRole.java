@@ -40,15 +40,8 @@ public final class PenguinRole extends NormalRole {
         RoleSkill.register(role,
                 RoleSkill.skill(Noellesroles.id("penguin_call"), "skill.noellesroles.stinky_penguin.call",
                         ctx -> {
-                            Data data = active(ctx.player());
-                            if (data == null) return false;
-                            SoundEvent sound = switch (data.nextCall) {
-                                case 1 -> NRSounds.PENGUIN_GUGU;
-                                case 2 -> NRSounds.PENGUIN_CRY;
-                                default -> NRSounds.PENGUIN_HEY;
-                            };
-                            play(ctx.player(), sound);
-                            data.nextCall = (data.nextCall + 1) % 3;
+                            if (active(ctx.player()) == null) return false;
+                            play(ctx.player(), NRSounds.PENGUIN_GUGU);
                             return true;
                         }).cooldownSeconds(20).noCastCCA(true).showOnHud(true).build(),
                 RoleSkill.skill(Noellesroles.id("penguin_kick"), "skill.noellesroles.stinky_penguin.kick",
@@ -76,7 +69,6 @@ public final class PenguinRole extends NormalRole {
     }
 
     public static final class Data extends SimpleRoleData {
-        private int nextCall;
         private int stillTicks;
         private Vec3 anchor;
         private Vec3 previous;
@@ -215,14 +207,12 @@ public final class PenguinRole extends NormalRole {
         @Override
         public void writeToRewindNbt(CompoundTag tag, HolderLookup.Provider lookup) {
             writeToSyncNbt(tag, lookup);
-            tag.putInt("nextCall", nextCall);
             tag.putInt("still", stillTicks);
         }
 
         @Override
         public void readFromRewindNbt(CompoundTag tag, HolderLookup.Provider lookup) {
             readFromSyncNbt(tag, lookup);
-            nextCall = tag.getInt("nextCall");
             stillTicks = tag.getInt("still");
             anchor = player.position();
             direction = null;

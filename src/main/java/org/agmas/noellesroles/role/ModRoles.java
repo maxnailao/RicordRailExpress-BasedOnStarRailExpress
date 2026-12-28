@@ -1,5 +1,9 @@
 package org.agmas.noellesroles.role;
 
+import org.agmas.noellesroles.game.roles.innocence.xiaohuanxiong.RaccoonRole;
+import org.agmas.noellesroles.game.roles.innocence.qiyidazhuan.PortalRoleData;
+import org.agmas.noellesroles.game.roles.innocence.zapi.ZapiRole;
+import org.agmas.noellesroles.game.roles.innocence.gunmugunmu.GunmuRoleData;
 import com.mojang.serialization.Codec;
 import io.wifi.starrailexpress.SRE;
 import io.wifi.starrailexpress.api.*;
@@ -1948,6 +1952,22 @@ public class ModRoles {
             }
                     .setComponentKey(ExecutionerPlayerComponent.KEY))
             .setDefaultMax(1);
+
+    public static final SRERole XIAOHUANXIONG = TMMRoles.registerRole(
+            new RaccoonRole(Noellesroles.id("xiaohuanxiong"))).setCanSeeCoin(true).setDefaultMax(1);
+
+    public static final SRERole QIYIDAZHUAN = TMMRoles.registerRole(new NormalRole(
+            Noellesroles.id("qiyidazhuan"), 0xFF7024, true, false, SRERole.MoodType.REAL,
+            TMMRoles.CIVILIAN.getMaxSprintTime(), false))
+            .setRoleData(PortalRoleData::new).setDefaultMax(1);
+
+    public static final SRERole ZAPI = TMMRoles.registerRole(new ZapiRole(Noellesroles.id("zapi")))
+            .setCanSeeCoin(true).setDefaultMax(1);
+
+    public static final SRERole GUNMUGUNMU = TMMRoles.registerRole(
+            new org.agmas.noellesroles.game.roles.innocence.gunmugunmu.GunmuRole(Noellesroles.id("gunmugunmu")))
+            .setRoleData(GunmuRoleData::new).setCanSeeCoin(true).setDefaultMax(1);
+
     /** 刺客（杀手阵营）：飞刀与可随时切换的静步。 */
     public static final SRERole ASSASSIN = TMMRoles.registerRole(
             new org.agmas.noellesroles.role.killer.AssassinRole(ASSASSIN_ID))
@@ -4256,7 +4276,7 @@ public class ModRoles {
      * 病娇 - 特殊中立（<b>不再自然刷新</b>，只由携带「扭曲的爱」的爱慕者二阶段转化而来）
      * - 深粉色；真实心情（SAN 消耗 2 倍，SAN 过低不减速）
      * - 一阶段：绑定爱慕对象；注视他回 SAN + 每秒 2 金币；其他玩家累计靠近 30 秒成为目标；
-     * 击杀非目标掉 SAN、击杀只给 25 金币；爱慕对象被别人杀死 → 原地哭泣 10 秒（无敌）→ 疯魔
+     * 击杀非目标掉 SAN、击杀只给 25 金币；爱慕对象被别人杀死 → 哭泣 10 秒（无敌、缓慢 I）→ 疯魔
      * - 二阶段：目标数达存活人数 2/3 后可亲手杀死爱慕对象；全场播报、无 SAN、正常击杀金币、
      * 商店追加疯魔模式（500）、本能变特殊透视
      * - 本能只透视爱慕对象（粉）与目标（红）；其他杀手看她仍是「爱慕者」

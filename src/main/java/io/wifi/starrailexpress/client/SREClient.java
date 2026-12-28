@@ -1952,7 +1952,17 @@ public class SREClient implements ClientModInitializer {
         return 0;// 无
     }
 
+    public static boolean hidesYandereOutline(Entity target) {
+        if (!(target instanceof Player other) || gameComponent == null || !gameComponent.isRunning()) {
+            return false;
+        }
+        var viewer = Minecraft.getInstance().player;
+        return viewer != null && viewer != other && !GameUtils.isPlayerSpectatingOrCreativeIgnoreShitSplit(viewer)
+                && gameComponent.isRole(other, org.agmas.noellesroles.role.ModRoles.YANDERE);
+    }
+
     public static int getInstinctHighlight(Entity target) {
+        if (hidesYandereOutline(target)) return -1;
         if (org.agmas.noellesroles.game.apocalypse.client.DualityHud.blocked(target)) return -1;
         if (org.agmas.noellesroles.game.apocalypse.client.DualityHud.active()) {
             int mark = org.agmas.noellesroles.game.apocalypse.client.ApocalypseClient.highlightColor(target, false);

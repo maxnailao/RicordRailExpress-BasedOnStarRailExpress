@@ -1806,6 +1806,9 @@ public class ModPacketsReciever {
           }
         });
 
+    ServerPlayNetworking.registerGlobalReceiver(PortalDestinationPacket.ID, (payload, context) ->
+        org.agmas.noellesroles.game.roles.innocence.qiyidazhuan.PortalRoleData.select(context.player(), payload));
+
     // 船长舱门调度：选择目标房间门或取消（pos 为 null 表示取消）
     ServerPlayNetworking.registerGlobalReceiver(ConductorSelectDoorC2SPacket.ID, (payload, context) -> {
       context.server().execute(() -> {

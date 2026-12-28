@@ -518,6 +518,11 @@ public class ModEntities {
                     .trackedUpdateRate(1)
                     .build());
 
+    public static final EntityType<ArcaneGateEntity> ARCANE_GATE = Registry.register(
+            BuiltInRegistries.ENTITY_TYPE, Noellesroles.id("arcane_gate"),
+            EntityType.Builder.<ArcaneGateEntity>of(ArcaneGateEntity::new, MobCategory.MISC)
+                    .sized(2.4f, 2.4f).clientTrackingRange(6).noSave().noSummon().build("arcane_gate"));
+
     /**
      * 时空旅者传送门实体 - 类似地狱门的传送门，两两配对
      */

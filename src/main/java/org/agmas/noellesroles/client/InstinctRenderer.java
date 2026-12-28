@@ -1,5 +1,6 @@
 package org.agmas.noellesroles.client;
 
+import org.agmas.noellesroles.game.roles.innocence.xiaohuanxiong.RaccoonRole;
 import org.agmas.noellesroles.game.roles.neutral.chara.client.CharaHud;
 import io.wifi.starrailexpress.api.SREGameModes;
 import io.wifi.starrailexpress.api.SRERole;
@@ -211,6 +212,13 @@ public class InstinctRenderer {
             }
             return -1;
         });
+        // 小浣熊无需开启本能即可看见存活的联盟成员。
+        registerPassiveVision((target, enabled) -> {
+            if (!(target instanceof Player member)) return -1;
+            var self = Minecraft.getInstance().player;
+            return RaccoonRole.canSee(self, member) ? RaccoonRole.ALLY_COLOR : -1;
+        });
+
         // 阿蒙透视：开启直觉后只能看到被时之虫标记过的玩家（潜伏中或已成熟），其余玩家一律不透视。
         // 事件首个非 -1 返回值生效，必须早于通用回退逻辑注册，否则其他监听器/默认逻辑会先给出颜色。
         OnGetInstinctHighlight.EVENT.register((target, hasInstinct) -> {
