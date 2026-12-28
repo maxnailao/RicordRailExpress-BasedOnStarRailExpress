@@ -689,13 +689,15 @@ public final class CharaMeta {
 
     static void castEraseSlash(ServerPlayer player, CharaRoleData data, long now) {
         var round = round(player.serverLevel());
-        var start = player.getEyePosition().add(0, -.28, 0);
-        var end = start.add(player.getLookAngle().scale(isGenocideOwner(player) ? 12 : 10));
-        var offset = Vec3.directionFromRotation(0, player.getYRot() + 90).scale(.85).add(0, .32, 0);
+        Vec3 eye = player.getEyePosition().add(0, -.22, 0);
+        Vec3 look = player.getLookAngle();
+        Vec3 start = clip(player, eye, eye.add(look.scale(.75)));
+        Vec3 end = start.add(look.scale(isGenocideOwner(player) ? 12 : 10));
+        var offset = Vec3.directionFromRotation(0, player.getYRot() + 90).scale(.72).add(0, .28, 0);
         var first = clip(player, start, start.add(offset));
         var second = clip(player, start, start.subtract(offset));
         var slash = new CharaPackets.Slash(first, clip(player, first, end.subtract(offset)), second,
-                clip(player, second, end.add(offset)), now + 14, false);
+                clip(player, second, end.add(offset)), now + 17, false);
         round.pendingSlashes.put(player.getUUID(), new PendingSlash(player, slash));
         data.eraseReadyAt = now + (isGenocideOwner(player) ? 440 : 800);
         data.genocideActGlobalAt = now + 30;
@@ -765,34 +767,48 @@ public final class CharaMeta {
         var killed = new ArrayList<ServerPlayer>();
         var broken = new ArrayList<ServerPlayer>();
         var combos = new ArrayList<ServerPlayer>();
+        List<ServerPlayer> candidates = new ArrayList<>();
         each(level, target -> {
-            if (target == caster || locked(level) || !GameUtils.isPlayerAliveAndSurvival(target)
-                    || !intersectsWide(target, slash)) return;
-            hits.add(target);
-            if (parry(target, caster) || dodge(target, caster, true)) return;
-            boolean exposed = isPreyMarked(level, target) || isAnySlotBroken(level, target);
-            boolean shielded = shieldCount(target) > 0;
-            flashVessel(target, caster);
-            if (shielded) {
-                breakShield(target, caster);
-                broken.add(target);
-                soundWorld(target, CharaSounds.HEART_CRACK);
-                if (!exposed) {
+            if (target != caster && !locked(level) && GameUtils.isPlayerAliveAndSurvival(target)
+                    && intersectsWide(target, slash)) candidates.add(target);
+        });
+        candidates.sort(Comparator.comparing((ServerPlayer p) -> !(isPreyMarked(level, p) || isAnySlotBroken(level, p)))
+                .thenComparing(p -> !(running && judges.containsKey(p.getUUID())))
+                .thenComparingDouble(p -> p.position().distanceToSqr(origin))
+                .thenComparing(ServerPlayer::getUUID));
+        int killsRemaining = 2;
+        for (var target : candidates) {
+            try {
+                hits.add(target);
+                if (parry(target, caster) || dodge(target, caster, true)) continue;
+                boolean exposed = isPreyMarked(level, target) || isAnySlotBroken(level, target);
+                boolean shielded = shieldCount(target) > 0;
+                flashVessel(target, caster);
+                if (shielded) {
+                    breakShield(target, caster);
+                    broken.add(target);
+                    soundWorld(target, CharaSounds.HEART_CRACK);
+                }
+                if (killsRemaining <= 0 || (shielded && !exposed)) {
                     target.push(direction.x * .65, .18, direction.z * .65);
                     target.hurtMarked = true;
                     target.addEffect(new MobEffectInstance(MobEffects.MOVEMENT_SLOWDOWN, 60, 0));
                     target.addEffect(new MobEffectInstance(MobEffects.GLOWING, 60, 0));
-                    return;
+                    continue;
                 }
+                CharaPackets.fx(target, CharaPackets.FxType.KNIFE_CRIT, target.position().add(0, 1, 0));
+                GameUtils.killPlayer(target, true, caster, Noellesroles.id("chara_erase_slash"));
+                // 击杀赏金回调需要先读取猎物印记。
+                if (shielded) preyMarks.remove(target.getUUID());
+                if (!GameUtils.isPlayerAliveAndSurvival(target)) {
+                    killsRemaining--;
+                    killed.add(target);
+                    if (shielded) combos.add(target);
+                }
+            } catch (RuntimeException | LinkageError e) {
+                Noellesroles.LOGGER.warn("Chara ERASE {}", target.getUUID(), e);
             }
-            CharaPackets.fx(target, CharaPackets.FxType.KNIFE_CRIT, target.position().add(0, 1, 0));
-            GameUtils.killPlayer(target, true, caster, Noellesroles.id("chara_erase_slash"));
-            if (shielded) preyMarks.remove(target.getUUID());
-            if (!GameUtils.isPlayerAliveAndSurvival(target)) {
-                killed.add(target);
-                if (shielded) combos.add(target);
-            }
-        });
+        }
         if (!killed.isEmpty()) {
             CharaPackets.say(caster, combos.isEmpty() ? "erase_kill" : "erase_combo_kill",
                     (combos.isEmpty() ? killed : combos).getFirst().getScoreboardName());

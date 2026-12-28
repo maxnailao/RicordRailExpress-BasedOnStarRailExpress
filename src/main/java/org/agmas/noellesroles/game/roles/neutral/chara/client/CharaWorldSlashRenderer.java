@@ -45,7 +45,7 @@ final class CharaWorldSlashRenderer {
     private static void render(WorldRenderContext context) {
         if (blades.isEmpty() || context.matrixStack() == null) return;
         long now = Util.getMillis();
-        blades.removeIf(blade -> now - blade.started >= (blade.line.burst() ? 350 : 700));
+        blades.removeIf(blade -> now - blade.started >= (blade.line.burst() ? 360 : 850));
         if (blades.isEmpty()) return;
         RenderSystem.enableBlend();
         RenderSystem.defaultBlendFunc();
@@ -73,6 +73,8 @@ final class CharaWorldSlashRenderer {
 
     private static void emit(WorldRenderContext context, VertexConsumer output, long now, boolean burst) {
         var camera = context.camera().getPosition();
+        var up = new Vec3(context.camera().getUpVector());
+        var left = new Vec3(context.camera().getLeftVector());
         var matrix = context.matrixStack().last().pose();
         for (var blade : blades) {
             var line = blade.line;
@@ -81,46 +83,66 @@ final class CharaWorldSlashRenderer {
             for (int index = 0; index < line.count(); index++) {
                 var start = line.from(index).subtract(camera);
                 var end = line.to(index).subtract(camera);
-                var side = end.subtract(start).cross(start).normalize();
-                if (side.lengthSqr() < .01) side = new Vec3(context.camera().getLeftVector());
-                if (line.burst()) {
-                    double size = Math.pow(1 - age / 350, 2);
-                    ribbon(output, matrix, start, end, side.scale(.82 * size), 0x60FF001B);
-                    ribbon(output, matrix, start, end, side.scale(.46 * size), 0xE0FF0013);
-                    ribbon(output, matrix, start, end, side.scale(.22 * size), -1);
-                    double phase = age / 350;
-                    double radius = (.22 + .65 * Math.sin(Math.PI * phase)) * (1 - phase);
-                    var vertical = new Vec3(context.camera().getUpVector());
-                    var horizontal = new Vec3(context.camera().getLeftVector());
-                    for (int ray = 0; ray < 4; ray++) {
-                        double angle = ray * Math.PI / 4;
-                        var axis = vertical.scale(Math.cos(angle)).add(horizontal.scale(Math.sin(angle)));
-                        var span = axis.scale(radius * (ray % 2 == 0 ? 1 : .62));
-                        var normal = horizontal.scale(Math.cos(angle)).subtract(vertical.scale(Math.sin(angle)));
-                        ribbon(output, matrix, end.subtract(span), end.add(span), normal.scale(.065 * radius), 0xE5FF0025);
-                        ribbon(output, matrix, end.subtract(span.scale(.7)), end.add(span.scale(.7)), normal.scale(.022 * radius), 0xFFFFE2CE);
-                    }
+                var delta = end.subtract(start);
+                if (delta.lengthSqr() < 1.0E-6) continue;
+                var mid = start.lerp(end, .5);
+                var side = delta.cross(mid);
+                if (side.lengthSqr() < 1.0E-4) side = delta.cross(new Vec3(context.camera().getLookVector()));
+                if (side.lengthSqr() < 1.0E-4) side = left;
+                side = side.normalize();
+                boolean crossing = line.count() > 1 && index == 0;
+                if (burst) {
+                    float phase = Math.clamp(age / 360F, 0F, 1F);
+                    double size = Math.pow(1 - phase, 2);
+                    ribbon(output, matrix, start, end, side.scale(.56 * size), 0x68FF001C);
+                    ribbon(output, matrix, start, end, side.scale(.28 * size), 0xE8FF0822);
+                    ribbon(output, matrix, start, end, side.scale(.11 * size), 0xFFFFFFFF);
+                    double radius = (.32 + .65 * Math.sin(Math.PI * phase)) * (1 - phase);
+                    star(output, matrix, end, up, left, radius, 0xFFFFE2CE);
+                    if (crossing) star(output, matrix, mid, up.add(left).normalize(), up.subtract(left).normalize(),
+                            radius * .78, 0xFFFFFFFF);
                 } else {
-                    double pulse = .09 + .035 * Math.sin(age * .04) + age / 10000;
-                    var rail = end.subtract(start).cross(new Vec3(0, 1, 0)).normalize().scale(.75);
-                    ribbon(output, matrix, start, end, rail, 0x32FF0020);
+                    var edge = delta.cross(new Vec3(0, 1, 0));
+                    if (edge.lengthSqr() < 1.0E-4) edge = side;
+                    edge = edge.normalize();
+                    float t = Math.clamp(age / 850F, 0F, 1F);
+                    double gap = Math.pow(1 - t, 2);
+                    int alpha = Math.round(0x40 + 0x78 * t);
+                    int boundary = alpha << 24 | (age >= 700 && (int) (age / 50) % 2 == 0 ? 0xFFD8DF : 0xBC001C);
                     for (int sign = -1; sign <= 1; sign += 2) {
-                        var offset = rail.scale(sign);
-                        ribbon(output, matrix, start.add(offset), end.add(offset), side.scale(.026), 0xEFFF2240);
+                        var offset = edge.scale(sign * .62);
+                        ribbon(output, matrix, start.add(offset), end.add(offset), side.scale(.011), boundary);
+                        for (int strand = 0; strand < 4; strand++) {
+                            var shift = side.scale(sign * (.18 + strand * .065) * gap);
+                            int light = Math.round((1 - strand * .25F) * (72 + 144 * t));
+                            int color = 0xA0FF0000 | light << 8 | (light + 24);
+                            ribbon(output, matrix, start.add(shift), end.add(shift), side.scale(.007), color);
+                        }
                     }
-                    ribbon(output, matrix, start, end, side.scale(.11), 0x6AFA0016);
-                    ribbon(output, matrix, start, end, side.scale(.033), 0xFFFF333B);
-                    var up = new Vec3(context.camera().getUpVector()).scale(pulse);
-                    var right = new Vec3(context.camera().getLeftVector()).scale(pulse);
-                    for (int i = 0; i <= 6; i++) {
-                        var point = start.lerp(end, i / 6.0);
-                        int color = (i + (int) (age / 100)) % 2 == 0 ? 0xFFFFD1BE : 0xFFFF1829;
-                        ribbon(output, matrix, point.subtract(up), point.add(up), right.scale(.22), color);
-                        ribbon(output, matrix, point.subtract(right), point.add(right), up.scale(.22), color);
-                    }
+                    ribbon(output, matrix, start, end, side.scale(.048 + .022 * t), 0x70B00019);
+                    int core = age >= 710 ? 0xFFFFD8DF : 0xFFFF1830;
+                    ribbon(output, matrix, start, end, side.scale(.016 + .010 * t), core);
+                    double radius = .14 - .065 * t;
+                    int glint = 0xFFFF0000 | Math.round(96 + 144 * t) * 0x101;
+                    star(output, matrix, start, up, left, radius * .7, glint);
+                    star(output, matrix, end, up, left, radius, glint);
+                    if (crossing) star(output, matrix, mid, up, left, radius * 1.2, glint);
                 }
             }
         }
+    }
+
+    private static void star(VertexConsumer output, Matrix4f matrix, Vec3 center, Vec3 up, Vec3 left,
+                             double radius, int color) {
+        diamond(output, matrix, center, up.scale(radius), left.scale(radius * .12), color);
+        diamond(output, matrix, center, left.scale(radius * .8), up.scale(radius * .12), color);
+    }
+
+    private static void diamond(VertexConsumer output, Matrix4f matrix, Vec3 center, Vec3 axis, Vec3 width, int color) {
+        vertex(output, matrix, center.subtract(axis), color);
+        vertex(output, matrix, center.add(width), color);
+        vertex(output, matrix, center.add(axis), color);
+        vertex(output, matrix, center.subtract(width), color);
     }
 
     private static void ribbon(VertexConsumer output, Matrix4f matrix, Vec3 start, Vec3 end, Vec3 normal, int color) {
