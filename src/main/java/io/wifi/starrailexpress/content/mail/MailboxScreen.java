@@ -330,6 +330,10 @@ public class MailboxScreen extends Screen {
         return null;
     }
 
+    public boolean isViewingGhostMail() {
+        return getSelectedMail() == ghost;
+    }
+
     // =========================================================================
     // Tick（动画计数器）
     // =========================================================================

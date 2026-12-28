@@ -3,6 +3,8 @@ package org.agmas.noellesroles.game.roles.neutral.chara.client;
 import net.minecraft.Util;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphics;
+import net.minecraft.client.gui.screens.Screen;
+import com.mojang.blaze3d.systems.RenderSystem;
 import org.agmas.noellesroles.game.roles.neutral.chara.CharaSounds;
 import static org.agmas.noellesroles.game.roles.neutral.chara.client.CharaSprite.*;
 
@@ -18,9 +20,15 @@ public final class CharaIntroDialogue {
     private float scale;
     private boolean scribbled;
     private boolean wasSilenced;
+    private int dodgeRemaining, dodges, headerX;
+    private boolean headerHovered, slowMockery;
+    private String transientKey;
+    private long transientUntil;
 
     public void select(boolean selected) {
         if (!selected) {
+            if (scene != null && turns > 0 && !minimized && CharaClientConfig.enabled())
+                CharaMetaMemory.armCarryover("fled_intro", "intro");
             scale = 0;
             lastFrame = 0;
             minimized = false;
@@ -29,10 +37,37 @@ public final class CharaIntroDialogue {
             wasSilenced = false;
             turns = 0;
             options = null;
+            transientKey = null;
             return;
         }
-        if (scene != null) return;
+        if (scene != null || !CharaClientConfig.enabled() || CharaMetaMemory.inCalm()) return;
         opened = Util.getMillis();
+        dodges = 0;
+        headerHovered = slowMockery = false;
+        dodgeRemaining = CharaClientConfig.full()
+                ? CharaClientArchive.isSoulless() || CharaMetaMemory.dismissCount() >= 2 ? 2 : 1 : 0;
+        String grudge = CharaMetaMemory.freshGrudge();
+        String remembered = switch (grudge == null ? "" : grudge) {
+            case "banned_roster" -> "grudge_roster";
+            case "muted_options" -> "grudge_mute";
+            case "zero_rateup" -> "grudge_rateup";
+            case "file_deleted" -> "grudge_file";
+            default -> null;
+        };
+        if (remembered != null) {
+            enter("open." + remembered);
+            return;
+        }
+        if (!CharaHud.inRound() && !CharaClientArchive.isSoulless()) {
+            if (CharaMetaMemory.tone() == CharaMetaMemory.Tone.DEFY) {
+                enter("open.defy");
+                return;
+            }
+            if (CharaMetaMemory.tone() == CharaMetaMemory.Tone.BOND) {
+                enter("open.bond");
+                return;
+            }
+        }
         String greeting = CharaHud.inRound() ? (CharaHud.isHuman() ? "frisk" : "fallen")
                 : CharaClientArchive.isSoulless() ? "soul" : CharaClientArchive.lastEraser() ? "eraser"
                 : CharaClientArchive.killedChara() ? "killer" : CharaClientArchive.wasErased() ? "victim" : "new";
@@ -44,6 +79,7 @@ public final class CharaIntroDialogue {
         typed = 0;
         hover = -1;
         started = Util.getMillis();
+        transientKey = null;
         options = switch (scene) {
             case "peace" -> new String[]{"trust", "draw"};
             case "file" -> new String[]{"forget", "soul"};
@@ -60,21 +96,37 @@ public final class CharaIntroDialogue {
     }
 
     public boolean isScribbled() {
-        if (scene != null && Util.getMillis() - opened >= 4000) scribbled = true;
-        return scribbled;
+        if (CharaClientConfig.full() && scene != null && Util.getMillis() - opened >= 4000) scribble();
+        return CharaClientConfig.full() && scribbled;
+    }
+
+    public boolean isVoidAmbienceActive() {
+        return CharaClientConfig.full() && !CharaMetaMemory.inCalm() && scene != null && !minimized;
+    }
+
+    private void scribble() {
+        if (!CharaClientConfig.full()) return;
+        if (!scribbled) {
+            CharaMusicClient.glitch(.24F, 1000L);
+            CharaMetaMemory.triggerTamper("intro_header", "tamper.intro_header", 2, 1300);
+        }
+        scribbled = true;
     }
 
     public void mark(GuiGraphics graphics, int column, int row, int lineWidth, int available) {
-        if (!scribbled || scene == null) return;
+        if (!CharaClientConfig.full() || !scribbled || scene == null) return;
+        float alpha = Screen.hasAltDown() ? .22F : 1F;
         int length = Math.min(available - 2, lineWidth);
         for (int pixel = 0; pixel < length; pixel += 4) {
             int offset = row + 5 - pixel * 3 / Math.max(1, length) + pixel / 4 % 2;
-            graphics.fill(column + pixel, offset, column + pixel + 4, offset + 2, 0xFFCD0924);
+            graphics.fill(column + pixel, offset, column + pixel + 4, offset + 2, ((int) (255 * alpha) << 24) | 0xCD0924);
         }
     }
 
     public void margin(GuiGraphics graphics, int column, int row, int available) {
-        CharaFont.fit(graphics, line("margin"), column + 2, row, available - 4, 0xFFFF3B4D, false);
+        if (!CharaClientConfig.full()) return;
+        CharaFont.fit(graphics, line("margin"), column + 2, row, available - 4,
+                Screen.hasAltDown() ? 0x38FF3B4D : 0xFFFF3B4D, false);
     }
 
     private static String line(String key) {
@@ -94,10 +146,12 @@ public final class CharaIntroDialogue {
     }
 
     public boolean click(double mouseX, double mouseY, int button) {
+        if (!CharaClientConfig.enabled() || CharaMetaMemory.inCalm() || Screen.hasAltDown()) return false;
         if (scene == null || scale <= 0 || mouseX < left || mouseX >= left + width
                 || mouseY < top || mouseY >= top + height) return false;
         if (button != 0) return true;
-        if (minimized || mouseX >= left + width - 17 * scale && mouseY < top + 16 * scale) {
+        if (minimized || headerHit(mouseX, mouseY, 0)) {
+            if (!minimized) CharaMetaMemory.onDismiss();
             minimized = !minimized;
             if (!minimized && wasSilenced) {
                 wasSilenced = false;
@@ -108,14 +162,27 @@ public final class CharaIntroDialogue {
             return true;
         }
         int index = hit(mouseX, mouseY);
-        if (index < 0) return true;
+        if (index < 0) {
+            String plain = CharaFont.plain(line(scene));
+            if ((mouseY - top) / scale >= 8 && (mouseY - top) / scale < optionsTop
+                    && Util.getMillis() - started < plain.length() * typingDelay()) {
+                if (CharaMetaMemory.onInterrupt() && CharaClientConfig.full()) {
+                    slowMockery = true;
+                    showTransient("meta.interrupt." + Math.floorMod(CharaMetaMemory.interruptCount() - 1, 3));
+                }
+                started = Util.getMillis() - plain.length() * typingDelay();
+                typed = plain.length();
+            }
+            return true;
+        }
         String next = choice(index);
         CharaClientArchive.sound(CharaSounds.UI_SELECT);
-        scribbled = true;
+        scribble();
         turns++;
         if (next.equals("again")) enter(turns >= 6 ? "persistent2" : turns >= 4 ? "open.persistent" : "open.again");
         else enter(next);
         if (next.equals("quiet")) {
+            CharaMetaMemory.onDismiss();
             wasSilenced = true;
             minimized = true;
             scale = 0;
@@ -123,9 +190,30 @@ public final class CharaIntroDialogue {
         return true;
     }
 
+    private long typingDelay() { return slowMockery ? 70L : 32L; }
+
+    private void showTransient(String key) {
+        transientKey = key;
+        transientUntil = Util.getMillis() + 1300;
+    }
+
+    private boolean headerHit(double mouseX, double mouseY, int margin) {
+        return mouseX >= left + headerX * scale - margin
+                && mouseX < left + (headerX + 14) * scale + margin
+                && mouseY >= top + 3 * scale - margin && mouseY < top + 15 * scale + margin;
+    }
+
+    private void dodge() {
+        dodgeRemaining--;
+        dodges++;
+        CharaMetaMemory.onDodged();
+        showTransient("meta.dodge." + Math.floorMod(CharaMetaMemory.dismissCount() + dodges - 1, 4));
+        CharaMetaMemory.triggerTamper("intro_header", "tamper.intro_header", 2, 1300);
+    }
+
     public void render(GuiGraphics graphics, int column, int row, int available, int panelH,
                        int peaceRowY, int mouseX, int mouseY) {
-        if (scene == null || panelH < 34 || available < 34) {
+        if (!CharaClientConfig.enabled() || CharaMetaMemory.inCalm() || scene == null || panelH < 34 || available < 34) {
             scale = 0;
             return;
         }
@@ -137,10 +225,14 @@ public final class CharaIntroDialogue {
             left = right - width;
             top = bottom - height;
             graphics.pose().pushPose();
+            graphics.flush();
+            RenderSystem.setShaderColor(1, 1, 1, Screen.hasAltDown() ? .22F : 1F);
             graphics.pose().translate(left, top, 110);
             box(graphics, 0, 0, width, height);
             HEART.draw(graphics, 0, 9, 9, .68F + .08F * (float) Math.sin(now / 180.0));
             graphics.pose().popPose();
+            graphics.flush();
+            RenderSystem.setShaderColor(1, 1, 1, 1);
             return;
         }
         var font = Minecraft.getInstance().font;
@@ -148,7 +240,11 @@ public final class CharaIntroDialogue {
         int textX = 9, textW = logical - textX - 19;
         String speech = line(scene);
         String plain = CharaFont.plain(speech);
+        String transientSpeech = transientKey != null && now < transientUntil
+                ? CharaClientArchive.text(transientKey).getString() : null;
         int speechH = font.wordWrapHeight(CharaFont.text(plain), textW);
+        if (transientSpeech != null)
+            speechH = Math.max(speechH, font.wordWrapHeight(CharaFont.text(CharaFont.plain(transientSpeech)), textW));
         optionsTop = 8 + speechH + 6;
         int boxH = optionsTop + optionCount() * 12 + 8;
         scale = Math.min(1F, Math.min((available - 16F) / logical, (panelH - 16F) / boxH));
@@ -165,17 +261,28 @@ public final class CharaIntroDialogue {
         curY = Math.clamp(curY + (targetY - curY) * glide, row + 8, bottom - height);
         left = Math.round(curX);
         top = Math.round(curY);
-        int hot = hit(mouseX, mouseY);
+        headerX = Math.max(9, logical - 16 - dodges * 30);
+        boolean headerHot = !Screen.hasAltDown() && headerHit(mouseX, mouseY, 4);
+        if (CharaClientConfig.full() && headerHot && !headerHovered && dodgeRemaining > 0) {
+            dodge();
+            headerX = Math.max(9, logical - 16 - dodges * 30);
+            headerHot = headerHit(mouseX, mouseY, 4);
+        }
+        headerHovered = headerHot;
+        int hot = Screen.hasAltDown() ? -1 : hit(mouseX, mouseY);
         if (hot != hover && hot >= 0) CharaClientArchive.sound(CharaSounds.UI_HOVER);
         hover = hot;
         graphics.pose().pushPose();
+        graphics.flush();
+        RenderSystem.setShaderColor(1, 1, 1, Screen.hasAltDown() ? .22F : 1F);
         graphics.pose().translate(left, top, 110);
         graphics.pose().scale(scale, scale, 1);
         box(graphics, 0, 0, logical, boxH);
-        graphics.drawString(font, "[-]", logical - 16, 5, -1, false);
-        int count = (int) Math.min(plain.length(), elapsed / 32);
+        graphics.drawString(font, "[-]", headerX, 5, -1, false);
+        int count = (int) Math.min(plain.length(), elapsed / typingDelay());
         for (; typed < count; typed++) CharaDialogueOverlay.voice(plain.charAt(typed), CharaSounds.TXT_CHARA);
-        graphics.drawWordWrap(font, CharaFont.rich(speech, count), textX, 8, textW, -1);
+        graphics.drawWordWrap(font, CharaFont.rich(transientSpeech == null ? speech : transientSpeech,
+                transientSpeech == null ? count : -1), textX, 8, textW, -1);
         for (int index = 0; index < optionCount(); index++) {
             int optionTop = optionsTop + index * 12;
             if (index == hot) HEART.draw(graphics, 0, 15, optionTop + 4, .5F);
@@ -183,5 +290,7 @@ public final class CharaIntroDialogue {
                     index == hot ? 0xFFFFFF00 : 0xFFFFA82E, false);
         }
         graphics.pose().popPose();
+        graphics.flush();
+        RenderSystem.setShaderColor(1, 1, 1, 1);
     }
 }

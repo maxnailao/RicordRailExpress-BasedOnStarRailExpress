@@ -72,6 +72,7 @@ public final class MomentMusicClient {
         if (!duelTransition && current != next && current != null && current.hasMusic()) {
             client.getSoundManager().stop(current.music().getLocation(), current.source());
         }
+        if (next != null) org.agmas.noellesroles.game.roles.neutral.chara.client.CharaMusicClient.stopAll();
         current = next;
     }
 }

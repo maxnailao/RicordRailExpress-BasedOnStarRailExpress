@@ -38,13 +38,22 @@ public final class CharaClientConfig {
 
     public static void cycle() {
         var modes = CharaMetaIntensity.values();
-        mode = modes[(mode.ordinal() + 1) % modes.length];
-        CharaDialogueOverlay.intensityChanged();
+        setMode(modes[(mode.ordinal() + 1) % modes.length], false);
+    }
+
+    public static void setMode(CharaMetaIntensity next, boolean fromInteractive) {
+        var old = mode;
+        if (next == null || next == old) return;
+        mode = next;
         try {
             Files.createDirectories(FILE.getParent());
             Files.writeString(FILE, JSON.toJson(new Settings(mode)));
         } catch (IOException | SecurityException e) {
             Noellesroles.LOGGER.warn("保存 Chara 演出设置失败", e);
         }
+        if (next == CharaMetaIntensity.FULL) CharaDialogueOverlay.onReturnedToFull();
+        else if (next == CharaMetaIntensity.COMPETITIVE && fromInteractive)
+            CharaDialogueOverlay.onForcedCompetitive();
+        else if (!fromInteractive) CharaDialogueOverlay.intensityChanged();
     }
 }

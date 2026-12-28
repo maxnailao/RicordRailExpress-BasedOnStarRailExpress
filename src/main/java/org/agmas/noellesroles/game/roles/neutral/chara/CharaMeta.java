@@ -561,9 +561,11 @@ public final class CharaMeta {
         round.armed = false;
         round.bells++;
         each(level, round::sendAtmosphere);
+        var tag = new CompoundTag();
+        tag.putInt("nobodyCameTicks", 240);
         each(level, p -> {
             tell(p, "nobody");
-            sound(p, CharaSounds.CHARA_NOBODY_CAME);
+            ServerPlayNetworking.send(p, new CharaPackets.State(tag));
         });
         return true;
     }

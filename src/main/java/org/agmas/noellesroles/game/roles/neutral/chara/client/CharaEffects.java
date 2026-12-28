@@ -68,6 +68,7 @@ public final class CharaEffects {
             active = blue = false;
             missReady = false;
             if (scene == Scene.CLEAR) {
+                CharaMusicClient.reset(false);
                 CharaIdentityClient.clear(false);
                 CharaUiMeta.reset();
                 CharaWorldSlashRenderer.clear();

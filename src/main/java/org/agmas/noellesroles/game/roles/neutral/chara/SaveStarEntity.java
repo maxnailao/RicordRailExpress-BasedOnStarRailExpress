@@ -77,12 +77,12 @@ public final class SaveStarEntity extends Entity implements GunTarget {
             return;
         }
         var c = channels.computeIfAbsent(p.getUUID(), id -> new Channel(tickCount, tickCount));
-        if (tickCount - c.start >= 30) shatter();
+        if (tickCount - c.start >= 30) shatter(p);
         else channels.put(p.getUUID(), new Channel(c.start, tickCount));
     }
 
     @Override public boolean shotByGun(ServerPlayer p) {
-        return aiming(p, 200) && shatter();
+        return aiming(p, 200) && shatter(p);
     }
 
     void warnBreakMethod(ServerPlayer p) {
@@ -93,7 +93,7 @@ public final class SaveStarEntity extends Entity implements GunTarget {
         return false;
     }
 
-    private boolean shatter() {
+    private boolean shatter(ServerPlayer breaker) {
         var d = CharaRole.data(owner);
         if (d == null || d.star != this || isRemoved()) return false;
         SREAbilityPlayerComponent.KEY.get(owner).setCooldown(1500);
@@ -102,6 +102,9 @@ public final class SaveStarEntity extends Entity implements GunTarget {
         d.clearStar();
         CharaRole.tell(owner, "corrupt");
         CharaRole.sound(owner, CharaSounds.SAVE_CORRUPTED);
+        level().playSound(owner, getX(), getY(), getZ(), CharaSounds.SAVE_CORRUPTED, SoundSource.PLAYERS, .72F, 1F);
+        if (breaker != null && breaker != owner && !breaker.hasDisconnected() && breaker.distanceToSqr(this) > 144)
+            breaker.playNotifySound(CharaSounds.SAVE_CORRUPTED, SoundSource.PLAYERS, .55F, 1F);
         return true;
     }
 }

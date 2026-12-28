@@ -4,8 +4,6 @@ import net.minecraft.Util;
 import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.client.gui.components.Button;
 import net.minecraft.client.gui.screens.Screen;
-import net.minecraft.client.resources.sounds.AbstractTickableSoundInstance;
-import net.minecraft.client.resources.sounds.SoundInstance;
 import net.minecraft.client.sounds.SoundManager;
 import org.agmas.noellesroles.game.roles.neutral.chara.CharaPackets;
 import org.lwjgl.glfw.GLFW;
@@ -14,23 +12,6 @@ import static org.agmas.noellesroles.game.roles.neutral.chara.client.CharaClient
 
 public final class CharaEraseChoiceScreen extends Screen {
     private final boolean preview, deciding;
-    private static final class VoidWind extends AbstractTickableSoundInstance {
-        private boolean fading;
-
-        VoidWind() {
-            super(CHARA_VOID_DIALOGUE, net.minecraft.sounds.SoundSource.MUSIC, SoundInstance.createUnseededRandom());
-            relative = true;
-            attenuation = Attenuation.NONE;
-            volume = .05F;
-        }
-
-        @Override public void tick() {
-            volume = net.minecraft.util.Mth.approach(volume, fading ? 0 : 1, fading ? .25F : .12F);
-            if (volume <= 0) stop();
-        }
-    }
-
-    private final VoidWind wind = new VoidWind();
     private long opened, chosen, revealed, lastHeartbeat;
     private boolean refused, sent, stingPlayed;
     private String line;
@@ -45,7 +26,6 @@ public final class CharaEraseChoiceScreen extends Screen {
     @Override protected void init() {
         if (opened == 0) {
             opened = Util.getMillis();
-            minecraft.getSoundManager().play(wind);
             line = text(deciding ? "greet" : "wait_choice", minecraft.player.getScoreboardName()).getString();
         }
         if (!deciding || chosen != 0) return;
@@ -142,11 +122,6 @@ public final class CharaEraseChoiceScreen extends Screen {
     @Override public void renderBackground(GuiGraphics graphics, int mouseX, int mouseY, float delta) {}
     @Override public boolean isPauseScreen() { return false; }
     @Override public boolean shouldCloseOnEsc() { return preview; }
-
-    @Override public void removed() {
-        wind.fading = true;
-        super.removed();
-    }
 
     @Override public void render(GuiGraphics graphics, int mouseX, int mouseY, float delta) {
         long now = Util.getMillis();

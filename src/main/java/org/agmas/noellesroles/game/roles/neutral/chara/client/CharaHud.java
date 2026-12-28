@@ -146,6 +146,14 @@ public final class CharaHud {
                 (packet, ctx) -> CharaClientArchive.receive(packet));
         EntityRendererRegistry.register(ModEntities.SAVE_STAR, SaveStarEntityRenderer::new);
         ClientPlayNetworking.registerGlobalReceiver(CharaPackets.State.ID, (packet, ctx) -> {
+            if (packet.data().contains("nobodyCameTicks")) {
+                CharaMusicClient.onBellNobodyCame(packet.data().getInt("nobodyCameTicks"));
+                return;
+            }
+            if (packet.data().getBoolean("pacifistMusic")) {
+                CharaMusicClient.startPacifistWin();
+                return;
+            }
             if (CharaIdentityClient.receive(packet.data())) return;
             if (receiveMarks(ctx.client(), packet.data())) return;
             if (packet.data().contains("charaTier")) CharaUiMeta.atmosphere(packet.data());
@@ -188,6 +196,9 @@ public final class CharaHud {
                 });
         net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientWorldEvents.AFTER_CLIENT_WORLD_CHANGE.register(
                 (client, world) -> {
+                    CharaMusicClient.reset(true);
+                    CharaGestureSensor.resetRound();
+                    CharaDialogueOverlay.clear();
                     clearMarks(client);
                     CharaIdentityClient.clear(true);
                     CharaCombatOverlay.reset();
@@ -197,6 +208,8 @@ public final class CharaHud {
                     target = -1;
                 });
         ClientPlayConnectionEvents.DISCONNECT.register((handler, client) -> {
+            CharaGestureSensor.resetRound();
+            CharaMusicClient.reset(true);
             clearMarks(client);
             CharaIdentityClient.clear(true);
             CharaCombatOverlay.reset();
@@ -212,7 +225,10 @@ public final class CharaHud {
             if (markedPlayers.values().removeIf(mark -> mark.untilMillis <= now)) ClientHighlightCache.clearOnClient(client.player);
             revealedTools.values().removeIf(until -> until <= now);
             CharaDialogueOverlay.tick(client);
+            CharaGestureSensor.tick(client);
+            CharaMetaMemory.tick();
             CharaEffects.tick();
+            CharaMusicClient.tick(client);
             if (client.player != null && client.screen == null && client.options.keyUse.isDown()
                     && client.hitResult instanceof EntityHitResult hit && hit.getEntity() instanceof SaveStarEntity star
                     && client.player.distanceToSqr(star) <= 9) {
@@ -238,12 +254,25 @@ public final class CharaHud {
             CharaCombatOverlay.render(graphics, client.font);
             if (preview != null && !preview.render(graphics, true)) preview = null;
         });
-        net.fabricmc.fabric.api.client.screen.v1.ScreenEvents.AFTER_INIT.register((client, screen, width, height) ->
+        net.fabricmc.fabric.api.client.screen.v1.ScreenEvents.AFTER_INIT.register((client, screen, width, height) -> {
+                CharaDialogueOverlay.onScreenOpened(screen);
                 net.fabricmc.fabric.api.client.screen.v1.ScreenEvents.afterRender(screen).register(
                         (rendered, graphics, mouseX, mouseY, partialTick) -> {
                             if (CharaCombatOverlay.erasing()) CharaCombatOverlay.render(graphics, client.font);
-                            else CharaDialogueOverlay.renderOverScreen(rendered, graphics, mouseX, mouseY);
-                        }));
+                            else {
+                                CharaDialogueOverlay.renderOverScreen(rendered, graphics, mouseX, mouseY);
+                                CharaUiMeta.renderScreenTamperOverlay(graphics, rendered.width, rendered.height);
+                            }
+                        });
+                net.fabricmc.fabric.api.client.screen.v1.ScreenMouseEvents.allowMouseClick(screen).register(
+                        (clicked, mouseX, mouseY, button) -> !CharaDialogueOverlay.mouseClicked(clicked, mouseX, mouseY, button));
+                net.fabricmc.fabric.api.client.screen.v1.ScreenMouseEvents.allowMouseRelease(screen).register(
+                        (released, mouseX, mouseY, button) -> {
+                            CharaDialogueOverlay.mouseReleased(released, mouseX, mouseY, button);
+                            return true;
+                        });
+                net.fabricmc.fabric.api.client.screen.v1.ScreenEvents.remove(screen).register(CharaDialogueOverlay::onScreenClosed);
+            });
     }
 
     private static void release() {
@@ -291,7 +320,7 @@ public final class CharaHud {
 
     public static boolean rejectDrop(ItemStack stack) {
         if (!CharaItems.bound(stack)) return false;
-        CharaDialogueOverlay.attempt(false);
+        CharaDialogueOverlay.attempt(false, CharaGestureSensor.recordDropAttempt());
         return true;
     }
 
@@ -303,7 +332,7 @@ public final class CharaHud {
         if (!inRound() || isHuman()) return false;
         long now = Util.getMillis();
         if (now >= shakeUntil) playQuiet(CharaSounds.CUT_BUTTON);
-        CharaDialogueOverlay.attempt(true);
+        CharaDialogueOverlay.attempt(true, CharaGestureSensor.recordMercyAttempt());
         shakeUntil = now + 160;
         return true;
     }

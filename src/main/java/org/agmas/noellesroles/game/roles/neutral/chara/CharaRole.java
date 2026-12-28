@@ -479,22 +479,37 @@ public final class CharaRole extends CustomWinnerRole {
                 d.publish();
             }
         }));
-        OnGameEnd.EVENT.register((level, game) -> each(level, p -> {
-            cleanup(p);
-            var d = data(p);
-            if (d == null) return;
+        OnGameEnd.EVENT.register((level, game) -> {
             var end = io.wifi.starrailexpress.cca.SREGameRoundEndComponent.KEY.get(level);
-            boolean peace = peaceful(p, d, end.getWinStatus());
-            boolean erased = end.getWinStatus() == WinStatus.CUSTOM && "chara".equals(end.CustomWinnerID)
-                    && end.CustomWinnerPlayers.contains(p.getUUID());
-            CharaPackets.say(p, d.timeoutLoss ? "lobby_timeout" : erased ? "lobby_win" : peace ? "lobby_peace" : d.judgeLoss ? "lobby_judge_loss"
-                    : d.level == 1 ? "lobby_peace_loss" : "lobby_loss");
-            if (peace && !d.peaceShown) {
-                d.peaceShown = true;
-                CharaPackets.play(p, CharaPackets.Scene.PEACE);
-                p.playNotifySound(CharaSounds.CHARA_PACIFIST_WIN, SoundSource.MUSIC, 1, 1);
+            var peacefulPlayers = new java.util.HashSet<java.util.UUID>();
+            each(level, p -> {
+                var d = data(p);
+                if (d != null && peaceful(p, d, end.getWinStatus())) peacefulPlayers.add(p.getUUID());
+            });
+            if (!peacefulPlayers.isEmpty()) {
+                var tag = new net.minecraft.nbt.CompoundTag();
+                tag.putBoolean("pacifistMusic", true);
+                each(level, viewer -> {
+                    if (peacefulPlayers.contains(viewer.getUUID()) || game.isInnocent(viewer)
+                            || GameUtils.isPlayerAliveAndSurvival(viewer) && CharaMeta.wasPacified(level, viewer))
+                        net.fabricmc.fabric.api.networking.v1.ServerPlayNetworking.send(viewer, new CharaPackets.State(tag));
+                });
             }
-        }));
+            each(level, p -> {
+                cleanup(p);
+                var d = data(p);
+                if (d == null) return;
+                boolean peace = peacefulPlayers.contains(p.getUUID());
+                boolean erased = end.getWinStatus() == WinStatus.CUSTOM && "chara".equals(end.CustomWinnerID)
+                        && end.CustomWinnerPlayers.contains(p.getUUID());
+                CharaPackets.say(p, d.timeoutLoss ? "lobby_timeout" : erased ? "lobby_win" : peace ? "lobby_peace" : d.judgeLoss ? "lobby_judge_loss"
+                        : d.level == 1 ? "lobby_peace_loss" : "lobby_loss");
+                if (peace && !d.peaceShown) {
+                    d.peaceShown = true;
+                    CharaPackets.play(p, CharaPackets.Scene.PEACE);
+                }
+            });
+        });
         ServerPlayConnectionEvents.DISCONNECT.register((handler, server) -> cleanup(handler.player));
         ServerEntityWorldChangeEvents.AFTER_PLAYER_CHANGE_WORLD.register((player, from, to) -> {
             if (org.agmas.noellesroles.game.roles.vigilante.cowboy.CowboyDuelManager.isInDuel(player.getUUID())

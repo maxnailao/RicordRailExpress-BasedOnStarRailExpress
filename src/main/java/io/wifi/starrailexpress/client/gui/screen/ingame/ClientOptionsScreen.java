@@ -1,6 +1,7 @@
 package io.wifi.starrailexpress.client.gui.screen.ingame;
 
 import org.agmas.noellesroles.game.roles.neutral.chara.client.CharaClientConfig;
+import org.agmas.noellesroles.game.roles.neutral.chara.client.CharaUiMeta;
 import io.wifi.starrailexpress.SREClientConfig;
 import io.wifi.starrailexpress.client.gui.lobby.LobbyLiveSyncBus;
 import io.wifi.starrailexpress.client.ui.SRETheme;
@@ -142,7 +143,9 @@ public final class ClientOptionsScreen extends Screen {
         // I · 画面与演出
         List<OptionRow> visuals = new ArrayList<>();
         visuals.add(OptionRow.cycle("Chara 演出强度", "柔和降低滤镜与反色闪击，竞技关闭局外彩蛋与终局滤镜",
-                CharaClientConfig::label, CharaClientConfig::cycle));
+                CharaClientConfig::label, () -> {
+                    if (!CharaUiMeta.onOptionsIntensityClick()) CharaClientConfig.cycle();
+                }));
         visuals.add(OptionRow.toggle("极速性能模式", "关闭高耗光晕并简化透视细分，核显或光影环境下显著提帧",
                 () -> cfg.ultraPerfMode, v -> cfg.ultraPerfMode = v));
         visuals.add(OptionRow.toggle("主菜单开合与推镜动画", "开启 E 键天文深井巨轮的倾角展翼与进子页穿屏推镜",
@@ -249,6 +252,7 @@ public final class ClientOptionsScreen extends Screen {
     protected void init() {
         super.init();
         if (openedAtMs == 0L) {
+            CharaUiMeta.onOptionsOpened();
             openedAtMs = System.currentTimeMillis();
         }
         computeLayout();
@@ -307,7 +311,12 @@ public final class ClientOptionsScreen extends Screen {
         String rightTag = (System.currentTimeMillis() < statusFlashUntilMs && !statusFlash.isEmpty())
                 ? statusFlash
                 : "实时保存 · 即刻生效";
-        LobbySubscreenRenderer.header(g, font, panelX + 1, panelY + 1, panelW - 2, "列车客户端配置台", rightTag);
+        boolean headerTampered = CharaUiMeta.isOptionsHeaderTampered();
+        LobbySubscreenRenderer.header(g, font, panelX + 1, panelY + 1, panelW - 2,
+                headerTampered ? "" : "列车客户端配置台", rightTag);
+        if (headerTampered) {
+            drawText(g, CharaUiMeta.tamperOptionsHeader("列车客户端配置台"), panelX + 14, panelY + 12, 0xFFFF2A42);
+        }
 
         // 2. 左侧 4 组分类纵轨
         for (int i = 0; i < CATEGORY_NAMES.length; i++) {
@@ -348,10 +357,12 @@ public final class ClientOptionsScreen extends Screen {
             LobbySubscreenRenderer.card(g, listX, ry, listW, rowH, false, hov);
             int controlW = row.kind == RowKind.INT_STEPPER ? 136 : (row.kind == RowKind.ENUM_CYCLE ? 96 : 56);
             int textMaxW = Math.max(60, listW - controlW - 22);
-            drawText(g, clipText(row.title, textMaxW), listX + 12, ry + 9,
-                    SRETheme.withAlpha(hov ? 0xFFFFF6D8 : SRETheme.IVORY, introAlpha));
-            drawText(g, clipText(row.desc, textMaxW), listX + 12, ry + 24,
-                    SRETheme.withAlpha(SRETheme.MUTED, 0.88F * introAlpha));
+            boolean charaRow = "Chara 演出强度".equals(row.title);
+            boolean tampered = charaRow && CharaUiMeta.isOptionsCharaRowTampered();
+            drawText(g, clipText(charaRow ? CharaUiMeta.tamperOptionsRowTitle(row.title) : row.title, textMaxW), listX + 12, ry + 9,
+                    SRETheme.withAlpha(tampered ? 0xFFFF2A42 : hov ? 0xFFFFF6D8 : SRETheme.IVORY, introAlpha));
+            drawText(g, clipText(charaRow ? CharaUiMeta.tamperOptionsRowDesc(row.desc) : row.desc, textMaxW), listX + 12, ry + 24,
+                    SRETheme.withAlpha(tampered ? 0xFFFF2A42 : SRETheme.MUTED, 0.88F * introAlpha));
 
             int ctrlRight = listX + listW - 12;
             switch (row.kind) {
@@ -368,8 +379,8 @@ public final class ClientOptionsScreen extends Screen {
                             SRETheme.withAlpha(hov ? 0xDD38281B : 0xCC161320, introAlpha));
                     UiSurface.roundBorder(g, bx, by, bx + bw, by + bh, 4, 1,
                             SRETheme.withAlpha(hov ? SRETheme.GILT : SRETheme.GOLD_DIM, introAlpha));
-                    drawCentered(g, row.enumLabel.get(), bx + bw / 2, by + 7,
-                            SRETheme.withAlpha(hov ? 0xFFFFF6D8 : SRETheme.GILT, introAlpha));
+                    drawCentered(g, charaRow ? CharaUiMeta.tamperOptionsRowBtn(row.enumLabel.get()) : row.enumLabel.get(), bx + bw / 2, by + 7,
+                            SRETheme.withAlpha(tampered ? 0xFFFF2A42 : hov ? 0xFFFFF6D8 : SRETheme.GILT, introAlpha));
                 }
                 case INT_STEPPER -> {
                     int val = row.intGet.get();
@@ -416,8 +427,8 @@ public final class ClientOptionsScreen extends Screen {
                 SRETheme.withAlpha(hoveredBack ? 0xDD3D2B1B : 0xCC181421, introAlpha));
         UiSurface.roundBorder(g, backX, backY, backX + backW, backY + backH, 5, 1,
                 SRETheme.withAlpha(hoveredBack ? SRETheme.GILT : SRETheme.GOLD, introAlpha));
-        drawCentered(g, "返回 [ESC]", backX + backW / 2, backY + 7,
-                SRETheme.withAlpha(hoveredBack ? 0xFFFFF6D8 : SRETheme.GILT, introAlpha));
+        drawCentered(g, CharaUiMeta.tamperOptionsBack("返回 [ESC]"), backX + backW / 2, backY + 7,
+                SRETheme.withAlpha(CharaUiMeta.isOptionsBackTampered() ? 0xFFFF2A42 : hoveredBack ? 0xFFFFF6D8 : SRETheme.GILT, introAlpha));
     }
 
     private void drawStepperBtn(GuiGraphics g, int x, int y, String label, boolean parentHover) {

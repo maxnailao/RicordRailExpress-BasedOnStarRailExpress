@@ -33,11 +33,13 @@ final class CharaWorldCorruptionRenderer {
     private static final CharaSprite[] BATCH_TEXTURES = {null, DMG_NUM, REALITY_TEARS, MERCY_ETCH, SLICE};
     private static final String[] BROKEN_HEART = {"01100110", "11101111", "11110111", "11101111", "01110110", "00101100", "00011000"};
     private static Vec3 last;
+    private static long lastTearSoundMs;
 
     static void clear() {
         marks.clear();
         ghosts.clear();
         last = null;
+        lastTearSoundMs = 0;
     }
 
     private static Direction tangent(Direction face) {
@@ -148,6 +150,12 @@ final class CharaWorldCorruptionRenderer {
                 default -> random.nextInt(3500, 6501);
             };
             marks.add(new Mark(mercy ? Kind.MERCY : kind, pos, block, face, span, width, random.nextInt(100), now, life));
+            if (kind == Kind.TEAR && pos.distanceToSqr(mc.player.position()) <= 64 && now - lastTearSoundMs >= 3500) {
+                lastTearSoundMs = now;
+                level.playLocalSound(pos.x, pos.y, pos.z,
+                        org.agmas.noellesroles.game.roles.neutral.chara.CharaSounds.GLITCH_NOISE,
+                        net.minecraft.sounds.SoundSource.PLAYERS, .18F, .92F + random.nextFloat() * .25F, false);
+            }
             return;
         }
     }

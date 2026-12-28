@@ -47,6 +47,7 @@ import org.agmas.noellesroles.init.RoleInitialItems;
 import org.agmas.noellesroles.role.ModRoles;
 import org.agmas.noellesroles.game.roles.neutral.chara.client.CharaIntroDialogue;
 import org.agmas.noellesroles.game.roles.neutral.chara.client.CharaFont;
+import org.agmas.noellesroles.game.roles.neutral.chara.client.CharaUiMeta;
 import org.agmas.noellesroles.utils.FlagUtils;
 import org.agmas.noellesroles.utils.RoleUtils;
 import org.joml.Matrix4f;
@@ -197,6 +198,9 @@ public class RoleIntroduceScreen extends Screen {
     private int activeTabIndex = 0;
     private int lastPeaceRowY;
     private final CharaIntroDialogue charaDialogue = new CharaIntroDialogue();
+    public boolean isVoidAmbienceActive() {
+        return selectedRole == ModRoles.CHARA && charaDialogue.isVoidAmbienceActive();
+    }
     private final List<DetailTab> tabs = new ArrayList<>();
 
     private enum FocusArea {
@@ -1920,7 +1924,12 @@ public class RoleIntroduceScreen extends Screen {
         int badgeWidth = renderRateUpBadge(g, selectedRole, badgeRight, nameY);
         g.enableScissor(nameX, panelY, Math.max(nameX, badgeRight - badgeWidth), panelY + BANNER_H);
         try {
-            g.drawString(font, nameLine, nameX, nameY, 0xFFFFFF, true);
+            if (selectedRole == ModRoles.CHARA && CharaUiMeta.isIntroHeaderTampered()) {
+                g.drawString(font, CharaFont.text(CharaUiMeta.tamperIntroHeader(nameLine.getString())),
+                        nameX, nameY, 0xFFFF243C, true);
+            } else {
+                g.drawString(font, nameLine, nameX, nameY, 0xFFFFFF, true);
+            }
 
             if (isItemDisabled(selectedRole)) {
                 g.drawString(font, Component.translatable("screen.roleintroduce.disabled").withStyle(ChatFormatting.RED),

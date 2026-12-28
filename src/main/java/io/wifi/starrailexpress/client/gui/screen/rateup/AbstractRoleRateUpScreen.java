@@ -350,8 +350,10 @@ abstract class AbstractRoleRateUpScreen extends Screen {
                 boolean selected = rate == RATES[index];
                 UiSurface.controlCard(g, x, y + 5, rateWidth - 2, 17,
                         0.0F, selected, true, SRETheme.GOLD, 1.0F);
-                g.drawCenteredString(font, RATES[index] + "%", x + (rateWidth - 2) / 2, y + 10,
-                        selected ? SRETheme.TITLE : SRETheme.MUTED);
+                boolean tampered = org.agmas.noellesroles.game.roles.neutral.chara.client.CharaUiMeta.isRateUpTampered(entry.id());
+                String pct = org.agmas.noellesroles.game.roles.neutral.chara.client.CharaUiMeta.tamperRateUpPct(entry.id(), RATES[index] + "%");
+                g.drawCenteredString(font, pct, x + (rateWidth - 2) / 2, y + 10,
+                        tampered ? 0xFFFF2A42 : selected ? SRETheme.TITLE : SRETheme.MUTED);
             }
         }
     }

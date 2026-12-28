@@ -56,9 +56,10 @@ public final class CharaIdentityClient {
             var identities = new HashMap<UUID, Boolean>();
             for (String key : result.getAllKeys()) identities.put(UUID.fromString(key), result.getBoolean(key));
             settlement = Map.copyOf(identities);
-        } else if (tag.hasUUID("skinFlash"))
+        } else if (tag.hasUUID("skinFlash")) {
             skinFlashUntil.put(tag.getUUID("skinFlash"), Util.getMillis() + tag.getInt("skinFlashMs"));
-        else if (tag.contains("charaForms")) {
+            CharaMusicClient.glitch(.34F, 600L);
+        } else if (tag.contains("charaForms")) {
             var next = new HashMap<UUID, Form>();
             for (var item : tag.getList("charaForms", 10)) {
                 var entry = (CompoundTag) item;

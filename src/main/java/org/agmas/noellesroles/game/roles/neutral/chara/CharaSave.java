@@ -102,10 +102,17 @@ final class CharaSave {
             if (data.level == 1 && data.snapshot != null) {
                 if (!restore(player, data)) return false;
             } else {
+                var origin = player.position();
                 player.stopRiding();
                 player.teleportTo(star.getX(), star.getY(), star.getZ());
                 player.setDeltaMovement(net.minecraft.world.phys.Vec3.ZERO);
                 player.fallDistance = 0;
+                if (data.level >= 2) {
+                    player.serverLevel().playSound(player, origin.x, origin.y, origin.z,
+                            CharaSounds.TIME_TEAR, SoundSource.PLAYERS, .58F, 1.05F);
+                    player.serverLevel().playSound(player, star.getX(), star.getY(), star.getZ(),
+                            CharaSounds.TIME_TEAR, SoundSource.PLAYERS, .58F, 1.05F);
+                }
             }
             if (data.level == 1) data.clearStar();
             else ability.setCooldown(900);

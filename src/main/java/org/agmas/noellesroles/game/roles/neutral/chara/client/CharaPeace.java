@@ -47,7 +47,7 @@ public final class CharaPeace {
         }
         if (!turned) {
             turned = true;
-            mc.getSoundManager().stop(CharaSounds.CHARA_PACIFIST_WIN.getLocation(), SoundSource.MUSIC);
+            CharaMusicClient.cutPacifistImmediately();
             if (CharaClientConfig.full()) CharaClientArchive.sound(CharaSounds.FEAR_STING);
         }
         if (t >= 4400) return false;

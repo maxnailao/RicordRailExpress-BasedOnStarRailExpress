@@ -3,19 +3,25 @@ package org.agmas.noellesroles.game.roles.neutral.chara.client;
 import net.minecraft.Util;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphics;
+import net.minecraft.client.gui.screens.Screen;
+import com.mojang.blaze3d.systems.RenderSystem;
 import org.agmas.noellesroles.game.roles.neutral.chara.CharaSounds;
 
 /** 幽灵邮件内的契约交谈，只在最终焚毁选择后清除本地记录。 */
 public final class CharaMailDialogue {
+    private static boolean anyOpen;
     private String reply;
     private boolean opened;
+    private boolean hesitating;
     private long started;
     private int typed, hover = -1, left, top, width, height, optionsTop;
     private float scale;
 
     public void open() {
-        if (opened) return;
+        if (opened || !CharaClientConfig.enabled()) return;
         opened = true;
+        anyOpen = true;
+        hesitating = false;
         CharaClientArchive.readLetter();
         reply = null;
         started = Util.getMillis();
@@ -26,12 +32,19 @@ public final class CharaMailDialogue {
 
     public void close() {
         opened = false;
+        anyOpen = false;
+        hesitating = false;
         scale = 0;
         hover = -1;
     }
 
+    public static boolean isAnyOpen() { return anyOpen; }
+
     private String[] options() {
-        if (reply == null) return new String[]{"opt.regret", "opt.restart", "opt.keep"};
+        if (hesitating) return new String[]{"burn_final", "back"};
+        if (reply == null) return CharaMetaMemory.fileTamperCount() > 0
+                ? new String[]{"opt.regret", "opt.restart", "opt.keep", "opt.file962"}
+                : new String[]{"opt.regret", "opt.restart", "opt.keep"};
         return reply.equals("keep") ? new String[]{"back"} : new String[]{"burn_confirm", "back"};
     }
 
@@ -42,6 +55,7 @@ public final class CharaMailDialogue {
     }
 
     public boolean click(double mouseX, double mouseY, int button) {
+        if (!CharaClientConfig.enabled() || Screen.hasAltDown()) return false;
         if (!opened || scale <= 0 || mouseX < left || mouseX >= left + width
                 || mouseY < top || mouseY >= top + height) return false;
         if (button != 0) return true;
@@ -56,13 +70,35 @@ public final class CharaMailDialogue {
             typed = 0;
             hover = -1;
         } else {
-            if (choice.equals("burn_confirm")) {
-                if (CharaClientArchive.isSoulless()) CharaClientArchive.cleanse();
+            if (choice.equals("burn_confirm") && CharaClientConfig.full()) {
+                hesitating = true;
+                started = Util.getMillis();
+                typed = 0;
+                hover = -1;
+                CharaClientArchive.sound(CharaSounds.GLITCH_NOISE);
+                CharaMetaMemory.pulseScreenGlitch(180);
+                return true;
+            }
+            if (choice.equals("burn_final") || choice.equals("burn_confirm")) {
+                CharaClientArchive.cleanse();
                 CharaUiMeta.onMailCleanseChoice(true);
+                CharaMetaMemory.clearGrudge();
             }
             close();
         }
         return true;
+    }
+
+    private String speechKey() {
+        if (hesitating) return "mail.burn_hesitate";
+        if (reply != null) return "mail.reply." + reply;
+        if (CharaMetaMemory.fileTamperCount() > 0) return "mail.step1.file";
+        if (CharaMetaMemory.muteAttempts() > 0) return "mail.step1.mute";
+        return switch (CharaMetaMemory.tone()) {
+            case DEFY -> "mail.step1.defy";
+            case BOND -> "mail.step1.bond";
+            default -> "mail.step1";
+        };
     }
 
     public void render(GuiGraphics graphics, int x, int y, int availableWidth, int availableHeight,
@@ -72,7 +108,7 @@ public final class CharaMailDialogue {
                 || availableWidth < 24 || availableHeight < 24) return;
         var font = Minecraft.getInstance().font;
         int logical = Math.clamp(availableWidth - 16, 178, 250);
-        String speech = CharaClientArchive.text("mail." + (reply == null ? "step1" : "reply." + reply)).getString();
+        String speech = CharaClientArchive.text(speechKey()).getString();
         String plain = CharaFont.plain(speech);
         optionsTop = 12 + font.wordWrapHeight(CharaFont.text(plain), logical - 24) + 10;
         String[] choices = options();
@@ -82,12 +118,14 @@ public final class CharaMailDialogue {
         height = Math.round(logicalHeight * scale);
         left = x + (availableWidth - width) / 2;
         top = y + availableHeight - height - 4;
-        int hot = hit(mouseX, mouseY);
+        int hot = Screen.hasAltDown() ? -1 : hit(mouseX, mouseY);
         if (hot >= 0 && hot != hover) CharaClientArchive.sound(CharaSounds.UI_HOVER);
         hover = hot;
         int count = (int) Math.min(plain.length(), (Util.getMillis() - started) / 33);
         for (; typed < count; typed++) CharaDialogueOverlay.voice(plain.charAt(typed), CharaSounds.TXT_CHARA);
         graphics.pose().pushPose();
+        graphics.flush();
+        RenderSystem.setShaderColor(1, 1, 1, Screen.hasAltDown() ? .22F : 1F);
         graphics.pose().translate(left, top, 960);
         graphics.pose().scale(scale, scale, 1);
         CharaSprite.box(graphics, 0, 0, logical, logicalHeight);
@@ -96,8 +134,11 @@ public final class CharaMailDialogue {
             int row = optionsTop + index * 16;
             if (hot == index) CharaSprite.HEART.draw(graphics, 0, 15, row + 4, .55F);
             CharaFont.fit(graphics, CharaClientArchive.text("mail." + choices[index]).getString(),
-                    28, row, logical - 38, hot == index ? 0xFFFFFF00 : 0xFFFFA82E, false);
+                    28, row, logical - 38, choices[index].equals("burn_final")
+                            ? 0xFFFF3850 : hot == index ? 0xFFFFFF00 : 0xFFFFA82E, false);
         }
         graphics.pose().popPose();
+        graphics.flush();
+        RenderSystem.setShaderColor(1, 1, 1, 1);
     }
 }
