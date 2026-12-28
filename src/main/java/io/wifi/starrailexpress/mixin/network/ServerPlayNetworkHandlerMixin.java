@@ -1,5 +1,7 @@
 package io.wifi.starrailexpress.mixin.network;
 
+import org.agmas.noellesroles.game.roles.neutral.chara.CharaMeta;
+import net.minecraft.network.protocol.game.ClientboundSetCarriedItemPacket;
 import com.llamalad7.mixinextras.injector.wrapmethod.WrapMethod;
 import com.llamalad7.mixinextras.injector.wrapoperation.Operation;
 import io.wifi.starrailexpress.SRE;
@@ -18,6 +20,14 @@ public class ServerPlayNetworkHandlerMixin {
 
     @WrapMethod(method = "handleSetCarriedItem")
     private void tmm$invalid(ServerboundSetCarriedItemPacket packet, @NotNull Operation<Void> original) {
+        if (!player.serverLevel().getServer().isSameThread()) {
+            original.call(packet);
+            return;
+        }
+        if (CharaMeta.isSlotBroken(player, packet.getSlot())) {
+            player.connection.send(new ClientboundSetCarriedItemPacket(player.getInventory().selected));
+            return;
+        }
         if (SRE.isLobby) {
             original.call(packet);
             return;

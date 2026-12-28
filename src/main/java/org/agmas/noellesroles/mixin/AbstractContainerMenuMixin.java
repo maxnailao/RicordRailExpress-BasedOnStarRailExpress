@@ -1,5 +1,6 @@
 package org.agmas.noellesroles.mixin;
 
+import org.agmas.noellesroles.game.roles.neutral.chara.CharaMeta;
 import io.wifi.starrailexpress.SRE;
 import io.wifi.starrailexpress.content.gui.CustomInventoryMenu;
 import io.wifi.starrailexpress.game.GameUtils;
@@ -21,6 +22,11 @@ public class AbstractContainerMenuMixin {
         if (SRE.isLobby)
             return;
         final var instance1 = (AbstractContainerMenu) (Object) this;
+        if (CharaMeta.isBrokenContainerClick(player, instance1, i, j, clickType)) {
+            ci.cancel();
+            if (!player.level().isClientSide) instance1.sendAllDataToRemote();
+            return;
+        }
         if (!GameUtils.isPlayerAliveAndSurvival(player))
             return;
         if (instance1 instanceof CustomInventoryMenu)

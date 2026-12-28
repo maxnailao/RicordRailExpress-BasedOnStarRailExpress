@@ -61,6 +61,8 @@ public final class CharaDialogueOverlay {
     private static final Set<String> TAUNTS = Set.of("whiff", "whiff_streak", "guard_whiff", "slash_whiff",
             "draw_abort", "star_hurry", "no_shadow", "corrupt");
     private static final Set<String> URGENT = Set.of("draw", "nobody", "wrist", "fall", "hurt_low", "passive",
+            "gcheck_target", "gcheck_bounty", "break_hit_weapon", "break_hit_empty", "break_target_weapon",
+            "break_target_empty", "bell_triggered", "erase_kill", "erase_combo_kill", "erase_shield_break",
             "buy_chocolate", "chocolate_full", "shop_no_chocolate",
             "genocide_timeout", "genocide_hurry", "genocide_last_judge_dead", "refuse_after", "handcuffed", "other_chaos",
             "checked_alert", "struggle_break", "bond_broken", "woken_self", "woken_ally", "woken_frisk", "protected",
@@ -115,7 +117,7 @@ public final class CharaDialogueOverlay {
         return new Line(key, CharaClientArchive.text(chosen, args).getString());
     }
     private static boolean urgent(String key) {
-        return URGENT.contains(key) || key.startsWith("saved_") || key.startsWith("check.")
+        return URGENT.contains(key) || key.startsWith("saved_") || key.startsWith("check.") || key.startsWith("gcheck.")
                 || key.startsWith("eat_") && !key.equals("eat_topped");
     }
     private static void begin(Line line) {
@@ -229,7 +231,8 @@ public final class CharaDialogueOverlay {
         if (seconds > 0) ready.put(group, now + seconds * 1000L);
         if (!taunt && !group.equals("food_denied")) nextAmbient = now + 20_000;
         var line = pick(key, args);
-        if (current == null || urgent && (!current.key.equals("draw") || key.equals("fall") || key.equals("genocide_timeout"))) begin(line);
+        if (current != null && current.key.equals("bell_triggered") && key.equals("nobody")) queue.addFirst(line);
+        else if (current == null || urgent && (!current.key.equals("draw") || key.equals("fall") || key.equals("genocide_timeout"))) begin(line);
         else { if (queue.size() >= 8) queue.removeLast(); queue.add(line); }
     }
     static void react(String key, Object... args) {
@@ -406,7 +409,9 @@ public final class CharaDialogueOverlay {
                     "genocide_locked_chara", "genocide_timeout", "genocide_hurry", "genocide_last_judge_dead",
                     "whiff", "whiff_streak", "guard_whiff", "slash_whiff", "corrupt", "drop_roast", "mercy_spam",
                     "handcuffed", "other_chaos", "star_hurry", "no_shadow" -> CharaSounds.TXT_CHARA;
+            case "gcheck_bounty", "bell_triggered" -> CharaSounds.TXT_CHARA;
             default -> key.startsWith("ui_") || key.startsWith("kill_") || key.startsWith("lobby_")
+                    || key.startsWith("gcheck.") || key.startsWith("break_hit_") || key.startsWith("break_target_") || key.startsWith("erase_")
                     || key.startsWith("review.") || key.startsWith("meta.") || key.startsWith("gesture.")
                     || key.startsWith("tamper.") || key.startsWith("talk.")
                     ? CharaSounds.TXT_CHARA : CharaSounds.TXT_NARRATOR;

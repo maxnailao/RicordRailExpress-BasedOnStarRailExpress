@@ -45,7 +45,7 @@ final class CharaWorldSlashRenderer {
     private static void render(WorldRenderContext context) {
         if (blades.isEmpty() || context.matrixStack() == null) return;
         long now = Util.getMillis();
-        blades.removeIf(blade -> now - blade.started >= (blade.line.burst() ? 350 : 850));
+        blades.removeIf(blade -> now - blade.started >= (blade.line.burst() ? 350 : 700));
         if (blades.isEmpty()) return;
         RenderSystem.enableBlend();
         RenderSystem.defaultBlendFunc();
@@ -85,9 +85,9 @@ final class CharaWorldSlashRenderer {
                 if (side.lengthSqr() < .01) side = new Vec3(context.camera().getLeftVector());
                 if (line.burst()) {
                     double size = Math.pow(1 - age / 350, 2);
-                    ribbon(output, matrix, start, end, side.scale(.64 * size), 0x60FF001B);
-                    ribbon(output, matrix, start, end, side.scale(.36 * size), 0xE0FF0013);
-                    ribbon(output, matrix, start, end, side.scale(.18 * size), -1);
+                    ribbon(output, matrix, start, end, side.scale(.82 * size), 0x60FF001B);
+                    ribbon(output, matrix, start, end, side.scale(.46 * size), 0xE0FF0013);
+                    ribbon(output, matrix, start, end, side.scale(.22 * size), -1);
                     double phase = age / 350;
                     double radius = (.22 + .65 * Math.sin(Math.PI * phase)) * (1 - phase);
                     var vertical = new Vec3(context.camera().getUpVector());
@@ -101,21 +101,22 @@ final class CharaWorldSlashRenderer {
                         ribbon(output, matrix, end.subtract(span.scale(.7)), end.add(span.scale(.7)), normal.scale(.022 * radius), 0xFFFFE2CE);
                     }
                 } else {
-                    double pulse = .085 + .035 * Math.sin(age * .032) + age / 9000;
-                    double gap = Math.pow(1 - age / 850, 2);
-                    for (int strand = 0; strand < 6; strand++) {
-                        var offset = side.scale((strand % 2 == 0 ? 1 : -1) * (.16 + strand * .055) * gap);
-                        var from = start.lerp(end, .05 + .08 * strand).add(offset);
-                        var to = start.lerp(end, .7 + .05 * strand).add(offset.scale(.18));
-                        ribbon(output, matrix, from, to, side.scale(.006), 0xC4FF103B);
+                    double pulse = .09 + .035 * Math.sin(age * .04) + age / 10000;
+                    var rail = end.subtract(start).cross(new Vec3(0, 1, 0)).normalize().scale(.75);
+                    ribbon(output, matrix, start, end, rail, 0x32FF0020);
+                    for (int sign = -1; sign <= 1; sign += 2) {
+                        var offset = rail.scale(sign);
+                        ribbon(output, matrix, start.add(offset), end.add(offset), side.scale(.026), 0xEFFF2240);
                     }
-                    ribbon(output, matrix, start, end, side.scale(.058), 0x60FA0016);
-                    ribbon(output, matrix, start, end, side.scale(.016), 0xFFFF0010);
+                    ribbon(output, matrix, start, end, side.scale(.11), 0x6AFA0016);
+                    ribbon(output, matrix, start, end, side.scale(.033), 0xFFFF333B);
                     var up = new Vec3(context.camera().getUpVector()).scale(pulse);
                     var right = new Vec3(context.camera().getLeftVector()).scale(pulse);
-                    for (var point : List.of(start, end)) {
-                        ribbon(output, matrix, point.subtract(up), point.add(up), right.scale(.22), 0xFFFF1829);
-                        ribbon(output, matrix, point.subtract(right), point.add(right), up.scale(.22), 0xFFFF1829);
+                    for (int i = 0; i <= 6; i++) {
+                        var point = start.lerp(end, i / 6.0);
+                        int color = (i + (int) (age / 100)) % 2 == 0 ? 0xFFFFD1BE : 0xFFFF1829;
+                        ribbon(output, matrix, point.subtract(up), point.add(up), right.scale(.22), color);
+                        ribbon(output, matrix, point.subtract(right), point.add(right), up.scale(.22), color);
                     }
                 }
             }

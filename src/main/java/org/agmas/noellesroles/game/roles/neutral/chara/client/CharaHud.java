@@ -97,10 +97,27 @@ public final class CharaHud {
     public static boolean isHuman() { return state.getInt("lv") <= 1; }
     public static boolean useUtShop() { return visible() && !isHuman(); }
 
+    static CharaPackets.GenocideChoice genocideMode() {
+        return switch (state.getString("gMode")) {
+            case "BREAK" -> CharaPackets.GenocideChoice.BREAK;
+            case "ERASE" -> CharaPackets.GenocideChoice.ERASE;
+            default -> CharaPackets.GenocideChoice.CHECK;
+        };
+    }
+
+    static String cooldownKey(CharaPackets.GenocideChoice mode) {
+        return switch (mode) {
+            case CHECK -> "gCheckCd";
+            case BREAK -> "gBreakCd";
+            case ERASE -> "gEraseCd";
+        };
+    }
+
     private static CharaPeace preview;
 
     public static void register() {
         CharaMeta.setLocalPacifiedProbe(viewer -> viewer == Minecraft.getInstance().player && isLocalPacified());
+        CharaMeta.setLocalBrokenSlotProbe(CharaEffects::isLocalSlotBroken, CharaEffects::rejectBrokenSlot);
         ClientPlayNetworking.registerGlobalReceiver(CharaPackets.Vision.ID, (packet, ctx) -> {
             vision.clear();
             for (var e : packet.entries()) vision.put(e.id(), e);
@@ -159,6 +176,10 @@ public final class CharaHud {
                 (packet, ctx) -> CharaClientArchive.receive(packet));
         EntityRendererRegistry.register(ModEntities.SAVE_STAR, SaveStarEntityRenderer::new);
         ClientPlayNetworking.registerGlobalReceiver(CharaPackets.State.ID, (packet, ctx) -> {
+            if (packet.data().contains("brokenSlot")) {
+                CharaEffects.updateBroken(packet.data());
+                return;
+            }
             if (packet.data().contains("nobodyCameTicks")) {
                 CharaMusicClient.onBellNobodyCame(packet.data().getInt("nobodyCameTicks"));
                 return;
@@ -253,7 +274,7 @@ public final class CharaHud {
                 target = star.getId();
                 if (held++ % 2 == 0) ClientPlayNetworking.send(new CharaPackets.Hold(target));
             } else release();
-            if (!client.isPaused()) for (String key : new String[]{"load", "block", "guard", "slashCooldown", "act", "mercy", "stagger", "bond", "healCd", "starWarm", "confirmTicks", "loadLock"}) {
+            if (!client.isPaused()) for (String key : new String[]{"load", "block", "guard", "gCheckCd", "gBreakCd", "gEraseCd", "gGlobalCd", "act", "mercy", "stagger", "bond", "healCd", "starWarm", "confirmTicks", "loadLock"}) {
                 if (state.getInt(key) > 0) state.putInt(key, state.getInt(key) - 1);
             }
         });
@@ -354,7 +375,7 @@ public final class CharaHud {
         return true;
     }
 
-    private static void playQuiet(net.minecraft.sounds.SoundEvent event) {
+    static void playQuiet(net.minecraft.sounds.SoundEvent event) {
         Minecraft.getInstance().getSoundManager().play(SimpleSoundInstance.forUI(event, 1F, .16F));
     }
 
@@ -391,9 +412,14 @@ public final class CharaHud {
         graphics.fill(2, 10, 64, 11, 0xFF503C42);
         graphics.fill(2, 10, 2 + Math.round(62 * Math.clamp(progress, 0, 1)), 11, isHuman() ? 0xFFFFDA6A : 0xFFFF3850);
         hp(graphics, now);
-        boolean cut = level >= 7 && selected == 2;
-        String skill = isHuman() ? (state.getInt("stage") == 3 ? "SAVE" : "ACT") : cut ? "CUT" : "BLK";
-        int cooldown = seconds(state.getInt(isHuman() ? (state.getInt("stage") == 3 ? "mercy" : "act") : cut ? "slashCooldown" : "block"));
+        boolean cut = level >= 2 && selected == 2;
+        String skill = isHuman() ? (state.getInt("stage") == 3 ? "SAVE" : "ACT") : cut ? switch (genocideMode()) {
+            case CHECK -> "CHK";
+            case BREAK -> "BRK";
+            case ERASE -> "ERS";
+        } : "BLK";
+        int cooldown = seconds(state.getInt(isHuman() ? (state.getInt("stage") == 3 ? "mercy" : "act")
+                : cut ? cooldownKey(genocideMode()) : "block"));
         if (cooldown > 0) skill += " " + cooldown + "s";
         if (state.getInt("stagger") > 0) skill = text("stagger").getString();
         CharaFont.fit(graphics, starStatusLabel() + " " + skill, 180, 2, 62, 0xFFFFDA6A, true);
@@ -499,8 +525,13 @@ public final class CharaHud {
             if (state.getInt("bond") > 0) hint = label("guide.bond", seconds(state.getInt("bond")));
             else if (state.getInt("mercy") > 0) hint = label("guide.wait", timer("mercy"));
             else hint = stage == 3 ? label("guide.save", use) : label("guide.spare", use, saveRequirement());
-        } else if (level >= 7 && heldItem.is(CharaItems.CUT)) {
-            hint = label("guide.cut", use, shift, bells);
+        } else if (level >= 2 && heldItem.is(CharaItems.CUT)) {
+            String name = label("gmode." + genocideMode());
+            hint = level < 7 ? label("guide.gact_locked_switch", name, use) : switch (genocideMode()) {
+                case CHECK -> label("guide.gact_check", name, use, shift, use, inventory);
+                case BREAK -> label("guide.gact_break", name, use, bells);
+                case ERASE -> label("guide.gact_erase", name, use);
+            };
         } else {
             hint = label(isHuman() ? "guide.notes" : "guide.shop", inventory);
         }
@@ -535,7 +566,8 @@ public final class CharaHud {
             card(g, x, y + 56, width, ready ? GOLD : -1, label(stage == 3 ? "card.save" : "card.spare", status),
                     label("card.hope", state.getInt("hope")));
         } else {
-            String cut = level >= 7 ? label("card.cut", timer("slashCooldown"), bells) : label("card.cut_unlock");
+            String cut = label("card.gact", label("gmode_short." + genocideMode()), timer(cooldownKey(genocideMode())));
+            if (level >= 7) cut += " · " + label(state.getBoolean("bellArmed") ? "card.gact_bells_armed" : "card.gact_bells", bells);
             card(g, x, y + 28, width, CRIMSON, label("card.block", timer("block")), cut);
             int coins = SREPlayerShopComponent.KEY.get(client.player).balance;
             String food = state.getInt("healsLeft") > 0 && state.getInt("healCd") > 0
@@ -562,8 +594,8 @@ public final class CharaHud {
         } else if (!stack.isEmpty()) {
             graphics.renderItem(stack, left + 1, 18, index);
             graphics.renderItemDecorations(client.font, stack, left + 1, 18, "");
-            CharaEffects.renderSealedSlots(graphics, stack, left + 1, 18, false);
         }
+        CharaEffects.renderBrokenSlot(graphics, index, left + 1, 18);
         graphics.pose().pushPose();
         graphics.pose().translate(left + 1, 18, 460);
         graphics.pose().scale(.625F, .625F, 1);
@@ -573,7 +605,7 @@ public final class CharaHud {
             var number = CharaFont.text(Integer.toString(count));
             graphics.drawString(client.font, number, 26 - client.font.width(number), 17, -1);
         }
-        int seconds = seconds(remaining(stack.getItem()));
+        int seconds = seconds(stack.is(CharaItems.CUT) ? state.getInt(cooldownKey(genocideMode())) : remaining(stack.getItem()));
         if (seconds > 0) {
             var label = CharaFont.text(Integer.toString(seconds));
             graphics.drawString(client.font, label, 13 - client.font.width(label) / 2, 8, 0xFFFFD24E);
@@ -719,9 +751,10 @@ public final class CharaHud {
             details = 3;
         } else if (stack.is(CharaItems.CUT)) {
             prefix = "item.noellesroles.chara_cut";
-            tip(list, prefix + ".brief.0", 0xFF6B78);
-            tip(list, prefix + ".brief.1", 0xFFE58A);
-            details = 2;
+            tip(list, prefix + ".mode." + genocideMode(), 0xFF6B78);
+            tip(list, prefix + ".brief.switch", 0xD8D2C5);
+            tip(list, "hud.noellesroles.chara.mode", 0xFF3850, label("gmode." + genocideMode()));
+            details = 3;
         } else if (stack.is(CharaItems.MERCY)) {
             boolean ready = CharaItems.ready(stack);
             prefix = ready ? "item.noellesroles.chara_mercy.save" : "item.noellesroles.chara_mercy";
@@ -733,7 +766,7 @@ public final class CharaHud {
             String key = prefix + ".shift." + i;
             if (net.minecraft.client.resources.language.I18n.exists(key)) tip(list, key, 0xC7C2BA);
         }
-        int ticks = remaining(stack.getItem());
+        int ticks = stack.is(CharaItems.CUT) ? state.getInt(cooldownKey(genocideMode())) : remaining(stack.getItem());
         if (chocolate) ticks = Math.max(ticks, state.getInt("healCd"));
         if (ticks > 0) tip(list, "tip.cooldown", 0xFF5555, seconds(ticks) + "s");
         if (!shift) tip(list, "hud.noellesroles.chara.shift_hint", 0x8C8894);

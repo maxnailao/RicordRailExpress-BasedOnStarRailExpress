@@ -34,6 +34,14 @@ final class CharaWorldEffectsRenderer {
                 && player != null && player.position().distanceToSqr(pos) <= 324)
             CharaGenocideHud.triggerInvert(.55F);
         switch (packet.effect()) {
+            case MARK, SLOT_BREAK -> {
+                int count = packet.effect() == FxType.MARK ? 8 : 18;
+                for (int i = 0; i < count; i++) {
+                    double angle = i * Math.PI * 2 / count;
+                    level.addParticle(RED, pos.x + .35 * Math.cos(angle), pos.y + .35 * Math.sin(angle),
+                            pos.z + level.random.nextGaussian() * .15, .08 * Math.cos(angle), .08 * Math.sin(angle), 0);
+                }
+            }
             case PULSE -> CharaGenocideHud.sound(CharaSounds.JUDGE_EYEFLASH, .45F, 1.1F);
             case JUDGE_AWAKEN -> level.playLocalSound(pos.x, pos.y, pos.z, CharaSounds.JUDGE_EYEFLASH,
                     net.minecraft.sounds.SoundSource.PLAYERS, .8F, 1.2F, false);
@@ -68,7 +76,11 @@ final class CharaWorldEffectsRenderer {
 
     static void tick() {
         long now = Util.getMillis();
-        effects.removeIf(e -> now - e.start >= (e.packet.effect() == FxType.RIFT ? 3500 : 1550));
+        effects.removeIf(e -> now - e.start >= switch (e.packet.effect()) {
+            case RIFT -> 3500;
+            case MARK, SLOT_BREAK -> 650;
+            default -> 1550;
+        });
         for (var e : effects) {
             boolean blue = e.packet.effect() == FxType.JUDGE_AWAKEN;
             if (blue || e.packet.effect() == FxType.RIFT) ember(e.packet.pos(), blue);
@@ -127,7 +139,8 @@ final class CharaWorldEffectsRenderer {
                 for (var effect : effects) {
                     var relative = effect.packet.pos().subtract(context.camera().getPosition());
                     var kind = effect.packet.effect();
-                    if (kind == FxType.KNIFE_HIT || kind == FxType.KNIFE_CRIT || kind == FxType.BLOCK || kind == FxType.MISS)
+                    if (kind == FxType.MARK || kind == FxType.SLOT_BREAK || kind == FxType.KNIFE_HIT
+                            || kind == FxType.KNIFE_CRIT || kind == FxType.BLOCK || kind == FxType.MISS)
                         relative = relative.subtract(relative.normalize().scale(Math.min(.35, relative.length() * .25)));
                     poses.pushPose();
                     poses.translate(relative.x, relative.y, relative.z);
@@ -165,6 +178,21 @@ final class CharaWorldEffectsRenderer {
         float time = age / 1100F;
         int alpha = Math.clamp((int) ((1 - time) * 920), 0, 255) << 24;
         switch (packet.effect()) {
+            case MARK, SLOT_BREAK -> {
+                float t = Math.min(1F, age / 650F);
+                int red = (int) (255 * (1 - t * t)) << 24 | 0xFF1935;
+                boolean mark = packet.effect() == FxType.MARK;
+                if (mark) sprite(poses, buffer, texture, HEART, 0, 0, 0,
+                        .45F + .2F * (float) Math.sin(t * Math.PI * 2), red);
+                else if (age < 320) sprite(poses, buffer, texture, SLICE,
+                        (int) (age * SLICE.frames / 320), 0, 0, 1.65F, red);
+                float radius = mark ? .32F + .5F * (1 - t) * (1 - t) : .12F + t * .92F;
+                for (int i = 0; i < 4; i++) {
+                    double angle = i * Math.PI / 2 + (mark ? 0 : Math.PI / 4 + t);
+                    sprite(poses, buffer, texture, HEART_SHARDS, i, radius * (float) Math.cos(angle),
+                            radius * (float) Math.sin(angle), mark ? .13F : .24F, red);
+                }
+            }
             case KNIFE_HIT, KNIFE_CRIT -> {
                 if (age < 360) {
                     poses.pushPose();

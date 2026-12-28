@@ -4056,8 +4056,7 @@
   "gui.sre.role_rate_up.clear": "全部清空",
   "gui.sre.role_rate_up.counts": "已设置 %s 个职业、%s 个修饰符",
   "gui.sre.role_rate_up.companion": "随绑定职业出现，无法单独提升",
-  "gui.sre.role_rate_up.map_limited": "限定地图"
-,
+  "gui.sre.role_rate_up.map_limited": "限定地图",
   "gui.sre.role_rate_up.only_up": "仅看已 UP",
   "sre_commands.sre.rateup.name": "职业概率提升",
   "sre_commands.sre.rateup.desc": "查看职业与修饰符的概率提升设置。管理员可用 /sre:rateup edit 编辑。",
@@ -4191,8 +4190,8 @@
   "replay.event.chara.fall": "§4⚔ §r%s 拾起了真正的刀，迈入屠杀路线（LV 2）",
   "replay.event.chara.absorb": "§4◆ §r%s 吸收了 %s 的残魂（LV %s）",
   "replay.event.chara.absorb_unknown": "§4◆ §r%s 吸收了一具尸体的残魂（LV %s）",
-  "replay.event.chara.lv7": "§4✦ §r%s 升至 LV 7（解锁猩红斩击）",
-  "replay.event.chara.lv13": "§4✦ §r%s 升至 LV 13（猩红斩击强化为十字斩）",
+  "replay.event.chara.lv7": "§4✦ §r%s 升至 LV 7（解锁碎格与截铃）",
+  "replay.event.chara.lv13": "§4✦ §r%s 升至 LV 13（解锁宽幅抹除斩）",
   "replay.event.chara.parry": "§c⚔ §r%s 用真刀弹反了 %s 的攻击",
   "replay.event.chara.parry_counter": "§4⚔ §r%s 弹反了 %s 的攻击并回敬猩红斩波",
   "replay.event.chara.slash_hit_one": "§4╱ §r%s 的猩红斩击命中了 %s",
@@ -4222,5 +4221,13 @@
   "sre.replay.chara.overwritten_tag": "[已覆写]",
   "sre.replay.chara.footer": "* 别看了。下一个世界见。",
   "sre.replay.chara.board_footer": "* 记录已被改写。=)",
-  "gui.sre.settlement.chara.flatline": "* 没有心跳了。"
+  "gui.sre.settlement.chara.flatline": "* 没有心跳了。",
+  "replay.event.chara.hunt_mark": "§4◎ §r%s 审视并标记了猎物 %s",
+  "replay.event.chara.hunt_bounty": "§4⚔ §r%s 收割了被标记的猎物 %s",
+  "replay.event.chara.slot_break_weapon": "§4✕ §r%s 斩裂了 %s 的持械槽位",
+  "replay.event.chara.slot_break_empty": "§4╱ §r%s 斩裂了 %s 的当前槽位",
+  "replay.event.chara.erase_kill_one": "§4✖ §r%s 用宽幅抹除斩直接处决了 %s",
+  "replay.event.chara.erase_kill_multi": "§4✖ §r%s 用宽幅抹除斩连斩 %s 名玩家",
+  "replay.event.chara.erase_shield": "§4╱ §r%s 的宽幅抹除斩击碎了 %s 的护盾",
+  "replay.event.chara.bell_trip": "§4✕ §r%s 摇响了被覆写的警铃，但无人应答"
 }

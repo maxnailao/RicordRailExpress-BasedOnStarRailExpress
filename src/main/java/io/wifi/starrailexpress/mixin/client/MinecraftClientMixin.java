@@ -1,5 +1,6 @@
 package io.wifi.starrailexpress.mixin.client;
 
+import org.agmas.noellesroles.game.roles.neutral.chara.client.CharaEffects;
 import org.agmas.noellesroles.game.roles.neutral.chara.client.CharaHud;
 import org.agmas.noellesroles.client.StormClient;
 import com.llamalad7.mixinextras.injector.ModifyReturnValue;
@@ -58,6 +59,7 @@ public class MinecraftClientMixin {
 
     @WrapOperation(method = "handleKeybinds", at = @At(value = "FIELD", target = "Lnet/minecraft/world/entity/player/Inventory;selected:I"))
     private void tmm$invalid(@NotNull Inventory instance, int value, Operation<Void> original) {
+        if (CharaEffects.rejectBrokenSlot(value)) return;
         if (value == 8 && CharaHud.rejectMercy()) return;
         SREGameWorldComponent gameComponent = SREGameWorldComponent.KEY.get(instance.player.level());
         if (gameComponent.gameStatus == SREGameWorldComponent.GameStatus.ACTIVE) {

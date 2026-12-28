@@ -4110,7 +4110,7 @@
   "gui.sre.role_rate_up.clear": "Clear all",
   "gui.sre.role_rate_up.counts": "%s boosted roles · %s boosted modifiers",
   "gui.sre.role_rate_up.companion": "Assigned with its linked role",
-  "gui.sre.role_rate_up.map_limited": "Map restricted",
+  "gui.sre.role_rate_up.map_limited": "Map restricted",
   "gui.sre.role_rate_up.only_up": "UP only",
   "sre_commands.sre.rateup.name": "Role Rate-Up",
   "sre_commands.sre.rateup.desc": "View role and modifier rate-up settings. Operators can use /sre:rateup edit.",
@@ -4241,8 +4241,8 @@
   "replay.event.chara.fall": "§4⚔ §r%s took up the Real Knife and entered the Genocide route (LV 2)",
   "replay.event.chara.absorb": "§4◆ §r%s absorbed %s's lingering soul (LV %s)",
   "replay.event.chara.absorb_unknown": "§4◆ §r%s absorbed a corpse's lingering soul (LV %s)",
-  "replay.event.chara.lv7": "§4✦ §r%s reached LV 7 (Crimson Slash unlocked)",
-  "replay.event.chara.lv13": "§4✦ §r%s reached LV 13 (Cross Slash unlocked)",
+  "replay.event.chara.lv7": "§4✦ §r%s reached LV 7 (BREAK & Bell Cut unlocked)",
+  "replay.event.chara.lv13": "§4✦ §r%s reached LV 13 (ERASE Slash unlocked)",
   "replay.event.chara.parry": "§c⚔ §r%s parried %s's attack with the Real Knife",
   "replay.event.chara.parry_counter": "§4⚔ §r%s parried %s and countered with a crimson wave",
   "replay.event.chara.slash_hit_one": "§4╱ §r%s's Crimson Slash struck %s",
@@ -4272,5 +4272,13 @@
   "sre.replay.chara.overwritten_tag": "[OVERWRITTEN]",
   "sre.replay.chara.footer": "* Stop looking. See you in the next world.",
   "sre.replay.chara.board_footer": "* The record was overwritten. =)",
-  "gui.sre.settlement.chara.flatline": "* No heartbeat left."
+  "gui.sre.settlement.chara.flatline": "* No heartbeat left.",
+  "replay.event.chara.hunt_mark": "§4◎ §r%s checked and marked %s as prey",
+  "replay.event.chara.hunt_bounty": "§4⚔ §r%s collected marked prey %s",
+  "replay.event.chara.slot_break_weapon": "§4✕ §r%s shattered %s's weapon slot",
+  "replay.event.chara.slot_break_empty": "§4╱ §r%s shattered %s's active slot",
+  "replay.event.chara.erase_kill_one": "§4✖ §r%s erased %s with Crimson Slash",
+  "replay.event.chara.erase_kill_multi": "§4✖ §r%s erased %s players with Crimson Slash",
+  "replay.event.chara.erase_shield": "§4╱ §r%s's Erase Slash shattered %s's shield",
+  "replay.event.chara.bell_trip": "§4✕ §r%s rang the overwritten bell, but nobody came"
 }

@@ -179,7 +179,7 @@ public final class CharaRole extends EggRole implements org.agmas.noellesroles.g
         if (reason == null) return false;
         String path = reason.getPath();
         return switch (path) {
-            case "sniper_rifle", "short_shotgun", "desert_eagle_shot", "desert_eagle",
+            case "chara_erase_slash", "sniper_rifle", "short_shotgun", "desert_eagle_shot", "desert_eagle",
                     "zero_one_five_shot", "execute", "dream_axe", "dream_diamond_sword",
                     "dream_mace", "strife_greatsword", "scarlet_perception_sword",
                     "yinyang_sword_aoe", "pige_sword_kill" -> true;
@@ -340,6 +340,15 @@ public final class CharaRole extends EggRole implements org.agmas.noellesroles.g
         attacker.hurtMarked = true;
     }
 
+    static int shieldCount(Player target) {
+        var armor = SREArmorPlayerComponent.KEY.get(target);
+        var wizard = RoleData.getNullable(WizardRoleData.class, target);
+        return armor.getPermanentArmor() + armor.getTimedArmorCount()
+                + SREWeakArmorPlayerComponent.KEY.get(target).getWeakArmor()
+                + (wizard != null && wizard.potionShieldTicks > 0 ? 1 : 0)
+                + (SREPlayerPsychoComponent.KEY.get(target).getArmour() > 0 ? 1 : 0);
+    }
+
     static boolean breakShield(Player target, ServerPlayer owner) {
         var armor = SREArmorPlayerComponent.KEY.get(target);
         if (armor.getPermanentArmor() > 0) {
@@ -355,7 +364,11 @@ public final class CharaRole extends EggRole implements org.agmas.noellesroles.g
             } else {
                 var weak = SREWeakArmorPlayerComponent.KEY.get(target);
                 if (weak.getWeakArmor() > 0) weak.consumeWeakArmor();
-                else return false;
+                else {
+                    var psycho = SREPlayerPsychoComponent.KEY.get(target);
+                    if (psycho.getArmour() <= 0) return false;
+                    psycho.setArmour(0);
+                }
             }
         }
         OnShieldBroken.EVENT.invoker().onShieldBroken(target, owner);
@@ -536,6 +549,24 @@ public final class CharaRole extends EggRole implements org.agmas.noellesroles.g
         AfterShieldAllowPlayerDeathWithKiller.EVENT.addPhaseOrdering(CHARA_WARD_PHASE, Event.DEFAULT_PHASE);
         AfterShieldAllowPlayerDeathWithKiller.EVENT.addPhaseOrdering(Event.DEFAULT_PHASE, CHARA_REFUSE_PHASE);
         AfterShieldAllowPlayerDeathWithKiller.EVENT.addPhaseOrdering(CHARA_REFUSE_PHASE, CHARA_HP_PHASE);
+        // CharaMeta 的死亡回调会清理印记，赏金必须先结算。
+        OnPlayerDeathWithKiller.FINAL_EVENT.register((victim, killer, reason) -> {
+            if (!(killer instanceof ServerPlayer p) || p == victim
+                    || !CharaMeta.isPreyMarkedBy(p.level(), p.getUUID(), victim.getUUID())) return;
+            var d = data(p);
+            if (d == null || d.erased) return;
+            SREPlayerShopComponent.KEY.get(p).addToBalance(20, MoneyFlow.IncomeType.SKILL);
+            long now = p.level().getGameTime();
+            if (d.knifeAt > now) {
+                int remaining = (int) ((d.knifeAt - now) / 2);
+                d.knifeAt = now + remaining;
+                if (remaining > 0) p.getCooldowns().addCooldown(CharaItems.KNIFE, remaining);
+                else p.getCooldowns().removeCooldown(CharaItems.KNIFE);
+            }
+            d.gain(p, 5);
+            d.later(8, () -> CharaPackets.say(p, "gcheck_bounty", victim.getScoreboardName()));
+            CharaReplay.huntBounty(p, victim);
+        });
         CharaMeta.register();
         CharaSave.register();
         AfterShieldAllowPlayerDeathWithKiller.EVENT.register(CHARA_HP_PHASE, CharaRole::allowDeath);
@@ -681,6 +712,11 @@ public final class CharaRole extends EggRole implements org.agmas.noellesroles.g
                 CharaMeta.markRecentBody(sp.serverLevel(), sp.getUUID(), 400);
             if (entity instanceof SaveStarEntity star) {
                 if (p instanceof ServerPlayer owner && data(p) != null && data(p).star == star) CharaSave.inspect(owner);
+                return InteractionResult.SUCCESS;
+            }
+            if (entity instanceof Player && p.getItemInHand(hand).is(CharaItems.CUT)) {
+                if (p.isShiftKeyDown()) return InteractionResult.PASS;
+                if (p instanceof ServerPlayer sp) CharaItems.genocideAct(sp);
                 return InteractionResult.SUCCESS;
             }
             if (entity instanceof Player && p.getItemInHand(hand).is(CharaItems.ACT)) {

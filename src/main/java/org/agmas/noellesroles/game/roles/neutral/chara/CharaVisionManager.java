@@ -14,6 +14,7 @@ import static org.agmas.noellesroles.game.roles.neutral.chara.CharaRole.*;
 final class CharaVisionManager {
     private final CharaMeta meta;
     final Map<UUID, Long> noise = new HashMap<>(), parried = new HashMap<>();
+    final Map<UUID, Long> bellRevealed = new HashMap<>();
     final Map<UUID, Vec3> lastPos = new HashMap<>();
     final Set<UUID> seeing = new HashSet<>();
     private ListTag snapshot = new ListTag();
@@ -39,6 +40,10 @@ final class CharaVisionManager {
         var id = target.getUUID();
         double dist = viewer.distanceToSqr(target);
         boolean judge = meta.judges.containsKey(id);
+        if (d != null && d.level >= 2 && (CharaMeta.isPreyMarkedBy(viewer.level(), viewer.getUUID(), id)
+                || CharaMeta.isAnySlotBroken(viewer.level(), target)
+                || viewer == meta.owner && bellRevealed.getOrDefault(id, 0L) > now))
+            return entry(target, 0xFFFF263B, false, false, false);
         if (meta.running && viewer != meta.owner) {
             boolean ally = meta.judges.containsKey(viewer.getUUID());
             if (ally && target == meta.owner && meta.pulse < meta.lockUntil)
@@ -82,6 +87,7 @@ final class CharaVisionManager {
         long now = level.getGameTime();
         noise.values().removeIf(t -> t <= now);
         parried.values().removeIf(t -> t <= now);
+        bellRevealed.values().removeIf(t -> t <= now);
         boolean lock = meta.running && meta.owner != null && !meta.judges.isEmpty() && meta.pulse >= meta.nextLock && !meta.owner.isInvisible();
         if (lock) {
             meta.lockUntil = meta.pulse + 50;

@@ -15,6 +15,7 @@
 
 package net.exmo.sre.meeting;
 
+import org.agmas.noellesroles.game.roles.neutral.chara.CharaItems;
 import org.agmas.noellesroles.game.roles.neutral.chara.CharaMeta;
 
 import io.wifi.starrailexpress.SRE;
@@ -175,18 +176,15 @@ public final class MeetingManager {
 
         // 右键钟方块 → 摇铃召开会议
         UseBlockCallback.EVENT.register((player, world, hand, hitResult) -> {
-            if (world.isClientSide() || !(player instanceof ServerPlayer serverPlayer)) {
-                return InteractionResult.PASS;
-            }
-            BlockState state = world.getBlockState(hitResult.getBlockPos());
-            if (!state.is(Blocks.BELL)) {
-                return InteractionResult.PASS;
-            }
-            // 始终返回 PASS，保证原版钟的正常响声和动画
-            if (player.getItemInHand(hand).is(org.agmas.noellesroles.game.roles.neutral.chara.CharaItems.CUT)) {
-                CharaMeta.cutBell(serverPlayer);
+            if (!world.getBlockState(hitResult.getBlockPos()).is(Blocks.BELL)) return InteractionResult.PASS;
+            if (player.getItemInHand(hand).is(CharaItems.CUT)) {
+                if (player instanceof ServerPlayer serverPlayer) {
+                    if (player.isShiftKeyDown()) CharaItems.genocideAct(serverPlayer);
+                    else CharaMeta.tamperBell(serverPlayer, hitResult.getBlockPos());
+                }
                 return InteractionResult.SUCCESS;
             }
+            if (!(player instanceof ServerPlayer serverPlayer)) return InteractionResult.PASS;
             tryBellMeeting(serverPlayer);
             return InteractionResult.PASS;
         });
@@ -443,7 +441,7 @@ public final class MeetingManager {
                 .filter(MeetingParticipantEvent.ALLOW_PARTICIPANT.invoker()::allowParticipant)
                 .toList();
         if (alive.isEmpty()) return false;
-        if (bell && CharaMeta.interceptBell(serverLevel)) return false;
+        if (bell && CharaMeta.interceptBell(serverLevel, reporter)) return false;
         TarotAssemblyManager.endMeeting(serverLevel);
         skipVoters.clear();
         level = serverLevel;

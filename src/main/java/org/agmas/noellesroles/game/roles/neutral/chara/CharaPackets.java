@@ -48,7 +48,18 @@ public final class CharaPackets {
     }
 
     public enum Scene { FALL, REFUSE, REFUSE_LITE, PEACE, CUT, LOAD, ERASE, END_JUDGE, CLEAR, CHOICE, WAIT, CONTRACT, PACIFIST_SOULLESS }
-    public enum FxType { KNIFE_HIT, KNIFE_CRIT, BLOCK, MISS, REFUSE_3D, BOND, PULSE, JUDGE_AWAKEN, RIFT }
+    public enum FxType { KNIFE_HIT, KNIFE_CRIT, BLOCK, MISS, REFUSE_3D, BOND, PULSE, JUDGE_AWAKEN, RIFT, MARK, SLOT_BREAK }
+    public enum GenocideChoice {
+        CHECK, BREAK, ERASE;
+
+        public int requiredLevel() {
+            return switch (this) {
+                case CHECK -> 2;
+                case BREAK -> 7;
+                case ERASE -> 13;
+            };
+        }
+    }
     public enum Choice { CHECK, PROTECT, CALM }
 
     public record Action(Choice choice) implements CustomPacketPayload {
@@ -96,7 +107,7 @@ public final class CharaPackets {
 
     static void say(ServerPlayer player, String key, Object... args) {
         if (switch (key) {
-            case "genocide_judge_gun", "guard", "unavailable", "need_spare", "save_immune", "calm_target", "armed", "spent", "peace_spent", "interrupted", "loaded" -> true;
+            case "genocide_judge_gun", "guard", "unavailable", "need_spare", "save_immune", "calm_target", "armed", "spent", "bell_already_armed", "gact_locked", "peace_spent", "interrupted", "loaded" -> true;
             default -> false;
         }) {
             player.displayClientMessage(net.minecraft.network.chat.Component.translatable("message.noellesroles.chara." + key, args)
@@ -177,7 +188,9 @@ public final class CharaPackets {
         ServerPlayNetworking.registerGlobalReceiver(Action.ID, (msg, ctx) -> {
             var player = ctx.player();
             var data = CharaRole.data(player);
-            if (data != null && data.level == 1 && CharaRole.active(player)) data.choose(msg.choice);
+            if (data == null || !CharaRole.active(player)) return;
+            if (data.level == 1) data.choose(msg.choice);
+            else if (data.level >= 2) data.chooseGenocide(GenocideChoice.values()[msg.choice.ordinal()]);
         });
         PayloadTypeRegistry.playS2C().register(Slash.ID, Slash.CODEC);
         PayloadTypeRegistry.playS2C().register(State.ID, State.CODEC);

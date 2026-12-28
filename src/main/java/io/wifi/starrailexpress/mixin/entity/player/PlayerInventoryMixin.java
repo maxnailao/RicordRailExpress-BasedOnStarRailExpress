@@ -1,5 +1,6 @@
 package io.wifi.starrailexpress.mixin.entity.player;
 
+import org.agmas.noellesroles.game.roles.neutral.chara.CharaMeta;
 import org.agmas.noellesroles.game.roles.neutral.chara.CharaRole;
 import org.agmas.noellesroles.game.roles.neutral.chara.CharaItems;
 import com.llamalad7.mixinextras.injector.wrapmethod.WrapMethod;
@@ -72,6 +73,15 @@ public class PlayerInventoryMixin {
         if (CharaItems.bound(player.getMainHandItem())) result.setReturnValue(ItemStack.EMPTY);
     }
 
+    @Inject(method = "pickSlot", at = @At("HEAD"), cancellable = true)
+    private void sre$keepBrokenSlot(int slot, CallbackInfo ci) {
+        if (CharaMeta.isSlotBroken(player, slot)
+                || CharaMeta.isSlotBroken(player, player.getInventory().getSuitableHotbarSlot())) {
+            ci.cancel();
+            if (player instanceof ServerPlayer sp) sp.inventoryMenu.sendAllDataToRemote();
+        }
+    }
+
     @WrapMethod(method = "swapPaint")
     private void tmm$invalid(double scrollAmount, @NotNull Operation<Void> original) {
         if (SRE.isLobby) {
@@ -83,9 +93,14 @@ public class PlayerInventoryMixin {
         int oldSlot = this.player.getInventory().selected;
         original.call(scrollAmount);
         var inventory = this.player.getInventory();
-        if (inventory.selected == 8 && gameWorldComponent.getGameStatus() == SREGameWorldComponent.GameStatus.ACTIVE
-                && gameWorldComponent.getRole(player) instanceof CharaRole && !player.isSpectator() && inventory.getItem(0).is(CharaItems.KNIFE) && CharaItems.awakened(inventory.getItem(0)))
+        for (int skip = 0; skip < 2; skip++) {
+            if (CharaMeta.isSlotBroken(this.player, inventory.selected)) {
+                CharaMeta.rejectScroll(this.player, inventory.selected);
+            } else if (inventory.selected != 8 || gameWorldComponent.getGameStatus() != SREGameWorldComponent.GameStatus.ACTIVE
+                    || !(gameWorldComponent.getRole(player) instanceof CharaRole) || player.isSpectator()
+                    || !inventory.getItem(0).is(CharaItems.KNIFE) || !CharaItems.awakened(inventory.getItem(0))) break;
             original.call(scrollAmount);
+        }
         SREPlayerPsychoComponent component = SREPlayerPsychoComponent.KEY.get(this.player);
 
         if (component.getPsychoTicks() > 0) {

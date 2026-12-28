@@ -147,17 +147,18 @@ public final class CharaInventoryExtension implements RoleInventoryScreenExtensi
         }
 
         @Override public void onClick(double mouseX, double mouseY) {
-            if (!CharaHud.isHuman()) return;
             int column = (int) ((mouseX - getX()) / scale), row = (int) ((mouseY - getY()) / scale);
             var state = CharaHud.state();
             if (column >= 113 && row >= 7 && row < 65) {
-                int pages = Math.max(1, (state.getCompound("notes").size() + ROWS - 1) / ROWS);
+                var records = state.getCompound(CharaHud.isHuman() ? "notes" : "huntNotes");
+                int pages = Math.max(1, (records.size() + ROWS - 1) / ROWS);
                 page = (page + 1) % pages;
                 CharaClientArchive.sound(CharaSounds.UI_SELECT);
             } else if (column >= 7 && column < 110 && row >= 7 && row < 64) {
                 int index = (row - 7) / 19;
                 if (row >= 7 + index * 19 + 17) return;
-                if (index > 0 && state.getInt("stage") < 2) return;
+                if (CharaHud.isHuman() ? index > 0 && state.getInt("stage") < 2
+                        : state.getInt("lv") < CharaPackets.GenocideChoice.values()[index].requiredLevel()) return;
                 ClientPlayNetworking.send(new CharaPackets.Action(CharaPackets.Choice.values()[index]));
                 CharaClientArchive.sound(CharaSounds.UI_SELECT);
             }
@@ -290,11 +291,53 @@ public final class CharaInventoryExtension implements RoleInventoryScreenExtensi
                 line(graphics, star + "  " + label(status), 8, 78, 0xFFFFDD78, 134);
                 CharaFont.fit(graphics, label("frisk_no_food"), 146, 78, 150, 0xFFA8A29A, true);
             } else {
-                line(graphics, label("souls", state.getInt("lv"), souls(state.getInt("souls")), souls(state.getInt("threshold"))), 9, 8, 0xFFFF4747, 230);
-                line(graphics, label("milestones"), 9, 22, -1, 288);
-                line(graphics, label("trial", state.getInt("judges"), state.getInt("limit")), 9, 36, 0xFFFFBC45, 288);
-                line(graphics, label("alive", state.getInt("survivors")), 9, 50, -1, 288);
-                line(graphics, label("rival", state.getString("rival").isEmpty() ? "—" : state.getString("rival")), 9, 64, 0xFFFF9090, 288);
+                int level = state.getInt("lv");
+                for (var choice : CharaPackets.GenocideChoice.values()) {
+                    int top = 7 + choice.ordinal() * 19;
+                    boolean locked = level < choice.requiredLevel();
+                    boolean hover = mouseX >= getX() + 7 * scale && mouseX < getX() + 110 * scale
+                            && mouseY >= getY() + top * scale && mouseY < getY() + (top + 17) * scale;
+                    boolean selected = choice == CharaHud.genocideMode();
+                    int color = locked ? 0xFF777777 : hover ? 0xFFFFCCAA : selected ? 0xFFFF5364 : 0xFFD4223A;
+                    graphics.fill(7, top, 110, top + 17, color);
+                    graphics.fill(8, top + 1, 109, top + 16, !locked && (selected || hover) ? 0xFF42000B : 0xFF090005);
+                    line(graphics, label("gmode." + choice), 11, top + 4, color, 64);
+                    int cd = (state.getInt(CharaHud.cooldownKey(choice)) + 19) / 20;
+                    String status = locked ? "LV " + choice.requiredLevel() : cd > 0 ? cd + "s" : "";
+                    if (!status.isEmpty()) CharaFont.fit(graphics, status, 76, top + 4, 30, color, true);
+                }
+                var records = state.getCompound("huntNotes");
+                var names = new ArrayList<>(records.getAllKeys());
+                names.sort(String.CASE_INSENSITIVE_ORDER);
+                int pages = Math.max(1, (names.size() + ROWS - 1) / ROWS);
+                page %= pages;
+                line(graphics, label("hunt_roster") + " " + (page + 1) + "/" + pages + (pages > 1 ? " »" : ""),
+                        117, 7, 0xFFFFB35A, 80);
+                CharaFont.fit(graphics, label("souls", level, souls(state.getInt("souls")), souls(state.getInt("threshold"))),
+                        199, 7, 97, 0xFFFF475C, true);
+                String rival = label("rival", state.getString("rival").isEmpty() ? "—" : state.getString("rival"));
+                String bells = label(state.getBoolean("bellArmed") ? "card.gact_bells_armed" : "card.gact_bells", state.getInt("bellsLeft"));
+                if (names.isEmpty()) {
+                    line(graphics, label("milestones"), 117, 22, -1, 179);
+                    line(graphics, rival, 117, 36, 0xFFFF9090, 179);
+                    line(graphics, bells, 117, 50, 0xFFFFBC45, 179);
+                }
+                for (int i = page * ROWS; i < Math.min(names.size(), (page + 1) * ROWS); i++) {
+                    String name = names.get(i);
+                    int top = 20 + i % ROWS * 11;
+                    line(graphics, name, 117, top, -1, 72);
+                    var fields = records.getString(name).split("\\|");
+                    if (fields.length != 4) continue;
+                    boolean judge = fields[2].equals("1");
+                    String threat = label("hunt_tag." + (judge ? "judge" : fields[0]));
+                    if (!fields[1].equals("0")) threat += " · " + label("hunt_tag.shield", fields[1]);
+                    if (fields[3].equals("1")) threat += " · " + label("hunt_tag.miss");
+                    CharaFont.fit(graphics, threat, 191, top, 105, judge || fields[0].equals("gun") ? 0xFFFF475C : 0xFFFFBC45, true);
+                }
+                String summary = level >= 19 || names.isEmpty()
+                        ? label("trial", state.getInt("judges"), state.getInt("limit")) + " · " + label("alive", state.getInt("survivors"))
+                        : rival + " · " + bells;
+                line(graphics, summary, 8, 66, 0xFFFF9090, 288);
                 int loadSec = (state.getInt("load") + 19) / 20;
                 String loadText = loadSec > 0 ? label("load", loadSec) : label("load_ready");
                 line(graphics, star + "  " + loadText, 8, 78, 0xFFFFDD78, 134);
@@ -302,12 +345,6 @@ public final class CharaInventoryExtension implements RoleInventoryScreenExtensi
                 String food = left == 0 ? label("food_limit") : seconds > 0
                         ? label("food_cooldown", left, seconds) : label("food_ready", left);
                 CharaFont.fit(graphics, food, 146, 78, 150, left == 0 ? 0xFFBB8888 : 0xFFFFBC45, true);
-            }
-            if (CharaClientConfig.full() && !CharaHud.isHuman() && (state.getInt("lv") >= 7
-                    || CharaClientArchive.isSoulless())) {
-                int index = Math.floorMod(state.getInt("lv"), 3);
-                line(graphics, CharaClientArchive.text("meta.inv_whisper." + index).getString(),
-                        242, 8, 0x88FF2A42, 55);
             }
             if (!cards.isEmpty()) renderShop(graphics, (mouseX - getX()) / scale, (mouseY - getY()) / scale);
             if (hoveredEntry == null) hoveredIndex = -1;

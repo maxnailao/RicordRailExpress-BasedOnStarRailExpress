@@ -61,7 +61,9 @@ public final class CharaRoleData extends SimpleRoleData {
     private final PriorityQueue<Timed> events = new PriorityQueue<>(Comparator.comparingLong(Timed::due));
     boolean soulless, peaceSaved, judgementActive, erased;
     long guardUntil, guardReady, stabUntil;
-    int slashCooldown;
+    CharaPackets.GenocideChoice genocideActMode = CharaPackets.GenocideChoice.CHECK;
+    long huntCheckReadyAt, breakReadyAt, eraseReadyAt, genocideActGlobalAt, bellCutReadyAt;
+    final Map<String, String> huntRecords = new LinkedHashMap<>();
     long safeUntil, knifeAt, actAt;
     long healReadyAt;
     int healsUsed;
@@ -169,7 +171,7 @@ public final class CharaRoleData extends SimpleRoleData {
                 CustomData.update(DataComponents.CUSTOM_DATA, mercy, tag -> tag.putBoolean("chara_save_ready", hopeStage == 3));
             }
             planned.set(8, mercy);
-        } else if (level >= 7) planned.set(2, bound.computeIfAbsent(CharaItems.CUT, ItemStack::new));
+        } else if (level >= 2) planned.set(2, bound.computeIfAbsent(CharaItems.CUT, ItemStack::new));
         if (planned.get(1).isEmpty()) {
             var weapon = pending.stream().filter(CharaItems::weapon).findFirst();
             if (weapon.isPresent()) {
@@ -195,6 +197,10 @@ public final class CharaRoleData extends SimpleRoleData {
         for (int slot = 9; !pending.isEmpty() && slot < planned.size(); slot++) {
             if (planned.get(slot).isEmpty()) planned.set(slot, pending.removeFirst());
         }
+        // 自动整理不能把锁格物品换到可用槽位。
+        for (int slot = 0; slot < 9; slot++) {
+            if (items.get(slot) != planned.get(slot) && CharaMeta.isSlotBroken(owner, slot)) return;
+        }
         // Frisk 满包时保留布局；堕落后必须腾出绑定槽位，放不下的普通物品安全掉落。
         if (!pending.isEmpty()) {
             if (level <= 1) return;
@@ -210,6 +216,12 @@ public final class CharaRoleData extends SimpleRoleData {
             inventory.setChanged();
             owner.containerMenu.broadcastChanges();
         }
+    }
+
+    void chooseGenocide(CharaPackets.GenocideChoice choice) {
+        if (level < choice.requiredLevel()) return;
+        genocideActMode = choice;
+        publish();
     }
 
     void choose(CharaPackets.Choice choice) {
@@ -271,6 +283,9 @@ public final class CharaRoleData extends SimpleRoleData {
         if (level != 1) return;
         clearStar();
         changeLevel(2);
+        genocideActMode = CharaPackets.GenocideChoice.CHECK;
+        huntRecords.clear();
+        huntCheckReadyAt = breakReadyAt = eraseReadyAt = genocideActGlobalAt = bellCutReadyAt = 0;
         confirmUntil = 0;
         cancelBond(p, false, null);
         CharaMeta.withdraw(p);
@@ -300,9 +315,8 @@ public final class CharaRoleData extends SimpleRoleData {
 
     void awaken(ServerPlayer owner) {
         hp = maxHp;
-        slashCooldown = 0;
+        huntCheckReadyAt = breakReadyAt = eraseReadyAt = genocideActGlobalAt = 0;
         guardReady = knifeAt = 0;
-        owner.getCooldowns().removeCooldown(CharaItems.CUT);
         owner.getCooldowns().removeCooldown(CharaItems.KNIFE);
         SREAbilityPlayerComponent.KEY.get(owner).setCooldown(0);
     }
@@ -403,7 +417,6 @@ public final class CharaRoleData extends SimpleRoleData {
             seenOtherChaos = true;
             CharaPackets.say(p, "other_chaos");
         }
-        if (slashCooldown > 0) slashCooldown--;
         if (CharaRole.data(p) != this || !GameUtils.isPlayerAliveAndSurvival(p)) {
             guardUntil = stabUntil = 0;
             events.clear();
@@ -415,6 +428,10 @@ public final class CharaRoleData extends SimpleRoleData {
         while (!events.isEmpty() && events.peek().due() <= now) events.remove().action().run();
         tickBond(p, now);
         if (SREGameWorldComponent.KEY.get(p.level()).getGameStatus() != SREGameWorldComponent.GameStatus.ACTIVE) return;
+        if (now == healReadyAt || now == huntCheckReadyAt || now == breakReadyAt || now == eraseReadyAt
+                || now == genocideActGlobalAt || now == bellCutReadyAt || p.tickCount % 20 == 0
+                && (SREAbilityPlayerComponent.KEY.get(p).hasCooldown() || healReadyAt > now || huntCheckReadyAt > now
+                || breakReadyAt > now || eraseReadyAt > now || genocideActGlobalAt > now || bellCutReadyAt > now)) publish();
         activeTicks++;
         if (level == 1 && hopeStage < 3) {
             if (canSave()) setHope(p, 3);
@@ -509,8 +526,6 @@ public final class CharaRoleData extends SimpleRoleData {
                 }
             }
         }
-        if (now == healReadyAt || p.tickCount % 20 == 0
-                && (SREAbilityPlayerComponent.KEY.get(p).hasCooldown() || healReadyAt > now)) publish();
     }
 
     void clearStar() {
@@ -560,6 +575,11 @@ public final class CharaRoleData extends SimpleRoleData {
         long now = p.level().getGameTime();
         tag.putInt("confirmTicks", (int) Math.max(0, confirmUntil - now));
         tag.putInt("activeTicks", activeTicks);
+        tag.putBoolean("bellArmed", CharaMeta.round(p.serverLevel()).armed);
+        tag.putInt("gCheckCd", (int) Math.max(0, huntCheckReadyAt - now));
+        tag.putInt("gBreakCd", (int) Math.max(0, breakReadyAt - now));
+        tag.putInt("gEraseCd", (int) Math.max(0, eraseReadyAt - now));
+        tag.putInt("gGlobalCd", (int) Math.max(0, genocideActGlobalAt - now));
         tag.putInt("bellsLeft", Math.max(0, 2 - CharaMeta.bellCutsUsed(p.serverLevel())));
         tag.putBoolean("nearCorpse", nearCorpse);
         tag.putInt("loadLock", (int) Math.max(0, loadLockUntil - now));
@@ -593,7 +613,15 @@ public final class CharaRoleData extends SimpleRoleData {
         tag.putInt("spared", player.level().isClientSide ? spareCount : spared.size());
         tag.putInt("required", required);
         tag.putBoolean("soulless", soulless);
-        tag.putInt("slashCooldown", slashCooldown);
+        tag.putString("gMode", genocideActMode.name());
+        var huntNotes = new CompoundTag();
+        huntRecords.forEach(huntNotes::putString);
+        tag.put("huntNotes", huntNotes);
+        tag.putLong("huntCheckReadyAt", huntCheckReadyAt);
+        tag.putLong("breakReadyAt", breakReadyAt);
+        tag.putLong("eraseReadyAt", eraseReadyAt);
+        tag.putLong("genocideActGlobalAt", genocideActGlobalAt);
+        tag.putLong("bellCutReadyAt", bellCutReadyAt);
         tag.putBoolean("peaceSaved", peaceSaved);
         tag.putBoolean("judgementActive", judgementActive);
         tag.putBoolean("erased", erased);
@@ -619,7 +647,19 @@ public final class CharaRoleData extends SimpleRoleData {
         spareCount = tag.getInt("spared");
         required = tag.getInt("required");
         soulless = tag.getBoolean("soulless");
-        slashCooldown = tag.getInt("slashCooldown");
+        genocideActMode = switch (tag.getString("gMode")) {
+            case "BREAK" -> CharaPackets.GenocideChoice.BREAK;
+            case "ERASE" -> CharaPackets.GenocideChoice.ERASE;
+            default -> CharaPackets.GenocideChoice.CHECK;
+        };
+        huntRecords.clear();
+        var huntNotes = tag.getCompound("huntNotes");
+        for (String name : huntNotes.getAllKeys()) huntRecords.put(name, huntNotes.getString(name));
+        huntCheckReadyAt = tag.getLong("huntCheckReadyAt");
+        breakReadyAt = tag.getLong("breakReadyAt");
+        eraseReadyAt = tag.getLong("eraseReadyAt");
+        genocideActGlobalAt = tag.getLong("genocideActGlobalAt");
+        bellCutReadyAt = tag.getLong("bellCutReadyAt");
         peaceSaved = tag.getBoolean("peaceSaved");
         judgementActive = tag.getBoolean("judgementActive");
         erased = tag.getBoolean("erased");

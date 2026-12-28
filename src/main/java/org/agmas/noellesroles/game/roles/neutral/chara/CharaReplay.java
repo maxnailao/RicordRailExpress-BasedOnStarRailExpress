@@ -204,17 +204,30 @@ public final class CharaReplay {
                 owner, attacker);
     }
 
-    static void slashHit(ServerPlayer caster, List<ServerPlayer> struck, boolean cross) {
-        if (struck == null || struck.isEmpty()) return;
-        if (struck.size() == 1) {
-            ReplayEventLog.recordPlayers(
-                    cross ? "replay.event.chara.cross_slash_hit_one" : "replay.event.chara.slash_hit_one",
-                    caster, struck.getFirst());
-        } else {
-            ReplayEventLog.record(
-                    cross ? "replay.event.chara.cross_slash_hit_multi" : "replay.event.chara.slash_hit_multi",
-                    safePlayer(caster), struck.size());
-        }
+    static void huntMark(ServerPlayer owner, ServerPlayer target) {
+        ReplayEventLog.recordPlayers("replay.event.chara.hunt_mark", owner, target);
+    }
+
+    static void huntBounty(ServerPlayer owner, Player victim) {
+        ReplayEventLog.recordPlayers("replay.event.chara.hunt_bounty", owner, victim);
+    }
+
+    static void slotBreak(ServerPlayer owner, ServerPlayer target, boolean weapon) {
+        ReplayEventLog.recordPlayers(weapon ? "replay.event.chara.slot_break_weapon"
+                : "replay.event.chara.slot_break_empty", owner, target);
+    }
+
+    static void eraseKill(ServerPlayer caster, List<ServerPlayer> killed) {
+        if (killed.size() == 1) ReplayEventLog.recordPlayers("replay.event.chara.erase_kill_one", caster, killed.getFirst());
+        else ReplayEventLog.record("replay.event.chara.erase_kill_multi", safePlayer(caster), killed.size());
+    }
+
+    static void eraseShield(ServerPlayer caster, List<ServerPlayer> broken) {
+        ReplayEventLog.record("replay.event.chara.erase_shield", safePlayer(caster), safePlayerList(broken));
+    }
+
+    static void bellTrip(ServerPlayer reporter) {
+        ReplayEventLog.recordPlayers("replay.event.chara.bell_trip", reporter);
     }
 
     static void bellArm(ServerPlayer caster) {
@@ -316,6 +329,7 @@ public final class CharaReplay {
         return switch (key.substring(KEY_PREFIX.length())) {
             case "erase_choice", "erase_done" -> "CHARA_ERASE";
             case "fall", "lv7", "lv13", "parry_counter", "bell_cut",
+                    "slot_break_weapon", "erase_kill_one", "erase_kill_multi", "bell_trip",
                     "genocide_start", "genocide_start_no_judge",
                     "judge_fell", "judge_fell_bonus" -> "CHARA_GENOCIDE";
             case "hope3", "protect_save", "protect_save_killer", "save_success" -> "CHARA_PEACE";

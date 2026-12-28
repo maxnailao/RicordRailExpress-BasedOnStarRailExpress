@@ -674,8 +674,8 @@ public class LimitedInventoryScreen extends LimitedHandledScreen<InventoryMenu> 
         StoreRenderer.renderHud(this.font, this.player, context, delta);
         for (int slot = 36; slot <= 44; slot++) {
             var actual = getMenu().getSlot(slot);
-            CharaEffects.renderSealedSlots(context, actual.getItem(), this.x + getSlotRenderX(actual),
-                    this.y - getYOffset() + getSlotRenderY(actual), false);
+            CharaEffects.renderBrokenSlot(context, slot - 36, this.x + getSlotRenderX(actual),
+                    this.y - getYOffset() + getSlotRenderY(actual));
         }
         if (gameActive) CharaHud.inventoryDialogue(context, mouseX, mouseY);
     }
@@ -715,6 +715,11 @@ public class LimitedInventoryScreen extends LimitedHandledScreen<InventoryMenu> 
 
     @Override
     public boolean keyPressed(int keyCode, int scanCode, int modifiers) {
+        if (focusedSlot != null) {
+            if (focusedSlot.index >= 36 && focusedSlot.index <= 44 && CharaEffects.rejectBrokenSlot(focusedSlot.index - 36)) return true;
+            for (int i = 0; i < 9; i++)
+                if (minecraft.options.keyHotbarSlots[i].matches(keyCode, scanCode) && CharaEffects.rejectBrokenSlot(i)) return true;
+        }
         if (focusedSlot != null && minecraft.options.keyDrop.saveString().equals(
                 com.mojang.blaze3d.platform.InputConstants.getKey(keyCode, scanCode).getName())
                 && CharaHud.rejectDrop(focusedSlot.getItem())) return true;
@@ -723,7 +728,13 @@ public class LimitedInventoryScreen extends LimitedHandledScreen<InventoryMenu> 
 
     @Override
     public boolean mouseClicked(double mouseX, double mouseY, int button) {
+        if (focusedSlot != null && focusedSlot.index >= 36 && focusedSlot.index <= 44
+                && CharaEffects.rejectBrokenSlot(focusedSlot.index - 36)) return true;
         if (CharaInventoryExtension.mouseClicked(this, mouseX, mouseY, button)) return true;
+        if (focusedSlot != null) {
+            for (int i = 0; i < 9; i++)
+                if (minecraft.options.keyHotbarSlots[i].matchesMouse(button) && CharaEffects.rejectBrokenSlot(i)) return true;
+        }
         if (button == 0 && focusedSlot != null && getMenu().getCarried().isEmpty()
                 && CharaItems.bound(focusedSlot.getItem()) && CharaHud.rejectDrop(focusedSlot.getItem())) return true;
         if (button == 0 && isInTrash(mouseX, mouseY)) {

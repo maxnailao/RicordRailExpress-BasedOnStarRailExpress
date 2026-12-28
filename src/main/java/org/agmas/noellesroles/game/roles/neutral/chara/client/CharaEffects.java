@@ -4,6 +4,7 @@ import net.minecraft.Util;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.nbt.CompoundTag;
+import org.agmas.noellesroles.game.roles.neutral.chara.CharaSounds;
 import org.agmas.noellesroles.game.roles.neutral.chara.CharaPackets.Scene;
 
 public final class CharaEffects {
@@ -33,8 +34,36 @@ public final class CharaEffects {
         effect.safeGetUniform("Elapsed").set(shaderTime());
     }
 
-    private static int cut;
-    static boolean shopSealed() { return cut > 0; }
+    private static int brokenSlot = -1, brokenTicks, brokenShopTicks;
+    private static long brokenAtMs, brokenHitShakeUntil, brokenRejectShakeUntil;
+
+    static boolean shopSealed() { return brokenShopTicks > 0; }
+
+    static boolean isLocalSlotBroken(int slot) {
+        return slot >= 0 && slot == brokenSlot && brokenTicks > 0;
+    }
+
+    static void updateBroken(CompoundTag tag) {
+        int slot = tag.getInt("brokenSlot");
+        if (slot >= 0 && (slot != brokenSlot || brokenTicks == 0)) {
+            brokenAtMs = Util.getMillis();
+            brokenRejectShakeUntil = brokenAtMs + 160;
+            if (tag.getBoolean("brokenShake")) brokenHitShakeUntil = brokenAtMs + 220;
+        }
+        brokenSlot = slot;
+        brokenTicks = tag.getInt("brokenTicks");
+        brokenShopTicks = tag.getInt("brokenShopTicks");
+        if (slot < 0) brokenAtMs = brokenHitShakeUntil = brokenRejectShakeUntil = 0;
+    }
+
+    public static boolean rejectBrokenSlot(int slot) {
+        if (!isLocalSlotBroken(slot)) return false;
+        long now = Util.getMillis();
+        if (now >= brokenRejectShakeUntil) CharaHud.playQuiet(CharaSounds.CUT_BUTTON);
+        brokenRejectShakeUntil = now + 160;
+        return true;
+    }
+
     private static boolean active, blue;
     private static boolean missReady;
 
@@ -49,7 +78,10 @@ public final class CharaEffects {
             CharaGenocideHud.tick();
             CharaWorldCorruptionRenderer.tick();
         }
-        if (cut > 0) cut--;
+        if (!Minecraft.getInstance().isPaused()) {
+            if (brokenTicks > 0 && --brokenTicks == 0) brokenSlot = -1;
+            if (brokenShopTicks > 0) brokenShopTicks--;
+        }
     }
 
     static void judgement(CompoundTag tag) {
@@ -74,12 +106,14 @@ public final class CharaEffects {
                 CharaUiMeta.reset();
                 CharaWorldSlashRenderer.clear();
                 CharaWorldEffectsRenderer.clear();
-                cut = 0;
+                brokenSlot = -1;
+                brokenTicks = brokenShopTicks = 0;
+                brokenAtMs = brokenHitShakeUntil = brokenRejectShakeUntil = 0;
                 if (!CharaCombatOverlay.erasing()) CharaCombatOverlay.reset();
             }
             return;
         }
-        if (scene == Scene.CUT) { cut = 120; return; }
+        if (scene == Scene.CUT) { brokenShopTicks = 120; return; }
         if (scene == Scene.FALL) { CharaHud.shatter(); CharaGenocideHud.triggerInvert(.55F); }
         CharaCombatOverlay.start(scene);
     }
@@ -117,21 +151,40 @@ public final class CharaEffects {
                 }
             }
         }
-        var player = Minecraft.getInstance().player;
-        if (cut > 0 && player != null && !CharaHud.visible()) {
-            for (int slot = 0; slot < 9; slot++) renderSealedSlots(g, player.getInventory().getItem(slot),
-                    g.guiWidth() / 2 - 88 + slot * 20, g.guiHeight() - 19, false);
-        }
+        if (brokenSlot >= 0 && !CharaHud.visible())
+            renderBrokenSlot(g, brokenSlot, g.guiWidth() / 2 - 88 + brokenSlot * 20, g.guiHeight() - 19);
     }
 
     public static void renderSealedSlots(GuiGraphics graphics, net.minecraft.world.item.ItemStack stack,
                                          int left, int top, boolean shop) {
-        if (cut <= 0 || !shop && !org.agmas.noellesroles.game.roles.neutral.chara.CharaMeta.defensive(stack)) return;
+        if (!shop || !shopSealed()) return;
         graphics.pose().pushPose();
         graphics.pose().translate(left, top, 450);
         crack(graphics);
-        graphics.drawString(Minecraft.getInstance().font, CharaFont.text(Integer.toString((cut + 19) / 20)), 10, 8, 0xFFFFCCCA);
+        graphics.drawString(Minecraft.getInstance().font, CharaFont.text(Integer.toString((brokenShopTicks + 19) / 20)), 10, 8, 0xFFFFCCCA);
         graphics.pose().popPose();
+    }
+
+    public static void renderBrokenSlot(GuiGraphics g, int slot, int left, int top) {
+        if (!isLocalSlotBroken(slot)) return;
+        long now = Util.getMillis();
+        long age = now - brokenAtMs;
+        int jitter = now < brokenRejectShakeUntil ? Math.round((float) Math.sin(now * .16) * 2) : 0;
+        g.pose().pushPose();
+        g.pose().translate(left + jitter, top, 470);
+        g.fill(0, 0, 16, 16, 0xC246000A);
+        g.renderOutline(-1, -1, 18, 18, (int) (185 + 70 * Math.cos(age * .014)) << 24 | 0xFF1935);
+        crack(g);
+        g.drawString(Minecraft.getInstance().font, CharaFont.text(Integer.toString((brokenTicks + 19) / 20)), 10, 8, -1);
+        if (age < 650 && CharaClientConfig.full()) {
+            float t = age / 650F;
+            for (int i = 0; i < 10; i++) {
+                int x = 8 + (int) (Math.cos(i * 2.4) * (6 + t * 18));
+                int y = 8 + (int) (Math.sin(i * 2.4) * (6 + t * 12) - 40 * t + 28 * t * t);
+                g.fill(x, y, x + 2, y + 2, (int) (255 * (1 - t)) << 24 | 0xFF3045);
+            }
+        }
+        g.pose().popPose();
     }
 
     static void crack(GuiGraphics graphics) {
@@ -144,7 +197,8 @@ public final class CharaEffects {
 
     public static float shake() {
         if (!CharaClientConfig.full() || io.wifi.starrailexpress.SREClientConfig.instance().disableScreenShake) return 0;
-        return Math.max(CharaGenocideHud.shake(), Math.max(CharaCombatOverlay.shake(), CharaWorldSlashRenderer.shake()));
+        float impact = Math.max(0, (brokenHitShakeUntil - Util.getMillis()) / 550F);
+        return Math.max(impact, Math.max(CharaGenocideHud.shake(), Math.max(CharaCombatOverlay.shake(), CharaWorldSlashRenderer.shake())));
     }
 
     public static void slash(GuiGraphics graphics, float progress) {

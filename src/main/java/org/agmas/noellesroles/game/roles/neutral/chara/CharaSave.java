@@ -59,7 +59,6 @@ final class CharaSave {
             long now = player.level().getGameTime();
             int knifeRemaining = (int) (data.knifeAt - now);
             if (knifeRemaining > 0) player.getCooldowns().addCooldown(CharaItems.KNIFE, knifeRemaining);
-            if (data.slashCooldown > 0) player.getCooldowns().addCooldown(CharaItems.CUT, data.slashCooldown);
             if (data.actAt > now) player.getCooldowns().addCooldown(CharaItems.ACT, (int) (data.actAt - now));
             CharaRole.soundWorld(player, CharaSounds.LOAD);
             return true;

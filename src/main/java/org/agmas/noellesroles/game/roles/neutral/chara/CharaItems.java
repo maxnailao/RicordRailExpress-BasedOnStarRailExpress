@@ -25,6 +25,10 @@ import net.minecraft.world.entity.projectile.ProjectileUtil;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.Level;
+import net.minecraft.sounds.SoundSource;
+import net.minecraft.world.level.block.Blocks;
+import net.minecraft.world.phys.BlockHitResult;
+import net.minecraft.world.phys.HitResult;
 import net.minecraft.world.phys.EntityHitResult;
 import org.agmas.noellesroles.game.roles.neutral.roulette_devil.RouletteDevilRole;
 import org.agmas.noellesroles.init.ModItems;
@@ -50,7 +54,7 @@ public final class CharaItems {
         CrimsonSlash() { super(new Properties().stacksTo(1)); }
 
         @Override public InteractionResultHolder<ItemStack> use(Level world, Player p, InteractionHand hand) {
-            if (p instanceof ServerPlayer sp) CharaMeta.cast(sp, false);
+            if (p instanceof ServerPlayer sp) genocideAct(sp);
             return InteractionResultHolder.sidedSuccess(p.getItemInHand(hand), world.isClientSide);
         }
     }
@@ -116,6 +120,41 @@ public final class CharaItems {
                 instanceof EntityHitResult hit && hit.getEntity() instanceof ServerPlayer target
                 && target != owner && owner.hasLineOfSight(target) && owner.distanceToSqr(target) <= range * range) return target;
         return null;
+    }
+
+    public static void genocideAct(ServerPlayer owner) {
+        var data = CharaRole.data(owner);
+        if (data == null || data.level < 2 || !CharaRole.active(owner)) return;
+        if (owner.isShiftKeyDown()) {
+            var choices = CharaPackets.GenocideChoice.values();
+            var next = choices[(data.genocideActMode.ordinal() + 1) % choices.length];
+            if (data.level < 7) CharaPackets.say(owner, "gact_locked", 7);
+            data.chooseGenocide(data.level >= next.requiredLevel() ? next : choices[0]);
+            owner.playNotifySound(CharaSounds.UI_SELECT, SoundSource.PLAYERS, .5F, 1F);
+            return;
+        }
+        if (data.level >= 7 && owner.pick(5.5, 0, false) instanceof BlockHitResult hit
+                && hit.getType() == HitResult.Type.BLOCK && owner.level().getBlockState(hit.getBlockPos()).is(Blocks.BELL)) {
+            CharaMeta.tamperBell(owner, hit.getBlockPos());
+            return;
+        }
+        long now = owner.level().getGameTime();
+        if (now < data.genocideActGlobalAt || data.level < data.genocideActMode.requiredLevel()) return;
+        switch (data.genocideActMode) {
+            case CHECK -> {
+                if (now < data.huntCheckReadyAt) return;
+                var target = aim(owner, 10);
+                if (target != null) CharaMeta.castHuntCheck(owner, target, data, now);
+            }
+            case BREAK -> {
+                if (now < data.breakReadyAt) return;
+                var target = aim(owner, 8.5);
+                if (target != null) CharaMeta.castSlotBreak(owner, target, data, now);
+            }
+            case ERASE -> {
+                if (now >= data.eraseReadyAt) CharaMeta.castEraseSlash(owner, data, now);
+            }
+        }
     }
 
     static void act(ServerPlayer owner) {
