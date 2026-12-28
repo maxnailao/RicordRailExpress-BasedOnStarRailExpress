@@ -45,6 +45,7 @@ public final class CharaClientConfig {
         var old = mode;
         if (next == null || next == old) return;
         mode = next;
+        if (!full()) CharaDialogueOverlay.clearWatchingHeart();
         try {
             Files.createDirectories(FILE.getParent());
             Files.writeString(FILE, JSON.toJson(new Settings(mode)));

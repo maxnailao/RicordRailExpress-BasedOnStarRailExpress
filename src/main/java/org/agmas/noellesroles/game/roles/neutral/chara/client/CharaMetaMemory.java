@@ -47,7 +47,7 @@ public final class CharaMetaMemory {
     private static final Map<String, Tamper> tampers = new HashMap<>();
     private static long calmUntil, carryoverAt, glitchUntil, glitchStarted, nextAmbient;
     private static String carryoverTopic = "", carryoverFrom = "";
-    private static boolean optionsIntercepted, watchingHeart;
+    private static boolean optionsIntercepted;
     private static int sessionDismissStreak;
 
     private CharaMetaMemory() {}
@@ -107,9 +107,6 @@ public final class CharaMetaMemory {
     public static int gestureCount() { return memory.gestureCount; }
     public static int dodgeCount() { return memory.dodgeCount; }
     public static int sliderTease() { return memory.sliderTeaseCount; }
-    public static boolean isWatchingHeart() {
-        return CharaClientConfig.full() && (watchingHeart || CharaClientArchive.isSoulless());
-    }
     public static void resetOptionsIntercept() { optionsIntercepted = false; }
     public static boolean wasOptionsIntercepted() { return optionsIntercepted; }
     public static void markOptionsIntercepted() { optionsIntercepted = true; }
@@ -166,7 +163,6 @@ public final class CharaMetaMemory {
 
     public static boolean onDismiss() {
         memory.dismissCount++;
-        watchingHeart = true;
         grudge("silenced", -3);
         boolean calm = ++sessionDismissStreak >= 3;
         if (calm) {
@@ -174,10 +170,15 @@ public final class CharaMetaMemory {
             sessionDismissStreak = 0;
             tampers.clear();
         }
+        CharaDialogueOverlay.onDialogueDismissed();
         return calm;
     }
 
-    public static void onPositiveEngage() { sessionDismissStreak = 0; calmUntil = 0; }
+    public static void onPositiveEngage() {
+        sessionDismissStreak = 0;
+        calmUntil = 0;
+        CharaDialogueOverlay.clearWatchingHeart();
+    }
     public static void onDodged() { memory.dodgeCount++; pulseScreenGlitch(160); save(); }
     public static void onDraggedCorner() { memory.dragCount++; grudge("dragged_corner", -2); }
     public static void onIgnored() { memory.ignoreCount++; grudge("ignored", -2); }

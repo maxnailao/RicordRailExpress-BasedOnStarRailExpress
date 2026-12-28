@@ -152,6 +152,7 @@ public final class CharaIntroDialogue {
         if (button != 0) return true;
         if (minimized || headerHit(mouseX, mouseY, 0)) {
             if (!minimized) CharaMetaMemory.onDismiss();
+            else CharaMetaMemory.onPositiveEngage();
             minimized = !minimized;
             if (!minimized && wasSilenced) {
                 wasSilenced = false;

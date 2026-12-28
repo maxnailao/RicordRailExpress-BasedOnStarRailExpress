@@ -3,6 +3,7 @@ package org.agmas.noellesroles.game.roles.neutral.chara.client;
 import io.wifi.starrailexpress.cca.SREGameWorldComponent;
 import io.wifi.starrailexpress.cca.SREWorldBlackoutComponent;
 import io.wifi.starrailexpress.client.gui.screen.ingame.LimitedInventoryScreen;
+import io.wifi.starrailexpress.client.gui.settlement.RoundSettlementScreen;
 import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.HashMap;
@@ -14,6 +15,13 @@ import java.util.concurrent.ThreadLocalRandom;
 import net.minecraft.Util;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphics;
+import net.minecraft.client.gui.screens.ChatScreen;
+import net.minecraft.client.gui.screens.ConnectScreen;
+import net.minecraft.client.gui.screens.DeathScreen;
+import net.minecraft.client.gui.screens.DisconnectedScreen;
+import net.minecraft.client.gui.screens.LevelLoadingScreen;
+import net.minecraft.client.gui.screens.ProgressScreen;
+import net.minecraft.client.gui.screens.ReceivingLevelScreen;
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.client.resources.language.I18n;
 import net.minecraft.client.resources.sounds.SimpleSoundInstance;
@@ -65,6 +73,11 @@ public final class CharaDialogueOverlay {
     private static final Set<String> seen = new HashSet<>();
     private static Bubble current;
     private static Screen owner;
+    private static final long HEART_DURATION_MS = 25_000;
+    private static Screen openScreen;
+    private static long heartUntil, nextSoullessHeart;
+    private static int remainingHeartScreens;
+    private static boolean heartOnScreen;
     private static int anchor, letters, preview, stillTicks;
     private static long lastVoice, nextAmbient, nextAttempt, nextUiReact;
     private static Vec3 rest;
@@ -72,6 +85,7 @@ public final class CharaDialogueOverlay {
     private static boolean pendingMissingConfront, wasRunning;
 
     static void resetRound() {
+        clearWatchingHeart();
         current = null;
         owner = null;
         queue.clear();
@@ -247,8 +261,10 @@ public final class CharaDialogueOverlay {
         };
     }
     static void onScreenOpened(Screen s) {
+        boolean newScreen = openScreen != s;
+        openScreen = s;
         if (!CharaClientConfig.enabled() || excluded(s) || CharaMetaMemory.inCalm()) return;
-        if (owner == s) return;
+        if (owner == s && current != null) return;
         String tag = screenTag(s);
         if (pendingMissingConfront) {
             pendingMissingConfront = false;
@@ -264,8 +280,21 @@ public final class CharaDialogueOverlay {
                 open(outcome.equals("timeout") ? "genocide_timeout" : "lobby_" + outcome, "review." + outcome, 0);
             } else if (current != null) makeInteractive();
         }
+        long now = Util.getMillis();
+        if (newScreen && current == null && now >= heartUntil && now >= nextSoullessHeart
+                && CharaClientArchive.isSoulless() && canWatch(s) && ThreadLocalRandom.current().nextInt(4) == 0) {
+            heartUntil = now + HEART_DURATION_MS;
+            nextSoullessHeart = now + 32_000;
+            remainingHeartScreens = 0;
+            heartOnScreen = true;
+        }
     }
     static void onScreenClosed(Screen s) {
+        if (openScreen == s) {
+            openScreen = null;
+            heartOnScreen = false;
+            if (remainingHeartScreens == 0) clearWatchingHeart();
+        }
         if (owner != s || current == null) return;
         current.dragging = false;
         if (current.allowInteractive && !current.isReply && !current.bypassCompetitiveOnce && CharaClientConfig.full()) {
@@ -385,7 +414,7 @@ public final class CharaDialogueOverlay {
     }
     static void renderOverScreen(Screen screen, GuiGraphics g, int mx, int my) {
         if (excluded(screen)) return;
-        if (!visible()) { renderWatchingHeart(g, mx, my); return; }
+        if (!visible()) { renderWatchingHeart(screen, g, mx, my); return; }
         if (!current.allowInteractive) makeInteractive();
         Bubble b = current;
         boolean alt = Screen.hasAltDown();
@@ -477,12 +506,39 @@ public final class CharaDialogueOverlay {
         }
         g.pose().popPose();
     }
-    private static boolean watching() {
-        return current == null && CharaClientConfig.full() && !CharaHud.inRound()
-                && (CharaMetaMemory.isWatchingHeart() || CharaClientArchive.isSoulless());
+    static void clearWatchingHeart() {
+        heartUntil = 0;
+        remainingHeartScreens = 0;
+        heartOnScreen = false;
     }
-    private static void renderWatchingHeart(GuiGraphics g, int mx, int my) {
-        if (!watching()) return;
+    private static boolean canWatchInWorld() {
+        var level = Minecraft.getInstance().level;
+        return CharaClientConfig.full() && !CharaMetaMemory.inCalm() && level != null
+                && !SREGameWorldComponent.KEY.get(level).isRunning();
+    }
+    static void onDialogueDismissed() {
+        clearWatchingHeart();
+        if (!canWatchInWorld()) return;
+        heartUntil = Util.getMillis() + HEART_DURATION_MS;
+        remainingHeartScreens = 2;
+    }
+    private static boolean canWatch(Screen s) {
+        return s == openScreen && !(s instanceof ChatScreen || s instanceof RoundSettlementScreen
+                || s instanceof LevelLoadingScreen || s instanceof ReceivingLevelScreen || s instanceof ProgressScreen
+                || s instanceof ConnectScreen || s instanceof DisconnectedScreen || s instanceof DeathScreen)
+                && canWatchInWorld();
+    }
+    private static boolean watching(Screen s) {
+        return current == null && Util.getMillis() < heartUntil && canWatch(s);
+    }
+    private static void renderWatchingHeart(Screen screen, GuiGraphics g, int mx, int my) {
+        if (!watching(screen)) return;
+        // 首次实际绘制才计次，窗口缩放和气泡遮挡不会重复扣减。
+        if (!heartOnScreen) {
+            if (remainingHeartScreens == 0) return;
+            remainingHeartScreens--;
+            heartOnScreen = true;
+        }
         int x = g.guiWidth() - 22, y = g.guiHeight() - 22;
         g.pose().pushPose(); g.pose().translate(0, 0, 950);
         int alpha = Screen.hasAltDown() ? 56 : 255;
@@ -495,7 +551,7 @@ public final class CharaDialogueOverlay {
     }
     static boolean mouseClicked(Screen s, double mx, double my, int button) {
         if (Screen.hasAltDown() || excluded(s) || !CharaClientConfig.enabled() && (current == null || !current.bypassCompetitiveOnce)) return false;
-        if (watching() && button == 0 && mx >= s.width - 22 && mx < s.width - 6 && my >= s.height - 22 && my < s.height - 6) {
+        if (heartOnScreen && watching(s) && button == 0 && mx >= s.width - 22 && mx < s.width - 6 && my >= s.height - 22 && my < s.height - 6) {
             CharaMetaMemory.onPositiveEngage();
             CharaClientArchive.sound(CharaSounds.UI_SELECT);
             String key = switch (CharaMetaMemory.tone()) { case DEFY -> "meta.poke_heart_defy"; case BOND -> "meta.poke_heart_bond"; default -> "meta.poke_heart"; };
@@ -509,6 +565,7 @@ public final class CharaDialogueOverlay {
         if (localX >= b.logicalW - 23 && localX < b.logicalW - 1 && localY >= 4 && localY < 16) {
             if (b.dodgeRemaining > 0 && CharaClientConfig.full()) return true;
             boolean streak = CharaMetaMemory.onDismiss();
+            if (b.key.startsWith("meta.poke_heart")) clearWatchingHeart();
             queue.clear(); current = null;
             if (streak && CharaClientConfig.full()) {
                 begin(pick("meta.dismiss_streak")); makeInteractive(); current.isReply = true; current.dodgeRemaining = 0;
