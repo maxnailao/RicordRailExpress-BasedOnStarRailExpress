@@ -740,10 +740,22 @@ public final class BackpackManager {
                         MysqlPlayerDataStore.SyncRecord record = result.records().get(PART);
                         boolean hadRecord = record != null && record.payload() != null
                                 && !record.payload().isBlank();
+                        boolean migratedFromLocal = false;
                         if (hadRecord) {
                             entry.state = fromJson(record.payload());
                             entry.updatedAt = Math.max(entry.updatedAt, record.updatedAt());
                             entry.dirty = false;
+                        } else {
+                            // 首次启用 MySQL（数据库尚无该玩家记录）时，若本地 NBT 已有历史背包/职业卡，
+                            // 自动沿用本地数据并标记脏数据回写 MySQL，禁止用空背包反向覆盖本地存档。
+                            BackpackState localState = BackpackPersistenceComponent.KEY.get(player).getState();
+                            if (hasMeaningfulLocalData(localState)) {
+                                entry.state.copyFrom(localState);
+                                entry.updatedAt = Math.max(entry.updatedAt, localState.version);
+                                migratedFromLocal = true;
+                                SRE.LOGGER.info("[Backpack] 玩家 {} 在 MySQL 尚无记录，已自动从本地存档迁移职业卡数据并写入数据库",
+                                        player.getGameProfile().getName());
+                            }
                         }
                         boolean firstJoinResolved = false;
                         if (entry.state.firstJoinAt <= 0) {
@@ -770,7 +782,7 @@ public final class BackpackManager {
                         BackpackPersistenceComponent.KEY.get(player).setState(entry.state);
                         boolean trimmed = applyOverflowTrim(player, entry);
                         if (!trimmed) {
-                            if (firstJoinResolved) {
+                            if (migratedFromLocal || firstJoinResolved) {
                                 markDirty(player, entry);
                             } else {
                                 send(player, entry);
@@ -856,6 +868,24 @@ public final class BackpackManager {
         ServerPlayNetworking.send(player,
                 new PlayerDataPartSyncPayload(player.getUUID(), PART, toJson(entry.state, entry.updatedAt),
                         entry.updatedAt));
+    }
+
+    private static boolean hasMeaningfulLocalData(BackpackState state) {
+        if (state == null) {
+            return false;
+        }
+        if (state.selfSelectCards > 0 || state.migrated || state.levelRewardMask != 0
+                || state.firstDeathCount > 0 || state.firstJoinAt > 0L || state.version > 0L) {
+            return true;
+        }
+        if (state.cards != null) {
+            for (Integer count : state.cards.values()) {
+                if (count != null && count > 0) {
+                    return true;
+                }
+            }
+        }
+        return false;
     }
 
     private static boolean isDatabaseEnabled() {
