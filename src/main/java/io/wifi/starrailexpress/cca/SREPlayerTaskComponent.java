@@ -200,16 +200,16 @@ public class SREPlayerTaskComponent implements RoleComponent, ServerTickingCompo
             shouldSync = true;
         }
 
-        // 并列任务机制：任务超时且情绪下降30%以上时，生成一个并列任务
+        // 达到并列任务门槛后每秒重试，避免候选为空时每 tick 重建列表。
         if (!this.tasks.isEmpty() && !this.parallelTaskGenerated) {
             this.currentTaskAge++;
-            if (this.currentTaskAge >= GameConstants.PARALLEL_TASK_THRESHOLD) {
+            int overdue = this.currentTaskAge - GameConstants.PARALLEL_TASK_THRESHOLD;
+            if (overdue >= 0 && overdue % 20 == 0) {
                 float currentMood = (playerMoodComponent != null) ? playerMoodComponent.getMood() : 1f;
                 float moodDrop = this.moodWhenTaskAssigned - currentMood;
                 if (moodDrop >= GameConstants.PARALLEL_TASK_MOOD_DROP) {
                     TrainTask parallelTask = this.generateParallelTask();
-                    if (parallelTask != null) {
-                        this.tasks.put(parallelTask.getType(), parallelTask);
+                    if (parallelTask != null && this.tasks.putIfAbsent(parallelTask.getType(), parallelTask) == null) {
                         this.parallelTaskTypes.add(parallelTask.getType());
                         this.timesGotten.putIfAbsent(parallelTask.getType(), 1);
                         this.timesGotten.put(parallelTask.getType(),
@@ -398,15 +398,8 @@ public class SREPlayerTaskComponent implements RoleComponent, ServerTickingCompo
      * 不会生成与已有任务相同类型的任务
      */
     public @Nullable TrainTask generateParallelTask() {
-        // 检查玩家是否拥有狂躁症修饰符
-        if (isManicPlayer()) {
-            // 狂躁症玩家直接获得乱码任务
-            return new ManicTask();
-        }
-        // 病娇角色：不会生成观察任务以外的任何任务（同键覆盖，保持唯一）
-        if (isYanderePlayer()) {
-            return new YandereObserveTask();
-        }
+        if (tasks.containsKey(Task.MANIC) || tasks.containsKey(Task.YANDERE_OBSERVE)
+                || isManicPlayer() || isYanderePlayer()) return null;
         return generateTaskInternal();
     }
 

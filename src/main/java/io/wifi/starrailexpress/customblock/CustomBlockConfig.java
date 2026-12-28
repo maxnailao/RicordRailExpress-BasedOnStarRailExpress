@@ -24,7 +24,6 @@ import net.minecraft.server.MinecraftServer;
 import net.minecraft.world.level.storage.LevelResource;
 
 import java.io.BufferedReader;
-import java.io.BufferedWriter;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -36,7 +35,7 @@ import java.util.List;
  *
  * <p>
  * 结构与 {@link io.wifi.starrailexpress.customitem.CustomItemConfig} 完全对齐：
- * 权威数据在服务端世界存档，客户端 config 目录只是同步副本。
+ * 权威数据在服务端世界存档，客户端 config 目录仅用于本地编辑。
  */
 public class CustomBlockConfig {
     private static final Gson GSON = new GsonBuilder().setPrettyPrinting().create();
@@ -93,15 +92,8 @@ public class CustomBlockConfig {
         saveToPath(worldPath.resolve(FILE_NAME));
     }
 
-    private void saveToPath(Path configPath) {
-        try {
-            Files.createDirectories(configPath.getParent());
-            try (BufferedWriter writer = Files.newBufferedWriter(configPath, StandardCharsets.UTF_8)) {
-                GSON.toJson(this, writer);
-            }
-        } catch (Exception e) {
-            SRE.LOGGER.error("[CustomBlock] Failed to save {}", configPath, e);
-        }
+    private boolean saveToPath(Path configPath) {
+        return io.wifi.starrailexpress.synccontent.CustomConfigWriter.save(configPath, GSON, this);
     }
 
     public void saveToDefaultPath() {
@@ -112,33 +104,9 @@ public class CustomBlockConfig {
         return loadFromPath(getConfigPath());
     }
 
-    /** 一律从存档文件读取配置（与自定义物品保持一致）。 */
+    /** 读取当前存档或本地编辑文件（与自定义物品保持一致）。 */
     public static CustomBlockConfig loadPreferWorldPath(MinecraftServer server) {
-        if (server != null) {
-            try {
-                Path worldPath = server.getWorldPath(LevelResource.ROOT);
-                CustomBlockConfig cfg = loadFromFile(worldPath);
-                if (cfg != null && cfg.blocks != null && !cfg.blocks.isEmpty())
-                    return cfg;
-            } catch (Exception ignored) {
-            }
-        }
-        try {
-            Path savesDir = FabricLoader.getInstance().getGameDir().resolve("saves");
-            if (Files.exists(savesDir) && Files.isDirectory(savesDir)) {
-                try (var stream = Files.list(savesDir)) {
-                    for (Path worldDir : stream.toList()) {
-                        if (!Files.isDirectory(worldDir))
-                            continue;
-                        CustomBlockConfig cfg = loadFromFile(worldDir);
-                        if (cfg != null && cfg.blocks != null && !cfg.blocks.isEmpty())
-                            return cfg;
-                    }
-                }
-            }
-        } catch (Exception ignored) {
-        }
-        return getInstance();
+        return server == null ? loadFromDefaultPath() : loadFromFile(server.getWorldPath(LevelResource.ROOT));
     }
 
     public void addBlock(CustomBlockData data) {
@@ -179,13 +147,8 @@ public class CustomBlockConfig {
         return false;
     }
 
-    /** 保存到 world 存档目录（server 为 null 时不保存）。 */
-    public void savePreferWorldPath(MinecraftServer server) {
-        if (server != null) {
-            try {
-                saveToFile(server.getWorldPath(LevelResource.ROOT));
-            } catch (Exception ignored) {
-            }
-        }
+    /** 保存到 world 存档目录（无本地服务端时仅保存到本地编辑文件）。 */
+    public boolean savePreferWorldPath(MinecraftServer server) {
+        return saveToPath(server == null ? getConfigPath() : server.getWorldPath(LevelResource.ROOT).resolve(FILE_NAME));
     }
 }

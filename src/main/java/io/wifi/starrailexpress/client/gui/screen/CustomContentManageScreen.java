@@ -162,7 +162,7 @@ public abstract class CustomContentManageScreen<T> extends Screen {
     protected abstract void removeRow(T row);
 
     /** 保存配置。 */
-    protected abstract void saveConfig(MinecraftServer server);
+    protected abstract boolean saveConfig(MinecraftServer server);
 
     /** 通知服务端重载索引并同步给客户端。 */
     protected abstract void reloadServer(MinecraftServer server);
@@ -360,9 +360,14 @@ public abstract class CustomContentManageScreen<T> extends Screen {
             return;
         }
         playClick();
+        int originalIndex = rows().indexOf(row);
         removeRow(row);
         MinecraftServer server = minecraft == null ? null : minecraft.getSingleplayerServer();
-        saveConfig(server);
+        if (!saveConfig(server)) {
+            rows().add(originalIndex, row);
+            minecraft.gui.getChat().addMessage(Component.translatable("sre.custom_content.delete_failed"));
+            return;
+        }
         if (server != null) {
             server.execute(() -> {
                 try {

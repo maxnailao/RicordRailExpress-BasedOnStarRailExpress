@@ -16,7 +16,7 @@
 package io.wifi.starrailexpress.client.model;
 
 import io.wifi.starrailexpress.SRE;
-import io.wifi.starrailexpress.client.util.ClientScheduler;
+import io.wifi.starrailexpress.client.SREClient;
 import io.wifi.starrailexpress.customitem.CustomItemData;
 import io.wifi.starrailexpress.customitem.CustomItemLoader;
 import net.fabricmc.api.EnvType;
@@ -49,14 +49,20 @@ public class CustomItemModelPlugin implements ModelLoadingPlugin {
     /** 上一次资源加载时登记过的模型 id（用来判断有没有新增、需不需要重新烘焙）。 */
     private static volatile Set<ResourceLocation> bakedIds = Set.of();
 
-    /** 资源正忙时的重试次数（避免无限排队）。 */
-    private static int retry;
+    private static int pendingTicks;
+    private static boolean reloading;
+
+    public static void registerRefresh() {
+        net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents.END_CLIENT_TICK
+                .register(CustomItemModelPlugin::tickRefresh);
+        net.fabricmc.fabric.api.client.networking.v1.ClientPlayConnectionEvents.DISCONNECT
+                .register((handler, client) -> pendingTicks = 0);
+    }
 
     @Override
     public void onInitializeModelLoader(Context pluginContext) {
         Set<ResourceLocation> ids = collectModelIds();
         bakedIds = Set.copyOf(ids);
-        retry = 0;
         if (ids.isEmpty()) {
             return;
         }
@@ -64,43 +70,32 @@ public class CustomItemModelPlugin implements ModelLoadingPlugin {
         SRE.LOGGER.info("[CustomItem] Registered {} extra item model(s)", ids.size());
     }
 
-    /**
-     * 「模型地址」有新模型时自动重载一次客户端资源，把它们烘焙上。
-     *
-     * <p>
-     * 编辑界面保存、以及收到服务端同步之后调用。只在<b>真的有没烘焙过的 id</b> 时才动作，
-     * 所以同一批物品反复进出服务器不会反复重载；资源正在加载（例如正在应用服务器资源包）时
-     * 延后一秒重试。
-     */
+    /** 合并整批配置的变更。正在对局时沿用默认外观，回大厅再补烘焙。 */
     public static void rebakeIfNeeded() {
+        pendingTicks = 20;
+    }
+
+    private static void tickRefresh(Minecraft mc) {
+        if (pendingTicks == 0 || mc.level == null || mc.getOverlay() != null || reloading
+                || SREClient.gameComponent == null || SREClient.gameComponent.isRunning()) return;
+        if (--pendingTicks != 0) return;
         Set<ResourceLocation> needed = collectModelIds();
-        if (needed.isEmpty() || bakedIds.containsAll(needed)) {
-            retry = 0;
-            return;
-        }
-        Minecraft minecraft = Minecraft.getInstance();
-        if (minecraft == null || minecraft.level == null) {
-            // 不在世界里（主菜单等）：下次进世界的资源加载自然会带上这些模型
-            return;
-        }
-        if (minecraft.getOverlay() != null) {
-            // 资源正在加载：等加载完再试
-            if (retry++ < 20) {
-                ClientScheduler.schedule(CustomItemModelPlugin::rebakeIfNeeded, 20);
-            }
-            return;
-        }
-        SRE.LOGGER.info("[CustomItem] {} model address model(s) not baked yet, reloading client resources",
-                needed.size());
-        minecraft.execute(minecraft::reloadResourcePacks);
+        needed.removeAll(bakedIds);
+        var manager = mc.getModelManager();
+        needed.removeIf(id -> mc.getResourceManager().getResource(id.withPath("models/" + id.getPath() + ".json")).isEmpty()
+                || manager.getModel(new net.minecraft.client.resources.model.ModelResourceLocation(id, "inventory"))
+                    != manager.getMissingModel());
+        if (needed.isEmpty()) return;
+        reloading = true;
+        SRE.LOGGER.info("[CustomItem] Baking {} new model(s) outside gameplay", needed.size());
+        mc.reloadResourcePacks().whenComplete((ignored, error) -> mc.execute(() -> {
+            reloading = false;
+            if (error != null) SRE.LOGGER.warn("[CustomItem] Model reload failed", error);
+        }));
     }
 
     /** 所有自定义物品里填了「模型地址」的模型 id（去重，保持配置顺序）。 */
     public static Set<ResourceLocation> collectModelIds() {
-        // 客户端的内存索引只在「收到服务端同步」或「编辑界面保存」之后才加载；启动、资源重载时
-        // 它可能还是空的，那样模型地址永远不会被登记、也就永远不会被烘焙。这里按需补读一次
-        // config 目录里的副本（索引已经有内容时什么都不做）。
-        CustomItemLoader.ensureClientIndexLoaded();
         Set<ResourceLocation> ids = new LinkedHashSet<>();
         for (CustomItemData data : CustomItemLoader.getAllData()) {
             if (data == null || data.modelPath == null || data.modelPath.isBlank()) {

@@ -8,16 +8,16 @@ import net.fabricmc.fabric.api.client.particle.v1.ParticleFactoryRegistry;
 import net.fabricmc.fabric.api.particle.v1.FabricParticleTypes;
 import net.minecraft.client.multiplayer.ClientLevel;
 import net.minecraft.core.particles.SimpleParticleType;
+import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientEntityEvents;
 import net.minecraft.util.RandomSource;
-import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.phys.Vec3;
 import org.agmas.noellesroles.client.blood.particle.BloodParticle;
 import org.agmas.noellesroles.init.ModItems;
 
-import java.util.LinkedHashSet;
-import java.util.SequencedSet;
+import java.util.HashSet;
+import java.util.Set;
 
 /**
  * 血液效果主控制器
@@ -28,14 +28,11 @@ public class BloodMain {
     /** 血液粒子类型定义 */
     public static final SimpleParticleType BLOOD_PARTICLE = FabricParticleTypes.simple();
 
-    /** 标记当前tick是否有手榴弹爆炸 */
-    private boolean grenadeThisTick = false;
-
-    /** 是否启用粒子效果 */
-    public boolean enabled = false;
-
-    /** 记录最近几个tick内是否有手榴弹爆炸（用于检测连续爆炸） */
-    private SequencedSet<Boolean> hasGrenade = new LinkedHashSet<>();
+    public boolean enabled;
+    private final Set<PlayerBodyEntity> bodies = new HashSet<>();
+    private final Set<GrenadeEntity> grenades = new HashSet<>();
+    private final Set<PlayerBodyEntity> pending = new HashSet<>();
+    private long lastGrenadeTick = Long.MIN_VALUE;
 
     /**
      * 初始化血液系统
@@ -53,88 +50,66 @@ public class BloodMain {
         BloodItems.addItem(TMMItems.KNIFE, 1.0, 0.3, 5, 7, new Vec3(0.3, 0.3, 0.3));
 
         // 注册客户端tick结束事件监听器，用于检测血液生成
-        ClientTickEvents.END_CLIENT_TICK.register((client) -> {
-            if (client.level != null) {
-                if (this.enabled)
-                    this.detectBloodSpawn(client.level);
+        ClientEntityEvents.ENTITY_LOAD.register((entity, level) -> {
+            if (entity instanceof PlayerBodyEntity body) {
+                bodies.add(body);
+                if (body.tickCount <= 1) pending.add(body);
+            } else if (entity instanceof GrenadeEntity grenade) {
+                grenades.add(grenade);
             }
+        });
+        ClientEntityEvents.ENTITY_UNLOAD.register((entity, level) -> {
+            if (entity instanceof PlayerBodyEntity body) {
+                pending.remove(body);
+                if (bodies.remove(body) && bodies.isEmpty()) BloodParticle.clearParticles();
+            } else if (entity instanceof GrenadeEntity grenade) {
+                grenades.remove(grenade);
+            }
+        });
+        net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientWorldEvents.AFTER_CLIENT_WORLD_CHANGE
+                .register((client, world) -> reset());
+        net.fabricmc.fabric.api.client.networking.v1.ClientPlayConnectionEvents.DISCONNECT
+                .register((handler, client) -> reset());
+        ClientTickEvents.END_CLIENT_TICK.register(client -> {
+            if (client.level == null || !enabled) {
+                pending.clear();
+                lastGrenadeTick = Long.MIN_VALUE;
+                return;
+            }
+            ClientLevel world = client.level;
+            if (!grenades.isEmpty()) lastGrenadeTick = world.getGameTime();
+            if (!pending.isEmpty()) pending.removeIf(body -> {
+                if (body.isRemoved() || body.level() != world) return true;
+                if (body.tickCount < 1) return false;
+                spawnForBody(world, body);
+                return true;
+            });
         });
     }
 
-    /**
-     * 检测并生成血液效果
-     * 在每个客户端tick结束时调用，遍历所有实体，检测玩家尸体并生成血液
-     * 
-     * @param world 客户端世界对象
-     */
-    private void detectBloodSpawn(ClientLevel world) {
-        boolean isThereBodys = false; // 标记当前世界中是否有玩家尸体
-        this.grenadeThisTick = false; // 重置手榴弹标记
+    private void reset() {
+        bodies.clear();
+        pending.clear();
+        grenades.clear();
+        lastGrenadeTick = Long.MIN_VALUE;
+        BloodParticle.clearParticles();
+    }
 
-        // 遍历所有渲染实体
-        var var3 = world.entitiesForRendering().iterator();
-
-        while (true) {
-            Entity entity;
-            do {
-                do {
-                    // 如果没有更多实体，执行清理和退出逻辑
-                    if (!var3.hasNext()) {
-                        // 记录当前tick的手榴弹状态
-                        if (this.grenadeThisTick) {
-                            this.hasGrenade.add(true);
-                        } else {
-                            this.hasGrenade.add(false);
-                        }
-
-                        // 限制历史记录大小为2（只保留最近两个tick的状态）
-                        if (this.hasGrenade.size() > 2) {
-                            this.hasGrenade.removeLast();
-                        }
-
-                        // 如果没有尸体，清除所有血液粒子
-                        if (!isThereBodys) {
-                            BloodParticle.clearParticles();
-                        }
-
-                        return;
-                    }
-
-                    entity = (Entity) var3.next();
-                    // 检测手榴弹实体
-                    if (entity instanceof GrenadeEntity) {
-                        this.grenadeThisTick = true;
-                    }
-                } while (!(entity instanceof PlayerBodyEntity)); // 跳过非玩家尸体实体
-
-                // 发现玩家尸体
-                isThereBodys = true;
-            } while (entity.tickCount != 1); // 只在尸体生成的第一tick处理血液效果
-
-            // 寻找距离最近的、持有已配置武器的玩家作为"杀手"
-            double closest = Double.MIN_VALUE;
-            Player closestPlayer = null;
-            var var8 = world.players().iterator();
-
-            while (var8.hasNext()) {
-                Player potentialKiller = (Player) var8.next();
-                // 检查玩家是否持有已配置的武器且距离最近
-                if (BloodItems.getItems().contains(potentialKiller.getInventory().getSelected().getItem())
-                        && (double) potentialKiller.distanceTo(entity) > closest) {
-                    closestPlayer = potentialKiller;
-                }
+    private void spawnForBody(ClientLevel world, PlayerBodyEntity body) {
+        double closest = Double.POSITIVE_INFINITY;
+        Player nearest = null;
+        for (Player player : world.players()) {
+            double distance = player.distanceToSqr(body);
+            if (distance < closest && BloodItems.getItems().contains(player.getMainHandItem().getItem())) {
+                nearest = player;
+                closest = distance;
             }
-
-            // 确定凶手和武器，生成血液效果
-            if (closestPlayer != null) {
-                // 使用最近玩家手中的武器生成血液
-                this.OnBloodSpawn(world, (PlayerBodyEntity) entity, closestPlayer,
-                        closestPlayer.getInventory().getSelected().getItem());
-            } else {
-                // 如果没有找到持有武器的玩家，使用手榴弹作为默认武器
-                this.OnBloodSpawn(world, (PlayerBodyEntity) entity, world.getNearestPlayer(entity, 1000.0),
-                        TMMItems.GRENADE);
-            }
+        }
+        if (lastGrenadeTick >= world.getGameTime() - 2) {
+            lastGrenadeTick = Long.MIN_VALUE;
+            spawnRandomBlood(world, body.getEyePosition(), 5, 25, 50, new Vec3(0.8, 2.0, 0.8));
+        } else if (nearest != null) {
+            OnBloodSpawn(world, body, nearest, nearest.getMainHandItem().getItem());
         }
     }
 
@@ -169,15 +144,10 @@ public class BloodMain {
             while (strange_var.hasNext()) {
                 BloodItems.ItemBlood blood = (BloodItems.ItemBlood) strange_var.next();
 
-                // 检查是否有手榴弹爆炸
-                if (this.hasGrenade.contains(true)) {
-                    // 生成随机方向的爆炸血液效果
-                    this.spawnRandomBlood(world, pos2, 5, 25, 50, new Vec3(0.8, 2.0, 0.8));
-                    this.hasGrenade.clear(); // 清除手榴弹记录
-                } else if (weapon.equals(blood.item)) {
+                if (weapon.equals(blood.item)) {
                     // 根据武器类型生成定向血液效果
-                    this.spawnDirectionalBlood(world, pos2, rot2, blood.st, blood.dt, blood.minBlood,
-                            blood.maxBlood, blood.area);
+                    if (rot2 != null) spawnDirectionalBlood(world, pos2, rot2, blood.st, blood.dt,
+                            blood.minBlood, blood.maxBlood, blood.area);
                     // 生成血液云（无速度的血液粒子）
                     this.spawnBloodCloud(world, pos2, blood.minBlood, blood.maxBlood, blood.area);
                 }

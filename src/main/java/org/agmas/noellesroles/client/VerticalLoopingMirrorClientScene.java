@@ -53,19 +53,44 @@ import java.util.Map;
  */
 public final class VerticalLoopingMirrorClientScene {
     private static final int BLOCK_FLAGS = Block.UPDATE_CLIENTS | Block.UPDATE_KNOWN_SHAPE;
-    private static final int REHASH_INTERVAL = 20;
+    private static final int UPDATE_INTERVAL = 20;
 
     private final ClientLevel level;
     private final VerticalLoopingMirrorLoop loop;
     private final int copiesUp;
     private final Map<BlockPos, BlockState> overwritten = new HashMap<>();
     private final List<Int2ObjectMap<Entity>> layerCopies = new ArrayList<>();
-    private long sourceHash = Long.MIN_VALUE;
-    private int rehashCountdown = 0;
+    private boolean rebuild = true;
+    private final java.util.Set<BlockPos> changes = new java.util.HashSet<>();
+    private final net.minecraft.world.phys.AABB[] sources;
+
+    void blockChanged(BlockPos pos) {
+        if (rebuild) return;
+        for (var box : sources) {
+            if (box.contains(pos.getX() + 0.5, pos.getY() + 0.5, pos.getZ() + 0.5)) {
+                changes.add(pos.immutable());
+                if (changes.size() > 128) rebuild = true;
+                break;
+            }
+        }
+    }
+
+    void chunkChanged(net.minecraft.world.level.ChunkPos chunk) {
+        for (var box : sources) {
+            if (box.maxX > chunk.getMinBlockX() && box.minX <= chunk.getMaxBlockX()
+                    && box.maxZ > chunk.getMinBlockZ() && box.minZ <= chunk.getMaxBlockZ()) {
+                rebuild = true;
+                return;
+            }
+        }
+    }
+
+    private int updateCountdown = 0;
 
     public VerticalLoopingMirrorClientScene(ClientLevel level, VerticalLoopingMirrorLoop loop) {
         this.level = level;
         this.loop = loop;
+        this.sources = new net.minecraft.world.phys.AABB[] { loop.cellBox() };
         this.copiesUp = effectiveCopies(level, loop);
         for (int i = 0; i < copiesUp; i++) {
             layerCopies.add(new Int2ObjectOpenHashMap<>());
@@ -77,12 +102,17 @@ public final class VerticalLoopingMirrorClientScene {
     }
 
     public void tick() {
-        if (--rehashCountdown <= 0) {
-            rehashCountdown = REHASH_INTERVAL;
-            long hash = computeSourceHash();
-            if (hash != sourceHash) {
+        if (updateCountdown > 0) updateCountdown--;
+        if (updateCountdown == 0 && (rebuild || !changes.isEmpty())) {
+            updateCountdown = UPDATE_INTERVAL;
+            if (rebuild) {
                 rebuildBlocks();
-                sourceHash = hash;
+                changes.clear();
+                rebuild = false;
+            } else {
+                var pending = java.util.List.copyOf(changes);
+                changes.clear();
+                for (BlockPos pos : pending) updateSource(pos);
             }
         }
         updateEntities();
@@ -171,21 +201,19 @@ public final class VerticalLoopingMirrorClientScene {
         overwritten.clear();
     }
 
-    private long computeSourceHash() {
-        long hash = 1125899906842597L;
-        BlockPos.MutableBlockPos cursor = new BlockPos.MutableBlockPos();
-        for (int y = loop.minY(); y <= loop.maxY(); y++) {
-            for (int x = loop.minX(); x <= loop.maxX(); x++) {
-                for (int z = loop.minZ(); z <= loop.maxZ(); z++) {
-                    cursor.set(x, y, z);
-                    int id = level.hasChunkAt(cursor)
-                            ? System.identityHashCode(level.getBlockState(cursor))
-                            : 0;
-                    hash = hash * 31L + id;
+    private void updateSource(BlockPos source) {
+        for (int layer = 1; layer <= copiesUp; layer++) {
+            BlockPos target = source.above(layer * loop.periodY());
+            if (target.getY() >= level.getMaxBuildHeight()) break;
+            if (level.getBlockState(source).getBlock() instanceof LoopingMirrorBlock) {
+                BlockState original = overwritten.remove(target);
+                if (original != null && !(level.getBlockState(target).getBlock() instanceof LoopingMirrorBlock)) {
+                    level.setBlock(target, original, BLOCK_FLAGS, 0);
                 }
+            } else if (overwritten.size() < VerticalLoopingMirrorLoop.MAX_COPY_BLOCKS || overwritten.containsKey(target)) {
+                writeCopy(source, target);
             }
         }
-        return hash;
     }
 
     private void renderFog(WorldRenderContext context) {

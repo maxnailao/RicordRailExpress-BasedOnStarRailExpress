@@ -227,6 +227,7 @@
     "client.roles.silencer.SilencerHelpMixin",
     "client.roles.salted_fish.SaltedFishBodyRenderMixin",
     "client.roles.salted_fish.SaltedFishPlayerRenderMixin",
+    "client.roles.penguin.PenguinRenderMixin",
     "client.roles.party.PartyKillerScreenMixin",
     "client.roles.phantom.PhantomRattatoulieMixin",
     "client.roles.puppeteer.PuppeteerBodyKnifeTargetMixin",

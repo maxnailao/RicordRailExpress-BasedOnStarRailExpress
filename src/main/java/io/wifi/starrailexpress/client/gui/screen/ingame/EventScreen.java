@@ -56,7 +56,7 @@ public class EventScreen extends Screen {
         contentY = panelY + TOP_STRIP;
         contentBottom = panelY + panelH - 10;
         detail = null;
-        if (!EventClient.entries().isEmpty() && !EventClient.hasRequestedSync()) {
+        if (!EventClient.hasRequestedSync()) {
             EventClient.requestSync();
         }
     }
@@ -238,10 +238,10 @@ public class EventScreen extends Screen {
             var pk = packs.get(i);
             String key = io.wifi.starrailexpress.event.EventManager.packKey(detail.id(), i);
             int[] pr = EventClient.progress(key);
-            boolean claimable = pr != null && pr.length >= 4 && pr[3] == 1;
+            boolean claimable = pr != null && pr.length >= 2 && pr[1] == 1;
+            boolean claimed = pr != null && pr.length >= 2 && pr[0] == 1;
             boolean hasCond = !pk.conditions().isEmpty();
-            if (!hasCond && !claimable) continue;
-            boolean claimed = pr != null && pr.length > 2 && pr[2] == 1;
+            if (!hasCond && !claimable && !claimed) continue;
             if (!headerDrawn) {
                 ty += 4;
                 UiSurface.sectionTitle(g, font, x + 12, ty, w - 24, Component.literal("任务与进度"), SRETheme.GOLD);
@@ -253,18 +253,22 @@ public class EventScreen extends Screen {
                 ty += 12;
                 break;
             }
-            if (hasCond) {
+            if (hasCond && !claimable) {
                 g.drawString(font, clip("任务" + (i + 1) + "：" + EventClient.displayCondition(String.join(";", pk.conditions())), w - 24),
                         x + 12, ty, SRETheme.GILT, false);
                 ty += 11;
                 g.drawString(font, clip("奖励：" + EventClient.packRewardDisplay(pk), w - 24),
                         x + 12, ty, SRETheme.BODY, false);
                 ty += 11;
-                int target = 1;
-                for (String c : pk.conditions()) {
-                    if (c.startsWith("kill:")) target = Math.max(target, tokenTarget(c));
+                long target = 0, cur = 0;
+                int offset = 2;
+                for (var condition : pk.parsedConditions()) {
+                    if (condition.countable()) {
+                        target += condition.target();
+                        if (pr != null && offset < pr.length) cur += Math.min(pr[offset], condition.target());
+                    }
+                    offset++;
                 }
-                int cur = pr == null ? 0 : pr[0];
                 float ratio = claimed ? 1.0F : Math.min(1.0F, cur / (float) Math.max(1, target));
                 UiSurface.progressRail(g, x + 12, ty + 1, Math.max(40, w - 92), 7, ratio, claimed ? SRETheme.GREEN : SRETheme.GOLD);
                 String stat = claimed ? "已发放" : cur + "/" + target;

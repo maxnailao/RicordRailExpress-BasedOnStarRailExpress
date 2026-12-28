@@ -403,6 +403,6 @@ public class GameConstants {
     }
 
     public static int getBloodTrackWetDistance() {
-        return SREConfig.instance().bloodTrackWetDistance * 20;
+        return SREConfig.instance().bloodTrackWetDistance;
     }
 }

@@ -5212,7 +5212,7 @@
   "hud.noellesroles.kidnapped.escape_cd": "Escaping in:%ss",
   "message.noellesroles.kidnapped.escape_need_lockpick": "Escaping needs a lockpick!",
   "hud.noellesroles.kidnapped.escape_need_lockpick": "Escaping ready: Missing lockpick",
-  "hud.noellesroles.kidnapped.escape_ready": "Escaping...",
+  "hud.noellesroles.kidnapped.escape_ready": "Picking lock... %ss remaining",
   "message.noellesroles.kidnapped.escape_ready_hint": "Time's up! The main hand takes out the lockpick and squats to escape",
   "message.noellesroles.kidnapped.entry": "The rope made a sound in the dark .....",
   "message.noellesroles.kidnapped.neutral_rescue_hint": "You are a neutral role with no teammates: after %s seconds any player can untie you (you can still look around, switch hotbar slots and buy from the shop while tied up)",
@@ -6689,5 +6689,9 @@
   "message.noellesroles.chara.eat_chocolate_full.0": "* One {y}%s{/y} and HP is maxed out. Worth every coin. (+{y}%s HP{/y})",
   "message.noellesroles.chara.eat_chocolate_full.1": "* Good timing on that {y}%s{/y}. Full HP—back to business, partner. (+{y}%s HP{/y})",
   "message.noellesroles.chara.chocolate_full.0": "* Your HP is full, partner. Don't waste the {y}chocolate{/y}.",
-  "message.noellesroles.chara.chocolate_full.1": "* Hold onto it. It'll taste much better after taking a hit."
+  "message.noellesroles.chara.chocolate_full.1": "* Hold onto it. It'll taste much better after taking a hit.",
+  "announcement.star.role.stinky_penguin": "Stinky Penguin",
+  "announcement.star.goals.stinky_penguin": "Finish your tasks and survive with the passengers.",
+  "skill.noellesroles.stinky_penguin.call": "Penguin Call",
+  "skill.noellesroles.stinky_penguin.kick": "Flying Kick"
 }

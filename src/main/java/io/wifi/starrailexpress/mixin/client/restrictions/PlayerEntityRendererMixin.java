@@ -127,9 +127,6 @@ public class PlayerEntityRendererMixin {
         if (player == null) {
             return false;
         }
-        if (SREClient.PLAYER_PSYCHO_CACHE.getOrDefault(player.getUUID(), false)) {
-            return true;
-        }
         if (io.wifi.starrailexpress.util.PlayerPsychoSync.isBloodhoundFrenzy(player)
                 || player.hasEffect(ModEffects.BLOODHOUND_FRENZY)) {
             return true;

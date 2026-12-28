@@ -5,7 +5,8 @@ import io.wifi.starrailexpress.api.impl.SimpleRoleData;
 import io.wifi.starrailexpress.game.GameUtils;
 import net.minecraft.core.HolderLookup;
 import net.minecraft.nbt.CompoundTag;
-import net.minecraft.world.effect.MobEffectInstance;
+import net.minecraft.server.level.ServerPlayer;
+import org.agmas.noellesroles.init.FootstepVanishEffectSync;
 import org.agmas.noellesroles.init.ModEffects;
 import org.agmas.noellesroles.init.ModItems;
 
@@ -35,11 +36,12 @@ public final class AssassinRoleData extends SimpleRoleData {
     }
 
     public boolean toggle() {
+        if (!(player instanceof ServerPlayer serverPlayer)) return false;
         if (active) {
             stop();
         } else {
             if (stepTicks <= 0 || !GameUtils.isPlayerAliveAndSurvival(player)) return false;
-            player.addEffect(new MobEffectInstance(ModEffects.JINGBU, stepTicks, 0, false, false, false));
+            FootstepVanishEffectSync.applySilentStep(serverPlayer, stepTicks);
             active = true;
         }
         sync();
@@ -47,7 +49,9 @@ public final class AssassinRoleData extends SimpleRoleData {
     }
 
     private void stop() {
-        if (active && !player.level().isClientSide) player.removeEffect(ModEffects.JINGBU);
+        if (active && player instanceof ServerPlayer serverPlayer) {
+            FootstepVanishEffectSync.removeSilentStep(serverPlayer);
+        }
         active = false;
     }
 
@@ -75,7 +79,8 @@ public final class AssassinRoleData extends SimpleRoleData {
         tickOpeningKnife();
         if (active) {
             stepTicks--;
-            if (stepTicks <= 0 || !GameUtils.isPlayerAliveAndSurvival(player) || !player.hasEffect(ModEffects.JINGBU)) {
+            if (stepTicks <= 0 || !GameUtils.isPlayerAliveAndSurvival(player)
+                    || (!player.hasEffect(ModEffects.JINGBU) && !player.hasEffect(ModEffects.JINGMOQIANXING))) {
                 stop();
                 sync();
             }

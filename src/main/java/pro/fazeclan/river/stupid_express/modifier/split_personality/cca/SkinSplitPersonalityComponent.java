@@ -45,9 +45,7 @@ public class SkinSplitPersonalityComponent implements RoleComponent {
 
     @Override
     public void readFromSyncNbt(CompoundTag compoundTag, HolderLookup.Provider provider) {
-        if (compoundTag.contains("skin_to_appear_as")) {
-            skinToAppearAs = compoundTag.getUUID("skin_to_appear_as");
-        }
+        skinToAppearAs = compoundTag.hasUUID("skin_to_appear_as") ? compoundTag.getUUID("skin_to_appear_as") : null;
     }
 
     @Override

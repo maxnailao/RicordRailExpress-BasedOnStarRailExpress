@@ -11,12 +11,8 @@ import net.minecraft.sounds.SoundEvents;
 import net.minecraft.sounds.SoundSource;
 import net.minecraft.util.Mth;
 import net.minecraft.world.phys.Vec3;
-import org.joml.Quaternionf;
-import org.joml.Vector3f;
 
-import java.util.Collections;
-import java.util.Set;
-import java.util.WeakHashMap;
+import java.util.LinkedHashSet;
 
 /**
  * 血液粒子效果类
@@ -46,9 +42,9 @@ public class BloodParticle extends TextureSheetParticle {
     /** 撞击缩放因子，根据撞击速度调整血迹大小 */
     private float impactScale = 1.5F;
     
-    /** 存储所有活动的血液粒子的弱引用集合，用于统一管理 */
-    private static final Set<BloodParticle> ALL_PARTICLES = 
-        Collections.newSetFromMap(new WeakHashMap<>());
+    /** 保留最近的血迹，限制长局中的粒子更新和绘制开销。 */
+    private static final int MAX_PARTICLES = 2048;
+    private static final LinkedHashSet<BloodParticle> ALL_PARTICLES = new LinkedHashSet<>();
 
     /**
      * 血液粒子构造函数
@@ -78,6 +74,7 @@ public class BloodParticle extends TextureSheetParticle {
         this.state = 0; // 初始状态为空中飞溅
         
         // 将粒子添加到全局集合中
+        if (ALL_PARTICLES.size() >= MAX_PARTICLES) ALL_PARTICLES.removeFirst().remove();
         ALL_PARTICLES.add(this);
     }
 
@@ -158,78 +155,26 @@ public class BloodParticle extends TextureSheetParticle {
             float y = (float) (Mth.lerp((double) tickDelta, this.yo, this.y) - cameraPos.y());
             float z = (float) (Mth.lerp((double) tickDelta, this.zo, this.z) - cameraPos.z());
             
-            Quaternionf quaternion = new Quaternionf();
-            
-            // 地面血迹：旋转90度使其平贴地面
-            if (this.state == 1) {
-                quaternion.rotationX((float) Math.toRadians(90.0));
-                y += 0.001F; // 轻微偏移防止Z-fighting
-            } 
-            // 墙面血迹：根据墙面方向旋转
-            else if (this.state == 2) {
-                switch (this.wallDirection) {
-                    case 1: // 西墙
-                        quaternion.rotationY((float) Math.toRadians(180.0));
-                        z -= 0.0635F; // 偏移避免与墙面重叠
-                        break;
-                    case 2: // 东墙
-                        quaternion.rotationY((float) Math.toRadians(0.0));
-                        z += 0.0635F;
-                        break;
-                    case 3: // 北墙
-                        quaternion.rotationY((float) Math.toRadians(-90.0));
-                        x -= 0.0635F;
-                        break;
-                    case 4: // 南墙
-                        quaternion.rotationY((float) Math.toRadians(90.0));
-                        x += 0.0635F;
+            // 贴墙方向固定，直接使用对应平面的两个基向量，不分配临时向量。
+            float size = getQuadSize(tickDelta) * impactScale;
+            float ux = size, uz = 0, vy = size, vz = 0;
+            if (state == 1) {
+                y += 0.001F;
+                vy = 0;
+                vz = size;
+            } else {
+                switch (wallDirection) {
+                    case 1 -> { ux = -size; z -= 0.0635F; }
+                    case 2 -> z += 0.0635F;
+                    case 3 -> { ux = 0; uz = size; x -= 0.0635F; }
+                    case 4 -> { ux = 0; uz = -size; x += 0.0635F; }
                 }
             }
-
-            // 定义粒子四个顶点的初始位置（标准正方形）
-            Vector3f[] vertices = new Vector3f[] { 
-                new Vector3f(-1.0F, -1.0F, 0.0F), 
-                new Vector3f(-1.0F, 1.0F, 0.0F),
-                new Vector3f(1.0F, 1.0F, 0.0F), 
-                new Vector3f(1.0F, -1.0F, 0.0F) 
-            };
-            
-            // 计算缩放后的粒子大小
-            float scale = this.getQuadSize(tickDelta) * this.impactScale;
-
-            // 对每个顶点应用旋转、缩放和位移
-            for (int i = 0; i < 4; ++i) {
-                Vector3f vertex = vertices[i];
-                vertex.rotate(quaternion);      // 应用旋转
-                vertex.mul(scale);              // 应用缩放
-                vertex.add(x, y, z);            // 应用位移
-            }
-
-            // 获取纹理坐标
-            float minU = this.getU0();
-            float maxU = this.getU1();
-            float minV = this.getV0();
-            float maxV = this.getV1();
-            
-            int light = this.getLightColor(tickDelta);
-            
-            // 构建四个顶点，逆时针顺序形成四边形
-            vertexConsumer.addVertex(vertices[0].x(), vertices[0].y(), vertices[0].z())
-                .setUv(maxU, maxV)
-                .setColor(this.rCol, this.gCol, this.bCol, this.alpha)
-                .setLight(light);
-            vertexConsumer.addVertex(vertices[1].x(), vertices[1].y(), vertices[1].z())
-                .setUv(maxU, minV)
-                .setColor(this.rCol, this.gCol, this.bCol, this.alpha)
-                .setLight(light);
-            vertexConsumer.addVertex(vertices[2].x(), vertices[2].y(), vertices[2].z())
-                .setUv(minU, minV)
-                .setColor(this.rCol, this.gCol, this.bCol, this.alpha)
-                .setLight(light);
-            vertexConsumer.addVertex(vertices[3].x(), vertices[3].y(), vertices[3].z())
-                .setUv(minU, maxV)
-                .setColor(this.rCol, this.gCol, this.bCol, this.alpha)
-                .setLight(light);
+            int light = getLightColor(tickDelta);
+            vertexConsumer.addVertex(x-ux, y-vy, z-uz-vz).setUv(getU1(), getV1()).setColor(rCol, gCol, bCol, alpha).setLight(light);
+            vertexConsumer.addVertex(x-ux, y+vy, z-uz+vz).setUv(getU1(), getV0()).setColor(rCol, gCol, bCol, alpha).setLight(light);
+            vertexConsumer.addVertex(x+ux, y+vy, z+uz+vz).setUv(getU0(), getV0()).setColor(rCol, gCol, bCol, alpha).setLight(light);
+            vertexConsumer.addVertex(x+ux, y-vy, z+uz-vz).setUv(getU0(), getV1()).setColor(rCol, gCol, bCol, alpha).setLight(light);
         }
     }
 
@@ -257,6 +202,10 @@ public class BloodParticle extends TextureSheetParticle {
         
         // 调用父类的tick方法（更新位置、年龄等）
         super.tick();
+        if (!isAlive()) {
+            ALL_PARTICLES.remove(this);
+            return;
+        }
         
         // 检查状态转换
         if (this.state == 0) {

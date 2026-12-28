@@ -7155,5 +7155,9 @@
   "message.noellesroles.chara.eat_chocolate_full.0": "* 一块{y}%s{/y}就把血线拉满了。值回票价。（+{y}%s HP{/y}）",
   "message.noellesroles.chara.eat_chocolate_full.1": "* 这块{y}%s{/y}吃得刚刚好。满血了，继续干正事吧，搭档。（+{y}%s HP{/y}）",
   "message.noellesroles.chara.chocolate_full.0": "* 血还是满的，搭档。别糟蹋{y}巧克力{/y}。",
-  "message.noellesroles.chara.chocolate_full.1": "* 留着吧。等挨了一枪再吃才香。"
+  "message.noellesroles.chara.chocolate_full.1": "* 留着吧。等挨了一枪再吃才香。",
+  "announcement.star.role.stinky_penguin": "臭企鹅",
+  "announcement.star.goals.stinky_penguin": "完成任务，和其他乘客一起活到最后。",
+  "skill.noellesroles.stinky_penguin.call": "企鹅叫",
+  "skill.noellesroles.stinky_penguin.kick": "企鹅飞踢"
 }

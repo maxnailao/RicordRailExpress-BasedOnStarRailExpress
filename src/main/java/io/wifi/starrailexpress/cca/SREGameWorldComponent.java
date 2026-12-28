@@ -1,7 +1,8 @@
 package io.wifi.starrailexpress.cca;
 
+import io.wifi.starrailexpress.network.packet.CustomParticleS2CPayload;
+import net.fabricmc.fabric.api.networking.v1.ServerPlayNetworking;
 import org.agmas.noellesroles.game.roles.neutral.chara.CharaMeta;
-
 import io.wifi.starrailexpress.SRE;
 import io.wifi.starrailexpress.api.GameMode;
 import io.wifi.starrailexpress.api.SREGameModes;
@@ -147,8 +148,7 @@ public class SREGameWorldComponent implements AutoSyncedComponent, ServerTicking
     private final java.util.Map<UUID, Bleeder> bleeders = new java.util.HashMap<>();
     private static final int MAX_BLOOD_SPOTS = 200;
     private static final double TRAIL_MIN_SPACING = 1.8; // 相邻血滴最小间距（格），降低密度
-    private static final net.minecraft.core.particles.DustParticleOptions BLOOD_DUST = new net.minecraft.core.particles.DustParticleOptions(
-            new org.joml.Vector3f(0.45f, 0.02f, 0.02f), 0.9f);
+    public static final ResourceLocation BLOOD_TRAIL = SRE.id("forensic_blood_trail");
 
     /**
      * 凶手击杀后开始"滴血跟随"：在案发处落一滴，并标记凶手在 bleedTicks 内边走边沿途留血迹。
@@ -208,18 +208,25 @@ public class SREGameWorldComponent implements AutoSyncedComponent, ServerTicking
         if (bloodSpots.isEmpty() || now % 12 != 0) {
             return;
         }
-        int maxAge = io.wifi.starrailexpress.SREConfig.instance().forensicBloodTrailSeconds * 20;
-        if (maxAge <= 0) {
+        var config = io.wifi.starrailexpress.SREConfig.instance();
+        long maxAge = config.forensicBloodTrailSeconds * 20L;
+        if (!config.enableForensicEvidence || !config.forensicBloodTrail || maxAge <= 0) {
+            clearBloodTrail();
             return;
         }
-        java.util.Iterator<BloodSpot> it = bloodSpots.iterator();
-        while (it.hasNext()) {
-            BloodSpot s = it.next();
-            if (now - s.spawnTick >= maxAge) {
-                it.remove();
-                continue;
+        bloodSpots.removeIf(spot -> now - spot.spawnTick >= maxAge);
+        // 只向附近玩家批量发送可见血迹，不逐点广播。
+        for (ServerPlayer viewer : serverWorld.players()) {
+            List<CustomParticleS2CPayload.Entry> visible = new ArrayList<>();
+            for (BloodSpot spot : bloodSpots) {
+                if (viewer.distanceToSqr(spot.x, spot.y, spot.z) > 32 * 32) continue;
+                visible.add(CustomParticleS2CPayload.Entry.at(BLOOD_TRAIL, spot.x, spot.y, spot.z, 0));
+                if (visible.size() == CustomParticleS2CPayload.MAX_ENTRIES) {
+                    ServerPlayNetworking.send(viewer, new CustomParticleS2CPayload(visible));
+                    visible = new ArrayList<>();
+                }
             }
-            serverWorld.sendParticles(BLOOD_DUST, s.x, s.y, s.z, 1, 0.03, 0.0, 0.03, 0.0);
+            if (!visible.isEmpty()) ServerPlayNetworking.send(viewer, new CustomParticleS2CPayload(visible));
         }
     }
 
@@ -438,6 +445,7 @@ public class SREGameWorldComponent implements AutoSyncedComponent, ServerTicking
     }
 
     public void setGameStatus(GameStatus gameStatus) {
+        if (gameStatus == GameStatus.INACTIVE) clearBloodTrail();
         this.gameStatus = gameStatus;
         this.sync();
     }
@@ -706,17 +714,25 @@ public class SREGameWorldComponent implements AutoSyncedComponent, ServerTicking
         } else {
             this.startingPlayerCount = 0;
         }
-        if (nbtCompound.contains("GameMode")) {
-            this.gameMode = SREGameModes.GAME_MODES.get(ResourceLocation.parse(nbtCompound.getString("GameMode")));
+        String modeId = nbtCompound.getString("GameMode");
+        ResourceLocation modeKey = ResourceLocation.tryParse(modeId);
+        this.gameMode = modeKey == null ? null : SREGameModes.GAME_MODES.get(modeKey);
+        this.gameStatus = GameStatus.INACTIVE;
+        if (gameMode == null) {
+            if (!modeId.isEmpty()) SRE.LOGGER.warn("未知游戏模式 {}，已退出对局", modeId);
+            this.gameMode = SREGameModes.MURDER;
+        } else {
             if (nbtCompound.contains("GameModeData", Tag.TAG_COMPOUND)) {
                 this.gameMode.readFromNbt(nbtCompound.getCompound("GameModeData"), wrapperLookup);
             }
-        } else
-            this.gameMode = null;
-        if (nbtCompound.contains("GameStatus"))
-            this.gameStatus = GameStatus.valueOf(nbtCompound.getString("GameStatus"));
-        else
-            this.gameStatus = GameStatus.INACTIVE;
+            if (nbtCompound.contains("GameStatus")) {
+                try {
+                    this.gameStatus = GameStatus.valueOf(nbtCompound.getString("GameStatus"));
+                } catch (IllegalArgumentException invalidStatus) {
+                    SRE.LOGGER.warn("未知游戏状态 {}，已退出对局", nbtCompound.getString("GameStatus"));
+                }
+            }
+        }
         if (nbtCompound.contains("PsychosActive"))
             this.psychosActive = nbtCompound.getInt("PsychosActive");
         else
@@ -844,6 +860,11 @@ public class SREGameWorldComponent implements AutoSyncedComponent, ServerTicking
 
     @Override
     public void serverTick() {
+        if (gameMode == null) {
+            gameMode = SREGameModes.MURDER;
+            if (gameStatus != GameStatus.INACTIVE) setGameStatus(GameStatus.INACTIVE);
+            return;
+        }
         tickCommon();
 
         if (!(this.world instanceof ServerLevel serverWorld)) {
@@ -902,10 +923,6 @@ public class SREGameWorldComponent implements AutoSyncedComponent, ServerTicking
                     if (GameUtils.isPlayerAliveAndSurvival(player)) {
                         io.wifi.starrailexpress.stats.PlayerStatsManager.get(player).addPlayTime(1);
                     }
-                }
-                if (gameMode == null) {
-                    GameUtils.stopGame(serverWorld);
-                    return;
                 }
 
                 // run game loop logic

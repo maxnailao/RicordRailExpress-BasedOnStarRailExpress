@@ -5,6 +5,14 @@ public final class PackProgress {
     public boolean claimed;
     public boolean claimable;
     public int[] counts;
+    /** 已成功发放的奖励条数，支持中途失败后从下一条继续。 */
+    public int grantedRewards;
+
+    public PackProgress snapshot() {
+        PackProgress copy = new PackProgress(claimed, claimable, counts.clone());
+        copy.grantedRewards = grantedRewards;
+        return copy;
+    }
 
     public PackProgress(boolean claimed, boolean claimable, int[] counts) {
         this.claimed = claimed;

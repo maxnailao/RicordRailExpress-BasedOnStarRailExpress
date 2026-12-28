@@ -601,6 +601,9 @@ public class CommonClientHudRenderer {
         stateText = Component.translatable("gui.noellesroles.candlebearer.invisible",
             component.invisibilityTicks / 20);
         stateColor = 0x00fff7;
+      } else if (component.invisibilityCharges <= 0) {
+        stateText = Component.translatable("message.noellesroles.candlebearer.no_charge");
+        stateColor = 0xFF5555;
       } else {
         stateText = Component.translatable("gui.noellesroles.candlebearer.ready",
             NoellesrolesClient.abilityBind.getTranslatedKeyMessage());

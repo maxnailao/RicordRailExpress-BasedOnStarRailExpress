@@ -28,16 +28,12 @@ import net.minecraft.client.renderer.RenderType;
 import net.minecraft.core.BlockPos;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.Level;
-import net.minecraft.world.level.block.entity.BlockEntity;
-import net.minecraft.world.level.chunk.LevelChunk;
 import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec3;
-import org.agmas.noellesroles.content.block_entity.scene.LoopingMirrorBlockEntity;
 import org.agmas.noellesroles.scene.LoopingMirrorLoop;
 
 import java.util.HashSet;
 import java.util.List;
-import java.util.Map;
 import java.util.Set;
 
 /**
@@ -74,20 +70,10 @@ public final class LoopingMirrorClientRenderer {
 
         if (holdingTool) {
             Set<LoopingMirrorLoop> loops = new HashSet<>();
-            BlockPos origin = player.blockPosition();
-            int originChunkX = origin.getX() >> 4;
-            int originChunkZ = origin.getZ() >> 4;
-            for (int cx = originChunkX - 6; cx <= originChunkX + 6; cx++) {
-                for (int cz = originChunkZ - 6; cz <= originChunkZ + 6; cz++) {
-                    if (!level.hasChunk(cx, cz)) {
-                        continue;
-                    }
-                    LevelChunk chunk = level.getChunk(cx, cz);
-                    for (Map.Entry<BlockPos, BlockEntity> entry : chunk.getBlockEntities().entrySet()) {
-                        if (entry.getValue() instanceof LoopingMirrorBlockEntity be && be.getLoop() != null) {
-                            loops.add(be.getLoop());
-                        }
-                    }
+            for (var be : LoopingMirrorClientScenes.hosts()) {
+                if (be.getLevel() == level && !be.isRemoved() && be.getLoop() != null
+                        && be.getBlockPos().closerThan(player.blockPosition(), 104.0D)) {
+                    loops.add(be.getLoop());
                 }
             }
             for (LoopingMirrorLoop loop : loops) {

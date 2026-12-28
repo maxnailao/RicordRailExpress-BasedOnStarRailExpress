@@ -76,6 +76,14 @@ public final class SceneAssetClient {
     private static final LongOpenHashSet ACTIVE_SECTIONS = new LongOpenHashSet();
     private static long[] activeSectionSnapshot = new long[0];
     private static final LongOpenHashSet NOTIFIED_CHUNKS = new LongOpenHashSet();
+    private static final LongOpenHashSet RETAINED_CHUNKS = new LongOpenHashSet();
+    private static final long INSTALL_BUDGET_NANOS = 4_000_000L;
+    private static PendingInstall pendingInstall;
+    private static long loadTicket;
+
+    private record PendingInstall(net.minecraft.client.multiplayer.ClientLevel level, SceneAsset asset, String hash,
+            java.util.Iterator<Map.Entry<Long, List<VirtualSection>>> chunks) {}
+
     private static final List<PreviewBlock> PREVIEW_BLOCKS = new ArrayList<>();
     private static final int MAX_PREVIEW_BLOCKS = 50_000;
     private static final int VIRTUAL_SECTION_X = 16_384;
@@ -239,13 +247,7 @@ public final class SceneAssetClient {
     public static void openEditor() {
         Minecraft client = Minecraft.getInstance();
         if (client.player != null) {
-            previewEnabled = true;
-            if (currentAsset != null && PREVIEW_BLOCKS.isEmpty()) {
-                rebuildPreviewBlocks(currentAsset.sourceArea());
-            } else if (currentAsset != null) {
-                ScenePreviewRenderer.rebuild(PREVIEW_BLOCKS,
-                        SceneGeometry.expandedArea(currentAsset.sourceArea()));
-            }
+            setPreviewEnabled(true);
             client.player.connection.sendCommand("sre:scene manager");
         }
     }
@@ -280,22 +282,28 @@ public final class SceneAssetClient {
             } catch (IOException ignored) {
             }
         }
+        loadTicket++;
+        manifest = null;
         clearChunks();
         previewEnabled = false;
         previewDistance = 0.0D;
     }
 
     private static void clearChunks() {
+        pendingInstall = null;
         Minecraft client = Minecraft.getInstance();
         if (client.level != null) {
             for (long packed : NOTIFIED_CHUNKS) {
                 LevelChunk chunk = CHUNKS.get(packed);
                 if (chunk != null) {
                     client.level.unload(chunk);
-                    client.level.getChunkSource().getLightEngine().retainData(chunk.getPos(), false);
                 }
             }
+            for (long packed : RETAINED_CHUNKS) {
+                client.level.getChunkSource().getLightEngine().retainData(new ChunkPos(packed), false);
+            }
         }
+        RETAINED_CHUNKS.clear();
         CHUNKS.clear();
         ACTIVE_SECTIONS.clear();
         activeSectionSnapshot = new long[0];
@@ -382,7 +390,14 @@ public final class SceneAssetClient {
     }
 
     public static void setPreviewEnabled(boolean enabled) {
+        if (previewEnabled == enabled) return;
         previewEnabled = enabled;
+        if (!enabled) {
+            PREVIEW_BLOCKS.clear();
+            ScenePreviewRenderer.release();
+        } else if (currentAsset != null) {
+            rebuildPreviewBlocks(currentAsset.sourceArea());
+        }
     }
 
     public static boolean isPreviewPaused() {
@@ -399,10 +414,6 @@ public final class SceneAssetClient {
 
     public static void setPreviewAlpha(float alpha) {
         previewAlpha = Math.max(0.05F, Math.min(0.9F, alpha));
-        if (currentAsset != null && !PREVIEW_BLOCKS.isEmpty()) {
-            ScenePreviewRenderer.rebuild(PREVIEW_BLOCKS,
-                    SceneGeometry.expandedArea(currentAsset.sourceArea()));
-        }
     }
 
     public static float getPreviewSpeed() {
@@ -423,6 +434,15 @@ public final class SceneAssetClient {
             previewDistance += previewSpeed;
         }
         updateSceneLifecycle();
+        if (pendingInstall != null) {
+            try {
+                installBatch(pendingInstall);
+            } catch (RuntimeException error) {
+                clearChunks();
+                SRE.LOGGER.error("Scene installation failed", error);
+                showError(Component.translatable("sre.scene.install_failed", rootMessage(error)).getString());
+            }
+        }
     }
 
     public static void adjustPreviewDistance(double delta) {
@@ -619,6 +639,7 @@ public final class SceneAssetClient {
     }
 
     private static void loadAssetAsync(Path path, String hash, boolean deleteAfterRead, boolean trustedFastPath) {
+        long ticket = ++loadTicket;
         CompletableFuture.supplyAsync(() -> {
             try {
                 byte[] bytes = Files.readAllBytes(path);
@@ -643,6 +664,7 @@ public final class SceneAssetClient {
                 }
             }
         }).whenComplete((asset, error) -> Minecraft.getInstance().execute(() -> {
+            if (ticket != loadTicket) return;
             if (error != null) {
                 if (!deleteAfterRead) {
                     quarantine(path, hash + "-invalid");
@@ -659,12 +681,10 @@ public final class SceneAssetClient {
         if (client.level == null || manifest == null || !manifest.hash().equals(hash)) {
             return;
         }
-        boolean keepPreview = previewEnabled;
         clearChunks();
         if (!isScenePlacementSafe()) {
             currentAsset = asset;
             currentHash = hash;
-            previewEnabled = keepPreview;
             if (!hash.equals(lastOverlapWarningHash)) {
                 lastOverlapWarningHash = hash;
                 showError("sceneArea 与 playArea 重叠且启用了滚动，已停用场景渲染以保护真实地图。"
@@ -710,16 +730,26 @@ public final class SceneAssetClient {
                 if (indexInLevel < 0 || indexInLevel >= client.level.getSectionsCount()) {
                     continue;
                 }
-                ACTIVE_SECTIONS.add(SectionPos.asLong(sectionX, sectionY, sectionZ));
                 byChunk.computeIfAbsent(ChunkPos.asLong(sectionX, sectionZ), key -> new ArrayList<>())
                         .add(new VirtualSection(section, sectionX, sectionY, sectionZ));
             }
         }
-        activeSectionSnapshot = ACTIVE_SECTIONS.toLongArray();
+        pendingInstall = new PendingInstall(client.level, asset, hash, byChunk.entrySet().iterator());
+    }
 
+    /** 仅在客户端线程修改区块和光照。按完整区块让出时间，最后一批完成才告知服务端。 */
+    private static void installBatch(PendingInstall job) {
+        Minecraft client = Minecraft.getInstance();
+        String hash = job.hash();
+        if (client.level != job.level() || manifest == null || !hash.equals(manifest.hash())) {
+            clearChunks();
+            return;
+        }
+        long start = System.nanoTime();
         var biomeRegistry = client.level.registryAccess().registryOrThrow(Registries.BIOME);
         var lightEngine = client.level.getChunkSource().getLightEngine();
-        for (Map.Entry<Long, List<VirtualSection>> entry : byChunk.entrySet()) {
+        while (job.chunks().hasNext()) {
+            var entry = job.chunks().next();
             ChunkPos pos = new ChunkPos(entry.getKey());
             LevelChunk existing = client.level.getChunkSource()
                     .getChunk(pos.x, pos.z, ChunkStatus.FULL, false);
@@ -742,6 +772,7 @@ public final class SceneAssetClient {
                     buffer.release();
                 }
                 chunk.getSections()[indexInChunk] = section;
+                ACTIVE_SECTIONS.add(SectionPos.asLong(virtual.sectionX(), virtual.sectionY(), virtual.sectionZ()));
                 SectionPos sectionPos = SectionPos.of(
                         virtual.sectionX(), virtual.sectionY(), virtual.sectionZ());
                 if (sectionData.skyLight().length > 0) {
@@ -757,14 +788,20 @@ public final class SceneAssetClient {
             CHUNKS.put(entry.getKey(), chunk);
             if (!vanillaLoaded) {
                 lightEngine.retainData(pos, true);
+                RETAINED_CHUNKS.add(entry.getKey());
                 lightEngine.setLightEnabled(pos, true);
                 if (isFormalSceneVisible()) {
                     client.level.onChunkLoaded(pos);
                     NOTIFIED_CHUNKS.add(entry.getKey());
                 }
             }
+            if (System.nanoTime() - start >= INSTALL_BUDGET_NANOS) break;
         }
         lightEngine.runLightUpdates();
+        if (job.chunks().hasNext()) return;
+        pendingInstall = null;
+        activeSectionSnapshot = ACTIVE_SECTIONS.toLongArray();
+        SceneAsset asset = job.asset();
         currentAsset = asset;
         currentHash = hash;
         SRE.LOGGER.info(
@@ -784,8 +821,7 @@ public final class SceneAssetClient {
             lastLegacyWarningHash = hash;
             showFeedback("当前场景使用旧版注册表指纹，已按兼容模式加载；管理员重新发布后可升级为稳定校验");
         }
-        previewEnabled = keepPreview;
-        rebuildPreviewBlocks(asset.sourceArea());
+        if (previewEnabled) rebuildPreviewBlocks(asset.sourceArea());
         if (manifest == null || !manifest.transientAsset()) {
             touch(hash, fileSize(cachePath(hash)));
         }
@@ -1218,6 +1254,7 @@ public final class SceneAssetClient {
                 client.level.unload(chunk);
             }
             lightEngine.retainData(pos, true);
+            RETAINED_CHUNKS.add(packed);
             lightEngine.setLightEnabled(pos, true);
             client.level.onChunkLoaded(pos);
             NOTIFIED_CHUNKS.add(packed);

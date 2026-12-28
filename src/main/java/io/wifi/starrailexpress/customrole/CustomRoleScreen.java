@@ -537,8 +537,6 @@ public class CustomRoleScreen extends Screen {
         var btn1 = ModernButton.builder(Component.translatable("sre.custom_role.save"), b -> saveRole())
                 .bounds(sx, by, bw, 20).accentBar(AccentSide.BOTTOM).build();
         var btn2 = ModernButton.builder(Component.translatable("sre.custom_role.manage"), b -> {
-            CustomRoleConfig config = CustomRoleConfig.getInstance();
-            config.savePreferWorldPath(minecraft.getSingleplayerServer());
             minecraft.setScreen(new CustomRoleManageScreen(new CustomRoleScreen()));
         }).bounds(sx + bw + gap, by, bw, 20).accentBar(AccentSide.BOTTOM).build();
         var btn3 = ModernButton.builder(Component.translatable("sre.custom_role.cancel"), b -> onClose())
@@ -552,17 +550,23 @@ public class CustomRoleScreen extends Screen {
     }
 
     private void saveRole() {
-        CustomRoleConfig config = CustomRoleConfig.getInstance();
+        CustomRoleConfig config = CustomRoleConfig.loadPreferWorldPath(minecraft.getSingleplayerServer());
         if (originalEnglishId != null && !originalEnglishId.isBlank()) config.removeRole(originalEnglishId);
         config.removeRole(data.englishId);
         config.addRole(data);
-        config.savePreferWorldPath(minecraft.getSingleplayerServer());
         var server = minecraft.getSingleplayerServer();
-        if (server != null) {
-            server.execute(() -> {
-                try { io.wifi.starrailexpress.customrole.CustomRoleLoader.reload(server); } catch (Exception ignored) {}
-            });
+        if (!config.savePreferWorldPath(server)) {
+            minecraft.gui.getChat().addMessage(Component.translatable("sre.custom_content.save_failed"));
+            return;
         }
+        if (server == null) {
+            minecraft.gui.getChat().addMessage(Component.translatable("sre.custom_content.saved_local"));
+            onClose();
+            return;
+        }
+        server.execute(() -> {
+            try { io.wifi.starrailexpress.customrole.CustomRoleLoader.reload(server); } catch (Exception ignored) {}
+        });
         if (minecraft.player != null) minecraft.player.displayClientMessage(Component.translatable("sre.custom_role.saved", data.englishId), false);
         onClose();
     }

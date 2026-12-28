@@ -90,12 +90,13 @@ public final class CustomBlockLoader {
         SRE.LOGGER.info("[CustomBlock] Loaded {} custom blocks", loadedBlocks.size());
     }
 
-    /** 客户端重载（从 config 目录读取同步副本）。 */
-    public static void reloadClient() {
+    /** 配置已在后台解析、校验并规范化。 */
+    public static void reloadClient(CustomBlockConfig config) {
+        var next = new java.util.LinkedHashMap<String, CustomBlockData>();
+        for (var data : config.blocks) next.put(data.id, data);
         loadedBlocks.clear();
-        CustomBlockConfig config = CustomBlockConfig.loadFromDefaultPath();
-        registerAll(config);
-        SRE.LOGGER.info("[CustomBlock-Client] Reloaded {} custom blocks from local config", loadedBlocks.size());
+        loadedBlocks.putAll(next);
+        clearCaches();
     }
 
     private static void registerAll(CustomBlockConfig config) {

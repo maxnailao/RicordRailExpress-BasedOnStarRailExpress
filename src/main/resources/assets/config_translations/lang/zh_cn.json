@@ -46,6 +46,8 @@
   "text.autoconfig.starrailexpress-client.option.serverDirectoryPollSeconds.@Tooltip": "多人游戏界面停留时，每隔多少秒检查一次官网清单；范围 15–300 秒。",
   "text.autoconfig.starrailexpress-client.option.autoSortVotes": "自动根据投票数量排序投票项目",
   "text.autoconfig.starrailexpress-client.option.enableSecurityCameraHUD": "启用安全监视器的HUD",
+  "text.autoconfig.starrailexpress-client.option.enableSecurityMonitorFeed": "监控与记者终端实时小窗",
+  "text.autoconfig.starrailexpress-client.option.enableSecurityMonitorFeed.@Tooltip": "额外渲染世界，可能导致卡顿。开启光影或极速性能模式时自动停用。",
   "text.autoconfig.starrailexpress-client.option.disableStaminaBarSmoothing": "禁用耐力条平滑动画",
   "text.autoconfig.starrailexpress-client.option.disableScreenShake": "禁用屏幕抖动",
   "text.autoconfig.starrailexpress-client.option.disableWaypoints": "禁用记录点",

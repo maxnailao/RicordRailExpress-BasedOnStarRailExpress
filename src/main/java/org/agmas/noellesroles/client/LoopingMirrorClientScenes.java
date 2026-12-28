@@ -24,8 +24,7 @@ import net.minecraft.core.BlockPos;
 import net.minecraft.core.particles.DustParticleOptions;
 import net.minecraft.core.particles.ParticleTypes;
 import net.minecraft.util.RandomSource;
-import net.minecraft.world.level.block.entity.BlockEntity;
-import net.minecraft.world.level.chunk.LevelChunk;
+import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientBlockEntityEvents;
 import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec3;
 import org.agmas.noellesroles.content.block_entity.scene.LoopingMirrorBlockEntity;
@@ -46,6 +45,13 @@ public final class LoopingMirrorClientScenes {
     private static final DustParticleOptions HOST_DUST = new DustParticleOptions(new Vector3f(0.35F, 0.85F, 1.0F), 1.0F);
     private static final DustParticleOptions PLANE_DUST = new DustParticleOptions(new Vector3f(1.0F, 0.45F, 0.85F), 0.8F);
 
+    // 仅索引镜子控制器。方块实体加载时 NBT 可能尚未到达，读取配置推迟到 tick。
+    private static final java.util.Set<LoopingMirrorBlockEntity> HOSTS = new java.util.HashSet<>();
+
+    static Iterable<LoopingMirrorBlockEntity> hosts() {
+        return HOSTS;
+    }
+
     private static final Map<BlockPos, LoopingMirrorClientScene> ACTIVE = new HashMap<>();
     private static ClientLevel boundLevel;
     private static int scanCountdown;
@@ -53,9 +59,36 @@ public final class LoopingMirrorClientScenes {
     private LoopingMirrorClientScenes() {
     }
 
+    public static void blockChanged(ClientLevel level, BlockPos pos) {
+        if (boundLevel != level) return;
+        if (!ACTIVE.isEmpty()) {
+            for (var scene : ACTIVE.values()) scene.blockChanged(pos);
+        }
+        VerticalLoopingMirrorClient.blockChanged(pos);
+    }
+
+    private static void chunkChanged(ClientLevel world, net.minecraft.world.level.chunk.LevelChunk chunk) {
+        if (boundLevel != world) return;
+        for (var scene : ACTIVE.values()) scene.chunkChanged(chunk.getPos());
+        VerticalLoopingMirrorClient.chunkChanged(chunk.getPos());
+    }
+
     public static void register() {
+        net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientChunkEvents.CHUNK_LOAD.register(LoopingMirrorClientScenes::chunkChanged);
+        net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientChunkEvents.CHUNK_UNLOAD.register(LoopingMirrorClientScenes::chunkChanged);
+        ClientBlockEntityEvents.BLOCK_ENTITY_LOAD.register((be, level) -> {
+            if (be instanceof LoopingMirrorBlockEntity mirror) HOSTS.add(mirror);
+        });
+        ClientBlockEntityEvents.BLOCK_ENTITY_UNLOAD.register((be, level) -> {
+            if (be instanceof LoopingMirrorBlockEntity mirror) HOSTS.remove(mirror);
+        });
+        net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientWorldEvents.AFTER_CLIENT_WORLD_CHANGE
+                .register((client, world) -> HOSTS.removeIf(host -> host.getLevel() != world));
         ClientTickEvents.END_WORLD_TICK.register(LoopingMirrorClientScenes::tick);
-        ClientPlayConnectionEvents.DISCONNECT.register((handler, client) -> forget());
+        ClientPlayConnectionEvents.DISCONNECT.register((handler, client) -> {
+            HOSTS.clear();
+            forget();
+        });
     }
 
     private static void tick(ClientLevel level) {
@@ -89,25 +122,14 @@ public final class LoopingMirrorClientScenes {
 
     private static void rescan(ClientLevel level, LocalPlayer player) {
         Map<BlockPos, LoopingMirrorLoop> found = new HashMap<>();
-        BlockPos origin = player.blockPosition();
-        int originChunkX = origin.getX() >> 4;
-        int originChunkZ = origin.getZ() >> 4;
-        for (int cx = originChunkX - 6; cx <= originChunkX + 6; cx++) {
-            for (int cz = originChunkZ - 6; cz <= originChunkZ + 6; cz++) {
-                if (!level.hasChunk(cx, cz)) {
-                    continue;
-                }
-                LevelChunk chunk = level.getChunk(cx, cz);
-                for (Map.Entry<BlockPos, BlockEntity> entry : chunk.getBlockEntities().entrySet()) {
-                    if (entry.getValue() instanceof LoopingMirrorBlockEntity be && be.getLoop() != null) {
-                        LoopingMirrorLoop loop = be.getLoop();
-                        Vec3 center = loop.planeA().center().add(loop.planeB().center()).scale(0.5D);
-                        if (player.position().distanceToSqr(center) <= ACTIVATION_DISTANCE * ACTIVATION_DISTANCE
-                                || player.blockPosition().closerThan(loop.controller(), ACTIVATION_DISTANCE)) {
-                            found.put(loop.controller(), loop);
-                        }
-                    }
-                }
+        for (var be : HOSTS) {
+            if (be.getLevel() != level || be.isRemoved()) continue;
+            LoopingMirrorLoop loop = be.getLoop();
+            if (loop == null) continue;
+            Vec3 center = loop.planeA().center().add(loop.planeB().center()).scale(0.5D);
+            if (player.position().distanceToSqr(center) <= ACTIVATION_DISTANCE * ACTIVATION_DISTANCE
+                    || player.blockPosition().closerThan(loop.controller(), ACTIVATION_DISTANCE)) {
+                found.put(loop.controller(), loop);
             }
         }
 
@@ -149,24 +171,12 @@ public final class LoopingMirrorClientScenes {
     }
 
     private static void scanUnconfiguredHosts(ClientLevel level, LocalPlayer player, RandomSource random) {
-        BlockPos origin = player.blockPosition();
-        int originChunkX = origin.getX() >> 4;
-        int originChunkZ = origin.getZ() >> 4;
-        for (int cx = originChunkX - 2; cx <= originChunkX + 2; cx++) {
-            for (int cz = originChunkZ - 2; cz <= originChunkZ + 2; cz++) {
-                if (!level.hasChunk(cx, cz)) {
-                    continue;
-                }
-                for (BlockEntity be : level.getChunk(cx, cz).getBlockEntities().values()) {
-                    if (be instanceof LoopingMirrorBlockEntity mirror && !mirror.isConfigured()) {
-                        BlockPos pos = mirror.getBlockPos();
-                        if (player.blockPosition().closerThan(pos, 24.0D)) {
-                            level.addParticle(ParticleTypes.REVERSE_PORTAL,
-                                    pos.getX() + 0.5D, pos.getY() + 0.5D, pos.getZ() + 0.5D,
-                                    0.0D, 0.0D, 0.0D);
-                        }
-                    }
-                }
+        for (var mirror : HOSTS) {
+            if (mirror.getLevel() != level || mirror.isRemoved() || mirror.isConfigured()) continue;
+            BlockPos pos = mirror.getBlockPos();
+            if (player.blockPosition().closerThan(pos, 24.0D)) {
+                level.addParticle(ParticleTypes.REVERSE_PORTAL,
+                        pos.getX() + 0.5D, pos.getY() + 0.5D, pos.getZ() + 0.5D, 0.0D, 0.0D, 0.0D);
             }
         }
     }
