@@ -268,7 +268,8 @@ public class RoleNameRenderer {
 
                     }
                     {
-                        if (SREClient.isPlayerSpectatingOrCreative()) {
+                        if (SREClient.isPlayerSpectatingOrCreative()
+                                && !org.agmas.noellesroles.client.HuanlingClient.isPossessing()) {
                             ctx.pose().translate(0, 12, 0);
                             SRERole targetRole = SREClient.gameComponent.getRole(target);
                             if (targetRole == null) {
@@ -280,7 +281,7 @@ public class RoleNameRenderer {
                             int di_color = targetRole.color();
 
                             // 不用考虑死亡惩罚，这已经在最开始被处理了。
-                            ctx.drawString(font, name, -font.width(name) / 2, 0,
+                            drawCenteredStyledComponent(ctx, font, name, 0,
                                     di_color | (int) (1 * 255.0F) << 24);
                         }
                     }

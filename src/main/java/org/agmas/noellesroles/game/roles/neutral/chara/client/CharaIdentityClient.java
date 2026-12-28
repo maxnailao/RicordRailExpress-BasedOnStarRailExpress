@@ -111,10 +111,15 @@ public final class CharaIdentityClient {
                 || ClientEmbalmerState.replacement(id) != null;
     }
 
+    private static boolean spectatorView() {
+        return SREClient.isPlayerSpectatingOrCreative()
+                && !org.agmas.noellesroles.client.HuanlingClient.isPossessing();
+    }
+
     private static boolean shouldUseVesselSkin(Player target) {
         return SREClient.gameComponent != null && SREClient.gameComponent.isRunning()
                 && GameUtils.isPlayerAliveAndSurvival(target)
-                && sample(target.getUUID(), SREClient.isPlayerSpectatingOrCreative()).useVesselSkin && !disguised(target);
+                && sample(target.getUUID(), spectatorView()).useVesselSkin && !disguised(target);
     }
 
     private static Component name(Player target, boolean spectator) {
@@ -131,17 +136,18 @@ public final class CharaIdentityClient {
     }
 
     private static Component nametagFor(Player self, Player target) {
-        var label = name(target, GameUtils.isPlayerSpectatingOrCreative(self));
+        var label = name(target, GameUtils.isPlayerSpectatingOrCreative(self)
+                && !org.agmas.noellesroles.client.HuanlingClient.isPossessing());
         return label == null || disguised(target) ? null : label;
     }
 
     public static Form inspectorState(Player target) {
-        return SREClient.isPlayerSpectatingOrCreative() && SREClient.gameComponent != null
+        return spectatorView() && SREClient.gameComponent != null
                 && SREClient.gameComponent.getRole(target) == ModRoles.CHARA ? forms.get(target.getUUID()) : null;
     }
 
     public static int nameOffset(Player target) {
-        if (!SREClient.isPlayerSpectatingOrCreative()) return 0;
+        if (!spectatorView()) return 0;
         var s = sample(target.getUUID(), true);
         return s.lv >= 7 && s.mode == Mode.NORMAL ? (int) (now / 63 % 3) - 1 : 0;
     }
@@ -187,9 +193,13 @@ public final class CharaIdentityClient {
             return label == null ? TrueFalseAndCustomResult.pass() : TrueFalseAndCustomResult.custom(label);
         });
         OnRenderRoleName.RENDER_PLAYER_EXTRA.register((self, target, g, delta, font) -> {
-            if (!GameUtils.isPlayerSpectatingOrCreative(self)) return;
+            if (!GameUtils.isPlayerSpectatingOrCreative(self)
+                    || org.agmas.noellesroles.client.HuanlingClient.isPossessing()) return;
             var cue = jumpCueFor(target.getUUID());
-            if (cue != null) g.drawString(font, cue, -font.width(cue) / 2, 12 + (int) ((now / 80) % 3), 0xFFFF263E);
+            if (cue != null) {
+                g.pose().translate(0, 12, 0);
+                g.drawString(font, cue, -font.width(cue) / 2, (int) ((now / 80) % 3), 0xFFFF263E);
+            }
         });
     }
 }
