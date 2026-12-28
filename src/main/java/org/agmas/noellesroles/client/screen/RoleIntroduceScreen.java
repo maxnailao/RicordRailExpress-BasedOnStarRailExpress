@@ -504,11 +504,11 @@ public class RoleIntroduceScreen extends Screen {
         protected List<FormattedCharSequence> lines = new ArrayList<>();
         protected int scrollOffset = 0;
         protected int maxScroll = 0;
-        protected int peaceLine = -1;
+        protected int peaceStart = -1, peaceEnd = -1;
 
         private boolean hasMargin() {
-            return selectedRole == ModRoles.CHARA && peaceLine >= 0 && peaceLine < lines.size()
-                    && charaDialogue.isScribbled();
+            return selectedRole == ModRoles.CHARA && peaceStart >= 0 && peaceEnd >= peaceStart
+                    && peaceEnd < lines.size() && charaDialogue.isScribbled();
         }
 
         protected int getLineHeight() {
@@ -525,11 +525,13 @@ public class RoleIntroduceScreen extends Screen {
                 if (lineY + getLineHeight() > y && lineY < y + h) {
                     g.drawString(font, line, x, lineY, 0xFFFFFF);
                 }
-                if (margin && i == peaceLine) {
-                    lastPeaceRowY = lineY;
+                if (margin && i >= peaceStart && i <= peaceEnd) {
                     charaDialogue.mark(g, x, lineY, font.width(line), w);
-                    lineY += getLineHeight();
-                    charaDialogue.margin(g, x, lineY, w);
+                    if (i == peaceEnd) {
+                        lastPeaceRowY = lineY;
+                        lineY += getLineHeight();
+                        charaDialogue.margin(g, x, lineY, w);
+                    }
                 }
                 lineY += getLineHeight();
             }
@@ -560,6 +562,7 @@ public class RoleIntroduceScreen extends Screen {
 
         @Override
         public void onSwitchTo() {
+            peaceStart = peaceEnd = -1;
             prepareLines();
             scrollOffset = 0;
         }
@@ -567,14 +570,18 @@ public class RoleIntroduceScreen extends Screen {
         // 先按译文的逻辑行定位胜利条件，再累计实际折行数，避免涂鸦偏移。
         protected void appendCharaText(Component content, int width, int victoryRow) {
             int row = 0;
-            peaceLine = -1;
+            peaceStart = peaceEnd = -1;
             for (String line : content.getString().split("\n")) {
                 if (line.isBlank()) {
                     lines.add(FormattedCharSequence.EMPTY);
                     continue;
                 }
-                if (row++ == victoryRow) peaceLine = lines.size();
+                int start = lines.size();
                 lines.addAll(font.split(CharaFont.style(Component.literal(line)), width));
+                if (row++ == victoryRow && lines.size() > start) {
+                    peaceStart = start;
+                    peaceEnd = lines.size() - 1;
+                }
             }
         }
 
@@ -1360,7 +1367,7 @@ public class RoleIntroduceScreen extends Screen {
                 // 目标
                 lines.add(FormattedCharSequence.EMPTY);
                 if (selectedRole instanceof SRERole role) {
-                    if (role == ModRoles.CHARA) appendCharaText(role.getSimpleDescription(), textW, 2);
+                    if (role == ModRoles.CHARA) appendCharaText(role.getSimpleDescription(), textW, 1);
                     else lines.addAll(font.split(role.getGoal(), textW));
                     if (!role.canBeRandomed()) {
                         lines.addAll(font.split(Component.translatable("screen.roleintroduce.role.cant_be_randomed")
