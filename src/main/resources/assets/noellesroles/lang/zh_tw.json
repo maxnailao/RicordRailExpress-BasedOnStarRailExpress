@@ -1,4 +1,8 @@
 {
+  "announcement.star.role.stinky_penguin": "臭企鵝",
+  "announcement.star.goals.stinky_penguin": "完成任務，和其他乘客一起活到最後。",
+  "skill.noellesroles.stinky_penguin.call": "企鵝叫",
+  "skill.noellesroles.stinky_penguin.kick": "企鵝飛踢",
   "announcement.star.role.assassin": "刺客",
   "announcement.star.goals.assassin": "用靜步掩蓋腳步聲，配合殺手同伴消滅乘客。",
   "skill.noellesroles.assassin.silent_step": "靜步",

@@ -38,7 +38,7 @@
     {
       "type": "bitmap",
       "file": "starrailexpress:title/jiale.png",
-      "ascent": 9,
+      "ascent": 8,
       "height": 10,
       "chars": ["\uE795"]
     }

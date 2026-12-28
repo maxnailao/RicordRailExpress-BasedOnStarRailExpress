@@ -1,4 +1,8 @@
 {
+  "announcement.star.role.stinky_penguin": "Stinky Penguin",
+  "announcement.star.goals.stinky_penguin": "Finish your tasks and survive with the passengers.",
+  "skill.noellesroles.stinky_penguin.call": "Penguin Call",
+  "skill.noellesroles.stinky_penguin.kick": "Flying Kick",
   "announcement.star.role.assassin": "Assassin",
   "announcement.star.goals.assassin": "Silence your footsteps and work with the other killers to eliminate the passengers.",
   "skill.noellesroles.assassin.silent_step": "Silent Step",

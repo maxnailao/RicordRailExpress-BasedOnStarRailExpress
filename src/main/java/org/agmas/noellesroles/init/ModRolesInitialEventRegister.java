@@ -1,6 +1,7 @@
 package org.agmas.noellesroles.init;
 
 import io.wifi.starrailexpress.SRE;
+import org.agmas.noellesroles.game.roles.innocence.penguin.PenguinRole;
 import io.wifi.starrailexpress.api.RolePassive;
 import io.wifi.starrailexpress.api.RoleSkill;
 import io.wifi.starrailexpress.api.TMMRoles;
@@ -579,6 +580,7 @@ public class ModRolesInitialEventRegister {
     }
 
     static {//技能注册
+        PenguinRole.registerSkills(ModRoles.STINKY_PENGUIN);
         //调用熊孩子技能注册
         org.agmas.noellesroles.game.roles.innocence.child.ChildSkillRegistry.register();
         //调用顽童技能注册（收回自己戴上的玩具手铐）
