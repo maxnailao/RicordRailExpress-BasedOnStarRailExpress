@@ -134,17 +134,11 @@ final class CharaCombatOverlay {
             case ERASE -> erase(graphics, elapsed);
             case FALL -> {
                 float fade = Math.max(0, 1 - elapsed / 750F);
-                graphics.flush();
-                RenderSystem.setShader(GameRenderer::getPositionColorShader);
-                var wash = Tesselator.getInstance().begin(VertexFormat.Mode.TRIANGLE_FAN, DefaultVertexFormat.POSITION_COLOR);
-                var m = graphics.pose().last().pose();
-                wash.addVertex(m, centerX, centerY, 0).setColor((int) (87 * fade) << 24 | 0xFF1028);
-                for (int i = 0; i <= 48; i++) {
-                    double a = -i * Math.PI / 24;
-                    wash.addVertex(m, centerX * (1 + (float) Math.cos(a)), centerY * (1 + (float) Math.sin(a)), 0)
-                            .setColor(0x00FF1028);
-                }
-                BufferUploader.drawWithShader(wash.buildOrThrow());
+                int w = graphics.guiWidth(), h = graphics.guiHeight();
+                int edge = (int) (78 * fade * fade) << 24 | 0xA80618;
+                int mid = (int) (32 * fade * fade) << 24 | 0xFF1028;
+                graphics.fillGradient(0, 0, w, centerY, edge, mid);
+                graphics.fillGradient(0, centerY, w, h, mid, edge);
                 if (elapsed < 320) {
                     (elapsed < 150 ? HEART : HEART_BREAK).draw(graphics, 0, centerX + elapsed / 25 % 3 - 1, centerY, 1.6F);
                 } else {
