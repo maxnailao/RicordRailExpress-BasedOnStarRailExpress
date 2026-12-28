@@ -2,12 +2,15 @@ package org.agmas.noellesroles.game.roles.neutral.chara.client;
 
 import org.agmas.noellesroles.game.roles.neutral.chara.CharaMeta;
 import io.wifi.starrailexpress.client.SREClient;
+import io.wifi.starrailexpress.client.hud.TrainBottomHudLayout;
 import io.wifi.starrailexpress.api.data.RoleData;
 import net.minecraft.Util;
 import net.minecraft.client.resources.sounds.SimpleSoundInstance;
 import org.agmas.noellesroles.game.roles.neutral.chara.CharaSounds;
 import org.agmas.noellesroles.role.ModRoles;
 import io.wifi.starrailexpress.cca.SREGameWorldComponent;
+import io.wifi.starrailexpress.cca.SREPlayerShopComponent;
+import org.agmas.noellesroles.client.NoellesrolesClient;
 import io.wifi.starrailexpress.game.GameUtils;
 import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents;
 import net.fabricmc.fabric.api.client.networking.v1.ClientPlayConnectionEvents;
@@ -250,7 +253,7 @@ public final class CharaHud {
                 target = star.getId();
                 if (held++ % 2 == 0) ClientPlayNetworking.send(new CharaPackets.Hold(target));
             } else release();
-            if (!client.isPaused()) for (String key : new String[]{"load", "block", "guard", "slashCooldown", "act", "mercy", "stagger", "bond", "healCd", "starWarm"}) {
+            if (!client.isPaused()) for (String key : new String[]{"load", "block", "guard", "slashCooldown", "act", "mercy", "stagger", "bond", "healCd", "starWarm", "confirmTicks", "loadLock"}) {
                 if (state.getInt(key) > 0) state.putInt(key, state.getInt(key) - 1);
             }
         });
@@ -371,7 +374,10 @@ public final class CharaHud {
             lastItem = selected;
         }
         lastGroup = group;
-        float scale = Math.min(1F, (graphics.guiWidth() - 8) / 244F);
+        // 列车状态条的图标下沿距底部 67 像素，留出引导条的位置。
+        float scale = Math.min(TrainBottomHudLayout.visibleBarCount() > 0 ? .85F : 1F,
+                (graphics.guiWidth() - 8) / 244F);
+        guidance(graphics, client, state.getInt("lv"), now, scale);
         graphics.pose().pushPose();
         graphics.pose().translate(Math.round((graphics.guiWidth() - 244 * scale) / 2), graphics.guiHeight() - 60 * scale, 0);
         graphics.pose().scale(scale, scale, 1);
@@ -432,6 +438,110 @@ public final class CharaHud {
         }
         graphics.pose().popPose();
         return true;
+    }
+
+    static final int CARD_TOP = 91;
+    private static final int GOLD = 0xFFFFDA69, CRIMSON = 0xFFED2539;
+
+    private static String label(String key, Object... args) {
+        return text(key, args).getString();
+    }
+
+    private static String timer(String field) {
+        int ticks = state.getInt(field);
+        return ticks > 0 ? label("card.seconds", seconds(ticks)) : label("card.ready");
+    }
+
+    private static String saveRequirement() {
+        int hope = state.getInt("hope");
+        if (hope < 70) return label("guide.build");
+        if (state.getInt("deeds") < 1) return label("guide.deed");
+        if (hope < 100) return label("guide.hope", 100 - hope);
+        return label("guide.time", seconds(Math.max(0, 1500 - state.getInt("activeTicks"))));
+    }
+
+    private static void frame(GuiGraphics g, int x, int y, int w, int h, int color) {
+        g.fill(x + 1, y + 1, x + w - 1, y + h - 1, 0xD8000000);
+        g.renderOutline(x, y, w, h, color);
+    }
+
+    private static void card(GuiGraphics g, int x, int y, int w, int color, String title, String detail) {
+        frame(g, x, y, w, 25, color);
+        CharaFont.fit(g, title, x + 4, y + 3, w - 8, color, false);
+        CharaFont.fit(g, detail, x + 4, y + 14, w - 8, -1, false);
+    }
+
+    private static void guidance(GuiGraphics g, Minecraft client, int level, long now, float scale) {
+        int w = g.guiWidth(), h = g.guiHeight();
+        String shift = client.options.keyShift.getTranslatedKeyMessage().getString();
+        String inventory = client.options.keyInventory.getTranslatedKeyMessage().getString();
+        String use = client.options.keyUse.getTranslatedKeyMessage().getString();
+        String modeKey = state.getString("mode");
+        if (!modeKey.equals("PROTECT") && !modeKey.equals("CALM")) modeKey = "CHECK";
+        String mode = label("mode_name." + modeKey);
+        int stage = state.getInt("stage"), bells = state.getInt("bellsLeft");
+        var heldItem = client.player.getMainHandItem();
+        int color = isHuman() ? GOLD : CRIMSON;
+        String hint;
+        if (level > 1 && level < 19 && state.getBoolean("nearCorpse")) {
+            hint = label("guide.absorb", shift, use);
+            color = GOLD;
+        } else if (isHuman() && state.getInt("confirmTicks") > 0) {
+            hint = label("guide.confirm", seconds(state.getInt("confirmTicks")), use);
+            color = 0xFFED2539 + (int) (32 + 32 * Math.sin(now * .012)) * 0x101;
+        } else if (heldItem.is(CharaItems.KNIFE)) {
+            hint = isHuman() ? label("guide.draw", use)
+                    : label("guide.knife", use, shift, use, timer("block"));
+        } else if (isHuman() && heldItem.is(CharaItems.ACT)) {
+            hint = stage < 2 ? label("guide.check", mode, use)
+                    : label("guide.act", mode, use, shift, use, inventory);
+        } else if (isHuman() && heldItem.is(CharaItems.MERCY)) {
+            if (state.getInt("bond") > 0) hint = label("guide.bond", seconds(state.getInt("bond")));
+            else if (state.getInt("mercy") > 0) hint = label("guide.wait", timer("mercy"));
+            else hint = stage == 3 ? label("guide.save", use) : label("guide.spare", use, saveRequirement());
+        } else if (level >= 7 && heldItem.is(CharaItems.CUT)) {
+            hint = label("guide.cut", use, shift, bells);
+        } else {
+            hint = label(isHuman() ? "guide.notes" : "guide.shop", inventory);
+        }
+        int stripY = h - Math.round(60 * scale) - 16;
+        int clearance = isDrawingTargetBar() ? 54 : client.crosshairPickEntity instanceof Player
+                ? 6 + Math.round(42 * SREClient.playerHUDScale) : 16;
+        if (stripY >= h / 2 + clearance) {
+            int width = Math.min(244, w - 8), left = (w - width) / 2;
+            frame(g, left, stripY, width, 14, color);
+            CharaFont.fit(g, hint, left + 4, stripY + 3, width - 8, color, false);
+        }
+
+        int width = Math.min(154, (w - 244) / 2 - 12);
+        int x = w - width - 6, y = h - CARD_TOP;
+        if (width < 94 || y < h / 2 + 4) return;
+        String ability = NoellesrolesClient.abilityBind.getTranslatedKeyMessage().getString();
+        boolean placed = state.getBoolean("star");
+        boolean spent = isHuman() && !placed && state.getBoolean("peaceSaved");
+        String star;
+        if (spent) star = label("card.spent");
+        else if (state.getInt("load") > 0) star = label("card.cooldown", timer("load"));
+        else if (!placed) star = label(isHuman() ? "card.safety" : "card.empty");
+        else if (state.getInt("bond") > 0 || state.getInt("loadLock") > 0) star = label("card.locked");
+        else if (state.getInt("starWarm") > 0) star = label("card.warm");
+        else star = starLabel() + " " + (isHuman() ? label("card.refuse") : label("card.return", shift, ability));
+        card(g, x, y, width, spent ? 0xFF999999 : GOLD, label("card.star", ability), star);
+        if (isHuman()) {
+            String act = stage < 2 ? label("card.unlock") : label("guide.notes", inventory);
+            card(g, x, y + 28, width, -1, label("card.act", mode), timer("act") + " · " + act);
+            boolean ready = stage == 3 && state.getInt("mercy") == 0 && state.getInt("bond") == 0;
+            String status = state.getInt("bond") > 0 ? timer("bond") : timer("mercy");
+            card(g, x, y + 56, width, ready ? GOLD : -1, label(stage == 3 ? "card.save" : "card.spare", status),
+                    label("card.hope", state.getInt("hope")));
+        } else {
+            String cut = level >= 7 ? label("card.cut", timer("slashCooldown"), bells) : label("card.cut_unlock");
+            card(g, x, y + 28, width, CRIMSON, label("card.block", timer("block")), cut);
+            int coins = SREPlayerShopComponent.KEY.get(client.player).balance;
+            String food = state.getInt("healsLeft") > 0 && state.getInt("healCd") > 0
+                    ? label("card.cooldown", timer("healCd")) : label("card.food", state.getInt("healsLeft"));
+            card(g, x, y + 56, width, -1, label("card.shop", inventory, coins), food);
+        }
     }
 
     private static void slot(GuiGraphics graphics, int index, int middle, int preview) {

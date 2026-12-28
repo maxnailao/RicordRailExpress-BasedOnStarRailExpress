@@ -339,7 +339,8 @@ public final class CharaItems {
                 data.fall(player);
             } else if (held == 30) {
                 data.confirmUntil = now + 120;
-                player.stopUsingItem();
+                // 保持使用状态直到松手，避免客户端持续按键自动发起第二次蓄力。
+                data.publish();
                 CharaRole.sound(player, CharaSounds.ENCOUNTER);
                 CharaPackets.say(player, "draw");
             }

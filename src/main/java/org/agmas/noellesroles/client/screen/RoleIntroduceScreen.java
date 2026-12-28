@@ -44,6 +44,8 @@ import org.agmas.noellesroles.Noellesroles;
 import org.agmas.noellesroles.component.DeathPenaltyComponent;
 import org.agmas.noellesroles.component.ModComponents;
 import org.agmas.noellesroles.init.RoleInitialItems;
+import org.agmas.noellesroles.game.roles.neutral.chara.CharaItems;
+import org.agmas.noellesroles.init.ModItems;
 import org.agmas.noellesroles.role.ModRoles;
 import org.agmas.noellesroles.game.roles.neutral.chara.client.CharaIntroDialogue;
 import org.agmas.noellesroles.game.roles.neutral.chara.client.CharaFont;
@@ -562,6 +564,20 @@ public class RoleIntroduceScreen extends Screen {
             scrollOffset = 0;
         }
 
+        // 先按译文的逻辑行定位胜利条件，再累计实际折行数，避免涂鸦偏移。
+        protected void appendCharaText(Component content, int width, int victoryRow) {
+            int row = 0;
+            peaceLine = -1;
+            for (String line : content.getString().split("\n")) {
+                if (line.isBlank()) {
+                    lines.add(FormattedCharSequence.EMPTY);
+                    continue;
+                }
+                if (row++ == victoryRow) peaceLine = lines.size();
+                lines.addAll(font.split(CharaFont.style(Component.literal(line)), width));
+            }
+        }
+
         protected abstract void prepareLines();
     }
 
@@ -692,6 +708,29 @@ public class RoleIntroduceScreen extends Screen {
         return !RoleSkill.getDefinitions(role).isEmpty() || !RolePassive.getDefinitions(role).isEmpty();
     }
 
+    private class CharaRouteTab extends AbstractTextTab {
+        private final boolean peace;
+        private final int width;
+        private final String route;
+
+        CharaRouteTab(boolean peace, int width) {
+            this.peace = peace;
+            this.width = width;
+            this.route = peace ? "peace" : "genocide";
+        }
+
+        @Override public boolean isVisible() { return selectedRole == ModRoles.CHARA; }
+        @Override public int getColor() { return peace ? 0xFFFFDA69 : 0xFFED2539; }
+        @Override public Component getTitle() {
+            return Component.translatable("screen.roleintroduce.detail.chara." + route);
+        }
+
+        @Override protected void prepareLines() {
+            lines.clear();
+            appendCharaText(Component.translatable("info.screen.roleid.chara." + route), width, peace ? 1 : -1);
+        }
+    }
+
     private class RelatedObjectTab implements DetailTab {
         private int scrollOffset = 0;
         private int maxScroll = 0;
@@ -744,6 +783,10 @@ public class RoleIntroduceScreen extends Screen {
             otherRoles.clear();
             relatedModifiers.clear();
             relatedItems.clear();
+            if (selectedRole == ModRoles.CHARA) {
+                relatedItems.add(CharaItems.CUT);
+                relatedItems.add(ModItems.CHOCOLATE);
+            }
             if (selectedRole instanceof SREAbstractInfoClass abic) {
                 if (abic instanceof SRERole role) {
                     occupationRoles.addAll(role.getoccupationRoles());
@@ -1134,15 +1177,12 @@ public class RoleIntroduceScreen extends Screen {
             }
         }
 
+        boolean showItemDetails = selectedRole == ModRoles.CHARA && item instanceof Item;
         prevRoleTab.add(activeTabIndex);
         prevRole.add(selectedRole);
-        if (index >= 0) {
-            selectedRole = filteredItems.get(index);
-            onSelectionChanged();
-        } else {
-            selectedRole = item;
-            onSelectionChanged();
-        }
+        selectedRole = index >= 0 ? filteredItems.get(index) : item;
+        // 物品页的第二栏展示 .desc，首栏只展示默认物品栈的提示。
+        onSelectionChanged(showItemDetails ? 1 : 0);
         return true;
     }
 
@@ -1320,8 +1360,8 @@ public class RoleIntroduceScreen extends Screen {
                 // 目标
                 lines.add(FormattedCharSequence.EMPTY);
                 if (selectedRole instanceof SRERole role) {
-                    if (role == ModRoles.CHARA) peaceLine = lines.size();
-                    lines.addAll(font.split(role == ModRoles.CHARA ? CharaFont.style(role.getGoal()) : role.getGoal(), textW));
+                    if (role == ModRoles.CHARA) appendCharaText(role.getSimpleDescription(), textW, 2);
+                    else lines.addAll(font.split(role.getGoal(), textW));
                     if (!role.canBeRandomed()) {
                         lines.addAll(font.split(Component.translatable("screen.roleintroduce.role.cant_be_randomed")
                                 .withStyle(ChatFormatting.RED), textW));
@@ -1333,7 +1373,7 @@ public class RoleIntroduceScreen extends Screen {
                 }
 
                 // 分割线 + 标签
-                if (selectedRole instanceof SREAbstractInfoClass flagInfoable) {
+                if (selectedRole != ModRoles.CHARA && selectedRole instanceof SREAbstractInfoClass flagInfoable) {
                     lines.add(FormattedCharSequence.EMPTY);
                     lines.addAll(font.split(Component.translatable("screen.roleintroduce.detail.simple_description")
                             .withStyle(ChatFormatting.GREEN, ChatFormatting.BOLD), textW));
@@ -1379,31 +1419,32 @@ public class RoleIntroduceScreen extends Screen {
             }
         });
 
-        // 详细介绍
-        tabs.add(new AbstractTextTab() {
-            @Override
-            public Component getTitle() {
-                return Component.translatable("screen.roleintroduce.detail.description");
-            }
-
-            @Override
-            public boolean isVisible() {
-                return true;
-            }
-
-            @Override
-            protected void prepareLines() {
-                lines.clear();
-                if (selectedRole != null) {
-                    var description = RoleUtils.getRoleOrModifierOrItemDescription(selectedRole).copy().withStyle(ChatFormatting.WHITE);
-                    if (selectedRole == ModRoles.CHARA) {
-                        description = CharaFont.style(description);
-                        peaceLine = font.split(CharaFont.text(description.getString().split("\n", 2)[0]), textW).size();
-                    }
-                    lines.addAll(font.split(description, textW));
+        if (selectedRole == ModRoles.CHARA) {
+            tabs.add(new CharaRouteTab(true, textW));
+            tabs.add(new CharaRouteTab(false, textW));
+        } else {
+            // 详细介绍
+            tabs.add(new AbstractTextTab() {
+                @Override
+                public Component getTitle() {
+                    return Component.translatable("screen.roleintroduce.detail.description");
                 }
-            }
-        });
+
+                @Override
+                public boolean isVisible() {
+                    return true;
+                }
+
+                @Override
+                protected void prepareLines() {
+                    lines.clear();
+                    if (selectedRole != null) {
+                        var description = RoleUtils.getRoleOrModifierOrItemDescription(selectedRole).copy().withStyle(ChatFormatting.WHITE);
+                        lines.addAll(font.split(description, textW));
+                    }
+                }
+            });
+        }
 
         tabs.add(new SkillIntroTab());
 

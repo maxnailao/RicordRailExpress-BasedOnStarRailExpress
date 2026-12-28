@@ -609,11 +609,20 @@ public final class CharaMeta {
         }
     }
 
+    static int bellCutsUsed(ServerLevel level) {
+        var round = ROUNDS.get(level);
+        return round == null ? 0 : round.bells;
+    }
+
     public static boolean interceptBell(ServerLevel level) {
         var round = ROUNDS.get(level);
         if (round == null || !round.armed) return false;
         round.armed = false;
         round.bells++;
+        if (round.owner != null && !round.owner.hasDisconnected()) {
+            var ownerData = data(round.owner);
+            if (ownerData != null) ownerData.publish();
+        }
         CharaReplay.bellCut();
         each(level, round::sendAtmosphere);
         var tag = new CompoundTag();

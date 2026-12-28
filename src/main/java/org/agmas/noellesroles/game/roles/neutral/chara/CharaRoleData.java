@@ -48,6 +48,7 @@ public final class CharaRoleData extends SimpleRoleData {
     public static final int BOND_TICKS = 90;
     private static final int STRUGGLE_TICKS = 28;
     private int activeTicks;
+    private boolean nearCorpse;
     private final Set<UUID> seenBodies = new HashSet<>();
     boolean judgeLoss, pacified, crit, pendingCritBreak;
     long chargeStartTick = -1, lastSlash = -10, confirmUntil, staggerUntil, mercyAt, bondEnd;
@@ -415,7 +416,10 @@ public final class CharaRoleData extends SimpleRoleData {
         tickBond(p, now);
         if (SREGameWorldComponent.KEY.get(p.level()).getGameStatus() != SREGameWorldComponent.GameStatus.ACTIVE) return;
         activeTicks++;
-        if (level == 1 && hopeStage < 3 && canSave()) setHope(p, 3);
+        if (level == 1 && hopeStage < 3) {
+            if (canSave()) setHope(p, 3);
+            else if (activeTicks <= 1500 && activeTicks % 20 == 0) publish();
+        }
         CharaMeta.track(p);
         var inventory = p.getInventory();
         if (level > 1 && inventory.selected == 8) {
@@ -426,6 +430,7 @@ public final class CharaRoleData extends SimpleRoleData {
         if (confirmUntil > 0 && now > confirmUntil && level == 1) {
             confirmUntil = 0;
             CharaPackets.say(p, "draw_abort");
+            publish();
         }
         if (guardUntil != 0 && (now >= guardUntil || !p.getMainHandItem().is(CharaItems.KNIFE))) {
             guardUntil = 0;
@@ -443,19 +448,30 @@ public final class CharaRoleData extends SimpleRoleData {
         }
         if (CharaRole.blocked(p)) {
             body = null;
+            if (nearCorpse) {
+                nearCorpse = false;
+                publish();
+            }
             return;
         }
         if (star != null && (star.isRemoved() || star.level() != p.level())) clearStar();
-        if (p.tickCount % 5 == 0 && CharaRole.active(p)) {
-            CharaArchiveSavedData.get(p.serverLevel()).encounter(p, this);
-            if (level > 1) {
+        if (p.tickCount % 5 == 0) {
+            boolean active = CharaRole.active(p);
+            if (active) CharaArchiveSavedData.get(p.serverLevel()).encounter(p, this);
+            boolean found = false;
+            if (active && level > 1 && level < 19) {
                 for (var nearby : p.level().getEntitiesOfClass(PlayerBodyEntity.class, p.getBoundingBox().inflate(3))) {
                     var id = nearby.getPlayerUuid();
                     if (id == null || !CharaRole.canAbsorb(p, nearby) || !p.hasLineOfSight(nearby)) continue;
+                    found = true;
                     if (seenBodies.add(id)) CharaPackets.say(p, "corpse");
                     if (body == null && p.isShiftKeyDown()) absorb(nearby);
                     break;
                 }
+            }
+            if (nearCorpse != found) {
+                nearCorpse = found;
+                publish();
             }
         }
         if (level >= 13) {
@@ -481,6 +497,7 @@ public final class CharaRoleData extends SimpleRoleData {
                         .withStyle(ChatFormatting.RED).withStyle(style -> style.withFont(org.agmas.noellesroles.Noellesroles.id("ut_pixel"))), true);
                 if (channel >= 36) {
                     if (body.addTag("noellesroles.chara_drained")) {
+                        nearCorpse = false;
                         var victimId = body.getPlayerUuid();
                         SREPlayerShopComponent.KEY.get(p).addToBalance(CharaRole.ABSORB_COINS, MoneyFlow.IncomeType.SKILL);
                         int amount = Math.min(5, threshold - 1 - souls);
@@ -541,6 +558,11 @@ public final class CharaRoleData extends SimpleRoleData {
             tag.putInt("starWarm", Math.max(0, 20 - star.tickCount));
         }
         long now = p.level().getGameTime();
+        tag.putInt("confirmTicks", (int) Math.max(0, confirmUntil - now));
+        tag.putInt("activeTicks", activeTicks);
+        tag.putInt("bellsLeft", Math.max(0, 2 - CharaMeta.bellCutsUsed(p.serverLevel())));
+        tag.putBoolean("nearCorpse", nearCorpse);
+        tag.putInt("loadLock", (int) Math.max(0, loadLockUntil - now));
         tag.putInt("bond", (int) (bond == null ? 0 : Math.max(0, bondEnd - now)));
         tag.putInt("act", (int) Math.max(0, actAt - now));
         tag.putInt("mercy", (int) Math.max(0, mercyAt - now));

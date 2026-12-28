@@ -97,6 +97,7 @@ public final class UnifiedSkillHud {
         if (client.player == null || client.screen != null || client.options.hideGui || SREClient.gameComponent == null) {
             return null;
         }
+        if (role == ModRoles.CHARA) return null;
         // 布袋鬼有自绘的鬼术 HUD，跳过
         if (role != null && role.identifier().equals(org.agmas.noellesroles.role.ModRoles.MA_CHEN_XU_ID)) {
             return null;

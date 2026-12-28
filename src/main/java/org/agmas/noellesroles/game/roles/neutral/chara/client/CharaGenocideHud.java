@@ -316,6 +316,13 @@ final class CharaGenocideHud {
             int x = (int) Mth.clamp(w * (.5 + yaw / 100), 18, w - 18);
             int y = (int) Mth.clamp(h * (.53 + pitch / 100), Math.max(bottom() + 8, h * .36), h * .72);
             if (Math.abs(x - w / 2) < 22 && Math.abs(y - h / 2) < 24) y = h / 2 + 24;
+            // 为 Chara 底部操作提示和右侧技能卡预留距离文字的高度。
+            if (viewer == 2 && CharaHud.visible()) {
+                int ceiling = h - CharaHud.CARD_TOP - mc.font.lineHeight - 8;
+                if (ceiling < bottom() + 8) continue;
+                y = Math.min(y, ceiling);
+                if (Math.abs(x - w / 2) < 22 && Math.abs(y - h / 2) < 24) x = w / 2 + (x < w / 2 ? -32 : 32);
+            }
             (e.blueIcon() ? CharaSprite.HEART_BLUE : CharaSprite.HEART).draw(g, 0, x, y, .55F);
             g.drawCenteredString(mc.font, label("distant", Math.round(offset.length())), x, y + 6, e.blueIcon() ? BLUE : RED);
         }
