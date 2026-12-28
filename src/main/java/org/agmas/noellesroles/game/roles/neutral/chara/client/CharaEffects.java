@@ -8,13 +8,38 @@ import org.agmas.noellesroles.game.roles.neutral.chara.CharaPackets.Scene;
 
 public final class CharaEffects {
     public static int topOccupiedBottom() { return active ? CharaGenocideHud.bottom() : 0; }
+    private static long worldFrame;
+    static void beginFrame() {
+        worldFrame++;
+        CharaGenocideHud.frame(active);
+    }
+
+    public static boolean isGenocideActive() { return active; }
+    public static long renderedWorldFrame() { return worldFrame; }
+    public static boolean wantsPostShader() { return CharaGenocideHud.shaderStrength() > .001F; }
+    public static float shaderTime() { return (Util.getMillis() % 3600000L) / 1000F; }
+    public static float fadeStep() { return CharaGenocideHud.fadeStep; }
+
+    public static void configure(net.minecraft.client.renderer.PostPass pass, float visibility) {
+        var effect = pass.getEffect();
+        effect.safeGetUniform("Strength").set(CharaGenocideHud.shaderStrength() * visibility);
+        effect.safeGetUniform("Tier").set(CharaGenocideHud.shaderTier());
+        effect.safeGetUniform("Proximity").set(CharaGenocideHud.shaderProximity());
+        effect.safeGetUniform("InvertPulse").set(CharaGenocideHud.shaderInvert() * visibility);
+        effect.safeGetUniform("Motion").set(CharaGenocideHud.shaderMotion());
+        effect.safeGetUniform("Elapsed").set(shaderTime());
+    }
+
     private static int cut;
     private static boolean active, blue;
 
     static void tick() {
         CharaCombatOverlay.tick();
         CharaWorldEffectsRenderer.tick();
-        if (active) CharaGenocideHud.tick();
+        if (active) {
+            CharaGenocideHud.tick();
+            CharaWorldCorruptionRenderer.tick();
+        }
         if (cut > 0) cut--;
     }
 
@@ -27,7 +52,8 @@ public final class CharaEffects {
 
     static void play(Scene scene) {
         if (scene == Scene.END_JUDGE || scene == Scene.CLEAR) {
-            CharaGenocideHud.clear();
+            CharaGenocideHud.clear(scene == Scene.CLEAR);
+            CharaWorldCorruptionRenderer.clear();
             CharaHud.vision.clear();
             io.wifi.starrailexpress.util.ClientHighlightCache.clearOnClient(Minecraft.getInstance().player);
             active = blue = false;
@@ -49,7 +75,7 @@ public final class CharaEffects {
         if (active) {
             int w = g.guiWidth(), h = g.guiHeight();
             int depth = Math.max(12, Math.min(w, h) / 10);
-            int alpha = CharaGenocideHud.alpha();
+            int alpha = Math.round(CharaGenocideHud.alpha() * .35F);
             int edge = alpha << 24 | 0x690715;
             int clear = 0x00690715;
             g.fillGradient(0, 0, w, depth, edge, clear);

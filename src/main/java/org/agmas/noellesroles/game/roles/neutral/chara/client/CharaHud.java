@@ -131,6 +131,8 @@ public final class CharaHud {
         io.wifi.starrailexpress.client.gui.screen.ingame.LimitedInventoryScreen.NotAllowItemTakePredicates.add(CharaItems::bound);
         CharaWorldSlashRenderer.register();
         CharaWorldEffectsRenderer.register();
+        net.fabricmc.fabric.api.client.rendering.v1.WorldRenderEvents.START.register(context -> CharaEffects.beginFrame());
+        net.fabricmc.fabric.api.client.rendering.v1.WorldRenderEvents.AFTER_TRANSLUCENT.register(CharaWorldCorruptionRenderer::render);
         ClientPlayNetworking.registerGlobalReceiver(CharaPackets.WorldFx.ID, (packet, context) -> CharaWorldEffectsRenderer.add(packet));
         ItemTooltipCallback.EVENT.register(CharaHud::tooltip);
         ItemProperties.register(CharaItems.MERCY, Noellesroles.id("save_ready"),

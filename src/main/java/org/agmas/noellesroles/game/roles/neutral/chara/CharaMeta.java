@@ -942,6 +942,7 @@ public final class CharaMeta {
         }
         var clock = SREGameTimeComponent.KEY.get(level);
         clock.setTime(clock.getTime() + 200);
+        duration = Math.max(duration, clock.getTime());
         broadcast(level, "fell", victim);
     }
 
@@ -952,6 +953,7 @@ public final class CharaMeta {
         tag.putBoolean("running", running);
         tag.putUUID("owner", owner.getUUID());
         tag.putInt("time", SREGameTimeComponent.KEY.get(level).getTime());
+        tag.putInt("duration", Math.max(1, Math.max(duration, SREGameTimeComponent.KEY.get(level).getTime())));
         tag.putInt("initial", initialJudges);
         tag.putInt("initialSurvivors", initialSurvivors);
         tag.putInt("judges", judges.size());

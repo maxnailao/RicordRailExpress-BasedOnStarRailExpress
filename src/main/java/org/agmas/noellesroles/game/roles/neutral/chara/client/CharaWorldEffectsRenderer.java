@@ -27,6 +27,10 @@ final class CharaWorldEffectsRenderer {
         var level = net.minecraft.client.Minecraft.getInstance().level;
         if (level == null) return;
         var pos = packet.pos();
+        var player = net.minecraft.client.Minecraft.getInstance().player;
+        if (packet.effect() == FxType.KNIFE_CRIT && CharaEffects.isGenocideActive()
+                && player != null && player.position().distanceToSqr(pos) <= 324)
+            CharaGenocideHud.triggerInvert(.55F);
         switch (packet.effect()) {
             case PULSE -> CharaGenocideHud.sound(CharaSounds.JUDGE_EYEFLASH, .45F, 1.1F);
             case JUDGE_AWAKEN -> level.playLocalSound(pos.x, pos.y, pos.z, CharaSounds.JUDGE_EYEFLASH,

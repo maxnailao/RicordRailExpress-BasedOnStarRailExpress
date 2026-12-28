@@ -38,6 +38,7 @@ public class TimeRenderer {
 
     public static void renderHud(Font renderer, @NotNull LocalPlayer player, @NotNull FakeGuiGraphics context,
             float delta) {
+        if (org.agmas.noellesroles.game.roles.neutral.chara.client.CharaEffects.isGenocideActive()) return;
         // 每20tick更新一次角色权限缓存
         SREGameWorldComponent gameWorldComponent = SREClient.gameComponent;
         if (gameWorldComponent == null)

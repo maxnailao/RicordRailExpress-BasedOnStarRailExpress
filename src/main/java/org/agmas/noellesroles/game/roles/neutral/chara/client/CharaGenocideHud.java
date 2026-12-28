@@ -18,7 +18,7 @@ import org.agmas.noellesroles.game.roles.neutral.chara.CharaSounds;
 final class CharaGenocideHud {
     private static final int RED = 0xFFFF3047, BLUE = 0xFF55E0FF;
     private static UUID owner;
-    private static int viewer, initial, initialSurvivors, judges, survivors, time, ticks;
+    private static int viewer, initial, initialSurvivors, judges, survivors, timeTicks, ticks;
     private static long opened, fell, locked;
     private static float proximity, heartbeat, fill;
 
@@ -31,7 +31,57 @@ final class CharaGenocideHud {
         if (player != null) player.playSound(event, volume, pitch);
     }
 
-    static void clear() {
+    private static int totalTicks, lastBeat = 11;
+    private static long lastFrame, pulseAt;
+    private static boolean secondPulse, echo;
+    private static float strength, severity, near, motion, invertPulse, yaw, pitch;
+    static float fadeStep;
+
+    static UUID owner() { return owner; }
+    static float shaderStrength() { return strength; }
+    static float shaderTier() { return severity; }
+    static float shaderProximity() { return near; }
+    static float shaderMotion() { return motion; }
+    static float shaderInvert() {
+        return CharaClientConfig.full() ? invertPulse * (float) Math.pow(.5, (Util.getMillis() - pulseAt) / 130.0) : 0;
+    }
+
+    static void triggerInvert(float value) {
+        if (!CharaClientConfig.full()) return;
+        invertPulse = Mth.clamp(Math.max(shaderInvert(), value), 0, 1);
+        pulseAt = Util.getMillis();
+    }
+
+    static void frame(boolean active) {
+        if (!active && strength <= .001F) return;
+        var mc = Minecraft.getInstance();
+        long now = Util.getMillis();
+        long dt = lastFrame == 0 ? 16 : Mth.clamp(now - lastFrame, 1L, 100L);
+        var camera = mc.gameRenderer.getMainCamera();
+        float turn = lastFrame == 0 ? 0 : (Math.abs(Mth.wrapDegrees(camera.getYRot() - yaw))
+                + Math.abs(camera.getXRot() - pitch)) * 4 / dt;
+        yaw = camera.getYRot();
+        pitch = camera.getXRot();
+        lastFrame = now;
+        fadeStep = 1 - (float) Math.exp(-dt / 125.0);
+        float target = active && CharaClientConfig.enabled() ? (CharaClientConfig.full() ? 1 : .55F) : 0;
+        strength += (target - strength) * fadeStep;
+        severity += ((tier() == 3 ? 1F : tier() == 2 ? .62F : .25F) - severity) * fadeStep;
+        near += (proximity - near) * fadeStep;
+        float speed = mc.player == null ? 0 : (float) mc.player.getDeltaMovement().horizontalDistance() * 3;
+        motion += (Math.min(1, turn + speed) - motion) * fadeStep;
+        if (secondPulse && now - opened >= 170) {
+            secondPulse = false;
+            if (now - opened < 400) triggerInvert(.75F);
+        }
+    }
+
+    static void clear(boolean immediate) {
+        if (immediate) strength = severity = motion = near = 0;
+        secondPulse = echo = false;
+        lastBeat = 11;
+        lastFrame = 0;
+        invertPulse = 0;
         owner = null;
         opened = fell = locked = 0;
         proximity = heartbeat = fill = 0;
@@ -50,18 +100,24 @@ final class CharaGenocideHud {
         initialSurvivors = tag.getInt("initialSurvivors");
         judges = tag.getInt("judges");
         survivors = tag.getInt("survivors");
-        time = tag.getInt("time");
+        setTime(Math.max(0, tag.getInt("time")));
+        totalTicks = tag.getInt("duration");
         switch (tag.getString("judgement")) {
             case "start" -> {
                 opened = Util.getMillis();
                 fill = balance();
-                sound(CharaSounds.JUDGE_ALARM, .85F, 1);
-                sound(SoundEvents.BELL_RESONATE, .45F, .65F);
+                triggerInvert(1);
+                secondPulse = true;
+                sound(CharaSounds.JUDGE_ALARM, .9F, 1);
+                sound(CharaSounds.HEAVY_DAMAGE, .65F, 1);
+                sound(SoundEvents.BELL_RESONATE, .5F, .62F);
                 var pos = new Vec3(tag.getDouble("x"), tag.getDouble("y"), tag.getDouble("z"));
                 CharaWorldEffectsRenderer.add(new CharaPackets.WorldFx(CharaPackets.FxType.RIFT, pos));
             }
             case "fell" -> {
                 fell = Util.getMillis();
+                triggerInvert(.88F);
+                echo = true;
                 sound(CharaSounds.HEART_SHATTER, .52F, .78F);
             }
         }
@@ -72,13 +128,32 @@ final class CharaGenocideHud {
         return Mth.clamp(1F - (float) (judges * 2 + survivors) / total, .08F, 1F);
     }
 
-    private static int tier() {
-        return judges <= 1 || time <= 600 ? 3 : judges < initial ? 2 : 1;
+    private static void setTime(int value) {
+        timeTicks = value;
+        int seconds = (value + 19) / 20;
+        if (seconds > 10) lastBeat = 11;
+        if (seconds > 0 && seconds < lastBeat && CharaEffects.isGenocideActive()) {
+            lastBeat = seconds;
+            triggerInvert(.42F);
+            sound(SoundEvents.WARDEN_HEARTBEAT, .65F, 1);
+            sound(CharaSounds.UI_HOVER, .22F, 1.2F);
+        }
+    }
+
+    static int tier() {
+        return judges <= 1 || timeTicks <= 600 ? 3 : judges < initial ? 2 : 1;
     }
 
     static void tick() {
         var mc = Minecraft.getInstance();
         if (mc.level == null || mc.player == null || owner == null) return;
+        if (mc.isPaused()) return;
+        if (!io.wifi.starrailexpress.cca.SREGameTimeComponent.KEY.get(mc.level).isTimeFrozen())
+            setTime(Math.max(0, timeTicks - 1));
+        if (echo && Util.getMillis() - fell >= 150) {
+            echo = false;
+            sound(CharaSounds.HEART_SHATTER, .24F, .6F);
+        }
         fill += (balance() - fill) * .22F;
         proximity = 0;
         if (!CharaClientConfig.enabled()) return;
@@ -108,14 +183,21 @@ final class CharaGenocideHud {
     }
 
     static int bottom() {
-        return recent(fell, 2600) ? 62 : recent(opened, 3800) ? 85 : 40;
+        return recent(fell, 2600) ? 56 : recent(opened, 3800) ? 81 : 33;
     }
 
-    static float shake() { return recent(fell, 220) ? .55F : 0; }
+    static float shake() {
+        if (recent(fell, 220)) return .75F * (1 - (Util.getMillis() - fell) / 220F);
+        return recent(opened, 500) ? 1.6F * (1 - (Util.getMillis() - opened) / 500F) : 0;
+    }
 
     private static void box(GuiGraphics g, int x, int y, int w, int h, int color) {
         g.fill(x, y, x + w, y + h, color);
         g.fill(x + 2, y + 2, x + w - 2, y + h - 2, 0xFF000000);
+    }
+
+    private static String twoDigits(int value) {
+        return value < 10 ? "0" + value : Integer.toString(value);
     }
 
     static void render(GuiGraphics g) {
@@ -123,35 +205,66 @@ final class CharaGenocideHud {
         int cx = g.guiWidth() / 2, cy = g.guiHeight() / 2;
         long now = Util.getMillis(), age = now - opened;
         boolean pressure = tier() == 3;
-        int x = cx - 118 + (pressure && CharaClientConfig.full() ? (int) (now / 90 % 3) - 1 : 0);
-        box(g, x, 20, 236, 19, pressure ? RED : -1);
-        CharaFont.fit(g, label("bar_left").getString(), x + 6, 24, 85, RED, false);
-        CharaFont.fit(g, label("bar_right", judges, survivors).getString(), x + 94, 24, 136, BLUE, true);
-        int split = x + 2 + Math.round(232 * fill);
-        g.fill(x + 2, 34, split, 37, RED);
-        g.fill(split, 34, x + 234, 37, BLUE);
-        if (recent(fell, 1300)) g.drawString(mc.font, label("time_bonus"), cx + 38, 10 - (int) ((now - fell) / 200), RED);
+        if (recent(opened, 340) && CharaClientConfig.enabled()) {
+            float progress = age / 340F;
+            if (CharaClientConfig.full()) CharaEffects.slash(g, progress);
+            int flash = (int) ((1 - progress) * (CharaClientConfig.full() ? 82 : 28)) << 24 | 0xFF1028;
+            g.fillGradient(0, 0, g.guiWidth(), cy, 0x00FF1028, flash);
+            g.fillGradient(0, cy, g.guiWidth(), g.guiHeight(), flash, 0x00FF1028);
+        }
+        int x = cx - 140 + (pressure && CharaClientConfig.full() ? (int) (now / 90 % 3) - 1 : 0);
+        box(g, x, 8, 280, 23, pressure ? RED : -1);
+        if (!recent(locked, 1400) || x >= mc.font.width(label("locked_on")) + 14)
+            CharaFont.fit(g, label("bar_left").getString(), x + 7, 13, 94, RED, false);
+        boolean bonus = recent(fell, 1300);
+        int rightWidth = bonus ? 72 : 98;
+        CharaFont.fit(g, label("bar_right", judges, survivors).getString(), x + 273 - rightWidth, 13, rightWidth, BLUE, true);
+        boolean finalTen = timeTicks <= 200;
+        int sec = finalTen ? timeTicks / 20 : (timeTicks + 19) / 20;
+        String digits = twoDigits(sec / 60) + ":" + twoDigits(sec % 60);
+        if (finalTen) digits += "." + timeTicks % 20 / 2;
+        float pulse = (float) (.5 + .5 * Math.cos(now * .012));
+        int hot = net.minecraft.util.FastColor.ARGB32.lerp(pulse * (finalTen ? .94F : .22F), RED, -1);
+        float scale = finalTen ? 1.35F : 1.15F;
+        g.pose().pushPose();
+        g.pose().translate(cx, finalTen ? 11 : 12, 0);
+        g.pose().scale(scale, scale, 1);
+        g.drawCenteredString(mc.font, CharaFont.style(Component.literal(digits)), 0, 0, timeTicks > 600 ? -1 : hot);
+        g.pose().popPose();
+        int split = x + 2 + Math.round(276 * fill);
+        g.fill(x + 2, 24, split, 25, RED);
+        g.fill(split, 24, x + 278, 25, BLUE);
+        float ratio = Mth.clamp(timeTicks / (float) Math.max(1, totalTicks), 0, 1);
+        g.fill(x + 2, 26, x + 2 + Math.round(276 * ratio), 29, timeTicks > 600 ? 0xFFFFF2CA : hot);
+        if (bonus) g.drawString(mc.font, label("time_bonus"), cx + 34, 12 - (int) ((now - fell) / 160), RED);
         if (recent(locked, 1400)) {
             var text = label("locked_on");
             int tw = mc.font.width(text) + 10;
-            int lx = x + 240 + tw <= g.guiWidth() - 4 ? x + 240 : Math.max(4, x - tw - 4);
-            box(g, lx, 21, tw, 17, RED);
-            g.drawString(mc.font, text, lx + 5, 26, BLUE, false);
+            int lx = x + 284 + tw <= g.guiWidth() - 4 ? x + 284 : x - tw - 4;
+            if (lx >= 0) {
+                box(g, lx, 11, tw, 17, RED);
+                g.drawString(mc.font, text, lx + 5, 16, BLUE, false);
+            } else {
+                box(g, x + 3, 10, tw, 13, RED);
+                g.drawString(mc.font, text, x + 8, 13, BLUE, false);
+            }
         }
         if (recent(fell, 2600)) {
             var alert = judges == 0 ? label("no_judges", survivors) : judges == 1 ? label("last_judge") : label("judge_fell", judges);
             int w = Math.min(g.guiWidth() - 10, mc.font.width(alert) + 18);
-            box(g, cx - w / 2, 46, w, 16, RED);
-            CharaFont.fit(g, alert.getString(), cx - w / 2 + 9, 50, w - 18, RED, false);
-        } else if (recent(opened, 3800) && age >= 200) {
+            box(g, cx - w / 2, 38, w, 16, RED);
+            CharaFont.fit(g, alert.getString(), cx - w / 2 + 9, 42, w - 18, RED, false);
+        } else if (recent(opened, 3800) && age >= 180) {
             int w = Math.min(302, g.guiWidth() - 8);
-            box(g, cx - w / 2, 48, w, 37, -1);
+            box(g, cx - w / 2, 40, w, 39, -1);
             int line = (int) (w * (.5 + .46 * Math.sin(age * .004)));
-            g.fill(cx - w / 2, 48, cx - w / 2 + line, 50, RED);
-            g.fill(cx - w / 2 + line, 83, cx + w / 2, 85, RED);
+            g.fill(cx - w / 2, 40, cx - w / 2 + line, 42, RED);
+            g.fill(cx - w / 2 + line, 77, cx + w / 2, 79, RED);
             g.pose().pushPose();
-            g.pose().translate(cx, 53, 0);
-            g.pose().scale(1.45F, 1.45F, 1);
+            g.pose().translate(cx, 45, 0);
+            float ease = Math.max(0, 1 - (age - 180) / 140F);
+            float slam = 1.45F + .3F * ease * ease;
+            g.pose().scale(slam, slam, 1);
             var title = label("title");
             int jitter = age < 750 && CharaClientConfig.full() ? (int) (now / 45 % 3) - 1 : 0;
             g.drawCenteredString(mc.font, title, jitter + 1, 0, RED);
@@ -159,17 +272,9 @@ final class CharaGenocideHud {
             g.pose().popPose();
             var sub = label("sub." + (viewer == 2 ? "chara" : viewer == 1 ? "judge" : "passenger"));
             int width = Math.min(w - 12, mc.font.width(sub));
-            CharaFont.fit(g, sub.getString(), cx - width / 2, 71, width, viewer == 1 ? BLUE : -1, false);
+            CharaFont.fit(g, sub.getString(), cx - width / 2, 65, width, viewer == 1 ? BLUE : -1, false);
         }
         beacons(g, mc);
-        if (recent(opened, 340) && CharaClientConfig.enabled()) {
-            if (CharaClientConfig.full() && age % 170 < 100) {
-                g.fill(0, 0, g.guiWidth(), g.guiHeight(), 0xFF000000);
-                CharaSprite.HEART.draw(g, 0, cx, cy, 1.1F);
-            } else if (!CharaClientConfig.full()) {
-                g.fill(0, 0, g.guiWidth(), g.guiHeight(), (int) (72 * Math.sin(age * Math.PI / 340)) << 24);
-            }
-        }
     }
 
     private static void beacons(GuiGraphics g, Minecraft mc) {

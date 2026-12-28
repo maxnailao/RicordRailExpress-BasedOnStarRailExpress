@@ -17,6 +17,8 @@ public enum CharaSprite {
     CHARA_LAUGH("chara_laugh", 19, 34, 3),
     CHARA_WEIRD("chara_weird", 19, 29, 1),
     DMG_MISS("dmg_miss", 124, 38, 1),
+    REALITY_TEARS("reality_tears", 256, 128, 1),
+    MERCY_ETCH("mercy_etch", 110, 42, 1),
     DMG_NUM("dmg_num", 36, 38, 10),
     HEART("heart", 16, 16, 1),
     HEART_BLUE("heart_blue", 16, 16, 1),
