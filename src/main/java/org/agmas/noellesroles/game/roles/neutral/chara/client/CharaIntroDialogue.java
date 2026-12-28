@@ -52,6 +52,7 @@ public final class CharaIntroDialogue {
             case "muted_options" -> "grudge_mute";
             case "zero_rateup" -> "grudge_rateup";
             case "file_deleted" -> "grudge_file";
+            case "cmd_strip" -> "grudge_cmd";
             default -> null;
         };
         if (remembered != null) {

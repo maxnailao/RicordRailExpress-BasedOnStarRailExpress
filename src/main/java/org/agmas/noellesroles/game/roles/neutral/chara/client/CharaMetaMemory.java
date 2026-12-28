@@ -34,6 +34,7 @@ public final class CharaMetaMemory {
         int gestureCount;
         int dodgeCount;
         int sliderTeaseCount;
+        int commandSummonCount;
         String lastGrudge = "";
         long grudgeAtMs;
     }
@@ -107,6 +108,7 @@ public final class CharaMetaMemory {
     public static int gestureCount() { return memory.gestureCount; }
     public static int dodgeCount() { return memory.dodgeCount; }
     public static int sliderTease() { return memory.sliderTeaseCount; }
+    public static int commandSummonCount() { return memory.commandSummonCount; }
     public static void resetOptionsIntercept() { optionsIntercepted = false; }
     public static boolean wasOptionsIntercepted() { return optionsIntercepted; }
     public static void markOptionsIntercepted() { optionsIntercepted = true; }
@@ -194,6 +196,15 @@ public final class CharaMetaMemory {
         return true;
     }
     public static void onMuteAttempt() { memory.muteAttempts++; grudge("muted_options", -4); }
+    public static void onCommandSummon() {
+        memory.commandSummonCount++;
+        shiftAttitude(1);
+        pulseScreenGlitch(180);
+    }
+    public static void onCommandStrip() {
+        grudge("cmd_strip", -2);
+        pulseScreenGlitch(220);
+    }
 
     public static void triggerTamper(String target, String prefix, int variants, int durationMs) {
         if (!CharaClientConfig.full() || inCalm() || variants <= 0 || durationMs <= 0) return;

@@ -360,6 +360,9 @@ public class RoleUtils extends MCItemsUtils {
             if (oldDisplayRole != null && role != null && gameWorldComponent.isRole(sp, role)) {
                 RoleTransitionRules.send(sp, oldRole, role, oldDisplayRole, noEventCall, cause);
             }
+            if (cause == Cause.REASSIGNMENT) {
+                org.agmas.noellesroles.game.roles.neutral.chara.CharaMeta.onRoleReassigned(sp, oldRole, role);
+            }
         }
     }
 

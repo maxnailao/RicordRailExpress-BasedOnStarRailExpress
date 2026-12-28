@@ -46,7 +46,10 @@ public class ForceRoleCommand {
     private static int execute(CommandContext<CommandSourceStack> context) throws CommandSyntaxException {
         ServerPlayer targetPlayer = EntityArgument.getPlayer(context, "player");
         SRERole role = RoleArgumentType.getRole(context, "role");
+        SRERole previousRole = Harpymodloader.FORCED_MODDED_ROLE_FLIP.get(targetPlayer.getUUID());
         Harpymodloader.addToForcedRoles(role, targetPlayer);
+        org.agmas.noellesroles.game.roles.neutral.chara.CharaMeta.onRoleForcedByCommand(
+                context.getSource().getPlayer(), targetPlayer, previousRole, role);
         final MutableComponent roleText = Harpymodloader.getRoleName(role).withColor(role.color()).withStyle(style ->
                 style.withHoverEvent(new HoverEvent(HoverEvent.Action.SHOW_TEXT, Component.literal(role.identifier().toString()))));
         context.getSource().sendSuccess(() -> Component.translatable("commands.forcerole.success", roleText, targetPlayer.getName()), true);

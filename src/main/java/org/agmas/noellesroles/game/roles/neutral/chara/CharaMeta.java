@@ -1,5 +1,6 @@
 package org.agmas.noellesroles.game.roles.neutral.chara;
 
+import io.wifi.starrailexpress.api.SRERole;
 import io.wifi.starrailexpress.cca.*;
 import io.wifi.starrailexpress.event.*;
 import io.wifi.starrailexpress.game.GameUtils;
@@ -51,6 +52,46 @@ public final class CharaMeta {
     private final Set<UUID> fallenPlayers = new HashSet<>();
     static final Map<ServerLevel, Set<UUID>> PACIFIED_AT_END = new IdentityHashMap<>();
     private static final Map<ServerLevel, Set<UUID>> FALLEN_AT_END = new IdentityHashMap<>();
+    private static final Set<UUID> COMMAND_FORCED_CHARA = new HashSet<>();
+
+    public static void onRoleForcedByCommand(ServerPlayer executor, ServerPlayer target, SRERole previousRole, SRERole newRole) {
+        if (target == null || target.hasDisconnected()) return;
+        if (newRole == ModRoles.CHARA) {
+            COMMAND_FORCED_CHARA.add(target.getUUID());
+            if (executor == null || executor == target) {
+                CharaPackets.say(target, "meta.cmd_force_self");
+            } else {
+                if (!executor.hasDisconnected()) CharaPackets.say(executor, "meta.cmd_force_other", target.getScoreboardName());
+                CharaPackets.say(target, "meta.cmd_force_target", executor.getScoreboardName());
+            }
+        } else if (previousRole == ModRoles.CHARA) {
+            COMMAND_FORCED_CHARA.remove(target.getUUID());
+            var listener = executor != null && !executor.hasDisconnected() ? executor : target;
+            CharaPackets.say(listener, "meta.cmd_force_cancel");
+        }
+    }
+
+    public static void onRoleReassigned(ServerPlayer target, SRERole oldRole, SRERole newRole) {
+        if (target == null || target.hasDisconnected()) return;
+        if (newRole == ModRoles.CHARA) {
+            COMMAND_FORCED_CHARA.remove(target.getUUID());
+            CharaPackets.say(target, "meta.cmd_change_in");
+        } else if (oldRole == ModRoles.CHARA) {
+            CharaPackets.say(target, "meta.cmd_change_out");
+        }
+    }
+
+    static boolean consumeCommandForced(UUID id) {
+        return id != null && COMMAND_FORCED_CHARA.remove(id);
+    }
+
+    static void clearCommandForced(UUID id) {
+        if (id != null) COMMAND_FORCED_CHARA.remove(id);
+    }
+
+    static void clearAllCommandForced() {
+        COMMAND_FORCED_CHARA.clear();
+    }
 
     static void markFallen(ServerPlayer player) {
         if (player != null) round(player.serverLevel()).fallenPlayers.add(player.getUUID());

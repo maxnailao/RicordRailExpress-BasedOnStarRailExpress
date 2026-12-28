@@ -563,6 +563,9 @@ public final class CharaRole extends EggRole implements org.agmas.noellesroles.g
                 d.scaleToRound();
                 d.equip();
                 d.publish();
+                if (CharaMeta.consumeCommandForced(p.getUUID())) {
+                    d.later(55, () -> CharaPackets.say(p, "meta.cmd_force_start"));
+                }
             }
         }));
         OnGameTrueStarted.EVENT.register(level -> each(level, p -> {
@@ -571,9 +574,13 @@ public final class CharaRole extends EggRole implements org.agmas.noellesroles.g
                 d.scaleToRound();
                 d.equip();
                 d.publish();
+                if (CharaMeta.consumeCommandForced(p.getUUID())) {
+                    d.later(55, () -> CharaPackets.say(p, "meta.cmd_force_start"));
+                }
             }
         }));
         OnGameEnd.EVENT.register((level, game) -> {
+            CharaMeta.clearAllCommandForced();
             var end = io.wifi.starrailexpress.cca.SREGameRoundEndComponent.KEY.get(level);
             var peacefulPlayers = new java.util.HashSet<java.util.UUID>();
             each(level, p -> {
@@ -604,7 +611,10 @@ public final class CharaRole extends EggRole implements org.agmas.noellesroles.g
                 }
             });
         });
-        ServerPlayConnectionEvents.DISCONNECT.register((handler, server) -> cleanup(handler.player));
+        ServerPlayConnectionEvents.DISCONNECT.register((handler, server) -> {
+            CharaMeta.clearCommandForced(handler.player.getUUID());
+            cleanup(handler.player);
+        });
         ServerEntityWorldChangeEvents.AFTER_PLAYER_CHANGE_WORLD.register((player, from, to) -> {
             if (org.agmas.noellesroles.game.roles.vigilante.cowboy.CowboyDuelManager.isInDuel(player.getUUID())
                     || from != to && (from == org.agmas.noellesroles.game.roles.vigilante.cowboy.CowboyDuelManager.CUSTOM_LEVEL

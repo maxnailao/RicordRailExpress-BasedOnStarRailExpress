@@ -81,7 +81,9 @@ public final class CharaDialogueOverlay {
     private static int anchor, letters, preview, stillTicks;
     private static long lastVoice, nextAmbient, nextAttempt, nextUiReact;
     private static Vec3 rest;
-    private static String pendingPostMatchOutcome, pendingMissingName;
+    private static String pendingPostMatchOutcome, pendingMissingName, pendingCommandKey;
+    private static Object[] pendingCommandArgs = new Object[0];
+    private static long pendingCommandAt;
     private static boolean pendingMissingConfront, wasRunning;
 
     static void resetRound() {
@@ -92,6 +94,9 @@ public final class CharaDialogueOverlay {
         ready.clear();
         seen.clear();
         pendingPostMatchOutcome = null;
+        pendingCommandKey = null;
+        pendingCommandArgs = new Object[0];
+        pendingCommandAt = 0;
         nextAmbient = nextAttempt = stillTicks = 0;
         rest = null;
         CharaGestureSensor.resetRound();
@@ -151,8 +156,50 @@ public final class CharaDialogueOverlay {
                 default -> "loss";
             };
             if (!CharaMetaMemory.inCalm()) { queue.clear(); begin(pick(key.equals("lobby_timeout") ? "genocide_timeout" : key)); }
+        } else if (key.startsWith("meta.cmd_")) {
+            receiveCommandMeta(key, args);
         } else if (key.startsWith("ui_")) react(key, args);
         else say(key, args);
+    }
+    private static boolean canOpenCommandDialogue(Screen s) {
+        return s != null && !excluded(s) && !(s instanceof ChatScreen || s instanceof RoundSettlementScreen
+                || s instanceof LevelLoadingScreen || s instanceof ReceivingLevelScreen || s instanceof ProgressScreen
+                || s instanceof ConnectScreen || s instanceof DisconnectedScreen || s instanceof DeathScreen);
+    }
+    private static String commandOpenKey(String key) {
+        if ((key.equals("meta.cmd_force_self") || key.equals("meta.cmd_change_in")) && CharaClientArchive.isSoulless()) {
+            return key + ".open_soulless";
+        }
+        return key + ".open";
+    }
+    private static void receiveCommandMeta(String key, Object[] args) {
+        if (CharaMetaMemory.inCalm()) return;
+        if (key.equals("meta.cmd_force_start")) {
+            queue.clear();
+            begin(pick(CharaClientArchive.isSoulless() ? "meta.cmd_force_start_soulless" : key, args));
+            return;
+        }
+        boolean strip = key.equals("meta.cmd_force_cancel") || key.equals("meta.cmd_change_out");
+        if (strip) {
+            CharaMetaMemory.onCommandStrip();
+            CharaClientArchive.sound(CharaClientConfig.full() ? CharaSounds.GLITCH_NOISE : CharaSounds.ENCOUNTER);
+        } else {
+            CharaMetaMemory.onCommandSummon();
+            CharaClientArchive.sound(CharaSounds.ENCOUNTER);
+        }
+        Screen screen = Minecraft.getInstance().screen;
+        if (canOpenCommandDialogue(screen)) {
+            pendingCommandKey = null;
+            pendingCommandArgs = new Object[0];
+            pendingCommandAt = 0;
+            open(commandOpenKey(key), key, 1, args);
+        } else {
+            pendingCommandKey = key;
+            pendingCommandArgs = args;
+            pendingCommandAt = Util.getMillis();
+            queue.clear();
+            begin(pick(key + ".hud", args));
+        }
     }
     private static void say(String key, Object... args) {
         if (!CharaClientConfig.enabled() || CharaMetaMemory.inCalm()) return;
@@ -272,13 +319,27 @@ public final class CharaDialogueOverlay {
                     : Minecraft.getInstance().player != null ? Minecraft.getInstance().player.getScoreboardName() : "";
             open("missing", "meta.missing", 0, name);
         } else {
-            String carry = CharaClientConfig.full() ? CharaMetaMemory.consumeCarryover(tag) : "";
-            if (!carry.isEmpty()) open("meta.carry." + carry, "meta.carry." + carry, 1);
-            else if (pendingPostMatchOutcome != null && (tag.equals("menu") || tag.equals("lobby_inv"))) {
-                String outcome = pendingPostMatchOutcome;
-                pendingPostMatchOutcome = null;
-                open(outcome.equals("timeout") ? "genocide_timeout" : "lobby_" + outcome, "review." + outcome, 0);
-            } else if (current != null) makeInteractive();
+            if (pendingCommandKey != null && Util.getMillis() - pendingCommandAt >= 180_000) {
+                pendingCommandKey = null;
+                pendingCommandArgs = new Object[0];
+                pendingCommandAt = 0;
+            }
+            if (pendingCommandKey != null && canOpenCommandDialogue(s)) {
+                String cmdKey = pendingCommandKey;
+                Object[] cmdArgs = pendingCommandArgs;
+                pendingCommandKey = null;
+                pendingCommandArgs = new Object[0];
+                pendingCommandAt = 0;
+                open(commandOpenKey(cmdKey), cmdKey, 1, cmdArgs);
+            } else {
+                String carry = CharaClientConfig.full() ? CharaMetaMemory.consumeCarryover(tag) : "";
+                if (!carry.isEmpty()) open("meta.carry." + carry, "meta.carry." + carry, 1);
+                else if (pendingPostMatchOutcome != null && (tag.equals("menu") || tag.equals("lobby_inv"))) {
+                    String outcome = pendingPostMatchOutcome;
+                    pendingPostMatchOutcome = null;
+                    open(outcome.equals("timeout") ? "genocide_timeout" : "lobby_" + outcome, "review." + outcome, 0);
+                } else if (current != null) makeInteractive();
+            }
         }
         long now = Util.getMillis();
         if (newScreen && current == null && now >= heartUntil && now >= nextSoullessHeart
