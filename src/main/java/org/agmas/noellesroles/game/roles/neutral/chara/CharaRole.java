@@ -128,12 +128,13 @@ public final class CharaRole extends EggRole implements org.agmas.noellesroles.g
     }
 
     static boolean blocked(ServerPlayer p) {
-        return CharaMeta.locked(p.level()) || MeetingManager.isActive(p.serverLevel()) || RefugeeComponent.KEY.get(p.level()).isAnyRevivals;
+        return CharaMeta.locked(p.level()) || MeetingManager.isActive(p.serverLevel()) || RefugeeComponent.KEY.get(p.level()).isPendingRestore;
     }
 
     static boolean active(ServerPlayer p) {
         var game = SREGameWorldComponent.KEY.get(p.level());
-        return game.getGameStatus() == SREGameWorldComponent.GameStatus.ACTIVE && game.isSkillAvailable && GameUtils.isPlayerAliveAndSurvival(p)
+        return game.getGameStatus() == SREGameWorldComponent.GameStatus.ACTIVE
+                && (game.isSkillAvailable || RefugeeComponent.allowsCombat(p)) && GameUtils.isPlayerAliveAndSurvival(p)
                 && !blocked(p) && !p.hasEffect(ModEffects.SAFE_TIME) && !p.hasEffect(ModEffects.USED_BANED)
                 && !p.hasEffect(ModEffects.MOVE_BANED) && !p.hasEffect(ModEffects.SKILL_BANED)
                 && !org.agmas.noellesroles.content.item.HandCuffsItem.hasHandCuff(p)
@@ -444,7 +445,7 @@ public final class CharaRole extends EggRole implements org.agmas.noellesroles.g
     }
 
     static boolean canAbsorb(ServerPlayer p, PlayerBodyEntity body) {
-        return p.distanceToSqr(body) <= 9 && senseBody(p, body);
+        return !RefugeeComponent.KEY.get(p.level()).isAnyRevivals && p.distanceToSqr(body) <= 9 && senseBody(p, body);
     }
 
     static boolean senseBody(ServerPlayer p, PlayerBodyEntity body) {
@@ -556,7 +557,7 @@ public final class CharaRole extends EggRole implements org.agmas.noellesroles.g
             if (!(killer instanceof ServerPlayer p) || p == victim
                     || !CharaMeta.isPreyMarkedBy(p.level(), p.getUUID(), victim.getUUID())) return;
             var d = data(p);
-            if (d == null || d.erased) return;
+            if (d == null || d.erased || RefugeeComponent.KEY.get(p.level()).isAnyRevivals) return;
             SREPlayerShopComponent.KEY.get(p).addToBalance(20, MoneyFlow.IncomeType.SKILL);
             long now = p.level().getGameTime();
             if (d.knifeAt > now) {
@@ -677,6 +678,12 @@ public final class CharaRole extends EggRole implements org.agmas.noellesroles.g
             if (!(killer instanceof ServerPlayer p) || victim == p) return;
             CharaMeta.markRecentKill(p.serverLevel(), p.getUUID(), 360);
             var d = data(p);
+            if (d != null && !d.erased && CharaMeta.isGenocideOwner(p)) {
+                d.hp = Math.min(d.maxHp, d.hp + 20);
+                p.addEffect(new MobEffectInstance(MobEffects.MOVEMENT_SPEED, 40, 0));
+                d.publish();
+            }
+            if (RefugeeComponent.KEY.get(p.level()).isAnyRevivals) return;
             boolean rival = false;
             try {
                 if (victim instanceof ServerPlayer sp && data(sp) != null)
@@ -688,11 +695,6 @@ public final class CharaRole extends EggRole implements org.agmas.noellesroles.g
             if (d == null) return;
             if (d.erased) return;
             SREPlayerShopComponent.KEY.get(p).addToBalance(rival ? RIVAL_KILL_COINS : KILL_COINS, MoneyFlow.IncomeType.KILL);
-            if (CharaMeta.isGenocideOwner(p)) {
-                d.hp = Math.min(d.maxHp, d.hp + 20);
-                p.addEffect(new MobEffectInstance(MobEffects.MOVEMENT_SPEED, 40, 0));
-                d.publish();
-            }
             d.kills++;
             d.fall(p);
             d.gain(p, rival ? 25 : 20);
@@ -758,6 +760,7 @@ public final class CharaRole extends EggRole implements org.agmas.noellesroles.g
         if (status == WinStatus.TIME || !fallen(p) || !GameUtils.isPlayerAliveAndSurvival(p)) return WinStatus.NOT_MODIFY;
         if (status != WinStatus.KILLERS && status != WinStatus.PASSENGERS && status != WinStatus.NONE)
             return WinStatus.NOT_MODIFY;
+        if (RefugeeComponent.KEY.get(p.level()).isAnyRevivals) return WinStatus.NOT_MODIFY;
         if (lastSurvivor(p)) {
             var d = data(p);
             int previous = d.level;

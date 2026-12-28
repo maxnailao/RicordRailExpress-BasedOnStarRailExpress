@@ -1899,7 +1899,8 @@ public class NoellesrolesClient implements ClientModInitializer {
             if (SREClient.gameComponent != null && minecraft != null && minecraft.player != null) {
                 if (SREClient.gameComponent.isRunning()) {
                     if (GameUtils.isPlayerAliveAndSurvival(minecraft.player)) {
-                        if (!SREClient.gameComponent.isSkillAvailable) {
+                        if (!SREClient.gameComponent.isSkillAvailable
+                                && !pro.fazeclan.river.stupid_express.modifier.refugee.cca.RefugeeComponent.allowsCombat(minecraft.player)) {
                             //
                             return new MutableComponentResult(
                                     Component

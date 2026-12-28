@@ -37,6 +37,7 @@ public final class CharaRoleData extends SimpleRoleData {
     final Set<UUID> spared = new HashSet<>();
     int required, kills, level = 1;
     int hp = 20, maxHp = 20;
+    private int hpBeforeDesperado;
     final Set<UUID> met = new HashSet<>();
     int nextMemory;
     int souls, threshold, absorbedSouls, hope, heroicDeeds, hopeStage = 1;
@@ -116,6 +117,18 @@ public final class CharaRoleData extends SimpleRoleData {
         scaleToRound();
         if (player instanceof ServerPlayer p)
             soulless = CharaArchiveSavedData.get(p.serverLevel()).profile(p.getUUID()).getBoolean("soulless");
+        equip();
+        publish();
+    }
+
+    public void saveDesperadoHealth() {
+        hpBeforeDesperado = hp;
+    }
+
+    public void restoreDesperadoHealth() {
+        if (hpBeforeDesperado <= 0) return;
+        hp = Math.min(maxHp, hpBeforeDesperado);
+        hpBeforeDesperado = 0;
         equip();
         publish();
     }
@@ -280,7 +293,7 @@ public final class CharaRoleData extends SimpleRoleData {
     }
 
     void fall(ServerPlayer p) {
-        if (level != 1) return;
+        if (level != 1 || pro.fazeclan.river.stupid_express.modifier.refugee.cca.RefugeeComponent.KEY.get(p.level()).isAnyRevivals) return;
         clearStar();
         changeLevel(2);
         genocideActMode = CharaPackets.GenocideChoice.CHECK;

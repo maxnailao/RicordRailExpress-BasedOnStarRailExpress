@@ -372,7 +372,7 @@ public final class CharaMeta {
             if (r != null && r.duration > 0 && victim instanceof ServerPlayer p) strip(p);
         });
         OnPlayerDeathWithKiller.FINAL_EVENT.register((victim, killer, reason) -> {
-            if (!(victim instanceof ServerPlayer sp)) return;
+            if (!(victim instanceof ServerPlayer sp) || MomentManager.isDesperadoActive(sp.serverLevel())) return;
             var round = ROUNDS.get(sp.level());
             var data = data(sp);
             if (data != null) data.judgeLoss = round != null && round.owner == sp && round.running
@@ -865,14 +865,18 @@ public final class CharaMeta {
     }
 
     private static boolean paused(ServerLevel level) {
+        return combatPaused(level) || MomentManager.isDesperadoActive(level);
+    }
+
+    private static boolean combatPaused(ServerLevel level) {
         var round = ROUNDS.get(level);
         if (round != null && round.owner != null
                 && (CowboyDuelManager.isDueling(round.owner) || ModEffects.isInAnyDomain(round.owner))) return true;
         var refugee = pro.fazeclan.river.stupid_express.modifier.refugee.cca.RefugeeComponent.KEY.get(level);
-        return net.exmo.sre.meeting.MeetingManager.isActive(level) || refugee.isAnyRevivals
+        return net.exmo.sre.meeting.MeetingManager.isActive(level)
                 || refugee.isPendingRestore || SeventhSealManager.frozen(level) || SeventhSealManager.isBuffering(level)
                 || SeventhSealManager.battle(level)
-                || MomentManager.isDesperadoActive(level) || SREGameTimeComponent.KEY.get(level).isTimeFrozen();
+                || SREGameTimeComponent.KEY.get(level).isTimeFrozen();
     }
 
     public static boolean isExemptRole(SREGameWorldComponent game, ServerPlayer player) {
@@ -1207,17 +1211,24 @@ public final class CharaMeta {
             return;
         }
         var d = data(owner);
+        boolean desperado = MomentManager.isDesperadoActive(level);
+        if (desperado && !GameUtils.isPlayerAliveAndSurvival(owner)) {
+            if (running) setRunning(level, false);
+            return;
+        }
         if (d == null || !GameUtils.isPlayerAliveAndSurvival(owner) || owner.serverLevel() != level) {
             leave(level, owner);
             return;
         }
         vulnerableUntil.values().removeIf(until -> until <= level.getGameTime());
         if (owner == null || duration == 0 || d.erased) return;
-        boolean pause = paused(level);
-        boolean active = !pause && MomentManager.isActive(level, CHARA_JUDGEMENT)
-                && !MomentManager.isPaused(level, CHARA_JUDGEMENT);
+        boolean active = !combatPaused(level) && MomentManager.isActive(level, CHARA_JUDGEMENT);
         if (active != running) setRunning(level, active);
         if (!running) return;
+        if (desperado) {
+            if (++pulse % 10 == 0) vision(level);
+            return;
+        }
         timeRemaining = Math.max(0, timeRemaining - 1);
         if (timeRemaining == 300 && !hurrySent) {
             hurrySent = true;

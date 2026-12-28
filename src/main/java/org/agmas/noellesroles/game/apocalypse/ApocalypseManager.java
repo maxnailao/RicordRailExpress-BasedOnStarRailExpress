@@ -461,6 +461,11 @@ public final class ApocalypseManager {
                 || MeetingManager.isActive(level);
     }
 
+    static boolean combatPaused(ServerLevel level) {
+        return MeetingManager.isActive(level) || SeventhSealManager.frozen(level)
+                || pro.fazeclan.river.stupid_express.modifier.refugee.cca.RefugeeComponent.KEY.get(level).isPendingRestore;
+    }
+
     static int ticks(int seconds) {
         return Math.max(1, seconds) * 20;
     }
@@ -478,8 +483,10 @@ public final class ApocalypseManager {
     }
 
     static boolean usable(ServerPlayer player, Knight knight) {
-        return alive(player) && running(player.serverLevel()) && !paused(player.serverLevel())
-                && SREGameWorldComponent.KEY.get(player.serverLevel()).isSkillAvailable
+        return alive(player) && running(player.serverLevel()) && !combatPaused(player.serverLevel())
+                && (knight != Knight.BLACK || !paused(player.serverLevel()))
+                && (SREGameWorldComponent.KEY.get(player.serverLevel()).isSkillAvailable
+                    || pro.fazeclan.river.stupid_express.modifier.refugee.cca.RefugeeComponent.allowsCombat(player))
                 && RoleUtils.getPlayerRole(player) == knight.role();
     }
 
@@ -515,7 +522,7 @@ public final class ApocalypseManager {
             var armor = SREArmorPlayerComponent.KEY.get(player);
             if (paused && !armor.timedArmor.isEmpty()) {
                 Knight knight = Knight.forRole(RoleUtils.getPlayerRole(player), true);
-                if (knight != null && (alive(player) || player.isCreative() && player.isAlive()
+                if (knight != null && (knight == Knight.BLACK || combatPaused(level)) && (alive(player) || player.isCreative() && player.isAlive()
                         && round.revealed.contains(knight))) {
                     ApocalypseCombat.pauseTimedShield(player, syncPause || !armor.isTimedArmorPaused());
                     return;
@@ -534,8 +541,9 @@ public final class ApocalypseManager {
         Round round = ROUNDS.get(level);
         if (round == null) return;
         boolean paused = paused(level);
-        if (!paused) round.ticks++;
-        if (round.initialDuration > 0 && !round.everRevealed && round.omenCount < 2
+        boolean combatPaused = combatPaused(level);
+        if (!combatPaused) round.ticks++;
+        if (!paused && round.initialDuration > 0 && !round.everRevealed && round.omenCount < 2
                 && SREGameWorldComponent.KEY.get(level).getGameStatus() == SREGameWorldComponent.GameStatus.ACTIVE
                 && ApocalypseChronicleSavedData.get(level).currentAct() == Act.ACT_2_DUALITY) {
             long elapsed = SREGameTimeComponent.KEY.get(level).getTicksFromGameStart();
@@ -560,7 +568,7 @@ public final class ApocalypseManager {
                         && round.revealed.contains(Knight.forRole(RoleUtils.getPlayerRole(player), true))));
         if (momentEnded) endMoment(level, round);
         // 单独注入雷裁时可能尚无号角，此时仍要推进静默与解链。
-        if (!paused && !round.omen.active() && !round.revealed.contains(Knight.SOUL)
+        if (!combatPaused && !round.omen.active() && !round.revealed.contains(Knight.SOUL)
                 && !round.revealed.contains(Knight.JUDGEMENT)) {
             for (var player : level.players()) {
                 var progress = round.progress.get(player.getUUID());
@@ -584,8 +592,8 @@ public final class ApocalypseManager {
             round.bodies = bodies(level);
             round.bodiesDirty = false;
         }
-        if (paused || !combatActive) {
-            round.combat.interruptHooks(null, paused);
+        if (combatPaused || !combatActive) {
+            round.combat.interruptHooks(null, combatPaused);
         } else {
             // 先推进旧冷却，避免本 tick 刚命中或收链就少算一帧。
             for (ServerPlayer knight : knights) {
@@ -595,7 +603,7 @@ public final class ApocalypseManager {
             }
             round.combat.tick(level, round, alive);
         }
-        if (paused && relevant && level.getGameTime() % 40 == 0) round.combat.refreshPaused(level, round);
+        if (combatPaused && relevant && level.getGameTime() % 40 == 0) round.combat.refreshPaused(level, round);
         if (!momentEnded && !relevant && round.sent.isEmpty()) return;
         boolean refreshTimers = level.getGameTime() % 20 == 0;
         List<StatusViewer> viewers = new ArrayList<>();
@@ -618,7 +626,7 @@ public final class ApocalypseManager {
             if (knight == Knight.RED || knight == Knight.PALE) {
                 progress.weaponCooldown = ApocalypseCombat.weaponCooldown(player, knight);
             }
-            if (knight != null && !paused && playerAlive) {
+            if (knight != null && !combatPaused && playerAlive && !(paused && knight == Knight.BLACK)) {
                 if (progress.exposure > 0) progress.exposure--;
                 if (progress.bountyCooldown > 0) progress.bountyCooldown = Math.max(0,
                         progress.bountyCooldown - SeventhSealManager.cooldownStep(level));
@@ -661,7 +669,7 @@ public final class ApocalypseManager {
                 boolean red = knight == Knight.RED;
                 var packet = new ApocalypseSyncPayload(display == null ? "" : display.id(), stage, resonance,
                         revealedMask, lines, highlights, red ? progress.bountyCooldown : 0, red ? progress.bounty : null,
-                        red && progress.bounty != null ? progress.bountyTime : 0, (red || knight == Knight.PALE) && paused,
+                        red && progress.bounty != null ? progress.bountyTime : 0, (red || knight == Knight.PALE) && combatPaused,
                         knight == Knight.PALE ? progress.hookCooldown : 0);
                 if (!momentEnded && !packet.shouldSend(previous == null ? null : previous.packet(), refreshTimers)) continue;
                 if (!player.connection.isAcceptingMessages() || !ServerPlayNetworking.canSend(player, ApocalypseSyncPayload.ID)) continue;
@@ -1197,6 +1205,7 @@ public final class ApocalypseManager {
         Round round = ROUNDS.get(player.serverLevel());
         if (round == null) return;
         DualityCombat.interrupt(player);
+        if (MomentManager.isDesperadoActive(player.serverLevel())) return;
         clearSeals(player);
         Progress progress = round.progress.get(player.getUUID());
         if (progress != null) {
@@ -1219,6 +1228,10 @@ public final class ApocalypseManager {
         if (!(victim instanceof ServerPlayer player) || alive(player)) return;
         Round round = ROUNDS.get(player.serverLevel());
         if (round == null) return;
+        if (MomentManager.isDesperadoActive(player.serverLevel())) {
+            round.combat.onDeath(player, round.progress.get(player.getUUID()));
+            return;
+        }
         round.omen.deaths++;
         if (killer instanceof ServerPlayer attacker && attacker != player) {
             var state = round.progress(attacker).dual;

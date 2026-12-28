@@ -109,7 +109,7 @@ public final class ApocalypseCombat {
             if (!(player instanceof ServerPlayer serverPlayer) || hand != InteractionHand.MAIN_HAND
                     || !alive(serverPlayer)) return InteractionResult.PASS;
             ServerLevel level = serverPlayer.serverLevel();
-            if (!running(level) || paused(level)) return InteractionResult.PASS;
+            if (!running(level) || combatPaused(level)) return InteractionResult.PASS;
             Round round = round(level);
             Mark mark = round.combat.marks.get(player.getUUID());
             var entity = world.getBlockEntity(hit.getBlockPos());
@@ -174,7 +174,7 @@ public final class ApocalypseCombat {
                 }
             }
         }
-        if (round.ticks % 10 == 0) applyHunger(alive);
+        if (round.ticks % 10 == 0 && !paused(level)) applyHunger(alive);
     }
 
     private static void applyHunger(List<ServerPlayer> players) {

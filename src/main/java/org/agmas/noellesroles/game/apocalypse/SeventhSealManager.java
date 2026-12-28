@@ -168,7 +168,7 @@ public final class SeventhSealManager {
     }
 
     public static boolean intercept(ServerLevel level, WinStatus proposed) {
-        if (!active(level)) return false;
+        if (!active(level) || MomentManager.isDesperadoActive(level)) return false;
         var game = GAMES.get(level);
         boolean ending = proposed != WinStatus.NONE && proposed != WinStatus.NOT_MODIFY;
         if (isActiveOrResolved(level)) {
@@ -351,7 +351,7 @@ public final class SeventhSealManager {
             }
             return;
         }
-        if (phase == Phase.CLEAR) return;
+        if (phase == Phase.CLEAR || phase == Phase.BUFFER && MomentManager.isDesperadoActive(level)) return;
         elapsed++;
         if (phase == Phase.SILENCE && elapsed == 12) MomentManager.silence(level, true);
         if (phase == Phase.ASHES) {

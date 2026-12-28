@@ -53,6 +53,7 @@ import org.agmas.noellesroles.game.roles.vigilante.cowboy.CowboyDuelManager;
 import org.agmas.noellesroles.init.ModEffects;
 import org.agmas.noellesroles.init.ModEventsRegister;
 import org.agmas.noellesroles.role.ModRoles;
+import org.agmas.noellesroles.game.roles.neutral.chara.CharaRoleData;
 import org.agmas.noellesroles.game.roles.neutral.roulette_devil.RouletteDevilRole;
 import org.agmas.noellesroles.game.roles.neutral.roulette_devil.RouletteDevilSessions;
 import org.agmas.noellesroles.utils.MCItemsUtils;
@@ -116,6 +117,16 @@ public class RefugeeComponent implements AutoSyncedComponent, ServerTickingCompo
 
     private final List<RefugeeData> pendingRevivals = new ArrayList<>();
     public boolean isAnyRevivals = false;
+
+    public static boolean allowsCombat(Player player) {
+        var state = KEY.get(player.level());
+        if (!state.isAnyRevivals || state.isPendingRestore) return false;
+        var role = RoleUtils.getPlayerRole(player);
+        return role != null && (role == ModRoles.CHARA || role == ModRoles.WHITE_KNIGHT
+                || role == ModRoles.RED_KNIGHT || role == ModRoles.PALE_KNIGHT
+                || role == ModRoles.SOUL_APOSTLE || role == ModRoles.BLOOD_JUDGE);
+    }
+
     public boolean isPendingRestore = false;
     private Player pendingWho = null;
     private boolean wasTimeFrozen;
@@ -407,6 +418,7 @@ public class RefugeeComponent implements AutoSyncedComponent, ServerTickingCompo
             if (isAlive) {
                 PlayerStatsBeforeRefugee stats = PlayerStatsBeforeRefugee.SaveFromPlayer(player, true);
                 players_stats.put(player.getUUID(), stats);
+                RoleData.ifPresent(CharaRoleData.class, player, CharaRoleData::saveDesperadoHealth);
                 AmonRoleData amon = RoleData.getNullable(AmonRoleData.class, player);
                 if (amon != null) {
                     CompoundTag amonState = new CompoundTag();
@@ -542,6 +554,7 @@ public class RefugeeComponent implements AutoSyncedComponent, ServerTickingCompo
         if (!restored) {
             PlayerStatsBeforeRefugee.LoadToPlayer(player, data, r, this, worldModifierComponent, snapshot == null);
         }
+        RoleData.ifPresent(CharaRoleData.class, player, CharaRoleData::restoreDesperadoHealth);
         var body = bodies.remove(player.getUUID());
         if (body != null) {
             body.discard();

@@ -110,7 +110,8 @@ public final class ApocalypseItems {
             } else if (player.isAlive() && !player.isSpectator()
                     && RoleUtils.getPlayerRole(player) == ModRoles.BLOOD_JUDGE
                     && io.wifi.starrailexpress.cca.SREGameWorldComponent.KEY.get(level).isRunning()
-                    && io.wifi.starrailexpress.cca.SREGameWorldComponent.KEY.get(level).isSkillAvailable
+                    && (io.wifi.starrailexpress.cca.SREGameWorldComponent.KEY.get(level).isSkillAvailable
+                        || pro.fazeclan.river.stupid_express.modifier.refugee.cca.RefugeeComponent.allowsCombat(player))
                     && !player.getCooldowns().isOnCooldown(this)
                     && !player.hasEffect(ModEffects.USED_BANED) && !player.hasEffect(ModEffects.SKILL_BANED)) {
                 var hook = clientJudgementShotHook;

@@ -157,11 +157,16 @@ final class CharaGenocideHud {
         return judges <= 1 || timeTicks <= 600 ? 3 : judges < initial ? 2 : 1;
     }
 
+    private static boolean timerPaused(Minecraft mc) {
+        return io.wifi.starrailexpress.cca.SREGameTimeComponent.KEY.get(mc.level).isTimeFrozen()
+                || pro.fazeclan.river.stupid_express.modifier.refugee.cca.RefugeeComponent.KEY.get(mc.level).isAnyRevivals;
+    }
+
     static void tick() {
         var mc = Minecraft.getInstance();
         if (mc.level == null || mc.player == null || owner == null) return;
         if (mc.isPaused()) return;
-        if (!io.wifi.starrailexpress.cca.SREGameTimeComponent.KEY.get(mc.level).isTimeFrozen())
+        if (!timerPaused(mc))
             setTime(Math.max(0, timeTicks - 1));
         if (echo && Util.getMillis() - fell >= 150) {
             echo = false;
@@ -242,7 +247,7 @@ final class CharaGenocideHud {
         boolean finalTen = timeTicks <= 200;
         int sec = finalTen ? timeTicks / 20 : (timeTicks + 19) / 20;
         String digits = twoDigits(sec / 60) + ":" + twoDigits(sec % 60);
-        long offset = mc.isPaused() || io.wifi.starrailexpress.cca.SREGameTimeComponent.KEY.get(mc.level).isTimeFrozen()
+        long offset = mc.isPaused() || timerPaused(mc)
                 ? 0 : Math.clamp(now - lastTickMs, 0L, 49L);
         float remaining = Math.max(0, timeTicks - offset / 50F);
         if (finalTen) {
