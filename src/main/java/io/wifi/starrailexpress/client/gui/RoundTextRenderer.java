@@ -25,6 +25,7 @@ import io.wifi.starrailexpress.cca.SREGameRoundEndComponent;
 import io.wifi.starrailexpress.cca.SREGameWorldComponent;
 import io.wifi.starrailexpress.client.SREClient;
 import io.wifi.starrailexpress.content.vote.client.VoteFlowFrame;
+import io.wifi.starrailexpress.client.ui.UiSurface;
 import io.wifi.starrailexpress.client.util.ClientSkinCache;
 import io.wifi.starrailexpress.client.util.SREClientUtils;
 import io.wifi.starrailexpress.event.OnRoundStartWelcomeTimmer;
@@ -348,13 +349,14 @@ public class RoundTextRenderer {
 
         int looseEnds = 0;
         for (SREGameRoundEndComponent.RoundEndData entry : roundEnd.players) {
+            if (entry == null || entry.player() == null)
+                continue;
             float xPos = ((looseEnds % 6) - 3.5f) * 12f; // 水平排列，6 个一行
             float yPos = 14 + (looseEnds / 6) * 12f;
             looseEnds++;
 
-            PlayerInfo playerEntry = ClientSkinCache.getCachedPlayerInfo(entry.player().getId());
-            if (playerEntry != null && playerEntry.getSkin().texture() != null) {
-                ResourceLocation texture = playerEntry.getSkin().texture();
+            ResourceLocation texture = UiSurface.resolvePlayerSkin(entry.player().getId());
+            if (texture != null) {
                 float offColour = entry.wasDead() ? 0.4f : 1f; // 死亡玩家半透明
 
                 context.pose().pushPose();
@@ -594,53 +596,56 @@ public class RoundTextRenderer {
             context.pose().popPose();
         }
 
-        PlayerInfo playerListEntry = ClientSkinCache.getCachedPlayerInfo(entry.player().getId());
-        if (playerListEntry != null) {
-            GameProfile playerProfile = playerListEntry.getProfile();
-            ResourceLocation texture = playerListEntry.getSkin().texture();
+        UUID playerId = entry.player() != null ? entry.player().getId() : null;
+        PlayerInfo playerListEntry = ClientSkinCache.getCachedPlayerInfo(playerId);
+        ResourceLocation texture = UiSurface.resolvePlayerSkin(playerId);
 
-            // 绘制头像
-            if (texture != null) {
-                float offColour = entry.wasDead() ? 0.4f : 1f;
-                drawHeadTexture(context, texture, offColour);
+        // 绘制头像（与新版结算屏共用皮肤解析链路：在线名单 -> 皮肤缓存 -> 本地玩家 -> 默认皮肤）
+        if (texture != null) {
+            float offColour = entry.wasDead() ? 0.4f : 1f;
+            drawHeadTexture(context, texture, offColour);
+        }
+
+        // 获胜玩家显示皇冠
+        if (entry.hasWin) {
+            context.pose().pushPose();
+            context.pose().translate(14, -2, 0);
+            context.pose().scale(0.5f, 0.5f, 1f);
+            context.drawString(renderer, Component.literal("👑").withStyle(ChatFormatting.GOLD), 0, 0, 0);
+            context.pose().popPose();
+        }
+
+        // 玩家名 (超过 9 字符截断；离线时回退到结算数据自带的名称)
+        String p_name = null;
+        if (playerListEntry != null && playerListEntry.getProfile() != null) {
+            p_name = playerListEntry.getProfile().getName();
+        }
+        if ((p_name == null || p_name.isEmpty()) && entry.player() != null) {
+            p_name = entry.player().getName();
+        }
+        if (p_name != null && !p_name.isEmpty()) {
+            FormattedText nameText = Component.literal(p_name);
+            if (getOrCacheWidth(renderer, nameText) > 55) {
+                int dotWidth = getOrCacheWidth(renderer, dotText);
+                nameText = renderer.substrByWidth(nameText, 55 - dotWidth);
+                nameText = Component.literal(nameText.getString()).append(dotText);
             }
+            int nameWidth = getOrCacheWidth(renderer, nameText);
 
-            // 获胜玩家显示皇冠
-            if (entry.hasWin) {
-                context.pose().pushPose();
-                context.pose().translate(14, -2, 0);
-                context.pose().scale(0.5f, 0.5f, 1f);
-                context.drawString(renderer, Component.literal("👑").withStyle(ChatFormatting.GOLD), 0, 0, 0);
-                context.pose().popPose();
-            }
+            context.pose().pushPose();
+            context.pose().scale(0.2f, 0.2f, 1f);
+            context.pose().translate(60, 44, 200);
+            context.drawString(renderer, nameText.getString(), -nameWidth / 2, 0, 0xffffff);
+            context.pose().popPose();
+        }
 
-            // 玩家名 (超过 9 字符截断)
-            if (playerProfile != null) {
-                String p_name = playerProfile.getName();
-
-                FormattedText nameText = Component.literal(p_name);
-                if (getOrCacheWidth(renderer, nameText) > 55) {
-                    int dotWidth = getOrCacheWidth(renderer, dotText);
-                    nameText = renderer.substrByWidth(nameText, 55 - dotWidth);
-                    nameText = Component.literal(nameText.getString()).append(dotText);
-                }
-                int nameWidth = getOrCacheWidth(renderer, nameText);
-
-                context.pose().pushPose();
-                context.pose().scale(0.2f, 0.2f, 1f);
-                context.pose().translate(60, 44, 200);
-                context.drawString(renderer, nameText.getString(), -nameWidth / 2, 0, 0xffffff);
-                context.pose().popPose();
-            }
-
-            // 死亡标记 "x"
-            if (entry.wasDead()) {
-                context.pose().translate(13, 0, 0);
-                context.pose().scale(2f, 1f, 1f);
-                int xWidth = renderer.width("x");
-                context.drawString(renderer, "x", -xWidth / 2, 0, 0xE10000, false);
-                context.drawString(renderer, "x", -xWidth / 2, 1, 0x550000, false);
-            }
+        // 死亡标记 "x"
+        if (entry.wasDead()) {
+            context.pose().translate(13, 0, 0);
+            context.pose().scale(2f, 1f, 1f);
+            int xWidth = renderer.width("x");
+            context.drawString(renderer, "x", -xWidth / 2, 0, 0xE10000, false);
+            context.drawString(renderer, "x", -xWidth / 2, 1, 0x550000, false);
         }
         context.pose().popPose();
     }
