@@ -166,7 +166,7 @@ public class NoteScreen extends Screen {
         int panelY = 24;
         UiSurface.obsidianPanel(context, panelX, panelY, panelW, panelH, SRETheme.GOLD, 0.96F);
         UiSurface.brassRailDivider(context, panelX + 18, 54, panelW - 36, SRETheme.GOLD, 0.85F);
-        CharaUiMeta.note(context, panelX, panelY);
+        CharaUiMeta.note(context, panelX, panelY, panelH);
         super.render(context, mouseX, mouseY, delta);
         Lighting.setupForFlatItems();
         context.drawCenteredString(this.font, this.title, this.width / 2, 36, SRETheme.TITLE);

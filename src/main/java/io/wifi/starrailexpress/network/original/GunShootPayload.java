@@ -263,8 +263,11 @@ public record GunShootPayload(int target) implements CustomPacketPayload {
                         return false;
                     }
                 }
+                if (org.agmas.noellesroles.game.roles.neutral.chara.CharaRole.parry(target, player)) {
+                    return false;
+                }
                 backfire = IsShootBackFire.EVENT.invoker().isShootBackFire(player, target);
-                boolean shouldDropRevolver = (game.isInnocent(target) || org.agmas.noellesroles.game.roles.neutral.chara.CharaRole.human(target))
+                boolean shouldDropRevolver = (game.isInnocent(target) || org.agmas.noellesroles.game.roles.neutral.chara.CharaRole.humanWillDieFromGun(target))
                         && !player.isCreative()
                         && mainHandStack.is(TMMItemTags.GUNS) && !org.agmas.noellesroles.content.item.DesperadoGunItem.isDerringerWeapon(mainHandStack);
                 var dropresult = AllowShootRevolverDrop.EVENT.invoker().allowDrop(player, target);

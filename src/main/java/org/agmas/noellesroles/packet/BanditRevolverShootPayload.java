@@ -82,18 +82,20 @@ public record BanditRevolverShootPayload(int target) implements CustomPacketPayl
                 boolean killedUndead = UndeadEntity.destroyByGun(var6, player, 30);
 
                 if (var6 instanceof Player target && target.distanceTo(player) < 30.0F) {
-                    SREGameWorldComponent game = SREGameWorldComponent.KEY.get(player.level());
-                    if (!game.isRole(player, ModRoles.EXECUTIONER) && (game.isInnocent(target) || org.agmas.noellesroles.game.roles.neutral.chara.CharaRole.human(target))
-                            && !player.isCreative() && player.getRandom().nextFloat() <= 0.2F) {
-                        player.setItemInHand(InteractionHand.MAIN_HAND, ItemStack.EMPTY);
-                        ItemEntity item = player.drop(TMMItems.REVOLVER.getDefaultInstance(), false, false);
-                        if (item != null) {
-                            item.setPickUpDelay(10);
-                            item.setThrower(player);
+                    if (!org.agmas.noellesroles.game.roles.neutral.chara.CharaRole.parry(target, player)) {
+                        SREGameWorldComponent game = SREGameWorldComponent.KEY.get(player.level());
+                        if (!game.isRole(player, ModRoles.EXECUTIONER) && (game.isInnocent(target) || org.agmas.noellesroles.game.roles.neutral.chara.CharaRole.humanWillDieFromGun(target))
+                                && !player.isCreative() && player.getRandom().nextFloat() <= 0.2F) {
+                            player.setItemInHand(InteractionHand.MAIN_HAND, ItemStack.EMPTY);
+                            ItemEntity item = player.drop(TMMItems.REVOLVER.getDefaultInstance(), false, false);
+                            if (item != null) {
+                                item.setPickUpDelay(10);
+                                item.setThrower(player);
+                            }
+                            ServerPlayNetworking.send(player, new GunDropPayload());
                         }
-                        ServerPlayNetworking.send(player, new GunDropPayload());
+                        GameUtils.killPlayer(target, true, player, GameConstants.DeathReasons.REVOLVER);
                     }
-                    GameUtils.killPlayer(target, true, player, GameConstants.DeathReasons.REVOLVER);
                 }
 
                 player.level().playSound((Player) null, player.getX(), player.getEyeY(), player.getZ(),

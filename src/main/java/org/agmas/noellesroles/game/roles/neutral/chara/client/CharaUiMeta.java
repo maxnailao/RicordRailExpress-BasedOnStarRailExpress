@@ -39,10 +39,10 @@ public final class CharaUiMeta {
         if (bellCut && running()) cracks(g, x, y, w, h, INK);
     }
 
-    public static void note(GuiGraphics g, int x, int y) {
+    public static void note(GuiGraphics g, int x, int y, int panelH) {
         if (enabled() && CharaClientArchive.isSoulless()) {
-            CharaSprite.HEART.draw(g, 0, x + 12, y + 16, .5F);
-            g.drawString(mc().font, CharaClientArchive.text("ink"), x + 20, y + 12, 0x65BD2334, false);
+            CharaSprite.HEART.draw(g, 0, x + 14, y + panelH - 16, .5F);
+            g.drawString(mc().font, CharaClientArchive.text("ink"), x + 22, y + panelH - 20, 0x65BD2334, false);
         }
     }
 
@@ -59,16 +59,15 @@ public final class CharaUiMeta {
         g.pose().translate(x, y, 1);
         g.pose().scale(scale, scale, 1);
         g.fill(46, 16, 254, 31, 0xFF28060B);
-        CharaSprite.CHARA_HEAD.draw(g, 0, 57, 23, .75F);
         g.drawCenteredString(mc().font, CharaClientArchive.text("paper"), 150, 19, 0xFFFF3343);
         g.pose().popPose();
     }
 
-    public static Component map(GuiGraphics g, String name, int index, int count, int x, int y, int w, int h) {
-        if (!enabled() || !CharaClientArchive.isLastRoundErased() || count == 0) return Component.literal(name);
-        if (index != Math.floorMod(id().hashCode(), count)) return Component.literal(name);
+    public static Component map(GuiGraphics g, int index, int count, int x, int y, int w, int h) {
+        if (!enabled() || !CharaClientArchive.isLastRoundErased() || count == 0) return null;
+        if (index != Math.floorMod(id().hashCode(), count)) return null;
         cracks(g, x, y, w, h, 0x75950817);
-        CharaSprite.HEART_BREAK.draw(g, 0, x + w - 13, y + 12, .85F);
+        CharaSprite.HEART_BREAK.draw(g, 0, x + 14, y + h - 14, .75F);
         return CharaFont.text("THE VOID");
     }
 
@@ -76,7 +75,6 @@ public final class CharaUiMeta {
         if (!enabled() || role == null || role != ModRoles.CHARA) return;
         cracks(g, x, y, w, h, INK);
         g.fill(x + 6, y + h - 4, x + w - 6, y + h - 3, INK);
-        CharaSprite.CHARA_HEAD.draw(g, 0, x + w - 12, y + h - 11, .85F);
         if (!focused) return;
         String memory = CharaClientArchive.isSoulless() ? "soul" : CharaClientArchive.wasErased() ? "void"
                 : CharaClientArchive.killedChara() ? "killer" : "new";
@@ -84,9 +82,11 @@ public final class CharaUiMeta {
         int length = mc().font.width(line);
         int left = Math.max(4, Math.min(x + (w - length) / 2, g.guiWidth() - length - 4));
         g.pose().pushPose();
-        g.pose().translate(0, 0, 200);
-        g.fill(left - 3, y + 2, left + length + 3, y + 15, 0xF219090D);
-        g.drawString(mc().font, line, left, y + 4, 0xFFFF475A);
+        int top = y + h + 2;
+        if (top + 14 > g.guiHeight() - 4) top = y - 15;
+        g.pose().translate(0, top, 260);
+        g.fill(left - 3, 0, left + length + 3, 13, 0xF219090D);
+        g.drawString(mc().font, line, left, 2, 0xFFFF475A);
         g.pose().popPose();
     }
 

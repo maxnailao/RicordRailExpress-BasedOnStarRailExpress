@@ -197,7 +197,7 @@ public record SniperShootPayload(Action action, int targetOrShooterId, @Nullable
                             }
                         }
                         // 击杀逻辑 - 狙击枪对雪原猎手和亡命徒变体不掉落
-                        if ((game.isInnocent(target) || org.agmas.noellesroles.game.roles.neutral.chara.CharaRole.human(target)) && !player.isCreative()) {
+                        if ((game.isInnocent(target) || org.agmas.noellesroles.game.roles.neutral.chara.CharaRole.humanWillDieFromGun(target)) && !player.isCreative()) {
                             // 雪原猎手使用狙击枪射击时，不触发掉落
                             if (game.isRole(player, ModRoles.SNOW_HUNTER)) {
                                 // 这里什么都不做，直接继续执行击杀

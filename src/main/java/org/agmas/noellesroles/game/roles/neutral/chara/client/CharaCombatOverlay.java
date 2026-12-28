@@ -51,8 +51,9 @@ final class CharaCombatOverlay {
         if (scene == null) return 0;
         int elapsed = age();
         return switch (scene) {
-            case ERASE -> elapsed >= 650 && elapsed < 2450 ? .65F + ThreadLocalRandom.current().nextFloat() * .35F : 0;
+            case ERASE -> elapsed >= 650 && elapsed < 2450 ? .85F + ThreadLocalRandom.current().nextFloat() * .45F : 0;
             case REFUSE -> impulse(elapsed - 1000, 220);
+            case REFUSE_LITE -> impulse(elapsed - 540, 160) * .45F;
             default -> 0;
         };
     }
@@ -73,9 +74,16 @@ final class CharaCombatOverlay {
             else if (cue == 1 && elapsed >= 1000) { cue++; CharaClientArchive.sound(CharaSounds.REVIVE_BURST); }
             else if (cue == 2 && elapsed >= 1340) { cue++; CharaClientArchive.sound(CharaSounds.TIME_TEAR); }
         }
+        if (scene == Scene.REFUSE_LITE) {
+            if (cue == 0 && elapsed >= 540) {
+                cue++;
+                Minecraft.getInstance().getSoundManager().play(SimpleSoundInstance.forUI(CharaSounds.REVIVE_BURST, 1.15F, .38F));
+            }
+        }
         if (elapsed >= switch (scene) {
             case ERASE -> 3200;
             case REFUSE -> 1550;
+            case REFUSE_LITE -> 850;
             case PEACE -> 3400;
             case LOAD -> 700;
             default -> 1200;
@@ -95,6 +103,7 @@ final class CharaCombatOverlay {
         RenderSystem.defaultBlendFunc();
         switch (scene) {
             case REFUSE -> refuse(graphics, font, elapsed, centerX, centerY);
+            case REFUSE_LITE -> refuseLite(graphics, elapsed, centerX, centerY);
             case LOAD -> impact(graphics, centerX, centerY, elapsed / 700F);
             case ERASE -> erase(graphics, elapsed);
             case FALL, PEACE -> {
@@ -114,6 +123,32 @@ final class CharaCombatOverlay {
         graphics.fill(0, 0, graphics.guiWidth(), graphics.guiHeight(), alpha << 24 | 0xFFFFFF);
     }
 
+    /** 轻量高速版 NMD 碎心重组：居中半透明不铺黑底、不挡操作，用于实战残血保命与 PROTECT 挡死。 */
+    private static void refuseLite(GuiGraphics graphics, int elapsed, int centerX, int centerY) {
+        int anchorY = centerY - 12;
+        if (elapsed < 140) {
+            float jitter = CharaClientConfig.full() ? (float) Math.sin(elapsed * .24) * 3 : 0;
+            graphics.setColor(1, 1, 1, .86F);
+            (elapsed < 60 ? HEART : HEART_BREAK).draw(graphics, 0, centerX + jitter, anchorY, 1.5F);
+        } else if (elapsed < 560) {
+            float phase = (elapsed - 140) / 420F;
+            double speed = Math.expm1(3.6 * phase) / Math.expm1(3.6);
+            double radius = 34 * (1 - speed);
+            graphics.setColor(1, 1, 1, .88F);
+            for (int index = 0; index < 4; index++) {
+                double angle = index * Math.PI / 2 + phase * Math.PI * 3.5;
+                shard(graphics, index, centerX + radius * Math.cos(angle), anchorY + radius * Math.sin(angle), angle, 1.15F);
+            }
+        } else {
+            float phase = Math.min(1, (elapsed - 560) / 290F);
+            float fade = 1 - phase;
+            graphics.setColor(1, 1, 1, fade * .55F);
+            HEART.draw(graphics, 0, centerX, anchorY, 1.5F + 4.5F * phase);
+            graphics.setColor(1, 1, 1, fade * .92F);
+            HEART.draw(graphics, 0, centerX, anchorY, 1.5F);
+        }
+    }
+
     private static void refuse(GuiGraphics graphics, Font font, int elapsed, int centerX, int centerY) {
         elapsed = elapsed * 255 / 155;
         int darkness = (int) (0xB8 * Math.clamp((2550 - elapsed) / 350F, 0, 1));
@@ -128,7 +163,7 @@ final class CharaCombatOverlay {
             double radius = Math.min(58, centerY * .46) * (1 - speed);
             for (int index = 0; index < 4; index++) {
                 double angle = index * Math.PI / 2 + (elapsed - 300) * .00054 + speed * Math.PI * 4;
-                shard(graphics, index, centerX + radius * Math.cos(angle), centerY + radius * Math.sin(angle), angle);
+                shard(graphics, index, centerX + radius * Math.cos(angle), centerY + radius * Math.sin(angle), angle, 1.6F);
             }
             String line = CharaClientArchive.text("refuse").getString();
             int count = Math.min(line.length(), (elapsed - 300) * line.length() / 580);
@@ -153,67 +188,52 @@ final class CharaCombatOverlay {
         HEART.draw(graphics, 0, centerX, centerY, 2);
     }
 
-    private static void shard(GuiGraphics graphics, int index, double posX, double posY, double angle) {
+    private static void shard(GuiGraphics graphics, int index, double posX, double posY, double angle, float scale) {
         graphics.pose().pushPose();
         graphics.pose().translate(posX, posY, 0);
         graphics.pose().mulPose(Axis.ZP.rotation((float) angle));
-        HEART_SHARDS.draw(graphics, index, 0, 0, 1.6F);
+        HEART_SHARDS.draw(graphics, index, 0, 0, scale);
         graphics.pose().popPose();
     }
 
+    /** 还原 UT 原版抹除：居中弧形红斩 -> 整屏整齐纯红 9 矩阵整体高频剧震 -> 纯黑静默。 */
     private static void erase(GuiGraphics graphics, int elapsed) {
         int width = graphics.guiWidth(), height = graphics.guiHeight();
-        graphics.fill(0, 0, width, height, elapsed < 650 ? 0xEB000000 : 0xFF000000);
+        graphics.fill(0, 0, width, height, 0xFF000000);
         if (elapsed >= 2450) return;
         if (elapsed < 650) {
-            float swing = elapsed < 405 ? elapsed / 2025F : .2F + .8F * (elapsed - 405) / 245F;
+            float swing = Math.clamp(elapsed / 560F, 0, 1);
             CharaEffects.slash(graphics, swing);
             if (elapsed > 535 && CharaClientConfig.full()) flash(graphics, (elapsed - 535) / 115F);
             return;
         }
         boolean shake = CharaClientConfig.full() && !io.wifi.starrailexpress.SREClientConfig.instance().disableScreenShake;
         var random = ThreadLocalRandom.current();
-        int step = Math.max(10, width / 37);
-        int offsetX = shake ? random.nextInt(-step, step + 1) : 0;
-        int offsetY = shake ? random.nextInt(-step, step + 1) : 0;
+        int cellW = Math.max(18, width / 18);
+        int cellH = Math.max(20, Math.round(cellW * ((float) DMG_NUM.height / DMG_NUM.width)));
+        int jitterX = shake ? random.nextInt(-cellW / 2, cellW / 2 + 1) : 0;
+        int jitterY = shake ? random.nextInt(-cellH / 2, cellH / 2 + 1) : 0;
+        int cols = width / cellW + 4;
+        int rows = height / cellH + 4;
+        int originX = -cellW * 2 + jitterX;
+        int originY = -cellH * 2 + jitterY;
         graphics.flush();
         RenderSystem.enableBlend();
         RenderSystem.setShader(GameRenderer::getPositionTexColorShader);
         RenderSystem.setShaderTexture(0, DMG_NUM.texture);
         var matrix = graphics.pose().last().pose();
         var buffer = Tesselator.getInstance().begin(VertexFormat.Mode.QUADS, DefaultVertexFormat.POSITION_TEX_COLOR);
-        for (int layer = 0; layer < 4; layer++) {
-            int size = switch (layer) {
-                case 0 -> step;
-                case 1 -> width / 11;
-                case 2 -> width / 8;
-                default -> width / 6;
-            };
-            int color = switch (layer) {
-                case 0 -> 0xFF97000A;
-                case 1 -> 0xFFCF0011;
-                case 2 -> 0xFFFF0018;
-                default -> 0xFFFF2027;
-            };
-            int origin = layer == 0 ? -2 * step : (width - 9 * size) / 2;
-            int first = layer == 0 ? -2 * step : height * (layer * 2 - 1) / 6 - size / 2;
-            int rows = layer == 0 ? height / step + 5 : 1;
-            int columns = layer == 0 ? width / step + 6 : 9;
-            int band = Math.max(3, size / 6);
-            for (int row = 0; row < rows; row++) {
-                for (int strip = 0; strip < size; strip += band) {
-                    int shift = shake && random.nextInt(5) == 0 ? random.nextInt(-step * 2, step * 2 + 1) : 0;
-                    int top = first + offsetY + row * size + strip;
-                    int bottom = top + Math.min(band, size - strip);
-                    float upper = (float) strip / size, lower = (float) (strip + bottom - top) / size;
-                    for (int column = 0; column < columns; column++) {
-                        int left = origin + offsetX + shift + column * size;
-                        buffer.addVertex(matrix, left, top, 0).setUv(.9F, upper).setColor(color);
-                        buffer.addVertex(matrix, left, bottom, 0).setUv(.9F, lower).setColor(color);
-                        buffer.addVertex(matrix, left + size, bottom, 0).setUv(1, lower).setColor(color);
-                        buffer.addVertex(matrix, left + size, top, 0).setUv(1, upper).setColor(color);
-                    }
-                }
+        int color = 0xFFFF0019;
+        for (int row = 0; row < rows; row++) {
+            int top = originY + row * cellH;
+            int bottom = top + cellH - 2;
+            for (int col = 0; col < cols; col++) {
+                int left = originX + col * cellW;
+                int right = left + cellW - 2;
+                buffer.addVertex(matrix, left, top, 0).setUv(.9F, 0).setColor(color);
+                buffer.addVertex(matrix, left, bottom, 0).setUv(.9F, 1).setColor(color);
+                buffer.addVertex(matrix, right, bottom, 0).setUv(1, 1).setColor(color);
+                buffer.addVertex(matrix, right, top, 0).setUv(1, 0).setColor(color);
             }
         }
         BufferUploader.drawWithShader(buffer.buildOrThrow());

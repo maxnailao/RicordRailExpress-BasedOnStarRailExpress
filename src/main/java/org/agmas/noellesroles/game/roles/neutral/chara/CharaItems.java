@@ -27,6 +27,7 @@ import net.minecraft.world.level.Level;
 import net.minecraft.world.phys.EntityHitResult;
 import org.agmas.noellesroles.game.roles.neutral.roulette_devil.RouletteDevilRole;
 import org.agmas.noellesroles.init.ModItems;
+import pro.fazeclan.river.stupid_express.constants.SEItems;
 
 public final class CharaItems {
     public static final Item MERCY = ModItems.register(new Mercy(), "chara_mercy");
@@ -61,12 +62,21 @@ public final class CharaItems {
 
     public static boolean gun(ItemStack stack) {
         return !stack.is(ModItems.FAKE_REVOLVER) && (stack.is(TMMItemTags.GUNS) || stack.is(TMMItems.SNIPER_RIFLE)
-                || TaczXm20Compat.isXm20Any(stack) || stack.is(ModItems.SHORT_SHOTGUN));
+                || TaczXm20Compat.isXm20Any(stack) || stack.is(ModItems.SHORT_SHOTGUN)
+                || stack.is(ModItems.EXECUTIONER_GUN) || stack.is(ModItems.ZERO_ONE_FIVE_GUN)
+                || stack.is(ModItems.DESPERADO_GUN) || stack.is(ModItems.SILENCED_PISTOL)
+                || stack.is(ModItems.DUAL_PISTOL_LEFT) || stack.is(ModItems.DUAL_PISTOL_RIGHT));
     }
 
     private static boolean contraband(ItemStack stack) {
         return stack.is(TMMItems.GRENADE) || stack.is(ModItems.BOMB) || stack.is(ModItems.THROWING_AXE)
-                || stack.is(ModItems.SCARLET_PERCEPTION_SWORD) || stack.getItem() instanceof KnifeItem
+                || stack.is(ModItems.THROWING_KNIFE) || stack.is(ModItems.NINJA_SHURIKEN)
+                || stack.is(ModItems.SCARLET_PERCEPTION_SWORD) || stack.is(ModItems.YINYANG_SWORD)
+                || stack.is(ModItems.PIGE_SWORD) || stack.is(ModItems.FIRE_AXE)
+                || stack.is(ModItems.DREAM_AXE) || stack.is(ModItems.DREAM_DIAMOND_SWORD)
+                || stack.is(ModItems.BENEVOLENCE_SWORD) || stack.is(SEItems.FLAMETHROWER)
+                || stack.is(SEItems.FIRE_GUN) || stack.is(SEItems.LIGHTER)
+                || stack.getItem() instanceof KnifeItem
                 && !stack.is(ModItems.FAKE_KNIFE) && (!stack.is(KNIFE) || awakened(stack));
     }
 
@@ -122,7 +132,8 @@ public final class CharaItems {
                 CharaPackets.say(owner, "check." + clue, target.getScoreboardName(), atk, def);
                 CharaPackets.say(target, "checked_alert");
                 CharaPackets.mark(target, owner, 80, 0xFFD84D);
-                if ((recentBlood || recentCorpse) && data.foundBlood.add(id)) data.hope(owner, 15, true);
+                // 仅近期真实击杀痕迹计为探查壮举，避免验尸官或路人摸尸白刷壮举。
+                if (recentBlood && data.foundBlood.add(id)) data.hope(owner, 15, true);
                 cooldown = 500;
             }
             case PROTECT -> {
@@ -200,10 +211,9 @@ public final class CharaItems {
                     return InteractionResultHolder.fail(stack);
                 }
                 data.bond = target;
-                data.bondEnd = now + 90;
+                data.bondEnd = now + 70;
                 data.bondStruggle = 0;
-                data.bondTargetSneaking = target.isShiftKeyDown();
-                CharaMeta.revealFriskTool(owner, 95);
+                CharaMeta.revealFriskTool(owner, 75);
                 CharaPackets.mark(target, owner, 25, 0xFF4D4D);
                 CharaPackets.say(target, "wrist");
                 CharaPackets.say(owner, "reach", target.getScoreboardName());
@@ -278,17 +288,32 @@ public final class CharaItems {
         }
 
         @Override public void onUseTick(Level world, LivingEntity user, ItemStack stack, int remaining) {
-            if (!(user instanceof ServerPlayer player) || awakened(stack)) return;
+            if (!(user instanceof ServerPlayer player)) return;
             int held = getUseDuration(stack, user) - remaining + 1;
-            if (held != 20 && held != 30) return;
             var data = CharaRole.data(player);
-            if (data == null || data.level != 1 || !CharaRole.active(player)) return;
+            if (data == null || !CharaRole.active(player)) return;
+            if (awakened(stack)) {
+                // 真刀光条滑过最右端（第 26 刻）自动算滑空收尾，避免光标卡死在右端无限捏刀。
+                if (held >= 26 && data.chargeStartTick >= 0) {
+                    data.chargeStartTick = -1;
+                    data.knifeAt = world.getGameTime() + 24;
+                    player.getCooldowns().addCooldown(KNIFE, 24);
+                    player.stopUsingItem();
+                    data.whiffStreak++;
+                    String taunt = data.whiffStreak >= 2 ? "whiff_streak" : "whiff";
+                    data.later(6, () -> CharaPackets.say(player, taunt));
+                }
+                return;
+            }
+            if (held != 20 && held != 30 || data.level != 1) return;
             long now = world.getGameTime();
             if (held == 20 && now <= data.confirmUntil && data.confirmUntil > 0) {
                 player.stopUsingItem();
                 data.fall(player);
             } else if (held == 30) {
                 data.confirmUntil = now + 120;
+                player.stopUsingItem();
+                CharaRole.sound(player, CharaSounds.ENCOUNTER);
                 CharaPackets.say(player, "draw");
             }
         }
@@ -300,8 +325,9 @@ public final class CharaItems {
                 if (data == null || data.chargeStartTick < 0) return true;
                 long elapsed = world.getGameTime() - data.chargeStartTick;
                 data.chargeStartTick = -1;
-                if (elapsed >= 8 && canStartKnifeCharge(world, player, InteractionHand.MAIN_HAND, stack)) {
-                    data.crit = usedTicks >= 10 && usedTicks <= 14;
+                if ((elapsed >= 8 || usedTicks >= 8) && canStartKnifeCharge(world, player, InteractionHand.MAIN_HAND, stack)) {
+                    int center = (int) Math.round((elapsed + usedTicks) * .5);
+                    data.crit = center >= 10 && center <= 14;
                     data.stabUntil = world.getGameTime() + 5;
                     player.getCooldowns().addCooldown(KNIFE, 80);
                 }

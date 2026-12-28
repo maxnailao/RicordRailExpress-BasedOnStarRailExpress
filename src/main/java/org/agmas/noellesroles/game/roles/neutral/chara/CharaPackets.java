@@ -21,7 +21,7 @@ public final class CharaPackets {
         @Override public Type<State> type() { return ID; }
     }
 
-    public enum Scene { FALL, REFUSE, PEACE, CUT, LOAD, ERASE, END_JUDGE, CLEAR, CHOICE, WAIT, CONTRACT, PACIFIST_SOULLESS }
+    public enum Scene { FALL, REFUSE, REFUSE_LITE, PEACE, CUT, LOAD, ERASE, END_JUDGE, CLEAR, CHOICE, WAIT, CONTRACT, PACIFIST_SOULLESS }
     public enum FxType { KNIFE_HIT, KNIFE_CRIT, BLOCK, MISS, REFUSE_3D, BOND, PULSE }
     public enum Choice { CHECK, PROTECT, CALM }
 
@@ -66,7 +66,7 @@ public final class CharaPackets {
 
     static void say(ServerPlayer player, String key, Object... args) {
         if (switch (key) {
-            case "guard", "unavailable", "need_spare", "no_shadow", "save_immune", "calm_target", "armed", "spent", "peace_spent", "interrupted", "loaded" -> true;
+            case "guard", "unavailable", "need_spare", "save_immune", "calm_target", "armed", "spent", "peace_spent", "interrupted", "loaded" -> true;
             default -> false;
         }) {
             player.displayClientMessage(net.minecraft.network.chat.Component.translatable("message.noellesroles.chara." + key, args)

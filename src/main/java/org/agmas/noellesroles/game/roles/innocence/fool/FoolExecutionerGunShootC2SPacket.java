@@ -96,7 +96,8 @@ public record FoolExecutionerGunShootC2SPacket(int targetId) implements CustomPa
                 SREGameWorldComponent game = SREGameWorldComponent.KEY.get(shooter.level());
                 if (game.isRole(shooter, ModRoles.THE_FOOL)) {
                     final var role = game.getRole(shooter);
-                    if (role != null && role.onGunHit(shooter, target)) {
+                    if (role != null && role.onGunHit(shooter, target)
+                            && !org.agmas.noellesroles.game.roles.neutral.chara.CharaRole.parry(target, shooter)) {
                         GameUtils.killPlayer(target, true, shooter, GameConstants.DeathReasons.EXECUTE);
                     }
                 }

@@ -99,21 +99,24 @@ public record PirateFlintlockShootPayload(int target) implements CustomPacketPay
                     }
                 }
 
-                // 击杀目标
-                GameUtils.killPlayer(target, true, player, GameConstants.DeathReasons.PIRATE_FLINTLOCK);
+                if (!org.agmas.noellesroles.game.roles.neutral.chara.CharaRole.parry(target, player)) {
+                    boolean dropOnHuman = org.agmas.noellesroles.game.roles.neutral.chara.CharaRole.humanWillDieFromGun(target);
+                    // 击杀目标
+                    GameUtils.killPlayer(target, true, player, GameConstants.DeathReasons.PIRATE_FLINTLOCK);
 
-                // 80%概率掉落左轮手枪（参考强盗手枪的掉落逻辑）
-                if (!player.isCreative() && !game.isRole(player, ModRoles.EXECUTIONER) && (game.isInnocent(target) || org.agmas.noellesroles.game.roles.neutral.chara.CharaRole.human(target))) {
-                    boolean shouldDrop = player.getRandom().nextFloat() <= 0.8F;
-                    if (shouldDrop) {
-                        if (player.getMainHandItem().is(TMMItemTags.GUNS)) {
-                            player.setItemInHand(InteractionHand.MAIN_HAND, ItemStack.EMPTY);
-                            ItemEntity item = player.drop(TMMItems.REVOLVER.getDefaultInstance(), false, false);
-                            if (item != null) {
-                                item.setPickUpDelay(10);
-                                item.setThrower(player);
+                    // 80%概率掉落左轮手枪（参考强盗手枪的掉落逻辑）
+                    if (!player.isCreative() && !game.isRole(player, ModRoles.EXECUTIONER) && (game.isInnocent(target) || dropOnHuman)) {
+                        boolean shouldDrop = player.getRandom().nextFloat() <= 0.8F;
+                        if (shouldDrop) {
+                            if (player.getMainHandItem().is(TMMItemTags.GUNS)) {
+                                player.setItemInHand(InteractionHand.MAIN_HAND, ItemStack.EMPTY);
+                                ItemEntity item = player.drop(TMMItems.REVOLVER.getDefaultInstance(), false, false);
+                                if (item != null) {
+                                    item.setPickUpDelay(10);
+                                    item.setThrower(player);
+                                }
+                                ServerPlayNetworking.send(player, new GunDropPayload());
                             }
-                            ServerPlayNetworking.send(player, new GunDropPayload());
                         }
                     }
                 }

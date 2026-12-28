@@ -181,7 +181,7 @@ public final class CharaHud {
                 target = star.getId();
                 if (held++ % 2 == 0) ClientPlayNetworking.send(new CharaPackets.Hold(target));
             } else release();
-            for (String key : new String[]{"load", "block", "guard", "slashCooldown", "mercy", "stagger", "bond", "healCd"}) {
+            for (String key : new String[]{"load", "block", "guard", "slashCooldown", "act", "mercy", "stagger", "bond", "healCd", "starWarm"}) {
                 if (state.getInt(key) > 0) state.putInt(key, state.getInt(key) - 1);
             }
         });
@@ -202,7 +202,7 @@ public final class CharaHud {
         net.fabricmc.fabric.api.client.screen.v1.ScreenEvents.AFTER_INIT.register((client, screen, width, height) ->
                 net.fabricmc.fabric.api.client.screen.v1.ScreenEvents.afterRender(screen).register(
                         (rendered, graphics, mouseX, mouseY, partialTick) ->
-                                CharaDialogueOverlay.renderOverScreen(rendered, graphics)));
+                                CharaDialogueOverlay.renderOverScreen(rendered, graphics, mouseX, mouseY)));
     }
 
     private static void release() {
@@ -213,6 +213,9 @@ public final class CharaHud {
 
     private static int lastGroup = -1;
     private static long hoverAt, shatteredAt, shakeUntil, hurtUntil;
+    private static long targetFadeUntil;
+    private static float targetFreezeTicks;
+    private static boolean wasChargingKnife;
     private static final int[] FIRST = {0, 2, 3, 8};
     private static int lastItem = 3;
     private static long expandedAt;
@@ -221,6 +224,12 @@ public final class CharaHud {
     private static final CharaSprite[] BUTTONS = {BTN_FIGHT, BTN_ACT, BTN_ITEM, BTN_MERCY};
 
     static CompoundTag state() { return state; }
+
+    public static boolean isDrawingTargetBar() {
+        var player = Minecraft.getInstance().player;
+        if (!visible() || isHuman() || player == null) return false;
+        return player.getUseItem().is(CharaItems.KNIFE) || Util.getMillis() < targetFadeUntil;
+    }
 
     public static boolean visible() {
         return !SREClient.shouldRenderVanillaHud() && SREClient.shouldUseTrainHud() && inRound();
@@ -245,8 +254,8 @@ public final class CharaHud {
         return true;
     }
 
-    public static void inventoryDialogue(GuiGraphics graphics) {
-        CharaDialogueOverlay.render(graphics);
+    public static void inventoryDialogue(GuiGraphics graphics, int mouseX, int mouseY) {
+        CharaDialogueOverlay.inventory(graphics, mouseX, mouseY);
     }
 
     public static boolean rejectMercy() {
@@ -285,19 +294,19 @@ public final class CharaHud {
         graphics.fill(0, 0, 244, 12, 0xE0000000);
         int level = state.getInt("lv");
         String name = isHuman() ? "Frisk  HOPE " + "I".repeat(Math.clamp(state.getInt("stage"), 1, 3)) : "Chara  LV " + level;
-        CharaFont.fit(graphics, name, 2, 1, 70, -1, false);
+        CharaFont.fit(graphics, name, 2, 1, 62, -1, false);
         float progress = isHuman() ? state.getInt("hope") / 100F : (float) state.getInt("souls") / Math.max(1, state.getInt("threshold"));
         if (level == 19) progress = 1F - (float) (state.getInt("judges") + Math.max(0, state.getInt("survivors") - state.getInt("limit")))
                 / Math.max(1, 2 * SREGameWorldComponent.KEY.get(client.level).getStartingPlayerCount());
-        graphics.fill(2, 10, 72, 11, 0xFF503C42);
-        graphics.fill(2, 10, 2 + Math.round(70 * Math.clamp(progress, 0, 1)), 11, isHuman() ? 0xFFFFDA6A : 0xFFFF3850);
+        graphics.fill(2, 10, 64, 11, 0xFF503C42);
+        graphics.fill(2, 10, 2 + Math.round(62 * Math.clamp(progress, 0, 1)), 11, isHuman() ? 0xFFFFDA6A : 0xFFFF3850);
         hp(graphics, now);
         boolean cut = level >= 7 && selected == 2;
-        String skill = isHuman() ? "SAVE" : cut ? "CUT" : "BLK";
-        int cooldown = seconds(state.getInt(isHuman() ? (state.getInt("stage") == 3 ? "mercy" : "load") : cut ? "slashCooldown" : "block"));
+        String skill = isHuman() ? (state.getInt("stage") == 3 ? "SAVE" : "ACT") : cut ? "CUT" : "BLK";
+        int cooldown = seconds(state.getInt(isHuman() ? (state.getInt("stage") == 3 ? "mercy" : "act") : cut ? "slashCooldown" : "block"));
         if (cooldown > 0) skill += " " + cooldown + "s";
         if (state.getInt("stagger") > 0) skill = text("stagger").getString();
-        CharaFont.fit(graphics, starLabel() + " " + skill, 179, 2, 63, 0xFFFFDA6A, true);
+        CharaFont.fit(graphics, starStatusLabel() + " " + skill, 180, 2, 62, 0xFFFFDA6A, true);
         for (int index = 0; index < BUTTONS.length; index++) {
             boolean active = index == group, broken = index == 3 && !isHuman();
             float center = 27.5F + index * 63;
@@ -316,11 +325,16 @@ public final class CharaHud {
             } else if (index == 2 && active) {
                 float phase = Math.clamp((now - expandedAt) / 120F, 0, 1);
                 float spread = phase * phase * (3 - 2 * phase);
-                graphics.fill(middle - 1, 34, middle + 1, 37, 0xFFFFFF00);
+                graphics.pose().pushPose();
+                graphics.pose().translate(0, -2, 160);
+                int halfSpan = Math.round(10 + 38 * spread);
+                graphics.fill(middle - halfSpan - 1, 16, middle + halfSpan + 1, 36, 0xD8000000);
+                graphics.fill(middle - 1, 36, middle + 1, 38, 0xFFFFFF00);
                 for (int item = 3; item <= 7; item++) {
-                    if (item != selected) slot(graphics, item, middle + Math.round((item - 5) * 20 * spread), -1);
+                    if (item != selected) slot(graphics, item, middle + Math.round((item - 5) * 19 * spread), -1);
                 }
-                slot(graphics, selected, middle + Math.round((selected - 5) * 20 * spread), -1);
+                slot(graphics, selected, middle + Math.round((selected - 5) * 19 * spread), -1);
+                graphics.pose().popPose();
             } else if (index == 2) {
                 int total = 0;
                 for (int item = 3; item <= 7; item++) {
@@ -402,34 +416,46 @@ public final class CharaHud {
         return "★" + CharaFont.DIRECTIONS.substring(index, index + 1) + Math.round(delta.length()) + "m";
     }
 
+    /** 底栏右侧存档星状态：冷却中或预热中优先显示秒数/预热提示，避免按 G 无反馈。 */
+    private static String starStatusLabel() {
+        int loadCd = seconds(state.getInt("load"));
+        if (loadCd > 0) return "★" + loadCd + "s";
+        if (state.getBoolean("star") && state.getInt("starWarm") > 0) return "★…";
+        return starLabel();
+    }
+
     private static void render(GuiGraphics graphics, Minecraft client, float partial) {
-        int center = graphics.guiWidth() / 2, top = graphics.guiHeight() / 2 + 15;
+        int center = graphics.guiWidth() / 2;
         int bond = state.getInt("bond");
         if (held > 0 || bond > 0) {
-            graphics.fill(center - 31, top, center + 31, top + 5, 0xFF181210);
-            int progress = held > 0 ? Math.min(60, held * 2) : Math.clamp((90 - bond) * 60 / 90, 0, 60);
-            graphics.fill(center - 30, top + 1, center - 30 + progress, top + 4, 0xFFFFCF31);
+            // 引导进度条放在准星正上方，避开准星下方 RoleNameRenderer 玩家名牌。
+            int barTop = graphics.guiHeight() / 2 - 18;
+            graphics.fill(center - 31, barTop, center + 31, barTop + 5, 0xFF181210);
+            int progress = held > 0 ? Math.min(60, held * 2) : Math.clamp((70 - bond) * 60 / 70, 0, 60);
+            graphics.fill(center - 30, barTop + 1, center - 30 + progress, barTop + 4, 0xFFFFCF31);
         }
-        if (!visible() || isHuman() || !client.player.getUseItem().is(CharaItems.KNIFE)) return;
-        float ticks = client.player.getTicksUsingItem() + partial;
+        long now = Util.getMillis();
+        boolean charging = visible() && !isHuman() && client.player.getUseItem().is(CharaItems.KNIFE);
+        if (charging) {
+            targetFreezeTicks = client.player.getTicksUsingItem() + partial;
+            wasChargingKnife = true;
+        } else if (wasChargingKnife) {
+            wasChargingKnife = false;
+            targetFadeUntil = now + 350;
+        }
+        if (!charging && (!visible() || isHuman() || now >= targetFadeUntil)) return;
+        float ticks = charging ? targetFreezeTicks : targetFreezeTicks;
+        float alpha = charging ? 1F : Math.clamp((targetFadeUntil - now) / 350F, 0, 1);
+        int top = graphics.guiHeight() / 2 + 14;
         int left = center - 84;
         boolean crit = ticks >= 10 && ticks <= 14.5F;
+        com.mojang.blaze3d.systems.RenderSystem.enableBlend();
+        graphics.setColor(1, 1, 1, alpha);
         TARGET_BAR.draw(graphics, 0, center, top + 18, 168F / TARGET_BAR.width);
-        int gold = crit ? 0xFFFFFAD6 : 0xD9F9CF69;
-        for (int side = -1; side <= 1; side += 2) {
-            int edge = center + side * 14;
-            graphics.fill(edge, top + 2, edge - side * 4, top + 3, gold);
-            graphics.fill(edge, top + 2, edge - side, top + 6, gold);
-            graphics.fill(edge, top + 33, edge - side * 4, top + 34, gold);
-            graphics.fill(edge, top + 30, edge - side, top + 34, gold);
-        }
-        float pulse = Math.max(0, 1 - Math.abs(ticks - 12) / 1.35F);
-        if (pulse > 0) {
-            int radius = Math.round(3 + 5 * pulse);
-            graphics.fill(center - radius, top + 17, center + radius, top + 19, (int) (220 * pulse) << 24 | 0xFFF4A5);
-            graphics.fill(center - 1, top, center + 1, top + 36, (int) (245 * pulse) << 24 | 0xFFFFFF);
-        }
-        TARGET_CURSOR.draw(graphics, crit ? 1 : 0, left + Math.min(24F, ticks) * 7, top + 18, .30F);
+        int cursorFrame = charging ? (crit ? 1 : 0) : ((int) (now / 55) % 2);
+        if (!charging && ticks >= 24F) graphics.setColor(.6F, .6F, .6F, alpha);
+        TARGET_CURSOR.draw(graphics, cursorFrame, left + Math.min(24F, ticks) * 7, top + 18, .30F);
+        graphics.setColor(1, 1, 1, 1);
     }
 
     private static void hp(GuiGraphics graphics, long now) {
@@ -439,20 +465,16 @@ public final class CharaHud {
         int channel = Math.round(255 - 210 * pulse);
         int color = 0xFFFF0000 | channel << 8;
         int shift = now < hurtUntil ? Math.round((float) Math.sin(now * .13) * 2) : 0;
-        HP_NAME.draw(graphics, 0, 84 + shift, 6, .5F);
-        graphics.fill(95 + shift, 2, 132 + shift, 10, 0xFF94000A);
-        graphics.fill(95 + shift, 2, 95 + shift + Math.round(37 * ratio), 10, color);
-        if (isHuman()) {
-            CharaFont.fit(graphics, hp + " / " + maxHp, 135, 2, 40, color | channel, false);
-            return;
-        }
+        HP_NAME.draw(graphics, 0, 74 + shift, 6, .45F);
+        graphics.fill(83 + shift, 2, 116 + shift, 10, 0xFF94000A);
+        graphics.fill(83 + shift, 2, 83 + shift + Math.round(33 * ratio), 10, color);
         int left = state.getInt("healsLeft"), cooldown = state.getInt("healCd");
-        String food = left == 0 ? " ×0" : cooldown > 0 ? " · " + seconds(cooldown) + "s" : " · " + left;
-        CharaFont.fit(graphics, hp + "/" + maxHp + food, 134, 2, 43, color | channel, false);
-        graphics.fill(95 + shift, 10, 132 + shift, 11, 0xFF573638);
+        String food = left == 0 ? " ×0" : cooldown > 0 ? " ·" + seconds(cooldown) + "s" : " ·" + left;
+        CharaFont.fit(graphics, hp + "/" + maxHp + food, 119, 2, 58, color | channel, false);
+        graphics.fill(83 + shift, 10, 116 + shift, 11, 0xFF573638);
         if (left > 0) {
             float ready = 1F - (float) cooldown / CharaRole.FOOD_HEAL_COOLDOWN;
-            graphics.fill(95 + shift, 10, 95 + shift + Math.round(37 * ready), 11, cooldown > 0 ? 0xFFAA702C : 0xFFFFDA6A);
+            graphics.fill(83 + shift, 10, 83 + shift + Math.round(33 * ready), 11, cooldown > 0 ? 0xFFAA702C : 0xFFFFDA6A);
         }
     }
 

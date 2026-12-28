@@ -991,7 +991,6 @@ public class SREMurderGameMode extends GameMode {
         // 因此超时判定必须放在亡命徒检查之前，避免覆盖掉亡命徒的拦截结果
         if (!SREGameTimeComponent.KEY.get(serverWorld).hasTime())
             winStatus = GameUtils.WinStatus.TIME;
-        else if (winStatus != GameUtils.WinStatus.NONE && CharaMeta.checkBeforeSettlement(serverWorld)) return;
 
         // 检查场上是否存在亡命徒（含屠夫、清算者等变体）
         if (winStatus != GameUtils.WinStatus.NONE) {
@@ -1035,6 +1034,8 @@ public class SREMurderGameMode extends GameMode {
                 }
             }
         }
+        if (winStatus != GameUtils.WinStatus.NONE && winStatus != GameUtils.WinStatus.TIME
+                && CharaMeta.checkBeforeSettlement(serverWorld)) return;
 
         // game end on win and display
         GameUtils.WinStatus modifiedWinStatus = allowGameEnd(serverWorld, winStatus, false, gameWorldComponent);

@@ -143,9 +143,13 @@ public record DesertEagleShootPayload(Action action, int targetId, boolean isHea
                     }
                 }
 
+                if (org.agmas.noellesroles.game.roles.neutral.chara.CharaRole.parry(target, player)) {
+                    OnRevolverUsed.fire(player, target, false);
+                    return;
+                }
                 // 掉落逻辑 - 参考狙击枪：好人打好人时掉落沙鹰、给予左轮
                 // 巫毒师在 voodooShotLikeEvil 配置下视为邪恶目标，不触发掉落
-                if ((game.isInnocent(target) || org.agmas.noellesroles.game.roles.neutral.chara.CharaRole.human(target)) && !player.isCreative()
+                if ((game.isInnocent(target) || org.agmas.noellesroles.game.roles.neutral.chara.CharaRole.humanWillDieFromGun(target)) && !player.isCreative()
                         && !game.isRole(player, ModRoles.EXECUTIONER)
                         && !(NoellesRolesConfig.HANDLER.instance().voodooShotLikeEvil
                                 && game.isRole(target, ModRoles.VOODOO))) {

@@ -195,6 +195,7 @@ public class RoleIntroduceScreen extends Screen {
 
     private Object selectedRole = null;
     private int activeTabIndex = 0;
+    private int lastPeaceRowY;
     private final CharaIntroDialogue charaDialogue = new CharaIntroDialogue();
     private final List<DetailTab> tabs = new ArrayList<>();
 
@@ -499,6 +500,11 @@ public class RoleIntroduceScreen extends Screen {
         protected int maxScroll = 0;
         protected int peaceLine = -1;
 
+        private boolean hasMargin() {
+            return selectedRole == ModRoles.CHARA && peaceLine >= 0 && peaceLine < lines.size()
+                    && charaDialogue.isScribbled();
+        }
+
         protected int getLineHeight() {
             return font.lineHeight + 2;
         }
@@ -507,14 +513,20 @@ public class RoleIntroduceScreen extends Screen {
         public void render(GuiGraphics g, int x, int y, int w, int h, int mouseX, int mouseY, float partialTick) {
             g.enableScissor(x, y, x + w, y + h);
             int lineY = y - scrollOffset;
-            for (FormattedCharSequence line : lines) {
+            boolean margin = hasMargin();
+            for (int i = 0; i < lines.size(); i++) {
+                var line = lines.get(i);
                 if (lineY + getLineHeight() > y && lineY < y + h) {
                     g.drawString(font, line, x, lineY, 0xFFFFFF);
                 }
+                if (margin && i == peaceLine) {
+                    lastPeaceRowY = lineY;
+                    charaDialogue.mark(g, x, lineY, font.width(line), w);
+                    lineY += getLineHeight();
+                    charaDialogue.margin(g, x, lineY, w);
+                }
                 lineY += getLineHeight();
             }
-            if (selectedRole == ModRoles.CHARA && peaceLine >= 0 && peaceLine < lines.size())
-                charaDialogue.mark(g, x, y - scrollOffset + peaceLine * getLineHeight(), font.width(lines.get(peaceLine)), w);
             g.disableScissor();
             int totalH = getContentHeight();
             maxScroll = Math.max(0, totalH - h);
@@ -537,7 +549,7 @@ public class RoleIntroduceScreen extends Screen {
 
         @Override
         public int getContentHeight() {
-            return lines.size() * getLineHeight();
+            return (lines.size() + (hasMargin() ? 1 : 0)) * getLineHeight();
         }
 
         @Override
@@ -1925,9 +1937,9 @@ public class RoleIntroduceScreen extends Screen {
         renderDetailTabBar(g, mouseX, mouseY, rightX + PANEL_PAD, getDetailTabBarTop(), rightW - PANEL_PAD * 2,
                 tabBarH);
 
+        lastPeaceRowY = Integer.MIN_VALUE;
         renderDetailContent(g, mouseX, mouseY, contentY, contentH);
-        charaDialogue.render(g, rightX + PANEL_PAD, contentY + contentH, rightW - PANEL_PAD * 2,
-                panelY + panelH - PANEL_PAD - contentY - contentH, mouseX, mouseY);
+        charaDialogue.render(g, rightX, contentY, rightW, contentH, lastPeaceRowY, mouseX, mouseY);
     }
 
     private void renderDetailContent(GuiGraphics g, int mouseX, int mouseY, int contentY, int contentH) {
@@ -2048,7 +2060,7 @@ public class RoleIntroduceScreen extends Screen {
     // ══════════════════════════════════════════════════════════════════
     @Override
     public boolean mouseClicked(double mx, double my, int button) {
-        if (button == 0 && selectedRole == ModRoles.CHARA && charaDialogue.click(mx, my)) return true;
+        if (selectedRole == ModRoles.CHARA && charaDialogue.click(mx, my, button)) return true;
         if (button == 0) {
             if (modeBtnX != null && modeBtnW != null) {
                 for (int i = 0; i < modeBtnX.length; i++) {

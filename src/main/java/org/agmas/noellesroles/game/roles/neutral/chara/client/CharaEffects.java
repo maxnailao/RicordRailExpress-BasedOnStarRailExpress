@@ -48,15 +48,22 @@ public final class CharaEffects {
     static void render(GuiGraphics g) {
         if (active) {
             int w = g.guiWidth(), h = g.guiHeight();
-            int depth = Math.max(1, Math.min(w, h) / 10);
-            for (int i = 0; i < depth; i++) {
-                int color = ((depth - i) * 112 / depth << 24) | 0x690715;
-                g.fill(i, i, w - i, i + 1, color);
-                g.fill(i, h - i - 1, w - i, h - i, color);
-                g.fill(i, i, i + 1, h - i, color);
-                g.fill(w - i - 1, i, w - i, h - i, color);
+            int depth = Math.max(12, Math.min(w, h) / 10);
+            int edge = 0x70690715;
+            int clear = 0x00690715;
+            g.fillGradient(0, 0, w, depth, edge, clear);
+            g.fillGradient(0, h - depth, w, h, clear, edge);
+            // 左右暗角用分段低 drawcall 渐变，避免每帧 400 次 1px fill。
+            for (int step = 0; step < 6; step++) {
+                int x0 = step * depth / 6;
+                int x1 = (step + 1) * depth / 6;
+                int a = (6 - step) * 0x70 / 6;
+                int col = (a << 24) | 0x690715;
+                g.fill(x0, depth, x1, h - depth, col);
+                g.fill(w - x1, depth, w - x0, h - depth, col);
             }
-            if (blue) CharaSprite.HEART_BLUE.draw(g, 0, w / 2, h - 62, 1);
+            // 蓝魂放在快捷栏左侧空白处，避开 ActionBar 与主手冷却百分比。
+            if (blue) CharaSprite.HEART_BLUE.draw(g, 0, Math.max(12, w / 2 - 104), h - 12, .9F);
         }
         var player = Minecraft.getInstance().player;
         if (cut > 0 && player != null && !CharaHud.visible()) {
@@ -91,17 +98,13 @@ public final class CharaEffects {
     public static void slash(GuiGraphics graphics, float progress) {
         graphics.pose().pushPose();
         graphics.pose().translate(graphics.guiWidth() / 2F, graphics.guiHeight() / 2F, 0);
-        float diagonal = (float) Math.hypot(graphics.guiWidth(), graphics.guiHeight());
-        float angle = (float) Math.atan2(graphics.guiHeight(), graphics.guiWidth());
-        graphics.pose().mulPose(com.mojang.math.Axis.ZP.rotation(-angle));
-        int extent = Math.round(diagonal * .55F);
-        int edge = -extent + Math.round(2 * extent * Math.clamp((progress - .22F) / .48F, 0, 1));
-        int radius = Math.max(1, Math.round(9 * (1 - progress)));
-        graphics.fill(-extent, -radius, edge, radius, 0xFFFF0017);
-        graphics.fill(-extent, -1, edge, 1, -1);
-        graphics.pose().mulPose(com.mojang.math.Axis.ZP.rotationDegrees(90));
-        graphics.setColor(1, .04F, .08F, 1);
-        CharaSprite.SLICE.draw(graphics, (int) (progress * 6), 0, 0, diagonal / 90F);
+        float scale = Math.min(graphics.guiWidth(), graphics.guiHeight()) / 128F;
+        graphics.pose().mulPose(com.mojang.math.Axis.ZP.rotationDegrees(-32));
+        int frame = Math.clamp((int) (progress * CharaSprite.SLICE.frames), 0, CharaSprite.SLICE.frames - 1);
+        graphics.setColor(1, .06F, .10F, 1);
+        CharaSprite.SLICE.draw(graphics, frame, 0, 0, scale * 1.15F);
+        graphics.setColor(1, 1, 1, Math.max(0, 1 - progress * 1.2F));
+        CharaSprite.SLICE.draw(graphics, frame, 0, 0, scale * .82F);
         graphics.setColor(1, 1, 1, 1);
         graphics.pose().popPose();
     }

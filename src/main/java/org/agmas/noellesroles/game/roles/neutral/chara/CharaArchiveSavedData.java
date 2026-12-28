@@ -50,7 +50,10 @@ public final class CharaArchiveSavedData extends SavedData {
             if (!key.equals("victims") && !key.equals("pendingNemesis")) tag.put(key, source.get(key).copy());
         }
         tag.putBoolean("lastRoundErased", lastRoundErased());
-        tag.putBoolean("lastEraser", lastRoundErased() && p.getScoreboardName().equals(lastEraserName()));
+        boolean sameEraser = root.hasUUID("lastEraserUuid")
+                ? p.getUUID().equals(root.getUUID("lastEraserUuid"))
+                : p.getScoreboardName().equals(lastEraserName());
+        tag.putBoolean("lastEraser", lastRoundErased() && sameEraser);
         ServerPlayNetworking.send(p, new CharaArchiveSyncS2C(tag, reason));
         var d = CharaRole.data(p);
         if (d != null) d.soulless = tag.getBoolean("soulless");
@@ -59,10 +62,15 @@ public final class CharaArchiveSavedData extends SavedData {
     void start(ServerPlayer p) {
         UUID id = p.getUUID();
         opponents.remove(id);
-        var tag = profile(id);
-        if (tag.getBoolean("pendingNemesis") && tag.hasUUID("lastNemesisUuid")) opponents.put(id, tag.getUUID("lastNemesisUuid"));
-        tag.remove("pendingNemesis");
-        setDirty();
+        // 只有本局确实抽中 Chara 时才激活并消耗宿敌记忆，避免普通局白白清空跨局宿敌档案。
+        if (CharaRole.data(p) != null) {
+            var tag = profile(id);
+            if (tag.getBoolean("pendingNemesis") && tag.hasUUID("lastNemesisUuid")) {
+                opponents.put(id, tag.getUUID("lastNemesisUuid"));
+                tag.remove("pendingNemesis");
+                setDirty();
+            }
+        }
         sync(p, SyncReason.START);
     }
 
@@ -94,6 +102,7 @@ public final class CharaArchiveSavedData extends SavedData {
         }
         UUID id = end.CustomWinnerPlayers.getFirst();
         var winner = level.getPlayerByUUID(id);
+        root.putUUID("lastEraserUuid", id);
         root.putString("lastEraserName", winner == null ? id.toString() : winner.getScoreboardName());
         root.putLong("lastErasedAt", System.currentTimeMillis());
         var tag = profile(id);
@@ -118,9 +127,13 @@ public final class CharaArchiveSavedData extends SavedData {
             var tag = profile(id);
             if (!tag.getBoolean("soulless")) return;
             tag.putLong("lastTauntAt", System.currentTimeMillis());
+            setDirty();
             narrate(p, "missing", p.getScoreboardName());
+            // 玩家手动删掉 962 文件不能清除无魂标记：嘲讽后原样重新写回，只有邮箱焚信才能净化。
+            sync(p, SyncReason.WRITE);
+            return;
         }
-        setSoul(p, false);
+        if (action == SoulAction.CLEANSE) setSoul(p, false);
     }
 
     void setSoul(ServerPlayer p, boolean value) {

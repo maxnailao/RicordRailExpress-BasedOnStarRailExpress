@@ -114,14 +114,20 @@ final class CharaInventoryExtension implements RoleInventoryScreenExtension {
                 }
                 line(graphics, label("growth", state.getInt("hope"), state.getInt("spared"), state.getInt("required"), state.getInt("deeds")), 8, 66, -1, 288);
                 String status = state.getBoolean("star") ? "star_passive" : state.getBoolean("peaceSaved") ? "spent" : "star_unused";
-                line(graphics, star + "  " + label(status), 8, 78, 0xFFFFDD78, 288);
+                line(graphics, star + "  " + label(status), 8, 78, 0xFFFFDD78, 134);
+                int fLeft = state.getInt("healsLeft"), fSec = (state.getInt("healCd") + 19) / 20;
+                String fFood = fLeft == 0 ? label("food_limit") : fSec > 0
+                        ? label("food_cooldown", fLeft, fSec) : label("food_ready", fLeft);
+                CharaFont.fit(graphics, fFood, 146, 78, 150, fLeft == 0 ? 0xFFBB8888 : 0xFFFFBC45, true);
             } else {
                 line(graphics, label("souls", state.getInt("lv"), state.getInt("souls") / 20F, state.getInt("threshold") / 20F), 9, 8, 0xFFFF4747, 288);
                 line(graphics, label("milestones"), 9, 22, -1, 288);
                 line(graphics, label("trial", state.getInt("judges"), state.getInt("limit")), 9, 36, 0xFFFFBC45, 288);
                 line(graphics, label("alive", state.getInt("survivors")), 9, 50, -1, 288);
                 line(graphics, label("rival", state.getString("rival").isEmpty() ? "—" : state.getString("rival")), 9, 64, 0xFFFF9090, 288);
-                line(graphics, star + "  " + label("load", (state.getInt("load") + 19) / 20), 8, 78, 0xFFFFDD78, 134);
+                int loadSec = (state.getInt("load") + 19) / 20;
+                String loadText = loadSec > 0 ? label("load", loadSec) : label("load_ready");
+                line(graphics, star + "  " + loadText, 8, 78, 0xFFFFDD78, 134);
                 int left = state.getInt("healsLeft"), seconds = (state.getInt("healCd") + 19) / 20;
                 String food = left == 0 ? label("food_limit") : seconds > 0
                         ? label("food_cooldown", left, seconds) : label("food_ready", left);

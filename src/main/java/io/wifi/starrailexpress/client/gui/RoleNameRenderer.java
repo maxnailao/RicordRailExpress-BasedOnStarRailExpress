@@ -189,7 +189,9 @@ public class RoleNameRenderer {
                     targetRole = role;
                 }
                 ctx.pose().pushPose();
-                ctx.pose().translate(ctx.guiWidth() / 2f, ctx.guiHeight() / 2f + 6, 0);
+                float nameAnchorY = org.agmas.noellesroles.game.roles.neutral.chara.client.CharaHud.isDrawingTargetBar()
+                        ? ctx.guiHeight() / 2f - 44 : ctx.guiHeight() / 2f + 6;
+                ctx.pose().translate(ctx.guiWidth() / 2f, nameAnchorY, 0);
                 ctx.pose().scale(SREClient.playerHUDScale, SREClient.playerHUDScale, 1f);
                 drawCenteredStyledComponent(ctx, font, nametag, 16,
                         Mth.color(1f, 1f, 1f) | ((int) (1 * 255) << 24));
@@ -308,7 +310,9 @@ public class RoleNameRenderer {
                 UUID uid = pbe.getOwnerUuid().orElse(null);
                 String name2 = SREClientUtils.getPlayerNameByUid(uid);
                 ctx.pose().pushPose();
-                ctx.pose().translate(ctx.guiWidth() / 2f, ctx.guiHeight() / 2f + 6, 0);
+                float nameAnchorY = org.agmas.noellesroles.game.roles.neutral.chara.client.CharaHud.isDrawingTargetBar()
+                        ? ctx.guiHeight() / 2f - 44 : ctx.guiHeight() / 2f + 6;
+                ctx.pose().translate(ctx.guiWidth() / 2f, nameAnchorY, 0);
                 ctx.pose().scale(SREClient.playerHUDScale, SREClient.playerHUDScale, 1f);
                 int nameWidth2 = font.width(name2);
                 Component tipC = Component.translatable("entity.noellesroles.puppeteer_body")

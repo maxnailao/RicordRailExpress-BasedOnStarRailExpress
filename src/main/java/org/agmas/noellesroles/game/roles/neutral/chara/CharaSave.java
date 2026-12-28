@@ -26,8 +26,15 @@ final class CharaSave {
         var ability = SREAbilityPlayerComponent.KEY.get(player);
         if (ability.hasCooldown()) return false;
         if (star != null && !reset) {
-            if (star.isRemoved() || star.level() != player.level() || star.tickCount < 20
-                    || !player.level().noCollision(player, player.getBoundingBox().move(star.position().subtract(player.position())))) {
+            if (star.isRemoved() || star.level() != player.level()) {
+                CharaRole.tell(player, "unavailable");
+                return false;
+            }
+            if (star.tickCount < 20) {
+                CharaPackets.say(player, "star_hurry");
+                return false;
+            }
+            if (!player.level().noCollision(player, player.getBoundingBox().move(star.position().subtract(player.position())))) {
                 CharaRole.tell(player, "unavailable");
                 return false;
             }

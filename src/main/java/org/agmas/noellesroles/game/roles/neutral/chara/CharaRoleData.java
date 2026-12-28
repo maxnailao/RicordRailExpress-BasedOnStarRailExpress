@@ -43,11 +43,10 @@ public final class CharaRoleData extends SimpleRoleData {
     final Map<String, String> checkedRecords = new LinkedHashMap<>();
     final Set<UUID> foundBlood = new HashSet<>();
     private final Set<UUID> seenBodies = new HashSet<>();
-    boolean judgeLoss, pacified, crit;
+    boolean judgeLoss, pacified, crit, pendingCritBreak;
     long chargeStartTick = -1, lastSlash = -10, confirmUntil, staggerUntil, mercyAt, bondEnd;
     ServerPlayer bond;
-    int bondStruggle;
-    boolean bondTargetSneaking;
+    int bondStruggle, whiffStreak;
     long saveExposedUntil = -1, loadLockUntil;
     UUID hitTarget;
     long hitTick = -1, shieldTick = -1;
@@ -106,7 +105,7 @@ public final class CharaRoleData extends SimpleRoleData {
     }
 
     public void organizeHotbar(ServerPlayer owner) {
-        if (!owner.containerMenu.getCarried().isEmpty()) return;
+        if (!owner.containerMenu.getCarried().isEmpty() || owner.isUsingItem()) return;
         var inventory = owner.getInventory();
         var items = inventory.items;
         var planned = new ArrayList<>(items);
@@ -162,6 +161,8 @@ public final class CharaRoleData extends SimpleRoleData {
         for (int slot = 9; !pending.isEmpty() && slot < planned.size(); slot++) {
             if (planned.get(slot).isEmpty()) planned.set(slot, pending.removeFirst());
         }
+        // 背包满载时保留多余物品在次要空槽或放弃本次整理，不再把玩家道具直接丢到地上。
+        if (!pending.isEmpty()) return;
         boolean changed = false;
         for (int slot = 0; slot < planned.size(); slot++) {
             if (items.get(slot) == planned.get(slot)) continue;
@@ -172,7 +173,6 @@ public final class CharaRoleData extends SimpleRoleData {
             inventory.setChanged();
             owner.containerMenu.broadcastChanges();
         }
-        for (var overflow : pending) owner.drop(overflow, false);
     }
 
     void choose(CharaPackets.Choice choice) {
@@ -235,7 +235,6 @@ public final class CharaRoleData extends SimpleRoleData {
     private void clearBond(ServerPlayer owner) {
         bond = null;
         bondStruggle = 0;
-        bondTargetSneaking = false;
         owner.stopUsingItem();
     }
 
@@ -244,8 +243,8 @@ public final class CharaRoleData extends SimpleRoleData {
         clearBond(owner);
         if (!penalize) return;
         long now = owner.level().getGameTime();
-        mercyAt = now + 1000;
-        owner.getCooldowns().addCooldown(CharaItems.MERCY, 1000);
+        mercyAt = now + 700;
+        owner.getCooldowns().addCooldown(CharaItems.MERCY, 700);
         staggerUntil = now + 50;
         owner.addEffect(new MobEffectInstance(MobEffects.MOVEMENT_SLOWDOWN, 50, 1));
         loadLockUntil = now + 100;
@@ -263,17 +262,21 @@ public final class CharaRoleData extends SimpleRoleData {
             cancelBond(owner, true, "interrupted");
             return;
         }
-        boolean sneaking = bond.isShiftKeyDown();
-        boolean struggle = sneaking && !bondTargetSneaking;
-        bondTargetSneaking = sneaking;
-        if (struggle) {
+        // 目标需持续按住潜行 36 刻（1.8 秒）蓄力挣脱，期间略微减速；松手缓慢回退，杜绝 0.3 秒连敲白嫖挣脱。
+        if (bond.isShiftKeyDown()) {
             bondStruggle++;
-            bond.playNotifySound(CharaSounds.HEART_CRACK, SoundSource.PLAYERS, .7F, 1.25F);
-            owner.playNotifySound(CharaSounds.HEART_CRACK, SoundSource.PLAYERS, .7F, 1.25F);
+            if (bondStruggle == 1 || bondStruggle % 12 == 0) {
+                bond.playNotifySound(CharaSounds.HEART_CRACK, SoundSource.PLAYERS, .65F, 1.15F);
+                owner.playNotifySound(CharaSounds.HEART_CRACK, SoundSource.PLAYERS, .55F, 1.15F);
+            }
+            if (now % 5 == 0) bond.addEffect(new MobEffectInstance(MobEffects.MOVEMENT_SLOWDOWN, 10, 0));
+        } else if (bondStruggle > 0) {
+            bondStruggle = Math.max(0, bondStruggle - 2);
         }
-        if (struggle || now % 5 == 0)
-            CharaPackets.hud(bond, "save_warning", 0xFF4D4D, bondStruggle, 3);
-        if (bondStruggle >= 3) {
+        int strugglePercent = Math.min(100, bondStruggle * 100 / 36);
+        if (now % 4 == 0)
+            CharaPackets.hud(bond, "save_warning", 0xFF4D4D, strugglePercent);
+        if (bondStruggle >= 36) {
             var target = bond;
             CharaMeta.grantSaveImmunity(target, 400);
             var away = owner.position().subtract(target.position()).multiply(1, 0, 1).normalize();
@@ -327,16 +330,23 @@ public final class CharaRoleData extends SimpleRoleData {
             p.connection.send(new net.minecraft.network.protocol.game.ClientboundSetCarriedItemPacket(lastSelected));
         } else if (inventory.selected != 8) lastSelected = inventory.selected;
         if (p.tickCount % 5 == 0 || level > 1 && !inventory.getItem(8).isEmpty()) organizeHotbar(p);
+        if (confirmUntil > 0 && now > confirmUntil && level == 1) {
+            confirmUntil = 0;
+            CharaPackets.say(p, "draw_abort");
+        }
         if (guardUntil != 0 && (now >= guardUntil || !p.getMainHandItem().is(CharaItems.KNIFE))) {
             guardUntil = 0;
             staggerUntil = now + 24;
             if (!p.getCooldowns().isOnCooldown(CharaItems.KNIFE)) p.getCooldowns().addCooldown(CharaItems.KNIFE, 24);
+            later(6, () -> CharaPackets.say(p, "guard_whiff"));
             publish();
         }
         if (stabUntil != 0 && now >= stabUntil) {
             stabUntil = 0;
             knifeAt = now + 75;
-            later(17, () -> CharaPackets.say(p, "whiff"));
+            whiffStreak++;
+            String taunt = whiffStreak >= 2 ? "whiff_streak" : "whiff";
+            later(10, () -> CharaPackets.say(p, taunt));
         }
         if (CharaRole.blocked(p)) {
             body = null;
@@ -430,16 +440,18 @@ public final class CharaRoleData extends SimpleRoleData {
             tag.putDouble("starX", star.getX());
             tag.putDouble("starY", star.getY());
             tag.putDouble("starZ", star.getZ());
+            tag.putInt("starWarm", Math.max(0, 20 - star.tickCount));
         }
         long now = p.level().getGameTime();
         tag.putInt("bond", (int) (bond == null ? 0 : Math.max(0, bondEnd - now)));
+        tag.putInt("act", (int) Math.max(0, actAt - now));
         tag.putInt("mercy", (int) Math.max(0, mercyAt - now));
         tag.putInt("stagger", (int) Math.max(0, staggerUntil - now));
         tag.putInt("guard", (int) Math.max(0, guardUntil - now));
         tag.putInt("block", (int) Math.max(0, guardReady - now));
         tag.putInt("load", SREAbilityPlayerComponent.KEY.get(p).getCooldown());
         tag.putInt("healCd", (int) Math.max(0, healReadyAt - now));
-        tag.putInt("healsLeft", Math.max(0, CharaRole.FOOD_HEAL_MAX_USES - healsUsed));
+        tag.putInt("healsLeft", Math.max(0, CharaRole.maxFoodHeals(this) - healsUsed));
         ServerPlayNetworking.send(p, new CharaPackets.State(tag));
     }
 

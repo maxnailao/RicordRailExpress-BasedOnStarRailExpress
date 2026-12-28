@@ -150,7 +150,7 @@ public class SREPlayerShopComponent implements RoleComponent, ServerTickingCompo
     }
 
     public void tryBuy(int index) {
-        if (CharaMeta.sealed(player)) return;
+        if (CharaMeta.sealed(player) || CharaMeta.isPacified(player.level(), player)) return;
         var entries = getShopEntries();
         if (index < 0 || index >= entries.size())
             return;

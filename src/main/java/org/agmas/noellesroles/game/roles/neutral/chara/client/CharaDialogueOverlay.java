@@ -25,8 +25,11 @@ import static org.agmas.noellesroles.game.roles.neutral.chara.client.CharaSprite
 
 final class CharaDialogueOverlay {
     private record Line(String key, String message) {}
-    private static final String[] PREVIEWS = {"idle", "crit", "whiff", "spare_normal", "storm", "miss", "corpse",
+    private static final String[] PREVIEWS = {"idle", "crit", "whiff", "whiff_streak", "guard_whiff",
+            "slash_whiff", "draw_abort", "spare_normal", "storm", "miss", "corpse",
             "blackout", "gun_pickup", "afk", "lobby_peace", "lobby_win", "hope3", "nobody"};
+    private static final Set<String> TAUNTS = Set.of("whiff", "whiff_streak", "guard_whiff", "slash_whiff",
+            "draw_abort", "star_hurry", "no_shadow", "corrupt");
     private static final Set<String> URGENT = Set.of("draw", "nobody", "wrist", "fall", "hurt_low", "passive",
             "checked_alert", "struggle_break", "bond_broken", "woken_self", "woken_ally", "woken_frisk",
             "protected", "calm", "spare_normal", "reach", "judgement_start", "hope2", "hope3", "nemesis", "rival", "resolve");
@@ -115,28 +118,37 @@ final class CharaDialogueOverlay {
             case "food_denied" -> 3;
             case "kill" -> 55;
             case "crit" -> 75;
-            case "whiff" -> 90;
+            case "whiff" -> 16;
+            case "whiff_streak" -> 12;
+            case "guard_whiff" -> 18;
+            case "slash_whiff" -> 20;
+            case "star_hurry" -> 6;
+            case "draw_abort" -> 15;
             case "parry" -> 65;
             case "corpse" -> 80;
-            case "afk" -> 150;
+            case "afk" -> 95;
             default -> 0;
         };
         int chance = switch (group) {
             case "kill", "corpse" -> 40;
             case "crit" -> 55;
-            case "whiff" -> 35;
+            case "whiff", "guard_whiff" -> 75;
+            case "slash_whiff" -> 85;
             case "parry" -> 50;
             case "eat_topped" -> 25;
             default -> 100;
         };
+        boolean taunt = TAUNTS.contains(key);
+        if (taunt && (!CharaClientConfig.enabled() || current != null && current.key.equals(key)
+                || queue.stream().anyMatch(line -> line.key.equals(key)))) return;
         boolean urgent = urgent(key);
         long now = Util.getMillis();
-        if ((!urgent && now < nextAmbient) || now < ready.getOrDefault(group, 0L)) return;
-        if (!CharaClientConfig.full() && (seconds > 0 || key.equals("eat_topped"))) return;
+        if ((!urgent && !taunt && now < nextAmbient) || now < ready.getOrDefault(group, 0L)) return;
+        if (!taunt && !CharaClientConfig.full() && (seconds > 0 || key.equals("eat_topped"))) return;
         if (ThreadLocalRandom.current().nextInt(100) >= chance) return;
         if (key.equals("fall") || key.equals("draw")) queue.clear();
         if (seconds > 0) ready.put(group, now + seconds * 1000L);
-        if (!group.equals("food_denied")) nextAmbient = now + 20_000;
+        if (!taunt && !group.equals("food_denied")) nextAmbient = now + 20_000;
         var line = pick(key, args);
         if (current != null && urgent(current.key) && (key.equals("hope2") || key.equals("hope3"))) queue.addFirst(line);
         else if (current == null || urgent && (!current.key.equals("draw") || key.equals("fall"))) begin(line);
@@ -152,12 +164,16 @@ final class CharaDialogueOverlay {
         begin(pick(key, args));
     }
 
-    static void renderOverScreen(net.minecraft.client.gui.screens.Screen screen, GuiGraphics graphics) {
+    static void renderOverScreen(net.minecraft.client.gui.screens.Screen screen, GuiGraphics graphics, int mouseX, int mouseY) {
         if (current == null || !CharaClientConfig.enabled()) return;
         if (screen instanceof io.wifi.starrailexpress.client.gui.screen.ingame.LimitedInventoryScreen
                 || screen instanceof CharaEraseChoiceScreen
                 || screen instanceof org.agmas.noellesroles.client.screen.RoleIntroduceScreen) return;
-        renderAt(graphics, true);
+        boolean above = screen instanceof io.wifi.starrailexpress.client.gui.screen.rateup.RoleRateUpEditScreen
+                || screen instanceof io.wifi.starrailexpress.client.gui.screen.rateup.RoleRateUpViewScreen
+                || screen instanceof io.wifi.starrailexpress.client.gui.screen.roster.RoleRosterEditScreen
+                || screen instanceof io.wifi.starrailexpress.content.mail.MailboxScreen;
+        renderAt(graphics, true, above, mouseX, mouseY);
     }
     static void attempt(boolean mercy) {
         long now = Util.getMillis();
@@ -210,7 +226,7 @@ final class CharaDialogueOverlay {
         start = Util.getMillis();
         typed = 0;
         if (line == null) return;
-        anchor = urgent(line.key) ? 1 : (anchor + 1 + ThreadLocalRandom.current().nextInt(5)) % 6;
+        anchor = urgent(line.key) ? 0 : (anchor + 1) % 3;
     }
 
     static void voice(char letter, SoundEvent event) {
@@ -244,12 +260,9 @@ final class CharaDialogueOverlay {
 
     private static CharaSprite face(String key) {
         return switch (key) {
-            case "draw", "nemesis", "rival", "welcome",
-                    "ui_rateup_up", "ui_rateup_view", "ui_roster_on", "ui_select_pick", "ui_gambler_pick" -> CHARA_HEAD;
-            case "fall", "judgement_start", "farewell",
-                    "ui_rateup_down", "ui_rateup_remove", "ui_rateup_off", "ui_roster_off",
-                    "ui_select_cancel", "ui_select_locked", "ui_mail_burn" -> CHARA_WEIRD;
-            case "ui_rateup_max", "ui_mail_keep" -> CHARA_LAUGH;
+            case "nemesis", "rival" -> CHARA_HEAD;
+            case "fall", "judgement_start", "ui_mail_burn" -> CHARA_WEIRD;
+            case "ui_rateup_max" -> CHARA_LAUGH;
             default -> null;
         };
     }
@@ -260,10 +273,17 @@ final class CharaDialogueOverlay {
     }
 
     static void render(GuiGraphics graphics) {
-        renderAt(graphics, false);
+        renderAt(graphics, false, false, 0, 0);
     }
 
-    private static void renderAt(GuiGraphics graphics, boolean overScreen) {
+    static void inventory(GuiGraphics graphics, int mouseX, int mouseY) {
+        renderAt(graphics, true, true, mouseX, mouseY);
+    }
+
+    private static float opacity = 1;
+    private static long lastFrame;
+
+    private static void renderAt(GuiGraphics graphics, boolean overScreen, boolean above, int mouseX, int mouseY) {
         if (current == null) return;
         var font = Minecraft.getInstance().font;
         int screenWidth = graphics.guiWidth(), screenHeight = graphics.guiHeight();
@@ -274,14 +294,39 @@ final class CharaDialogueOverlay {
         int width = Math.clamp(font.width(measured) + inset + 12, 144, overScreen ? 236 : 244);
         int textWidth = width - inset - 9;
         int height = Math.max(40, font.wordWrapHeight(measured, textWidth) + 16);
-        int limit = overScreen ? Math.min(screenHeight / 3, screenHeight - 24) : Math.min(screenHeight / 2 - 16, screenHeight - 84);
-        if (limit < 16 || screenWidth < 24) return;
-        long elapsed = Util.getMillis() - start;
-        float scale = Math.min(1F, Math.min((limit - 8F) / height, (screenWidth - 16F) / width));
+        long now = Util.getMillis(), elapsed = now - start;
+        float left, top, scale;
+        if (overScreen) {
+            scale = Math.min(1F, Math.min((screenHeight / 3F - 8) / height, (screenWidth - 16F) / width));
+            left = (screenWidth - width * scale) / 2;
+            top = above ? 8 : screenHeight - height * scale - 8;
+        } else {
+            int upper = Math.max(36, io.wifi.starrailexpress.client.StatusBarHUD.getInstance().getOccupiedBottomEdge() + 10);
+            var player = Minecraft.getInstance().player;
+            boolean map = player != null && org.agmas.noellesroles.client.map.AreaMapManager.isHoldingMap(player);
+            int bottom = screenHeight / 2 - (map ? 58 : 18);
+            boolean onLeft = anchor == 2 && !map && bottom >= 120;
+            if (map && bottom - upper < 28) {
+                onLeft = true;
+                bottom = screenHeight / 2 - 10;
+                width = Math.min(width, screenWidth - 132);
+                if (width <= inset + 12) return;
+                textWidth = width - inset - 9;
+                height = Math.max(40, font.wordWrapHeight(measured, textWidth) + 16);
+            }
+            if (onLeft) upper = Math.max(80, upper);
+            scale = Math.min(1F, Math.min((bottom - upper) / (float) height, (screenWidth - 20F) / width));
+            left = onLeft ? 10 : screenWidth - width * scale - 10;
+            top = anchor == 0 ? upper : bottom - height * scale;
+        }
+        if (scale <= 0) return;
         float wide = width * scale, high = height * scale;
-        float left = overScreen ? screenWidth - wide - 10 : 8 + (screenWidth - 16 - wide) * (anchor % 3) / 2;
-        float top = overScreen ? 8 : (anchor < 3 ? 8 : limit - high);
-        int alpha = Math.clamp((int) ((duration() - elapsed) * .85F), 0, 255);
+        boolean hovered = overScreen && mouseX >= left - 6 && mouseX <= left + wide + 6
+                && mouseY >= top - 6 && mouseY <= top + high + 6;
+        float target = hovered ? .22F : 1F;
+        opacity += (target - opacity) * (1F - (float) Math.exp((lastFrame - now) / 55.0));
+        lastFrame = now;
+        int alpha = Math.round(opacity * Math.clamp((duration() - elapsed) * .85F, 0, 255));
         if (alpha < 5) return;
         int count = (int) Math.min(plain.length(), elapsed / 33);
         SoundEvent sound = current.key.equals("miss") || current.key.equals("resolve") ? CharaSounds.TXT_JUDGE : portrait == null
@@ -292,7 +337,8 @@ final class CharaDialogueOverlay {
         graphics.pose().translate(left + wide * (1 - zoom) / 2, top + high * (1 - zoom) / 2, overScreen ? 900 : 600);
         graphics.pose().scale(scale * zoom, scale * zoom, 1);
         int white = alpha << 24 | 0xFFFFFF;
-        graphics.fill(0, 0, width, height, white);
+        graphics.renderOutline(0, 0, width, height, white);
+        graphics.renderOutline(1, 1, width - 2, height - 2, white);
         graphics.fill(2, 2, width - 2, height - 2, alpha << 24);
         if (portrait != null) {
             com.mojang.blaze3d.systems.RenderSystem.enableBlend();

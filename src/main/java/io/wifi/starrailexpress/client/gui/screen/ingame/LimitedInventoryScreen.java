@@ -665,7 +665,7 @@ public class LimitedInventoryScreen extends LimitedHandledScreen<InventoryMenu> 
             CharaEffects.renderSealedSlots(context, actual.getItem(), this.x + getSlotRenderX(actual),
                     this.y - getYOffset() + getSlotRenderY(actual), false);
         }
-        CharaHud.inventoryDialogue(context);
+        CharaHud.inventoryDialogue(context, mouseX, mouseY);
     }
 
     /**

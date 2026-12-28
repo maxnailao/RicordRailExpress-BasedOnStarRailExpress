@@ -8,6 +8,8 @@ import io.wifi.starrailexpress.cca.SREArmorPlayerComponent;
 import io.wifi.starrailexpress.cca.SREWeakArmorPlayerComponent;
 import io.wifi.starrailexpress.cca.SREPlayerPsychoComponent;
 import net.fabricmc.fabric.api.entity.event.v1.ServerLivingEntityEvents;
+import net.fabricmc.fabric.api.event.Event;
+import net.minecraft.network.chat.Component;
 import net.minecraft.tags.DamageTypeTags;
 import net.minecraft.world.effect.MobEffectInstance;
 import net.minecraft.world.effect.MobEffects;
@@ -23,8 +25,6 @@ import net.fabricmc.fabric.api.entity.event.v1.ServerEntityWorldChangeEvents;
 import net.fabricmc.fabric.api.event.player.AttackEntityCallback;
 import net.fabricmc.fabric.api.event.player.UseEntityCallback;
 import net.fabricmc.fabric.api.networking.v1.ServerPlayConnectionEvents;
-import net.minecraft.ChatFormatting;
-import net.minecraft.network.chat.Component;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.server.level.ServerLevel;
@@ -36,9 +36,13 @@ import net.minecraft.world.entity.player.Player;
 import org.agmas.noellesroles.Noellesroles;
 import org.agmas.noellesroles.init.ModEffects;
 import org.agmas.noellesroles.role.ModRoles;
+import org.agmas.noellesroles.role_data.killer.WizardRoleData;
 import pro.fazeclan.river.stupid_express.modifier.refugee.cca.RefugeeComponent;
 
 public final class CharaRole extends CustomWinnerRole {
+    static final ResourceLocation CHARA_CRIT_BREAK_PHASE = Noellesroles.id("chara_crit_break");
+    static final ResourceLocation CHARA_WARD_PHASE = Noellesroles.id("chara_ward");
+    static final ResourceLocation CHARA_HP_PHASE = Noellesroles.id("chara_hp");
     public CharaRole() {
         super(Noellesroles.id("chara"), 0xED2539, false, false, MoodType.FAKE, 600, true);
         setRoleData(CharaRoleData::new);
@@ -73,11 +77,36 @@ public final class CharaRole extends CustomWinnerRole {
 
     static boolean bypassHealth(Player victim, ResourceLocation reason) {
         if (GameUtils.isForcedDeathInProgress(victim) || reason == null) return true;
-        return switch (reason.getPath()) {
+        String path = reason.getPath();
+        return switch (path) {
             case "meeting", "voted_out", "void", "out_of_world", "fell_out_of_train", "fall_damage",
-                    "disconnected", "timeout", "suicide" -> true;
-            default -> false;
+                    "disconnected", "timeout", "suicide", "death_afk", "black_white", "amon_usurp",
+                    "backfire", "sniper_rifle_backfire", "conspiracy_backfire", "execute", "stalker_execution",
+                    "roulette_devil_duel", "cowboy_duel", "grenade", "poison", "self_explosion", "bomb_death",
+                    "flamethrower_burned", "ignited", "cant_swim_drowned", "drowned", "swim_in_lava",
+                    "manhole_suffocation", "stalactite_impale", "boulder_crush", "log_crush", "incinerator_pushed",
+                    "frozen", "thirst", "starved", "god_command", "hot_potato", "voodoo", "heart_attack",
+                    "scared_to_death", "raven_body_death", "recorder_mistake", "blackout_timeout",
+                    "bee_used_out_skill", "bee_worker_timeout", "judgement_revolver", "pelican_digest",
+                    "self_lost" -> true;
+            default -> path.contains("poison") || path.contains("ignite") || path.contains("burn")
+                    || path.contains("bomb") || path.contains("roulette") || path.contains("pelican")
+                    || path.contains("apocalypse") || path.contains("judgement") || path.contains("timeout");
         };
+    }
+
+    /** 判断这一枪命中 LV 1 Frisk 时是否会真正致死（用于警长误杀掉枪，避免打残不死却先掉枪）。 */
+    public static boolean humanWillDieFromGun(Player target) {
+        if (!human(target) || !(target instanceof ServerPlayer player)) return false;
+        var data = data(player);
+        if (data == null || !GameUtils.isPlayerAliveAndSurvival(player)) return false;
+        if (data.bond != null || player.level().getGameTime() <= data.saveExposedUntil) return true;
+        if (player.level().getGameTime() < data.safeUntil) return false;
+        if (CharaMeta.hasWard(player)) return false;
+        var armor = SREArmorPlayerComponent.KEY.get(player);
+        if (armor.getArmor() > 0 || SREWeakArmorPlayerComponent.KEY.get(player).getWeakArmor() > 0) return false;
+        int damage = Math.max(12, Math.round(data.maxHp * .62F));
+        return data.hp <= damage;
     }
 
     private static boolean allowDeath(Player victim, Player killer, ResourceLocation reason) {
@@ -103,26 +132,31 @@ public final class CharaRole extends CustomWinnerRole {
         player.push(away.x * .3, .12, away.z * .3);
         player.hurtMarked = true;
         sound(player, CharaSounds.HEART_CRACK);
+        CharaPackets.play(player, CharaPackets.Scene.REFUSE_LITE);
         CharaPackets.say(player, "hurt_low", data.hp);
         return false;
     }
 
-    private static final int FOOD_HEAL_NORMAL = 8;
-    private static final int FOOD_HEAL_RICH = 16;
     public static final int FOOD_HEAL_COOLDOWN = 1200;
-    static final int FOOD_HEAL_MAX_USES = 3;
+    static final int FOOD_HEAL_MAX_FRISK = 2;
+    static final int FOOD_HEAL_MAX_CHARA = 3;
+
+    static int maxFoodHeals(CharaRoleData data) {
+        return data.level <= 1 ? FOOD_HEAL_MAX_FRISK : FOOD_HEAL_MAX_CHARA;
+    }
 
     public static void onConsumeFood(ServerPlayer player, ItemStack stack, boolean rich) {
         var data = data(player);
         if (data == null || !GameUtils.isPlayerAliveAndSurvival(player) || CharaMeta.locked(player.level())
                 || SREGameWorldComponent.KEY.get(player.level()).getGameStatus() != SREGameWorldComponent.GameStatus.ACTIVE) return;
         String itemJson = Component.Serializer.toJson(stack.getHoverName(), player.registryAccess());
-        if (data.level <= 1 || data.hp >= data.maxHp) {
+        if (data.hp >= data.maxHp) {
             player.playNotifySound(CharaSounds.ACT_SPARE, SoundSource.PLAYERS, .25F, 1F);
             CharaPackets.say(player, "eat_topped", itemJson);
             return;
         }
-        if (data.healsUsed >= FOOD_HEAL_MAX_USES) {
+        int maxUses = maxFoodHeals(data);
+        if (data.healsUsed >= maxUses) {
             CharaPackets.say(player, "eat_limit", itemJson);
             return;
         }
@@ -131,7 +165,10 @@ public final class CharaRole extends CustomWinnerRole {
             CharaPackets.say(player, "eat_cooldown", itemJson, (int) ((data.healReadyAt - now + 19) / 20));
             return;
         }
-        int healed = Math.min(data.maxHp - data.hp, rich ? FOOD_HEAL_RICH : FOOD_HEAL_NORMAL);
+        int baseHeal = rich
+                ? Math.max(16, Math.round(data.maxHp * .65F))
+                : Math.max(8, Math.round(data.maxHp * .35F));
+        int healed = Math.min(data.maxHp - data.hp, baseHeal);
         data.hp += healed;
         data.healsUsed++;
         data.healReadyAt = now + FOOD_HEAL_COOLDOWN;
@@ -187,9 +224,22 @@ public final class CharaRole extends CustomWinnerRole {
 
     static boolean breakShield(Player target, ServerPlayer owner) {
         var armor = SREArmorPlayerComponent.KEY.get(target);
-        if (armor.getPermanentArmor() > 0) armor.setArmor(armor.getPermanentArmor() - 1, false);
-        else if (armor.getTimedArmorCount() > 0) armor.removeArmor();
-        else return false;
+        if (armor.getPermanentArmor() > 0) {
+            armor.setArmor(armor.getPermanentArmor() - 1, false);
+        } else if (armor.getTimedArmorCount() > 0) {
+            armor.removeArmor();
+        } else {
+            var wizard = RoleData.getNullable(WizardRoleData.class, target);
+            if (wizard != null && wizard.potionShieldTicks > 0) {
+                wizard.potionShieldTicks = 0;
+                armor.setPotionShield(false);
+                wizard.sync();
+            } else {
+                var weak = SREWeakArmorPlayerComponent.KEY.get(target);
+                if (weak.getWeakArmor() > 0) weak.consumeWeakArmor();
+                else return false;
+            }
+        }
         OnShieldBroken.EVENT.invoker().onShieldBroken(target, owner);
         return true;
     }
@@ -221,10 +271,11 @@ public final class CharaRole extends CustomWinnerRole {
             }
             if (CharaMeta.consumeVulnerable(owner.level(), victim)) crit = true;
             data.crit = crit;
+            data.pendingCritBreak = crit;
             data.hitTick = owner.level().getGameTime();
             data.hitTarget = victim.getUUID();
-            if (crit) breakShield(victim, owner);
         }
+        data.whiffStreak = 0;
         if (crit) cooldown = Math.max(240, cooldown - 100);
         data.knifeAt = owner.level().getGameTime() + cooldown;
         owner.getCooldowns().addCooldown(CharaItems.KNIFE, cooldown);
@@ -290,6 +341,7 @@ public final class CharaRole extends CustomWinnerRole {
             return !(source.is(DamageTypeTags.IS_PROJECTILE) || sourcePlayer.getMainHandItem().getItem()
                     instanceof io.wifi.starrailexpress.content.item.KnifeItem) || !parry(player, sourcePlayer);
         });
+        AllowPlayerDeathWithKiller.EVENT.addPhaseOrdering(Event.DEFAULT_PHASE, CHARA_CRIT_BREAK_PHASE);
         AllowPlayerDeathWithKiller.EVENT.register((victim, killer, reason) -> {
             var data = data(victim);
             if (victim instanceof ServerPlayer player && killer != null && killer != player && data != null
@@ -307,11 +359,25 @@ public final class CharaRole extends CustomWinnerRole {
             }
             if (bypassHealth(victim, reason)) return true;
             if (data != null && data.safeUntil > victim.level().getGameTime()) return false;
-            boolean attack = switch (reason.getPath()) {
-                case "knife_stab", "ninja_knife_kill", "knife_puppeteer", "sniper_rifle", "short_shotgun", "execute" -> true;
-                default -> reason.getPath().endsWith("_shot") || reason.equals(GameConstants.DeathReasons.ZERO_ONE_FIVE);
+            String path = reason.getPath();
+            boolean attack = switch (path) {
+                case "knife_stab", "ninja_knife_kill", "knife_puppeteer", "sniper_rifle", "short_shotgun",
+                        "execute", "throwing_knife", "throwing_axe", "flying_axe", "arrow", "bat_hit",
+                        "nunchuck_hit", "baton", "scarlet_sword", "yin_yang_sword", "pige_sword" -> true;
+                default -> path.endsWith("_shot") || reason.equals(GameConstants.DeathReasons.ZERO_ONE_FIVE);
             };
             return !attack || !parry(victim, killer);
+        });
+        // 仅在所有 AllowPlayerDeathWithKiller 拦截均放行后才执行暴击额外破盾，避免无敌/免疫目标被白拆盾。
+        AllowPlayerDeathWithKiller.EVENT.register(CHARA_CRIT_BREAK_PHASE, (victim, killer, reason) -> {
+            if (killer instanceof ServerPlayer owner && knifeImpact(owner, victim)) {
+                var ownerData = data(owner);
+                if (ownerData != null && ownerData.pendingCritBreak) {
+                    ownerData.pendingCritBreak = false;
+                    breakShield(victim, owner);
+                }
+            }
+            return true;
         });
         OnShieldBroken.EVENT.register((victim, attacker) -> {
             if (!(attacker instanceof ServerPlayer owner) || !knifeImpact(owner, victim)) return;
@@ -325,8 +391,10 @@ public final class CharaRole extends CustomWinnerRole {
                 }
             });
         });
+        AfterShieldAllowPlayerDeathWithKiller.EVENT.addPhaseOrdering(CHARA_WARD_PHASE, Event.DEFAULT_PHASE);
+        AfterShieldAllowPlayerDeathWithKiller.EVENT.addPhaseOrdering(Event.DEFAULT_PHASE, CHARA_HP_PHASE);
         CharaMeta.register();
-        AfterShieldAllowPlayerDeathWithKiller.EVENT.register(CharaRole::allowDeath);
+        AfterShieldAllowPlayerDeathWithKiller.EVENT.register(CHARA_HP_PHASE, CharaRole::allowDeath);
         ServerPlayConnectionEvents.JOIN.register((handler, sender, server) ->
                 CharaArchiveSavedData.get(server.overworld()).sync(handler.player, CharaPackets.SyncReason.JOIN));
         OnGameEnd.EVENT.register((level, game) -> {
@@ -417,7 +485,7 @@ public final class CharaRole extends CustomWinnerRole {
         AttackEntityCallback.EVENT.register((p, world, hand, entity, hit) -> {
             if (CharaMeta.isPacified(world, p) && entity instanceof Player) return InteractionResult.FAIL;
             if (entity instanceof SaveStarEntity star) {
-                if (p instanceof ServerPlayer sp) star.destroyByPlayer(sp);
+                if (p instanceof ServerPlayer sp) star.warnBreakMethod(sp);
                 return InteractionResult.SUCCESS;
             }
             return InteractionResult.PASS;
@@ -430,6 +498,7 @@ public final class CharaRole extends CustomWinnerRole {
                 return InteractionResult.SUCCESS;
             }
             if (entity instanceof Player && p.getItemInHand(hand).is(CharaItems.ACT)) {
+                if (p.isShiftKeyDown()) return InteractionResult.PASS;
                 if (p instanceof ServerPlayer sp) CharaItems.act(sp);
                 return InteractionResult.SUCCESS;
             }

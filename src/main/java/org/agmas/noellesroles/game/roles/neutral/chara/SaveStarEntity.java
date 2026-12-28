@@ -85,12 +85,12 @@ public final class SaveStarEntity extends Entity implements GunTarget {
         return aiming(p, 200) && shatter();
     }
 
-    boolean destroyByPlayer(ServerPlayer p) {
-        return aiming(p, 3) && shatter();
+    void warnBreakMethod(ServerPlayer p) {
+        if (aiming(p, 3.5)) CharaPackets.hud(p, "star_hold_tip", 0xFFFFDA6A);
     }
 
     @Override public boolean hurt(DamageSource source, float amount) {
-        return source.getEntity() instanceof ServerPlayer p && p != owner && CharaRole.active(p) && shatter();
+        return false;
     }
 
     private boolean shatter() {

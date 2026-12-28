@@ -140,9 +140,13 @@ public record DualPistolShootPayload(boolean leftHand, int targetId) implements 
                         return;
                     }
                 }
+                if (org.agmas.noellesroles.game.roles.neutral.chara.CharaRole.parry(target, player)) {
+                    OnRevolverUsed.fire(player, target, false);
+                    return;
+                }
                 backfire = IsShootBackFire.EVENT.invoker().isShootBackFire(player, target);
 
-                boolean shouldDropRevolver = (game.isInnocent(target) || org.agmas.noellesroles.game.roles.neutral.chara.CharaRole.human(target)) && !player.isCreative();
+                boolean shouldDropRevolver = (game.isInnocent(target) || org.agmas.noellesroles.game.roles.neutral.chara.CharaRole.humanWillDieFromGun(target)) && !player.isCreative();
                 var dropResult = AllowShootRevolverDrop.EVENT.invoker().allowDrop(player, target);
                 if (dropResult.equals(TrueFalseResult.FALSE)) {
                     shouldDropRevolver = false;

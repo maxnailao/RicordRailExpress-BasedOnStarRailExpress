@@ -150,9 +150,9 @@ public final class TrainBottomHudLayout {
         if (HotbarCooldownRenderer.isMainHandCooldownTextVisible()) {
             bottom -= lineHeight + 2;
         }
-        // 原版 actionbar（displayClientMessage(msg, true)）画在 guiHeight - 68，占一行
+        // 原版 actionbar（displayClientMessage(msg, true)）常态画在 guiHeight - 68；Chara 底栏下已上移 28px 至 guiHeight - 96
         if (minecraft != null && minecraft.gui != null && minecraft.gui.overlayMessageTime > 0) {
-            int actionBarTop = graphics.guiHeight() - 68;
+            int actionBarTop = graphics.guiHeight() - (CharaHud.visible() ? 96 : 68);
             bottom = Math.min(bottom, actionBarTop - 2);
         }
         return bottom;
