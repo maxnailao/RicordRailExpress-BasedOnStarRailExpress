@@ -15,7 +15,7 @@ void main() {
     vec2 dir = normalize(delta + vec2(0.0001));
     float edge = smoothstep(0.16, 0.92, dist * 2.0);
     float breath = 0.5 + 0.5 * sin(Elapsed * (2.1 + Proximity * 0.6));
-    if ((Tier > 0.45 || Proximity > 0.25 || InvertPulse > 0.1) && abs(delta.y) > 0.22) {
+    if ((Tier > 0.45 || Proximity > 0.25 || InvertPulse > 0.1) && abs(delta.y) > 0.28) {
         vec2 seed = floor(vec2(uv.y * 90.0, Elapsed * 14.0));
         float hash = fract(sin(dot(seed, vec2(12.9898, 78.233))) * 43758.5453);
         if (abs(hash - 0.5) > 0.46 && fract(uv.y * 90.0) * OutSize.y < 160.0)
@@ -31,7 +31,7 @@ void main() {
     float a = lightness(tap(uv + dir * ghostAmt));
     float b = lightness(tap(uv + dir * ghostAmt * 1.9));
     float c = lightness(tap(uv - vec2(ghostAmt * 1.1, 0.0)));
-    float mask = smoothstep(0.025, 0.18, dist) * Strength;
+    float mask = smoothstep(0.08, 0.28, dist) * Strength;
     float energy = abs(a - luma) + 0.52 * abs(b - luma) + 0.6 * abs(c - luma);
     col.b = mix(col.b, tap(uv - dir * ghostAmt * 0.72).b, mask * 0.32);
     col = mix(col, vec3(1.0, 0.06, 0.14), mask * min(0.85, energy));

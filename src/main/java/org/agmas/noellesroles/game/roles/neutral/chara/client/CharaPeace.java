@@ -1,5 +1,6 @@
 package org.agmas.noellesroles.game.roles.neutral.chara.client;
 
+import com.mojang.math.Axis;
 import net.minecraft.Util;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphics;
@@ -13,12 +14,20 @@ public final class CharaPeace {
     public boolean scarred() { return turned; }
 
     public static void cross(GuiGraphics g, int x, int y, int w, int h) {
-        for (int i = 0; i < w; i += 2) {
-            int dy = i * h / w;
-            int edge = i % 7 == 0 ? 3 : 2;
-            g.fill(x + i, y + dy - edge, x + i + 2, y + dy + 1, 0xFFB00014);
-            g.fill(x + i, y + h - dy - 1, x + i + 2, y + h - dy + edge, 0xFFE00019);
-        }
+        float angle = (float) Math.atan2(h, w);
+        int length = (int) Math.ceil(Math.hypot(w, h));
+        diagonal(g, x, y, angle, length, 0xFFB00014, false);
+        diagonal(g, x, y + h, -angle, length, 0xFFE00019, false);
+    }
+
+    private static void diagonal(GuiGraphics g, int x, int y, float angle, int length, int color, boolean tip) {
+        if (length <= 0) return;
+        g.pose().pushPose();
+        g.pose().translate(x, y, 0);
+        g.pose().mulPose(Axis.ZP.rotation(angle));
+        g.fill(0, -2, length, 2, color);
+        if (tip) g.fill(Math.max(0, length - 14), -2, length, 2, -1);
+        g.pose().popPose();
     }
 
     public boolean render(GuiGraphics g, boolean preview) {
@@ -55,11 +64,10 @@ public final class CharaPeace {
                 (int) (255 * fade) << 24 | 0xFFFFFF);
         for (int side = 0; side < 2; side++) {
             int end = (int) (w * Math.clamp((t - 1620 - side * 360) / 300F, 0, 1));
-            for (int i = 0; i < end; i += 2) {
-                int x = side == 0 ? i : w - i - 2, y = i * h / w;
-                int red = (int) ((190 + 50 * Math.sin(t * .012)) * fade) << 24 | 0xEF0022;
-                g.fill(x, y - 2, x + 2, y + 2, end < w && i >= end - 14 ? -1 : red);
-            }
+            int red = (int) ((190 + 50 * Math.sin(t * .012)) * fade) << 24 | 0xEF0022;
+            int length = (int) Math.ceil(Math.hypot(w, h) * end / w);
+            float angle = (float) Math.atan2(h, side == 0 ? w : -w);
+            diagonal(g, side == 0 ? 0 : w, 0, angle, length, red, end < w);
         }
         g.pose().popPose();
         if (t > 2280) {

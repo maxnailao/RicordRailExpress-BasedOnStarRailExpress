@@ -17,6 +17,7 @@ public final class CharaIntroDialogue {
     private int typed, hover = -1, left, top, width, turns;
     private float scale;
     private boolean scribbled;
+    private boolean wasSilenced;
 
     public void select(boolean selected) {
         if (!selected) {
@@ -25,6 +26,7 @@ public final class CharaIntroDialogue {
             minimized = false;
             scene = null;
             scribbled = false;
+            wasSilenced = false;
             turns = 0;
             options = null;
             return;
@@ -97,6 +99,10 @@ public final class CharaIntroDialogue {
         if (button != 0) return true;
         if (minimized || mouseX >= left + width - 17 * scale && mouseY < top + 16 * scale) {
             minimized = !minimized;
+            if (!minimized && wasSilenced) {
+                wasSilenced = false;
+                enter("reopen");
+            }
             scale = 0;
             CharaClientArchive.sound(CharaSounds.UI_SELECT);
             return true;
@@ -107,9 +113,10 @@ public final class CharaIntroDialogue {
         CharaClientArchive.sound(CharaSounds.UI_SELECT);
         scribbled = true;
         turns++;
-        if (next.equals("again")) enter(turns >= 4 ? "open.persistent" : "open.again");
+        if (next.equals("again")) enter(turns >= 6 ? "persistent2" : turns >= 4 ? "open.persistent" : "open.again");
         else enter(next);
         if (next.equals("quiet")) {
+            wasSilenced = true;
             minimized = true;
             scale = 0;
         }
@@ -151,7 +158,7 @@ public final class CharaIntroDialogue {
         if (scribbled && peaceRowY != Integer.MIN_VALUE
                 && (turns < 2 || scene.equals("ink") || scene.equals("erase") || scene.equals("keep"))) {
             targetY = peaceRowY + 2 * (font.lineHeight + 2) + 1;
-        } else if (turns >= 2) targetY = row + panelH / 3;
+        }
         float glide = 1F - (float) Math.exp((lastFrame - now) / 105.0);
         lastFrame = now;
         curX = Math.clamp(curX + (right - width - curX) * glide, column + 8, right - width);

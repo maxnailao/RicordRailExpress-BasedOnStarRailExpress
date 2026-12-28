@@ -43,6 +43,7 @@ public final class CharaRole extends CustomWinnerRole {
     static final ResourceLocation CHARA_CRIT_BREAK_PHASE = Noellesroles.id("chara_crit_break");
     static final ResourceLocation CHARA_WARD_PHASE = Noellesroles.id("chara_ward");
     static final ResourceLocation CHARA_HP_PHASE = Noellesroles.id("chara_hp");
+    static final ResourceLocation CHARA_REFUSE_PHASE = Noellesroles.id("chara_refuse");
     public CharaRole() {
         super(Noellesroles.id("chara"), 0xED2539, false, false, MoodType.FAKE, 600, true);
         setRoleData(CharaRoleData::new);
@@ -75,7 +76,12 @@ public final class CharaRole extends CustomWinnerRole {
     static boolean active(ServerPlayer p) {
         var game = SREGameWorldComponent.KEY.get(p.level());
         return game.getGameStatus() == SREGameWorldComponent.GameStatus.ACTIVE && game.isSkillAvailable && GameUtils.isPlayerAliveAndSurvival(p)
-                && !blocked(p) && !p.hasEffect(ModEffects.SAFE_TIME) && !p.hasEffect(ModEffects.USED_BANED);
+                && !blocked(p) && !p.hasEffect(ModEffects.SAFE_TIME) && !p.hasEffect(ModEffects.USED_BANED)
+                && !p.hasEffect(ModEffects.MOVE_BANED) && !p.hasEffect(ModEffects.SKILL_BANED)
+                && !org.agmas.noellesroles.content.item.HandCuffsItem.hasHandCuff(p)
+                && !ModEffects.isInAnyDomain(p)
+                && !org.agmas.noellesroles.game.roles.neutral.pelican.PelicanManager.isStashed(p)
+                && !org.agmas.noellesroles.game.roles.vigilante.cowboy.CowboyDuelManager.isDueling(p);
     }
 
     static boolean bypassHealth(Player victim, ResourceLocation reason) {
@@ -84,7 +90,7 @@ public final class CharaRole extends CustomWinnerRole {
         return switch (path) {
             case "meeting", "voted_out", "void", "out_of_world", "fell_out_of_train", "fall_damage",
                     "disconnected", "timeout", "suicide", "death_afk", "black_white", "amon_usurp",
-                    "backfire", "sniper_rifle_backfire", "conspiracy_backfire", "execute", "stalker_execution",
+                    "backfire", "sniper_rifle_backfire", "conspiracy_backfire", "pale_scythe", "pale_soulfire", "blood_judge_timeout", "stalker_execution",
                     "roulette_devil_duel", "cowboy_duel", "grenade", "poison", "self_explosion", "bomb_death",
                     "flamethrower_burned", "ignited", "cant_swim_drowned", "drowned", "swim_in_lava",
                     "manhole_suffocation", "stalactite_impale", "boulder_crush", "log_crush", "incinerator_pushed",
@@ -94,7 +100,7 @@ public final class CharaRole extends CustomWinnerRole {
                     "self_lost" -> true;
             default -> path.contains("poison") || path.contains("ignite") || path.contains("burn")
                     || path.contains("bomb") || path.contains("roulette") || path.contains("pelican")
-                    || path.contains("apocalypse") || path.contains("judgement") || path.contains("timeout");
+                    || path.contains("apocalypse") || path.contains("judgement") || path.contains("timeout") || path.contains("blood_judge");
         };
     }
 
@@ -108,14 +114,28 @@ public final class CharaRole extends CustomWinnerRole {
         if (CharaMeta.hasWard(player)) return false;
         var armor = SREArmorPlayerComponent.KEY.get(player);
         if (armor.getArmor() > 0 || SREWeakArmorPlayerComponent.KEY.get(player).getWeakArmor() > 0) return false;
-        int damage = Math.max(12, Math.round(data.maxHp * .62F));
-        return data.hp <= damage;
+        var wizard = RoleData.getNullable(WizardRoleData.class, player);
+        return !(wizard != null && wizard.potionShieldTicks > 0)
+                && SREPlayerPsychoComponent.KEY.get(player).getArmour() <= 0 && !CharaSave.canAutoRefuse(player, data);
+    }
+
+    static boolean isHeavyWeapon(ResourceLocation reason) {
+        if (reason == null) return false;
+        String path = reason.getPath();
+        return switch (path) {
+            case "sniper_rifle", "short_shotgun", "desert_eagle_shot", "desert_eagle",
+                    "zero_one_five_shot", "execute", "dream_axe", "dream_diamond_sword",
+                    "dream_mace", "strife_greatsword", "scarlet_perception_sword",
+                    "yinyang_sword_aoe", "pige_sword_kill" -> true;
+            default -> path.contains("sniper") || path.contains("shotgun")
+                    || path.contains("deagle") || path.contains("desert_eagle");
+        };
     }
 
     private static boolean allowDeath(Player victim, Player killer, ResourceLocation reason) {
         if (!(victim instanceof ServerPlayer player) || bypassHealth(player, reason)) return true;
         var data = data(player);
-        if (data == null || !GameUtils.isPlayerAliveAndSurvival(player)
+        if (data == null || data.level < 2 || !GameUtils.isPlayerAliveAndSurvival(player)
                 || SREGameWorldComponent.KEY.get(player.level()).getGameStatus() != SREGameWorldComponent.GameStatus.ACTIVE) return true;
         long now = player.level().getGameTime();
         if (data.bond != null || now <= data.saveExposedUntil) {
@@ -125,7 +145,7 @@ public final class CharaRole extends CustomWinnerRole {
             return true;
         }
         if (now < data.safeUntil) return false;
-        int damage = Math.max(12, Math.round(data.maxHp * .62F));
+        int damage = isHeavyWeapon(reason) ? 18 + Math.round(data.maxHp * .32F) : 12 + Math.round(data.maxHp * .25F);
         data.hp = Math.max(0, data.hp - damage);
         data.publish();
         if (data.hp == 0) return true;
@@ -150,7 +170,7 @@ public final class CharaRole extends CustomWinnerRole {
 
     public static void onConsumeFood(ServerPlayer player, ItemStack stack, boolean rich) {
         var data = data(player);
-        if (data == null || !GameUtils.isPlayerAliveAndSurvival(player) || CharaMeta.locked(player.level())
+        if (data == null || data.level < 2 || !GameUtils.isPlayerAliveAndSurvival(player) || CharaMeta.locked(player.level())
                 || SREGameWorldComponent.KEY.get(player.level()).getGameStatus() != SREGameWorldComponent.GameStatus.ACTIVE) return;
         String itemJson = Component.Serializer.toJson(stack.getHoverName(), player.registryAccess());
         if (data.hp >= data.maxHp) {
@@ -168,9 +188,7 @@ public final class CharaRole extends CustomWinnerRole {
             CharaPackets.say(player, "eat_cooldown", itemJson, (int) ((data.healReadyAt - now + 19) / 20));
             return;
         }
-        int baseHeal = rich
-                ? Math.max(16, Math.round(data.maxHp * .65F))
-                : Math.max(8, Math.round(data.maxHp * .35F));
+        int baseHeal = rich ? 20 : 10;
         int healed = Math.min(data.maxHp - data.hp, baseHeal);
         data.hp += healed;
         data.healsUsed++;
@@ -373,16 +391,21 @@ public final class CharaRole extends CustomWinnerRole {
                 if (psycho.getArmour() > 0) psycho.setArmour(0);
                 return true;
             }
+            if (!GameUtils.isForcedDeathInProgress(victim) && reason != null) {
+                String path = reason.getPath();
+                boolean attack = switch (path) {
+                    case "knife_stab", "ninja_knife_kill", "knife_puppeteer", "sniper_rifle", "short_shotgun",
+                            "execute", "throwing_knife", "throwing_axe", "flying_axe", "arrow", "bat_hit",
+                            "nunchuck_hit", "baton",
+                            "hunt_arrow", "trident", "scarlet_perception_sword", "yinyang_sword_aoe", "pige_sword_kill",
+                            "wraith_assault", "claw_giant_fist", "fake_ai_backstab", "general_attack", "dream_axe",
+                            "dream_diamond_sword", "dream_mace", "strife_greatsword", "pale_scythe" -> true;
+                    default -> path.endsWith("_shot") || reason.equals(GameConstants.DeathReasons.ZERO_ONE_FIVE);
+                };
+                if (attack && parry(victim, killer)) return false;
+            }
             if (bypassHealth(victim, reason)) return true;
-            if (data != null && data.safeUntil > victim.level().getGameTime()) return false;
-            String path = reason.getPath();
-            boolean attack = switch (path) {
-                case "knife_stab", "ninja_knife_kill", "knife_puppeteer", "sniper_rifle", "short_shotgun",
-                        "execute", "throwing_knife", "throwing_axe", "flying_axe", "arrow", "bat_hit",
-                        "nunchuck_hit", "baton", "scarlet_sword", "yin_yang_sword", "pige_sword" -> true;
-                default -> path.endsWith("_shot") || reason.equals(GameConstants.DeathReasons.ZERO_ONE_FIVE);
-            };
-            return !attack || !parry(victim, killer);
+            return data == null || data.safeUntil <= victim.level().getGameTime();
         });
         // 仅在所有 AllowPlayerDeathWithKiller 拦截均放行后才执行暴击额外破盾，避免无敌/免疫目标被白拆盾。
         AllowPlayerDeathWithKiller.EVENT.register(CHARA_CRIT_BREAK_PHASE, (victim, killer, reason) -> {
@@ -414,8 +437,10 @@ public final class CharaRole extends CustomWinnerRole {
             });
         });
         AfterShieldAllowPlayerDeathWithKiller.EVENT.addPhaseOrdering(CHARA_WARD_PHASE, Event.DEFAULT_PHASE);
-        AfterShieldAllowPlayerDeathWithKiller.EVENT.addPhaseOrdering(Event.DEFAULT_PHASE, CHARA_HP_PHASE);
+        AfterShieldAllowPlayerDeathWithKiller.EVENT.addPhaseOrdering(Event.DEFAULT_PHASE, CHARA_REFUSE_PHASE);
+        AfterShieldAllowPlayerDeathWithKiller.EVENT.addPhaseOrdering(CHARA_REFUSE_PHASE, CHARA_HP_PHASE);
         CharaMeta.register();
+        CharaSave.register();
         AfterShieldAllowPlayerDeathWithKiller.EVENT.register(CHARA_HP_PHASE, CharaRole::allowDeath);
         ServerPlayConnectionEvents.JOIN.register((handler, sender, server) ->
                 CharaArchiveSavedData.get(server.overworld()).sync(handler.player, CharaPackets.SyncReason.JOIN));
@@ -462,7 +487,7 @@ public final class CharaRole extends CustomWinnerRole {
             boolean peace = peaceful(p, d, end.getWinStatus());
             boolean erased = end.getWinStatus() == WinStatus.CUSTOM && "chara".equals(end.CustomWinnerID)
                     && end.CustomWinnerPlayers.contains(p.getUUID());
-            CharaPackets.say(p, erased ? "lobby_win" : peace ? "lobby_peace" : d.judgeLoss ? "lobby_judge_loss"
+            CharaPackets.say(p, d.timeoutLoss ? "lobby_timeout" : erased ? "lobby_win" : peace ? "lobby_peace" : d.judgeLoss ? "lobby_judge_loss"
                     : d.level == 1 ? "lobby_peace_loss" : "lobby_loss");
             if (peace && !d.peaceShown) {
                 d.peaceShown = true;
@@ -471,7 +496,12 @@ public final class CharaRole extends CustomWinnerRole {
             }
         }));
         ServerPlayConnectionEvents.DISCONNECT.register((handler, server) -> cleanup(handler.player));
-        ServerEntityWorldChangeEvents.AFTER_PLAYER_CHANGE_WORLD.register((player, from, to) -> cleanup(player));
+        ServerEntityWorldChangeEvents.AFTER_PLAYER_CHANGE_WORLD.register((player, from, to) -> {
+            if (org.agmas.noellesroles.game.roles.vigilante.cowboy.CowboyDuelManager.isInDuel(player.getUUID())
+                    || from != to && (from == org.agmas.noellesroles.game.roles.vigilante.cowboy.CowboyDuelManager.CUSTOM_LEVEL
+                    || to == org.agmas.noellesroles.game.roles.vigilante.cowboy.CowboyDuelManager.CUSTOM_LEVEL)) return;
+            cleanup(player);
+        });
         AllowPlayerWin.EVENT.register((level, player, role, status, end, game) -> {
             if (CharaMeta.wasPacified(level, player))
                 return status.isInnocentWin() ? TrueFalseResult.TRUE : TrueFalseResult.FALSE;
@@ -482,6 +512,8 @@ public final class CharaRole extends CustomWinnerRole {
                     ? TrueFalseResult.TRUE : TrueFalseResult.FALSE;
         });
         OnPlayerDeathWithKiller.FINAL_EVENT.register((victim, killer, reason) -> {
+            var victimData = data(victim);
+            if (victimData != null && reason != null && "chara_genocide_timeout".equals(reason.getPath())) victimData.timeoutLoss = true;
             cleanup(victim);
             if (!(killer instanceof ServerPlayer p) || victim == p) return;
             CharaMeta.markRecentKill(p.serverLevel(), p.getUUID(), 1200);
@@ -497,7 +529,7 @@ public final class CharaRole extends CustomWinnerRole {
             if (d == null) return;
             if (d.erased) return;
             if (CharaMeta.isGenocideOwner(p)) {
-                d.hp = Math.min(d.maxHp, d.hp + Math.round(d.maxHp * .30F));
+                d.hp = Math.min(d.maxHp, d.hp + 20);
                 p.addEffect(new MobEffectInstance(MobEffects.MOVEMENT_SPEED, 40, 0));
                 d.publish();
             }
@@ -547,7 +579,7 @@ public final class CharaRole extends CustomWinnerRole {
         for (var other : owner.serverLevel().players()) {
             if (other == owner) continue;
             try {
-                if (GameUtils.isPlayerAliveAndSurvival(other)) return false;
+                if (CharaMeta.isCountedAlive(other) && !CharaMeta.isExemptRole(SREGameWorldComponent.KEY.get(owner.level()), other)) return false;
             } catch (RuntimeException | LinkageError error) {
                 Noellesroles.LOGGER.warn("Chara 无法判定玩家存活状态 {}", other.getUUID(), error);
                 return false;

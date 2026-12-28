@@ -35,6 +35,7 @@ public final class CharaEffects {
 
     private static int cut;
     private static boolean active, blue;
+    private static boolean missReady;
 
     public static boolean isGenocideOwner(java.util.UUID id) {
         return active && id != null && id.equals(CharaGenocideHud.owner());
@@ -53,6 +54,7 @@ public final class CharaEffects {
     static void judgement(CompoundTag tag) {
         active = tag.getBoolean("running");
         blue = tag.getBoolean("blue");
+        missReady = tag.getBoolean("miss");
         CharaGenocideHud.update(tag);
 
     }
@@ -64,6 +66,7 @@ public final class CharaEffects {
             CharaHud.vision.clear();
             io.wifi.starrailexpress.util.ClientHighlightCache.clearOnClient(Minecraft.getInstance().player);
             active = blue = false;
+            missReady = false;
             if (scene == Scene.CLEAR) {
                 CharaIdentityClient.clear(false);
                 CharaUiMeta.reset();
@@ -99,7 +102,18 @@ public final class CharaEffects {
             }
             // 蓝魂放在快捷栏左侧空白处，避开 ActionBar 与主手冷却百分比。
             CharaGenocideHud.render(g);
-            if (blue) CharaSprite.HEART_BLUE.draw(g, 0, Math.max(12, w / 2 - 104), h - 12, .9F);
+            if (blue || missReady) {
+                int x = Math.max(12, w / 2 - 104);
+                com.mojang.blaze3d.systems.RenderSystem.enableBlend();
+                g.setColor(1, 1, 1, blue ? 1 : .55F);
+                CharaSprite.HEART_BLUE.draw(g, 0, x, h - 12, .9F);
+                g.setColor(1, 1, 1, 1);
+                if (missReady) {
+                    float pulse = (float) (.5 + .5 * Math.sin(Util.getMillis() * .004));
+                    int color = net.minecraft.util.FastColor.ARGB32.lerp(pulse * .5F, 0xFF8CE9F4, 0xFFE7FFFF);
+                    g.drawCenteredString(Minecraft.getInstance().font, CharaFont.text("MISS"), x, h - 31, color);
+                }
+            }
         }
         var player = Minecraft.getInstance().player;
         if (cut > 0 && player != null && !CharaHud.visible()) {

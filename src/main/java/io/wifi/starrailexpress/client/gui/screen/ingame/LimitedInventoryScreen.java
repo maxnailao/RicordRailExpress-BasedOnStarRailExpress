@@ -666,6 +666,8 @@ public class LimitedInventoryScreen extends LimitedHandledScreen<InventoryMenu> 
                     this.y - getYOffset() + getSlotRenderY(actual), false);
         }
         CharaHud.inventoryDialogue(context, mouseX, mouseY);
+        if (!gameActive) org.agmas.noellesroles.game.roles.neutral.chara.client.CharaDialogueOverlay.renderLobbyReview(
+                context, panelLeft() + scaled(PANEL_W), panelTop(), panelTop() + scaled(PANEL_H), mouseX, mouseY);
     }
 
     /**
@@ -711,6 +713,8 @@ public class LimitedInventoryScreen extends LimitedHandledScreen<InventoryMenu> 
 
     @Override
     public boolean mouseClicked(double mouseX, double mouseY, int button) {
+        if (!isGameActive() && org.agmas.noellesroles.game.roles.neutral.chara.client.CharaDialogueOverlay.clickLobbyReview(mouseX, mouseY, button)) return true;
+        if (org.agmas.noellesroles.game.roles.neutral.chara.client.CharaInventoryExtension.mouseClicked(this, mouseX, mouseY, button)) return true;
         if (button == 0 && focusedSlot != null && getMenu().getCarried().isEmpty()
                 && CharaItems.bound(focusedSlot.getItem()) && CharaHud.rejectDrop(focusedSlot.getItem())) return true;
         if (button == 0 && isInTrash(mouseX, mouseY)) {

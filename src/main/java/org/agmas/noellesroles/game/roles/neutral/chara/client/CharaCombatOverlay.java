@@ -217,7 +217,8 @@ final class CharaCombatOverlay {
             float progress = Math.min(1, (elapsed - 2200) / 350F);
             float ease = progress * progress * (3 - 2 * progress);
             graphics.setColor(1, 1, 1, 1 - progress);
-            HEART.draw(graphics, 0, centerX + (20 - centerX) * ease, centerY + (centerY - 24) * ease, 2 - ease);
+            HEART.draw(graphics, 0, centerX - 30 * ease,
+                    centerY + (graphics.guiHeight() - 54 - centerY) * ease, 2 - ease);
         }
     }
 

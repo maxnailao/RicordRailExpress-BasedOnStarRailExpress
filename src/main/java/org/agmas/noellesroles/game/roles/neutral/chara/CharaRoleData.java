@@ -59,7 +59,11 @@ public final class CharaRoleData extends SimpleRoleData {
     long healReadyAt;
     int healsUsed;
     SaveStarEntity star;
+    org.agmas.noellesroles.api.time.TimeRewindSnapshot snapshot;
+    boolean capturing, restoring, timeoutLoss;
+    long rescueAt;
     boolean peaceShown;
+    private boolean wasCuffed, seenOtherChaos;
     private PlayerBodyEntity body;
     private int channel;
     private int spareCount, lastSelected;
@@ -94,7 +98,7 @@ public final class CharaRoleData extends SimpleRoleData {
         int others = Math.max(1, n - 1);
         limit = Math.max(1, n / 5);
         required = Math.min(others, Math.clamp((n * 45 + 99) / 100, 3, 7));
-        threshold = n <= 9 ? 100 : n <= 15 ? 140 : 170;
+        threshold = Math.clamp(Math.round(others * .45F) * 20, 40, 160);
     }
 
     @Override public void init() {
@@ -110,6 +114,22 @@ public final class CharaRoleData extends SimpleRoleData {
     }
 
     public void organizeHotbar(ServerPlayer owner) {
+        boolean updated = false;
+        for (int slot = 0; slot < owner.getInventory().getContainerSize(); slot++) {
+            var stack = owner.getInventory().getItem(slot);
+            if (stack.is(CharaItems.KNIFE) && CharaItems.awakened(stack) != (level > 1)) {
+                CustomData.update(DataComponents.CUSTOM_DATA, stack, tag -> tag.putBoolean("chara_awakened", level > 1));
+                updated = true;
+            }
+            if (stack.is(CharaItems.MERCY) && CharaItems.ready(stack) != (hopeStage == 3)) {
+                CustomData.update(DataComponents.CUSTOM_DATA, stack, tag -> tag.putBoolean("chara_save_ready", hopeStage == 3));
+                updated = true;
+            }
+        }
+        if (updated) {
+            owner.getInventory().setChanged();
+            owner.containerMenu.broadcastChanges();
+        }
         if (!owner.containerMenu.getCarried().isEmpty() || owner.isUsingItem()) return;
         var inventory = owner.getInventory();
         var items = inventory.items;
@@ -166,8 +186,11 @@ public final class CharaRoleData extends SimpleRoleData {
         for (int slot = 9; !pending.isEmpty() && slot < planned.size(); slot++) {
             if (planned.get(slot).isEmpty()) planned.set(slot, pending.removeFirst());
         }
-        // 背包满载时保留多余物品在次要空槽或放弃本次整理，不再把玩家道具直接丢到地上。
-        if (!pending.isEmpty()) return;
+        // Frisk 满包时保留布局；堕落后必须腾出绑定槽位，放不下的普通物品安全掉落。
+        if (!pending.isEmpty()) {
+            if (level <= 1) return;
+            for (var stack : pending) owner.drop(stack, false);
+        }
         boolean changed = false;
         for (int slot = 0; slot < planned.size(); slot++) {
             if (items.get(slot) == planned.get(slot)) continue;
@@ -217,6 +240,7 @@ public final class CharaRoleData extends SimpleRoleData {
 
     void fall(ServerPlayer p) {
         if (level != 1) return;
+        clearStar();
         changeLevel(2);
         confirmUntil = 0;
         cancelBond(p, false, null);
@@ -337,6 +361,20 @@ public final class CharaRoleData extends SimpleRoleData {
     @Override public void serverTick() {
         var p = (ServerPlayer) player;
         long now = p.level().getGameTime();
+        boolean cuffed = org.agmas.noellesroles.content.item.HandCuffsItem.hasHandCuff(p);
+        if (cuffed && !wasCuffed) CharaPackets.say(p, "handcuffed");
+        wasCuffed = cuffed;
+        if (org.agmas.noellesroles.game.roles.vigilante.cowboy.CowboyDuelManager.isInDuel(p.getUUID())) return;
+        if (!seenOtherChaos && level >= 2 && p.tickCount % 20 == 0
+                && (org.agmas.noellesroles.game.moment.MomentManager.isDesperadoActive(p.serverLevel())
+                || org.agmas.noellesroles.game.apocalypse.SeventhSealManager.frozen(p.level())
+                || org.agmas.noellesroles.game.apocalypse.SeventhSealManager.battle(p.serverLevel())
+                || org.agmas.noellesroles.game.apocalypse.SeventhSealManager.isBuffering(p.serverLevel())
+                || org.agmas.noellesroles.game.moment.MomentManager.isActive(p.serverLevel(), org.agmas.noellesroles.game.moment.MomentType.APOCALYPSE)
+                || org.agmas.noellesroles.game.moment.MomentManager.isActive(p.serverLevel(), org.agmas.noellesroles.game.moment.MomentType.APOCALYPSE_DUALITY))) {
+            seenOtherChaos = true;
+            CharaPackets.say(p, "other_chaos");
+        }
         if (slashCooldown > 0) slashCooldown--;
         if (CharaRole.data(p) != this || !GameUtils.isPlayerAliveAndSurvival(p)) {
             guardUntil = stabUntil = 0;
@@ -427,6 +465,7 @@ public final class CharaRoleData extends SimpleRoleData {
     }
 
     void clearStar() {
+        snapshot = null;
         if (star == null) return;
         var previous = star;
         star = null;

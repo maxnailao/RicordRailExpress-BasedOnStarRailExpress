@@ -256,6 +256,7 @@ public class DreamHealthComponent implements RoleComponent {
         if (!GameUtils.isPlayerAliveAndSurvival(sp)) {
             return false;
         }
+        if (org.agmas.noellesroles.game.roles.neutral.chara.CharaRole.parry(sp, attacker)) return false;
         // 虚拟护盾只抵挡虚拟血量伤害：先在这里吸收，掉多少血由吸收后的剩余伤害决定
         int remaining = ignoreVirtualShield ? damage
                 : VirtualShieldComponent.KEY.get(sp).absorbVirtualDamage(damage);

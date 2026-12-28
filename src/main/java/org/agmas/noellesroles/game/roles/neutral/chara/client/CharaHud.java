@@ -220,7 +220,7 @@ public final class CharaHud {
                 target = star.getId();
                 if (held++ % 2 == 0) ClientPlayNetworking.send(new CharaPackets.Hold(target));
             } else release();
-            for (String key : new String[]{"load", "block", "guard", "slashCooldown", "act", "mercy", "stagger", "bond", "healCd", "starWarm"}) {
+            if (!client.isPaused()) for (String key : new String[]{"load", "block", "guard", "slashCooldown", "act", "mercy", "stagger", "bond", "healCd", "starWarm"}) {
                 if (state.getInt(key) > 0) state.putInt(key, state.getInt(key) - 1);
             }
         });
@@ -360,7 +360,7 @@ public final class CharaHud {
                 if (active) HEART.draw(graphics, 0, center - 38.5F * .5F, 46.5F, .5F);
             }
             int middle = Math.round(center);
-            if (index == 0 && !inventory.getItem(1).isEmpty()) {
+            if (index == 0 && (!inventory.getItem(1).isEmpty() || selected == 1)) {
                 slot(graphics, 0, middle - 10, -1);
                 slot(graphics, 1, middle + 10, -1);
             } else if (index == 2 && active) {
@@ -509,6 +509,10 @@ public final class CharaHud {
         HP_NAME.draw(graphics, 0, 74 + shift, 6, .45F);
         graphics.fill(83 + shift, 2, 116 + shift, 10, 0xFF94000A);
         graphics.fill(83 + shift, 2, 83 + shift + Math.round(33 * ratio), 10, color);
+        if (isHuman()) {
+            CharaFont.fit(graphics, hp + "/" + maxHp, 119, 2, 58, color | channel, false);
+            return;
+        }
         int left = state.getInt("healsLeft"), cooldown = state.getInt("healCd");
         String food = left == 0 ? " ×0" : cooldown > 0 ? " ·" + seconds(cooldown) + "s" : " ·" + left;
         CharaFont.fit(graphics, hp + "/" + maxHp + food, 119, 2, 58, color | channel, false);
@@ -531,16 +535,52 @@ public final class CharaHud {
 
     private static void tooltip(ItemStack stack, Item.TooltipContext context, TooltipFlag flag, List<Component> list) {
         if (!CharaItems.bound(stack)) return;
-        var description = CharaFont.style(Component.translatable(stack.getDescriptionId() + ".desc")).withColor(0xFFE7AB);
-        var client = Minecraft.getInstance();
-        for (var line : client.font.getSplitter().splitLines(description, 228, description.getStyle()))
-            list.add(Component.literal(line.getString()).withColor(0xFFE7AB));
-        if (stack.is(CharaItems.KNIFE) && CharaItems.awakened(stack))
-            list.add(text("block", seconds(state.getInt("block"))).copy().withColor(0xFF6666));
-        if (stack.is(CharaItems.ACT)) list.add(text("mode", state.getString("mode")));
+        boolean shift = net.minecraft.client.gui.screens.Screen.hasShiftDown();
+        String prefix;
+        int details;
+        if (stack.is(CharaItems.KNIFE)) {
+            boolean real = CharaItems.awakened(stack);
+            prefix = "item.noellesroles.chara_knife." + (real ? "real" : "worn");
+            tip(list, prefix + ".brief.0", real ? 0xFF6B78 : 0xFFE58A);
+            tip(list, prefix + ".brief.1", real ? 0xFFE58A : 0xD8D2C5);
+            if (real) {
+                int blk = seconds(state.getInt("block"));
+                tip(list, "hud.noellesroles.chara." + (blk > 0 ? "block_cd" : "block_ready"), blk > 0 ? 0xFF5555 : 0x8CFF8C, blk);
+                if (CharaEffects.isGenocideActive()) tip(list, "hud.noellesroles.chara.genocide_buff", 0xFF3850);
+            }
+            details = real ? 3 : 2;
+        } else if (stack.is(CharaItems.ACT)) {
+            String mode = state.getString("mode");
+            if (!mode.equals("PROTECT") && !mode.equals("CALM")) mode = "CHECK";
+            prefix = "item.noellesroles.chara_act";
+            tip(list, prefix + ".mode." + mode, 0xFFE58A);
+            tip(list, prefix + ".brief.switch", 0xD8D2C5);
+            tip(list, "hud.noellesroles.chara.mode", 0x7AD7FF, Component.translatable("hud.noellesroles.chara.mode_name." + mode));
+            details = 3;
+        } else if (stack.is(CharaItems.CUT)) {
+            prefix = "item.noellesroles.chara_cut";
+            tip(list, prefix + ".brief.0", 0xFF6B78);
+            tip(list, prefix + ".brief.1", 0xFFE58A);
+            details = 2;
+        } else if (stack.is(CharaItems.MERCY)) {
+            boolean ready = CharaItems.ready(stack);
+            prefix = ready ? "item.noellesroles.chara_mercy.save" : "item.noellesroles.chara_mercy";
+            tip(list, prefix + ".brief.0", ready ? 0xFFF08A : 0xFFDA6A);
+            tip(list, prefix + ".brief.1", ready ? 0xFF7078 : 0xD8D2C5);
+            details = 3;
+        } else return;
+        if (shift) for (int i = 0; i < details; i++) {
+            String key = prefix + ".shift." + i;
+            if (net.minecraft.client.resources.language.I18n.exists(key)) tip(list, key, 0xC7C2BA);
+        }
         int ticks = remaining(stack.getItem());
-        if (ticks > 0) list.add(Component.translatable("tip.cooldown", seconds(ticks) + "s").withColor(0xFF5555));
+        if (ticks > 0) tip(list, "tip.cooldown", 0xFF5555, seconds(ticks) + "s");
+        if (!shift) tip(list, "hud.noellesroles.chara.shift_hint", 0x8C8894);
         list.replaceAll(CharaFont::style);
+    }
+
+    private static void tip(List<Component> list, String key, int color, Object... args) {
+        list.add(CharaFont.style(Component.translatable(key, args)).withColor(color));
     }
 
     public static void guardPose(com.mojang.blaze3d.vertex.PoseStack poses, float partial) {

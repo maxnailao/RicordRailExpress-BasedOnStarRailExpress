@@ -28,6 +28,7 @@ import net.minecraft.world.level.Level;
 import net.minecraft.world.phys.EntityHitResult;
 import org.agmas.noellesroles.game.roles.neutral.roulette_devil.RouletteDevilRole;
 import org.agmas.noellesroles.init.ModItems;
+import org.agmas.noellesroles.game.apocalypse.ApocalypseItems;
 import pro.fazeclan.river.stupid_express.constants.SEItems;
 
 public final class CharaItems {
@@ -66,11 +67,14 @@ public final class CharaItems {
                 || TaczXm20Compat.isXm20Any(stack) || stack.is(ModItems.SHORT_SHOTGUN)
                 || stack.is(ModItems.EXECUTIONER_GUN) || stack.is(ModItems.ZERO_ONE_FIVE_GUN)
                 || stack.is(ModItems.DESPERADO_GUN) || stack.is(ModItems.SILENCED_PISTOL)
-                || stack.is(ModItems.DUAL_PISTOL_LEFT) || stack.is(ModItems.DUAL_PISTOL_RIGHT));
+                || stack.is(ModItems.DUAL_PISTOL_LEFT) || stack.is(ModItems.DUAL_PISTOL_RIGHT)
+                || stack.is(ApocalypseItems.JUDGEMENT_REVOLVER));
     }
 
     private static boolean contraband(ItemStack stack) {
-        return stack.is(TMMItems.GRENADE) || stack.is(ModItems.BOMB) || stack.is(ModItems.THROWING_AXE)
+        return stack.is(ApocalypseItems.STRIFE_GREATSWORD) || stack.is(ApocalypseItems.PALE_SCYTHE)
+                || stack.is(ApocalypseItems.CONQUEST_BOW) || stack.is(ModItems.DREAM_MACE)
+                || stack.is(TMMItems.GRENADE) || stack.is(ModItems.BOMB) || stack.is(ModItems.THROWING_AXE)
                 || stack.is(ModItems.THROWING_KNIFE) || stack.is(ModItems.NINJA_SHURIKEN)
                 || stack.is(ModItems.SCARLET_PERCEPTION_SWORD) || stack.is(ModItems.YINYANG_SWORD)
                 || stack.is(ModItems.PIGE_SWORD) || stack.is(ModItems.FIRE_AXE)
@@ -88,6 +92,13 @@ public final class CharaItems {
 
     public static boolean ready(ItemStack stack) {
         return stack.getOrDefault(DataComponents.CUSTOM_DATA, CustomData.EMPTY).copyTag().getBoolean("chara_save_ready");
+    }
+
+    public static boolean killerTool(ItemStack stack) {
+        return weapon(stack) || stack.is(TMMItems.POISON_VIAL) || stack.is(TMMItems.SCORPION)
+                || stack.is(TMMItems.GRENADE) || stack.is(TMMItems.BLACKOUT) || stack.is(TMMItems.BODY_BAG)
+                || stack.is(TMMItems.LOCKPICK) || stack.is(TMMItems.CROWBAR) || stack.is(ModItems.BOMB)
+                || stack.is(ModItems.FLASH_GRENADE) || stack.is(ModItems.SMOKE_GRENADE);
     }
 
     private static ServerPlayer aim(ServerPlayer owner, double range) {

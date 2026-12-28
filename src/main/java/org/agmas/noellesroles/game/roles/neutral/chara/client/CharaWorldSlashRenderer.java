@@ -1,6 +1,7 @@
 package org.agmas.noellesroles.game.roles.neutral.chara.client;
 
 import com.mojang.blaze3d.systems.RenderSystem;
+import com.mojang.blaze3d.platform.GlStateManager;
 import com.mojang.blaze3d.vertex.BufferUploader;
 import com.mojang.blaze3d.vertex.DefaultVertexFormat;
 import com.mojang.blaze3d.vertex.Tesselator;
@@ -46,8 +47,6 @@ final class CharaWorldSlashRenderer {
         long now = Util.getMillis();
         blades.removeIf(blade -> now - blade.started >= (blade.line.burst() ? 350 : 850));
         if (blades.isEmpty()) return;
-        var output = Tesselator.getInstance().begin(VertexFormat.Mode.QUADS, DefaultVertexFormat.POSITION_COLOR);
-        emit(context, output, now);
         RenderSystem.enableBlend();
         RenderSystem.defaultBlendFunc();
         RenderSystem.disableCull();
@@ -55,8 +54,16 @@ final class CharaWorldSlashRenderer {
         RenderSystem.enableDepthTest();
         try {
             RenderSystem.setShader(GameRenderer::getPositionColorShader);
-            BufferUploader.drawWithShader(output.buildOrThrow());
+            for (boolean burst : new boolean[]{false, true}) {
+                if (burst) RenderSystem.blendFunc(GlStateManager.SourceFactor.SRC_ALPHA, GlStateManager.DestFactor.ONE);
+                else RenderSystem.defaultBlendFunc();
+                var output = Tesselator.getInstance().begin(VertexFormat.Mode.QUADS, DefaultVertexFormat.POSITION_COLOR);
+                emit(context, output, now, burst);
+                var mesh = output.build();
+                if (mesh != null) BufferUploader.drawWithShader(mesh);
+            }
         } finally {
+            RenderSystem.defaultBlendFunc();
             RenderSystem.enableDepthTest();
             RenderSystem.depthMask(true);
             RenderSystem.enableCull();
@@ -64,11 +71,12 @@ final class CharaWorldSlashRenderer {
         }
     }
 
-    private static void emit(WorldRenderContext context, VertexConsumer output, long now) {
+    private static void emit(WorldRenderContext context, VertexConsumer output, long now, boolean burst) {
         var camera = context.camera().getPosition();
         var matrix = context.matrixStack().last().pose();
         for (var blade : blades) {
             var line = blade.line;
+            if (line.burst() != burst) continue;
             float age = now - blade.started;
             for (int index = 0; index < line.count(); index++) {
                 var start = line.from(index).subtract(camera);

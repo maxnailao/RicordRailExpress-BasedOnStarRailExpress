@@ -25,10 +25,13 @@ final class CharaWorldCorruptionRenderer {
     private enum Kind { DIGITS, TEAR, GASH, MERCY, AIR }
     private record Mark(Kind kind, Vec3 pos, BlockPos block, Direction face, int span,
                         float width, int variant, long born, int life) {}
+    private record Prepared(Mark mark, Matrix4f matrix, Matrix4f accent, long age) {}
     private record Ghost(Vec3 pos, float yaw, boolean crouch, long born) {}
     private static final List<Mark> marks = new ArrayList<>();
     private static final List<Ghost> ghosts = new ArrayList<>();
     private static final Random random = new Random();
+    private static final CharaSprite[] BATCH_TEXTURES = {null, DMG_NUM, REALITY_TEARS, MERCY_ETCH, SLICE};
+    private static final String[] BROKEN_HEART = {"01100110", "11101111", "11110111", "11101111", "01110110", "00101100", "00011000"};
     private static Vec3 last;
 
     static void clear() {
@@ -165,23 +168,43 @@ final class CharaWorldCorruptionRenderer {
         try {
             var eye = camera.getPosition();
             poses.translate(-eye.x, -eye.y, -eye.z);
+            var prepared = new ArrayList<Prepared>(marks.size());
             for (var mark : marks) {
-                if (now - mark.born >= mark.life) continue;
+                long age = now - mark.born;
+                if (age >= mark.life) continue;
                 poses.pushPose();
                 var p = mark.pos;
                 poses.translate(p.x, p.y, p.z);
                 if (mark.face == null) poses.mulPose(camera.rotation());
                 else if (mark.face == Direction.UP) poses.mulPose(Axis.XP.rotationDegrees(-90));
                 else poses.mulPose(Axis.YP.rotationDegrees(-mark.face.toYRot()));
-                draw(poses, mark, now - mark.born);
+                if (CharaClientConfig.full() && (CharaEffects.renderedWorldFrame() + mark.variant) % 47 == 0)
+                    poses.translate(.04, 0, 0);
+                if (mark.kind == Kind.GASH)
+                    poses.mulPose(Axis.ZP.rotationDegrees(mark.variant % 2 == 0 ? 26 : -26));
+                if (mark.kind == Kind.AIR) {
+                    poses.translate(0, age / (float) mark.life * .16, 0);
+                    poses.scale(mark.width, mark.width, mark.width);
+                }
+                var matrix = new Matrix4f(poses.last().pose());
+                Matrix4f accent = mark.kind == Kind.GASH ? new Matrix4f(matrix).rotateZ((float) (Math.PI / 2))
+                        : mark.kind == Kind.AIR && mark.variant == 2 ? new Matrix4f(matrix).translate(.04F, 0, 0) : matrix;
+                prepared.add(new Prepared(mark, matrix, accent, age));
                 poses.popPose();
             }
             var ownerId = CharaGenocideHud.owner();
             var owner = ownerId == null ? null : mc.level.getPlayerByUUID(ownerId);
-            if (!ghosts.isEmpty() && visible(mc, owner) && !(owner == mc.player && mc.options.getCameraType().isFirstPerson())) {
-                RenderSystem.setShader(GameRenderer::getPositionColorShader);
-                var batch = Tesselator.getInstance().begin(VertexFormat.Mode.QUADS, DefaultVertexFormat.POSITION_COLOR);
-                for (var ghost : ghosts) humanoid(poses, batch, ghost, now);
+            // 纯色几何和四张贴图各提交一次，标记数量不增加 draw call。
+            for (var texture : BATCH_TEXTURES) {
+                RenderSystem.setShader(texture == null ? GameRenderer::getPositionColorShader : GameRenderer::getPositionTexColorShader);
+                if (texture != null) RenderSystem.setShaderTexture(0, texture.texture);
+                var batch = Tesselator.getInstance().begin(VertexFormat.Mode.QUADS,
+                        texture == null ? DefaultVertexFormat.POSITION_COLOR : DefaultVertexFormat.POSITION_TEX_COLOR);
+                for (var mark : prepared) draw(batch, texture, mark);
+                if (texture == null && !ghosts.isEmpty() && visible(mc, owner)
+                        && !(owner == mc.player && mc.options.getCameraType().isFirstPerson())) {
+                    for (var ghost : ghosts) humanoid(poses, batch, ghost, now);
+                }
                 var mesh = batch.build();
                 if (mesh != null) BufferUploader.drawWithShader(mesh);
             }
@@ -197,88 +220,76 @@ final class CharaWorldCorruptionRenderer {
         return (Math.clamp(Math.round(alpha * 255), 0, 255) << 24) | rgb;
     }
 
-    private static void draw(PoseStack poses, Mark mark, long age) {
+    private static void draw(BufferBuilder batch, CharaSprite texture, Prepared prepared) {
+        var mark = prepared.mark;
+        long age = prepared.age;
         float t = age / (float) mark.life;
         float opacity = CharaClientConfig.full() ? 1 : .65F;
         float fade = opacity * Math.min(1, (1 - t) * 5);
         float width = mark.width;
         int variant = mark.variant;
-        var m = poses.last().pose();
-        if (CharaClientConfig.full() && (CharaEffects.renderedWorldFrame() + variant) % 47 == 0)
-            poses.translate(.04, 0, 0);
+        var m = prepared.matrix;
         switch (mark.kind) {
             case DIGITS -> {
-                int count = 2 + variant % 3;
+                int count = variant % 3 == 0 && width >= 2.1F ? 5 + variant % 2 : 2 + variant % 3;
                 for (int i = 0; i < count; i++) {
                     float x = (i - (count - 1) * .5F) * ((width - .55F) / (count - 1)) + .08F * (t - .5F);
                     float y = .035F * (i % 2) + .02F * (float) Math.sin(6 * t + i);
-                    if (i < 2) sprite(m, DMG_NUM, x - .047F, y + .017F, .32F, .34F, tint(0xFFD4DD, .36F * fade), 0);
-                    sprite(m, DMG_NUM, x, y, .32F, .34F, tint(0xFF1737, fade), 0);
+                    if (i < 2) sprite(batch, texture, m, DMG_NUM, x - .047F, y + .017F, .32F, .34F, tint(0xFFD4DD, .36F * fade), 0);
+                    sprite(batch, texture, m, DMG_NUM, x, y, .32F, .34F, tint(0xFF1737, fade), 0);
                 }
-                diamond(m, .18F * (2 * t - 1), width - .1F, .015F, tint(0xFF3047, fade));
+                diamond(batch, texture, m, .18F * (2 * t - 1), width - .1F, .015F, tint(0xFF3047, fade));
             }
             case TEAR -> {
                 float open = Math.min(1, Math.min(age / 70F, (mark.life - age) / 80F));
-                sprite(m, REALITY_TEARS, 0, 0, width, Mth.clamp(width / 4, .42F, .66F) * open,
+                sprite(batch, texture, m, REALITY_TEARS, 0, 0, width, Mth.clamp(width / 4, .42F, .66F) * open,
                         tint(0xFFFFFF, opacity), variant < 65 ? 0 : .5F);
             }
-            case MERCY -> sprite(m, MERCY_ETCH, 0, 0, width, .55F, tint(0xFFFFFF, .72F * opacity * (1 - t)), 0);
+            case MERCY -> sprite(batch, texture, m, MERCY_ETCH, 0, 0, width, .55F, tint(0xFFFFFF, .72F * opacity * (1 - t)), 0);
             case GASH -> {
                 float alpha = opacity * (1 - t * t);
-                poses.mulPose(Axis.ZP.rotationDegrees(variant % 2 == 0 ? 26 : -26));
-                poses.mulPose(Axis.ZP.rotationDegrees(90));
-                sprite(m, SLICE, 0, 0, .35F, width, tint(0xFF1030, alpha), 0);
-                poses.mulPose(Axis.ZP.rotationDegrees(-90));
-                diamond(m, 0, width, .16F, tint(0x10000A, alpha));
-                diamond(m, 0, width * .96F, .066F, tint(0xFF0020, alpha));
-                diamond(m, 0, width * .8F, .016F, tint(0xFFE8EC, alpha));
+                sprite(batch, texture, prepared.accent, SLICE, 0, 0, .35F, width, tint(0xFF1030, alpha), 0);
+                diamond(batch, texture, m, 0, width, .16F, tint(0x10000A, alpha));
+                diamond(batch, texture, m, 0, width * .96F, .066F, tint(0xFF0020, alpha));
+                diamond(batch, texture, m, 0, width * .8F, .016F, tint(0xFFE8EC, alpha));
             }
             case AIR -> {
-                poses.translate(0, t * .16, 0);
-                poses.scale(width, width, width);
                 int red = tint(0xFF1431, fade);
-                if (variant < 2) sprite(m, variant == 0 ? DMG_NUM : HEART_BREAK, 0, 0, 1, 1, red, 0);
+                if (variant == 0) sprite(batch, texture, m, DMG_NUM, 0, 0, 1, 1, red, 0);
+                else if (variant == 1) brokenHeart(batch, texture, m, red);
                 else if (variant == 2) {
-                    poses.translate(.04, 0, 0);
-                    smile(m, red);
-                    poses.translate(-.04, 0, 0);
-                    smile(m, tint(0xFFFFECEF, fade));
+                    smile(batch, texture, prepared.accent, red);
+                    smile(batch, texture, m, tint(0xFFFFECEF, fade));
                 } else {
-                    diamond(m, 0, 2.4F, .12F, red);
-                    diamond(m, .08F, 1.6F, .04F, tint(0xFFF0F0, fade));
+                    diamond(batch, texture, m, 0, 2.4F, .12F, red);
+                    diamond(batch, texture, m, .08F, 1.6F, .04F, tint(0xFFF0F0, fade));
                 }
             }
         }
     }
 
-    private static void sprite(Matrix4f m, CharaSprite sprite, float x, float y, float w, float h, int color, float v) {
+    private static void sprite(BufferBuilder b, CharaSprite texture, Matrix4f m, CharaSprite sprite, float x, float y, float w, float h, int color, float v) {
+        if (texture != sprite) return;
         float u = sprite == DMG_NUM ? .9F : sprite == SLICE ? .5F : 0;
         float right = u + 1F / sprite.frames;
         float bottom = v + (sprite == REALITY_TEARS ? .5F : 1);
-        RenderSystem.setShader(GameRenderer::getPositionTexColorShader);
-        RenderSystem.setShaderTexture(0, sprite.texture);
-        var b = Tesselator.getInstance().begin(VertexFormat.Mode.QUADS, DefaultVertexFormat.POSITION_TEX_COLOR);
         b.addVertex(m, x-w/2, y+h/2, 0).setUv(u, v).setColor(color);
         b.addVertex(m, x-w/2, y-h/2, 0).setUv(u, bottom).setColor(color);
         b.addVertex(m, x+w/2, y-h/2, 0).setUv(right, bottom).setColor(color);
         b.addVertex(m, x+w/2, y+h/2, 0).setUv(right, v).setColor(color);
-        BufferUploader.drawWithShader(b.buildOrThrow());
     }
 
-    private static void diamond(Matrix4f m, float y, float w, float h, int color) {
+    private static void diamond(BufferBuilder b, CharaSprite texture, Matrix4f m, float y, float w, float h, int color) {
         float x = 0;
-        RenderSystem.setShader(GameRenderer::getPositionColorShader);
-        var b = Tesselator.getInstance().begin(VertexFormat.Mode.QUADS, DefaultVertexFormat.POSITION_COLOR);
+        if (texture != null) return;
         b.addVertex(m, x-w/2, y, 0).setColor(color);
         b.addVertex(m, x, y+h/2, 0).setColor(color);
         b.addVertex(m, x+w/2, y, 0).setColor(color);
         b.addVertex(m, x, y-h/2, 0).setColor(color);
-        BufferUploader.drawWithShader(b.buildOrThrow());
     }
 
-    private static void smile(Matrix4f m, int red) {
-        RenderSystem.setShader(GameRenderer::getPositionColorShader);
-        var b = Tesselator.getInstance().begin(VertexFormat.Mode.QUADS, DefaultVertexFormat.POSITION_COLOR);
+    private static void smile(BufferBuilder b, CharaSprite texture, Matrix4f m, int red) {
+        if (texture != null) return;
         for (int row = -3; row <= 3; row++) {
             float x = Math.abs(row) == 3 ? .22F : Math.abs(row) == 2 ? .34F : .46F;
             float y = row * .12F;
@@ -293,7 +304,18 @@ final class CharaWorldCorruptionRenderer {
                 b.addVertex(m,-.5F,y+.12F,0).setColor(red);
             }
         }
-        BufferUploader.drawWithShader(b.buildOrThrow());
+    }
+
+    private static void brokenHeart(BufferBuilder b, CharaSprite texture, Matrix4f m, int color) {
+        if (texture != null) return;
+        for (int y = 0; y < BROKEN_HEART.length; y++) for (int x = 0; x < 8; x++) {
+            if (BROKEN_HEART[y].charAt(x) != '1') continue;
+            float left = (x - 4) * .125F, top = (3.5F - y) * .125F;
+            b.addVertex(m, left, top, 0).setColor(color);
+            b.addVertex(m, left, top - .125F, 0).setColor(color);
+            b.addVertex(m, left + .125F, top - .125F, 0).setColor(color);
+            b.addVertex(m, left + .125F, top, 0).setColor(color);
+        }
     }
 
     private static void humanoid(PoseStack poses, BufferBuilder b, Ghost g, long now) {

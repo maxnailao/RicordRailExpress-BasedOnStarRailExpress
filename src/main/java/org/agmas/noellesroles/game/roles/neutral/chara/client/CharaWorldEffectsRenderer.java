@@ -19,6 +19,8 @@ import static org.agmas.noellesroles.game.roles.neutral.chara.client.CharaSprite
 final class CharaWorldEffectsRenderer {
     private record Effect(WorldFx packet, long start) {}
     private static final List<Effect> effects = new ArrayList<>();
+    private static final CharaSprite[] BATCH_TEXTURES = {null, SLICE, DMG_NUM, BLOCK, DMG_MISS, HEART_BLUE, HEART,
+            HEART_BREAK, HEART_SHARDS, SAVEPOINT};
 
     static void register() { WorldRenderEvents.AFTER_TRANSLUCENT.register(CharaWorldEffectsRenderer::render); }
     static void clear() { effects.clear(); }
@@ -73,17 +75,15 @@ final class CharaWorldEffectsRenderer {
         }
     }
 
-    private static void ground(PoseStack poses, boolean blue, long age) {
-        ground(poses, blue, age, false);
+    private static void ground(BufferBuilder buffer, PoseStack poses, boolean blue, long age) {
+        ground(buffer, poses, blue, age, false);
     }
 
-    private static void ground(PoseStack poses, boolean blue, long age, boolean pulse) {
+    private static void ground(BufferBuilder buffer, PoseStack poses, boolean blue, long age, boolean pulse) {
         float t = Math.min(1, age / (pulse ? 1100F : blue ? 1400F : 3500F));
         float radius = (pulse ? (blue ? 1.3F : 1.6F) : blue ? 1.8F : 6F) * (1 - (1 - t) * (1 - t));
         int alpha = Math.round(255 * (1 - t * t)) << 24;
         int color = alpha | (blue ? 0x38E8FF : 0xFF1231);
-        RenderSystem.setShader(GameRenderer::getPositionColorShader);
-        var buffer = Tesselator.getInstance().begin(VertexFormat.Mode.QUADS, DefaultVertexFormat.POSITION_COLOR);
         var matrix = poses.last().pose();
         int count = blue ? 48 : 128;
         for (int i = 0; i < count; i++) {
@@ -100,8 +100,6 @@ final class CharaWorldEffectsRenderer {
                         (float) Math.sin(a) * i * .105F, .09F - i * .0009F, color);
             }
         }
-        BufferUploader.drawWithShader(buffer.buildOrThrow());
-        RenderSystem.setShader(GameRenderer::getPositionTexColorShader);
     }
 
     private static void pixel(BufferBuilder b, org.joml.Matrix4f m, float x, float y, float z, float r, int color) {
@@ -120,32 +118,40 @@ final class CharaWorldEffectsRenderer {
         RenderSystem.defaultBlendFunc();
         RenderSystem.depthMask(false);
         RenderSystem.disableCull();
-        RenderSystem.setShader(GameRenderer::getPositionTexColorShader);
         try {
-            for (var effect : effects) {
-                var relative = effect.packet.pos().subtract(context.camera().getPosition());
-                poses.pushPose();
-                poses.translate(relative.x, relative.y, relative.z);
-                var kind = effect.packet.effect();
-                if (kind == FxType.RIFT || kind == FxType.JUDGE_AWAKEN)
-                    ground(poses, kind == FxType.JUDGE_AWAKEN, now - effect.start);
-                if (kind == FxType.PULSE) {
+            for (var texture : BATCH_TEXTURES) {
+                RenderSystem.setShader(texture == null ? GameRenderer::getPositionColorShader : GameRenderer::getPositionTexColorShader);
+                if (texture != null) RenderSystem.setShaderTexture(0, texture.texture);
+                var batch = Tesselator.getInstance().begin(VertexFormat.Mode.QUADS,
+                        texture == null ? DefaultVertexFormat.POSITION_COLOR : DefaultVertexFormat.POSITION_TEX_COLOR);
+                for (var effect : effects) {
+                    var relative = effect.packet.pos().subtract(context.camera().getPosition());
+                    var kind = effect.packet.effect();
+                    if (kind == FxType.KNIFE_HIT || kind == FxType.KNIFE_CRIT || kind == FxType.BLOCK || kind == FxType.MISS)
+                        relative = relative.subtract(relative.normalize().scale(Math.min(.35, relative.length() * .25)));
                     poses.pushPose();
-                    poses.translate(0, -1, 0);
-                    long age = now - effect.start;
-                    ground(poses, true, age, true);
-                    ground(poses, false, age, true);
-                    RenderSystem.setShader(GameRenderer::getPositionColorShader);
-                    var b = Tesselator.getInstance().begin(VertexFormat.Mode.QUADS, DefaultVertexFormat.POSITION_COLOR);
-                    CharaWorldCorruptionRenderer.prism(b, poses.last().pose(), 0, 1, 0, .55F, 2, .55F,
-                            .32F * Math.max(0, 1 - age / 1100F));
-                    BufferUploader.drawWithShader(b.buildOrThrow());
-                    RenderSystem.setShader(GameRenderer::getPositionTexColorShader);
+                    poses.translate(relative.x, relative.y, relative.z);
+                    if (texture == null) {
+                        if (kind == FxType.RIFT || kind == FxType.JUDGE_AWAKEN)
+                            ground(batch, poses, kind == FxType.JUDGE_AWAKEN, now - effect.start);
+                        if (kind == FxType.PULSE) {
+                            poses.pushPose();
+                            poses.translate(0, -1, 0);
+                            long age = now - effect.start;
+                            ground(batch, poses, true, age, true);
+                            ground(batch, poses, false, age, true);
+                            CharaWorldCorruptionRenderer.prism(batch, poses.last().pose(), 0, 1, 0, .55F, 2, .55F,
+                                    .32F * Math.max(0, 1 - age / 1100F));
+                            poses.popPose();
+                        }
+                    } else {
+                        poses.mulPose(context.camera().rotation());
+                        draw(poses, batch, texture, effect.packet, now - effect.start);
+                    }
                     poses.popPose();
                 }
-                poses.mulPose(context.camera().rotation());
-                draw(poses, effect.packet, now - effect.start);
-                poses.popPose();
+                var mesh = batch.build();
+                if (mesh != null) BufferUploader.drawWithShader(mesh);
             }
         } finally {
             RenderSystem.enableDepthTest();
@@ -155,7 +161,7 @@ final class CharaWorldEffectsRenderer {
         }
     }
 
-    private static void draw(PoseStack poses, WorldFx packet, long age) {
+    private static void draw(PoseStack poses, BufferBuilder buffer, CharaSprite texture, WorldFx packet, long age) {
         float time = age / 1100F;
         int alpha = Math.clamp((int) ((1 - time) * 920), 0, 255) << 24;
         switch (packet.effect()) {
@@ -164,9 +170,9 @@ final class CharaWorldEffectsRenderer {
                     poses.pushPose();
                     poses.mulPose(Axis.ZP.rotationDegrees(-48));
                     int frame = (int) age / 60;
-                    sprite(poses, SLICE, frame, -.035F, 0, 2.54F, 0xB4BF001B);
-                    sprite(poses, SLICE, frame, .035F, 0, 2.46F, 0xEFFF0024);
-                    sprite(poses, SLICE, frame, 0, 0, 2.28F, -1);
+                    sprite(poses, buffer, texture, SLICE, frame, -.035F, 0, 2.54F, 0xB4BF001B);
+                    sprite(poses, buffer, texture, SLICE, frame, .035F, 0, 2.46F, 0xEFFF0024);
+                    sprite(poses, buffer, texture, SLICE, frame, 0, 0, 2.28F, -1);
                     poses.popPose();
                 }
                 if (time >= 1) return;
@@ -177,34 +183,34 @@ final class CharaWorldEffectsRenderer {
                 for (int digit = 0; digit < count; digit++) {
                     float left = (digit - (count - 1) * .5F) * height * .89F;
                     float pixel = height / DMG_NUM.height;
-                    if (crit) sprite(poses, DMG_NUM, 9, left + pixel, jump - pixel, height, alpha | 0x030104);
-                    sprite(poses, DMG_NUM, 9, left, jump, height, alpha | (crit ? 0xFF0027 : 0xFF4747));
+                    if (crit) sprite(poses, buffer, texture, DMG_NUM, 9, left + pixel, jump - pixel, height, alpha | 0x030104);
+                    sprite(poses, buffer, texture, DMG_NUM, 9, left, jump, height, alpha | (crit ? 0xFF0027 : 0xFF4747));
                 }
             }
-            case BLOCK -> sprite(poses, BLOCK, 0, 0, .25F + time * .38F, .28F, alpha | 0xFFFFFF);
+            case BLOCK -> sprite(poses, buffer, texture, BLOCK, 0, 0, .25F + time * .38F, .28F, alpha | 0xFFFFFF);
             case MISS -> {
-                if (age < 170) sprite(poses, DMG_MISS, 0, -.09F, time * .4F + .045F, .36F,
+                if (age < 170) sprite(poses, buffer, texture, DMG_MISS, 0, -.09F, time * .4F + .045F, .36F,
                         (int) (190 * (1 - age / 170F)) << 24 | 0x87FFFF);
-                sprite(poses, DMG_MISS, 0, 0, time * .4F, .34F, alpha | 0xFFFFFF);
+                sprite(poses, buffer, texture, DMG_MISS, 0, 0, time * .4F, .34F, alpha | 0xFFFFFF);
             }
-            case JUDGE_AWAKEN -> sprite(poses, HEART_BLUE, 0, 0, 1.25F + time, .55F, alpha | 0xFFFFFF);
-            case PULSE -> sprite(poses, HEART, 0, 0, .95F + time, .45F + .1F * (float) Math.sin(age * .018), alpha | 0xFFFFFF);
+            case JUDGE_AWAKEN -> sprite(poses, buffer, texture, HEART_BLUE, 0, 0, 1.25F + time, .55F, alpha | 0xFFFFFF);
+            case PULSE -> sprite(poses, buffer, texture, HEART, 0, 0, .95F + time, .45F + .1F * (float) Math.sin(age * .018), alpha | 0xFFFFFF);
             case REFUSE_3D -> {
-                if (age < 220) sprite(poses, age < 100 ? HEART : HEART_BREAK, 0, 0, 0, .58F, -1);
+                if (age < 220) sprite(poses, buffer, texture, age < 100 ? HEART : HEART_BREAK, 0, 0, 0, .58F, -1);
                 else if (age < 1000) {
                     float phase = (age - 220) / 780F;
                     for (int piece = 0; piece < 4; piece++) {
                         double angle = piece * Math.PI / 2 + phase * phase * Math.PI * 4;
                         float radius = (float) Math.sin(Math.PI * Math.sqrt(phase)) * .85F;
-                        sprite(poses, HEART_SHARDS, piece, radius * (float) Math.cos(angle), radius * (float) Math.sin(angle), .21F, -1);
+                        sprite(poses, buffer, texture, HEART_SHARDS, piece, radius * (float) Math.cos(angle), radius * (float) Math.sin(angle), .21F, -1);
                     }
                 } else {
                     float phase = (age - 1000) / 550F;
                     int fade = (int) ((1 - phase) * 255) << 24;
-                    sprite(poses, HEART, 0, 0, 0, .68F, fade | 0xFFFFFF);
+                    sprite(poses, buffer, texture, HEART, 0, 0, 0, .68F, fade | 0xFFFFFF);
                     for (int point = 0; point < 16; point++) {
                         double angle = point * Math.PI / 8;
-                        sprite(poses, SAVEPOINT, point % 2, phase * 1.5F * (float) Math.cos(angle),
+                        sprite(poses, buffer, texture, SAVEPOINT, point % 2, phase * 1.5F * (float) Math.cos(angle),
                                 phase * 1.5F * (float) Math.sin(angle), .125F, fade | 0xFFDF65);
                     }
                 }
@@ -213,17 +219,14 @@ final class CharaWorldEffectsRenderer {
         }
     }
 
-    private static void sprite(PoseStack poses, CharaSprite sprite, int frame, float left, float top, float size, int color) {
-        if ((color >>> 24) == 0) return;
+    private static void sprite(PoseStack poses, BufferBuilder buffer, CharaSprite texture, CharaSprite sprite, int frame, float left, float top, float size, int color) {
+        if (texture != sprite || (color >>> 24) == 0) return;
         var matrix = poses.last().pose();
         float half = size * .5F, width = half * sprite.width / sprite.height;
         float start = (float) frame / sprite.frames, end = (float) (frame + 1) / sprite.frames;
-        RenderSystem.setShaderTexture(0, sprite.texture);
-        var buffer = Tesselator.getInstance().begin(VertexFormat.Mode.QUADS, DefaultVertexFormat.POSITION_TEX_COLOR);
         buffer.addVertex(matrix, left - width, top + half, 0).setUv(start, 0).setColor(color);
         buffer.addVertex(matrix, left - width, top - half, 0).setUv(start, 1).setColor(color);
         buffer.addVertex(matrix, left + width, top - half, 0).setUv(end, 1).setColor(color);
         buffer.addVertex(matrix, left + width, top + half, 0).setUv(end, 0).setColor(color);
-        BufferUploader.drawWithShader(buffer.buildOrThrow());
     }
 }

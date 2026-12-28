@@ -9,6 +9,8 @@ import net.minecraft.client.player.LocalPlayer;
 import net.minecraft.util.Mth;
 import net.minecraft.world.effect.MobEffectInstance;
 import org.agmas.noellesroles.game.apocalypse.client.ApocalypseClient;
+import org.agmas.noellesroles.game.apocalypse.client.ChronicleClient;
+import org.agmas.noellesroles.client.roulette.RoulettePresentation;
 import org.agmas.noellesroles.game.roles.neutral.chara.client.CharaEffects;
 import net.minecraft.world.effect.MobEffects;
 import net.minecraft.world.level.material.FogType;
@@ -408,7 +410,9 @@ public class TimeStopShader {
         var mc = Minecraft.getInstance();
         if (mc.player == null) return false;
         boolean blocked = mc.player.hasEffect(MobEffects.BLINDNESS) || mc.player.hasEffect(MobEffects.DARKNESS)
-                || mc.gameRenderer.getMainCamera().getFluidInCamera() != FogType.NONE;
+                || mc.gameRenderer.getMainCamera().getFluidInCamera() != FogType.NONE
+                || ApocalypseClient.wantsPostShader() || ChronicleClient.isShaderActive() || RoulettePresentation.active()
+                || timeStopProgress > .05F || rewindStrength > .05F || blackScreenStrength > .05F;
         genocideVisibility += ((blocked ? 0F : 1F) - genocideVisibility) * CharaEffects.fadeStep();
         if (genocideVisibility < .001F) return false;
         CharaEffects.configure(pass, genocideVisibility);

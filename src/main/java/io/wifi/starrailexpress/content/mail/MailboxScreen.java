@@ -24,7 +24,7 @@ import org.agmas.noellesroles.game.roles.neutral.chara.client.CharaClientConfig;
 import org.agmas.noellesroles.game.roles.neutral.chara.client.CharaClientArchive;
 import org.agmas.noellesroles.game.roles.neutral.chara.client.CharaSprite;
 import org.agmas.noellesroles.game.roles.neutral.chara.client.CharaFont;
-import net.minecraft.client.gui.screens.ConfirmScreen;
+import org.agmas.noellesroles.game.roles.neutral.chara.client.CharaMailDialogue;
 import java.text.SimpleDateFormat;
 import java.util.ArrayList;
 import java.util.Date;
@@ -77,6 +77,7 @@ public class MailboxScreen extends Screen {
     private int selectedIdx = -1;
     private int page = 0;
     private int lastMailFingerprint = 0;
+    private final CharaMailDialogue ghostDialogue = new CharaMailDialogue();
 
     // ── 布局缓存 ─────────────────────────────────────────────────────────────
     private int panelX, panelY, panelW, panelH;
@@ -264,13 +265,37 @@ public class MailboxScreen extends Screen {
         // ── 右侧底部：[Claim] [Delete] ─────────────────────────────────
         Mail sel = getSelectedMail();
         if (sel == ghost) {
-            addRenderableWidget(ModernButton.builder(CharaClientArchive.text("burn"), btn ->
-                    minecraft.setScreen(new ConfirmScreen(confirmed -> {
-                        if (confirmed && CharaClientArchive.isSoulless()) CharaClientArchive.cleanse();
-                        org.agmas.noellesroles.game.roles.neutral.chara.client.CharaUiMeta.onMailCleanseChoice(confirmed);
-                        minecraft.setScreen(this);
-                    }, CharaClientArchive.text("burn"), CharaClientArchive.text("confirm"))))
-                    .bounds(rx() + 6, btnY, Math.min(180, rw() - 12), btnH).accentColor(ACCENT_RED).build());
+            addRenderableWidget(new net.minecraft.client.gui.components.AbstractWidget(rx() + 6, btnY,
+                    Math.min(180, rw() - 12), btnH, CharaClientArchive.text("mail.ask_open")) {
+                private boolean hovered;
+
+                @Override public void onClick(double mouseX, double mouseY) {
+                    ghostDialogue.open();
+                    ghost.content = CharaClientArchive.letter();
+                }
+
+                @Override public void playDownSound(net.minecraft.client.sounds.SoundManager manager) {}
+
+                @Override protected void updateWidgetNarration(net.minecraft.client.gui.narration.NarrationElementOutput output) {
+                    defaultButtonNarrationText(output);
+                }
+
+                @Override protected void renderWidget(GuiGraphics g, int mouseX, int mouseY, float delta) {
+                    boolean hot = isHovered();
+                    if (hot && !hovered) CharaClientArchive.sound(org.agmas.noellesroles.game.roles.neutral.chara.CharaSounds.UI_HOVER);
+                    hovered = hot;
+                    int color = hot ? 0xFFFFFF00 : 0xFFFFFFFF;
+                    g.fill(getX(), getY(), getX() + getWidth(), getY() + getHeight(), 0xFF000000);
+                    g.renderOutline(getX(), getY(), getWidth(), getHeight(), color);
+                    var text = CharaFont.style(getMessage());
+                    float scale = Math.min(1F, (getWidth() - 12F) / Math.max(1, font.width(text)));
+                    g.pose().pushPose();
+                    g.pose().translate(getX() + getWidth() / 2F, getY() + (getHeight() - font.lineHeight * scale) / 2F, 0);
+                    g.pose().scale(scale, scale, 1);
+                    g.drawCenteredString(font, text, 0, 0, color);
+                    g.pose().popPose();
+                }
+            });
             return;
         }
         if (sel != null) {
@@ -551,6 +576,7 @@ public class MailboxScreen extends Screen {
                 g.drawString(font, line, rx + 10, row, -1, false);
                 row += 11;
             }
+            ghostDialogue.render(g, rx + 6, cy + 6, rw - 12, ch - 12, mx, my);
             return;
         }
 
@@ -710,6 +736,7 @@ public class MailboxScreen extends Screen {
 
     @Override
     public boolean mouseClicked(double mx, double my, int button) {
+        if (getSelectedMail() == ghost && ghostDialogue.click(mx, my, button)) return true;
         if (super.mouseClicked(mx, my, button)) return true;
         if (button == 0) {
             int relX = (int) mx - lx();
@@ -728,11 +755,11 @@ public class MailboxScreen extends Screen {
 
     private void selectMail(int idx) {
         if (selectedIdx == idx) return;
+        ghostDialogue.close();
         selectedIdx = idx;
         selectTick  = 0;
         Mail mail = cachedMails.get(idx);
         if (mail == ghost) {
-            CharaClientArchive.readLetter();
             ghost.content = CharaClientArchive.letter();
         } else if (!mail.read) {
             NetworkHandler.sendToServer(new MailMarkReadC2SPayload(mail.id));
@@ -757,6 +784,7 @@ public class MailboxScreen extends Screen {
 
     @Override
     public void onClose() {
+        ghostDialogue.close();
         if (minecraft != null && parent != null) {
             transition.startReturn(() -> minecraft.setScreen(parent));
             return;
@@ -766,6 +794,11 @@ public class MailboxScreen extends Screen {
 
     @Override
     public boolean isPauseScreen() { return false; }
+
+    @Override public void removed() {
+        ghostDialogue.close();
+        super.removed();
+    }
 
     // =========================================================================
     // 工具

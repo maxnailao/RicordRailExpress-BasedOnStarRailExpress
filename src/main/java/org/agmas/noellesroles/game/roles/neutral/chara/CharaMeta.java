@@ -14,10 +14,7 @@ import net.fabricmc.fabric.api.entity.event.v1.ServerEntityWorldChangeEvents;
 import net.fabricmc.fabric.api.event.lifecycle.v1.*;
 import net.fabricmc.fabric.api.event.player.*;
 import net.fabricmc.fabric.api.networking.v1.*;
-import net.minecraft.core.particles.DustParticleOptions;
 import net.minecraft.nbt.CompoundTag;
-import net.minecraft.nbt.ListTag;
-import net.minecraft.nbt.StringTag;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.network.chat.Component;
 import net.minecraft.server.level.*;
@@ -30,7 +27,6 @@ import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.Level;
 import org.agmas.noellesroles.Noellesroles;
-import io.wifi.starrailexpress.game.GameConstants;
 import net.minecraft.world.level.ClipBlockStateContext;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.phys.HitResult;
@@ -39,6 +35,8 @@ import org.agmas.noellesroles.game.apocalypse.SeventhSealManager;
 import org.agmas.noellesroles.game.moment.*;
 import org.agmas.noellesroles.init.*;
 import org.agmas.noellesroles.role.ModRoles;
+import org.agmas.noellesroles.game.roles.vigilante.cowboy.CowboyDuelManager;
+import org.agmas.noellesroles.game.roles.neutral.pelican.PelicanManager;
 import org.agmas.noellesroles.utils.RoleUtils;
 
 import static org.agmas.noellesroles.game.moment.MomentType.CHARA_JUDGEMENT;
@@ -46,20 +44,12 @@ import static org.agmas.noellesroles.game.roles.neutral.chara.CharaRole.*;
 
 /** 每个对局独立保存不可被 LOAD 回滚的次数和效果。 */
 public final class CharaMeta {
-    private static final Map<Level, CharaMeta> ROUNDS = new IdentityHashMap<>();
-    private final Set<UUID> pacifiedKillers = new HashSet<>();
-    private final Set<UUID> redeemedKillers = new HashSet<>();
-    private final Map<UUID, Long> recentKillUntil = new HashMap<>();
-    private final Map<UUID, Long> recentBodyUntil = new HashMap<>();
-    private final Map<UUID, Long> saveImmuneUntil = new HashMap<>();
-    private final Map<UUID, List<ItemStack>> stashedWeapons = new HashMap<>();
-    private final Map<UUID, WakeProgress> wakeups = new HashMap<>();
-    private record WakeProgress(UUID rescuer, int ticks, long interactUntil) {}
-    private final Map<UUID, Long> vulnerableUntil = new HashMap<>();
-    private final Map<UUID, Ward> wards = new HashMap<>();
-    private record Ward(ServerPlayer owner, long until) {}
+    static final Map<Level, CharaMeta> ROUNDS = new IdentityHashMap<>();
+    final CharaPeaceManager peace = new CharaPeaceManager();
+    final CharaVisionManager vision = new CharaVisionManager(this);
+    final Map<UUID, Long> vulnerableUntil = new HashMap<>();
     private final Set<UUID> fallenPlayers = new HashSet<>();
-    private static final Map<ServerLevel, Set<UUID>> PACIFIED_AT_END = new IdentityHashMap<>();
+    static final Map<ServerLevel, Set<UUID>> PACIFIED_AT_END = new IdentityHashMap<>();
     private static final Map<ServerLevel, Set<UUID>> FALLEN_AT_END = new IdentityHashMap<>();
 
     static void markFallen(ServerPlayer player) {
@@ -76,67 +66,48 @@ public final class CharaMeta {
         return !FALLEN_AT_END.getOrDefault(level, Set.of()).contains(id);
     }
 
-    private static CharaMeta round(ServerLevel level) {
+    static CharaMeta round(ServerLevel level) {
         return ROUNDS.computeIfAbsent(level, ignored -> new CharaMeta());
     }
 
     static void markRecentKill(ServerLevel level, UUID id, int ticks) {
-        round(level).recentKillUntil.put(id, level.getGameTime() + ticks);
+        CharaPeaceManager.markRecentKill(level, id, ticks);
     }
 
     static void markRecentBody(ServerLevel level, UUID id, int ticks) {
-        round(level).recentBodyUntil.put(id, level.getGameTime() + ticks);
+        CharaPeaceManager.markRecentBody(level, id, ticks);
     }
 
     static boolean hasRecentKill(ServerLevel level, UUID id) {
-        return round(level).recentKillUntil.getOrDefault(id, 0L) > level.getGameTime();
+        return CharaPeaceManager.hasRecentKill(level, id);
     }
 
     static boolean hasRecentBody(ServerLevel level, UUID id) {
-        return round(level).recentBodyUntil.getOrDefault(id, 0L) > level.getGameTime();
+        return CharaPeaceManager.hasRecentBody(level, id);
     }
 
     static void grantSaveImmunity(ServerPlayer player, int ticks) {
-        round(player.serverLevel()).saveImmuneUntil.merge(player.getUUID(), player.level().getGameTime() + ticks, Math::max);
+        CharaPeaceManager.grantSaveImmunity(player, ticks);
     }
 
     static boolean isSaveImmune(ServerLevel level, UUID id) {
-        return round(level).saveImmuneUntil.getOrDefault(id, 0L) > level.getGameTime();
+        return CharaPeaceManager.isSaveImmune(level, id);
     }
 
     static void revealFriskTool(ServerPlayer owner, int ticks) {
-        var level = owner.serverLevel();
-        var game = SREGameWorldComponent.KEY.get(level);
-        var tag = new CompoundTag();
-        tag.putString("revealTool", owner.getStringUUID());
-        tag.putInt("revealTicks", ticks);
-        var packet = new CharaPackets.State(tag);
-        each(level, viewer -> {
-            if (game.isKillerTeam(viewer)) ServerPlayNetworking.send(viewer, packet);
-        });
+        CharaPeaceManager.revealFriskTool(owner, ticks);
     }
 
     private static void syncPacifiedToKillers(ServerLevel level) {
-        var round = ROUNDS.get(level);
-        var game = SREGameWorldComponent.KEY.get(level);
-        var allies = new ListTag();
-        if (round != null) round.pacifiedKillers.forEach(id -> allies.add(StringTag.valueOf(id.toString())));
-        each(level, viewer -> {
-            var tag = new CompoundTag();
-            tag.put("pacifiedAllies", game.isKillerTeam(viewer) ? allies : new ListTag());
-            ServerPlayNetworking.send(viewer, new CharaPackets.State(tag));
-        });
+        CharaPeaceManager.syncPacifiedToKillers(level);
     }
 
     public static boolean isPacified(Level level, Player player) {
-        if (!(level instanceof ServerLevel)) return false;
-        var round = ROUNDS.get(level);
-        return player != null && round != null && round.pacifiedKillers.contains(player.getUUID());
+        return CharaPeaceManager.isPacified(level, player);
     }
 
     public static boolean hasPacified(ServerLevel level) {
-        var round = ROUNDS.get(level);
-        return round != null && !round.pacifiedKillers.isEmpty();
+        return CharaPeaceManager.hasPacified(level);
     }
 
     public static boolean checkBeforeSettlement(ServerLevel level) {
@@ -148,213 +119,53 @@ public final class CharaMeta {
     }
 
     static boolean wasPacified(ServerLevel level, Player player) {
-        if (player == null) return false;
-        var round = ROUNDS.get(level);
-        var id = player.getUUID();
-        return round != null && (round.pacifiedKillers.contains(id) || round.redeemedKillers.contains(id))
-                || PACIFIED_AT_END.getOrDefault(level, Set.of()).contains(id);
+        return CharaPeaceManager.wasPacified(level, player);
     }
 
     public static boolean pacify(ServerLevel level, ServerPlayer target, ServerPlayer frisk) {
-        var game = SREGameWorldComponent.KEY.get(level);
-        if (target.level() != level || !game.isKillerTeam(target) || !GameUtils.isPlayerAliveAndSurvival(target)
-                || game.getGameStatus() != SREGameWorldComponent.GameStatus.ACTIVE
-                || !round(level).pacifiedKillers.add(target.getUUID())) return false;
-        round(level).redeemedKillers.add(target.getUUID());
-        target.stopUsingItem();
-        round(level).stashWeapons(target);
-        syncPacifiedToKillers(level);
-        if (frisk != null) {
-            var data = data(frisk);
-            if (data != null) data.pacified = true;
-            CharaPackets.say(frisk, "saved_killer", target.getScoreboardName());
-        }
-        CharaPackets.say(target, "saved_self");
-        CharaPackets.fx(target, CharaPackets.FxType.REFUSE_3D, target.position().add(0, 1, 0));
-        return true;
-    }
-
-    private void stashWeapons(ServerPlayer target) {
-        var inventory = target.getInventory();
-        boolean changed = false;
-        for (var slots : List.of(inventory.items, inventory.offhand)) {
-            for (int slot = 0; slot < slots.size(); slot++) {
-                var stack = slots.get(slot);
-                if (stack.isEmpty() || !CharaItems.weapon(stack)) continue;
-                stashedWeapons.computeIfAbsent(target.getUUID(), ignored -> new ArrayList<>()).add(stack.copy());
-                slots.set(slot, ItemStack.EMPTY);
-                changed = true;
-            }
-        }
-        var carried = target.containerMenu.getCarried();
-        if (!carried.isEmpty() && CharaItems.weapon(carried)) {
-            stashedWeapons.computeIfAbsent(target.getUUID(), ignored -> new ArrayList<>()).add(carried.copy());
-            target.containerMenu.setCarried(ItemStack.EMPTY);
-            changed = true;
-        }
-        if (changed) {
-            inventory.setChanged();
-            target.containerMenu.broadcastChanges();
-        }
+        return CharaPeaceManager.pacify(level, target, frisk);
     }
 
     public static boolean disarmed(Player player) {
-        return isPacified(player.level(), player);
+        return CharaPeaceManager.disarmed(player);
     }
 
     static void calm(ServerPlayer target) {
-        target.stopUsingItem();
-        target.addEffect(new MobEffectInstance(MobEffects.MOVEMENT_SLOWDOWN, 50, 0));
-        grantSaveImmunity(target, 240);
-        CharaPackets.fx(target, CharaPackets.FxType.BOND, target.position());
-        CharaPackets.say(target, "calm_target");
+        CharaPeaceManager.calm(target);
     }
 
     static void protect(ServerPlayer owner, ServerPlayer target) {
-        round(owner.serverLevel()).wards.put(target.getUUID(), new Ward(owner, owner.level().getGameTime() + 240));
+        CharaPeaceManager.protect(owner, target);
     }
 
     static void withdraw(ServerPlayer owner) {
-        var round = ROUNDS.get(owner.level());
-        if (round != null) round.wards.values().removeIf(ward -> ward.owner == owner);
+        CharaPeaceManager.withdraw(owner);
     }
 
     static boolean hasWard(ServerPlayer target) {
-        var round = ROUNDS.get(target.level());
-        if (round == null) return false;
-        var ward = round.wards.get(target.getUUID());
-        return ward != null && ward.until > target.level().getGameTime() && human(ward.owner)
-                && !ward.owner.hasDisconnected() && ward.owner.level() == target.level();
+        return CharaPeaceManager.hasWard(target);
     }
 
     private static boolean saveLife(Player victim, Player killer) {
-        if (!(victim instanceof ServerPlayer target) || GameUtils.isForcedDeathInProgress(target)
-                || !GameUtils.isPlayerAliveAndSurvival(target)) return false;
-        var round = ROUNDS.get(target.level());
-        if (round == null) return false;
-        var data = data(target);
-        if (data != null && (data.bond != null || target.level().getGameTime() <= data.saveExposedUntil)) return false;
-        var ward = round.wards.remove(target.getUUID());
-        if (ward == null || ward.until <= target.level().getGameTime() || !human(ward.owner)
-                || ward.owner.hasDisconnected() || ward.owner.level() != target.level()) return false;
-        data(ward.owner).hope(ward.owner, 25, true);
-        CharaPackets.say(ward.owner, "refused", target.getScoreboardName());
-        if (killer != null && killer != target) CharaRole.repel(target, killer, 60);
-        CharaPackets.say(target, "refused_self");
-        CharaPackets.play(target, CharaPackets.Scene.REFUSE_LITE);
-        CharaPackets.fx(target, CharaPackets.FxType.REFUSE_3D, target.position().add(0, 1, 0));
-        return true;
+        return CharaPeaceManager.saveLife(victim, killer);
     }
 
     private static boolean canWake(ServerLevel level, ServerPlayer rescuer, ServerPlayer pacified) {
-        if (rescuer == pacified || rescuer.hasDisconnected() || rescuer.level() != level || pacified.level() != level
-                || !isPacified(level, pacified) || isPacified(level, rescuer) || rescuer.distanceToSqr(pacified) > 9.0) return false;
-        var game = SREGameWorldComponent.KEY.get(level);
-        return game.getGameStatus() == SREGameWorldComponent.GameStatus.ACTIVE && game.isKillerTeam(rescuer)
-                && GameUtils.isPlayerAliveAndSurvival(rescuer) && GameUtils.isPlayerAliveAndSurvival(pacified)
-                && !blocked(rescuer) && rescuer.hasLineOfSight(pacified);
+        return CharaPeaceManager.canWake(level, rescuer, pacified);
     }
 
     private static void touchWake(ServerLevel level, ServerPlayer rescuer, ServerPlayer pacified) {
-        var wakeups = round(level).wakeups;
-        var previous = wakeups.get(pacified.getUUID());
-        if (previous != null && !previous.rescuer.equals(rescuer.getUUID())) return;
-        wakeups.put(pacified.getUUID(), new WakeProgress(rescuer.getUUID(), previous == null ? 0 : previous.ticks,
-                level.getGameTime() + 12));
-    }
-
-    private void tickWake(ServerLevel level, ServerPlayer pacified, long now) {
-        var id = pacified.getUUID();
-        var progress = wakeups.get(id);
-        var previous = progress == null ? null : level.getPlayerByUUID(progress.rescuer);
-        ServerPlayer rescuer = null;
-        if (previous instanceof ServerPlayer current && (current.isShiftKeyDown() || progress.interactUntil > now)
-                && canWake(level, current, pacified)) {
-            rescuer = current;
-        } else {
-            for (var candidate : level.players()) {
-                try {
-                    if (!candidate.isShiftKeyDown() || !canWake(level, candidate, pacified)) continue;
-                    rescuer = candidate;
-                    progress = new WakeProgress(candidate.getUUID(), 0, 0);
-                    break;
-                } catch (RuntimeException | LinkageError error) {
-                    Noellesroles.LOGGER.warn("Chara wake {}", candidate.getUUID(), error);
-                }
-            }
-        }
-        if (rescuer == null) {
-            wakeups.remove(id);
-            return;
-        }
-        int ticks = progress.ticks + 1;
-        wakeups.put(id, new WakeProgress(rescuer.getUUID(), ticks, progress.interactUntil));
-        if (ticks == 1 || ticks % 4 == 0) {
-            int percent = ticks * 100 / 40;
-            CharaPackets.hud(rescuer, "waking_ally", 0xFFD84D, pacified.getScoreboardName(), percent);
-            CharaPackets.hud(pacified, "being_woken", 0xFFD84D, rescuer.getScoreboardName(), percent);
-            level.sendParticles(DustParticleOptions.REDSTONE, pacified.getX(), pacified.getY() + 1, pacified.getZ(),
-                    6, .32, .45, .32, .02);
-        }
-        if (ticks >= 40) wakeUp(level, pacified, rescuer);
-    }
-
-    private void wakeUp(ServerLevel level, ServerPlayer pacified, ServerPlayer rescuer) {
-        var id = pacified.getUUID();
-        pacifiedKillers.remove(id);
-        redeemedKillers.remove(id);
-        wakeups.remove(id);
-        var weapons = stashedWeapons.remove(id);
-        if (weapons != null) {
-            for (var stack : weapons) {
-                if (!pacified.getInventory().add(stack) || !stack.isEmpty()) pacified.drop(stack, false);
-            }
-            pacified.getInventory().setChanged();
-            pacified.containerMenu.broadcastChanges();
-        }
-        grantSaveImmunity(pacified, 500);
-        grantSaveImmunity(rescuer, 500);
-        soundWorld(pacified, CharaSounds.CUT_BUTTON);
-        CharaPackets.fx(pacified, CharaPackets.FxType.REFUSE_3D, pacified.position().add(0, 1, 0));
-        syncPacifiedToKillers(level);
-        CharaPackets.say(pacified, "woken_self");
-        CharaPackets.say(rescuer, "woken_ally", pacified.getScoreboardName());
-        each(level, frisk -> {
-            if (human(frisk) && GameUtils.isPlayerAliveAndSurvival(frisk))
-                CharaPackets.say(frisk, "woken_frisk", pacified.getScoreboardName());
-        });
+        CharaPeaceManager.touchWake(level, rescuer, pacified);
     }
 
     private void tickPeace(ServerLevel level) {
-        long now = level.getGameTime();
-        wards.values().removeIf(ward -> ward.until <= now);
-        recentKillUntil.values().removeIf(until -> until <= now);
-        recentBodyUntil.values().removeIf(until -> until <= now);
-        saveImmuneUntil.values().removeIf(until -> until <= now);
-        if (now % 5 == 0 && !wards.isEmpty()) each(level, target -> {
-            if (wards.containsKey(target.getUUID())) level.sendParticles(net.minecraft.core.particles.ParticleTypes.WAX_ON,
-                    target.getX(), target.getY() + .08, target.getZ(), 4, .24, .04, .24, .012);
-        });
-        if (pacifiedKillers.isEmpty()) return;
-        for (var id : List.copyOf(pacifiedKillers)) {
-            try {
-                if (!(level.getPlayerByUUID(id) instanceof ServerPlayer pacified) || pacified.hasDisconnected()
-                        || !GameUtils.isPlayerAliveAndSurvival(pacified)) {
-                    wakeups.remove(id);
-                    continue;
-                }
-                if (now % 5 == 0) stashWeapons(pacified);
-                tickWake(level, pacified, now);
-            } catch (RuntimeException | LinkageError error) {
-                Noellesroles.LOGGER.warn("Chara pacified {}", id, error);
-            }
-        }
+        peace.tickPeace(level);
     }
 
     private record PendingSlash(ServerPlayer caster, CharaPackets.Slash slash, boolean aimedBell) {}
     private final Map<UUID, Long> cuts = new HashMap<>();
-    private final Map<UUID, Judge> judges = new HashMap<>();
-    private ServerPlayer owner;
+    final Map<UUID, Judge> judges = new HashMap<>();
+    ServerPlayer owner;
     private final Map<UUID, PendingSlash> pendingSlashes = new HashMap<>();
     private int publicTier;
 
@@ -374,173 +185,44 @@ public final class CharaMeta {
     private enum Finale { PHASE_CHOICE, PHASE_ERASE }
     private Finale phase;
     private final Map<UUID, Vec3> anchors = new HashMap<>();
-    private int bells, pulse, duration, eraseEnd;
+    int bells, pulse, duration, eraseEnd;
     private int timeRemaining, initialDuration, maxDuration;
-    private boolean armed, running, previouslyFrozen;
+    boolean armed, running, previouslyFrozen;
 
-    private static final class Judge {
+    static final class Judge {
         boolean miss = true, shield = true;
         long safeUntil;
     }
 
-    private final Map<UUID, Long> noise = new HashMap<>(), parried = new HashMap<>();
-    private final Map<UUID, Vec3> lastPos = new HashMap<>();
-    private final Set<UUID> seeing = new HashSet<>();
 
     static void track(ServerPlayer p) {
         round(p.serverLevel()).hasChara = true;
     }
 
     private static void noisy(ServerPlayer p) {
-        var r = ROUNDS.get(p.level());
-        if (r != null) r.noise.put(p.getUUID(), p.level().getGameTime() + 80);
+        CharaVisionManager.noisy(p);
     }
 
     private void clearVision(ServerPlayer p) {
-        if (seeing.remove(p.getUUID()) && !p.hasDisconnected())
-            ServerPlayNetworking.send(p, new CharaPackets.Vision(List.of()));
-    }
-
-    private static CharaPackets.Entry entry(net.minecraft.world.entity.Entity target, int color,
-                                            boolean instinct, boolean distant, boolean blue) {
-        return new CharaPackets.Entry(target.getUUID(), color, instinct, distant,
-                target.getX(), target.getY() + 1, target.getZ(), blue);
-    }
-
-    private CharaPackets.Entry sense(ServerPlayer viewer, ServerPlayer target, CharaRoleData d, long now) {
-        var id = target.getUUID();
-        double dist = viewer.distanceToSqr(target);
-        boolean judge = judges.containsKey(id);
-        if (running && viewer != owner) {
-            boolean ally = judges.containsKey(viewer.getUUID());
-            if (ally && target == owner && pulse < lockUntil)
-                return entry(target, 0xFFFF1E34, false, true, false);
-            if (judge && (ally || dist <= 324))
-                return entry(target, ally ? 0xFF55E0FF : 0xFF4AD8FF, false, false, false);
-            return null;
-        }
-        if (d == null) return null;
-        if (d.level == 1) {
-            var ward = wards.get(id);
-            int color = ward != null && ward.owner == viewer && hasWard(target) ? 0xFFFFD84D
-                    : d.spared.contains(id) ? 0xFFE8A3 : pacifiedKillers.contains(id) ? 0x66D9FF : 0;
-            return color == 0 ? null : entry(target, color, true, false, false);
-        }
-        boolean marked = vulnerableUntil.getOrDefault(id, 0L) > now || parried.getOrDefault(id, 0L) > now;
-        boolean rival = (running || dist <= 576) && CharaArchiveSavedData.get(viewer.serverLevel()).nemesis(viewer, id);
-        if (running) {
-            var other = data(target);
-            if (marked || rival || other != null && other.hp < other.maxHp)
-                return entry(target, 0xFFFF2438, false, true, false);
-            int step = pulse / 10;
-            if (judge && step % 7 < 4)
-                return entry(target, step % 2 == 0 ? 0xFF38E8FF : 0xFFFFD84D, false, true, true);
-            return !judge && step % 10 < 3 ? entry(target, 0xFFFF8894, false, true, false) : null;
-        }
-        if (marked) return entry(target, 0xFFFF263B, false, false, false);
-        if (rival) return entry(target, 0xFFFF7A29, true, false, false);
-        if (d.level >= 7 && d.level <= 18) {
-            if (dist <= 1296 && noise.getOrDefault(id, 0L) > now)
-                return entry(target, 0xFFFF5A5A, true, false, false);
-            var last = lastPos.get(id);
-            if (!target.isShiftKeyDown() && dist <= (d.level >= 13 ? 400 : 196)
-                    && last != null && last.distanceToSqr(target.position()) > .04)
-                return entry(target, 0xFFC91C32, true, false, false);
-        }
-        return null;
+        vision.clearVision(p);
     }
 
     private boolean hasChara;
-    private int lockUntil = -1, nextLock = 120;
+    int lockUntil = -1, nextLock = 120;
 
-    private int lockInterval() { return judges.size() == 1 ? 80 : 120; }
+    int lockInterval() { return judges.size() == 1 ? 80 : 120; }
 
     private void vision(ServerLevel level) {
-        long now = level.getGameTime();
-        noise.values().removeIf(t -> t <= now);
-        parried.values().removeIf(t -> t <= now);
-        boolean lock = running && owner != null && !judges.isEmpty() && pulse >= nextLock && !owner.isInvisible();
-        if (lock) {
-            lockUntil = pulse + 50;
-            nextLock = pulse + lockInterval();
-        }
-        each(level, viewer -> {
-            var d = data(viewer);
-            if (!GameUtils.isPlayerAliveAndSurvival(viewer) || !running && (d == null || d.level >= 19)) {
-                clearVision(viewer);
-                return;
-            }
-            if (lock && judges.containsKey(viewer.getUUID()))
-                ServerPlayNetworking.send(viewer, new CharaPackets.WorldFx(CharaPackets.FxType.PULSE, owner.position().add(0, 1, 0)));
-            if (lock && viewer == owner) CharaPackets.say(owner, "genocide_locked_chara");
-            var entries = new ArrayList<CharaPackets.Entry>();
-            each(level, target -> {
-                if (viewer == target || !GameUtils.isPlayerAliveAndSurvival(target) || target.isInvisibleTo(viewer)) return;
-                var e = sense(viewer, target, d, now);
-                if (e == null) return;
-                if (target == owner || judges.containsKey(target.getUUID())) entries.addFirst(e);
-                else entries.add(e);
-            });
-            if (!running && d.level > 1 && entries.size() < 32) {
-                for (var body : level.getEntitiesOfClass(io.wifi.starrailexpress.content.entity.PlayerBodyEntity.class,
-                        viewer.getBoundingBox().inflate(16), b -> senseBody(viewer, b))) {
-                    entries.add(entry(body, 0xA61426, true, false, false));
-                    if (entries.size() >= 32) break;
-                }
-            }
-            if (entries.isEmpty()) clearVision(viewer);
-            else {
-                seeing.add(viewer.getUUID());
-                ServerPlayNetworking.send(viewer, new CharaPackets.Vision(List.copyOf(entries.subList(0, Math.min(32, entries.size())))));
-            }
-        });
-        each(level, p -> lastPos.put(p.getUUID(), p.position()));
+        vision.vision(level);
     }
 
     static void flashVessel(ServerPlayer victim, ServerPlayer attacker) {
-        if (attacker == null || victim == null || victim == attacker || victim.hasDisconnected() || !CharaRole.fallen(attacker)) return;
-        var tag = new CompoundTag();
-        tag.putUUID("skinFlash", attacker.getUUID());
-        tag.putInt("skinFlashMs", 180);
-        ServerPlayNetworking.send(victim, new CharaPackets.State(tag));
+        CharaVisionManager.flashVessel(victim, attacker);
     }
 
-    private ListTag snapshot = new ListTag();
-    private final Set<UUID> observers = new java.util.HashSet<>();
 
     private void syncForms(ServerLevel level) {
-        long tick = level.getGameTime();
-        var viewers = new java.util.ArrayList<ServerPlayer>();
-        each(level, p -> {
-            if (!GameUtils.isPlayerAliveAndSurvival(p)) viewers.add(p);
-            else observers.remove(p.getUUID());
-        });
-        if (viewers.isEmpty()) return;
-        boolean joined = viewers.stream().anyMatch(p -> !observers.contains(p.getUUID()));
-        if (!joined && tick % 10 != 0) return;
-        if (joined && running) broadcast(level, "", null);
-        var next = new ListTag();
-        each(level, p -> {
-            var d = CharaRole.data(p);
-            if (d == null) return;
-            var entry = new CompoundTag();
-            entry.putUUID("id", p.getUUID());
-            entry.putInt("lv", d.level);
-            entry.putInt("stage", d.hopeStage);
-            entry.putInt("hp", d.hp);
-            entry.putInt("maxHp", d.maxHp);
-            entry.putBoolean("soulless", d.soulless);
-            next.add(entry);
-        });
-        boolean refresh = !next.equals(snapshot) || tick % 40 == 0;
-        snapshot = next;
-        if (!refresh && !joined) return;
-        var tag = new CompoundTag();
-        tag.put("charaForms", next);
-        each(level, p -> {
-            if (!GameUtils.isPlayerAliveAndSurvival(p) && (observers.add(p.getUUID()) || refresh))
-                ServerPlayNetworking.send(p, new CharaPackets.State(tag));
-        });
+        vision.syncForms(level);
     }
 
     static void register() {
@@ -552,7 +234,7 @@ public final class CharaMeta {
             syncPacifiedToKillers(handler.player.serverLevel());
             var round = ROUNDS.get(handler.player.serverLevel());
             if (round != null) {
-                round.observers.remove(handler.player.getUUID());
+                round.vision.observers.remove(handler.player.getUUID());
                 round.sendAtmosphere(handler.player);
                 if (round.phase == Finale.PHASE_CHOICE) CharaPackets.play(handler.player, CharaPackets.Scene.WAIT);
                 if (round.phase == Finale.PHASE_ERASE) CharaPackets.play(handler.player, CharaPackets.Scene.ERASE);
@@ -575,7 +257,12 @@ public final class CharaMeta {
             var round = ROUNDS.get(level);
             var fallen = new HashSet<UUID>();
             if (round != null) {
-                PACIFIED_AT_END.put(level, Set.copyOf(round.redeemedKillers));
+                var redeemedAlive = new HashSet<UUID>();
+                each(level, player -> {
+                    if (round.peace.redeemedKillers.contains(player.getUUID()) && GameUtils.isPlayerAliveAndSurvival(player))
+                        redeemedAlive.add(player.getUUID());
+                });
+                PACIFIED_AT_END.put(level, Set.copyOf(redeemedAlive));
                 fallen.addAll(round.fallenPlayers);
             }
             // 结算只公开卡片所需的最终身份，不下发旁观者的血量、阶段或灵魂状态。
@@ -618,7 +305,11 @@ public final class CharaMeta {
         });
         ServerPlayConnectionEvents.DISCONNECT.register((handler, server) ->
                 leave(handler.player.serverLevel(), handler.player));
-        ServerEntityWorldChangeEvents.AFTER_PLAYER_CHANGE_WORLD.register((p, from, to) -> leave(from, p));
+        ServerEntityWorldChangeEvents.AFTER_PLAYER_CHANGE_WORLD.register((p, from, to) -> {
+            if (CowboyDuelManager.isInDuel(p.getUUID()) || from != to && CowboyDuelManager.CUSTOM_LEVEL != null
+                    && (from == CowboyDuelManager.CUSTOM_LEVEL || to == CowboyDuelManager.CUSTOM_LEVEL)) return;
+            leave(from, p);
+        });
         // 最终死亡事件发生在掉落之后，临时枪必须提前回收。
         OnPlayerDeathWithKiller.EVENT.register((victim, killer, reason) -> {
             var r = ROUNDS.get(victim.level());
@@ -663,7 +354,7 @@ public final class CharaMeta {
     }
 
     public static boolean blockedTool(Player p, ItemStack stack) {
-        return disarmed(p) && CharaItems.weapon(stack) || sealed(p) && defensive(stack);
+        return disarmed(p) && CharaItems.killerTool(stack) || sealed(p) && defensive(stack);
     }
 
     public static boolean defensive(ItemStack stack) {
@@ -847,7 +538,7 @@ public final class CharaMeta {
             if (target == caster || locked(level) || !GameUtils.isPlayerAliveAndSurvival(target)
                     || !intersects(target, slash)) return;
             hits.incrementAndGet();
-            if (dodge(target, caster) || parry(target, caster)) return;
+            if (dodge(target, caster, false) || parry(target, caster)) return;
             var id = target.getUUID();
             flashVessel(target, caster);
             CharaRole.breakShield(target, caster);
@@ -878,11 +569,23 @@ public final class CharaMeta {
     }
 
     private static boolean paused(ServerLevel level) {
+        var round = ROUNDS.get(level);
+        if (round != null && round.owner != null
+                && (CowboyDuelManager.isDueling(round.owner) || ModEffects.isInAnyDomain(round.owner))) return true;
         var refugee = pro.fazeclan.river.stupid_express.modifier.refugee.cca.RefugeeComponent.KEY.get(level);
         return net.exmo.sre.meeting.MeetingManager.isActive(level) || refugee.isAnyRevivals
                 || refugee.isPendingRestore || SeventhSealManager.frozen(level) || SeventhSealManager.isBuffering(level)
                 || SeventhSealManager.battle(level)
                 || MomentManager.isDesperadoActive(level) || SREGameTimeComponent.KEY.get(level).isTimeFrozen();
+    }
+
+    public static boolean isExemptRole(SREGameWorldComponent game, ServerPlayer player) {
+        var role = game.getRole(player);
+        return role == ModRoles.ZHUIMU || role == ModRoles.PIGE || role == ModRoles.MONOKUMA;
+    }
+
+    public static boolean isCountedAlive(ServerPlayer player) {
+        return GameUtils.isPlayerAliveAndSurvival(player) || PelicanManager.isStashedAlive(player);
     }
 
     private void begin(ServerLevel level) {
@@ -893,7 +596,7 @@ public final class CharaMeta {
         var others = new ArrayList<ServerPlayer>();
         var rivals = new ArrayList<ServerPlayer>();
         each(level, player -> {
-            if (player == owner || !GameUtils.isPlayerAliveAndSurvival(player)) return;
+            if (player == owner || !isCountedAlive(player) || isExemptRole(game, player) || PelicanManager.isStashed(player)) return;
             var role = game.getRole(player);
             if (role == null || role instanceof CharaRole) return;
             if (role.isVigilanteTeam()) officers.add(player);
@@ -911,8 +614,10 @@ public final class CharaMeta {
         initialJudges = judges.size();
         initialSurvivors = 0;
         each(level, p -> {
-            if (p != owner && GameUtils.isPlayerAliveAndSurvival(p)) initialSurvivors++;
+            if (p != owner && isCountedAlive(p) && !isExemptRole(game, p)) initialSurvivors++;
         });
+        soloPreview = initialJudges == 0 && initialSurvivors == 0;
+        hurrySent = false;
         initialDuration = Math.min(2700, 1800 + initialJudges * 300);
         maxDuration = initialDuration + 600;
         timeRemaining = initialDuration;
@@ -925,7 +630,7 @@ public final class CharaMeta {
             if (!officer.getInventory().hasAnyMatching(CharaItems::gun)) {
                 var gun = new ItemStack(TMMItems.REVOLVER);
                 CustomData.update(DataComponents.CUSTOM_DATA, gun, tag -> tag.putBoolean("chara_judge_gun", true));
-                officer.getInventory().placeItemBackInInventory(gun);
+                if (!officer.getInventory().add(gun)) officer.getInventory().placeItemBackInInventory(gun);
                 CharaPackets.say(officer, "genocide_judge_gun");
             }
         });
@@ -972,7 +677,7 @@ public final class CharaMeta {
     }
 
     private int initialJudges, initialSurvivors;
-    private boolean openingSent;
+    private boolean openingSent, soloPreview, hurrySent;
     private static final AttributeModifier SPEED = new AttributeModifier(Noellesroles.id("chara_genocide_speed"), .12, Operation.ADD_MULTIPLIED_TOTAL);
     private static final AttributeModifier KB = new AttributeModifier(Noellesroles.id("chara_genocide_kb"), .40, Operation.ADD_VALUE);
     private static final AttributeModifier LAST = new AttributeModifier(Noellesroles.id("chara_last_judge_speed"), .08, Operation.ADD_MULTIPLIED_TOTAL);
@@ -1016,7 +721,7 @@ public final class CharaMeta {
     static boolean counter(ServerPlayer player, Player attacker, CharaRoleData d) {
         var round = round(player.serverLevel());
         long now = player.level().getGameTime();
-        round.parried.put(attacker.getUUID(), now + 60);
+        round.vision.parried.put(attacker.getUUID(), now + 60);
         if (!isGenocideOwner(player)) return false;
         d.knifeAt = 0;
         player.getCooldowns().removeCooldown(CharaItems.KNIFE);
@@ -1050,6 +755,7 @@ public final class CharaMeta {
             if (d.slashCooldown > 0) owner.getCooldowns().addCooldown(CharaItems.CUT, d.slashCooldown);
             d.publish();
         }
+        if (judges.isEmpty()) CharaPackets.say(owner, "genocide_last_judge_dead");
         int bonus = addTime(level, 300);
         broadcast(level, "fell", victim, bonus > 0 ? 15 : 0);
     }
@@ -1063,7 +769,7 @@ public final class CharaMeta {
         return timeRemaining - before;
     }
 
-    private void broadcast(ServerLevel level, String event, ServerPlayer dead) {
+    void broadcast(ServerLevel level, String event, ServerPlayer dead) {
         broadcast(level, event, dead, 0);
     }
 
@@ -1085,7 +791,7 @@ public final class CharaMeta {
             tag.putDouble("z", owner.getZ());
         }
         each(level, p -> {
-            if (p != owner && p != dead && GameUtils.isPlayerAliveAndSurvival(p))
+            if (p != owner && p != dead && isCountedAlive(p) && !isExemptRole(SREGameWorldComponent.KEY.get(level), p))
                 tag.putInt("survivors", tag.getInt("survivors") + 1);
         });
         each(level, p -> {
@@ -1093,6 +799,7 @@ public final class CharaMeta {
             var judge = judges.get(p.getUUID());
             packet.putInt("viewer", p == owner ? 2 : judge == null ? 0 : 1);
             packet.putBoolean("blue", judge != null && judge.shield);
+            packet.putBoolean("miss", judge != null && judge.miss);
             ServerPlayNetworking.send(p, new CharaPackets.State(packet));
         });
     }
@@ -1103,7 +810,11 @@ public final class CharaMeta {
                 ? Math.round(ticks * .7F) : ticks;
     }
 
-    static boolean dodge(Player victim, Player attacker) {
+    public static boolean dodge(Player victim, Player attacker) {
+        return dodge(victim, attacker, true);
+    }
+
+    public static boolean dodge(Player victim, Player attacker, boolean allowMiss) {
         if (!(victim instanceof ServerPlayer p)) return false;
         var round = ROUNDS.get(p.level());
         if (round == null || !round.running) return false;
@@ -1111,7 +822,7 @@ public final class CharaMeta {
         if (judge == null) return false;
         long now = p.level().getGameTime();
         if (now < judge.safeUntil) return true;
-        if (judge.miss && attacker == round.owner) {
+        if (allowMiss && judge.miss && attacker == round.owner) {
             judge.miss = false;
             judge.safeUntil = now + 18;
             var side = p.getLookAngle().cross(new net.minecraft.world.phys.Vec3(0, 1, 0)).normalize();
@@ -1125,10 +836,12 @@ public final class CharaMeta {
                 CharaPackets.say(viewer, "miss");
                 sound(viewer, CharaSounds.JUDGE_EYEFLASH);
             }
+            round.broadcast(p.serverLevel(), "", null);
             return true;
         }
         if (!judge.shield || attacker == null || attacker == victim) return false;
         judge.shield = false;
+        judge.safeUntil = now + 12;
         sound(p, CharaSounds.HEART_CRACK);
         round.broadcast(p.serverLevel(), "", null);
         return true;
@@ -1146,11 +859,11 @@ public final class CharaMeta {
         data.judges = data.survivors = 0;
         data.limit = Math.max(1, game.getStartingPlayerCount() / 5);
         each(level, player -> {
-            if (player == owner || !GameUtils.isPlayerAliveAndSurvival(player)) return;
+            if (player == owner || !isCountedAlive(player) || isExemptRole(game, player)) return;
             if (judges.containsKey(player.getUUID())) data.judges++;
             data.survivors++;
         });
-        if (data.judges == 0 && data.survivors <= data.limit && data.level == 19) {
+        if (!soloPreview && data.judges == 0 && data.survivors <= data.limit && data.level == 19) {
             data.changeLevel(20);
             advance(owner, data, 19);
             data.publish();
@@ -1182,6 +895,10 @@ public final class CharaMeta {
             }
             return;
         }
+        if (owner != null && owner.serverLevel() != level && CowboyDuelManager.isInDuel(owner.getUUID())) {
+            if (running) setRunning(level, false);
+            return;
+        }
         var d = data(owner);
         if (d == null || !GameUtils.isPlayerAliveAndSurvival(owner) || owner.serverLevel() != level) {
             leave(level, owner);
@@ -1196,6 +913,10 @@ public final class CharaMeta {
         if (active != running) setRunning(level, active);
         if (!running) return;
         timeRemaining = Math.max(0, timeRemaining - 1);
+        if (timeRemaining == 300 && !hurrySent) {
+            hurrySent = true;
+            CharaPackets.say(owner, "genocide_hurry");
+        }
         if (timeRemaining == 0) {
             checkJudgement(level, d);
             if (locked(level) || !running || d.level >= 20) return;
@@ -1227,18 +948,19 @@ public final class CharaMeta {
         if (round == null) return;
         var id = player.getUUID();
         if (CharaRole.fallen(player)) round.fallenPlayers.add(id);
-        round.observers.remove(id);
+        round.vision.observers.remove(id);
         if (round.duration > 0) strip(player);
         if (round.judges.remove(id) != null) round.updateLastJudge(level);
         round.clearVision(player);
-        round.lastPos.remove(id);
-        round.noise.remove(id);
-        round.parried.remove(id);
-        round.wards.remove(id);
-        round.wakeups.remove(id);
-        round.wakeups.values().removeIf(progress -> progress.rescuer.equals(id));
-        round.stashedWeapons.remove(id);
-        if (round.pacifiedKillers.remove(id)) syncPacifiedToKillers(level);
+        round.vision.lastPos.remove(id);
+        round.vision.noise.remove(id);
+        round.vision.parried.remove(id);
+        round.peace.wards.remove(id);
+        round.peace.wakeups.remove(id);
+        round.peace.wakeups.values().removeIf(progress -> progress.rescuer().equals(id));
+        round.peace.stashedWeapons.remove(id);
+        round.peace.redeemedKillers.remove(id);
+        if (round.peace.pacifiedKillers.remove(id)) syncPacifiedToKillers(level);
         round.cuts.remove(id);
         round.vulnerableUntil.remove(id);
         round.pendingSlashes.remove(id);
@@ -1262,9 +984,9 @@ public final class CharaMeta {
         syncPacifiedToKillers(level);
         if (round != null) {
             round.bells = 0;
-            round.redeemedKillers.clear();
-            round.stashedWeapons.clear();
-            round.wakeups.clear();
+            round.peace.redeemedKillers.clear();
+            round.peace.stashedWeapons.clear();
+            round.peace.wakeups.clear();
             round.stop(level);
         }
     }

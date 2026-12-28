@@ -192,7 +192,9 @@ final class CharaGenocideHud {
     }
 
     static int bottom() {
-        return recent(fell, 2600) ? 56 : recent(opened, 3800) ? 81 : 33;
+        int extra = recent(locked, 1400) ? 20 : 0;
+        int logical = recent(fell, 2600) ? 56 + extra : recent(opened, 3800) ? 81 + extra : 33 + extra;
+        return (int) Math.ceil(logical * Math.min(1F, (Minecraft.getInstance().getWindow().getGuiScaledWidth() - 8) / 280F));
     }
 
     static float shake() {
@@ -221,10 +223,15 @@ final class CharaGenocideHud {
             g.fillGradient(0, 0, g.guiWidth(), cy, 0x00FF1028, flash);
             g.fillGradient(0, cy, g.guiWidth(), g.guiHeight(), flash, 0x00FF1028);
         }
-        int x = cx - 140 + (pressure && CharaClientConfig.full() ? (int) (now / 90 % 3) - 1 : 0);
+        float barScale = Math.min(1F, (g.guiWidth() - 8) / 280F);
+        int jitterX = pressure && CharaClientConfig.full() ? (int) (now / 90 % 3) - 1 : 0;
+        g.pose().pushPose();
+        g.pose().translate((g.guiWidth() - 280 * barScale) / 2F + jitterX, 0, 0);
+        g.pose().scale(barScale, barScale, 1);
+        cx = 140;
+        int x = 0;
         box(g, x, 8, 280, 23, pressure ? RED : -1);
-        if (!recent(locked, 1400) || x >= mc.font.width(label("locked_on")) + 14)
-            CharaFont.fit(g, label("bar_left").getString(), x + 7, 13, 94, RED, false);
+        CharaFont.fit(g, label("bar_left").getString(), x + 7, 13, 94, RED, false);
         boolean bonus = recent(bonusAt, 1300) && bonusSeconds > 0;
         int rightWidth = bonus ? 72 : 98;
         CharaFont.fit(g, label("bar_right", judges, survivors).getString(), x + 273 - rightWidth, 13, rightWidth, BLUE, true);
@@ -254,23 +261,20 @@ final class CharaGenocideHud {
         if (bonus) g.drawString(mc.font, label("time_bonus", bonusSeconds), cx + 34, 12 - (int) ((now - bonusAt) / 160), RED);
         if (recent(locked, 1400)) {
             var text = label("locked_on");
-            int tw = mc.font.width(text) + 10;
-            int lx = x + 284 + tw <= g.guiWidth() - 4 ? x + 284 : x - tw - 4;
-            if (lx >= 0) {
-                box(g, lx, 11, tw, 17, RED);
-                g.drawString(mc.font, text, lx + 5, 16, BLUE, false);
-            } else {
-                box(g, x + 3, 10, tw, 13, RED);
-                g.drawString(mc.font, text, x + 8, 13, BLUE, false);
-            }
+            int tw = Math.min(280, mc.font.width(text) + 10);
+            box(g, cx - tw / 2, 34, tw, 17, RED);
+            CharaFont.fit(g, text.getString(), cx - tw / 2 + 5, 39, tw - 10, BLUE, false);
         }
+        int extra = recent(locked, 1400) ? 20 : 0;
+        g.pose().pushPose();
+        g.pose().translate(0, extra, 0);
         if (recent(fell, 2600)) {
             var alert = judges == 0 ? label("no_judges", survivors) : judges == 1 ? label("last_judge") : label("judge_fell", judges);
-            int w = Math.min(g.guiWidth() - 10, mc.font.width(alert) + 18);
+            int w = Math.min(280, mc.font.width(alert) + 18);
             box(g, cx - w / 2, 38, w, 16, RED);
             CharaFont.fit(g, alert.getString(), cx - w / 2 + 9, 42, w - 18, RED, false);
         } else if (recent(opened, 3800) && age >= 180) {
-            int w = Math.min(302, g.guiWidth() - 8);
+            int w = 280;
             box(g, cx - w / 2, 40, w, 39, -1);
             int line = (int) (w * (.5 + .46 * Math.sin(age * .004)));
             g.fill(cx - w / 2, 40, cx - w / 2 + line, 42, RED);
@@ -289,6 +293,8 @@ final class CharaGenocideHud {
             int width = Math.min(w - 12, mc.font.width(sub));
             CharaFont.fit(g, sub.getString(), cx - width / 2, 65, width, viewer == 1 ? BLUE : -1, false);
         }
+        g.pose().popPose();
+        g.pose().popPose();
         beacons(g, mc);
     }
 

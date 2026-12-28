@@ -141,7 +141,7 @@ public final class ClientOptionsScreen extends Screen {
 
         // I · 画面与演出
         List<OptionRow> visuals = new ArrayList<>();
-        visuals.add(OptionRow.cycle("Chara 演出强度", "柔和关闭闪屏、假断开与标题改写，竞技仅保留对局提示",
+        visuals.add(OptionRow.cycle("Chara 演出强度", "柔和降低滤镜与反色闪击，竞技关闭局外彩蛋与终局滤镜",
                 CharaClientConfig::label, CharaClientConfig::cycle));
         visuals.add(OptionRow.toggle("极速性能模式", "关闭高耗光晕并简化透视细分，核显或光影环境下显著提帧",
                 () -> cfg.ultraPerfMode, v -> cfg.ultraPerfMode = v));

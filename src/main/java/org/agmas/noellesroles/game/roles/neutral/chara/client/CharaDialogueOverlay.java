@@ -23,7 +23,7 @@ import org.agmas.noellesroles.game.roles.neutral.chara.CharaItems;
 import org.agmas.noellesroles.game.roles.neutral.chara.CharaSounds;
 import static org.agmas.noellesroles.game.roles.neutral.chara.client.CharaSprite.*;
 
-final class CharaDialogueOverlay {
+public final class CharaDialogueOverlay {
     private record Line(String key, String message) {}
     private static final String[] PREVIEWS = {"idle", "crit", "whiff", "whiff_streak", "guard_whiff",
             "slash_whiff", "draw_abort", "spare_normal", "storm", "miss", "corpse",
@@ -31,7 +31,7 @@ final class CharaDialogueOverlay {
     private static final Set<String> TAUNTS = Set.of("whiff", "whiff_streak", "guard_whiff", "slash_whiff",
             "draw_abort", "star_hurry", "no_shadow", "corrupt");
     private static final Set<String> URGENT = Set.of("draw", "nobody", "wrist", "fall", "hurt_low", "passive",
-            "genocide_timeout",
+            "genocide_timeout", "genocide_hurry", "genocide_last_judge_dead", "refuse_after", "handcuffed", "other_chaos",
             "checked_alert", "struggle_break", "bond_broken", "woken_self", "woken_ally", "woken_frisk",
             "protected", "calm", "spare_normal", "reach", "judgement_start", "genocide_counter", "hope2", "hope3", "nemesis", "rival", "resolve");
     private static final ArrayDeque<Line> queue = new ArrayDeque<>();
@@ -43,6 +43,11 @@ final class CharaDialogueOverlay {
     private static long start, lastVoice, nextAmbient, nextAttempt, nextUiReact;
     private static Vec3 rest;
     private static String farewell;
+    private static String lastOutcome, reviewReply;
+    private static boolean reviewClosed, reviewAnnounced;
+    private static int reviewLeft, reviewTop, reviewWidth, reviewHeight, reviewOptionsTop, reviewTyped, reviewHover = -1;
+    private static float reviewScale;
+    private static long reviewStarted;
 
     static void resetRound() {
         current = review = null;
@@ -51,6 +56,11 @@ final class CharaDialogueOverlay {
         seen.clear();
         nextAmbient = nextAttempt = stillTicks = 0;
         rest = null;
+        lastOutcome = reviewReply = null;
+        reviewClosed = false;
+        reviewAnnounced = false;
+        reviewScale = 0;
+        reviewHover = -1;
     }
 
     static void clear() {
@@ -100,7 +110,21 @@ final class CharaDialogueOverlay {
         if (key.startsWith("lobby_")) {
             queue.clear();
             current = null;
-            if (CharaClientConfig.full()) review = pick(key);
+            lastOutcome = switch (key) {
+                case "lobby_win" -> "win";
+                case "lobby_peace" -> "peace";
+                case "lobby_judge_loss" -> "judge_loss";
+                case "lobby_timeout" -> "timeout";
+                default -> "loss";
+            };
+            reviewClosed = false;
+        reviewAnnounced = false;
+            reviewAnnounced = false;
+            reviewReply = null;
+            reviewScale = 0;
+            reviewStarted = -1;
+            reviewTyped = 0;
+            review = CharaClientConfig.full() ? pick(key.equals("lobby_timeout") ? "genocide_timeout" : key) : null;
         } else say(key, args);
     }
 
@@ -245,10 +269,10 @@ final class CharaDialogueOverlay {
         if (client.screen == null && farewell != null) {
             begin(pick(farewell));
             farewell = null;
-        } else if (review != null && client.screen == null && current == null
-                && SREGameWorldComponent.KEY.get(client.player.level()).getGameStatus() == SREGameWorldComponent.GameStatus.INACTIVE) {
+        } else if (review != null && !reviewAnnounced && client.screen == null && current == null
+                && !SREGameWorldComponent.KEY.get(client.player.level()).isRunning()) {
+            reviewAnnounced = true;
             begin(review);
-            review = null;
         }
         if (current != null && Util.getMillis() - start >= duration()) begin(queue.poll());
     }
@@ -271,6 +295,93 @@ final class CharaDialogueOverlay {
 
     static void inventory(GuiGraphics graphics, int mouseX, int mouseY) {
         renderAt(graphics, true, true, mouseX, mouseY);
+    }
+
+    private static boolean canReview() {
+        var player = Minecraft.getInstance().player;
+        return player != null && CharaClientConfig.full() && lastOutcome != null && !reviewClosed
+                && !SREGameWorldComponent.KEY.get(player.level()).isRunning();
+    }
+
+    public static void renderLobbyReview(GuiGraphics graphics, int panelRight, int panelTop, int panelBottom,
+                                         int mouseX, int mouseY) {
+        reviewScale = 0;
+        if (!canReview() || review == null || panelBottom - panelTop < 40 || panelRight < 24) return;
+        if (reviewStarted < 0) reviewStarted = Util.getMillis();
+        long elapsed = Util.getMillis() - reviewStarted;
+        String speech = reviewReply == null ? review.message : CharaClientArchive.text(reviewReply).getString();
+        String plain = CharaFont.plain(speech);
+        if (reviewReply != null && elapsed >= plain.length() * 33L + 4500) {
+            reviewClosed = true;
+            return;
+        }
+        var font = Minecraft.getInstance().font;
+        int logical = Math.clamp(graphics.guiWidth() / 3, 178, 210);
+        int textWidth = logical - 18;
+        reviewOptionsTop = 20 + font.wordWrapHeight(CharaFont.text(plain), textWidth) + 8;
+        int logicalHeight = reviewOptionsTop + (reviewReply == null ? 28 : 0) + 8;
+        int areaLeft = panelRight + 8, areaTop = Math.max(8, panelTop);
+        int areaRight = graphics.guiWidth() - 8, areaBottom = Math.min(graphics.guiHeight() - 8, panelBottom);
+        float rightScale = Math.min((areaRight - areaLeft) / (float) logical,
+                (areaBottom - areaTop) / (float) logicalHeight);
+        if (rightScale < .65F) {
+            int above = panelTop - 16, below = graphics.guiHeight() - panelBottom - 16;
+            areaLeft = 8;
+            areaTop = above >= below ? 8 : panelBottom + 8;
+            areaBottom = above >= below ? panelTop - 8 : graphics.guiHeight() - 8;
+        }
+        reviewScale = Math.min(1F, Math.min((areaRight - areaLeft) / (float) logical,
+                (areaBottom - areaTop) / (float) logicalHeight));
+        if (reviewScale <= 0) return;
+        reviewWidth = Math.round(logical * reviewScale);
+        reviewHeight = Math.round(logicalHeight * reviewScale);
+        reviewLeft = areaRight - reviewWidth;
+        reviewTop = areaBottom - reviewHeight;
+        int hot = reviewHit(mouseX, mouseY);
+        if (hot >= 0 && hot != reviewHover) CharaClientArchive.sound(CharaSounds.UI_HOVER);
+        reviewHover = hot;
+        int count = (int) Math.min(plain.length(), elapsed / 33);
+        for (; reviewTyped < count; reviewTyped++) voice(plain.charAt(reviewTyped), CharaSounds.TXT_CHARA);
+        graphics.pose().pushPose();
+        graphics.pose().translate(reviewLeft, reviewTop, 950);
+        graphics.pose().scale(reviewScale, reviewScale, 1);
+        box(graphics, 0, 0, logical, logicalHeight);
+        graphics.drawString(font, "[×]", logical - 20, 5, -1, false);
+        graphics.drawWordWrap(font, CharaFont.rich(speech, count), 9, 19, textWidth, -1);
+        if (reviewReply == null) for (int index = 0; index < 2; index++) {
+            int y = reviewOptionsTop + index * 14;
+            if (hot == index) HEART.draw(graphics, 0, 13, y + 4, .5F);
+            CharaFont.fit(graphics, CharaClientArchive.text("review." + lastOutcome + ".ask" + index).getString(),
+                    24, y, logical - 32, hot == index ? 0xFFFFFF00 : 0xFFFFA82E, false);
+        }
+        graphics.pose().popPose();
+    }
+
+    private static int reviewHit(double mouseX, double mouseY) {
+        if (reviewScale <= 0 || reviewReply != null || mouseX < reviewLeft || mouseX >= reviewLeft + reviewWidth) return -1;
+        double row = (mouseY - reviewTop) / reviewScale - reviewOptionsTop;
+        return row >= 0 && row < 28 ? (int) (row / 14) : -1;
+    }
+
+    public static boolean clickLobbyReview(double mouseX, double mouseY, int button) {
+        if (!canReview() || reviewScale <= 0 || mouseX < reviewLeft || mouseX >= reviewLeft + reviewWidth
+                || mouseY < reviewTop || mouseY >= reviewTop + reviewHeight) return false;
+        if (button == 0) {
+            if (mouseX >= reviewLeft + reviewWidth - 24 * reviewScale && mouseY < reviewTop + 17 * reviewScale) {
+                reviewClosed = true;
+                reviewScale = 0;
+                CharaClientArchive.sound(CharaSounds.UI_SELECT);
+                return true;
+            }
+            int index = reviewHit(mouseX, mouseY);
+            if (index >= 0) {
+                reviewReply = "review." + lastOutcome + ".reply" + index;
+                reviewStarted = Util.getMillis();
+                reviewTyped = 0;
+                CharaClientArchive.sound(CharaSounds.UI_SELECT);
+            }
+        }
+        return true;
     }
 
     private static float opacity = 1;

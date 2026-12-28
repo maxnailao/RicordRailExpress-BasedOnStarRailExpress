@@ -9,6 +9,67 @@ import org.agmas.noellesroles.init.ModEntities;
 final class CharaSave {
     private CharaSave() {}
 
+    static void register() {
+        io.wifi.starrailexpress.event.AfterShieldAllowPlayerDeathWithKiller.EVENT.register(CharaRole.CHARA_REFUSE_PHASE, (victim, killer, reason) -> {
+            if (!(victim instanceof ServerPlayer player) || CharaRole.bypassHealth(player, reason)) return true;
+            var data = CharaRole.data(player);
+            if (!canAutoRefuse(player, data) || !restore(player, data)) return true;
+            long now = player.level().getGameTime();
+            data.rescueAt = now + 1200;
+            data.safeUntil = now + 51;
+            data.clearStar();
+            CharaPackets.play(player, CharaPackets.Scene.REFUSE);
+            CharaPackets.fx(player, CharaPackets.FxType.REFUSE_3D, player.position().add(0, 1, 0));
+            data.later(26, () -> CharaPackets.say(player, "refuse_after"));
+            data.publish();
+            return false;
+        });
+        org.agmas.noellesroles.api.time.TimeRewindEvents.BEFORE_RESTORE.register((player, state) -> {
+            var data = CharaRole.data(player);
+            if (data == null || !data.restoring) return;
+            state.put("Inventory", player.getInventory().save(new net.minecraft.nbt.ListTag()));
+            state.putInt("SelectedItemSlot", player.getInventory().selected);
+        });
+        org.agmas.noellesroles.api.time.TimeRewindEvents.CAPTURE.register((player, tag) -> {
+            var data = CharaRole.data(player);
+            if (data == null || !data.capturing) return;
+            for (var key : new String[]{"AbsorptionAmount", "HurtTime", "Invulnerable", "noellesroles:time_rewind_camera", "noellesroles:time_rewind_vehicle"}) tag.remove(key);
+            tag.getList("active_effects", net.minecraft.nbt.Tag.TAG_COMPOUND).removeIf(effect -> {
+                String id = ((net.minecraft.nbt.CompoundTag) effect).getString("id");
+                return id.endsWith(":invincible") || id.endsWith(":safe_time") || id.equals("minecraft:absorption") || id.equals("minecraft:resistance");
+            });
+        });
+    }
+
+    static boolean canAutoRefuse(ServerPlayer player, CharaRoleData data) {
+        long now = player.level().getGameTime();
+        return data != null && data.level == 1 && CharaRole.active(player)
+                && GameUtils.isPlayerAliveAndSurvival(player) && data.bond == null
+                && now > data.saveExposedUntil && now > data.loadLockUntil && now >= data.rescueAt
+                && data.star != null && !data.star.isRemoved() && data.star.level() == player.level() && data.snapshot != null;
+    }
+
+    static boolean restore(ServerPlayer player, CharaRoleData data) {
+        try {
+            data.restoring = true;
+            var result = org.agmas.noellesroles.api.time.TimeRewind.restore(player, data.snapshot);
+            if (result.failures().stream().anyMatch(f -> f.scope().equals("vanilla") || f.scope().equals("player")))
+                return false;
+            long now = player.level().getGameTime();
+            int knifeRemaining = (int) (data.knifeAt - now);
+            if (knifeRemaining > 0) player.getCooldowns().addCooldown(CharaItems.KNIFE, knifeRemaining);
+            if (data.slashCooldown > 0) player.getCooldowns().addCooldown(CharaItems.CUT, data.slashCooldown);
+            if (data.actAt > now) player.getCooldowns().addCooldown(CharaItems.ACT, (int) (data.actAt - now));
+            CharaRole.soundWorld(player, CharaSounds.LOAD);
+            return true;
+        } catch (RuntimeException | LinkageError e) {
+            org.agmas.noellesroles.Noellesroles.LOGGER.warn("Chara LOAD {}", player.getUUID(), e);
+            return false;
+        } finally {
+            data.restoring = false;
+        }
+    }
+
     static boolean use(ServerPlayer player, boolean reset) {
         var data = CharaRole.data(player);
         if (data == null || !CharaRole.active(player)) return false;
@@ -38,10 +99,14 @@ final class CharaSave {
                 CharaRole.tell(player, "unavailable");
                 return false;
             }
-            player.stopRiding();
-            player.teleportTo(star.getX(), star.getY(), star.getZ());
-            player.setDeltaMovement(net.minecraft.world.phys.Vec3.ZERO);
-            player.fallDistance = 0;
+            if (data.level == 1 && data.snapshot != null) {
+                if (!restore(player, data)) return false;
+            } else {
+                player.stopRiding();
+                player.teleportTo(star.getX(), star.getY(), star.getZ());
+                player.setDeltaMovement(net.minecraft.world.phys.Vec3.ZERO);
+                player.fallDistance = 0;
+            }
             if (data.level == 1) data.clearStar();
             else ability.setCooldown(900);
             CharaPackets.play(player, CharaPackets.Scene.LOAD);
@@ -51,10 +116,27 @@ final class CharaSave {
         }
         var next = new SaveStarEntity(ModEntities.SAVE_STAR, player.level());
         next.place(player);
+        if (!player.level().noCollision(player, player.getBoundingBox().move(next.position().subtract(player.position())))) return false;
+        org.agmas.noellesroles.api.time.TimeRewindSnapshot snapshot = null;
+        if (data.level == 1) {
+            try {
+                data.capturing = true;
+                snapshot = org.agmas.noellesroles.api.time.TimeRewind.capture(player,
+                        org.agmas.noellesroles.api.time.TimeRewindOptions.builder()
+                        .excludeComponent(io.wifi.starrailexpress.cca.SREArmorPlayerComponent.KEY)
+                        .excludeComponent(io.wifi.starrailexpress.cca.SREWeakArmorPlayerComponent.KEY)
+                        .excludeComponent(io.wifi.starrailexpress.cca.SRERoleDataPlayerComponent.KEY)
+                        .excludeComponent(io.wifi.starrailexpress.cca.SREPlayerPsychoComponent.KEY)
+                        .excludeComponent(SREAbilityPlayerComponent.KEY).build());
+            } finally {
+                data.capturing = false;
+            }
+        }
         if (!player.serverLevel().addFreshEntity(next)) return false;
         data.clearStar();
         if (data.level == 1) data.peaceSaved = true;
         data.star = next;
+        data.snapshot = snapshot;
         data.publish();
         player.serverLevel().playSound(null, player.getX(), player.getY(), player.getZ(), CharaSounds.SAVE,
                 SoundSource.PLAYERS, 1F, 1F);

@@ -82,6 +82,7 @@ public final class CharaIdentityClient {
     private static Sample sample(UUID id, boolean spectator) {
         var f = spectator ? forms.get(id) : null;
         int lv = CharaEffects.isGenocideOwner(id) ? 19 : f == null ? 0 : f.lv;
+        if (!CharaClientConfig.enabled()) return new Sample(lv >= 19 ? Mode.CHARA : Mode.NORMAL, false, lv);
         long t = now + Integer.toUnsignedLong(id.hashCode());
         Mode mode = Mode.NORMAL;
         if (lv >= 19) {
@@ -117,7 +118,7 @@ public final class CharaIdentityClient {
     }
 
     private static boolean shouldUseVesselSkin(Player target) {
-        return SREClient.gameComponent != null && SREClient.gameComponent.isRunning()
+        return CharaClientConfig.enabled() && SREClient.gameComponent != null && SREClient.gameComponent.isRunning()
                 && GameUtils.isPlayerAliveAndSurvival(target)
                 && sample(target.getUUID(), spectatorView()).useVesselSkin && !disguised(target);
     }
@@ -147,7 +148,7 @@ public final class CharaIdentityClient {
     }
 
     public static int nameOffset(Player target) {
-        if (!spectatorView()) return 0;
+        if (!CharaClientConfig.enabled() || !spectatorView()) return 0;
         var s = sample(target.getUUID(), true);
         return s.lv >= 7 && s.mode == Mode.NORMAL ? (int) (now / 63 % 3) - 1 : 0;
     }
