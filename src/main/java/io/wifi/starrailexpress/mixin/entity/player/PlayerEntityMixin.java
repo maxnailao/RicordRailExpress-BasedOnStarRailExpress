@@ -150,6 +150,7 @@ public abstract class PlayerEntityMixin extends LivingEntity implements PlayerSt
             if (SREGameWorldComponent.KEY.get(player.level()).isRole(player, ModRoles.PRIEST)) {
                 speedModifier *= PriestHeavenManager.movementSpeedMultiplier(player);
             }
+            speedModifier *= org.agmas.noellesroles.game.roles.neutral.chara.CharaMeta.movementSpeedMultiplier(player);
 
             // 胆小鬼独处：基础移速绝对值 +0.01（不是 +1%），再乘其它速度修正。
             float baseSpeed = this.isSprinting() ? 0.1f : 0.07f;

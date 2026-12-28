@@ -923,7 +923,7 @@ public final class CharaMeta {
     private void setRunning(ServerLevel level, boolean value) {
         running = value;
         buffs(owner, value);
-        updateLastJudge(level);
+        updateLastJudge();
 
         var d = data(owner);
         if (d != null) {
@@ -959,25 +959,25 @@ public final class CharaMeta {
     private int initialJudges, initialSurvivors;
     private boolean openingSent, soloPreview, hurrySent;
     private static final AttributeModifier KB = new AttributeModifier(Noellesroles.id("chara_genocide_kb"), .40, Operation.ADD_VALUE);
-    private static final AttributeModifier LAST = new AttributeModifier(Noellesroles.id("chara_last_judge_speed"), .08, Operation.ADD_MULTIPLIED_TOTAL);
 
-    private static void applyGenocideSpeed(ServerPlayer p) {
-        if (p == null || !GameUtils.isPlayerAliveAndSurvival(p)) return;
-        var current = p.getEffect(MobEffects.MOVEMENT_SPEED);
-        // 与亡命徒（TMMRoles.LOOSE_END）同款速度 II（PlayerEntityMixin 仅读取药水速度，不读原版移速属性）
-        if (current == null || current.getAmplifier() < 1 || current.getAmplifier() == 1 && current.getDuration() <= 25) {
-            p.addEffect(new MobEffectInstance(MobEffects.MOVEMENT_SPEED, 45, 1, true, false, true));
-        }
+    private static java.util.function.Function<Player, Float> localSpeedProbe = player -> 1.0F;
+
+    public static void setLocalSpeedProbe(java.util.function.Function<Player, Float> probe) {
+        localSpeedProbe = probe;
+    }
+
+    public static float movementSpeedMultiplier(Player player) {
+        if (player == null) return 1.0F;
+        if (player.level().isClientSide) return localSpeedProbe.apply(player);
+        var round = ROUNDS.get(player.level());
+        if (round == null || !round.running) return 1.0F;
+        if (player == round.owner) return 1.12F;
+        if (round.judges.size() == 1 && round.judges.containsKey(player.getUUID())) return 1.08F;
+        return 1.0F;
     }
 
     private static void buffs(ServerPlayer p, boolean enabled) {
         if (p == null) return;
-        if (enabled) {
-            applyGenocideSpeed(p);
-        } else {
-            var current = p.getEffect(MobEffects.MOVEMENT_SPEED);
-            if (current != null && current.getAmplifier() <= 1) p.removeEffect(MobEffects.MOVEMENT_SPEED);
-        }
         var kb = p.getAttribute(Attributes.KNOCKBACK_RESISTANCE);
         if (kb != null) {
             kb.removeModifier(KB.id());
@@ -985,19 +985,11 @@ public final class CharaMeta {
         }
     }
 
-    private void updateLastJudge(ServerLevel level) {
+    private void updateLastJudge() {
         if (running && judges.size() == 1) nextLock = Math.min(nextLock, pulse + 80);
-        each(level, p -> {
-            var speed = p.getAttribute(Attributes.MOVEMENT_SPEED);
-            if (speed == null) return;
-            speed.removeModifier(LAST.id());
-            if (running && judges.size() == 1 && judges.containsKey(p.getUUID())) speed.addTransientModifier(LAST);
-        });
     }
 
     private static void strip(ServerPlayer p) {
-        var speed = p.getAttribute(Attributes.MOVEMENT_SPEED);
-        if (speed != null) speed.removeModifier(LAST.id());
         p.getInventory().clearOrCountMatchingItems(stack -> stack.getOrDefault(DataComponents.CUSTOM_DATA,
                 CustomData.EMPTY).copyTag().getBoolean("chara_judge_gun"), -1, p.inventoryMenu.getCraftSlots());
     }
@@ -1205,7 +1197,6 @@ public final class CharaMeta {
                 && !MomentManager.isPaused(level, CHARA_JUDGEMENT);
         if (active != running) setRunning(level, active);
         if (!running) return;
-        applyGenocideSpeed(owner);
         timeRemaining = Math.max(0, timeRemaining - 1);
         if (timeRemaining == 300 && !hurrySent) {
             hurrySent = true;
@@ -1245,7 +1236,7 @@ public final class CharaMeta {
         if (CharaRole.fallen(player)) round.fallenPlayers.add(id);
         round.vision.observers.remove(id);
         if (round.duration > 0) strip(player);
-        if (round.judges.remove(id) != null) round.updateLastJudge(level);
+        if (round.judges.remove(id) != null) round.updateLastJudge();
         round.clearVision(player);
         round.vision.lastPos.remove(id);
         round.vision.noise.remove(id);

@@ -118,6 +118,7 @@ public final class CharaHud {
     public static void register() {
         CharaMeta.setLocalPacifiedProbe(viewer -> viewer == Minecraft.getInstance().player && isLocalPacified());
         CharaMeta.setLocalBrokenSlotProbe(CharaEffects::isLocalSlotBroken, CharaEffects::rejectBrokenSlot);
+        CharaMeta.setLocalSpeedProbe(CharaEffects::localMovementSpeedMultiplier);
         ClientPlayNetworking.registerGlobalReceiver(CharaPackets.Vision.ID, (packet, ctx) -> {
             vision.clear();
             for (var e : packet.entries()) vision.put(e.id(), e);

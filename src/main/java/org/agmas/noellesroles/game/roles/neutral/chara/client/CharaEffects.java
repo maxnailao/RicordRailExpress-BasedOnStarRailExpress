@@ -71,6 +71,13 @@ public final class CharaEffects {
         return active && id != null && id.equals(CharaGenocideHud.owner());
     }
 
+    static float localMovementSpeedMultiplier(net.minecraft.world.entity.player.Player player) {
+        if (!active || player == null) return 1.0F;
+        if (isGenocideOwner(player.getUUID())) return 1.12F;
+        if (player == Minecraft.getInstance().player && CharaGenocideHud.isLastJudgeLocal()) return 1.08F;
+        return 1.0F;
+    }
+
     static void tick() {
         CharaCombatOverlay.tick();
         CharaWorldEffectsRenderer.tick();

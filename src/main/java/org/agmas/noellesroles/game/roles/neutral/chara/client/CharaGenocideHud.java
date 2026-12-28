@@ -54,6 +54,10 @@ final class CharaGenocideHud {
         pulseAt = Util.getMillis();
     }
 
+    static boolean isLastJudgeLocal() {
+        return viewer == 1 && judges == 1;
+    }
+
     static void frame(boolean active) {
         if (!active && strength <= .001F && shaderInvert() <= .005F) return;
         var mc = Minecraft.getInstance();
