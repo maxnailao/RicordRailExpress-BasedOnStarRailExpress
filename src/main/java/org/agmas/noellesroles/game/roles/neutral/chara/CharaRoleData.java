@@ -76,6 +76,7 @@ public final class CharaRoleData extends SimpleRoleData {
 
     void changeLevel(int lv) {
         level = lv;
+        if (lv >= 2 && player instanceof ServerPlayer sp) CharaMeta.markFallen(sp);
         if (lv == 1) {
             hp = maxHp = 20;
             return;

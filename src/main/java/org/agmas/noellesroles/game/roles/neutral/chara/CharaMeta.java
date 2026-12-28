@@ -58,7 +58,23 @@ public final class CharaMeta {
     private final Map<UUID, Long> vulnerableUntil = new HashMap<>();
     private final Map<UUID, Ward> wards = new HashMap<>();
     private record Ward(ServerPlayer owner, long until) {}
+    private final Set<UUID> fallenPlayers = new HashSet<>();
     private static final Map<ServerLevel, Set<UUID>> PACIFIED_AT_END = new IdentityHashMap<>();
+    private static final Map<ServerLevel, Set<UUID>> FALLEN_AT_END = new IdentityHashMap<>();
+
+    static void markFallen(ServerPlayer player) {
+        if (player != null) round(player.serverLevel()).fallenPlayers.add(player.getUUID());
+    }
+
+    public static boolean isSettlementFrisk(ServerLevel level, UUID id) {
+        if (level == null || id == null) return false;
+        var online = level.getServer().getPlayerList().getPlayer(id);
+        var d = CharaRole.data(online);
+        if (d != null) return d.level < 2;
+        var round = ROUNDS.get(level);
+        if (round != null && round.fallenPlayers.contains(id)) return false;
+        return !FALLEN_AT_END.getOrDefault(level, Set.of()).contains(id);
+    }
 
     private static CharaMeta round(ServerLevel level) {
         return ROUNDS.computeIfAbsent(level, ignored -> new CharaMeta());
@@ -544,6 +560,7 @@ public final class CharaMeta {
         });
         OnGameStarted.EVENT.register(level -> {
             PACIFIED_AT_END.remove(level);
+            FALLEN_AT_END.remove(level);
             reset(level);
             var tag = new CompoundTag();
             tag.putBoolean("charaRoundStart", true);
@@ -556,13 +573,24 @@ public final class CharaMeta {
                 GameUtils.isForcedDeathInProgress(victim) || (killer == null || !isPacified(victim.level(), killer)) && !dodge(victim, killer));
         OnGameEnd.EVENT.register((level, game) -> {
             var round = ROUNDS.get(level);
-            if (round != null) PACIFIED_AT_END.put(level, Set.copyOf(round.redeemedKillers));
+            var fallen = new HashSet<UUID>();
+            if (round != null) {
+                PACIFIED_AT_END.put(level, Set.copyOf(round.redeemedKillers));
+                fallen.addAll(round.fallenPlayers);
+            }
             // 结算只公开卡片所需的最终身份，不下发旁观者的血量、阶段或灵魂状态。
             var identities = new CompoundTag();
             each(level, p -> {
                 var d = CharaRole.data(p);
-                if (d != null) identities.putBoolean(p.getStringUUID(), d.level >= 2);
+                if (d != null) {
+                    boolean isFallen = d.level >= 2;
+                    if (isFallen) fallen.add(p.getUUID());
+                    else fallen.remove(p.getUUID());
+                    identities.putBoolean(p.getStringUUID(), isFallen);
+                }
             });
+            for (UUID id : fallen) identities.putBoolean(id.toString(), true);
+            FALLEN_AT_END.put(level, Set.copyOf(fallen));
             if (!identities.isEmpty()) {
                 var tag = new CompoundTag();
                 tag.put("charaSettlement", identities);
@@ -570,7 +598,11 @@ public final class CharaMeta {
             }
             reset(level);
         });
-        ServerWorldEvents.UNLOAD.register((server, level) -> { PACIFIED_AT_END.remove(level); reset(level); });
+        ServerWorldEvents.UNLOAD.register((server, level) -> {
+            PACIFIED_AT_END.remove(level);
+            FALLEN_AT_END.remove(level);
+            reset(level);
+        });
         ServerTickEvents.END_WORLD_TICK.register(level -> {
             var round = ROUNDS.get(level);
             if (round == null) return;
@@ -1194,6 +1226,7 @@ public final class CharaMeta {
         var round = ROUNDS.get(level);
         if (round == null) return;
         var id = player.getUUID();
+        if (CharaRole.fallen(player)) round.fallenPlayers.add(id);
         round.observers.remove(id);
         if (round.duration > 0) strip(player);
         if (round.judges.remove(id) != null) round.updateLastJudge(level);

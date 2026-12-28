@@ -195,7 +195,7 @@ public final class RoundSettlementClient {
                 String name = data.player().getName() != null ? data.player().getName() : "Unknown";
                 SRERole role = RoundTextRenderer.lastRole.get(uid);
                 String roleId = role != null && role.identifier() != null ? role.identifier().toString() : "";
-                int bucket = classifyTeamBucket(role);
+                int bucket = classifyTeamBucket(uid, role);
                 entries.add(new RoundSettlementSnapshotPayload.PlayerEntry(
                         uid, name, roleId, bucket, data.hasWin(), data.wasDead(), 0, 0));
             }
@@ -209,8 +209,12 @@ public final class RoundSettlementClient {
                 Optional.empty(), entries, List.of(), List.of());
     }
 
-    private static int classifyTeamBucket(@Nullable SRERole role) {
+    private static int classifyTeamBucket(UUID uid, @Nullable SRERole role) {
         if (role == null) {
+            return RoundSettlementSnapshotPayload.TEAM_CIVILIAN;
+        }
+        if (role == org.agmas.noellesroles.role.ModRoles.CHARA
+                && org.agmas.noellesroles.game.roles.neutral.chara.client.CharaIdentityClient.frisk(uid)) {
             return RoundSettlementSnapshotPayload.TEAM_CIVILIAN;
         }
         if (org.agmas.noellesroles.role.ModRoles.isLooseEndVariant(role)) {

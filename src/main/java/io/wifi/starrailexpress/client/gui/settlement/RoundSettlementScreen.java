@@ -607,7 +607,7 @@ public final class RoundSettlementScreen extends Screen {
             int avail = Math.max(40, iw - (tx - x) - 34);
             g.drawString(font, MapUiGraphics.clip(font, "ROUND MVP · " + mvpEntry.name(), avail),
                     tx, y + 9, SRETheme.withAlpha(SRETheme.GILT, mvpInT), false);
-            String sub = roleDisplayName(mvpEntry.roleId()) + " · " + buildPlayerMicroStats(mvpEntry);
+            String sub = displayRoleName(mvpEntry) + " · " + buildPlayerMicroStats(mvpEntry);
             g.drawString(font, MapUiGraphics.clip(font, sub, avail), tx, y + 23,
                     SRETheme.withAlpha(SRETheme.BODY, mvpInT), false);
             RoleFlagRenderer.drawMiniCrestFlag(g, RoleFlagRenderer.resolveRoleSpriteById(mvpEntry.roleId()),
@@ -660,10 +660,11 @@ public final class RoundSettlementScreen extends Screen {
         }
 
             int roleY = innerTop + Math.round(nameSize * 1.42F) + 8;
-            String roleLabel = roleDisplayName(mvpEntry.roleId());
+            String roleLabel = displayRoleName(mvpEntry);
+            int mvpRoleCol = isFriskEntry(mvpEntry) ? 0xFFFFDA69 : roleCol;
             if (roleY + 10 < y + ih - 6) {
                 g.drawString(font, MapUiGraphics.clip(font, roleLabel, infoW),
-                        infoX, roleY, SRETheme.withAlpha(roleCol, mvpInT), false);
+                        infoX, roleY, SRETheme.withAlpha(mvpRoleCol, mvpInT), false);
             }
 
             int statY = roleY + 13;
@@ -904,7 +905,7 @@ public final class RoundSettlementScreen extends Screen {
         int nameCol = isSelf ? SRETheme.GILT : (p.dead() ? SRETheme.MUTED : SRETheme.IVORY);
         boolean overwritten = erased() && !p.winner() && charaSlashTime >= .28F && charaSlashTime < 1.4F;
         boolean chara = org.agmas.noellesroles.role.ModRoles.CHARA.identifier().toString().equals(p.roleId()) && !overwritten;
-        boolean frisk = chara && CharaIdentityClient.frisk(p.uuid()) && !(erased() && p.winner());
+        boolean frisk = chara && isFriskEntry(p);
         var alias = chara ? CharaIdentityClient.settlementName(p.uuid(), p.name(), prefix, isSelf, erased() && p.winner()) : null;
         if (alias != null) {
             g.drawString(font, net.minecraft.locale.Language.getInstance().getVisualOrder(font.substrByWidth(alias, avail)),
@@ -1091,7 +1092,7 @@ public final class RoundSettlementScreen extends Screen {
 
         if (hoveredPlayer != null) {
             String inspect = "旅客检视: " + hoveredPlayer.name()
-                    + " - " + roleDisplayName(hoveredPlayer.roleId())
+                    + " - " + displayRoleName(hoveredPlayer)
                     + " - " + buildPlayerMicroStats(hoveredPlayer)
                     + (hoveredPlayer.winner() ? " [本局胜者]" : "");
             g.drawCenteredString(font, MapUiGraphics.clip(font, inspect, w - 16),
@@ -1358,7 +1359,8 @@ public final class RoundSettlementScreen extends Screen {
             buckets.put(b, new ArrayList<>());
         }
         for (PlayerEntry p : snapshot.players()) {
-            buckets.computeIfAbsent(p.teamBucket(), k -> new ArrayList<>()).add(p);
+            int bucket = isFriskEntry(p) ? RoundSettlementSnapshotPayload.TEAM_CIVILIAN : p.teamBucket();
+            buckets.computeIfAbsent(bucket, k -> new ArrayList<>()).add(p);
         }
 
         factionGroups.clear();
@@ -1485,6 +1487,21 @@ public final class RoundSettlementScreen extends Screen {
             }
         }
         return null;
+    }
+
+    private boolean isFriskEntry(@Nullable PlayerEntry p) {
+        if (p == null || !org.agmas.noellesroles.role.ModRoles.CHARA.identifier().toString().equals(p.roleId())) {
+            return false;
+        }
+        if (erased() && p.winner()) {
+            return false;
+        }
+        return p.teamBucket() == RoundSettlementSnapshotPayload.TEAM_CIVILIAN
+                || CharaIdentityClient.frisk(p.uuid());
+    }
+
+    private String displayRoleName(PlayerEntry p) {
+        return isFriskEntry(p) ? "Frisk" : roleDisplayName(p.roleId());
     }
 
     private static String roleDisplayName(@Nullable String roleId) {

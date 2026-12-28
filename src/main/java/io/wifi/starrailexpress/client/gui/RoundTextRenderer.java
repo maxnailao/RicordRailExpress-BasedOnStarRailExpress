@@ -392,7 +392,9 @@ public class RoundTextRenderer {
         for (SREGameRoundEndComponent.RoundEndData entry : roundEnd.players) {
             final SRERole role1 = lastRole.get(entry.player().getId());
             if (role1 != null) {
-                if (ModRoles.isLooseEndVariant(role1)) {
+                if (isSettlementFrisk(entry.player().getId(), role1)) {
+                    civiliansTrueTotal++;
+                } else if (ModRoles.isLooseEndVariant(role1)) {
                     looseEndsTotal++;
                     looseEndTrueTotal++;
                 } else if (role1.isVigilanteTeam()) {
@@ -428,9 +430,10 @@ public class RoundTextRenderer {
                 continue;
 
             final SRERole role1 = lastRole.get(entry.player().getId());
+            final boolean frisk = isSettlementFrisk(entry.player().getId(), role1);
             float translateX = 0, translateY = 0, extraTranslateY = 0;
 
-            if (role1 == null || (role1.isInnocent() && !role1.canUseKiller()
+            if (role1 == null || frisk || (role1.isInnocent() && !role1.canUseKiller()
                     && !role1.isNeutrals() && !role1.isVigilanteTeam())) {
                 // 普通平民
                 translateX = -6 - winCenterColumn * 6 + (civilians % winCenterColumn) * 12;
@@ -545,6 +548,12 @@ public class RoundTextRenderer {
                 0xFFFFFF);
     }
 
+    private static boolean isSettlementFrisk(UUID playerId, SRERole role) {
+        return playerId != null
+                && role == ModRoles.CHARA
+                && org.agmas.noellesroles.game.roles.neutral.chara.client.CharaIdentityClient.frisk(playerId);
+    }
+
     /**
      * 渲染单个玩家的结束界面条目，包括角色名、头像、皇冠 (获胜标记)、玩家名和死亡标记。
      */
@@ -563,7 +572,8 @@ public class RoundTextRenderer {
             context.pose().pushPose();
             context.pose().scale(0.32f, 0.32f, 1f);
             context.pose().translate(38, 36, 200);
-            var roleText = RoleUtils.getRoleName(role.getIdentifier());
+            boolean frisk = entry.player() != null && isSettlementFrisk(entry.player().getId(), role);
+            var roleText = frisk ? Component.literal("Frisk") : RoleUtils.getRoleName(role.getIdentifier());
             FormattedText text = roleText;
             if (getOrCacheWidth(renderer, text) > 38) {
                 int dotWidth = getOrCacheWidth(renderer, dotText);
@@ -572,7 +582,7 @@ public class RoundTextRenderer {
             }
             int textWidth = getOrCacheWidth(renderer, text);
 
-            context.drawString(renderer, text.getString(), -textWidth / 2, 0, role.getColor());
+            context.drawString(renderer, text.getString(), -textWidth / 2, 0, frisk ? 0xFFFFDA69 : role.getColor());
             context.pose().popPose();
         } else {
             context.pose().pushPose();

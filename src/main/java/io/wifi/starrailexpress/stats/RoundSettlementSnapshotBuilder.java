@@ -15,6 +15,7 @@ import io.wifi.starrailexpress.network.original.RoundSettlementSnapshotPayload.P
 import io.wifi.starrailexpress.network.original.RoundSettlementSnapshotPayload.TimelineEntry;
 import net.fabricmc.fabric.api.networking.v1.ServerPlayNetworking;
 import net.minecraft.server.level.ServerLevel;
+import org.agmas.noellesroles.game.roles.neutral.chara.CharaMeta;
 import org.agmas.noellesroles.role.ModRoles;
 
 import java.util.ArrayList;
@@ -62,7 +63,7 @@ public final class RoundSettlementSnapshotBuilder {
                 }
                 int kills = gameComponent.getPlayerKills(id);
                 int completed = tasks.getOrDefault(id, 0);
-                players.add(new PlayerEntry(id, name, roleId, teamBucket(role), winner, info.wasDead(), kills, completed));
+                players.add(new PlayerEntry(id, name, roleId, teamBucket(world, id, role), winner, info.wasDead(), kills, completed));
                 if (mvpUuid.isEmpty() && role != null) {
                     candidates.add(new MvpRecorder.Candidate(id, roleId, winner, role.canUseKiller(), kills, completed));
                 }
@@ -90,7 +91,10 @@ public final class RoundSettlementSnapshotBuilder {
         }
     }
 
-    private static int teamBucket(SRERole role) {
+    private static int teamBucket(ServerLevel world, UUID playerId, SRERole role) {
+        if (role == ModRoles.CHARA && CharaMeta.isSettlementFrisk(world, playerId)) {
+            return RoundSettlementSnapshotPayload.TEAM_CIVILIAN;
+        }
         if (role != null && ModRoles.isLooseEndVariant(role)) return RoundSettlementSnapshotPayload.TEAM_LOOSE_END;
         return switch (RoleTeam.of(role)) {
             case CIVILIAN -> RoundSettlementSnapshotPayload.TEAM_CIVILIAN;
