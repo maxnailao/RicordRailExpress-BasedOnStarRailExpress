@@ -32,10 +32,13 @@ import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.attribute.FileTime;
-import java.util.ArrayList;
+import java.util.concurrent.CompletableFuture;
+import java.util.function.Supplier;
+import net.minecraft.client.Minecraft;
+import com.google.gson.Gson;
+import com.google.gson.JsonParser;
 import java.util.Comparator;
 import java.util.EnumMap;
-import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.stream.Stream;
@@ -50,8 +53,7 @@ import java.util.stream.Stream;
  * 按最近使用时间淘汰）——所以「再次加入同一台配置未变的服务器」是完全零流量的。
  *
  * <p>
- * 每个系统通过 {@link #registerChannel} 注册自己的应用回调（回调里做的事与旧的
- * {@code XxxClientNetwork} 一致：落盘 config 目录副本 + 重载本地索引）。
+ * 每个通道在后台将 JSON 解析成独立配置，返回主线程发布索引的操作。
  *
  * <p>
  * 断开连接时调用 {@link #clearSession()}：只清「本次会话已应用」的记录与内存态，
@@ -66,9 +68,9 @@ public final class ContentSyncClient {
     /** 单包压缩数据上限（与服务端 {@code ContentSyncServer.MAX_CHUNK_BYTES} 对应）。 */
     public static final int MAX_CHUNK_BYTES = 512 * 1024;
 
-    /** 把某个通道的完整 JSON 应用到本地系统。 */
+    /** 只解析配置，不在后台访问游戏状态。 */
     public interface Applier {
-        void apply(String json);
+        Runnable prepare(String json);
     }
 
     private static final Path CACHE_ROOT = FabricLoader.getInstance().getConfigDir().resolve("sre_sync_cache");
@@ -78,8 +80,24 @@ public final class ContentSyncClient {
     private static final Map<ContentChannel, String> APPLIED_HASHES = new EnumMap<>(ContentChannel.class);
     /** 本次会话已应用的内容（供各系统查询，等价于旧的 getSyncedJson()）。 */
     private static final Map<ContentChannel, String> APPLIED_JSON = new EnumMap<>(ContentChannel.class);
-    /** 正在接收的分块：key = 通道 + 哈希。 */
-    private static final Map<String, Assembly> ASSEMBLIES = new HashMap<>();
+    private static final Gson GSON = new Gson();
+    private static final Map<ContentChannel, Assembly> ASSEMBLIES = new EnumMap<>(ContentChannel.class);
+    private static final Map<ContentChannel, String> EXPECTED = new EnumMap<>(ContentChannel.class);
+    private static final Map<ContentChannel, Prepared> READY = new EnumMap<>(ContentChannel.class);
+    private static final Map<ContentChannel, Runnable> PUBLISHED = new EnumMap<>(ContentChannel.class);
+    private static CompletableFuture<Void> queue = CompletableFuture.completedFuture(null);
+    private static volatile long session;
+
+    private record Prepared(String hash, String json, Runnable commit, boolean persist) {}
+
+    static <T> T parseConfig(String json, String key, Class<T> type, Supplier<T> empty) {
+        if (json.isEmpty()) return empty.get();
+        var root = JsonParser.parseString(json).getAsJsonObject();
+        if (!root.has(key) || !root.get(key).isJsonArray()) {
+            throw new IllegalArgumentException("Expected array: " + key);
+        }
+        return GSON.fromJson(root, type);
+    }
 
     private ContentSyncClient() {
     }
@@ -120,178 +138,137 @@ public final class ContentSyncClient {
             SRE.LOGGER.warn("[ContentSync] Protocol version mismatch: server {} / client {}",
                     payload.protocolVersion(), ContentChannel.PROTOCOL_VERSION);
         }
-        // 内容没变（哈希相同）的通道：不重新下载，但也不能当没发生——见循环后的重新解析
-        List<ContentChannel> unchanged = new ArrayList<>();
-        // 这里按 LOAD_ORDER 遍历，而不是按包里的顺序：通道之间有解析依赖，自定义职业 / 修饰符
-        // 注册时会按 id 查自定义物品索引（初始物品 / 任务奖励 / 商店条目），物品索引没就绪就
-        // 会把那些条目静默丢掉（不显示也买不到）。包里的顺序不可依赖（Map 迭代顺序未定义）。
+        // 已发布的配置只在依赖发生变化时重建。
         for (ContentChannel channel : ContentChannel.LOAD_ORDER) {
-            if (!APPLIERS.containsKey(channel)) {
-                continue;
-            }
             String hash = payload.hashes().get(channel.id());
-            if (hash == null) {
-                // 握手包里没有这个通道（对端版本更旧）：不动本地内容
-                continue;
+            if (hash == null || !APPLIERS.containsKey(channel)) continue;
+            if (!hash.isEmpty() && !SyncCodec.isValidHash(hash)) continue;
+            if (!hash.equals(EXPECTED.put(channel, hash))) {
+                ASSEMBLIES.remove(channel);
+                READY.remove(channel);
             }
-            if (hash.isEmpty()) {
-                // 服务端该通道为空：本地清空，无需回请求。
-                if (!"".equals(APPLIED_HASHES.get(channel))) {
-                    apply(channel, "", "");
-                }
-                continue;
-            }
-            if (hash.equals(APPLIED_HASHES.get(channel))) {
-                unchanged.add(channel);
-                continue;
-            }
-            String cached = readCache(channel, hash);
-            if (cached != null) {
-                apply(channel, hash, cached);
-                continue;
-            }
-            ClientPlayNetworking.send(new ContentRequestC2SPayload(channel.id(), hash));
+            if (hash.equals(APPLIED_HASHES.get(channel)) || READY.containsKey(channel)) continue;
+            prepare(channel, hash, null);
         }
-        // 「内容没变」不代表「客户端不用动」：服务端执行 /sre:reload 时内容本来就可能一个字节都没变
-        // （哈希因此不变），但服务端已经按最新索引重建过一遍（例如自定义物品 → 职业商店）。这里把
-        // 没变的通道在本地重新解析一遍（不重新下载、不重新落盘），并级联它依赖的内容，客户端才会
-        // 跟着重建。unchanged 按 LOAD_ORDER 收集，所以「物品索引 → 职业 → 修饰符」的依赖一定先就绪。
-        for (int i = 0; i < unchanged.size(); i++) {
-            ContentChannel channel = unchanged.get(i);
-            boolean coveredByEarlier = false;
-            for (int j = 0; j < i; j++) {
-                if (unchanged.get(j).dependentsTransitive().contains(channel)) {
-                    // 排在前面的通道会级联到它（顺序还是 LOAD_ORDER），不用再来一次
-                    coveredByEarlier = true;
-                    break;
-                }
-            }
-            if (coveredByEarlier) {
-                continue;
-            }
-            String json = APPLIED_JSON.get(channel);
-            if (json == null) {
-                continue;
-            }
-            apply(channel, APPLIED_HASHES.getOrDefault(channel, ""), json);
-        }
+        publishReady();
     }
 
     private static void handleData(ContentDataS2CPayload payload) {
         ContentChannel channel = ContentChannel.byId(payload.channel());
-        if (channel == null || !APPLIERS.containsKey(channel)) {
-            return;
-        }
-        String hash = payload.hash();
-        if (hash == null || hash.isEmpty() || payload.totalChunks() <= 1) {
-            // 单包（含空内容）：直接解压应用。
-            String json = inflate(payload.data());
-            if (json != null) {
-                apply(channel, hash == null ? "" : hash, json, true);
-            }
-            return;
-        }
-        String key = channel.id() + "@" + hash;
-        Assembly assembly = ASSEMBLIES.get(key);
-        if (assembly == null || assembly.chunks.length != payload.totalChunks()) {
-            assembly = new Assembly(payload.totalChunks());
-            ASSEMBLIES.put(key, assembly);
-        }
+        if (channel == null || payload.hash() == null || !payload.hash().equals(EXPECTED.get(channel))) return;
+        int count = payload.totalChunks();
         int index = payload.chunkIndex();
-        if (index < 0 || index >= assembly.chunks.length || assembly.chunks[index] != null) {
-            return;
+        if (count < 1 || count > io.wifi.starrailexpress.synccontent.ContentSyncServer.MAX_COMPRESSED_BYTES / MAX_CHUNK_BYTES
+                || index < 0 || index >= count || payload.data() == null || payload.data().length > MAX_CHUNK_BYTES) return;
+        Assembly parts = ASSEMBLIES.get(channel);
+        if (parts == null || parts.chunks.length != count) {
+            parts = new Assembly(count);
+            ASSEMBLIES.put(channel, parts);
         }
-        assembly.chunks[index] = payload.data();
-        assembly.received++;
-        if (assembly.received < assembly.chunks.length) {
-            return;
+        if (parts.chunks[index] != null) return;
+        parts.chunks[index] = payload.data();
+        if (++parts.received == count) {
+            ASSEMBLIES.remove(channel);
+            prepare(channel, payload.hash(), parts.chunks);
         }
-        ASSEMBLIES.remove(key);
+    }
+
+    private static String decode(byte[][] chunks) throws IOException {
+        if (chunks.length == 1) return SyncCodec.inflateToString(chunks[0]);
         int total = 0;
-        for (byte[] chunk : assembly.chunks) {
-            total += chunk.length;
-        }
+        for (byte[] chunk : chunks) total += chunk.length;
         byte[] merged = new byte[total];
         int offset = 0;
-        for (byte[] chunk : assembly.chunks) {
+        for (byte[] chunk : chunks) {
             System.arraycopy(chunk, 0, merged, offset, chunk.length);
             offset += chunk.length;
         }
-        String json = inflate(merged);
-        if (json != null) {
-            apply(channel, hash, json, true);
-        }
+        return SyncCodec.inflateToString(merged);
     }
 
-    @Nullable
-    private static String inflate(byte[] data) {
-        try {
-            return SyncCodec.inflateToString(data);
-        } catch (IOException e) {
-            SRE.LOGGER.error("[ContentSync] Failed to decompress synced content", e);
+    private static void enqueue(Runnable work) {
+        queue = queue.thenRunAsync(work, net.minecraft.Util.ioPool()).exceptionally(error -> {
+            SRE.LOGGER.error("[ContentSync] Cache task failed", error);
             return null;
-        }
+        });
     }
 
-    // ==================== 应用 ====================
-
-    private static void apply(ContentChannel channel, String hash, String json) {
-        apply(channel, hash, json, false);
-    }
-
-    /**
-     * 应用内容、记录哈希，并把依赖它的通道重新解析一遍。
-     *
-     * @param persist 是否写入本地缓存（来自网络的新内容才需要；命中缓存时已经有了）
-     */
-    private static void apply(ContentChannel channel, String hash, String json, boolean persist) {
-        if (!applyChannel(channel, hash, json, persist)) {
-            return;
-        }
-        // 本通道是别的通道的解析依赖（自定义物品索引 → 职业 / 修饰符）：已经应用过的依赖者要
-        // 重新注册一遍。否则「职业先到、物品后到」时，职业商店里那条自定义物品会一直缺失。
-        refreshDependents(channel);
-    }
-
-    /**
-     * 各系统自己应用内容。返回是否成功；失败时保留该通道旧的「已应用」记录，
-     * 下次握手会再试一次（不会把失败当成功）。
-     */
-    private static boolean applyChannel(ContentChannel channel, String hash, String json, boolean persist) {
+    private static void prepare(ContentChannel channel, String hash, @Nullable byte[][] chunks) {
+        long generation = session;
         Applier applier = APPLIERS.get(channel);
-        if (applier == null) {
-            return false;
-        }
-        String content = json == null ? "" : json;
-        try {
-            applier.apply(content);
-        } catch (Exception e) {
-            SRE.LOGGER.error("[ContentSync] Failed to apply synced content for {}", channel.id(), e);
-            return false;
-        }
-        APPLIED_HASHES.put(channel, hash == null ? "" : hash);
-        APPLIED_JSON.put(channel, content);
-        if (persist && hash != null && !hash.isEmpty()) {
-            writeCache(channel, hash, content);
-        }
-        return true;
+        Minecraft client = Minecraft.getInstance();
+        enqueue(() -> {
+            if (generation != session) return;
+            try {
+                String json = hash.isEmpty() ? "" : chunks == null ? readCache(channel, hash) : decode(chunks);
+                if (json == null) {
+                    client.execute(() -> {
+                        if (generation == session && hash.equals(EXPECTED.get(channel))
+                                && !hash.equals(APPLIED_HASHES.get(channel)) && client.getConnection() != null) {
+                            ClientPlayNetworking.send(new ContentRequestC2SPayload(channel.id(), hash));
+                        }
+                    });
+                    return;
+                }
+                if (chunks != null && !hash.isEmpty() && !SyncCodec.hash(channel, json).equals(hash)) {
+                    throw new IOException("Content hash mismatch");
+                }
+                Prepared ready = new Prepared(hash, json, applier.prepare(json), chunks != null && !hash.isEmpty());
+                client.execute(() -> {
+                    if (generation != session || !hash.equals(EXPECTED.get(channel))
+                            || hash.equals(APPLIED_HASHES.get(channel))) return;
+                    READY.put(channel, ready);
+                    publishReady();
+                });
+            } catch (Exception error) {
+                SRE.LOGGER.error("[ContentSync] Failed to prepare {}", channel.id(), error);
+            }
+        });
     }
 
-    /**
-     * 把「本次会话已经应用过、且依赖 {@code channel}」的通道重新解析一遍（含间接依赖，见
-     * {@link ContentChannel#dependentsTransitive()}）。
-     *
-     * <p>
-     * 内容没有变化，所以不重新落盘、不改已应用哈希（否则会把同一个哈希当成新内容）。
-     */
-    private static void refreshDependents(ContentChannel channel) {
-        for (ContentChannel dependent : channel.dependentsTransitive()) {
-            String json = APPLIED_JSON.get(dependent);
-            if (json == null) {
-                continue; // 本次会话还没同步过这个通道，没有需要刷新的东西
+    /** 物品先于职业、职业先于修饰符。未变的依赖项复用已解析配置，整批只重建一次。 */
+    private static void publishReady() {
+        var refresh = java.util.EnumSet.noneOf(ContentChannel.class);
+        for (ContentChannel channel : ContentChannel.LOAD_ORDER) {
+            Prepared ready = READY.get(channel);
+            if (ready == null && !refresh.contains(channel)) continue;
+            boolean waiting = false;
+            for (ContentChannel parent : ContentChannel.LOAD_ORDER) {
+                String target = EXPECTED.get(parent);
+                if (target != null && parent.dependentsTransitive().contains(channel)
+                        && !target.equals(APPLIED_HASHES.get(parent))) {
+                    waiting = true;
+                    break;
+                }
             }
-            String hash = APPLIED_HASHES.getOrDefault(dependent, "");
-            applyChannel(dependent, hash, json, false);
+            if (waiting) continue;
+            Runnable previous = PUBLISHED.get(channel);
+            if (ready == null && (previous == null || !EXPECTED.get(channel).equals(APPLIED_HASHES.get(channel)))) continue;
+            READY.remove(channel);
+            try {
+                Runnable commit = ready == null ? previous : ready.commit();
+                commit.run();
+                if (ready != null) {
+                    PUBLISHED.put(channel, commit);
+                    APPLIED_HASHES.put(channel, ready.hash());
+                    APPLIED_JSON.put(channel, ready.json());
+                    if (ready.persist()) enqueue(() -> writeCache(channel, ready.hash(), ready.json()));
+                }
+                refresh.addAll(channel.dependents());
+            } catch (RuntimeException error) {
+                SRE.LOGGER.error("[ContentSync] Failed to publish {}", channel.id(), error);
+                try {
+                    if (previous != null) previous.run();
+                    else APPLIERS.get(channel).prepare("").run();
+                    if (ready == null) APPLIED_HASHES.remove(channel);
+                    refresh.addAll(channel.dependents());
+                } catch (RuntimeException rollback) {
+                    APPLIED_HASHES.remove(channel);
+                    APPLIED_JSON.remove(channel);
+                    PUBLISHED.remove(channel);
+                    SRE.LOGGER.error("[ContentSync] Failed to restore {}", channel.id(), rollback);
+                }
+            }
         }
     }
 
@@ -394,6 +371,10 @@ public final class ContentSyncClient {
      * 磁盘缓存保留（下次加入同一台服务器可以直接命中）。
      */
     public static void clearSession() {
+        session++;
+        EXPECTED.clear();
+        READY.clear();
+        PUBLISHED.clear();
         APPLIED_HASHES.clear();
         APPLIED_JSON.clear();
         ASSEMBLIES.clear();

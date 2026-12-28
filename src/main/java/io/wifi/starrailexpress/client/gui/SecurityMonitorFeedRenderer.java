@@ -29,6 +29,7 @@ import io.wifi.starrailexpress.SRE;
 import io.wifi.starrailexpress.SREClientConfig;
 import io.wifi.starrailexpress.client.ReporterTerminalClient;
 import io.wifi.starrailexpress.client.SecurityCameraClientState;
+import io.wifi.starrailexpress.compat.IrisHelper;
 import io.wifi.starrailexpress.mixin.client.MinecraftRenderTargetAccessor;
 import net.minecraft.client.DeltaTracker;
 import net.minecraft.client.Minecraft;
@@ -52,19 +53,19 @@ import org.lwjgl.opengl.GL30;
  * 天气等）以及它们对主目标的深度拷贝都会自动落在离屏目标上，不需要改写世界渲染管线。
  *
  * <p>离屏目标与主渲染目标保持同样尺寸，避免辅助缓冲做深度 blit 时尺寸不匹配；
- * 小窗只是把这张全尺寸纹理缩放显示。整帧世界渲染开销较大，所以按
- * {@link #CAPTURE_INTERVAL} 降频，其余帧沿用上一帧画面。
+ * 小窗只是把这张全尺寸纹理缩放显示。两处视角共用区块渲染器，远距离切换
+ * 会反复重排区块，因此只在用户主动开启时限频抓帧。
  */
 public final class SecurityMonitorFeedRenderer {
 
-    /** 每多少帧刷新一次小窗画面；主画面依旧逐帧渲染。 */
-    private static final int CAPTURE_INTERVAL = 2;
+    private static final long CAPTURE_INTERVAL_NS = 200_000_000L;
+    private static final long SLOW_CAPTURE_NS = 100_000_000L;
 
     private static TextureTarget feedTarget;
     private static boolean hasFrame;
     private static boolean capturing;
-    private static int frameCounter;
-    private static boolean loggedFailure;
+    private static long lastCaptureNs;
+    private static boolean suspended;
 
     private SecurityMonitorFeedRenderer() {
     }
@@ -79,17 +80,31 @@ public final class SecurityMonitorFeedRenderer {
      * 失败时只放弃小窗画面，绝不抛异常中断主画面渲染。
      */
     public static void capture(DeltaTracker deltaTracker) {
-        Minecraft minecraft = Minecraft.getInstance();
+        if (capturing || suspended) {
+            return;
+        }
         boolean securityMode = SecurityCameraClientState.isInSecurityMode();
         boolean reporterMode = ReporterTerminalClient.isActive();
-        if ((!securityMode && !reporterMode)
-                || !SREClientConfig.instance().enableSecurityCameraHUD
-                || minecraft.level == null || minecraft.player == null
+        if (!securityMode && !reporterMode) {
+            return;
+        }
+        SREClientConfig config = SREClientConfig.instance();
+        if (!config.enableSecurityCameraHUD || !config.enableSecurityMonitorFeed
+                || config.ultraPerfMode || IrisHelper.isIrisShaderPackInUse()) {
+            if (feedTarget != null) {
+                close();
+            }
+            return;
+        }
+        Minecraft minecraft = Minecraft.getInstance();
+        if (minecraft.level == null || minecraft.player == null || minecraft.options.hideGui
+                || OpeningPresentationCoordinator.shouldSuppressGameplayHud()
                 || (securityMode && SecurityCameraClientState.getCurrentCameraPos() == null)
                 || (reporterMode && ReporterTerminalClient.targetCount() == 0)) {
             return;
         }
-        if (frameCounter++ % CAPTURE_INTERVAL != 0) {
+        long start = System.nanoTime();
+        if (lastCaptureNs != 0 && start - lastCaptureNs < CAPTURE_INTERVAL_NS) {
             return;
         }
 
@@ -118,11 +133,8 @@ public final class SecurityMonitorFeedRenderer {
             minecraft.gameRenderer.renderLevel(deltaTracker);
             hasFrame = true;
         } catch (RuntimeException error) {
-            hasFrame = false;
-            if (!loggedFailure) {
-                loggedFailure = true;
-                SRE.LOGGER.warn("监控台小窗画面渲染失败，已回退为静态背景", error);
-            }
+            suspended = true;
+            SRE.LOGGER.warn("监控小窗渲染失败，本次查看期间已停用小窗", error);
         } finally {
             capturing = false;
             ((MinecraftRenderTargetAccessor) minecraft).sre$setMainRenderTarget(original);
@@ -132,12 +144,21 @@ public final class SecurityMonitorFeedRenderer {
             // 恢复主目标（顺带恢复 viewport），原版紧接着会往它上面渲染摄像头画面。
             original.bindWrite(true);
         }
+        lastCaptureNs = System.nanoTime();
+        long elapsed = lastCaptureNs - start;
+        if (!suspended && elapsed >= SLOW_CAPTURE_NS) {
+            suspended = true;
+            SRE.LOGGER.warn("监控小窗单帧耗时 {} ms，本次查看期间已停用小窗", elapsed / 1_000_000L);
+        }
+        if (suspended) {
+            releaseTarget();
+        }
     }
 
     /**
      * 把离屏画面贴进 HUD 的小窗区域。
      *
-     * @return 是否真的画出了画面；false 时调用方应画原来的深色底。
+     * @return 是否真的画出了画面；false 时调用方仅显示编号和时间。
      */
     public static boolean draw(GuiGraphics graphics, int x, int y, int width, int height) {
         if (!hasFrame || feedTarget == null || width <= 0 || height <= 0) {
@@ -167,11 +188,9 @@ public final class SecurityMonitorFeedRenderer {
         return true;
     }
 
-    /** 退出监控模式时清掉旧画面，避免下次进入时闪出上一局的监控台。 */
+    /** 切换监控台时清掉旧画面，保留本次查看的停用状态。 */
     public static void reset() {
         hasFrame = false;
-        frameCounter = 0;
-        capturing = false;
     }
 
     /** 退出监控模式时释放离屏缓冲；GL 资源只能在渲染线程销毁。 */
@@ -180,9 +199,20 @@ public final class SecurityMonitorFeedRenderer {
             RenderSystem.recordRenderCall(SecurityMonitorFeedRenderer::close);
             return;
         }
+        suspended = false;
+        lastCaptureNs = 0;
+        releaseTarget();
+    }
+
+    private static void releaseTarget() {
         if (feedTarget != null) {
+            // destroyBuffers 会解绑当前帧缓冲。小窗可能在主画面即将绘制时停用。
+            int drawFbo = GL11.glGetInteger(GL30.GL_DRAW_FRAMEBUFFER_BINDING);
+            int readFbo = GL11.glGetInteger(GL30.GL_READ_FRAMEBUFFER_BINDING);
             feedTarget.destroyBuffers();
             feedTarget = null;
+            GlStateManager._glBindFramebuffer(GL30.GL_DRAW_FRAMEBUFFER, drawFbo);
+            GlStateManager._glBindFramebuffer(GL30.GL_READ_FRAMEBUFFER, readFbo);
         }
         reset();
     }

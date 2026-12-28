@@ -1,6 +1,7 @@
 package org.agmas.noellesroles.init;
 
 import io.wifi.starrailexpress.SRE;
+import org.agmas.noellesroles.game.roles.innocence.penguin.PenguinRole;
 import io.wifi.starrailexpress.api.RolePassive;
 import io.wifi.starrailexpress.api.RoleSkill;
 import io.wifi.starrailexpress.api.TMMRoles;
@@ -579,6 +580,7 @@ public class ModRolesInitialEventRegister {
     }
 
     static {//技能注册
+        PenguinRole.registerSkills(ModRoles.STINKY_PENGUIN);
         //调用熊孩子技能注册
         org.agmas.noellesroles.game.roles.innocence.child.ChildSkillRegistry.register();
         //调用顽童技能注册（收回自己戴上的玩具手铐）
@@ -1191,7 +1193,7 @@ public class ModRolesInitialEventRegister {
                             return comp.wither();
                         }).cooldownTicks(munaiyiConfig.munaiyiWitherCooldown * 20).showOnHud(true).build());
 
-        // 点灯人技能注册：隐身，消耗1次效果，最多5次
+        // 秉烛人组件管理可补充的隐身次数，5 是储存上限，不能再限制整局使用次数。
         RoleSkill.register(ModRoles.CANDLE_BEARER, RoleSkill.skill(
                 SRE.id("candlebearer_invisibility"),
                 "skill.noellesroles.candlebearer.invisibility",
@@ -1201,7 +1203,7 @@ public class ModRolesInitialEventRegister {
                     if (comp == null)
                         return false;
                     return comp.useAbility();
-                }).charges(5).build());
+                }).build());
 
         // 破魔师技能注册：沉默50格外非杀手玩家，冷却130秒
         RoleSkill.register(ModRoles.SPELLBREAKER, RoleSkill.skill(

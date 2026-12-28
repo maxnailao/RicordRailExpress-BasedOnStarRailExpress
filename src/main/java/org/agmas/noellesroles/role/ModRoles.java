@@ -3,6 +3,7 @@ package org.agmas.noellesroles.role;
 import com.mojang.serialization.Codec;
 import io.wifi.starrailexpress.SRE;
 import io.wifi.starrailexpress.api.*;
+import org.agmas.noellesroles.game.roles.innocence.penguin.PenguinRole;
 import io.wifi.starrailexpress.cca.SREArmorPlayerComponent;
 import io.wifi.starrailexpress.cca.SREGameWorldComponent;
 import io.wifi.starrailexpress.cca.SREPlayerMoodComponent;
@@ -32,6 +33,7 @@ import org.agmas.noellesroles.role_data.killer.MaChenXuRoleData;
 import org.agmas.noellesroles.game.roles.killer.ma_chen_xu.SackGhostRole;
 import org.agmas.noellesroles.Noellesroles;
 import org.agmas.noellesroles.game.roles.neutral.roulette_devil.RouletteDevilRole;
+import org.agmas.noellesroles.game.roles.neutral.chara.CharaRole;
 import org.agmas.noellesroles.component.FoodDrinkGlowComponent;
 import org.agmas.noellesroles.component.ModComponents;
 import org.agmas.noellesroles.game.roles.innocence.coward.CowardRoleData;
@@ -1126,6 +1128,9 @@ public class ModRoles {
             .setVigilanteTeam(true).setCanSeeCoin(true).setCanPickUpRevolver(false).setCanAutoAddMoney(true)
             .setSpecialVigilante(true).setDefaultMax(1).setDefaultEnableChance(7000)
             .setRefreshableSpecialVigilante(1000, true);
+    public static final SRERole STINKY_PENGUIN = TMMRoles.registerRole(new PenguinRole())
+            .setDefaultMax(1).setDefaultEnableChance(1000);
+
     public static final ResourceLocation GUARD_ID = Noellesroles.id("guard");
     public static SRERole GUARD = TMMRoles.registerRole(
             new NormalRole(GUARD_ID, new Color(170, 170, 170).getRGB(), true, false, SRERole.MoodType.REAL,
@@ -4974,6 +4979,10 @@ public class ModRoles {
                 || path.equals(LIQUIDATOR_LOOSE_END_ID.getPath());
     }
 
+    public static final SRERole CHARA = TMMRoles.registerRole(new CharaRole())
+            .setCanBeRandomedByOtherRoles(false)
+            .setDefaultEnableChance(100);
+
     public static final ResourceLocation ROULETTE_DEVIL_ID = Noellesroles.id("roulette_devil");
     public static final SRERole ROULETTE_DEVIL = TMMRoles.registerRole(new RouletteDevilRole(ROULETTE_DEVIL_ID))
             .setDefaultEnableChance(3000);
@@ -5046,6 +5055,7 @@ public class ModRoles {
         SREPlayerPoisonComponent.canSyncedRolePaths.add(WHITE_KNIGHT.identifier().getPath());
         BounsRoles.init();
         RouletteDevilRole.register();
+        CharaRole.register();
         SREPlayerPoisonComponent.canSyncedRolePaths.add(ModRoles.POISONER_ID.getPath());
         SREPlayerPoisonComponent.canSyncedRolePaths.add(ModRoles.BARTENDER_ID.getPath());
         SREArmorPlayerComponent.canSyncedRolePaths.add(ModRoles.BARTENDER_ID.getPath());

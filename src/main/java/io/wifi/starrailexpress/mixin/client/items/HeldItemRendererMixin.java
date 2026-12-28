@@ -114,6 +114,18 @@ public class HeldItemRendererMixin {
         boolean xueyu = !SRE.isLobby && hand == InteractionHand.MAIN_HAND
                 && player == this.minecraft.player
                 && io.wifi.starrailexpress.client.XueyujihaiGunManager.isXueyuGun(stack);
+        if (hand == InteractionHand.MAIN_HAND && player == this.minecraft.player
+                && stack.is(org.agmas.noellesroles.game.roles.neutral.chara.CharaItems.KNIFE)) {
+            poseStack.pushPose();
+            try {
+                org.agmas.noellesroles.game.roles.neutral.chara.client.CharaHud.guardPose(poseStack, partialTicks);
+                original.call(player, partialTicks, pitch, hand, swingProgress, stack, equippedProgress,
+                        poseStack, buffer, packedLight);
+            } finally {
+                poseStack.popPose();
+            }
+            return;
+        }
         if (!override && !clawFlip && !lizhuang && !xueyu) {
             original.call(player, partialTicks, pitch, hand, swingProgress, stack, equippedProgress,
                     poseStack, buffer, packedLight);

@@ -6,6 +6,7 @@
  */
 package io.wifi.starrailexpress.client.gui.screen;
 
+import org.agmas.noellesroles.game.roles.neutral.chara.client.CharaUiMeta;
 import io.wifi.starrailexpress.SREClientConfig;
 import io.wifi.starrailexpress.api.SRERole;
 import io.wifi.starrailexpress.cca.MapVotingComponent;
@@ -791,8 +792,10 @@ public class MapVoteScreen extends Screen {
 
         // 站名（清晰截断居中，绝不溢出）
         int nameY = (crestY + crestSize + 24 <= footY) ? (crestY + crestSize + 4) : (y + 24);
-        String name = MapUiGraphics.clip(font, card.name(), w - 12);
-        g.drawCenteredString(font, name, 0, nameY,
+        var stationName = CharaUiMeta.map(g, index, cards.size(), x, y, w, h);
+        boolean brokenHeart = stationName != null;
+        if (!brokenHeart) stationName = Component.literal(MapUiGraphics.clip(font, card.name(), w - 12));
+        g.drawCenteredString(font, stationName, 0, nameY,
                 SRETheme.withAlpha(voted ? SRETheme.GILT : (card.info.canSelect() ? SRETheme.IVORY : SRETheme.MUTED), alpha));
 
         // 容量与核心特征一行简标
@@ -818,9 +821,9 @@ public class MapVoteScreen extends Screen {
         }
 
         // 底部实感叠放黄铜筹码 + 抽签概率百分比
-        g.fill(x + 6, footY - 3, x + w - 6, footY - 2, SRETheme.withAlpha(SRETheme.BORDER, 0.65F * alpha));
+        g.fill(x + (brokenHeart ? 24 : 6), footY - 3, x + w - 6, footY - 2, SRETheme.withAlpha(SRETheme.BORDER, 0.65F * alpha));
 
-        int chips = Math.min(7, Math.max(0, votes));
+        int chips = brokenHeart ? 0 : Math.min(7, Math.max(0, votes));
         if (chips > 0) {
             var cb = CinemaUiBridge.quads(g, false);
             Matrix4f m = g.pose().last().pose();
@@ -838,7 +841,7 @@ public class MapVoteScreen extends Screen {
         g.drawString(font, pctStr, x + w - 8 - font.width(pctStr), footY + 4,
                 SRETheme.withAlpha(voted ? SRETheme.GILT : card.wedgeColor, alpha), false);
         String voteMini = votes + "票";
-        g.drawString(font, voteMini, x + (chips > 0 ? 28 : 8), footY + 4,
+        g.drawString(font, voteMini, x + (brokenHeart || chips > 0 ? 28 : 8), footY + 4,
                 SRETheme.withAlpha(SRETheme.BODY, alpha), false);
 
         // 本人已投：票面右下角压印 12 瓣绯红火漆印章！

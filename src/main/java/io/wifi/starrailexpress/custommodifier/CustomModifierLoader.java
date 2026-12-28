@@ -82,14 +82,10 @@ public final class CustomModifierLoader {
         }
     }
 
-    /** 客户端重载（从 config 目录读取同步副本）。同样整体持锁，理由见 {@link #reload(MinecraftServer)}。 */
-    public static void reloadClient() {
+    public static void reloadClient(CustomModifierConfig config) {
         synchronized (HMLModifiers.LOCK) {
             removeAll();
-            CustomModifierConfig config = CustomModifierConfig.loadFromDefaultPath();
             registerAll(config, null);
-            SRE.LOGGER.info("[CustomModifier-Client] Reloaded {} custom modifiers from local config",
-                    config.modifiers == null ? 0 : config.modifiers.size());
         }
     }
 
@@ -141,6 +137,7 @@ public final class CustomModifierLoader {
                     continue;
                 SREModifier modifier = createModifier(data);
                 if (modifier == null) {
+                    if (server == null) throw new IllegalArgumentException("Duplicate modifier " + data.englishId);
                     notifyDuplicated(server, data);
                     continue;
                 }
@@ -148,6 +145,7 @@ public final class CustomModifierLoader {
                 loadedModifiers.put(data.englishId, data);
                 pending.add(data);
             } catch (Exception e) {
+                if (server == null) throw new IllegalStateException("Failed to register modifier", e);
                 SRE.LOGGER.error("[CustomModifier] Failed to register modifier: {}",
                         data == null ? "null" : data.englishId, e);
             }
@@ -160,6 +158,7 @@ public final class CustomModifierLoader {
             try {
                 applyRelations(data, modifier);
             } catch (Exception e) {
+                if (server == null) throw new IllegalStateException("Failed to apply modifier relations", e);
                 SRE.LOGGER.error("[CustomModifier] Failed to apply relations: {}", data.englishId, e);
             }
         }

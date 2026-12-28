@@ -1,5 +1,7 @@
 package org.agmas.noellesroles.packet;
 
+import org.agmas.noellesroles.game.roles.neutral.chara.CharaMeta;
+
 import org.agmas.noellesroles.content.entity.SculptorStatueEntity;
 import org.agmas.noellesroles.content.entity.UndeadEntity;
 import io.wifi.starrailexpress.cca.SREGameWorldComponent;
@@ -50,6 +52,7 @@ public record BanditRevolverShootPayload(int target) implements CustomPacketPayl
         public void receive(@NotNull BanditRevolverShootPayload payload,
                 ServerPlayNetworking.@NotNull Context context) {
             final var player = context.player();
+            if (CharaMeta.fireBlocked(player)) return;
             if (!SackGhostActions.allowAttack(player)) return;
             extracted(player, player.serverLevel().getEntity(payload.target()));
         }
@@ -69,28 +72,30 @@ public record BanditRevolverShootPayload(int target) implements CustomPacketPayl
                     CuckooEggHandler.tryBreakEggByAttacker(var6, player);
                 }
 
-                if (var6 instanceof org.agmas.noellesroles.game.roles.neutral.cipher.CipherDroneEntity drone
-                        && drone.distanceTo(player) < 30.0F) {
+                if (var6 instanceof org.agmas.noellesroles.game.roles.neutral.chara.GunTarget gunTarget
+                        && gunTarget.distanceTo(player) < 30.0F) {
                     // 密客的无人机：匪徒左轮一击击落（后续枪声/冷却/枪口火焰走原有统一流程）
-                    drone.shotByGun(player);
+                    gunTarget.shotByGun(player);
                 }
 
                 SculptorStatueEntity.destroyByGun(var6, player, 30);
                 boolean killedUndead = UndeadEntity.destroyByGun(var6, player, 30);
 
                 if (var6 instanceof Player target && target.distanceTo(player) < 30.0F) {
-                    SREGameWorldComponent game = SREGameWorldComponent.KEY.get(player.level());
-                    if (!game.isRole(player, ModRoles.EXECUTIONER) && game.isInnocent(target)
-                            && !player.isCreative() && player.getRandom().nextFloat() <= 0.2F) {
-                        player.setItemInHand(InteractionHand.MAIN_HAND, ItemStack.EMPTY);
-                        ItemEntity item = player.drop(TMMItems.REVOLVER.getDefaultInstance(), false, false);
-                        if (item != null) {
-                            item.setPickUpDelay(10);
-                            item.setThrower(player);
+                    if (!org.agmas.noellesroles.game.roles.neutral.chara.CharaRole.parry(target, player)) {
+                        SREGameWorldComponent game = SREGameWorldComponent.KEY.get(player.level());
+                        if (!game.isRole(player, ModRoles.EXECUTIONER) && (game.isInnocent(target) || org.agmas.noellesroles.game.roles.neutral.chara.CharaRole.humanWillDieFromGun(target))
+                                && !player.isCreative() && player.getRandom().nextFloat() <= 0.2F) {
+                            player.setItemInHand(InteractionHand.MAIN_HAND, ItemStack.EMPTY);
+                            ItemEntity item = player.drop(TMMItems.REVOLVER.getDefaultInstance(), false, false);
+                            if (item != null) {
+                                item.setPickUpDelay(10);
+                                item.setThrower(player);
+                            }
+                            ServerPlayNetworking.send(player, new GunDropPayload());
                         }
-                        ServerPlayNetworking.send(player, new GunDropPayload());
+                        GameUtils.killPlayer(target, true, player, GameConstants.DeathReasons.REVOLVER);
                     }
-                    GameUtils.killPlayer(target, true, player, GameConstants.DeathReasons.REVOLVER);
                 }
 
                 player.level().playSound((Player) null, player.getX(), player.getEyeY(), player.getZ(),
@@ -102,9 +107,9 @@ public record BanditRevolverShootPayload(int target) implements CustomPacketPayl
 
                 if (!killedUndead && !player.isCreative()) {
                     if (ShootingFrenzyPlayerComponent.isInFrenzy(player)) {
-                        player.getCooldowns().addCooldown(ModItems.BANDIT_REVOLVER, 20 * 5);
+                        player.getCooldowns().addCooldown(ModItems.BANDIT_REVOLVER, CharaMeta.gunCooldown(player, 20 * 5));
                     }else{
-                        player.getCooldowns().addCooldown(ModItems.BANDIT_REVOLVER, GameConstants.getRevolverDefaultTicks());
+                        player.getCooldowns().addCooldown(ModItems.BANDIT_REVOLVER, CharaMeta.gunCooldown(player, GameConstants.getRevolverDefaultTicks()));
                     }
                 }
                 for (ServerPlayer tracking : PlayerLookup.tracking(player)) {

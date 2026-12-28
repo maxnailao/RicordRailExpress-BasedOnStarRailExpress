@@ -99,12 +99,9 @@ public class DefibrillatorComponent implements RoleComponent, ServerTickingCompo
         this.isDead = tag.getBoolean("isDead");
         this.resurrectionTime = tag.getLong("resurrectionTime");
         this.defibrillatorMark = tag.getBoolean("defibrillatorMark");
-        if (tag.hasUUID("corpseEntityId")) {
-            this.corpseEntityId = tag.getUUID("corpseEntityId");
-        }
-        if (tag.contains("deathX")) {
-            this.deathPos = new Vec3(tag.getDouble("deathX"), tag.getDouble("deathY"), tag.getDouble("deathZ"));
-        }
+        this.corpseEntityId = tag.hasUUID("corpseEntityId") ? tag.getUUID("corpseEntityId") : null;
+        this.deathPos = tag.contains("deathX") && tag.contains("deathY") && tag.contains("deathZ")
+                ? new Vec3(tag.getDouble("deathX"), tag.getDouble("deathY"), tag.getDouble("deathZ")) : null;
     }
 
     @Override

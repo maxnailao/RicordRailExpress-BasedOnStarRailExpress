@@ -1,5 +1,7 @@
 package io.wifi.starrailexpress.client.gui.settlement;
 
+import org.agmas.noellesroles.game.roles.neutral.chara.client.CharaIdentityClient;
+import org.agmas.noellesroles.game.roles.neutral.chara.client.CharaUiMeta;
 import io.wifi.starrailexpress.api.SRERole;
 import io.wifi.starrailexpress.api.TMMRoles;
 import io.wifi.starrailexpress.cca.SREGameRoundEndComponent;
@@ -27,6 +29,11 @@ import net.exmo.sre.loading.CinemaUiBridge.SpriteId;
 import net.fabricmc.api.EnvType;
 import net.fabricmc.api.Environment;
 import net.minecraft.client.Minecraft;
+import org.agmas.noellesroles.game.roles.neutral.chara.client.CharaClientConfig;
+import org.agmas.noellesroles.game.roles.neutral.chara.client.CharaClientArchive;
+import org.agmas.noellesroles.game.roles.neutral.chara.client.CharaEffects;
+import org.agmas.noellesroles.game.roles.neutral.chara.client.CharaFont;
+import org.agmas.noellesroles.game.roles.neutral.chara.client.CharaPeace;
 import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.client.resources.sounds.SimpleSoundInstance;
@@ -84,6 +91,13 @@ public final class RoundSettlementScreen extends Screen {
     }
 
     private RoundSettlementSnapshotPayload snapshot;
+    private final CharaPeace peace = CharaClientArchive.takeSoullessPeace() ? new CharaPeace() : null;
+    private float charaSlashTime;
+
+    private boolean erased() {
+        return winStatus == GameUtils.WinStatus.CUSTOM && "chara".equals(snapshot.customWinnerId());
+    }
+
     private final FrameClock clock = new FrameClock();
     private final Spring pennantDropSpring = new Spring(0.0F, 210.0F, 18.0F);
     private final Spring sealImpactSpring = new Spring(0.0F, 320.0F, 17.0F);
@@ -151,7 +165,7 @@ public final class RoundSettlementScreen extends Screen {
         super.init();
         spaceHeld = GLFW.glfwGetKey(minecraft.getWindow().getWindow(), GLFW.GLFW_KEY_SPACE) == GLFW.GLFW_PRESS;
         rebuildDerivedData();
-        if (!CinemaUiBridge.motionEnabled()) {
+        if (erased() || !CinemaUiBridge.motionEnabled()) {
             // 低动效直达案卷终态，同时保持 14 秒自动关闭倒计时正常运转
             timeline = deskEndTime();
             pennantDropSpring.snap(1.0F);
@@ -205,6 +219,8 @@ public final class RoundSettlementScreen extends Screen {
     public void render(GuiGraphics g, int mouseX, int mouseY, float partialTick) {
         float dt = clock.tick();
         ambientTime += dt;
+        if (erased()) charaSlashTime = CharaClientConfig.full() && CinemaUiBridge.motionEnabled()
+                ? Math.min(1.4F, charaSlashTime + dt) : 1.4F;
         if (closing) {
             closeElapsed += dt;
             if (!CinemaUiBridge.motionEnabled() || closeElapsed >= EXIT_DISSOLVE_SECONDS) {
@@ -229,7 +245,8 @@ public final class RoundSettlementScreen extends Screen {
         Layout L = computeLayout();
 
         // 1. 共享单星盘剧场底幕 + 阵营叙事粒子（退出期随 exitVis 丝滑消融透出 3D 大厅！）
-        renderTheaterBackdrop(g, headerT, deskT, exitVis);
+        if (!closing && erased() && charaSlashTime < 1.4F) g.fillGradient(0, 0, width, height, 0xFF050000, 0xFF480009);
+        else renderTheaterBackdrop(g, headerT, deskT, exitVis);
         super.render(g, mouseX, mouseY, partialTick);
 
         // 2. 顶部宽银幕天鹅绒暗边（随进入案卷桌温柔撤离）
@@ -263,6 +280,8 @@ public final class RoundSettlementScreen extends Screen {
                         width / 2, height - 16, SRETheme.withAlpha(SRETheme.MUTED, skipAlpha * 0.80F));
             }
         }
+        if (peace != null && deskT > .25F) peace.render(g, false);
+        if (erased() && charaSlashTime < .62F) CharaEffects.slash(g, charaSlashTime / .62F);
     }
 
     private void beginSmoothClose() {
@@ -588,7 +607,7 @@ public final class RoundSettlementScreen extends Screen {
             int avail = Math.max(40, iw - (tx - x) - 34);
             g.drawString(font, MapUiGraphics.clip(font, "ROUND MVP · " + mvpEntry.name(), avail),
                     tx, y + 9, SRETheme.withAlpha(SRETheme.GILT, mvpInT), false);
-            String sub = roleDisplayName(mvpEntry.roleId()) + " · " + buildPlayerMicroStats(mvpEntry);
+            String sub = displayRoleName(mvpEntry) + " · " + buildPlayerMicroStats(mvpEntry);
             g.drawString(font, MapUiGraphics.clip(font, sub, avail), tx, y + 23,
                     SRETheme.withAlpha(SRETheme.BODY, mvpInT), false);
             RoleFlagRenderer.drawMiniCrestFlag(g, RoleFlagRenderer.resolveRoleSpriteById(mvpEntry.roleId()),
@@ -641,10 +660,11 @@ public final class RoundSettlementScreen extends Screen {
         }
 
             int roleY = innerTop + Math.round(nameSize * 1.42F) + 8;
-            String roleLabel = roleDisplayName(mvpEntry.roleId());
+            String roleLabel = displayRoleName(mvpEntry);
+            int mvpRoleCol = isFriskEntry(mvpEntry) ? 0xFFFFDA69 : roleCol;
             if (roleY + 10 < y + ih - 6) {
                 g.drawString(font, MapUiGraphics.clip(font, roleLabel, infoW),
-                        infoX, roleY, SRETheme.withAlpha(roleCol, mvpInT), false);
+                        infoX, roleY, SRETheme.withAlpha(mvpRoleCol, mvpInT), false);
             }
 
             int statY = roleY + 13;
@@ -883,13 +903,31 @@ public final class RoundSettlementScreen extends Screen {
         String prefix = p.winner() ? "[胜] " : "";
         String nameLine = prefix + p.name() + (isSelf ? " [你]" : "");
         int nameCol = isSelf ? SRETheme.GILT : (p.dead() ? SRETheme.MUTED : SRETheme.IVORY);
-        g.drawString(font, MapUiGraphics.clip(font, nameLine, avail), tx, y + 7, SRETheme.withAlpha(nameCol, alpha), false);
+        boolean overwritten = erased() && !p.winner() && charaSlashTime >= .28F && charaSlashTime < 1.4F;
+        boolean chara = org.agmas.noellesroles.role.ModRoles.CHARA.identifier().toString().equals(p.roleId()) && !overwritten;
+        boolean frisk = chara && isFriskEntry(p);
+        var alias = chara ? CharaIdentityClient.settlementName(p.uuid(), p.name(), prefix, isSelf, erased() && p.winner()) : null;
+        if (alias != null) {
+            g.drawString(font, net.minecraft.locale.Language.getInstance().getVisualOrder(font.substrByWidth(alias, avail)),
+                    tx, y + 7, SRETheme.withAlpha(0xFFFF263E, alpha), false);
+        } else if (overwritten && (charaSlashTime > .7F || (int) (charaSlashTime * 25) % 2 == 0)) {
+            g.drawString(font, CharaFont.text("999999"), tx, y + 7, 0xFFFF0019, false);
+        } else {
+            g.drawString(font, MapUiGraphics.clip(font, nameLine, avail), tx, y + 7, SRETheme.withAlpha(nameCol, alpha), false);
+        }
 
-        g.drawString(font, MapUiGraphics.clip(font, roleDisplayName(p.roleId()), avail),
-                tx, y + 19, SRETheme.withAlpha(p.dead() ? SRETheme.blendColors(roleCol, 0xFF7D8594, 0.55F) : roleCol, alpha), false);
+        g.drawString(font, MapUiGraphics.clip(font, frisk ? "Frisk" : roleDisplayName(p.roleId()), avail),
+                tx, y + 19, SRETheme.withAlpha(frisk ? 0xFFFFDA69 : p.dead() ? SRETheme.blendColors(roleCol, 0xFF7D8594, 0.55F) : roleCol, alpha), false);
 
         g.drawString(font, MapUiGraphics.clip(font, buildPlayerMicroStats(p), avail),
                 tx, y + h - 13, SRETheme.withAlpha(p.dead() ? 0xFFA36A6E : SRETheme.GOLD_DIM, alpha), false);
+        CharaUiMeta.scar(g, avX, avY, avSize, isSelf, timeline >= deskEndTime() && peace == null);
+        if (overwritten && charaSlashTime > .65F) {
+            float cover = smoothRange(charaSlashTime, .65F, .95F) * (1.0F - smoothRange(charaSlashTime, 1.05F, 1.4F));
+            CharaPeace.cross(g, x + 4, y + 3, w - 8, h - 6);
+            if (cover > 0.01F) g.fill(x, y, x + w, y + h, SRETheme.withAlpha(0xFF090002, .85F * cover));
+        }
+        if (peace != null && peace.scarred()) CharaPeace.cross(g, x + 4, y + 3, w - 8, h - 6);
     }
 
     /** 页签 ②：凶案红线电报轴（双方 1× 旗帜动态红金连线对峙）+ 底部「本局局势心电折线图」！ */
@@ -1054,7 +1092,7 @@ public final class RoundSettlementScreen extends Screen {
 
         if (hoveredPlayer != null) {
             String inspect = "旅客检视: " + hoveredPlayer.name()
-                    + " - " + roleDisplayName(hoveredPlayer.roleId())
+                    + " - " + displayRoleName(hoveredPlayer)
                     + " - " + buildPlayerMicroStats(hoveredPlayer)
                     + (hoveredPlayer.winner() ? " [本局胜者]" : "");
             g.drawCenteredString(font, MapUiGraphics.clip(font, inspect, w - 16),
@@ -1321,7 +1359,8 @@ public final class RoundSettlementScreen extends Screen {
             buckets.put(b, new ArrayList<>());
         }
         for (PlayerEntry p : snapshot.players()) {
-            buckets.computeIfAbsent(p.teamBucket(), k -> new ArrayList<>()).add(p);
+            int bucket = isFriskEntry(p) ? RoundSettlementSnapshotPayload.TEAM_CIVILIAN : p.teamBucket();
+            buckets.computeIfAbsent(bucket, k -> new ArrayList<>()).add(p);
         }
 
         factionGroups.clear();
@@ -1448,6 +1487,21 @@ public final class RoundSettlementScreen extends Screen {
             }
         }
         return null;
+    }
+
+    private boolean isFriskEntry(@Nullable PlayerEntry p) {
+        if (p == null || !org.agmas.noellesroles.role.ModRoles.CHARA.identifier().toString().equals(p.roleId())) {
+            return false;
+        }
+        if (erased() && p.winner()) {
+            return false;
+        }
+        return p.teamBucket() == RoundSettlementSnapshotPayload.TEAM_CIVILIAN
+                || CharaIdentityClient.frisk(p.uuid());
+    }
+
+    private String displayRoleName(PlayerEntry p) {
+        return isFriskEntry(p) ? "Frisk" : roleDisplayName(p.roleId());
     }
 
     private static String roleDisplayName(@Nullable String roleId) {

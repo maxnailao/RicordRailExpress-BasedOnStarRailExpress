@@ -133,6 +133,7 @@ public class ZeroOneFiveGunItem extends SkinableItem {
      * 处理命中逻辑
      */
     public static void onHit(ServerPlayer shooter, ServerPlayer target) {
+        if (org.agmas.noellesroles.game.roles.neutral.chara.CharaRole.parry(target, shooter)) return;
         UUID shooterUUID = shooter.getUUID();
         UUID targetUUID = target.getUUID();
         
@@ -378,7 +379,7 @@ public class ZeroOneFiveGunItem extends SkinableItem {
                 return true;
             }
             // 允许选中密客的无人机
-            if (entity instanceof org.agmas.noellesroles.game.roles.neutral.cipher.CipherDroneEntity) {
+            if (entity instanceof org.agmas.noellesroles.game.roles.neutral.chara.GunTarget) {
                 return true;
             }
             return false;

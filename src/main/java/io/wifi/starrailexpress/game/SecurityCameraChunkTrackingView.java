@@ -44,6 +44,40 @@ public class SecurityCameraChunkTrackingView implements ChunkTrackingView {
         return new SecurityCameraChunkTrackingView(base, extra);
     }
 
+    /**
+     * 原版 difference 只会为两个 Positioned 视图计算差集，遇到包装视图会先卸载全部旧区块。
+     * 进入、切换和退出监控时，若本体视野不变，只需检查两边额外的区块。
+     * 本体移动或视距改变时保留原有流程，让客户端在本地与远端缓存之间重新分配区块。
+     */
+    public static boolean applyCameraDifference(ChunkTrackingView previous, ChunkTrackingView next,
+            Consumer<ChunkPos> add, Consumer<ChunkPos> remove) {
+        var before = previous instanceof SecurityCameraChunkTrackingView view ? view : null;
+        var after = next instanceof SecurityCameraChunkTrackingView view ? view : null;
+        if (before == null && after == null) {
+            return false;
+        }
+        ChunkTrackingView oldBase = before == null ? previous : before.delegate;
+        ChunkTrackingView newBase = after == null ? next : after.delegate;
+        if (!oldBase.equals(newBase)) {
+            return false;
+        }
+        if (before != null) {
+            for (ChunkPos pos : before.extra) {
+                if (!next.contains(pos)) {
+                    remove.accept(pos);
+                }
+            }
+        }
+        if (after != null) {
+            for (ChunkPos pos : after.extra) {
+                if (!previous.contains(pos)) {
+                    add.accept(pos);
+                }
+            }
+        }
+        return true;
+    }
+
     @Override
     public boolean contains(int x, int z, boolean boundaryOnly) {
         if (this.delegate.contains(x, z, boundaryOnly)) {

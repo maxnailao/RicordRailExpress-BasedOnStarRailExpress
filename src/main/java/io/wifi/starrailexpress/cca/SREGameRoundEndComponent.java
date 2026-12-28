@@ -1,5 +1,7 @@
 package io.wifi.starrailexpress.cca;
 
+import org.agmas.noellesroles.game.roles.neutral.chara.CharaMeta;
+
 import com.mojang.authlib.GameProfile;
 import io.wifi.starrailexpress.game.GameUtils;
 import io.wifi.starrailexpress.game.GameUtils.WinStatus;
@@ -53,6 +55,7 @@ public class SREGameRoundEndComponent implements AutoSyncedComponent {
     }
 
     public void setRoundEndData(@NotNull List<ServerPlayer> players, GameUtils.WinStatus winStatus) {
+        if (CharaMeta.locked(world)) return;
         this.players.clear();
         for (ServerPlayer player : players) {
             this.players.add(new RoundEndData(player.getGameProfile(),
@@ -93,6 +96,7 @@ public class SREGameRoundEndComponent implements AutoSyncedComponent {
     }
 
     public void setWinStatus(GameUtils.WinStatus winStatus) {
+        if (CharaMeta.locked(world)) return;
         this.winStatus = winStatus;
         this.sync();
     }

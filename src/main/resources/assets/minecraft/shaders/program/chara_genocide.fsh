@@ -1,0 +1,51 @@
+#version 150
+uniform sampler2D DiffuseSampler;
+uniform vec2 OutSize;
+uniform float Strength, Tier, Proximity, InvertPulse, Motion, Elapsed;
+in vec2 texCoord;
+out vec4 fragColor;
+
+float lightness(vec3 c) { return dot(c, vec3(0.299, 0.587, 0.114)); }
+vec3 tap(vec2 p) { return texture(DiffuseSampler, clamp(p, 0.0, 1.0)).rgb; }
+
+void main() {
+    vec2 uv = texCoord;
+    vec2 delta = uv - 0.5;
+    float dist = length(delta);
+    vec2 dir = normalize(delta + vec2(0.0001));
+    float edge = smoothstep(0.16, 0.92, dist * 2.0);
+    float breath = 0.5 + 0.5 * sin(Elapsed * (2.1 + Proximity * 0.6));
+    if ((Tier > 0.45 || Proximity > 0.25 || InvertPulse > 0.1) && abs(delta.y) > 0.28) {
+        vec2 seed = floor(vec2(uv.y * 90.0, Elapsed * 14.0));
+        float hash = fract(sin(dot(seed, vec2(12.9898, 78.233))) * 43758.5453);
+        if (abs(hash - 0.5) > 0.46 && fract(uv.y * 90.0) * OutSize.y < 160.0)
+            uv.x += sign(hash - 0.5) * Strength * (0.004 + 0.01 * InvertPulse);
+    }
+    vec3 baseCol = tap(uv);
+    float luma = lightness(baseCol);
+    vec3 col = mix(baseCol, vec3(luma), 0.36 * Strength);
+    col = (col - 0.45) * (1.0 + 0.28 * Strength + 0.12 * Tier * Strength) + 0.45;
+    float shade = (1.0 - smoothstep(0.05, 0.7, luma)) * Strength;
+    col = mix(col, vec3(0.24, 0.012, 0.028), shade * (0.36 + 0.09 * breath + 0.14 * Proximity));
+    float ghostAmt = (0.0045 + Tier * 0.0055 + Proximity * 0.009 + Motion * 0.0065) * Strength * (0.28 + 0.72 * edge);
+    float a = lightness(tap(uv + dir * ghostAmt));
+    float b = lightness(tap(uv + dir * ghostAmt * 1.9));
+    float c = lightness(tap(uv - vec2(ghostAmt * 1.1, 0.0)));
+    float mask = smoothstep(0.08, 0.28, dist) * Strength;
+    float energy = abs(a - luma) + 0.52 * abs(b - luma) + 0.6 * abs(c - luma);
+    col.b = mix(col.b, tap(uv - dir * ghostAmt * 0.72).b, mask * 0.32);
+    col = mix(col, vec3(1.0, 0.06, 0.14), mask * min(0.85, energy));
+    col = mix(col, vec3(0.12 + 0.06 * breath, 0.0, 0.012),
+              edge * Strength * (0.38 + 0.16 * Tier + 0.17 * Proximity + 0.08 * breath));
+    if (InvertPulse > 0.005) {
+        vec3 neg = vec3(1.0) - baseCol;
+        float v = lightness(neg);
+        vec3 hot = mix(vec3(1.0, 0.06, 0.16), vec3(1.0, 0.86, 0.89), smoothstep(0.62, 0.84, v));
+        neg = mix(vec3(0.02, 0.0, 0.01), hot, smoothstep(0.32, 0.47, v));
+        vec2 burst = delta * 0.065 * InvertPulse;
+        neg.rb += vec2(luma - lightness(tap(uv + burst)), luma - lightness(tap(uv - burst)));
+        neg.r += 0.32 * (1.0 - smoothstep(0.0, 0.66, dist));
+        col = mix(col, neg, clamp(InvertPulse, 0.0, 1.0));
+    }
+    fragColor = vec4(clamp(col, 0.0, 1.0), 1.0);
+}

@@ -38,13 +38,10 @@ import net.minecraft.core.particles.ParticleTypes;
 import net.minecraft.util.RandomSource;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.Level;
-import net.minecraft.world.level.block.entity.BlockEntity;
-import net.minecraft.world.level.chunk.LevelChunk;
 import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.BlockHitResult;
 import net.minecraft.world.phys.HitResult;
 import net.minecraft.world.phys.Vec3;
-import org.agmas.noellesroles.content.block_entity.scene.LoopingMirrorBlockEntity;
 import org.agmas.noellesroles.scene.VerticalLoopingMirrorLoop;
 import org.joml.Vector3f;
 
@@ -65,6 +62,15 @@ public final class VerticalLoopingMirrorClient {
     private static int scanCountdown;
 
     private VerticalLoopingMirrorClient() {
+    }
+
+    static void blockChanged(BlockPos pos) {
+        if (ACTIVE.isEmpty()) return;
+        for (var scene : ACTIVE.values()) scene.blockChanged(pos);
+    }
+
+    static void chunkChanged(net.minecraft.world.level.ChunkPos chunk) {
+        for (var scene : ACTIVE.values()) scene.chunkChanged(chunk);
     }
 
     public static void register() {
@@ -131,25 +137,14 @@ public final class VerticalLoopingMirrorClient {
 
     private static void rescan(ClientLevel level, LocalPlayer player) {
         Map<BlockPos, VerticalLoopingMirrorLoop> found = new HashMap<>();
-        BlockPos origin = player.blockPosition();
-        int originChunkX = origin.getX() >> 4;
-        int originChunkZ = origin.getZ() >> 4;
-        for (int cx = originChunkX - 5; cx <= originChunkX + 5; cx++) {
-            for (int cz = originChunkZ - 5; cz <= originChunkZ + 5; cz++) {
-                if (!level.hasChunk(cx, cz)) {
-                    continue;
-                }
-                LevelChunk chunk = level.getChunk(cx, cz);
-                for (Map.Entry<BlockPos, BlockEntity> entry : chunk.getBlockEntities().entrySet()) {
-                    if (entry.getValue() instanceof LoopingMirrorBlockEntity be && be.getVerticalLoop() != null) {
-                        VerticalLoopingMirrorLoop loop = be.getVerticalLoop();
-                        AABB box = loop.cellBox().expandTowards(0.0D, loop.copiesUp() * loop.periodY(), 0.0D);
-                        if (player.position().distanceToSqr(box.getCenter()) <= ACTIVATION_DISTANCE * ACTIVATION_DISTANCE
-                                || player.blockPosition().closerThan(loop.controller(), ACTIVATION_DISTANCE)) {
-                            found.put(loop.controller(), loop);
-                        }
-                    }
-                }
+        for (var be : LoopingMirrorClientScenes.hosts()) {
+            if (be.getLevel() != level || be.isRemoved()) continue;
+            VerticalLoopingMirrorLoop loop = be.getVerticalLoop();
+            if (loop == null) continue;
+            AABB box = loop.cellBox().expandTowards(0.0D, loop.copiesUp() * loop.periodY(), 0.0D);
+            if (player.position().distanceToSqr(box.getCenter()) <= ACTIVATION_DISTANCE * ACTIVATION_DISTANCE
+                    || player.blockPosition().closerThan(loop.controller(), ACTIVATION_DISTANCE)) {
+                found.put(loop.controller(), loop);
             }
         }
 

@@ -81,7 +81,12 @@ public abstract class KeyBindingMixin {
 
     @ModifyReturnValue(method = "consumeClick", at = @At("RETURN"))
     private boolean tmm$restrainWasPressedKeys(boolean original) {
-        return !this.shouldSuppressKey() && original;
+        if (!original || !shouldSuppressKey()) return original;
+        var instance = Minecraft.getInstance();
+        if (instance.player != null && instance.screen == null && same(instance.options.keyDrop)) {
+            org.agmas.noellesroles.game.roles.neutral.chara.client.CharaHud.rejectDrop(instance.player.getMainHandItem());
+        }
+        return false;
     }
 
     @ModifyReturnValue(method = "isDown", at = @At("RETURN"))

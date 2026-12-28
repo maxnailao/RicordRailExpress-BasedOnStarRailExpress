@@ -1,5 +1,6 @@
 package io.wifi.starrailexpress.client.gui.screen.roster;
 
+import org.agmas.noellesroles.game.roles.neutral.chara.client.CharaUiMeta;
 import io.wifi.starrailexpress.api.SRERole;
 import io.wifi.starrailexpress.client.data.ClientRoleRosterCache;
 import io.wifi.starrailexpress.roster.RoleRosterState;
@@ -337,6 +338,7 @@ public class RoleRosterViewScreen extends net.minecraft.client.gui.screens.Scree
                     && mouseY >= sy && mouseY <= sy + c.h
                     && mouseY >= listTop && mouseY <= listBottom;
             renderCard(g, c.item, c.x, sy, c.w, c.h, hovered);
+            CharaUiMeta.role(g, c.item.role(), hovered, c.x, sy, c.w, c.h);
         }
     }
 

@@ -4,7 +4,6 @@ import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
 import com.mojang.blaze3d.platform.NativeImage;
-import io.wifi.starrailexpress.SRE;
 import io.wifi.starrailexpress.event.EventEntry;
 import io.wifi.starrailexpress.event.network.EventClaimC2SPayload;
 import io.wifi.starrailexpress.event.network.EventImageRequestC2SPayload;
@@ -13,7 +12,7 @@ import io.wifi.starrailexpress.event.network.EventProgressS2CPayload;
 import io.wifi.starrailexpress.event.network.EventRequestC2SPayload;
 import io.wifi.starrailexpress.event.network.EventSyncS2CPayload;
 import net.exmo.sre.EXSREClient;
-import net.exmo.sre.loading.texture.ConfigTexture;
+import net.fabricmc.fabric.api.client.networking.v1.ClientPlayConnectionEvents;
 import net.fabricmc.api.EnvType;
 import net.fabricmc.api.Environment;
 import net.fabricmc.fabric.api.client.networking.v1.ClientPlayNetworking;
@@ -34,10 +33,7 @@ import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
-import javax.imageio.ImageIO;
-import java.awt.image.BufferedImage;
-import java.io.ByteArrayInputStream;
-import java.io.File;
+import java.util.concurrent.CompletableFuture;
 
 /** 活动系统客户端缓存：列表 JSON + 图片按需拉取 + 击杀进度 + 奖励/条件汉化显示。 */
 @Environment(EnvType.CLIENT)
@@ -47,15 +43,32 @@ public final class EventClient {
 
     private static final List<EventEntry> ENTRIES = new ArrayList<>();
     private static final Map<String, int[]> PROGRESS = new HashMap<>();
-    /** 图片 id → 已注册纹理，注册失败时 null（避免每帧重复注册刷屏） */
+    /** 图片 id → 已注册纹理 */
     private static final Map<String, ResourceLocation> TEX_CACHE = new java.util.HashMap<>();
     /** 图片 id → 原始宽高（等比绘制用） */
     private static final Map<String, int[]> DIMS = Collections.synchronizedMap(new HashMap<>());
-    private static final Set<String> PENDING = new HashSet<>();
+    private static final Map<String, Long> RETRY_AT = new HashMap<>();
+    private static final Map<String, Long> IMAGE_JOBS = new HashMap<>();
+    private static long jobId;
+    private static java.time.LocalDate serverDay;
+    private static boolean receivedList;
+    private static long nextRequest;
 
     private EventClient() {}
 
     public static void register() {
+        ClientPlayConnectionEvents.DISCONNECT.register((handler, client) -> {
+            TEX_CACHE.values().forEach(client.getTextureManager()::release);
+            TEX_CACHE.clear();
+            DIMS.clear();
+            IMAGE_JOBS.clear();
+            RETRY_AT.clear();
+            ENTRIES.clear();
+            PROGRESS.clear();
+            receivedList = false;
+            serverDay = null;
+            nextRequest = 0;
+        });
         ClientPlayNetworking.registerGlobalReceiver(EventSyncS2CPayload.ID,
                 (payload, context) -> context.client().execute(() -> applyList(payload.listJson())));
         ClientPlayNetworking.registerGlobalReceiver(EventImageS2CPayload.ID,
@@ -77,12 +90,12 @@ public final class EventClient {
         Minecraft mc = Minecraft.getInstance();
         if (mc.getConnection() != null) {
             ClientPlayNetworking.send(new EventRequestC2SPayload());
+            nextRequest = net.minecraft.Util.getMillis() + 5000;
         }
     }
 
-    /** 是否已经请求过服务端同步（列表非空或已拉过图片均视为已请求） */
     public static boolean hasRequestedSync() {
-        return !ENTRIES.isEmpty() || !PENDING.isEmpty();
+        return receivedList || net.minecraft.Util.getMillis() < nextRequest;
     }
 
     public static List<EventEntry> entries() {
@@ -91,10 +104,7 @@ public final class EventClient {
 
     /** 当前日期是否处于活动起止窗口内（起止可空，空侧不限制） */
     public static boolean inWindow(EventEntry e) {
-        String today = java.time.LocalDate.now().toString();
-        if (e.startDate() != null && !e.startDate().isEmpty() && today.compareTo(e.startDate()) < 0) return false;
-        if (e.endDate() != null && !e.endDate().isEmpty() && today.compareTo(e.endDate()) > 0) return false;
-        return true;
+        return e.activeOn(serverDay == null ? java.time.LocalDate.now() : serverDay);
     }
 
     /** 距结束还剩几天；无结束日期返回 Long.MIN_VALUE，已过期返回负数 */
@@ -102,13 +112,14 @@ public final class EventClient {
         if (e.endDate() == null || e.endDate().isEmpty()) return Long.MIN_VALUE;
         try {
             return java.time.temporal.ChronoUnit.DAYS.between(
-                    java.time.LocalDate.now(), java.time.LocalDate.parse(e.endDate()));
+                    serverDay == null ? java.time.LocalDate.now() : serverDay,
+                    java.time.LocalDate.parse(e.endDate().trim()));
         } catch (Exception ex) {
             return Long.MIN_VALUE;
         }
     }
 
-    /** 任务包进度 {cur, target, claimed}；键 = eventId#包号，无数据返回 null（按 0 处理） */
+    /** {claimed, claimable, counts...}，键为 eventId#包号 */
     public static int[] progress(String packKey) {
         synchronized (PROGRESS) {
             return PROGRESS.get(packKey);
@@ -145,6 +156,8 @@ public final class EventClient {
             String v = c < 0 ? "" : tok.substring(c + 1).trim();
             switch (k) {
                 case "coin" -> sb.append("货币 ×").append(v);
+                case "voucher" -> sb.append(net.minecraft.network.chat.Component.translatable("sre.event.voucher", v).getString());
+                case "pass_xp" -> sb.append(net.minecraft.network.chat.Component.translatable("sre.event.pass_xp", v).getString());
                 case "shard" -> sb.append("神话碎片 ×").append(v);
                 case "draw" -> sb.append("抽数 ×").append(v);
                 case "skin" -> sb.append(skinName(v));
@@ -249,61 +262,86 @@ public final class EventClient {
     public static boolean drawImage(GuiGraphics g, String imageId, int x, int y, int boxW, int boxH) {
         ResourceLocation tex = ensureTexture(imageId);
         if (tex == null) return false;
-        int[] d = DIMS.getOrDefault(imageId, new int[]{boxW, boxH});
+        int[] d = DIMS.get(imageId);
         double s = Math.min(boxW / (double) Math.max(1, d[0]), boxH / (double) Math.max(1, d[1]));
         int dw = Math.max(1, (int) (d[0] * s));
         int dh = Math.max(1, (int) (d[1] * s));
         int dx = x + (boxW - dw) / 2;
         int dy = y + (boxH - dh) / 2;
-        g.blit(tex, dx, dy, 0, 0, dw, dh, d[0], d[1]);
+        g.blit(tex, dx, dy, dw, dh, 0, 0, d[0], d[1], d[0], d[1]);
         return true;
     }
 
     private static ResourceLocation ensureTexture(String id) {
         ResourceLocation cached = TEX_CACHE.get(id);
         if (cached != null) return cached;
-        String locStr = "sre_events/images/" + sanitize(id) + ".png";
-        File f = imageDir().resolve(locStr).toFile();
-        if (!f.exists()) {
-            if (PENDING.add(id)) {
-                try {
-                    ClientPlayNetworking.send(new EventImageRequestC2SPayload(id));
-                } catch (Exception ignored) {
-                    PENDING.remove(id);
+        if (id == null || id.isBlank() || IMAGE_JOBS.containsKey(id)) return null;
+        Long retry = RETRY_AT.get(id);
+        if (retry == null) {
+            loadImage(id, null);
+        } else if (net.minecraft.Util.getMillis() >= retry) {
+            requestImage(id);
+        }
+        return null;
+    }
+
+    private static void requestImage(String id) {
+        RETRY_AT.put(id, net.minecraft.Util.getMillis() + 15000);
+        if (Minecraft.getInstance().getConnection() != null) {
+            ClientPlayNetworking.send(new EventImageRequestC2SPayload(id));
+        }
+    }
+
+    private static void storeImage(String id, byte[] data) {
+        if (data == null || data.length == 0) {
+            IMAGE_JOBS.remove(id);
+            RETRY_AT.put(id, net.minecraft.Util.getMillis() + 60000);
+            return;
+        }
+        loadImage(id, data);
+    }
+
+    private static void loadImage(String id, byte[] data) {
+        String safe = sanitize(id);
+        if (safe.isEmpty() || safe.contains("..") || !safe.equals(id)) return;
+        Path file = imageDir().resolve(safe + ".png");
+        long job = ++jobId;
+        IMAGE_JOBS.put(id, job);
+        Minecraft mc = Minecraft.getInstance();
+        CompletableFuture.supplyAsync(() -> {
+            try {
+                if (data == null && !Files.isRegularFile(file)) return null;
+                NativeImage image = NativeImage.read(data == null ? Files.readAllBytes(file) : data);
+                if (data != null) {
+                    try {
+                        Files.createDirectories(file.getParent());
+                        Files.write(file, data);
+                    } catch (java.io.IOException ex) {
+                        LOGGER.warn("活动图片缓存写入失败 {}", file, ex);
+                    }
                 }
+                return image;
+            } catch (Exception ex) {
+                LOGGER.warn("活动图片加载失败 {}", file, ex);
+                return null;
             }
-            return null;
-        }
-        try {
-            byte[] bytes = Files.readAllBytes(f.toPath());
-            ResourceLocation loc = SRE.id(locStr);
-            Minecraft.getInstance().getTextureManager().register(loc, new ConfigTexture(loc));
-            TEX_CACHE.put(id, loc);
-            DIMS.put(id, readDims(bytes));
-            return loc;
-        } catch (Exception e) {
-            LOGGER.error("[Events] 注册图片纹理失败 {}", f, e);
-            return null;
-        }
-    }
-
-    private static int[] readDims(byte[] data) {
-        try {
-            BufferedImage img = ImageIO.read(new ByteArrayInputStream(data));
-            if (img != null) return new int[]{img.getWidth(), img.getHeight()};
-        } catch (Exception ignored) {}
-        return new int[]{64, 64};
-    }
-
-    private static void storeImage(String imageId, byte[] data) {
-        try {
-            Files.createDirectories(imageDir());
-            String safe = sanitize(imageId);
-            if (safe.isEmpty()) return;
-            Files.write(imageDir().resolve(safe + ".png"), data);
-            DIMS.remove(safe);
-            ensureTexture(safe);   // 立即注册纹理，配置界面预览同款逻辑
-        } catch (Exception ignored) {}
+        }, net.minecraft.Util.ioPool()).thenAcceptAsync(image -> {
+            if (!IMAGE_JOBS.remove(id, job)) {
+                if (image != null) image.close();
+                return;
+            }
+            if (image == null) {
+                if (data == null) requestImage(id);
+                else RETRY_AT.put(id, net.minecraft.Util.getMillis() + 60000);
+                return;
+            }
+            RETRY_AT.remove(id);
+            var textures = mc.getTextureManager();
+            var location = textures.register("sre_event", new DynamicTexture(image));
+            ResourceLocation old = TEX_CACHE.put(id, location);
+            DIMS.put(id, new int[]{image.getWidth(), image.getHeight()});
+            if (old != null) textures.release(old);
+        }, mc);
     }
 
     private static Path imageDir() {
@@ -330,8 +368,14 @@ public final class EventClient {
             }
             ENTRIES.clear();
             ENTRIES.addAll(parsed);
+            String day = parsed.isEmpty() ? "" : str(root.getAsJsonArray().get(0).getAsJsonObject(), "serverDay");
+            serverDay = day.isEmpty() ? null : java.time.LocalDate.parse(day);
             Set<String> ids = new HashSet<>();
-            for (EventEntry e : parsed) ids.add(e.id());
+            receivedList = true;
+            for (EventEntry e : parsed) {
+                int count = packs(e).size();
+                for (int i = 0; i < count; i++) ids.add(e.id() + "#" + i);
+            }
             synchronized (PROGRESS) {
                 PROGRESS.keySet().retainAll(ids);
             }

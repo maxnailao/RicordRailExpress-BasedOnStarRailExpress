@@ -1,5 +1,6 @@
 package io.wifi.starrailexpress.game.modes;
 
+import org.agmas.noellesroles.game.roles.neutral.chara.CharaMeta;
 import io.wifi.starrailexpress.rateup.RoundRateUpPlan;
 import io.wifi.starrailexpress.SREConfig;
 import io.wifi.starrailexpress.api.GameMode;
@@ -971,20 +972,19 @@ public class SREMurderGameMode extends GameMode {
             return;
         }
 
-        // check killer win condition (killed all civilians)
-        if (!civilianAlive) {
-            winStatus = GameUtils.WinStatus.KILLERS;
-        }
-
-        // check passenger win condition (all killers are dead)
-        if (winStatus == GameUtils.WinStatus.NONE) {
-            winStatus = GameUtils.WinStatus.PASSENGERS;
-            for (UUID player : gameWorldComponent.getAllKillerPlayers()) {
-                if (!GameUtils.isPlayerEliminated(serverWorld.getPlayerByUUID(player))) {
-                    winStatus = GameUtils.WinStatus.NONE;
+        if (!civilianAlive) winStatus = GameUtils.WinStatus.KILLERS;
+        if (civilianAlive || CharaMeta.hasPacified(serverWorld)) {
+            boolean threat = false;
+            for (UUID id : gameWorldComponent.getAllKillerPlayers()) {
+                var killer = serverWorld.getPlayerByUUID(id);
+                if (!GameUtils.isPlayerEliminated(killer) && !CharaMeta.isPacified(serverWorld, killer)) {
+                    threat = true;
+                    break;
                 }
             }
+            if (!threat) winStatus = GameUtils.WinStatus.PASSENGERS;
         }
+        if (CharaMeta.locked(serverWorld)) return;
 
         // check if out of time
         // 注意：亡命徒（含变体）在场时会把 winStatus 重置为 NONE 让游戏继续，
@@ -1034,6 +1034,8 @@ public class SREMurderGameMode extends GameMode {
                 }
             }
         }
+        if (winStatus != GameUtils.WinStatus.NONE && winStatus != GameUtils.WinStatus.TIME
+                && CharaMeta.checkBeforeSettlement(serverWorld)) return;
 
         // game end on win and display
         GameUtils.WinStatus modifiedWinStatus = allowGameEnd(serverWorld, winStatus, false, gameWorldComponent);

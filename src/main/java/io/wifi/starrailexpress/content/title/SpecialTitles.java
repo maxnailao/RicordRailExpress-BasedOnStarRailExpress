@@ -66,12 +66,18 @@ public final class SpecialTitles {
             "fulawa", "芙拉瓦", "FFB7E2", false,
             SRE.id("textures/title/fulawa.png"), '\uE794');
 
+    /** JiaLe：金色切角边框与手写签名。 */
+    public static final SpecialTitle JIALE = new SpecialTitle(
+            "jiale", "JiaLe", "D4AF37", false,
+            SRE.id("textures/title/jiale.png"), '\uE795');
+
     static {
         register(QI_ZUI);
         register(CHEESE);
         register(HUAJIYA);
         register(DANHUANGPAI);
         register(FULAWA);
+        register(JIALE);
     }
 
     private SpecialTitles() {

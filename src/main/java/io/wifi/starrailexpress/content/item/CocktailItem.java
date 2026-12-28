@@ -24,6 +24,7 @@ public class CocktailItem extends Item {
 
     @Override
     public ItemStack finishUsingItem(ItemStack stack, Level world, LivingEntity user) {
+        if (user instanceof ServerPlayer player) org.agmas.noellesroles.game.roles.neutral.chara.CharaRole.onConsumeFood(player, stack, true);
         super.finishUsingItem(stack, world, user);
         if (user instanceof ServerPlayer serverPlayerEntity) {
             FoodDrinkGlowComponent.playerDrink(serverPlayerEntity);

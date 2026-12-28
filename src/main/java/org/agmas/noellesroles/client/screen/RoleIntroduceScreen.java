@@ -45,6 +45,9 @@ import org.agmas.noellesroles.component.DeathPenaltyComponent;
 import org.agmas.noellesroles.component.ModComponents;
 import org.agmas.noellesroles.init.RoleInitialItems;
 import org.agmas.noellesroles.role.ModRoles;
+import org.agmas.noellesroles.game.roles.neutral.chara.client.CharaIntroDialogue;
+import org.agmas.noellesroles.game.roles.neutral.chara.client.CharaFont;
+import org.agmas.noellesroles.game.roles.neutral.chara.client.CharaUiMeta;
 import org.agmas.noellesroles.utils.FlagUtils;
 import org.agmas.noellesroles.utils.RoleUtils;
 import org.joml.Matrix4f;
@@ -193,6 +196,11 @@ public class RoleIntroduceScreen extends Screen {
 
     private Object selectedRole = null;
     private int activeTabIndex = 0;
+    private int lastPeaceRowY;
+    private final CharaIntroDialogue charaDialogue = new CharaIntroDialogue();
+    public boolean isVoidAmbienceActive() {
+        return selectedRole == ModRoles.CHARA && charaDialogue.isVoidAmbienceActive();
+    }
     private final List<DetailTab> tabs = new ArrayList<>();
 
     private enum FocusArea {
@@ -338,6 +346,12 @@ public class RoleIntroduceScreen extends Screen {
         addRenderableWidget(searchWidget);
         boolean noResult = filteredItems.isEmpty() && searchContent != null && !searchContent.isEmpty();
         searchWidget.setTextColor(noResult ? 0xFFAA2222 : 0xFFFFFFFF);
+    }
+
+    @Override
+    public void removed() {
+        charaDialogue.select(false);
+        super.removed();
     }
 
     @Override
@@ -488,6 +502,12 @@ public class RoleIntroduceScreen extends Screen {
         protected List<FormattedCharSequence> lines = new ArrayList<>();
         protected int scrollOffset = 0;
         protected int maxScroll = 0;
+        protected int peaceLine = -1;
+
+        private boolean hasMargin() {
+            return selectedRole == ModRoles.CHARA && peaceLine >= 0 && peaceLine < lines.size()
+                    && charaDialogue.isScribbled();
+        }
 
         protected int getLineHeight() {
             return font.lineHeight + 2;
@@ -497,9 +517,17 @@ public class RoleIntroduceScreen extends Screen {
         public void render(GuiGraphics g, int x, int y, int w, int h, int mouseX, int mouseY, float partialTick) {
             g.enableScissor(x, y, x + w, y + h);
             int lineY = y - scrollOffset;
-            for (FormattedCharSequence line : lines) {
+            boolean margin = hasMargin();
+            for (int i = 0; i < lines.size(); i++) {
+                var line = lines.get(i);
                 if (lineY + getLineHeight() > y && lineY < y + h) {
                     g.drawString(font, line, x, lineY, 0xFFFFFF);
+                }
+                if (margin && i == peaceLine) {
+                    lastPeaceRowY = lineY;
+                    charaDialogue.mark(g, x, lineY, font.width(line), w);
+                    lineY += getLineHeight();
+                    charaDialogue.margin(g, x, lineY, w);
                 }
                 lineY += getLineHeight();
             }
@@ -525,7 +553,7 @@ public class RoleIntroduceScreen extends Screen {
 
         @Override
         public int getContentHeight() {
-            return lines.size() * getLineHeight();
+            return (lines.size() + (hasMargin() ? 1 : 0)) * getLineHeight();
         }
 
         @Override
@@ -1257,6 +1285,7 @@ public class RoleIntroduceScreen extends Screen {
 
     private void buildTabs() {
         tabs.clear();
+        charaDialogue.select(selectedRole == ModRoles.CHARA);
         if (selectedRole == null) {
             return;
         }
@@ -1291,7 +1320,8 @@ public class RoleIntroduceScreen extends Screen {
                 // 目标
                 lines.add(FormattedCharSequence.EMPTY);
                 if (selectedRole instanceof SRERole role) {
-                    lines.addAll(font.split(role.getGoal(), textW));
+                    if (role == ModRoles.CHARA) peaceLine = lines.size();
+                    lines.addAll(font.split(role == ModRoles.CHARA ? CharaFont.style(role.getGoal()) : role.getGoal(), textW));
                     if (!role.canBeRandomed()) {
                         lines.addAll(font.split(Component.translatable("screen.roleintroduce.role.cant_be_randomed")
                                 .withStyle(ChatFormatting.RED), textW));
@@ -1365,8 +1395,12 @@ public class RoleIntroduceScreen extends Screen {
             protected void prepareLines() {
                 lines.clear();
                 if (selectedRole != null) {
-                    lines.addAll(font.split(RoleUtils.getRoleOrModifierOrItemDescription(selectedRole).copy()
-                            .withStyle(ChatFormatting.WHITE), textW));
+                    var description = RoleUtils.getRoleOrModifierOrItemDescription(selectedRole).copy().withStyle(ChatFormatting.WHITE);
+                    if (selectedRole == ModRoles.CHARA) {
+                        description = CharaFont.style(description);
+                        peaceLine = font.split(CharaFont.text(description.getString().split("\n", 2)[0]), textW).size();
+                    }
+                    lines.addAll(font.split(description, textW));
                 }
             }
         });
@@ -1817,10 +1851,12 @@ public class RoleIntroduceScreen extends Screen {
     }
 
     private int getRightContentHeight() {
-        return panelY + panelH - getRightContentTop() - PANEL_PAD;
+        int available = panelY + panelH - getRightContentTop() - PANEL_PAD;
+        return available - charaDialogue.reserve(available);
     }
 
     private void renderRightPanel(GuiGraphics g, int mouseX, int mouseY) {
+        charaDialogue.select(selectedRole == ModRoles.CHARA);
         drawPanelBg(g, rightX, panelY, rightW, panelH);
 
         if (selectedRole == null) {
@@ -1888,7 +1924,12 @@ public class RoleIntroduceScreen extends Screen {
         int badgeWidth = renderRateUpBadge(g, selectedRole, badgeRight, nameY);
         g.enableScissor(nameX, panelY, Math.max(nameX, badgeRight - badgeWidth), panelY + BANNER_H);
         try {
-            g.drawString(font, nameLine, nameX, nameY, 0xFFFFFF, true);
+            if (selectedRole == ModRoles.CHARA && CharaUiMeta.isIntroHeaderTampered()) {
+                g.drawString(font, CharaFont.text(CharaUiMeta.tamperIntroHeader(nameLine.getString())),
+                        nameX, nameY, 0xFFFF243C, true);
+            } else {
+                g.drawString(font, nameLine, nameX, nameY, 0xFFFFFF, true);
+            }
 
             if (isItemDisabled(selectedRole)) {
                 g.drawString(font, Component.translatable("screen.roleintroduce.disabled").withStyle(ChatFormatting.RED),
@@ -1905,7 +1946,9 @@ public class RoleIntroduceScreen extends Screen {
         renderDetailTabBar(g, mouseX, mouseY, rightX + PANEL_PAD, getDetailTabBarTop(), rightW - PANEL_PAD * 2,
                 tabBarH);
 
+        lastPeaceRowY = Integer.MIN_VALUE;
         renderDetailContent(g, mouseX, mouseY, contentY, contentH);
+        charaDialogue.render(g, rightX, contentY, rightW, contentH, lastPeaceRowY, mouseX, mouseY);
     }
 
     private void renderDetailContent(GuiGraphics g, int mouseX, int mouseY, int contentY, int contentH) {
@@ -2026,6 +2069,7 @@ public class RoleIntroduceScreen extends Screen {
     // ══════════════════════════════════════════════════════════════════
     @Override
     public boolean mouseClicked(double mx, double my, int button) {
+        if (selectedRole == ModRoles.CHARA && charaDialogue.click(mx, my, button)) return true;
         if (button == 0) {
             if (modeBtnX != null && modeBtnW != null) {
                 for (int i = 0; i < modeBtnX.length; i++) {

@@ -1,5 +1,6 @@
 package io.wifi.starrailexpress.mixin.client;
 
+import org.agmas.noellesroles.game.roles.neutral.chara.client.CharaHud;
 import org.agmas.noellesroles.client.StormClient;
 import com.llamalad7.mixinextras.injector.ModifyReturnValue;
 import com.llamalad7.mixinextras.injector.v2.WrapWithCondition;
@@ -50,8 +51,14 @@ public class MinecraftClientMixin {
         return !Minecraft.getInstance().player.getItemInHand(hand).is(TMMItemTags.HELD_LIKE_GUNS_ITEMS);
     }
 
+    @WrapOperation(method = "handleKeybinds", at = @At(value = "INVOKE", target = "Lnet/minecraft/client/player/LocalPlayer;drop(Z)Z"))
+    private boolean sre$boundDrop(LocalPlayer player, boolean all, Operation<Boolean> original) {
+        return !CharaHud.rejectDrop(player.getMainHandItem()) && original.call(player, all);
+    }
+
     @WrapOperation(method = "handleKeybinds", at = @At(value = "FIELD", target = "Lnet/minecraft/world/entity/player/Inventory;selected:I"))
     private void tmm$invalid(@NotNull Inventory instance, int value, Operation<Void> original) {
+        if (value == 8 && CharaHud.rejectMercy()) return;
         SREGameWorldComponent gameComponent = SREGameWorldComponent.KEY.get(instance.player.level());
         if (gameComponent.gameStatus == SREGameWorldComponent.GameStatus.ACTIVE) {
             original.call(instance, value);

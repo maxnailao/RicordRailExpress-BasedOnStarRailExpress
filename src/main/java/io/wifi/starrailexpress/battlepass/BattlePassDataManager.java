@@ -1075,6 +1075,18 @@ public final class BattlePassDataManager {
                                 entry.state = fromJson(record.payload());
                                 entry.updatedAt = Math.max(entry.updatedAt, record.updatedAt());
                                 entry.dirty = false;
+                            } else {
+                                // 首次启用 MySQL 时自动从本地 JSON 迁移，避免新空库掩盖旧进度
+                                BattlePassPlayerState local = loadLocalFile(player.getUUID());
+                                if (local != null) {
+                                    entry.state = local;
+                                    entry.updatedAt = Math.max(System.currentTimeMillis(),
+                                            Math.max(entry.updatedAt, local.version));
+                                    entry.state.version = entry.updatedAt;
+                                    entry.dirty = true;
+                                    SRE.LOGGER.info("[BattlePass] 玩家 {} 在 MySQL 尚无记录，已自动从本地文件迁移通行证进度",
+                                            player.getGameProfile().getName());
+                                }
                             }
                         }
                         entry.loaded = true;

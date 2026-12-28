@@ -147,16 +147,38 @@ public class RhythmGameScreen extends Screen implements InvNoMoveScreen {
     }
 
     private void startGame() {
+        if (musicPlayer != null || gameState != GameState.WAITING) return;
+        ResourceLocation source = ResourceLocation.tryParse(currentMap.Src);
+        if (source == null) return;
+        var player = new OggPlayer(transformResourcePackogg(source), this,
+                minecraft.options.getSoundSourceVolume(SoundSource.MASTER));
+        musicPlayer = player;
+        if (startButton != null) startButton.active = false;
+        java.util.concurrent.CompletableFuture.runAsync(player::preloadRaw, net.minecraft.Util.ioPool())
+                .whenComplete((ignored, error) -> minecraft.execute(() -> {
+                    if (minecraft.screen != this || musicPlayer != player || player.isStopped()) return;
+                    if (error != null) {
+                        musicPlayer = null;
+                        if (startButton != null) startButton.active = true;
+                        io.wifi.starrailexpress.SRE.LOGGER.warn("音游资源预读失败 {}", source, error);
+                        return;
+                    }
+                    beginPlayback();
+                }));
+    }
+
+    @Override
+    public void removed() {
+        if (musicPlayer != null) musicPlayer.stop();
+        super.removed();
+    }
+
+    private void beginPlayback() {
         gameState = GameState.PLAYING;
         gameStartTime = System.currentTimeMillis();
         totalPauseDuration = 0;
         musicPlayed = false;
         musicStartGameTime = MUSIC_DELAY_MS;
-
-        ResourceLocation musicRes = ResourceLocation.tryParse(currentMap.Src);
-        musicRes = transformResourcePackogg(musicRes);
-        musicPlayer = new OggPlayer(musicRes, this, minecraft.options.getSoundSourceVolume(SoundSource.MASTER));
-        musicPlayer.preloadRaw();
 
         smoothedTimeDrift = 0;
         lastCalibrationTime = -1;

@@ -111,7 +111,7 @@ public final class ReporterTerminalClient {
         if (minecraft.options != null) {
             minecraft.options.setCameraType(CameraType.FIRST_PERSON);
         }
-        SecurityMonitorFeedRenderer.reset();
+        SecurityMonitorFeedRenderer.close();
     }
 
     /**

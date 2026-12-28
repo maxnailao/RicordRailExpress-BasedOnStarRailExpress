@@ -17,11 +17,12 @@ import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.*;
+import java.util.concurrent.CompletableFuture;
 
 /**
  * 客户端商店价格缓存：把服务端同步来的价格表按哈希存到本地（最多 5 份，LRU 淘汰），并在打开商店时用于覆盖显示价。
  *
- * <p>Client-side shop-price cache. Persists server-synced price tables locally keyed by SHA-256 hash
+import java.util.concurrent.CompletableFuture;
  * (max {@link #MAX_FILES} files, LRU eviction) so that re-joining a server whose config is unchanged
  * needs only a hash handshake — the server skips re-sending the full content. Also exposes
  * {@link #overrideBasePrice} which the shop screen uses to display the synced (server-authoritative)
@@ -73,74 +74,82 @@ public final class ShopPriceClientCache {
     // 握手 / 数据接收 / Handshake & data reception
     // ------------------------------------------------------------------
 
-    /**
-     * 处理服务端握手：若本地已缓存相同哈希则直接应用并返回 {@code true}（无需服务端再发送）；否则返回 {@code false}。
-     * Handle the server handshake: if a cached config with this hash exists, apply it and return
-     * {@code true} (server need not send anything); otherwise return {@code false}.
-     */
-    public static synchronized boolean handleHandshake(String hash) {
-        ensureInit();
-        if (hash == null || !SceneAssetCodec.isValidHash(hash)) {
-            return false;
-        }
-        if (hash.equals(appliedHash)) {
-            return true; // already applied this exact table
-        }
-        Path file = cachePath(hash);
-        if (!Files.isRegularFile(file)) {
-            return false;
-        }
-        try {
-            byte[] data = Files.readAllBytes(file);
-            if (!SceneAssetCodec.sha256(data).equals(hash)) {
-                // 文件损坏/不一致：删除并视为未命中。 / corrupt: drop and miss.
-                Files.deleteIfExists(file);
-                index.entries.remove(hash);
-                saveIndex();
-                return false;
-            }
-            apply(hash, ShopPriceTable.fromBytes(data));
-            touch(hash);
-            return true;
-        } catch (Exception e) {
-            SRE.LOGGER.warn("[ShopPriceCache] failed to load cached table {}", hash, e);
-            return false;
-        }
+    private static long revision;
+    private static String expectedHash;
+    private static CompletableFuture<Void> queue = CompletableFuture.completedFuture(null);
+
+    public static void clearSession() {
+        revision++;
+        expectedHash = null;
+        applied = null;
+        appliedHash = null;
     }
 
-    /**
-     * 处理服务端下发的完整数据：校验哈希后应用，并写入本地缓存（超额按 LRU 淘汰）。
-     * Apply server-sent full data after verifying the hash, and persist it (LRU-evicting on overflow).
-     */
-    public static synchronized void handleData(String hash, byte[] data) {
-        ensureInit();
-        if (data == null) {
-            return;
-        }
-        ShopPriceTable table;
-        try {
-            table = ShopPriceTable.fromBytes(data);
-        } catch (Exception e) {
-            SRE.LOGGER.warn("[ShopPriceCache] failed to parse synced table", e);
-            return;
-        }
-        // 即使哈希异常也先应用，保证当前会话显示正确；仅在哈希一致时才落盘缓存。
-        apply(hash, table);
-        if (hash != null && SceneAssetCodec.isValidHash(hash) && SceneAssetCodec.sha256(data).equals(hash)) {
+    public static void handleHandshake(String hash) {
+        if (hash == null || !SceneAssetCodec.isValidHash(hash)) return;
+        expectedHash = hash;
+        long version = ++revision;
+        if (hash.equals(appliedHash)) return;
+        enqueue(() -> {
+            ensureInit();
+            Path file = cachePath(hash);
+            if (Files.isRegularFile(file)) {
+                try {
+                    byte[] data = Files.readAllBytes(file);
+                    if (SceneAssetCodec.sha256(data).equals(hash)) {
+                        publish(version, hash, ShopPriceTable.fromBytes(data));
+                        touch(hash);
+                        return;
+                    }
+                    Files.deleteIfExists(file);
+                    index.entries.remove(hash);
+                    saveIndex();
+                } catch (Exception e) {
+                    SRE.LOGGER.warn("[ShopPriceCache] Failed to read table {}", hash, e);
+                }
+            }
+            Minecraft.getInstance().execute(() -> {
+                if (revision == version && Minecraft.getInstance().getConnection() != null) {
+                    net.fabricmc.fabric.api.client.networking.v1.ClientPlayNetworking.send(
+                            new io.wifi.starrailexpress.shop.network.ShopPriceRequestC2SPayload(hash));
+                }
+            });
+        });
+    }
+
+    public static void handleData(String hash, byte[] data) {
+        if (hash == null || !hash.equals(expectedHash) || data == null) return;
+        long version = revision;
+        enqueue(() -> {
+            if (!SceneAssetCodec.sha256(data).equals(hash)) {
+                SRE.LOGGER.warn("[ShopPriceCache] Ignoring mismatched price table {}", hash);
+                return;
+            }
+            publish(version, hash, ShopPriceTable.fromBytes(data));
+            ensureInit();
             try {
-                Files.createDirectories(ROOT);
                 Files.write(cachePath(hash), data);
                 touch(hash);
                 enforceLimit(hash);
             } catch (IOException e) {
-                SRE.LOGGER.warn("[ShopPriceCache] failed to persist synced table {}", hash, e);
+                SRE.LOGGER.warn("[ShopPriceCache] Failed to cache {}", hash, e);
             }
-        }
+        });
     }
 
-    private static void apply(String hash, ShopPriceTable table) {
-        applied = table;
-        appliedHash = hash;
+    private static void enqueue(Runnable task) {
+        queue = queue.thenRunAsync(task, net.minecraft.Util.ioPool()).exceptionally(error -> {
+            SRE.LOGGER.warn("[ShopPriceCache] Failed to process prices", error);
+            return null;
+        });
+    }
+
+    private static void publish(long version, String hash, ShopPriceTable table) {
+        Minecraft.getInstance().execute(() -> {
+            if (version != revision) return;
+            applied = table;
+            appliedHash = hash;
+        });
     }
 
     // ------------------------------------------------------------------

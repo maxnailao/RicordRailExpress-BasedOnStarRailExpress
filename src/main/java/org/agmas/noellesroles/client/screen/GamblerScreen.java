@@ -276,6 +276,7 @@ public class GamblerScreen extends Screen {
         if (this.selectedRole == null)
             return;
 
+        org.agmas.noellesroles.game.roles.neutral.chara.client.CharaUiMeta.onGamblerPick(this.selectedRole);
         ClientPlayNetworking.send(new GamblerSelectRoleC2SPacket(this.selectedRole.identifier()));
         onClose();
     }

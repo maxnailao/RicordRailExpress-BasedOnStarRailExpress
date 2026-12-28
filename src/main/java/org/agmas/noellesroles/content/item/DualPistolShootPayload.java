@@ -1,5 +1,7 @@
 package org.agmas.noellesroles.content.item;
 
+import org.agmas.noellesroles.game.roles.neutral.chara.CharaMeta;
+
 import org.agmas.noellesroles.content.entity.UndeadEntity;
 import io.wifi.starrailexpress.SRE;
 import io.wifi.starrailexpress.cca.SREGameWorldComponent;
@@ -58,6 +60,7 @@ public record DualPistolShootPayload(boolean leftHand, int targetId) implements 
         public void receive(@NotNull DualPistolShootPayload payload,
                 ServerPlayNetworking.@NotNull Context context) {
             ServerPlayer player = context.player();
+            if (CharaMeta.fireBlocked(player)) return;
             if (!SackGhostActions.allowAttack(player)) return;
             var cooldowns = player.getCooldowns();
 
@@ -80,7 +83,7 @@ public record DualPistolShootPayload(boolean leftHand, int targetId) implements 
             if (killedUndead) {
                 cooldowns.removeCooldown(stack.getItem());
             } else {
-                cooldowns.addCooldown(stack.getItem(), DualPistolItem.getRevolverCooldown());
+                cooldowns.addCooldown(stack.getItem(), CharaMeta.gunCooldown(player, DualPistolItem.getRevolverCooldown()));
             }
 
             // 扳机声与枪声（与左轮手枪一致）
@@ -96,9 +99,9 @@ public record DualPistolShootPayload(boolean leftHand, int targetId) implements 
                 PacketTracker.sendToClient(tracking, new ShootMuzzleS2CPayload(player.getId()));
             PacketTracker.sendToClient(player, new ShootMuzzleS2CPayload(player.getId()));
 
-            if (targetEntity instanceof org.agmas.noellesroles.game.roles.neutral.cipher.CipherDroneEntity drone
-                    && drone.distanceToSqr(player) < 22 * 22
-                    && drone.shotByGun(player)) {
+            if (targetEntity instanceof org.agmas.noellesroles.game.roles.neutral.chara.GunTarget gunTarget
+                    && gunTarget.distanceToSqr(player) < 22 * 22
+                    && gunTarget.shotByGun(player)) {
                 // 双枪：走各自既有枪声/冷却后直接结束本次结算
                 return;
             }
@@ -137,9 +140,13 @@ public record DualPistolShootPayload(boolean leftHand, int targetId) implements 
                         return;
                     }
                 }
+                if (org.agmas.noellesroles.game.roles.neutral.chara.CharaRole.parry(target, player)) {
+                    OnRevolverUsed.fire(player, target, false);
+                    return;
+                }
                 backfire = IsShootBackFire.EVENT.invoker().isShootBackFire(player, target);
 
-                boolean shouldDropRevolver = game.isInnocent(target) && !player.isCreative();
+                boolean shouldDropRevolver = (game.isInnocent(target) || org.agmas.noellesroles.game.roles.neutral.chara.CharaRole.humanWillDieFromGun(target)) && !player.isCreative();
                 var dropResult = AllowShootRevolverDrop.EVENT.invoker().allowDrop(player, target);
                 if (dropResult.equals(TrueFalseResult.FALSE)) {
                     shouldDropRevolver = false;

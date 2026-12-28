@@ -1,5 +1,9 @@
 package io.wifi.starrailexpress.client.gui.screen.ingame;
 
+import org.agmas.noellesroles.game.roles.neutral.chara.client.CharaEffects;
+import org.agmas.noellesroles.game.roles.neutral.chara.CharaItems;
+import org.agmas.noellesroles.game.roles.neutral.chara.client.CharaHud;
+import org.agmas.noellesroles.game.roles.neutral.chara.client.CharaInventoryExtension;
 import java.util.ArrayList;
 import java.util.List;
 
@@ -103,6 +107,7 @@ public class LimitedInventoryScreen extends LimitedHandledScreen<InventoryMenu> 
     private final ArrayList<StoreItemWidget> shopWidgets = new ArrayList<>();
     private int shopCurrentPage = 0;
     private int shopTotalPages = 1;
+    private boolean utShop;
     private int shopColumns = 1;
     private int shopRowsOnCurrentPage = 1;
 
@@ -442,10 +447,21 @@ public class LimitedInventoryScreen extends LimitedHandledScreen<InventoryMenu> 
         }
     }
 
+    public int rolePanelBottom() {
+        if (CharaHud.useUtShop()) return this.y - 5;
+        return shopWidgets.isEmpty() ? this.y - 5 : shopGridStartY - 12;
+    }
+
     private void refreshShopLayout() {
-        SHOP_MAX_ROWS_PER_PAGE = Math.max(1, Math.min((this.y - SHOP_TOP_SAFE_Y - 24) / SHOP_ITEM_SPACING_Y, 4));
+        utShop = CharaHud.useUtShop();
+        if (utShop) {
+            for (var widget : shopWidgets) {
+                widget.visible = false;
+                widget.active = false;
+            }
+        }
         int count = shopWidgets.size();
-        if (count <= 0) {
+        if (utShop || count == 0) {
             shopTotalPages = 1;
             shopRowsOnCurrentPage = 1;
             if (shopPrevPageButton != null) {
@@ -459,6 +475,12 @@ public class LimitedInventoryScreen extends LimitedHandledScreen<InventoryMenu> 
             return;
         }
 
+        int safeTop = SHOP_TOP_SAFE_Y;
+        if (CharaHud.visible()) {
+            safeTop = 109;
+            this.y = Math.max(this.y, Math.min(height - 40, safeTop + SHOP_ITEM_SPACING_Y));
+        }
+        SHOP_MAX_ROWS_PER_PAGE = Math.max(1, Math.min((this.y - safeTop - 24) / SHOP_ITEM_SPACING_Y, 4));
         int availableWidth = Math.max(1, (int) (this.width * 0.6f));
         shopColumns = Math.max(1, availableWidth / SHOP_ITEM_SPACING_X);
 
@@ -476,7 +498,7 @@ public class LimitedInventoryScreen extends LimitedHandledScreen<InventoryMenu> 
             baseY += 6;
         }
         int offsetUp = (shopRowsOnCurrentPage) * SHOP_ITEM_SPACING_Y;
-        shopGridStartY = Math.max(SHOP_TOP_SAFE_Y, baseY - offsetUp);
+        shopGridStartY = Math.max(safeTop, baseY - offsetUp);
         for (int i = 0; i < count; i++) {
             var widget = shopWidgets.get(i);
             int globalRow = i / shopColumns;
@@ -606,6 +628,7 @@ public class LimitedInventoryScreen extends LimitedHandledScreen<InventoryMenu> 
 
     @Override
     public void render(GuiGraphics context, int mouseX, int mouseY, float delta) {
+        if (utShop != CharaHud.useUtShop()) refreshShopLayout();
         if (roleScreenExtension != null) {
             roleScreenExtension.onInventoryScreenRender(this, context, mouseX, mouseY, delta);
         }
@@ -647,7 +670,14 @@ public class LimitedInventoryScreen extends LimitedHandledScreen<InventoryMenu> 
         // 面板在背景层绘制，菜单按钮和真实快捷栏槽位在其上层绘制。
 
         this.drawMouseoverTooltip(context, mouseX, mouseY);
+        if (utShop) CharaInventoryExtension.renderTooltip(this, context, mouseX, mouseY);
         StoreRenderer.renderHud(this.font, this.player, context, delta);
+        for (int slot = 36; slot <= 44; slot++) {
+            var actual = getMenu().getSlot(slot);
+            CharaEffects.renderSealedSlots(context, actual.getItem(), this.x + getSlotRenderX(actual),
+                    this.y - getYOffset() + getSlotRenderY(actual), false);
+        }
+        if (gameActive) CharaHud.inventoryDialogue(context, mouseX, mouseY);
     }
 
     /**
@@ -684,9 +714,21 @@ public class LimitedInventoryScreen extends LimitedHandledScreen<InventoryMenu> 
     }
 
     @Override
+    public boolean keyPressed(int keyCode, int scanCode, int modifiers) {
+        if (focusedSlot != null && minecraft.options.keyDrop.saveString().equals(
+                com.mojang.blaze3d.platform.InputConstants.getKey(keyCode, scanCode).getName())
+                && CharaHud.rejectDrop(focusedSlot.getItem())) return true;
+        return super.keyPressed(keyCode, scanCode, modifiers);
+    }
+
+    @Override
     public boolean mouseClicked(double mouseX, double mouseY, int button) {
+        if (CharaInventoryExtension.mouseClicked(this, mouseX, mouseY, button)) return true;
+        if (button == 0 && focusedSlot != null && getMenu().getCarried().isEmpty()
+                && CharaItems.bound(focusedSlot.getItem()) && CharaHud.rejectDrop(focusedSlot.getItem())) return true;
         if (button == 0 && isInTrash(mouseX, mouseY)) {
             ItemStack carried = this.getMenu().getCarried();
+            if (CharaHud.rejectDrop(carried)) return true;
             if (!carried.isEmpty()) {
                 // 受保护物品不允许销毁：直接提示，不弹确认框（服务端还会再拦一次）。
                 // 这里包一层 try：客户端物品类解析失败也不该让界面报错。
@@ -838,6 +880,7 @@ public class LimitedInventoryScreen extends LimitedHandledScreen<InventoryMenu> 
             context.blitSprite(entry.type().getTexture(), this.getX() - 7, this.getY() - 7, 30, 30);
 
             context.renderItem(this.entry.stack(), this.getX(), this.getY());
+            CharaEffects.renderSealedSlots(context, this.entry.stack(), getX(), getY(), true);
             if (this.isHovered()) {
                 this.screen.renderLimitedInventoryTooltip(context, this.entry.stack());
                 drawShopSlotHighlight(context, this.getX(), this.getY(), 0);

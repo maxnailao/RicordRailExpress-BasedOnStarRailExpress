@@ -10,10 +10,15 @@ import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.MobCategory;
 import org.agmas.noellesroles.Noellesroles;
+import org.agmas.noellesroles.game.roles.neutral.chara.SaveStarEntity;
 import org.agmas.noellesroles.content.block_entity.DevilRouletteTableEntity;
 import org.agmas.noellesroles.content.entity.*;
 
 public class ModEntities {
+    public static final EntityType<SaveStarEntity> SAVE_STAR = Registry.register(
+            BuiltInRegistries.ENTITY_TYPE, Noellesroles.id("chara_save_star"),
+            EntityType.Builder.of(SaveStarEntity::new, MobCategory.MISC)
+                    .sized(0.7F, 1F).noSave().noSummon().build("chara_save_star"));
     public static final EntityType<RoleMineEntity> ROLE_MINE_ENTITY_ENTITY_TYPE = Registry.register(
             BuiltInRegistries.ENTITY_TYPE,
             ResourceLocation.fromNamespaceAndPath(Noellesroles.MOD_ID, "cube"),

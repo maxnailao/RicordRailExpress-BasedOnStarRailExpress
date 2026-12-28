@@ -53,7 +53,7 @@ import java.util.UUID;
  * 能穿过并强开木门/铁门、拾取食物饮品，可被打碎（打碎即进入冷却）；
  * 开启自杀式冲锋后无法停止、速度翻倍，撞到墙或玩家即引爆。
  */
-public class CipherDroneEntity extends Mob implements GeoEntity {
+public class CipherDroneEntity extends Mob implements GeoEntity, org.agmas.noellesroles.game.roles.neutral.chara.GunTarget {
 
     /** 常规水平速度（格/tick）；冲锋时为 2 倍 */
     private static final double NORMAL_SPEED = 0.30;

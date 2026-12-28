@@ -2,12 +2,18 @@ package org.agmas.noellesroles.client;
 
 import io.wifi.starrailexpress.SREClientConfig;
 import io.wifi.starrailexpress.client.PostProcessor;
+import com.mojang.blaze3d.systems.RenderSystem;
 import io.wifi.starrailexpress.client.SREClient;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.player.LocalPlayer;
 import net.minecraft.util.Mth;
 import net.minecraft.world.effect.MobEffectInstance;
 import org.agmas.noellesroles.game.apocalypse.client.ApocalypseClient;
+import org.agmas.noellesroles.game.apocalypse.client.ChronicleClient;
+import org.agmas.noellesroles.client.roulette.RoulettePresentation;
+import org.agmas.noellesroles.game.roles.neutral.chara.client.CharaEffects;
+import net.minecraft.world.effect.MobEffects;
+import net.minecraft.world.level.material.FogType;
 import org.agmas.noellesroles.game.apocalypse.client.DualityHud;
 import org.agmas.noellesroles.game.apocalypse.client.SeventhSealVoteHud;
 import org.agmas.noellesroles.init.ModEffects;
@@ -19,6 +25,9 @@ public class TimeStopShader {
     private static final long APOCALYPSE_CLOCK_START = System.nanoTime();
     public static TimeStopShader instance = new TimeStopShader();
     private PostProcessor m_post;
+    private PostProcessor.PostPassEntry genocidePass;
+    private long lastGenocideFrame = -1;
+    private float genocideVisibility = 1;
     private long lastApocalypseFrame = -1;
 
     // 时间停止状态
@@ -391,6 +400,23 @@ public class TimeStopShader {
             return true;
         }));
         m_post.addSinglePassEntry("apocalypse", this::configureApocalypse);
+        genocidePass = m_post.addSinglePassEntry("chara_genocide", this::configureCharaGenocide);
+    }
+
+    private boolean configureCharaGenocide(net.minecraft.client.renderer.PostPass pass) {
+        long frame = CharaEffects.renderedWorldFrame();
+        if (frame == lastGenocideFrame || !CharaEffects.wantsPostShader()) return false;
+        lastGenocideFrame = frame;
+        var mc = Minecraft.getInstance();
+        if (mc.player == null) return false;
+        boolean blocked = mc.player.hasEffect(MobEffects.BLINDNESS) || mc.player.hasEffect(MobEffects.DARKNESS)
+                || mc.gameRenderer.getMainCamera().getFluidInCamera() != FogType.NONE
+                || ApocalypseClient.wantsPostShader() || ChronicleClient.isShaderActive() || RoulettePresentation.active()
+                || timeStopProgress > .05F || rewindStrength > .05F || blackScreenStrength > .05F;
+        genocideVisibility += ((blocked ? 0F : 1F) - genocideVisibility) * CharaEffects.fadeStep();
+        if (genocideVisibility < .001F) return false;
+        CharaEffects.configure(pass, genocideVisibility);
+        return true;
     }
 
     private boolean configureApocalypse(net.minecraft.client.renderer.PostPass pass) {
@@ -469,9 +495,18 @@ public class TimeStopShader {
         if (m_post == null)
             return;
         Minecraft mc = Minecraft.getInstance();
+        // 通用处理器跳过旁观者，先直接运行本 pass 并以帧号阻止后续重复绘制。
+        if (genocidePass != null && configureCharaGenocide(genocidePass.getInPass())) {
+            RenderSystem.disableBlend();
+            RenderSystem.disableDepthTest();
+            RenderSystem.resetTextureMatrix();
+            genocidePass.getInPass().process(partialTicks);
+            genocidePass.getOutPass().process(partialTicks);
+            RenderSystem.disableBlend();
+        }
         if (mc.player != null && (mc.player.hasEffect(ModEffects.BLACK_MONITOR)
                 || MirrorReunionSceneManager.INSTANCE.wantsBlackMonitor()
-                || blackScreenStrength > 0.01f || ApocalypseClient.wantsPostShader())) {
+                || blackScreenStrength > 0.01f || ApocalypseClient.wantsPostShader() || CharaEffects.wantsPostShader())) {
             m_post.renderAllowCreative(partialTicks);
             return;
         }
@@ -493,6 +528,8 @@ public class TimeStopShader {
         rewindStrength = 0.0f;
         nostalgistGray = 0.0f;
         judgmentRed = 0.0f;
+        lastGenocideFrame = -1;
+        genocideVisibility = 1;
         lastApocalypseFrame = -1;
     }
 

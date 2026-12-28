@@ -338,7 +338,7 @@ public class CustomBlockScreen extends CustomEditorScreen {
             return;
         }
         data.sanitize();
-        CustomBlockConfig config = CustomBlockConfig.getInstance();
+        CustomBlockConfig config = CustomBlockConfig.loadPreferWorldPath(minecraft.getSingleplayerServer());
         if (config.isIdTaken(data.id, originalId)) {
             showMessage(Component.translatable(PREFIX + ".error.duplicate_id", data.id));
             return;
@@ -348,24 +348,22 @@ public class CustomBlockScreen extends CustomEditorScreen {
         }
         config.removeBlock(data.id);
         config.addBlock(data);
-        config.savePreferWorldPath(minecraft.getSingleplayerServer());
-
-        try {
-            config.saveToDefaultPath();
-            CustomBlockLoader.reloadClient();
-            CustomBlockAppearance.clearCache();
-            CustomBlockItemRenderer.clearCache();
-        } catch (Exception ignored) {
-        }
         var server = minecraft.getSingleplayerServer();
-        if (server != null) {
-            server.execute(() -> {
-                try {
-                    CustomBlockReloadCommand.reload(server);
-                } catch (Exception ignored) {
-                }
-            });
+        if (!config.savePreferWorldPath(server)) {
+            minecraft.gui.getChat().addMessage(Component.translatable("sre.custom_content.save_failed"));
+            return;
         }
+        if (server == null) {
+            minecraft.gui.getChat().addMessage(Component.translatable("sre.custom_content.saved_local"));
+            onClose();
+            return;
+        }
+        server.execute(() -> {
+            try {
+                CustomBlockReloadCommand.reload(server);
+            } catch (Exception ignored) {
+            }
+        });
         originalId = data.id;
         showMessage(Component.translatable(PREFIX + ".saved", data.id));
         onClose();
@@ -373,8 +371,6 @@ public class CustomBlockScreen extends CustomEditorScreen {
 
     @Override
     protected void onOpenManage() {
-        CustomBlockConfig config = CustomBlockConfig.getInstance();
-        config.savePreferWorldPath(minecraft.getSingleplayerServer());
         minecraft.setScreen(new CustomBlockManageScreen(() -> new CustomBlockScreen()));
     }
 

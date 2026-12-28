@@ -1,5 +1,6 @@
 package io.wifi.starrailexpress.mixin.client.ui;
 
+import org.agmas.noellesroles.game.roles.neutral.chara.client.CharaHud;
 import org.agmas.noellesroles.client.StormClient;
 import com.llamalad7.mixinextras.injector.wrapmethod.WrapMethod;
 import com.llamalad7.mixinextras.injector.wrapoperation.Operation;
@@ -47,6 +48,11 @@ public class InGameHudMixin {
     @Unique
     private static final ResourceLocation TMM_HOTBAR_SELECTION_TEXTURE = SRE.watheId("hud/hotbar_selection");
 
+    @Inject(method = "renderItemHotbar", at = @At("HEAD"), cancellable = true)
+    private void sre$utHotbar(GuiGraphics graphics, DeltaTracker delta, CallbackInfo callback) {
+        if (CharaHud.renderUtHotbar(graphics, delta)) callback.cancel();
+    }
+
     @Inject(method = "renderHotbarAndDecorations", at = @At("TAIL"))
     private void tmm$renderHud(GuiGraphics trueContext, DeltaTracker tickCounter, CallbackInfo ci) {
         if (org.agmas.noellesroles.client.roulette.RoulettePresentation.active()) return;
@@ -72,15 +78,26 @@ public class InGameHudMixin {
 
     /**
      * 新手教程正在显示自定义字幕（同样在 actionbar 位置）时，
-     * 暂时隐藏原版 actionbar，避免两行文字叠在一起。
-     * 只在字幕显示的短暂期间生效，常驻教程提示不会隐藏原版提示。
+     * 暂时隐藏原版 actionbar，避免两行文字叠在一起；
+     * Chara UT 底栏启用时将 actionbar 向上抬升，避开底栏上方的体力条与主手冷却百分比。
      */
-    @Inject(method = "renderOverlayMessage", at = @At("HEAD"), cancellable = true)
-    private void tmm$hideVanillaActionbarDuringTutorialLine(GuiGraphics context, DeltaTracker tickCounter,
-            CallbackInfo ci) {
+    @WrapMethod(method = "renderOverlayMessage")
+    private void tmm$adjustVanillaActionbar(GuiGraphics context, DeltaTracker tickCounter,
+            Operation<Void> original) {
         if (io.wifi.starrailexpress.client.tutorial.TutorialClient.isLineActive()) {
-            ci.cancel();
+            return;
         }
+        if (CharaHud.visible()) {
+            context.pose().pushPose();
+            context.pose().translate(0.0F, -28.0F, 0.0F);
+            try {
+                original.call(context, tickCounter);
+            } finally {
+                context.pose().popPose();
+            }
+            return;
+        }
+        original.call(context, tickCounter);
     }
 
     @Inject(method = "renderSelectedItemName", at = @At("HEAD"), cancellable = true)

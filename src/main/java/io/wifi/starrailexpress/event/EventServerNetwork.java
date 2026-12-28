@@ -13,7 +13,8 @@ import net.minecraft.ChatFormatting;
 import net.minecraft.network.chat.Component;
 import net.minecraft.server.level.ServerPlayer;
 
-import java.time.LocalDate;
+import net.fabricmc.fabric.api.event.lifecycle.v1.ServerTickEvents;
+import net.fabricmc.fabric.api.event.lifecycle.v1.ServerLifecycleEvents;
 
 /** 活动系统服务端接线：列表请求、图片按需下发、管理员增删/置顶（OP2 校验）、击杀进度。 */
 public final class EventServerNetwork {
@@ -21,6 +22,8 @@ public final class EventServerNetwork {
     private EventServerNetwork() {}
 
     public static void register() {
+        ServerTickEvents.END_SERVER_TICK.register(server -> EventManager.getInstance().tick(server));
+        ServerLifecycleEvents.SERVER_STOPPING.register(server -> EventManager.getInstance().flushProgress(true));
         ServerPlayNetworking.registerGlobalReceiver(EventRequestC2SPayload.ID,
                 (payload, context) -> context.server().execute(
                         () -> EventManager.getInstance().syncToPlayer(context.player())));
@@ -42,18 +45,10 @@ public final class EventServerNetwork {
                     }
                     String start = payload.startDate().trim();
                     String end = payload.endDate().trim();
-                    if (!start.isEmpty() && !end.isEmpty()) {
-                        try {
-                            if (!LocalDate.parse(end).isAfter(LocalDate.parse(start))) {
-                                player.displayClientMessage(Component.literal("结束日期必须晚于开始日期")
-                                        .withStyle(ChatFormatting.RED), true);
-                                return;
-                            }
-                        } catch (Exception e) {
-                            player.displayClientMessage(Component.literal("日期格式须为 yyyy-MM-dd")
-                                    .withStyle(ChatFormatting.RED), true);
-                            return;
-                        }
+                    if (!EventEntry.validPeriod(start, end)) {
+                        player.displayClientMessage(Component.translatable("sre.event.invalid_dates")
+                                .withStyle(ChatFormatting.RED), true);
+                        return;
                     }
                     String imageId = "";
                     if (payload.imageData() != null && payload.imageData().length > 0

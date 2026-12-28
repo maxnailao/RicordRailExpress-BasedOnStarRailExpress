@@ -83,6 +83,8 @@ public class MunaiyiDesertPlayerComponent implements RoleComponent, ServerTickin
     public static final int MAX_CURSE_STACKS = 3;
 
     private final Player player;
+    // 组件挂在所有玩家身上，退职时只清理木乃伊自己施加的常驻静步。
+    private MobEffectInstance passiveSilentStep;
 
     /** 短暂现身剩余 tick（释放技能触发的短暂解除隐身） */
     public int revealTicks = 0;
@@ -204,10 +206,16 @@ public class MunaiyiDesertPlayerComponent implements RoleComponent, ServerTickin
         if (player.hasEffect(MobEffects.INVISIBILITY)) {
             player.removeEffect(MobEffects.INVISIBILITY);
         }
-        if (player.hasEffect(ModEffects.JINGBU)) {
+        removePassiveSilentStep();
+        sync();
+    }
+
+    private void removePassiveSilentStep() {
+        if (passiveSilentStep == null) return;
+        if (player.getEffect(ModEffects.JINGBU) == passiveSilentStep) {
             player.removeEffect(ModEffects.JINGBU);
         }
-        sync();
+        passiveSilentStep = null;
     }
 
     private void resetState() {
@@ -248,9 +256,7 @@ public class MunaiyiDesertPlayerComponent implements RoleComponent, ServerTickin
                 }
                 sync();
             }
-            if (player.hasEffect(ModEffects.JINGBU)) {
-                player.removeEffect(ModEffects.JINGBU);
-            }
+            removePassiveSilentStep();
             return;
         }
         // 守卫基于实体状态（死亡/旁观不推进技能状态），回合结束由框架 clear 统一清理
@@ -280,6 +286,7 @@ public class MunaiyiDesertPlayerComponent implements RoleComponent, ServerTickin
         // 维持静步（同特工静步，屏蔽脚步声）：存活且在场期间常驻，不随现身状态变化（参考常驻隐身的维持方式）
         if (!player.hasEffect(ModEffects.JINGBU)) {
             player.addEffect(new MobEffectInstance(ModEffects.JINGBU, Integer.MAX_VALUE, 0, false, false, false));
+            passiveSilentStep = player.getEffect(ModEffects.JINGBU);
         }
 
         tickCurses(serverPlayer);

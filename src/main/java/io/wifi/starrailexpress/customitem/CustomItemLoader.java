@@ -81,33 +81,12 @@ public final class CustomItemLoader {
         SRE.LOGGER.info("[CustomItem] Loaded {} custom items", loadedItems.size());
     }
 
-    /** 客户端重载（从 config 目录读取同步副本）。 */
-    public static void reloadClient() {
+    /** 配置已在后台解析、校验并规范化。 */
+    public static void reloadClient(CustomItemConfig config) {
+        var next = new java.util.LinkedHashMap<String, CustomItemData>();
+        for (var data : config.items) next.put(data.id, data);
         loadedItems.clear();
-        CustomItemConfig config = CustomItemConfig.loadFromDefaultPath();
-        registerAll(config);
-        SRE.LOGGER.info("[CustomItem-Client] Reloaded {} custom items from local config", loadedItems.size());
-    }
-
-    /**
-     * 索引为空时补读一次本地副本（<b>不清空、不覆盖</b>已有的索引）。
-     *
-     * <p>
-     * 给「按 id 解析自定义物品时索引却还是空的」兜底：自定义职业的初始物品 / 任务奖励 / 商店条目
-     * 都是在**注册时**按 id 查这份索引的，索引空着就会把那些条目标成空壳或干脆无效。客户端在
-     * 注册自定义职业前调一下，能修掉「物品内容其实已经在本地副本里、只是内存索引还没加载」这种
-     * 顺序问题（读不到 / 是空配置时什么都不做，不会把服务端已经建好的索引清掉）。
-     */
-    public static void ensureClientIndexLoaded() {
-        if (!loadedItems.isEmpty()) {
-            return;
-        }
-        CustomItemConfig config = CustomItemConfig.loadFromDefaultPath();
-        if (config == null || config.items == null || config.items.isEmpty()) {
-            return;
-        }
-        registerAll(config);
-        SRE.LOGGER.info("[CustomItem-Client] Loaded {} custom items from local config on demand", loadedItems.size());
+        loadedItems.putAll(next);
     }
 
     private static void registerAll(CustomItemConfig config) {

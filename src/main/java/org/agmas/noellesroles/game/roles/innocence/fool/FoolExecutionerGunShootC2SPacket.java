@@ -15,6 +15,8 @@
 
 package org.agmas.noellesroles.game.roles.innocence.fool;
 
+import org.agmas.noellesroles.game.roles.neutral.chara.CharaMeta;
+
 import org.agmas.noellesroles.content.entity.SculptorStatueEntity;
 import org.agmas.noellesroles.content.entity.UndeadEntity;
 import io.wifi.starrailexpress.SRE;
@@ -57,6 +59,7 @@ public record FoolExecutionerGunShootC2SPacket(int targetId) implements CustomPa
         public void receive(@NotNull FoolExecutionerGunShootC2SPacket payload,
                 ServerPlayNetworking.@NotNull Context context) {
             ServerPlayer shooter = context.player();
+            if (CharaMeta.fireBlocked(shooter)) return;
             if (!SackGhostActions.allowAttack(shooter)) return;
             ItemStack mainHandStack = shooter.getMainHandItem();
             if (!mainHandStack.is(ModItems.EXECUTIONER_GUN)) {
@@ -75,7 +78,7 @@ public record FoolExecutionerGunShootC2SPacket(int targetId) implements CustomPa
             if (UndeadEntity.destroyByGun(aimed, shooter, 70)) {
                 shooter.getCooldowns().removeCooldown(mainHandStack.getItem());
             } else {
-                shooter.getCooldowns().addCooldown(mainHandStack.getItem(), 5 * 20);
+                shooter.getCooldowns().addCooldown(mainHandStack.getItem(), CharaMeta.gunCooldown(shooter, 5 * 20));
             }
             ServerPlayer target = null;
             if (aimed instanceof ServerPlayer foundTarget && foundTarget.distanceTo(shooter) < 70.0) {
@@ -83,17 +86,18 @@ public record FoolExecutionerGunShootC2SPacket(int targetId) implements CustomPa
             } else if (aimed instanceof io.wifi.starrailexpress.traindummy.TrainDummyEntity dummy
                     && dummy.canReceiveHits() && dummy.distanceTo(shooter) < 70.0) {
                 dummy.showHit(shooter);
-            } else if (aimed instanceof org.agmas.noellesroles.game.roles.neutral.cipher.CipherDroneEntity drone
-                    && drone.distanceTo(shooter) < 70.0) {
+            } else if (aimed instanceof org.agmas.noellesroles.game.roles.neutral.chara.GunTarget gunTarget
+                    && gunTarget.distanceTo(shooter) < 70.0) {
                 // 密客无人机：处决枪同样可以击落
-                drone.destroyByPlayer(shooter);
+                gunTarget.shotByGun(shooter);
             }
 
             if (target != null) {
                 SREGameWorldComponent game = SREGameWorldComponent.KEY.get(shooter.level());
                 if (game.isRole(shooter, ModRoles.THE_FOOL)) {
                     final var role = game.getRole(shooter);
-                    if (role != null && role.onGunHit(shooter, target)) {
+                    if (role != null && role.onGunHit(shooter, target)
+                            && !org.agmas.noellesroles.game.roles.neutral.chara.CharaRole.parry(target, shooter)) {
                         GameUtils.killPlayer(target, true, shooter, GameConstants.DeathReasons.EXECUTE);
                     }
                 }

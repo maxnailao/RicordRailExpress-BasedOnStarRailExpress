@@ -1,0 +1,254 @@
+package org.agmas.noellesroles.game.roles.neutral.chara.client;
+
+import io.wifi.starrailexpress.api.SRERole;
+import io.wifi.starrailexpress.game.GameUtils;
+import net.minecraft.client.Minecraft;
+import net.minecraft.client.gui.GuiGraphics;
+import net.minecraft.client.gui.Font;
+import net.minecraft.Util;
+import net.minecraft.nbt.CompoundTag;
+import net.minecraft.network.chat.Component;
+import org.agmas.noellesroles.role.ModRoles;
+import org.agmas.noellesroles.game.roles.neutral.chara.CharaSounds;
+
+import static org.agmas.noellesroles.game.roles.neutral.chara.client.CharaClientConfig.*;
+
+public final class CharaUiMeta {
+    private static final int INK = 0xFFD92339;
+    private static boolean bellCut;
+    private static net.minecraft.client.gui.screens.Screen mapScreen;
+    private static boolean voidMapSoundPlayed;
+
+    static void trackScreen(net.minecraft.client.gui.screens.Screen screen) {
+        if (mapScreen != screen) {
+            mapScreen = screen;
+            voidMapSoundPlayed = false;
+        }
+    }
+
+    private static Minecraft mc() { return Minecraft.getInstance(); }
+    private static String id() { return mc().getUser().getName(); }
+    private static boolean running() {
+        return enabled() && mc().player != null && GameUtils.isGameRunning(mc().player);
+    }
+
+    static void atmosphere(CompoundTag tag) {
+        CharaMusicClient.setPublicTier(tag.getInt("charaTier"));
+        bellCut = tag.getBoolean("bellCut");
+    }
+
+    static void reset() {
+        bellCut = false;
+        mapScreen = null;
+        voidMapSoundPlayed = false;
+    }
+
+    private static void cracks(GuiGraphics g, int x, int y, int w, int h, int color) {
+        for (int i = 0; i < Math.min(24, h); i++) {
+            int dx = i / 3 + (i / 4 % 2 == 0 ? i % 4 : 4 - i % 4);
+            g.fill(x + dx, y + i, x + dx + 2, y + i + 1, color);
+            g.fill(x + w - dx - 2, y + h - i - 1, x + w - dx, y + h - i, color);
+            if (i > 8 && i < 16) g.fill(x + i - 5, y + i, x + i - 4, y + i + 1, color);
+        }
+    }
+
+    public static void meeting(GuiGraphics g, int x, int y, int w, int h) {
+        if (full() && bellCut && running()) cracks(g, x, y, w, h, INK);
+    }
+
+    public static void note(GuiGraphics g, int x, int y, int panelH) {
+        if (full() && CharaClientArchive.isSoulless()) {
+            CharaSprite.HEART.draw(g, 0, x + 14, y + panelH - 16, .5F);
+            g.drawString(mc().font, CharaClientArchive.text("ink"), x + 22, y + panelH - 20, 0x65BD2334, false);
+        }
+    }
+
+    public static void scar(GuiGraphics g, int x, int y, int size, boolean self, boolean settled) {
+        if (!self || !settled || !full() || !CharaClientArchive.isSoulless()) return;
+        CharaPeace.cross(g, x, y, size, size);
+        CharaSprite.HEART_BREAK.draw(g, 0, x + size - 4, y + size - 4, .6F);
+    }
+
+    public static void paper(GuiGraphics g, int x, int y, int width, float scale) {
+        if (!full() || !CharaClientArchive.isLastRoundErased()) return;
+        cracks(g, x, y, width, (int) (50 * scale), 0xCC890813);
+        g.pose().pushPose();
+        g.pose().translate(x, y, 1);
+        g.pose().scale(scale, scale, 1);
+        g.fill(46, 16, 254, 31, 0xFF28060B);
+        g.drawCenteredString(mc().font, CharaClientArchive.text("paper"), 150, 19, 0xFFFF3343);
+        g.pose().popPose();
+    }
+
+    public static Component map(GuiGraphics g, int index, int count, int x, int y, int w, int h) {
+        if (!full() || !CharaClientArchive.isLastRoundErased() || count == 0) return null;
+        if (index != Math.floorMod(id().hashCode(), count)) return null;
+        trackScreen(mc().screen);
+        if (!voidMapSoundPlayed) {
+            voidMapSoundPlayed = true;
+            CharaMusicClient.glitch(.22F, 1500L);
+        }
+        cracks(g, x, y, w, h, 0x75950817);
+        CharaSprite.HEART_BREAK.draw(g, 0, x + 14, y + h - 14, .75F);
+        return CharaFont.text("THE VOID");
+    }
+
+    public static void role(GuiGraphics g, SRERole role, boolean focused, int x, int y, int w, int h) {
+        if (!enabled() || role == null || role != ModRoles.CHARA) return;
+        if (full()) {
+            cracks(g, x, y, w, h, INK);
+            g.fill(x + 6, y + h - 4, x + w - 6, y + h - 3, INK);
+        }
+        if (!focused) return;
+        if (full() && (CharaMetaMemory.isTampered("select_badge")
+                || (CharaClientArchive.isSoulless() && (Util.getMillis() / 1600L) % 5 == 0))) {
+            String badge = CharaMetaMemory.tamperText("select_badge",
+                    CharaClientArchive.text("tamper.select_badge." + (Util.getMillis() / 1600L % 2)).getString());
+            int badgeW = Math.min(w - 12, mc().font.width(badge));
+            g.fill(x + w - badgeW - 9, y + 3, x + w - 3, y + 16, 0xE51C050A);
+            g.drawString(mc().font, mc().font.plainSubstrByWidth(badge, badgeW),
+                    x + w - badgeW - 6, y + 5, 0xFFFF2A42, false);
+        }
+        String memory = CharaClientArchive.isSoulless() ? "soul" : CharaClientArchive.wasErased() ? "void"
+                : CharaClientArchive.killedChara() ? "killer" : "new";
+        var line = CharaClientArchive.text("read." + memory, id());
+        int length = mc().font.width(line);
+        int left = Math.max(4, Math.min(x + (w - length) / 2, g.guiWidth() - length - 4));
+        g.pose().pushPose();
+        int top = y + h + 2;
+        if (top + 14 > g.guiHeight() - 4) top = y - 15;
+        g.pose().translate(0, top, 260);
+        g.fill(left - 3, 0, left + length + 3, 13, 0xF219090D);
+        g.drawString(mc().font, line, left, 2, 0xFFFF475A);
+        g.pose().popPose();
+    }
+
+    public static boolean isCharaId(String id) {
+        return ModRoles.CHARA.identifier().toString().equals(id);
+    }
+
+    public static void onRateUpChange(String id, int oldRate, int newRate) {
+        if (!enabled() || !isCharaId(id) || oldRate == newRate) return;
+        if (full() && CharaMetaMemory.recordRateUpChange()) {
+            CharaMetaMemory.triggerTamper("rateup_pct", "tamper.rateup_pct", 1, 1600);
+            CharaClientArchive.sound(CharaSounds.GLITCH_NOISE);
+            CharaDialogueOverlay.openRateUpTease();
+            return;
+        }
+        if (newRate == 0) CharaMetaMemory.onZeroRateUp();
+        if (newRate == 100) CharaDialogueOverlay.react("ui_rateup_max");
+        else if (newRate > oldRate) CharaDialogueOverlay.react("ui_rateup_up", newRate);
+        else if (newRate == 0) CharaDialogueOverlay.react("ui_rateup_remove");
+        else CharaDialogueOverlay.react("ui_rateup_down", newRate);
+    }
+
+    public static void onRateUpClear(boolean hadChara) {
+        if (enabled() && hadChara) {
+            CharaMetaMemory.onZeroRateUp();
+            CharaDialogueOverlay.react("ui_rateup_remove");
+        }
+    }
+
+    public static void onRateUpToggle(boolean enabled, int charaRate) {
+        if (charaRate <= 0) return;
+        CharaDialogueOverlay.react(enabled ? "ui_rateup_up" : "ui_rateup_off", charaRate);
+    }
+
+    public static void onRateUpViewOpened(boolean enabled, int charaRate) {
+        if (enabled && charaRate > 0) CharaDialogueOverlay.react("ui_rateup_view", charaRate);
+    }
+
+    public static void onRosterToggle(String id, boolean enabled) {
+        if (!CharaClientConfig.enabled() || !isCharaId(id)) return;
+        if (!enabled) {
+            CharaMetaMemory.onRosterBan();
+            CharaMetaMemory.triggerTamper("roster_pill", "tamper.roster_pill", 2, 1800);
+            CharaDialogueOverlay.openRosterBan();
+        } else {
+            CharaMetaMemory.shiftAttitude(2);
+            CharaDialogueOverlay.react("ui_roster_on");
+        }
+    }
+
+    public static void onRosterClear(boolean hadChara) {
+        if (hadChara) onRosterToggle(ModRoles.CHARA.identifier().toString(), false);
+    }
+
+    public static void onRoleCardPick(SRERole role, boolean locked) {
+        if (role != ModRoles.CHARA) return;
+        CharaDialogueOverlay.react(locked ? "ui_select_locked" : "ui_select_pick");
+    }
+
+    public static void onRoleCardCancel(net.minecraft.resources.ResourceLocation previousRoleId) {
+        if (previousRoleId != null && previousRoleId.equals(ModRoles.CHARA.identifier())) {
+            CharaDialogueOverlay.react("ui_select_cancel");
+        }
+    }
+
+    public static void onCustomRolePick(SRERole role) {
+        if (role == ModRoles.CHARA) CharaDialogueOverlay.react("ui_select_pick");
+    }
+
+    public static void onGamblerPick(SRERole role) {
+        if (role == ModRoles.CHARA) CharaDialogueOverlay.react("ui_gambler_pick");
+    }
+
+    public static void onMailCleanseChoice(boolean confirmed) {
+        CharaDialogueOverlay.react(confirmed ? "ui_mail_burn" : "ui_mail_keep");
+    }
+
+    public static void onOptionsOpened() { CharaMetaMemory.resetOptionsIntercept(); }
+
+    public static boolean onOptionsIntensityClick() {
+        if (!full() || CharaMetaMemory.inCalm() || CharaMetaMemory.wasOptionsIntercepted()) return false;
+        CharaMetaMemory.markOptionsIntercepted();
+        CharaMetaMemory.onMuteAttempt();
+        CharaMetaMemory.triggerTamper("options_row", "tamper.options_row_title", 2, 2400);
+        CharaMetaMemory.triggerTamper("options_header", "tamper.options_header", 2, 1100);
+        CharaClientArchive.sound(CharaSounds.GLITCH_NOISE);
+        CharaDialogueOverlay.openMuteIntercept();
+        return true;
+    }
+
+    public static boolean isOptionsHeaderTampered() { return CharaMetaMemory.isTampered("options_header"); }
+    public static String tamperOptionsHeader(String orig) { return CharaMetaMemory.tamperText("options_header", orig); }
+    public static boolean isOptionsCharaRowTampered() { return CharaMetaMemory.isTampered("options_row"); }
+    public static String tamperOptionsRowTitle(String orig) { return CharaMetaMemory.tamperText("options_row", orig); }
+    public static String tamperOptionsRowDesc(String orig) {
+        return isOptionsCharaRowTampered() ? CharaClientArchive.text("tamper.options_row_desc.0").getString() : orig;
+    }
+    public static String tamperOptionsRowBtn(String orig) {
+        return isOptionsCharaRowTampered() ? CharaClientArchive.text("tamper.options_row_btn." + (Util.getMillis() / 400L % 2)).getString() : orig;
+    }
+    public static boolean isOptionsBackTampered() { return CharaMetaMemory.isTampered("options_back"); }
+    public static String tamperOptionsBack(String orig) { return CharaMetaMemory.tamperText("options_back", orig); }
+    public static boolean isIntroHeaderTampered() { return CharaMetaMemory.isTampered("intro_header"); }
+    public static String tamperIntroHeader(String orig) { return CharaMetaMemory.tamperText("intro_header", orig); }
+    public static boolean isRateUpTampered(String entryId) { return isCharaId(entryId) && CharaMetaMemory.isTampered("rateup_pct"); }
+    public static String tamperRateUpPct(String entryId, String orig) {
+        return isCharaId(entryId) ? CharaMetaMemory.tamperText("rateup_pct", orig) : orig;
+    }
+
+    public static void renderRosterCharaTamper(GuiGraphics g, Font font, int x, int y, int w, int h, boolean on, boolean hovered) {
+        if (!full() || !(CharaMetaMemory.isTampered("roster_pill") || (CharaClientArchive.isSoulless() && hovered))) return;
+        cracks(g, x, y, w, h, 0x75950817);
+        if (!CharaMetaMemory.isTampered("roster_pill")) return;
+        String text = CharaMetaMemory.tamperText("roster_pill", "=)");
+        int right = x + w - 5;
+        int top = y + (h - 14) / 2;
+        g.fill(right - 32, top, right, top + 14, 0xFF21060C);
+        g.drawCenteredString(font, CharaFont.text(text), right - 16, top + 2, 0xFFFF2A42);
+    }
+
+    public static void renderScreenTamperOverlay(GuiGraphics g, int w, int h) {
+        float strength = CharaMetaMemory.screenGlitchAlpha();
+        if (strength <= 0F) return;
+        int alpha = Math.min(0x45, Math.round(0x45 * strength));
+        int color = (alpha << 24) | 0xFF1836;
+        for (int y = (int) (Util.getMillis() / 15L % 7); y < h; y += 7) g.fill(0, y, w, y + 1, color);
+        g.fill(0, 0, w, 2, color);
+        g.fill(0, h - 2, w, h, color);
+        g.fill(0, 0, 2, h, color);
+        g.fill(w - 2, 0, w, h, color);
+    }
+}

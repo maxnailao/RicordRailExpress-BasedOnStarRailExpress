@@ -71,7 +71,11 @@ public class CustomRoleManageScreen extends Screen {
 
             ModernButton delBtn = ModernButton.builder(Component.literal("X"), b -> {
                 config.roles.remove(idx);
-                config.savePreferWorldPath(minecraft.getSingleplayerServer());
+                if (!config.savePreferWorldPath(minecraft.getSingleplayerServer())) {
+                    config.roles.add(idx, role);
+                    minecraft.gui.getChat().addMessage(Component.translatable("sre.custom_content.delete_failed"));
+                    return;
+                }
                 var server = minecraft.getSingleplayerServer();
                 if (server != null) {
                     server.execute(() -> { try { io.wifi.starrailexpress.customrole.CustomRoleLoader.reload(server); } catch (Exception ignored) {} });

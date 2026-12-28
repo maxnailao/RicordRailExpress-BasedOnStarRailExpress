@@ -15,6 +15,8 @@
 
 package net.exmo.sre.meeting;
 
+import org.agmas.noellesroles.game.roles.neutral.chara.CharaMeta;
+
 import io.wifi.starrailexpress.SRE;
 import io.wifi.starrailexpress.SREConfig;
 import io.wifi.starrailexpress.api.AreasSettings;
@@ -181,6 +183,10 @@ public final class MeetingManager {
                 return InteractionResult.PASS;
             }
             // 始终返回 PASS，保证原版钟的正常响声和动画
+            if (player.getItemInHand(hand).is(org.agmas.noellesroles.game.roles.neutral.chara.CharaItems.CUT)) {
+                CharaMeta.cutBell(serverPlayer);
+                return InteractionResult.SUCCESS;
+            }
             tryBellMeeting(serverPlayer);
             return InteractionResult.PASS;
         });
@@ -354,7 +360,7 @@ public final class MeetingManager {
                     true);
             return false;
         }
-        if (!startMeeting(serverLevel, ringer, null, true)) {
+        if (!startMeeting(serverLevel, ringer, null, true, true)) {
             return false;
         }
         bellCooldownUntilTick = now + settings.bellMeetingCooldown * 20L;
@@ -380,6 +386,12 @@ public final class MeetingManager {
      */
     public static boolean startMeeting(ServerLevel serverLevel, ServerPlayer reporter, @Nullable String victim,
             boolean emergency) {
+        return startMeeting(serverLevel, reporter, victim, emergency, false);
+    }
+
+    private static boolean startMeeting(ServerLevel serverLevel, ServerPlayer reporter, @Nullable String victim,
+            boolean emergency, boolean bell) {
+        if (CharaMeta.locked(serverLevel)) return false;
         // 亡命徒期间（难民触发）：无论如何都无法启用/发起会议
         if (RefugeeComponent.KEY.get(serverLevel).isAnyRevivals
                 || !SREGameWorldComponent.getInstance(serverLevel).isSkillAvailable) {
@@ -431,6 +443,7 @@ public final class MeetingManager {
                 .filter(MeetingParticipantEvent.ALLOW_PARTICIPANT.invoker()::allowParticipant)
                 .toList();
         if (alive.isEmpty()) return false;
+        if (bell && CharaMeta.interceptBell(serverLevel)) return false;
         TarotAssemblyManager.endMeeting(serverLevel);
         skipVoters.clear();
         level = serverLevel;

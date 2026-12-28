@@ -1,5 +1,7 @@
 package org.agmas.noellesroles.packet;
 
+import org.agmas.noellesroles.game.roles.neutral.chara.CharaMeta;
+
 import org.agmas.noellesroles.content.entity.SculptorStatueEntity;
 import org.agmas.noellesroles.content.entity.UndeadEntity;
 import io.wifi.starrailexpress.cca.SREGameWorldComponent;
@@ -48,6 +50,7 @@ public record PirateFlintlockShootPayload(int target) implements CustomPacketPay
         public void receive(@NotNull PirateFlintlockShootPayload payload,
                 ServerPlayNetworking.@NotNull Context context) {
             ServerPlayer player = context.player();
+            if (CharaMeta.fireBlocked(player)) return;
             if (!SackGhostActions.allowAttack(player)) return;
             ItemStack mainHandStack = player.getMainHandItem();
 
@@ -74,9 +77,9 @@ public record PirateFlintlockShootPayload(int target) implements CustomPacketPay
             }
 
             // 密客的无人机：燧发枪一击击落（枪声/30秒冷却/枪口闪光走后面的统一流程）
-            if (targetEntity instanceof org.agmas.noellesroles.game.roles.neutral.cipher.CipherDroneEntity drone
-                    && drone.distanceToSqr(player) < rangeSq) {
-                drone.shotByGun(player);
+            if (targetEntity instanceof org.agmas.noellesroles.game.roles.neutral.chara.GunTarget gunTarget
+                    && gunTarget.distanceToSqr(player) < rangeSq) {
+                gunTarget.shotByGun(player);
             }
 
             SculptorStatueEntity.destroyByGun(targetEntity, player, range);
@@ -96,21 +99,24 @@ public record PirateFlintlockShootPayload(int target) implements CustomPacketPay
                     }
                 }
 
-                // 击杀目标
-                GameUtils.killPlayer(target, true, player, GameConstants.DeathReasons.PIRATE_FLINTLOCK);
+                if (!org.agmas.noellesroles.game.roles.neutral.chara.CharaRole.parry(target, player)) {
+                    boolean dropOnHuman = org.agmas.noellesroles.game.roles.neutral.chara.CharaRole.humanWillDieFromGun(target);
+                    // 击杀目标
+                    GameUtils.killPlayer(target, true, player, GameConstants.DeathReasons.PIRATE_FLINTLOCK);
 
-                // 80%概率掉落左轮手枪（参考强盗手枪的掉落逻辑）
-                if (!player.isCreative() && !game.isRole(player, ModRoles.EXECUTIONER) && game.isInnocent(target)) {
-                    boolean shouldDrop = player.getRandom().nextFloat() <= 0.8F;
-                    if (shouldDrop) {
-                        if (player.getMainHandItem().is(TMMItemTags.GUNS)) {
-                            player.setItemInHand(InteractionHand.MAIN_HAND, ItemStack.EMPTY);
-                            ItemEntity item = player.drop(TMMItems.REVOLVER.getDefaultInstance(), false, false);
-                            if (item != null) {
-                                item.setPickUpDelay(10);
-                                item.setThrower(player);
+                    // 80%概率掉落左轮手枪（参考强盗手枪的掉落逻辑）
+                    if (!player.isCreative() && !game.isRole(player, ModRoles.EXECUTIONER) && (game.isInnocent(target) || dropOnHuman)) {
+                        boolean shouldDrop = player.getRandom().nextFloat() <= 0.8F;
+                        if (shouldDrop) {
+                            if (player.getMainHandItem().is(TMMItemTags.GUNS)) {
+                                player.setItemInHand(InteractionHand.MAIN_HAND, ItemStack.EMPTY);
+                                ItemEntity item = player.drop(TMMItems.REVOLVER.getDefaultInstance(), false, false);
+                                if (item != null) {
+                                    item.setPickUpDelay(10);
+                                    item.setThrower(player);
+                                }
+                                ServerPlayNetworking.send(player, new GunDropPayload());
                             }
-                            ServerPlayNetworking.send(player, new GunDropPayload());
                         }
                     }
                 }
@@ -132,7 +138,7 @@ public record PirateFlintlockShootPayload(int target) implements CustomPacketPay
 
             // 添加30秒冷却
             if (!killedUndead && !player.isCreative()) {
-                player.getCooldowns().addCooldown(ModItems.PIRATE_FLINTLOCK, 30 * 20);
+                player.getCooldowns().addCooldown(ModItems.PIRATE_FLINTLOCK, CharaMeta.gunCooldown(player, 30 * 20));
             }
         }
     }

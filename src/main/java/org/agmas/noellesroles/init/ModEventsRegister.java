@@ -1681,16 +1681,16 @@ public class ModEventsRegister {
         MapScanner.registerMapScanEvent();
         CustomWinnerClass.registerCustomWinners();
         XiaoNaoHandler.registerEvent();
-        // 通用物证：血迹路径。凶手击杀后开始"滴血跟随"，边走边沿途留下会衰减的血迹（仅他杀触发）。
-        /*
+        // 左轮击杀彩虹苦力怕后引爆，与血迹开关独立。
         OnPlayerDeathWithKiller.EVENT.register((victim, killer, deathReason) -> {
             if (victim instanceof ServerPlayer creeper && GameConstants.DeathReasons.REVOLVER.equals(deathReason)) {
                 SREGameWorldComponent gw = SREGameWorldComponent.KEY.get(creeper.level());
-                if (gw != null && gw.isRole(creeper, org.agmas.noellesroles.role.bouns.BounsRoles.CREEPER)) {
+                if (gw != null && gw.isRole(creeper, org.agmas.noellesroles.role.BounsRoles.CREEPER)) {
                     org.agmas.noellesroles.game.roles.killer.creeper.CreeperPlayerComponent.onRevolverDeath(creeper);
                 }
             }
         });
+        // 通用物证仅在近距离他杀时触发。
         OnPlayerDeathWithKiller.EVENT.register((victim, killer, deathReason) -> {
             io.wifi.starrailexpress.SREConfig cfg = io.wifi.starrailexpress.SREConfig.instance();
             if (cfg == null || !cfg.enableForensicEvidence || !cfg.forensicBloodTrail)
@@ -1710,8 +1710,9 @@ public class ModEventsRegister {
                     && cat != io.wifi.starrailexpress.game.forensic.ForensicCategory.BLUNT)
                 return;
             // 仅一定距离内才会有血迹（鼓励远距离射击）
-            int track_distance= GameConstants.getBloodTrackWetDistance();
-            if (killer.distanceToSqr(victim) <= track_distance) {
+            double range = GameConstants.getBloodTrackWetDistance();
+            if (killer == victim || range <= 0 || cfg.forensicBloodTrailSeconds <= 0
+                    || killer.distanceToSqr(victim) > range * range) {
                 return;
             }
             // 凶器大类决定滴血持续时长（整体缩短：枪较长，刀较短，球棒居中）
@@ -1723,7 +1724,6 @@ public class ModEventsRegister {
             };
             gw.startKillerBleed(killerSp, victim.position(), victim.level().getGameTime(), bleedTicks);
         });
-         */
         OnPlayerDeathWithKiller.EVENT.register((victim, killer, deathReason) -> {
             SREGameWorldComponent gameWorld = SREGameWorldComponent.KEY.get(victim.level());
             if (gameWorld == null || !gameWorld.isRunning())
@@ -2092,8 +2092,7 @@ public class ModEventsRegister {
             if (gameWorldComponent.isRole(player, ModRoles.SEA_KING)) {
                 if (player.level() instanceof ServerLevel level) {
                     for (var e : level.getAllEntities()) {
-                        if (e instanceof ThrownTrident te)
-                            if (te.getOwner().getUUID().equals(player.getUUID())) {
+                        if (e instanceof ThrownTrident te && te.getOwner() == player) {
                                 player.drop(TMMItems.REVOLVER.getDefaultInstance(), false);
                                 te.discard();
                             }

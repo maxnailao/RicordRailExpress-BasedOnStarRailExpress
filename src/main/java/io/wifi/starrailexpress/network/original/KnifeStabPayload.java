@@ -1,5 +1,9 @@
 package io.wifi.starrailexpress.network.original;
 
+import org.agmas.noellesroles.game.roles.neutral.chara.CharaRole;
+import org.agmas.noellesroles.game.roles.neutral.chara.CharaItems;
+import org.agmas.noellesroles.game.roles.neutral.chara.CharaMeta;
+import io.wifi.starrailexpress.content.item.KnifeItem;
 import io.wifi.starrailexpress.SRE;
 
 import io.wifi.starrailexpress.api.TMMRoles;
@@ -49,7 +53,7 @@ public record KnifeStabPayload(int target) implements CustomPacketPayload {
          * 海盗弯刀使用独立15秒冷却，其他刀使用原版刀冷却
          */
         private static void applyKnifeCooldown(ServerPlayer player) {
-            if (player.isCreative()) return;
+            if (player.getMainHandItem().is(CharaItems.KNIFE) || player.isCreative()) return;
             var cooldowns = player.getCooldowns();
             if (player.getMainHandItem().is(ModItems.PIRATE_CUTLASS)) {
                 cooldowns.addCooldown(ModItems.PIRATE_CUTLASS,
@@ -69,10 +73,15 @@ public record KnifeStabPayload(int target) implements CustomPacketPayload {
             }
         }
 
+        private static void impact(ServerPlayer player, Entity target, boolean chara) {
+            if (chara) CharaRole.strike(player, target);
+            else target.playSound(TMMSounds.ITEM_KNIFE_STAB, 1.0f, 1.0f);
+        }
+
         @Override
         public void receive(@NotNull KnifeStabPayload payload, ServerPlayNetworking.@NotNull Context context) {
             ServerPlayer player = context.player();
-            if (!SackGhostActions.allowAttack(player)) return;
+            if (CharaMeta.disarmed(player) || !SackGhostActions.allowAttack(player)) return;
             if (io.wifi.starrailexpress.anticheat.ClickAntiCheat.isLocked(player)) {
                 return;
             }
@@ -83,11 +92,13 @@ public record KnifeStabPayload(int target) implements CustomPacketPayload {
                 return;
             }
             Entity targetEntity = player.serverLevel().getEntity(payload.target());
+            boolean chara = player.getMainHandItem().is(CharaItems.KNIFE);
+            if (chara && !CharaRole.canStab(player, targetEntity)) return;
 
             // 布谷鸟的蛋：蓄力释放后可直接刀碎；蛋非玩家——不进刀冷却、不消耗耐久
             if (CuckooEggHandler.isEggInteraction(targetEntity) && targetEntity.distanceTo(player) <= 4.0) {
                 if (CuckooEggHandler.tryBreakEggByAttacker(targetEntity, player)) {
-                    targetEntity.playSound(TMMSounds.ITEM_KNIFE_STAB, 1.0f, 1.0f);
+                    impact(player, targetEntity, chara);
                     player.swing(InteractionHand.MAIN_HAND);
                 }
                 return;
@@ -98,7 +109,7 @@ public record KnifeStabPayload(int target) implements CustomPacketPayload {
                 if (drone.distanceTo(player) > 4.0)
                     return;
                 if (drone.destroyByPlayer(player)) {
-                    drone.playSound(TMMSounds.ITEM_KNIFE_STAB, 1.0f, 1.0f);
+                    impact(player, drone, chara);
                     player.swing(InteractionHand.MAIN_HAND);
                     applyKnifeCooldown(player);
                 }
@@ -110,7 +121,7 @@ public record KnifeStabPayload(int target) implements CustomPacketPayload {
                 if (phantomEntity.distanceTo(player) > 4.0)
                     return;
                 phantomEntity.playerHurt(player, GameConstants.DeathReasons.PHANTOM_DESTROYED);
-                phantomEntity.playSound(TMMSounds.ITEM_KNIFE_STAB, 1.0f, 1.0f);
+                impact(player, phantomEntity, chara);
                 player.swing(InteractionHand.MAIN_HAND);
                 applyKnifeCooldown(player);
                 return;
@@ -121,7 +132,7 @@ public record KnifeStabPayload(int target) implements CustomPacketPayload {
                 if (puppeteerBodyEntity.distanceTo(player) > 4.0)
                     return;
                 puppeteerBodyEntity.playerHurt(player, Noellesroles.id("knife_puppeteer_body"));
-                puppeteerBodyEntity.playSound(TMMSounds.ITEM_KNIFE_STAB, 1.0f, 1.0f);
+                impact(player, puppeteerBodyEntity, chara);
                 player.swing(InteractionHand.MAIN_HAND);
                 applyKnifeCooldown(player);
                 return;
@@ -145,7 +156,7 @@ public record KnifeStabPayload(int target) implements CustomPacketPayload {
                 }
                 io.wifi.starrailexpress.traindummy.TrainDummyCombat.applyLethal(dummy, player,
                         GameConstants.DeathReasons.KNIFE);
-                dummy.playSound(TMMSounds.ITEM_KNIFE_STAB, 1.0f, 1.0f);
+                impact(player, dummy, chara);
                 if (dummyDurabilityKnife && KillerKnifeDurability.consumeOne(dummyKnife, player)) {
                     player.displayClientMessage(
                             Component.translatable("message.sre.knife.broken")
@@ -180,6 +191,10 @@ public record KnifeStabPayload(int target) implements CustomPacketPayload {
                 }
             }
             GameUtils.killPlayer(target, true, player, GameConstants.DeathReasons.KNIFE);
+            if (chara) {
+                player.swing(InteractionHand.MAIN_HAND);
+                return;
+            }
             // 塑水苦无特别皮肤：击杀音效仅对击杀者播放，其他玩家仍听见正常音效
             if (io.wifi.starrailexpress.util.SushuiKunaiSkinHandler.hasKunaiSkinEquipped(player, knife)) {
                 io.wifi.starrailexpress.util.SushuiKunaiSkinHandler.playKillSound(
@@ -198,9 +213,9 @@ public record KnifeStabPayload(int target) implements CustomPacketPayload {
             // 仅击杀者本人可见：用 sendParticles(..., ServerPlayer) 只把粒子发给 player（击杀者），
             // 不再全员广播；"持星光"条件已由 xingguangKill（主手刀皮肤判定）保证。
             // 判定与其他特别皮肤 Handler 统一：组件命中即 true，否则回落实时装备查询（组件会被冻结）
-            boolean xingguangKill = io.wifi.starrailexpress.client.XingguangClientEffects.SKIN_ID
+            boolean xingguangKill = KnifeItem.XINGGUANG
                     .equals(knife.get(io.wifi.starrailexpress.index.SREDataComponentTypes.SKIN))
-                    || io.wifi.starrailexpress.client.XingguangClientEffects.SKIN_ID
+                    || KnifeItem.XINGGUANG
                     .equals(io.wifi.starrailexpress.util.ItemSkinManager.getEquippedSkin(player, knife));
             if (xingguangKill) {
                 ServerLevel fxLevel = player.serverLevel();
@@ -212,9 +227,9 @@ public record KnifeStabPayload(int target) implements CustomPacketPayload {
                         new io.wifi.starrailexpress.network.original.XingguangKillFxS2CPayload(false, false));
             }
             // 猩红之爪（传承）皮肤：击杀后仅向击杀者发送通知，触发全屏暗红滤镜
-            boolean clawKill = io.wifi.starrailexpress.client.XingguangPoseManager.XINGHONG_CLAW_SKIN_ID
+            boolean clawKill = KnifeItem.CLAW
                     .equals(knife.get(io.wifi.starrailexpress.index.SREDataComponentTypes.SKIN))
-                    || io.wifi.starrailexpress.client.XingguangPoseManager.XINGHONG_CLAW_SKIN_ID
+                    || KnifeItem.CLAW
                     .equals(io.wifi.starrailexpress.util.ItemSkinManager.getEquippedSkin(player, knife));
             if (clawKill) {
                 io.wifi.starrailexpress.network.PacketTracker.sendToClient(player,

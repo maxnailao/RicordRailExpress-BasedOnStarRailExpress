@@ -27,13 +27,20 @@ public class ClientSkinCache {
         ClientPlayConnectionEvents.DISCONNECT.register((a, b) -> {
             // 加入游戏清空信息
             ClientSkinCache.PLAYER_ENTRIES_CACHE.clear();
+            displayTags.clear();
+        });
+        net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents.END_WORLD_TICK.register(world -> {
+            if (world.getGameTime() % 20 != 0 || PLAYER_ENTRIES_CACHE.isEmpty()) return;
+            var connection = Minecraft.getInstance().getConnection();
+            if (connection == null) return;
+            PLAYER_ENTRIES_CACHE.keySet().removeIf(id -> connection.getPlayerInfo(id) == null);
         });
         
         ClientPlayerInfoUpdatePacketEvents.UPDATE.register((action, playerinfo) -> {
             if (action.contains(ClientboundPlayerInfoUpdatePacket.Action.ADD_PLAYER)) {
                 if (playerinfo.getProfile() != null && playerinfo.getSkin() != null) {
                     var id = playerinfo.getProfile().getId();
-                    if (Minecraft.getInstance().player == null || id == Minecraft.getInstance().player.getUUID())
+                    if (Minecraft.getInstance().player == null || id.equals(Minecraft.getInstance().player.getUUID()))
                         return;
                     PLAYER_ENTRIES_CACHE.put(id,
                             playerinfo);

@@ -25,7 +25,7 @@ import java.util.Set;
  * 可同步的自定义内容通道。
  *
  * <p>
- * 每个通道对应「服务端存档里的一份 JSON 配置文件 + 客户端 config 目录的一份同步副本」，
+ * 每个通道对应「服务端存档里的一份 JSON 配置文件 + 客户端按内容哈希区分的同步缓存」，
  * 四个通道（自定义职业 / 自定义修饰符 / 自定义列车物品 / 自定义方块）共用同一套握手 + 按需
  * 下发的同步协议，见 {@link ContentSyncServer} 与
  * {@link io.wifi.starrailexpress.client.network.ContentSyncClient}。

@@ -1,5 +1,7 @@
 package org.agmas.noellesroles.content.item;
 
+import org.agmas.noellesroles.game.roles.neutral.chara.CharaMeta;
+
 import org.agmas.noellesroles.content.entity.SculptorStatueEntity;
 import org.agmas.noellesroles.content.entity.UndeadEntity;
 import io.wifi.starrailexpress.SRE;
@@ -59,6 +61,7 @@ public record DesertEagleShootPayload(Action action, int targetId, boolean isHea
         public void receive(@NotNull DesertEagleShootPayload payload,
                 ServerPlayNetworking.@NotNull Context context) {
             ServerPlayer player = context.player();
+            if (CharaMeta.fireBlocked(player)) return;
             if (SackGhostActions.itemsBlocked(player)) return;
             ItemStack mainHandStack = player.getMainHandItem();
 
@@ -95,7 +98,7 @@ public record DesertEagleShootPayload(Action action, int targetId, boolean isHea
             if (killedUndead) {
                 player.getCooldowns().removeCooldown(mainHandStack.getItem());
             } else if (!player.isCreative()) {
-                player.getCooldowns().addCooldown(mainHandStack.getItem(), DesertEagleItem.SHOOT_COOLDOWN);
+                player.getCooldowns().addCooldown(mainHandStack.getItem(), CharaMeta.gunCooldown(player, DesertEagleItem.SHOOT_COOLDOWN));
             }
 
             // 播放沙漠之鹰射击音效
@@ -109,9 +112,9 @@ public record DesertEagleShootPayload(Action action, int targetId, boolean isHea
             PacketTracker.sendToClient(player, new ShootMuzzleS2CPayload(player.getId()));
 
             // 密客的无人机：一击击落（弹药/冷却/枪声/枪口火焰已在前段统一处理）
-            if (targetEntity instanceof org.agmas.noellesroles.game.roles.neutral.cipher.CipherDroneEntity drone
-                    && drone.distanceToSqr(player) < DesertEagleItem.RANGE * DesertEagleItem.RANGE
-                    && drone.shotByGun(player)) {
+            if (targetEntity instanceof org.agmas.noellesroles.game.roles.neutral.chara.GunTarget gunTarget
+                    && gunTarget.distanceToSqr(player) < DesertEagleItem.RANGE * DesertEagleItem.RANGE
+                    && gunTarget.shotByGun(player)) {
                 return;
             }
 
@@ -140,9 +143,13 @@ public record DesertEagleShootPayload(Action action, int targetId, boolean isHea
                     }
                 }
 
+                if (org.agmas.noellesroles.game.roles.neutral.chara.CharaRole.parry(target, player)) {
+                    OnRevolverUsed.fire(player, target, false);
+                    return;
+                }
                 // 掉落逻辑 - 参考狙击枪：好人打好人时掉落沙鹰、给予左轮
                 // 巫毒师在 voodooShotLikeEvil 配置下视为邪恶目标，不触发掉落
-                if (game.isInnocent(target) && !player.isCreative()
+                if ((game.isInnocent(target) || org.agmas.noellesroles.game.roles.neutral.chara.CharaRole.humanWillDieFromGun(target)) && !player.isCreative()
                         && !game.isRole(player, ModRoles.EXECUTIONER)
                         && !(NoellesRolesConfig.HANDLER.instance().voodooShotLikeEvil
                                 && game.isRole(target, ModRoles.VOODOO))) {
@@ -203,7 +210,7 @@ public record DesertEagleShootPayload(Action action, int targetId, boolean isHea
 
             // 设置2.5秒换弹冷却（50 ticks）
             if (!player.isCreative()) {
-                player.getCooldowns().addCooldown(mainHandStack.getItem(), 50);
+                player.getCooldowns().addCooldown(mainHandStack.getItem(), CharaMeta.gunCooldown(player, 50));
             }
         }
     }

@@ -15,6 +15,7 @@
 
 package io.wifi.starrailexpress.client.hud;
 
+import org.agmas.noellesroles.game.roles.neutral.chara.client.CharaHud;
 import io.wifi.starrailexpress.SREClientConfig;
 import io.wifi.starrailexpress.client.SREClient;
 import io.wifi.starrailexpress.client.StaminaRenderer;
@@ -68,7 +69,7 @@ public final class TrainBottomHudLayout {
 
     /** 从下往上第 {@code slot} 根状态条的中心线 Y（slot 0 = 最下面那根）。 */
     public static int barCenterY(GuiGraphics graphics, int slot) {
-        return graphics.guiHeight() - BASE_BAR_CENTER_FROM_BOTTOM - Math.max(0, slot) * BAR_PITCH;
+        return graphics.guiHeight() - (CharaHud.visible() ? 72 : BASE_BAR_CENTER_FROM_BOTTOM) - Math.max(0, slot) * BAR_PITCH;
     }
 
     /** 从下往上第 {@code slot} 根状态条的顶边 Y（配合 {@link #BAR_HEIGHT} 使用 fill）。 */
@@ -149,9 +150,9 @@ public final class TrainBottomHudLayout {
         if (HotbarCooldownRenderer.isMainHandCooldownTextVisible()) {
             bottom -= lineHeight + 2;
         }
-        // 原版 actionbar（displayClientMessage(msg, true)）画在 guiHeight - 68，占一行
+        // 原版 actionbar（displayClientMessage(msg, true)）常态画在 guiHeight - 68；Chara 底栏下已上移 28px 至 guiHeight - 96
         if (minecraft != null && minecraft.gui != null && minecraft.gui.overlayMessageTime > 0) {
-            int actionBarTop = graphics.guiHeight() - 68;
+            int actionBarTop = graphics.guiHeight() - (CharaHud.visible() ? 96 : 68);
             bottom = Math.min(bottom, actionBarTop - 2);
         }
         return bottom;

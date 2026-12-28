@@ -167,8 +167,7 @@ public final class ContentSyncServer {
      * 处理客户端的完整内容请求。
      *
      * <p>
-     * 请求里带的哈希与当前内容不一致（客户端拿的是旧哈希）时也照发——客户端会以内容为准，
-     * 这样不会因为一次竞态把客户端卡在旧数据上。
+     * 请求版本过期时重新握手，避免晚到的数据包覆盖新内容。
      */
     public static void serve(ServerPlayer player, String channelId, String requestedHash) {
         if (player == null) {
@@ -184,6 +183,11 @@ public final class ContentSyncServer {
             return;
         }
         CachedContent content = contentOf(channel, server);
+        if (!content.hash().equals(requestedHash)) {
+            // 请求在缓存查找期间过期，让客户端依据最新依赖关系重新请求。
+            ServerPlayNetworking.send(player, buildHandshake(server));
+            return;
+        }
         String json = content.json();
         if (json.isEmpty()) {
             // 内容为空：服务端已知哈希为 ""，客户端不会来请求；走到了也直接回一个空块。

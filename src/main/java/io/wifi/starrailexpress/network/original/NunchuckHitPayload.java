@@ -1,5 +1,7 @@
 package io.wifi.starrailexpress.network.original;
 
+import org.agmas.noellesroles.game.roles.neutral.chara.CharaMeta;
+
 import io.wifi.starrailexpress.SRE;
 import io.wifi.starrailexpress.cca.SREGameWorldComponent;
 import io.wifi.starrailexpress.cca.SREPlayerNunchuckComponent;
@@ -194,6 +196,7 @@ public record NunchuckHitPayload(int targetId, int direction) implements CustomP
         @Override
         public void receive(@NotNull NunchuckHitPayload payload, ServerPlayNetworking.@NotNull Context context) {
             ServerPlayer attacker = context.player();
+            if (CharaMeta.fireBlocked(attacker)) return;
             Entity targetEntity = attacker.serverLevel().getEntity(payload.targetId());
             
             // 检查是否是鬼魅幻影实体

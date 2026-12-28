@@ -45,6 +45,24 @@ public final class FootstepVanishEffectSync {
         ServerTickEvents.END_SERVER_TICK.register(FootstepVanishEffectSync::onServerTick);
     }
 
+    /** 特工和刺客共用的静步，开启和关闭时立即同步，避免短按时漏掉脚步声。 */
+    public static void applySilentStep(ServerPlayer player, int ticks) {
+        player.addEffect(new MobEffectInstance(ModEffects.JINGMOQIANXING, ticks, 0, false, false, true));
+        player.addEffect(new MobEffectInstance(ModEffects.JINGBU, ticks, 0, false, false, true));
+        syncSilentStep(player, player.serverLevel().getServer().getPlayerList().getPlayers());
+    }
+
+    public static void removeSilentStep(ServerPlayer player) {
+        player.removeEffect(ModEffects.JINGMOQIANXING);
+        player.removeEffect(ModEffects.JINGBU);
+        syncSilentStep(player, player.serverLevel().getServer().getPlayerList().getPlayers());
+    }
+
+    private static void syncSilentStep(ServerPlayer player, List<ServerPlayer> players) {
+        syncEffect(player, players, ModEffects.JINGMOQIANXING, HAD_JINGMOQIANXING);
+        syncEffect(player, players, ModEffects.JINGBU, HAD_JINGBU);
+    }
+
     private static void onServerTick(MinecraftServer server) {
         if (server.overworld().getGameTime() % REFRESH_INTERVAL != 0) {
             return;
@@ -60,8 +78,7 @@ public final class FootstepVanishEffectSync {
 
         for (ServerPlayer player : players) {
             syncEffect(player, players, ModEffects.FOOTSTEP_VANISH, HAD_FOOTSTEP_VANISH);
-            syncEffect(player, players, ModEffects.JINGMOQIANXING, HAD_JINGMOQIANXING);
-            syncEffect(player, players, ModEffects.JINGBU, HAD_JINGBU);
+            syncSilentStep(player, players);
         }
     }
 

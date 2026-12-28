@@ -48,7 +48,7 @@ public class HudMoodRenderer {
             "ghost_loose_end", "godfather", "houraisan_kaguya", "huziwara_no_mokou", "initiate", "janitor",
             "kawashiro_nitori", "kidnapper", "leader", "licensed_villain", "lin_family", "loose_end",
             "mafioso", "mercenary", "monokuma", "morichika_rinnosuke", "munaiyi_desert", "nianshou",
-            "nutritionist", "parasol", "pelican", "pigegade_piggod", "pumpkin_spirit", "qingsuanzhe_morelooseend",
+            "nutritionist", "parasol", "chara", "pelican", "pigegade_piggod", "pumpkin_spirit", "qingsuanzhe_morelooseend",
             "rabbit_wansui", "raven", "reasoner", "recorder", "roulette_devil", "saigyouji_yuyuko",
             "shuangqianghuigeichudaan_shuangqiangke", "snowguai_wow", "super_loose_end", "thief", "thousand_faces", "tufu_morelooseend",
             "wayfarer", "yandere", "zhuimu_dream");
@@ -145,13 +145,15 @@ public class HudMoodRenderer {
     public static ResourceLocation getMoodIconByTeam(SRERole role) {
         if (role != null && "noellesroles".equals(role.identifier().getNamespace())) {
             String path = role.identifier().getPath();
+            if ("chara".equals(path) && org.agmas.noellesroles.game.roles.neutral.chara.client.CharaHud.isHuman())
+                return Noellesroles.id("hud/mood_chara_human");
             switch (path) {
                 case "corrupt_cop", "white_knight_pestilence", "red_knight_strife", "black_knight_famine", "pale_knight_death", "fifth_seal_soul", "sixth_seal_judgement",
                      "adventurer", "diver", "guest_ghost", "jailer", "jialebihaidao",
                      "ma_chen_xu", "majo", "monokuma", "pilot", "pre_witch", "sea_king",
                      "shadow_falcon", "shouyiyuan", "snow_hunter", "swast", "theboatboat",
                      "thenewfisher", "tianqiyubaoyuan", "water_ghost", "witch_accomplice", "xunguiren",
-                     "jiale_killer":
+                     "jiale_killer", "stinky_penguin":
                     return Noellesroles.id("hud/mood_" + path);
                 default:
             }

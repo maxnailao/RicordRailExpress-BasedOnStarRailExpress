@@ -8,7 +8,6 @@ import net.minecraft.server.MinecraftServer;
 import net.minecraft.world.level.storage.LevelResource;
 
 import java.io.BufferedReader;
-import java.io.BufferedWriter;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -77,15 +76,8 @@ public class CustomRoleConfig {
         saveToPath(configPath);
     }
 
-    private void saveToPath(Path configPath) {
-        try {
-            Files.createDirectories(configPath.getParent());
-            try (BufferedWriter writer = Files.newBufferedWriter(configPath, StandardCharsets.UTF_8)) {
-                GSON.toJson(this, writer);
-            }
-        } catch (Exception e) {
-            System.err.println("[CustomRole] Failed to save: " + e.getMessage());
-        }
+    private boolean saveToPath(Path configPath) {
+        return io.wifi.starrailexpress.synccontent.CustomConfigWriter.save(configPath, GSON, this);
     }
 
     /** 保存到默认路径（存档目录或config目录） */
@@ -99,31 +91,9 @@ public class CustomRoleConfig {
         return loadFromPath(configPath);
     }
 
-    /** 一律从存档文件读取配置 */
+    /** 读取当前存档或本地编辑文件 */
     public static CustomRoleConfig loadPreferWorldPath(MinecraftServer server) {
-        // 优先使用 server 直接获取当前 world 存档路径
-        if (server != null) {
-            try {
-                java.nio.file.Path worldPath = server.getWorldPath(LevelResource.ROOT);
-                CustomRoleConfig cfg = loadFromFile(worldPath);
-                if (cfg != null && cfg.roles != null && !cfg.roles.isEmpty()) return cfg;
-            } catch (Exception ignored) {}
-        }
-        // server 为 null 或 world 路径无配置时，遍历 saves 目录查找
-        try {
-            java.nio.file.Path savesDir = FabricLoader.getInstance().getGameDir().resolve("saves");
-            if (java.nio.file.Files.exists(savesDir) && java.nio.file.Files.isDirectory(savesDir)) {
-                try (var stream = java.nio.file.Files.list(savesDir)) {
-                    for (java.nio.file.Path worldDir : stream.toList()) {
-                        if (!java.nio.file.Files.isDirectory(worldDir)) continue;
-                        CustomRoleConfig cfg = loadFromFile(worldDir);
-                        if (cfg != null && cfg.roles != null && !cfg.roles.isEmpty()) return cfg;
-                    }
-                }
-            }
-        } catch (Exception ignored) {}
-        // 存档中找不到任何配置，返回空实例（不回退到 config 目录）
-        return getInstance();
+        return server == null ? loadFromDefaultPath() : loadFromFile(server.getWorldPath(LevelResource.ROOT));
     }
 
     public void addRole(CustomRoleData role) {
@@ -139,16 +109,9 @@ public class CustomRoleConfig {
     }
 
     /**
-     * 将配置保存到 world 存档目录（不从 config 目录回退）
+     * 保存到当前存档，无本地服务端时仅保存到本地编辑文件
      */
-    public void savePreferWorldPath(MinecraftServer server) {
-        if (server != null) {
-            try {
-                java.nio.file.Path worldPath = server.getWorldPath(LevelResource.ROOT);
-                saveToFile(worldPath);
-                return;
-            } catch (Exception ignored) {}
-        }
-        // server 为 null 时不保存
+    public boolean savePreferWorldPath(MinecraftServer server) {
+        return saveToPath(server == null ? getConfigPath() : server.getWorldPath(LevelResource.ROOT).resolve(FILE_NAME));
     }
 }

@@ -98,7 +98,7 @@ public class OggPlayer {
                 .getResource(oggLocation).orElseThrow().open()) {
             rawOggData = input.readAllBytes();
         } catch (Exception e) {
-            e.printStackTrace();
+            throw new IllegalStateException("音频资源预读失败 " + oggLocation, e);
         }
     }
 
@@ -204,11 +204,11 @@ public class OggPlayer {
         } catch (Exception e) {
             e.printStackTrace();
         } finally {
-            if (!stopping.get()) {
-                if (line != null) {
-                    line.drain();
-                    line.close();
-                }
+            SourceDataLine output = line;
+            try {
+                if (output != null && output.isOpen() && !stopping.get()) output.drain();
+            } finally {
+                if (output != null) output.close();
                 playing.set(false);
                 stopped = true;
                 ACTIVE_PLAYERS.remove(this);
@@ -236,8 +236,10 @@ public class OggPlayer {
                     false);
 
             DataLine.Info info = new DataLine.Info(SourceDataLine.class, pcmFmt);
+            if (stopped) return;
             line = (SourceDataLine) AudioSystem.getLine(info);
             line.open(pcmFmt, 16384);
+            if (stopped) return;
             frameOffset = line.getLongFramePosition();
             line.start();
 

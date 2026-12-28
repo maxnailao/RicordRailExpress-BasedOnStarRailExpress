@@ -1,5 +1,7 @@
 package io.wifi.starrailexpress.network.original;
 
+import org.agmas.noellesroles.game.roles.neutral.chara.CharaMeta;
+
 import org.agmas.noellesroles.content.entity.SculptorStatueEntity;
 import org.agmas.noellesroles.content.entity.UndeadEntity;
 import io.wifi.starrailexpress.SRE;
@@ -73,6 +75,7 @@ public record SniperShootPayload(Action action, int targetOrShooterId, @Nullable
         @Override
         public void receive(@NotNull SniperShootPayload payload, ServerPlayNetworking.@NotNull Context context) {
             ServerPlayer player = context.player();
+            if (CharaMeta.fireBlocked(player)) return;
             if (SackGhostActions.itemsBlocked(player)) return;
             if (io.wifi.starrailexpress.anticheat.ClickAntiCheat.isLocked(player)) {
                 return;
@@ -126,18 +129,18 @@ public record SniperShootPayload(Action action, int targetOrShooterId, @Nullable
                         player.getCooldowns().removeCooldown(mainHandStack.getItem());
                     } else if (!player.isCreative()) {
                         player.getCooldowns().addCooldown(mainHandStack.getItem(),
-                                GameConstants.ITEM_COOLDOWNS.getOrDefault(mainHandStack.getItem(), 0));
+                                CharaMeta.gunCooldown(player, GameConstants.ITEM_COOLDOWNS.getOrDefault(mainHandStack.getItem(), 0)));
                         var game = SREGameWorldComponent.KEY.get(player.level());
                         if (game.isRole(player, ModRoles.SNOW_HUNTER)) {
                             var snowComp = org.agmas.noellesroles.component.ModComponents.SNOW_HUNTER.get(player);
                             int sniperCooldown = (snowComp != null && snowComp.isSniperStance())
                                     ? org.agmas.noellesroles.game.roles.killer.snow_hunter.SnowHunterPlayerComponent.SNIPER_STANCE_COOLDOWN_TICKS
                                     : org.agmas.noellesroles.game.roles.killer.snow_hunter.SnowHunterPlayerComponent.NORMAL_SNIPER_COOLDOWN_TICKS;
-                            player.getCooldowns().addCooldown(mainHandStack.getItem(), sniperCooldown);// 狙击姿态20s，常规30s
+                            player.getCooldowns().addCooldown(mainHandStack.getItem(), CharaMeta.gunCooldown(player, sniperCooldown));// 狙击姿态20s，常规30s
                         }
                         // 清算者射击冷却：未击杀1秒，击杀后3秒（先设置1秒，击杀后再覆盖）
                         if (game.isRole(player, ModRoles.LIQUIDATOR_LOOSE_END)) {
-                            player.getCooldowns().addCooldown(mainHandStack.getItem(), 20); // 1s冷却
+                            player.getCooldowns().addCooldown(mainHandStack.getItem(), CharaMeta.gunCooldown(player, 20)); // 1s冷却
                         }
                     }
 
@@ -162,9 +165,9 @@ public record SniperShootPayload(Action action, int targetOrShooterId, @Nullable
                                 GameConstants.DeathReasons.SNIPER_RIFLE);
                     }
                     // 密客的无人机：狙击可一击击落（弹药/冷却/枪声/枪口火焰已在前面统一处理）
-                    if (hitEntity instanceof org.agmas.noellesroles.game.roles.neutral.cipher.CipherDroneEntity drone
-                            && drone.distanceTo(player) < 200.0
-                            && drone.shotByGun(player)) {
+                    if (hitEntity instanceof org.agmas.noellesroles.game.roles.neutral.chara.GunTarget gunTarget
+                            && gunTarget.distanceTo(player) < 200.0
+                            && gunTarget.shotByGun(player)) {
                         return;
                     }
                     // 检查是否是幻术师假人
@@ -182,6 +185,7 @@ public record SniperShootPayload(Action action, int targetOrShooterId, @Nullable
                             }
                         }
 
+                        if (org.agmas.noellesroles.game.roles.neutral.chara.CharaRole.parry(target, player)) return;
                         double distance = player.distanceTo(target);
                         boolean longRangeKill = distance >= 50.0;
 
@@ -193,7 +197,7 @@ public record SniperShootPayload(Action action, int targetOrShooterId, @Nullable
                             }
                         }
                         // 击杀逻辑 - 狙击枪对雪原猎手和亡命徒变体不掉落
-                        if (game.isInnocent(target) && !player.isCreative()) {
+                        if ((game.isInnocent(target) || org.agmas.noellesroles.game.roles.neutral.chara.CharaRole.humanWillDieFromGun(target)) && !player.isCreative()) {
                             // 雪原猎手使用狙击枪射击时，不触发掉落
                             if (game.isRole(player, ModRoles.SNOW_HUNTER)) {
                                 // 这里什么都不做，直接继续执行击杀
@@ -216,7 +220,7 @@ public record SniperShootPayload(Action action, int targetOrShooterId, @Nullable
                         if (!player.isCreative()) {
                             var game2 = SREGameWorldComponent.KEY.get(player.level());
                             if (game2.isRole(player, ModRoles.LIQUIDATOR_LOOSE_END)) {
-                                player.getCooldowns().addCooldown(mainHandStack.getItem(), 60); // 3s冷却
+                                player.getCooldowns().addCooldown(mainHandStack.getItem(), CharaMeta.gunCooldown(player, 60)); // 3s冷却
                             }
                         }
                     }
@@ -250,7 +254,7 @@ public record SniperShootPayload(Action action, int targetOrShooterId, @Nullable
 
                     // 设置冷却时间（6秒）
                     if (!player.isCreative())
-                        player.getCooldowns().addCooldown(mainHandStack.getItem(), 120);
+                        player.getCooldowns().addCooldown(mainHandStack.getItem(), CharaMeta.gunCooldown(player, 120));
                 }
                 case INSTALL_SCOPE -> {
                     boolean inSniperStance = isSnowHunterInSniperStance(player);
@@ -285,7 +289,7 @@ public record SniperShootPayload(Action action, int targetOrShooterId, @Nullable
 
                     // 设置冷却时间（1秒）；若原本处于狙击姿态下的射击长冷却，不覆盖缩短现有冷却
                     if (!player.isCreative() && !alreadyOnCooldown)
-                        player.getCooldowns().addCooldown(mainHandStack.getItem(), 20);
+                        player.getCooldowns().addCooldown(mainHandStack.getItem(), CharaMeta.gunCooldown(player, 20));
                 }
                 case UNINSTALL_SCOPE -> {
                     boolean inSniperStance = isSnowHunterInSniperStance(player);
@@ -310,7 +314,7 @@ public record SniperShootPayload(Action action, int targetOrShooterId, @Nullable
 
                     // 设置冷却时间（1秒）；若原本处于狙击姿态下的射击长冷却，不覆盖缩短现有冷却
                     if (!player.isCreative() && !alreadyOnCooldown)
-                        player.getCooldowns().addCooldown(mainHandStack.getItem(), 20);
+                        player.getCooldowns().addCooldown(mainHandStack.getItem(), CharaMeta.gunCooldown(player, 20));
                 }
             }
         }

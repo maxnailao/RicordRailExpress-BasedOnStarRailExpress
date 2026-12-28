@@ -15,6 +15,8 @@
 
 package org.agmas.noellesroles.content.item;
 
+import org.agmas.noellesroles.game.roles.neutral.chara.CharaMeta;
+import net.minecraft.server.level.ServerPlayer;
 import io.wifi.starrailexpress.content.item.api.SREItemProperties.HeldLikeBat;
 import io.wifi.starrailexpress.content.item.api.SREItemProperties.TrainWeapon;
 import io.wifi.starrailexpress.game.GameUtils;
@@ -101,8 +103,7 @@ public class ShortShotgunItem extends Item implements HeldLikeBat, TrainWeapon {
         }
 
         // 检查玩家状态：旁观者或已死亡时不发射，防止蓄力期间死亡仍能开枪
-        Player player = (Player) user;
-        if (player.isSpectator() || !player.isAlive()) {
+        if (!(user instanceof ServerPlayer player) || CharaMeta.fireBlocked(player) || player.isSpectator() || !player.isAlive()) {
             return;
         }
 
@@ -145,7 +146,7 @@ public class ShortShotgunItem extends Item implements HeldLikeBat, TrainWeapon {
             InteractionHand usedHand = player.getUsedItemHand();
             stack.hurtAndBreak(1, player,
                     usedHand == InteractionHand.MAIN_HAND ? EquipmentSlot.MAINHAND : EquipmentSlot.OFFHAND);
-            player.getCooldowns().addCooldown(ModItems.SHORT_SHOTGUN, 30 * 20);
+            player.getCooldowns().addCooldown(ModItems.SHORT_SHOTGUN, CharaMeta.gunCooldown(player, 30 * 20));
         }
     }
 
@@ -202,7 +203,8 @@ public class ShortShotgunItem extends Item implements HeldLikeBat, TrainWeapon {
                         processed.add(target.getId());
                         // 防暴盾牌格挡：无论本次是致命扇形还是击退扇形，正举盾正面朝向枪口的目标
                         // 都会被挡下（消耗盾牌 1 点耐久），不吃击杀也不吃伤害与击退
-                        if (RiotShieldHandler.tryBlockAttack(target, player)) {
+                        if (org.agmas.noellesroles.game.roles.neutral.chara.CharaRole.parry(target, player)
+                                || RiotShieldHandler.tryBlockAttack(target, player)) {
                             continue;
                         }
                         if (lethal) {
@@ -219,6 +221,16 @@ public class ShortShotgunItem extends Item implements HeldLikeBat, TrainWeapon {
                         if (!processed.contains(statue.getId()) && canSeeTarget(world, player, statue)) {
                             processed.add(statue.getId());
                             statue.playerHurt(player, GameConstants.DeathReasons.PUPPETEER_GUN);
+                        }
+                    }
+                    // 密客无人机与存档星：散弹枪扇形内命中即击落/击碎
+                    for (net.minecraft.world.entity.Entity candidate : world.getEntitiesOfClass(
+                            net.minecraft.world.entity.Entity.class, tileBox,
+                            e -> e instanceof org.agmas.noellesroles.game.roles.neutral.chara.GunTarget
+                                    && !processed.contains(e.getId()) && !e.isRemoved())) {
+                        if (player instanceof ServerPlayer shooter && canSeeTarget(world, player, candidate)) {
+                            processed.add(candidate.getId());
+                            ((org.agmas.noellesroles.game.roles.neutral.chara.GunTarget) candidate).shotByGun(shooter);
                         }
                     }
                     // 密客无人机：致命扇形内命中即击落（击退扇形内不额外处理）

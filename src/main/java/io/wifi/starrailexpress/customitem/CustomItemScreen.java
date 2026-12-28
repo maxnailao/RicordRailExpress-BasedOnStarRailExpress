@@ -827,7 +827,7 @@ public class CustomItemScreen extends CustomEditorScreen {
             return;
         }
         data.sanitize();
-        CustomItemConfig config = CustomItemConfig.getInstance();
+        CustomItemConfig config = CustomItemConfig.loadPreferWorldPath(minecraft.getSingleplayerServer());
         if (config.isIdTaken(data.id, originalId, data)) {
             showMessage(Component.translatable(PREFIX + ".error.duplicate_id", data.id));
             return;
@@ -837,27 +837,24 @@ public class CustomItemScreen extends CustomEditorScreen {
         }
         config.removeItem(data.id);
         config.addItem(data);
-        config.savePreferWorldPath(minecraft.getSingleplayerServer());
-
-        try {
-            config.saveToDefaultPath();
-            CustomItemLoader.reloadClient();
-            CustomItemRenderer.clearCache();
-            // 刚填的「模型地址」还没被烘焙过：自动重载一次资源（等价于 F3+T）把它烘焙上
-            io.wifi.starrailexpress.client.model.CustomItemModelPlugin.rebakeIfNeeded();
-        } catch (Exception ignored) {
-        }
         var server = minecraft.getSingleplayerServer();
-        if (server != null) {
-            server.execute(() -> {
-                try {
-                    // 走重载命令的路径：除了重建物品索引与重新握手，还会连带重新注册引用这些物品的
-                    // 自定义职业（初始物品 / 任务奖励 / 商店条目）与修饰符
-                    CustomItemReloadCommand.reload(server);
-                } catch (Exception ignored) {
-                }
-            });
+        if (!config.savePreferWorldPath(server)) {
+            minecraft.gui.getChat().addMessage(Component.translatable("sre.custom_content.save_failed"));
+            return;
         }
+        if (server == null) {
+            minecraft.gui.getChat().addMessage(Component.translatable("sre.custom_content.saved_local"));
+            onClose();
+            return;
+        }
+        server.execute(() -> {
+            try {
+                // 走重载命令的路径：除了重建物品索引与重新握手，还会连带重新注册引用这些物品的
+                // 自定义职业（初始物品 / 任务奖励 / 商店条目）与修饰符
+                CustomItemReloadCommand.reload(server);
+            } catch (Exception ignored) {
+            }
+        });
         originalId = data.id;
         showMessage(Component.translatable(PREFIX + ".saved", data.id));
         onClose();
@@ -865,8 +862,6 @@ public class CustomItemScreen extends CustomEditorScreen {
 
     @Override
     protected void onOpenManage() {
-        CustomItemConfig config = CustomItemConfig.getInstance();
-        config.savePreferWorldPath(minecraft.getSingleplayerServer());
         minecraft.setScreen(new CustomItemManageScreen(() -> new CustomItemScreen()));
     }
 

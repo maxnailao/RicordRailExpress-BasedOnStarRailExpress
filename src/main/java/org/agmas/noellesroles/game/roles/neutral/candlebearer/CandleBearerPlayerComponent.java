@@ -247,24 +247,17 @@ public class CandleBearerPlayerComponent implements RoleComponent, ServerTicking
 
         corpseCandleCompleted.add(owner);
         successfulCandles++;
-        if (invisibilityCharges < MAX_INVISIBILITY_CHARGES) {
-            invisibilityCharges++;
-        }
         pendingCorpseGlow.put(owner, GLOW_DELAY_TICKS);
         pendingCampfireSounds.add(GLOW_DELAY_TICKS);
 
-        serverPlayer.displayClientMessage(
-                Component.translatable("message.noellesroles.candlebearer.corpse_success",
-                        successfulCandles,
-                        requiredCandles)
-                        .withStyle(ChatFormatting.GREEN),
-                true);
-        serverPlayer.displayClientMessage(
-                Component.translatable("message.noellesroles.candlebearer.charge_gained",
-                        invisibilityCharges,
-                        MAX_INVISIBILITY_CHARGES)
-                        .withStyle(ChatFormatting.GOLD),
-                true);
+        var result = Component.translatable("message.noellesroles.candlebearer.corpse_success",
+                successfulCandles, requiredCandles).withStyle(ChatFormatting.GREEN);
+        if (invisibilityCharges < MAX_INVISIBILITY_CHARGES) {
+            invisibilityCharges++;
+            result.append("  ").append(Component.translatable("message.noellesroles.candlebearer.charge_gained",
+                    invisibilityCharges, MAX_INVISIBILITY_CHARGES).withStyle(ChatFormatting.GOLD));
+        }
+        serverPlayer.displayClientMessage(result, true);
 
         if (successfulCandles >= requiredCandles && player.level() instanceof ServerLevel serverLevel) {
             RoleUtils.customWinnerWin(serverLevel,
@@ -284,7 +277,6 @@ public class CandleBearerPlayerComponent implements RoleComponent, ServerTicking
     }
 
     public boolean useAbility() {
-        // 冷却/次数由 RoleSkill 统一管理
         if (!(player instanceof ServerPlayer serverPlayer)) {
             return false;
         }

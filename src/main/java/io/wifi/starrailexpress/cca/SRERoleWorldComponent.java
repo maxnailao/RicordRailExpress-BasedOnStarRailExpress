@@ -1,5 +1,7 @@
 package io.wifi.starrailexpress.cca;
 
+import org.agmas.noellesroles.game.roles.neutral.chara.CharaMeta;
+
 import io.wifi.starrailexpress.SRE;
 import io.wifi.starrailexpress.api.SRERole;
 import io.wifi.starrailexpress.api.TMMRoles;
@@ -40,6 +42,7 @@ public class SRERoleWorldComponent implements AutoSyncedComponent {
         if (player == null) {
             return;
         }
+        if (roles.get(player) != role) CharaMeta.roleChanged(world, player);
         this.roles.put(player, role);
         if (sync)
             this.sync();
@@ -59,6 +62,7 @@ public class SRERoleWorldComponent implements AutoSyncedComponent {
 
     public void removeRole(UUID player, boolean sync) {
         if (player == null) return;
+        CharaMeta.roleChanged(world, player);
         roles.remove(player);
         if (sync)
             this.sync();

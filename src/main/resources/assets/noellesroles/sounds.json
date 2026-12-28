@@ -1,0 +1,6 @@
+{
+  "penguin.hey":   { "sounds": ["noellesroles:penguin/hey"] },
+  "penguin.gugu":  { "sounds": ["noellesroles:penguin/gugu"] },
+  "penguin.cry":   { "sounds": ["noellesroles:penguin/cry"] },
+  "penguin.death": { "sounds": ["noellesroles:penguin/death"] }
+}

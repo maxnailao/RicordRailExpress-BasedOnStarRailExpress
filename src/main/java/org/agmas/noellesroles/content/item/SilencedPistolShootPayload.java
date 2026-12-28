@@ -1,5 +1,7 @@
 package org.agmas.noellesroles.content.item;
 
+import org.agmas.noellesroles.game.roles.neutral.chara.CharaMeta;
+
 import org.agmas.noellesroles.content.entity.SculptorStatueEntity;
 import org.agmas.noellesroles.content.entity.UndeadEntity;
 import io.wifi.starrailexpress.SRE;
@@ -59,6 +61,7 @@ public record SilencedPistolShootPayload(Action action, int targetId) implements
         public void receive(@NotNull SilencedPistolShootPayload payload,
                 ServerPlayNetworking.@NotNull Context context) {
             ServerPlayer player = context.player();
+            if (CharaMeta.fireBlocked(player)) return;
             if (SackGhostActions.itemsBlocked(player)) return;
             ItemStack mainHandStack = player.getMainHandItem();
 
@@ -89,7 +92,7 @@ public record SilencedPistolShootPayload(Action action, int targetId) implements
             SculptorStatueEntity.destroyByGun(targetEntity, player, SilencedPistolItem.RANGE);
             boolean killedUndead = UndeadEntity.destroyByGun(targetEntity, player, SilencedPistolItem.RANGE);
             if (!killedUndead && !player.isCreative()) {
-                player.getCooldowns().addCooldown(mainHandStack.getItem(), 8 * 20);
+                player.getCooldowns().addCooldown(mainHandStack.getItem(), CharaMeta.gunCooldown(player, 8 * 20));
             }
 
             // 播放消音枪声 - 低音量(0.5f)，传播半径约8格 (0.5 * 16 = 8)
@@ -103,9 +106,9 @@ public record SilencedPistolShootPayload(Action action, int targetId) implements
             PacketTracker.sendToClient(player, new ShootMuzzleS2CPayload(player.getId()));
 
             // 密客的无人机：一击击落（弹药/冷却/枪声/枪口火焰已在前段统一处理）
-            if (targetEntity instanceof org.agmas.noellesroles.game.roles.neutral.cipher.CipherDroneEntity drone
-                    && drone.distanceToSqr(player) < SilencedPistolItem.RANGE * SilencedPistolItem.RANGE
-                    && drone.shotByGun(player)) {
+            if (targetEntity instanceof org.agmas.noellesroles.game.roles.neutral.chara.GunTarget gunTarget
+                    && gunTarget.distanceToSqr(player) < SilencedPistolItem.RANGE * SilencedPistolItem.RANGE
+                    && gunTarget.shotByGun(player)) {
                 return;
             }
 
@@ -129,9 +132,13 @@ public record SilencedPistolShootPayload(Action action, int targetId) implements
                         return;
                     }
                 }
+                if (org.agmas.noellesroles.game.roles.neutral.chara.CharaRole.parry(target, player)) {
+                    OnRevolverUsed.fire(player, target, false);
+                    return;
+                }
                 backfire = IsShootBackFire.EVENT.invoker().isShootBackFire(player, target);
 
-                boolean shouldDropRevolver = game.isInnocent(target) && !player.isCreative()
+                boolean shouldDropRevolver = (game.isInnocent(target) || org.agmas.noellesroles.game.roles.neutral.chara.CharaRole.humanWillDieFromGun(target)) && !player.isCreative()
                         && mainHandStack.is(TMMItemTags.GUNS);
                 var dropResult = AllowShootRevolverDrop.EVENT.invoker().allowDrop(player, target);
                 if (dropResult.equals(TrueFalseResult.FALSE)) {
@@ -194,7 +201,7 @@ public record SilencedPistolShootPayload(Action action, int targetId) implements
 
             // 设置2秒装填冷却
             if (!player.isCreative()) {
-                player.getCooldowns().addCooldown(mainHandStack.getItem(), 40);
+                player.getCooldowns().addCooldown(mainHandStack.getItem(), CharaMeta.gunCooldown(player, 40));
             }
         }
     }

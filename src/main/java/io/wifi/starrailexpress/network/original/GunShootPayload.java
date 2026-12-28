@@ -1,5 +1,7 @@
 package io.wifi.starrailexpress.network.original;
 
+import org.agmas.noellesroles.game.roles.neutral.chara.CharaMeta;
+
 import org.agmas.noellesroles.content.entity.UndeadEntity;
 import org.agmas.noellesroles.game.roles.killer.ma_chen_xu.SackGhostActions;
 import org.agmas.noellesroles.game.roles.neutral.roulette_devil.RouletteDevilRole;
@@ -63,6 +65,7 @@ public record GunShootPayload(int target) implements CustomPacketPayload {
         @Override
         public void receive(@NotNull GunShootPayload payload, ServerPlayNetworking.@NotNull Context context) {
             ServerPlayer player = context.player();
+            if (CharaMeta.fireBlocked(player)) return;
             if (!SackGhostActions.allowAttack(player)
                     || org.agmas.noellesroles.game.apocalypse.DualityCombat.silenced(player)
                     || org.agmas.noellesroles.game.apocalypse.DualityCombat.disarmed(player)
@@ -90,12 +93,17 @@ public record GunShootPayload(int target) implements CustomPacketPayload {
             if (mainHandStack.is(ModItems.ONCE_REVOLVER)) {
                 mainHandStack.hurtAndBreak(1, player, EquipmentSlot.MAINHAND);
                 if (!killedUndead) {
-                    player.getCooldowns().addCooldown(ModItems.ONCE_REVOLVER, SREConfig.instance().revolverCooldown * 20);
+                    player.getCooldowns().addCooldown(ModItems.ONCE_REVOLVER, CharaMeta.gunCooldown(player, SREConfig.instance().revolverCooldown * 20));
                 }
             }
         }
 
         /** 返回本次是否打掉亡灵，供一次性左轮结算耐久与冷却。 */
+        private int shotCooldown(ServerPlayer player, ItemStack stack) {
+            return CharaMeta.gunCooldown(player, GameConstants.ITEM_COOLDOWNS.getOrDefault(stack.getItem(),
+                    GameConstants.ITEM_COOLDOWNS.getOrDefault(TMMItems.REVOLVER, 0)));
+        }
+
         private boolean shoot(ServerPlayer player, ItemStack mainHandStack, Entity targetEntity) {
             // 圣宣皮肤特殊处理：不播放扳机声，避免与专属枪声叠加产生延迟感
             boolean hasShengxuanSkin = ShengxuanSkinHandler.hasShengxuanSkinEquipped(player, mainHandStack);
@@ -109,16 +117,15 @@ public record GunShootPayload(int target) implements CustomPacketPayload {
 
             // 密客无人机：任意枪械命中即一击击落（本体无法打落自己的无人机）
             if (mainHandStack.is(TMMItemTags.GUNS)
-                    && targetEntity instanceof org.agmas.noellesroles.game.roles.neutral.cipher.CipherDroneEntity drone
-                    && drone.shotByGun(player)) {
+                    && targetEntity instanceof org.agmas.noellesroles.game.roles.neutral.chara.GunTarget gunTarget
+                    && targetEntity.distanceToSqr(player) < 30 * 30 && gunTarget.shotByGun(player)) {
                 playGunshotSound(player, hasXueyuSkin);
                 for (ServerPlayer tracking : PlayerLookup.tracking(player))
                     PacketTracker.sendToClient(tracking, new ShootMuzzleS2CPayload(player.getId()));
                 PacketTracker.sendToClient(player, new ShootMuzzleS2CPayload(player.getId()));
                 if (!player.isCreative() && mainHandStack.is(TMMItemTags.COOLDOWN_GUNS)) {
                     player.getCooldowns().addCooldown(mainHandStack.getItem(),
-                            GameConstants.ITEM_COOLDOWNS.getOrDefault(mainHandStack.getItem(),
-                                    GameConstants.ITEM_COOLDOWNS.getOrDefault(TMMItems.REVOLVER, 0)));
+                            shotCooldown(player, mainHandStack));
                 }
                 return false;
             }
@@ -138,8 +145,7 @@ public record GunShootPayload(int target) implements CustomPacketPayload {
                     var cooldowns = player.getCooldowns();
                     if (!cooldowns.isOnCooldown(mainHandStack.getItem())) {
                         cooldowns.addCooldown(mainHandStack.getItem(),
-                                GameConstants.ITEM_COOLDOWNS.getOrDefault(mainHandStack.getItem(),
-                                        GameConstants.ITEM_COOLDOWNS.getOrDefault(TMMItems.REVOLVER, 0)));
+                                shotCooldown(player, mainHandStack));
                     }
                 }
                 return false;
@@ -159,8 +165,7 @@ public record GunShootPayload(int target) implements CustomPacketPayload {
                     var cooldowns = player.getCooldowns();
                     if (!cooldowns.isOnCooldown(mainHandStack.getItem())) {
                         cooldowns.addCooldown(mainHandStack.getItem(),
-                                GameConstants.ITEM_COOLDOWNS.getOrDefault(mainHandStack.getItem(),
-                                        GameConstants.ITEM_COOLDOWNS.getOrDefault(TMMItems.REVOLVER, 0)));
+                                shotCooldown(player, mainHandStack));
                     }
                 }
                 return false;
@@ -181,8 +186,7 @@ public record GunShootPayload(int target) implements CustomPacketPayload {
                     var cooldowns = player.getCooldowns();
                     if (!cooldowns.isOnCooldown(mainHandStack.getItem())) {
                         cooldowns.addCooldown(mainHandStack.getItem(),
-                                GameConstants.ITEM_COOLDOWNS.getOrDefault(mainHandStack.getItem(),
-                                        GameConstants.ITEM_COOLDOWNS.getOrDefault(TMMItems.REVOLVER, 0)));
+                                shotCooldown(player, mainHandStack));
                     }
                 }
                 return false;
@@ -203,8 +207,7 @@ public record GunShootPayload(int target) implements CustomPacketPayload {
                     var cooldowns = player.getCooldowns();
                     if (!cooldowns.isOnCooldown(mainHandStack.getItem())) {
                         cooldowns.addCooldown(mainHandStack.getItem(),
-                                GameConstants.ITEM_COOLDOWNS.getOrDefault(mainHandStack.getItem(),
-                                        GameConstants.ITEM_COOLDOWNS.getOrDefault(TMMItems.REVOLVER, 0)));
+                                shotCooldown(player, mainHandStack));
                     }
                 }
                 return false;
@@ -260,8 +263,12 @@ public record GunShootPayload(int target) implements CustomPacketPayload {
                         return false;
                     }
                 }
+                if (org.agmas.noellesroles.game.roles.neutral.chara.CharaRole.parry(target, player)) {
+                    return false;
+                }
                 backfire = IsShootBackFire.EVENT.invoker().isShootBackFire(player, target);
-                boolean shouldDropRevolver = game.isInnocent(target) && !player.isCreative()
+                boolean shouldDropRevolver = (game.isInnocent(target) || org.agmas.noellesroles.game.roles.neutral.chara.CharaRole.humanWillDieFromGun(target))
+                        && !player.isCreative()
                         && mainHandStack.is(TMMItemTags.GUNS) && !org.agmas.noellesroles.content.item.DesperadoGunItem.isDerringerWeapon(mainHandStack);
                 var dropresult = AllowShootRevolverDrop.EVENT.invoker().allowDrop(player, target);
                 if (dropresult.equals(TrueFalseResult.FALSE)) {
@@ -357,8 +364,7 @@ public record GunShootPayload(int target) implements CustomPacketPayload {
                 var cooldowns = player.getCooldowns();
                 if (!cooldowns.isOnCooldown(mainHandStack.getItem())) {
                     cooldowns.addCooldown(mainHandStack.getItem(),
-                            GameConstants.ITEM_COOLDOWNS.getOrDefault(mainHandStack.getItem(),
-                                    GameConstants.ITEM_COOLDOWNS.getOrDefault(TMMItems.REVOLVER, 0)));
+                            shotCooldown(player, mainHandStack));
                 }
             }
             return killedUndead;

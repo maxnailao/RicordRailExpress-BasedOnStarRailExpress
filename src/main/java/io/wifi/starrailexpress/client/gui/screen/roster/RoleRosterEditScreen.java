@@ -215,18 +215,27 @@ public class RoleRosterEditScreen extends net.minecraft.client.gui.screens.Scree
     }
 
     private void enableAll() {
+        boolean hadChara = working.countFor("noellesroles:chara") > 0;
         for (CardRect c : cards) counts(c.item).put(c.item.id(), 1);
+        if (!hadChara && working.countFor("noellesroles:chara") > 0) {
+            org.agmas.noellesroles.game.roles.neutral.chara.client.CharaUiMeta.onRosterToggle("noellesroles:chara", true);
+        }
     }
 
     private void disableAll() {
+        boolean hadChara = working.countFor("noellesroles:chara") > 0;
         working.roleCounts.clear();
         working.modifierCounts.clear();
+        org.agmas.noellesroles.game.roles.neutral.chara.client.CharaUiMeta.onRosterClear(hadChara);
     }
 
     private void toggle(Item item) {
         var counts = counts(item);
         if (isEnabled(item)) counts.remove(item.id());
         else counts.put(item.id(), 1);
+        if (!item.modifier()) {
+            org.agmas.noellesroles.game.roles.neutral.chara.client.CharaUiMeta.onRosterToggle(item.id(), isEnabled(item));
+        }
     }
 
     private java.util.Map<String, Integer> counts(Item item) {
@@ -394,6 +403,10 @@ public class RoleRosterEditScreen extends net.minecraft.client.gui.screens.Scree
         int ptw = this.font.width(pillText);
         g.drawString(this.font, pillText, pillX + (PILL_W - ptw) / 2, pillY + 2,
                 on ? RoleRosterStyle.ENABLED_GREEN : RoleRosterStyle.DISABLED_RED, false);
+        if (org.agmas.noellesroles.game.roles.neutral.chara.client.CharaUiMeta.isCharaId(item.id())) {
+            org.agmas.noellesroles.game.roles.neutral.chara.client.CharaUiMeta.renderRosterCharaTamper(
+                    g, this.font, x, y, w, h, on, hovered);
+        }
     }
 
     private void renderScrollbar(GuiGraphics g) {

@@ -57,6 +57,7 @@ public class CustomWinnerClass {
             boolean hasCorruptCopAlive = false;
             boolean hasDualGunnerAlive = false;
 
+            boolean deferredNone = false;
             int alivePlayerCount = 0;
             for (var player : serverLevel.players()) {
                 if (gameComponent.isRole(player, ModRoles.kidnapper) && !GameUtils.isPlayerEliminated(player)) {
@@ -68,15 +69,25 @@ public class CustomWinnerClass {
                     if (role != null) {
                         if (role instanceof org.agmas.noellesroles.game.apocalypse.CustomWinnerRoleInterface cwr) {
                             WinStatus result = cwr.checkWin(player, winStatus);
-                            if (result != WinStatus.NOT_MODIFY) return result;
+                            if (result != WinStatus.NOT_MODIFY) {
+                                if (result == WinStatus.NONE && role instanceof org.agmas.noellesroles.game.roles.neutral.chara.CharaRole) {
+                                    deferredNone = true;
+                                } else {
+                                    return result;
+                                }
+                            }
                         }
                         if (role instanceof CustomWinnerRole cwr) {
                             WinStatus resultWinStatus = cwr.checkWin(player, winStatus);
                             if (resultWinStatus != WinStatus.NOT_MODIFY) {
-                                if (resultWinStatus == WinStatus.CUSTOM) {
-                                    cwr.win(player);
+                                if (resultWinStatus == WinStatus.NONE) {
+                                    deferredNone = true;
+                                } else {
+                                    if (resultWinStatus == WinStatus.CUSTOM) {
+                                        cwr.win(player);
+                                    }
+                                    return resultWinStatus;
                                 }
-                                return resultWinStatus;
                             }
                         }
                     }
@@ -237,7 +248,7 @@ public class CustomWinnerClass {
             if (hasKidnapperAlive && winStatus == WinStatus.PASSENGERS) {
                 return WinStatus.NONE;
             }
-            return WinStatus.NOT_MODIFY;
+            return deferredNone ? WinStatus.NONE : WinStatus.NOT_MODIFY;
         });
     }
 }

@@ -15,6 +15,7 @@
 
 package net.exmo.sre.meeting.client;
 
+import org.agmas.noellesroles.game.roles.neutral.chara.client.CharaUiMeta;
 import net.exmo.sre.meeting.MeetingManager;
 import net.fabricmc.api.EnvType;
 import net.fabricmc.api.Environment;
@@ -216,7 +217,7 @@ public final class MeetingHud {
             g.drawCenteredString(font, hint, w / 2, g.guiHeight() - 44, color);
         }
 
-        // 跳过会议已迁移至分号键，不再渲染按钮
+        CharaUiMeta.meeting(g, px, py, panelW, panelH);
     }
 
     // ==================== 跳过会议按钮 ====================

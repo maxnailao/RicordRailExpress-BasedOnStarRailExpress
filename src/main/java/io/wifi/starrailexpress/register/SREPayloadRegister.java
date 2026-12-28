@@ -31,6 +31,7 @@ public class SREPayloadRegister {
             return;
         }
         registered = true;
+        org.agmas.noellesroles.game.roles.neutral.chara.CharaPackets.register();
         PayloadTypeRegistry.playS2C().register(
                 org.agmas.noellesroles.game.apocalypse.SeventhSealRevealS2CPacket.ID,
                 org.agmas.noellesroles.game.apocalypse.SeventhSealRevealS2CPacket.CODEC);

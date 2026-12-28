@@ -20,6 +20,11 @@ import io.wifi.starrailexpress.client.gui.screen.ingame.LobbySubscreenRenderer;
 import io.wifi.starrailexpress.client.gui.endfield.menu.animation.PageTransition;
 import io.wifi.starrailexpress.client.gui.screen.ingame.MenuHubScreen;
 
+import org.agmas.noellesroles.game.roles.neutral.chara.client.CharaClientConfig;
+import org.agmas.noellesroles.game.roles.neutral.chara.client.CharaClientArchive;
+import org.agmas.noellesroles.game.roles.neutral.chara.client.CharaSprite;
+import org.agmas.noellesroles.game.roles.neutral.chara.client.CharaFont;
+import org.agmas.noellesroles.game.roles.neutral.chara.client.CharaMailDialogue;
 import java.text.SimpleDateFormat;
 import java.util.ArrayList;
 import java.util.Date;
@@ -67,10 +72,12 @@ public class MailboxScreen extends Screen {
 
     // ── 数据 ────────────────────────────────────────────────────────────────
     private final MailboxComponent mailbox;
+    private final Mail ghost = new Mail(java.util.UUID.randomUUID(), "", "=)", "", List.of(), List.of(), 0, 0);
     private List<Mail> cachedMails = new ArrayList<>();
     private int selectedIdx = -1;
     private int page = 0;
     private int lastMailFingerprint = 0;
+    private final CharaMailDialogue ghostDialogue = new CharaMailDialogue();
 
     // ── 布局缓存 ─────────────────────────────────────────────────────────────
     private int panelX, panelY, panelW, panelH;
@@ -150,7 +157,7 @@ public class MailboxScreen extends Screen {
     }
 
     private int computeMailFingerprint() {
-        int h = 1;
+        int h = CharaClientConfig.enabled() && CharaClientArchive.isSoulless() ? 2 : 1;
         for (Mail m : mailbox.getMails()) {
             h = 31 * h + m.id.hashCode();
             h = 31 * h + (m.read ? 1 : 0);
@@ -168,6 +175,10 @@ public class MailboxScreen extends Screen {
             if (a.read != b.read) return a.read ? 1 : -1;
             return Long.compare(b.sentAt, a.sentAt);
         });
+        if (CharaClientConfig.enabled() && CharaClientArchive.isSoulless()) {
+            ghost.read = true;
+            visible.addFirst(ghost);
+        }
         cachedMails = visible;
     }
 
@@ -253,6 +264,40 @@ public class MailboxScreen extends Screen {
 
         // ── 右侧底部：[Claim] [Delete] ─────────────────────────────────
         Mail sel = getSelectedMail();
+        if (sel == ghost) {
+            addRenderableWidget(new net.minecraft.client.gui.components.AbstractWidget(rx() + 6, btnY,
+                    Math.min(180, rw() - 12), btnH, CharaClientArchive.text("mail.ask_open")) {
+                private boolean hovered;
+
+                @Override public void onClick(double mouseX, double mouseY) {
+                    ghostDialogue.open();
+                    ghost.content = CharaClientArchive.letter();
+                }
+
+                @Override public void playDownSound(net.minecraft.client.sounds.SoundManager manager) {}
+
+                @Override protected void updateWidgetNarration(net.minecraft.client.gui.narration.NarrationElementOutput output) {
+                    defaultButtonNarrationText(output);
+                }
+
+                @Override protected void renderWidget(GuiGraphics g, int mouseX, int mouseY, float delta) {
+                    boolean hot = isHovered();
+                    if (hot && !hovered) CharaClientArchive.sound(org.agmas.noellesroles.game.roles.neutral.chara.CharaSounds.UI_HOVER);
+                    hovered = hot;
+                    int color = hot ? 0xFFFFFF00 : 0xFFFFFFFF;
+                    g.fill(getX(), getY(), getX() + getWidth(), getY() + getHeight(), 0xFF000000);
+                    g.renderOutline(getX(), getY(), getWidth(), getHeight(), color);
+                    var text = CharaFont.style(getMessage());
+                    float scale = Math.min(1F, (getWidth() - 12F) / Math.max(1, font.width(text)));
+                    g.pose().pushPose();
+                    g.pose().translate(getX() + getWidth() / 2F, getY() + (getHeight() - font.lineHeight * scale) / 2F, 0);
+                    g.pose().scale(scale, scale, 1);
+                    g.drawCenteredString(font, text, 0, 0, color);
+                    g.pose().popPose();
+                }
+            });
+            return;
+        }
         if (sel != null) {
             int rbx = rx() + 8;
 
@@ -285,6 +330,10 @@ public class MailboxScreen extends Screen {
         return null;
     }
 
+    public boolean isViewingGhostMail() {
+        return getSelectedMail() == ghost;
+    }
+
     // =========================================================================
     // Tick（动画计数器）
     // =========================================================================
@@ -299,7 +348,14 @@ public class MailboxScreen extends Screen {
         int fp = computeMailFingerprint();
         if (fp != lastMailFingerprint) {
             lastMailFingerprint = fp;
+            Mail previous = getSelectedMail();
             refreshMails();
+            if (previous != null) {
+                selectedIdx = -1;
+                for (int i = 0; i < cachedMails.size(); i++)
+                    if (previous.id.equals(cachedMails.get(i).id)) selectedIdx = i;
+            }
+            clearWidgets();
             clampSelectionAndPage();
             initButtons();
         }
@@ -485,12 +541,14 @@ public class MailboxScreen extends Screen {
         g.drawString(font, sender, x + 6, y + 15, withAlpha(TEXT_DIM, ease));
 
         // 时间
-        String dateStr = DATE_LONG.format(new Date(mail.sentAt));
+        String dateStr = mail == ghost ? "9999-99-99" : DATE_LONG.format(new Date(mail.sentAt));
         if (font.width(dateStr) > w - 18) dateStr = DATE_SHORT.format(new Date(mail.sentAt));
         g.drawString(font, dateStr, x + 6, y + 27, withAlpha(TEXT_DIM, ease));
 
         // 附件菱形信号灯（无缺字风险）
-        if (mail.hasRewards()) {
+        if (mail == ghost) {
+            CharaSprite.HEART_BREAK.draw(g, 0, x + w - 19, y + 18, .9F);
+        } else if (mail.hasRewards()) {
             int bc = mail.claimed ? ACCENT_GREEN : ACCENT_GOLD;
             CinemaUiBridge.drawDiamond(g, x + w - 9, y + 9, 3, withAlpha(bc, ease));
         }
@@ -508,6 +566,21 @@ public class MailboxScreen extends Screen {
             g.drawCenteredString(font,
                     Component.translatable("gui.sre.mailbox.no_selection"),
                     rx + rw / 2, cy + ch / 2 - 4, withAlpha(TEXT_DIM, ease));
+            return;
+        }
+
+        if (sel == ghost) {
+            CharaSprite.box(g, rx + 2, cy + 2, rw - 4, ch - 4);
+            CharaSprite.HEART.draw(g, 0, rx + rw - 17, cy + 16, .85F);
+            g.drawString(font, CharaFont.text("Chara   9999-99-99"), rx + 10, cy + 11, 0xFFFF3636, false);
+            var lines = font.split(CharaFont.text(sel.content), rw - 24);
+            int row = cy + 30;
+            for (var line : lines) {
+                if (row + 10 > cy + ch - 6) break;
+                g.drawString(font, line, rx + 10, row, -1, false);
+                row += 11;
+            }
+            ghostDialogue.render(g, rx + 6, cy + 6, rw - 12, ch - 12, mx, my);
             return;
         }
 
@@ -616,6 +689,7 @@ public class MailboxScreen extends Screen {
         // 页码（左侧上方）
         g.drawCenteredString(font, Component.literal((page + 1) + " / " + (maxPage + 1)),
                 lx() + LEFT_W / 2, fy + 4, withAlpha(TEXT_DIM, ease));
+        if (getSelectedMail() == ghost) return;
         // 统计（右侧上方）
         g.drawString(font, Component.translatable("gui.sre.mailbox.stats",
                 cachedMails.size(), mailbox.getClaimableCount()), rx() + 8, fy + 4, withAlpha(TEXT_DIM, ease));
@@ -666,6 +740,7 @@ public class MailboxScreen extends Screen {
 
     @Override
     public boolean mouseClicked(double mx, double my, int button) {
+        if (getSelectedMail() == ghost && ghostDialogue.click(mx, my, button)) return true;
         if (super.mouseClicked(mx, my, button)) return true;
         if (button == 0) {
             int relX = (int) mx - lx();
@@ -684,10 +759,13 @@ public class MailboxScreen extends Screen {
 
     private void selectMail(int idx) {
         if (selectedIdx == idx) return;
+        ghostDialogue.close();
         selectedIdx = idx;
         selectTick  = 0;
         Mail mail = cachedMails.get(idx);
-        if (!mail.read) {
+        if (mail == ghost) {
+            ghost.content = CharaClientArchive.letter();
+        } else if (!mail.read) {
             NetworkHandler.sendToServer(new MailMarkReadC2SPayload(mail.id));
             mail.read = true;
         }
@@ -710,6 +788,7 @@ public class MailboxScreen extends Screen {
 
     @Override
     public void onClose() {
+        ghostDialogue.close();
         if (minecraft != null && parent != null) {
             transition.startReturn(() -> minecraft.setScreen(parent));
             return;
@@ -719,6 +798,11 @@ public class MailboxScreen extends Screen {
 
     @Override
     public boolean isPauseScreen() { return false; }
+
+    @Override public void removed() {
+        ghostDialogue.close();
+        super.removed();
+    }
 
     // =========================================================================
     // 工具

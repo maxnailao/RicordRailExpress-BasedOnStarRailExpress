@@ -188,6 +188,18 @@ public final class GildedVoucherManager {
                             entry.state = fromJson(record.payload());
                             entry.updatedAt = Math.max(entry.updatedAt, record.updatedAt());
                             entry.dirty = false;
+                        } else {
+                            // 首次启用 MySQL 时自动从本地 JSON 迁移曜金券余额
+                            GildedVoucherState local = loadLocalFile(player.getUUID());
+                            if (local != null) {
+                                entry.state = local;
+                                entry.updatedAt = Math.max(System.currentTimeMillis(),
+                                        Math.max(entry.updatedAt, local.version));
+                                entry.state.version = entry.updatedAt;
+                                entry.dirty = true;
+                                SRE.LOGGER.info("[GildedVoucher] 玩家 {} 在 MySQL 尚无记录，已自动从本地文件迁移曜金券数据",
+                                        player.getGameProfile().getName());
+                            }
                         }
                         entry.loaded = true;
                         send(player, entry);

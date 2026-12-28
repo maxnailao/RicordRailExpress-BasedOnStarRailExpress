@@ -1,0 +1,14 @@
+{
+  "parent": "minecraft:item/handheld",
+  "textures": {
+    "layer0": "noellesroles:item/chara_knife_worn"
+  },
+  "overrides": [
+    {
+      "predicate": {
+        "noellesroles:real_knife": 1
+      },
+      "model": "noellesroles:item/chara_knife_real"
+    }
+  ]
+}

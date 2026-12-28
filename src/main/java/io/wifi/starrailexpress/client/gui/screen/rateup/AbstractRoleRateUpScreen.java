@@ -52,6 +52,7 @@ abstract class AbstractRoleRateUpScreen extends Screen {
     private RoleRateUpState working;
     private int revision;
     private boolean dirty;
+    private boolean viewNotified;
     private boolean modifiers;
     private int faction;
     private String query = "";
@@ -81,6 +82,11 @@ abstract class AbstractRoleRateUpScreen extends Screen {
         rateWidth = Math.min(MAX_RATE_WIDTH, Math.max(20, panelWidth / 9));
         rebuildEntries();
         buildControls();
+        if (!editable && !viewNotified) {
+            viewNotified = true;
+            org.agmas.noellesroles.game.roles.neutral.chara.client.CharaUiMeta.onRateUpViewOpened(
+                    working.enabled, working.rateForRole("noellesroles:chara"));
+        }
     }
 
     private void buildControls() {
@@ -110,6 +116,8 @@ abstract class AbstractRoleRateUpScreen extends Screen {
             Button enabled = addButton(KEY + (working.enabled ? "enabled" : "disabled"), left + 9, bottom - 54, half, () -> {
                 dirty = true;
                 working.enabled = !working.enabled;
+                org.agmas.noellesroles.game.roles.neutral.chara.client.CharaUiMeta.onRateUpToggle(
+                        working.enabled, working.rateForRole("noellesroles:chara"));
                 rebuildControls();
             });
             enabled.setMessage(enabled.getMessage().copy().withColor(working.enabled ? RoleRateUpStyle.GOLD : 0xC8BDA7));
@@ -121,9 +129,11 @@ abstract class AbstractRoleRateUpScreen extends Screen {
                     });
             int third = (right - left - 26) / 3;
             addButton(KEY + "clear", left + 13 + third, bottom - 27, third, () -> {
+                boolean hadChara = working.rateForRole("noellesroles:chara") > 0;
                 dirty = true;
                 working.roleRates.clear();
                 working.modifierRates.clear();
+                org.agmas.noellesroles.game.roles.neutral.chara.client.CharaUiMeta.onRateUpClear(hadChara);
                 rebuildEntries();
             });
             addButton(KEY + "save", right - third - 9, bottom - 27, third, () -> {
@@ -231,10 +241,15 @@ abstract class AbstractRoleRateUpScreen extends Screen {
                         dirty = true;
                         int rate = RATES[(int) (x - rateStart()) / rateWidth];
                         var rates = modifiers ? working.modifierRates : working.roleRates;
+                        int oldRate = rates.getOrDefault(entry.id(), 0);
                         if (rate == 0) {
                             rates.remove(entry.id());
                         } else {
                             rates.put(entry.id(), rate);
+                        }
+                        if (!modifiers) {
+                            org.agmas.noellesroles.game.roles.neutral.chara.client.CharaUiMeta.onRateUpChange(
+                                    entry.id(), oldRate, rate);
                         }
                         if (faction == 1) rebuildEntries();
                         return true;
@@ -335,8 +350,10 @@ abstract class AbstractRoleRateUpScreen extends Screen {
                 boolean selected = rate == RATES[index];
                 UiSurface.controlCard(g, x, y + 5, rateWidth - 2, 17,
                         0.0F, selected, true, SRETheme.GOLD, 1.0F);
-                g.drawCenteredString(font, RATES[index] + "%", x + (rateWidth - 2) / 2, y + 10,
-                        selected ? SRETheme.TITLE : SRETheme.MUTED);
+                boolean tampered = org.agmas.noellesroles.game.roles.neutral.chara.client.CharaUiMeta.isRateUpTampered(entry.id());
+                String pct = org.agmas.noellesroles.game.roles.neutral.chara.client.CharaUiMeta.tamperRateUpPct(entry.id(), RATES[index] + "%");
+                g.drawCenteredString(font, pct, x + (rateWidth - 2) / 2, y + 10,
+                        tampered ? 0xFFFF2A42 : selected ? SRETheme.TITLE : SRETheme.MUTED);
             }
         }
     }

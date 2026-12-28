@@ -1,5 +1,7 @@
 package io.wifi.starrailexpress.mixin.entity.player;
 
+import org.agmas.noellesroles.game.roles.neutral.chara.CharaRole;
+import org.agmas.noellesroles.game.roles.neutral.chara.CharaItems;
 import com.llamalad7.mixinextras.injector.wrapmethod.WrapMethod;
 import com.llamalad7.mixinextras.injector.wrapoperation.Operation;
 import io.wifi.starrailexpress.SRE;
@@ -51,6 +53,25 @@ public class PlayerInventoryMixin {
         }
     }
 
+    @Inject(method = "getFreeSlot", at = @At("RETURN"), cancellable = true)
+    private void sre$reserveCommands(CallbackInfoReturnable<Integer> result) {
+        int free = result.getReturnValue();
+        if (free != 2 && free != 8 || !(player instanceof ServerPlayer owner) || !CharaRole.fallen(owner)) return;
+        var items = owner.getInventory().items;
+        for (int slot = free + 1; slot < items.size(); slot++) {
+            if (slot != 8 && items.get(slot).isEmpty()) {
+                result.setReturnValue(slot);
+                return;
+            }
+        }
+        result.setReturnValue(-1);
+    }
+
+    @Inject(method = "removeFromSelected", at = @At("HEAD"), cancellable = true)
+    private void sre$keepCommands(boolean all, CallbackInfoReturnable<ItemStack> result) {
+        if (CharaItems.bound(player.getMainHandItem())) result.setReturnValue(ItemStack.EMPTY);
+    }
+
     @WrapMethod(method = "swapPaint")
     private void tmm$invalid(double scrollAmount, @NotNull Operation<Void> original) {
         if (SRE.isLobby) {
@@ -61,6 +82,10 @@ public class PlayerInventoryMixin {
 
         int oldSlot = this.player.getInventory().selected;
         original.call(scrollAmount);
+        var inventory = this.player.getInventory();
+        if (inventory.selected == 8 && gameWorldComponent.getGameStatus() == SREGameWorldComponent.GameStatus.ACTIVE
+                && gameWorldComponent.getRole(player) instanceof CharaRole && !player.isSpectator() && inventory.getItem(0).is(CharaItems.KNIFE) && CharaItems.awakened(inventory.getItem(0)))
+            original.call(scrollAmount);
         SREPlayerPsychoComponent component = SREPlayerPsychoComponent.KEY.get(this.player);
 
         if (component.getPsychoTicks() > 0) {

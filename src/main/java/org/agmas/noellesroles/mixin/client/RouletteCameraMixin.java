@@ -40,7 +40,8 @@ public abstract class RouletteCameraMixin {
         float other = entity == mc.player
                 ? Math.max(RouletteEffects.shake(partialTick), ApocalypseClient.cameraShake(partialTick)) : 0F;
         if (entity == mc.player) other = Math.max(other, CorruptCopSpawnHud.cameraShake(partialTick));
-        float strength = Math.max(other, looseEnd);
+        float strength = Math.max(Math.max(other, looseEnd),
+                org.agmas.noellesroles.game.roles.neutral.chara.client.CharaEffects.shake());
         if (strength <= 0) return;
         double time = looseEnd >= other ? Util.getMillis() / 50.0 : mc.level.getGameTime() + partialTick;
         setRotation(getYRot() + (float) Math.sin(time * 3.7) * strength,
