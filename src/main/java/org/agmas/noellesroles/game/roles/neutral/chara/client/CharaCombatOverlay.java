@@ -32,7 +32,6 @@ final class CharaCombatOverlay {
     }
 
     private static long holdUntil;
-    private static int fadeAt;
     private static boolean preview;
 
     static void holdBlackUntilErase() { holdUntil = Util.getMillis() + 3000; }
@@ -52,7 +51,6 @@ final class CharaCombatOverlay {
                 || scene == Scene.REFUSE && age() < 1550 && next != Scene.ERASE)) return;
         if (next == Scene.ERASE) {
             holdUntil = 0;
-            fadeAt = -1;
             preview = false;
         }
         if (next == Scene.ERASE) eraseCue(CharaSounds.ERASE_SLASH);
@@ -102,7 +100,8 @@ final class CharaCombatOverlay {
             }
         }
         if (elapsed >= switch (scene) {
-            case ERASE -> preview ? 3200 : fadeAt < 0 ? 4400 : fadeAt + 220;
+            // 正式演出等待结算接管，异常时最多再等结算界面的 12 秒打开窗口。
+            case ERASE -> preview ? 3200 : 3200 + 12_000;
             case FALL -> 750;
             case REFUSE -> 1550;
             case REFUSE_LITE -> 850;
@@ -244,11 +243,14 @@ final class CharaCombatOverlay {
         int width = graphics.guiWidth(), height = graphics.guiHeight();
         if (elapsed >= 2650) {
             var mc = Minecraft.getInstance();
-            if (preview) fadeAt = 2900;
-            else if (fadeAt < 0 && (elapsed >= 4180 || mc.screen instanceof io.wifi.starrailexpress.client.gui.settlement.RoundSettlementScreen
-                    || mc.level == null || io.wifi.starrailexpress.cca.SREGameWorldComponent.KEY.get(mc.level).getGameStatus()
-                    == io.wifi.starrailexpress.cca.SREGameWorldComponent.GameStatus.INACTIVE)) fadeAt = Math.min(elapsed, 4180);
-            float fade = fadeAt < 0 ? 1 : Math.clamp(1 - (elapsed - fadeAt) / (preview ? 300F : 220F), 0, 1);
+            if (!preview && (mc.level == null || mc.screen instanceof io.wifi.starrailexpress.client.gui.settlement.RoundSettlementScreen
+                    || elapsed >= 3200 && mc.screen != null
+                    && io.wifi.starrailexpress.cca.SREGameWorldComponent.KEY.get(mc.level).getGameStatus()
+                    == io.wifi.starrailexpress.cca.SREGameWorldComponent.GameStatus.INACTIVE)) {
+                scene = null;
+                return;
+            }
+            float fade = preview ? Math.clamp((3200 - elapsed) / 300F, 0, 1) : 1;
             graphics.fill(0, 0, width, height, (int) (fade * 255) << 24);
             return;
         }

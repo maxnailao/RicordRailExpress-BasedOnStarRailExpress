@@ -3,6 +3,7 @@ package org.agmas.noellesroles.game.roles.neutral.chara;
 import io.wifi.starrailexpress.api.SRERole;
 import io.wifi.starrailexpress.cca.*;
 import io.wifi.starrailexpress.event.*;
+import io.wifi.starrailexpress.game.GameConstants;
 import io.wifi.starrailexpress.game.GameUtils;
 import io.wifi.starrailexpress.index.TMMItems;
 import java.util.*;
@@ -1194,6 +1195,10 @@ public final class CharaMeta {
                         .withStyle(style -> style.withFont(org.agmas.noellesroles.Noellesroles.id("ut_pixel")));
                 end.CustomWinnerSubtitle = null;
                 RoleUtils.customWinnerWin(level, "chara", ModRoles.CHARA.color());
+                // 抹除已经完成淡出，下一刻仍由正常停局流程生成结算快照。
+                var game = SREGameWorldComponent.KEY.get(level);
+                if (game.getGameStatus() == SREGameWorldComponent.GameStatus.STOPPING)
+                    game.setFade(GameConstants.FADE_TIME + GameConstants.FADE_PAUSE);
             }
             return;
         }
