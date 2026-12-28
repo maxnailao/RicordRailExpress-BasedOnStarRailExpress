@@ -94,10 +94,6 @@ public final class CharaMeta {
         return CharaPeaceManager.isSaveImmune(level, id);
     }
 
-    static void revealFriskTool(ServerPlayer owner, int ticks) {
-        CharaPeaceManager.revealFriskTool(owner, ticks);
-    }
-
     private static void syncPacifiedToKillers(ServerLevel level) {
         CharaPeaceManager.syncPacifiedToKillers(level);
     }
@@ -130,8 +126,8 @@ public final class CharaMeta {
         return CharaPeaceManager.disarmed(player);
     }
 
-    static void calm(ServerPlayer target) {
-        CharaPeaceManager.calm(target);
+    static void calm(ServerPlayer owner, ServerPlayer target) {
+        CharaPeaceManager.calm(owner, target);
     }
 
     static void protect(ServerPlayer owner, ServerPlayer target) {

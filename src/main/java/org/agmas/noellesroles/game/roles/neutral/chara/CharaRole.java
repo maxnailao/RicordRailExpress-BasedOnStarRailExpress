@@ -625,7 +625,7 @@ public final class CharaRole extends EggRole implements org.agmas.noellesroles.g
             if (victimData != null && reason != null && "chara_genocide_timeout".equals(reason.getPath())) victimData.timeoutLoss = true;
             cleanup(victim);
             if (!(killer instanceof ServerPlayer p) || victim == p) return;
-            CharaMeta.markRecentKill(p.serverLevel(), p.getUUID(), 1200);
+            CharaMeta.markRecentKill(p.serverLevel(), p.getUUID(), 360);
             var d = data(p);
             boolean rival = false;
             try {
@@ -661,7 +661,7 @@ public final class CharaRole extends EggRole implements org.agmas.noellesroles.g
         });
         UseEntityCallback.EVENT.register((p, world, hand, entity, hit) -> {
             if (entity instanceof PlayerBodyEntity && p instanceof ServerPlayer sp && GameUtils.isPlayerAliveAndSurvival(sp))
-                CharaMeta.markRecentBody(sp.serverLevel(), sp.getUUID(), 900);
+                CharaMeta.markRecentBody(sp.serverLevel(), sp.getUUID(), 400);
             if (entity instanceof SaveStarEntity star) {
                 if (p instanceof ServerPlayer owner && data(p) != null && data(p).star == star) CharaSave.inspect(owner);
                 return InteractionResult.SUCCESS;

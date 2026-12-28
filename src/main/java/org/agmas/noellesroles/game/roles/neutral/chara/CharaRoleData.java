@@ -43,7 +43,11 @@ public final class CharaRoleData extends SimpleRoleData {
     int judges, survivors, limit;
     CharaPackets.Choice actMode = CharaPackets.Choice.CHECK;
     final Map<String, String> checkedRecords = new LinkedHashMap<>();
-    final Set<UUID> foundBlood = new HashSet<>();
+    final Set<UUID> uneasyRewarded = new HashSet<>();
+    final Map<UUID, Long> calmDeedReadyAt = new HashMap<>();
+    public static final int BOND_TICKS = 90;
+    private static final int STRUGGLE_TICKS = 28;
+    private int activeTicks;
     private final Set<UUID> seenBodies = new HashSet<>();
     boolean judgeLoss, pacified, crit, pendingCritBreak;
     long chargeStartTick = -1, lastSlash = -10, confirmUntil, staggerUntil, mercyAt, bondEnd;
@@ -101,7 +105,7 @@ public final class CharaRoleData extends SimpleRoleData {
             n = (int) sp.serverLevel().players().stream().filter(GameUtils::isPlayerAliveAndSurvival).count();
         int others = Math.max(1, n - 1);
         limit = Math.max(1, n / 5);
-        required = Math.min(others, Math.clamp((n * 45 + 99) / 100, 3, 7));
+        required = Math.min(others, Math.clamp((n * 55 + 99) / 100, 4, 8));
         threshold = Math.clamp(Math.round(others * .45F) * 20, 40, 160);
     }
 
@@ -219,15 +223,35 @@ public final class CharaRoleData extends SimpleRoleData {
     }
 
     void hope(ServerPlayer owner, int amount, boolean deed) {
-        if (deed) heroicDeeds++;
-        hope = Math.min(100, hope + amount);
-        int stage = spared.size() >= required || hope >= 100 ? 3
-                : spared.size() >= hope2Required() || hope >= 50 ? 2 : 1;
+        if (deed) {
+            heroicDeeds++;
+            hope = Math.min(100, hope + amount);
+        } else if (hope < 70) {
+            hope = Math.min(70, hope + amount);
+        }
+        int stage = canSave() ? 3 : spared.size() >= hope2Required() || hope >= 50 ? 2 : 1;
         if (stage > hopeStage) setHope(owner, stage);
         else publish();
     }
 
+    private boolean canSave() {
+        return hope >= 100 && heroicDeeds >= 1 && activeTicks >= 1500;
+    }
+
+    void afterSaveSuccess(ServerPlayer owner) {
+        pacified = true;
+        hope = 70;
+        mercyAt = owner.level().getGameTime() + 1000;
+        owner.getCooldowns().addCooldown(CharaItems.MERCY, 1000);
+        applyHopeStage(owner, 2);
+    }
+
     void setHope(ServerPlayer owner, int stage) {
+        applyHopeStage(owner, stage);
+        later(8, () -> CharaPackets.say(owner, "hope" + stage));
+    }
+
+    private void applyHopeStage(ServerPlayer owner, int stage) {
         hopeStage = stage;
         if (stage == 1) actMode = CharaPackets.Choice.CHECK;
         if (stage == 3) hope = 100;
@@ -239,7 +263,6 @@ public final class CharaRoleData extends SimpleRoleData {
         }
         equip();
         publish();
-        later(8, () -> CharaPackets.say(owner, "hope" + stage));
     }
 
     void fall(ServerPlayer p) {
@@ -310,26 +333,24 @@ public final class CharaRoleData extends SimpleRoleData {
         if (level != 1 || owner.hasEffect(ModEffects.MOVE_BANED) || owner.hasEffect(ModEffects.SKILL_BANED)
                 || !CharaRole.active(owner) || !owner.isUsingItem() || owner.getInventory().selected != 8
                 || !owner.getUseItem().is(CharaItems.MERCY) || bond.level() != owner.level() || bond.hasDisconnected()
-                || !GameUtils.isPlayerAliveAndSurvival(bond) || owner.distanceToSqr(bond) > 30.25 || !owner.hasLineOfSight(bond)
+                || !GameUtils.isPlayerAliveAndSurvival(bond) || owner.distanceToSqr(bond) > 20.25 || !owner.hasLineOfSight(bond)
                 || !SREGameWorldComponent.KEY.get(owner.level()).isKillerTeam(bond) || CharaMeta.isPacified(owner.level(), bond)) {
             cancelBond(owner, true, "interrupted");
             return;
         }
-        // 目标需持续按住潜行 36 刻（1.8 秒）蓄力挣脱，期间略微减速；松手缓慢回退，杜绝 0.3 秒连敲白嫖挣脱。
         if (bond.isShiftKeyDown()) {
             bondStruggle++;
             if (bondStruggle == 1 || bondStruggle % 12 == 0) {
                 bond.playNotifySound(CharaSounds.HEART_CRACK, SoundSource.PLAYERS, .65F, 1.15F);
                 owner.playNotifySound(CharaSounds.HEART_CRACK, SoundSource.PLAYERS, .55F, 1.15F);
             }
-            if (now % 5 == 0) bond.addEffect(new MobEffectInstance(MobEffects.MOVEMENT_SLOWDOWN, 10, 0));
         } else if (bondStruggle > 0) {
             bondStruggle = Math.max(0, bondStruggle - 2);
         }
-        int strugglePercent = Math.min(100, bondStruggle * 100 / 36);
+        int strugglePercent = Math.min(100, bondStruggle * 100 / STRUGGLE_TICKS);
         if (now % 4 == 0)
             CharaPackets.hud(bond, "save_warning", 0xFF4D4D, strugglePercent);
-        if (bondStruggle >= 36) {
+        if (bondStruggle >= STRUGGLE_TICKS) {
             var target = bond;
             CharaMeta.grantSaveImmunity(target, 400);
             var away = owner.position().subtract(target.position()).multiply(1, 0, 1).normalize();
@@ -340,18 +361,17 @@ public final class CharaRoleData extends SimpleRoleData {
             return;
         }
         if (now % 5 == 0) {
-            owner.addEffect(new MobEffectInstance(MobEffects.MOVEMENT_SLOWDOWN, 15, 1));
-            owner.addEffect(new MobEffectInstance(MobEffects.GLOWING, 15, 0));
-            CharaMeta.revealFriskTool(owner, 20);
+            owner.addEffect(new MobEffectInstance(MobEffects.MOVEMENT_SLOWDOWN, 15, 1, false, false));
             CharaPackets.mark(bond, owner, 20, 0xFF4D4D);
-            CharaPackets.fx(owner, CharaPackets.FxType.BOND, owner.position());
-            CharaPackets.fx(bond, CharaPackets.FxType.BOND, bond.position());
+            for (var viewer : java.util.List.of(owner, bond)) {
+                CharaPackets.fxOnly(viewer, CharaPackets.FxType.BOND, owner.position());
+                CharaPackets.fxOnly(viewer, CharaPackets.FxType.BOND, bond.position());
+            }
         }
         if (now >= bondEnd) {
             var target = bond;
             clearBond(owner);
-            CharaMeta.pacify(owner.serverLevel(), target, owner);
-            publish();
+            if (!CharaMeta.pacify(owner.serverLevel(), target, owner)) publish();
         }
     }
 
@@ -391,6 +411,8 @@ public final class CharaRoleData extends SimpleRoleData {
         while (!events.isEmpty() && events.peek().due() <= now) events.remove().action().run();
         tickBond(p, now);
         if (SREGameWorldComponent.KEY.get(p.level()).getGameStatus() != SREGameWorldComponent.GameStatus.ACTIVE) return;
+        activeTicks++;
+        if (level == 1 && hopeStage < 3 && canSave()) setHope(p, 3);
         CharaMeta.track(p);
         var inventory = p.getInventory();
         if (level > 1 && inventory.selected == 8) {

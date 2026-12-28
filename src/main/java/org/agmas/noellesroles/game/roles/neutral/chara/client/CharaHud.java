@@ -48,7 +48,6 @@ public final class CharaHud {
     private static int held, target = -1;
     private record Marked(long untilMillis, int color) {}
     private static final Map<UUID, Marked> markedPlayers = new HashMap<>();
-    private static final Map<UUID, Long> revealedTools = new HashMap<>();
     private static final Set<UUID> pacifiedAllies = new HashSet<>();
 
     static final Map<UUID, CharaPackets.Entry> vision = new HashMap<>();
@@ -56,16 +55,11 @@ public final class CharaHud {
     private static void clearMarks(Minecraft client) {
         vision.clear();
         markedPlayers.clear();
-        revealedTools.clear();
         pacifiedAllies.clear();
         ClientHighlightCache.clearOnClient(client.player);
     }
 
     private static boolean receiveMarks(Minecraft client, CompoundTag tag) {
-        if (tag.contains("revealTool")) {
-            revealedTools.put(UUID.fromString(tag.getString("revealTool")), Util.getMillis() + tag.getInt("revealTicks") * 50L);
-            return true;
-        }
         if (tag.contains("markTarget")) {
             var targetId = UUID.fromString(tag.getString("markTarget"));
             markedPlayers.put(targetId, new Marked(Util.getMillis() + tag.getInt("markTicks") * 50L, tag.getInt("markColor")));
@@ -120,15 +114,8 @@ public final class CharaHud {
         // 晚于常规修饰符（如恋人）但早于 SREClient 默认平民/掉落物高亮，防止 Frisk/Chara 误漏他人轮廓。
         OnGetInstinctHighlight.EVENT.register(suppressPhase, (entity, instinct) -> inRound() ? -2 : -1);
         io.wifi.starrailexpress.event.AllowItemShowInHand.EVENT.register((holder, stack, mainHand) -> {
-            if (stack != null && (stack.is(CharaItems.ACT) || stack.is(CharaItems.MERCY))) {
-                var viewer = Minecraft.getInstance().player;
-                if (viewer != null && viewer != holder && SREClient.gameComponent != null
-                        && SREClient.gameComponent.isKillerTeam(viewer)) {
-                    boolean activeUse = holder.isUsingItem() && holder.getUseItem().is(stack.getItem());
-                    boolean revealed = revealedTools.getOrDefault(holder.getUUID(), 0L) > Util.getMillis();
-                    if (!activeUse && !revealed) return ItemStack.EMPTY;
-                }
-            }
+            if (stack != null && (stack.is(CharaItems.ACT) || stack.is(CharaItems.MERCY) || stack.is(CharaItems.CUT))
+                    && Minecraft.getInstance().player != holder) return ItemStack.EMPTY;
             return null;
         });
         ModRoles.CHARA.setInventoryScreenExtensionFactory(CharaInventoryExtension::new);
@@ -232,7 +219,6 @@ public final class CharaHud {
         ClientTickEvents.END_CLIENT_TICK.register(client -> {
             long now = Util.getMillis();
             if (markedPlayers.values().removeIf(mark -> mark.untilMillis <= now)) ClientHighlightCache.clearOnClient(client.player);
-            revealedTools.values().removeIf(until -> until <= now);
             CharaDialogueOverlay.tick(client);
             CharaGestureSensor.tick(client);
             CharaMetaMemory.tick();
@@ -510,7 +496,8 @@ public final class CharaHud {
             // 引导进度条放在准星正上方，避开准星下方 RoleNameRenderer 玩家名牌。
             int barTop = graphics.guiHeight() / 2 - 18;
             graphics.fill(center - 31, barTop, center + 31, barTop + 5, 0xFF181210);
-            int progress = held > 0 ? Math.min(60, held * 2) : Math.clamp((70 - bond) * 60 / 70, 0, 60);
+            int duration = CharaRoleData.BOND_TICKS;
+            int progress = held > 0 ? Math.min(60, held * 2) : Math.clamp((duration - bond) * 60 / duration, 0, 60);
             graphics.fill(center - 30, barTop + 1, center - 30 + progress, barTop + 4, 0xFFFFCF31);
         }
         long now = Util.getMillis();

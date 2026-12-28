@@ -101,6 +101,15 @@ public final class CharaItems {
                 || stack.is(ModItems.FLASH_GRENADE) || stack.is(ModItems.SMOKE_GRENADE);
     }
 
+    private static boolean hasShield(ServerPlayer target) {
+        var inventory = target.getInventory();
+        for (int slot = 0; slot < inventory.getContainerSize(); slot++) {
+            var stack = inventory.getItem(slot);
+            if (stack.is(ModItems.RIOT_SHIELD) || stack.is(net.minecraft.world.item.Items.SHIELD)) return true;
+        }
+        return false;
+    }
+
     private static ServerPlayer aim(ServerPlayer owner, double range) {
         if (ProjectileUtil.getHitResultOnViewVector(owner, entity -> entity instanceof ServerPlayer target
                 && GameUtils.isPlayerAliveAndSurvival(target) && RouletteDevilRole.canTarget(target), range)
@@ -121,32 +130,26 @@ public final class CharaItems {
             return;
         }
         long now = owner.level().getGameTime();
-        var target = aim(owner, 5);
+        var target = aim(owner, data.actMode == CharaPackets.Choice.CHECK ? 3.5 : 5);
         if (target == null || data.actAt > now || owner.getCooldowns().isOnCooldown(ACT)) return;
         var level = owner.serverLevel();
         var id = target.getUUID();
         int cooldown;
         switch (data.actMode) {
             case CHECK -> {
-                boolean recentBlood = CharaMeta.hasRecentKill(level, id);
-                boolean recentCorpse = CharaMeta.hasRecentBody(level, id);
                 ItemStack main = target.getMainHandItem(), off = target.getOffhandItem();
-                boolean heldGun = gun(main) || gun(off);
-                boolean heldWeapon = !heldGun && (weapon(main) || weapon(off));
                 var armor = SREArmorPlayerComponent.KEY.get(target);
                 boolean armored = armor.getPermanentArmor() > 0 || armor.getTimedArmorCount() > 0
                         || SREWeakArmorPlayerComponent.KEY.get(target).getWeakArmor() > 0
-                        || main.is(ModItems.RIOT_SHIELD) || off.is(ModItems.RIOT_SHIELD);
-                int atk = recentBlood ? 15 : heldGun || heldWeapon ? 10 : recentCorpse ? 8 : 1;
-                int def = armored ? 10 : heldGun ? 5 : 1;
-                String clue = recentBlood ? "blood" : heldGun || heldWeapon || recentCorpse ? "armed" : armored ? "guard" : "clear";
-                data.checkedRecords.put(target.getScoreboardName(), atk + ":" + def);
-                CharaPackets.say(owner, "check." + clue, target.getScoreboardName(), atk, def);
+                        || target.getArmorValue() > 0 || hasShield(target);
+                boolean uneasy = CharaMeta.hasRecentKill(level, id) || CharaMeta.hasRecentBody(level, id)
+                        || weapon(main) || weapon(off) || armored || target.isUsingItem()
+                        || SREPlayerMoodComponent.KEY.get(target).getMood() < 0.45F;
+                data.checkedRecords.put(target.getScoreboardName(), uneasy ? "uneasy" : "clear");
+                CharaPackets.say(owner, uneasy ? "check.uneasy" : "check.clear", target.getScoreboardName());
                 CharaPackets.say(target, "checked_alert");
-                CharaPackets.mark(target, owner, 80, 0xFFD84D);
-                // 仅近期真实击杀痕迹计为探查壮举，避免验尸官或路人摸尸白刷壮举。
-                if (recentBlood && data.foundBlood.add(id)) data.hope(owner, 15, true);
-                cooldown = 500;
+                if (uneasy && data.uneasyRewarded.add(id)) data.hope(owner, 8, false);
+                cooldown = 800;
             }
             case PROTECT -> {
                 if (data.hopeStage < 2 || !data.spared.contains(id)) {
@@ -161,14 +164,16 @@ public final class CharaItems {
                 if (data.hopeStage < 2) return;
                 boolean danger = target.isUsingItem() && weapon(target.getUseItem())
                         || weapon(target.getMainHandItem()) || weapon(target.getOffhandItem());
-                CharaMeta.calm(target);
-                if (danger) data.hope(owner, 20, true);
+                CharaMeta.calm(owner, target);
+                if (danger && now >= data.calmDeedReadyAt.getOrDefault(id, 0L)) {
+                    data.calmDeedReadyAt.put(id, now + 1200);
+                    data.hope(owner, 20, true);
+                }
                 CharaPackets.say(owner, "calm", target.getScoreboardName());
                 cooldown = 360;
             }
             default -> { return; }
         }
-        CharaMeta.revealFriskTool(owner, 50);
         data.actAt = now + cooldown;
         owner.getCooldowns().addCooldown(ACT, cooldown);
         data.publish();
@@ -207,32 +212,31 @@ public final class CharaItems {
                 if (data == null || data.level != 1 || !CharaRole.active(owner) || data.mercyAt > now || target == null
                         || owner.getInventory().selected != 8 || data.bond != null) return InteractionResultHolder.fail(stack);
                 if (data.hopeStage < 3) {
-                    data.mercyAt = now + 140;
-                    owner.getCooldowns().addCooldown(MERCY, 140);
+                    data.mercyAt = now + 320;
+                    owner.getCooldowns().addCooldown(MERCY, 320);
                     SREPlayerMoodComponent.KEY.get(target).addMood(.12F);
-                    owner.serverLevel().sendParticles(ParticleTypes.WAX_ON, target.getX(), target.getY() + .25, target.getZ(),
+                    owner.serverLevel().sendParticles(owner, ParticleTypes.WAX_ON, false, target.getX(), target.getY() + .25, target.getZ(),
                             22, .36, .16, .36, .025);
-                    if (data.spared.add(target.getUUID()))
-                        data.hope(owner, (100 + data.required - 1) / Math.max(1, data.required), false);
-                    CharaMeta.revealFriskTool(owner, 50);
+                    if (data.spared.add(target.getUUID())) {
+                        int required = Math.max(1, data.required);
+                        data.hope(owner, Math.max(10, (70 + required - 1) / required), false);
+                    }
                     CharaPackets.say(owner, "spare_normal");
-                    CharaRole.soundWorld(owner, CharaSounds.ACT_SPARE);
+                    CharaRole.sound(owner, CharaSounds.ACT_SPARE);
                     data.publish();
                     return InteractionResultHolder.success(owner.getItemInHand(hand));
                 }
                 boolean eligible = SREGameWorldComponent.KEY.get(world).isKillerTeam(target) && !CharaMeta.isPacified(world, target);
                 if (!eligible || CharaMeta.isSaveImmune(owner.serverLevel(), target.getUUID())) {
-                    CharaMeta.revealFriskTool(owner, 50);
-                    data.mercyAt = now + 400;
-                    owner.getCooldowns().addCooldown(MERCY, 400);
+                    data.mercyAt = now + 600;
+                    owner.getCooldowns().addCooldown(MERCY, 600);
                     CharaPackets.say(owner, eligible ? "save_immune" : "no_shadow");
                     data.publish();
                     return InteractionResultHolder.fail(stack);
                 }
                 data.bond = target;
-                data.bondEnd = now + 70;
+                data.bondEnd = now + CharaRoleData.BOND_TICKS;
                 data.bondStruggle = 0;
-                CharaMeta.revealFriskTool(owner, 75);
                 CharaPackets.mark(target, owner, 25, 0xFF4D4D);
                 CharaPackets.say(target, "wrist");
                 CharaPackets.say(owner, "reach", target.getScoreboardName());

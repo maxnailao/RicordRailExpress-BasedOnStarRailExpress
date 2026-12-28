@@ -66,6 +66,10 @@ public final class CharaPackets {
         @Override public Type<WorldFx> type() { return ID; }
     }
 
+    static void fxOnly(ServerPlayer viewer, FxType type, Vec3 pos) {
+        ServerPlayNetworking.send(viewer, new WorldFx(type, pos));
+    }
+
     static void fx(ServerPlayer source, FxType type, Vec3 pos) {
         var packet = new WorldFx(type, pos);
         CharaRole.each(source.serverLevel(), viewer -> {

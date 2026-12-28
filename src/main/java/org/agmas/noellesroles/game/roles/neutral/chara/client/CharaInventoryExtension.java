@@ -168,24 +168,11 @@ public final class CharaInventoryExtension implements RoleInventoryScreenExtensi
         }
 
         private void reading(GuiGraphics graphics, String clue, int top) {
-            int divider = clue.indexOf(':');
-            if (divider > 0) {
-                try {
-                    int atk = Integer.parseInt(clue, 0, divider, 10);
-                    int def = Integer.parseInt(clue, divider + 1, clue.length(), 10);
-                    int color = atk >= 15 ? 0xFFFF5050 : atk >= 8 ? 0xFFFFBC45 : def >= 10 ? 0xFF7AD7FF : -1;
-                    line(graphics, "ATK " + atk + "  DEF " + def, 199, top, color, 81);
-                    return;
-                } catch (NumberFormatException ignored) {
-                    clue = "";
-                }
-            }
             String text = switch (clue) {
-                case "guard" -> label("guard_label");
-                case "blood", "clear" -> label(clue);
+                case "uneasy", "clear" -> label(clue);
                 default -> "—";
             };
-            line(graphics, text, 199, top, clue.equals("blood") ? 0xFFFF5050 : -1, 81);
+            line(graphics, text, 199, top, clue.equals("uneasy") ? 0xFFFFBC45 : -1, 81);
         }
 
         private void renderShop(GuiGraphics graphics, double mouseX, double mouseY) {
@@ -295,6 +282,8 @@ public final class CharaInventoryExtension implements RoleInventoryScreenExtensi
                 int spared = state.getInt("spared"), required = state.getInt("required");
                 if (state.getInt("stage") >= 3)
                     line(graphics, label("growth_ready", spared, required), 8, 66, 0xFFFFDA6A, 288);
+                else if (state.getInt("hope") >= 100 && state.getInt("deeds") > 0)
+                    line(graphics, label("growth_wait"), 8, 66, 0xFFFFDA6A, 288);
                 else
                     line(graphics, label("growth", state.getInt("hope"), spared, required), 8, 66, -1, 288);
                 String status = state.getBoolean("star") ? "star_auto" : state.getBoolean("peaceSaved") ? "spent" : "star_unused";
