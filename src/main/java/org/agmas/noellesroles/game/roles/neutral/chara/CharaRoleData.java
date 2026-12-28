@@ -11,6 +11,7 @@ import io.wifi.starrailexpress.api.data.RoleDataContext;
 import io.wifi.starrailexpress.api.impl.SimpleRoleData;
 import io.wifi.starrailexpress.cca.SREAbilityPlayerComponent;
 import io.wifi.starrailexpress.cca.SREGameWorldComponent;
+import io.wifi.starrailexpress.cca.SREPlayerShopComponent;
 import io.wifi.starrailexpress.content.entity.PlayerBodyEntity;
 import io.wifi.starrailexpress.game.GameUtils;
 import java.util.HashSet;
@@ -30,6 +31,7 @@ import net.minecraft.sounds.SoundSource;
 import net.minecraft.world.effect.MobEffectInstance;
 import net.minecraft.world.effect.MobEffects;
 import org.agmas.noellesroles.init.ModEffects;
+import org.agmas.noellesroles.game.economy.MoneyFlow;
 
 public final class CharaRoleData extends SimpleRoleData {
     final Set<UUID> spared = new HashSet<>();
@@ -58,6 +60,8 @@ public final class CharaRoleData extends SimpleRoleData {
     long safeUntil, knifeAt, actAt;
     long healReadyAt;
     int healsUsed;
+    int chocolatesBought;
+    long lastChocolateDenyTick = -40;
     SaveStarEntity star;
     org.agmas.noellesroles.api.time.TimeRewindSnapshot snapshot;
     boolean capturing, restoring, timeoutLoss;
@@ -452,6 +456,7 @@ public final class CharaRoleData extends SimpleRoleData {
                         .withStyle(ChatFormatting.RED).withStyle(style -> style.withFont(org.agmas.noellesroles.Noellesroles.id("ut_pixel"))), true);
                 if (channel >= 36) {
                     if (body.addTag("noellesroles.chara_drained")) {
+                        SREPlayerShopComponent.KEY.get(p).addToBalance(CharaRole.ABSORB_COINS, MoneyFlow.IncomeType.SKILL);
                         int amount = Math.min(5, threshold - 1 - souls);
                         absorbedSouls += amount;
                         gain(p, amount);
@@ -518,6 +523,8 @@ public final class CharaRoleData extends SimpleRoleData {
         tag.putInt("load", SREAbilityPlayerComponent.KEY.get(p).getCooldown());
         tag.putInt("healCd", (int) Math.max(0, healReadyAt - now));
         tag.putInt("healsLeft", Math.max(0, CharaRole.maxFoodHeals(this) - healsUsed));
+        tag.putInt("chocolatesMax", CharaRole.CHOCOLATE_MAX_PURCHASES);
+        tag.putBoolean("metaLocked", CharaMeta.locked(p.level()));
         ServerPlayNetworking.send(p, new CharaPackets.State(tag));
     }
 
@@ -529,6 +536,9 @@ public final class CharaRoleData extends SimpleRoleData {
         tag.putInt("lv", level);
         tag.putInt("hp", hp);
         tag.putInt("maxHp", maxHp);
+        tag.putInt("healsUsed", healsUsed);
+        tag.putLong("healReadyAt", healReadyAt);
+        tag.putInt("chocolatesBought", chocolatesBought);
         tag.putInt("souls", souls);
         tag.putInt("threshold", threshold);
         tag.putInt("spared", player.level().isClientSide ? spareCount : spared.size());
@@ -552,6 +562,9 @@ public final class CharaRoleData extends SimpleRoleData {
         level = tag.getInt("lv");
         hp = tag.getInt("hp");
         maxHp = tag.getInt("maxHp");
+        healsUsed = tag.getInt("healsUsed");
+        healReadyAt = tag.getLong("healReadyAt");
+        chocolatesBought = tag.getInt("chocolatesBought");
         souls = tag.getInt("souls");
         threshold = tag.getInt("threshold");
         spareCount = tag.getInt("spared");

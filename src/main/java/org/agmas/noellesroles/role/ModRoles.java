@@ -4975,7 +4975,9 @@ public class ModRoles {
                 || path.equals(LIQUIDATOR_LOOSE_END_ID.getPath());
     }
 
-    public static final SRERole CHARA = TMMRoles.registerRole(new CharaRole()).setDefaultEnableChance(3000);
+    public static final SRERole CHARA = TMMRoles.registerRole(new CharaRole())
+            .setCanBeRandomedByOtherRoles(false)
+            .setDefaultEnableChance(100);
 
     public static final ResourceLocation ROULETTE_DEVIL_ID = Noellesroles.id("roulette_devil");
     public static final SRERole ROULETTE_DEVIL = TMMRoles.registerRole(new RouletteDevilRole(ROULETTE_DEVIL_ID))

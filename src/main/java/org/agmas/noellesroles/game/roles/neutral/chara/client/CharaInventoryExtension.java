@@ -1,23 +1,52 @@
 package org.agmas.noellesroles.game.roles.neutral.chara.client;
 
+import io.wifi.starrailexpress.cca.DynamicShopComponent;
+import io.wifi.starrailexpress.cca.SREPlayerShopComponent;
 import io.wifi.starrailexpress.client.gui.screen.ingame.LimitedInventoryScreen;
 import io.wifi.starrailexpress.client.gui.screen.ingame.RoleInventoryScreenExtension;
+import io.wifi.starrailexpress.network.original.StoreBuyPayload;
+import io.wifi.starrailexpress.shop.client.ShopPriceClientCache;
+import io.wifi.starrailexpress.util.ShopEntry;
 import java.util.ArrayList;
 import java.util.Locale;
 import net.fabricmc.fabric.api.client.networking.v1.ClientPlayNetworking;
+import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.client.gui.components.AbstractWidget;
 import net.minecraft.client.gui.narration.NarrationElementOutput;
 import net.minecraft.client.sounds.SoundManager;
 import net.minecraft.network.chat.Component;
+import net.minecraft.world.entity.player.Player;
+import org.agmas.noellesroles.game.apocalypse.TrumpetOmenManager;
+import org.agmas.noellesroles.game.apocalypse.client.DualityHud;
 import org.agmas.noellesroles.game.roles.neutral.chara.CharaPackets;
+import org.agmas.noellesroles.game.roles.neutral.chara.CharaRole;
 import org.agmas.noellesroles.game.roles.neutral.chara.CharaSounds;
+import org.agmas.noellesroles.init.ModEffects;
+import org.agmas.noellesroles.init.ModItems;
 
 public final class CharaInventoryExtension implements RoleInventoryScreenExtension {
     public static boolean mouseClicked(LimitedInventoryScreen screen, double x, double y, int button) {
         for (var child : screen.children())
             if (child instanceof Panel panel && panel.mouseClicked(x, y, button)) return true;
         return false;
+    }
+
+    public static void renderTooltip(LimitedInventoryScreen screen, GuiGraphics graphics, int mouseX, int mouseY) {
+        if (!screen.getMenu().getCarried().isEmpty()) return;
+        var mc = Minecraft.getInstance();
+        for (var child : screen.children()) {
+            if (!(child instanceof Panel panel) || panel.hoveredEntry == null) continue;
+            if (panel.hoveredSoldOut) {
+                var tip = CharaFont.style(Component.translatable("hud.noellesroles.chara.shop_no_chocolate")).withColor(0xFFFF384D);
+                graphics.renderTooltip(mc.font, tip, mouseX, mouseY);
+            } else {
+                var stack = panel.hoveredEntry.stack();
+                graphics.renderTooltip(mc.font, net.minecraft.client.gui.screens.Screen.getTooltipFromItem(mc, stack),
+                        stack.getTooltipImage(), mouseX, mouseY);
+            }
+            return;
+        }
     }
 
     private static String souls(int value) {
@@ -34,16 +63,58 @@ public final class CharaInventoryExtension implements RoleInventoryScreenExtensi
 
     private static final class Panel extends AbstractWidget {
         private static final int ROWS = 4;
+        private static final int SHOP_Y = 96;
+        private record Card(ShopEntry entry, int originalIndex, int x, int y) {
+            boolean contains(double mx, double my) {
+                return mx >= x && mx < x + 141 && my >= y && my < y + 24;
+            }
+
+            boolean soldOut() {
+                return entry.stack().is(ModItems.CHOCOLATE) && remainingStock() == 0;
+            }
+        }
+
         private final LimitedInventoryScreen screen;
+        private final ArrayList<Card> cards = new ArrayList<>();
+        private int shopHeight, totalHeight;
+        private ShopEntry hoveredEntry;
+        private boolean hoveredSoldOut;
+        private int hoveredIndex = -1;
         private float scale;
         private int page;
 
+        private static int maxStock() {
+            int max = CharaHud.state().getInt("chocolatesMax");
+            return max > 0 ? max : CharaRole.CHOCOLATE_MAX_PURCHASES;
+        }
+
+        private static int remainingStock() {
+            return Math.max(0, maxStock() - CharaHud.state().getInt("chocolatesBought"));
+        }
+
+        private void refreshCards() {
+            cards.clear();
+            if (!CharaHud.useUtShop()) return;
+            var player = Minecraft.getInstance().player;
+            var entries = screen.getShopEntries();
+            for (int i = 0; i < entries.size(); i++) {
+                var entry = entries.get(i);
+                if (!entry.canDisplay(player)) continue;
+                int slot = cards.size();
+                cards.add(new Card(entry, i, 8 + slot % 2 * 147, 112 + slot / 2 * 28));
+            }
+        }
+
         private void layout() {
+            refreshCards();
+            int rows = (cards.size() + 1) / 2;
+            shopHeight = rows == 0 ? 0 : 16 + rows * 24 + (rows - 1) * 4 + 6;
+            totalHeight = rows == 0 ? 92 : SHOP_Y + shopHeight;
             int bottom = Math.max(8, Math.min(screen.rolePanelBottom(), screen.height - 66));
             scale = Math.max(.001F, Math.min(1F, Math.min((screen.width - 16) / 304F,
-                    (bottom - 7F) / 92)));
+                    (bottom - 7F) / totalHeight)));
             setWidth(Math.round(304 * scale));
-            setHeight(Math.round(92 * scale));
+            setHeight(Math.round(totalHeight * scale));
             setPosition((screen.width - getWidth()) / 2, bottom - getHeight());
         }
 
@@ -59,8 +130,18 @@ public final class CharaInventoryExtension implements RoleInventoryScreenExtensi
         @Override public boolean mouseClicked(double mouseX, double mouseY, int button) {
             if (CharaHud.state().isEmpty()) return false;
             double x = (mouseX - getX()) / scale, y = (mouseY - getY()) / scale;
-            if (!(x >= 0 && x < 304 && y >= 0 && y < 92)) return false;
+            if (!(x >= 0 && x < 304 && y >= 0 && y < totalHeight)) return false;
             if (button != 0 || !screen.getMenu().getCarried().isEmpty()) return true;
+            if (y >= SHOP_Y && CharaHud.useUtShop()) {
+                for (var card : cards) {
+                    if (!card.contains(x, y)) continue;
+                    CharaClientArchive.sound(CharaSounds.UI_SELECT);
+                    if (card.soldOut()) CharaDialogueOverlay.react("shop_no_chocolate");
+                    else ClientPlayNetworking.send(new StoreBuyPayload(card.originalIndex()));
+                    return true;
+                }
+                return true;
+            }
             onClick(mouseX, mouseY);
             return true;
         }
@@ -107,9 +188,80 @@ public final class CharaInventoryExtension implements RoleInventoryScreenExtensi
             line(graphics, text, 199, top, clue.equals("blood") ? 0xFFFF5050 : -1, 81);
         }
 
+        private void renderShop(GuiGraphics graphics, double mouseX, double mouseY) {
+            var player = Minecraft.getInstance().player;
+            int balance = SREPlayerShopComponent.KEY.get(player).balance;
+            boolean sealed = CharaHud.state().getBoolean("metaLocked") || CharaEffects.shopSealed()
+                    || player.hasEffect(ModEffects.SAFE_TIME) || player.hasEffect(ModEffects.SHOP_BANNED);
+            CharaSprite.box(graphics, 0, SHOP_Y, 304, shopHeight);
+            line(graphics, label("shop"), 9, 100, 0xFFFFFFFF, 80);
+            if (sealed) line(graphics, label("shop_sealed"), 92, 100, 0xFFFF4D5E, 105);
+            CharaFont.fit(graphics, label("shop_gold", balance), 200, 100, 96, 0xFFFFE44D, true);
+            for (var card : cards) {
+                renderCard(graphics, player, card, balance, sealed, card.contains(mouseX, mouseY));
+            }
+        }
+
+        private void renderCard(GuiGraphics graphics, Player player, Card card, int balance, boolean sealed, boolean hover) {
+            var entry = card.entry();
+            var stack = entry.stack();
+            int cx = card.x(), cy = card.y();
+            int basePrice = ShopPriceClientCache.overrideBasePrice(card.originalIndex(), stack, entry.price());
+            int ordinary = DynamicShopComponent.KEY.get(player).effectivePrice(DynamicShopComponent.itemId(stack), basePrice);
+            int price = TrumpetOmenManager.price(ordinary, DualityHud.bitterness());
+            boolean soldOut = card.soldOut();
+            boolean canAfford = balance >= price;
+            boolean buyable = !soldOut && !sealed && canAfford && !player.getCooldowns().isOnCooldown(stack.getItem());
+            int border = soldOut ? (hover ? 0xFFFF384D : 0xFF7A222D)
+                    : hover ? (buyable ? 0xFFFFFF00 : 0xFFFF7A45) : (buyable ? 0xFFD8D2C5 : 0xFF6B4248);
+            graphics.fill(cx, cy, cx + 141, cy + 24, border);
+            graphics.fill(cx + 1, cy + 1, cx + 140, cy + 23,
+                    soldOut ? 0xFF160608 : hover && buyable ? 0xFF141208 : 0xFF000000);
+            if (hover) {
+                if (hoveredIndex != card.originalIndex()) CharaClientArchive.sound(CharaSounds.UI_HOVER);
+                hoveredIndex = card.originalIndex();
+                hoveredEntry = entry;
+                hoveredSoldOut = soldOut;
+                CharaSprite.HEART.draw(graphics, 0, cx + 6, cy + 12, .45F);
+            }
+            graphics.renderItem(stack, cx + 12, cy + 4);
+            if (soldOut) drawSoldOut(graphics, cx + 12, cy + 4);
+            if (sealed) CharaEffects.renderSealedSlots(graphics, stack, cx + 12, cy + 4, true);
+
+            line(graphics, stack.getHoverName().getString(), cx + 31, cy + 4,
+                    soldOut ? 0xFFAA5560 : hover && buyable ? 0xFFFFFF00 : 0xFFFFFFFF, 60);
+            boolean changed = price != basePrice && !soldOut;
+            boolean chocolate = stack.is(ModItems.CHOCOLATE);
+            if (chocolate) {
+                line(graphics, label("shop_stock", remainingStock(), maxStock()), cx + 31, cy + 14,
+                        soldOut ? 0xFFFF384D : 0xFFC7C2BA, changed ? 31 : 60);
+            }
+            if (changed) {
+                line(graphics, label("shop_gold", basePrice), cx + (chocolate ? 64 : 31), cy + 14,
+                        price < basePrice ? 0xFF7CFF7C : 0xFFFF7A45, chocolate ? 27 : 60);
+            }
+            String priceText = soldOut ? label("shop_sold_out") : label("shop_gold", price);
+            int color = soldOut ? 0xFFFF384D : price < basePrice ? 0xFF7CFF7C : canAfford ? 0xFFFFE44D : 0xFFFF5555;
+            CharaFont.fit(graphics, priceText, cx + 92, cy + 8, 44, color, true);
+        }
+
+        private static void drawSoldOut(GuiGraphics graphics, int x, int y) {
+            graphics.pose().pushPose();
+            graphics.pose().translate(x, y, 250);
+            graphics.fill(0, 0, 16, 16, 0xAA0A0406);
+            for (int i = 1; i < 15; i++) {
+                graphics.fill(i, i, i + 1, i + 1, 0xFFFF384D);
+                graphics.fill(15 - i, i, 16 - i, i + 1, 0xFFFF384D);
+            }
+            graphics.pose().popPose();
+        }
+
         @Override protected void renderWidget(GuiGraphics graphics, int mouseX, int mouseY, float partial) {
+            hoveredEntry = null;
+            hoveredSoldOut = false;
             var state = CharaHud.state();
             if (state.isEmpty()) return;
+            layout();
             graphics.pose().pushPose();
             graphics.pose().translate(getX(), getY(), 0);
             graphics.pose().scale(scale, scale, 1);
@@ -168,6 +320,8 @@ public final class CharaInventoryExtension implements RoleInventoryScreenExtensi
                 line(graphics, CharaClientArchive.text("meta.inv_whisper." + index).getString(),
                         242, 8, 0x88FF2A42, 55);
             }
+            if (!cards.isEmpty()) renderShop(graphics, (mouseX - getX()) / scale, (mouseY - getY()) / scale);
+            if (hoveredEntry == null) hoveredIndex = -1;
             graphics.pose().popPose();
         }
     }

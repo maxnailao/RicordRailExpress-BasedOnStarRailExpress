@@ -53,6 +53,7 @@ public final class CharaDialogueOverlay {
     private static final Set<String> TAUNTS = Set.of("whiff", "whiff_streak", "guard_whiff", "slash_whiff",
             "draw_abort", "star_hurry", "no_shadow", "corrupt");
     private static final Set<String> URGENT = Set.of("draw", "nobody", "wrist", "fall", "hurt_low", "passive",
+            "buy_chocolate", "chocolate_full", "shop_no_chocolate",
             "genocide_timeout", "genocide_hurry", "genocide_last_judge_dead", "refuse_after", "handcuffed", "other_chaos",
             "checked_alert", "struggle_break", "bond_broken", "woken_self", "woken_ally", "woken_frisk", "protected",
             "calm", "spare_normal", "reach", "judgement_start", "genocide_counter", "hope2", "hope3", "nemesis", "rival", "resolve");
@@ -142,7 +143,7 @@ public final class CharaDialogueOverlay {
     private static void say(String key, Object... args) {
         if (!CharaClientConfig.enabled() || CharaMetaMemory.inCalm()) return;
         String group = switch (key) {
-            case "eat_cooldown", "eat_limit" -> "food_denied";
+            case "eat_cooldown", "eat_limit", "chocolate_full" -> "food_denied";
             case "idle" -> "afk";
             default -> key.startsWith("kill_") ? "kill" : key;
         };

@@ -1,6 +1,7 @@
 package org.agmas.noellesroles.game.roles.neutral.chara.client;
 
 import io.wifi.starrailexpress.client.SREClient;
+import io.wifi.starrailexpress.api.data.RoleData;
 import net.minecraft.Util;
 import net.minecraft.client.resources.sounds.SimpleSoundInstance;
 import org.agmas.noellesroles.game.roles.neutral.chara.CharaSounds;
@@ -37,8 +38,10 @@ import net.minecraft.network.chat.Component;
 import net.minecraft.world.phys.EntityHitResult;
 import org.agmas.noellesroles.game.roles.neutral.chara.CharaPackets;
 import org.agmas.noellesroles.game.roles.neutral.chara.CharaRole;
+import org.agmas.noellesroles.game.roles.neutral.chara.CharaRoleData;
 import org.agmas.noellesroles.game.roles.neutral.chara.SaveStarEntity;
 import org.agmas.noellesroles.init.ModEntities;
+import org.agmas.noellesroles.init.ModItems;
 
 public final class CharaHud {
     private static CompoundTag state = new CompoundTag();
@@ -77,6 +80,7 @@ public final class CharaHud {
     private CharaHud() {}
 
     public static boolean isHuman() { return state.getInt("lv") <= 1; }
+    public static boolean useUtShop() { return visible() && !isHuman(); }
 
     private static CharaPeace preview;
 
@@ -166,6 +170,11 @@ public final class CharaHud {
                 if (packet.data().contains("hp") && packet.data().getInt("hp") < state.getInt("hp"))
                     hurtUntil = Util.getMillis() + 360;
                 state = packet.data();
+                // 状态包已携带完整职业数据，物品使用和商店判断也要读到同一帧的状态。
+                if (state.contains("lv") && ctx.player() != null) {
+                    var data = RoleData.getNullable(CharaRoleData.class, ctx.player());
+                    if (data != null) data.readFromSyncNbt(state, ctx.player().registryAccess());
+                }
                 if (state.isEmpty()) {
                     lastGroup = -1;
                     lastItem = 3;
@@ -563,11 +572,17 @@ public final class CharaHud {
     private static int seconds(int ticks) { return (ticks + 19) / 20; }
 
     private static void tooltip(ItemStack stack, Item.TooltipContext context, TooltipFlag flag, List<Component> list) {
-        if (!CharaItems.bound(stack)) return;
+        boolean chocolate = stack.is(ModItems.CHOCOLATE) && inRound() && !isHuman();
+        if (!chocolate && !CharaItems.bound(stack)) return;
         boolean shift = net.minecraft.client.gui.screens.Screen.hasShiftDown();
         String prefix;
         int details;
-        if (stack.is(CharaItems.KNIFE)) {
+        if (chocolate) {
+            prefix = "item.noellesroles.chocolate.chara";
+            tip(list, prefix + ".brief.0", 0xFFE58A);
+            tip(list, prefix + ".brief.1", 0xD8D2C5);
+            details = 2;
+        } else if (stack.is(CharaItems.KNIFE)) {
             boolean real = CharaItems.awakened(stack);
             prefix = "item.noellesroles.chara_knife." + (real ? "real" : "worn");
             tip(list, prefix + ".brief.0", real ? 0xFF6B78 : 0xFFE58A);
@@ -603,6 +618,7 @@ public final class CharaHud {
             if (net.minecraft.client.resources.language.I18n.exists(key)) tip(list, key, 0xC7C2BA);
         }
         int ticks = remaining(stack.getItem());
+        if (chocolate) ticks = Math.max(ticks, state.getInt("healCd"));
         if (ticks > 0) tip(list, "tip.cooldown", 0xFF5555, seconds(ticks) + "s");
         if (!shift) tip(list, "hud.noellesroles.chara.shift_hint", 0x8C8894);
         list.replaceAll(CharaFont::style);

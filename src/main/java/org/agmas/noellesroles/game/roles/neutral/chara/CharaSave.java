@@ -115,7 +115,7 @@ final class CharaSave {
                 }
             }
             if (data.level == 1) data.clearStar();
-            else ability.setCooldown(900);
+            else ability.setCooldown(2000);
             CharaPackets.play(player, CharaPackets.Scene.LOAD);
             CharaRole.tell(player, "loaded");
             data.publish();

@@ -3,6 +3,7 @@ package io.wifi.starrailexpress.client.gui.screen.ingame;
 import org.agmas.noellesroles.game.roles.neutral.chara.client.CharaEffects;
 import org.agmas.noellesroles.game.roles.neutral.chara.CharaItems;
 import org.agmas.noellesroles.game.roles.neutral.chara.client.CharaHud;
+import org.agmas.noellesroles.game.roles.neutral.chara.client.CharaInventoryExtension;
 import java.util.ArrayList;
 import java.util.List;
 
@@ -106,6 +107,7 @@ public class LimitedInventoryScreen extends LimitedHandledScreen<InventoryMenu> 
     private final ArrayList<StoreItemWidget> shopWidgets = new ArrayList<>();
     private int shopCurrentPage = 0;
     private int shopTotalPages = 1;
+    private boolean utShop;
     private int shopColumns = 1;
     private int shopRowsOnCurrentPage = 1;
 
@@ -446,18 +448,20 @@ public class LimitedInventoryScreen extends LimitedHandledScreen<InventoryMenu> 
     }
 
     public int rolePanelBottom() {
+        if (CharaHud.useUtShop()) return this.y - 5;
         return shopWidgets.isEmpty() ? this.y - 5 : shopGridStartY - 12;
     }
 
     private void refreshShopLayout() {
-        int safeTop = SHOP_TOP_SAFE_Y;
-        if (CharaHud.visible() && !shopWidgets.isEmpty()) {
-            safeTop = 109;
-            this.y = Math.max(this.y, Math.min(height - 40, safeTop + SHOP_ITEM_SPACING_Y));
+        utShop = CharaHud.useUtShop();
+        if (utShop) {
+            for (var widget : shopWidgets) {
+                widget.visible = false;
+                widget.active = false;
+            }
         }
-        SHOP_MAX_ROWS_PER_PAGE = Math.max(1, Math.min((this.y - safeTop - 24) / SHOP_ITEM_SPACING_Y, 4));
         int count = shopWidgets.size();
-        if (count <= 0) {
+        if (utShop || count == 0) {
             shopTotalPages = 1;
             shopRowsOnCurrentPage = 1;
             if (shopPrevPageButton != null) {
@@ -471,6 +475,12 @@ public class LimitedInventoryScreen extends LimitedHandledScreen<InventoryMenu> 
             return;
         }
 
+        int safeTop = SHOP_TOP_SAFE_Y;
+        if (CharaHud.visible()) {
+            safeTop = 109;
+            this.y = Math.max(this.y, Math.min(height - 40, safeTop + SHOP_ITEM_SPACING_Y));
+        }
+        SHOP_MAX_ROWS_PER_PAGE = Math.max(1, Math.min((this.y - safeTop - 24) / SHOP_ITEM_SPACING_Y, 4));
         int availableWidth = Math.max(1, (int) (this.width * 0.6f));
         shopColumns = Math.max(1, availableWidth / SHOP_ITEM_SPACING_X);
 
@@ -618,6 +628,7 @@ public class LimitedInventoryScreen extends LimitedHandledScreen<InventoryMenu> 
 
     @Override
     public void render(GuiGraphics context, int mouseX, int mouseY, float delta) {
+        if (utShop != CharaHud.useUtShop()) refreshShopLayout();
         if (roleScreenExtension != null) {
             roleScreenExtension.onInventoryScreenRender(this, context, mouseX, mouseY, delta);
         }
@@ -659,6 +670,7 @@ public class LimitedInventoryScreen extends LimitedHandledScreen<InventoryMenu> 
         // 面板在背景层绘制，菜单按钮和真实快捷栏槽位在其上层绘制。
 
         this.drawMouseoverTooltip(context, mouseX, mouseY);
+        if (utShop) CharaInventoryExtension.renderTooltip(this, context, mouseX, mouseY);
         StoreRenderer.renderHud(this.font, this.player, context, delta);
         for (int slot = 36; slot <= 44; slot++) {
             var actual = getMenu().getSlot(slot);
@@ -711,7 +723,7 @@ public class LimitedInventoryScreen extends LimitedHandledScreen<InventoryMenu> 
 
     @Override
     public boolean mouseClicked(double mouseX, double mouseY, int button) {
-        if (org.agmas.noellesroles.game.roles.neutral.chara.client.CharaInventoryExtension.mouseClicked(this, mouseX, mouseY, button)) return true;
+        if (CharaInventoryExtension.mouseClicked(this, mouseX, mouseY, button)) return true;
         if (button == 0 && focusedSlot != null && getMenu().getCarried().isEmpty()
                 && CharaItems.bound(focusedSlot.getItem()) && CharaHud.rejectDrop(focusedSlot.getItem())) return true;
         if (button == 0 && isInTrash(mouseX, mouseY)) {

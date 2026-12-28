@@ -34,6 +34,7 @@ public final class CharaEffects {
     }
 
     private static int cut;
+    static boolean shopSealed() { return cut > 0; }
     private static boolean active, blue;
     private static boolean missReady;
 

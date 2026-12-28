@@ -9,6 +9,8 @@ import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.client.player.LocalPlayer;
 import net.minecraft.network.chat.Component;
 import net.minecraft.util.Mth;
+import org.agmas.noellesroles.game.roles.neutral.chara.CharaRole;
+import org.agmas.noellesroles.game.roles.neutral.chara.client.CharaHud;
 import org.jetbrains.annotations.NotNull;
 
 import java.util.ArrayList;
@@ -25,7 +27,7 @@ public class StoreRenderer {
         if (role == null) {
             return;
         }
-        if (role.canSeeCoin()) {
+        if (role.canSeeCoin() && !(role instanceof CharaRole && CharaHud.isHuman())) {
             int balance = SREPlayerShopComponent.KEY.get(player).balance;
             if (view.getTarget() != balance) {
                 offsetDelta = balance > view.getTarget() ? .6f : -.6f;

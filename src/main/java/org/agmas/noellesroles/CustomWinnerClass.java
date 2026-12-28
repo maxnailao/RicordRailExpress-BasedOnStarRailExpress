@@ -69,7 +69,13 @@ public class CustomWinnerClass {
                     if (role != null) {
                         if (role instanceof org.agmas.noellesroles.game.apocalypse.CustomWinnerRoleInterface cwr) {
                             WinStatus result = cwr.checkWin(player, winStatus);
-                            if (result != WinStatus.NOT_MODIFY) return result;
+                            if (result != WinStatus.NOT_MODIFY) {
+                                if (result == WinStatus.NONE && role instanceof org.agmas.noellesroles.game.roles.neutral.chara.CharaRole) {
+                                    deferredNone = true;
+                                } else {
+                                    return result;
+                                }
+                            }
                         }
                         if (role instanceof CustomWinnerRole cwr) {
                             WinStatus resultWinStatus = cwr.checkWin(player, winStatus);

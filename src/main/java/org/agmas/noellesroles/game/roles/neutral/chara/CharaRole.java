@@ -1,9 +1,11 @@
 package org.agmas.noellesroles.game.roles.neutral.chara;
 
-import io.wifi.starrailexpress.api.CustomWinnerRole;
+import io.wifi.starrailexpress.SREConfig;
+import io.wifi.starrailexpress.api.EggRole;
 import io.wifi.starrailexpress.api.RoleSkill;
 import io.wifi.starrailexpress.api.data.RoleData;
 import io.wifi.starrailexpress.cca.SREGameWorldComponent;
+import io.wifi.starrailexpress.cca.SREPlayerShopComponent;
 import io.wifi.starrailexpress.cca.SREArmorPlayerComponent;
 import io.wifi.starrailexpress.cca.SREWeakArmorPlayerComponent;
 import io.wifi.starrailexpress.cca.SREPlayerPsychoComponent;
@@ -18,7 +20,10 @@ import io.wifi.starrailexpress.event.*;
 import io.wifi.starrailexpress.game.GameConstants;
 import io.wifi.starrailexpress.game.GameUtils;
 import io.wifi.starrailexpress.game.GameUtils.WinStatus;
+import io.wifi.starrailexpress.index.TMMItems;
+import io.wifi.starrailexpress.util.ShopEntry;
 import io.wifi.starrailexpress.util.TrueFalseResult;
+import java.util.List;
 import java.util.function.Consumer;
 import net.exmo.sre.meeting.MeetingManager;
 import net.fabricmc.fabric.api.entity.event.v1.ServerEntityWorldChangeEvents;
@@ -34,12 +39,21 @@ import net.minecraft.sounds.SoundSource;
 import net.minecraft.world.InteractionResult;
 import net.minecraft.world.entity.player.Player;
 import org.agmas.noellesroles.Noellesroles;
+import org.agmas.noellesroles.game.economy.MoneyFlow;
 import org.agmas.noellesroles.init.ModEffects;
+import org.agmas.noellesroles.init.ModItems;
 import org.agmas.noellesroles.role.ModRoles;
 import org.agmas.noellesroles.role_data.killer.WizardRoleData;
 import pro.fazeclan.river.stupid_express.modifier.refugee.cca.RefugeeComponent;
 
-public final class CharaRole extends CustomWinnerRole {
+public final class CharaRole extends EggRole implements org.agmas.noellesroles.game.apocalypse.CustomWinnerRoleInterface {
+    public static final int CHOCOLATE_PRICE = 100;
+    public static final int CHOCOLATE_MAX_PURCHASES = 2;
+    public static final int CHOCOLATE_HEAL = 35;
+    public static final int KILL_COINS = 60;
+    public static final int RIVAL_KILL_COINS = 80;
+    public static final int ABSORB_COINS = 25;
+
     static final ResourceLocation CHARA_CRIT_BREAK_PHASE = Noellesroles.id("chara_crit_break");
     static final ResourceLocation CHARA_WARD_PHASE = Noellesroles.id("chara_ward");
     static final ResourceLocation CHARA_HP_PHASE = Noellesroles.id("chara_hp");
@@ -50,6 +64,48 @@ public final class CharaRole extends CustomWinnerRole {
         setNeutrals(true);
         setCanUseInstinct(true);
         setDefaultMax(1);
+        setCanBeRandomedByOtherRoles(false);
+    }
+
+    private static final class Shop {
+        static final List<ShopEntry> ENTRIES = List.of(
+                new ShopEntry(ModItems.CHOCOLATE.getDefaultInstance(), CHOCOLATE_PRICE, ShopEntry.Type.TOOL) {
+                    @Override public boolean canDisplay(Player p) { return p == null || fallen(p); }
+
+                    @Override public boolean canBuy(Player p) {
+                        if (!fallen(p)) return false;
+                        var d = data(p);
+                        if (d == null || d.chocolatesBought >= CHOCOLATE_MAX_PURCHASES) {
+                            setFailedMessage(Component.translatable("message.noellesroles.chara.shop_no_chocolate"));
+                            return false;
+                        }
+                        return super.canBuy(p);
+                    }
+
+                    @Override public boolean onBuy(Player p) {
+                        if (!super.onBuy(p)) return false;
+                        if (p instanceof ServerPlayer sp) {
+                            var d = data(sp);
+                            if (d != null) {
+                                d.chocolatesBought++;
+                                d.publish();
+                                CharaPackets.say(sp, "buy_chocolate");
+                            }
+                        }
+                        return true;
+                    }
+                },
+                new ShopEntry(TMMItems.CROWBAR.getDefaultInstance(), SREConfig.instance().crowbarPrice, ShopEntry.Type.TOOL) {
+                    @Override public int price() { return SREConfig.instance().crowbarPrice; }
+                    @Override public boolean canDisplay(Player p) { return p == null || fallen(p); }
+                    @Override public boolean canBuy(Player p) { return fallen(p) && super.canBuy(p); }
+                });
+    }
+
+    @Override public List<ShopEntry> getShopEntries() { return getShopEntries(null); }
+
+    @Override public List<ShopEntry> getShopEntries(@org.jetbrains.annotations.Nullable Player player) {
+        return Shop.ENTRIES;
     }
 
     @Override public boolean haveInstinctNightVision(Player player) { return fallen(player); }
@@ -168,6 +224,40 @@ public final class CharaRole extends CustomWinnerRole {
         return data.level <= 1 ? FOOD_HEAL_MAX_FRISK : FOOD_HEAL_MAX_CHARA;
     }
 
+    public static boolean canStartChocolate(Player player, ItemStack stack) {
+        return !fallen(player) || canEatChocolate(player, stack, data(player), false);
+    }
+
+    private static boolean canEatChocolate(Player player, ItemStack stack, CharaRoleData data, boolean finishing) {
+        if (data == null || data.level < 2 || !GameUtils.isPlayerAliveAndSurvival(player)
+                || CharaMeta.locked(player.level())
+                || SREGameWorldComponent.KEY.get(player.level()).getGameStatus() != SREGameWorldComponent.GameStatus.ACTIVE) {
+            return false;
+        }
+        long now = player.level().getGameTime();
+        if (data.hp < data.maxHp && data.healsUsed < maxFoodHeals(data) && now >= data.healReadyAt) return true;
+        if (player instanceof ServerPlayer sp && (finishing || now - data.lastChocolateDenyTick >= 20)) {
+            data.lastChocolateDenyTick = now;
+            if (data.hp >= data.maxHp) {
+                CharaPackets.say(sp, "chocolate_full");
+            } else {
+                String itemJson = Component.Serializer.toJson(stack.getHoverName(), player.registryAccess());
+                if (data.healsUsed >= maxFoodHeals(data)) CharaPackets.say(sp, "eat_limit", itemJson);
+                else CharaPackets.say(sp, "eat_cooldown", itemJson, (int) ((data.healReadyAt - now + 19) / 20));
+            }
+        }
+        return false;
+    }
+
+    public static boolean onConsumeChocolate(ServerPlayer player, ItemStack stack) {
+        var data = data(player);
+        if (!canEatChocolate(player, stack, data, true)) return false;
+        String itemJson = Component.Serializer.toJson(stack.getHoverName(), player.registryAccess());
+        int healed = healFromFood(player, data, CHOCOLATE_HEAL);
+        CharaPackets.say(player, data.hp == data.maxHp ? "eat_chocolate_full" : "eat_chocolate", itemJson, healed);
+        return true;
+    }
+
     public static void onConsumeFood(ServerPlayer player, ItemStack stack, boolean rich) {
         var data = data(player);
         if (data == null || data.level < 2 || !GameUtils.isPlayerAliveAndSurvival(player) || CharaMeta.locked(player.level())
@@ -188,14 +278,18 @@ public final class CharaRole extends CustomWinnerRole {
             CharaPackets.say(player, "eat_cooldown", itemJson, (int) ((data.healReadyAt - now + 19) / 20));
             return;
         }
-        int baseHeal = rich ? 20 : 10;
+        int healed = healFromFood(player, data, rich ? 20 : 10);
+        CharaPackets.say(player, data.hp == data.maxHp ? "eat_full" : "eat_heal", itemJson, healed);
+    }
+
+    private static int healFromFood(ServerPlayer player, CharaRoleData data, int baseHeal) {
         int healed = Math.min(data.maxHp - data.hp, baseHeal);
         data.hp += healed;
         data.healsUsed++;
-        data.healReadyAt = now + FOOD_HEAL_COOLDOWN;
+        data.healReadyAt = player.level().getGameTime() + FOOD_HEAL_COOLDOWN;
         data.publish();
         soundWorld(player, CharaSounds.ACT_SPARE);
-        CharaPackets.say(player, data.hp == data.maxHp ? "eat_full" : "eat_heal", itemJson, healed);
+        return healed;
     }
 
     static void sound(ServerPlayer p, SoundEvent event) {
@@ -543,6 +637,7 @@ public final class CharaRole extends CustomWinnerRole {
             }
             if (d == null) return;
             if (d.erased) return;
+            SREPlayerShopComponent.KEY.get(p).addToBalance(rival ? RIVAL_KILL_COINS : KILL_COINS, MoneyFlow.IncomeType.KILL);
             if (CharaMeta.isGenocideOwner(p)) {
                 d.hp = Math.min(d.maxHp, d.hp + 20);
                 p.addEffect(new MobEffectInstance(MobEffects.MOVEMENT_SPEED, 40, 0));

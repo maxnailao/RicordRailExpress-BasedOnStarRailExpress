@@ -1,5 +1,6 @@
 package org.agmas.noellesroles.content.item;
 
+import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.InteractionResultHolder;
 import net.minecraft.world.effect.MobEffectInstance;
@@ -10,6 +11,7 @@ import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.ItemUtils;
 import net.minecraft.world.item.UseAnim;
 import net.minecraft.world.level.Level;
+import org.agmas.noellesroles.game.roles.neutral.chara.CharaRole;
 import org.agmas.noellesroles.init.ModEffects;
 
 public class ChocolateItem extends Item {
@@ -21,6 +23,10 @@ public class ChocolateItem extends Item {
     @Override
     public ItemStack finishUsingItem(ItemStack stack, Level world, LivingEntity user) {
         super.finishUsingItem(stack, world, user);
+        if (!world.isClientSide() && user instanceof ServerPlayer serverPlayer && CharaRole.fallen(serverPlayer)
+                && !CharaRole.onConsumeChocolate(serverPlayer, stack)) {
+            return stack;
+        }
         if (!world.isClientSide() && user instanceof Player player) {
             player.addEffect(new MobEffectInstance(
                     ModEffects.MOOD_DRAIN_IMMUNITY,
@@ -47,6 +53,8 @@ public class ChocolateItem extends Item {
 
     @Override
     public InteractionResultHolder<ItemStack> use(Level world, Player user, InteractionHand hand) {
+        ItemStack stack = user.getItemInHand(hand);
+        if (!CharaRole.canStartChocolate(user, stack)) return InteractionResultHolder.fail(stack);
         return ItemUtils.startUsingInstantly(world, user, hand);
     }
 }
