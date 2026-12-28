@@ -32,7 +32,7 @@ final class CharaDialogueOverlay {
             "draw_abort", "star_hurry", "no_shadow", "corrupt");
     private static final Set<String> URGENT = Set.of("draw", "nobody", "wrist", "fall", "hurt_low", "passive",
             "checked_alert", "struggle_break", "bond_broken", "woken_self", "woken_ally", "woken_frisk",
-            "protected", "calm", "spare_normal", "reach", "judgement_start", "hope2", "hope3", "nemesis", "rival", "resolve");
+            "protected", "calm", "spare_normal", "reach", "judgement_start", "genocide_counter", "hope2", "hope3", "nemesis", "rival", "resolve");
     private static final ArrayDeque<Line> queue = new ArrayDeque<>();
     private static final ArrayDeque<String> recent = new ArrayDeque<>();
     private static final Map<String, Long> ready = new HashMap<>();
@@ -301,7 +301,8 @@ final class CharaDialogueOverlay {
             left = (screenWidth - width * scale) / 2;
             top = above ? 8 : screenHeight - height * scale - 8;
         } else {
-            int upper = Math.max(36, io.wifi.starrailexpress.client.StatusBarHUD.getInstance().getOccupiedBottomEdge() + 10);
+            int upper = Math.max(36, Math.max(io.wifi.starrailexpress.client.StatusBarHUD.getInstance().getOccupiedBottomEdge(),
+                    CharaEffects.topOccupiedBottom()) + 10);
             var player = Minecraft.getInstance().player;
             boolean map = player != null && org.agmas.noellesroles.client.map.AreaMapManager.isHoldingMap(player);
             int bottom = screenHeight / 2 - (map ? 58 : 18);

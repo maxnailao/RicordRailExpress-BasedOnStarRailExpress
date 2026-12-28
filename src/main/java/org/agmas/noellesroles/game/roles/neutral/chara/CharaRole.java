@@ -47,8 +47,11 @@ public final class CharaRole extends CustomWinnerRole {
         super(Noellesroles.id("chara"), 0xED2539, false, false, MoodType.FAKE, 600, true);
         setRoleData(CharaRoleData::new);
         setNeutrals(true);
+        setCanUseInstinct(true);
         setDefaultMax(1);
     }
+
+    @Override public boolean haveInstinctNightVision(Player player) { return fallen(player); }
 
     static CharaRoleData data(Player p) {
         return p != null && SREGameWorldComponent.KEY.get(p.level()).getRole(p) instanceof CharaRole
@@ -195,7 +198,7 @@ public final class CharaRole extends CustomWinnerRole {
             return;
         }
         data.guardUntil = now + 12;
-        data.guardReady = now + 500;
+        data.guardReady = now + (CharaMeta.isGenocideOwner(player) ? 200 : 500);
         data.stabUntil = 0;
         data.publish();
         tell(player, "guard");
@@ -211,7 +214,7 @@ public final class CharaRole extends CustomWinnerRole {
         repel(player, attacker, 30);
         soundWorld(player, CharaSounds.BLOCK);
         CharaPackets.fx(player, CharaPackets.FxType.BLOCK, player.getEyePosition().add(player.getLookAngle().scale(.85)));
-        data.narrate(player, "parry", attacker.getScoreboardName());
+        if (!CharaMeta.counter(player, attacker, data)) data.narrate(player, "parry", attacker.getScoreboardName());
         return true;
     }
 
@@ -266,7 +269,8 @@ public final class CharaRole extends CustomWinnerRole {
         boolean crit = data.crit;
         if (target instanceof Player victim) {
             if (parry(victim, owner) || CharaMeta.dodge(victim, owner)) {
-                data.knifeAt = owner.level().getGameTime() + 80;
+                if (CharaMeta.isGenocideOwner(owner)) recoverKnife(owner, data, owner.level().getGameTime());
+                else data.knifeAt = owner.level().getGameTime() + 80;
                 return false;
             }
             if (CharaMeta.consumeVulnerable(owner.level(), victim)) crit = true;
@@ -276,7 +280,8 @@ public final class CharaRole extends CustomWinnerRole {
             data.hitTarget = victim.getUUID();
         }
         data.whiffStreak = 0;
-        if (crit) cooldown = Math.max(240, cooldown - 100);
+        if (CharaMeta.isGenocideOwner(owner)) cooldown = crit ? 80 : 140;
+        else if (crit) cooldown = Math.max(240, cooldown - 100);
         data.knifeAt = owner.level().getGameTime() + cooldown;
         owner.getCooldowns().addCooldown(CharaItems.KNIFE, cooldown);
         owner.serverLevel().playSound(null, target.getX(), target.getY(), target.getZ(), CharaSounds.DAMAGE,
@@ -301,11 +306,21 @@ public final class CharaRole extends CustomWinnerRole {
         CharaPackets.say(player, key);
     }
 
+    private static void recoverKnife(ServerPlayer owner, CharaRoleData data, long impact) {
+        data.knifeAt = impact + 50;
+        int remaining = (int) (data.knifeAt - owner.level().getGameTime());
+        if (remaining > 0) owner.getCooldowns().addCooldown(CharaItems.KNIFE, remaining);
+    }
+
     static boolean canAbsorb(ServerPlayer p, PlayerBodyEntity body) {
+        return p.distanceToSqr(body) <= 9 && senseBody(p, body);
+    }
+
+    static boolean senseBody(ServerPlayer p, PlayerBodyEntity body) {
         var c = body.getComponent();
         var data = data(p);
         return data != null && data.level > 1 && data.level < 19 && data.absorbedSouls < 30
-                && data.souls < data.threshold - 1 && !body.isRemoved() && !body.isNonInteractable() && p.level() == body.level() && p.distanceToSqr(body) <= 9
+                && data.souls < data.threshold - 1 && !body.isRemoved() && !body.isNonInteractable() && p.level() == body.level() && p.distanceToSqr(body) <= 256
                 && !c.isFakeBody && !c.vultured && !c.isAshen() && !p.getUUID().equals(c.getKillerUuid())
                 && !body.getTags().contains("noellesroles.chara_drained");
     }
@@ -384,6 +399,12 @@ public final class CharaRole extends CustomWinnerRole {
             var data = data(owner);
             if (data.shieldTick == data.hitTick) return;
             data.shieldTick = data.hitTick;
+            // 暴击可能先破盾再击杀，下一刻确认存活，冷却仍从命中时算起。
+            long impact = data.hitTick;
+            data.later(1, () -> {
+                if (data.hitTick == impact && data.knifeAt > impact + 50 && CharaMeta.isGenocideOwner(owner)
+                        && GameUtils.isPlayerAliveAndSurvival(victim)) recoverKnife(owner, data, impact);
+            });
             data.later(4, () -> {
                 if (victim.level() == owner.level() && GameUtils.isPlayerAliveAndSurvival(victim)) {
                     sound(owner, CharaSounds.HEART_CRACK);
@@ -474,6 +495,11 @@ public final class CharaRole extends CustomWinnerRole {
             }
             if (d == null) return;
             if (d.erased) return;
+            if (CharaMeta.isGenocideOwner(p)) {
+                d.hp = Math.min(d.maxHp, d.hp + Math.round(d.maxHp * .30F));
+                p.addEffect(new MobEffectInstance(MobEffects.MOVEMENT_SPEED, 40, 0));
+                d.publish();
+            }
             d.kills++;
             d.fall(p);
             d.gain(p, rival ? 25 : 20);

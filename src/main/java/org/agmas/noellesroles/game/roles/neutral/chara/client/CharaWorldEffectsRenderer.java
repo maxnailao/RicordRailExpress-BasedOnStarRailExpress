@@ -10,6 +10,9 @@ import net.fabricmc.fabric.api.client.rendering.v1.WorldRenderEvents;
 import net.minecraft.Util;
 import net.minecraft.client.renderer.GameRenderer;
 import net.minecraft.core.particles.ParticleTypes;
+import net.minecraft.core.particles.DustParticleOptions;
+import org.agmas.noellesroles.game.roles.neutral.chara.CharaPackets.FxType;
+import org.agmas.noellesroles.game.roles.neutral.chara.CharaSounds;
 import org.agmas.noellesroles.game.roles.neutral.chara.CharaPackets.WorldFx;
 import static org.agmas.noellesroles.game.roles.neutral.chara.client.CharaSprite.*;
 
@@ -25,6 +28,9 @@ final class CharaWorldEffectsRenderer {
         if (level == null) return;
         var pos = packet.pos();
         switch (packet.effect()) {
+            case PULSE -> CharaGenocideHud.sound(CharaSounds.JUDGE_EYEFLASH, .45F, 1.1F);
+            case JUDGE_AWAKEN -> level.playLocalSound(pos.x, pos.y, pos.z, CharaSounds.JUDGE_EYEFLASH,
+                    net.minecraft.sounds.SoundSource.PLAYERS, .8F, 1.2F, false);
             case BOND -> {
                 for (int step = 0; step < 24; step++) {
                     double angle = step * Math.PI / 12 + level.getGameTime() * .1;
@@ -43,11 +49,64 @@ final class CharaWorldEffectsRenderer {
         effects.add(new Effect(packet, Util.getMillis()));
     }
 
+    private static final DustParticleOptions CYAN = new DustParticleOptions(new org.joml.Vector3f(.09F, .86F, 1), .65F);
+    private static final DustParticleOptions RED = new DustParticleOptions(new org.joml.Vector3f(1, .02F, .09F), .75F);
+
+    static void ember(net.minecraft.world.phys.Vec3 pos, boolean blue) {
+        var level = net.minecraft.client.Minecraft.getInstance().level;
+        if (level == null) return;
+        var r = level.random;
+        level.addParticle(blue ? CYAN : RED, pos.x + r.nextGaussian() * 1.6, pos.y + r.nextDouble() * 2,
+                pos.z + r.nextGaussian() * 1.6, 0, .09, 0);
+    }
+
+    static void tick() {
+        long now = Util.getMillis();
+        effects.removeIf(e -> now - e.start >= (e.packet.effect() == FxType.RIFT ? 3500 : 1550));
+        for (var e : effects) {
+            boolean blue = e.packet.effect() == FxType.JUDGE_AWAKEN;
+            if (blue || e.packet.effect() == FxType.RIFT) ember(e.packet.pos(), blue);
+        }
+    }
+
+    private static void ground(PoseStack poses, boolean blue, long age) {
+        float t = Math.min(1, age / (blue ? 1400F : 3500F));
+        float radius = (blue ? 1.8F : 6F) * (1 - (1 - t) * (1 - t));
+        int alpha = Math.round(255 * (1 - t * t)) << 24;
+        int color = alpha | (blue ? 0x38E8FF : 0xFF1231);
+        RenderSystem.setShader(GameRenderer::getPositionColorShader);
+        var buffer = Tesselator.getInstance().begin(VertexFormat.Mode.QUADS, DefaultVertexFormat.POSITION_COLOR);
+        var matrix = poses.last().pose();
+        int count = blue ? 48 : 128;
+        for (int i = 0; i < count; i++) {
+            double a = Math.PI * 2 * i / count;
+            float x = (float) Math.cos(a) * radius, z = (float) Math.sin(a) * radius;
+            pixel(buffer, matrix, x, .055F, z, .065F, i % 5 == 0 ? alpha | 0xFFFFFF : color);
+            if (i % 4 == 0) pixel(buffer, matrix, x * .78F, t * 2, z * .78F, .04F, alpha | 0xFFFFFF);
+        }
+        if (!blue) for (int ray = 0; ray < 9; ray++) {
+            double angle = ray * 2.399;
+            for (int i = 1; i < radius * (6 + ray % 4); i++) {
+                double a = angle + .09 * Math.sin(i * .51 + ray) + .03 * Math.sin(i * 3);
+                pixel(buffer, matrix, (float) Math.cos(a) * i * .105F, .035F,
+                        (float) Math.sin(a) * i * .105F, .09F - i * .0009F, color);
+            }
+        }
+        BufferUploader.drawWithShader(buffer.buildOrThrow());
+        RenderSystem.setShader(GameRenderer::getPositionTexColorShader);
+    }
+
+    private static void pixel(BufferBuilder b, org.joml.Matrix4f m, float x, float y, float z, float r, int color) {
+        b.addVertex(m, x-r, y, z-r).setColor(color);
+        b.addVertex(m, x+r, y, z-r).setColor(color);
+        b.addVertex(m, x+r, y, z+r).setColor(color);
+        b.addVertex(m, x-r, y, z+r).setColor(color);
+    }
+
     private static void render(WorldRenderContext context) {
         var poses = context.matrixStack();
         if (effects.isEmpty() || poses == null) return;
         long now = Util.getMillis();
-        effects.removeIf(effect -> now - effect.start >= 1550);
         RenderSystem.enableDepthTest();
         RenderSystem.enableBlend();
         RenderSystem.defaultBlendFunc();
@@ -59,6 +118,9 @@ final class CharaWorldEffectsRenderer {
                 var relative = effect.packet.pos().subtract(context.camera().getPosition());
                 poses.pushPose();
                 poses.translate(relative.x, relative.y, relative.z);
+                var kind = effect.packet.effect();
+                if (kind == FxType.RIFT || kind == FxType.JUDGE_AWAKEN)
+                    ground(poses, kind == FxType.JUDGE_AWAKEN, now - effect.start);
                 poses.mulPose(context.camera().rotation());
                 draw(poses, effect.packet, now - effect.start);
                 poses.popPose();
@@ -103,6 +165,7 @@ final class CharaWorldEffectsRenderer {
                         (int) (190 * (1 - age / 170F)) << 24 | 0x87FFFF);
                 sprite(poses, DMG_MISS, 0, 0, time * .4F, .34F, alpha | 0xFFFFFF);
             }
+            case JUDGE_AWAKEN -> sprite(poses, HEART_BLUE, 0, 0, 1.25F + time, .55F, alpha | 0xFFFFFF);
             case PULSE -> sprite(poses, CHARA_IDLE, 0, 0, 0, 1.9F, alpha | 0xBC1228);
             case REFUSE_3D -> {
                 if (age < 220) sprite(poses, age < 100 ? HEART : HEART_BREAK, 0, 0, 0, .58F, -1);

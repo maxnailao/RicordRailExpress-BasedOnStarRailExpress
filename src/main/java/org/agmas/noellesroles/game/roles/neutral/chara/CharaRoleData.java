@@ -228,6 +228,15 @@ public final class CharaRoleData extends SimpleRoleData {
         events.add(new Timed(player.level().getGameTime() + ticks, action));
     }
 
+    void awaken(ServerPlayer owner) {
+        hp = maxHp;
+        slashCooldown = 0;
+        guardReady = knifeAt = 0;
+        owner.getCooldowns().removeCooldown(CharaItems.CUT);
+        owner.getCooldowns().removeCooldown(CharaItems.KNIFE);
+        SREAbilityPlayerComponent.KEY.get(owner).setCooldown(0);
+    }
+
     void narrate(ServerPlayer owner, String key, Object... values) {
         CharaPackets.say(owner, key, values);
     }
@@ -324,6 +333,7 @@ public final class CharaRoleData extends SimpleRoleData {
         while (!events.isEmpty() && events.peek().due() <= now) events.remove().action().run();
         tickBond(p, now);
         if (SREGameWorldComponent.KEY.get(p.level()).getGameStatus() != SREGameWorldComponent.GameStatus.ACTIVE) return;
+        CharaMeta.track(p);
         var inventory = p.getInventory();
         if (level > 1 && inventory.selected == 8) {
             inventory.selected = lastSelected;
@@ -436,6 +446,7 @@ public final class CharaRoleData extends SimpleRoleData {
         tag.put("forgiven", forgiven);
         tag.putString("rival", CharaArchiveSavedData.get(p.serverLevel()).profile(p.getUUID()).getString("lastNemesisName"));
         tag.putBoolean("star", star != null);
+        if (star != null) tag.putUUID("starId", star.getUUID());
         if (star != null) {
             tag.putDouble("starX", star.getX());
             tag.putDouble("starY", star.getY());

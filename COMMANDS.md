@@ -19,15 +19,15 @@
 | 命令 | 权限 | 用途 |
 | --- | --- | --- |
 | `/sre:chara status [player]` | 自查不限，查他人 2 | 查看形态、LV、存档星、抹除与被抹除次数、击杀 Chara、宿敌、无魂状态及时间戳（毫秒，0 为无记录） |
-| `/sre:chara set_lv <player> <1..20>` | 2 | 调整局内存活 Chara 的等级，补发阶梯道具。19 启动审判，20 进入真实抉择和抹除，独赢后自动写入无魂印记 |
-| `/sre:chara trigger judgement`、`/sre:chara trigger erase` | 2 | 对当前世界首位存活 Chara 执行上述 19 或 20 级效果 |
-| `/sre:chara preview block\|mercy\|miss\|refuse\|slash\|load\|contract\|dialogue\|pacifist_soulless` | 2 | 预览弹反、金心重组、审判闪避、1.55 秒拒绝死亡、暴击、回位、抹除前抉择与全屏 999 连续演出、轮换随机旁白或无魂真和平。`contract` 的两种选择和 6 秒超时均进入 3.2 秒抹除；预览仅本机可见，不写档、不锁局、不结算 |
+| `/sre:chara set_lv <player> <1..20>` | 2 | 调整局内存活 Chara 的等级，补发阶梯道具。19 启动种族灭绝计划，20 进入真实抉择和抹除，独赢后自动写入无魂印记 |
+| `/sre:chara trigger genocide`、`/sre:chara trigger judgement`、`/sre:chara trigger erase` | 2 | 对当前世界首位存活 Chara 执行上述 19 或 20 级效果 |
+| `/sre:chara preview block\|mercy\|miss\|refuse\|slash\|load\|contract\|dialogue\|pacifist_soulless` | 2 | 预览弹反、金心重组、审判闪避、1.55 秒拒绝死亡、暴击、回位、抹除前抉择与全屏 999 连续演出、轮换随机旁白或无魂真和平。`contract` 的两种选择和 14 秒超时（真实结算 15 秒）均进入 3.2 秒抹除；预览仅本机可见，不写档、不锁局、不结算 |
 | `/sre:chara set_hope <player> <1..3>` | 2 | 调整存活 Frisk 的希望阶段，III 直接解锁 SAVE |
 | `/sre:chara pacify <player>` | 2 | 本局立即感化存活杀手，会实际影响对局胜负 |
 | `/sre:chara reset_soul [player]` | 自助不限，指定目标 2 | 净化灵魂并删除本地无魂印记，保留战绩 |
 | `/sre:chara set_soul <player> <true\|false>` | 2 | 设为无魂并生成无魂印记文件，或净化并删除文件 |
 
-Chara 抹除独赢后自动记为无魂并在客户端写入 `config/noellesroles/system_information_962.dat`。无魂时可在列车邮箱打开「=)」并二次确认净化；手删该文件后重新登录会触发一次吐槽并解除无魂。
+Chara 抹除独赢后自动记为无魂并在客户端写入 `config/noellesroles/system_information_962.dat`。无魂时可在列车邮箱打开「=)」并二次确认净化；手删该文件后重新登录会触发嘲讽并自动重写该文件，唯有通过列车邮箱焚毁「=)」或管理员命令才能真正净化。
 
 ## 自定义内容
 

@@ -14,6 +14,32 @@ import org.agmas.noellesroles.Noellesroles;
 public final class CharaPackets {
     private CharaPackets() {}
 
+    public record Entry(java.util.UUID id, int color, boolean instinctOnly, boolean distant,
+                        double x, double y, double z, boolean blueIcon) {}
+
+    public record Vision(java.util.List<Entry> entries) implements CustomPacketPayload {
+        public static final Type<Vision> ID = new Type<>(Noellesroles.id("chara_vision"));
+        static final StreamCodec<FriendlyByteBuf, Vision> CODEC = StreamCodec.of((buf, packet) -> {
+            buf.writeByte(packet.entries.size());
+            for (var e : packet.entries) {
+                buf.writeUUID(e.id);
+                buf.writeInt(e.color).writeByte((e.instinctOnly ? 1 : 0) | (e.distant ? 2 : 0) | (e.blueIcon ? 4 : 0));
+                if (e.distant) buf.writeDouble(e.x).writeDouble(e.y).writeDouble(e.z);
+            }
+        }, buf -> {
+            int count = buf.readUnsignedByte();
+            var entries = new java.util.ArrayList<Entry>(count);
+            for (int i = 0; i < count; i++) {
+                var id = buf.readUUID();
+                int color = buf.readInt(), flags = buf.readUnsignedByte();
+                var pos = (flags & 2) != 0 ? buf.readVec3() : Vec3.ZERO;
+                entries.add(new Entry(id, color, (flags & 1) != 0, (flags & 2) != 0, pos.x, pos.y, pos.z, (flags & 4) != 0));
+            }
+            return new Vision(entries);
+        });
+        @Override public Type<Vision> type() { return ID; }
+    }
+
     public record State(CompoundTag data) implements CustomPacketPayload {
         public static final Type<State> ID = new Type<>(Noellesroles.id("chara_state"));
         static final StreamCodec<FriendlyByteBuf, State> CODEC = StreamCodec.composite(
@@ -22,7 +48,7 @@ public final class CharaPackets {
     }
 
     public enum Scene { FALL, REFUSE, REFUSE_LITE, PEACE, CUT, LOAD, ERASE, END_JUDGE, CLEAR, CHOICE, WAIT, CONTRACT, PACIFIST_SOULLESS }
-    public enum FxType { KNIFE_HIT, KNIFE_CRIT, BLOCK, MISS, REFUSE_3D, BOND, PULSE }
+    public enum FxType { KNIFE_HIT, KNIFE_CRIT, BLOCK, MISS, REFUSE_3D, BOND, PULSE, JUDGE_AWAKEN, RIFT }
     public enum Choice { CHECK, PROTECT, CALM }
 
     public record Action(Choice choice) implements CustomPacketPayload {
@@ -66,7 +92,7 @@ public final class CharaPackets {
 
     static void say(ServerPlayer player, String key, Object... args) {
         if (switch (key) {
-            case "guard", "unavailable", "need_spare", "save_immune", "calm_target", "armed", "spent", "peace_spent", "interrupted", "loaded" -> true;
+            case "genocide_judge_gun", "guard", "unavailable", "need_spare", "save_immune", "calm_target", "armed", "spent", "peace_spent", "interrupted", "loaded" -> true;
             default -> false;
         }) {
             player.displayClientMessage(net.minecraft.network.chat.Component.translatable("message.noellesroles.chara." + key, args)
@@ -141,6 +167,7 @@ public final class CharaPackets {
             if (msg.action == SoulAction.ADVANCE) CharaMeta.chooseErase(ctx.player());
             else CharaArchiveSavedData.get(ctx.player().serverLevel()).request(ctx.player(), msg.action);
         });
+        PayloadTypeRegistry.playS2C().register(Vision.ID, Vision.CODEC);
         PayloadTypeRegistry.playS2C().register(WorldFx.ID, WorldFx.CODEC);
         PayloadTypeRegistry.playC2S().register(Action.ID, Action.CODEC);
         ServerPlayNetworking.registerGlobalReceiver(Action.ID, (msg, ctx) -> {

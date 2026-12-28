@@ -76,6 +76,7 @@ public final class CharaCommand {
         root.then(preview);
         root.then(literal("trigger").requires(s -> s.hasPermission(2))
                 .then(literal("judgement").executes(ctx -> trigger(ctx.getSource(), 19)))
+                .then(literal("genocide").executes(ctx -> trigger(ctx.getSource(), 19)))
                 .then(literal("erase").executes(ctx -> trigger(ctx.getSource(), 20))));
         dispatcher.register(root);
     }

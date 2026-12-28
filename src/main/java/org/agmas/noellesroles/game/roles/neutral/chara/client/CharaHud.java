@@ -48,7 +48,10 @@ public final class CharaHud {
     private static final Map<UUID, Long> revealedTools = new HashMap<>();
     private static final Set<UUID> pacifiedAllies = new HashSet<>();
 
+    static final Map<UUID, CharaPackets.Entry> vision = new HashMap<>();
+
     private static void clearMarks(Minecraft client) {
+        vision.clear();
         markedPlayers.clear();
         revealedTools.clear();
         pacifiedAllies.clear();
@@ -78,7 +81,30 @@ public final class CharaHud {
     private static CharaPeace preview;
 
     public static void register() {
+        ClientPlayNetworking.registerGlobalReceiver(CharaPackets.Vision.ID, (packet, ctx) -> {
+            vision.clear();
+            for (var e : packet.entries()) vision.put(e.id(), e);
+            ClientHighlightCache.clearOnClient(ctx.client().player);
+        });
+        var suppressPhase = Noellesroles.id("chara_suppress_default_instinct");
+        OnGetInstinctHighlight.EVENT.addPhaseOrdering(net.fabricmc.fabric.api.event.Event.DEFAULT_PHASE, suppressPhase);
         OnGetInstinctHighlight.EVENT.register((entity, instinct) -> {
+            var local = Minecraft.getInstance().player;
+            var e = vision.get(entity.getUUID());
+            if (e != null && (!e.instinctOnly() || instinct) && local != null && GameUtils.isPlayerAliveAndSurvival(local)
+                    && !entity.isInvisibleTo(local)) {
+                if (entity instanceof io.wifi.starrailexpress.content.entity.PlayerBodyEntity body) {
+                    var c = body.getComponent();
+                    if (isHuman() || local.distanceToSqr(body) > 256 || c.isFakeBody || c.vultured || c.isAshen()
+                            || local.getUUID().equals(c.getKillerUuid())) return -2;
+                }
+                return e.color() & 0xFFFFFF;
+            }
+            if (inRound()) {
+                if (instinct && entity instanceof SaveStarEntity && state.hasUUID("starId")
+                        && entity.getUUID().equals(state.getUUID("starId"))) return 0xFFDF66;
+                return -1;
+            }
             if (!(entity instanceof Player player)) return -1;
             var marked = markedPlayers.get(player.getUUID());
             if (marked != null && marked.untilMillis > Util.getMillis()) return marked.color;
@@ -87,6 +113,8 @@ public final class CharaHud {
                     && SREClient.gameComponent.isKillerTeam(viewer)) return 0x66D9FF;
             return -1;
         });
+        // 晚于常规修饰符（如恋人）但早于 SREClient 默认平民/掉落物高亮，防止 Frisk/Chara 误漏他人轮廓。
+        OnGetInstinctHighlight.EVENT.register(suppressPhase, (entity, instinct) -> inRound() ? -2 : -1);
         io.wifi.starrailexpress.event.AllowItemShowInHand.EVENT.register((holder, stack, mainHand) -> {
             if (stack != null && (stack.is(CharaItems.ACT) || stack.is(CharaItems.MERCY))) {
                 var viewer = Minecraft.getInstance().player;
@@ -118,7 +146,10 @@ public final class CharaHud {
             if (receiveMarks(ctx.client(), packet.data())) return;
             if (packet.data().contains("charaTier")) CharaUiMeta.atmosphere(packet.data());
             else if (packet.data().contains("judgement")) CharaEffects.judgement(packet.data());
-            else if (packet.data().contains("dialogue")) CharaDialogueOverlay.receive(packet.data());
+            else if (packet.data().contains("dialogue")) {
+                if ("genocide_locked_chara".equals(packet.data().getString("dialogue"))) CharaGenocideHud.lock();
+                CharaDialogueOverlay.receive(packet.data());
+            }
             else {
                 if (packet.data().contains("hp") && packet.data().getInt("hp") < state.getInt("hp"))
                     hurtUntil = Util.getMillis() + 360;

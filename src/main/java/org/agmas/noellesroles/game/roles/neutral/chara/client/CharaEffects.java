@@ -1,35 +1,35 @@
 package org.agmas.noellesroles.game.roles.neutral.chara.client;
 
-import io.wifi.starrailexpress.client.StatusBarHUD;
 import net.minecraft.Util;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.nbt.CompoundTag;
-import net.minecraft.network.chat.Component;
 import org.agmas.noellesroles.game.roles.neutral.chara.CharaPackets.Scene;
 
 public final class CharaEffects {
-    private static final String BAR = "chara_judgement";
+    public static int topOccupiedBottom() { return active ? CharaGenocideHud.bottom() : 0; }
     private static int cut;
     private static boolean active, blue;
 
     static void tick() {
         CharaCombatOverlay.tick();
+        CharaWorldEffectsRenderer.tick();
+        if (active) CharaGenocideHud.tick();
         if (cut > 0) cut--;
     }
 
     static void judgement(CompoundTag tag) {
-        active = true;
+        active = tag.getBoolean("running");
         blue = tag.getBoolean("blue");
-        float progress = tag.getFloat("judgement");
-        StatusBarHUD.getInstance().addStatusBar(BAR,
-                Component.translatable("hud.noellesroles.chara.judgement").getString(), () -> progress, 3000, true);
+        CharaGenocideHud.update(tag);
 
     }
 
     static void play(Scene scene) {
         if (scene == Scene.END_JUDGE || scene == Scene.CLEAR) {
-            StatusBarHUD.getInstance().removeStatusBar(BAR);
+            CharaGenocideHud.clear();
+            CharaHud.vision.clear();
+            io.wifi.starrailexpress.util.ClientHighlightCache.clearOnClient(Minecraft.getInstance().player);
             active = blue = false;
             if (scene == Scene.CLEAR) {
                 CharaUiMeta.reset();
@@ -49,7 +49,8 @@ public final class CharaEffects {
         if (active) {
             int w = g.guiWidth(), h = g.guiHeight();
             int depth = Math.max(12, Math.min(w, h) / 10);
-            int edge = 0x70690715;
+            int alpha = CharaGenocideHud.alpha();
+            int edge = alpha << 24 | 0x690715;
             int clear = 0x00690715;
             g.fillGradient(0, 0, w, depth, edge, clear);
             g.fillGradient(0, h - depth, w, h, clear, edge);
@@ -57,12 +58,13 @@ public final class CharaEffects {
             for (int step = 0; step < 6; step++) {
                 int x0 = step * depth / 6;
                 int x1 = (step + 1) * depth / 6;
-                int a = (6 - step) * 0x70 / 6;
+                int a = (6 - step) * alpha / 6;
                 int col = (a << 24) | 0x690715;
                 g.fill(x0, depth, x1, h - depth, col);
                 g.fill(w - x1, depth, w - x0, h - depth, col);
             }
             // 蓝魂放在快捷栏左侧空白处，避开 ActionBar 与主手冷却百分比。
+            CharaGenocideHud.render(g);
             if (blue) CharaSprite.HEART_BLUE.draw(g, 0, Math.max(12, w / 2 - 104), h - 12, .9F);
         }
         var player = Minecraft.getInstance().player;
@@ -92,7 +94,7 @@ public final class CharaEffects {
 
     public static float shake() {
         if (!CharaClientConfig.full() || io.wifi.starrailexpress.SREClientConfig.instance().disableScreenShake) return 0;
-        return Math.max(CharaCombatOverlay.shake(), CharaWorldSlashRenderer.shake());
+        return Math.max(CharaGenocideHud.shake(), Math.max(CharaCombatOverlay.shake(), CharaWorldSlashRenderer.shake()));
     }
 
     public static void slash(GuiGraphics graphics, float progress) {
