@@ -981,6 +981,7 @@ public final class CharaMeta {
     private boolean openingSent, soloPreview, hurrySent;
     private static final AttributeModifier KB = new AttributeModifier(Noellesroles.id("chara_genocide_kb"), .40, Operation.ADD_VALUE);
 
+    public static final float GENOCIDE_SPEED_MULTIPLIER = 1.30F;
     private static java.util.function.Function<Player, Float> localSpeedProbe = player -> 1.0F;
 
     public static void setLocalSpeedProbe(java.util.function.Function<Player, Float> probe) {
@@ -992,7 +993,7 @@ public final class CharaMeta {
         if (player.level().isClientSide) return localSpeedProbe.apply(player);
         var round = ROUNDS.get(player.level());
         if (round == null || !round.running) return 1.0F;
-        if (player == round.owner) return 1.12F;
+        if (player == round.owner) return GENOCIDE_SPEED_MULTIPLIER;
         if (round.judges.size() == 1 && round.judges.containsKey(player.getUUID())) return 1.08F;
         return 1.0F;
     }

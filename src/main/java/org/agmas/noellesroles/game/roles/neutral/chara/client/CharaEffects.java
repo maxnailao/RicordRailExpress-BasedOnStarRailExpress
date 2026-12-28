@@ -4,6 +4,7 @@ import net.minecraft.Util;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.nbt.CompoundTag;
+import org.agmas.noellesroles.game.roles.neutral.chara.CharaMeta;
 import org.agmas.noellesroles.game.roles.neutral.chara.CharaSounds;
 import org.agmas.noellesroles.game.roles.neutral.chara.CharaPackets.Scene;
 
@@ -73,7 +74,7 @@ public final class CharaEffects {
 
     static float localMovementSpeedMultiplier(net.minecraft.world.entity.player.Player player) {
         if (!active || player == null) return 1.0F;
-        if (isGenocideOwner(player.getUUID())) return 1.12F;
+        if (isGenocideOwner(player.getUUID())) return CharaMeta.GENOCIDE_SPEED_MULTIPLIER;
         if (player == Minecraft.getInstance().player && CharaGenocideHud.isLastJudgeLocal()) return 1.08F;
         return 1.0F;
     }
