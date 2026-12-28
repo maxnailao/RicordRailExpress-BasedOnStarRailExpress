@@ -74,8 +74,12 @@ final class CharaWorldEffectsRenderer {
     }
 
     private static void ground(PoseStack poses, boolean blue, long age) {
-        float t = Math.min(1, age / (blue ? 1400F : 3500F));
-        float radius = (blue ? 1.8F : 6F) * (1 - (1 - t) * (1 - t));
+        ground(poses, blue, age, false);
+    }
+
+    private static void ground(PoseStack poses, boolean blue, long age, boolean pulse) {
+        float t = Math.min(1, age / (pulse ? 1100F : blue ? 1400F : 3500F));
+        float radius = (pulse ? (blue ? 1.3F : 1.6F) : blue ? 1.8F : 6F) * (1 - (1 - t) * (1 - t));
         int alpha = Math.round(255 * (1 - t * t)) << 24;
         int color = alpha | (blue ? 0x38E8FF : 0xFF1231);
         RenderSystem.setShader(GameRenderer::getPositionColorShader);
@@ -88,7 +92,7 @@ final class CharaWorldEffectsRenderer {
             pixel(buffer, matrix, x, .055F, z, .065F, i % 5 == 0 ? alpha | 0xFFFFFF : color);
             if (i % 4 == 0) pixel(buffer, matrix, x * .78F, t * 2, z * .78F, .04F, alpha | 0xFFFFFF);
         }
-        if (!blue) for (int ray = 0; ray < 9; ray++) {
+        if (!blue && !pulse) for (int ray = 0; ray < 9; ray++) {
             double angle = ray * 2.399;
             for (int i = 1; i < radius * (6 + ray % 4); i++) {
                 double a = angle + .09 * Math.sin(i * .51 + ray) + .03 * Math.sin(i * 3);
@@ -125,6 +129,20 @@ final class CharaWorldEffectsRenderer {
                 var kind = effect.packet.effect();
                 if (kind == FxType.RIFT || kind == FxType.JUDGE_AWAKEN)
                     ground(poses, kind == FxType.JUDGE_AWAKEN, now - effect.start);
+                if (kind == FxType.PULSE) {
+                    poses.pushPose();
+                    poses.translate(0, -1, 0);
+                    long age = now - effect.start;
+                    ground(poses, true, age, true);
+                    ground(poses, false, age, true);
+                    RenderSystem.setShader(GameRenderer::getPositionColorShader);
+                    var b = Tesselator.getInstance().begin(VertexFormat.Mode.QUADS, DefaultVertexFormat.POSITION_COLOR);
+                    CharaWorldCorruptionRenderer.prism(b, poses.last().pose(), 0, 1, 0, .55F, 2, .55F,
+                            .32F * Math.max(0, 1 - age / 1100F));
+                    BufferUploader.drawWithShader(b.buildOrThrow());
+                    RenderSystem.setShader(GameRenderer::getPositionTexColorShader);
+                    poses.popPose();
+                }
                 poses.mulPose(context.camera().rotation());
                 draw(poses, effect.packet, now - effect.start);
                 poses.popPose();
@@ -170,7 +188,7 @@ final class CharaWorldEffectsRenderer {
                 sprite(poses, DMG_MISS, 0, 0, time * .4F, .34F, alpha | 0xFFFFFF);
             }
             case JUDGE_AWAKEN -> sprite(poses, HEART_BLUE, 0, 0, 1.25F + time, .55F, alpha | 0xFFFFFF);
-            case PULSE -> sprite(poses, CHARA_IDLE, 0, 0, 0, 1.9F, alpha | 0xBC1228);
+            case PULSE -> sprite(poses, HEART, 0, 0, .95F + time, .45F + .1F * (float) Math.sin(age * .018), alpha | 0xFFFFFF);
             case REFUSE_3D -> {
                 if (age < 220) sprite(poses, age < 100 ? HEART : HEART_BREAK, 0, 0, 0, .58F, -1);
                 else if (age < 1000) {

@@ -11,17 +11,20 @@ public final class CharaEffects {
     private static long worldFrame;
     static void beginFrame() {
         worldFrame++;
+        CharaIdentityClient.beginFrame();
         CharaGenocideHud.frame(active);
     }
 
     public static boolean isGenocideActive() { return active; }
     public static long renderedWorldFrame() { return worldFrame; }
-    public static boolean wantsPostShader() { return CharaGenocideHud.shaderStrength() > .001F; }
-    public static float shaderTime() { return (Util.getMillis() % 3600000L) / 1000F; }
+    public static boolean wantsPostShader() { return CharaGenocideHud.shaderStrength() > .001F || CharaGenocideHud.shaderInvert() > .005F; }
+    private static final long SHADER_CLOCK_START = System.nanoTime();
+    public static float shaderTime() { return (float) (((System.nanoTime() - SHADER_CLOCK_START) * 1.0e-9) % 86400.0); }
     public static float fadeStep() { return CharaGenocideHud.fadeStep; }
 
     public static void configure(net.minecraft.client.renderer.PostPass pass, float visibility) {
         var effect = pass.getEffect();
+        if (effect == null) return;
         effect.safeGetUniform("Strength").set(CharaGenocideHud.shaderStrength() * visibility);
         effect.safeGetUniform("Tier").set(CharaGenocideHud.shaderTier());
         effect.safeGetUniform("Proximity").set(CharaGenocideHud.shaderProximity());
@@ -32,6 +35,10 @@ public final class CharaEffects {
 
     private static int cut;
     private static boolean active, blue;
+
+    public static boolean isGenocideOwner(java.util.UUID id) {
+        return active && id != null && id.equals(CharaGenocideHud.owner());
+    }
 
     static void tick() {
         CharaCombatOverlay.tick();
@@ -58,16 +65,17 @@ public final class CharaEffects {
             io.wifi.starrailexpress.util.ClientHighlightCache.clearOnClient(Minecraft.getInstance().player);
             active = blue = false;
             if (scene == Scene.CLEAR) {
+                CharaIdentityClient.clear(false);
                 CharaUiMeta.reset();
                 CharaWorldSlashRenderer.clear();
                 CharaWorldEffectsRenderer.clear();
                 cut = 0;
-                CharaCombatOverlay.start(null);
+                if (!CharaCombatOverlay.erasing()) CharaCombatOverlay.reset();
             }
             return;
         }
         if (scene == Scene.CUT) { cut = 120; return; }
-        if (scene == Scene.FALL) { CharaHud.shatter(); return; }
+        if (scene == Scene.FALL) { CharaHud.shatter(); CharaGenocideHud.triggerInvert(.55F); }
         CharaCombatOverlay.start(scene);
     }
 

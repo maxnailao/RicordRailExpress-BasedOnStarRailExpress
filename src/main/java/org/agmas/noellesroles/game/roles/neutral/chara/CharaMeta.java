@@ -359,6 +359,7 @@ public final class CharaMeta {
     private Finale phase;
     private final Map<UUID, Vec3> anchors = new HashMap<>();
     private int bells, pulse, duration, eraseEnd;
+    private int timeRemaining, initialDuration, maxDuration;
     private boolean armed, running, previouslyFrozen;
 
     private static final class Judge {
@@ -480,6 +481,52 @@ public final class CharaMeta {
         each(level, p -> lastPos.put(p.getUUID(), p.position()));
     }
 
+    static void flashVessel(ServerPlayer victim, ServerPlayer attacker) {
+        if (attacker == null || victim == null || victim == attacker || victim.hasDisconnected() || !CharaRole.fallen(attacker)) return;
+        var tag = new CompoundTag();
+        tag.putUUID("skinFlash", attacker.getUUID());
+        tag.putInt("skinFlashMs", 180);
+        ServerPlayNetworking.send(victim, new CharaPackets.State(tag));
+    }
+
+    private ListTag snapshot = new ListTag();
+    private final Set<UUID> observers = new java.util.HashSet<>();
+
+    private void syncForms(ServerLevel level) {
+        long tick = level.getGameTime();
+        var viewers = new java.util.ArrayList<ServerPlayer>();
+        each(level, p -> {
+            if (!GameUtils.isPlayerAliveAndSurvival(p)) viewers.add(p);
+            else observers.remove(p.getUUID());
+        });
+        if (viewers.isEmpty()) return;
+        boolean joined = viewers.stream().anyMatch(p -> !observers.contains(p.getUUID()));
+        if (!joined && tick % 10 != 0) return;
+        if (joined && running) broadcast(level, "", null);
+        var next = new ListTag();
+        each(level, p -> {
+            var d = CharaRole.data(p);
+            if (d == null) return;
+            var entry = new CompoundTag();
+            entry.putUUID("id", p.getUUID());
+            entry.putInt("lv", d.level);
+            entry.putInt("stage", d.hopeStage);
+            entry.putInt("hp", d.hp);
+            entry.putInt("maxHp", d.maxHp);
+            entry.putBoolean("soulless", d.soulless);
+            next.add(entry);
+        });
+        boolean refresh = !next.equals(snapshot) || tick % 40 == 0;
+        snapshot = next;
+        if (!refresh && !joined) return;
+        var tag = new CompoundTag();
+        tag.put("charaForms", next);
+        each(level, p -> {
+            if (!GameUtils.isPlayerAliveAndSurvival(p) && (observers.add(p.getUUID()) || refresh))
+                ServerPlayNetworking.send(p, new CharaPackets.State(tag));
+        });
+    }
+
     static void register() {
         OnRevolverUsed.EVENT.register((p, target) -> noisy(p));
         OnKillPlayerTriggered.EVENT.register((victim, body, killer, reason, forced) -> {
@@ -489,6 +536,7 @@ public final class CharaMeta {
             syncPacifiedToKillers(handler.player.serverLevel());
             var round = ROUNDS.get(handler.player.serverLevel());
             if (round != null) {
+                round.observers.remove(handler.player.getUUID());
                 round.sendAtmosphere(handler.player);
                 if (round.phase == Finale.PHASE_CHOICE) CharaPackets.play(handler.player, CharaPackets.Scene.WAIT);
                 if (round.phase == Finale.PHASE_ERASE) CharaPackets.play(handler.player, CharaPackets.Scene.ERASE);
@@ -497,6 +545,9 @@ public final class CharaMeta {
         OnGameStarted.EVENT.register(level -> {
             PACIFIED_AT_END.remove(level);
             reset(level);
+            var tag = new CompoundTag();
+            tag.putBoolean("charaRoundStart", true);
+            each(level, p -> ServerPlayNetworking.send(p, new CharaPackets.State(tag)));
         });
         OnRoleSkillUse.BEFORE.register((player, role) -> !isPacified(player.level(), player));
         AfterShieldAllowPlayerDeathWithKiller.EVENT.register(CharaRole.CHARA_WARD_PHASE,
@@ -506,12 +557,25 @@ public final class CharaMeta {
         OnGameEnd.EVENT.register((level, game) -> {
             var round = ROUNDS.get(level);
             if (round != null) PACIFIED_AT_END.put(level, Set.copyOf(round.redeemedKillers));
+            // 结算只公开卡片所需的最终身份，不下发旁观者的血量、阶段或灵魂状态。
+            var identities = new CompoundTag();
+            each(level, p -> {
+                var d = CharaRole.data(p);
+                if (d != null) identities.putBoolean(p.getStringUUID(), d.level >= 2);
+            });
+            if (!identities.isEmpty()) {
+                var tag = new CompoundTag();
+                tag.put("charaSettlement", identities);
+                each(level, p -> ServerPlayNetworking.send(p, new CharaPackets.State(tag)));
+            }
             reset(level);
         });
         ServerWorldEvents.UNLOAD.register((server, level) -> { PACIFIED_AT_END.remove(level); reset(level); });
         ServerTickEvents.END_WORLD_TICK.register(level -> {
             var round = ROUNDS.get(level);
             if (round == null) return;
+            if (SREGameWorldComponent.KEY.get(level).getGameStatus() == SREGameWorldComponent.GameStatus.ACTIVE)
+                round.syncForms(level);
             round.tickPeace(level);
             round.tickPendingSlashes(level);
             if (round.owner != null) round.tick(level);
@@ -533,10 +597,16 @@ public final class CharaMeta {
             var round = ROUNDS.get(sp.level());
             var data = data(sp);
             if (data != null) data.judgeLoss = round != null && round.owner == sp && round.running
-                    && killer != null && round.judges.containsKey(killer.getUUID());
+                    && (Noellesroles.id("chara_genocide_timeout").equals(reason)
+                    || killer != null && round.judges.containsKey(killer.getUUID()));
+            boolean byChara = round != null && round.running && killer == round.owner && sp != round.owner;
             boolean fell = round != null && round.running && round.judges.containsKey(sp.getUUID());
             leave(sp.serverLevel(), sp);
-            if (fell) round.judgeFell(sp);
+            if (fell) round.judgeFell(sp, byChara);
+            else if (byChara) {
+                int bonus = round.addTime(sp.serverLevel(), 100);
+                round.broadcast(sp.serverLevel(), "kill", sp, bonus > 0 ? 5 : 0);
+            }
         });
         UseItemCallback.EVENT.register((p, level, hand) -> {
             var stack = p.getItemInHand(hand);
@@ -747,6 +817,7 @@ public final class CharaMeta {
             hits.incrementAndGet();
             if (dodge(target, caster) || parry(target, caster)) return;
             var id = target.getUUID();
+            flashVessel(target, caster);
             CharaRole.breakShield(target, caster);
             cuts.put(id, now + 120);
             vulnerableUntil.put(id, now + 160);
@@ -810,9 +881,11 @@ public final class CharaMeta {
         each(level, p -> {
             if (p != owner && GameUtils.isPlayerAliveAndSurvival(p)) initialSurvivors++;
         });
-        int floor = Math.min(2700, 1800 + initialJudges * 300);
-        if (clock.getTime() < floor) clock.setTime(floor);
-        duration = Math.max(clock.getTime(), floor);
+        initialDuration = Math.min(2700, 1800 + initialJudges * 300);
+        maxDuration = initialDuration + 600;
+        timeRemaining = initialDuration;
+        duration = initialDuration;
+        if (clock.getTime() < initialDuration) clock.setTime(initialDuration);
         var ownerData = data(owner);
         if (ownerData != null) ownerData.awaken(owner);
         each(level, officer -> {
@@ -921,6 +994,7 @@ public final class CharaMeta {
         var start = player.getEyePosition();
         var end = target.position().add(0, target.getBbHeight() * .65, 0);
         round.broadcastSlash(player.serverLevel(), new CharaPackets.Slash(start, end, start, start, now, true));
+        flashVessel(target, player);
         breakShield(target, player);
         round.vulnerableUntil.merge(target.getUUID(), now + 80, Math::max);
         target.addEffect(new MobEffectInstance(MobEffects.MOVEMENT_SLOWDOWN, 40, 0));
@@ -930,9 +1004,13 @@ public final class CharaMeta {
         return true;
     }
 
-    private void judgeFell(ServerPlayer victim) {
+    private void judgeFell(ServerPlayer victim, boolean byChara) {
         if (owner == null || owner.hasDisconnected()) return;
         var level = victim.serverLevel();
+        if (!byChara) {
+            broadcast(level, "fell", victim, 0);
+            return;
+        }
         var d = data(owner);
         if (d != null && d.slashCooldown > 0) {
             d.slashCooldown /= 2;
@@ -940,20 +1018,32 @@ public final class CharaMeta {
             if (d.slashCooldown > 0) owner.getCooldowns().addCooldown(CharaItems.CUT, d.slashCooldown);
             d.publish();
         }
+        int bonus = addTime(level, 300);
+        broadcast(level, "fell", victim, bonus > 0 ? 15 : 0);
+    }
+
+    private int addTime(ServerLevel level, int ticks) {
+        int before = timeRemaining;
+        timeRemaining = Math.min(maxDuration, timeRemaining + ticks);
         var clock = SREGameTimeComponent.KEY.get(level);
-        clock.setTime(clock.getTime() + 200);
-        duration = Math.max(duration, clock.getTime());
-        broadcast(level, "fell", victim);
+        if (clock.getTime() < timeRemaining) clock.setTime(timeRemaining);
+        duration = Math.max(duration, timeRemaining);
+        return timeRemaining - before;
     }
 
     private void broadcast(ServerLevel level, String event, ServerPlayer dead) {
+        broadcast(level, event, dead, 0);
+    }
+
+    private void broadcast(ServerLevel level, String event, ServerPlayer dead, int bonusSeconds) {
         if (owner == null) return;
         var tag = new CompoundTag();
         tag.putString("judgement", event);
         tag.putBoolean("running", running);
         tag.putUUID("owner", owner.getUUID());
-        tag.putInt("time", SREGameTimeComponent.KEY.get(level).getTime());
-        tag.putInt("duration", Math.max(1, Math.max(duration, SREGameTimeComponent.KEY.get(level).getTime())));
+        tag.putInt("time", timeRemaining);
+        tag.putInt("duration", Math.max(1, Math.max(initialDuration, timeRemaining)));
+        tag.putInt("bonus", bonusSeconds);
         tag.putInt("initial", initialJudges);
         tag.putInt("initialSurvivors", initialSurvivors);
         tag.putInt("judges", judges.size());
@@ -1019,7 +1109,6 @@ public final class CharaMeta {
     }
 
     private void checkJudgement(ServerLevel level, CharaRoleData data) {
-        if (!SREGameTimeComponent.KEY.get(level).hasTime()) return;
         var game = SREGameWorldComponent.KEY.get(level);
         int oldJudges = data.judges, oldSurvivors = data.survivors;
         data.judges = data.survivors = 0;
@@ -1073,7 +1162,23 @@ public final class CharaMeta {
         boolean active = !pause && MomentManager.isActive(level, CHARA_JUDGEMENT)
                 && !MomentManager.isPaused(level, CHARA_JUDGEMENT);
         if (active != running) setRunning(level, active);
-        if (running && ++pulse % 10 == 0) {
+        if (!running) return;
+        timeRemaining = Math.max(0, timeRemaining - 1);
+        if (timeRemaining == 0) {
+            checkJudgement(level, d);
+            if (locked(level) || !running || d.level >= 20) return;
+            var doomed = owner;
+            d.judgeLoss = true;
+            CharaPackets.say(doomed, "genocide_timeout");
+            each(level, p -> {
+                sound(p, CharaSounds.HEART_SHATTER);
+                CharaPackets.hud(p, "genocide.timeout", 0xFF3047);
+            });
+            GameUtils.forceKillPlayer(doomed, true, null, Noellesroles.id("chara_genocide_timeout"));
+            if (running || duration > 0) stop(level);
+            return;
+        }
+        if (++pulse % 10 == 0) {
             checkJudgement(level, d);
             if (running) vision(level);
             if (running && pulse % 20 == 0) broadcast(level, "", null);
@@ -1089,6 +1194,7 @@ public final class CharaMeta {
         var round = ROUNDS.get(level);
         if (round == null) return;
         var id = player.getUUID();
+        round.observers.remove(id);
         if (round.duration > 0) strip(player);
         if (round.judges.remove(id) != null) round.updateLastJudge(level);
         round.clearVision(player);
@@ -1137,6 +1243,7 @@ public final class CharaMeta {
         if (duration > 0) each(level, CharaMeta::strip);
         each(level, this::clearVision);
         duration = pulse = 0;
+        timeRemaining = initialDuration = maxDuration = 0;
         lockUntil = -1;
         nextLock = 120;
         openingSent = false;

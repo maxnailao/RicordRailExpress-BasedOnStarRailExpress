@@ -1,11 +1,11 @@
 package org.agmas.noellesroles.game.roles.neutral.chara.client;
 
-import java.util.concurrent.ThreadLocalRandom;
 import net.minecraft.Util;
 import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.client.gui.components.Button;
 import net.minecraft.client.gui.screens.Screen;
-import net.minecraft.client.resources.sounds.SimpleSoundInstance;
+import net.minecraft.client.resources.sounds.AbstractTickableSoundInstance;
+import net.minecraft.client.resources.sounds.SoundInstance;
 import net.minecraft.client.sounds.SoundManager;
 import org.agmas.noellesroles.game.roles.neutral.chara.CharaPackets;
 import org.lwjgl.glfw.GLFW;
@@ -14,8 +14,24 @@ import static org.agmas.noellesroles.game.roles.neutral.chara.client.CharaClient
 
 public final class CharaEraseChoiceScreen extends Screen {
     private final boolean preview, deciding;
-    private final SimpleSoundInstance wind = SimpleSoundInstance.forMusic(CHARA_VOID_DIALOGUE);
-    private long opened, chosen;
+    private static final class VoidWind extends AbstractTickableSoundInstance {
+        private boolean fading;
+
+        VoidWind() {
+            super(CHARA_VOID_DIALOGUE, net.minecraft.sounds.SoundSource.MUSIC, SoundInstance.createUnseededRandom());
+            relative = true;
+            attenuation = Attenuation.NONE;
+            volume = .05F;
+        }
+
+        @Override public void tick() {
+            volume = net.minecraft.util.Mth.approach(volume, fading ? 0 : 1, fading ? .25F : .12F);
+            if (volume <= 0) stop();
+        }
+    }
+
+    private final VoidWind wind = new VoidWind();
+    private long opened, chosen, revealed, lastHeartbeat;
     private boolean refused, sent, stingPlayed;
     private String line;
     private int typed, selectedIndex;
@@ -37,8 +53,19 @@ public final class CharaEraseChoiceScreen extends Screen {
         addRenderableWidget(new Choice(1, "do_not", button -> choose(true)));
     }
 
+    private boolean skip() {
+        if (!deciding || chosen != 0 || revealed != 0) return false;
+        typed = CharaFont.plain(line).length();
+        revealed = Util.getMillis();
+        return true;
+    }
+
+    @Override public boolean mouseClicked(double x, double y, int button) {
+        return skip() || super.mouseClicked(x, y, button);
+    }
+
     private void choose(boolean refuse) {
-        if (chosen != 0) return;
+        if (chosen != 0 || skip()) return;
         chosen = Util.getMillis();
         refused = refuse;
         stingPlayed = false;
@@ -60,6 +87,7 @@ public final class CharaEraseChoiceScreen extends Screen {
             }
             if (keyCode == GLFW.GLFW_KEY_ENTER || keyCode == GLFW.GLFW_KEY_KP_ENTER
                     || keyCode == GLFW.GLFW_KEY_SPACE || keyCode == GLFW.GLFW_KEY_Z) {
+                if (skip()) return true;
                 sound(UI_SELECT);
                 choose(selectedIndex == 1);
                 return true;
@@ -70,16 +98,17 @@ public final class CharaEraseChoiceScreen extends Screen {
 
     @Override public void tick() {
         long now = Util.getMillis();
-        if (chosen != 0 && refused && !stingPlayed && now - chosen >= 1150) {
+        if (chosen != 0 && refused && !stingPlayed && now - chosen >= 1050) {
             stingPlayed = true;
             if (CharaClientConfig.full()) sound(FEAR_STING);
         }
-        boolean answered = chosen != 0 && now - chosen >= (refused ? 2300 : 1800);
+        boolean answered = chosen != 0 && now - chosen >= (refused ? 2100 : 1650);
         if (sent || !answered && !(preview && now - opened >= 14000)) return;
         sent = true;
+        CharaCombatOverlay.holdBlackUntilErase();
         if (preview) {
             minecraft.setScreen(null);
-            CharaCombatOverlay.start(CharaPackets.Scene.ERASE);
+            CharaCombatOverlay.previewErase();
         } else send(CharaPackets.SoulAction.ADVANCE);
     }
 
@@ -115,49 +144,76 @@ public final class CharaEraseChoiceScreen extends Screen {
     @Override public boolean shouldCloseOnEsc() { return preview; }
 
     @Override public void removed() {
-        minecraft.getSoundManager().stop(wind);
+        wind.fading = true;
         super.removed();
     }
 
     @Override public void render(GuiGraphics graphics, int mouseX, int mouseY, float delta) {
         long now = Util.getMillis();
-        if (!deciding) {
-            long elapsed = now - opened;
-            graphics.fill(0, 0, width, height, Math.min(235, 80 + (int) (elapsed / 9)) << 24);
-            String plain = CharaFont.plain(line);
-            int count = Math.min(plain.length(), (int) (elapsed / 38));
-            int boxW = Math.min(320, width - 24);
-            int boxH = Math.max(36, font.wordWrapHeight(CharaFont.text(plain), boxW - 24) + 18);
-            int bx = (width - boxW) / 2, by = height - boxH - 28;
-            CharaSprite.box(graphics, bx, by, boxW, boxH);
-            graphics.drawWordWrap(font, CharaFont.rich(line, count), bx + 12, by + 9, boxW - 24, 0xFFDDDDDD);
+        long age = now - opened, elapsed = chosen == 0 ? Math.max(0, age - 450) : now - chosen;
+        float entry = Math.min(1, age / 450F);
+        entry *= entry * (3 - 2 * entry);
+        int cx = width / 2, cy = height / 2;
+        graphics.fill(0, 0, width, height, (int) (255 * entry) << 24);
+        if (sent || chosen != 0 && !refused && elapsed >= 1640) return;
+        if (entry < 1) {
+            int radius = (int) (cx * (1 - entry));
+            graphics.fill(cx - radius, cy, cx + radius, cy + 1, (int) (220 * Math.sin(entry * Math.PI)) << 24 | 0xFF1836);
             return;
         }
-        graphics.fill(0, 0, width, height, 0xFF000000);
-        long elapsed = now - (chosen == 0 ? opened : chosen);
-        boolean laugh = refused && elapsed >= 1150 && CharaClientConfig.full();
-        boolean shake = laugh && !io.wifi.starrailexpress.SREClientConfig.instance().disableScreenShake;
-        var image = laugh ? CharaSprite.CHARA_LAUGH : refused ? CharaSprite.CHARA_WEIRD : CharaSprite.CHARA_IDLE;
         String plain = CharaFont.plain(line);
-        int boxWidth = Math.min(410, width - 24);
-        int boxHeight = Math.max(58, font.wordWrapHeight(CharaFont.text(plain), boxWidth - 24) + 20);
-        int top = height - boxHeight - 48;
-        float scale = Math.min(7F, (top - 16F) / image.height);
-        if (laugh) scale *= 1 + 3.4F * Math.clamp((elapsed - 1150) / 1000F, 0, 1);
-        int jx = shake ? ThreadLocalRandom.current().nextInt(-7, 8) : 0;
-        int jy = shake ? ThreadLocalRandom.current().nextInt(-7, 8) : 0;
+        int boxW = Math.min(410, width - 24);
+        int boxH = Math.max(46, font.wordWrapHeight(CharaFont.text(plain), boxW - 24) + 20);
+        int left = cx - boxW / 2, top = deciding ? height - boxH - 48 : cy - boxH / 2;
+        int y = deciding ? top / 2 : cy;
+        if (!deciding && now - lastHeartbeat >= 1050) {
+            lastHeartbeat = now;
+            CharaGenocideHud.sound(net.minecraft.sounds.SoundEvents.WARDEN_HEARTBEAT, .23F, .84F);
+        }
+        float beat = (float) Math.pow(.5 + .5 * Math.cos(now * .006), 6);
+        float power = chosen == 0 ? 0 : Math.min(1, elapsed / (refused ? 1900F : 1500F));
+        float tremor = refused && CharaClientConfig.full() && !io.wifi.starrailexpress.SREClientConfig.instance().disableScreenShake
+                ? power * power * 6 : 0;
         graphics.pose().pushPose();
-        graphics.pose().translate(jx, jy, 0);
-        image.draw(graphics, (int) (elapsed / 65 % image.frames), width / 2F, top / 2F, scale);
-        int count = Math.min(plain.length(), (int) (elapsed / (chosen == 0 ? 22 : 16)));
-        if (count > typed) CharaDialogueOverlay.voice(plain.charAt(count - 1), TXT_CHARA);
-        typed = count;
-        int left = (width - boxWidth) / 2;
-        if (!laugh || elapsed < 1450) {
-            CharaSprite.box(graphics, left, top, boxWidth, boxHeight);
-            graphics.drawWordWrap(font, CharaFont.rich(line, count), left + 12, top + 10, boxWidth - 24, -1);
+        graphics.pose().translate(cx + tremor * Math.sin(now * .085), y + tremor * Math.cos(now * .094), 0);
+        for (int i = 0; i < 8; i++) {
+            graphics.pose().pushPose();
+            graphics.pose().mulPose(com.mojang.math.Axis.ZP.rotationDegrees(i * 45 + 9 * (i % 3)));
+            int length = (int) ((deciding ? 36 : cx + 14) + i * 5 + beat * 8 + (refused ? power * width : 0));
+            int color = (int) (38 + beat * 32 + power * 170) << 24 | 0xFF102C;
+            graphics.fill(16, 0, length / 2, 1, color);
+            graphics.fill(length / 2, 0, length / 2 + 1, 4, color);
+            graphics.fill(length / 2, 3, length, 4, color);
+            graphics.pose().popPose();
+        }
+        if (deciding) {
+            if (!refused) graphics.pose().scale(Math.max(.035F, 1 - power * power), 1 + power * 1.9F, 1);
+            var heart = refused ? CharaSprite.HEART_BREAK : CharaSprite.HEART;
+            float size = 2.4F + beat * .18F;
+            graphics.setColor(1, 1, 1, .18F + power * .65F);
+            heart.draw(graphics, 0, 0, 0, size + .35F);
+            float light = refused ? 0 : 1;
+            graphics.setColor(light, light, light, 1);
+            heart.draw(graphics, 0, 0, 0, size);
+            graphics.setColor(1, 1, 1, 1);
+            if (!refused && power > .8F) graphics.fill(-1, -21, 1, 21, (int) ((power - .8F) * 1275) << 24 | 0xFFF5EE);
         }
         graphics.pose().popPose();
-        super.render(graphics, mouseX, mouseY, delta);
+        if (refused && elapsed >= 1900) {
+            graphics.fill(0, 0, width, height, elapsed >= 2050 ? 0xEEFF1234 : 0xC0000000);
+            return;
+        }
+        int count = Math.min(plain.length(), (int) (elapsed / (chosen == 0 ? 22 : 16)));
+        if (chosen == 0 && revealed != 0) count = plain.length();
+        if (deciding && count > typed) CharaDialogueOverlay.voice(plain.charAt(count - 1), TXT_CHARA);
+        typed = count;
+        CharaSprite.box(graphics, left, top, boxW, boxH);
+        graphics.drawWordWrap(font, CharaFont.rich(line, count), left + 12, top + 10, boxW - 24, -1);
+        if (deciding && chosen == 0 && count == plain.length()) {
+            if (revealed == 0) revealed = now;
+            graphics.setColor(1, 1, 1, Math.clamp((now - revealed) / 180F, 0, 1));
+            super.render(graphics, mouseX, mouseY, delta);
+            graphics.setColor(1, 1, 1, 1);
+        }
     }
 }

@@ -137,18 +137,12 @@ public final class CharaIntroDialogue {
             return;
         }
         var font = Minecraft.getInstance().font;
-        var portrait = switch (scene) {
-            case "erase", "open.eraser", "open.persistent" -> CHARA_LAUGH;
-            case "open.soul" -> CHARA_WEIRD;
-            default -> null;
-        };
         int logical = Math.clamp(available * 58 / 100, 178, 224);
-        int textX = portrait == null ? 9 : 39, textW = logical - textX - 19;
+        int textX = 9, textW = logical - textX - 19;
         String speech = line(scene);
         String plain = CharaFont.plain(speech);
         int speechH = font.wordWrapHeight(CharaFont.text(plain), textW);
-        // 笑脸原图高 34 像素，放大后需给选项留出完整高度。
-        optionsTop = Math.max(portrait == null ? 12 : 54, 8 + speechH + 6);
+        optionsTop = 8 + speechH + 6;
         int boxH = optionsTop + optionCount() * 12 + 8;
         scale = Math.min(1F, Math.min((available - 16F) / logical, (panelH - 16F) / boxH));
         width = Math.round(logical * scale);
@@ -172,7 +166,6 @@ public final class CharaIntroDialogue {
         graphics.pose().scale(scale, scale, 1);
         box(graphics, 0, 0, logical, boxH);
         graphics.drawString(font, "[-]", logical - 16, 5, -1, false);
-        if (portrait != null) portrait.draw(graphics, (int) (elapsed / 115 % portrait.frames), 20, 28, 1.35F);
         int count = (int) Math.min(plain.length(), elapsed / 32);
         for (; typed < count; typed++) CharaDialogueOverlay.voice(plain.charAt(typed), CharaSounds.TXT_CHARA);
         graphics.drawWordWrap(font, CharaFont.rich(speech, count), textX, 8, textW, -1);

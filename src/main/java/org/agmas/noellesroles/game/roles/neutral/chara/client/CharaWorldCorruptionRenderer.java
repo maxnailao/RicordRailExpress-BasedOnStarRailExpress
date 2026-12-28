@@ -53,7 +53,7 @@ final class CharaWorldCorruptionRenderer {
     }
 
     private static boolean visible(Minecraft mc, net.minecraft.world.entity.player.Player owner) {
-        return owner != null && owner.isAlive() && !owner.isSpectator() && !owner.isInvisibleTo(mc.player)
+        return owner != null && owner.isAlive() && !owner.isSpectator() && !owner.isInvisible() && !owner.isInvisibleTo(mc.player)
                 && !DualityHud.blocked(owner) && owner.distanceToSqr(mc.player) <= 784;
     }
 
@@ -73,7 +73,8 @@ final class CharaWorldCorruptionRenderer {
         int cap = tier == 3 || CharaGenocideHud.shaderProximity() > .25F ? 54 : tier == 2 ? 36 : 22;
         if (!CharaClientConfig.full()) cap /= 2;
         while (marks.size() > cap) marks.removeFirst();
-        var owner = level.getPlayerByUUID(CharaGenocideHud.owner());
+        var ownerId = CharaGenocideHud.owner();
+        var owner = ownerId == null ? null : level.getPlayerByUUID(ownerId);
         if (!visible(mc, owner)) {
             ghosts.clear();
             last = null;
@@ -128,12 +129,12 @@ final class CharaWorldCorruptionRenderer {
             float width = mercy ? 1.4F : switch (kind) {
                 case TEAR -> random.nextFloat(1.7F, 2.7F);
                 case GASH -> random.nextFloat(1.3F, 2.2F);
-                default -> 1.45F;
+                default -> random.nextFloat(1.5F, 3.2F);
             };
             int span = Mth.ceil(width);
             if (!hasContinuousSurface(level, block, face, span)) continue;
             var pos = Vec3.atCenterOf(block).add(Vec3.atLowerCornerOf(face.getNormal()).scale(.512));
-            if (span == 2) pos = pos.subtract(Vec3.atLowerCornerOf(tangent(face).getNormal()).scale(.5));
+            if (span % 2 == 0) pos = pos.subtract(Vec3.atLowerCornerOf(tangent(face).getNormal()).scale(.5));
             if (trail && pos.distanceToSqr(start.add(0, -1, 0)) > 12.25) continue;
             boolean occupied = false;
             for (var mark : marks) if (mark.pos.distanceToSqr(pos) < 1.6) { occupied = true; break; }
@@ -175,7 +176,8 @@ final class CharaWorldCorruptionRenderer {
                 draw(poses, mark, now - mark.born);
                 poses.popPose();
             }
-            var owner = mc.level.getPlayerByUUID(CharaGenocideHud.owner());
+            var ownerId = CharaGenocideHud.owner();
+            var owner = ownerId == null ? null : mc.level.getPlayerByUUID(ownerId);
             if (!ghosts.isEmpty() && visible(mc, owner) && !(owner == mc.player && mc.options.getCameraType().isFirstPerson())) {
                 RenderSystem.setShader(GameRenderer::getPositionColorShader);
                 var batch = Tesselator.getInstance().begin(VertexFormat.Mode.QUADS, DefaultVertexFormat.POSITION_COLOR);
@@ -208,12 +210,12 @@ final class CharaWorldCorruptionRenderer {
             case DIGITS -> {
                 int count = 2 + variant % 3;
                 for (int i = 0; i < count; i++) {
-                    float x = (i - (count - 1) * .5F) * .34F + .08F * (t - .5F);
+                    float x = (i - (count - 1) * .5F) * ((width - .55F) / (count - 1)) + .08F * (t - .5F);
                     float y = .035F * (i % 2) + .02F * (float) Math.sin(6 * t + i);
                     if (i < 2) sprite(m, DMG_NUM, x - .047F, y + .017F, .32F, .34F, tint(0xFFD4DD, .36F * fade), 0);
                     sprite(m, DMG_NUM, x, y, .32F, .34F, tint(0xFF1737, fade), 0);
                 }
-                diamond(m, .18F * (2 * t - 1), count * .39F, .015F, tint(0xFF3047, fade));
+                diamond(m, .18F * (2 * t - 1), width - .1F, .015F, tint(0xFF3047, fade));
             }
             case TEAR -> {
                 float open = Math.min(1, Math.min(age / 70F, (mark.life - age) / 80F));
@@ -311,9 +313,15 @@ final class CharaWorldCorruptionRenderer {
         poses.popPose();
     }
 
-    private static void prism(BufferBuilder b, Matrix4f m, float x, float y, float z,
+    static void prism(BufferBuilder b, Matrix4f m, float x, float y, float z,
                               float w, float h, float depth, float alpha) {
-        int red = tint(0xFF122C, alpha), rim = tint(0xFFE8EC, alpha * 1.4F);
+        cuboid(b, m, x, y, z, w, h, depth, tint(0xFF122C, alpha), tint(0xFFE8EC, alpha * 1.4F));
+        int core = tint(0xFFE8EC, alpha * .6F);
+        cuboid(b, m, x, y, z, w * .58F, h * .86F, depth * .58F, core, core);
+    }
+
+    private static void cuboid(BufferBuilder b, Matrix4f m, float x, float y, float z,
+                               float w, float h, float depth, int red, int rim) {
         float l = x-w/2, r = x+w/2, low = y-h/2, high = y+h/2;
         float front = z+depth/2, back = z-depth/2;
         for (int i = 0; i < 2; i++) {

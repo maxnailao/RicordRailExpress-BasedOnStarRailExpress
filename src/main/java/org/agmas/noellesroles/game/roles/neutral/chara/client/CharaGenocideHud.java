@@ -20,6 +20,8 @@ final class CharaGenocideHud {
     private static UUID owner;
     private static int viewer, initial, initialSurvivors, judges, survivors, timeTicks, ticks;
     private static long opened, fell, locked;
+    private static long bonusAt;
+    private static int bonusSeconds;
     private static float proximity, heartbeat, fill;
 
     private static Component label(String key, Object... args) {
@@ -32,7 +34,7 @@ final class CharaGenocideHud {
     }
 
     private static int totalTicks, lastBeat = 11;
-    private static long lastFrame, pulseAt;
+    private static long lastTickMs, lastFrame, pulseAt;
     private static boolean secondPulse, echo;
     private static float strength, severity, near, motion, invertPulse, yaw, pitch;
     static float fadeStep;
@@ -53,7 +55,7 @@ final class CharaGenocideHud {
     }
 
     static void frame(boolean active) {
-        if (!active && strength <= .001F) return;
+        if (!active && strength <= .001F && shaderInvert() <= .005F) return;
         var mc = Minecraft.getInstance();
         long now = Util.getMillis();
         long dt = lastFrame == 0 ? 16 : Mth.clamp(now - lastFrame, 1L, 100L);
@@ -84,6 +86,7 @@ final class CharaGenocideHud {
         invertPulse = 0;
         owner = null;
         opened = fell = locked = 0;
+        bonusAt = bonusSeconds = 0;
         proximity = heartbeat = fill = 0;
         ticks = 0;
     }
@@ -102,6 +105,11 @@ final class CharaGenocideHud {
         survivors = tag.getInt("survivors");
         setTime(Math.max(0, tag.getInt("time")));
         totalTicks = tag.getInt("duration");
+        int bonus = tag.getInt("bonus");
+        if (bonus > 0) {
+            bonusAt = Util.getMillis();
+            bonusSeconds = bonus;
+        }
         switch (tag.getString("judgement")) {
             case "start" -> {
                 opened = Util.getMillis();
@@ -130,6 +138,7 @@ final class CharaGenocideHud {
 
     private static void setTime(int value) {
         timeTicks = value;
+        lastTickMs = Util.getMillis();
         int seconds = (value + 19) / 20;
         if (seconds > 10) lastBeat = 11;
         if (seconds > 0 && seconds < lastBeat && CharaEffects.isGenocideActive()) {
@@ -216,27 +225,33 @@ final class CharaGenocideHud {
         box(g, x, 8, 280, 23, pressure ? RED : -1);
         if (!recent(locked, 1400) || x >= mc.font.width(label("locked_on")) + 14)
             CharaFont.fit(g, label("bar_left").getString(), x + 7, 13, 94, RED, false);
-        boolean bonus = recent(fell, 1300);
+        boolean bonus = recent(bonusAt, 1300) && bonusSeconds > 0;
         int rightWidth = bonus ? 72 : 98;
         CharaFont.fit(g, label("bar_right", judges, survivors).getString(), x + 273 - rightWidth, 13, rightWidth, BLUE, true);
         boolean finalTen = timeTicks <= 200;
         int sec = finalTen ? timeTicks / 20 : (timeTicks + 19) / 20;
         String digits = twoDigits(sec / 60) + ":" + twoDigits(sec % 60);
-        if (finalTen) digits += "." + timeTicks % 20 / 2;
+        long offset = mc.isPaused() || io.wifi.starrailexpress.cca.SREGameTimeComponent.KEY.get(mc.level).isTimeFrozen()
+                ? 0 : Math.clamp(now - lastTickMs, 0L, 49L);
+        float remaining = Math.max(0, timeTicks - offset / 50F);
+        if (finalTen) {
+            long tenths = Math.max(0, timeTicks * 50L - offset + 50) / 100;
+            digits = "00:" + twoDigits((int) tenths / 10) + "." + tenths % 10;
+        }
         float pulse = (float) (.5 + .5 * Math.cos(now * .012));
         int hot = net.minecraft.util.FastColor.ARGB32.lerp(pulse * (finalTen ? .94F : .22F), RED, -1);
         float scale = finalTen ? 1.35F : 1.15F;
         g.pose().pushPose();
-        g.pose().translate(cx, finalTen ? 11 : 12, 0);
+        g.pose().translate(x + 140, finalTen ? 11 : 12, 0);
         g.pose().scale(scale, scale, 1);
         g.drawCenteredString(mc.font, CharaFont.style(Component.literal(digits)), 0, 0, timeTicks > 600 ? -1 : hot);
         g.pose().popPose();
         int split = x + 2 + Math.round(276 * fill);
         g.fill(x + 2, 24, split, 25, RED);
         g.fill(split, 24, x + 278, 25, BLUE);
-        float ratio = Mth.clamp(timeTicks / (float) Math.max(1, totalTicks), 0, 1);
+        float ratio = Mth.clamp(remaining / Math.max(1, totalTicks), 0, 1);
         g.fill(x + 2, 26, x + 2 + Math.round(276 * ratio), 29, timeTicks > 600 ? 0xFFFFF2CA : hot);
-        if (bonus) g.drawString(mc.font, label("time_bonus"), cx + 34, 12 - (int) ((now - fell) / 160), RED);
+        if (bonus) g.drawString(mc.font, label("time_bonus", bonusSeconds), cx + 34, 12 - (int) ((now - bonusAt) / 160), RED);
         if (recent(locked, 1400)) {
             var text = label("locked_on");
             int tw = mc.font.width(text) + 10;

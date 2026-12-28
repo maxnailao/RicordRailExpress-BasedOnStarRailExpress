@@ -31,6 +31,7 @@ final class CharaDialogueOverlay {
     private static final Set<String> TAUNTS = Set.of("whiff", "whiff_streak", "guard_whiff", "slash_whiff",
             "draw_abort", "star_hurry", "no_shadow", "corrupt");
     private static final Set<String> URGENT = Set.of("draw", "nobody", "wrist", "fall", "hurt_low", "passive",
+            "genocide_timeout",
             "checked_alert", "struggle_break", "bond_broken", "woken_self", "woken_ally", "woken_frisk",
             "protected", "calm", "spare_normal", "reach", "judgement_start", "genocide_counter", "hope2", "hope3", "nemesis", "rival", "resolve");
     private static final ArrayDeque<Line> queue = new ArrayDeque<>();
@@ -151,7 +152,8 @@ final class CharaDialogueOverlay {
         if (!taunt && !group.equals("food_denied")) nextAmbient = now + 20_000;
         var line = pick(key, args);
         if (current != null && urgent(current.key) && (key.equals("hope2") || key.equals("hope3"))) queue.addFirst(line);
-        else if (current == null || urgent && (!current.key.equals("draw") || key.equals("fall"))) begin(line);
+        else if (current == null || urgent && (!current.key.equals("draw") || key.equals("fall")
+                || key.equals("genocide_timeout"))) begin(line);
         else queue.add(line);
     }
 
@@ -258,15 +260,6 @@ final class CharaDialogueOverlay {
         return Math.max(4200, len * 33 + 1400);
     }
 
-    private static CharaSprite face(String key) {
-        return switch (key) {
-            case "nemesis", "rival" -> CHARA_HEAD;
-            case "fall", "judgement_start", "ui_mail_burn" -> CHARA_WEIRD;
-            case "ui_rateup_max" -> CHARA_LAUGH;
-            default -> null;
-        };
-    }
-
     static float opening(long elapsed) {
         float phase = Math.clamp(elapsed / 140F, 0, 1);
         return 1 - .14F * (1 - phase) * (1 - phase);
@@ -287,8 +280,7 @@ final class CharaDialogueOverlay {
         if (current == null) return;
         var font = Minecraft.getInstance().font;
         int screenWidth = graphics.guiWidth(), screenHeight = graphics.guiHeight();
-        var portrait = face(current.key);
-        int inset = portrait == null ? 9 : 36;
+        int inset = 9;
         String plain = CharaFont.plain(current.message);
         var measured = CharaFont.text(plain);
         int width = Math.clamp(font.width(measured) + inset + 12, 144, overScreen ? 236 : 244);
@@ -330,8 +322,11 @@ final class CharaDialogueOverlay {
         int alpha = Math.round(opacity * Math.clamp((duration() - elapsed) * .85F, 0, 255));
         if (alpha < 5) return;
         int count = (int) Math.min(plain.length(), elapsed / 33);
-        SoundEvent sound = current.key.equals("miss") || current.key.equals("resolve") ? CharaSounds.TXT_JUDGE : portrait == null
-                ? CharaSounds.TXT_NARRATOR : CharaSounds.TXT_CHARA;
+        SoundEvent sound = switch (current.key) {
+            case "miss", "resolve" -> CharaSounds.TXT_JUDGE;
+            case "nemesis", "rival", "fall", "judgement_start", "genocide_counter", "genocide_locked_chara" -> CharaSounds.TXT_CHARA;
+            default -> current.key.startsWith("ui_") ? CharaSounds.TXT_CHARA : CharaSounds.TXT_NARRATOR;
+        };
         for (; typed < count; typed++) voice(plain.charAt(typed), sound);
         graphics.pose().pushPose();
         float zoom = opening(elapsed);
@@ -341,12 +336,6 @@ final class CharaDialogueOverlay {
         graphics.renderOutline(0, 0, width, height, white);
         graphics.renderOutline(1, 1, width - 2, height - 2, white);
         graphics.fill(2, 2, width - 2, height - 2, alpha << 24);
-        if (portrait != null) {
-            com.mojang.blaze3d.systems.RenderSystem.enableBlend();
-            graphics.setColor(1, 1, 1, alpha / 255F);
-            portrait.draw(graphics, (int) (elapsed / 115 % portrait.frames), 19, height / 2F, 1F);
-            graphics.setColor(1, 1, 1, 1);
-        }
         graphics.drawWordWrap(font, CharaFont.rich(current.message, count), inset, 8, textWidth, white);
         graphics.pose().popPose();
     }

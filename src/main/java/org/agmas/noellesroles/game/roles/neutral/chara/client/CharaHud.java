@@ -129,6 +129,7 @@ public final class CharaHud {
         });
         ModRoles.CHARA.setInventoryScreenExtensionFactory(CharaInventoryExtension::new);
         io.wifi.starrailexpress.client.gui.screen.ingame.LimitedInventoryScreen.NotAllowItemTakePredicates.add(CharaItems::bound);
+        CharaIdentityClient.register();
         CharaWorldSlashRenderer.register();
         CharaWorldEffectsRenderer.register();
         net.fabricmc.fabric.api.client.rendering.v1.WorldRenderEvents.START.register(context -> CharaEffects.beginFrame());
@@ -145,6 +146,7 @@ public final class CharaHud {
                 (packet, ctx) -> CharaClientArchive.receive(packet));
         EntityRendererRegistry.register(ModEntities.SAVE_STAR, SaveStarEntityRenderer::new);
         ClientPlayNetworking.registerGlobalReceiver(CharaPackets.State.ID, (packet, ctx) -> {
+            if (CharaIdentityClient.receive(packet.data())) return;
             if (receiveMarks(ctx.client(), packet.data())) return;
             if (packet.data().contains("charaTier")) CharaUiMeta.atmosphere(packet.data());
             else if (packet.data().contains("judgement")) CharaEffects.judgement(packet.data());
@@ -174,7 +176,7 @@ public final class CharaHud {
                         case PACIFIST_SOULLESS -> {
                             if (!CharaClientConfig.enabled()) return;
                             preview = new CharaPeace();
-                            CharaCombatOverlay.start(CharaPackets.Scene.PEACE);
+                            CharaCombatOverlay.start(null);
                             CharaClientArchive.sound(org.agmas.noellesroles.game.roles.neutral.chara.CharaSounds.ACT_SPARE);
                         }
                         case PEACE -> {
@@ -187,6 +189,8 @@ public final class CharaHud {
         net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientWorldEvents.AFTER_CLIENT_WORLD_CHANGE.register(
                 (client, world) -> {
                     clearMarks(client);
+                    CharaIdentityClient.clear(true);
+                    CharaCombatOverlay.reset();
                     state = new CompoundTag();
                     CharaEffects.play(CharaPackets.Scene.CLEAR);
                     held = 0;
@@ -194,6 +198,8 @@ public final class CharaHud {
                 });
         ClientPlayConnectionEvents.DISCONNECT.register((handler, client) -> {
             clearMarks(client);
+            CharaIdentityClient.clear(true);
+            CharaCombatOverlay.reset();
             CharaDialogueOverlay.clear();
             CharaClientArchive.clear();
             preview = null;
@@ -222,7 +228,7 @@ public final class CharaHud {
             var client = Minecraft.getInstance();
             if (client.player == null) return;
             if (CharaCombatOverlay.erasing()) {
-                CharaCombatOverlay.render(graphics, client.font);
+                if (client.screen == null) CharaCombatOverlay.render(graphics, client.font);
                 return;
             }
             if (client.options.hideGui || client.screen instanceof CharaEraseChoiceScreen) return;
@@ -234,8 +240,10 @@ public final class CharaHud {
         });
         net.fabricmc.fabric.api.client.screen.v1.ScreenEvents.AFTER_INIT.register((client, screen, width, height) ->
                 net.fabricmc.fabric.api.client.screen.v1.ScreenEvents.afterRender(screen).register(
-                        (rendered, graphics, mouseX, mouseY, partialTick) ->
-                                CharaDialogueOverlay.renderOverScreen(rendered, graphics, mouseX, mouseY)));
+                        (rendered, graphics, mouseX, mouseY, partialTick) -> {
+                            if (CharaCombatOverlay.erasing()) CharaCombatOverlay.render(graphics, client.font);
+                            else CharaDialogueOverlay.renderOverScreen(rendered, graphics, mouseX, mouseY);
+                        }));
     }
 
     private static void release() {

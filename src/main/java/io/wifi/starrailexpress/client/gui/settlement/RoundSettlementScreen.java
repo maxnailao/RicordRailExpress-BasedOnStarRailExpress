@@ -1,5 +1,6 @@
 package io.wifi.starrailexpress.client.gui.settlement;
 
+import org.agmas.noellesroles.game.roles.neutral.chara.client.CharaIdentityClient;
 import org.agmas.noellesroles.game.roles.neutral.chara.client.CharaUiMeta;
 import io.wifi.starrailexpress.api.SRERole;
 import io.wifi.starrailexpress.api.TMMRoles;
@@ -902,14 +903,20 @@ public final class RoundSettlementScreen extends Screen {
         String nameLine = prefix + p.name() + (isSelf ? " [你]" : "");
         int nameCol = isSelf ? SRETheme.GILT : (p.dead() ? SRETheme.MUTED : SRETheme.IVORY);
         boolean overwritten = erased() && !p.winner() && charaSlashTime >= .28F && charaSlashTime < 1.4F;
-        if (overwritten && (charaSlashTime > .7F || (int) (charaSlashTime * 25) % 2 == 0)) {
+        boolean chara = org.agmas.noellesroles.role.ModRoles.CHARA.identifier().toString().equals(p.roleId()) && !overwritten;
+        boolean frisk = chara && CharaIdentityClient.frisk(p.uuid()) && !(erased() && p.winner());
+        var alias = chara ? CharaIdentityClient.settlementName(p.uuid(), p.name(), prefix, isSelf, erased() && p.winner()) : null;
+        if (alias != null) {
+            g.drawString(font, net.minecraft.locale.Language.getInstance().getVisualOrder(font.substrByWidth(alias, avail)),
+                    tx, y + 7, SRETheme.withAlpha(0xFFFF263E, alpha), false);
+        } else if (overwritten && (charaSlashTime > .7F || (int) (charaSlashTime * 25) % 2 == 0)) {
             g.drawString(font, CharaFont.text("999999"), tx, y + 7, 0xFFFF0019, false);
         } else {
             g.drawString(font, MapUiGraphics.clip(font, nameLine, avail), tx, y + 7, SRETheme.withAlpha(nameCol, alpha), false);
         }
 
-        g.drawString(font, MapUiGraphics.clip(font, roleDisplayName(p.roleId()), avail),
-                tx, y + 19, SRETheme.withAlpha(p.dead() ? SRETheme.blendColors(roleCol, 0xFF7D8594, 0.55F) : roleCol, alpha), false);
+        g.drawString(font, MapUiGraphics.clip(font, frisk ? "Frisk" : roleDisplayName(p.roleId()), avail),
+                tx, y + 19, SRETheme.withAlpha(frisk ? 0xFFFFDA69 : p.dead() ? SRETheme.blendColors(roleCol, 0xFF7D8594, 0.55F) : roleCol, alpha), false);
 
         g.drawString(font, MapUiGraphics.clip(font, buildPlayerMicroStats(p), avail),
                 tx, y + h - 13, SRETheme.withAlpha(p.dead() ? 0xFFA36A6E : SRETheme.GOLD_DIM, alpha), false);

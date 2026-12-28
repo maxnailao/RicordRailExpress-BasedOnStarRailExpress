@@ -542,9 +542,9 @@ public class MailboxScreen extends Screen {
 
         if (sel == ghost) {
             CharaSprite.box(g, rx + 2, cy + 2, rw - 4, ch - 4);
-            CharaSprite.CHARA_IDLE.draw(g, 0, rx + rw - 19, cy + 23, 1);
+            CharaSprite.HEART.draw(g, 0, rx + rw - 17, cy + 16, .85F);
             g.drawString(font, CharaFont.text("Chara   9999-99-99"), rx + 10, cy + 11, 0xFFFF3636, false);
-            var lines = font.split(CharaFont.text(sel.content), rw - 44);
+            var lines = font.split(CharaFont.text(sel.content), rw - 24);
             int row = cy + 30;
             for (var line : lines) {
                 if (row + 10 > cy + ch - 6) break;

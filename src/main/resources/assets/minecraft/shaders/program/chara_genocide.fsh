@@ -12,8 +12,8 @@ void main() {
     vec2 uv = texCoord;
     vec2 delta = uv - 0.5;
     float dist = length(delta);
-    vec2 dir = delta / max(dist, 0.0001);
-    float edge = smoothstep(0.16, 0.92, dist * 1.414);
+    vec2 dir = normalize(delta + vec2(0.0001));
+    float edge = smoothstep(0.16, 0.92, dist * 2.0);
     float breath = 0.5 + 0.5 * sin(Elapsed * (2.1 + Proximity * 0.6));
     if ((Tier > 0.45 || Proximity > 0.25 || InvertPulse > 0.1) && abs(delta.y) > 0.22) {
         vec2 seed = floor(vec2(uv.y * 90.0, Elapsed * 14.0));

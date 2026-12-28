@@ -273,6 +273,7 @@ public final class CharaRole extends CustomWinnerRole {
                 else data.knifeAt = owner.level().getGameTime() + 80;
                 return false;
             }
+            if (data.level <= 18 && victim instanceof ServerPlayer hit) CharaMeta.flashVessel(hit, owner);
             if (CharaMeta.consumeVulnerable(owner.level(), victim)) crit = true;
             data.crit = crit;
             data.pendingCritBreak = crit;

@@ -1,5 +1,6 @@
 package io.wifi.starrailexpress.client.gui;
 
+import org.agmas.noellesroles.game.roles.neutral.chara.client.CharaIdentityClient;
 import com.mojang.blaze3d.systems.RenderSystem;
 import io.wifi.starrailexpress.api.SRERole;
 import io.wifi.starrailexpress.client.SREClient;
@@ -227,15 +228,17 @@ public final class SpectatorTargetInspectorHud {
         RenderSystem.defaultBlendFunc();
         RenderSystem.setShaderColor(1.0F, 1.0F, 1.0F, alpha);
 
+        var form = CharaIdentityClient.inspectorState(target);
+        boolean fallen = form != null && form.lv() >= 2;
         // 1. 柔和外阴影 + 深曜石磨砂底板
         graphics.fill(panelX - 2, panelY - 2, panelX + panelW + 2, panelY + panelH + 2, withAlpha(0x45000000, alpha));
-        graphics.fill(panelX, panelY, panelX + panelW, panelY + panelH, withAlpha(0xD013161E, alpha));
+        graphics.fill(panelX, panelY, panelX + panelW, panelY + panelH, withAlpha(fallen ? 0xE4090407 : 0xD013161E, alpha));
         // 顶部暗金渐变高光条
         graphics.fillGradient(panelX + 1, panelY + 1, panelX + panelW - 1, panelY + HEADER_H + 5,
-                withAlpha(0x30C89B42, alpha), withAlpha(0x0513161E, alpha));
+                withAlpha(fallen ? 0x38C81228 : 0x30C89B42, alpha), withAlpha(0x0513161E, alpha));
 
         // 精致外框 + 内细线 + 四角黄铜铆钉点
-        int outerBorder = withAlpha(0xC8B89046, alpha);
+        int outerBorder = withAlpha(fallen ? 0xE0FF263E : 0xC8B89046, alpha);
         int innerBorder = withAlpha(0x38FFFFFF, alpha);
         graphics.renderOutline(panelX, panelY, panelW, panelH, outerBorder);
         graphics.renderOutline(panelX + 1, panelY + 1, panelW - 2, panelH - 2, innerBorder);
@@ -248,10 +251,10 @@ public final class SpectatorTargetInspectorHud {
         // 2. 顶部信息栏：左侧职业色圆点 + 玩家名，右侧金币徽章
         int headerY = panelY + PAD_Y;
         SRERole role = SREClient.gameComponent == null ? null : SREClient.gameComponent.getRole(target);
-        int dotColor = (role != null ? (role.color() & 0xFFFFFF) : 0xD8C090) | (Math.round(255 * alpha) << 24);
+        int dotColor = (form != null ? (fallen ? 0xFF263E : 0xFFDA69) : role != null ? (role.color() & 0xFFFFFF) : 0xD8C090) | (Math.round(255 * alpha) << 24);
         graphics.fill(panelX + PAD_X, headerY + 3, panelX + PAD_X + 4, headerY + 7, dotColor);
 
-        String coinStr = balance + "\uE781";
+        String coinStr = form != null ? "HP " + form.hp() + "/" + form.maxHp() : balance + "\uE781";
         int coinTextW = font.width(coinStr);
         int coinPillW = coinTextW + 10;
         int coinPillX = panelX + panelW - PAD_X - coinPillW;
@@ -259,17 +262,17 @@ public final class SpectatorTargetInspectorHud {
         int coinPillH = 12;
 
         // 金币胶囊底框
-        graphics.fill(coinPillX, coinPillY, coinPillX + coinPillW, coinPillY + coinPillH, withAlpha(0x9033240B, alpha));
-        graphics.renderOutline(coinPillX, coinPillY, coinPillW, coinPillH, withAlpha(0xB8E0B453, alpha));
+        graphics.fill(coinPillX, coinPillY, coinPillX + coinPillW, coinPillY + coinPillH, withAlpha(fallen ? 0x903A0610 : 0x9033240B, alpha));
+        graphics.renderOutline(coinPillX, coinPillY, coinPillW, coinPillH, withAlpha(fallen ? 0xB8FF263E : 0xB8E0B453, alpha));
         graphics.drawString(font, Component.literal(coinStr), coinPillX + 5, coinPillY + 2,
-                withAlpha(0xFFFFDA6B, alpha), true);
+                withAlpha(fallen ? 0xFFFF8264 : 0xFFFFDA6B, alpha), true);
 
         // 玩家名（自动裁剪避免撞上右侧金币胶囊）
         int nameX = panelX + PAD_X + 8;
         int maxNameW = Math.max(24, coinPillX - nameX - 6);
-        String rawName = target.getName().getString();
-        String shownName = clampText(font, rawName, maxNameW);
-        graphics.drawString(font, shownName, nameX, headerY + 1, withAlpha(0xFFF3EAD8, alpha), true);
+        var shownName = form == null ? target.getName() : CharaIdentityClient.inspectorName(target);
+        graphics.drawString(font, net.minecraft.locale.Language.getInstance().getVisualOrder(font.substrByWidth(shownName, maxNameW)),
+                nameX + CharaIdentityClient.nameOffset(target), headerY + 1, withAlpha(0xFFF3EAD8, alpha), true);
 
         // 标题与物品栏之间的细铜分隔线
         int dividerY = panelY + PAD_Y + HEADER_H;
