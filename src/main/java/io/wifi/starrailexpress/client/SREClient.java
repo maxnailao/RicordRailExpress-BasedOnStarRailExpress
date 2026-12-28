@@ -1,5 +1,6 @@
 package io.wifi.starrailexpress.client;
 
+import org.agmas.noellesroles.game.roles.neutral.chara.client.CharaHud;
 import org.agmas.noellesroles.client.StormClient;
 import com.mojang.blaze3d.platform.InputConstants;
 import com.mojang.text2speech.Narrator;
@@ -611,7 +612,9 @@ public class SREClient implements ClientModInitializer {
             prevInstinctLightLevel = instinctLightLevel;
             // 检测按键按下事件，只在按键状态从释放变为按下时切换
             boolean isKeyDown = instinctKeybind.isDown();
-            if (isKeyDown && !prevInstinctKeyDown) {
+            if (CharaHud.isLocalPacified()) {
+                disableInstinct();
+            } else if (isKeyDown && !prevInstinctKeyDown) {
                 isInstinctToggleEnabled = !isInstinctToggleEnabled; // 切换状态
                 updateInstinctCache(Minecraft.getInstance());
                 if (isInstinctToggleEnabled && isInstinctEnabled()) {
@@ -2021,8 +2024,13 @@ public class SREClient implements ClientModInitializer {
     private static boolean cachedPlayerAliveAndInSurvivalIgnoreShitSplit = false;
     public static boolean cachedCanSeeTime = false;
 
+    public static void disableInstinct() {
+        isInstinctToggleEnabled = false;
+        prevInstinctLightLevel = instinctLightLevel = -.04F;
+    }
+
     public static boolean isInstinctEnabled() {
-        if (StormClient.blocksSight()) return false;
+        if (CharaHud.isLocalPacified() || StormClient.blocksSight()) return false;
         boolean canUseInstinct = isKiller();
         final var player = Minecraft.getInstance().player;
         if (SREClient.gameComponent != null) {

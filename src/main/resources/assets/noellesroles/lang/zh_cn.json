@@ -7208,5 +7208,6 @@
   "announcement.star.role.stinky_penguin": "臭企鹅",
   "announcement.star.goals.stinky_penguin": "完成任务，和其他乘客一起活到最后。",
   "skill.noellesroles.stinky_penguin.call": "企鹅叫",
-  "skill.noellesroles.stinky_penguin.kick": "企鹅飞踢"
+  "skill.noellesroles.stinky_penguin.kick": "企鹅飞踢",
+  "message.noellesroles.chara.replay.record_peek": "* 你还在翻看这一局吗？……真有意思。"
 }

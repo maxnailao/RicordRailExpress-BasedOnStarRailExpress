@@ -20,6 +20,7 @@ final class CharaSave {
             data.clearStar();
             CharaPackets.play(player, CharaPackets.Scene.REFUSE);
             CharaPackets.fx(player, CharaPackets.FxType.REFUSE_3D, player.position().add(0, 1, 0));
+            CharaReplay.starRefuse(player, killer);
             data.later(26, () -> CharaPackets.say(player, "refuse_after"));
             data.publish();
             return false;
@@ -118,6 +119,7 @@ final class CharaSave {
             else ability.setCooldown(2000);
             CharaPackets.play(player, CharaPackets.Scene.LOAD);
             CharaRole.tell(player, "loaded");
+            CharaReplay.starLoad(player);
             data.publish();
             return true;
         }
@@ -147,6 +149,7 @@ final class CharaSave {
         data.publish();
         player.serverLevel().playSound(null, player.getX(), player.getY(), player.getZ(), CharaSounds.SAVE,
                 SoundSource.PLAYERS, 1F, 1F);
+        CharaReplay.starPlace(player);
         inspect(player);
         return true;
     }

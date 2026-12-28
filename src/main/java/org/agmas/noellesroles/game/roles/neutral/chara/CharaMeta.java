@@ -139,7 +139,14 @@ public final class CharaMeta {
         CharaPeaceManager.syncPacifiedToKillers(level);
     }
 
+    private static java.util.function.Predicate<Player> localPacified = player -> false;
+
+    public static void setLocalPacifiedProbe(java.util.function.Predicate<Player> probe) {
+        localPacified = probe;
+    }
+
     public static boolean isPacified(Level level, Player player) {
+        if (level != null && level.isClientSide) return localPacified.test(player);
         return CharaPeaceManager.isPacified(level, player);
     }
 
@@ -446,6 +453,7 @@ public final class CharaMeta {
         if (round.owner == null || !GameUtils.isPlayerAliveAndSurvival(round.owner) || d.level >= 19) round.owner = p;
         round.updateAtmosphere(level, Math.max(round.publicTier, d.level >= 13 ? 13 : 7));
         if (previous < 7) d.equip();
+        CharaReplay.levelMilestone(p, previous, d.level);
         if (d.level == 19 && previous < 19 && round.duration == 0) {
             round.owner = p;
             if (MomentManager.trigger(level, CHARA_JUDGEMENT)) round.begin(level);
@@ -462,6 +470,7 @@ public final class CharaMeta {
             round.eraseEnd = level.getServer().getTickCount() + 300;
             round.previouslyFrozen = SREGameTimeComponent.KEY.get(level).timeFrozen;
             SREGameTimeComponent.KEY.get(level).setTimeFrozen(true);
+            CharaReplay.eraseChoice(p);
             each(level, viewer -> {
                 round.anchors.put(viewer.getUUID(), viewer.position());
                 CharaPackets.play(viewer, viewer == p ? CharaPackets.Scene.CHOICE : CharaPackets.Scene.WAIT);
@@ -478,6 +487,7 @@ public final class CharaMeta {
     private void startErase(ServerLevel level) {
         phase = Finale.PHASE_ERASE;
         eraseEnd = level.getServer().getTickCount() + 64;
+        CharaReplay.eraseDone(owner);
         each(level, viewer -> CharaPackets.play(viewer, CharaPackets.Scene.ERASE));
     }
 
@@ -566,16 +576,22 @@ public final class CharaMeta {
         broadcastSlash(level, slash);
         soundWorld(caster, CharaSounds.HEAVY_DAMAGE);
         if (entry.aimedBell) {
-            if (!armed && bells < 2) armed = true;
+            boolean newlyArmed = !armed && bells < 2;
+            if (newlyArmed) {
+                armed = true;
+                CharaReplay.bellArm(caster);
+            }
             tell(caster, armed ? "armed" : "spent");
         }
         long now = level.getGameTime();
         var hits = new java.util.concurrent.atomic.AtomicInteger();
+        var struck = new ArrayList<ServerPlayer>();
         each(level, target -> {
             if (target == caster || locked(level) || !GameUtils.isPlayerAliveAndSurvival(target)
                     || !intersects(target, slash)) return;
             hits.incrementAndGet();
             if (dodge(target, caster, false) || parry(target, caster)) return;
+            struck.add(target);
             var id = target.getUUID();
             flashVessel(target, caster);
             CharaRole.breakShield(target, caster);
@@ -586,6 +602,7 @@ public final class CharaMeta {
             target.addEffect(new MobEffectInstance(MobEffects.GLOWING, 60, 0));
             CharaPackets.play(target, CharaPackets.Scene.CUT);
         });
+        CharaReplay.slashHit(caster, struck, slash.count() > 1);
         if (hits.get() == 0 && !entry.aimedBell) {
             var d = data(caster);
             if (d != null) d.later(8, () -> CharaPackets.say(caster, "slash_whiff"));
@@ -597,6 +614,7 @@ public final class CharaMeta {
         if (round == null || !round.armed) return false;
         round.armed = false;
         round.bells++;
+        CharaReplay.bellCut();
         each(level, round::sendAtmosphere);
         var tag = new CompoundTag();
         tag.putInt("nobodyCameTicks", 240);
@@ -661,6 +679,7 @@ public final class CharaMeta {
         maxDuration = initialDuration + 600;
         timeRemaining = initialDuration;
         duration = initialDuration;
+        CharaReplay.genocideStart(owner, officers, initialDuration);
         if (clock.getTime() < initialDuration) clock.setTime(initialDuration);
         var ownerData = data(owner);
         if (ownerData != null) ownerData.awaken(owner);
@@ -784,6 +803,7 @@ public final class CharaMeta {
         if (owner == null || owner.hasDisconnected()) return;
         var level = victim.serverLevel();
         if (!byChara) {
+            CharaReplay.judgeFell(victim, 0);
             broadcast(level, "fell", victim, 0);
             return;
         }
@@ -796,7 +816,9 @@ public final class CharaMeta {
         }
         if (judges.isEmpty()) CharaPackets.say(owner, "genocide_last_judge_dead");
         int bonus = addTime(level, 300);
-        broadcast(level, "fell", victim, bonus > 0 ? 15 : 0);
+        int bonusSeconds = Math.ceilDiv(bonus, 20);
+        CharaReplay.judgeFell(victim, bonusSeconds);
+        broadcast(level, "fell", victim, bonusSeconds);
     }
 
     private int addTime(ServerLevel level, int ticks) {
@@ -871,6 +893,7 @@ public final class CharaMeta {
                 p.hurtMarked = true;
             }
             CharaPackets.fx(p, CharaPackets.FxType.MISS, p.position().add(0, 2, 0));
+            CharaReplay.judgeMiss(p, attacker);
             for (var viewer : List.of(p, round.owner)) {
                 CharaPackets.say(viewer, "miss");
                 sound(viewer, CharaSounds.JUDGE_EYEFLASH);
@@ -881,6 +904,7 @@ public final class CharaMeta {
         if (!judge.shield || attacker == null || attacker == victim) return false;
         judge.shield = false;
         judge.safeUntil = now + 12;
+        CharaReplay.judgeShield(p, attacker);
         sound(p, CharaSounds.HEART_CRACK);
         round.broadcast(p.serverLevel(), "", null);
         return true;
@@ -961,6 +985,7 @@ public final class CharaMeta {
             if (locked(level) || !running || d.level >= 20) return;
             var doomed = owner;
             d.judgeLoss = true;
+            CharaReplay.genocideTimeout(doomed);
             CharaPackets.say(doomed, "genocide_timeout");
             each(level, p -> {
                 sound(p, CharaSounds.HEART_SHATTER);

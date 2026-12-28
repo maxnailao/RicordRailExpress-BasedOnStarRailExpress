@@ -15,6 +15,7 @@
 
 package io.wifi.starrailexpress.client.gui;
 
+import org.agmas.noellesroles.game.roles.neutral.chara.client.CharaHud;
 import org.agmas.noellesroles.game.roles.neutral.chara.client.CharaIdentityClient;
 import io.wifi.starrailexpress.api.SRERole;
 import io.wifi.starrailexpress.api.TMMRoles;
@@ -209,9 +210,7 @@ public class RoleNameRenderer {
                 ctx.pose().translate(0, 20, 0);
                 {
                     TrainRole selfRoleType = TrainRole.BYSTANDER;
-                    if (component.canUseKillerFeatures(self))
-                        selfRoleType = TrainRole.KILLER;
-                    if (component.isNeutralForKiller(self))
+                    if (!CharaHud.isLocalPacified() && (component.canUseKillerFeatures(self) || component.isNeutralForKiller(self)))
                         selfRoleType = TrainRole.KILLER;
                     if (targetRole != null) {
                         boolean allowRenderRole = true;

@@ -950,9 +950,20 @@ public final class RoundSettlementScreen extends Screen {
         maxScrollY = Math.max(0.0F, totalH - listH);
         scrollTargetY = Mth.clamp(scrollTargetY, 0.0F, maxScrollY);
 
+        boolean flatline = erased() && CharaClientConfig.enabled();
+        int glitchRow = -1;
+        if (flatline && CharaClientConfig.full() && CinemaUiBridge.motionEnabled() && ambientTime % 4.5F < .10F) {
+            for (int i = events.size() - 1; i >= 0; i--) {
+                String type = events.get(i).eventType();
+                if ("CHARA_ERASE".equals(type) || "CHARA_META".equals(type)) {
+                    glitchRow = i;
+                    break;
+                }
+            }
+        }
         int railX = x + 46;
         g.enableScissor(x, y, x + w, y + listH);
-        g.fill(railX, y, railX + 1, y + listH, SRETheme.withAlpha(SRETheme.GOLD, 0.42F * alpha));
+        g.fill(railX, y, railX + 1, y + listH, SRETheme.withAlpha(flatline ? 0xFFD92339 : SRETheme.GOLD, 0.42F * alpha));
 
         float flow = CinemaUiBridge.motionEnabled() ? (ambientTime * 1.4F) % 1.0F : 0.5F;
         int bx = railX + 12;
@@ -972,7 +983,7 @@ public final class RoundSettlementScreen extends Screen {
             }
 
             // 左侧发报时间 + 铁轨信号灯
-            g.drawString(font, formatSeconds(ev.relativeSeconds()), x + 4, ry + 11,
+            g.drawString(font, i == glitchRow ? "99:99" : formatSeconds(ev.relativeSeconds()), x + 4, ry + 11,
                     SRETheme.withAlpha(hov ? SRETheme.GILT : SRETheme.GOLD_DIM, alpha), false);
             CinemaUiBridge.drawDiamond(g, railX, ry + 15, hov ? 4 : 3, SRETheme.withAlpha(lampCol, alpha));
 
@@ -999,8 +1010,14 @@ public final class RoundSettlementScreen extends Screen {
             }
 
             int avail = Math.max(30, rightLimit - tx);
-            g.drawString(font, MapUiGraphics.clip(font, ev.summary(), avail),
-                    tx, ry + 9, SRETheme.withAlpha(hov ? SRETheme.GILT : SRETheme.IVORY, alpha), false);
+            if (eventType.equals("chara_meta") || eventType.equals("chara_meta_peace") || eventType.equals("chara_erase")) {
+                var body = CharaFont.text(net.minecraft.ChatFormatting.stripFormatting(ev.summary()));
+                g.drawString(font, net.minecraft.locale.Language.getInstance().getVisualOrder(font.substrByWidth(body, avail)),
+                        tx, ry + 9, SRETheme.withAlpha(lampCol, alpha), false);
+            } else {
+                g.drawString(font, MapUiGraphics.clip(font, ev.summary(), avail),
+                        tx, ry + 9, SRETheme.withAlpha(hov ? SRETheme.GILT : SRETheme.IVORY, alpha), false);
+            }
         }
         if (!CinemaUiBridge.fast()) {
             var line = CinemaUiBridge.quads(g, true);
@@ -1028,19 +1045,28 @@ public final class RoundSettlementScreen extends Screen {
 
         // 底部创新视图：本局局势心电折线图（悬停电报条实时点亮对应冲突峰值！）
         if (ecgH > 0) {
-            renderTensionWaveform(g, x, y + listH + 6, w, ecgH, alpha);
+            renderTensionWaveform(g, x, y + listH + 6, w, ecgH, alpha, flatline);
         }
     }
 
-    private void renderTensionWaveform(GuiGraphics g, int x, int y, int w, int h, float alpha) {
+    private void renderTensionWaveform(GuiGraphics g, int x, int y, int w, int h, float alpha, boolean flatline) {
         UiSurface.roundRect(g, x, y, x + w, y + h, 2, SRETheme.withAlpha(0xFF0A0911, 0.88F * alpha));
         UiSurface.roundBorder(g, x, y, x + w, y + h, 2, 1, SRETheme.withAlpha(SRETheme.BRONZE, 0.65F * alpha));
         CinemaUiBridge.drawDiamond(g, x + 10, y + 8, 2, SRETheme.withAlpha(SRETheme.GILT, alpha));
-        g.drawString(font, "本局局势心电图（悬停上方电报定位冲突时刻）", x + 17, y + 4,
+        String title = "本局局势心电图（悬停上方电报定位冲突时刻）";
+        g.drawString(font, title, x + 17, y + 4,
                 SRETheme.withAlpha(SRETheme.GOLD_DIM, alpha), false);
 
         int gx = x + 10;
         int gw = Math.max(40, w - 20);
+        float activeW = flatline ? gw * 0.82F : gw;
+        if (flatline) {
+            var note = CharaFont.text(Component.translatable("gui.sre.settlement.chara.flatline").getString());
+            int noteX = gx + gw - font.width(note);
+            if (noteX >= x + 25 + font.width(title)) {
+                g.drawString(font, note, noteX, y + 4, SRETheme.withAlpha(0xFFFF263E, alpha), false);
+            }
+        }
         int baseLineY = y + h - 8;
         int peakH = Math.max(12, h - 24);
 
@@ -1051,12 +1077,24 @@ public final class RoundSettlementScreen extends Screen {
 
         int n = tensionCurve.length;
         for (int i = 0; i < n - 1; i++) {
-            float x0 = gx + (i / (float) (n - 1)) * gw;
-            float x1 = gx + ((i + 1) / (float) (n - 1)) * gw;
+            float x0 = gx + (i / (float) (n - 1)) * activeW;
+            float x1 = gx + ((i + 1) / (float) (n - 1)) * activeW;
             float y0 = baseLineY - tensionCurve[i] * peakH;
             float y1 = baseLineY - tensionCurve[i + 1] * peakH;
             int segCol = (tensionCurve[i] > 0.55F || tensionCurve[i + 1] > 0.55F) ? SRETheme.SIGNAL : SRETheme.GILT;
             CinemaUiBridge.putStrokeSegment(ecg, m, x0, y0, x1, y1, 1.6F, SRETheme.withAlpha(segCol, 0.88F * alpha));
+        }
+
+        if (flatline) {
+            float stopX = gx + activeW;
+            float peakY = baseLineY - .95F * peakH;
+            int red = SRETheme.withAlpha(0xFFFF263E, alpha);
+            CinemaUiBridge.putStrokeSegment(ecg, m, stopX, baseLineY - tensionCurve[n - 1] * peakH,
+                    stopX + 1, peakY, 1.6F, red);
+            CinemaUiBridge.putStrokeSegment(ecg, m, stopX + 1, peakY, stopX + 2, baseLineY, 1.6F, red);
+            CinemaUiBridge.putStrokeSegment(ecg, m, stopX + 2, baseLineY, gx + gw, baseLineY, 1.3F, red);
+            float pulse = CinemaUiBridge.motionEnabled() ? .65F + .15F * Mth.sin(ambientTime * 3) : .65F;
+            CinemaUiBridge.putDiamond(ecg, m, gx + gw, baseLineY, 2, SRETheme.withAlpha(0xFFD92339, pulse * alpha));
         }
 
         // 若悬停了某条电报事件：在心电图上高亮那精确时刻的脉冲灯塔！
@@ -1064,8 +1102,8 @@ public final class RoundSettlementScreen extends Screen {
             TimelineEntry ev = snapshot.timeline().get(hoveredTimelineIndex);
             int maxSec = Math.max(1, maxTimelineSeconds());
             float u = Mth.clamp(ev.relativeSeconds() / (float) maxSec, 0.0F, 1.0F);
-            float hx = gx + u * gw;
             int bin = Mth.clamp(Math.round(u * (n - 1)), 0, n - 1);
+            float hx = gx + bin / (float) (n - 1) * activeW;
             float hy = baseLineY - tensionCurve[bin] * peakH;
             CinemaUiBridge.putStrokeSegment(ecg, m, hx, y + 15, hx, baseLineY + 2, 1.0F,
                     SRETheme.withAlpha(SRETheme.GILT, 0.65F * alpha));
@@ -1400,8 +1438,14 @@ public final class RoundSettlementScreen extends Screen {
             float u = Mth.clamp(ev.relativeSeconds() / (float) maxSec, 0.0F, 1.0F);
             int bin = Mth.clamp(Math.round(u * (tensionCurve.length - 1)), 0, tensionCurve.length - 1);
             String lower = ev.eventType() == null ? "" : ev.eventType().toLowerCase(Locale.ROOT);
-            float weight = (lower.contains("kill") || lower.contains("death") || lower.contains("elimin"))
-                    ? 0.55F : (lower.contains("meeting") || lower.contains("bell") ? 0.35F : 0.22F);
+            float weight = switch (lower) {
+                case "chara_erase" -> 0.65F;
+                case "chara_genocide" -> 0.50F;
+                case "chara_meta", "chara_meta_peace" -> 0.15F;
+                case "chara_peace", "chara_event" -> 0.26F;
+                default -> lower.contains("kill") || lower.contains("death") || lower.contains("elimin")
+                        ? 0.55F : (lower.contains("meeting") || lower.contains("bell") ? 0.35F : 0.22F);
+            };
             tensionCurve[bin] += weight;
             if (bin > 0) tensionCurve[bin - 1] += weight * 0.28F;
             if (bin + 1 < tensionCurve.length) tensionCurve[bin + 1] += weight * 0.28F;
@@ -1568,7 +1612,14 @@ public final class RoundSettlementScreen extends Screen {
         if (lower.contains("meeting") || lower.contains("bell") || lower.contains("vote")) {
             return SRETheme.BLUE;
         }
-        return SRETheme.GILT;
+        return switch (lower) {
+            case "chara_erase" -> 0xFFFF1E38;
+            case "chara_meta" -> 0xFFFF263E;
+            case "chara_meta_peace", "chara_peace" -> 0xFFFFDA69;
+            case "chara_genocide" -> 0xFFD92339;
+            case "chara_event" -> 0xFFE87A4A;
+            default -> SRETheme.GILT;
+        };
     }
 
     private static String fallbackHeadline(GameUtils.WinStatus status) {

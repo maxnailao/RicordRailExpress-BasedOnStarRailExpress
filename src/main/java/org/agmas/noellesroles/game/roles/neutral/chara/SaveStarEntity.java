@@ -100,6 +100,7 @@ public final class SaveStarEntity extends Entity implements GunTarget {
         owner.addEffect(new net.minecraft.world.effect.MobEffectInstance(net.minecraft.world.effect.MobEffects.GLOWING, 100, 0));
         owner.addEffect(new net.minecraft.world.effect.MobEffectInstance(net.minecraft.world.effect.MobEffects.MOVEMENT_SLOWDOWN, 100, 1));
         d.clearStar();
+        CharaReplay.starCorrupt(owner, breaker);
         CharaRole.tell(owner, "corrupt");
         CharaRole.sound(owner, CharaSounds.SAVE_CORRUPTED);
         level().playSound(owner, getX(), getY(), getZ(), CharaSounds.SAVE_CORRUPTED, SoundSource.PLAYERS, .72F, 1F);

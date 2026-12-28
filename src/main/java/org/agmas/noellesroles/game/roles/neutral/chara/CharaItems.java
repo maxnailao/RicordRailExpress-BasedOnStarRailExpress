@@ -148,6 +148,7 @@ public final class CharaItems {
                 data.checkedRecords.put(target.getScoreboardName(), uneasy ? "uneasy" : "clear");
                 CharaPackets.say(owner, uneasy ? "check.uneasy" : "check.clear", target.getScoreboardName());
                 CharaPackets.say(target, "checked_alert");
+                CharaReplay.check(owner, target, uneasy);
                 if (uneasy && data.uneasyRewarded.add(id)) data.hope(owner, 8, false);
                 cooldown = 800;
             }
@@ -157,6 +158,7 @@ public final class CharaItems {
                     return;
                 }
                 CharaMeta.protect(owner, target);
+                CharaReplay.protect(owner, target);
                 CharaPackets.say(owner, "protected", target.getScoreboardName());
                 cooldown = 440;
             }
@@ -165,6 +167,7 @@ public final class CharaItems {
                 boolean danger = target.isUsingItem() && weapon(target.getUseItem())
                         || weapon(target.getMainHandItem()) || weapon(target.getOffhandItem());
                 CharaMeta.calm(owner, target);
+                CharaReplay.calm(owner, target, danger);
                 if (danger && now >= data.calmDeedReadyAt.getOrDefault(id, 0L)) {
                     data.calmDeedReadyAt.put(id, now + 1200);
                     data.hope(owner, 20, true);
@@ -218,6 +221,7 @@ public final class CharaItems {
                     owner.serverLevel().sendParticles(owner, ParticleTypes.WAX_ON, false, target.getX(), target.getY() + .25, target.getZ(),
                             22, .36, .16, .36, .025);
                     if (data.spared.add(target.getUUID())) {
+                        CharaReplay.spare(owner, target);
                         int required = Math.max(1, data.required);
                         data.hope(owner, Math.max(10, (70 + required - 1) / required), false);
                     }

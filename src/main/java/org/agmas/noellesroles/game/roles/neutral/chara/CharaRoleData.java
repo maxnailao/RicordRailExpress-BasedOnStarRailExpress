@@ -248,6 +248,7 @@ public final class CharaRoleData extends SimpleRoleData {
 
     void setHope(ServerPlayer owner, int stage) {
         applyHopeStage(owner, stage);
+        CharaReplay.hopeStage(owner, stage);
         later(8, () -> CharaPackets.say(owner, "hope" + stage));
     }
 
@@ -276,6 +277,7 @@ public final class CharaRoleData extends SimpleRoleData {
         CharaRole.sound(p, CharaSounds.CUT_BUTTON);
         CharaPackets.play(p, CharaPackets.Scene.FALL);
         CharaPackets.say(p, "fall");
+        CharaReplay.fall(p);
         publish();
     }
 
@@ -358,6 +360,7 @@ public final class CharaRoleData extends SimpleRoleData {
             owner.hurtMarked = true;
             cancelBond(owner, true, "bond_broken");
             CharaPackets.say(target, "struggle_break");
+            CharaReplay.saveBreak(target, owner);
             return;
         }
         if (now % 5 == 0) {
@@ -478,10 +481,12 @@ public final class CharaRoleData extends SimpleRoleData {
                         .withStyle(ChatFormatting.RED).withStyle(style -> style.withFont(org.agmas.noellesroles.Noellesroles.id("ut_pixel"))), true);
                 if (channel >= 36) {
                     if (body.addTag("noellesroles.chara_drained")) {
+                        var victimId = body.getPlayerUuid();
                         SREPlayerShopComponent.KEY.get(p).addToBalance(CharaRole.ABSORB_COINS, MoneyFlow.IncomeType.SKILL);
                         int amount = Math.min(5, threshold - 1 - souls);
                         absorbedSouls += amount;
                         gain(p, amount);
+                        CharaReplay.absorb(p, victimId, level);
                     }
                     body = null;
                 }

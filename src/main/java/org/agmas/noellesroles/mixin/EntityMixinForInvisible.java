@@ -1,5 +1,6 @@
 package org.agmas.noellesroles.mixin;
 
+import org.agmas.noellesroles.game.roles.neutral.chara.CharaMeta;
 import io.wifi.starrailexpress.SRE;
 import io.wifi.starrailexpress.cca.SREGameWorldComponent;
 import net.minecraft.world.entity.Entity;
@@ -37,7 +38,8 @@ public class EntityMixinForInvisible {
         if (!gamecca.isRunning())
             return;
         if (!viewer.isSpectator()) {
-            if (gamecca.isKillerTeam(viewee) && gamecca.isKillerTeam(viewer) && gamecca.canSeeKillerTeammate(viewer)) {
+            if (gamecca.isKillerTeam(viewee) && gamecca.isKillerTeam(viewer) && gamecca.canSeeKillerTeammate(viewer)
+                    && !CharaMeta.isPacified(viewer.level(), viewer)) {
                 cir.setReturnValue(false);
             } else {
                 cir.setReturnValue(true);

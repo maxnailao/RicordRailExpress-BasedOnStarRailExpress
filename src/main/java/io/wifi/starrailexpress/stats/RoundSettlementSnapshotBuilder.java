@@ -1,5 +1,6 @@
 package io.wifi.starrailexpress.stats;
 
+import org.agmas.noellesroles.game.roles.neutral.chara.CharaReplay;
 import io.wifi.starrailexpress.SRE;
 import io.wifi.starrailexpress.api.RoleTeam;
 import io.wifi.starrailexpress.api.SRERole;
@@ -125,7 +126,8 @@ public final class RoundSettlementSnapshotBuilder {
     }
 
     private static List<TimelineEntry> readTimeline(Map<UUID, Integer> tasks) {
-        List<ReplayTimelineEvent> highlights = new ArrayList<>();
+        record Highlight(ReplayTimelineEvent event, String charaType) {}
+        List<Highlight> highlights = new ArrayList<>();
         List<TimelineEntry> entries = new ArrayList<>();
         try {
             var replay = SRE.REPLAY_MANAGER;
@@ -140,15 +142,23 @@ public final class RoundSettlementSnapshotBuilder {
                 switch (event.type()) {
                     case GAME_START, GAME_END, PLAYER_KILL, PLAYER_POISONED, PLAYER_REVIVAL,
                             CHANGE_ROLE, BLACKOUT_START, BLACKOUT_END, BOMB_DEFUSE, BOMB_DETONATE ->
-                            highlights.add(event);
+                            highlights.add(new Highlight(event, null));
+                    case CUSTOM_EVENT -> {
+                        String charaType = CharaReplay.classifyForSettlement(event.text());
+                        if (charaType != null) highlights.add(new Highlight(event, charaType));
+                    }
                 }
             }
-            highlights.sort(Comparator.comparingLong(ReplayTimelineEvent::relativeTimestamp));
-            for (var event : highlights) {
-                if (entries.size() == 40) break;
+            highlights.sort(Comparator.comparingLong(h -> h.event().relativeTimestamp()));
+            if (highlights.size() > 40) highlights.subList(37, highlights.size() - 3).clear();
+            for (var highlight : highlights) {
+                var event = highlight.event();
+                String charaType = highlight.charaType();
                 try {
                     entries.add(new TimelineEntry((int) (Math.max(0L, event.relativeTimestamp()) / 1000L),
-                            event.type().name(), event.actor() == null ? "" : event.actor().roleId(),
+                            charaType != null ? charaType : event.type().name(),
+                            charaType != null ? ModRoles.CHARA.identifier().toString()
+                                    : event.actor() == null ? "" : event.actor().roleId(),
                             event.target() == null ? "" : event.target().roleId(),
                             event.text() == null ? event.type().name() : event.text().getString()));
                 } catch (RuntimeException | LinkageError ex) {

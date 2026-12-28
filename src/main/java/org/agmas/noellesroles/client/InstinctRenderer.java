@@ -1,5 +1,6 @@
 package org.agmas.noellesroles.client;
 
+import org.agmas.noellesroles.game.roles.neutral.chara.client.CharaHud;
 import io.wifi.starrailexpress.api.SREGameModes;
 import io.wifi.starrailexpress.api.SRERole;
 import io.wifi.starrailexpress.api.TMMRoles;
@@ -69,6 +70,12 @@ import java.awt.*;
 import java.util.HashMap;
 
 public class InstinctRenderer {
+    // 职业常驻透视可绕过本能开关。感化期间放行后续共享效果（如恋人和签名纸）。
+    private static void registerPassiveVision(OnGetInstinctHighlight handler) {
+        OnGetInstinctHighlight.EVENT.register((target, enabled) ->
+                CharaHud.isLocalPacified() ? -1 : handler.GetInstinctHighlight(target, enabled));
+    }
+
     public static void registerInstinctEvents() {
         // 千面人：
         // - 未伪装时，在他人本能中显示为平民；
@@ -110,7 +117,7 @@ public class InstinctRenderer {
         });
 
         // 寻血猎犬·狂野猎人疯魔：最高优先级透视（必须先于所有「隐身/禁用」handler 注册）
-        OnGetInstinctHighlight.EVENT.register((target, hasInstinct) -> {
+        registerPassiveVision((target, hasInstinct) -> {
             if (Minecraft.getInstance() == null)
                 return -1;
             var self = Minecraft.getInstance().player;
@@ -475,7 +482,7 @@ public class InstinctRenderer {
             var self = Minecraft.getInstance().player;
             if (SREClient.gameComponent.gameMode.identifier.equals(SREGameModes.HIDE_AND_SEEK_MODE.identifier)) {
                 if (SREClient.gameComponent.isKillerTeam(self)) {
-                    if (SREClient.gameComponent.isKillerTeam(target_player)) {
+                    if (!CharaHud.isLocalPacified() && SREClient.gameComponent.isKillerTeam(target_player)) {
                         return TMMRoles.KILLER.color();
                     }
                 } else {
@@ -706,7 +713,7 @@ public class InstinctRenderer {
         });
 
         // 葬仪：看所有人和尸体都是自己的颜色，且可以透视场上所有尸体
-        OnGetInstinctHighlight.EVENT.register((target, hasInstinct) -> {
+        registerPassiveVision((target, hasInstinct) -> {
             if (Minecraft.getInstance() == null)
                 return -1;
             var self = Minecraft.getInstance().player;
@@ -866,7 +873,7 @@ public class InstinctRenderer {
         });
 
         // 女巫：始终透视所有玩家（浅红色边框）
-        OnGetInstinctHighlight.EVENT.register((target, hasInstinct) -> {
+        registerPassiveVision((target, hasInstinct) -> {
             if (Minecraft.getInstance() == null)
                 return -1;
             var self = Minecraft.getInstance().player;
@@ -895,7 +902,7 @@ public class InstinctRenderer {
         });
 
 
-        OnGetInstinctHighlight.EVENT.register((target, hasInstinct) -> {
+        registerPassiveVision((target, hasInstinct) -> {
             if (SREClient.gameComponent == null) {
                 return -1;
             }
@@ -1079,7 +1086,7 @@ public class InstinctRenderer {
         });
 
         // 通用逻辑
-        OnGetInstinctHighlight.EVENT.register((target, hasInstinct) -> {
+        registerPassiveVision((target, hasInstinct) -> {
             Minecraft client = Minecraft.getInstance();
             if (client == null)
                 return -1;
@@ -1626,7 +1633,7 @@ public class InstinctRenderer {
         });
 
         // 寻血猎犬：无本能，仅透视狼人队友（红）与「众神之眼」扫描到的玩家（含小透明/中立）
-        OnGetInstinctHighlight.EVENT.register((target, hasInstinct) -> {
+        registerPassiveVision((target, hasInstinct) -> {
             if (Minecraft.getInstance() == null)
                 return -1;
             var self = Minecraft.getInstance().player;
@@ -1667,7 +1674,7 @@ public class InstinctRenderer {
         });
 
         // 魔女共犯：透视绑定的预备魔女（蓝色高亮），其余一律不透视
-        OnGetInstinctHighlight.EVENT.register((target, hasInstinct) -> {
+        registerPassiveVision((target, hasInstinct) -> {
             if (Minecraft.getInstance() == null)
                 return -1;
             var self = Minecraft.getInstance().player;
@@ -1900,7 +1907,7 @@ public class InstinctRenderer {
         // 可以看到 30 格内所有虚拟血量未满（即被自己打伤过）的玩家，颜色 0xFF8AB3。
         // 移植自 SRE client/RoleInstinctRegister 里护士分支的血量透视逻辑；
         // RKD 没有 RoleInstinctEvents，所以按本文件约定手写成 OnGetInstinctHighlight 监听器。
-        OnGetInstinctHighlight.EVENT.register((target, hasInstinct) -> {
+        registerPassiveVision((target, hasInstinct) -> {
             if (Minecraft.getInstance() == null || Minecraft.getInstance().player == null)
                 return -1;
             Player self = Minecraft.getInstance().player;

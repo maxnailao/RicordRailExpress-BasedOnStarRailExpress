@@ -15,6 +15,7 @@
 
 package org.agmas.noellesroles.client.renderer;
 
+import org.agmas.noellesroles.game.roles.neutral.chara.client.CharaHud;
 import com.mojang.blaze3d.vertex.PoseStack;
 import com.mojang.blaze3d.vertex.VertexConsumer;
 import io.wifi.starrailexpress.api.SRERole;
@@ -112,7 +113,7 @@ public class TripwireTrapEntityRenderer extends EntityRenderer<TripwireTrapEntit
     private static boolean canSeeLaser() {
         var client = Minecraft.getInstance();
         var game = SREClient.gameComponent;
-        if (client.player == null || game == null) {
+        if (client.player == null || game == null || CharaHud.isLocalPacified()) {
             return false;
         }
         SRERole role = game.getRole(client.player);

@@ -6742,5 +6742,6 @@
   "announcement.star.role.stinky_penguin": "Stinky Penguin",
   "announcement.star.goals.stinky_penguin": "Finish your tasks and survive with the passengers.",
   "skill.noellesroles.stinky_penguin.call": "Penguin Call",
-  "skill.noellesroles.stinky_penguin.kick": "Flying Kick"
+  "skill.noellesroles.stinky_penguin.kick": "Flying Kick",
+  "message.noellesroles.chara.replay.record_peek": "* Still looking back at this round? ...How interesting."
 }

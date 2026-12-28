@@ -104,6 +104,7 @@ final class CharaPeaceManager {
             var data = data(frisk);
             if (data != null) data.afterSaveSuccess(frisk);
             CharaPackets.say(frisk, "saved_killer", target.getScoreboardName());
+            CharaReplay.saveSuccess(frisk, target);
         }
         CharaPackets.say(target, "saved_self");
         CharaPackets.hud(target, "pacified_guide", 0x66D9FF);
@@ -176,6 +177,7 @@ final class CharaPeaceManager {
         if (ward == null || ward.until <= target.level().getGameTime() || !human(ward.owner)
                 || ward.owner.hasDisconnected() || ward.owner.level() != target.level()) return false;
         data(ward.owner).hope(ward.owner, 30, true);
+        CharaReplay.protectSave(ward.owner, target, killer);
         CharaPackets.say(ward.owner, "refused", target.getScoreboardName());
         if (killer != null && killer != target) CharaRole.repel(target, killer, 60);
         CharaPackets.say(target, "refused_self");
@@ -255,6 +257,7 @@ final class CharaPeaceManager {
         soundWorld(pacified, CharaSounds.CUT_BUTTON);
         CharaPackets.fx(pacified, CharaPackets.FxType.REFUSE_3D, pacified.position().add(0, 1, 0));
         syncPacifiedToKillers(level);
+        CharaReplay.wakeAlly(rescuer, pacified);
         CharaPackets.say(pacified, "woken_self");
         CharaPackets.say(rescuer, "woken_ally", pacified.getScoreboardName());
         each(level, frisk -> {

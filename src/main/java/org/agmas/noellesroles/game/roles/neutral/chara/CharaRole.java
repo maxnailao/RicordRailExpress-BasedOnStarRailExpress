@@ -253,7 +253,7 @@ public final class CharaRole extends EggRole implements org.agmas.noellesroles.g
         var data = data(player);
         if (!canEatChocolate(player, stack, data, true)) return false;
         String itemJson = Component.Serializer.toJson(stack.getHoverName(), player.registryAccess());
-        int healed = healFromFood(player, data, CHOCOLATE_HEAL);
+        int healed = healFromFood(player, data, stack, CHOCOLATE_HEAL);
         CharaPackets.say(player, data.hp == data.maxHp ? "eat_chocolate_full" : "eat_chocolate", itemJson, healed);
         return true;
     }
@@ -278,17 +278,18 @@ public final class CharaRole extends EggRole implements org.agmas.noellesroles.g
             CharaPackets.say(player, "eat_cooldown", itemJson, (int) ((data.healReadyAt - now + 19) / 20));
             return;
         }
-        int healed = healFromFood(player, data, rich ? 20 : 10);
+        int healed = healFromFood(player, data, stack, rich ? 20 : 10);
         CharaPackets.say(player, data.hp == data.maxHp ? "eat_full" : "eat_heal", itemJson, healed);
     }
 
-    private static int healFromFood(ServerPlayer player, CharaRoleData data, int baseHeal) {
+    private static int healFromFood(ServerPlayer player, CharaRoleData data, ItemStack stack, int baseHeal) {
         int healed = Math.min(data.maxHp - data.hp, baseHeal);
         data.hp += healed;
         data.healsUsed++;
         data.healReadyAt = player.level().getGameTime() + FOOD_HEAL_COOLDOWN;
         data.publish();
         soundWorld(player, CharaSounds.ACT_SPARE);
+        CharaReplay.healFood(player, stack, healed);
         return healed;
     }
 
@@ -326,7 +327,9 @@ public final class CharaRole extends EggRole implements org.agmas.noellesroles.g
         repel(player, attacker, 30);
         soundWorld(player, CharaSounds.BLOCK);
         CharaPackets.fx(player, CharaPackets.FxType.BLOCK, player.getEyePosition().add(player.getLookAngle().scale(.85)));
-        if (!CharaMeta.counter(player, attacker, data)) data.narrate(player, "parry", attacker.getScoreboardName());
+        boolean countered = CharaMeta.counter(player, attacker, data);
+        if (!countered) data.narrate(player, "parry", attacker.getScoreboardName());
+        CharaReplay.parry(player, attacker, countered);
         return true;
     }
 
@@ -596,13 +599,17 @@ public final class CharaRole extends EggRole implements org.agmas.noellesroles.g
                         net.fabricmc.fabric.api.networking.v1.ServerPlayNetworking.send(viewer, new CharaPackets.State(tag));
                 });
             }
+            boolean erasedRound = end.getWinStatus() == WinStatus.CUSTOM && CharaReplay.isErasedWinner(end.CustomWinnerID);
+            boolean[] metaNoteRecorded = {false};
             each(level, p -> {
                 cleanup(p);
                 var d = data(p);
                 if (d == null) return;
                 boolean peace = peacefulPlayers.contains(p.getUUID());
-                boolean erased = end.getWinStatus() == WinStatus.CUSTOM && "chara".equals(end.CustomWinnerID)
-                        && end.CustomWinnerPlayers.contains(p.getUUID());
+                boolean erased = erasedRound && end.CustomWinnerPlayers.contains(p.getUUID());
+                if (!metaNoteRecorded[0] && (erasedRound ? erased : peacefulPlayers.isEmpty() || peace)) {
+                    metaNoteRecorded[0] = CharaReplay.recordRoundMetaNote(level, d, erased, peace);
+                }
                 CharaPackets.say(p, d.timeoutLoss ? "lobby_timeout" : erased ? "lobby_win" : peace ? "lobby_peace" : d.judgeLoss ? "lobby_judge_loss"
                         : d.level == 1 ? "lobby_peace_loss" : "lobby_loss");
                 if (peace && !d.peaceShown) {

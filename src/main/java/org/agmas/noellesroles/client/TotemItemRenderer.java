@@ -1,5 +1,6 @@
 package org.agmas.noellesroles.client;
 
+import org.agmas.noellesroles.game.roles.neutral.chara.client.CharaHud;
 import com.mojang.blaze3d.vertex.PoseStack;
 import io.wifi.starrailexpress.client.SREClient;
 import net.minecraft.client.Minecraft;
@@ -23,7 +24,7 @@ public class TotemItemRenderer<T extends Entity & ItemSupplier> extends ThrownIt
     public void render(T entity, float f, float g, PoseStack poseStack, MultiBufferSource multiBufferSource, int i) {
         Minecraft instance = Minecraft.getInstance();
         if (instance.player != null){
-            if (!SREClient.isKiller()) {
+            if (CharaHud.isLocalPacified() || !SREClient.isKiller()) {
                 return;
             }
         }

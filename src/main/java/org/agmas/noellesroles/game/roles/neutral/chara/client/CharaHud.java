@@ -1,5 +1,6 @@
 package org.agmas.noellesroles.game.roles.neutral.chara.client;
 
+import org.agmas.noellesroles.game.roles.neutral.chara.CharaMeta;
 import io.wifi.starrailexpress.client.SREClient;
 import io.wifi.starrailexpress.api.data.RoleData;
 import net.minecraft.Util;
@@ -50,13 +51,22 @@ public final class CharaHud {
     private static final Map<UUID, Marked> markedPlayers = new HashMap<>();
     private static final Set<UUID> pacifiedAllies = new HashSet<>();
 
+    private static boolean instinctBeforeSave;
     static final Map<UUID, CharaPackets.Entry> vision = new HashMap<>();
 
     private static void clearMarks(Minecraft client) {
+        instinctBeforeSave = false;
         vision.clear();
         markedPlayers.clear();
         pacifiedAllies.clear();
         ClientHighlightCache.clearOnClient(client.player);
+    }
+
+    public static boolean isLocalPacified() {
+        if (pacifiedAllies.isEmpty()) return false;
+        var player = Minecraft.getInstance().player;
+        return player != null && pacifiedAllies.contains(player.getUUID())
+                && GameUtils.isGameRunning(player) && GameUtils.isPlayerAliveAndSurvival(player);
     }
 
     private static boolean receiveMarks(Minecraft client, CompoundTag tag) {
@@ -64,8 +74,16 @@ public final class CharaHud {
             var targetId = UUID.fromString(tag.getString("markTarget"));
             markedPlayers.put(targetId, new Marked(Util.getMillis() + tag.getInt("markTicks") * 50L, tag.getInt("markColor")));
         } else if (tag.contains("pacifiedAllies")) {
+            boolean wasPacified = isLocalPacified();
             pacifiedAllies.clear();
             for (var id : tag.getList("pacifiedAllies", Tag.TAG_STRING)) pacifiedAllies.add(UUID.fromString(id.getAsString()));
+            if (isLocalPacified()) {
+                if (!wasPacified) instinctBeforeSave = SREClient.isInstinctToggleEnabled;
+                SREClient.disableInstinct();
+            } else if (wasPacified && SREGameWorldComponent.KEY.get(client.player.level()).isKillerTeam(client.player)) {
+                SREClient.isInstinctToggleEnabled = instinctBeforeSave;
+                instinctBeforeSave = false;
+            }
         } else return false;
         ClientHighlightCache.clearOnClient(client.player);
         return true;
@@ -79,6 +97,7 @@ public final class CharaHud {
     private static CharaPeace preview;
 
     public static void register() {
+        CharaMeta.setLocalPacifiedProbe(viewer -> viewer == Minecraft.getInstance().player && isLocalPacified());
         ClientPlayNetworking.registerGlobalReceiver(CharaPackets.Vision.ID, (packet, ctx) -> {
             vision.clear();
             for (var e : packet.entries()) vision.put(e.id(), e);
@@ -108,7 +127,7 @@ public final class CharaHud {
             if (marked != null && marked.untilMillis > Util.getMillis()) return marked.color;
             var viewer = Minecraft.getInstance().player;
             if (pacifiedAllies.contains(player.getUUID()) && viewer != null && viewer != player && SREClient.gameComponent != null
-                    && SREClient.gameComponent.isKillerTeam(viewer)) return 0x66D9FF;
+                    && !pacifiedAllies.contains(viewer.getUUID()) && SREClient.gameComponent.isKillerTeam(viewer)) return 0x66D9FF;
             return -1;
         });
         // 晚于常规修饰符（如恋人）但早于 SREClient 默认平民/掉落物高亮，防止 Frisk/Chara 误漏他人轮廓。

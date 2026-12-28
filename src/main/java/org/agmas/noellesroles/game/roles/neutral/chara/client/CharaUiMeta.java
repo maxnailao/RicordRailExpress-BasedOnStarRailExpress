@@ -1,5 +1,6 @@
 package org.agmas.noellesroles.game.roles.neutral.chara.client;
 
+import org.agmas.noellesroles.game.roles.neutral.chara.CharaReplay;
 import io.wifi.starrailexpress.api.SRERole;
 import io.wifi.starrailexpress.game.GameUtils;
 import net.minecraft.client.Minecraft;
@@ -50,6 +51,34 @@ public final class CharaUiMeta {
             g.fill(x + w - dx - 2, y + h - i - 1, x + w - dx, y + h - i, color);
             if (i > 8 && i < 16) g.fill(x + i - 5, y + i, x + i - 4, y + i + 1, color);
         }
+    }
+
+    public static boolean isErasedRecordAccent(String winningTeam) {
+        return enabled() && CharaReplay.isErasedWinner(winningTeam);
+    }
+
+    public static void matchRecordCard(GuiGraphics g, String winningTeam, int x, int y, int w, int h) {
+        if (full() && CharaReplay.isErasedWinner(winningTeam)) cracks(g, x, y, w, h, 0x75950817);
+    }
+
+    public static void matchRecordPanel(GuiGraphics g, String winningTeam, int x, int y, int w, int h) {
+        if (!isErasedRecordAccent(winningTeam)) return;
+        g.renderOutline(x, y, w, h, 0x65950817);
+        if (!full()) return;
+        cracks(g, x, y, w, h, 0x75950817);
+        com.mojang.blaze3d.systems.RenderSystem.enableBlend();
+        g.setColor(1, 1, 1, .18F);
+        try {
+            CharaSprite.HEART_BREAK.draw(g, 0, x + w - 22, y + h - 18, .85F);
+        } finally {
+            g.setColor(1, 1, 1, 1);
+            com.mojang.blaze3d.systems.RenderSystem.disableBlend();
+        }
+    }
+
+    public static Component matchRecordFooter(String winningTeam) {
+        return full() && CharaReplay.isErasedWinner(winningTeam)
+                ? CharaReplay.crimsonPixel("message.noellesroles.chara.replay.record_peek", false) : null;
     }
 
     public static void meeting(GuiGraphics g, int x, int y, int w, int h) {
