@@ -51,6 +51,18 @@ public class ClientAbilityHandler {
 
         var currentRole = gameWorldComponent.getRole(client.player);
 
+        // 乌鸦的普通技能键仍按尸体 UUID 食尸，潜行技能键和切换键走独立的战无不胜。
+        if (currentRole == ModRoles.WUYAGE_NANBANJIUUBIEBAN
+                && !client.player.isShiftKeyDown() && !client.options.keyShift.isDown()) {
+            GKeyRoleSkill.trigger(client, gameWorldComponent, false);
+            return;
+        }
+
+        if (currentRole == ModRoles.ZHENSOUZHE) {
+            ZhensouzheClient.press(client);
+            return;
+        }
+
         // 模仿者客户端前置逻辑：复制模式无目标→提示，消息技能→打开界面
         if (currentRole != null && gameWorldComponent.isRole(client.player, org.agmas.noellesroles.role.ModRoles.IMITATOR)) {
             var comp = org.agmas.noellesroles.game.roles.killer.imitator.ImitatorPlayerComponent.KEY.get(client.player);

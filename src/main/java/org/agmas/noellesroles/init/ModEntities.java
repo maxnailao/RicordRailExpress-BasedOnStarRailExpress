@@ -15,6 +15,11 @@ import org.agmas.noellesroles.content.block_entity.DevilRouletteTableEntity;
 import org.agmas.noellesroles.content.entity.*;
 
 public class ModEntities {
+    public static final EntityType<SkyFlareEntity> SKY_FLARE = Registry.register(
+            BuiltInRegistries.ENTITY_TYPE, Noellesroles.id("sky_flare"),
+            EntityType.Builder.of(SkyFlareEntity::new, MobCategory.MISC)
+                    .sized(0.6F, 0.6F).clientTrackingRange(6).updateInterval(1)
+                    .noSave().noSummon().build("sky_flare"));
     public static final EntityType<SaveStarEntity> SAVE_STAR = Registry.register(
             BuiltInRegistries.ENTITY_TYPE, Noellesroles.id("chara_save_star"),
             EntityType.Builder.of(SaveStarEntity::new, MobCategory.MISC)

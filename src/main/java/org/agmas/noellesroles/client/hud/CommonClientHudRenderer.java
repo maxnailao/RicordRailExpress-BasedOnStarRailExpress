@@ -23,6 +23,7 @@ import net.minecraft.world.effect.MobEffectInstance;
 import net.minecraft.world.effect.MobEffects;
 import net.minecraft.world.item.ItemCooldowns.CooldownInstance;
 import org.agmas.noellesroles.client.SackGhostClient;
+import org.agmas.noellesroles.ConfigWorldComponent;
 import org.agmas.noellesroles.client.NoellesrolesClient;
 import org.agmas.noellesroles.client.WayfarerHudRenderer;
 import org.agmas.noellesroles.client.event.CommonHudRenderCallback;
@@ -48,6 +49,7 @@ import org.agmas.noellesroles.game.roles.innocence.locksmith_inspiration.Locksmi
 
 import org.agmas.noellesroles.game.roles.innocence.noise_maker.NoiseMakerPlayerComponent;
 import org.agmas.noellesroles.game.roles.innocence.shushi.ShuShiPlayerComponent;
+import org.agmas.noellesroles.game.roles.innocence.skeleton.SkeletonRole;
 import org.agmas.noellesroles.game.roles.killer.blood_feudist.BloodFeudistPlayerComponent;
 import org.agmas.noellesroles.game.roles.killer.ninja.NinjaPlayerComponent;
 import org.agmas.noellesroles.game.roles.killer.shadow_falcon.ShadowFalconPlayerComponent;
@@ -79,6 +81,26 @@ public class CommonClientHudRenderer {
   static ArrayList<BiConsumer<FakeGuiGraphics, DeltaTracker>> roleRenderConsumers = null;
   static SRERole lastRenderRole = null;
   public static int effectStartY = 0;
+  private static final Component SKELETON_KNIFE_HINT =
+      Component.translatable("message.noellesroles.skeleton.knife_hint");
+
+  /** 复用持刀左键散架的判定，独立绘制以免被其他快捷栏消息覆盖。 */
+  private static void renderSkeletonKnifeHint(Minecraft client, LocalPlayer player, FakeGuiGraphics graphics) {
+    if (client.level == null || client.screen != null || client.options.hideGui
+        || !SREClient.gameComponent.isRunning() || !SkeletonRole.isHoldingKnife(player)
+        || !player.isAlive() || !GameUtils.isPlayerAliveAndSurvival(player)) return;
+
+    double radius = ConfigWorldComponent.KEY.get(client.level).skeletonKnifeHintRadius;
+    if (radius <= 0) return;
+    for (var other : client.level.players()) {
+      if (other == player || player.distanceToSqr(other) > radius * radius
+          || !SREClient.gameComponent.isRole(other, ModRoles.SKELETON)
+          || !other.isAlive() || !GameUtils.isPlayerAliveAndSurvival(other)) continue;
+      graphics.drawCenteredString(client.font, SKELETON_KNIFE_HINT,
+          graphics.guiWidth() / 2, graphics.guiHeight() / 2 - 34, 0xFFFF5555);
+      return;
+    }
+  }
 
   public static MessageDetail foldHelpDisplayTip = new MessageDetail(Component
       .translatable("noellesroles.hud.fold_help_display_tip", Component.keybind("key.noellesroles.show_help_display"))
@@ -112,6 +134,7 @@ public class CommonClientHudRenderer {
         return;
       }
       final LocalPlayer player = client.player;
+      renderSkeletonKnifeHint(client, player, guiGraphics);
       {
         RoleNameRenderer.renderHud(font, player, guiGraphics, deltaTracker);
         LobbyPlayersRenderer.renderHud(font, player, guiGraphics);

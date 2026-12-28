@@ -68,6 +68,7 @@ public class EntityClearUtils {
                         entity instanceof SculptorStatueEntity ||
                         entity instanceof FlashGrenadeEntity ||
                         entity instanceof FlareEntity ||
+                        entity instanceof SkyFlareEntity ||
                         entity instanceof DecoyGrenadeEntity ||
                         entity instanceof SilenceTotemEntity ||
                         entity instanceof ThrownTrident ||

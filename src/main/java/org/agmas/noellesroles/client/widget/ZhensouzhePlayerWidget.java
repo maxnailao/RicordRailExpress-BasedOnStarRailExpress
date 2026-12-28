@@ -14,13 +14,13 @@ import net.minecraft.client.renderer.RenderType;
 import net.minecraft.network.chat.Component;
 
 import org.agmas.noellesroles.game.roles.innocence.zhensouzhe.ZhensouzheHandler;
-import org.agmas.noellesroles.packet.ZhensouzheQueryTargetC2SPacket;
+import org.agmas.noellesroles.packet.ZhensouzheLinkPacket;
 
 import java.util.UUID;
 
 /**
  * 侦搜者背包内玩家头像控件
- * 点击后发送C2S包，花费75金币查询该玩家是否存活（实际校验在服务端接收端完成）
+ * 点击请求连线题目，完成后才结算查询费用。
  */
 public class ZhensouzhePlayerWidget extends Button {
     public final LimitedInventoryScreen screen;
@@ -30,7 +30,7 @@ public class ZhensouzhePlayerWidget extends Button {
     public ZhensouzhePlayerWidget(LimitedInventoryScreen screen, int x, int y, UUID targetUUID,
             PlayerInfo targetPlayerEntry) {
         super(x, y, 16, 16, Component.literal(""), (a) -> {
-            ClientPlayNetworking.send(new ZhensouzheQueryTargetC2SPacket(targetUUID));
+            ClientPlayNetworking.send(new ZhensouzheLinkPacket(targetUUID, 0, ""));
         }, DEFAULT_NARRATION);
         this.screen = screen;
         this.targetPlayerEntry = targetPlayerEntry;

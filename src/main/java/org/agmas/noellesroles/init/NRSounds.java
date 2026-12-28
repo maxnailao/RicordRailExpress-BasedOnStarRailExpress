@@ -7,6 +7,7 @@ import org.agmas.noellesroles.Noellesroles;
 public class NRSounds {
 
     public static final SoundEventRegistrar registrar = new SoundEventRegistrar(Noellesroles.MOD_ID);
+    public static final SoundEvent SKELETON_RATTLE = registrar.create("skeleton.rattle");
     public static final SoundEvent PENGUIN_HEY = registrar.create("penguin.hey");
     public static final SoundEvent PENGUIN_GUGU = registrar.create("penguin.gugu");
     public static final SoundEvent PENGUIN_CRY = registrar.create("penguin.cry");

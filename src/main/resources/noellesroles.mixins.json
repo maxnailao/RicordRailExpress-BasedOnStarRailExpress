@@ -129,6 +129,8 @@
     "defaultRequire": 1
   },
   "client": [
+    "client.SkyFlareLightMixin",
+    "client.SkyFlareBlockUpdateMixin",
     "client.SeventhFovMixin",
     "client.SeventhSealCameraMixin",
     "client.SeventhSealHandMixin",

@@ -38,7 +38,7 @@ public class MouseHandlerMixin {
     @Inject(method = "turnPlayer", at = @At("HEAD"), cancellable = true)
     public void TMM$turnPlayer(double d, CallbackInfo ci) {
         // 在监控模式下，阻止正常的玩家旋转，但传递给SecurityCameraClientState处理
-        if (SecurityCameraClientState.isInSecurityMode()) {
+        if (SecurityCameraClientState.isInSecurityMode() || org.agmas.noellesroles.client.ZhensouzheClient.cameraBound()) {
             ci.cancel();
         }
     }

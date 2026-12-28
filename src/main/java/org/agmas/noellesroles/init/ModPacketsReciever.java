@@ -444,14 +444,8 @@ public class ModPacketsReciever {
       });
     });
 
-    // 侦搜者存活查询包处理：花费75金币查询目标玩家是否存活
-    ServerPlayNetworking.registerGlobalReceiver(org.agmas.noellesroles.packet.ZhensouzheQueryTargetC2SPacket.ID, (payload, context) -> {
-      var scout = context.player();
-      context.server().execute(() -> {
-        if (scout.hasEffect(ModEffects.SAFE_TIME)) return; // 安全时间
-        org.agmas.noellesroles.game.roles.innocence.zhensouzhe.ZhensouzheHandler.queryTargetAlive(scout, payload.target());
-      });
-    });
+    ServerPlayNetworking.registerGlobalReceiver(ZhensouzheLinkPacket.ID, (payload, context) ->
+        org.agmas.noellesroles.game.roles.innocence.zhensouzhe.ZhensouzheHandler.link(context.player(), payload));
 
     // 幻魔者恼鬼召唤目标选择包处理
     ServerPlayNetworking.registerGlobalReceiver(org.agmas.noellesroles.packet.HuanmozheVexTargetC2SPacket.ID, (payload, context) -> {

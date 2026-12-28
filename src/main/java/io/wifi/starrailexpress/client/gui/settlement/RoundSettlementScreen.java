@@ -602,7 +602,8 @@ public final class RoundSettlementScreen extends Screen {
         if (!L.wide && deskT > 0.55F) {
             // 极窄屏停靠紧凑单行条布局（绝不挤爆！）
             int av = Math.max(24, ih - 14);
-            UiSurface.drawPlayerAvatar(g, mvpEntry.uuid(), x + 8, y + (ih - av) / 2, av, mvpInT, false);
+            UiSurface.drawPlayerAvatarTexture(g, RoundSettlementClient.resolveAvatarSkin(mvpEntry.uuid()),
+                    x + 8, y + (ih - av) / 2, av, mvpInT, false);
             int tx = x + 14 + av;
             int avail = Math.max(40, iw - (tx - x) - 34);
             g.drawString(font, MapUiGraphics.clip(font, "ROUND MVP · " + mvpEntry.name(), avail),
@@ -626,7 +627,7 @@ public final class RoundSettlementScreen extends Screen {
             CinemaSculptAssets.draw(g, CinemaSculptAssets.Art.MVP_PORTRAIT_FRAME,
                     frameX, frameY, frameSize, frameSize, SRETheme.withAlpha(0xFFFFFFFF, mvpInT));
             int padAv = Math.max(6, Math.round(frameSize * 0.14F));
-            UiSurface.drawPlayerAvatar(g, mvpEntry.uuid(),
+            UiSurface.drawPlayerAvatarTexture(g, RoundSettlementClient.resolveAvatarSkin(mvpEntry.uuid()),
                     frameX + padAv, frameY + padAv, frameSize - padAv * 2, mvpInT, mvpEntry.dead());
 
             // 右上角：真实黄铜回形针别住的风动 MVP 职业丝绒挂旗！（仅在有充足横向空间时展开，绝不撞文字！）
@@ -886,7 +887,8 @@ public final class RoundSettlementScreen extends Screen {
         int avSize = Math.min(30, h - 14);
         int avX = x + 6;
         int avY = y + (h - avSize) / 2;
-        UiSurface.drawPlayerAvatar(g, p.uuid(), avX, avY, avSize, alpha, p.dead());
+        UiSurface.drawPlayerAvatarTexture(g, RoundSettlementClient.resolveAvatarSkin(p.uuid()),
+                avX, avY, avSize, alpha, p.dead());
 
         // 右侧 2× 锐利角色专属旗帜（严格按卡片高度防溢出）
         int flagScale = h >= 48 && w >= 140 ? 2 : 1;

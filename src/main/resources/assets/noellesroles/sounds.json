@@ -1,4 +1,5 @@
 {
+  "skeleton.rattle": { "sounds": ["noellesroles:skeleton/rattle"] },
   "penguin.hey":   { "sounds": ["noellesroles:penguin/hey"] },
   "penguin.gugu":  { "sounds": ["noellesroles:penguin/gugu"] },
   "penguin.cry":   { "sounds": ["noellesroles:penguin/cry"] },

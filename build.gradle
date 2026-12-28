@@ -217,6 +217,15 @@ processResources {
     inputs.property "ricord_audio_lib_version", project.ricord_audio_lib_version
     filteringCharset "UTF-8"
 
+    // 骷髅独立音频可选，未打包时不向客户端声明缺失的 OGG。
+    def hasSkeletonRattle = file("src/main/resources/assets/noellesroles/sounds/skeleton/rattle.ogg").isFile()
+    inputs.property "hasSkeletonRattle", hasSkeletonRattle
+    if (!hasSkeletonRattle) {
+        filesMatching("assets/noellesroles/sounds.json") {
+            filter { line -> line.replace('"noellesroles:skeleton/rattle"', '{"type":"event","name":"minecraft:entity.skeleton.ambient"}') }
+        }
+    }
+
     filesMatching("fabric.mod.json") {
         expand "version": project.version,
                 "minecraft_version": project.minecraft_version,

@@ -277,7 +277,8 @@ public class TraitorAndModifiers {
 
     // ==================== 初始化方法 ====================
     public static void init() {
-        // 已统一配置项
+        MONEY_GRUBBER.addBoundRole(ModRoles.ILIKEMONEY);
+        MONEY_GRUBBER.addBothRelatedRole(ModRoles.ILIKEMONEY);
 
         registerModifierEvents();
         registerDeathEvents();

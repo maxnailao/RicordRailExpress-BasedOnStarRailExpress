@@ -18,6 +18,7 @@ import net.minecraft.world.effect.MobEffect;
 import net.minecraft.world.effect.MobEffectCategory;
 import net.minecraft.world.effect.MobEffectInstance;
 import net.minecraft.world.entity.LivingEntity;
+import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.flag.FeatureFlagSet;
 import org.agmas.noellesroles.Noellesroles;
 import org.agmas.noellesroles.component.GhostStateComponent;
@@ -29,6 +30,7 @@ import org.agmas.noellesroles.content.effects.TimeStopEffect;
 import org.agmas.noellesroles.content.effects.VirtualHealthRestoreEffect;
 import org.agmas.noellesroles.game.roles.killer.nostalgist.NostalgistBackworldEffectSync;
 import org.agmas.noellesroles.game.roles.killer.wraith_assassin.WraithDimensionEffectSync;
+import org.agmas.noellesroles.game.roles.neutral.mortician.MorticianBodyMakerPlayerComponent;
 import org.agmas.noellesroles.role.ModRoles;
 
 public class ModEffects {
@@ -717,10 +719,10 @@ public class ModEffects {
 
     public static float getStaminaCapacityMultiplier(LivingEntity entity) {
         int amp = getAmplifier(entity, STAMINA_BOOST);
-        if (amp < 0) {
-            return 1f;
-        }
-        return 1f + 0.35f * (amp + 1);
+        float capacity = amp < 0 ? 1f : 1f + 0.35f * (amp + 1);
+        return entity instanceof Player player
+                ? capacity * MorticianBodyMakerPlayerComponent.KEY.get(player).funeralStaminaMultiplier()
+                : capacity;
     }
 
     public static float getStaminaRecoveryMultiplier(LivingEntity entity) {

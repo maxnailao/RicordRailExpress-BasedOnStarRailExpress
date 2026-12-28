@@ -3768,11 +3768,22 @@ public class RoleShopHandler {
             shop.add(new ShopEntry(ModItems.FAKE_REVOLVER.getDefaultInstance(), 100, ShopEntry.Type.TOOL));
             ShopContent.customEntries.put(ModRoles.CHILD_ID, shop);
         }
-        // 探路者商店：照明灯
+        // 引路人商店：信号枪每人每局限购一次，发货成功才记录。
         {
             var PATHFINDER_SHOP = new ArrayList<ShopEntry>();
-            // 照明灯 - 30金币
-            PATHFINDER_SHOP.add(new ShopEntry(ModItems.FLARE.getDefaultInstance(), 30, ShopEntry.Type.TOOL));
+            PATHFINDER_SHOP.add(new ShopEntry(ModItems.SIGNAL_GUN.getDefaultInstance(), 200, ShopEntry.Type.TOOL) {
+                @Override
+                public boolean canBuy(@NotNull Player player) {
+                    return super.canBuy(player) && !ModComponents.PATHFINDER.get(player).hasBoughtFlare();
+                }
+
+                @Override
+                public boolean onBuy(@NotNull Player player) {
+                    if (!canBuy(player) || !super.onBuy(player)) return false;
+                    ModComponents.PATHFINDER.get(player).recordFlarePurchase();
+                    return true;
+                }
+            });
             ShopContent.customEntries.put(ModRoles.PATHFINDER_ID, PATHFINDER_SHOP);
         }
         // 食尸鬼商店

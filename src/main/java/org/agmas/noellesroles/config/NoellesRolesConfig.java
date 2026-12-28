@@ -1061,7 +1061,8 @@ public class NoellesRolesConfig implements ConfigData {
     public int skeletonPunchWindowSeconds = 10;
     /** 骷髅 - 向周围持刀玩家发红字提示的半径（格） */
     public double skeletonKnifeHintRadius = 8.0D;
-    /** 骷髅 - 持刀提示的刷新间隔（秒） */
+    /** 兼容旧配置。持刀提示现在由客户端实时显示，无需定时重发。 */
+    @Deprecated
     public int skeletonKnifeHintIntervalSeconds = 2;
     /** 骷髅 - 骷髅音效技能冷却（秒） */
     public int skeletonSkillCooldownSeconds = 30;

@@ -113,9 +113,6 @@ import org.agmas.noellesroles.utils.RandomColorUtil;
 import org.jetbrains.annotations.Nullable;
 
 import pro.fazeclan.river.stupid_express.constants.SEModifiers;
-import org.agmas.harpymodloader.component.WorldModifierComponent;
-import io.wifi.starrailexpress.event.OnGameStarted;
-import pro.fazeclan.river.stupid_express.constants.SEModifiers;
 import pro.fazeclan.river.stupid_express.constants.SERoles;
 
 import java.awt.*;
@@ -367,7 +364,7 @@ public class ModRoles {
     public static final ResourceLocation MAGE_ID = Noellesroles.id("mage");
     // 盲人角色 ID - 平民阵营
     public static final ResourceLocation NIYAJINGSHIBUSHIXIALE_ID = Noellesroles.id("niyanjingshibushixiale");
-    // 探路者角色 ID - 平民阵营
+    // 引路人角色 ID - 保留原 ID，兼容旧配置
     public static final ResourceLocation PATHFINDER_ID = Noellesroles.id("tanluzhe_letsgo");
     // 侦搜者角色 ID - 平民阵营
     public static final ResourceLocation ZHENSOUZHE_ID = Noellesroles.id("zhensouzhe_zhencha");
@@ -2006,7 +2003,7 @@ public class ModRoles {
      *
      * 技能（蹲下按技能键切换模式）：
      * - 曳柩：对尸体按下技能键，可以拖动尸体，再次按下放下并进入45秒冷却
-     * - 丧钟：5格半径内玩家体力减少60%，进入60秒冷却
+     * - 丧钟：5格内其他玩家体力上限每次降低10%，最多40%，施术者死亡后解除，冷却60秒
      * - 清洗：消除3格半径内血液，进入45秒冷却
      *
      * 尸匠：拥有造尸能力（搬运KinsWathe中造尸怪bodymaker的技能）
@@ -2295,7 +2292,7 @@ public class ModRoles {
      * - 属于平民阵营 (isInnocent = true)
      * - 不能使用杀手能力 (canUseKiller = false)
      * - 真实心情系统
-     * - 标准冲刺时间
+     * - 体力上限为普通平民的三倍（已含矫健加成）
      * - 在计分板上显示
      * - 强制赋予矫健修饰符
      * - 可透视工程师和建筑师
@@ -2307,25 +2304,10 @@ public class ModRoles {
             true, // isInnocent = 平民阵营
             false, // canUseKiller = 无杀手能力
             SRERole.MoodType.REAL, // 真实心情
-            TMMRoles.CIVILIAN.getMaxSprintTime(), // 标准冲刺时间
+            TMMRoles.CIVILIAN.getMaxSprintTime() * 3,
             false // 不隐藏计分板
     )).setCanSeeCoin(true)
       .setDefaultMax(1);
-
-    // 工人强制赋予矫健修饰符（在游戏开始、角色和修饰符分配完成后直接添加）
-    static {
-        OnGameStarted.EVENT.register((serverLevel) -> {
-            SREGameWorldComponent gameComponent = SREGameWorldComponent.KEY.get(serverLevel);
-            WorldModifierComponent wmc = WorldModifierComponent.KEY.get(serverLevel);
-            for (ServerPlayer player : serverLevel.players()) {
-                if (gameComponent.isRole(player, WORKER)) {
-                    if (!wmc.isModifier(player, SEModifiers.VIGOROUS)) {
-                        wmc.addModifier(player.getUUID(), SEModifiers.VIGOROUS);
-                    }
-                }
-            }
-        });
-    }
 
     /**
      * 探员角色
@@ -2967,7 +2949,7 @@ public class ModRoles {
      * 双枪客 - 中立独立胜利角色（仅18人及以上对局刷新）
      * - 刷新时必定获得黄油手修饰符，开局向全体玩家播报入场公告“空气中弥漫着左轮的火药味”
      * - 剩余 总人数/2 人时获得双枪-右手并解锁透视；剩余 总人数/3 - 2 人时获得双枪-左手（自动装配副手）
-     * - 在场时游戏不会结束；胜利条件：除坠木/皮革嘎的外独自存活（判定见 CustomWinnerClass）
+     * - 存活时仅阻止乘客或杀手提前获胜，除坠木/皮革嘎的外独自存活即获胜（判定见 CustomWinnerClass）
      */
     public static SRERole DUAL_GUNNER = TMMRoles.registerRole(new NormalRole(
             DUAL_GUNNER_ID,
@@ -4399,14 +4381,14 @@ public class ModRoles {
             .setCanIgnoreBlackout(true);
 
     /**
-     * 探路者角色 - 平民阵营
+     * 引路人角色 - 平民阵营
      * - 属于平民阵营 (isInnocent = true)
      * - 不能使用杀手能力 (canUseKiller = false)
      * - 真实心情系统
      * - 有限冲刺时间
      * - 不可见时间
-     * - 技能：花费75金币在原地放置一盏灯，存在75秒，无放置冷却
-     * - 商店：照明弹 30金币
+     * - 技能：25金币放置照明灯，持续12秒，冷却3秒
+     * - 商店：信号枪 200金币，每局限购一次
      * - 登车标语：为平民在黑暗中照明
      */
     public static SRERole PATHFINDER = TMMRoles.registerRole(new NormalRole(
@@ -4428,8 +4410,8 @@ public class ModRoles {
      * - 真实心情系统
      * - 有限冲刺时间
      * - 可见时间 (setCanSeeTime = true)
-     * - 技能1：打开物品栏点击玩家头像，花费75金币知晓该玩家是否存活，无冷却
-     * - 技能2：按下技能键知晓场上剩余存活人数，冷却90秒（统一技能系统管理）
+     * - 物品栏选人并完成连线后消耗75金币查生死，存活则描边2秒
+     * - 技能键选人消耗125金币窥视8秒，再按退出
      */
     public static SRERole ZHENSOUZHE = TMMRoles.registerRole(new NormalRole(
             ZHENSOUZHE_ID, // 角色 ID
@@ -4440,6 +4422,7 @@ public class ModRoles {
             TMMRoles.CIVILIAN.getMaxSprintTime(), // 有限体力
             false // 不隐藏计分板
     ))
+            .setRoleData(org.agmas.noellesroles.game.roles.innocence.zhensouzhe.ZhensouzheHandler::new)
             .setCanSeeTime(true)
             .setCanSeeCoin(true);
 
@@ -4782,6 +4765,7 @@ public class ModRoles {
      * - 有限体力（标准冲刺时间）
      * - 时间不可见
      * - 技能：对尸体按下技能键食用，食用技能同秃鹫（破坏尸体线索），冷却90秒
+     * - 战无不胜：播放前30秒音乐并获得速度 I，独立冷却100秒
      * - 商店：短管霰弹枪(300金币)
      */
     public static SRERole WUYAGE_NANBANJIUUBIEBAN = TMMRoles.registerRole(new NormalRole(
@@ -4996,7 +4980,7 @@ public class ModRoles {
      * - 弱点 2：被「能空手打人」的职业（熊孩子 / 武术家 / 红美铃等）在 10 秒内打 3 下也会散架，
      * 且误杀者会吃到小脑惩罚
      * - 弱点 3：白天头顶持续 5 秒无方块遮挡 → 白天自燃（有倒计时预警）
-     * - 被动提示：半径 8 格内持刀玩家会收到红字「骷髅可以直接左键打一下散架（即死亡）」
+     * - 被动提示：半径 8 格内持刀玩家会看到红字「骷髅可以用刀左键直接打散架」
      * - 技能（G）：骷髅音效（嘟嘟哒嘟嘟哒），冷却 30 秒
      * - 登车标语：一具脆得一碰就散的骨头。
      */

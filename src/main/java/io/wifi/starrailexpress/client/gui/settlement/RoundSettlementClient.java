@@ -8,6 +8,8 @@ import io.wifi.starrailexpress.cca.SREGameWorldComponent;
 import io.wifi.starrailexpress.client.gui.RoundTextRenderer;
 import io.wifi.starrailexpress.client.gui.screen.MapVoteScreen;
 import io.wifi.starrailexpress.client.gui.screen.gamemode.role_rotation.RoleRotationScreen;
+import io.wifi.starrailexpress.client.ui.UiSurface;
+import io.wifi.starrailexpress.client.util.LocalPlayerSkinCache;
 import io.wifi.starrailexpress.client.util.SREClientUtils;
 import io.wifi.starrailexpress.content.vote.client.GameModeVoteScreen;
 import io.wifi.starrailexpress.network.original.RoundSettlementSnapshotPayload;
@@ -17,10 +19,14 @@ import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents;
 import net.fabricmc.fabric.api.client.networking.v1.ClientPlayConnectionEvents;
 import net.fabricmc.fabric.api.client.networking.v1.ClientPlayNetworking;
 import net.minecraft.client.Minecraft;
+import net.minecraft.client.multiplayer.PlayerInfo;
+import net.minecraft.resources.ResourceLocation;
 import org.jetbrains.annotations.Nullable;
 
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
 
@@ -42,6 +48,7 @@ public final class RoundSettlementClient {
 
     /** 若快照包稍晚于结束通知到达，最多宽限等待 220ms 后使用客户端回退快照开屏。 */
     private static final long SNAPSHOT_GRACE_MS = 220L;
+    private static final Map<UUID, PlayerInfo> endingPlayers = new HashMap<>();
 
     private static boolean registered;
     private static boolean pendingOpen;
@@ -74,10 +81,30 @@ public final class RoundSettlementClient {
 
     /** 由 {@link RoundTextRenderer#startEnd()} 调用：标记本局结束交由新结算演出接管。 */
     public static void armForEnding() {
+        // 切回大厅时名单可能重建。保留结算时的玩家档案，让尚未加载好的皮肤也能在后续帧更新。
+        endingPlayers.clear();
+        var connection = Minecraft.getInstance().getConnection();
+        if (connection != null) {
+            for (PlayerInfo info : connection.getOnlinePlayers()) {
+                endingPlayers.put(info.getProfile().getId(), info);
+            }
+        }
         pendingOpen = true;
         handlingCurrentEnd = true;
         armedAt = System.currentTimeMillis();
         inactiveSeenAt = 0L;
+    }
+
+    /** 结算头像始终取玩家档案，不依赖臭企鹅等职业的实体渲染。 */
+    public static ResourceLocation resolveAvatarSkin(UUID uuid) {
+        PlayerInfo info = endingPlayers.get(uuid);
+        if (info != null) {
+            var skin = info.getSkin();
+            if (skin != null && skin.texture() != null && !LocalPlayerSkinCache.isDefaultSkin(skin)) {
+                return skin.texture();
+            }
+        }
+        return UiSurface.resolvePlayerSkin(uuid);
     }
 
     /** 当前是否由新版 2D 剧场结算接管（用于抑制旧 HUD 结算叠加层与重复音效）。 */
@@ -96,12 +123,14 @@ public final class RoundSettlementClient {
     }
 
     static void onScreenClosed() {
+        endingPlayers.clear();
         handlingCurrentEnd = false;
         pendingOpen = false;
         RoundTextRenderer.endTime = 0;
     }
 
     public static void clear() {
+        endingPlayers.clear();
         pendingOpen = false;
         handlingCurrentEnd = false;
         armedAt = 0L;

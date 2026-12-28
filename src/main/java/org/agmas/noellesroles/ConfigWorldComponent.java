@@ -34,6 +34,7 @@ public class ConfigWorldComponent implements AutoSyncedComponent, ServerTickingC
     public boolean insaneSeesMorphs = true;
     public boolean naturalVoodoosAllowed = false;
     public boolean masterKeyIsVisible = true;
+    public double skeletonKnifeHintRadius = 8.0D;
     private final Level world;
     private final Map<UUID, Integer> redPacketTimers = new HashMap<>();
     private static final int RED_PACKET_DELAY_TICKS = 300; // 15秒 = 300 ticks
@@ -69,6 +70,8 @@ public class ConfigWorldComponent implements AutoSyncedComponent, ServerTickingC
         tag.putBoolean("insaneSeesMorphs", this.insaneSeesMorphs);
         tag.putBoolean("naturalVoodoosAllowed", this.naturalVoodoosAllowed);
         tag.putBoolean("masterKeyIsVisible", this.masterKeyIsVisible);
+        tag.putDouble("skeletonKnifeHintRadius",
+                org.agmas.noellesroles.game.roles.innocence.skeleton.SkeletonRole.knifeHintRadius());
     }
 
     public void readFromNbt(@NotNull CompoundTag tag, HolderLookup.Provider registryLookup) {
@@ -78,6 +81,8 @@ public class ConfigWorldComponent implements AutoSyncedComponent, ServerTickingC
             this.naturalVoodoosAllowed = tag.getBoolean("naturalVoodoosAllowed");
         if (tag.contains("masterKeyIsVisible"))
             this.masterKeyIsVisible = tag.getBoolean("masterKeyIsVisible");
+        if (tag.contains("skeletonKnifeHintRadius"))
+            this.skeletonKnifeHintRadius = tag.getDouble("skeletonKnifeHintRadius");
     }
 
     @Override

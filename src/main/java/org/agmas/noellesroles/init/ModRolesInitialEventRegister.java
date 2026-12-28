@@ -16,6 +16,8 @@ import io.wifi.starrailexpress.game.GameUtils;
 import io.wifi.starrailexpress.game.roles.SpecialGameModeRoles;
 import io.wifi.starrailexpress.index.TMMItems;
 import io.wifi.starrailexpress.util.SREItemUtils;
+import net.fabricmc.fabric.api.networking.v1.ServerPlayNetworking;
+import org.agmas.noellesroles.packet.WuyageMusicS2CPacket;
 import net.minecraft.ChatFormatting;
 import net.minecraft.network.chat.Component;
 import net.minecraft.server.level.ServerPlayer;
@@ -1065,13 +1067,12 @@ public class ModRolesInitialEventRegister {
                     return true;
                 }).cooldownSeconds(90).build());
 
-        // 侦搜者技能注册：按技能键知晓场上剩余存活人数，冷却90秒（技能1为背包点头像查存活，走网络包）
+        // 侦搜者：按次付费窥视，技能键可提前结束。
         RoleSkill.register(ModRoles.ZHENSOUZHE, RoleSkill.skill(
-                SRE.id("zhensouzhe_scan_alive"),
-                "skill.noellesroles.zhensouzhe.scan_alive",
-                context -> org.agmas.noellesroles.game.roles.innocence.zhensouzhe.ZhensouzheHandler
-                        .scanAliveCount(context.player()))
-                .cooldownSeconds(90).showOnHud(true).announceToSelf(false).build());
+                SRE.id("zhensouzhe_watch"),
+                "skill.noellesroles.zhensouzhe.watch",
+                org.agmas.noellesroles.game.roles.innocence.zhensouzhe.ZhensouzheHandler::watch)
+                .showOnHud(true).announceToSelf(false).build());
 
         // 布谷鸟技能注册：在脚下放置蛋，冷却20秒
         RoleSkill.register(ModRoles.CUCKOO, RoleSkill.skill(
@@ -1371,14 +1372,14 @@ public class ModRolesInitialEventRegister {
                             return true;
                         }).shifted(true).announceToSelf(false).showOnHud(false).build());
 
-        // ==================== 探路者技能注册：按 G 放置照明灯 ====================
+        // ==================== 引路人技能注册：按 G 放置照明灯 ====================
         RoleSkill.register(ModRoles.PATHFINDER,
                 RoleSkill.skill(SRE.id("pathfinder_place_light"),
                         "skill.noellesroles.pathfinder.place_light",
                         context -> {
                             var comp = org.agmas.noellesroles.component.ModComponents.PATHFINDER.get(context.player());
                             return comp.placeLight();
-                        }).showOnHud(true).announceToSelf(true).build());
+                        }).cooldownSeconds(3).showOnHud(true).announceToSelf(true).build());
 
         // ==================== 经纪人技能注册：按 G 对准明星/歌手签约 ====================
         RoleSkill.register(ModRoles.JINGJIREN_WOW,
@@ -2191,6 +2192,19 @@ public class ModRolesInitialEventRegister {
                             true);
                     return true;
                 }).cooldownSeconds(30).build());
+
+        // 食尸沿用原有的公共冷却字段，战无不胜只写独立技能状态。
+        RoleSkill.register(ModRoles.WUYAGE_NANBANJIUUBIEBAN, RoleSkill.skill(
+                SRE.id("wuyage_invincible"), "skill.noellesroles.wuyage.invincible", context -> {
+                    ServerPlayer player = context.player();
+                    var game = SREGameWorldComponent.KEY.get(player.level());
+                    if (!game.isRunning() || !game.isSkillAvailable || !GameUtils.isPlayerAliveAndSurvival(player)
+                            || player.hasEffect(ModEffects.SKILL_BANED)) return false;
+                    player.addEffect(new MobEffectInstance(MobEffects.MOVEMENT_SPEED,
+                            WuyageMusicS2CPacket.DURATION_SECONDS * 20, 0, false, false, true));
+                    ServerPlayNetworking.send(player, new WuyageMusicS2CPacket());
+                    return true;
+                }).shifted(true).cooldownSeconds(100).noCastCCA(true).showOnHud(true).announceToSelf(true).build());
 
         // 敛财者技能注册：花费 100 金币恢复 100% 理智值，冷却 90 秒
         RoleSkill.register(ModRoles.ILIKEMONEY, RoleSkill.skill(

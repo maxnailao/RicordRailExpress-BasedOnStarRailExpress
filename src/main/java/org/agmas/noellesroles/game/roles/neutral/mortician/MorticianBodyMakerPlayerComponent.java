@@ -9,13 +9,13 @@ import io.wifi.starrailexpress.content.entity.PlayerBodyEntity;
 import io.wifi.starrailexpress.game.GameConstants;
 import io.wifi.starrailexpress.game.GameUtils;
 import io.wifi.starrailexpress.index.TMMEntities;
-import io.wifi.starrailexpress.util.PlayerStaminaGetter;
 import net.fabricmc.fabric.api.networking.v1.ServerPlayNetworking;
 import net.minecraft.ChatFormatting;
 import net.minecraft.core.HolderLookup;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.ResourceLocation;
+import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.sounds.SoundEvents;
 import net.minecraft.sounds.SoundSource;
@@ -27,6 +27,7 @@ import org.agmas.noellesroles.packet.ClearBloodParticlesS2CPacket;
 import org.agmas.noellesroles.role.ModRoles;
 import org.jetbrains.annotations.NotNull;
 
+import java.util.ArrayList;
 import java.util.List;
 import java.util.UUID;
 
@@ -37,7 +38,7 @@ import java.util.UUID;
  *
  * 技能（蹲下按技能键切换模式）：
  * - 曳柩：对尸体按下技能键，可以拖动尸体，再次按下放下并进入45秒冷却
- * - 丧钟：5格半径内玩家体力减少60%，进入60秒冷却
+ * - 丧钟：5格内其他玩家体力上限每次降低10%，最多40%，施术者死亡后解除，冷却60秒
  * - 清洗：消除3格半径内血液，进入45秒冷却
  *
  * 尸匠：拥有造尸能力
@@ -61,9 +62,14 @@ public class MorticianBodyMakerPlayerComponent extends SREAbilityPlayerComponent
     // 技能范围
     public static final double DRAG_RANGE = 4.0;
     public static final double FUNERAL_RANGE = 5.0;
+    private static final int MAX_FUNERAL_STACKS = 4;
     public static final double CLEAN_RANGE = 4.0;
 
     private final Player player;
+
+    // 记录在受影响的玩家身上，转职或初始化自身技能不清除。客户端只接收层数。
+    private final List<UUID> funeralSources = new ArrayList<>();
+    private int syncedFuneralStacks;
 
     /** 技能冷却 */
     public int cooldown = 0;
@@ -254,44 +260,49 @@ public class MorticianBodyMakerPlayerComponent extends SREAbilityPlayerComponent
         return true;
     }
 
-    /**
-     * 丧钟技能 - 5格半径内玩家体力减少60%（基于每个玩家的最大体力值），最低减少至0
-     */
-    private boolean useFuneralAbility(ServerPlayer serverPlayer) {
-        Vec3 playerPos = serverPlayer.position();
-        double range = FUNERAL_RANGE;
+    /** 同一目标的所有丧钟层数相加，统一作用于体力上限。 */
+    public float funeralStaminaMultiplier() {
+        int stacks = player.level().isClientSide ? syncedFuneralStacks : funeralSources.size();
+        return (10 - stacks) / 10f;
+    }
 
+    private boolean addFuneralStack(UUID source) {
+        if (funeralSources.size() >= MAX_FUNERAL_STACKS) return false;
+        funeralSources.add(source);
+        sync();
+        return true;
+    }
+
+    /** 死亡时只解除该玩家施加的层数，开局和结算时清空所有来源。 */
+    public static void clearFuneralStacks(ServerLevel level, UUID source) {
+        for (ServerPlayer target : level.players()) {
+            var component = KEY.get(target);
+            if (component.funeralSources.isEmpty()) continue;
+            if (source == null) {
+                component.funeralSources.clear();
+            } else if (!component.funeralSources.removeIf(source::equals)) {
+                continue;
+            }
+            component.sync();
+        }
+    }
+
+    private boolean useFuneralAbility(ServerPlayer serverPlayer) {
         // 播放钟敲响的音效
         serverPlayer.serverLevel().playSound(null, serverPlayer.getX(), serverPlayer.getY(), serverPlayer.getZ(),
                 SoundEvents.BELL_BLOCK, SoundSource.PLAYERS, 2.0f, 0.8f);
 
-        // 对范围内所有玩家直接减少体力的60%（基于各自最大体力值），最低减少至0
+        var gameWorld = SREGameWorldComponent.KEY.get(serverPlayer.level());
         int affected = 0;
-        for (Player target : serverPlayer.level().players()) {
-            if (target == serverPlayer)
+        for (ServerPlayer target : serverPlayer.serverLevel().players()) {
+            if (target == serverPlayer || GameUtils.isPlayerEliminated(target)
+                    || serverPlayer.distanceToSqr(target) > FUNERAL_RANGE * FUNERAL_RANGE)
                 continue;
-            if (GameUtils.isPlayerEliminated(target))
-                continue;
-
-            double distance = serverPlayer.distanceTo(target);
-            if (distance <= range) {
-                // 检查玩家是否有无限体力
-                if (!hasInfiniteStamina(target)) {
-                    // 获取目标玩家的最大体力值
-                    var gameWorld = SREGameWorldComponent.KEY.get(target.level());
-                    var targetRole = gameWorld != null ? gameWorld.getRole(target) : null;
-                    float maxStamina = targetRole != null ? (float) targetRole.getMaxSprintTime(target) : 100f;
-
-                    if (maxStamina > 0 && maxStamina < Integer.MAX_VALUE) {
-                        if (target instanceof PlayerStaminaGetter staminaGetter) {
-                            float currentStamina = staminaGetter.starrailexpress$getStamina();
-                            float reduceAmount = maxStamina * 0.6f;
-                            float newStamina = Math.max(0f, currentStamina - reduceAmount);
-                            staminaGetter.starrailexpress$setStamina(newStamina);
-                        }
-                    }
-                    affected++;
-                }
+            var role = gameWorld.getRole(target);
+            int maxStamina = role == null ? 0 : role.getMaxSprintTime(target);
+            if (maxStamina > 0 && maxStamina != Integer.MAX_VALUE
+                    && KEY.get(target).addFuneralStack(serverPlayer.getUUID())) {
+                affected++;
             }
         }
 
@@ -322,20 +333,6 @@ public class MorticianBodyMakerPlayerComponent extends SREAbilityPlayerComponent
                         .withStyle(ChatFormatting.AQUA),
                 true);
         return true;
-    }
-
-    /**
-     * 检查玩家是否有无限体力（与职业定义一致：maxSprintTime == Integer.MAX_VALUE）
-     */
-    private boolean hasInfiniteStamina(Player player) {
-        var gameWorld = SREGameWorldComponent.KEY.get(player.level());
-        if (gameWorld != null) {
-            var role = gameWorld.getRole(player);
-            if (role != null && role.getMaxSprintTime(player) == Integer.MAX_VALUE) {
-                return true;
-            }
-        }
-        return false;
     }
 
     /**
@@ -564,6 +561,7 @@ public class MorticianBodyMakerPlayerComponent extends SREAbilityPlayerComponent
 
     @Override
     public void writeToSyncNbt(@NotNull CompoundTag tag, @NotNull HolderLookup.Provider registryLookup) {
+        if (!funeralSources.isEmpty()) tag.putInt("FuneralStacks", funeralSources.size());
         tag.putInt("Cooldown", this.cooldown);
         tag.putInt("BodyCreationCooldown", this.bodyCreationCooldown);
         tag.putInt("CurrentMode", this.currentMode);
@@ -574,6 +572,7 @@ public class MorticianBodyMakerPlayerComponent extends SREAbilityPlayerComponent
 
     @Override
     public void readFromSyncNbt(@NotNull CompoundTag tag, @NotNull HolderLookup.Provider registryLookup) {
+        syncedFuneralStacks = Math.clamp(tag.getInt("FuneralStacks"), 0, MAX_FUNERAL_STACKS);
         this.cooldown = tag.getInt("Cooldown");
         this.bodyCreationCooldown = tag.getInt("BodyCreationCooldown");
         this.currentMode = tag.getInt("CurrentMode");
@@ -596,6 +595,23 @@ public class MorticianBodyMakerPlayerComponent extends SREAbilityPlayerComponent
         } else {
             this.draggedBodyUuid = null;
             this.draggedBody = null;
+        }
+    }
+
+    @Override
+    public void writeToRewindNbt(CompoundTag tag, HolderLookup.Provider registryLookup) {
+        writeToSyncNbt(tag, registryLookup);
+        for (int i = 0; i < funeralSources.size(); i++) {
+            tag.putUUID("FuneralSource" + i, funeralSources.get(i));
+        }
+    }
+
+    @Override
+    public void readFromRewindNbt(CompoundTag tag, HolderLookup.Provider registryLookup) {
+        readFromSyncNbt(tag, registryLookup);
+        funeralSources.clear();
+        for (int i = 0; i < syncedFuneralStacks; i++) {
+            if (tag.hasUUID("FuneralSource" + i)) funeralSources.add(tag.getUUID("FuneralSource" + i));
         }
     }
 

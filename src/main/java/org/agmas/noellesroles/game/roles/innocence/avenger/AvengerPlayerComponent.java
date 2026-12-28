@@ -77,6 +77,15 @@ public class AvengerPlayerComponent implements RoleComponent, ServerTickingCompo
     // 复仇心切剩余 tick
     public int rushTicksRemaining = 0;
 
+    private int rushSyncTick;
+
+    /** 客户端按最近一次同步推算演出和倒计时，成功与失败仍以服务端为准。 */
+    public int getRushDisplayTicks() {
+        if (!rushActive) return 0;
+        int elapsed = player.level().isClientSide ? Math.max(0, player.tickCount - rushSyncTick) : 0;
+        return Math.max(0, rushTicksRemaining - elapsed);
+    }
+
     // 复仇心切是否已成功（凶手已死，恢复正常击杀权限）
     public boolean rushSucceeded = false;
 
@@ -518,6 +527,7 @@ public class AvengerPlayerComponent implements RoleComponent, ServerTickingCompo
         this.rushUsed = tag.getBoolean("rushUsed");
         this.rushActive = tag.getBoolean("rushActive");
         this.rushTicksRemaining = tag.getInt("rushTicksRemaining");
+        this.rushSyncTick = player.tickCount;
         this.rushSucceeded = tag.getBoolean("rushSucceeded");
     }
 }

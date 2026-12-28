@@ -480,8 +480,10 @@ public class SEModifiers {
 
             if (modifier.equals(VIGOROUS)) {
                 if (player instanceof ServerPlayer sp) {
-                    // 给玩家长期的体力提升/恢复效果（通过已有 ModEffects）
-                    sp.addEffect(new MobEffectInstance(ModEffects.STAMINA_BOOST, 10000000, 0, false, false, false));
+                    // 工人的三倍上限已包含矫健，保留恢复加成，避免额外乘以 1.35。
+                    if (!SREGameWorldComponent.KEY.get(sp.level()).isRole(sp, ModRoles.WORKER)) {
+                        sp.addEffect(new MobEffectInstance(ModEffects.STAMINA_BOOST, 10000000, 0, false, false, false));
+                    }
                     sp.addEffect(new MobEffectInstance(ModEffects.STAMINA_RECOVERY, 10000000, 0, false, false, false));
                 }
             }

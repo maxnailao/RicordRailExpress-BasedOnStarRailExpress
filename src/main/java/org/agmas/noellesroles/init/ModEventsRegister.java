@@ -68,6 +68,7 @@ import net.minecraft.world.phys.Vec3;
 import org.agmas.harpymodloader.Harpymodloader;
 import org.agmas.harpymodloader.component.WorldModifierComponent;
 import org.agmas.harpymodloader.events.ModdedRoleRemoved;
+import org.agmas.harpymodloader.events.ModifierAssigned;
 import org.agmas.noellesroles.*;
 import org.agmas.noellesroles.commands.BroadcastCommand;
 import org.agmas.noellesroles.component.DeathPenaltyComponent;
@@ -97,6 +98,7 @@ import org.agmas.noellesroles.game.roles.innocence.boxer.BoxerPlayerComponent;
 import org.agmas.noellesroles.game.roles.innocence.broadcaster.BroadcasterPlayerComponent;
 import org.agmas.noellesroles.game.roles.innocence.cake_maker.CakeMakerComponent;
 import org.agmas.noellesroles.game.roles.innocence.fool.TarotAssemblyManager;
+import org.agmas.noellesroles.game.roles.innocence.pathfinder.PathfinderPlayerComponent;
 import org.agmas.noellesroles.game.roles.innocence.fortuneteller.FortunetellerPlayerComponent;
 import org.agmas.noellesroles.game.roles.innocence.glitch_robot.GlitchRobotPlayerComponent;
 import org.agmas.noellesroles.game.roles.innocence.hoan_meirin.HoanMeirinFistPunchHandler;
@@ -126,6 +128,7 @@ import org.agmas.noellesroles.game.roles.neutral.cuckoo.CuckooEggHandler;
 import org.agmas.noellesroles.game.roles.neutral.infected.InfectedWinChecker;
 import org.agmas.noellesroles.game.roles.neutral.mafia.GodfatherComponent;
 import org.agmas.noellesroles.game.roles.neutral.mercenary.MercenaryPlayerComponent;
+import org.agmas.noellesroles.game.roles.neutral.mortician.MorticianBodyMakerPlayerComponent;
 import org.agmas.noellesroles.game.roles.neutral.puppeteer.PuppeteerPlayerComponent;
 import org.agmas.noellesroles.game.roles.neutral.raven.RavenPlayerComponent;
 import org.agmas.noellesroles.game.roles.neutral.thief.ThiefPlayerComponent;
@@ -135,6 +138,7 @@ import org.agmas.noellesroles.game.roles.vigilante.cowboy.CowboyPlayerComponent;
 import org.agmas.noellesroles.game.roles.vigilante.patroller.PatrollerPlayerComponent;
 import org.agmas.noellesroles.packet.BloodConfigS2CPacket;
 import org.agmas.noellesroles.packet.EmbalmerSkinSwapS2CPacket;
+import org.agmas.noellesroles.packet.JidongzheStaminaS2CPacket;
 import org.agmas.noellesroles.role.ModRoles;
 import org.agmas.noellesroles.role.TraitorAndModifiers;
 import org.agmas.noellesroles.role.ModifierEffects;
@@ -157,6 +161,17 @@ public class ModEventsRegister {
     private static AttributeModifier noJumpingAttribute = new AttributeModifier(
             Noellesroles.id("no_jumping"), -1.0f, AttributeModifier.Operation.ADD_VALUE);
     private static final Map<UUID, Vec3> oldmanPigRidePositions = new HashMap<>();
+
+    /** 职业与修饰符均已分配后，补发矫健并让两端都从满体力开始。 */
+    private static void initializeWorker(ServerPlayer player, WorldModifierComponent modifiers) {
+        if (!modifiers.isModifier(player, SEModifiers.VIGOROUS)) {
+            modifiers.addModifier(player.getUUID(), SEModifiers.VIGOROUS);
+            ModifierAssigned.EVENT.invoker().assignModifier(player, SEModifiers.VIGOROUS);
+        }
+        int stamina = ModRoles.WORKER.getMaxSprintTime(player);
+        io.wifi.starrailexpress.content.command.StaminaCommand.setStamina(player, stamina);
+        ServerPlayNetworking.send(player, new JidongzheStaminaS2CPacket(stamina));
+    }
 
     // 本局游戏是否已发放过年兽鞭炮（一局只能有一次）
     private static boolean nianShouFirecrackersDistributedThisGame = false;
@@ -1367,11 +1382,13 @@ public class ModEventsRegister {
             ModComponents.DEATH_PENALTY.get(player).init();
         };
         OnGameEnd.EVENT.register((world, gameWorldComponent) -> {
+            MorticianBodyMakerPlayerComponent.clearFuneralStacks(world, null);
             ChefTrayManager.clearAll(world);
             nianShouFirecrackersDistributedThisGame = false;
             HoanMeirinFistPunchHandler.PUNCH_RECORDS.clear();
             WushujiaPunchHandler.PUNCH_RECORDS.clear();
             RoleShopHandler.resetOldmanEasterEggState();
+            PathfinderPlayerComponent.resetFlarePurchases(world);
             org.agmas.noellesroles.role_data.killer.DelayerRoleData.timeBoostTriggered = false;
             // 绑匪：解除所有残留的捆绑状态（此时绑匪组件已被 onEndGame 清空，直接硬重置即可，
             // 不发「你获救了」提示），并立刻摘掉禁言/沉默效果，杜绝「对局后无法说话」
@@ -1999,6 +2016,7 @@ public class ModEventsRegister {
         OnPlayerDeath.EVENT.register((p, reason) -> {
             if (!(p instanceof ServerPlayer player))
                 return;
+            MorticianBodyMakerPlayerComponent.clearFuneralStacks(player.serverLevel(), player.getUUID());
             /**
              * 掉落枪 接口：DropRevolverWhenDead
              */
@@ -2358,12 +2376,14 @@ public class ModEventsRegister {
 
         // 游戏开始，安全时间刚开始计时
         OnGameStarted.EVENT.register((serverLevel) -> {
+            MorticianBodyMakerPlayerComponent.clearFuneralStacks(serverLevel, null);
             // 中途退出存档不会触发正常结算，不能沿用上一局的静态盘子记录。
             ChefTrayManager.clearAll(serverLevel);
             TarotAssemblyManager.havingMeeting = false;
             HoanMeirinFistPunchHandler.PUNCH_RECORDS.clear();
             WushujiaPunchHandler.PUNCH_RECORDS.clear();
             RoleShopHandler.resetOldmanEasterEggState();
+            PathfinderPlayerComponent.resetFlarePurchases(serverLevel);
 
             // 黑警击杀数和黑警时刻状态重置
             for (var player : serverLevel.players()) {
@@ -2394,6 +2414,9 @@ public class ModEventsRegister {
                     if (!p.hasPermissions(2)) {
                         p.getAttribute(Attributes.JUMP_STRENGTH).addOrReplacePermanentModifier(noJumpingAttribute);
                     }
+                }
+                if (gameWorldComponent.isRole(p, ModRoles.WORKER) && !gameWorldComponent.defersRoleAssignment()) {
+                    initializeWorker(p, worldModifierComponent);
                 }
                 if (worldModifierComponent.isModifier(p, NRModifiers.EXPEDITION)) {
                     SRERole role = gameWorldComponent.getRole(p);
@@ -2462,7 +2485,9 @@ public class ModEventsRegister {
                     }
                 }
 
-                if (gameWorldComponent.isRole(p, ModRoles.THIEF)) {
+                if (gameWorldComponent.isRole(p, ModRoles.WORKER) && gameWorldComponent.defersRoleAssignment()) {
+                    initializeWorker(p, WorldModifierComponent.KEY.get(serverLevel));
+                } else if (gameWorldComponent.isRole(p, ModRoles.THIEF)) {
                     ThiefPlayerComponent.KEY.get(p).updateHonorCost(serverLevel.players().size());
                 } else if (gameWorldComponent.isRole(p, ModRoles.ATTENDANT)) {
                     SRE.SendRoomInfoToPlayer(p);

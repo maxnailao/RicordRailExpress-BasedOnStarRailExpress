@@ -25,7 +25,7 @@ import io.wifi.starrailexpress.cca.SREGameRoundEndComponent;
 import io.wifi.starrailexpress.cca.SREGameWorldComponent;
 import io.wifi.starrailexpress.client.SREClient;
 import io.wifi.starrailexpress.content.vote.client.VoteFlowFrame;
-import io.wifi.starrailexpress.client.ui.UiSurface;
+import io.wifi.starrailexpress.client.gui.settlement.RoundSettlementClient;
 import io.wifi.starrailexpress.client.util.ClientSkinCache;
 import io.wifi.starrailexpress.client.util.SREClientUtils;
 import io.wifi.starrailexpress.event.OnRoundStartWelcomeTimmer;
@@ -151,7 +151,7 @@ public class RoundTextRenderer {
 
         SREGameWorldComponent game = SREGameWorldComponent.KEY.get(player.level());
         // 新版 2D 剧场结算接管时跳过旧 HUD 叠加层（原版开局职业报幕完全保留不动）
-        if (io.wifi.starrailexpress.client.gui.settlement.RoundSettlementClient.isHandlingCurrentEnd()) {
+        if (RoundSettlementClient.isHandlingCurrentEnd()) {
             return;
         }
         // 结束界面条件: 结束倒计时 > 0 且不在淡出区间、游戏未运行、淡入已完成
@@ -355,7 +355,7 @@ public class RoundTextRenderer {
             float yPos = 14 + (looseEnds / 6) * 12f;
             looseEnds++;
 
-            ResourceLocation texture = UiSurface.resolvePlayerSkin(entry.player().getId());
+            ResourceLocation texture = RoundSettlementClient.resolveAvatarSkin(entry.player().getId());
             if (texture != null) {
                 float offColour = entry.wasDead() ? 0.4f : 1f; // 死亡玩家半透明
 
@@ -598,9 +598,9 @@ public class RoundTextRenderer {
 
         UUID playerId = entry.player() != null ? entry.player().getId() : null;
         PlayerInfo playerListEntry = ClientSkinCache.getCachedPlayerInfo(playerId);
-        ResourceLocation texture = UiSurface.resolvePlayerSkin(playerId);
+        ResourceLocation texture = RoundSettlementClient.resolveAvatarSkin(playerId);
 
-        // 绘制头像（与新版结算屏共用皮肤解析链路：在线名单 -> 皮肤缓存 -> 本地玩家 -> 默认皮肤）
+        // 优先使用结算时保留的玩家档案，缺失时回退到常规皮肤解析。
         if (texture != null) {
             float offColour = entry.wasDead() ? 0.4f : 1f;
             drawHeadTexture(context, texture, offColour);
@@ -812,7 +812,7 @@ public class RoundTextRenderer {
             // 结束界面音效（新版 2D 剧场结算接管时由结算屏在第一幕垂幕瞬间播放，避免双响）
             if (endTime > 0) {
                 if (endTime == END_DURATION - (GameConstants.FADE_TIME * 2)
-                        && !io.wifi.starrailexpress.client.gui.settlement.RoundSettlementClient.isHandlingCurrentEnd()) {
+                        && !RoundSettlementClient.isHandlingCurrentEnd()) {
                     if (player != null)
                         player.level().playSeededSound(player, player.getX(), player.getY(), player.getZ(),
                                 SREGameRoundEndComponent.KEY.get(player.level()).didWin(player.getUUID())
@@ -871,7 +871,7 @@ public class RoundTextRenderer {
         welcomeTime = 0;
         welcomeExitTicks = 0;
         endTime = 0;
-        io.wifi.starrailexpress.client.gui.settlement.RoundSettlementClient.armForEnding();
+        RoundSettlementClient.armForEnding();
     }
 
     /**

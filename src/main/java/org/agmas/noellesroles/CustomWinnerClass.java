@@ -2,15 +2,16 @@ package org.agmas.noellesroles;
 
 import io.wifi.starrailexpress.api.CustomWinnerRole;
 import io.wifi.starrailexpress.api.SRERole;
-import io.wifi.starrailexpress.api.TMMRoles;
 import io.wifi.starrailexpress.cca.SREGameWorldComponent;
 import io.wifi.starrailexpress.event.AllowGameEnd;
 import io.wifi.starrailexpress.game.GameUtils;
 import io.wifi.starrailexpress.game.GameUtils.WinStatus;
+import net.fabricmc.fabric.api.event.Event;
 import net.minecraft.server.level.ServerPlayer;
 import org.agmas.noellesroles.component.ModComponents;
 import org.agmas.noellesroles.game.roles.neutral.candlebearer.CandleBearerPlayerComponent;
 import org.agmas.noellesroles.game.roles.neutral.cuckoo.CuckooPlayerComponent;
+import org.agmas.noellesroles.game.roles.neutral.dual_gunner.DualGunnerPlayerComponent;
 import org.agmas.noellesroles.game.roles.neutral.pelican.PelicanPlayerComponent;
 import org.agmas.noellesroles.game.roles.neutral.raven.RavenPlayerComponent;
 import org.agmas.noellesroles.game.roles.neutral.thief.ThiefPlayerComponent;
@@ -46,15 +47,11 @@ public class CustomWinnerClass {
                 }
             }
 
-            // 检查是否有小偷存活
             boolean hasFurandoru = false;
-            // 检查是否有小偷存活
             boolean hasThiefAlive = false;
             boolean hasPelicanAlive = false;
             boolean hasKidnapperAlive = false;
             boolean hasMonokumaAlive = false;
-            // int thiefCount = 0;
-            boolean hasCorruptCopAlive = false;
             boolean hasDualGunnerAlive = false;
 
             boolean deferredNone = false;
@@ -117,26 +114,8 @@ public class CustomWinnerClass {
                 if (!winStatus.equals(WinStatus.NONE))
                     return WinStatus.NONE;
             }
-            // 如果有小偷存活，检查小偷独立胜利条件
-            if (hasThiefAlive) {
-                // 检查小偷是否满足独立胜利条件
-                if (ThiefPlayerComponent.checkThiefVictory(serverLevel)) {
-                    return WinStatus.CUSTOM;
-                }
-
-                // 如果小偷存活且游戏要结束（乘客或杀手胜利）
-                // 注释：小偷不再阻止游戏结束
-                // if (winStatus.equals(WinStatus.PASSENGERS) ||
-                // winStatus.equals(WinStatus.KILLERS)) {
-                // // 如果场上只剩下小偷自己，按照乘客胜利结算
-                // if (alivePlayerCount == thiefCount) {
-                // // 只有小偷存活，按照乘客胜利结算
-                // return WinStatus.PASSENGERS;
-                // } else {
-                // // 小偷和其他角色一起存活，阻止游戏结束
-                // return WinStatus.NONE; // 游戏继续
-                // }
-                // }
+            if (hasThiefAlive && ThiefPlayerComponent.checkThiefVictory(serverLevel)) {
+                return WinStatus.CUSTOM;
             }
 
             if (CandleBearerPlayerComponent.checkCandleBearerVictory(serverLevel)) {
@@ -157,16 +136,8 @@ public class CustomWinnerClass {
                 }
             }
 
-            // 双枪客：除坠木/皮革嘎的外独自存活即独立胜利；存活期间阻止常规结局，让游戏继续（参考鹈鹕）
-            if (hasDualGunnerAlive) {
-                if (org.agmas.noellesroles.game.roles.neutral.dual_gunner.DualGunnerPlayerComponent
-                        .checkDualGunnerVictory(serverLevel)) {
-                    return WinStatus.CUSTOM;
-                }
-                if (winStatus == WinStatus.KILLERS || winStatus == WinStatus.PASSENGERS
-                        || winStatus == WinStatus.TIME) {
-                    return WinStatus.NONE;
-                }
+            if (hasDualGunnerAlive && DualGunnerPlayerComponent.checkDualGunnerVictory(serverLevel)) {
+                return WinStatus.CUSTOM;
             }
 
             // 阿蒙「终幕·寻找阿蒙」：存在持有寄宿体的存活阿蒙时进入终幕并阻止常规结算；
@@ -249,6 +220,22 @@ public class CustomWinnerClass {
                 return WinStatus.NONE;
             }
             return deferredNone ? WinStatus.NONE : WinStatus.NOT_MODIFY;
+        });
+
+        // NONE 会中断后续监听器。等默认阶段的独立胜利全部判定后，双枪客才阻止普通阵营提前获胜。
+        var dualGunnerPhase = Noellesroles.id("dual_gunner_faction_check");
+        AllowGameEnd.EVENT.addPhaseOrdering(Event.DEFAULT_PHASE, dualGunnerPhase);
+        AllowGameEnd.EVENT.register(dualGunnerPhase, (serverLevel, winStatus, isLooseEnd) -> {
+            if (isLooseEnd || (winStatus != WinStatus.KILLERS && winStatus != WinStatus.PASSENGERS)) {
+                return WinStatus.NOT_MODIFY;
+            }
+            var gameComponent = SREGameWorldComponent.KEY.get(serverLevel);
+            for (var player : serverLevel.players()) {
+                if (gameComponent.isRole(player, ModRoles.DUAL_GUNNER) && !GameUtils.isPlayerEliminated(player)) {
+                    return WinStatus.NONE;
+                }
+            }
+            return WinStatus.NOT_MODIFY;
         });
     }
 }

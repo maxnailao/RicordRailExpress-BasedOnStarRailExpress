@@ -35,6 +35,7 @@ import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.phys.EntityHitResult;
 import org.agmas.noellesroles.Noellesroles;
 import org.agmas.noellesroles.config.NoellesRolesConfig;
+import org.agmas.noellesroles.init.NRSounds;
 import org.agmas.noellesroles.role.ModRoles;
 import org.agmas.noellesroles.role_data.innocence.SkeletonRoleData;
 
@@ -71,7 +72,10 @@ public class SkeletonRole extends NormalRole {
     /** 白天自燃的死因。 */
     public static final ResourceLocation DEATH_SUNBURN = Noellesroles.id("skeleton_daytime_self_ignite");
 
-    /** 「嘟嘟哒嘟嘟哒」四声骨响使用的音效。 */
+    /** 专用音频随模组一起打包，未提供时沿用原有四声骨响。 */
+    private static final boolean HAS_RATTLE_CLIP =
+            SkeletonRole.class.getResource("/assets/noellesroles/sounds/skeleton/rattle.ogg") != null;
+
     private static final SoundEvent[] RATTLE_SOUNDS = new SoundEvent[] {
             SoundEvents.SKELETON_AMBIENT,
             SoundEvents.SKELETON_STEP,
@@ -119,11 +123,6 @@ public class SkeletonRole extends NormalRole {
     /** 向附近持刀者提示的半径（格）。 */
     public static double knifeHintRadius() {
         return Math.max(0.0D, NoellesRolesConfig.instance().skeletonKnifeHintRadius);
-    }
-
-    /** 持刀提示的刷新间隔（tick）。 */
-    public static int knifeHintIntervalTicks() {
-        return Math.max(20, NoellesRolesConfig.instance().skeletonKnifeHintIntervalSeconds * 20);
     }
 
     // ==================== 事件注册（只注册一次） ====================
@@ -284,6 +283,18 @@ public class SkeletonRole extends NormalRole {
         double x = player.getX();
         double y = player.getY();
         double z = player.getZ();
+        if (HAS_RATTLE_CLIP) {
+            level.playSound(null, x, y, z, NRSounds.SKELETON_RATTLE, SoundSource.PLAYERS, 1.4F, 1.0F);
+        } else {
+            playFallbackRattle(player);
+        }
+        // 骨头抖落的细碎骨粒（一次发包，count 表示颗数）。
+        ParticleFx.burst(level, new ItemParticleOption(ParticleTypes.ITEM, Items.BONE.getDefaultInstance()),
+                x, y + 1.0D, z, 10, 0.25D, 0.35D, 0.25D, 0.05D);
+        return true;
+    }
+
+    private static void playFallbackRattle(ServerPlayer player) {
         for (int i = 0; i < RATTLE_SOUNDS.length; i++) {
             SoundEvent sound = RATTLE_SOUNDS[i];
             float pitch = RATTLE_PITCHES[i];
@@ -301,10 +312,6 @@ public class SkeletonRole extends NormalRole {
                 Scheduler.schedule(play, delay);
             }
         }
-        // 骨头抖落的细碎骨粒（一次发包，count 表示颗数）。
-        ParticleFx.burst(level, new ItemParticleOption(ParticleTypes.ITEM, Items.BONE.getDefaultInstance()),
-                x, y + 1.0D, z, 10, 0.25D, 0.35D, 0.25D, 0.05D);
-        return true;
     }
 
     // ==================== 死亡表现：散架 ====================

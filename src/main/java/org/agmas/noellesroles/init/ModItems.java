@@ -103,6 +103,9 @@ public class ModItems {
     public static final Item FLARE = register(
             new FlareItem(new Item.Properties().stacksTo(8)),
             "flare", ROLE_ITEMS_GROUP);
+    public static final Item SIGNAL_GUN = register(
+            new SignalGunItem(new Item.Properties().stacksTo(1)),
+            "signal_gun", ROLE_ITEMS_GROUP);
     public static final Item PILL = register(
             new PillItem((new Item.Properties()).stacksTo(16)
                     .food((new FoodProperties.Builder()).nutrition(1).saturationModifier(0.1F)

@@ -1070,39 +1070,15 @@ public class ThiefPlayerComponent implements RoleComponent, ServerTickingCompone
     public static boolean checkThiefVictory(ServerLevel serverLevel) {
         SREGameWorldComponent gameWorld = SREGameWorldComponent.KEY.get(serverLevel);
 
-        // 检查是否有小偷存活
-        boolean hasThiefAlive = false;
-        ServerPlayer thief = null;
-
-        for (ServerPlayer p : serverLevel.players()) {
-            if (gameWorld.isRole(p, ModRoles.THIEF)
-                    && !GameUtils.isPlayerEliminated(p)) {
-                hasThiefAlive = true;
-                thief = p;
-                break;
+        for (ServerPlayer thief : serverLevel.players()) {
+            if (gameWorld.isRole(thief, ModRoles.THIEF) && !GameUtils.isPlayerEliminated(thief)
+                    && thief.isSleeping() && thief.getMainHandItem().is(Items.GOLD_INGOT)) {
+                RoleUtils.customWinnerWin(serverLevel, GameUtils.WinStatus.CUSTOM, ModRoles.THIEF_ID.getPath(),
+                        OptionalInt.of(new java.awt.Color(255, 215, 0).getRGB()));
+                return true;
             }
         }
-
-        if (!hasThiefAlive || thief == null) {
-            return false;
-        }
-
-        // 检查小偷是否手持小偷的荣誉（金锭）
-        ItemStack heldItem = thief.getMainHandItem();
-        if (!heldItem.is(Items.GOLD_INGOT)) {
-            return false;
-        }
-
-        // 检查小偷是否在睡觉
-        if (!thief.isSleeping()) {
-            return false;
-        }
-
-        // 小偷胜利！
-        RoleUtils.customWinnerWin(serverLevel, GameUtils.WinStatus.CUSTOM, "thief",
-                OptionalInt.of(new java.awt.Color(255, 215, 0).getRGB()));
-
-        return true;
+        return false;
     }
 
     /**

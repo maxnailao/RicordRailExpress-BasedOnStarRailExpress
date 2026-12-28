@@ -363,12 +363,14 @@ public class SREAbilityPlayerComponent
                 if (state.cooldown > 0) {
                     state.cooldown = Math.max(0, state.cooldown - step);
                     unifiedStateChanged = true;
+                    // 独立技能不一定映射到公共冷却，只在它自身归零时立即同步。
+                    if (state.cooldown == 0) shouldSync = true;
                 }
             }
             var role = SREGameWorldComponent.KEY.get(player.level()).getRole(player);
             List<RoleSkill.Definition> definitions = RoleSkill.getDefinitions(role);
             mirrorSelectedSkill(definitions);
-            if (unifiedStateChanged && (player.level().getGameTime() % 20 == 0 || cooldown == 0)) {
+            if (unifiedStateChanged && player.level().getGameTime() % 20 == 0) {
                 shouldSync = true;
             }
         }

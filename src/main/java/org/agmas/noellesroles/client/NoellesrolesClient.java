@@ -261,6 +261,8 @@ public class NoellesrolesClient implements ClientModInitializer {
         org.agmas.noellesroles.client.JiaLeKillerClient.register();
         NoellesrolesClientAmbientSounds.register();
         MomentMusicClient.register();
+        ClientPlayNetworking.registerGlobalReceiver(WuyageMusicS2CPacket.ID,
+                (payload, context) -> context.client().execute(() -> WuyageMusic.play(context.client())));
         FinalDuelSettingsClient.register();
         org.agmas.noellesroles.client.hud.FinalDuelHud.register();
         // Dream（Dream）：颤抖视角漂移 + 虚拟血量条（准星指向受伤玩家时显示）
@@ -716,6 +718,7 @@ public class NoellesrolesClient implements ClientModInitializer {
         // 荡索者：勾住方块时在本人与锚点之间画黑色绳索
         WorldRenderEvents.AFTER_TRANSLUCENT.register(ReconBotRopeRenderer::render);
         DianxueMasterClientState.registerAttackHook();
+        ZhensouzheClient.register();
         InstinctRenderer.registerInstinctEvents();
         // 密客：无人机驾驶时透视渲染本体（穿墙可见自己的身体模型）
         WorldRenderEvents.AFTER_TRANSLUCENT.register(
