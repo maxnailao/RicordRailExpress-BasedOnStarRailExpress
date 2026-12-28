@@ -112,7 +112,11 @@ final class CharaInventoryExtension implements RoleInventoryScreenExtension {
                     reading(graphics, clue, top);
                     if (state.getCompound("forgiven").getBoolean(name)) CharaSprite.HEART.draw(graphics, 0, 286, top + 4, .5F);
                 }
-                line(graphics, label("growth", state.getInt("hope"), state.getInt("spared"), state.getInt("required"), state.getInt("deeds")), 8, 66, -1, 288);
+                int spared = state.getInt("spared"), required = state.getInt("required");
+                if (state.getInt("stage") >= 3)
+                    line(graphics, label("growth_ready", spared, required), 8, 66, 0xFFFFDA6A, 288);
+                else
+                    line(graphics, label("growth", state.getInt("hope"), spared, required), 8, 66, -1, 288);
                 String status = state.getBoolean("star") ? "star_passive" : state.getBoolean("peaceSaved") ? "spent" : "star_unused";
                 line(graphics, star + "  " + label(status), 8, 78, 0xFFFFDD78, 134);
                 int fLeft = state.getInt("healsLeft"), fSec = (state.getInt("healCd") + 19) / 20;

@@ -17,6 +17,7 @@ import net.minecraft.network.chat.Component;
 import net.minecraft.world.item.component.CustomData;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.InteractionHand;
+import net.minecraft.world.InteractionResult;
 import net.minecraft.world.InteractionResultHolder;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.player.Player;
@@ -179,6 +180,12 @@ public final class CharaItems {
             return getDescriptionId() + (ready(stack) ? ".save" : "");
         }
 
+        @Override public InteractionResult interactLivingEntity(ItemStack stack, Player player, LivingEntity target, InteractionHand hand) {
+            if (!(target instanceof Player) || hand != InteractionHand.MAIN_HAND || !ready(stack)
+                    || player.getCooldowns().isOnCooldown(this)) return InteractionResult.PASS;
+            return use(player.level(), player, hand).getResult();
+        }
+
         @Override public InteractionResultHolder<ItemStack> use(Level world, Player player, InteractionHand hand) {
             var stack = player.getItemInHand(hand);
             if (hand != InteractionHand.MAIN_HAND) return InteractionResultHolder.fail(stack);
@@ -194,12 +201,13 @@ public final class CharaItems {
                     SREPlayerMoodComponent.KEY.get(target).addMood(.12F);
                     owner.serverLevel().sendParticles(ParticleTypes.WAX_ON, target.getX(), target.getY() + .25, target.getZ(),
                             22, .36, .16, .36, .025);
-                    if (data.spared.add(target.getUUID())) data.hope(owner, Math.round(100F / (data.required + 2)), false);
+                    if (data.spared.add(target.getUUID()))
+                        data.hope(owner, (100 + data.required - 1) / Math.max(1, data.required), false);
                     CharaMeta.revealFriskTool(owner, 50);
                     CharaPackets.say(owner, "spare_normal");
                     CharaRole.soundWorld(owner, CharaSounds.ACT_SPARE);
                     data.publish();
-                    return InteractionResultHolder.success(stack);
+                    return InteractionResultHolder.success(owner.getItemInHand(hand));
                 }
                 boolean eligible = SREGameWorldComponent.KEY.get(world).isKillerTeam(target) && !CharaMeta.isPacified(world, target);
                 if (!eligible || CharaMeta.isSaveImmune(owner.serverLevel(), target.getUUID())) {
@@ -219,7 +227,7 @@ public final class CharaItems {
                 CharaPackets.say(owner, "reach", target.getScoreboardName());
                 data.publish();
             }
-            if (ready(stack)) player.startUsingItem(hand);
+            if (ready(stack) && !player.getCooldowns().isOnCooldown(this)) player.startUsingItem(hand);
             return InteractionResultHolder.consume(stack);
         }
     }

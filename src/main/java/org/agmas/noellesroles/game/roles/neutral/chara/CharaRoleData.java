@@ -89,12 +89,16 @@ public final class CharaRoleData extends SimpleRoleData {
     void scaleToRound() {
         var game = SREGameWorldComponent.KEY.get(player.level());
         int n = game.getStartingPlayerCount() > 0 ? game.getStartingPlayerCount() : game.getPlayerCount();
+        if (n <= 1 && player instanceof ServerPlayer sp)
+            n = (int) sp.serverLevel().players().stream().filter(GameUtils::isPlayerAliveAndSurvival).count();
+        int others = Math.max(1, n - 1);
         limit = Math.max(1, n / 5);
-        required = Math.clamp((n * 45 + 99) / 100, 3, 7);
+        required = Math.min(others, Math.clamp((n * 45 + 99) / 100, 3, 7));
         threshold = n <= 9 ? 100 : n <= 15 ? 140 : 170;
     }
 
     @Override public void init() {
+        scaleToRound();
         if (player instanceof ServerPlayer p)
             soulless = CharaArchiveSavedData.get(p.serverLevel()).profile(p.getUUID()).getBoolean("soulless");
         equip();
@@ -183,10 +187,15 @@ public final class CharaRoleData extends SimpleRoleData {
         }
     }
 
+    int hope2Required() {
+        return required <= 1 ? 1 : Math.min(3, Math.max(1, (required + 1) / 2));
+    }
+
     void hope(ServerPlayer owner, int amount, boolean deed) {
         if (deed) heroicDeeds++;
         hope = Math.min(100, hope + amount);
-        int stage = spared.size() >= required && hope >= 100 && heroicDeeds > 0 ? 3 : spared.size() >= 3 ? 2 : 1;
+        int stage = spared.size() >= required || hope >= 100 ? 3
+                : spared.size() >= hope2Required() || hope >= 50 ? 2 : 1;
         if (stage > hopeStage) setHope(owner, stage);
         else publish();
     }
@@ -195,6 +204,12 @@ public final class CharaRoleData extends SimpleRoleData {
         hopeStage = stage;
         if (stage == 1) actMode = CharaPackets.Choice.CHECK;
         if (stage == 3) hope = 100;
+        // 使用物品或拖动物品时整理会跳过，原地更新也避免赦免返回旧物品栈。
+        var mercy = owner.getInventory().getItem(8);
+        if (mercy.is(CharaItems.MERCY) && CharaItems.ready(mercy) != (stage == 3)) {
+            CustomData.update(DataComponents.CUSTOM_DATA, mercy, tag -> tag.putBoolean("chara_save_ready", stage == 3));
+            owner.containerMenu.broadcastChanges();
+        }
         equip();
         publish();
         later(8, () -> CharaPackets.say(owner, "hope" + stage));
