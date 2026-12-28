@@ -3,6 +3,7 @@ package org.agmas.noellesroles.game.roles.neutral.chara;
 import io.wifi.starrailexpress.SREConfig;
 import io.wifi.starrailexpress.api.EggRole;
 import io.wifi.starrailexpress.api.RoleSkill;
+import io.wifi.starrailexpress.api.TMMRoles;
 import io.wifi.starrailexpress.api.data.RoleData;
 import io.wifi.starrailexpress.cca.SREGameWorldComponent;
 import io.wifi.starrailexpress.cca.SREPlayerShopComponent;
@@ -59,7 +60,8 @@ public final class CharaRole extends EggRole implements org.agmas.noellesroles.g
     static final ResourceLocation CHARA_HP_PHASE = Noellesroles.id("chara_hp");
     static final ResourceLocation CHARA_REFUSE_PHASE = Noellesroles.id("chara_refuse");
     public CharaRole() {
-        super(Noellesroles.id("chara"), 0xED2539, false, false, MoodType.FAKE, 600, true);
+        super(Noellesroles.id("chara"), 0xED2539, false, false, MoodType.FAKE,
+                (int) (TMMRoles.CIVILIAN.getMaxSprintTime() * 2.5), true);
         setRoleData(CharaRoleData::new);
         setNeutrals(true);
         setCanUseInstinct(true);
