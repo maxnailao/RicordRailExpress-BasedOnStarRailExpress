@@ -36,8 +36,8 @@ final class CharaNotebook {
     }
 
     boolean review(Player target) {
-        var e = entries.get(target.getUUID());
-        if (e == null || e.reviewed || e.clue.isEmpty()) return false;
+        var e = entry(target);
+        if (e.reviewed || e.clue.isEmpty()) return false;
         e.reviewed = true;
         return true;
     }

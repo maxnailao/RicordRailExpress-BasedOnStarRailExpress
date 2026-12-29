@@ -672,6 +672,9 @@ public final class CharaRoleData extends SimpleRoleData {
         tag.putInt("judges", judges);
         tag.putInt("survivors", survivors);
         tag.putInt("limit", limit);
+        var huntNotes = new CompoundTag();
+        huntRecords.forEach(huntNotes::putString);
+        tag.put("huntNotes", huntNotes);
         notebook.writePrivate(tag, level >= 2);
         tag.putString("rival", CharaArchiveSavedData.get(p.serverLevel()).profile(p.getUUID()).getString("lastNemesisName"));
         tag.putBoolean("star", star != null);
@@ -731,9 +734,6 @@ public final class CharaRoleData extends SimpleRoleData {
         tag.putBoolean("soulless", soulless);
         tag.putBoolean("refugeeHijack", refugeeHijack);
         tag.putString("gMode", genocideActMode.name());
-        var huntNotes = new CompoundTag();
-        huntRecords.forEach(huntNotes::putString);
-        tag.put("huntNotes", huntNotes);
         tag.putLong("huntCheckReadyAt", huntCheckReadyAt);
         tag.putLong("breakReadyAt", breakReadyAt);
         tag.putLong("eraseReadyAt", eraseReadyAt);
@@ -770,9 +770,6 @@ public final class CharaRoleData extends SimpleRoleData {
             case "ERASE" -> CharaPackets.GenocideChoice.ERASE;
             default -> CharaPackets.GenocideChoice.CHECK;
         };
-        huntRecords.clear();
-        var huntNotes = tag.getCompound("huntNotes");
-        for (String name : huntNotes.getAllKeys()) huntRecords.put(name, huntNotes.getString(name));
         huntCheckReadyAt = tag.getLong("huntCheckReadyAt");
         breakReadyAt = tag.getLong("breakReadyAt");
         eraseReadyAt = tag.getLong("eraseReadyAt");
