@@ -50,6 +50,9 @@ import org.agmas.noellesroles.init.ModEntities;
 import org.agmas.noellesroles.init.ModItems;
 
 public final class CharaHud {
+    private static boolean nativeCharaRefugeeCountdown;
+    private static boolean refugeeRoundRunning;
+    public static boolean isNativeCharaRefugeeCountdown() { return nativeCharaRefugeeCountdown; }
     private static CompoundTag state = new CompoundTag();
     private static int held, target = -1;
     private record Marked(long untilMillis, int color) {}
@@ -179,6 +182,12 @@ public final class CharaHud {
                 (packet, ctx) -> CharaClientArchive.receive(packet));
         EntityRendererRegistry.register(ModEntities.SAVE_STAR, SaveStarEntityRenderer::new);
         ClientPlayNetworking.registerGlobalReceiver(CharaPackets.State.ID, (packet, ctx) -> {
+            if (packet.data().contains("nativeCharaRefugeeCountdown")) {
+                nativeCharaRefugeeCountdown = packet.data().getBoolean("nativeCharaRefugeeCountdown");
+                if (packet.data().getBoolean("charaRefugeeExperienced")) CharaMetaMemory.onCharaRefugeeExperience();
+                return;
+            }
+            if (packet.data().getBoolean("charaRoundStart")) nativeCharaRefugeeCountdown = false;
             if (packet.data().contains("refugeeHijackOmen") || packet.data().getBoolean("refugeeHijackRewind")) {
                 LooseEndCinematicClient.hijackState(packet.data());
                 return;
@@ -246,6 +255,7 @@ public final class CharaHud {
                     CharaGestureSensor.resetRound();
                     CharaDialogueOverlay.clear();
                     clearMarks(client);
+                    nativeCharaRefugeeCountdown = false;
                     CharaIdentityClient.clear(true);
                     CharaCombatOverlay.reset();
                     state = new CompoundTag();
@@ -257,7 +267,7 @@ public final class CharaHud {
             CharaWindowMeta.onDisconnect(client);
             CharaGestureSensor.resetRound();
             CharaMusicClient.reset(true);
-            clearMarks(client);
+            clearMarks(client); nativeCharaRefugeeCountdown = false;
             CharaIdentityClient.clear(true);
             CharaCombatOverlay.reset();
             CharaDialogueOverlay.clear();
@@ -269,6 +279,9 @@ public final class CharaHud {
         });
         ClientTickEvents.END_CLIENT_TICK.register(client -> {
             CharaWindowMeta.tick(client);
+            boolean running = client.player != null && GameUtils.isGameRunning(client.player);
+            if (running != refugeeRoundRunning) nativeCharaRefugeeCountdown = false;
+            refugeeRoundRunning = running;
             long now = Util.getMillis();
             if (markedPlayers.values().removeIf(mark -> mark.untilMillis <= now)) ClientHighlightCache.clearOnClient(client.player);
             CharaDialogueOverlay.tick(client);
@@ -738,6 +751,11 @@ public final class CharaHud {
     private static int seconds(int ticks) { return (ticks + 19) / 20; }
 
     private static void tooltip(ItemStack stack, Item.TooltipContext context, TooltipFlag flag, List<Component> list) {
+        var local = Minecraft.getInstance().player;
+        if (stack.is(io.wifi.starrailexpress.index.TMMItems.CROWBAR) && inRound() && local != null && CharaRole.isGenocideActive(local)) {
+            var hint = Component.translatable("hud.noellesroles.chara.crowbar_genocide_cd");
+            list.add(CharaClientConfig.enabled() ? CharaFont.style(hint).withColor(0xED2539) : hint.withColor(0xFFB35A));
+        }
         boolean chocolate = stack.is(ModItems.CHOCOLATE) && inRound() && !isHuman();
         if (!chocolate && !CharaItems.bound(stack)) return;
         boolean shift = net.minecraft.client.gui.screens.Screen.hasShiftDown();

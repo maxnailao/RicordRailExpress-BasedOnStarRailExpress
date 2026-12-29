@@ -60,7 +60,8 @@ public class CrowbarItem extends Item implements AdventureUsable, DoorCustomOpen
                     player.getCooldowns().addCooldown(this,
                             GameConstants.ITEM_COOLDOWNS.getOrDefault(TMMItems.CROWBAR, 45 * 20) / 6);
                 } else if (isInCorruptCopBlackout(player)
-                        || gameWorldComponent.isRole(player, ModRoles.BLOOD_JUDGE)) {
+                        || gameWorldComponent.isRole(player, ModRoles.BLOOD_JUDGE)
+                        || org.agmas.noellesroles.game.roles.neutral.chara.CharaRole.isGenocideActive(player)) {
                     // 黑警处决时刻：追人阶段要能连续撬门，冷却固定 5 秒
                     player.getCooldowns().addCooldown(this,
                             org.agmas.noellesroles.game.roles.neutral.corruptcop.CorruptCopTime.BLACKOUT_CROWBAR_COOLDOWN_TICKS);

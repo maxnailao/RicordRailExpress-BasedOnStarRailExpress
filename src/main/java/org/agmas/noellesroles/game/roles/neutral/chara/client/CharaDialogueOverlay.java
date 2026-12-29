@@ -121,11 +121,11 @@ public final class CharaDialogueOverlay {
             chosen = candidates.get(ThreadLocalRandom.current().nextInt(candidates.size()));
         }
         recent.addFirst(chosen);
-        if (recent.size() > 12) recent.removeLast();
+        if (recent.size() > 20) recent.removeLast();
         return new Line(key, CharaClientArchive.text(chosen, args).getString());
     }
     private static boolean urgent(String key) {
-        return key.startsWith("chaos.") || key.startsWith("hijack_") || key.startsWith("refugee_omen_") || URGENT.contains(key) || key.startsWith("saved_") || key.startsWith("check.") || key.startsWith("gcheck.")
+        return key.startsWith("chaos.") || key.startsWith("hijack_") || key.startsWith("refugee_omen_") || key.startsWith("refugee_self.") || key.equals("lobby_chara_refugee_win") || URGENT.contains(key) || key.startsWith("saved_") || key.startsWith("check.") || key.startsWith("gcheck.")
                 || key.startsWith("eat_") && !key.equals("eat_topped");
     }
     private static void begin(Line line) {
@@ -166,6 +166,9 @@ public final class CharaDialogueOverlay {
             pendingMissingConfront = !canOpenCommandDialogue(screen);
             if (!pendingMissingConfront) open(fileOpenKey(pendingFileKey), "meta." + pendingFileKey, 0, name);
             else if (!CharaMetaMemory.inCalm()) begin(pick(key, name));
+        } else if (key.equals("lobby_chara_refugee_win")) {
+            CharaMetaMemory.armCarryover("chara_refugee", "lobby");
+            if (!CharaMetaMemory.inCalm()) { queue.clear(); begin(pick(key)); }
         } else if (key.startsWith("lobby_hijack_")) {
             String outcome = key.equals("lobby_hijack_win") ? "erase" : key.equals("lobby_hijack_timeout") ? "timeout" : "repel";
             CharaMetaMemory.onHijackOutcome(outcome);
@@ -483,7 +486,7 @@ public final class CharaDialogueOverlay {
                     "whiff", "whiff_streak", "guard_whiff", "slash_whiff", "corrupt", "drop_roast", "mercy_spam",
                     "handcuffed", "other_chaos", "star_hurry", "no_shadow" -> CharaSounds.TXT_CHARA;
             case "gcheck_bounty", "bell_triggered" -> CharaSounds.TXT_CHARA;
-            default -> key.startsWith("chaos.") || key.startsWith("hijack_") || key.startsWith("refugee_omen_")
+            default -> key.startsWith("chaos.") || key.startsWith("hijack_") || key.startsWith("refugee_omen_") || key.startsWith("refugee_self.") || key.equals("lobby_chara_refugee_win")
                     || key.startsWith("ui_") || key.startsWith("kill_") || key.startsWith("lobby_")
                     || key.startsWith("gcheck.") || key.startsWith("break_hit_") || key.startsWith("break_target_") || key.startsWith("erase_")
                     || key.startsWith("review.") || key.startsWith("meta.") || key.startsWith("gesture.")

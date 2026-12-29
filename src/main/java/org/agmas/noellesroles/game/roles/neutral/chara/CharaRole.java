@@ -506,6 +506,17 @@ public final class CharaRole extends EggRole implements org.agmas.noellesroles.g
         if (d != null) d.clearStar();
     }
 
+    public static boolean isGenocideActive(Player player) {
+        if (player instanceof ServerPlayer sp) return CharaMeta.isGenocideOwner(sp);
+        var d = data(player);
+        return d != null && d.judgementActive;
+    }
+
+    public static void onRefugeePendingDeath(ServerPlayer player) {
+        var d = data(player);
+        if (d != null && !d.refugeeHijack) CharaMeta.onNativeCharaRefugeeDeath(player, d);
+    }
+
     public static void register() {
         ServerLivingEntityEvents.ALLOW_DAMAGE.register((entity, source, amount) -> {
             if (!(entity instanceof ServerPlayer player)) return true;
@@ -664,6 +675,11 @@ public final class CharaRole extends EggRole implements org.agmas.noellesroles.g
             boolean[] metaNoteRecorded = {false};
             each(level, p -> {
                 cleanup(p);
+                if (CharaMeta.wasNativeCharaRevivedAsLooseEnd(level, p.getUUID())
+                        && end.getWinStatus() == WinStatus.CUSTOM && "loose_end".equals(end.CustomWinnerID)
+                        && end.CustomWinnerPlayers.contains(p.getUUID())) {
+                    CharaPackets.say(p, "lobby_chara_refugee_win");
+                }
                 var d = data(p);
                 if (d == null) return;
                 boolean peace = peacefulPlayers.contains(p.getUUID());
@@ -711,6 +727,7 @@ public final class CharaRole extends EggRole implements org.agmas.noellesroles.g
                 p.addEffect(new MobEffectInstance(MobEffects.MOVEMENT_SPEED, 40, 0));
                 d.publish();
             }
+            CharaMeta.onNativeCharaLooseEndKill(p);
             if (RefugeeComponent.KEY.get(p.level()).isAnyRevivals) return;
             boolean rival = false;
             try {

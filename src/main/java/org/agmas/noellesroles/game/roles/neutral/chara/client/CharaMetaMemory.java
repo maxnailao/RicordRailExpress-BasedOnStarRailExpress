@@ -22,6 +22,8 @@ public final class CharaMetaMemory {
     public enum Tone { DEFY, NEUTRAL, BOND }
 
     private static final class Memory {
+        int charaRefugeeCount;
+        long lastCharaRefugeeAtMs;
         int attitude;
         int dismissCount;
         int interruptCount;
@@ -246,6 +248,12 @@ public final class CharaMetaMemory {
         return true;
     }
     public static void onMuteAttempt() { memory.muteAttempts++; grudge("muted_options", -4); }
+    public static boolean recentCharaRefugeeExperience() {
+        long age = System.currentTimeMillis() - memory.lastCharaRefugeeAtMs;
+        return memory.charaRefugeeCount > 0 && age >= 0 && age <= 30 * 60_000L;
+    }
+
+    public static void onCharaRefugeeExperience() { memory.charaRefugeeCount++; memory.lastCharaRefugeeAtMs = System.currentTimeMillis(); armCarryover("chara_refugee", "lobby"); }
     public static void onHijackOutcome(String outcome) {
         if (outcome != null && !outcome.isEmpty()) armCarryover("hijack_" + outcome, "lobby");
     }

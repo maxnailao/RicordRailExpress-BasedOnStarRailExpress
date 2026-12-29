@@ -49,6 +49,8 @@ public final class CharaRoleData extends SimpleRoleData {
     public static final int BOND_TICKS = 90;
     private static final int STRUGGLE_TICKS = 28;
     private int activeTicks;
+    private boolean refugeeHintedFrisk, refugeeRevealedFallen;
+    boolean refugeeSaveCommented, refugeeRefuseCommented;
     private boolean nearCorpse;
     private final Set<UUID> seenBodies = new HashSet<>();
     boolean judgeLoss, pacified, crit, pendingCritBreak;
@@ -335,6 +337,7 @@ public final class CharaRoleData extends SimpleRoleData {
         huntCheckReadyAt = breakReadyAt = eraseReadyAt = genocideActGlobalAt = 0;
         guardReady = knifeAt = 0;
         owner.getCooldowns().removeCooldown(CharaItems.KNIFE);
+        owner.getCooldowns().removeCooldown(io.wifi.starrailexpress.index.TMMItems.CROWBAR);
         SREAbilityPlayerComponent.KEY.get(owner).setCooldown(0);
     }
 
@@ -455,6 +458,17 @@ public final class CharaRoleData extends SimpleRoleData {
                 && (SREAbilityPlayerComponent.KEY.get(p).hasCooldown() || healReadyAt > now || huntCheckReadyAt > now
                 || breakReadyAt > now || eraseReadyAt > now || genocideActGlobalAt > now || bellCutReadyAt > now)) publish();
         activeTicks++;
+        if (activeTicks >= 240 && p.tickCount % 20 == 0 && !refugeeHijack
+                && org.agmas.harpymodloader.component.WorldModifierComponent.KEY.get(p.level()).isModifier(
+                        p.getUUID(), pro.fazeclan.river.stupid_express.constants.SEModifiers.REFUGEE)) {
+            if (level == 1 && !refugeeHintedFrisk) {
+                refugeeHintedFrisk = true;
+                CharaPackets.say(p, "refugee_self.frisk_hint");
+            } else if (level >= 2 && !refugeeRevealedFallen) {
+                refugeeRevealedFallen = true;
+                CharaPackets.say(p, soulless ? "refugee_self.fallen_soulless" : "refugee_self.fallen_reveal");
+            }
+        }
         if (level == 1 && hopeStage < 3) {
             if (canSave()) setHope(p, 3);
             else if (activeTicks <= 1500 && activeTicks % 20 == 0) publish();

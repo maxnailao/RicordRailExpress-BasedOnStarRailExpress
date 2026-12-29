@@ -21,7 +21,11 @@ final class CharaSave {
             CharaPackets.play(player, CharaPackets.Scene.REFUSE);
             CharaPackets.fx(player, CharaPackets.FxType.REFUSE_3D, player.position().add(0, 1, 0));
             CharaReplay.starRefuse(player, killer);
-            data.later(26, () -> CharaPackets.say(player, "refuse_after"));
+            boolean firstRefuse = !data.refugeeRefuseCommented && !data.refugeeHijack
+                    && org.agmas.harpymodloader.component.WorldModifierComponent.KEY.get(player.level()).isModifier(
+                            player.getUUID(), pro.fazeclan.river.stupid_express.constants.SEModifiers.REFUGEE);
+            if (firstRefuse) data.refugeeRefuseCommented = true;
+            data.later(26, () -> CharaPackets.say(player, firstRefuse ? "refugee_self.refuse" : "refuse_after"));
             data.publish();
             return false;
         });
@@ -153,6 +157,13 @@ final class CharaSave {
         player.serverLevel().playSound(null, player.getX(), player.getY(), player.getZ(), CharaSounds.SAVE,
                 SoundSource.PLAYERS, 1F, 1F);
         CharaReplay.starPlace(player);
+        if (!data.refugeeSaveCommented && !data.refugeeHijack
+                && org.agmas.harpymodloader.component.WorldModifierComponent.KEY.get(player.level()).isModifier(
+                        player.getUUID(), pro.fazeclan.river.stupid_express.constants.SEModifiers.REFUGEE)) {
+            data.refugeeSaveCommented = true;
+            String key = data.level == 1 ? "refugee_self.save_frisk" : "refugee_self.save_chara";
+            data.later(30, () -> CharaPackets.say(player, key));
+        }
         inspect(player);
         return true;
     }

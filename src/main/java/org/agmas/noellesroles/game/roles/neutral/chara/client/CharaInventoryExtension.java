@@ -316,7 +316,13 @@ public final class CharaInventoryExtension implements RoleInventoryScreenExtensi
                 if (state.getBoolean("refugeeHijack")) {
                     CharaFont.fit(graphics, label("hijack_vessel_tag"), 195, 7, 101, 0xFFFF3343, true);
                 } else {
-                    CharaFont.fit(graphics, label("souls", level, souls(state.getInt("souls")), souls(state.getInt("threshold"))),
+                    long refugeeAge = net.minecraft.Util.getMillis() % 8000;
+                    if (CharaClientConfig.full() && !CharaMetaMemory.inCalm() && refugeeAge < 900
+                            && org.agmas.harpymodloader.component.WorldModifierComponent.KEY.get(Minecraft.getInstance().player.level())
+                            .isModifier(Minecraft.getInstance().player.getUUID(), pro.fazeclan.river.stupid_express.constants.SEModifiers.REFUGEE)) {
+                        CharaFont.overwrite(graphics, label("refugee_hidden_from"), label("refugee_hidden_to"), refugeeAge / 900F,
+                                refugeeAge, 247, 7, 1F, refugeeAge < 450 ? 0xFF55FF55 : 0xFFED2539, false, 97);
+                    } else CharaFont.fit(graphics, label("souls", level, souls(state.getInt("souls")), souls(state.getInt("threshold"))),
                             199, 7, 97, 0xFFFF475C, true);
                 }
                 String rival = label("rival", state.getString("rival").isEmpty() ? "—" : state.getString("rival"));

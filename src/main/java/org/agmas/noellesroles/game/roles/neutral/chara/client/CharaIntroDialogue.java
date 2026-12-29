@@ -15,6 +15,8 @@ public final class CharaIntroDialogue {
     private boolean minimized;
     private long opened, started;
     private String scene;
+    private String resolvedSceneKey;
+    private static final java.util.Map<String, String> lastSceneKeys = new java.util.HashMap<>();
     private String[] options;
     private int typed, hover = -1, left, top, width, turns;
     private float scale;
@@ -57,11 +59,15 @@ public final class CharaIntroDialogue {
             case "zero_rateup" -> "grudge_rateup";
             case "file_deleted" -> "grudge_file";
             case "cmd_strip" -> "grudge_cmd";
-            case "hijack_repel", "hijack_timeout", "hijack_erase" -> grudge;
+            case "hijack_repel", "hijack_timeout", "hijack_erase", "chara_refugee" -> grudge;
             default -> null;
         };
         if (remembered != null) {
             enter("open." + remembered);
+            return;
+        }
+        if (CharaMetaMemory.recentCharaRefugeeExperience()) {
+            enter("open.chara_refugee");
             return;
         }
         if (!CharaHud.inRound() && (grudge == null || grudge.isEmpty()) && CharaClientArchive.isSoulless()
@@ -113,6 +119,17 @@ public final class CharaIntroDialogue {
 
     private void enter(String next) {
         scene = next;
+        String base = "intro." + next;
+        int count = CharaClientArchive.variantCount(base);
+        resolvedSceneKey = base;
+        if (count > 0) {
+            var random = java.util.concurrent.ThreadLocalRandom.current();
+            int index = random.nextInt(count);
+            if (count > 1 && (base + "." + index).equals(lastSceneKeys.get(base)))
+                index = (index + 1 + random.nextInt(count - 1)) % count;
+            resolvedSceneKey = base + "." + index;
+            lastSceneKeys.put(base, resolvedSceneKey);
+        }
         typed = 0;
         hover = -1;
         started = Util.getMillis();
@@ -201,7 +218,7 @@ public final class CharaIntroDialogue {
         }
         int index = hit(mouseX, mouseY);
         if (index < 0) {
-            String plain = CharaFont.plain(line(scene));
+            String plain = CharaFont.plain(CharaClientArchive.text(resolvedSceneKey).getString());
             if ((mouseY - top) / scale >= 8 && (mouseY - top) / scale < optionsTop
                     && Util.getMillis() - started < plain.length() * typingDelay()) {
                 if (CharaMetaMemory.onInterrupt() && CharaClientConfig.full()) {
@@ -276,7 +293,7 @@ public final class CharaIntroDialogue {
         var font = Minecraft.getInstance().font;
         int logical = Math.clamp(available * 58 / 100, 178, 224);
         int textX = 9, textW = logical - textX - 19;
-        String speech = line(scene);
+        String speech = CharaClientArchive.text(resolvedSceneKey).getString();
         String plain = CharaFont.plain(speech);
         String transientSpeech = transientKey != null && now < transientUntil
                 ? CharaClientArchive.text(transientKey).getString() : null;

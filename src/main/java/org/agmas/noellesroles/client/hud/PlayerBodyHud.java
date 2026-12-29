@@ -307,7 +307,7 @@ public class PlayerBodyHud {
                     }
                 }
                 if (!vultured && !hasPenalty) {
-                    var aside = CharaUiMeta.corpseOverwriteAside(deathReason_str);
+                    var aside = CharaUiMeta.corpseOverwriteAside(deathReason_str, targetBody.getId());
                     if (aside != null) context.drawString(renderer, aside, -renderer.width(aside) / 2, nextY, 0xFFD92339);
                 }
                 context.pose().popPose();

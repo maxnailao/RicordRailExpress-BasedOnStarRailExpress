@@ -43,6 +43,8 @@ public record PlayerStatsBeforeRefugee(Vec3 pos, int money, ListTag inventory, V
                 } else {
                     refugeeComponent.addPendingRevival(victim.getUUID(), victim.getX(), victim.getY(), victim.getZ());
                 }
+                if (victim instanceof ServerPlayer sp)
+                    org.agmas.noellesroles.game.roles.neutral.chara.CharaRole.onRefugeePendingDeath(sp);
             }
         });
     }

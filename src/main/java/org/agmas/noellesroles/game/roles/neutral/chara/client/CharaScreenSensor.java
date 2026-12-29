@@ -24,6 +24,7 @@ import pro.fazeclan.river.stupid_express.constants.SEModifiers;
 
 /** 只读观察屏幕和持物，不注册输入处理或更改焦点。 */
 public final class CharaScreenSensor {
+    private static int quitVariantSeed;
     private static Screen currentScreen;
     private static EditBox chatInput;
     private static final Set<String> chatGroups = new HashSet<>();
@@ -170,11 +171,15 @@ public final class CharaScreenSensor {
         }
         if (hovered == null) { quitHovered = null; quitHoverAt = 0; return; }
         long now = Util.getMillis();
-        if (quitHovered != hovered) { quitHovered = hovered; quitHoverAt = now; }
+        if (quitHovered != hovered) {
+            quitHovered = hovered;
+            quitHoverAt = now;
+            quitVariantSeed = java.util.concurrent.ThreadLocalRandom.current().nextInt();
+        }
         if (now - quitHoverAt < 800L) return;
         var font = Minecraft.getInstance().font;
-        var line = CharaClientArchive.text(CharaEffects.isGenocideActive() || CharaHud.state().getInt("lv") >= 19
-                ? "pause.quit_genocide" : "pause.quit");
+        var line = CharaClientArchive.text(CharaClientArchive.pickVariantKey(CharaEffects.isGenocideActive() || CharaHud.state().getInt("lv") >= 19
+                ? "pause.quit_genocide" : "pause.quit", quitVariantSeed));
         int width = font.width(line);
         int x = hovered.getX() + hovered.getWidth() + 5;
         int y = hovered.getY() + (hovered.getHeight() - font.lineHeight) / 2;

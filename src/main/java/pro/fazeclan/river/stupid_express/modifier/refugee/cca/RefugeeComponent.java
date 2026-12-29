@@ -506,6 +506,7 @@ public class RefugeeComponent implements AutoSyncedComponent, ServerTickingCompo
             }
         }
         gameWorldComponent.disableSkillsAndSync();
+        CharaMeta.onNativeCharaRevivedAsLooseEnd(player);
         this.sync();
     }
 
@@ -852,6 +853,7 @@ public class RefugeeComponent implements AutoSyncedComponent, ServerTickingCompo
         });
 
         LoadPlayersStats();
+        CharaMeta.onNativeCharaLooseEndRewind(serverLevel);
         MomentManager.resumeFromDesperado(serverLevel);
         serverLevel.players().forEach(p ->
                 p.addEffect(new MobEffectInstance(ModEffects.BLACK_MONITOR, 40, 0, false, false)));

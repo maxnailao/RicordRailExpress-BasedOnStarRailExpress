@@ -28,11 +28,11 @@ public final class CharaWindowMeta {
         var mc = Minecraft.getInstance();
         long now = Util.getMillis();
         if (CharaCombatOverlay.erasing() || mc.screen instanceof CharaEraseChoiceScreen) return "ERASE";
-        if (CharaEffects.isGenocideActive()) return localizedOr("message.noellesroles.chara.window.genocide", baseTitle);
+        if (CharaEffects.isGenocideActive()) return localizedOr("message.noellesroles.chara." + CharaClientArchive.pickVariantKey("window.genocide", now / 25_000L), baseTitle);
         if (CharaHud.inRound() && !CharaHud.isHuman() && now % 28_000L < 3500L)
             return baseTitle + " - LV " + CharaHud.state().getInt("lv") + " =)";
         if ((CharaClientArchive.isSoulless() || mc.level == null && CharaSoulFile.existsLocal()) && now % 45_000L < 4500L)
-            return localizedOr("message.noellesroles.chara.window.soulless." + Math.floorMod(now / 45_000L, 2), baseTitle);
+            return localizedOr("message.noellesroles.chara." + CharaClientArchive.pickVariantKey("window.soulless", now / 45_000L), baseTitle);
         return baseTitle;
     }
 

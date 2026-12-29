@@ -185,7 +185,7 @@ public class ForensicHud {
                     y += 16;
                 }
             }
-            var aside = CharaUiMeta.corpseOverwriteAside(body.getDeathReason());
+            var aside = CharaUiMeta.corpseOverwriteAside(body.getDeathReason(), body.getId());
             if (aside != null) context.drawString(renderer, aside, -renderer.width(aside) / 2, y, 0xFFD92339);
 
             context.pose().popPose();

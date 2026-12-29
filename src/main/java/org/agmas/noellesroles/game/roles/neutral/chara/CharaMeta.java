@@ -56,6 +56,82 @@ import static org.agmas.noellesroles.game.roles.neutral.chara.CharaRole.*;
 /** 每个对局独立保存不可被 LOAD 回滚的次数和效果。 */
 public final class CharaMeta {
     static final Map<Level, CharaMeta> ROUNDS = new IdentityHashMap<>();
+    private static final class NativeRefugeeTrack {
+        boolean revivedAsLooseEnd, killedAsLooseEnd, rewindSpoken;
+    }
+    private final Map<UUID, NativeRefugeeTrack> nativeCharaRefugees = new HashMap<>();
+    private static final Map<ServerLevel, Set<UUID>> NATIVE_REFUGEES_AT_END = new IdentityHashMap<>();
+    private record NativeLine(long due, UUID player, String key) {}
+    private final PriorityQueue<NativeLine> nativeLines = new PriorityQueue<>(Comparator.comparingLong(NativeLine::due));
+
+    private void nativeLine(ServerPlayer player, int delay, String key) {
+        nativeLines.add(new NativeLine(player.level().getGameTime() + delay, player.getUUID(), key));
+    }
+
+    public static void onNativeCharaRefugeeDeath(ServerPlayer player, CharaRoleData data) {
+        if (player == null || data == null || data.refugeeHijack) return;
+        var round = round(player.serverLevel());
+        round.nativeCharaRefugees.put(player.getUUID(), new NativeRefugeeTrack());
+        var tag = new CompoundTag();
+        tag.putBoolean("nativeCharaRefugeeCountdown", true);
+        ServerPlayNetworking.send(player, new CharaPackets.State(tag));
+        round.nativeLine(player, 25, data.soulless && data.level >= 2 ? "refugee_self.death_soulless"
+                : data.level >= 19 ? "refugee_self.death_genocide"
+                : data.level >= 2 ? "refugee_self.death_fallen" : "refugee_self.death_frisk");
+    }
+
+    public static void onNativeCharaRevivedAsLooseEnd(ServerPlayer player) {
+        var round = ROUNDS.get(player.level());
+        var track = round == null ? null : round.nativeCharaRefugees.get(player.getUUID());
+        if (track == null || track.revivedAsLooseEnd) return;
+        track.revivedAsLooseEnd = true;
+        var tag = new CompoundTag();
+        tag.putBoolean("nativeCharaRefugeeCountdown", false);
+        tag.putBoolean("charaRefugeeExperienced", true);
+        ServerPlayNetworking.send(player, new CharaPackets.State(tag));
+        round.nativeLine(player, 30, "refugee_self.awaken");
+    }
+
+    public static void onNativeCharaLooseEndKill(ServerPlayer killer) {
+        var round = ROUNDS.get(killer.level());
+        var track = round == null ? null : round.nativeCharaRefugees.get(killer.getUUID());
+        if (track == null || !track.revivedAsLooseEnd || track.killedAsLooseEnd
+                || !ModRoles.isLooseEndVariant(SREGameWorldComponent.KEY.get(killer.level()).getRole(killer))) return;
+        track.killedAsLooseEnd = true;
+        round.nativeLine(killer, 16, "refugee_self.loose_kill");
+    }
+
+    public static void onNativeCharaLooseEndRewind(ServerLevel level) {
+        var round = ROUNDS.get(level);
+        if (round == null) return;
+        each(level, p -> {
+            var track = round.nativeCharaRefugees.get(p.getUUID());
+            if (track != null && track.revivedAsLooseEnd && !track.rewindSpoken) {
+                track.rewindSpoken = true;
+                round.nativeLine(p, 20, "refugee_self.rewind");
+            }
+        });
+    }
+
+    public static boolean wasNativeCharaRevivedAsLooseEnd(ServerLevel level, UUID id) {
+        var round = ROUNDS.get(level);
+        var track = round == null ? null : round.nativeCharaRefugees.get(id);
+        return track != null && track.revivedAsLooseEnd || NATIVE_REFUGEES_AT_END.getOrDefault(level, Set.of()).contains(id);
+    }
+
+    private void tickNativeLines(ServerLevel level) {
+        while (!nativeLines.isEmpty() && nativeLines.peek().due() <= level.getGameTime()) {
+            var line = nativeLines.remove();
+            var player = level.getServer().getPlayerList().getPlayer(line.player());
+            if (player == null || player.hasDisconnected() || player.level() != level) continue;
+            try {
+                CharaPackets.say(player, line.key());
+            } catch (RuntimeException | LinkageError error) {
+                Noellesroles.LOGGER.warn("Chara 难民对话发送失败 {}", line.player(), error);
+            }
+        }
+    }
+
     final CharaPeaceManager peace = new CharaPeaceManager();
     final CharaVisionManager vision = new CharaVisionManager(this);
     final Map<UUID, Long> vulnerableUntil = new HashMap<>();
@@ -352,6 +428,7 @@ public final class CharaMeta {
             }
         });
         OnGameStarted.EVENT.register(level -> {
+            NATIVE_REFUGEES_AT_END.remove(level);
             PACIFIED_AT_END.remove(level);
             FALLEN_AT_END.remove(level);
             reset(level);
@@ -366,6 +443,11 @@ public final class CharaMeta {
                 GameUtils.isForcedDeathInProgress(victim) || (killer == null || !isPacified(victim.level(), killer)) && !dodge(victim, killer));
         OnGameEnd.EVENT.register((level, game) -> {
             var round = ROUNDS.get(level);
+            var revived = new HashSet<UUID>();
+            if (round != null) round.nativeCharaRefugees.forEach((id, track) -> {
+                if (track.revivedAsLooseEnd) revived.add(id);
+            });
+            NATIVE_REFUGEES_AT_END.put(level, Set.copyOf(revived));
             var fallen = new HashSet<UUID>();
             if (round != null) {
                 var redeemedAlive = new HashSet<UUID>();
@@ -397,6 +479,7 @@ public final class CharaMeta {
             reset(level);
         });
         ServerWorldEvents.UNLOAD.register((server, level) -> {
+            NATIVE_REFUGEES_AT_END.remove(level);
             PACIFIED_AT_END.remove(level);
             FALLEN_AT_END.remove(level);
             reset(level);
@@ -406,6 +489,7 @@ public final class CharaMeta {
             if (round == null) return;
             if (SREGameWorldComponent.KEY.get(level).getGameStatus() == SREGameWorldComponent.GameStatus.ACTIVE)
                 round.syncForms(level);
+            round.tickNativeLines(level);
             round.weaponHits.forEach(WeaponHit::apply);
             round.weaponHits.clear();
             round.tickPeace(level);
@@ -1097,7 +1181,7 @@ public final class CharaMeta {
                 CustomData.EMPTY).copyTag().getBoolean("chara_judge_gun"), -1, p.inventoryMenu.getCraftSlots());
     }
 
-    static boolean isGenocideOwner(ServerPlayer player) {
+    public static boolean isGenocideOwner(ServerPlayer player) {
         var round = ROUNDS.get(player.level());
         return round != null && round.running && round.owner == player;
     }
@@ -1457,6 +1541,8 @@ public final class CharaMeta {
         var round = ROUNDS.remove(level);
         syncPacifiedToKillers(level);
         if (round != null) {
+            round.nativeCharaRefugees.clear();
+            round.nativeLines.clear();
             round.preyMarks.clear();
             round.brokenSlots.clear();
             round.cuts.clear();

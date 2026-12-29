@@ -17,6 +17,15 @@ import static org.agmas.noellesroles.game.roles.neutral.chara.client.CharaClient
 
 public final class CharaUiMeta {
     private static final int INK = 0xFFD92339;
+    private static final java.util.Map<net.minecraft.client.gui.screens.Screen, Long> screenSeeds = new java.util.WeakHashMap<>();
+    private static long screenSeed() {
+        var screen = mc().screen;
+        return screen == null ? 0L : screenSeeds.computeIfAbsent(screen,
+                ignored -> java.util.concurrent.ThreadLocalRandom.current().nextLong());
+    }
+    private static Component variant(String base) {
+        return CharaClientArchive.text(CharaClientArchive.pickVariantKey(base, screenSeed()));
+    }
     private static boolean bellCut;
     private static net.minecraft.client.gui.screens.Screen mapScreen;
     private static boolean voidMapSoundPlayed;
@@ -28,14 +37,15 @@ public final class CharaUiMeta {
         }
     }
 
-    private static final java.util.Map<net.minecraft.client.gui.screens.Screen, Integer> loadingWhispers =
-            new java.util.WeakHashMap<>();
     private static final java.util.Map<net.minecraft.client.gui.screens.Screen, Long> lobbyWhisperStarts =
             new java.util.WeakHashMap<>();
 
     public static void renderTitleScreenWhisper(GuiGraphics g, int width, int height, boolean waitingForContinue, float intro) {
         if (!enabled() || CharaMetaMemory.inCalm() || !CharaSoulFile.existsLocal()) return;
-        var line = CharaClientArchive.text("title_whisper." + (waitingForContinue ? 0 : 1));
+        String base = waitingForContinue ? "title_whisper.waiting" : "title_whisper.menu";
+        if (CharaClientArchive.variantCount(base) == 0
+                && !net.minecraft.client.resources.language.I18n.exists("message.noellesroles.chara." + base)) base = "title_whisper";
+        var line = variant(base);
         int color = full() ? 0xCFD92339 : 0x35D92339;
         int top = waitingForContinue
                 ? Math.round(height * (.27F + (.102F - .27F) * intro))
@@ -70,9 +80,7 @@ public final class CharaUiMeta {
                 || CharaClientArchive.isLastRoundErased())) return;
         var screen = mc().screen;
         if (screen == null) return;
-        int variant = loadingWhispers.computeIfAbsent(screen,
-                ignored -> java.util.concurrent.ThreadLocalRandom.current().nextInt(3));
-        var line = CharaClientArchive.text("loading_whisper." + variant);
+        var line = variant("loading_whisper");
         // 原有提示占据下方黑边中央，私语贴着最底部，保持两行分离。
         drawWhisper(g, line, width, Math.max(0, height - 9), .8F, full() ? 0xBBD92339 : 0x35D92339);
     }
@@ -80,7 +88,7 @@ public final class CharaUiMeta {
     public static void renderLobbyMenuWhisper(GuiGraphics g, int width, int height) {
         if (!enabled() || CharaMetaMemory.inCalm()
                 || !(CharaClientArchive.isSoulless() || CharaClientArchive.isLastRoundErased())) return;
-        var line = CharaClientArchive.text("menu_welcome");
+        var line = variant("menu_welcome");
         if (!full()) {
             drawWhisper(g, line, width, 8, 1F, 0x35D92339);
             return;
@@ -143,8 +151,12 @@ public final class CharaUiMeta {
     }
 
     public static Component corpseOverwriteAside(String rawReason) {
+        return corpseOverwriteAside(rawReason, 0);
+    }
+
+    public static Component corpseOverwriteAside(String rawReason, int bodyId) {
         return isCharaOverwriteBody(rawReason) && enabled() && !CharaMetaMemory.inCalm()
-                ? CharaClientArchive.text("corpse_overwrite_aside") : null;
+                ? CharaClientArchive.text(CharaClientArchive.pickVariantKey("corpse_overwrite_aside", bodyId)) : null;
     }
 
     public static void renderCorpseOverwriteAside(GuiGraphics g, Font font, String rawReason, int centerX, int y) {
@@ -167,7 +179,7 @@ public final class CharaUiMeta {
 
     public static void renderStatsFooter(GuiGraphics g, int width, int height) {
         if (!enabled() || CharaMetaMemory.inCalm() || !CharaClientArchive.isSoulless() || !viewingOwnStats()) return;
-        var line = CharaClientArchive.text("stats_footer");
+        var line = variant("stats_footer");
         g.drawString(mc().font, line, (width - mc().font.width(line)) / 2, height - 14, 0xAAFF2B42, false);
     }
 
@@ -179,7 +191,7 @@ public final class CharaUiMeta {
     public static void renderVoteRefugeeTease(GuiGraphics g, Font font, String modeResultId,
                                               int centerX, int y, int maxWidth) {
         if (!shouldShowVoteRefugeeTease(modeResultId) || maxWidth < 24) return;
-        String line = CharaClientArchive.text("vote_refugee_tease").getString();
+        String line = variant("vote_refugee_tease").getString();
         int w = Math.min(maxWidth, font.width(CharaFont.text(line)) + 24);
         int left = centerX - w / 2;
         g.fill(left, y - 2, left + w, y + 12, 0xE51C050A);
@@ -285,7 +297,7 @@ public final class CharaUiMeta {
         g.pose().translate(x, y, 1);
         g.pose().scale(scale, scale, 1);
         g.fill(46, 16, 254, 31, 0xFF28060B);
-        g.drawCenteredString(mc().font, CharaClientArchive.text(CharaClientArchive.isLastRoundHijacked() ? "paper_hijack" : "paper"), 150, 19, 0xFFFF3343);
+        g.drawCenteredString(mc().font, variant(CharaClientArchive.isLastRoundHijacked() ? "paper_hijack" : "paper"), 150, 19, 0xFFFF3343);
         g.pose().popPose();
     }
 
@@ -312,8 +324,8 @@ public final class CharaUiMeta {
         boolean hijacked = CharaClientArchive.isLastRoundHijacked() && CharaClientArchive.isLastRoundErased();
         if (full() && (hijacked || CharaMetaMemory.isTampered("select_badge")
                 || (CharaClientArchive.isSoulless() && (Util.getMillis() / 1600L) % 5 == 0))) {
-            String badge = hijacked ? CharaClientArchive.text("tamper.select_badge_hijack." + (Util.getMillis() / 1600L % 2)).getString() : CharaMetaMemory.tamperText("select_badge",
-                    CharaClientArchive.text("tamper.select_badge." + (Util.getMillis() / 1600L % 2)).getString());
+            String badge = hijacked ? CharaClientArchive.text(CharaClientArchive.pickVariantKey("tamper.select_badge_hijack", screenSeed() + Util.getMillis() / 1600L)).getString() : CharaMetaMemory.tamperText("select_badge",
+                    CharaClientArchive.text(CharaClientArchive.pickVariantKey("tamper.select_badge", screenSeed() + Util.getMillis() / 1600L)).getString());
             int badgeW = Math.min(w - 12, mc().font.width(badge));
             g.fill(x + w - badgeW - 9, y + 3, x + w - 3, y + 16, 0xE51C050A);
             g.drawString(mc().font, mc().font.plainSubstrByWidth(badge, badgeW),
@@ -321,7 +333,7 @@ public final class CharaUiMeta {
         }
         String memory = hijacked ? "hijack_void" : CharaClientArchive.isSoulless() ? "soul" : CharaClientArchive.cleansedCount() > 0 ? "cleansed" : CharaClientArchive.wasErased() ? "void"
                 : CharaClientArchive.killedChara() ? "killer" : "new";
-        var line = CharaClientArchive.text("read." + memory, id());
+        var line = CharaClientArchive.text(CharaClientArchive.pickVariantKey("read." + memory, screenSeed()), id());
         int length = mc().font.width(line);
         int left = Math.max(4, Math.min(x + (w - length) / 2, g.guiWidth() - length - 4));
         g.pose().pushPose();
@@ -425,10 +437,10 @@ public final class CharaUiMeta {
     public static boolean isOptionsCharaRowTampered() { return CharaMetaMemory.isTampered("options_row"); }
     public static String tamperOptionsRowTitle(String orig) { return CharaMetaMemory.tamperText("options_row", orig); }
     public static String tamperOptionsRowDesc(String orig) {
-        return isOptionsCharaRowTampered() ? CharaClientArchive.text("tamper.options_row_desc.0").getString() : orig;
+        return isOptionsCharaRowTampered() ? variant("tamper.options_row_desc").getString() : orig;
     }
     public static String tamperOptionsRowBtn(String orig) {
-        return isOptionsCharaRowTampered() ? CharaClientArchive.text("tamper.options_row_btn." + (Util.getMillis() / 400L % 2)).getString() : orig;
+        return isOptionsCharaRowTampered() ? CharaClientArchive.text(CharaClientArchive.pickVariantKey("tamper.options_row_btn", screenSeed() + Util.getMillis() / 400L)).getString() : orig;
     }
     public static boolean isOptionsBackTampered() { return CharaMetaMemory.isTampered("options_back"); }
     public static String tamperOptionsBack(String orig) { return CharaMetaMemory.tamperText("options_back", orig); }

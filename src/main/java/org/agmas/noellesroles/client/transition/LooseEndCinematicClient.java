@@ -166,7 +166,7 @@ public final class LooseEndCinematicClient {
             if (omenAt != 0 && now - omenAt < omenMs) {
                 LooseEndCinematicHud.omen(graphics, now - omenAt);
             }
-            if (countdown) {
+            if (countdown && !isYieldingToCharaRefugeeHud()) {
                 LooseEndCinematicHud.countdown(graphics, client.font, oldFlag, remaining(now), totalMs,
                         now, heartbeatAt, leftBroken, rightBroken, chainLeftAt, chainRightAt);
             }
@@ -463,8 +463,14 @@ public final class LooseEndCinematicClient {
         }
     }
 
+    private static boolean isYieldingToCharaRefugeeHud() {
+        return org.agmas.noellesroles.game.roles.neutral.chara.client.CharaClientConfig.full()
+                && !org.agmas.noellesroles.game.roles.neutral.chara.client.CharaMetaMemory.inCalm()
+                && org.agmas.noellesroles.game.roles.neutral.chara.client.CharaHud.isNativeCharaRefugeeCountdown();
+    }
+
     public static boolean isHandlingRefugeeCountdown() {
-        return countdown && world == Minecraft.getInstance().level;
+        return countdown && world == Minecraft.getInstance().level && !isYieldingToCharaRefugeeHud();
     }
 
     static boolean isHoldingMoodDock() {

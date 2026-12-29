@@ -84,6 +84,21 @@ public final class CharaClientArchive {
         Minecraft.getInstance().getSoundManager().play(SimpleSoundInstance.forUI(event, 1f));
     }
 
+    public static int variantCount(String base) {
+        int count = 0;
+        while (net.minecraft.client.resources.language.I18n.exists("message.noellesroles.chara." + base + "." + count)) count++;
+        return count;
+    }
+
+    public static String pickVariantKey(String base, int seed) {
+        return pickVariantKey(base, (long) seed);
+    }
+
+    public static String pickVariantKey(String base, long seed) {
+        int count = variantCount(base);
+        return count == 0 ? base : base + "." + Math.floorMod(seed, count);
+    }
+
     public static Component text(String key, Object... args) {
         return CharaFont.style(Component.translatable("message.noellesroles.chara." + key, args));
     }
