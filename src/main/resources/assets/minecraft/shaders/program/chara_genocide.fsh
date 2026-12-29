@@ -2,14 +2,30 @@
 uniform sampler2D DiffuseSampler;
 uniform vec2 OutSize;
 uniform float Strength, Tier, Proximity, InvertPulse, Motion, Elapsed;
+uniform vec4 CutA, CutB;
+uniform float CutPower;
 in vec2 texCoord;
 out vec4 fragColor;
 
 float lightness(vec3 c) { return dot(c, vec3(0.299, 0.587, 0.114)); }
 vec3 tap(vec2 p) { return texture(DiffuseSampler, clamp(p, 0.0, 1.0)).rgb; }
 
+vec2 shear(vec2 uv, vec4 line) {
+    vec2 v = (line.zw - line.xy) * OutSize;
+    vec2 p = (uv - line.xy) * OutSize;
+    float len = max(length(v), 0.001);
+    vec2 axis = v / len;
+    float d = dot(p, vec2(-axis.y, axis.x));
+    float a = dot(p, axis);
+    float reach = 1.0 - smoothstep(0., 48., max(-a, a - len));
+    return axis * sign(d) * reach * (1.0 - smoothstep(8., 98., abs(d)));
+}
+
 void main() {
     vec2 uv = texCoord;
+    if (CutPower > 0.) {
+        uv += round(clamp(shear(uv, CutA) + shear(uv, CutB), -1., 1.) * 4. * CutPower) / OutSize;
+    }
     vec2 delta = uv - 0.5;
     float dist = length(delta);
     vec2 dir = normalize(delta + vec2(0.0001));

@@ -20,10 +20,10 @@ public final class CharaEffects {
 
     public static boolean isGenocideActive() { return active; }
     public static long renderedWorldFrame() { return worldFrame; }
-    public static boolean wantsPostShader() { return CharaGenocideHud.shaderStrength() > .001F || CharaGenocideHud.shaderInvert() > .005F; }
+    public static boolean wantsPostShader() { return CharaWorldSlashRenderer.split() > 0 || CharaGenocideHud.shaderStrength() > .001F || CharaGenocideHud.shaderInvert() > .005F; }
     private static final long SHADER_CLOCK_START = System.nanoTime();
     public static float shaderTime() { return (float) (((System.nanoTime() - SHADER_CLOCK_START) * 1.0e-9) % 86400.0); }
-    public static float fadeStep() { return CharaGenocideHud.fadeStep; }
+    public static float fadeStep() { return CharaWorldSlashRenderer.split() > 0 ? 1 : CharaGenocideHud.fadeStep; }
 
     public static void configure(net.minecraft.client.renderer.PostPass pass, float visibility) {
         var effect = pass.getEffect();
@@ -34,6 +34,9 @@ public final class CharaEffects {
         effect.safeGetUniform("InvertPulse").set(CharaGenocideHud.shaderInvert() * visibility);
         effect.safeGetUniform("Motion").set(CharaGenocideHud.shaderMotion());
         effect.safeGetUniform("Elapsed").set(shaderTime());
+        effect.safeGetUniform("CutA").set(CharaWorldSlashRenderer.seam());
+        effect.safeGetUniform("CutB").set(CharaWorldSlashRenderer.secondSeam());
+        effect.safeGetUniform("CutPower").set(CharaWorldSlashRenderer.split() * visibility);
     }
 
     private static int brokenSlot = -1, brokenTicks, brokenShopTicks;
@@ -128,6 +131,7 @@ public final class CharaEffects {
     }
 
     static void render(GuiGraphics g, float partialTick) {
+        CharaWorldSlashRenderer.hud(g);
         if (active) {
             int w = g.guiWidth(), h = g.guiHeight();
             int depth = Math.max(12, Math.min(w, h) / 10);
