@@ -25,6 +25,12 @@ import io.wifi.starrailexpress.index.TMMItems;
 import io.wifi.starrailexpress.util.ShopEntry;
 import io.wifi.starrailexpress.util.TrueFalseResult;
 import java.util.List;
+import java.util.UUID;
+import net.minecraft.world.InteractionHand;
+import net.minecraft.world.entity.Entity;
+import net.minecraft.world.phys.Vec3;
+import org.jetbrains.annotations.Nullable;
+import org.agmas.noellesroles.game.roles.neutral.roulette_devil.RouletteDevilRole;
 import java.util.function.Consumer;
 import net.exmo.sre.meeting.MeetingManager;
 import net.fabricmc.fabric.api.entity.event.v1.ServerEntityWorldChangeEvents;
@@ -342,8 +348,8 @@ public final class CharaRole extends EggRole implements org.agmas.noellesroles.g
                     .withStyle(style -> style.withFont(Noellesroles.id("ut_pixel"))), true);
             return;
         }
-        data.guardUntil = now + 12;
-        data.guardReady = now + (CharaMeta.isGenocideOwner(player) ? 200 : 500);
+        data.guardUntil = now + 15;
+        data.guardReady = now + (CharaMeta.isGenocideOwner(player) ? 200 : 360);
         data.stabUntil = 0;
         data.publish();
         tell(player, "guard");
@@ -361,12 +367,13 @@ public final class CharaRole extends EggRole implements org.agmas.noellesroles.g
         if (data == null || data.guardUntil <= player.level().getGameTime() || !active(player)
                 || !player.getMainHandItem().is(CharaItems.KNIFE) || !CharaItems.awakened(player.getMainHandItem())) return false;
         data.guardUntil = 0;
-        data.publish();
-        if (canCounter) repel(player, attacker, 30);
+        CharaPackets.knifeMotion(player, "parry");
+        if (canCounter) repel(player, attacker, 40);
         soundWorld(player, CharaSounds.BLOCK);
         CharaPackets.fx(player, CharaPackets.FxType.BLOCK, player.getEyePosition().add(player.getLookAngle().scale(.85)));
+        boolean countered = canCounter && CharaMeta.counter(player, attacker, data);
+        data.publish();
         if (!canCounter) return true;
-        boolean countered = CharaMeta.counter(player, attacker, data);
         if (!countered) data.narrate(player, "parry", attacker.getScoreboardName());
         CharaReplay.parry(player, attacker, countered);
         return true;
@@ -414,7 +421,7 @@ public final class CharaRole extends EggRole implements org.agmas.noellesroles.g
         return true;
     }
 
-    public static boolean canStab(ServerPlayer owner, net.minecraft.world.entity.Entity target) {
+    public static boolean canStab(ServerPlayer owner, Entity target) {
         var data = data(owner);
         long now = owner.level().getGameTime();
         return data != null && data.level > 1 && data.stabUntil > now && data.knifeAt <= now && active(owner)
@@ -427,37 +434,153 @@ public final class CharaRole extends EggRole implements org.agmas.noellesroles.g
         return data != null && data.hitTick == attacker.level().getGameTime() && victim.getUUID().equals(data.hitTarget);
     }
 
-    public static boolean strike(ServerPlayer owner, net.minecraft.world.entity.Entity target) {
+    static boolean isWidenedTarget(ServerPlayer owner, @Nullable Entity target) {
+        var d = data(owner);
+        var level = owner.level();
+        return d != null && (d.isFrenzyActive(level.getGameTime()) || d.level >= 7 && target instanceof Player victim
+                && (CharaMeta.isPreyMarkedBy(level, owner.getUUID(), victim.getUUID())
+                || CharaMeta.isAnySlotBroken(level, victim) || CharaMeta.isVulnerable(level, victim)));
+    }
+
+    public static boolean isPerfectStabReach(ServerPlayer owner, ServerPlayer target) {
+        var d = data(owner);
+        return d != null && d.stabUntil > owner.level().getGameTime()
+                && (CharaItems.isPerfectWindow(d.releaseTicks, isWidenedTarget(owner, target))
+                || CharaMeta.isVulnerable(owner.level(), target));
+    }
+
+    private static void lunge(ServerPlayer owner, Entity target) {
+        var dir = target.position().subtract(owner.position()).multiply(1, 0, 1);
+        if (dir.lengthSqr() > .04) step(owner, dir.normalize().scale(dir.length() < 1.1 ? .32 : .56));
+    }
+
+    private static void step(ServerPlayer owner, Vec3 dir) {
+        owner.setDeltaMovement(dir.x, Math.max(owner.getDeltaMovement().y, .06), dir.z);
+        owner.hurtMarked = true;
+        owner.fallDistance = 0;
+    }
+
+    private static void knifeCooldown(ServerPlayer owner, CharaRoleData data, int ticks) {
+        data.knifeAt = owner.level().getGameTime() + ticks;
+        owner.getCooldowns().addCooldown(CharaItems.KNIFE, ticks);
+    }
+
+    public static boolean strike(ServerPlayer owner, Entity target) {
         var data = data(owner);
         if (data == null) return false;
+        long now = owner.level().getGameTime();
         data.stabUntil = 0;
-        int base = GameConstants.ITEM_COOLDOWNS.getOrDefault(io.wifi.starrailexpress.index.TMMItems.KNIFE, 600);
-        int cooldown = Math.max(Math.round(base * .60F), Math.round(base * .75F) - data.level / 6 * 20);
-        boolean crit = data.crit;
+        boolean perfect = CharaItems.isPerfectWindow(data.releaseTicks, isWidenedTarget(owner, target));
+        if (target instanceof Player victim && CharaMeta.consumeVulnerable(owner.level(), victim)) perfect = true;
+        data.crit = perfect;
+        boolean genocide = CharaMeta.isGenocideOwner(owner);
         if (target instanceof Player victim) {
-            if (parry(victim, owner) || CharaMeta.dodge(victim, owner)) {
-                if (CharaMeta.isGenocideOwner(owner)) recoverKnife(owner, data, owner.level().getGameTime());
-                else data.knifeAt = owner.level().getGameTime() + 80;
+            if (parry(victim, owner)) {
+                knifeCooldown(owner, data, genocide ? 50 : 80);
+                return false;
+            }
+            if (CharaMeta.dodge(victim, owner)) {
+                if (data.level >= 7 && perfect && victim instanceof ServerPlayer hit)
+                    armRiposte(owner, data, hit, genocide ? 40 : 60);
+                else knifeCooldown(owner, data, genocide ? 50 : 80);
                 return false;
             }
             if (data.level <= 18 && victim instanceof ServerPlayer hit) CharaMeta.flashVessel(hit, owner);
-            if (CharaMeta.consumeVulnerable(owner.level(), victim)) crit = true;
-            data.crit = crit;
-            data.pendingCritBreak = crit;
-            data.hitTick = owner.level().getGameTime();
-            data.hitTarget = victim.getUUID();
         }
+        data.hitPerfect = data.pendingCritBreak = perfect;
+        data.lastHitRiposte = false;
+        data.hitTick = now;
+        data.hitTarget = target.getUUID();
         data.whiffStreak = 0;
-        if (CharaMeta.isGenocideOwner(owner)) cooldown = crit ? 80 : 140;
-        else if (crit) cooldown = Math.max(240, cooldown - 100);
-        data.knifeAt = owner.level().getGameTime() + cooldown;
-        owner.getCooldowns().addCooldown(CharaItems.KNIFE, cooldown);
+        if (perfect) {
+            lunge(owner, target);
+            CharaPackets.knifeMotion(owner, "perfect");
+            if (data.level >= 7 && target instanceof ServerPlayer victim) {
+                // 破盾与拒死都可能发生在伤害链后段，下一刻才知道是否能追刀。
+                data.later(1, () -> {
+                    if (data.hitTick == now && !data.lastHitRiposte && victim.level() == owner.level()
+                            && GameUtils.isPlayerAliveAndSurvival(owner) && GameUtils.isPlayerAliveAndSurvival(victim)
+                            && !victim.hasDisconnected())
+                        armRiposte(owner, data, victim, CharaMeta.isGenocideOwner(owner) ? 40 : 60);
+                });
+            }
+        } else data.perfectStreak = 0;
+        int base = GameConstants.ITEM_COOLDOWNS.getOrDefault(TMMItems.KNIFE, 600);
+        int cooldown = Math.max(Math.round(base * .60F), Math.round(base * .75F) - data.level / 6 * 20);
+        if (genocide) cooldown = perfect ? 80 : 140;
+        else if (perfect) cooldown = Math.max(240, cooldown - 100);
+        knifeCooldown(owner, data, cooldown);
         owner.serverLevel().playSound(null, target.getX(), target.getY(), target.getZ(), CharaSounds.DAMAGE,
-                SoundSource.PLAYERS, 1F, crit ? 1.08F : 1F);
-        CharaPackets.fx(owner, crit ? CharaPackets.FxType.KNIFE_CRIT : CharaPackets.FxType.KNIFE_HIT,
+                SoundSource.PLAYERS, 1F, perfect ? 1.08F : 1F);
+        CharaPackets.fx(owner, perfect ? CharaPackets.FxType.KNIFE_CRIT : CharaPackets.FxType.KNIFE_HIT,
                 target.position().add(0, target.getBbHeight() * .6, 0));
-        if (crit) data.later(17, () -> CharaPackets.say(owner, "crit"));
+        if (perfect) data.later(17, () -> {
+            if (data.hitTick == now && data.perfectStreak < 2) CharaPackets.say(owner, "crit");
+        });
         return true;
+    }
+
+    private static void armRiposte(ServerPlayer owner, CharaRoleData data, ServerPlayer victim, int fallbackCd) {
+        if (data.level < 7 || !active(owner) || CharaMeta.disarmed(owner)) return;
+        data.riposteUntil = owner.level().getGameTime() + 24;
+        data.riposteTarget = victim.getUUID();
+        data.ripostePendingCd = fallbackCd;
+        data.riposteActive = true;
+        data.knifeAt = 0;
+        owner.getCooldowns().removeCooldown(CharaItems.KNIFE);
+        owner.playNotifySound(CharaSounds.UI_SELECT, SoundSource.PLAYERS, .7F, 1.35F);
+        data.publish();
+    }
+
+    private static ServerPlayer riposteTarget(ServerPlayer owner, UUID preferred) {
+        var aimed = CharaItems.aim(owner, 4.2);
+        if (aimed != null) return aimed;
+        if (preferred != null && owner.serverLevel().getPlayerByUUID(preferred) instanceof ServerPlayer victim
+                && victim != owner && victim.level() == owner.level() && GameUtils.isPlayerAliveAndSurvival(victim)
+                && RouletteDevilRole.canTarget(victim) && owner.distanceToSqr(victim) <= 4.2 * 4.2
+                && owner.hasLineOfSight(victim)
+                && owner.getLookAngle().dot(victim.getEyePosition().subtract(owner.getEyePosition()).normalize()) >= .57)
+            return victim;
+        return null;
+    }
+
+    static void performRiposte(ServerPlayer owner) {
+        var data = data(owner);
+        long now = owner.level().getGameTime();
+        if (data == null || !data.riposteActive || data.riposteUntil <= now) return;
+        var preferred = data.riposteTarget;
+        data.clearRiposte();
+        var victim = riposteTarget(owner, preferred);
+        step(owner, Vec3.directionFromRotation(0, owner.getYRot()).scale(.36));
+        owner.serverLevel().playSound(null, owner.getX(), owner.getY(), owner.getZ(), CharaSounds.SLASH,
+                SoundSource.PLAYERS, 1F, 1.18F);
+        CharaPackets.knifeMotion(owner, "riposte");
+        data.publish();
+        if (victim == null) {
+            data.perfectStreak = 0;
+            knifeCooldown(owner, data, 40);
+            return;
+        }
+        if (parry(victim, owner)) {
+            knifeCooldown(owner, data, 60);
+            return;
+        }
+        if (CharaMeta.dodge(victim, owner, false)) {
+            knifeCooldown(owner, data, 40);
+            return;
+        }
+        lunge(owner, victim);
+        data.crit = data.hitPerfect = data.lastHitRiposte = data.pendingCritBreak = true;
+        data.hitTick = now;
+        data.hitTarget = victim.getUUID();
+        data.whiffStreak = 0;
+        knifeCooldown(owner, data, CharaMeta.isGenocideOwner(owner) ? 70 : 160);
+        owner.serverLevel().playSound(null, victim.getX(), victim.getY(), victim.getZ(), CharaSounds.HEAVY_DAMAGE,
+                SoundSource.PLAYERS, .95F, 1.12F);
+        CharaPackets.fx(owner, CharaPackets.FxType.KNIFE_RIPOSTE, victim.position().add(0, victim.getBbHeight() * .6, 0));
+        GameUtils.killPlayer(victim, true, owner, GameConstants.DeathReasons.KNIFE);
+        owner.swing(InteractionHand.MAIN_HAND);
+        data.later(12, () -> CharaPackets.say(owner, "riposte_hit"));
     }
 
     @Override public boolean onUseKnifeHit(Player player, Player target) {
@@ -472,6 +595,35 @@ public final class CharaRole extends EggRole implements org.agmas.noellesroles.g
 
     static void tell(ServerPlayer player, String key) {
         CharaPackets.say(player, key);
+    }
+
+    private static void perfectKill(ServerPlayer owner, Player victim, CharaRoleData d, boolean genocide) {
+        long now = owner.level().getGameTime();
+        if (!genocide) owner.addEffect(new MobEffectInstance(MobEffects.MOVEMENT_SPEED, 30, 0));
+        if (++d.perfectStreak >= 2) d.later(16, () -> CharaPackets.say(owner, "perfect_streak"));
+        if (genocide) {
+            d.frenzyUntil = now + 50;
+            if (d.knifeAt > now + 50) knifeCooldown(owner, d, 50);
+            d.later(14, () -> CharaPackets.say(owner, "genocide_frenzy"));
+        }
+        if (d.level < 13) return;
+        var game = SREGameWorldComponent.KEY.get(owner.level());
+        boolean[] affected = {false};
+        each(owner.serverLevel(), other -> {
+            if (other == owner || other == victim || other.distanceToSqr(victim) > 2.6 * 2.6
+                    || !GameUtils.isPlayerAliveAndSurvival(other) || CharaMeta.isExemptRole(game, other)
+                    || !victim.hasLineOfSight(other)) return;
+            var away = other.position().subtract(victim.position()).multiply(1, 0, 1).normalize().scale(.42);
+            other.addEffect(new MobEffectInstance(MobEffects.MOVEMENT_SLOWDOWN, 30, 0));
+            other.push(away.x, .12, away.z);
+            other.hurtMarked = true;
+            other.playNotifySound(CharaSounds.HEART_CRACK, SoundSource.PLAYERS, .7F, 1.05F);
+            affected[0] = true;
+        });
+        if (affected[0]) {
+            CharaPackets.fx(owner, CharaPackets.FxType.KNIFE_SHOCKWAVE, victim.position().add(0, .9, 0));
+            d.later(14, () -> CharaPackets.say(owner, "shockwave_kill"));
+        }
     }
 
     private static void recoverKnife(ServerPlayer owner, CharaRoleData data, long impact) {
@@ -511,7 +663,10 @@ public final class CharaRole extends EggRole implements org.agmas.noellesroles.g
 
     private static void cleanup(Player p) {
         var d = RoleData.getNullable(CharaRoleData.class, p);
-        if (d != null) d.clearStar();
+        if (d != null) {
+            d.resetKnife();
+            d.clearStar();
+        }
     }
 
     public static boolean isGenocideActive(Player player) {
@@ -582,7 +737,7 @@ public final class CharaRole extends EggRole implements org.agmas.noellesroles.g
             // 暴击可能先破盾再击杀，下一刻确认存活，冷却仍从命中时算起。
             long impact = data.hitTick;
             data.later(1, () -> {
-                if (data.hitTick == impact && data.knifeAt > impact + 50 && CharaMeta.isGenocideOwner(owner)
+                if (data.hitTick == impact && !data.hitPerfect && data.knifeAt > impact + 50 && CharaMeta.isGenocideOwner(owner)
                         && GameUtils.isPlayerAliveAndSurvival(victim)) recoverKnife(owner, data, impact);
             });
             data.later(4, () -> {
@@ -730,10 +885,13 @@ public final class CharaRole extends EggRole implements org.agmas.noellesroles.g
             var victimData = data(victim);
             if (victimData != null && reason != null && "chara_genocide_timeout".equals(reason.getPath())) victimData.timeoutLoss = true;
             cleanup(victim);
+            if (victimData != null) victimData.publish();
             if (!(killer instanceof ServerPlayer p) || victim == p) return;
             CharaMeta.markRecentKill(p.serverLevel(), p.getUUID(), 360);
             var d = data(p);
-            if (d != null && !d.erased && CharaMeta.isGenocideOwner(p)) {
+            boolean genocide = d != null && !d.erased && CharaMeta.isGenocideOwner(p);
+            if (d != null && !d.erased && d.hitPerfect && knifeImpact(p, victim)) perfectKill(p, victim, d, genocide);
+            if (genocide) {
                 d.hp = Math.min(d.maxHp, d.hp + 20);
                 p.addEffect(new MobEffectInstance(MobEffects.MOVEMENT_SPEED, 40, 0));
                 d.publish();
@@ -762,7 +920,7 @@ public final class CharaRole extends EggRole implements org.agmas.noellesroles.g
             d.kills++;
             d.fall(p);
             d.gain(p, rival ? 25 : 20);
-            if (!d.crit || !knifeImpact(p, victim)) {
+            if (!d.hitPerfect || !knifeImpact(p, victim)) {
                 int preyCount = oldPreyCount;
                 String stage = d.level < 7 ? "kill_early" : d.level < 13 ? "kill_mid" : "kill_late";
                 d.later(17, () -> {

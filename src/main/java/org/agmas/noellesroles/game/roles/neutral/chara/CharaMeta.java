@@ -20,6 +20,8 @@ import net.fabricmc.fabric.api.event.lifecycle.v1.*;
 import net.fabricmc.fabric.api.event.player.*;
 import net.fabricmc.fabric.api.networking.v1.*;
 import net.minecraft.nbt.CompoundTag;
+import net.minecraft.nbt.ListTag;
+import net.minecraft.nbt.StringTag;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.network.chat.Component;
 import net.minecraft.server.level.*;
@@ -150,6 +152,7 @@ public final class CharaMeta {
 
     final CharaPeaceManager peace = new CharaPeaceManager();
     final CharaVisionManager vision = new CharaVisionManager(this);
+    int knifeRevision;
     final Map<UUID, Long> vulnerableUntil = new HashMap<>();
     private final Set<UUID> fallenPlayers = new HashSet<>();
     static final Map<ServerLevel, Set<UUID>> PACIFIED_AT_END = new IdentityHashMap<>();
@@ -466,7 +469,8 @@ public final class CharaMeta {
         AfterShieldAllowPlayerDeathWithKiller.EVENT.register(CharaRole.CHARA_WARD_PHASE,
                 (victim, killer, reason) -> bypassHealth(victim, reason) || !saveLife(victim, killer));
         AllowPlayerDeathWithKiller.EVENT.register((victim, killer, reason) ->
-                GameUtils.isForcedDeathInProgress(victim) || (killer == null || !isPacified(victim.level(), killer)) && !dodge(victim, killer));
+                GameUtils.isForcedDeathInProgress(victim) || (killer == null || !isPacified(victim.level(), killer)) && !dodge(victim, killer,
+                        !(killer != null && knifeImpact(killer, victim) && data(killer).lastHitRiposte)));
         OnGameEnd.EVENT.register((level, game) -> {
             var round = ROUNDS.get(level);
             var revived = new HashSet<UUID>();
@@ -605,12 +609,45 @@ public final class CharaMeta {
         return round != null && round.cuts.getOrDefault(p.getUUID(), 0L) > p.level().getGameTime();
     }
 
-    static boolean consumeVulnerable(Level level, Player target) {
+    void writeKnifeTargets(ServerPlayer owner, CompoundTag tag) {
+        var widened = new ListTag();
+        var vulnerable = new ListTag();
+        long now = owner.level().getGameTime();
+        var ids = new HashSet<UUID>();
+        preyMarks.forEach((id, mark) -> {
+            if (mark.until > now && owner.getUUID().equals(mark.ownerId)) ids.add(id);
+        });
+        brokenSlots.forEach((id, slot) -> {
+            if (slot.until > now) ids.add(id);
+        });
+        vulnerableUntil.forEach((id, until) -> {
+            if (until > now) {
+                ids.add(id);
+                vulnerable.add(StringTag.valueOf(id.toString()));
+            }
+        });
+        ids.forEach(id -> widened.add(StringTag.valueOf(id.toString())));
+        tag.put("widenedTargets", widened);
+        // 破绽在低等级、绿区外也能触发完美刀距。
+        tag.put("vulnerableTargets", vulnerable);
+    }
+
+    static void markVulnerable(ServerLevel level, UUID target, long until) {
+        var round = round(level);
+        round.vulnerableUntil.merge(target, until, Math::max);
+        round.knifeRevision++;
+    }
+
+    static boolean isVulnerable(Level level, Player target) {
         var round = ROUNDS.get(level);
-        if (round == null || target == null) return false;
-        Long until = round.vulnerableUntil.get(target.getUUID());
-        if (until == null || until <= level.getGameTime()) return false;
+        return round != null && round.vulnerableUntil.getOrDefault(target.getUUID(), 0L) > level.getGameTime();
+    }
+
+    static boolean consumeVulnerable(Level level, Player target) {
+        if (!isVulnerable(level, target)) return false;
+        var round = ROUNDS.get(level);
         round.vulnerableUntil.remove(target.getUUID());
+        round.knifeRevision++;
         return true;
     }
 
@@ -697,7 +734,8 @@ public final class CharaMeta {
 
     private void tickBrokenSlots(ServerLevel level) {
         long now = level.getGameTime();
-        preyMarks.values().removeIf(mark -> mark.until <= now);
+        if (preyMarks.values().removeIf(mark -> mark.until <= now)) knifeRevision++;
+        if (vulnerableUntil.values().removeIf(until -> until <= now)) knifeRevision++;
         if (brokenSlots.isEmpty() && cuts.isEmpty()) return;
         each(level, p -> {
             var id = p.getUUID();
@@ -706,6 +744,7 @@ public final class CharaMeta {
             if (expired) cuts.remove(id);
             if (broken != null && broken.until <= now) {
                 brokenSlots.remove(id);
+                knifeRevision++;
                 expired = true;
             } else if (broken != null && p.getInventory().selected == broken.slot) switchSlot(p, broken.alt);
             if (expired) syncBroken(p, false);
@@ -830,6 +869,7 @@ public final class CharaMeta {
         data.huntRecords.put(name, kind + "|" + shields + "|" + (judge != null ? 1 : 0)
                 + "|" + (judge != null && judge.miss ? 1 : 0));
         round.preyMarks.put(target.getUUID(), new PreyMark(owner.getUUID(), now + 160));
+        round.knifeRevision++;
         data.huntCheckReadyAt = now + (isGenocideOwner(owner) ? 180 : 360);
         data.genocideActGlobalAt = now + 30;
         data.publish();
@@ -849,8 +889,10 @@ public final class CharaMeta {
     static void castSlotBreak(ServerPlayer owner, ServerPlayer target, CharaRoleData data, long now) {
         data.breakReadyAt = now + (isGenocideOwner(owner) ? 280 : 440);
         data.genocideActGlobalAt = now + 30;
-        data.publish();
-        if (parry(target, owner)) return;
+        if (parry(target, owner)) {
+            data.publish();
+            return;
+        }
         var round = round(owner.serverLevel());
         var id = target.getUUID();
         int slot = Math.clamp(target.getInventory().selected, 0, 8);
@@ -859,6 +901,8 @@ public final class CharaMeta {
         int duration = round.running && round.judges.containsKey(id) ? 60 : 90;
         int alt = pickSafeSlot(target, slot);
         round.brokenSlots.put(id, new BrokenSlot(slot, alt, now + duration, key));
+        round.knifeRevision++;
+        data.publish();
         if (key) round.cuts.put(id, now + 100);
         else target.addEffect(new MobEffectInstance(MobEffects.MOVEMENT_SLOWDOWN, 40, 0));
         switchSlot(target, alt);
@@ -988,7 +1032,7 @@ public final class CharaMeta {
                 CharaPackets.fx(target, CharaPackets.FxType.KNIFE_CRIT, target.position().add(0, 1, 0));
                 GameUtils.killPlayer(target, true, caster, Noellesroles.id("chara_erase_slash"));
                 // 击杀赏金回调需要先读取猎物印记。
-                if (shielded) preyMarks.remove(target.getUUID());
+                if (shielded && preyMarks.remove(target.getUUID()) != null) knifeRevision++;
                 if (!GameUtils.isPlayerAliveAndSurvival(target)) {
                     killsRemaining--;
                     killed.add(target);
@@ -1253,9 +1297,12 @@ public final class CharaMeta {
         var round = round(player.serverLevel());
         long now = player.level().getGameTime();
         round.vision.parried.put(attacker.getUUID(), now + 60);
-        if (!isGenocideOwner(player)) return false;
         d.knifeAt = 0;
         player.getCooldowns().removeCooldown(CharaItems.KNIFE);
+        if (!isGenocideOwner(player)) {
+            markVulnerable(player.serverLevel(), attacker.getUUID(), now + 80);
+            return false;
+        }
         player.addEffect(new MobEffectInstance(MobEffects.MOVEMENT_SPEED, 30, 1));
         if (!(attacker instanceof ServerPlayer target) || target.level() != player.level()
                 || player.distanceToSqr(target) > 324) return false;
@@ -1264,7 +1311,7 @@ public final class CharaMeta {
         round.broadcastSlash(player.serverLevel(), new CharaPackets.Slash(start, end, start, start, now, true));
         flashVessel(target, player);
         breakShield(target, player);
-        round.vulnerableUntil.merge(target.getUUID(), now + 80, Math::max);
+        markVulnerable(player.serverLevel(), target.getUUID(), now + 80);
         target.addEffect(new MobEffectInstance(MobEffects.MOVEMENT_SLOWDOWN, 40, 0));
         target.addEffect(new MobEffectInstance(MobEffects.GLOWING, 40, 0));
         soundWorld(target, CharaSounds.HEAVY_DAMAGE);
@@ -1497,7 +1544,6 @@ public final class CharaMeta {
             failHijack(level, departed, null);
             return;
         }
-        vulnerableUntil.values().removeIf(until -> until <= level.getGameTime());
         if (owner == null || duration == 0 || d.erased) return;
         boolean active = !combatPaused(level) && MomentManager.isActive(level, CHARA_JUDGEMENT);
         if (active != running) setRunning(level, active);
@@ -1570,13 +1616,14 @@ public final class CharaMeta {
         round.peace.stashedWeapons.remove(id);
         round.peace.redeemedKillers.remove(id);
         if (round.peace.pacifiedKillers.remove(id)) syncPacifiedToKillers(level);
-        round.preyMarks.remove(id);
-        round.preyMarks.values().removeIf(mark -> mark.ownerId.equals(id));
+        boolean changed = round.preyMarks.remove(id) != null;
+        changed |= round.preyMarks.values().removeIf(mark -> mark.ownerId.equals(id));
         round.vision.bellRevealed.remove(id);
         var broken = round.brokenSlots.remove(id);
         var seal = round.cuts.remove(id);
         if (broken != null || seal != null) round.syncBroken(player, false);
-        round.vulnerableUntil.remove(id);
+        changed |= round.vulnerableUntil.remove(id) != null;
+        if (changed || broken != null) round.knifeRevision++;
         round.pendingSlashes.remove(id);
         if (player == round.owner) {
             if (RefugeeComponent.KEY.get(level).isHijacker(id)) {
@@ -1628,6 +1675,7 @@ public final class CharaMeta {
         armedBellPos = null;
         vision.bellRevealed.clear();
         vulnerableUntil.clear();
+        knifeRevision++;
         judges.clear();
         pendingSlashes.clear();
         publicTier = 0;

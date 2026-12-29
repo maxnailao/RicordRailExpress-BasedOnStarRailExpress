@@ -30,7 +30,8 @@ final class CharaWorldEffectsRenderer {
         if (level == null) return;
         var pos = packet.pos();
         var player = net.minecraft.client.Minecraft.getInstance().player;
-        if (packet.effect() == FxType.KNIFE_CRIT && CharaEffects.isGenocideActive()
+        if ((packet.effect() == FxType.KNIFE_CRIT || packet.effect() == FxType.KNIFE_RIPOSTE)
+                && CharaEffects.isGenocideActive()
                 && player != null && player.position().distanceToSqr(pos) <= 324)
             CharaGenocideHud.triggerInvert(.55F);
         switch (packet.effect()) {
@@ -77,6 +78,7 @@ final class CharaWorldEffectsRenderer {
     static void tick() {
         long now = Util.getMillis();
         effects.removeIf(e -> now - e.start >= switch (e.packet.effect()) {
+            case KNIFE_SHOCKWAVE -> 360;
             case RIFT -> 3500;
             case MARK, SLOT_BREAK -> 650;
             default -> 1550;
@@ -114,6 +116,19 @@ final class CharaWorldEffectsRenderer {
         }
     }
 
+    private static void shockwave(BufferBuilder batch, PoseStack poses, long age) {
+        float t = Math.min(1F, age / 360F);
+        float radius = 2.6F * (1 - (1 - t) * (1 - t));
+        int alpha = Math.round(240 * (1 - t * t)) << 24;
+        var matrix = poses.last().pose();
+        for (int i = 0; i < 144; i++) {
+            double angle = i * Math.PI / 72;
+            float x = (float) Math.cos(angle), z = (float) Math.sin(angle);
+            pixel(batch, matrix, radius * x, 0, radius * z, .064F, alpha | 0xFF1032);
+            pixel(batch, matrix, (radius - .045F) * x, .006F, (radius - .045F) * z, .033F, alpha | 0xFFF7ED);
+        }
+    }
+
     private static void pixel(BufferBuilder b, org.joml.Matrix4f m, float x, float y, float z, float r, int color) {
         b.addVertex(m, x-r, y, z-r).setColor(color);
         b.addVertex(m, x+r, y, z-r).setColor(color);
@@ -142,11 +157,13 @@ final class CharaWorldEffectsRenderer {
                     var relative = effect.packet.pos().subtract(context.camera().getPosition());
                     var kind = effect.packet.effect();
                     if (kind == FxType.MARK || kind == FxType.SLOT_BREAK || kind == FxType.KNIFE_HIT
-                            || kind == FxType.KNIFE_CRIT || kind == FxType.BLOCK || kind == FxType.MISS)
+                            || kind == FxType.KNIFE_CRIT || kind == FxType.KNIFE_RIPOSTE
+                            || kind == FxType.BLOCK || kind == FxType.MISS)
                         relative = relative.subtract(relative.normalize().scale(Math.min(.35, relative.length() * .25)));
                     poses.pushPose();
                     poses.translate(relative.x, relative.y, relative.z);
                     if (texture == null) {
+                        if (kind == FxType.KNIFE_SHOCKWAVE) shockwave(batch, poses, now - effect.start);
                         if (kind == FxType.RIFT || kind == FxType.JUDGE_AWAKEN)
                             ground(batch, poses, kind == FxType.JUDGE_AWAKEN, now - effect.start);
                         if (kind == FxType.PULSE) {
@@ -195,18 +212,22 @@ final class CharaWorldEffectsRenderer {
                             radius * (float) Math.sin(angle), mark ? .13F : .24F, red);
                 }
             }
-            case KNIFE_HIT, KNIFE_CRIT -> {
+            case KNIFE_HIT, KNIFE_CRIT, KNIFE_RIPOSTE -> {
+                boolean reverse = packet.effect() == FxType.KNIFE_RIPOSTE;
+                boolean crit = packet.effect() != FxType.KNIFE_HIT;
                 if (age < 360) {
                     poses.pushPose();
-                    poses.mulPose(Axis.ZP.rotationDegrees(-48));
+                    poses.mulPose(Axis.ZP.rotationDegrees(reverse ? 42 : -48));
                     int frame = (int) age / 60;
-                    sprite(poses, buffer, texture, SLICE, frame, -.035F, 0, 2.54F, 0xB4BF001B);
-                    sprite(poses, buffer, texture, SLICE, frame, .035F, 0, 2.46F, 0xEFFF0024);
+                    float flare = crit ? .18F * Math.max(0, 1 - age / 140F) : 0;
+                    sprite(poses, buffer, texture, SLICE, frame, -.035F, 0, (crit ? 2.72F : 2.54F) + flare,
+                            crit ? 0xDDCF001F : 0xB4BF001B);
+                    sprite(poses, buffer, texture, SLICE, frame, .035F, 0, 2.46F + flare,
+                            reverse ? 0xFFFFB733 : 0xEFFF0024);
                     sprite(poses, buffer, texture, SLICE, frame, 0, 0, 2.28F, -1);
                     poses.popPose();
                 }
                 if (time >= 1) return;
-                boolean crit = packet.effect() == org.agmas.noellesroles.game.roles.neutral.chara.CharaPackets.FxType.KNIFE_CRIT;
                 float height = crit ? .49F : .29F;
                 float jump = 1.02F + 1.7F * time - 1.55F * time * time;
                 int count = crit ? 4 : 3;

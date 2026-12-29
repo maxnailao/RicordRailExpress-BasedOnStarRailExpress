@@ -50,7 +50,8 @@ public final class CharaPackets {
     }
 
     public enum Scene { FALL, REFUSE, REFUSE_LITE, PEACE, CUT, LOAD, ERASE, END_JUDGE, CLEAR, CHOICE, WAIT, CONTRACT, PACIFIST_SOULLESS }
-    public enum FxType { KNIFE_HIT, KNIFE_CRIT, BLOCK, MISS, REFUSE_3D, BOND, PULSE, JUDGE_AWAKEN, RIFT, MARK, SLOT_BREAK }
+    public enum FxType { KNIFE_HIT, KNIFE_CRIT, BLOCK, MISS, REFUSE_3D, BOND, PULSE, JUDGE_AWAKEN, RIFT, MARK, SLOT_BREAK,
+        KNIFE_RIPOSTE, KNIFE_SHOCKWAVE }
     public enum GenocideChoice {
         CHECK, BREAK, ERASE;
 
@@ -77,6 +78,12 @@ public final class CharaPackets {
                 (buf, packet) -> buf.writeEnum(packet.effect).writeVec3(packet.pos),
                 buf -> new WorldFx(buf.readEnum(FxType.class), buf.readVec3()));
         @Override public Type<WorldFx> type() { return ID; }
+    }
+
+    static void knifeMotion(ServerPlayer owner, String motion) {
+        var tag = new CompoundTag();
+        tag.putString("knifeMotion", motion);
+        ServerPlayNetworking.send(owner, new State(tag));
     }
 
     static void fxOnly(ServerPlayer viewer, FxType type, Vec3 pos) {

@@ -22,6 +22,10 @@ import net.minecraft.world.InteractionResultHolder;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.entity.projectile.ProjectileUtil;
+import java.util.function.Function;
+import java.util.function.Predicate;
+import java.util.function.ObjIntConsumer;
+import net.minecraft.world.item.UseAnim;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.Level;
@@ -36,6 +40,36 @@ import org.agmas.noellesroles.game.apocalypse.ApocalypseItems;
 import pro.fazeclan.river.stupid_express.constants.SEItems;
 
 public final class CharaItems {
+    public static final int KNIFE_SWEEP_TICKS = 24;
+    public static final int KNIFE_RETURN_END_TICKS = 48;
+
+    public static float knifeCursorPos(float ticks) {
+        if (ticks <= KNIFE_SWEEP_TICKS) return Math.max(0F, ticks);
+        return Math.max(0F, KNIFE_RETURN_END_TICKS - ticks);
+    }
+
+    public static boolean isPerfectWindow(float ticks, boolean widened) {
+        if (ticks < 8F || ticks > KNIFE_RETURN_END_TICKS + .5F) return false;
+        return Math.abs(knifeCursorPos(ticks) - 12F) <= (widened ? 5F : 2.5F);
+    }
+
+    private static Function<Player, Float> localReach = p -> 4F;
+    private static Predicate<Player> localRiposte = p -> false;
+
+    private static ObjIntConsumer<Player> localRelease = (p, ticks) -> {};
+
+    public static void setLocalKnifeProbes(Function<Player, Float> reach, Predicate<Player> riposte,
+                                           ObjIntConsumer<Player> release) {
+        localRelease = release;
+        localReach = reach;
+        localRiposte = riposte;
+    }
+
+    public static float knifeReach(Player user) {
+        return user.level().isClientSide && user.getMainHandItem().is(KNIFE) && awakened(user.getMainHandItem())
+                ? localReach.apply(user) : 4F;
+    }
+
     public static final Item MERCY = ModItems.register(new Mercy(), "chara_mercy");
     public static final Item ACT = ModItems.register(new Act(), "chara_act");
     public static final Item KNIFE = ModItems.register(new Knife(), "chara_knife");
@@ -114,7 +148,7 @@ public final class CharaItems {
         return false;
     }
 
-    private static ServerPlayer aim(ServerPlayer owner, double range) {
+    static ServerPlayer aim(ServerPlayer owner, double range) {
         if (ProjectileUtil.getHitResultOnViewVector(owner, entity -> entity instanceof ServerPlayer target
                 && GameUtils.isPlayerAliveAndSurvival(target) && RouletteDevilRole.canTarget(target), range)
                 instanceof EntityHitResult hit && hit.getEntity() instanceof ServerPlayer target
@@ -308,12 +342,16 @@ public final class CharaItems {
 
         @Override public String getItemSkinType() { return null; }
 
+        @Override public UseAnim getUseAnimation(ItemStack stack) {
+            return awakened(stack) ? UseAnim.NONE : super.getUseAnimation(stack);
+        }
+
         @Override public int getMinKnifeChargeTicks(ItemStack stack, LivingEntity user) {
             return awakened(stack) ? 8 : 30;
         }
 
         @Override public int getMaxChargeTime(ItemStack stack, Player player) {
-            return awakened(stack) ? 24 : 30;
+            return awakened(stack) ? KNIFE_SWEEP_TICKS : 30;
         }
 
         @Override public float getChargePercentage(ItemStack stack, Player player, int usedTicks) {
@@ -334,6 +372,18 @@ public final class CharaItems {
             if (hand == InteractionHand.MAIN_HAND && user.isShiftKeyDown() && awakened(stack)) {
                 if (user instanceof ServerPlayer player) CharaRole.guard(player);
                 return InteractionResultHolder.sidedSuccess(stack, world.isClientSide);
+            }
+            if (hand == InteractionHand.MAIN_HAND && awakened(stack)) {
+                if (user instanceof ServerPlayer player) {
+                    var data = CharaRole.data(player);
+                    if (data != null && data.riposteUntil > world.getGameTime()
+                            && CharaRole.active(player) && !CharaMeta.disarmed(player)) {
+                        CharaRole.performRiposte(player);
+                        return InteractionResultHolder.consume(stack);
+                    }
+                } else if (world.isClientSide && localRiposte.test(user)) {
+                    return InteractionResultHolder.consume(stack);
+                }
             }
             return super.use(world, user, hand);
         }
@@ -359,15 +409,11 @@ public final class CharaItems {
             var data = CharaRole.data(player);
             if (data == null || !CharaRole.active(player)) return;
             if (awakened(stack)) {
-                // 真刀光条滑过最右端（第 26 刻）自动算滑空收尾，避免光标卡死在右端无限捏刀。
-                if (held >= 26 && data.chargeStartTick >= 0) {
+                if (held >= KNIFE_RETURN_END_TICKS + 1 && data.chargeStartTick >= 0) {
                     data.chargeStartTick = -1;
-                    data.knifeAt = world.getGameTime() + 24;
-                    player.getCooldowns().addCooldown(KNIFE, 24);
+                    data.knifeAt = world.getGameTime() + 10;
+                    player.getCooldowns().addCooldown(KNIFE, 10);
                     player.stopUsingItem();
-                    data.whiffStreak++;
-                    String taunt = data.whiffStreak >= 2 ? "whiff_streak" : "whiff";
-                    data.later(6, () -> CharaPackets.say(player, taunt));
                 }
                 return;
             }
@@ -387,14 +433,17 @@ public final class CharaItems {
 
         @Override public boolean onKnifeChargeReleased(ItemStack stack, Level world, Player attacker, int usedTicks) {
             if (!awakened(stack)) return true;
+            if (world.isClientSide && usedTicks >= 8 && usedTicks <= KNIFE_RETURN_END_TICKS)
+                localRelease.accept(attacker, usedTicks);
             if (attacker instanceof ServerPlayer player) {
                 var data = CharaRole.data(player);
                 if (data == null || data.chargeStartTick < 0) return true;
                 long elapsed = world.getGameTime() - data.chargeStartTick;
                 data.chargeStartTick = -1;
                 if ((elapsed >= 8 || usedTicks >= 8) && canStartKnifeCharge(world, player, InteractionHand.MAIN_HAND, stack)) {
-                    int center = (int) Math.round((elapsed + usedTicks) * .5);
-                    data.crit = center >= 10 && center <= 14;
+                    float center = (elapsed + usedTicks) * .5F;
+                    data.releaseTicks = center;
+                    data.crit = isPerfectWindow(center, data.isFrenzyActive(world.getGameTime()));
                     data.stabUntil = world.getGameTime() + 5;
                     player.getCooldowns().addCooldown(KNIFE, 80);
                 }

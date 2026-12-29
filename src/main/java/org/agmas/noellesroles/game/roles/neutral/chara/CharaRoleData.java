@@ -54,6 +54,12 @@ public final class CharaRoleData extends SimpleRoleData {
     private boolean nearCorpse;
     private final Set<UUID> seenBodies = new HashSet<>();
     boolean judgeLoss, pacified, crit, pendingCritBreak;
+    float releaseTicks;
+    boolean hitPerfect, lastHitRiposte, riposteActive;
+    int perfectStreak, ripostePendingCd;
+    long riposteUntil, frenzyUntil;
+    UUID riposteTarget;
+    private int knifeRevision;
     long chargeStartTick = -1, lastSlash = -10, confirmUntil, staggerUntil, mercyAt, bondEnd;
     ServerPlayer bond;
     int bondStruggle, whiffStreak;
@@ -96,6 +102,8 @@ public final class CharaRoleData extends SimpleRoleData {
 
     void changeLevel(int lv) {
         level = lv;
+        if (lv < 7) clearRiposte();
+        if (lv < 19) frenzyUntil = 0;
         if (lv >= 2 && player instanceof ServerPlayer sp) CharaMeta.markFallen(sp);
         if (lv == 1) {
             hp = maxHp = 20;
@@ -328,6 +336,25 @@ public final class CharaRoleData extends SimpleRoleData {
         publish();
     }
 
+    boolean isFrenzyActive(long now) {
+        return frenzyUntil > now;
+    }
+
+    void clearRiposte() {
+        riposteUntil = 0;
+        riposteTarget = null;
+        ripostePendingCd = 0;
+        riposteActive = false;
+    }
+
+    void resetKnife() {
+        clearRiposte();
+        chargeStartTick = hitTick = -1;
+        guardUntil = stabUntil = frenzyUntil = 0;
+        perfectStreak = 0;
+        hitPerfect = pendingCritBreak = lastHitRiposte = false;
+    }
+
     void later(int ticks, Runnable action) {
         events.add(new Timed(player.level().getGameTime() + ticks, action));
     }
@@ -426,6 +453,19 @@ public final class CharaRoleData extends SimpleRoleData {
         boolean cuffed = org.agmas.noellesroles.content.item.HandCuffsItem.hasHandCuff(p);
         if (cuffed && !wasCuffed) CharaPackets.say(p, "handcuffed");
         wasCuffed = cuffed;
+        if (riposteUntil != 0) {
+            if (!CharaRole.active(p) || CharaMeta.disarmed(p) || CharaRole.data(p) != this) {
+                clearRiposte();
+                if (CharaRole.data(p) == this) publish();
+            } else if (now >= riposteUntil) {
+                if (ripostePendingCd > 0 && knifeAt <= now) {
+                    knifeAt = now + ripostePendingCd;
+                    p.getCooldowns().addCooldown(CharaItems.KNIFE, ripostePendingCd);
+                }
+                clearRiposte();
+                publish();
+            }
+        }
         if (org.agmas.noellesroles.game.roles.vigilante.cowboy.CowboyDuelManager.isInDuel(p.getUUID())) return;
         if (level >= 2 && p.tickCount % 20 == 0) {
             if (org.agmas.noellesroles.game.apocalypse.SeventhSealManager.frozen(p.level())
@@ -443,7 +483,7 @@ public final class CharaRoleData extends SimpleRoleData {
             }
         }
         if (CharaRole.data(p) != this || !GameUtils.isPlayerAliveAndSurvival(p)) {
-            guardUntil = stabUntil = 0;
+            resetKnife();
             events.clear();
             cancelBond(p, false, null);
             clearStar();
@@ -453,7 +493,8 @@ public final class CharaRoleData extends SimpleRoleData {
         while (!events.isEmpty() && events.peek().due() <= now) events.remove().action().run();
         tickBond(p, now);
         if (SREGameWorldComponent.KEY.get(p.level()).getGameStatus() != SREGameWorldComponent.GameStatus.ACTIVE) return;
-        if (now == healReadyAt || now == huntCheckReadyAt || now == breakReadyAt || now == eraseReadyAt
+        if (level >= 2 && knifeRevision != CharaMeta.round(p.serverLevel()).knifeRevision
+                || now == healReadyAt || now == huntCheckReadyAt || now == breakReadyAt || now == eraseReadyAt
                 || now == genocideActGlobalAt || now == bellCutReadyAt || p.tickCount % 20 == 0
                 && (SREAbilityPlayerComponent.KEY.get(p).hasCooldown() || healReadyAt > now || huntCheckReadyAt > now
                 || breakReadyAt > now || eraseReadyAt > now || genocideActGlobalAt > now || bellCutReadyAt > now)) publish();
@@ -487,14 +528,18 @@ public final class CharaRoleData extends SimpleRoleData {
         }
         if (guardUntil != 0 && (now >= guardUntil || !p.getMainHandItem().is(CharaItems.KNIFE))) {
             guardUntil = 0;
-            staggerUntil = now + 24;
-            if (!p.getCooldowns().isOnCooldown(CharaItems.KNIFE)) p.getCooldowns().addCooldown(CharaItems.KNIFE, 24);
+            staggerUntil = now + 14;
+            if (knifeAt < staggerUntil) {
+                knifeAt = staggerUntil;
+                p.getCooldowns().addCooldown(CharaItems.KNIFE, 14);
+            }
             later(6, () -> CharaPackets.say(p, "guard_whiff"));
             publish();
         }
         if (stabUntil != 0 && now >= stabUntil) {
             stabUntil = 0;
             knifeAt = now + 75;
+            perfectStreak = 0;
             whiffStreak++;
             String taunt = whiffStreak >= 2 ? "whiff_streak" : "whiff";
             later(10, () -> CharaPackets.say(p, taunt));
@@ -574,6 +619,8 @@ public final class CharaRoleData extends SimpleRoleData {
     }
 
     @Override public void clear() {
+        resetKnife();
+        events.clear();
         body = null;
         if (player instanceof ServerPlayer owner) CharaMeta.leave(owner.serverLevel(), owner);
         clearStar();
@@ -611,7 +658,12 @@ public final class CharaRoleData extends SimpleRoleData {
         long now = p.level().getGameTime();
         tag.putInt("confirmTicks", (int) Math.max(0, confirmUntil - now));
         tag.putInt("activeTicks", activeTicks);
-        tag.putBoolean("bellArmed", CharaMeta.round(p.serverLevel()).armed);
+        var round = CharaMeta.round(p.serverLevel());
+        tag.putBoolean("bellArmed", round.armed);
+        knifeRevision = round.knifeRevision;
+        round.writeKnifeTargets(p, tag);
+        tag.putInt("riposte", (int) Math.max(0, riposteUntil - now));
+        tag.putInt("frenzy", (int) Math.max(0, frenzyUntil - now));
         tag.putInt("gCheckCd", (int) Math.max(0, huntCheckReadyAt - now));
         tag.putInt("gBreakCd", (int) Math.max(0, breakReadyAt - now));
         tag.putInt("gEraseCd", (int) Math.max(0, eraseReadyAt - now));

@@ -33,6 +33,7 @@ import net.minecraft.world.phys.Vec3;
 import org.joml.Matrix4f;
 import org.joml.Vector4f;
 import org.spongepowered.asm.mixin.Final;
+import org.agmas.noellesroles.game.roles.neutral.chara.client.CharaHud;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.Shadow;
 import org.spongepowered.asm.mixin.injection.At;
@@ -118,8 +119,9 @@ public class HeldItemRendererMixin {
                 && stack.is(org.agmas.noellesroles.game.roles.neutral.chara.CharaItems.KNIFE)) {
             poseStack.pushPose();
             try {
-                org.agmas.noellesroles.game.roles.neutral.chara.client.CharaHud.guardPose(poseStack, partialTicks);
-                original.call(player, partialTicks, pitch, hand, swingProgress, stack, equippedProgress,
+                CharaHud.knifePose(poseStack, player, stack, partialTicks);
+                float swing = CharaHud.suppressVanillaKnifeSwing() ? 0F : swingProgress;
+                original.call(player, partialTicks, pitch, hand, swing, stack, equippedProgress,
                         poseStack, buffer, packedLight);
             } finally {
                 poseStack.popPose();

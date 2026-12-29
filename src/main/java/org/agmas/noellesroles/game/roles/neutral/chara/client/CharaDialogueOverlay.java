@@ -252,14 +252,18 @@ public final class CharaDialogueOverlay {
             default -> key.startsWith("kill_") ? "kill" : key;
         };
         int seconds = switch (group) {
+            case "riposte_hit" -> 45; case "perfect_streak" -> 60;
+            case "shockwave_kill" -> 55; case "genocide_frenzy" -> 40;
             case "food_denied" -> 3; case "kill" -> 55; case "crit" -> 75; case "whiff" -> 16;
             case "whiff_streak" -> 12; case "guard_whiff" -> 18; case "slash_whiff" -> 20;
-            case "star_hurry" -> 6; case "draw_abort" -> 15; case "parry" -> 65; case "corpse" -> 80; case "afk" -> 95;
+            case "star_hurry" -> 6; case "draw_abort" -> 15; case "parry" -> 35; case "corpse" -> 80; case "afk" -> 95;
             default -> 0;
         };
         int chance = switch (group) {
+            case "riposte_hit", "shockwave_kill" -> 65;
+            case "perfect_streak" -> 70; case "genocide_frenzy" -> 50;
             case "kill", "corpse" -> 40; case "crit" -> 55; case "whiff", "guard_whiff" -> 75;
-            case "slash_whiff" -> 85; case "parry" -> 50; case "eat_topped" -> 25; default -> 100;
+            case "slash_whiff" -> 85; case "parry" -> 60; case "eat_topped" -> 25; default -> 100;
         };
         boolean taunt = TAUNTS.contains(key), urgent = urgent(key);
         long now = Util.getMillis();
