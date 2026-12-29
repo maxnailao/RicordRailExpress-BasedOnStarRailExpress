@@ -1,5 +1,6 @@
 package org.agmas.noellesroles.client;
 
+import org.agmas.noellesroles.game.roles.killer.miejianguo.MieRole;
 import org.agmas.noellesroles.game.roles.innocence.qiyidazhuan.PortalRoleData;
 import org.agmas.noellesroles.game.roles.neutral.roulette_devil.RouletteDevilRole;
 
@@ -108,6 +109,10 @@ public class ClientAbilityHandler {
         if (RoleSkill.hasUnifiedSkills(currentRole)) {
             var ability = io.wifi.starrailexpress.cca.SREAbilityPlayerComponent.KEY.get(client.player);
             heldSlot = ability.getSelectedSkill();
+            if (currentRole == ModRoles.MIEJIANGUO && MieRole.canOpenMap(client.player, heldSlot)) {
+                client.setScreen(new org.agmas.noellesroles.client.screen.AreaMapScreen(true, true));
+                return;
+            }
             if (currentRole == ModRoles.QIYIDAZHUAN) {
                 if (PortalRoleData.remaining(client.player) > 0 || !ability.canUseSkill(PortalRoleData.SKILL)) {
                     ClientPlayNetworking.send(new UnifiedSkillInputC2SPacket(0, RoleSkill.Phase.PRESS, null));

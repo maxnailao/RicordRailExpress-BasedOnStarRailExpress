@@ -277,6 +277,8 @@ public class TraitorAndModifiers {
 
     // ==================== 初始化方法 ====================
     public static void init() {
+        if (VEGETARIAN.cannotBeAppliedTo == null) VEGETARIAN.cannotBeAppliedTo = new java.util.HashSet<>();
+        VEGETARIAN.cannotBeAppliedTo.add(ModRoles.DAGOU);
         MONEY_GRUBBER.addBoundRole(ModRoles.ILIKEMONEY);
         MONEY_GRUBBER.addBothRelatedRole(ModRoles.ILIKEMONEY);
 

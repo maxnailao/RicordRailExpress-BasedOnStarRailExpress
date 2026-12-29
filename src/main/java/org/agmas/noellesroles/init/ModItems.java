@@ -807,6 +807,24 @@ public class ModItems {
     public static final Item FIRE_AXE = register(
             new FireAxeItem(new Item.Properties().stacksTo(1).durability(FireAxeItem.MAX_DURABILITY)),
             "fire_axe", WEAPONS_GROUP);
+    public static final Item STEVE_PICKAXE = register(new Item(new Item.Properties().durability(1)),
+            "steve_pickaxe", ROLE_ITEMS_GROUP);
+    public static final Item STEVE_BOAT = register(
+            new org.agmas.noellesroles.game.roles.innocence.steve.SteveBoat(),
+            "steve_boat", ROLE_ITEMS_GROUP);
+    public static final Item STEVE_STICK = register(
+            new org.agmas.noellesroles.game.roles.innocence.steve.KnockbackStick(),
+            "steve_stick", ROLE_ITEMS_GROUP);
+    public static final Item INFINITY_GLOVE = register(
+            new org.agmas.noellesroles.game.roles.killer.miejianguo.InfinityGlove(), "infinity_glove", TOOLS_GROUP);
+    public static final Item[] MIE_STONES = {
+            register(new Item(new Item.Properties()), "mie_time", TOOLS_GROUP),
+            register(new Item(new Item.Properties()), "mie_power", TOOLS_GROUP),
+            register(new Item(new Item.Properties()), "mie_space", TOOLS_GROUP),
+            register(new Item(new Item.Properties()), "mie_mind", TOOLS_GROUP),
+            register(new Item(new Item.Properties()), "mie_reality", TOOLS_GROUP),
+            register(new Item(new Item.Properties()), "mie_soul", TOOLS_GROUP),
+    };
     public static final Item ZAPI_VIDEO = register(new ZapiVideoItem(), "zapi_video", TOOLS_GROUP);
     public static final Item THROWING_KNIFE = register(
             new ThrowingKnife((new Item.Properties()).stacksTo(1)), "throwing_knife",

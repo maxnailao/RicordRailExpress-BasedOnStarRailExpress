@@ -1,5 +1,9 @@
 package org.agmas.noellesroles.init;
 
+import org.agmas.noellesroles.game.roles.innocence.steve.SteveRole;
+import org.agmas.noellesroles.game.roles.killer.miejianguo.MieRole;
+import org.agmas.noellesroles.game.roles.innocence.lvguifen.GiantRole;
+import org.agmas.noellesroles.game.roles.innocence.gangtiedan.ArmorRoleData;
 import org.agmas.noellesroles.game.roles.innocence.xiaohuanxiong.RaccoonRole;
 import org.agmas.noellesroles.game.roles.innocence.zapi.ZapiRole;
 import org.agmas.noellesroles.game.roles.innocence.gunmugunmu.GunmuRole;
@@ -818,6 +822,10 @@ public class ModEventsRegister {
     public static void registerEvents() {
         GunmuRole.registerEvents();
         ZapiRole.registerEvents();
+        SteveRole.registerEvents();
+        MieRole.registerEvents();
+        GiantRole.registerEvents();
+        ArmorRoleData.registerEvents();
         RaccoonRole.registerEvents();
         // Cake Maker: ingredient input via right-click on smoker interaction entity
         UseEntityCallback.EVENT.register((player, world, hand, entity, hitResult) -> {

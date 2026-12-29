@@ -1,5 +1,10 @@
 package org.agmas.noellesroles.role;
 
+import org.agmas.noellesroles.game.roles.innocence.steve.SteveRole;
+import org.agmas.noellesroles.game.roles.killer.miejianguo.MieRole;
+import org.agmas.noellesroles.game.roles.innocence.lvguifen.GiantRole;
+import org.agmas.noellesroles.game.roles.innocence.gangtiedan.ArmorRoleData;
+import org.agmas.noellesroles.game.roles.innocence.dagou.DogRole;
 import org.agmas.noellesroles.game.roles.innocence.xiaohuanxiong.RaccoonRole;
 import org.agmas.noellesroles.game.roles.innocence.qiyidazhuan.PortalRoleData;
 import org.agmas.noellesroles.game.roles.innocence.zapi.ZapiRole;
@@ -1951,6 +1956,24 @@ public class ModRoles {
                 };
             }
                     .setComponentKey(ExecutionerPlayerComponent.KEY))
+            .setDefaultMax(1);
+
+    public static final SRERole STEVE = TMMRoles.registerRole(new SteveRole(Noellesroles.id("steve")))
+            .setCanSeeCoin(true).setDefaultMax(1);
+
+    public static final SRERole MIEJIANGUO = TMMRoles.registerRole(new MieRole(Noellesroles.id("miejianguo")))
+            .setCanSeeCoin(true).setDefaultMax(1);
+
+    public static final SRERole LVGUIFEN = TMMRoles.registerRole(new GiantRole(Noellesroles.id("lvguifen")))
+            .setCanSeeCoin(true).setDefaultMax(1);
+
+    public static final SRERole GANGTIEDAN = TMMRoles.registerRole(new NormalRole(
+            Noellesroles.id("gangtiedan"), 0xE94325, true, false, SRERole.MoodType.REAL,
+            TMMRoles.CIVILIAN.getMaxSprintTime(), false))
+            .setRoleData(ArmorRoleData::new).setCanSeeCoin(true).setDefaultMax(1);
+
+    public static final SRERole DAGOU = TMMRoles.registerRole(new DogRole(Noellesroles.id("dagou")))
+            .setRoleData(org.agmas.noellesroles.game.roles.innocence.dagou.DogRoleData::new)
             .setDefaultMax(1);
 
     public static final SRERole XIAOHUANXIONG = TMMRoles.registerRole(

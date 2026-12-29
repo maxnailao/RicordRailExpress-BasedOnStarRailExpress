@@ -10,6 +10,7 @@ import net.minecraft.client.model.EntityModel;
 import net.minecraft.client.model.PlayerModel;
 import org.agmas.noellesroles.client.GunmuRenderer;
 import org.agmas.noellesroles.game.roles.innocence.gunmugunmu.GunmuRoleData;
+import org.agmas.noellesroles.init.ModEffects;
 import net.minecraft.client.renderer.MultiBufferSource;
 import net.minecraft.client.renderer.RenderType;
 import net.minecraft.client.renderer.entity.EntityRenderer;
@@ -52,14 +53,14 @@ public abstract class SnowHunterCamouflageRenderMixin<T extends LivingEntity, M 
     @Inject(method = "shouldShowName(Lnet/minecraft/world/entity/LivingEntity;)Z",
             at = @At("HEAD"), cancellable = true)
     private void noellesroles$maskName(T entity, CallbackInfoReturnable<Boolean> cir) {
-        if (entity instanceof Player p && GunmuRoleData.form(p) == GunmuRoleData.MASK) {
+        if (entity instanceof Player p && (p.hasEffect(ModEffects.SNAP_FADE) || GunmuRoleData.form(p) == GunmuRoleData.MASK)) {
             cir.setReturnValue(false);
         }
     }
 
     @Unique
     private static boolean noellesroles$translucent(Player player) {
-        return GunmuRoleData.form(player) == GunmuRoleData.MASK
+        return player.hasEffect(ModEffects.SNAP_FADE) || GunmuRoleData.form(player) == GunmuRoleData.MASK
                 || SnowHunterCamouflageManager.isCamouflaged(player);
     }
 
@@ -83,7 +84,9 @@ public abstract class SnowHunterCamouflageRenderMixin<T extends LivingEntity, M 
         int finalColor = color;
         if (livingEntity instanceof Player player && noellesroles$translucent(player)) {
             int existingAlpha = (color >>> 24) & 0xFF;
-            int targetAlpha = Math.min(existingAlpha, NOELLESROLES$CAMO_ALPHA);
+            var fade = player.getEffect(ModEffects.SNAP_FADE);
+            int targetAlpha = fade == null ? Math.min(existingAlpha, NOELLESROLES$CAMO_ALPHA)
+                    : (int) (existingAlpha * Math.clamp((fade.getDuration() - partialTick) / 400f, 0f, 1f));
             finalColor = (targetAlpha << 24) | (color & 0x00FFFFFF);
         }
         original.call(model, poseStack, vertexConsumer, packedLight, overlay, finalColor);
@@ -101,6 +104,7 @@ public abstract class SnowHunterCamouflageRenderMixin<T extends LivingEntity, M 
             float ageInTicks, float netHeadYaw, float headPitch, Operation<Void> original,
             T livingEntity) {
         if (livingEntity instanceof Player player && noellesroles$translucent(player)) {
+            if (player.hasEffect(ModEffects.SNAP_FADE)) return;
             boolean keepLayer = layer instanceof ItemInHandLayer<?, ?>
                     || layer instanceof C4BackFeatureRenderer
                     || layer instanceof HandCuffsFeatureRenderer;

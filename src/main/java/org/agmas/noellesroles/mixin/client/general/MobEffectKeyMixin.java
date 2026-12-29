@@ -56,7 +56,8 @@ public abstract class MobEffectKeyMixin {
                 return true;
             }
         }
-        if (player.hasEffect(ModEffects.MOVE_BANED) || player.hasEffect(ModEffects.GHOST_CURSE)) {
+        if (player.hasEffect(ModEffects.MOVE_BANED) || player.hasEffect(ModEffects.DOG_GRIP)
+                || player.hasEffect(ModEffects.GHOST_CURSE)) {
             // 捕兽夹：允许被困者按住潜行键挣脱（其余移动键仍然锁死）
             boolean allowSneakForBearTrap = this.same(options.keyShift)
                     && player.hasEffect(ModEffects.BEAR_TRAPPED);

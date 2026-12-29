@@ -46,6 +46,7 @@ public class ModPackets {
     public static final CustomPacketPayload.Type<PhilanthropistC2SPacket> PHILANTHROPIST_DONATE_PACKET = PhilanthropistC2SPacket.ID;
 
     public static void registerPackets() {
+        PayloadTypeRegistry.playC2S().register(PalmChargePacket.ID, PalmChargePacket.CODEC);
         PayloadTypeRegistry.playC2S().register(PortalDestinationPacket.ID, PortalDestinationPacket.CODEC);
         RouletteNetworking.register();
         RouletteSupply.register();

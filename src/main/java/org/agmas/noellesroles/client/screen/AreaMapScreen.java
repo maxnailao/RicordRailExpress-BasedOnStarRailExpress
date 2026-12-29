@@ -97,6 +97,7 @@ public class AreaMapScreen extends Screen {
     }
 
     private final boolean choosingPortal;
+    private final boolean rift;
     private double pressX, pressY;
     private boolean dragged;
 
@@ -105,9 +106,14 @@ public class AreaMapScreen extends Screen {
     }
 
     public AreaMapScreen(boolean choosingPortal) {
-        super(Component.translatable(choosingPortal ? "gui.noellesroles.qiyidazhuan.title"
-                : "gui.noellesroles.area_map.title"));
+        this(choosingPortal, false);
+    }
+
+    public AreaMapScreen(boolean choosingPortal, boolean rift) {
+        super(Component.translatable(rift ? "gui.noellesroles.miejianguo.title"
+                : choosingPortal ? "gui.noellesroles.qiyidazhuan.title" : "gui.noellesroles.area_map.title"));
         this.choosingPortal = choosingPortal;
+        this.rift = rift;
     }
 
     private BlockPos portalPoint(double x, double y) {
@@ -182,7 +188,8 @@ public class AreaMapScreen extends Screen {
         renderSidePanel(g, mouseX, mouseY);
 
         // 底部操作提示
-        Component hint = Component.translatable(choosingPortal ? "gui.noellesroles.qiyidazhuan.hint"
+        Component hint = Component.translatable(rift ? "gui.noellesroles.miejianguo.hint"
+                : choosingPortal ? "gui.noellesroles.qiyidazhuan.hint"
                 : AreaMapManager.mode3d
                 ? "gui.noellesroles.area_map.hint3d"
                 : "gui.noellesroles.area_map.hint");

@@ -1,5 +1,7 @@
 package org.agmas.noellesroles.client.hud;
 
+import org.agmas.noellesroles.game.roles.killer.miejianguo.MieRole;
+import org.agmas.noellesroles.game.roles.innocence.lvguifen.GiantRoleData;
 import org.agmas.noellesroles.game.roles.innocence.qiyidazhuan.PortalRoleData;
 import org.agmas.noellesroles.game.roles.innocence.gunmugunmu.GunmuRoleData;
 import com.mojang.blaze3d.vertex.PoseStack;
@@ -156,7 +158,17 @@ public final class UnifiedSkillHud {
             var assassin = role == ModRoles.ASSASSIN && ability != null
                     ? RoleData.getNullable(AssassinRoleData.class, client.player) : null;
             int portalTicks = role == ModRoles.QIYIDAZHUAN ? PortalRoleData.remaining(client.player) : 0;
-            if (portalTicks > 0) {
+            int giantTicks = role == ModRoles.LVGUIFEN ? GiantRoleData.remaining(client.player) : 0;
+            Component gemState = role == ModRoles.MIEJIANGUO ? MieRole.status(client.player, i) : null;
+            if (gemState != null) {
+                stateText = gemState;
+                color = FG_EMPTY;
+                bg = BG_EMPTY;
+            } else if (giantTicks > 0) {
+                stateText = Component.translatable("hud.noellesroles.lvguifen", (giantTicks + 19) / 20);
+                color = 0xFF81EB65;
+                bg = BG_READY;
+            } else if (portalTicks > 0) {
                 stateText = Component.translatable("hud.noellesroles.qiyidazhuan.close", (portalTicks + 19) / 20);
                 color = 0xFFFFA240;
                 bg = BG_READY;

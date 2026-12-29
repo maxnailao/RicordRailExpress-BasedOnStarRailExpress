@@ -116,6 +116,16 @@ public class ModEffects {
      */
     public static final Holder<MobEffect> TRIPWIRE_SLOW = register("tripwire_slow",
             new SimpleMobEffect(MobEffectCategory.HARMFUL, 0xB41E14));
+    public static final Holder<MobEffect> TIME_STONE = register("time_stone",
+            new SimpleMobEffect(MobEffectCategory.HARMFUL, 0x48DBA5));
+    public static final Holder<MobEffect> SNAP_FADE = register("snap_fade",
+            new SimpleMobEffect(MobEffectCategory.HARMFUL, 0xBB83DE));
+    public static final Holder<MobEffect> POWER_ARMOR = register("power_armor",
+            new SimpleMobEffect(MobEffectCategory.BENEFICIAL, 0xE94325));
+    public static final Holder<MobEffect> DOG_GRIP = register("dog_grip",
+            new SimpleMobEffect(MobEffectCategory.NEUTRAL, 0xA26A44));
+    public static final Holder<MobEffect> DOG_DOWN = register("dog_down",
+            new SimpleMobEffect(MobEffectCategory.HARMFUL, 0xA26A44));
     public static final Holder<MobEffect> ZAPI_MUG = register("zapi_mug",
             new SimpleMobEffect(MobEffectCategory.NEUTRAL, 0xF5AB31));
     public static final Holder<MobEffect> ZAPI_STAMINA = register("zapi_stamina",
@@ -720,7 +730,7 @@ public class ModEffects {
     }
 
     public static boolean hasInfiniteStamina(LivingEntity entity) {
-        return entity.hasEffect(INFINITE_STAMINA);
+        return entity.hasEffect(INFINITE_STAMINA) || entity.hasEffect(POWER_ARMOR);
     }
 
     public static float getStaminaCapacityMultiplier(LivingEntity entity) {
