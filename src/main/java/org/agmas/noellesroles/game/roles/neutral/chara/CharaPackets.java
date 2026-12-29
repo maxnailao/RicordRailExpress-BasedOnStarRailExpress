@@ -51,7 +51,7 @@ public final class CharaPackets {
 
     public enum Scene { FALL, REFUSE, REFUSE_LITE, PEACE, CUT, LOAD, ERASE, END_JUDGE, CLEAR, CHOICE, WAIT, CONTRACT, PACIFIST_SOULLESS }
     public enum FxType { KNIFE_HIT, KNIFE_CRIT, BLOCK, MISS, REFUSE_3D, BOND, PULSE, JUDGE_AWAKEN, RIFT, MARK, SLOT_BREAK,
-        KNIFE_RIPOSTE, KNIFE_SHOCKWAVE }
+        KNIFE_RIPOSTE, KNIFE_SHOCKWAVE, KNIFE_AWAKEN }
     public enum GenocideChoice {
         CHECK, BREAK, ERASE;
 
@@ -80,10 +80,15 @@ public final class CharaPackets {
         @Override public Type<WorldFx> type() { return ID; }
     }
 
-    static void knifeMotion(ServerPlayer owner, String motion) {
+    static void knifeAction(ServerPlayer actor, String action, int durationTicks) {
         var tag = new CompoundTag();
-        tag.putString("knifeMotion", motion);
-        ServerPlayNetworking.send(owner, new State(tag));
+        tag.putUUID("knifeActor", actor.getUUID());
+        tag.putString("knifeAction", action);
+        tag.putInt("knifeActionTicks", durationTicks);
+        var packet = new State(tag);
+        CharaRole.each(actor.serverLevel(), viewer -> {
+            if (viewer.distanceToSqr(actor) <= 48 * 48) ServerPlayNetworking.send(viewer, packet);
+        });
     }
 
     static void fxOnly(ServerPlayer viewer, FxType type, Vec3 pos) {
@@ -93,7 +98,8 @@ public final class CharaPackets {
     static void fx(ServerPlayer source, FxType type, Vec3 pos) {
         var packet = new WorldFx(type, pos);
         CharaRole.each(source.serverLevel(), viewer -> {
-            if (viewer.position().distanceToSqr(pos) <= 576) ServerPlayNetworking.send(viewer, packet);
+            if (type == FxType.KNIFE_AWAKEN ? viewer.distanceToSqr(source) <= 48 * 48
+                    : viewer.position().distanceToSqr(pos) <= 576) ServerPlayNetworking.send(viewer, packet);
         });
     }
 

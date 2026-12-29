@@ -9,6 +9,10 @@ import net.fabricmc.fabric.api.client.rendering.v1.WorldRenderContext;
 import net.fabricmc.fabric.api.client.rendering.v1.WorldRenderEvents;
 import net.minecraft.Util;
 import net.minecraft.client.renderer.GameRenderer;
+import net.minecraft.world.entity.HumanoidArm;
+import net.minecraft.world.entity.player.Player;
+import net.minecraft.world.phys.Vec3;
+import org.joml.Matrix4f;
 import net.minecraft.core.particles.ParticleTypes;
 import net.minecraft.core.particles.DustParticleOptions;
 import org.agmas.noellesroles.game.roles.neutral.chara.CharaPackets.FxType;
@@ -17,13 +21,30 @@ import org.agmas.noellesroles.game.roles.neutral.chara.CharaPackets.WorldFx;
 import static org.agmas.noellesroles.game.roles.neutral.chara.client.CharaSprite.*;
 
 final class CharaWorldEffectsRenderer {
+    private record Arc(Vec3 center, Vec3 look, Vec3 axis, boolean reverse, long start) {}
+    private static final List<Arc> arcs = new ArrayList<>();
     private record Effect(WorldFx packet, long start) {}
     private static final List<Effect> effects = new ArrayList<>();
     private static final CharaSprite[] BATCH_TEXTURES = {null, SLICE, DMG_NUM, BLOCK, DMG_MISS, HEART_BLUE, HEART,
             HEART_BREAK, HEART_SHARDS, SAVEPOINT};
 
     static void register() { WorldRenderEvents.AFTER_TRANSLUCENT.register(CharaWorldEffectsRenderer::render); }
-    static void clear() { effects.clear(); }
+    static void clear() {
+        effects.clear();
+        arcs.clear();
+        CharaKnifeAnim.clear();
+    }
+
+    static void addSwingArc(Player actor, boolean reverse) {
+        Vec3 look = actor.getLookAngle().normalize();
+        // 用偏航定右向量，正上看或正下看时仍有稳定的刀面。
+        Vec3 right = Vec3.directionFromRotation(0, actor.getYRot() + 90).normalize();
+        Vec3 up = right.cross(look).normalize();
+        double tilt = Math.toRadians(reverse ? 32 : -32);
+        double hand = actor.getMainArm() == HumanoidArm.RIGHT ? 1 : -1;
+        Vec3 axis = right.scale(hand * (reverse ? 1 : -1) * Math.cos(tilt)).add(up.scale(Math.sin(tilt)));
+        arcs.add(new Arc(actor.getEyePosition().add(look.scale(.95)), look, axis, reverse, Util.getMillis()));
+    }
 
     static void add(WorldFx packet) {
         var level = net.minecraft.client.Minecraft.getInstance().level;
@@ -77,7 +98,9 @@ final class CharaWorldEffectsRenderer {
 
     static void tick() {
         long now = Util.getMillis();
+        arcs.removeIf(arc -> now - arc.start >= 220);
         effects.removeIf(e -> now - e.start >= switch (e.packet.effect()) {
+            case KNIFE_AWAKEN -> 520;
             case KNIFE_SHOCKWAVE -> 360;
             case RIFT -> 3500;
             case MARK, SLOT_BREAK -> 650;
@@ -116,6 +139,79 @@ final class CharaWorldEffectsRenderer {
         }
     }
 
+    private static void swingArc(BufferBuilder batch, Matrix4f m, Vec3 camera, Arc arc, long now) {
+        float t = (now - arc.start) / 220F;
+        if (t >= 1) return;
+        float head = Math.min(1, t * 2.5F);
+        float tail = Math.max(0, (t - .22F) / .78F);
+        Vec3 origin = arc.center.subtract(camera);
+        int edge = arc.reverse ? 0xFFD8A6 : 0xF1FBFF;
+        Vec3 inner = null, ridge = null, outer = null;
+        int lastAlpha = 0;
+        for (int i = 0; i <= 36; i++) {
+            float u = i / 36F;
+            double angle = Math.toRadians(135 * (tail + (head - tail) * u - .5));
+            Vec3 ray = arc.look.scale(Math.cos(angle)).add(arc.axis.scale(Math.sin(angle)));
+            float taper = (float) Math.sin(u * Math.PI);
+            float width = taper * (1 - t * t);
+            Vec3 tip = origin.add(ray.scale(1.28));
+            Vec3 line = tip.subtract(ray.scale(.038 * width));
+            Vec3 base = tip.subtract(ray.scale(.26 * width));
+            int alpha = Math.round(250 * width * (.22F + .78F * u)) << 24;
+            if (i > 0) {
+                vertex(batch, m, inner, 0xFF1434);
+                vertex(batch, m, base, 0xFF1434);
+                vertex(batch, m, line, alpha | 0xFF1434);
+                vertex(batch, m, ridge, lastAlpha | 0xFF1434);
+                vertex(batch, m, ridge, lastAlpha | edge);
+                vertex(batch, m, line, alpha | edge);
+                vertex(batch, m, tip, alpha | edge);
+                vertex(batch, m, outer, lastAlpha | edge);
+            }
+            inner = base;
+            ridge = line;
+            outer = tip;
+            lastAlpha = alpha;
+        }
+    }
+
+    private static void vertex(BufferBuilder batch, Matrix4f m, Vec3 v, int color) {
+        batch.addVertex(m, (float) v.x, (float) v.y, (float) v.z).setColor(color);
+    }
+
+    private static void awaken(BufferBuilder batch, PoseStack poses, long age) {
+        float t = Math.min(1, age / 520F);
+        float spread = t * (2 - t);
+        float radius = .28F + 1.65F * spread;
+        int red = Math.round(225 * (1 - t) * (1 - t)) << 24 | 0xFF1434;
+        var m = poses.last().pose();
+        for (int i = 0; i < 72; i++) {
+            double a = i * Math.PI / 36;
+            double b = (i + 1) * Math.PI / 36;
+            float x = (float) Math.cos(a) * radius, z = (float) Math.sin(a) * radius;
+            float nx = (float) Math.cos(b) * radius, nz = (float) Math.sin(b) * radius;
+            float y = -.62F + .38F * t;
+            float h = .15F + .30F * (float) Math.pow(Math.sin(i * 3.7 + t * 14), 4);
+            batch.addVertex(m, x, y, z).setColor(red);
+            batch.addVertex(m, nx, y, nz).setColor(red);
+            batch.addVertex(m, nx * .96F, y + h, nz * .96F).setColor(0xFF002B);
+            batch.addVertex(m, x * .96F, y + h * .55F, z * .96F).setColor(0xFF002B);
+        }
+        for (int i = 0; i < 18; i++) {
+            double angle = i * 2.39996 + t * .72;
+            double distance = .28 + (.72 + i % 5 * .22) * spread;
+            double height = (.66 + i % 7 * .32) * t - 2.02 * t * t;
+            poses.pushPose();
+            poses.translate(Math.cos(angle) * distance, height, Math.sin(angle) * distance);
+            poses.mulPose(Axis.YP.rotationDegrees(137 * i + 540 * t));
+            poses.mulPose(Axis.XP.rotationDegrees(63 * i + 420 * t));
+            poses.scale(1, 1, .38F);
+            int color = Math.round(255 * (1 - t * t)) << 24 | (i % 2 == 0 ? 0x7A4834 : 0xFF1A38);
+            pixel(batch, poses.last().pose(), 0, 0, 0, .044F + .012F * (i % 3), color);
+            poses.popPose();
+        }
+    }
+
     private static void shockwave(BufferBuilder batch, PoseStack poses, long age) {
         float t = Math.min(1F, age / 360F);
         float radius = 2.6F * (1 - (1 - t) * (1 - t));
@@ -138,7 +234,7 @@ final class CharaWorldEffectsRenderer {
 
     private static void render(WorldRenderContext context) {
         var poses = context.matrixStack();
-        if (effects.isEmpty() || poses == null) return;
+        if (poses == null || effects.isEmpty() && arcs.isEmpty()) return;
         long now = Util.getMillis();
         RenderSystem.setShaderColor(1F, 1F, 1F, 1F);
         RenderSystem.enableDepthTest();
@@ -148,11 +244,14 @@ final class CharaWorldEffectsRenderer {
         RenderSystem.disableCull();
         try {
             for (var texture : BATCH_TEXTURES) {
-                if (texture != null && !texture.ensureReady()) continue;
+                if (texture != null && (effects.isEmpty() || !texture.ensureReady())) continue;
                 RenderSystem.setShader(texture == null ? GameRenderer::getPositionColorShader : GameRenderer::getPositionTexColorShader);
                 if (texture != null) RenderSystem.setShaderTexture(0, texture.texture);
                 var batch = Tesselator.getInstance().begin(VertexFormat.Mode.QUADS,
                         texture == null ? DefaultVertexFormat.POSITION_COLOR : DefaultVertexFormat.POSITION_TEX_COLOR);
+                if (texture == null) {
+                    for (Arc arc : arcs) swingArc(batch, poses.last().pose(), context.camera().getPosition(), arc, now);
+                }
                 for (var effect : effects) {
                     var relative = effect.packet.pos().subtract(context.camera().getPosition());
                     var kind = effect.packet.effect();
@@ -163,6 +262,7 @@ final class CharaWorldEffectsRenderer {
                     poses.pushPose();
                     poses.translate(relative.x, relative.y, relative.z);
                     if (texture == null) {
+                        if (kind == FxType.KNIFE_AWAKEN) awaken(batch, poses, now - effect.start);
                         if (kind == FxType.KNIFE_SHOCKWAVE) shockwave(batch, poses, now - effect.start);
                         if (kind == FxType.RIFT || kind == FxType.JUDGE_AWAKEN)
                             ground(batch, poses, kind == FxType.JUDGE_AWAKEN, now - effect.start);

@@ -59,6 +59,8 @@ public final class CharaRoleData extends SimpleRoleData {
     int perfectStreak, ripostePendingCd;
     long riposteUntil, frenzyUntil;
     UUID riposteTarget;
+    int awakenBaseTicks;
+    boolean awakenHalfCue;
     private int knifeRevision;
     long chargeStartTick = -1, lastSlash = -10, confirmUntil, staggerUntil, mercyAt, bondEnd;
     ServerPlayer bond;
@@ -313,7 +315,7 @@ public final class CharaRoleData extends SimpleRoleData {
         genocideActMode = CharaPackets.GenocideChoice.CHECK;
         huntRecords.clear();
         huntCheckReadyAt = breakReadyAt = eraseReadyAt = genocideActGlobalAt = bellCutReadyAt = 0;
-        confirmUntil = 0;
+        resetAwakening();
         cancelBond(p, false, null);
         CharaMeta.withdraw(p);
         equip();
@@ -347,7 +349,24 @@ public final class CharaRoleData extends SimpleRoleData {
         riposteActive = false;
     }
 
+    void cancelCharge(ServerPlayer owner, long now) {
+        chargeStartTick = -1;
+        CharaPackets.knifeAction(owner, "clear", 0);
+        if (level != 1) return;
+        if (awakenHalfCue) confirmUntil = now + CharaItems.WORN_RESUME_WINDOW;
+        awakenBaseTicks = 0;
+        awakenHalfCue = false;
+        publish();
+    }
+
+    void resetAwakening() {
+        confirmUntil = 0;
+        awakenBaseTicks = 0;
+        awakenHalfCue = false;
+    }
+
     void resetKnife() {
+        resetAwakening();
         clearRiposte();
         chargeStartTick = hitTick = -1;
         guardUntil = stabUntil = frenzyUntil = 0;
@@ -455,6 +474,7 @@ public final class CharaRoleData extends SimpleRoleData {
         wasCuffed = cuffed;
         if (riposteUntil != 0) {
             if (!CharaRole.active(p) || CharaMeta.disarmed(p) || CharaRole.data(p) != this) {
+                CharaPackets.knifeAction(p, "clear", 0);
                 clearRiposte();
                 if (CharaRole.data(p) == this) publish();
             } else if (now >= riposteUntil) {
@@ -462,6 +482,7 @@ public final class CharaRoleData extends SimpleRoleData {
                     knifeAt = now + ripostePendingCd;
                     p.getCooldowns().addCooldown(CharaItems.KNIFE, ripostePendingCd);
                 }
+                CharaPackets.knifeAction(p, "clear", 0);
                 clearRiposte();
                 publish();
             }
@@ -521,12 +542,16 @@ public final class CharaRoleData extends SimpleRoleData {
             p.connection.send(new net.minecraft.network.protocol.game.ClientboundSetCarriedItemPacket(lastSelected));
         } else if (inventory.selected != 8) lastSelected = inventory.selected;
         if (p.tickCount % 5 == 0 || level > 1 && !inventory.getItem(8).isEmpty()) organizeHotbar(p);
-        if (confirmUntil > 0 && now > confirmUntil && level == 1) {
-            confirmUntil = 0;
+        // 强制切槽会直接 stopUsingItem，不经过松手回调。
+        boolean usingKnife = p.getUseItem().is(CharaItems.KNIFE);
+        if (chargeStartTick >= 0 && !usingKnife) cancelCharge(p, now);
+        if (confirmUntil > 0 && now > confirmUntil && level == 1 && !usingKnife) {
+            resetAwakening();
             CharaPackets.say(p, "draw_abort");
             publish();
         }
         if (guardUntil != 0 && (now >= guardUntil || !p.getMainHandItem().is(CharaItems.KNIFE))) {
+            CharaPackets.knifeAction(p, "clear", 0);
             guardUntil = 0;
             staggerUntil = now + 14;
             if (knifeAt < staggerUntil) {
@@ -619,6 +644,7 @@ public final class CharaRoleData extends SimpleRoleData {
     }
 
     @Override public void clear() {
+        if (player instanceof ServerPlayer actor) CharaPackets.knifeAction(actor, "clear", 0);
         resetKnife();
         events.clear();
         body = null;
@@ -656,6 +682,7 @@ public final class CharaRoleData extends SimpleRoleData {
             tag.putInt("starWarm", Math.max(0, 20 - star.tickCount));
         }
         long now = p.level().getGameTime();
+        tag.putInt("awakenBase", awakenBaseTicks);
         tag.putInt("confirmTicks", (int) Math.max(0, confirmUntil - now));
         tag.putInt("activeTicks", activeTicks);
         var round = CharaMeta.round(p.serverLevel());

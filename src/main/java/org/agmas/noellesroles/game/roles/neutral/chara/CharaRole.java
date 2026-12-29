@@ -349,6 +349,7 @@ public final class CharaRole extends EggRole implements org.agmas.noellesroles.g
             return;
         }
         data.guardUntil = now + 15;
+        CharaPackets.knifeAction(player, "guard", 15);
         data.guardReady = now + (CharaMeta.isGenocideOwner(player) ? 200 : 360);
         data.stabUntil = 0;
         data.publish();
@@ -367,7 +368,7 @@ public final class CharaRole extends EggRole implements org.agmas.noellesroles.g
         if (data == null || data.guardUntil <= player.level().getGameTime() || !active(player)
                 || !player.getMainHandItem().is(CharaItems.KNIFE) || !CharaItems.awakened(player.getMainHandItem())) return false;
         data.guardUntil = 0;
-        CharaPackets.knifeMotion(player, "parry");
+        CharaPackets.knifeAction(player, "parry", 10);
         if (canCounter) repel(player, attacker, 40);
         soundWorld(player, CharaSounds.BLOCK);
         CharaPackets.fx(player, CharaPackets.FxType.BLOCK, player.getEyePosition().add(player.getLookAngle().scale(.85)));
@@ -478,6 +479,8 @@ public final class CharaRole extends EggRole implements org.agmas.noellesroles.g
         data.stabUntil = 0;
         boolean vulnerable = target instanceof Player victim && CharaMeta.isVulnerable(owner.level(), victim);
         boolean perfect = vulnerable || CharaItems.isPerfectWindow(data.releaseTicks, isWidenedTarget(owner, target));
+        // 松手已广播挥刀，命中标记或破绽目标时才需要纠正判定。
+        if (perfect != data.crit) CharaPackets.knifeAction(owner, perfect ? "perfect" : "stab", perfect ? 10 : 7);
         data.crit = perfect;
         boolean genocide = CharaMeta.isGenocideOwner(owner);
         if (target instanceof Player victim) {
@@ -501,7 +504,6 @@ public final class CharaRole extends EggRole implements org.agmas.noellesroles.g
         data.whiffStreak = 0;
         if (perfect) {
             lunge(owner, target);
-            CharaPackets.knifeMotion(owner, "perfect");
             if (data.level >= 7 && target instanceof ServerPlayer victim) {
                 // 破盾与拒死都可能发生在伤害链后段，下一刻才知道是否能追刀。
                 data.later(1, () -> {
@@ -533,6 +535,7 @@ public final class CharaRole extends EggRole implements org.agmas.noellesroles.g
         data.riposteTarget = victim.getUUID();
         data.ripostePendingCd = fallbackCd;
         data.riposteActive = true;
+        CharaPackets.knifeAction(owner, "riposte_ready", 24);
         data.knifeAt = 0;
         owner.getCooldowns().removeCooldown(CharaItems.KNIFE);
         owner.playNotifySound(CharaSounds.UI_SELECT, SoundSource.PLAYERS, .7F, 1.35F);
@@ -561,7 +564,7 @@ public final class CharaRole extends EggRole implements org.agmas.noellesroles.g
         step(owner, Vec3.directionFromRotation(0, owner.getYRot()).scale(.36));
         owner.serverLevel().playSound(null, owner.getX(), owner.getY(), owner.getZ(), CharaSounds.SLASH,
                 SoundSource.PLAYERS, 1F, 1.18F);
-        CharaPackets.knifeMotion(owner, "riposte");
+        CharaPackets.knifeAction(owner, "riposte", 10);
         data.publish();
         if (victim == null) {
             data.perfectStreak = 0;
@@ -678,6 +681,7 @@ public final class CharaRole extends EggRole implements org.agmas.noellesroles.g
     private static void cleanup(Player p) {
         var d = RoleData.getNullable(CharaRoleData.class, p);
         if (d != null) {
+            if (p instanceof ServerPlayer owner) CharaPackets.knifeAction(owner, "clear", 0);
             d.resetKnife();
             d.clearStar();
         }

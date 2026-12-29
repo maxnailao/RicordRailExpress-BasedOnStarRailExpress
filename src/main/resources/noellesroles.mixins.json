@@ -137,6 +137,7 @@
     "client.roles.chara.CharaMinecraftMetaMixin",
     "client.roles.chara.CharaDebugHudMixin",
     "client.roles.chara.CharaScreenshotMixin",
+    "client.roles.chara.CharaKnifeModelMixin",
     "client.SkyFlareLightMixin",
     "client.SkyFlareBlockUpdateMixin",
     "client.SeventhFovMixin",

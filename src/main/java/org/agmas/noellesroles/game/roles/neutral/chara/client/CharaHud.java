@@ -7,8 +7,6 @@ import io.wifi.starrailexpress.client.SREClient;
 import io.wifi.starrailexpress.client.hud.TrainBottomHudLayout;
 import io.wifi.starrailexpress.api.data.RoleData;
 import net.minecraft.Util;
-import com.mojang.blaze3d.vertex.PoseStack;
-import com.mojang.math.Axis;
 import io.wifi.starrailexpress.content.item.KnifeItem;
 import net.minecraft.nbt.StringTag;
 import net.minecraft.client.resources.sounds.SimpleSoundInstance;
@@ -214,14 +212,17 @@ public final class CharaHud {
         }, p -> {
             if (p != Minecraft.getInstance().player || state.getInt("riposte") <= 0) return false;
             state.putInt("riposte", 0);
-            knifeMotion("riposte");
+            wasChargingKnife = false;
+            targetFadeUntil = 0;
+            CharaKnifeAnim.predictLocal(p, "riposte", 10);
             return true;
         }, (p, ticks) -> {
             if (p != Minecraft.getInstance().player) return;
             lastReleaseTicks = ticks;
             lastReleaseAt = Util.getMillis();
             targetFreezeTicks = ticks;
-            knifeMotion(perfectAim(p, ticks) ? "perfect" : "stab");
+            boolean perfect = perfectAim(p, ticks);
+            CharaKnifeAnim.predictLocal(p, perfect ? "perfect" : "stab", perfect ? 10 : 7);
         });
         ClientPlayNetworking.registerGlobalReceiver(CharaPackets.Vision.ID, (packet, ctx) -> {
             vision.clear();
@@ -284,8 +285,8 @@ public final class CharaHud {
                 (packet, ctx) -> CharaClientArchive.receive(packet));
         EntityRendererRegistry.register(ModEntities.SAVE_STAR, SaveStarEntityRenderer::new);
         ClientPlayNetworking.registerGlobalReceiver(CharaPackets.State.ID, (packet, ctx) -> {
-            if (packet.data().contains("knifeMotion")) {
-                knifeMotion(packet.data().getString("knifeMotion"));
+            if (packet.data().hasUUID("knifeActor")) {
+                CharaKnifeAnim.receive(ctx.client(), packet.data());
                 return;
             }
             if (receiveCrossRole(packet.data())) return;
@@ -419,7 +420,10 @@ public final class CharaHud {
                 target = star.getId();
                 if (held++ % 2 == 0) ClientPlayNetworking.send(new CharaPackets.Hold(target));
             } else release();
-            if (!client.isPaused()) tickKnife(client);
+            if (!client.isPaused()) {
+                CharaKnifeAnim.tick(client);
+                tickKnife(client);
+            }
             if (!client.isPaused()) for (String key : new String[]{"load", "block", "guard", "riposte", "frenzy", "gCheckCd", "gBreakCd", "gEraseCd", "gGlobalCd", "act", "mercy", "stagger", "bond", "healCd", "starWarm", "confirmTicks", "loadLock"}) {
                 if (state.getInt(key) > 0) state.putInt(key, state.getInt(key) - 1);
             }
@@ -477,8 +481,7 @@ public final class CharaHud {
     private static long targetFadeUntil;
     private static float targetFreezeTicks;
     private static boolean wasChargingKnife, wideBar, greenCue, turnCue;
-    private static String motion = "";
-    private static long motionStart, lastReleaseAt;
+    private static long lastReleaseAt;
     private static int lastReleaseTicks;
     private static final int[] FIRST = {0, 2, 3, 8};
     private static int lastItem = 3;
@@ -491,7 +494,8 @@ public final class CharaHud {
 
     public static boolean isDrawingTargetBar() {
         var player = Minecraft.getInstance().player;
-        if (!visible() || isHuman() || player == null) return false;
+        if (!visible() || player == null) return false;
+        if (isHuman()) return player.getUseItem().is(CharaItems.KNIFE);
         return player.getUseItem().is(CharaItems.KNIFE) || Util.getMillis() < targetFadeUntil
                 || state.getInt("riposte") > 0 && player.getMainHandItem().is(CharaItems.KNIFE);
     }
@@ -676,7 +680,7 @@ public final class CharaHud {
             hint = label("guide.absorb", shift, use);
             color = GOLD;
         } else if (isHuman() && state.getInt("confirmTicks") > 0) {
-            hint = label("guide.confirm", seconds(state.getInt("confirmTicks")), use);
+            hint = label("guide.confirm", seconds(state.getInt("confirmTicks")));
             color = 0xFFED2539 + (int) (32 + 32 * Math.sin(now * .012)) * 0x101;
         } else if (heldItem.is(CharaItems.KNIFE)) {
             hint = isHuman() ? label("guide.draw", use)
@@ -828,9 +832,13 @@ public final class CharaHud {
             graphics.fill(center - 30, barTop + 1, center - 30 + progress, barTop + 4, 0xFFFFCF31);
         }
         long now = Util.getMillis();
-        if (!visible() || isHuman()) return;
-        if (client.player.getMainHandItem().is(CharaItems.KNIFE)) knifeGlint(graphics, now);
+        if (!visible()) return;
         boolean charging = client.player.getUseItem().is(CharaItems.KNIFE);
+        if (isHuman()) {
+            if (charging) awakenBar(graphics, client, partial, now);
+            return;
+        }
+        if (client.player.getMainHandItem().is(CharaItems.KNIFE)) CharaKnifeAnim.glint(graphics, client.player, now);
         if (charging) {
             targetFreezeTicks = client.player.getTicksUsingItem() + partial;
             wasChargingKnife = true;
@@ -855,7 +863,7 @@ public final class CharaHud {
         float alpha = charging ? 1F : Math.clamp((targetFadeUntil - now) / 350F, 0, 1);
         int top = graphics.guiHeight() / 2 + 14;
         int left = center - 84;
-        boolean crit = CharaItems.isPerfectWindow(ticks, wideBar);
+        boolean crit = inGreen(ticks);
         com.mojang.blaze3d.systems.RenderSystem.enableBlend();
         graphics.setColor(1, 1, 1, alpha);
         TARGET_BAR.draw(graphics, 0, center, top + 18, 168F / TARGET_BAR.width);
@@ -972,7 +980,6 @@ public final class CharaHud {
         wasChargingKnife = greenCue = turnCue = wideBar = false;
         targetFadeUntil = lastReleaseAt = 0;
         lastReleaseTicks = 0;
-        motion = "";
     }
 
     private static boolean aimedAt(Player player, String key) {
@@ -1007,88 +1014,55 @@ public final class CharaHud {
         }
     }
 
-    private static void knifeMotion(String next) {
-        long now = Util.getMillis();
-        // 本地松手先播，服务端确认同一刀时不重启动作。
-        if (motion.equals(next) && now - motionStart < 280) return;
-        motion = next;
-        motionStart = now;
-        if (next.equals("riposte")) {
-            wasChargingKnife = false;
-            targetFadeUntil = 0;
-        }
+    static boolean inGreen(float ticks) {
+        return CharaItems.isPerfectWindow(ticks, wideBar);
     }
 
-    public static boolean suppressVanillaKnifeSwing() {
-        return !motion.isEmpty() && Util.getMillis() - motionStart < (motion.equals("parry") ? 150 : 280);
-    }
-
-    public static void knifePose(PoseStack poses, Player player, ItemStack stack, float partial) {
-        if (!CharaItems.awakened(stack)) return;
-        long now = Util.getMillis();
-        float age = now - motionStart;
-        float remaining = state.getInt("guard") - partial;
-        int handSign = player.getMainArm() == net.minecraft.world.entity.HumanoidArm.RIGHT ? 1 : -1;
-        // 外层混入发生在原版手部平移之前，绕握柄旋转，避免反手时整把刀转出画面。
-        poses.translate(.56 * handSign, -.52, -.72);
-        if (remaining > 0 || motion.equals("parry") && age < 150) {
-            float lift = Math.clamp(Math.min(15 - remaining, remaining) / 2F, 0, 1);
-            float recoil = motion.equals("parry") ? Math.max(0, 1 - age / 150F) : 0;
-            lift = Math.max(lift, recoil);
-            poses.translate(-.18 * handSign * lift, .24 * lift, -.12 * lift + .06 * recoil);
-            poses.mulPose(Axis.ZP.rotationDegrees(handSign * (27 * lift + recoil * (34 + 4 * (float) Math.sin(age * .19)))));
-        } else if (suppressVanillaKnifeSwing()) {
-            if (motion.equals("stab")) {
-                float thrust = Math.max(0, Math.min(age / 68F, (210 - age) / 142F));
-                poses.translate(-.12 * handSign * thrust, .08 * thrust, -.32 * thrust);
-                poses.mulPose(Axis.ZP.rotationDegrees(16 * handSign * thrust));
-                poses.translate(-.56 * handSign, .52, .72);
-                return;
+    private static void awakenBar(GuiGraphics g, Minecraft client, float partial, long now) {
+        float progress = Math.clamp(state.getInt("awakenBase") + client.player.getTicksUsingItem() + partial,
+                0F, CharaItems.WORN_AWAKEN_TICKS);
+        float ratio = progress / CharaItems.WORN_AWAKEN_TICKS;
+        boolean pastHalf = progress >= CharaItems.WORN_HALF_TICKS;
+        float pulse = .5F + .5F * (float) Math.sin(now * .019);
+        int width = g.guiWidth(), height = g.guiHeight();
+        if (pastHalf && CharaClientConfig.enabled()) {
+            // 分段低 drawcall 四边暗角，避免逐像素 renderOutline。
+            int depth = Math.max(12, Math.min(width, height) / 10);
+            int maxAlpha = Math.round(28 + 40 * pulse);
+            int edge = maxAlpha << 24 | 0x970019;
+            int clear = 0x00970019;
+            g.fillGradient(0, 0, width, depth, edge, clear);
+            g.fillGradient(0, height - depth, width, height, clear, edge);
+            for (int step = 0; step < 6; step++) {
+                int x0 = step * depth / 6;
+                int x1 = (step + 1) * depth / 6;
+                int a = (6 - step) * maxAlpha / 6;
+                int col = (a << 24) | 0x970019;
+                g.fill(x0, depth, x1, height - depth, col);
+                g.fill(width - x1, depth, width - x0, height - depth, col);
             }
-            float swing = Math.min(1, age / 65F);
-            float back = Math.clamp((age - 100) / 180F, 0, 1);
-            float weight = 1 - back * back * (3 - 2 * back);
-            boolean reverse = motion.equals("riposte");
-            float arc = (reverse ? 1 : -1) * (2 * swing - 1) * weight;
-            poses.translate(handSign * (-.29 * weight + .25 * arc), .20 * weight + .15 * arc, -.19 * weight);
-            poses.mulPose(Axis.ZP.rotationDegrees(handSign * (-48 * arc + (reverse ? 55 : 0) * weight)));
-            poses.mulPose(Axis.XP.rotationDegrees(-22 * weight));
-        } else if (player.getUseItem().is(CharaItems.KNIFE)) {
-            float ticks = player.getTicksUsingItem() + partial;
-            float draw = Math.min(1, ticks / 8F);
-            boolean green = CharaItems.isPerfectWindow(ticks, wideBar);
-            poses.translate(.075 * handSign * draw, -.075 * draw + (green ? .008 * Math.sin(now * .16) : 0),
-                    .055 * draw - (green ? .11 : 0));
-            poses.mulPose(Axis.ZP.rotationDegrees(-16 * handSign * draw));
-            poses.mulPose(Axis.YP.rotationDegrees(12 * handSign * draw));
-        } else if (state.getInt("riposte") > 0) {
-            float left = state.getInt("riposte") - partial;
-            float ready = Math.clamp(Math.min(24 - left, left) / 3F, 0, 1);
-            poses.translate(-.54 * handSign * ready, (.05 + .012 * Math.sin(now * .009)) * ready, -.19 * ready);
-            poses.mulPose(Axis.ZP.rotationDegrees(104 * handSign * ready));
         }
-        poses.translate(-.56 * handSign, .52, .72);
-    }
-
-    private static void knifeGlint(GuiGraphics g, long now) {
-        long age = now - motionStart;
-        if (age >= 140 || !CharaClientConfig.enabled() || !Minecraft.getInstance().options.getCameraType().isFirstPerson()
-                || !motion.equals("perfect") && !motion.equals("riposte")) return;
-        int sign = motion.equals("riposte") ? 1 : -1;
-        float t = age / 140F;
-        int alpha = Math.round(74 * (1 - t)) << 24;
-        var poses = g.pose();
-        poses.pushPose();
-        poses.translate(g.guiWidth() / 2F, g.guiHeight() / 2F, 0);
-        poses.mulPose(Axis.ZP.rotationDegrees(sign > 0 ? 34 : -34));
-        int head = Math.round((t * 2 - 1) * 106) * sign;
-        for (int x = -100; x <= 100; x += 4) {
-            if (Math.abs(x) < 16 || Math.abs(x - head) > 68) continue;
-            int y = x * x / 950;
-            g.fill(x, y, x + 4, y + 3, alpha | 0xFF1834);
-            g.fill(x, y, x + 4, y + 1, alpha | 0xFFF2DE);
-        }
-        poses.popPose();
+        int center = width / 2, y = height / 2 + 24;
+        int x = center - 60 + (pastHalf ? Math.round((float) Math.sin(now * .098)) : 0);
+        int border = pastHalf ? net.minecraft.util.FastColor.ARGB32.lerp(pulse, 0xFFB40C29, 0xFFFF243C) : 0xFF9E3A46;
+        g.fill(x, y, x + 120, y + 7, 0xFF000000);
+        g.renderOutline(x, y, 120, 7, border);
+        int fill = net.minecraft.util.FastColor.ARGB32.lerp(ratio, 0xFF620A21, 0xFFFF1234);
+        g.fill(x + 1, y + 1, x + 1 + Math.round(118 * ratio), y + 6, fill);
+        g.fill(x + 60, y - 1, x + 61, y + 8, 0xFFFFE6A2);
+        // 原图只有红色通道，直接乘色无法显示灰色。先画灰色底形，再淡入红心。
+        int left = x - 12;
+        int gray = 0xFF4B4547;
+        g.fill(left + 1, y, left + 3, y + 1, gray);
+        g.fill(left + 5, y, left + 7, y + 1, gray);
+        g.fill(left, y + 1, left + 8, y + 5, gray);
+        for (int i = 1; i <= 3; i++) g.fill(left + i, y + 4 + i, left + 8 - i, y + 5 + i, gray);
+        com.mojang.blaze3d.systems.RenderSystem.enableBlend();
+        g.setColor(1, 1, 1, ratio);
+        HEART.draw(g, 0, x - 8, y + 4, .5F);
+        g.setColor(1, 1, 1, 1);
+        g.drawCenteredString(client.font, text(pastHalf ? "awaken_warn" : "awaken_grip"), center, y + 11,
+                pastHalf ? border : 0xFFD5AEAA);
     }
 
     private static Component text(String key, Object... args) {

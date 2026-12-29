@@ -40,6 +40,10 @@ import org.agmas.noellesroles.game.apocalypse.ApocalypseItems;
 import pro.fazeclan.river.stupid_express.constants.SEItems;
 
 public final class CharaItems {
+    public static final int WORN_AWAKEN_TICKS = 40;
+    public static final int WORN_HALF_TICKS = 20;
+    public static final int WORN_RESUME_TICKS = 16;
+    public static final int WORN_RESUME_WINDOW = 80;
     public static final int KNIFE_SWEEP_TICKS = 24;
     public static final int KNIFE_RETURN_END_TICKS = 48;
 
@@ -344,15 +348,15 @@ public final class CharaItems {
         @Override public String getItemSkinType() { return null; }
 
         @Override public UseAnim getUseAnimation(ItemStack stack) {
-            return awakened(stack) ? UseAnim.NONE : super.getUseAnimation(stack);
+            return UseAnim.NONE;
         }
 
         @Override public int getMinKnifeChargeTicks(ItemStack stack, LivingEntity user) {
-            return awakened(stack) ? 8 : 30;
+            return awakened(stack) ? 8 : WORN_AWAKEN_TICKS;
         }
 
         @Override public int getMaxChargeTime(ItemStack stack, Player player) {
-            return awakened(stack) ? KNIFE_SWEEP_TICKS : 30;
+            return awakened(stack) ? KNIFE_SWEEP_TICKS : WORN_AWAKEN_TICKS;
         }
 
         @Override public float getChargePercentage(ItemStack stack, Player player, int usedTicks) {
@@ -394,9 +398,17 @@ public final class CharaItems {
             var data = CharaRole.data(player);
             long now = world.getGameTime();
             data.chargeStartTick = now;
-            if (awakened(stack) && now - data.lastSlash >= 9) {
-                data.lastSlash = now;
-                CharaRole.soundWorld(player, CharaSounds.SLASH);
+            if (awakened(stack)) {
+                CharaPackets.knifeAction(player, "charge", KNIFE_RETURN_END_TICKS + 2);
+                if (now - data.lastSlash >= 9) {
+                    data.lastSlash = now;
+                    CharaRole.soundWorld(player, CharaSounds.SLASH);
+                }
+            } else if (data.level == 1) {
+                data.awakenBaseTicks = data.confirmUntil > 0 && now <= data.confirmUntil ? WORN_RESUME_TICKS : 0;
+                data.awakenHalfCue = false;
+                data.publish();
+                CharaPackets.knifeAction(player, "worn_charge", WORN_AWAKEN_TICKS + 2);
             }
         }
 
@@ -415,29 +427,54 @@ public final class CharaItems {
                     data.knifeAt = world.getGameTime() + 10;
                     player.getCooldowns().addCooldown(KNIFE, 10);
                     player.stopUsingItem();
+                    CharaPackets.knifeAction(player, "clear", 0);
                 }
                 return;
             }
-            if (held != 20 && held != 30 || data.level != 1) return;
-            long now = world.getGameTime();
-            if (held == 20 && now <= data.confirmUntil && data.confirmUntil > 0) {
-                player.stopUsingItem();
-                data.fall(player);
-            } else if (held == 30) {
-                data.confirmUntil = now + 120;
-                // 保持使用状态直到松手，避免客户端持续按键自动发起第二次蓄力。
+            if (data.level != 1) return;
+            int progress = Math.min(WORN_AWAKEN_TICKS, data.awakenBaseTicks + held);
+            if (progress == 6 || progress == 16)
+                player.playNotifySound(net.minecraft.sounds.SoundEvents.WARDEN_HEARTBEAT, SoundSource.PLAYERS, .30F, .85F);
+            if (progress == 26 || progress == 33)
+                player.playNotifySound(net.minecraft.sounds.SoundEvents.WARDEN_HEARTBEAT, SoundSource.PLAYERS, .55F, 1.08F);
+            if (progress >= WORN_HALF_TICKS && !data.awakenHalfCue) {
+                data.awakenHalfCue = true;
+                data.confirmUntil = world.getGameTime() + WORN_RESUME_WINDOW;
                 data.publish();
                 CharaRole.sound(player, CharaSounds.ENCOUNTER);
                 CharaPackets.say(player, "draw");
+                CharaPackets.knifeAction(player, "worn_critical", WORN_AWAKEN_TICKS - progress + 4);
+            }
+            if (progress >= WORN_AWAKEN_TICKS) {
+                player.stopUsingItem();
+                data.chargeStartTick = -1;
+                data.resetAwakening();
+                data.fall(player);
+                // 难民复活期间可能拒绝堕落。
+                if (data.level == 1) {
+                    CharaPackets.knifeAction(player, "clear", 0);
+                    data.publish();
+                    return;
+                }
+                CharaPackets.knifeAction(player, "awaken", 14);
+                CharaPackets.fx(player, CharaPackets.FxType.KNIFE_AWAKEN, player.position().add(0, 1.05, 0));
             }
         }
 
         @Override public boolean onKnifeChargeReleased(ItemStack stack, Level world, Player attacker, int usedTicks) {
-            if (!awakened(stack)) return true;
+            if (!awakened(stack)) {
+                if (attacker instanceof ServerPlayer player) {
+                    var data = CharaRole.data(player);
+                    if (data != null) data.cancelCharge(player, world.getGameTime());
+                    else CharaPackets.knifeAction(player, "clear", 0);
+                }
+                return true;
+            }
             if (world.isClientSide && usedTicks >= 8 && usedTicks <= KNIFE_RETURN_END_TICKS)
                 localRelease.accept(attacker, usedTicks);
             if (attacker instanceof ServerPlayer player) {
                 var data = CharaRole.data(player);
+                CharaPackets.knifeAction(player, "clear", 0);
                 if (data == null || data.chargeStartTick < 0) return true;
                 long elapsed = world.getGameTime() - data.chargeStartTick;
                 data.chargeStartTick = -1;
@@ -445,6 +482,7 @@ public final class CharaItems {
                     float center = (elapsed + usedTicks) * .5F;
                     data.releaseTicks = center;
                     data.crit = isPerfectWindow(center, data.isFrenzyActive(world.getGameTime()));
+                    CharaPackets.knifeAction(player, data.crit ? "perfect" : "stab", data.crit ? 10 : 7);
                     data.stabUntil = world.getGameTime() + 5;
                     player.getCooldowns().addCooldown(KNIFE, 80);
                 }

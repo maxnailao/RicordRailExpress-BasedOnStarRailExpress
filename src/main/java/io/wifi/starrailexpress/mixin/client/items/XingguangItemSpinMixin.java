@@ -13,6 +13,8 @@ import net.minecraft.client.renderer.MultiBufferSource;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.item.ItemDisplayContext;
 import net.minecraft.world.item.ItemStack;
+import org.agmas.noellesroles.game.roles.neutral.chara.CharaItems;
+import org.agmas.noellesroles.game.roles.neutral.chara.client.CharaKnifeAnim;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
@@ -37,13 +39,14 @@ public class XingguangItemSpinMixin {
             + "Lnet/minecraft/client/renderer/MultiBufferSource;I)V", at = @At("HEAD"), cancellable = true)
     private void xingguang$spinKnifeAboutGrip(LivingEntity entity, ItemStack stack, ItemDisplayContext displayContext,
             boolean leftHanded, PoseStack poseStack, MultiBufferSource buffer, int light, CallbackInfo ci) {
-        if (SRE.isLobby || leftHanded || !displayContext.firstPerson()) {
-            return;
-        }
+        if (SRE.isLobby || !displayContext.firstPerson()) return;
         Minecraft mc = Minecraft.getInstance();
-        if (mc.player == null || entity != mc.player) {
+        if (mc.player == null || entity != mc.player) return;
+        if (stack.is(CharaItems.KNIFE)) {
+            CharaKnifeAnim.applyItem(poseStack, mc.player, stack, leftHanded);
             return;
         }
+        if (leftHanded) return;
         if (!XingguangPoseManager.isXingguangKnife(stack)) {
             // 血狱棘骸（传承枪皮）：取消原版第一遍，三层全部自己画，确保完整枪模与覆盖层
             // 使用同一份 firstperson display，不再出现“一大一小两把枪”。

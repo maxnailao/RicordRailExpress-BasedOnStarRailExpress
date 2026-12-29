@@ -33,7 +33,8 @@ import net.minecraft.world.phys.Vec3;
 import org.joml.Matrix4f;
 import org.joml.Vector4f;
 import org.spongepowered.asm.mixin.Final;
-import org.agmas.noellesroles.game.roles.neutral.chara.client.CharaHud;
+import org.agmas.noellesroles.game.roles.neutral.chara.CharaItems;
+import org.agmas.noellesroles.game.roles.neutral.chara.client.CharaKnifeAnim;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.Shadow;
 import org.spongepowered.asm.mixin.injection.At;
@@ -116,12 +117,13 @@ public class HeldItemRendererMixin {
                 && player == this.minecraft.player
                 && io.wifi.starrailexpress.client.XueyujihaiGunManager.isXueyuGun(stack);
         if (hand == InteractionHand.MAIN_HAND && player == this.minecraft.player
-                && stack.is(org.agmas.noellesroles.game.roles.neutral.chara.CharaItems.KNIFE)) {
+                && stack.is(CharaItems.KNIFE)) {
             poseStack.pushPose();
             try {
-                CharaHud.knifePose(poseStack, player, stack, partialTicks);
-                float swing = CharaHud.suppressVanillaKnifeSwing() ? 0F : swingProgress;
-                original.call(player, partialTicks, pitch, hand, swing, stack, equippedProgress,
+                CharaKnifeAnim.applyArm(poseStack, player, stack, partialTicks);
+                float swing = CharaKnifeAnim.suppressVanillaSwing() ? 0F : swingProgress;
+                float equip = CharaKnifeAnim.suppressEquip() ? 0F : equippedProgress;
+                original.call(player, partialTicks, pitch, hand, swing, stack, equip,
                         poseStack, buffer, packedLight);
             } finally {
                 poseStack.popPose();
@@ -164,6 +166,14 @@ public class HeldItemRendererMixin {
                 ? 0.0F : equippedProgress;
         original.call(player, partialTicks, pitch, hand, swingArg, stack, equipArg,
                 poseStack, buffer, packedLight);
+    }
+
+    @Inject(method = "tick", at = @At("HEAD"))
+    private void chara$showRealKnife(CallbackInfo ci) {
+        if (SRE.isLobby || minecraft.player == null) return;
+        // 原版会等旧物品完全降下才换模型，导致 350ms 翻腕的前半段不可见。
+        ItemStack next = minecraft.player.getMainHandItem();
+        if (next != mainHandItem && next.is(CharaItems.KNIFE) && CharaItems.awakened(next)) mainHandItem = next;
     }
 
     @ModifyExpressionValue(method = "tick", at = @At(value = "INVOKE", target = "Lnet/minecraft/world/item/ItemStack;matches(Lnet/minecraft/world/item/ItemStack;Lnet/minecraft/world/item/ItemStack;)Z"))
