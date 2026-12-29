@@ -156,7 +156,7 @@ public class CorruptCopTime {
 
         // 顶上挂进度条（代替原来的两行倒计时文字）
         broadcastProgressBar(true);
-
+        org.agmas.noellesroles.game.apocalypse.ApocalypseManager.onCorruptCopStarted(level);
         return true;
     }
 

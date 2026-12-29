@@ -5,8 +5,11 @@ public final class ApocalypseConfig {
     public int act1FallbackAwakenings = 6;
     public int act1FallbackSeals = 3;
     public int act2RequiredSeals = 2;
-    public float act2HostWeightBoost = 2.5F;
-    public int act2RevelationChance = 3500;
+    public float act2HostWeightBoost = 1.5F;
+    public int act2RevelationChance = 2500;
+    public int act2InscribedRevelationChance = 1500;
+    public int act2SoulCallChance = 10000;
+    public int act2TrialStartDelaySeconds = 120;
     public boolean act2AmbientOmenEnabled = true;
     public boolean seventhSealAllowChangeVote = false;
     public int judgementWinMinKills = 3;
@@ -123,12 +126,20 @@ public final class ApocalypseConfig {
     }
 
     public double ritualCorpseRange = 3.0;
-    public int soulDeaths = 2, soulGold = 150, soulBodies = 1, soulTrialSeconds = 3;
-    public int soulResonanceDeaths = 1, soulResonanceGold = 100, soulResonanceSeconds = 2;
-    public int soulFallbackTrialSeconds = 5, soulResonanceFallbackTrialSeconds = 3;
+    public int soulDeaths = 3, soulGold = 300;
+    public int soulResonanceDeaths = 3, soulResonanceGold = 300;
+    public double soulHighlightRange = 12.0;
+    public double soulBellExposeRange = 20.0;
+
+    void normalizeAct2Settings() {
+        if (act2InscribedRevelationChance <= 0) act2InscribedRevelationChance = 1500;
+        if (act2SoulCallChance <= 0) act2SoulCallChance = 10000;
+        if (act2TrialStartDelaySeconds <= 0) act2TrialStartDelaySeconds = 120;
+        soulHighlightRange = positive(soulHighlightRange, 12.0);
+        soulBellExposeRange = positive(soulBellExposeRange, 20.0);
+    }
+
     public int judgeKills = 2, judgeSurvivorPercent = 70, judgeTrialSeconds = 4;
-    public int judgeResonanceKills = 1, judgeResonancePercent = 85;
-    public double judgeResonanceSeconds = 2.5;
     public int judgeBaseTimeSeconds = 90;
     public int judgeTimePerTargetSeconds = 8;
     public int judgeMinTimeSeconds = 110;
@@ -142,7 +153,7 @@ public final class ApocalypseConfig {
     public double judgementRange = 28.0;
     public int judgementAwakeningShields = 3, judgementMaxTemporaryShields = 2;
     public double judgementBaseSpeedBonus = 0.12, judgementDominanceSpeedBonus = 0.04, judgementKnockbackResistance = 0.35;
-    public int trumpetSeconds = 50;
+    public int trumpetSeconds = 65;
     public int exposureSeconds = 6;
     public int awakeningShieldLayers = 2;
     public double knightBaseSpeedBonus = 0.08;

@@ -178,6 +178,7 @@ public final class ApocalypseManager {
         int initialDuration;
         int omenCount;
         boolean everRevealed;
+        boolean corruptCopStarted;
         SREGameRoundEndComponent.RoundEndData previousResult;
         List<PlayerBodyEntity> bodies = List.of();
         boolean bodiesDirty = true;
@@ -353,27 +354,42 @@ public final class ApocalypseManager {
         return seal != null && seal.act == ApocalypseChronicleSavedData.get(level).currentAct();
     }
 
-    public static int revelationSpawnChance(ServerLevel level, int defaultChance) {
-        return defaultChance > 0 && ApocalypseChronicleSavedData.get(level).currentAct() == Act.ACT_2_DUALITY
-                ? Math.max(defaultChance, config().act2RevelationChance) : defaultChance;
+    public static int revelationSpawnChance(ServerLevel level, SRERole role, int defaultChance) {
+        if (defaultChance <= 0 || !isActiveActHost(level, role)) return 0;
+        if (role == ModRoles.XUNDAOZHE) return 0;
+        if (role != ModRoles.CORRUPT_COP) return defaultChance;
+        return ApocalypseChronicleSavedData.get(level).inscription(Knight.JUDGEMENT) == null
+                ? config().act2RevelationChance : config().act2InscribedRevelationChance;
     }
 
     public static void onCorruptCopAscended(ServerPlayer player) {
         var level = player.serverLevel();
         var modifier = NRModifiers.REVELATION;
-        int chance = revelationSpawnChance(level, modifier.spawnInfo.enableChance);
-        if (chance <= 0 || !isActiveActHost(level, RoleUtils.getPlayerRole(player)) || hasRevelation(player)
+        int chance = revelationSpawnChance(level, RoleUtils.getPlayerRole(player), modifier.spawnInfo.enableChance);
+        if (chance <= 0 || hasRevelation(player)
                 || org.agmas.harpymodloader.SREDisableManager.isModifierDisabled(modifier)) return;
         var modifiers = WorldModifierComponent.KEY.get(level);
         int max = org.agmas.harpymodloader.Harpymodloader.MODIFIER_MAX.getOrDefault(modifier.identifier(), 0);
-        if (round(level).revealed.stream().noneMatch(seal -> seal.act == Act.ACT_2_DUALITY)) {
-            if (max != -2 && (max <= 0 || level.players().stream()
-                    .filter(checkedPlayer(other -> modifiers.isModifier(other, modifier))).count() >= max)) return;
-            if (player.getRandom().nextInt(10000) >= chance) return;
-        }
-        else round(level).progress(player).dual.ascendedResonance = true;
-        modifiers.addModifier(player.getUUID(), modifier, true);
-        ModifierAssigned.EVENT.invoker().assignModifier(player, modifier);
+        if (max != -2 && (max <= 0 || level.players().stream()
+                .filter(checkedPlayer(other -> modifiers.isModifier(other, modifier))).count() >= max)) return;
+        if (player.getRandom().nextInt(10000) < chance) grantTrial(player);
+    }
+
+    public static void onCorruptCopStarted(ServerLevel level) {
+        if (!running(level) || ApocalypseChronicleSavedData.get(level).currentAct() != Act.ACT_2_DUALITY) return;
+        round(level).corruptCopStarted = true;
+        var modifier = NRModifiers.REVELATION;
+        if (modifier.spawnInfo.enableChance <= 0 || org.agmas.harpymodloader.SREDisableManager.isModifierDisabled(modifier)) return;
+        int chance = config().act2SoulCallChance;
+        eachPlayer(level, martyr -> {
+            if (!martyr.isAlive() || !alive(martyr) || RoleUtils.getPlayerRole(martyr) != ModRoles.XUNDAOZHE
+                    || hasRevelation(martyr) || martyr.getRandom().nextInt(10000) >= chance) return;
+            grantTrial(martyr);
+            martyr.playNotifySound(SoundEvents.BELL_RESONATE, SoundSource.PLAYERS, 1F, .55F);
+            var notice = message("soul.call").withStyle(ChatFormatting.GOLD, ChatFormatting.BOLD);
+            martyr.sendSystemMessage(notice);
+            martyr.displayClientMessage(notice, true);
+        });
     }
 
     static void eachPlayer(ServerLevel level, Consumer<ServerPlayer> action) {
@@ -440,6 +456,7 @@ public final class ApocalypseManager {
     public static ApocalypseConfig config() {
         var settings = NoellesRolesConfig.instance().apocalypse;
         settings.normalizePaleSettings();
+        settings.normalizeAct2Settings();
         return settings;
     }
 
@@ -649,9 +666,7 @@ public final class ApocalypseManager {
                 Stage stage = Stage.HIDDEN;
                 boolean resonance = false;
                 if (host != null) {
-                    resonance = host.act == Act.ACT_1_HORSEMEN ? !round.revealed.isEmpty()
-                            : round.revealed.contains(host == Knight.SOUL ? Knight.JUDGEMENT : Knight.SOUL)
-                            || host == Knight.JUDGEMENT && progress.dual.ascendedResonance;
+                    resonance = host.act == Act.ACT_1_HORSEMEN && !round.revealed.isEmpty();
                     if (!progress.sealed || progress.sealedLines.isEmpty()) {
                         lines = trial(player, host, progress, round, alive, resonance, paused || progress.sealed);
                         if (progress.sealed) progress.sealedLines = List.copyOf(lines);
@@ -688,7 +703,7 @@ public final class ApocalypseManager {
     private static List<Line> trial(ServerPlayer player, Knight knight, Progress p, Round round,
             List<ServerPlayer> alive, boolean resonance, boolean paused) {
         if (knight.act == Act.ACT_2_DUALITY)
-            return DualityCombat.trial(player, knight, p, round, alive, resonance, paused);
+            return DualityCombat.trial(player, knight, p, round, alive, paused);
         var c = config();
         var level = player.serverLevel();
         var lines = new ArrayList<Line>();
@@ -859,8 +874,28 @@ public final class ApocalypseManager {
         if (current == null || !player.isAlive() || !alive(player) || RoleUtils.getPlayerRole(player) != Knight.SOUL.host()
                 || !hasRevelation(player)) return false;
         var progress = current.progress.get(player.getUUID());
-        return (progress != null && progress.sealed)
-                || DualityCombat.soulReady(player, current, current.revealed.contains(Knight.JUDGEMENT));
+        return progress != null && progress.sealed;
+    }
+
+    public static boolean isSoulCocoonTrialActive(ServerPlayer martyr) {
+        var level = martyr.serverLevel();
+        var current = currentRound(level);
+        return current != null && current.corruptCopStarted && running(level) && martyr.isAlive() && alive(martyr)
+                && RoleUtils.getPlayerRole(martyr) == ModRoles.XUNDAOZHE && hasRevelation(martyr)
+                && current.omen.deaths >= DualityCombat.soulDeaths(current);
+    }
+
+    public static boolean tryAwakenSoulFromRevival(ServerPlayer martyr, ServerPlayer target) {
+        if (!alive(target) || !isSoulCocoonTrialActive(martyr) || DualityCombat.cocoonBlocked(martyr)
+                || !reveal(martyr, Knight.SOUL, RevealSource.COCOON, true)) return false;
+        var dual = round(martyr.serverLevel()).progress(martyr).dual;
+        dual.reviveCount = 1;
+        dual.reviveCd = ticks(config().reviveCooldownSeconds);
+        SREArmorPlayerComponent.KEY.get(target).addTimedArmor(1, 300, true);
+        target.addEffect(new net.minecraft.world.effect.MobEffectInstance(
+                net.minecraft.world.effect.MobEffects.MOVEMENT_SPEED, 120, 0, false, false));
+        DualityCombat.fx(martyr, "ring", target.position(), 300, target.getId(), martyr.getId());
+        return true;
     }
 
     private static void grantRevelationToChosenHosts(ServerLevel level, ServerPlayer awakener) {
@@ -924,8 +959,6 @@ public final class ApocalypseManager {
         progress.sealedLines = List.of();
         if (progress.host == Knight.SOUL || progress.host == Knight.JUDGEMENT)
             DualityCombat.cancelTrial(player, progress);
-        progress.dual.mourned.clear();
-        progress.dual.ascendedResonance = false;
         progress.host = null;
         resetTrial(progress);
     }
@@ -998,7 +1031,14 @@ public final class ApocalypseManager {
         return reveal(player, knight, forced, !forced);
     }
 
+    private enum RevealSource { SEAL, COMMAND, COCOON }
+
     static boolean reveal(ServerPlayer player, Knight knight, boolean forced, boolean record) {
+        return reveal(player, knight, forced ? RevealSource.COMMAND : RevealSource.SEAL, record);
+    }
+
+    private static boolean reveal(ServerPlayer player, Knight knight, RevealSource source, boolean record) {
+        boolean forced = source == RevealSource.COMMAND;
         if (!isActiveActHost(player.serverLevel(), knight.host())) return false;
         ServerLevel level = player.serverLevel();
         if (!forced && DualityCombat.silenced(player)) return false;
@@ -1008,7 +1048,8 @@ public final class ApocalypseManager {
         // 创造模式只能通过调试指令或已发到手的测试印进入觉醒。
         if (!alive(player) && !(player.isCreative() && player.isAlive() && (forced || progress.sealed))) return false;
         SRERole prior = RoleUtils.getPlayerRole(player);
-        if (prior == null || !forced && (!progress.sealed || prior != knight.host() || !hasRevelation(player))) return false;
+        if (prior == null || !forced && (prior != knight.host() || !hasRevelation(player)
+                || source == RevealSource.SEAL && !progress.sealed)) return false;
         if (!ApocalypseKnightRole.isKnight(prior)) progress.originalRole = prior;
         if (PelicanManager.isBellyRole(player) && knight != Knight.BLACK) PelicanManager.onPelicanDeath(player);
         clearSeals(player);
@@ -1048,9 +1089,10 @@ public final class ApocalypseManager {
                 ReplayEventLog.record("replay.event.moment.apocalypse");
             }
         }
+        if (knight == Knight.JUDGEMENT) onCorruptCopStarted(level);
         if (firstInAct && newlyRevealed) {
-            grantRevelationToChosenHosts(level, player);
             if (dual) round.omen.start(level, 1, 0);
+            else grantRevelationToChosenHosts(level, player);
         }
         ReplayEventLog.record("replay.event.apocalypse.awaken", ReplayEventLog.player(player),
                 stage, knight.role().getName());
@@ -1130,9 +1172,11 @@ public final class ApocalypseManager {
         }
         round.omen.highlights(viewer, own, round, (entity, color) -> marks.put(entity.getId(),
                 new HighlightTarget(entity, color, false).forViewer(viewer, previous, refreshPositions)));
-        if (host == Knight.SOUL || own == Knight.PALE || own == Knight.SOUL) {
+        if ((host == Knight.SOUL && round.corruptCopStarted) || own == Knight.PALE || own == Knight.SOUL) {
+            double range = config().soulHighlightRange;
             for (PlayerBodyEntity body : round.bodies) {
-                if (host == Knight.SOUL && (!DualityCombat.prayable(body) || viewer.distanceToSqr(body) > 18 * 18)) continue;
+                if (host == Knight.SOUL && (viewer.distanceToSqr(body) > range * range
+                        || !DualityCombat.validSoulBody(body))) continue;
                 if (!body.isRemoved()) {
                     int color = host == Knight.SOUL ? 0xFFE8C87A : own == Knight.SOUL ? 0xFFFFE3A3 : 0xFFACE8BF;
                     var target = new HighlightTarget(body, color, false);
@@ -1204,7 +1248,7 @@ public final class ApocalypseManager {
         if (!(victim instanceof ServerPlayer player)) return;
         Round round = ROUNDS.get(player.serverLevel());
         if (round == null) return;
-        DualityCombat.interrupt(player);
+        DualityCombat.interrupt(player, round);
         if (MomentManager.isRewindActive(player.serverLevel())) return;
         clearSeals(player);
         Progress progress = round.progress.get(player.getUUID());

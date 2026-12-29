@@ -5,7 +5,6 @@ import io.wifi.starrailexpress.cca.SREGameWorldComponent;
 import io.wifi.starrailexpress.cca.SREPlayerShopComponent;
 import io.wifi.starrailexpress.compat.TrainVoicePlugin;
 import io.wifi.starrailexpress.content.entity.PlayerBodyEntity;
-import io.wifi.starrailexpress.game.GameConstants;
 import io.wifi.starrailexpress.game.GameUtils;
 import net.minecraft.ChatFormatting;
 import net.minecraft.core.HolderLookup;
@@ -18,12 +17,16 @@ import net.minecraft.sounds.SoundSource;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.entity.projectile.ProjectileUtil;
-import net.minecraft.world.level.GameType;
 import net.minecraft.world.phys.EntityHitResult;
 import net.minecraft.world.phys.HitResult;
 import net.minecraft.world.phys.Vec3;
 import org.agmas.noellesroles.Noellesroles;
 import org.agmas.noellesroles.component.ModComponents;
+import org.agmas.noellesroles.game.apocalypse.ApocalypseManager;
+import org.agmas.noellesroles.game.apocalypse.DualityCombat;
+import org.agmas.noellesroles.game.apocalypse.SeventhSealManager;
+import org.agmas.noellesroles.game.economy.MoneyFlow;
+import org.agmas.noellesroles.init.ModEffects;
 import org.agmas.noellesroles.role.ModRoles;
 import org.jetbrains.annotations.NotNull;
 import org.ladysnake.cca.api.v3.component.ComponentKey;
@@ -35,7 +38,7 @@ import java.util.UUID;
 /**
  * 殉道者组件
  *
- * 技能：花费300金币，对准尸体按G键，保持静止5秒后复活目标玩家，殉道者同时死亡（生命耗尽）。
+ * 技能：花费300金币，对准尸体按G键，保持静止5秒后复活目标玩家，殉道者生命耗尽或在第二幕逆死破茧。
  * 被动：当殉道者存活时，旁观者模式下无法查看其他玩家的身份（与阴谋家同机制）。
  */
 public class XundaozhePlayerComponent implements RoleComponent, ServerTickingComponent, ClientTickingComponent {
@@ -84,6 +87,16 @@ public class XundaozhePlayerComponent implements RoleComponent, ServerTickingCom
 
     /** 殉道者开始复活时的位置 */
     private Vec3 startRevivalPos = null;
+    // 仅开始读条时满足试炼的复活才绑定原尸体，避免中途获赠启示录或同一玩家再次死亡时偷换目标。
+    private UUID cocoonBody;
+
+    public boolean isCocoonRevival() {
+        return isReviving && cocoonBody != null;
+    }
+
+    public void interruptCocoon() {
+        if (isCocoonRevival()) cancelRevival(null);
+    }
 
     public XundaozhePlayerComponent(Player player) {
         this.player = player;
@@ -105,13 +118,9 @@ public class XundaozhePlayerComponent implements RoleComponent, ServerTickingCom
 
     @Override
     public void init() {
-        this.isReviving = false;
-        this.revivalTarget = null;
-        this.revivalTargetName = "";
-        this.revivalTicks = 0;
+        resetRevival();
         this.cooldown = 0;
         this.hasRevived = false;
-        this.startRevivalPos = null;
         sync();
     }
 
@@ -148,7 +157,8 @@ public class XundaozhePlayerComponent implements RoleComponent, ServerTickingCom
             return false;
         }
 
-        if (org.agmas.noellesroles.game.apocalypse.ApocalypseManager.isSoulTrialOrSealed(serverPlayer)) {
+        if (isReviving) return false;
+        if (ApocalypseManager.isSoulTrialOrSealed(serverPlayer)) {
             serverPlayer.displayClientMessage(Component.translatable("message.noellesroles.apocalypse.soul.trial_ready"), true);
             return false;
         }
@@ -176,10 +186,14 @@ public class XundaozhePlayerComponent implements RoleComponent, ServerTickingCom
 
         // 金币检查
         SREPlayerShopComponent shop = SREPlayerShopComponent.KEY.get(player);
-        if (shop.balance < REVIVAL_COST) {
-            serverPlayer.displayClientMessage(
-                    Component.translatable("message.noellesroles.xundaozhe.no_coins")
-                            .withStyle(ChatFormatting.RED), true);
+        boolean cocoon = ApocalypseManager.isSoulCocoonTrialActive(serverPlayer);
+        if (cocoon && (ApocalypseManager.paused(serverPlayer.serverLevel()) || DualityCombat.cocoonBlocked(serverPlayer)))
+            return false;
+        int requiredGold = cocoon ? DualityCombat.soulGold(serverPlayer) : REVIVAL_COST;
+        if (shop.balance < requiredGold) {
+            var notice = cocoon ? Component.translatable("message.noellesroles.apocalypse.soul.gold", requiredGold)
+                    : Component.translatable("message.noellesroles.xundaozhe.no_coins");
+            serverPlayer.displayClientMessage(notice.withStyle(ChatFormatting.RED), true);
             return false;
         }
 
@@ -199,7 +213,7 @@ public class XundaozhePlayerComponent implements RoleComponent, ServerTickingCom
         // 获取尸体对应的玩家
         UUID targetUuid = body.getPlayerUuid();
         if (body.getComponent().isAshen() || body.getTags().contains("seventh_seal_ash")
-                || org.agmas.noellesroles.game.apocalypse.SeventhSealManager.ashen(serverPlayer.level(), targetUuid)) {
+                || SeventhSealManager.ashen(serverPlayer.level(), targetUuid)) {
             serverPlayer.displayClientMessage(Component.translatable("message.noellesroles.apocalypse.seventh.ash"), true);
             return false;
         }
@@ -223,7 +237,14 @@ public class XundaozhePlayerComponent implements RoleComponent, ServerTickingCom
             return false;
         }
 
+        if (cocoon && !DualityCombat.canRevive(serverPlayer, body)) {
+            serverPlayer.displayClientMessage(Component.translatable("message.noellesroles.apocalypse.soul.invalid")
+                    .withStyle(ChatFormatting.RED), true);
+            return false;
+        }
+
         // 开始复活
+        this.cocoonBody = cocoon ? body.getUUID() : null;
         this.isReviving = true;
         this.revivalTarget = targetUuid;
         this.revivalTargetName = targetPlayer.getName().getString();
@@ -231,7 +252,12 @@ public class XundaozhePlayerComponent implements RoleComponent, ServerTickingCom
         this.startRevivalPos = player.position();
 
         // 扣除金币
-        shop.addToBalance(-REVIVAL_COST);
+        if (cocoon) {
+            shop.spendCoins(REVIVAL_COST, MoneyFlow.ExpenseType.SKILL);
+            DualityCombat.cocoonBell(serverPlayer, body, 0);
+        } else {
+            shop.addToBalance(-REVIVAL_COST);
+        }
 
         // 通知殉道者
         serverPlayer.displayClientMessage(
@@ -242,18 +268,30 @@ public class XundaozhePlayerComponent implements RoleComponent, ServerTickingCom
         return true;
     }
 
-    /**
-     * 中断复活
-     */
-    private void cancelRevival(String reasonKey) {
-        if (!isReviving) return;
-
+    private void resetRevival() {
         isReviving = false;
+        cocoonBody = null;
         revivalTarget = null;
         revivalTargetName = "";
         revivalTicks = 0;
         startRevivalPos = null;
+    }
 
+    private void cancelRevival(String reasonKey) {
+        if (!isReviving) return;
+        if (isCocoonRevival() && player instanceof ServerPlayer martyr) {
+            var entity = martyr.serverLevel().getEntity(cocoonBody);
+            Vec3 pos = entity instanceof PlayerBodyEntity body ? DualityCombat.corpseVisualCenter(body) : martyr.position();
+            DualityCombat.breakCocoon(martyr, pos, revivalTicks);
+            if (martyr.isAlive() && GameUtils.isPlayerAliveAndSurvival(martyr)) {
+                int refund = REVIVAL_COST / 2;
+                SREPlayerShopComponent.KEY.get(martyr).addToBalance(refund, MoneyFlow.IncomeType.SKILL);
+                martyr.displayClientMessage(Component.translatable("message.noellesroles.apocalypse.soul.interrupted", refund)
+                        .withStyle(ChatFormatting.RED), true);
+            }
+            reasonKey = null;
+        }
+        resetRevival();
         if (reasonKey != null && player instanceof ServerPlayer sp) {
             sp.displayClientMessage(
                     Component.translatable(reasonKey).withStyle(ChatFormatting.RED), true);
@@ -264,19 +302,11 @@ public class XundaozhePlayerComponent implements RoleComponent, ServerTickingCom
     /**
      * 完成复活
      */
-    private void completeRevival() {
+    private void completeRevival(ServerPlayer targetPlayer, PlayerBodyEntity cocoonCorpse) {
         if (!(player instanceof ServerPlayer martyr)) return;
-        if (revivalTarget == null) return;
-
         ServerLevel serverLevel = martyr.serverLevel();
-        if (org.agmas.noellesroles.game.apocalypse.SeventhSealManager.ashen(serverLevel, revivalTarget)) {
+        if (SeventhSealManager.ashen(serverLevel, revivalTarget)) {
             cancelRevival("message.noellesroles.apocalypse.seventh.ash");
-            return;
-        }
-        ServerPlayer targetPlayer = (ServerPlayer) serverLevel.getPlayerByUUID(revivalTarget);
-
-        if (targetPlayer == null) {
-            cancelRevival("message.noellesroles.xundaozhe.target_lost");
             return;
         }
 
@@ -287,10 +317,14 @@ public class XundaozhePlayerComponent implements RoleComponent, ServerTickingCom
 
         // 清除死亡惩罚并复活
         GameUtils.revivePlayer(targetPlayer, x, y, z);
+        if (cocoonCorpse != null && !GameUtils.isPlayerAliveAndSurvival(targetPlayer)) {
+            interruptCocoon();
+            return;
+        }
         targetPlayer.setHealth(targetPlayer.getMaxHealth());
 
         // 移除尸体
-        PlayerBodyEntity bodyEntity = GameUtils.findPlayerBodyEntity(targetPlayer);
+        PlayerBodyEntity bodyEntity = cocoonCorpse != null ? cocoonCorpse : GameUtils.findPlayerBodyEntity(targetPlayer);
         if (bodyEntity != null) {
             bodyEntity.remove(Entity.RemovalReason.DISCARDED);
         }
@@ -298,30 +332,24 @@ public class XundaozhePlayerComponent implements RoleComponent, ServerTickingCom
         // 重置语音
         TrainVoicePlugin.resetPlayer(targetPlayer.getUUID());
 
-        // 通知所有玩家
-        String targetName = this.revivalTargetName;
-        serverLevel.players().forEach(p -> {
-            p.playNotifySound(SoundEvents.TOTEM_USE, SoundSource.PLAYERS, 1.0f, 1.0f);
-            p.displayClientMessage(
-                    Component.translatable("message.noellesroles.xundaozhe.revive_broadcast",
-                                    martyr.getName().getString(), targetName)
-                            .withStyle(ChatFormatting.GOLD, ChatFormatting.BOLD), false);
-        });
-
-        // 标记已使用
-        this.hasRevived = true;
-        this.isReviving = false;
-        this.revivalTarget = null;
-        this.revivalTargetName = "";
-        this.revivalTicks = 0;
-        this.startRevivalPos = null;
-        this.sync();
-
-        // 殉道者死亡（生命耗尽）— 延迟1 tick 确保复活完全完成
-        // 使用 forceKillPlayer 跳过 AllowPlayerDeath 拦截
-        serverLevel.getServer().execute(() -> {
-            GameUtils.killPlayer(martyr, true, null, LIFE_EXHAUSTED);
-        });
+        // 转职会清空旧职业组件，先结束读条并保存广播所需的目标名。
+        String targetName = revivalTargetName;
+        hasRevived = true;
+        resetRevival();
+        sync();
+        boolean awakened = cocoonCorpse != null && ApocalypseManager.tryAwakenSoulFromRevival(martyr, targetPlayer);
+        String key = awakened ? "message.noellesroles.apocalypse.soul.revived" : "message.noellesroles.xundaozhe.revive_broadcast";
+        var notice = Component.translatable(key, martyr.getName().getString(), targetName)
+                .withStyle(ChatFormatting.GOLD, ChatFormatting.BOLD);
+        for (ServerPlayer viewer : serverLevel.players()) {
+            try {
+                viewer.playNotifySound(SoundEvents.TOTEM_USE, SoundSource.PLAYERS, 1.0f, 1.0f);
+                viewer.displayClientMessage(notice, false);
+            } catch (RuntimeException | LinkageError error) {
+                Noellesroles.LOGGER.warn("Cannot announce revival to {}", viewer.getUUID(), error);
+            }
+        }
+        if (!awakened) serverLevel.getServer().execute(() -> GameUtils.killPlayer(martyr, true, null, LIFE_EXHAUSTED));
     }
 
     // ==================== Tick 处理 ====================
@@ -342,8 +370,8 @@ public class XundaozhePlayerComponent implements RoleComponent, ServerTickingCom
         }
 
         // 处理复活进度
-        if (isReviving && revivalTarget != null) {
-            if (player.hasEffect(org.agmas.noellesroles.init.ModEffects.SKILL_BANED)) {
+        if (isReviving && revivalTarget != null && player instanceof ServerPlayer martyr) {
+            if (isCocoonRevival() ? DualityCombat.cocoonBlocked(martyr) : player.hasEffect(ModEffects.SKILL_BANED)) {
                 cancelRevival(null);
                 return;
             }
@@ -363,31 +391,37 @@ public class XundaozhePlayerComponent implements RoleComponent, ServerTickingCom
             }
 
             // 检查目标是否仍在线
-            ServerLevel serverLevel = (ServerLevel) player.level();
+            ServerLevel serverLevel = martyr.serverLevel();
             ServerPlayer targetPlayer = (ServerPlayer) serverLevel.getPlayerByUUID(revivalTarget);
             if (targetPlayer == null) {
                 cancelRevival("message.noellesroles.xundaozhe.target_lost");
                 return;
             }
 
-            // 增加复活时间
-            revivalTicks++;
-
-            // 每秒同步并显示进度
-            if (revivalTicks % 20 == 0) {
-                int seconds = revivalTicks / 20;
-                if (player instanceof ServerPlayer sp) {
-                    sp.displayClientMessage(
-                            Component.translatable("message.noellesroles.xundaozhe.revive_progress",
-                                    revivalTargetName, seconds, REVIVAL_DURATION / 20)
-                                    .withStyle(ChatFormatting.GOLD), true);
+            PlayerBodyEntity cocoonCorpse = null;
+            if (isCocoonRevival()) {
+                if (!(serverLevel.getEntity(cocoonBody) instanceof PlayerBodyEntity body)
+                        || !revivalTarget.equals(body.getPlayerUuid()) || !DualityCombat.canRevive(martyr, body)) {
+                    interruptCocoon();
+                    return;
                 }
+                cocoonCorpse = body;
+            }
+
+            revivalTicks++;
+            if (cocoonCorpse != null && (revivalTicks == 40 || revivalTicks == 80))
+                DualityCombat.cocoonBell(martyr, cocoonCorpse, revivalTicks);
+
+            if (revivalTicks % 20 == 0) {
+                martyr.displayClientMessage(Component.translatable("message.noellesroles.xundaozhe.revive_progress",
+                        revivalTargetName, revivalTicks / 20, REVIVAL_DURATION / 20)
+                        .withStyle(ChatFormatting.GOLD), true);
                 sync();
             }
 
             // 检查是否完成
             if (revivalTicks >= REVIVAL_DURATION) {
-                completeRevival();
+                completeRevival(targetPlayer, cocoonCorpse);
             }
         }
     }
@@ -409,6 +443,12 @@ public class XundaozhePlayerComponent implements RoleComponent, ServerTickingCom
     @Override
     public void writeToSyncNbt(@NotNull CompoundTag tag, HolderLookup.Provider registryLookup) {
         tag.putBoolean("isReviving", this.isReviving);
+        if (isCocoonRevival()) {
+            tag.putUUID("cocoonBody", cocoonBody);
+            tag.putDouble("startX", startRevivalPos.x);
+            tag.putDouble("startY", startRevivalPos.y);
+            tag.putDouble("startZ", startRevivalPos.z);
+        }
         tag.putInt("revivalTicks", this.revivalTicks);
         tag.putString("revivalTargetName", this.revivalTargetName);
         tag.putInt("cooldown", this.cooldown);
@@ -421,6 +461,9 @@ public class XundaozhePlayerComponent implements RoleComponent, ServerTickingCom
     @Override
     public void readFromSyncNbt(@NotNull CompoundTag tag, HolderLookup.Provider registryLookup) {
         this.isReviving = tag.contains("isReviving") && tag.getBoolean("isReviving");
+        cocoonBody = tag.hasUUID("cocoonBody") ? tag.getUUID("cocoonBody") : null;
+        startRevivalPos = cocoonBody == null ? null
+                : new Vec3(tag.getDouble("startX"), tag.getDouble("startY"), tag.getDouble("startZ"));
         this.revivalTicks = tag.contains("revivalTicks") ? tag.getInt("revivalTicks") : 0;
         this.revivalTargetName = tag.contains("revivalTargetName") ? tag.getString("revivalTargetName") : "";
         this.cooldown = tag.contains("cooldown") ? tag.getInt("cooldown") : 0;

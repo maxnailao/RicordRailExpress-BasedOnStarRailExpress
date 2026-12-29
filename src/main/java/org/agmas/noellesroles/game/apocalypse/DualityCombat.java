@@ -10,7 +10,9 @@ import io.wifi.starrailexpress.index.TMMEntities;
 import net.minecraft.world.phys.AABB;
 import org.agmas.noellesroles.game.roles.neutral.pelican.PelicanManager;
 import net.fabricmc.fabric.api.entity.event.v1.ServerLivingEntityEvents;
+import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.nbt.CompoundTag;
+import net.minecraft.network.protocol.game.ClientboundSoundPacket;
 import net.minecraft.network.chat.Component;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.core.component.DataComponents;
@@ -34,6 +36,7 @@ import org.agmas.noellesroles.Noellesroles;
 import org.agmas.noellesroles.game.apocalypse.ApocalypseSyncPayload.Line;
 import org.agmas.noellesroles.game.apocalypse.ApocalypseSyncPayload.LineState;
 import org.agmas.noellesroles.game.economy.MoneyFlow;
+import org.agmas.noellesroles.game.roles.innocence.xundaozhe.XundaozhePlayerComponent;
 import org.agmas.noellesroles.game.roles.killer.ma_chen_xu.SackGhostItems;
 import org.agmas.noellesroles.game.roles.neutral.corruptcop.CorruptCopPlayerComponent;
 import org.agmas.noellesroles.game.roles.neutral.corruptcop.CorruptionTracker;
@@ -56,7 +59,6 @@ public final class DualityCombat {
     }
 
     static final class State {
-        final Set<UUID> mourned = new HashSet<>();
         final Deque<UUID> strikes = new ArrayDeque<>();
         int judgeKills;
         int judgeTimeRemaining, judgeTimeTotal;
@@ -65,8 +67,8 @@ public final class DualityCombat {
         int trialMark, contemptExpose;
         boolean contemptTriggered, guiltyVictim;
         int kills, reviveCount, reviveCd, sanctuaryCd, sight, gold, silence, gunCd;
-        boolean qualifiedVictim, qualifiedKill, triggered, ascendedResonance;
-        PlayerBodyEntity ritual, corpse;
+        boolean qualifiedVictim, qualifiedKill, triggered;
+        PlayerBodyEntity corpse;
         Vec3 origin;
         int remaining;
         int delay;
@@ -151,30 +153,37 @@ public final class DualityCombat {
         ReplayEventLog.record("replay.event.apocalypse." + event, ReplayEventLog.player(player));
     }
 
-    static boolean prayable(PlayerBodyEntity body) {
-        return !body.isRemoved() && !body.isNonInteractable() && !ash(body);
+    static int soulDeaths(Round round) {
+        var settings = config();
+        // 旧配置可能保留较低的共鸣门槛，不能绕过本局破茧前置。
+        return round.revealed.contains(Knight.JUDGEMENT)
+                ? Math.max(settings.soulDeaths, settings.soulResonanceDeaths) : settings.soulDeaths;
     }
 
-    static boolean soulReady(ServerPlayer player, Round round, boolean resonance) {
+    public static int soulGold(ServerPlayer player) {
         var settings = config();
-        return round.omen.deaths >= (resonance ? settings.soulResonanceDeaths : settings.soulDeaths)
-                && SREPlayerShopComponent.KEY.get(player).balance >= (resonance ? settings.soulResonanceGold : settings.soulGold);
+        int threshold = round(player.serverLevel()).revealed.contains(Knight.JUDGEMENT)
+                ? Math.max(settings.soulGold, settings.soulResonanceGold) : settings.soulGold;
+        return Math.max(XundaozhePlayerComponent.REVIVAL_COST, threshold);
     }
 
     static List<Line> trial(ServerPlayer player, Knight knight, Progress progress, Round round,
-                            List<ServerPlayer> live, boolean resonance, boolean frozen) {
-        if (knight == Knight.SOUL) return pray(player, progress, round, resonance, frozen);
+                            List<ServerPlayer> live, boolean frozen) {
+        if (knight == Knight.SOUL) return progress.sealed ? List.of() : soulTrial(player, round);
         var settings = config();
         var state = progress.dual;
-        int kills = resonance ? settings.judgeResonanceKills : settings.judgeKills;
-        int limit = resonance ? settings.judgeResonancePercent : settings.judgeSurvivorPercent;
-        int goal = resonance ? Math.max(1, (int) Math.round(settings.judgeResonanceSeconds * 20))
-                : ticks(settings.judgeTrialSeconds);
+        int kills = settings.judgeKills;
+        int limit = settings.judgeSurvivorPercent;
+        int goal = ticks(settings.judgeTrialSeconds);
+        long remaining = ticks(settings.act2TrialStartDelaySeconds)
+                - SREGameTimeComponent.KEY.get(player.serverLevel()).getTicksFromGameStart();
+        boolean awake = remaining <= 0;
         var moment = CorruptCopPlayerComponent.KEY.get(player).getCorruptCopTime();
         boolean triggered = moment.isActive() || moment.isHasBeenTriggered();
-        boolean order = triggered || resonance || live.size() * 100 <= round.startingCount * limit
-                || round.sheriffs.stream().anyMatch(id -> !alive(player.serverLevel().getPlayerByUUID(id)));
-        boolean ready = state.kills >= kills && state.qualifiedKill && order;
+        boolean order = triggered || live.size() * 100 <= round.startingCount * limit
+                || !round.sheriffs.isEmpty() && round.sheriffs.stream()
+                        .noneMatch(id -> alive(player.serverLevel().getPlayerByUUID(id)));
+        boolean ready = awake && state.kills >= kills && state.qualifiedKill && order;
         if (!frozen) {
             if (ready && triggered) {
                 issueSeal(player, Knight.JUDGEMENT);
@@ -187,52 +196,55 @@ public final class DualityCombat {
                 progress.trial = Math.max(0, progress.trial - 2);
             }
         }
-        return List.of(check("judgement.kills", state.kills >= kills, state.kills, kills),
+        return List.of(awake ? check("judgement.awake", true) : check("judgement.sleep", false, (remaining + 19) / 20),
+                check("judgement.kills", state.kills >= kills, state.kills, kills),
                 check("judgement.armed", state.qualifiedKill),
-                resonance ? check("judgement.resonance", true) : check("judgement.order", order, limit),
+                check("judgement.order", order, limit),
                 trialLine(triggered ? "judgement.instant" : "judgement.trial", progress, triggered ? 0 : goal));
     }
 
-    private static List<Line> pray(ServerPlayer player, Progress progress, Round round, boolean resonance, boolean frozen) {
-        var settings = config();
-        var state = progress.dual;
-        int deaths = resonance ? settings.soulResonanceDeaths : settings.soulDeaths;
-        int gold = resonance ? settings.soulResonanceGold : settings.soulGold;
+    private static List<Line> soulTrial(ServerPlayer player, Round round) {
+        var revival = XundaozhePlayerComponent.KEY.get(player);
+        boolean active = revival.isCocoonRevival();
+        int deaths = soulDeaths(round);
+        int gold = soulGold(player);
         int balance = SREPlayerShopComponent.KEY.get(player).balance;
-        int required = resonance ? 1 : settings.soulBodies;
-        boolean fallback = round.bodies.stream().noneMatch(DualityCombat::prayable);
-        double range = settings.ritualCorpseRange;
-        var body = fallback ? null : round.bodies.stream().filter(DualityCombat::prayable)
-                .filter(candidate -> !state.mourned.contains(candidate.getUUID()) && player.distanceToSqr(candidate) <= range * range)
-                .min(Comparator.comparingDouble(candidate -> candidate == state.ritual ? -1 : player.distanceToSqr(candidate)))
-                .orElse(null);
-        int goal = fallback ? ticks(resonance ? settings.soulResonanceFallbackTrialSeconds : settings.soulFallbackTrialSeconds)
-                : ticks(resonance ? settings.soulResonanceSeconds : settings.soulTrialSeconds);
-        if (!frozen) {
-            boolean ready = soulReady(player, round, resonance);
-            boolean praying = ready && player.isShiftKeyDown() && !silenced(player)
-                    && (fallback ? player.getMainHandItem().isEmpty() : body != null);
-            if (!praying || body != state.ritual) cancelTrial(player, progress);
-            if (ready && state.mourned.size() >= required) {
-                issueSeal(player, Knight.SOUL);
-            } else if (praying) {
-                state.ritual = body;
-                if (++progress.trial == 1) fx(player, "mourning", fallback ? player.position() : corpseVisualCenter(body), goal, player.getId());
-                if (progress.trial == 1 || progress.trial % 20 == 0)
-                    player.playNotifySound(SoundEvents.BEACON_AMBIENT, SoundSource.MASTER, .3F, .85F + .35F * progress.trial / goal);
-                if (progress.trial >= goal) {
-                    if (!fallback) state.mourned.add(body.getUUID());
-                    if (fallback || state.mourned.size() >= required) issueSeal(player, Knight.SOUL);
-                    else cancelTrial(player, progress);
-                }
-            }
-        }
-        var lines = new ArrayList<Line>();
-        lines.add(check("soul.deaths", round.omen.deaths >= deaths, round.omen.deaths, deaths));
-        lines.add(check("soul.gold", balance >= gold, balance, gold));
-        if (!fallback) lines.add(check("soul.bodies", state.mourned.size() >= required, state.mourned.size(), required));
-        lines.add(trialLine(fallback ? "soul.fallback" : "soul.trial", progress, goal));
-        return lines;
+        boolean eligible = round.corruptCopStarted && round.omen.deaths >= deaths;
+        return List.of(round.corruptCopStarted ? check("soul.started", true) : check("soul.waiting", false),
+                check("soul.deaths", round.omen.deaths >= deaths, round.omen.deaths, deaths),
+                active ? check("soul.paid", true, XundaozhePlayerComponent.REVIVAL_COST)
+                        : check("soul.gold", balance >= gold, balance, gold, XundaozhePlayerComponent.REVIVAL_COST),
+                line(eligible ? "soul.trial" : "soul.sacrifice", LineState.TRIAL,
+                        active ? revival.revivalTicks : 0, XundaozhePlayerComponent.REVIVAL_DURATION,
+                        config().soulBellExposeRange));
+    }
+
+    public static void cocoonBell(ServerPlayer martyr, PlayerBodyEntity body, int elapsed) {
+        Vec3 pos = corpseVisualCenter(body);
+        if (elapsed == 0) fx(martyr, "revive", pos, XundaozhePlayerComponent.REVIVAL_DURATION,
+                martyr.getId(), body.getYRot());
+        double range = config().soulBellExposeRange;
+        // 按尸体位置筛选听众，音量覆盖外圈，避免原版 16 格衰减提前静音。
+        var bell = new ClientboundSoundPacket(BuiltInRegistries.SOUND_EVENT.wrapAsHolder(SoundEvents.BELL_RESONATE),
+                SoundSource.PLAYERS, pos.x, pos.y, pos.z, Math.max(1F, (float) range / 16F + .25F),
+                .7F, martyr.getRandom().nextLong());
+        eachPlayer(martyr.serverLevel(), listener -> {
+            if (listener.distanceToSqr(pos) > range * range) return;
+            listener.connection.send(bell);
+            if (elapsed != 0 || !listener.isAlive() || !alive(listener)) return;
+            var role = RoleUtils.getPlayerRole(listener);
+            if (role == Knight.JUDGEMENT.host() || role == Knight.JUDGEMENT.role())
+                listener.displayClientMessage(message("soul.warning").withColor(0xFFFFB347), true);
+        });
+    }
+
+    public static void breakCocoon(ServerPlayer martyr, Vec3 pos, int elapsed) {
+        fx(martyr, "break", pos, 12, martyr.getId(), (float) elapsed / XundaozhePlayerComponent.REVIVAL_DURATION);
+    }
+
+    public static boolean cocoonBlocked(ServerPlayer player) {
+        return player.hasEffect(ModEffects.SKILL_BANED) || player.hasEffect(ModEffects.MOVE_BANED)
+                || player.hasEffect(ModEffects.TIME_STOP);
     }
 
     private static Line trialLine(String key, Progress progress, int goal) {
@@ -243,7 +255,6 @@ public final class DualityCombat {
     static void cancelTrial(ServerPlayer player, Progress p) {
         if (p.trial > 0) fx(player, "cancel", player.position(), 1, player.getId());
         p.trial = 0;
-        p.dual.ritual = null;
     }
 
     static void prepare(ServerPlayer player, Knight knight) {
@@ -384,14 +395,20 @@ public final class DualityCombat {
         return true;
     }
 
-    private static boolean canRevive(ServerPlayer p, PlayerBodyEntity corpse) {
-        if (!realBody(corpse) || corpse.isNonInteractable() || ash(corpse)) return false;
+    static boolean validSoulBody(PlayerBodyEntity corpse) {
+        return realBody(corpse) && !corpse.isNonInteractable() && !ash(corpse);
+    }
+
+    public static boolean canRevive(ServerPlayer p, PlayerBodyEntity corpse) {
+        if (!validSoulBody(corpse)) return false;
         var target = findPlayer(p.serverLevel(), corpse.getPlayerUuid());
-        return target != null && target.isSpectator() && !PelicanManager.isStashed(target);
+        return target != null && target.isSpectator() && !PelicanManager.isStashed(target)
+                && !SackGhostItems.isFinalDeath(target);
     }
 
     static void interrupt(Player player) {
         if (!(player instanceof ServerPlayer p)) return;
+        if (RoleUtils.getPlayerRole(p) == Knight.SOUL.host()) XundaozhePlayerComponent.KEY.get(p).interruptCocoon();
         interrupt(p, currentRound(p.serverLevel()));
     }
 
