@@ -381,6 +381,10 @@ public final class CharaRoleData extends SimpleRoleData {
 
     void awaken(ServerPlayer owner) {
         hp = maxHp;
+        if (owner instanceof io.wifi.starrailexpress.util.PlayerStaminaGetter stamina
+                && stamina.starrailexpress$getStamina() < CharaRole.BASE_MAX_SPRINT_TIME) {
+            stamina.starrailexpress$setStamina(CharaRole.BASE_MAX_SPRINT_TIME);
+        }
         huntCheckReadyAt = breakReadyAt = eraseReadyAt = genocideActGlobalAt = 0;
         guardReady = knifeAt = 0;
         owner.getCooldowns().removeCooldown(CharaItems.KNIFE);

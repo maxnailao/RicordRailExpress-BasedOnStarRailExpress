@@ -1257,9 +1257,18 @@ public final class CharaMeta {
     private static final AttributeModifier SPEED_ATTR = new AttributeModifier(Noellesroles.id("chara_genocide_speed"),
             GENOCIDE_SPEED_MULTIPLIER - 1.0D, Operation.ADD_MULTIPLIED_TOTAL);
     private static java.util.function.Function<Player, Float> localSpeedProbe = player -> 1.0F;
+    private static java.util.function.Predicate<Player> localGenocideOwnerProbe = player -> false;
 
     public static void setLocalSpeedProbe(java.util.function.Function<Player, Float> probe) {
         localSpeedProbe = probe;
+    }
+
+    public static void setLocalGenocideOwnerProbe(java.util.function.Predicate<Player> probe) {
+        localGenocideOwnerProbe = probe;
+    }
+
+    public static boolean isLocalGenocideOwner(Player player) {
+        return player != null && localGenocideOwnerProbe.test(player);
     }
 
     public static float movementSpeedMultiplier(Player player) {

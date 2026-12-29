@@ -60,6 +60,7 @@ public final class CharaRole extends EggRole implements org.agmas.noellesroles.g
     public static final int KILL_COINS = 60;
     public static final int RIVAL_KILL_COINS = 80;
     public static final int ABSORB_COINS = 25;
+    public static final int BASE_MAX_SPRINT_TIME = (int) (TMMRoles.CIVILIAN.getMaxSprintTime() * 2.5);
 
     static final ResourceLocation CHARA_CRIT_BREAK_PHASE = Noellesroles.id("chara_crit_break");
     static final ResourceLocation CHARA_WARD_PHASE = Noellesroles.id("chara_ward");
@@ -67,7 +68,8 @@ public final class CharaRole extends EggRole implements org.agmas.noellesroles.g
     static final ResourceLocation CHARA_REFUSE_PHASE = Noellesroles.id("chara_refuse");
     public CharaRole() {
         super(Noellesroles.id("chara"), 0xED2539, false, false, MoodType.FAKE,
-                (int) (TMMRoles.CIVILIAN.getMaxSprintTime() * 2.5), true);
+                BASE_MAX_SPRINT_TIME, true);
+        setMaxSprintTime(player -> isGenocideActive(player) ? Integer.MAX_VALUE : BASE_MAX_SPRINT_TIME);
         setStaminaRecoveryMultiplier(3f);
         setRoleData(CharaRoleData::new);
         setNeutrals(true);
@@ -692,7 +694,9 @@ public final class CharaRole extends EggRole implements org.agmas.noellesroles.g
     }
 
     public static boolean isGenocideActive(Player player) {
+        if (player == null) return false;
         if (player instanceof ServerPlayer sp) return CharaMeta.isGenocideOwner(sp);
+        if (player.level().isClientSide) return CharaMeta.isLocalGenocideOwner(player);
         var d = data(player);
         return d != null && d.judgementActive;
     }

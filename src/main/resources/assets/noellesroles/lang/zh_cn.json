@@ -7102,7 +7102,7 @@
   "hud.noellesroles.chara.star_auto": "手动回位 / 致命自动拒绝",
   "hud.noellesroles.chara.block_ready": "BLOCK 就绪",
   "hud.noellesroles.chara.block_cd": "BLOCK 冷却 %s 秒",
-  "hud.noellesroles.chara.genocide_buff": "★ 种族灭绝强化：移速 +30%% · 刀 7s · 弹反 10s+反击 · ACT 冷却缩短",
+  "hud.noellesroles.chara.genocide_buff": "★ 种族灭绝强化：移速 +30%% · 无限体力 · 刀 7s · 弹反 10s+反击 · ACT 冷却缩短",
   "hud.noellesroles.chara.shift_hint": "按住 Shift 查看完整数值",
   "hud.noellesroles.chara.mode_name.CHECK": "探查 CHECK",
   "hud.noellesroles.chara.mode_name.PROTECT": "守护 PROTECT",

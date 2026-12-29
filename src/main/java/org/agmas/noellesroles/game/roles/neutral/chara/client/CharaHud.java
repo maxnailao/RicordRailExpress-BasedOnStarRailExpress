@@ -206,6 +206,7 @@ public final class CharaHud {
         CharaMeta.setLocalPacifiedProbe(viewer -> viewer == Minecraft.getInstance().player && isLocalPacified());
         CharaMeta.setLocalBrokenSlotProbe(CharaEffects::isLocalSlotBroken, CharaEffects::rejectBrokenSlot);
         CharaMeta.setLocalSpeedProbe(CharaEffects::localMovementSpeedMultiplier);
+        CharaMeta.setLocalGenocideOwnerProbe(player -> CharaEffects.isGenocideOwner(player.getUUID()));
         CharaItems.setLocalKnifeProbes(p -> {
             int ticks = Util.getMillis() - lastReleaseAt <= 120 ? lastReleaseTicks : p.getTicksUsingItem();
             return perfectAim(p, ticks) ? 4.2F : 4F;
@@ -319,7 +320,17 @@ public final class CharaHud {
             if (CharaIdentityClient.receive(packet.data())) return;
             if (receiveMarks(ctx.client(), packet.data())) return;
             if (packet.data().contains("charaTier")) CharaUiMeta.atmosphere(packet.data());
-            else if (packet.data().contains("judgement")) CharaEffects.judgement(packet.data());
+            else if (packet.data().contains("judgement")) {
+                boolean wasActive = CharaEffects.isGenocideActive();
+                CharaEffects.judgement(packet.data());
+                var local = ctx.player();
+                if (!wasActive && CharaEffects.isGenocideActive()
+                        && local instanceof io.wifi.starrailexpress.util.PlayerStaminaGetter stamina
+                        && CharaEffects.isGenocideOwner(local.getUUID())
+                        && stamina.starrailexpress$getStamina() < CharaRole.BASE_MAX_SPRINT_TIME) {
+                    stamina.starrailexpress$setStamina(CharaRole.BASE_MAX_SPRINT_TIME);
+                }
+            }
             else if (packet.data().contains("dialogue")) {
                 if ("genocide_locked_chara".equals(packet.data().getString("dialogue"))) CharaGenocideHud.lock();
                 CharaDialogueOverlay.receive(packet.data());
