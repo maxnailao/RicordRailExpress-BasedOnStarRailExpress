@@ -740,6 +740,7 @@ public final class CharaRole extends EggRole implements org.agmas.noellesroles.g
         AllowPlayerDeathWithKiller.EVENT.register(CHARA_CRIT_BREAK_PHASE, (victim, killer, reason) -> {
             if (killer instanceof ServerPlayer owner && knifeImpact(owner, victim)) {
                 var ownerData = data(owner);
+                if (ownerData != null) ownerData.notebook.strike(owner, victim);
                 if (ownerData != null && ownerData.pendingCritBreak) {
                     ownerData.pendingCritBreak = false;
                     breakShield(victim, owner);
@@ -874,6 +875,7 @@ public final class CharaRole extends EggRole implements org.agmas.noellesroles.g
                 }
                 CharaPackets.say(p, d.refugeeHijack ? erased ? "lobby_hijack_win" : d.timeoutLoss ? "lobby_hijack_timeout" : "lobby_hijack_repel" : d.timeoutLoss ? "lobby_timeout" : erased ? "lobby_win" : peace ? "lobby_peace" : d.judgeLoss ? "lobby_judge_loss"
                         : d.level == 1 ? "lobby_peace_loss" : "lobby_loss");
+                if (peace && d.notebook.hesitations > 0) CharaPackets.say(p, "memory.peace");
                 if (peace && !d.peaceShown) {
                     d.peaceShown = true;
                     CharaPackets.play(p, CharaPackets.Scene.PEACE);
@@ -937,6 +939,7 @@ public final class CharaRole extends EggRole implements org.agmas.noellesroles.g
             SREPlayerShopComponent.KEY.get(p).addToBalance(rival ? RIVAL_KILL_COINS : KILL_COINS, MoneyFlow.IncomeType.KILL);
             d.kills++;
             d.fall(p);
+            d.notebook.kill(p, victim, d);
             d.gain(p, rival ? 25 : 20);
             if (!d.hitPerfect || !knifeImpact(p, victim)) {
                 int preyCount = oldPreyCount;

@@ -52,9 +52,18 @@ public final class CharaInventoryExtension implements RoleInventoryScreenExtensi
     private static String souls(int value) {
         return value % 20 == 0 ? Integer.toString(value / 20) : String.format(Locale.ROOT, "%.1f", value / 20F);
     }
+    private static boolean opened;
+    static void resetNotebook() { opened = false; }
+
     @Override public void onInventoryScreenInitTail(LimitedInventoryScreen screen) {
-        screen.addRoleWidget(new Panel(screen));
-        CharaDialogueOverlay.notebook();
+        var panel = new Panel(screen);
+        screen.addRoleWidget(panel);
+        if (!opened && !CharaHud.isHuman() && !CharaHud.state().getCompound("notes").isEmpty()
+                && CharaClientConfig.full() && !CharaMetaMemory.inCalm()) {
+            opened = true;
+            panel.rewriteStart = net.minecraft.Util.getMillis();
+            if (CharaDialogueOverlay.hasLine("memory.notebook")) CharaDialogueOverlay.react("memory.notebook");
+        } else CharaDialogueOverlay.notebook();
     }
 
     private static String label(String key, Object... args) {
@@ -62,7 +71,24 @@ public final class CharaInventoryExtension implements RoleInventoryScreenExtensi
     }
 
     private static final class Panel extends AbstractWidget {
+        private long rewriteStart = -1;
         private static final int ROWS = 4;
+        // 各行从左向右为观察、宽恕、守护、挡死和救赎，低分辨率也使用整像素。
+        private static final int[][] SYMBOLS = {
+                {0, 14, 17, 21, 17, 14, 0}, {17, 27, 21, 17, 17, 17, 0},
+                {31, 17, 17, 17, 17, 10, 4}, {10, 31, 27, 23, 10, 4, 0}, {4, 4, 14, 31, 14, 4, 4}
+        };
+
+        private static void emblem(GuiGraphics g, int x, int y, int bonds) {
+            int rank = bonds == 0 ? 0 : Integer.SIZE - Integer.numberOfLeadingZeros(bonds);
+            int[] glyph = SYMBOLS[rank];
+            for (int row = 0; row < 7; row++) {
+                for (int col = 0; col < 5; col++)
+                    if ((glyph[row] & (16 >> col)) != 0)
+                        g.fill(x + col, y + row, x + col + 1, y + row + 1, rank == 0 ? 0xFFB4A9A9 : 0xFFFFD55E);
+                if (rank != 0) g.fill(x + 5 - row, y + row, x + 6 - row, y + row + 1, 0xFFEF1835);
+            }
+        }
         private static final int SHOP_Y = 96;
         private record Card(ShopEntry entry, int originalIndex, int x, int y) {
             boolean contains(double mx, double my) {
@@ -311,8 +337,16 @@ public final class CharaInventoryExtension implements RoleInventoryScreenExtensi
                 names.sort(String.CASE_INSENSITIVE_ORDER);
                 int pages = Math.max(1, (names.size() + ROWS - 1) / ROWS);
                 page %= pages;
-                line(graphics, label("hunt_roster") + " " + (page + 1) + "/" + pages + (pages > 1 ? " »" : ""),
-                        117, 7, 0xFFFFB35A, 76);
+                long age = rewriteStart < 0 ? 800 : net.minecraft.Util.getMillis() - rewriteStart;
+                String title = label("hunt_roster") + " " + (page + 1) + "/" + pages + (pages > 1 ? " »" : "");
+                if (age < 800) {
+                    float t = Math.clamp((age - 310) / 490F, 0, 1);
+                    CharaFont.overwrite(graphics, label("notes"), title, t, age, 155, 7, 1F,
+                            age < 310 ? 0xFFFFCC55 : 0xFFFF3343, false, 76);
+                    if (age > 100 && age < 540)
+                        graphics.fill(117 + Math.max(0, (int)(age - 330) * 76 / 210), 11,
+                                117 + Math.min(76, (int)(age - 100) * 76 / 210), 12, 0xFFFF1534);
+                } else line(graphics, title, 117, 7, 0xFFFF4455, 76);
                 if (state.getBoolean("refugeeHijack")) {
                     CharaFont.fit(graphics, label("hijack_vessel_tag"), 195, 7, 101, 0xFFFF3343, true);
                 } else {
@@ -336,9 +370,19 @@ public final class CharaInventoryExtension implements RoleInventoryScreenExtensi
                 for (int i = page * ROWS; i < Math.min(names.size(), (page + 1) * ROWS); i++) {
                     String name = names.get(i);
                     int top = 20 + i % ROWS * 11;
-                    line(graphics, name, 117, top, -1, 72);
+                    boolean dead = state.getCompound("deadNotes").getBoolean(name);
+                    int bonds = state.getCompound("bonds").getInt(name);
+                    line(graphics, name, 117, top, dead ? 0xFF877C80 : -1, 62);
+                    if (dead) graphics.fill(117, top + 4, 179, top + 5, 0xFFAC3942);
+                    if (bonds != 0 || state.getCompound("notes").contains(name)) {
+                        if (age < 310 + i % ROWS * 100) CharaSprite.HEART.draw(graphics, 0, 185, top + 4, .5F);
+                        else emblem(graphics, 182, top + 1, bonds);
+                    }
                     var fields = records.getString(name).split("\\|");
-                    if (fields.length != 4) continue;
+                    if (fields.length != 4) {
+                        reading(graphics, fields[0], top);
+                        continue;
+                    }
                     boolean judge = fields[2].equals("1");
                     String threat = label("hunt_tag." + (judge ? "judge" : fields[0]));
                     if (!fields[1].equals("0")) threat += " · " + label("hunt_tag.shield", fields[1]);

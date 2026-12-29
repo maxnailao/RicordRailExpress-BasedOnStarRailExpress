@@ -870,19 +870,27 @@ public final class CharaMeta {
                 + "|" + (judge != null && judge.miss ? 1 : 0));
         round.preyMarks.put(target.getUUID(), new PreyMark(owner.getUUID(), now + 160));
         round.knifeRevision++;
-        data.huntCheckReadyAt = now + (isGenocideOwner(owner) ? 180 : 360);
+        data.huntCheckReadyAt = now + (data.notebook.review(target) || isGenocideOwner(owner) ? 180 : 360);
         data.genocideActGlobalAt = now + 30;
         data.publish();
-        target.playNotifySound(CharaSounds.FEAR_STING, SoundSource.PLAYERS, .65F, 1F);
+        // 等印记消退、双方分开后才有机会察觉，不给目标同步施法者或施法时刻。
+        if (owner.getRandom().nextFloat() < .3F) {
+            UUID id = target.getUUID();
+            data.later(210 + owner.getRandom().nextInt(111), () -> {
+                var other = owner.serverLevel().getPlayerByUUID(id);
+                if (other instanceof ServerPlayer p && active(owner) && !data.erased
+                        && GameUtils.isPlayerAliveAndSurvival(p) && !isPreyMarked(owner.level(), p)
+                        && p.distanceToSqr(owner) > 100 && !p.hasLineOfSight(owner))
+                    CharaPackets.say(p, "memory.gaze");
+            });
+        }
         owner.playNotifySound(CharaSounds.UI_SELECT, SoundSource.PLAYERS, .6F, .85F);
-        CharaPackets.say(target, "gcheck_target");
         if (judge != null) CharaPackets.say(owner, "gcheck.judge", name, shields, judge.miss ? "MISS" : "—");
         else if (gun) CharaPackets.say(owner, "gcheck.gun", name, shields);
         else if (weapon || shields > 0) CharaPackets.say(owner, "gcheck.armed", name, shields);
         else CharaPackets.say(owner, "gcheck.free", name);
         var pos = target.position().add(0, 1.2, 0);
         CharaPackets.fxOnly(owner, CharaPackets.FxType.MARK, pos);
-        CharaPackets.fxOnly(target, CharaPackets.FxType.MARK, pos);
         CharaReplay.huntMark(owner, target);
     }
 
@@ -1017,6 +1025,8 @@ public final class CharaMeta {
             try {
                 hits.add(target);
                 if (parry(target, caster) || dodge(target, caster, true)) continue;
+                var casterData = data(caster);
+                if (casterData != null) casterData.notebook.strike(caster, target);
                 boolean exposed = isPreyMarked(level, target) || isAnySlotBroken(level, target);
                 boolean shielded = shieldCount(target) > 0;
                 flashVessel(target, caster);

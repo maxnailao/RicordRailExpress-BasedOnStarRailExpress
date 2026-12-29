@@ -102,7 +102,10 @@ final class CharaPeaceManager {
         syncPacifiedToKillers(level);
         if (frisk != null) {
             var data = data(frisk);
-            if (data != null) data.afterSaveSuccess(frisk);
+            if (data != null) {
+                data.notebook.remember(target, CharaNotebook.SAVED);
+                data.afterSaveSuccess(frisk);
+            }
             CharaPackets.say(frisk, "saved_killer", target.getScoreboardName());
             CharaReplay.saveSuccess(frisk, target);
         }
@@ -176,6 +179,7 @@ final class CharaPeaceManager {
         var ward = round.wards.remove(target.getUUID());
         if (ward == null || ward.until <= target.level().getGameTime() || !human(ward.owner)
                 || ward.owner.hasDisconnected() || ward.owner.level() != target.level()) return false;
+        data(ward.owner).notebook.remember(target, CharaNotebook.RESCUED);
         data(ward.owner).hope(ward.owner, 30, true);
         CharaReplay.protectSave(ward.owner, target, killer);
         CharaPackets.say(ward.owner, "refused", target.getScoreboardName());

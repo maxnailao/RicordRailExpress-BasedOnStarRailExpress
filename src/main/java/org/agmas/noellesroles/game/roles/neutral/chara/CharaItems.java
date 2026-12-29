@@ -94,7 +94,7 @@ public final class CharaItems {
 
         @Override public InteractionResultHolder<ItemStack> use(Level world, Player p, InteractionHand hand) {
             if (p instanceof ServerPlayer sp) genocideAct(sp);
-            return InteractionResultHolder.sidedSuccess(p.getItemInHand(hand), world.isClientSide);
+            return InteractionResultHolder.consume(p.getItemInHand(hand));
         }
     }
 
@@ -223,9 +223,8 @@ public final class CharaItems {
                 boolean uneasy = CharaMeta.hasRecentKill(level, id) || CharaMeta.hasRecentBody(level, id)
                         || weapon(main) || weapon(off) || armored || target.isUsingItem()
                         || SREPlayerMoodComponent.KEY.get(target).getMood() < 0.45F;
-                data.checkedRecords.put(target.getScoreboardName(), uneasy ? "uneasy" : "clear");
+                data.notebook.observe(target, uneasy);
                 CharaPackets.say(owner, uneasy ? "check.uneasy" : "check.clear", target.getScoreboardName());
-                CharaPackets.say(target, "checked_alert");
                 CharaReplay.check(owner, target, uneasy);
                 if (uneasy && data.uneasyRewarded.add(id)) data.hope(owner, 8, false);
                 cooldown = 800;
@@ -235,6 +234,7 @@ public final class CharaItems {
                     CharaPackets.say(owner, "need_spare");
                     return;
                 }
+                data.notebook.remember(target, CharaNotebook.WARD);
                 CharaMeta.protect(owner, target);
                 CharaReplay.protect(owner, target);
                 CharaPackets.say(owner, "protected", target.getScoreboardName());
@@ -265,7 +265,7 @@ public final class CharaItems {
 
         @Override public InteractionResultHolder<ItemStack> use(Level world, Player player, InteractionHand hand) {
             if (player instanceof ServerPlayer owner) act(owner);
-            return InteractionResultHolder.sidedSuccess(player.getItemInHand(hand), world.isClientSide);
+            return InteractionResultHolder.consume(player.getItemInHand(hand));
         }
     }
 
@@ -299,6 +299,7 @@ public final class CharaItems {
                     owner.serverLevel().sendParticles(owner, ParticleTypes.WAX_ON, false, target.getX(), target.getY() + .25, target.getZ(),
                             22, .36, .16, .36, .025);
                     if (data.spared.add(target.getUUID())) {
+                        data.notebook.remember(target, CharaNotebook.SPARED);
                         CharaReplay.spare(owner, target);
                         int required = Math.max(1, data.required);
                         data.hope(owner, Math.max(10, (70 + required - 1) / required), false);

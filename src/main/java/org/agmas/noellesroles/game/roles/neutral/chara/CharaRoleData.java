@@ -43,7 +43,7 @@ public final class CharaRoleData extends SimpleRoleData {
     int souls, threshold, absorbedSouls, hope, heroicDeeds, hopeStage = 1;
     int judges, survivors, limit;
     CharaPackets.Choice actMode = CharaPackets.Choice.CHECK;
-    final Map<String, String> checkedRecords = new LinkedHashMap<>();
+    final CharaNotebook notebook = new CharaNotebook();
     final Set<UUID> uneasyRewarded = new HashSet<>();
     final Map<UUID, Long> calmDeedReadyAt = new HashMap<>();
     public static final int BOND_TICKS = 90;
@@ -314,6 +314,7 @@ public final class CharaRoleData extends SimpleRoleData {
         changeLevel(2);
         genocideActMode = CharaPackets.GenocideChoice.CHECK;
         huntRecords.clear();
+        notebook.inherit(p, this);
         huntCheckReadyAt = breakReadyAt = eraseReadyAt = genocideActGlobalAt = bellCutReadyAt = 0;
         resetAwakening();
         cancelBond(p, false, null);
@@ -519,7 +520,14 @@ public final class CharaRoleData extends SimpleRoleData {
                 || now == genocideActGlobalAt || now == bellCutReadyAt || p.tickCount % 20 == 0
                 && (SREAbilityPlayerComponent.KEY.get(p).hasCooldown() || healReadyAt > now || huntCheckReadyAt > now
                 || breakReadyAt > now || eraseReadyAt > now || genocideActGlobalAt > now || bellCutReadyAt > now)) publish();
+        if (level >= 2 && !erased && activeTicks % 10 == 0 && notebook.refresh(p)) publish();
         activeTicks++;
+        if (level >= 2 && !erased && activeTicks % 1200 == 0 && p.getRandom().nextFloat() < .12F) {
+            var distant = p.serverLevel().players().stream().filter(other -> other != p && GameUtils.isPlayerAliveAndSurvival(other)
+                    && !CharaMeta.isPreyMarked(p.level(), other) && p.distanceToSqr(other) > 100
+                    && !other.hasLineOfSight(p)).toList();
+            if (!distant.isEmpty()) CharaPackets.say(distant.get(p.getRandom().nextInt(distant.size())), "memory.gaze");
+        }
         if (activeTicks >= 240 && p.tickCount % 20 == 0 && !refugeeHijack
                 && org.agmas.harpymodloader.component.WorldModifierComponent.KEY.get(p.level()).isModifier(
                         p.getUUID(), pro.fazeclan.river.stupid_express.constants.SEModifiers.REFUGEE)) {
@@ -547,7 +555,8 @@ public final class CharaRoleData extends SimpleRoleData {
         if (chargeStartTick >= 0 && !usingKnife) cancelCharge(p, now);
         if (confirmUntil > 0 && now > confirmUntil && level == 1 && !usingKnife) {
             resetAwakening();
-            CharaPackets.say(p, "draw_abort");
+            int count = ++notebook.hesitations;
+            CharaPackets.say(p, count == 1 ? "draw_abort" : count == 2 ? "memory.abort_twice" : "memory.abort_more");
             publish();
         }
         if (guardUntil != 0 && (now >= guardUntil || !p.getMainHandItem().is(CharaItems.KNIFE))) {
@@ -663,15 +672,7 @@ public final class CharaRoleData extends SimpleRoleData {
         tag.putInt("judges", judges);
         tag.putInt("survivors", survivors);
         tag.putInt("limit", limit);
-        var notes = new CompoundTag();
-        checkedRecords.forEach(notes::putString);
-        tag.put("notes", notes);
-        var forgiven = new CompoundTag();
-        for (var id : spared) {
-            var passenger = p.serverLevel().getPlayerByUUID(id);
-            if (passenger != null) forgiven.putBoolean(passenger.getScoreboardName(), true);
-        }
-        tag.put("forgiven", forgiven);
+        notebook.writePrivate(tag, level >= 2);
         tag.putString("rival", CharaArchiveSavedData.get(p.serverLevel()).profile(p.getUUID()).getString("lastNemesisName"));
         tag.putBoolean("star", star != null);
         if (star != null) tag.putUUID("starId", star.getUUID());

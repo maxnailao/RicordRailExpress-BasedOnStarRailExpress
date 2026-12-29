@@ -296,6 +296,7 @@ public final class CharaHud {
                 return;
             }
             if (packet.data().getBoolean("charaRoundStart")) {
+                CharaInventoryExtension.resetNotebook();
                 clearCrossRole();
                 setNativeCharaRefugeeCountdown(false);
             }
@@ -326,6 +327,8 @@ public final class CharaHud {
             else {
                 if (packet.data().contains("hp") && packet.data().getInt("hp") < state.getInt("hp"))
                     hurtUntil = Util.getMillis() + 360;
+                if (packet.data().isEmpty() || packet.data().getInt("lv") == 1)
+                    CharaInventoryExtension.resetNotebook();
                 state = packet.data();
                 // 状态包已携带完整职业数据，物品使用和商店判断也要读到同一帧的状态。
                 if (state.contains("lv") && ctx.player() != null) {

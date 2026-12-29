@@ -136,8 +136,17 @@ public final class CharaDialogueOverlay {
         if (CharaHud.inRound() || player != null && !SREGameWorldComponent.KEY.get(player.level()).isRunning())
             CharaGestureSensor.onCharaSpoke(line.key, TAUNTS.contains(line.key));
     }
+    static boolean hasLine(String key) {
+        return CharaClientArchive.variantCount(key) > 0
+                || net.minecraft.client.resources.language.I18n.exists("message.noellesroles.chara." + key);
+    }
     static void receive(CompoundTag tag) {
         String key = tag.getString("dialogue");
+        if (key.startsWith("memory.") && !hasLine(key)) {
+            if (key.equals("memory.gaze")) key = "checked_alert";
+            else if (key.startsWith("memory.abort_")) key = "draw_abort";
+            else return;
+        }
         if (!CharaClientConfig.enabled() && !key.startsWith("cross.")) return;
         Object[] args = new Object[Math.clamp(tag.getInt("argc"), 0, 32)];
         for (int index = 0; index < args.length; index++) args[index] = tag.getString("arg" + index);
