@@ -50,7 +50,8 @@ public final class CharaItems {
 
     public static boolean isPerfectWindow(float ticks, boolean widened) {
         if (ticks < 8F || ticks > KNIFE_RETURN_END_TICKS + .5F) return false;
-        return Math.abs(knifeCursorPos(ticks) - 12F) <= (widened ? 5F : 2.5F);
+        float pos = knifeCursorPos(ticks);
+        return widened ? pos >= 8F && pos <= 17F : Math.abs(pos - 12F) <= 2.5F;
     }
 
     private static Function<Player, Float> localReach = p -> 4F;

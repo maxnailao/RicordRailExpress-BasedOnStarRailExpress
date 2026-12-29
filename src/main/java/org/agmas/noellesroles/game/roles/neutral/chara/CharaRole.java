@@ -465,13 +465,19 @@ public final class CharaRole extends EggRole implements org.agmas.noellesroles.g
         owner.getCooldowns().addCooldown(CharaItems.KNIFE, ticks);
     }
 
+    public static boolean isRiposteImpact(Player attacker, Player victim) {
+        var data = data(attacker);
+        return data != null && data.lastHitRiposte && data.hitTick == attacker.level().getGameTime()
+                && victim.getUUID().equals(data.hitTarget);
+    }
+
     public static boolean strike(ServerPlayer owner, Entity target) {
         var data = data(owner);
         if (data == null) return false;
         long now = owner.level().getGameTime();
         data.stabUntil = 0;
-        boolean perfect = CharaItems.isPerfectWindow(data.releaseTicks, isWidenedTarget(owner, target));
-        if (target instanceof Player victim && CharaMeta.consumeVulnerable(owner.level(), victim)) perfect = true;
+        boolean vulnerable = target instanceof Player victim && CharaMeta.isVulnerable(owner.level(), victim);
+        boolean perfect = vulnerable || CharaItems.isPerfectWindow(data.releaseTicks, isWidenedTarget(owner, target));
         data.crit = perfect;
         boolean genocide = CharaMeta.isGenocideOwner(owner);
         if (target instanceof Player victim) {
@@ -479,6 +485,7 @@ public final class CharaRole extends EggRole implements org.agmas.noellesroles.g
                 knifeCooldown(owner, data, genocide ? 50 : 80);
                 return false;
             }
+            if (vulnerable) CharaMeta.consumeVulnerable(owner.level(), victim);
             if (CharaMeta.dodge(victim, owner)) {
                 if (data.level >= 7 && perfect && victim instanceof ServerPlayer hit)
                     armRiposte(owner, data, hit, genocide ? 40 : 60);
@@ -566,7 +573,13 @@ public final class CharaRole extends EggRole implements org.agmas.noellesroles.g
             return;
         }
         if (CharaMeta.dodge(victim, owner, false)) {
+            lunge(owner, victim);
             knifeCooldown(owner, data, 40);
+            owner.serverLevel().playSound(null, victim.getX(), victim.getY(), victim.getZ(), CharaSounds.HEAVY_DAMAGE,
+                    SoundSource.PLAYERS, .95F, 1.12F);
+            CharaPackets.fx(owner, CharaPackets.FxType.KNIFE_RIPOSTE, victim.position().add(0, victim.getBbHeight() * .6, 0));
+            owner.swing(InteractionHand.MAIN_HAND);
+            data.later(12, () -> CharaPackets.say(owner, "riposte_hit"));
             return;
         }
         lunge(owner, victim);
@@ -602,7 +615,8 @@ public final class CharaRole extends EggRole implements org.agmas.noellesroles.g
         if (!genocide) owner.addEffect(new MobEffectInstance(MobEffects.MOVEMENT_SPEED, 30, 0));
         if (++d.perfectStreak >= 2) d.later(16, () -> CharaPackets.say(owner, "perfect_streak"));
         if (genocide) {
-            d.frenzyUntil = now + 50;
+            // 刀冷却压至 50 刻，连斩态持续 110 刻（5.5 秒），留出 3 秒充裕的绿区翻倍衔接窗。
+            d.frenzyUntil = now + 110;
             if (d.knifeAt > now + 50) knifeCooldown(owner, d, 50);
             d.later(14, () -> CharaPackets.say(owner, "genocide_frenzy"));
         }

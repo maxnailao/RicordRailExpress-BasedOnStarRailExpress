@@ -208,13 +208,18 @@ public final class CharaHud {
         CharaMeta.setLocalPacifiedProbe(viewer -> viewer == Minecraft.getInstance().player && isLocalPacified());
         CharaMeta.setLocalBrokenSlotProbe(CharaEffects::isLocalSlotBroken, CharaEffects::rejectBrokenSlot);
         CharaMeta.setLocalSpeedProbe(CharaEffects::localMovementSpeedMultiplier);
-        CharaItems.setLocalKnifeProbes(p -> perfectAim(p, p.getTicksUsingItem()) ? 4.2F : 4F, p -> {
+        CharaItems.setLocalKnifeProbes(p -> {
+            int ticks = Util.getMillis() - lastReleaseAt <= 120 ? lastReleaseTicks : p.getTicksUsingItem();
+            return perfectAim(p, ticks) ? 4.2F : 4F;
+        }, p -> {
             if (p != Minecraft.getInstance().player || state.getInt("riposte") <= 0) return false;
             state.putInt("riposte", 0);
             knifeMotion("riposte");
             return true;
         }, (p, ticks) -> {
             if (p != Minecraft.getInstance().player) return;
+            lastReleaseTicks = ticks;
+            lastReleaseAt = Util.getMillis();
             targetFreezeTicks = ticks;
             knifeMotion(perfectAim(p, ticks) ? "perfect" : "stab");
         });
@@ -473,7 +478,8 @@ public final class CharaHud {
     private static float targetFreezeTicks;
     private static boolean wasChargingKnife, wideBar, greenCue, turnCue;
     private static String motion = "";
-    private static long motionStart;
+    private static long motionStart, lastReleaseAt;
+    private static int lastReleaseTicks;
     private static final int[] FIRST = {0, 2, 3, 8};
     private static int lastItem = 3;
     private static long expandedAt;
@@ -835,7 +841,8 @@ public final class CharaHud {
         int riposte = state.getInt("riposte");
         if (!charging && riposte > 0 && client.player.getMainHandItem().is(CharaItems.KNIFE)) {
             int y = graphics.guiHeight() / 2 + 24;
-            int x = center - 84 + Math.round(168 * (riposte - partial) / 24F);
+            float ratio = Math.clamp((riposte - partial) / 24F, 0F, 1F);
+            int x = center - 84 + Math.round(168 * ratio);
             graphics.fill(center - 84, y, center + 84, y + 5, 0xCC390411);
             graphics.fill(center - 84, y + 1, x, y + 4, CRIMSON);
             graphics.fill(center - 84, y + 2, x, y + 3, GOLD);
@@ -855,8 +862,9 @@ public final class CharaHud {
         int cursorFrame = charging ? (crit ? 1 : 0) : ((int) (now / 55) % 2);
         if (wideBar) {
             int pulse = (int) (156 + 36 * Math.sin(now * .016)) << 24;
-            graphics.fill(center - 35, top + 3, center + 35, top + 33, 0x20FFB328);
-            graphics.renderOutline(center - 35, top + 3, 70, 30, pulse | 0xFFCA46);
+            // 加宽绿区严格对应 8..17 刻，确保光标进入边框即可出刀且 100% 完美。
+            graphics.fill(center - 28, top + 3, center + 35, top + 33, 0x20FFB328);
+            graphics.renderOutline(center - 28, top + 3, 63, 30, pulse | 0xFFCA46);
         }
         TARGET_CURSOR.draw(graphics, cursorFrame, left + CharaItems.knifeCursorPos(ticks) * 7, top + 18, .30F);
         graphics.setColor(1, 1, 1, 1);
@@ -962,7 +970,8 @@ public final class CharaHud {
 
     private static void resetKnife() {
         wasChargingKnife = greenCue = turnCue = wideBar = false;
-        targetFadeUntil = 0;
+        targetFadeUntil = lastReleaseAt = 0;
+        lastReleaseTicks = 0;
         motion = "";
     }
 
@@ -1019,20 +1028,21 @@ public final class CharaHud {
         long now = Util.getMillis();
         float age = now - motionStart;
         float remaining = state.getInt("guard") - partial;
+        int handSign = player.getMainArm() == net.minecraft.world.entity.HumanoidArm.RIGHT ? 1 : -1;
         // 外层混入发生在原版手部平移之前，绕握柄旋转，避免反手时整把刀转出画面。
-        poses.translate(.56, -.52, -.72);
+        poses.translate(.56 * handSign, -.52, -.72);
         if (remaining > 0 || motion.equals("parry") && age < 150) {
             float lift = Math.clamp(Math.min(15 - remaining, remaining) / 2F, 0, 1);
             float recoil = motion.equals("parry") ? Math.max(0, 1 - age / 150F) : 0;
             lift = Math.max(lift, recoil);
-            poses.translate(-.18 * lift, .24 * lift, -.12 * lift + .06 * recoil);
-            poses.mulPose(Axis.ZP.rotationDegrees(27 * lift + recoil * (34 + 4 * (float) Math.sin(age * .19))));
+            poses.translate(-.18 * handSign * lift, .24 * lift, -.12 * lift + .06 * recoil);
+            poses.mulPose(Axis.ZP.rotationDegrees(handSign * (27 * lift + recoil * (34 + 4 * (float) Math.sin(age * .19)))));
         } else if (suppressVanillaKnifeSwing()) {
             if (motion.equals("stab")) {
                 float thrust = Math.max(0, Math.min(age / 68F, (210 - age) / 142F));
-                poses.translate(-.12 * thrust, .08 * thrust, -.32 * thrust);
-                poses.mulPose(Axis.ZP.rotationDegrees(16 * thrust));
-                poses.translate(-.56, .52, .72);
+                poses.translate(-.12 * handSign * thrust, .08 * thrust, -.32 * thrust);
+                poses.mulPose(Axis.ZP.rotationDegrees(16 * handSign * thrust));
+                poses.translate(-.56 * handSign, .52, .72);
                 return;
             }
             float swing = Math.min(1, age / 65F);
@@ -1040,24 +1050,24 @@ public final class CharaHud {
             float weight = 1 - back * back * (3 - 2 * back);
             boolean reverse = motion.equals("riposte");
             float arc = (reverse ? 1 : -1) * (2 * swing - 1) * weight;
-            poses.translate(-.29 * weight + .25 * arc, .20 * weight + .15 * arc, -.19 * weight);
-            poses.mulPose(Axis.ZP.rotationDegrees(-48 * arc + (reverse ? 55 : 0) * weight));
+            poses.translate(handSign * (-.29 * weight + .25 * arc), .20 * weight + .15 * arc, -.19 * weight);
+            poses.mulPose(Axis.ZP.rotationDegrees(handSign * (-48 * arc + (reverse ? 55 : 0) * weight)));
             poses.mulPose(Axis.XP.rotationDegrees(-22 * weight));
         } else if (player.getUseItem().is(CharaItems.KNIFE)) {
             float ticks = player.getTicksUsingItem() + partial;
             float draw = Math.min(1, ticks / 8F);
             boolean green = CharaItems.isPerfectWindow(ticks, wideBar);
-            poses.translate(.075 * draw, -.075 * draw + (green ? .008 * Math.sin(now * .16) : 0),
+            poses.translate(.075 * handSign * draw, -.075 * draw + (green ? .008 * Math.sin(now * .16) : 0),
                     .055 * draw - (green ? .11 : 0));
-            poses.mulPose(Axis.ZP.rotationDegrees(-16 * draw));
-            poses.mulPose(Axis.YP.rotationDegrees(12 * draw));
+            poses.mulPose(Axis.ZP.rotationDegrees(-16 * handSign * draw));
+            poses.mulPose(Axis.YP.rotationDegrees(12 * handSign * draw));
         } else if (state.getInt("riposte") > 0) {
             float left = state.getInt("riposte") - partial;
             float ready = Math.clamp(Math.min(24 - left, left) / 3F, 0, 1);
-            poses.translate(-.54 * ready, (.05 + .012 * Math.sin(now * .009)) * ready, -.19 * ready);
-            poses.mulPose(Axis.ZP.rotationDegrees(104 * ready));
+            poses.translate(-.54 * handSign * ready, (.05 + .012 * Math.sin(now * .009)) * ready, -.19 * ready);
+            poses.mulPose(Axis.ZP.rotationDegrees(104 * handSign * ready));
         }
-        poses.translate(-.56, .52, .72);
+        poses.translate(-.56 * handSign, .52, .72);
     }
 
     private static void knifeGlint(GuiGraphics g, long now) {
@@ -1070,7 +1080,7 @@ public final class CharaHud {
         var poses = g.pose();
         poses.pushPose();
         poses.translate(g.guiWidth() / 2F, g.guiHeight() / 2F, 0);
-        poses.mulPose(Axis.ZP.rotationDegrees(-34));
+        poses.mulPose(Axis.ZP.rotationDegrees(sign > 0 ? 34 : -34));
         int head = Math.round((t * 2 - 1) * 106) * sign;
         for (int x = -100; x <= 100; x += 4) {
             if (Math.abs(x) < 16 || Math.abs(x - head) > 68) continue;

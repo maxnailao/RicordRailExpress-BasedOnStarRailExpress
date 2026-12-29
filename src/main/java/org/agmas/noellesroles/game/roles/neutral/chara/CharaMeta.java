@@ -469,8 +469,8 @@ public final class CharaMeta {
         AfterShieldAllowPlayerDeathWithKiller.EVENT.register(CharaRole.CHARA_WARD_PHASE,
                 (victim, killer, reason) -> bypassHealth(victim, reason) || !saveLife(victim, killer));
         AllowPlayerDeathWithKiller.EVENT.register((victim, killer, reason) ->
-                GameUtils.isForcedDeathInProgress(victim) || (killer == null || !isPacified(victim.level(), killer)) && !dodge(victim, killer,
-                        !(killer != null && knifeImpact(killer, victim) && data(killer).lastHitRiposte)));
+                GameUtils.isForcedDeathInProgress(victim) || (killer == null || !isPacified(victim.level(), killer))
+                        && !dodge(victim, killer, !(killer != null && isRiposteImpact(killer, victim))));
         OnGameEnd.EVENT.register((level, game) -> {
             var round = ROUNDS.get(level);
             var revived = new HashSet<UUID>();
