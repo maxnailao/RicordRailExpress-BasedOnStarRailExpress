@@ -1,4 +1,5 @@
 {
+  "dagou.bark": { "sounds": ["noellesroles:dagou/bark"] },
   "gunmugunmu.scream": { "sounds": ["noellesroles:gunmugunmu/scream"] },
   "skeleton.rattle": { "sounds": ["noellesroles:skeleton/rattle"] },
   "penguin.hey":   { "sounds": ["noellesroles:penguin/hey"] },

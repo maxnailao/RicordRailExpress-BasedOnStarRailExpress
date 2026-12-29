@@ -400,14 +400,19 @@ public class DreamRoleData extends SimpleRoleData {
             boatEndTick = 0;
             return;
         }
+        boatRideCount = pullPassengers(sp, entity, boatRideCount, 15, false);
+    }
+
+    /** 共用木船的半径、乘坐次数和乘客筛选。短时木船的禁移不得延续到船消失之后。 */
+    public static int pullPassengers(ServerPlayer sp, Entity entity, int boatRideCount, int lockTicks, boolean lockImmediately) {
         double radius = NoellesRolesConfig.instance().dreamBoatRadius;
-        for (ServerPlayer target : level.players()) {
+        for (ServerPlayer target : sp.serverLevel().players()) {
             if (target == sp || !GameUtils.isPlayerAliveAndSurvival(target)) {
                 continue;
             }
             if (target.getVehicle() == entity) {
                 // 已在船上：持续 MOVE_BANED（客户端潜行键被抑制，无法下船）
-                target.addEffect(new MobEffectInstance(ModEffects.MOVE_BANED, 15, 0, false, false, false));
+                target.addEffect(new MobEffectInstance(ModEffects.MOVE_BANED, lockTicks, 0, false, false, false));
                 continue;
             }
             if (target.isPassenger()) {
@@ -424,8 +429,10 @@ public class DreamRoleData extends SimpleRoleData {
             target.teleportTo(entity.getX(), entity.getY(), entity.getZ());
             if (target.startRiding(entity, true)) {
                 boatRideCount++;
+                if (lockImmediately) target.addEffect(new MobEffectInstance(ModEffects.MOVE_BANED, lockTicks, 0, false, false, false));
             }
         }
+        return boatRideCount;
     }
 
     // ── 击杀反馈 ────────────────────────────────────────────────

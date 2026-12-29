@@ -1,5 +1,6 @@
 package org.agmas.noellesroles.client;
 
+import org.agmas.noellesroles.game.roles.innocence.dagou.DogRole;
 import io.wifi.starrailexpress.client.KnifeReleaseHandler;
 import io.wifi.starrailexpress.api.data.RoleData;
 import org.agmas.noellesroles.role_data.neutral.MonokumaRoleData;
@@ -660,6 +661,7 @@ public class NoellesrolesClient implements ClientModInitializer {
         SaltedFishClientHandle.register();
         KalabiqiumiaoClientHandle.register();
         TwoDimensionalCameraClientHandle.register();
+        ArmorClient.register();
         PointerClientHandle.register();
         HakoniwaVisionClientHandle.register();
         org.agmas.noellesroles.client.ClientAmonState.register();
@@ -1730,7 +1732,8 @@ public class NoellesrolesClient implements ClientModInitializer {
             }
 
             boolean adventure = isPlayerInAdventureMode(client.player);
-            if (!adventure || SREClient.moodComponent == null || !SREClient.moodComponent.isLowerThanDepressed()
+            if (!adventure || DogRole.isDog(client.player) || SREClient.moodComponent == null
+                    || !SREClient.moodComponent.isLowerThanDepressed()
                     || !org.agmas.noellesroles.ConfigWorldComponent.KEY.get(client.player.level()).insaneSeesMorphs) {
                 insanityTime = 0;
                 if (!SHUFFLED_PLAYER_ENTRIES_CACHE.isEmpty()) SHUFFLED_PLAYER_ENTRIES_CACHE.clear();

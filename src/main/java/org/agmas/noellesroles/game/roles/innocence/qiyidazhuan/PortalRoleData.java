@@ -125,7 +125,7 @@ public final class PortalRoleData extends SimpleRoleData {
     }
 
     /** 从地图切片向下找第一个实面。遇墙、液体或不足两格的空间时拒绝穿层选点。 */
-    private static Vec3 ground(ServerLevel level, AABB area, double x, double z, int y, int depth) {
+    public static Vec3 ground(ServerLevel level, AABB area, double x, double z, int y, int depth) {
         if (x < area.minX || x >= area.maxX || z < area.minZ || z >= area.maxZ) return null;
         BlockPos pos = BlockPos.containing(x, y, z);
         if (!level.hasChunkAt(pos) || !level.getWorldBorder().isWithinBounds(pos)) return null;

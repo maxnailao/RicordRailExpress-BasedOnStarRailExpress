@@ -43,6 +43,10 @@ public abstract class GravityFlipMouseMixin {
             yawDelta = -yawDelta;
             pitchDelta = -pitchDelta;
         }
+        if (player.hasEffect(org.agmas.noellesroles.init.ModEffects.TIME_STONE)) {
+            yawDelta /= 6;
+            pitchDelta /= 6;
+        }
         original.call(player, yawDelta, pitchDelta);
     }
 }

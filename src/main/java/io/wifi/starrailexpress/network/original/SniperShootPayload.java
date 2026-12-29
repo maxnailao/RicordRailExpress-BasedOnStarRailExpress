@@ -252,9 +252,11 @@ public record SniperShootPayload(Action action, int targetOrShooterId, @Nullable
                     player.level().playSound(null, player.getX(), player.getY(), player.getZ(),
                             TMMSounds.ITEM_SNIPER_RIFLE_RELOAD, SoundSource.PLAYERS, 0.5f, 1f);
 
-                    // 设置冷却时间（6秒）
-                    if (!player.isCreative())
-                        player.getCooldowns().addCooldown(mainHandStack.getItem(), CharaMeta.gunCooldown(player, 120));
+                    // 每发装填基础冷却：清算者 2 秒，其他角色 6 秒。
+                    if (!player.isCreative()) {
+                        int reloadTicks = SniperRifleItem.reloadCooldownTicks(player, 120);
+                        player.getCooldowns().addCooldown(mainHandStack.getItem(), CharaMeta.gunCooldown(player, reloadTicks));
+                    }
                 }
                 case INSTALL_SCOPE -> {
                     boolean inSniperStance = isSnowHunterInSniperStance(player);

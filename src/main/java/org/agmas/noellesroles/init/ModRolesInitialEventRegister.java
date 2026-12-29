@@ -1,5 +1,9 @@
 package org.agmas.noellesroles.init;
 
+import org.agmas.noellesroles.game.roles.killer.miejianguo.MieRole;
+import org.agmas.noellesroles.game.roles.innocence.lvguifen.GiantRoleData;
+import org.agmas.noellesroles.game.roles.innocence.gangtiedan.ArmorRoleData;
+import org.agmas.noellesroles.game.roles.innocence.dagou.DogRoleData;
 import org.agmas.noellesroles.game.roles.innocence.xiaohuanxiong.RaccoonRole;
 import org.agmas.noellesroles.game.roles.innocence.qiyidazhuan.PortalRoleData;
 import org.agmas.noellesroles.game.roles.innocence.zapi.ZapiRole;
@@ -691,6 +695,29 @@ public class ModRolesInitialEventRegister {
                         "skill.noellesroles.thousand_faces.disguise",
                         context -> ThousandFacesPlayerComponent.useDisguise(context.player()))
                         .cooldownSeconds(60).showOnHud(true).announceToSelf(false).build());
+
+        MieRole.registerSkills();
+
+        RoleSkill.register(ModRoles.LVGUIFEN,
+                RoleSkill.skill(SRE.id("lvguifen_giant"), "skill.noellesroles.lvguifen",
+                        context -> RoleData.test(GiantRoleData.class, context.player(), GiantRoleData::activate))
+                        .cooldownTicks(0).showOnHud(true).build());
+
+        RoleSkill.register(ModRoles.GANGTIEDAN,
+                RoleSkill.skill(SRE.id("gangtiedan_armor"), "skill.noellesroles.gangtiedan",
+                        context -> RoleData.test(ArmorRoleData.class, context.player(), ArmorRoleData::activate))
+                        .cooldownTicks(0).showOnHud(true).build());
+
+        RoleSkill.register(ModRoles.DAGOU,
+                RoleSkill.skill(SRE.id("dagou_bark"), "skill.noellesroles.dagou.bark",
+                        context -> RoleData.test(DogRoleData.class, context.player(), DogRoleData::bark))
+                        .cooldownTicks(0).announceToSelf(false).showOnHud(true).build(),
+                RoleSkill.skill(SRE.id("dagou_pounce"), "skill.noellesroles.dagou.pounce",
+                        context -> RoleData.test(DogRoleData.class, context.player(), DogRoleData::pounce))
+                        .cooldownSeconds(20).showOnHud(true).build(),
+                RoleSkill.skill(SRE.id("dagou_bite"), "skill.noellesroles.dagou.bite",
+                        context -> RoleData.test(DogRoleData.class, context.player(), dog -> dog.bite(context.target())))
+                        .cooldownSeconds(90).showOnHud(true).build());
 
         RoleSkill.register(ModRoles.XIAOHUANXIONG,
                 RoleSkill.skill(SRE.id("raccoon_report"), "skill.noellesroles.xiaohuanxiong",
