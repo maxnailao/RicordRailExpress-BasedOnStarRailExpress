@@ -56,5 +56,6 @@ public final class CharaClientConfig {
         else if (next == CharaMetaIntensity.COMPETITIVE && fromInteractive)
             CharaDialogueOverlay.onForcedCompetitive();
         else if (!fromInteractive) CharaDialogueOverlay.intensityChanged();
+        CharaWindowMeta.refreshTitle(net.minecraft.client.Minecraft.getInstance());
     }
 }

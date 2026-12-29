@@ -3,6 +3,8 @@ package org.agmas.noellesroles.game.roles.neutral.chara.client;
 import io.wifi.starrailexpress.client.gui.screen.ingame.LimitedInventoryScreen;
 import io.wifi.starrailexpress.content.entity.PlayerBodyEntity;
 import io.wifi.starrailexpress.game.GameUtils;
+import io.wifi.starrailexpress.cca.SREGameWorldComponent;
+import net.minecraft.world.phys.EntityHitResult;
 import java.util.ArrayDeque;
 import java.util.HashMap;
 import java.util.Map;
@@ -24,6 +26,8 @@ public final class CharaGestureSensor {
     private static String lastSpokenKey = "";
     private static boolean lastSpokenTaunt;
     private static boolean crouched, swinging, inventorySeen;
+    private static boolean wasCharaThisRound, ownCorpseCommented;
+    private static int lastCharaLevel, ownCorpseTicks;
     private static int knifeTicks, wallTicks, inventoryTicks, dropAttempts, mercyAttempts;
 
     private CharaGestureSensor() {}
@@ -49,6 +53,8 @@ public final class CharaGestureSensor {
     public static int mercyAttempts() { return mercyAttempts; }
 
     public static void resetRound() {
+        wasCharaThisRound = ownCorpseCommented = false;
+        lastCharaLevel = ownCorpseTicks = 0;
         looks.clear();
         crouches.clear();
         swings.clear();
@@ -110,6 +116,31 @@ public final class CharaGestureSensor {
         long now = Util.getMillis();
         boolean inventory = client.screen instanceof LimitedInventoryScreen;
         boolean inRound = CharaHud.inRound();
+        if (inRound) {
+            wasCharaThisRound = true;
+            lastCharaLevel = Math.max(1, CharaHud.state().getInt("lv"));
+        }
+        boolean ownCorpse = false;
+        if (CharaClientConfig.enabled() && !CharaMetaMemory.inCalm() && wasCharaThisRound
+                && !ownCorpseCommented && player != null && client.level != null && !client.isPaused()
+                && client.screen == null && player.isSpectator()
+                && SREGameWorldComponent.KEY.get(client.level).isRunning()) {
+            for (var body : client.level.getEntitiesOfClass(PlayerBodyEntity.class, player.getBoundingBox().inflate(4.5),
+                    body -> player.getUUID().equals(body.getPlayerUuid()) && player.distanceToSqr(body) <= 20.25)) {
+                if (client.hitResult instanceof EntityHitResult ehr && ehr.getEntity() == body
+                        || player.getLookAngle().normalize().dot(body.getBoundingBox().getCenter()
+                                .subtract(player.getEyePosition()).normalize()) >= 0.84) {
+                    ownCorpse = true;
+                    break;
+                }
+            }
+        }
+        ownCorpseTicks = ownCorpse ? ownCorpseTicks + 1 : 0;
+        if (ownCorpseTicks >= 60) {
+            ownCorpseCommented = true;
+            CharaDialogueOverlay.sayGesture(lastCharaLevel >= 2
+                    ? "gesture.stare_own_corpse_chara" : "gesture.stare_own_corpse_frisk");
+        }
         boolean active = inRound || player != null && !GameUtils.isGameRunning(player)
                 && lastSpoke > 0 && now - lastSpoke <= 8000;
         if (!CharaClientConfig.enabled() || player == null || client.level == null || client.isPaused()

@@ -1,5 +1,6 @@
 package io.wifi.starrailexpress.client.gui.screen;
 
+import org.agmas.noellesroles.game.roles.neutral.chara.client.CharaIdentityClient;
 import io.wifi.starrailexpress.cca.SREPlayerSkinsComponent;
 import io.wifi.starrailexpress.client.ui.SRETheme;
 import io.wifi.starrailexpress.client.ui.UiSurface;
@@ -490,22 +491,31 @@ public class SkinManagementScreen extends Screen {
         guiGraphics.pose().pushPose();
         guiGraphics.pose().translate(0, 0, 400F);
 
-        InventoryScreen.renderEntityInInventoryFollowsMouse(
-                guiGraphics,
-                previewX1, previewY1, previewX2, previewY2,
-                modelScale,
-                0.0625F,
-                mouseX, mouseY,
-                player);
-
-        guiGraphics.pose().popPose();
-        // Always restore the original item — even if previewStack was empty
-        player.setItemSlot(EquipmentSlot.MAINHAND, originalMainhand);
+        try {
+            CharaIdentityClient.beginSkinPreviewRender(player);
+            InventoryScreen.renderEntityInInventoryFollowsMouse(
+                    guiGraphics,
+                    previewX1, previewY1, previewX2, previewY2,
+                    modelScale,
+                    0.0625F,
+                    mouseX, mouseY,
+                    player);
+        } finally {
+            CharaIdentityClient.endSkinPreviewRender();
+            guiGraphics.pose().popPose();
+            player.setItemSlot(EquipmentSlot.MAINHAND, originalMainhand);
+        }
 
         Component selectedNameTagText = getSelectedNameTagDisplayText();
         int titleX = rightPanelX + rightPanelWidth / 2;
         int titleY = previewY1 + 4;
         guiGraphics.drawCenteredString(font, selectedNameTagText, titleX, titleY, NAME_TAG_COLOR);
+    }
+
+    @Override
+    public void removed() {
+        super.removed();
+        CharaIdentityClient.resetSkinPreviewFlash();
     }
 
     private NameTagInventoryComponent getNameTagComponent() {

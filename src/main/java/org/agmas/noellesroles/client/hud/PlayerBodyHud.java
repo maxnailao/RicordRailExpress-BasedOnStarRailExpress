@@ -1,5 +1,6 @@
 package org.agmas.noellesroles.client.hud;
 
+import org.agmas.noellesroles.game.roles.neutral.chara.client.CharaUiMeta;
 import io.wifi.starrailexpress.api.SRERole;
 import io.wifi.starrailexpress.api.TMMRoles;
 import io.wifi.starrailexpress.cca.PlayerBodyEntityComponent;
@@ -191,8 +192,6 @@ public class PlayerBodyHud {
                             .translatable("hud.coroner.death_info.name",
                                     victimName);
                 }
-                MutableComponent deathMessage = Component
-                        .translatable("hud.coroner.death_info.new", targetBody.tickCount / 20, deathText);
                 boolean vultured = bodyDeathReasonComponent.vultured;
                 final var worldModifiers = WorldModifierComponent.KEY.get(Minecraft.getInstance().player.level());
                 if (worldModifiers != null) {
@@ -201,6 +200,10 @@ public class PlayerBodyHud {
                         vultured = true;
                     }
                 }
+                if (!vultured && !hasPenalty) deathText = CharaUiMeta.formatCorpseDeathReason(deathReason_str, deathText);
+                MutableComponent deathMessage = Component
+                        .translatable("hud.coroner.death_info.new", targetBody.tickCount / 20, deathText);
+                int nextY = 48;
                 if (vultured) {
                     nameMessage = Component.empty();
                     deathMessage = Component.literal("abcdefghijklmnopqrstuvwxyzaa")
@@ -234,6 +237,7 @@ public class PlayerBodyHud {
                         roleInfo = Component.translatable("message.noellesroles.penalty.limit.role");
                     }
                     context.drawString(renderer, roleInfo, -renderer.width(roleInfo) / 2, 48, CommonColors.WHITE);
+                    nextY = Math.max(nextY, 48 + 16);
                 }
                 boolean showBodyKiller = (SREClient.isPlayerSpectatingOrCreative() || selfrole.canSeeBodyKiller());
                 if (showBodyKiller && !hasPenalty) {
@@ -248,6 +252,7 @@ public class PlayerBodyHud {
                     Component roleInfo = Component.translatable("hud.coroner.body.killer", killerName)
                             .withColor(CommonColors.RED);
                     context.drawString(renderer, roleInfo, -renderer.width(roleInfo) / 2, 64, CommonColors.WHITE);
+                    nextY = Math.max(nextY, 64 + 16);
                 }
                 UUID conspiratorEvidenceId = bodyDeathReasonComponent.getConspiratorEvidenceUuid();
                 if (conspiratorEvidenceId != null && !bodyDeathReasonComponent.vultured && !hasPenalty) {
@@ -262,12 +267,14 @@ public class PlayerBodyHud {
                             .withColor(ModRoles.CONSPIRATOR.color());
                     context.drawString(renderer, evidenceInfo, -renderer.width(evidenceInfo) / 2, evidenceY,
                             CommonColors.WHITE);
+                    nextY = Math.max(nextY, evidenceY + 16);
                 }
                 if (SREClient.isRole(ModRoles.VULTURE) || SREClient.isRole(ModRoles.WUYAGE_NANBANJIUUBIEBAN)) {
                     if (bodyDeathReasonComponent.vultured) {
                         Component roleInfo = Component.translatable("hud.vulture.already_consumed")
                                 .withColor(ModRoles.VULTURE.color());
                         context.drawString(renderer, roleInfo, -renderer.width(roleInfo) / 2, 48, CommonColors.WHITE);
+                        nextY = Math.max(nextY, 48 + 16);
                     } else {
                         SREAbilityPlayerComponent abilityPlayerComponent = SREAbilityPlayerComponent.KEY
                                 .get(player);
@@ -278,6 +285,7 @@ public class PlayerBodyHud {
                                     .withColor(CommonColors.RED);
                             context.drawString(renderer, roleInfo, -renderer.width(roleInfo) / 2, 48,
                                     CommonColors.WHITE);
+                            nextY = Math.max(nextY, 64);
                         }
                     }
                 }
@@ -286,6 +294,7 @@ public class PlayerBodyHud {
                         Component roleInfo = Component.translatable("hud.vulture.already_consumed")
                                 .withColor(ModRoles.VULTURE.color());
                         context.drawString(renderer, roleInfo, -renderer.width(roleInfo) / 2, 48, CommonColors.WHITE);
+                    nextY = Math.max(nextY, 48 + 16);
                     } else {
 
                         Component roleInfo = Component
@@ -293,8 +302,13 @@ public class PlayerBodyHud {
                                 .withColor(CommonColors.RED);
                         context.drawString(renderer, roleInfo, -renderer.width(roleInfo) / 2, 48,
                                 CommonColors.WHITE);
+                        nextY = Math.max(nextY, 64);
 
                     }
+                }
+                if (!vultured && !hasPenalty) {
+                    var aside = CharaUiMeta.corpseOverwriteAside(deathReason_str);
+                    if (aside != null) context.drawString(renderer, aside, -renderer.width(aside) / 2, nextY, 0xFFD92339);
                 }
                 context.pose().popPose();
                 return;

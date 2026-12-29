@@ -76,7 +76,8 @@ public final class CharaRoleData extends SimpleRoleData {
     boolean capturing, restoring, timeoutLoss;
     long rescueAt;
     boolean peaceShown;
-    private boolean wasCuffed, seenOtherChaos;
+    private boolean wasCuffed;
+    private boolean seenApocalypseHorsemen, seenBloodJudge, seenSeventhSeal, seenDesperado;
     private PlayerBodyEntity body;
     private int channel;
     private int spareCount, lastSelected;
@@ -423,15 +424,20 @@ public final class CharaRoleData extends SimpleRoleData {
         if (cuffed && !wasCuffed) CharaPackets.say(p, "handcuffed");
         wasCuffed = cuffed;
         if (org.agmas.noellesroles.game.roles.vigilante.cowboy.CowboyDuelManager.isInDuel(p.getUUID())) return;
-        if (!seenOtherChaos && level >= 2 && p.tickCount % 20 == 0
-                && (org.agmas.noellesroles.game.moment.MomentManager.isDesperadoActive(p.serverLevel())
-                || org.agmas.noellesroles.game.apocalypse.SeventhSealManager.frozen(p.level())
-                || org.agmas.noellesroles.game.apocalypse.SeventhSealManager.battle(p.serverLevel())
-                || org.agmas.noellesroles.game.apocalypse.SeventhSealManager.isBuffering(p.serverLevel())
-                || org.agmas.noellesroles.game.moment.MomentManager.isActive(p.serverLevel(), org.agmas.noellesroles.game.moment.MomentType.APOCALYPSE)
-                || org.agmas.noellesroles.game.moment.MomentManager.isActive(p.serverLevel(), org.agmas.noellesroles.game.moment.MomentType.APOCALYPSE_DUALITY))) {
-            seenOtherChaos = true;
-            CharaPackets.say(p, "other_chaos");
+        if (level >= 2 && p.tickCount % 20 == 0) {
+            if (org.agmas.noellesroles.game.apocalypse.SeventhSealManager.frozen(p.level())
+                    || org.agmas.noellesroles.game.apocalypse.SeventhSealManager.battle(p.serverLevel())
+                    || org.agmas.noellesroles.game.apocalypse.SeventhSealManager.isBuffering(p.serverLevel())) {
+                if (!seenSeventhSeal) { seenSeventhSeal = true; CharaPackets.say(p, "chaos.seventh_seal"); }
+            } else if (org.agmas.noellesroles.game.moment.MomentManager.isActive(p.serverLevel(),
+                    org.agmas.noellesroles.game.moment.MomentType.APOCALYPSE_DUALITY)) {
+                if (!seenBloodJudge) { seenBloodJudge = true; CharaPackets.say(p, "chaos.blood_judge"); }
+            } else if (org.agmas.noellesroles.game.moment.MomentManager.isActive(p.serverLevel(),
+                    org.agmas.noellesroles.game.moment.MomentType.APOCALYPSE)) {
+                if (!seenApocalypseHorsemen) { seenApocalypseHorsemen = true; CharaPackets.say(p, "chaos.horsemen"); }
+            } else if (org.agmas.noellesroles.game.moment.MomentManager.isDesperadoActive(p.serverLevel())) {
+                if (!seenDesperado) { seenDesperado = true; CharaPackets.say(p, "other_chaos"); }
+            }
         }
         if (CharaRole.data(p) != this || !GameUtils.isPlayerAliveAndSurvival(p)) {
             guardUntil = stabUntil = 0;

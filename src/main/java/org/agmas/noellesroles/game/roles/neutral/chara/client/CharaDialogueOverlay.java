@@ -42,7 +42,7 @@ public final class CharaDialogueOverlay {
         List<Option> options = List.of();
         long startedMs;
         int typed;
-        boolean slowMockery, isReply, allowInteractive;
+        boolean slowMockery, isReply, allowInteractive, passiveCorner;
         int dodgeRemaining;
         long redFlashUntilMs;
         boolean cornerCommented, creptBack;
@@ -55,7 +55,7 @@ public final class CharaDialogueOverlay {
         int hoveredOption = -1;
         boolean dragging;
         double dragGrabX, dragGrabY, dragStartMouseX, dragStartMouseY;
-        boolean movedDuringDrag, bypassCompetitiveOnce, refugeeIntro;
+        boolean movedDuringDrag, refugeeIntro;
         Bubble(Line line) {
             key = line.key;
             message = line.message;
@@ -71,7 +71,7 @@ public final class CharaDialogueOverlay {
             "buy_chocolate", "chocolate_full", "shop_no_chocolate",
             "genocide_timeout", "genocide_hurry", "genocide_last_judge_dead", "refuse_after", "handcuffed", "other_chaos",
             "checked_alert", "struggle_break", "bond_broken", "woken_self", "woken_ally", "woken_frisk", "protected",
-            "calm", "spare_normal", "reach", "judgement_start", "genocide_counter", "hope2", "hope3", "nemesis", "rival", "resolve");
+            "calm", "spare_normal", "reach", "judgement_start", "genocide_counter", "hope2", "hope3", "nemesis", "rival", "nemesis_veteran", "rival_veteran", "resolve");
     private static final String[] PREVIEWS = {"idle", "crit", "whiff", "whiff_streak", "guard_whiff", "slash_whiff",
             "draw_abort", "spare_normal", "storm", "miss", "corpse", "blackout", "gun_pickup", "afk", "lobby_peace", "lobby_win", "hope3", "nobody"};
     private static final ArrayDeque<Line> queue = new ArrayDeque<>();
@@ -91,7 +91,9 @@ public final class CharaDialogueOverlay {
     private static String pendingPostMatchOutcome, pendingMissingName, pendingCommandKey;
     private static Object[] pendingCommandArgs = new Object[0];
     private static long pendingCommandAt;
-    private static boolean pendingMissingConfront, wasRunning;
+    private static boolean pendingMissingConfront, pendingRageQuit, wasRunning;
+    private static String pendingFileKey = "missing";
+    private static final Map<String, Long> metaReady = new HashMap<>();
 
     static void resetRound() {
         clearWatchingHeart();
@@ -107,8 +109,9 @@ public final class CharaDialogueOverlay {
         nextAmbient = nextAttempt = stillTicks = 0;
         rest = null;
         CharaGestureSensor.resetRound();
+        CharaScreenSensor.resetRound();
     }
-    static void clear() { resetRound(); recent.clear(); pendingMissingConfront = false; pendingMissingName = null; wasRunning = false; }
+    static void clear() { resetRound(); CharaScreenSensor.clear(); recent.clear(); pendingMissingConfront = false; pendingMissingName = null; pendingRageQuit = false; pendingFileKey = "missing"; metaReady.clear(); wasRunning = false; }
     private static Line pick(String key, Object... args) {
         var candidates = new ArrayList<String>();
         for (int i = 0; I18n.exists("message.noellesroles.chara." + key + "." + i); i++) candidates.add(key + "." + i);
@@ -122,7 +125,7 @@ public final class CharaDialogueOverlay {
         return new Line(key, CharaClientArchive.text(chosen, args).getString());
     }
     private static boolean urgent(String key) {
-        return key.startsWith("hijack_") || key.startsWith("refugee_omen_") || URGENT.contains(key) || key.startsWith("saved_") || key.startsWith("check.") || key.startsWith("gcheck.")
+        return key.startsWith("chaos.") || key.startsWith("hijack_") || key.startsWith("refugee_omen_") || URGENT.contains(key) || key.startsWith("saved_") || key.startsWith("check.") || key.startsWith("gcheck.")
                 || key.startsWith("eat_") && !key.equals("eat_topped");
     }
     private static void begin(Line line) {
@@ -136,7 +139,14 @@ public final class CharaDialogueOverlay {
     static void receive(CompoundTag tag) {
         if (!CharaClientConfig.enabled()) return;
         String key = tag.getString("dialogue");
-        if (key.equals("preview")) { begin(pick(PREVIEWS[preview++ % PREVIEWS.length])); return; }
+        if (key.equals("preview")) {
+            if (!CharaMetaMemory.inCalm() && CharaMetaMemory.recordCollectAttempt()) {
+                begin(pick("meta.collect_all"));
+                return;
+            }
+            begin(pick(PREVIEWS[preview++ % PREVIEWS.length]));
+            return;
+        }
         Object[] args = new Object[Math.clamp(tag.getInt("argc"), 0, 32)];
         for (int i = 0; i < args.length; i++) args[i] = tag.getString("arg" + i);
         if (key.startsWith("eat_") && args.length > 0 && Minecraft.getInstance().level != null) {
@@ -145,14 +155,16 @@ public final class CharaDialogueOverlay {
                 if (item != null) args[0] = item;
             } catch (RuntimeException ignored) { }
         }
-        if (key.equals("missing")) {
-            CharaMetaMemory.onFileMissing();
+        if (key.equals("missing") || key.equals("file_emptied") || key.equals("file_edited")) {
+            if (key.equals("missing")) CharaMetaMemory.onFileMissing();
+            else CharaMetaMemory.onFileTamper(key);
+            pendingFileKey = key;
             var screen = Minecraft.getInstance().screen;
             String name = args.length > 0 ? String.valueOf(args[0])
                     : Minecraft.getInstance().player != null ? Minecraft.getInstance().player.getScoreboardName() : "";
             pendingMissingName = name;
-            pendingMissingConfront = screen == null || excluded(screen);
-            if (!pendingMissingConfront) open("missing", "meta.missing", 0, name);
+            pendingMissingConfront = !canOpenCommandDialogue(screen);
+            if (!pendingMissingConfront) open(fileOpenKey(pendingFileKey), "meta." + pendingFileKey, 0, name);
             else if (!CharaMetaMemory.inCalm()) begin(pick(key, name));
         } else if (key.startsWith("lobby_hijack_")) {
             String outcome = key.equals("lobby_hijack_win") ? "erase" : key.equals("lobby_hijack_timeout") ? "timeout" : "repel";
@@ -176,6 +188,9 @@ public final class CharaDialogueOverlay {
         return s != null && !excluded(s) && !(s instanceof ChatScreen || s instanceof RoundSettlementScreen
                 || s instanceof LevelLoadingScreen || s instanceof ReceivingLevelScreen || s instanceof ProgressScreen
                 || s instanceof ConnectScreen || s instanceof DisconnectedScreen || s instanceof DeathScreen);
+    }
+    private static String fileOpenKey(String key) {
+        return "missing".equals(key) ? "missing" : "meta." + key;
     }
     private static String commandOpenKey(String key) {
         if ((key.equals("meta.cmd_force_self") || key.equals("meta.cmd_change_in") || key.equals("meta.cmd_hijack_self")) && CharaClientArchive.isSoulless()) {
@@ -244,6 +259,43 @@ public final class CharaDialogueOverlay {
         else if (current == null || urgent && (!current.key.equals("draw") || key.equals("fall") || key.equals("genocide_timeout"))) begin(line);
         else { if (queue.size() >= 8) queue.removeLast(); queue.add(line); }
     }
+    public static boolean hasVisibleBubble() {
+        return CharaClientConfig.enabled() && !CharaMetaMemory.inCalm() && current != null;
+    }
+
+    public static void sayPassiveCorner(String key, long cooldownMs) {
+        long now = Util.getMillis();
+        if (!CharaClientConfig.full() || CharaMetaMemory.inCalm()
+                || now < metaReady.getOrDefault(key, 0L)
+                || current != null && current.allowInteractive && !current.isReply) return;
+        metaReady.put(key, now + cooldownMs);
+        begin(pick(key));
+        current.allowInteractive = false;
+        current.passiveCorner = true;
+        current.isReply = true;
+        owner = null;
+    }
+
+    public static void reactMeta(String key, long cooldownMs) {
+        long now = Util.getMillis();
+        if (!CharaClientConfig.enabled() || CharaMetaMemory.inCalm()
+                || now < metaReady.getOrDefault(key, 0L) || current != null && current.allowInteractive) return;
+        metaReady.put(key, now + cooldownMs);
+        Line line = pick(key);
+        if (current == null) begin(line);
+        else if (queue.size() < 8) queue.add(line);
+    }
+
+    public static void onJoinCheckPendingMeta() {
+        String kind = CharaMetaMemory.consumeAbandonedFinale();
+        if (kind.isEmpty() || !CharaClientConfig.enabled() || CharaMetaMemory.inCalm()) return;
+        pendingRageQuit = true;
+        if (canOpenCommandDialogue(Minecraft.getInstance().screen)) {
+            open("meta.rage_quit", "meta.rage_quit", 0);
+            pendingRageQuit = false;
+        } else reactMeta("meta.rage_quit", 60_000L);
+    }
+
     static void react(String key, Object... args) {
         if (!CharaClientConfig.enabled() || CharaMetaMemory.inCalm() || Util.getMillis() < nextUiReact) return;
         nextUiReact = Util.getMillis() + 700;
@@ -264,10 +316,7 @@ public final class CharaDialogueOverlay {
         if (CharaHud.inRound() && CharaClientConfig.full() && seen.add("notebook")) say(CharaHud.isHuman() ? "notes_frisk" : "notes_chara");
     }
     static void intensityChanged() { queue.clear(); current = null; }
-    public static void onForcedCompetitive() {
-        queue.clear();
-        if (current != null) current.bypassCompetitiveOnce = true;
-    }
+    public static void onForcedCompetitive() { intensityChanged(); }
     public static void onReturnedToFull() {
         queue.clear();
         if (!CharaMetaMemory.inCalm()) {
@@ -336,11 +385,14 @@ public final class CharaDialogueOverlay {
         if (!CharaClientConfig.enabled() || excluded(s) || CharaMetaMemory.inCalm() || Minecraft.getInstance().level != null && SREGameWorldComponent.KEY.get(Minecraft.getInstance().level).isRunning()) return;
         if (owner == s && current != null) return;
         String tag = screenTag(s);
-        if (pendingMissingConfront) {
+        if (pendingRageQuit && canOpenCommandDialogue(s)) {
+            pendingRageQuit = false;
+            open("meta.rage_quit", "meta.rage_quit", 0);
+        } else if (pendingMissingConfront && canOpenCommandDialogue(s)) {
             pendingMissingConfront = false;
             String name = pendingMissingName != null && !pendingMissingName.isEmpty() ? pendingMissingName
                     : Minecraft.getInstance().player != null ? Minecraft.getInstance().player.getScoreboardName() : "";
-            open("missing", "meta.missing", 0, name);
+            open(fileOpenKey(pendingFileKey), "meta." + pendingFileKey, 0, name);
         } else {
             if (pendingCommandKey != null && Util.getMillis() - pendingCommandAt >= 180_000) {
                 pendingCommandKey = null;
@@ -361,7 +413,7 @@ public final class CharaDialogueOverlay {
                     String outcome = pendingPostMatchOutcome;
                     pendingPostMatchOutcome = null;
                     open(outcome.equals("timeout") ? "genocide_timeout" : "lobby_" + outcome, "review." + outcome, 0);
-                } else if (current != null) makeInteractive();
+                } else if (current != null && !current.passiveCorner) makeInteractive();
             }
         }
         long now = Util.getMillis();
@@ -381,7 +433,7 @@ public final class CharaDialogueOverlay {
         }
         if (owner != s || current == null) return;
         current.dragging = false;
-        if (current.allowInteractive && !current.isReply && !current.bypassCompetitiveOnce && CharaClientConfig.full()) {
+        if (current.allowInteractive && !current.isReply && CharaClientConfig.full()) {
             if (current.key != null && current.key.startsWith("meta.mute.open")) {
                 CharaMetaMemory.armCarryover("muted_options", screenTag(s));
             } else if (current.typed >= CharaFont.plain(current.message).length() && Util.getMillis() - current.startedMs > 2800) {
@@ -396,7 +448,7 @@ public final class CharaDialogueOverlay {
         boolean running = client.level != null && SREGameWorldComponent.KEY.get(client.level).isRunning();
         if (running && !wasRunning) resetRound();
         wasRunning = running;
-        if (!CharaClientConfig.enabled() && (current == null || !current.bypassCompetitiveOnce)) { intensityChanged(); return; }
+        if (!CharaClientConfig.enabled()) { intensityChanged(); return; }
         if (current != null && (!current.allowInteractive || current.isReply)
                 && Util.getMillis() - current.startedMs >= duration()) begin(queue.poll());
         if (client.player != null) observe(client);
@@ -425,12 +477,13 @@ public final class CharaDialogueOverlay {
         if (key == null) return CharaSounds.TXT_NARRATOR;
         return switch (key) {
             case "miss", "resolve", "hijack_resolve", "genocide_judge_gun" -> CharaSounds.TXT_JUDGE;
-            case "nemesis", "rival", "fall", "draw", "draw_abort", "judgement_start", "genocide_counter",
+            case "nemesis", "rival", "nemesis_veteran", "rival_veteran", "memory_veteran",
+                    "remember_veteran", "kill_old_prey", "fall", "draw", "draw_abort", "judgement_start", "genocide_counter",
                     "genocide_locked_chara", "genocide_timeout", "genocide_hurry", "genocide_last_judge_dead",
                     "whiff", "whiff_streak", "guard_whiff", "slash_whiff", "corrupt", "drop_roast", "mercy_spam",
                     "handcuffed", "other_chaos", "star_hurry", "no_shadow" -> CharaSounds.TXT_CHARA;
             case "gcheck_bounty", "bell_triggered" -> CharaSounds.TXT_CHARA;
-            default -> key.startsWith("hijack_") || key.startsWith("refugee_omen_")
+            default -> key.startsWith("chaos.") || key.startsWith("hijack_") || key.startsWith("refugee_omen_")
                     || key.startsWith("ui_") || key.startsWith("kill_") || key.startsWith("lobby_")
                     || key.startsWith("gcheck.") || key.startsWith("break_hit_") || key.startsWith("break_target_") || key.startsWith("erase_")
                     || key.startsWith("review.") || key.startsWith("meta.") || key.startsWith("gesture.")
@@ -453,7 +506,8 @@ public final class CharaDialogueOverlay {
     }
     static void inventory(GuiGraphics g, int mx, int my) { renderSafe(g, true); }
     private static void renderSafe(GuiGraphics g, boolean topCenter) {
-        if (current == null || !CharaClientConfig.enabled() && !current.bypassCompetitiveOnce) return;
+        if (current == null || !CharaClientConfig.enabled() || CharaMetaMemory.inCalm()
+                || current.passiveCorner && !CharaClientConfig.full()) return;
         var font = Minecraft.getInstance().font;
         int sw = g.guiWidth(), sh = g.guiHeight(), inset = 9;
         int w = Math.clamp(font.width(CharaFont.text(CharaFont.plain(current.message))) + 21, 144, topCenter ? 236 : 244), tw = w - 18;
@@ -462,7 +516,11 @@ public final class CharaDialogueOverlay {
         int alpha = Math.round(Math.clamp((duration() - elapsed) * .85F, 0, 255));
         if (alpha < 5) return;
         float leftPos, topPos, scale;
-        if (topCenter) {
+        if (current.passiveCorner) {
+            scale = Math.min(1F, Math.min((sw - 20F) / w, (sh - 40F) / h));
+            leftPos = sw - w * scale - 10;
+            topPos = 8F;
+        } else if (topCenter) {
             scale = Math.min(1F, Math.min((sh / 3F - 8) / h, (sw - 16F) / w));
             leftPos = (sw - w * scale) / 2F;
             topPos = 8F;
@@ -497,9 +555,14 @@ public final class CharaDialogueOverlay {
         return Math.clamp(value, Math.min(margin, Math.max(0, screen - extent)), Math.max(margin, screen - extent - margin));
     }
     private static boolean visible() {
-        return current != null && (CharaClientConfig.enabled() || current.bypassCompetitiveOnce);
+        return current != null && CharaClientConfig.enabled();
     }
     static void renderOverScreen(Screen screen, GuiGraphics g, int mx, int my) {
+        if (current != null && current.passiveCorner) {
+            renderSafe(g, false);
+            return;
+        }
+        if (screen instanceof ChatScreen) return;
         if (excluded(screen)) return;
         if (!visible()) { renderWatchingHeart(screen, g, mx, my); return; }
         if (!current.allowInteractive) makeInteractive();
@@ -548,7 +611,7 @@ public final class CharaDialogueOverlay {
         b.curY = clamp(b.curY + (b.targetY - b.curY) * .24F, b.renderH, sh, 6);
         b.closeX = Math.round(b.curX + (b.logicalW - 23) * b.renderScale);
         b.closeY = Math.round(b.curY + 4 * b.renderScale);
-        if (CharaClientConfig.full() && !alt && !b.dragging && b.dodgeRemaining > 0 && !b.bypassCompetitiveOnce
+        if (CharaClientConfig.full() && !alt && !b.dragging && b.dodgeRemaining > 0
                 && mx >= b.closeX - 5 && mx <= b.closeX + 18 * b.renderScale + 5
                 && my >= b.closeY - 5 && my <= b.closeY + 9 * b.renderScale + 5) {
             b.dodgeRemaining--;
@@ -637,7 +700,8 @@ public final class CharaDialogueOverlay {
         g.setColor(1, 1, 1, 1); g.pose().popPose();
     }
     static boolean mouseClicked(Screen s, double mx, double my, int button) {
-        if (Screen.hasAltDown() || excluded(s) || !CharaClientConfig.enabled() && (current == null || !current.bypassCompetitiveOnce)) return false;
+        if (s instanceof ChatScreen || current != null && current.passiveCorner) return false;
+        if (Screen.hasAltDown() || excluded(s) || !CharaClientConfig.enabled()) return false;
         if (heartOnScreen && watching(s) && button == 0 && mx >= s.width - 22 && mx < s.width - 6 && my >= s.height - 22 && my < s.height - 6) {
             CharaMetaMemory.onPositiveEngage();
             CharaClientArchive.sound(CharaSounds.UI_SELECT);
@@ -671,7 +735,7 @@ public final class CharaDialogueOverlay {
             CharaMetaMemory.onPositiveEngage();
             CharaClientArchive.sound(CharaSounds.UI_SELECT);
             switch (option.action) {
-                case "force_comp" -> { b.bypassCompetitiveOnce = true; CharaClientConfig.setMode(CharaClientConfig.CharaMetaIntensity.COMPETITIVE, true); }
+                case "force_comp" -> CharaClientConfig.setMode(CharaClientConfig.CharaMetaIntensity.COMPETITIVE, true);
                 case "force_soft" -> CharaClientConfig.setMode(CharaClientConfig.CharaMetaIntensity.SOFT, true);
                 default -> { }
             }
@@ -682,10 +746,8 @@ public final class CharaDialogueOverlay {
             if (CharaMetaMemory.onInterrupt() && CharaClientConfig.full()) { rewrite(b, "meta.interrupt"); b.slowMockery = true; }
             return true;
         }
-        if (!b.bypassCompetitiveOnce) {
-            b.dragging = true; b.dragGrabX = mx - b.curX; b.dragGrabY = my - b.curY;
-            b.dragStartMouseX = mx; b.dragStartMouseY = my; b.movedDuringDrag = false;
-        }
+        b.dragging = true; b.dragGrabX = mx - b.curX; b.dragGrabY = my - b.curY;
+        b.dragStartMouseX = mx; b.dragStartMouseY = my; b.movedDuringDrag = false;
         return true;
     }
     private static void finishDrag(Screen s) {

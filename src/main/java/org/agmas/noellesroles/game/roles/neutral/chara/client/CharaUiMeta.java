@@ -1,5 +1,6 @@
 package org.agmas.noellesroles.game.roles.neutral.chara.client;
 
+import io.wifi.starrailexpress.client.gui.screen.PlayerStatsScreen;
 import org.agmas.noellesroles.game.roles.neutral.chara.CharaReplay;
 import io.wifi.starrailexpress.api.SRERole;
 import io.wifi.starrailexpress.game.GameUtils;
@@ -25,6 +26,185 @@ public final class CharaUiMeta {
             mapScreen = screen;
             voidMapSoundPlayed = false;
         }
+    }
+
+    private static final java.util.Map<net.minecraft.client.gui.screens.Screen, Integer> loadingWhispers =
+            new java.util.WeakHashMap<>();
+    private static final java.util.Map<net.minecraft.client.gui.screens.Screen, Long> lobbyWhisperStarts =
+            new java.util.WeakHashMap<>();
+
+    public static void renderTitleScreenWhisper(GuiGraphics g, int width, int height, boolean waitingForContinue, float intro) {
+        if (!enabled() || CharaMetaMemory.inCalm() || !CharaSoulFile.existsLocal()) return;
+        var line = CharaClientArchive.text("title_whisper." + (waitingForContinue ? 0 : 1));
+        int color = full() ? 0xCFD92339 : 0x35D92339;
+        int top = waitingForContinue
+                ? Math.round(height * (.27F + (.102F - .27F) * intro))
+                        + Math.clamp(Math.round(height * (.112F + (.070F - .112F) * intro)), 12, 104) + 15 : 8;
+        int maxWidth = waitingForContinue ? width - 32 : Math.max(16, width * 2 / 3 - 16);
+        float scale = Math.min(1F, Math.max(16, maxWidth) / (float) Math.max(1, mc().font.width(line)));
+        int left = waitingForContinue ? Math.round((width - mc().font.width(line) * scale) / 2)
+                : Math.max(8, Math.round(width - 12 - mc().font.width(line) * scale));
+        g.pose().pushPose();
+        try {
+            g.pose().translate(left, top, 0);
+            g.pose().scale(scale, scale, 1);
+            g.drawString(mc().font, line, 0, 0, color, false);
+        } finally {
+            g.pose().popPose();
+        }
+        if (full()) {
+            com.mojang.blaze3d.systems.RenderSystem.enableBlend();
+            g.setColor(1, 1, 1, .32F);
+            try {
+                CharaSprite.HEART.draw(g, 0, Math.max(3, left - 9), top + 4, .45F);
+            } finally {
+                g.setColor(1, 1, 1, 1);
+                com.mojang.blaze3d.systems.RenderSystem.disableBlend();
+            }
+        }
+    }
+
+    public static void renderLoadingWhisper(GuiGraphics g, int width, int height) {
+        if (!enabled() || CharaMetaMemory.inCalm()
+                || !(CharaSoulFile.existsLocal() || CharaClientArchive.isSoulless()
+                || CharaClientArchive.isLastRoundErased())) return;
+        var screen = mc().screen;
+        if (screen == null) return;
+        int variant = loadingWhispers.computeIfAbsent(screen,
+                ignored -> java.util.concurrent.ThreadLocalRandom.current().nextInt(3));
+        var line = CharaClientArchive.text("loading_whisper." + variant);
+        // 原有提示占据下方黑边中央，私语贴着最底部，保持两行分离。
+        drawWhisper(g, line, width, Math.max(0, height - 9), .8F, full() ? 0xBBD92339 : 0x35D92339);
+    }
+
+    public static void renderLobbyMenuWhisper(GuiGraphics g, int width, int height) {
+        if (!enabled() || CharaMetaMemory.inCalm()
+                || !(CharaClientArchive.isSoulless() || CharaClientArchive.isLastRoundErased())) return;
+        var line = CharaClientArchive.text("menu_welcome");
+        if (!full()) {
+            drawWhisper(g, line, width, 8, 1F, 0x35D92339);
+            return;
+        }
+        var screen = mc().screen;
+        if (screen == null) return;
+        long now = Util.getMillis();
+        long started = lobbyWhisperStarts.computeIfAbsent(screen, ignored -> now);
+        long age = Math.floorMod(now - started, 14_000L);
+        if (age >= 3400L) return;
+        float progress = Math.min(1F, age / 850F);
+        float fade = Math.min(1F, Math.min(age / 180F, (3400 - age) / 500F));
+        int color = (Math.round(230 * fade) << 24) | 0xD92339;
+        if ((color >>> 24) < 4) return;
+        CharaFont.overwrite(g, "RICORD RAIL EXPRESS", line.getString(), progress, age,
+                width / 2, 8, 1F, color, false, width - 80);
+    }
+
+    private static void drawWhisper(GuiGraphics g, Component line, int width, int top, float scale, int color) {
+        scale = Math.min(scale, Math.max(16, width - 32) / (float) Math.max(1, mc().font.width(line)));
+        g.pose().pushPose();
+        try {
+            g.pose().translate(width / 2F, top, 0);
+            g.pose().scale(scale, scale, 1);
+            g.drawString(mc().font, line, -mc().font.width(line) / 2, 0, color, false);
+        } finally {
+            g.pose().popPose();
+        }
+    }
+
+    public static java.util.List<String> appendDebugLine(java.util.List<String> lines) {
+        if (!full() || CharaMetaMemory.inCalm()) return lines;
+        var state = CharaHud.state();
+        int level = state.getInt("lv");
+        String intrusion;
+        if (CharaHud.inRound() && level >= 7) {
+            intrusion = level >= 19 ? "§c§lLV: 19  |  ERASE: READY  |  =)"
+                    : "§cLV: " + level + "  |  SOULS: " + state.getInt("souls")
+                            + "/" + state.getInt("threshold") + "  |  =)";
+        } else if (CharaClientArchive.isSoulless()) {
+            intrusion = "§cSOUL: ABSENT [962]  |  =)";
+        } else {
+            return lines;
+        }
+        var result = new java.util.ArrayList<>(lines);
+        result.add(intrusion);
+        return result;
+    }
+
+    public static boolean isCharaOverwriteBody(String rawReason) {
+        return "noellesroles:chara_overwrite".equals(rawReason);
+    }
+
+    public static Component formatCorpseDeathReason(String rawReason, Component original) {
+        if (!isCharaOverwriteBody(rawReason) || !full() || CharaMetaMemory.inCalm()) return original;
+        long phase = Util.getMillis() % 2200L;
+        if (phase < 240L) return CharaFont.text("999999").withColor(0xFFFF1E36);
+        if (phase < 480L) return CharaClientArchive.text("corpse_overwritten_tag").copy().withColor(0xFFFF263E);
+        return original;
+    }
+
+    public static Component corpseOverwriteAside(String rawReason) {
+        return isCharaOverwriteBody(rawReason) && enabled() && !CharaMetaMemory.inCalm()
+                ? CharaClientArchive.text("corpse_overwrite_aside") : null;
+    }
+
+    public static void renderCorpseOverwriteAside(GuiGraphics g, Font font, String rawReason, int centerX, int y) {
+        var aside = corpseOverwriteAside(rawReason);
+        if (aside != null) g.drawString(font, aside, centerX - font.width(aside) / 2, y, 0xFFD92339, false);
+    }
+
+    private static boolean viewingOwnStats() {
+        return mc().screen instanceof PlayerStatsScreen screen && mc().player != null
+                && mc().player.getUUID().equals(screen.getTargetPlayerUuid());
+    }
+
+    public static Component formatStatsValue(String statKey, String rawValue) {
+        if (!full() || CharaMetaMemory.inCalm() || !CharaClientArchive.isSoulless()
+                || statKey == null || !viewingOwnStats() || Util.getMillis() % 10_000L >= 500L) return null;
+        if (statKey.endsWith(".total_kills")) return CharaFont.text("999").withColor(0xFFFF1E36);
+        if (statKey.endsWith(".total_games_played")) return CharaFont.text("LV 20").withColor(0xFFFF263E);
+        return null;
+    }
+
+    public static void renderStatsFooter(GuiGraphics g, int width, int height) {
+        if (!enabled() || CharaMetaMemory.inCalm() || !CharaClientArchive.isSoulless() || !viewingOwnStats()) return;
+        var line = CharaClientArchive.text("stats_footer");
+        g.drawString(mc().font, line, (width - mc().font.width(line)) / 2, height - 14, 0xAAFF2B42, false);
+    }
+
+    public static boolean shouldShowVoteRefugeeTease(String modeResultId) {
+        return full() && !CharaMetaMemory.inCalm() && CharaClientArchive.isSoulless()
+                && modeResultId != null && modeResultId.toLowerCase(java.util.Locale.ROOT).contains("refugee");
+    }
+
+    public static void renderVoteRefugeeTease(GuiGraphics g, Font font, String modeResultId,
+                                              int centerX, int y, int maxWidth) {
+        if (!shouldShowVoteRefugeeTease(modeResultId) || maxWidth < 24) return;
+        String line = CharaClientArchive.text("vote_refugee_tease").getString();
+        int w = Math.min(maxWidth, font.width(CharaFont.text(line)) + 24);
+        int left = centerX - w / 2;
+        g.fill(left, y - 2, left + w, y + 12, 0xE51C050A);
+        CharaSprite.HEART.draw(g, 0, left + 7, y + 4, .45F);
+        CharaFont.fit(g, line, left + 15, y, w - 19, 0xFFFF263E, false);
+    }
+
+    public static void onNoteEdited(String[] rows) {
+        if (!full() || CharaMetaMemory.inCalm() || rows == null
+                || !(CharaClientArchive.isSoulless() || CharaHud.inRound())) return;
+        String text = java.util.Arrays.stream(rows).filter(java.util.Objects::nonNull)
+                .collect(java.util.stream.Collectors.joining("\n")).toLowerCase(java.util.Locale.ROOT);
+        if (containsNoteWord(text, "chara", "frisk", "962", "无魂")) noteReaction("name");
+        if (containsNoteWord(text, "对不起", "抱歉", "sorry")) noteReaction("sorry");
+        if (containsNoteWord(text, "reset", "erase", "重置", "抹除")) noteReaction("reset");
+    }
+
+    private static boolean containsNoteWord(String text, String... words) {
+        for (String word : words) if (text.contains(word)) return true;
+        return false;
+    }
+
+    private static void noteReaction(String group) {
+        if (CharaScreenSensor.matchNoteGroup(group))
+            CharaDialogueOverlay.sayPassiveCorner("meta.note." + group, 45_000L);
     }
 
     private static Minecraft mc() { return Minecraft.getInstance(); }
@@ -139,7 +319,7 @@ public final class CharaUiMeta {
             g.drawString(mc().font, mc().font.plainSubstrByWidth(badge, badgeW),
                     x + w - badgeW - 6, y + 5, 0xFFFF2A42, false);
         }
-        String memory = hijacked ? "hijack_void" : CharaClientArchive.isSoulless() ? "soul" : CharaClientArchive.wasErased() ? "void"
+        String memory = hijacked ? "hijack_void" : CharaClientArchive.isSoulless() ? "soul" : CharaClientArchive.cleansedCount() > 0 ? "cleansed" : CharaClientArchive.wasErased() ? "void"
                 : CharaClientArchive.killedChara() ? "killer" : "new";
         var line = CharaClientArchive.text("read." + memory, id());
         int length = mc().font.width(line);

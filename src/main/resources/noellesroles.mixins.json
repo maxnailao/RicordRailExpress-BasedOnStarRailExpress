@@ -129,6 +129,9 @@
     "defaultRequire": 1
   },
   "client": [
+    "client.roles.chara.CharaMinecraftMetaMixin",
+    "client.roles.chara.CharaDebugHudMixin",
+    "client.roles.chara.CharaScreenshotMixin",
     "client.SkyFlareLightMixin",
     "client.SkyFlareBlockUpdateMixin",
     "client.SeventhFovMixin",

@@ -46,6 +46,10 @@ public final class CharaIntroDialogue {
         headerHovered = slowMockery = false;
         dodgeRemaining = CharaClientConfig.full()
                 ? CharaClientArchive.isSoulless() || CharaMetaMemory.dismissCount() >= 2 ? 2 : 1 : 0;
+        if (!CharaHud.inRound() && CharaMetaMemory.recordCollectAttempt()) {
+            enter("open.collect_all");
+            return;
+        }
         String grudge = CharaMetaMemory.freshGrudge();
         String remembered = switch (grudge == null ? "" : grudge) {
             case "banned_roster" -> "grudge_roster";
@@ -65,7 +69,33 @@ public final class CharaIntroDialogue {
             enter("open.soul_hijacked");
             return;
         }
+        if (!CharaHud.inRound()) {
+            String username = Minecraft.getInstance().getUser().getName().toLowerCase(java.util.Locale.ROOT);
+            for (String name : new String[]{"chara", "frisk", "sans", "asriel", "gaster"}) {
+                if (username.contains(name)) {
+                    if (CharaMetaMemory.tryAckUtName()) {
+                        enter("open.name_" + name);
+                        return;
+                    }
+                    break;
+                }
+            }
+        }
         if (!CharaHud.inRound() && !CharaClientArchive.isSoulless()) {
+            if (CharaClientArchive.cleansedCount() > 0) {
+                enter("open.cleansed");
+                return;
+            }
+            if (CharaClientArchive.peaceRuns() >= 3
+                    && CharaClientArchive.peaceRuns() > CharaClientArchive.genocideRuns() * 2L) {
+                enter("open.peace_drift");
+                return;
+            }
+            if (CharaClientArchive.genocideRuns() >= 3
+                    && CharaClientArchive.genocideRuns() > CharaClientArchive.peaceRuns()) {
+                enter("open.genocide_drift");
+                return;
+            }
             if (CharaMetaMemory.tone() == CharaMetaMemory.Tone.DEFY) {
                 enter("open.defy");
                 return;

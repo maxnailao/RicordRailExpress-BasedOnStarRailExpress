@@ -667,6 +667,7 @@ public final class CharaRole extends EggRole implements org.agmas.noellesroles.g
                 var d = data(p);
                 if (d == null) return;
                 boolean peace = peacefulPlayers.contains(p.getUUID());
+                if (peace) CharaArchiveSavedData.get(level).recordPeaceRun(p);
                 boolean erased = erasedRound && end.CustomWinnerPlayers.contains(p.getUUID());
                 if (!metaNoteRecorded[0] && (erasedRound ? erased : peacefulPlayers.isEmpty() || peace)) {
                     metaNoteRecorded[0] = CharaReplay.recordRoundMetaNote(level, d, erased, peace);
@@ -721,13 +722,25 @@ public final class CharaRole extends EggRole implements org.agmas.noellesroles.g
             }
             if (d == null) return;
             if (d.erased) return;
+            int oldPreyCount = 0;
+            if (victim instanceof ServerPlayer spVictim) {
+                try {
+                    oldPreyCount = CharaArchiveSavedData.get(p.serverLevel()).recordCharaKill(p, spVictim);
+                } catch (RuntimeException | LinkageError e) {
+                    Noellesroles.LOGGER.warn("Chara 猎物记录失败 {}", p.getUUID(), e);
+                }
+            }
             SREPlayerShopComponent.KEY.get(p).addToBalance(rival ? RIVAL_KILL_COINS : KILL_COINS, MoneyFlow.IncomeType.KILL);
             d.kills++;
             d.fall(p);
             d.gain(p, rival ? 25 : 20);
             if (!d.crit || !knifeImpact(p, victim)) {
+                int preyCount = oldPreyCount;
                 String stage = d.level < 7 ? "kill_early" : d.level < 13 ? "kill_mid" : "kill_late";
-                d.later(17, () -> d.narrate(p, stage, victim.getScoreboardName()));
+                d.later(17, () -> {
+                    if (preyCount >= 3) d.narrate(p, "kill_old_prey", victim.getScoreboardName(), preyCount);
+                    else d.narrate(p, stage, victim.getScoreboardName());
+                });
             }
         });
         AttackEntityCallback.EVENT.register((p, world, hand, entity, hit) -> {

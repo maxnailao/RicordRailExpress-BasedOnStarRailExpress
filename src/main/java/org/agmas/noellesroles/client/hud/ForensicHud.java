@@ -1,5 +1,6 @@
 package org.agmas.noellesroles.client.hud;
 
+import org.agmas.noellesroles.game.roles.neutral.chara.client.CharaUiMeta;
 import io.wifi.starrailexpress.SREConfig;
 import io.wifi.starrailexpress.api.SRERole;
 import io.wifi.starrailexpress.cca.PlayerBodyEntityComponent;
@@ -149,7 +150,7 @@ public class ForensicHud {
                         : ResourceLocation.tryParse(reasonStr);
                 ForensicCategory category = ForensicCategory.fromDeathReason(reason);
                 Component line = Component.translatable("forensic.corpse.cause",
-                        Component.translatable(category.langKey)).withColor(0xC0C0C0);
+                        CharaUiMeta.formatCorpseDeathReason(reasonStr, Component.translatable(category.langKey))).withColor(0xC0C0C0);
                 context.drawString(renderer, line, -renderer.width(line) / 2, y, CommonColors.WHITE);
                 y += 16;
             }
@@ -181,8 +182,11 @@ public class ForensicHud {
                 if (total > 1) {
                     Component line = Component.translatable("forensic.corpse.order", rank, total).withColor(0xC0C0C0);
                     context.drawString(renderer, line, -renderer.width(line) / 2, y, CommonColors.WHITE);
+                    y += 16;
                 }
             }
+            var aside = CharaUiMeta.corpseOverwriteAside(body.getDeathReason());
+            if (aside != null) context.drawString(renderer, aside, -renderer.width(aside) / 2, y, 0xFFD92339);
 
             context.pose().popPose();
         }

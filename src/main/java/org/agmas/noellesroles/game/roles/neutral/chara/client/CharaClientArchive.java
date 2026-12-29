@@ -26,7 +26,17 @@ public final class CharaClientArchive {
         switch (packet.reason()) {
             case JOIN -> {
                 peace = false;
-                if (isSoulless() && CharaSoulFile.missing()) send(SoulAction.MISSING);
+                var mc = Minecraft.getInstance();
+                if (isSoulless() && mc.player != null) {
+                    switch (CharaSoulFile.inspect(mc.player.getScoreboardName(), archive.getLong("soulAcceptedAt"))) {
+                        case MISSING -> send(SoulAction.MISSING);
+                        case EMPTIED -> send(SoulAction.FILE_EMPTIED);
+                        case EDITED -> send(SoulAction.FILE_EDITED);
+                        case OK -> {}
+                    }
+                }
+                CharaWindowMeta.onJoinedWorld();
+                CharaDialogueOverlay.onJoinCheckPendingMeta();
             }
             case START -> {
                 peace = false;
@@ -38,10 +48,14 @@ public final class CharaClientArchive {
             }
             case UPDATE -> {}
         }
+        CharaWindowMeta.refreshTitle(Minecraft.getInstance());
     }
 
     public static boolean isSoulless() { return archive.getBoolean("soulless"); }
     public static boolean isLastRoundErased() { return archive.getBoolean("lastRoundErased"); }
+    public static int cleansedCount() { return archive.getInt("cleansedCount"); }
+    public static int peaceRuns() { return archive.getInt("peaceRuns"); }
+    public static int genocideRuns() { return archive.getInt("genocideRuns"); }
     public static int hijackCount() { return archive.getInt("hijackCount"); }
     public static int hijackEraseCount() { return archive.getInt("hijackEraseCount"); }
     public static String lastHijackOutcome() { return archive.getString("lastHijackOutcome"); }

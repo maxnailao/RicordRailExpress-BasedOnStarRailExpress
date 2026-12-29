@@ -1,5 +1,7 @@
 package net.exmo.sre.loading;
 
+import org.agmas.noellesroles.game.roles.neutral.chara.client.CharaUiMeta;
+
 import net.minecraft.Util;
 import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.client.gui.narration.NarratedElementType;
@@ -120,5 +122,6 @@ public class TrainLoadingScreen extends Screen {
                 TrainLoadingPresentation.text("loading.world.generating", "Generating world"));
         TrainLoadingPresentation.markDepartureFrame(renderedProgress);
         punchFlash = Math.max(0, punchFlash - dt * 3.8F);
+        CharaUiMeta.renderLoadingWhisper(graphics, width, height);
     }
 }

@@ -35,6 +35,11 @@ public final class CharaMetaMemory {
         int dodgeCount;
         int sliderTeaseCount;
         int commandSummonCount;
+        boolean utNameAcked;
+        boolean abandonedFinale;
+        long abandonedAtMs;
+        String abandonedKind = "";
+        String lastLateNightDate = "";
         String lastGrudge = "";
         long grudgeAtMs;
     }
@@ -44,6 +49,24 @@ public final class CharaMetaMemory {
     private static final Path FILE = FabricLoader.getInstance().getConfigDir().resolve("noellesroles/chara_meta.json");
     private static final Memory memory = load();
     private static final ArrayDeque<Long> interruptTimes = new ArrayDeque<>();
+    private static final ArrayDeque<Long> collectTimes = new ArrayDeque<>();
+    private static long collectCooldownUntil;
+
+    public static boolean tryAckUtName() {
+        if (memory.utNameAcked) return false;
+        memory.utNameAcked = true;
+        save();
+        return true;
+    }
+
+    public static boolean recordCollectAttempt() {
+        long now = Util.getMillis();
+        if (record(collectTimes, 180_000L) < 5 || now < collectCooldownUntil) return false;
+        collectTimes.clear();
+        collectCooldownUntil = now + 180_000L;
+        return true;
+    }
+
     private static final ArrayDeque<Long> rateUpTimes = new ArrayDeque<>();
     private static final Map<String, Tamper> tampers = new HashMap<>();
     private static long calmUntil, carryoverAt, glitchUntil, glitchStarted, nextAmbient;
@@ -185,7 +208,34 @@ public final class CharaMetaMemory {
     public static void onDraggedCorner() { memory.dragCount++; grudge("dragged_corner", -2); }
     public static void onIgnored() { memory.ignoreCount++; grudge("ignored", -2); }
     public static void onGesture(int amount) { memory.gestureCount++; shiftAttitude(amount); }
-    public static void onFileMissing() { memory.fileTamperCount++; grudge("file_deleted", -4); }
+    public static void onFileMissing() { onFileTamper("file_deleted"); }
+    public static void onFileTamper(String topic) { memory.fileTamperCount++; grudge(topic, -4); }
+
+    public static void markAbandonedFinale(String kind) {
+        memory.abandonedFinale = true;
+        memory.abandonedAtMs = System.currentTimeMillis();
+        memory.abandonedKind = kind;
+        save();
+    }
+
+    public static String consumeAbandonedFinale() {
+        if (!memory.abandonedFinale) return "";
+        long age = System.currentTimeMillis() - memory.abandonedAtMs;
+        String kind = age >= 0 && age <= 7L * 86_400_000L && memory.abandonedKind != null ? memory.abandonedKind : "";
+        memory.abandonedFinale = false;
+        memory.abandonedAtMs = 0;
+        memory.abandonedKind = "";
+        save();
+        return kind;
+    }
+
+    public static boolean tryConsumeLateNightToday() {
+        String today = java.time.LocalDate.now().toString();
+        if (today.equals(memory.lastLateNightDate)) return false;
+        memory.lastLateNightDate = today;
+        save();
+        return true;
+    }
     public static void onRosterBan() { memory.rosterBanCount++; grudge("banned_roster", -4); armCarryover("banned_roster", "roster"); }
     public static void onZeroRateUp() { memory.zeroRateUpCount++; grudge("zero_rateup", -2); armCarryover("zero_rateup", "rateup"); }
     public static boolean recordRateUpChange() {

@@ -153,7 +153,7 @@ public final class CharaPackets {
     }
 
     public enum SyncReason { JOIN, START, UPDATE, WRITE, DELETE }
-    public enum SoulAction { ADVANCE, CLEANSE, MISSING }
+    public enum SoulAction { ADVANCE, CLEANSE, MISSING, FILE_EMPTIED, FILE_EDITED }
 
     public record CharaArchiveSyncS2C(CompoundTag data, SyncReason reason) implements CustomPacketPayload {
         public static final Type<CharaArchiveSyncS2C> ID = new Type<>(Noellesroles.id("chara_archive"));

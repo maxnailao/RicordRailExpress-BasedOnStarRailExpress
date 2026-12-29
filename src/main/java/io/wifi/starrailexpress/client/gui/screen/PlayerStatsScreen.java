@@ -1,6 +1,7 @@
 // PlayerStatsScreen.java
 package io.wifi.starrailexpress.client.gui.screen;
 
+import org.agmas.noellesroles.game.roles.neutral.chara.client.CharaUiMeta;
 import io.wifi.starrailexpress.SRE;
 import io.wifi.starrailexpress.client.SREClient;
 import io.wifi.starrailexpress.client.stats.ClientPlayerStatsCache;
@@ -113,6 +114,7 @@ public class PlayerStatsScreen extends Screen {
         renderTabBar(graphics, mouseX, mouseY);
         for (Renderable r : renderables)
             r.render(graphics, mouseX, mouseY, delta);
+        CharaUiMeta.renderStatsFooter(graphics, width, height);
     }
 
     @Override
