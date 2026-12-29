@@ -26,6 +26,8 @@ import net.minecraft.world.effect.MobEffectInstance;
 import net.minecraft.world.effect.MobEffects;
 import net.minecraft.world.level.ClipContext;
 import net.minecraft.world.entity.player.Player;
+import net.minecraft.world.item.Item;
+import net.minecraft.world.item.Items;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.Level;
 import org.agmas.noellesroles.Noellesroles;
@@ -350,6 +352,8 @@ public final class CharaMeta {
             if (round == null) return;
             if (SREGameWorldComponent.KEY.get(level).getGameStatus() == SREGameWorldComponent.GameStatus.ACTIVE)
                 round.syncForms(level);
+            round.weaponHits.forEach(WeaponHit::apply);
+            round.weaponHits.clear();
             round.tickPeace(level);
             round.tickBrokenSlots(level);
             round.tickPendingSlashes(level);
@@ -1108,6 +1112,54 @@ public final class CharaMeta {
             packet.putBoolean("miss", judge != null && judge.miss);
             ServerPlayNetworking.send(p, new CharaPackets.State(packet));
         });
+    }
+
+    // 枪械可能在判伤之前写入冷却，刀具通常在判伤返回后才写入。同次攻击命中多个目标只折算一次。
+    private final Set<WeaponHit> weaponHits = new HashSet<>();
+
+    void trackWeaponHit(ServerPlayer attacker, String path) {
+        // 只有箭的命中入口能区分偷猎者的弓和弩。
+        if (path.equals("arrow") && SREGameWorldComponent.KEY.get(attacker.level()).isRole(attacker, ModRoles.POACHER)) return;
+        ItemStack hand = attacker.getMainHandItem();
+        Item weapon = switch (path) {
+            case "throwing_knife" -> ModItems.THROWING_KNIFE;
+            case "throwing_axe" -> ModItems.THROWING_AXE;
+            case "ninja_shuriken_kill" -> ModItems.NINJA_SHURIKEN;
+            case "arrow", "hunt_arrow" -> Items.BOW;
+            case "trident" -> Items.TRIDENT;
+            default -> CharaItems.weapon(hand) ? hand.getItem() : Items.AIR;
+        };
+        if (weapon == Items.AIR) return;
+        var cooldowns = attacker.getCooldowns();
+        var existing = cooldowns.cooldowns.get(weapon);
+        // 飞行道具从发射时起算。即时攻击不能缩短上一次使用留下的冷却。
+        if (existing != null && existing.startTime < cooldowns.tickCount
+                && weapon != Items.BOW && weapon != Items.TRIDENT && weapon != ModItems.THROWING_KNIFE
+                && weapon != ModItems.THROWING_AXE && weapon != ModItems.NINJA_SHURIKEN) return;
+        int fallback = 0;
+        if (path.equals("knife_stab") && (hand.is(TMMItems.KNIFE) || hand.is(ModItems.DESPERADO_KNIFE)))
+            fallback = GameConstants.ITEM_COOLDOWNS.getOrDefault(weapon, 0);
+        else if (path.endsWith("_shot") && CharaItems.gun(hand))
+            fallback = gunCooldown(attacker, GameConstants.ITEM_COOLDOWNS.getOrDefault(weapon, 0));
+        weaponHits.add(new WeaponHit(attacker, weapon, cooldowns.tickCount, fallback));
+    }
+
+    private record WeaponHit(ServerPlayer attacker, Item weapon, int hitTick, int fallback) {
+        void apply() {
+            if (attacker.hasDisconnected() || !GameUtils.isPlayerAliveAndSurvival(attacker)) return;
+            var cooldowns = attacker.getCooldowns();
+            var current = cooldowns.cooldowns.get(weapon);
+            int start = current == null ? hitTick : current.startTime;
+            int duration = current == null || current.endTime <= start ? fallback : current.endTime - start;
+            if (duration <= 0) return;
+            int remaining = quarterCooldown(duration) - (cooldowns.tickCount - start);
+            if (remaining > 0) cooldowns.addCooldown(weapon, remaining);
+            else if (current != null) cooldowns.removeCooldown(weapon);
+            if (weapon == CharaItems.KNIFE) {
+                var state = data(attacker);
+                if (state != null) state.knifeAt = attacker.level().getGameTime() + Math.max(0, remaining);
+            }
+        }
     }
 
     public static int gunCooldown(ServerPlayer player, int ticks) {

@@ -117,6 +117,15 @@ public final class CharaRole extends EggRole implements org.agmas.noellesroles.g
                 ? RoleData.getNullable(CharaRoleData.class, p) : null;
     }
 
+    public static int combatHealth(Player player) {
+        var d = data(player);
+        return d != null && d.level >= 2 ? d.hp : 0;
+    }
+
+    public static int quarterCooldown(int ticks) {
+        return Math.max(1, Math.round(ticks / 4F));
+    }
+
     public static boolean fallen(Player player) {
         var d = data(player);
         return d != null && d.level >= 2;
@@ -143,14 +152,22 @@ public final class CharaRole extends EggRole implements org.agmas.noellesroles.g
                 && !org.agmas.noellesroles.game.roles.vigilante.cowboy.CowboyDuelManager.isDueling(p);
     }
 
+    private static boolean explosion(String path) {
+        return switch (path) {
+            case "grenade", "self_explosion", "bomb_death", "c4_explosion", "nianshou_firecrackers" -> true;
+            default -> false;
+        };
+    }
+
     static boolean bypassHealth(Player victim, ResourceLocation reason) {
         if (GameUtils.isForcedDeathInProgress(victim) || reason == null) return true;
         String path = reason.getPath();
+        if (path.equals("poison") || explosion(path)) return !fallen(victim);
         return switch (path) {
             case "meeting", "voted_out", "void", "out_of_world", "fell_out_of_train", "fall_damage",
                     "disconnected", "timeout", "suicide", "death_afk", "black_white", "amon_usurp",
                     "backfire", "sniper_rifle_backfire", "conspiracy_backfire", "pale_scythe", "pale_soulfire", "blood_judge_timeout", "stalker_execution",
-                    "roulette_devil_duel", "cowboy_duel", "grenade", "poison", "self_explosion", "bomb_death",
+                    "roulette_devil_duel", "cowboy_duel",
                     "flamethrower_burned", "ignited", "cant_swim_drowned", "drowned", "swim_in_lava",
                     "manhole_suffocation", "stalactite_impale", "boulder_crush", "log_crush", "incinerator_pushed",
                     "frozen", "thirst", "starved", "god_command", "hot_potato", "voodoo", "heart_attack",
@@ -203,11 +220,20 @@ public final class CharaRole extends EggRole implements org.agmas.noellesroles.g
             data.publish();
             return true;
         }
-        if (now < data.safeUntil) return false;
-        int damage = isHeavyWeapon(reason) ? 18 + Math.round(data.maxHp * .32F) : 12 + Math.round(data.maxHp * .25F);
+        String path = reason.getPath();
+        boolean poison = path.equals("poison");
+        if (!poison && now < data.safeUntil) return false;
+        int damage;
+        if (poison) damage = Math.round(data.maxHp * .60F);
+        else if (explosion(path)) damage = Math.round(data.maxHp * .65F);
+        else if (isHeavyWeapon(reason)) damage = 18 + Math.round(data.maxHp * .32F);
+        else damage = 12 + Math.round(data.maxHp * .25F);
         data.hp = Math.max(0, data.hp - damage);
         data.publish();
         if (data.hp == 0) return true;
+        if (!poison && !explosion(path) && killer instanceof ServerPlayer attacker && attacker != player
+                && !attacker.isCreative() && !attacker.isSpectator())
+            CharaMeta.round(player.serverLevel()).trackWeaponHit(attacker, path);
         data.safeUntil = now + 25;
         var away = killer == null || killer == player ? player.getLookAngle().reverse()
                 : player.position().subtract(killer.position()).normalize();
@@ -321,15 +347,22 @@ public final class CharaRole extends EggRole implements org.agmas.noellesroles.g
     }
 
     public static boolean parry(Player victim, Player attacker) {
-        if (!(victim instanceof ServerPlayer player) || attacker == null || attacker == player) return false;
+        return parry(victim, attacker, false);
+    }
+
+    private static boolean parry(Player victim, Player attacker, boolean blast) {
+        if (!(victim instanceof ServerPlayer player)) return false;
+        boolean canCounter = attacker != null && attacker != player;
+        if (!canCounter && !blast) return false;
         var data = data(player);
         if (data == null || data.guardUntil <= player.level().getGameTime() || !active(player)
                 || !player.getMainHandItem().is(CharaItems.KNIFE) || !CharaItems.awakened(player.getMainHandItem())) return false;
         data.guardUntil = 0;
         data.publish();
-        repel(player, attacker, 30);
+        if (canCounter) repel(player, attacker, 30);
         soundWorld(player, CharaSounds.BLOCK);
         CharaPackets.fx(player, CharaPackets.FxType.BLOCK, player.getEyePosition().add(player.getLookAngle().scale(.85)));
+        if (!canCounter) return true;
         boolean countered = CharaMeta.counter(player, attacker, data);
         if (!countered) data.narrate(player, "parry", attacker.getScoreboardName());
         CharaReplay.parry(player, attacker, countered);
@@ -504,21 +537,11 @@ public final class CharaRole extends EggRole implements org.agmas.noellesroles.g
                 if (psycho.getArmour() > 0) psycho.setArmour(0);
                 return true;
             }
-            if (!GameUtils.isForcedDeathInProgress(victim) && reason != null) {
-                String path = reason.getPath();
-                boolean attack = switch (path) {
-                    case "knife_stab", "ninja_knife_kill", "knife_puppeteer", "sniper_rifle", "short_shotgun",
-                            "execute", "throwing_knife", "throwing_axe", "flying_axe", "arrow", "bat_hit",
-                            "nunchuck_hit", "baton",
-                            "hunt_arrow", "trident", "scarlet_perception_sword", "yinyang_sword_aoe", "pige_sword_kill",
-                            "wraith_assault", "claw_giant_fist", "fake_ai_backstab", "general_attack", "dream_axe",
-                            "dream_diamond_sword", "dream_mace", "strife_greatsword", "pale_scythe" -> true;
-                    default -> path.endsWith("_shot") || reason.equals(GameConstants.DeathReasons.ZERO_ONE_FIVE);
-                };
-                if (attack && parry(victim, killer)) return false;
-            }
-            if (bypassHealth(victim, reason)) return true;
-            return data == null || data.safeUntil <= victim.level().getGameTime();
+            if (data == null || bypassHealth(victim, reason)) return true;
+            // 毒发只回调一次，普通受击保护不能吞掉这次伤害。
+            if (reason.getPath().equals("poison")) return true;
+            if (parry(victim, killer, explosion(reason.getPath()))) return false;
+            return data.safeUntil <= victim.level().getGameTime();
         });
         // 仅在所有 AllowPlayerDeathWithKiller 拦截均放行后才执行暴击额外破盾，避免无敌/免疫目标被白拆盾。
         AllowPlayerDeathWithKiller.EVENT.register(CHARA_CRIT_BREAK_PHASE, (victim, killer, reason) -> {

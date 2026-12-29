@@ -26,13 +26,13 @@ public class PoacherPlayerComponent implements RoleComponent, ServerTickingCompo
         this.player = player;
     }
 
-    public void startBowKillCooldown() {
+    public void startBowCooldown(int ticks) {
         // 箭飞行期间可能已经开始拉下一弓。
         if (player.getUseItem().is(Items.BOW)) {
             player.stopUsingItem();
         }
-        bowShootCooldown = BOW_KILL_COOLDOWN_TICKS;
-        player.getCooldowns().addCooldown(Items.BOW, BOW_KILL_COOLDOWN_TICKS);
+        bowShootCooldown = ticks;
+        player.getCooldowns().addCooldown(Items.BOW, ticks);
         sync();
     }
     

@@ -1,6 +1,8 @@
 package org.agmas.noellesroles.mixin.roles.elf;
 
 import io.wifi.starrailexpress.SRE;
+import org.agmas.noellesroles.game.roles.killer.poacher.PoacherPlayerComponent;
+import org.agmas.noellesroles.game.roles.neutral.chara.CharaRole;
 import io.wifi.starrailexpress.cca.SREArmorPlayerComponent;
 import io.wifi.starrailexpress.cca.SREGameWorldComponent;
 import io.wifi.starrailexpress.cca.SREPlayerPsychoComponent;
@@ -124,15 +126,25 @@ public class ArrowMixin {
 
                     // 检查是否是盗猎者
                     if (gameWorld.isRole(serverPlayer, ModRoles.POACHER)) {
-                        // 盗猎者的普通箭/毒箭 - 直接击杀玩家，并立即销毁箭矢防止多杀
+                        // 每支普通箭或毒箭只结算一个目标。
                         isHit = true;
                         // 神罚皮肤手动创建箭实体，不携带发射武器。弩箭不触发弓冷却。
                         var weapon = arrow.getWeaponItem();
                         boolean fromBow = arrow instanceof ShenfaArrowEntity || (weapon != null && weapon.is(Items.BOW));
                         boolean aliveBefore = GameUtils.isPlayerAliveAndSurvival(player);
+                        int hpBefore = fromBow ? CharaRole.combatHealth(player) : 0;
                         GameUtils.killPlayer(player, true, serverPlayer, SRE.id("arrow"));
-                        if (fromBow && aliveBefore && player.isSpectator() && player != serverPlayer) {
-                            ModComponents.POACHER.get(serverPlayer).startBowKillCooldown();
+                        if (fromBow && aliveBefore && player != serverPlayer) {
+                            var poacher = ModComponents.POACHER.get(serverPlayer);
+                            int full = PoacherPlayerComponent.BOW_KILL_COOLDOWN_TICKS;
+                            if (player.isSpectator()) {
+                                poacher.startBowCooldown(full);
+                            } else if (hpBefore > 0 && !serverPlayer.isCreative()) {
+                                int hpAfter = CharaRole.combatHealth(player);
+                                int reduced = CharaRole.quarterCooldown(full);
+                                if (hpAfter > 0 && hpAfter < hpBefore && poacher.bowShootCooldown < reduced)
+                                    poacher.startBowCooldown(reduced);
+                            }
                         }
                         arrow.discard();
                         ci.cancel();
