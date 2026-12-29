@@ -62,6 +62,7 @@ public final class CharaRole extends EggRole implements org.agmas.noellesroles.g
     public CharaRole() {
         super(Noellesroles.id("chara"), 0xED2539, false, false, MoodType.FAKE,
                 (int) (TMMRoles.CIVILIAN.getMaxSprintTime() * 2.5), true);
+        setStaminaRecoveryMultiplier(3f);
         setRoleData(CharaRoleData::new);
         setNeutrals(true);
         setCanUseInstinct(true);
