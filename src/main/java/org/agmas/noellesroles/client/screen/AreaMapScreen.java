@@ -22,6 +22,8 @@ import com.mojang.math.Axis;
 import io.wifi.utils.client.betterrender.FakeGuiGraphics;
 import net.fabricmc.fabric.api.client.networking.v1.ClientPlayNetworking;
 import org.agmas.noellesroles.packet.PortalDestinationPacket;
+import org.agmas.noellesroles.packet.PortalTrailRequest;
+import org.agmas.noellesroles.game.roles.innocence.qiyidazhuan.PortalRoleData;
 import net.minecraft.ChatFormatting;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphics;
@@ -124,12 +126,23 @@ public class AreaMapScreen extends Screen {
         int w = AreaMapManager.getSizeX(), h = AreaMapManager.getSizeZ();
         double cx = (panCX + offset[0]) * zoom * w / Math.max(1, Math.round(w * zoom));
         double cz = (panCZ + offset[1]) * zoom * h / Math.max(1, Math.round(h * zoom));
-        return AreaMapManager.sampledPosition(cx, cz);
+        BlockPos sample = AreaMapManager.sampledPosition(cx, cz);
+        if (rift || sample == null) return sample;
+        // 大地图一个采样格可覆盖多个方块，按实际点击的方块判断。
+        int step = AreaMapManager.getStep();
+        BlockPos point = sample.offset(Mth.floor((cx - Math.floor(cx)) * step), 0,
+                Mth.floor((cz - Math.floor(cz)) * step));
+        var player = Minecraft.getInstance().player;
+        if (player == null) return null;
+        // 地图可能采到地表上的装饰物，最终支撑方块由服务端精确核对。
+        return PortalRoleData.visited(player, point) || PortalRoleData.visited(player, point.below())
+                || PortalRoleData.visited(player, point.above()) ? point : null;
     }
 
     @Override
     protected void init() {
         super.init();
+        if (choosingPortal && !rift) ClientPlayNetworking.send(new PortalTrailRequest());
         sideX1 = width - PAD;
         sideX0 = sideX1 - SIDE_W;
         sideY0 = 28;
@@ -229,6 +242,8 @@ public class AreaMapScreen extends Screen {
 
         float lift = AreaMapManager.mode3d ? (AreaMapManager.WALL_LAYERS + 1) * layerPx : 0f;
 
+        if (choosingPortal && !rift) renderTrail(g, ccx, ccy, mapW, mapH);
+
         // 任务点
         BlockPos hovered = null;
         AreaMapPointCategory hoveredCat = null;
@@ -253,7 +268,7 @@ public class AreaMapScreen extends Screen {
         if (choosingPortal && !panning && !rotating) {
             BlockPos point = portalPoint(mouseX, mouseY);
             if (point != null) {
-                int step = AreaMapManager.getStep();
+                int step = rift ? AreaMapManager.getStep() : 1;
                 double[] center = cellToScreen(AreaMapManager.worldToCellX(point.getX() + step * 0.5),
                         AreaMapManager.worldToCellZ(point.getZ() + step * 0.5), ccx, ccy, 0);
                 int px = (int) Math.round(center[0]), py = (int) Math.round(center[1]);
@@ -284,7 +299,31 @@ public class AreaMapScreen extends Screen {
     /** 以画布中心为原点绘制一层地图纹理（2D 直绘，3D 加旋转与压扁）。 */
     private void blitMapLayer(GuiGraphics g, FakeGuiGraphics fake, net.minecraft.resources.ResourceLocation tex,
             int ccx, int ccy, int mapW, int mapH, float liftPx) {
+        pushMapTransform(g.pose(), ccx, ccy, liftPx);
+        fake.innerBlit(tex, 0, mapW, 0, mapH, 0, 0f, 1f, 0f, 1f, 1f, 1f, 1f, 1f);
+        g.pose().popPose();
+    }
+
+    private void renderTrail(GuiGraphics g, int ccx, int ccy, int mapW, int mapH) {
+        var player = Minecraft.getInstance().player;
+        if (player == null) return;
+        int step = AreaMapManager.getStep();
         PoseStack pose = g.pose();
+        pushMapTransform(pose, ccx, ccy, 0);
+        pose.scale((float) mapW / AreaMapManager.getSizeX() / step,
+                (float) mapH / AreaMapManager.getSizeZ() / step, 1);
+        PortalRoleData.forEachVisited(player, pos -> {
+            double cx = AreaMapManager.worldToCellX(pos.getX());
+            double cz = AreaMapManager.worldToCellZ(pos.getZ());
+            BlockPos surface = AreaMapManager.sampledPosition(cx, cz);
+            if (surface == null || Math.abs(surface.getY() - pos.getY()) > 1) return;
+            int x = (int) Math.round(cx * step), z = (int) Math.round(cz * step);
+            g.fill(x, z, x + 1, z + 1, 0x8832EE70);
+        });
+        pose.popPose();
+    }
+
+    private void pushMapTransform(PoseStack pose, int ccx, int ccy, float liftPx) {
         pose.pushPose();
         pose.translate(ccx, ccy - liftPx, 0);
         if (AreaMapManager.mode3d) {
@@ -292,8 +331,7 @@ public class AreaMapScreen extends Screen {
             pose.mulPose(Axis.ZP.rotationDegrees(rotYaw));
         }
         pose.translate((float) (-panCX * zoom), (float) (-panCZ * zoom), 0);
-        fake.innerBlit(tex, 0, mapW, 0, mapH, 0, 0f, 1f, 0f, 1f, 1f, 1f, 1f, 1f);
-        pose.popPose();
+
     }
 
     /** 地图格坐标 → 画布屏幕坐标（与 {@link #blitMapLayer} 的变换一致）。 */

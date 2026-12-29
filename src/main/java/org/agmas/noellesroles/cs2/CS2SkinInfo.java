@@ -242,6 +242,8 @@ public final class CS2SkinInfo {
                 "神话背饰：白粉猫耳与黑边蕾丝头饰搭配黑白女仆短裙、白色长袜与黑色玛丽珍鞋，分骨骼随动作自然贴合");
         register("back/nachoneko_newoutfit", "猫猫饰品",
                 "神话背饰（仅限指令获取 · /cheeseoutfit/back/nachoneko_newoutfit）：银灰白粉动态猫耳、蓝猫豆豆发卡与动态高翘灰白猫尾");
+        register("back/penguin_body", "企鹅身体",
+                "穿上黑白相间的企鹅装，露出自己的脑袋。走起路来，短鳍一摆，橙色脚蹼一摇。");
     }
 
     /** 全部已注册皮肤 id（"type/name"），供活动配置选择器循环使用 */

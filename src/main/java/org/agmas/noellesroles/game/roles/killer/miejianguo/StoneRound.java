@@ -3,10 +3,12 @@ package org.agmas.noellesroles.game.roles.killer.miejianguo;
 import io.wifi.starrailexpress.api.data.RoleData;
 import io.wifi.starrailexpress.cca.SREGameWorldComponent;
 import io.wifi.starrailexpress.content.entity.PlayerBodyEntity;
+import io.wifi.starrailexpress.event.OnDeathWithBody;
 import io.wifi.starrailexpress.event.OnGameEnd;
 import io.wifi.starrailexpress.event.OnGameStarted;
 import io.wifi.starrailexpress.event.OnPlayerDeathWithKiller;
 import io.wifi.starrailexpress.game.GameUtils;
+import net.fabricmc.fabric.api.event.lifecycle.v1.ServerEntityEvents;
 import net.fabricmc.fabric.api.event.lifecycle.v1.ServerTickEvents;
 import net.fabricmc.fabric.api.event.player.UseEntityCallback;
 import net.fabricmc.fabric.api.networking.v1.EntityTrackingEvents;
@@ -36,7 +38,7 @@ final class StoneRound {
     private final Map<UUID, Flight> flights = new HashMap<>();
     private final Map<UUID, Long> fading = new HashMap<>();
     private UUID caster;
-    private boolean timeReserved;
+    private final Map<UUID, Integer> unlocked = new HashMap<>();
     private int used;
 
     private static StoneRound get(ServerLevel level) {
@@ -55,10 +57,21 @@ final class StoneRound {
     }
 
     static boolean reserved(ServerPlayer sp) {
-        var round = get(sp.serverLevel());
-        if (!round.timeReserved && SREGameWorldComponent.getInstance(sp).getRoles().containsValue(ModRoles.QIYIDAZHUAN))
-            round.timeReserved = true;
-        return round.timeReserved;
+        var level = sp.serverLevel();
+        if (!get(level).corpses.isEmpty()) return true;
+        var game = SREGameWorldComponent.getInstance(sp);
+        for (var p : level.players()) {
+            if (game.isRole(p, ModRoles.QIYIDAZHUAN) && alive(p)) return true;
+        }
+        return false;
+    }
+
+    static int stones(ServerPlayer sp) {
+        return get(sp.serverLevel()).unlocked.getOrDefault(sp.getUUID(), 0);
+    }
+
+    static void saveStones(ServerPlayer sp, int stones) {
+        get(sp.serverLevel()).unlocked.put(sp.getUUID(), stones);
     }
 
     static int spent(ServerPlayer sp) {
@@ -72,13 +85,22 @@ final class StoneRound {
     static void register() {
         OnGameStarted.EVENT.register(StoneRound::reset);
         OnGameEnd.EVENT.register((level, game) -> reset(level));
+        // 只登记实际生成的尸体。区块卸载时保留，销毁后释放购买限制。
+        OnDeathWithBody.EVENT.register((victim, killer, cause, body) -> {
+            if (victim instanceof ServerPlayer sp && body != null && !body.isRemoved()
+                    && SREGameWorldComponent.getInstance(sp).isRole(sp, ModRoles.QIYIDAZHUAN))
+                get(sp.serverLevel()).corpses.add(body.getUUID());
+        });
+        ServerEntityEvents.ENTITY_UNLOAD.register((entity, level) -> {
+            if (!(entity instanceof PlayerBodyEntity)) return;
+            var state = ROUNDS.get(level);
+            var reason = entity.getRemovalReason();
+            if (state != null && reason != null && reason.shouldDestroy())
+                state.corpses.remove(entity.getUUID());
+        });
         OnPlayerDeathWithKiller.EVENT.register((victim, killer, cause) -> {
             if (!(victim instanceof ServerPlayer sp)) return;
             var state = get(sp.serverLevel());
-            if (SREGameWorldComponent.getInstance(sp).isRole(sp, ModRoles.QIYIDAZHUAN)) {
-                state.timeReserved = true;
-                state.corpses.add(sp.getUUID());
-            }
             state.flights.remove(sp.getUUID());
             if (state.fading.remove(sp.getUUID()) != null) removeFade(sp);
         });
@@ -116,7 +138,7 @@ final class StoneRound {
 
     private static boolean recover(ServerPlayer sp, PlayerBodyEntity body) {
         if (!GloveData.ready(sp) || sp.distanceToSqr(body) > 9 || !sp.hasLineOfSight(body)
-                || !get(sp.serverLevel()).corpses.contains(body.getPlayerUuid())) return false;
+                || body.isRemoved() || !get(sp.serverLevel()).corpses.contains(body.getUUID())) return false;
         if (!RoleData.test(GloveData.class, sp, data -> data.unlock(Stone.TIME))) return false;
         sp.displayClientMessage(MieRole.message("found"), true);
         return true;

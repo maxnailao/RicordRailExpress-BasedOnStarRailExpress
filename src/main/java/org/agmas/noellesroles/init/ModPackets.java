@@ -47,6 +47,7 @@ public class ModPackets {
 
     public static void registerPackets() {
         PayloadTypeRegistry.playC2S().register(PalmChargePacket.ID, PalmChargePacket.CODEC);
+        PayloadTypeRegistry.playC2S().register(PortalTrailRequest.ID, PortalTrailRequest.CODEC);
         PayloadTypeRegistry.playC2S().register(PortalDestinationPacket.ID, PortalDestinationPacket.CODEC);
         RouletteNetworking.register();
         RouletteSupply.register();

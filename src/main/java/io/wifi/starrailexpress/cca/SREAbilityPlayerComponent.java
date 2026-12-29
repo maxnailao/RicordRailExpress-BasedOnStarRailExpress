@@ -335,16 +335,20 @@ public class SREAbilityPlayerComponent
 
     // ==================== Tick 处理 ====================
 
+    private int cooldownStep(int normalStep) {
+        return player.hasEffect(ModEffects.TIME_STONE) && player.level().getGameTime() % 6 != 0 ? 0 : normalStep;
+    }
+
     @Override
     public void serverTick() {
-        int step = org.agmas.noellesroles.game.apocalypse.SeventhSealManager.cooldownStep(player.level());
+        int step = cooldownStep(org.agmas.noellesroles.game.apocalypse.SeventhSealManager.cooldownStep(player.level()));
         boolean unifiedStateChanged = false;
         // 不要每 tick 同步：客户端在 clientTick() 里会自行递减冷却/持续时间，
         // 这里只需"每秒一次"（20 tick）对齐，以及在冷却归零时补一次，
         // 否则每名玩家每 tick 都会组一个 NBT 并发一个包（25 人局 = 500 包/秒），
         // 属纯浪费且会放大服务器 CPU 与 GC 压力。
         boolean shouldSync = false;
-        if (this.cooldown > 0) {
+        if (this.cooldown > 0 && step > 0) {
             this.cooldown = Math.max(0, this.cooldown - step);
 
             if (this.cooldown % 20 == 0 || this.cooldown == 0) {
@@ -392,14 +396,15 @@ public class SREAbilityPlayerComponent
 
     @Override
     public void clientTick() {
+        int step = cooldownStep(1);
         if (this.cooldown > 1)
-            this.cooldown--;
+            this.cooldown -= step;
         if (this.duration > 1) {
             this.duration--;
         }
         for (SkillState state : skillStates.values()) {
             if (state.cooldown > 1) {
-                state.cooldown--;
+                state.cooldown -= step;
             }
         }
         var role = SREGameWorldComponent.KEY.get(player.level()).getRole(player);

@@ -1139,7 +1139,7 @@ public class ModRolesInitialEventRegister {
                     return comp.placeEgg(sp);
                 }).cooldownSeconds(20).build());
 
-        // 风妖精技能注册：30格外玩家降低音量10秒，冷却120秒
+        // 风精灵：30格内玩家音量降至5%，持续30秒，冷却120秒
         RoleSkill.register(ModRoles.WIND_YAOSE, RoleSkill.skill(
                 SRE.id("wind_yaose_volume"),
                 "skill.noellesroles.wind_yaose.volume",

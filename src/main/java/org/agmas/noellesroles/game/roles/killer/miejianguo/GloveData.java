@@ -35,6 +35,16 @@ public final class GloveData extends SimpleRoleData {
     }
 
     @Override
+    public void init() {
+        if (player instanceof ServerPlayer sp) {
+            stones = StoneRound.stones(sp);
+            spent = StoneRound.spent(sp);
+            reserved = StoneRound.reserved(sp);
+            sync();
+        }
+    }
+
+    @Override
     public void serverTick() {
         if (!(player instanceof ServerPlayer sp) || sp.tickCount % 10 != 0) return;
         boolean blocked = StoneRound.reserved(sp);
@@ -57,6 +67,7 @@ public final class GloveData extends SimpleRoleData {
     boolean unlock(Stone stone) {
         if (has(stone) || stone == Stone.SNAP) return false;
         stones |= stone.bit();
+        if (player instanceof ServerPlayer sp) StoneRound.saveStones(sp, stones);
         sync();
         return true;
     }
@@ -95,12 +106,17 @@ public final class GloveData extends SimpleRoleData {
 
     boolean cast(Stone stone, ServerPlayer sp) {
         if (!ready(sp)) return fail("hold");
+        if (stone == Stone.SNAP && !has(Stone.SNAP)) {
+            // 拒绝响指只校正本人 HUD，不消耗宝石、次数或冷却。
+            syncTo(sp);
+            return fail("collect");
+        }
         if (!has(stone)) {
             if (stone == Stone.TIME && StoneRound.reserved(sp)) {
                 if (!StoneRound.recoverNearby(sp)) fail("recover");
                 return false; // 只领取，不触发技能冷却
             }
-            return fail(stone == Stone.SNAP ? "collect" : "locked");
+            return fail("locked");
         }
         if ((StoneRound.spent(sp) & stone.bit()) != 0) return fail("spent");
         if (stone == Stone.SPACE) return teleport(sp);
@@ -165,8 +181,13 @@ public final class GloveData extends SimpleRoleData {
     }
 
     @Override public void readFromSyncNbt(CompoundTag tag, HolderLookup.Provider lookup) {
-        stones = tag.getInt("stones");
-        spent = tag.getInt("spent");
-        reserved = tag.getBoolean("reserved");
+        if (tag.contains("stones")) stones = tag.getInt("stones");
+        if (tag.contains("spent")) spent = tag.getInt("spent");
+        if (tag.contains("reserved")) reserved = tag.getBoolean("reserved");
+    }
+
+    @Override public void readFromRewindNbt(CompoundTag tag, HolderLookup.Provider lookup) {
+        readFromSyncNbt(tag, lookup);
+        if (player instanceof ServerPlayer sp) StoneRound.saveStones(sp, stones);
     }
 }

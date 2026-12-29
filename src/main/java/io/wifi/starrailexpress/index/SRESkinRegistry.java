@@ -269,6 +269,7 @@ public final class SRESkinRegistry {
         registerSkin(SkinTypes.BACK, "back_cat_maid", QualityColor.UNBELIEVABLE);
         // 猫猫饰品（神话品质，无掉落/商店获取方式，仅限指令获取：/cheeseoutfit/back/nachoneko_newoutfit）
         registerSkin(SkinTypes.BACK, "nachoneko_newoutfit", QualityColor.UNBELIEVABLE);
+        registerSkin(SkinTypes.BACK, "penguin_body", QualityColor.UNBELIEVABLE);
 
         LOGGER.info("[SkinRegistry] 物品皮肤注册完成");
     }

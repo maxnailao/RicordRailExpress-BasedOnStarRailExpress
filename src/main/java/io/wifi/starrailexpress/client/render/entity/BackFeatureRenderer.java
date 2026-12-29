@@ -5,6 +5,8 @@ import com.mojang.blaze3d.vertex.VertexConsumer;
 import io.wifi.starrailexpress.cca.SREPlayerSkinsComponent;
 import io.wifi.starrailexpress.client.data.ClientEquippedCosmeticsCache;
 import io.wifi.starrailexpress.client.disguise.ClientDisguiseSkinResolver;
+import io.wifi.starrailexpress.client.disguise.PlayerModelOverride;
+import io.wifi.starrailexpress.client.util.SkinAssetIndex;
 import io.wifi.starrailexpress.util.ItemSkinManager;
 import io.wifi.starrailexpress.util.PlayerBackSync;
 import net.minecraft.client.Minecraft;
@@ -32,6 +34,7 @@ public class BackFeatureRenderer extends RenderLayer<AbstractClientPlayer, Playe
     public static final String BACK_CAT_MAID = "back_cat_maid";
     /** 甘城新衣神话背饰 ID（逻辑别名 /cheeseoutfit/back/nachoneko_newoutfit） */
     public static final String BACK_NACHONEKO_NEWOUTFIT = "nachoneko_newoutfit";
+    private static final String PENGUIN_BODY = "penguin_body";
 
     /** 诊断用：每个玩家每种背饰只记录一次渲染 */
     private static final java.util.Set<String> RENDER_LOGGED = new java.util.HashSet<>();
@@ -48,13 +51,8 @@ public class BackFeatureRenderer extends RenderLayer<AbstractClientPlayer, Playe
         super(renderer);
     }
 
-    @Override
-    public void render(PoseStack poseStack, MultiBufferSource bufferSource, int light,
-            AbstractClientPlayer player, float limbSwing, float limbSwingAmount, float partialTick,
-            float ageInTicks, float netHeadYaw, float headPitch) {
-        if (player.isInvisible()) {
-            return;
-        }
+    @Nullable
+    private static String resolveBack(AbstractClientPlayer player) {
         String back;
         if (previewBackOverride != null && player == Minecraft.getInstance().player) {
             back = previewBackOverride;
@@ -74,9 +72,34 @@ public class BackFeatureRenderer extends RenderLayer<AbstractClientPlayer, Playe
                 }
             }
         }
-        if (back == null || back.isEmpty() || PlayerBackSync.DEFAULT.equals(back)) {
-            return;
-        }
+        return back == null || back.isEmpty() || PlayerBackSync.DEFAULT.equals(back)
+                ? null : normalizeBackKey(back);
+    }
+
+    /** 在一次玩家绘制中复用伪装与预览判定，避免为本体、披风和背饰分别查找穿戴者。 */
+    public enum Outfit { NONE, PENGUIN, OTHER }
+
+    public static Outfit outfit(AbstractClientPlayer player) {
+        if (player.isInvisible() || player.isSpectator()) return Outfit.NONE;
+        String back = resolveBack(player);
+        if (back == null) return Outfit.NONE;
+        if (!PENGUIN_BODY.equalsIgnoreCase(back)) return Outfit.OTHER;
+        return SkinAssetIndex.hasSkin(ItemSkinManager.SkinTypes.BACK, PENGUIN_BODY)
+                && PlayerModelOverride.resolve(player) == null ? Outfit.PENGUIN : Outfit.NONE;
+    }
+
+    public void renderPenguin(PoseStack poses, MultiBufferSource buffers, int light, float age, float speed) {
+        PenguinBodyModel.render(poses, buffers.getBuffer(RenderType.entityCutoutNoCull(PenguinBodyModel.TEXTURE)),
+                light, getParentModel(), age, speed);
+    }
+
+    @Override
+    public void render(PoseStack poseStack, MultiBufferSource bufferSource, int light,
+            AbstractClientPlayer player, float limbSwing, float limbSwingAmount, float partialTick,
+            float ageInTicks, float netHeadYaw, float headPitch) {
+        if (player.isInvisible()) return;
+        String back = resolveBack(player);
+        if (back == null) return;
 
         String logKey = player.getUUID() + ":" + back;
         if (RENDER_LOGGED.size() < 256 && RENDER_LOGGED.add(logKey)) {
@@ -84,10 +107,9 @@ public class BackFeatureRenderer extends RenderLayer<AbstractClientPlayer, Playe
                     back, player.getName().getString());
         }
 
-        String normalized = normalizeBackKey(back);
-        if (BACK_CAT_MAID.equalsIgnoreCase(normalized)) {
+        if (BACK_CAT_MAID.equalsIgnoreCase(back)) {
             renderCatMaidOutfit(poseStack, bufferSource, light, player, limbSwing, limbSwingAmount, ageInTicks);
-        } else if (BACK_NACHONEKO_NEWOUTFIT.equalsIgnoreCase(normalized)) {
+        } else if (BACK_NACHONEKO_NEWOUTFIT.equalsIgnoreCase(back)) {
             renderNachonekoNewOutfit(poseStack, bufferSource, light, player, limbSwing, limbSwingAmount, ageInTicks);
         }
     }
