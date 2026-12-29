@@ -7962,5 +7962,16 @@
   "message.noellesroles.chara.cross.pelican_swallowed": "* 这里面又黑又挤……让我拿刀开个口子吧，搭档。",
   "message.noellesroles.chara.cross.roulette_duel": "* 拿霰弹枪赌命？……有意思，反正我只带了刀。",
   "hud.noellesroles.chara.conspiracy_backlash_hint": "击中 Chara 打断反噬",
-  "hud.noellesroles.chara.scanner_frisk": "Frisk"
+  "hud.noellesroles.chara.scanner_frisk": "Frisk",
+  "message.noellesroles.chara.cross.voodoo_bound_warn": "* 有一根细线缠到这具躯壳上了……真无聊。",
+  "message.noellesroles.chara.cross.voodoo_lv19": "* 想用一根草绳拉我陪葬？……真是遗憾，这具躯壳里早就没有{r}灵魂{/r}了。",
+  "message.noellesroles.chara.cross.voodoo_lv19_chara": "* 居然有人想靠巫毒把我们拉下水。……扯断它，继续清场吧，搭档。",
+  "message.noellesroles.chara.cross.voodoo_frisk_refuse": "* 诅咒落空了——那颗心{y}拒绝{/y}破碎。",
+  "message.noellesroles.chara.cross.voodoo_frisk_refuse_chara": "* 一股冰冷的拉力攥住了你的心脏……但存档星替你挡下了这一劫。",
+  "message.noellesroles.chara.cross.voodoo_damage": "* 真是遗憾。你的诅咒差点就成功了……可惜，这具躯壳还留着一口气。",
+  "message.noellesroles.chara.cross.voodoo_damage_chara": "* 啧……差一点就被那根草绳拖进地底了。找点吃的吧，搭档。",
+  "message.noellesroles.chara.cross.voodoo_kill": "* ……算你挑对了时候。这一回，是我失算了。",
+  "message.noellesroles.chara.cross.voodoo_kill_chara": "* 血线太低，连那根草绳都没扛住。……真难看啊，搭档。",
+  "message.noellesroles.chara.cross.voodoo_soulless": "* 你拉走的只是一具{r}空壳{/r}。真正的东西还在我这里呢。=)",
+  "message.noellesroles.chara.cross.voodoo_soulless_victim": "* 别紧张，搭档。他们绑走的只是那副躯体——你的{r}灵魂{/r}还好好收在我这里。=)"
 }

@@ -388,11 +388,12 @@ public class ModPacketsReciever {
 
       if (payload.player() == null)
         return;
-      if (context.player().level().getPlayerByUUID(payload.player()) == null)
+      Player targetPlayer = context.player().level().getPlayerByUUID(payload.player());
+      if (targetPlayer == null)
         return;
 
-      if (gameWorldComponent.isRole(context.player(), ModRoles.VOODOO)
-          || gameWorldComponent.isRole(context.player(), BounsRoles.LENGXIAO)) {
+      boolean isVoodoo = gameWorldComponent.isRole(context.player(), ModRoles.VOODOO);
+      if (isVoodoo || gameWorldComponent.isRole(context.player(), BounsRoles.LENGXIAO)) {
         // 巫毒/冷霄使用共享技能冷却。
         if (abilityPlayerComponent.cooldown > 0)
           return;
@@ -402,12 +403,15 @@ public class ModPacketsReciever {
         VoodooPlayerComponent voodooPlayerComponent = (VoodooPlayerComponent) VoodooPlayerComponent.KEY
             .get(context.player());
         voodooPlayerComponent.setTarget(payload.player());
+        if (isVoodoo && targetPlayer != context.player()) {
+          org.agmas.noellesroles.game.roles.neutral.chara.CharaCrossRole.onVoodooBound(context.player(), targetPlayer);
+        }
 
         // 回放记录：巫毒师/冷笑绑定玩家
         SRE.REPLAY_MANAGER.recordCustomEvent(
             Component.translatable("replay.event.voodoo.bind",
                 GameReplayUtils.getReplayPlayerDisplayText(context.player(), true),
-                GameReplayUtils.getReplayPlayerDisplayText(context.player().level().getPlayerByUUID(payload.player()), true)));
+                GameReplayUtils.getReplayPlayerDisplayText(targetPlayer, true)));
 
       }
       // 占卜家：背包界面点击玩家头像选中占卜目标（复用变形包通道，不消耗冷却）

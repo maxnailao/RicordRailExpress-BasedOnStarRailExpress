@@ -4244,5 +4244,9 @@
   "replay.event.chara.manipulator_blocked": "§4✕ §r%s 试图附身操控 %s，但丝线被当场斩断",
   "replay.event.chara.meta.manipulator_blocked": "* 你从什么时候起，以为掌控权在你手里的？",
   "replay.event.chara.meta.recorder_win": "* ……真有意思。你居然真的把所有名字都写齐了。",
-  "replay.event.chara.meta.recorder_die": "* 真是遗憾。看来你的墨水先一步用完了。"
+  "replay.event.chara.meta.recorder_die": "* 真是遗憾。看来你的墨水先一步用完了。",
+  "replay.event.chara.voodoo_refused": "§4✕ §r%s 临终触发的巫毒诅咒未能带走 %s，细线当场崩断",
+  "replay.event.chara.meta.voodoo_refused": "* 真是遗憾。你们还指望一根草绳就能绑住没有灵魂的人吗？=)",
+  "replay.event.chara.voodoo_survived": "§4✕ §r%s 临终触发的巫毒诅咒重创了 %s，但未能将其彻底击杀",
+  "replay.event.chara.meta.voodoo_survived": "* 差一点就成功了呢。……可惜，差一点依然是失败。"
 }

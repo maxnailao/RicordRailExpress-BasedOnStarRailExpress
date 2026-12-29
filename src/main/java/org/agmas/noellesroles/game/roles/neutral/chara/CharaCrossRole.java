@@ -45,6 +45,7 @@ public final class CharaCrossRole {
     private static final Map<ServerLevel, CharaCrossRole> ROUNDS = new IdentityHashMap<>();
     private final Set<UUID> conspiracyFirstUsed = new HashSet<>();
     private final Set<UUID> refusedAt19 = new HashSet<>();
+    private final Set<VoodooBinding> voodooBoundWarned = new HashSet<>();
     private final Map<UUID, Backlash> backlash = new HashMap<>();
     private final Map<UUID, UUID> controls = new HashMap<>();
 
@@ -109,6 +110,74 @@ public final class CharaCrossRole {
     public static boolean isLv19Chara(Player target) {
         var data = CharaRole.data(target);
         return (data != null && data.level >= 19) || CharaRole.isGenocideActive(target);
+    }
+
+    private record VoodooBinding(UUID voodoo, UUID chara) {}
+
+    public static void onVoodooBound(ServerPlayer voodoo, Player target) {
+        if (!(target instanceof ServerPlayer chara) || voodoo == chara || !isChara(chara)) return;
+        var data = CharaRole.data(chara);
+        if (data == null || data.level < 7 || !GameUtils.isPlayerAliveAndSurvival(chara)) return;
+        var binding = new VoodooBinding(voodoo.getUUID(), chara.getUUID());
+        if (!round(chara.serverLevel()).voodooBoundWarned.add(binding)) return;
+        data.later(60, () -> {
+            if (!chara.hasDisconnected() && GameUtils.isPlayerAliveAndSurvival(chara) && CharaRole.data(chara) == data)
+                CharaPackets.say(chara, "cross.voodoo_bound_warn");
+        });
+    }
+
+    /** 返回真时目标已扛住诅咒，跳过巫毒师的强制击杀。 */
+    public static boolean handleVoodooTrigger(ServerPlayer voodoo, ServerPlayer target) {
+        if (isLv19Chara(target)) {
+            var data = CharaRole.data(target);
+            if (data != null) applyVoodooDamage(target, data, Math.max(1, data.maxHp * 35 / 100));
+            target.addEffect(new MobEffectInstance(MobEffects.GLOWING, 80, 0, false, false, true));
+            CharaRole.sound(voodoo, CharaSounds.HEART_CRACK);
+            CharaRole.sound(target, CharaSounds.HEART_CRACK);
+            CharaPackets.play(voodoo, CharaPackets.Scene.REFUSE_LITE);
+            CharaPackets.play(target, CharaPackets.Scene.REFUSE_LITE);
+            CharaPackets.say(voodoo, "cross.voodoo_lv19");
+            CharaPackets.say(target, "cross.voodoo_lv19_chara");
+            CharaReplay.voodooRefused(voodoo, target);
+            return true;
+        }
+        if (!isChara(target)) {
+            if (CharaArchiveSavedData.get(target.serverLevel()).isSoulless(target.getUUID())) {
+                CharaPackets.say(voodoo, "cross.voodoo_soulless");
+                CharaPackets.say(target, "cross.voodoo_soulless_victim");
+            }
+            return false;
+        }
+        var data = CharaRole.data(target);
+        if (data == null) return false;
+        if (data.level <= 1) {
+            if (!CharaSave.tryVoodooRefuse(target, voodoo)) return false;
+            CharaRole.sound(voodoo, CharaSounds.HEART_CRACK);
+            CharaPackets.say(voodoo, "cross.voodoo_frisk_refuse");
+            CharaReplay.voodooRefused(voodoo, target);
+            return true;
+        }
+        int damage = data.maxHp * 99 / 100;
+        if (data.hp <= damage) {
+            CharaPackets.say(voodoo, "cross.voodoo_kill");
+            CharaPackets.say(target, "cross.voodoo_kill_chara");
+            return false;
+        }
+        applyVoodooDamage(target, data, damage);
+        target.addEffect(new MobEffectInstance(MobEffects.GLOWING, 100, 0, false, false, true));
+        CharaRole.sound(voodoo, CharaSounds.HEART_CRACK);
+        CharaRole.sound(target, CharaSounds.HEART_CRACK);
+        CharaPackets.play(target, CharaPackets.Scene.REFUSE_LITE);
+        CharaPackets.say(voodoo, "cross.voodoo_damage");
+        CharaPackets.say(target, "cross.voodoo_damage_chara");
+        CharaReplay.voodooSurvived(voodoo, target);
+        return true;
+    }
+
+    private static void applyVoodooDamage(ServerPlayer target, CharaRoleData data, int damage) {
+        data.hp = Math.max(1, data.hp - damage);
+        data.safeUntil = target.level().getGameTime() + 25;
+        data.publish();
     }
 
     private static final class Backlash {

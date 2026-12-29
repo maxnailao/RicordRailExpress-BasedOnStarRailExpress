@@ -7502,5 +7502,16 @@
   "message.noellesroles.chara.cross.pelican_swallowed": "* Dark and cramped in here... Let me cut us a way out, partner.",
   "message.noellesroles.chara.cross.roulette_duel": "* Betting lives on a shotgun? ...How amusing. Good thing I only brought a knife.",
   "hud.noellesroles.chara.conspiracy_backlash_hint": "Hit Chara to break backlash",
-  "hud.noellesroles.chara.scanner_frisk": "Frisk"
+  "hud.noellesroles.chara.scanner_frisk": "Frisk",
+  "message.noellesroles.chara.cross.voodoo_bound_warn": "* A thin thread just wrapped itself around this vessel... How tiresome.",
+  "message.noellesroles.chara.cross.voodoo_lv19": "* Trying to drag me down with a piece of twine? ...How unfortunate. There hasn't been a {r}soul{/r} inside this vessel for a long time.",
+  "message.noellesroles.chara.cross.voodoo_lv19_chara": "* Someone tried to drag us down with voodoo. ...Snap the thread and keep clearing the train, partner.",
+  "message.noellesroles.chara.cross.voodoo_frisk_refuse": "* The curse slipped off—that heart {y}refused{/y} to break.",
+  "message.noellesroles.chara.cross.voodoo_frisk_refuse_chara": "* An icy pull gripped your heart... Yet your SAVE star held the line for you.",
+  "message.noellesroles.chara.cross.voodoo_damage": "* How unfortunate. Your curse almost worked... A pity this vessel still has one breath left.",
+  "message.noellesroles.chara.cross.voodoo_damage_chara": "* Tch... That twine nearly dragged us under. Find something to eat, partner.",
+  "message.noellesroles.chara.cross.voodoo_kill": "* ...Good timing, I'll admit. You got the better of me this time.",
+  "message.noellesroles.chara.cross.voodoo_kill_chara": "* Too low to shrug off even a piece of twine... How unsightly, partner.",
+  "message.noellesroles.chara.cross.voodoo_soulless": "* All you dragged down was an {r}empty shell{/r}. What mattered is still right here with me. =)",
+  "message.noellesroles.chara.cross.voodoo_soulless_victim": "* Relax, partner. They only took the body—your {r}soul{/r} is still safe in my keeping. =)"
 }

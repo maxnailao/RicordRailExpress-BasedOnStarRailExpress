@@ -106,6 +106,16 @@ public final class CharaReplay {
         recordStyled(crimsonPixel(META_PREFIX + "manipulator_blocked", false));
     }
 
+    static void voodooRefused(ServerPlayer voodoo, ServerPlayer chara) {
+        ReplayEventLog.recordPlayers(KEY_PREFIX + "voodoo_refused", voodoo, chara);
+        recordStyled(crimsonPixel(META_PREFIX + "voodoo_refused", false));
+    }
+
+    static void voodooSurvived(ServerPlayer voodoo, ServerPlayer chara) {
+        ReplayEventLog.recordPlayers(KEY_PREFIX + "voodoo_survived", voodoo, chara);
+        recordStyled(crimsonPixel(META_PREFIX + "voodoo_survived", false));
+    }
+
     static void recorderMeta(String kind) {
         recordStyled(crimsonPixel(META_PREFIX + "recorder_" + kind, false));
     }
@@ -359,7 +369,7 @@ public final class CharaReplay {
             case "hope3", "protect_save", "protect_save_killer", "save_success" -> "CHARA_PEACE";
             case "save_break", "wake_ally", "star_refuse", "star_refuse_killer",
                     "star_corrupt", "star_corrupt_unknown", "judge_miss", "genocide_timeout",
-                    "conspiracy_refused", "manipulator_blocked",
+                    "conspiracy_refused", "manipulator_blocked", "voodoo_refused", "voodoo_survived",
                     "refugee_hijack_repel", "refugee_hijack_timeout" -> "CHARA_EVENT";
             default -> null;
         };

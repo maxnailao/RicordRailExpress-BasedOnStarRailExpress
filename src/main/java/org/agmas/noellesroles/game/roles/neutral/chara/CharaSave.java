@@ -13,13 +13,7 @@ final class CharaSave {
         io.wifi.starrailexpress.event.AfterShieldAllowPlayerDeathWithKiller.EVENT.register(CharaRole.CHARA_REFUSE_PHASE, (victim, killer, reason) -> {
             if (!(victim instanceof ServerPlayer player) || CharaRole.bypassHealth(player, reason)) return true;
             var data = CharaRole.data(player);
-            if (!canAutoRefuse(player, data) || !restore(player, data)) return true;
-            long now = player.level().getGameTime();
-            data.rescueAt = now + 1200;
-            data.safeUntil = now + 51;
-            data.clearStar();
-            CharaPackets.play(player, CharaPackets.Scene.REFUSE);
-            CharaPackets.fx(player, CharaPackets.FxType.REFUSE_3D, player.position().add(0, 1, 0));
+            if (!tryAutoRefuse(player, data)) return true;
             CharaReplay.starRefuse(player, killer);
             boolean firstRefuse = !data.refugeeRefuseCommented && !data.refugeeHijack
                     && org.agmas.harpymodloader.component.WorldModifierComponent.KEY.get(player.level()).isModifier(
@@ -44,6 +38,25 @@ final class CharaSave {
                 return id.endsWith(":invincible") || id.endsWith(":safe_time") || id.equals("minecraft:absorption") || id.equals("minecraft:resistance");
             });
         });
+    }
+
+    static boolean tryVoodooRefuse(ServerPlayer player, ServerPlayer voodoo) {
+        var data = CharaRole.data(player);
+        if (!tryAutoRefuse(player, data)) return false;
+        data.later(26, () -> CharaPackets.say(player, "cross.voodoo_frisk_refuse_chara"));
+        data.publish();
+        return true;
+    }
+
+    private static boolean tryAutoRefuse(ServerPlayer player, CharaRoleData data) {
+        if (!canAutoRefuse(player, data) || !restore(player, data)) return false;
+        long now = player.level().getGameTime();
+        data.rescueAt = now + 1200;
+        data.safeUntil = now + 51;
+        data.clearStar();
+        CharaPackets.play(player, CharaPackets.Scene.REFUSE);
+        CharaPackets.fx(player, CharaPackets.FxType.REFUSE_3D, player.position().add(0, 1, 0));
+        return true;
     }
 
     static boolean canAutoRefuse(ServerPlayer player, CharaRoleData data) {

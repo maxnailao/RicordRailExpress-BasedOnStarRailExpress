@@ -494,7 +494,7 @@ public final class CharaDialogueOverlay {
         if (key == null) return CharaSounds.TXT_NARRATOR;
         return switch (key) {
             case "cross.conspirator_lv1_target", "cross.manipulator_frisk", "cross.psychologist_frisk",
-                    "cross.corpse_copy_frisk" -> CharaSounds.TXT_NARRATOR;
+                    "cross.corpse_copy_frisk", "cross.voodoo_frisk_refuse_chara" -> CharaSounds.TXT_NARRATOR;
             case "miss", "resolve", "hijack_resolve", "genocide_judge_gun" -> CharaSounds.TXT_JUDGE;
             case "refugee_self.frisk_hint", "refugee_self.save_frisk", "refugee_self.refuse" -> CharaSounds.TXT_NARRATOR;
             case "nemesis", "rival", "nemesis_veteran", "rival_veteran", "memory_veteran",

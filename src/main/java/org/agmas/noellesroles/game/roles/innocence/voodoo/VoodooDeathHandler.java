@@ -32,6 +32,10 @@ public class VoodooDeathHandler {
                             if (GameUtils.isPlayerAliveAndSurvival(voodooed) && voodooed != victim) {
                                 ConfigWorldComponent.onPlayerUsedSkill((ServerPlayer) voodooed);
                                 if (isVoodoo) {
+                                    if (victim instanceof ServerPlayer voodooPlayer && voodooed instanceof ServerPlayer targetPlayer
+                                            && org.agmas.noellesroles.game.roles.neutral.chara.CharaCrossRole.handleVoodooTrigger(voodooPlayer, targetPlayer)) {
+                                        return;
+                                    }
                                     GameUtils.forceKillPlayer(voodooed, true, null, Noellesroles.id("voodoo"));
                                 } else {
                                     GameUtils.killPlayer(voodooed, false, victim, GameConstants.DeathReasons.GOD_COMMAND);

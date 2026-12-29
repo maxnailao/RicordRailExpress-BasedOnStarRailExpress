@@ -4295,5 +4295,9 @@
   "replay.event.chara.manipulator_blocked": "§4✕ §r%s tried to possess %s, only for their strings to snap on the spot",
   "replay.event.chara.meta.manipulator_blocked": "* Since when were you the one in control?",
   "replay.event.chara.meta.recorder_win": "* ...How curious. You actually managed to write every last name down.",
-  "replay.event.chara.meta.recorder_die": "* How unfortunate. It seems your ink ran dry first."
+  "replay.event.chara.meta.recorder_die": "* How unfortunate. It seems your ink ran dry first.",
+  "replay.event.chara.voodoo_refused": "§4✕ §r%s's dying voodoo curse failed to claim %s as the thread snapped on the spot",
+  "replay.event.chara.meta.voodoo_refused": "* How unfortunate. Did you really expect a piece of twine to bind someone without a soul? =)",
+  "replay.event.chara.voodoo_survived": "§4✕ §r%s's dying voodoo curse grievously wounded %s, yet failed to finish them off",
+  "replay.event.chara.meta.voodoo_survived": "* So close to working, wasn't it? ...A pity that close still counts as failure."
 }
