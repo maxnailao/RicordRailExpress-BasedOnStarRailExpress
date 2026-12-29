@@ -37,6 +37,9 @@ public abstract class RefugeeHud {
                 return;
             }
 
+            if (refugeeComponent.isCharaHijackActive && SREClient.gameComponent != null
+                    && SREClient.gameComponent.getRole(client.player) == org.agmas.noellesroles.role.ModRoles.CHARA) return;
+
             // 计算剩余时间
             long currentTime = client.level.getGameTime();
             long revivalTime = refugeeComponent.getRevivalTime(client.player.getUUID());

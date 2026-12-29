@@ -196,6 +196,9 @@ public final class CharaMetaMemory {
         return true;
     }
     public static void onMuteAttempt() { memory.muteAttempts++; grudge("muted_options", -4); }
+    public static void onHijackOutcome(String outcome) {
+        if (outcome != null && !outcome.isEmpty()) armCarryover("hijack_" + outcome, "lobby");
+    }
     public static void onCommandSummon() {
         memory.commandSummonCount++;
         shiftAttitude(1);

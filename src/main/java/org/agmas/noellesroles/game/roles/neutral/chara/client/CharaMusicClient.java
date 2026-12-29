@@ -163,7 +163,7 @@ public final class CharaMusicClient {
         return track;
     }
 
-    static void glitch(float volume, long cooldownMs) {
+    public static void glitch(float volume, long cooldownMs) {
         long now = Util.getMillis();
         if (!CharaClientConfig.enabled() || now - lastGlitchMs < cooldownMs) return;
         lastGlitchMs = now;

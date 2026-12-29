@@ -53,10 +53,16 @@ public final class CharaIntroDialogue {
             case "zero_rateup" -> "grudge_rateup";
             case "file_deleted" -> "grudge_file";
             case "cmd_strip" -> "grudge_cmd";
+            case "hijack_repel", "hijack_timeout", "hijack_erase" -> grudge;
             default -> null;
         };
         if (remembered != null) {
             enter("open." + remembered);
+            return;
+        }
+        if (!CharaHud.inRound() && (grudge == null || grudge.isEmpty()) && CharaClientArchive.isSoulless()
+                && CharaClientArchive.hijackCount() > 0 && CharaClientArchive.wasLastHijacker()) {
+            enter("open.soul_hijacked");
             return;
         }
         if (!CharaHud.inRound() && !CharaClientArchive.isSoulless()) {

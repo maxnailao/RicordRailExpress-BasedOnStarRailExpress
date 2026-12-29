@@ -105,7 +105,7 @@ public final class CharaUiMeta {
         g.pose().translate(x, y, 1);
         g.pose().scale(scale, scale, 1);
         g.fill(46, 16, 254, 31, 0xFF28060B);
-        g.drawCenteredString(mc().font, CharaClientArchive.text("paper"), 150, 19, 0xFFFF3343);
+        g.drawCenteredString(mc().font, CharaClientArchive.text(CharaClientArchive.isLastRoundHijacked() ? "paper_hijack" : "paper"), 150, 19, 0xFFFF3343);
         g.pose().popPose();
     }
 
@@ -129,16 +129,17 @@ public final class CharaUiMeta {
             g.fill(x + 6, y + h - 4, x + w - 6, y + h - 3, INK);
         }
         if (!focused) return;
-        if (full() && (CharaMetaMemory.isTampered("select_badge")
+        boolean hijacked = CharaClientArchive.isLastRoundHijacked() && CharaClientArchive.isLastRoundErased();
+        if (full() && (hijacked || CharaMetaMemory.isTampered("select_badge")
                 || (CharaClientArchive.isSoulless() && (Util.getMillis() / 1600L) % 5 == 0))) {
-            String badge = CharaMetaMemory.tamperText("select_badge",
+            String badge = hijacked ? CharaClientArchive.text("tamper.select_badge_hijack." + (Util.getMillis() / 1600L % 2)).getString() : CharaMetaMemory.tamperText("select_badge",
                     CharaClientArchive.text("tamper.select_badge." + (Util.getMillis() / 1600L % 2)).getString());
             int badgeW = Math.min(w - 12, mc().font.width(badge));
             g.fill(x + w - badgeW - 9, y + 3, x + w - 3, y + 16, 0xE51C050A);
             g.drawString(mc().font, mc().font.plainSubstrByWidth(badge, badgeW),
                     x + w - badgeW - 6, y + 5, 0xFFFF2A42, false);
         }
-        String memory = CharaClientArchive.isSoulless() ? "soul" : CharaClientArchive.wasErased() ? "void"
+        String memory = hijacked ? "hijack_void" : CharaClientArchive.isSoulless() ? "soul" : CharaClientArchive.wasErased() ? "void"
                 : CharaClientArchive.killedChara() ? "killer" : "new";
         var line = CharaClientArchive.text("read." + memory, id());
         int length = mc().font.width(line);

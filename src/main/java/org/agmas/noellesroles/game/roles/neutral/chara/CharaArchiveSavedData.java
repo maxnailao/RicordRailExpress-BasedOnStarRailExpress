@@ -17,6 +17,7 @@ import org.agmas.noellesroles.game.roles.neutral.chara.CharaPackets.*;
 public final class CharaArchiveSavedData extends SavedData {
     private static final Factory<CharaArchiveSavedData> FACTORY = new Factory<>(
             () -> new CharaArchiveSavedData(new CompoundTag()), (tag, lookup) -> new CharaArchiveSavedData(tag), null);
+    private boolean roundHijacked;
     private final CompoundTag root;
     private final CompoundTag players;
     private final Map<UUID, UUID> opponents = new HashMap<>();
@@ -39,6 +40,28 @@ public final class CharaArchiveSavedData extends SavedData {
     public String lastEraserName() { return root.getString("lastEraserName"); }
     public long lastErasedAt() { return root.getLong("lastErasedAt"); }
 
+    public void resetRoundHijack() { roundHijacked = false; }
+
+    public void recordHijackStart(ServerPlayer player) {
+        roundHijacked = true;
+        root.putUUID("lastHijackerUuid", player.getUUID());
+        root.putString("lastHijackerName", player.getScoreboardName());
+        var tag = profile(player.getUUID());
+        tag.putInt("hijackCount", tag.getInt("hijackCount") + 1);
+        tag.putString("lastHijackOutcome", "");
+        tag.putLong("lastHijackAt", System.currentTimeMillis());
+        setDirty();
+        sync(player, SyncReason.UPDATE);
+    }
+
+    public void recordHijackOutcome(ServerPlayer player, String outcome) {
+        var tag = profile(player.getUUID());
+        tag.putString("lastHijackOutcome", outcome);
+        tag.putLong("lastHijackAt", System.currentTimeMillis());
+        if ("erase".equals(outcome)) tag.putInt("hijackEraseCount", tag.getInt("hijackEraseCount") + 1);
+        setDirty();
+        sync(player, SyncReason.UPDATE);
+    }
     CompoundTag profile(UUID id) {
         String key = id.toString();
         if (!players.contains(key)) players.put(key, new CompoundTag());
@@ -52,6 +75,8 @@ public final class CharaArchiveSavedData extends SavedData {
             if (!key.equals("victims") && !key.equals("pendingNemesis")) tag.put(key, source.get(key).copy());
         }
         tag.putBoolean("lastRoundErased", lastRoundErased());
+        tag.putBoolean("lastRoundHijacked", root.getBoolean("lastRoundHijacked"));
+        tag.putBoolean("lastHijacker", root.getBoolean("lastRoundHijacked") && root.hasUUID("lastHijackerUuid") && p.getUUID().equals(root.getUUID("lastHijackerUuid")));
         boolean sameEraser = root.hasUUID("lastEraserUuid")
                 ? p.getUUID().equals(root.getUUID("lastEraserUuid"))
                 : p.getScoreboardName().equals(lastEraserName());
@@ -97,6 +122,9 @@ public final class CharaArchiveSavedData extends SavedData {
         boolean erased = end.getWinStatus() == GameUtils.WinStatus.CUSTOM && "chara".equals(end.CustomWinnerID)
                 && end.CustomWinnerPlayers.size() == 1;
         root.putBoolean("lastRoundErased", erased);
+        boolean wasHijacked = roundHijacked;
+        roundHijacked = false;
+        root.putBoolean("lastRoundHijacked", wasHijacked);
         setDirty();
         if (!erased) {
             CharaRole.each(level, p -> sync(p, SyncReason.UPDATE));

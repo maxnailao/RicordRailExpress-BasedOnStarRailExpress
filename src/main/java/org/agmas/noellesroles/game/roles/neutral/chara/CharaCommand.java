@@ -127,6 +127,7 @@ public final class CharaCommand {
                 return 1;
             }
         }
+        hijackDialogue(source, player);
         source.sendSuccess(() -> Component.translatable("command.noellesroles.chara.force_hijack", player.getName()), false);
         return 1;
     }
@@ -155,11 +156,20 @@ public final class CharaCommand {
         player.setCamera(player);
         refugee.forceHijack(player.getUUID());
         refugee.addPendingRevival(player.getUUID(), player.getX(), player.getY(), player.getZ(), seconds * 20);
+        hijackDialogue(source, player);
         source.sendSuccess(() -> Component.translatable("command.noellesroles.chara.trigger_hijack_started",
                 player.getName(), seconds), false);
         return 1;
     }
 
+    private static void hijackDialogue(CommandSourceStack source, ServerPlayer target) {
+        var executor = source.getEntity() instanceof ServerPlayer player ? player : null;
+        if (executor == null || executor == target) CharaPackets.react(target, "meta.cmd_hijack_self");
+        else {
+            CharaPackets.react(executor, "meta.cmd_hijack_other", target.getScoreboardName());
+            CharaPackets.react(target, "meta.cmd_hijack_target", executor.getScoreboardName());
+        }
+    }
     private static int status(CommandSourceStack source, ServerPlayer p) {
         var a = CharaArchiveSavedData.get(p.serverLevel()).profile(p.getUUID());
         var d = CharaRole.data(p);

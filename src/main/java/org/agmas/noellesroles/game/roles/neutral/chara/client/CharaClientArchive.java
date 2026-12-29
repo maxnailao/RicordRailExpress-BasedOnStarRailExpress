@@ -42,6 +42,13 @@ public final class CharaClientArchive {
 
     public static boolean isSoulless() { return archive.getBoolean("soulless"); }
     public static boolean isLastRoundErased() { return archive.getBoolean("lastRoundErased"); }
+    public static int hijackCount() { return archive.getInt("hijackCount"); }
+    public static int hijackEraseCount() { return archive.getInt("hijackEraseCount"); }
+    public static String lastHijackOutcome() { return archive.getString("lastHijackOutcome"); }
+    public static long lastHijackAt() { return archive.getLong("lastHijackAt"); }
+    public static boolean isLastRoundHijacked() { return archive.getBoolean("lastRoundHijacked"); }
+    public static boolean wasLastHijacker() { return archive.getBoolean("lastHijacker"); }
+    public static boolean hasRecentHijack() { return hijackCount() > 0 && lastHijackAt() > 0 && System.currentTimeMillis() - lastHijackAt() < 600_000L; }
     static boolean lastEraser() { return archive.getBoolean("lastEraser"); }
     static boolean wasErased() { return archive.getInt("victimErasedCount") > 0; }
     static boolean killedChara() { return archive.getInt("killedCharaCount") > 0; }

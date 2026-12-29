@@ -119,7 +119,7 @@ public final class CharaFont {
         return result;
     }
 
-    static void fit(GuiGraphics graphics, String raw, int left, int top, int width, int color, boolean right) {
+    public static void fit(GuiGraphics graphics, String raw, int left, int top, int width, int color, boolean right) {
         var font = Minecraft.getInstance().font;
         int direction = raw.startsWith("★") && raw.length() > 1 ? DIRECTIONS.indexOf(raw.charAt(1)) : -1;
         var line = text(direction < 0 ? raw : raw.substring(2));

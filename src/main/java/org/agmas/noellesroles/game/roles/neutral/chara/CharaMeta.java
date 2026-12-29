@@ -669,6 +669,7 @@ public final class CharaMeta {
             round.stop(level);
             round.phase = Finale.PHASE_CHOICE;
             if (d.refugeeHijack) {
+                CharaArchiveSavedData.get(level).recordHijackOutcome(p, "erase");
                 RefugeeComponent.KEY.get(level).onCharaHijackEraseWin();
                 CharaReplay.hijack(p, "erase");
             }
@@ -1401,6 +1402,7 @@ public final class CharaMeta {
         var refugee = RefugeeComponent.KEY.get(level);
         if (!refugee.isHijacker(player.getUUID()) || refugee.isPendingRestore) return;
         boolean timeout = Noellesroles.id("chara_genocide_timeout").equals(reason);
+        CharaArchiveSavedData.get(level).recordHijackOutcome(player, timeout ? "timeout" : "repel");
         CharaReplay.hijack(player, timeout ? "timeout" : "repel");
         refugee.onCharaHijackFailed(player, reason);
         if (!player.hasDisconnected() && !GameConstants.DeathReasons.DISCONNECT.equals(reason))

@@ -362,6 +362,7 @@ public class RefugeeComponent implements AutoSyncedComponent, ServerTickingCompo
 
         long currentTime = level.getGameTime();
         for (RefugeeData data : pendingRevivals) {
+            if (data.isRevive || data.isDead || data.hijackState == 1) continue;
             ServerPlayer player = serverLevel.getServer().getPlayerList().getPlayer(data.uuid);
             if (player == null) {
                 continue;
@@ -518,11 +519,13 @@ public class RefugeeComponent implements AutoSyncedComponent, ServerTickingCompo
         SavePlayersStats();
         MomentManager.yieldToCharaHijack(world);
         StupidRoleUtils.changeRole(player, ModRoles.CHARA, false, false);
+        player.displayClientMessage(Component.empty(), true);
         SREArmorPlayerComponent.KEY.get(player).setArmor(0, false);
         var shop = SREPlayerShopComponent.KEY.get(player);
         shop.setBalance(100);
         shop.sync();
         CharaArchiveSavedData.get(world).finishHijackRoll(player, true);
+        CharaArchiveSavedData.get(world).recordHijackStart(player);
         SRE.REPLAY_MANAGER.recordPlayerRevival(charaHijackUuid, ModRoles.CHARA);
         var awaken = new LooseEndAwakenPayload(charaHijackUuid, oldRole, ModRoles.CHARA.identifier(),
                 pos.x, pos.y, pos.z, false, true);

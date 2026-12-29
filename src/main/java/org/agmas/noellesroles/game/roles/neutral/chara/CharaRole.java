@@ -616,6 +616,7 @@ public final class CharaRole extends EggRole implements org.agmas.noellesroles.g
                         ctx -> CharaSave.use(ctx.player(), ctx.player().isShiftKeyDown())).noCastCCA(true).build(),
                 RoleSkill.skill(Noellesroles.id("chara_reset"), "skill.noellesroles.chara.reset",
                         ctx -> CharaSave.use(ctx.player(), true)).shifted(true).noCastCCA(true).build());
+        OnGameStarted.EVENT.register(level -> CharaArchiveSavedData.get(level).resetRoundHijack());
         OnGameStarted.EVENT.register(level -> each(level, p -> {
             CharaArchiveSavedData.get(level).start(p);
             cleanup(p);
@@ -670,7 +671,7 @@ public final class CharaRole extends EggRole implements org.agmas.noellesroles.g
                 if (!metaNoteRecorded[0] && (erasedRound ? erased : peacefulPlayers.isEmpty() || peace)) {
                     metaNoteRecorded[0] = CharaReplay.recordRoundMetaNote(level, d, erased, peace);
                 }
-                CharaPackets.say(p, d.timeoutLoss ? "lobby_timeout" : erased ? "lobby_win" : peace ? "lobby_peace" : d.judgeLoss ? "lobby_judge_loss"
+                CharaPackets.say(p, d.refugeeHijack ? erased ? "lobby_hijack_win" : d.timeoutLoss ? "lobby_hijack_timeout" : "lobby_hijack_repel" : d.timeoutLoss ? "lobby_timeout" : erased ? "lobby_win" : peace ? "lobby_peace" : d.judgeLoss ? "lobby_judge_loss"
                         : d.level == 1 ? "lobby_peace_loss" : "lobby_loss");
                 if (peace && !d.peaceShown) {
                     d.peaceShown = true;

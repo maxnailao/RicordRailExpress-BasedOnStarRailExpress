@@ -55,8 +55,13 @@ public final class CharaDialogueOverlay {
         int hoveredOption = -1;
         boolean dragging;
         double dragGrabX, dragGrabY, dragStartMouseX, dragStartMouseY;
-        boolean movedDuringDrag, bypassCompetitiveOnce;
-        Bubble(Line line) { key = line.key; message = line.message; startedMs = Util.getMillis(); }
+        boolean movedDuringDrag, bypassCompetitiveOnce, refugeeIntro;
+        Bubble(Line line) {
+            key = line.key;
+            message = line.message;
+            startedMs = Util.getMillis();
+            refugeeIntro = key != null && key.startsWith("meta.refugee_intro");
+        }
     }
     private static final Set<String> TAUNTS = Set.of("whiff", "whiff_streak", "guard_whiff", "slash_whiff",
             "draw_abort", "star_hurry", "no_shadow", "corrupt");
@@ -149,6 +154,10 @@ public final class CharaDialogueOverlay {
             pendingMissingConfront = screen == null || excluded(screen);
             if (!pendingMissingConfront) open("missing", "meta.missing", 0, name);
             else if (!CharaMetaMemory.inCalm()) begin(pick(key, name));
+        } else if (key.startsWith("lobby_hijack_")) {
+            String outcome = key.equals("lobby_hijack_win") ? "erase" : key.equals("lobby_hijack_timeout") ? "timeout" : "repel";
+            CharaMetaMemory.onHijackOutcome(outcome);
+            if (!CharaMetaMemory.inCalm()) { queue.clear(); begin(pick(key)); }
         } else if (key.startsWith("lobby_")) {
             pendingPostMatchOutcome = switch (key) {
                 case "lobby_win" -> "win";
@@ -169,7 +178,7 @@ public final class CharaDialogueOverlay {
                 || s instanceof ConnectScreen || s instanceof DisconnectedScreen || s instanceof DeathScreen);
     }
     private static String commandOpenKey(String key) {
-        if ((key.equals("meta.cmd_force_self") || key.equals("meta.cmd_change_in")) && CharaClientArchive.isSoulless()) {
+        if ((key.equals("meta.cmd_force_self") || key.equals("meta.cmd_change_in") || key.equals("meta.cmd_hijack_self")) && CharaClientArchive.isSoulless()) {
             return key + ".open_soulless";
         }
         return key + ".open";
@@ -190,7 +199,7 @@ public final class CharaDialogueOverlay {
             CharaClientArchive.sound(CharaSounds.ENCOUNTER);
         }
         Screen screen = Minecraft.getInstance().screen;
-        if (canOpenCommandDialogue(screen)) {
+        if (canOpenCommandDialogue(screen) && (Minecraft.getInstance().level == null || !SREGameWorldComponent.KEY.get(Minecraft.getInstance().level).isRunning())) {
             pendingCommandKey = null;
             pendingCommandArgs = new Object[0];
             pendingCommandAt = 0;
@@ -292,10 +301,21 @@ public final class CharaDialogueOverlay {
                 new Option("meta.mute.ask1", "meta.mute.reply1", 0, "force_soft"),
                 new Option("meta.mute.ask2", "meta.mute.reply2", 2, "keep_full"));
     }
+    public static void openRefugeeIntro(boolean used) {
+        if (!CharaClientConfig.full()) return;
+        open(used ? "meta.refugee_intro.open_used" : "meta.refugee_intro.open", "meta.refugee_intro", 1);
+        if (current != null) current.refugeeIntro = true;
+    }
+    public static void closeRefugeeIntro() {
+        if (current != null && current.refugeeIntro) {
+            current = null;
+            owner = null;
+        }
+    }
     public static void openRosterBan() { open("meta.roster_ban.open", "meta.roster_ban", 1); }
     public static void openRateUpTease() { open("meta.rateup_tease.open", "meta.rateup_tease", 1); }
     private static boolean excluded(Screen s) {
-        return s instanceof CharaEraseChoiceScreen || s instanceof org.agmas.noellesroles.client.screen.RoleIntroduceScreen
+        return s instanceof CharaEraseChoiceScreen || s instanceof org.agmas.noellesroles.client.screen.RoleIntroduceScreen && (current == null || !current.refugeeIntro)
                 || s instanceof io.wifi.starrailexpress.content.mail.MailboxScreen && CharaMailDialogue.isAnyOpen()
                 || s instanceof LimitedInventoryScreen && Minecraft.getInstance().level != null
                 && SREGameWorldComponent.KEY.get(Minecraft.getInstance().level).isRunning();
@@ -313,7 +333,7 @@ public final class CharaDialogueOverlay {
     static void onScreenOpened(Screen s) {
         boolean newScreen = openScreen != s;
         openScreen = s;
-        if (!CharaClientConfig.enabled() || excluded(s) || CharaMetaMemory.inCalm()) return;
+        if (!CharaClientConfig.enabled() || excluded(s) || CharaMetaMemory.inCalm() || Minecraft.getInstance().level != null && SREGameWorldComponent.KEY.get(Minecraft.getInstance().level).isRunning()) return;
         if (owner == s && current != null) return;
         String tag = screenTag(s);
         if (pendingMissingConfront) {
@@ -631,11 +651,14 @@ public final class CharaDialogueOverlay {
         double localY = (my - Math.round(b.curY)) / b.renderScale;
         if (localX >= b.logicalW - 23 && localX < b.logicalW - 1 && localY >= 4 && localY < 16) {
             if (b.dodgeRemaining > 0 && CharaClientConfig.full()) return true;
+            boolean wasRefugee = b.refugeeIntro;
             boolean streak = CharaMetaMemory.onDismiss();
             if (b.key.startsWith("meta.poke_heart")) clearWatchingHeart();
             queue.clear(); current = null;
             if (streak && CharaClientConfig.full()) {
-                begin(pick("meta.dismiss_streak")); makeInteractive(); current.isReply = true; current.dodgeRemaining = 0;
+                begin(pick("meta.dismiss_streak"));
+                if (wasRefugee && current != null) current.refugeeIntro = true;
+                makeInteractive(); current.isReply = true; current.dodgeRemaining = 0;
             }
             return true;
         }

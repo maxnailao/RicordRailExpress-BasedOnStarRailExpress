@@ -312,9 +312,13 @@ public final class CharaInventoryExtension implements RoleInventoryScreenExtensi
                 int pages = Math.max(1, (names.size() + ROWS - 1) / ROWS);
                 page %= pages;
                 line(graphics, label("hunt_roster") + " " + (page + 1) + "/" + pages + (pages > 1 ? " »" : ""),
-                        117, 7, 0xFFFFB35A, 80);
-                CharaFont.fit(graphics, label("souls", level, souls(state.getInt("souls")), souls(state.getInt("threshold"))),
-                        199, 7, 97, 0xFFFF475C, true);
+                        117, 7, 0xFFFFB35A, 76);
+                if (state.getBoolean("refugeeHijack")) {
+                    CharaFont.fit(graphics, label("hijack_vessel_tag"), 195, 7, 101, 0xFFFF3343, true);
+                } else {
+                    CharaFont.fit(graphics, label("souls", level, souls(state.getInt("souls")), souls(state.getInt("threshold"))),
+                            199, 7, 97, 0xFFFF475C, true);
+                }
                 String rival = label("rival", state.getString("rival").isEmpty() ? "—" : state.getString("rival"));
                 String bells = label(state.getBoolean("bellArmed") ? "card.gact_bells_armed" : "card.gact_bells", state.getInt("bellsLeft"));
                 if (names.isEmpty()) {

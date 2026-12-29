@@ -51,6 +51,9 @@ import org.agmas.noellesroles.game.roles.neutral.chara.client.CharaIntroDialogue
 import org.agmas.noellesroles.game.roles.neutral.chara.client.CharaFont;
 import org.agmas.noellesroles.game.roles.neutral.chara.client.CharaUiMeta;
 import org.agmas.noellesroles.utils.FlagUtils;
+import org.agmas.noellesroles.game.roles.neutral.chara.client.*;
+import pro.fazeclan.river.stupid_express.constants.SEModifiers;
+import net.minecraft.Util;
 import org.agmas.noellesroles.utils.RoleUtils;
 import org.joml.Matrix4f;
 
@@ -199,6 +202,41 @@ public class RoleIntroduceScreen extends Screen {
     private Object selectedRole = null;
     private int activeTabIndex = 0;
     private int lastPeaceRowY;
+    private long refugeeOpened;
+    private boolean refugeeMarked, refugeeSpoken;
+
+    private boolean refugeeEligible() {
+        return selectedRole == SEModifiers.REFUGEE && CharaClientConfig.full()
+                && (CharaClientArchive.isSoulless() || CharaClientArchive.hijackCount() > 0);
+    }
+
+    private void updateRefugee() {
+        if (!refugeeEligible() || (activeTabIndex != 0 && activeTabIndex != 1)) {
+            refugeeOpened = 0;
+            refugeeMarked = false;
+            CharaDialogueOverlay.closeRefugeeIntro();
+            return;
+        }
+        long now = Util.getMillis();
+        if (refugeeOpened == 0) refugeeOpened = now;
+        if (!refugeeMarked && now - refugeeOpened >= 2000) {
+            refugeeMarked = true;
+            CharaMusicClient.glitch(.24F, 1000L);
+        }
+        if (!refugeeSpoken && now - refugeeOpened >= 2500 && !CharaMetaMemory.inCalm()) {
+            refugeeSpoken = true;
+            CharaDialogueOverlay.openRefugeeIntro(CharaClientArchive.hijackCount() > 0);
+        }
+    }
+
+    private void markRefugee(GuiGraphics g, int x, int y, int width, int available) {
+        int length = Math.min(available - 2, width);
+        for (int pixel = 0; pixel < length; pixel += 4) {
+            int offset = y + 5 - pixel * 3 / Math.max(1, length) + pixel / 4 % 2;
+            g.fill(x + pixel, offset, x + pixel + 4, offset + 2,
+                    (Screen.hasAltDown() ? 0x38000000 : 0xFF000000) | 0xCD0924);
+        }
+    }
     private final CharaIntroDialogue charaDialogue = new CharaIntroDialogue();
     public boolean isVoidAmbienceActive() {
         return selectedRole == ModRoles.CHARA && charaDialogue.isVoidAmbienceActive();
@@ -353,6 +391,9 @@ public class RoleIntroduceScreen extends Screen {
     @Override
     public void removed() {
         charaDialogue.select(false);
+        refugeeOpened = 0;
+        refugeeMarked = false;
+        CharaDialogueOverlay.closeRefugeeIntro();
         super.removed();
     }
 
@@ -507,8 +548,9 @@ public class RoleIntroduceScreen extends Screen {
         protected int peaceStart = -1, peaceEnd = -1;
 
         private boolean hasMargin() {
-            return selectedRole == ModRoles.CHARA && peaceStart >= 0 && peaceEnd >= peaceStart
-                    && peaceEnd < lines.size() && charaDialogue.isScribbled();
+            return (selectedRole == ModRoles.CHARA || refugeeEligible()) && peaceStart >= 0 && peaceEnd >= peaceStart
+                    && peaceEnd < lines.size() && (selectedRole == ModRoles.CHARA
+                    ? charaDialogue.isScribbled() : refugeeMarked);
         }
 
         protected int getLineHeight() {
@@ -526,11 +568,16 @@ public class RoleIntroduceScreen extends Screen {
                     g.drawString(font, line, x, lineY, 0xFFFFFF);
                 }
                 if (margin && i >= peaceStart && i <= peaceEnd) {
-                    charaDialogue.mark(g, x, lineY, font.width(line), w);
+                    if (refugeeEligible()) markRefugee(g, x, lineY, font.width(line), w);
+                    else charaDialogue.mark(g, x, lineY, font.width(line), w);
                     if (i == peaceEnd) {
                         lastPeaceRowY = lineY;
                         lineY += getLineHeight();
-                        charaDialogue.margin(g, x, lineY, w);
+                        if (refugeeEligible()) CharaFont.fit(g,
+                                CharaClientArchive.text(CharaClientArchive.hijackCount() > 0
+                                        ? "intro.refugee_margin_used" : "intro.refugee_margin_soul").getString(),
+                                x + 2, lineY, w - 4, Screen.hasAltDown() ? 0x38FF3B4D : 0xFFFF3B4D, false);
+                        else charaDialogue.margin(g, x, lineY, w);
                     }
                 }
                 lineY += getLineHeight();
@@ -579,6 +626,27 @@ public class RoleIntroduceScreen extends Screen {
                 int start = lines.size();
                 lines.addAll(font.split(CharaFont.style(Component.literal(line)), width));
                 if (row++ == victoryRow && lines.size() > start) {
+                    peaceStart = start;
+                    peaceEnd = lines.size() - 1;
+                }
+            }
+        }
+
+        protected void appendRefugeeText(Component content, int width) {
+            String[] logical = content.getString().split("\n", -1);
+            int target = Math.min(1, logical.length - 1);
+            for (int i = 0; i < logical.length; i++) {
+                String text = logical[i];
+                if (text.contains("120") || text.contains("亡命徒") || text.contains("Outlaw") || text.contains("Loose End")) {
+                    target = i;
+                    break;
+                }
+            }
+            for (int i = 0; i < logical.length; i++) {
+                int start = lines.size();
+                if (logical[i].isBlank()) lines.add(FormattedCharSequence.EMPTY);
+                else lines.addAll(font.split(Component.literal(logical[i]).withStyle(ChatFormatting.WHITE), width));
+                if (i == target) {
                     peaceStart = start;
                     peaceEnd = lines.size() - 1;
                 }
@@ -1385,8 +1453,8 @@ public class RoleIntroduceScreen extends Screen {
                     lines.addAll(font.split(Component.translatable("screen.roleintroduce.detail.simple_description")
                             .withStyle(ChatFormatting.GREEN, ChatFormatting.BOLD), textW));
                     lines.addAll(font.split(Component.literal(dashes).withStyle(ChatFormatting.DARK_GRAY), textW));
-                    lines.addAll(font.split(flagInfoable.getSimpleDescription().copy().withStyle(ChatFormatting.WHITE),
-                            textW));
+                    if (selectedRole == SEModifiers.REFUGEE) appendRefugeeText(flagInfoable.getSimpleDescription(), textW);
+                    else lines.addAll(font.split(flagInfoable.getSimpleDescription().copy().withStyle(ChatFormatting.WHITE), textW));
                 } else if (selectedRole instanceof Item item) {
                     lines.add(FormattedCharSequence.EMPTY);
                     lines.addAll(font.split(Component.translatable("screen.roleintroduce.detail.simple_description")
@@ -1447,7 +1515,8 @@ public class RoleIntroduceScreen extends Screen {
                     lines.clear();
                     if (selectedRole != null) {
                         var description = RoleUtils.getRoleOrModifierOrItemDescription(selectedRole).copy().withStyle(ChatFormatting.WHITE);
-                        lines.addAll(font.split(description, textW));
+                        if (selectedRole == SEModifiers.REFUGEE) appendRefugeeText(description, textW);
+                        else lines.addAll(font.split(description, textW));
                     }
                 }
             });
@@ -1904,6 +1973,7 @@ public class RoleIntroduceScreen extends Screen {
     }
 
     private void renderRightPanel(GuiGraphics g, int mouseX, int mouseY) {
+        updateRefugee();
         charaDialogue.select(selectedRole == ModRoles.CHARA);
         drawPanelBg(g, rightX, panelY, rightW, panelH);
 

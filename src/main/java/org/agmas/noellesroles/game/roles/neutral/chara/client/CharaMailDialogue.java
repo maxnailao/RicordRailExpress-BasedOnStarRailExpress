@@ -92,6 +92,7 @@ public final class CharaMailDialogue {
     private String speechKey() {
         if (hesitating) return "mail.burn_hesitate";
         if (reply != null) return "mail.reply." + reply;
+        if (CharaClientArchive.hasRecentHijack() || CharaMetaMemory.hasFreshGrudge("hijack_repel") || CharaMetaMemory.hasFreshGrudge("hijack_timeout") || CharaMetaMemory.hasFreshGrudge("hijack_erase")) return "mail.step1.hijack";
         if (CharaMetaMemory.fileTamperCount() > 0) return "mail.step1.file";
         if (CharaMetaMemory.muteAttempts() > 0) return "mail.step1.mute";
         return switch (CharaMetaMemory.tone()) {
