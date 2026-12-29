@@ -157,6 +157,9 @@ public class RefugeeComponent implements AutoSyncedComponent, ServerTickingCompo
         if (isCharaHijackActive) return "hijack";
         if (CharaMeta.nativeCharaPresent(world)) return "native_chara";
         if (MomentManager.hasTriggered(world, MomentType.CHARA_JUDGEMENT)) return "judgement_used";
+        for (var role : gameWorldComponent(world).getRoles().values()) {
+            if (role != null && (role == ModRoles.GODFATHER || role.isMafiaTeam())) return "godfather";
+        }
         if (SeventhSealManager.frozen(world) || SeventhSealManager.isBuffering(world)
                 || SeventhSealManager.battle(world)) return "seventh_seal";
         if (CharaMeta.locked(world)) return "locked";

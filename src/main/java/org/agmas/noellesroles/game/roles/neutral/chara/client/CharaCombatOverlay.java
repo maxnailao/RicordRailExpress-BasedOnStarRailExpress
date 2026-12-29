@@ -291,28 +291,31 @@ final class CharaCombatOverlay {
         int originX = -cellW * 2 + jitterX;
         int originY = -cellH * 2 + jitterY;
         graphics.flush();
-        RenderSystem.enableBlend();
-        RenderSystem.setShader(GameRenderer::getPositionTexColorShader);
-        RenderSystem.setShaderTexture(0, DMG_NUM.texture);
-        var matrix = graphics.pose().last().pose();
-        var buffer = Tesselator.getInstance().begin(VertexFormat.Mode.QUADS, DefaultVertexFormat.POSITION_TEX_COLOR);
-        int color = 0xFFFF0019;
-        int stride = Math.max(1, (rows - 4) / 3);
-        int glitch = random.nextInt(stride);
-        for (int row = 0; row < rows; row++) {
-            int tear = shake && (row + glitch) % stride == 0 ? random.nextInt(-cellW, cellW + 1) : 0;
-            int top = originY + row * cellH;
-            int bottom = top + cellH - 2;
-            for (int col = 0; col < cols; col++) {
-                int left = originX + tear + col * cellW;
-                int right = left + cellW - 2;
-                buffer.addVertex(matrix, left, top, 0).setUv(.9F, 0).setColor(color);
-                buffer.addVertex(matrix, left, bottom, 0).setUv(.9F, 1).setColor(color);
-                buffer.addVertex(matrix, right, bottom, 0).setUv(1, 1).setColor(color);
-                buffer.addVertex(matrix, right, top, 0).setUv(1, 0).setColor(color);
+        if (DMG_NUM.ensureReady()) {
+            RenderSystem.setShaderColor(1F, 1F, 1F, 1F);
+            RenderSystem.enableBlend();
+            RenderSystem.setShader(GameRenderer::getPositionTexColorShader);
+            RenderSystem.setShaderTexture(0, DMG_NUM.texture);
+            var matrix = graphics.pose().last().pose();
+            var buffer = Tesselator.getInstance().begin(VertexFormat.Mode.QUADS, DefaultVertexFormat.POSITION_TEX_COLOR);
+            int color = 0xFFFF0019;
+            int stride = Math.max(1, (rows - 4) / 3);
+            int glitch = random.nextInt(stride);
+            for (int row = 0; row < rows; row++) {
+                int tear = shake && (row + glitch) % stride == 0 ? random.nextInt(-cellW, cellW + 1) : 0;
+                int top = originY + row * cellH;
+                int bottom = top + cellH - 2;
+                for (int col = 0; col < cols; col++) {
+                    int left = originX + tear + col * cellW;
+                    int right = left + cellW - 2;
+                    buffer.addVertex(matrix, left, top, 0).setUv(.9F, 0).setColor(color);
+                    buffer.addVertex(matrix, left, bottom, 0).setUv(.9F, 1).setColor(color);
+                    buffer.addVertex(matrix, right, bottom, 0).setUv(1, 1).setColor(color);
+                    buffer.addVertex(matrix, right, top, 0).setUv(1, 0).setColor(color);
+                }
             }
+            BufferUploader.drawWithShader(buffer.buildOrThrow());
         }
-        BufferUploader.drawWithShader(buffer.buildOrThrow());
         graphics.pose().popPose();
     }
 }

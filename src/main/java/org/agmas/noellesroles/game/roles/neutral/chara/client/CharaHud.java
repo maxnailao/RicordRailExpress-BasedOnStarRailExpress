@@ -20,6 +20,11 @@ import net.fabricmc.fabric.api.client.networking.v1.ClientPlayConnectionEvents;
 import net.fabricmc.fabric.api.client.networking.v1.ClientPlayNetworking;
 import net.fabricmc.fabric.api.client.rendering.v1.EntityRendererRegistry;
 import net.fabricmc.fabric.api.client.rendering.v1.HudRenderCallback;
+import net.fabricmc.fabric.api.resource.ResourceManagerHelper;
+import net.fabricmc.fabric.api.resource.SimpleSynchronousResourceReloadListener;
+import net.minecraft.resources.ResourceLocation;
+import net.minecraft.server.packs.PackType;
+import net.minecraft.server.packs.resources.ResourceManager;
 import net.minecraft.client.Minecraft;
 import net.fabricmc.fabric.api.client.item.v1.ItemTooltipCallback;
 import net.minecraft.world.item.Item;
@@ -185,6 +190,17 @@ public final class CharaHud {
     private static CharaPeace preview;
 
     public static void register() {
+        ResourceManagerHelper.get(PackType.CLIENT_RESOURCES).registerReloadListener(new SimpleSynchronousResourceReloadListener() {
+            @Override
+            public ResourceLocation getFabricId() {
+                return Noellesroles.id("chara_sprite_preload");
+            }
+
+            @Override
+            public void onResourceManagerReload(ResourceManager manager) {
+                CharaSprite.preload();
+            }
+        });
         CharaMeta.setLocalPacifiedProbe(viewer -> viewer == Minecraft.getInstance().player && isLocalPacified());
         CharaMeta.setLocalBrokenSlotProbe(CharaEffects::isLocalSlotBroken, CharaEffects::rejectBrokenSlot);
         CharaMeta.setLocalSpeedProbe(CharaEffects::localMovementSpeedMultiplier);
@@ -517,7 +533,7 @@ public final class CharaHud {
         String name = isHuman() ? "Frisk  HOPE " + "I".repeat(Math.clamp(state.getInt("stage"), 1, 3)) : "Chara  LV " + level;
         CharaFont.fit(graphics, name, 2, 1, 62, -1, false);
         float progress = isHuman() ? state.getInt("hope") / 100F : (float) state.getInt("souls") / Math.max(1, state.getInt("threshold"));
-        if (level == 19) progress = 1F - (float) (state.getInt("judges") + Math.max(0, state.getInt("survivors") - state.getInt("limit")))
+        if (level == 19) progress = 1F - (float) (state.getInt("judges") + state.getInt("survivors"))
                 / Math.max(1, 2 * SREGameWorldComponent.KEY.get(client.level).getStartingPlayerCount());
         graphics.fill(2, 10, 64, 11, 0xFF503C42);
         graphics.fill(2, 10, 2 + Math.round(62 * Math.clamp(progress, 0, 1)), 11, isHuman() ? 0xFFFFDA6A : 0xFFFF3850);

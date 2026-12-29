@@ -43,6 +43,7 @@ import net.minecraft.world.level.Level;
 
 import org.agmas.noellesroles.content.entity.WheelchairEntity;
 import org.agmas.noellesroles.game.roles.innocence.coward.CowardRoleData;
+import org.agmas.noellesroles.game.roles.neutral.chara.CharaMeta;
 import org.agmas.noellesroles.game.roles.neutral.priest.PriestHeavenManager;
 import org.agmas.noellesroles.init.ModEffects;
 import org.agmas.noellesroles.role.ModRoles;
@@ -150,7 +151,7 @@ public abstract class PlayerEntityMixin extends LivingEntity implements PlayerSt
             if (SREGameWorldComponent.KEY.get(player.level()).isRole(player, ModRoles.PRIEST)) {
                 speedModifier *= PriestHeavenManager.movementSpeedMultiplier(player);
             }
-            speedModifier *= org.agmas.noellesroles.game.roles.neutral.chara.CharaMeta.movementSpeedMultiplier(player);
+            speedModifier *= CharaMeta.movementSpeedMultiplier(player);
 
             // 胆小鬼独处：基础移速绝对值 +0.01（不是 +1%），再乘其它速度修正。
             float baseSpeed = this.isSprinting() ? 0.1f : 0.07f;
@@ -162,6 +163,15 @@ public abstract class PlayerEntityMixin extends LivingEntity implements PlayerSt
         } else {
             return original;
         }
+    }
+
+    @ModifyReturnValue(method = "getFlyingSpeed", at = @At("RETURN"))
+    private float tmm$applyCharaAirSpeed(float original) {
+        var player = (Player) (Object) this;
+        if (SRE.isLobby || player.getAbilities().flying || !GameUtils.isPlayerAliveAndSurvivalIgnoreShitSplit(player))
+            return original;
+        float mult = CharaMeta.movementSpeedMultiplier(player);
+        return mult > 1.0F ? original * mult : original;
     }
 
     @Inject(method = "aiStep", at = @At("HEAD"))

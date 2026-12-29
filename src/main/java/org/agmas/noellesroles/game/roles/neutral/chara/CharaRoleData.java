@@ -112,7 +112,7 @@ public final class CharaRoleData extends SimpleRoleData {
         if (n <= 1 && player instanceof ServerPlayer sp)
             n = (int) sp.serverLevel().players().stream().filter(GameUtils::isPlayerAliveAndSurvival).count();
         int others = Math.max(1, n - 1);
-        limit = Math.max(1, n / 5);
+        limit = 0;
         required = Math.min(others, Math.clamp((n * 55 + 99) / 100, 4, 8));
         threshold = Math.clamp(Math.round(others * .45F) * 20, 40, 160);
     }

@@ -125,6 +125,7 @@ final class CharaWorldEffectsRenderer {
         var poses = context.matrixStack();
         if (effects.isEmpty() || poses == null) return;
         long now = Util.getMillis();
+        RenderSystem.setShaderColor(1F, 1F, 1F, 1F);
         RenderSystem.enableDepthTest();
         RenderSystem.enableBlend();
         RenderSystem.defaultBlendFunc();
@@ -132,6 +133,7 @@ final class CharaWorldEffectsRenderer {
         RenderSystem.disableCull();
         try {
             for (var texture : BATCH_TEXTURES) {
+                if (texture != null && !texture.ensureReady()) continue;
                 RenderSystem.setShader(texture == null ? GameRenderer::getPositionColorShader : GameRenderer::getPositionTexColorShader);
                 if (texture != null) RenderSystem.setShaderTexture(0, texture.texture);
                 var batch = Tesselator.getInstance().begin(VertexFormat.Mode.QUADS,

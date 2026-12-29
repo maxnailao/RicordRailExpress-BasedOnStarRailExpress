@@ -346,7 +346,7 @@ public final class CharaInventoryExtension implements RoleInventoryScreenExtensi
                     CharaFont.fit(graphics, threat, 191, top, 105, judge || fields[0].equals("gun") ? 0xFFFF475C : 0xFFFFBC45, true);
                 }
                 String summary = level >= 19 || names.isEmpty()
-                        ? label("trial", state.getInt("judges"), state.getInt("limit")) + " · " + label("alive", state.getInt("survivors"))
+                        ? label("trial", state.getInt("judges")) + " · " + label("alive", state.getInt("survivors"))
                         : rival + " · " + bells;
                 line(graphics, summary, 8, 66, 0xFFFF9090, 288);
                 int loadSec = (state.getInt("load") + 19) / 20;

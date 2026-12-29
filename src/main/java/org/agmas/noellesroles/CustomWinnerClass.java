@@ -10,6 +10,7 @@ import net.fabricmc.fabric.api.event.Event;
 import net.minecraft.server.level.ServerPlayer;
 import org.agmas.noellesroles.component.ModComponents;
 import org.agmas.noellesroles.game.roles.neutral.candlebearer.CandleBearerPlayerComponent;
+import org.agmas.noellesroles.game.roles.neutral.chara.CharaMeta;
 import org.agmas.noellesroles.game.roles.neutral.cuckoo.CuckooPlayerComponent;
 import org.agmas.noellesroles.game.roles.neutral.dual_gunner.DualGunnerPlayerComponent;
 import org.agmas.noellesroles.game.roles.neutral.pelican.PelicanPlayerComponent;
@@ -33,12 +34,16 @@ public class CustomWinnerClass {
             if (refugeeCCA.isPendingRestore || refugeeCCA.isCharaHijackActive) {
                 return WinStatus.NONE;
             }
+            if (winStatus == WinStatus.TIME && CharaMeta.isGenocideRunning(serverLevel)) {
+                return WinStatus.NONE;
+            }
             var gameComponent = SREGameWorldComponent.KEY.get(serverLevel);
 
             // 亡命徒变体（屠夫/清算者）在场时，拦截杀手/乘客的常规胜利与超时结局，让游戏继续；
             // 亡命徒死亡后不再拦截，恢复正常胜负判定
-            if (winStatus == WinStatus.KILLERS || winStatus == WinStatus.PASSENGERS
-                    || winStatus == WinStatus.TIME) {
+            boolean regularEnding = winStatus == WinStatus.KILLERS || winStatus == WinStatus.PASSENGERS
+                    || winStatus == WinStatus.TIME;
+            if (regularEnding) {
                 for (var player : serverLevel.players()) {
                     if (GameUtils.isPlayerAliveAndSurvival(player)
                             && ModRoles.isLooseEndVariant(gameComponent.getRole(player))) {
@@ -186,8 +191,8 @@ public class CustomWinnerClass {
                 return WinStatus.NONE;
             }
             // 布谷鸟胜利：在常规结局和年兽/纵火犯胜利时判定，优先级大于纵火犯和年兽
-            if (winStatus.equals(WinStatus.PASSENGERS) || winStatus.equals(WinStatus.KILLERS) || winStatus.equals(WinStatus.TIME)
-                    || winStatus.equals(WinStatus.NIAN_SHOU)) {
+            if (regularEnding && CharaMeta.isGenocideRunning(serverLevel)) return WinStatus.NONE;
+            if (regularEnding || winStatus == WinStatus.NIAN_SHOU) {
                 if (CuckooPlayerComponent.checkCuckooVictory(serverLevel)) {
                     return WinStatus.CUSTOM;
                 }

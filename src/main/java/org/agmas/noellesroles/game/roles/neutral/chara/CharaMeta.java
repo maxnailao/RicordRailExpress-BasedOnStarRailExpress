@@ -9,6 +9,7 @@ import io.wifi.starrailexpress.game.GameConstants;
 import io.wifi.starrailexpress.game.GameUtils;
 import io.wifi.starrailexpress.index.TMMItems;
 import java.util.*;
+import java.util.function.Consumer;
 import net.minecraft.core.component.DataComponents;
 import net.minecraft.world.item.component.CustomData;
 import net.minecraft.world.entity.ai.attributes.Attributes;
@@ -1078,6 +1079,31 @@ public final class CharaMeta {
         return GameUtils.isPlayerAliveAndSurvival(player) || PelicanManager.isStashedAlive(player);
     }
 
+    /** 以主世界职业表统计对手。无法确认存活状态时保留该名额，避免误判清场。 */
+    static int countSurvivors(ServerLevel level, ServerPlayer owner, @Nullable ServerPlayer dead,
+                              @Nullable Consumer<ServerPlayer> onSurvivor) {
+        var game = SREGameWorldComponent.KEY.get(level);
+        var duel = CowboyDuelManager.CUSTOM_LEVEL;
+        var worlds = duel != null && duel != level ? List.of(level, duel) : List.of(level);
+        var seen = new HashSet<UUID>();
+        seen.add(owner.getUUID());
+        if (dead != null) seen.add(dead.getUUID());
+        int count = 0;
+        for (var world : worlds) {
+            for (var player : world.players()) {
+                if (!seen.add(player.getUUID())) continue;
+                try {
+                    if (!isCountedAlive(player) || isExemptRole(game, player)) continue;
+                    if (onSurvivor != null) onSurvivor.accept(player);
+                } catch (RuntimeException | LinkageError error) {
+                    Noellesroles.LOGGER.warn("Chara 无法统计存活玩家 {}", player.getUUID(), error);
+                }
+                count++;
+            }
+        }
+        return count;
+    }
+
     private void begin(ServerLevel level) {
         var clock = SREGameTimeComponent.KEY.get(level);
 
@@ -1085,8 +1111,8 @@ public final class CharaMeta {
         var officers = new ArrayList<ServerPlayer>();
         var others = new ArrayList<ServerPlayer>();
         var rivals = new ArrayList<ServerPlayer>();
-        each(level, player -> {
-            if (player == owner || !isCountedAlive(player) || isExemptRole(game, player) || PelicanManager.isStashed(player)) return;
+        initialSurvivors = countSurvivors(level, owner, null, player -> {
+            if (CowboyDuelManager.isDueling(player) || PelicanManager.isStashed(player)) return;
             var role = game.getRole(player);
             if (role == null || role instanceof CharaRole) return;
             if (role.isVigilanteTeam()) officers.add(player);
@@ -1102,10 +1128,6 @@ public final class CharaMeta {
         }
         for (var officer : officers) judges.put(officer.getUUID(), new Judge());
         initialJudges = judges.size();
-        initialSurvivors = 0;
-        each(level, p -> {
-            if (p != owner && isCountedAlive(p) && !isExemptRole(game, p)) initialSurvivors++;
-        });
         soloPreview = initialJudges == 0 && initialSurvivors == 0
                 && (!RefugeeComponent.KEY.get(level).isCharaHijackActive || game.getStartingPlayerCount() <= 1);
         hurrySent = false;
@@ -1174,6 +1196,8 @@ public final class CharaMeta {
     private static final AttributeModifier KB = new AttributeModifier(Noellesroles.id("chara_genocide_kb"), .40, Operation.ADD_VALUE);
 
     public static final float GENOCIDE_SPEED_MULTIPLIER = 1.30F;
+    private static final AttributeModifier SPEED_ATTR = new AttributeModifier(Noellesroles.id("chara_genocide_speed"),
+            GENOCIDE_SPEED_MULTIPLIER - 1.0D, Operation.ADD_MULTIPLIED_TOTAL);
     private static java.util.function.Function<Player, Float> localSpeedProbe = player -> 1.0F;
 
     public static void setLocalSpeedProbe(java.util.function.Function<Player, Float> probe) {
@@ -1197,6 +1221,11 @@ public final class CharaMeta {
             kb.removeModifier(KB.id());
             if (enabled) kb.addTransientModifier(KB);
         }
+        var speed = p.getAttribute(Attributes.MOVEMENT_SPEED);
+        if (speed != null) {
+            speed.removeModifier(SPEED_ATTR.id());
+            if (enabled) speed.addTransientModifier(SPEED_ATTR);
+        }
     }
 
     private void updateLastJudge() {
@@ -1206,6 +1235,13 @@ public final class CharaMeta {
     private static void strip(ServerPlayer p) {
         p.getInventory().clearOrCountMatchingItems(stack -> stack.getOrDefault(DataComponents.CUSTOM_DATA,
                 CustomData.EMPTY).copyTag().getBoolean("chara_judge_gun"), -1, p.inventoryMenu.getCraftSlots());
+    }
+
+    public static boolean isGenocideRunning(ServerLevel level) {
+        var round = ROUNDS.get(level);
+        return round != null && round.owner != null && (round.phase != null || round.running
+                || (round.duration > 0 && MomentManager.isActive(level, CHARA_JUDGEMENT)
+                && GameUtils.isPlayerAliveAndSurvival(round.owner)));
     }
 
     public static boolean isGenocideOwner(ServerPlayer player) {
@@ -1289,10 +1325,7 @@ public final class CharaMeta {
             tag.putDouble("y", owner.getY());
             tag.putDouble("z", owner.getZ());
         }
-        each(level, p -> {
-            if (p != owner && p != dead && isCountedAlive(p) && !isExemptRole(SREGameWorldComponent.KEY.get(level), p))
-                tag.putInt("survivors", tag.getInt("survivors") + 1);
-        });
+        tag.putInt("survivors", countSurvivors(level, owner, dead, null));
         each(level, p -> {
             var packet = tag.copy();
             var judge = judges.get(p.getUUID());
@@ -1403,16 +1436,12 @@ public final class CharaMeta {
     }
 
     private void checkJudgement(ServerLevel level, CharaRoleData data) {
-        var game = SREGameWorldComponent.KEY.get(level);
         int oldJudges = data.judges, oldSurvivors = data.survivors;
-        data.judges = data.survivors = 0;
-        data.limit = Math.max(1, game.getStartingPlayerCount() / 5);
-        each(level, player -> {
-            if (player == owner || !isCountedAlive(player) || isExemptRole(game, player)) return;
+        data.judges = data.limit = 0;
+        data.survivors = countSurvivors(level, owner, null, player -> {
             if (judges.containsKey(player.getUUID())) data.judges++;
-            data.survivors++;
         });
-        if (!soloPreview && data.judges == 0 && data.survivors <= data.limit && data.level == 19) {
+        if (!soloPreview && data.judges == 0 && data.survivors == 0 && data.level == 19) {
             data.changeLevel(20);
             advance(owner, data, 19);
             data.publish();
@@ -1450,6 +1479,10 @@ public final class CharaMeta {
         }
         if (owner != null && owner.serverLevel() != level && CowboyDuelManager.isInDuel(owner.getUUID())) {
             if (running) setRunning(level, false);
+            if (duration > 0 && timeRemaining > 0) {
+                var clock = SREGameTimeComponent.KEY.get(level);
+                if (clock.getTime() < Math.max(40, timeRemaining)) clock.setTime(Math.max(60, timeRemaining));
+            }
             return;
         }
         var d = data(owner);
@@ -1466,12 +1499,12 @@ public final class CharaMeta {
         }
         vulnerableUntil.values().removeIf(until -> until <= level.getGameTime());
         if (owner == null || duration == 0 || d.erased) return;
-        if (d.refugeeHijack) {
-            var clock = SREGameTimeComponent.KEY.get(level);
-            if (clock.getTime() < 40) clock.setTime(60);
-        }
         boolean active = !combatPaused(level) && MomentManager.isActive(level, CHARA_JUDGEMENT);
         if (active != running) setRunning(level, active);
+        if (d.refugeeHijack || timeRemaining > 0) {
+            var clock = SREGameTimeComponent.KEY.get(level);
+            if (clock.getTime() < Math.max(40, timeRemaining)) clock.setTime(Math.max(60, timeRemaining));
+        }
         if (!running) return;
         if (desperado) {
             if (++pulse % 10 == 0) vision(level);

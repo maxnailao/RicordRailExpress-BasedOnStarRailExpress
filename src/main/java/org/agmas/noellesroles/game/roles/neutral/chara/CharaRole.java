@@ -813,21 +813,14 @@ public final class CharaRole extends EggRole implements org.agmas.noellesroles.g
     }
 
     private static boolean lastSurvivor(ServerPlayer owner) {
-        for (var other : owner.serverLevel().players()) {
-            if (other == owner) continue;
-            try {
-                if (CharaMeta.isCountedAlive(other) && !CharaMeta.isExemptRole(SREGameWorldComponent.KEY.get(owner.level()), other)) return false;
-            } catch (RuntimeException | LinkageError error) {
-                Noellesroles.LOGGER.warn("Chara 无法判定玩家存活状态 {}", other.getUUID(), error);
-                return false;
-            }
-        }
-        return true;
+        return CharaMeta.countSurvivors(owner.serverLevel(), owner, null, null) == 0;
     }
 
     @Override public WinStatus checkWin(ServerPlayer p, WinStatus status) {
         if (CharaMeta.locked(p.level())) return WinStatus.NONE;
-        if (status == WinStatus.TIME || !fallen(p) || !GameUtils.isPlayerAliveAndSurvival(p)) return WinStatus.NOT_MODIFY;
+        if (!fallen(p) || !GameUtils.isPlayerAliveAndSurvival(p)) return WinStatus.NOT_MODIFY;
+        if (CharaMeta.isGenocideOwner(p) || CharaMeta.isGenocideRunning(p.serverLevel())) return WinStatus.NONE;
+        if (status == WinStatus.TIME) return WinStatus.NOT_MODIFY;
         if (status != WinStatus.KILLERS && status != WinStatus.PASSENGERS && status != WinStatus.NONE)
             return WinStatus.NOT_MODIFY;
         if (RefugeeComponent.KEY.get(p.level()).isAnyRevivals) return WinStatus.NOT_MODIFY;
