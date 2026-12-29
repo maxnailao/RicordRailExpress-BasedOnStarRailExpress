@@ -32,11 +32,37 @@ import org.agmas.noellesroles.role.ModRoles;
 
 import java.util.HashMap;
 import java.util.Map;
+import java.util.HashSet;
+import java.util.Set;
+import java.util.function.Consumer;
 import java.util.UUID;
 
 public final class PortalRoleData extends SimpleRoleData {
     public static final ResourceLocation SKILL = Noellesroles.id("arcane_gate");
     private final Map<UUID, Passage> paths = new HashMap<>();
+    // 记录脚下的支撑方块，区分同一平面坐标上的不同楼层。仅在选点时向本人同步。
+    private final Set<BlockPos> trail = new HashSet<>();
+    private long nextTrailSync;
+
+    public static void requestTrail(ServerPlayer sp) {
+        if (!eligible(sp)) return;
+        var data = RoleData.getNullable(PortalRoleData.class, sp);
+        long now = sp.level().getGameTime();
+        if (data == null || now < data.nextTrailSync) return;
+        data.nextTrailSync = now + 5;
+        data.syncTo(sp);
+    }
+
+    public static void forEachVisited(Player player, Consumer<BlockPos> draw) {
+        var data = RoleData.getNullable(PortalRoleData.class, player);
+        if (data != null) data.trail.forEach(draw);
+    }
+
+    public static boolean visited(Player player, BlockPos support) {
+        var data = RoleData.getNullable(PortalRoleData.class, player);
+        return data != null && data.trail.contains(support);
+    }
+
     private ArcaneGateEntity first, second;
     private Vec3 normal;
     private long expiry;
@@ -104,7 +130,8 @@ public final class PortalRoleData extends SimpleRoleData {
             start = ground(level, area, sp.getX(), sp.getZ(), sp.getBlockY(), 1);
         }
         Vec3 end = ground(level, area, point.x() + 0.5, point.z() + 0.5, sp.getBlockY(), level.getHeight());
-        if (start == null || end == null || start.distanceToSqr(end) < 2.4 * 2.4) return false;
+        if (start == null || end == null || !trail.contains(BlockPos.containing(end.add(0, -.001, 0)))
+                || start.distanceToSqr(end) < 2.4 * 2.4) return false;
 
         long until = level.getGameTime() + 200;
         var a = new ArcaneGateEntity(sp, start, until);
@@ -155,9 +182,17 @@ public final class PortalRoleData extends SimpleRoleData {
 
     @Override
     public void serverTick() {
-        if (first == null || !(player instanceof ServerPlayer owner)) return;
+        if (!(player instanceof ServerPlayer owner)) return;
         var level = owner.serverLevel();
-        if (!eligible(owner) || first.level() != level || first.isRemoved() || second.isRemoved()
+        boolean active = eligible(owner);
+        if (active && owner.onGround() && !owner.isPassenger()) {
+            var area = AreasWorldComponent.KEY.get(level).getPlayArea();
+            if (area != null && area.contains(owner.position())) {
+                trail.add(BlockPos.containing(owner.getX(), owner.getY() - .001, owner.getZ()));
+            }
+        }
+        if (first == null) return;
+        if (!active || first.level() != level || first.isRemoved() || second.isRemoved()
                 || level.getGameTime() >= expiry) {
             close();
             return;
@@ -221,12 +256,18 @@ public final class PortalRoleData extends SimpleRoleData {
     }
 
     private void close() {
-        clear();
+        discardGates();
         sync();
     }
 
     @Override
     public void clear() {
+        discardGates();
+        trail.clear();
+        nextTrailSync = 0;
+    }
+
+    private void discardGates() {
         if (first != null) first.discard();
         if (second != null) second.discard();
         first = second = null;
@@ -237,10 +278,13 @@ public final class PortalRoleData extends SimpleRoleData {
     @Override
     public void writeToSyncNbt(CompoundTag tag, HolderLookup.Provider lookup) {
         tag.putLong("gateExpiry", expiry);
+        tag.putLongArray("trail", trail.stream().mapToLong(BlockPos::asLong).toArray());
     }
 
     @Override
     public void readFromSyncNbt(CompoundTag tag, HolderLookup.Provider lookup) {
         expiry = tag.getLong("gateExpiry");
+        trail.clear();
+        for (long pos : tag.getLongArray("trail")) trail.add(BlockPos.of(pos));
     }
 }

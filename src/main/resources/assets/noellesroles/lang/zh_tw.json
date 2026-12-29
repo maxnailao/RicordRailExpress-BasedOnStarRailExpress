@@ -85,7 +85,7 @@
   "skill.noellesroles.qiyidazhuan": "傳送法陣",
   "entity.noellesroles.arcane_gate": "傳送法陣",
   "gui.noellesroles.qiyidazhuan.title": "傳送法陣 · 點擊地圖選擇出口",
-  "gui.noellesroles.qiyidazhuan.hint": "點擊開門 · 拖曳平移 · 滾輪縮放 · Esc 取消",
+  "gui.noellesroles.qiyidazhuan.hint": "綠色為本局足跡 · 點擊綠色區域開門 · 滾輪縮放 · Esc 取消",
   "message.noellesroles.qiyidazhuan.invalid": "兩端需要可站立的空地，且不能重疊。請重新選點。",
   "hud.noellesroles.qiyidazhuan.close": "剩餘 %s 秒 · 再按關閉",
   "announcement.star.role.zapi": "扎啤",

@@ -43,7 +43,7 @@ public class PlayerVolumeComponent
     // 设定音量
     public float volume = -1;
 
-    public int client_status = -1;
+    private boolean volumeApplied;
 
     public SoundEvent duringSound = null;
     public int duringSoundPlayInterval = -1;
@@ -63,6 +63,8 @@ public class PlayerVolumeComponent
     public void init() {
         this.volume = -1;
         this.left_time = -1;
+        this.duringSound = null;
+        this.duringSoundPlayInterval = -1;
         this.sync();
     }
 
@@ -76,9 +78,7 @@ public class PlayerVolumeComponent
      * 
      */
     public void setVolume(int ticks, float volume) {
-        this.left_time = ticks;
-        this.volume = volume;
-        this.sync();
+        setVolume(ticks, volume, null, -1);
     }
 
     /**
@@ -104,38 +104,31 @@ public class PlayerVolumeComponent
 
     @Override
     public void serverTick() {
-        // 服务端每 tick 减少冷却时间
-        if (this.left_time > 0) {
-            this.left_time--;
-            // 每秒同步一次（而不是每 tick），减少网络压力
-            if (this.left_time % 20 == 0 || this.left_time == 0) {
-                this.sync();
-                this.left_time = -1;
-                this.volume = -1;
-            }
+        // 开始和结束时同步，客户端在两次同步之间自行倒计时。
+        if (this.left_time > 0 && --this.left_time == 0) {
+            clear();
         }
     }
 
     @Override
     public void clientTick() {
-        // 客户端也进行冷却计算（用于预测显示）
-        if (this.left_time >= 1) {
-            this.left_time--;
-        }
-        if (this.left_time > 0) {
+        if (this.left_time > 0 && --this.left_time > 0) {
             this.clientSetVolume();
-            if (this.left_time > 0) {
-                if (this.duringSoundPlayInterval >= 0) {
-                    if (this.left_time % this.duringSoundPlayInterval == 0 && this.duringSound != null) {
-                        this.player.playSound(this.duringSound);
-                    }
-                }
+            this.volumeApplied = this.volume >= 0;
+            if (this.duringSound != null && this.duringSoundPlayInterval > 0
+                    && this.left_time % this.duringSoundPlayInterval == 0) {
+                this.player.playSound(this.duringSound);
             }
+        } else {
+            restoreClientVolume();
         }
-        if (this.client_status >= 0 && this.left_time <= 0) {
-            this.client_status = -1;
-            clientSetVolume();
-            // this.left_time = -1;
+    }
+
+    // 结束包延迟或玩家实体提前卸载时，也要恢复本机音量。
+    public void restoreClientVolume() {
+        if (this.volumeApplied) {
+            ModSoundManager.resetGameSoundLevel();
+            this.volumeApplied = false;
         }
     }
 
@@ -169,6 +162,7 @@ public class PlayerVolumeComponent
                 : -1;
         String during_sound = tag.contains("during_sound") ? tag.getString("during_sound") : null;
 
+        this.duringSound = null;
         if (during_sound != null) {
             var soundLocation = ResourceLocation.tryParse(during_sound);
             if (soundLocation != null) {
@@ -176,9 +170,6 @@ public class PlayerVolumeComponent
             }
         }
         this.volume = tag.contains("volume") ? tag.getFloat("volume") : -1;
-        if (this.player.level().isClientSide() && this.left_time > 0) {
-            this.client_status = 1;
-        }
     }
     
     @Override

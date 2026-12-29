@@ -100,7 +100,7 @@ public final class MieRole extends NormalRole {
                     var data = RoleData.getNullable(GloveData.class, player);
                     if (data == null || data.has(stone) || !SREGameWorldComponent.getInstance(player)
                             .isRole(player, ModRoles.MIEJIANGUO)) return false;
-                    if (stone == Stone.TIME && (data.reserved || player instanceof ServerPlayer sp && StoneRound.reserved(sp))) {
+                    if (stone == Stone.TIME && (player instanceof ServerPlayer sp ? StoneRound.reserved(sp) : data.reserved)) {
                         setFailedMessage(message("recover"));
                         return false;
                     }

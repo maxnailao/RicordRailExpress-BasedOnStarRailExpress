@@ -1813,6 +1813,8 @@ public class ModPacketsReciever {
     ServerPlayNetworking.registerGlobalReceiver(PalmChargePacket.ID, (payload, context) ->
         org.agmas.noellesroles.game.roles.innocence.gangtiedan.ArmorRoleData.input(context.player(), payload.held()));
 
+    ServerPlayNetworking.registerGlobalReceiver(PortalTrailRequest.ID, (payload, context) ->
+        org.agmas.noellesroles.game.roles.innocence.qiyidazhuan.PortalRoleData.requestTrail(context.player()));
     ServerPlayNetworking.registerGlobalReceiver(PortalDestinationPacket.ID, (payload, context) -> {
       if (io.wifi.starrailexpress.cca.SREGameWorldComponent.getInstance(context.player())
           .isRole(context.player(), org.agmas.noellesroles.role.ModRoles.MIEJIANGUO))

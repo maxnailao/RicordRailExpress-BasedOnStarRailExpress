@@ -485,7 +485,7 @@
   "skill.noellesroles.qiyidazhuan": "传送法阵",
   "entity.noellesroles.arcane_gate": "传送法阵",
   "gui.noellesroles.qiyidazhuan.title": "传送法阵 · 点击地图选择出口",
-  "gui.noellesroles.qiyidazhuan.hint": "单击开门 · 拖动平移 · 滚轮缩放 · Esc 取消",
+  "gui.noellesroles.qiyidazhuan.hint": "绿色为本局足迹 · 点击绿色区域开门 · 滚轮缩放 · Esc 取消",
   "message.noellesroles.qiyidazhuan.invalid": "两端需要可站立的空地，且不能重叠。请重新选点。",
   "hud.noellesroles.qiyidazhuan.close": "剩余 %s 秒 · 再按关闭",
   "announcement.star.role.zapi": "扎啤",

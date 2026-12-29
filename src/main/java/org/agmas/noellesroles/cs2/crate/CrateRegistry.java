@@ -35,7 +35,8 @@ public final class CrateRegistry {
             "knife/testofknifeskin",
             "revolver/revolver_rsh12",
             "revolver/revolver_desert_eagle",
-            "back/nachoneko_newoutfit"
+            "back/nachoneko_newoutfit",
+            "back/penguin_body"
     );
 
     /** 默认实现类 */

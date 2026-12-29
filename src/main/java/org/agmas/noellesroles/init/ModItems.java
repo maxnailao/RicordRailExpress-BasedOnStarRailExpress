@@ -1017,6 +1017,11 @@ public class ModItems {
             new Item(new Item.Properties().stacksTo(1)),
             "nachoneko_newoutfit", RICORD_ACCESSORIES_GROUP);
 
+    /** 企鹅身体背饰的仓库与图鉴图标。 */
+    public static final Item BACK_PENGUIN_BODY = register(
+            new Item(new Item.Properties().stacksTo(1)),
+            "penguin_body", RICORD_ACCESSORIES_GROUP);
+
     /**
      * 瑞科德饰品 - 厨师帽（帽子，可在 CS2 仓库穿戴）
      */

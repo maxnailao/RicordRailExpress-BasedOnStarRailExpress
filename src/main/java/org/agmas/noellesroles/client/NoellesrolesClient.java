@@ -1492,6 +1492,12 @@ public class NoellesrolesClient implements ClientModInitializer {
             ClientVoteCache.clear();
         });
 
+        net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientEntityEvents.ENTITY_UNLOAD.register((entity, world) -> {
+            if (entity instanceof net.minecraft.client.player.LocalPlayer localPlayer) {
+                org.agmas.noellesroles.component.PlayerVolumeComponent.KEY.get(localPlayer).restoreClientVolume();
+            }
+        });
+
         // DISCONNECT 可能在 Netty IO 线程触发，切回主线程清理渲染/界面共用状态
         ClientPlayConnectionEvents.DISCONNECT.register((handler, client) -> client.execute(() -> {
             // 加入游戏清空信息

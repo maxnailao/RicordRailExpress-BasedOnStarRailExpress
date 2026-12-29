@@ -485,7 +485,7 @@
   "skill.noellesroles.qiyidazhuan": "Arcane Gate",
   "entity.noellesroles.arcane_gate": "Arcane Gate",
   "gui.noellesroles.qiyidazhuan.title": "Arcane Gate · Choose an exit on the map",
-  "gui.noellesroles.qiyidazhuan.hint": "Click to open · Drag to pan · Scroll to zoom · Esc to cancel",
+  "gui.noellesroles.qiyidazhuan.hint": "Click your green trail · Scroll to zoom · Esc to cancel",
   "message.noellesroles.qiyidazhuan.invalid": "Choose two clear, separate places to stand. Try another spot.",
   "hud.noellesroles.qiyidazhuan.close": "%s s left · Press to close",
   "announcement.star.role.zapi": "Draft Beer",

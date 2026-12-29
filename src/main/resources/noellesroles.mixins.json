@@ -127,7 +127,6 @@
     "roles.miejianguo.RealityMixin",
     "roles.miejianguo.TimePlayerMixin",
     "roles.miejianguo.TimeUseMixin",
-    "roles.miejianguo.TimeSkillMixin",
     "roles.dagou.DogTaskMixin",
     "roles.snow_hunter.SnowHunterPronePoseMixin"
   ],
