@@ -223,15 +223,16 @@ public final class CharaRole extends EggRole implements org.agmas.noellesroles.g
         String path = reason.getPath();
         boolean poison = path.equals("poison");
         if (!poison && now < data.safeUntil) return false;
+        boolean blastOrPoison = poison || explosion(path);
         int damage;
-        if (poison) damage = Math.round(data.maxHp * .60F);
-        else if (explosion(path)) damage = Math.round(data.maxHp * .65F);
+        // 整数除法向下取整，避免低等级满血时将 99% 四舍五入成致死伤害。
+        if (blastOrPoison) damage = data.maxHp * 99 / 100;
         else if (isHeavyWeapon(reason)) damage = 18 + Math.round(data.maxHp * .32F);
         else damage = 12 + Math.round(data.maxHp * .25F);
         data.hp = Math.max(0, data.hp - damage);
         data.publish();
         if (data.hp == 0) return true;
-        if (!poison && !explosion(path) && killer instanceof ServerPlayer attacker && attacker != player
+        if (!blastOrPoison && killer instanceof ServerPlayer attacker && attacker != player
                 && !attacker.isCreative() && !attacker.isSpectator())
             CharaMeta.round(player.serverLevel()).trackWeaponHit(attacker, path);
         data.safeUntil = now + 25;
