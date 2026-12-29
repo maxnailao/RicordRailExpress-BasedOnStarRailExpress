@@ -34,7 +34,7 @@ public final class SteveRole extends NormalRole {
         RoleData.ifPresent(SteveBoat.Data.class, player, SteveBoat.Data::clear);
     }
 
-    static boolean canUse(Player p) {
+    public static boolean canUse(Player p) {
         var game = SREGameWorldComponent.getInstance(p);
         return game.isRunning() && game.isRole(p, ModRoles.STEVE) && p.isAlive()
                 && GameUtils.isPlayerAliveAndSurvival(p) && !p.hasEffect(ModEffects.USED_BANED)

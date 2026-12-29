@@ -711,7 +711,7 @@ public class ModRolesInitialEventRegister {
         RoleSkill.register(ModRoles.DAGOU,
                 RoleSkill.skill(SRE.id("dagou_bark"), "skill.noellesroles.dagou.bark",
                         context -> RoleData.test(DogRoleData.class, context.player(), DogRoleData::bark))
-                        .cooldownTicks(0).announceToSelf(false).showOnHud(true).build(),
+                        .cooldownSeconds(20).announceToSelf(false).showOnHud(true).build(),
                 RoleSkill.skill(SRE.id("dagou_pounce"), "skill.noellesroles.dagou.pounce",
                         context -> RoleData.test(DogRoleData.class, context.player(), DogRoleData::pounce))
                         .cooldownSeconds(20).showOnHud(true).build(),
