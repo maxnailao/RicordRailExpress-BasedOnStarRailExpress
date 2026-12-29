@@ -1,5 +1,7 @@
 package org.agmas.noellesroles.game.roles.killer.conspirator;
 
+import org.agmas.noellesroles.game.roles.neutral.chara.CharaCrossRole;
+
 import io.wifi.starrailexpress.SRE;
 import io.wifi.starrailexpress.api.RoleComponent;
 import io.wifi.starrailexpress.api.replay.GameReplayUtils;
@@ -224,6 +226,8 @@ public class ConspiratorPlayerComponent implements RoleComponent, ServerTickingC
 
             // 猜测错误
             this.wrongGuessCount++;
+            if (actualRole != ModRoles.CHARA && ModRoles.CHARA.identifier().equals(roleId))
+                CharaCrossRole.onConspiracyMisguessedChara(serverPlayer);
 
             // 检查是否猜错3次
             if (this.wrongGuessCount >= MAX_WRONG_GUESSES) {
@@ -236,6 +240,8 @@ public class ConspiratorPlayerComponent implements RoleComponent, ServerTickingC
                 // 使用自杀死因
                 ResourceLocation deathReason = Noellesroles.id("conspiracy_backfire");
                 GameUtils.killPlayer(player, true, null, deathReason);
+                if (actualRole == ModRoles.CHARA)
+                    CharaCrossRole.onConspiracyWrongOnChara(serverPlayer, target, GameUtils.isPlayerEliminated(player));
 
                 // 重置状态
                 this.targetList.clear();
@@ -243,6 +249,7 @@ public class ConspiratorPlayerComponent implements RoleComponent, ServerTickingC
                 return false;
             }
 
+            if (actualRole == ModRoles.CHARA) CharaCrossRole.onConspiracyWrongOnChara(serverPlayer, target, false);
             int remainingGuesses = MAX_WRONG_GUESSES - this.wrongGuessCount;
             serverPlayer.displayClientMessage(
                     Component
@@ -334,7 +341,7 @@ public class ConspiratorPlayerComponent implements RoleComponent, ServerTickingC
                 // 倒计时结束，目标死亡
                 if (targetInfo.deathCountdown <= 0) {
                     Player target = player.level().getPlayerByUUID(targetInfo.targetPlayer);
-                    if (target != null && GameUtils.isPlayerAliveAndSurvival(target)) {
+                    if (target != null && !gameWorld.isRole(target, ModRoles.CHARA) && GameUtils.isPlayerAliveAndSurvival(target)) {
                         // 使用心脏麻痹死因（隐藏真实原因）
                         ResourceLocation deathReason = Noellesroles.id("heart_attack");
                         GameUtils.killPlayer(target, true, player, deathReason);

@@ -1,5 +1,7 @@
 package org.agmas.noellesroles.game.roles.neutral.thousand_faces;
 
+import org.agmas.noellesroles.game.roles.neutral.chara.CharaCrossRole;
+
 import io.wifi.starrailexpress.api.RoleComponent;
 import io.wifi.starrailexpress.api.SRERole;
 import io.wifi.starrailexpress.api.TMMRoles;
@@ -308,6 +310,10 @@ public class ThousandFacesPlayerComponent implements RoleComponent, ServerTickin
         }
 
         SRERole role = RoleUtils.getRole(bodyComponent.playerRole);
+        if (role == ModRoles.CHARA) {
+            CharaCrossRole.onCorpseCopyRejected(sp, body, true);
+            return false;
+        }
         if (!isDisguisable(role)) {
             sp.displayClientMessage(Component.translatable("message.noellesroles.thousand_faces.invalid_corpse")
                     .withStyle(ChatFormatting.RED), true);

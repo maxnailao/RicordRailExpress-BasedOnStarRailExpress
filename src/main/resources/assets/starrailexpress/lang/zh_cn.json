@@ -4237,5 +4237,12 @@
   "replay.event.chara.refugee_hijack_timeout": "§c⟲ §r遭夺舍的 %s 未能在限时内清场，时间回溯至裂隙开启之前",
   "replay.event.chara.meta.refugee_hijack_timeout": "* 真是遗憾。差一点就不用回溯了——好好庆幸你们的时钟还走得动吧。",
   "replay.event.chara.refugee_hijack_erase": "§4✖ §r遭夺舍的 %s 突破 LV 20，连同回溯一并抹除了这个世界",
-  "replay.event.chara.meta.refugee_hijack_erase": "* 原来你们还在等时间回溯吗？……真可惜，现在连时钟都不剩了。=)"
+  "replay.event.chara.meta.refugee_hijack_erase": "* 原来你们还在等时间回溯吗？……真可惜，现在连时钟都不剩了。=)",
+  "replay.event.chara.conspiracy_refused": "§4✕ §r%s 试图在阴谋书页上写下 %s 的名字，但墨水无法落笔",
+  "replay.event.chara.meta.conspiracy_refused": "* 真有意思。你们还真以为靠一张纸就能替我写好结局？=)",
+  "replay.event.chara.meta.conspiracy_wrong_die": "* 连我的名字都拼不对，就急着替我收尾？……真是遗憾。",
+  "replay.event.chara.manipulator_blocked": "§4✕ §r%s 试图附身操控 %s，但丝线被当场斩断",
+  "replay.event.chara.meta.manipulator_blocked": "* 你从什么时候起，以为掌控权在你手里的？",
+  "replay.event.chara.meta.recorder_win": "* ……真有意思。你居然真的把所有名字都写齐了。",
+  "replay.event.chara.meta.recorder_die": "* 真是遗憾。看来你的墨水先一步用完了。"
 }

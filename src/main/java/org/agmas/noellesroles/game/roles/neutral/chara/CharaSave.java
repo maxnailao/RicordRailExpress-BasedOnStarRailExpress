@@ -75,6 +75,7 @@ final class CharaSave {
     }
 
     static boolean use(ServerPlayer player, boolean reset) {
+        if (CharaCrossRole.controlled(player)) return false;
         var data = CharaRole.data(player);
         if (data == null || !CharaRole.active(player)) return false;
         if (data.refugeeHijack) {

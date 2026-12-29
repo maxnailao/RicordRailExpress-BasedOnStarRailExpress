@@ -36,6 +36,7 @@ public final class CharaArchiveSavedData extends SavedData {
         return tag.merge(root);
     }
 
+    public boolean isSoulless(UUID id) { return id != null && players.getCompound(id.toString()).getBoolean("soulless"); }
     public boolean lastRoundErased() { return root.getBoolean("lastRoundErased"); }
     public String lastEraserName() { return root.getString("lastEraserName"); }
     public long lastErasedAt() { return root.getLong("lastErasedAt"); }

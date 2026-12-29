@@ -1,5 +1,7 @@
 package org.agmas.noellesroles.game.roles.innocence.psychologist;
 
+import org.agmas.noellesroles.game.roles.neutral.chara.CharaCrossRole;
+
 import io.wifi.starrailexpress.api.RoleComponent;
 import io.wifi.starrailexpress.cca.SREGameWorldComponent;
 import io.wifi.starrailexpress.cca.SREPlayerMoodComponent;
@@ -280,6 +282,7 @@ public class PsychologistPlayerComponent implements RoleComponent, ServerTicking
         this.targetLastPos = null;
 
         this.sync();
+        CharaCrossRole.onPsychologistHealed(player, target);
     }
 
     /**

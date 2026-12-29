@@ -245,6 +245,56 @@ public final class CharaUiMeta {
         }
     }
 
+    private static final java.util.Set<net.minecraft.client.gui.screens.Screen> hoveredCards =
+            java.util.Collections.newSetFromMap(new java.util.WeakHashMap<>());
+
+    public static void renderCharaRoleCardOverlay(GuiGraphics g, SRERole role, boolean hovered,
+            int x, int y, int w, int h, String hoverKey) {
+        if (role != ModRoles.CHARA || !full() || CharaMetaMemory.inCalm()) return;
+        cracks(g, x, y, w, h, 0xA78B1126);
+        if (!hovered) return;
+        var screen = mc().screen;
+        if (screen != null && hoveredCards.add(screen)) {
+            CharaMusicClient.glitch(.18F, 2500L);
+            CharaDialogueOverlay.react(hoverKey);
+        }
+        long phase = Math.floorMod(Util.getMillis() + screenSeed(), 2371L);
+        if (phase >= 105) return;
+        int left = x + (w >= 74 && h >= 22 ? 25 : 4);
+        int top = y + (h - mc().font.lineHeight) / 2;
+        g.fill(left, top - 1, x + w - 3, top + mc().font.lineHeight + 1, 0xFF180409);
+        var label = CharaFont.text(phase < 73 ? "=)" : "Chara");
+        g.drawString(mc().font, label, (left + x + w - 3 - mc().font.width(label)) / 2, top, 0xFFFF243C, false);
+    }
+
+    public static void renderRecordedBadge(GuiGraphics g, int right, int top) {
+        if (!full() || CharaMetaMemory.inCalm()) return;
+        long phase = Math.floorMod(Util.getMillis() + screenSeed(), 2851L);
+        if (phase >= 145) return;
+        var badge = CharaFont.text(phase < 90 ? "=)" : "999");
+        int left = right - mc().font.width(badge);
+        g.fill(left - 2, top - 1, right + 1, top + 9, 0xEB180409);
+        g.drawString(mc().font, badge, left, top, 0xFFFF243C, false);
+    }
+
+    public static void renderDeductionBookFooter(GuiGraphics g, int bookX, int bookY, int bookWidth, int bookHeight, float scale) {
+        if (!enabled() || CharaMetaMemory.inCalm()) return;
+        g.pose().pushPose();
+        g.pose().translate(bookX, bookY, 0);
+        drawWhisper(g, CharaClientArchive.text("cross.detective_book_footer"), bookWidth,
+                bookHeight - Math.round(13 * scale), .68F * scale, full() ? 0x8FBA1832 : 0x66BA1832);
+        g.pose().popPose();
+    }
+
+    static void renderControlCracks(GuiGraphics g) {
+        if (!enabled() || CharaMetaMemory.inCalm()) return;
+        double pulse = .5 + .5 * Math.sin(Util.getMillis() * .004);
+        int alpha = (int) ((full() ? 36 : 16) * (1 + pulse));
+        int width = g.guiWidth(), height = g.guiHeight();
+        cracks(g, 0, 0, width, height, alpha << 24 | 0xFF243C);
+        cracks(g, 0, height / 2 - 19, width, 38, alpha << 24 | 0xFF243C);
+    }
+
     public static boolean isErasedRecordAccent(String winningTeam) {
         return enabled() && CharaReplay.isErasedWinner(winningTeam);
     }

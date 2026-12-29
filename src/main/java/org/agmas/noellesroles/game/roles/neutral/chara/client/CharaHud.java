@@ -10,6 +10,7 @@ import net.minecraft.Util;
 import net.minecraft.client.resources.sounds.SimpleSoundInstance;
 import org.agmas.noellesroles.game.roles.neutral.chara.CharaSounds;
 import org.agmas.noellesroles.role.ModRoles;
+import io.wifi.starrailexpress.client.StatusBarHUD;
 import io.wifi.starrailexpress.cca.SREGameWorldComponent;
 import io.wifi.starrailexpress.cca.SREPlayerShopComponent;
 import org.agmas.noellesroles.client.NoellesrolesClient;
@@ -69,7 +70,63 @@ public final class CharaHud {
     private static boolean instinctBeforeSave;
     static final Map<UUID, CharaPackets.Entry> vision = new HashMap<>();
 
+    private static int backlashTicks, backlashTotal;
+    private static String backlashFrom = "", backlashTo = "";
+    private static boolean manipulatorCharaActive;
+
+    private static void clearCrossRole() {
+        backlashTicks = backlashTotal = 0;
+        backlashFrom = backlashTo = "";
+        manipulatorCharaActive = false;
+    }
+
+    private static boolean receiveCrossRole(CompoundTag tag) {
+        if (tag.contains("conspiracyBacklashTicks")) {
+            backlashTicks = tag.getInt("conspiracyBacklashTicks");
+            backlashTotal = tag.getInt("conspiracyBacklashTotal");
+            backlashFrom = tag.getString("conspiracyFrom");
+            backlashTo = tag.getString("conspiracyTo");
+            return true;
+        }
+        if (!tag.contains("manipulatorCharaActive")) return false;
+        manipulatorCharaActive = tag.getBoolean("manipulatorCharaActive");
+        return true;
+    }
+
+    private static int backlashTop() {
+        return StatusBarHUD.getInstance().getOccupiedBottomEdge() + 12;
+    }
+
+    static int backlashBottom() {
+        return backlashTicks > 0 ? backlashTop() + 34 : 0;
+    }
+
+    private static void renderCrossRole(GuiGraphics g, float partialTick) {
+        if (manipulatorCharaActive) CharaUiMeta.renderControlCracks(g);
+        if (backlashTicks <= 0) return;
+        int cx = g.guiWidth() / 2, top = backlashTop();
+        int width = Math.min(236, g.guiWidth() - 12), left = cx - width / 2;
+        float remaining = Math.max(0, backlashTicks - partialTick);
+        long age = (long) ((backlashTotal - remaining) * 50);
+        float progress = Math.clamp(age / 1600F, 0F, 1F);
+        g.fill(left, top, left + width, top + 34, 0xE6000000);
+        g.renderOutline(left, top, width, 34, 0xFFFF243C);
+        g.renderOutline(left + 2, top + 2, width - 4, 30, 0xA88D1028);
+        boolean effects = CharaClientConfig.enabled() && !CharaMetaMemory.inCalm();
+        if (!effects) progress = progress < .5F ? 0F : 1F;
+        else if (progress == 1F && age % 2140 < 75) cx += CharaClientConfig.full() ? 2 : 1;
+        CharaFont.overwrite(g, backlashFrom, backlashTo, progress, age, cx, top + 6, 1.0F, 0xFFFF243C, false, Math.min(220, width - 12));
+        int tenths = Math.max(1, (int) Math.ceil(remaining / 2F));
+        String timer = "00:" + (tenths < 100 ? "0" : "") + tenths / 10 + "." + tenths % 10;
+        String hint = Component.translatable("hud.noellesroles.chara.conspiracy_backlash_hint").getString();
+        var font = Minecraft.getInstance().font;
+        String line = timer + "  " + hint;
+        int lineWidth = Math.min(width - 12, font.width(CharaFont.text(line)));
+        CharaFont.fit(g, line, (g.guiWidth() - lineWidth) / 2, top + 19, lineWidth, 0xFFFF243C, false);
+    }
+
     private static void clearMarks(Minecraft client) {
+        clearCrossRole();
         instinctBeforeSave = false;
         vision.clear();
         markedPlayers.clear();
@@ -140,6 +197,9 @@ public final class CharaHud {
         OnGetInstinctHighlight.EVENT.addPhaseOrdering(net.fabricmc.fabric.api.event.Event.DEFAULT_PHASE, suppressPhase);
         OnGetInstinctHighlight.EVENT.register((entity, instinct) -> {
             var local = Minecraft.getInstance().player;
+            var marked = markedPlayers.get(entity.getUUID());
+            if (marked != null && marked.untilMillis > Util.getMillis() && local != null
+                    && GameUtils.isPlayerAliveAndSurvival(local) && !entity.isInvisibleTo(local)) return marked.color;
             var e = vision.get(entity.getUUID());
             if (e != null && (!e.instinctOnly() || instinct) && local != null && GameUtils.isPlayerAliveAndSurvival(local)
                     && !entity.isInvisibleTo(local)) {
@@ -158,8 +218,6 @@ public final class CharaHud {
                 return -1;
             }
             if (!(entity instanceof Player player)) return -1;
-            var marked = markedPlayers.get(player.getUUID());
-            if (marked != null && marked.untilMillis > Util.getMillis()) return marked.color;
             var viewer = Minecraft.getInstance().player;
             if (pacifiedAllies.contains(player.getUUID()) && viewer != null && viewer != player && SREClient.gameComponent != null
                     && !pacifiedAllies.contains(viewer.getUUID()) && SREClient.gameComponent.isKillerTeam(viewer)) return 0x66D9FF;
@@ -191,12 +249,16 @@ public final class CharaHud {
                 (packet, ctx) -> CharaClientArchive.receive(packet));
         EntityRendererRegistry.register(ModEntities.SAVE_STAR, SaveStarEntityRenderer::new);
         ClientPlayNetworking.registerGlobalReceiver(CharaPackets.State.ID, (packet, ctx) -> {
+            if (receiveCrossRole(packet.data())) return;
             if (packet.data().contains("nativeCharaRefugeeCountdown")) {
                 setNativeCharaRefugeeCountdown(packet.data().getBoolean("nativeCharaRefugeeCountdown"));
                 if (packet.data().getBoolean("charaRefugeeExperienced")) CharaMetaMemory.onCharaRefugeeExperience();
                 return;
             }
-            if (packet.data().getBoolean("charaRoundStart")) setNativeCharaRefugeeCountdown(false);
+            if (packet.data().getBoolean("charaRoundStart")) {
+                clearCrossRole();
+                setNativeCharaRefugeeCountdown(false);
+            }
             if (packet.data().contains("refugeeHijackOmen") || packet.data().getBoolean("refugeeHijackRewind")) {
                 LooseEndCinematicClient.hijackState(packet.data());
                 return;
@@ -291,6 +353,8 @@ public final class CharaHud {
             CharaWindowMeta.tick(client);
             boolean running = client.player != null && GameUtils.isGameRunning(client.player);
             if (running != refugeeRoundRunning) setNativeCharaRefugeeCountdown(false);
+            if (!running && refugeeRoundRunning) clearMarks(client);
+            else if (backlashTicks > 0 && !client.isPaused()) backlashTicks--;
             refugeeRoundRunning = running;
             long now = Util.getMillis();
             if (nativeCharaRefugeeCountdown && now - nativeCharaRefugeeCountdownAtMs >= 1500L
@@ -327,6 +391,7 @@ public final class CharaHud {
             if (client.options.hideGui || client.screen instanceof CharaEraseChoiceScreen) return;
             float partialTick = delta.getGameTimeDeltaPartialTick(true);
             render(graphics, client, partialTick);
+            renderCrossRole(graphics, partialTick);
             if (client.screen == null) CharaDialogueOverlay.render(graphics);
             CharaEffects.render(graphics, partialTick);
             CharaCombatOverlay.render(graphics, client.font);

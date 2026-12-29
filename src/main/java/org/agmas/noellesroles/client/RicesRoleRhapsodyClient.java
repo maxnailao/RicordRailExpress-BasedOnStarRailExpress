@@ -1,5 +1,7 @@
 package org.agmas.noellesroles.client;
 
+import org.agmas.noellesroles.menu.ModScreenHandlers;
+
 import io.wifi.starrailexpress.cca.SREAbilityPlayerComponent;
 import io.wifi.starrailexpress.cca.SREGameWorldComponent;
 import io.wifi.starrailexpress.client.gui.screen.map_dev.MapBuildHelperScreen;
@@ -202,6 +204,7 @@ public class RicesRoleRhapsodyClient implements ClientModInitializer {
         if (client.player == null)
             return;
 
+        if (client.player.getCooldowns().isOnCooldown(ModItems.CONSPIRACY_PAGE)) return;
         // 验证玩家持有书页
         ItemStack mainHand = client.player.getItemInHand(InteractionHand.MAIN_HAND);
         ItemStack offHand = client.player.getItemInHand(InteractionHand.OFF_HAND);

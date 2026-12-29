@@ -200,6 +200,14 @@ public final class CharaMeta {
         if (player != null) round(player.serverLevel()).fallenPlayers.add(player.getUUID());
     }
 
+    public static boolean wasFallen(ServerLevel level, UUID id) {
+        if (level == null || id == null) return false;
+        var current = ROUNDS.get(level);
+        return current != null && current.fallenPlayers.contains(id)
+                || FALLEN_AT_END.getOrDefault(level, Set.of()).contains(id)
+                || CharaRole.fallen(level.getServer().getPlayerList().getPlayer(id));
+    }
+
     public static boolean isSettlementFrisk(ServerLevel level, UUID id) {
         if (level == null || id == null) return false;
         var online = level.getServer().getPlayerList().getPlayer(id);
@@ -867,6 +875,7 @@ public final class CharaMeta {
     }
 
     static void castEraseSlash(ServerPlayer player, CharaRoleData data, long now) {
+        if (CharaCrossRole.controlled(player)) return;
         var round = round(player.serverLevel());
         Vec3 eye = player.getEyePosition().add(0, -.22, 0);
         Vec3 look = player.getLookAngle();

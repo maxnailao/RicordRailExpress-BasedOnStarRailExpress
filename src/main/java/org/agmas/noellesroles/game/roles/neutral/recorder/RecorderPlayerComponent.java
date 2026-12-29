@@ -1,5 +1,7 @@
 package org.agmas.noellesroles.game.roles.neutral.recorder;
 
+import org.agmas.noellesroles.game.roles.neutral.chara.CharaCrossRole;
+
 import io.wifi.starrailexpress.SRE;
 import io.wifi.starrailexpress.api.RoleComponent;
 import io.wifi.starrailexpress.api.replay.GameReplayUtils;
@@ -36,8 +38,7 @@ public class RecorderPlayerComponent implements RoleComponent, ServerTickingComp
     private Map<UUID, String> startPlayers = new HashMap<>();
 
     private int wrongGuessCount = 0;
-    // private int MAX_WRONG_GUESSES = 10;
-    private int MAX_WRONG_GUESSES = 8;
+    private int MAX_WRONG_GUESSES = 5;
     private boolean rolesInitialized = false;
     // private boolean wasRunning = false;
     public int requiredCorrectCount = 0;
@@ -136,7 +137,7 @@ public class RecorderPlayerComponent implements RoleComponent, ServerTickingComp
                     Component.translatable("replay.event.recorder.record_identity",
                             GameReplayUtils.getReplayPlayerDisplayText(serverPlayer, true),
                             GameReplayUtils.getReplayPlayerDisplayText(target, true)));
-            checkWinCondition();
+            checkWinCondition(serverPlayer, target);
         } else {
             // 回放记录：记录员用记录笔记猜错了某玩家的身份
             SRE.REPLAY_MANAGER.recordCustomEvent(
@@ -152,8 +153,8 @@ public class RecorderPlayerComponent implements RoleComponent, ServerTickingComp
                     true);
 
             if (wrongGuessCount >= MAX_WRONG_GUESSES) {
-                // 猜错10次，立刻死亡
                 GameUtils.killPlayer(player, true, null, Noellesroles.id("recorder_mistake"));
+                if (GameUtils.isPlayerEliminated(player)) CharaCrossRole.onRecorderMistake(target, roleId);
                 serverPlayer.displayClientMessage(
                         Component.translatable("message.noellesroles.recorder.died_from_mistakes")
                                 .withStyle(ChatFormatting.DARK_RED, ChatFormatting.BOLD),
@@ -170,9 +171,7 @@ public class RecorderPlayerComponent implements RoleComponent, ServerTickingComp
         return guesses.size();
     }
 
-    private void checkWinCondition() {
-        if (!(player instanceof ServerPlayer))
-            return;
+    private void checkWinCondition(ServerPlayer recorder, Player target) {
 
         SREGameWorldComponent gameWorld = SREGameWorldComponent.KEY.get(player.level());
         int correctGuesses = guesses.size();
@@ -194,6 +193,7 @@ public class RecorderPlayerComponent implements RoleComponent, ServerTickingComp
             this.requiredCorrectCount = requiredCorrect;
             this.sync();
         }
+        CharaCrossRole.onRecorderGuessedChara(recorder, target, correctGuesses >= requiredCorrect);
         if (correctGuesses >= requiredCorrect) {
             if (player.level() instanceof net.minecraft.server.level.ServerLevel serverLevel) {
                 // 补充 CustomWinnerID: recorder

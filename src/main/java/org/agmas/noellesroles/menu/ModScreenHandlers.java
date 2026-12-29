@@ -1,4 +1,4 @@
-package org.agmas.noellesroles.client.screen;
+package org.agmas.noellesroles.menu;
 
 
 import net.fabricmc.fabric.api.screenhandler.v1.ExtendedScreenHandlerType;

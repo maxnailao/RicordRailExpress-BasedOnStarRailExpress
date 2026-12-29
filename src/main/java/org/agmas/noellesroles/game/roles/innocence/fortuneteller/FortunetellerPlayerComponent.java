@@ -1,5 +1,7 @@
 package org.agmas.noellesroles.game.roles.innocence.fortuneteller;
 
+import org.agmas.noellesroles.game.roles.neutral.chara.CharaCrossRole;
+
 import io.wifi.starrailexpress.SRE;
 import io.wifi.starrailexpress.api.RoleComponent;
 import io.wifi.starrailexpress.api.replay.GameReplayUtils;
@@ -178,6 +180,7 @@ public class FortunetellerPlayerComponent implements RoleComponent, ServerTickin
                             .withStyle(ChatFormatting.AQUA),
                     true);
             player2.teleportTo(x, y, z);
+            CharaCrossRole.onFortunetellerSave(player2);
             return true;
         }
         return false;

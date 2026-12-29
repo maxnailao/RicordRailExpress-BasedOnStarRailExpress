@@ -10,6 +10,10 @@ import net.minecraft.client.gui.components.Button;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.ResourceLocation;
 import org.agmas.noellesroles.client.screen.RecorderScreen;
+import org.agmas.noellesroles.component.ModComponents;
+import org.agmas.noellesroles.game.roles.neutral.chara.client.CharaClientConfig;
+import org.agmas.noellesroles.game.roles.neutral.chara.client.CharaUiMeta;
+import org.agmas.noellesroles.role.ModRoles;
 
 import java.util.UUID;
 
@@ -50,6 +54,11 @@ public class RecorderPlayerWidget extends Button {
             }
         }
         if (hasGuessed) {
+            var local = Minecraft.getInstance().player;
+            if (CharaClientConfig.full() && local != null && ModRoles.CHARA.identifier().equals(
+                    ModComponents.RECORDER.get(local).getGuesses().get(playerUuid))) {
+                CharaUiMeta.renderRecordedBadge(context, getX() + size, getY());
+            }
             Font textRenderer = Minecraft.getInstance().font;
             var msg = Component.translatable("screen.noellesroles.recorder.hasrecorded")
                     .withStyle(ChatFormatting.YELLOW);

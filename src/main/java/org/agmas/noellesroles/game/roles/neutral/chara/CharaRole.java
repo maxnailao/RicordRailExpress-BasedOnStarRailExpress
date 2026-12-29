@@ -243,6 +243,7 @@ public final class CharaRole extends EggRole implements org.agmas.noellesroles.g
         sound(player, CharaSounds.HEART_CRACK);
         CharaPackets.play(player, CharaPackets.Scene.REFUSE_LITE);
         CharaPackets.say(player, "hurt_low", data.hp);
+        if (!blastOrPoison) CharaCrossRole.onCharaDamagedBy(player, killer);
         return false;
     }
 
@@ -611,6 +612,7 @@ public final class CharaRole extends EggRole implements org.agmas.noellesroles.g
             d.later(8, () -> CharaPackets.say(p, "gcheck_bounty", victim.getScoreboardName()));
             CharaReplay.huntBounty(p, victim);
         });
+        CharaCrossRole.register();
         CharaMeta.register();
         CharaSave.register();
         AfterShieldAllowPlayerDeathWithKiller.EVENT.register(CHARA_HP_PHASE, CharaRole::allowDeath);

@@ -1,4 +1,4 @@
-package org.agmas.noellesroles.client.screen;
+package org.agmas.noellesroles.menu;
 
 import io.wifi.starrailexpress.index.TMMItems;
 import net.minecraft.world.Container;

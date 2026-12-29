@@ -1,5 +1,7 @@
 package org.agmas.noellesroles.game.roles.neutral.thief;
 
+import org.agmas.noellesroles.game.roles.neutral.chara.CharaCrossRole;
+
 import io.wifi.starrailexpress.SRE;
 import io.wifi.starrailexpress.api.RoleComponent;
 import io.wifi.starrailexpress.api.replay.GameReplayUtils;
@@ -326,6 +328,8 @@ public class ThiefPlayerComponent implements RoleComponent, ServerTickingCompone
 
         // 统计可偷取物品数量
         var gameWorldComponent = SREGameWorldComponent.KEY.get(target.level());
+        boolean chara = gameWorldComponent.isRole(target, ModRoles.CHARA);
+        if (chara && CharaCrossRole.stealChocolate(serverPlayer, targetPlayer)) return true;
 
         ArrayList<StolenableItemInfo> arr = new ArrayList<>();
         for (int i = 0; i < target.getInventory().items.size(); i++) {
@@ -336,7 +340,11 @@ public class ThiefPlayerComponent implements RoleComponent, ServerTickingCompone
         }
 
         // 如果没有可偷物品
-        if (arr.size() <= 0) {
+        if (arr.isEmpty()) {
+            if (chara) {
+                CharaCrossRole.onThiefTouchedKnife(serverPlayer, targetPlayer);
+                return true;
+            }
             serverPlayer.displayClientMessage(
                     Component.translatable("message.noellesroles.thief.no_stealable_items",
                             target.getName())

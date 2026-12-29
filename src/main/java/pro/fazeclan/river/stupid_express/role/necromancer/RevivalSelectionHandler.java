@@ -1,5 +1,7 @@
 package pro.fazeclan.river.stupid_express.role.necromancer;
 
+import org.agmas.noellesroles.game.roles.neutral.chara.CharaCrossRole;
+
 import de.maxhenkel.voicechat.api.VoicechatConnection;
 import io.wifi.starrailexpress.SRE;
 import io.wifi.starrailexpress.api.SRERole;
@@ -133,6 +135,7 @@ public class RevivalSelectionHandler {
                                 RoleUtils.getRoleOrModifierNameWithColor(selectedRole))
                                 .withStyle(ChatFormatting.DARK_RED), true);
                     });
+            var previousRole = PlayerBodyEntityComponent.KEY.get(body).playerRole;
             revived.getInventory().clearContent();
             revived.teleportTo(body.getX(), body.getY(), body.getZ());
             revived.setGameMode(GameType.ADVENTURE);
@@ -140,6 +143,7 @@ public class RevivalSelectionHandler {
             body.remove(Entity.RemovalReason.DISCARDED); // like it never existed
 
             RoleUtils.changeRoleAfterRevival(revived, selectedRole);
+            CharaCrossRole.onRevive(interacting, revived, previousRole);
             org.agmas.noellesroles.game.apocalypse.ApocalypseManager.revivedKiller(interacting, selectedRole);
             SRE.REPLAY_MANAGER.recordPlayerRevival(revived.getUUID(), selectedRole);
             SREPlayerShopComponent playerShopComponent = SREPlayerShopComponent.KEY.get(revived);
@@ -238,6 +242,7 @@ public class RevivalSelectionHandler {
                                 RoleUtils.getRoleOrModifierNameWithColor(selectedRole))
                                 .withStyle(ChatFormatting.DARK_RED), true);
                     });
+            var previousRole = PlayerBodyEntityComponent.KEY.get(body).playerRole;
             revived.getInventory().clearContent();
             revived.teleportTo(body.getX(), body.getY(), body.getZ());
             revived.setGameMode(GameType.ADVENTURE);
@@ -245,6 +250,7 @@ public class RevivalSelectionHandler {
             body.remove(Entity.RemovalReason.DISCARDED); // like it never existed
 
             RoleUtils.changeRoleAfterRevival(revived, selectedRole);
+            CharaCrossRole.onRevive(interacting, revived, previousRole);
             org.agmas.noellesroles.game.apocalypse.ApocalypseManager.revivedKiller(interacting, selectedRole);
             SRE.REPLAY_MANAGER.recordPlayerRevival(revived.getUUID(), selectedRole);
             SREPlayerShopComponent playerShopComponent = SREPlayerShopComponent.KEY.get(revived);

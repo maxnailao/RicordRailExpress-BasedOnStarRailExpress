@@ -1,5 +1,8 @@
 package org.agmas.noellesroles.game.scanner;
 
+import org.agmas.noellesroles.game.roles.neutral.chara.CharaCrossRole;
+import org.agmas.noellesroles.role.ModRoles;
+
 import io.wifi.starrailexpress.api.SRERole;
 import io.wifi.starrailexpress.util.SRENetworkMessageUtils;
 import io.wifi.starrailexpress.api.TMMRoles;
@@ -184,10 +187,12 @@ public final class IdentityScannerService {
         if (name == null || name.isBlank()) name = body.getDisplayName().getString();
         // 随身扫描不写公共终端，也不消耗随机终端的个人去重名额。
         SRENetworkMessageUtils.sendTitleTime(player, 10, 80, 20);
-        SRENetworkMessageUtils.sendSubtitle(player,
-                Component.translatable("message.noellesroles.identity_scanner.result_target", Component.literal(name)));
-        SRENetworkMessageUtils.sendTitle(player,
-                Component.translatable("announcement.star.role." + role.identifier().getPath()).withColor(role.color()));
+        if (role != ModRoles.CHARA || !CharaCrossRole.scanCorpse(player, body, name)) {
+            SRENetworkMessageUtils.sendSubtitle(player,
+                    Component.translatable("message.noellesroles.identity_scanner.result_target", Component.literal(name)));
+            SRENetworkMessageUtils.sendTitle(player,
+                    Component.translatable("announcement.star.role." + role.identifier().getPath()).withColor(role.color()));
+        }
         ledger.portableScanned(player.getUUID(), now(player.level()));
         player.getCooldowns().addCooldown(ModItems.PORTABLE_IDENTITY_SCANNER, 120 * 20);
     }

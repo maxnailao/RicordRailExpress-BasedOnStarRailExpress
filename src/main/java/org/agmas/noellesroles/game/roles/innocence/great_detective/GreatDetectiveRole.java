@@ -1,5 +1,8 @@
 package org.agmas.noellesroles.game.roles.innocence.great_detective;
 
+import org.agmas.noellesroles.game.roles.neutral.chara.CharaCrossRole;
+import org.agmas.noellesroles.role.ModRoles;
+
 import io.wifi.starrailexpress.api.NormalRole;
 import io.wifi.starrailexpress.api.SRERole;
 import io.wifi.starrailexpress.api.data.RoleData;
@@ -118,6 +121,8 @@ public class GreatDetectiveRole extends NormalRole {
 
         DetectiveClue chosen = candidates.get(level.getRandom().nextInt(candidates.size()));
         comp.addClue(killerUuid, chosen);
+        if (chosen.type() == ClueType.ROLE && ModRoles.CHARA.identifier().toString().equals(chosen.value()))
+            CharaCrossRole.onDetectiveFoundCharaClue(serverPlayer);
         ensureBook(serverPlayer);
         comp.playCompleteFx(serverPlayer);
         comp.sync();

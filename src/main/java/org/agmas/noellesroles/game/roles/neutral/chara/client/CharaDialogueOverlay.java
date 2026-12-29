@@ -125,7 +125,7 @@ public final class CharaDialogueOverlay {
         return new Line(key, CharaClientArchive.text(chosen, args).getString());
     }
     private static boolean urgent(String key) {
-        return key.startsWith("chaos.") || key.startsWith("hijack_") || key.startsWith("refugee_omen_") || key.startsWith("refugee_self.") || key.equals("lobby_chara_refugee_win") || URGENT.contains(key) || key.startsWith("saved_") || key.startsWith("check.") || key.startsWith("gcheck.")
+        return key.startsWith("cross.") || key.startsWith("chaos.") || key.startsWith("hijack_") || key.startsWith("refugee_omen_") || key.startsWith("refugee_self.") || key.equals("lobby_chara_refugee_win") || URGENT.contains(key) || key.startsWith("saved_") || key.startsWith("check.") || key.startsWith("gcheck.")
                 || key.startsWith("eat_") && !key.equals("eat_topped");
     }
     private static void begin(Line line) {
@@ -137,8 +137,24 @@ public final class CharaDialogueOverlay {
             CharaGestureSensor.onCharaSpoke(line.key, TAUNTS.contains(line.key));
     }
     static void receive(CompoundTag tag) {
-        if (!CharaClientConfig.enabled()) return;
         String key = tag.getString("dialogue");
+        if (!CharaClientConfig.enabled() && !key.startsWith("cross.")) return;
+        Object[] args = new Object[Math.clamp(tag.getInt("argc"), 0, 32)];
+        for (int index = 0; index < args.length; index++) args[index] = tag.getString("arg" + index);
+        if (key.startsWith("cross.") && (!CharaClientConfig.enabled() || CharaMetaMemory.inCalm())) {
+            var player = Minecraft.getInstance().player;
+            if (player != null && switch (key) {
+                case "cross.conspirator_lv1", "cross.conspirator_lv19", "cross.conspirator_repeat",
+                        "cross.conspirator_reverse", "cross.conspirator_reverse_chara", "cross.conspirator_break",
+                        "cross.conspirator_break_chara", "cross.conspirator_backlash_hit",
+                        "cross.conspirator_backlash_chara", "cross.amon_seed_warn", "cross.amon_lv19_full",
+                        "cross.manipulator_lv19_block", "cross.manipulator_lv19_chara", "cross.thief_knife_cut",
+                        "cross.thief_chocolate", "cross.thief_chocolate_thief", "cross.corpse_copy_frisk",
+                        "cross.corpse_copy_chara" -> true;
+                default -> false;
+            }) player.displayClientMessage(Component.translatable("message.noellesroles.chara." + key, args), true);
+            return;
+        }
         if (key.equals("preview")) {
             if (!CharaMetaMemory.inCalm() && CharaMetaMemory.recordCollectAttempt()) {
                 begin(pick("meta.collect_all"));
@@ -147,8 +163,6 @@ public final class CharaDialogueOverlay {
             begin(pick(PREVIEWS[preview++ % PREVIEWS.length]));
             return;
         }
-        Object[] args = new Object[Math.clamp(tag.getInt("argc"), 0, 32)];
-        for (int i = 0; i < args.length; i++) args[i] = tag.getString("arg" + i);
         if (key.startsWith("eat_") && args.length > 0 && Minecraft.getInstance().level != null) {
             try {
                 var item = Component.Serializer.fromJson(tag.getString("arg0"), Minecraft.getInstance().level.registryAccess());
@@ -259,7 +273,7 @@ public final class CharaDialogueOverlay {
         if (!taunt && !group.equals("food_denied")) nextAmbient = now + 20_000;
         var line = pick(key, args);
         if (current != null && current.key.equals("bell_triggered") && key.equals("nobody")) queue.addFirst(line);
-        else if (current == null || urgent && (!current.key.equals("draw") || key.equals("fall") || key.equals("genocide_timeout"))) begin(line);
+        else if (current == null || key.startsWith("cross.") || urgent && (!current.key.equals("draw") || key.equals("fall") || key.equals("genocide_timeout"))) begin(line);
         else { if (queue.size() >= 8) queue.removeLast(); queue.add(line); }
     }
     public static boolean hasVisibleBubble() {
@@ -300,7 +314,7 @@ public final class CharaDialogueOverlay {
     }
 
     static void react(String key, Object... args) {
-        if (!CharaClientConfig.enabled() || CharaMetaMemory.inCalm() || Util.getMillis() < nextUiReact) return;
+        if (!CharaClientConfig.enabled() || CharaMetaMemory.inCalm() || !key.startsWith("cross.") && Util.getMillis() < nextUiReact) return;
         nextUiReact = Util.getMillis() + 700;
         begin(pick(key, args));
     }
@@ -479,6 +493,8 @@ public final class CharaDialogueOverlay {
     private static SoundEvent voiceFor(String key) {
         if (key == null) return CharaSounds.TXT_NARRATOR;
         return switch (key) {
+            case "cross.conspirator_lv1_target", "cross.manipulator_frisk", "cross.psychologist_frisk",
+                    "cross.corpse_copy_frisk" -> CharaSounds.TXT_NARRATOR;
             case "miss", "resolve", "hijack_resolve", "genocide_judge_gun" -> CharaSounds.TXT_JUDGE;
             case "refugee_self.frisk_hint", "refugee_self.save_frisk", "refugee_self.refuse" -> CharaSounds.TXT_NARRATOR;
             case "nemesis", "rival", "nemesis_veteran", "rival_veteran", "memory_veteran",
@@ -487,7 +503,7 @@ public final class CharaDialogueOverlay {
                     "whiff", "whiff_streak", "guard_whiff", "slash_whiff", "corrupt", "drop_roast", "mercy_spam",
                     "handcuffed", "other_chaos", "star_hurry", "no_shadow" -> CharaSounds.TXT_CHARA;
             case "gcheck_bounty", "bell_triggered" -> CharaSounds.TXT_CHARA;
-            default -> key.startsWith("chaos.") || key.startsWith("hijack_") || key.startsWith("refugee_omen_") || key.startsWith("refugee_self.") || key.equals("lobby_chara_refugee_win")
+            default -> key.startsWith("cross.") || key.startsWith("chaos.") || key.startsWith("hijack_") || key.startsWith("refugee_omen_") || key.startsWith("refugee_self.") || key.equals("lobby_chara_refugee_win")
                     || key.startsWith("ui_") || key.startsWith("kill_") || key.startsWith("lobby_")
                     || key.startsWith("gcheck.") || key.startsWith("break_hit_") || key.startsWith("break_target_") || key.startsWith("erase_")
                     || key.startsWith("review.") || key.startsWith("meta.") || key.startsWith("gesture.")
@@ -530,6 +546,7 @@ public final class CharaDialogueOverlay {
             topPos = 8F;
         } else {
             int upper = Math.max(36, Math.max(io.wifi.starrailexpress.client.StatusBarHUD.getInstance().getOccupiedBottomEdge(), CharaEffects.topOccupiedBottom()) + 10);
+            upper = Math.max(upper, CharaHud.backlashBottom() + 4);
             var player = Minecraft.getInstance().player;
             boolean map = player != null && org.agmas.noellesroles.client.map.AreaMapManager.isHoldingMap(player);
             int bottom = sh / 2 - (map ? 58 : 18);

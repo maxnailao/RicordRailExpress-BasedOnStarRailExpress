@@ -1,5 +1,7 @@
 package org.agmas.noellesroles.game.roles.neutral.pelican;
 
+import org.agmas.noellesroles.game.roles.neutral.chara.CharaCrossRole;
+
 import org.agmas.noellesroles.commands.BroadcastCommand;
 import net.fabricmc.fabric.api.message.v1.ServerMessageEvents;
 import net.minecraft.ChatFormatting;
@@ -210,6 +212,7 @@ public final class PelicanManager {
 
         NoellesrolesVoiceChatPlugin.onPelicanStash(targetId, pelicanId);
         ApocalypseManager.swallowed(pelican, target);
+        CharaCrossRole.onSwallowed(target);
 
         // 记录回放：鹈鹕吞噬玩家
         SRE.REPLAY_MANAGER.recordCustomEvent(Component.translatable("replay.pelican.eat",

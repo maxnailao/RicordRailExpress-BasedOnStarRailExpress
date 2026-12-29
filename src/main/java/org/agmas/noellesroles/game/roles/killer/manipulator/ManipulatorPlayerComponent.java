@@ -1,6 +1,8 @@
 
 package org.agmas.noellesroles.game.roles.killer.manipulator;
 
+import org.agmas.noellesroles.game.roles.neutral.chara.CharaCrossRole;
+
 import io.wifi.starrailexpress.SRE;
 import io.wifi.starrailexpress.api.RoleComponent;
 import io.wifi.starrailexpress.api.RoleSkill;
@@ -205,6 +207,7 @@ public class ManipulatorPlayerComponent implements RoleComponent, ServerTickingC
 
         // 事件否决（其他职业/效果可豁免被操控）
         if (!AllowPlayerControlled.EVENT.invoker().allowControlled(player, targetPlayer)) {
+            if (CharaCrossRole.isLv19Chara(targetPlayer)) return;
             sp.displayClientMessage(Component.translatable("message.noellesroles.manipulator.control_blocked")
                     .withStyle(ChatFormatting.RED), true);
             return;
@@ -218,7 +221,7 @@ public class ManipulatorPlayerComponent implements RoleComponent, ServerTickingC
         int controlTime = GameConstants.getInTicks(0, config().manipulatorControlSeconds);
         final var inControlCCA = InControlCCA.KEY.get(targetPlayer);
         inControlCCA.isControlling = true;
-        inControlCCA.controlTimer = controlTime;
+        inControlCCA.controlTimer = CharaCrossRole.controlDuration(sp, targetPlayer, controlTime);
         inControlCCA.controller = player.getUUID();
         inControlCCA.sync();
 
@@ -246,6 +249,7 @@ public class ManipulatorPlayerComponent implements RoleComponent, ServerTickingC
             return;
 
         if (target != null) {
+            CharaCrossRole.stopControl(serverPlayer.serverLevel(), serverPlayer.getUUID(), target);
             Player targetPlayer = player.level().getPlayerByUUID(target);
             if (targetPlayer != null) {
                 InControlCCA.KEY.get(targetPlayer).stopControl();

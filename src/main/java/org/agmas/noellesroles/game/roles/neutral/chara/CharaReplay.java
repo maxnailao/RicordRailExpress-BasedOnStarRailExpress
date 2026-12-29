@@ -92,6 +92,24 @@ public final class CharaReplay {
         return list;
     }
 
+    static void conspiracyRefused(ServerPlayer conspirator, ServerPlayer chara) {
+        ReplayEventLog.recordPlayers(KEY_PREFIX + "conspiracy_refused", conspirator, chara);
+        recordStyled(crimsonPixel(META_PREFIX + "conspiracy_refused", false));
+    }
+
+    static void conspiracyWrongDie(ServerPlayer conspirator) {
+        recordStyled(crimsonPixel(META_PREFIX + "conspiracy_wrong_die", false));
+    }
+
+    static void manipulatorBlocked(ServerPlayer controller, ServerPlayer chara) {
+        ReplayEventLog.recordPlayers(KEY_PREFIX + "manipulator_blocked", controller, chara);
+        recordStyled(crimsonPixel(META_PREFIX + "manipulator_blocked", false));
+    }
+
+    static void recorderMeta(String kind) {
+        recordStyled(crimsonPixel(META_PREFIX + "recorder_" + kind, false));
+    }
+
     // ── 和平线（Frisk / LV 1） ──────────────────────────────────────────
 
     static void check(ServerPlayer owner, ServerPlayer target, boolean uneasy) {
@@ -341,6 +359,7 @@ public final class CharaReplay {
             case "hope3", "protect_save", "protect_save_killer", "save_success" -> "CHARA_PEACE";
             case "save_break", "wake_ally", "star_refuse", "star_refuse_killer",
                     "star_corrupt", "star_corrupt_unknown", "judge_miss", "genocide_timeout",
+                    "conspiracy_refused", "manipulator_blocked",
                     "refugee_hijack_repel", "refugee_hijack_timeout" -> "CHARA_EVENT";
             default -> null;
         };

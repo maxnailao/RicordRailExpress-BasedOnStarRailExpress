@@ -13,6 +13,8 @@ import net.minecraft.client.gui.screens.inventory.PageButton;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.ResourceLocation;
 import org.agmas.noellesroles.game.roles.innocence.great_detective.DetectiveClue;
+import org.agmas.noellesroles.game.roles.neutral.chara.client.CharaUiMeta;
+import org.agmas.noellesroles.role.ModRoles;
 import org.agmas.noellesroles.game.roles.innocence.great_detective.DetectiveFlavor;
 import org.agmas.noellesroles.packet.GreatDetectiveRevealC2SPacket;
 import org.agmas.noellesroles.role_data.innocence.GreatDetectiveRoleData;
@@ -250,6 +252,10 @@ public class DeductionBookScreen extends Screen {
         // ---- 死亡时间 + 线索列表 ----
         List<DeathNote> notes = comp.getDeathNotes(killer);
         List<DetectiveClue> clues = comp.getClues(killer);
+        if (clues.stream().anyMatch(clue -> clue.type() == DetectiveClue.ClueType.ROLE
+                && ModRoles.CHARA.identifier().toString().equals(clue.value()))) {
+            CharaUiMeta.renderDeductionBookFooter(g, bookX, bookY, bookWidth, bookHeight, scale);
+        }
         int lineY = contentY;
         int lineHeight = (int) (9 * scale);
 
