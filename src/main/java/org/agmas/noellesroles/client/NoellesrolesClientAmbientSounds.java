@@ -5,6 +5,7 @@ import dev.doctor4t.ratatouille.client.util.ambience.BackgroundAmbience;
 import io.wifi.starrailexpress.cca.SREPlayerPsychoComponent;
 import io.wifi.starrailexpress.client.SREClient;
 import io.wifi.starrailexpress.client.util.MyBackgroundAmbience;
+import io.wifi.starrailexpress.index.TMMSounds;
 import net.minecraft.client.Minecraft;
 import net.minecraft.sounds.SoundSource;
 import org.agmas.noellesroles.init.ModEffects;
@@ -78,11 +79,11 @@ public class NoellesrolesClientAmbientSounds {
               return client.player.hasEffect(ModEffects.TINGJUEGANRAO);
             },
             1.0f, 2, 2));
-    // Dream（Dream）狂暴：MANHUNT_CHASE 追杀音乐，狂暴期间全程循环。
-    // 移植自 StarRailExpress：用 MASTER 声道（与小丑/猫娘/阿蒙等所有职业狂暴音乐一致），
-    // MUSIC 声道会被玩家的音乐音量滑块静音，导致开狂暴时听不到专属追杀音乐。
+    // Dream（Dream）狂暴：ROLE_DREAM_PSYCHO 专属追杀音乐，狂暴期间全程循环。
+    // 使用音频前置已打包的 starrailexpress:role/dream.ogg，走 MASTER 声道全局播放
+    // （避免原 MANHUNT_CHASE 缺少音源文件，以及服务端定点 playSound 只有 24 格且易被隔墙衰减的问题）。
     AmbienceUtil.registerBackgroundAmbience(
-        new MyBackgroundAmbience(NRSounds.MANHUNT_CHASE, SoundSource.MASTER,
+        new MyBackgroundAmbience(TMMSounds.ROLE_DREAM_PSYCHO, SoundSource.MASTER,
             player -> {
               if (SREClient.gameComponent == null || !SREClient.gameComponent.isRunning())
                 return false;
