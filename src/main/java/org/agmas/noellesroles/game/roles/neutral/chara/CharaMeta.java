@@ -72,12 +72,27 @@ public final class CharaMeta {
         if (player == null || data == null || data.refugeeHijack) return;
         var round = round(player.serverLevel());
         round.nativeCharaRefugees.put(player.getUUID(), new NativeRefugeeTrack());
-        var tag = new CompoundTag();
-        tag.putBoolean("nativeCharaRefugeeCountdown", true);
-        ServerPlayNetworking.send(player, new CharaPackets.State(tag));
+        if (data.level >= 2) {
+            var tag = new CompoundTag();
+            tag.putBoolean("nativeCharaRefugeeCountdown", true);
+            ServerPlayNetworking.send(player, new CharaPackets.State(tag));
+        }
         round.nativeLine(player, 25, data.soulless && data.level >= 2 ? "refugee_self.death_soulless"
                 : data.level >= 19 ? "refugee_self.death_genocide"
                 : data.level >= 2 ? "refugee_self.death_fallen" : "refugee_self.death_frisk");
+    }
+
+    public static void onNativeCharaRefugeeCancelled(ServerPlayer player) {
+        if (player == null) return;
+        var round = ROUNDS.get(player.level());
+        var track = round == null ? null : round.nativeCharaRefugees.get(player.getUUID());
+        if (track == null || track.revivedAsLooseEnd) return;
+        round.nativeCharaRefugees.remove(player.getUUID());
+        if (!player.hasDisconnected()) {
+            var tag = new CompoundTag();
+            tag.putBoolean("nativeCharaRefugeeCountdown", false);
+            ServerPlayNetworking.send(player, new CharaPackets.State(tag));
+        }
     }
 
     public static void onNativeCharaRevivedAsLooseEnd(ServerPlayer player) {

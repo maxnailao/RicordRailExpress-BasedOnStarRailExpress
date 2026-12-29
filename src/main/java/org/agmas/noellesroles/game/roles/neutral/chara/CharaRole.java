@@ -672,12 +672,14 @@ public final class CharaRole extends EggRole implements org.agmas.noellesroles.g
                 });
             }
             boolean erasedRound = end.getWinStatus() == WinStatus.CUSTOM && CharaReplay.isErasedWinner(end.CustomWinnerID);
+            boolean looseEndWin = end.getWinStatus() == WinStatus.LOOSE_END
+                    || end.getWinStatus() == WinStatus.CUSTOM && "loose_end".equals(end.CustomWinnerID);
             boolean[] metaNoteRecorded = {false};
             each(level, p -> {
                 cleanup(p);
-                if (CharaMeta.wasNativeCharaRevivedAsLooseEnd(level, p.getUUID())
-                        && end.getWinStatus() == WinStatus.CUSTOM && "loose_end".equals(end.CustomWinnerID)
-                        && end.CustomWinnerPlayers.contains(p.getUUID())) {
+                if (looseEndWin && CharaMeta.wasNativeCharaRevivedAsLooseEnd(level, p.getUUID())
+                        && (end.CustomWinnerPlayers != null && !end.CustomWinnerPlayers.isEmpty()
+                                ? end.CustomWinnerPlayers.contains(p.getUUID()) : ModRoles.isLooseEndVariant(game.getRole(p)))) {
                     CharaPackets.say(p, "lobby_chara_refugee_win");
                 }
                 var d = data(p);

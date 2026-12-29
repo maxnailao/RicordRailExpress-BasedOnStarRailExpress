@@ -245,12 +245,14 @@ public class RefugeeComponent implements AutoSyncedComponent, ServerTickingCompo
                     || !WorldModifierComponent.KEY.get(level).isModifier(data.uuid, SEModifiers.REFUGEE))) {
                 if (data.hijackState == 1) CharaMeta.hijackOmen(player, 0);
                 data.isDead = true;
+                CharaMeta.onNativeCharaRefugeeCancelled(player);
                 continue;
             }
             // 除颤器正在拉人：让它的复活流程先走完，不要抢着把人变成亡命徒。
             if (!data.isRevive && DefibrillatorComponent.KEY.get(player).isDead) {
                 if (data.hijackState == 1) CharaMeta.hijackOmen(player, 0);
                 data.isDead = true;
+                CharaMeta.onNativeCharaRefugeeCancelled(player);
                 continue;
             }
             if (!data.isRevive && data.hijackState == 1 && isCharaHijackActive) {

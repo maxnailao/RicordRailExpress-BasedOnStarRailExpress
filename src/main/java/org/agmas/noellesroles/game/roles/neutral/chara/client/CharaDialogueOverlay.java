@@ -480,6 +480,7 @@ public final class CharaDialogueOverlay {
         if (key == null) return CharaSounds.TXT_NARRATOR;
         return switch (key) {
             case "miss", "resolve", "hijack_resolve", "genocide_judge_gun" -> CharaSounds.TXT_JUDGE;
+            case "refugee_self.frisk_hint", "refugee_self.save_frisk", "refugee_self.refuse" -> CharaSounds.TXT_NARRATOR;
             case "nemesis", "rival", "nemesis_veteran", "rival_veteran", "memory_veteran",
                     "remember_veteran", "kill_old_prey", "fall", "draw", "draw_abort", "judgement_start", "genocide_counter",
                     "genocide_locked_chara", "genocide_timeout", "genocide_hurry", "genocide_last_judge_dead",
