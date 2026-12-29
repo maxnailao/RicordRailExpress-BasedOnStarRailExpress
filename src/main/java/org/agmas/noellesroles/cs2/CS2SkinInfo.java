@@ -173,6 +173,9 @@ public final class CS2SkinInfo {
         register("hat/hat_ricord_yuhuang", "玉皇大帝头冠", "瑞科德饰品：珠帘垂落的帝王头冠，戴上便是天庭之主");
         register("hat/hat_ricord_elaina_witch", "伊雷娜的魔女帽", "瑞科德饰品：灰之魔女伊雷娜同款宽檐紫罗兰魔女帽，点缀樱花粉双层缎带与金色星环挂饰");
         register("hat/hat_ricord_laowu_scarf", "老吴围巾", "受到原版伤害时会哈气，造成击杀时会向击杀者老吴，自己死亡时也会向自己老吴。作者：奶酪");
+        register("hat/hat_ricord_xiaohuli", "小狐狸", "小狐狸趴在头顶，陪你听车轮咔嗒咔嗒响。");
+        register("hat/hat_ricord_jianshouzhe_taotao", "监守者头套", "嘘，隔壁车厢有人在踮着脚走路。");
+        register("hat/hat_ricord_pingguo", "苹果", "顶稳了，列车马上要过弯了！");
         // 特殊玩偶帽
         registerHat("justacheese", "cheese");
         registerHat("spbgcp", "spbgcp");

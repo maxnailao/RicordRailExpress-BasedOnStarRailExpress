@@ -96,6 +96,7 @@ public final class GiantRoleData extends SimpleRoleData {
         }
         Vec3 from = previous, to = sp.position();
         previous = to;
+        if (from == null) return;
         Vec3 delta = to.subtract(from);
         if (delta.lengthSqr() > 16) {
             touching.clear();
@@ -161,5 +162,8 @@ public final class GiantRoleData extends SimpleRoleData {
     @Override
     public void readFromSyncNbt(CompoundTag tag, HolderLookup.Provider lookup) {
         expiry = tag.getLong("giantExpiry");
+        // 回溯可能复用旧实例。下一刻从恢复后的位置重新记录移动，避免把回溯当成冲撞。
+        previous = null;
+        touching.clear();
     }
 }

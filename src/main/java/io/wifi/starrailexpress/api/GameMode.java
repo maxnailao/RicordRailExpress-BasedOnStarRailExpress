@@ -581,6 +581,7 @@ public abstract class GameMode {
             PlayerStats killerStats = PlayerStatsManager.get(serverKiller);
             if (shouldRecordPlayerStats()) {
                 killerStats.incrementTotalKills();
+                io.wifi.starrailexpress.leaderboard.LeaderboardPusher.kill(serverKiller.getUUID());
             }
 
             // 增加本局击杀数

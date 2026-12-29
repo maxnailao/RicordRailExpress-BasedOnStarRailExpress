@@ -678,6 +678,22 @@ public final class BackpackManager {
         return true;
     }
 
+    private static void lotteryReady(ServerPlayer player, Entry entry) {
+        if (entry.state.fillLottery(getMaxCardsPerType())) markDirty(player, entry);
+        io.wifi.starrailexpress.leaderboard.LotteryBridge.onLoaded(player, entry.state.lotteryReceipt);
+    }
+
+    public static void receiveLottery(ServerPlayer player, String receipt, int normal, int big) {
+        Entry entry = ENTRIES.get(player.getUUID());
+        if (entry == null || !entry.online || !entry.loaded || !entry.state.queueLottery(receipt, normal, big)) return;
+        entry.state.fillLottery(getMaxCardsPerType());
+        markDirty(player, entry);
+        boolean reserve = !entry.state.lotteryReserve.isEmpty() || entry.state.lotterySelectReserve > 0;
+        player.sendSystemMessage(net.minecraft.network.chat.Component.literal(
+                "§6[彩票] §f已收到普通奖励 " + normal + " 份、大型奖励 " + big + " 份。"
+                + (reserve ? "超出上限的卡已保留，下次登录时自动补发。" : "")));
+    }
+
     private static void onJoin(ServerPlayer player) {
         Entry entry = getEntry(player.getUUID());
         entry.online = true;
@@ -703,6 +719,7 @@ public final class BackpackManager {
             }
             migrateIfNeeded(player);
             LevelRewardService.grantPending(player);
+            lotteryReady(player, entry);
             return;
         }
         send(player, entry);
@@ -790,6 +807,7 @@ public final class BackpackManager {
                         }
                         migrateIfNeeded(player);
                         LevelRewardService.grantPending(player);
+                        lotteryReady(player, entry);
                     });
                 });
     }

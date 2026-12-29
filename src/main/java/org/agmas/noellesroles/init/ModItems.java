@@ -1218,6 +1218,16 @@ public class ModItems {
             new Item(new Item.Properties().stacksTo(1)),
             "ricord_laowu_scarf", RICORD_ACCESSORIES_GROUP);
 
+    public static final Item RICORD_XIAOHULI = register(
+            new Item(new Item.Properties().stacksTo(1)),
+            "ricord_xiaohuli", RICORD_ACCESSORIES_GROUP);
+    public static final Item RICORD_JIANSHOUZHE_TAOTAO = register(
+            new Item(new Item.Properties().stacksTo(1)),
+            "ricord_jianshouzhe_taotao", RICORD_ACCESSORIES_GROUP);
+    public static final Item RICORD_PINGGUO = register(
+            new Item(new Item.Properties().stacksTo(1)),
+            "ricord_pingguo", RICORD_ACCESSORIES_GROUP);
+
     /**
      * 沙漠之鹰
      * - 左键开火，R键换弹

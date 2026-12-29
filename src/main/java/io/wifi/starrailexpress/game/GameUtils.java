@@ -360,6 +360,7 @@ public class GameUtils {
         for (ServerPlayer player : readyPlayerList) {
             PlayerStats stats = PlayerStatsManager.get(player);
             stats.incrementTotalGamesPlayed();
+            io.wifi.starrailexpress.leaderboard.LeaderboardPusher.game(player.getUUID());
             SRERole playerRole = gameComponent.getRole(player);
             if (playerRole != null) {
                 stats.getOrCreateRoleStats(playerRole.identifier()).incrementTimesPlayed();
@@ -685,6 +686,7 @@ public class GameUtils {
         }
         serverCacheKillState.clear();
 
+        io.wifi.starrailexpress.leaderboard.LeaderboardPusher.beginRound(readyPlayerList);
         io.wifi.starrailexpress.progression.PendingRoleCards.beginRound(serverWorld, readyPlayerList);
         // 新一局开始：重置「本局首个死亡」标记
         io.wifi.starrailexpress.progression.DeathRewardService.beginRound();
@@ -1170,6 +1172,7 @@ public class GameUtils {
 
     public static void finalizeGame(ServerLevel world) {
         if (CharaMeta.locked(world)) return;
+        final long settlementTime = System.currentTimeMillis();
         MapLoadProgressPayload.broadcast(world, AreasWorldComponent.KEY.get(world).mapName,
                 MapLoadProgressPayload.STAGE_ENTERING, 0, 0, false);
         SREGameWorldComponent finalizeComponent = SREGameWorldComponent.KEY.get(world);
@@ -1226,12 +1229,9 @@ public class GameUtils {
         } catch (RuntimeException | LinkageError exception) {
             SRE.LOGGER.error("Unable to broadcast round settlement", exception);
         }
-        // 对局结束：延迟几秒把这一局的数据推给网站（等统计落盘，见 LeaderboardPusher）
-        io.wifi.starrailexpress.leaderboard.LeaderboardPusher.onGameEnded();
-        // 彩票：本局在场的玩家各获得 1 次抽奖机会（每天最多 5 次）
-        io.wifi.starrailexpress.leaderboard.LotteryBridge.onGameEnded(world);
-        // 地图战绩：上报本局地图 ID 与胜方（网站按此统计每张图的胜率）
-        io.wifi.starrailexpress.leaderboard.MapStatsBridge.onGameEnded(world, roundEnd.getWinStatus().name());
+        // 同一局的计分、地图和抽奖共用结算时间和唯一编号。
+        io.wifi.starrailexpress.leaderboard.LeaderboardPusher.onGameEnded(
+                settlementTime, AreasWorldComponent.KEY.get(world).mapName, roundEnd.getWinStatus().name());
         // --- 音乐盒：播放胜利方击杀最多玩家的凯旋音乐 ---
         playVictoryMusicBox(world, roundEnd, gameComponent);
         // --- 结束新增统计数据更新逻辑 (胜利/失败) ---

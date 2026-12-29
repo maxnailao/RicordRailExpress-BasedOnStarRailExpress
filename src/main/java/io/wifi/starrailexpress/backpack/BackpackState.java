@@ -35,6 +35,46 @@ public final class BackpackState {
     public boolean migrated = false;
     /** 自选职业卡数量 */
     public int selfSelectCards = 0;
+    // Persist the receipt and unfilled amounts in the same save as the granted cards.
+    public String lotteryReceipt = "";
+    public Map<FactionCardType, Integer> lotteryReserve = new EnumMap<>(FactionCardType.class);
+    public int lotterySelectReserve;
+
+    boolean queueLottery(String receipt, int normal, int big) {
+        if (receipt == null || receipt.isBlank() || receipt.equals(lotteryReceipt)
+                || normal < 0 || big < 0 || (normal == 0 && big == 0)) return false;
+        int each = Math.addExact(normal, Math.multiplyExact(big, 20));
+        int select = Math.addExact(lotterySelectReserve, Math.multiplyExact(big, 3));
+        var reserve = new EnumMap<FactionCardType, Integer>(FactionCardType.class);
+        reserve.putAll(lotteryReserve);
+        for (FactionCardType type : new FactionCardType[] {
+                FactionCardType.CIVILIAN, FactionCardType.KILLER, FactionCardType.NEUTRAL })
+            reserve.merge(type, each, Math::addExact);
+        lotteryReserve = reserve;
+        lotterySelectReserve = select;
+        lotteryReceipt = receipt;
+        return true;
+    }
+
+    boolean fillLottery(int cap) {
+        int limit = cap > 0 ? cap : Integer.MAX_VALUE;
+        int select = Math.min(lotterySelectReserve, Math.max(0, limit - selfSelectCards));
+        selfSelectCards += select;
+        lotterySelectReserve -= select;
+        boolean changed = select > 0;
+        var entries = lotteryReserve.entrySet().iterator();
+        while (entries.hasNext()) {
+            var entry = entries.next();
+            int current = cards.getOrDefault(entry.getKey(), 0);
+            int count = Math.min(entry.getValue(), Math.max(0, limit - current));
+            if (count <= 0) continue;
+            cards.put(entry.getKey(), current + count);
+            changed = true;
+            if (count == entry.getValue()) entries.remove();
+            else entry.setValue(entry.getValue() - count);
+        }
+        return changed;
+    }
     /**
      * 首次登录服务器的时间（epoch ms；{@code 0} = 尚未记录）。
      *
@@ -104,6 +144,9 @@ public final class BackpackState {
         // 钳制负值
         cards.replaceAll((type, count) -> count == null ? 0 : Math.max(0, count));
         selfSelectCards = Math.max(0, selfSelectCards);
+        lotterySelectReserve = Math.max(0, lotterySelectReserve);
+        if (lotteryReserve == null) lotteryReserve = new EnumMap<>(FactionCardType.class);
+        lotteryReserve.values().removeIf(n -> n == null || n <= 0);
         // 旧存档可能超过存储上限：读到就自动裁到上限（见 overflowCardsCleared）
         trimOverflowCards();
         firstJoinAt = Math.max(0L, firstJoinAt);
@@ -246,17 +289,21 @@ public final class BackpackState {
         }
         this.migrated = other.migrated;
         this.selfSelectCards = other.selfSelectCards;
+        this.lotteryReceipt = other.lotteryReceipt;
+        this.lotterySelectReserve = other.lotterySelectReserve;
+        this.lotteryReserve = new EnumMap<>(FactionCardType.class);
+        if (other.lotteryReserve != null) this.lotteryReserve.putAll(other.lotteryReserve);
         this.firstJoinAt = other.firstJoinAt;
         this.levelRewardMask = other.levelRewardMask;
         this.firstDeathCount = other.firstDeathCount;
         this.version = other.version;
-        this.cardLastUsedAt = other.cardLastUsedAt == null ? new EnumMap<>(FactionCardType.class)
-                : new EnumMap<>(other.cardLastUsedAt);
-        this.cardCooldownRounds = other.cardCooldownRounds == null ? new EnumMap<>(FactionCardType.class)
-                : new EnumMap<>(other.cardCooldownRounds);
+        this.cardLastUsedAt = new EnumMap<>(FactionCardType.class);
+        if (other.cardLastUsedAt != null) this.cardLastUsedAt.putAll(other.cardLastUsedAt);
+        this.cardCooldownRounds = new EnumMap<>(FactionCardType.class);
+        if (other.cardCooldownRounds != null) this.cardCooldownRounds.putAll(other.cardCooldownRounds);
         this.dailyUsageDay = other.dailyUsageDay;
-        this.dailyCardUses = other.dailyCardUses == null ? new EnumMap<>(FactionCardType.class)
-                : new EnumMap<>(other.dailyCardUses);
+        this.dailyCardUses = new EnumMap<>(FactionCardType.class);
+        if (other.dailyCardUses != null) this.dailyCardUses.putAll(other.dailyCardUses);
         this.dailySelfSelectUses = other.dailySelfSelectUses;
         // 保留「读取旧存档时裁掉了多少张」的统计，供管理器落库/提示
         this.overflowCardsCleared = other.overflowCardsCleared;
