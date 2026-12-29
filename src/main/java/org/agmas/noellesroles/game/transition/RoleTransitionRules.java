@@ -1,5 +1,7 @@
 package org.agmas.noellesroles.game.transition;
 
+import pro.fazeclan.river.stupid_express.modifier.refugee.cca.RefugeeComponent;
+
 import io.wifi.starrailexpress.api.SRERole;
 import io.wifi.starrailexpress.api.TMMRoles;
 import io.wifi.starrailexpress.cca.SREGameWorldComponent;
@@ -143,7 +145,8 @@ public final class RoleTransitionRules {
         var target = newRole.identifier();
         Round round = ROUNDS.computeIfAbsent(player.serverLevel(), level -> new Round());
         long now = Util.getMillis();
-        if (ModRoles.MONOKUMA_ID.equals(target) || ModRoles.isLooseEndVariant(newRole)) {
+        if (ModRoles.MONOKUMA_ID.equals(target) || ModRoles.isLooseEndVariant(newRole)
+                || newRole == ModRoles.CHARA && RefugeeComponent.KEY.get(player.level()).isHijacker(player.getUUID())) {
             round.lastChanges.put(player.getUUID(), new Change(now, target, false));
             return null;
         }

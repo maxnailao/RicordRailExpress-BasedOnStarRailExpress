@@ -30,7 +30,7 @@ public class CustomWinnerClass {
                 return WinStatus.NOT_MODIFY;
             }
             var refugeeCCA = RefugeeComponent.KEY.get(serverLevel);
-            if(refugeeCCA.isPendingRestore){
+            if (refugeeCCA.isPendingRestore || refugeeCCA.isCharaHijackActive) {
                 return WinStatus.NONE;
             }
             var gameComponent = SREGameWorldComponent.KEY.get(serverLevel);

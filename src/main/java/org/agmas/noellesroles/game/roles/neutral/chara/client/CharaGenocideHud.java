@@ -15,7 +15,16 @@ import org.agmas.noellesroles.game.apocalypse.client.DualityHud;
 import org.agmas.noellesroles.game.roles.neutral.chara.CharaPackets;
 import org.agmas.noellesroles.game.roles.neutral.chara.CharaSounds;
 
-final class CharaGenocideHud {
+public final class CharaGenocideHud {
+    private static boolean hijack;
+
+    public static String subtitle(boolean preview) {
+        return label("sub." + (preview || viewer == 2 ? "chara" : viewer == 1 ? "judge" : "passenger")).getString();
+    }
+
+    public static int subtitleColor(boolean preview) {
+        return !preview && viewer == 1 ? BLUE : -1;
+    }
     private static final int RED = 0xFFFF3047, BLUE = 0xFF55E0FF;
     private static UUID owner;
     private static int viewer, initial, initialSurvivors, judges, survivors, timeTicks, ticks;
@@ -48,7 +57,7 @@ final class CharaGenocideHud {
         return CharaClientConfig.full() ? invertPulse * (float) Math.pow(.5, (Util.getMillis() - pulseAt) / 130.0) : 0;
     }
 
-    static void triggerInvert(float value) {
+    public static void triggerInvert(float value) {
         if (!CharaClientConfig.full()) return;
         invertPulse = Mth.clamp(Math.max(shaderInvert(), value), 0, 1);
         pulseAt = Util.getMillis();
@@ -90,6 +99,7 @@ final class CharaGenocideHud {
         invertPulse = 0;
         owner = null;
         opened = fell = locked = 0;
+        hijack = false;
         bonusAt = bonusSeconds = 0;
         proximity = heartbeat = fill = 0;
         ticks = 0;
@@ -117,12 +127,15 @@ final class CharaGenocideHud {
         switch (tag.getString("judgement")) {
             case "start" -> {
                 opened = Util.getMillis();
+                hijack = tag.getBoolean("hijack");
                 fill = balance();
-                triggerInvert(1);
-                secondPulse = true;
-                sound(CharaSounds.JUDGE_ALARM, .9F, 1);
-                sound(CharaSounds.HEAVY_DAMAGE, .65F, 1);
-                sound(SoundEvents.BELL_RESONATE, .5F, .62F);
+                if (!hijack) {
+                    triggerInvert(1);
+                    secondPulse = true;
+                    sound(CharaSounds.JUDGE_ALARM, .9F, 1);
+                    sound(CharaSounds.HEAVY_DAMAGE, .65F, 1);
+                    sound(SoundEvents.BELL_RESONATE, .5F, .62F);
+                }
                 var pos = new Vec3(tag.getDouble("x"), tag.getDouble("y"), tag.getDouble("z"));
                 CharaWorldEffectsRenderer.add(new CharaPackets.WorldFx(CharaPackets.FxType.RIFT, pos));
             }
@@ -208,7 +221,7 @@ final class CharaGenocideHud {
 
     static float shake() {
         if (recent(fell, 220)) return .75F * (1 - (Util.getMillis() - fell) / 220F);
-        return recent(opened, 500) ? 1.6F * (1 - (Util.getMillis() - opened) / 500F) : 0;
+        return !hijack && recent(opened, 500) ? 1.6F * (1 - (Util.getMillis() - opened) / 500F) : 0;
     }
 
     private static void box(GuiGraphics g, int x, int y, int w, int h, int color) {
@@ -225,7 +238,7 @@ final class CharaGenocideHud {
         int cx = g.guiWidth() / 2, cy = g.guiHeight() / 2;
         long now = Util.getMillis(), age = now - opened;
         boolean pressure = tier() == 3;
-        if (recent(opened, 340) && CharaClientConfig.enabled()) {
+        if (!hijack && recent(opened, 340) && CharaClientConfig.enabled()) {
             float progress = age / 340F;
             if (CharaClientConfig.full()) CharaEffects.slash(g, progress);
             int flash = (int) ((1 - progress) * (CharaClientConfig.full() ? 82 : 28)) << 24 | 0xFF1028;
@@ -277,14 +290,15 @@ final class CharaGenocideHud {
         int extra = recent(locked, 1400) ? 20 : 0;
         g.pose().pushPose();
         g.pose().translate(0, extra, 0);
-        if (recent(fell, 2600)) {
+        if (recent(fell, 2600) && !org.agmas.noellesroles.client.transition.LooseEndCinematicClient.hijackBannerVisible()) {
             var alert = judges == 0 ? label("no_judges", survivors) : judges == 1 ? label("last_judge") : label("judge_fell", judges);
             int w = Math.min(280, mc.font.width(alert) + 18);
             box(g, cx - w / 2, 38, w, 16, RED);
             CharaFont.fit(g, alert.getString(), cx - w / 2 + 9, 42, w - 18, RED, false);
-        } else if (recent(opened, 3800) && age >= 180) {
+        } else if (recent(opened, 3800) && age >= (hijack ? 1050 : 180)
+                && !org.agmas.noellesroles.client.transition.LooseEndCinematicClient.hijackBannerVisible()) {
             int w = 280;
-            box(g, cx - w / 2, 40, w, 39, -1);
+            box(g, cx - w / 2, 40, w, 39, hijack ? RED : -1);
             int line = (int) (w * (.5 + .46 * Math.sin(age * .004)));
             g.fill(cx - w / 2, 40, cx - w / 2 + line, 42, RED);
             g.fill(cx - w / 2 + line, 77, cx + w / 2, 79, RED);
@@ -298,7 +312,7 @@ final class CharaGenocideHud {
             g.drawCenteredString(mc.font, title, jitter + 1, 0, RED);
             g.drawCenteredString(mc.font, title, -jitter, 0, -1);
             g.pose().popPose();
-            var sub = label("sub." + (viewer == 2 ? "chara" : viewer == 1 ? "judge" : "passenger"));
+            var sub = CharaFont.text(subtitle(false));
             int width = Math.min(w - 12, mc.font.width(sub));
             CharaFont.fit(g, sub.getString(), cx - width / 2, 65, width, viewer == 1 ? BLUE : -1, false);
         }

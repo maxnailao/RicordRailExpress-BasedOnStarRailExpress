@@ -622,6 +622,7 @@ public final class CharaRole extends EggRole implements org.agmas.noellesroles.g
             var d = data(p);
             if (d != null) {
                 d.scaleToRound();
+                CharaMeta.noteChara(p);
                 d.equip();
                 d.publish();
                 if (CharaMeta.consumeCommandForced(p.getUUID())) {
@@ -633,6 +634,7 @@ public final class CharaRole extends EggRole implements org.agmas.noellesroles.g
             var d = data(p);
             if (d != null) {
                 d.scaleToRound();
+                CharaMeta.noteChara(p);
                 d.equip();
                 d.publish();
                 if (CharaMeta.consumeCommandForced(p.getUUID())) {

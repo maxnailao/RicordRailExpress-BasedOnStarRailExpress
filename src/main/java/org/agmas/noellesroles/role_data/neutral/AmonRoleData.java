@@ -798,7 +798,7 @@ public class AmonRoleData extends SimpleRoleData {
      * 同样不应让阿蒙时刻插进来。
      */
     private static boolean isDesperadoMoment(ServerLevel level) {
-        if (RefugeeComponent.KEY.get(level).isAnyRevivals)
+        if (RefugeeComponent.KEY.get(level).rewindActive())
             return true;
         SREGameWorldComponent game = SREGameWorldComponent.KEY.get(level);
         for (ServerPlayer p : level.players()) {

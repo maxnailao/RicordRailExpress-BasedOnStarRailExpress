@@ -60,6 +60,7 @@ public final class CharaRoleData extends SimpleRoleData {
     long hitTick = -1, shieldTick = -1;
     private record Timed(long due, Runnable action) {}
     private final PriorityQueue<Timed> events = new PriorityQueue<>(Comparator.comparingLong(Timed::due));
+    boolean refugeeHijack;
     boolean soulless, peaceSaved, judgementActive, erased;
     long guardUntil, guardReady, stabUntil;
     CharaPackets.GenocideChoice genocideActMode = CharaPackets.GenocideChoice.CHECK;
@@ -115,8 +116,10 @@ public final class CharaRoleData extends SimpleRoleData {
 
     @Override public void init() {
         scaleToRound();
-        if (player instanceof ServerPlayer p)
+        if (player instanceof ServerPlayer p) {
+            CharaMeta.noteChara(p);
             soulless = CharaArchiveSavedData.get(p.serverLevel()).profile(p.getUUID()).getBoolean("soulless");
+        }
         equip();
         publish();
     }
@@ -626,6 +629,7 @@ public final class CharaRoleData extends SimpleRoleData {
         tag.putInt("spared", player.level().isClientSide ? spareCount : spared.size());
         tag.putInt("required", required);
         tag.putBoolean("soulless", soulless);
+        tag.putBoolean("refugeeHijack", refugeeHijack);
         tag.putString("gMode", genocideActMode.name());
         var huntNotes = new CompoundTag();
         huntRecords.forEach(huntNotes::putString);
@@ -660,6 +664,7 @@ public final class CharaRoleData extends SimpleRoleData {
         spareCount = tag.getInt("spared");
         required = tag.getInt("required");
         soulless = tag.getBoolean("soulless");
+        refugeeHijack = tag.getBoolean("refugeeHijack");
         genocideActMode = switch (tag.getString("gMode")) {
             case "BREAK" -> CharaPackets.GenocideChoice.BREAK;
             case "ERASE" -> CharaPackets.GenocideChoice.ERASE;

@@ -547,5 +547,8 @@
   "text.autoconfig.starrailexpress.option.sponsorPageUrl": "赞助页面链接（显示在职业介绍界面的赞助者栏目，留空则不显示入口）",
   "text.autoconfig.starrailexpress.option.customModifierPermission": "自定义修饰符命令执行权限等级"
 ,
-  "text.autoconfig.starrailexpress-client.option.gameplayTipsEnabled": "新手 Tip 提示"
+  "text.autoconfig.starrailexpress-client.option.gameplayTipsEnabled": "新手 Tip 提示",
+  "text.autoconfig.noellesroles.option.soullessRefugeeCharaBaseChance": "无魂难民被 Chara 劫持 · 基础概率（%，0 禁用）",
+  "text.autoconfig.noellesroles.option.soullessRefugeeCharaStepChance": "无魂难民被 Chara 劫持 · 每次未命中增加的百分点",
+  "text.autoconfig.noellesroles.option.soullessRefugeeCharaMaxChance": "无魂难民被 Chara 劫持 · 概率上限（%）"
 }

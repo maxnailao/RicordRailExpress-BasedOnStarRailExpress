@@ -389,6 +389,10 @@ public final class MeetingManager {
 
     private static boolean startMeeting(ServerLevel serverLevel, ServerPlayer reporter, @Nullable String victim,
             boolean emergency, boolean bell) {
+        if (RefugeeComponent.KEY.get(serverLevel).isCharaHijackActive) {
+            CharaMeta.interceptMeetingDuringHijack(serverLevel, reporter);
+            return false;
+        }
         if (CharaMeta.locked(serverLevel)) return false;
         // 亡命徒期间（难民触发）：无论如何都无法启用/发起会议
         if (RefugeeComponent.KEY.get(serverLevel).isAnyRevivals

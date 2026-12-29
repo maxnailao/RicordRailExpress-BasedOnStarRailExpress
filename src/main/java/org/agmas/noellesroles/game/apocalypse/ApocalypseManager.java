@@ -1205,7 +1205,7 @@ public final class ApocalypseManager {
         Round round = ROUNDS.get(player.serverLevel());
         if (round == null) return;
         DualityCombat.interrupt(player);
-        if (MomentManager.isDesperadoActive(player.serverLevel())) return;
+        if (MomentManager.isRewindActive(player.serverLevel())) return;
         clearSeals(player);
         Progress progress = round.progress.get(player.getUUID());
         if (progress != null) {
@@ -1228,7 +1228,7 @@ public final class ApocalypseManager {
         if (!(victim instanceof ServerPlayer player) || alive(player)) return;
         Round round = ROUNDS.get(player.serverLevel());
         if (round == null) return;
-        if (MomentManager.isDesperadoActive(player.serverLevel())) {
+        if (MomentManager.isRewindActive(player.serverLevel())) {
             round.combat.onDeath(player, round.progress.get(player.getUUID()));
             return;
         }

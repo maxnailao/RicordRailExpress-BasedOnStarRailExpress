@@ -35,6 +35,15 @@ public class NoellesRolesConfig implements ConfigData {
     @ConfigEntry.BoundedDiscrete(min = 0, max = 100)
     public int finalDuelEventChance = 30;
 
+    @ConfigEntry.BoundedDiscrete(min = 0, max = 100)
+    public int soullessRefugeeCharaBaseChance = 15;
+
+    @ConfigEntry.BoundedDiscrete(min = 0, max = 100)
+    public int soullessRefugeeCharaStepChance = 10;
+
+    @ConfigEntry.BoundedDiscrete(min = 0, max = 100)
+    public int soullessRefugeeCharaMaxChance = 40;
+
     public static class SpawnInfo {
         /**
          * 最小启用玩家数。-1禁用

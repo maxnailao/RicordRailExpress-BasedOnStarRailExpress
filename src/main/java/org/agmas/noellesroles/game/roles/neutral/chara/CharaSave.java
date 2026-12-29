@@ -73,6 +73,10 @@ final class CharaSave {
     static boolean use(ServerPlayer player, boolean reset) {
         var data = CharaRole.data(player);
         if (data == null || !CharaRole.active(player)) return false;
+        if (data.refugeeHijack) {
+            CharaPackets.say(player, "hijack_no_save");
+            return false;
+        }
         var star = data.star;
         long now = player.level().getGameTime();
         if (!reset && star != null && data.loadLockUntil > now) {

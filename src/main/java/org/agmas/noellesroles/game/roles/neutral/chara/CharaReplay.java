@@ -173,6 +173,12 @@ public final class CharaReplay {
 
     // ── 堕落与屠杀线（Chara / LV 2 ~ LV 20） ────────────────────────────
 
+    static void hijack(ServerPlayer owner, String outcome) {
+        String key = "refugee_hijack_" + outcome;
+        ReplayEventLog.recordPlayers(KEY_PREFIX + key, owner);
+        recordStyled(crimsonPixel(META_PREFIX + key, false));
+    }
+
     static void fall(ServerPlayer owner) {
         ReplayEventLog.recordPlayers("replay.event.chara.fall", owner);
         recordStyled(crimsonPixel("replay.event.chara.meta.fall", false));
@@ -327,14 +333,15 @@ public final class CharaReplay {
             return "CHARA_META";
         }
         return switch (key.substring(KEY_PREFIX.length())) {
-            case "erase_choice", "erase_done" -> "CHARA_ERASE";
+            case "erase_choice", "erase_done", "refugee_hijack_erase" -> "CHARA_ERASE";
             case "fall", "lv7", "lv13", "parry_counter", "bell_cut",
                     "slot_break_weapon", "erase_kill_one", "erase_kill_multi", "bell_trip",
-                    "genocide_start", "genocide_start_no_judge",
+                    "genocide_start", "genocide_start_no_judge", "refugee_hijack_start",
                     "judge_fell", "judge_fell_bonus" -> "CHARA_GENOCIDE";
             case "hope3", "protect_save", "protect_save_killer", "save_success" -> "CHARA_PEACE";
             case "save_break", "wake_ally", "star_refuse", "star_refuse_killer",
-                    "star_corrupt", "star_corrupt_unknown", "judge_miss", "genocide_timeout" -> "CHARA_EVENT";
+                    "star_corrupt", "star_corrupt_unknown", "judge_miss", "genocide_timeout",
+                    "refugee_hijack_repel", "refugee_hijack_timeout" -> "CHARA_EVENT";
             default -> null;
         };
     }

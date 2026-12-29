@@ -4229,5 +4229,13 @@
   "replay.event.chara.erase_kill_one": "§4✖ §r%s 用宽幅抹除斩直接处决了 %s",
   "replay.event.chara.erase_kill_multi": "§4✖ §r%s 用宽幅抹除斩连斩 %s 名玩家",
   "replay.event.chara.erase_shield": "§4╱ §r%s 的宽幅抹除斩击碎了 %s 的护盾",
-  "replay.event.chara.bell_trip": "§4✕ §r%s 摇响了被覆写的警铃，但无人应答"
+  "replay.event.chara.bell_trip": "§4✕ §r%s 摇响了被覆写的警铃，但无人应答",
+  "replay.event.chara.refugee_hijack_start": "§4✕ §r%s 的复活被 LV 19 Chara 劫持",
+  "replay.event.chara.meta.refugee_hijack_start": "* 名字没变。签名换了。",
+  "replay.event.chara.refugee_hijack_repel": "§4✕ §r%s 被击退，列车回溯",
+  "replay.event.chara.meta.refugee_hijack_repel": "* 他们把那一刀还给了我。",
+  "replay.event.chara.refugee_hijack_timeout": "§4✕ §r%s 未能在时限内完成审判，列车回溯",
+  "replay.event.chara.meta.refugee_hijack_timeout": "* 秒针先到了终点。",
+  "replay.event.chara.refugee_hijack_erase": "§4✕ §r%s 以劫持之身达成 LV 20，启动抹除",
+  "replay.event.chara.meta.refugee_hijack_erase": "* 这次，连时钟也一起删掉。"
 }

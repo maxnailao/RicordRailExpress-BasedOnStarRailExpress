@@ -4280,5 +4280,13 @@
   "replay.event.chara.erase_kill_one": "§4✖ §r%s erased %s with Crimson Slash",
   "replay.event.chara.erase_kill_multi": "§4✖ §r%s erased %s players with Crimson Slash",
   "replay.event.chara.erase_shield": "§4╱ §r%s's Erase Slash shattered %s's shield",
-  "replay.event.chara.bell_trip": "§4✕ §r%s rang the overwritten bell, but nobody came"
+  "replay.event.chara.bell_trip": "§4✕ §r%s rang the overwritten bell, but nobody came",
+  "replay.event.chara.refugee_hijack_start": "§4✕ §r%s returned as LV 19 Chara",
+  "replay.event.chara.meta.refugee_hijack_start": "* Same name. Different signature.",
+  "replay.event.chara.refugee_hijack_repel": "§4✕ §r%s was repelled. Time rewound.",
+  "replay.event.chara.meta.refugee_hijack_repel": "* They returned the favor.",
+  "replay.event.chara.refugee_hijack_timeout": "§4✕ §r%s ran out of time. Time rewound.",
+  "replay.event.chara.meta.refugee_hijack_timeout": "* The second hand got there first.",
+  "replay.event.chara.refugee_hijack_erase": "§4✕ §r%s reached LV 20 after the hijack and began erasure.",
+  "replay.event.chara.meta.refugee_hijack_erase": "* This time, erase the clock too."
 }

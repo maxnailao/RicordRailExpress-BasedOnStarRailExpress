@@ -117,7 +117,7 @@ public final class CharaDialogueOverlay {
         return new Line(key, CharaClientArchive.text(chosen, args).getString());
     }
     private static boolean urgent(String key) {
-        return URGENT.contains(key) || key.startsWith("saved_") || key.startsWith("check.") || key.startsWith("gcheck.")
+        return key.startsWith("hijack_") || key.startsWith("refugee_omen_") || URGENT.contains(key) || key.startsWith("saved_") || key.startsWith("check.") || key.startsWith("gcheck.")
                 || key.startsWith("eat_") && !key.equals("eat_topped");
     }
     private static void begin(Line line) {
@@ -404,13 +404,14 @@ public final class CharaDialogueOverlay {
     private static SoundEvent voiceFor(String key) {
         if (key == null) return CharaSounds.TXT_NARRATOR;
         return switch (key) {
-            case "miss", "resolve", "genocide_judge_gun" -> CharaSounds.TXT_JUDGE;
+            case "miss", "resolve", "hijack_resolve", "genocide_judge_gun" -> CharaSounds.TXT_JUDGE;
             case "nemesis", "rival", "fall", "draw", "draw_abort", "judgement_start", "genocide_counter",
                     "genocide_locked_chara", "genocide_timeout", "genocide_hurry", "genocide_last_judge_dead",
                     "whiff", "whiff_streak", "guard_whiff", "slash_whiff", "corrupt", "drop_roast", "mercy_spam",
                     "handcuffed", "other_chaos", "star_hurry", "no_shadow" -> CharaSounds.TXT_CHARA;
             case "gcheck_bounty", "bell_triggered" -> CharaSounds.TXT_CHARA;
-            default -> key.startsWith("ui_") || key.startsWith("kill_") || key.startsWith("lobby_")
+            default -> key.startsWith("hijack_") || key.startsWith("refugee_omen_")
+                    || key.startsWith("ui_") || key.startsWith("kill_") || key.startsWith("lobby_")
                     || key.startsWith("gcheck.") || key.startsWith("break_hit_") || key.startsWith("break_target_") || key.startsWith("erase_")
                     || key.startsWith("review.") || key.startsWith("meta.") || key.startsWith("gesture.")
                     || key.startsWith("tamper.") || key.startsWith("talk.")

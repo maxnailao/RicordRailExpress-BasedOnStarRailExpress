@@ -1,5 +1,7 @@
 package org.agmas.noellesroles.game.roles.neutral.chara;
 
+import org.agmas.noellesroles.config.NoellesRolesConfig;
+
 import io.wifi.starrailexpress.cca.SREGameRoundEndComponent;
 import io.wifi.starrailexpress.cca.SREGameWorldComponent;
 import io.wifi.starrailexpress.game.GameUtils;
@@ -56,7 +58,7 @@ public final class CharaArchiveSavedData extends SavedData {
         tag.putBoolean("lastEraser", lastRoundErased() && sameEraser);
         ServerPlayNetworking.send(p, new CharaArchiveSyncS2C(tag, reason));
         var d = CharaRole.data(p);
-        if (d != null) d.soulless = tag.getBoolean("soulless");
+        if (d != null) d.soulless = d.refugeeHijack || tag.getBoolean("soulless");
     }
 
     void start(ServerPlayer p) {
@@ -136,9 +138,29 @@ public final class CharaArchiveSavedData extends SavedData {
         if (action == SoulAction.CLEANSE) setSoul(p, false);
     }
 
+    public int hijackChance(UUID id) {
+        var config = NoellesRolesConfig.instance();
+        var tag = profile(id);
+        int base = Math.clamp(config.soullessRefugeeCharaBaseChance, 0, 100);
+        if (base == 0 || !tag.getBoolean("soulless")) return 0;
+        long misses = Math.max(0, tag.getInt("refugeeHijackMisses"));
+        return Math.clamp(base + misses * Math.clamp(config.soullessRefugeeCharaStepChance, 0, 100),
+                0, Math.clamp(config.soullessRefugeeCharaMaxChance, 0, 100));
+    }
+
+    public void finishHijackRoll(ServerPlayer player, boolean success) {
+        var tag = profile(player.getUUID());
+        if (!success && hijackChance(player.getUUID()) == 0) return;
+        tag.putInt("refugeeHijackMisses", success ? 0
+                : Math.clamp((long) tag.getInt("refugeeHijackMisses") + 1, 1, Integer.MAX_VALUE));
+        setDirty();
+        sync(player, SyncReason.UPDATE);
+    }
+
     void setSoul(ServerPlayer p, boolean value) {
         var tag = profile(p.getUUID());
         tag.putBoolean("soulless", value);
+        if (!value) tag.putInt("refugeeHijackMisses", 0);
         tag.putLong("soulAcceptedAt", value ? System.currentTimeMillis() : 0);
         setDirty();
         sync(p, value ? SyncReason.WRITE : SyncReason.DELETE);

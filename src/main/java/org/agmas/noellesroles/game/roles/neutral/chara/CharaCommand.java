@@ -1,5 +1,9 @@
 package org.agmas.noellesroles.game.roles.neutral.chara;
 
+import org.agmas.noellesroles.game.transition.LooseEndPreviewPayload;
+import org.agmas.noellesroles.role.ModRoles;
+import pro.fazeclan.river.stupid_express.modifier.refugee.cca.RefugeeComponent;
+
 import com.mojang.brigadier.CommandDispatcher;
 import com.mojang.brigadier.arguments.BoolArgumentType;
 import com.mojang.brigadier.arguments.IntegerArgumentType;
@@ -48,6 +52,17 @@ public final class CharaCommand {
                     return CharaMeta.pacify(target.serverLevel(), target, null) ? 1 : 0;
                 })));
         var preview = literal("preview").requires(source -> source.hasPermission(2));
+        preview.then(literal("refugee_hijack").executes(ctx -> {
+            var player = ctx.getSource().getPlayerOrException();
+            net.fabricmc.fabric.api.networking.v1.ServerPlayNetworking.send(player,
+                    new LooseEndPreviewPayload(6000, io.wifi.starrailexpress.api.TMMRoles.CIVILIAN.identifier(),
+                            ModRoles.CHARA.identifier(), true));
+            return 1;
+        }));
+        root.then(literal("force_hijack").requires(s -> s.hasPermission(2))
+                .executes(ctx -> forceHijack(ctx.getSource(), ctx.getSource().getPlayerOrException()))
+                .then(argument("player", EntityArgument.player()).executes(ctx ->
+                        forceHijack(ctx.getSource(), EntityArgument.getPlayer(ctx, "player")))));
         preview.then(literal("dialogue").executes(ctx -> {
             var player = ctx.getSource().getPlayerOrException();
             CharaPackets.say(player, "preview");
@@ -89,6 +104,12 @@ public final class CharaCommand {
     private static int soul(CommandSourceStack source, ServerPlayer p, boolean value) {
         CharaArchiveSavedData.get(p.serverLevel()).setSoul(p, value);
         return status(source, p);
+    }
+
+    private static int forceHijack(CommandSourceStack source, ServerPlayer player) {
+        RefugeeComponent.KEY.get(player.level()).forceHijack(player.getUUID());
+        source.sendSuccess(() -> Component.translatable("command.noellesroles.chara.force_hijack", player.getName()), false);
+        return 1;
     }
 
     private static int status(CommandSourceStack source, ServerPlayer p) {

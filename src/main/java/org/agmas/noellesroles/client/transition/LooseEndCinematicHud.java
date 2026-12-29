@@ -1,6 +1,12 @@
 package org.agmas.noellesroles.client.transition;
 
+import org.agmas.noellesroles.game.roles.neutral.chara.client.CharaFont;
+import org.agmas.noellesroles.game.roles.neutral.chara.client.CharaClientConfig;
+import org.agmas.noellesroles.game.roles.neutral.chara.client.CharaGenocideHud;
+import org.agmas.noellesroles.Noellesroles;
+
 import net.minecraft.client.gui.Font;
+import net.minecraft.network.chat.Component;
 import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.util.Mth;
@@ -11,6 +17,7 @@ import static org.agmas.noellesroles.client.transition.RoleTransitionAnimation.e
 import static org.agmas.noellesroles.client.transition.RoleTransitionAnimation.smooth;
 
 final class LooseEndCinematicHud {
+    private static final ResourceLocation CHARA_FLAG = Noellesroles.id("hud/mood_chara");
     static final int BANNER_HEIGHT = 39;
     private static final int BANNER_START_MS = 160;
     private static final int IMPACT_MS = 75;
@@ -101,7 +108,11 @@ final class LooseEndCinematicHud {
         int clipY = Math.round(shakeY);
         pose.translate(shakeX, shakeY, 0F);
         try {
-            countdownFlag(g, oldFlag, x, y, w, h, now, erosion, late, clipX, clipY);
+            if (left <= 18000 && glitch(now)) {
+                g.blitSprite(CHARA_FLAG, x, y, w, h);
+                rimCracks(g, x, y, w, h, now, 1F);
+                pixelBlade(g, cx, y + h / 2, w / 2, -.8F, 2, .78F);
+            } else countdownFlag(g, oldFlag, x, y, w, h, now, erosion, late, clipX, clipY);
         } finally {
             pose.translate(-shakeX, -shakeY, 0F);
         }
@@ -122,7 +133,7 @@ final class LooseEndCinematicHud {
             rimCracks(g, x + clipX, y + clipY, w, h, now, late);
         }
         int seconds = Math.min(TIMES.length - 1, (int) ((left + 999) / 1000));
-        ribbon(g, font, cx, flagBottom + 10, TIMES[seconds], timerWidth, left / (float) total, beat);
+        ribbon(g, font, cx, flagBottom + 10, TIMES[seconds], timerWidth, left / (float) total, beat, now);
     }
 
     private static void countdownFlag(GuiGraphics g, ResourceLocation oldFlag, int x, int y, int w, int h,
@@ -229,7 +240,7 @@ final class LooseEndCinematicHud {
     }
 
     private static void ribbon(GuiGraphics g, Font font, int x, int y, String time, int width,
-            float left, float beat) {
+            float left, float beat, long now) {
         float scale = 1.52F;
         int digits = Mth.ceil(width * scale / 2F);
         int span = 8 + Math.round(29F * smooth(left));
@@ -246,11 +257,85 @@ final class LooseEndCinematicHud {
         g.fill(x - digits - 3, y + 2, x + digits + 4, y + 13, ink);
         g.fill(x - digits - 1, y, x + digits + 2, y + 15, ink);
         g.fill(x - digits + 1, y + 14, x + digits, y + 15, color(BLOOD, 0.55F));
+        if (glitch(now)) {
+            CharaFont.overwrite(g, time, time, .5F, now, x, y + 1, scale, -1, true);
+            return;
+        }
         if (beat > 0F) {
             RoleTransitionBanner.centered(g, font, time, width, x, y + 1 - Math.round((1F - beat) * 5F),
                     scale + (1F - beat) * 1.4F, color(BLOOD, beat * 0.68F));
         }
         RoleTransitionBanner.centered(g, font, time, width, x, y + 1, scale, color(WHITE, 1F));
+    }
+
+    static void hijack(GuiGraphics g, Font font, long age, String title, int tw, String sub, int sw,
+            boolean preview, boolean local) {
+        int cx = g.guiWidth() / 2, top = 40;
+        int fy = Math.max(top + 44, g.guiHeight() - 154);
+        boolean enabled = CharaClientConfig.enabled();
+        if (age < 420 && enabled) {
+            burst(g, font, age, title, tw, sub, sw, top);
+            if (local) g.blitSprite(BLOOD_FLAG, cx - 28, fy, 56, 68);
+            return;
+        }
+        long elapsed = Math.max(0, age - 420);
+        float progress = enabled ? smooth(elapsed / 540F) : 1F;
+        float fade = preview && age > 2050 ? 1F - smooth((age - 2050) / 450F) : 1F;
+        if (fade < .03F) return;
+        int half = Math.min(cx - 4, 140);
+        int boxMaxW = Math.max(40, half * 2 - 16);
+        int offset = enabled ? Math.round((CharaClientConfig.full() ? 6 : 2)
+                * (1F - smooth(elapsed / 300F))) : 0;
+        String target = Component.translatable("hud.noellesroles.chara.genocide.title").getString();
+        String identity = CharaGenocideHud.subtitle(preview);
+        int subRgb = CharaGenocideHud.subtitleColor(preview) & 0xFFFFFF;
+        for (int side = -1; side <= 1; side += 2) {
+            int x = cx - side * offset;
+            int y = top + side * offset / 2;
+            int edge = side < 0 ? y : y + 20;
+            g.enableScissor(0, edge, g.guiWidth(), side < 0 ? y + 20 : y + 39);
+            try {
+                g.fill(x - half, y, x + half, y + 39, color(0xff243d, fade));
+                g.fill(x - half + 2, y + 2, x + half - 2, y + 37, color(0x080406, 0.98F * fade));
+                CharaFont.overwrite(g, title, target, progress, elapsed, x, y + 5, 1.45F,
+                        color(0xFFFFFF, fade), false, boxMaxW);
+                CharaFont.overwrite(g, sub, identity, progress, elapsed, x, y + 25, 1F,
+                        color(subRgb, fade), false, boxMaxW);
+            } finally {
+                g.disableScissor();
+            }
+            if (local && enabled && elapsed < 760) {
+                float flagFade = 1F - smooth((elapsed - 460) / 300F);
+                int width = Math.max(2, Math.round(56 * Math.abs(1 - 2 * smooth(elapsed / 320F))));
+                int flagY = fy + side * offset;
+                int start = side < 0 ? flagY : flagY + 34;
+                g.enableScissor(0, start, g.guiWidth(), start + 34);
+                try {
+                    g.setColor(1F, 1F, 1F, flagFade);
+                    g.blitSprite(elapsed < 160 ? BLOOD_FLAG : CHARA_FLAG, x - width / 2, flagY, width, 68);
+                    g.setColor(1F, 1F, 1F, 1F);
+                } finally {
+                    g.disableScissor();
+                }
+            }
+        }
+        if (local && enabled) {
+            sparks(g, cx, fy + 34, elapsed, 620, 26, 0, 1F);
+            pixelBlade(g, cx, fy + 34, 48, -.85F, 5, 1 - progress);
+        }
+        if (enabled && elapsed < 330)
+            pixelBlade(g, cx, top + 19, half, -.17F, 6, 1 - smooth(elapsed / 330F));
+    }
+
+    static void rewind(GuiGraphics g, long age) {
+        int cx = g.guiWidth() / 2, y = g.guiHeight() / 2 - 22;
+        float alpha = 1 - smooth((age - 1120) / 480F);
+        if (alpha < .03F) return;
+        String title = Component.translatable("hud.noellesroles.chara.hijack_rewind").getString();
+        String sub = Component.translatable("hud.noellesroles.chara.hijack_rewind_sub").getString();
+        float phase = CharaClientConfig.enabled() ? smooth(age / 620F) : 1F;
+        CharaFont.overwrite(g, "LOAD FAILED", title, phase, age, cx, y, 1.8F, color(BLOOD, alpha), false);
+        CharaFont.overwrite(g, sub, sub, 1, age, cx, y + 24, 1, color(WHITE, alpha), false);
     }
 
     static void omen(GuiGraphics g, long age) {

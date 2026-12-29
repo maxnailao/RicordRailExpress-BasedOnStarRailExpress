@@ -1,5 +1,7 @@
 package org.agmas.noellesroles.game.roles.neutral.roulette_devil;
 
+import pro.fazeclan.river.stupid_express.modifier.refugee.cca.RefugeeComponent;
+
 import org.agmas.noellesroles.game.roles.neutral.pelican.PelicanManager;
 import org.agmas.noellesroles.game.chat.RoleChatPhases;
 import java.util.List;
@@ -154,7 +156,7 @@ public final class RouletteDevilRole extends CustomWinnerRole {
     }
     public static RouletteDevilRoleData data(Player p) { return RoleData.getNullable(RouletteDevilRoleData.class, p); }
     public static boolean refugeeActive(Player p) {
-        return pro.fazeclan.river.stupid_express.modifier.refugee.cca.RefugeeComponent.KEY.get(p.level()).isAnyRevivals;
+        return RefugeeComponent.KEY.get(p.level()).rewindActive();
     }
     /** 由难民在全体快照保存之后调用，临时旁观不触发死亡与败局计数。 */
     public static void suspendForRefugee(ServerPlayer p) {

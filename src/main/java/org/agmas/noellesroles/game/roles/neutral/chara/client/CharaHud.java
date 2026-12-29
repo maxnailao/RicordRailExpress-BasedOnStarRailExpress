@@ -1,5 +1,7 @@
 package org.agmas.noellesroles.game.roles.neutral.chara.client;
 
+import org.agmas.noellesroles.client.transition.LooseEndCinematicClient;
+
 import org.agmas.noellesroles.game.roles.neutral.chara.CharaMeta;
 import io.wifi.starrailexpress.client.SREClient;
 import io.wifi.starrailexpress.client.hud.TrainBottomHudLayout;
@@ -177,6 +179,10 @@ public final class CharaHud {
                 (packet, ctx) -> CharaClientArchive.receive(packet));
         EntityRendererRegistry.register(ModEntities.SAVE_STAR, SaveStarEntityRenderer::new);
         ClientPlayNetworking.registerGlobalReceiver(CharaPackets.State.ID, (packet, ctx) -> {
+            if (packet.data().contains("refugeeHijackOmen") || packet.data().getBoolean("refugeeHijackRewind")) {
+                LooseEndCinematicClient.hijackState(packet.data());
+                return;
+            }
             if (packet.data().contains("brokenSlot")) {
                 CharaEffects.updateBroken(packet.data());
                 return;
@@ -552,7 +558,8 @@ public final class CharaHud {
         boolean placed = state.getBoolean("star");
         boolean spent = isHuman() && !placed && state.getBoolean("peaceSaved");
         String star;
-        if (spent) star = label("card.spent");
+        if (state.getBoolean("refugeeHijack")) star = label("card.no_save");
+        else if (spent) star = label("card.spent");
         else if (state.getInt("load") > 0) star = label("card.cooldown", timer("load"));
         else if (!placed) star = label(isHuman() ? "card.safety" : "card.empty");
         else if (state.getInt("bond") > 0 || state.getInt("loadLock") > 0) star = label("card.locked");
@@ -634,6 +641,7 @@ public final class CharaHud {
     }
 
     static String starLabel() {
+        if (state.getBoolean("refugeeHijack")) return "★×";
         if (!state.getBoolean("star")) return state.getBoolean("peaceSaved") && isHuman() ? "★×" : "★—";
         var player = Minecraft.getInstance().player;
         var delta = new net.minecraft.world.phys.Vec3(state.getDouble("starX"), state.getDouble("starY"),
@@ -645,6 +653,7 @@ public final class CharaHud {
 
     /** 底栏右侧存档星状态：冷却中或预热中优先显示秒数/预热提示，避免按 G 无反馈。 */
     private static String starStatusLabel() {
+        if (state.getBoolean("refugeeHijack")) return "★×";
         int loadCd = seconds(state.getInt("load"));
         if (loadCd > 0) return "★" + loadCd + "s";
         if (state.getBoolean("star") && state.getInt("starWarm") > 0) return "★…";

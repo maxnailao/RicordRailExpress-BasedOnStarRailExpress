@@ -1067,7 +1067,7 @@ public final class CowboyDuelManager {
             return false;
         }
         if (active != null || pendingLoser != null || MeetingApi.isMeetingActive()
-                || RefugeeComponent.KEY.get(cowboy.level()).isAnyRevivals
+                || RefugeeComponent.KEY.get(cowboy.level()).rewindActive()
                 || ModEffects.isInAnyDomain(cowboy) || ModEffects.isInAnyDomain(target)) {
             cowboy.displayClientMessage(Component.translatable("message.noellesroles.niuzai_juedouba.duel_domain_busy")
                     .withStyle(ChatFormatting.RED), true);

@@ -18,6 +18,54 @@ public final class CharaFont {
         return Component.literal(raw).withStyle(style -> style.withFont(UT_FONT));
     }
 
+    /** 按帧固定每个字形，保证测宽和绘制使用同一组乱码。 */
+    public static void overwrite(GuiGraphics g, String from, String to, float progress, long age,
+            int cx, int y, float scale, int color, boolean timer) {
+        overwrite(g, from, to, progress, age, cx, y, scale, color, timer, g.guiWidth() - 28);
+    }
+
+    public static void overwrite(GuiGraphics g, String from, String to, float progress, long age,
+            int cx, int y, float scale, int color, boolean timer, int maxWidth) {
+        var font = Minecraft.getInstance().font;
+        int length = Math.max(from.length(), to.length());
+        var line = Component.empty();
+        boolean full = CharaClientConfig.full();
+        long frame = age / (full ? 47 : 95);
+        for (int i = 0; i < length; i++) {
+            int seed = (int) (frame * 137 + i * 73);
+            seed = Integer.rotateLeft(seed * 0x45d9f3b, 13);
+            float phase = progress * (length + 4) - i;
+            boolean noisy = timer || phase > 0 && phase < 4;
+            String source = phase > 2 ? to : from;
+            char ch = i < source.length() ? source.charAt(i) : ' ';
+            boolean corrupt = noisy && ch != ':' && (seed & (full ? 3 : 7)) == 0;
+            if (corrupt) ch = timer ? '9' : "9=)".charAt(Math.floorMod(seed >> 4, 3));
+            boolean pixel = noisy ? (seed & 8) != 0 : phase >= 4;
+            if (i >= source.length() && !corrupt) continue;
+            var part = pixel ? text(String.valueOf(ch)) : Component.literal(String.valueOf(ch));
+            if (corrupt) part.withColor(0xff203b);
+            line.append(part);
+        }
+        int width = font.width(line);
+        scale = Math.min(scale, Math.max(16F, maxWidth) / Math.max(1, width));
+        g.pose().pushPose();
+        try {
+            g.pose().translate(cx, y, 0);
+            g.pose().scale(scale, scale, 1);
+            if (full && (timer || progress < 1)) {
+                int a = color >>> 24;
+                if (a > 0) {
+                    int ghostA = (a * 150 / 255) << 24;
+                    g.drawString(font, line, -width / 2 + ((frame & 1) == 0 ? 1 : -1), 1,
+                            ghostA | ((frame & 2) == 0 ? 0xff1030 : 0xffffff), false);
+                }
+            }
+            g.drawString(font, line, -width / 2, 0, color, false);
+        } finally {
+            g.pose().popPose();
+        }
+    }
+
     public static String plain(String raw) {
         if (raw == null || raw.indexOf('{') < 0) return raw == null ? "" : raw;
         return raw.replace("{r}", "").replace("{/r}", "").replace("{y}", "").replace("{/y}", "");

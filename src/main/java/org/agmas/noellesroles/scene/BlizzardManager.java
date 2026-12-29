@@ -26,7 +26,7 @@ public final class BlizzardManager {
     static boolean paused(ServerLevel level) {
         var refugee = RefugeeComponent.KEY.get(level);
         return MeetingManager.isActive(level) || SREGameTimeComponent.KEY.get(level).isTimeFrozen()
-                || refugee.isAnyRevivals || refugee.isPendingRestore;
+                || refugee.rewindActive() || refugee.isPendingRestore;
     }
 
     public static void tick(ServerLevel level) {

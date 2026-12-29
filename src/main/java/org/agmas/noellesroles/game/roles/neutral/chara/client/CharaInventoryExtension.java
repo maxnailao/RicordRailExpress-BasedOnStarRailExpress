@@ -339,7 +339,8 @@ public final class CharaInventoryExtension implements RoleInventoryScreenExtensi
                         : rival + " · " + bells;
                 line(graphics, summary, 8, 66, 0xFFFF9090, 288);
                 int loadSec = (state.getInt("load") + 19) / 20;
-                String loadText = loadSec > 0 ? label("load", loadSec) : label("load_ready");
+                String loadText = state.getBoolean("refugeeHijack") ? label("card.no_save")
+                        : loadSec > 0 ? label("load", loadSec) : label("load_ready");
                 line(graphics, star + "  " + loadText, 8, 78, 0xFFFFDD78, 134);
                 int left = state.getInt("healsLeft"), seconds = (state.getInt("healCd") + 19) / 20;
                 String food = left == 0 ? label("food_limit") : seconds > 0
