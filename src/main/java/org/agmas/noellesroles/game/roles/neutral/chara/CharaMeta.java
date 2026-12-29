@@ -806,6 +806,7 @@ public final class CharaMeta {
         CharaReplay.levelMilestone(p, previous, d.level);
         if (d.level == 19 && previous < 19 && round.duration == 0) {
             round.owner = p;
+            CharaPackets.knifeAction(p, "ascend", 18);
             if (MomentManager.trigger(level, CHARA_JUDGEMENT)) round.begin(level);
             else {
                 MomentManager.begin(level, CHARA_JUDGEMENT);
@@ -1483,6 +1484,9 @@ public final class CharaMeta {
         if (!judge.shield || attacker == null || attacker == victim) return false;
         judge.shield = false;
         judge.safeUntil = now + 12;
+        CharaPackets.fx(p, CharaPackets.FxType.KNIFE_BLUE, p.position().add(0, 1, 0));
+        if (attacker instanceof ServerPlayer source && source.getMainHandItem().is(CharaItems.KNIFE))
+            CharaPackets.knifeAction(source, "impact", 0);
         CharaReplay.judgeShield(p, attacker);
         sound(p, CharaSounds.HEART_CRACK);
         round.broadcast(p.serverLevel(), "", null);
@@ -1502,6 +1506,7 @@ public final class CharaMeta {
             if (judges.containsKey(player.getUUID())) data.judges++;
         });
         if (!soloPreview && data.judges == 0 && data.survivors == 0 && data.level == 19) {
+            CharaPackets.knifeAction(owner, "final", 13);
             data.changeLevel(20);
             advance(owner, data, 19);
             data.publish();

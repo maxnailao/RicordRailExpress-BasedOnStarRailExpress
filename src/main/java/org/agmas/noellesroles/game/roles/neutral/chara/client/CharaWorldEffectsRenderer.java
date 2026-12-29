@@ -9,10 +9,6 @@ import net.fabricmc.fabric.api.client.rendering.v1.WorldRenderContext;
 import net.fabricmc.fabric.api.client.rendering.v1.WorldRenderEvents;
 import net.minecraft.Util;
 import net.minecraft.client.renderer.GameRenderer;
-import net.minecraft.world.entity.HumanoidArm;
-import net.minecraft.world.entity.player.Player;
-import net.minecraft.world.phys.Vec3;
-import org.joml.Matrix4f;
 import net.minecraft.core.particles.ParticleTypes;
 import net.minecraft.core.particles.DustParticleOptions;
 import org.agmas.noellesroles.game.roles.neutral.chara.CharaPackets.FxType;
@@ -21,8 +17,6 @@ import org.agmas.noellesroles.game.roles.neutral.chara.CharaPackets.WorldFx;
 import static org.agmas.noellesroles.game.roles.neutral.chara.client.CharaSprite.*;
 
 final class CharaWorldEffectsRenderer {
-    private record Arc(Vec3 center, Vec3 look, Vec3 axis, boolean reverse, long start) {}
-    private static final List<Arc> arcs = new ArrayList<>();
     private record Effect(WorldFx packet, long start) {}
     private static final List<Effect> effects = new ArrayList<>();
     private static final CharaSprite[] BATCH_TEXTURES = {null, SLICE, DMG_NUM, BLOCK, DMG_MISS, HEART_BLUE, HEART,
@@ -31,19 +25,7 @@ final class CharaWorldEffectsRenderer {
     static void register() { WorldRenderEvents.AFTER_TRANSLUCENT.register(CharaWorldEffectsRenderer::render); }
     static void clear() {
         effects.clear();
-        arcs.clear();
         CharaKnifeAnim.clear();
-    }
-
-    static void addSwingArc(Player actor, boolean reverse) {
-        Vec3 look = actor.getLookAngle().normalize();
-        // 用偏航定右向量，正上看或正下看时仍有稳定的刀面。
-        Vec3 right = Vec3.directionFromRotation(0, actor.getYRot() + 90).normalize();
-        Vec3 up = right.cross(look).normalize();
-        double tilt = Math.toRadians(reverse ? 32 : -32);
-        double hand = actor.getMainArm() == HumanoidArm.RIGHT ? 1 : -1;
-        Vec3 axis = right.scale(hand * (reverse ? 1 : -1) * Math.cos(tilt)).add(up.scale(Math.sin(tilt)));
-        arcs.add(new Arc(actor.getEyePosition().add(look.scale(.95)), look, axis, reverse, Util.getMillis()));
     }
 
     static void add(WorldFx packet) {
@@ -51,7 +33,7 @@ final class CharaWorldEffectsRenderer {
         if (level == null) return;
         var pos = packet.pos();
         var player = net.minecraft.client.Minecraft.getInstance().player;
-        if ((packet.effect() == FxType.KNIFE_CRIT || packet.effect() == FxType.KNIFE_RIPOSTE)
+        if ((packet.effect() == FxType.KNIFE_CRIT || packet.effect() == FxType.KNIFE_RISE || packet.effect() == FxType.KNIFE_RIPOSTE)
                 && CharaEffects.isGenocideActive()
                 && player != null && player.position().distanceToSqr(pos) <= 324)
             CharaGenocideHud.triggerInvert(.55F);
@@ -64,6 +46,16 @@ final class CharaWorldEffectsRenderer {
                             pos.z + level.random.nextGaussian() * .15, .08 * Math.cos(angle), .08 * Math.sin(angle), 0);
                 }
             }
+            case KNIFE_SHIELD, KNIFE_BLUE, BLOCK, KNIFE_RIPOSTE -> {
+                var color = switch (packet.effect()) {
+                    case KNIFE_BLUE -> CYAN;
+                    case KNIFE_SHIELD -> new DustParticleOptions(new org.joml.Vector3f(1, .72F, .14F), .78F);
+                    case BLOCK -> new DustParticleOptions(new org.joml.Vector3f(1, .98F, .93F), .48F);
+                    default -> RED;
+                };
+                for (int i = -3; i <= 3; i++)
+                    level.addParticle(color, pos.x, pos.y, pos.z, .042 * i, .07 + .036 * i, .02 * (i % 2));
+            }
             case PULSE -> CharaGenocideHud.sound(CharaSounds.JUDGE_EYEFLASH, .45F, 1.1F);
             case JUDGE_AWAKEN -> level.playLocalSound(pos.x, pos.y, pos.z, CharaSounds.JUDGE_EYEFLASH,
                     net.minecraft.sounds.SoundSource.PLAYERS, .8F, 1.2F, false);
@@ -74,11 +66,6 @@ final class CharaWorldEffectsRenderer {
                             pos.z + .64 * Math.sin(angle), 0, .018, 0);
                 }
                 return;
-            }
-            case BLOCK -> {
-                for (int step = 0; step < 18; step++) level.addParticle(ParticleTypes.ELECTRIC_SPARK,
-                        pos.x, pos.y, pos.z, level.random.nextGaussian() * .2, level.random.nextDouble() * .3,
-                        level.random.nextGaussian() * .2);
             }
             default -> {}
         }
@@ -98,7 +85,6 @@ final class CharaWorldEffectsRenderer {
 
     static void tick() {
         long now = Util.getMillis();
-        arcs.removeIf(arc -> now - arc.start >= 220);
         effects.removeIf(e -> now - e.start >= switch (e.packet.effect()) {
             case KNIFE_AWAKEN -> 520;
             case KNIFE_SHOCKWAVE -> 360;
@@ -139,67 +125,12 @@ final class CharaWorldEffectsRenderer {
         }
     }
 
-    private static void swingArc(BufferBuilder batch, Matrix4f m, Vec3 camera, Arc arc, long now) {
-        float t = (now - arc.start) / 220F;
-        if (t >= 1) return;
-        float head = Math.min(1, t * 2.5F);
-        float tail = Math.max(0, (t - .22F) / .78F);
-        Vec3 origin = arc.center.subtract(camera);
-        int edge = arc.reverse ? 0xFFD8A6 : 0xF1FBFF;
-        Vec3 inner = null, ridge = null, outer = null;
-        int lastAlpha = 0;
-        for (int i = 0; i <= 36; i++) {
-            float u = i / 36F;
-            double angle = Math.toRadians(135 * (tail + (head - tail) * u - .5));
-            Vec3 ray = arc.look.scale(Math.cos(angle)).add(arc.axis.scale(Math.sin(angle)));
-            float taper = (float) Math.sin(u * Math.PI);
-            float width = taper * (1 - t * t);
-            Vec3 tip = origin.add(ray.scale(1.28));
-            Vec3 line = tip.subtract(ray.scale(.038 * width));
-            Vec3 base = tip.subtract(ray.scale(.26 * width));
-            int alpha = Math.round(250 * width * (.22F + .78F * u)) << 24;
-            if (i > 0) {
-                vertex(batch, m, inner, 0xFF1434);
-                vertex(batch, m, base, 0xFF1434);
-                vertex(batch, m, line, alpha | 0xFF1434);
-                vertex(batch, m, ridge, lastAlpha | 0xFF1434);
-                vertex(batch, m, ridge, lastAlpha | edge);
-                vertex(batch, m, line, alpha | edge);
-                vertex(batch, m, tip, alpha | edge);
-                vertex(batch, m, outer, lastAlpha | edge);
-            }
-            inner = base;
-            ridge = line;
-            outer = tip;
-            lastAlpha = alpha;
-        }
-    }
-
-    private static void vertex(BufferBuilder batch, Matrix4f m, Vec3 v, int color) {
-        batch.addVertex(m, (float) v.x, (float) v.y, (float) v.z).setColor(color);
-    }
-
     private static void awaken(BufferBuilder batch, PoseStack poses, long age) {
         float t = Math.min(1, age / 520F);
         float spread = t * (2 - t);
-        float radius = .28F + 1.65F * spread;
-        int red = Math.round(225 * (1 - t) * (1 - t)) << 24 | 0xFF1434;
-        var m = poses.last().pose();
-        for (int i = 0; i < 72; i++) {
-            double a = i * Math.PI / 36;
-            double b = (i + 1) * Math.PI / 36;
-            float x = (float) Math.cos(a) * radius, z = (float) Math.sin(a) * radius;
-            float nx = (float) Math.cos(b) * radius, nz = (float) Math.sin(b) * radius;
-            float y = -.62F + .38F * t;
-            float h = .15F + .30F * (float) Math.pow(Math.sin(i * 3.7 + t * 14), 4);
-            batch.addVertex(m, x, y, z).setColor(red);
-            batch.addVertex(m, nx, y, nz).setColor(red);
-            batch.addVertex(m, nx * .96F, y + h, nz * .96F).setColor(0xFF002B);
-            batch.addVertex(m, x * .96F, y + h * .55F, z * .96F).setColor(0xFF002B);
-        }
         for (int i = 0; i < 18; i++) {
             double angle = i * 2.39996 + t * .72;
-            double distance = .28 + (.72 + i % 5 * .22) * spread;
+            double distance = .19 + (.34 + i % 5 * .13) * spread;
             double height = (.66 + i % 7 * .32) * t - 2.02 * t * t;
             poses.pushPose();
             poses.translate(Math.cos(angle) * distance, height, Math.sin(angle) * distance);
@@ -234,7 +165,7 @@ final class CharaWorldEffectsRenderer {
 
     private static void render(WorldRenderContext context) {
         var poses = context.matrixStack();
-        if (poses == null || effects.isEmpty() && arcs.isEmpty()) return;
+        if (poses == null || effects.isEmpty()) return;
         long now = Util.getMillis();
         RenderSystem.setShaderColor(1F, 1F, 1F, 1F);
         RenderSystem.enableDepthTest();
@@ -249,14 +180,11 @@ final class CharaWorldEffectsRenderer {
                 if (texture != null) RenderSystem.setShaderTexture(0, texture.texture);
                 var batch = Tesselator.getInstance().begin(VertexFormat.Mode.QUADS,
                         texture == null ? DefaultVertexFormat.POSITION_COLOR : DefaultVertexFormat.POSITION_TEX_COLOR);
-                if (texture == null) {
-                    for (Arc arc : arcs) swingArc(batch, poses.last().pose(), context.camera().getPosition(), arc, now);
-                }
                 for (var effect : effects) {
                     var relative = effect.packet.pos().subtract(context.camera().getPosition());
                     var kind = effect.packet.effect();
                     if (kind == FxType.MARK || kind == FxType.SLOT_BREAK || kind == FxType.KNIFE_HIT
-                            || kind == FxType.KNIFE_CRIT || kind == FxType.KNIFE_RIPOSTE
+                            || kind == FxType.KNIFE_CRIT || kind == FxType.KNIFE_RISE || kind == FxType.KNIFE_RIPOSTE
                             || kind == FxType.BLOCK || kind == FxType.MISS)
                         relative = relative.subtract(relative.normalize().scale(Math.min(.35, relative.length() * .25)));
                     poses.pushPose();
@@ -312,23 +240,26 @@ final class CharaWorldEffectsRenderer {
                             radius * (float) Math.sin(angle), mark ? .13F : .24F, red);
                 }
             }
-            case KNIFE_HIT, KNIFE_CRIT, KNIFE_RIPOSTE -> {
+            case KNIFE_HIT, KNIFE_CRIT, KNIFE_RISE, KNIFE_RIPOSTE -> {
                 boolean reverse = packet.effect() == FxType.KNIFE_RIPOSTE;
                 boolean crit = packet.effect() != FxType.KNIFE_HIT;
-                if (age < 360) {
+                int length = reverse ? 300 : crit ? 220 : 100;
+                if (age < length) {
+                    int frame = (int)(age * 6 / length);
                     poses.pushPose();
-                    poses.mulPose(Axis.ZP.rotationDegrees(reverse ? 42 : -48));
-                    int frame = (int) age / 60;
-                    float flare = crit ? .18F * Math.max(0, 1 - age / 140F) : 0;
-                    sprite(poses, buffer, texture, SLICE, frame, -.035F, 0, (crit ? 2.72F : 2.54F) + flare,
-                            crit ? 0xDDCF001F : 0xB4BF001B);
-                    sprite(poses, buffer, texture, SLICE, frame, .035F, 0, 2.46F + flare,
-                            reverse ? 0xFFFFB733 : 0xEFFF0024);
-                    sprite(poses, buffer, texture, SLICE, frame, 0, 0, 2.28F, -1);
+                    poses.mulPose(Axis.ZP.rotationDegrees(reverse || packet.effect() == FxType.KNIFE_RISE ? 42 : -48));
+                    float size = reverse ? 1.86F : crit ? 1.68F : .94F;
+                    sprite(poses, buffer, texture, SLICE, frame, .018F, 0, size + .09F, 0xEEE91632);
+                    sprite(poses, buffer, texture, SLICE, frame, 0, 0, size, 0xFFFFF4EF);
+                    if (reverse) {
+                        poses.mulPose(Axis.ZP.rotationDegrees(-90));
+                        sprite(poses, buffer, texture, SLICE, frame, 0, 0, size, 0xDFEA1D38);
+                        if (age < 65) sprite(poses, buffer, texture, SAVEPOINT, 0, 0, 0, .26F, -1);
+                    }
                     poses.popPose();
                 }
                 if (time >= 1) return;
-                float height = crit ? .49F : .29F;
+                float height = crit ? .36F : .21F;
                 float jump = 1.02F + 1.7F * time - 1.55F * time * time;
                 int count = crit ? 4 : 3;
                 for (int digit = 0; digit < count; digit++) {

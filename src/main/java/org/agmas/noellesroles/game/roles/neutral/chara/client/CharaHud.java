@@ -214,7 +214,7 @@ public final class CharaHud {
             state.putInt("riposte", 0);
             wasChargingKnife = false;
             targetFadeUntil = 0;
-            CharaKnifeAnim.predictLocal(p, "riposte", 10);
+            CharaKnifeAnim.predictLocal(p, "riposte", 10, 0);
             return true;
         }, (p, ticks) -> {
             if (p != Minecraft.getInstance().player) return;
@@ -222,7 +222,7 @@ public final class CharaHud {
             lastReleaseAt = Util.getMillis();
             targetFreezeTicks = ticks;
             boolean perfect = perfectAim(p, ticks);
-            CharaKnifeAnim.predictLocal(p, perfect ? "perfect" : "stab", perfect ? 10 : 7);
+            CharaKnifeAnim.predictLocal(p, perfect ? "perfect" : "stab", perfect ? 10 : 7, ticks);
         });
         ClientPlayNetworking.registerGlobalReceiver(CharaPackets.Vision.ID, (packet, ctx) -> {
             vision.clear();
@@ -569,6 +569,10 @@ public final class CharaHud {
         graphics.fill(0, 0, 244, 12, 0xE0000000);
         int level = state.getInt("lv");
         String name = isHuman() ? "Frisk  HOPE " + "I".repeat(Math.clamp(state.getInt("stage"), 1, 3)) : "Chara  LV " + level;
+        float awakening = isHuman() && client.player.getUseItem().is(CharaItems.KNIFE) && CharaClientConfig.enabled()
+                ? state.getInt("awakenBase") + client.player.getTicksUsingItem() : 0;
+        if (awakening >= 23 && awakening < 37 && (int)awakening % 4 == 0)
+            name = "Fr sk" + name.substring(5);
         CharaFont.fit(graphics, name, 2, 1, 62, -1, false);
         float progress = isHuman() ? state.getInt("hope") / 100F : (float) state.getInt("souls") / Math.max(1, state.getInt("threshold"));
         if (level == 19) progress = 1F - (float) (state.getInt("judges") + state.getInt("survivors"))
@@ -597,6 +601,15 @@ public final class CharaHud {
             } else {
                 BUTTONS[index].draw(graphics, active ? 1 : 0, center, 46.5F, .5F);
                 if (active) HEART.draw(graphics, 0, center - 38.5F * .5F, 46.5F, .5F);
+            }
+            if (index == 3 && awakening >= 20) {
+                int x = Math.round(center);
+                if (awakening < 23) graphics.renderOutline(x - 27, 36, 55, 21, 0xFFFFD96A);
+                else {
+                    int width = Math.min(14, Math.round(awakening - 23));
+                    for (int i = 0; i < width; i++)
+                        graphics.fill(x + 7 - i, 36 + i, x + 9 - i, 37 + i, i % 4 == 0 ? 0xFFED1532 : 0xFF29040B);
+                }
             }
             int middle = Math.round(center);
             if (index == 0 && (!inventory.getItem(1).isEmpty() || selected == 1)) {
@@ -841,7 +854,6 @@ public final class CharaHud {
             if (charging) awakenBar(graphics, client, partial, now);
             return;
         }
-        if (client.player.getMainHandItem().is(CharaItems.KNIFE)) CharaKnifeAnim.glint(graphics, client.player, now);
         if (charging) {
             targetFreezeTicks = client.player.getTicksUsingItem() + partial;
             wasChargingKnife = true;
@@ -1009,10 +1021,11 @@ public final class CharaHud {
         wideBar = widened(player);
         if (!greenCue && CharaItems.isPerfectWindow(ticks, wideBar)) {
             greenCue = true;
-            client.getSoundManager().play(SimpleSoundInstance.forUI(CharaSounds.UI_HOVER, 1.45F, .18F));
+            client.getSoundManager().play(SimpleSoundInstance.forUI(CharaSounds.UI_HOVER, turnCue ? 1.28F : 1.45F, .18F));
         }
         if (!turnCue && ticks >= CharaItems.KNIFE_SWEEP_TICKS) {
             turnCue = true;
+            greenCue = false;
             client.getSoundManager().play(SimpleSoundInstance.forUI(CharaSounds.UI_HOVER, 1.15F, .22F));
         }
     }

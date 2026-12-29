@@ -51,7 +51,7 @@ public final class CharaPackets {
 
     public enum Scene { FALL, REFUSE, REFUSE_LITE, PEACE, CUT, LOAD, ERASE, END_JUDGE, CLEAR, CHOICE, WAIT, CONTRACT, PACIFIST_SOULLESS }
     public enum FxType { KNIFE_HIT, KNIFE_CRIT, BLOCK, MISS, REFUSE_3D, BOND, PULSE, JUDGE_AWAKEN, RIFT, MARK, SLOT_BREAK,
-        KNIFE_RIPOSTE, KNIFE_SHOCKWAVE, KNIFE_AWAKEN }
+        KNIFE_RIPOSTE, KNIFE_SHOCKWAVE, KNIFE_AWAKEN, KNIFE_RISE, KNIFE_SHIELD, KNIFE_BLUE }
     public enum GenocideChoice {
         CHECK, BREAK, ERASE;
 
@@ -85,6 +85,11 @@ public final class CharaPackets {
         tag.putUUID("knifeActor", actor.getUUID());
         tag.putString("knifeAction", action);
         tag.putInt("knifeActionTicks", durationTicks);
+        var data = CharaRole.data(actor);
+        if (data != null) {
+            tag.putFloat("knifeRelease", data.releaseTicks);
+            tag.putInt("knifeBase", data.awakenBaseTicks);
+        }
         var packet = new State(tag);
         CharaRole.each(actor.serverLevel(), viewer -> {
             if (viewer.distanceToSqr(actor) <= 48 * 48) ServerPlayNetworking.send(viewer, packet);

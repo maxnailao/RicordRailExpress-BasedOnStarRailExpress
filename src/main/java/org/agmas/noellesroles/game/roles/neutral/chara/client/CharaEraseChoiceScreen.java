@@ -126,7 +126,9 @@ public final class CharaEraseChoiceScreen extends Screen {
     @Override public void render(GuiGraphics graphics, int mouseX, int mouseY, float delta) {
         long now = Util.getMillis();
         long age = now - opened, elapsed = chosen == 0 ? Math.max(0, age - 450) : now - chosen;
-        float entry = Math.min(1, age / 450F);
+        // 终局先留出落刀的画面，仍在原定 450ms 时开始文字。
+        int hold = deciding && !preview && CharaClientConfig.enabled() ? 180 : 0;
+        float entry = Math.clamp((age - hold) / (450F - hold), 0F, 1F);
         entry *= entry * (3 - 2 * entry);
         int cx = width / 2, cy = height / 2;
         graphics.fill(0, 0, width, height, (int) (255 * entry) << 24);

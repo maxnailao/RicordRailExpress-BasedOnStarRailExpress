@@ -138,14 +138,18 @@ final class CharaCombatOverlay {
                 int mid = (int) (32 * fade * fade) << 24 | 0xFF1028;
                 graphics.fillGradient(0, 0, w, centerY, edge, mid);
                 graphics.fillGradient(0, centerY, w, h, mid, edge);
+                float scale = Math.min(io.wifi.starrailexpress.client.hud.TrainBottomHudLayout.visibleBarCount() > 0 ? .85F : 1F,
+                        (w - 8) / 244F);
+                centerX += Math.round(94.5F * scale);
+                centerY = h - Math.round(28 * scale);
                 if (elapsed < 320) {
-                    (elapsed < 150 ? HEART : HEART_BREAK).draw(graphics, 0, centerX + elapsed / 25 % 3 - 1, centerY, 1.6F);
+                    (elapsed < 150 ? HEART : HEART_BREAK).draw(graphics, 0, centerX + elapsed / 25 % 3 - 1, centerY, .85F);
                 } else {
                     float t = Math.min(1, (elapsed - 320) / 430F);
                     graphics.setColor(1, 1, 1, 1 - t);
                     for (int i = 0; i < 4; i++) {
                         double a = .78 + i * Math.PI / 2;
-                        shard(graphics, i, centerX + 54 * t * Math.cos(a), centerY + 54 * t * Math.sin(a) + 18 * t * t, a * t, 1);
+                        shard(graphics, i, centerX + 26 * t * Math.cos(a), centerY + 23 * t * Math.sin(a) + 8 * t * t, a * t, .65F);
                     }
                 }
             }

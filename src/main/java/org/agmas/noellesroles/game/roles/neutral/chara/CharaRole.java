@@ -368,7 +368,8 @@ public final class CharaRole extends EggRole implements org.agmas.noellesroles.g
         if (data == null || data.guardUntil <= player.level().getGameTime() || !active(player)
                 || !player.getMainHandItem().is(CharaItems.KNIFE) || !CharaItems.awakened(player.getMainHandItem())) return false;
         data.guardUntil = 0;
-        CharaPackets.knifeAction(player, "parry", 10);
+        boolean shot = canCounter && (CharaItems.gun(attacker.getMainHandItem()) || CharaItems.gun(attacker.getOffhandItem()));
+        CharaPackets.knifeAction(player, shot ? "deflect" : "parry", 10);
         if (canCounter) repel(player, attacker, 40);
         soundWorld(player, CharaSounds.BLOCK);
         CharaPackets.fx(player, CharaPackets.FxType.BLOCK, player.getEyePosition().add(player.getLookAngle().scale(.85)));
@@ -521,7 +522,9 @@ public final class CharaRole extends EggRole implements org.agmas.noellesroles.g
         knifeCooldown(owner, data, cooldown);
         owner.serverLevel().playSound(null, target.getX(), target.getY(), target.getZ(), CharaSounds.DAMAGE,
                 SoundSource.PLAYERS, 1F, perfect ? 1.08F : 1F);
-        CharaPackets.fx(owner, perfect ? CharaPackets.FxType.KNIFE_CRIT : CharaPackets.FxType.KNIFE_HIT,
+        CharaPackets.knifeAction(owner, "impact", 0);
+        CharaPackets.fx(owner, !perfect ? CharaPackets.FxType.KNIFE_HIT
+                        : data.releaseTicks > CharaItems.KNIFE_SWEEP_TICKS ? CharaPackets.FxType.KNIFE_RISE : CharaPackets.FxType.KNIFE_CRIT,
                 target.position().add(0, target.getBbHeight() * .6, 0));
         if (perfect) data.later(17, () -> {
             if (data.hitTick == now && data.perfectStreak < 2) CharaPackets.say(owner, "crit");
@@ -586,6 +589,7 @@ public final class CharaRole extends EggRole implements org.agmas.noellesroles.g
             return;
         }
         lunge(owner, victim);
+        CharaPackets.knifeAction(owner, "impact", 0);
         data.crit = data.hitPerfect = data.lastHitRiposte = data.pendingCritBreak = true;
         data.hitTick = now;
         data.hitTarget = victim.getUUID();
@@ -753,6 +757,7 @@ public final class CharaRole extends EggRole implements org.agmas.noellesroles.g
             var data = data(owner);
             if (data.shieldTick == data.hitTick) return;
             data.shieldTick = data.hitTick;
+            CharaPackets.fx(owner, CharaPackets.FxType.KNIFE_SHIELD, victim.position().add(0, 1, 0));
             // 暴击可能先破盾再击杀，下一刻确认存活，冷却仍从命中时算起。
             long impact = data.hitTick;
             data.later(1, () -> {
@@ -937,6 +942,8 @@ public final class CharaRole extends EggRole implements org.agmas.noellesroles.g
                 }
             }
             SREPlayerShopComponent.KEY.get(p).addToBalance(rival ? RIVAL_KILL_COINS : KILL_COINS, MoneyFlow.IncomeType.KILL);
+            if (d.level == 1) CharaPackets.knifeAction(p, "awaken", 12);
+            else if (knifeImpact(p, victim)) CharaPackets.knifeAction(p, "finish", 0);
             d.kills++;
             d.fall(p);
             d.notebook.kill(p, victim, d);
