@@ -15,7 +15,7 @@ public final class CharaPackets {
     private CharaPackets() {}
 
     public record Entry(java.util.UUID id, int color, boolean instinctOnly, boolean distant,
-                        double x, double y, double z, boolean blueIcon) {}
+                        double x, double y, double z, boolean blueIcon, boolean priority) {}
 
     public record Vision(java.util.List<Entry> entries) implements CustomPacketPayload {
         public static final Type<Vision> ID = new Type<>(Noellesroles.id("chara_vision"));
@@ -23,7 +23,8 @@ public final class CharaPackets {
             buf.writeByte(packet.entries.size());
             for (var e : packet.entries) {
                 buf.writeUUID(e.id);
-                buf.writeInt(e.color).writeByte((e.instinctOnly ? 1 : 0) | (e.distant ? 2 : 0) | (e.blueIcon ? 4 : 0));
+                buf.writeInt(e.color).writeByte((e.instinctOnly ? 1 : 0) | (e.distant ? 2 : 0)
+                        | (e.blueIcon ? 4 : 0) | (e.priority ? 8 : 0));
                 if (e.distant) buf.writeDouble(e.x).writeDouble(e.y).writeDouble(e.z);
             }
         }, buf -> {
@@ -33,7 +34,8 @@ public final class CharaPackets {
                 var id = buf.readUUID();
                 int color = buf.readInt(), flags = buf.readUnsignedByte();
                 var pos = (flags & 2) != 0 ? buf.readVec3() : Vec3.ZERO;
-                entries.add(new Entry(id, color, (flags & 1) != 0, (flags & 2) != 0, pos.x, pos.y, pos.z, (flags & 4) != 0));
+                entries.add(new Entry(id, color, (flags & 1) != 0, (flags & 2) != 0,
+                        pos.x, pos.y, pos.z, (flags & 4) != 0, (flags & 8) != 0));
             }
             return new Vision(entries);
         });

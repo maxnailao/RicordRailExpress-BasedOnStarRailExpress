@@ -1,6 +1,10 @@
 package org.agmas.noellesroles.game.roles.neutral.chara.client;
 
+import io.wifi.starrailexpress.client.SREClient;
 import io.wifi.starrailexpress.game.GameUtils;
+import java.util.ArrayList;
+import java.util.Comparator;
+import java.util.List;
 import java.util.UUID;
 import net.minecraft.Util;
 import net.minecraft.client.Minecraft;
@@ -10,10 +14,13 @@ import net.minecraft.network.chat.Component;
 import net.minecraft.sounds.SoundEvent;
 import net.minecraft.sounds.SoundEvents;
 import net.minecraft.util.Mth;
+import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.phys.Vec3;
+import org.agmas.noellesroles.client.StormClient;
 import org.agmas.noellesroles.game.apocalypse.client.DualityHud;
 import org.agmas.noellesroles.game.roles.neutral.chara.CharaPackets;
 import org.agmas.noellesroles.game.roles.neutral.chara.CharaSounds;
+import org.jetbrains.annotations.Nullable;
 
 public final class CharaGenocideHud {
     private static boolean hijack;
@@ -213,9 +220,12 @@ public final class CharaGenocideHud {
         return at != 0 && Util.getMillis() - at < duration;
     }
 
+    private static int compassOffset() { return viewer == 2 ? 14 : 0; }
+
     static int bottom() {
+        int compass = compassOffset();
         int extra = recent(locked, 1400) ? 20 : 0;
-        int logical = recent(fell, 2600) ? 56 + extra : recent(opened, 3800) ? 81 + extra : 33 + extra;
+        int logical = (recent(fell, 2600) ? 56 : recent(opened, 3800) ? 81 : 33) + compass + extra;
         return (int) Math.ceil(logical * Math.min(1F, (Minecraft.getInstance().getWindow().getGuiScaledWidth() - 8) / 280F));
     }
 
@@ -233,8 +243,9 @@ public final class CharaGenocideHud {
         return value < 10 ? "0" + value : Integer.toString(value);
     }
 
-    static void render(GuiGraphics g) {
+    static void render(GuiGraphics g, float partialTick) {
         var mc = Minecraft.getInstance();
+        var tracking = resolveTargets(mc, partialTick);
         int cx = g.guiWidth() / 2, cy = g.guiHeight() / 2;
         long now = Util.getMillis(), age = now - opened;
         boolean pressure = tier() == 3;
@@ -281,15 +292,16 @@ public final class CharaGenocideHud {
         float ratio = Mth.clamp(remaining / Math.max(1, totalTicks), 0, 1);
         g.fill(x + 2, 26, x + 2 + Math.round(276 * ratio), 29, timeTicks > 600 ? 0xFFFFF2CA : hot);
         if (bonus) g.drawString(mc.font, label("time_bonus", bonusSeconds), cx + 34, 12 - (int) ((now - bonusAt) / 160), RED);
+        if (viewer == 2) renderCompassStrip(g, mc, tracking);
         if (recent(locked, 1400)) {
             var text = label("locked_on");
             int tw = Math.min(280, mc.font.width(text) + 10);
-            box(g, cx - tw / 2, 34, tw, 17, RED);
-            CharaFont.fit(g, text.getString(), cx - tw / 2 + 5, 39, tw - 10, BLUE, false);
+            box(g, cx - tw / 2, 34 + compassOffset(), tw, 17, RED);
+            CharaFont.fit(g, text.getString(), cx - tw / 2 + 5, 39 + compassOffset(), tw - 10, BLUE, false);
         }
         int extra = recent(locked, 1400) ? 20 : 0;
         g.pose().pushPose();
-        g.pose().translate(0, extra, 0);
+        g.pose().translate(0, compassOffset() + extra, 0);
         if (recent(fell, 2600) && !org.agmas.noellesroles.client.transition.LooseEndCinematicClient.hijackBannerVisible()) {
             var alert = judges == 0 ? label("no_judges", survivors) : judges == 1 ? label("last_judge") : label("judge_fell", judges);
             int w = Math.min(280, mc.font.width(alert) + 18);
@@ -318,36 +330,250 @@ public final class CharaGenocideHud {
         }
         g.pose().popPose();
         g.pose().popPose();
-        beacons(g, mc);
+        beacons(g, mc, tracking, false);
     }
 
-    private static void beacons(GuiGraphics g, Minecraft mc) {
-        if (mc.level == null || mc.player == null || !GameUtils.isPlayerAliveAndSurvival(mc.player)) return;
-        if (org.agmas.noellesroles.client.StormClient.blocksSight()
-                || io.wifi.starrailexpress.client.SREClient.getDeathPenaltyType(mc.player) != 0) return;
-        var camera = mc.gameRenderer.getMainCamera();
-        int w = g.guiWidth(), h = g.guiHeight();
-        for (var e : CharaHud.vision.values()) {
-            if (!e.distant()) continue;
-            var target = mc.level.getPlayerByUUID(e.id());
+    static void renderPreGenocideBeacons(GuiGraphics g, float partialTick) {
+        var mc = Minecraft.getInstance();
+        var tracking = resolveTargets(mc, partialTick);
+        if (tracking.instinct) beacons(g, mc, tracking, true);
+    }
+
+    private record TrackTarget(CharaPackets.Entry entry, Vec3 pos, @Nullable Player player, double distSq, double dy) {}
+    private record Tracking(boolean instinct, boolean obscured, List<TrackTarget> targets) {}
+
+    private static final Comparator<TrackTarget> NEAREST = Comparator.comparingDouble(TrackTarget::distSq)
+            .thenComparing(target -> !target.entry.blueIcon())
+            .thenComparing(target -> !target.entry.priority())
+            .thenComparing(target -> target.entry.id());
+
+    private static Tracking resolveTargets(Minecraft mc, float partialTick) {
+        if (mc.level == null || mc.player == null || !GameUtils.isPlayerAliveAndSurvival(mc.player)
+                || StormClient.blocksSight() || SREClient.getDeathPenaltyType(mc.player) != 0)
+            return new Tracking(false, true, List.of());
+        boolean instinct = SREClient.isInstinctEnabled();
+        var selfCenter = mc.player.getPosition(partialTick).add(0, mc.player.getBbHeight() * .55, 0);
+        var targets = new ArrayList<TrackTarget>();
+        for (var entry : CharaHud.vision.values()) {
+            if (!entry.distant() || entry.instinctOnly() && !instinct) continue;
+            var target = mc.level.getPlayerByUUID(entry.id());
             if (target != null && (DualityHud.blocked(target) || target.isInvisibleTo(mc.player)
                     || !GameUtils.isPlayerAliveAndSurvival(target))) continue;
-            var offset = new Vec3(e.x(), e.y(), e.z()).subtract(camera.getPosition());
-            double yaw = Mth.wrapDegrees(Math.toDegrees(Math.atan2(-offset.x, offset.z)) - camera.getYRot());
-            double pitch = -Math.toDegrees(Math.atan2(offset.y, offset.horizontalDistance())) - camera.getXRot();
-            if (target != null && offset.lengthSqr() <= 400 && Math.abs(yaw) < 50 && Math.abs(pitch) < 35) continue;
-            int x = (int) Mth.clamp(w * (.5 + yaw / 100), 18, w - 18);
-            int y = (int) Mth.clamp(h * (.53 + pitch / 100), Math.max(bottom() + 8, h * .36), h * .72);
-            if (Math.abs(x - w / 2) < 22 && Math.abs(y - h / 2) < 24) y = h / 2 + 24;
-            // 为 Chara 底部操作提示和右侧技能卡预留距离文字的高度。
-            if (viewer == 2 && CharaHud.visible()) {
-                int ceiling = h - CharaHud.CARD_TOP - mc.font.lineHeight - 8;
-                if (ceiling < bottom() + 8) continue;
-                y = Math.min(y, ceiling);
-                if (Math.abs(x - w / 2) < 22 && Math.abs(y - h / 2) < 24) x = w / 2 + (x < w / 2 ? -32 : 32);
+            var pos = target == null ? new Vec3(entry.x(), entry.y(), entry.z())
+                    : target.getPosition(partialTick).add(0, target.getBbHeight() * .55, 0);
+            targets.add(new TrackTarget(entry, pos, target, pos.distanceToSqr(selfCenter), pos.y - selfCenter.y));
+        }
+        return new Tracking(instinct, false, targets);
+    }
+
+    private static void renderCompassStrip(GuiGraphics g, Minecraft mc, Tracking tracking) {
+        g.fill(0, 33, 280, 45, 0xD8000000);
+        var nearest = tracking.targets.stream().min(NEAREST).orElse(null);
+        if (nearest == null) {
+            g.renderOutline(0, 33, 280, 12, 0xFF8C1D2C);
+            var status = label(tracking.obscured ? "compass.obscured" : "compass.scanning");
+            g.drawCenteredString(mc.font, status, 140, 35, 0xFFBC5967);
+            return;
+        }
+        boolean judge = nearest.entry.blueIcon();
+        int accent = judge ? BLUE : nearest.entry.priority() ? 0xFFFFD84D : RED;
+        int border = tracking.instinct ? accent : judge ? 0xFF347C98 : 0xFF8C1D2C;
+        g.renderOutline(0, 33, 280, 12, border);
+        (judge ? CharaSprite.HEART_BLUE : CharaSprite.HEART).draw(g, 0, 10, 39, .40F);
+        var tag = label(judge ? "compass.judge" : nearest.entry.priority() ? "compass.marked" : "compass.prey");
+        CharaFont.fit(g, tag.getString(), 17, 35, 72, accent, false);
+
+        var camera = mc.gameRenderer.getMainCamera();
+        var delta = nearest.pos.subtract(camera.getPosition());
+        double relYaw = Mth.wrapDegrees(Math.toDegrees(Math.atan2(-delta.x, delta.z)) - camera.getYRot());
+        int dir = Math.floorMod((int) Math.round(relYaw / 45.0), 8);
+        boolean behind = Math.abs(relYaw) > 110.0;
+        long meters = Math.round(Math.sqrt(nearest.distSq));
+        String centerStr = meters + "m" + (behind ? " · " + label("compass.rear").getString() : "");
+        int width = 10 + Math.min(92, mc.font.width(CharaFont.text(centerStr)));
+        int startX = Mth.clamp(144 - width / 2, 96, 198 - width);
+        boolean flash = behind && CharaClientConfig.full() && ((Util.getMillis() / 220) & 1) == 0;
+        CharaFont.arrow(g, startX + 4, 39, dir, flash ? 0xFFFFD84D : accent);
+        CharaFont.fit(g, centerStr, startX + 10, 35, 92, behind ? 0xFFFF8894 : -1, false);
+
+        int floor = nearest.dy >= 2.5 ? 1 : nearest.dy <= -2.5 ? -1 : 0;
+        if (floor == 0) {
+            CharaFont.fit(g, "· " + label("compass.level").getString(), 200, 35, 75, 0xFFCFC8C8, true);
+        } else {
+            var floorText = label(floor > 0 ? "compass.up" : "compass.down");
+            int triX = 275 - Math.min(67, mc.font.width(floorText)) - 5;
+            CharaFont.triangle(g, triX, 39, floor > 0, accent);
+            CharaFont.fit(g, floorText.getString(), 208, 35, 67, -1, true);
+        }
+    }
+
+    private record Beacon(TrackTarget target, int x, int y, boolean clamped) {}
+
+    private record Viewport(int minX, int maxX, int minY, int maxY) {
+        boolean contains(double x, double y) {
+            return x >= minX && x <= maxX && y >= minY && y <= maxY;
+        }
+
+        Beacon clip(TrackTarget target, double cx, double cy, double dx, double dy) {
+            double scaleX = dx == 0 ? Double.POSITIVE_INFINITY : ((dx < 0 ? minX : maxX) - cx) / dx;
+            double scaleY = dy == 0 ? Double.POSITIVE_INFINITY : ((dy < 0 ? minY : maxY) - cy) / dy;
+            double scale = dx == 0 && dy == 0 ? 0 : Math.max(0, Math.min(scaleX, scaleY));
+            int x = (int) Math.round(Mth.clamp(cx + dx * scale, minX, maxX));
+            int y = (int) Math.round(Mth.clamp(cy + dy * scale, minY, maxY));
+            return new Beacon(target, x, y, true);
+        }
+    }
+
+    private static void beacons(GuiGraphics g, Minecraft mc, Tracking tracking, boolean preGenocide) {
+        if (tracking.targets.isEmpty()) return;
+        int w = g.guiWidth(), h = g.guiHeight();
+        int minX = 22, maxX = w - 22;
+        int minY = Math.max(preGenocide ? 24 : bottom() + 12, Math.round(h * .14F));
+        int maxY = (preGenocide || viewer == 2) && CharaHud.visible()
+                ? h - CharaHud.CARD_TOP - mc.font.lineHeight - 10 : h - 46;
+        if (maxY <= minY + 12 || maxX <= minX + 24) return;
+        var bounds = new Viewport(minX, maxX, minY, maxY);
+        var camera = mc.gameRenderer.getMainCamera();
+        var camPos = camera.getPosition();
+        var look = new Vec3(camera.getLookVector());
+        var left = new Vec3(camera.getLeftVector());
+        var upVec = new Vec3(camera.getUpVector());
+        double vFovRad = Math.toRadians(Mth.clamp(mc.options.fov().get(), 30, 110));
+        double tanHalfY = Math.tan(vFovRad * .5);
+        double tanHalfX = tanHalfY * ((double) w / Math.max(1, h));
+        double cx = w * .5, cy = h * .5;
+        var projected = new ArrayList<Beacon>();
+        for (var target : tracking.targets) {
+            var offset = target.pos.subtract(camPos);
+            double forward = offset.dot(look);
+            double right = -offset.dot(left);
+            double up = offset.dot(upVec);
+            if (forward > .05) {
+                double sx = cx + right / (forward * tanHalfX) * cx;
+                double sy = cy - up / (forward * tanHalfY) * cy;
+                if (!bounds.contains(sx, sy)) {
+                    projected.add(bounds.clip(target, cx, cy, sx - cx, sy - cy));
+                    continue;
+                }
+                if (target.player != null && offset.lengthSqr() <= 256 && mc.player.hasLineOfSight(target.player))
+                    continue;
+                if (Math.abs(sx - cx) < 22 && Math.abs(sy - cy) < 20)
+                    sy = sy < cy ? Math.max(minY, cy - 22) : Math.min(maxY, cy + 22);
+                projected.add(new Beacon(target, (int) Math.round(sx), (int) Math.round(sy), false));
+            } else {
+                double dx = right, dy = -up;
+                if (Math.abs(dx) < Math.max(.5, Math.abs(forward) * .35))
+                    dy = Math.max(dy, Math.max(.8, Math.abs(forward) * .65));
+                if (Math.abs(dx) < 1e-4 && Math.abs(dy) < 1e-4) {
+                    dx = 0;
+                    dy = 1;
+                }
+                projected.add(bounds.clip(target, cx, cy, dx, dy));
             }
-            (e.blueIcon() ? CharaSprite.HEART_BLUE : CharaSprite.HEART).draw(g, 0, x, y, .55F);
-            g.drawCenteredString(mc.font, label("distant", Math.round(offset.length())), x, y + 6, e.blueIcon() ? BLUE : RED);
+        }
+        if (projected.isEmpty()) return;
+        var primary = projected.stream().min(Comparator.comparing(Beacon::target, NEAREST)).orElseThrow();
+        projected.sort(Comparator.comparing((Beacon beacon) -> beacon != primary)
+                .thenComparing(beacon -> !beacon.target.entry.blueIcon())
+                .thenComparing(beacon -> !beacon.target.entry.priority())
+                .thenComparingDouble(beacon -> beacon.target.distSq)
+                .thenComparing(beacon -> beacon.target.entry.id()));
+        var clusters = new ArrayList<BeaconCluster>();
+        for (var beacon : projected) placeBeacon(clusters, beacon, bounds, tracking.instinct);
+        for (var cluster : clusters) drawBeacon(g, mc, cluster, cluster.leader == primary, preGenocide);
+    }
+
+    private static final int[][] FAN_OFFSETS = {
+            {0, -19}, {0, 19}, {-20, 0}, {20, 0}, {-16, -16}, {16, -16}, {-16, 16}, {16, 16}
+    };
+
+    private static final class BeaconCluster {
+        final Beacon leader;
+        final int x, y;
+        int count = 1;
+        long meters;
+
+        BeaconCluster(Beacon leader, int x, int y) {
+            this.leader = leader;
+            this.x = x;
+            this.y = y;
+            meters = Math.round(Math.sqrt(leader.target.distSq));
+        }
+    }
+
+    @Nullable
+    private static BeaconCluster collision(List<BeaconCluster> clusters, int x, int y) {
+        BeaconCluster nearest = null;
+        int best = 18 * 18;
+        for (var cluster : clusters) {
+            int dx = cluster.x - x, dy = cluster.y - y;
+            int distSq = dx * dx + dy * dy;
+            if (distSq < best) {
+                nearest = cluster;
+                best = distSq;
+            }
+        }
+        return nearest;
+    }
+
+    private static void placeBeacon(List<BeaconCluster> clusters, Beacon beacon, Viewport bounds, boolean instinct) {
+        var overlap = collision(clusters, beacon.x, beacon.y);
+        if (overlap == null) {
+            clusters.add(new BeaconCluster(beacon, beacon.x, beacon.y));
+            return;
+        }
+        if (instinct) {
+            for (var offset : FAN_OFFSETS) {
+                int x = Mth.clamp(beacon.x + offset[0], bounds.minX, bounds.maxX);
+                int y = Mth.clamp(beacon.y + offset[1], bounds.minY, bounds.maxY);
+                if (collision(clusters, x, y) == null) {
+                    clusters.add(new BeaconCluster(beacon, x, y));
+                    return;
+                }
+            }
+        }
+        overlap.count++;
+        overlap.meters = Math.min(overlap.meters, Math.round(Math.sqrt(beacon.target.distSq)));
+    }
+
+    private static void drawBeacon(GuiGraphics g, Minecraft mc, BeaconCluster cluster, boolean primary, boolean preGenocide) {
+        var beacon = cluster.leader;
+        var entry = beacon.target.entry;
+        int x = cluster.x, y = cluster.y;
+        boolean important = primary || entry.priority() || entry.blueIcon();
+        float scale = primary || entry.priority() ? .68F : entry.blueIcon() ? .60F : .48F;
+        if (preGenocide) scale = important ? .60F : .46F;
+        if ((primary || entry.priority()) && CharaClientConfig.full())
+            scale += .05F * (float) Math.sin(Util.getMillis() * .008);
+        int accent = entry.blueIcon() ? BLUE : preGenocide ? (entry.color() & 0xFFFFFF) | 0xFF000000
+                : entry.priority() ? 0xFFFF4D5E : RED;
+        if (preGenocide) {
+            com.mojang.blaze3d.systems.RenderSystem.enableBlend();
+            if (entry.priority()) g.setColor(1, 1, 1, .90F);
+            else g.setColor(.78F, .78F, .78F, .84F);
+        }
+        (entry.blueIcon() ? CharaSprite.HEART_BLUE : CharaSprite.HEART).draw(g, 0, x, y, scale);
+        if (preGenocide) g.setColor(1, 1, 1, 1);
+        int w = g.guiWidth(), h = g.guiHeight();
+        boolean bottomArrow = false;
+        if (beacon.clamped) {
+            double dx = x - w * .5, dy = y - h * .5;
+            int dir = Math.floorMod((int) Math.round(Math.toDegrees(Math.atan2(dx, -dy)) / 45.0), 8);
+            bottomArrow = dir >= 3 && dir <= 5;
+            double outward = 10 / Math.max(1e-4, Math.hypot(dx, dy));
+            int ax = Mth.clamp((int) Math.round(x + dx * outward), 6, w - 6);
+            int ay = Mth.clamp((int) Math.round(y + dy * outward), 6, h - 6);
+            CharaFont.arrow(g, ax, ay, dir, accent);
+        }
+        int textY = bottomArrow ? y - (important ? 15 : 14) : y + (important ? 7 : 6);
+        var distText = cluster.count > 1 ? label("distant_cluster", cluster.count, cluster.meters)
+                : label("distant", cluster.meters);
+        int halfText = mc.font.width(distText) / 2;
+        int textX = Mth.clamp(x, halfText + 8, Math.max(halfText + 8, w - halfText - 8));
+        g.drawCenteredString(mc.font, distText, textX, textY, accent);
+        if (Math.abs(beacon.target.dy) >= 2.5) {
+            int triX = textX + halfText + 5 <= w - 4 ? textX + halfText + 5 : textX - halfText - 5;
+            CharaFont.triangle(g, Mth.clamp(triX, 4, w - 4), textY + 4, beacon.target.dy >= 2.5, accent);
         }
     }
 }

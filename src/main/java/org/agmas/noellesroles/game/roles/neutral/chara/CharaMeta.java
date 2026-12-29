@@ -412,6 +412,8 @@ public final class CharaMeta {
     private boolean hasChara;
     int lockUntil = -1, nextLock = 120;
 
+    int timeRemaining() { return timeRemaining; }
+
     int lockInterval() { return judges.size() == 1 ? 80 : 120; }
 
     private void vision(ServerLevel level) {
@@ -1017,7 +1019,8 @@ public final class CharaMeta {
         round.armedBellPos = null;
         if (pos != null) round.cutBell(level, pos);
         if (reporter != null && round.owner != null && !round.owner.hasDisconnected()) {
-            round.vision.bellRevealed.put(reporter.getUUID(), level.getGameTime() + 80);
+            round.vision.bellRevealed.put(reporter.getUUID(), level.getGameTime() + 160);
+            CharaVisionManager.noisy(reporter);
             CharaPackets.say(round.owner, "bell_triggered", reporter.getScoreboardName());
             CharaReplay.bellTrip(reporter);
         } else CharaReplay.bellCut();
@@ -1517,7 +1520,6 @@ public final class CharaMeta {
         if (round.duration > 0) strip(player);
         if (round.judges.remove(id) != null) round.updateLastJudge();
         round.clearVision(player);
-        round.vision.lastPos.remove(id);
         round.vision.noise.remove(id);
         round.vision.parried.remove(id);
         round.peace.wards.remove(id);

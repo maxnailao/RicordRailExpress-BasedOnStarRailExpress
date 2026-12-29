@@ -145,7 +145,9 @@ public final class CharaHud {
                     && !entity.isInvisibleTo(local)) {
                 if (entity instanceof io.wifi.starrailexpress.content.entity.PlayerBodyEntity body) {
                     var c = body.getComponent();
-                    if (isHuman() || local.distanceToSqr(body) > 256 || c.isFakeBody || c.vultured || c.isAshen()
+                    int corpseRange = CharaRole.corpseSenseRange(state.getInt("lv"));
+                    if (isHuman() || local.distanceToSqr(body) > (double) corpseRange * corpseRange
+                            || c.isFakeBody || c.vultured || c.isAshen()
                             || local.getUUID().equals(c.getKillerUuid())) return -2;
                 }
                 return e.color() & 0xFFFFFF;
@@ -323,9 +325,10 @@ public final class CharaHud {
                 return;
             }
             if (client.options.hideGui || client.screen instanceof CharaEraseChoiceScreen) return;
-            render(graphics, client, delta.getGameTimeDeltaPartialTick(true));
+            float partialTick = delta.getGameTimeDeltaPartialTick(true);
+            render(graphics, client, partialTick);
             if (client.screen == null) CharaDialogueOverlay.render(graphics);
-            CharaEffects.render(graphics);
+            CharaEffects.render(graphics, partialTick);
             CharaCombatOverlay.render(graphics, client.font);
             if (preview != null && !preview.render(graphics, true)) preview = null;
         });

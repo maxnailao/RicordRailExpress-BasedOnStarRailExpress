@@ -138,7 +138,14 @@ public final class CharaFont {
         graphics.pose().popPose();
     }
 
-    private static void arrow(GuiGraphics graphics, int centerX, int centerY, int direction, int color) {
+    static void triangle(GuiGraphics graphics, int centerX, int centerY, boolean up, int color) {
+        for (int row = -1; row <= 1; row++) {
+            int radius = up ? 1 + row : 1 - row;
+            graphics.fill(centerX - radius, centerY + row, centerX + radius + 1, centerY + row + 1, color);
+        }
+    }
+
+    static void arrow(GuiGraphics graphics, int centerX, int centerY, int direction, int color) {
         graphics.pose().pushPose();
         graphics.pose().translate(centerX + .5F, centerY + .5F, 0);
         graphics.pose().mulPose(com.mojang.math.Axis.ZP.rotationDegrees(direction / 2 * 90));

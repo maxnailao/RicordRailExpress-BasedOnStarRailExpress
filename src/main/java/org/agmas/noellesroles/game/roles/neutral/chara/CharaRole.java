@@ -482,11 +482,17 @@ public final class CharaRole extends EggRole implements org.agmas.noellesroles.g
         return !RefugeeComponent.KEY.get(p.level()).isAnyRevivals && p.distanceToSqr(body) <= 9 && senseBody(p, body);
     }
 
+    /** 堕落后按 LV 分档的灵魂尸体感知半径（实际吸收距离仍固定 3 格）。 */
+    public static int corpseSenseRange(int lv) {
+        return lv >= 13 ? 36 : lv >= 7 ? 28 : 22;
+    }
+
     static boolean senseBody(ServerPlayer p, PlayerBodyEntity body) {
         var c = body.getComponent();
         var data = data(p);
         return data != null && data.level > 1 && data.level < 19 && data.absorbedSouls < 30
-                && data.souls < data.threshold - 1 && !body.isRemoved() && !body.isNonInteractable() && p.level() == body.level() && p.distanceToSqr(body) <= 256
+                && data.souls < data.threshold - 1 && !body.isRemoved() && !body.isNonInteractable() && p.level() == body.level()
+                && p.distanceToSqr(body) <= (double) corpseSenseRange(data.level) * corpseSenseRange(data.level)
                 && !c.isFakeBody && !c.vultured && !c.isAshen() && !p.getUUID().equals(c.getKillerUuid())
                 && !body.getTags().contains("noellesroles.chara_drained");
     }

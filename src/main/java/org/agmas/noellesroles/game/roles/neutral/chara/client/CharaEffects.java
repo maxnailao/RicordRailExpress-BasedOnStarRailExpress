@@ -1,5 +1,6 @@
 package org.agmas.noellesroles.game.roles.neutral.chara.client;
 
+import io.wifi.starrailexpress.client.SREClient;
 import net.minecraft.Util;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphics;
@@ -126,7 +127,7 @@ public final class CharaEffects {
         CharaCombatOverlay.start(scene);
     }
 
-    static void render(GuiGraphics g) {
+    static void render(GuiGraphics g, float partialTick) {
         if (active) {
             int w = g.guiWidth(), h = g.guiHeight();
             int depth = Math.max(12, Math.min(w, h) / 10);
@@ -145,7 +146,7 @@ public final class CharaEffects {
                 g.fill(w - x1, depth, w - x0, h - depth, col);
             }
             // 蓝魂放在快捷栏左侧空白处，避开 ActionBar 与主手冷却百分比。
-            CharaGenocideHud.render(g);
+            CharaGenocideHud.render(g, partialTick);
             if (blue || missReady) {
                 int x = Math.max(12, w / 2 - 104);
                 com.mojang.blaze3d.systems.RenderSystem.enableBlend();
@@ -158,6 +159,8 @@ public final class CharaEffects {
                     g.drawCenteredString(Minecraft.getInstance().font, CharaFont.text("MISS"), x, h - 31, color);
                 }
             }
+        } else if (CharaHud.inRound() && !CharaHud.isHuman() && SREClient.isInstinctEnabled()) {
+            CharaGenocideHud.renderPreGenocideBeacons(g, partialTick);
         }
         if (brokenSlot >= 0 && !CharaHud.visible())
             renderBrokenSlot(g, brokenSlot, g.guiWidth() / 2 - 88 + brokenSlot * 20, g.guiHeight() - 19);
