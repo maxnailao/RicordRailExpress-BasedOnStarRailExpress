@@ -7381,5 +7381,14 @@
   "hud.noellesroles.chara.card.no_save": "无存档点",
   "hud.noellesroles.chara.hijack_rewind": "时间回溯",
   "hud.noellesroles.chara.hijack_rewind_sub": "审判结束。列车回到了复活前。",
-  "command.noellesroles.chara.force_hijack": "已标记 %s 的下一次难民复活。跳过灵魂与概率检查，互斥条件仍生效。"
+  "command.noellesroles.chara.force_hijack": "已预约 %s 的下一次难民复活必触发 LV 19 Chara 劫持（跨开局保留，直到本局结束或触发消耗；仍遵守互斥条件）。",
+  "command.noellesroles.chara.force_hijack_blocked": "已记录 %s 的强制劫持，但当前对局存在互斥条件（%s），该条件解除前不会触发。",
+  "command.noellesroles.chara.hijack_block.desperado": "场上已有活跃亡命徒",
+  "command.noellesroles.chara.hijack_block.hijack": "场上已有 Chara 劫持进行中",
+  "command.noellesroles.chara.hijack_block.native_chara": "本局已存在原生 Chara",
+  "command.noellesroles.chara.hijack_block.judgement_used": "本局已触发过种族灭绝计划",
+  "command.noellesroles.chara.hijack_block.seventh_seal": "已进入第七印终局",
+  "command.noellesroles.chara.hijack_block.locked": "正处于抹除终局锁定",
+  "command.noellesroles.chara.trigger_hijack_preview": "当前无进行中的对局，已为 %s 播放无魂难民劫持过场预览。",
+  "command.noellesroles.chara.trigger_hijack_started": "已为 %s 启动实局难民劫持倒计时（%s 秒后以 LV 19 Chara 出场）。"
 }

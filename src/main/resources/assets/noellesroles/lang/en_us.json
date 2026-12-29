@@ -6921,5 +6921,14 @@
   "hud.noellesroles.chara.card.no_save": "No SAVE point",
   "hud.noellesroles.chara.hijack_rewind": "TIME REWOUND",
   "hud.noellesroles.chara.hijack_rewind_sub": "Judgement ended. The train returns to the moment before revival.",
-  "command.noellesroles.chara.force_hijack": "Marked the next refugee revival of %s. Soul and chance checks are bypassed. Exclusions still apply."
+  "command.noellesroles.chara.force_hijack": "Scheduled %s's next refugee revival to hijack into LV 19 Chara (preserved across round start until triggered or round end; exclusions still apply).",
+  "command.noellesroles.chara.force_hijack_blocked": "Scheduled hijack for %s, but an active exclusion (%s) currently blocks it.",
+  "command.noellesroles.chara.hijack_block.desperado": "active Desperado moment",
+  "command.noellesroles.chara.hijack_block.hijack": "active Chara hijack",
+  "command.noellesroles.chara.hijack_block.native_chara": "native Chara already in this round",
+  "command.noellesroles.chara.hijack_block.judgement_used": "Genocide Plan already triggered this round",
+  "command.noellesroles.chara.hijack_block.seventh_seal": "Seventh Seal active",
+  "command.noellesroles.chara.hijack_block.locked": "erasure finale locked",
+  "command.noellesroles.chara.trigger_hijack_preview": "No active match; started refugee hijack cinematic preview for %s.",
+  "command.noellesroles.chara.trigger_hijack_started": "Started live refugee hijack countdown for %s (%ss until LV 19 Chara arrival)."
 }

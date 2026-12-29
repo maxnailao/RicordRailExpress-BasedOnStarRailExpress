@@ -98,7 +98,6 @@ public class RefugeeComponent implements AutoSyncedComponent, ServerTickingCompo
     }
     public void clear(){
         clearHijack();
-        forcedRefugeeHijack.clear();
         isAnyRevivals = false;
         this.pendingRevivals.clear();
         this.pendingWho = null;
@@ -107,6 +106,11 @@ public class RefugeeComponent implements AutoSyncedComponent, ServerTickingCompo
         this.lastTime = -1;
         this.suspendedAmons.clear();
         clearSnapshots();
+    }
+
+    /** 仅在对局结束时清空未消耗的 OP 强制劫持预约，避免开局重置误清大厅预挂的标记。 */
+    public void clearForcedHijacks() {
+        forcedRefugeeHijack.clear();
     }
 
     public void removePlayerSnapshot(UUID playerId) {
@@ -141,16 +145,26 @@ public class RefugeeComponent implements AutoSyncedComponent, ServerTickingCompo
     public void forceHijack(UUID id) {
         forcedRefugeeHijack.add(id);
         for (var data : pendingRevivals) {
-            if (data.uuid.equals(id) && !data.isRevive && !data.pityExempt && data.hijackState == 2)
-                data.hijackState = 0;
+            if (data.uuid.equals(id) && !data.isRevive) {
+                data.pityExempt = false;
+                if (data.hijackState == 2) data.hijackState = 0;
+            }
         }
     }
 
+    public @org.jetbrains.annotations.Nullable String hijackExclusionReason(ServerLevel world) {
+        if (isAnyRevivals) return "desperado";
+        if (isCharaHijackActive) return "hijack";
+        if (CharaMeta.nativeCharaPresent(world)) return "native_chara";
+        if (MomentManager.hasTriggered(world, MomentType.CHARA_JUDGEMENT)) return "judgement_used";
+        if (SeventhSealManager.frozen(world) || SeventhSealManager.isBuffering(world)
+                || SeventhSealManager.battle(world)) return "seventh_seal";
+        if (CharaMeta.locked(world)) return "locked";
+        return null;
+    }
+
     private boolean excluded(ServerLevel world) {
-        return rewindActive() || CharaMeta.nativeCharaPresent(world)
-                || MomentManager.hasTriggered(world, MomentType.CHARA_JUDGEMENT)
-                || SeventhSealManager.frozen(world) || SeventhSealManager.isBuffering(world)
-                || SeventhSealManager.battle(world) || CharaMeta.locked(world);
+        return hijackExclusionReason(world) != null;
     }
 
     private void decideHijack(RefugeeData data, ServerPlayer player, long left) {
@@ -260,10 +274,11 @@ public class RefugeeComponent implements AutoSyncedComponent, ServerTickingCompo
             if (!data.isRevive && currentTime >= data.revivalTime) {
                 data.isRevive = true;
                 boolean forced = forcedRefugeeHijack.remove(data.uuid);
-                data.pityExempt |= excluded(serverLevel);
+                boolean blocked = excluded(serverLevel);
+                data.pityExempt = blocked;
                 if (data.hijackState == 1) CharaMeta.hijackOmen(player, 0);
-                boolean hijack = !data.pityExempt && data.hijackState == 1
-                        && (forced || CharaArchiveSavedData.get(serverLevel).hijackChance(data.uuid) > 0);
+                boolean hijack = !blocked && (forced || data.hijackState == 1
+                        && CharaArchiveSavedData.get(serverLevel).hijackChance(data.uuid) > 0);
                 reviveLooseEnd(data, hijack);
             }
             // 亡命时刻最长 150 秒：到点强制结算。
@@ -1006,7 +1021,6 @@ public class RefugeeComponent implements AutoSyncedComponent, ServerTickingCompo
 
     public void reset() {
         clearHijack();
-        forcedRefugeeHijack.clear();
         suspendedAmons.clear();
         if (isAnyRevivals && level instanceof ServerLevel serverLevel) {
             MomentManager.resumeFromDesperado(serverLevel);

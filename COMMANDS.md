@@ -23,7 +23,8 @@
 | `/sre:chara trigger genocide`、`/sre:chara trigger judgement`、`/sre:chara trigger erase` | 2 | 对当前世界首位存活 Chara 执行上述 19 或 20 级效果 |
 | `/sre:chara preview block\|mercy\|miss\|refuse\|slash\|load\|contract\|dialogue\|pacifist_soulless` | 2 | 预览弹反、金心重组、审判闪避、1.55 秒拒绝死亡、暴击、回位、抹除前抉择与全屏 999 连续演出、轮换随机旁白或无魂真和平。`contract` 的两种选择和 14 秒超时（真实结算 15 秒）均进入 3.2 秒抹除；预览仅本机可见，不写档、不锁局、不结算 |
 | `/sre:chara preview refugee_hijack` | 2 | 仅本人预览 6 秒倒计时和劫持开场，不改职业或保底 |
-| `/sre:chara force_hijack [player]` | 2 | 强制本局下一次难民复活尝试劫持，默认本人。仍受互斥限制，复活或重置后失效 |
+| `/sre:chara force_hijack [player]` | 2 | 预约目标（默认本人）下一次难民复活必触发劫持（大厅预挂可带入下一局，直到触发或局末清空；若当前存在互斥会立即提示原因） |
+| `/sre:chara trigger refugee_hijack [player] [seconds]` | 2 | 对局中立即为目标挂难民并启动短倒计时（默认 8 秒，0–60 秒）真实触发 LV 19 Chara 劫持；非对局自动回退为过场预览 |
 | `/sre:chara set_hope <player> <1..3>` | 2 | 调整存活 Frisk 的希望阶段，III 直接解锁 SAVE |
 | `/sre:chara pacify <player>` | 2 | 本局立即感化存活杀手，会实际影响对局胜负 |
 | `/sre:chara reset_soul [player]` | 自助不限，指定目标 2 | 净化灵魂并删除本地无魂印记，保留战绩 |

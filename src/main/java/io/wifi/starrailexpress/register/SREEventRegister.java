@@ -60,7 +60,9 @@ public class SREEventRegister {
 
         OnGameEnd.EVENT.register((serverLevel, __cca) -> {
             SecurityCameraChunkTickets.release(serverLevel);
-            RefugeeComponent.KEY.get(serverLevel).clear();
+            var refugee = RefugeeComponent.KEY.get(serverLevel);
+            refugee.clear();
+            refugee.clearForcedHijacks();
             io.wifi.starrailexpress.progression.PendingRoleCards.cancelRound(serverLevel);
         });
 
