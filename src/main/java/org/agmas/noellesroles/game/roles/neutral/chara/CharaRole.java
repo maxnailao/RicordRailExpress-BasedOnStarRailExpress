@@ -772,6 +772,8 @@ public final class CharaRole extends EggRole implements org.agmas.noellesroles.g
             if (entity instanceof PlayerBodyEntity && p instanceof ServerPlayer sp && GameUtils.isPlayerAliveAndSurvival(sp))
                 CharaMeta.markRecentBody(sp.serverLevel(), sp.getUUID(), 400);
             if (entity instanceof SaveStarEntity star) {
+                // Fabric 在原版旁观判定之前触发回调，FAIL 才会同时阻止挥手和发包。
+                if (p.isSpectator()) return InteractionResult.FAIL;
                 if (p instanceof ServerPlayer owner && data(p) != null && data(p).star == star) CharaSave.inspect(owner);
                 return InteractionResult.SUCCESS;
             }

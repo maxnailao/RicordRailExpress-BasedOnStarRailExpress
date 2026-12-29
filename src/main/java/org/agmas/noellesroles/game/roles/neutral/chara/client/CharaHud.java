@@ -292,7 +292,7 @@ public final class CharaHud {
             CharaMusicClient.tick(client);
             if (client.player != null && client.screen == null && client.options.keyUse.isDown()
                     && client.hitResult instanceof EntityHitResult hit && hit.getEntity() instanceof SaveStarEntity star
-                    && client.player.distanceToSqr(star) <= 9) {
+                    && !client.player.isSpectator() && client.player.distanceToSqr(star) <= 9) {
                 if (target != star.getId()) release();
                 target = star.getId();
                 if (held++ % 2 == 0) ClientPlayNetworking.send(new CharaPackets.Hold(target));

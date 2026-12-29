@@ -72,7 +72,7 @@ public final class SaveStarEntity extends Entity implements GunTarget {
     }
 
     void hold(ServerPlayer p) {
-        if (!aiming(p, 3)) {
+        if (p.isSpectator() || !aiming(p, 3)) {
             channels.remove(p.getUUID());
             return;
         }
