@@ -19,7 +19,9 @@ import org.agmas.noellesroles.game.roles.neutral.chara.CharaPackets.Slash;
 import org.joml.Matrix4f;
 
 final class CharaWorldSlashRenderer {
-    private record Blade(Slash line, long started) {}
+    private record Blade(Slash line, long started) {
+        float warnMs() { return Math.max(50F, (line.warnTicks() > 0 ? line.warnTicks() : 15) * 50F); }
+    }
     private static final List<Blade> blades = new ArrayList<>();
     private static long shakeUntil;
 
@@ -45,8 +47,9 @@ final class CharaWorldSlashRenderer {
     private static void render(WorldRenderContext context) {
         if (blades.isEmpty() || context.matrixStack() == null) return;
         long now = Util.getMillis();
-        blades.removeIf(blade -> now - blade.started >= (blade.line.burst() ? 360 : 850));
+        blades.removeIf(blade -> now - blade.started >= (blade.line.burst() ? 360 : blade.warnMs()));
         if (blades.isEmpty()) return;
+        RenderSystem.setShaderColor(1F, 1F, 1F, 1F);
         RenderSystem.enableBlend();
         RenderSystem.defaultBlendFunc();
         RenderSystem.disableCull();
@@ -105,10 +108,11 @@ final class CharaWorldSlashRenderer {
                     var edge = delta.cross(new Vec3(0, 1, 0));
                     if (edge.lengthSqr() < 1.0E-4) edge = side;
                     edge = edge.normalize();
-                    float t = Math.clamp(age / 850F, 0F, 1F);
+                    float warnMs = blade.warnMs();
+                    float t = Math.clamp(age / warnMs, 0F, 1F);
                     double gap = Math.pow(1 - t, 2);
                     int alpha = Math.round(0x40 + 0x78 * t);
-                    int boundary = alpha << 24 | (age >= 700 && (int) (age / 50) % 2 == 0 ? 0xFFD8DF : 0xBC001C);
+                    int boundary = alpha << 24 | (age >= warnMs - 150F && (int) (age / 50) % 2 == 0 ? 0xFFD8DF : 0xBC001C);
                     for (int sign = -1; sign <= 1; sign += 2) {
                         var offset = edge.scale(sign * .62);
                         ribbon(output, matrix, start.add(offset), end.add(offset), side.scale(.011), boundary);
@@ -120,7 +124,7 @@ final class CharaWorldSlashRenderer {
                         }
                     }
                     ribbon(output, matrix, start, end, side.scale(.048 + .022 * t), 0x70B00019);
-                    int core = age >= 710 ? 0xFFFFD8DF : 0xFFFF1830;
+                    int core = age >= warnMs - 140F ? 0xFFFFD8DF : 0xFFFF1830;
                     ribbon(output, matrix, start, end, side.scale(.016 + .010 * t), core);
                     double radius = .14 - .065 * t;
                     int glint = 0xFFFF0000 | Math.round(96 + 144 * t) * 0x101;

@@ -925,14 +925,17 @@ public final class CharaMeta {
         Vec3 eye = player.getEyePosition().add(0, -.22, 0);
         Vec3 look = player.getLookAngle();
         Vec3 start = clip(player, eye, eye.add(look.scale(.75)));
-        Vec3 end = start.add(look.scale(isGenocideOwner(player) ? 12 : 10));
+        boolean genocide = isGenocideOwner(player);
+        boolean lv19 = genocide || data.level >= 19;
+        Vec3 end = start.add(look.scale(lv19 ? 18 : 15));
         var offset = Vec3.directionFromRotation(0, player.getYRot() + 90).scale(.72).add(0, .28, 0);
         var first = clip(player, start, start.add(offset));
         var second = clip(player, start, start.subtract(offset));
+        int warnTicks = lv19 ? 13 : 15;
         var slash = new CharaPackets.Slash(first, clip(player, first, end.subtract(offset)), second,
-                clip(player, second, end.add(offset)), now + 17, false);
+                clip(player, second, end.add(offset)), now + warnTicks, false, warnTicks);
         round.pendingSlashes.put(player.getUUID(), new PendingSlash(player, slash));
-        data.eraseReadyAt = now + (isGenocideOwner(player) ? 440 : 800);
+        data.eraseReadyAt = now + (genocide ? 440 : 800);
         data.genocideActGlobalAt = now + 30;
         soundWorld(player, CharaSounds.SLASH_WARN);
         round.broadcastSlash(player.serverLevel(), slash);

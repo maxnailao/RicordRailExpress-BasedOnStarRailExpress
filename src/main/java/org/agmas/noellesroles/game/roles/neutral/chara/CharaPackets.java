@@ -143,7 +143,7 @@ public final class CharaPackets {
         @Override public Type<Effect> type() { return ID; }
     }
 
-    public record Slash(Vec3 start, Vec3 end, Vec3 secondStart, Vec3 secondEnd, long impact, boolean burst) implements CustomPacketPayload {
+    public record Slash(Vec3 start, Vec3 end, Vec3 secondStart, Vec3 secondEnd, long impact, boolean burst, int warnTicks) implements CustomPacketPayload {
         public static final Type<Slash> ID = new Type<>(Noellesroles.id("chara_slash"));
         static final StreamCodec<FriendlyByteBuf, Slash> CODEC = StreamCodec.of((buf, packet) -> {
             buf.writeVec3(packet.start);
@@ -152,7 +152,12 @@ public final class CharaPackets {
             buf.writeVec3(packet.secondEnd);
             buf.writeLong(packet.impact);
             buf.writeBoolean(packet.burst);
-        }, buf -> new Slash(buf.readVec3(), buf.readVec3(), buf.readVec3(), buf.readVec3(), buf.readLong(), buf.readBoolean()));
+            buf.writeVarInt(packet.warnTicks);
+        }, buf -> new Slash(buf.readVec3(), buf.readVec3(), buf.readVec3(), buf.readVec3(),
+                buf.readLong(), buf.readBoolean(), buf.readVarInt()));
+        public Slash(Vec3 start, Vec3 end, Vec3 secondStart, Vec3 secondEnd, long impact, boolean burst) {
+            this(start, end, secondStart, secondEnd, impact, burst, burst ? 0 : 15);
+        }
         @Override public Type<Slash> type() { return ID; }
 
         public int count() { return !secondStart.equals(secondEnd) ? 2 : 1; }
