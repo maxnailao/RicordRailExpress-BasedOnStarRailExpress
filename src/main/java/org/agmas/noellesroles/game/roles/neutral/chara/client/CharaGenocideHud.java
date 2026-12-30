@@ -38,7 +38,7 @@ public final class CharaGenocideHud {
     private static long opened, fell, locked;
     private static long bonusAt;
     private static int bonusSeconds;
-    private static float proximity, heartbeat, fill;
+    private static float previousProximity, proximity, heartbeat, fill;
 
     private static Component label(String key, Object... args) {
         return CharaFont.style(Component.translatable("hud.noellesroles.chara.genocide." + key, args));
@@ -76,13 +76,12 @@ public final class CharaGenocideHud {
         return viewer == 1 && judges == 1;
     }
 
-    private static float proximityAt(Minecraft mc, float partialTick) {
-        if (mc.level == null || mc.player == null || owner == null) return 0;
+    private static float sampleProximity(Minecraft mc) {
+        if (owner.equals(mc.player.getUUID()) || !GameUtils.isPlayerAliveAndSurvival(mc.player)) return 0;
         var target = mc.level.getPlayerByUUID(owner);
-        if (target == null || target == mc.player || !GameUtils.isPlayerAliveAndSurvival(mc.player)
+        if (target == null || mc.player.distanceToSqr(target) >= 144
                 || DualityHud.blocked(target) || target.isInvisibleTo(mc.player)) return 0;
-        double distance = mc.player.getPosition(partialTick).distanceTo(target.getPosition(partialTick));
-        return distance <= 12 ? Mth.clamp((12F - (float) distance) / 9F, 0F, 1F) : 0F;
+        return Mth.clamp((12F - mc.player.distanceTo(target)) / 9F, 0F, 1F);
     }
 
     static void frame(boolean active) {
@@ -100,7 +99,9 @@ public final class CharaGenocideHud {
         float target = active && CharaClientConfig.enabled() ? (CharaClientConfig.full() ? 1 : .55F) : 0;
         strength += (target - strength) * fadeStep;
         severity += ((tier() == 3 ? 1F : tier() == 2 ? .62F : .25F) - severity) * fadeStep;
-        float targetNear = target > 0 ? proximityAt(mc, mc.getTimer().getGameTimeDeltaPartialTick(false)) : 0F;
+        // 玩家查找和可见性判定每刻做一次，渲染帧只插值，避免高帧率下重复遍历玩家。
+        float targetNear = target > 0
+                ? Mth.lerp(mc.getTimer().getGameTimeDeltaPartialTick(false), previousProximity, proximity) : 0F;
         float nearStep = 1F - (float) Math.exp(-dt / 210.0);
         near += (targetNear - near) * nearStep;
         breathPhase = (breathPhase + (dt * 0.001F) * (2.1F + tier() * 0.35F + near * 1.15F))
@@ -123,7 +124,7 @@ public final class CharaGenocideHud {
         opened = fell = locked = 0;
         hijack = false;
         bonusAt = bonusSeconds = 0;
-        proximity = heartbeat = fill = 0;
+        previousProximity = proximity = heartbeat = fill = 0;
         ticks = 0;
     }
 
@@ -208,11 +209,14 @@ public final class CharaGenocideHud {
             sound(CharaSounds.HEART_SHATTER, .24F, .6F);
         }
         fill += (balance() - fill) * .22F;
-        proximity = 0;
-        if (!CharaClientConfig.enabled()) return;
+        if (!CharaClientConfig.enabled()) {
+            previousProximity = proximity = heartbeat = 0;
+            return;
+        }
         if (++ticks % (10 - tier() * 2) == 0)
             CharaWorldEffectsRenderer.ember(mc.player.position(), judges > 0 && mc.level.random.nextInt(6) == 0);
-        proximity = proximityAt(mc, 1F);
+        previousProximity = proximity;
+        proximity = sampleProximity(mc);
         if (proximity > 0) {
             heartbeat += 1F / (80 - 56 * near);
             if (heartbeat >= 1) {
