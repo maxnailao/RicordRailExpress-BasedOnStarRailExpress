@@ -421,20 +421,30 @@ public final class CharaKnifeAnim {
             frame = sample(p, p.getMainHandItem(), partial, now);
             float pitch = Mth.clamp(model.head.xRot, -1.1F, 1.45F);
             float run = ease(Mth.lerp(partial, previousSprint, sprint), 0, 1);
-            float step = run * Mth.cos(p.walkAnimation.position(partial) * .6662F);
-            // 相机位于肩前，平视时给手腕留出空间，低头时回到原肩位。
-            float reach = 1 - ease(pitch, .32F, 1.22F);
-            float sweep = ease(-frame.x, .27F, .70F);
-            main.z -= (3.4F + 2.6F * sweep) * reach;
-            main.x += s * sweep * 1.9F;
-            main.xRot = pitch * .48F - 1.59F - frame.y * .61F + step * .055F;
-            main.yRot = s * ((frame.x + .035F) * 1.12F - sweep * .42F);
-            main.zRot = s * (.05F + frame.roll * Mth.DEG_TO_RAD * .32F);
+            float phase = p.walkAnimation.position(partial) * .6662F;
+            float stride = ease(limbAmount, .02F, .9F);
+            float sweep = ease(-frame.x, .25F, .70F);
+            float lift = ease(frame.y, .015F, .33F);
+            float free = (1 - lift) * (1 - sweep);
+            float step = stride * free * Mth.cos(phase);
+            float sway = stride * free * Mth.sin(phase);
+            float reach = 1 - ease(pitch, .25F, 1.18F);
+            float carry = run * free;
+            // 平视时把手腕留在画面下缘。斩击由持刀肩带动，空手向反方向收回。
+            main.z -= (3.7F + sweep * 2.3F - carry * .55F + step * .38F) * reach;
+            main.x += s * (sweep * 1.9F - carry * .44F);
+            main.xRot = pitch * .59F - 1.32F - frame.y * 1.03F - .12F * sweep
+                    + carry * .10F + step * (.07F + run * .055F);
+            main.yRot = s * (frame.x * 1.12F - .08F - sweep * .32F + sway * .045F);
+            main.zRot = s * (.16F + frame.roll * Mth.DEG_TO_RAD * .40F + carry * .09F);
             if (p.getOffhandItem().isEmpty()) {
-                off.z -= 2.6F * reach;
-                off.xRot = pitch * .48F - 1.62F - Math.max(0, frame.y) * .12F - step * .075F;
-                off.yRot = s * .07F;
-                off.zRot = -s * .04F;
+                float counter = stride * free * Mth.cos(phase - .37F);
+                float brace = lift * (1 - sweep);
+                off.z -= reach * (3.15F + counter * .85F - sweep * 1.6F);
+                off.xRot = pitch * .51F - 1.04F - .17F * brace + .29F * sweep
+                        - (.13F + run * .19F) * counter + .018F * wave(now, .003);
+                off.yRot = s * (.28F + .16F * brace - .20F * sweep + .07F * sway);
+                off.zRot = -s * (.13F + .08F * carry + .12F * sweep);
             }
             model.rightSleeve.copyFrom(model.rightArm);
             model.leftSleeve.copyFrom(model.leftArm);
@@ -578,7 +588,9 @@ public final class CharaKnifeAnim {
     public static void thirdGrip(PoseStack poses, Player p) {
         if (bodyView(p) && !p.isSwimming() && !p.isFallFlying() && !p.isPassenger()) {
             poses.scale(.70F, .70F, .70F);
-            poses.mulPose(Axis.XP.rotationDegrees(-8 + frame.rx * .46F));
+            float carry = 1 - ease(Math.max(frame.y, -frame.x - .13F), .02F, .30F);
+            poses.mulPose(Axis.XP.rotationDegrees(-8 + frame.rx * .46F + 14 * carry));
+            poses.mulPose(Axis.YP.rotationDegrees(sign(p) * -12 * carry));
             poses.mulPose(Axis.ZP.rotationDegrees(sign(p) * frame.rz));
             return;
         }
