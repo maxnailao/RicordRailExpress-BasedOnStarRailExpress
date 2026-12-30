@@ -988,6 +988,13 @@ public class ModItems {
             "back_cat_maid", RICORD_ACCESSORIES_GROUP);
 
     /**
+     * 瑞科德背饰 - 猫猫女仆装（神话背饰，新版雾霾蓝蝴蝶结与白猫纽扣前饰；本物品用于仓库/图鉴 3D 图标显示）
+     */
+    public static final Item BACK_NEKO_MAID = register(
+            new Item(new Item.Properties().stacksTo(1)),
+            "back_neko_maid", RICORD_ACCESSORIES_GROUP);
+
+    /**
      * 瑞科德背饰 - 猫猫饰品（神话背饰，无获取方式，仅限指令获取：/cheeseoutfit/back/nachoneko_newoutfit）
      */
     public static final Item BACK_NACHONEKO_NEWOUTFIT = register(

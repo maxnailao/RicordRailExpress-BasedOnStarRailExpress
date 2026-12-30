@@ -30,6 +30,8 @@ public class BackFeatureRenderer extends RenderLayer<AbstractClientPlayer, Playe
 
     /** 猫耳黑白女仆装背饰 ID（与 SRESkinRegistry 注册名一致） */
     public static final String BACK_CAT_MAID = "back_cat_maid";
+    /** 猫猫女仆装神话背饰 ID（新版雾霾蓝蝴蝶结 + 白猫纽扣 + 蓝眼小黑猫徽章） */
+    public static final String BACK_NEKO_MAID = "back_neko_maid";
     /** 甘城新衣神话背饰 ID（逻辑别名 /cheeseoutfit/back/nachoneko_newoutfit） */
     public static final String BACK_NACHONEKO_NEWOUTFIT = "nachoneko_newoutfit";
 
@@ -87,6 +89,8 @@ public class BackFeatureRenderer extends RenderLayer<AbstractClientPlayer, Playe
         String normalized = normalizeBackKey(back);
         if (BACK_CAT_MAID.equalsIgnoreCase(normalized)) {
             renderCatMaidOutfit(poseStack, bufferSource, light, player, limbSwing, limbSwingAmount, ageInTicks);
+        } else if (BACK_NEKO_MAID.equalsIgnoreCase(normalized)) {
+            renderNekoMaidOutfit(poseStack, bufferSource, light, player, limbSwing, limbSwingAmount, ageInTicks);
         } else if (BACK_NACHONEKO_NEWOUTFIT.equalsIgnoreCase(normalized)) {
             renderNachonekoNewOutfit(poseStack, bufferSource, light, player, limbSwing, limbSwingAmount, ageInTicks);
         }
@@ -119,6 +123,33 @@ public class BackFeatureRenderer extends RenderLayer<AbstractClientPlayer, Playe
         boolean slimArms = player.getSkin().model() == PlayerSkin.Model.SLIM;
 
         CatMaidOutfitModel.renderAnimated(
+                poseStack,
+                vc,
+                light,
+                OverlayTexture.NO_OVERLAY,
+                parent,
+                limbSwing,
+                limbSwingAmount,
+                ageInTicks,
+                player.getId() * 1.37f,
+                slimArms
+        );
+    }
+
+    private void renderNekoMaidOutfit(
+            PoseStack poseStack,
+            MultiBufferSource bufferSource,
+            int light,
+            AbstractClientPlayer player,
+            float limbSwing,
+            float limbSwingAmount,
+            float ageInTicks
+    ) {
+        PlayerModel<AbstractClientPlayer> parent = this.getParentModel();
+        VertexConsumer vc = bufferSource.getBuffer(RenderType.entityCutoutNoCull(NekoMaidOutfitModel.TEXTURE));
+        boolean slimArms = player.getSkin().model() == PlayerSkin.Model.SLIM;
+
+        NekoMaidOutfitModel.renderAnimated(
                 poseStack,
                 vc,
                 light,
