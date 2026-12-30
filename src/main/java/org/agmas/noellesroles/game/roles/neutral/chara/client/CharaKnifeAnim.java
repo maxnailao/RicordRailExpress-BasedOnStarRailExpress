@@ -35,7 +35,8 @@ public final class CharaKnifeAnim {
             this.release = release;
             this.from = from;
         }
-        boolean swing() { return name.equals("perfect") || name.equals("riposte") || name.equals("stab"); }
+        boolean heavy() { return name.equals("perfect") || name.equals("riposte"); }
+        boolean swing() { return heavy() || name.equals("stab"); }
         boolean rising() { return (release > CharaItems.KNIFE_SWEEP_TICKS) != name.equals("riposte"); }
     }
     private static final Map<UUID, Action> actions = new HashMap<>();
@@ -223,9 +224,17 @@ public final class CharaKnifeAnim {
 
     // 两个混入共享同一帧采样，顿帧边界处手臂和刀刃不会错位。
     public static void applyArm(PoseStack poses, Player player, ItemStack stack, float partial) {
-        frame = sample(player, stack, partial, Util.getMillis());
+        long now = Util.getMillis();
+        frame = sample(player, stack, partial, now);
         int s = sign(player);
-        poses.translate(s * frame.x, frame.y, frame.z);
+        // 原版持物没有真实肩宽，收势时让刀尖越过准星，给目标上的刀痕留出空间。
+        Action action = actions.get(player.getUUID());
+        float follow = 0;
+        if (action != null && action.heavy()) {
+            long age = now - action.start;
+            follow = ease(age, 54, 138) * (1 - ease(age, 250, 410));
+        }
+        poses.translate(s * (frame.x - .31F * follow), frame.y, frame.z);
         if (frame.roll != 0) {
             poses.translate(.56 * s, -.52, -.72);
             poses.mulPose(Axis.ZP.rotationDegrees(s * frame.roll));
@@ -370,6 +379,9 @@ public final class CharaKnifeAnim {
         float arc = (float) Math.sin(Math.PI * t);
         cut = new Frame(cut.x, cut.y + .08F * arc, cut.z - .14F * arc, cut.roll, cut.rx, cut.ry, cut.rz);
         float end = heavy ? 375 : 300;
+        if (!heavy && a.hit && !up) {
+            follow = new Frame(follow.x, follow.y - .19F, follow.z, follow.roll, follow.rx, follow.ry, follow.rz + 22);
+        }
         Frame settle = cut.to(follow, ease(time, hitTime, hitTime + 70));
         if (a.kill && a.readyUntil == 0 && lv < 19)
             settle = settle.to(RAISE, ease(time, hitTime + 70, end - 85));
@@ -572,6 +584,16 @@ public final class CharaKnifeAnim {
         poses.mulPose(Axis.ZP.rotationDegrees(roll * sign(p)));
     }
 
+    record Sweep(long age, boolean rising, boolean riposte, boolean hit) {}
+
+    static Sweep sweep(Player p, long now) {
+        var a = actions.get(p.getUUID());
+        if (a == null || !a.heavy() || now - a.start >= 220) return null;
+        long age = now - a.start;
+        if (p == Minecraft.getInstance().player && CharaHud.state().getInt("lv") >= 19) age += 20;
+        return new Sweep(age, a.rising(), a.name.equals("riposte"), a.hit);
+    }
+
     static int trailDuration(Player p, long now) {
         var a = actions.get(p.getUUID());
         if (a == null || now - a.start > (a.swing() ? 150 : 200)) return 0;
@@ -579,8 +601,6 @@ public final class CharaKnifeAnim {
             case "stab" -> 90;
             case "deflect", "parry" -> 145;
             case "awaken" -> 210;
-            case "perfect" -> 145;
-            case "riposte" -> 175;
             default -> 0;
         };
     }
@@ -609,19 +629,12 @@ public final class CharaKnifeAnim {
         var a = actions.get(p.getUUID());
         if (a == null) return 0;
         long age = now - a.start;
-        if (a.hit && a.swing() && now - a.confirmedAt < 35) return 0xF0FFFFFF;
         return switch (a.name) {
             case "parry", "deflect" -> age < 90 ? 0xFFFFFFFF : 0;
-            case "perfect", "riposte" -> age < 42 ? 0x47F00026 : 0;
             case "ascend" -> age < 220 ? 0xFFFFFFFF : 0;
             case "awaken" -> age < 100 ? 0xFFFFF6EF : 0;
             default -> 0;
         };
-    }
-
-    static boolean riposting(Player p) {
-        var a = actions.get(p.getUUID());
-        return a != null && a.name.equals("riposte");
     }
 
     static boolean awakening(Player p) {

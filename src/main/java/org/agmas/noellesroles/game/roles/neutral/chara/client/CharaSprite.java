@@ -28,6 +28,7 @@ public enum CharaSprite {
     HP_NAME("hp_name", 32, 20, 1),
     SAVEPOINT("savepoint", 20, 20, 2),
     SLICE("slice", 26, 110, 6),
+    KNIFE_EDGE("knife_edge", 44, 128, 6),
     TARGET_BAR("target_bar", 562, 128, 1),
     TARGET_CURSOR("target_cursor", 14, 128, 2);
 

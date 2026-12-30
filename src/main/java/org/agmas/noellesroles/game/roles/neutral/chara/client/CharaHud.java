@@ -918,6 +918,7 @@ public final class CharaHud {
             if (charging) awakenBar(graphics, client, partial, now);
             return;
         }
+        CharaBladeTrace.glint(graphics, client.player, now);
         if (charging) {
             targetFreezeTicks = client.player.getTicksUsingItem() + partial;
             wasChargingKnife = true;
@@ -927,7 +928,7 @@ public final class CharaHud {
         }
         int riposte = state.getInt("riposte");
         if (!charging && riposte > 0 && client.player.getMainHandItem().is(CharaItems.KNIFE)) {
-            int y = graphics.guiHeight() / 2 + 24;
+            int y = graphics.guiHeight() / 2 + Math.min(graphics.guiHeight() / 4, graphics.guiHeight() / 2 - 65);
             float ratio = Math.clamp((riposte - partial) / 24F, 0F, 1F);
             int x = center - 84 + Math.round(168 * ratio);
             graphics.fill(center - 84, y, center + 84, y + 5, 0xCC390411);

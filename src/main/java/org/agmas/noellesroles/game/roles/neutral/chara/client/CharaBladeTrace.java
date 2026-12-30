@@ -2,12 +2,14 @@ package org.agmas.noellesroles.game.roles.neutral.chara.client;
 
 import com.mojang.blaze3d.vertex.PoseStack;
 import com.mojang.blaze3d.vertex.VertexConsumer;
+import com.mojang.math.Axis;
 import java.util.ArrayDeque;
 import java.util.HashMap;
 import java.util.Map;
 import java.util.UUID;
 import net.minecraft.Util;
 import net.minecraft.client.Minecraft;
+import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.client.renderer.MultiBufferSource;
 import net.minecraft.client.renderer.RenderType;
 import net.minecraft.world.entity.player.Player;
@@ -30,14 +32,11 @@ public final class CharaBladeTrace {
     private final ArrayDeque<Point> path = new ArrayDeque<>();
     private long start;
     private int life;
-    private boolean first, riposte;
+    private boolean first;
     private static final int[] START = {22,19,16,14,12,11,10,9,9,9,8,8,8,9,10,10,11};
     private static final int[] END = {30,31,31,31,31,30,29,28,27,26,25,24,23,22,21,20,19};
     private static final int[] HEART_BITS = {0x36,0x7f,0x7f,0x3e,0x1c,0x08};
     private static final int[] NINES = {7,5,7,1,7};
-    private final ArrayDeque<Ghost> ghosts = new ArrayDeque<>();
-    private record Ghost(long time, Matrix4f pose) {}
-
     private static float tipX, tipY;
     private static long sampledAt, harvestAt;
     static void clear() {
@@ -75,6 +74,7 @@ public final class CharaBladeTrace {
         if (!hand && context != ItemDisplayContext.THIRD_PERSON_RIGHT_HAND && context != ItemDisplayContext.THIRD_PERSON_LEFT_HAND) return;
         if (p == mc.player && mc.options.getCameraType().isFirstPerson() != hand) return;
         long now = Util.getMillis();
+        var sweep = CharaKnifeAnim.sweep(p, now);
         int duration = CharaKnifeAnim.trailDuration(p, now);
         var trail = traces.get(p.getUUID());
         boolean using = p.getUseItem().is(CharaItems.KNIFE);
@@ -82,7 +82,7 @@ public final class CharaBladeTrace {
         int tint = CharaKnifeAnim.bladeTint(p, now);
         long harvest = hand ? harvestAge(now) : Long.MAX_VALUE;
         float fill = CharaKnifeAnim.fillBlade(p, now);
-        if (harvest > 950 && duration == 0 && tint == 0 && fill == 0 && (trail == null || trail.first != hand) && !using && inspect < 0
+        if (harvest > 950 && sweep == null && duration == 0 && tint == 0 && fill == 0 && (trail == null || trail.first != hand) && !using && inspect < 0
                 && !(hand && CharaKnifeAnim.awakening(p))) return;
         poses.pushPose();
         try {
@@ -109,6 +109,18 @@ public final class CharaBladeTrace {
             if (tint != 0 || fill > 0)
                 silhouette(buffer.getBuffer(RenderType.debugQuads()), matrix, tint == 0 ? -1 : tint, fill > 0 ? fill : 1);
             if (using || inspect > 0) shine(p, stack, buffer, matrix, hand, inspect, now);
+            if (sweep != null) {
+                traces.remove(p.getUUID());
+                var b = buffer.getBuffer(RenderType.debugQuads());
+                float t = sweep.age() / 145F;
+                if (t < 1) {
+                    for (int side = -1; side <= 1; side += 2)
+                        edge(b, matrix, Math.max(0, 2 * t - 1), Math.min(1, 2 * t), side * .034F,
+                                sweep.riposte() ? 0xFFFFDF94 : 0xFFF2FCFF);
+                }
+                if (!hand) arc(b, p, point(matrix, .41F, .40F), sweep);
+                return;
+            }
             if (duration > 0 && trail == null) {
                 trail = new CharaBladeTrace();
                 traces.put(p.getUUID(), trail);
@@ -117,15 +129,7 @@ public final class CharaBladeTrace {
             Vec3 camera = hand ? Vec3.ZERO : mc.gameRenderer.getMainCamera().getPosition();
             if (duration > 0) {
                 long time = CharaKnifeAnim.trailStart(p);
-                if (time != trail.start || hand != trail.first) {
-                    trail.path.clear();
-                    trail.ghosts.clear();
-                    trail.riposte = CharaKnifeAnim.riposting(p);
-                }
-                if (hand && duration > 100 && CharaClientConfig.full()
-                        && now - time < (trail.riposte ? 82 : 44) && trail.ghosts.size() < (trail.riposte ? 2 : 1)
-                        && (trail.ghosts.isEmpty() || now - trail.ghosts.getLast().time > 31))
-                    trail.ghosts.addLast(new Ghost(now, new Matrix4f(matrix)));
+                if (time != trail.start || hand != trail.first) trail.path.clear();
                 trail.first = hand;
                 trail.life = duration;
                 trail.start = time;
@@ -138,6 +142,80 @@ public final class CharaBladeTrace {
             if (trail.first == hand) trail.render(buffer, camera, now);
         } finally {
             poses.popPose();
+        }
+    }
+
+    static void glint(GuiGraphics g, Player player, long now) {
+        if (!CharaClientConfig.enabled() || !Minecraft.getInstance().options.getCameraType().isFirstPerson()
+                || !player.getMainHandItem().is(CharaItems.KNIFE)) return;
+        var sweep = CharaKnifeAnim.sweep(player, now);
+        if (sweep == null || sweep.age() < 48 || sweep.age() >= 172) return;
+        float age = sweep.age();
+        float light = Math.min(1, (age - 48) / 26) * Math.min(1, (172 - age) / 60);
+        light *= sweep.hit() ? 1 : .64F;
+        float span = Math.min(g.guiWidth() * .32F, g.guiHeight() * .55F);
+        float head = Math.min(1, (age - 48) / 48);
+        float tail = Math.max(0, (age - 104) / 68);
+        int hand = player.getMainArm() == net.minecraft.world.entity.HumanoidArm.RIGHT ? 1 : -1;
+        int tilt = (sweep.rising() ? 1 : -1) * hand;
+        float x0 = hand * span * (1 - 2 * head), x1 = hand * span * (1 - 2 * tail);
+        var poses = g.pose();
+        poses.pushPose();
+        poses.translate(g.guiWidth() * .5F, g.guiHeight() * .5F, 0);
+        poses.mulPose(Axis.ZP.rotationDegrees(tilt * (sweep.rising() ? 48 : 42)));
+        var b = g.bufferSource().getBuffer(RenderType.gui());
+        var m = poses.last().pose();
+        float left = Math.min(x0, x1), right = Math.max(x0, x1);
+        streak(b, m, left, right, 2.8F, 0, Math.round(155 * light) << 24 | 0xFF1034);
+        streak(b, m, left, right, .88F, 0, Math.round(255 * light) << 24 | 0xF4FCFF);
+        streak(b, m, left, right, .67F, -.063F * tilt,
+                Math.round(213 * light) << 24 | (sweep.riposte() ? 0xFFD474 : 0xFF4959));
+        poses.popPose();
+    }
+
+    private static void streak(VertexConsumer b, Matrix4f m, float left, float right, float width, float slope, int color) {
+        float mid = (left + right) * .5F;
+        int clear = color & 0xFFFFFF;
+        b.addVertex(m, mid, mid * slope - width, 0).setColor(color);
+        b.addVertex(m, left, left * slope, 0).setColor(clear);
+        b.addVertex(m, mid, mid * slope + width, 0).setColor(color);
+        b.addVertex(m, right, right * slope, 0).setColor(clear);
+    }
+
+    private static void arc(VertexConsumer b, Player player, Vec3 tip, CharaKnifeAnim.Sweep sweep) {
+        float t = sweep.age() / 220F;
+        if (t >= 1) return;
+        var mc = Minecraft.getInstance();
+        float partial = mc.getTimer().getGameTimeDeltaPartialTick(false);
+        Vec3 look = player.getViewVector(partial);
+        Vec3 right = Vec3.directionFromRotation(0, player.getViewYRot(partial) + 90);
+        Vec3 up = right.cross(look);
+        boolean left = player.getMainArm() == net.minecraft.world.entity.HumanoidArm.LEFT;
+        Vec3 axis = right.scale(left ? .848 : -.848).add(up.scale(sweep.rising() ? .53 : -.53));
+        Vec3 center = player.getEyePosition(partial).subtract(mc.gameRenderer.getMainCamera().getPosition())
+                .add(look.scale(.64)).add(0, -.29, 0);
+        float head = Math.min(1, t * 2.5F), tail = Math.max(0, (t - .22F) / .78F);
+        int rim = sweep.riposte() ? 0xFFD8A6 : 0xF1FBFF;
+        Vec3 inner = null, ridge = null, outer = null;
+        for (int i = 0; i <= 36; i++) {
+            float u = i / 36F;
+            double angle = Math.toRadians(135 * (tail + (head - tail) * u - .5));
+            Vec3 ray = look.scale(Math.cos(angle)).add(axis.scale(Math.sin(angle)));
+            float width = (float)Math.sin(u * Math.PI) * (1 - t * t);
+            Vec3 edge = center.add(ray.scale(1.28));
+            Vec3 offset = tip.subtract(edge);
+            edge = edge.add(offset.scale(.32 * u * u / Math.max(1, offset.length())));
+            Vec3 normal = ray.add(axis.cross(look).scale(left ? .36 : -.36));
+            Vec3 line = edge.subtract(normal.scale(.044 * width));
+            Vec3 base = edge.subtract(normal.scale(.26 * width));
+            int alpha = Math.round(250 * width * (.22F + .78F * u)) << 24;
+            if (i > 0) {
+                strip(b, inner, base, line, ridge, 0xFF1434, alpha | 0xFF1434);
+                strip(b, ridge, line, edge, outer, alpha | rim, alpha | rim);
+            }
+            inner = base;
+            ridge = line;
+            outer = edge;
         }
     }
 
@@ -162,14 +240,8 @@ public final class CharaBladeTrace {
 
     private void render(MultiBufferSource buffer, Vec3 camera, long now) {
         while (!path.isEmpty() && now - path.getFirst().time > life) path.removeFirst();
-        while (!ghosts.isEmpty() && now - ghosts.getFirst().time > 136) ghosts.removeFirst();
-        if (path.size() < 2 && ghosts.isEmpty()) return;
-        VertexConsumer b = buffer.getBuffer(RenderType.debugQuads());
-        for (var ghost : ghosts) {
-            float k = (now - ghost.time) / 136F;
-            if (k > .12F) silhouette(b, ghost.pose, (int)(66 * (1 - k)) << 24 | 0xAC0022, 1);
-        }
         if (path.size() < 2) return;
+        VertexConsumer b = buffer.getBuffer(RenderType.debugQuads());
         Vec3 oldTip = null, oldEdge = null, oldBase = null;
         int i = 0;
         var points = ribbon();

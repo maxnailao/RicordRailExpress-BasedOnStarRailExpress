@@ -72,11 +72,28 @@ public final class CharaPackets {
         @Override public Type<Action> type() { return ID; }
     }
 
-    public record WorldFx(FxType effect, Vec3 pos) implements CustomPacketPayload {
+    public record WorldFx(FxType effect, Vec3 pos, boolean left, boolean rising) implements CustomPacketPayload {
+        public WorldFx(FxType effect, Vec3 pos) {
+            this(effect, pos, false, effect == FxType.KNIFE_RISE || effect == FxType.KNIFE_RIPOSTE);
+        }
+
+        public static boolean slash(FxType type) {
+            return type == FxType.KNIFE_HIT || type == FxType.KNIFE_CRIT
+                    || type == FxType.KNIFE_RISE || type == FxType.KNIFE_RIPOSTE;
+        }
+
         public static final Type<WorldFx> ID = new Type<>(Noellesroles.id("chara_world_fx"));
         static final StreamCodec<FriendlyByteBuf, WorldFx> CODEC = StreamCodec.of(
-                (buf, packet) -> buf.writeEnum(packet.effect).writeVec3(packet.pos),
-                buf -> new WorldFx(buf.readEnum(FxType.class), buf.readVec3()));
+                (buf, packet) -> {
+                    buf.writeEnum(packet.effect).writeVec3(packet.pos);
+                    if (slash(packet.effect)) buf.writeByte((packet.left ? 1 : 0) | (packet.rising ? 2 : 0));
+                },
+                buf -> {
+                    var type = buf.readEnum(FxType.class);
+                    Vec3 pos = buf.readVec3();
+                    int direction = slash(type) ? buf.readByte() : 0;
+                    return new WorldFx(type, pos, (direction & 1) != 0, (direction & 2) != 0);
+                });
         @Override public Type<WorldFx> type() { return ID; }
     }
 
@@ -108,11 +125,22 @@ public final class CharaPackets {
     }
 
     static void fx(ServerPlayer source, FxType type, Vec3 pos) {
-        var packet = new WorldFx(type, pos);
+        var packet = WorldFx.slash(type) ? slash(source, type, pos) : new WorldFx(type, pos);
         CharaRole.each(source.serverLevel(), viewer -> {
             if (type == FxType.KNIFE_AWAKEN ? viewer.distanceToSqr(source) <= 48 * 48
                     : viewer.position().distanceToSqr(pos) <= 576) ServerPlayNetworking.send(viewer, packet);
         });
+    }
+
+    private static WorldFx slash(ServerPlayer source, FxType type, Vec3 pos) {
+        var data = CharaRole.data(source);
+        boolean returning = data != null && data.releaseTicks > CharaItems.KNIFE_SWEEP_TICKS;
+        boolean rising = switch (type) {
+            case KNIFE_RIPOSTE -> !returning;
+            case KNIFE_HIT -> returning;
+            default -> type == FxType.KNIFE_RISE;
+        };
+        return new WorldFx(type, pos, source.getMainArm() == net.minecraft.world.entity.HumanoidArm.LEFT, rising);
     }
 
     static void mark(ServerPlayer viewer, ServerPlayer target, int ticks, int color) {
