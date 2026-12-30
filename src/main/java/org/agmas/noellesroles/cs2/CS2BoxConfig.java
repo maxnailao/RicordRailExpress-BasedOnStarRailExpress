@@ -36,7 +36,7 @@ public class CS2BoxConfig {
     private final List<String> legendarySkins;
     private final List<String> unbelievableSkins;
 
-    /** 当期 1% 神话饰品附加信息（供箱子奖池预览展示） */
+    /** 当期神话饰品附加信息（供箱子奖池预览展示） */
     private final double mythicBonusChance;
     private final int mythicBonusQuota;
     private final int mythicBonusUsed;

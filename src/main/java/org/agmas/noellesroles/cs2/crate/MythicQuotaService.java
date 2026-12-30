@@ -8,7 +8,7 @@ import java.util.Map;
 import java.util.Optional;
 
 /**
- * 开箱 1% 当期神话饰品每周配额服务接口（按箱子独立配额制）。
+ * 开箱当期神话饰品每周配额服务接口（按箱子独立配额制）。
  * <p>
  * 每个箱子每周拥有独立的配额上限与独立的已出次数，跨 ISO 自然周自动全部清零。
  * </p>
@@ -42,7 +42,7 @@ public interface MythicQuotaService {
     List<String> currentPool();
 
     /**
-     * 开启指定箱子时按 1% 概率尝试抽取当期神话饰品并扣减该箱子本周独立配额。
+     * 开启指定箱子时按配置概率尝试抽取当期神话饰品并扣减该箱子本周独立配额。
      * <p>该箱子配额已满或当期池为空时返回 {@link Optional#empty()}。</p>
      */
     Optional<String> tryRollMythicBonus(String boxId, ServerPlayer player, RandomSource random);

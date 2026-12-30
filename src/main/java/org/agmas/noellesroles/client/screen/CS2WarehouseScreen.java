@@ -1884,7 +1884,7 @@ public class CS2WarehouseScreen extends Screen {
             tooltip.add(Component.literal("★ 已收藏（按 F 取消）").withStyle(ChatFormatting.GOLD));
         }
 
-        g.renderComponentTooltip(font, tooltip, mouseX, mouseY);
+        SkinTooltip.render(g, font, tooltip, mouseX, mouseY);
     }
 
     // ==================== 鼠标与键盘交互 ====================

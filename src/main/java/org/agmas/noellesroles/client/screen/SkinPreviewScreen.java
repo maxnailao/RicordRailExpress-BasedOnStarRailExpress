@@ -495,7 +495,7 @@ public class SkinPreviewScreen extends Screen {
         if (hoveredEntry.desc != null && !hoveredEntry.desc.isEmpty()) {
             tooltip.add(Component.literal(hoveredEntry.desc).withStyle(ChatFormatting.DARK_GRAY));
         }
-        g.renderComponentTooltip(font, tooltip, mouseX, mouseY);
+        SkinTooltip.render(g, font, tooltip, mouseX, mouseY);
     }
 
     @Override

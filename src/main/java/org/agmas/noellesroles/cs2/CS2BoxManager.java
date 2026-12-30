@@ -21,7 +21,7 @@ import org.agmas.noellesroles.utils.Pair;
 import java.util.*;
 
 /**
- * CS2 箱子管理器（基于 {@link CrateRegistry} 动态构建 8 类标准箱子 + 1% 当期神话配额判定）。
+ * CS2 箱子管理器（基于 {@link CrateRegistry} 动态构建 8 类标准箱子，按当期概率和每周配额抽取神话饰品）。
  */
 public class CS2BoxManager {
 
@@ -82,7 +82,7 @@ public class CS2BoxManager {
         public final String skinId;
         /** 是否为重复物品 */
         public final boolean isDuplicate;
-        /** 是否由 1% 每周配额当期神话饰品触发 */
+        /** 是否命中当期神话池并消耗本箱配额 */
         public final boolean mythicBonus;
         /** 本次开箱是否发放了神话碎片（音乐盒箱子不发放） */
         public final boolean shardGranted;
@@ -161,7 +161,7 @@ public class CS2BoxManager {
         RandomSource random = player.getRandom();
         int mythicQuality = QualityColor.UNBELIEVABLE.ordinal();
 
-        // ── 1) 每种箱子均有 1% 概率触发当期神话饰品（按箱子独立每周配额限制） ──
+        // ── 1) 支持当期池的箱子按配置概率触发神话饰品（按箱子独立每周配额限制） ──
         MythicQuotaService quotaService = WeeklyMythicQuotaManager.getInstance();
         Optional<String> bonusMythic = quotaService.tryRollMythicBonus(boxId, player, random);
 
@@ -289,7 +289,7 @@ public class CS2BoxManager {
     }
 
     /**
-     * 为客户端生成滚动展示用的干扰卡片数据（含少量当期神话饰品预览卡片增加仪式感）。
+     * 按本次开箱的有效概率生成展示卡片，只有停靠位置使用实际奖励。
      */
     public List<Pair<Integer, String>> generateRollCards(String boxId, BoxRollResult result,
                                                          int cardCount, int endCardIdx, RandomSource random) {
@@ -297,15 +297,16 @@ public class CS2BoxManager {
         if (config == null) return new ArrayList<>();
 
         List<Pair<Double, List<String>>> qualityGroups = config.getQualityListGroup();
-        List<String> mythicPreviewPool = CrateRegistry.supportsMythicBonusPool(boxId)
-                ? WeeklyMythicQuotaManager.getInstance().currentPool()
-                : List.of();
+        var quota = WeeklyMythicQuotaManager.getInstance();
+        // 真正的奖励已扣过配额，最后一个名额仍属于本次开箱。
+        double previewChance = result.mythicBonus || quota.remainingThisWeek(boxId) > 0 ? quota.dropChance() : 0.0;
+        List<String> mythicPreviewPool = previewChance > 0 ? quota.currentPool() : List.of();
         List<Pair<Integer, String>> cards = new ArrayList<>();
 
         for (int i = 0; i < cardCount; i++) {
             if (i == endCardIdx) {
                 cards.add(new Pair<>(result.quality, result.skinId));
-            } else if (!mythicPreviewPool.isEmpty() && random.nextInt(40) == 0) {
+            } else if (!mythicPreviewPool.isEmpty() && random.nextDouble() < previewChance) {
                 String m = mythicPreviewPool.get(random.nextInt(mythicPreviewPool.size()));
                 cards.add(new Pair<>(QualityColor.UNBELIEVABLE.ordinal(), m));
             } else {
