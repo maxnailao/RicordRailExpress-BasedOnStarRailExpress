@@ -48,6 +48,7 @@ import org.agmas.noellesroles.api.time.TimeRewind;
 import org.agmas.noellesroles.api.time.TimeRewindAreaSnapshot;
 import org.agmas.noellesroles.api.time.TimeRewindSnapshot;
 import org.agmas.noellesroles.component.DefibrillatorComponent;
+import org.agmas.noellesroles.content.entity.PuppeteerBodyEntity;
 import io.wifi.starrailexpress.api.data.RoleData;
 import org.agmas.noellesroles.game.moment.MomentManager;
 import org.agmas.noellesroles.role_data.neutral.AmonRoleData;
@@ -538,17 +539,7 @@ public class RefugeeComponent implements AutoSyncedComponent, ServerTickingCompo
         isNativeCharaRewindActive = true;
         charaRewindUuid = owner.getUUID();
         lastTime = SREGameTimeComponent.KEY.get(world).getTime();
-        CowboyDuelManager.endArena();
-        PelicanManager.onLastStand(world);
-        org.agmas.noellesroles.game.roles.neutral.raven.RavenPlayerComponent.onLastStand(world);
         SavePlayersStats();
-        for (var viewer : world.getServer().getPlayerList().getPlayers()) {
-            try {
-                RouletteDevilRole.suspendForRefugee(viewer);
-            } catch (RuntimeException | LinkageError error) {
-                StupidExpress.LOGGER.warn("Chara rewind suspension failed for {}", viewer.getUUID(), error);
-            }
-        }
         MomentManager.yieldToCharaHijack(world);
         sync();
         return true;
@@ -576,7 +567,6 @@ public class RefugeeComponent implements AutoSyncedComponent, ServerTickingCompo
                 pos.x, pos.y, pos.z, false, true);
         for (var viewer : world.players()) {
             try {
-                RouletteDevilRole.suspendForRefugee(viewer);
                 ServerPlayNetworking.send(viewer, awaken);
             } catch (RuntimeException | LinkageError error) {
                 StupidExpress.LOGGER.warn("Hijack opening failed for {}", viewer.getUUID(), error);
@@ -592,7 +582,6 @@ public class RefugeeComponent implements AutoSyncedComponent, ServerTickingCompo
 
     public void abortNativeCharaRewind() {
         if (!isNativeCharaRewindActive) return;
-        if (level instanceof ServerLevel world) resumeAmons(world);
         discardCharaRewind();
     }
 
@@ -646,6 +635,18 @@ public class RefugeeComponent implements AutoSyncedComponent, ServerTickingCompo
         RouletteDevilSessions.cancelAllForRefugee(serverLevel.getServer());
         List<ServerPlayer> players = serverLevel.players();
         clearSnapshots();
+        var area = AreasWorldComponent.KEY.get(serverLevel).getPlayArea();
+        var puppetPositions = new HashMap<UUID, Vec3>();
+        if (area != null) {
+            for (var body : serverLevel.getEntitiesOfClass(PuppeteerBodyEntity.class, area)) {
+                try {
+                    if (body.getOwner() instanceof ServerPlayer owner)
+                        puppetPositions.putIfAbsent(owner.getUUID(), body.position());
+                } catch (RuntimeException | LinkageError error) {
+                    StupidExpress.LOGGER.warn("Failed to resolve puppet owner for {}", body.getUUID(), error);
+                }
+            }
+        }
         for (var player : players) {
             try {
                 var ppc = SREPlayerPsychoComponent.KEY.get(player);
@@ -658,7 +659,8 @@ public class RefugeeComponent implements AutoSyncedComponent, ServerTickingCompo
                 }
                 boolean isAlive = GameUtils.isPlayerAliveAndSurvival(player);
                 if (isAlive && !isCharaRewindOwner(player.getUUID())) {
-                    PlayerStatsBeforeRefugee stats = PlayerStatsBeforeRefugee.SaveFromPlayer(player, true);
+                    PlayerStatsBeforeRefugee stats = PlayerStatsBeforeRefugee.SaveFromPlayer(player,
+                            puppetPositions.getOrDefault(player.getUUID(), player.position()));
                     players_stats.put(player.getUUID(), stats);
                     RoleData.ifPresent(CharaRoleData.class, player, CharaRoleData::saveDesperadoHealth);
                     player.stopRiding();
@@ -669,7 +671,8 @@ public class RefugeeComponent implements AutoSyncedComponent, ServerTickingCompo
                         StupidExpress.LOGGER.error("Failed to capture loose-end rewind for {}",
                                 player.getScoreboardName(), exception);
                     }
-                    // 挂起会切到旁观，必须先让节点记录阿蒙原本的游戏模式。
+                    // 只有亡命时刻挂起阿蒙，审判中切旁观会让存活者被误判为已清场。
+                    if (isCharaRewindActive()) continue;
                     AmonRoleData amon = RoleData.getNullable(AmonRoleData.class, player);
                     if (amon != null) {
                         CompoundTag amonState = new CompoundTag();
@@ -682,7 +685,6 @@ public class RefugeeComponent implements AutoSyncedComponent, ServerTickingCompo
                 StupidExpress.LOGGER.error("Failed to save refugee state for {}", player.getUUID(), error);
             }
         }
-        var area = AreasWorldComponent.KEY.get(serverLevel).getPlayArea();
         if (area != null) {
             try {
                 areaSnapshot = TimeRewind.captureArea(serverLevel, area);
@@ -749,11 +751,6 @@ public class RefugeeComponent implements AutoSyncedComponent, ServerTickingCompo
                 if (sp == null || !gameWorldComponent(world).isRole(sp, ModRoles.AMON)) continue;
                 var amon = RoleData.getNullable(AmonRoleData.class, sp);
                 if (amon == null) continue;
-                // 管理员中止时没有全员读档，只解除挂起造成的临时旁观。
-                if (sp.isSpectator()) {
-                    var previous = sp.gameMode.getPreviousGameModeForPlayer();
-                    sp.setGameMode(previous != null ? previous : GameType.ADVENTURE);
-                }
                 amon.resumeAfterRefugee(entry.getValue());
             } catch (RuntimeException | LinkageError error) {
                 StupidExpress.LOGGER.error("Failed to restore Amon {}", entry.getKey(), error);
@@ -817,10 +814,12 @@ public class RefugeeComponent implements AutoSyncedComponent, ServerTickingCompo
             }
         }
         if (!restored) {
+            if (player.level() != level && level instanceof ServerLevel target) {
+                player.teleportTo(target, data.pos().x, data.pos().y, data.pos().z, data.rotation().y, data.rotation().x);
+            }
             PlayerStatsBeforeRefugee.LoadToPlayer(player, data, r, this, worldModifierComponent, snapshot == null);
         }
         RoleData.ifPresent(CharaRoleData.class, player, CharaRoleData::restoreDesperadoHealth);
-        if (isCharaRewindActive()) player.setHealth(player.getMaxHealth());
         var body = bodies.remove(player.getUUID());
         if (body != null) {
             body.discard();

@@ -218,7 +218,7 @@ public final class RouletteDevilRole extends CustomWinnerRole {
         RouletteDevilSessions.syncAll(p.getServer()); return true;
     }
     public static void tick(ServerPlayer p, RouletteDevilRoleData d) {
-        if (updateRefugee(p, d, refugeeActive(p)) || !GameUtils.isGameStarted || !GameUtils.isPlayerAliveAndSurvival(p)) return;
+        if (updateRefugee(p, d, RefugeeComponent.KEY.get(p.level()).isAnyRevivals) || !GameUtils.isGameStarted || !GameUtils.isPlayerAliveAndSurvival(p)) return;
         refreshPassives(p);
         if (d.startingPlayers == 0) d.startingPlayers = SREGameWorldComponent.KEY.get(p.level()).getStartingPlayerCount();
         long now = p.level().getGameTime();

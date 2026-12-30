@@ -10,11 +10,9 @@ import io.wifi.starrailexpress.index.TMMItems;
 import net.minecraft.nbt.ListTag;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.level.GameType;
-import net.minecraft.world.level.Level;
 import net.minecraft.world.phys.Vec2;
 import net.minecraft.world.phys.Vec3;
 import org.agmas.harpymodloader.component.WorldModifierComponent;
-import org.agmas.noellesroles.content.entity.PuppeteerBodyEntity;
 import org.agmas.noellesroles.game.roles.neutral.pelican.PelicanManager;
 import org.agmas.noellesroles.role.BounsRoles;
 import org.agmas.noellesroles.utils.RoleUtils;
@@ -23,7 +21,7 @@ import pro.fazeclan.river.stupid_express.constants.SEModifiers;
 import java.util.function.Consumer;
 
 public record PlayerStatsBeforeRefugee(Vec3 pos, int money, ListTag inventory, Vec2 rotation, boolean isAlive,
-        float mood, int shieldAmount) {
+        float mood, int shieldAmount, float health) {
     public static Consumer<ServerPlayer> beforeLoadFunc = null;
 
     // 期间死亡的其它玩家会复活，玩家物品栏、金币、位置重置到亡命徒复活的时刻
@@ -81,6 +79,7 @@ public record PlayerStatsBeforeRefugee(Vec3 pos, int money, ListTag inventory, V
             SRE.REPLAY_MANAGER.recordPlayerRevival(player.getUUID(), role);
             player.setGameMode(GameType.ADVENTURE);
         }
+        if (refugeeComponent.isCharaRewindActive()) player.setHealth(playerStats.health());
         player.teleportTo(playerStats.pos().x, playerStats.pos().y, playerStats.pos().z);
         player.setPos(playerStats.pos());
         player.setXRot(playerStats.rotation().x);
@@ -94,7 +93,7 @@ public record PlayerStatsBeforeRefugee(Vec3 pos, int money, ListTag inventory, V
         moodComponent.sync();
     }
 
-    public static PlayerStatsBeforeRefugee SaveFromPlayer(ServerPlayer player, boolean isAlive) {
+    public static PlayerStatsBeforeRefugee SaveFromPlayer(ServerPlayer player, Vec3 pos) {
         var inventory = player.getInventory();
         ListTag listTag = new ListTag();
         inventory.save(listTag);
@@ -102,20 +101,8 @@ public record PlayerStatsBeforeRefugee(Vec3 pos, int money, ListTag inventory, V
         var moodComponent = SREPlayerMoodComponent.KEY.get(player);
         int armorAmount = SREArmorPlayerComponent.KEY.get(player).getArmor();
 
-        Vec3 pos = player.position();
-        Level level = player.level();
-        AreasWorldComponent areas = AreasWorldComponent.KEY.get(level);
-        var puppeteerBodyEntities = level.getEntitiesOfClass(PuppeteerBodyEntity.class, areas.getPlayArea());
-        for (PuppeteerBodyEntity puppeteerBodyEntity : puppeteerBodyEntities) {
-            if (puppeteerBodyEntity.getOwner() == player) {
-                // 当存在玩家傀儡位置时，优先存储傀儡位置
-                pos = puppeteerBodyEntity.position();
-                break;
-            }
-        }
-        var playerStats = new PlayerStatsBeforeRefugee(pos,
+        return new PlayerStatsBeforeRefugee(pos,
                 shopComponent.balance, listTag.copy(), player.getRotationVector(),
-                isAlive, moodComponent.getMood(), armorAmount);
-        return playerStats;
+                true, moodComponent.getMood(), armorAmount, player.getHealth());
     }
 }
