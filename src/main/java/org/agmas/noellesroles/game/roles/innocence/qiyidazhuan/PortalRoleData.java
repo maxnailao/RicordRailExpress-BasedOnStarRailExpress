@@ -233,6 +233,9 @@ public final class PortalRoleData extends SimpleRoleData {
             var feet = target.position();
             var level = visitor.serverLevel();
             if (!safe(level, AreasWorldComponent.KEY.get(level).getPlayArea(), feet)) return;
+            var exitBox = visitor.getBoundingBox().move(feet.subtract(visitor.position()));
+            if (!level.noCollision(visitor, exitBox) || level.containsAnyLiquid(exitBox)
+                    || !level.getWorldBorder().isWithinBounds(exitBox)) return;
             visitor.teleportTo(feet.x, feet.y, feet.z);
             visitor.fallDistance = 0;
             previous = visitor.getBoundingBox().getCenter();
