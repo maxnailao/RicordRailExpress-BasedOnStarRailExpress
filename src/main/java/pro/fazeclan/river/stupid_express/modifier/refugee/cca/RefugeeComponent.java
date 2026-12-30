@@ -97,7 +97,7 @@ public class RefugeeComponent implements AutoSyncedComponent, ServerTickingCompo
         return true;
     }
     public void clear(){
-        clearHijack();
+        clearCharaRewind();
         isAnyRevivals = false;
         this.pendingRevivals.clear();
         this.pendingWho = null;
@@ -116,6 +116,7 @@ public class RefugeeComponent implements AutoSyncedComponent, ServerTickingCompo
     public void removePlayerSnapshot(UUID playerId) {
         players_stats.remove(playerId);
         playerSnapshots.remove(playerId);
+        suspendedAmons.remove(playerId);
     }
 
     private void clearSnapshots() {
@@ -131,15 +132,25 @@ public class RefugeeComponent implements AutoSyncedComponent, ServerTickingCompo
     private final List<RefugeeData> pendingRevivals = new ArrayList<>();
     public boolean isAnyRevivals = false;
     public boolean isCharaHijackActive = false;
-    private UUID charaHijackUuid;
+    public boolean isNativeCharaRewindActive = false;
+    private UUID charaRewindUuid;
+    private String pendingCharaRewindKind;
     private final java.util.Set<UUID> forcedRefugeeHijack = new java.util.HashSet<>();
 
+    public boolean isCharaRewindActive() {
+        return isCharaHijackActive || isNativeCharaRewindActive;
+    }
+
+    public boolean isCharaRewindOwner(UUID id) {
+        return isCharaRewindActive() && id != null && id.equals(charaRewindUuid);
+    }
+
     public boolean rewindActive() {
-        return isAnyRevivals || isCharaHijackActive;
+        return isAnyRevivals || isCharaRewindActive();
     }
 
     public boolean isHijacker(UUID id) {
-        return isCharaHijackActive && id.equals(charaHijackUuid);
+        return isCharaHijackActive && isCharaRewindOwner(id);
     }
 
     public void forceHijack(UUID id) {
@@ -154,7 +165,7 @@ public class RefugeeComponent implements AutoSyncedComponent, ServerTickingCompo
 
     public @org.jetbrains.annotations.Nullable String hijackExclusionReason(ServerLevel world) {
         if (isAnyRevivals) return "desperado";
-        if (isCharaHijackActive) return "hijack";
+        if (isCharaRewindActive()) return "hijack";
         if (CharaMeta.nativeCharaPresent(world)) return "native_chara";
         if (MomentManager.hasTriggered(world, MomentType.CHARA_JUDGEMENT)) return "judgement_used";
         for (var role : gameWorldComponent(world).getRoles().values()) {
@@ -189,11 +200,12 @@ public class RefugeeComponent implements AutoSyncedComponent, ServerTickingCompo
         }
     }
 
-    private void clearHijack() {
-        if (isCharaHijackActive && level instanceof ServerLevel world)
-            MomentManager.resumeFromCharaHijack(world);
-        isCharaHijackActive = false;
-        charaHijackUuid = null;
+    private void clearCharaRewind() {
+        boolean active = isCharaRewindActive();
+        isCharaHijackActive = isNativeCharaRewindActive = false;
+        charaRewindUuid = null;
+        pendingCharaRewindKind = null;
+        if (active && level instanceof ServerLevel world) MomentManager.resumeFromCharaHijack(world);
     }
 
     public static boolean allowsCombat(Player player) {
@@ -215,7 +227,7 @@ public class RefugeeComponent implements AutoSyncedComponent, ServerTickingCompo
 
     @Override
     public void serverTick() {
-        if (pendingRevivals.isEmpty() && !isPendingRestore && !isCharaHijackActive) {
+        if (pendingRevivals.isEmpty() && !isPendingRestore && !isCharaRewindActive()) {
             return;
         }
         if (!(level instanceof ServerLevel serverLevel)) {
@@ -258,12 +270,12 @@ public class RefugeeComponent implements AutoSyncedComponent, ServerTickingCompo
                 CharaMeta.onNativeCharaRefugeeCancelled(player);
                 continue;
             }
-            if (!data.isRevive && data.hijackState == 1 && isCharaHijackActive) {
+            if (!data.isRevive && data.hijackState == 1 && isCharaRewindActive()) {
                 data.hijackState = 2;
                 data.pityExempt = true;
                 CharaMeta.hijackOmen(player, 0);
             }
-            if (timeFrozen || isCharaHijackActive && !data.isRevive) {
+            if (timeFrozen || isCharaRewindActive() && !data.isRevive) {
                 data.revivalTime++;
                 continue;
             }
@@ -307,21 +319,27 @@ public class RefugeeComponent implements AutoSyncedComponent, ServerTickingCompo
             pendingWho = null; // 回溯本身与具体是谁死亡无关，交给 afterLooseEndTryRestore 兜底。
         }
 
-        // 兜底：Chara 劫持态若宿主已不在场上且未进入 LV 20 抹除锁定，主动触发回溯防卡死。
-        if (isCharaHijackActive && !isPendingRestore && !CharaMeta.locked(serverLevel)) {
-            ServerPlayer hijacker = charaHijackUuid == null ? null
-                    : serverLevel.getServer().getPlayerList().getPlayer(charaHijackUuid);
-            boolean inCowboyDuel = charaHijackUuid != null && CowboyDuelManager.isInDuel(charaHijackUuid);
-            if (hijacker == null || hijacker.hasDisconnected()
-                    || (!inCowboyDuel && (hijacker.serverLevel() != serverLevel
-                    || !GameUtils.isPlayerAliveAndSurvival(hijacker)
-                    || gameWorldComponent(serverLevel).getRole(hijacker) != ModRoles.CHARA))) {
-                isPendingRestore = true;
+        // 兜底：审判期间若宿主已不在场上且未进入 LV 20 抹除锁定，主动触发回溯防卡死。
+        if (isCharaRewindActive() && !isPendingRestore && !CharaMeta.locked(serverLevel)) {
+            ServerPlayer owner = charaRewindUuid == null ? null
+                    : serverLevel.getServer().getPlayerList().getPlayer(charaRewindUuid);
+            boolean inCowboyDuel = charaRewindUuid != null && CowboyDuelManager.isInDuel(charaRewindUuid);
+            if (owner == null || owner.hasDisconnected()
+                    || (!inCowboyDuel && (owner.serverLevel() != serverLevel
+                    || !GameUtils.isPlayerAliveAndSurvival(owner)
+                    || gameWorldComponent(serverLevel).getRole(owner) != ModRoles.CHARA))) {
+                if (owner != null && !owner.hasDisconnected()) {
+                    onCharaRewindFailed(owner, null);
+                } else {
+                    if (pendingCharaRewindKind == null)
+                        pendingCharaRewindKind = isCharaHijackActive ? "hijack" : "abort";
+                    isPendingRestore = true;
+                }
             }
         }
 
         // 每200 tick（10秒）发送一次倒计时提示
-        if (!isCharaHijackActive && currentTime % 200 == 0) {
+        if (!isCharaRewindActive() && currentTime % 200 == 0) {
             sendCountdownMessages();
         }
         if (removed || freezeChanged) {
@@ -331,7 +349,7 @@ public class RefugeeComponent implements AutoSyncedComponent, ServerTickingCompo
             isPendingRestore = false;
             Player who = pendingWho;
             pendingWho = null;
-            if (isCharaHijackActive) restoreHijack(serverLevel);
+            if (isCharaRewindActive()) restoreCharaRewind(serverLevel);
             else afterLooseEndTryRestore(who);
         }
     }
@@ -515,13 +533,34 @@ public class RefugeeComponent implements AutoSyncedComponent, ServerTickingCompo
         this.sync();
     }
 
+    public boolean beginNativeCharaGenocideRewind(ServerLevel world, ServerPlayer owner) {
+        if (rewindActive() || isPendingRestore || owner == null) return false;
+        isNativeCharaRewindActive = true;
+        charaRewindUuid = owner.getUUID();
+        lastTime = SREGameTimeComponent.KEY.get(world).getTime();
+        CowboyDuelManager.endArena();
+        PelicanManager.onLastStand(world);
+        org.agmas.noellesroles.game.roles.neutral.raven.RavenPlayerComponent.onLastStand(world);
+        SavePlayersStats();
+        for (var viewer : world.getServer().getPlayerList().getPlayers()) {
+            try {
+                RouletteDevilRole.suspendForRefugee(viewer);
+            } catch (RuntimeException | LinkageError error) {
+                StupidExpress.LOGGER.warn("Chara rewind suspension failed for {}", viewer.getUUID(), error);
+            }
+        }
+        MomentManager.yieldToCharaHijack(world);
+        sync();
+        return true;
+    }
+
     private void reviveCharaHijack(ServerLevel world, ServerPlayer player, ResourceLocation oldRole, Vec3 pos) {
         isCharaHijackActive = true;
-        charaHijackUuid = player.getUUID();
+        charaRewindUuid = player.getUUID();
         lastTime = SREGameTimeComponent.KEY.get(world).getTime();
         PelicanManager.onLastStand(world);
         org.agmas.noellesroles.game.roles.neutral.raven.RavenPlayerComponent.onLastStand(world);
-        TrainVoicePlugin.resetPlayer(charaHijackUuid);
+        TrainVoicePlugin.resetPlayer(charaRewindUuid);
         SavePlayersStats();
         MomentManager.yieldToCharaHijack(world);
         StupidRoleUtils.changeRole(player, ModRoles.CHARA, false, false);
@@ -532,8 +571,8 @@ public class RefugeeComponent implements AutoSyncedComponent, ServerTickingCompo
         shop.sync();
         CharaArchiveSavedData.get(world).finishHijackRoll(player, true);
         CharaArchiveSavedData.get(world).recordHijackStart(player);
-        SRE.REPLAY_MANAGER.recordPlayerRevival(charaHijackUuid, ModRoles.CHARA);
-        var awaken = new LooseEndAwakenPayload(charaHijackUuid, oldRole, ModRoles.CHARA.identifier(),
+        SRE.REPLAY_MANAGER.recordPlayerRevival(charaRewindUuid, ModRoles.CHARA);
+        var awaken = new LooseEndAwakenPayload(charaRewindUuid, oldRole, ModRoles.CHARA.identifier(),
                 pos.x, pos.y, pos.z, false, true);
         for (var viewer : world.players()) {
             try {
@@ -547,35 +586,53 @@ public class RefugeeComponent implements AutoSyncedComponent, ServerTickingCompo
         sync();
     }
 
-    public void onCharaHijackEraseWin() {
+    public void onCharaRewindEraseWin() {
+        discardCharaRewind();
+    }
+
+    public void abortNativeCharaRewind() {
+        if (!isNativeCharaRewindActive) return;
+        if (level instanceof ServerLevel world) resumeAmons(world);
+        discardCharaRewind();
+    }
+
+    private void discardCharaRewind() {
         clearSnapshots();
         suspendedAmons.clear();
         lastTime = -1;
-        clearHijack();
+        isPendingRestore = false;
+        clearCharaRewind();
         sync();
     }
 
-    public void onCharaHijackFailed(ServerPlayer player, ResourceLocation reason) {
-        if (!isHijacker(player.getUUID())) return;
+    public void onCharaRewindFailed(ServerPlayer player, @org.jetbrains.annotations.Nullable ResourceLocation reason) {
+        if (!isCharaRewindOwner(player.getUUID())) return;
+        boolean disconnect = GameConstants.DeathReasons.DISCONNECT.equals(reason);
+        if (isCharaHijackActive) pendingCharaRewindKind = "hijack";
+        else if (reason != null && "chara_genocide_timeout".equals(reason.getPath())) pendingCharaRewindKind = "timeout";
+        else pendingCharaRewindKind = disconnect || reason == null ? "abort" : "repel";
         MCItemsUtils.clearItem(player);
         player.setGameMode(GameType.SPECTATOR);
-        if (GameConstants.DeathReasons.DISCONNECT.equals(reason)) restoreHijack(player.serverLevel());
+        if (disconnect) restoreCharaRewind(player.serverLevel());
         else isPendingRestore = true;
     }
 
-    private void restoreHijack(ServerLevel world) {
-        if (lastTime >= 0) SREGameTimeComponent.KEY.get(world).setTime(lastTime);
+    private void restoreCharaRewind(ServerLevel world) {
+        var clock = SREGameTimeComponent.KEY.get(world);
+        int fromSec = Math.max(0, clock.getTime() / 20);
+        int toSec = lastTime >= 0 ? Math.max(0, lastTime / 20) : fromSec;
+        if (lastTime >= 0) clock.setTime(lastTime);
         lastTime = -1;
+        String kind = pendingCharaRewindKind != null ? pendingCharaRewindKind : (isCharaHijackActive ? "hijack" : "abort");
         LoadPlayersStats();
-        clearHijack();
-        var tag = new CompoundTag();
-        tag.putBoolean("refugeeHijackRewind", true);
+        clearCharaRewind();
+        var packet = CharaPackets.rewind(kind, fromSec, toSec);
         for (var p : world.players()) {
             try {
                 p.addEffect(new MobEffectInstance(ModEffects.BLACK_MONITOR, 40, 0, false, false));
-                ServerPlayNetworking.send(p, new CharaPackets.State(tag));
+                ServerPlayNetworking.send(p, packet);
             } catch (RuntimeException | LinkageError error) {
-                StupidExpress.LOGGER.warn("Hijack rewind failed for {}", p.getUUID(), error);
+                StupidExpress.LOGGER.warn("Chara rewind failed for {}", p.getUUID(), error);
             }
         }
         ModEventsRegister.reJudgeSpectatorsPenalty(level);
@@ -600,17 +657,10 @@ public class RefugeeComponent implements AutoSyncedComponent, ServerTickingCompo
                     srePlayerShopComponent.sync();
                 }
                 boolean isAlive = GameUtils.isPlayerAliveAndSurvival(player);
-                if (isAlive && !isHijacker(player.getUUID())) {
+                if (isAlive && !isCharaRewindOwner(player.getUUID())) {
                     PlayerStatsBeforeRefugee stats = PlayerStatsBeforeRefugee.SaveFromPlayer(player, true);
                     players_stats.put(player.getUUID(), stats);
                     RoleData.ifPresent(CharaRoleData.class, player, CharaRoleData::saveDesperadoHealth);
-                    AmonRoleData amon = RoleData.getNullable(AmonRoleData.class, player);
-                    if (amon != null) {
-                        CompoundTag amonState = new CompoundTag();
-                        amon.writeToRewindNbt(amonState, player.registryAccess());
-                        suspendedAmons.put(player.getUUID(), amonState);
-                        amon.suspendForRefugee();
-                    }
                     player.stopRiding();
                     player.stopSleeping();
                     try {
@@ -618,6 +668,14 @@ public class RefugeeComponent implements AutoSyncedComponent, ServerTickingCompo
                     } catch (RuntimeException | LinkageError exception) {
                         StupidExpress.LOGGER.error("Failed to capture loose-end rewind for {}",
                                 player.getScoreboardName(), exception);
+                    }
+                    // 挂起会切到旁观，必须先让节点记录阿蒙原本的游戏模式。
+                    AmonRoleData amon = RoleData.getNullable(AmonRoleData.class, player);
+                    if (amon != null) {
+                        CompoundTag amonState = new CompoundTag();
+                        amon.writeToRewindNbt(amonState, player.registryAccess());
+                        suspendedAmons.put(player.getUUID(), amonState);
+                        amon.suspendForRefugee();
                     }
                 }
             } catch (RuntimeException | LinkageError error) {
@@ -639,7 +697,11 @@ public class RefugeeComponent implements AutoSyncedComponent, ServerTickingCompo
         if (!(level instanceof ServerLevel serverLevel)) {
             return;
         }
-        List<ServerPlayer> players = serverLevel.players();
+        // 计划中换维度的幸存者也要送回锚点，传送时不能迭代正在变化的世界玩家列表。
+        List<ServerPlayer> players = isCharaRewindActive()
+                ? serverLevel.getServer().getPlayerList().getPlayers().stream()
+                        .filter(player -> players_stats.containsKey(player.getUUID())).toList()
+                : serverLevel.players();
         var gameWorldComponent = SREGameWorldComponent.KEY.get(level);
         var entities = serverLevel.getAllEntities();
         var bodies = new HashMap<UUID, PlayerBodyEntity>();
@@ -664,17 +726,7 @@ public class RefugeeComponent implements AutoSyncedComponent, ServerTickingCompo
                 }
             }
         }
-        for (var entry : suspendedAmons.entrySet()) {
-            ServerPlayer sp = serverLevel.getServer().getPlayerList().getPlayer(entry.getKey());
-            if (sp == null || !gameWorldComponent.isRole(sp, ModRoles.AMON)) continue;
-            try {
-                AmonRoleData amon = RoleData.getNullable(AmonRoleData.class, sp);
-                if (amon != null) amon.resumeAfterRefugee(entry.getValue());
-            } catch (RuntimeException | LinkageError error) {
-                StupidExpress.LOGGER.error("Failed to restore Amon {}", entry.getKey(), error);
-            }
-        }
-        suspendedAmons.clear();
+        resumeAmons(serverLevel);
         TimeRewindAreaSnapshot capturedArea = areaSnapshot;
         clearSnapshots();
         if (capturedArea != null) {
@@ -690,6 +742,26 @@ public class RefugeeComponent implements AutoSyncedComponent, ServerTickingCompo
         SREGameWorldComponent.KEY.get(level).sync();
     }
 
+    private void resumeAmons(ServerLevel world) {
+        for (var entry : suspendedAmons.entrySet()) {
+            try {
+                var sp = world.getServer().getPlayerList().getPlayer(entry.getKey());
+                if (sp == null || !gameWorldComponent(world).isRole(sp, ModRoles.AMON)) continue;
+                var amon = RoleData.getNullable(AmonRoleData.class, sp);
+                if (amon == null) continue;
+                // 管理员中止时没有全员读档，只解除挂起造成的临时旁观。
+                if (sp.isSpectator()) {
+                    var previous = sp.gameMode.getPreviousGameModeForPlayer();
+                    sp.setGameMode(previous != null ? previous : GameType.ADVENTURE);
+                }
+                amon.resumeAfterRefugee(entry.getValue());
+            } catch (RuntimeException | LinkageError error) {
+                StupidExpress.LOGGER.error("Failed to restore Amon {}", entry.getKey(), error);
+            }
+        }
+        suspendedAmons.clear();
+    }
+
     /**
      * 回溯单个玩家在亡命时刻开始时的状态：物品栏 / 金币 / 理智 / 位置 / 组件快照。
      *
@@ -701,14 +773,14 @@ public class RefugeeComponent implements AutoSyncedComponent, ServerTickingCompo
      */
     private void restorePlayerAfterLooseEnd(ServerPlayer player, SREGameWorldComponent gameWorldComponent,
             WorldModifierComponent worldModifierComponent, HashMap<UUID, PlayerBodyEntity> bodies) {
-        if (player.getUUID().equals(charaHijackUuid)) return;
+        if (isCharaRewindOwner(player.getUUID())) return;
         if (SackGhostItems.isFinalDeath(player) || org.agmas.noellesroles.game.apocalypse.SeventhSealManager.ashen(player.level(), player.getUUID())) return;
         var ppc = SREPlayerPsychoComponent.KEY.get(player);
         if (ppc.psychoTicks > 0) {
             ppc.stopPsychoAndRefreshPsychoCount(false);
         }
         var r = gameWorldComponent.getRole(player);
-        if (r != null) {
+        if (!isCharaRewindActive() && r != null) {
             if (ModRoles.isLooseEndVariantPath(r)
                     || r.identifier().getPath().equals(ModRoles.MONOKUMA.identifier().getPath())) {
                 return;
@@ -748,6 +820,7 @@ public class RefugeeComponent implements AutoSyncedComponent, ServerTickingCompo
             PlayerStatsBeforeRefugee.LoadToPlayer(player, data, r, this, worldModifierComponent, snapshot == null);
         }
         RoleData.ifPresent(CharaRoleData.class, player, CharaRoleData::restoreDesperadoHealth);
+        if (isCharaRewindActive()) player.setHealth(player.getMaxHealth());
         var body = bodies.remove(player.getUUID());
         if (body != null) {
             body.discard();
@@ -972,6 +1045,7 @@ public class RefugeeComponent implements AutoSyncedComponent, ServerTickingCompo
         }
         isAnyRevivals = tag.getBoolean("isAnyRevivals");
         isCharaHijackActive = tag.getBoolean("isCharaHijackActive");
+        isNativeCharaRewindActive = tag.getBoolean("isNativeCharaRewindActive");
     }
 
     public void writeToSyncNbt(CompoundTag tag, HolderLookup.Provider registryLookup) {
@@ -988,6 +1062,7 @@ public class RefugeeComponent implements AutoSyncedComponent, ServerTickingCompo
         tag.put("pending_revivals", list);
         tag.putBoolean("isAnyRevivals", isAnyRevivals);
         tag.putBoolean("isCharaHijackActive", isCharaHijackActive);
+        tag.putBoolean("isNativeCharaRewindActive", isNativeCharaRewindActive);
     }
 
     public static class RefugeeData {
@@ -1030,7 +1105,7 @@ public class RefugeeComponent implements AutoSyncedComponent, ServerTickingCompo
     }
 
     public void reset() {
-        clearHijack();
+        clearCharaRewind();
         suspendedAmons.clear();
         if (isAnyRevivals && level instanceof ServerLevel serverLevel) {
             MomentManager.resumeFromDesperado(serverLevel);

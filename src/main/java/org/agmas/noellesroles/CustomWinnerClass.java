@@ -31,7 +31,7 @@ public class CustomWinnerClass {
                 return WinStatus.NOT_MODIFY;
             }
             var refugeeCCA = RefugeeComponent.KEY.get(serverLevel);
-            if (refugeeCCA.isPendingRestore || refugeeCCA.isCharaHijackActive) {
+            if (refugeeCCA.isPendingRestore || refugeeCCA.isCharaRewindActive()) {
                 return WinStatus.NONE;
             }
             if (winStatus == WinStatus.TIME && CharaMeta.isGenocideRunning(serverLevel)) {

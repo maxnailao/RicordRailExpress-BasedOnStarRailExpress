@@ -3,6 +3,8 @@ package org.agmas.noellesroles.client.transition;
 import org.agmas.noellesroles.game.roles.neutral.chara.client.CharaFont;
 import org.agmas.noellesroles.game.roles.neutral.chara.client.CharaClientConfig;
 import org.agmas.noellesroles.game.roles.neutral.chara.client.CharaGenocideHud;
+import org.agmas.noellesroles.game.roles.neutral.chara.client.CharaSprite;
+import net.minecraft.util.FastColor;
 import org.agmas.noellesroles.Noellesroles;
 
 import net.minecraft.client.gui.Font;
@@ -327,15 +329,140 @@ final class LooseEndCinematicHud {
             pixelBlade(g, cx, top + 19, half, -.17F, 6, 1 - smooth(elapsed / 330F));
     }
 
-    static void rewind(GuiGraphics g, long age) {
-        int cx = g.guiWidth() / 2, y = g.guiHeight() / 2 - 22;
-        float alpha = 1 - smooth((age - 1120) / 480F);
-        if (alpha < .03F) return;
-        String title = Component.translatable("hud.noellesroles.chara.hijack_rewind").getString();
-        String sub = Component.translatable("hud.noellesroles.chara.hijack_rewind_sub").getString();
-        float phase = CharaClientConfig.enabled() ? smooth(age / 620F) : 1F;
-        CharaFont.overwrite(g, "LOAD FAILED", title, phase, age, cx, y, 1.8F, color(BLOOD, alpha), false);
-        CharaFont.overwrite(g, sub, sub, 1, age, cx, y + 24, 1, color(WHITE, alpha), false);
+    private static final int ICE = 0x94EAF4;
+    private static final int FROST = 0xEBFCFF;
+
+    static void rewind(GuiGraphics g, Font font, long age, String subtitle, int from, int to) {
+        int cx = g.guiWidth() / 2, cy = g.guiHeight() / 2;
+        int width = Math.min(260, g.guiWidth() - 48);
+        float fade = 1 - smooth((age - 1620) / (float) (REWIND_MS - 1620));
+        if (fade < .025F) return;
+        String title = Component.translatable("hud.noellesroles.chara.genocide_rewind").getString();
+        if (!CharaClientConfig.enabled()) {
+            rewindText(g, font, title, cx, cy - 15, 1.75F, color(FROST, fade), width);
+            rewindText(g, font, subtitle, cx, cy + 9, 1F, color(0xE2EAEE, fade), width);
+            return;
+        }
+
+        boolean full = CharaClientConfig.full();
+        // 大厅预览没有黑幕，压暗背景以保持细字对比度。
+        g.fill(0, 0, g.guiWidth(), g.guiHeight(), -1, color(0x02070B, .84F * smooth(age / 300F) * fade));
+        g.flush();
+        if (age < 800) rewindEdges(g, age, full);
+        if (age < 380) {
+            if (full) rewindTear(g, cx, cy, age);
+            return;
+        }
+
+        boolean clock = from >= 0 && to >= 0 && from != to;
+        int y = cy + (clock ? 0 : 7);
+        float alpha = smooth((age - 380) / 130F) * fade;
+        int half = Math.round(width * .5F * easeOut((age - 380) / 345F) * fade);
+        if (half > 1) {
+            rewindRule(g, cx, y - 45, half, alpha);
+            rewindRule(g, cx, cy + (clock ? 45 : 38), half, alpha);
+        }
+        if (alpha < .025F) return;
+        float progress = smooth((age - 485) / 335F);
+        int heading = color(FastColor.ARGB32.lerp(progress, BLOOD, ICE), alpha);
+        int main = color(FastColor.ARGB32.lerp(progress, full ? BLOOD : ICE, FROST), alpha);
+        if (full && progress > 0 && progress < 1) {
+            CharaFont.overwrite(g, "[ TIMELINE REJECTED ]", "<< TIME REWIND >>", progress, age,
+                    cx, y - 34, .82F, heading, false, width);
+            CharaFont.overwrite(g, "LOAD FAILED", title, progress, age, cx, y - 17, 1.75F, main, false, width);
+        } else {
+            boolean rejected = full && progress == 0;
+            rewindText(g, font, rejected ? "[ TIMELINE REJECTED ]" : "<< TIME REWIND >>",
+                    cx, y - 34, .82F, full ? heading : color(ICE, alpha), width);
+            rewindText(g, font, rejected ? "LOAD FAILED" : title, cx, y - 17, 1.75F, main, width);
+        }
+        if (full && age >= 760 && age < 990) {
+            float t = (age - 760) / 230F;
+            int scan = y - 19 + Math.round(t * 21);
+            float light = .34F * Mth.sin(t * Mth.PI);
+            int span = Math.round(half * .62F);
+            g.fillGradient(cx - span, scan - 4, cx + span, scan, color(FROST, 0), color(FROST, light));
+            g.fill(cx - span, scan, cx + span, scan + 1, color(FROST, light * 1.5F));
+        }
+        if (clock) {
+            int seconds = from + Math.round((to - from) * easeOut((age - 545) / 970F));
+            rewindClock(g, font, cx, y + 7, seconds, color(ICE, alpha));
+        }
+        float subAlpha = smooth((age - 570) / 250F) * fade;
+        if (subAlpha >= .025F)
+            rewindText(g, font, subtitle, cx, y + (clock ? 26 : 10), 1F, color(0xE2EAEE, subAlpha), width);
+    }
+
+    private static void rewindEdges(GuiGraphics g, long age, boolean full) {
+        int w = g.guiWidth(), h = g.guiHeight();
+        int tint = FastColor.ARGB32.lerp(smooth(age / 380F), full ? 0x8D0E22 : 0x224455, 0x44899C);
+        float alpha = .32F * smooth(age / 80F) * (1 - smooth((age - 285) / 515F));
+        int edge = color(tint, alpha), clear = color(tint, 0);
+        g.fillGradient(0, 0, w, h / 4, edge, clear);
+        g.fillGradient(0, h * 3 / 4, w, h, clear, edge);
+        for (int i = 0; i < 16; i++) {
+            int x = w * i / 96, end = w * (i + 1) / 96;
+            int ink = color(tint, alpha * .65F * (1 - smooth(i / 16F)));
+            g.fill(x, 0, end, h, ink);
+            g.fill(w - end, 0, w - x, h, ink);
+        }
+    }
+
+    private static void rewindTear(GuiGraphics g, int cx, int cy, long age) {
+        float t = age / 380F, spread = easeOut(t * 1.6F);
+        float fade = 1 - smooth((t - .5F) * 2);
+        int half = Math.round(cx * .84F * spread);
+        int tint = FastColor.ARGB32.lerp(smooth(t * 1.6F), 0xED1230, FROST);
+        g.fill(cx - half, cy, cx + half, cy + (t < .44F ? 2 : 1), color(tint, .95F * fade));
+        for (int i = 0; i < 8; i++) {
+            int sign = (i & 1) == 0 ? -1 : 1;
+            int x = cx + sign * Math.round((19 + i / 2 * 11) * spread);
+            int y = cy + Math.round(((i * 13 % 31) - 15) * spread + t * t * 6);
+            g.fill(x, y, x + 2, y + 2, color((i + i / 2) % 2 == 0 ? 0xBF1634 : ICE, fade));
+        }
+        int jitter = (int) (age / 32 % 3) - 1;
+        g.setColor(1F, 1F, 1F, fade);
+        try {
+            CharaSprite.HEART_BREAK.draw(g, 0, cx + jitter, cy, 1.15F + .16F * fade);
+        } finally {
+            g.setColor(1F, 1F, 1F, 1F);
+        }
+    }
+
+    private static void rewindRule(GuiGraphics g, int cx, int y, int half, float alpha) {
+        g.fill(cx - half, y, cx + half, y + 1, color(ICE, alpha * .64F));
+        for (int side = -1; side <= 1; side += 2) {
+            int x = cx + side * half;
+            g.fill(x - 1, y - 1, x + 1, y + 1, color(FROST, alpha));
+            g.fill(x, y - 2, x + 1, y + 2, color(ICE, alpha * .68F));
+        }
+    }
+
+    private static void rewindClock(GuiGraphics g, Font font, int cx, int y, int seconds, int ink) {
+        int minutes = seconds / 60, rest = seconds % 60;
+        String digits = (minutes < 10 ? "0" : "") + minutes + ":" + (rest < 10 ? "0" : "") + rest;
+        int left = cx - Math.round(font.width(CharaFont.text(digits)) * .475F) - 6;
+        for (int i = 0; i < 4; i++) {
+            g.fill(left + i, y + 4 - i, left + i + 1, y + 5 + i, ink);
+            g.fill(left + i + 5, y + 4 - i, left + i + 6, y + 5 + i, ink);
+        }
+        rewindText(g, font, digits, cx + 7, y, .95F, ink, g.guiWidth() - 48);
+    }
+
+    private static void rewindText(GuiGraphics g, Font font, String raw, int cx, int y,
+                                   float scale, int ink, int maxWidth) {
+        var text = CharaFont.text(raw);
+        int width = font.width(text);
+        scale = Math.min(scale, maxWidth / (float) Math.max(1, width));
+        g.pose().pushPose();
+        try {
+            g.pose().translate(cx, y, 0);
+            g.pose().scale(scale, scale, 1F);
+            g.drawString(font, text, -width / 2 + 1, 1, (ink & 0xFF000000) | 0x050E19, false);
+            g.drawString(font, text, -width / 2, 0, ink, false);
+        } finally {
+            g.pose().popPose();
+        }
     }
 
     static void omen(GuiGraphics g, long age) {

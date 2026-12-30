@@ -42,6 +42,15 @@ public final class CharaPackets {
         @Override public Type<Vision> type() { return ID; }
     }
 
+    public static State rewind(String kind, int fromSec, int toSec) {
+        var tag = new CompoundTag();
+        tag.putBoolean("charaRewindFx", true);
+        tag.putString("charaRewindKind", kind);
+        tag.putInt("charaRewindFromSec", fromSec);
+        tag.putInt("charaRewindToSec", toSec);
+        return new State(tag);
+    }
+
     public record State(CompoundTag data) implements CustomPacketPayload {
         public static final Type<State> ID = new Type<>(Noellesroles.id("chara_state"));
         static final StreamCodec<FriendlyByteBuf, State> CODEC = StreamCodec.composite(

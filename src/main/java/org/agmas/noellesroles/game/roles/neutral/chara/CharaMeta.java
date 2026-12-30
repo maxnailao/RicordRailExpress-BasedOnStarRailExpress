@@ -573,22 +573,23 @@ public final class CharaMeta {
             var p = handler.player;
             setHeartbeatEnabled(p, false);
             var refugee = RefugeeComponent.KEY.get(p.level());
-            if (refugee.isCharaHijackActive) refugee.removePlayerSnapshot(p.getUUID());
+            if (refugee.isCharaRewindActive() && !refugee.isCharaRewindOwner(p.getUUID()))
+                refugee.removePlayerSnapshot(p.getUUID());
             leave(p.serverLevel(), p);
-            failHijack(p.serverLevel(), p, GameConstants.DeathReasons.DISCONNECT);
+            failCharaRewind(p.serverLevel(), p, GameConstants.DeathReasons.DISCONNECT);
         });
         ServerEntityWorldChangeEvents.AFTER_PLAYER_CHANGE_WORLD.register((p, from, to) -> {
             if (CowboyDuelManager.isInDuel(p.getUUID()) || from != to && CowboyDuelManager.CUSTOM_LEVEL != null
                     && (from == CowboyDuelManager.CUSTOM_LEVEL || to == CowboyDuelManager.CUSTOM_LEVEL)) return;
             leave(from, p);
-            failHijack(from, p, null);
+            failCharaRewind(from, p, null);
         });
         // 最终死亡事件发生在掉落之后，临时枪必须提前回收。
         OnPlayerDeathWithKiller.EVENT.register((victim, killer, reason) -> {
             var r = ROUNDS.get(victim.level());
             if (r != null && r.duration > 0 && victim instanceof ServerPlayer p) {
                 strip(p);
-                if (RefugeeComponent.KEY.get(p.level()).isHijacker(p.getUUID())) p.getInventory().clearContent();
+                if (RefugeeComponent.KEY.get(p.level()).isCharaRewindOwner(p.getUUID())) p.getInventory().clearContent();
             }
         });
         UseItemCallback.EVENT.register((p, level, hand) -> {
@@ -623,7 +624,7 @@ public final class CharaMeta {
         boolean byChara = round != null && round.running && killer == round.owner && sp != round.owner;
         boolean fell = round != null && round.running && round.judges.containsKey(sp.getUUID());
         leave(sp.serverLevel(), sp);
-        failHijack(sp.serverLevel(), sp, reason);
+        failCharaRewind(sp.serverLevel(), sp, reason);
         if (fell) round.judgeFell(sp, byChara);
         else if (byChara) {
             int bonus = round.addTime(sp.serverLevel(), 100);
@@ -799,7 +800,7 @@ public final class CharaMeta {
         var data = data(player);
         long now = player.level().getGameTime();
         if (data == null || data.level < 7 || !active(player) || now < data.bellCutReadyAt) return;
-        if (data.refugeeHijack) {
+        if (data.refugeeHijack || RefugeeComponent.KEY.get(player.level()).isCharaRewindActive()) {
             interceptMeetingDuringHijack(player.serverLevel(), player);
             return;
         }
@@ -823,6 +824,11 @@ public final class CharaMeta {
         int previous = d.level;
         var round = ROUNDS.get(p.level());
         if (lv < previous && round != null && round.owner == p) round.stop(p.serverLevel());
+        if (lv < previous && previous >= 19) {
+            var refugee = RefugeeComponent.KEY.get(p.level());
+            if (refugee.isNativeCharaRewindActive && refugee.isCharaRewindOwner(p.getUUID()))
+                refugee.abortNativeCharaRewind();
+        }
         if (lv > 1) d.fall(p);
         if (lv < previous) {
             p.getInventory().clearOrCountMatchingItems(stack -> lv <= 1 && stack.is(CharaItems.CUT)
@@ -885,9 +891,10 @@ public final class CharaMeta {
             round.phase = Finale.PHASE_CHOICE;
             if (d.refugeeHijack) {
                 CharaArchiveSavedData.get(level).recordHijackOutcome(p, "erase");
-                RefugeeComponent.KEY.get(level).onCharaHijackEraseWin();
                 CharaReplay.hijack(p, "erase");
             }
+            var refugee = RefugeeComponent.KEY.get(level);
+            if (refugee.isCharaRewindOwner(p.getUUID())) refugee.onCharaRewindEraseWin();
             round.eraseEnd = level.getServer().getTickCount() + 300;
             round.previouslyFrozen = SREGameTimeComponent.KEY.get(level).timeFrozen;
             SREGameTimeComponent.KEY.get(level).setTimeFrozen(true);
@@ -1254,8 +1261,13 @@ public final class CharaMeta {
         TarotAssemblyManager.endMeeting(level);
         GroselleJourneyManager.clearAll(server);
         WarlockDomainManager.forceEndAll(server);
+        CowboyDuelManager.endArena();
         if (KidnappedCCA.get(owner).isKidnapped) CharaCrossRole.breakBindingOnAscension(owner);
-        var clock = SREGameTimeComponent.KEY.get(level);
+        var refugee = RefugeeComponent.KEY.get(level);
+        if (!refugee.isCharaHijackActive) {
+            PelicanManager.onLastStand(level);
+            org.agmas.noellesroles.game.roles.neutral.raven.RavenPlayerComponent.onLastStand(level);
+        }
 
         var game = SREGameWorldComponent.KEY.get(level);
         var officers = new ArrayList<ServerPlayer>();
@@ -1279,17 +1291,19 @@ public final class CharaMeta {
         for (var officer : officers) judges.put(officer.getUUID(), new Judge());
         initialJudges = judges.size();
         soloPreview = initialJudges == 0 && initialSurvivors == 0
-                && (!RefugeeComponent.KEY.get(level).isCharaHijackActive || game.getStartingPlayerCount() <= 1);
+                && (!refugee.isCharaHijackActive || game.getStartingPlayerCount() <= 1);
+        // 锚点必须早于临时审判枪、主时钟延长和觉醒，否则回溯会把这些增益带回去。
+        if (!soloPreview && !refugee.rewindActive() && !refugee.isPendingRestore
+                && !SeventhSealManager.frozen(level) && !SeventhSealManager.isBuffering(level)
+                && !SeventhSealManager.battle(level)) {
+            refugee.beginNativeCharaGenocideRewind(level, owner);
+        }
         hurrySent = false;
         initialDuration = Math.min(2700, 1800 + initialJudges * 300);
         maxDuration = initialDuration + 600;
         timeRemaining = initialDuration;
         duration = initialDuration;
         CharaReplay.genocideStart(owner, officers, initialDuration);
-        var ownerData = data(owner);
-        int minimum = ownerData != null && ownerData.refugeeHijack ? maxDuration + 40 : initialDuration;
-        if (clock.getTime() < minimum) clock.setTime(minimum);
-        if (ownerData != null) ownerData.awaken(owner);
         each(level, officer -> {
             if (!judges.containsKey(officer.getUUID())) return;
             if (!officer.getInventory().hasAnyMatching(CharaItems::gun)) {
@@ -1299,6 +1313,11 @@ public final class CharaMeta {
                 CharaPackets.say(officer, "genocide_judge_gun");
             }
         });
+        var clock = SREGameTimeComponent.KEY.get(level);
+        int minimum = refugee.isCharaRewindActive() ? maxDuration + 40 : initialDuration;
+        if (clock.getTime() < minimum) clock.setTime(minimum);
+        var ownerData = data(owner);
+        if (ownerData != null) ownerData.awaken(owner);
         openingSent = false;
         lockUntil = -1;
         nextLock = lockInterval();
@@ -1686,7 +1705,7 @@ public final class CharaMeta {
         if (d == null || !GameUtils.isPlayerAliveAndSurvival(owner) || owner.serverLevel() != level) {
             var departed = owner;
             leave(level, departed);
-            failHijack(level, departed, null);
+            failCharaRewind(level, departed, null);
             return;
         }
         if (owner == null || duration == 0 || d.erased) return;
@@ -1711,12 +1730,14 @@ public final class CharaMeta {
             if (locked(level) || !running || d.level >= 20) return;
             var doomed = owner;
             d.judgeLoss = true;
-            CharaReplay.genocideTimeout(doomed);
-            if (!d.refugeeHijack) CharaPackets.say(doomed, "genocide_timeout");
-            each(level, p -> {
-                sound(p, CharaSounds.HEART_SHATTER);
-                CharaPackets.hud(p, "genocide.timeout", 0xFF3047);
-            });
+            if (!RefugeeComponent.KEY.get(level).isCharaRewindOwner(doomed.getUUID())) {
+                CharaReplay.genocideTimeout(doomed);
+                CharaPackets.say(doomed, "genocide_timeout");
+                each(level, p -> {
+                    sound(p, CharaSounds.HEART_SHATTER);
+                    CharaPackets.hud(p, "genocide.timeout", 0xFF3047);
+                });
+            }
             GameUtils.forceKillPlayer(doomed, true, null, Noellesroles.id("chara_genocide_timeout"));
             if (running || duration > 0) stop(level);
             return;
@@ -1733,15 +1754,23 @@ public final class CharaMeta {
                 && level.getPlayerByUUID(id) instanceof ServerPlayer sp) leave(level, sp);
     }
 
-    private static void failHijack(ServerLevel level, ServerPlayer player, net.minecraft.resources.ResourceLocation reason) {
+    private static void failCharaRewind(ServerLevel level, ServerPlayer player, @Nullable ResourceLocation reason) {
         var refugee = RefugeeComponent.KEY.get(level);
-        if (!refugee.isHijacker(player.getUUID()) || refugee.isPendingRestore) return;
+        if (!refugee.isCharaRewindOwner(player.getUUID()) || refugee.isPendingRestore) return;
+        boolean hijack = refugee.isCharaHijackActive;
         boolean timeout = Noellesroles.id("chara_genocide_timeout").equals(reason);
-        CharaArchiveSavedData.get(level).recordHijackOutcome(player, timeout ? "timeout" : "repel");
-        CharaReplay.hijack(player, timeout ? "timeout" : "repel");
-        refugee.onCharaHijackFailed(player, reason);
-        if (!player.hasDisconnected() && !GameConstants.DeathReasons.DISCONNECT.equals(reason))
-            CharaPackets.say(player, timeout ? "hijack_timeout" : "hijack_loss");
+        if (hijack) {
+            String outcome = timeout ? "timeout" : "repel";
+            CharaArchiveSavedData.get(level).recordHijackOutcome(player, outcome);
+            CharaReplay.hijack(player, outcome);
+        } else {
+            CharaReplay.genocideRewind(player, timeout);
+        }
+        refugee.onCharaRewindFailed(player, reason);
+        if (!player.hasDisconnected() && !GameConstants.DeathReasons.DISCONNECT.equals(reason)) {
+            CharaPackets.say(player, hijack ? (timeout ? "hijack_timeout" : "hijack_loss")
+                    : (timeout ? "genocide_rewind_timeout" : "genocide_rewind_loss"));
+        }
     }
 
     static void leave(ServerLevel level, ServerPlayer player) {
@@ -1771,7 +1800,7 @@ public final class CharaMeta {
         if (changed || broken != null) round.knifeRevision++;
         round.pendingSlashes.remove(id);
         if (player == round.owner) {
-            if (RefugeeComponent.KEY.get(level).isHijacker(id)) {
+            if (RefugeeComponent.KEY.get(level).isCharaRewindOwner(id)) {
                 round.brokenSlots.clear();
                 round.cuts.clear();
                 round.preyMarks.clear();

@@ -52,6 +52,11 @@ public final class CharaCommand {
                     return CharaMeta.pacify(target.serverLevel(), target, null) ? 1 : 0;
                 })));
         var preview = literal("preview").requires(source -> source.hasPermission(2));
+        preview.then(literal("genocide_rewind").executes(ctx -> {
+            var player = ctx.getSource().getPlayerOrException();
+            net.fabricmc.fabric.api.networking.v1.ServerPlayNetworking.send(player, CharaPackets.rewind("repel", 142, 218));
+            return 1;
+        }));
         preview.then(literal("refugee_hijack").executes(ctx -> {
             var player = ctx.getSource().getPlayerOrException();
             net.fabricmc.fabric.api.networking.v1.ServerPlayNetworking.send(player,

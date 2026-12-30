@@ -304,6 +304,11 @@ public final class CharaReplay {
         }
     }
 
+    static void genocideRewind(ServerPlayer owner, boolean timeout) {
+        ReplayEventLog.recordPlayers(KEY_PREFIX + (timeout ? "genocide_rewind_timeout" : "genocide_rewind_repel"), owner);
+        recordStyled(crimsonPixel(META_PREFIX + "genocide_rewind", false));
+    }
+
     static void genocideTimeout(ServerPlayer owner) {
         ReplayEventLog.recordPlayers("replay.event.chara.genocide_timeout", owner);
     }
@@ -375,6 +380,7 @@ public final class CharaReplay {
             case "save_break", "wake_ally", "star_refuse", "star_refuse_killer",
                     "star_corrupt", "star_corrupt_unknown", "judge_miss", "genocide_timeout",
                     "conspiracy_refused", "manipulator_blocked", "voodoo_refused", "voodoo_survived",
+                    "genocide_rewind_repel", "genocide_rewind_timeout",
                     "refugee_hijack_repel", "refugee_hijack_timeout" -> "CHARA_EVENT";
             default -> null;
         };

@@ -311,7 +311,11 @@ public final class CharaHud {
                 clearCrossRole();
                 setNativeCharaRefugeeCountdown(false);
             }
-            if (packet.data().contains("refugeeHijackOmen") || packet.data().getBoolean("refugeeHijackRewind")) {
+            if (packet.data().getBoolean("charaRewindFx") || packet.data().getBoolean("refugeeHijackRewind")) {
+                LooseEndCinematicClient.charaRewindState(packet.data());
+                return;
+            }
+            if (packet.data().contains("refugeeHijackOmen")) {
                 LooseEndCinematicClient.hijackState(packet.data());
                 return;
             }

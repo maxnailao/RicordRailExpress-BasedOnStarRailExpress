@@ -36,6 +36,8 @@ public record PlayerStatsBeforeRefugee(Vec3 pos, int money, ListTag inventory, V
             var worldModifierComponent = WorldModifierComponent.KEY.get(level);
             if (worldModifierComponent.isModifier(victim.getUUID(), SEModifiers.REFUGEE)) {
                 var refugeeComponent = RefugeeComponent.KEY.get(level);
+                if (refugeeComponent.isCharaRewindActive() && !refugeeComponent.isCharaRewindOwner(victim.getUUID()))
+                    return;
                 Vec3 pos = GameUtils.getSpawnPos(AreasWorldComponent.KEY.get(level),
                         GameUtils.roomToPlayer.get(victim.getUUID()));
                 if (pos != null) {

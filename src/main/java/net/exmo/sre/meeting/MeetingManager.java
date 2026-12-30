@@ -389,7 +389,7 @@ public final class MeetingManager {
 
     private static boolean startMeeting(ServerLevel serverLevel, ServerPlayer reporter, @Nullable String victim,
             boolean emergency, boolean bell) {
-        if (RefugeeComponent.KEY.get(serverLevel).isCharaHijackActive) {
+        if (RefugeeComponent.KEY.get(serverLevel).isCharaRewindActive()) {
             CharaMeta.interceptMeetingDuringHijack(serverLevel, reporter);
             return false;
         }

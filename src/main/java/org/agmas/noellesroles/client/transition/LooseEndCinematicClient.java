@@ -54,18 +54,36 @@ public final class LooseEndCinematicClient {
     private static boolean previewCountdown;
     private static boolean hijackPreview;
     private static boolean hijackOmen, hijackBurst, cutPlayed;
-    private static long glitchUntil, nextGlitch, rewindAt;
+    private static long glitchUntil, nextGlitch;
+    static final int REWIND_MS = 2200;
+    private static long rewindAt;
+    private static boolean rewindLoadPending;
+    private static String rewindSubtitle;
+    private static int rewindFrom, rewindTo;
 
     public static void hijackState(net.minecraft.nbt.CompoundTag tag) {
         syncContext(Minecraft.getInstance());
-        if (tag.getBoolean("refugeeHijackRewind")) {
-            rewindAt = Util.getMillis();
-            burstAt = localBurstAt = 0;
-            setMoodDockHeld(false);
-        } else {
-            hijackOmen = tag.getBoolean("refugeeHijackOmen");
-            glitchUntil = nextGlitch = 0;
-        }
+        hijackOmen = tag.getBoolean("refugeeHijackOmen");
+        glitchUntil = nextGlitch = 0;
+    }
+
+    public static void charaRewindState(net.minecraft.nbt.CompoundTag tag) {
+        var client = Minecraft.getInstance();
+        syncContext(client);
+        long now = Util.getMillis();
+        if (world == null || client.player == null || rewindAt != 0 && now - rewindAt < REWIND_MS) return;
+        rewindAt = now;
+        burstAt = localBurstAt = omenAt = 0;
+        finalRole = null;
+        setMoodDockHeld(false);
+        String kind = tag.getBoolean("refugeeHijackRewind") ? "hijack" : tag.getString("charaRewindKind");
+        rewindSubtitle = Component.translatable("hijack".equals(kind)
+                ? "hud.noellesroles.chara.hijack_rewind_sub"
+                : "hud.noellesroles.chara.genocide_rewind_sub." + kind).getString();
+        rewindFrom = tag.contains("charaRewindFromSec") ? tag.getInt("charaRewindFromSec") : -1;
+        rewindTo = tag.contains("charaRewindToSec") ? tag.getInt("charaRewindToSec") : -1;
+        rewindLoadPending = CharaClientConfig.enabled();
+        if (rewindLoadPending) play(client, CharaSounds.TIME_TEAR, .92F, .78F);
     }
 
     private static int hijackBurstDuration() {
@@ -161,8 +179,10 @@ public final class LooseEndCinematicClient {
         graphics.pose().translate(0.0F, 0.0F, 4000.0F);
         try {
             long now = Util.getMillis();
-            if (rewindAt != 0 && now - rewindAt < 1600)
-                LooseEndCinematicHud.rewind(graphics, now - rewindAt);
+            if (rewindAt != 0 && now - rewindAt < REWIND_MS) {
+                LooseEndCinematicHud.rewind(graphics, client.font, now - rewindAt, rewindSubtitle, rewindFrom, rewindTo);
+                return;
+            }
             if (omenAt != 0 && now - omenAt < omenMs) {
                 LooseEndCinematicHud.omen(graphics, now - omenAt);
             }
@@ -268,7 +288,7 @@ public final class LooseEndCinematicClient {
         }
         if (countdown) {
             long left = remaining(now);
-            if (!pausedCountdown) {
+            if (!pausedCountdown && rewindAt == 0) {
                 countdownCues(client, left, now);
             }
             if (previewCountdown && left == 0) {
@@ -286,7 +306,14 @@ public final class LooseEndCinematicClient {
                 play(client, SoundEvents.AMBIENT_BASALT_DELTAS_MOOD.value(), 0.7F, 0.23F);
             }
         }
-        if (rewindAt != 0 && now - rewindAt >= 1600) rewindAt = 0;
+        if (rewindAt != 0) {
+            long age = now - rewindAt;
+            if (age >= REWIND_MS) rewindAt = 0;
+            else if (rewindLoadPending && age >= 400) {
+                rewindLoadPending = false;
+                if (CharaClientConfig.enabled()) play(client, CharaSounds.LOAD, .96F, .62F);
+            }
+        }
         if (hijackBurst && burstAt != 0 && now - burstAt >= 420 && !cutPlayed) {
             cutPlayed = true;
             if (CharaClientConfig.enabled()) {
@@ -339,7 +366,7 @@ public final class LooseEndCinematicClient {
             return;
         }
         long left = Math.max(0, (due - world.getGameTime()) * 50);
-        boolean frozen = refugee.isCharaHijackActive || client.isPaused() || SREGameTimeComponent.KEY.get(world).isTimeFrozen();
+        boolean frozen = refugee.isCharaRewindActive() || client.isPaused() || SREGameTimeComponent.KEY.get(world).isTimeFrozen();
         if (!countdown) {
             LooseEndCinematicHud.measureTimer(client.font);
             var visible = actual == null ? null : TMMRoles.getRole(RoleTransitionRules.captureOldDisplayRole(player, actual));
@@ -447,6 +474,7 @@ public final class LooseEndCinematicClient {
     private static void clear() {
         hijackPreview = hijackOmen = hijackBurst = false;
         rewindAt = 0;
+        rewindLoadPending = false;
         stopCountdown();
         blockedCountdown = false;
         omenAt = burstAt = localBurstAt = 0;
@@ -486,6 +514,10 @@ public final class LooseEndCinematicClient {
     }
 
     public static float cameraShake(float partialTick) {
+        if (rewindAt != 0) {
+            if (!CharaClientConfig.full() || world != Minecraft.getInstance().level) return 0;
+            return .65F * (1F - smooth((Util.getMillis() - rewindAt) / 200F));
+        }
         if ((hijackBurst && burstAt != 0 || countdown && (previewCountdown ? hijackPreview : hijackOmen))
                 && !CharaClientConfig.full()) return 0;
         if (burstAt == 0 && heartbeatAt == 0 && localBurstAt == 0) {
