@@ -42,6 +42,27 @@ final class CharaSave {
         });
     }
 
+    static boolean canStarEscapeKidnap(ServerPlayer player) {
+        var data = CharaRole.data(player);
+        return data != null && data.level == 1 && data.star != null && !data.star.isRemoved()
+                && data.star.level() == player.level() && data.snapshot != null;
+    }
+
+    static boolean canExternalRefuse(ServerPlayer player) {
+        return canStarEscapeKidnap(player) && !CharaRole.blocked(player) && CharaRole.data(player).bond == null;
+    }
+
+    static boolean tryExternalRefuse(ServerPlayer player, ServerPlayer attacker, String cause) {
+        var data = CharaRole.data(player);
+        if (!tryAutoRefuse(player, data, true)) return false;
+        CharaReplay.starRefuse(player, attacker);
+        CharaReplay.cross(cause, player, attacker);
+        if (attacker != null) CharaCrossRole.line(attacker, "star_attacker");
+        data.later(26, () -> CharaCrossRole.line(player, "star_frisk"));
+        data.publish();
+        return true;
+    }
+
     static boolean tryVoodooRefuse(ServerPlayer player, ServerPlayer voodoo) {
         var data = CharaRole.data(player);
         if (!tryAutoRefuse(player, data)) return false;
@@ -51,7 +72,12 @@ final class CharaSave {
     }
 
     private static boolean tryAutoRefuse(ServerPlayer player, CharaRoleData data) {
-        if (!canAutoRefuse(player, data) || !restore(player, data)) return false;
+        return tryAutoRefuse(player, data, false);
+    }
+
+    private static boolean tryAutoRefuse(ServerPlayer player, CharaRoleData data, boolean external) {
+        if (external ? !canExternalRefuse(player) : !canAutoRefuse(player, data)) return false;
+        if (!restore(player, data)) return false;
         long now = player.level().getGameTime();
         data.rescueAt = now + 1200;
         data.safeUntil = now + 51;

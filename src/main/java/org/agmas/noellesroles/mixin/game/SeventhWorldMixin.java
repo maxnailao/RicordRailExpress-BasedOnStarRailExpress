@@ -1,5 +1,8 @@
 package org.agmas.noellesroles.mixin.game;
 
+import org.agmas.noellesroles.game.roles.neutral.chara.CharaMeta;
+import org.agmas.noellesroles.game.roles.neutral.chara.CharaCrossRole;
+import org.agmas.noellesroles.game.roles.neutral.chara.CharaRole;
 import io.wifi.starrailexpress.api.GameMode;
 import io.wifi.starrailexpress.api.SRERole;
 import io.wifi.starrailexpress.cca.*;
@@ -95,37 +98,51 @@ abstract class SeventhExecutionMixin {
     @Redirect(method = "killPlayer", at = @At(value = "INVOKE",
             target = "Lio/wifi/starrailexpress/api/SRERole;allowDeath(Lnet/minecraft/world/entity/player/Player;Lnet/minecraft/world/entity/player/Player;Lnet/minecraft/resources/ResourceLocation;Z)Z"))
     private boolean seventh$SRERoleallowDeath(SRERole hook, Player p, Player killer, ResourceLocation reason, boolean body) {
-        return SeventhSealManager.isAshDeath(reason) || hook.allowDeath(p, killer, reason, body);
+        return SeventhSealManager.isAshDeath(reason) || CharaMeta.isGenocideOverwrite(killer, p, reason)
+                || hook.allowDeath(p, killer, reason, body);
     }
 
     @Redirect(method = "killPlayer", at = @At(value = "INVOKE",
             target = "Lio/wifi/starrailexpress/api/SRERole;afterShieldAllowDeath(Lnet/minecraft/world/entity/player/Player;Lnet/minecraft/world/entity/player/Player;Lnet/minecraft/resources/ResourceLocation;Z)Z"))
     private boolean seventh$SRERoleafterShieldAllowDeath(SRERole hook, Player p, Player killer, ResourceLocation reason, boolean body) {
-        return SeventhSealManager.isAshDeath(reason) || hook.afterShieldAllowDeath(p, killer, reason, body);
+        return SeventhSealManager.isAshDeath(reason) || CharaMeta.isGenocideOverwrite(killer, p, reason)
+                || hook.afterShieldAllowDeath(p, killer, reason, body);
     }
 
     @Redirect(method = "killPlayer", at = @At(value = "INVOKE",
             target = "Lio/wifi/starrailexpress/event/AllowPlayerDeath;allowDeath(Lnet/minecraft/world/entity/player/Player;Lnet/minecraft/resources/ResourceLocation;)Z"))
-    private boolean seventh$AllowPlayerDeathallowDeath(AllowPlayerDeath hook, Player p, ResourceLocation reason) {
-        return SeventhSealManager.isAshDeath(reason) || hook.allowDeath(p, reason);
+    private boolean seventh$AllowPlayerDeathallowDeath(AllowPlayerDeath hook, Player p, ResourceLocation reason,
+            Player victim, boolean body, Player killer, ResourceLocation cause, boolean force) {
+        return SeventhSealManager.isAshDeath(reason) || CharaMeta.isGenocideOverwrite(killer, p, reason)
+                || hook.allowDeath(p, reason);
     }
 
     @Redirect(method = "killPlayer", at = @At(value = "INVOKE",
             target = "Lio/wifi/starrailexpress/event/AllowPlayerDeathWithKiller;allowDeath(Lnet/minecraft/world/entity/player/Player;Lnet/minecraft/world/entity/player/Player;Lnet/minecraft/resources/ResourceLocation;)Z"))
     private boolean seventh$AllowPlayerDeathWithKillerallowDeath(AllowPlayerDeathWithKiller hook, Player p, Player killer, ResourceLocation reason) {
+        if (CharaMeta.isGenocideOverwrite(killer, p, reason))
+            return !CharaMeta.dodge(p, killer, !CharaRole.isRiposteImpact(killer, p))
+                    && CharaRole.critBreak(p, killer, reason);
         return SeventhSealManager.isAshDeath(reason) || hook.allowDeath(p, killer, reason);
     }
 
     @Redirect(method = "killPlayer", at = @At(value = "INVOKE",
             target = "Lio/wifi/starrailexpress/event/AfterShieldAllowPlayerDeath;allowDeath(Lnet/minecraft/world/entity/player/Player;Lnet/minecraft/resources/ResourceLocation;)Z"))
-    private boolean seventh$AfterShieldAllowPlayerDeathallowDeath(AfterShieldAllowPlayerDeath hook, Player p, ResourceLocation reason) {
-        return SeventhSealManager.isAshDeath(reason) || hook.allowDeath(p, reason);
+    private boolean seventh$AfterShieldAllowPlayerDeathallowDeath(AfterShieldAllowPlayerDeath hook, Player p, ResourceLocation reason,
+            Player victim, boolean body, Player killer, ResourceLocation cause, boolean force) {
+        return SeventhSealManager.isAshDeath(reason) || CharaMeta.isGenocideOverwrite(killer, p, reason)
+                || hook.allowDeath(p, reason);
     }
 
     @Redirect(method = "killPlayer", at = @At(value = "INVOKE",
             target = "Lio/wifi/starrailexpress/event/AfterShieldAllowPlayerDeathWithKiller;allowDeath(Lnet/minecraft/world/entity/player/Player;Lnet/minecraft/world/entity/player/Player;Lnet/minecraft/resources/ResourceLocation;)Z"))
     private boolean seventh$AfterShieldAllowPlayerDeathWithKillerallowDeath(AfterShieldAllowPlayerDeathWithKiller hook, Player p, Player killer, ResourceLocation reason) {
-        return SeventhSealManager.isAshDeath(reason) || hook.allowDeath(p, killer, reason);
+        if (CharaMeta.isGenocideOverwrite(killer, p, reason)) {
+            CharaCrossRole.captureGenocideOverwriteTag((ServerPlayer) p, (ServerPlayer) killer, reason);
+            return true;
+        }
+        return SeventhSealManager.isAshDeath(reason) || hook.allowDeath(p, killer, reason)
+                && !CharaCrossRole.captureJudgment(p, killer);
     }
 
 }

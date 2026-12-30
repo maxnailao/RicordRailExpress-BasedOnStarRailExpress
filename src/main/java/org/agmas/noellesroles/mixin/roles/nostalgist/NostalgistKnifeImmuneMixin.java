@@ -1,5 +1,7 @@
 package org.agmas.noellesroles.mixin.roles.nostalgist;
 
+import io.wifi.starrailexpress.game.GameConstants;
+import org.agmas.noellesroles.game.roles.neutral.chara.CharaMeta;
 import io.wifi.starrailexpress.network.original.KnifeStabPayload;
 import net.fabricmc.fabric.api.networking.v1.ServerPlayNetworking;
 import net.minecraft.server.level.ServerPlayer;
@@ -27,6 +29,7 @@ public class NostalgistKnifeImmuneMixin {
         if (attacker.serverLevel().getEntity(payload.target()) instanceof ServerPlayer target) {
             NostalgistPlayerComponent comp = NostalgistPlayerComponent.KEY.maybeGet(target).orElse(null);
             if (comp != null && comp.isActiveBackWorld()
+                    && !CharaMeta.isGenocideOverwrite(attacker, target, GameConstants.DeathReasons.KNIFE)
                     && !FakeSteveDirector.isForcedHuntAttack(attacker, target)) {
                 ci.cancel();
             }

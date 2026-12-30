@@ -355,6 +355,8 @@ public final class PelicanManager {
             ResourceLocation deathReason, boolean spawnBody, boolean markDigested) {
         if (!isStashed(target)) return false;
         UUID targetId = target.getUUID();
+        if (killer != null && isBlackKnight(killer) && GameConstants.DeathReasons.PELICAN_EATEN.equals(deathReason)
+                && CharaCrossRole.escapeDigestion(target, killer)) return false;
         GameType restoreMode = stashedPreviousGameMode.getOrDefault(targetId, GameType.ADVENTURE);
         if (restoreMode == GameType.SPECTATOR || restoreMode == GameType.CREATIVE) {
             restoreMode = GameType.ADVENTURE;

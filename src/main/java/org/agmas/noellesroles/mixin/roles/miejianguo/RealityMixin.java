@@ -15,6 +15,6 @@ public abstract class RealityMixin {
     @Inject(method = "killPlayer", at = @At("HEAD"), cancellable = true)
     private void mie$reality(Player victim, boolean body, Player killer, ResourceLocation reason,
                              boolean forced, CallbackInfo ci) {
-        if (forced && MieRole.immune(victim, reason)) ci.cancel();
+        if (forced && MieRole.immune(victim, killer, reason)) ci.cancel();
     }
 }

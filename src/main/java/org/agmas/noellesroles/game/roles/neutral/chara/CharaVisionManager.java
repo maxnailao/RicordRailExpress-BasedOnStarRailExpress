@@ -98,7 +98,7 @@ final class CharaVisionManager {
             if (marked || rival || wounded) return entry(target, 0xFFFF2438, false, true, false, true);
             if (endgameSprint) return entry(target, 0xFFFF5A6A, false, true, false, false);
             boolean onPulse = step % 7 < 4;
-            return entry(target, onPulse ? 0xFFFF7A88 : 0xFFE84C60, !onPulse, true, false, false);
+            return entry(target, onPulse ? 0xFFFF7A88 : 0xFFE84C60, !onPulse && !target.isInvisibleTo(viewer), true, false, false);
         }
         boolean distant = d.level >= 13 && dist > 400;
         if (marked) return entry(target, 0xFFFF263B, false, distant, false, true);
@@ -156,7 +156,8 @@ final class CharaVisionManager {
             var candidates = new LinkedHashMap<ServerPlayer, Candidate>();
             var previews = new ArrayList<ServerPlayer>();
             each(level, target -> {
-                if (viewer == target || !GameUtils.isPlayerAliveAndSurvival(target) || target.isInvisibleTo(viewer)) return;
+                if (viewer == target || !GameUtils.isPlayerAliveAndSurvival(target)
+                        || (!(meta.running && viewer == meta.owner) && target.isInvisibleTo(viewer))) return;
                 if (meta.running && viewer == meta.owner && !aliveTargets.contains(target)) return;
                 double dist = viewer.distanceToSqr(target);
                 var sensed = sense(viewer, target, d, now, dist, endgameSprint);

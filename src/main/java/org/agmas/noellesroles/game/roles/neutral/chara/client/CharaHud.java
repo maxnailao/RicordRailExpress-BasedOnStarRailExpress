@@ -237,10 +237,10 @@ public final class CharaHud {
             var local = Minecraft.getInstance().player;
             var marked = markedPlayers.get(entity.getUUID());
             if (marked != null && marked.untilMillis > Util.getMillis() && local != null
-                    && GameUtils.isPlayerAliveAndSurvival(local) && !entity.isInvisibleTo(local)) return marked.color;
+                    && GameUtils.isPlayerAliveAndSurvival(local) && (CharaEffects.isGenocideOwner(local.getUUID()) || !entity.isInvisibleTo(local))) return marked.color;
             var e = vision.get(entity.getUUID());
             if (e != null && (!e.instinctOnly() || instinct) && local != null && GameUtils.isPlayerAliveAndSurvival(local)
-                    && !entity.isInvisibleTo(local)) {
+                    && (CharaEffects.isGenocideOwner(local.getUUID()) || !entity.isInvisibleTo(local))) {
                 if (entity instanceof io.wifi.starrailexpress.content.entity.PlayerBodyEntity body) {
                     var c = body.getComponent();
                     int corpseRange = CharaRole.corpseSenseRange(state.getInt("lv"));

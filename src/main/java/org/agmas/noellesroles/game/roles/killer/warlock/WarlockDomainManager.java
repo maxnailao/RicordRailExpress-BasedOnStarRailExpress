@@ -1,5 +1,6 @@
 package org.agmas.noellesroles.game.roles.killer.warlock;
 
+import org.agmas.noellesroles.game.roles.neutral.chara.CharaCrossRole;
 import io.wifi.starrailexpress.SRE;
 import io.wifi.starrailexpress.api.replay.GameReplayUtils;
 import io.wifi.starrailexpress.content.entity.PlayerBodyEntity;
@@ -107,6 +108,7 @@ public final class WarlockDomainManager {
      * 校验（角色/存活/冷却/目标处于诅咒中）由 {@link WarlockPlayerComponent#tryOpenDomainOn} 负责。
      */
     public static boolean open(ServerPlayer warlock, WarlockPlayerComponent comp, ServerPlayer victim) {
+        if (CharaCrossRole.blockDomain(warlock)) return false;
         if (ACTIVE.containsKey(warlock.getUUID())) {
             return false;
         }
@@ -294,6 +296,10 @@ public final class WarlockDomainManager {
                 comp.sync();
             }
         }
+    }
+
+    public static void forceEndAll(MinecraftServer server) {
+        for (UUID warlock : List.copyOf(ACTIVE.keySet())) forceEnd(warlock, server);
     }
 
     /** 强制结束指定咒术师的领域（游戏结束 / 组件清理时调用）。 */

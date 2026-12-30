@@ -30,13 +30,30 @@ public class KidnappedHud {
             Font textRenderer = client.font;
             int screenHeight = client.getWindow().getGuiScaledHeight();
             int x = 10;
-            int y = screenHeight - 40;
+            int y = screenHeight - (comp.charaDuration > 0 ? 54 : 40);
 
             Component title = Component.translatable("hud.noellesroles.kidnapped.title")
                     .withStyle(ChatFormatting.DARK_RED, ChatFormatting.BOLD);
             context.drawString(textRenderer, title, x, y, 0xFFFFFF);
             y += 12;
 
+            if (comp.charaDuration > 0) {
+                int unlock = comp.charaUnlock;
+                String prefix = "hud.noellesroles.kidnapped.chara_";
+                Component escape;
+                if (comp.kidnappedTicks < unlock) {
+                    escape = Component.translatable(prefix + "wait", (unlock - comp.kidnappedTicks + 19) / 20);
+                } else if (!comp.boundIdle && comp.kidnappedTicks < 800) {
+                    escape = Component.translatable(prefix + "drag", (800 - comp.kidnappedTicks + 19) / 20);
+                } else if (comp.charaProgress == 0) {
+                    escape = Component.translatable(prefix + (comp.charaStar ? "mercy" : "knife"), comp.charaDuration / 20);
+                } else {
+                    escape = Component.translatable(prefix + (comp.charaStar ? "load" : "cut"),
+                            (comp.charaDuration - comp.charaProgress + 19) / 20);
+                }
+                context.drawString(textRenderer, escape, x, y, comp.charaStar ? 0xFFDD55 : 0xFF5555);
+                y += 12;
+            }
             if (comp.isKillerTarget && !comp.usedSelfEscape) {
                 if (comp.escapeTicks >= KidnappedCCA.KILLER_ESCAPE_TICKS) {
                     // 时间已到：主手持撬锁器显示撬锁倒计时，否则提示拿出撬锁器

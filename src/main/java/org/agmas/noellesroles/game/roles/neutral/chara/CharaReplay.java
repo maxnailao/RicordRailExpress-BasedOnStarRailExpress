@@ -92,6 +92,11 @@ public final class CharaReplay {
         return list;
     }
 
+    static void cross(String action, ServerPlayer chara, Player other) {
+        recordStyled(Component.translatable(KEY_PREFIX + "cross." + action, safePlayer(chara),
+                safePlayer(other == null ? chara : other)));
+    }
+
     static void conspiracyRefused(ServerPlayer conspirator, ServerPlayer chara) {
         ReplayEventLog.recordPlayers(KEY_PREFIX + "conspiracy_refused", conspirator, chara);
         recordStyled(crimsonPixel(META_PREFIX + "conspiracy_refused", false));

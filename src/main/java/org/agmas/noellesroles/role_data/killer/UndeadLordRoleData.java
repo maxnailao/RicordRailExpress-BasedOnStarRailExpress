@@ -15,6 +15,7 @@
 
 package org.agmas.noellesroles.role_data.killer;
 
+import org.agmas.noellesroles.game.roles.neutral.chara.CharaCrossRole;
 import io.wifi.starrailexpress.api.data.RoleDataContext;
 import io.wifi.starrailexpress.api.impl.SimpleRoleData;
 import io.wifi.starrailexpress.cca.SREGameWorldComponent;
@@ -323,6 +324,7 @@ public class UndeadLordRoleData extends SimpleRoleData {
 
     /** 亡灵攻击命中：为目标增加感染值（受感染增幅影响），每次成功注入感染奖励亡灵之主金币。 */
     public void addInfection(ServerPlayer victim, float amount) {
+        if (CharaCrossRole.infectionBlocked(victim)) return;
         if (infectionAmpTicks > 0) {
             amount *= 2.0f;
         }
@@ -346,6 +348,7 @@ public class UndeadLordRoleData extends SimpleRoleData {
 
     /** 瘟疫之雾区域感染（不受增幅器影响，固定值）。 */
     private void addFogInfection(ServerPlayer victim, float amount) {
+        if (CharaCrossRole.infectionBlocked(victim)) return;
         float current = infection.getOrDefault(victim.getUUID(), 0f);
         infection.put(victim.getUUID(), Math.min(100f, current + amount));
     }
@@ -592,6 +595,7 @@ public class UndeadLordRoleData extends SimpleRoleData {
     }
 
     private void convertToUndead(ServerLevel serverLevel, ServerPlayer victim) {
+        if (player instanceof ServerPlayer lord && CharaCrossRole.resistInfection(victim, lord)) return;
         Vec3 pos = victim.position();
         UUID skin = victim.getUUID();
         boolean canRaise = ignoreUndeadCap || ownedUndead.size() < maxActiveUndead();

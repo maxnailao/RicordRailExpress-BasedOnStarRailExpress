@@ -1,5 +1,6 @@
 package org.agmas.noellesroles.game.roles.neutral.kidnapper;
 
+import org.agmas.noellesroles.game.roles.neutral.chara.CharaCrossRole;
 import io.wifi.starrailexpress.api.RoleComponent;
 import io.wifi.starrailexpress.api.SRERole;
 import io.wifi.starrailexpress.cca.SREGameWorldComponent;
@@ -79,6 +80,14 @@ public class KidnappedCCA implements RoleComponent, ServerTickingComponent {
     public boolean usedSelfEscape = false;
     /** 已被绑架时长（tick），达到 RESCUE_UNLOCK_TICKS 后队友才可救援 */
     public int kidnappedTicks = 0;
+    public int charaUnlock, charaProgress, charaDuration, charaSlot = -1;
+    public boolean charaStar;
+
+    private void resetCharaEscape() {
+        charaUnlock = charaProgress = charaDuration = 0;
+        charaSlot = -1;
+        charaStar = false;
+    }
     /** 正在解绳救援的队友（null 表示无人正在救援） */
     public UUID rescuer;
     /** 队友解绳进度（tick），达到 RESCUE_DURATION_TICKS 后解救成功；中断则清零 */
@@ -115,10 +124,11 @@ public class KidnappedCCA implements RoleComponent, ServerTickingComponent {
         this.boundIdle = false;
         // 中立阵营人质：解绳解锁时间延长到 120 秒，但到点后任何玩家都能来解绳
         SRERole role = SREGameWorldComponent.KEY.get(player.level()).getRole(player);
-        this.isNeutralTarget = !killerTarget && role != null && role.isNeutrals();
+        this.isNeutralTarget = !killerTarget && role != null && role.isNeutrals() && role != ModRoles.CHARA;
         this.escapeTicks = 0;
         this.lockpickTicks = 0;
         this.kidnappedTicks = 0;
+        resetCharaEscape();
         this.rescuer = null;
         this.rescueTicks = 0;
         if (player instanceof ServerPlayer sp) {
@@ -228,6 +238,7 @@ public class KidnappedCCA implements RoleComponent, ServerTickingComponent {
         this.escapeTicks = 0;
         this.lockpickTicks = 0;
         this.kidnappedTicks = 0;
+        resetCharaEscape();
         this.rescuer = null;
         this.rescueTicks = 0;
         // 解除「不掉理智」保护：被救/挣脱后立即恢复正常的理智流失
@@ -261,6 +272,7 @@ public class KidnappedCCA implements RoleComponent, ServerTickingComponent {
         this.escapeTicks = 0;
         this.lockpickTicks = 0;
         this.kidnappedTicks = 0;
+        resetCharaEscape();
         this.rescuer = null;
         this.rescueTicks = 0;
         this.usedSelfEscape = false;
@@ -313,6 +325,7 @@ public class KidnappedCCA implements RoleComponent, ServerTickingComponent {
 
         // 被绑时长累计：平民/狼满 60 秒、中立满 120 秒后解锁「被解绳」
         kidnappedTicks++;
+        if (k instanceof ServerPlayer captor && CharaCrossRole.tickBinding(sp, captor, this)) return;
         if (kidnappedTicks == rescueUnlockTicks()) {
             sp.displayClientMessage(Component.translatable(
                             isNeutralTarget ? "message.noellesroles.kidnapped.neutral_rescue_unlocked"
@@ -447,6 +460,16 @@ public class KidnappedCCA implements RoleComponent, ServerTickingComponent {
     }
 
     @Override
+    public void writeToSyncNbtWithPlayer(CompoundTag tag, HolderLookup.Provider registryLookup, ServerPlayer recipient) {
+        writeToSyncNbt(tag, registryLookup);
+        if (recipient != player || charaDuration == 0) return;
+        tag.putInt("charaUnlock", charaUnlock);
+        tag.putInt("charaProgress", charaProgress);
+        tag.putInt("charaDuration", charaDuration);
+        tag.putBoolean("charaStar", charaStar);
+    }
+
+    @Override
     public void readFromSyncNbt(CompoundTag tag, HolderLookup.Provider registryLookup) {
         isKidnapped = tag.getBoolean("isKidnapped");
         boundIdle = tag.getBoolean("boundIdle");
@@ -454,6 +477,10 @@ public class KidnappedCCA implements RoleComponent, ServerTickingComponent {
         isNeutralTarget = tag.getBoolean("isNeutralTarget");
         usedSelfEscape = tag.getBoolean("usedSelfEscape");
         kidnappedTicks = tag.getInt("kidnappedTicks");
+        charaUnlock = tag.getInt("charaUnlock");
+        charaProgress = tag.getInt("charaProgress");
+        charaDuration = tag.getInt("charaDuration");
+        charaStar = tag.getBoolean("charaStar");
         escapeTicks = tag.getInt("escapeTicks");
         lockpickTicks = tag.getInt("lockpickTicks");
         rescueTicks = tag.getInt("rescueTicks");

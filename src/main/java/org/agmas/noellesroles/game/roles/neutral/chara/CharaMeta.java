@@ -1,5 +1,11 @@
 package org.agmas.noellesroles.game.roles.neutral.chara;
 
+import net.minecraft.resources.ResourceLocation;
+import org.agmas.noellesroles.game.roles.neutral.roulette_devil.RouletteDevilSessions;
+import org.agmas.noellesroles.game.roles.innocence.fool.TarotAssemblyManager;
+import org.agmas.noellesroles.content.item.GroselleJourneyManager;
+import org.agmas.noellesroles.game.roles.killer.warlock.WarlockDomainManager;
+import org.agmas.noellesroles.game.roles.neutral.kidnapper.KidnappedCCA;
 import pro.fazeclan.river.stupid_express.modifier.refugee.cca.RefugeeComponent;
 
 import io.wifi.starrailexpress.api.SRERole;
@@ -951,6 +957,7 @@ public final class CharaMeta {
         var pos = target.position().add(0, 1.2, 0);
         CharaPackets.fxOnly(owner, CharaPackets.FxType.MARK, pos);
         CharaReplay.huntMark(owner, target);
+        CharaCrossRole.encounter(owner, target);
     }
 
     static void castSlotBreak(ServerPlayer owner, ServerPlayer target, CharaRoleData data, long now) {
@@ -1241,6 +1248,12 @@ public final class CharaMeta {
     }
 
     private void begin(ServerLevel level) {
+        var server = level.getServer();
+        RouletteDevilSessions.cancelAllForRefugee(server);
+        TarotAssemblyManager.endMeeting(level);
+        GroselleJourneyManager.clearAll(server);
+        WarlockDomainManager.forceEndAll(server);
+        if (KidnappedCCA.get(owner).isKidnapped) CharaCrossRole.breakBindingOnAscension(owner);
         var clock = SREGameTimeComponent.KEY.get(level);
 
         var game = SREGameWorldComponent.KEY.get(level);
@@ -1293,6 +1306,7 @@ public final class CharaMeta {
 
     private void setRunning(ServerLevel level, boolean value) {
         running = value;
+        RouletteDevilSessions.syncAll(level.getServer());
         buffs(owner, value);
         updateLastJudge();
 
@@ -1395,6 +1409,23 @@ public final class CharaMeta {
         return round != null && round.owner != null && (round.phase != null || round.running
                 || (round.duration > 0 && MomentManager.isActive(level, CHARA_JUDGEMENT)
                 && GameUtils.isPlayerAliveAndSurvival(round.owner)));
+    }
+
+    public static boolean isGenocideActive(Level level) {
+        var current = ROUNDS.get(level);
+        return current != null && current.running;
+    }
+
+    public static boolean isGenocideOverwrite(Player killer, Player victim, ResourceLocation reason) {
+        if (!(killer instanceof ServerPlayer owner) || !(victim instanceof ServerPlayer target)
+                || owner == target || owner.level() != target.level() || !isGenocideOwner(owner)
+                || CharaRole.blocked(owner) || isExemptRole(SREGameWorldComponent.KEY.get(owner.level()), target)) return false;
+        return reason != null && switch (reason.getPath()) {
+            case "knife_stab", "chara_erase_slash", "gun_shot", "revolver_shot", "derringer_shot", "silenced_pistol_shot",
+                    "desert_eagle_shot", "zero_one_five_shot", "pirate_flintlock_shot", "sniper_rifle", "short_shotgun",
+                    "throwing_knife", "throwing_axe", "throwing_axe_hit", "arrow", "trident", "bat_hit" -> true;
+            default -> false;
+        };
     }
 
     public static boolean isGenocideOwner(ServerPlayer player) {

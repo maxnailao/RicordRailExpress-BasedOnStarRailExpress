@@ -459,6 +459,16 @@ public class PuppeteerPlayerComponent implements RoleComponent, ServerTickingCom
         this.onBodyDeath(null, GameConstants.DeathReasons.GENERIC);
     }
 
+    public void stopPossessionOnDeath() {
+        removeBodyMarker();
+        isControllingPuppet = false;
+        puppetControlTimer = 0;
+        puppetEntityUuid = null;
+        puppetSkinUuid = null;
+        puppetRole = null;
+        sync();
+    }
+
     public void onBodyDeath(Player killer, ResourceLocation deathReason) {
         if (!isControllingPuppet)
             return;
@@ -466,14 +476,7 @@ public class PuppeteerPlayerComponent implements RoleComponent, ServerTickingCom
             return;
 
         // 移除本体标记实体
-        removeBodyMarker();
-
-        // 清除假人状态，玩家真正死亡
-        isControllingPuppet = false;
-        puppetControlTimer = 0;
-        puppetEntityUuid = null;
-        puppetSkinUuid = null;
-        puppetRole = null;
+        stopPossessionOnDeath();
         GameUtils.killPlayer(serverPlayer, true, killer, deathReason);
         // 发送消息
         serverPlayer.displayClientMessage(

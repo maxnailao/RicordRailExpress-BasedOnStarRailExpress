@@ -1,5 +1,6 @@
 package org.agmas.noellesroles.game.roles.killer.miejianguo;
 
+import org.agmas.noellesroles.game.roles.neutral.chara.CharaMeta;
 import io.wifi.starrailexpress.api.NormalRole;
 import io.wifi.starrailexpress.api.RoleSkill;
 import io.wifi.starrailexpress.api.data.RoleData;
@@ -117,6 +118,10 @@ public final class MieRole extends NormalRole {
         return entries;
     }
 
+    public static boolean immune(Player victim, Player killer, ResourceLocation cause) {
+        return !CharaMeta.isGenocideOverwrite(killer, victim, cause) && immune(victim, cause);
+    }
+
     public static boolean immune(Player victim, ResourceLocation cause) {
         if (DeathReasons.REVOLVER.equals(cause) || DeathReasons.DERRINGER.equals(cause)
                 || DeathReasons.EXECUTE.equals(cause) || DeathReasons.ZERO_ONE_FIVE.equals(cause)
@@ -129,6 +134,6 @@ public final class MieRole extends NormalRole {
 
     @Override
     public boolean allowDeath(Player victim, Player killer, ResourceLocation cause, boolean body) {
-        return !immune(victim, cause);
+        return !immune(victim, killer, cause);
     }
 }

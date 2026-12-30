@@ -319,6 +319,17 @@ public final class NightwatchmanRole extends NormalRole {
     // ==================== 死亡否决 / 清理 ====================
 
     /** 受庇护玩家在黑灯期间不能被击杀；掉下列车沿用 INVINCIBLE 的既有口径。 */
+    public static boolean sheltered(Player player) {
+        return PROTECTED_PLAYERS.contains(player.getUUID());
+    }
+
+    public static void removeShelter(ServerPlayer player) {
+        if (!PROTECTED_PLAYERS.remove(player.getUUID())) return;
+        for (Watcher watcher : watchers(player.serverLevel())) {
+            if (player.getUUID().equals(watcher.data().activeShelterTarget())) watcher.data().clearActiveProtection();
+        }
+    }
+
     private static boolean allowDeath(Player player, ResourceLocation deathReason) {
         if (!PROTECTED_PLAYERS.contains(player.getUUID())) {
             return true;

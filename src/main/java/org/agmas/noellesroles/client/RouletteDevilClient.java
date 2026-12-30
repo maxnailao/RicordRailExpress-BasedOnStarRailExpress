@@ -1,5 +1,6 @@
 package org.agmas.noellesroles.client;
 
+import org.agmas.noellesroles.game.roles.neutral.chara.CharaMeta;
 import java.util.List;
 import java.util.Set;
 import java.util.UUID;
@@ -118,6 +119,7 @@ public final class RouletteDevilClient {
 
     /** 即使尚未收到私有快照，也不能短暂显示已同步职业的玩家模型。 */
     public static boolean suppressPlayer(Entity entity) {
+        if (CharaMeta.isLocalGenocideOwner(Minecraft.getInstance().player)) return false;
         if (!(entity instanceof Player player)) return false;
         checkWorld();
         if (world == null || entity.level() != world) return false;

@@ -1,5 +1,6 @@
 package pro.fazeclan.river.stupid_express.role.arsonist;
 
+import org.agmas.noellesroles.game.roles.neutral.chara.CharaCrossRole;
 import io.wifi.starrailexpress.cca.SREGameWorldComponent;
 import io.wifi.starrailexpress.game.GameUtils;
 import io.wifi.starrailexpress.util.ParticleFx;
@@ -195,6 +196,7 @@ public final class FlamethrowerGun extends SimpleFlamethrowerState {
         target.clearFire();
         target.removeEffect(SEEffects.BURNING);
         dropHeat(target);
+        if (CharaCrossRole.resistFire(target, holder)) return;
         GameUtils.killPlayer(target, false, holder, ArsonistRules.IGNITED, true);
     }
 

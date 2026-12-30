@@ -357,8 +357,8 @@ public final class CharaGenocideHud {
         for (var entry : CharaHud.vision.values()) {
             if (!entry.distant() || entry.instinctOnly() && !instinct) continue;
             var target = mc.level.getPlayerByUUID(entry.id());
-            if (target != null && (DualityHud.blocked(target) || target.isInvisibleTo(mc.player)
-                    || !GameUtils.isPlayerAliveAndSurvival(target))) continue;
+            if (target != null && (DualityHud.blocked(target) || !GameUtils.isPlayerAliveAndSurvival(target)
+                    || target.isInvisibleTo(mc.player) && !CharaEffects.isGenocideOwner(mc.player.getUUID()))) continue;
             var pos = target == null ? new Vec3(entry.x(), entry.y(), entry.z())
                     : target.getPosition(partialTick).add(0, target.getBbHeight() * .55, 0);
             targets.add(new TrackTarget(entry, pos, target, pos.distanceToSqr(selfCenter), pos.y - selfCenter.y));

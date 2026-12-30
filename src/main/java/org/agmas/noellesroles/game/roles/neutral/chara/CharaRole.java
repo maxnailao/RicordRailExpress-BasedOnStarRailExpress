@@ -172,17 +172,18 @@ public final class CharaRole extends EggRole implements org.agmas.noellesroles.g
     static boolean bypassHealth(Player victim, ResourceLocation reason) {
         if (GameUtils.isForcedDeathInProgress(victim) || reason == null) return true;
         String path = reason.getPath();
+        if (path.equals("judgement_revolver")) return false;
         if (path.equals("poison") || explosion(path)) return !fallen(victim);
         return switch (path) {
             case "meeting", "voted_out", "void", "out_of_world", "fell_out_of_train", "fall_damage",
                     "disconnected", "timeout", "suicide", "death_afk", "black_white", "amon_usurp",
-                    "backfire", "sniper_rifle_backfire", "conspiracy_backfire", "pale_scythe", "pale_soulfire", "blood_judge_timeout", "stalker_execution",
+                    "backfire", "sniper_rifle_backfire", "conspiracy_backfire", "blood_judge_timeout", "stalker_execution",
                     "roulette_devil_duel", "cowboy_duel",
                     "flamethrower_burned", "ignited", "cant_swim_drowned", "drowned", "swim_in_lava",
                     "manhole_suffocation", "stalactite_impale", "boulder_crush", "log_crush", "incinerator_pushed",
                     "frozen", "thirst", "starved", "god_command", "hot_potato", "voodoo", "heart_attack",
                     "scared_to_death", "raven_body_death", "recorder_mistake", "blackout_timeout",
-                    "bee_used_out_skill", "bee_worker_timeout", "judgement_revolver", "pelican_digest",
+                    "bee_used_out_skill", "bee_worker_timeout", "pelican_digest",
                     "self_lost" -> true;
             default -> path.contains("poison") || path.contains("ignite") || path.contains("burn")
                     || path.contains("bomb") || path.contains("roulette") || path.contains("pelican")
@@ -205,9 +206,14 @@ public final class CharaRole extends EggRole implements org.agmas.noellesroles.g
                 && SREPlayerPsychoComponent.KEY.get(player).getArmour() <= 0 && !CharaSave.canAutoRefuse(player, data);
     }
 
+    private static boolean judgementWeapon(String path) {
+        return path.equals("judgement_revolver") || path.equals("pale_scythe") || path.equals("pale_soulfire");
+    }
+
     static boolean isHeavyWeapon(ResourceLocation reason) {
         if (reason == null) return false;
         String path = reason.getPath();
+        if (judgementWeapon(path)) return true;
         return switch (path) {
             case "chara_erase_slash", "sniper_rifle", "short_shotgun", "desert_eagle_shot", "desert_eagle",
                     "zero_one_five_shot", "execute", "dream_axe", "dream_diamond_sword",
@@ -237,6 +243,7 @@ public final class CharaRole extends EggRole implements org.agmas.noellesroles.g
         int damage;
         // 整数除法向下取整，避免低等级满血时将 99% 四舍五入成致死伤害。
         if (blastOrPoison) damage = data.maxHp * 99 / 100;
+        else if (judgementWeapon(path)) damage = (data.maxHp + 1) / 2;
         else if (isHeavyWeapon(reason)) damage = 18 + Math.round(data.maxHp * .32F);
         else damage = 12 + Math.round(data.maxHp * .25F);
         data.hp = Math.max(0, data.hp - damage);
@@ -254,6 +261,7 @@ public final class CharaRole extends EggRole implements org.agmas.noellesroles.g
         CharaPackets.play(player, CharaPackets.Scene.REFUSE_LITE);
         CharaPackets.say(player, "hurt_low", data.hp);
         if (!blastOrPoison) CharaCrossRole.onCharaDamagedBy(player, killer);
+        if (path.equals("sniper_rifle")) CharaCrossRole.sniperSurvived(player, killer);
         return false;
     }
 
@@ -397,11 +405,20 @@ public final class CharaRole extends EggRole implements org.agmas.noellesroles.g
 
     static int shieldCount(Player target) {
         var armor = SREArmorPlayerComponent.KEY.get(target);
-        var wizard = RoleData.getNullable(WizardRoleData.class, target);
-        return armor.getPermanentArmor() + armor.getTimedArmorCount()
-                + SREWeakArmorPlayerComponent.KEY.get(target).getWeakArmor()
-                + (wizard != null && wizard.potionShieldTicks > 0 ? 1 : 0)
+        return armor.getArmor() + SREWeakArmorPlayerComponent.KEY.get(target).getWeakArmor()
                 + (SREPlayerPsychoComponent.KEY.get(target).getArmour() > 0 ? 1 : 0);
+    }
+
+    public static boolean critBreak(Player victim, Player killer, ResourceLocation reason) {
+        if (killer instanceof ServerPlayer owner && knifeImpact(owner, victim)) {
+            var ownerData = data(owner);
+            if (ownerData != null) ownerData.notebook.strike(owner, victim);
+            if (ownerData != null && ownerData.pendingCritBreak) {
+                ownerData.pendingCritBreak = false;
+                breakShield(victim, owner);
+            }
+        }
+        return true;
     }
 
     static boolean breakShield(Player target, ServerPlayer owner) {
@@ -412,10 +429,12 @@ public final class CharaRole extends EggRole implements org.agmas.noellesroles.g
             armor.removeArmor();
         } else {
             var wizard = RoleData.getNullable(WizardRoleData.class, target);
-            if (wizard != null && wizard.potionShieldTicks > 0) {
-                wizard.potionShieldTicks = 0;
+            if (armor.hasPotionShield()) {
                 armor.setPotionShield(false);
-                wizard.sync();
+                if (wizard != null) {
+                    wizard.potionShieldTicks = 0;
+                    wizard.sync();
+                }
             } else {
                 var weak = SREWeakArmorPlayerComponent.KEY.get(target);
                 if (weak.getWeakArmor() > 0) weak.consumeWeakArmor();
@@ -469,7 +488,7 @@ public final class CharaRole extends EggRole implements org.agmas.noellesroles.g
         owner.fallDistance = 0;
     }
 
-    private static void knifeCooldown(ServerPlayer owner, CharaRoleData data, int ticks) {
+    static void knifeCooldown(ServerPlayer owner, CharaRoleData data, int ticks) {
         data.knifeAt = owner.level().getGameTime() + ticks;
         owner.getCooldowns().addCooldown(CharaItems.KNIFE, ticks);
     }
@@ -492,6 +511,7 @@ public final class CharaRole extends EggRole implements org.agmas.noellesroles.g
         data.crit = perfect;
         boolean genocide = CharaMeta.isGenocideOwner(owner);
         if (target instanceof Player victim) {
+            if (victim instanceof ServerPlayer hit) CharaCrossRole.encounter(owner, hit);
             if (parry(victim, owner)) {
                 knifeCooldown(owner, data, genocide ? 50 : 80);
                 return false;
@@ -557,7 +577,7 @@ public final class CharaRole extends EggRole implements org.agmas.noellesroles.g
         if (aimed != null) return aimed;
         if (preferred != null && owner.serverLevel().getPlayerByUUID(preferred) instanceof ServerPlayer victim
                 && victim != owner && victim.level() == owner.level() && GameUtils.isPlayerAliveAndSurvival(victim)
-                && RouletteDevilRole.canTarget(victim) && owner.distanceToSqr(victim) <= 4.2 * 4.2
+                && (CharaMeta.isGenocideOwner(owner) || RouletteDevilRole.canTarget(victim)) && owner.distanceToSqr(victim) <= 4.2 * 4.2
                 && owner.hasLineOfSight(victim)
                 && owner.getLookAngle().dot(victim.getEyePosition().subtract(owner.getEyePosition()).normalize()) >= .57)
             return victim;
@@ -581,6 +601,7 @@ public final class CharaRole extends EggRole implements org.agmas.noellesroles.g
             knifeCooldown(owner, data, 40);
             return;
         }
+        CharaCrossRole.encounter(owner, victim);
         if (parry(victim, owner)) {
             knifeCooldown(owner, data, 60);
             return;
@@ -753,17 +774,7 @@ public final class CharaRole extends EggRole implements org.agmas.noellesroles.g
             return data.safeUntil <= victim.level().getGameTime();
         });
         // 仅在所有 AllowPlayerDeathWithKiller 拦截均放行后才执行暴击额外破盾，避免无敌/免疫目标被白拆盾。
-        AllowPlayerDeathWithKiller.EVENT.register(CHARA_CRIT_BREAK_PHASE, (victim, killer, reason) -> {
-            if (killer instanceof ServerPlayer owner && knifeImpact(owner, victim)) {
-                var ownerData = data(owner);
-                if (ownerData != null) ownerData.notebook.strike(owner, victim);
-                if (ownerData != null && ownerData.pendingCritBreak) {
-                    ownerData.pendingCritBreak = false;
-                    breakShield(victim, owner);
-                }
-            }
-            return true;
-        });
+        AllowPlayerDeathWithKiller.EVENT.register(CHARA_CRIT_BREAK_PHASE, CharaRole::critBreak);
         OnShieldBroken.EVENT.register((victim, attacker) -> {
             if (!(attacker instanceof ServerPlayer owner) || !knifeImpact(owner, victim)) return;
             var data = data(owner);

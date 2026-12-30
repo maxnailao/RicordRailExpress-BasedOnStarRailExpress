@@ -495,6 +495,7 @@ public class JiaLeKillerRoleData extends SimpleRoleData {
         ServerPlayer victim = candidates.get(level.random.nextInt(candidates.size()));
         player.displayClientMessage(Component.translatable("message.noellesroles.jiale_killer.voodoo_take",
                 victim.getName()).withStyle(ChatFormatting.DARK_RED), true);
+        if (CharaCrossRole.handleVoodooTrigger(player, victim)) return true;
         GameUtils.forceKillPlayer(victim, true, player, Noellesroles.id("jiale_voodoo"));
         return true;
     }

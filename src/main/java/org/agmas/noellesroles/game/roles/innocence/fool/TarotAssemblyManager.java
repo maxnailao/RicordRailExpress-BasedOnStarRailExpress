@@ -1,5 +1,6 @@
 package org.agmas.noellesroles.game.roles.innocence.fool;
 
+import org.agmas.noellesroles.game.roles.neutral.chara.CharaCrossRole;
 import io.wifi.starrailexpress.SRE;
 import io.wifi.starrailexpress.cca.SREGameWorldComponent;
 import io.wifi.starrailexpress.api.replay.GameReplayUtils;
@@ -63,6 +64,7 @@ public class TarotAssemblyManager {
      * 愚者按G键召开塔罗会
      */
     public static void startAssembly(ServerPlayer fool) {
+        if (CharaCrossRole.blockDomain(fool)) return;
         FoolPlayerComponent comp = FoolPlayerComponent.KEY.get(fool);
         long currentTick = fool.level().getGameTime();
         if (comp.tarotMembers.isEmpty()) {

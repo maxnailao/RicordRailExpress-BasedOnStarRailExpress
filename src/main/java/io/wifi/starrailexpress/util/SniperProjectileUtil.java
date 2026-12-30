@@ -82,7 +82,7 @@ public class SniperProjectileUtil {
     /**
      * 检查方块是否是屏障方块
      */
-    private static boolean isBarrierBlock(Level level, BlockPos pos) {
+    public static boolean isBarrierBlock(Level level, BlockPos pos) {
         return level.getBlockState(pos).is(Blocks.BARRIER) ||
                level.getBlockState(pos).is(Blocks.LIGHT) ||
                level.getBlockState(pos).is(SREBlocks.TRAIN_LIGHT) ||

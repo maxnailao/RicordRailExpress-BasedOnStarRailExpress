@@ -1,5 +1,6 @@
 package org.agmas.noellesroles.game.roles.neutral.roulette_devil;
 
+import org.agmas.noellesroles.game.roles.neutral.chara.CharaMeta;
 import pro.fazeclan.river.stupid_express.modifier.refugee.cca.RefugeeComponent;
 
 import org.agmas.noellesroles.game.roles.neutral.pelican.PelicanManager;
@@ -94,7 +95,7 @@ public final class RouletteDevilRole extends CustomWinnerRole {
         return RouletteDevilRules.lowSan(mood.getMood(), 1.0F);
     }
     public static boolean canSee(Player viewer, Player demon) {
-        if (viewer == demon) return true;
+        if (viewer == demon || viewer instanceof ServerPlayer sp && CharaMeta.isGenocideOwner(sp)) return true;
         var data = RoleData.getNullable(RouletteDevilRoleData.class, demon);
         return lowSan(viewer) || RouletteDevilSessions.opponents(viewer.getUUID(), demon.getUUID())
                 || data != null && data.manifestUntil > demon.level().getGameTime();

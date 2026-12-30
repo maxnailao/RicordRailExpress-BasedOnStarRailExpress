@@ -1,5 +1,6 @@
 package org.agmas.noellesroles.game.roles.neutral.pelican;
 
+import org.agmas.noellesroles.game.roles.neutral.chara.CharaCrossRole;
 import io.wifi.starrailexpress.SRE;
 import io.wifi.starrailexpress.api.replay.GameReplayUtils;
 import io.wifi.starrailexpress.api.RoleComponent;
@@ -148,6 +149,12 @@ public class PelicanPlayerComponent implements RoleComponent, ServerTickingCompo
         if (puppeteerComp != null && puppeteerComp.isControllingPuppet) return false;
 
         // 吞噬玩家
+        if (CharaCrossRole.rejectSwallow(target, sp)) {
+            cooldownTicks = 35 * 10;
+            eatCooldownUntil = player.level().getGameTime() + cooldownTicks;
+            sync();
+            return false;
+        }
         PelicanManager.stashPlayer(sp, target);
 
         long cooldownTicks = 35 * 20L; // 硬编码：35秒冷却

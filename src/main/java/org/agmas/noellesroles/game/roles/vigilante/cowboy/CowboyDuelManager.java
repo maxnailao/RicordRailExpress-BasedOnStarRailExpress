@@ -1,5 +1,6 @@
 package org.agmas.noellesroles.game.roles.vigilante.cowboy;
 
+import org.agmas.noellesroles.game.roles.neutral.chara.CharaCrossRole;
 import io.wifi.starrailexpress.SRE;
 import io.wifi.starrailexpress.cca.SREArmorPlayerComponent;
 import io.wifi.starrailexpress.cca.SREGameWorldComponent;
@@ -1054,6 +1055,7 @@ public final class CowboyDuelManager {
             return false;
         }
         // 只要求「活着 + 不是旁观」，不要求生存模式 —— 否则创造模式没法测试决斗。
+        if (CharaCrossRole.blockDomain(cowboy)) return false;
         if (!isStillInDuel(cowboy) || !isStillInDuel(target) || !RouletteDevilRole.canTarget(target)) {
             return false;
         }

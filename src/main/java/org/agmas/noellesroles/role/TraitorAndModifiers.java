@@ -1,5 +1,6 @@
 package org.agmas.noellesroles.role;
 
+import org.agmas.noellesroles.game.roles.neutral.chara.CharaMeta;
 import io.wifi.starrailexpress.SRE;
 import io.wifi.starrailexpress.api.SRERole;
 import io.wifi.starrailexpress.api.TMMRoles;
@@ -431,6 +432,13 @@ public class TraitorAndModifiers {
                 return; // 这些死亡原因不触发回光返照
             }
             WorldModifierComponent modifiers = WorldModifierComponent.KEY.get(player.level());
+            if (CharaMeta.isGenocideOverwrite(killer, player, deathReasonId)) {
+                LAST_GASP_TRIGGERED.remove(player.getUUID());
+                LAST_GASP_TRIGGER_GAME_TIME.remove(player.getUUID());
+                LAST_GASP_KILLER.remove(player.getUUID());
+                LAST_GASP_DEATH_REASON.remove(player.getUUID());
+                return;
+            }
             if (modifiers.isModifier(player.getUUID(), LAST_GASP) && !LAST_GASP_TRIGGERED.contains(player.getUUID())
                     && !SackGhostItems.isFinalDeath(player)) {
                 LAST_GASP_TRIGGERED.add(player.getUUID());

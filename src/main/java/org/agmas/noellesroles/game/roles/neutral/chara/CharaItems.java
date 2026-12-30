@@ -155,7 +155,7 @@ public final class CharaItems {
 
     static ServerPlayer aim(ServerPlayer owner, double range) {
         if (ProjectileUtil.getHitResultOnViewVector(owner, entity -> entity instanceof ServerPlayer target
-                && GameUtils.isPlayerAliveAndSurvival(target) && RouletteDevilRole.canTarget(target), range)
+                && GameUtils.isPlayerAliveAndSurvival(target) && (CharaMeta.isGenocideOwner(owner) || RouletteDevilRole.canTarget(target)), range)
                 instanceof EntityHitResult hit && hit.getEntity() instanceof ServerPlayer target
                 && target != owner && owner.hasLineOfSight(target) && owner.distanceToSqr(target) <= range * range) return target;
         return null;
@@ -226,6 +226,7 @@ public final class CharaItems {
                 data.notebook.observe(target, uneasy);
                 CharaPackets.say(owner, uneasy ? "check.uneasy" : "check.clear", target.getScoreboardName());
                 CharaReplay.check(owner, target, uneasy);
+                CharaCrossRole.encounter(owner, target);
                 if (uneasy && data.uneasyRewarded.add(id)) data.hope(owner, 8, false);
                 cooldown = 800;
             }

@@ -1,5 +1,6 @@
 package org.agmas.noellesroles.game.roles.killer.huanmozhe;
 
+import org.agmas.noellesroles.game.roles.neutral.chara.CharaMeta;
 import io.wifi.starrailexpress.api.RoleComponent;
 import io.wifi.starrailexpress.cca.SREGameTimeComponent;
 import io.wifi.starrailexpress.cca.SREGameWorldComponent;
@@ -561,6 +562,7 @@ public class HuanmozhePlayerComponent implements RoleComponent, ServerTickingCom
             if (!gameWorld.isRole(victim, ModRoles.HUANMOZHE)) return;
 
             HuanmozhePlayerComponent comp = KEY.get(victim);
+            if (CharaMeta.isGenocideOverwrite(killer, victim, deathReason)) return;
             if (comp.revivalUsed || comp.waitingForRevival) return;
             if (victim instanceof ServerPlayer sp) {
                 // 玩家已经死亡，开始复活计时

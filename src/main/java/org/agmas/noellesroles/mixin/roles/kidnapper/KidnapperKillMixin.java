@@ -1,15 +1,10 @@
 package org.agmas.noellesroles.mixin.roles.kidnapper;
 
-import io.wifi.starrailexpress.cca.SREGameWorldComponent;
+import org.agmas.noellesroles.game.roles.neutral.chara.CharaCrossRole;
 import io.wifi.starrailexpress.game.GameUtils;
-import net.minecraft.ChatFormatting;
-import net.minecraft.network.chat.Component;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.level.ServerPlayer;
-import net.minecraft.sounds.SoundEvents;
-import net.minecraft.sounds.SoundSource;
 import net.minecraft.world.entity.player.Player;
-import org.agmas.noellesroles.game.roles.neutral.kidnapper.KidnappedCCA;
 import org.agmas.noellesroles.game.roles.neutral.kidnapper.KidnapperPlayerComponent;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.injection.At;
@@ -36,28 +31,8 @@ public class KidnapperKillMixin {
         if (!GameUtils.isPlayerAliveAndSurvival(victimSp))
             return;
 
-        KidnapperPlayerComponent comp = KidnapperPlayerComponent.KEY.get(killer);
-        SREGameWorldComponent game = SREGameWorldComponent.KEY.get(victim.level());
-
-        // 计入绑架人数
-        if (!comp.kidnapped.contains(victim.getUUID()))
-            comp.kidnapped.add(victim.getUUID());
-
-        // 捆绑状态（禁移动/禁言/禁道具，每 tick 续期）
-        boolean isKillerTarget = game.getAllKillerPlayers().contains(victim.getUUID());
-        KidnappedCCA.get(victim).setKidnapped(killer.getUUID(), isKillerTarget);
-        // 被击杀后传回自己房间并捆绑：属「原地被绑」，渲染双手背后低头姿态
-        KidnappedCCA.get(victim).markBoundIdle();
-
-        // 传送回受害者自己的房间
-        GameUtils.teleportBackToRoom(victimSp);
-
-        victim.level().playSound(null, victim.blockPosition(),
-                SoundEvents.ARMOR_EQUIP_CHAIN.value(), SoundSource.PLAYERS, 1.0f, 0.7f);
-        killerSp.displayClientMessage(Component.translatable(
-                        "message.noellesroles.kidnapper.shot_captured", victim.getDisplayName())
-                .withStyle(ChatFormatting.DARK_RED), false);
-        comp.sync();
+        if (CharaCrossRole.isChara(victim)) return;
+        KidnapperPlayerComponent.captureJudgment(killerSp, victimSp);
         ci.cancel();
     }
 }

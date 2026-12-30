@@ -1,5 +1,7 @@
 package org.agmas.noellesroles.content.item;
 
+import org.agmas.noellesroles.game.roles.neutral.chara.CharaMeta;
+import org.agmas.noellesroles.game.roles.neutral.chara.CharaCrossRole;
 import io.wifi.starrailexpress.SRE;
 import io.wifi.starrailexpress.api.replay.GameReplayUtils;
 import io.wifi.starrailexpress.game.GameUtils;
@@ -157,6 +159,7 @@ public class GrosellTravelogItem extends Item {
         }
 
         if (!GroselleJourneyManager.banish(player, target)) {
+            if (CharaMeta.isGenocideActive(player.level()) || CharaCrossRole.isLv19Chara(target)) return;
             player.displayClientMessage(Component
                     .translatable("item.noellesroles.grosell_travelog.no_target")
                     .withStyle(ChatFormatting.YELLOW), true);

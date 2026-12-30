@@ -1,5 +1,6 @@
 package org.agmas.noellesroles.content.item;
 
+import org.agmas.noellesroles.game.roles.neutral.chara.CharaCrossRole;
 import io.wifi.starrailexpress.SRE;
 import io.wifi.starrailexpress.api.replay.GameReplayUtils;
 import io.wifi.starrailexpress.event.EarlyKillPlayer;
@@ -121,6 +122,7 @@ public final class GroselleJourneyManager {
         }
 
         NoellesRolesConfig config = NoellesRolesConfig.HANDLER.instance();
+        if (CharaCrossRole.blockBanish(banisher, target)) return false;
         ServerLevel originLevel = target.serverLevel();
 
         long now = System.currentTimeMillis();
@@ -139,6 +141,7 @@ public final class GroselleJourneyManager {
                 config.grosellTravelogBanishY,
                 config.grosellTravelogBanishZ + 0.5,
                 Set.of(), target.getYRot(), target.getXRot());
+        CharaCrossRole.onBanished(target);
         applyRestrictions(target);
 
         // 目的地粒子与声音。
@@ -254,7 +257,7 @@ public final class GroselleJourneyManager {
         }
     }
 
-    private static void clearAll(MinecraftServer server) {
+    public static void clearAll(MinecraftServer server) {
         if (banished.isEmpty()) {
             return;
         }

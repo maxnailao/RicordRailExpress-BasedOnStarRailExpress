@@ -117,6 +117,7 @@ public final class RouletteDevilSessions {
                 player -> !inDuel(player.getUUID()));
     }
     public static boolean challenge(ServerPlayer demon, ServerPlayer opponent) {
+        if (CharaCrossRole.blockDomain(demon)) return false;
         RouletteDevilRoleData data = RouletteDevilRole.data(demon);
         if (data == null || !RouletteDevilRole.isDevil(demon) || !GameUtils.isGameStarted
                 || !GameUtils.isPlayerAliveAndSurvival(demon) || opponent == null || opponent == demon

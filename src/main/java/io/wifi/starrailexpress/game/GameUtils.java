@@ -1749,8 +1749,9 @@ public class GameUtils {
         forceDeath = forceDeath || org.agmas.noellesroles.game.fake_steve.FakeSteveDirector
                 .isForcedHuntAttack(_killer, victim);
         if (ArsonistIntroManager.blocksDeath(victim, _killer, deathReason, forceDeath)) return;
-        if (!forceDeath && RouletteDevilRole.isDevil(victim)
-                && !RouletteDevilRole.deathAllowed(victim)) {
+        boolean overwrite = CharaMeta.isGenocideOverwrite(_killer, victim, deathReason);
+        if (overwrite) forceDeath = false;
+        if (!forceDeath && !overwrite && RouletteDevilRole.isDevil(victim) && !RouletteDevilRole.deathAllowed(victim)) {
             return;
         }
         Player previousForcedVictim = FORCED_DEATH_VICTIM.get();

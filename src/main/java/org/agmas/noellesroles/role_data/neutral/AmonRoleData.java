@@ -573,6 +573,12 @@ public class AmonRoleData extends SimpleRoleData {
         }
     }
 
+    public boolean canEscapeDeath() {
+        if (finalePhase) return reserveLives > 0;
+        return maturedHosts.stream().map(player.level()::getPlayerByUUID)
+                .anyMatch(host -> host != null && GameUtils.isPlayerAliveAndSurvival(host) && !CharaCrossRole.isLv19Chara(host));
+    }
+
     private UUID pickAliveMaturedHost(ServerPlayer amon) {
         UUID best = null;
         double bestDist = Double.MAX_VALUE;

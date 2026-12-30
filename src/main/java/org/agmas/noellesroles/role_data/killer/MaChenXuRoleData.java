@@ -14,6 +14,7 @@
  */
 package org.agmas.noellesroles.role_data.killer;
 
+import org.agmas.noellesroles.game.roles.neutral.chara.CharaCrossRole;
 import io.wifi.starrailexpress.api.data.RoleDataContext;
 import io.wifi.starrailexpress.api.impl.SimpleRoleData;
 import io.wifi.starrailexpress.cca.SREGameTimeComponent;
@@ -450,6 +451,10 @@ public class MaChenXuRoleData extends SimpleRoleData {
                 ServerPlayer target = owner.server.getPlayerList().getPlayer(id);
                 if (target == null || !isEnemy(target)) continue;
                 // 判死必须真正生效：先封印复活入口，再走强制死亡，避免除颤器或搭档把人拉回来。
+                if (CharaCrossRole.applyCharaSkillHit(target, owner, .75F, .35F, "realm")) {
+                    breakShroud();
+                    continue;
+                }
                 SackGhostItems.sealFinalDeath(target);
                 GameUtils.forceKillPlayer(target, true, owner, GameConstants.DeathReasons.MACHENXU);
             }
@@ -464,6 +469,7 @@ public class MaChenXuRoleData extends SimpleRoleData {
                 || SREPlayerMoodComponent.KEY.get(target).getMood() > 0.15F) return false;
         hitReadyAt = now() + SackGhostRules.REALM_ATTACK_INTERVAL;
         breakShroud();
+        if (CharaCrossRole.applyCharaSkillHit(target, owner, .75F, .35F, "soul")) return false;
         GameUtils.forceKillPlayer(target, true, owner, GameConstants.DeathReasons.MACHENXU);
         if (GameUtils.isPlayerAliveAndSurvival(target)) return false;
         // 法器由统一死亡掉落钩子先行掉出，不能随魂噬清包被删除。
@@ -653,9 +659,12 @@ public class MaChenXuRoleData extends SimpleRoleData {
         }
     }
 
+    public boolean canEscapeDeath() {
+        return isActiveMaChenXu() && matchActive() && now() >= escapeReadyAt && now() >= escapeUntil;
+    }
+
     private boolean tryEscape() {
-        if (!(player instanceof ServerPlayer owner) || !isActiveMaChenXu() || !matchActive()
-                || now() < escapeReadyAt || now() < escapeUntil) return false;
+        if (!(player instanceof ServerPlayer owner) || !canEscapeDeath()) return false;
         endOtherworld(false);
         breakShroud();
         finishEcho(owner);

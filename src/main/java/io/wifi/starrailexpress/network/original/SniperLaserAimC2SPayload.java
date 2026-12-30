@@ -80,6 +80,10 @@ public record SniperLaserAimC2SPayload(boolean aiming) implements CustomPacketPa
         });
     }
 
+    public static boolean isAiming(UUID playerId) {
+        return AIMING_PLAYERS.contains(playerId);
+    }
+
     private static boolean isValidScopedSniper(ServerPlayer player) {
         if (!player.isAlive() || player.isSpectator()) {
             return false;
