@@ -550,9 +550,8 @@ public final class CharaRole extends EggRole implements org.agmas.noellesroles.g
         owner.serverLevel().playSound(null, target.getX(), target.getY(), target.getZ(), CharaSounds.DAMAGE,
                 SoundSource.PLAYERS, 1F, perfect ? 1.08F : 1F);
         CharaPackets.knifeAction(owner, "impact", 0);
-        CharaPackets.fx(owner, !perfect ? CharaPackets.FxType.KNIFE_HIT
-                        : data.releaseTicks > CharaItems.KNIFE_SWEEP_TICKS ? CharaPackets.FxType.KNIFE_RISE : CharaPackets.FxType.KNIFE_CRIT,
-                target.position().add(0, target.getBbHeight() * .6, 0));
+        CharaPackets.slash(owner, !perfect ? CharaPackets.FxType.KNIFE_HIT
+                        : data.releaseTicks > CharaItems.KNIFE_SWEEP_TICKS ? CharaPackets.FxType.KNIFE_RISE : CharaPackets.FxType.KNIFE_CRIT, target);
         if (perfect) data.later(17, () -> {
             if (data.hitTick == now && data.perfectStreak < 2) CharaPackets.say(owner, "crit");
         });
@@ -611,7 +610,7 @@ public final class CharaRole extends EggRole implements org.agmas.noellesroles.g
             knifeCooldown(owner, data, 40);
             owner.serverLevel().playSound(null, victim.getX(), victim.getY(), victim.getZ(), CharaSounds.HEAVY_DAMAGE,
                     SoundSource.PLAYERS, .95F, 1.12F);
-            CharaPackets.fx(owner, CharaPackets.FxType.KNIFE_RIPOSTE, victim.position().add(0, victim.getBbHeight() * .6, 0));
+            CharaPackets.slash(owner, CharaPackets.FxType.KNIFE_RIPOSTE, victim);
             owner.swing(InteractionHand.MAIN_HAND);
             data.later(12, () -> CharaPackets.say(owner, "riposte_hit"));
             return;
@@ -625,7 +624,7 @@ public final class CharaRole extends EggRole implements org.agmas.noellesroles.g
         knifeCooldown(owner, data, CharaMeta.isGenocideOwner(owner) ? 70 : 160);
         owner.serverLevel().playSound(null, victim.getX(), victim.getY(), victim.getZ(), CharaSounds.HEAVY_DAMAGE,
                 SoundSource.PLAYERS, .95F, 1.12F);
-        CharaPackets.fx(owner, CharaPackets.FxType.KNIFE_RIPOSTE, victim.position().add(0, victim.getBbHeight() * .6, 0));
+        CharaPackets.slash(owner, CharaPackets.FxType.KNIFE_RIPOSTE, victim);
         GameUtils.killPlayer(victim, true, owner, GameConstants.DeathReasons.KNIFE);
         owner.swing(InteractionHand.MAIN_HAND);
         if (GameUtils.isPlayerAliveAndSurvival(victim))

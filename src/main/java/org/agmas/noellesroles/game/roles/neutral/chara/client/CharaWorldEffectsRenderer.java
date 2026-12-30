@@ -17,7 +17,7 @@ import org.agmas.noellesroles.game.roles.neutral.chara.CharaPackets.WorldFx;
 import static org.agmas.noellesroles.game.roles.neutral.chara.client.CharaSprite.*;
 
 final class CharaWorldEffectsRenderer {
-    private record Effect(WorldFx packet, long start) {}
+    private record Effect(WorldFx packet, long start, boolean hideNumber) {}
     private record Scar(net.minecraft.world.phys.Vec3 pos, float angle, long started) {}
     private static final java.util.Map<java.util.UUID, Scar> scars = new java.util.HashMap<>();
     private static final org.joml.Vector4f impact = new org.joml.Vector4f();
@@ -95,12 +95,18 @@ final class CharaWorldEffectsRenderer {
             }
             default -> {}
         }
-        if (packet.effect() == FxType.KNIFE_RIPOSTE) {
-            // 追斩复用上一刀的跳字位置，防止两个 9999 在头顶叠字。
-            effects.removeIf(e -> (e.packet.effect() == FxType.KNIFE_CRIT || e.packet.effect() == FxType.KNIFE_RISE)
-                    && e.packet.pos().distanceToSqr(pos) < .64);
+        if (packet.effect() == FxType.KNIFE_RIPOSTE && packet.actor() >= 0) {
+            for (int i = effects.size() - 1; i >= 0; --i) {
+                var old = effects.get(i);
+                var hit = old.packet;
+                if (hit.actor() == packet.actor() && hit.target() == packet.target()
+                        && (hit.effect() == FxType.KNIFE_CRIT || hit.effect() == FxType.KNIFE_RISE)) {
+                    effects.set(i, new Effect(hit, old.start, true));
+                    break;
+                }
+            }
         }
-        effects.add(new Effect(packet, Util.getMillis()));
+        effects.add(new Effect(packet, Util.getMillis(), false));
     }
 
     private static final DustParticleOptions CYAN = new DustParticleOptions(new org.joml.Vector3f(.09F, .86F, 1), .65F);
@@ -233,6 +239,7 @@ final class CharaWorldEffectsRenderer {
                     poses.popPose();
                 }
                 for (var effect : effects) {
+                if (texture == DMG_NUM && effect.hideNumber) continue;
                     var relative = effect.packet.pos().subtract(context.camera().getPosition());
                     var kind = effect.packet.effect();
                     if (kind == FxType.MARK || kind == FxType.SLOT_BREAK || WorldFx.slash(kind)

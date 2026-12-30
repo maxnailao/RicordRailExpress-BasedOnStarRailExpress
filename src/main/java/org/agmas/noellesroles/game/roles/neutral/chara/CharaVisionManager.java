@@ -150,7 +150,7 @@ final class CharaVisionManager {
                 return;
             }
             if (lock && meta.judges.containsKey(viewer.getUUID()))
-                ServerPlayNetworking.send(viewer, new CharaPackets.WorldFx(CharaPackets.FxType.PULSE, meta.owner.position().add(0, 1, 0)));
+                CharaPackets.sendFx(viewer, new CharaPackets.WorldFx(CharaPackets.FxType.PULSE, meta.owner.position().add(0, 1, 0)));
             if (lock && viewer == meta.owner) CharaPackets.say(meta.owner, "genocide_locked_chara");
             boolean finalKill = !meta.running && d.level >= 13 && d.level <= 18 && d.souls + 20 >= d.threshold;
             var candidates = new LinkedHashMap<ServerPlayer, Candidate>();

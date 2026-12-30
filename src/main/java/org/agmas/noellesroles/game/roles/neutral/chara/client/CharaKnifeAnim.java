@@ -23,7 +23,7 @@ public final class CharaKnifeAnim {
         String name;
         final long start;
         long end, readyUntil;
-        final float release;
+        float release;
         final Frame from;
         boolean hit, kill;
         long confirmedAt;
@@ -121,6 +121,7 @@ public final class CharaKnifeAnim {
             if (prev.swing() && now - prev.start < 250 && (prev.name.equals(name)
                     || !prev.name.equals("riposte") && (name.equals("perfect") || name.equals("stab")))) {
                 prev.name = name;
+                if (tag.contains("knifeRelease")) prev.release = tag.getFloat("knifeRelease");
                 prev.end = Math.max(prev.end, end);
                 return;
             }

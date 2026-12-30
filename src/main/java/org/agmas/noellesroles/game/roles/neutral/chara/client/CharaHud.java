@@ -275,6 +275,7 @@ public final class CharaHud {
         CharaWorldEffectsRenderer.register();
         net.fabricmc.fabric.api.client.rendering.v1.WorldRenderEvents.START.register(context -> CharaEffects.beginFrame());
         net.fabricmc.fabric.api.client.rendering.v1.WorldRenderEvents.AFTER_TRANSLUCENT.register(CharaWorldCorruptionRenderer::render);
+        ClientPlayNetworking.registerGlobalReceiver(CharaPackets.LegacyFx.ID, (packet, context) -> CharaWorldEffectsRenderer.add(packet.fx()));
         ClientPlayNetworking.registerGlobalReceiver(CharaPackets.WorldFx.ID, (packet, context) -> CharaWorldEffectsRenderer.add(packet));
         ItemTooltipCallback.EVENT.register(CharaHud::tooltip);
         ItemProperties.register(CharaItems.MERCY, Noellesroles.id("save_ready"),

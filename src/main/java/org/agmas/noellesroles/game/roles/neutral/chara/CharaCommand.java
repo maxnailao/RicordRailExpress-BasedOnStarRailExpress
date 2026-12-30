@@ -83,7 +83,7 @@ public final class CharaCommand {
                     case "miss" -> CharaPackets.FxType.MISS;
                     default -> CharaPackets.FxType.REFUSE_3D;
                 };
-                net.fabricmc.fabric.api.networking.v1.ServerPlayNetworking.send(player,
+                CharaPackets.sendFx(player,
                         new CharaPackets.WorldFx(type, player.getEyePosition().add(player.getLookAngle().scale(3))));
                 return 1;
             }));

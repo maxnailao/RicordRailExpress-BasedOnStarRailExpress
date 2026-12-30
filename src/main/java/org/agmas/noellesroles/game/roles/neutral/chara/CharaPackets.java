@@ -72,9 +72,9 @@ public final class CharaPackets {
         @Override public Type<Action> type() { return ID; }
     }
 
-    public record WorldFx(FxType effect, Vec3 pos, boolean left, boolean rising) implements CustomPacketPayload {
+    public record WorldFx(FxType effect, Vec3 pos, boolean left, boolean rising, int actor, int target) implements CustomPacketPayload {
         public WorldFx(FxType effect, Vec3 pos) {
-            this(effect, pos, false, effect == FxType.KNIFE_RISE || effect == FxType.KNIFE_RIPOSTE);
+            this(effect, pos, false, effect == FxType.KNIFE_RISE || effect == FxType.KNIFE_RIPOSTE, -1, -1);
         }
 
         public static boolean slash(FxType type) {
@@ -82,19 +82,45 @@ public final class CharaPackets {
                     || type == FxType.KNIFE_RISE || type == FxType.KNIFE_RIPOSTE;
         }
 
-        public static final Type<WorldFx> ID = new Type<>(Noellesroles.id("chara_world_fx"));
+        public static final Type<WorldFx> ID = new Type<>(Noellesroles.id("chara_world_fx_v2"));
         static final StreamCodec<FriendlyByteBuf, WorldFx> CODEC = StreamCodec.of(
                 (buf, packet) -> {
                     buf.writeEnum(packet.effect).writeVec3(packet.pos);
-                    if (slash(packet.effect)) buf.writeByte((packet.left ? 1 : 0) | (packet.rising ? 2 : 0));
+                    if (slash(packet.effect)) {
+                        buf.writeByte((packet.left ? 1 : 0) | (packet.rising ? 2 : 0));
+                        buf.writeVarInt(packet.actor);
+                        buf.writeVarInt(packet.target);
+                    }
                 },
                 buf -> {
                     var type = buf.readEnum(FxType.class);
                     Vec3 pos = buf.readVec3();
-                    int direction = slash(type) ? buf.readByte() : 0;
-                    return new WorldFx(type, pos, (direction & 1) != 0, (direction & 2) != 0);
+                    if (!slash(type)) return new WorldFx(type, pos);
+                    int direction = buf.readByte();
+                    return new WorldFx(type, pos, (direction & 1) != 0, (direction & 2) != 0, buf.readVarInt(), buf.readVarInt());
                 });
         @Override public Type<WorldFx> type() { return ID; }
+    }
+
+    // 两个已使用的 4.3.2 客户端共用了旧通道，但对斩击方向字节的要求不同。
+    public record LegacyFx(WorldFx fx) implements CustomPacketPayload {
+        public static final Type<LegacyFx> ID = new Type<>(Noellesroles.id("chara_world_fx"));
+        static final StreamCodec<FriendlyByteBuf, LegacyFx> CODEC = StreamCodec.of(
+                (buf, packet) -> buf.writeEnum(packet.fx.effect).writeVec3(packet.fx.pos),
+                buf -> {
+                    var type = buf.readEnum(FxType.class);
+                    var pos = buf.readVec3();
+                    if (!WorldFx.slash(type) || !buf.isReadable()) return new LegacyFx(new WorldFx(type, pos));
+                    int bits = buf.readByte();
+                    return new LegacyFx(new WorldFx(type, pos, (bits & 1) != 0, (bits & 2) != 0, -1, -1));
+                });
+        @Override public Type<LegacyFx> type() { return ID; }
+    }
+
+    static void sendFx(ServerPlayer viewer, WorldFx fx) {
+        if (ServerPlayNetworking.canSend(viewer, WorldFx.ID)) ServerPlayNetworking.send(viewer, fx);
+        else if (!WorldFx.slash(fx.effect) && fx.effect.ordinal() <= FxType.SLOT_BREAK.ordinal()
+                && ServerPlayNetworking.canSend(viewer, LegacyFx.ID)) ServerPlayNetworking.send(viewer, new LegacyFx(fx));
     }
 
     static void knifeAction(ServerPlayer actor, String action, int durationTicks) {
@@ -121,18 +147,22 @@ public final class CharaPackets {
     }
 
     static void fxOnly(ServerPlayer viewer, FxType type, Vec3 pos) {
-        ServerPlayNetworking.send(viewer, new WorldFx(type, pos));
+        sendFx(viewer, new WorldFx(type, pos));
     }
 
     static void fx(ServerPlayer source, FxType type, Vec3 pos) {
-        var packet = WorldFx.slash(type) ? slash(source, type, pos) : new WorldFx(type, pos);
+        broadcastFx(source, new WorldFx(type, pos));
+    }
+
+    private static void broadcastFx(ServerPlayer source, WorldFx packet) {
         CharaRole.each(source.serverLevel(), viewer -> {
-            if (type == FxType.KNIFE_AWAKEN ? viewer.distanceToSqr(source) <= 48 * 48
-                    : viewer.position().distanceToSqr(pos) <= 576) ServerPlayNetworking.send(viewer, packet);
+            if (packet.effect == FxType.KNIFE_AWAKEN ? viewer.distanceToSqr(source) <= 48 * 48
+                    : viewer.position().distanceToSqr(packet.pos) <= 576) sendFx(viewer, packet);
         });
     }
 
-    private static WorldFx slash(ServerPlayer source, FxType type, Vec3 pos) {
+    static void slash(ServerPlayer source, FxType type, net.minecraft.world.entity.Entity target) {
+        var pos = target.position().add(0, target.getBbHeight() * .6, 0);
         var data = CharaRole.data(source);
         boolean returning = data != null && data.releaseTicks > CharaItems.KNIFE_SWEEP_TICKS;
         boolean rising = switch (type) {
@@ -140,7 +170,8 @@ public final class CharaPackets {
             case KNIFE_HIT -> returning;
             default -> type == FxType.KNIFE_RISE;
         };
-        return new WorldFx(type, pos, source.getMainArm() == net.minecraft.world.entity.HumanoidArm.LEFT, rising);
+        broadcastFx(source, new WorldFx(type, pos, source.getMainArm() == net.minecraft.world.entity.HumanoidArm.LEFT,
+                rising, source.getId(), target.getId()));
     }
 
     static void mark(ServerPlayer viewer, ServerPlayer target, int ticks, int color) {
@@ -253,6 +284,7 @@ public final class CharaPackets {
             else CharaArchiveSavedData.get(ctx.player().serverLevel()).request(ctx.player(), msg.action);
         });
         PayloadTypeRegistry.playS2C().register(Vision.ID, Vision.CODEC);
+        PayloadTypeRegistry.playS2C().register(LegacyFx.ID, LegacyFx.CODEC);
         PayloadTypeRegistry.playS2C().register(WorldFx.ID, WorldFx.CODEC);
         PayloadTypeRegistry.playC2S().register(Action.ID, Action.CODEC);
         ServerPlayNetworking.registerGlobalReceiver(Action.ID, (msg, ctx) -> {
