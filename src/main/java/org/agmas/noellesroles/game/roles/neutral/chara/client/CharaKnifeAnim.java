@@ -26,6 +26,7 @@ public final class CharaKnifeAnim {
         final float release;
         final Frame from;
         boolean hit, kill;
+        long confirmedAt;
         long finalAt;
         Action(String name, long start, long end, float release, Frame from) {
             this.name = name;
@@ -39,8 +40,9 @@ public final class CharaKnifeAnim {
     }
     private static final Map<UUID, Action> actions = new HashMap<>();
     private static Frame frame = Frame.ZERO;
+    private static long ascendAt, blockAt;
     private static long equipStart = -500, inspectAt, gazeAt;
-    private static int lastSlot = -1, flourish, quietTicks, stare;
+    private static int lastSlot = -1, flourish, quietTicks, stare, inspection;
     private static float sprint, previousSprint;
     private static boolean heldReal;
     private static UUID watched;
@@ -51,6 +53,7 @@ public final class CharaKnifeAnim {
     static void clear() {
         actions.clear();
         CharaBladeTrace.clear();
+        ascendAt = blockAt = 0;
         lastSlot = -1;
         heldReal = false;
         equipStart = -500;
@@ -74,8 +77,12 @@ public final class CharaKnifeAnim {
         boolean local = client.player != null && id.equals(client.player.getUUID());
         long now = Util.getMillis();
         Action prev = actions.get(id);
+        if (local && name.equals("ascend")) ascendAt = now;
+        if (local && (name.equals("parry") || name.equals("deflect"))) blockAt = now;
+        CharaWorldEffectsRenderer.scar(id, name, tag, now);
         if (name.equals("impact") || name.equals("finish")) {
             if (prev != null && prev.swing()) {
+                if (!prev.hit) prev.confirmedAt = now;
                 prev.hit = true;
                 prev.kill |= name.equals("finish");
             }
@@ -171,6 +178,9 @@ public final class CharaKnifeAnim {
         }
         if (++quietTicks >= 160 && quietTicks % 80 == 0 && stare == 0 && p.getRandom().nextInt(3) == 0
                 && mc.level.players().stream().noneMatch(o -> o != p && !o.isSpectator() && o.distanceToSqr(p) < 100)) {
+            inspection = p.getRandom().nextInt(6);
+            if (inspection == 5) inspection = 6;
+            if (CharaClientArchive.isSoulless() && p.getRandom().nextInt(5) == 0) inspection = 5;
             inspectAt = now;
             quietTicks = 0;
         }
@@ -261,10 +271,10 @@ public final class CharaKnifeAnim {
                 .to(REVERSE.to(LOW, .18F), run);
         idle = new Frame(idle.x, idle.y + breath, idle.z, idle.roll, idle.rx, idle.ry, idle.rz);
         if (a != null && a.name.equals("awaken") && age < 550) {
-            Frame flick = new Frame(-.44F, .27F, -.23F, 12, -16, 35, 55);
+            Frame flick = new Frame(-.23F, .15F, -.29F, 14, -10, 48, 119);
             Frame catchBlade = new Frame(.05F, .09F, -.09F, -10, -12, 0, -42);
             Frame finish = using ? charge(ticks, lv, idle) : idle;
-            return REVERSE.to(flick, ease(age, 0, 95)).to(catchBlade, ease(age, 115, 305))
+            return a.from.to(flick, ease(age, 0, 95)).to(catchBlade, ease(age, 115, 305))
                     .to(finish, ease(age, 305, 550));
         }
         if (using) return charge(ticks, lv, idle);
@@ -282,7 +292,7 @@ public final class CharaKnifeAnim {
                 case "parry", "deflect" -> {
                     Frame recoil = a.name.equals("deflect") ? new Frame(-.17F, .26F, -.12F, -10, 3, -16, -17)
                             : new Frame(.14F, .18F, -.22F, -8, 14, -16, 15);
-                    return Frame.GUARD.to(recoil, ease(age, 0, 68)).to(idle, ease(age, 100, 345));
+                    return Frame.GUARD.to(recoil, ease(age, 80, 174)).to(idle, ease(age, 210, 450));
                 }
                 case "ascend" -> { return a.from.to(LOW, ease(age, 0, 265)).to(REVERSE, ease(age, 385, 595)).to(idle, ease(age, 620, 870)); }
                 case "final" -> { return a.from.to(LOW, ease(age, 185, 580)); }
@@ -302,7 +312,9 @@ public final class CharaKnifeAnim {
             return idle.to(HIGH, .52F * ease(now - gazeAt, 0, 1800) * (1 - ease(now - gazeAt, 2100, 3200)));
         if (inspectAt > 0 && now - inspectAt < 2400) {
             float t = now - inspectAt;
-            Frame inspect = new Frame(-.29F, .16F, -.18F, 5, -10, 38 + 14 * wave(now, .004), 22);
+            if (inspection == 4) t -= 350 * (ease(t, 890, 1100) - ease(t, 1240, 1500));
+            Frame inspect = new Frame(-.29F, .19F, -.22F, 5, -10, 43 + 14 * wave((long) t, .004), 22);
+            if (inspection == 6) inspect = inspect.to(RAISE, ease(t, 920, 1280));
             return idle.to(inspect, ease(t, 0, 620)).to(idle, ease(t, 1680, 2400));
         }
         return idle;
@@ -311,7 +323,7 @@ public final class CharaKnifeAnim {
     private static Frame worn(float t, long now) {
         Frame inspect = new Frame(-.24F, .16F, -.21F, 0, -4, 33 + 12 * wave(now, .005), 38);
         return Frame.ZERO.to(inspect, ease(t, 0, 13)).to(LOW, ease(t, 13, 21))
-                .to(RAISE, ease(t, 23, 27)).to(REVERSE, ease(t, 27, 37));
+                .to(RAISE, ease(t, 23, 27)).to(HIGH, ease(t, 27, 36));
     }
 
     private static Frame charge(float t, int lv, Frame idle) {
@@ -331,9 +343,10 @@ public final class CharaKnifeAnim {
 
     private static Frame swing(Action a, float age, int lv, Frame idle) {
         boolean up = a.rising(), heavy = !a.name.equals("stab");
-        float hitTime = heavy ? (lv >= 19 ? 86 : 115) : 88;
-        float hold = a.hit ? (heavy ? 40 : 23) : 0;
-        float time = Math.max(age - hold, Math.min(age, hitTime));
+        float hitTime = heavy ? (lv >= 19 ? 86 : 106) : 88;
+        float hold = a.hit ? (heavy ? 55 : 23) : 0;
+        float pauseAt = Math.max(hitTime, a.confirmedAt - a.start);
+        float time = age - Math.clamp(age - pauseAt, 0, hold);
         Frame impact = heavy ? (up ? ASCEND : DESCEND) : up
                 ? new Frame(-.33F, .29F, -.52F, 2, -37, 24, 124)
                 : new Frame(-.38F, .015F, -.37F, 12, -25, 3, 50);
@@ -342,9 +355,9 @@ public final class CharaKnifeAnim {
         Frame start = a.from;
         Frame pull = new Frame(start.x + .045F, start.y + (up ? -.034F : .038F), start.z + .02F,
                 start.roll, start.rx, start.ry, start.rz + (up ? 8 : -8));
-        float lead = heavy ? hitTime * .29F : 14;
+        float lead = heavy ? hitTime * .36F : 14;
         float t = Math.clamp((time - lead) / (hitTime - lead), 0F, 1F);
-        Frame cut = start.to(pull, ease(time, 0, lead)).to(impact, t * t * (2 - t));
+        Frame cut = start.to(pull, ease(time, 0, lead)).to(impact, t * t * (2.65F - 1.65F * t));
         float arc = (float) Math.sin(Math.PI * t);
         cut = new Frame(cut.x, cut.y + .08F * arc, cut.z - .14F * arc, cut.roll, cut.rx, cut.ry, cut.rz);
         float end = heavy ? 375 : 300;
@@ -409,14 +422,14 @@ public final class CharaKnifeAnim {
             }
             case "guard", "parry", "deflect" -> {
                 boolean guard = name.equals("guard");
-                float bounce = guard ? 0 : ease(age, 0, 60);
+                float bounce = guard ? 0 : ease(age, 80, 174);
                 pitch = -1.38F + aim - (name.equals("deflect") ? .83F : .20F) * bounce;
                 yaw = -.71F + .95F * bounce;
                 roll = -.31F + .73F * bounce;
                 turn = .23F - .6F * bounce;
                 counter = -.57F;
                 lean = .09F - .18F * bounce;
-                weight = guard ? ease(age, 0, 95) * (1 - ease(age, 660, 750)) : 1 - ease(age, 95, 360);
+                weight = guard ? ease(age, 0, 95) * (1 - ease(age, 660, 750)) : 1 - ease(age, 210, 450);
             }
             case "riposte_ready" -> {
                 boolean up = a.rising();
@@ -428,9 +441,9 @@ public final class CharaKnifeAnim {
             }
             case "perfect", "riposte", "stab" -> {
                 boolean up = a.rising(), heavy = !name.equals("stab");
-                float hit = heavy ? boss ? 86 : 115 : 88;
-                float time = age - (a.hit ? Math.clamp(age - hit, 0, heavy ? 40 : 23) : 0);
-                float t = ease(time, heavy ? 25 : 10, hit);
+                float hit = heavy ? boss ? 86 : 106 : 88;
+                float time = age - (a.hit ? Math.clamp(age - Math.max(hit, a.confirmedAt - a.start), 0, heavy ? 55 : 23) : 0);
+                float t = ease(time, heavy ? hit * .36F : 10, hit);
                 float twist = ease(time, 0, hit - 12);
                 boolean second = name.equals("riposte");
                 float from = second ? up ? -.55F : -2.04F : up ? -.55F : boss ? -1.85F : -2.37F;
@@ -510,7 +523,7 @@ public final class CharaKnifeAnim {
                         a.rising() ? 0 : 140) * (a.readyUntil > 0 ? 1 : 1 - ease(age, 215, 420));
                 case "riposte_ready" -> a.rising() ? 0 : 140;
                 case "guard" -> 52 * ease(age, 0, 100) * (1 - ease(age, 660, 750));
-                case "deflect", "parry" -> 52 * (1 - ease(age, 0, 95));
+                case "deflect", "parry" -> 52 * (1 - ease(age, 80, 174));
                 case "ascend" -> 175 * (ease(age, 340, 550) - ease(age, 540, 830));
                 default -> 0;
             };
@@ -523,7 +536,8 @@ public final class CharaKnifeAnim {
         if (a == null || now - a.start > 200) return 0;
         return switch (a.name) {
             case "stab" -> 100;
-            case "awaken", "perfect" -> 220;
+            case "deflect", "parry" -> 145;
+            case "awaken", "perfect" -> 210;
             case "riposte" -> 300;
             default -> 0;
         };
@@ -532,6 +546,43 @@ public final class CharaKnifeAnim {
     static long trailStart(Player p) {
         var a = actions.get(p.getUUID());
         return a == null ? 0 : a.start;
+    }
+
+    static boolean busy(Player p, long now) {
+        var a = actions.get(p.getUUID());
+        return p.getUseItem().is(CharaItems.KNIFE) || a != null && now < a.end || inspectAge(now) >= 0;
+    }
+
+    static long ascendAge(long now) { return ascendAt == 0 ? Long.MAX_VALUE : now - ascendAt; }
+    static long blockAge(long now) { return blockAt == 0 ? Long.MAX_VALUE : now - blockAt; }
+    static int inspection() { return inspection; }
+
+    static int bladeTint(Player p, long now) {
+        var a = actions.get(p.getUUID());
+        if (a == null) return 0;
+        long age = now - a.start;
+        return switch (a.name) {
+            case "parry", "deflect" -> age < 90 ? 0xFFFFFFFF : 0;
+            case "perfect", "riposte" -> age < 42 ? 0x70F00026 : a.rising() && age < 110 ? 0xF8FFFFFF : 0;
+            case "ascend" -> age < 220 ? 0xFFFFFFFF : 0;
+            case "awaken" -> age < 100 ? 0xFFFFF6EF : 0;
+            default -> 0;
+        };
+    }
+
+    static boolean reverseCut(Player p) {
+        var a = actions.get(p.getUUID());
+        return a != null && a.swing() && a.rising() && !a.name.equals("stab");
+    }
+
+    static boolean awakening(Player p) {
+        var a = actions.get(p.getUUID());
+        return a != null && a.name.equals("awaken");
+    }
+
+    static float fillBlade(Player p, long now) {
+        var a = actions.get(p.getUUID());
+        return a != null && a.name.equals("ascend") ? 1 - ease(now - a.start, 220, 640) : 0;
     }
 
     static float inspectAge(long now) { return inspectAt == 0 || now - inspectAt >= 2400 ? -1 : now - inspectAt; }

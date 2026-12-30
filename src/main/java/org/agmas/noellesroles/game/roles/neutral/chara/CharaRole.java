@@ -374,7 +374,7 @@ public final class CharaRole extends EggRole implements org.agmas.noellesroles.g
         CharaPackets.knifeAction(player, shot ? "deflect" : "parry", 10);
         if (canCounter) repel(player, attacker, 40);
         soundWorld(player, CharaSounds.BLOCK);
-        CharaPackets.fx(player, CharaPackets.FxType.BLOCK, player.getEyePosition().add(player.getLookAngle().scale(.85)));
+        CharaPackets.fx(player, shot ? CharaPackets.FxType.DEFLECT : CharaPackets.FxType.BLOCK, player.getEyePosition().add(player.getLookAngle().scale(.85)));
         boolean countered = canCounter && CharaMeta.counter(player, attacker, data);
         data.publish();
         if (!canCounter) return true;
@@ -947,7 +947,10 @@ public final class CharaRole extends EggRole implements org.agmas.noellesroles.g
             }
             SREPlayerShopComponent.KEY.get(p).addToBalance(rival ? RIVAL_KILL_COINS : KILL_COINS, MoneyFlow.IncomeType.KILL);
             if (d.level == 1) CharaPackets.knifeAction(p, "awaken", 12);
-            else if (knifeImpact(p, victim)) CharaPackets.knifeAction(p, "finish", 0);
+            else if (knifeImpact(p, victim)) {
+                CharaPackets.knifeAction(p, "finish", 0);
+                if (d.hitPerfect) CharaPackets.fx(p, CharaPackets.FxType.KNIFE_SOUL, victim.position().add(0, 1.18, 0));
+            }
             d.kills++;
             d.fall(p);
             d.notebook.kill(p, victim, d);

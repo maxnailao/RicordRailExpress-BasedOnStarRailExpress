@@ -18,6 +18,8 @@ import static org.agmas.noellesroles.game.roles.neutral.chara.client.CharaSprite
 
 final class CharaWorldEffectsRenderer {
     private record Effect(WorldFx packet, long start) {}
+    private record Scar(net.minecraft.world.phys.Vec3 pos, boolean rising, long started) {}
+    private static final java.util.Map<java.util.UUID, Scar> scars = new java.util.HashMap<>();
     private static final List<Effect> effects = new ArrayList<>();
     private static final CharaSprite[] BATCH_TEXTURES = {null, SLICE, DMG_NUM, BLOCK, DMG_MISS, HEART_BLUE, HEART,
             HEART_BREAK, HEART_SHARDS, SAVEPOINT};
@@ -25,18 +27,35 @@ final class CharaWorldEffectsRenderer {
     static void register() { WorldRenderEvents.AFTER_TRANSLUCENT.register(CharaWorldEffectsRenderer::render); }
     static void clear() {
         effects.clear();
+        scars.clear();
         CharaKnifeAnim.clear();
+    }
+
+    static void scar(java.util.UUID id, String action, net.minecraft.nbt.CompoundTag tag, long now) {
+        if (action.equals("clear") || action.equals("riposte")) scars.remove(id);
+        else if (action.equals("riposte_ready") && tag.contains("cutX") && CharaClientConfig.enabled()) {
+            var pos = new net.minecraft.world.phys.Vec3(tag.getDouble("cutX"), tag.getDouble("cutY"), tag.getDouble("cutZ"));
+            scars.put(id, new Scar(pos, tag.getFloat("knifeRelease") >
+                    org.agmas.noellesroles.game.roles.neutral.chara.CharaItems.KNIFE_SWEEP_TICKS, now));
+        }
     }
 
     static void add(WorldFx packet) {
         var level = net.minecraft.client.Minecraft.getInstance().level;
         if (level == null) return;
         var pos = packet.pos();
+        if (packet.effect() == FxType.SOUL_TAKEN && CharaClientConfig.enabled()) CharaBladeTrace.harvest();
+        if (packet.effect() == FxType.SOUL_DRAW || packet.effect() == FxType.SOUL_TAKEN || packet.effect() == FxType.SOUL_STOP) {
+            effects.removeIf(e -> e.packet.effect() == FxType.SOUL_DRAW);
+            if (packet.effect() == FxType.SOUL_STOP) return;
+        }
+        if (!CharaClientConfig.enabled() && (packet.effect() == FxType.SOUL_DRAW ||
+                packet.effect() == FxType.SOUL_TAKEN || packet.effect() == FxType.KNIFE_SOUL)) return;
         var player = net.minecraft.client.Minecraft.getInstance().player;
         if ((packet.effect() == FxType.KNIFE_CRIT || packet.effect() == FxType.KNIFE_RISE || packet.effect() == FxType.KNIFE_RIPOSTE)
                 && CharaEffects.isGenocideActive()
                 && player != null && player.position().distanceToSqr(pos) <= 324)
-            CharaGenocideHud.triggerInvert(.55F);
+            CharaGenocideHud.triggerInvert(.22F);
         switch (packet.effect()) {
             case MARK, SLOT_BREAK -> {
                 int count = packet.effect() == FxType.MARK ? 8 : 18;
@@ -46,11 +65,10 @@ final class CharaWorldEffectsRenderer {
                             pos.z + level.random.nextGaussian() * .15, .08 * Math.cos(angle), .08 * Math.sin(angle), 0);
                 }
             }
-            case KNIFE_SHIELD, KNIFE_BLUE, BLOCK, KNIFE_RIPOSTE -> {
+            case KNIFE_SHIELD, KNIFE_BLUE -> {
                 var color = switch (packet.effect()) {
                     case KNIFE_BLUE -> CYAN;
                     case KNIFE_SHIELD -> new DustParticleOptions(new org.joml.Vector3f(1, .72F, .14F), .78F);
-                    case BLOCK -> new DustParticleOptions(new org.joml.Vector3f(1, .98F, .93F), .48F);
                     default -> RED;
                 };
                 for (int i = -3; i <= 3; i++)
@@ -85,7 +103,11 @@ final class CharaWorldEffectsRenderer {
 
     static void tick() {
         long now = Util.getMillis();
+        scars.values().removeIf(s -> now - s.started > 1200);
         effects.removeIf(e -> now - e.start >= switch (e.packet.effect()) {
+            case SOUL_DRAW -> 1950;
+            case KNIFE_SOUL, SOUL_TAKEN -> 630;
+            case BLOCK, DEFLECT -> 650;
             case KNIFE_AWAKEN -> 520;
             case KNIFE_SHOCKWAVE -> 360;
             case RIFT -> 3500;
@@ -165,7 +187,7 @@ final class CharaWorldEffectsRenderer {
 
     private static void render(WorldRenderContext context) {
         var poses = context.matrixStack();
-        if (poses == null || effects.isEmpty()) return;
+        if (poses == null || effects.isEmpty() && scars.isEmpty()) return;
         long now = Util.getMillis();
         RenderSystem.setShaderColor(1F, 1F, 1F, 1F);
         RenderSystem.enableDepthTest();
@@ -180,16 +202,43 @@ final class CharaWorldEffectsRenderer {
                 if (texture != null) RenderSystem.setShaderTexture(0, texture.texture);
                 var batch = Tesselator.getInstance().begin(VertexFormat.Mode.QUADS,
                         texture == null ? DefaultVertexFormat.POSITION_COLOR : DefaultVertexFormat.POSITION_TEX_COLOR);
+                if (texture == null) for (var scar : scars.values()) {
+                    var pos = scar.pos.subtract(context.camera().getPosition());
+                    long elapsed = now - scar.started;
+                    if (elapsed < 125 || elapsed >= 1200) continue;
+                    pos = pos.subtract(pos.normalize().scale(Math.min(.36, pos.length() * .25)));
+                    poses.pushPose();
+                    poses.translate(pos.x, pos.y, pos.z);
+                    poses.mulPose(context.camera().rotation());
+                    poses.mulPose(Axis.ZP.rotationDegrees(scar.rising ? -44 : 44));
+                    float r = Math.min(.91F, (float) pos.length() * .3F) * (1200 - elapsed) / 1075F;
+                    rect(batch, poses, 0, 0, .024F, r, 0xFC280316);
+                    rect(batch, poses, 0, 0, .011F, r, 0xFFCD0827);
+                    rect(batch, poses, 0, r, .028F, .028F, 0xFFFFCE4A);
+                    poses.popPose();
+                }
                 for (var effect : effects) {
                     var relative = effect.packet.pos().subtract(context.camera().getPosition());
                     var kind = effect.packet.effect();
                     if (kind == FxType.MARK || kind == FxType.SLOT_BREAK || kind == FxType.KNIFE_HIT
                             || kind == FxType.KNIFE_CRIT || kind == FxType.KNIFE_RISE || kind == FxType.KNIFE_RIPOSTE
-                            || kind == FxType.BLOCK || kind == FxType.MISS)
+                            || kind == FxType.KNIFE_SOUL || kind == FxType.BLOCK || kind == FxType.DEFLECT || kind == FxType.MISS)
                         relative = relative.subtract(relative.normalize().scale(Math.min(.35, relative.length() * .25)));
                     poses.pushPose();
                     poses.translate(relative.x, relative.y, relative.z);
+                    // 近身、第三人称反看时，命中点可能落在相机前几厘米。
+                    if (kind == FxType.KNIFE_CRIT || kind == FxType.KNIFE_RISE || kind == FxType.KNIFE_RIPOSTE
+                            || kind == FxType.KNIFE_SOUL || kind == FxType.KNIFE_HIT || kind == FxType.BLOCK || kind == FxType.DEFLECT) {
+                        float size = (float)Math.min(1, relative.length() / (kind == FxType.BLOCK || kind == FxType.DEFLECT ? 1.3 : 3.8));
+                        poses.scale(size, size, size);
+                    }
                     if (texture == null) {
+                        if (CharaClientConfig.enabled()) {
+                            poses.pushPose();
+                            poses.mulPose(context.camera().rotation());
+                            cut(batch, poses, kind, now - effect.start);
+                            poses.popPose();
+                        }
                         if (kind == FxType.KNIFE_AWAKEN) awaken(batch, poses, now - effect.start);
                         if (kind == FxType.KNIFE_SHOCKWAVE) shockwave(batch, poses, now - effect.start);
                         if (kind == FxType.RIFT || kind == FxType.JUDGE_AWAKEN)
@@ -221,6 +270,66 @@ final class CharaWorldEffectsRenderer {
         }
     }
 
+    private static void rect(BufferBuilder b, PoseStack p, float x, float y, float w, float h, int color) {
+        var m = p.last().pose();
+        b.addVertex(m, x-w, y-h, 0).setColor(color);
+        b.addVertex(m, x+w, y-h, 0).setColor(color);
+        b.addVertex(m, x+w, y+h, 0).setColor(color);
+        b.addVertex(m, x-w, y+h, 0).setColor(color);
+    }
+
+    private static void cut(BufferBuilder b, PoseStack p, FxType kind, long age) {
+        boolean cross = kind == FxType.KNIFE_RIPOSTE;
+        boolean block = kind == FxType.BLOCK || kind == FxType.DEFLECT;
+        boolean up = kind == FxType.KNIFE_RISE;
+        if (kind == FxType.SOUL_DRAW) {
+            float t = Math.min(1, age / 1800F);
+            p.translate(0, .44 * t, 0);
+            int[] rows = {0x36,0x7F,0x7F,0x3E,0x1C,0x08};
+            for (int y = 0; y < 6; ++y) for (int x = 0; x < 7; x++) {
+                if ((rows[y] & 1 << x) == 0) continue;
+                boolean crack = x == 3 - y%2 && t > .42F + y * .09F;
+                rect(b, p, (x - 3) * .038F, (3 - y) * .038F, .019F, .019F, crack ? 0xFFB80834 : -1);
+            }
+            return;
+        }
+        if (age > 345 || !cross && !up && !block && kind != FxType.KNIFE_CRIT) return;
+        float t = Math.clamp((age - 52) / 293F, 0, 1);
+        float scale = block ? .32F : 1;
+        p.scale(scale, scale, scale);
+        if (block || cross) {
+            float r = Math.max(0, 1 - age / 180F);
+            for (int k = 0; k < 5; k++) {
+                float thin = (.016F + k * .021F) * r;
+                float length = (.58F - k * .117F) * r;
+                rect(b, p, 0, 0, thin, length, -1);
+                rect(b, p, 0, 0, length * .76F, thin, -1);
+            }
+        }
+        if (block && age < 78) return;
+        p.mulPose(Axis.ZP.rotationDegrees(up || cross ? -44 : block ? 64 : 44));
+        for (int pass = 0; pass < (cross || kind == FxType.DEFLECT ? 2 : 1); pass++) {
+            if (pass == 1) p.mulPose(Axis.ZP.rotationDegrees(90));
+            float span = (cross ? 1.22F : .98F) * (1 - t * .35F);
+            float width = Math.max(0, 1 - 1.72F * t);
+            if (age < 52 && !block) {
+                rect(b, p, 0, 0, .018F, span, 0xFFEC0029);
+                continue;
+            }
+            if (width > 0) {
+                rect(b, p, 0, 0, .082F * width, span, 0xFF150512);
+                rect(b, p, .007F, 0, .064F * width, span * .99F, 0xFFFC0728);
+                rect(b, p, 0, 0, .034F * width, span * 1.07F, -1);
+            }
+            if (t < .16F) continue;
+            for (int i = -7; i <= 7; i++) {
+                float x = Math.signum(i) * t * t * (.25F + Math.abs(i % 4) * .16F);
+                float y = i * (.118F + t * .068F);
+                rect(b, p, x, y, .04F * (1 - t), .082F * (1 - t), i % 3 == 0 ? 0xFFFFE7DC : 0xFFED092E);
+            }
+        }
+    }
+
     private static void draw(PoseStack poses, BufferBuilder buffer, CharaSprite texture, WorldFx packet, long age) {
         float time = age / 1100F;
         int alpha = Math.clamp((int) ((1 - time) * 920), 0, 255) << 24;
@@ -244,20 +353,14 @@ final class CharaWorldEffectsRenderer {
                 boolean reverse = packet.effect() == FxType.KNIFE_RIPOSTE;
                 boolean crit = packet.effect() != FxType.KNIFE_HIT;
                 int length = reverse ? 300 : crit ? 220 : 100;
-                if (age < length) {
-                    int frame = (int)(age * 6 / length);
+                if (age < length && (!CharaClientConfig.enabled() || !crit)) {
                     poses.pushPose();
-                    poses.mulPose(Axis.ZP.rotationDegrees(reverse || packet.effect() == FxType.KNIFE_RISE ? 42 : -48));
-                    float size = reverse ? 1.86F : crit ? 1.68F : .94F;
-                    sprite(poses, buffer, texture, SLICE, frame, .018F, 0, size + .09F, 0xEEE91632);
-                    sprite(poses, buffer, texture, SLICE, frame, 0, 0, size, 0xFFFFF4EF);
-                    if (reverse) {
-                        poses.mulPose(Axis.ZP.rotationDegrees(-90));
-                        sprite(poses, buffer, texture, SLICE, frame, 0, 0, size, 0xDFEA1D38);
-                        if (age < 65) sprite(poses, buffer, texture, SAVEPOINT, 0, 0, 0, .26F, -1);
-                    }
+                    poses.mulPose(Axis.ZP.rotationDegrees(reverse || packet.effect() == FxType.KNIFE_RISE ? -44 : 44));
+                    sprite(poses, buffer, texture, SLICE, (int)(age * 6 / length), 0, 0, crit ? 1.4F : .94F, -1);
                     poses.popPose();
                 }
+                if (age < (crit ? 122 : 65)) return;
+                time = Math.max(0, time - .11F);
                 if (time >= 1) return;
                 float height = crit ? .36F : .21F;
                 float jump = 1.02F + 1.7F * time - 1.55F * time * time;
@@ -269,11 +372,36 @@ final class CharaWorldEffectsRenderer {
                     sprite(poses, buffer, texture, DMG_NUM, 9, left, jump, height, alpha | (crit ? 0xFF0027 : 0xFF4747));
                 }
             }
-            case BLOCK -> sprite(poses, buffer, texture, BLOCK, 0, 0, .25F + time * .38F, .28F, alpha | 0xFFFFFF);
+            case BLOCK, DEFLECT -> {
+                if (age > 85) sprite(poses, buffer, texture, BLOCK, 0, 0, .16F + time * .29F,
+                        .105F + .035F * Math.min(1, (age - 85) / 50F), Math.clamp((int)(650 - age) * 2, 0, 255) << 24 | 0xFFFFFF);
+            }
             case MISS -> {
                 if (age < 170) sprite(poses, buffer, texture, DMG_MISS, 0, -.09F, time * .4F + .045F, .36F,
                         (int) (190 * (1 - age / 170F)) << 24 | 0x87FFFF);
                 sprite(poses, buffer, texture, DMG_MISS, 0, 0, time * .4F, .34F, alpha | 0xFFFFFF);
+            }
+            case KNIFE_SOUL, SOUL_TAKEN -> {
+                if (age < 125) sprite(poses, buffer, texture, HEART_BREAK, 0, 0, .12F, .34F, -1);
+                else {
+                    float t = Math.min(1F, (age - 125) / 480F);
+                    var mc = net.minecraft.client.Minecraft.getInstance();
+                    boolean own = packet.effect() == FxType.SOUL_TAKEN && mc.player != null;
+                    if (own) {
+                        var camera = mc.gameRenderer.getMainCamera();
+                        var destination = mc.player.getEyePosition().add(mc.player.getLookAngle().scale(.82))
+                                .add(0, -.36, 0).subtract(packet.pos());
+                        var diff = destination.toVector3f().rotate(camera.rotation().conjugate(new org.joml.Quaternionf()));
+                        poses.translate(diff.x * t * t, diff.y * t * t, diff.z * t * t);
+                    }
+                    for (int i = 0; i < 4; ++i) {
+                        double angle = i * Math.PI * .5 + .76 + (own ? t * 3.2 : 0);
+                        double r = own ? .29 * Math.sin(Math.PI * t) : .6 * (1 - (1 - t) * (1 - t));
+                        sprite(poses, buffer, texture, HEART_SHARDS, i, (float)(r * Math.cos(angle)),
+                                (float)(r * Math.sin(angle)) + .1F - (own ? 0 : t * t * .42F),
+                                .16F * (1 - t), -1);
+                    }
+                }
             }
             case JUDGE_AWAKEN -> sprite(poses, buffer, texture, HEART_BLUE, 0, 0, 1.25F + time, .55F, alpha | 0xFFFFFF);
             case PULSE -> sprite(poses, buffer, texture, HEART, 0, 0, .95F + time, .45F + .1F * (float) Math.sin(age * .018), alpha | 0xFFFFFF);

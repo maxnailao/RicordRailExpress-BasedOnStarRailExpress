@@ -51,7 +51,7 @@ public final class CharaPackets {
 
     public enum Scene { FALL, REFUSE, REFUSE_LITE, PEACE, CUT, LOAD, ERASE, END_JUDGE, CLEAR, CHOICE, WAIT, CONTRACT, PACIFIST_SOULLESS }
     public enum FxType { KNIFE_HIT, KNIFE_CRIT, BLOCK, MISS, REFUSE_3D, BOND, PULSE, JUDGE_AWAKEN, RIFT, MARK, SLOT_BREAK,
-        KNIFE_RIPOSTE, KNIFE_SHOCKWAVE, KNIFE_AWAKEN, KNIFE_RISE, KNIFE_SHIELD, KNIFE_BLUE }
+        KNIFE_RIPOSTE, KNIFE_SHOCKWAVE, KNIFE_AWAKEN, KNIFE_RISE, KNIFE_SHIELD, KNIFE_BLUE, DEFLECT, KNIFE_SOUL, SOUL_DRAW, SOUL_TAKEN, SOUL_STOP }
     public enum GenocideChoice {
         CHECK, BREAK, ERASE;
 
@@ -89,6 +89,13 @@ public final class CharaPackets {
         if (data != null) {
             tag.putFloat("knifeRelease", data.releaseTicks);
             tag.putInt("knifeBase", data.awakenBaseTicks);
+            if (action.equals("riposte_ready") && data.riposteTarget != null
+                    && actor.serverLevel().getPlayerByUUID(data.riposteTarget) instanceof ServerPlayer target) {
+                var pos = target.position().add(0, target.getBbHeight() * .6, 0);
+                tag.putDouble("cutX", pos.x);
+                tag.putDouble("cutY", pos.y);
+                tag.putDouble("cutZ", pos.z);
+            }
         }
         var packet = new State(tag);
         CharaRole.each(actor.serverLevel(), viewer -> {

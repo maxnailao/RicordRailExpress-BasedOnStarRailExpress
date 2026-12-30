@@ -30,9 +30,26 @@ public final class CharaBladeTrace {
     private final ArrayDeque<Point> path = new ArrayDeque<>();
     private long start;
     private int life;
-    private boolean first;
+    private boolean first, reverse;
+    private static final int[] START = {22,19,16,14,12,11,10,9,9,9,8,8,8,9,10,10,11};
+    private static final int[] END = {30,31,31,31,31,30,29,28,27,26,25,24,23,22,21,20,19};
+    private static final int[] HEART_BITS = {0x36,0x7f,0x7f,0x3e,0x1c,0x08};
+    private static final int[] NINES = {7,5,7,1,7};
+    private final ArrayDeque<Ghost> ghosts = new ArrayDeque<>();
+    private record Ghost(long time, Matrix4f pose) {}
 
-    static void clear() { traces.clear(); }
+    private static float tipX, tipY;
+    private static long sampledAt, harvestAt;
+    static void clear() {
+        traces.clear();
+        sampledAt = harvestAt = 0;
+    }
+
+    static void harvest() { harvestAt = Util.getMillis(); }
+    static long harvestAge(long now) { return harvestAt == 0 ? Long.MAX_VALUE : now - harvestAt; }
+
+    static int tipX(int w, long now) { return Math.round(w * (sampledAt > 0 && now - sampledAt < 160 ? tipX : .77F)); }
+    static int tipY(int h, long now) { return Math.round(h * (sampledAt > 0 && now - sampledAt < 160 ? tipY : .58F)); }
     static void expire(long now) {
         traces.values().removeIf(trace -> now - trace.start > 220 + trace.life);
     }
@@ -49,12 +66,33 @@ public final class CharaBladeTrace {
         var trail = traces.get(p.getUUID());
         boolean using = p.getUseItem().is(CharaItems.KNIFE);
         float inspect = hand ? CharaKnifeAnim.inspectAge(now) : -1;
-        if (duration == 0 && (trail == null || trail.first != hand) && !using && inspect < 0) return;
+        int tint = CharaKnifeAnim.bladeTint(p, now);
+        long harvest = hand ? harvestAge(now) : Long.MAX_VALUE;
+        float fill = CharaKnifeAnim.fillBlade(p, now);
+        if (harvest > 950 && duration == 0 && tint == 0 && fill == 0 && (trail == null || trail.first != hand) && !using && inspect < 0
+                && !(hand && CharaKnifeAnim.awakening(p))) return;
         poses.pushPose();
         try {
             var model = mc.getItemRenderer().getModel(stack, mc.level, p, p.getId() + context.ordinal());
             model.getTransforms().getTransform(context).apply(left, poses);
             var matrix = poses.last().pose();
+            if (hand) {
+                var clip = matrix.transform(new org.joml.Vector4f(.41F, .40F, 0, 1));
+                com.mojang.blaze3d.systems.RenderSystem.getProjectionMatrix().transform(clip);
+                if (clip.w > .04F) {
+                    tipX = Math.clamp(.5F + .5F * clip.x / clip.w, .02F, .98F);
+                    tipY = Math.clamp(.5F - .5F * clip.y / clip.w, .04F, .94F);
+                    sampledAt = now;
+                }
+            }
+            if (harvest >= 300 && harvest < 820) {
+                float u = (harvest - 300) / 520F;
+                for (int side = -1; side <= 1; side += 2)
+                    edge(buffer.getBuffer(RenderType.debugQuads()), matrix, Math.max(0, u * 1.45F - .45F),
+                            Math.min(1, u * 1.45F), side * .034F, 0xFFFFEEE1);
+            }
+            if (tint != 0 || fill > 0)
+                silhouette(buffer.getBuffer(RenderType.debugQuads()), matrix, tint == 0 ? -1 : tint, fill > 0 ? fill : 1);
             if (using || inspect > 0) shine(p, stack, buffer, matrix, hand, inspect, now);
             if (duration > 0 && trail == null) {
                 trail = new CharaBladeTrace();
@@ -64,14 +102,22 @@ public final class CharaBladeTrace {
             Vec3 camera = hand ? Vec3.ZERO : mc.gameRenderer.getMainCamera().getPosition();
             if (duration > 0) {
                 long time = CharaKnifeAnim.trailStart(p);
-                if (time != trail.start || hand != trail.first) trail.path.clear();
+                if (time != trail.start || hand != trail.first) {
+                    trail.path.clear();
+                    trail.ghosts.clear();
+                    trail.reverse = CharaKnifeAnim.reverseCut(p);
+                }
+                if (hand && duration > 100 && CharaClientConfig.full()
+                        && now - time < (trail.reverse ? 110 : 44) && trail.ghosts.size() < (trail.reverse ? 3 : 1)
+                        && (trail.ghosts.isEmpty() || now - trail.ghosts.getLast().time > 31))
+                    trail.ghosts.addLast(new Ghost(now, new Matrix4f(matrix)));
                 trail.first = hand;
                 trail.life = duration;
                 trail.start = time;
                 if (trail.path.isEmpty() || now - trail.path.getLast().time >= 5) {
                     Vec3 tip = point(matrix, .41F, .40F).add(camera);
                     if (!trail.path.isEmpty() && trail.path.getLast().tip.distanceToSqr(tip) > 9) trail.path.clear();
-                    trail.path.addLast(new Point(now, tip, point(matrix, hand ? .34F : .28F, hand ? .33F : .27F).add(camera)));
+                    trail.path.addLast(new Point(now, tip, point(matrix, duration == 100 ? .34F : .15F, duration == 100 ? .33F : .11F).add(camera)));
                 }
             }
             if (trail.first == hand) trail.render(buffer, camera, now);
@@ -101,8 +147,14 @@ public final class CharaBladeTrace {
 
     private void render(MultiBufferSource buffer, Vec3 camera, long now) {
         while (!path.isEmpty() && now - path.getFirst().time > life) path.removeFirst();
-        if (path.size() < 2) return;
+        while (!ghosts.isEmpty() && now - ghosts.getFirst().time > 136) ghosts.removeFirst();
+        if (path.size() < 2 && ghosts.isEmpty()) return;
         VertexConsumer b = buffer.getBuffer(RenderType.debugQuads());
+        for (var ghost : ghosts) {
+            float k = (now - ghost.time) / 136F;
+            if (k > .12F) silhouette(b, ghost.pose, (int)(126 * (1 - k)) << 24 | 0xAC0022, 1);
+        }
+        if (path.size() < 2) return;
         Vec3 oldTip = null, oldEdge = null, oldBase = null;
         int i = 0;
         var points = ribbon();
@@ -110,13 +162,21 @@ public final class CharaBladeTrace {
             float t = (now - point.time) / (float)life;
             float taper = (float)Math.sin(Math.PI * (++i) / (points.size() + 1));
             float w = taper * (1 - t);
+            if (first && w > .1F) w = Math.round(w * 14) / 14F;
             Vec3 tip = point.tip.subtract(camera);
-            Vec3 edge = tip.lerp(point.inside.subtract(camera), w * .20);
+            Vec3 edge = tip.lerp(point.inside.subtract(camera), w * .15);
             Vec3 base = tip.lerp(point.inside.subtract(camera), w);
             if (oldTip != null) {
-                int alpha = (int)((first ? 145 : 238) * w) << 24;
-                strip(b, oldBase, base, edge, oldEdge, 0x560711, alpha | 0xE91632);
-                strip(b, oldEdge, edge, tip, oldTip, alpha | 0xE91632, alpha | 0xFFF4EF);
+                int alpha = (int)((first ? 226 : 248) * Math.min(1, w * 1.8F)) << 24;
+                strip(b, oldBase, base, edge, oldEdge, (alpha >>> 1 & 0xFF000000) | 0x62051F, alpha | 0xF50734);
+                strip(b, oldEdge, edge, tip, oldTip, alpha | 0xFF1134, alpha | (t < .32F ? 0xFFF6DF : 0xFF2948));
+                if (i % 3 == 0 && life > 100) {
+                    var delta = tip.subtract(base);
+                    var across = oldTip.subtract(tip);
+                    Vec3 corner = base.subtract(delta.scale(.23 + .3 * t));
+                    Vec3 u = across.scale(.32), v = delta.scale(.16);
+                    strip(b, corner, corner.add(u), corner.add(u).add(v), corner.add(v), alpha | 0xFA0839, alpha | 0xA50028);
+                }
             }
             oldTip = tip;
             oldEdge = edge;
@@ -139,27 +199,75 @@ public final class CharaBladeTrace {
         float length = worn ? Math.clamp((ticks - 23) / 14F, 0F, 1F) : 0;
         float sweep = inspect >= 0 ? (inspect - 510) / 920F : worn ? (ticks - 5) / 8F
                 : (CharaItems.knifeCursorPos(ticks) - 9.5F) / 5;
-        if (length == 0 && (sweep < 0 || sweep > 1)) return;
+        boolean green = !worn && inspect < 0 && CharaItems.isPerfectWindow(ticks, false);
+        if (!green && inspect < 0 && length == 0 && (sweep < 0 || sweep > 1)) return;
         VertexConsumer b = buffer.getBuffer(RenderType.debugQuads());
         for (float z : new float[]{-.034F, .034F}) {
+            if (green && sweep < .22F) edge(b, m, .03F, .99F, z, 0xFFFFFBEB);
             if (length > 0) edge(b, m, 0, length, z, 0xFFE91632);
             if (sweep >= 0 && sweep <= 1)
                 edge(b, m, Math.max(0, sweep - .21F), sweep, z, worn ? 0xAAB7B8BF : 0xFFFFF4EF);
-            if (inspect > 850 && inspect < 1180 && CharaClientArchive.isSoulless()) {
-                for (int i = 0; i < 5; i++) {
-                    pixel(b, m, .051F, .19F + i * .011F, z);
-                    pixel(b, m, .085F, .19F + i * .011F, z);
-                    pixel(b, m, .105F + .025F * (float)Math.sin(i * Math.PI / 4), .173F + i * .023F, z);
-                }
+            if (inspect > 650 && inspect < 1620) engraving(b, m, z, inspect);
+        }
+    }
+
+    // 在已有 32 像素刀面正反两侧贴合轮廓，绝不向矩形透明区填白。
+    private static void silhouette(VertexConsumer b, Matrix4f m, int color, float fraction) {
+        for (int row = 0; row < START.length && row < fraction * START.length; row++) {
+            float x = START[row] / 32F - .5F, u = END[row] / 32F - .5F;
+            float y = .5F - (row + 2) / 32F;
+            for (int side = -1; side <= 1; side += 2) {
+                float z = side * .034F;
+                b.addVertex(m, x, y, z).setColor(color);
+                b.addVertex(m, u, y, z).setColor(color);
+                b.addVertex(m, u, y - .03125F, z).setColor(color);
+                b.addVertex(m, x, y - .03125F, z).setColor(color);
             }
         }
     }
 
-    private static void pixel(VertexConsumer b, Matrix4f m, float x, float y, float z) {
-        b.addVertex(m, x, y, z).setColor(0xFFFF1734);
-        b.addVertex(m, x + .013F, y, z).setColor(0xFFFF1734);
-        b.addVertex(m, x + .013F, y + .013F, z).setColor(0xFFFF1734);
-        b.addVertex(m, x, y + .013F, z).setColor(0xFFFF1734);
+    private static void engraving(VertexConsumer b, Matrix4f m, float z, float age) {
+        int mode = CharaKnifeAnim.inspection();
+        if (mode == 0 || mode == 4) return;
+        if (mode == 6) {
+            float lag = Math.clamp((age - 1290) / 260F, 0, 1);
+            var reflection = new Matrix4f(m).translate(.12F,.17F,0)
+                    .rotateZ((1 - lag) * Math.clamp((age - 920) / 360F, 0, 1) * .67F)
+                    .translate(-.12F,-.17F,0);
+            edge(b, reflection, .24F, .75F, z, 0xFFFDDBD8);
+            return;
+        }
+        if (mode == 5) {
+            for (int i = 0; i < 5; i++) {
+                pixel(b, m, .051F, .19F + i * .011F, z, 0xFFFF1734);
+                pixel(b, m, .085F, .19F + i * .011F, z, 0xFFFF1734);
+                pixel(b, m, .105F + .025F * (float)Math.sin(i * Math.PI / 4), .173F + i * .023F, z, 0xFF12030C);
+            }
+            return;
+        }
+        if (mode == 2) {
+            for (int digit = 0; digit < 3; digit++) for (int y = 0; y < 5; y++)
+                for (int x = 0; x < 3; x++) if ((NINES[y] & 4 >> x) != 0)
+                    pixel(b, m, .02F + .015F * x + .06F * digit, .125F + .04F * digit - y * .015F
+                            + .05F * ((age % 280) / 280F), z, 0xFFFFCBC1);
+            return;
+        }
+        var state = CharaHud.state();
+        float hp = state.getInt("hp") / (float)Math.max(1, state.getInt("maxHp"));
+        float pulse = .017F + .002F * (float)Math.sin(age * (hp < .4F ? .021 : .012));
+        for (int y = 0; y < 6; y++) for (int x = 0; x < 7; x++) {
+            if ((HEART_BITS[y] & 1 << x) == 0) continue;
+            if (mode == 3 && x == 3 - y % 2 && age < 1220) continue;
+            pixel(b, m, .076F + (x - 3) * pulse, .188F - y * pulse, z,
+                    mode == 3 && age < 1220 ? 0xFFFFFFFF : 0xFFFF183A);
+        }
+    }
+
+    private static void pixel(VertexConsumer b, Matrix4f m, float x, float y, float z, int color) {
+        b.addVertex(m, x, y, z).setColor(color);
+        b.addVertex(m, x + .013F, y, z).setColor(color);
+        b.addVertex(m, x + .013F, y + .013F, z).setColor(color);
+        b.addVertex(m, x, y + .013F, z).setColor(color);
     }
 
     private static void edge(VertexConsumer b, Matrix4f m, float from, float to, float z, int color) {

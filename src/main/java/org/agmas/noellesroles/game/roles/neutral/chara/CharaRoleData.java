@@ -623,8 +623,11 @@ public final class CharaRoleData extends SimpleRoleData {
             });
         }
         if (body != null) {
-            if (!p.isShiftKeyDown() || !CharaRole.active(p) || !CharaRole.canAbsorb(p, body) || !p.hasLineOfSight(body)) body = null;
-            else {
+            if (!p.isShiftKeyDown() || !CharaRole.active(p) || !CharaRole.canAbsorb(p, body) || !p.hasLineOfSight(body)) {
+                CharaPackets.fxOnly(p, CharaPackets.FxType.SOUL_STOP, body.position());
+                body = null;
+            } else {
+                if (channel == 0) CharaPackets.fxOnly(p, CharaPackets.FxType.SOUL_DRAW, body.position().add(0, .45, 0));
                 if (channel == 0) p.serverLevel().playSound(null, body.blockPosition(), CharaSounds.SOUL_ABSORB,
                         net.minecraft.sounds.SoundSource.PLAYERS, .8F, .7F);
                 if (channel % 4 == 0) p.serverLevel().sendParticles(DustParticleOptions.REDSTONE, body.getX(),
@@ -633,6 +636,7 @@ public final class CharaRoleData extends SimpleRoleData {
                         .withStyle(ChatFormatting.RED).withStyle(style -> style.withFont(org.agmas.noellesroles.Noellesroles.id("ut_pixel"))), true);
                 if (channel >= 36) {
                     if (body.addTag("noellesroles.chara_drained")) {
+                        CharaPackets.fxOnly(p, CharaPackets.FxType.SOUL_TAKEN, body.position().add(0, .88, 0));
                         nearCorpse = false;
                         var victimId = body.getPlayerUuid();
                         SREPlayerShopComponent.KEY.get(p).addToBalance(CharaRole.ABSORB_COINS, MoneyFlow.IncomeType.SKILL);
