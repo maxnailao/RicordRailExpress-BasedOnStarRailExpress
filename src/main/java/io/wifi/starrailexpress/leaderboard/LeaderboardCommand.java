@@ -10,10 +10,9 @@ import net.minecraft.network.chat.Component;
  * 排行榜推送的即时命令。
  *
  * <ul>
- * <li>{@code /sre:leaderboard push} —— 立刻推一次（正常的增量推送，不等 10 分钟）</li>
- * <li>{@code /sre:leaderboard resync} —— 强制全量重同步（忽略本地基线，把当前生涯数据整份推上去，
- * 用于网站数据被清空 / 名字对不上时修复）</li>
- * <li>{@code /sre:leaderboard status} —— 看配置和基线状态</li>
+ * <li>{@code /sre:leaderboard push} —— 补发未确认对局并刷新资料</li>
+ * <li>{@code /sre:leaderboard resync} —— 同时刷新地图列表，保留榜单成绩</li>
+ * <li>{@code /sre:leaderboard status} —— 看配置和队列状态</li>
  * </ul>
  *
  * <p>需要权限等级 3（OP）。
@@ -35,7 +34,7 @@ public final class LeaderboardCommand {
                         return 0;
                     }
                     context.getSource().sendSuccess(() -> Component.literal(
-                            "§a已请求立即推送（增量），几秒内执行。"), true);
+                            "§a已请求补发未确认对局并刷新资料。"), true);
                     return 1;
                 }))
                 .then(Commands.literal("resync").executes(context -> {
@@ -45,7 +44,7 @@ public final class LeaderboardCommand {
                         return 0;
                     }
                     context.getSource().sendSuccess(() -> Component.literal(
-                            "§e已请求全量重同步：下一次推送会忽略本地基线，把当前生涯数据整份覆盖到网站。"), true);
+                            "§e已请求补发未确认对局、同步玩家资料和地图列表，不覆盖榜单。"), true);
                     return 1;
                 })));
     }

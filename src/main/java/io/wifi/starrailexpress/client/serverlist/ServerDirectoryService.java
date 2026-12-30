@@ -122,7 +122,7 @@ public final class ServerDirectoryService {
         }
 
         try {
-            String url = config.serverDirectoryUrl == null ? "" : config.serverDirectoryUrl.strip();
+            String url = io.wifi.starrailexpress.leaderboard.WebsiteEndpoints.resolve(config.serverDirectoryUrl);
             if (url.isEmpty()) {
                 FETCHING.set(false);
                 return;
