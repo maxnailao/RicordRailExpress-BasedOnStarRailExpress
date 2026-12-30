@@ -47,7 +47,7 @@ public final class WeeklyMythicQuotaManager implements MythicQuotaService {
     private final List<String> currentPool = new ArrayList<>();
 
     private static final class PersistedData {
-        double dropChance = DEFAULT_DROP_CHANCE;
+        Double dropChance;
         /** 兼容旧版单全局配额字段 */
         Integer weeklyQuota;
         String currentWeekKey = "";
@@ -171,8 +171,9 @@ public final class WeeklyMythicQuotaManager implements MythicQuotaService {
         int nextUsed = used + 1;
         crateUsedThisWeek.put(boxId, nextUsed);
         saveAsync();
-        Noellesroles.LOGGER.info("[CrateMythic] Player {} triggered 1% mythic bonus from '{}' -> {} (week {}, used {}/{})",
-                player.getName().getString(), boxId, picked, currentWeekKey, nextUsed, quota);
+        Noellesroles.LOGGER.info("[CrateMythic] Player {} triggered {}% mythic bonus from '{}' -> {} (week {}, used {}/{})",
+                player.getName().getString(), String.format(Locale.ROOT, "%.2f", dropChance * 100.0),
+                boxId, picked, currentWeekKey, nextUsed, quota);
         return Optional.of(picked);
     }
 
@@ -239,8 +240,12 @@ public final class WeeklyMythicQuotaManager implements MythicQuotaService {
             if (data == null) {
                 data = new PersistedData();
             }
-            this.dropChance = data.dropChance > 0.0 && data.dropChance <= 1.0
-                    ? data.dropChance : DEFAULT_DROP_CHANCE;
+            if (data.dropChance != null && !Double.isNaN(data.dropChance) && !Double.isInfinite(data.dropChance)
+                    && data.dropChance >= 0.0 && data.dropChance <= 1.0) {
+                this.dropChance = Math.round(data.dropChance * 10000.0) / 10000.0;
+            } else {
+                this.dropChance = DEFAULT_DROP_CHANCE;
+            }
             int legacyFallback = data.weeklyQuota != null ? Math.max(0, data.weeklyQuota) : DEFAULT_WEEKLY_QUOTA;
             this.currentWeekKey = (data.currentWeekKey == null || data.currentWeekKey.isBlank())
                     ? nowKey : data.currentWeekKey;
@@ -282,8 +287,8 @@ public final class WeeklyMythicQuotaManager implements MythicQuotaService {
             if (needSave) {
                 saveAsync();
             }
-            Noellesroles.LOGGER.info("[CrateMythic] Loaded per-crate mythic quota config: week={}, quotas={}, poolSize={}",
-                    currentWeekKey, crateQuotas, currentPool.size());
+            Noellesroles.LOGGER.info("[CrateMythic] Loaded per-crate mythic quota config: week={}, dropChance={}%, quotas={}, poolSize={}",
+                    currentWeekKey, String.format(Locale.ROOT, "%.2f", this.dropChance * 100.0), crateQuotas, currentPool.size());
         } catch (Exception e) {
             Noellesroles.LOGGER.error("[CrateMythic] Failed to load {}", configFile, e);
             ensureAllCrateEntries(DEFAULT_WEEKLY_QUOTA);

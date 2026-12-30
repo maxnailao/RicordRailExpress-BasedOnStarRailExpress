@@ -72,7 +72,7 @@ public final class MythicAdminCommand {
         int redstoneCount = org.agmas.noellesroles.cs2.crate.RedstoneCratePoolManager.getInstance().currentPool().size();
         StringBuilder sb = new StringBuilder();
         sb.append("§6[神话配额] §f周期: §e").append(mgr.currentWeekKey())
-                .append(" §f| 概率: §a").append(String.format("%.1f%%", mgr.dropChance() * 100.0))
+                .append(" §f| 概率: §a").append(String.format(java.util.Locale.ROOT, "%.2f%%", mgr.dropChance() * 100.0))
                 .append(" §f| 当期饰品池: §b").append(mgr.currentPool().size()).append(" 项")
                 .append(" §f| 神话商店: §d").append(shopCount).append(" 项")
                 .append(" §f| 红石箱池: §c").append(redstoneCount).append(" 项\n§7各箱本周剩余配额: ");
