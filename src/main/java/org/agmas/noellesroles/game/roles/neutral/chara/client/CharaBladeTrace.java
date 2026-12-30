@@ -30,7 +30,7 @@ public final class CharaBladeTrace {
     private final ArrayDeque<Point> path = new ArrayDeque<>();
     private long start;
     private int life;
-    private boolean first, reverse;
+    private boolean first, riposte;
     private static final int[] START = {22,19,16,14,12,11,10,9,9,9,8,8,8,9,10,10,11};
     private static final int[] END = {30,31,31,31,31,30,29,28,27,26,25,24,23,22,21,20,19};
     private static final int[] HEART_BITS = {0x36,0x7f,0x7f,0x3e,0x1c,0x08};
@@ -45,7 +45,20 @@ public final class CharaBladeTrace {
         sampledAt = harvestAt = 0;
     }
 
-    static void harvest() { harvestAt = Util.getMillis(); }
+    static float originX, originY;
+    static void harvest() {
+        harvestAt = Util.getMillis();
+        harvestFrom(.5F, .64F);
+    }
+    static void harvestFrom(float x, float y) {
+        originX = Math.clamp(x, .04F, .96F);
+        originY = Math.clamp(y, .04F, .96F);
+    }
+    static boolean hasTip(long now) {
+        var mc = Minecraft.getInstance();
+        return mc.options.getCameraType().isFirstPerson() && mc.player != null
+                && mc.player.getMainHandItem().is(CharaItems.KNIFE) && sampledAt > 0 && now - sampledAt < 100;
+    }
     static long harvestAge(long now) { return harvestAt == 0 ? Long.MAX_VALUE : now - harvestAt; }
 
     static int tipX(int w, long now) { return Math.round(w * (sampledAt > 0 && now - sampledAt < 160 ? tipX : .77F)); }
@@ -58,7 +71,7 @@ public final class CharaBladeTrace {
                             PoseStack poses, MultiBufferSource buffer) {
         Minecraft mc = Minecraft.getInstance();
         if (!CharaClientConfig.enabled() || mc.level == null || mc.screen instanceof net.minecraft.client.gui.screens.inventory.InventoryScreen) return;
-        boolean hand = context.firstPerson();
+        boolean hand = context.firstPerson() || CharaKnifeAnim.bodyView(p);
         if (!hand && context != ItemDisplayContext.THIRD_PERSON_RIGHT_HAND && context != ItemDisplayContext.THIRD_PERSON_LEFT_HAND) return;
         if (p == mc.player && mc.options.getCameraType().isFirstPerson() != hand) return;
         long now = Util.getMillis();
@@ -78,6 +91,8 @@ public final class CharaBladeTrace {
             var matrix = poses.last().pose();
             if (hand) {
                 var clip = matrix.transform(new org.joml.Vector4f(.41F, .40F, 0, 1));
+                // FirstPerson 的物品矩阵仍在世界坐标系，渲染时还要经过相机旋转。
+                if (!context.firstPerson()) com.mojang.blaze3d.systems.RenderSystem.getModelViewMatrix().transform(clip);
                 com.mojang.blaze3d.systems.RenderSystem.getProjectionMatrix().transform(clip);
                 if (clip.w > .04F) {
                     tipX = Math.clamp(.5F + .5F * clip.x / clip.w, .02F, .98F);
@@ -105,10 +120,10 @@ public final class CharaBladeTrace {
                 if (time != trail.start || hand != trail.first) {
                     trail.path.clear();
                     trail.ghosts.clear();
-                    trail.reverse = CharaKnifeAnim.reverseCut(p);
+                    trail.riposte = CharaKnifeAnim.riposting(p);
                 }
                 if (hand && duration > 100 && CharaClientConfig.full()
-                        && now - time < (trail.reverse ? 110 : 44) && trail.ghosts.size() < (trail.reverse ? 3 : 1)
+                        && now - time < (trail.riposte ? 82 : 44) && trail.ghosts.size() < (trail.riposte ? 2 : 1)
                         && (trail.ghosts.isEmpty() || now - trail.ghosts.getLast().time > 31))
                     trail.ghosts.addLast(new Ghost(now, new Matrix4f(matrix)));
                 trail.first = hand;
@@ -117,7 +132,7 @@ public final class CharaBladeTrace {
                 if (trail.path.isEmpty() || now - trail.path.getLast().time >= 5) {
                     Vec3 tip = point(matrix, .41F, .40F).add(camera);
                     if (!trail.path.isEmpty() && trail.path.getLast().tip.distanceToSqr(tip) > 9) trail.path.clear();
-                    trail.path.addLast(new Point(now, tip, point(matrix, duration == 100 ? .34F : .15F, duration == 100 ? .33F : .11F).add(camera)));
+                    trail.path.addLast(new Point(now, tip, point(matrix, duration <= 100 ? .37F : .32F, duration <= 100 ? .36F : .30F).add(camera)));
                 }
             }
             if (trail.first == hand) trail.render(buffer, camera, now);
@@ -152,7 +167,7 @@ public final class CharaBladeTrace {
         VertexConsumer b = buffer.getBuffer(RenderType.debugQuads());
         for (var ghost : ghosts) {
             float k = (now - ghost.time) / 136F;
-            if (k > .12F) silhouette(b, ghost.pose, (int)(126 * (1 - k)) << 24 | 0xAC0022, 1);
+            if (k > .12F) silhouette(b, ghost.pose, (int)(66 * (1 - k)) << 24 | 0xAC0022, 1);
         }
         if (path.size() < 2) return;
         Vec3 oldTip = null, oldEdge = null, oldBase = null;
@@ -167,10 +182,10 @@ public final class CharaBladeTrace {
             Vec3 edge = tip.lerp(point.inside.subtract(camera), w * .15);
             Vec3 base = tip.lerp(point.inside.subtract(camera), w);
             if (oldTip != null) {
-                int alpha = (int)((first ? 226 : 248) * Math.min(1, w * 1.8F)) << 24;
-                strip(b, oldBase, base, edge, oldEdge, (alpha >>> 1 & 0xFF000000) | 0x62051F, alpha | 0xF50734);
-                strip(b, oldEdge, edge, tip, oldTip, alpha | 0xFF1134, alpha | (t < .32F ? 0xFFF6DF : 0xFF2948));
-                if (i % 3 == 0 && life > 100) {
+                int alpha = (int)((first ? 122 : 148) * Math.min(1, w * 1.8F)) << 24;
+                strip(b, oldBase, base, edge, oldEdge, 0x400512, alpha | 0xBF0826);
+                strip(b, oldEdge, edge, tip, oldTip, alpha | 0xFD1734, alpha | (t < .50F ? 0xF5FAFF : 0xEE1235));
+                if (i % 3 == 0 && life > 100 && t > .32F) {
                     var delta = tip.subtract(base);
                     var across = oldTip.subtract(tip);
                     Vec3 corner = base.subtract(delta.scale(.23 + .3 * t));

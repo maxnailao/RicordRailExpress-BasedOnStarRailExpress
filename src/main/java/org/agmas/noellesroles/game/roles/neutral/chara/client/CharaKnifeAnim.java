@@ -50,6 +50,14 @@ public final class CharaKnifeAnim {
 
     private CharaKnifeAnim() {}
 
+    private static boolean renderingBody;
+
+    public static void setRenderingBody(boolean rendering) { renderingBody = rendering; }
+
+    static boolean bodyView(Player p) {
+        return renderingBody && p == Minecraft.getInstance().player;
+    }
+
     static void clear() {
         actions.clear();
         CharaBladeTrace.clear();
@@ -378,6 +386,30 @@ public final class CharaKnifeAnim {
         boolean boss = CharaEffects.isGenocideOwner(p.getUUID());
         boolean using = p.getUseItem().is(CharaItems.KNIFE);
         if (p.isFallFlying() || p.isSwimming() || p.isPassenger()) return;
+        if (bodyView(p)) {
+            float partial = Minecraft.getInstance().getTimer().getGameTimeDeltaPartialTick(true);
+            frame = sample(p, p.getMainHandItem(), partial, now);
+            float pitch = Mth.clamp(model.head.xRot, -1.1F, 1.45F);
+            float run = ease(Mth.lerp(partial, previousSprint, sprint), 0, 1);
+            float step = run * Mth.cos(p.walkAnimation.position(partial) * .6662F);
+            // 相机位于肩前，平视时给手腕留出空间，低头时回到原肩位。
+            float reach = 1 - ease(pitch, .32F, 1.22F);
+            float sweep = ease(-frame.x, .27F, .70F);
+            main.z -= (3.4F + 2.6F * sweep) * reach;
+            main.x += s * sweep * 1.9F;
+            main.xRot = pitch * .48F - 1.59F - frame.y * .61F + step * .055F;
+            main.yRot = s * ((frame.x + .035F) * 1.12F - sweep * .42F);
+            main.zRot = s * (.05F + frame.roll * Mth.DEG_TO_RAD * .32F);
+            if (p.getOffhandItem().isEmpty()) {
+                off.z -= 2.6F * reach;
+                off.xRot = pitch * .48F - 1.62F - Math.max(0, frame.y) * .12F - step * .075F;
+                off.yRot = s * .07F;
+                off.zRot = -s * .04F;
+            }
+            model.rightSleeve.copyFrom(model.rightArm);
+            model.leftSleeve.copyFrom(model.leftArm);
+            return;
+        }
         if (real && !p.isCrouching()) {
             // 保留原版步态的相位，出刀收势时直接混回当下的摆臂位置。
             float stride = ease(limbAmount, .08F, 1F);
@@ -514,6 +546,12 @@ public final class CharaKnifeAnim {
     }
 
     public static void thirdGrip(PoseStack poses, Player p) {
+        if (bodyView(p) && !p.isSwimming() && !p.isFallFlying() && !p.isPassenger()) {
+            poses.scale(.70F, .70F, .70F);
+            poses.mulPose(Axis.XP.rotationDegrees(-8 + frame.rx * .46F));
+            poses.mulPose(Axis.ZP.rotationDegrees(sign(p) * frame.rz));
+            return;
+        }
         var a = actions.get(p.getUUID());
         float roll = 0;
         if (a != null) {
@@ -536,12 +574,13 @@ public final class CharaKnifeAnim {
 
     static int trailDuration(Player p, long now) {
         var a = actions.get(p.getUUID());
-        if (a == null || now - a.start > 200) return 0;
+        if (a == null || now - a.start > (a.swing() ? 150 : 200)) return 0;
         return switch (a.name) {
-            case "stab" -> 100;
+            case "stab" -> 90;
             case "deflect", "parry" -> 145;
-            case "awaken", "perfect" -> 210;
-            case "riposte" -> 300;
+            case "awaken" -> 210;
+            case "perfect" -> 145;
+            case "riposte" -> 175;
             default -> 0;
         };
     }
@@ -549,6 +588,11 @@ public final class CharaKnifeAnim {
     static long trailStart(Player p) {
         var a = actions.get(p.getUUID());
         return a == null ? 0 : a.start;
+    }
+
+    static boolean confirmed(Player p) {
+        var action = actions.get(p.getUUID());
+        return action != null && action.swing() && action.hit;
     }
 
     static boolean busy(Player p, long now) {
@@ -565,18 +609,19 @@ public final class CharaKnifeAnim {
         var a = actions.get(p.getUUID());
         if (a == null) return 0;
         long age = now - a.start;
+        if (a.hit && a.swing() && now - a.confirmedAt < 35) return 0xF0FFFFFF;
         return switch (a.name) {
             case "parry", "deflect" -> age < 90 ? 0xFFFFFFFF : 0;
-            case "perfect", "riposte" -> age < 42 ? 0x70F00026 : a.rising() && age < 110 ? 0xF8FFFFFF : 0;
+            case "perfect", "riposte" -> age < 42 ? 0x47F00026 : 0;
             case "ascend" -> age < 220 ? 0xFFFFFFFF : 0;
             case "awaken" -> age < 100 ? 0xFFFFF6EF : 0;
             default -> 0;
         };
     }
 
-    static boolean reverseCut(Player p) {
+    static boolean riposting(Player p) {
         var a = actions.get(p.getUUID());
-        return a != null && a.swing() && a.rising() && !a.name.equals("stab");
+        return a != null && a.name.equals("riposte");
     }
 
     static boolean awakening(Player p) {
