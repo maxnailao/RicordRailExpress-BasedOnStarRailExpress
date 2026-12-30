@@ -192,6 +192,8 @@ public final class CharaHud {
     private static CharaPeace preview;
 
     public static void register() {
+        net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientLifecycleEvents.CLIENT_STOPPING.register(
+                client -> CharaMetaMemory.flush());
         ClientPlayConnectionEvents.JOIN.register((handler, sender, client) -> CharaClientConfig.syncHeartbeat());
         ResourceManagerHelper.get(PackType.CLIENT_RESOURCES).registerReloadListener(new SimpleSynchronousResourceReloadListener() {
             @Override

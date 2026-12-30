@@ -14,6 +14,7 @@ import java.util.Map;
 import java.util.concurrent.ThreadLocalRandom;
 import net.fabricmc.loader.api.FabricLoader;
 import net.minecraft.Util;
+import java.util.concurrent.CompletableFuture;
 import net.minecraft.client.Minecraft;
 import org.agmas.noellesroles.Noellesroles;
 
@@ -94,12 +95,23 @@ public final class CharaMetaMemory {
         return new Memory();
     }
 
+    private static CompletableFuture<Void> pending = CompletableFuture.completedFuture(null);
+
     private static void save() {
+        String snapshot = JSON.toJson(memory);
+        pending = pending.thenRunAsync(() -> write(snapshot), Util.ioPool());
+    }
+
+    static void flush() {
+        pending.join();
+    }
+
+    private static void write(String snapshot) {
         Path temporary = null;
         try {
             Files.createDirectories(FILE.getParent());
             temporary = Files.createTempFile(FILE.getParent(), "chara_meta-", ".tmp");
-            Files.writeString(temporary, JSON.toJson(memory), StandardCharsets.UTF_8);
+            Files.writeString(temporary, snapshot, StandardCharsets.UTF_8);
             try {
                 Files.move(temporary, FILE, StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING);
             } catch (AtomicMoveNotSupportedException e) {
