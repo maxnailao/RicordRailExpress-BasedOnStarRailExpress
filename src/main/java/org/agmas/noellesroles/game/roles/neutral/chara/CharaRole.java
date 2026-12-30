@@ -350,6 +350,8 @@ public final class CharaRole extends EggRole implements org.agmas.noellesroles.g
         p.serverLevel().playSound(null, p.getX(), p.getY(), p.getZ(), event, SoundSource.PLAYERS, 1.15F, 1F);
     }
 
+    public static final int GUARD_TICKS = 30;
+
     static void guard(ServerPlayer player) {
         var data = data(player);
         if (data == null || data.level < 2 || data.stabUntil != 0 || CharaMeta.disarmed(player) || !active(player)) return;
@@ -359,8 +361,8 @@ public final class CharaRole extends EggRole implements org.agmas.noellesroles.g
                     .withStyle(style -> style.withFont(Noellesroles.id("ut_pixel"))), true);
             return;
         }
-        data.guardUntil = now + 15;
-        CharaPackets.knifeAction(player, "guard", 15);
+        data.guardUntil = now + GUARD_TICKS;
+        CharaPackets.knifeAction(player, "guard", GUARD_TICKS);
         data.guardReady = now + (CharaMeta.isGenocideOwner(player) ? 200 : 360);
         data.stabUntil = 0;
         data.publish();

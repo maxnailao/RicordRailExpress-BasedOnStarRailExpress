@@ -325,7 +325,7 @@ public final class CharaKnifeAnim {
                     return swing(a, age, lv, finish);
                 }
                 case "riposte_ready" -> { return ready(a.rising()).to(idle, ease(145 - (a.end - now), 0, 145)); }
-                case "guard" -> { return idle.to(Frame.GUARD, ease(age, 0, 94) * (1 - ease(age, 660, 750))); }
+                case "guard" -> { return idle.to(Frame.GUARD, guardWeight(a, age)); }
                 case "parry", "deflect" -> {
                     Frame recoil = a.name.equals("deflect") ? new Frame(-.17F, .26F, -.12F, -10, 3, -16, -17)
                             : new Frame(.14F, .18F, -.22F, -8, 14, -16, 15);
@@ -375,6 +375,11 @@ public final class CharaKnifeAnim {
 
     private static Frame ready(boolean rising) {
         return rising ? ASCEND.to(HIGH, .72F) : DESCEND.to(REVERSE, .82F);
+    }
+
+    private static float guardWeight(Action a, float age) {
+        float guardDur = Math.max(200F, a.end - a.start);
+        return ease(age, 0, 95) * (1 - ease(age, guardDur - 90F, guardDur));
     }
 
     private static Frame swing(Action a, float age, int lv, Frame idle) {
@@ -511,7 +516,7 @@ public final class CharaKnifeAnim {
                 turn = .23F - .6F * bounce;
                 counter = -.57F;
                 lean = .09F - .18F * bounce;
-                weight = guard ? ease(age, 0, 95) * (1 - ease(age, 660, 750)) : 1 - ease(age, 210, 450);
+                weight = guard ? guardWeight(a, age) : 1 - ease(age, 210, 450);
             }
             case "riposte_ready" -> {
                 boolean up = a.rising();
@@ -605,7 +610,7 @@ public final class CharaKnifeAnim {
                 case "perfect", "riposte", "stab" -> Mth.lerp(ease(age, 25, 120), a.rising() ? 140 : 0,
                         a.rising() ? 0 : 140) * (a.readyUntil > 0 ? 1 : 1 - ease(age, 215, 420));
                 case "riposte_ready" -> a.rising() ? 0 : 140 * ease(a.end - Util.getMillis(), 0, 145);
-                case "guard" -> 52 * ease(age, 0, 100) * (1 - ease(age, 660, 750));
+                case "guard" -> 52 * guardWeight(a, age);
                 case "deflect", "parry" -> 52 * (1 - ease(age, 80, 174));
                 case "ascend" -> 175 * (ease(age, 340, 550) - ease(age, 540, 830));
                 default -> 0;

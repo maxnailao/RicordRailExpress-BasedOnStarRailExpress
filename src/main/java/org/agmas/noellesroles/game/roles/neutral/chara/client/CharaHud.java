@@ -646,7 +646,14 @@ public final class CharaHud {
                 : cut ? cooldownKey(genocideMode()) : "block"));
         if (cooldown > 0) skill += " " + cooldown + "s";
         if (state.getInt("stagger") > 0) skill = text("stagger").getString();
-        CharaFont.fit(graphics, starStatusLabel() + " " + skill, 180, 2, 62, 0xFFFFDA6A, true);
+        int guardTicks = !isHuman() ? state.getInt("guard") : 0;
+        if (guardTicks > 0) {
+            CharaFont.fit(graphics, label("guard"), 180, 2, 62, 0xFFFFF3CA, true);
+            float remaining = Math.clamp((float) guardTicks / CharaRole.GUARD_TICKS, 0F, 1F);
+            graphics.fill(180, 10, 180 + Math.round(62 * remaining), 11, 0xFFFFF3CA);
+        } else {
+            CharaFont.fit(graphics, starStatusLabel() + " " + skill, 180, 2, 62, 0xFFFFDA6A, true);
+        }
         for (int index = 0; index < BUTTONS.length; index++) {
             boolean active = index == group, broken = index == 3 && !isHuman();
             float center = 27.5F + index * 63;
@@ -826,7 +833,9 @@ public final class CharaHud {
         } else {
             String cut = label("card.gact", label("gmode_short." + genocideMode()), timer(cooldownKey(genocideMode())));
             if (level >= 7) cut += " · " + label(state.getBoolean("bellArmed") ? "card.gact_bells_armed" : "card.gact_bells", bells);
-            card(g, x, y + 28, width, CRIMSON, label("card.block", timer("block")), cut);
+            boolean guarding = state.getInt("guard") > 0;
+            card(g, x, y + 28, width, guarding ? GOLD : CRIMSON,
+                    guarding ? label("guard") : label("card.block", timer("block")), cut);
             int coins = SREPlayerShopComponent.KEY.get(client.player).balance;
             String food = state.getInt("healsLeft") > 0 && state.getInt("healCd") > 0
                     ? label("card.cooldown", timer("healCd")) : label("card.food", state.getInt("healsLeft"));
