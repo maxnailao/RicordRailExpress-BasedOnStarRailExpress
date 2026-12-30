@@ -60,7 +60,7 @@ public final class CharaRole extends EggRole implements org.agmas.noellesroles.g
     public static final int KILL_COINS = 60;
     public static final int RIVAL_KILL_COINS = 80;
     public static final int ABSORB_COINS = 25;
-    static final int ABSORB_CAP = 30;
+    static final int ABSORB_CAP = CharaRoleData.ABSORB_EXP_CAP;
     public static final int BASE_MAX_SPRINT_TIME = (int) (TMMRoles.CIVILIAN.getMaxSprintTime() * 2.5);
 
     static final ResourceLocation CHARA_CRIT_BREAK_PHASE = Noellesroles.id("chara_crit_break");
@@ -816,7 +816,7 @@ public final class CharaRole extends EggRole implements org.agmas.noellesroles.g
                 if (remaining > 0) p.getCooldowns().addCooldown(CharaItems.KNIFE, remaining);
                 else p.getCooldowns().removeCooldown(CharaItems.KNIFE);
             }
-            d.gain(p, 5);
+            d.gain(p, CharaRoleData.CHECK_BONUS_EXP);
             d.later(8, () -> CharaPackets.say(p, "gcheck_bounty", victim.getScoreboardName()));
             CharaReplay.huntBounty(p, victim);
         });
@@ -982,7 +982,9 @@ public final class CharaRole extends EggRole implements org.agmas.noellesroles.g
             d.kills++;
             d.fall(p);
             d.notebook.kill(p, victim, d);
-            d.gain(p, rival ? 25 : 20);
+            int aliveBeforeKill = CharaMeta.countSurvivors(p.serverLevel(), p,
+                    victim instanceof ServerPlayer sp ? sp : null, null) + 1;
+            d.gain(p, CharaRoleData.killExp(aliveBeforeKill) + (rival ? CharaRoleData.RIVAL_BONUS_EXP : 0));
             if (!riposteKill && (!d.hitPerfect || !knifeImpact(p, victim))) {
                 int preyCount = oldPreyCount;
                 String stage = d.level < 7 ? "kill_early" : d.level < 13 ? "kill_mid" : "kill_late";

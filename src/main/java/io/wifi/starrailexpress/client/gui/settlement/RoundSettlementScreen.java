@@ -31,7 +31,6 @@ import net.fabricmc.api.Environment;
 import net.minecraft.client.Minecraft;
 import org.agmas.noellesroles.game.roles.neutral.chara.client.CharaClientConfig;
 import org.agmas.noellesroles.game.roles.neutral.chara.client.CharaClientArchive;
-import org.agmas.noellesroles.game.roles.neutral.chara.client.CharaEffects;
 import org.agmas.noellesroles.game.roles.neutral.chara.client.CharaFont;
 import org.agmas.noellesroles.game.roles.neutral.chara.client.CharaPeace;
 import net.minecraft.client.gui.GuiGraphics;
@@ -175,6 +174,7 @@ public final class RoundSettlementScreen extends Screen {
             pennantDropSpring.snap(0.0F);
             sealImpactSpring.snap(0.0F);
         }
+        if (erased()) charaSlashTime = CinemaUiBridge.motionEnabled() ? 0.0F : 1.8F;
         playEndPianoOnce();
     }
 
@@ -195,6 +195,7 @@ public final class RoundSettlementScreen extends Screen {
             return;
         }
         soundPlayed = true;
+        if (erased()) return;
         minecraft.getSoundManager().play(SimpleSoundInstance.forUI(
                 localPlayerWon ? TMMSounds.UI_PIANO_WIN : TMMSounds.UI_PIANO_LOSE, 1.0F, 0.85F));
     }
@@ -219,8 +220,6 @@ public final class RoundSettlementScreen extends Screen {
     public void render(GuiGraphics g, int mouseX, int mouseY, float partialTick) {
         float dt = clock.tick();
         ambientTime += dt;
-        if (erased()) charaSlashTime = CharaClientConfig.full() && CinemaUiBridge.motionEnabled()
-                ? Math.min(1.4F, charaSlashTime + dt) : 1.4F;
         if (closing) {
             closeElapsed += dt;
             if (!CinemaUiBridge.motionEnabled() || closeElapsed >= EXIT_DISSOLVE_SECONDS) {
@@ -239,14 +238,22 @@ public final class RoundSettlementScreen extends Screen {
         float standardTime = timeline - apocalypseOffset();
         float headerT = smoothRange(standardTime, T_HEADER_MORPH_START, T_HEADER_MORPH_END);
         float mvpInT = mvpEntry != null ? smoothRange(standardTime, T_MVP_ENTER_START, T_MVP_ENTER_END) : 0.0F;
-        float deskT = smoothRange(timeline, deskStartTime(), deskEndTime());
+        float eraseHeroT = erased() ? SRETheme.easeOutCubic(smoothRange(charaSlashTime, 0.14F, 0.65F)) : 1.0F;
+        float eraseDeskT = erased() ? SRETheme.easeOutCubic(smoothRange(charaSlashTime, 0.38F, 1.05F)) : 1.0F;
+        float deskLayoutT = smoothRange(timeline, deskStartTime(), deskEndTime());
+        float deskT = deskLayoutT * eraseDeskT;
+        mvpInT *= eraseDeskT;
 
         // 计算全屏严格防碰撞的数学网格布局
         Layout L = computeLayout();
 
         // 1. 共享单星盘剧场底幕 + 阵营叙事粒子（退出期随 exitVis 丝滑消融透出 3D 大厅！）
-        if (!closing && erased() && charaSlashTime < 1.4F) g.fillGradient(0, 0, width, height, 0xFF050000, 0xFF480009);
-        else renderTheaterBackdrop(g, headerT, deskT, exitVis);
+        renderTheaterBackdrop(g, headerT, deskT, exitVis);
+        if (erased() && !closing && charaSlashTime < 1.25F) {
+            float ember = smoothRange(charaSlashTime, 0.05F, 0.35F) * (1.0F - smoothRange(charaSlashTime, 0.55F, 1.20F));
+            g.fillGradient(0, 0, width, height, SRETheme.withAlpha(0xFF140003, ember * 0.65F),
+                    SRETheme.withAlpha(0xFF52000B, ember * 0.55F));
+        }
         super.render(g, mouseX, mouseY, partialTick);
 
         // 2. 顶部宽银幕天鹅绒暗边（随进入案卷桌温柔撤离）
@@ -264,16 +271,16 @@ public final class RoundSettlementScreen extends Screen {
 
         // 4. 唯一 MVP 头版号外拍立得
         if (mvpEntry != null && mvpInT * exitVis > 0.01F) {
-            renderMorphingMvpEvidence(g, L, mvpInT * exitVis, deskT);
+            renderMorphingMvpEvidence(g, L, mvpInT * exitVis, deskLayoutT);
         }
 
         // 5. 唯一胜方旗帜 + 胜方宣言 + 命运火漆
-        renderMorphingHeroAndMasthead(g, L, dt, headerT, deskT * exitVis, exitVis, mouseX, mouseY);
+        renderMorphingHeroAndMasthead(g, L, dt, headerT, deskT * exitVis, exitVis * eraseHeroT, mouseX, mouseY);
 
         // 6. 底部复古怀表倒计时与悬停案情检视条
         if (deskT * exitVis > 0.15F) {
             renderFooterAndInspector(g, L, deskT * exitVis);
-        } else if (!closing) {
+        } else if (!closing && !erased()) {
             float skipAlpha = Mth.clamp((timeline - 0.55F) / 0.35F, 0.0F, 1.0F) * (1.0F - deskT);
             if (skipAlpha > 0.04F) {
                 g.drawCenteredString(font, Component.translatable("gui.sre.settlement.skip_hint"),
@@ -281,7 +288,11 @@ public final class RoundSettlementScreen extends Screen {
             }
         }
         if (peace != null && deskT > .25F) peace.render(g, false);
-        if (erased() && charaSlashTime < .62F) CharaEffects.slash(g, charaSlashTime / .62F);
+        if (erased() && !closing && charaSlashTime < 0.45F) {
+            float curtainAlpha = 1.0F - SRETheme.easeOutCubic(smoothRange(charaSlashTime, 0.0F, 0.42F));
+            if (curtainAlpha > 0.004F) g.fill(0, 0, width, height, SRETheme.withAlpha(0xFF000000, curtainAlpha));
+        }
+        if (erased()) charaSlashTime = CinemaUiBridge.motionEnabled() ? Math.min(1.8F, charaSlashTime + dt) : 1.8F;
     }
 
     private void beginSmoothClose() {
@@ -905,14 +916,15 @@ public final class RoundSettlementScreen extends Screen {
         String prefix = p.winner() ? "[胜] " : "";
         String nameLine = prefix + p.name() + (isSelf ? " [你]" : "");
         int nameCol = isSelf ? SRETheme.GILT : (p.dead() ? SRETheme.MUTED : SRETheme.IVORY);
-        boolean overwritten = erased() && !p.winner() && charaSlashTime >= .28F && charaSlashTime < 1.4F;
+        boolean overwritten = erased() && !p.winner() && CharaClientConfig.full()
+                && charaSlashTime >= 0.72F && charaSlashTime < 1.70F;
         boolean chara = org.agmas.noellesroles.role.ModRoles.CHARA.identifier().toString().equals(p.roleId()) && !overwritten;
         boolean frisk = chara && isFriskEntry(p);
         var alias = chara ? CharaIdentityClient.settlementName(p.uuid(), p.name(), prefix, isSelf, erased() && p.winner()) : null;
         if (alias != null) {
             g.drawString(font, net.minecraft.locale.Language.getInstance().getVisualOrder(font.substrByWidth(alias, avail)),
                     tx, y + 7, SRETheme.withAlpha(0xFFFF263E, alpha), false);
-        } else if (overwritten && (charaSlashTime > .7F || (int) (charaSlashTime * 25) % 2 == 0)) {
+        } else if (overwritten && (charaSlashTime >= 1.10F || (int) (charaSlashTime * 25) % 2 == 0)) {
             g.drawString(font, CharaFont.text("999999"), tx, y + 7, 0xFFFF0019, false);
         } else {
             g.drawString(font, MapUiGraphics.clip(font, nameLine, avail), tx, y + 7, SRETheme.withAlpha(nameCol, alpha), false);
@@ -924,8 +936,8 @@ public final class RoundSettlementScreen extends Screen {
         g.drawString(font, MapUiGraphics.clip(font, buildPlayerMicroStats(p), avail),
                 tx, y + h - 13, SRETheme.withAlpha(p.dead() ? 0xFFA36A6E : SRETheme.GOLD_DIM, alpha), false);
         CharaUiMeta.scar(g, avX, avY, avSize, isSelf, timeline >= deskEndTime() && peace == null);
-        if (overwritten && charaSlashTime > .65F) {
-            float cover = smoothRange(charaSlashTime, .65F, .95F) * (1.0F - smoothRange(charaSlashTime, 1.05F, 1.4F));
+        if (overwritten && charaSlashTime >= 1.10F) {
+            float cover = smoothRange(charaSlashTime, 1.10F, 1.40F) * (1.0F - smoothRange(charaSlashTime, 1.40F, 1.70F));
             CharaPeace.cross(g, x + 4, y + 3, w - 8, h - 6);
             if (cover > 0.01F) g.fill(x, y, x + w, y + h, SRETheme.withAlpha(0xFF090002, .85F * cover));
         }

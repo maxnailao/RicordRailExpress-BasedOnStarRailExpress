@@ -538,7 +538,7 @@
   "hud.noellesroles.chara.growth": "HOPE %s/100 · SPARE %s/%s · Past 70: PROTECT or CALM deed",
   "hud.noellesroles.chara.growth_wait": "HOPE 100/100 · SAVE unlocks 75s into the round",
   "hud.noellesroles.chara.growth_ready": "HOPE 100/100 · SPARE %s/%s · SAVE UNLOCKED",
-  "hud.noellesroles.chara.souls": "Chara   LV %s     SOULs %s / %s",
+  "hud.noellesroles.chara.souls": "Chara   LV %s     EXP %s / %s",
   "hud.noellesroles.chara.milestones": "LV 2 CHECK · 7 BREAK/Bell · 13 ERASE · 19 Genocide",
   "hud.noellesroles.chara.trial": "Judges: %s · Eliminate all non-exempt survivors",
   "hud.noellesroles.chara.alive": "Other survivors aboard: %s",

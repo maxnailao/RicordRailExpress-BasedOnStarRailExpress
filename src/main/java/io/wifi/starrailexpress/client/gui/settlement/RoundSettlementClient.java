@@ -176,6 +176,9 @@ public final class RoundSettlementClient {
                     clear();
                     return;
                 }
+                if (org.agmas.noellesroles.game.roles.neutral.chara.client.CharaCombatOverlay.isWaitingForEraseCurtain()) {
+                    return;
+                }
                 if (cachedSnapshot == null && (now - inactiveSeenAt) < SNAPSHOT_GRACE_MS) {
                     return;
                 }

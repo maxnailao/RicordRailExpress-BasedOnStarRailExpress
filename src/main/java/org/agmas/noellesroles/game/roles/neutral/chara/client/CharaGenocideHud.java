@@ -53,12 +53,14 @@ public final class CharaGenocideHud {
     private static long lastTickMs, lastFrame, pulseAt;
     private static boolean secondPulse, echo;
     private static float strength, severity, near, motion, invertPulse, yaw, pitch;
+    private static float breathPhase;
     static float fadeStep;
 
     static UUID owner() { return owner; }
     static float shaderStrength() { return strength; }
     static float shaderTier() { return severity; }
     static float shaderProximity() { return near; }
+    static float shaderBreath() { return 0.5F + 0.5F * Mth.sin(breathPhase); }
     static float shaderMotion() { return motion; }
     static float shaderInvert() {
         return CharaClientConfig.full() ? invertPulse * (float) Math.pow(.5, (Util.getMillis() - pulseAt) / 130.0) : 0;
@@ -72,6 +74,15 @@ public final class CharaGenocideHud {
 
     static boolean isLastJudgeLocal() {
         return viewer == 1 && judges == 1;
+    }
+
+    private static float proximityAt(Minecraft mc, float partialTick) {
+        if (mc.level == null || mc.player == null || owner == null) return 0;
+        var target = mc.level.getPlayerByUUID(owner);
+        if (target == null || target == mc.player || !GameUtils.isPlayerAliveAndSurvival(mc.player)
+                || DualityHud.blocked(target) || target.isInvisibleTo(mc.player)) return 0;
+        double distance = mc.player.getPosition(partialTick).distanceTo(target.getPosition(partialTick));
+        return distance <= 12 ? Mth.clamp((12F - (float) distance) / 9F, 0F, 1F) : 0F;
     }
 
     static void frame(boolean active) {
@@ -89,7 +100,11 @@ public final class CharaGenocideHud {
         float target = active && CharaClientConfig.enabled() ? (CharaClientConfig.full() ? 1 : .55F) : 0;
         strength += (target - strength) * fadeStep;
         severity += ((tier() == 3 ? 1F : tier() == 2 ? .62F : .25F) - severity) * fadeStep;
-        near += (proximity - near) * fadeStep;
+        float targetNear = target > 0 ? proximityAt(mc, mc.getTimer().getGameTimeDeltaPartialTick(false)) : 0F;
+        float nearStep = 1F - (float) Math.exp(-dt / 210.0);
+        near += (targetNear - near) * nearStep;
+        breathPhase = (breathPhase + (dt * 0.001F) * (2.1F + tier() * 0.35F + near * 1.15F))
+                % ((float) (Math.PI * 2.0));
         float speed = mc.player == null ? 0 : (float) mc.player.getDeltaMovement().horizontalDistance() * 3;
         motion += (Math.min(1, turn + speed) - motion) * fadeStep;
         if (secondPulse && now - opened >= 170) {
@@ -99,7 +114,7 @@ public final class CharaGenocideHud {
     }
 
     static void clear(boolean immediate) {
-        if (immediate) strength = severity = motion = near = 0;
+        if (immediate) strength = severity = motion = near = breathPhase = 0F;
         secondPulse = echo = false;
         lastBeat = 11;
         lastFrame = 0;
@@ -197,13 +212,11 @@ public final class CharaGenocideHud {
         if (!CharaClientConfig.enabled()) return;
         if (++ticks % (10 - tier() * 2) == 0)
             CharaWorldEffectsRenderer.ember(mc.player.position(), judges > 0 && mc.level.random.nextInt(6) == 0);
-        var target = mc.level.getPlayerByUUID(owner);
-        if (target != null && target != mc.player && GameUtils.isPlayerAliveAndSurvival(mc.player)
-                && mc.player.distanceToSqr(target) <= 144 && !DualityHud.blocked(target) && !target.isInvisibleTo(mc.player)) {
-            proximity = Mth.clamp((12 - mc.player.distanceTo(target)) / 9F, 0, 1);
-            heartbeat += 1F / (80 - 56 * proximity);
+        proximity = proximityAt(mc, 1F);
+        if (proximity > 0) {
+            heartbeat += 1F / (80 - 56 * near);
             if (heartbeat >= 1) {
-                sound(SoundEvents.WARDEN_HEARTBEAT, .22F + proximity * .4F, .9F);
+                sound(SoundEvents.WARDEN_HEARTBEAT, .22F + near * .4F, .9F);
                 heartbeat -= 1;
             }
         } else heartbeat = 0;
@@ -211,8 +224,7 @@ public final class CharaGenocideHud {
 
     static int alpha() {
         if (!CharaClientConfig.enabled()) return 0;
-        double wave = Math.sin(Util.getMillis() * (.002 + tier() * .001 + proximity * .004));
-        int value = (int) (32 + tier() * 24 + proximity * 84 + wave * (10 + tier() * 4));
+        int value = (int) (32 + tier() * 24 + near * 84 + Mth.sin(breathPhase) * (10 + tier() * 4));
         return CharaClientConfig.full() ? value : value / 2;
     }
 

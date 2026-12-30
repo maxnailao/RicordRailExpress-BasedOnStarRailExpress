@@ -31,6 +31,7 @@ public final class CharaEffects {
         effect.safeGetUniform("Strength").set(CharaGenocideHud.shaderStrength() * visibility);
         effect.safeGetUniform("Tier").set(CharaGenocideHud.shaderTier());
         effect.safeGetUniform("Proximity").set(CharaGenocideHud.shaderProximity());
+        effect.safeGetUniform("Breath").set(CharaGenocideHud.shaderBreath());
         effect.safeGetUniform("InvertPulse").set(CharaGenocideHud.shaderInvert() * visibility);
         effect.safeGetUniform("Motion").set(CharaGenocideHud.shaderMotion());
         effect.safeGetUniform("Elapsed").set(shaderTime());

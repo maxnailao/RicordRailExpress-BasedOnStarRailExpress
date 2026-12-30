@@ -18,7 +18,7 @@ import org.agmas.noellesroles.game.roles.neutral.chara.CharaSounds;
 
 import static org.agmas.noellesroles.game.roles.neutral.chara.client.CharaSprite.*;
 
-final class CharaCombatOverlay {
+public final class CharaCombatOverlay {
     private static Scene scene;
     private static long started;
     private static int cue;
@@ -65,6 +65,10 @@ final class CharaCombatOverlay {
     private static int age() { return (int) (Util.getMillis() - started); }
 
     static boolean refusing() { return scene == Scene.REFUSE && CharaClientConfig.enabled(); }
+
+    public static boolean isWaitingForEraseCurtain() {
+        return (scene == Scene.ERASE && !preview && age() < 2650) || Util.getMillis() < holdUntil;
+    }
 
     static boolean erasing() { return scene == Scene.ERASE || Util.getMillis() < holdUntil; }
 

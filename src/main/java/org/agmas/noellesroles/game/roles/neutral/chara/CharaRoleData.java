@@ -34,6 +34,11 @@ import org.agmas.noellesroles.init.ModEffects;
 import org.agmas.noellesroles.game.economy.MoneyFlow;
 
 public final class CharaRoleData extends SimpleRoleData {
+    public static final int MAX_EXP = 100;
+    public static final int ABSORB_EXP_CAP = 22;
+    public static final int CHECK_BONUS_EXP = 3;
+    public static final int RIVAL_BONUS_EXP = 4;
+
     final Set<UUID> spared = new HashSet<>();
     int required, kills, level = 1;
     int hp = 20, maxHp = 20;
@@ -126,7 +131,7 @@ public final class CharaRoleData extends SimpleRoleData {
         int others = Math.max(1, n - 1);
         limit = 0;
         required = Math.min(others, Math.clamp((n * 55 + 99) / 100, 4, 8));
-        threshold = Math.clamp(Math.round(others * .45F) * 20, 40, 160);
+        threshold = MAX_EXP;
     }
 
     @Override public void init() {
@@ -330,11 +335,40 @@ public final class CharaRoleData extends SimpleRoleData {
         publish();
     }
 
+    static int killExp(int aliveBeforeKill) {
+        return Math.clamp(Math.round(160F / Math.max(1, aliveBeforeKill)), 15, 36);
+    }
+
+    static int absorbExp(int aliveOthers) {
+        return Math.clamp(Math.round(40F / Math.max(1, aliveOthers)), 4, 8);
+    }
+
+    static int levelForExp(int exp, int maxExp) {
+        int cap = Math.max(1, maxExp);
+        if (exp <= 0) return 2;
+        if (exp >= cap) return 19;
+        long scaled = (long) exp * 100L;
+        long lv7At = (long) cap * 40L;
+        long lv13At = (long) cap * 75L;
+        if (scaled < lv7At) return 2 + (int) ((scaled * 5L) / lv7At);
+        if (scaled < lv13At) return 7 + (int) (((scaled - lv7At) * 6L) / (lv13At - lv7At));
+        return 13 + (int) (((scaled - lv13At) * 6L) / ((long) cap * 25L));
+    }
+
+    static int expForLevel(int lv, int maxExp) {
+        int cap = Math.max(1, maxExp);
+        if (lv <= 2) return 0;
+        if (lv >= 19) return cap;
+        if (lv < 7) return (int) (((long) (lv - 2) * cap * 40L + 499L) / 500L);
+        if (lv < 13) return (int) (((long) cap * 40L * 6L + (long) (lv - 7) * cap * 35L + 599L) / 600L);
+        return (int) (((long) cap * 75L * 6L + (long) (lv - 13) * cap * 25L + 599L) / 600L);
+    }
+
     void gain(ServerPlayer p, int amount) {
         if (level >= 19) return;
         souls = Math.min(threshold, souls + amount);
         int previous = level;
-        changeLevel(Math.min(19, 2 + souls * 17 / threshold));
+        changeLevel(levelForExp(souls, threshold));
         if (level > previous) {
             later(9, () -> CharaRole.sound(p, CharaSounds.LEVEL_UP));
             CharaMeta.advance(p, this, previous);
@@ -651,7 +685,9 @@ public final class CharaRoleData extends SimpleRoleData {
                         nearCorpse = false;
                         var victimId = body.getPlayerUuid();
                         SREPlayerShopComponent.KEY.get(p).addToBalance(CharaRole.ABSORB_COINS, MoneyFlow.IncomeType.SKILL);
-                        int amount = Math.min(5, threshold - 1 - souls);
+                        int aliveOthers = Math.max(1, CharaMeta.countSurvivors(p.serverLevel(), p, null, null));
+                        int capLeft = Math.max(0, CharaRole.ABSORB_CAP - absorbedSouls);
+                        int amount = Math.min(Math.min(absorbExp(aliveOthers), capLeft), Math.max(0, threshold - 1 - souls));
                         absorbedSouls += amount;
                         gain(p, amount);
                         if (!absorbCapNotified && absorbedSouls >= CharaRole.ABSORB_CAP) {

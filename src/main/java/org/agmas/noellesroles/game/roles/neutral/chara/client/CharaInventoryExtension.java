@@ -8,7 +8,6 @@ import io.wifi.starrailexpress.network.original.StoreBuyPayload;
 import io.wifi.starrailexpress.shop.client.ShopPriceClientCache;
 import io.wifi.starrailexpress.util.ShopEntry;
 import java.util.ArrayList;
-import java.util.Locale;
 import net.fabricmc.fabric.api.client.networking.v1.ClientPlayNetworking;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphics;
@@ -50,7 +49,7 @@ public final class CharaInventoryExtension implements RoleInventoryScreenExtensi
     }
 
     private static String souls(int value) {
-        return value % 20 == 0 ? Integer.toString(value / 20) : String.format(Locale.ROOT, "%.1f", value / 20F);
+        return Integer.toString(value);
     }
     private static boolean opened;
     static void resetNotebook() { opened = false; }

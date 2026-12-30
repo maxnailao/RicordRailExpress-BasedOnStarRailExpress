@@ -538,7 +538,7 @@
   "hud.noellesroles.chara.growth": "希望 %s/100 · 宽恕 %s/%s · 突破 70 需守护或威慑壮举",
   "hud.noellesroles.chara.growth_wait": "希望 100/100 · 正式开局满 75 秒后解锁 SAVE",
   "hud.noellesroles.chara.growth_ready": "希望 100/100 · 宽恕 %s/%s · SAVE 已解锁",
-  "hud.noellesroles.chara.souls": "Chara   LV %s     灵魂 %s / %s",
+  "hud.noellesroles.chara.souls": "Chara   LV %s     EXP %s / %s",
   "hud.noellesroles.chara.milestones": "LV 2 审视 · 7 碎格/截铃 · 13 抹除斩 · 19 种族灭绝",
   "hud.noellesroles.chara.trial": "审判者剩余 %s · 需清除全部非豁免存活者",
   "hud.noellesroles.chara.alive": "仍在车上的其他存活者：%s",

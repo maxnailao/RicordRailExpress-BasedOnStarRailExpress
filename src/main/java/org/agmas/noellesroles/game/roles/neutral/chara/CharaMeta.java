@@ -832,7 +832,7 @@ public final class CharaMeta {
         else if (lv < 13 && d.genocideActMode == CharaPackets.GenocideChoice.ERASE)
             d.genocideActMode = CharaPackets.GenocideChoice.BREAK;
         d.changeLevel(lv);
-        d.souls = lv == 20 ? d.threshold + 20 : (Math.max(0, lv - 2) * d.threshold + 16) / 17;
+        d.souls = lv == 20 ? d.threshold : CharaRoleData.expForLevel(lv, d.threshold);
         d.equip();
         if (lv < previous) refreshAtmosphere(p.serverLevel(), null);
         advance(p, d, previous);
@@ -906,7 +906,7 @@ public final class CharaMeta {
 
     private void startErase(ServerLevel level) {
         phase = Finale.PHASE_ERASE;
-        eraseEnd = level.getServer().getTickCount() + 64;
+        eraseEnd = level.getServer().getTickCount() + 56;
         CharaReplay.eraseDone(owner);
         each(level, viewer -> CharaPackets.play(viewer, CharaPackets.Scene.ERASE));
     }

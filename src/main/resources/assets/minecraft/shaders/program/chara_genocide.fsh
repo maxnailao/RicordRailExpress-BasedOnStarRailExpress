@@ -1,7 +1,7 @@
 #version 150
 uniform sampler2D DiffuseSampler;
 uniform vec2 OutSize;
-uniform float Strength, Tier, Proximity, InvertPulse, Motion, Elapsed;
+uniform float Strength, Tier, Proximity, InvertPulse, Motion, Elapsed, Breath;
 uniform vec4 CutA, CutB, KnifeImpact;
 uniform float CutPower, LastCut;
 in vec2 texCoord;
@@ -36,12 +36,13 @@ void main() {
     float dist = length(delta);
     vec2 dir = normalize(delta + vec2(0.0001));
     float edge = smoothstep(0.16, 0.92, dist * 2.0);
-    float breath = 0.5 + 0.5 * sin(Elapsed * (2.1 + Proximity * 0.6));
-    if ((Tier > 0.45 || Proximity > 0.25 || InvertPulse > 0.1) && abs(delta.y) > 0.28) {
-        vec2 seed = floor(vec2(uv.y * 90.0, Elapsed * 14.0));
+    float breath = clamp(Breath, 0.0, 1.0);
+    float tearWeight = max(smoothstep(0.45, 0.90, Tier) * 0.45, max(smoothstep(0.50, 0.95, Proximity) * 0.35, InvertPulse));
+    if (tearWeight > 0.02 && abs(delta.y) > 0.28) {
+        vec2 seed = floor(vec2(uv.y * 90.0, Elapsed * 10.0));
         float hash = fract(sin(dot(seed, vec2(12.9898, 78.233))) * 43758.5453);
-        if (abs(hash - 0.5) > 0.46 && fract(uv.y * 90.0) * OutSize.y < 160.0)
-            uv.x += sign(hash - 0.5) * Strength * (0.004 + 0.01 * InvertPulse);
+        if (abs(hash - 0.5) > 0.47 && fract(uv.y * 90.0) * OutSize.y < 160.0)
+            uv.x += sign(hash - 0.5) * Strength * tearWeight * (0.0025 + 0.009 * InvertPulse);
     }
     vec3 baseCol = tap(uv);
     float luma = lightness(baseCol);
