@@ -251,41 +251,15 @@ public class ModEffects {
     public static final Holder<MobEffect> WRAITH_MANIFEST = register("wraith_manifest",
             new SimpleMobEffect(MobEffectCategory.NEUTRAL, 0x8FD6FF));
 
-    /**
-     * 脚步消失
-     * - 中性效果，灰色
-     * - 拥有者的脚步声不会被任何人听到、疾跑粒子不显示（行为见
-     *   {@code org.agmas.noellesroles.mixin.FootstepVanishMixin} 对 {@code playStepSound} /
-     *   {@code canSpawnSprintParticle} 的拦截）。由 {@code FootstepVanishEffectSync} 广播给所有客户端，
-     *   使其它玩家侧运行的拦截也能查到该效果，从而真正做到“别人听不到脚步”。
-     */
+    /** 脚步消失。仅屏蔽移动脚步与疾跑粒子，同步给追踪该玩家的客户端。 */
     public static final Holder<MobEffect> FOOTSTEP_VANISH = register("footstep_vanish",
             new SimpleMobEffect(MobEffectCategory.NEUTRAL, 0x9E9E9E));
 
-    /**
-     * 静默潜行（特工被动）
-     * - 中性效果，浅蓝色
-     * - 特工专属被动效果，游戏开始时永久施加。
-     *   拥有该效果的玩家脚步声被完全屏蔽（与 {@link #FOOTSTEP_VANISH} 共用
-     *   {@code FootstepVanishMixin} / {@code FootstepVanishServerMixin} 拦截逻辑），
-     *   由 {@code FootstepVanishEffectSync} 广播给所有客户端。
-     */
+    /** 静默潜行。仅屏蔽移动脚步与疾跑粒子，同步给追踪该玩家的客户端。 */
     public static final Holder<MobEffect> JINGMOQIANXING = register("jingmoqianxing",
             new SimpleMobEffect(MobEffectCategory.NEUTRAL, 0x87CEFA));
 
-    /**
-     * 静步（脚步声屏蔽）
-     * - 中性效果，深青色
-     * - 专门屏蔽脚步声的效果，与 {@link #JINGMOQIANXING}（移动粒子隐藏）配合使用。
-     *   拥有该效果的玩家：
-     *   <ul>
-     *     <li>服务端：{@code FootstepVanishServerMixin} 拦截 {@code ServerLevel.playSeededSound*}，
-     *         阻止该玩家产生的声音广播给其他客户端。</li>
-     *     <li>客户端：{@code FootstepVanishMixin} 拦截 {@code Entity.playStepSound}，
-     *         阻止本地脚步声播放。</li>
-     *   </ul>
-     *   由 {@code FootstepVanishEffectSync} 广播给所有客户端。
-     */
+    /** 静步。仅屏蔽移动脚步与疾跑粒子，同步给追踪该玩家的客户端。 */
     public static final Holder<MobEffect> JINGBU = register("jingbu",
             new SimpleMobEffect(MobEffectCategory.NEUTRAL, 0x008B8B));
 
