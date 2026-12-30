@@ -21,6 +21,7 @@ import net.minecraft.world.phys.shapes.VoxelShape;
 import org.agmas.noellesroles.Noellesroles;
 import org.agmas.noellesroles.content.entity.SkyFlareEntity;
 
+import java.util.ArrayDeque;
 import java.util.Arrays;
 import java.util.HashMap;
 import java.util.Map;
@@ -63,7 +64,13 @@ public final class SkyFlareLighting {
     public static void blockChanged(BlockPos pos) {
         if (SOURCES.isEmpty()) return;
         SOURCES.forEach((flare, source) -> {
-            if (pos.closerToCenterThan(flare.position(), R + 1)) source.dirty = true;
+            if (pos.closerToCenterThan(flare.position(), R + 1)) {
+                // 门、围栏等形状也可能由位置相邻的方块决定。
+                for (int x = (pos.getX() - 1) >> 4; x <= (pos.getX() + 1) >> 4; x++)
+                    for (int y = (pos.getY() - 1) >> 4; y <= (pos.getY() + 1) >> 4; y++)
+                        for (int z = (pos.getZ() - 1) >> 4; z <= (pos.getZ() + 1) >> 4; z++)
+                            source.dirty.add(SectionPos.asLong(x, y, z));
+            }
         });
     }
 
@@ -72,15 +79,20 @@ public final class SkyFlareLighting {
         var pos = chunk.getPos();
         SOURCES.forEach((flare, source) -> {
             if (Math.abs(flare.getX() - pos.getMiddleBlockX()) <= R + 8
-                    && Math.abs(flare.getZ() - pos.getMiddleBlockZ()) <= R + 8) source.dirty = true;
+                    && Math.abs(flare.getZ() - pos.getMiddleBlockZ()) <= R + 8) {
+                int y = flare.getBlockY();
+                for (int cy = (y - R) >> 4; cy <= (y + R) >> 4; cy++)
+                    source.dirty.add(SectionPos.asLong(pos.x, cy, pos.z));
+            }
         });
     }
 
     private static void tick(ClientLevel world) {
         boolean changed = SOURCES.keySet().removeIf(e -> e.isRemoved() || e.level() != world);
+        long deadline = System.nanoTime() + 2_000_000L;
         for (var entry : SOURCES.entrySet()) {
             SkyFlareEntity flare = entry.getKey();
-            if (flare.isLit()) changed |= entry.getValue().update(world, flare);
+            if (flare.isLit()) changed |= entry.getValue().update(world, flare, deadline);
         }
         if (!changed) return;
 
@@ -135,61 +147,77 @@ public final class SkyFlareLighting {
     private static final class Source {
         private Long2ObjectOpenHashMap<DataLayer> light = new Long2ObjectOpenHashMap<>();
         private CompletableFuture<Long2ObjectOpenHashMap<DataLayer>> pending;
-        private Vec3 origin;
-        private boolean dirty;
+        private Snapshot snapshot;
+        private final LongOpenHashSet dirty = new LongOpenHashSet();
+        private final ArrayDeque<Long> work = new ArrayDeque<>();
         private int nextRefresh;
 
-        boolean update(ClientLevel level, SkyFlareEntity flare) {
+        boolean update(ClientLevel level, SkyFlareEntity flare, long deadline) {
             if (pending != null) {
                 if (!pending.isDone()) return false;
                 light = pending.join();
                 pending = null;
                 return true;
             }
-            // 开关门等变更合并处理；静态场景仅在悬停时计算一次。
-            if (!flare.position().equals(origin) || (dirty && flare.tickCount >= nextRefresh)) {
-                dirty = false;
-                nextRefresh = flare.tickCount + 5;
-                origin = flare.position();
-                Snapshot next = capture(level, origin);
-                pending = CompletableFuture.supplyAsync(next::compute, Util.backgroundExecutor())
+            // 后台射线只读快照。必须等上次计算完成，才能原地更新碰撞形状。
+            if (snapshot == null || !flare.position().equals(snapshot.origin)) {
+                var min = flare.blockPosition().offset(-R, -R, -R);
+                snapshot = new Snapshot(flare.position(), min, new VoxelShape[SIDE * SIDE * SIDE]);
+                work.clear();
+                dirty.clear();
+                var max = min.offset(2 * R, 2 * R, 2 * R);
+                for (int x = min.getX() >> 4; x <= max.getX() >> 4; x++)
+                    for (int z = min.getZ() >> 4; z <= max.getZ() >> 4; z++)
+                        for (int y = min.getY() >> 4; y <= max.getY() >> 4; y++)
+                            work.add(SectionPos.asLong(x, y, z));
+            } else if (work.isEmpty()) {
+                if (dirty.isEmpty() || flare.tickCount < nextRefresh) return false;
+                work.addAll(dirty);
+                dirty.clear();
+            }
+            while (!work.isEmpty()) {
+                if (System.nanoTime() >= deadline) return false;
+                snapshot.capture(level, work.removeFirst());
+            }
+            nextRefresh = flare.tickCount + 5;
+            pending = CompletableFuture.supplyAsync(snapshot::compute, Util.backgroundExecutor())
                         .exceptionally(error -> {
                             Noellesroles.LOGGER.error("计算信号枪照明失败", error);
                             return new Long2ObjectOpenHashMap<>();
                         });
-            }
             return false;
         }
     }
 
-    private static Snapshot capture(ClientLevel world, Vec3 origin) {
-        BlockPos min = BlockPos.containing(origin).offset(-R, -R, -R);
-        BlockPos max = min.offset(2 * R, 2 * R, 2 * R);
-        Snapshot snapshot = new Snapshot(origin, min, new VoxelShape[SIDE * SIDE * SIDE]);
-        for (int cx = min.getX() >> 4; cx <= max.getX() >> 4; cx++) {
-            for (int cz = min.getZ() >> 4; cz <= max.getZ() >> 4; cz++) {
-                LevelChunk chunk = world.getChunkSource().getChunkNow(cx, cz);
-                if (chunk == null) continue;
-                for (int cy = min.getY() >> 4; cy <= max.getY() >> 4; cy++) {
-                    int index = world.getSectionIndexFromSectionY(cy);
-                    if (index < 0 || index >= chunk.getSectionsCount()) continue;
-                    LevelChunkSection section = chunk.getSection(index);
-                    if (section.hasOnlyAir()) continue;
-                    for (BlockPos pos : BlockPos.betweenClosed(
-                            Math.max(cx * 16, min.getX()), Math.max(cy * 16, min.getY()), Math.max(cz * 16, min.getZ()),
-                            Math.min(cx * 16 + 15, max.getX()), Math.min(cy * 16 + 15, max.getY()), Math.min(cz * 16 + 15, max.getZ()))) {
-                        var state = section.getBlockState(pos.getX() & 15, pos.getY() & 15, pos.getZ() & 15);
-                        if (state.isAir() || !pos.closerToCenterThan(origin, R + 1)) continue;
-                        var shape = state.getCollisionShape(world, pos);
-                        if (!shape.isEmpty()) snapshot.shapes[snapshot.index(pos)] = shape;
-                    }
+    private record Snapshot(Vec3 origin, BlockPos min, VoxelShape[] shapes) {
+        void capture(ClientLevel world, long key) {
+            int x = SectionPos.x(key), y = SectionPos.y(key), z = SectionPos.z(key);
+            var max = min.offset(2 * R, 2 * R, 2 * R);
+            int x0 = Math.max(x * 16, min.getX()), x1 = Math.min(x * 16 + 15, max.getX());
+            int y0 = Math.max(y * 16, min.getY()), y1 = Math.min(y * 16 + 15, max.getY());
+            int z0 = Math.max(z * 16, min.getZ()), z1 = Math.min(z * 16 + 15, max.getZ());
+            if (x0 > x1 || y0 > y1 || z0 > z1) return;
+            LevelChunk chunk = world.getChunkSource().getChunkNow(x, z);
+            int idx = world.getSectionIndexFromSectionY(y);
+            LevelChunkSection section = chunk != null && idx >= 0 && idx < chunk.getSectionsCount()
+                    ? chunk.getSection(idx) : null;
+            if (section == null || section.hasOnlyAir()) {
+                for (int row = y0; row <= y1; row++) for (int col = z0; col <= z1; col++) {
+                    int start = index(new BlockPos(x0, row, col));
+                    Arrays.fill(shapes, start, start + x1 - x0 + 1, null);
                 }
+                return;
+            }
+            for (BlockPos pos : BlockPos.betweenClosed(x0, y0, z0, x1, y1, z1)) {
+                int i = index(pos);
+                shapes[i] = null;
+                var state = section.getBlockState(pos.getX() & 15, pos.getY() & 15, pos.getZ() & 15);
+                if (state.isAir() || !pos.closerToCenterThan(origin, R + 1)) continue;
+                var shape = state.getCollisionShape(world, pos);
+                if (!shape.isEmpty()) shapes[i] = shape;
             }
         }
-        return snapshot;
-    }
 
-    private record Snapshot(Vec3 origin, BlockPos min, VoxelShape[] shapes) {
         int index(BlockPos p) {
             return ((p.getY() - min.getY()) * SIDE + p.getZ() - min.getZ()) * SIDE + p.getX() - min.getX();
         }
