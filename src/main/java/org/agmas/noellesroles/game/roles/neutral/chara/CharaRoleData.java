@@ -464,6 +464,13 @@ public final class CharaRoleData extends SimpleRoleData {
         }
     }
 
+    private void cancelAbsorb(ServerPlayer owner) {
+        if (body != null && channel > 0 && !owner.hasDisconnected())
+            CharaPackets.fxOnly(owner, CharaPackets.FxType.SOUL_STOP, body.position());
+        body = null;
+        channel = 0;
+    }
+
     void absorb(PlayerBodyEntity target) {
         if (body != target) {
             body = target;
@@ -513,7 +520,7 @@ public final class CharaRoleData extends SimpleRoleData {
             events.clear();
             cancelBond(p, false, null);
             clearStar();
-            body = null;
+            cancelAbsorb(p);
             return;
         }
         while (!events.isEmpty() && events.peek().due() <= now) events.remove().action().run();
@@ -583,7 +590,7 @@ public final class CharaRoleData extends SimpleRoleData {
             later(10, () -> CharaPackets.say(p, taunt));
         }
         if (CharaRole.blocked(p)) {
-            body = null;
+            cancelAbsorb(p);
             if (nearCorpse) {
                 nearCorpse = false;
                 publish();
@@ -624,8 +631,7 @@ public final class CharaRoleData extends SimpleRoleData {
         }
         if (body != null) {
             if (!p.isShiftKeyDown() || !CharaRole.active(p) || !CharaRole.canAbsorb(p, body) || !p.hasLineOfSight(body)) {
-                CharaPackets.fxOnly(p, CharaPackets.FxType.SOUL_STOP, body.position());
-                body = null;
+                cancelAbsorb(p);
             } else {
                 if (channel == 0) CharaPackets.fxOnly(p, CharaPackets.FxType.SOUL_DRAW, body.position().add(0, .45, 0));
                 if (channel == 0) p.serverLevel().playSound(null, body.blockPosition(), CharaSounds.SOUL_ABSORB,
@@ -644,8 +650,8 @@ public final class CharaRoleData extends SimpleRoleData {
                         absorbedSouls += amount;
                         gain(p, amount);
                         CharaReplay.absorb(p, victimId, level);
-                    }
-                    body = null;
+                        body = null;
+                    } else cancelAbsorb(p);
                 }
             }
         }
