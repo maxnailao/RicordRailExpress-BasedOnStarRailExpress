@@ -30,7 +30,7 @@ import java.util.*;
 /**
  * 管理员专用三分页神话管理控制台：
  * <ul>
- *     <li><b>分页 1 · 当期 1% 神话配额池</b>：按箱子独立设置每个箱子的每周配额、重置计数、勾选当期 1% 神话饰品池；</li>
+ *     <li><b>分页 1 · 当期神话配额池</b>：按箱子独立设置每个箱子的每周配额、重置计数、勾选当期神话饰品池；</li>
  *     <li><b>分页 2 · 神话商店上架定价</b>：手动上架/下架任意饰品或皮肤，并为每件商品独立设定神话碎片价格；</li>
  *     <li><b>分页 3 · 红石箱子奖池配置</b>：自由往红石箱子内塞入或移出任意红皮/饰品，保存立即全服热生效。</li>
  * </ul>
@@ -97,6 +97,7 @@ public class MythicQuotaAdminScreen extends Screen {
     private VintageTrainTicketTheme.TicketButton quotaTabBtn;
     private VintageTrainTicketTheme.TicketButton shopTabBtn;
     private VintageTrainTicketTheme.TicketButton redstoneTabBtn;
+    private boolean syncRequested;
     private String lastSearch = "";
 
     private String toastMessage = "";
@@ -219,6 +220,12 @@ public class MythicQuotaAdminScreen extends Screen {
         this.toastUntilMs = System.currentTimeMillis() + 3_000L;
     }
 
+    @Override
+    public void resize(Minecraft client, int width, int height) {
+        flushNumberBox();
+        super.resize(client, width, height);
+    }
+
     private void switchTab(AdminTab next) {
         if (this.currentTab == next) return;
         flushNumberBox();
@@ -256,26 +263,27 @@ public class MythicQuotaAdminScreen extends Screen {
         int topTabW = (innerW - topGap * 2) / 3;
         quotaTabBtn = addRenderableWidget(new VintageTrainTicketTheme.TicketButton(
                 innerX, tabY, topTabW, 18,
-                Component.literal((currentTab == AdminTab.QUOTA_POOL ? "✦ " : "")
-                        + "当期" + formatPercentLabel(dropChance) + "配额(" + selectedPool.size() + ")"),
+                Component.empty(),
                 b -> switchTab(AdminTab.QUOTA_POOL),
                 currentTab == AdminTab.QUOTA_POOL
                         ? VintageTrainTicketTheme.ButtonStyle.PRIMARY
                         : VintageTrainTicketTheme.ButtonStyle.BRASS));
         shopTabBtn = addRenderableWidget(new VintageTrainTicketTheme.TicketButton(
                 innerX + topTabW + topGap, tabY, topTabW, 18,
-                Component.literal((currentTab == AdminTab.MYTHIC_SHOP ? "✦ " : "") + "神话商店(" + shopCatalog.size() + ")"),
+                Component.empty(),
                 b -> switchTab(AdminTab.MYTHIC_SHOP),
                 currentTab == AdminTab.MYTHIC_SHOP
                         ? VintageTrainTicketTheme.ButtonStyle.PRIMARY
                         : VintageTrainTicketTheme.ButtonStyle.BRASS));
         redstoneTabBtn = addRenderableWidget(new VintageTrainTicketTheme.TicketButton(
                 innerX + (topTabW + topGap) * 2, tabY, innerW - (topTabW + topGap) * 2, 18,
-                Component.literal((currentTab == AdminTab.REDSTONE_CRATE ? "✦ " : "") + "红石箱子池(" + redstonePool.size() + ")"),
+                Component.empty(),
                 b -> switchTab(AdminTab.REDSTONE_CRATE),
                 currentTab == AdminTab.REDSTONE_CRATE
                         ? VintageTrainTicketTheme.ButtonStyle.PRIMARY
                         : VintageTrainTicketTheme.ButtonStyle.BRASS));
+
+        refreshTopTabLabels();
 
         // ── Tab 1 独立 8 箱选择器条 ──
         crateStripX = innerX;
@@ -348,19 +356,7 @@ public class MythicQuotaAdminScreen extends Screen {
             chanceBox.setMaxLength(6);
             chanceBox.setFilter(s -> s.isEmpty() || s.matches("\\d{0,3}(\\.\\d{0,2})?"));
             chanceBox.setValue(formatPercentNumber(dropChance));
-            chanceBox.setResponder(raw -> {
-                String trimmed = raw == null ? "" : raw.trim();
-                if (trimmed.isEmpty() || trimmed.endsWith(".")) return;
-                try {
-                    double pct = Double.parseDouble(trimmed);
-                    if (!Double.isNaN(pct) && !Double.isInfinite(pct)) {
-                        double clampedPct = Mth.clamp(pct, 0.0, 100.0);
-                        dropChance = Math.round(clampedPct * 100.0) / 10000.0;
-                        refreshTopTabLabels();
-                    }
-                } catch (NumberFormatException ignored) {
-                }
-            });
+            chanceBox.setResponder(this::updateChance);
             addRenderableWidget(chanceBox);
 
             addRenderableWidget(new VintageTrainTicketTheme.TicketButton(
@@ -549,7 +545,11 @@ public class MythicQuotaAdminScreen extends Screen {
                 VintageTrainTicketTheme.ButtonStyle.BRASS));
 
         rebuildFilteredList();
-        ClientPlayNetworking.send(new MythicAdminSyncRequestC2SPayload(false));
+        // 切页和调整窗口也会重建控件，重复回包会覆盖尚未保存的编辑。
+        if (!syncRequested) {
+            syncRequested = true;
+            ClientPlayNetworking.send(new MythicAdminSyncRequestC2SPayload(false));
+        }
     }
 
     private void stepNumber(int delta) {
@@ -601,18 +601,17 @@ public class MythicQuotaAdminScreen extends Screen {
                 }
             }
         }
-        if (chanceBox != null && currentTab == AdminTab.QUOTA_POOL) {
-            String rawChance = chanceBox.getValue().trim();
-            if (!rawChance.isEmpty()) {
-                try {
-                    double pct = Double.parseDouble(rawChance);
-                    if (!Double.isNaN(pct) && !Double.isInfinite(pct)) {
-                        double clampedPct = Mth.clamp(pct, 0.0, 100.0);
-                        dropChance = Math.round(clampedPct * 100.0) / 10000.0;
-                    }
-                } catch (NumberFormatException ignored) {
-                }
-            }
+        if (chanceBox != null) chanceBox.setValue(formatPercentNumber(dropChance));
+    }
+
+    private void updateChance(String raw) {
+        // 输入框只接受三位整数和两位小数；允许清空或先输入小数点。
+        if (raw.isEmpty() || raw.equals(".")) return;
+        double pct = Mth.clamp(Double.parseDouble(raw), 0.0, 100.0);
+        double next = Math.round(pct * 100.0) / 10000.0;
+        if (next != dropChance) {
+            dropChance = next;
+            refreshTopTabLabels();
         }
     }
 
