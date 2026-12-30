@@ -140,16 +140,17 @@ public final class CharaKnifeAnim {
         boolean real = stack.is(CharaItems.KNIFE) && CharaItems.awakened(stack);
         boolean switched = !heldReal || lastSlot != slot;
         Action a = actions.get(p.getUUID());
+        boolean running = p.isSprinting() && !p.isSwimming() && !p.isFallFlying() && !p.isPassenger() && !p.isCrouching();
         if (real && switched && a == null) {
             equipStart = now;
-            flourish = p.isSprinting() ? 1 : CharaHud.state().getInt("lv") >= 7 && p.getRandom().nextInt(4) == 0 ? 2 : 0;
+            flourish = running ? 1 : CharaHud.state().getInt("lv") >= 7 && p.getRandom().nextInt(4) == 0 ? 2 : 0;
         }
         if (!real) equipStart = -500;
         lastSlot = slot;
         heldReal = real;
         previousSprint = sprint;
-        sprint = Math.clamp(sprint + (real && p.isSprinting() ? .24F : -.19F), 0F, 1F);
-        if (real && p.isSprinting() && p.onGround() && CharaEffects.isGenocideOwner(p.getUUID())
+        sprint = running ? Math.min(1F, sprint + .25F) : Math.max(0F, sprint - .2F);
+        if (real && running && p.onGround() && CharaEffects.isGenocideOwner(p.getUUID())
                 && CharaClientConfig.full() && p.tickCount % 5 == 0) {
             Vec3 side = Vec3.directionFromRotation(0, p.yBodyRot + 90).scale(.38 * sign(p));
             mc.level.addParticle(EMBER, p.getX() + side.x, p.getY() + .07, p.getZ() + side.z, 0, .035, 0);
@@ -248,6 +249,7 @@ public final class CharaKnifeAnim {
     }
 
     private static final Frame LOW = new Frame(-.08F, -.015F, -.11F, -6, -7, 4, -15);
+    private static final Frame RUN = new Frame(-.115F, -.025F, -.17F, -5, -11, 7, -14);
     private static final Frame HIGH = new Frame(-.115F, .32F, -.20F, -10, -22, 16, -25);
     private static final Frame REVERSE = new Frame(-.015F, .51F, -.36F, 14, -9, 32, 126);
     private static final Frame DESCEND = new Frame(-.69F, .36F, -.34F, 13, -8, 58, 111);
@@ -263,13 +265,13 @@ public final class CharaKnifeAnim {
         int lv = state.getInt("lv");
         if (!CharaItems.awakened(stack) && (a == null || !a.name.equals("awaken")))
             return using ? worn(state.getInt("awakenBase") + ticks, now) : Frame.ZERO;
-        float run = Mth.lerp(partial, previousSprint, sprint);
+        float run = ease(Mth.lerp(partial, previousSprint, sprint), 0, 1);
         float breath = lv >= 19 ? 0 : .011F * wave(now, .004) * (lv >= 13 ? .45F : 1);
         if (lv < 19 && CharaClientConfig.full() && state.getInt("hp") * 5 < state.getInt("maxHp") * 2)
             breath += .013F * wave(now, .012);
         Frame idle = LOW.to(new Frame(-.025F, -.035F, -.18F, 0, -20, 4, 10), ease(lv, 6, 19))
-                .to(REVERSE.to(LOW, .18F), run);
-        idle = new Frame(idle.x, idle.y + breath, idle.z, idle.roll, idle.rx, idle.ry, idle.rz);
+                .to(RUN, run);
+        idle = new Frame(idle.x, idle.y + breath * (1 - run), idle.z, idle.roll, idle.rx, idle.ry, idle.rz);
         if (a != null && a.name.equals("awaken") && age < 550) {
             Frame flick = new Frame(-.23F, .15F, -.29F, 14, -10, 48, 119);
             Frame catchBlade = new Frame(.05F, .09F, -.09F, -10, -12, 0, -42);
@@ -300,12 +302,11 @@ public final class CharaKnifeAnim {
         }
         float equip = now - equipStart;
         if (equip < 350) {
-            Frame from = switch (flourish) {
-                case 1 -> new Frame(.37F, .04F, -.10F, -5, -24, 10, 78);
-                case 2 -> new Frame(.12F, -.19F, -.12F, 6, -13, 5, 222);
-                default -> new Frame(.07F, -.26F, -.08F, 0, 12, -15, 120);
-            };
-            Frame catchBlade = new Frame(-.11F, .045F, -.17F, -6, -12, 5, flourish == 1 ? 154 : -32);
+            if (flourish == 1)
+                return new Frame(.01F, -.32F, -.12F, -5, -8, 6, -17).to(idle, ease(equip, 0, 210));
+            Frame from = flourish == 2 ? new Frame(.12F, -.19F, -.12F, 6, -13, 5, 222)
+                    : new Frame(.07F, -.26F, -.08F, 0, 12, -15, 120);
+            Frame catchBlade = new Frame(-.11F, .045F, -.17F, -6, -12, 5, -32);
             return from.to(catchBlade, ease(equip, 0, 195)).to(idle, ease(equip, 195, 350));
         }
         if (gazeAt > 0 && now - gazeAt < 3200)
@@ -367,7 +368,7 @@ public final class CharaKnifeAnim {
         return settle.to(idle, ease(time, a.kill && lv < 19 ? end - 85 : hitTime + 70, end));
     }
 
-    public static void applyThirdPerson(PlayerModel<?> model, Player p) {
+    public static void applyThirdPerson(PlayerModel<?> model, Player p, float limbAmount) {
         int s = sign(p);
         var main = s > 0 ? model.rightArm : model.leftArm;
         var off = s > 0 ? model.leftArm : model.rightArm;
@@ -376,8 +377,17 @@ public final class CharaKnifeAnim {
         boolean real = CharaItems.awakened(p.getMainHandItem());
         boolean boss = CharaEffects.isGenocideOwner(p.getUUID());
         boolean using = p.getUseItem().is(CharaItems.KNIFE);
-        if (a == null && !real && !using) return;
-        String name = a != null ? a.name : using ? real ? "charge" : "worn_charge" : "idle";
+        if (p.isFallFlying() || p.isSwimming() || p.isPassenger()) return;
+        if (real && !p.isCrouching()) {
+            // 保留原版步态的相位，出刀收势时直接混回当下的摆臂位置。
+            float stride = ease(limbAmount, .08F, 1F);
+            float rest = boss ? -.13F : main.xRot;
+            main.xRot = Mth.lerp(stride, rest, .27F + main.xRot * .40F);
+            main.zRot = Mth.lerp(boss ? 1 : stride, main.zRot, .13F * s);
+            (s > 0 ? model.rightSleeve : model.leftSleeve).copyFrom(main);
+        }
+        if (a == null && !using) return;
+        String name = a != null ? a.name : real ? "charge" : "worn_charge";
         float age = a == null ? 0 : now - a.start;
         float aim = model.head.xRot * .52F;
         float pitch = -.27F, yaw = .06F, roll = .08F, turn = 0, lean = 0, weight = 1;
@@ -412,7 +422,7 @@ public final class CharaKnifeAnim {
             case "charge" -> {
                 float t = a == null ? p.getTicksUsingItem() : age / 50F;
                 float flip = ease(t, 21, 28);
-                weight = a == null ? 1 : ease(t, 0, 7);
+                weight = ease(t, 0, 7);
                 pitch = Mth.lerp(flip, boss ? -1.85F : -2.37F, -.55F) + aim;
                 roll = .35F + .22F * flip;
                 yaw = -.18F + .36F * flip;
@@ -468,15 +478,8 @@ public final class CharaKnifeAnim {
                 roll = .18F;
                 weight = 1 - ease(age, 530, 885);
             }
-            default -> {
-                if (!boss && !p.isSprinting()) return;
-                pitch = p.isSprinting() ? .41F : -.13F;
-                roll = .13F;
-                weight = boss ? .97F : .68F;
-                counter = off.xRot;
-            }
+            default -> { return; }
         }
-        if (p.isFallFlying() || p.isSwimming() || p.isPassenger()) return;
         if (p.isCrouching()) lean *= .42F;
         model.head.xRot += head * weight;
         model.body.yRot += turn * s * weight;
@@ -521,13 +524,13 @@ public final class CharaKnifeAnim {
                 case "charge" -> 140 * ease(age, 1050, 1400);
                 case "perfect", "riposte", "stab" -> Mth.lerp(ease(age, 25, 120), a.rising() ? 140 : 0,
                         a.rising() ? 0 : 140) * (a.readyUntil > 0 ? 1 : 1 - ease(age, 215, 420));
-                case "riposte_ready" -> a.rising() ? 0 : 140;
+                case "riposte_ready" -> a.rising() ? 0 : 140 * ease(a.end - Util.getMillis(), 0, 145);
                 case "guard" -> 52 * ease(age, 0, 100) * (1 - ease(age, 660, 750));
                 case "deflect", "parry" -> 52 * (1 - ease(age, 80, 174));
                 case "ascend" -> 175 * (ease(age, 340, 550) - ease(age, 540, 830));
                 default -> 0;
             };
-        } else if (p.isSprinting() && CharaItems.awakened(p.getMainHandItem())) roll = 134;
+        }
         poses.mulPose(Axis.ZP.rotationDegrees(roll * sign(p)));
     }
 
@@ -550,7 +553,8 @@ public final class CharaKnifeAnim {
 
     static boolean busy(Player p, long now) {
         var a = actions.get(p.getUUID());
-        return p.getUseItem().is(CharaItems.KNIFE) || a != null && now < a.end || inspectAge(now) >= 0;
+        return heldReal && sprint > 0 || p.getUseItem().is(CharaItems.KNIFE)
+                || a != null && now < a.end || inspectAge(now) >= 0;
     }
 
     static long ascendAge(long now) { return ascendAt == 0 ? Long.MAX_VALUE : now - ascendAt; }

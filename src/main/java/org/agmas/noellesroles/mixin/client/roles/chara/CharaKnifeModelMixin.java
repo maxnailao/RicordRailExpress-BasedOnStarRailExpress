@@ -16,6 +16,6 @@ public abstract class CharaKnifeModelMixin {
     private void chara$knifePose(LivingEntity entity, float limbSwing, float limbAmount, float age,
                                  float yaw, float pitch, CallbackInfo ci) {
         if (entity instanceof Player player && player.getMainHandItem().is(CharaItems.KNIFE))
-            CharaKnifeAnim.applyThirdPerson((PlayerModel<?>) (Object) this, player);
+            CharaKnifeAnim.applyThirdPerson((PlayerModel<?>) (Object) this, player, limbAmount);
     }
 }
