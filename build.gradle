@@ -3,6 +3,13 @@ plugins {
     id 'maven-publish'
 }
 
+// 开发服与客户端在运行中仍会按需读取 class 和标签，打包或 clean 不能覆盖它们。
+def launchTask = gradle.startParameter.taskNames.collect { it.tokenize(':').last() }
+        .find { it in ['runClient', 'runServer'] }
+if (launchTask) {
+    layout.buildDirectory.set(layout.projectDirectory.dir(".gradle/runtime/${launchTask}"))
+}
+
 version = project.mod_version
 group = project.maven_group
 
