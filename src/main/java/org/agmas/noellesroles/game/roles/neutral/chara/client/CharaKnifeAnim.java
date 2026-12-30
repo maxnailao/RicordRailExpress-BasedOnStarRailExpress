@@ -431,19 +431,19 @@ public final class CharaKnifeAnim {
             float reach = 1 - ease(pitch, .25F, 1.18F);
             float carry = run * free;
             // 平视时把手腕留在画面下缘。斩击由持刀肩带动，空手向反方向收回。
-            main.z -= (3.7F + sweep * 2.3F - carry * .55F + step * .38F) * reach;
-            main.x += s * (sweep * 1.9F - carry * .44F);
-            main.xRot = pitch * .59F - 1.32F - frame.y * 1.03F - .12F * sweep
+            main.z -= (4.15F + sweep * 1.85F - carry * .55F + step * .38F) * reach;
+            main.x += s * (sweep * 1.9F - carry * .30F);
+            main.xRot = pitch * .62F - 1.396F - frame.y * .88F - .12F * sweep
                     + carry * .10F + step * (.07F + run * .055F);
-            main.yRot = s * (frame.x * 1.12F - .08F - sweep * .32F + sway * .045F);
+            main.yRot = s * (frame.x * 1.12F + .055F * free - .08F * (1 - free) - sweep * .32F + sway * .045F);
             main.zRot = s * (.16F + frame.roll * Mth.DEG_TO_RAD * .40F + carry * .09F);
             if (p.getOffhandItem().isEmpty()) {
                 float counter = stride * free * Mth.cos(phase - .37F);
                 float brace = lift * (1 - sweep);
-                off.z -= reach * (3.15F + counter * .85F - sweep * 1.6F);
-                off.xRot = pitch * .51F - 1.04F - .17F * brace + .29F * sweep
-                        - (.13F + run * .19F) * counter + .018F * wave(now, .003);
-                off.yRot = s * (.28F + .16F * brace - .20F * sweep + .07F * sway);
+                off.z -= reach * (4.45F + counter * .70F - sweep * 2.2F);
+                off.xRot = pitch * .71F - 1.32F - .12F * brace + .29F * sweep
+                        - (.095F + run * .18F) * counter + .018F * wave(now, .003);
+                off.yRot = s * (.29F + .12F * brace - .20F * sweep + .07F * sway);
                 off.zRot = -s * (.13F + .08F * carry + .12F * sweep);
             }
             model.rightSleeve.copyFrom(model.rightArm);
@@ -590,8 +590,8 @@ public final class CharaKnifeAnim {
             poses.scale(.70F, .70F, .70F);
             float carry = 1 - ease(Math.max(frame.y, -frame.x - .13F), .02F, .30F);
             poses.mulPose(Axis.XP.rotationDegrees(-8 + frame.rx * .46F + 14 * carry));
-            poses.mulPose(Axis.YP.rotationDegrees(sign(p) * -12 * carry));
-            poses.mulPose(Axis.ZP.rotationDegrees(sign(p) * frame.rz));
+            poses.mulPose(Axis.YP.rotationDegrees(sign(p) * 18 * carry));
+            poses.mulPose(Axis.ZP.rotationDegrees(sign(p) * (frame.rz + 23 * carry)));
             return;
         }
         var a = actions.get(p.getUUID());
