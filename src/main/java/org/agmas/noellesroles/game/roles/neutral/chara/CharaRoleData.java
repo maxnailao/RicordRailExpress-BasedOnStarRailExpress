@@ -492,19 +492,15 @@ public final class CharaRoleData extends SimpleRoleData {
         if (cuffed && !wasCuffed) CharaPackets.say(p, "handcuffed");
         wasCuffed = cuffed;
         if (riposteUntil != 0) {
-            if (!CharaRole.active(p) || CharaMeta.disarmed(p) || CharaRole.data(p) != this) {
+            boolean current = CharaRole.data(p) == this;
+            boolean interrupted = !current || !CharaRole.active(p) || CharaMeta.disarmed(p);
+            if (interrupted || now >= riposteUntil) {
+                if (!interrupted && riposteActive) CharaPackets.say(p, "riposte_miss");
+                if (current && ripostePendingCd > 0 && knifeAt <= now && GameUtils.isPlayerAliveAndSurvival(p))
+                    CharaRole.knifeCooldown(p, this, ripostePendingCd);
                 CharaPackets.knifeAction(p, "clear", 0);
                 clearRiposte();
-                if (CharaRole.data(p) == this) publish();
-            } else if (now >= riposteUntil) {
-                if (riposteActive) CharaPackets.say(p, "riposte_miss");
-                if (ripostePendingCd > 0 && knifeAt <= now) {
-                    knifeAt = now + ripostePendingCd;
-                    p.getCooldowns().addCooldown(CharaItems.KNIFE, ripostePendingCd);
-                }
-                CharaPackets.knifeAction(p, "clear", 0);
-                clearRiposte();
-                publish();
+                if (current) publish();
             }
         }
         if (org.agmas.noellesroles.game.roles.vigilante.cowboy.CowboyDuelManager.isInDuel(p.getUUID())) return;

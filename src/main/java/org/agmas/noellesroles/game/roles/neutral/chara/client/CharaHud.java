@@ -210,7 +210,13 @@ public final class CharaHud {
         CharaMeta.setLocalGenocideOwnerProbe(player -> CharaEffects.isGenocideOwner(player.getUUID()));
         CharaItems.setLocalKnifeProbes(p -> {
             int ticks = Util.getMillis() - lastReleaseAt <= 120 ? lastReleaseTicks : p.getTicksUsingItem();
-            return perfectAim(p, ticks) ? 4.2F : 4F;
+            boolean perfect = perfectAim(p, ticks);
+            float reach = perfect ? 4.2F : 3F;
+            // 原版射线可以先碰到扩大的碰撞箱，服务端还会检查玩家中心距离。
+            if (KnifeItem.getKnifeTarget(p, reach) instanceof EntityHitResult hit
+                    && hit.getEntity() instanceof Player target && p.distanceTo(target) > (perfect ? 4.25 : 3.0))
+                return 0F;
+            return reach;
         }, p -> {
             if (p != Minecraft.getInstance().player || state.getInt("riposte") <= 0) return false;
             state.putInt("riposte", 0);

@@ -478,12 +478,11 @@ public final class CharaItems {
                 var data = CharaRole.data(player);
                 CharaPackets.knifeAction(player, "clear", 0);
                 if (data == null || data.chargeStartTick < 0) return true;
-                long elapsed = world.getGameTime() - data.chargeStartTick;
                 data.chargeStartTick = -1;
-                if ((elapsed >= 8 || usedTicks >= 8) && canStartKnifeCharge(world, player, InteractionHand.MAIN_HAND, stack)) {
-                    float center = (elapsed + usedTicks) * .5F;
-                    data.releaseTicks = center;
-                    data.crit = isPerfectWindow(center, data.isFrenzyActive(world.getGameTime()));
+                if (usedTicks >= 8 && usedTicks <= KNIFE_RETURN_END_TICKS && canStartKnifeCharge(world, player, InteractionHand.MAIN_HAND, stack)) {
+                    // 时间宝石只减慢物品使用进度，世界时间仍正常流逝。
+                    data.releaseTicks = usedTicks;
+                    data.crit = isPerfectWindow(usedTicks, data.isFrenzyActive(world.getGameTime()));
                     CharaPackets.knifeAction(player, data.crit ? "perfect" : "stab", data.crit ? 10 : 7);
                     data.stabUntil = world.getGameTime() + 5;
                     player.getCooldowns().addCooldown(KNIFE, 80);
