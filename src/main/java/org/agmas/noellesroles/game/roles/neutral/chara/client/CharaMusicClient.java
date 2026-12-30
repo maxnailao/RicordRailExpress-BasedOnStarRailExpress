@@ -140,11 +140,11 @@ public final class CharaMusicClient {
         if (enabled && active && !blocked && !choice && !settlement(client) && voidVolume == 0 && pacifistTrack == null) {
             if (now < bellNobodyUntilMs) nobodyVolume = CharaClientConfig.full() ? .42F : .28F;
             else if (CharaHud.inRound() && CharaHud.state().getInt("lv") >= 13 && CharaHud.state().getInt("lv") < 19)
-                nobodyVolume = CharaClientConfig.full() ? .28F : .18F;
+                nobodyVolume = CharaClientConfig.full() ? .20F : .13F;
             else if (publicTier >= 13) {
                 boolean blackout = SREWorldBlackoutComponent.KEY.get(client.level).isBlackoutActive();
-                nobodyVolume = blackout ? (CharaClientConfig.full() ? .34F : .22F)
-                        : (CharaClientConfig.full() ? .24F : .16F);
+                nobodyVolume = blackout ? (CharaClientConfig.full() ? .24F : .16F)
+                        : (CharaClientConfig.full() ? .17F : .11F);
             }
         }
         nobodyTrack = update(client, nobodyTrack, CHARA_NOBODY_CAME, nobodyVolume, 7, voidTrack == null && pacifistTrack == null);
