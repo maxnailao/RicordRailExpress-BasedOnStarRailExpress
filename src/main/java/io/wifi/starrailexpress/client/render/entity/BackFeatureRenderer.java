@@ -38,9 +38,6 @@ public class BackFeatureRenderer extends RenderLayer<AbstractClientPlayer, Playe
     public static final String BACK_NACHONEKO_NEWOUTFIT = "nachoneko_newoutfit";
     private static final String PENGUIN_BODY = "penguin_body";
 
-    /** 诊断用：每个玩家每种背饰只记录一次渲染 */
-    private static final java.util.Set<String> RENDER_LOGGED = new java.util.HashSet<>();
-
     /** 仓库/图鉴预览覆盖（仅作用于本地玩家）：null=不干预；空串=强制隐藏；其他=强制显示指定背饰 */
     @Nullable
     private static String previewBackOverride = null;
@@ -105,12 +102,6 @@ public class BackFeatureRenderer extends RenderLayer<AbstractClientPlayer, Playe
         String normalized = resolveBack(player);
         if (normalized == null) {
             return;
-        }
-
-        String logKey = player.getUUID() + ":" + normalized;
-        if (RENDER_LOGGED.size() < 256 && RENDER_LOGGED.add(logKey)) {
-            io.wifi.starrailexpress.SRE.LOGGER.info("[BackSync] BackFeatureRenderer rendering '{}' for {}",
-                    normalized, player.getName().getString());
         }
 
         if (BACK_CAT_MAID.equalsIgnoreCase(normalized)) {
