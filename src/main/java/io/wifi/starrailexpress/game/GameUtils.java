@@ -1235,7 +1235,6 @@ public class GameUtils {
         // --- 音乐盒：播放胜利方击杀最多玩家的凯旋音乐 ---
         playVictoryMusicBox(world, roundEnd, gameComponent);
         // --- 结束新增统计数据更新逻辑 (胜利/失败) ---
-        // roundEnd.sync();
         // Show replay to all players
         gameComponent.getGameMode().showReplay(world, roundEnd, gameComponent);
         if (SREConfig.instance().logGameEvent) {
@@ -1251,6 +1250,7 @@ public class GameUtils {
         trainComponent.setTimeOfDay(SRETrainWorldComponent.TimeOfDay.NOON);
 
         resetEntities(world);
+        roundEnd.sync();
 
         // reset all players
         for (ServerPlayer player : world.getServer().getPlayerList().getPlayers()) {
@@ -1279,8 +1279,6 @@ public class GameUtils {
         gameComponent.setGameStatus(SREGameWorldComponent.GameStatus.INACTIVE);
         trainComponent.setTime(0);
         gameComponent.roleWorldComponent.sync();
-
-        roundEnd.sync();
 
         if (AutoShutdownWhenNotRunningCommand.autoShutdownWhenGameNotRunning) {
             world.getServer().getPlayerList().broadcastSystemMessage(

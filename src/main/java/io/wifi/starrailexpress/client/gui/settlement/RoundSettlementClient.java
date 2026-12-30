@@ -198,6 +198,8 @@ public final class RoundSettlementClient {
                         : buildFallbackSnapshot(client, roundEnd, game);
                 pendingOpen = false;
                 handlingCurrentEnd = true;
+                game.setFade(0);
+                io.wifi.starrailexpress.client.SREClient.syncFadeMasterVolume(client, game);
                 client.setScreen(new RoundSettlementScreen(payload));
             }
         }

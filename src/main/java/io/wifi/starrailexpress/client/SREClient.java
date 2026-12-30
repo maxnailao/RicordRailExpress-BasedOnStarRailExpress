@@ -22,6 +22,7 @@ import io.wifi.starrailexpress.client.fourthroom.FourthRoomTableHud;
 import io.wifi.starrailexpress.client.gui.*;
 import io.wifi.starrailexpress.client.gui.screen.*;
 import io.wifi.starrailexpress.client.gui.screen.gamemode.role_rotation.RoleRotationScreen;
+import io.wifi.starrailexpress.client.gui.settlement.RoundSettlementClient;
 import io.wifi.starrailexpress.client.model.GeneralModelLoadingPlugin;
 import io.wifi.starrailexpress.client.model.TMMModelLayers;
 import io.wifi.starrailexpress.client.render.block_entity.*;
@@ -117,6 +118,7 @@ import org.agmas.noellesroles.game.modes.fourthroom.network.FourthRoomTableEffec
 import org.agmas.noellesroles.game.modes.fourthroom.network.OpenFourthRoomPeekDeckPayload;
 import org.agmas.noellesroles.game.roles.neutral.monokuma.YinYangSwordItem;
 import org.agmas.noellesroles.init.SREFumoBlocks;
+import org.jetbrains.annotations.Nullable;
 import org.lwjgl.glfw.GLFW;
 import org.slf4j.LoggerFactory;
 import org.spongepowered.include.com.google.gson.JsonSyntaxException;
@@ -171,6 +173,19 @@ public class SREClient implements ClientModInitializer {
     public static KeyMapping statsKeybind; // 新增统计面板热键
     public static KeyMapping warehouseKeybind; // CS2 仓库热键
     public static KeyMapping werewolfUiKeybind; // 狼人杀操作界面热键
+
+    public static void syncFadeMasterVolume(Minecraft mc, @Nullable SREGameWorldComponent component) {
+        if (mc == null || mc.options == null || mc.getSoundManager() == null)
+            return;
+        int fade = component == null || RoundSettlementClient.shouldSuppressWorldFade() ? 0 : component.getFade();
+        float master = mc.options.getSoundSourceVolume(SoundSource.MASTER);
+        float fadeProgress = Mth.clamp((float) fade / GameConstants.FADE_TIME, 0.0F, 1.0F);
+        float volume = fade > 0 ? Mth.clamp(Mth.lerp(fadeProgress, master, 0.0F), 0.0F, master) : master;
+        if (lastFadeVolume != volume) {
+            mc.getSoundManager().updateSourceVolume(SoundSource.MASTER, volume);
+            lastFadeVolume = volume;
+        }
+    }
 
     /**
      * 打开狼人杀操作界面（根据当前阶段选择投票界面或行动界面）
@@ -647,14 +662,7 @@ public class SREClient implements ClientModInitializer {
 
             // Fade sound with game start / stop fade
             SREGameWorldComponent component = SREGameWorldComponent.KEY.get(clientWorld);
-            Minecraft mc = Minecraft.getInstance();
-            float master = mc.options.getSoundSourceVolume(SoundSource.MASTER);
-            float volume = component.getFade() > 0
-                    ? Mth.map(component.getFade(), 0, GameConstants.FADE_TIME, master, 0) : master;
-            if (lastFadeVolume != volume) {
-                mc.getSoundManager().updateSourceVolume(SoundSource.MASTER, volume);
-                lastFadeVolume = volume;
-            }
+            syncFadeMasterVolume(Minecraft.getInstance(), component);
 
             if (player != null) {
                 StoreRenderer.tick();
