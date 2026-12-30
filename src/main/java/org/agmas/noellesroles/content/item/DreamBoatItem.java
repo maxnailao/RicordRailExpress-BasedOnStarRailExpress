@@ -60,12 +60,16 @@ public class DreamBoatItem extends Item implements AdventureUsable {
         }
         BlockPos placePos = context.getClickedPos().relative(context.getClickedFace());
         Vec3 pos = Vec3.atBottomCenterOf(placePos);
-        DreamRoleData dreamData = RoleData.getNullable(DreamRoleData.class, sp);
-        if (dreamData == null || !dreamData.placeBoat(sp, pos)) {
+        if (!place(sp, pos)) {
             return InteractionResult.FAIL;
         }
         player.getCooldowns().addCooldown(this,
                 NoellesRolesConfig.instance().dreamBoatCooldownSeconds * 20);
         return InteractionResult.SUCCESS;
+    }
+
+    protected boolean place(ServerPlayer player, Vec3 pos) {
+        var data = RoleData.getNullable(DreamRoleData.class, player);
+        return data != null && data.placeBoat(player, pos);
     }
 }

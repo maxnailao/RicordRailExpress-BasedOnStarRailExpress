@@ -8,7 +8,6 @@ import io.wifi.starrailexpress.network.original.StoreBuyPayload;
 import io.wifi.starrailexpress.shop.client.ShopPriceClientCache;
 import io.wifi.starrailexpress.util.ShopEntry;
 import java.util.ArrayList;
-import java.util.Locale;
 import net.fabricmc.fabric.api.client.networking.v1.ClientPlayNetworking;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphics;
@@ -50,11 +49,20 @@ public final class CharaInventoryExtension implements RoleInventoryScreenExtensi
     }
 
     private static String souls(int value) {
-        return value % 20 == 0 ? Integer.toString(value / 20) : String.format(Locale.ROOT, "%.1f", value / 20F);
+        return Integer.toString(value);
     }
+    private static boolean opened;
+    static void resetNotebook() { opened = false; }
+
     @Override public void onInventoryScreenInitTail(LimitedInventoryScreen screen) {
-        screen.addRoleWidget(new Panel(screen));
-        CharaDialogueOverlay.notebook();
+        var panel = new Panel(screen);
+        screen.addRoleWidget(panel);
+        if (!opened && !CharaHud.isHuman() && !CharaHud.state().getCompound("notes").isEmpty()
+                && CharaClientConfig.full() && !CharaMetaMemory.inCalm()) {
+            opened = true;
+            panel.rewriteStart = net.minecraft.Util.getMillis();
+            if (CharaDialogueOverlay.hasLine("memory.notebook")) CharaDialogueOverlay.react("memory.notebook");
+        } else CharaDialogueOverlay.notebook();
     }
 
     private static String label(String key, Object... args) {
@@ -62,7 +70,24 @@ public final class CharaInventoryExtension implements RoleInventoryScreenExtensi
     }
 
     private static final class Panel extends AbstractWidget {
+        private long rewriteStart = -1;
         private static final int ROWS = 4;
+        // 各行从左向右为观察、宽恕、守护、挡死和救赎，低分辨率也使用整像素。
+        private static final int[][] SYMBOLS = {
+                {0, 14, 17, 21, 17, 14, 0}, {17, 27, 21, 17, 17, 17, 0},
+                {31, 17, 17, 17, 17, 10, 4}, {10, 31, 27, 23, 10, 4, 0}, {4, 4, 14, 31, 14, 4, 4}
+        };
+
+        private static void emblem(GuiGraphics g, int x, int y, int bonds) {
+            int rank = bonds == 0 ? 0 : Integer.SIZE - Integer.numberOfLeadingZeros(bonds);
+            int[] glyph = SYMBOLS[rank];
+            for (int row = 0; row < 7; row++) {
+                for (int col = 0; col < 5; col++)
+                    if ((glyph[row] & (16 >> col)) != 0)
+                        g.fill(x + col, y + row, x + col + 1, y + row + 1, rank == 0 ? 0xFFB4A9A9 : 0xFFFFD55E);
+                if (rank != 0) g.fill(x + 5 - row, y + row, x + 6 - row, y + row + 1, 0xFFEF1835);
+            }
+        }
         private static final int SHOP_Y = 96;
         private record Card(ShopEntry entry, int originalIndex, int x, int y) {
             boolean contains(double mx, double my) {
@@ -147,17 +172,18 @@ public final class CharaInventoryExtension implements RoleInventoryScreenExtensi
         }
 
         @Override public void onClick(double mouseX, double mouseY) {
-            if (!CharaHud.isHuman()) return;
             int column = (int) ((mouseX - getX()) / scale), row = (int) ((mouseY - getY()) / scale);
             var state = CharaHud.state();
             if (column >= 113 && row >= 7 && row < 65) {
-                int pages = Math.max(1, (state.getCompound("notes").size() + ROWS - 1) / ROWS);
+                var records = state.getCompound(CharaHud.isHuman() ? "notes" : "huntNotes");
+                int pages = Math.max(1, (records.size() + ROWS - 1) / ROWS);
                 page = (page + 1) % pages;
                 CharaClientArchive.sound(CharaSounds.UI_SELECT);
             } else if (column >= 7 && column < 110 && row >= 7 && row < 64) {
                 int index = (row - 7) / 19;
                 if (row >= 7 + index * 19 + 17) return;
-                if (index > 0 && state.getInt("stage") < 2) return;
+                if (CharaHud.isHuman() ? index > 0 && state.getInt("stage") < 2
+                        : state.getInt("lv") < CharaPackets.GenocideChoice.values()[index].requiredLevel()) return;
                 ClientPlayNetworking.send(new CharaPackets.Action(CharaPackets.Choice.values()[index]));
                 CharaClientArchive.sound(CharaSounds.UI_SELECT);
             }
@@ -168,24 +194,11 @@ public final class CharaInventoryExtension implements RoleInventoryScreenExtensi
         }
 
         private void reading(GuiGraphics graphics, String clue, int top) {
-            int divider = clue.indexOf(':');
-            if (divider > 0) {
-                try {
-                    int atk = Integer.parseInt(clue, 0, divider, 10);
-                    int def = Integer.parseInt(clue, divider + 1, clue.length(), 10);
-                    int color = atk >= 15 ? 0xFFFF5050 : atk >= 8 ? 0xFFFFBC45 : def >= 10 ? 0xFF7AD7FF : -1;
-                    line(graphics, "ATK " + atk + "  DEF " + def, 199, top, color, 81);
-                    return;
-                } catch (NumberFormatException ignored) {
-                    clue = "";
-                }
-            }
             String text = switch (clue) {
-                case "guard" -> label("guard_label");
-                case "blood", "clear" -> label(clue);
+                case "uneasy", "clear" -> label(clue);
                 default -> "—";
             };
-            line(graphics, text, 199, top, clue.equals("blood") ? 0xFFFF5050 : -1, 81);
+            line(graphics, text, 199, top, clue.equals("uneasy") ? 0xFFFFBC45 : -1, 81);
         }
 
         private void renderShop(GuiGraphics graphics, double mouseX, double mouseY) {
@@ -295,30 +308,98 @@ public final class CharaInventoryExtension implements RoleInventoryScreenExtensi
                 int spared = state.getInt("spared"), required = state.getInt("required");
                 if (state.getInt("stage") >= 3)
                     line(graphics, label("growth_ready", spared, required), 8, 66, 0xFFFFDA6A, 288);
+                else if (state.getInt("hope") >= 100 && state.getInt("deeds") > 0)
+                    line(graphics, label("growth_wait"), 8, 66, 0xFFFFDA6A, 288);
                 else
                     line(graphics, label("growth", state.getInt("hope"), spared, required), 8, 66, -1, 288);
                 String status = state.getBoolean("star") ? "star_auto" : state.getBoolean("peaceSaved") ? "spent" : "star_unused";
                 line(graphics, star + "  " + label(status), 8, 78, 0xFFFFDD78, 134);
                 CharaFont.fit(graphics, label("frisk_no_food"), 146, 78, 150, 0xFFA8A29A, true);
             } else {
-                line(graphics, label("souls", state.getInt("lv"), souls(state.getInt("souls")), souls(state.getInt("threshold"))), 9, 8, 0xFFFF4747, 230);
-                line(graphics, label("milestones"), 9, 22, -1, 288);
-                line(graphics, label("trial", state.getInt("judges"), state.getInt("limit")), 9, 36, 0xFFFFBC45, 288);
-                line(graphics, label("alive", state.getInt("survivors")), 9, 50, -1, 288);
-                line(graphics, label("rival", state.getString("rival").isEmpty() ? "—" : state.getString("rival")), 9, 64, 0xFFFF9090, 288);
+                int level = state.getInt("lv");
+                for (var choice : CharaPackets.GenocideChoice.values()) {
+                    int top = 7 + choice.ordinal() * 19;
+                    boolean locked = level < choice.requiredLevel();
+                    boolean hover = mouseX >= getX() + 7 * scale && mouseX < getX() + 110 * scale
+                            && mouseY >= getY() + top * scale && mouseY < getY() + (top + 17) * scale;
+                    boolean selected = choice == CharaHud.genocideMode();
+                    int color = locked ? 0xFF777777 : hover ? 0xFFFFCCAA : selected ? 0xFFFF5364 : 0xFFD4223A;
+                    graphics.fill(7, top, 110, top + 17, color);
+                    graphics.fill(8, top + 1, 109, top + 16, !locked && (selected || hover) ? 0xFF42000B : 0xFF090005);
+                    line(graphics, label("gmode." + choice), 11, top + 4, color, 64);
+                    int cd = (state.getInt(CharaHud.cooldownKey(choice)) + 19) / 20;
+                    String status = locked ? "LV " + choice.requiredLevel() : cd > 0 ? cd + "s" : "";
+                    if (!status.isEmpty()) CharaFont.fit(graphics, status, 76, top + 4, 30, color, true);
+                }
+                var records = state.getCompound("huntNotes");
+                var names = new ArrayList<>(records.getAllKeys());
+                names.sort(String.CASE_INSENSITIVE_ORDER);
+                int pages = Math.max(1, (names.size() + ROWS - 1) / ROWS);
+                page %= pages;
+                long age = rewriteStart < 0 ? 800 : net.minecraft.Util.getMillis() - rewriteStart;
+                String title = label("hunt_roster") + " " + (page + 1) + "/" + pages + (pages > 1 ? " »" : "");
+                if (age < 800) {
+                    float t = Math.clamp((age - 310) / 490F, 0, 1);
+                    CharaFont.overwrite(graphics, label("notes"), title, t, age, 155, 7, 1F,
+                            age < 310 ? 0xFFFFCC55 : 0xFFFF3343, false, 76);
+                    if (age > 100 && age < 540)
+                        graphics.fill(117 + Math.max(0, (int)(age - 330) * 76 / 210), 11,
+                                117 + Math.min(76, (int)(age - 100) * 76 / 210), 12, 0xFFFF1534);
+                } else line(graphics, title, 117, 7, 0xFFFF4455, 76);
+                if (state.getBoolean("refugeeHijack")) {
+                    CharaFont.fit(graphics, label("hijack_vessel_tag"), 195, 7, 101, 0xFFFF3343, true);
+                } else {
+                    long refugeeAge = net.minecraft.Util.getMillis() % 8000;
+                    var player = Minecraft.getInstance().player;
+                    if (player != null && CharaClientConfig.full() && !CharaMetaMemory.inCalm() && refugeeAge < 900
+                            && org.agmas.harpymodloader.component.WorldModifierComponent.KEY.get(player.level())
+                            .isModifier(player.getUUID(), pro.fazeclan.river.stupid_express.constants.SEModifiers.REFUGEE)) {
+                        CharaFont.overwrite(graphics, label("refugee_hidden_from"), label("refugee_hidden_to"), refugeeAge / 900F,
+                                refugeeAge, 247, 7, 1F, refugeeAge < 450 ? 0xFF55FF55 : 0xFFED2539, false, 97);
+                    } else CharaFont.fit(graphics, label("souls", level, souls(state.getInt("souls")), souls(state.getInt("threshold"))),
+                            199, 7, 97, 0xFFFF475C, true);
+                }
+                String rival = label("rival", state.getString("rival").isEmpty() ? "—" : state.getString("rival"));
+                String bells = label(state.getBoolean("bellArmed") ? "card.gact_bells_armed" : "card.gact_bells", state.getInt("bellsLeft"));
+                if (names.isEmpty()) {
+                    line(graphics, label("milestones"), 117, 22, -1, 179);
+                    line(graphics, rival, 117, 36, 0xFFFF9090, 179);
+                    line(graphics, bells, 117, 50, 0xFFFFBC45, 179);
+                }
+                for (int i = page * ROWS; i < Math.min(names.size(), (page + 1) * ROWS); i++) {
+                    String name = names.get(i);
+                    int top = 20 + i % ROWS * 11;
+                    boolean dead = state.getCompound("deadNotes").getBoolean(name);
+                    int bonds = state.getCompound("bonds").getInt(name);
+                    line(graphics, name, 117, top, dead ? 0xFF877C80 : -1, 62);
+                    if (dead) graphics.fill(117, top + 4, 179, top + 5, 0xFFAC3942);
+                    if (bonds != 0 || state.getCompound("notes").contains(name)) {
+                        if (age < 310 + i % ROWS * 100) CharaSprite.HEART.draw(graphics, 0, 185, top + 4, .5F);
+                        else emblem(graphics, 182, top + 1, bonds);
+                    }
+                    var fields = records.getString(name).split("\\|");
+                    if (fields.length != 4) {
+                        reading(graphics, fields[0], top);
+                        continue;
+                    }
+                    boolean judge = fields[2].equals("1");
+                    String threat = label("hunt_tag." + (judge ? "judge" : fields[0]));
+                    if (!fields[1].equals("0")) threat += " · " + label("hunt_tag.shield", fields[1]);
+                    if (fields[3].equals("1")) threat += " · " + label("hunt_tag.miss");
+                    CharaFont.fit(graphics, threat, 191, top, 105, judge || fields[0].equals("gun") ? 0xFFFF475C : 0xFFFFBC45, true);
+                }
+                String summary = level >= 19 || names.isEmpty()
+                        ? label("trial", state.getInt("judges")) + " · " + label("alive", state.getInt("survivors"))
+                        : rival + " · " + bells;
+                line(graphics, summary, 8, 66, 0xFFFF9090, 288);
                 int loadSec = (state.getInt("load") + 19) / 20;
-                String loadText = loadSec > 0 ? label("load", loadSec) : label("load_ready");
+                String loadText = state.getBoolean("refugeeHijack") ? label("card.no_save")
+                        : loadSec > 0 ? label("load", loadSec) : label("load_ready");
                 line(graphics, star + "  " + loadText, 8, 78, 0xFFFFDD78, 134);
                 int left = state.getInt("healsLeft"), seconds = (state.getInt("healCd") + 19) / 20;
                 String food = left == 0 ? label("food_limit") : seconds > 0
                         ? label("food_cooldown", left, seconds) : label("food_ready", left);
                 CharaFont.fit(graphics, food, 146, 78, 150, left == 0 ? 0xFFBB8888 : 0xFFFFBC45, true);
-            }
-            if (CharaClientConfig.full() && !CharaHud.isHuman() && (state.getInt("lv") >= 7
-                    || CharaClientArchive.isSoulless())) {
-                int index = Math.floorMod(state.getInt("lv"), 3);
-                line(graphics, CharaClientArchive.text("meta.inv_whisper." + index).getString(),
-                        242, 8, 0x88FF2A42, 55);
             }
             if (!cards.isEmpty()) renderShop(graphics, (mouseX - getX()) / scale, (mouseY - getY()) / scale);
             if (hoveredEntry == null) hoveredIndex = -1;

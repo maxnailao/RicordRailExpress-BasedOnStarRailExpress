@@ -141,7 +141,8 @@ public class SecurityMonitorBlock extends BaseEntityBlock implements TaskInstinc
     }
 
     public static void exitSecurityMode(ServerPlayer player) {
-        if (SecurityCameraChunkTickets.untrackForPlayer(player)) {
+        var view = SecurityCameraChunkTickets.getView(player);
+        if (view != null && SecurityCameraChunkTickets.untrackForPlayer(player) && !view.followingPlayer()) {
             player.displayClientMessage(Component.literal("已退出监控模式").withStyle(ChatFormatting.RED), true);
             PacketTracker.sendToClient(player,
                     new SecurityCameraModePayload(false, BlockPos.ZERO, BlockPos.ZERO, 0.0F, -1));

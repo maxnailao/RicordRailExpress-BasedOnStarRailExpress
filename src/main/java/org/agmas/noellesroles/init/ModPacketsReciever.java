@@ -388,11 +388,12 @@ public class ModPacketsReciever {
 
       if (payload.player() == null)
         return;
-      if (context.player().level().getPlayerByUUID(payload.player()) == null)
+      Player targetPlayer = context.player().level().getPlayerByUUID(payload.player());
+      if (targetPlayer == null)
         return;
 
-      if (gameWorldComponent.isRole(context.player(), ModRoles.VOODOO)
-          || gameWorldComponent.isRole(context.player(), BounsRoles.LENGXIAO)) {
+      boolean isVoodoo = gameWorldComponent.isRole(context.player(), ModRoles.VOODOO);
+      if (isVoodoo || gameWorldComponent.isRole(context.player(), BounsRoles.LENGXIAO)) {
         // 巫毒/冷霄使用共享技能冷却。
         if (abilityPlayerComponent.cooldown > 0)
           return;
@@ -402,12 +403,15 @@ public class ModPacketsReciever {
         VoodooPlayerComponent voodooPlayerComponent = (VoodooPlayerComponent) VoodooPlayerComponent.KEY
             .get(context.player());
         voodooPlayerComponent.setTarget(payload.player());
+        if (isVoodoo && targetPlayer != context.player()) {
+          org.agmas.noellesroles.game.roles.neutral.chara.CharaCrossRole.onVoodooBound(context.player(), targetPlayer);
+        }
 
         // 回放记录：巫毒师/冷笑绑定玩家
         SRE.REPLAY_MANAGER.recordCustomEvent(
             Component.translatable("replay.event.voodoo.bind",
                 GameReplayUtils.getReplayPlayerDisplayText(context.player(), true),
-                GameReplayUtils.getReplayPlayerDisplayText(context.player().level().getPlayerByUUID(payload.player()), true)));
+                GameReplayUtils.getReplayPlayerDisplayText(targetPlayer, true)));
 
       }
       // 占卜家：背包界面点击玩家头像选中占卜目标（复用变形包通道，不消耗冷却）
@@ -444,14 +448,8 @@ public class ModPacketsReciever {
       });
     });
 
-    // 侦搜者存活查询包处理：花费75金币查询目标玩家是否存活
-    ServerPlayNetworking.registerGlobalReceiver(org.agmas.noellesroles.packet.ZhensouzheQueryTargetC2SPacket.ID, (payload, context) -> {
-      var scout = context.player();
-      context.server().execute(() -> {
-        if (scout.hasEffect(ModEffects.SAFE_TIME)) return; // 安全时间
-        org.agmas.noellesroles.game.roles.innocence.zhensouzhe.ZhensouzheHandler.queryTargetAlive(scout, payload.target());
-      });
-    });
+    ServerPlayNetworking.registerGlobalReceiver(ZhensouzheLinkPacket.ID, (payload, context) ->
+        org.agmas.noellesroles.game.roles.innocence.zhensouzhe.ZhensouzheHandler.link(context.player(), payload));
 
     // 幻魔者恼鬼召唤目标选择包处理
     ServerPlayNetworking.registerGlobalReceiver(org.agmas.noellesroles.packet.HuanmozheVexTargetC2SPacket.ID, (payload, context) -> {
@@ -1811,6 +1809,19 @@ public class ModPacketsReciever {
                 Component.translatable("message.noellesroles.skincrawler.no_body").withStyle(ChatFormatting.RED), true);
           }
         });
+
+    ServerPlayNetworking.registerGlobalReceiver(PalmChargePacket.ID, (payload, context) ->
+        org.agmas.noellesroles.game.roles.innocence.gangtiedan.ArmorRoleData.input(context.player(), payload.held()));
+
+    ServerPlayNetworking.registerGlobalReceiver(PortalTrailRequest.ID, (payload, context) ->
+        org.agmas.noellesroles.game.roles.innocence.qiyidazhuan.PortalRoleData.requestTrail(context.player()));
+    ServerPlayNetworking.registerGlobalReceiver(PortalDestinationPacket.ID, (payload, context) -> {
+      if (io.wifi.starrailexpress.cca.SREGameWorldComponent.getInstance(context.player())
+          .isRole(context.player(), org.agmas.noellesroles.role.ModRoles.MIEJIANGUO))
+        org.agmas.noellesroles.game.roles.killer.miejianguo.MieRole.select(context.player(), payload);
+      else
+        org.agmas.noellesroles.game.roles.innocence.qiyidazhuan.PortalRoleData.select(context.player(), payload);
+    });
 
     // 船长舱门调度：选择目标房间门或取消（pos 为 null 表示取消）
     ServerPlayNetworking.registerGlobalReceiver(ConductorSelectDoorC2SPacket.ID, (payload, context) -> {

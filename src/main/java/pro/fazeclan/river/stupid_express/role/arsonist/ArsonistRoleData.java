@@ -1,5 +1,6 @@
 package pro.fazeclan.river.stupid_express.role.arsonist;
 
+import org.agmas.noellesroles.game.roles.neutral.chara.CharaCrossRole;
 import io.wifi.starrailexpress.SRE;
 import io.wifi.starrailexpress.api.data.RoleData;
 import io.wifi.starrailexpress.api.data.RoleDataContext;
@@ -367,7 +368,8 @@ public class ArsonistRoleData extends SimpleFlamethrowerState implements RoleDat
         if (!(player instanceof ServerPlayer owner) || !GameUtils.isPlayerAliveAndSurvival(target)) return;
         target.clearFire();
         target.removeEffect(SEEffects.BURNING);
-        GameUtils.killPlayer(target, false, owner, ArsonistRules.IGNITED, true);
+        if (!CharaCrossRole.resistFire(target, owner))
+            GameUtils.killPlayer(target, false, owner, ArsonistRules.IGNITED, true);
         forgetTarget(target);
     }
 

@@ -1100,8 +1100,7 @@ public class SREGameWorldComponent implements AutoSyncedComponent, ServerTicking
                     } else {
                         if (this.getGameStatus() == GameStatus.STARTING)
                             this.setGameStatus(GameStatus.ACTIVE);
-                        if (this.getGameStatus() == GameStatus.STOPPING)
-                            this.setGameStatus(GameStatus.INACTIVE);
+                        // STOPPING 时等服务端同步 INACTIVE，避免结算前提前揭幕。
                     }
                 }
             }

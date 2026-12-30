@@ -173,6 +173,9 @@ public final class CS2SkinInfo {
         register("hat/hat_ricord_yuhuang", "玉皇大帝头冠", "瑞科德饰品：珠帘垂落的帝王头冠，戴上便是天庭之主");
         register("hat/hat_ricord_elaina_witch", "伊雷娜的魔女帽", "瑞科德饰品：灰之魔女伊雷娜同款宽檐紫罗兰魔女帽，点缀樱花粉双层缎带与金色星环挂饰");
         register("hat/hat_ricord_laowu_scarf", "老吴围巾", "受到原版伤害时会哈气，造成击杀时会向击杀者老吴，自己死亡时也会向自己老吴。作者：奶酪");
+        register("hat/hat_ricord_xiaohuli", "小狐狸", "小狐狸趴在头顶，陪你听车轮咔嗒咔嗒响。");
+        register("hat/hat_ricord_jianshouzhe_taotao", "监守者头套", "嘘，隔壁车厢有人在踮着脚走路。");
+        register("hat/hat_ricord_pingguo", "苹果", "顶稳了，列车马上要过弯了！");
         // 特殊玩偶帽
         registerHat("justacheese", "cheese");
         registerHat("spbgcp", "spbgcp");
@@ -244,6 +247,8 @@ public final class CS2SkinInfo {
                 "神话背饰：白粉动态猫耳与黑边头饰搭配洁白翻领、雾霾蓝蝴蝶结、白猫纽扣马甲与蓝眼小黑猫徽章围裙，分骨骼随动作自然贴合");
         register("back/nachoneko_newoutfit", "猫猫饰品",
                 "神话背饰（仅限指令获取 · /cheeseoutfit/back/nachoneko_newoutfit）：银灰白粉动态猫耳、蓝猫豆豆发卡与动态高翘灰白猫尾");
+        register("back/penguin_body", "企鹅身体",
+                "穿上黑白相间的企鹅装，露出自己的脑袋。走起路来，短鳍一摆，橙色脚蹼一摇。");
     }
 
     /** 全部已注册皮肤 id（"type/name"），供活动配置选择器循环使用 */

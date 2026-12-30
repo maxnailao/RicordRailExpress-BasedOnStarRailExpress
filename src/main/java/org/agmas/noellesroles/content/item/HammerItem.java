@@ -1,7 +1,9 @@
 package org.agmas.noellesroles.content.item;
 
+import io.wifi.starrailexpress.api.ChargeableItem;
 import net.minecraft.ChatFormatting;
 import net.minecraft.network.chat.Component;
+import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.sounds.SoundEvents;
 import net.minecraft.sounds.SoundSource;
 import net.minecraft.world.InteractionHand;
@@ -11,16 +13,24 @@ import net.minecraft.world.effect.MobEffects;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.player.Player;
-import net.minecraft.world.entity.projectile.ProjectileUtil;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.UseAnim;
+import net.minecraft.world.level.ClipContext;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.phys.AABB;
-import net.minecraft.world.phys.EntityHitResult;
+import net.minecraft.world.phys.HitResult;
 import net.minecraft.world.phys.Vec3;
+import org.agmas.noellesroles.game.roles.neutral.cipher.CipherDroneEntity;
+import org.jetbrains.annotations.Nullable;
 
-public class HammerItem extends Item {
+public class HammerItem extends Item implements ChargeableItem {
+    private static final int CHARGE_TICKS = 8;
+    private static final double REACH = 4.5;
+    private static final double AIM_MARGIN = 0.30;
+    private static final double KNOCKBACK = 3.0;
+    private static final int DEBUFF_TICKS = 5 * 20;
+
     public HammerItem(Item.Properties properties) {
         super(properties);
     }
@@ -34,71 +44,83 @@ public class HammerItem extends Item {
     }
 
     @Override
-    public void releaseUsing(ItemStack stack, Level level, LivingEntity livingEntity, int timeCharged) {
-        if (!(livingEntity instanceof Player)) {
+    public int getMaxChargeTime(ItemStack stack, Player player) {
+        return CHARGE_TICKS;
+    }
+
+    @Override
+    public float getChargePercentage(ItemStack stack, Player player, int ticksUsingItem) {
+        return Math.clamp((float) ticksUsingItem / CHARGE_TICKS, 0f, 1f);
+    }
+
+    @Override
+    public void releaseUsing(ItemStack stack, Level level, LivingEntity user, int remainingTicks) {
+        if (!(user instanceof ServerPlayer player) || player.isSpectator()
+                || getUseDuration(stack, user) - remainingTicks < CHARGE_TICKS) return;
+
+        Entity hit = findTarget(player);
+        if (hit instanceof Player target) {
+            target.addEffect(new MobEffectInstance(MobEffects.MOVEMENT_SLOWDOWN, DEBUFF_TICKS, 4));
+            target.addEffect(new MobEffectInstance(MobEffects.BLINDNESS, DEBUFF_TICKS, 0));
+
+            // 保留原有伤害和归属，最后施加重击，避免被原版受伤击退覆盖。
+            target.hurt(player.damageSources().playerAttack(player), 2.0F);
+            double yaw = Math.toRadians(player.getYRot());
+            target.knockback(KNOCKBACK, Math.sin(yaw), -Math.cos(yaw));
+            target.hurtMarked = true;
+
+            player.displayClientMessage(Component.translatable("message.noellesroles.hammer.hit", target.getName())
+                    .withStyle(ChatFormatting.GREEN), true);
+            target.displayClientMessage(Component.translatable("message.noellesroles.hammer.hit_by", player.getName())
+                    .withStyle(ChatFormatting.RED), true);
+        } else if (!(hit instanceof CipherDroneEntity drone) || !drone.destroyByPlayer(player)) {
             return;
         }
-        Player player = (Player) livingEntity;
 
-        int duration = this.getUseDuration(stack, livingEntity) - timeCharged;
-        // 蓄力时间为0.8秒 (16 ticks)
-        if (duration < 16) {
-            return;
-        }
+        level.playSound(null, player.getX(), player.getY(), player.getZ(),
+                SoundEvents.PLAYER_ATTACK_STRONG, SoundSource.PLAYERS, 1.0F, 1.0F);
+        stack.shrink(1);
+    }
 
-        if (!level.isClientSide) {
-            // 射线检测，距离3格
-            double reachDistance = 3.0;
-            Vec3 eyePosition = player.getEyePosition();
-            Vec3 viewVector = player.getViewVector(1.0F);
-            Vec3 reachVector = eyePosition.add(viewVector.x * reachDistance, viewVector.y * reachDistance, viewVector.z * reachDistance);
-            AABB aabb = player.getBoundingBox().expandTowards(viewVector.scale(reachDistance)).inflate(1.0D);
+    /** 优先选择准星直击的最近目标。擦边时仍按真实碰撞箱校验距离和遮挡。 */
+    @Nullable
+    private static Entity findTarget(ServerPlayer player) {
+        Vec3 eye = player.getEyePosition();
+        Vec3 look = player.getViewVector(1.0F);
+        Vec3 end = eye.add(look.scale(REACH));
+        AABB search = new AABB(eye, end).inflate(AIM_MARGIN);
+        Entity best = null;
+        boolean bestDirect = false;
+        double bestDistance = Double.POSITIVE_INFINITY;
 
-            EntityHitResult hitResult = ProjectileUtil.getEntityHitResult(
-                player,
-                eyePosition,
-                reachVector,
-                aabb,
-                (entity) -> !entity.isSpectator() && entity.isPickable(),
-                reachDistance * reachDistance
-            );
-
-            if (hitResult != null) {
-                Entity entity = hitResult.getEntity();
-                if (entity instanceof Player) {
-                    Player target = (Player) entity;
-                    // 命中玩家后播放重击音效
-                    level.playSound(null, player.getX(), player.getY(), player.getZ(), SoundEvents.PLAYER_ATTACK_STRONG, SoundSource.PLAYERS, 1.0F, 1.0F);
-
-                    // 给予目标3秒缓慢V效果（等级4，60 tick）
-                    target.addEffect(new MobEffectInstance(MobEffects.MOVEMENT_SLOWDOWN, 60, 4));
-                    // 给予目标3秒失明效果（60 tick）
-                    target.addEffect(new MobEffectInstance(MobEffects.BLINDNESS, 60, 0));
-
-                    // 2格击退
-                    float yawRad = player.getYRot() * ((float) Math.PI / 180F);
-                    float dx = (float) Math.sin(yawRad);
-                    float dz = (float) -Math.cos(yawRad);
-                    target.knockback(2.0F, dx, dz);
-                    // 必须调用 hurt() 触发伤害事件，服务端才会将击退速度同步给玩家客户端
-                    target.hurt(player.damageSources().playerAttack(player), 2.0F);
-
-                    // 发送消息提示
-                    player.displayClientMessage(Component.translatable("message.noellesroles.hammer.hit", target.getName()).withStyle(ChatFormatting.GREEN), true);
-                    target.displayClientMessage(Component.translatable("message.noellesroles.hammer.hit_by", player.getName()).withStyle(ChatFormatting.RED), true);
-
-                    // 使用后物品消失
-                    stack.shrink(1);
-                } else if (entity instanceof org.agmas.noellesroles.game.roles.neutral.cipher.CipherDroneEntity drone) {
-                    // 密客无人机：锤子一击砸碎
-                    level.playSound(null, player.getX(), player.getY(), player.getZ(),
-                            SoundEvents.PLAYER_ATTACK_STRONG, SoundSource.PLAYERS, 1.0F, 1.0F);
-                    if (player instanceof net.minecraft.server.level.ServerPlayer sp && drone.destroyByPlayer(sp)) {
-                        stack.shrink(1);
-                    }
-                }
+        for (Entity candidate : player.level().getEntities(player, search, HammerItem::canHit)) {
+            if (candidate instanceof CipherDroneEntity drone && player.getUUID().equals(drone.getOwner())) continue;
+            AABB box = candidate.getBoundingBox();
+            Vec3 contact = box.contains(eye) ? eye : box.clip(eye, end).orElse(null);
+            boolean direct = contact != null;
+            if (!direct) {
+                if (bestDirect) continue;
+                double along = box.getCenter().subtract(eye).dot(look);
+                if (along <= 0) continue;
+                Vec3 aim = eye.add(look.scale(Math.min(along, REACH)));
+                contact = new Vec3(Math.clamp(aim.x, box.minX, box.maxX),
+                        Math.clamp(aim.y, box.minY, box.maxY), Math.clamp(aim.z, box.minZ, box.maxZ));
+                if (contact.distanceToSqr(aim) > AIM_MARGIN * AIM_MARGIN + 1.0e-8) continue;
             }
+            double distance = eye.distanceToSqr(contact);
+            if (distance > REACH * REACH || (direct == bestDirect && distance >= bestDistance)) continue;
+            if (player.level().clip(new ClipContext(eye, contact, ClipContext.Block.COLLIDER,
+                    ClipContext.Fluid.NONE, player)).getType() != HitResult.Type.MISS) continue;
+            best = candidate;
+            bestDistance = distance;
+            bestDirect = direct;
         }
+        return best;
+    }
+
+    private static boolean canHit(Entity entity) {
+        return (entity instanceof Player || entity instanceof CipherDroneEntity)
+                && entity.isAlive() && !entity.isSpectator() && entity.isPickable();
     }
 
     @Override

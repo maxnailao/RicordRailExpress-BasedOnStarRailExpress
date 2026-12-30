@@ -1,5 +1,7 @@
 package io.wifi.starrailexpress.client.gui.screen.ingame;
 
+import org.agmas.noellesroles.game.roles.neutral.chara.client.CharaUiMeta;
+
 import io.wifi.starrailexpress.SREClientConfig;
 import io.wifi.starrailexpress.client.gui.lobby.HorologiumProjection;
 import io.wifi.starrailexpress.client.gui.lobby.HorologiumProjection.Plane;
@@ -468,6 +470,7 @@ public final class MenuHubScreen extends Screen {
         if (loupeAlpha > 0.02F) {
             renderWatchmakerLoupe(g, activeHoverSpec);
         }
+        CharaUiMeta.renderLobbyMenuWhisper(g, width, height);
     }
 
     // ══════════════════════════════════════════════════════════════════

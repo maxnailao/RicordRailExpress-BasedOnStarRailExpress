@@ -11,6 +11,8 @@ import org.agmas.noellesroles.game.roles.neutral.chara.CharaSounds;
 public final class CharaMailDialogue {
     private static boolean anyOpen;
     private String reply;
+    private String resolvedSpeechKey;
+    private static final java.util.Map<String, String> lastSpeechKeys = new java.util.HashMap<>();
     private boolean opened;
     private boolean hesitating;
     private long started;
@@ -24,6 +26,7 @@ public final class CharaMailDialogue {
         hesitating = false;
         CharaClientArchive.readLetter();
         reply = null;
+        refreshSpeechKey();
         started = Util.getMillis();
         typed = 0;
         scale = 0;
@@ -34,6 +37,7 @@ public final class CharaMailDialogue {
         opened = false;
         anyOpen = false;
         hesitating = false;
+        resolvedSpeechKey = null;
         scale = 0;
         hover = -1;
     }
@@ -65,6 +69,7 @@ public final class CharaMailDialogue {
         CharaClientArchive.sound(CharaSounds.UI_SELECT);
         if (choice.startsWith("opt.")) {
             reply = choice.substring(4);
+            refreshSpeechKey();
             if (reply.equals("keep")) CharaUiMeta.onMailCleanseChoice(false);
             started = Util.getMillis();
             typed = 0;
@@ -72,6 +77,7 @@ public final class CharaMailDialogue {
         } else {
             if (choice.equals("burn_confirm") && CharaClientConfig.full()) {
                 hesitating = true;
+                refreshSpeechKey();
                 started = Util.getMillis();
                 typed = 0;
                 hover = -1;
@@ -89,9 +95,24 @@ public final class CharaMailDialogue {
         return true;
     }
 
+    private void refreshSpeechKey() {
+        String base = speechKey();
+        int count = CharaClientArchive.variantCount(base);
+        resolvedSpeechKey = base;
+        if (count > 0) {
+            var random = java.util.concurrent.ThreadLocalRandom.current();
+            int index = random.nextInt(count);
+            if (count > 1 && (base + "." + index).equals(lastSpeechKeys.get(base)))
+                index = (index + 1 + random.nextInt(count - 1)) % count;
+            resolvedSpeechKey = base + "." + index;
+            lastSpeechKeys.put(base, resolvedSpeechKey);
+        }
+    }
+
     private String speechKey() {
         if (hesitating) return "mail.burn_hesitate";
         if (reply != null) return "mail.reply." + reply;
+        if (CharaClientArchive.hasRecentHijack() || CharaMetaMemory.hasFreshGrudge("hijack_repel") || CharaMetaMemory.hasFreshGrudge("hijack_timeout") || CharaMetaMemory.hasFreshGrudge("hijack_erase")) return "mail.step1.hijack";
         if (CharaMetaMemory.fileTamperCount() > 0) return "mail.step1.file";
         if (CharaMetaMemory.muteAttempts() > 0) return "mail.step1.mute";
         return switch (CharaMetaMemory.tone()) {
@@ -108,7 +129,7 @@ public final class CharaMailDialogue {
                 || availableWidth < 24 || availableHeight < 24) return;
         var font = Minecraft.getInstance().font;
         int logical = Math.clamp(availableWidth - 16, 178, 250);
-        String speech = CharaClientArchive.text(speechKey()).getString();
+        String speech = CharaClientArchive.text(resolvedSpeechKey != null ? resolvedSpeechKey : speechKey()).getString();
         String plain = CharaFont.plain(speech);
         optionsTop = 12 + font.wordWrapHeight(CharaFont.text(plain), logical - 24) + 10;
         String[] choices = options();

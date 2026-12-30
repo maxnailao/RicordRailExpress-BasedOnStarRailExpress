@@ -158,6 +158,10 @@ public class ServerPlayerEntityMixin {
     private void sre$checkCustomItemDrop(boolean dropAll,
             org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable<Boolean> cir) {
         ServerPlayer player = (ServerPlayer) (Object) this;
+        if (CharaMeta.isHeldSlotBroken(player)) {
+            cir.setReturnValue(false);
+            return;
+        }
         if (!SRE.isLobby && !player.isCreative()
                 && io.wifi.starrailexpress.customitem.CustomItemRuntime.isCustomItem(player.getMainHandItem())) {
             var result = io.wifi.starrailexpress.api.RoleMethodDispatcher.callOnDropItem(player, player.getMainHandItem());

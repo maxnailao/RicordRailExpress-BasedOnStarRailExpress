@@ -14,6 +14,7 @@ import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
 import net.minecraft.world.item.component.Unbreakable;
 import org.agmas.noellesroles.role.BounsRoles;
+import org.agmas.noellesroles.game.roles.neutral.chara.CharaItems;
 import org.agmas.noellesroles.role.ModRoles;
 import org.agmas.noellesroles.role.TraitorAndModifiers;
 import org.agmas.noellesroles.role.touhou.RedHouseRoles;
@@ -109,6 +110,10 @@ public class RoleInitialItems {
      */
     public static void initializeInitialItems() {
         INITIAL_ITEMS_MAP.clear();
+        INITIAL_ITEMS_MAP.put(ModRoles.CHARA, List.of(
+                () -> new ItemStack(CharaItems.KNIFE),
+                () -> new ItemStack(CharaItems.ACT),
+                () -> new ItemStack(CharaItems.MERCY)));
         INITIAL_ITEMS_MAP.put(SERoles.ARSONIST, List.of(
                 () -> SEItems.JERRY_CAN.getDefaultInstance(), () -> SEItems.LIGHTER.getDefaultInstance()));
 

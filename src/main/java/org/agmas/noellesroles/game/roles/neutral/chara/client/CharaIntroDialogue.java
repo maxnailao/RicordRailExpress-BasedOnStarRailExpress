@@ -15,6 +15,8 @@ public final class CharaIntroDialogue {
     private boolean minimized;
     private long opened, started;
     private String scene;
+    private String resolvedSceneKey;
+    private static final java.util.Map<String, String> lastSceneKeys = new java.util.HashMap<>();
     private String[] options;
     private int typed, hover = -1, left, top, width, turns;
     private float scale;
@@ -46,19 +48,60 @@ public final class CharaIntroDialogue {
         headerHovered = slowMockery = false;
         dodgeRemaining = CharaClientConfig.full()
                 ? CharaClientArchive.isSoulless() || CharaMetaMemory.dismissCount() >= 2 ? 2 : 1 : 0;
+        if (!CharaHud.inRound() && CharaMetaMemory.recordCollectAttempt()) {
+            enter("open.collect_all");
+            return;
+        }
         String grudge = CharaMetaMemory.freshGrudge();
         String remembered = switch (grudge == null ? "" : grudge) {
             case "banned_roster" -> "grudge_roster";
             case "muted_options" -> "grudge_mute";
             case "zero_rateup" -> "grudge_rateup";
             case "file_deleted" -> "grudge_file";
+            case "cmd_strip" -> "grudge_cmd";
+            case "hijack_repel", "hijack_timeout", "hijack_erase", "chara_refugee" -> grudge;
             default -> null;
         };
         if (remembered != null) {
             enter("open." + remembered);
             return;
         }
+        if (CharaMetaMemory.recentCharaRefugeeExperience()) {
+            enter("open.chara_refugee");
+            return;
+        }
+        if (!CharaHud.inRound() && (grudge == null || grudge.isEmpty()) && CharaClientArchive.isSoulless()
+                && CharaClientArchive.hijackCount() > 0 && CharaClientArchive.wasLastHijacker()) {
+            enter("open.soul_hijacked");
+            return;
+        }
+        if (!CharaHud.inRound()) {
+            String username = Minecraft.getInstance().getUser().getName().toLowerCase(java.util.Locale.ROOT);
+            for (String name : new String[]{"chara", "frisk", "sans", "asriel", "gaster"}) {
+                if (username.contains(name)) {
+                    if (CharaMetaMemory.tryAckUtName()) {
+                        enter("open.name_" + name);
+                        return;
+                    }
+                    break;
+                }
+            }
+        }
         if (!CharaHud.inRound() && !CharaClientArchive.isSoulless()) {
+            if (CharaClientArchive.cleansedCount() > 0) {
+                enter("open.cleansed");
+                return;
+            }
+            if (CharaClientArchive.peaceRuns() >= 3
+                    && CharaClientArchive.peaceRuns() > CharaClientArchive.genocideRuns() * 2L) {
+                enter("open.peace_drift");
+                return;
+            }
+            if (CharaClientArchive.genocideRuns() >= 3
+                    && CharaClientArchive.genocideRuns() > CharaClientArchive.peaceRuns()) {
+                enter("open.genocide_drift");
+                return;
+            }
             if (CharaMetaMemory.tone() == CharaMetaMemory.Tone.DEFY) {
                 enter("open.defy");
                 return;
@@ -76,6 +119,17 @@ public final class CharaIntroDialogue {
 
     private void enter(String next) {
         scene = next;
+        String base = "intro." + next;
+        int count = CharaClientArchive.variantCount(base);
+        resolvedSceneKey = base;
+        if (count > 0) {
+            var random = java.util.concurrent.ThreadLocalRandom.current();
+            int index = random.nextInt(count);
+            if (count > 1 && (base + "." + index).equals(lastSceneKeys.get(base)))
+                index = (index + 1 + random.nextInt(count - 1)) % count;
+            resolvedSceneKey = base + "." + index;
+            lastSceneKeys.put(base, resolvedSceneKey);
+        }
         typed = 0;
         hover = -1;
         started = Util.getMillis();
@@ -152,6 +206,7 @@ public final class CharaIntroDialogue {
         if (button != 0) return true;
         if (minimized || headerHit(mouseX, mouseY, 0)) {
             if (!minimized) CharaMetaMemory.onDismiss();
+            else CharaMetaMemory.onPositiveEngage();
             minimized = !minimized;
             if (!minimized && wasSilenced) {
                 wasSilenced = false;
@@ -163,7 +218,7 @@ public final class CharaIntroDialogue {
         }
         int index = hit(mouseX, mouseY);
         if (index < 0) {
-            String plain = CharaFont.plain(line(scene));
+            String plain = CharaFont.plain(CharaClientArchive.text(resolvedSceneKey).getString());
             if ((mouseY - top) / scale >= 8 && (mouseY - top) / scale < optionsTop
                     && Util.getMillis() - started < plain.length() * typingDelay()) {
                 if (CharaMetaMemory.onInterrupt() && CharaClientConfig.full()) {
@@ -238,7 +293,7 @@ public final class CharaIntroDialogue {
         var font = Minecraft.getInstance().font;
         int logical = Math.clamp(available * 58 / 100, 178, 224);
         int textX = 9, textW = logical - textX - 19;
-        String speech = line(scene);
+        String speech = CharaClientArchive.text(resolvedSceneKey).getString();
         String plain = CharaFont.plain(speech);
         String transientSpeech = transientKey != null && now < transientUntil
                 ? CharaClientArchive.text(transientKey).getString() : null;

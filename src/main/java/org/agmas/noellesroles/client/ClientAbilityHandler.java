@@ -1,5 +1,7 @@
 package org.agmas.noellesroles.client;
 
+import org.agmas.noellesroles.game.roles.killer.miejianguo.MieRole;
+import org.agmas.noellesroles.game.roles.innocence.qiyidazhuan.PortalRoleData;
 import org.agmas.noellesroles.game.roles.neutral.roulette_devil.RouletteDevilRole;
 
 import io.wifi.starrailexpress.api.RoleSkill;
@@ -51,6 +53,18 @@ public class ClientAbilityHandler {
 
         var currentRole = gameWorldComponent.getRole(client.player);
 
+        // 乌鸦的普通技能键仍按尸体 UUID 食尸，潜行技能键和切换键走独立的战无不胜。
+        if (currentRole == ModRoles.WUYAGE_NANBANJIUUBIEBAN
+                && !client.player.isShiftKeyDown() && !client.options.keyShift.isDown()) {
+            GKeyRoleSkill.trigger(client, gameWorldComponent, false);
+            return;
+        }
+
+        if (currentRole == ModRoles.ZHENSOUZHE) {
+            ZhensouzheClient.press(client);
+            return;
+        }
+
         // 模仿者客户端前置逻辑：复制模式无目标→提示，消息技能→打开界面
         if (currentRole != null && gameWorldComponent.isRole(client.player, org.agmas.noellesroles.role.ModRoles.IMITATOR)) {
             var comp = org.agmas.noellesroles.game.roles.killer.imitator.ImitatorPlayerComponent.KEY.get(client.player);
@@ -95,6 +109,23 @@ public class ClientAbilityHandler {
         if (RoleSkill.hasUnifiedSkills(currentRole)) {
             var ability = io.wifi.starrailexpress.cca.SREAbilityPlayerComponent.KEY.get(client.player);
             heldSlot = ability.getSelectedSkill();
+            if (currentRole == ModRoles.MIEJIANGUO && MieRole.canOpenMap(client.player, heldSlot)) {
+                client.setScreen(new org.agmas.noellesroles.client.screen.AreaMapScreen(true, true));
+                return;
+            }
+            if (currentRole == ModRoles.QIYIDAZHUAN) {
+                if (PortalRoleData.remaining(client.player) > 0 || !ability.canUseSkill(PortalRoleData.SKILL)) {
+                    ClientPlayNetworking.send(new UnifiedSkillInputC2SPacket(0, RoleSkill.Phase.PRESS, null));
+                } else {
+                    client.setScreen(new org.agmas.noellesroles.client.screen.AreaMapScreen(true));
+                }
+                return;
+            }
+            if (currentRole == ModRoles.ZAPI && heldSlot == 0) {
+                // 只有背包头像点击才会发送目标，避免准星指向玩家时直接扣费。
+                client.setScreen(new io.wifi.starrailexpress.client.gui.screen.ingame.LimitedInventoryScreen(client.player));
+                return;
+            }
             unifiedSkillHeld = true;
             // 「蹲下 + 技能键」的 Shift 变体只对该职业真的定义了 shifted 技能时才生效。
             // 否则（例如幻术师三个技能都没变体）潜行时 applicable 会被过滤成空集合，

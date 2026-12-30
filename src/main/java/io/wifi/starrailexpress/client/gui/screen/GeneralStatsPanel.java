@@ -1,6 +1,7 @@
 // GeneralStatsPanel.java
 package io.wifi.starrailexpress.client.gui.screen;
 
+import org.agmas.noellesroles.game.roles.neutral.chara.client.CharaUiMeta;
 import com.mojang.blaze3d.systems.RenderSystem;
 import io.wifi.starrailexpress.SRE;
 import io.wifi.starrailexpress.client.ui.SRETheme;
@@ -190,7 +191,9 @@ public class GeneralStatsPanel extends AbstractWidget {
 
     private void drawStatPair(GuiGraphics g, int x, int y, String key, String value) {
         g.drawString(font, Component.translatable(key), x, y, SRETheme.MUTED, false);
-        g.drawString(font, Component.literal(value), x + 100, y, SRETheme.GILT, false);
+        Component override = CharaUiMeta.formatStatsValue(key, value);
+        if (override != null) g.drawString(font, override, x + 100, y, 0xFFFF263E, false);
+        else g.drawString(font, Component.literal(value), x + 100, y, SRETheme.GILT, false);
     }
 
     private void drawFactionCard(GuiGraphics g, int x, int y, int width, Component title,

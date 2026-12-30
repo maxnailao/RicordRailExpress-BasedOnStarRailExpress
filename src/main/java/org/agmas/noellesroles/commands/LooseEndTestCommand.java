@@ -48,7 +48,7 @@ public final class LooseEndTestCommand {
         var player = source.getPlayerOrException();
         var target = RefugeeComponent.pickLooseEndVariant(player);
         ServerPlayNetworking.send(player, new LooseEndPreviewPayload(seconds * 1000, displayRole(player),
-                target.identifier()));
+                target.identifier(), false));
         return 1;
     }
 
@@ -56,7 +56,7 @@ public final class LooseEndTestCommand {
         var player = source.getPlayerOrException();
         var target = RefugeeComponent.pickLooseEndVariant(player);
         ServerPlayNetworking.send(player, new LooseEndAwakenPayload(player.getUUID(), displayRole(player),
-                target.identifier(), player.getX(), player.getY(), player.getZ(), true));
+                target.identifier(), player.getX(), player.getY(), player.getZ(), true, false));
         return 1;
     }
 

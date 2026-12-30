@@ -113,6 +113,10 @@ public class MageRole extends NormalRole {
 
     // ==================== 变形状态查询 ====================
 
+    public static void endPolymorph(ServerPlayer target) {
+        if (POLYMORPH_UNTIL_TICK.remove(target.getUUID()) != null) EntityDisguise.clear(target);
+    }
+
     /**
      * 该玩家现在是否处于「被变成动物」的状态（随时惰性清理过期条目）。
      */

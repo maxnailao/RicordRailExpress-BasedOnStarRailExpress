@@ -20,6 +20,10 @@ import io.wifi.starrailexpress.client.ui.UiSurface;
 import com.mojang.blaze3d.vertex.PoseStack;
 import com.mojang.math.Axis;
 import io.wifi.utils.client.betterrender.FakeGuiGraphics;
+import net.fabricmc.fabric.api.client.networking.v1.ClientPlayNetworking;
+import org.agmas.noellesroles.packet.PortalDestinationPacket;
+import org.agmas.noellesroles.packet.PortalTrailRequest;
+import org.agmas.noellesroles.game.roles.innocence.qiyidazhuan.PortalRoleData;
 import net.minecraft.ChatFormatting;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphics;
@@ -84,18 +88,61 @@ public class AreaMapScreen extends Screen {
     // 分类列表区域（在右侧面板内）
     private int catListY0, catListY1;
     private void initializeView() {
-        recenter();
+        if (choosingPortal) {
+            panCX = AreaMapManager.getSizeX() / 2.0;
+            panCZ = AreaMapManager.getSizeZ() / 2.0;
+        } else {
+            recenter();
+        }
         zoom = fitZoom();
         viewInited = true;
     }
 
+    private final boolean choosingPortal;
+    private final boolean rift;
+    private double pressX, pressY;
+    private boolean dragged;
+
     public AreaMapScreen() {
-        super(Component.translatable("gui.noellesroles.area_map.title"));
+        this(false);
+    }
+
+    public AreaMapScreen(boolean choosingPortal) {
+        this(choosingPortal, false);
+    }
+
+    public AreaMapScreen(boolean choosingPortal, boolean rift) {
+        super(Component.translatable(rift ? "gui.noellesroles.miejianguo.title"
+                : choosingPortal ? "gui.noellesroles.qiyidazhuan.title" : "gui.noellesroles.area_map.title"));
+        this.choosingPortal = choosingPortal;
+        this.rift = rift;
+    }
+
+    private BlockPos portalPoint(double x, double y) {
+        if (!viewInited || !AreaMapManager.hasData() || x <= canvasX0 || x >= canvasX1
+                || y <= canvasY0 || y >= canvasY1 - 13) return null;
+        double[] offset = screenDeltaToCell(x - (canvasX0 + canvasX1) / 2, y - (canvasY0 + canvasY1) / 2);
+        // 底图的绘制尺寸会取整，逆变换同样补偿，否则小缩放时边缘可能偏一格。
+        int w = AreaMapManager.getSizeX(), h = AreaMapManager.getSizeZ();
+        double cx = (panCX + offset[0]) * zoom * w / Math.max(1, Math.round(w * zoom));
+        double cz = (panCZ + offset[1]) * zoom * h / Math.max(1, Math.round(h * zoom));
+        BlockPos sample = AreaMapManager.sampledPosition(cx, cz);
+        if (rift || sample == null) return sample;
+        // 大地图一个采样格可覆盖多个方块，按实际点击的方块判断。
+        int step = AreaMapManager.getStep();
+        BlockPos point = sample.offset(Mth.floor((cx - Math.floor(cx)) * step), 0,
+                Mth.floor((cz - Math.floor(cz)) * step));
+        var player = Minecraft.getInstance().player;
+        if (player == null) return null;
+        // 地图可能采到地表上的装饰物，最终支撑方块由服务端精确核对。
+        return PortalRoleData.visited(player, point) || PortalRoleData.visited(player, point.below())
+                || PortalRoleData.visited(player, point.above()) ? point : null;
     }
 
     @Override
     protected void init() {
         super.init();
+        if (choosingPortal && !rift) ClientPlayNetworking.send(new PortalTrailRequest());
         sideX1 = width - PAD;
         sideX0 = sideX1 - SIDE_W;
         sideY0 = 28;
@@ -154,7 +201,9 @@ public class AreaMapScreen extends Screen {
         renderSidePanel(g, mouseX, mouseY);
 
         // 底部操作提示
-        Component hint = Component.translatable(AreaMapManager.mode3d
+        Component hint = Component.translatable(rift ? "gui.noellesroles.miejianguo.hint"
+                : choosingPortal ? "gui.noellesroles.qiyidazhuan.hint"
+                : AreaMapManager.mode3d
                 ? "gui.noellesroles.area_map.hint3d"
                 : "gui.noellesroles.area_map.hint");
         g.enableScissor(canvasX0 + 2, height - PAD - 13, canvasX1 - 2, height - PAD - 1);
@@ -193,6 +242,8 @@ public class AreaMapScreen extends Screen {
 
         float lift = AreaMapManager.mode3d ? (AreaMapManager.WALL_LAYERS + 1) * layerPx : 0f;
 
+        if (choosingPortal && !rift) renderTrail(g, ccx, ccy, mapW, mapH);
+
         // 任务点
         BlockPos hovered = null;
         AreaMapPointCategory hoveredCat = null;
@@ -214,6 +265,18 @@ public class AreaMapScreen extends Screen {
         }
 
         renderPlayerMarker(g, ccx, ccy, lift);
+        if (choosingPortal && !panning && !rotating) {
+            BlockPos point = portalPoint(mouseX, mouseY);
+            if (point != null) {
+                int step = rift ? AreaMapManager.getStep() : 1;
+                double[] center = cellToScreen(AreaMapManager.worldToCellX(point.getX() + step * 0.5),
+                        AreaMapManager.worldToCellZ(point.getZ() + step * 0.5), ccx, ccy, 0);
+                int px = (int) Math.round(center[0]), py = (int) Math.round(center[1]);
+                g.renderOutline(px - 5, py - 5, 11, 11, 0xFFFF621A);
+                g.fill(px - 1, py - 1, px + 2, py + 2, 0xFFFFDE79);
+                g.drawString(font, point.getX() + ", " + point.getZ(), px + 8, py - 4, 0xFFFFB64A);
+            }
+        }
 
         g.disableScissor();
         // 首遍扫描进度
@@ -236,7 +299,31 @@ public class AreaMapScreen extends Screen {
     /** 以画布中心为原点绘制一层地图纹理（2D 直绘，3D 加旋转与压扁）。 */
     private void blitMapLayer(GuiGraphics g, FakeGuiGraphics fake, net.minecraft.resources.ResourceLocation tex,
             int ccx, int ccy, int mapW, int mapH, float liftPx) {
+        pushMapTransform(g.pose(), ccx, ccy, liftPx);
+        fake.innerBlit(tex, 0, mapW, 0, mapH, 0, 0f, 1f, 0f, 1f, 1f, 1f, 1f, 1f);
+        g.pose().popPose();
+    }
+
+    private void renderTrail(GuiGraphics g, int ccx, int ccy, int mapW, int mapH) {
+        var player = Minecraft.getInstance().player;
+        if (player == null) return;
+        int step = AreaMapManager.getStep();
         PoseStack pose = g.pose();
+        pushMapTransform(pose, ccx, ccy, 0);
+        pose.scale((float) mapW / AreaMapManager.getSizeX() / step,
+                (float) mapH / AreaMapManager.getSizeZ() / step, 1);
+        PortalRoleData.forEachVisited(player, pos -> {
+            double cx = AreaMapManager.worldToCellX(pos.getX());
+            double cz = AreaMapManager.worldToCellZ(pos.getZ());
+            BlockPos surface = AreaMapManager.sampledPosition(cx, cz);
+            if (surface == null || Math.abs(surface.getY() - pos.getY()) > 1) return;
+            int x = (int) Math.round(cx * step), z = (int) Math.round(cz * step);
+            g.fill(x, z, x + 1, z + 1, 0x8832EE70);
+        });
+        pose.popPose();
+    }
+
+    private void pushMapTransform(PoseStack pose, int ccx, int ccy, float liftPx) {
         pose.pushPose();
         pose.translate(ccx, ccy - liftPx, 0);
         if (AreaMapManager.mode3d) {
@@ -244,8 +331,7 @@ public class AreaMapScreen extends Screen {
             pose.mulPose(Axis.ZP.rotationDegrees(rotYaw));
         }
         pose.translate((float) (-panCX * zoom), (float) (-panCZ * zoom), 0);
-        fake.innerBlit(tex, 0, mapW, 0, mapH, 0, 0f, 1f, 0f, 1f, 1f, 1f, 1f, 1f);
-        pose.popPose();
+
     }
 
     /** 地图格坐标 → 画布屏幕坐标（与 {@link #blitMapLayer} 的变换一致）。 */
@@ -452,6 +538,9 @@ public class AreaMapScreen extends Screen {
         // 画布拖动
         if (isInRect((int) mouseX, (int) mouseY, canvasX0, canvasY0, canvasX1 - canvasX0, canvasY1 - canvasY0)) {
             if (button == 0) {
+                pressX = mouseX;
+                pressY = mouseY;
+                dragged = false;
                 panning = true;
                 return true;
             }
@@ -466,6 +555,12 @@ public class AreaMapScreen extends Screen {
     @Override
     public boolean mouseDragged(double mouseX, double mouseY, int button, double dragX, double dragY) {
         if (panning && button == 0) {
+            if (choosingPortal && !dragged) {
+                if (Math.hypot(mouseX - pressX, mouseY - pressY) < 3) return true;
+                dragged = true;
+                dragX = mouseX - pressX;
+                dragY = mouseY - pressY;
+            }
             double[] d = screenDeltaToCell(dragX, dragY);
             panCX -= d[0];
             panCZ -= d[1];
@@ -480,6 +575,17 @@ public class AreaMapScreen extends Screen {
 
     @Override
     public boolean mouseReleased(double mouseX, double mouseY, int button) {
+        if (button == 0 && choosingPortal && panning && !dragged
+                && Math.hypot(mouseX - pressX, mouseY - pressY) < 3) {
+            panning = false;
+            BlockPos point = portalPoint(mouseX, mouseY);
+            if (point != null) {
+                ClientPlayNetworking.send(new PortalDestinationPacket(point.getX(), point.getZ()));
+                playClick();
+                onClose();
+            }
+            return true;
+        }
         if (button == 0) panning = false;
         if (button == 1) rotating = false;
         return super.mouseReleased(mouseX, mouseY, button);

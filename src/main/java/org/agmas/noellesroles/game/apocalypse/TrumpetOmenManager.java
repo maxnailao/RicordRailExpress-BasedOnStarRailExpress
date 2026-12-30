@@ -172,6 +172,7 @@ public final class TrumpetOmenManager {
             return;
         }
         players = live;
+        boolean combatPaused = silencePaused || ApocalypseManager.combatPaused(level);
         paused |= silencePaused;
         if (!paused) {
             zoneTime++;
@@ -224,8 +225,8 @@ public final class TrumpetOmenManager {
                 var role = RoleUtils.getPlayerRole(p);
                 boolean safe = inside(p);
                 var s = r.progress(p).dual;
+                if (!combatPaused) DualityCombat.tick(p, s, r);
                 if (!paused) {
-                    DualityCombat.tick(p, s, r);
                     if (safe && alive(p) && role != null && role.isInnocent() && r.ticks % 20 == 0)
                         SREPlayerMoodComponent.KEY.get(p).addMood(.01f);
                     if (number == 1 && !safe && alive(p) && !ApocalypseKnightRole.isKnight(role)) {

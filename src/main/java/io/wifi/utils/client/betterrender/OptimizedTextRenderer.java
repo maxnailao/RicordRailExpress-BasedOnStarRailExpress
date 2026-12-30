@@ -269,9 +269,12 @@ public class OptimizedTextRenderer {
         BlitAction first = (BlitAction) tickCache.get(start);
         ResourceLocation tex = first.texture;
 
+        // 避免被前面 HUD 层（准星/聊天栏/ModernUI 阴影字）写入的深度缓冲遮挡
+        RenderSystem.disableDepthTest();
+        RenderSystem.enableBlend();
+        RenderSystem.defaultBlendFunc();
         RenderSystem.setShaderTexture(0, tex);
         RenderSystem.setShader(GameRenderer::getPositionTexColorShader);
-        RenderSystem.enableBlend();
         BufferBuilder bb = Tesselator.getInstance().begin(VertexFormat.Mode.QUADS,
                 DefaultVertexFormat.POSITION_TEX_COLOR);
 
@@ -285,7 +288,11 @@ public class OptimizedTextRenderer {
             i++;
         }
 
-        BufferUploader.drawWithShader(bb.buildOrThrow());
+        try {
+            BufferUploader.drawWithShader(bb.buildOrThrow());
+        } finally {
+            RenderSystem.enableDepthTest();
+        }
         return i;
     }
 

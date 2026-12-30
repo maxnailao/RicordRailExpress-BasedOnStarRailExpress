@@ -1,5 +1,13 @@
 package org.agmas.noellesroles.init;
 
+import org.agmas.noellesroles.game.roles.killer.miejianguo.MieRole;
+import org.agmas.noellesroles.game.roles.innocence.lvguifen.GiantRoleData;
+import org.agmas.noellesroles.game.roles.innocence.gangtiedan.ArmorRoleData;
+import org.agmas.noellesroles.game.roles.innocence.dagou.DogRoleData;
+import org.agmas.noellesroles.game.roles.innocence.xiaohuanxiong.RaccoonRole;
+import org.agmas.noellesroles.game.roles.innocence.qiyidazhuan.PortalRoleData;
+import org.agmas.noellesroles.game.roles.innocence.zapi.ZapiRole;
+import org.agmas.noellesroles.game.roles.innocence.gunmugunmu.GunmuRoleData;
 import io.wifi.starrailexpress.SRE;
 import org.agmas.noellesroles.game.roles.innocence.penguin.PenguinRole;
 import io.wifi.starrailexpress.api.RolePassive;
@@ -16,6 +24,8 @@ import io.wifi.starrailexpress.game.GameUtils;
 import io.wifi.starrailexpress.game.roles.SpecialGameModeRoles;
 import io.wifi.starrailexpress.index.TMMItems;
 import io.wifi.starrailexpress.util.SREItemUtils;
+import net.fabricmc.fabric.api.networking.v1.ServerPlayNetworking;
+import org.agmas.noellesroles.packet.WuyageMusicS2CPacket;
 import net.minecraft.ChatFormatting;
 import net.minecraft.network.chat.Component;
 import net.minecraft.server.level.ServerPlayer;
@@ -686,6 +696,49 @@ public class ModRolesInitialEventRegister {
                         context -> ThousandFacesPlayerComponent.useDisguise(context.player()))
                         .cooldownSeconds(60).showOnHud(true).announceToSelf(false).build());
 
+        MieRole.registerSkills();
+
+        RoleSkill.register(ModRoles.LVGUIFEN,
+                RoleSkill.skill(SRE.id("lvguifen_giant"), "skill.noellesroles.lvguifen",
+                        context -> RoleData.test(GiantRoleData.class, context.player(), GiantRoleData::activate))
+                        .cooldownTicks(0).showOnHud(true).build());
+
+        RoleSkill.register(ModRoles.GANGTIEDAN,
+                RoleSkill.skill(SRE.id("gangtiedan_armor"), "skill.noellesroles.gangtiedan",
+                        context -> RoleData.test(ArmorRoleData.class, context.player(), ArmorRoleData::activate))
+                        .cooldownTicks(0).showOnHud(true).build());
+
+        RoleSkill.register(ModRoles.DAGOU,
+                RoleSkill.skill(SRE.id("dagou_bark"), "skill.noellesroles.dagou.bark",
+                        context -> RoleData.test(DogRoleData.class, context.player(), DogRoleData::bark))
+                        .cooldownSeconds(20).announceToSelf(false).showOnHud(true).build(),
+                RoleSkill.skill(SRE.id("dagou_pounce"), "skill.noellesroles.dagou.pounce",
+                        context -> RoleData.test(DogRoleData.class, context.player(), DogRoleData::pounce))
+                        .cooldownSeconds(20).showOnHud(true).build(),
+                RoleSkill.skill(SRE.id("dagou_bite"), "skill.noellesroles.dagou.bite",
+                        context -> RoleData.test(DogRoleData.class, context.player(), dog -> dog.bite(context.target())))
+                        .cooldownSeconds(90).showOnHud(true).build());
+
+        RoleSkill.register(ModRoles.XIAOHUANXIONG,
+                RoleSkill.skill(SRE.id("raccoon_report"), "skill.noellesroles.xiaohuanxiong",
+                        context -> RaccoonRole.query(context.player()))
+                        .cooldownTicks(0).showOnHud(true).announceToSelf(false).build());
+
+        RoleSkill.register(ModRoles.QIYIDAZHUAN,
+                RoleSkill.skill(PortalRoleData.SKILL, "skill.noellesroles.qiyidazhuan", PortalRoleData::activate)
+                        .cooldownSeconds(75).toggleable(true).showOnHud(true).announceToSelf(false).build());
+
+        RoleSkill.register(ModRoles.ZAPI,
+                RoleSkill.skill(SRE.id("zapi_mention"), "skill.noellesroles.zapi.mention", ZapiRole::mention)
+                        .cooldownTicks(0).showOnHud(true).build(),
+                RoleSkill.skill(SRE.id("zapi_mugs"), "skill.noellesroles.zapi.mugs", ZapiRole::mugs)
+                        .cooldownSeconds(120).showOnHud(true).build());
+
+        RoleSkill.register(ModRoles.GUNMUGUNMU,
+                RoleSkill.skill(SRE.id("gunmugunmu"), "skill.noellesroles.gunmugunmu",
+                        context -> RoleData.test(GunmuRoleData.class, context.player(), GunmuRoleData::cast))
+                        .cooldownTicks(0).showOnHud(true).build());
+
         RoleSkill.register(ModRoles.ASSASSIN,
                 RoleSkill.skill(SRE.id("assassin_silent_step"), "skill.noellesroles.assassin.silent_step",
                         context -> RoleData.test(AssassinRoleData.class, context.player(), AssassinRoleData::toggle))
@@ -1065,13 +1118,12 @@ public class ModRolesInitialEventRegister {
                     return true;
                 }).cooldownSeconds(90).build());
 
-        // 侦搜者技能注册：按技能键知晓场上剩余存活人数，冷却90秒（技能1为背包点头像查存活，走网络包）
+        // 侦搜者：按次付费窥视，技能键可提前结束。
         RoleSkill.register(ModRoles.ZHENSOUZHE, RoleSkill.skill(
-                SRE.id("zhensouzhe_scan_alive"),
-                "skill.noellesroles.zhensouzhe.scan_alive",
-                context -> org.agmas.noellesroles.game.roles.innocence.zhensouzhe.ZhensouzheHandler
-                        .scanAliveCount(context.player()))
-                .cooldownSeconds(90).showOnHud(true).announceToSelf(false).build());
+                SRE.id("zhensouzhe_watch"),
+                "skill.noellesroles.zhensouzhe.watch",
+                org.agmas.noellesroles.game.roles.innocence.zhensouzhe.ZhensouzheHandler::watch)
+                .showOnHud(true).announceToSelf(false).build());
 
         // 布谷鸟技能注册：在脚下放置蛋，冷却20秒
         RoleSkill.register(ModRoles.CUCKOO, RoleSkill.skill(
@@ -1087,7 +1139,7 @@ public class ModRolesInitialEventRegister {
                     return comp.placeEgg(sp);
                 }).cooldownSeconds(20).build());
 
-        // 风妖精技能注册：30格外玩家降低音量10秒，冷却120秒
+        // 风精灵：30格内玩家音量降至5%，持续30秒，冷却120秒
         RoleSkill.register(ModRoles.WIND_YAOSE, RoleSkill.skill(
                 SRE.id("wind_yaose_volume"),
                 "skill.noellesroles.wind_yaose.volume",
@@ -1371,14 +1423,14 @@ public class ModRolesInitialEventRegister {
                             return true;
                         }).shifted(true).announceToSelf(false).showOnHud(false).build());
 
-        // ==================== 探路者技能注册：按 G 放置照明灯 ====================
+        // ==================== 引路人技能注册：按 G 放置照明灯 ====================
         RoleSkill.register(ModRoles.PATHFINDER,
                 RoleSkill.skill(SRE.id("pathfinder_place_light"),
                         "skill.noellesroles.pathfinder.place_light",
                         context -> {
                             var comp = org.agmas.noellesroles.component.ModComponents.PATHFINDER.get(context.player());
                             return comp.placeLight();
-                        }).showOnHud(true).announceToSelf(true).build());
+                        }).cooldownSeconds(3).showOnHud(true).announceToSelf(true).build());
 
         // ==================== 经纪人技能注册：按 G 对准明星/歌手签约 ====================
         RoleSkill.register(ModRoles.JINGJIREN_WOW,
@@ -2191,6 +2243,19 @@ public class ModRolesInitialEventRegister {
                             true);
                     return true;
                 }).cooldownSeconds(30).build());
+
+        // 食尸沿用原有的公共冷却字段，战无不胜只写独立技能状态。
+        RoleSkill.register(ModRoles.WUYAGE_NANBANJIUUBIEBAN, RoleSkill.skill(
+                SRE.id("wuyage_invincible"), "skill.noellesroles.wuyage.invincible", context -> {
+                    ServerPlayer player = context.player();
+                    var game = SREGameWorldComponent.KEY.get(player.level());
+                    if (!game.isRunning() || !game.isSkillAvailable || !GameUtils.isPlayerAliveAndSurvival(player)
+                            || player.hasEffect(ModEffects.SKILL_BANED)) return false;
+                    player.addEffect(new MobEffectInstance(MobEffects.MOVEMENT_SPEED,
+                            WuyageMusicS2CPacket.DURATION_SECONDS * 20, 0, false, false, true));
+                    ServerPlayNetworking.send(player, new WuyageMusicS2CPacket());
+                    return true;
+                }).shifted(true).cooldownSeconds(100).noCastCCA(true).showOnHud(true).announceToSelf(true).build());
 
         // 敛财者技能注册：花费 100 金币恢复 100% 理智值，冷却 90 秒
         RoleSkill.register(ModRoles.ILIKEMONEY, RoleSkill.skill(

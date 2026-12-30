@@ -4,6 +4,7 @@ import com.mojang.blaze3d.systems.RenderSystem;
 import com.mojang.blaze3d.vertex.*;
 import com.mojang.math.Axis;
 import java.util.ArrayList;
+import java.util.EnumSet;
 import java.util.List;
 import net.fabricmc.fabric.api.client.rendering.v1.WorldRenderContext;
 import net.minecraft.Util;
@@ -167,6 +168,7 @@ final class CharaWorldCorruptionRenderer {
         if (mc.level == null || mc.player == null || poses == null) return;
         var camera = context.camera();
         long now = Util.getMillis();
+        RenderSystem.setShaderColor(1F, 1F, 1F, 1F);
         RenderSystem.enableDepthTest();
         RenderSystem.enableBlend();
         RenderSystem.defaultBlendFunc();
@@ -177,6 +179,8 @@ final class CharaWorldCorruptionRenderer {
             var eye = camera.getPosition();
             poses.translate(-eye.x, -eye.y, -eye.z);
             var prepared = new ArrayList<Prepared>(marks.size());
+            var textures = EnumSet.noneOf(CharaSprite.class);
+            boolean hasGeometry = false;
             for (var mark : marks) {
                 long age = now - mark.born;
                 if (age >= mark.life) continue;
@@ -198,19 +202,36 @@ final class CharaWorldCorruptionRenderer {
                 Matrix4f accent = mark.kind == Kind.GASH ? new Matrix4f(matrix).rotateZ((float) (Math.PI / 2))
                         : mark.kind == Kind.AIR && mark.variant == 2 ? new Matrix4f(matrix).translate(.04F, 0, 0) : matrix;
                 prepared.add(new Prepared(mark, matrix, accent, age));
+                switch (mark.kind) {
+                    case DIGITS, GASH -> {
+                        textures.add(mark.kind == Kind.DIGITS ? DMG_NUM : SLICE);
+                        hasGeometry = true;
+                    }
+                    case TEAR -> textures.add(REALITY_TEARS);
+                    case MERCY -> textures.add(MERCY_ETCH);
+                    case AIR -> {
+                        if (mark.variant == 0) textures.add(DMG_NUM);
+                        else hasGeometry = true;
+                    }
+                }
                 poses.popPose();
             }
             var ownerId = CharaGenocideHud.owner();
             var owner = ownerId == null ? null : mc.level.getPlayerByUUID(ownerId);
-            // 纯色几何和四张贴图各提交一次，标记数量不增加 draw call。
+            boolean drawGhosts = !ghosts.isEmpty() && visible(mc, owner)
+                    && !(owner == mc.player && mc.options.getCameraType().isFirstPerson());
+            boolean hasTears = textures.contains(REALITY_TEARS);
+            textures.removeIf(texture -> !texture.ensureReady());
+            boolean fallbackTears = hasTears && !textures.contains(REALITY_TEARS);
+            // 纯色批次排在贴图前，需提前确定裂痕是否降级。
             for (var texture : BATCH_TEXTURES) {
+                if (texture == null ? !hasGeometry && !drawGhosts && !fallbackTears : !textures.contains(texture)) continue;
                 RenderSystem.setShader(texture == null ? GameRenderer::getPositionColorShader : GameRenderer::getPositionTexColorShader);
                 if (texture != null) RenderSystem.setShaderTexture(0, texture.texture);
                 var batch = Tesselator.getInstance().begin(VertexFormat.Mode.QUADS,
                         texture == null ? DefaultVertexFormat.POSITION_COLOR : DefaultVertexFormat.POSITION_TEX_COLOR);
-                for (var mark : prepared) draw(batch, texture, mark);
-                if (texture == null && !ghosts.isEmpty() && visible(mc, owner)
-                        && !(owner == mc.player && mc.options.getCameraType().isFirstPerson())) {
+                for (var mark : prepared) draw(batch, texture, mark, fallbackTears);
+                if (texture == null && drawGhosts) {
                     for (var ghost : ghosts) humanoid(poses, batch, ghost, now);
                 }
                 var mesh = batch.build();
@@ -228,7 +249,7 @@ final class CharaWorldCorruptionRenderer {
         return (Math.clamp(Math.round(alpha * 255), 0, 255) << 24) | rgb;
     }
 
-    private static void draw(BufferBuilder batch, CharaSprite texture, Prepared prepared) {
+    private static void draw(BufferBuilder batch, CharaSprite texture, Prepared prepared, boolean fallbackTears) {
         var mark = prepared.mark;
         long age = prepared.age;
         float t = age / (float) mark.life;
@@ -250,8 +271,13 @@ final class CharaWorldCorruptionRenderer {
             }
             case TEAR -> {
                 float open = Math.min(1, Math.min(age / 70F, (mark.life - age) / 80F));
-                sprite(batch, texture, m, REALITY_TEARS, 0, 0, width, Mth.clamp(width / 4, .42F, .66F) * open,
-                        tint(0xFFFFFF, opacity), variant < 65 ? 0 : .5F);
+                if (texture == null && fallbackTears) {
+                    diamond(batch, null, m, 0, width, .18F * open, tint(0x10000A, fade));
+                    diamond(batch, null, new Matrix4f(m).rotateZ(.32F), 0, width * .76F, .07F * open, tint(0xFF0020, fade));
+                } else {
+                    sprite(batch, texture, m, REALITY_TEARS, 0, 0, width, Mth.clamp(width / 4, .42F, .66F) * open,
+                            tint(0xFFFFFF, opacity), variant < 65 ? 0 : .5F);
+                }
             }
             case MERCY -> sprite(batch, texture, m, MERCY_ETCH, 0, 0, width, .55F, tint(0xFFFFFF, .72F * opacity * (1 - t)), 0);
             case GASH -> {

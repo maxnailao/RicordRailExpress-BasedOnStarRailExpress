@@ -271,6 +271,12 @@ public final class SRESkinRegistry {
         registerSkin(SkinTypes.BACK, "back_neko_maid", QualityColor.UNBELIEVABLE);
         // 猫猫饰品（神话品质，无掉落/商店获取方式，仅限指令获取：/cheeseoutfit/back/nachoneko_newoutfit）
         registerSkin(SkinTypes.BACK, "nachoneko_newoutfit", QualityColor.UNBELIEVABLE);
+        registerSkin(SkinTypes.BACK, "penguin_body", QualityColor.UNBELIEVABLE);
+
+        // 追加到末尾，保留已有皮肤的网络 ID。
+        registerSkin(SkinTypes.HAT, "hat_ricord_xiaohuli", QualityColor.RARE);
+        registerSkin(SkinTypes.HAT, "hat_ricord_jianshouzhe_taotao", QualityColor.EPIC);
+        registerSkin(SkinTypes.HAT, "hat_ricord_pingguo", QualityColor.RARE);
 
         LOGGER.info("[SkinRegistry] 物品皮肤注册完成");
     }

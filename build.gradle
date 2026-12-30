@@ -3,6 +3,13 @@ plugins {
     id 'maven-publish'
 }
 
+// 开发服与客户端在运行中仍会按需读取 class 和标签，打包或 clean 不能覆盖它们。
+def launchTask = gradle.startParameter.taskNames.collect { it.tokenize(':').last() }
+        .find { it in ['runClient', 'runServer'] }
+if (launchTask) {
+    layout.buildDirectory.set(layout.projectDirectory.dir(".gradle/runtime/${launchTask}"))
+}
+
 version = project.mod_version
 group = project.maven_group
 
@@ -216,6 +223,15 @@ processResources {
     inputs.property "loader_version", project.loader_version
     inputs.property "ricord_audio_lib_version", project.ricord_audio_lib_version
     filteringCharset "UTF-8"
+
+    // 骷髅独立音频可选，未打包时不向客户端声明缺失的 OGG。
+    def hasSkeletonRattle = file("src/main/resources/assets/noellesroles/sounds/skeleton/rattle.ogg").isFile()
+    inputs.property "hasSkeletonRattle", hasSkeletonRattle
+    if (!hasSkeletonRattle) {
+        filesMatching("assets/noellesroles/sounds.json") {
+            filter { line -> line.replace('"noellesroles:skeleton/rattle"', '{"type":"event","name":"minecraft:entity.skeleton.ambient"}') }
+        }
+    }
 
     filesMatching("fabric.mod.json") {
         expand "version": project.version,

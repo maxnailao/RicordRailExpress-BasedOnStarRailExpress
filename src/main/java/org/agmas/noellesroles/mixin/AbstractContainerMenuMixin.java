@@ -1,5 +1,6 @@
 package org.agmas.noellesroles.mixin;
 
+import org.agmas.noellesroles.game.roles.neutral.chara.CharaMeta;
 import io.wifi.starrailexpress.SRE;
 import io.wifi.starrailexpress.content.gui.CustomInventoryMenu;
 import io.wifi.starrailexpress.game.GameUtils;
@@ -7,8 +8,8 @@ import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.inventory.AbstractContainerMenu;
 import net.minecraft.world.inventory.ClickType;
 import net.minecraft.world.inventory.InventoryMenu;
-import org.agmas.noellesroles.client.screen.DetectiveInspectScreenHandler;
-import org.agmas.noellesroles.client.screen.PostmanScreenHandler;
+import org.agmas.noellesroles.menu.DetectiveInspectScreenHandler;
+import org.agmas.noellesroles.menu.PostmanScreenHandler;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
@@ -21,6 +22,11 @@ public class AbstractContainerMenuMixin {
         if (SRE.isLobby)
             return;
         final var instance1 = (AbstractContainerMenu) (Object) this;
+        if (CharaMeta.isBrokenContainerClick(player, instance1, i, j, clickType)) {
+            ci.cancel();
+            if (!player.level().isClientSide) instance1.sendAllDataToRemote();
+            return;
+        }
         if (!GameUtils.isPlayerAliveAndSurvival(player))
             return;
         if (instance1 instanceof CustomInventoryMenu)

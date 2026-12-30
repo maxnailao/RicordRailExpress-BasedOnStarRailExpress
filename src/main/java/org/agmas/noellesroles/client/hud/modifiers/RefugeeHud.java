@@ -1,6 +1,7 @@
 package org.agmas.noellesroles.client.hud.modifiers;
 
 import io.wifi.starrailexpress.client.SREClient;
+import org.agmas.noellesroles.game.roles.neutral.chara.client.*;
 import net.minecraft.client.Minecraft;
 import net.minecraft.network.chat.Component;
 import org.agmas.harpymodloader.component.WorldModifierComponent;
@@ -37,6 +38,9 @@ public abstract class RefugeeHud {
                 return;
             }
 
+            if (refugeeComponent.isCharaHijackActive && SREClient.gameComponent != null
+                    && SREClient.gameComponent.getRole(client.player) == org.agmas.noellesroles.role.ModRoles.CHARA) return;
+
             // 计算剩余时间
             long currentTime = client.level.getGameTime();
             long revivalTime = refugeeComponent.getRevivalTime(client.player.getUUID());
@@ -59,7 +63,16 @@ public abstract class RefugeeHud {
             int x = screenWidth - textWidth - 10;
             int y = screenHeight - 20;
 
-            context.drawString(client.font, text, x, y, color);
+            long now = net.minecraft.Util.getMillis();
+            long age = now % 4200;
+            if (CharaClientConfig.full() && !CharaMetaMemory.inCalm() && CharaHud.isNativeCharaRefugeeCountdown() && age < 750) {
+                String from = text.getString();
+                String to = CharaClientArchive.text(CharaClientArchive.pickVariantKey("refugee_hud_glitch", now / 4200L)).getString();
+                int width = Math.min(screenWidth - 20, Math.max(client.font.width(CharaFont.text(from)), client.font.width(CharaFont.text(to))));
+                float scale = Math.min(1F, (screenWidth - 20F) / Math.max(1, Math.max(client.font.width(CharaFont.text(from)), client.font.width(CharaFont.text(to)))));
+                CharaFont.overwrite(context.getDefaultGuiGraphics(), from, to, age / 750F, age, screenWidth - 10 - width / 2, y,
+                        scale, 0xFFED2539, false, Math.max(1, width));
+            } else context.drawString(client.font, text, x, y, color);
         });
     }
 }

@@ -745,10 +745,14 @@ public final class UiSurface {
      */
     public static void drawPlayerAvatar(GuiGraphics g, @Nullable UUID uuid, int x, int y, int size,
                                         float alpha, boolean dead) {
+        drawPlayerAvatarTexture(g, resolvePlayerSkin(uuid), x, y, size, alpha, dead);
+    }
+
+    public static void drawPlayerAvatarTexture(GuiGraphics g, ResourceLocation skin, int x, int y, int size,
+                                               float alpha, boolean dead) {
         if (size <= 0 || alpha <= 0.01F) {
             return;
         }
-        ResourceLocation skin = resolvePlayerSkin(uuid);
         g.flush();
         RenderSystem.disableDepthTest();
         RenderSystem.enableBlend();
@@ -780,16 +784,21 @@ public final class UiSurface {
         if (uuid != null && mc != null) {
             if (mc.getConnection() != null) {
                 PlayerInfo live = mc.getConnection().getPlayerInfo(uuid);
-                if (live != null && live.getSkin() != null) {
-                    return live.getSkin().texture();
+                var skin = live != null ? live.getSkin() : null;
+                if (skin != null && skin.texture() != null) {
+                    return skin.texture();
                 }
             }
             PlayerInfo cached = ClientSkinCache.getCachedPlayerInfo(uuid);
-            if (cached != null && cached.getSkin() != null) {
-                return cached.getSkin().texture();
+            var cachedSkin = cached != null ? cached.getSkin() : null;
+            if (cachedSkin != null && cachedSkin.texture() != null) {
+                return cachedSkin.texture();
             }
-            if (mc.player != null && uuid.equals(mc.player.getUUID()) && mc.player.getSkin() != null) {
-                return mc.player.getSkin().texture();
+            if (mc.player != null && uuid.equals(mc.player.getUUID())) {
+                var skin = mc.player.getSkin();
+                if (skin != null && skin.texture() != null) {
+                    return skin.texture();
+                }
             }
         }
         return DefaultPlayerSkin.get(uuid != null ? uuid : new UUID(0L, 0L)).texture();

@@ -1,5 +1,7 @@
 package org.agmas.noellesroles.client.screen;
 
+import org.agmas.noellesroles.menu.PostmanScreenHandler;
+
 import net.fabricmc.fabric.api.client.networking.v1.ClientPlayNetworking;
 import net.minecraft.ChatFormatting;
 import net.minecraft.client.gui.GuiGraphics;

@@ -18,7 +18,7 @@ import org.agmas.noellesroles.game.roles.neutral.chara.CharaSounds;
 
 import static org.agmas.noellesroles.game.roles.neutral.chara.client.CharaSprite.*;
 
-final class CharaCombatOverlay {
+public final class CharaCombatOverlay {
     private static Scene scene;
     private static long started;
     private static int cue;
@@ -32,7 +32,6 @@ final class CharaCombatOverlay {
     }
 
     private static long holdUntil;
-    private static int fadeAt;
     private static boolean preview;
 
     static void holdBlackUntilErase() { holdUntil = Util.getMillis() + 3000; }
@@ -52,7 +51,6 @@ final class CharaCombatOverlay {
                 || scene == Scene.REFUSE && age() < 1550 && next != Scene.ERASE)) return;
         if (next == Scene.ERASE) {
             holdUntil = 0;
-            fadeAt = -1;
             preview = false;
         }
         if (next == Scene.ERASE) eraseCue(CharaSounds.ERASE_SLASH);
@@ -65,6 +63,12 @@ final class CharaCombatOverlay {
     }
 
     private static int age() { return (int) (Util.getMillis() - started); }
+
+    static boolean refusing() { return scene == Scene.REFUSE && CharaClientConfig.enabled(); }
+
+    public static boolean isWaitingForEraseCurtain() {
+        return (scene == Scene.ERASE && !preview && age() < 2650) || Util.getMillis() < holdUntil;
+    }
 
     static boolean erasing() { return scene == Scene.ERASE || Util.getMillis() < holdUntil; }
 
@@ -102,7 +106,8 @@ final class CharaCombatOverlay {
             }
         }
         if (elapsed >= switch (scene) {
-            case ERASE -> preview ? 3200 : fadeAt < 0 ? 4400 : fadeAt + 220;
+            // 正式演出等待结算接管，异常时最多再等结算界面的 12 秒打开窗口。
+            case ERASE -> preview ? 3200 : 3200 + 12_000;
             case FALL -> 750;
             case REFUSE -> 1550;
             case REFUSE_LITE -> 850;
@@ -132,24 +137,7 @@ final class CharaCombatOverlay {
             case REFUSE_LITE -> refuseLite(graphics, elapsed, centerX, centerY);
             case LOAD -> impact(graphics, centerX, centerY, elapsed / 700F);
             case ERASE -> erase(graphics, elapsed);
-            case FALL -> {
-                float fade = Math.max(0, 1 - elapsed / 750F);
-                int w = graphics.guiWidth(), h = graphics.guiHeight();
-                int edge = (int) (78 * fade * fade) << 24 | 0xA80618;
-                int mid = (int) (32 * fade * fade) << 24 | 0xFF1028;
-                graphics.fillGradient(0, 0, w, centerY, edge, mid);
-                graphics.fillGradient(0, centerY, w, h, mid, edge);
-                if (elapsed < 320) {
-                    (elapsed < 150 ? HEART : HEART_BREAK).draw(graphics, 0, centerX + elapsed / 25 % 3 - 1, centerY, 1.6F);
-                } else {
-                    float t = Math.min(1, (elapsed - 320) / 430F);
-                    graphics.setColor(1, 1, 1, 1 - t);
-                    for (int i = 0; i < 4; i++) {
-                        double a = .78 + i * Math.PI / 2;
-                        shard(graphics, i, centerX + 54 * t * Math.cos(a), centerY + 54 * t * Math.sin(a) + 18 * t * t, a * t, 1);
-                    }
-                }
-            }
+            case FALL -> fall(graphics, elapsed);
             case PEACE -> {
                 HEART.draw(graphics, 0, centerX, centerY, 2);
                 graphics.drawCenteredString(font, CharaClientArchive.text("peace"), centerX, centerY + 26, 0xFFFFE45C);
@@ -157,6 +145,83 @@ final class CharaCombatOverlay {
         }
         graphics.setColor(1, 1, 1, 1);
         RenderSystem.disableBlend();
+    }
+
+    static void line(GuiGraphics g, float x, float y, float endX, float endY, int width, int color) {
+        float dx = endX - x, dy = endY - y;
+        int length = (int)Math.hypot(dx, dy);
+        if (length == 0) return;
+        g.pose().pushPose();
+        g.pose().translate(x, y, 0);
+        g.pose().mulPose(Axis.ZP.rotation((float)Math.atan2(dy, dx)));
+        g.fill(0, -width / 2, length, width - width / 2, color);
+        g.pose().popPose();
+    }
+
+    private static void fall(GuiGraphics g, int age) {
+        int w = g.guiWidth(), h = g.guiHeight();
+        float scale = Math.min(io.wifi.starrailexpress.client.hud.TrainBottomHudLayout.visibleBarCount() > 0 ? .85F : 1F,
+                (w - 8) / 244F);
+        int x = w / 2 + Math.round(94.5F * scale), y = h - Math.round(13.5F * scale);
+        if (age < 175) {
+            int a = (int)(255 * (1 - age / 175F));
+            line(g, x + 38, y - 44, x - 21, y + 24, 7, a << 24 | 0xEB002A);
+            line(g, x + 38, y - 44, x - 21, y + 24, 3, a << 24 | 0xFFFFFF);
+            HEART_BREAK.draw(g, 0, x, y - 6, .85F);
+            return;
+        }
+        float t = Math.min(1, (age - 175) / 530F);
+        long now = Util.getMillis();
+        float tx = CharaBladeTrace.tipX(w, now), ty = CharaBladeTrace.tipY(h, now);
+        float bend = 4 * t * (1 - t);
+        for (int i = 0; i < 4; i++) {
+            float u = t * t;
+            shard(g, i, x + (tx - x) * u + (i - 1.5) * 22 * bend,
+                    y - 6 + (ty - y) * u - (22 + i * 12) * bend,
+                    (i + 3) * Math.PI * t, .83F * (1 - t * t));
+        }
+    }
+
+    static void accents(GuiGraphics g) {
+        if (!CharaClientConfig.enabled()) return;
+        long now = Util.getMillis();
+        long block = CharaKnifeAnim.blockAge(now), ascend = CharaKnifeAnim.ascendAge(now);
+        int w = g.guiWidth(), h = g.guiHeight();
+        if (block < 180 && CharaClientConfig.full()) {
+            int shade = CharaEffects.isGenocideActive() ? 123 : 51;
+            g.fill(0, 0, w, h, (int)(shade * (1 - block / 180F)) << 24);
+        }
+        long harvest = CharaBladeTrace.harvestAge(now);
+        if (harvest >= 130 && harvest < 945 && CharaHud.visible()) {
+            float scale = CharaHud.hotbarScale(w);
+            float tx = w * .5F - 84 * scale, ty = h - 53 * scale;
+            float sx = CharaBladeTrace.originX * w, sy = CharaBladeTrace.originY * h;
+            boolean knife = CharaBladeTrace.hasTip(now);
+            for (int i = 0; i < 4; i++) {
+                float t = Math.clamp((harvest - 130 - 24 * i) / 735F, 0F, 1F);
+                float u = t * t * (3 - 2 * t);
+                float arc = (float)Math.sin(Math.PI * u);
+                float x = sx + (tx - sx) * u, y = sy + (ty - sy) * u;
+                if (knife) {
+                    float pull = arc * arc;
+                    x += (CharaBladeTrace.tipX(w, now) - x) * pull;
+                    y += (CharaBladeTrace.tipY(h, now) - y) * pull;
+                }
+                float bend = knife ? (float)Math.sin(u * Math.PI * 2) : arc;
+                shard(g, i, x + (i - 1.5F) * 12 * bend, y - (9 + i * 6) * Math.abs(bend),
+                        u * 5, .76F * (1 - u * u));
+            }
+        }
+        if (ascend >= 890 || !CharaClientConfig.full()) return;
+        float t = ascend / 890F;
+        int r = Math.round((1 - Math.min(1, t * 1.7F)) * Math.max(w, h) * .52F + 30);
+        int a = Math.min(255, Math.round(880 * (1 - t)));
+        int x = w / 2, y = h / 2;
+        if (t < .58F) {
+            g.renderOutline(x - r, y - r, r * 2, r * 2, 0xEEFFFFFF);
+            g.renderOutline(x - r - 1, y - r - 1, r * 2 + 2, r * 2 + 2, 0xD7000000);
+        } else CharaWorldSlashRenderer.brackets(g, x, y, r + (int)((t - .58F) * 85), 9, a << 24 | 0xFFFFFF);
+        if (t > .24F && t < .71F) HEART.draw(g, 0, x, y, .8F + .21F * (float)Math.sin(t * 19));
     }
 
     private static void flash(GuiGraphics graphics, float strength) {
@@ -200,11 +265,12 @@ final class CharaCombatOverlay {
             (elapsed < 145 ? HEART : HEART_BREAK).draw(graphics, 0, centerX + jitter, centerY, 2);
         } else if (elapsed < 1650) {
             flash(graphics, impulse(elapsed - 300, 95));
-            double progress = Math.max(0, elapsed - 900) / 750.0;
+            double progress = Math.max(0, elapsed - 1030) / 620.0;
             double speed = Math.expm1(4 * progress) / Math.expm1(4);
-            double radius = Math.min(58, centerY * .46) * (1 - speed);
+            double spread = 1 - Math.pow(Math.max(0, 1 - (elapsed - 300) / 435.0), 3);
+            double radius = Math.min(58, centerY * .46) * spread * (1 - speed);
             for (int index = 0; index < 4; index++) {
-                double angle = index * Math.PI / 2 + (elapsed - 300) * .00054 + speed * Math.PI * 4;
+                double angle = index * Math.PI / 2 + spread * .79 - speed * .79;
                 shard(graphics, index, centerX + radius * Math.cos(angle), centerY + radius * Math.sin(angle), angle, 1.6F);
             }
             String line = CharaClientArchive.text("refuse").getString();
@@ -217,8 +283,9 @@ final class CharaCombatOverlay {
             float progress = Math.min(1, (elapsed - 2200) / 350F);
             float ease = progress * progress * (3 - 2 * progress);
             graphics.setColor(1, 1, 1, 1 - progress);
-            HEART.draw(graphics, 0, centerX - 30 * ease,
-                    centerY + (graphics.guiHeight() - 54 - centerY) * ease, 2 - ease);
+            float scale = CharaHud.hotbarScale(graphics.guiWidth());
+            HEART.draw(graphics, 0, centerX - 22.5F * scale * ease,
+                    centerY + (graphics.guiHeight() - 54 * scale - centerY) * ease, 2 - ease);
         }
     }
 
@@ -244,11 +311,14 @@ final class CharaCombatOverlay {
         int width = graphics.guiWidth(), height = graphics.guiHeight();
         if (elapsed >= 2650) {
             var mc = Minecraft.getInstance();
-            if (preview) fadeAt = 2900;
-            else if (fadeAt < 0 && (elapsed >= 4180 || mc.screen instanceof io.wifi.starrailexpress.client.gui.settlement.RoundSettlementScreen
-                    || mc.level == null || io.wifi.starrailexpress.cca.SREGameWorldComponent.KEY.get(mc.level).getGameStatus()
-                    == io.wifi.starrailexpress.cca.SREGameWorldComponent.GameStatus.INACTIVE)) fadeAt = Math.min(elapsed, 4180);
-            float fade = fadeAt < 0 ? 1 : Math.clamp(1 - (elapsed - fadeAt) / (preview ? 300F : 220F), 0, 1);
+            if (!preview && (mc.level == null || mc.screen instanceof io.wifi.starrailexpress.client.gui.settlement.RoundSettlementScreen
+                    || elapsed >= 3200 && mc.screen != null
+                    && io.wifi.starrailexpress.cca.SREGameWorldComponent.KEY.get(mc.level).getGameStatus()
+                    == io.wifi.starrailexpress.cca.SREGameWorldComponent.GameStatus.INACTIVE)) {
+                scene = null;
+                return;
+            }
+            float fade = preview ? Math.clamp((3200 - elapsed) / 300F, 0, 1) : 1;
             graphics.fill(0, 0, width, height, (int) (fade * 255) << 24);
             return;
         }
@@ -289,28 +359,31 @@ final class CharaCombatOverlay {
         int originX = -cellW * 2 + jitterX;
         int originY = -cellH * 2 + jitterY;
         graphics.flush();
-        RenderSystem.enableBlend();
-        RenderSystem.setShader(GameRenderer::getPositionTexColorShader);
-        RenderSystem.setShaderTexture(0, DMG_NUM.texture);
-        var matrix = graphics.pose().last().pose();
-        var buffer = Tesselator.getInstance().begin(VertexFormat.Mode.QUADS, DefaultVertexFormat.POSITION_TEX_COLOR);
-        int color = 0xFFFF0019;
-        int stride = Math.max(1, (rows - 4) / 3);
-        int glitch = random.nextInt(stride);
-        for (int row = 0; row < rows; row++) {
-            int tear = shake && (row + glitch) % stride == 0 ? random.nextInt(-cellW, cellW + 1) : 0;
-            int top = originY + row * cellH;
-            int bottom = top + cellH - 2;
-            for (int col = 0; col < cols; col++) {
-                int left = originX + tear + col * cellW;
-                int right = left + cellW - 2;
-                buffer.addVertex(matrix, left, top, 0).setUv(.9F, 0).setColor(color);
-                buffer.addVertex(matrix, left, bottom, 0).setUv(.9F, 1).setColor(color);
-                buffer.addVertex(matrix, right, bottom, 0).setUv(1, 1).setColor(color);
-                buffer.addVertex(matrix, right, top, 0).setUv(1, 0).setColor(color);
+        if (DMG_NUM.ensureReady()) {
+            RenderSystem.setShaderColor(1F, 1F, 1F, 1F);
+            RenderSystem.enableBlend();
+            RenderSystem.setShader(GameRenderer::getPositionTexColorShader);
+            RenderSystem.setShaderTexture(0, DMG_NUM.texture);
+            var matrix = graphics.pose().last().pose();
+            var buffer = Tesselator.getInstance().begin(VertexFormat.Mode.QUADS, DefaultVertexFormat.POSITION_TEX_COLOR);
+            int color = 0xFFFF0019;
+            int stride = Math.max(1, (rows - 4) / 3);
+            int glitch = random.nextInt(stride);
+            for (int row = 0; row < rows; row++) {
+                int tear = shake && (row + glitch) % stride == 0 ? random.nextInt(-cellW, cellW + 1) : 0;
+                int top = originY + row * cellH;
+                int bottom = top + cellH - 2;
+                for (int col = 0; col < cols; col++) {
+                    int left = originX + tear + col * cellW;
+                    int right = left + cellW - 2;
+                    buffer.addVertex(matrix, left, top, 0).setUv(.9F, 0).setColor(color);
+                    buffer.addVertex(matrix, left, bottom, 0).setUv(.9F, 1).setColor(color);
+                    buffer.addVertex(matrix, right, bottom, 0).setUv(1, 1).setColor(color);
+                    buffer.addVertex(matrix, right, top, 0).setUv(1, 0).setColor(color);
+                }
             }
+            BufferUploader.drawWithShader(buffer.buildOrThrow());
         }
-        BufferUploader.drawWithShader(buffer.buildOrThrow());
         graphics.pose().popPose();
     }
 }

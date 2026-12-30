@@ -126,6 +126,10 @@ public class KnifeItem extends SkinableItem {
     public static final String LIZHUANG = "knife_lizhuangdao";
 
     public static HitResult getKnifeTarget(Player user) {
+        return getKnifeTarget(user, CharaItems.knifeReach(user));
+    }
+
+    public static HitResult getKnifeTarget(Player user, float reach) {
         return ProjectileUtil.getHitResultOnViewVector(user,
                 entity ->{
             if (user.getMainHandItem().is(CharaItems.KNIFE)
@@ -151,7 +155,7 @@ public class KnifeItem extends SkinableItem {
                 return true;
             }
             return false;
-                }, 4f);
+                }, reach);
     }
 
     @Override

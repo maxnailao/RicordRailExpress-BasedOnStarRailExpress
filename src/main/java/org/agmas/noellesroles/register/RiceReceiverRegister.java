@@ -1,5 +1,7 @@
 package org.agmas.noellesroles.register;
 
+import org.agmas.noellesroles.game.roles.neutral.chara.CharaCrossRole;
+
 import io.wifi.starrailexpress.SRE;
 import io.wifi.starrailexpress.api.RoleSkill;
 import io.wifi.starrailexpress.api.data.RoleData;
@@ -30,8 +32,8 @@ import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.entity.BlockEntity;
 import net.minecraft.world.phys.Vec3;
 import org.agmas.noellesroles.ConfigWorldComponent;
-import org.agmas.noellesroles.client.screen.DetectiveInspectScreenHandler;
-import org.agmas.noellesroles.client.screen.PostmanScreenHandler;
+import org.agmas.noellesroles.menu.DetectiveInspectScreenHandler;
+import org.agmas.noellesroles.menu.PostmanScreenHandler;
 import org.agmas.noellesroles.component.ModComponents;
 import org.agmas.noellesroles.content.entity.LockEntityManager;
 import org.agmas.noellesroles.game.roles.innocence.athlete.AthletePlayerComponent;
@@ -44,7 +46,6 @@ import org.agmas.noellesroles.game.roles.innocence.singer.SingerPlayerComponent;
 import org.agmas.noellesroles.game.roles.innocence.super_star.SuperStarPlayerComponent;
 import org.agmas.noellesroles.game.roles.innocence.telegrapher.TelegrapherPlayerComponent;
 import org.agmas.noellesroles.game.roles.innocence.veteran.VeteranKnifeHandler;
-import org.agmas.noellesroles.game.roles.killer.conspirator.ConspiratorPlayerComponent;
 import org.agmas.noellesroles.game.roles.killer.stalker.StalkerPlayerComponent;
 import org.agmas.noellesroles.game.roles.neutral.admirer.AdmirerPlayerComponent;
 import org.agmas.noellesroles.game.roles.neutral.puppeteer.PuppeteerPlayerComponent;
@@ -202,6 +203,7 @@ public class RiceReceiverRegister {
 
         // 处理阴谋家猜测包
         ServerPlayNetworking.registerGlobalReceiver(CONSPIRATOR_PACKET, (payload, context) -> {
+            if (context.player().getCooldowns().isOnCooldown(ModItems.CONSPIRACY_PAGE)) return;
             SREGameWorldComponent gameWorld = SREGameWorldComponent.KEY.get(context.player().level());
 
             // 验证玩家是阴谋家；JiaLe 杀手选中「阴谋书页」后也可以使用
@@ -216,9 +218,8 @@ public class RiceReceiverRegister {
             // 验证目标玩家
             if (payload.targetPlayer() == null)
                 return;
-            Player target = context.player().level().getPlayerByUUID(payload.targetPlayer());
-            if (target == null)
-                return;
+            if (!(context.player().level().getPlayerByUUID(payload.targetPlayer()) instanceof ServerPlayer target)
+                    || !GameUtils.isPlayerAliveAndSurvival(target)) return;
 
             // 验证角色 ID
             if (payload.roleId() == null || payload.roleId().isEmpty())
@@ -235,22 +236,16 @@ public class RiceReceiverRegister {
             if (!hasPage)
                 return;
 
-            // 执行猜测
-            if (isJiaLe) {
-                var data = org.agmas.noellesroles.game.roles.killer.jialekiller.JiaLeKillerRoleData
-                        .of(context.player());
-                if (data == null || !data.hasAbility(
-                        org.agmas.noellesroles.game.roles.killer.jialekiller.JiaLeAbility.CONSPIRACY_PAGE)) {
-                    return;
-                }
-                data.makeConspiracyGuess(context.player(), payload.targetPlayer(), roleId);
-            } else {
-                ConspiratorPlayerComponent component = ModComponents.CONSPIRATOR.get(context.player());
-                boolean correct = component.makeGuess(payload.targetPlayer(), roleId);
-                if (correct) {
-                    // 防止警告罢了
-                }
+            var jiaLe = isJiaLe ? org.agmas.noellesroles.game.roles.killer.jialekiller.JiaLeKillerRoleData.of(context.player()) : null;
+            if (isJiaLe && (jiaLe == null || !jiaLe.hasAbility(
+                    org.agmas.noellesroles.game.roles.killer.jialekiller.JiaLeAbility.CONSPIRACY_PAGE))) return;
+            var actualRole = gameWorld.getRole(target);
+            if (actualRole == ModRoles.CHARA && ModRoles.CHARA.identifier().equals(roleId)) {
+                CharaCrossRole.handleConspiracyHitChara(context.player(), target, isJiaLe);
+                return;
             }
+            if (isJiaLe) jiaLe.makeConspiracyGuess(context.player(), payload.targetPlayer(), roleId);
+            else ModComponents.CONSPIRATOR.get(context.player()).makeGuess(payload.targetPlayer(), roleId);
             // 消耗书页物品
             if (mainHand.is(ModItems.CONSPIRACY_PAGE)) {
                 mainHand.shrink(1);

@@ -1,5 +1,6 @@
 package org.agmas.noellesroles.game.roles.neutral.kidnapper;
 
+import org.agmas.noellesroles.game.roles.neutral.chara.CharaCrossRole;
 import org.agmas.noellesroles.game.chat.RoleChatPhases;
 import io.wifi.starrailexpress.api.RoleComponent;
 import io.wifi.starrailexpress.cca.SREArmorPlayerComponent;
@@ -247,6 +248,11 @@ public class KidnapperPlayerComponent implements RoleComponent, ServerTickingCom
     }
 
     private void kidnap(ServerPlayer sp, ServerPlayer victim, SREGameWorldComponent game) {
+        if (CharaCrossRole.rejectKidnap(victim, sp)) {
+            kidnapCooldown = KIDNAP_COOLDOWN_TICKS / 2;
+            sync();
+            return;
+        }
         kidnapped.add(victim.getUUID());
         draggingTarget = victim.getUUID();
         // 新拖拽开始：用「人质位置 → 绑匪位置」播种轨迹，人质先沿这条连线平滑走到绑匪身后，
@@ -665,6 +671,31 @@ public class KidnapperPlayerComponent implements RoleComponent, ServerTickingCom
     }
 
     // ==================== 事件注册 ====================
+
+    public static void captureJudgment(ServerPlayer killer, ServerPlayer victim) {
+        KidnapperPlayerComponent comp = KidnapperPlayerComponent.KEY.get(killer);
+        SREGameWorldComponent game = SREGameWorldComponent.KEY.get(victim.level());
+
+        // 计入绑架人数
+        if (!comp.kidnapped.contains(victim.getUUID()))
+            comp.kidnapped.add(victim.getUUID());
+
+        // 捆绑状态（禁移动/禁言/禁道具，每 tick 续期）
+        boolean isKillerTarget = game.getAllKillerPlayers().contains(victim.getUUID());
+        KidnappedCCA.get(victim).setKidnapped(killer.getUUID(), isKillerTarget);
+        // 被击杀后传回自己房间并捆绑：属「原地被绑」，渲染双手背后低头姿态
+        KidnappedCCA.get(victim).markBoundIdle();
+
+        // 传送回受害者自己的房间
+        GameUtils.teleportBackToRoom(victim);
+
+        victim.level().playSound(null, victim.blockPosition(),
+                SoundEvents.ARMOR_EQUIP_CHAIN.value(), SoundSource.PLAYERS, 1.0f, 0.7f);
+        killer.displayClientMessage(Component.translatable(
+                        "message.noellesroles.kidnapper.shot_captured", victim.getDisplayName())
+                .withStyle(ChatFormatting.DARK_RED), false);
+        comp.sync();
+    }
 
     public static boolean isJudgmentPhase(Player player) {
         if (player == null)

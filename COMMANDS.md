@@ -22,6 +22,9 @@
 | `/sre:chara set_lv <player> <1..20>` | 2 | 调整局内存活 Chara 的等级，补发阶梯道具。19 启动种族灭绝计划，20 进入真实抉择和抹除，独赢后自动写入无魂印记 |
 | `/sre:chara trigger genocide`、`/sre:chara trigger judgement`、`/sre:chara trigger erase` | 2 | 对当前世界首位存活 Chara 执行上述 19 或 20 级效果 |
 | `/sre:chara preview block\|mercy\|miss\|refuse\|slash\|load\|contract\|dialogue\|pacifist_soulless` | 2 | 预览弹反、金心重组、审判闪避、1.55 秒拒绝死亡、暴击、回位、抹除前抉择与全屏 999 连续演出、轮换随机旁白或无魂真和平。`contract` 的两种选择和 14 秒超时（真实结算 15 秒）均进入 3.2 秒抹除；预览仅本机可见，不写档、不锁局、不结算 |
+| `/sre:chara preview refugee_hijack` | 2 | 仅本人预览 6 秒倒计时和劫持开场，不改职业或保底 |
+| `/sre:chara force_hijack [player]` | 2 | 预约目标（默认本人）下一次难民复活必触发劫持（大厅预挂可带入下一局，直到触发或局末清空；若当前存在互斥会立即提示原因） |
+| `/sre:chara trigger refugee_hijack [player] [seconds]` | 2 | 对局中立即为目标挂难民并启动短倒计时（默认 8 秒，0–60 秒）真实触发 LV 19 Chara 劫持；非对局自动回退为过场预览 |
 | `/sre:chara set_hope <player> <1..3>` | 2 | 调整存活 Frisk 的希望阶段，III 直接解锁 SAVE |
 | `/sre:chara pacify <player>` | 2 | 本局立即感化存活杀手，会实际影响对局胜负 |
 | `/sre:chara reset_soul [player]` | 自助不限，指定目标 2 | 净化灵魂并删除本地无魂印记，保留战绩 |
@@ -104,7 +107,9 @@ Chara 抹除独赢后自动记为无魂并在客户端写入 `config/noellesrole
 | 阶段 | 默认规则 |
 | --- | --- |
 | 第一幕 | 铭刻四印，或累计觉醒 6 次且铭刻至少三印后，标记待换幕。本局结算后进入第二幕，结算界面关闭后播放换幕演出。 |
-| 第二幕 | 铭刻两印即达标。血月裁决官存活时镇压第七印，否则当局立即进入破印缓冲。 |
+| 第二幕·黑警 | 开局或焚徽成为黑警时有 25% 概率获得启示录，本轮回已铭刻第六印时降至 15%。前 120 秒累计击杀但不发印。黑警时刻、原生警长全灭或存活比例不高于 70% 均可满足秩序条件。 |
+| 第二幕·殉道者 | 本局黑警时刻启动或血月裁决官觉醒后，存活的殉道者受到感召。持启示录且累计阵亡达 3 人时，对准真实未灰化尸体按 G，消耗 300 金币并静止 5 秒。钟鸣传至 20 格，存活时中断返还 150 金币。救活目标后直接觉醒，剩余 2 次复苏。 |
+| 第二幕 | 两印可跨局按任意顺序铭刻，集齐即达标。血月裁决官存活时镇压第七印，否则当局立即进入破印缓冲。 |
 | 裁决官独赢 | 本人存活且本局其他有效目标全部死亡才获胜，不要求亲手击杀。坠木、皮革嘎的和非参赛者不计；其他裁决官、被吞但仍存活的参赛者照常计入。复活会增加剩余人数，不重复触发已出现的末三人提示。第二幕已达标时独赢跳过盲投，结算后以余烬纪元封卷并开启新轮回。 |
 | 第七印 | 第二幕达标后，裁决官被击杀或到时未胜，触发破印缓冲（`seventhSealDefeatBufferSeconds`，默认 10 秒）。重复超时不会跳过缓冲，其他胜负条件成立时提前开启。无镇压时和手动 `seventh_seal buffer` 使用 `seventhSealBufferSeconds`，默认 20 秒。 |
 
@@ -158,9 +163,9 @@ Chara 抹除独赢后自动记为无魂并在客户端写入 `config/noellesrole
 | `cycle finish <dawn\|ashes>`、`cycle reset` | 按指定纪元结算、写入历史并广播轮回，或清空历史和铭刻回到第 1 轮第一幕 |
 | `trigger <player> <seal> [record] [force]` | 立即觉醒，默认记录且不强制。强制时可切幕、从其他骑士转职、使用创造模式。例如 `trigger @s judgement false true` |
 | `seal <player> [seal] [force]` | 按职业推断印名或指定印记，补发修饰符和封印。强制时切幕、转为对应宿主并清除旧封印，允许创造模式 |
-| `trial grant <player>`、`trial deaths <count>` | 赋予启示录并刷新试炼卡，或设置本局阵亡数 |
+| `trial grant <player>`、`trial deaths <count>` | 赋予启示录并刷新试炼卡，或设置本局阵亡数。提前给殉道者启示录仍须等待本局黑警启动，调试觉醒可用 `seal @s soul` 或 `trigger @s soul` |
 | `trial guilty <player> <kills>`、`trial silence <player> [seconds]` | 设置罪人判定击杀数，或施加真实雷裁静默（1 至 60 秒，默认 4 秒） |
-| `trial corpse [ashen]` | 在脚下生成供守墓和瞄准测试的真实尸体。传 true 标为灰化，无法复苏 |
+| `trial corpse [ashen]` | 在脚下生成关联执行者的尸体，供高亮和瞄准测试。传 true 标为灰化。破茧还需要尸体对应的玩家已阵亡且可复活 |
 | `trumpet <1\|2\|3\|4\|off> [balance]`、`trumpet balance <value>` | 切换或关闭号角，或仅调整天平（-100 至 100），已有号角时保留倒计时，无号角时启动一号角 |
 | `trumpet trigger <tide\|eclipse\|ash>` | 切至对应号角并触发潮汐、暗日或执行者的焦枯卷边 |
 | `seventh_seal buffer [seconds]` | 开始真实缓冲，默认使用配置，指定时 3 至 60 秒。非超时胜负条件成立时立即进入寂静 |

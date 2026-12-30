@@ -63,6 +63,24 @@ final class PenguinPose {
     final Part[] feet = {new Part("Foot.L", false), new Part("Foot.R", false)};
     final Part[] parts = {body, head, wings[0], wings[1], feet[0], feet[1], face};
 
+    // 复用模型内置的躺姿，单独缓存，不随存活玩家的动作变化。
+    static PenguinPose resting() {
+        var pose = new PenguinPose();
+        pose.body.morph("Rest", 1);
+        for (Part wing : pose.wings) wing.morph("Rest", 1);
+        pose.head.matrix.translate(-.180f, .327f, -.240f)
+                .rotateZ(27.11f * DEG).rotateY(17.2f * DEG).rotateX(-4.37f * DEG)
+                .translate(0, -.803f, 0);
+        pose.face.matrix.set(pose.head.matrix);
+        pose.feet[0].matrix.translate(.294f, .047f, .210f)
+                .rotateZ(-60 * DEG).rotateY(10.1f * DEG).rotateX(-58.2f * DEG)
+                .scale(.675f, .66f, .64f).translate(-.076f, -.078f, -.013f);
+        pose.feet[1].matrix.translate(-.183f, .032f, .230f)
+                .rotateZ(23.5f * DEG).rotateY(28 * DEG).rotateX(-72 * DEG)
+                .scale(1.008f, .85f, .55f).translate(.076f, -.078f, -.013f);
+        return pose;
+    }
+
     /*
      * 动图 113 帧，7.54 秒。列依次为帧号、伸腿、头部左右及高度偏移（千分之一身高）、
      * 转头、低头、歪头（度）、左鳍、右鳍。正伸腿是角色左脚，正 X 为角色左侧。

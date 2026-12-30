@@ -46,6 +46,9 @@ public class ModPackets {
     public static final CustomPacketPayload.Type<PhilanthropistC2SPacket> PHILANTHROPIST_DONATE_PACKET = PhilanthropistC2SPacket.ID;
 
     public static void registerPackets() {
+        PayloadTypeRegistry.playC2S().register(PalmChargePacket.ID, PalmChargePacket.CODEC);
+        PayloadTypeRegistry.playC2S().register(PortalTrailRequest.ID, PortalTrailRequest.CODEC);
+        PayloadTypeRegistry.playC2S().register(PortalDestinationPacket.ID, PortalDestinationPacket.CODEC);
         RouletteNetworking.register();
         RouletteSupply.register();
         PayloadTypeRegistry.playC2S().register(RouletteDevilC2SPacket.ID, RouletteDevilC2SPacket.CODEC);
@@ -125,8 +128,8 @@ public class ModPackets {
         PayloadTypeRegistry.playC2S().register(MorphC2SPacket.ID, MorphC2SPacket.CODEC);
         PayloadTypeRegistry.playC2S().register(org.agmas.noellesroles.packet.BlackkeSelectTargetC2SPacket.ID,
                 org.agmas.noellesroles.packet.BlackkeSelectTargetC2SPacket.CODEC);
-        PayloadTypeRegistry.playC2S().register(org.agmas.noellesroles.packet.ZhensouzheQueryTargetC2SPacket.ID,
-                org.agmas.noellesroles.packet.ZhensouzheQueryTargetC2SPacket.CODEC);
+        PayloadTypeRegistry.playC2S().register(ZhensouzheLinkPacket.ID, ZhensouzheLinkPacket.CODEC);
+        PayloadTypeRegistry.playS2C().register(ZhensouzheLinkPacket.ID, ZhensouzheLinkPacket.CODEC);
         PayloadTypeRegistry.playC2S().register(org.agmas.noellesroles.packet.HuanmozheVexTargetC2SPacket.ID,
                 org.agmas.noellesroles.packet.HuanmozheVexTargetC2SPacket.CODEC);
         PayloadTypeRegistry.playC2S().register(SilencerC2SPacket.ID, SilencerC2SPacket.CODEC);
@@ -137,6 +140,7 @@ public class ModPackets {
         PayloadTypeRegistry.playC2S().register(OpenIntroPayload.ID, OpenIntroPayload.CODEC);
         PayloadTypeRegistry.playC2S().register(AbilityC2SPacket.ID, AbilityC2SPacket.CODEC);
         PayloadTypeRegistry.playC2S().register(UnifiedSkillInputC2SPacket.ID, UnifiedSkillInputC2SPacket.CODEC);
+        PayloadTypeRegistry.playS2C().register(WuyageMusicS2CPacket.ID, WuyageMusicS2CPacket.CODEC);
         PayloadTypeRegistry.playC2S().register(UnifiedSkillSelectC2SPacket.ID, UnifiedSkillSelectC2SPacket.CODEC);
         PayloadTypeRegistry.playS2C().register(ToggleInsaneSkillC2SPacket.ID, ToggleInsaneSkillC2SPacket.CODEC);
         PayloadTypeRegistry.playC2S().register(SwapperC2SPacket.ID, SwapperC2SPacket.CODEC);

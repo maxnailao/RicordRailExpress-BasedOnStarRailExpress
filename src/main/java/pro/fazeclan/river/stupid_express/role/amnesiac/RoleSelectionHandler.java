@@ -1,5 +1,7 @@
 package pro.fazeclan.river.stupid_express.role.amnesiac;
 
+import org.agmas.noellesroles.game.roles.neutral.chara.CharaCrossRole;
+
 import io.wifi.starrailexpress.api.SRERole;
 import io.wifi.starrailexpress.api.TMMRoles;
 import io.wifi.starrailexpress.cca.PlayerBodyEntityComponent;
@@ -65,6 +67,10 @@ public class RoleSelectionHandler {
             }
             SRERole role = TMMRoles.ROLES.get(roleRes);
             if (role == null) {
+                return InteractionResult.PASS;
+            }
+            if (role == ModRoles.CHARA) {
+                CharaCrossRole.onCorpseCopyRejected(interacting, victim, false);
                 return InteractionResult.PASS;
             }
             if (!role.canBeRandomed()) {

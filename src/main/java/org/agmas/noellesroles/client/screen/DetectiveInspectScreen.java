@@ -1,5 +1,7 @@
 package org.agmas.noellesroles.client.screen;
 
+import org.agmas.noellesroles.menu.DetectiveInspectScreenHandler;
+
 import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.client.gui.screens.inventory.AbstractContainerScreen;
 import net.minecraft.network.chat.Component;

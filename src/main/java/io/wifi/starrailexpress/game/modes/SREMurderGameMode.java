@@ -334,17 +334,20 @@ public class SREMurderGameMode extends GameMode {
                     player -> getAssignedModifierCount(tempModifierAssignments, player.getUUID())));
 
             boolean rateUpTriggered = RoundRateUpPlan.isModifierTriggered(mod);
-            int candidateChance = mod.spawnInfo.enableChance;
-            if (mod == org.agmas.noellesroles.game.modifier.NRModifiers.REVELATION) {
-                candidateChance = org.agmas.noellesroles.game.apocalypse.ApocalypseManager
-                        .revelationSpawnChance(serverWorld, candidateChance);
-                if (candidateChance <= 0) continue;
-            }
             for (ServerPlayer player : candidates) {
                 if (playersAssigned >= targetAssignments) {
                     break;
                 }
-                if (mod.rollPerCandidate && !(rateUpTriggered && playersAssigned == 0)) {
+                int candidateChance = mod.spawnInfo.enableChance;
+                boolean guaranteed = rateUpTriggered && playersAssigned == 0;
+                if (mod == org.agmas.noellesroles.game.modifier.NRModifiers.REVELATION) {
+                    var role = gameWorldComponent.getRole(player);
+                    candidateChance = org.agmas.noellesroles.game.apocalypse.ApocalypseManager
+                            .revelationSpawnChance(serverWorld, role, candidateChance);
+                    if (candidateChance <= 0) continue;
+                    if (role == ModRoles.CORRUPT_COP) guaranteed = false;
+                }
+                if (mod.rollPerCandidate && !guaranteed) {
                     if (candidateChance <= 0 || (candidateChance < 10000
                             && java.util.concurrent.ThreadLocalRandom.current().nextInt(10000) >= candidateChance)) {
                         continue;

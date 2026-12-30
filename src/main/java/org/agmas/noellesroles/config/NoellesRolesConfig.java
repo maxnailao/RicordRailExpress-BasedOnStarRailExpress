@@ -35,6 +35,15 @@ public class NoellesRolesConfig implements ConfigData {
     @ConfigEntry.BoundedDiscrete(min = 0, max = 100)
     public int finalDuelEventChance = 30;
 
+    @ConfigEntry.BoundedDiscrete(min = 0, max = 100)
+    public int soullessRefugeeCharaBaseChance = 15;
+
+    @ConfigEntry.BoundedDiscrete(min = 0, max = 100)
+    public int soullessRefugeeCharaStepChance = 10;
+
+    @ConfigEntry.BoundedDiscrete(min = 0, max = 100)
+    public int soullessRefugeeCharaMaxChance = 40;
+
     public static class SpawnInfo {
         /**
          * 最小启用玩家数。-1禁用
@@ -1061,7 +1070,8 @@ public class NoellesRolesConfig implements ConfigData {
     public int skeletonPunchWindowSeconds = 10;
     /** 骷髅 - 向周围持刀玩家发红字提示的半径（格） */
     public double skeletonKnifeHintRadius = 8.0D;
-    /** 骷髅 - 持刀提示的刷新间隔（秒） */
+    /** 兼容旧配置。持刀提示现在由客户端实时显示，无需定时重发。 */
+    @Deprecated
     public int skeletonKnifeHintIntervalSeconds = 2;
     /** 骷髅 - 骷髅音效技能冷却（秒） */
     public int skeletonSkillCooldownSeconds = 30;
@@ -1081,7 +1091,7 @@ public class NoellesRolesConfig implements ConfigData {
     public int yandereKillIncomeStage1 = 25;
     /** 病娇 - 注视爱慕对象时每秒获得的金币 */
     public int yandereObserveCoinsPerSecond = 2;
-    /** 病娇 - 爱慕对象被他人杀死后原地哭泣的秒数（期间无敌、不能移动） */
+    /** 病娇 - 爱慕对象被他人杀死后哭泣的秒数（期间无敌、缓慢 I） */
     public int yandereCrySeconds = 10;
     /** 病娇 - 「回忆」技能引导秒数（期间无法移动） */
     public int yandereRecoverSeconds = 4;

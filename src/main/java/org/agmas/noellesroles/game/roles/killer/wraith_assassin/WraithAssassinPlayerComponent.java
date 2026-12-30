@@ -1,5 +1,6 @@
 package org.agmas.noellesroles.game.roles.killer.wraith_assassin;
 
+import org.agmas.noellesroles.game.roles.neutral.chara.CharaCrossRole;
 import org.agmas.noellesroles.game.roles.neutral.pelican.PelicanManager;
 import org.agmas.noellesroles.game.chat.RoleChatPhases;
 import io.wifi.starrailexpress.api.RoleComponent;
@@ -213,7 +214,8 @@ public class WraithAssassinPlayerComponent implements RoleComponent, ServerTicki
                     }
                     level.playSound(null, target.blockPosition(), SoundEvents.WARDEN_DEATH,
                             SoundSource.HOSTILE, 1.2f, 0.6f);
-                    GameUtils.forceKillPlayer(target, true, self, DEATH_REASON);
+                    if (!CharaCrossRole.wraithHit(target, self))
+                        GameUtils.forceKillPlayer(target, true, self, DEATH_REASON);
                 }
                 it.remove();
             } else {

@@ -1,5 +1,6 @@
 package org.agmas.noellesroles.init;
 
+import org.agmas.noellesroles.game.roles.innocence.zapi.ZapiVideoItem;
 import dev.doctor4t.ratatouille.util.registrar.ItemRegistrar;
 import io.wifi.starrailexpress.api.ChargeableItemRegistry;
 import io.wifi.starrailexpress.api.impl.KnifeChargeableItem;
@@ -103,6 +104,9 @@ public class ModItems {
     public static final Item FLARE = register(
             new FlareItem(new Item.Properties().stacksTo(8)),
             "flare", ROLE_ITEMS_GROUP);
+    public static final Item SIGNAL_GUN = register(
+            new SignalGunItem(new Item.Properties().stacksTo(1)),
+            "signal_gun", ROLE_ITEMS_GROUP);
     public static final Item PILL = register(
             new PillItem((new Item.Properties()).stacksTo(16)
                     .food((new FoodProperties.Builder()).nutrition(1).saturationModifier(0.1F)
@@ -803,6 +807,25 @@ public class ModItems {
     public static final Item FIRE_AXE = register(
             new FireAxeItem(new Item.Properties().stacksTo(1).durability(FireAxeItem.MAX_DURABILITY)),
             "fire_axe", WEAPONS_GROUP);
+    public static final Item STEVE_PICKAXE = register(new Item(new Item.Properties().durability(1)),
+            "steve_pickaxe", ROLE_ITEMS_GROUP);
+    public static final Item STEVE_BOAT = register(
+            new org.agmas.noellesroles.game.roles.innocence.steve.SteveBoat(),
+            "steve_boat", ROLE_ITEMS_GROUP);
+    public static final Item STEVE_STICK = register(
+            new org.agmas.noellesroles.game.roles.innocence.steve.KnockbackStick(),
+            "steve_stick", ROLE_ITEMS_GROUP);
+    public static final Item INFINITY_GLOVE = register(
+            new org.agmas.noellesroles.game.roles.killer.miejianguo.InfinityGlove(), "infinity_glove", TOOLS_GROUP);
+    public static final Item[] MIE_STONES = {
+            register(new Item(new Item.Properties()), "mie_time", TOOLS_GROUP),
+            register(new Item(new Item.Properties()), "mie_power", TOOLS_GROUP),
+            register(new Item(new Item.Properties()), "mie_space", TOOLS_GROUP),
+            register(new Item(new Item.Properties()), "mie_mind", TOOLS_GROUP),
+            register(new Item(new Item.Properties()), "mie_reality", TOOLS_GROUP),
+            register(new Item(new Item.Properties()), "mie_soul", TOOLS_GROUP),
+    };
+    public static final Item ZAPI_VIDEO = register(new ZapiVideoItem(), "zapi_video", TOOLS_GROUP);
     public static final Item THROWING_KNIFE = register(
             new ThrowingKnife((new Item.Properties()).stacksTo(1)), "throwing_knife",
             WEAPONS_GROUP);
@@ -1001,6 +1024,11 @@ public class ModItems {
             new Item(new Item.Properties().stacksTo(1)),
             "nachoneko_newoutfit", RICORD_ACCESSORIES_GROUP);
 
+    /** 企鹅身体背饰的仓库与图鉴图标。 */
+    public static final Item BACK_PENGUIN_BODY = register(
+            new Item(new Item.Properties().stacksTo(1)),
+            "penguin_body", RICORD_ACCESSORIES_GROUP);
+
     /**
      * 瑞科德饰品 - 厨师帽（帽子，可在 CS2 仓库穿戴）
      */
@@ -1196,6 +1224,16 @@ public class ModItems {
     public static final Item RICORD_LAOWU_SCARF = register(
             new Item(new Item.Properties().stacksTo(1)),
             "ricord_laowu_scarf", RICORD_ACCESSORIES_GROUP);
+
+    public static final Item RICORD_XIAOHULI = register(
+            new Item(new Item.Properties().stacksTo(1)),
+            "ricord_xiaohuli", RICORD_ACCESSORIES_GROUP);
+    public static final Item RICORD_JIANSHOUZHE_TAOTAO = register(
+            new Item(new Item.Properties().stacksTo(1)),
+            "ricord_jianshouzhe_taotao", RICORD_ACCESSORIES_GROUP);
+    public static final Item RICORD_PINGGUO = register(
+            new Item(new Item.Properties().stacksTo(1)),
+            "ricord_pingguo", RICORD_ACCESSORIES_GROUP);
 
     /**
      * 沙漠之鹰

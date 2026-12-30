@@ -83,6 +83,7 @@ public final class XiaoNaoBoardStats {
         record(victim.getUUID(), victim.getScoreboardName(),
                 killer.getUUID(), killer.getScoreboardName(),
                 XIAONAO, BEI_XIAONAO, NAMES);
+        io.wifi.starrailexpress.leaderboard.LeaderboardPusher.mistake(killer.getUUID());
         persist(victim.getServer());
     }
 

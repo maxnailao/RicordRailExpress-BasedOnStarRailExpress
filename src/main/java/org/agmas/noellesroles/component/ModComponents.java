@@ -693,7 +693,7 @@ public class ModComponents implements EntityComponentInitializer, WorldComponent
           ResourceLocation.fromNamespaceAndPath(Noellesroles.MOD_ID, "niyanjingshibushixiale"),
           NiyajingshiPlayerComponent.class);
 
-  // 探路者组件 - 平民阵营，放置临时照明灯
+  // 引路人组件 - 平民阵营，放置临时照明灯
   public static final ComponentKey<PathfinderPlayerComponent> PATHFINDER = ComponentRegistry.getOrCreate(
           ResourceLocation.fromNamespaceAndPath(Noellesroles.MOD_ID, "pathfinder"),
           PathfinderPlayerComponent.class);
@@ -1425,7 +1425,7 @@ public class ModComponents implements EntityComponentInitializer, WorldComponent
             .respawnStrategy(RespawnCopyStrategy.NEVER_COPY)
             .end(NiyajingshiPlayerComponent::new);
 
-    // 注册探路者组件 - 平民阵营，放置临时照明灯
+    // 注册引路人组件 - 平民阵营，放置临时照明灯
     registry.beginRegistration(Player.class, PATHFINDER)
             .respawnStrategy(RespawnCopyStrategy.NEVER_COPY)
             .end(PathfinderPlayerComponent::new);

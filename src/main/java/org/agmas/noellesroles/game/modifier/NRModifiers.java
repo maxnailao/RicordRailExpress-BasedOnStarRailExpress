@@ -164,7 +164,7 @@ public class NRModifiers {
             .setDefaultEnableNeededPlayerCount(12);
 
     /**
-     * 启示录：按当前幕次筛选六位宿主，默认 15% 逐人独立刷新，
+     * 启示录：第一幕按宿主独立抽取，第二幕由黑警抽取、启动后感召殉道者。
      * 允许多个、最低 12 人局生效、正常显示、无视每人修饰符上限。持有时激活天启命运任务。
      */
     public static SREModifier REVELATION = HMLModifiers.registerModifier(new SREModifier(

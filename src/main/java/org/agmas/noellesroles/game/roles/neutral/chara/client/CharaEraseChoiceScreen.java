@@ -13,7 +13,62 @@ import static org.agmas.noellesroles.game.roles.neutral.chara.client.CharaClient
 public final class CharaEraseChoiceScreen extends Screen {
     private final boolean preview, deciding;
     private long opened, chosen, revealed, lastHeartbeat;
-    private boolean refused, sent, stingPlayed;
+    private boolean refused, sent, stingPlayed, cutPlayed;
+    private static final int CUT_DURATION = 880;
+
+    static float cutPhase() {
+        var mc = net.minecraft.client.Minecraft.getInstance();
+        if (mc.screen instanceof CharaEraseChoiceScreen screen && screen.cinematic() && screen.opened > 0) {
+            float t = (Util.getMillis() - screen.opened) / (float)CUT_DURATION;
+            if (t > 0 && t < 1) return t;
+        }
+        return 0;
+    }
+
+    private boolean cinematic() {
+        return !preview && revealed == 0 && chosen == 0 && CharaClientConfig.full();
+    }
+
+    private void lastCut(GuiGraphics g, float t) {
+        int x = width / 2, y = height / 2;
+        int shade = Math.round(148 * Math.min(1F, t * 4));
+        g.fill(0, 0, width, height, shade << 24);
+        if (t >= .42F && !cutPlayed) {
+            sound(CUT_BUTTON);
+            cutPlayed = true;
+        }
+        if (t > .11F && t < .6F)
+            (t < .43F ? CharaSprite.HEART : CharaSprite.HEART_BREAK).draw(g, 0, x, y, 1.35F);
+        float extend = Math.clamp((t - .19F) * 4.9F, 0F, 1F);
+        float flash = Math.clamp(1 - (t - .42F) * 4.6F, 0F, 1F);
+        g.pose().pushPose();
+        g.pose().translate(x, y, 0);
+        g.pose().mulPose(com.mojang.math.Axis.ZP.rotationDegrees(-23));
+        int end = Math.round((extend * 2 - 1) * width);
+        if (t >= .19F) g.fill(-width, -1, end, 1, 0xFFFF1138);
+        if (t >= .42F) {
+            float sweep = Math.clamp((t - .42F) / .52F, 0F, 1F);
+            int gap = 1 + Math.round(sweep * sweep * (width + height) * .57F);
+            g.fill(-width, -gap, width, gap, 0xFF000000);
+            int core = Math.round(flash * height * .036F);
+            if (core > 0) g.fill(-width, -core, width, core, -1);
+            for (int side = -1; side <= 1; side += 2)
+                g.fill(-width, side * gap, width, side * gap + 1, 0xFFEA0828);
+        }
+        g.pose().popPose();
+        if (t >= .49F && t < .935F) {
+            float u = (t - .49F) / .445F;
+            for (int i = -8; i <= 8; i++) {
+                int dir = i % 2 == 0 ? 1 : -1;
+                float px = x + i * width * (.014F + .056F * u);
+                float py = y - (px - x) * .425F + dir * (8 + u * u * (height * .43F + 13 * (i & 3)));
+                g.setColor(1, .045F, .13F, Math.min(1, 3 * (1 - u)));
+                CharaSprite.DMG_NUM.draw(g, 9, px, py, .32F + (i & 3) * .07F);
+            }
+            g.setColor(1, 1, 1, 1);
+        }
+        if (t > .84F) g.fill(0, 0, width, height, Math.clamp((int)((t - .84F) * 1700), 0, 255) << 24);
+    }
     private String line;
     private int typed, selectedIndex;
 
@@ -125,8 +180,14 @@ public final class CharaEraseChoiceScreen extends Screen {
 
     @Override public void render(GuiGraphics graphics, int mouseX, int mouseY, float delta) {
         long now = Util.getMillis();
-        long age = now - opened, elapsed = chosen == 0 ? Math.max(0, age - 450) : now - chosen;
-        float entry = Math.min(1, age / 450F);
+        long age = now - opened;
+        boolean cut = cinematic();
+        if (cut && age < CUT_DURATION) {
+            lastCut(graphics, age / (float)CUT_DURATION);
+            return;
+        }
+        long elapsed = chosen == 0 ? Math.max(0, age - (cut ? CUT_DURATION : 450)) : now - chosen;
+        float entry = revealed != 0 || chosen != 0 ? 1 : Math.min(1, age / 450F);
         entry *= entry * (3 - 2 * entry);
         int cx = width / 2, cy = height / 2;
         graphics.fill(0, 0, width, height, (int) (255 * entry) << 24);

@@ -1,5 +1,6 @@
 package org.agmas.noellesroles.mixin.client.general;
 
+import org.agmas.noellesroles.game.roles.neutral.chara.client.CharaHud;
 import io.wifi.starrailexpress.client.SREClient;
 import net.minecraft.client.Minecraft;
 import net.minecraft.world.entity.Entity;
@@ -31,6 +32,9 @@ public class WraithVisibilityMixin {
         if (!SREClient.gameComponent.isRole(target, ModRoles.WRAITH_ASSASSIN)) {
             return;
         }
-        cir.setReturnValue(!WraithAssassinPlayerComponent.canPerceiveWraith(viewer));
+        boolean visible = CharaHud.isLocalPacified()
+                ? WraithAssassinPlayerComponent.getSan(viewer) < WraithAssassinPlayerComponent.LOW_SAN_VISIBLE
+                : WraithAssassinPlayerComponent.canPerceiveWraith(viewer);
+        cir.setReturnValue(!visible);
     }
 }

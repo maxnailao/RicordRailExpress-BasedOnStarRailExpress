@@ -1,5 +1,6 @@
 package org.agmas.noellesroles.client;
 
+import org.agmas.noellesroles.game.roles.neutral.chara.client.CharaHud;
 import com.mojang.blaze3d.vertex.PoseStack;
 import com.mojang.blaze3d.vertex.VertexConsumer;
 import io.wifi.starrailexpress.api.SRERole;
@@ -40,7 +41,7 @@ public class WerewolfBlackoutLineRenderer {
             return;
         // 仅真正的杀手可见（排除杀手方中立）
         SRERole selfRole = SREClient.gameComponent.getRole(client.player);
-        if (selfRole == null || !selfRole.canUseKiller())
+        if (CharaHud.isLocalPacified() || selfRole == null || !selfRole.canUseKiller())
             return;
         // 仅关灯(黑灯)期间绘制
         SREWorldBlackoutComponent blackout = SREWorldBlackoutComponent.KEY.get(client.level);

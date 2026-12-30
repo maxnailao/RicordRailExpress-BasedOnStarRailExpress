@@ -89,6 +89,7 @@ public final class MomentManager {
         MomentType currentMusic = null;
         /** 亡命徒时刻是否正插队。 */
         boolean desperado = false;
+        boolean charaHijack;
     }
 
     /** 注册全局钩子：每 world tick 推进进度、玩家加入补发当前音乐、局末/卸载清理。 */
@@ -235,6 +236,24 @@ public final class MomentManager {
         return state != null && state.order.contains(type);
     }
 
+    public static void yieldToCharaHijack(ServerLevel level) {
+        State state = state(level);
+        state.charaHijack = true;
+        refreshMusic(level, state);
+    }
+
+    public static void resumeFromCharaHijack(ServerLevel level) {
+        State state = STATES.get(level);
+        if (state == null) return;
+        state.charaHijack = false;
+        refreshMusic(level, state);
+    }
+
+    public static boolean isRewindActive(ServerLevel level) {
+        State state = STATES.get(level);
+        return state != null && (state.desperado || state.charaHijack);
+    }
+
     public static boolean isDesperadoActive(ServerLevel level) {
         State state = STATES.get(level);
         return state != null && state.desperado;
@@ -247,7 +266,8 @@ public final class MomentManager {
     public static boolean isPaused(ServerLevel level, MomentType type) {
         State state = STATES.get(level);
         return org.agmas.noellesroles.game.apocalypse.SeventhSealManager.frozen(level)
-                || state != null && state.desperado && type != MomentType.DESPERADO;
+                || state != null && (state.charaHijack && type != MomentType.CHARA_JUDGEMENT
+                || state.desperado && type != MomentType.DESPERADO);
     }
 
     // ==================== 进度记录（内存、暂停感知、开销 O(活动时刻数)） ====================
@@ -275,7 +295,7 @@ public final class MomentManager {
             return;
         }
         for (MomentType type : state.order) {
-            if (state.desperado && type != MomentType.DESPERADO) {
+            if (isPaused(level, type)) {
                 continue;
             }
             state.progress.merge(type, 1, Integer::sum);
@@ -300,7 +320,7 @@ public final class MomentManager {
 
     /** 重新裁决当前音乐：决斗优先于亡命徒，其余按触发顺序取最新配乐；仅在变化时下发。 */
     private static void refreshMusic(ServerLevel level, State state) {
-        MomentType resolved = state.desperado ? MomentType.DESPERADO : null;
+        MomentType resolved = state.charaHijack ? MomentType.CHARA_JUDGEMENT : state.desperado ? MomentType.DESPERADO : null;
         for (int i = state.order.size() - 1; i >= 0; i--) {
             MomentType type = state.order.get(i);
             if (type.isFinalDuel()) {

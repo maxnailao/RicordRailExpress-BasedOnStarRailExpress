@@ -1,5 +1,6 @@
 package io.wifi.starrailexpress.client;
 
+import org.agmas.noellesroles.game.roles.neutral.chara.client.CharaHud;
 import io.wifi.starrailexpress.SRE;
 import io.wifi.starrailexpress.api.TMMRoles;
 import io.wifi.starrailexpress.cca.SREAbilityPlayerComponent;
@@ -112,7 +113,7 @@ public class SREClientEvents {
     private static boolean canSeeMagicianAsTeammate(Player viewer, Player target) {
         var game = SREClient.gameComponent;
         return game != null && target != null && game.isRole(target, ModRoles.MAGICIAN)
-                && game.isKillerTeam(viewer) && game.canSeeKillerTeammate(viewer)
+                && !CharaHud.isLocalPacified() && game.isKillerTeam(viewer) && game.canSeeKillerTeammate(viewer)
                 && SREClient.isPlayerAliveAndInSurvival();
     }
 

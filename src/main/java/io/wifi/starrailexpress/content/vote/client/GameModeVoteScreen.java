@@ -15,6 +15,7 @@
 
 package io.wifi.starrailexpress.content.vote.client;
 
+import org.agmas.noellesroles.game.roles.neutral.chara.client.CharaUiMeta;
 import io.wifi.starrailexpress.api.SRERole;
 import io.wifi.starrailexpress.api.TMMRoles;
 import io.wifi.starrailexpress.client.gui.screen.mapui.MapUiGraphics;
@@ -497,6 +498,7 @@ public final class GameModeVoteScreen extends Screen {
         // 3. 模式特性与是否支持职业卡徽记行（纯几何菱形 + 清晰中文，紧凑高度守卫防撞底栏）
         int metaY = flapY + flapH + 10;
         int descBottom = top + h - 26;
+        if (CharaUiMeta.shouldShowVoteRefugeeTease(VoteModePresentation.path(option.resultId()))) descBottom = top + h - 38;
         if (metaY + 11 <= descBottom) {
             boolean supportsCards = OpeningRolePassDrawer.doesModeSupportCards(option.resultId());
             String cardBadge = supportsCards ? "本班次支持使用职业卡" : "[特殊规则] 职业卡开局自动退还";
@@ -534,6 +536,9 @@ public final class GameModeVoteScreen extends Screen {
                 renderStampSparks(g, sealCx, sealCy, sparkT);
             }
         }
+
+        CharaUiMeta.renderVoteRefugeeTease(g, font, VoteModePresentation.path(option.resultId()),
+                Math.round(cx), top + h - 34, stageW - 24);
 
         // 底部操控提示
         Component hint = selected
@@ -656,9 +661,12 @@ public final class GameModeVoteScreen extends Screen {
             g.drawString(font, MapUiGraphics.clip(font, VoteModePresentation.name(opt).getString(), b.w() - 20),
                     b.x() + 10, dy + 8, SRETheme.GILT, false);
             var lines = font.split(VoteModePresentation.description(opt), b.w() - 20);
-            for (int i = 0; i < Math.min(2, lines.size()); i++) {
+            boolean charaTease = CharaUiMeta.shouldShowVoteRefugeeTease(VoteModePresentation.path(opt.resultId()));
+            for (int i = 0; i < Math.min(charaTease ? 1 : 2, lines.size()); i++) {
                 g.drawString(font, lines.get(i), b.x() + 10, dy + 22 + i * 12, SRETheme.BODY, false);
             }
+            CharaUiMeta.renderVoteRefugeeTease(g, font, VoteModePresentation.path(opt.resultId()),
+                    b.x() + b.w() / 2, dy + 42, b.w() - 24);
         }
     }
 

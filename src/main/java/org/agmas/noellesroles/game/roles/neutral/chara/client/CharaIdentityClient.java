@@ -8,6 +8,8 @@ import io.wifi.starrailexpress.util.TrueFalseAndCustomResult;
 import java.util.HashMap;
 import java.util.Map;
 import java.util.UUID;
+import java.util.concurrent.ThreadLocalRandom;
+import net.minecraft.client.Minecraft;
 import net.minecraft.Util;
 import net.minecraft.client.resources.PlayerSkin;
 import net.minecraft.nbt.CompoundTag;
@@ -35,11 +37,14 @@ public final class CharaIdentityClient {
     private static final Map<UUID, Long> skinFlashUntil = new HashMap<>();
     private static Map<UUID, Boolean> settlement = Map.of();
     private static long now;
+    private static boolean renderingSkinPreview;
+    private static long previewFlashStartMs, previewFlashEndMs, nextPreviewFlashMs;
 
     static void beginFrame() { now = Util.getMillis(); }
 
     static void clear(boolean reset) {
         if (reset) {
+            resetSkinPreviewFlash();
             lastRoundForms = Map.of();
             settlement = Map.of();
         }
@@ -118,7 +123,32 @@ public final class CharaIdentityClient {
                 && !org.agmas.noellesroles.client.HuanlingClient.isPossessing();
     }
 
+    public static void beginSkinPreviewRender(Player target) {
+        if (!CharaClientConfig.full() || CharaMetaMemory.inCalm() || !CharaClientArchive.isSoulless()
+                || target != Minecraft.getInstance().player) return;
+        long t = Util.getMillis();
+        if (nextPreviewFlashMs == 0) nextPreviewFlashMs = t + ThreadLocalRandom.current().nextLong(12_000L, 18_001L);
+        if (t >= nextPreviewFlashMs) {
+            previewFlashStartMs = t;
+            previewFlashEndMs = t + 150L;
+            nextPreviewFlashMs = t + ThreadLocalRandom.current().nextLong(12_000L, 18_001L);
+        }
+        renderingSkinPreview = true;
+    }
+
+    public static void endSkinPreviewRender() { renderingSkinPreview = false; }
+
+    public static void resetSkinPreviewFlash() {
+        renderingSkinPreview = false;
+        previewFlashStartMs = previewFlashEndMs = nextPreviewFlashMs = 0;
+    }
+
     private static boolean shouldUseVesselSkin(Player target) {
+        if (renderingSkinPreview && CharaClientConfig.full() && !CharaMetaMemory.inCalm()
+                && CharaClientArchive.isSoulless() && target == Minecraft.getInstance().player) {
+            long t = Util.getMillis();
+            if (t >= previewFlashStartMs && t < previewFlashEndMs) return true;
+        }
         return CharaClientConfig.enabled() && SREClient.gameComponent != null && SREClient.gameComponent.isRunning()
                 && GameUtils.isPlayerAliveAndSurvival(target)
                 && sample(target.getUUID(), spectatorView()).useVesselSkin && !disguised(target);

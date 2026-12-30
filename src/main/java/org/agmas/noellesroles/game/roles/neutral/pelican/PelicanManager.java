@@ -1,5 +1,7 @@
 package org.agmas.noellesroles.game.roles.neutral.pelican;
 
+import org.agmas.noellesroles.game.roles.neutral.chara.CharaCrossRole;
+
 import org.agmas.noellesroles.commands.BroadcastCommand;
 import net.fabricmc.fabric.api.message.v1.ServerMessageEvents;
 import net.minecraft.ChatFormatting;
@@ -210,6 +212,7 @@ public final class PelicanManager {
 
         NoellesrolesVoiceChatPlugin.onPelicanStash(targetId, pelicanId);
         ApocalypseManager.swallowed(pelican, target);
+        CharaCrossRole.onSwallowed(target);
 
         // 记录回放：鹈鹕吞噬玩家
         SRE.REPLAY_MANAGER.recordCustomEvent(Component.translatable("replay.pelican.eat",
@@ -352,6 +355,8 @@ public final class PelicanManager {
             ResourceLocation deathReason, boolean spawnBody, boolean markDigested) {
         if (!isStashed(target)) return false;
         UUID targetId = target.getUUID();
+        if (killer != null && isBlackKnight(killer) && GameConstants.DeathReasons.PELICAN_EATEN.equals(deathReason)
+                && CharaCrossRole.escapeDigestion(target, killer)) return false;
         GameType restoreMode = stashedPreviousGameMode.getOrDefault(targetId, GameType.ADVENTURE);
         if (restoreMode == GameType.SPECTATOR || restoreMode == GameType.CREATIVE) {
             restoreMode = GameType.ADVENTURE;

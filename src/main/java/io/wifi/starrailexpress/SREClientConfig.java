@@ -68,7 +68,7 @@ public class SREClientConfig implements ConfigData {
      * 高级设置：清单地址。默认指向当前官网；换域名时改这里即可，不开放到 GUI。
      */
     @ConfigEntry.Gui.Excluded
-    public String serverDirectoryUrl = "https://182-92-91-152.sslip.io/sre-api/servers";
+    public String serverDirectoryUrl = "https://39.96.202.48/sre-api/servers";
 
     @ConfigEntry.Gui.Tooltip
     @ConfigEntry.BoundedDiscrete(min = 15, max = 300)

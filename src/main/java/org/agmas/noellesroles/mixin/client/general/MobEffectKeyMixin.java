@@ -8,6 +8,7 @@ import net.minecraft.client.player.LocalPlayer;
 import net.minecraft.world.phys.HitResult;
 import org.agmas.noellesroles.client.MirrorReunionSceneManager;
 import org.agmas.noellesroles.client.NoellesrolesClient;
+import org.agmas.noellesroles.client.ZhensouzheClient;
 import org.agmas.noellesroles.init.ModEffects;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.Shadow;
@@ -34,6 +35,13 @@ public abstract class MobEffectKeyMixin {
             return false;
         }
         final var options = instance.options;
+        // 窥视只读，保留技能键以随时返回本体。
+        if (ZhensouzheClient.cameraBound() && (this.same(options.keyAttack) || this.same(options.keyUse)
+                || this.same(options.keyInventory) || this.same(options.keyDrop) || this.same(options.keyJump)
+                || this.same(options.keyUp) || this.same(options.keyDown) || this.same(options.keyLeft)
+                || this.same(options.keyRight) || this.same(options.keyShift) || this.same(options.keySprint))) {
+            return true;
+        }
         // 破镜重圆：坍缩期间锁定移动/跳跃/背包等操作键
         if (MirrorReunionSceneManager.INSTANCE.blocksPlayerControl()) {
             if (this.same(options.keyJump) || this.same(options.keyLeft) || this.same(options.keyRight)
@@ -48,7 +56,8 @@ public abstract class MobEffectKeyMixin {
                 return true;
             }
         }
-        if (player.hasEffect(ModEffects.MOVE_BANED) || player.hasEffect(ModEffects.GHOST_CURSE)) {
+        if (player.hasEffect(ModEffects.MOVE_BANED) || player.hasEffect(ModEffects.DOG_GRIP)
+                || player.hasEffect(ModEffects.GHOST_CURSE)) {
             // 捕兽夹：允许被困者按住潜行键挣脱（其余移动键仍然锁死）
             boolean allowSneakForBearTrap = this.same(options.keyShift)
                     && player.hasEffect(ModEffects.BEAR_TRAPPED);

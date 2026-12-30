@@ -133,7 +133,7 @@ public final class CorruptionTracker {
 
     public static boolean canCharge(ServerPlayer player) {
         var refugee = RefugeeComponent.KEY.get(player.level());
-        return eligible(player) && !refugee.isAnyRevivals && !refugee.isPendingRestore
+        return eligible(player) && !refugee.rewindActive() && !refugee.isPendingRestore
                 && !TraitorAndModifiers.CORRUPTION_TRIGGERED.contains(player.getUUID())
                 && !MeetingApi.isMeetingActive() && !CowboyDuelManager.isProtected(player)
                 && !TimeRewind.isSmoothRewinding(player);

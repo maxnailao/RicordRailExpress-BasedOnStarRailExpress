@@ -1,17 +1,21 @@
 package org.agmas.noellesroles.game.roles.innocence.psychologist;
 
+import org.agmas.noellesroles.game.roles.neutral.chara.CharaCrossRole;
+
 import io.wifi.starrailexpress.api.RoleComponent;
 import io.wifi.starrailexpress.cca.SREGameWorldComponent;
 import io.wifi.starrailexpress.cca.SREPlayerMoodComponent;
 import io.wifi.starrailexpress.cca.SREPlayerPsychoComponent;
 import io.wifi.starrailexpress.game.GameUtils;
 import net.minecraft.ChatFormatting;
+import net.minecraft.core.Holder;
 import net.minecraft.core.HolderLookup;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.network.chat.Component;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.sounds.SoundEvents;
 import net.minecraft.sounds.SoundSource;
+import net.minecraft.world.effect.MobEffect;
 import net.minecraft.world.effect.MobEffectInstance;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.phys.Vec3;
@@ -280,6 +284,7 @@ public class PsychologistPlayerComponent implements RoleComponent, ServerTicking
         this.targetLastPos = null;
 
         this.sync();
+        CharaCrossRole.onPsychologistHealed(player, target);
     }
 
     /**
@@ -458,24 +463,17 @@ public class PsychologistPlayerComponent implements RoleComponent, ServerTicking
                 continue;
             }
 
-            // LOW_SAN_SHADER_RESISTANCE 二级（放大器 1）
-            nearby.addEffect(new MobEffectInstance(
-                    ModEffects.LOW_SAN_SHADER_RESISTANCE,
-                    AURA_DURATION_TICKS,
-                    1,
-                    true,
-                    false,
-                    false));
-
-            // MOOD_DRAIN_REDUCTION 一级（放大器 0）
-            nearby.addEffect(new MobEffectInstance(
-                    ModEffects.MOOD_DRAIN_REDUCTION,
-                    AURA_DURATION_TICKS,
-                    0,
-                    true,
-                    false,
-                    false));
+            refreshAura(nearby, ModEffects.LOW_SAN_SHADER_RESISTANCE, 1);
+            refreshAura(nearby, ModEffects.MOOD_DRAIN_REDUCTION, 0);
         }
+    }
+
+    private static void refreshAura(Player nearby, Holder<MobEffect> type, int amplifier) {
+        var current = nearby.getEffect(type);
+        // 进入范围时立即生效，持续覆盖时每半秒续期一次，多名心理学家共享续期。
+        if (current != null && current.getAmplifier() >= amplifier
+                && (current.isInfiniteDuration() || current.getDuration() > AURA_DURATION_TICKS - 10)) return;
+        nearby.addEffect(new MobEffectInstance(type, AURA_DURATION_TICKS, amplifier, true, false, false));
     }
 
     // ==================== NBT 序列化 ====================

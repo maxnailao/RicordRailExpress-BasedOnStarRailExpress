@@ -19,6 +19,7 @@ import pro.fazeclan.river.stupid_express.modifier.refugee.cca.RefugeeComponent;
 public class AvengerHud {
 
     public static void register() {
+        AvengerRushEffects.register();
         RoleHudRenderCallback.EVENT.register(ModRoles.AVENGER_ID, (context, tickCounter) -> {
             Minecraft client = Minecraft.getInstance();
             final Font renderer = client.font;
@@ -43,11 +44,22 @@ public class AvengerHud {
                         CommonColors.GRAY);
             } else if (avengerComponent.activated) {
                 if (avengerComponent.rushActive) {
-                    // 复仇心切生效中 - 显示倒计时
-                    int seconds = Math.max(0, (avengerComponent.rushTicksRemaining + 19) / 20);
+                    int ticks = avengerComponent.getRushDisplayTicks();
+                    int seconds = (ticks + 19) / 20;
                     Component rushText = Component.translatable("tip.noellesroles.avenger.rush_active", seconds)
-                            .withStyle(ChatFormatting.RED, ChatFormatting.BOLD);
-                    context.drawString(renderer, rushText, xOffset, yOffset, CommonColors.RED);
+                            .withStyle(ChatFormatting.BOLD);
+                    int width = renderer.width(rushText);
+                    int x = screenWidth - 12 - width;
+                    // 小窗口时移到快捷栏上方，留出准星和物品栏。
+                    int y = x < screenWidth / 2 + 96 ? screenHeight - 66 : yOffset;
+                    int end = x + Math.round(width * ticks / (float) AvengerPlayerComponent.RUSH_DURATION_TICKS);
+                    context.fill(x - 3, y - 3, x + width + 3, y + 15, 0x991D0507);
+                    context.fill(x, y + 10, x + width, y + 13, 0xFF522027);
+                    if (ticks > 0) {
+                        context.fillGradient(x, y + 10, end, y + 13, 0xFFFF8A24, 0xFFD81612);
+                        context.fill(end - 1, y + 9, end + 1, y + 14, 0xFFFFF4B4);
+                    }
+                    context.drawString(renderer, rushText, x, y, seconds <= 3 ? 0xFFFF5650 : 0xFFFFCB73);
                 } else if (avengerComponent.rushSucceeded) {
                     // 复仇已完成
                     Component doneText = Component.translatable("tip.noellesroles.avenger.rush_done")

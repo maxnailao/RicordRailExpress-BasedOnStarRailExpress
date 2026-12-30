@@ -1,6 +1,7 @@
 package io.wifi.starrailexpress.mixin.client;
 
 import io.wifi.starrailexpress.client.SecurityCameraClientState;
+import org.agmas.noellesroles.client.ZhensouzheClient;
 import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.function.Consumer;
@@ -37,7 +38,7 @@ public abstract class SecurityCameraChunkCacheMixin {
     private void sre$loadCameraChunk(int x, int z, FriendlyByteBuf data, CompoundTag heightmaps,
             Consumer<ClientboundLevelChunkPacketData.BlockEntityTagOutput> blockEntities,
             CallbackInfoReturnable<LevelChunk> cir) {
-        if (!SecurityCameraClientState.isInSecurityMode()) {
+        if (!SecurityCameraClientState.isInSecurityMode() && !ZhensouzheClient.watching()) {
             return;
         }
         ChunkPos pos = new ChunkPos(x, z);

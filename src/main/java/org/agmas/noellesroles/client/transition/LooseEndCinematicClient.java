@@ -1,5 +1,9 @@
 package org.agmas.noellesroles.client.transition;
 
+import org.agmas.noellesroles.game.roles.neutral.chara.client.CharaClientConfig;
+import org.agmas.noellesroles.game.roles.neutral.chara.client.CharaGenocideHud;
+import org.agmas.noellesroles.game.roles.neutral.chara.CharaSounds;
+
 import io.wifi.starrailexpress.api.SRERole;
 import io.wifi.starrailexpress.api.TMMRoles;
 import io.wifi.starrailexpress.cca.SREGameTimeComponent;
@@ -48,6 +52,33 @@ public final class LooseEndCinematicClient {
     private static GameStatus phase = GameStatus.INACTIVE;
     private static boolean countdown;
     private static boolean previewCountdown;
+    private static boolean hijackPreview;
+    private static boolean hijackOmen, hijackBurst, cutPlayed;
+    private static long glitchUntil, nextGlitch, rewindAt;
+
+    public static void hijackState(net.minecraft.nbt.CompoundTag tag) {
+        syncContext(Minecraft.getInstance());
+        if (tag.getBoolean("refugeeHijackRewind")) {
+            rewindAt = Util.getMillis();
+            burstAt = localBurstAt = 0;
+            setMoodDockHeld(false);
+        } else {
+            hijackOmen = tag.getBoolean("refugeeHijackOmen");
+            glitchUntil = nextGlitch = 0;
+        }
+    }
+
+    private static int hijackBurstDuration() {
+        return localPreview ? 2500 : 1050;
+    }
+
+    public static boolean hijackBannerVisible() {
+        return hijackBurst && burstAt != 0 && Util.getMillis() - burstAt < hijackBurstDuration();
+    }
+
+    static boolean glitch(long now) {
+        return now < glitchUntil && !pausedCountdown && CharaClientConfig.enabled();
+    }
     private static boolean blockedCountdown;
     private static boolean pausedCountdown;
     private static boolean leftBroken;
@@ -118,7 +149,7 @@ public final class LooseEndCinematicClient {
     }
 
     private static void renderOverlay(GuiGraphics graphics) {
-        if (!countdown && omenAt == 0 && burstAt == 0 && localBurstAt == 0) {
+        if (rewindAt == 0 && !countdown && omenAt == 0 && burstAt == 0 && localBurstAt == 0) {
             return;
         }
         var client = Minecraft.getInstance();
@@ -130,18 +161,23 @@ public final class LooseEndCinematicClient {
         graphics.pose().translate(0.0F, 0.0F, 4000.0F);
         try {
             long now = Util.getMillis();
+            if (rewindAt != 0 && now - rewindAt < 1600)
+                LooseEndCinematicHud.rewind(graphics, now - rewindAt);
             if (omenAt != 0 && now - omenAt < omenMs) {
                 LooseEndCinematicHud.omen(graphics, now - omenAt);
             }
-            if (countdown) {
+            if (countdown && !isYieldingToCharaRefugeeHud()) {
                 LooseEndCinematicHud.countdown(graphics, client.font, oldFlag, remaining(now), totalMs,
                         now, heartbeatAt, leftBroken, rightBroken, chainLeftAt, chainRightAt);
             }
-            if (burstAt != 0 && now - burstAt < BURST_MS) {
+            if (hijackBannerVisible()) {
+                LooseEndCinematicHud.hijack(graphics, client.font, now - burstAt, burstTitle, titleWidth,
+                        burstSubtitle, subtitleWidth, localPreview, localBurstAt != 0);
+            } else if (!hijackBurst && burstAt != 0 && now - burstAt < BURST_MS) {
                 LooseEndCinematicHud.burst(graphics, client.font, now - burstAt, burstTitle, titleWidth,
                         burstSubtitle, subtitleWidth, bannerTop());
             }
-            if (localBurstAt != 0 && now - localBurstAt < LOCAL_LOCK_MS) {
+            if (!hijackBurst && localBurstAt != 0 && now - localBurstAt < LOCAL_LOCK_MS) {
                 LooseEndCinematicHud.lock(graphics, finalFlag, now - localBurstAt);
             }
         } finally {
@@ -158,6 +194,7 @@ public final class LooseEndCinematicClient {
         clear();
         long now = Util.getMillis();
         previewOld = payload.oldRoleId();
+        hijackPreview = payload.charaHijack();
         previewNew = payload.newRoleId();
         LooseEndCinematicHud.measureTimer(client.font);
         int duration = Math.clamp(payload.durationMs(), 4000, 60_000);
@@ -191,16 +228,19 @@ public final class LooseEndCinematicClient {
         if (payload.preview()) {
             clear();
         }
+        hijackBurst = payload.charaHijack();
+        cutPlayed = false;
+        localPreview = payload.preview();
         if (local) {
+            hijackOmen = false;
             stopCountdown();
             var role = TMMRoles.getRole(payload.newRoleId());
             finalRole = payload.newRoleId();
             finalFlag = ModRoles.BUTCHER_LOOSE_END_ID.equals(finalRole) ? BUTCHER_FLAG
                     : ModRoles.LIQUIDATOR_LOOSE_END_ID.equals(finalRole) ? LIQUIDATOR_FLAG : BLOOD_FLAG;
-            localPreview = payload.preview();
             localBurstAt = now;
             setMoodDockHeld(!localPreview);
-            if (role != null) {
+            if (!hijackBurst && role != null) {
                 RoleTransitionClient.looseEndIdentity(client, role, now, localPreview);
             }
         }
@@ -210,6 +250,7 @@ public final class LooseEndCinematicClient {
         burstSubtitle = Component.translatable("title.stupid_express.refugee.subtlte.active").getString();
         titleWidth = client.font.width(burstTitle);
         subtitleWidth = client.font.width(burstSubtitle);
+        if (hijackBurst && !CharaClientConfig.enabled()) return;
         LooseEndRiftWorldRenderer.add(world, payload.x(), payload.y(), payload.z(), now);
         play(client, SoundEvents.WITHER_SPAWN, 0.65F, local ? 0.48F : 0.35F);
         play(client, SoundEvents.GENERIC_EXPLODE.value(), 0.63F, local ? 0.51F : 0.33F);
@@ -233,7 +274,7 @@ public final class LooseEndCinematicClient {
             if (previewCountdown && left == 0) {
                 var player = client.player;
                 awaken(client, new LooseEndAwakenPayload(player.getUUID(), previewOld, previewNew,
-                        player.getX(), player.getY(), player.getZ(), true), now);
+                        player.getX(), player.getY(), player.getZ(), true, hijackPreview), now);
             }
         }
         if (omenAt != 0) {
@@ -245,13 +286,24 @@ public final class LooseEndCinematicClient {
                 play(client, SoundEvents.AMBIENT_BASALT_DELTAS_MOOD.value(), 0.7F, 0.23F);
             }
         }
-        if (burstAt != 0 && now - burstAt >= BURST_MS) {
+        if (rewindAt != 0 && now - rewindAt >= 1600) rewindAt = 0;
+        if (hijackBurst && burstAt != 0 && now - burstAt >= 420 && !cutPlayed) {
+            cutPlayed = true;
+            if (CharaClientConfig.enabled()) {
+                float gain = CharaClientConfig.full() ? 1F : .42F;
+                play(client, CharaSounds.CUT_BUTTON, 1F, .85F * gain);
+                play(client, CharaSounds.HEAVY_DAMAGE, 1F, .72F * gain);
+                play(client, CharaSounds.GLITCH_NOISE, 1F, .42F * gain);
+                CharaGenocideHud.triggerInvert(.95F);
+            }
+        }
+        if (burstAt != 0 && now - burstAt >= (hijackBurst ? hijackBurstDuration() : BURST_MS)) {
             burstAt = 0;
         }
         if (finalRole != null && !localPreview
                 && !finalRole.equals(roleId(SREGameWorldComponent.KEY.get(world).getRole(client.player)))) {
             clear();
-        } else if (localBurstAt != 0 && now - localBurstAt >= LOCAL_LOCK_MS) {
+        } else if (localBurstAt != 0 && now - localBurstAt >= (hijackBurst ? hijackBurstDuration() : LOCAL_LOCK_MS)) {
             localBurstAt = 0;
             setMoodDockHeld(false);
         }
@@ -287,7 +339,7 @@ public final class LooseEndCinematicClient {
             return;
         }
         long left = Math.max(0, (due - world.getGameTime()) * 50);
-        boolean frozen = client.isPaused() || SREGameTimeComponent.KEY.get(world).isTimeFrozen();
+        boolean frozen = refugee.isCharaHijackActive || client.isPaused() || SREGameTimeComponent.KEY.get(world).isTimeFrozen();
         if (!countdown) {
             LooseEndCinematicHud.measureTimer(client.font);
             var visible = actual == null ? null : TMMRoles.getRole(RoleTransitionRules.captureOldDisplayRole(player, actual));
@@ -320,6 +372,13 @@ public final class LooseEndCinematicClient {
     }
 
     private static void countdownCues(Minecraft client, long left, long now) {
+        if ((previewCountdown ? hijackPreview : hijackOmen) && left <= 25000 && left > 0
+                && CharaClientConfig.enabled() && now >= nextGlitch) {
+            boolean full = CharaClientConfig.full();
+            glitchUntil = now + (full ? 190 + now % 90 : 155);
+            nextGlitch = now + (left > 10000 ? 950 + left / 16 : 390 + left / 26) * (full ? 1 : 2);
+            play(client, CharaSounds.GLITCH_NOISE, 1.5F, full ? .105F : .045F);
+        }
         int second = (int) ((left + 999) / 1000);
         if (second >= 1 && left <= countdownClimbMs(totalMs) && (heartbeatSecond == 0 || second < heartbeatSecond)) {
             heartbeatSecond = second;
@@ -380,11 +439,14 @@ public final class LooseEndCinematicClient {
         }
         countdown = previewCountdown = pausedCountdown = leftBroken = rightBroken = false;
         countdownRole = null;
+        glitchUntil = nextGlitch = 0;
         heartbeatSecond = 0;
         heartbeatAt = chainLeftAt = chainRightAt = 0;
     }
 
     private static void clear() {
+        hijackPreview = hijackOmen = hijackBurst = false;
+        rewindAt = 0;
         stopCountdown();
         blockedCountdown = false;
         omenAt = burstAt = localBurstAt = 0;
@@ -401,8 +463,14 @@ public final class LooseEndCinematicClient {
         }
     }
 
+    private static boolean isYieldingToCharaRefugeeHud() {
+        return org.agmas.noellesroles.game.roles.neutral.chara.client.CharaClientConfig.full()
+                && !org.agmas.noellesroles.game.roles.neutral.chara.client.CharaMetaMemory.inCalm()
+                && org.agmas.noellesroles.game.roles.neutral.chara.client.CharaHud.isNativeCharaRefugeeCountdown();
+    }
+
     public static boolean isHandlingRefugeeCountdown() {
-        return countdown && world == Minecraft.getInstance().level;
+        return countdown && world == Minecraft.getInstance().level && !isYieldingToCharaRefugeeHud();
     }
 
     static boolean isHoldingMoodDock() {
@@ -410,7 +478,7 @@ public final class LooseEndCinematicClient {
     }
 
     private static int bannerTop() {
-        return Math.max(15, StatusBarHUD.getInstance().getOccupiedBottomEdge() + 7);
+        return Math.max(hijackBurst ? 40 : 15, StatusBarHUD.getInstance().getOccupiedBottomEdge() + 7);
     }
 
     static int bannerBottom() {
@@ -418,6 +486,8 @@ public final class LooseEndCinematicClient {
     }
 
     public static float cameraShake(float partialTick) {
+        if ((hijackBurst && burstAt != 0 || countdown && (previewCountdown ? hijackPreview : hijackOmen))
+                && !CharaClientConfig.full()) return 0;
         if (burstAt == 0 && heartbeatAt == 0 && localBurstAt == 0) {
             return 0;
         }

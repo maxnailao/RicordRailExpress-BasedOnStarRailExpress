@@ -1,5 +1,7 @@
 package io.wifi.starrailexpress.content.item;
 
+import io.wifi.starrailexpress.cca.SREGameWorldComponent;
+import org.agmas.noellesroles.role.ModRoles;
 import org.agmas.noellesroles.content.entity.SculptorStatueEntity;
 import org.agmas.noellesroles.content.entity.UndeadEntity;
 import io.wifi.StarRailExpressID;
@@ -70,6 +72,11 @@ public class SniperRifleItem extends Item implements HeldLikeRevolver {
         ScopeOverlayRenderer.setInScopeView(false);
     }
 
+    public static int reloadCooldownTicks(Player user, int defaultTicks) {
+        return SREGameWorldComponent.KEY.get(user.level()).isRole(user, ModRoles.LIQUIDATOR_LOOSE_END)
+                ? 2 * 20 : defaultTicks;
+    }
+
     /** 从按键绑定触发装弹（客户端） */
     public static void tryReloadFromKeybind(Player user) {
         ItemStack stack = user.getMainHandItem();
@@ -90,7 +97,7 @@ public class SniperRifleItem extends Item implements HeldLikeRevolver {
 
         net.fabricmc.fabric.api.client.networking.v1.ClientPlayNetworking.send(
                 new SniperShootPayload(SniperShootPayload.Action.RELOAD, user.getId()));
-        user.getCooldowns().addCooldown(stack.getItem(), 100);
+        user.getCooldowns().addCooldown(stack.getItem(), reloadCooldownTicks(user, 100));
     }
 
     private static void shoot(Level world, Player user, ItemStack stack) {

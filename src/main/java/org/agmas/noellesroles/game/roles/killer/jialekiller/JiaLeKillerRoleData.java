@@ -1,5 +1,7 @@
 package org.agmas.noellesroles.game.roles.killer.jialekiller;
 
+import org.agmas.noellesroles.game.roles.neutral.chara.CharaCrossRole;
+
 import io.wifi.starrailexpress.api.data.RoleData;
 import io.wifi.starrailexpress.api.data.RoleDataContext;
 import io.wifi.starrailexpress.api.impl.SimpleRoleData;
@@ -493,6 +495,7 @@ public class JiaLeKillerRoleData extends SimpleRoleData {
         ServerPlayer victim = candidates.get(level.random.nextInt(candidates.size()));
         player.displayClientMessage(Component.translatable("message.noellesroles.jiale_killer.voodoo_take",
                 victim.getName()).withStyle(ChatFormatting.DARK_RED), true);
+        if (CharaCrossRole.handleVoodooTrigger(player, victim)) return true;
         GameUtils.forceKillPlayer(victim, true, player, Noellesroles.id("jiale_voodoo"));
         return true;
     }
@@ -622,6 +625,9 @@ public class JiaLeKillerRoleData extends SimpleRoleData {
                         .withStyle(ChatFormatting.DARK_RED, ChatFormatting.BOLD),
                 true);
         GameUtils.forceKillPlayer(player, true, null, Noellesroles.id("jiale_conspiracy_backfire"));
+        if (actualRole == ModRoles.CHARA)
+            CharaCrossRole.onConspiracyWrongOnChara(player, target, GameUtils.isPlayerEliminated(player));
+        else if (ModRoles.CHARA.identifier().equals(guessedRole)) CharaCrossRole.onConspiracyMisguessedChara(player);
         return false;
     }
 
@@ -641,7 +647,7 @@ public class JiaLeKillerRoleData extends SimpleRoleData {
         for (UUID uuid : finished) {
             conspiracyTicks.remove(uuid);
             Player target = player.level().getPlayerByUUID(uuid);
-            if (target != null && GameUtils.isPlayerAliveAndSurvival(target)) {
+            if (target != null && !CharaCrossRole.isChara(target) && GameUtils.isPlayerAliveAndSurvival(target)) {
                 GameUtils.forceKillPlayer(target, true, player, Noellesroles.id("jiale_conspiracy"));
                 player.displayClientMessage(Component.translatable("message.noellesroles.jiale_killer.conspiracy_killed",
                         target.getName()).withStyle(ChatFormatting.GOLD), true);

@@ -1,5 +1,6 @@
 package org.agmas.noellesroles.client;
 
+import org.agmas.noellesroles.game.roles.innocence.dagou.DogRole;
 import io.wifi.starrailexpress.client.KnifeReleaseHandler;
 import io.wifi.starrailexpress.api.data.RoleData;
 import org.agmas.noellesroles.role_data.neutral.MonokumaRoleData;
@@ -261,6 +262,8 @@ public class NoellesrolesClient implements ClientModInitializer {
         org.agmas.noellesroles.client.JiaLeKillerClient.register();
         NoellesrolesClientAmbientSounds.register();
         MomentMusicClient.register();
+        ClientPlayNetworking.registerGlobalReceiver(WuyageMusicS2CPacket.ID,
+                (payload, context) -> context.client().execute(() -> WuyageMusic.play(context.client())));
         FinalDuelSettingsClient.register();
         org.agmas.noellesroles.client.hud.FinalDuelHud.register();
         // Dream（Dream）：颤抖视角漂移 + 虚拟血量条（准星指向受伤玩家时显示）
@@ -511,6 +514,8 @@ public class NoellesrolesClient implements ClientModInitializer {
         // 注册对话 NPC 实体渲染器
         EntityRendererRegistry.register(ModEntities.DIALOG_NPC,
                 org.agmas.noellesroles.client.renderer.DialogNpcEntityRenderer::new);
+        EntityRendererRegistry.register(ModEntities.ARCANE_GATE,
+                org.agmas.noellesroles.client.render.ArcaneGateRenderer::new);
         // 注册时空旅者传送门实体渲染器
         EntityRendererRegistry.register(ModEntities.RUIKE_PORTAL,
                 org.agmas.noellesroles.client.render.RuikePortalRenderer::new);
@@ -640,6 +645,8 @@ public class NoellesrolesClient implements ClientModInitializer {
         });
         ClientEmbalmerState.register();
         org.agmas.noellesroles.client.ClientEmbalmerPaletteState.register();
+        ModRoles.ZAPI.setInventoryScreenExtensionFactory(
+                org.agmas.noellesroles.client.rolescreen.ZapiRoleScreenExtension::new);
         ModRoles.EMBALMER.setInventoryScreenExtensionFactory(
                 org.agmas.noellesroles.client.rolescreen.EmbalmerRoleScreenExtension::new);
         ModRoles.WIZARD.setInventoryScreenExtensionFactory(
@@ -654,6 +661,7 @@ public class NoellesrolesClient implements ClientModInitializer {
         SaltedFishClientHandle.register();
         KalabiqiumiaoClientHandle.register();
         TwoDimensionalCameraClientHandle.register();
+        ArmorClient.register();
         PointerClientHandle.register();
         HakoniwaVisionClientHandle.register();
         org.agmas.noellesroles.client.ClientAmonState.register();
@@ -716,6 +724,7 @@ public class NoellesrolesClient implements ClientModInitializer {
         // 荡索者：勾住方块时在本人与锚点之间画黑色绳索
         WorldRenderEvents.AFTER_TRANSLUCENT.register(ReconBotRopeRenderer::render);
         DianxueMasterClientState.registerAttackHook();
+        ZhensouzheClient.register();
         InstinctRenderer.registerInstinctEvents();
         // 密客：无人机驾驶时透视渲染本体（穿墙可见自己的身体模型）
         WorldRenderEvents.AFTER_TRANSLUCENT.register(
@@ -1483,6 +1492,12 @@ public class NoellesrolesClient implements ClientModInitializer {
             ClientVoteCache.clear();
         });
 
+        net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientEntityEvents.ENTITY_UNLOAD.register((entity, world) -> {
+            if (entity instanceof net.minecraft.client.player.LocalPlayer localPlayer) {
+                org.agmas.noellesroles.component.PlayerVolumeComponent.KEY.get(localPlayer).restoreClientVolume();
+            }
+        });
+
         // DISCONNECT 可能在 Netty IO 线程触发，切回主线程清理渲染/界面共用状态
         ClientPlayConnectionEvents.DISCONNECT.register((handler, client) -> client.execute(() -> {
             // 加入游戏清空信息
@@ -1723,7 +1738,8 @@ public class NoellesrolesClient implements ClientModInitializer {
             }
 
             boolean adventure = isPlayerInAdventureMode(client.player);
-            if (!adventure || SREClient.moodComponent == null || !SREClient.moodComponent.isLowerThanDepressed()
+            if (!adventure || DogRole.isDog(client.player) || SREClient.moodComponent == null
+                    || !SREClient.moodComponent.isLowerThanDepressed()
                     || !org.agmas.noellesroles.ConfigWorldComponent.KEY.get(client.player.level()).insaneSeesMorphs) {
                 insanityTime = 0;
                 if (!SHUFFLED_PLAYER_ENTRIES_CACHE.isEmpty()) SHUFFLED_PLAYER_ENTRIES_CACHE.clear();
@@ -1896,7 +1912,8 @@ public class NoellesrolesClient implements ClientModInitializer {
             if (SREClient.gameComponent != null && minecraft != null && minecraft.player != null) {
                 if (SREClient.gameComponent.isRunning()) {
                     if (GameUtils.isPlayerAliveAndSurvival(minecraft.player)) {
-                        if (!SREClient.gameComponent.isSkillAvailable) {
+                        if (!SREClient.gameComponent.isSkillAvailable
+                                && !pro.fazeclan.river.stupid_express.modifier.refugee.cca.RefugeeComponent.allowsCombat(minecraft.player)) {
                             //
                             return new MutableComponentResult(
                                     Component

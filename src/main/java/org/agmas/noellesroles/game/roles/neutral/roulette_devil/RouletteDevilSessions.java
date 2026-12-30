@@ -1,5 +1,7 @@
 package org.agmas.noellesroles.game.roles.neutral.roulette_devil;
 
+import org.agmas.noellesroles.game.roles.neutral.chara.CharaCrossRole;
+
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.HashSet;
@@ -115,6 +117,7 @@ public final class RouletteDevilSessions {
                 player -> !inDuel(player.getUUID()));
     }
     public static boolean challenge(ServerPlayer demon, ServerPlayer opponent) {
+        if (CharaCrossRole.blockDomain(demon)) return false;
         RouletteDevilRoleData data = RouletteDevilRole.data(demon);
         if (data == null || !RouletteDevilRole.isDevil(demon) || !GameUtils.isGameStarted
                 || !GameUtils.isPlayerAliveAndSurvival(demon) || opponent == null || opponent == demon
@@ -187,6 +190,7 @@ public final class RouletteDevilSessions {
                     if (!(s.room.level.getBlockEntity(s.room.table()) instanceof DevilRouletteTableEntity table)) throw new IllegalStateException("Missing roulette table");
                     s.table = table;
                     if (!table.startDemonMatch(demon, other, (winner, loser) -> settle(s, server, winner, loser))) throw new IllegalStateException("Cannot start roulette");
+                    CharaCrossRole.onRouletteDuel(demon, other);
                     s.entered = true;
                     // 回放记录：轮盘恶魔玩家将与对手进行轮盘赌对决
                     ReplayEventLog.recordPlayers("replay.event.roulette_devil.duel_start", demon, other);

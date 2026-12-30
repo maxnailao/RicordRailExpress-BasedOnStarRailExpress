@@ -1,5 +1,6 @@
 package org.agmas.noellesroles.game.apocalypse;
 
+import org.agmas.noellesroles.game.roles.neutral.chara.CharaCrossRole;
 import io.wifi.starrailexpress.SRE;
 import io.wifi.starrailexpress.cca.SREArmorPlayerComponent;
 import io.wifi.starrailexpress.cca.SREPlayerMoodComponent;
@@ -109,7 +110,7 @@ public final class ApocalypseCombat {
             if (!(player instanceof ServerPlayer serverPlayer) || hand != InteractionHand.MAIN_HAND
                     || !alive(serverPlayer)) return InteractionResult.PASS;
             ServerLevel level = serverPlayer.serverLevel();
-            if (!running(level) || paused(level)) return InteractionResult.PASS;
+            if (!running(level) || combatPaused(level)) return InteractionResult.PASS;
             Round round = round(level);
             Mark mark = round.combat.marks.get(player.getUUID());
             var entity = world.getBlockEntity(hit.getBlockPos());
@@ -174,7 +175,7 @@ public final class ApocalypseCombat {
                 }
             }
         }
-        if (round.ticks % 10 == 0) applyHunger(alive);
+        if (round.ticks % 10 == 0 && !paused(level)) applyHunger(alive);
     }
 
     private static void applyHunger(List<ServerPlayer> players) {
@@ -637,6 +638,10 @@ public final class ApocalypseCombat {
                 && !PelicanManager.isStashed(victim) && !PelicanManager.isBellyRole(victim));
         if (target instanceof ServerPlayer victim) {
             Vec3 pos = victim.position();
+            if (CharaCrossRole.rejectSwallow(victim, player)) {
+                p.queueSkillCooldown(Knight.BLACK, ticks(config().blackDevourCooldownSeconds) / 2);
+                return true;
+            }
             SREPlayerPoisonComponent.KEY.get(victim).cure(player);
             PelicanManager.stashPlayer(player, victim);
             p.queueSkillCooldown(Knight.BLACK, ticks(config().blackDevourCooldownSeconds));

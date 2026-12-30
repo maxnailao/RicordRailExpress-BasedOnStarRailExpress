@@ -1,5 +1,7 @@
 package org.agmas.noellesroles.client.widget;
 
+import org.agmas.noellesroles.game.roles.neutral.chara.client.CharaUiMeta;
+
 import io.wifi.starrailexpress.api.SRERole;
 import io.wifi.starrailexpress.client.ui.RoleFlagRenderer;
 import io.wifi.starrailexpress.client.ui.SRETheme;
@@ -62,6 +64,8 @@ public class ConspiratorRoleWidget extends Button {
         int textY = getY() + (buttonHeight - textRenderer.lineHeight) / 2;
         int textColor = this.isHovered() ? SRETheme.TITLE : SRETheme.blendColors(SRETheme.IVORY, accent, 0.35F);
         context.drawString(textRenderer, shown, textX, textY, textColor, true);
+        CharaUiMeta.renderCharaRoleCardOverlay(context, role, isHovered(), getX(), getY(), buttonWidth, buttonHeight,
+                "cross.ui_conspirator_hover");
     }
 
     @Override

@@ -1,25 +1,48 @@
 #version 150
 uniform sampler2D DiffuseSampler;
 uniform vec2 OutSize;
-uniform float Strength, Tier, Proximity, InvertPulse, Motion, Elapsed;
+uniform float Strength, Tier, Proximity, InvertPulse, Motion, Elapsed, Breath;
+uniform vec4 CutA, CutB, KnifeImpact;
+uniform float CutPower, LastCut;
 in vec2 texCoord;
 out vec4 fragColor;
 
 float lightness(vec3 c) { return dot(c, vec3(0.299, 0.587, 0.114)); }
 vec3 tap(vec2 p) { return texture(DiffuseSampler, clamp(p, 0.0, 1.0)).rgb; }
 
+vec2 shear(vec2 uv, vec4 line) {
+    vec2 v = (line.zw - line.xy) * OutSize;
+    vec2 p = (uv - line.xy) * OutSize;
+    float len = max(length(v), 0.001);
+    vec2 axis = v / len;
+    float d = dot(p, vec2(-axis.y, axis.x));
+    float a = dot(p, axis);
+    float reach = 1.0 - smoothstep(0., 48., max(-a, a - len));
+    return axis * sign(d) * reach * (1.0 - smoothstep(8., 98., abs(d)));
+}
+
 void main() {
     vec2 uv = texCoord;
+    if (CutPower > 0.) {
+        uv += round(clamp(shear(uv, CutA) + shear(uv, CutB), -1., 1.) * 4. * CutPower) / OutSize;
+    }
+    if (LastCut > 0.) {
+        vec2 n = vec2(-.39073, .92050);
+        vec2 p = (uv - .5) * OutSize;
+        float jump = smoothstep(.42, .84, LastCut);
+        uv -= sign(dot(n, p)) * jump * (n * .112 + vec2(.032, .014)) * OutSize.y / OutSize;
+    }
     vec2 delta = uv - 0.5;
     float dist = length(delta);
     vec2 dir = normalize(delta + vec2(0.0001));
     float edge = smoothstep(0.16, 0.92, dist * 2.0);
-    float breath = 0.5 + 0.5 * sin(Elapsed * (2.1 + Proximity * 0.6));
-    if ((Tier > 0.45 || Proximity > 0.25 || InvertPulse > 0.1) && abs(delta.y) > 0.28) {
-        vec2 seed = floor(vec2(uv.y * 90.0, Elapsed * 14.0));
+    float breath = clamp(Breath, 0.0, 1.0);
+    float tearWeight = max(smoothstep(0.45, 0.90, Tier) * 0.45, max(smoothstep(0.50, 0.95, Proximity) * 0.35, InvertPulse));
+    if (tearWeight > 0.02 && abs(delta.y) > 0.28) {
+        vec2 seed = floor(vec2(uv.y * 90.0, Elapsed * 10.0));
         float hash = fract(sin(dot(seed, vec2(12.9898, 78.233))) * 43758.5453);
-        if (abs(hash - 0.5) > 0.46 && fract(uv.y * 90.0) * OutSize.y < 160.0)
-            uv.x += sign(hash - 0.5) * Strength * (0.004 + 0.01 * InvertPulse);
+        if (abs(hash - 0.5) > 0.47 && fract(uv.y * 90.0) * OutSize.y < 160.0)
+            uv.x += sign(hash - 0.5) * Strength * tearWeight * (0.0025 + 0.009 * InvertPulse);
     }
     vec3 baseCol = tap(uv);
     float luma = lightness(baseCol);
@@ -47,5 +70,11 @@ void main() {
         neg.r += 0.32 * (1.0 - smoothstep(0.0, 0.66, dist));
         col = mix(col, neg, clamp(InvertPulse, 0.0, 1.0));
     }
+    if (KnifeImpact.z > 0.) {
+        float r = length((uv - KnifeImpact.xy) * OutSize) / OutSize.y;
+        float weight = 1. - smoothstep(.04, max(.06, KnifeImpact.w), r);
+        col = mix(col, vec3(1. - smoothstep(.14, .55, luma)), weight * KnifeImpact.z);
+    }
+    col = mix(col, vec3(luma), smoothstep(0., .24, LastCut));
     fragColor = vec4(clamp(col, 0.0, 1.0), 1.0);
 }

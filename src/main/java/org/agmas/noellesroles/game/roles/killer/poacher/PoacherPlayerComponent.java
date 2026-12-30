@@ -4,6 +4,7 @@ import io.wifi.starrailexpress.api.RoleComponent;
 import net.minecraft.core.HolderLookup;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.world.entity.player.Player;
+import net.minecraft.world.item.Items;
 import org.agmas.noellesroles.component.ModComponents;
 import org.ladysnake.cca.api.v3.component.ComponentKey;
 import org.ladysnake.cca.api.v3.component.tick.ServerTickingComponent;
@@ -14,8 +15,7 @@ import org.ladysnake.cca.api.v3.component.tick.ServerTickingComponent;
 public class PoacherPlayerComponent implements RoleComponent, ServerTickingComponent {
     public static final ComponentKey<PoacherPlayerComponent> KEY = ModComponents.POACHER;
 
-    /** 拉弓射箭后的冷却时长（tick）。10 秒 = 200 tick */
-    public static final int BOW_SHOOT_COOLDOWN_TICKS = 200;
+    public static final int BOW_KILL_COOLDOWN_TICKS = 30 * 20;
 
     private final Player player;
     
@@ -24,6 +24,16 @@ public class PoacherPlayerComponent implements RoleComponent, ServerTickingCompo
     
     public PoacherPlayerComponent(Player player) {
         this.player = player;
+    }
+
+    public void startBowCooldown(int ticks) {
+        // 箭飞行期间可能已经开始拉下一弓。
+        if (player.getUseItem().is(Items.BOW)) {
+            player.stopUsingItem();
+        }
+        bowShootCooldown = ticks;
+        player.getCooldowns().addCooldown(Items.BOW, ticks);
+        sync();
     }
     
     @Override

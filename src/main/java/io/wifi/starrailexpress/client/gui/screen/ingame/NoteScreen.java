@@ -244,6 +244,7 @@ public class NoteScreen extends Screen {
     private void setRowMessage(int row, String message) {
         this.text[row] = message != null ? message : "";
         this.syncNoteComponent();
+        CharaUiMeta.onNoteEdited(this.text);
     }
 
     private void syncNoteComponent() {

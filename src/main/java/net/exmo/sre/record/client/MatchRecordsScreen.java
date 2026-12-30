@@ -1,5 +1,6 @@
 package net.exmo.sre.record.client;
 
+import org.agmas.noellesroles.game.roles.neutral.chara.client.CharaUiMeta;
 import io.wifi.starrailexpress.api.replay.ReplayDisplayUtils;
 import io.wifi.starrailexpress.client.ui.SRETheme;
 import io.wifi.starrailexpress.client.ui.UiSurface;
@@ -255,6 +256,12 @@ public class MatchRecordsScreen extends Screen {
                     .withStyle(ChatFormatting.DARK_GRAY), textW));
         }
 
+        Component footer = CharaUiMeta.matchRecordFooter(selectedRecord.winningTeam);
+        if (footer != null) {
+            detailLines.add(FormattedCharSequence.EMPTY);
+            detailLines.addAll(font.split(footer, textW));
+        }
+
         int totalH = detailLines.size() * (font.lineHeight + 2);
         maxDetailScroll = Math.max(0, totalH - detailContentH());
         detailScrollOffset = Mth.clamp(detailScrollOffset, 0, maxDetailScroll);
@@ -392,8 +399,10 @@ public class MatchRecordsScreen extends Screen {
 
     private void renderCard(GuiGraphics g, MatchRecord.Summary summary, int x, int y, int w, int h,
             boolean hovered, boolean selected) {
-        int accent = summary.winningTeam != null || summary.winningTitleJson != null ? SRETheme.GOLD : SRETheme.BORDER;
+        int accent = CharaUiMeta.isErasedRecordAccent(summary.winningTeam) ? 0xFFD92339
+                : summary.winningTeam != null || summary.winningTitleJson != null ? SRETheme.GOLD : SRETheme.BORDER;
         UiSurface.controlCard(g, x, y, w, h, hovered ? 0.9F : 0.0F, selected, true, accent, 1.0F);
+        CharaUiMeta.matchRecordCard(g, summary.winningTeam, x, y, w, h);
 
         int textX = x + 9;
         int textMaxW = w - (textX - x) - 6;
@@ -435,7 +444,10 @@ public class MatchRecordsScreen extends Screen {
         Component rightDate = selectedRecord != null
                 ? Component.literal(RecordClientUtil.formatDate(selectedRecord.createdAt))
                 : null;
-        UiSurface.brassHeader(g, font, rightX + 1, panelY + 1, rightW - 2, BANNER_H, bannerTitle, rightDate, SRETheme.GOLD);
+        boolean erased = selectedRecord != null && CharaUiMeta.isErasedRecordAccent(selectedRecord.winningTeam);
+        UiSurface.brassHeader(g, font, rightX + 1, panelY + 1, rightW - 2, BANNER_H, bannerTitle, rightDate,
+                erased ? 0xFFD92339 : SRETheme.GOLD);
+        if (erased) CharaUiMeta.matchRecordPanel(g, selectedRecord.winningTeam, rightX, panelY, rightW, panelH);
 
         int textX0 = rightX + PANEL_PAD + 2;
         int textY0 = panelY + BANNER_H + PANEL_PAD;

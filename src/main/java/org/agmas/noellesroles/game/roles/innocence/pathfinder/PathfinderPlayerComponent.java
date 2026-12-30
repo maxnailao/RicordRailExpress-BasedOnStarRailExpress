@@ -25,12 +25,7 @@ import org.ladysnake.cca.api.v3.component.tick.ServerTickingComponent;
 import java.util.*;
 
 /**
- * 探路者组件
- *
- * 管理探路者技能：花费75金币在原地放置一盏灯（服务端真实方块）
- * - 按 G 放置灯（花费75金币，无放置冷却）
- * - 灯存在75秒后消失（服务端移除方块）
- * - 灯使用原版火把方块，为周围提供照明
+ * 引路人组件。照明灯由服务端放置和回收，技能冷却由 RoleSkill 管理。
  */
 public class PathfinderPlayerComponent implements RoleComponent, ServerTickingComponent {
 
@@ -39,10 +34,10 @@ public class PathfinderPlayerComponent implements RoleComponent, ServerTickingCo
     // ==================== 常量定义 ====================
 
     /** 放置花费（金币） */
-    public static final int PLACE_COST = 75;
+    public static final int PLACE_COST = 25;
 
-    /** 灯存在时间（75秒 = 1500 tick） */
-    public static final int LIGHT_DURATION = 1500;
+    /** 灯存在时间（刻） */
+    public static final int LIGHT_DURATION = 12 * 20;
 
     /** 灯方块：火把（原版发光方块，亮度等级14） */
     private static final Block LIGHT_BLOCK = Blocks.TORCH;
@@ -50,6 +45,33 @@ public class PathfinderPlayerComponent implements RoleComponent, ServerTickingCo
     // ==================== 状态变量 ====================
 
     private final Player player;
+
+    // 按对局和玩家记录，避免丢弃道具、转职或重连后重购。
+    private static final Map<ServerLevel, Set<UUID>> FLARE_BUYERS = new WeakHashMap<>();
+    private boolean boughtFlare;
+
+    public static void resetFlarePurchases(ServerLevel level) {
+        Set<UUID> buyers = FLARE_BUYERS.remove(level);
+        if (buyers != null) {
+            for (ServerPlayer player : level.players()) {
+                if (buyers.contains(player.getUUID())) KEY.get(player).sync();
+            }
+        }
+    }
+
+    public boolean hasBoughtFlare() {
+        if (player.level() instanceof ServerLevel level) {
+            return FLARE_BUYERS.getOrDefault(level, Set.of()).contains(player.getUUID());
+        }
+        return boughtFlare;
+    }
+
+    public void recordFlarePurchase() {
+        if (player.level() instanceof ServerLevel level) {
+            FLARE_BUYERS.computeIfAbsent(level, ignored -> new HashSet<>()).add(player.getUUID());
+            sync();
+        }
+    }
 
     /** 已放置的灯数据：lightId -> LightData */
     private final Map<UUID, LightData> placedLights = new LinkedHashMap<>();
@@ -83,7 +105,6 @@ public class PathfinderPlayerComponent implements RoleComponent, ServerTickingCo
 
     /**
      * 放置灯（服务端真实方块）
-     * 无放置冷却，只要金币足够即可放置
      */
     public boolean placeLight() {
         if (!(player instanceof ServerPlayer serverPlayer)) return false;
@@ -108,8 +129,8 @@ public class PathfinderPlayerComponent implements RoleComponent, ServerTickingCo
         // 计算放置位置（玩家脚下方块位置）
         BlockPos placePos = player.blockPosition();
 
-        // 检查放置位置是否为空气
-        if (!serverLevel.getBlockState(placePos).isAir()) {
+        BlockState original = serverLevel.getBlockState(placePos);
+        if (!original.isAir() || !serverLevel.setBlock(placePos, LIGHT_BLOCK.defaultBlockState(), Block.UPDATE_ALL)) {
             serverPlayer.displayClientMessage(
                     Component.translatable("hud.noellesroles.pathfinder.no_space")
                             .withStyle(ChatFormatting.RED),
@@ -119,12 +140,6 @@ public class PathfinderPlayerComponent implements RoleComponent, ServerTickingCo
 
         // 扣除金币
         shop.addToBalance(-PLACE_COST);
-
-        // 保存原始方块状态
-        BlockState original = serverLevel.getBlockState(placePos);
-
-        // 服务端放置灯方块
-        serverLevel.setBlock(placePos, LIGHT_BLOCK.defaultBlockState(), Block.UPDATE_ALL);
 
         // 记录灯数据
         UUID lightId = UUID.randomUUID();
@@ -141,7 +156,6 @@ public class PathfinderPlayerComponent implements RoleComponent, ServerTickingCo
                         .withStyle(ChatFormatting.GREEN),
                 true);
 
-        this.sync();
         return true;
     }
 
@@ -163,11 +177,9 @@ public class PathfinderPlayerComponent implements RoleComponent, ServerTickingCo
      */
     private void removeLightBlock(ServerLevel serverLevel, LightData data) {
         BlockPos pos = data.position;
-        // 恢复原始方块状态（通常是空气）
-        if (data.originalState != null) {
+        // 玩家已替换的方块不能被到期清理覆盖。
+        if (serverLevel.getBlockState(pos).is(LIGHT_BLOCK)) {
             serverLevel.setBlock(pos, data.originalState, Block.UPDATE_ALL);
-        } else {
-            serverLevel.setBlock(pos, Blocks.AIR.defaultBlockState(), Block.UPDATE_ALL);
         }
     }
 
@@ -208,12 +220,12 @@ public class PathfinderPlayerComponent implements RoleComponent, ServerTickingCo
 
     @Override
     public void writeToSyncNbt(@NotNull CompoundTag tag, HolderLookup.Provider registryLookup) {
-        // 无需同步额外数据，灯的位置由服务端管理
+        tag.putBoolean("BoughtFlare", hasBoughtFlare());
     }
 
     @Override
     public void readFromSyncNbt(@NotNull CompoundTag tag, HolderLookup.Provider registryLookup) {
-        // 无需读取额外数据
+        boughtFlare = tag.getBoolean("BoughtFlare");
     }
 
     @Override

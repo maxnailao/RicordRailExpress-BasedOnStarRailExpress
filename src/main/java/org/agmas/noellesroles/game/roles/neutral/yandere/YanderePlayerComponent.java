@@ -33,6 +33,7 @@ import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.sounds.SoundEvents;
 import net.minecraft.sounds.SoundSource;
 import net.minecraft.world.effect.MobEffectInstance;
+import net.minecraft.world.effect.MobEffects;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.level.ClipContext;
 import net.minecraft.world.phys.BlockHitResult;
@@ -68,7 +69,7 @@ import java.util.UUID;
  * <li>注视爱慕对象：每秒恢复少量 SAN，并每秒获得 {@code yandereObserveCoinsPerSecond} 金币。</li>
  * <li>其他玩家在爱慕对象身边<b>累计</b>停留超过 {@code yandereTargetSeconds} 秒成为目标（红色发光）。</li>
  * <li>击杀非目标玩家损失 SAN；击杀任何玩家金币收入只有 {@code yandereKillIncomeStage1}。</li>
- * <li>爱慕对象被他人 / 环境杀死：原地哭泣 {@code yandereCrySeconds} 秒（无敌、不能动），随后进入疯魔。</li>
+ * <li>爱慕对象被他人 / 环境杀死：哭泣 {@code yandereCrySeconds} 秒（无敌、缓慢 I），随后进入疯魔。</li>
  * <li>目标数达到存活人数 2/3 后，才允许亲手杀死爱慕对象。</li>
  * </ul>
  *
@@ -127,7 +128,7 @@ public class YanderePlayerComponent implements RoleComponent, ServerTickingCompo
 
     /** 当前阶段：1 或 2。 */
     private int stage = STAGE_ONE;
-    /** 哭泣剩余 tick（>0 表示正在原地哭泣，无敌且不能动）。 */
+    /** 哭泣剩余 tick（>0 表示正在哭泣，无敌并获得缓慢 I）。 */
     private int cryingTicks = 0;
     /** 「回忆」引导剩余 tick（>0 表示正在回 SAN，不能动）。 */
     private int recoverTicks = 0;
@@ -333,7 +334,7 @@ public class YanderePlayerComponent implements RoleComponent, ServerTickingCompo
             crushLockedMessageCooldown--;
         }
 
-        // 1. 哭泣：无敌、不能动，倒计时结束进入疯魔。优先于其它逻辑。
+        // 1. 哭泣：无敌、缓慢 I，倒计时结束进入疯魔。优先于其它逻辑。
         if (tickCrying(serverPlayer, serverLevel)) {
             changed = true;
         }
@@ -372,7 +373,6 @@ public class YanderePlayerComponent implements RoleComponent, ServerTickingCompo
         }
         if (cryingTicks <= 0) {
             // 崩溃 → 疯魔
-            self.removeEffect(ModEffects.MOVE_BANED);
             self.removeEffect(ModEffects.USED_BANED);
             self.removeEffect(ModEffects.SKILL_BANED);
             self.displayClientMessage(
@@ -595,7 +595,7 @@ public class YanderePlayerComponent implements RoleComponent, ServerTickingCompo
 
     // ==================== 哭泣 / 疯魔 ====================
 
-    /** 爱慕对象被他人或环境杀死：原地哭泣（无敌），结束后进入疯魔。 */
+    /** 爱慕对象被他人或环境杀死：哭泣（无敌、缓慢 I），结束后进入疯魔。 */
     public void startCrying(ServerPlayer self) {
         if (isCrying() || isStageTwo()) {
             return;
@@ -607,7 +607,13 @@ public class YanderePlayerComponent implements RoleComponent, ServerTickingCompo
         this.cryingTicks = cryTicks();
 
         int ticks = this.cryingTicks;
-        self.addEffect(new MobEffectInstance(ModEffects.MOVE_BANED, ticks, 0, false, false, false));
+        // 回忆引导中转入哭泣时解除自身定身，保留更强或更久的外部限制。
+        MobEffectInstance lock = self.getEffect(ModEffects.MOVE_BANED);
+        if (isRecovering() && lock != null && lock.getAmplifier() == 0
+                && !lock.isInfiniteDuration() && Math.abs(lock.getDuration() - recoverTicks) <= 1) {
+            self.removeEffect(ModEffects.MOVE_BANED);
+        }
+        self.addEffect(new MobEffectInstance(MobEffects.MOVEMENT_SLOWDOWN, ticks, 0, false, false, true));
         self.addEffect(new MobEffectInstance(ModEffects.USED_BANED, ticks, 0, false, false, false));
         self.addEffect(new MobEffectInstance(ModEffects.SKILL_BANED, ticks, 0, false, false, false));
         self.addEffect(new MobEffectInstance(ModEffects.INVINCIBLE, ticks, 0, false, false, false));

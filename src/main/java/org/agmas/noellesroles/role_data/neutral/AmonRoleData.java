@@ -15,6 +15,8 @@
 
 package org.agmas.noellesroles.role_data.neutral;
 
+import org.agmas.noellesroles.game.roles.neutral.chara.CharaCrossRole;
+
 import io.wifi.starrailexpress.api.data.RoleData;
 import io.wifi.starrailexpress.api.data.RoleDataContext;
 import io.wifi.starrailexpress.api.impl.SimpleRoleData;
@@ -278,7 +280,9 @@ public class AmonRoleData extends SimpleRoleData {
                 changed = true;
                 continue;
             }
+            if (CharaCrossRole.isLv19Chara(host)) continue;
             int ticks = entry.getValue() + 1;
+            if (ticks == INCUBATION_TICKS - 200) CharaCrossRole.warnSeed(host);
             if (ticks >= INCUBATION_TICKS) {
                 seeds.remove(entry.getKey(), entry.getValue());
                 // 宿主名额已用完（已夺舍数 >= 种子上限）：不再走附身流程，直接寄生杀死宿主
@@ -389,6 +393,7 @@ public class AmonRoleData extends SimpleRoleData {
             sync();
             return false;
         }
+        if (CharaCrossRole.rejectParasite(amon, host, maturedHosts)) { sync(); return false; }
         // 夺舍距离限制：目标须在 15 格以内。
         if (amon.distanceToSqr(host) > USURP_RADIUS_SQR) {
             amon.displayClientMessage(Component.translatable("message.noellesroles.amon.usurp_too_far")
@@ -467,6 +472,10 @@ public class AmonRoleData extends SimpleRoleData {
                     .withStyle(ChatFormatting.DARK_PURPLE), true);
             return false;
         }
+        if (CharaCrossRole.rejectParasite(amon, target, maturedHosts)) {
+            cancelPossession(amon, null);
+            return false;
+        }
         Vec3 targetPos = target.position();
         float targetYRot = target.getYRot();
         float targetXRot = target.getXRot();
@@ -476,6 +485,7 @@ public class AmonRoleData extends SimpleRoleData {
         spawnOwnBody(amon, level, home, homeYRot);
         // 令目标死亡（不生成目标尸体——躯体被阿蒙鸠占）。
         GameUtils.forceKillPlayer(target, false, null, GameConstants.DeathReasons.AMON_USURP);
+        CharaCrossRole.onUsurp(amon, target);
 
         // 解除附身表现，变成目标，停留在目标死亡处。
         clearPossessionEffects(amon);
@@ -563,6 +573,12 @@ public class AmonRoleData extends SimpleRoleData {
         }
     }
 
+    public boolean canEscapeDeath() {
+        if (finalePhase) return reserveLives > 0;
+        return maturedHosts.stream().map(player.level()::getPlayerByUUID)
+                .anyMatch(host -> host != null && GameUtils.isPlayerAliveAndSurvival(host) && !CharaCrossRole.isLv19Chara(host));
+    }
+
     private UUID pickAliveMaturedHost(ServerPlayer amon) {
         UUID best = null;
         double bestDist = Double.MAX_VALUE;
@@ -595,11 +611,13 @@ public class AmonRoleData extends SimpleRoleData {
         }
 
         // 阿蒙抛下的旧躯壳位置（用于生成阿蒙自己的尸体）。
+        if (CharaCrossRole.rejectParasite(amon, host, maturedHosts)) { sync(); return false; }
         Vec3 amonOldPos = amon.position();
         float amonOldYRot = amon.getYHeadRot();
 
         // 宿主被夺舍：不生成宿主尸体（躯体被阿蒙鸠占）。
         GameUtils.forceKillPlayer(host, false, null, GameConstants.DeathReasons.AMON_USURP);
+        CharaCrossRole.onUsurp(amon, host);
         // 阿蒙抛下原来的躯壳：在旧位置生成阿蒙自己的尸体。
         spawnOwnBody(amon, level, amonOldPos, amonOldYRot);
 
@@ -628,6 +646,7 @@ public class AmonRoleData extends SimpleRoleData {
             return;
         if (!GameUtils.isPlayerAliveAndSurvival(target))
             return;
+        if (CharaCrossRole.rejectParasite(amon, target, maturedHosts)) { sync(); return; }
         Vec3 targetPos = target.position();
         float targetYRot = target.getYRot();
         // 令宿主死亡，不生成宿主尸体（已被寄生占据）
@@ -798,7 +817,7 @@ public class AmonRoleData extends SimpleRoleData {
      * 同样不应让阿蒙时刻插进来。
      */
     private static boolean isDesperadoMoment(ServerLevel level) {
-        if (RefugeeComponent.KEY.get(level).isAnyRevivals)
+        if (RefugeeComponent.KEY.get(level).rewindActive())
             return true;
         SREGameWorldComponent game = SREGameWorldComponent.KEY.get(level);
         for (ServerPlayer p : level.players()) {

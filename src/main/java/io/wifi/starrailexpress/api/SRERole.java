@@ -1261,6 +1261,7 @@ public abstract class SRERole extends SREAbstractInfoClass {
         this.maxSprintTime = maxSprintTime;
         this.canSeeTime = canSeeTime;
         this.canUseInstinct = this.canUseKiller;
+        this.instinctNightVision = this.canUseInstinct;
         // 移植自 StarRailExpress：默认只有平民阵营计入「存活好人」结算计数
         this.canIncreaseSurvivingInnocents = isInnocent;
     }

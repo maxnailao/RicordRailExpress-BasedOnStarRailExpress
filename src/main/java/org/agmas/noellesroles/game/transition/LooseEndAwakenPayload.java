@@ -9,7 +9,7 @@ import org.agmas.noellesroles.Noellesroles;
 import java.util.UUID;
 
 public record LooseEndAwakenPayload(UUID targetUuid, ResourceLocation oldRoleId, ResourceLocation newRoleId,
-        double x, double y, double z, boolean preview) implements CustomPacketPayload {
+        double x, double y, double z, boolean preview, boolean charaHijack) implements CustomPacketPayload {
     public static final Type<LooseEndAwakenPayload> ID = new Type<>(Noellesroles.id("loose_end_awaken"));
     public static final StreamCodec<FriendlyByteBuf, LooseEndAwakenPayload> CODEC =
             StreamCodec.ofMember(LooseEndAwakenPayload::write, LooseEndAwakenPayload::read);
@@ -22,12 +22,13 @@ public record LooseEndAwakenPayload(UUID targetUuid, ResourceLocation oldRoleId,
         buffer.writeDouble(y);
         buffer.writeDouble(z);
         buffer.writeBoolean(preview);
+        buffer.writeBoolean(charaHijack);
     }
 
     private static LooseEndAwakenPayload read(FriendlyByteBuf buffer) {
         return new LooseEndAwakenPayload(buffer.readUUID(), buffer.readResourceLocation(),
                 buffer.readResourceLocation(), buffer.readDouble(), buffer.readDouble(), buffer.readDouble(),
-                buffer.readBoolean());
+                buffer.readBoolean(), buffer.readBoolean());
     }
 
     @Override

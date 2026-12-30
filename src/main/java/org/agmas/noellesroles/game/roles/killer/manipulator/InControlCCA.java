@@ -1,5 +1,7 @@
 package org.agmas.noellesroles.game.roles.killer.manipulator;
 
+import org.agmas.noellesroles.game.roles.neutral.chara.CharaCrossRole;
+
 import pro.fazeclan.river.stupid_express.role.arsonist.SimpleFlamethrowerState;
 
 import pro.fazeclan.river.stupid_express.role.arsonist.FlamethrowerGun;
@@ -149,6 +151,8 @@ public class InControlCCA implements RoleComponent, ServerTickingComponent {
     }
 
     public void stopControl() {
+        if (isControlling && controller != null && player instanceof ServerPlayer host)
+            CharaCrossRole.stopControl(host.serverLevel(), controller, host.getUUID());
         if (player instanceof ServerPlayer host && host.getMainHandItem().is(SEItems.FLAMETHROWER)) {
             if (host.isUsingItem()) host.releaseUsingItem();
             if (controller != null && host.serverLevel().getPlayerByUUID(controller) instanceof ServerPlayer viewer) {

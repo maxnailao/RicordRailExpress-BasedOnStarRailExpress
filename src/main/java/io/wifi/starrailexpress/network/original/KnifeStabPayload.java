@@ -170,7 +170,7 @@ public record KnifeStabPayload(int target) implements CustomPacketPayload {
             // 检查是否是玩家
             if (!(targetEntity instanceof ServerPlayer target))
                 return;
-            if (target.distanceTo(player) > 3.0)
+            if (target.distanceTo(player) > (chara && CharaRole.isPerfectStabReach(player, target) ? 4.25 : 3.0))
                 return;
             // 杀手刀有限耐久：耗尽的刀不可用（但不会消失），需要重新购买替换。
             // Killer knife limited durability: a depleted knife cannot be used (but is not removed);

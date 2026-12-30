@@ -75,6 +75,8 @@ public class EngineerCrowbarMixin {
                         cooldown = baseCooldown / 4;
                     } else if (gameWorldComponent != null && gameWorldComponent.isRole(player, RedHouseRoles.FURANDORU)) {
                         cooldown = baseCooldown / 6;
+                    } else if (org.agmas.noellesroles.game.roles.neutral.chara.CharaRole.isGenocideActive(player)) {
+                        cooldown = org.agmas.noellesroles.game.roles.neutral.corruptcop.CorruptCopTime.BLACKOUT_CROWBAR_COOLDOWN_TICKS;
                     } else {
                         cooldown = baseCooldown;
                     }

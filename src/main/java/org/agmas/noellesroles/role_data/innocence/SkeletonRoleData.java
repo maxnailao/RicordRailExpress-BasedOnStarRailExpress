@@ -25,7 +25,7 @@ import java.util.Map;
 import java.util.UUID;
 
 /**
- * 骷髅的职业数据：日光自燃计时、持刀提示节流、空手连击记录，外加「无限体力 / 理智不掉 / 骷髅模型」的每 tick 维持。
+ * 骷髅的职业数据：日光自燃计时、空手连击记录，以及理智和骷髅模型的维持。
  *
  * <p>
  * 因为每次转职都会新建一份 RoleData，所以不需要在 {@link #init()} 里重置字段；
@@ -42,9 +42,6 @@ public final class SkeletonRoleData extends SimpleRoleData {
 
     /** 已连续暴露在日光下的 tick 数。 */
     private int sunTicks;
-
-    /** 距离下一次「持刀提示」还有多少 tick。 */
-    private int hintCooldown;
 
     /** 攻击者 UUID → 时间窗口内的有效空手命中时刻（游戏刻）。 */
     private final Map<UUID, ArrayDeque<Long>> punchHistory = new HashMap<>();
@@ -64,7 +61,6 @@ public final class SkeletonRoleData extends SimpleRoleData {
     public void clear() {
         punchHistory.clear();
         sunTicks = 0;
-        hintCooldown = 0;
         if (player instanceof ServerPlayer serverPlayer) {
             SkeletonRole.clearSkeletonDisguise(serverPlayer);
         }
@@ -90,13 +86,7 @@ public final class SkeletonRoleData extends SimpleRoleData {
         keepFullSanity(serverPlayer);
 
         // ---------- 白天自燃 ----------
-        if (tickSunburn(serverPlayer, serverLevel)) {
-            // 本 tick 已经自燃身亡，别再给周围玩家发持刀提示。
-            return;
-        }
-
-        // ---------- 半径内持刀玩家的红字提示 ----------
-        tickKnifeHint(serverPlayer, serverLevel);
+        tickSunburn(serverPlayer, serverLevel);
     }
 
     // ==================== 理智永不下降 ====================
@@ -130,14 +120,12 @@ public final class SkeletonRoleData extends SimpleRoleData {
      * <p>
      * 期间每 0.5 秒给骷髅一条红色倒计时预警（actionbar），并撒一点火星粒子，
      * 让玩家有足够反应时间躲进遮蔽物。
-     *
-     * @return {@code true} 表示本 tick 触发了自燃身亡
      */
-    private boolean tickSunburn(ServerPlayer serverPlayer, ServerLevel serverLevel) {
+    private void tickSunburn(ServerPlayer serverPlayer, ServerLevel serverLevel) {
         boolean exposed = serverLevel.isDay() && !SkeletonRole.hasSunlightCover(serverLevel, serverPlayer);
         if (!exposed) {
             sunTicks = 0;
-            return false;
+            return;
         }
 
         int totalTicks = SkeletonRole.sunburnSeconds() * 20;
@@ -161,44 +149,6 @@ public final class SkeletonRoleData extends SimpleRoleData {
             sunTicks = 0;
             // 自燃：无击杀者，走自定义死因（死亡表现由 SkeletonRole#onDeath 处理）。
             GameUtils.killPlayer(serverPlayer, true, null, SkeletonRole.DEATH_SUNBURN);
-            return true;
-        }
-        return false;
-    }
-
-    // ==================== 附近持刀玩家的红字提示 ====================
-
-    /**
-     * 每隔 {@code skeletonKnifeHintIntervalSeconds} 秒，给半径内所有「手上拿着刀」的存活玩家
-     * 一条红字 actionbar 提示：骷髅可以直接左键打一下散架。
-     */
-    private void tickKnifeHint(ServerPlayer serverPlayer, ServerLevel serverLevel) {
-        if (--hintCooldown > 0) {
-            return;
-        }
-        hintCooldown = SkeletonRole.knifeHintIntervalTicks();
-
-        double radius = SkeletonRole.knifeHintRadius();
-        if (radius <= 0.0D) {
-            return;
-        }
-        double radiusSqr = radius * radius;
-        Component hint = Component.translatable("message.noellesroles.skeleton.knife_hint")
-                .withStyle(ChatFormatting.RED);
-        for (ServerPlayer other : serverLevel.players()) {
-            if (other == serverPlayer) {
-                continue;
-            }
-            if (!GameUtils.isPlayerAliveAndSurvival(other)) {
-                continue;
-            }
-            if (other.distanceToSqr(serverPlayer) > radiusSqr) {
-                continue;
-            }
-            if (!SkeletonRole.isHoldingKnife(other)) {
-                continue;
-            }
-            other.displayClientMessage(hint, true);
         }
     }
 

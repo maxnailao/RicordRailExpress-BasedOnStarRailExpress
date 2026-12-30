@@ -1,5 +1,6 @@
 package io.wifi.starrailexpress.api.replay;
 
+import org.agmas.noellesroles.game.roles.neutral.chara.CharaReplay;
 import net.minecraft.ChatFormatting;
 import net.minecraft.network.chat.Component;
 import net.minecraft.network.chat.MutableComponent;
@@ -30,12 +31,15 @@ public final class ReplayFormatter {
 
     public List<Component> formatScreenLines(GameReplayData replayData, List<ReplayTimelineEvent> events, int maxLines) {
         List<Component> lines = new ArrayList<>();
-        lines.add(Component.translatable("sre.replay.header").withStyle(ChatFormatting.GOLD, ChatFormatting.BOLD));
+        boolean charaErased = CharaReplay.isErasedReplay(replayData);
+        lines.add(charaErased ? CharaReplay.overwrittenHeader()
+                : Component.translatable("sre.replay.header").withStyle(ChatFormatting.GOLD, ChatFormatting.BOLD));
         if (replayData.getWinningTeam() != null) {
-            lines.add(Component.translatable("sre.replay.winning_team", replayData.getWinningTitle())
+            lines.add(Component.translatable("sre.replay.winning_team",
+                    charaErased ? CharaReplay.crimsonText(replayData.getWinningTitle()) : replayData.getWinningTitle())
                     .withStyle(ChatFormatting.WHITE));
         }
-        lines.add(Component.literal("━━━━━━━━━━━━━━━").withStyle(ChatFormatting.DARK_GRAY));
+        lines.add(Component.literal("━━━━━━━━━━━━━━━").withStyle(charaErased ? ChatFormatting.DARK_RED : ChatFormatting.DARK_GRAY));
 
         int limit = maxLines <= 0 ? DEFAULT_SCREEN_MAX_LINES : maxLines;
         int shown = 0;
@@ -60,6 +64,7 @@ public final class ReplayFormatter {
         if (hiddenByLimit > 0) {
             lines.add(Component.literal("... +" + hiddenByLimit).withStyle(ChatFormatting.DARK_GRAY));
         }
+        if (charaErased) lines.add(CharaReplay.crimsonPixel("sre.replay.chara.board_footer", false));
         return lines;
     }
 

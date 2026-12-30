@@ -1,5 +1,6 @@
 package io.wifi.starrailexpress.api.replay;
 
+import org.agmas.noellesroles.game.roles.neutral.chara.CharaReplay;
 import com.google.gson.Gson;
 import com.google.gson.GsonBuilder;
 import io.wifi.starrailexpress.SRE;
@@ -1006,15 +1007,17 @@ public class GameReplayManager implements IGameReplayRecorder {
     if (replayData == null) {
       return Component.translatable("sre.replay.error.no_data").withStyle(ChatFormatting.RED);
     }
-    // Clear previous messages
+    boolean charaErased = CharaReplay.isErasedReplay(replayData);
+    ChatFormatting divider = charaErased ? ChatFormatting.DARK_RED : ChatFormatting.DARK_GRAY;
     MutableComponent text = Component.literal("\n".repeat(50));
-    text.append(Component.translatable("sre.replay.header").withStyle(ChatFormatting.BOLD, ChatFormatting.GOLD))
+    text.append(charaErased ? CharaReplay.overwrittenHeader()
+        : Component.translatable("sre.replay.header").withStyle(ChatFormatting.BOLD, ChatFormatting.GOLD))
         .append("\n");
     Integer playerCount = replayData.getPlayerCount();
     text.append(Component.translatable("sre.replay.player_count", playerCount != null ? playerCount : 0)
         .withStyle(ChatFormatting.WHITE)).append("\n");
 
-    text.append(Component.literal("━━━━━━━━━━━━━━━").withStyle(ChatFormatting.DARK_GRAY)).append("\n");
+    text.append(Component.literal("━━━━━━━━━━━━━━━").withStyle(divider)).append("\n");
 
     Map<UUID, String> playerRoles = replayData.getPlayerRoles();
     if (playerRoles != null && !playerRoles.isEmpty()) {
@@ -1124,7 +1127,7 @@ public class GameReplayManager implements IGameReplayRecorder {
         }
       }
     }
-    text.append(Component.literal("━━━━━━━━━━━━━━━").withStyle(ChatFormatting.DARK_GRAY)).append("\n");
+    text.append(Component.literal("━━━━━━━━━━━━━━━").withStyle(divider)).append("\n");
 
     // Send winning information
     String winningTeam = replayData.getWinningTeam();
@@ -1132,18 +1135,20 @@ public class GameReplayManager implements IGameReplayRecorder {
       text.append(
           Component
               .translatable("sre.replay.winning_team",
-                  replayData.getWinningTitle()
-                      .withStyle(ChatFormatting.GOLD))
+                  charaErased ? CharaReplay.crimsonText(replayData.getWinningTitle())
+                      : replayData.getWinningTitle().copy().withStyle(ChatFormatting.GOLD))
               .withStyle(ChatFormatting.WHITE))
           .append("\n");
     }
 
-    text.append(Component.literal("━━━━━━━━━━━━━━━").withStyle(ChatFormatting.DARK_GRAY)).append("\n");
+    text.append(Component.literal("━━━━━━━━━━━━━━━").withStyle(divider)).append("\n");
 
     // Send timeline
-    text.append(
-        Component.translatable("sre.replay.timeline").withStyle(ChatFormatting.BOLD, ChatFormatting.WHITE))
-        .append("\n");
+    var timelineTitle = Component.translatable("sre.replay.timeline")
+        .withStyle(ChatFormatting.BOLD, charaErased ? ChatFormatting.RED : ChatFormatting.WHITE);
+    text.append(timelineTitle);
+    if (charaErased) text.append(" ").append(CharaReplay.crimsonText(Component.literal("// 999999")));
+    text.append("\n");
 
     long gameStartTime = ReplayDisplayUtils.findGameStartTime(replayData);
     List<GameReplayData.ReplayEvent> timeline = replayData.getTimeline();
@@ -1174,8 +1179,9 @@ public class GameReplayManager implements IGameReplayRecorder {
       }
     }
 
-    text.append(Component.literal("━━━━━━━━━━━━━━━").withStyle(ChatFormatting.DARK_GRAY)).append("\n");
-    text.append(Component.translatable("sre.replay.footer").withStyle(ChatFormatting.GRAY));
+    text.append(Component.literal("━━━━━━━━━━━━━━━").withStyle(divider)).append("\n");
+    text.append(charaErased ? CharaReplay.crimsonPixel("sre.replay.chara.footer", false)
+        : Component.translatable("sre.replay.footer").withStyle(ChatFormatting.GRAY));
     return text;
   }
 

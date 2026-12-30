@@ -29,6 +29,9 @@ import org.agmas.harpymodloader.modifiers.SREModifier;
 import org.agmas.harpymodloader.modifiers.TouhouModifier;
 import org.agmas.noellesroles.config.NoellesRolesConfig;
 import org.agmas.noellesroles.config.NoellesRolesConfig.SpawnInfo;
+import org.agmas.noellesroles.game.apocalypse.ApocalypseChronicleSavedData;
+import org.agmas.noellesroles.game.apocalypse.ApocalypseManager;
+import org.agmas.noellesroles.game.apocalypse.ApocalypseManager.Knight;
 import org.agmas.noellesroles.role.BounsRoles;
 import org.agmas.noellesroles.role.ModRoles;
 import org.agmas.noellesroles.role.TraitorAndModifiers;
@@ -617,14 +620,16 @@ public class InitModRolesMax {
             Harpymodloader.setRoleMaximum(ModRoles.SINGER_ID, 0);
             Harpymodloader.setRoleMaximum(ModRoles.SUPERSTAR_ID, 0);
             for (SRERole host : List.of(ModRoles.XUNDAOZHE, ModRoles.CORRUPT_COP)) {
-                if (!org.agmas.noellesroles.game.apocalypse.ApocalypseManager.isActiveActHost(serverLevel, host)
+                Knight seal = host == ModRoles.XUNDAOZHE ? Knight.SOUL : Knight.JUDGEMENT;
+                if (!ApocalypseManager.isActiveActHost(serverLevel, host)
+                        || ApocalypseChronicleSavedData.get(serverLevel).inscription(seal) != null
                         || SREDisableManager.isRoleDisabled(host) || host.spawnInfo.enableChance == 0
                         || host.spawnInfo.maxSpawn == 0) continue;
                 int maximum = Harpymodloader.ROLE_MAX.getOrDefault(host.identifier(), 1);
                 if (maximum <= 0 || gameWorldComponent.getRoles().values().stream().filter(host::equals).count() >= maximum) continue;
                 float base = HarpyModLoaderConfig.HANDLER.instance().useCustomRoleWeights
                         ? ModdedWeights.getRoleWeight(host) : 1F;
-                float boost = org.agmas.noellesroles.game.apocalypse.ApocalypseManager.config().act2HostWeightBoost;
+                float boost = ApocalypseManager.config().act2HostWeightBoost;
                 if (base > 0 && boost > 1) Harpymodloader.setRoleWeight(host, base * boost);
             }
             RoleRateUpManager.broadcastRoundAnnouncement(serverLevel, players);

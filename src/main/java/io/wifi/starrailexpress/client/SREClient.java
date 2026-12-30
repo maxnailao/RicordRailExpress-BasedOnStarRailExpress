@@ -1,5 +1,6 @@
 package io.wifi.starrailexpress.client;
 
+import org.agmas.noellesroles.game.roles.neutral.chara.client.CharaHud;
 import org.agmas.noellesroles.client.StormClient;
 import com.mojang.blaze3d.platform.InputConstants;
 import com.mojang.text2speech.Narrator;
@@ -21,6 +22,7 @@ import io.wifi.starrailexpress.client.fourthroom.FourthRoomTableHud;
 import io.wifi.starrailexpress.client.gui.*;
 import io.wifi.starrailexpress.client.gui.screen.*;
 import io.wifi.starrailexpress.client.gui.screen.gamemode.role_rotation.RoleRotationScreen;
+import io.wifi.starrailexpress.client.gui.settlement.RoundSettlementClient;
 import io.wifi.starrailexpress.client.model.GeneralModelLoadingPlugin;
 import io.wifi.starrailexpress.client.model.TMMModelLayers;
 import io.wifi.starrailexpress.client.render.block_entity.*;
@@ -116,6 +118,7 @@ import org.agmas.noellesroles.game.modes.fourthroom.network.FourthRoomTableEffec
 import org.agmas.noellesroles.game.modes.fourthroom.network.OpenFourthRoomPeekDeckPayload;
 import org.agmas.noellesroles.game.roles.neutral.monokuma.YinYangSwordItem;
 import org.agmas.noellesroles.init.SREFumoBlocks;
+import org.jetbrains.annotations.Nullable;
 import org.lwjgl.glfw.GLFW;
 import org.slf4j.LoggerFactory;
 import org.spongepowered.include.com.google.gson.JsonSyntaxException;
@@ -170,6 +173,19 @@ public class SREClient implements ClientModInitializer {
     public static KeyMapping statsKeybind; // 新增统计面板热键
     public static KeyMapping warehouseKeybind; // CS2 仓库热键
     public static KeyMapping werewolfUiKeybind; // 狼人杀操作界面热键
+
+    public static void syncFadeMasterVolume(Minecraft mc, @Nullable SREGameWorldComponent component) {
+        if (mc == null || mc.options == null || mc.getSoundManager() == null)
+            return;
+        int fade = component == null || RoundSettlementClient.shouldSuppressWorldFade() ? 0 : component.getFade();
+        float master = mc.options.getSoundSourceVolume(SoundSource.MASTER);
+        float fadeProgress = Mth.clamp((float) fade / GameConstants.FADE_TIME, 0.0F, 1.0F);
+        float volume = fade > 0 ? Mth.clamp(Mth.lerp(fadeProgress, master, 0.0F), 0.0F, master) : master;
+        if (lastFadeVolume != volume) {
+            mc.getSoundManager().updateSourceVolume(SoundSource.MASTER, volume);
+            lastFadeVolume = volume;
+        }
+    }
 
     /**
      * 打开狼人杀操作界面（根据当前阶段选择投票界面或行动界面）
@@ -611,7 +627,9 @@ public class SREClient implements ClientModInitializer {
             prevInstinctLightLevel = instinctLightLevel;
             // 检测按键按下事件，只在按键状态从释放变为按下时切换
             boolean isKeyDown = instinctKeybind.isDown();
-            if (isKeyDown && !prevInstinctKeyDown) {
+            if (CharaHud.isLocalPacified()) {
+                disableInstinct();
+            } else if (isKeyDown && !prevInstinctKeyDown) {
                 isInstinctToggleEnabled = !isInstinctToggleEnabled; // 切换状态
                 updateInstinctCache(Minecraft.getInstance());
                 if (isInstinctToggleEnabled && isInstinctEnabled()) {
@@ -621,7 +639,7 @@ public class SREClient implements ClientModInitializer {
             prevInstinctKeyDown = isKeyDown;
 
             // instinct night vision - 现在基于切换状态而不是按键按下来判断
-            if (SREClient.isInstinctEnabled()) {
+            if (SREClient.isInstinctEnabled() && hasInstinctNightVision()) {
                 instinctLightLevel += .2f;
             } else {
                 instinctLightLevel -= .2f;
@@ -644,14 +662,7 @@ public class SREClient implements ClientModInitializer {
 
             // Fade sound with game start / stop fade
             SREGameWorldComponent component = SREGameWorldComponent.KEY.get(clientWorld);
-            Minecraft mc = Minecraft.getInstance();
-            float master = mc.options.getSoundSourceVolume(SoundSource.MASTER);
-            float volume = component.getFade() > 0
-                    ? Mth.map(component.getFade(), 0, GameConstants.FADE_TIME, master, 0) : master;
-            if (lastFadeVolume != volume) {
-                mc.getSoundManager().updateSourceVolume(SoundSource.MASTER, volume);
-                lastFadeVolume = volume;
-            }
+            syncFadeMasterVolume(Minecraft.getInstance(), component);
 
             if (player != null) {
                 StoreRenderer.tick();
@@ -1949,7 +1960,17 @@ public class SREClient implements ClientModInitializer {
         return 0;// 无
     }
 
+    public static boolean hidesYandereOutline(Entity target) {
+        if (!(target instanceof Player other) || gameComponent == null || !gameComponent.isRunning()) {
+            return false;
+        }
+        var viewer = Minecraft.getInstance().player;
+        return viewer != null && viewer != other && !GameUtils.isPlayerSpectatingOrCreativeIgnoreShitSplit(viewer)
+                && gameComponent.isRole(other, org.agmas.noellesroles.role.ModRoles.YANDERE);
+    }
+
     public static int getInstinctHighlight(Entity target) {
+        if (hidesYandereOutline(target)) return -1;
         if (org.agmas.noellesroles.game.apocalypse.client.DualityHud.blocked(target)) return -1;
         if (org.agmas.noellesroles.game.apocalypse.client.DualityHud.active()) {
             int mark = org.agmas.noellesroles.game.apocalypse.client.ApocalypseClient.highlightColor(target, false);
@@ -2021,8 +2042,13 @@ public class SREClient implements ClientModInitializer {
     private static boolean cachedPlayerAliveAndInSurvivalIgnoreShitSplit = false;
     public static boolean cachedCanSeeTime = false;
 
+    public static void disableInstinct() {
+        isInstinctToggleEnabled = false;
+        prevInstinctLightLevel = instinctLightLevel = -.04F;
+    }
+
     public static boolean isInstinctEnabled() {
-        if (StormClient.blocksSight()) return false;
+        if (CharaHud.isLocalPacified() || StormClient.blocksSight()) return false;
         boolean canUseInstinct = isKiller();
         final var player = Minecraft.getInstance().player;
         if (SREClient.gameComponent != null) {

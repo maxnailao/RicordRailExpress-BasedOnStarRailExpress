@@ -43,6 +43,7 @@ public final class BloodJudgeRole extends ApocalypseKnightRole implements Custom
     public WinStatus checkWin(ServerPlayer player, WinStatus status) {
         if (!player.isAlive() || !ApocalypseManager.alive(player)) return WinStatus.NOT_MODIFY;
         var level = player.serverLevel();
+        if (org.agmas.noellesroles.game.moment.MomentManager.isDesperadoActive(level)) return WinStatus.NOT_MODIFY;
         if (SeventhSealManager.isBuffering(level) || SeventhSealManager.frozen(level)) return WinStatus.NONE;
         if (countRemainingTargets(level, player) == 0) {
             var round = ApocalypseManager.currentRound(level);

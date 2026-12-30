@@ -60,18 +60,6 @@ final class CharaPeaceManager {
         return round(level).saveImmuneUntil.getOrDefault(id, 0L) > level.getGameTime();
     }
 
-    static void revealFriskTool(ServerPlayer owner, int ticks) {
-        var level = owner.serverLevel();
-        var game = SREGameWorldComponent.KEY.get(level);
-        var tag = new CompoundTag();
-        tag.putString("revealTool", owner.getStringUUID());
-        tag.putInt("revealTicks", ticks);
-        var packet = new CharaPackets.State(tag);
-        each(level, viewer -> {
-            if (game.isKillerTeam(viewer)) ServerPlayNetworking.send(viewer, packet);
-        });
-    }
-
     static void syncPacifiedToKillers(ServerLevel level) {
         var round = find(level);
         var game = SREGameWorldComponent.KEY.get(level);
@@ -114,8 +102,12 @@ final class CharaPeaceManager {
         syncPacifiedToKillers(level);
         if (frisk != null) {
             var data = data(frisk);
-            if (data != null) data.pacified = true;
+            if (data != null) {
+                data.notebook.remember(target, CharaNotebook.SAVED);
+                data.afterSaveSuccess(frisk);
+            }
             CharaPackets.say(frisk, "saved_killer", target.getScoreboardName());
+            CharaReplay.saveSuccess(frisk, target);
         }
         CharaPackets.say(target, "saved_self");
         CharaPackets.hud(target, "pacified_guide", 0x66D9FF);
@@ -151,11 +143,12 @@ final class CharaPeaceManager {
         return isPacified(player.level(), player);
     }
 
-    static void calm(ServerPlayer target) {
+    static void calm(ServerPlayer owner, ServerPlayer target) {
         target.stopUsingItem();
         target.addEffect(new MobEffectInstance(MobEffects.MOVEMENT_SLOWDOWN, 50, 0));
         grantSaveImmunity(target, 240);
-        CharaPackets.fx(target, CharaPackets.FxType.BOND, target.position());
+        CharaPackets.fxOnly(owner, CharaPackets.FxType.BOND, target.position());
+        CharaPackets.fxOnly(target, CharaPackets.FxType.BOND, target.position());
         CharaPackets.say(target, "calm_target");
     }
 
@@ -186,8 +179,10 @@ final class CharaPeaceManager {
         var ward = round.wards.remove(target.getUUID());
         if (ward == null || ward.until <= target.level().getGameTime() || !human(ward.owner)
                 || ward.owner.hasDisconnected() || ward.owner.level() != target.level()) return false;
-        data(ward.owner).hope(ward.owner, 25, true);
-        CharaPackets.say(ward.owner, "refused", target.getScoreboardName());
+        data(ward.owner).notebook.remember(target, CharaNotebook.RESCUED);
+        data(ward.owner).hope(ward.owner, 30, true);
+        CharaReplay.protectSave(ward.owner, target, killer);
+        if (GameUtils.isPlayerAliveAndSurvival(ward.owner)) CharaPackets.say(ward.owner, "ward_saved");
         if (killer != null && killer != target) CharaRole.repel(target, killer, 60);
         CharaPackets.say(target, "refused_self");
         CharaPackets.play(target, CharaPackets.Scene.REFUSE_LITE);
@@ -266,6 +261,7 @@ final class CharaPeaceManager {
         soundWorld(pacified, CharaSounds.CUT_BUTTON);
         CharaPackets.fx(pacified, CharaPackets.FxType.REFUSE_3D, pacified.position().add(0, 1, 0));
         syncPacifiedToKillers(level);
+        CharaReplay.wakeAlly(rescuer, pacified);
         CharaPackets.say(pacified, "woken_self");
         CharaPackets.say(rescuer, "woken_ally", pacified.getScoreboardName());
         each(level, frisk -> {
@@ -281,7 +277,8 @@ final class CharaPeaceManager {
         recentBodyUntil.values().removeIf(until -> until <= now);
         saveImmuneUntil.values().removeIf(until -> until <= now);
         if (now % 5 == 0 && !wards.isEmpty()) each(level, target -> {
-            if (wards.containsKey(target.getUUID())) level.sendParticles(net.minecraft.core.particles.ParticleTypes.WAX_ON,
+            var ward = wards.get(target.getUUID());
+            if (ward != null) level.sendParticles(ward.owner, net.minecraft.core.particles.ParticleTypes.WAX_ON, false,
                     target.getX(), target.getY() + .08, target.getZ(), 4, .24, .04, .24, .012);
         });
         if (pacifiedKillers.isEmpty()) return;

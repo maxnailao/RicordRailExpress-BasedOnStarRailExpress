@@ -1,5 +1,9 @@
 package org.agmas.noellesroles.game.roles.neutral.chara;
 
+import org.agmas.noellesroles.game.transition.LooseEndPreviewPayload;
+import org.agmas.noellesroles.role.ModRoles;
+import pro.fazeclan.river.stupid_express.modifier.refugee.cca.RefugeeComponent;
+
 import com.mojang.brigadier.CommandDispatcher;
 import com.mojang.brigadier.arguments.BoolArgumentType;
 import com.mojang.brigadier.arguments.IntegerArgumentType;
@@ -48,6 +52,17 @@ public final class CharaCommand {
                     return CharaMeta.pacify(target.serverLevel(), target, null) ? 1 : 0;
                 })));
         var preview = literal("preview").requires(source -> source.hasPermission(2));
+        preview.then(literal("refugee_hijack").executes(ctx -> {
+            var player = ctx.getSource().getPlayerOrException();
+            net.fabricmc.fabric.api.networking.v1.ServerPlayNetworking.send(player,
+                    new LooseEndPreviewPayload(6000, io.wifi.starrailexpress.api.TMMRoles.CIVILIAN.identifier(),
+                            ModRoles.CHARA.identifier(), true));
+            return 1;
+        }));
+        root.then(literal("force_hijack").requires(s -> s.hasPermission(2))
+                .executes(ctx -> forceHijack(ctx.getSource(), ctx.getSource().getPlayerOrException()))
+                .then(argument("player", EntityArgument.player()).executes(ctx ->
+                        forceHijack(ctx.getSource(), EntityArgument.getPlayer(ctx, "player")))));
         preview.then(literal("dialogue").executes(ctx -> {
             var player = ctx.getSource().getPlayerOrException();
             CharaPackets.say(player, "preview");
@@ -68,7 +83,7 @@ public final class CharaCommand {
                     case "miss" -> CharaPackets.FxType.MISS;
                     default -> CharaPackets.FxType.REFUSE_3D;
                 };
-                net.fabricmc.fabric.api.networking.v1.ServerPlayNetworking.send(player,
+                CharaPackets.sendFx(player,
                         new CharaPackets.WorldFx(type, player.getEyePosition().add(player.getLookAngle().scale(3))));
                 return 1;
             }));
@@ -77,7 +92,15 @@ public final class CharaCommand {
         root.then(literal("trigger").requires(s -> s.hasPermission(2))
                 .then(literal("judgement").executes(ctx -> trigger(ctx.getSource(), 19)))
                 .then(literal("genocide").executes(ctx -> trigger(ctx.getSource(), 19)))
-                .then(literal("erase").executes(ctx -> trigger(ctx.getSource(), 20))));
+                .then(literal("erase").executes(ctx -> trigger(ctx.getSource(), 20)))
+                .then(literal("refugee_hijack")
+                        .executes(ctx -> triggerRefugeeHijack(ctx.getSource(), ctx.getSource().getPlayerOrException(), 8))
+                        .then(argument("player", EntityArgument.player())
+                                .executes(ctx -> triggerRefugeeHijack(ctx.getSource(), EntityArgument.getPlayer(ctx, "player"), 8))
+                                .then(argument("seconds", IntegerArgumentType.integer(0, 60))
+                                        .executes(ctx -> triggerRefugeeHijack(ctx.getSource(),
+                                                EntityArgument.getPlayer(ctx, "player"),
+                                                IntegerArgumentType.getInteger(ctx, "seconds")))))));
         dispatcher.register(root);
     }
 
@@ -91,6 +114,62 @@ public final class CharaCommand {
         return status(source, p);
     }
 
+    private static int forceHijack(CommandSourceStack source, ServerPlayer player) {
+        var level = player.serverLevel();
+        var refugee = RefugeeComponent.KEY.get(level);
+        refugee.forceHijack(player.getUUID());
+        var game = SREGameWorldComponent.KEY.get(level);
+        if (game.getGameStatus() == SREGameWorldComponent.GameStatus.ACTIVE) {
+            String reason = refugee.hijackExclusionReason(level);
+            if (reason != null) {
+                source.sendSuccess(() -> Component.translatable("command.noellesroles.chara.force_hijack_blocked",
+                        player.getName(), Component.translatable("command.noellesroles.chara.hijack_block." + reason)), false);
+                return 1;
+            }
+        }
+        hijackDialogue(source, player);
+        source.sendSuccess(() -> Component.translatable("command.noellesroles.chara.force_hijack", player.getName()), false);
+        return 1;
+    }
+
+    private static int triggerRefugeeHijack(CommandSourceStack source, ServerPlayer player, int seconds) {
+        var level = player.serverLevel();
+        var game = SREGameWorldComponent.KEY.get(level);
+        if (game.getGameStatus() != SREGameWorldComponent.GameStatus.ACTIVE) {
+            net.fabricmc.fabric.api.networking.v1.ServerPlayNetworking.send(player,
+                    new LooseEndPreviewPayload(Math.max(4, seconds) * 1000,
+                            io.wifi.starrailexpress.api.TMMRoles.CIVILIAN.identifier(),
+                            ModRoles.CHARA.identifier(), true));
+            source.sendSuccess(() -> Component.translatable("command.noellesroles.chara.trigger_hijack_preview", player.getName()), false);
+            return 1;
+        }
+        var refugee = RefugeeComponent.KEY.get(level);
+        String reason = refugee.hijackExclusionReason(level);
+        if (reason != null) {
+            source.sendFailure(Component.translatable("command.noellesroles.chara.force_hijack_blocked",
+                    player.getName(), Component.translatable("command.noellesroles.chara.hijack_block." + reason)));
+            return 0;
+        }
+        org.agmas.harpymodloader.component.WorldModifierComponent.KEY.get(level)
+                .addModifier(player.getUUID(), pro.fazeclan.river.stupid_express.constants.SEModifiers.REFUGEE);
+        player.setGameMode(net.minecraft.world.level.GameType.SPECTATOR);
+        player.setCamera(player);
+        refugee.forceHijack(player.getUUID());
+        refugee.addPendingRevival(player.getUUID(), player.getX(), player.getY(), player.getZ(), seconds * 20);
+        hijackDialogue(source, player);
+        source.sendSuccess(() -> Component.translatable("command.noellesroles.chara.trigger_hijack_started",
+                player.getName(), seconds), false);
+        return 1;
+    }
+
+    private static void hijackDialogue(CommandSourceStack source, ServerPlayer target) {
+        var executor = source.getEntity() instanceof ServerPlayer player ? player : null;
+        if (executor == null || executor == target) CharaPackets.react(target, "meta.cmd_hijack_self");
+        else {
+            CharaPackets.react(executor, "meta.cmd_hijack_other", target.getScoreboardName());
+            CharaPackets.react(target, "meta.cmd_hijack_target", executor.getScoreboardName());
+        }
+    }
     private static int status(CommandSourceStack source, ServerPlayer p) {
         var a = CharaArchiveSavedData.get(p.serverLevel()).profile(p.getUUID());
         var d = CharaRole.data(p);

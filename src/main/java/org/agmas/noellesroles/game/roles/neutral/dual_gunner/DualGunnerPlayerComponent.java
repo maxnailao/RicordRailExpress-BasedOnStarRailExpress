@@ -34,7 +34,7 @@ import java.util.OptionalInt;
  * - 获枪双路径（每把枪只能获得一次，不会重复）：
  *   路径1（狼人全灭）：杀手阵营全部死亡 → 获得双枪-右手+解锁透视；此后存活 ≤ 总人数/2 → 获得双枪-左手
  *   路径2（原逻辑）：存活 ≤ 总人数/2 → 获得双枪-右手+解锁透视；存活 ≤ 总人数/3-2 → 获得双枪-左手
- * - 在场时游戏不会结束；胜利条件为除坠木/皮革嘎的外独自存活（判定见 CustomWinnerClass）
+ * - 存活时仅阻止乘客或杀手提前获胜，超时与独立胜利照常结算
  */
 public class DualGunnerPlayerComponent implements RoleComponent, ServerTickingComponent {
 
@@ -255,7 +255,7 @@ public class DualGunnerPlayerComponent implements RoleComponent, ServerTickingCo
         boolean dualGunnerAlive = false;
         int aliveCount = 0;
         for (ServerPlayer sp : serverLevel.players()) {
-            if (!GameUtils.isPlayerAliveAndSurvival(sp)) {
+            if (GameUtils.isPlayerEliminated(sp)) {
                 continue;
             }
             // 坠木/皮革嘎的不计入击杀目标（同亡命徒）

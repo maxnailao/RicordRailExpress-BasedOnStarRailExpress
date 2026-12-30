@@ -44,11 +44,16 @@ import org.agmas.noellesroles.Noellesroles;
 import org.agmas.noellesroles.component.DeathPenaltyComponent;
 import org.agmas.noellesroles.component.ModComponents;
 import org.agmas.noellesroles.init.RoleInitialItems;
+import org.agmas.noellesroles.game.roles.neutral.chara.CharaItems;
+import org.agmas.noellesroles.init.ModItems;
 import org.agmas.noellesroles.role.ModRoles;
 import org.agmas.noellesroles.game.roles.neutral.chara.client.CharaIntroDialogue;
 import org.agmas.noellesroles.game.roles.neutral.chara.client.CharaFont;
 import org.agmas.noellesroles.game.roles.neutral.chara.client.CharaUiMeta;
 import org.agmas.noellesroles.utils.FlagUtils;
+import org.agmas.noellesroles.game.roles.neutral.chara.client.*;
+import pro.fazeclan.river.stupid_express.constants.SEModifiers;
+import net.minecraft.Util;
 import org.agmas.noellesroles.utils.RoleUtils;
 import org.joml.Matrix4f;
 
@@ -197,6 +202,41 @@ public class RoleIntroduceScreen extends Screen {
     private Object selectedRole = null;
     private int activeTabIndex = 0;
     private int lastPeaceRowY;
+    private long refugeeOpened;
+    private boolean refugeeMarked, refugeeSpoken;
+
+    private boolean refugeeEligible() {
+        return selectedRole == SEModifiers.REFUGEE && CharaClientConfig.full()
+                && (CharaClientArchive.isSoulless() || CharaClientArchive.hijackCount() > 0);
+    }
+
+    private void updateRefugee() {
+        if (!refugeeEligible() || (activeTabIndex != 0 && activeTabIndex != 1)) {
+            refugeeOpened = 0;
+            refugeeMarked = false;
+            CharaDialogueOverlay.closeRefugeeIntro();
+            return;
+        }
+        long now = Util.getMillis();
+        if (refugeeOpened == 0) refugeeOpened = now;
+        if (!refugeeMarked && now - refugeeOpened >= 2000) {
+            refugeeMarked = true;
+            CharaMusicClient.glitch(.24F, 1000L);
+        }
+        if (!refugeeSpoken && now - refugeeOpened >= 2500 && !CharaMetaMemory.inCalm()) {
+            refugeeSpoken = true;
+            CharaDialogueOverlay.openRefugeeIntro(CharaClientArchive.hijackCount() > 0);
+        }
+    }
+
+    private void markRefugee(GuiGraphics g, int x, int y, int width, int available) {
+        int length = Math.min(available - 2, width);
+        for (int pixel = 0; pixel < length; pixel += 4) {
+            int offset = y + 5 - pixel * 3 / Math.max(1, length) + pixel / 4 % 2;
+            g.fill(x + pixel, offset, x + pixel + 4, offset + 2,
+                    (Screen.hasAltDown() ? 0x38000000 : 0xFF000000) | 0xCD0924);
+        }
+    }
     private final CharaIntroDialogue charaDialogue = new CharaIntroDialogue();
     public boolean isVoidAmbienceActive() {
         return selectedRole == ModRoles.CHARA && charaDialogue.isVoidAmbienceActive();
@@ -351,6 +391,9 @@ public class RoleIntroduceScreen extends Screen {
     @Override
     public void removed() {
         charaDialogue.select(false);
+        refugeeOpened = 0;
+        refugeeMarked = false;
+        CharaDialogueOverlay.closeRefugeeIntro();
         super.removed();
     }
 
@@ -502,11 +545,12 @@ public class RoleIntroduceScreen extends Screen {
         protected List<FormattedCharSequence> lines = new ArrayList<>();
         protected int scrollOffset = 0;
         protected int maxScroll = 0;
-        protected int peaceLine = -1;
+        protected int peaceStart = -1, peaceEnd = -1;
 
         private boolean hasMargin() {
-            return selectedRole == ModRoles.CHARA && peaceLine >= 0 && peaceLine < lines.size()
-                    && charaDialogue.isScribbled();
+            return (selectedRole == ModRoles.CHARA || refugeeEligible()) && peaceStart >= 0 && peaceEnd >= peaceStart
+                    && peaceEnd < lines.size() && (selectedRole == ModRoles.CHARA
+                    ? charaDialogue.isScribbled() : refugeeMarked);
         }
 
         protected int getLineHeight() {
@@ -523,11 +567,18 @@ public class RoleIntroduceScreen extends Screen {
                 if (lineY + getLineHeight() > y && lineY < y + h) {
                     g.drawString(font, line, x, lineY, 0xFFFFFF);
                 }
-                if (margin && i == peaceLine) {
-                    lastPeaceRowY = lineY;
-                    charaDialogue.mark(g, x, lineY, font.width(line), w);
-                    lineY += getLineHeight();
-                    charaDialogue.margin(g, x, lineY, w);
+                if (margin && i >= peaceStart && i <= peaceEnd) {
+                    if (refugeeEligible()) markRefugee(g, x, lineY, font.width(line), w);
+                    else charaDialogue.mark(g, x, lineY, font.width(line), w);
+                    if (i == peaceEnd) {
+                        lastPeaceRowY = lineY;
+                        lineY += getLineHeight();
+                        if (refugeeEligible()) CharaFont.fit(g,
+                                CharaClientArchive.text(CharaClientArchive.hijackCount() > 0
+                                        ? "intro.refugee_margin_used" : "intro.refugee_margin_soul").getString(),
+                                x + 2, lineY, w - 4, Screen.hasAltDown() ? 0x38FF3B4D : 0xFFFF3B4D, false);
+                        else charaDialogue.margin(g, x, lineY, w);
+                    }
                 }
                 lineY += getLineHeight();
             }
@@ -558,8 +609,48 @@ public class RoleIntroduceScreen extends Screen {
 
         @Override
         public void onSwitchTo() {
+            peaceStart = peaceEnd = -1;
             prepareLines();
             scrollOffset = 0;
+        }
+
+        // 先按译文的逻辑行定位胜利条件，再累计实际折行数，避免涂鸦偏移。
+        protected void appendCharaText(Component content, int width, int victoryRow) {
+            int row = 0;
+            peaceStart = peaceEnd = -1;
+            for (String line : content.getString().split("\n")) {
+                if (line.isBlank()) {
+                    lines.add(FormattedCharSequence.EMPTY);
+                    continue;
+                }
+                int start = lines.size();
+                lines.addAll(font.split(CharaFont.style(Component.literal(line)), width));
+                if (row++ == victoryRow && lines.size() > start) {
+                    peaceStart = start;
+                    peaceEnd = lines.size() - 1;
+                }
+            }
+        }
+
+        protected void appendRefugeeText(Component content, int width) {
+            String[] logical = content.getString().split("\n", -1);
+            int target = Math.min(1, logical.length - 1);
+            for (int i = 0; i < logical.length; i++) {
+                String text = logical[i];
+                if (text.contains("120") || text.contains("亡命徒") || text.contains("Outlaw") || text.contains("Loose End")) {
+                    target = i;
+                    break;
+                }
+            }
+            for (int i = 0; i < logical.length; i++) {
+                int start = lines.size();
+                if (logical[i].isBlank()) lines.add(FormattedCharSequence.EMPTY);
+                else lines.addAll(font.split(Component.literal(logical[i]).withStyle(ChatFormatting.WHITE), width));
+                if (i == target) {
+                    peaceStart = start;
+                    peaceEnd = lines.size() - 1;
+                }
+            }
         }
 
         protected abstract void prepareLines();
@@ -692,6 +783,29 @@ public class RoleIntroduceScreen extends Screen {
         return !RoleSkill.getDefinitions(role).isEmpty() || !RolePassive.getDefinitions(role).isEmpty();
     }
 
+    private class CharaRouteTab extends AbstractTextTab {
+        private final boolean peace;
+        private final int width;
+        private final String route;
+
+        CharaRouteTab(boolean peace, int width) {
+            this.peace = peace;
+            this.width = width;
+            this.route = peace ? "peace" : "genocide";
+        }
+
+        @Override public boolean isVisible() { return selectedRole == ModRoles.CHARA; }
+        @Override public int getColor() { return peace ? 0xFFFFDA69 : 0xFFED2539; }
+        @Override public Component getTitle() {
+            return Component.translatable("screen.roleintroduce.detail.chara." + route);
+        }
+
+        @Override protected void prepareLines() {
+            lines.clear();
+            appendCharaText(Component.translatable("info.screen.roleid.chara." + route), width, peace ? 1 : -1);
+        }
+    }
+
     private class RelatedObjectTab implements DetailTab {
         private int scrollOffset = 0;
         private int maxScroll = 0;
@@ -744,6 +858,10 @@ public class RoleIntroduceScreen extends Screen {
             otherRoles.clear();
             relatedModifiers.clear();
             relatedItems.clear();
+            if (selectedRole == ModRoles.CHARA) {
+                relatedItems.add(CharaItems.CUT);
+                relatedItems.add(ModItems.CHOCOLATE);
+            }
             if (selectedRole instanceof SREAbstractInfoClass abic) {
                 if (abic instanceof SRERole role) {
                     occupationRoles.addAll(role.getoccupationRoles());
@@ -1134,15 +1252,12 @@ public class RoleIntroduceScreen extends Screen {
             }
         }
 
+        boolean showItemDetails = selectedRole == ModRoles.CHARA && item instanceof Item;
         prevRoleTab.add(activeTabIndex);
         prevRole.add(selectedRole);
-        if (index >= 0) {
-            selectedRole = filteredItems.get(index);
-            onSelectionChanged();
-        } else {
-            selectedRole = item;
-            onSelectionChanged();
-        }
+        selectedRole = index >= 0 ? filteredItems.get(index) : item;
+        // 物品页的第二栏展示 .desc，首栏只展示默认物品栈的提示。
+        onSelectionChanged(showItemDetails ? 1 : 0);
         return true;
     }
 
@@ -1320,8 +1435,8 @@ public class RoleIntroduceScreen extends Screen {
                 // 目标
                 lines.add(FormattedCharSequence.EMPTY);
                 if (selectedRole instanceof SRERole role) {
-                    if (role == ModRoles.CHARA) peaceLine = lines.size();
-                    lines.addAll(font.split(role == ModRoles.CHARA ? CharaFont.style(role.getGoal()) : role.getGoal(), textW));
+                    if (role == ModRoles.CHARA) appendCharaText(role.getSimpleDescription(), textW, 1);
+                    else lines.addAll(font.split(role.getGoal(), textW));
                     if (!role.canBeRandomed()) {
                         lines.addAll(font.split(Component.translatable("screen.roleintroduce.role.cant_be_randomed")
                                 .withStyle(ChatFormatting.RED), textW));
@@ -1333,13 +1448,13 @@ public class RoleIntroduceScreen extends Screen {
                 }
 
                 // 分割线 + 标签
-                if (selectedRole instanceof SREAbstractInfoClass flagInfoable) {
+                if (selectedRole != ModRoles.CHARA && selectedRole instanceof SREAbstractInfoClass flagInfoable) {
                     lines.add(FormattedCharSequence.EMPTY);
                     lines.addAll(font.split(Component.translatable("screen.roleintroduce.detail.simple_description")
                             .withStyle(ChatFormatting.GREEN, ChatFormatting.BOLD), textW));
                     lines.addAll(font.split(Component.literal(dashes).withStyle(ChatFormatting.DARK_GRAY), textW));
-                    lines.addAll(font.split(flagInfoable.getSimpleDescription().copy().withStyle(ChatFormatting.WHITE),
-                            textW));
+                    if (selectedRole == SEModifiers.REFUGEE) appendRefugeeText(flagInfoable.getSimpleDescription(), textW);
+                    else lines.addAll(font.split(flagInfoable.getSimpleDescription().copy().withStyle(ChatFormatting.WHITE), textW));
                 } else if (selectedRole instanceof Item item) {
                     lines.add(FormattedCharSequence.EMPTY);
                     lines.addAll(font.split(Component.translatable("screen.roleintroduce.detail.simple_description")
@@ -1379,31 +1494,33 @@ public class RoleIntroduceScreen extends Screen {
             }
         });
 
-        // 详细介绍
-        tabs.add(new AbstractTextTab() {
-            @Override
-            public Component getTitle() {
-                return Component.translatable("screen.roleintroduce.detail.description");
-            }
-
-            @Override
-            public boolean isVisible() {
-                return true;
-            }
-
-            @Override
-            protected void prepareLines() {
-                lines.clear();
-                if (selectedRole != null) {
-                    var description = RoleUtils.getRoleOrModifierOrItemDescription(selectedRole).copy().withStyle(ChatFormatting.WHITE);
-                    if (selectedRole == ModRoles.CHARA) {
-                        description = CharaFont.style(description);
-                        peaceLine = font.split(CharaFont.text(description.getString().split("\n", 2)[0]), textW).size();
-                    }
-                    lines.addAll(font.split(description, textW));
+        if (selectedRole == ModRoles.CHARA) {
+            tabs.add(new CharaRouteTab(true, textW));
+            tabs.add(new CharaRouteTab(false, textW));
+        } else {
+            // 详细介绍
+            tabs.add(new AbstractTextTab() {
+                @Override
+                public Component getTitle() {
+                    return Component.translatable("screen.roleintroduce.detail.description");
                 }
-            }
-        });
+
+                @Override
+                public boolean isVisible() {
+                    return true;
+                }
+
+                @Override
+                protected void prepareLines() {
+                    lines.clear();
+                    if (selectedRole != null) {
+                        var description = RoleUtils.getRoleOrModifierOrItemDescription(selectedRole).copy().withStyle(ChatFormatting.WHITE);
+                        if (selectedRole == SEModifiers.REFUGEE) appendRefugeeText(description, textW);
+                        else lines.addAll(font.split(description, textW));
+                    }
+                }
+            });
+        }
 
         tabs.add(new SkillIntroTab());
 
@@ -1856,6 +1973,7 @@ public class RoleIntroduceScreen extends Screen {
     }
 
     private void renderRightPanel(GuiGraphics g, int mouseX, int mouseY) {
+        updateRefugee();
         charaDialogue.select(selectedRole == ModRoles.CHARA);
         drawPanelBg(g, rightX, panelY, rightW, panelH);
 

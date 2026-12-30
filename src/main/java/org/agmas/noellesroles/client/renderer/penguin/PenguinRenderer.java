@@ -6,6 +6,7 @@ import com.mojang.math.Axis;
 import io.wifi.starrailexpress.api.data.RoleData;
 import io.wifi.starrailexpress.SRE;
 import io.wifi.starrailexpress.client.SREClient;
+import io.wifi.starrailexpress.content.entity.PlayerBodyEntity;
 import io.wifi.starrailexpress.event.AllowItemShowInHand;
 import io.wifi.starrailexpress.index.TMMItems;
 import net.minecraft.client.Minecraft;
@@ -14,21 +15,26 @@ import net.minecraft.client.player.LocalPlayer;
 import net.minecraft.client.renderer.MultiBufferSource;
 import net.minecraft.client.renderer.RenderType;
 import net.minecraft.client.renderer.texture.OverlayTexture;
+import net.minecraft.resources.ResourceLocation;
+import net.minecraft.util.FastColor;
 import net.minecraft.util.Mth;
 import net.minecraft.world.entity.HumanoidArm;
 import net.minecraft.world.item.ItemDisplayContext;
 import net.minecraft.world.item.ItemStack;
 import org.agmas.noellesroles.Noellesroles;
+import org.agmas.noellesroles.client.ClientEmbalmerPaletteState;
 import org.agmas.noellesroles.game.roles.innocence.penguin.PenguinRole;
 import org.joml.Matrix3f;
 import org.joml.Matrix4f;
 import org.joml.Vector3f;
 
 public final class PenguinRenderer {
-    private static final RenderType TYPE = RenderType.entityCutoutNoCull(SRE.id("textures/block/white.png"));
-    private static final RenderType FACE = RenderType.entityCutoutNoCull(
-            Noellesroles.id("textures/entity/stinky_penguin.png"));
+    private static final ResourceLocation WHITE = SRE.id("textures/block/white.png");
+    private static final ResourceLocation PORTRAIT = Noellesroles.id("textures/entity/stinky_penguin.png");
+    private static final RenderType TYPE = RenderType.entityCutoutNoCull(WHITE);
+    private static final RenderType FACE = RenderType.entityCutoutNoCull(PORTRAIT);
     private static final PenguinPose POSE = new PenguinPose();
+    private static final PenguinPose CORPSE = PenguinPose.resting();
     private static final float HEIGHT = 1.8f;
     private static final PenguinPose.Part RIGHT = firstPerson("Wing.R", -1);
     private static final PenguinPose.Part LEFT = firstPerson("Wing.L", 1);
@@ -44,6 +50,40 @@ public final class PenguinRenderer {
 
     public static void renderFlipper(boolean right, PoseStack stack, MultiBufferSource buffers, int light) {
         BUFFER.draw(stack.last(), buffers.getBuffer(TYPE), light, right ? RIGHT : LEFT);
+    }
+
+    public static void renderCorpse(PlayerBodyEntity body, float delta, PoseStack stack,
+                                    MultiBufferSource buffers, int light, float alpha, boolean visible) {
+        if (alpha <= 0) return;
+        Minecraft client = Minecraft.getInstance();
+        boolean outline = !visible && body.isInvisibleTo(client.player);
+        if (outline && !client.shouldEntityAppearGlowing(body)) return;
+        if (!visible && !outline) alpha *= .15f;
+        int tint = ClientEmbalmerPaletteState.blend(body.getUUID(), Math.round(alpha * 255) << 24 | 0xffffff);
+        boolean ashen = body.getComponent().isAshen();
+        if (ashen) tint = FastColor.ARGB32.multiply(tint, 0xff403b38);
+        RenderType skin = outline ? RenderType.outline(WHITE) : alpha < 1 ? RenderType.entityTranslucent(WHITE) : TYPE;
+        RenderType face = outline ? RenderType.outline(PORTRAIT) : alpha < 1 ? RenderType.entityTranslucent(PORTRAIT) : FACE;
+        stack.pushPose();
+        try {
+            if (ashen) stack.translate(0, -.04, 0);
+            stack.mulPose(Axis.YP.rotationDegrees(180 - Mth.rotLerp(delta, body.yBodyRotO, body.yBodyRot)));
+            // 生成尸体时已经复制了玩家的缩放值，不再额外乘一次侏儒倍率。
+            float height = HEIGHT * body.getScale();
+            stack.scale(height, height, height);
+            drawParts(CORPSE, stack.last(), buffers, light, tint, skin, face);
+        } finally {
+            stack.popPose();
+        }
+    }
+
+    private static void drawParts(PenguinPose model, PoseStack.Pose pose, MultiBufferSource buffers,
+                                  int light, int tint, RenderType skin, RenderType face) {
+        VertexConsumer colored = buffers.getBuffer(skin);
+        for (var part : model.parts) {
+            if (part != model.face) BUFFER.draw(pose, colored, light, part, tint);
+        }
+        BUFFER.draw(pose, buffers.getBuffer(face), light, model.face, tint);
     }
 
     private static ItemStack visibleItem(AbstractClientPlayer player, boolean main) {
@@ -82,12 +122,7 @@ public final class PenguinRenderer {
         stack.scale(scale, player.isCrouching() ? .84f * scale : scale, scale);
         stack.pushPose();
         stack.scale(HEIGHT, HEIGHT, HEIGHT);
-        var pose = stack.last();
-        VertexConsumer colored = buffers.getBuffer(TYPE);
-        for (var part : POSE.parts) {
-            if (part != POSE.face) BUFFER.draw(pose, colored, light, part);
-        }
-        BUFFER.draw(pose, buffers.getBuffer(FACE), light, POSE.face);
+        drawParts(POSE, stack.last(), buffers, light, -1, TYPE, FACE);
         stack.popPose();
         for (int i = 0; i < 2; i++) {
             boolean left = i == 0;
@@ -114,6 +149,10 @@ public final class PenguinRenderer {
         private float[] data = new float[0];
 
         void draw(PoseStack.Pose pose, VertexConsumer out, int light, PenguinPose.Part part) {
+            draw(pose, out, light, part, -1);
+        }
+
+        void draw(PoseStack.Pose pose, VertexConsumer out, int light, PenguinPose.Part part, int tint) {
             var mesh = part.mesh;
             if (data.length < part.positions.length * 2) data = new float[part.positions.length * 2];
             positions.set(pose.pose()).mul(part.matrix);
@@ -133,7 +172,9 @@ public final class PenguinRenderer {
             }
             for (int index : mesh.quads) {
                 int p = index * 6;
-                out.addVertex(data[p], data[p + 1], data[p + 2], mesh.colors[index],
+                int color = mesh.colors[index];
+                if (tint != -1) color = FastColor.ARGB32.multiply(color, tint);
+                out.addVertex(data[p], data[p + 1], data[p + 2], color,
                         mesh.uv[index * 2], mesh.uv[index * 2 + 1], OverlayTexture.NO_OVERLAY,
                         light, data[p + 3], data[p + 4], data[p + 5]);
             }

@@ -27,6 +27,8 @@ import net.minecraft.resources.ResourceLocation;
 import net.minecraft.util.Mth;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.phys.AABB;
+import org.agmas.noellesroles.client.renderer.penguin.PenguinRenderer;
+import org.agmas.noellesroles.role.ModRoles;
 
 import java.awt.*;
 
@@ -69,7 +71,11 @@ public class PlayerBodyEntityRenderer<T extends LivingEntity, M extends EntityMo
             return;
         }
         this.setModelPose();
-        if (playerBodyEntity.isCorrupted()) {
+        // 死亡时的职业随尸体同步，不能依赖原玩家还在线或仍持有该职业。
+        var corpse = playerBodyEntity.getComponent();
+        boolean penguin = ModRoles.STINKY_PENGUIN.identifier().equals(corpse.playerRole)
+                && !SREClient.getLooseEndPenalty();
+        if (playerBodyEntity.isCorrupted() || (penguin && corpse.vultured)) {
             renderSkeleton(playerBodyEntity, f, g, matrixStack, vertexConsumerProvider, light, 1f);
             return;
         }
@@ -83,10 +89,17 @@ public class PlayerBodyEntityRenderer<T extends LivingEntity, M extends EntityMo
             float ease = Easing.CUBIC_IN.ease(clamp, 0, -1, 1);
 
             if (ease > -1) {
-                matrixStack.translate(0, ease, 0);
                 float alpha = moodComponent.isLowerThanDepressed() ? Mth.lerp(Mth
                         .clamp(Easing.SINE_IN.ease(Math.min(1f, (float) playerBodyEntity.tickCount / 100f), 0, 1, 1), 0, 1),
                         1f, 0f) : 1f;
+                if (penguin) {
+                    // 人形骨架无法藏在企鹅体内，等尸体分解完再显示。
+                    matrixStack.translate(0, ease * playerBodyEntity.getScale(), 0);
+                    PenguinRenderer.renderCorpse(playerBodyEntity, g, matrixStack, vertexConsumerProvider,
+                            light, alpha, this.isBodyVisible(playerBodyEntity));
+                    return;
+                }
+                matrixStack.translate(0, ease, 0);
                 this.renderBody(playerBodyEntity, f, g, matrixStack, vertexConsumerProvider, light, alpha);
             }
         } finally {

@@ -6,6 +6,7 @@ import net.minecraft.world.entity.Pose;
 import net.minecraft.world.entity.player.Player;
 import org.agmas.noellesroles.component.ModComponents;
 import org.agmas.noellesroles.role.ModRoles;
+import org.agmas.noellesroles.init.ModEffects;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.Unique;
 import org.spongepowered.asm.mixin.injection.At;
@@ -38,7 +39,7 @@ public abstract class SnowHunterPronePoseMixin {
     @Inject(method = "updatePlayerPose", at = @At("HEAD"), cancellable = true)
     private void noellesroles$forceSnowHunterPronePose(CallbackInfo ci) {
         Player player = (Player) (Object) this;
-        if (noellesroles$isSnowHunterSniperStance(player)) {
+        if (player.hasEffect(ModEffects.DOG_DOWN) || noellesroles$isSnowHunterSniperStance(player)) {
             player.setPose(Pose.SWIMMING);
             ci.cancel();
         }
@@ -47,7 +48,7 @@ public abstract class SnowHunterPronePoseMixin {
     @Inject(method = "jumpFromGround", at = @At("HEAD"), cancellable = true)
     private void noellesroles$blockJumpInSniperStance(CallbackInfo ci) {
         Player player = (Player) (Object) this;
-        if (noellesroles$isSnowHunterSniperStance(player)) {
+        if (player.hasEffect(ModEffects.DOG_DOWN) || noellesroles$isSnowHunterSniperStance(player)) {
             ci.cancel();
         }
     }

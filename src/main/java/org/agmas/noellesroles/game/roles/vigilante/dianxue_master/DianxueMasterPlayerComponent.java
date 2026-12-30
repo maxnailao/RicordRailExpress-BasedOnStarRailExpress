@@ -1,5 +1,6 @@
 package org.agmas.noellesroles.game.roles.vigilante.dianxue_master;
 
+import org.agmas.noellesroles.game.roles.neutral.chara.CharaCrossRole;
 import io.wifi.starrailexpress.api.RoleComponent;
 import io.wifi.starrailexpress.cca.SREPlayerMoodComponent;
 import io.wifi.starrailexpress.game.GameConstants;
@@ -55,6 +56,7 @@ public class DianxueMasterPlayerComponent implements RoleComponent, ServerTickin
     private final float[] dotHeightFracs = new float[POINT_COUNT];
     private final float[] dotAzimuths = new float[POINT_COUNT];
     private int stepRemainingTicks = 0;
+    private int restrictedTicks;
     private int stepMaxTicks = STEP_TICKS;
     /** 上一次被接受的推进所在游戏 tick，用于点击防抖。 */
     private long lastClickAcceptedGameTime = Long.MIN_VALUE / 2;
@@ -74,6 +76,7 @@ public class DianxueMasterPlayerComponent implements RoleComponent, ServerTickin
     @Override public void init() { resetState(); }
     @Override public void clear() { resetState(); }
     private void resetState() {
+        restrictedTicks = 0;
         active = false;
         targetId = null;
         activeIndex = 0;
@@ -182,6 +185,7 @@ public class DianxueMasterPlayerComponent implements RoleComponent, ServerTickin
             this.dotAzimuths[i] = (float) (baseAngle + jitter);
         }
 
+        restrictedTicks = 0;
         this.active = true;
         this.targetId = target.getUUID();
         this.activeIndex = 0;
@@ -204,6 +208,11 @@ public class DianxueMasterPlayerComponent implements RoleComponent, ServerTickin
         }
         if (master.distanceToSqr(target) > MAX_RANGE_SQR) { closeAndStop(master); return; }
         applyRestrictions(target);
+        if (++restrictedTicks >= 24 && CharaCrossRole.isLv19Chara(target)) {
+            CharaCrossRole.pressureHit(target, master);
+            closeAndStop(master);
+            return;
+        }
         stepRemainingTicks--;
         send(master, ACT_UPDATE);
         if (stepRemainingTicks <= 0) finishSequenceAndApply(master, target);
@@ -266,6 +275,7 @@ public class DianxueMasterPlayerComponent implements RoleComponent, ServerTickin
             case 4 -> {
                 target.setLastHurtByMob(master);
                 target.setLastHurtByPlayer(master);
+                if (CharaCrossRole.pressureHit(target, master)) return;
                 Vec3 deathPos = target.position();
                 GameUtils.forceKillPlayer(target, true, master, Noellesroles.id("dianxue"));
                 dropRevolverAt(master, deathPos);

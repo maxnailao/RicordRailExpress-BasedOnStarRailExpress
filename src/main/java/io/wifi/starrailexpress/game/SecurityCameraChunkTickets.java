@@ -75,7 +75,7 @@ public final class SecurityCameraChunkTickets {
     private static final Map<UUID, View> VIEWS = new HashMap<>();
 
     public record View(ServerLevel level, BlockPos monitorPos, BlockPos cameraPos, Set<ChunkPos> chunks,
-            boolean ticketed) {
+            boolean ticketed, boolean followingPlayer) {
     }
 
     private SecurityCameraChunkTickets() {
@@ -147,11 +147,23 @@ public final class SecurityCameraChunkTickets {
         Set<ChunkPos> chunks = new HashSet<>(collectViewChunks(level, cameraPos));
         chunks.addAll(collectViewChunks(level, monitorPos));
         boolean ticketed = SREGameWorldComponent.KEY.get(level).getGameStatus() == SREGameWorldComponent.GameStatus.ACTIVE;
-        View view = new View(level, monitorPos.immutable(), cameraPos.immutable(), Set.copyOf(chunks), ticketed);
+        applyView(player, new View(level, monitorPos.immutable(), cameraPos.immutable(), Set.copyOf(chunks), ticketed, false));
+    }
+
+    /** 目标玩家所在区域已经加载。第一人称观察额外同步周围两圈，不需要额外强加载。 */
+    public static View trackTarget(ServerPlayer player, ServerPlayer target) {
+        ChunkPos center = target.chunkPosition();
+        Set<ChunkPos> chunks = ChunkPos.rangeClosed(center, 2).collect(java.util.stream.Collectors.toUnmodifiableSet());
+        View view = new View(player.serverLevel(), player.blockPosition(), target.blockPosition(), chunks, false, true);
+        applyView(player, view);
+        return view;
+    }
+
+    private static void applyView(ServerPlayer player, View view) {
         View previous = VIEWS.put(player.getUUID(), view);
         updateViewTickets(player.getUUID(), previous, view);
 
-        ChunkMap chunkMap = level.getChunkSource().chunkMap;
+        ChunkMap chunkMap = view.level().getChunkSource().chunkMap;
         ChunkTrackingView base = player.getChunkTrackingView();
         if (base instanceof SecurityCameraChunkTrackingView wrapper) {
             base = wrapper.delegate();
