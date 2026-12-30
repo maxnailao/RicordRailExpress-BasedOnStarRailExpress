@@ -35,6 +35,7 @@ public final class CharaEffects {
         effect.safeGetUniform("Motion").set(CharaGenocideHud.shaderMotion());
         effect.safeGetUniform("Elapsed").set(shaderTime());
         effect.safeGetUniform("LastCut").set(CharaEraseChoiceScreen.cutPhase() * visibility);
+        effect.safeGetUniform("KnifeImpact").set(CharaWorldEffectsRenderer.impact());
         effect.safeGetUniform("CutA").set(CharaWorldSlashRenderer.seam());
         effect.safeGetUniform("CutB").set(CharaWorldSlashRenderer.secondSeam());
         effect.safeGetUniform("CutPower").set(CharaWorldSlashRenderer.split() * visibility);

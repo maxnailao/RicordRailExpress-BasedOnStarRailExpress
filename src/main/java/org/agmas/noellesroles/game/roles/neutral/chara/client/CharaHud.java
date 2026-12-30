@@ -580,7 +580,11 @@ public final class CharaHud {
         var p = Minecraft.getInstance().player;
         if (p == null || !p.getMainHandItem().is(CharaItems.KNIFE) || !visible()) return false;
         long now = Util.getMillis();
-        return CharaKnifeAnim.busy(p, now) || CharaBladeTrace.harvestAge(now) < 945 || now - shatteredAt < 900;
+        return CharaCombatOverlay.refusing() || CharaKnifeAnim.busy(p, now) || CharaBladeTrace.harvestAge(now) < 945 || now - shatteredAt < 900;
+    }
+
+    static float hotbarScale(int width) {
+        return Math.min(TrainBottomHudLayout.visibleBarCount() > 0 ? .85F : 1F, (width - 8) / 244F);
     }
 
     public static boolean renderUtHotbar(GuiGraphics graphics, net.minecraft.client.DeltaTracker delta) {
@@ -601,9 +605,9 @@ public final class CharaHud {
         }
         lastGroup = group;
         // 列车状态条的图标下沿距底部 67 像素，留出引导条的位置。
-        float scale = Math.min(TrainBottomHudLayout.visibleBarCount() > 0 ? .85F : 1F,
-                (graphics.guiWidth() - 8) / 244F);
-        if (now - shatteredAt >= 850 && CharaKnifeAnim.ascendAge(now) > 900 && !CharaKnifeAnim.busy(client.player, now))
+        float scale = hotbarScale(graphics.guiWidth());
+        if (now - shatteredAt >= 850 && CharaKnifeAnim.ascendAge(now) > 900 && !CharaKnifeAnim.busy(client.player, now)
+                && CharaBladeTrace.harvestAge(now) > 945 && !CharaCombatOverlay.refusing())
             guidance(graphics, client, state.getInt("lv"), now, scale);
         graphics.pose().pushPose();
         graphics.pose().translate(Math.round((graphics.guiWidth() - 244 * scale) / 2), graphics.guiHeight() - 60 * scale, 0);
@@ -933,6 +937,7 @@ public final class CharaHud {
             graphics.drawCenteredString(client.font, text("knife_double_slash"), center, y + 9, GOLD);
             return;
         }
+        if (!charging && CharaKnifeAnim.confirmed(client.player)) targetFadeUntil = 0;
         if (!charging && now >= targetFadeUntil) return;
         float ticks = targetFreezeTicks;
         float alpha = charging ? 1F : Math.clamp((targetFadeUntil - now) / 350F, 0, 1);

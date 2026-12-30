@@ -2,7 +2,7 @@
 uniform sampler2D DiffuseSampler;
 uniform vec2 OutSize;
 uniform float Strength, Tier, Proximity, InvertPulse, Motion, Elapsed;
-uniform vec4 CutA, CutB;
+uniform vec4 CutA, CutB, KnifeImpact;
 uniform float CutPower, LastCut;
 in vec2 texCoord;
 out vec4 fragColor;
@@ -68,6 +68,11 @@ void main() {
         neg.rb += vec2(luma - lightness(tap(uv + burst)), luma - lightness(tap(uv - burst)));
         neg.r += 0.32 * (1.0 - smoothstep(0.0, 0.66, dist));
         col = mix(col, neg, clamp(InvertPulse, 0.0, 1.0));
+    }
+    if (KnifeImpact.z > 0.) {
+        float r = length((uv - KnifeImpact.xy) * OutSize) / OutSize.y;
+        float weight = 1. - smoothstep(.04, max(.06, KnifeImpact.w), r);
+        col = mix(col, vec3(1. - smoothstep(.14, .55, luma)), weight * KnifeImpact.z);
     }
     col = mix(col, vec3(luma), smoothstep(0., .24, LastCut));
     fragColor = vec4(clamp(col, 0.0, 1.0), 1.0);

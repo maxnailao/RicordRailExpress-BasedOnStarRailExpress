@@ -20,6 +20,9 @@ final class CharaWorldEffectsRenderer {
     private record Effect(WorldFx packet, long start) {}
     private record Scar(net.minecraft.world.phys.Vec3 pos, boolean rising, long started) {}
     private static final java.util.Map<java.util.UUID, Scar> scars = new java.util.HashMap<>();
+    private static final org.joml.Vector4f impact = new org.joml.Vector4f();
+    private static long lastImpact;
+    static org.joml.Vector4f impact() { return impact; }
     private static final List<Effect> effects = new ArrayList<>();
     private static final CharaSprite[] BATCH_TEXTURES = {null, SLICE, DMG_NUM, BLOCK, DMG_MISS, HEART_BLUE, HEART,
             HEART_BREAK, HEART_SHARDS, SAVEPOINT};
@@ -27,6 +30,8 @@ final class CharaWorldEffectsRenderer {
     static void register() { WorldRenderEvents.AFTER_TRANSLUCENT.register(CharaWorldEffectsRenderer::render); }
     static void clear() {
         effects.clear();
+        lastImpact = 0;
+        impact.zero();
         scars.clear();
         CharaKnifeAnim.clear();
     }
@@ -51,11 +56,6 @@ final class CharaWorldEffectsRenderer {
         }
         if (!CharaClientConfig.enabled() && (packet.effect() == FxType.SOUL_DRAW ||
                 packet.effect() == FxType.SOUL_TAKEN || packet.effect() == FxType.KNIFE_SOUL)) return;
-        var player = net.minecraft.client.Minecraft.getInstance().player;
-        if ((packet.effect() == FxType.KNIFE_CRIT || packet.effect() == FxType.KNIFE_RISE || packet.effect() == FxType.KNIFE_RIPOSTE)
-                && CharaEffects.isGenocideActive()
-                && player != null && player.position().distanceToSqr(pos) <= 324)
-            CharaGenocideHud.triggerInvert(.22F);
         switch (packet.effect()) {
             case MARK, SLOT_BREAK -> {
                 int count = packet.effect() == FxType.MARK ? 8 : 18;
@@ -106,7 +106,8 @@ final class CharaWorldEffectsRenderer {
         scars.values().removeIf(s -> now - s.started > 1200);
         effects.removeIf(e -> now - e.start >= switch (e.packet.effect()) {
             case SOUL_DRAW -> 1950;
-            case KNIFE_SOUL, SOUL_TAKEN -> 630;
+            case KNIFE_SOUL -> 1010;
+            case SOUL_TAKEN -> 130;
             case BLOCK, DEFLECT -> 650;
             case KNIFE_AWAKEN -> 520;
             case KNIFE_SHOCKWAVE -> 360;
@@ -187,6 +188,7 @@ final class CharaWorldEffectsRenderer {
 
     private static void render(WorldRenderContext context) {
         var poses = context.matrixStack();
+        impact.zero();
         if (poses == null || effects.isEmpty() && scars.isEmpty()) return;
         long now = Util.getMillis();
         RenderSystem.setShaderColor(1F, 1F, 1F, 1F);
@@ -233,6 +235,25 @@ final class CharaWorldEffectsRenderer {
                         poses.scale(size, size, size);
                     }
                     if (texture == null) {
+                        if (kind == FxType.SOUL_TAKEN) {
+                            var clip = poses.last().pose().transform(new org.joml.Vector4f(0, .12F, 0, 1));
+                            RenderSystem.getModelViewMatrix().transform(clip);
+                            context.projectionMatrix().transform(clip);
+                            if (clip.w > .05F) CharaBladeTrace.harvestFrom(.5F + .5F * clip.x / clip.w, .5F - .5F * clip.y / clip.w);
+                        }
+                        if ((kind == FxType.KNIFE_CRIT || kind == FxType.KNIFE_RISE || kind == FxType.KNIFE_RIPOSTE)
+                                && CharaClientConfig.full() && CharaEffects.isGenocideActive()
+                                && relative.lengthSqr() < 324 && now - effect.start < 95
+                                && (lastImpact == effect.start || effect.start - lastImpact >= 330)) {
+                            var clip = poses.last().pose().transform(new org.joml.Vector4f(0, 0, 0, 1));
+                            RenderSystem.getModelViewMatrix().transform(clip);
+                            context.projectionMatrix().transform(clip);
+                            if (clip.w > .05F && Math.abs(clip.x) < clip.w && Math.abs(clip.y) < clip.w) {
+                                lastImpact = effect.start;
+                                impact.set(.5F + .5F * clip.x / clip.w, .5F + .5F * clip.y / clip.w,
+                                        .84F * (1 - (now - effect.start) / 95F), Math.min(.34F, .95F / clip.w));
+                            }
+                        }
                         if (CharaClientConfig.enabled()) {
                             poses.pushPose();
                             poses.mulPose(context.camera().rotation());
@@ -293,11 +314,32 @@ final class CharaWorldEffectsRenderer {
             }
             return;
         }
-        if (age > 345 || !cross && !up && !block && kind != FxType.KNIFE_CRIT) return;
+        if (!block) {
+            if (!cross && !up && kind != FxType.KNIFE_CRIT) return;
+            if (age < 42) {
+                float radius = .26F - age * .004F;
+                rect(b, p, 0, 0, radius, .018F, -1);
+                rect(b, p, 0, 0, .022F, radius, -1);
+                rect(b, p, 0, 0, .053F, .053F, -1);
+            }
+            if (age < 162 || age >= 258) return;
+            float t = (age - 162) / 96F;
+            p.mulPose(Axis.ZP.rotationDegrees(up || cross ? 136 : 44));
+            for (int pass = 0; pass < (cross ? 2 : 1); pass++) {
+                if (pass == 1) p.mulPose(Axis.ZP.rotationDegrees(-90));
+                for (int i = 0; i < 7; i++) {
+                    float x = ((i & 1) == 0 ? 1 : -1) * (.035F + t * (.16F + .065F * (i % 3)));
+                    float y = (.19F + t * .085F) * (i - 3) - .09F * t;
+                    float r = (.027F + (i % 3) * .006F) * (1 - t);
+                    rect(b, p, x, y, r, r, i == 2 ? 0xFFFF998D : 0xFFCF0A2F);
+                }
+            }
+            return;
+        }
+        if (age > 345) return;
         float t = Math.clamp((age - 52) / 293F, 0, 1);
-        float scale = block ? .32F : 1;
-        p.scale(scale, scale, scale);
-        if (block || cross) {
+        p.scale(.32F, .32F, .32F);
+        if (age < 180) {
             float r = Math.max(0, 1 - age / 180F);
             for (int k = 0; k < 5; k++) {
                 float thin = (.016F + k * .021F) * r;
@@ -306,16 +348,12 @@ final class CharaWorldEffectsRenderer {
                 rect(b, p, 0, 0, length * .76F, thin, -1);
             }
         }
-        if (block && age < 78) return;
-        p.mulPose(Axis.ZP.rotationDegrees(up || cross ? -44 : block ? 64 : 44));
-        for (int pass = 0; pass < (cross || kind == FxType.DEFLECT ? 2 : 1); pass++) {
+        if (age < 78) return;
+        p.mulPose(Axis.ZP.rotationDegrees(64));
+        for (int pass = 0; pass < (kind == FxType.DEFLECT ? 2 : 1); pass++) {
             if (pass == 1) p.mulPose(Axis.ZP.rotationDegrees(90));
-            float span = (cross ? 1.22F : .98F) * (1 - t * .35F);
+            float span = .98F * (1 - t * .35F);
             float width = Math.max(0, 1 - 1.72F * t);
-            if (age < 52 && !block) {
-                rect(b, p, 0, 0, .018F, span, 0xFFEC0029);
-                continue;
-            }
             if (width > 0) {
                 rect(b, p, 0, 0, .082F * width, span, 0xFF150512);
                 rect(b, p, .007F, 0, .064F * width, span * .99F, 0xFFFC0728);
@@ -352,15 +390,32 @@ final class CharaWorldEffectsRenderer {
             case KNIFE_HIT, KNIFE_CRIT, KNIFE_RISE, KNIFE_RIPOSTE -> {
                 boolean reverse = packet.effect() == FxType.KNIFE_RIPOSTE;
                 boolean crit = packet.effect() != FxType.KNIFE_HIT;
-                int length = reverse ? 300 : crit ? 220 : 100;
-                if (age < length && (!CharaClientConfig.enabled() || !crit)) {
+                int length = reverse ? 252 : crit ? 220 : 112;
+                if (age < length) {
+                    int frame = (int) (age * SLICE.frames / length);
+                    float size = reverse ? 2.32F : crit ? 2.06F : 1.16F;
                     poses.pushPose();
-                    poses.mulPose(Axis.ZP.rotationDegrees(reverse || packet.effect() == FxType.KNIFE_RISE ? -44 : 44));
-                    sprite(poses, buffer, texture, SLICE, (int)(age * 6 / length), 0, 0, crit ? 1.4F : .94F, -1);
+                    // 第 0 帧从贴图顶端开始。逆挑旋转到左下起笔，不能只镜像倾角。
+                    poses.mulPose(Axis.ZP.rotationDegrees(reverse || packet.effect() == FxType.KNIFE_RISE ? 136 : 44));
+                    if (reverse && CharaClientConfig.enabled()) {
+                        poses.pushPose();
+                        poses.mulPose(Axis.ZP.rotationDegrees(-92));
+                        sprite(poses, buffer, texture, SLICE, Math.max(2, frame), -.014F, 0, size, 0xFFEE364E);
+                        poses.popPose();
+                    }
+                    if (crit && frame > 0 && CharaClientConfig.enabled())
+                        sprite(poses, buffer, texture, SLICE, frame - 1, 0, 0, size, 0xA2CC1034);
+                    if (CharaClientConfig.enabled())
+                        sprite(poses, buffer, texture, SLICE, frame, .031F, -.018F, size + .095F, 0xF9AA0827);
+                    sprite(poses, buffer, texture, SLICE, frame, 0, 0, size, 0xFFFFF4EF);
                     poses.popPose();
+                    if (reverse && age >= 65 && age < 130 && CharaClientConfig.enabled())
+                        sprite(poses, buffer, texture, SAVEPOINT, 0, 0, 0, .32F, -1);
                 }
-                if (age < (crit ? 122 : 65)) return;
-                time = Math.max(0, time - .11F);
+                int delay = crit ? 165 : 58;
+                if (age < delay) return;
+                time = (age - delay) / 1100F;
+                alpha = Math.clamp((int)((1 - time) * 920), 0, 255) << 24;
                 if (time >= 1) return;
                 float height = crit ? .36F : .21F;
                 float jump = 1.02F + 1.7F * time - 1.55F * time * time;
@@ -368,6 +423,8 @@ final class CharaWorldEffectsRenderer {
                 for (int digit = 0; digit < count; digit++) {
                     float left = (digit - (count - 1) * .5F) * height * .89F;
                     float pixel = height / DMG_NUM.height;
+                    if (crit && CharaClientConfig.full() && CharaEffects.isGenocideActive() && time < .11F)
+                        sprite(poses, buffer, texture, DMG_NUM, 9, left - 3 * pixel, jump + pixel, height, 0x9CE40B29);
                     if (crit) sprite(poses, buffer, texture, DMG_NUM, 9, left + pixel, jump - pixel, height, alpha | 0x030104);
                     sprite(poses, buffer, texture, DMG_NUM, 9, left, jump, height, alpha | (crit ? 0xFF0027 : 0xFF4747));
                 }
@@ -381,25 +438,19 @@ final class CharaWorldEffectsRenderer {
                         (int) (190 * (1 - age / 170F)) << 24 | 0x87FFFF);
                 sprite(poses, buffer, texture, DMG_MISS, 0, 0, time * .4F, .34F, alpha | 0xFFFFFF);
             }
-            case KNIFE_SOUL, SOUL_TAKEN -> {
-                if (age < 125) sprite(poses, buffer, texture, HEART_BREAK, 0, 0, .12F, .34F, -1);
+            case SOUL_TAKEN -> sprite(poses, buffer, texture, HEART_BREAK, 0, 0, .12F, .34F, -1);
+            case KNIFE_SOUL -> {
+                age -= 260;
+                if (age < 0) return;
+                if (age < 90) sprite(poses, buffer, texture, HEART, 0, 0, .12F, .29F, -1);
+                else if (age < 260) sprite(poses, buffer, texture, HEART_BREAK, 0, 0, .12F, .41F, -1);
                 else {
-                    float t = Math.min(1F, (age - 125) / 480F);
-                    var mc = net.minecraft.client.Minecraft.getInstance();
-                    boolean own = packet.effect() == FxType.SOUL_TAKEN && mc.player != null;
-                    if (own) {
-                        var camera = mc.gameRenderer.getMainCamera();
-                        var destination = mc.player.getEyePosition().add(mc.player.getLookAngle().scale(.82))
-                                .add(0, -.36, 0).subtract(packet.pos());
-                        var diff = destination.toVector3f().rotate(camera.rotation().conjugate(new org.joml.Quaternionf()));
-                        poses.translate(diff.x * t * t, diff.y * t * t, diff.z * t * t);
-                    }
+                    float t = Math.min(1F, (age - 260) / 480F);
+                    float r = .6F * (1 - (1 - t) * (1 - t));
                     for (int i = 0; i < 4; ++i) {
-                        double angle = i * Math.PI * .5 + .76 + (own ? t * 3.2 : 0);
-                        double r = own ? .29 * Math.sin(Math.PI * t) : .6 * (1 - (1 - t) * (1 - t));
+                        double angle = i * Math.PI * .5 + .76;
                         sprite(poses, buffer, texture, HEART_SHARDS, i, (float)(r * Math.cos(angle)),
-                                (float)(r * Math.sin(angle)) + .1F - (own ? 0 : t * t * .42F),
-                                .16F * (1 - t), -1);
+                                (float)(r * Math.sin(angle)) + .1F - t * t * .42F, .19F * (1 - t), -1);
                     }
                 }
             }

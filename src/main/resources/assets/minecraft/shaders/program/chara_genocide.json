@@ -16,6 +16,7 @@
   ],
   "uniforms": [
     { "name": "LastCut", "type": "float", "count": 1, "values": [0] },
+    { "name": "KnifeImpact", "type": "float", "count": 4, "values": [0,0,0,0] },
     { "name": "CutA", "type": "float", "count": 4, "values": [0,0,0,0] },
     { "name": "CutB", "type": "float", "count": 4, "values": [0,0,0,0] },
     { "name": "CutPower", "type": "float", "count": 1, "values": [0] },

@@ -64,6 +64,8 @@ final class CharaCombatOverlay {
 
     private static int age() { return (int) (Util.getMillis() - started); }
 
+    static boolean refusing() { return scene == Scene.REFUSE && CharaClientConfig.enabled(); }
+
     static boolean erasing() { return scene == Scene.ERASE || Util.getMillis() < holdUntil; }
 
     static float shake() {
@@ -186,15 +188,24 @@ final class CharaCombatOverlay {
             g.fill(0, 0, w, h, (int)(shade * (1 - block / 180F)) << 24);
         }
         long harvest = CharaBladeTrace.harvestAge(now);
-        if (harvest > 400 && harvest < 945 && CharaHud.visible()) {
-            float t = (harvest - 400) / 545F;
-            float s = Math.min(io.wifi.starrailexpress.client.hud.TrainBottomHudLayout.visibleBarCount() > 0 ? .85F : 1F,
-                    (w - 8) / 244F);
-            int x = CharaBladeTrace.tipX(w, now), y = CharaBladeTrace.tipY(h, now);
+        if (harvest >= 130 && harvest < 945 && CharaHud.visible()) {
+            float scale = CharaHud.hotbarScale(w);
+            float tx = w * .5F - 84 * scale, ty = h - 53 * scale;
+            float sx = CharaBladeTrace.originX * w, sy = CharaBladeTrace.originY * h;
+            boolean knife = CharaBladeTrace.hasTip(now);
             for (int i = 0; i < 4; i++) {
-                float u = Math.clamp(1.24F * t - .08F * i, 0F, 1F);
-                shard(g, i, x + (w * .5 - 84 * s - x) * u, y + (h - 53 * s - y) * u
-                        - (11 + 7 * i) * Math.sin(u * Math.PI), u * 5, .55F * (1 - u * u));
+                float t = Math.clamp((harvest - 130 - 24 * i) / 735F, 0F, 1F);
+                float u = t * t * (3 - 2 * t);
+                float arc = (float)Math.sin(Math.PI * u);
+                float x = sx + (tx - sx) * u, y = sy + (ty - sy) * u;
+                if (knife) {
+                    float pull = arc * arc;
+                    x += (CharaBladeTrace.tipX(w, now) - x) * pull;
+                    y += (CharaBladeTrace.tipY(h, now) - y) * pull;
+                }
+                float bend = knife ? (float)Math.sin(u * Math.PI * 2) : arc;
+                shard(g, i, x + (i - 1.5F) * 12 * bend, y - (9 + i * 6) * Math.abs(bend),
+                        u * 5, .76F * (1 - u * u));
             }
         }
         if (ascend >= 890 || !CharaClientConfig.full()) return;
@@ -268,8 +279,9 @@ final class CharaCombatOverlay {
             float progress = Math.min(1, (elapsed - 2200) / 350F);
             float ease = progress * progress * (3 - 2 * progress);
             graphics.setColor(1, 1, 1, 1 - progress);
-            HEART.draw(graphics, 0, centerX - 30 * ease,
-                    centerY + (graphics.guiHeight() - 54 - centerY) * ease, 2 - ease);
+            float scale = CharaHud.hotbarScale(graphics.guiWidth());
+            HEART.draw(graphics, 0, centerX - 22.5F * scale * ease,
+                    centerY + (graphics.guiHeight() - 54 * scale - centerY) * ease, 2 - ease);
         }
     }
 
